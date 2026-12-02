@@ -1,0 +1,22 @@
+{
+ "task": "h3-dance-music-video",
+ "segment_seconds": {
+  "min": 10,
+  "max": 15,
+  "target": 12.5
+ },
+ "fps": 24,
+ "aspect_ratio": "9:16 (Portrait Widescreen)",
+ "megapixels": 0.8,
+ "default_seed": 336,
+ "lyrics_policy": {
+  "with_srt": "直接使用用户 SRT（不切词硬约束）",
+  "without_srt_with_audio": "用 tools/audio-lyric-splitter/scripts/transcribe_lyrics.py ASR 出草稿，必须人工校对后才可切",
+  "no_lyrics_with_music": "按 BPM/间奏/能量结构分段，绝不编造歌词或 <Audio N> 之外的字位",
+  "no_music": "纯文本设计节奏，不声明 <Audio N>，不写 bpm"
+ },
+ "language": {
+  "prompt": "en",
+  "dialogue_lyrics_visible_text": "保留原文"
+ }
+}

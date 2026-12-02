@@ -1,0 +1,102 @@
+{
+ "_note": "静态用户可见选项标签/默认/分组。工作流动态值（aspect_ratio combo、MP 范围/离散值、FPS、参考图槽位、音频能力）必须在任务启动时从 API 工作流与 /object_info 读取，禁止在此写死。",
+ "answer_shortcuts": {
+  "按推荐": "接受所有推荐值",
+  "全部自动": "AI 自动判断可推断字段，其余采用标记过的默认值",
+  "保持参考图": "画幅与构图跟随主参考图；须说明裁切/留边/扩展",
+  "自定义": "自然语言覆盖单项设置，AI 归一化到项目字段后做一致性检查"
+ },
+ "simple": {
+  "creation_mode": {
+   "label": "这次希望 AI 怎么处理素材？",
+   "options": [
+    {"key": "create_from_image", "label": "根据图片原创舞蹈", "recommended": false},
+    {"key": "create_from_full_song", "label": "按整首音乐制作舞蹈 MV", "recommended": false},
+    {"key": "reconstruct_from_video", "label": "按参考视频复刻动作与运镜", "recommended": false},
+    {"key": "analyze_image_only", "label": "只分析图片/姿势（不生成视频）", "recommended": false},
+    {"key": "auto", "label": "根据素材自动识别（推荐）", "recommended": true}
+   ],
+   "default": "auto", "source": "素材推断", "group": "简易"
+  },
+  "release_profile": {
+   "label": "这条视频主要发布在哪里？我会据此推荐画幅和尺寸。",
+   "options": [
+    {"key": "portrait", "label": "手机竖屏短视频（抖音/快手/视频号）", "aspect_ratio": "9:16", "recommended": true},
+    {"key": "landscape", "label": "横屏视频（B站横版/YouTube/桌面）", "aspect_ratio": "16:9"},
+    {"key": "square", "label": "方形信息流", "aspect_ratio": "1:1"},
+    {"key": "follow_reference", "label": "跟随主参考图构图（需说明裁切/留边/扩展）"},
+    {"key": "custom", "label": "自定义画幅"}
+   ],
+   "default": "follow_reference", "source": "发布用途推断 + 工作流实际 combo", "group": "简易"
+  },
+  "quality_profile": {
+   "label": "画面清晰度选哪一档？越高通常越慢，也可能增加显存/运行压力。",
+   "options": [
+    {"key": "preview", "label": "预览/省时：工作流可用的较低分辨率"},
+    {"key": "standard", "label": "标准/均衡（推荐）：当前工作流的推荐档", "recommended": true},
+    {"key": "high", "label": "高清：工作流允许的较高分辨率"},
+    {"key": "custom", "label": "自定义：显示本工作流实际支持的档位"}
+   ],
+   "default": "standard", "source": "工作流实际 MP/尺寸 + 项目默认参考", "group": "简易"
+  },
+  "duration_range": {
+   "label": "希望成片大概多长？AI 会自动拆成可执行段，不需要你猜每段秒数。",
+   "options": [
+    {"key": "auto", "label": "整首/全部素材（推荐）", "recommended": true},
+    {"key": "short_30_60", "label": "短片 30–60 秒"},
+    {"key": "standard_1_3", "label": "标准短剧片段 1–3 分钟（推荐首轮测试）"},
+    {"key": "long_3_5", "label": "较长片段 3–5 分钟"},
+    {"key": "custom", "label": "指定区间/起止时间"}
+   ],
+   "default": "auto", "source": "素材容量与创作建议", "group": "简易"
+  },
+  "sound_policy": {
+   "label": "声音与对白怎么处理？",
+   "options": [
+    {"key": "keep_original", "label": "保留上传原音/原对白"},
+    {"key": "generate_dialogue", "label": "按剧本生成角色对白（仅工作流支持音频生成时开放）"},
+    {"key": "narration", "label": "旁白叙述"},
+    {"key": "ambient_only", "label": "无对白，只保留环境声/配乐"},
+    {"key": "silent_first", "label": "先生成无声画面，后续单独配音"},
+    {"key": "auto", "label": "根据素材与工作流能力自动判断（推荐）", "recommended": true}
+   ],
+   "default": "auto", "source": "工作流能力（不支持则不显示生成对白）", "group": "简易"
+  },
+  "adaptation_fidelity": {
+   "label": "小说改编希望多忠于原文？",
+   "options": [
+    {"key": "strict", "label": "A. 严格忠于原文（默认）：事件/关系/台词不擅改"},
+    {"key": "light", "label": "B. 轻度短剧化（推荐）：保留事件动机，轻微口语化", "recommended": true},
+    {"key": "fast", "label": "C. 强节奏改编：可重排/合并/压缩，核心设定不变"},
+    {"key": "visual_only", "label": "D. 只做视觉化，不改文字"}
+   ],
+   "default": "light", "source": "用户选择；strict/visual_only 禁止自动润色台词", "group": "简易", "mode": "drama"
+  }
+ },
+ "advanced": {
+  "aspect_ratio": {"label": "比例（仅显示本工作流实际 combo）", "default": "由工作流或发布用途推导", "source": "工作流 combo", "group": "高级"},
+  "megapixels": {"label": "像素面积 MP（显示实际允许范围/离散值）", "default": "工作流推荐档", "source": "工作流约束", "group": "高级"},
+  "width_height": {"label": "推导后的宽×高与对齐后最终尺寸", "default": "由比例+MP 推导", "source": "计算", "group": "高级"},
+  "fps": {"label": "帧率（24fps 当前默认；未共同支持时固定）", "default": 24, "source": "工作流视频合成节点 + 帧数公式", "group": "高级"},
+  "seed": {"label": "种子", "default": "自动生成并记录（推荐）", "source": "系统生成 + project.json 持久化", "group": "高级"},
+  "segment_boundary": {"label": "单段时长边界", "default": "10–15 秒，目标约 12.5 秒", "source": "包内参考值 + 工作流上限", "group": "高级"},
+  "lipsync": {"label": "对口型策略", "default": "纯舞蹈不对口型", "source": "用户选择 + 工作流音频能力", "group": "高级"},
+  "camera": {"label": "运镜审美方向（专业机位参数不暴露给用户）", "default": "导演自动设计（推荐）", "source": "创作建议", "group": "高级"},
+  "timeout_poll": {"label": "超时与轮询间隔", "default": "3600 秒 / 2 秒", "source": "Runner 默认", "group": "高级"}
+ },
+ "reference_roles": [
+  {"label": "人物身份/服装参考", "role": "identity_costume"},
+  {"label": "完整场景主参考（人物+环境）", "role": "world_master"},
+  {"label": "只参考环境", "role": "environment"},
+  {"label": "姿势/身体结构参考", "role": "pose_structure"},
+  {"label": "镜头构图参考", "role": "camera_composition"},
+  {"label": "画风参考", "role": "style"},
+  {"label": "道具参考", "role": "prop"},
+  {"label": "上一段结尾帧", "role": "previous_segment_frame"}
+ ],
+ "dance_styles": ["宅舞/日系", "韩舞/女团", "抖舞/短视频节奏舞", "古风/国风", "爵士/现代", "角色剧情动作舞", "参考视频复刻", "自动识别推荐（默认）"],
+ "dance_temperament": ["优雅流畅", "活泼俏皮", "强节奏爆发", "性感时尚但动作自然", "力量/战斗感", "轻盈飘逸", "自动匹配音乐（推荐）"],
+ "camera_preferences": ["导演自动设计（推荐）", "稳定清楚以人物为主", "近距离动态强调身体细节", "低机位强调力量纵深", "俯拍/顶视", "参考视频复刻", "尽量少移动"],
+ "lyrics_sources": ["逐句 SRT（推荐）", "歌词原文（需校对时间轴）", "只有音频（ASR 草稿需人工校对）", "纯音乐/无歌词", "无音乐"],
+ "subtitle": {"status": "unsupported", "label": "字幕", "text": "当前工作流/Runner 暂不支持；只记录意图，不承诺输出"}
+}

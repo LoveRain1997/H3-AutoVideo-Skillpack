@@ -1,0 +1,376 @@
+{
+ "type": "object",
+ "required": [
+  "image_workflow",
+  "video_workflow",
+  "image_map",
+  "video_map",
+  "assets",
+  "scenes"
+ ],
+ "properties": {
+  "server": {
+   "type": "string",
+   "description": "可选；服务发现优先级 CLI>env>project.server>execution-policy>本机探测>交互"
+  },
+  "timeout_s": {
+   "type": "number"
+  },
+  "poll_s": {
+   "type": "number"
+  },
+  "image_workflow": {
+   "type": "string",
+   "description": "用户自带生图工作流 API JSON 路径（相对任务目录或绝对）"
+  },
+  "video_workflow": {
+   "type": "string",
+   "description": "用户自带视频工作流 API JSON 路径"
+  },
+  "image_map": {
+   "type": "object",
+   "properties": {
+    "prompt": {
+     "$ref": "#/$defs/map"
+    },
+    "seed": {
+     "$ref": "#/$defs/map"
+    },
+    "aspect_ratio": {
+     "$ref": "#/$defs/map"
+    },
+    "megapixels": {
+     "$ref": "#/$defs/map"
+    },
+    "width": {
+     "$ref": "#/$defs/map"
+    },
+    "height": {
+     "$ref": "#/$defs/map"
+    },
+    "fps": {
+     "$ref": "#/$defs/map"
+    },
+    "image_input": {
+     "$ref": "#/$defs/map"
+    },
+    "image_output": {
+     "type": "object",
+     "properties": {
+      "node": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "video_map": {
+   "type": "object",
+   "properties": {
+    "prompt": {
+     "$ref": "#/$defs/map"
+    },
+    "seed": {
+     "$ref": "#/$defs/map"
+    },
+    "seconds": {
+     "$ref": "#/$defs/map"
+    },
+    "aspect_ratio": {
+     "$ref": "#/$defs/map"
+    },
+    "megapixels": {
+     "$ref": "#/$defs/map"
+    },
+    "width": {
+     "$ref": "#/$defs/map"
+    },
+    "height": {
+     "$ref": "#/$defs/map"
+    },
+    "fps": {
+     "$ref": "#/$defs/map"
+    },
+    "image_input": {
+     "$ref": "#/$defs/map"
+    },
+    "video_output": {
+     "type": "object",
+     "properties": {
+      "node": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "defaults": {
+   "type": "object",
+   "properties": {
+    "seed": {
+     "type": "integer"
+    },
+    "fps": {
+     "type": "integer"
+    },
+    "width": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "aspect_ratio": {
+     "type": "string"
+    },
+    "megapixels": {
+     "type": "number"
+    },
+    "align": {
+     "type": "integer",
+     "description": "宽高对齐到模型要求倍数（默认 16）"
+    }
+   }
+  },
+  "output": {
+   "type": "object",
+   "description": "统一输出配置；比例+MP 为一组，推导最终宽×高（禁止 9:16 比例却注入固定 832×480）",
+   "properties": {
+    "profile": {
+     "enum": ["portrait", "landscape", "square", "follow_reference", "custom"]
+    },
+    "aspect_ratio": {
+     "type": "string",
+     "description": "如 9:16；实际可用值以工作流 capabilities.aspect_ratio.values 为准"
+    },
+    "megapixels": {
+     "type": "number"
+    },
+    "width": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "fps": {
+     "type": "integer"
+    },
+    "align": {
+     "type": "integer"
+    },
+    "sources": {
+     "type": "object",
+     "description": "每个字段的来源：user / workflow_default / auto / package_default"
+    },
+    "quality_profile": {
+     "enum": ["preview", "standard", "high", "custom"]
+    }
+   }
+  },
+  "capabilities": {
+   "type": "object",
+   "description": "本次工作流的可机读能力事实；由 cf-workflow-analyzer 从 API 工作流/object_info 读取，不由用户猜测",
+   "properties": {
+    "image_slots": {"type": "integer"},
+    "audio_input": {"enum": ["supported", "unsupported", "unknown"]},
+    "aspect_ratio": {
+     "type": "object",
+     "properties": {
+      "status": {"enum": ["adjustable", "fixed", "unknown"]},
+      "values": {"type": "array", "items": {"type": "string"}}
+     }
+    },
+    "megapixels": {
+     "type": "object",
+     "properties": {
+      "status": {"enum": ["adjustable", "fixed", "unknown"]},
+      "values": {"type": "array", "items": {"type": "number"}},
+      "range": {"type": "object"}
+     }
+    },
+    "fps": {
+     "type": "object",
+     "properties": {
+      "status": {"enum": ["adjustable", "fixed", "unknown"]},
+      "values": {"type": "array", "items": {"type": "integer"}}
+     }
+    },
+    "duration": {
+     "type": "object",
+     "properties": {
+      "status": {"enum": ["adjustable", "fixed", "unknown"]},
+      "max_seconds": {"type": "number"}
+     }
+    },
+    "subtitles": {"enum": ["supported", "unsupported", "unknown"]},
+    "dialogue_audio": {"enum": ["supported", "unsupported", "unknown"]}
+   }
+  },
+  "features": {
+   "type": "object",
+   "description": "混合需求用功能开关表达；mode 只能是 dance 或 drama",
+   "properties": {
+    "music_sync": {"type": "boolean"},
+    "dance_choreography": {"type": "boolean"},
+    "dialogue_lipsync": {"type": "boolean"}
+   }
+  },
+  "user_options": {
+   "type": "object",
+   "description": "用户确认过的创作层选择；每项须记录来源与确认状态",
+   "properties": {
+    "release_profile": {"type": "string"},
+    "quality_profile": {"type": "string"},
+    "adaptation_fidelity": {"enum": ["strict", "light", "fast", "visual_only"]},
+    "duration_target": {"type": "string"},
+    "dialogue_policy": {"type": "string"},
+    "lipsync_policy": {"type": "string"},
+    "reference_roles": {"type": "array", "items": {"type": "object"}},
+    "fps_source": {"type": "string"},
+    "provenance": {"type": "object"},
+    "confirmed": {"type": "boolean"}
+   }
+  },
+  "merged_file": {
+   "type": "string"
+  },
+  "assets": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "prompt"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "character",
+       "scene",
+       "prop",
+       "asset"
+      ]
+     },
+     "prompt": {
+      "type": "string"
+     },
+     "file": {
+      "type": "string"
+     },
+     "seed": {
+      "type": "integer"
+     },
+     "refs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "scenes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "prompt",
+     "seconds"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "prompt": {
+      "type": "string"
+     },
+     "seconds": {
+      "type": "number",
+      "minimum": 0.5
+     },
+     "ref_assets": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "ref_files": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "file": {
+      "type": "string"
+     },
+     "seed": {
+      "type": "integer"
+     },
+     "audio_file": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "lyrics_file": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "lyrics_reviewed": {
+      "type": "boolean",
+      "description": "ASR 草稿未经人工校对不得实切（audit T03）"
+     }
+    }
+   }
+  },
+  "mode": {
+   "enum": [
+    "dance",
+    "drama"
+   ],
+   "description": "意图；hybrid 不是第三种模式（用 features 表达）。显式 mode 不会被素材特征覆盖，缺失时 Runner 才推断"
+  }
+ },
+ "$defs": {
+  "map": {
+   "type": "object",
+   "required": [
+    "node",
+    "field"
+   ],
+   "properties": {
+    "node": {
+     "type": [
+      "string",
+      "integer"
+     ]
+    },
+    "field": {
+     "type": "string"
+    },
+    "source": {
+     "type": "string"
+    },
+    "transform": {
+     "enum": [
+      "none",
+      "seconds_to_frames_17k5",
+      "str",
+      "int",
+      "aspect_mp_to_width",
+      "aspect_mp_to_height"
+     ]
+    },
+    "placeholder_field": {
+     "type": "string"
+    }
+   }
+  }
+ }
+}

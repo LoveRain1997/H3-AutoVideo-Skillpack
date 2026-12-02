@@ -1,0 +1,50 @@
+{
+ "segments": [
+  {
+   "id": "seg01",
+   "seconds": 12.5,
+   "audio_file": "music/seg01.mp3",
+   "beats": [
+    {
+     "local": 0.0,
+     "k": 0,
+     "accent": "phrase"
+    }
+   ],
+   "lyric_events": [
+    {
+     "text": "夜色落在窗台",
+     "local_start": 0.8,
+     "local_end": 2.1
+    }
+   ],
+   "choreography_summary": "开场定点：origin 起手→肩部波浪 2 拍→重心右移转体 90°（1 小节）",
+   "camera_summary": "全景定点机位，轻微 push in 贴 onbeat",
+   "handoff_in": "",
+   "handoff_out": "结束瞬间右手保持抬起 45°，掌心朝观众"
+  },
+  {
+   "id": "seg02",
+   "seconds": 12.1,
+   "audio_file": "music/seg02.mp3",
+   "beats": [
+    {
+     "local": 0.0,
+     "k": 4,
+     "accent": "downbeat"
+    }
+   ],
+   "lyric_events": [
+    {
+     "text": "你转身像一阵风",
+     "local_start": 0.3,
+     "local_end": 1.9
+    }
+   ],
+   "choreography_summary": "承接右手 45° → 顺势收臂贴身 → 转身（与歌词“转身”字位对齐）",
+   "camera_summary": "中景跟移（truck right，慢速小幅度）",
+   "handoff_in": "从上段末右手 45° 抬起状态进入，不重置",
+   "handoff_out": "结束面向画面右侧，目线平视"
+  }
+ ]
+}

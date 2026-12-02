@@ -1,0 +1,64 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "reference-map",
+ "type": "object",
+ "required": [
+  "references"
+ ],
+ "properties": {
+  "references": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "required": [
+     "picture",
+     "file",
+     "role"
+    ],
+    "properties": {
+     "picture": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "file": {
+      "type": "string"
+     },
+     "role": {
+      "enum": [
+       "identity_costume",
+       "world_master",
+       "environment",
+       "pose_structure",
+       "camera_composition",
+       "style",
+       "prop",
+       "previous_segment_frame"
+      ]
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "notes": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "video_ref": {
+   "type": [
+    "object",
+    "null"
+   ]
+  },
+  "audio_ref": {
+   "type": [
+    "object",
+    "null"
+   ]
+  }
+ }
+}

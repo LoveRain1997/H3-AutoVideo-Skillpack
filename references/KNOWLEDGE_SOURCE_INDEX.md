@@ -1,0 +1,100 @@
+# Knowledge Source Index and Provenance
+
+The rules in this Skillpack are organized from the following source materials. The version/source status matters: do not silently substitute a newer, older or incomplete copy.
+
+## 1. Canonical dance motion library
+
+**Source:** `LoveRain1997/h3-prompt-journal`
+
+**File:** `case-studies/2026-10-dance-motion-chain-library/dance-motion-chain-h3.md`
+
+**Version:** Rev.1.14 · 2026-11-28
+
+**Pinned commit:** `3b490b876e1bfac328fb086e6a58e9b8c70482a1`
+
+**URL:**
+https://github.com/LoveRain1997/h3-prompt-journal/blob/3b490b876e1bfac328fb086e6a58e9b8c70482a1/case-studies/2026-10-dance-motion-chain-library/dance-motion-chain-h3.md
+
+Role: canonical action-chain catalog, action numbering, genre vocabularies, chain entry/exit, motion-chain mechanics, time-window integrity, choreography density, rotation budget, dance-camera synchronization, action archive format and finished references.
+
+Status in this Draft: version notes, structure, core rules and selected chain examples were inspected. The complete large action file and every report were not fully reproduced inside this archive. Import the original file unchanged as required by `SOURCE_IMPORT_REQUIRED.md`.
+
+## 2. Physical camera position library
+
+Repo/file: `case-studies/2026-10-physical-camera-position-library/README.md`
+
+Pinned commit: same repository commit above.
+
+URL:
+https://github.com/LoveRain1997/h3-prompt-journal/blob/3b490b876e1bfac328fb086e6a58e9b8c70482a1/case-studies/2026-10-physical-camera-position-library/README.md
+
+Role: 25 physical viewpoint types and the principle “describe the physical conditions that create the view, not an angle effect label.”
+
+## 3. Camera movement discipline
+
+File: `case-studies/2026-10-camera-movement-discipline-library/README.md`
+
+URL:
+https://github.com/LoveRain1997/h3-prompt-journal/blob/3b490b876e1bfac328fb086e6a58e9b8c70482a1/case-studies/2026-10-camera-movement-discipline-library/README.md
+
+Role: movement triggers, one primary movement, physical path discipline, Hero Lock and anti-decorative movement rules.
+
+## 4. Advanced camera combinations
+
+File: `case-studies/2026-10-advanced-camera-combinations/prompt.md`
+
+URL:
+https://github.com/LoveRain1997/h3-prompt-journal/blob/3b490b876e1bfac328fb086e6a58e9b8c70482a1/case-studies/2026-10-advanced-camera-combinations/prompt.md
+
+Role: ten composite physical camera paths. Recipes, not mandatory presets.
+
+## 5. Video reconstruction and H3 writing
+
+Repo: `LoveRain1997/video-to-h3-prompt` (main)
+
+- SKILL: https://github.com/LoveRain1997/video-to-h3-prompt/blob/main/SKILL.md
+- Film-type state machine: https://github.com/LoveRain1997/video-to-h3-prompt/blob/main/references/06-film-type-and-state-machine.md
+- Onset/card points: https://github.com/LoveRain1997/video-to-h3-prompt/blob/main/references/07-onset-and-card-points.md
+- Multi-image and segmentation: https://github.com/LoveRain1997/video-to-h3-prompt/blob/main/references/08-multi-image-and-segmentation.md
+- JSON to MV methodology: https://github.com/LoveRain1997/video-to-h3-prompt/blob/main/references/10-json-to-mv-methodology.md
+- Official H3 bridge: https://github.com/LoveRain1997/video-to-h3-prompt/blob/main/references/12-h3-writing-official-bridge.md
+- Official base guide bundled in the repo: `references/base-en.txt`
+- Official full-reference guide bundled in the repo: `references/ref-en.txt`
+
+Role: evidence-based video reconstruction, A/B/C camera state-machine triage, onset alignment, multi-reference semantics, H3 mode structure, segment clocks and JSON→H3 prompt compilation.
+
+## 6. Audio lyric splitter
+
+Repo: `LoveRain1997/audio-lyric-splitter` (main)
+
+- SKILL: https://github.com/LoveRain1997/audio-lyric-splitter/blob/main/SKILL.md
+- Troubleshooting: https://github.com/LoveRain1997/audio-lyric-splitter/blob/main/references/troubleshooting.md
+- Audio analysis: https://github.com/LoveRain1997/audio-lyric-splitter/blob/main/scripts/analyze_audio.py
+- Lyric alignment: https://github.com/LoveRain1997/audio-lyric-splitter/blob/main/scripts/align_lyrics_local.py
+- Song cutting: https://github.com/LoveRain1997/audio-lyric-splitter/blob/main/scripts/cut_by_lyrics.py
+- Drum events: https://github.com/LoveRain1997/audio-lyric-splitter/blob/main/scripts/detect_drum_events.py
+- BPM lock: https://github.com/LoveRain1997/audio-lyric-splitter/blob/main/scripts/lock_bpm.py
+
+Role: lyric-aware song segmentation, forced alignment, BPM phase/confidence, DP cut selection, cuts_manifest and drum-event evidence.
+
+## 7. Production case studies
+
+- Song-style classical dance six segments: https://github.com/LoveRain1997/h3-prompt-journal/blob/3b490b876e1bfac328fb086e6a58e9b8c70482a1/case-studies/2026-09-song-style-classical-dance-six-segment/README.md
+- Baifeng Mengchen classical dance six segments: https://github.com/LoveRain1997/h3-prompt-journal/blob/3b490b876e1bfac328fb086e6a58e9b8c70482a1/case-studies/2026-10-baifeng-mengchen-classical-dance-six-segment/README.md
+- Yueyoukui in-place guofeng dance 17 segments: https://github.com/LoveRain1997/h3-prompt-journal/blob/3b490b876e1bfac328fb086e6a58e9b8c70482a1/case-studies/2026-11-yueyoukui-in-place-guofeng-dance-mv-17-segment/README.md
+- INDEX music-dance theatre 21 segments: https://github.com/LoveRain1997/h3-prompt-journal/blob/3b490b876e1bfac328fb086e6a58e9b8c70482a1/case-studies/2026-11-index-music-dance-theatre-21-segment/README.md
+
+Role: validated multi-segment architecture, Picture/audio division, phrase-aware segment plans, hand-off states, hero-action diversity, no-lip-sync and style-specific constraints.
+
+## 8. Source precedence
+
+1. User's current explicit task instructions and supplied assets.
+2. Current pinned dance motion library version and its direct action entry.
+3. Official H3 prompt-writing guide for syntax/field contracts.
+4. The current relevant audio/video Skill and measured source data.
+5. Production case studies and empirical heuristics.
+6. General model knowledge only for gaps, clearly marked as inference.
+
+When a case study conflicts with a newer user rule or the current action library, the newer authoritative instruction wins. Do not turn one case's 9:16, BPM, pose, lighting or camera move into a global default.
+
+> ⚠️ **完整性警示（2026-12-02 审核 P0-01）**：dance-motion-chain-h3.md Rev.1.14 原文与全部案例报告未随包导入（source-library/ 为占位）。在本包内不得声称'按 Rev.1.14 完整动作库选链'；choreography 产出的来源字段必须写 derived:<证据> 或导入原文后的真实 source_id。完整性检查：文件缺失/哈希不符/版本不符 → 报告'动作知识库不完整'。

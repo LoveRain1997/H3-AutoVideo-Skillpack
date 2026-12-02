@@ -1,0 +1,73 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "music-analysis",
+ "type": "object",
+ "required": [
+  "has_music"
+ ],
+ "properties": {
+  "has_music": {
+   "type": "boolean"
+  },
+  "has_lyrics": {
+   "type": "boolean"
+  },
+  "lyrics_source": {
+   "enum": [
+    "user_srt",
+    "asr_draft_corrected",
+    "user_text",
+    "absent",
+    null
+   ]
+  },
+  "bpm": {
+   "type": [
+    "number",
+    "null"
+   ]
+  },
+  "first_beat_sec": {
+   "type": [
+    "number",
+    "null"
+   ]
+  },
+  "bar_sec": {
+   "type": [
+    "number",
+    "null"
+   ]
+  },
+  "structure": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "section": {
+      "type": "string"
+     },
+     "start": {
+      "type": "number"
+     },
+     "end": {
+      "type": "number"
+     },
+     "energy": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "instrument_events": {
+   "type": "array"
+  },
+  "manifest_file": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "audio-lyric-splitter 产出的 cuts_manifest.json 路径"
+  }
+ }
+}

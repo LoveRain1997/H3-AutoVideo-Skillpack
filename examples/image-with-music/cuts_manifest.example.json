@@ -1,0 +1,70 @@
+{
+ "meta": {
+  "source": "song.mp3",
+  "bpm": 96,
+  "beat_sec": 0.625,
+  "bar_sec": 2.5,
+  "first_downbeat_sec": 0.12,
+  "total_duration": 180.2,
+  "segment_count": 3,
+  "min": 10,
+  "max": 15,
+  "target": 12.5,
+  "accent_legend": "phrase(k%8)>downbeat(k%4)>onbeat(k%2)>offbeat",
+  "note": "示例节选——真实 manifest 由 audio-lyric-splitter 产出"
+ },
+ "segments": [
+  {
+   "index": 1,
+   "start": 0.0,
+   "end": 12.5,
+   "audio_file": "music/seg01.mp3",
+   "beats": [
+    {
+     "local": 0.0,
+     "global": 0.0,
+     "k": 0,
+     "accent": "phrase"
+    },
+    {
+     "local": 0.625,
+     "global": 0.625,
+     "k": 1,
+     "accent": "onbeat"
+    }
+   ],
+   "lyric_events": [
+    {
+     "text": "夜色落在窗台",
+     "local_start": 0.8,
+     "local_end": 2.1,
+     "global_start": 0.8,
+     "global_end": 2.1
+    }
+   ]
+  },
+  {
+   "index": 2,
+   "start": 12.5,
+   "end": 24.6,
+   "audio_file": "music/seg02.mp3",
+   "beats": [
+    {
+     "local": 0.0,
+     "global": 12.5,
+     "k": 4,
+     "accent": "downbeat"
+    }
+   ],
+   "lyric_events": [
+    {
+     "text": "你转身像一阵风",
+     "local_start": 0.3,
+     "local_end": 1.9,
+     "global_start": 12.8,
+     "global_end": 14.4
+    }
+   ]
+  }
+ ]
+}

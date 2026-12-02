@@ -1,0 +1,43 @@
+{
+ "spec_source": "official h3-prompt-writing (frozen) + 本仓 h3-prompt-journal 内化",
+ "modes": [
+  "T2VA",
+  "I2VA",
+  "FL2VA",
+  "L2VA",
+  "Ref2VA"
+ ],
+ "ref2va_six_fields": [
+  "subject_definitions",
+  "summary",
+  "retention_analysis",
+  "detailed_description",
+  "overall_soundscape",
+  "non_diegetic_music"
+ ],
+ "base_three_fields": [
+  "integrated_multimodal_description",
+  "overall_soundscape",
+  "non_diegetic_music"
+ ],
+ "hard_rules": {
+  "priority": "硬约束 > 用户意图与可观测素材事实 > 官方契约 > 创作预设 > 参考模板",
+  "speaker_ids": "(S1) 只按首次真实发声顺序编号；群声 (S1,S2)；retention_analysis 禁写 Sx",
+  "retention_markers": [
+   "fully_preserved",
+   "partially_preserved",
+   "attribute_transfer",
+   "weak_reference"
+  ],
+  "labels": "标签跨段一致；<Picture N> 仅当图本身是帧/构图锚；<Audio N> 独立于 <Video N> 编号",
+  "verbatim": "台词/歌词/品牌/UI/可见文字逐字保留；不编造对白与文案",
+  "timeline": "描述时间线与段时长一致；首尾关键帧写明衔接；抽象赞美词让位具体细节",
+  "duration_formula": "帧数 = max(5, round(秒*24)) + 对齐 17k+5 网格"
+ },
+ "prompt_per_segment": "每镜自包含：身份锁/环境锁/声音规则/时长逐镜重写；不写“同上”",
+ "handoff": [
+  "CONTINUITY FROM THE PRECEDING SEGMENT（段首承接）",
+  "TRANSITION OUT（段尾交接）",
+  "局部视觉接力（末端实物=下镜特写主体）"
+ ]
+}

@@ -1,0 +1,56 @@
+{
+ "server": "http://127.0.0.1:18999",
+ "timeout_s": 60,
+ "poll_s": 0.2,
+ "image_workflow": "image.api.json",
+ "video_workflow": "video.api.json",
+ "image_map": {
+  "prompt": {"node": "1", "field": "text"},
+  "seed": {"node": "2", "field": "noise_seed"},
+  "image_output": {"node": "9"}
+ },
+ "video_map": {
+  "prompt": {"node": "1", "field": "text"},
+  "seed": {"node": "2", "field": "noise_seed"},
+  "seconds": {"node": "3", "field": "value", "source": "seconds", "transform": "seconds_to_frames_17k5"},
+  "video_output": {"node": "8"}
+ },
+ "defaults": {"seed": 336, "fps": 24},
+ "output": {
+  "profile": "landscape",
+  "aspect_ratio": "16:9",
+  "megapixels": 0.4,
+  "fps": 24,
+  "quality_profile": "standard",
+  "sources": {"aspect_ratio": "user", "megapixels": "workflow_default", "fps": "package_default"}
+ },
+ "features": {"music_sync": false, "dance_choreography": false, "dialogue_lipsync": false},
+ "user_options": {
+  "release_profile": "landscape",
+  "quality_profile": "standard",
+  "adaptation_fidelity": "light",
+  "duration_target": "1-3min",
+  "dialogue_policy": "keep_original",
+  "lipsync_policy": "none",
+  "confirmed": true
+ },
+ "capabilities": {
+  "image_slots": 1,
+  "audio_input": "unsupported",
+  "aspect_ratio": {"status": "unknown", "values": []},
+  "megapixels": {"status": "unknown", "values": []},
+  "fps": {"status": "unknown", "values": []},
+  "duration": {"status": "unknown"},
+  "subtitles": "unsupported",
+  "dialogue_audio": "unsupported"
+ },
+ "assets": [
+  {"id": "char_lin", "kind": "character", "prompt": "a woman, full body", "file": "assets/character/char_lin.png"},
+  {"id": "scene_office", "kind": "scene", "prompt": "an office at night", "file": "assets/scene/scene_office.png"}
+ ],
+ "scenes": [
+  {"id": "S01", "prompt": "she opens the door", "seconds": 10, "ref_assets": ["scene_office"], "file": "segments/S01.mp4"},
+  {"id": "S02", "prompt": "she turns around", "seconds": 12, "ref_assets": ["char_lin"], "file": "segments/S02.mp4"}
+ ],
+ "merged_file": "output/merged.mp4"
+}

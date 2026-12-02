@@ -1,0 +1,561 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "workflow-analysis",
+ "type": "object",
+ "required": [
+  "workflow",
+  "inputs",
+  "parameters",
+  "outputs",
+  "execution"
+ ],
+ "properties": {
+  "workflow": {
+   "type": "object",
+   "required": [
+    "name",
+    "format",
+    "node_count",
+    "analysis_status"
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "format": {
+     "const": "api_v1"
+    },
+    "sha256": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "node_count": {
+     "type": "integer"
+    },
+    "analysis_status": {
+     "enum": [
+      "validated",
+      "degraded",
+      "blocked"
+     ]
+    }
+   }
+  },
+  "inputs": {
+   "type": "object",
+   "properties": {
+    "image": {
+     "type": "object",
+     "required": [],
+     "properties": {
+      "available": {
+       "type": "boolean"
+      },
+      "node_id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "input_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "kind": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "widget",
+        "file_upload",
+        null
+       ]
+      },
+      "class": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "consumer_path": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "slots": {
+       "type": "array"
+      },
+      "reason": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "audio": {
+     "type": "object",
+     "required": [],
+     "properties": {
+      "available": {
+       "type": "boolean"
+      },
+      "node_id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "input_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "kind": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "widget",
+        "file_upload",
+        null
+       ]
+      },
+      "class": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "consumer_path": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "slots": {
+       "type": "array"
+      },
+      "reason": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "prompt": {
+     "type": "object",
+     "required": [],
+     "properties": {
+      "available": {
+       "type": "boolean"
+      },
+      "node_id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "input_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "kind": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "widget",
+        "file_upload",
+        null
+       ]
+      },
+      "class": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "consumer_path": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "slots": {
+       "type": "array"
+      },
+      "reason": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "seed": {
+     "type": "object",
+     "required": [],
+     "properties": {
+      "available": {
+       "type": "boolean"
+      },
+      "node_id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "input_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "kind": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "widget",
+        "file_upload",
+        null
+       ]
+      },
+      "class": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "consumer_path": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "slots": {
+       "type": "array"
+      },
+      "reason": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "duration": {
+     "type": "object",
+     "required": [],
+     "properties": {
+      "available": {
+       "type": "boolean"
+      },
+      "node_id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "input_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "kind": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "widget",
+        "file_upload",
+        null
+       ]
+      },
+      "class": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "consumer_path": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "slots": {
+       "type": "array"
+      },
+      "reason": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "resolution": {
+     "type": "object",
+     "required": [],
+     "description": "分辨率能力：status=combo/固定/不明；combo/mp 值来自工作流真实约束，不能写死",
+     "properties": {
+      "status": {
+       "enum": ["adjustable", "fixed", "unknown"]
+      },
+      "combo": {
+       "type": "array",
+       "items": {"type": "string"},
+       "description": "ResolutionSelector.aspect_ratio 实际 combo"
+      },
+      "mp_values": {
+       "type": "array",
+       "items": {"type": "number"}
+      },
+      "mp_range": {
+       "type": "object",
+       "properties": {
+        "min": {"type": "number"},
+        "max": {"type": "number"},
+        "step": {"type": "number"}
+       }
+      },
+      "fixed_width": {"type": ["integer", "null"]},
+      "fixed_height": {"type": ["integer", "null"]},
+      "align": {"type": ["integer", "null"]},
+      "available": {
+       "type": "boolean"
+      },
+      "node_id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "input_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "kind": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "widget",
+        "file_upload",
+        null
+       ]
+      },
+      "class": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "consumer_path": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "slots": {
+       "type": "array"
+      },
+      "reason": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "fps": {
+     "type": "object",
+     "description": "帧率能力；status=fixed 时只能显示固定值，不可开放 30/60 假选项",
+     "properties": {
+      "status": {"enum": ["adjustable", "fixed", "unknown"]},
+      "values": {"type": "array", "items": {"type": "integer"}},
+      "available": {"type": "boolean"},
+      "node_id": {"type": ["string", "null"]},
+      "input_name": {"type": ["string", "null"]},
+      "reason": {"type": ["string", "null"]}
+     }
+    },
+    "extra": {
+     "type": "array"
+    }
+   }
+  },
+  "outputs": {
+   "type": "object",
+   "required": [
+    "video"
+   ],
+   "properties": {
+    "video": {
+     "type": "object",
+     "required": [
+      "available"
+     ],
+     "properties": {
+      "available": {
+       "type": "boolean"
+      },
+      "node_id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "class": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "output_type": {
+       "const": "video"
+      },
+      "missing_reason": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "fix_hint": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "execution": {
+   "type": "object",
+   "properties": {
+    "submit": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "download": {
+     "type": "string"
+    },
+    "upload": {
+     "type": "string"
+    }
+   }
+  },
+  "graph_patches": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "op"
+    ],
+    "properties": {
+     "op": {
+      "enum": [
+       "set_input",
+       "add_node",
+       "connect",
+       "del_node"
+      ]
+     },
+     "node": {
+      "type": [
+       "string",
+       "integer",
+       "null"
+      ]
+     },
+     "id": {
+      "type": [
+       "string",
+       "integer",
+       "null"
+      ]
+     },
+     "class_type": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "field": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "value": {},
+     "inputs": {
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "to": {
+      "type": [
+       "string",
+       "integer",
+       "null"
+      ]
+     },
+     "to_input": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "from": {
+      "type": [
+       "string",
+       "integer",
+       "null"
+      ]
+     },
+     "from_slot": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    }
+   }
+  },
+  "warnings": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ }
+}

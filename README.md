@@ -1,0 +1,196 @@
+# H3 AutoVideo Skillpack
+
+> AI 负责理解与生成，ComfyUI 负责执行，Runner 负责可靠调用与取回结果。
+
+一套面向 MiniMax H3 的自动视频生成技能包。支持**舞蹈**与**短剧**两种意图，由 AI 判断意图、分析素材、设计分段、生成提示词与节点映射；用户只需准备素材和自己的 ComfyUI 工作流，然后运行**一个脚本**。
+
+**工作流永远是你自己导出的 API 参数模板**——本包不实现执行引擎、不独立运行工作流、不在脚本里硬编码节点 ID。
+
+---
+
+## 目录
+
+- [特性](#特性)
+- [它不做什么](#它不做什么)
+- [架构](#架构)
+- [快速开始](#快速开始)
+- [`project.json` 速览](#projectjson-速览)
+- [命令参考](#命令参考)
+- [服务发现](#服务发现)
+- [输出与状态](#输出与状态)
+- [目录结构](#目录结构)
+- [文档索引](#文档索引)
+- [常见问题](#常见问题)
+
+---
+
+## 特性
+
+- **意图自动路由**：根据素材判断 `dance` / `drama`；小说改编 + 音乐保持 `drama` 主模式，用 `features.music_sync` 表达混合需求。判断不出就停下询问，不猜。
+- **用户输入向导**：自动读取已上传素材与工作流参数，只问真正需要用户决定的字段，且给通俗选项、推荐值和默认值；支持「按推荐」。
+- **工作流分析与适配**：沿连线验证输入/输出/参数，导出界面格式会自动转 API 格式；不确定就留空报错，不编造映射。
+- **能力清单**：`--check` 生成 `workflow-capability.md`，列出画幅、清晰度、帧率、参考图槽位、音频、时长、字幕、对白的可调 / 固定 / 不支持状态。
+- **断点续跑与幂等**：基于工作流哈希 + 提示词 + 素材 SHA 的指纹；`completed` 跳过、`submitted` 查 `/history` 续等、`intent`/`failed` 不盲目重投。
+- **环境自举**：自动创建 `.venv`、按需安装依赖，不改系统 Python、不要管理员权限。
+- **诚实失败**：`node_errors` 原样透出；CF 报完成但 `outputs` 为空视为失败；下载文件过小或非可解码视频不算成功。
+- **可选歌词切分**：内置音频分析与歌词切分工具；无歌词、无音乐、无 ffmpeg 都能降级运行。
+
+## 它不做什么
+
+- **不出分镜**：无镜号、宫格、关键帧。短剧只做角色/场景/道具图 + 剧情节段，舞蹈只做音乐分析/动作链/运镜/段计划/逐段提示词。
+- **不实现执行引擎**：所有推理都交给本机 ComfyUI 的 HTTP API。
+- **不硬编码节点 ID**：所有节点号来自当次工作流映射，换工作流要重新分析。
+- **不扫局域网**：只探测本机与明确配置的服务地址。
+
+## 架构
+
+```
+你的素材 ─┐
+          ├─> AI（本包 skills）：判意图 → 分析素材 → 设计分段 → 写 project.json
+你的工作流 ┘                                      │
+                                                  v
+                                          runner/run_all.py
+                                                  │  HTTP /prompt + /history
+                                                  v
+                                      ComfyUI（唯一执行者）
+                                                  │
+                                                  v
+                                assets/*.png → segments/Sxx.mp4 → output/merged.mp4
+```
+
+## 快速开始
+
+### 前置条件
+
+1. Python 3.9+（Runner 会自己建 `.venv`，无需管理员权限）。
+2. 本机运行中的 ComfyUI，开启 HTTP API（默认 `http://127.0.0.1:8188`，用 `GET /system_stats` 能返回 JSON 即可）。
+3. 你自己的**生图工作流**和**视频工作流**（ComfyUI 中 **Export (API)** 导出的 JSON）。
+   - 工作流里必须有输出节点：`SaveImage` / `SaveVideo` / `VHS_VideoCombine` / `SaveAUDIO` 等。
+   - 若导出的是界面格式，脚本会自动转换；但转换后无输出节点会直接失败。
+4. 可选：ffmpeg（在 PATH 中）。没有也能出分段视频，只是跳过合并。
+
+### 三个步骤
+
+1. **建任务目录**：把 `runner/run_all.py` 复制到你的任务目录，同时放入 `project.json`、`execution-policy.json`、`requirements-runner.txt`、`requirements-asr.txt`（可从 `config/` 或 `examples/drama/` 复制）。
+2. **生成 `project.json`**：让 AI 按本包规则生成（推荐），或参考 `examples/drama/project.example.json` 手写。放入素材与两份工作流 JSON。
+3. **先校验、再执行**：
+
+```bash
+python run_all.py --check                       # 只校验，不提交；生成 workflow-capability.md
+python run_all.py                               # 全自动：资产图 → 分段视频 → 合成
+python run_all.py --base-url http://127.0.0.1:8188   # 显式指定 ComfyUI 地址
+python run_all.py --retry-failed                # 修复问题后重试上次失败的段
+```
+
+> 详细图文步骤见 [USAGE.md](USAGE.md)。
+
+## `project.json` 速览
+
+必需字段：`image_workflow`、`video_workflow`、`image_map`、`video_map`、`assets`、`scenes`（`assets` 与 `scenes` 不能同时为空）。
+
+| 字段 | 说明 |
+|---|---|
+| `mode` | `dance` 或 `drama`；**不接受 `hybrid`**，混合用 `features` 表达。缺省时 Runner 按素材推断 |
+| `features` | `music_sync`、`dance_choreography`、`dialogue_lipsync`，布尔值 |
+| `image_workflow` / `video_workflow` | 两份 API 工作流 JSON 的路径，相对任务目录解析 |
+| `image_map` / `video_map` | 节点映射：`node` + `field` + `source` + 可选 `transform`；输出项 `image_output` / `video_output` 只需 `node` |
+| `assets[]` | `id`、`kind`（`character`/`scene`/`prop`/`asset`）、`prompt`，可选 `file`、`refs[]`、`seed` |
+| `scenes[]` | `id`、`prompt`、`seconds`（0.4 < 秒数 ≤ 15），可选 `ref_assets[]`、`ref_files[]`、`audio_file`、`file`、`seed` |
+| `output` | `profile`、`aspect_ratio`、`megapixels`（或固定 `width`/`height`）、`fps`（当前固定 24）、`align` |
+| `capabilities` | 工作流能力清单，由分析阶段写入；固定/不支持的字段不得映射注入 |
+| `user_options` | 用户输入预检结论（来源、推荐、确认状态） |
+
+可用的 `transform`：`none`、`seconds_to_frames_17k5`、`str`、`int`、`aspect_mp_to_width`、`aspect_mp_to_height`。
+
+完整契约见 [schemas/project.schema.json](schemas/project.schema.json)，示例见 [examples/drama/project.example.json](examples/drama/project.example.json)。
+
+## 命令参考
+
+| 参数 | 作用 |
+|---|---|
+| `--check` | 只预检不提交；写 `run.log` 和 `workflow-capability.md`。不发现服务、不读写状态 |
+| `--only-assets` | 只生成资产图，跳过视频段与合并 |
+| `--only-videos` | 只生成视频段；要求被引用的资产图已存在；仍执行合并 |
+| `--base-url URL` | 显式指定 ComfyUI 地址，优先级最高；不可达直接失败，不回退 |
+| `--no-interactive` | CI 场景：发现服务失败或多服务时直接报错，不询问 |
+| `--retry-failed` | 允许上次 `failed` 的段重新提交 |
+| `--config FILE` | 指定项目配置文件，默认 `project.json` |
+
+`--only-assets` 与 `--only-videos` 互斥。
+
+## 服务发现
+
+优先级：`--base-url` > `COMFYUI_BASE_URL` > `project.json.server` > `execution-policy.json` > 本机探测（含进程 `--port` 参数）> 交互询问。
+
+健康检查为 `GET /system_stats`（3 秒超时）。发现多个服务且非交互时会要求用 `--base-url` 指定；选定后写回 `execution-policy.json`。
+
+## 输出与状态
+
+```
+project/
+├── project.json                  # 配置与映射
+├── run_all.py                    # 唯一脚本
+├── execution-policy.json         # 服务地址与策略（运行时写回）
+├── workflow-capability.md        # --check 产出：工作流能力清单
+├── assets/{character,scene,prop}/*.png
+├── segments/Sxx.mp4              # 分段视频
+├── output/merged.mp4             # 合成视频（有 ffmpeg 时）
+├── .run_state.json               # 断点状态（原子写入）
+├── .venv/                        # 自举环境
+└── run.log                       # 全程日志
+```
+
+状态取值：`completed`（目标文件存在且 >512B 才跳过）、`submitted`（查 `/history` 续等）、`intent`（提交意图已落盘但未拿到 id，**禁止盲目重投**）、`failed`（默认不重投，用 `--retry-failed`）、`unknown`（提交结果不确定，需人工确认）。状态文件损坏会备份为 `.run_state.corrupt.json` 并停机。
+
+音频注入需要本机 ComfyUI 与 Runner 共享目录：在 `execution-policy.json` 中设置 `comfy_input_dir` 指向 ComfyUI 的 `input` 目录；远端 CF 无共享目录时明确报错。
+
+## 目录结构
+
+```
+H3-AutoVideo-Skillpack/
+├── SKILL.md                      # 技能包总纲：分工、意图路由、硬边界
+├── EXPECTED_OUTPUT.md            # 强制交付契约
+├── USER_INPUT_GUIDE.md           # 用户输入向导规则
+├── README.md / USAGE.md          # 概览与教程
+├── config/                       # 默认配置与依赖清单
+├── schemas/                      # 7 个 JSON Schema 契约
+├── examples/                     # drama / image-only / image-with-music / multi-reference / dynamic-workflow
+├── references/                   # 舞蹈、运镜、音乐证据、连续性、质量门等知识库
+├── runner/run_all.py             # 唯一 Python 脚本（内置 UI→API 转换与服务发现）
+├── skills/                       # 11 个 AI 子技能
+└── tools/                        # workflow-tools、audio-lyric-splitter
+```
+
+## 文档索引
+
+| 文档 | 用途 |
+|---|---|
+| [USAGE.md](USAGE.md) | 手把手使用教程（推荐先读） |
+| [SKILL.md](SKILL.md) | 技能包规则与意图路由 |
+| [EXPECTED_OUTPUT.md](EXPECTED_OUTPUT.md) | 强制交付契约、目录与产物约定 |
+| [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) | 用户输入预检与选项生成规则 |
+| [config/user-input-options.json](config/user-input-options.json) | 静态选项表 |
+| [schemas/](schemas/) | 配置与分析的机器可读契约 |
+| [examples/](examples/) | 各场景可运行样例 |
+| [references/](references/) | 创作知识库 |
+
+## 常见问题
+
+**Q：`--check` 报错「映射不全」？**
+`image_map` 至少要能定位 prompt 与 `image_output`，`video_map` 至少要能定位 prompt 与 `video_output`。节点号必须存在于你导出的工作流里，照 `examples/dynamic-workflow/` 的方法重新分析。
+
+**Q：提示「工作流只有单参考槽，但本次给了 N 张参考图」？**
+工作流里的 `LoadImage` 槽位不够。在 ComfyUI 里补参考图槽位并重新 Export (API)，再重新映射；Runner 不会改图。
+
+**Q：视频段一直 `submitted`？**
+正常情况 Runner 会查 `/history` 续等。若卡在 `intent` 或 `unknown`，说明提交结果不确定，请先到 ComfyUI 确认该 `prompt_id`，再人工清理 `.run_state.json`，不要直接重跑。
+
+**Q：没有 `output/merged.mp4`？**
+PATH 中没有 ffmpeg。Runner 会跳过合并但分段照常交付。装好 ffmpeg 后重跑即可。
+
+**Q：`node_errors` 原样透出是什么意思？**
+ComfyUI 拒绝了工作流，错误来自工作流本身（模型缺失、参数不匹配等）。Runner 不改写、不吞错，按原样打印前 1500 字符。
+
+---
+
+遵循 [EXPECTED_OUTPUT.md](EXPECTED_OUTPUT.md) 的交付契约：**成功 = `/history` completed + 有视频产物 + 本地文件真实落盘**，三者缺一不可。

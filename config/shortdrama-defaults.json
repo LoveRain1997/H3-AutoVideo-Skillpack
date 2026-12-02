@@ -1,0 +1,30 @@
+{
+ "_note": "defaults.width/height=832×480 是旧固定宽高示例，不代表统一标准；新流程优先用 output.aspect_ratio+megapixels 从工作流推导最终尺寸，工作流只有固定宽高时才显示固定值。",
+ "server": "http://127.0.0.1:8188",
+ "timeout_s": 3600,
+ "poll_s": 2,
+ "defaults": {
+  "seed": 336,
+  "fps": 24,
+  "width": 832,
+  "height": 480
+ },
+ "merged_file": "output/merged.mp4",
+ "rules": {
+  "no_storyboard": true,
+  "assets": [
+   "character",
+   "scene",
+   "prop"
+  ],
+  "adaptation": "导演台 novel-script P1-P5（拆爽点/视觉化/合并/分集卡点/台词口语化），产物不分镜",
+  "workflows": "用户提供 API 格式；界面格式由 run_all.py 内嵌转换器自动纠正",
+  "honest_failure": [
+   "映射节点不存在",
+   "CF node_errors",
+   "完成但 outputs 空",
+   "缺资产图",
+   "缺 ffmpeg"
+  ]
+ }
+}

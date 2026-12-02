@@ -1,0 +1,67 @@
+# EXPECTED_OUTPUT —— 强制交付契约（统一包）
+
+> AI 负责理解与生成；ComfyUI 负责执行；Runner 负责可靠调用与取回结果。
+> 工作流 = API 参数模板；不把工作流分析做成独立执行引擎。详见 H3-Dance 包同名文件的完整条款，本包额外约定如下。
+
+## 意图路由产物
+
+AI 先判意图（dance / drama），写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径只产角色/场景/道具与剧情节段，**绝不分镜**；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词。显式 mode 不被素材中的音乐覆盖。
+
+生成任何配置前先过 `USER_INPUT_GUIDE.md`：素材/工作流能自动读取的不问用户；需要用户决定的字段必须有通俗选项、推荐、默认与后果；用户可答「按推荐」。
+
+## 阶段与产物
+
+| 阶段 | 产物 |
+|---|---|
+| 用户输入预检 | 确认摘要（画档/清晰度/FPS/时长/参考图角色/声音策略）；`project.json.user_options`（含来源与确认状态） |
+| 意图判断 + 工作流检查 | `project.json.mode`、`features`、`capabilities`、`task/workflow_validation.json`、`workflow-capability.md`（输出不可用即停） |
+| 素材分析（图/音乐/可选歌词） | `task/material_analysis.md`；ASR 草稿标「未校对」 |
+| 工作流接口分析 | `project.json` 的 `image_map` / `video_map`（沿连线验证；不确定的留空让脚本报错） |
+| 设计与分段 | `task/segment_plan.json`（dance 带 beats/字位；drama 带 ref_assets） |
+| 提示词与执行 | `prompts/segNN.md`（同内容写入 project.json.scenes[].prompt）（写入 `scenes[].prompt`）、唯一 `run_all.py` |
+| 环境准备 + 服务发现 + 执行验收 | `segments/Sxx.mp4`、`.run_state.json`、可选 `output/merged.mp4` |
+
+## 输出分级
+
+- **成功**：`/history` completed + 有视频产物 + 本地文件真实落盘（三者缺一不可）。
+- **诚实失败**：输出不可用阶段 1 停；`node_errors` 原样；完成但 outputs 空明确报；缺 prompt/参考图运行前指名段号；下载失败保留可恢复状态。
+- **降级**：无音乐→纯文本节奏（不编造 BPM/歌词）；无歌词→只按已有音乐；ASR 未校对→标草稿不正式切割；无 FFmpeg→分段照常、跳过合并。
+
+## 输出配置契约（P0）
+
+- `project.json.output` 统一表达 `profile` / `aspect_ratio` / `megapixels`（或固定 `width`/`height`）/ `fps` / `align` / 来源；比例与 MP 为一组，推导并对齐后得到最终宽×高，禁止「9:16 比例 + 固定 832×480」冲突。
+- 只有工作流 `capabilities` 确认可变的字段才允许映射注入；固定或不支持的显示在 `workflow-capability.md`，不得列为可选或静默替换。
+- `render()` 的 defaults 含 aspect_ratio/megapixels/width/height/fps，映射支持 `aspect_mp_to_width` / `aspect_mp_to_height` 转换；比例/MP/FPS 变化会改变任务指纹并触发重跑。
+- `fps` 当前固定 24（帧数公式、H3 时长、输出校验共同支持前不开放其他值）。
+
+## 幂等与状态（工程诚实）
+
+指纹 = 工作流哈希 + 提示词/seed + 实际引用资产 SHA + 音频 SHA + 分辨率配置（比例/MP/宽高/对齐/FPS）。状态：`completed` 跳过 / `submitted` 查 `/history` 续等 / `intent`（提交意图已落盘但未拿到 prompt_id）→ **unknown，禁止盲目重投** / `failed` 保留错误 / `not_submitted` 可提交。本地状态文件不承诺绝对「只执行一次」——不确定窗口如实暴露。
+
+## 环境自举与服务发现（Runner 强制能力）
+
+优先级：`--base-url` > `COMFYUI_BASE_URL` > `execution-policy.json` > 本机 8188 探测（+配置候选/本机进程端口）> 交互输入；只查本机与明确配置，不扫局域网；选定后写回策略文件，重跑仍重新验证。
+`.venv` 自动创建；`requirements-runner.txt` 每次校验安装、`requirements-asr.txt` 按需安装；失败即停并保留 pip 日志；不改系统 Python、不要管理员权限。FFmpeg 用 `shutil.which` 检查，缺失只跳过合并。
+
+## 最终目录
+
+```
+project/
+├── project.json              # 意图、资产/段落、两份工作流路径与映射（AI 生成）
+├── run_all.py                # 唯一脚本
+├── execution-policy.json     # 服务地址与策略（运行时写回）
+├── requirements-runner.txt / requirements-asr.txt
+├── workflow-capability.md    # --check 生成的用户可读能力清单
+├── assets/{character,scene,prop}/*.png
+├── segments/Sxx.mp4
+├── output/merged.mp4
+├── .venv/  .run_state.json  run.log
+```
+
+用户操作：提供素材与两份 API 工作流 → `python run_all.py`。
+
+## 命名与产物契约（2026-12-02 审核修订）
+
+- 分段统一 `segments/Sxx.mp4`（segment_id=Sxx），合并固定 `output/merged.mp4`；文档/Runner/manifest/示例一律使用同一规则。
+- 视频段产物只接受 videos（gif 需显式 allow_gif_outputs；绝不回退 images）——下载后过 ffprobe 可解码校验，否则该段不算成功（T11）。
+- 音频注入仅支持本机 CF（comfy_input_dir 共享目录）；远端 CF 无共享目录时明确报错。

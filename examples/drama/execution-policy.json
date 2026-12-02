@@ -1,0 +1,8 @@
+{
+ "base_url": "http://127.0.0.1:8188",
+ "auto_discovery": true,
+ "interactive_fallback": true,
+ "extra_candidates": [],
+ "comfy_input_dir": "",
+ "note": "由 run_all.py 服务发现后写回；comfy_input_dir 仅在有音频注入时必填"
+}

@@ -1,0 +1,61 @@
+---
+name: h3-autovideo-skillpack
+description: 统一视频创作 Skillpack（舞蹈 + 短剧，AI 自动判断意图）。用户提供素材与自带 ComfyUI API 工作流，AI 负责分析/设计/映射，单文件 Runner 在本机自动发现服务、准备环境、调用 HTTP API，产成分段与合成视频。无分镜、不实现执行引擎、不硬编码节点 ID。
+---
+
+# H3 AutoVideo Skillpack（舞蹈 + 短剧统一包）
+
+**核心分工**：AI 负责理解与生成；ComfyUI 负责执行；Runner 负责可靠调用与取回结果。
+工作流永远是**用户自带的 API 参数模板**——本包不实现执行引擎、不独立运行工作流。
+
+## 意图自动判断（AI 第一步必做）
+
+| 用户信号 | 意图 | 走的路径 |
+|---|---|---|
+| 小说/故事文本；强调角色、场景、道具；没有音乐诉求 | **drama** | `novel-to-assets`：小说→角色/场景/道具+剧情节段（**无分镜**）→ 图工作流出资产 → 视频工作流出段 |
+| 图片 + 音乐/歌词；强调舞蹈、卡点、编舞、运镜 | **dance** | `music-analysis` + `dance-director` + `h3-camera-director` + `video-segment-planner` → 逐段提示词 → 视频工作流 |
+| 小说改编 + 音乐/歌词 | **drama 主模式 + 功能开关** | `mode=drama`、`features.music_sync=true`（必要时 `dance_choreography=true`）；段计划带 beats/歌词卡点，禁止分镜。音乐不得把显式 drama 改成 dance |
+| 两者都判断不出 | 停下询问用户 | **不许猜** |
+
+AI 把判断结果写进 `project.json` 的 `"mode": "dance" | "drama"`（**hybrid 不是第三种 mode**，混合用 features 表达）；Runner 只在 mode 缺失时按素材特征兜底推断。
+
+## 用户输入易用性（强制）
+
+生成 `project.json`、提示词或执行脚本前，必须先完成用户输入预检（完整规则见 `USER_INPUT_GUIDE.md`，静态选项见 `config/user-input-options.json`）：
+
+1. 自动读取用户已上传的文件、素材元数据和工作流 API JSON；不要要求用户重复填写可自动获取的信息。
+2. 将设置分为：AI 自动确定、工作流固定、需要用户选择、可选高级设置。
+3. 任何需要用户选择的字段，必须提供通俗选项、明确推荐、默认值和选择影响；禁止裸问技术参数。
+4. 比例和分辨率先按发布用途提出推荐，再从本次工作流实际可用值中生成选项；用户不直接猜像素。
+5. 工作流固定或不支持的参数应显示固定/不可用，不得列为可选，也不得静默忽略用户选择。
+6. 舞蹈模式与短剧模式必须分别使用对应的输入选项；短剧混合音乐时保持 drama 主模式，音乐同步作为 feature。
+7. 用户可回复「按推荐」或「全部自动」接受建议；AI 不得重复询问已经明确或已自动确定的字段。
+8. 输出执行配置前，必须展示设置摘要，并校验比例、尺寸、FPS、时长、参考图槽位、音频能力彼此一致。
+9. 所有建议值必须标识其来源：包内默认、工作流允许值、素材推断或创作建议；不得把建议冒充实际支持。
+
+## 共享骨架（两意图共用）
+
+1. `skills/cf-workflow-analyzer` / `skills/workflow-adapter`：分析用户导出的 API 工作流（界面格式先纠正），沿连线验证输入/输出/参数，写映射；确认不了就留空报错，不编造。
+2. `runner/run_all.py`：**唯一 Python 文件**，内置 UI→API 转换器 + ComfyClient + 渲染 + 状态机 + 服务发现 + 环境自举 + ffmpeg 合成。
+3. `EXPECTED_OUTPUT.md`：**强制交付契约**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
+4. `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、契约与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
+5. `--check` 输出 `workflow-capability.md`（工作流能力清单：比例/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调-固定-不明状态）与输出配置摘要（比例/MP/最终宽高/FPS/来源），供用户核对。
+
+## 用户侧极简操作
+
+```
+python run_all.py            # 无交互任务执行：资产图 → 分段视频 → 合成视频
+python run_all.py --check    # 只校验不提交
+python run_all.py --base-url http://127.0.0.1:8188   # 显式指定服务（优先级最高）
+```
+
+服务发现：CLI > `COMFYUI_BASE_URL` > `execution-policy.json` > 本机探测 > 交互询问。
+依赖自举：`.venv` 自动创建、`requirements-runner.txt` 自动安装、`requirements-asr.txt` 按需安装；不改系统 Python。
+FFmpeg 缺失只跳过合并，分段照常交付。
+
+## 硬边界
+
+- 不出分镜/镜号/宫格/关键帧（short drama 与 dance 都遵守）。
+- 节点 ID 全部来自当次映射；脚本里不写死。
+- `completed` / `submitted` / `intent` / `unknown` / `failed` 状态分明；提交前写意图、拿到 id 后写回；不确定就不重投。
+- 执行完成但 outputs 空 = 诚实失败；`node_errors` 原样透出。

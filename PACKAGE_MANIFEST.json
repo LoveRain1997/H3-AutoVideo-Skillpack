@@ -1,0 +1,297 @@
+{
+ "package": "H3-AutoVideo-Skillpack",
+ "version": "Rev0.2-user-guide",
+ "created": "2026-12-02 02:32:23",
+ "architecture": "AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用；舞蹈/短剧意图自动判断 + 用户输入向导",
+ "file_count": 72,
+ "files": [
+  {
+   "path": "config/execution-policy.json",
+   "bytes": 250
+  },
+  {
+   "path": "config/h3-video-rules.json",
+   "bytes": 1543
+  },
+  {
+   "path": "config/project-defaults.json",
+   "bytes": 724
+  },
+  {
+   "path": "config/requirements-asr.txt",
+   "bytes": 86
+  },
+  {
+   "path": "config/requirements-runner.txt",
+   "bytes": 105
+  },
+  {
+   "path": "config/shortdrama-defaults.json",
+   "bytes": 909
+  },
+  {
+   "path": "config/user-input-options.json",
+   "bytes": 7451
+  },
+  {
+   "path": "examples/drama/execution-policy.json",
+   "bytes": 250
+  },
+  {
+   "path": "examples/drama/image.api.json",
+   "bytes": 251
+  },
+  {
+   "path": "examples/drama/image.api.README.txt",
+   "bytes": 145
+  },
+  {
+   "path": "examples/drama/project.example.json",
+   "bytes": 2021
+  },
+  {
+   "path": "examples/drama/requirements-asr.txt",
+   "bytes": 86
+  },
+  {
+   "path": "examples/drama/requirements-runner.txt",
+   "bytes": 105
+  },
+  {
+   "path": "examples/drama/video.api.json",
+   "bytes": 369
+  },
+  {
+   "path": "examples/drama/video.api.README.txt",
+   "bytes": 145
+  },
+  {
+   "path": "examples/dynamic-workflow/README.md",
+   "bytes": 1531
+  },
+  {
+   "path": "examples/dynamic-workflow/workflow-analysis.json",
+   "bytes": 2277
+  },
+  {
+   "path": "examples/image-only/project.example.json",
+   "bytes": 279
+  },
+  {
+   "path": "examples/image-only/README.md",
+   "bytes": 343
+  },
+  {
+   "path": "examples/image-with-music/cuts_manifest.example.json",
+   "bytes": 1293
+  },
+  {
+   "path": "examples/image-with-music/README.md",
+   "bytes": 564
+  },
+  {
+   "path": "examples/image-with-music/segment-plan.example.json",
+   "bytes": 1272
+  },
+  {
+   "path": "examples/multi-reference/README.md",
+   "bytes": 635
+  },
+  {
+   "path": "examples/multi-reference/reference-map.example.json",
+   "bytes": 1033
+  },
+  {
+   "path": "EXPECTED_OUTPUT.md",
+   "bytes": 5421
+  },
+  {
+   "path": "PACKAGE_MANIFEST.json",
+   "bytes": 6163
+  },
+  {
+   "path": "README.md",
+   "bytes": 1424
+  },
+  {
+   "path": "references/body-mechanics-and-costume-physics.md",
+   "bytes": 2430
+  },
+  {
+   "path": "references/dance-camera-synchronization.md",
+   "bytes": 1853
+  },
+  {
+   "path": "references/dance-motion-system.md",
+   "bytes": 3788
+  },
+  {
+   "path": "references/film-type-state-machine.md",
+   "bytes": 1858
+  },
+  {
+   "path": "references/KNOWLEDGE_CHANGELOG.md",
+   "bytes": 749
+  },
+  {
+   "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
+   "bytes": 6737
+  },
+  {
+   "path": "references/music-evidence-and-onset.md",
+   "bytes": 2042
+  },
+  {
+   "path": "references/physical-camera-and-movement.md",
+   "bytes": 2886
+  },
+  {
+   "path": "references/quality-gates.md",
+   "bytes": 3280
+  },
+  {
+   "path": "references/segment-continuity-and-handoff.md",
+   "bytes": 2464
+  },
+  {
+   "path": "references/song-splitting-and-manifest.md",
+   "bytes": 3494
+  },
+  {
+   "path": "references/source-library/README.md",
+   "bytes": 405
+  },
+  {
+   "path": "runner/run_all.py",
+   "bytes": 52420
+  },
+  {
+   "path": "schemas/choreography.schema.json",
+   "bytes": 1030
+  },
+  {
+   "path": "schemas/h3-segments.schema.json",
+   "bytes": 1039
+  },
+  {
+   "path": "schemas/music-analysis.schema.json",
+   "bytes": 1133
+  },
+  {
+   "path": "schemas/project.schema.json",
+   "bytes": 8127
+  },
+  {
+   "path": "schemas/reference-map.schema.json",
+   "bytes": 1044
+  },
+  {
+   "path": "schemas/segment-plan.schema.json",
+   "bytes": 910
+  },
+  {
+   "path": "schemas/workflow-analysis.schema.json",
+   "bytes": 9714
+  },
+  {
+   "path": "SKILL.md",
+   "bytes": 5118
+  },
+  {
+   "path": "skills/cf-workflow-analyzer/references/api-execution-protocol.md",
+   "bytes": 2084
+  },
+  {
+   "path": "skills/cf-workflow-analyzer/references/input-node-identification.md",
+   "bytes": 2554
+  },
+  {
+   "path": "skills/cf-workflow-analyzer/references/output-node-identification.md",
+   "bytes": 2287
+  },
+  {
+   "path": "skills/cf-workflow-analyzer/references/parameter-mapping.md",
+   "bytes": 2511
+  },
+  {
+   "path": "skills/cf-workflow-analyzer/references/workflow-graph-analysis.md",
+   "bytes": 2865
+  },
+  {
+   "path": "skills/cf-workflow-analyzer/references/workflow-validation.md",
+   "bytes": 2496
+  },
+  {
+   "path": "skills/cf-workflow-analyzer/SKILL.md",
+   "bytes": 5640
+  },
+  {
+   "path": "skills/dance-choreography/SKILL.md",
+   "bytes": 2963
+  },
+  {
+   "path": "skills/dance-director/SKILL.md",
+   "bytes": 5150
+  },
+  {
+   "path": "skills/h3-camera-director/SKILL.md",
+   "bytes": 4163
+  },
+  {
+   "path": "skills/h3-multimodal-prompt/SKILL.md",
+   "bytes": 5148
+  },
+  {
+   "path": "skills/intent-router/SKILL.md",
+   "bytes": 1552
+  },
+  {
+   "path": "skills/music-analysis/SKILL.md",
+   "bytes": 8946
+  },
+  {
+   "path": "skills/novel-to-assets/SKILL.md",
+   "bytes": 3681
+  },
+  {
+   "path": "skills/python-script-generator/SKILL.md",
+   "bytes": 3281
+  },
+  {
+   "path": "skills/video-segment-planner/SKILL.md",
+   "bytes": 1919
+  },
+  {
+   "path": "skills/workflow-adapter/SKILL.md",
+   "bytes": 1766
+  },
+  {
+   "path": "tools/audio-lyric-splitter/references/troubleshooting.md",
+   "bytes": 10404
+  },
+  {
+   "path": "tools/audio-lyric-splitter/scripts/analyze_audio.py",
+   "bytes": 6507
+  },
+  {
+   "path": "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
+   "bytes": 16729
+  },
+  {
+   "path": "tools/audio-lyric-splitter/scripts/transcribe_lyrics.py",
+   "bytes": 6915
+  },
+  {
+   "path": "tools/audio-lyric-splitter/SKILL.md",
+   "bytes": 6121
+  },
+  {
+   "path": "tools/workflow-tools/ui_to_api.py",
+   "bytes": 10057
+  },
+  {
+   "path": "USER_INPUT_GUIDE.md",
+   "bytes": 14091
+  }
+ ]
+}

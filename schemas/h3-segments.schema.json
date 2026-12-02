@@ -1,0 +1,63 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "h3-segments",
+ "type": "object",
+ "required": [
+  "segments"
+ ],
+ "properties": {
+  "segments": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "h3_prompt",
+     "seconds"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "h3_prompt": {
+      "type": "string",
+      "description": "完整 H3 提示词（Ref2VA 六段结构，单镜自包含）"
+     },
+     "seconds": {
+      "type": "number"
+     },
+     "image": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "audio_file": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "seed": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "aspect_ratio": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "megapixels": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    }
+   }
+  }
+ }
+}

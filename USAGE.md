@@ -1,0 +1,395 @@
+# H3 AutoVideo Skillpack 使用教程
+
+本教程面向第一次使用的用户，从零跑通一条视频。先读 [README.md](README.md) 了解整体定位；遇到问题直接看[第 9 节排错](#9-排错)。
+
+---
+
+## 0. 先理解这件事的分工
+
+刚开始最容易误解的一点：**这个包不会替你执行工作流**。
+
+| 角色 | 负责什么 |
+|---|---|
+| **你** | 提供素材（图片、音乐、歌词）和你自己导出的两份 ComfyUI API 工作流 |
+| **AI**（本包的 skills） | 判断意图、分析素材、设计分段、写提示词、写出 `project.json` 里的节点映射 |
+| **Runner**（`run_all.py`） | 自动建环境、找到 ComfyUI、提交任务、等结果、下载产物、合成视频 |
+| **ComfyUI** | 唯一执行者，真正跑模型出图/出视频 |
+
+所以流程是：**素材 + 工作流 → AI 生成配置 → 你跑一个脚本 → 拿到视频**。
+
+---
+
+## 1. 环境准备
+
+### 1.1 Python
+
+需要 **Python 3.9+**。Runner 会在任务目录里自己创建 `.venv` 并安装 `requirements-runner.txt` 里的依赖，**不会改系统 Python，也不需要管理员权限**。
+
+首次运行会看到解释器自我重启一次（切换到 `.venv`），这是正常的自举行为。之后依赖文件内容没变就跳过安装；装依赖的日志留在 `.pip_runner.log` / `.pip_asr.log`。
+
+### 1.2 ComfyUI
+
+用你惯用的方式启动 ComfyUI。默认地址 `http://127.0.0.1:8188`。验证方式：
+
+```bash
+curl http://127.0.0.1:8188/system_stats
+```
+
+能返回 JSON 就说明 API 可用。
+
+如果你的 ComfyUI 用了别的端口（例如 `--port 18999`），Runner 会尝试从本机进程命令行里识别 `--port` 参数；更省事的做法是直接显式指定：
+
+```bash
+python run_all.py --base-url http://127.0.0.1:18999
+```
+
+### 1.3 ffmpeg（可选）
+
+用于把分段视频合成 `output/merged.mp4`。安装后确保在 PATH 中：
+
+```bash
+ffmpeg -version
+```
+
+没有 ffmpeg 也能跑：Runner 会打印「未找到 ffmpeg：跳过合并」，分段视频照常交付，`run_all.py` 仍然正常结束。
+
+### 1.4 音频注入的额外要求
+
+如果 `scenes[].audio_file` 不为空，Runner 会把音频复制到 ComfyUI 的 `input` 目录再注入工作流。因此你必须在 `execution-policy.json` 里配置共享目录：
+
+```json
+{
+  "base_url": "http://127.0.0.1:8188",
+  "auto_discovery": true,
+  "interactive_fallback": true,
+  "extra_candidates": [],
+  "comfy_input_dir": "E:/comfycache/ComfyUI/ComfyUI/input",
+  "note": "仅在有音频注入时必填"
+}
+```
+
+远端 ComfyUI 没有共享目录时，Runner 会明确报错——这是设计上的诚实边界，不会假装成功。
+
+---
+
+## 2. 准备两份 API 工作流
+
+这是整个流程里最容易出错的一步。
+
+### 2.1 导出
+
+在 ComfyUI 里搭好你的工作流，然后通过 **Export (API)** 导出 JSON：
+
+- 生图工作流 → `image.api.json`
+- 视频工作流 → `video.api.json`
+
+如果拿到的是界面格式（顶层有 `nodes` 和 `links` 数组），不用手动改——Runner 内置了 UI→API 转换器，会自动纠正。
+
+### 2.2 必须有输出节点
+
+导出的 API JSON 里必须至少有一个保存节点，否则任务跑完也拿不到文件。Runner 认识这些输出类：
+
+`SaveImage`、`SaveVideo`、`VHS_VideoCombine`、`SaveAUDIO`、`SaveWEBM`、`SaveAnimatedWEBP`、`SaveAnimatedPNG`
+
+> 真实案例：有用户从 UI 导出的工作流里有 `VHS_VideoCombine`，但 API 导出把它丢了，结果只剩悬空的 `VAEDecode`。这种情况要回 ComfyUI 补上 `CreateVideo` + `SaveVideo` 后重新导出，而不是指望 Runner 偷偷改图。参见 `examples/dynamic-workflow/README.md`。
+
+### 2.3 记下节点号
+
+打开导出的 JSON，记下这几类节点的 ID：
+
+- 提示词输入节点（例如 `PrimitiveStringMultiline`）
+- 种子节点（例如 `RandomNoise`）
+- 时长节点（例如 `PrimitiveFloat`）
+- 参考图节点（`LoadImage`）
+- 音频节点（`LoadAudio`，如果有）
+- 输出节点（`SaveImage` / `SaveVideo`）
+
+这些 ID 会写进 `project.json` 的 `image_map` / `video_map`。**节点 ID 只在当次导出的工作流里有效**，换工作流必须重新映射。
+
+如果你觉得手工找节点太麻烦，可以让 AI 按 `skills/cf-workflow-analyzer/` 的规则分析工作流，产出 `workflow-analysis.json` 和 `workflow-capability.md`。参考 `examples/dynamic-workflow/workflow-analysis.json`。
+
+---
+
+## 3. 建立任务目录
+
+推荐每个视频项目一个独立目录。把以下文件放进去：
+
+```
+my-video/
+├── run_all.py                    # 从 runner/ 复制过来
+├── project.json                  # 第 4 节生成
+├── execution-policy.json         # 从 config/ 复制
+├── requirements-runner.txt       # 从 config/ 复制
+├── requirements-asr.txt          # 从 config/ 复制（有歌词分析时）
+├── image.api.json                # 你的生图工作流
+├── video.api.json                # 你的视频工作流
+├── reference.png                 # 参考图/角色图等素材
+└── music.mp3                     # 可选
+```
+
+> **重要**：`run_all.py` 用 `Path(__file__).resolve().parent` 确定基准目录。所有相对路径（素材、工作流、资产、分段）都相对于**脚本所在目录**解析，不是你敲命令时的当前目录。所以请把脚本复制到任务目录里再运行。
+
+---
+
+## 4. 生成 `project.json`
+
+### 4.1 推荐方式：让 AI 生成
+
+把本包作为 skill 提供给 AI，让它按 `SKILL.md`、`USER_INPUT_GUIDE.md` 和 `EXPECTED_OUTPUT.md` 的规则生成 `project.json`。AI 会：
+
+1. 自动读取你上传的素材和工作流 JSON，不重复问你能自动获取的信息；
+2. 判断意图（dance / drama），写进 `mode`；
+3. 按发布用途推荐画幅、清晰度、FPS、时长，并标注每个建议的来源；
+4. 分析工作流，写出 `image_map` / `video_map`；
+5. 输出配置前展示设置摘要供你确认。
+
+你可以直接回复「按推荐」或「全部自动」接受建议。
+
+### 4.2 手写方式
+
+从 `examples/drama/project.example.json` 复制一份改。最小可用结构：
+
+```json
+{
+  "mode": "drama",
+  "image_workflow": "image.api.json",
+  "video_workflow": "video.api.json",
+  "image_map": {
+    "prompt": {"node": "1", "field": "text"},
+    "seed": {"node": "2", "field": "noise_seed"},
+    "image_output": {"node": "9"}
+  },
+  "video_map": {
+    "prompt": {"node": "1", "field": "text"},
+    "seed": {"node": "2", "field": "noise_seed"},
+    "seconds": {"node": "3", "field": "value", "transform": "seconds_to_frames_17k5"},
+    "video_output": {"node": "8"}
+  },
+  "defaults": {"seed": 336, "fps": 24},
+  "output": {"aspect_ratio": "16:9", "megapixels": 0.4, "fps": 24},
+  "assets": [
+    {"id": "char_lin", "kind": "character", "prompt": "a woman, full body",
+     "refs": ["reference.png"]}
+  ],
+  "scenes": [
+    {"id": "S01", "prompt": "she opens the door", "seconds": 10,
+     "ref_assets": ["char_lin"]}
+  ],
+  "merged_file": "output/merged.mp4"
+}
+```
+
+### 4.3 关键字段说明
+
+**`mode`（意图）**
+
+| 值 | 含义 | 走的路径 |
+|---|---|---|
+| `dance` | 图片 + 音乐/歌词，强调舞蹈、卡点、编舞、运镜 | 音乐分析 → 编舞 → 运镜 → 段计划 → 逐段提示词 |
+| `drama` | 小说/故事文本，强调角色、场景、道具 | 小说 → 角色/场景/道具图 + 剧情节段 |
+| 省略 | Runner 按素材推断：有 `audio_file`/`music`/`lyrics_file` → `dance`；有 character/scene/prop 资产 → `drama` | 都判断不出就报错 |
+
+**不要写 `mode: "hybrid"`**。小说改编 + 音乐的正确写法是：
+
+```json
+{"mode": "drama", "features": {"music_sync": true}}
+```
+
+`features` 的三个开关：`music_sync`、`dance_choreography`、`dialogue_lipsync`（都是布尔值）。
+
+**`assets[]`**
+
+- `id`：唯一标识，供 `scenes[].ref_assets` 引用
+- `kind`：`character` / `scene` / `prop` / `asset`
+- `prompt`：生成这张资产图的提示词，不能为空
+- `refs[]`：参考图路径（相对任务目录），必须真实存在
+- `file`：输出路径，缺省 `assets/{kind}/{id}.png`
+
+**`scenes[]`**
+
+- `id`：段号，例如 `S01`；产物固定为 `segments/S01.mp4`
+- `prompt`：该段视频提示词，不能为空
+- `seconds`：0.4 < 秒数 ≤ 15（超过会预检失败）
+- `ref_assets[]`：引用资产 id；`ref_files[]`：额外参考图路径
+- `audio_file`：该段要用的音频（需要 `comfy_input_dir`）
+
+**`image_map` / `video_map`**
+
+映射项的格式：`{"node": "节点号", "field": "字段名", "source": "来源键", "transform": "转换"}`
+
+- `node` 和 `field` 必需；`source` 缺省为映射项的键名
+- 输出项 `image_output` / `video_output` 只需要 `node`
+- 常用 `transform`：`seconds_to_frames_17k5`（秒→帧）、`aspect_mp_to_width`、`aspect_mp_to_height`、`str`、`int`
+- 多参考槽用 `placeholder_field`，例如 `ref_image_{i}`，Runner 会逐槽注入
+- 不确定就留空——预检会明确报错，Runner 不会瞎猜
+
+**`output`**
+
+`aspect_ratio` + `megapixels` 是一组，推导出宽高并对齐；不能同时写「9:16」又写死「832×480」。`fps` 当前固定 24。
+
+> 注意：`timeout_s` / `poll_s` 写在配置里目前不生效，Runner 用内置默认值（提交超时 3600 秒、轮询 2 秒）。
+
+---
+
+## 5. 先校验（`--check`）
+
+正式跑之前**强烈建议先校验**：
+
+```bash
+cd my-video
+python run_all.py --check
+```
+
+`--check` 会：
+
+- 校验 `project.json` 结构、映射完整性、素材是否存在、段时长范围；
+- 生成 `workflow-capability.md`（工作流能力清单：画幅/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调、固定、不支持状态）和输出配置摘要；
+- 写 `run.log`；
+- **不发现 ComfyUI 服务、不提交任务、不写状态文件**。
+
+打开 `workflow-capability.md` 核对：如果某项显示「固定」或「不支持」，就不要在 `project.json` 里把它当可调参数映射。
+
+预检失败会一次性列出所有问题（最多显示前 12 项），例如：
+
+```
+预检失败（3 项）：
+  - S01: 参考图不存在：reference.png
+  - S02: seconds=20 超出上限 15
+  - char_lin: prompt 为空
+```
+
+改完再 `--check`，直到通过。
+
+---
+
+## 6. 正式运行
+
+```bash
+python run_all.py
+```
+
+首次运行大致会经历：
+
+1. 创建 `.venv`、安装依赖、重启到 venv 解释器；
+2. 发现 ComfyUI 服务（CLI > 环境变量 > 配置 > 本机探测 > 询问）；
+3. 生成资产图到 `assets/{character,scene,prop}/`；
+4. 逐段生成视频到 `segments/Sxx.mp4`；
+5. 有 ffmpeg 则合成 `output/merged.mp4`。
+
+全程日志写入 `run.log`，每条带 `[HH:MM:SS]` 前缀。
+
+### 6.1 常用变体
+
+```bash
+# 只生成资产图（先看看角色/场景图对不对）
+python run_all.py --only-assets
+
+# 资产图已就绪，只生成视频段（仍会尝试合并）
+python run_all.py --only-videos
+
+# 显式指定 ComfyUI 地址
+python run_all.py --base-url http://127.0.0.1:8188
+
+# CI / 无人值守：发现服务失败就报错，不等待输入
+python run_all.py --no-interactive
+
+# 修复问题后重试上次失败的段
+python run_all.py --retry-failed
+
+# 用别的项目配置
+python run_all.py --config project-drama.json
+```
+
+`--only-assets` 与 `--only-videos` 不能同时给。
+
+### 6.2 环境变量
+
+```bash
+COMFYUI_BASE_URL=http://127.0.0.1:8188 python run_all.py --no-interactive
+```
+
+`COMFYUI_BASE_URL` 优先级低于 `--base-url`，高于配置文件；不可达时会继续尝试其他来源。
+
+---
+
+## 7. 断点续跑
+
+Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.run_state.json`，用「指纹」判断是否同一任务。指纹包含：工作流哈希 + 映射哈希 + 提示词 + seed + 分辨率配置 + 参考图 SHA + 音频 SHA。
+
+| 状态 | 行为 |
+|---|---|
+| `completed` | 目标文件存在且 >512 字节才跳过；否则重新提交 |
+| `submitted` | 有 `prompt_id` 就查 `/history` 续等，不重复提交 |
+| `intent` | 提交意图已落盘但没拿到 `prompt_id` → **禁止重投**，报错要求人工确认 |
+| `failed` | 默认不重投；确认修复后用 `--retry-failed` |
+| `unknown` | 提交结果不确定 → 报错要求人工确认 |
+
+处理方式：
+
+- 卡在 `intent` 或 `unknown`：去 ComfyUI 确认对应 `prompt_id` 是否真的提交了，再人工编辑 `.run_state.json` 清理该条目。
+- 状态文件损坏：Runner 会备份成 `.run_state.corrupt.json` 并停机，防止重复提交。
+- 改了提示词、seed、比例、MP 或参考图：指纹变化，该段会重新生成——这是预期行为。
+
+---
+
+## 8. 典型场景
+
+### 8.1 舞蹈视频（图片 + 音乐）
+
+1. 准备一张角色参考图和一段音乐；
+2. `mode` 设为 `dance`（或省略让 Runner 从 `audio_file` 推断）；
+3. 让 AI 走 `music-analysis` → `dance-director` → `h3-camera-director` → `video-segment-planner`，产出带 beats / 字位的段计划；
+4. 在 `video_map` 里把 `audio_input` 映射到工作流的 `LoadAudio.audio`；
+5. 配好 `comfy_input_dir`，运行 `python run_all.py`。
+
+有歌词时可用 `tools/audio-lyric-splitter/` 做歌词切分；歌词未校对会标为草稿，不会当正式依据。
+
+### 8.2 短剧视频（小说改编）
+
+1. 提供小说文本；AI 走 `novel-to-assets`，产出角色/场景/道具资产与剧情节段（**无分镜**）；
+2. `mode` 设为 `drama`；
+3. 先 `python run_all.py --only-assets` 检查角色图和场景图；
+4. 满意后 `python run_all.py --only-videos` 生成分段。
+
+### 8.3 小说 + 音乐
+
+`mode` 保持 `drama`，加 `"features": {"music_sync": true}`。音乐不会把显式 drama 改成 dance。
+
+### 8.4 多参考图
+
+参考 `examples/multi-reference/reference-map.example.json`，用 `reference-map` 描述每个角色的参考图，`video_map` 里用 `placeholder_field` 逐个注入槽位。参考图数量不能超过工作流实际槽位数。
+
+---
+
+## 9. 排错
+
+| 报错 / 现象 | 原因 | 处理 |
+|---|---|---|
+| `文件不存在：...project.json` | 脚本不在任务目录，或配置路径写错 | 把 `run_all.py` 复制到任务目录；相对路径都按脚本位置解析 |
+| `映射不全：video_map.prompt / video_map.video_output` | 节点映射缺失 | 重新分析工作流，补齐 `node` 和 `field` |
+| `映射字段不存在` 并列出实际字段 | `field` 写错 | 按列出的实际字段名改 |
+| `工作流只有单参考槽（5.image），但本次给了 2 张参考图` | 槽位不够 | 在 ComfyUI 里补 `LoadImage` 槽位后重新 Export (API) |
+| `CF 拒绝工作流（node_errors 原样透出）` | 工作流自身问题（缺模型、参数不匹配） | 按原样打印的错误去 ComfyUI 里修 |
+| `CF 报完成但 outputs 为空` | 输出节点悬空 | 检查工作流是否真的有 `SaveVideo` 等输出节点 |
+| `history outputs 无可用产物` | 产物类型不匹配 | 视频段只接受 videos；GIF 需要显式 `allow_gif_outputs: true` |
+| `未发现 ComfyUI 服务` | 服务没起或端口不对 | 启动 ComfyUI，或用 `--base-url` 显式指定 |
+| `发现多个服务` | 本机多个 ComfyUI | 用 `--base-url` 指定其一 |
+| `处于 unknown，禁止盲目重投` | 提交结果不确定 | 查 `/history` 确认 `prompt_id`，人工清理状态 |
+| `上次失败（...）` | 上次 `failed` | 修复后加 `--retry-failed` |
+| `comfy_input_dir 未配置或无效` | 有音频但没配共享目录 | 按 [1.4 节](#14-音频注入的额外要求)配置 |
+| 没有 `output/merged.mp4` | PATH 里没有 ffmpeg | 安装 ffmpeg 后重跑；分段视频不受影响 |
+| `下载文件不是可解码视频` | ffprobe 校验失败 | 检查工作流的输出格式，Runner 拒绝写坏文件 |
+
+**成功判定**：`/history` 报 completed + 有视频产物 + 本地文件真实落盘，三者缺一不可。
+
+---
+
+## 10. 更多资料
+
+- [README.md](README.md) — 项目概览与命令速查
+- [EXPECTED_OUTPUT.md](EXPECTED_OUTPUT.md) — 强制交付契约
+- [SKILL.md](SKILL.md) — AI 侧规则与意图路由
+- [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) — 用户输入向导
+- [schemas/project.schema.json](schemas/project.schema.json) — 完整配置契约
+- [examples/](examples/) — 各场景样例
+- [references/](references/) — 舞蹈编排、运镜、音乐证据、连续性、质量门等知识库

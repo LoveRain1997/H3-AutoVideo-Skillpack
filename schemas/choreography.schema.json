@@ -1,0 +1,61 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "choreography",
+ "type": "object",
+ "required": [
+  "style",
+  "segments"
+ ],
+ "properties": {
+  "style": {
+   "type": "string"
+  },
+  "motion_chains": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "segments": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "segment_id"
+    ],
+    "properties": {
+     "segment_id": {
+      "type": "string"
+     },
+     "moves": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "chain": {
+         "type": "string"
+        },
+        "beats": {
+         "type": "string"
+        },
+        "body_parts": {
+         "type": "array"
+        },
+        "level": {
+         "enum": [
+          "common",
+          "plot",
+          "high_risk"
+         ]
+        }
+       }
+      }
+     },
+     "energy_curve": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}

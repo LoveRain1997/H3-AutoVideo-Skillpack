@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+run.log
+.run_state.json
+.run_state.corrupt.json
+.pip_*.log
+.deps_*.stamp
+concat_list.txt
+.DS_Store
+Thumbs.db

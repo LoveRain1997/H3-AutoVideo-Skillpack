@@ -1,0 +1,39 @@
+---
+name: video-segment-planner
+description: Plan the segment timeline for multi-segment H3 dance videos — durations from music manifest or action capacity, per-segment choreography/camera summary, cross-segment hand-offs, and the segment-plan.json contract consumed by prompt assembly and the runner.
+---
+
+# Video Segment Planner（分段计划）
+
+## 输入
+
+- `cuts_manifest.json`（有音乐：audio-lyric-splitter 产出的段边界+节奏点+字位）
+- 无音乐：动作容量推段（10–15s/段，动作链必须做得完）
+- `choreography.json` / `reference-map.json`
+
+## 段边界规则
+
+1. 有音乐：段边界 = manifest 的合法切点（不切词、落气口贴节拍）；段长即音频实长。
+2. 无音乐：按动作链容量切（一个完整动作链 ≈ 8–12s），边界落在动作 recovery 点。
+3. 每段 `seconds` 必须与提示词声明秒数、音频实长三者一致（误差 <0.2s）。
+
+## 每段必填
+
+| 字段 | 内容 |
+|---|---|
+| `id` / `seconds` / `audio_file` | 契约必填（喂 runner） |
+| `beats` / `lyric_events` | 段内节奏点与字位（卡点用；无歌词则空） |
+| `choreography_summary` | 本段动作链摘要（能量/重心/主肢体） |
+| `camera_summary` | 本段镜头（类型+幅度+速度，一切一个运镜） |
+| `handoff_in` / `handoff_out` | 交接状态：进入/结束的具体身体状态（部位+朝向+持物） |
+
+## 交接纪律（跨段一致性的锚）
+
+- 上一段 `handoff_out` = 下一段 `handoff_in`（逐字衔接，不许状态跳变）；
+- 第一段 `handoff_in` 为空（开场从参考静态/动作起势进入）；
+- 交接写**可见身体状态**（"右手保持抬起 45°，掌心朝观众"），不写抽象"延续动量"。
+
+## 产出
+
+`segment-plan.json`（schema：`schemas/segment-plan.schema.json`）→ 交
+h3-multimodal-prompt 写每段提示词 → 交 python-script-generator 绑定执行。

@@ -1,0 +1,105 @@
+{
+ "workflow": {
+  "name": "h3-final-dance-ref2va",
+  "format": "api_v1",
+  "sha256": "e87eac52358b9e9d",
+  "node_count": 24,
+  "analysis_status": "degraded"
+ },
+ "inputs": {
+  "image": {
+   "available": true,
+   "node_id": "199",
+   "input_name": "image",
+   "consumer_path": [
+    "199",
+    "136",
+    "125",
+    "121"
+   ],
+   "kind": "file_upload",
+   "class": "LoadImage"
+  },
+  "audio": {
+   "available": true,
+   "node_id": "182",
+   "input_name": "audio",
+   "consumer_path": [
+    "182",
+    "136",
+    "125",
+    "121"
+   ],
+   "kind": "file_upload",
+   "class": "LoadAudio"
+  },
+  "prompt": {
+   "available": true,
+   "node_id": "238",
+   "input_name": "value",
+   "consumer_path": [
+    "238",
+    "136",
+    "125",
+    "121"
+   ],
+   "kind": "widget",
+   "class": "PrimitiveStringMultiline"
+  }
+ },
+ "parameters": {
+  "seed": {
+   "available": true,
+   "node_id": "129",
+   "input_name": "noise_seed",
+   "consumer_path": [
+    "129",
+    "125",
+    "121"
+   ],
+   "kind": "widget",
+   "class": "RandomNoise"
+  },
+  "duration": {
+   "available": true,
+   "node_id": "227",
+   "input_name": "value",
+   "consumer_path": [
+    "227",
+    "224",
+    "136",
+    "125",
+    "121"
+   ],
+   "kind": "widget",
+   "class": "PrimitiveFloat",
+   "frame_math": "seconds → max(5,round(a*24)) snap 17k+5（若链上有该表达式）"
+  },
+  "resolution": {
+   "available": true,
+   "node_id": "228",
+   "input_name": "aspect_ratio+megapixels",
+   "kind": "widget",
+   "class": "ResolutionSelector"
+  }
+ },
+ "outputs": {
+  "video": {
+   "available": false,
+   "node_id": null,
+   "class": null,
+   "output_type": "video",
+   "missing_reason": "API 导出缺视频保存节点（VAEDecode 终端无消费者）",
+   "fix_hint": "UI 版有 VHS_VideoCombine；在 ComfyUI 补保存节点后重新 Export (API)，再重新分析"
+  }
+ },
+ "execution": {
+  "submit": "POST /prompt (prompt_id)",
+  "status": "GET /history/{prompt_id}",
+  "download": "GET /view?filename&subfolder&type",
+  "upload": "POST /upload/image (multipart, overwrite=true)"
+ },
+ "warnings": [
+  "阶段 1 阻断：输出不可用，禁止生成执行脚本（P0-03 定案：不写 graph_patches）"
+ ]
+}

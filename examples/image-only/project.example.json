@@ -1,0 +1,16 @@
+{
+ "name": "image-only-study",
+ "images": [
+  "refs/subject.jpg"
+ ],
+ "music": null,
+ "lyrics_srt": null,
+ "lyrics_text": null,
+ "aspect_ratio": "9:16 (Portrait Widescreen)",
+ "megapixels": 0.8,
+ "segment_seconds": {
+  "min": 10,
+  "max": 15,
+  "target": 12.5
+ }
+}

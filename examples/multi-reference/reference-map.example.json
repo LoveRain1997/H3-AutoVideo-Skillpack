@@ -1,0 +1,47 @@
+{
+ "references": [
+  {
+   "picture": 1,
+   "file": "refs/world_master.jpg",
+   "role": "world_master",
+   "scopes": [
+    "identity",
+    "environment",
+    "lighting",
+    "visual_world"
+   ],
+   "notes": "最终目标视觉世界权威（WHO+WHERE）"
+  },
+  {
+   "picture": 2,
+   "file": "refs/character-sheet.jpg",
+   "role": "identity_costume",
+   "scopes": [
+    "identity",
+    "costume"
+   ],
+   "notes": "角色设计参考；不继承拼版/站姿/灰底"
+  },
+  {
+   "picture": 3,
+   "file": "refs/pose-ref.jpg",
+   "role": "pose_structure",
+   "scopes": [
+    "pose"
+   ],
+   "notes": "仅姿态结构澄清"
+  }
+ ],
+ "video_ref": {
+  "video": 1,
+  "file": "refs/dance-source.mp4",
+  "role": "motion_editing_reference",
+  "notes": "动作/镜头/剪辑参考——不保留其背景、地点、灯光与无关人物"
+ },
+ "audio_ref": {
+  "audio": 1,
+  "file": "music/source.mp3",
+  "role": "timing_lyrics_authority",
+  "notes": "时值/音乐/歌词/事件对齐权威"
+ }
+}

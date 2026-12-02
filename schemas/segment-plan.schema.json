@@ -1,0 +1,54 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "segment-plan",
+ "type": "object",
+ "required": [
+  "segments"
+ ],
+ "properties": {
+  "segments": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "seconds"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "seconds": {
+      "type": "number",
+      "minimum": 5,
+      "maximum": 15
+     },
+     "audio_file": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "beats": {
+      "type": "array"
+     },
+     "lyric_events": {
+      "type": "array"
+     },
+     "choreography_summary": {
+      "type": "string"
+     },
+     "camera_summary": {
+      "type": "string"
+     },
+     "handoff_in": {
+      "type": "string"
+     },
+     "handoff_out": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}
