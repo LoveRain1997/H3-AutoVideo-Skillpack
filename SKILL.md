@@ -45,8 +45,9 @@ AI 把判断结果写进 `project.json` 的 `"mode": "dance" | "drama"`（**hybr
 1. `skills/cf-workflow-analyzer` / `skills/workflow-adapter`：分析用户导出的 API 工作流（界面格式先纠正），沿连线验证输入/输出/参数，写映射；确认不了就留空报错，不编造。
 2. `runner/run_all.py`：**唯一 Python 文件**，内置 UI→API 转换器 + ComfyClient + 渲染 + 状态机 + 服务发现 + 环境自举 + ffmpeg 合成。
 3. `EXPECTED_OUTPUT.md`：**强制交付契约**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
-4. `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、契约与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
-5. `--check` 输出 `workflow-capability.md`（工作流能力清单：比例/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调-固定-不明状态）与输出配置摘要（比例/MP/最终宽高/FPS/来源），供用户核对。
+4. `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：**舞蹈提示词定稿前强制审核**（动作库链/三层结构/十要素/时间窗容量/动作运镜 1:1 共享时间码/转场钩子/参考图职责/帧数诚实/官方字段，10 项全过才可定稿；缺动作库诚实降级）。审核层是知识库与最终提示词之间缺失的中间设计层。
+5. `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、契约与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
+6. `--check` 输出 `workflow-capability.md`（工作流能力清单：比例/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调-固定-不明状态）与输出配置摘要（比例/MP/最终宽高/FPS/来源），供用户核对。
 
 ## 用户侧极简操作
 

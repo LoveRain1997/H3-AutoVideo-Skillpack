@@ -89,6 +89,7 @@ Do not say `fully_copy` if audio is only a timing guide.
 - If using `<Audio 1>` as the original audio slice, specify its actual relationship and exact segment-local scope. Do not restart the full track or loop a slice unless asked.
 - For ordinary dance, no lip-sync by default. Use `(S1)` and `<d>[Language]...` only for requested vocal performance with verified lyric timing.
 - Lyrics guide emotion and phrase structure; do not turn their nouns into objects, scenery or choreography props.
+- **Before calling a segment prompt final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (10 checks). Do not substitute generic action names for library chains; do not leave camera moves on a separate timeline; do not claim exact audio/frame alignment when H3's 17k+5 frame grid differs. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded instead of pretending library-level choreography.**
 
 ## 7. Sound field separation
 

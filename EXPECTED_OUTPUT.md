@@ -9,7 +9,7 @@
 
 | 该谁做 | 正确做法 | 反模式（本次踩过，禁止） |
 |---|---|---|
-| AI 读用户发来的工作流（可为 UI 格式） | AI 用 `tools/workflow-tools/ui_to_api.py` 转换，把 API 图作为**产物**存进任务目录（如 `workflow.api.json`），脚本顶部常量引用它 | 脚本运行时列目录让用户选工作流、加 `--workflow` 参数、弹「请先上传工作流 API」提醒、脚本内嵌 UI→API 转换器 |
+| AI 读用户发来的工作流（可为 UI 格式） | AI 用 `tools/workflow-tools/ui_to_api.py` 转换，**再用 `/object_info` 校验所有 COMBO 值合法**（widget 顺序错位实测把 `tiny_vae` 取成 `8`、`ref_image_size` 取成空串 → HTTP 400 `value_not_in_list`），把修正后的 API 图作为**产物**存进任务目录（如 `workflow.api.json`），脚本顶部常量引用它 | 脚本运行时列目录让用户选工作流、加 `--workflow` 参数、弹「请先上传工作流 API」提醒、脚本内嵌 UI→API 转换器；转换后不校验 COMBO 值就当产物 |
 | AI 分析工作流并写映射 | 生成脚本时按 `class_type` 定位节点，写进脚本常量/映射 | 脚本运行时让用户填节点 ID、选比例候选清单当通用选项 |
 | AI 写死本次任务的输入 | 提示词 md、参考图、音频切片路径、段数由 AI 生成时写进脚本 | 运行时扫描/猜测素材路径、把一次性参数全都做成命令行通用开关 |
 | 提醒用户上传 API | **在 AI 向导层做**（`USER_INPUT_GUIDE.md §0.5`，对话里提醒 Export (API)） | 在脚本启动时打印上传教程——脚本是产物，用户不会再对它「上传」什么 |

@@ -98,6 +98,9 @@ ffmpeg -version
 
 拿到界面格式也不必慌：Runner 内置 UI→API 转换器会尝试纠正，但**转换后若无可达输出节点会直接失败**，仍需按上面第 2 步重新导出。包内有独立转换器 `tools/workflow-tools/ui_to_api.py` 可先离线检查。
 
+> **转换器 widget 错位坑（2026-12-02 实测事故）**：新版 ComfyUI 的 UI 节点 `widgets_values` 顺序与 inputs 里的 widget 槽位顺序可能不一致（含隐藏/已连线 widget 占位），转换器按序取值会把 COMBO 值取错——实测 `tiny_vae` 取成 `8`、`ref_image_size` 取成空串，提交被 CF 以 `value_not_in_list` 拒绝（HTTP 400）。
+> **强制**：转换后、提交前必须用 `/object_info` 逐节点校验所有 COMBO 值在合法 options 内；不合法就按 UI 原值或 object_info 默认值修正 API 产物。Runner 的 `validate_combos()` 已在提交前做此拦截（报错会指名节点/字段/合法值），但 AI 生成产物时就该先用 object_info 校验一遍，别等运行时才发现。
+
 > AI 会先问你「用哪份工作流 API」，并把上面这套区分和导出方法讲清楚；请把导出的 API 文件随素材一起提供，不要用包内 `examples/` 的示例当执行工作流。
 
 ### 2.3 必须有输出节点
