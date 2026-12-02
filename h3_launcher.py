@@ -19,13 +19,22 @@ from pathlib import Path
 
 try:
     import tkinter as tk
-    from tkinter import filedialog, messagebox, scrolledtext, ttk
+    from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
     HAS_TK = True
 except ImportError:
     HAS_TK = False
 
 DEFAULT_URL = "http://127.0.0.1:8188"
 DEFAULT_WORKFLOW = str(Path.home() / "Downloads" / "H3-官方长视频api.json")
+
+# ResolutionSelector multiple=32 实测档位表（16:9）；9:16 展示时宽高互换。
+# 只作用户可见候选；真实可用值以工作流 object_info 的 combo 为准。
+MP_TABLE_16X9 = [
+    (0.2, 608, 352), (0.3, 736, 416), (0.4, 864, 480), (0.5, 960, 544),
+    (0.6, 1056, 608), (0.7, 1152, 640), (0.8, 1216, 672), (0.9, 1280, 736),
+    (0.98, 1344, 768), (1.0, 1376, 768), (1.2, 1504, 832), (1.5, 1664, 928),
+    (1.8, 1824, 1024), (2.0, 1920, 1088),
+]
 
 
 # ---------- 核心逻辑（无 GUI 依赖，可单独 import 使用） ----------
@@ -66,6 +75,15 @@ def analyze_workflow(path):
         raise FileNotFoundError("工作流文件不存在：%s" % p)
     wf = json.loads(p.read_text(encoding="utf-8"))
 
+    # 友好识别：界面工作流（顶层 nodes/links）不是 API 格式，不能直接提交。
+    if isinstance(wf, dict) and ("nodes" in wf or "links" in wf):
+        raise ValueError(
+            "这是 ComfyUI 的『界面工作流』（顶层有 nodes/links），不能直接提交执行。\n"
+            "请在 ComfyUI 菜单选择 Workflow -> Export (API)（部分版本需先开启 Dev Mode）\n"
+            "重新导出 .json 后再载入；普通 Export 导出的文件不行。\n"
+            "如需先离线转换，可用包内 tools/workflow-tools/ui_to_api.py。"
+        )
+
     fields = []
     label_map = {
         "PrimitiveStringMultiline": ("value", "提示词", "text"),
@@ -76,7 +94,8 @@ def analyze_workflow(path):
         "RandomNoise": ("noise_seed", "随机种子", "int"),
         "LoadImage": ("image", "参考图（文件名）", "text"),
         "LoadAudio": ("audio", "音频（文件名）", "text"),
-        "ResolutionSelector": (None, "画幅/清晰度（工作流固定）", "readonly"),
+        # 分辨率不是只读：aspect_ratio/megapixels 可调，multiple 才是工作流固定
+        "ResolutionSelector": ("aspect_ratio", "画幅比例（点右侧按钮确认）", "aspect"),
         "VAELoader": ("vae_name", "VAE 模型（工作流固定）", "readonly"),
         "UNETLoader": ("unet_name", "UNet 模型（工作流固定）", "readonly"),
         "LoraLoaderModelOnly": ("lora_name", "LoRA 模型（工作流固定）", "readonly"),
@@ -105,7 +124,19 @@ def analyze_workflow(path):
         })
 
     # 提示词优先排前面
-    order = {"text": 0, "int": 1, "float": 1, "bool": 2, "readonly": 3}
+    # 分辨率节点额外收集 megapixels / multiple（multiple 只读）
+    for nid, node in wf.items():
+        if node.get("class_type") == "ResolutionSelector":
+            ins = node.get("inputs", {})
+            if "megapixels" in ins:
+                fields.append({"node": nid, "class": "ResolutionSelector", "field": "megapixels",
+                               "label": "清晰度 MP [%s]" % nid, "value": ins["megapixels"], "kind": "float"})
+            if "multiple" in ins:
+                fields.append({"node": nid, "class": "ResolutionSelector", "field": "multiple",
+                               "label": "对齐倍数（工作流固定）[%s]" % nid,
+                               "value": ins["multiple"], "kind": "readonly"})
+
+    order = {"text": 0, "aspect": 1, "int": 2, "float": 2, "bool": 3, "readonly": 4}
     fields.sort(key=lambda f: (order.get(f["kind"], 9), int(f["node"]) if f["node"].isdigit() else 0))
     return wf, fields
 
@@ -132,6 +163,8 @@ def apply_fields(wf, fields):
                 continue
         elif f["kind"] == "bool":
             raw = str(raw).strip().lower() in ("true", "1", "yes", "on")
+        elif f["kind"] == "aspect":
+            raw = str(raw).strip()
         node["inputs"][f["field"]] = raw
     return out
 
@@ -152,6 +185,7 @@ def run_workflow(url, wf, emit, cancel_event=None):
 
     start = time.time()
     last_tick = 0
+    emit("提交后请保持窗口开启；每 15 秒刷新一次进度（含 CF 队列状态）")
     while True:
         if cancel_event and cancel_event.is_set():
             emit("已取消等待（任务可能仍在 ComfyUI 侧运行）")
@@ -176,9 +210,14 @@ def run_workflow(url, wf, emit, cancel_event=None):
                         results.append((kind, name, link))
             emit("完成，耗时 %ss，产物 %d 个" % (elapsed, len(results)))
             return results
-        if elapsed - last_tick >= 5:
-            emit("等待中 ... %ss" % elapsed)
+        if elapsed - last_tick >= 15:
             last_tick = elapsed
+            try:
+                q = api_get(url, "/queue", timeout=5)
+                emit("等待中 %ss（CF队列 running=%d pending=%d）" %
+                     (elapsed, len(q.get("queue_running", [])), len(q.get("queue_pending", []))))
+            except Exception:
+                emit("等待中 ... %ss" % elapsed)
         if elapsed > 3600:
             raise RuntimeError("等待超时（3600s）")
         time.sleep(2)
@@ -292,7 +331,15 @@ class App:
         ttk.Label(inner, text="输入参数（从工作流自动识别）", font=("TkDefaultFont", 10, "bold")).pack(anchor="w", pady=(0, 8))
         for idx, f in enumerate(self.fields):
             ttk.Label(inner, text=f["label"]).pack(anchor="w")
-            if f["kind"] == "text" and f["field"] in ("value",) and f["class"] == "PrimitiveStringMultiline":
+            if f["kind"] == "aspect":
+                row = ttk.Frame(inner)
+                row.pack(fill="x", pady=(0, 8))
+                var = tk.StringVar(value=str(f["value"]))
+                ttk.Entry(row, textvariable=var, width=36).pack(side="left")
+                ttk.Button(row, text="确认比例/清晰度",
+                           command=lambda i=idx: self.pick_resolution(i)).pack(side="left", padx=6)
+                self.field_vars[idx] = var
+            elif f["kind"] == "text" and f["field"] in ("value",) and f["class"] == "PrimitiveStringMultiline":
                 w = tk.Text(inner, height=7, wrap="word")
                 w.insert("1.0", str(f["value"]))
                 w.pack(fill="x", pady=(0, 8))
@@ -307,6 +354,50 @@ class App:
                 ttk.Entry(inner, textvariable=var, state=state).pack(fill="x", pady=(0, 8))
                 self.field_vars[idx] = var
         self._log("已载入 %s，识别 %d 个输入项" % (Path(self.wf_var.get()).name, len(fields)))
+
+    def pick_resolution(self, idx):
+        """弹窗：真实 combo + 实测 multiple=32 尺寸表，确认后写回表单。"""
+        try:
+            oi = api_get(self.url_var.get().strip(), "/object_info/ResolutionSelector", timeout=10)
+            spec = oi["ResolutionSelector"]["input"]["required"]["aspect_ratio"]
+            combos = spec[1].get("options", []) if isinstance(spec, list) and len(spec) > 1 else []
+        except Exception as exc:
+            combos = []
+            self.emit("读取比例 combo 失败，显示实测表：%s" % exc)
+        if not combos:
+            combos = ["9:16 (Portrait Widescreen)", "16:9 (Widescreen)", "1:1 (Square)"]
+        lines = ["可选比例（来自本次工作流 object_info）："] + \
+                ["  %s%s" % (c, "  ← 推荐（9:16 竖屏）" if c.startswith("9:16") else "") for c in combos]
+        lines += ["", "9:16 清晰度档位（multiple=32，宽×高）："]
+        lines += ["  %-5s MP → %s×%s" % (mp, h, w) for mp, w, h in MP_TABLE_16X9]
+        lines += ["", "输入比例序号（回车=9:16 推荐）："]
+        ans = simpledialog.askstring("确认比例 / 清晰度", "\n".join(lines), parent=self.root)
+        if ans is None:
+            return
+        ans = ans.strip()
+        if ans:
+            try:
+                chosen = combos[int(ans) - 1]
+            except Exception:
+                messagebox.showwarning("无效输入", "请输入列表中的序号")
+                return
+            self.field_vars[idx].set(chosen)
+        mp = simpledialog.askstring("确认比例 / 清晰度",
+                                       "清晰度 MP（回车=当前值 %s）：" %
+                                       self.field_vars.get(idx + 1, tk.StringVar(value="?")).get(),
+                                       parent=self.root)
+        if mp:
+            try:
+                value = float(mp)
+            except ValueError:
+                messagebox.showwarning("无效输入", "清晰度必须是数字")
+                return
+            # 同工作流里 megapixels 字段紧跟 aspect_ratio
+            for j, f in enumerate(self.fields):
+                if f["class"] == "ResolutionSelector" and f["field"] == "megapixels":
+                    self.field_vars[j].set(str(value))
+                    break
+        self.emit("输出配置已选：%s" % self.field_vars[idx].get())
 
     def collect_fields(self):
         out = []

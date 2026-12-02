@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import hashlib
 import json
@@ -22,6 +23,8 @@ import mimetypes
 import os
 import re
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import time
@@ -478,6 +481,69 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
     return g
 
 
+class CFProgressWS:
+    """CF /ws?clientId=… 推来的真实 progress（采样步数）；标准库最小实现，只接收。"""
+    def __init__(self, base, client_id, timeout=8):
+        p = urllib.parse.urlparse(base)
+        host, port = p.hostname or "127.0.0.1", p.port or 8188
+        self.sock = socket.create_connection((host, port), timeout=timeout)
+        self.sock.settimeout(timeout)
+        key = base64.b64encode(os.urandom(16)).decode()
+        path = p.path.rstrip("/") + "/ws?clientId=" + urllib.parse.quote(client_id)
+        req = (f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\n"
+               f"Upgrade: websocket\r\nConnection: Upgrade\r\n"
+               f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n")
+        self.sock.sendall(req.encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            c = self.sock.recv(4096)
+            if not c:
+                raise RuntimeError("CF WebSocket 握手无响应")
+            buf += c
+        if b"101" not in buf.split(b"\r\n")[0]:
+            raise RuntimeError("CF WebSocket 握手失败：" + buf[:200].decode("utf-8", "replace"))
+        self.buf = buf.split(b"\r\n\r\n", 1)[1]
+
+    def _recv_exact(self, n):
+        while len(self.buf) < n:
+            c = self.sock.recv(65536)
+            if not c:
+                raise EOFError("CF WebSocket 断开")
+            self.buf += c
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def poll(self, seconds=1.0):
+        events = []
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            try:
+                h = self._recv_exact(2)
+                opcode, length = h[0] & 0x0f, h[1] & 0x7f
+                if length == 126:
+                    length = struct.unpack(">H", self._recv_exact(2))[0]
+                elif length == 127:
+                    length = struct.unpack(">Q", self._recv_exact(8))[0]
+                payload = self._recv_exact(length)
+                if opcode == 1:
+                    msg = json.loads(payload.decode("utf-8", "replace"))
+                    if msg.get("type") == "progress":
+                        d = msg.get("data", {})
+                        events.append((str(d.get("node", "?")), d.get("value", 0),
+                                       d.get("max", 0), d.get("prompt_id", "")))
+            except socket.timeout:
+                break
+            except (EOFError, OSError):
+                break
+        return events
+
+    def close(self):
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
 class ComfyClient:
     def __init__(self, base_url, timeout_s=3600, poll_s=2.0):
         self.base = str(base_url).rstrip("/")
@@ -547,23 +613,54 @@ class ComfyClient:
         return h.get(pid)          # 严格按请求的 prompt_id 取，绝不回退取第一条
 
     def wait(self, pid):
+        """完成判定用 /history；进度用 CF WebSocket 的真实 progress（采样步数），不是本地心跳。"""
         t0 = time.time()
-        while True:
-            item = self.history(pid)
-            if item:
-                st = ((item.get("status") or {}).get("status_str")
-                      or (item.get("status") or {}).get("status") or "")
-                if st in ("error", "failed"):
-                    fail(f"CF 执行出错（{pid}）："
-                         f"{json.dumps(item.get('status'), ensure_ascii=False)[:1200]}")
-                if item.get("outputs") and st in ("success", "completed"):
-                    return item["outputs"]     # 只有完成状态+产物才进入下载
-                if st in ("success", "completed") and not item.get("outputs"):
-                    fail(f"CF 报完成但 outputs 为空（{pid}）——输出节点可能悬空，拒绝当成功")
-                # queued/running：继续轮询
-            if time.time() - t0 > self.timeout_s:
-                fail(f"等待 CF 超时（{pid}，{self.timeout_s:.0f}s）")
-            time.sleep(self.poll_s)
+        ws = None
+        try:
+            try:
+                ws = CFProgressWS(self.base, self.client_id)
+            except Exception as e:
+                log(f"（CF WebSocket 不可用，退化为空心等待：{e}）")
+            while True:
+                if ws:
+                    for node, value, maximum, wpid in ws.poll(1.0):
+                        if wpid and wpid != pid:
+                            continue
+                        if maximum:
+                            log(f"  CF进度 node={node} step={value}/{maximum} ({100*value/maximum:.0f}%)")
+                        else:
+                            log(f"  CF进度 node={node} value={value}")
+                else:
+                    time.sleep(1.0)
+                item = self.history(pid)
+                if item:
+                    st = ((item.get("status") or {}).get("status_str")
+                          or (item.get("status") or {}).get("status") or "")
+                    if st in ("error", "failed"):
+                        fail(f"CF 执行出错（{pid}）："
+                             f"{json.dumps(item.get('status'), ensure_ascii=False)[:1200]}")
+                    if item.get("outputs") and st in ("success", "completed"):
+                        return item["outputs"]
+                    if st in ("success", "completed") and not item.get("outputs"):
+                        fail(f"CF 报完成但 outputs 为空（{pid}）——输出节点可能悬空，拒绝当成功")
+                elapsed = int(time.time() - t0)
+                if elapsed >= 60 and not item and elapsed % 30 == 0:
+                    try:
+                        q = self._get("/queue", timeout=5)
+                        in_queue = any(len(it) > 1 and it[1] == pid
+                                       for it in (q.get("queue_running", []) + q.get("queue_pending", [])))
+                        if not in_queue:
+                            fail(f"CF 队列和 history 都找不到 {pid}（可能 CF 重启过，任务已丢失）；"
+                                 f"重跑脚本会自动重新提交该段")
+                    except RuntimeError:
+                        raise
+                    except Exception:
+                        pass
+                if elapsed > self.timeout_s:
+                    fail(f"等待 CF 超时（{pid}，{self.timeout_s:.0f}s）")
+        finally:
+            if ws:
+                ws.close()
 
     def download(self, info, target, kind="images"):
         filename = info.get("filename")
@@ -877,8 +974,18 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         fail(f"{key} 处于 unknown（提交结果不确定，禁止盲目重投）；"
              f"请查 CF /history 或手动确认后清理该状态")
     if e and e["status"] == "failed" and not retry_failed:
-        fail(f"{key} 上次失败（{e.get('error', '')[:160]}）——确定性错误默认不自动重投；"
-             f"确认已修复后用 --retry-failed 重跑该段")
+        # 传输层断连（本地等待进程被清理/网络抖动）不是确定性失败：
+        # CF 侧若有该 prompt_id 的 history 则拒绝盲投；若无则允许自动重新提交。
+        err = str(e.get("error", ""))
+        transport = any(x in err for x in ("10054", "Connection", "connection", "remote host",
+                                           "远程主机", "timed out", "timeout", "Timeout"))
+        if not transport:
+            fail(f"{key} 上次是确定性错误（{err[:160]}）——确认已修复后加 --retry-failed 重跑该段")
+        old_pid = e.get("prompt_id")
+        if old_pid and client.history(old_pid):
+            fail(f"{key} 上次断线但 CF 仍有该任务（{old_pid}）——"
+                 f"请等它跑完或人工确认后清理状态，避免重复提交")
+        log(f"{key} 上次为传输层断连（{err[:80]}），CF 无该任务，自动重新提交")
     if e and e["status"] == "submitted" and e.get("prompt_id"):
         log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
         pid = e["prompt_id"]

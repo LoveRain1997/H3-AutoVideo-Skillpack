@@ -166,6 +166,7 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
             fid = s.prefix + str(nid)
             entry = {"class_type": node.get("type"), "inputs": {}}
             wv = node.get("widgets_values") or []
+            wv_dict = isinstance(wv, dict)   # 新版 ComfyUI：按 widget 名索引
             wi = 0
             for i, inp in enumerate(node.get("inputs", [])):
                 fname = inp.get("name")
@@ -179,7 +180,7 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
                     else:
                         entry["inputs"][fname] = r[1]
                 elif inp.get("widget") is not None:
-                    v = wv[wi] if wi < len(wv) else None
+                    v = wv.get(fname) if wv_dict else (wv[wi] if wi < len(wv) else None)
                     wi += 1
                     if v is not None:
                         entry["inputs"][fname] = v

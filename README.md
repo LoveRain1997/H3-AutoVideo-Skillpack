@@ -66,8 +66,10 @@
 1. Python 3.9+（Runner 会自己建 `.venv`，无需管理员权限）。
 2. 本机运行中的 ComfyUI，开启 HTTP API（默认 `http://127.0.0.1:8188`，用 `GET /system_stats` 能返回 JSON 即可）。
 3. 你自己的**生图工作流**和**视频工作流**（ComfyUI 中 **Export (API)** 导出的 JSON）。
+   - **必须导出 API 格式，不要用普通的 Export**：API 格式顶层是节点字典 `{"1":{"class_type":...}}`；界面格式顶层是 `nodes`/`links` 数组，不能直接执行。区分方法与导出步骤见 [USAGE.md §2.1–2.2](USAGE.md)。
    - 工作流里必须有输出节点：`SaveImage` / `SaveVideo` / `VHS_VideoCombine` / `SaveAUDIO` 等。
-   - 若导出的是界面格式，脚本会自动转换；但转换后无输出节点会直接失败。
+   - 若给的是界面格式，Runner 会尝试转换，但转换后无可达输出节点仍会阻断，需回 ComfyUI 用 Export (API) 重导。
+   - AI 会先问你「用哪份工作流 API」并教你导出；`examples/` 里的示例只演示格式，不能当你的执行工作流。
 4. 可选：ffmpeg（在 PATH 中）。没有也能出分段视频，只是跳过合并。
 
 ### 三个步骤
@@ -98,7 +100,8 @@ python run_all.py --retry-failed                # 修复问题后重试上次失
 **步骤**：双击启动器 → 选择你的 ComfyUI API 工作流 JSON → 点「载入表单」→ 修改提示词/参考图/音频/种子等输入 → 点「开始生成」。
 
 - 表单**从工作流自动识别**（`PrimitiveStringMultiline`、`LoadImage`、`LoadAudio`、`RandomNoise`、各类 Loader 等），不需要手写映射。
-- 进度区实时显示：连接状态、`prompt_id`、等待秒数、完成耗时、产物文件名与 `/view` 链接。
+- **比例/清晰度需确认**：`ResolutionSelector` 的 `aspect_ratio` / `megapixels` 是可调项（只有 `multiple` 固定）。比例候选从工作流 `object_info` 的 combo 读取；「确认比例/清晰度」按钮会弹出真实 combo 列表 + multiple=32 实测尺寸表，确认后写回表单，不显示工作流不支持的比例。
+- 进度区实时显示：连接状态、`prompt_id`、等待秒数（每 15 秒刷新，含 CF 队列 running/pending）、完成耗时、产物文件名与 `/view` 链接。
 - 只依赖 Python 标准库。Windows 用 `py -3` 或 `python`；macOS 用 `python3`。**推荐 python.org 官方安装包**（自带 tkinter）；Homebrew Python 可能缺 tkinter。
 - 也可命令行直接运行：`python h3_launcher.py`。
 
