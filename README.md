@@ -14,6 +14,7 @@
 - [它不做什么](#它不做什么)
 - [架构](#架构)
 - [快速开始](#快速开始)
+- [桌面启动器（双击运行）](#桌面启动器双击运行)
 - [`project.json` 速览](#projectjson-速览)
 - [命令参考](#命令参考)
 - [服务发现](#服务发现)
@@ -84,6 +85,25 @@ python run_all.py --retry-failed                # 修复问题后重试上次失
 
 > 详细图文步骤见 [USAGE.md](USAGE.md)。
 
+## 桌面启动器（双击运行）
+
+不想写 `project.json`、只想**单个工作流直接跑一次**？用随包附带的 GUI 启动器：
+
+| 文件 | 平台 | 用法 |
+|---|---|---|
+| `h3_launcher.py` | Windows / macOS 通用 | 纯标准库（tkinter + urllib），零第三方依赖 |
+| `start_windows.bat` | Windows | 双击即可 |
+| `start_macos.command` | macOS | 双击即可（首次需 `chmod +x start_macos.command`） |
+
+**步骤**：双击启动器 → 选择你的 ComfyUI API 工作流 JSON → 点「载入表单」→ 修改提示词/参考图/音频/种子等输入 → 点「开始生成」。
+
+- 表单**从工作流自动识别**（`PrimitiveStringMultiline`、`LoadImage`、`LoadAudio`、`RandomNoise`、各类 Loader 等），不需要手写映射。
+- 进度区实时显示：连接状态、`prompt_id`、等待秒数、完成耗时、产物文件名与 `/view` 链接。
+- 只依赖 Python 标准库。Windows 用 `py -3` 或 `python`；macOS 用 `python3`。**推荐 python.org 官方安装包**（自带 tkinter）；Homebrew Python 可能缺 tkinter。
+- 也可命令行直接运行：`python h3_launcher.py`。
+
+> 启动器适合单次/交互式调用；批量、断点续跑、资产→分段→合成的完整流水线仍走 `run_all.py`。
+
 ## `project.json` 速览
 
 必需字段：`image_workflow`、`video_workflow`、`image_map`、`video_map`、`assets`、`scenes`（`assets` 与 `scenes` 不能同时为空）。
@@ -152,6 +172,9 @@ H3-AutoVideo-Skillpack/
 ├── EXPECTED_OUTPUT.md            # 强制交付契约
 ├── USER_INPUT_GUIDE.md           # 用户输入向导规则
 ├── README.md / USAGE.md          # 概览与教程
+├── h3_launcher.py                # 桌面启动器（GUI，纯标准库）
+├── start_windows.bat             # Windows 双击启动
+├── start_macos.command           # macOS 双击启动
 ├── config/                       # 默认配置与依赖清单
 ├── schemas/                      # 7 个 JSON Schema 契约
 ├── examples/                     # drama / image-only / image-with-music / multi-reference / dynamic-workflow
