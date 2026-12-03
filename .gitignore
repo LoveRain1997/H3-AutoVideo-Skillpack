@@ -10,3 +10,8 @@ run.log
 concat_list.txt
 .DS_Store
 Thumbs.db
+
+# Galgame 运行产物不入库（模板项目，AI 填充后本地生成）
+examples/galgame/assets/
+examples/galgame/saves/
+examples/galgame/.galgame_asset_state.json

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Galgame ComfyUI Image Workflow Map",
+  "type": "object",
+  "required": ["prompt", "image_output"],
+  "properties": {
+    "prompt": {"$ref": "#/$defs/inputMap"},
+    "seed": {"$ref": "#/$defs/inputMap"},
+    "width": {"$ref": "#/$defs/inputMap"},
+    "height": {"$ref": "#/$defs/inputMap"},
+    "aspect_ratio": {"$ref": "#/$defs/inputMap"},
+    "megapixels": {"$ref": "#/$defs/inputMap"},
+    "image_input": {
+      "type": "object",
+      "required": ["node"],
+      "properties": {
+        "node": {"type": ["string", "integer"]},
+        "field": {"type": "string"},
+        "placeholder_field": {"type": "string", "description": "例如 ref_image_{i}，必须与该节点真实 inputs 字段匹配"}
+      },
+      "anyOf": [{"required": ["field"]}, {"required": ["placeholder_field"]}]
+    },
+    "image_output": {
+      "type": "object",
+      "required": ["node"],
+      "properties": {"node": {"type": ["string", "integer"]}, "kind": {"const": "images"}}
+    }
+  },
+  "$defs": {
+    "inputMap": {
+      "type": "object",
+      "required": ["node", "field"],
+      "properties": {
+        "node": {"type": ["string", "integer"]},
+        "field": {"type": "string"}
+      }
+    }
+  },
+  "additionalProperties": false
+}

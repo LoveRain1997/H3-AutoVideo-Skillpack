@@ -1,0 +1,99 @@
+---
+name: galgame-runtime
+description: Build and configure the minimal zero-dependency Galgame launcher, simple choice/save runtime, and progress-aware silent ComfyUI image prefetch queue.
+---
+
+# Galgame Runtime｜极简启动器与后台图片队列
+
+## 运行目标
+
+将 AI 生成的 `galgame.json` 变成可直接玩的本地视觉小说。默认运行命令：
+
+```bash
+python galgame_launcher.py --project galgame.json
+```
+
+只需要 Python 3.9+ 标准库和系统浏览器。UI 使用原生 HTML/CSS/JavaScript，由 `http.server` 在 `127.0.0.1` 提供；不依赖 Flask、FastAPI、React、Vue、Electron、npm、CDN 或外部字体服务。
+
+## 功能范围
+
+- 背景图、角色立绘、CG 显示；
+- 说话人和文本框；
+- 下一步推进；
+- choices 分支；
+- `set_flags` / `requires` 简单状态与条件；
+- 三个手动存档槽 + 自动存档；
+- 当前节点与选择历史写入存档；
+- 点击音效：下一步/分支时用 Web Audio API 合成短促点击音，`settings.sfx_click` 开关（默认开）；无音频文件、零依赖；
+- 标准格式导出：`GET /api/export?format=renpy`（UI「导出 .rpy」按钮）把项目导出为 Ren'Py `script.rpy`（define Image/Character、label start、scene/show、say、menu/jump/$flags、return，语法引用 Ren'Py 快速入门）；导出必须先过 `renpy_export_selfcheck()` 质量门，不通过返回 422，绝不交付半残脚本；
+- 可选 ComfyUI 图片工作流后台预生成。
+
+不扩展为完整游戏引擎，不执行任意 Python/JS 剧情脚本。
+
+## ComfyUI 图像预生成
+
+ComfyUI 工作流必须由用户提供 API 格式 JSON。AI/CF Workflow Analyzer 负责分析节点映射，ComfyUI HTTP 服务端执行。Launcher 只负责：复制 API 工作流 JSON、填充已确认的 prompt/seed/尺寸参数、POST `/prompt`、轮询 `/history/{prompt_id}`、从 `/view` 下载图片。
+
+配置文件 `galgame.json` 的 `image_generation`：
+
+```json
+{
+  "enabled": true,
+  "workflow_api": "workflows/image.api.json",
+  "workflow_map": "workflows/image_map.json",
+  "batch_size": 4,
+  "lookahead_nodes": 8,
+  "seed": 20261203,
+  "timeout_s": 900,
+  "poll_s": 2
+}
+```
+
+`workflow_map` 应通过 `schemas/galgame-image-workflow-map.schema.json` 校验。最低要求：
+
+```json
+{
+  "prompt": {"node": "真实节点 ID", "field": "真实输入字段"},
+  "seed": {"node": "真实节点 ID", "field": "真实输入字段"},
+  "image_output": {"node": "真实 SaveImage 节点 ID"}
+}
+```
+
+可选 `width`、`height`、`aspect_ratio`、`megapixels`、`image_input` 映射只在工作流真实存在时提供。不得猜测节点 ID 或字段。多参考图可用 `placeholder_field: "ref_image_{i}"` 映射；不支持映射时明确禁用该能力，不将多个参考图塞进同一槽位。
+
+### 预生成与分支策略
+
+- 第一批：从 start_node 开始，按路线图广度优先收集当前及近未来节点所需图片，最多 `batch_size` 个资产。
+- 每次 next/choice：重新计算从当前节点可达的近期资产。
+- choice 尚未选择：近期所有可达分支可进入候选，但受 batch_size 限制。
+- choice 选择后：下一批只依据选中节点可达路径规划。
+- 正在生成的任务不强制取消；未开始的旧路线任务可被新路线计划替换。
+- 后台队列单并发，默认不阻塞阅读。UI 只显示轻量状态，不弹窗打断。
+- 缺图时可继续游戏；图片生成结束后页面自动刷新对应资产。
+
+### 断点与幂等
+
+`.galgame_asset_state.json` 记录每个资产的工作流哈希、映射哈希、prompt、seed、参考图哈希、状态与 prompt_id。
+- `completed` 且文件有效、指纹一致：跳过；
+- `submitted` 且有 prompt_id：重启后查询 `/history` 续等；
+- `intent` 无 prompt_id：转 `unknown`，禁止盲目重提；
+- `failed`：记录原因，不无限自动重试；指纹变化或人工清理后再生成。
+
+### ComfyUI 地址
+
+优先级：命令行 `--base-url` → `COMFYUI_BASE_URL` → `image_generation.base_url` → 项目 `execution-policy.json` → 本机 `127.0.0.1:8188` / `localhost:8188` → 用户输入。只探测本机和显式配置地址，不扫描局域网。
+
+若 CF 不可用，Galgame 本身仍可运行；后台预生成关闭，缺图位置使用占位 UI。
+
+## 验收
+
+1. `python galgame_launcher.py --check --project galgame.json` 通过；
+2. 断网/无 ComfyUI 时仍能启动文本 Galgame；
+3. 点击 next 能正确切换节点；
+4. choice 写入 flags 并进入正确 target；
+5. 三个存档槽可保存/读取，自动存档在重启后可继续；
+6. 图片预生成不阻塞点击和阅读；
+7. ComfyUI 返回 node_errors、history outputs 为空或下载失败时状态如实记录；
+8. 选择分支后队列转向该路线，不继续无限预生成未选路线；
+9. `settings.sfx_click=false` 时点击静音；默认开启时下一步/分支可听到点击音；
+10. 「导出 .rpy」返回的 `script.rpy` 通过导出自检（label/jump/image/menu/return 一致性），坏格式请求返回 400，自检失败返回 422 并带问题清单。

@@ -1,0 +1,1373 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Minimal, zero-third-party-dependency Galgame launcher + optional ComfyUI image prefetch.
+
+Run from a generated Galgame project:
+    python galgame_launcher.py --project galgame.json
+
+The UI is served locally by Python's standard library. ComfyUI performs image generation;
+this script only submits API workflow JSON, polls /history, and downloads image outputs.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import mimetypes
+import os
+import queue
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+import webbrowser
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Optional
+
+VERSION = "0.2.0"
+
+
+def read_json(path: Path, default=None):
+    if not path.is_file():
+        return default
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_json(path: Path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def is_valid_image_file(path: Path) -> bool:
+    try:
+        if not path.is_file() or path.stat().st_size < 256:
+            return False
+        with path.open("rb") as f:
+            header = f.read(16)
+        suffix = path.suffix.lower()
+        if header.startswith(b"\x89PNG\r\n\x1a\n"):
+            return suffix == ".png"
+        if header.startswith(b"\xff\xd8\xff"):
+            return suffix in (".jpg", ".jpeg")
+        if header.startswith(b"RIFF") and header[8:12] == b"WEBP":
+            return suffix == ".webp"
+        return False
+    except OSError:
+        return False
+
+
+def safe_relative_file(root: Path, value: str) -> Path:
+    p = Path(value)
+    if p.is_absolute():
+        raise ValueError(f"只允许项目目录内的相对路径：{value}")
+    resolved = (root / p).resolve()
+    if root.resolve() not in resolved.parents and resolved != root.resolve():
+        raise ValueError(f"路径越界：{value}")
+    return resolved
+
+
+def resolve_config_file(root: Path, value: str) -> Path:
+    if not value:
+        raise ValueError("缺少工作流文件路径")
+    p = Path(value).expanduser()
+    return p.resolve() if p.is_absolute() else safe_relative_file(root, value)
+
+
+def stable_seed(base: int, asset_id: str) -> int:
+    n = int.from_bytes(hashlib.sha256(asset_id.encode("utf-8")).digest()[:4], "big")
+    return (int(base) + n) % 2147483647
+
+
+def node_id_of(node):
+    return str(node.get("id", ""))
+
+
+# ---------------------------------------------------------------------------
+# Mock image generator: standard-library-only PNG writer used by --mock-images.
+# It never talks to ComfyUI. Purpose: make the whole UI (background / sprites /
+# CG / dialogue / branches / saves) visible and testable with distinguishable
+# placeholder artwork, with zero third-party dependencies.
+# ---------------------------------------------------------------------------
+import struct as _struct
+import zlib as _zlib
+
+
+def _hsv_to_rgb(h, s, v):
+    h = h % 360
+    c = v * s
+    x = c * (1 - abs((h / 60) % 2 - 1))
+    m = v - c
+    if h < 60:
+        r, g, b = c, x, 0
+    elif h < 120:
+        r, g, b = x, c, 0
+    elif h < 180:
+        r, g, b = 0, c, x
+    elif h < 240:
+        r, g, b = 0, x, c
+    elif h < 300:
+        r, g, b = x, 0, c
+    else:
+        r, g, b = c, 0, x
+    return (int((r + m) * 255), int((g + m) * 255), int((b + m) * 255))
+
+
+def _write_png_rgba(path: Path, width: int, height: int, pixels: bytearray):
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (_struct.pack(">I", len(data)) + tag + data
+                + _struct.pack(">I", _zlib.crc32(tag + data) & 0xFFFFFFFF))
+    raw = bytearray()
+    stride = width * 4
+    for y in range(height):
+        raw.append(0)  # PNG filter: none
+        raw += pixels[y * stride:(y + 1) * stride]
+    blob = (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", _struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", _zlib.compress(bytes(raw), 6))
+            + chunk(b"IEND", b""))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(bytes(blob))
+
+
+def _mock_asset_hue(aid: str) -> int:
+    return int(hashlib.sha256(aid.encode("utf-8")).hexdigest()[:4], 16) % 360
+
+
+def _mock_background(path: Path, aid: str):
+    w, h = 960, 540
+    px = bytearray(w * h * 4)
+    hue = _mock_asset_hue(aid)
+    top = _hsv_to_rgb(hue, 0.42, 0.62)
+    bottom = _hsv_to_rgb((hue + 28) % 360, 0.68, 0.16)
+    cx, cy, radius = int(w * 0.72), int(h * 0.28), int(h * 0.16)
+    for y in range(h):
+        t = y / (h - 1)
+        for x in range(w):
+            r = int(top[0] * (1 - t) + bottom[0] * t)
+            g = int(top[1] * (1 - t) + bottom[1] * t)
+            b = int(top[2] * (1 - t) + bottom[2] * t)
+            d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+            if d < radius:  # moon / lamp glow so different backgrounds read differently
+                k = 1 - d / radius
+                r, g, b = min(255, r + int(120 * k)), min(255, g + int(110 * k)), min(255, b + int(90 * k))
+            if x % 190 < 10 and y < h * 0.78:  # shelf-like columns
+                r, g, b = int(r * 0.62), int(g * 0.62), int(b * 0.62)
+            if y > h * 0.8:  # floor
+                r, g, b = int(r * 0.55), int(g * 0.55), int(b * 0.55)
+            i = (y * w + x) * 4
+            px[i], px[i + 1], px[i + 2], px[i + 3] = r, g, b, 255
+    _write_png_rgba(path, w, h, px)
+
+
+def _mock_character(path: Path, aid: str):
+    w, h = 420, 860
+    px = bytearray(w * h * 4)  # all-zero = fully transparent
+    hue = _mock_asset_hue(aid)
+    cloth = _hsv_to_rgb(hue, 0.55, 0.66)
+    hair = _hsv_to_rgb((hue + 180) % 360, 0.45, 0.32)
+    skin = (238, 205, 180)
+    pants = _hsv_to_rgb((hue + 20) % 360, 0.5, 0.3)
+    cx = w // 2
+    for y in range(h):
+        for x in range(w):
+            col = None
+            if ((x - cx) / 78) ** 2 + ((y - int(h * 0.16)) / 96) ** 2 <= 1:  # head
+                col = hair if (y < h * 0.13 or (abs(x - cx) > 62 and y < h * 0.20)) else skin
+            elif h * 0.30 <= y <= h * 0.66 and abs(x - cx) <= 40 + (y - h * 0.30) * 0.30:  # body
+                col = cloth
+            elif h * 0.66 < y <= h * 0.96 and (abs(x - cx - 38) < 18 or abs(x - cx + 38) < 18):  # legs
+                col = pants
+            if col:
+                i = (y * w + x) * 4
+                px[i], px[i + 1], px[i + 2], px[i + 3] = col[0], col[1], col[2], 255
+    _write_png_rgba(path, w, h, px)
+
+
+def generate_mock_assets(project: "Project", force: bool = False):
+    """Create visible placeholder PNGs for every declared asset so the full UI can
+    be tested without any ComfyUI service. Returns the list of asset ids written."""
+    written = []
+    for aid, asset in project.assets.items():
+        target = project.asset_path(aid)
+        if target.exists() and not force:
+            continue
+        kind = str(asset.get("kind", "")).lower()
+        if "char" in kind or "sprite" in kind or "立绘" in kind:
+            _mock_character(target, aid)
+        elif "cg" in kind:
+            _mock_background(target, aid + "_cg")
+        else:
+            _mock_background(target, aid)
+        written.append(aid)
+    return written
+
+
+class Project:
+    def __init__(self, config_path: Path):
+        self.config_path = config_path.resolve()
+        self.root = self.config_path.parent
+        self.data = read_json(self.config_path)
+        if not isinstance(self.data, dict):
+            raise ValueError("galgame.json 必须是 JSON 对象")
+        self.title = (self.data.get("project") or {}).get("title") or self.data.get("title") or "未命名 Galgame"
+        self.project_id = (self.data.get("project") or {}).get("id") or self.title
+        raw_nodes = self.data.get("nodes", [])
+        raw_assets = self.data.get("assets", [])
+        if not isinstance(raw_nodes, list) or not all(isinstance(n, dict) for n in raw_nodes):
+            raise ValueError("nodes 必须是对象数组")
+        if not isinstance(raw_assets, list) or not all(isinstance(a, dict) for a in raw_assets):
+            raise ValueError("assets 必须是对象数组")
+        if len({node_id_of(n) for n in raw_nodes}) != len(raw_nodes):
+            raise ValueError("nodes 中存在重复 id")
+        if len({str(a.get("id")) for a in raw_assets}) != len(raw_assets):
+            raise ValueError("assets 中存在重复 id")
+        self.nodes = {node_id_of(n): n for n in raw_nodes}
+        self.assets = {str(a.get("id")): a for a in raw_assets}
+        self.start_node = str(self.data.get("start_node") or "")
+        self.settings = self.data.get("settings") or {}
+        self.image_generation = self.data.get("image_generation") or {}
+        self.validate()
+
+    def validate(self):
+        if not self.nodes:
+            raise ValueError("galgame.json 没有 nodes")
+        if self.start_node not in self.nodes:
+            raise ValueError(f"start_node 不存在：{self.start_node}")
+        for aid, asset in self.assets.items():
+            if not aid:
+                raise ValueError("assets 中存在缺少 id 的资产")
+            if not asset.get("file"):
+                asset["file"] = f"assets/{asset.get('kind', 'images')}/{aid}.png"
+            safe_relative_file(self.root, asset["file"])
+        transitions = {}
+        for nid, node in self.nodes.items():
+            if not nid:
+                raise ValueError("nodes 中存在缺少 id 的节点")
+            if node.get("type", "dialogue") not in ("dialogue", "narration", "choice", "end"):
+                raise ValueError(f"节点 {nid} type 不支持：{node.get('type')}")
+            if not isinstance(node.get("text", ""), str):
+                raise ValueError(f"节点 {nid} 的 text 必须是字符串")
+            target = node.get("next")
+            transitions[nid] = []
+            if target:
+                if str(target) not in self.nodes:
+                    raise ValueError(f"节点 {nid} 的 next 指向不存在节点：{target}")
+                transitions[nid].append(str(target))
+            choices = node.get("choices", []) or []
+            if node.get("type") == "choice" and not choices:
+                raise ValueError(f"choice 节点 {nid} 没有可用 choices")
+            choice_ids = [str(c.get("id", "")) for c in choices]
+            if len(set(choice_ids)) != len(choice_ids) or any(not x for x in choice_ids):
+                raise ValueError(f"节点 {nid} 的 choice id 缺失或重复")
+            for choice in choices:
+                target = choice.get("target", choice.get("next"))
+                if not target or str(target) not in self.nodes:
+                    raise ValueError(f"节点 {nid} 的分支 {choice.get('id')} 指向不存在节点：{target}")
+                transitions[nid].append(str(target))
+            for aid in self.node_asset_ids(node):
+                if aid not in self.assets:
+                    raise ValueError(f"节点 {nid} 引用了不存在的图片资产：{aid}")
+        # Fail early on orphan nodes: every authored story node must be reachable from start_node.
+        reachable, todo = set(), [self.start_node]
+        while todo:
+            nid = todo.pop()
+            if nid in reachable:
+                continue
+            reachable.add(nid)
+            todo.extend(transitions.get(nid, []))
+        orphaned = sorted(set(self.nodes) - reachable)
+        if orphaned:
+            raise ValueError("存在从 start_node 无法到达的剧情节点：" + ", ".join(orphaned))
+        # Route-state validation catches choice nodes whose requirements can never be met.
+        route_todo = deque([(self.start_node, {})])
+        route_seen = set()
+        while route_todo:
+            nid, flags = route_todo.popleft()
+            node = self.nodes[nid]
+            flags = dict(flags)
+            flags.update(node.get("set_flags") or {})
+            flags_key = tuple(sorted((str(k), json.dumps(v, sort_keys=True, ensure_ascii=False))
+                                     for k, v in flags.items()))
+            key = (nid, flags_key)
+            if key in route_seen:
+                continue
+            route_seen.add(key)
+            visible = self.visible_choices(node, flags)
+            if node.get("type") == "choice" and not visible:
+                raise ValueError(f"choice 节点 {nid} 在当前可达路线状态下没有可选分支，请检查 requires/flags")
+            if node.get("next"):
+                route_todo.append((str(node["next"]), dict(flags)))
+            for choice in visible:
+                next_flags = dict(flags)
+                next_flags.update(choice.get("set_flags") or {})
+                route_todo.append((str(choice.get("target", choice.get("next"))), next_flags))
+
+    @staticmethod
+    def node_asset_ids(node):
+        out = []
+        for key in ("background", "cg"):
+            if node.get(key):
+                out.append(str(node[key]))
+        for char in node.get("characters", []) or []:
+            if char.get("sprite"):
+                out.append(str(char["sprite"]))
+        return out
+
+    def asset_path(self, aid: str) -> Path:
+        return safe_relative_file(self.root, self.assets[aid]["file"])
+
+    def assets_for_node(self, nid: str):
+        return self.node_asset_ids(self.nodes[nid])
+
+    def visible_choices(self, node, flags):
+        out = []
+        for choice in node.get("choices", []) or []:
+            req = choice.get("requires") or {}
+            if all(flags.get(k) == v for k, v in req.items()):
+                out.append(choice)
+        return out
+
+
+class GameState:
+    def __init__(self, project: Project):
+        self.project = project
+        self.current_node = project.start_node
+        self.flags = {}
+        self.history = []
+        self.choice_history = []
+        self.started = False
+
+    def snapshot(self):
+        return {"version": 1, "project_id": self.project.project_id,
+                "current_node": self.current_node, "flags": self.flags,
+                "history": self.history, "choice_history": self.choice_history,
+                "started": self.started, "saved_at": time.strftime("%Y-%m-%d %H:%M:%S")}
+
+    def restore(self, data):
+        if data.get("project_id") != self.project.project_id:
+            raise ValueError("存档项目 ID 不匹配")
+        nid = str(data.get("current_node", self.project.start_node))
+        if nid not in self.project.nodes:
+            raise ValueError(f"存档中的剧情节点不存在：{nid}")
+        self.current_node = nid
+        self.flags = dict(data.get("flags") or {})
+        self.history = list(data.get("history") or [])
+        self.choice_history = list(data.get("choice_history") or [])
+        self.started = bool(data.get("started", True))
+
+    def start_new(self):
+        self.current_node = self.project.start_node
+        self.flags = {}
+        self.history = []
+        self.choice_history = []
+        self.started = True
+        self._enter(self.current_node)
+
+    def _enter(self, nid):
+        self.current_node = str(nid)
+        self.history.append(self.current_node)
+        node = self.project.nodes[self.current_node]
+        self.flags.update(node.get("set_flags") or {})
+
+    def advance(self):
+        node = self.project.nodes[self.current_node]
+        choices = self.project.visible_choices(node, self.flags)
+        if choices:
+            raise ValueError("当前节点需要先选择分支")
+        target = node.get("next")
+        if not target:
+            raise ValueError("当前已经是剧情末尾")
+        self._enter(str(target))
+
+    def choose(self, choice_id):
+        node = self.project.nodes[self.current_node]
+        choice = next((c for c in self.project.visible_choices(node, self.flags)
+                       if str(c.get("id")) == str(choice_id)), None)
+        if not choice:
+            raise ValueError("分支不存在或当前条件不允许选择")
+        self.flags.update(choice.get("set_flags") or {})
+        self.choice_history.append({"node": self.current_node, "choice_id": str(choice_id),
+                                    "label": choice.get("label", "")})
+        self._enter(str(choice.get("target", choice.get("next"))))
+
+
+class ComfyClient:
+    def __init__(self, base_url: str, timeout_s=900, poll_s=2):
+        self.base = base_url.rstrip("/")
+        self.timeout_s = float(timeout_s)
+        self.poll_s = float(poll_s)
+        self.client_id = uuid.uuid4().hex
+
+    def request(self, path, data=None, method="GET", headers=None, timeout=60):
+        req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers or {})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+
+    def health(self):
+        try:
+            self.request("/system_stats", timeout=3)
+            return True
+        except Exception:
+            return False
+
+    def submit(self, graph):
+        payload = json.dumps({"prompt": graph, "client_id": self.client_id}).encode("utf-8")
+        try:
+            raw = self.request("/prompt", payload, "POST", {"Content-Type": "application/json"}, 120)
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"ComfyUI 提交失败 HTTP {e.code}: {e.read().decode('utf-8','replace')[:1200]}")
+        result = json.loads(raw.decode("utf-8"))
+        if result.get("node_errors"):
+            raise RuntimeError("ComfyUI node_errors: " + json.dumps(result["node_errors"], ensure_ascii=False))
+        if not result.get("prompt_id"):
+            raise RuntimeError("ComfyUI 未返回 prompt_id: " + json.dumps(result, ensure_ascii=False)[:1000])
+        return str(result["prompt_id"])
+
+    def history(self, prompt_id):
+        raw = self.request("/history/" + urllib.parse.quote(prompt_id), timeout=20)
+        data = json.loads(raw.decode("utf-8"))
+        return data.get(prompt_id) or (next(iter(data.values())) if data else None)
+
+    def wait(self, prompt_id):
+        start = time.time()
+        while time.time() - start < self.timeout_s:
+            item = self.history(prompt_id)
+            if item:
+                status = item.get("status") or {}
+                status_str = status.get("status_str") or status.get("status") or ""
+                if status_str in ("error", "failed"):
+                    raise RuntimeError("ComfyUI 执行失败: " + json.dumps(status, ensure_ascii=False)[:1500])
+                outputs = item.get("outputs") or {}
+                if outputs:
+                    return outputs
+                if status_str in ("success", "completed"):
+                    raise RuntimeError("ComfyUI 报告完成，但 outputs 为空")
+            time.sleep(self.poll_s)
+        raise TimeoutError(f"等待 ComfyUI 超时：{prompt_id}")
+
+    def upload_image(self, path: Path):
+        boundary = "----Galgame" + uuid.uuid4().hex
+        ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{path.name}\"\r\n"
+                f"Content-Type: {ctype}\r\n\r\n").encode() + path.read_bytes() + (
+                f"\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n"
+                f"--{boundary}--\r\n").encode()
+        raw = self.request("/upload/image", body, "POST",
+                           {"Content-Type": f"multipart/form-data; boundary={boundary}"}, 120)
+        out = json.loads(raw.decode("utf-8"))
+        if not out.get("name"):
+            raise RuntimeError("ComfyUI 上传参考图没有返回文件名")
+        return out["name"]
+
+    def download(self, info, target: Path):
+        query = urllib.parse.urlencode({"filename": info["filename"],
+                                        "subfolder": info.get("subfolder", ""),
+                                        "type": info.get("type", "output")})
+        raw = self.request("/view?" + query, timeout=120)
+        if len(raw) < 256:
+            raise RuntimeError("下载的图片文件过小，拒绝标记成功")
+        if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            expected_ext = {".png"}
+        elif raw.startswith(b"\xff\xd8\xff"):
+            expected_ext = {".jpg", ".jpeg"}
+        elif raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
+            expected_ext = {".webp"}
+        else:
+            raise RuntimeError("ComfyUI /view 返回内容不是可识别的 PNG/JPEG/WebP 图片")
+        if target.suffix.lower() not in expected_ext:
+            raise RuntimeError(f"输出图片格式与资产路径扩展名不一致：数据要求 {sorted(expected_ext)}，文件名为 {target.name}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+
+    @staticmethod
+    def pick_image(outputs, node_id=None):
+        if node_id:
+            node = outputs.get(str(node_id)) or {}
+            if node.get("images"):
+                return node["images"][0]
+            raise RuntimeError(f"指定输出节点 {node_id} 没有 images 产物")
+        for node in outputs.values():
+            if node.get("images"):
+                return node["images"][0]
+        raise RuntimeError("ComfyUI outputs 中没有 images 产物")
+
+
+def resolve_comfy_url(project: Project, cli_url=None, interactive=True):
+    ig = project.image_generation
+    if cli_url:
+        explicit = ComfyClient(str(cli_url).rstrip("/"), ig.get("timeout_s", 900), ig.get("poll_s", 2))
+        if explicit.health():
+            return str(cli_url).rstrip("/")
+        print(f"显式指定的 ComfyUI 地址不可达：{cli_url}；后台生图关闭，Galgame 继续运行。")
+        return None
+    candidates = []
+    if os.environ.get("COMFYUI_BASE_URL"):
+        candidates.append(os.environ["COMFYUI_BASE_URL"])
+    if ig.get("base_url"):
+        candidates.append(ig["base_url"])
+    policy = read_json(project.root / "execution-policy.json", {}) or {}
+    if policy.get("base_url"):
+        candidates.append(policy["base_url"])
+    candidates.extend(ig.get("extra_candidates") or [])
+    candidates.extend(["http://127.0.0.1:8188", "http://localhost:8188"])
+    seen, found = set(), []
+    for url in candidates:
+        url = str(url).strip().rstrip("/")
+        norm = url.replace("http://localhost:", "http://127.0.0.1:")
+        if not url or norm in seen:
+            continue
+        seen.add(norm)
+        client = ComfyClient(url, ig.get("timeout_s", 900), ig.get("poll_s", 2))
+        if client.health():
+            found.append(url)
+    if len(found) == 1:
+        chosen = found[0]
+    elif len(found) > 1:
+        if not interactive:
+            return None
+        print("发现多个可用 ComfyUI 服务：")
+        for i, url in enumerate(found, 1):
+            print(f"  [{i}] {url}")
+        try:
+            chosen = found[int(input("请选择地址编号，回车使用第 1 个：").strip() or "1") - 1]
+        except Exception:
+            return None
+    else:
+        if not interactive or not __import__("sys").stdin.isatty():
+            print("没有发现 ComfyUI 服务或当前无交互终端；Galgame 仍可启动，后台生图关闭。")
+            return None
+        print("没有发现 ComfyUI 服务。Galgame 仍可启动，但不会预生成新图片。")
+        entered = input("输入 ComfyUI 地址启用后台生图，直接回车跳过：\n> ").strip().rstrip("/")
+        if not entered:
+            return None
+        if not entered.startswith(("http://", "https://")):
+            print("地址格式不正确，后台生图已关闭。")
+            return None
+        client = ComfyClient(entered, ig.get("timeout_s", 900), ig.get("poll_s", 2))
+        if not client.health():
+            print("地址无法连接，后台生图已关闭。")
+            return None
+        chosen = entered
+    if chosen:
+        policy.update({"base_url": chosen, "auto_discovery": True})
+        try:
+            write_json(project.root / "execution-policy.json", policy)
+        except Exception:
+            pass
+    return chosen
+
+
+def validate_workflow(project: Project):
+    ig = project.image_generation
+    workflow_path = resolve_config_file(project.root, ig.get("workflow_api", ""))
+    map_path = resolve_config_file(project.root, ig.get("workflow_map", ""))
+    graph = read_json(workflow_path)
+    mapping = read_json(map_path)
+    if not isinstance(graph, dict) or not graph or any(not isinstance(v, dict) or "class_type" not in v for v in graph.values()):
+        raise ValueError("生图工作流必须是 ComfyUI API 格式 JSON")
+    if not isinstance(mapping, dict) or not mapping.get("prompt") or not mapping.get("image_output"):
+        raise ValueError("workflow_map 至少需要 prompt 和 image_output 映射")
+    for key in ("prompt", "seed", "width", "height", "aspect_ratio", "megapixels", "image_input", "image_output"):
+        spec = mapping.get(key)
+        if not isinstance(spec, dict) or not spec.get("node"):
+            continue
+        nid = str(spec["node"])
+        if nid not in graph:
+            raise ValueError(f"映射 {key} 指向不存在的节点：{nid}")
+        field = spec.get("field")
+        if field and key != "image_output" and field not in (graph[nid].get("inputs") or {}) and not spec.get("placeholder_field"):
+            raise ValueError(f"映射 {key} 字段不存在：{nid}.{field}")
+    out = mapping.get("image_output") or {}
+    if out.get("node") and str(out["node"]) not in graph:
+        raise ValueError("image_output 指向的节点不存在")
+    return graph, mapping, sha256_file(workflow_path), sha256_file(map_path)
+
+
+def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
+    g = copy.deepcopy(graph)
+    def set_value(key, value):
+        spec = mapping.get(key) or {}
+        if not spec.get("node") or not spec.get("field") or value is None:
+            return
+        nid, field = str(spec["node"]), spec["field"]
+        if nid not in g or field not in (g[nid].get("inputs") or {}):
+            raise ValueError(f"参数映射失效：{key} -> {nid}.{field}")
+        g[nid]["inputs"][field] = value
+    set_value("prompt", asset.get("prompt", ""))
+    base_seed = int(project.image_generation.get("seed", 20261203))
+    set_value("seed", int(asset.get("seed", stable_seed(base_seed, asset["id"]))))
+    for key in ("width", "height", "aspect_ratio", "megapixels"):
+        if key in asset:
+            if not (mapping.get(key) or {}).get("node"):
+                raise ValueError(f"资产 {asset['id']} 指定了 {key}，但工作流映射没有该动态参数；请移除该参数或补充真实映射")
+            set_value(key, asset[key])
+    refs = []
+    for ref in asset.get("refs", []) or []:
+        p = safe_relative_file(project.root, ref)
+        if not p.is_file():
+            raise FileNotFoundError(f"资产 {asset['id']} 的参考图不存在：{ref}")
+        refs.append(client.upload_image(p))
+    im = mapping.get("image_input") or {}
+    if refs and not im.get("node"):
+        raise ValueError(f"资产 {asset['id']} 提供了参考图，但 workflow_map 未定义 image_input；拒绝静默丢弃参考图")
+    if refs and im.get("node"):
+        nid = str(im["node"])
+        inputs = g[nid].setdefault("inputs", {})
+        if im.get("placeholder_field"):
+            pattern = im["placeholder_field"]
+            for i in range(16):
+                field_name = pattern.replace("{i}", str(i))
+                if i < len(refs):
+                    if field_name not in inputs:
+                        raise ValueError(f"工作流 {nid} 没有参考图输入槽 {field_name}")
+                    inputs[field_name] = refs[i]
+                else:
+                    inputs.pop(field_name, None)
+        else:
+            if len(refs) > 1:
+                raise ValueError(f"资产 {asset['id']} 有 {len(refs)} 张参考图，但工作流只映射了单图输入；请提供 placeholder_field 多槽映射")
+            field = im.get("field", "image")
+            if field not in inputs:
+                raise ValueError(f"工作流 {nid} 没有参考图输入字段 {field}")
+            inputs[field] = refs[0]
+    return g
+
+
+class PrefetchManager:
+    def __init__(self, project: Project, client: Optional[ComfyClient], workflow_info=None):
+        self.project = project
+        self.client = client
+        self.workflow_info = workflow_info
+        self.enabled = bool(client and workflow_info and project.image_generation.get("enabled", True))
+        self.batch_size = max(1, int(project.image_generation.get("batch_size", 4)))
+        self.lookahead_nodes = max(1, int(project.image_generation.get("lookahead_nodes", 8)))
+        self.state_path = project.root / ".galgame_asset_state.json"
+        self.state = read_json(self.state_path, {}) or {}
+        self.pending = deque()
+        self.queued = set()
+        self.active = None
+        self.lock = threading.Condition()
+        self.stop_flag = False
+        self.last_error = ""
+        self.state_lock = threading.RLock()
+        if self.enabled:
+            self.thread = threading.Thread(target=self._worker, name="Galgame-CF-Prefetch", daemon=True)
+            self.thread.start()
+
+    def _save(self):
+        with self.state_lock:
+            write_json(self.state_path, self.state)
+
+    def _fingerprint(self, asset):
+        graph, mapping, wf_hash, map_hash = self.workflow_info
+        refs = []
+        for ref in asset.get("refs", []) or []:
+            p = safe_relative_file(self.project.root, ref)
+            refs.append(sha256_file(p) if p.is_file() else "MISSING:" + str(ref))
+        material = {"workflow": wf_hash, "map": map_hash, "prompt": asset.get("prompt"),
+                    "seed": asset.get("seed", stable_seed(self.project.image_generation.get("seed", 20261203), asset["id"])),
+                    "refs": refs, "width": asset.get("width"), "height": asset.get("height"),
+                    "aspect_ratio": asset.get("aspect_ratio"), "megapixels": asset.get("megapixels")}
+        return sha256_bytes(json.dumps(material, sort_keys=True, ensure_ascii=False).encode())
+
+    def plan(self, current_node, flags=None):
+        """BFS over reachable story nodes; explores only branches allowed by current flags."""
+        flags = flags or {}
+        todo = deque([(str(current_node), 0, dict(flags))])
+        seen_states, ordered_assets = set(), []
+        while todo and len(seen_states) < self.lookahead_nodes:
+            nid, depth, path_flags = todo.popleft()
+            if nid not in self.project.nodes:
+                continue
+            node = self.project.nodes[nid]
+            path_flags = dict(path_flags)
+            path_flags.update(node.get("set_flags") or {})
+            flag_key = tuple(sorted((str(k), json.dumps(v, sort_keys=True, ensure_ascii=False))
+                                    for k, v in path_flags.items()))
+            state_key = (nid, flag_key)
+            if state_key in seen_states:
+                continue
+            seen_states.add(state_key)
+            for aid in self.project.assets_for_node(nid):
+                if aid not in ordered_assets:
+                    ordered_assets.append(aid)
+            if node.get("next"):
+                todo.append((str(node["next"]), depth + 1, dict(path_flags)))
+            for choice in self.project.visible_choices(node, path_flags):
+                target = choice.get("target", choice.get("next"))
+                if target:
+                    next_flags = dict(path_flags)
+                    next_flags.update(choice.get("set_flags") or {})
+                    todo.append((str(target), depth + 1, next_flags))
+        return ordered_assets[:self.batch_size]
+
+    def refresh(self, current_node, flags=None):
+        if not self.enabled:
+            return
+        wanted = self.plan(current_node, flags)
+        new = []
+        with self.state_lock:
+            for aid in wanted:
+                asset = self.project.assets[aid]
+                target = self.project.asset_path(aid)
+                fp = self._fingerprint(asset)
+                entry = self.state.get(aid) or {}
+                if is_valid_image_file(target) and entry.get("fingerprint") == fp and entry.get("status") == "completed":
+                    continue
+                if is_valid_image_file(target) and not entry:
+                    # An image supplied by the user is a valid existing asset; do not overwrite it silently.
+                    self.state[aid] = {"fingerprint": fp, "status": "completed", "file": str(target.relative_to(self.project.root)),
+                                       "source": "preexisting_file", "updated_at": time.time()}
+                    self._save()
+                    continue
+                if entry.get("fingerprint") == fp and entry.get("status") in ("unknown", "failed"):
+                    continue
+                # Keep still-needed pending assets when the route horizon is recalculated.
+                new.append((aid, fp))
+        with self.lock:
+            # Recheck active + state while committing the refreshed queue. This closes two races:
+            # (1) a pending item may become active during planning; (2) an active item may finish
+            # after the first state snapshot. Neither case may enqueue a duplicate generation.
+            filtered = []
+            with self.state_lock:
+                for aid, fp in new:
+                    if aid == self.active:
+                        continue
+                    entry = self.state.get(aid) or {}
+                    if entry.get("fingerprint") == fp and entry.get("status") == "completed" \
+                            and is_valid_image_file(self.project.asset_path(aid)):
+                        continue
+                    if entry.get("fingerprint") == fp and entry.get("status") in ("unknown", "failed"):
+                        continue
+                    filtered.append((aid, fp))
+            self.pending = deque(filtered)
+            self.queued = {aid for aid, _ in filtered}
+            self.lock.notify_all()
+
+    def _worker(self):
+        graph, mapping, wf_hash, map_hash = self.workflow_info
+        while True:
+            with self.lock:
+                while not self.pending and not self.stop_flag:
+                    self.lock.wait(timeout=1)
+                if self.stop_flag:
+                    return
+                aid, fp = self.pending.popleft()
+                self.queued.discard(aid)
+                self.active = aid
+            try:
+                self._generate(aid, fp, graph, mapping)
+            except Exception as e:
+                self.last_error = f"{aid}: {e}"
+                with self.state_lock:
+                    self.state[aid] = {"fingerprint": fp, "status": "failed", "error": str(e), "updated_at": time.time()}
+                    self._save()
+            finally:
+                with self.lock:
+                    self.active = None
+
+    def _generate(self, aid, fp, graph, mapping):
+        asset = self.project.assets[aid]
+        target = self.project.asset_path(aid)
+        with self.state_lock:
+            entry = dict(self.state.get(aid) or {})
+        prompt_id = None
+        if entry.get("fingerprint") == fp and entry.get("status") == "submitted" and entry.get("prompt_id"):
+            prompt_id = entry["prompt_id"]
+        elif entry.get("fingerprint") == fp and entry.get("status") == "intent":
+            with self.state_lock:
+                self.state[aid] = {"fingerprint": fp, "status": "unknown", "error": "上次提交前中断，禁止盲目重复提交", "updated_at": time.time()}
+                self._save()
+            return
+        if not prompt_id:
+            with self.state_lock:
+                self.state[aid] = {"fingerprint": fp, "status": "intent", "updated_at": time.time()}
+                self._save()
+            rendered = make_workflow(self.project, graph, mapping, asset, self.client)
+            prompt_id = self.client.submit(rendered)
+            with self.state_lock:
+                self.state[aid] = {"fingerprint": fp, "status": "submitted", "prompt_id": prompt_id, "updated_at": time.time()}
+                self._save()
+        outputs = self.client.wait(prompt_id)
+        info = self.client.pick_image(outputs, (mapping.get("image_output") or {}).get("node"))
+        self.client.download(info, target)
+        with self.state_lock:
+            self.state[aid] = {"fingerprint": fp, "status": "completed", "file": str(target.relative_to(self.project.root)),
+                               "prompt_id": prompt_id, "updated_at": time.time()}
+            self.last_error = ""
+            self._save()
+
+    def status(self):
+        with self.state_lock:
+            entries = list(self.state.values())
+            completed_assets = sorted(aid for aid, entry in self.state.items()
+                                      if entry.get("status") == "completed"
+                                      and aid in self.project.assets
+                                      and is_valid_image_file(self.project.asset_path(aid)))
+        counts = {k: sum(1 for e in entries if e.get("status") == k)
+                  for k in ("completed", "submitted", "failed", "unknown")}
+        with self.lock:
+            counts["queued"] = len(self.pending)
+            active = self.active
+        counts["active"] = active
+        counts["enabled"] = self.enabled
+        counts["last_error"] = self.last_error
+        counts["completed_assets"] = completed_assets
+        return counts
+
+    def stop(self):
+        with self.lock:
+            self.stop_flag = True
+            self.lock.notify_all()
+
+
+# ---------------------------------------------------------------------------
+# Standard Galgame format export: Ren'Py script.rpy.
+# Grammar quoted from the Ren'Py quickstart: define Image/Character, label start,
+# scene/show at left|center|right, say statements, menu: / jump / $ flags, return.
+# A self-check quality gate must pass before any export is served (fail loudly,
+# never hand the user a half-broken script).
+# ---------------------------------------------------------------------------
+def _renpy_name(value, prefix=""):
+    out = []
+    for ch in str(value):
+        out.append(ch if (ch.isascii() and (ch.isalnum() or ch == "_")) else "_")
+    name = "".join(out)
+    if not name or name[0].isdigit():
+        name = "_" + name
+    return prefix + name
+
+
+def _renpy_str(text):
+    s = str(text).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    return '"' + s + '"'
+
+
+def _renpy_flag_key(key):
+    return _renpy_name(key, prefix="fl_")
+
+
+def _renpy_flag_value(value):
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    if isinstance(value, (int, float)):
+        return str(value)
+    return _renpy_str(value)
+
+
+def build_renpy_script(project: "Project") -> str:
+    used_labels = set()
+
+    def label_for(nid):
+        base, n = _renpy_name(nid), 1
+        name = base
+        while name in used_labels or name == "start":
+            name = f"{base}_{n}"
+            n += 1
+        used_labels.add(name)
+        return name
+
+    labels = {str(nid): label_for(nid) for nid in project.nodes}
+    speakers = {}
+
+    def speaker_var(name):
+        if name not in speakers:
+            speakers[name] = f"spk_{len(speakers) + 1}"
+        return speakers[name]
+
+    for node in project.nodes.values():
+        sp = str(node.get("speaker") or "")
+        if node.get("type", "dialogue") == "dialogue" and sp:
+            speaker_var(sp)
+
+    lines = []
+    for aid, asset in project.assets.items():
+        lines.append(f"define {_renpy_name(aid)} = Image({_renpy_str(asset.get('file'))})")
+    for sp, var in speakers.items():
+        lines.append(f"define {var} = Character({_renpy_str(sp)})")
+    lines.append("")
+    lines.append("label start:")
+    lines.append(f"    jump {labels[str(project.start_node)]}")
+    lines.append("")
+    for nid, node in project.nodes.items():
+        lines.append(f"label {labels[str(nid)]}:")
+        kind = node.get("type", "dialogue")
+        bg = node.get("cg") or node.get("background")
+        if bg:
+            lines.append(f"    scene {_renpy_name(bg)}")
+        for c in node.get("characters", []) or []:
+            if c.get("sprite"):
+                pos = str(c.get("position", "center"))
+                pos = pos if pos in ("left", "right", "center") else "center"
+                lines.append(f"    show {_renpy_name(c['sprite'])} at {pos}")
+        text = str(node.get("text", ""))
+        sp = str(node.get("speaker") or "")
+        if kind == "dialogue" and sp and sp in speakers:
+            lines.append(f"    {speakers[sp]} {_renpy_str(text)}")
+        else:
+            lines.append(f"    {_renpy_str(text)}")
+        if kind == "end":
+            lines.append("    return")
+            lines.append("")
+            continue
+        choices = project.visible_choices(node, {})
+        if choices:
+            lines.append("    menu:")
+            for c in choices:
+                cond = " and ".join(
+                    f"{_renpy_flag_key(k)} == {_renpy_flag_value(v)}"
+                    for k, v in (c.get("requires") or {}).items())
+                suffix = f" if {cond}" if cond else ""
+                lines.append(f"        {_renpy_str(c.get('label', '继续'))}{suffix}:")
+                for k, v in (c.get("set_flags") or {}).items():
+                    lines.append(f"            $ {_renpy_flag_key(k)} = {_renpy_flag_value(v)}")
+                target = str(c.get("target", c.get("next")))
+                lines.append(f"            jump {labels[target]}")
+        elif node.get("next"):
+            lines.append(f"    jump {labels[str(node['next'])]}")
+        else:
+            lines.append("    return")
+        lines.append("")
+    script = "\n".join(lines).rstrip() + "\n"
+    problems = renpy_export_selfcheck(script, project)
+    if problems:
+        raise ValueError("导出自检未通过（质量门）： " + "; ".join(problems))
+    return script
+
+
+def renpy_export_selfcheck(script: str, project: "Project"):
+    """Export quality gate: structural completeness of the generated .rpy.
+    Returns a list of problems; empty list = pass."""
+    problems = []
+    defined = set(re.findall(r"^define (\w+) = Image\(", script, re.M))
+    labels = set(re.findall(r"^label (\w+):", script, re.M))
+    jumps = set(re.findall(r"jump (\w+)", script))
+    if "start" not in labels:
+        problems.append("缺少 label start 入口")
+    dangling = jumps - labels
+    if dangling:
+        problems.append("悬空 jump: " + ", ".join(sorted(dangling)))
+    shown = set(re.findall(r"^(?:scene|show) (\w+)", script, re.M))
+    missing = shown - defined
+    if missing:
+        problems.append("scene/show 引用了未定义 image: " + ", ".join(sorted(missing)))
+    menu_count = len(re.findall(r"^    menu:", script, re.M))
+    choice_nodes = sum(1 for n in project.nodes.values()
+                       if n.get("type") != "end" and project.visible_choices(n, {}))
+    if menu_count != choice_nodes:
+        problems.append(f"menu 块数 {menu_count} 与 choice 节点数 {choice_nodes} 不一致")
+    return_count = len(re.findall(r"^    return$", script, re.M))
+    terminal = sum(1 for n in project.nodes.values()
+                   if n.get("type") == "end" or (n.get("type") != "end"
+                                                 and not n.get("next")
+                                                 and not project.visible_choices(n, {})))
+    if return_count != terminal:
+        problems.append(f"return 数 {return_count} 与结局节点数 {terminal} 不一致")
+    unreachable = set(labels) - {"start"} - jumps
+    if unreachable:
+        problems.append("没有 jump 指向的孤立 label: " + ", ".join(sorted(unreachable)))
+    return problems
+
+
+def fill_quality_gate(project: "Project"):
+    """Generation-time quality gate (2026-12-03): the AI must run `--check-filled`
+    on a filled project before delivery. Blocks placeholder residue and the
+    structural sloppiness that structure checks cannot see.
+    Returns a list of problems; empty list = pass."""
+    problems = []
+    blob = json.dumps(project.data, ensure_ascii=False)
+    if "【模板占位" in blob:
+        problems.append("仍存在【模板占位：…】文本——模板未填充，禁止交付")
+    if str(project.project_id) == "template-project":
+        problems.append("project.id 仍是 template-project，未按用户故事重命名")
+    for nid, node in project.nodes.items():
+        kind = node.get("type", "dialogue")
+        if kind == "dialogue" and not str(node.get("speaker") or "").strip():
+            problems.append(f"dialogue 节点 {nid} 缺 speaker")
+        if not str(node.get("text") or "").strip():
+            problems.append(f"节点 {nid} 缺 text")
+        for c in node.get("choices", []) or []:
+            if not str(c.get("label") or "").strip():
+                problems.append(f"节点 {nid} 的分支 {c.get('id')} 缺 label")
+    for aid, asset in project.assets.items():
+        prompt = str(asset.get("prompt") or "").strip()
+        if not prompt:
+            problems.append(f"资产 {aid} 缺 prompt")
+    if not project.title or project.title == "【模板占位：游戏标题】":
+        problems.append("缺少真实游戏标题")
+    return problems
+
+
+HTML = r'''<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Galgame</title><style>
+/* Style references (quoted, not invented):
+   - Monogatari engine core CSS (demo.monogatari.io/engine/core/monogatari.css, MIT):
+     text-box{background-color:var(--main-color);position:absolute;bottom:0;width:100%;min-height:25%;
+              color:var(--text-box-text-color)} with --main-color:rgba(0,0,0,.5), text #fff,
+     [data-content=name]{color:var(--character-name-color)} (#fff, no box),
+     choice-container{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:90%;
+                      max-height:90%;z-index:11;flex-direction:column} (desktop width:70%),
+     choice-container button{border-radius:.5em;margin:1em;padding:.5em;background:var(--main-color);color:#fff}
+   - Monogatari official demo skin (demo.monogatari.io/style/main.css):
+     button{background:#00acc1;color:#fff} button:hover{background:#00bcd4}
+*/
+:root{color-scheme:dark;--main-color:rgba(0,0,0,.5);--text-box-text-color:#fff;--character-name-color:#fff;--choice-text-color:#fff;--button-text-color:#f7f7f7;--accent:#00acc1;--accent-hover:#00bcd4}
+*{box-sizing:border-box}
+body{margin:0;background:#10131b;color:var(--text-box-text-color);font-family:'Open Sans','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
+#app{width:min(1180px,100%)}
+.top{display:flex;justify-content:space-between;align-items:center;margin:0 4px 10px;color:#9c9c9c;font-size:13px}
+.top #title{font-size:16px;color:#fff}
+.stage{position:relative;aspect-ratio:16/9;min-height:320px;max-height:76vh;overflow:hidden;border-radius:4px;background-color:#000;box-shadow:0 2px 5px rgba(0,0,0,.16),0 2px 5px rgba(0,0,0,.23)}
+#bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.3);letter-spacing:.4em;text-indent:.4em;font-size:14px}
+#shade{display:none}
+#sprites{position:absolute;inset:0;pointer-events:none}
+#sprites img{position:absolute;bottom:0;max-height:82%;max-width:36%;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(0,0,0,.4))}
+.quickbar{position:absolute;top:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;z-index:12}
+.quickbar button{font-size:12px;padding:.4em .9em;background:var(--main-color);color:var(--button-text-color);border:none;border-radius:1em;cursor:pointer;font:inherit}
+.quickbar button:hover{background:var(--accent-hover)}
+.choices{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;justify-content:center;width:90%;max-height:90%;z-index:11;overflow-y:auto}
+.choices:empty{display:none}
+.choices button{color:var(--choice-text-color);border-radius:.5em;margin:.6em 0;padding:.5em 1em;background:var(--main-color);border:none;text-align:left;cursor:pointer;font:inherit;font-size:clamp(14px,1.6vw,16px);line-height:1.6;transition:background .2s}
+.choices button:hover{background:var(--accent-hover)}
+#dialogue{position:absolute;left:0;right:0;bottom:0;z-index:10;background-color:var(--main-color);min-height:25%;text-align:left}
+#namebox{display:flex;padding:1rem 1rem 0;color:var(--character-name-color)}
+#speaker{font-weight:600;letter-spacing:.05em;font-size:15px}
+#text{white-space:pre-wrap;margin:0;padding:1rem;line-height:1.85;max-height:10em;overflow-y:auto;font-size:clamp(15px,1.9vw,18px)}
+.actions{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:0 1rem 1rem}
+#status{font-size:11px;color:#bdbdbd;margin-right:auto}
+button.primary{background:var(--accent);color:#fff;border:none;border-radius:.4em;padding:.5em 1.1em;cursor:pointer;font:inherit;font-size:14px}
+button.primary:hover{background:var(--accent-hover)}
+#menu{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#0b0d14;text-align:center}
+#menuTitle{font-size:clamp(28px,5vw,44px);font-weight:600;letter-spacing:.12em;margin:0 0 8px;color:#fff}
+#menuInfo{color:#9c9c9c;font-size:13px;margin:0 0 26px;max-width:34em;line-height:1.8}
+.menu-btns{display:flex;flex-direction:column;width:min(300px,80%)}
+.menu-btns button{background:var(--main-color);color:#fff;border:none;border-radius:.5em;margin:.5em 0;padding:.6em;font:inherit;font-size:15px;letter-spacing:.2em;text-indent:.2em;cursor:pointer;transition:background .2s}
+.menu-btns button:hover{background:var(--accent-hover)}
+.hidden{display:none!important}
+@media(min-width:48em){.choices{width:70%}}
+@media(max-width:640px){body{padding:8px}.stage{aspect-ratio:3/4;max-height:84vh}#text{max-height:12em;font-size:15px}.choices{width:94%}#sprites img{max-width:52%}}
+</style></head><body><div id="app">
+<div class="top"><div id="title">Galgame</div><span>Local · stdlib only · no framework</span></div>
+<div class="stage">
+  <img id="bg" alt=""><div id="empty">VISUAL NOVEL</div><div id="sprites"></div><div id="shade"></div>
+  <div class="quickbar">
+    <button onclick="saveGame(1)">存档 1</button><button onclick="saveGame(2)">存档 2</button><button onclick="saveGame(3)">存档 3</button>
+    <button onclick="loadGame(1)">读档 1</button><button onclick="loadGame(2)">读档 2</button><button onclick="loadGame(3)">读档 3</button>
+    <button onclick="exportRenpy()" title="导出为 Ren'Py 标准 script.rpy">导出 .rpy</button>
+    <button onclick="restartGame()">重新开始</button>
+  </div>
+  <div id="choices" class="choices"></div>
+  <section id="dialogue">
+    <div id="namebox"><span id="speaker"></span></div>
+    <div id="text"></div>
+    <div class="actions"><span id="status"></span><button id="next" class="primary" onclick="nextNode()">下一步</button></div>
+  </section>
+  <div id="menu" class="">
+    <h1 id="menuTitle">Galgame</h1>
+    <p id="menuInfo">一个简单的故事、选择与存档体验。</p>
+    <div class="menu-btns">
+      <button class="primary" onclick="startGame('continue')" id="continueBtn">继续游戏</button>
+      <button onclick="startGame('new')">开始新游戏</button>
+    </div>
+  </div>
+</div>
+<script>
+let current=null, boot=null;
+async function api(path,body){let r=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});let j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.statusText);return j}
+function showError(e){alert(e.message||String(e))}
+function exportRenpy(){window.location.href='/api/export?format=renpy'}
+let actx=null;
+function tick(){try{if(boot&&!boot.sfx_click)return;actx=actx||new(window.AudioContext||window.webkitAudioContext)();let t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type='triangle';o.frequency.setValueAtTime(880,t);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.18,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.07);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+.08)}catch(e){}}
+async function init(){try{boot=await api('/api/bootstrap');document.title=boot.title;document.getElementById('title').textContent=boot.title;document.getElementById('menuTitle').textContent=boot.title;document.getElementById('menuInfo').textContent=(boot.mock_mode?'【模拟图片测试模式】占位背景 / 立绘已就绪，可测试分支与存档。':(boot.has_autosave?'发现自动存档，可以继续上次进度。':'一个简单的故事、选择与存档体验。'));document.getElementById('continueBtn').classList.toggle('hidden',!boot.has_autosave);await pollStatus()}catch(e){showError(e)}}
+async function startGame(mode){try{current=await api('/api/start',{mode});document.getElementById('menu').classList.add('hidden');render();}catch(e){showError(e)}}
+function render(){if(!current)return;let n=current.node;document.getElementById('speaker').textContent=n.speaker||'';document.getElementById('namebox').style.visibility=n.speaker?'visible':'hidden';document.getElementById('text').textContent=n.text||'';let bg=document.getElementById('bg'),empty=document.getElementById('empty');if(current.background_url){bg.src=current.background_url+'?t='+Date.now();bg.style.display='block';empty.style.display='none'}else{bg.style.display='none';empty.style.display='grid'}
+let sprites=document.getElementById('sprites');sprites.innerHTML='';(current.characters||[]).forEach(c=>{if(c.url){let im=document.createElement('img');im.src=c.url+'?t='+Date.now();im.alt=c.name||'';if(c.position==='left'){im.style.left='8%'}else if(c.position==='right'){im.style.right='8%'}else{im.style.left='50%';im.style.transform='translateX(-50%)'}sprites.appendChild(im)}});
+let choices=document.getElementById('choices');choices.innerHTML='';(n.choices||[]).forEach(c=>{let b=document.createElement('button');b.textContent=c.label;b.onclick=()=>choose(c.id);choices.appendChild(b)});document.getElementById('next').classList.toggle('hidden',(n.choices||[]).length>0||!n.next);document.getElementById('next').textContent=n.type==='end'?'已到结局':'下一步';pollStatus()}
+async function nextNode(){try{tick();current=await api('/api/next',{});render()}catch(e){showError(e)}}
+async function choose(id){try{tick();current=await api('/api/choose',{choice_id:id});render()}catch(e){showError(e)}}
+async function saveGame(slot){try{await api('/api/save',{slot});alert('已保存到存档 '+slot)}catch(e){showError(e)}}
+async function loadGame(slot){try{current=await api('/api/load',{slot});document.getElementById('menu').classList.add('hidden');render()}catch(e){showError(e)}}
+async function restartGame(){if(!confirm('确定重新开始？当前进度会保留在存档槽，但自动存档会更新。'))return;try{current=await api('/api/start',{mode:'new'});document.getElementById('menu').classList.add('hidden');render()}catch(e){showError(e)}}
+let completedSnapshot='';
+async function pollStatus(){try{let s=await api('/api/status');let t=boot&&boot.mock_mode?'模拟图片测试模式 · 无 ComfyUI':(s.enabled?`图片后台准备中 · 已完成 ${s.completed} · 排队 ${s.queued}${s.active?' · 正在生成':''}${s.last_error?' · 最近错误：'+s.last_error.slice(0,70):''}`:'图片预生成未启用');document.getElementById('status').textContent=t;let snap=(s.completed_assets||[]).join('|');if(current&&snap!==completedSnapshot){completedSnapshot=snap;current=await api('/api/view');render(false)}}catch(e){}}
+setInterval(pollStatus,3500);init();
+</script></body></html>'''
+
+
+class App:
+    def __init__(self, project: Project, state: GameState, prefetch: PrefetchManager):
+        self.project = project
+        self.state = state
+        self.prefetch = prefetch
+        self.lock = threading.RLock()
+        self.autosave_path = project.root / "saves" / "autosave.json"
+        self.save_dir = project.root / "saves"
+        self.last_completed = set()
+        if self.autosave_path.is_file():
+            try:
+                self.state.restore(read_json(self.autosave_path))
+            except Exception as e:
+                print(f"[Galgame] 自动存档读取失败，将从头开始：{e}")
+
+    def autosave(self):
+        if self.project.settings.get("autosave", True) and self.state.started:
+            write_json(self.autosave_path, self.state.snapshot())
+
+    def game_payload(self):
+        with self.lock:
+            return self._game_payload_unlocked()
+
+    def _game_payload_unlocked(self):
+        node = self.project.nodes[self.state.current_node]
+        def asset_url(aid):
+            if not aid:
+                return None
+            path = self.project.asset_path(aid)
+            return f"/asset/{urllib.parse.quote(aid)}" if is_valid_image_file(path) else None
+        chars = []
+        for c in node.get("characters", []) or []:
+            chars.append({"id": c.get("id"), "name": c.get("name", ""),
+                          "url": asset_url(c.get("sprite")), "position": c.get("position", "center")})
+        view_node = {"id": node["id"], "type": node.get("type", "dialogue"),
+                     "speaker": node.get("speaker", ""), "text": node.get("text", ""),
+                     "next": node.get("next"),
+                     "choices": [{"id": c.get("id"), "label": c.get("label", "继续")}
+                                 for c in self.project.visible_choices(node, self.state.flags)]}
+        bg_id = node.get("cg") or node.get("background")
+        return {"title": self.project.title, "node": view_node, "background_url": asset_url(bg_id),
+                "characters": chars, "flags": self.state.flags,
+                "history_length": len(self.state.history)}
+
+    def bootstrap(self):
+        return {"title": self.project.title, "has_autosave": self.autosave_path.is_file(),
+                "save_slots": 3, "mock_mode": bool(getattr(self.prefetch, "mock_mode", False)),
+                "sfx_click": bool(self.project.settings.get("sfx_click", True))}
+
+    def move(self, action, body):
+        with self.lock:
+            if action == "start":
+                if body.get("mode") == "continue" and self.autosave_path.is_file():
+                    self.state.restore(read_json(self.autosave_path))
+                else:
+                    self.state.start_new()
+            elif action == "next":
+                self.state.advance()
+            elif action == "choose":
+                self.state.choose(body.get("choice_id"))
+            elif action == "save":
+                slot = int(body.get("slot", 1))
+                self._check_slot(slot)
+                write_json(self.save_dir / f"slot_{slot}.json", self.state.snapshot())
+            elif action == "load":
+                slot = int(body.get("slot", 1))
+                self._check_slot(slot)
+                path = self.save_dir / f"slot_{slot}.json"
+                if not path.is_file():
+                    raise ValueError(f"存档槽 {slot} 为空")
+                self.state.restore(read_json(path))
+            else:
+                raise ValueError("未知操作")
+            self.autosave()
+            if self.state.started:
+                self.prefetch.refresh(self.state.current_node, self.state.flags)
+            return self.game_payload()
+
+    def _check_slot(self, slot):
+        count = 3
+        if slot < 1 or slot > count:
+            raise ValueError(f"存档槽范围为 1–{count}")
+
+
+def make_handler(app: App):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "GalgameLocal/0.2"
+        def log_message(self, fmt, *args):
+            return
+        def send_bytes(self, data, ctype):
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+        def send_json(self, data, status=200):
+            raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(raw)
+        def do_GET(self):
+            path = urllib.parse.urlparse(self.path).path
+            try:
+                if path == "/":
+                    return self.send_bytes(HTML.encode("utf-8"), "text/html; charset=utf-8")
+                if path == "/api/bootstrap":
+                    return self.send_json(app.bootstrap())
+                if path == "/api/view":
+                    with app.lock:
+                        if not app.state.started:
+                            return self.send_json({"error": "游戏尚未开始"}, 409)
+                        return self.send_json(app.game_payload())
+                if path == "/api/status":
+                    return self.send_json(app.prefetch.status())
+                if path.startswith("/asset/"):
+                    aid = urllib.parse.unquote(path[len("/asset/"):])
+                    if aid not in app.project.assets:
+                        return self.send_json({"error": "资产不存在"}, 404)
+                    fp = app.project.asset_path(aid)
+                    if not is_valid_image_file(fp):
+                        return self.send_json({"error": "图片尚未生成或文件格式无效"}, 404)
+                    return self.send_bytes(fp.read_bytes(), mimetypes.guess_type(fp.name)[0] or "application/octet-stream")
+                if path == "/api/export":
+                    fmt = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("format", ["renpy"])[0]
+                    if fmt != "renpy":
+                        return self.send_json({"error": f"暂不支持导出格式：{fmt}（当前支持 renpy）"}, 400)
+                    try:
+                        script = build_renpy_script(app.project)
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, 422)
+                    data = script.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="script.rpy"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                return self.send_json({"error": "not found"}, 404)
+            except Exception as e:
+                return self.send_json({"error": str(e)}, 500)
+        def do_POST(self):
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length > 1024 * 1024:
+                    return self.send_json({"error": "请求过大"}, 413)
+                body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+                path = urllib.parse.urlparse(self.path).path
+                if path == "/api/start": action = "start"
+                elif path == "/api/next": action = "next"
+                elif path == "/api/choose": action = "choose"
+                elif path == "/api/save": action = "save"
+                elif path == "/api/load": action = "load"
+                else: return self.send_json({"error": "not found"}, 404)
+                result = app.move(action, body)
+                return self.send_json(result)
+            except Exception as e:
+                return self.send_json({"error": str(e)}, 400)
+    return Handler
+
+
+def main():
+    if __import__("sys").version_info < (3, 9):
+        raise RuntimeError("Galgame 启动器需要 Python 3.9 或更高版本")
+    ap = argparse.ArgumentParser(description="零第三方依赖 Galgame 启动器（可选 ComfyUI 静默图片预生成）")
+    ap.add_argument("--project", default="galgame.json", help="Galgame 项目 JSON")
+    ap.add_argument("--host", default="127.0.0.1", help="本地 UI 监听地址；默认只监听本机")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--base-url", help="显式指定 ComfyUI HTTP 地址")
+    ap.add_argument("--no-prefetch", action="store_true", help="只启动 Galgame，不连接 ComfyUI")
+    ap.add_argument("--mock-images", action="store_true", help="用标准库生成模拟占位背景/立绘/CG，打开 UI 即可测试，无需 ComfyUI")
+    ap.add_argument("--mock-force", action="store_true", help="配合 --mock-images，覆盖已存在的图片")
+    ap.add_argument("--check", action="store_true", help="检查剧情数据与生图工作流映射，不启动 UI")
+    ap.add_argument("--check-filled", action="store_true", help="生成质量门：配合 --check，拦截占位残留/缺 speaker/缺 prompt 等未填充问题")
+    ap.add_argument("--no-browser", action="store_true")
+    args = ap.parse_args()
+    project = Project(Path(args.project))
+    print(f"[Galgame] 项目：{project.title}")
+    print(f"[Galgame] 剧情节点：{len(project.nodes)}；图片资产：{len(project.assets)}")
+    if args.mock_images:
+        written = generate_mock_assets(project, force=args.mock_force)
+        print(f"[Galgame] 模拟图片模式：已就绪 {len(project.assets)} 张占位图（本次生成 {len(written)} 张），不连接 ComfyUI。")
+        args.no_prefetch = True
+    workflow_info = None
+    if project.image_generation.get("enabled") and project.image_generation.get("workflow_api") and project.image_generation.get("workflow_map"):
+        try:
+            workflow_info = validate_workflow(project)
+            print("[Galgame] ComfyUI API 工作流与映射检查通过")
+            if not workflow_info[1].get("seed"):
+                print("[Galgame] 提示：工作流没有可映射的 seed 输入，图片生成结果可能不可复现。")
+        except Exception as e:
+            if args.check:
+                raise
+            print(f"[Galgame] 生图工作流不可用，关闭后台预生成但继续启动游戏：{e}")
+    elif project.image_generation.get("enabled"):
+        print("[Galgame] 未配置完整生图工作流，游戏可运行，后台预生成关闭")
+    if args.check:
+        if args.check_filled:
+            problems = fill_quality_gate(project)
+            if problems:
+                print("[Galgame] 填充质量门未通过（生成质量门）——禁止交付：")
+                for problem in problems:
+                    print(f"  - {problem}")
+                raise SystemExit(1)
+            print("[Galgame] 填充质量门通过")
+        print("[Galgame] 检查通过")
+        return
+    comfy_url = None
+    if not args.no_prefetch and workflow_info:
+        comfy_url = resolve_comfy_url(project, args.base_url, interactive=True)
+    client = ComfyClient(comfy_url, project.image_generation.get("timeout_s", 900),
+                         project.image_generation.get("poll_s", 2)) if comfy_url else None
+    state = GameState(project)
+    prefetch = PrefetchManager(project, client, workflow_info)
+    prefetch.mock_mode = bool(args.mock_images)
+    app = App(project, state, prefetch)
+    if app.state.started:
+        prefetch.refresh(app.state.current_node, app.state.flags)
+    else:
+        # Warm the opening scene and its near-future assets before the player presses Start.
+        prefetch.refresh(project.start_node, {})
+    try:
+        server = ThreadingHTTPServer((args.host, args.port), make_handler(app))
+    except OSError as e:
+        print(f"[Galgame] 端口 {args.port} 不可用（{e}），自动申请临时端口。")
+        server = ThreadingHTTPServer((args.host, 0), make_handler(app))
+    browser_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
+    url = f"http://{browser_host}:{server.server_port}/"
+    print(f"[Galgame] 启动完成：{url}")
+    print("[Galgame] UI 无第三方依赖；后台生图不会阻塞阅读。按 Ctrl+C 退出。")
+    if not args.no_browser:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        print("\n[Galgame] 正在退出……")
+    finally:
+        prefetch.stop()
+        server.server_close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        print(f"[Galgame] 启动失败：{type(exc).__name__}: {exc}")
+        raise SystemExit(1)

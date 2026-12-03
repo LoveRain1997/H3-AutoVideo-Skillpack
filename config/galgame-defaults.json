@@ -1,0 +1,24 @@
+{
+  "mode": "galgame",
+  "runtime": {
+    "python_minimum": "3.9",
+    "third_party_dependencies": [],
+    "host": "127.0.0.1",
+    "port": 8765,
+    "save_slots": 3,
+    "autosave": true
+  },
+  "image_generation": {
+    "enabled": false,
+    "batch_size": 4,
+    "lookahead_nodes": 8,
+    "max_parallel": 1,
+    "timeout_s": 900,
+    "poll_s": 2,
+    "prefetch_non_blocking": true
+  },
+  "scope": {
+    "included": ["backgrounds", "character_sprites", "cg", "next", "choices", "route_flags", "save_load", "silent_image_prefetch"],
+    "excluded_by_default": ["combat", "inventory", "relationship_stats_ui", "voice_playback", "gallery", "online_accounts", "complex_animation", "web_backend"]
+  }
+}

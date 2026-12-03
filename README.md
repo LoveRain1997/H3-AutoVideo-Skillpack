@@ -2,9 +2,20 @@
 
 > AI 负责理解与生成，ComfyUI 负责执行，Runner 负责可靠调用与取回结果。
 
-一套面向 MiniMax H3 的自动视频生成技能包。支持**舞蹈**与**短剧**两种意图，由 AI 判断意图、分析素材、设计分段、生成提示词与节点映射；用户只需准备素材和自己的 ComfyUI 工作流，然后运行**一个脚本**。
+一套面向 MiniMax H3 的自动创作技能包，覆盖**四种创作模式**，由 AI 自动判断意图：
+
+| 模式 | 你提供 | 产出 | 入口 |
+|---|---|---|---|
+| **舞蹈 MV**（dance） | 图片 + 音乐/歌词 + 自己的 ComfyUI 工作流 | 音乐分析 → 动作链/运镜 → 分段视频 → 合成 MV | `runner/run_all.py` |
+| **短剧视频**（drama） | 小说/故事文本 + 工作流 | 角色/场景/道具图 → 剧情节段视频 → 合成 | `runner/run_all.py` |
+| **动作迁移**（motion_transfer） | 参考视频 + 角色/场景参考图 + Ref2VA 工作流 | 反推源片编舞 → ≤15s 分段定制提示词 → 换角色复刻 | `runner/run_all.py` |
+| **Galgame 视觉小说**（galgame） | 小说/剧本（ComfyUI 生图工作流可选） | 可点击推进、带分支与存档的互动阅读游戏 | `galgame_launcher.py` |
+
+视频三种模式共用同一条流水线：AI 判断意图、分析素材、设计分段、生成提示词与节点映射，用户只需准备素材和**自己导出的 ComfyUI API 工作流**，然后运行**一个脚本**。
 
 **工作流永远是你自己导出的 API 参数模板**——本包不实现执行引擎、不独立运行工作流、不在脚本里硬编码节点 ID。
+
+**Galgame 模式走独立零依赖启动器**：Python 标准库本地服务 + 浏览器原生 UI，无需 Flask/Node/npm/Electron，也不写 `project.json`、不调 `run_all.py`。图片可由 ComfyUI 按玩家进度后台预生成（缺图先占位、完成后自动刷新，不打断阅读）；没有工作流时纯文字照样能玩。**只想先看 UI 效果**用 `--mock-images`，启动器会用标准库生成可辨识的占位背景/立绘（彩色渐变 + 透明人形剪影），无需 ComfyUI。详见 [GALGAME_MODE.md](GALGAME_MODE.md)。
 
 > **DeepSeek Harness 用户**：本包可作为 DSH skill 直接安装（`install_dsh_skill.bat` / `.sh`，复制到 `~/.dsh/skills/`）；不需要 TS 插件。改造评估见 [DSH_PLUGIN_ASSESSMENT.md](DSH_PLUGIN_ASSESSMENT.md)。
 
@@ -29,9 +40,11 @@
 
 ## 特性
 
-- **意图自动路由**：根据素材判断 `dance` / `drama`；小说改编 + 音乐保持 `drama` 主模式，用 `features.music_sync` 表达混合需求。判断不出就停下询问，不猜。
+- **意图自动路由**：根据素材判断 `dance` / `drama` / `motion_transfer` / `galgame`；小说改编 + 音乐保持 `drama` 主模式，用 `features.music_sync` 表达混合需求。判断不出就停下询问，不猜。
 - **用户输入向导**：自动读取已上传素材与工作流参数，只问真正需要用户决定的字段，且给通俗选项、推荐值和默认值；支持「按推荐」。
 - **工作流分析与适配**：沿连线验证输入/输出/参数，导出界面格式会自动转 API 格式；不确定就留空报错，不编造映射。
+- **动作迁移反推协议**：参考视频先过五通道取证 + 复述确认门，动作/时间/不对称结尾全部忠于源片，≤15s 分段；不凭空创作动作。
+- **Galgame 零依赖运行**：Python 标准库本地服务 + 浏览器原生 UI；下一步/分支/route flags/3 存档槽/自动存档；`--mock-images` 一键生成占位图测 UI。
 - **能力清单**：`--check` 生成 `workflow-capability.md`，列出画幅、清晰度、帧率、参考图槽位、音频、时长、字幕、对白的可调 / 固定 / 不支持状态。
 - **断点续跑与幂等**：基于工作流哈希 + 提示词 + 素材 SHA 的指纹；`completed` 跳过、`submitted` 查 `/history` 续等、`intent`/`failed` 不盲目重投。
 - **环境自举**：自动创建 `.venv`、按需安装依赖，不改系统 Python、不要管理员权限。
@@ -41,13 +54,15 @@
 ## 它不做什么
 
 - **不出分镜**：无镜号、宫格、关键帧。短剧只做角色/场景/道具图 + 剧情节段，舞蹈只做音乐分析/动作链/运镜/段计划/逐段提示词。
-- **不实现执行引擎**：所有推理都交给本机 ComfyUI 的 HTTP API。
+- **不实现执行引擎**：所有推理都交给本机 ComfyUI 的 HTTP API；Galgame 启动器只提交 API 工作流并下载产物，不解析/执行 ComfyUI 图。
 - **不硬编码节点 ID**：所有节点号来自当次工作流映射，换工作流要重新分析。
 - **不扫局域网**：只探测本机与明确配置的服务地址。
+- **Galgame 不膨胀**：不做语音/BGM/好感度/背包/战斗/复杂动画，保持「读故事 + 点选分支 + 存档」的最小体验。
 
 ## 架构
 
 ```
+视频模式（dance / drama / motion_transfer）：
 你的素材 ─┐
           ├─> AI（本包 skills）：判意图 → 分析素材 → 设计分段 → 写 project.json
 你的工作流 ┘                                      │
@@ -59,6 +74,14 @@
                                                   │
                                                   v
                                 assets/*.png → segments/Sxx.mp4 → output/merged.mp4
+
+Galgame 模式（galgame）：
+你的小说/剧本 ─> AI：事实账本 → 角色/场景 → 路线图 → 节点/分支 → galgame.json
+                                                        │
+                                                        v
+                                          galgame_launcher.py（纯标准库本地服务）
+                                                          │  浏览器原生 UI
+                          缺图占位 <── 后台预生成 ── ComfyUI（可选，按玩家进度）
 ```
 
 ## 快速开始
@@ -66,15 +89,15 @@
 ### 前置条件
 
 1. Python 3.9+（Runner 会自己建 `.venv`，无需管理员权限）。
-2. 本机运行中的 ComfyUI，开启 HTTP API（默认 `http://127.0.0.1:8188`，用 `GET /system_stats` 能返回 JSON 即可）。
-3. 你自己的**生图工作流**和**视频工作流**（ComfyUI 中 **Export (API)** 导出的 JSON）。
+2. 本机运行中的 ComfyUI，开启 HTTP API（默认 `http://127.0.0.1:8188`，用 `GET /system_stats` 能返回 JSON 即可）。**Galgame 纯剧情/模拟图片模式不需要 ComfyUI。**
+3. 视频模式还需要你自己的**生图工作流**和**视频工作流**（ComfyUI 中 **Export (API)** 导出的 JSON）。
    - **必须导出 API 格式，不要用普通的 Export**：API 格式顶层是节点字典 `{"1":{"class_type":...}}`；界面格式顶层是 `nodes`/`links` 数组，不能直接执行。区分方法与导出步骤见 [USAGE.md §2.1–2.2](USAGE.md)。
    - 工作流里必须有输出节点：`SaveImage` / `SaveVideo` / `VHS_VideoCombine` / `SaveAUDIO` 等。
    - 若给的是界面格式，Runner 会尝试转换，但转换后无可达输出节点仍会阻断，需回 ComfyUI 用 Export (API) 重导。
    - AI 会先问你「用哪份工作流 API」并教你导出；`examples/` 里的示例只演示格式，不能当你的执行工作流。
 4. 可选：ffmpeg（在 PATH 中）。没有也能出分段视频，只是跳过合并。
 
-### 三个步骤
+### 视频模式（dance / drama / motion_transfer）
 
 1. **建任务目录**：把 `runner/run_all.py` 复制到你的任务目录，同时放入 `project.json`、`execution-policy.json`、`requirements-runner.txt`、`requirements-asr.txt`（可从 `config/` 或 `examples/drama/` 复制）。
 2. **生成 `project.json`**：让 AI 按本包规则生成（推荐），或参考 `examples/drama/project.example.json` 手写。放入素材与两份工作流 JSON。
@@ -87,7 +110,21 @@ python run_all.py --base-url http://127.0.0.1:8188   # 显式指定 ComfyUI 地�
 python run_all.py --retry-failed                # 修复问题后重试上次失败的段
 ```
 
-> 详细图文步骤见 [USAGE.md](USAGE.md)。
+### Galgame 模式（galgame）
+
+1. **生成 `galgame.json`**：把小说/剧本发给 AI，按 `skills/galgame-director` + `skills/galgame-runtime` 生成剧情节点、分支、资产计划与 `galgame.json`。
+2. **先检查、再游玩**：
+
+```bash
+python galgame_launcher.py --check --project galgame.json          # 校验剧情数据
+python galgame_launcher.py --project galgame.json                  # 正式启动（自动开浏览器）
+python galgame_launcher.py --project galgame.json --mock-images    # 模拟图片测 UI，无需 ComfyUI
+python galgame_launcher.py --project galgame.json --no-prefetch    # 只读剧情，不连生图
+```
+
+3. 接入真实生图（可选）：提供自己的 ComfyUI API 生图工作流，由 AI 分析出 `workflows/image_map.json`，启动器按玩家进度后台预生成图片。
+
+> 视频模式详细图文步骤见 [USAGE.md](USAGE.md)；Galgame 详见 [GALGAME_MODE.md](GALGAME_MODE.md)。
 
 ## 桌面启动器（双击运行）
 
@@ -115,19 +152,19 @@ python run_all.py --retry-failed                # 修复问题后重试上次失
 
 | 字段 | 说明 |
 |---|---|
-| `mode` | `dance` 或 `drama`；**不接受 `hybrid`**，混合用 `features` 表达。缺省时 Runner 按素材推断 |
+| `mode` | `dance` / `drama` / `motion_transfer`；**不接受 `hybrid`**，混合用 `features` 表达。缺省时 Runner 按素材推断 |
 | `features` | `music_sync`、`dance_choreography`、`dialogue_lipsync`，布尔值 |
 | `image_workflow` / `video_workflow` | 两份 API 工作流 JSON 的路径，相对任务目录解析 |
 | `image_map` / `video_map` | 节点映射：`node` + `field` + `source` + 可选 `transform`；输出项 `image_output` / `video_output` 只需 `node` |
 | `assets[]` | `id`、`kind`（`character`/`scene`/`prop`/`asset`）、`prompt`，可选 `file`、`refs[]`、`seed` |
-| `scenes[]` | `id`、`prompt`、`seconds`（0.4 < 秒数 ≤ 15），可选 `ref_assets[]`、`ref_files[]`、`audio_file`、`file`、`seed` |
+| `scenes[]` | `id`、`prompt`、`seconds`（0.4 < 秒数 ≤ 15），可选 `ref_assets[]`、`ref_files[]`、`audio_file`、`file`、`seed`；motion_transfer 另有 `source_range`/`opening_state`/`ending_state` |
 | `output` | `profile`、`aspect_ratio`、`megapixels`（或固定 `width`/`height`）、`fps`（当前固定 24）、`align` |
 | `capabilities` | 工作流能力清单，由分析阶段写入；固定/不支持的字段不得映射注入 |
 | `user_options` | 用户输入预检结论（来源、推荐、确认状态） |
 
 可用的 `transform`：`none`、`seconds_to_frames_17k5`、`str`、`int`、`aspect_mp_to_width`、`aspect_mp_to_height`。
 
-完整契约见 [schemas/project.schema.json](schemas/project.schema.json)，示例见 [examples/drama/project.example.json](examples/drama/project.example.json)。
+完整契约见 [schemas/project.schema.json](schemas/project.schema.json)，示例见 [examples/drama/project.example.json](examples/drama/project.example.json)；Galgame 契约见 [schemas/galgame-project.schema.json](schemas/galgame-project.schema.json) 与 [examples/galgame/galgame.json](examples/galgame/galgame.json)。
 
 ## 命令参考
 
@@ -142,6 +179,8 @@ python run_all.py --retry-failed                # 修复问题后重试上次失
 | `--config FILE` | 指定项目配置文件，默认 `project.json` |
 
 `--only-assets` 与 `--only-videos` 互斥。
+
+Galgame 启动器参数：`--check`（校验）、`--mock-images` / `--mock-force`（模拟图片）、`--no-prefetch`（不连生图）、`--base-url`、`--host` / `--port`、`--no-browser`。
 
 ## 服务发现
 
@@ -177,15 +216,18 @@ H3-AutoVideo-Skillpack/
 ├── EXPECTED_OUTPUT.md            # 强制交付契约
 ├── USER_INPUT_GUIDE.md           # 用户输入向导规则
 ├── README.md / USAGE.md          # 概览与教程
+├── GALGAME_MODE.md               # Galgame 模式说明（含模拟图片测试）
+├── galgame_launcher.py           # Galgame 启动器（纯标准库，零第三方依赖）
 ├── h3_launcher.py                # 桌面启动器（GUI，纯标准库）
 ├── start_windows.bat             # Windows 双击启动
 ├── start_macos.command           # macOS 双击启动
-├── config/                       # 默认配置与依赖清单
-├── schemas/                      # 7 个 JSON Schema 契约
-├── examples/                     # drama / image-only / image-with-music / multi-reference / dynamic-workflow
+├── config/                       # 默认配置与依赖清单（含 galgame-defaults.json）
+├── schemas/                      # JSON Schema 契约（含 galgame 两个）
+├── examples/                     # drama / galgame / motion-transfer / image-only / ...
 ├── references/                   # 舞蹈、运镜、音乐证据、连续性、质量门等知识库
-├── runner/run_all.py             # 唯一 Python 脚本（内置 UI→API 转换与服务发现）
-├── skills/                       # 11 个 AI 子技能
+├── runner/run_all.py             # 视频流水线唯一脚本（内置 UI→API 转换与服务发现）
+├── skills/                       # AI 子技能（含 galgame-director / galgame-runtime）
+├── tests/                        # 自动化测试（Galgame 启动器 8 项）
 └── tools/                        # workflow-tools、audio-lyric-splitter
 ```
 
@@ -196,6 +238,7 @@ H3-AutoVideo-Skillpack/
 | [USAGE.md](USAGE.md) | 手把手使用教程（推荐先读） |
 | [SKILL.md](SKILL.md) | 技能包规则与意图路由 |
 | [EXPECTED_OUTPUT.md](EXPECTED_OUTPUT.md) | 强制交付契约、目录与产物约定 |
+| [GALGAME_MODE.md](GALGAME_MODE.md) | Galgame 视觉小说模式：剧情数据、存档、后台预生成与模拟图片测试 |
 | [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) | 用户输入预检与选项生成规则 |
 | [config/user-input-options.json](config/user-input-options.json) | 静态选项表 |
 | [schemas/](schemas/) | 配置与分析的机器可读契约 |
@@ -218,6 +261,9 @@ PATH 中没有 ffmpeg。Runner 会跳过合并但分段照常交付。装好 ffm
 
 **Q：`node_errors` 原样透出是什么意思？**
 ComfyUI 拒绝了工作流，错误来自工作流本身（模型缺失、参数不匹配等）。Runner 不改写、不吞错，按原样打印前 1500 字符。
+
+**Q：Galgame 打开没有图片？**
+图片由 ComfyUI 后台按进度生成，缺图时显示占位画面，完成后自动刷新；没配工作流时纯文字运行。想立刻看到带图的 UI 用 `--mock-images` 生成占位图（不是交付美术）。图片状态与指纹记录在 `.galgame_asset_state.json`。
 
 ---
 

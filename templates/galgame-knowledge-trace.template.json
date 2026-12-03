@@ -1,0 +1,23 @@
+{
+  "mode": "galgame",
+  "catalog_status": "targeted_source_read",
+  "sources": [
+    {
+      "source": "user-provided-novel-or-screenplay",
+      "locator": "chapter/paragraph/quote anchor",
+      "read_status": "full_source_read",
+      "decision": "what source fact is used",
+      "adaptation": "how it becomes an interactive node or branch",
+      "limitations": "what was intentionally not changed"
+    }
+  ],
+  "branch_decisions": [
+    {
+      "choice_node": "choice_001",
+      "choice_id": "choice_a",
+      "source_basis": "source fact or adaptation proposal",
+      "set_flags": {"route": "A"},
+      "downstream_effect": "what changes after the choice"
+    }
+  ]
+}

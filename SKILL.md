@@ -1,9 +1,9 @@
 ---
 name: h3-autovideo-skillpack
-description: 统一视频创作 Skillpack（舞蹈 + 短剧，AI 自动判断意图）。用户提供素材与自带 ComfyUI API 工作流，AI 负责分析/设计/映射，单文件 Runner 在本机自动发现服务、准备环境、调用 HTTP API，产成分段与合成视频。无分镜、不实现执行引擎、不硬编码节点 ID。
+description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉小说，AI 自动判断意图）。视频模式由用户提供素材与自带 ComfyUI API 工作流，AI 分析/设计/映射，单文件 Runner 调用 HTTP API 产成分段与合成视频；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。无分镜、不实现执行引擎、不硬编码节点 ID。
 ---
 
-# H3 AutoVideo Skillpack（舞蹈 + 短剧统一包）
+# H3 AutoVideo Skillpack（舞蹈 + 短剧 + Galgame 统一包）
 
 > **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再按其中的 G0–G8 顺序执行；本文件只是能力总览。违反首读顺序 = 本次任务不合格。
 
@@ -31,9 +31,18 @@ description: 统一视频创作 Skillpack（舞蹈 + 短剧，AI 自动判断意
 | 图片 + 音乐/歌词；强调舞蹈、卡点、编舞、运镜 | **dance** | `music-analysis` + `dance-director` + `h3-camera-director` + `video-segment-planner` → 逐段提示词 → 视频工作流 |
 | 小说改编 + 音乐/歌词 | **drama 主模式 + 功能开关** | `mode=drama`、`features.music_sync=true`（必要时 `dance_choreography=true`）；段计划带 beats/歌词卡点，禁止分镜。音乐不得把显式 drama 改成 dance |
 | **用户给参考视频 + 要反推/动作迁移/复刻/换人/只换角色不改动作** | **`motion_transfer`** | `skills/video-reverse`：五通道取证 → 复述确认门 → 片型分流 → ≤15s 分段 → 每段定制 H3（Ref2VA 含 `ref_videos` 槽）→ 视频工作流 → 合成 |
+| 小说/故事文本 + 想要可点击推进、有选择分支和存档的互动阅读体验 | **`galgame`** | `skills/galgame-director` + `skills/galgame-runtime`：原文事实账本 → 角色/场景设定 → 路线图 → 节点对话/分支 → 资产计划 → `galgame.json` + `galgame_launcher.py`；零依赖本地 UI，可选 ComfyUI 后台预生成图片 |
 | 两者都判断不出 | 停下询问用户 | **不许猜** |
 
-AI 把判断结果写进 `project.json` 的 `"mode": "dance" | "drama" | "motion_transfer"`（**hybrid 不是第三种 mode**，混合用 features 表达）；Runner 只在 mode 缺失时按素材特征兜底推断。
+视频意图把判断结果写进 `project.json` 的 `"mode": "dance" | "drama" | "motion_transfer"`（**hybrid 不是第三种 mode**，混合用 features 表达）；Runner 只在 mode 缺失时按素材特征兜底推断。**Galgame 意图使用独立 `galgame.json`，不伪造 `project.json`、不调用 `run_all.py`**。
+
+## 5. Galgame 专用流程
+
+互动文字/视觉小说走 `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md`：先生成 Canon Ledger（原文事实账本）、角色/场景设定、路线图、节点台词与分支、视觉资产计划，再生成 `galgame.json`。默认只提供下一步、分支选择、route flags、3 个手动存档槽与自动存档；UI 用 Python 标准库本地服务 + 浏览器原生 HTML/CSS/JS，无第三方依赖。
+
+- **零依赖启动**：`python galgame_launcher.py --project galgame.json`；检查用 `--check`。
+- **模拟图片测试**：`python galgame_launcher.py --project galgame.json --mock-images`（加 `--mock-force` 覆盖）。用标准库 `zlib/struct` 手写占位 PNG（可辨识渐变背景 + 透明立绘），无需 ComfyUI 即可打开 UI 测试对话框、分支、存档全流程；菜单显示「模拟图片测试模式」。详见 `GALGAME_MODE.md §10`。
+- **真实生图**（可选）：AI 分析用户自带 ComfyUI API 生图工作流，产出 `image_map.json`；启动器按玩家进度后台预生成，缺图先占位、完成后自动刷新，不弹窗打断阅读。没有工作流时纯文字/已有图片照样能玩。
 
 ## 用户输入易用性（强制）
 

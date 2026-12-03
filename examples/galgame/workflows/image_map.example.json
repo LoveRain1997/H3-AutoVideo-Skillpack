@@ -1,0 +1,6 @@
+{
+  "prompt": {"node": "REPLACE_WITH_REAL_NODE_ID", "field": "REPLACE_WITH_REAL_PROMPT_FIELD"},
+  "seed": {"node": "REPLACE_WITH_REAL_NODE_ID", "field": "REPLACE_WITH_REAL_SEED_FIELD"},
+  "image_output": {"node": "REPLACE_WITH_REAL_SAVEIMAGE_NODE_ID"},
+  "image_input": {"node": "REPLACE_WITH_REAL_LOADIMAGE_NODE_ID", "field": "image"}
+}

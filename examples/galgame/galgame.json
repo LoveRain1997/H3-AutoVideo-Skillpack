@@ -1,0 +1,32 @@
+{
+  "_readme": "这是 Galgame 项目模板（不是可玩成品）。所有【模板占位】文本由 AI 按 skills/galgame-director/SKILL.md 从用户小说/剧本填充后交付；结构、字段名与校验规则保持不变，填充后必须通过 galgame_launcher.py --check。本文件可直接作为填充起点。",
+  "project": {"id": "template-project", "title": "【模板占位：游戏标题】", "language": "zh-CN"},
+  "start_node": "intro_001",
+  "settings": {"autosave": true, "save_slots": 3, "sfx_click": true},
+  "image_generation": {
+    "enabled": false,
+    "workflow_api": "workflows/image.api.json",
+    "workflow_map": "workflows/image_map.json",
+    "batch_size": 4,
+    "lookahead_nodes": 8,
+    "seed": 0,
+    "timeout_s": 900,
+    "poll_s": 2
+  },
+  "assets": [
+    {"id": "bg_placeholder", "kind": "background", "prompt": "【模板占位：场景背景提示词，来自 world_scene_bible；含构图/场景/画风/画幅，无人物】", "file": "assets/backgrounds/bg_placeholder.png"},
+    {"id": "char_placeholder_calm", "kind": "character", "prompt": "【模板占位：角色立绘提示词，来自 character_bible；全身/透明背景/表情-平静】", "file": "assets/characters/char_placeholder_calm.png"}
+  ],
+  "nodes": [
+    {"id": "intro_001", "type": "narration", "speaker": "", "text": "【模板占位：开场叙述，来自原文事实账本 source_canon；一句一个节点】", "background": "bg_placeholder", "next": "scene_001"},
+    {"id": "scene_001", "type": "dialogue", "speaker": "【模板占位：说话人名】", "text": "【模板占位：角色对白，保留原文有辨识度的表达】", "background": "bg_placeholder", "characters": [{"id": "heroine", "name": "【模板占位：角色名】", "sprite": "char_placeholder_calm", "position": "center"}], "next": "decision_001"},
+    {"id": "decision_001", "type": "choice", "speaker": "", "text": "【模板占位：选择情境描述；只在有真实决策意义处设分支】", "background": "bg_placeholder", "choices": [
+      {"id": "route_a", "label": "【模板占位：选项 A 的具体意图，不用「选 A/选 B」】", "target": "route_a_001", "set_flags": {"route": "a"}},
+      {"id": "route_b", "label": "【模板占位：选项 B 的具体意图】", "target": "route_b_001", "set_flags": {"route": "b"}}
+    ]},
+    {"id": "route_a_001", "type": "dialogue", "speaker": "【模板占位：说话人名】", "text": "【模板占位：路线 A 剧情；原创分支须标 adaptation_proposal】", "background": "bg_placeholder", "characters": [{"id": "heroine", "name": "【模板占位：角色名】", "sprite": "char_placeholder_calm", "position": "center"}], "next": "ending_a"},
+    {"id": "route_b_001", "type": "narration", "speaker": "", "text": "【模板占位：路线 B 剧情】", "background": "bg_placeholder", "next": "ending_b"},
+    {"id": "ending_a", "type": "end", "speaker": "", "text": "【模板占位：路线 A 结局，忠于原文关键事件结果】", "background": "bg_placeholder"},
+    {"id": "ending_b", "type": "end", "speaker": "", "text": "【模板占位：路线 B 结局】", "background": "bg_placeholder"}
+  ]
+}

@@ -2,14 +2,18 @@
 
 本目录演示「参考视频 → 反推 → ≤15s 分段定制 H3 → 启动生成」的交付形态。
 
-## ⚠️ 运行前置（2026-12-03 实测）
+## 关于「H3动作迁移2.0」工作流：只学提示词
 
-用户提供的 `H3动作迁移2.0！进阶版，史诗强化！.json` 有 **99 节点、含 28 个 GetNode/SetNode 全局虚拟节点**。
-`tools/workflow-tools/ui_to_api.py` 转换后这些虚拟节点残留（如 `231 GetNode` 被 H3 的
-`ref_videos.ref_video_0` 引用），**该 API 产物不可直接提交**——ComfyUI 执行图里没有这些节点。
+用户提供的 `H3动作迁移2.0！进阶版，史诗强化！.json` **只是提示词学习素材**——
+它的 Text 节点（ID 263）给出了「三主体定义 / 时间窗口声明 / 摘要行 / 画面噪声擦除」的写法，
+已提炼进 `skills/video-reverse/SKILL.md §4B / §6B`。
 
-**必须让用户在 ComfyUI 里展开虚拟链路（或提供不含 GetNode/SetNode 的干净导出）后再生成脚本。**
-转换器现在会输出 `[VIRTUAL NODE]` 警告；AI 生成脚本前必须检查警告，有则阻断，不静默交付。
+**不要把它当执行工作流去修、去转换、去展开虚拟链路。** 该 JSON 含 28 个 GetNode/SetNode 全局虚拟节点
+（`231 GetNode` 被 H3 的 `ref_videos.ref_video_0` 引用），UI→API 转换后断链、不可提交。
+这是「学提示词」的样例，不是运行模板；真正进入执行的是用户另外提供的**不含虚拟节点的干净 API 工作流**。
+
+> 通用规则仍在：任何真的要执行的 UI→API 工作流，转换后都必须过 `/object_info` COMBO 校验 +
+> `[VIRTUAL NODE]/[BROKEN REF]` 检查，有警告就阻断、不静默交付。只是别拿「2.0 学习素材」去套这条。
 
 ## 交付形态（无虚拟节点的工作流才能进入）
 
@@ -19,6 +23,7 @@
 | `choreography_breakdown.template.md` | 中文反推报告：因果事件链、 performers 独立记录、事实三态、缺口表 |
 | `prompts.template.md` | 每段独立完整英文 H3（≤15s、段内时钟 00:00、reference authority 三件套） |
 | `project.template.json` | motion_transfer 配置：源视频、参考图、ref_videos 槽映射、分段表 |
+| `start.bat` | 启动入口（沿用老样式：前台进度窗口、`%*` 透传、python/py 双探测、pause）。AI 静默调用 `start.bat --silent` |
 
 ## 工作流关键槽位（干净导出后核对）
 

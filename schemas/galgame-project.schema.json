@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "H3 AutoVideo Galgame Project",
+  "type": "object",
+  "required": [
+    "project",
+    "start_node",
+    "nodes",
+    "assets"
+  ],
+  "properties": {
+    "project": {
+      "type": "object",
+      "required": [
+        "id",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        }
+      }
+    },
+    "start_node": {
+      "type": "string"
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "autosave": {
+          "type": "boolean",
+          "default": true
+        },
+        "save_slots": {
+          "const": 3,
+          "default": 3
+        }
+      }
+    },
+    "image_generation": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "workflow_api": {
+          "type": "string"
+        },
+        "workflow_map": {
+          "type": "string"
+        },
+        "base_url": {
+          "type": "string"
+        },
+        "batch_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32,
+          "default": 4
+        },
+        "lookahead_nodes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "default": 8
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "timeout_s": {
+          "type": "number"
+        },
+        "poll_s": {
+          "type": "number"
+        }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "prompt",
+          "file"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "background",
+              "character",
+              "cg",
+              "prop",
+              "other"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "aspect_ratio": {
+            "type": "string"
+          },
+          "megapixels": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "dialogue",
+            "narration",
+            "choice",
+            "end"
+          ]
+        },
+        "speaker": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "background": {
+          "type": "string"
+        },
+        "cg": {
+          "type": "string"
+        },
+        "characters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "sprite"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "sprite": {
+                "type": "string"
+              },
+              "position": {
+                "enum": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              }
+            }
+          }
+        },
+        "next": {
+          "type": "string"
+        },
+        "set_flags": {
+          "type": "object"
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "target"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "set_flags": {
+                "type": "object"
+              },
+              "requires": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "choice"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "choices"
+            ],
+            "properties": {
+              "choices": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

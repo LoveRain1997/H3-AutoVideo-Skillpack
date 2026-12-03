@@ -1,8 +1,10 @@
 # AGENT START HERE —— 每次任务的首读入口（强制）
 
-**本文件是整个 Skillpack 的唯一入口。任何舞蹈/短剧任务，AI 必须先读完本文件再动手。**
+**本文件是整个 Skillpack 的唯一入口。任何舞蹈/短剧/动作迁移/Galgame 任务，AI 必须先读完本文件再动手。**
 
 根 `SKILL.md` 的职责是能力总览；本文件负责规定「AI 如何读、如何引用、如何证明自己真的用了知识」。两者冲突时以本文件为准。
+
+> **Galgame 分支**：若意图是互动文字/视觉小说（见 `skills/intent-router/SKILL.md`），本文件 G0–G8 舞蹈/短剧流水线**不适用**；改读 `GALGAME_MODE.md` + `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md`，产物为 `galgame.json` + `galgame_launcher.py`（独立零依赖启动器，不写 project.json、不调 run_all.py）。只需测试 UI 时用 `--mock-images` 生成标准库占位图，无需 ComfyUI。
 
 ## 一、总流程（不可跳过、不可乱序）
 

@@ -9,7 +9,7 @@
 
 | 该谁做 | 正确做法 | 反模式（本次踩过，禁止） |
 |---|---|---|
-| AI 读用户发来的工作流（可为 UI 格式） | AI 用 `tools/workflow-tools/ui_to_api.py` 转换，**再做两道校验**：① `/object_info` 校验所有 COMBO 值合法（widget 顺序错位实测把 `tiny_vae` 取成 `8`、`ref_image_size` 取成空串 → HTTP 400 `value_not_in_list`）；② 检查产物里是否存在指向**已被省略节点**的引用（典型：`GetNode`/`SetNode` 全局虚拟节点——实测「H3动作迁移2.0」工作流里 `ref_videos.ref_video_0` 指向虚拟节点 `231`，转换后该节点消失导致视频参考断链）。任一不通过就阻断并让用户换干净导出，禁止静默交付；通过后把 API 图作为**产物**存进任务目录（如 `workflow.api.json`），脚本顶部常量引用它 | 脚本运行时列目录让用户选工作流、加 `--workflow` 参数、弹「请先上传工作流 API」提醒、脚本内嵌 UI→API 转换器；转换后不校验就当产物 |
+| AI 读用户发来的工作流（可为 UI 格式） | AI 用 `tools/workflow-tools/ui_to_api.py` 转换，**再做两道校验**：① `/object_info` 校验所有 COMBO 值合法（widget 顺序错位实测把 `tiny_vae` 取成 `8`、`ref_image_size` 取成空串 → HTTP 400 `value_not_in_list`）；② 检查产物里是否存在指向**已被省略节点**的引用（典型：`GetNode`/`SetNode` 全局虚拟节点——某些网络下载的 UI 工作流里 `ref_videos.ref_video_0` 指向虚拟节点、转换后该节点消失导致视频参考断链）。任一不通过就阻断并让用户换干净导出，禁止静默交付；通过后把 API 图作为**产物**存进任务目录（如 `workflow.api.json`），脚本顶部常量引用它 | 脚本运行时列目录让用户选工作流、加 `--workflow` 参数、弹「请先上传工作流 API」提醒、脚本内嵌 UI→API 转换器；转换后不校验就当产物 |
 | AI 分析工作流并写映射 | 生成脚本时按 `class_type` 定位节点，写进脚本常量/映射 | 脚本运行时让用户填节点 ID、选比例候选清单当通用选项 |
 | AI 写死本次任务的输入 | 提示词 md、参考图、音频切片路径、段数由 AI 生成时写进脚本 | 运行时扫描/猜测素材路径、把一次性参数全都做成命令行通用开关 |
 | 提醒用户上传 API | **在 AI 向导层做**（`USER_INPUT_GUIDE.md §0.5`，对话里提醒 Export (API)） | 在脚本启动时打印上传教程——脚本是产物，用户不会再对它「上传」什么 |
@@ -25,7 +25,9 @@
 
 ## 意图路由产物
 
-AI 先判意图（dance / drama / **motion_transfer**），写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径只产角色/场景/道具与剧情节段，**绝不分镜**；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词；**motion_transfer 路径先反推视频（五通道取证+复述确认门）再写每段定制 H3，动作/时间/不对称结尾全部忠于源片，≤15s 分段**。显式 mode 不被素材中的音乐覆盖。
+AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频意图写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径只产角色/场景/道具与剧情节段，**绝不分镜**；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词；**motion_transfer 路径先反推视频（五通道取证+复述确认门）再写每段定制 H3，动作/时间/不对称结尾全部忠于源片，≤15s 分段**。显式 mode 不被素材中的音乐覆盖。
+
+**Galgame 意图是独立产物链**：不写 `project.json`、不调 `run_all.py`、不出视频分段。产物为 `galgame.json`（故事节点/分支/flags/资产）+ `galgame_launcher.py`（零依赖本地服务）+ 可选 `workflows/image_map.json`。默认最小体验：下一步、分支、route flags、3 存档槽、自动存档；图片走 ComfyUI 后台按进度预生成，缺图占位不阻塞阅读。**UI 测试用 `--mock-images`**：标准库手写占位 PNG，无需 ComfyUI 即可显示背景/立绘并跑通全流程，菜单标注模拟模式，占位图不是交付美术。详情见 `GALGAME_MODE.md`。
 
 生成任何配置前先过 `USER_INPUT_GUIDE.md`：素材/工作流能自动读取的不问用户；需要用户决定的字段必须有通俗选项、推荐、默认与后果；用户可答「按推荐」。
 

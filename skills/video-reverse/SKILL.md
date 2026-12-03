@@ -9,6 +9,10 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 > `video-prompt-analyzer-agent`（6 维画面分析）、用户提供的
 > `H3视频动作迁移SkillSKILL.md`（保真规则/双人映射/≤15s 分段）与
 > `天下第一好动作迁移.md`（双人异步→同步的实操范本）。
+> 另从用户提供的 `H3动作迁移2.0！进阶版，史诗强化！.json` 的 Text 节点提示词中
+> 提炼「三主体定义 + 环境来源二选一 + 时间窗口声明 + 画面噪声擦除」范式（见 §4B / §6B）。
+> **该工作流仅作提示词学习素材，不是要运行/转换/修复的对象**——其中含 GetNode/SetNode 虚拟节点，
+> 不可直接用于执行；用它只学提示词写法。
 
 ## 1. 反推不是创作：七条铁律（每次先过）
 
@@ -56,6 +60,22 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 - **NO DEGREE LAW**：不写角度数字，写物理机位/高度/距离/朝向/路径。
 - **Q版改编**：保留意图/顺序/方向/节奏/空间关系，按目标体态自然适配肢体伸展与平衡，不产生断肢/畸形关节。
 
+## 4B. 动作迁移提示词范式（来自 H3动作迁移2.0 工作流 Text 节点，仅学写法）
+
+该工作流的提示词是**中文主体定义 + 权责声明 + 噪声擦除约束**三段式，不是英文 H3 正文；
+学的是它的思考结构，输出仍按 §6 的英文 H3 结构交付。四要点：
+
+1. **三主体定义**：把输入拆成互相排斥的权责块——
+   - `<主体 1>` = 目标角色身份（从参考图 1 锁外形/五官/服装/体态，**参考图只作身份锚点，不作视频首帧**）；
+   - `<主体 2>` = 背景环境（**来源二选一，明确写死**：沿用源视频的场景/光照/色调/景深，*或* 换成参考图的世界；只继承其一，绝不两边混）；
+   - `<主体 3>` = 画面风格（如「2次元 Unity 渲染」，单独声明，不混进身份块）。
+2. **时间窗口声明**：`<视频 1>` 必须写明「**仅取前 N 秒**作为动作/姿态/步法/转向/节奏/停顿/镜头/切镜/变焦/构图的唯一主参考，禁止改动动作」。窗口 N 由用户素材或节奏分析确定，不擅自扩大到整段源片。
+3. **摘要行**：一句话写明「[动作迁移 + 参考生成]：把源视频动作迁移到主体 1、画风统一为主体 3，**100% 复刻原动作/运镜，禁止新增、删减、提前、延迟任何肢体动作**」。
+4. **画面噪声擦除（动作迁移专属坑）**：源视频常带播放器 UI、进度条、侧边按钮、平台 logo、水印、字幕、花字、伪文字。提示词必须声明「这些都是画面噪声，须擦除并重绘背景，**绝不复刻/保留/渲染**任何界面与水印图形」；正向写「输出为纯净动画渲染画面，无截图录屏感」；并给失败兜底「检测到文字/水印/UI 即重绘该区域、填匹配背景材质，不留残留」。
+
+> 与 §4「源视频是权威」不冲突：动作/运镜 100% 忠于源，但源里的**外观、环境、界面噪声**不继承——
+> 继承动作机制 ≠ 继承画面内容。
+
 ## 5. 分段规则（≤15s，硬约束）
 
 - 每段 **≤15 秒**；超长按乐句/动作变化/气口切，不为方便等分；不强制固定段数。
@@ -82,6 +102,41 @@ SEGMENT ENDING / TRANSITION: [具体结束状态与 handoff]
 - 时间码严格递增（Ref2VA 两位小数）；**多段生成时每段从 00:00 重新计时**。
 - 三层声音：动作同期声内嵌动作句；环境/特效进 overall_soundscape；音乐只进 non_diegetic_music；无 BGM 写 explicit silence，禁止脑补。
 - 不发明 `negative_prompt` 等非官方字段；K/D 编号只进中文拆解，不进 H3 正文。
+
+## 6B. 动作迁移 H3 结构块（把 §4B 三要点落到官方字段）
+
+在 §6 模板基础上，动作迁移任务把 REFERENCE AUTHORITY 与外观锁写成下面这样（环境来源二选一，删掉不用的那条）：
+
+```text
+subject_definitions:
+<Subject 1>: [参考图 1 锁定的目标角色身份/五官/服装/体态；参考图仅身份锚点，不作视频首帧]
+<Subject 2>: [第二角色；单人任务删除]
+
+integrated_multimodal_description:
+REFERENCE AUTHORITY:
+<Picture 1> controls character identity, appearance and clothing ONLY (identity anchor, NOT the video's first frame).
+<Video 1> is the SOLE authority for motion in the first N seconds ONLY: posture, footwork, body turns, rhythm, pauses, camera moves, cuts, zoom and composition. No motion may be added, removed, advanced or delayed.
+<Audio 1> controls audio content and timing [when supplied].
+
+ENVIRONMENT SOURCE (choose ONE, delete the other):
+  [A] Keep source environment: inherit <Video 1>'s interior space, warm ambient light, color tone and depth of field; inherit background and lighting ONLY, never the source characters.
+  [B] Replace with reference world: build the environment from <Picture 1>; inherit NO environment from <Video 1>.
+
+STYLE: [画面风格，如 2D Unity-style render，单独声明]
+
+CHARACTER MAPPING: [源 performer → Subject 映射，转身/交叉/换屏位身份不交换]
+
+SUMMARY: [动作迁移 + 参考生成] map <Video 1>'s first-N-seconds motion onto <Subject 1>, unify style per STYLE; 100% reproduce all source motion and camera, no additions/deletions/advances/delays.
+
+CHOREOGRAPHY — SOURCE TIMING [START–END]: [带时间戳、分 performer 的动作链 + mechanics]
+
+CAMERA / CUTS: [仅写源支持的机位、镜头运动、切镜、变焦、构图；NO DEGREE LAW]
+
+CLEAN FRAME (画面噪声擦除):
+No subtitles, titles, captions, logos, watermarks, UI, progress bars, side buttons, readable or pseudo text anywhere in frame. Any player UI / platform logo / watermark from <Video 1> is visual noise: erase it and repaint the background; never reproduce or preserve it. Output is a clean animation render with no screen-recording look. If any text/watermark/UI is detected, repaint that region with matching background material, leaving no trace.
+
+SEGMENT ENDING / TRANSITION: [具体结束状态与 handoff]
+```
 
 ## 7. 交付三件套
 
