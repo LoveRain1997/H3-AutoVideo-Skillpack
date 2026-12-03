@@ -239,7 +239,7 @@ H3-AutoVideo-Skillpack/
 | [SKILL.md](SKILL.md) | 技能包规则与意图路由 |
 | [EXPECTED_OUTPUT.md](EXPECTED_OUTPUT.md) | 强制交付契约、目录与产物约定 |
 | [GALGAME_MODE.md](GALGAME_MODE.md) | Galgame 视觉小说模式：剧情数据、存档、后台预生成与模拟图片测试 |
-| [docs/intro.mp4](docs/intro.mp4) | 项目介绍视频（45s，由 [tools/intro-video](tools/intro-video/) 用 Remotion 渲染，`npm run render` 可复现） |
+| [docs/intro.mp4](docs/intro.mp4) | 项目介绍视频（47s · 晓辰中文配音 + 烧录字幕；由 [tools/intro-video-vf](tools/intro-video-vf/) 用 video-forge 渲染，`docs/subs.srt` 为字幕文件） |
 | [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) | 用户输入预检与选项生成规则 |
 | [config/user-input-options.json](config/user-input-options.json) | 静态选项表 |
 | [schemas/](schemas/) | 配置与分析的机器可读契约 |
