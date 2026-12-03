@@ -1,3 +1,8 @@
+---
+name: novel-to-assets
+description: Extract characters, scenes and props from a novel into generation-ready assets plus drama segments, never storyboards. Use when the user supplies a novel/script for short-drama video generation.
+---
+
 # novel-to-assets —— 小说 → 角色/场景/道具 + 剧情节段（无分镜）
 
 用导演台 `novel-script` 的 P1–P5 方法论处理小说正文：拆章取爽点 → 心理叙述视觉化 → 人物场景合并 → 单集化切分与卡点 → 台词口语化。但**产物只有资产与剧情节段，绝不出分镜**。

@@ -1,3 +1,8 @@
+---
+name: workflow-adapter
+description: Analyze a user-supplied ComfyUI API-format workflow and produce the image_map / video_map contract for project.json. Use when mapping user-provided image or video workflows; never invent node IDs.
+---
+
 # workflow-adapter —— 用户自带图/视频工作流 → 映射契约
 
 分析**用户提供的** API 格式工作流 JSON，产出 `project.json` 的 `image_map` / `video_map`。与 H3-Dance 的 cf-workflow-analyzer 同源经验，但只需映射，不生成独立执行脚本（执行脚本只有一个固定的 run_all.py）。

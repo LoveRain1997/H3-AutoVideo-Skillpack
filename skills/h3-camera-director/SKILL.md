@@ -1,3 +1,8 @@
+---
+name: h3-camera-director
+description: Design physically plausible camera paths for H3 dance video, synchronized 1:1 with dancer motion on an absolute timecode (NO DEGREE LAW, no top-down angles). Use when a dance prompt needs camera design, together with dance-choreography and h3-multimodal-prompt.
+---
+
 # Skill: Physical Camera Directing for H3 Dance
 
 ## Goal

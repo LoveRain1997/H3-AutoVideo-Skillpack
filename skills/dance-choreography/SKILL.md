@@ -1,3 +1,8 @@
+---
+name: dance-choreography
+description: Design H3 dance motion chains with the ten-element contract (source, entry, peak, recovery, exit). Use when composing dance segments for an H3 dance MV, before prompt assembly; requires the Rev.1.14 motion library or degrades honestly to generic choreography.
+---
+
 # dance-choreography —— 动作链编排（十要素合同）
 
 > **知识完整性声明（2026-12-02 审核 P0-01）**：完整动作库

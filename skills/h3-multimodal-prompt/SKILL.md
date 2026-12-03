@@ -1,3 +1,8 @@
+---
+name: h3-multimodal-prompt
+description: Compile an approved dance/camera/reference/audio plan into a complete H3 prompt in the correct official generation mode (T2VA/I2VA/Ref2VA). Use as the final prompt-writing step, after the DANCE_PROMPT_COMPLIANCE_AUDIT gate.
+---
+
 # Skill: H3 Multimodal Dance Prompt Assembly
 
 ## Goal

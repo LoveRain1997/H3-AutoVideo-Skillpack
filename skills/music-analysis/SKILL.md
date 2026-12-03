@@ -1,3 +1,8 @@
+---
+name: music-analysis
+description: Measure a real audio file into a trustworthy music timeline (BPM, downbeat, lyric boundaries) and cut legal segments for H3 generation without splitting lyrics. Use for any dance MV with music or lyrics, before segment planning.
+---
+
 # Skill: Music Evidence, Rhythm Analysis and Song Segmentation
 
 ## Goal

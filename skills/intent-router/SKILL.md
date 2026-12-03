@@ -1,3 +1,8 @@
+---
+name: intent-router
+description: Classify user intent into dance / drama / image_only and write mode into project.json before any artifact is generated. Use as the first step of the unified H3 AutoVideo pipeline.
+---
+
 # intent-router —— 意图自动判断（统一包第一步）
 
 AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.json`。

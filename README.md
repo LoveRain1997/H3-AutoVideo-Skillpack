@@ -6,6 +6,8 @@
 
 **工作流永远是你自己导出的 API 参数模板**——本包不实现执行引擎、不独立运行工作流、不在脚本里硬编码节点 ID。
 
+> **DeepSeek Harness 用户**：本包可作为 DSH skill 直接安装（`install_dsh_skill.bat` / `.sh`，复制到 `~/.dsh/skills/`）；不需要 TS 插件。改造评估见 [DSH_PLUGIN_ASSESSMENT.md](DSH_PLUGIN_ASSESSMENT.md)。
+
 ---
 
 ## 目录
