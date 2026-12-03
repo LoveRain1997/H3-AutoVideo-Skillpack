@@ -59,6 +59,59 @@
     "object",
     "null"
    ]
+  },
+  "subjects": {
+   "type": "array",
+   "description": "多人图1锚定：每个 Subject 独立身份；初始位置只是定位，编号即身份不可变",
+   "items": {
+    "type": "object",
+    "required": ["id", "initial_position"],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "如 <Subject 1>"
+     },
+     "initial_position": {
+      "type": "string",
+      "description": "图1中的初始空间定位，如 左/右/中间/前景"
+     },
+     "name": {
+      "type": "string",
+      "description": "用户确认的角色名；未确认时省略并标 identity_source"
+     },
+     "identity_anchors": {
+      "type": "object",
+      "description": "面部/发型发色/服装/体型身高 等独立身份特征，不可合并成共同描述",
+      "properties": {
+       "face": {"type": "string"},
+       "hair": {"type": "string"},
+       "outfit": {"type": "string"},
+       "body": {"type": "string"}
+      }
+     },
+     "picture": {
+      "type": "string",
+      "description": "对应参考标签，如 <Picture 1> / <Picture 2>"
+     },
+     "identity_source": {
+      "type": "string",
+      "enum": ["user_confirmed", "initial_position"],
+      "description": "身份依据：用户确认 or 仅按初始位置分配"
+     }
+    }
+   }
+  },
+  "spatial_relations": {
+   "type": "array",
+   "description": "人物之间的原始构图约束：前后/距离/遮挡/接触/朝向/视线",
+   "items": {
+    "type": "string"
+   }
+  },
+  "picture_subject_map": {
+   "type": "object",
+   "description": "显式 Picture → Subject 映射，防止多张人物参考图串位；如 {\"<Picture 2>\": \"<Subject 1>\"}",
+   "additionalProperties": {"type": "string"}
   }
  }
 }
