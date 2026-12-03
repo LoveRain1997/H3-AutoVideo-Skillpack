@@ -8,6 +8,7 @@
     python run_all.py --base-url http://x   # 显式指定 ComfyUI 地址（最高优先级）
     python run_all.py --only-assets / --only-videos
     python run_all.py --no-interactive      # 服务发现失败时不询问，直接报错
+    python run_all.py --silent              # 静默模式（等价 --no-interactive），供 AI 直接启动
 
 意图由 AI 判断并写进 project.json 的 mode（dance / drama）；缺失时脚本按素材特征推断。
 工作流永远是用户自带的 API 参数模板——节点执行交给 ComfyUI HTTP 服务端。
@@ -830,7 +831,7 @@ def make_concat(outputs, merged):
     r = subprocess.run([ff, "-y", "-f", "concat", "-safe", "0", "-i", str(list_file),
                         "-c", "copy", str(merged)], capture_output=True, text=True)
     if r.returncode != 0 or not merged.is_file() or merged.stat().st_size < 1024:
-        fail(f"ffmpeg 合成失败：{r.stderr[-1200:]}")
+        fail(f"ffmpeg 合成失败：{(r.stderr or '')[-1200:]}")
     log(f"合成视频完成：{merged}（{merged.stat().st_size} bytes）")
     return True
 
@@ -967,8 +968,12 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     if not target.is_absolute():
         target = BASE / target
     e = state.entry(key, fingerprint)
-    if e and e["status"] == "completed" and target.is_file() and target.stat().st_size > 512:
-        log(f"跳过已完成 {key}")
+    # 以实际产物文件为完成判据（状态文件丢失/损坏也能续传，不重复提交烧显存）
+    if target.is_file() and target.stat().st_size > 512:
+        if e and e.get("fingerprint") != fingerprint:
+            log(f"跳过已完成 {key}（配置已变但产物仍在；要重跑请删该产物文件）")
+        else:
+            log(f"跳过已完成 {key}")
         return target
     if e and e["status"] == "unknown":
         fail(f"{key} 处于 unknown（提交结果不确定，禁止盲目重投）；"
@@ -1027,6 +1032,8 @@ def main():
     ap.add_argument("--only-videos", action="store_true")
     ap.add_argument("--base-url")
     ap.add_argument("--no-interactive", action="store_true")
+    ap.add_argument("--silent", action="store_true",
+                    help="静默模式（等价 --no-interactive）：服务发现失败不询问；供 AI 直接启动")
     ap.add_argument("--retry-failed", action="store_true",
                     help="上次 failed 的段确认修复后允许重新提交")
     ap.add_argument("--config", default="project.json")
@@ -1109,7 +1116,8 @@ def main():
     if args.check:
         return
 
-    server, client = discover_base_url(args.base_url, interactive=not args.no_interactive,
+    noninteractive = args.silent or args.no_interactive
+    server, client = discover_base_url(args.base_url, interactive=not noninteractive,
                                        project_server=cfg.get("server"))
     log("ComfyUI 服务：" + server)
     state = State()
