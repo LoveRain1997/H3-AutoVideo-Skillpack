@@ -600,6 +600,13 @@ def validate_workflow(project: Project):
     out = mapping.get("image_output") or {}
     if out.get("node") and str(out["node"]) not in graph:
         raise ValueError("image_output 指向的节点不存在")
+    # 以图生图门：存在变体资产（canonical_asset_id/variant_of）时，必须声明 image_input
+    variants = [a for a in project.assets.values()
+                if a.get("canonical_asset_id") or a.get("variant_of")]
+    if variants and not (mapping.get("image_input") or {}).get("node"):
+        raise ValueError(
+            f"项目有 {len(variants)} 个变体资产需要以图生图，但 workflow_map 没有 image_input 映射；"
+            "请在工作流中映射参考图输入节点（支持 placeholder_field 多槽）")
     return graph, mapping, sha256_file(workflow_path), sha256_file(map_path)
 
 
@@ -621,8 +628,22 @@ def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
             if not (mapping.get(key) or {}).get("node"):
                 raise ValueError(f"资产 {asset['id']} 指定了 {key}，但工作流映射没有该动态参数；请移除该参数或补充真实映射")
             set_value(key, asset[key])
+    # 以图生图：变体自动把母版图作为第一张参考图（image_input 槽由 workflow_map 声明）
+    master_ref = canonical_of(project, asset["id"])
+    refs_sources = list(asset.get("refs") or [])
+    if master_ref and master_ref in project.assets:
+        mf = project.asset_path(master_ref)
+        if mf.is_file():
+            refs_sources.insert(0, str(mf.relative_to(project.root)))
+    # 去重：母版可能在 refs 里已声明，按绝对路径归一
+    seen_refs, dedup = set(), []
+    for ref in refs_sources:
+        key = str((project.root / ref).resolve()) if not Path(ref).is_absolute() else str(Path(ref).resolve())
+        if key not in seen_refs:
+            seen_refs.add(key); dedup.append(ref)
+    refs_sources = dedup
     refs = []
-    for ref in asset.get("refs", []) or []:
+    for ref in refs_sources:
         p = safe_relative_file(project.root, ref)
         if not p.is_file():
             raise FileNotFoundError(f"资产 {asset['id']} 的参考图不存在：{ref}")
@@ -653,9 +674,100 @@ def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
     return g
 
 
+# ---------------------------------------------------------------------------
+# Visual assets: canonical (master) + variants, image-to-image reference chain
+# ---------------------------------------------------------------------------
+
+def canonical_of(project: Project, aid: str):
+    """Return the master asset id for a variant, or None if aid is already canonical."""
+    asset = project.assets.get(aid) or {}
+    for key in ("canonical_asset_id", "variant_of"):
+        ref = asset.get(key)
+        if ref and ref != aid:
+            return str(ref)
+    return None
+
+
+def asset_kind_checks(project: Project):
+    """Structural quality gate for asset reference chain. Returns problem strings."""
+    problems = []
+    assets = project.assets
+    for aid, a in assets.items():
+        kind = a.get("kind")
+        master = canonical_of(project, aid)
+        if master:
+            if master not in assets:
+                problems.append(f"资产 {aid} 的母版 {master} 不存在")
+            else:
+                mkind = assets[master].get("kind")
+                # 锚点 kind (character_anchor/scene_anchor) 与变体 kind (character/background) 算同类
+                norm = lambda k: "character" if k in ("character", "character_anchor") else (
+                    "background" if k in ("background", "scene_anchor") else k)
+                if norm(kind) != norm(mkind):
+                    problems.append(f"资产 {aid}({kind}) 与母版 {master}({mkind}) 类别不一致；变体必须同类别")
+        if a.get("owner_id") and master and assets.get(master):
+            mowner = assets[master].get("owner_id")
+            if mowner and mowner != a.get("owner_id"):
+                problems.append(f"资产 {aid} 的 owner_id 与母版 {master} 不一致（换脸/换场景风险）")
+        if a.get("variant_of") or a.get("canonical_asset_id"):
+            # A variant must declare a real reference image (the master's file), either
+            # directly in refs or via the master's asset id with is_canonical upstream.
+            refs = a.get("refs") or []
+            if not refs and not (assets.get(master) or {}).get("is_canonical"):
+                problems.append(f"变体 {aid} 没有 refs 参考图，且母版 {master} 未标记 is_canonical；无法保证一致性")
+    # node reference kind checks: background must be background, character must be character
+    for nid, node in project.nodes.items():
+        bg = node.get("background")
+        if bg and bg in assets and assets[bg].get("kind") not in ("background", "cg"):
+            problems.append(f"节点 {nid} 的 background={bg} 指向 {assets[bg].get('kind')} 资产（应为 background/cg）")
+        cg = node.get("cg")
+        if cg and cg in assets and assets[cg].get("kind") != "cg":
+            problems.append(f"节点 {nid} 的 cg={cg} 指向 {assets[cg].get('kind')} 资产（应为 cg）")
+        for ch in node.get("characters") or []:
+            sp = ch.get("sprite") if isinstance(ch, dict) else None
+            if sp and sp in assets and assets[sp].get("kind") != "character":
+                problems.append(f"节点 {nid} 的立绘 {sp} 指向 {assets[sp].get('kind')} 资产（应为 character）")
+    return problems
+
+
+def order_by_master(project: Project, aids):
+    """Topological-ish order: canonical masters before their variants (stable otherwise)."""
+    remaining = list(aids)
+    out, seen = [], set()
+    while remaining:
+        progressed = False
+        for aid in list(remaining):
+            master = canonical_of(project, aid)
+            if master and master in remaining and master not in seen:
+                continue
+            out.append(aid); seen.add(aid); remaining.remove(aid); progressed = True
+        if not progressed:  # cycle: keep deterministic order, gate will flag via canonical check
+            out.extend(remaining); break
+    return out
+
+
+def resolve_variant_refs(project: Project, aid: str):
+    """Return ref file paths for a variant: master's image first, then declared refs.
+    If the master file does not exist yet, returns None (caller must schedule master first)."""
+    a = project.assets[aid]
+    master = canonical_of(project, aid)
+    refs = []
+    if master and master in project.assets:
+        mf = project.asset_path(master)
+        if not mf.is_file():
+            return None
+        refs.append(str(mf.relative_to(project.root)))
+    for ref in a.get("refs") or []:
+        if ref not in refs:
+            refs.append(ref)
+    return refs
+
+
 class PrefetchManager:
-    def __init__(self, project: Project, client: Optional[ComfyClient], workflow_info=None):
+    def __init__(self, project: Project, client: Optional[ComfyClient], workflow_info=None, generate_mode="near"):
         self.project = project
+        # 生成范围：near=按剧情可达前批（默认）；all=全部资产；正整数=开局预生成张数
+        self.generate_mode = generate_mode
         self.client = client
         self.workflow_info = workflow_info
         self.enabled = bool(client and workflow_info and project.image_generation.get("enabled", True))
@@ -691,7 +803,11 @@ class PrefetchManager:
         return sha256_bytes(json.dumps(material, sort_keys=True, ensure_ascii=False).encode())
 
     def plan(self, current_node, flags=None):
-        """BFS over reachable story nodes; explores only branches allowed by current flags."""
+        """BFS over reachable story nodes; explores only branches allowed by current flags.
+        generate_mode: 'near' 走可达前批；'all' 返回全部资产；正整数按张数截断。"""
+        mode = str(self.generate_mode).lower()
+        if mode == "all":
+            return order_by_master(self.project, list(self.project.assets.keys()))
         flags = flags or {}
         todo = deque([(str(current_node), 0, dict(flags))])
         seen_states, ordered_assets = set(), []
@@ -719,7 +835,11 @@ class PrefetchManager:
                     next_flags = dict(path_flags)
                     next_flags.update(choice.get("set_flags") or {})
                     todo.append((str(target), depth + 1, next_flags))
-        return ordered_assets[:self.batch_size]
+        ordered_assets = order_by_master(self.project, ordered_assets)
+        limit = self.batch_size
+        if str(self.generate_mode).isdigit():
+            limit = max(1, int(self.generate_mode))
+        return ordered_assets[:limit]
 
     def refresh(self, current_node, flags=None):
         if not self.enabled:
@@ -789,6 +909,11 @@ class PrefetchManager:
     def _generate(self, aid, fp, graph, mapping):
         asset = self.project.assets[aid]
         target = self.project.asset_path(aid)
+        # 变体必须等母版落盘才能以图生图；母版未就绪则本轮跳过，下轮 refresh 再排
+        master = canonical_of(self.project, aid)
+        if master and not self.project.asset_path(master).is_file():
+            print(f"[Galgame] {aid} 等母版 {master} 生成后再以图生图，本轮跳过")
+            return
         with self.state_lock:
             entry = dict(self.state.get(aid) or {})
         prompt_id = None
@@ -1015,6 +1140,8 @@ def fill_quality_gate(project: "Project"):
             problems.append(f"资产 {aid} 缺 prompt")
     if not project.title or project.title == "【模板占位：游戏标题】":
         problems.append("缺少真实游戏标题")
+    # Asset reference chain gate (2026-12-03 P0): kind-correct refs + canonical/variant links
+    problems.extend(asset_kind_checks(project))
     return problems
 
 
@@ -1146,10 +1273,15 @@ class App:
                 return None
             path = self.project.asset_path(aid)
             return f"/asset/{urllib.parse.quote(aid)}" if is_valid_image_file(path) else None
+        # CG 显示模式：fullscreen 时不叠加角色立绘（CG 中已含人物，避免重复叠加）
+        cg_id = node.get("cg")
+        cg_asset = self.project.assets.get(cg_id) if cg_id else None
+        cg_fullscreen = bool(cg_asset and cg_asset.get("cg_mode") == "fullscreen")
         chars = []
-        for c in node.get("characters", []) or []:
-            chars.append({"id": c.get("id"), "name": c.get("name", ""),
-                          "url": asset_url(c.get("sprite")), "position": c.get("position", "center")})
+        if not cg_fullscreen:
+            for c in node.get("characters", []) or []:
+                chars.append({"id": c.get("id"), "name": c.get("name", ""),
+                              "url": asset_url(c.get("sprite")), "position": c.get("position", "center")})
         view_node = {"id": node["id"], "type": node.get("type", "dialogue"),
                      "speaker": node.get("speaker", ""), "text": node.get("text", ""),
                      "next": node.get("next"),
@@ -1291,15 +1423,22 @@ def main():
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--base-url", help="显式指定 ComfyUI HTTP 地址")
     ap.add_argument("--no-prefetch", action="store_true", help="只启动 Galgame，不连接 ComfyUI")
+    ap.add_argument("--generate", default="near", metavar="near|all|N",
+                    help="图片生成范围：near=按剧情可达前批（默认）；all=全部资产；N=开局预生成 N 张（正整数）")
     ap.add_argument("--mock-images", action="store_true", help="用标准库生成模拟占位背景/立绘/CG，打开 UI 即可测试，无需 ComfyUI")
     ap.add_argument("--mock-force", action="store_true", help="配合 --mock-images，覆盖已存在的图片")
     ap.add_argument("--check", action="store_true", help="检查剧情数据与生图工作流映射，不启动 UI")
     ap.add_argument("--check-filled", action="store_true", help="生成质量门：配合 --check，拦截占位残留/缺 speaker/缺 prompt 等未填充问题")
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
+    gen = str(args.generate).strip().lower()
+    if gen not in ("near", "all") and not gen.isdigit():
+        print(f"[Galgame] --generate 参数无效：{args.generate}（应为 near / all / 正整数）")
+        raise SystemExit(2)
     project = Project(Path(args.project))
     print(f"[Galgame] 项目：{project.title}")
     print(f"[Galgame] 剧情节点：{len(project.nodes)}；图片资产：{len(project.assets)}")
+    print(f"[Galgame] 图片生成范围：{gen}（near=可达前批 / all=全部 / N=指定张数）")
     if args.mock_images:
         written = generate_mock_assets(project, force=args.mock_force)
         print(f"[Galgame] 模拟图片模式：已就绪 {len(project.assets)} 张占位图（本次生成 {len(written)} 张），不连接 ComfyUI。")
@@ -1318,6 +1457,13 @@ def main():
     elif project.image_generation.get("enabled"):
         print("[Galgame] 未配置完整生图工作流，游戏可运行，后台预生成关闭")
     if args.check:
+        # 资产引用链结构校验（始终执行；--check-filled 还会做内容填充检查）
+        chain_problems = asset_kind_checks(project)
+        if chain_problems:
+            print("[Galgame] 资产引用链问题：")
+            for problem in chain_problems:
+                print(f"  - {problem}")
+            raise SystemExit(1)
         if args.check_filled:
             problems = fill_quality_gate(project)
             if problems:
@@ -1334,7 +1480,7 @@ def main():
     client = ComfyClient(comfy_url, project.image_generation.get("timeout_s", 900),
                          project.image_generation.get("poll_s", 2)) if comfy_url else None
     state = GameState(project)
-    prefetch = PrefetchManager(project, client, workflow_info)
+    prefetch = PrefetchManager(project, client, workflow_info, generate_mode=gen)
     prefetch.mock_mode = bool(args.mock_images)
     app = App(project, state, prefetch)
     if app.state.started:

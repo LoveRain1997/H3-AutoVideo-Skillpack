@@ -213,6 +213,17 @@ class GalgameLauncherTests(unittest.TestCase):
         filled = g.Project(filled_path)
         self.assertEqual(g.fill_quality_gate(filled), [])
 
+    def test_generate_scope_modes(self):
+        """--generate near/all/N 三种范围：可达前批 / 全量 / 指定张数。"""
+        total = len(self.project.assets)
+        self.assertGreaterEqual(total, 2)
+        near = g.PrefetchManager(self.project, None, None, generate_mode="near")
+        all_pm = g.PrefetchManager(self.project, None, None, generate_mode="all")
+        one = g.PrefetchManager(self.project, None, None, generate_mode="1")
+        self.assertLessEqual(len(near.plan(self.project.start_node, {})), total)
+        self.assertEqual(len(all_pm.plan(self.project.start_node, {})), total)
+        self.assertEqual(len(one.plan(self.project.start_node, {})), 1)
+
     def test_background_prefetch_worker_completes_asset(self):
         class FakeClient:
             def submit(self, graph):
@@ -227,21 +238,35 @@ class GalgameLauncherTests(unittest.TestCase):
             def download(info, target):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(b"\x89PNG\r\n\x1a\n" + (b"x" * 400))
+            @staticmethod
+            def upload_image(path):
+                return path.name
 
         self.project.image_generation["enabled"] = True
         self.project.image_generation["batch_size"] = 1
         graph = {
             "1": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}},
             "2": {"class_type": "RandomNoise", "inputs": {"seed": 0}},
-            "3": {"class_type": "SaveImage", "inputs": {}}
+            "3": {"class_type": "SaveImage", "inputs": {}},
+            "4": {"class_type": "LoadImage", "inputs": {"image": ""}}
         }
         mapping = {
             "prompt": {"node": "1", "field": "text"},
             "seed": {"node": "2", "field": "seed"},
-            "image_output": {"node": "3"}
+            "image_output": {"node": "3"},
+            "image_input": {"node": "4", "field": "image"}
         }
         manager = g.PrefetchManager(self.project, FakeClient(), (graph, mapping, "wf", "map"))
         try:
+            # 变体 bg_placeholder 以锚点为母版：先放一张有效母版图，满足以图生图前置依赖
+            master = self.project.asset_path("bg_anchor_placeholder")
+            master.parent.mkdir(parents=True, exist_ok=True)
+            master.write_bytes(b"\x89PNG\r\n\x1a\n" + (b"x" * 400))
+            cmaster = self.project.asset_path("char_anchor_placeholder")
+            cmaster.parent.mkdir(parents=True, exist_ok=True)
+            cmaster = self.project.asset_path("char_anchor_placeholder")
+            cmaster.parent.mkdir(parents=True, exist_ok=True)
+            cmaster.write_bytes(b"\x89PNG\x0d\x0a\x1a\x0a" + (b"x" * 400))
             manager.refresh("intro_001", {})
             import time
             deadline = time.time() + 3

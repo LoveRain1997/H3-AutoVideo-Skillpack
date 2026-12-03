@@ -12,7 +12,7 @@
 |---|---|
 | 背景 | 节点 `background` 指向资产 ID |
 | 角色立绘 | 节点 `characters[].sprite` 指向资产 ID；位置 left/center/right |
-| CG | 节点 `cg` 指向资产 ID，优先覆盖背景显示 |
+| CG | 节点 `cg` 指向资产 ID，优先覆盖背景显示；资产 `cg_mode=fullscreen` 时不叠加角色立绘（避免 CG 中已画人物又叠一遍），`inline` 时正常叠加 |
 | 阅读推进 | 「下一步」按钮，执行节点 `next` |
 | 分支 | `choices[]` 展示选项，玩家选择后进入 `target` |
 | 路线状态 | `set_flags` 写入变量；`requires` 做简单等值条件判断 |
@@ -125,11 +125,18 @@ python galgame_launcher.py --check --project galgame.json
 python galgame_launcher.py --project galgame.json
 python galgame_launcher.py --project galgame.json --base-url http://127.0.0.1:8188
 python galgame_launcher.py --project galgame.json --no-prefetch
+python galgame_launcher.py --project galgame.json --generate near       # 默认：按剧情可达前批预生成
+python galgame_launcher.py --project galgame.json --generate all        # 全量生成所有图片资产
+python galgame_launcher.py --project galgame.json --generate 8          # 开局预生成 8 张，后续按进度续补
 python galgame_launcher.py --project galgame.json --mock-images          # 模拟图片测试 UI，无需 ComfyUI
 python galgame_launcher.py --project galgame.json --mock-images --mock-force  # 覆盖已有图片重生成
 ```
 
+`--generate`（2026-12-03）：`near`=按当前节点可达路径的前批（等价旧行为，`batch_size` 控制）；`all`=一次性排入全部资产；正整数 N=开局预生成 N 张（仍按剧情可达顺序，后续随进度续补）。`--no-prefetch` 优先级最高，直接关闭生图。
+
 若启用图片预生成，启动时自动检查 ComfyUI 服务地址。无法发现时可以输入地址，直接回车则关闭预生成并继续启动游戏。服务端不可用不会让纯剧情游戏无法启动。
+
+**图片一致性约束**（见 `skills/galgame-director/SKILL.md` §5）：角色 identity_anchor、场景 scene_anchor、全项目统一画风三链锁定；同一角色所有立绘共享身份锚点，同一场景所有背景共享空间/光照锚点；特殊光影颜色取自参考图已有色系，禁止漂移后直接交付。
 
 ## 10. 模拟图片 UI 测试模式（无需 ComfyUI）
 
