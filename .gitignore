@@ -15,3 +15,6 @@ Thumbs.db
 examples/galgame/assets/
 examples/galgame/saves/
 examples/galgame/.galgame_asset_state.json
+
+# Remotion intro video build deps
+node_modules/
