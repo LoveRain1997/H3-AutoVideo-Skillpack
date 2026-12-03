@@ -89,10 +89,10 @@ project/
 - 视频段产物只接受 videos（gif 需显式 allow_gif_outputs；绝不回退 images）——下载后过 ffprobe 可解码校验，否则该段不算成功（T11）。
 - 音频注入仅支持本机 CF（comfy_input_dir 共享目录）；远端 CF 无共享目录时明确报错。
 
-## 本机执行经验（2026-12-04 实战）
+## 执行经验（2026-12-04 实战，通用原则）
 
-- `comfy_input_dir` 不能硬编码为 `E:/comfycache/ComfyUI/ComfyUI/input`：ComfyUI Desktop 实际共享目录是 `E:/Comfy-Desktop/ComfyUI-Shared/input`。提交前用 `/object_info/LoadAudio` 的 options 确认音频切片已在列表里；该列表有缓存，且本机 LoadAudio 不列出 wav，切片必须用 mp3。
-- ComfyUI 0.46 的 `SaveVideo` 在 `/history` 里把 mp4 放在 `images`（`metadata.kind=video`），不是 `videos`；Runner 的 `pick_output` 已兼容，但其他输出节点需按实际 history 结构核对。
-- Git Bash 下不要用系统 Python 直接启动 Runner：`bootstrap_environment()` 的 `os.execve` 会段错误。改用项目 `.venv/Scripts/python.exe` 并设 `H3AV_BOOTSTRAP_DONE=1`。
-- `user_options.lipsync_policy` 必须写成 `none`/`off`/`false` 才会通过能力检查；`pure_dance_no_lipsync` 会被误判为「要求口型」而阻断。
-- 工作流 `ComfyMathExpression` 的帧网格是 `n % 17 == 5`（不是 17 的倍数）；分段秒数必须等于 `frames/24`，注入节点 132 时用 `transform: none`，让节点 131 自己算帧数。
+- **输入目录不要硬编码**：`comfy_input_dir` 必须从运行中的服务或用户/配置确认，不能凭历史习惯写死。提交前用 `/object_info/<音频加载节点>` 的 options 确认切片已在列表里；该列表可能有缓存，且各环境支持的音频格式不同，切片格式以目标环境实际列出的为准。
+- **产物字段不可假设**：提交后在 `/history` 里核对真实输出结构，不要假定视频一定在 `videos`；某些 SaveVideo/SaveImage 实现会放进 `images` 并用 `metadata.kind=video` 标注。Runner 的 `pick_output` 已兼容这种情况，其他工作流仍需按实际 history 核对。
+- **用项目虚拟环境的解释器执行**：优先直接调用项目 `.venv` 里的 Python 并设好跳过自举的环境标记，避免在 shell 层触发解释器中替带来的兼容问题。
+- **lipsync_policy 只用约定值**：`none`/`off`/`false` 才会被判为「不要求口型」；自然语言值会被能力检查误判为要求口型而阻断。
+- **帧网格以工作流表达式为准**：若工作流用表达式换算帧数（如 `n % 17 == 5`），分段秒数必须等于 `frames/24`，秒数注入用 `transform: none`，让表达式自己算帧，不要在 Runner 侧重复换算。
