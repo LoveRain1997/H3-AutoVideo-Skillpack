@@ -30,9 +30,10 @@ description: 统一视频创作 Skillpack（舞蹈 + 短剧，AI 自动判断意
 | 小说/故事文本；强调角色、场景、道具；没有音乐诉求 | **drama** | `novel-to-assets`：小说→角色/场景/道具+剧情节段（**无分镜**）→ 图工作流出资产 → 视频工作流出段 |
 | 图片 + 音乐/歌词；强调舞蹈、卡点、编舞、运镜 | **dance** | `music-analysis` + `dance-director` + `h3-camera-director` + `video-segment-planner` → 逐段提示词 → 视频工作流 |
 | 小说改编 + 音乐/歌词 | **drama 主模式 + 功能开关** | `mode=drama`、`features.music_sync=true`（必要时 `dance_choreography=true`）；段计划带 beats/歌词卡点，禁止分镜。音乐不得把显式 drama 改成 dance |
+| **用户给参考视频 + 要反推/动作迁移/复刻/换人/只换角色不改动作** | **`motion_transfer`** | `skills/video-reverse`：五通道取证 → 复述确认门 → 片型分流 → ≤15s 分段 → 每段定制 H3（Ref2VA 含 `ref_videos` 槽）→ 视频工作流 → 合成 |
 | 两者都判断不出 | 停下询问用户 | **不许猜** |
 
-AI 把判断结果写进 `project.json` 的 `"mode": "dance" | "drama"`（**hybrid 不是第三种 mode**，混合用 features 表达）；Runner 只在 mode 缺失时按素材特征兜底推断。
+AI 把判断结果写进 `project.json` 的 `"mode": "dance" | "drama" | "motion_transfer"`（**hybrid 不是第三种 mode**，混合用 features 表达）；Runner 只在 mode 缺失时按素材特征兜底推断。
 
 ## 用户输入易用性（强制）
 
@@ -54,6 +55,7 @@ AI 把判断结果写进 `project.json` 的 `"mode": "dance" | "drama"`（**hybr
 2. `runner/run_all.py`：**唯一 Python 文件**，内置 UI→API 转换器 + ComfyClient + 渲染 + 状态机 + 服务发现 + 环境自举 + ffmpeg 合成。
 3. `EXPECTED_OUTPUT.md`：**强制交付契约**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
 4. `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：**舞蹈提示词定稿前强制审核**（动作库链/三层结构/十要素/时间窗容量/动作运镜 1:1 共享时间码/转场钩子/参考图职责/帧数诚实/官方字段，10 项全过才可定稿；缺动作库诚实降级）。审核层是知识库与最终提示词之间缺失的中间设计层。
+4b. `skills/video-reverse/SKILL.md`：**动作迁移反推强制协议**（反推七铁律/五通道取证/能力门控/事实三态/复述确认门/片型分流/≤15s 分段/参考权责分离）。凡涉及参考视频复刻或换人，必须先反推再写提示词，禁止凭空创作动作。
 5. `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、契约与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
 6. `--check` 输出 `workflow-capability.md`（工作流能力清单：比例/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调-固定-不明状态）与输出配置摘要（比例/MP/最终宽高/FPS/来源），供用户核对。
 

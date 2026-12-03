@@ -199,6 +199,24 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
                 stack2.append(v[0])
     for k in sorted(set(api) - reach):
         api.pop(k)
+    # 断链检测：剪除/省略后仍被存活节点引用的 id（典型 GetNode/SetNode 全局虚拟节点）
+    dangling = {}
+    for k, node in api.items():
+        for field, v in (node.get("inputs") or {}).items():
+            if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and v[0] not in api:
+                dangling.setdefault(k, []).append(f"{field}→{v[0]}")
+    for k, refs in sorted(dangling.items()):
+        warns.append(f"[BROKEN REF] 节点 {k} 引用了转换后不存在的节点：{', '.join(refs[:8])}；"
+                     f"常见于 GetNode/SetNode 全局虚拟节点，转换产物不可用，请让用户重导无虚拟节点的版本")
+    # 虚拟/自定义节点残留：ComfyUI 服务端没有 GetNode/SetNode 这类全局信号节点，
+    # 它们只能在 UI 运行时由扩展解析。转换产物里残留会直接导致 POST /prompt 400。
+    VIRTUAL = {"GetNode", "SetNode", "Reroute", "Note", "MarkdownNote"}
+    virtual = [k for k, n in api.items() if n.get("class_type") in VIRTUAL]
+    if virtual:
+        warns.append(f"[VIRTUAL NODE] 转换产物残留 {len(virtual)} 个 UI 专用/虚拟节点："
+                     f"{', '.join(virtual[:8])}（如 GetNode/SetNode）；这些节点在 ComfyUI 执行图里不存在，"
+                     f"提交会被拒或断链。请让用户在 ComfyUI 里展开虚拟链路后重新 Export (API)，"
+                     f"不要直接用这份产物")
     warns.extend(_scope_warns)
     # 去重（保序）：嵌套展开/bypass 诊断在同形节点上可能重复
     seen_w, uniq = set(), []

@@ -1,0 +1,46 @@
+# 动作迁移分段 H3 提示词模板（每段独立完整）
+
+> 规则：中文分析 + 英文 H3；每段自包含（重复参考层级/角色定义/外观环境锁/相机规则）；
+> 段内时钟从 00:00 重新计时；≤15s；K/D 编号不进 H3 正文；动作写 mechanics 不写标签。
+
+## SEG01｜源 00:00–00:0X｜中文小标题
+
+**动作核心**：（一句中文，说明本段编舞功能，如"右侧先导舞，左侧观察后加入"）
+
+```text
+subject_definitions:
+
+<Subject 1>:
+[左侧 performer 对应的 <Picture 1> 角色：精确身份、脸、发型、全套服装、比例]
+
+<Subject 2>:
+[右侧 performer 对应的 <Picture 1> 角色；单人任务删除本段]
+
+integrated_multimodal_description:
+
+REFERENCE AUTHORITY:
+<Picture 1> controls character identity, appearance, clothing and [the original environment / no environment].
+<Video 1> controls choreography, timing, body mechanics, movement trajectory, interaction, shot composition and camera behavior ONLY. Its mannequin appearance, grey studio and original costumes are NOT inherited.
+<Audio 1> controls audio content and timing authority [when supplied].
+
+CHARACTER MAPPING:
+Original left performer -> <Subject 1>; original right performer -> <Subject 2>. Identity never swaps when performers turn, cross or change screen position.
+
+APPEARANCE AND ENVIRONMENT LOCK:
+[从图锁什么、不从视频继承什么，正向写法]
+
+CHOREOGRAPHY — SOURCE TIMING 00:00–00:0X:
+[带时间戳、分 performer 的动作链，每条写 preparation→initiation→expansion→accent→recovery→transition；
+ 支撑脚/重心/手臂路径/头视线/延迟与异步/互动关系；源里没有的动作一律不加]
+
+CAMERA:
+[只写源视频支持的机位与运动；NO DEGREE LAW：物理高度/距离/朝向/路径，不写角度数字]
+
+SEGMENT ENDING / TRANSITION:
+[具体结束身体状态；下一段 handoff 用局部动作锚点（抬手/转肩/踏脚/袖摆），不是"继续上一段"]
+```
+
+## SEG02｜源 00:0X–00:1X｜中文小标题
+
+（复制上面完整结构，段内时钟重新从 00:00 起；开场动作必须显式重述源片中该时刻的实际动作，
+禁止只写 "continues from previous segment"）

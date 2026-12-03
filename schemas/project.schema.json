@@ -94,6 +94,10 @@
     "image_input": {
      "$ref": "#/$defs/map"
     },
+    "video_input": {
+     "$ref": "#/$defs/map",
+     "description": "motion_transfer 动作参考视频注入；field 通常为 ref_videos.ref_video_0，source=source_video"
+    },
     "video_output": {
      "type": "object",
      "properties": {
@@ -103,6 +107,10 @@
      }
     }
    }
+  },
+  "source_video": {
+   "type": "string",
+   "description": "motion_transfer 的源动作参考视频路径（相对 project 目录）"
   },
   "defaults": {
    "type": "object",
@@ -332,9 +340,10 @@
   "mode": {
    "enum": [
     "dance",
-    "drama"
+    "drama",
+    "motion_transfer"
    ],
-   "description": "意图；hybrid 不是第三种模式（用 features 表达）。显式 mode 不会被素材特征覆盖，缺失时 Runner 才推断"
+   "description": "意图；hybrid 不是第三种模式（用 features 表达）。motion_transfer=参考视频反推动作迁移。显式 mode 不会被素材特征覆盖，缺失时 Runner 才推断"
   }
  },
  "$defs": {

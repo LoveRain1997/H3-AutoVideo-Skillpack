@@ -9,7 +9,7 @@
 
 | 该谁做 | 正确做法 | 反模式（本次踩过，禁止） |
 |---|---|---|
-| AI 读用户发来的工作流（可为 UI 格式） | AI 用 `tools/workflow-tools/ui_to_api.py` 转换，**再用 `/object_info` 校验所有 COMBO 值合法**（widget 顺序错位实测把 `tiny_vae` 取成 `8`、`ref_image_size` 取成空串 → HTTP 400 `value_not_in_list`），把修正后的 API 图作为**产物**存进任务目录（如 `workflow.api.json`），脚本顶部常量引用它 | 脚本运行时列目录让用户选工作流、加 `--workflow` 参数、弹「请先上传工作流 API」提醒、脚本内嵌 UI→API 转换器；转换后不校验 COMBO 值就当产物 |
+| AI 读用户发来的工作流（可为 UI 格式） | AI 用 `tools/workflow-tools/ui_to_api.py` 转换，**再做两道校验**：① `/object_info` 校验所有 COMBO 值合法（widget 顺序错位实测把 `tiny_vae` 取成 `8`、`ref_image_size` 取成空串 → HTTP 400 `value_not_in_list`）；② 检查产物里是否存在指向**已被省略节点**的引用（典型：`GetNode`/`SetNode` 全局虚拟节点——实测「H3动作迁移2.0」工作流里 `ref_videos.ref_video_0` 指向虚拟节点 `231`，转换后该节点消失导致视频参考断链）。任一不通过就阻断并让用户换干净导出，禁止静默交付；通过后把 API 图作为**产物**存进任务目录（如 `workflow.api.json`），脚本顶部常量引用它 | 脚本运行时列目录让用户选工作流、加 `--workflow` 参数、弹「请先上传工作流 API」提醒、脚本内嵌 UI→API 转换器；转换后不校验就当产物 |
 | AI 分析工作流并写映射 | 生成脚本时按 `class_type` 定位节点，写进脚本常量/映射 | 脚本运行时让用户填节点 ID、选比例候选清单当通用选项 |
 | AI 写死本次任务的输入 | 提示词 md、参考图、音频切片路径、段数由 AI 生成时写进脚本 | 运行时扫描/猜测素材路径、把一次性参数全都做成命令行通用开关 |
 | 提醒用户上传 API | **在 AI 向导层做**（`USER_INPUT_GUIDE.md §0.5`，对话里提醒 Export (API)） | 在脚本启动时打印上传教程——脚本是产物，用户不会再对它「上传」什么 |
@@ -25,7 +25,7 @@
 
 ## 意图路由产物
 
-AI 先判意图（dance / drama），写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径只产角色/场景/道具与剧情节段，**绝不分镜**；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词。显式 mode 不被素材中的音乐覆盖。
+AI 先判意图（dance / drama / **motion_transfer**），写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径只产角色/场景/道具与剧情节段，**绝不分镜**；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词；**motion_transfer 路径先反推视频（五通道取证+复述确认门）再写每段定制 H3，动作/时间/不对称结尾全部忠于源片，≤15s 分段**。显式 mode 不被素材中的音乐覆盖。
 
 生成任何配置前先过 `USER_INPUT_GUIDE.md`：素材/工作流能自动读取的不问用户；需要用户决定的字段必须有通俗选项、推荐、默认与后果；用户可答「按推荐」。
 
@@ -37,7 +37,8 @@ AI 先判意图（dance / drama），写进 `project.json.mode`；混合需求�
 | 意图判断 + 工作流检查 | `project.json.mode`、`features`、`capabilities`、`task/workflow_validation.json`、`workflow-capability.md`（输出不可用即停） |
 | 素材分析（图/音乐/可选歌词） | `task/material_analysis.md`；ASR 草稿标「未校对」 |
 | 工作流接口分析 | `project.json` 的 `image_map` / `video_map`（沿连线验证；不确定的留空让脚本报错） |
-| 设计与分段 | `task/segment_plan.json`（dance 带 beats/字位；drama 带 ref_assets） |
+| 设计与分段 | `task/segment_plan.json`（dance 带 beats/字位；drama 带 ref_assets；motion_transfer 带源时间范围 + 每段开场/结尾状态） |
+| 反推取证（motion_transfer） | `task/video_forensics.json`（能力门控/元数据/音轨）、`task/choreography_breakdown.json`（因果事件链 +  performers 独立记录）、事实三态表 + 缺口表、复述确认记录；未确认不得编译提示词 |
 | 提示词与执行 | `prompts/segNN.md`（同内容写入 project.json.scenes[].prompt）（写入 `scenes[].prompt`）、唯一 `run_all.py` |
 | 环境准备 + 服务发现 + 执行验收 | `segments/Sxx.mp4`、`.run_state.json`、可选 `output/merged.mp4` |
 

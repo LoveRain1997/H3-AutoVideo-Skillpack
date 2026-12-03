@@ -394,10 +394,11 @@ def resolve_size(defaults, align=16):
 
 
 def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
-           width=None, height=None, fps=24, refs=None, audio=None, **output_cfg):
+           width=None, height=None, fps=24, refs=None, audio=None, source_video=None, **output_cfg):
     g = copy.deepcopy(graph)
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
-                "width": width, "height": height, "fps": fps, "audio": audio}
+                "width": width, "height": height, "fps": fps, "audio": audio,
+                "source_video": source_video}
     for k in ("aspect_ratio", "megapixels", "profile", "quality_profile", "align"):
         if output_cfg.get(k) is not None:
             defaults[k] = output_cfg[k]
@@ -452,6 +453,15 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
     if audio and (mapping or {}).get("audio_input"):
         nid, field = resolve_node(g, mapping["audio_input"], "audio_input")
         g[nid]["inputs"][field or "audio"] = audio
+    # 视频参考（motion_transfer）：动作迁移工作流把参考视频注入 H3 的 ref_videos.ref_video_0。
+    # 视频必须先上传到 CF input 目录（与音频同机制），这里只写映射字段。
+    vi = (mapping or {}).get("video_input")
+    if vi and isinstance(vi, dict) and vi.get("node"):
+        src = vi.get("source", "source_video")
+        video_name = defaults.get(src) or defaults.get("source_video")
+        if video_name:
+            nid, field = resolve_node(g, vi, "video_input")
+            g[nid]["inputs"][field or "ref_videos.ref_video_0"] = video_name
     if refs:
         im = (mapping or {}).get("image_input")
         if isinstance(im, dict) and im.get("node"):
@@ -962,8 +972,8 @@ def resolve_features(cfg, mode):
 
 
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
-            prompt, seed, seconds, refs, audio=None, kinds=("images",), node_key="image_output",
-            retry_failed=False):
+            prompt, seed, seconds, refs, audio=None, source_video=None, kinds=("images",),
+            node_key="image_output", retry_failed=False):
     target = Path(target)
     if not target.is_absolute():
         target = BASE / target
@@ -999,7 +1009,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
              f"请查 CF /history 后人工处理")
     else:
         g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
-                   refs=refs, audio=audio,
+                   refs=refs, audio=audio, source_video=source_video,
                    width=(cfg_defaults.get("width")), height=(cfg_defaults.get("height")),
                    fps=cfg_defaults.get("fps", 24),
                    **{k: cfg_defaults[k] for k in
@@ -1175,6 +1185,18 @@ def main():
                          f"comfy_input_dir（CF 的 input 目录），无法注入音频")
                 shutil.copy2(af, input_dir / af.name)
                 audio_name = af.name
+            # motion_transfer：动作参考视频上传到 CF input 目录（与音频同机制）
+            vf = BASE / (sc.get("video_ref") or cfg.get("source_video") or "") \
+                if (sc.get("video_ref") or cfg.get("source_video")) else None
+            video_name = None
+            if vf is not None:
+                if not vf.is_file():
+                    fail(f"视频段 {sid} 的动作参考视频不存在：{vf}")
+                if not input_dir or not input_dir.is_dir():
+                    fail(f"视频段 {sid} 有动作参考视频，但 execution-policy.json 未配置有效的 "
+                         f"comfy_input_dir（CF 的 input 目录），无法注入 ref_videos")
+                shutil.copy2(vf, input_dir / vf.name)
+                video_name = vf.name
             # 指纹只含本段真正使用的输入（P1-04/T13/T14）
             fp = _fp({"wf": vwf_hash, "map": map_hash,
                       "prompt": sc.get("prompt"), "seconds": sc.get("seconds"),
@@ -1183,7 +1205,8 @@ def main():
                       "ar": cfg_defaults.get("aspect_ratio"), "mp": cfg_defaults.get("megapixels"),
                       "align": cfg_defaults.get("align"), "fps": cfg_defaults.get("fps"),
                       "refs": [sha256_file(p) for p in ref_paths],
-                      "audio": sha256_file(af) if af else None})
+                      "audio": sha256_file(af) if af else None,
+                      "video_ref": sha256_file(vf) if vf is not None else None})
             target = sc.get("file") or f"segments/{sid}.mp4"
             # P0-04：视频任务只接受真正的视频产物（gif 需显式允许，绝不回退 images）
             kinds = ("videos", "gifs") if cfg.get("allow_gif_outputs") else ("videos",)
@@ -1191,6 +1214,7 @@ def main():
                         state=state, fingerprint=fp, target=target, prompt=sc.get("prompt", ""),
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
                         seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
+                        source_video=video_name,
                         kinds=kinds, node_key="video_output", retry_failed=args.retry_failed)
             outputs.append(p)
 
