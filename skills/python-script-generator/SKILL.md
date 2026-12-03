@@ -16,9 +16,15 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
    建议，而不是写 graph_patches 期待 Runner 偷偷补图**——Runner 不在执行时改图
    （P0-03 定案：分析可以给出修复建议文字，但执行图永远以用户重导出的 API JSON 为准）。
 4. 借鉴本仓现有脚本风格（标准库、诚实失败、不静默兜底）。
+5. **CF 服务生命周期统一按三段式**（2026-12-03 定案，见
+   `references/cf-server-bootstrap.md`）：① 先检查服务是否在线；② 没启动就扫描本机
+   CF 安装并以纯 server 模式（`--disable-auto-launch`，无界面/无黑窗）自动拉起；
+   ③ 仍不行**明确提示用户手动启动**（给可执行命令 + 安装/API 导出引导），绝不静默 fail。
+   生成脚本必须包含目录扫描、无窗口拉起、安装引导三件套；禁止让用户自己猜怎么起 CF。
 
 ## 工作流（每次任务）
 
+0. 读 `references/cf-server-bootstrap.md`（服务发现/自动拉起/安装引导契约）。
 1. 读工作流（分析+映射）+ 分段计划（segment-plan / cuts_manifest.json）。
 2. 产出 `project.json`（schema：`schemas/project.schema.json`）：
 

@@ -29,6 +29,42 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 ## 转换流程（禁止跳步直接写游戏 JSON）
 
 `source_canon → adaptation_policy → character_bible → world_scene_bible → route_graph → node_script → visual_asset_plan → image_prompts → galgame.json`
+→ **前置视觉资产准备（锚点图 → 用户确认 → 剧情图）** → 资产绑定节点 → `galgame.json`
+
+### 0A. 前置视觉资产准备（强制硬流程，2026-12-03 用户定案）
+
+**不是文字锚点复用，是图片锚定**——与短剧模式的角色/场景资产预制同构，只是消费端换成 Galgame。
+Launcher 只消费已确认资产，**不在游戏运行时重新设计人物/场景**。生产由独立脚本
+`galgame_assets.py` 完成（零第三方依赖）：
+
+```
+01 原著分析（角色/场景/路线/画风清单）
+02A 角色锚点图：每个角色一张视觉母版（脸/发型/服装/体型/画风）
+02B 场景锚点图：每个场景一张背景母版（空间/家具/门窗/材质/光源）
+03 锚点审核定稿：用户确认后 --confirm，状态写 .galgame_assets_state.json
+04 剧情图以图生图：变体引用锚点；CG 引用角色+场景锚点
+05 资产绑定剧情节点（节点只引用 asset id）
+```
+
+**资产引用链（结构化，非文字描述）**：每个资产声明 `owner_id` / `is_canonical` /
+`canonical_asset_id` / `variant_of` / `state_key` / `refs`。变体的 `refs[0]` 必须是母版图，
+`make_workflow()` 会自动把母版图注入 `workflow_map.image_input`（以图生图）。
+参考组合矩阵（`galgame_assets.py` 的 `REF_RULES`）：
+
+| 目标图 | 必须引用 |
+|---|---|
+| 角色表情/姿势立绘 | 角色锚点 |
+| 同场景昼夜/天气变化 | 场景锚点 |
+| 双人剧情 CG | 两个角色锚点 + 场景锚点 |
+| 新场景 CG | 角色锚点 + 新场景锚点 |
+
+**生成模式**（`galgame_assets.py --phase story --scope`）：`all` 全量 / `count --n N` 指定数量 /
+`chapter --chapter X` 指定章节 / `route --route R` 指定路线 / `ondemand` 边玩边生成（launcher 滚动队列）。
+数量按**去重后的资产数量**算，不是剧情节点数；先盘点（`--plan`）显示分类数量（角色锚点/场景锚点/表情立绘/场景变体/CG）再生成。
+
+**硬门**：① 阶段2 在锚点未 `--confirm` 时阻断；② 变体母版图未落盘时跳过等待；③ `workflow_map`
+无 `image_input` 但存在变体时报错；④ `--check` / `--check-filled` 校验背景只引背景、立绘只引角色、
+同角色同 owner_id、变体有母版引用；⑤ 锚点审核需人工确认，禁止只凭文件存在就定稿。
 
 ### 0. 模板起步（强制，2026-12-03 用户定案）
 
@@ -99,6 +135,22 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 优先复用同一场景背景和角色基础立绘，避免每个对话节点都生成一张新图。只有情绪、姿势、服装或剧情状态发生明显变化时，才新增角色立绘变体。CG 只分配给重要剧情节点。
 
 资产 prompt 必须包含可执行的构图、角色外观、场景、画风、画幅建议；同一角色的外观设定应引用同一份 character bible。不能凭空添加人物、服装、道具或场景事实。
+
+**图片一致性硬约束（2026-12-03 定案，生成图片时必须逐条满足）**：
+
+1. **单一事实源**：`character_bible.md` / `world_scene_bible.md` 是角色与场景的唯一权威；
+   每个资产 prompt 都必须能追溯到这两份文档的条目，禁止凭印象另写外貌/场景描述。
+2. **角色锚点链**：同一角色的所有立绘/CG 共享固定锚点描述（发色瞳色脸型体型、标志性服饰与配饰、
+   画风），逐字复用同一段 `identity_anchor`；情绪/姿势变体只改姿势、表情、机位，不改身份与服装。
+   有参考图时把该图作为该角色的 `refs[0]`（身份锚点图），全流程一致。
+3. **场景锚点链**：同一场景的所有背景复用同一 `scene_anchor`（空间结构、材质、光源方向与色温、
+   时间天气）；跨节点不得漂移为新地点/新光照，除非剧情事实账本明确记载了时间/地点变化。
+4. **画风统一**：全项目一个画风声明（如 photorealistic / 赛璐璐 / 水彩），写进每个 prompt 的
+   同一位置；禁止不同资产用不同画风词。
+5. **配色约束**：背景/立绘/CG 的主色关系服从 bible 记录；若使用流光/特殊光影，颜色必须取自
+   参考图已有色系，不预设饱和霓虹/彩虹色。
+6. **生成后核对**：每张图完成后按锚点做人工或 AI 复核（角色身份是否与 bible 一致、场景是否漂移、
+   画风是否统一）；不一致的图重生成，禁止直接交付漂移资产。
 
 ### 6. 预生成策略
 

@@ -130,6 +130,34 @@
           },
           "megapixels": {
             "type": "number"
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "所属角色/场景的 stable ID（同一人物所有变体共用）"
+          },
+          "canonical_asset_id": {
+            "type": "string",
+            "description": "对应的视觉母版资产 ID"
+          },
+          "variant_of": {
+            "type": "string",
+            "description": "本资产从哪张基础资产派生（母版填自身 ID 或省略）"
+          },
+          "state_key": {
+            "type": "string",
+            "description": "状态标识：calm/smile/worried/day/night 等"
+          },
+          "is_canonical": {
+            "type": "boolean",
+            "description": "是否为视觉母版（母版优先生成，变体以它为参考）"
+          },
+          "cg_mode": {
+            "type": "string",
+            "enum": [
+              "inline",
+              "fullscreen"
+            ],
+            "description": "CG 显示模式；fullscreen 时不叠加角色立绘"
           }
         }
       }

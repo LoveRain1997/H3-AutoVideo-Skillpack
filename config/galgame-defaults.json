@@ -15,10 +15,30 @@
     "max_parallel": 1,
     "timeout_s": 900,
     "poll_s": 2,
-    "prefetch_non_blocking": true
+    "prefetch_non_blocking": true,
+    "generate_mode": "near",
+    "image_to_image_required_for_variants": true
   },
   "scope": {
-    "included": ["backgrounds", "character_sprites", "cg", "next", "choices", "route_flags", "save_load", "silent_image_prefetch"],
-    "excluded_by_default": ["combat", "inventory", "relationship_stats_ui", "voice_playback", "gallery", "online_accounts", "complex_animation", "web_backend"]
+    "included": [
+      "backgrounds",
+      "character_sprites",
+      "cg",
+      "next",
+      "choices",
+      "route_flags",
+      "save_load",
+      "silent_image_prefetch"
+    ],
+    "excluded_by_default": [
+      "combat",
+      "inventory",
+      "relationship_stats_ui",
+      "voice_playback",
+      "gallery",
+      "online_accounts",
+      "complex_animation",
+      "web_backend"
+    ]
   }
 }
