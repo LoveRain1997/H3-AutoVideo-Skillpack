@@ -1,0 +1,81 @@
+{
+ "page": "index.html",
+ "size": "1920x1080",
+ "frames": [
+  {
+   "t": 0.0,
+   "png": "f_0.00.png",
+   "sha": "256c77e230d08ac20811d330660e70865f248a6c899fd5a66e4e8cb870829712"
+  },
+  {
+   "t": 4.24,
+   "png": "f_4.24.png",
+   "sha": "99abc77e22a67851f2d8ec2acc2ab245d093a3a2471db95560a84c65ff8e16bd"
+  },
+  {
+   "t": 7.22,
+   "png": "f_7.22.png",
+   "sha": "51e89988828e53d2bfd8c9948b8dd62d6f474700a3804d90aba4b21223a6cf7b"
+  },
+  {
+   "t": 11.45,
+   "png": "f_11.45.png",
+   "sha": "9ba08cdb5b195cf2e6a043048ad704fb7b884837c0908683d850f338821d9b63"
+  },
+  {
+   "t": 15.58,
+   "png": "f_15.58.png",
+   "sha": "19db3e50df3c136614c6654d5c9d21a2765851b3e03433898d52d47ea9f5558d"
+  },
+  {
+   "t": 20.12,
+   "png": "f_20.12.png",
+   "sha": "781f245c4f65571dba0870fb939c7a10e9ac5cc0021f7e04b9e251413adc60b4"
+  },
+  {
+   "t": 23.385,
+   "png": "f_23.39.png",
+   "sha": "8951f296c6be1bce5a5d4e5fe3de906a091da745f53fdb7f5c8045e29bac7ee2"
+  },
+  {
+   "t": 24.13,
+   "png": "f_24.13.png",
+   "sha": "fe9a5d1809749f5a5c9f0d0082cc50fda4cface07ffaa6698ed16668796b989e"
+  },
+  {
+   "t": 27.49,
+   "png": "f_27.49.png",
+   "sha": "f192842551e2a09ff1aaccd575e9144fe565612ca58f7baf57944435258fb182"
+  },
+  {
+   "t": 31.5,
+   "png": "f_31.50.png",
+   "sha": "281738cfc3e568c8c0cf6c2964ef7b93733a4f26708405c0798e04cb5b716292"
+  },
+  {
+   "t": 35.46,
+   "png": "f_35.46.png",
+   "sha": "12a1f30008e94bb47861474c4be177a934591b630c6a66485d3d6ae1da1da13e"
+  },
+  {
+   "t": 39.5,
+   "png": "f_39.50.png",
+   "sha": "5b3da6fb7fa150ccaf5f47a363c87315820d097f19c4bff86264cf5469d8a110"
+  },
+  {
+   "t": 43.03,
+   "png": "f_43.03.png",
+   "sha": "77162270ac016598b2717fd28605cba361d54c8b81ea32e066d8578085a8baf9"
+  },
+  {
+   "t": 45.87,
+   "png": "f_45.87.png",
+   "sha": "4e28fd3e9fd6f212575cf26ba918f99d05e2356c948c5f372ecc85abe6b448cc"
+  },
+  {
+   "t": 46.67,
+   "png": "f_46.67.png",
+   "sha": "256c77e230d08ac20811d330660e70865f248a6c899fd5a66e4e8cb870829712"
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+file: out/final.mp4
+duration: 46.77s  size: 1920x1080  fps: 30.00  audio: yes
+contact sheet: qa\final-sheet.png (5x4, one cell every 2.34s)
+shot changes (0): none detected

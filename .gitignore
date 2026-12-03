@@ -18,3 +18,8 @@ examples/galgame/.galgame_asset_state.json
 
 # Remotion intro video build deps
 node_modules/
+
+# video-forge 中间产物
+intro-video-vf/audio/cache/
+intro-video-vf/audio/*.wav
+intro-video-vf/out/

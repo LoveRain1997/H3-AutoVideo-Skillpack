@@ -1,0 +1,133 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8">
+<style>
+
+*{margin:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
+#stage{position:absolute;width:1920px;height:1080px;transform-origin:0 0}
+#world{position:absolute;inset:0;overflow:hidden}
+.scene{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:26px}
+.cap-track{position:absolute;left:0;right:0;bottom:4.5%;text-align:center;font-weight:700}
+.cap-line{display:inline-block;font-size:54px;color:#fff;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 2px 12px rgba(0,0,0,.55)}
+canvas.fx{position:absolute;inset:0;pointer-events:none}
+
+body{background:#07090f}
+#world{background:#07090f;font-family:Consolas,'Courier New','Microsoft YaHei',monospace;color:#e8edf8}
+#world::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 2px,transparent 2px 5px)}
+.term{width:1400px;background:rgba(12,16,26,.92);border:1px solid #1d2740;border-radius:12px;padding:34px 44px;text-align:left}
+.tbar{font-size:22px;color:#4a5878;margin-bottom:26px}
+.ln{font-size:34px;line-height:1.75;white-space:pre-wrap}
+.k{color:#6cb2ff}.f{color:#38e1c8}.n{color:#f4c64a}.c{color:#4a5878}.s{color:#e8edf8}
+.cursor{display:inline-block;width:18px;height:34px;background:#38e1c8;vertical-align:-4px}
+.big{font-size:74px;font-weight:700}
+.url{font-size:42px;color:#38e1c8}
+.dim{font-size:28px;color:#4a5878}
+.galterm{font-size:26px;color:#38e1c8;line-height:1.9;text-align:left}
+
+</style></head><body>
+<div id="stage"><canvas id="fx" class="fx" width="1920" height="1080"></canvas><div id="world">
+
+<section class="scene" id="s1"><div class="term"><div class="tbar">h3-autovideo — zsh</div><div class="ln"><span class="f">intro</span>.run(<span class="s">"H3 AutoVideo Skillpack"</span>)<span class="cursor" id="cur"></span></div></div></section>
+<section class="scene" id="s2"><div class="term"><div class="ln"><span class="c">// 还在手动折腾 ComfyUI 吗？</span></div><div class="ln big" id="t2"><span class="k">while</span> (manual) <span class="f">stop</span>();</div></div></section>
+<section class="scene" id="s3"><div class="term"><div class="ln" id="l1"><span class="k">await</span> <span class="f">prepare</span>(<span class="s">"素材"</span>);</div><div class="ln" id="l2"><span class="k">await</span> <span class="f">describe</span>(<span class="s">"需求"</span>);</div><div class="ln" id="l3"><span class="f">rest</span>(); <span class="c">// 剩下的交给 AI</span></div></div></section>
+<section class="scene" id="s4"><div class="term"><div class="ln"><span class="k">const</span> pipeline = {</div><div class="ln">  design: <span class="s">"AI"</span>,  execute: <span class="s">"ComfyUI"</span>,</div><div class="ln">  glue: <span class="s">"runner/run_all.py"</span></div><div class="ln">};</div></div></section>
+<section class="scene" id="s5"><div class="term"><div class="ln"><span class="k">switch</span> (intent) {</div><div class="ln">  <span class="k">case</span> <span class="s">"dance"</span>: <span class="k">case</span> <span class="s">"drama"</span>:</div><div class="ln">  <span class="k">case</span> <span class="s">"motion_transfer"</span>: <span class="f">render</span>();</div><div class="ln">}</div></div></section>
+<section class="scene" id="s6"><div class="term"><div class="ln"><span class="f">run_all</span>().<span class="f">then</span>(() =&gt; [<span class="n">assets</span>, <span class="n">segments</span>, <span class="n">merged.mp4</span>])</div><div class="ln dim">自动调度 → 断点续跑 → 合成成片</div></div></section>
+<section class="scene" id="s7"><div class="term"><div class="ln galterm" id="g1"><span class="f">python</span> galgame_launcher.py --project galgame.json</div><div class="ln galterm" id="g2">→ 小说 → galgame.json → 本地可玩</div><div class="ln galterm dim" id="g3">→ 缺图占位 · 后台按进度预生成</div></div></section>
+<section class="scene" id="s8"><div class="term"><div class="ln"><span class="k">if</span> (!<span class="f">ready</span>(img)) <span class="k">return</span> <span class="s">"占位画面"</span>;</div><div class="ln"><span class="f">prefetch</span>(aheadOf(player));</div><div class="ln dim">不阻塞阅读 · 完成自动刷新</div></div></section>
+<section class="scene" id="s9"><div class="term"><div class="ln"><span class="c">// 约定优于魔法</span></div><div class="ln">workflow: <span class="s">"你自己的"</span>,  ai: <span class="s">"只做设计"</span>,</div><div class="ln">gates: [<span class="s">"结构门"</span>, <span class="s">"生成门"</span>]</div></div></section>
+<section class="scene" id="s10"><div class="term"><div class="ln"><span class="f">sleep</span>(<span class="n">8</span> * <span class="n">3600</span>);</div><div class="ln big"><span class="f">wake</span>() =&gt; <span class="s">"直接看成片"</span></div></div></section>
+<section class="scene" id="s11"><div class="term"><div class="ln">素材 <span class="k">=&gt;</span> 视频</div><div class="ln">小说 <span class="k">=&gt;</span> 游戏</div></div></section>
+<section class="scene" id="s12"><div class="ln big" id="out">一键工作流</div><div class="url" id="url">github.com/LoveRain1997/H3-AutoVideo-Skillpack</div></section>
+
+</div></div>
+<script src="fx/vf.js"></script><script src="fx/fx-lib.js"></script>
+<script>
+const TIMELINE = {"voice": "zh-CN-YunxiNeural", "rate": "+12%", "gap": 0.22, "lines": [{"i": 1, "name": "vo_01", "text": "分享一套自用的 AI 一键创作工作流。", "start": 0.18, "end": 4.24}, {"i": 2, "name": "vo_02", "text": "还在手动折腾 ComfyUI 吗？", "start": 4.46, "end": 7.22}, {"i": 3, "name": "vo_03", "text": "准备素材，描述需求，剩下的交给 AI。", "start": 7.44, "end": 11.45}, {"i": 4, "name": "vo_04", "text": "AI 负责理解和设计，ComfyUI 负责执行。", "start": 11.67, "end": 15.58}, {"i": 5, "name": "vo_05", "text": "视频模式：舞蹈、短剧、动作迁移。", "start": 15.8, "end": 20.12}, {"i": 6, "name": "vo_06", "text": "素材加工作流，自动调度出分段成片。", "start": 20.34, "end": 24.13}, {"i": 7, "name": "vo_07", "text": "Galgame 模式：小说变成可玩游戏。", "start": 24.35, "end": 27.49}, {"i": 8, "name": "vo_08", "text": "缺图先占位，后台按进度预生成。", "start": 27.71, "end": 31.5}, {"i": 9, "name": "vo_09", "text": "工作流还是你自己的，AI 只做设计。", "start": 31.72, "end": 35.46}, {"i": 10, "name": "vo_10", "text": "睡前启动，一觉醒来直接看成片。", "start": 35.68, "end": 39.5}, {"i": 11, "name": "vo_11", "text": "从素材到视频，从小说到游戏。", "start": 39.72, "end": 43.03}, {"i": 12, "name": "vo_12", "text": "一键工作流，GitHub 见。", "start": 43.25, "end": 45.87}], "total": 46.77, "suggested_cuts": [4.24, 7.22, 11.45, 15.58, 20.12, 24.13, 27.49, 31.5, 35.46, 39.5, 43.03, 45.87]};
+
+const L = TIMELINE.lines;
+const at = (i) => (i === 0 ? 0 : L[i-1].end - 0.18);
+const dur = (i) => L[i].end - at(i);
+const layers = [];
+for (let i = 0; i < L.length; i++) {
+  layers.push(VF.layer({ id: 's'+(i+1), el: document.getElementById('s'+(i+1)),
+    at: at(i), dur: dur(i), z: 5+i, fn: (t) => window['scene'+(i+1)](t, i) }));
+}
+const film = VF.scene({ dur: TIMELINE.total, layers });
+const caps = VF.captions(TIMELINE.lines);
+window.render = (t) => {
+  document.getElementById('stage').style.transform = VF.camera(t, TIMELINE.suggested_cuts);
+  film.render(t); caps(t);
+};
+
+window.scene1 = (t, i) => {
+    VF.typewriter(document.getElementById('cur').parentNode, '', t, 0, 0);
+    document.getElementById('cur').style.opacity = (Math.sin(t*6)>0)?1:0.15;
+};
+
+window.scene2 = (t, i) => {
+    VF.animate(document.getElementById('t2'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+
+};
+
+window.scene3 = (t, i) => {
+    VF.typewriter(document.getElementById('l1'), "await prepare(\"素材\");", t, 0.15, 0.91);
+    VF.typewriter(document.getElementById('l2'), "await describe(\"需求\");", t, 0.85, 0.95);
+    VF.typewriter(document.getElementById('l3'), "rest(); // 剩下的交给 AI", t, 1.6, 0.86);
+
+};
+
+window.scene4 = (t, i) => {
+
+};
+
+window.scene5 = (t, i) => {
+
+};
+
+window.scene6 = (t, i) => {
+
+};
+
+window.scene7 = (t, i) => {
+    VF.typewriter(document.getElementById('g1'), "python galgame_launcher.py --project galgame.json", t, 0.2, 1.88);
+    VF.typewriter(document.getElementById('g2'), "→ 小说 → galgame.json → 本地可玩", t, 1.3, 1.00);
+    VF.typewriter(document.getElementById('g3'), "→ 缺图占位 · 后台按进度预生成", t, 2.2, 0.65);
+
+};
+
+window.scene8 = (t, i) => {
+
+};
+
+window.scene9 = (t, i) => {
+
+};
+
+window.scene10 = (t, i) => {
+
+};
+
+window.scene11 = (t, i) => {
+
+};
+
+window.scene12 = (t, i) => {
+    VF.animate(document.getElementById('out'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('url'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.sweep(FX, t, 1.0);
+};
+
+const FX = document.getElementById('fx').getContext('2d');
+VF.theme({ fn:'#6cb2ff', alt:'#38e1c8' });
+
+const DEFAULT_IN = ['s4','s5','s6','s8','s9','s10','s11'].map((id,idx)=>({id, el: null}));
+for (let i = 0; i < L.length; i++) {
+  if (!window['scene'+(i+1)]) {
+    window['scene'+(i+1)] = (t) => {
+      const el = document.getElementById('s'+(i+1)).firstElementChild;
+      if (el) VF.animate(el, t, [{ at: 0.15, spring: 'hero', from: { opacity: 0, y: 46 } }]);
+    };
+  }
+}
+
+</script></body></html>

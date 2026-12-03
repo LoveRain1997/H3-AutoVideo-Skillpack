@@ -1,0 +1,156 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8">
+<style>
+
+*{margin:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
+#stage{position:absolute;width:1920px;height:1080px;transform-origin:0 0}
+#world{position:absolute;inset:0;overflow:hidden}
+.scene{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:26px}
+.cap-track{position:absolute;left:0;right:0;bottom:4.5%;text-align:center;font-weight:700}
+.cap-line{display:inline-block;font-size:54px;color:#fff;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 2px 12px rgba(0,0,0,.55)}
+canvas.fx{position:absolute;inset:0;pointer-events:none}
+
+body{background:#07090f}
+#world{background:linear-gradient(140deg,#0a0c12 0%,#141726 55%,#1c1626 100%);font-family:'Microsoft YaHei',sans-serif;color:#f3ead9}
+.big{font-size:96px;font-weight:700;letter-spacing:.04em}
+.mid{font-size:56px;font-weight:600}
+.dim{font-size:30px;color:#b7ad9c}
+.accent{color:#e0b36a}.cyan{color:#00bcd4}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(224,179,106,.4);border-left:6px solid #e0b36a;border-radius:14px;padding:26px 40px;font-size:34px}
+.chip{background:rgba(0,188,212,.12);border:1px solid rgba(0,188,212,.5);border-radius:999px;padding:14px 44px;font-size:34px}
+.row{display:flex;gap:34px;justify-content:center}
+.pipe{display:flex;gap:16px;align-items:center}
+.node{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.05);border-radius:12px;padding:16px 26px;font-size:26px}
+.galwin{width:900px;height:470px;border:1px solid rgba(0,188,212,.5);border-radius:16px;background:rgba(7,10,16,.8);overflow:hidden;position:relative}
+.galbar{height:44px;background:rgba(0,188,212,.16);display:flex;align-items:center;gap:8px;padding:0 16px;font-size:18px;color:#bfe9f2}
+.galsprite{position:absolute;bottom:96px;left:120px;width:250px;height:330px;background:repeating-linear-gradient(45deg,#1b2130 0 14px,#151a26 14px 28px);border:2px dashed rgba(0,188,212,.5);border-radius:8px;display:flex;align-items:flex-end;justify-content:center;color:#4f6c7d;font-size:20px;padding-bottom:10px}
+.galdlg{position:absolute;left:30px;right:30px;bottom:20px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:18px 24px;font-size:24px}
+.galname{position:absolute;top:14px;left:120px;background:rgba(0,188,212,.25);border-radius:8px;padding:6px 18px;font-size:22px}
+.badge{background:rgba(224,179,106,.12);border:1px solid rgba(224,179,106,.5);border-radius:999px;padding:16px 40px;font-size:32px;font-weight:600}
+.frame{width:420px;height:260px;border:2px dashed rgba(255,255,255,.3);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:26px;color:#8a94a6;background:rgba(255,255,255,.03)}
+.url{font-size:44px;color:#00bcd4;letter-spacing:.02em}
+
+</style></head><body>
+<div id="stage"><canvas id="fx" class="fx" width="1920" height="1080"></canvas><div id="world">
+
+<section class="scene" id="s1"><div class="big accent" id="t1">H3 AutoVideo Skillpack</div><div class="dim" id="t1b">代码驱动的自动创作技能包</div></section>
+<section class="scene" id="s2"><div class="big" id="t2">还在手动折腾 <span class="cyan">ComfyUI</span> 吗？</div></section>
+<section class="scene" id="s3"><div class="row"><div class="card" id="c1">① 准备素材</div><div class="card" id="c2">② 描述需求</div><div class="card" id="c3">③ 交给 AI</div></div></section>
+<section class="scene" id="s4"><div class="mid" id="d1">AI 负责理解和设计 · <span class="cyan">ComfyUI</span> 负责执行</div><div class="dim" id="d1b">Runner 通过 HTTP API 串联全流程</div></section>
+<section class="scene" id="s5"><div class="mid" id="d2">视频模式</div><div class="row"><div class="chip" id="p1">舞蹈 MV</div><div class="chip" id="p2">短剧视频</div><div class="chip" id="p3">动作迁移</div></div></section>
+<section class="scene" id="s6"><div class="mid" id="d3">素材加工作流 → 自动调度</div><div class="pipe"><div class="node" id="n1">素材</div><div class="node" id="n2">AI 设计</div><div class="node" id="n3">ComfyUI</div><div class="node" id="n4">分段</div><div class="node" id="n5">成片</div></div></section>
+<section class="scene" id="s7"><div class="mid" id="d4">Galgame 模式：小说 → 可玩的游戏</div><div class="galwin"><div class="galbar">● ● ●  galgame_launcher.py — 本地运行</div><div class="galname" id="gname">【模板占位：角色名】</div><div class="galsprite" id="gspr">立绘占位</div><div class="galdlg" id="gdlg">缺图先占位，后台按玩家进度预生成。</div></div></section>
+<section class="scene" id="s8"><div class="row"><div class="frame" id="f1">占位画面</div><div class="frame" id="f2" style="border-color:#00bcd4;color:#00bcd4">生成完成 ✓</div></div><div class="dim" id="d5">后台预生成 · 不阻塞阅读</div></section>
+<section class="scene" id="s9"><div class="mid" id="d6">工程可靠性不是可选项</div><div class="row"><div class="badge" id="b1">工作流是你的</div><div class="badge" id="b2">断点续跑 · 指纹幂等</div><div class="badge" id="b3">双质量门</div></div></section>
+<section class="scene" id="s10"><div class="big" id="d7">睡前启动 <span class="accent">·</span> 醒来看片</div><div class="dim" id="d8">后台自己跑，不需要手动操作 ComfyUI</div></section>
+<section class="scene" id="s11"><div class="mid" id="d9">素材 → 视频</div><div class="mid" id="d10">小说 → 游戏</div></section>
+<section class="scene" id="s12"><div class="mid" id="d11">一键工作流</div><div class="url" id="d12">github.com/LoveRain1997/H3-AutoVideo-Skillpack</div><div class="dim" id="d13">AI 理解与生成 · ComfyUI 执行 · Runner 可靠调用</div></section>
+
+</div></div>
+<script src="fx/vf.js"></script><script src="fx/fx-lib.js"></script>
+<script>
+const TIMELINE = {"voice": "zh-CN-YunxiNeural", "rate": "+12%", "gap": 0.22, "lines": [{"i": 1, "name": "vo_01", "text": "分享一套自用的 AI 一键创作工作流。", "start": 0.18, "end": 4.24}, {"i": 2, "name": "vo_02", "text": "还在手动折腾 ComfyUI 吗？", "start": 4.46, "end": 7.22}, {"i": 3, "name": "vo_03", "text": "准备素材，描述需求，剩下的交给 AI。", "start": 7.44, "end": 11.45}, {"i": 4, "name": "vo_04", "text": "AI 负责理解和设计，ComfyUI 负责执行。", "start": 11.67, "end": 15.58}, {"i": 5, "name": "vo_05", "text": "视频模式：舞蹈、短剧、动作迁移。", "start": 15.8, "end": 20.12}, {"i": 6, "name": "vo_06", "text": "素材加工作流，自动调度出分段成片。", "start": 20.34, "end": 24.13}, {"i": 7, "name": "vo_07", "text": "Galgame 模式：小说变成可玩游戏。", "start": 24.35, "end": 27.49}, {"i": 8, "name": "vo_08", "text": "缺图先占位，后台按进度预生成。", "start": 27.71, "end": 31.5}, {"i": 9, "name": "vo_09", "text": "工作流还是你自己的，AI 只做设计。", "start": 31.72, "end": 35.46}, {"i": 10, "name": "vo_10", "text": "睡前启动，一觉醒来直接看成片。", "start": 35.68, "end": 39.5}, {"i": 11, "name": "vo_11", "text": "从素材到视频，从小说到游戏。", "start": 39.72, "end": 43.03}, {"i": 12, "name": "vo_12", "text": "一键工作流，GitHub 见。", "start": 43.25, "end": 45.87}], "total": 46.77, "suggested_cuts": [4.24, 7.22, 11.45, 15.58, 20.12, 24.13, 27.49, 31.5, 35.46, 39.5, 43.03, 45.87]};
+
+const L = TIMELINE.lines;
+const at = (i) => (i === 0 ? 0 : L[i-1].end - 0.18);
+const dur = (i) => L[i].end - at(i);
+const layers = [];
+for (let i = 0; i < L.length; i++) {
+  layers.push(VF.layer({ id: 's'+(i+1), el: document.getElementById('s'+(i+1)),
+    at: at(i), dur: dur(i), z: 5+i, fn: (t) => window['scene'+(i+1)](t, i) }));
+}
+const film = VF.scene({ dur: TIMELINE.total, layers });
+const caps = VF.captions(TIMELINE.lines);
+window.render = (t) => {
+  document.getElementById('stage').style.transform = VF.camera(t, TIMELINE.suggested_cuts);
+  film.render(t); caps(t);
+};
+
+window.scene1 = (t, i) => {
+    VF.animate(document.getElementById('t1'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.ring(FX, t, 0.55, 960, 470, { color: '#e0b36a' });
+    VF.animate(document.getElementById('t1b'), t, [{ at: 0.5, spring: 'container', from: { opacity: 0, y: 30 } }]);
+};
+
+window.scene2 = (t, i) => {
+    VF.animate(document.getElementById('t2'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 40, x: 0 } }]);
+
+};
+
+window.scene3 = (t, i) => {
+    VF.animate(document.getElementById('c1'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: -60 } }]);
+    VF.animate(document.getElementById('c2'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('c3'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 60 } }]);
+
+};
+
+window.scene4 = (t, i) => {
+    VF.animate(document.getElementById('d1'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('d1b'), t, [{ at: 0.6, spring: 'container', from: { opacity: 0, y: 26 } }]);
+    VF.flowdots(FX, t, [[560,560],[960,560],[1360,560]], true);
+};
+
+window.scene5 = (t, i) => {
+    VF.animate(document.getElementById('d2'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('p1'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 40, x: -40 } }]);
+    VF.animate(document.getElementById('p2'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 50, x: 0 } }]);
+    VF.animate(document.getElementById('p3'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 40, x: 40 } }]);
+
+};
+
+window.scene6 = (t, i) => {
+    VF.animate(document.getElementById('d3'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('n1'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('n2'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('n3'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('n4'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('n5'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.flowdots(FX, t, [[330,600],[640,600],[960,600],[1280,600],[1590,600]], true);
+};
+
+window.scene7 = (t, i) => {
+    VF.animate(document.getElementById('d4'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('gdlg'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('gspr'), t, [{ at: 0.4, spring: 'sticker', from: { opacity: 0, y: 40 } }]);
+    VF.comets(FX, t, { n: 26 });
+};
+
+window.scene8 = (t, i) => {
+    VF.animate(document.getElementById('f1'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: -50 } }]);
+    VF.animate(document.getElementById('f2'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: -40, x: 50 } }]);
+    VF.burst(FX, t, 1.1, 1400, 520);
+    VF.animate(document.getElementById('d5'), t, [{ at: 1.2, spring: 'container', from: { opacity: 0 } }]);
+};
+
+window.scene9 = (t, i) => {
+    VF.animate(document.getElementById('d6'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('b1'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 40, x: -40 } }]);
+    VF.animate(document.getElementById('b2'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 55, x: 0 } }]);
+    VF.animate(document.getElementById('b3'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 40, x: 40 } }]);
+
+};
+
+window.scene10 = (t, i) => {
+    VF.animate(document.getElementById('d7'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 50, x: 0 } }]);
+    VF.animate(document.getElementById('d8'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.ring(FX, t, 1.4, 960, 480, { color: '#00bcd4' });
+};
+
+window.scene11 = (t, i) => {
+    VF.animate(document.getElementById('d9'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 46, x: -30 } }]);
+    VF.animate(document.getElementById('d10'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 46, x: 30 } }]);
+
+};
+
+window.scene12 = (t, i) => {
+    VF.animate(document.getElementById('d11'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.animate(document.getElementById('d12'), t, [{ at: 0.12, spring: 'hero', from: { opacity: 0, y: 60, x: 0 } }]);
+    VF.radialBurst(FX, t, 0.5, 960, 470);
+    VF.sweep(FX, t, 1.0);
+    VF.animate(document.getElementById('d13'), t, [{ at: 1.1, spring: 'container', from: { opacity: 0 } }]);
+};
+
+const FX = document.getElementById('fx').getContext('2d');
+VF.theme({ fn:'#e0b36a', alt:'#00bcd4' });
+
+</script></body></html>
