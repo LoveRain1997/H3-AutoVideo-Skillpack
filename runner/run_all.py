@@ -704,7 +704,11 @@ class ComfyClient:
             node = outputs.get(str(node_id)) or {}
             for k in kinds:
                 if node.get(k):
-                    return node[k][0]
+                    first = node[k][0]
+                    # ComfyUI 0.46 的 SaveVideo 把 mp4 放在 images 数组，metadata.kind=video
+                    if k == "images" and (first.get("metadata") or {}).get("kind") != "video":
+                        continue
+                    return first
             fail(f"输出节点 {node_id} 没有 {kinds} 产物；"
                  f"实际输出：{json.dumps(node, ensure_ascii=False)[:600]}")
         for node in outputs.values():

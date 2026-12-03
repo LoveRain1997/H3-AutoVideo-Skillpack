@@ -88,3 +88,11 @@ project/
 - 分段统一 `segments/Sxx.mp4`（segment_id=Sxx），合并固定 `output/merged.mp4`；文档/Runner/manifest/示例一律使用同一规则。
 - 视频段产物只接受 videos（gif 需显式 allow_gif_outputs；绝不回退 images）——下载后过 ffprobe 可解码校验，否则该段不算成功（T11）。
 - 音频注入仅支持本机 CF（comfy_input_dir 共享目录）；远端 CF 无共享目录时明确报错。
+
+## 本机执行经验（2026-12-04 实战）
+
+- `comfy_input_dir` 不能硬编码为 `E:/comfycache/ComfyUI/ComfyUI/input`：ComfyUI Desktop 实际共享目录是 `E:/Comfy-Desktop/ComfyUI-Shared/input`。提交前用 `/object_info/LoadAudio` 的 options 确认音频切片已在列表里；该列表有缓存，且本机 LoadAudio 不列出 wav，切片必须用 mp3。
+- ComfyUI 0.46 的 `SaveVideo` 在 `/history` 里把 mp4 放在 `images`（`metadata.kind=video`），不是 `videos`；Runner 的 `pick_output` 已兼容，但其他输出节点需按实际 history 结构核对。
+- Git Bash 下不要用系统 Python 直接启动 Runner：`bootstrap_environment()` 的 `os.execve` 会段错误。改用项目 `.venv/Scripts/python.exe` 并设 `H3AV_BOOTSTRAP_DONE=1`。
+- `user_options.lipsync_policy` 必须写成 `none`/`off`/`false` 才会通过能力检查；`pure_dance_no_lipsync` 会被误判为「要求口型」而阻断。
+- 工作流 `ComfyMathExpression` 的帧网格是 `n % 17 == 5`（不是 17 的倍数）；分段秒数必须等于 `frames/24`，注入节点 132 时用 `transform: none`，让节点 131 自己算帧数。
