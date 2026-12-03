@@ -16,6 +16,14 @@ description: Design H3 dance motion chains with the ten-element contract (source
 把"选哪些动作链、怎么连"从自由发挥变成可审计的结构化决策，产出
 `choreography.json`（schema：`schemas/choreography.schema.json`）。
 
+## 全局动作台账（强制，2026-12-03 用户实锤：跨段重复动作）
+
+1. **选链前先读 `task/choreography.json` 的 `used_chains`**，已用过的条目编号（A3/A6/A7…）不得再选。
+2. **每条链必须来自 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 的完整条目**（编号 + 来源曲 + 分解），禁止用摘要或自创动作词。
+3. `floor_layer`（A1 类持续膝弹）是贯穿全片的物理律动，单独声明，不计入动链去重；但不得当作表演动作反复描述。
+4. 段间 hand-off 用不同条目 + 局部细节钩子，不用"站好重新跳"。
+5. 若某风格条目不足，诚实标 `downgrade` 并说明，不得假称来自动作库。
+
 ## 动作链十要素（每条链的展开合同）
 
 1. **入口状态**（in_state）：支撑脚/重心、骨盆躯干朝向、手臂位置、头/视线、

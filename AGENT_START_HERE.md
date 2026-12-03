@@ -1,0 +1,59 @@
+# AGENT START HERE —— 每次任务的首读入口（强制）
+
+**本文件是整个 Skillpack 的唯一入口。任何舞蹈/短剧任务，AI 必须先读完本文件再动手。**
+
+根 `SKILL.md` 的职责是能力总览；本文件负责规定「AI 如何读、如何引用、如何证明自己真的用了知识」。两者冲突时以本文件为准。
+
+## 一、总流程（不可跳过、不可乱序）
+
+```
+读取来源 → 定位原文 → 比较候选 → 选择方案 → 展开执行细节 → 通过质量门 → 编译最终提示词
+```
+
+对应产物（全部落盘到 `task/`，缺一不可进入 H3 提示词）：
+
+| 阶段 | 必读文件 | 必交产物 |
+|---|---|---|
+| G0 素材清点 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单（含工作流 API 格式核验） |
+| G1 知识索引 | `references/KNOWLEDGE_SOURCE_INDEX.md` | 已读文件列表（写入 knowledge_trace） |
+| G2 引用权责 | `skills/reference-mapper/SKILL.md` | `task/reference-map.json` |
+| G3 原文定位 | `references/source-library/dance-motion-chain-h3-Rev1.14.md` 等 | 条目编号 + 来源曲（写入 knowledge_trace） |
+| G4 候选比较 | 动作库 / 运镜库 / 成品范本 | ≥2 个真实候选 + 选择理由（写入 knowledge_trace） |
+| G5 结构展开 | `skills/dance-choreography/SKILL.md` 十要素 | `task/choreography.json`、`task/camera-plan.json`、`task/segment-plan.json` |
+| G6 质量门 | `references/quality-gates.md` G0–G8 | 逐项 pass/fail，失败写明退回阶段 |
+| G7 合规审核 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` 10 项 | `task/prompt_audit.json` |
+| G8 编译 | `skills/h3-multimodal-prompt/SKILL.md` | H3 PROMPT（只在这最后一步产生） |
+
+**禁止**：跳过 G1–G7 直接写 H3 PROMPT；用摘要冒充原文；声称"参考了动作库"却给不出条目编号。
+
+## 二、知识使用的四条铁律
+
+1. **按任务读取**：先读索引，再按舞种/片型/镜头需求定位原文条目，不要求一次读完所有大文件。
+2. **完整条目**：不能只看目录、编号、摘要或搜索片段——必须读取该条目的「入态/分解/H3/来源」全文。
+3. **候选比较**：至少比较两个真实候选；只有一个适用项时必须写明原因。
+4. **知识溯源**：所有引用写入 `task/knowledge_trace.json`（模板见 `templates/knowledge-trace.template.json`）。
+
+## 三、动作零重复 + 有据（2026-12-03 强化，用户实锤问题）
+
+**问题背景**：用户指出已产出的琥珀矿洞提示词中，SEG01 与 SEG02 都用了 A7 侧平指顶胯、A6 V 字踮脚——"两段重复写动作"。这是只复述动作名、不做全局台账的必然后果。
+
+**强制规则**：
+
+1. **建立全局动作台账**：在 `task/choreography.json` 维护 `used_chains` 数组，逐段登记已用的 A/B/C 条目编号。下一段选链前先读它。
+2. **动链层零重复**：同一作品的所有段之间，**动链条目不得复用**。持续层（A1 内八弹跳等待机律动）是贯穿全片的连续物理状态，单独声明为 `floor_layer`，不计入动链去重，但同一段内不得把 A1 当作一条"表演动作"重复描述。
+3. **每条有据**：每个动链必须在 `knowledge_trace.json` 里记录：条目编号（如 `A13`）、原文「来源」行（如 `《宅舞vs抖舞》左屏 10-12s`）、`read_status=full_entry`、选择理由、改编内容。
+4. **禁止自我发挥**：写不出来源的动作词（如自创的 "side-step groove"、"shoulder-shimmy"）不得进入 H3 正文。若某风格知识缺失，诚实降级为通用编舞并在 trace 里标 `downgrade`，不得假称来自动作库。
+5. **段间动作与钩子**：上段结尾动作与下段开头必须构成身体/道具/局部细节的 hand-off，各自使用不同条目；运镜"1:1 同步"指相机响应**一个主体主峰**时共享时间码，不是逐动作触发相机。
+
+## 四、缺知识即降级、门禁可退回
+
+- 原文库不可访问 → 不得输出"已按 Rev.1.14 编舞"的最终稿，只能输出标注 `unverified_draft` 的草案。
+- 质量门失败 → 必须指明段号、时间窗、失败项、退回阶段与修复方式；不许在最终稿里写"已检查"了事。
+
+## 五、首读检查清单（回答前自检）
+
+- [ ] 我读过本文件与 `references/agent-knowledge-use-protocol.md` 了吗？
+- [ ] 我能列出本次用到的每一条动作链的编号与来源曲吗？
+- [ ] 我的 `used_chains` 台账里有没有重复编号？
+- [ ] 每段是否只有一个主运镜、且与动作主峰共享绝对时间码？
+- [ ] 我的 H3 提示词里有没有来源不明的自创动作词？

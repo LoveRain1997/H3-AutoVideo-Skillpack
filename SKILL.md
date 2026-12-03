@@ -5,8 +5,16 @@ description: 统一视频创作 Skillpack（舞蹈 + 短剧，AI 自动判断意
 
 # H3 AutoVideo Skillpack（舞蹈 + 短剧统一包）
 
+> **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再按其中的 G0–G8 顺序执行；本文件只是能力总览。违反首读顺序 = 本次任务不合格。
+
 **核心分工**：AI 负责理解与生成；ComfyUI 负责执行；Runner 负责可靠调用与取回结果。
 工作流永远是**用户自带的 API 参数模板**——本包不实现执行引擎、不独立运行工作流。
+
+## 知识使用红线（2026-12-03 用户实锤：跨段重复动作）
+
+- **每条动作必须有出处**：在 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 定位到条目编号 + 「来源」行，并写入 `task/knowledge_trace.json`。写不出处方的自创动作词（side-step groove / shoulder-shimmy 等）不得进 H3 正文。
+- **动链层全片零重复**：用 `task/choreography.json` 的 `used_chains` 台账登记，下一段选链前先查。持续律动（A1）单独标 `floor_layer`，不计入去重。
+- **加强 skill 引用、减少自我发挥**：编排顺序、候选比较、门禁退回、参考图权责一律按 `AGENT_START_HERE.md` 与各 skill 执行，不得凭记忆自创流程。
 
 ## 工作流 API 确认（强制前置，先于意图判断）
 

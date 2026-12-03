@@ -1,0 +1,44 @@
+{
+  "_comment": "复制本模板到 task/knowledge_trace.json；每个引用一条知识填一条 entry。read_status 必须是 full_entry/summary_only/unavailable，非 full_entry 不得作为最终稿依据。",
+  "task_id": "",
+  "audited_at": "",
+  "knowledge_sources": [
+    {
+      "file": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
+      "version": "Rev.1.14",
+      "availability": "available",
+      "note": "完整原文 5576 行，已导入包内"
+    }
+  ],
+  "entries": [
+    {
+      "source_file": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
+      "locator": "### A13 展袖开臂链",
+      "source_line": "《宅舞vs抖舞》左屏 10-12s",
+      "read_status": "full_entry",
+      "candidates_considered": ["A13", "A2"],
+      "decision": "A13",
+      "reason": "开场需从回眸姿态展开双臂，A13 入态=双臂体前交叉最接近首帧",
+      "adaptation": "展袖幅度收小以保留矿洞空间锚定",
+      "used_in": "SEG01 b0-b4"
+    }
+  ],
+  "used_chains_global": ["A13"],
+  "duplicate_check": {
+    "passed": true,
+    "duplicates": [],
+    "note": "floor_layer（A1 持续膝弹）为贯穿全片的物理律动，不计入动链去重"
+  },
+  "downgrades": [],
+  "quality_gates": {
+    "G0": "pass",
+    "G1": "pass",
+    "G2": "pass",
+    "G3": "pass",
+    "G4": "pass",
+    "G5": "pass",
+    "G6": "pass",
+    "G7": "pass",
+    "G8": "pass"
+  }
+}
