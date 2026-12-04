@@ -85,7 +85,7 @@ def validate(path: Path) -> list[str]:
         # actually declare audio_file require <Audio 1>. Segments without
         # audio_file (pure text rhythm / instrumental-free design) must NOT
         # be forced to bind audio (music-analysis: no music -> skip <Audio N>).
-        has_audio = bool(sc.get("audio_file")) or bool(data.get("music") or data.get("lyrics_file"))
+        has_audio = bool(sc.get("audio_file"))
         if has_audio and "<Audio 1>" not in body:
             errs.append(f"{sid}: segment has audio_file but no <Audio 1> binding in H3 BODY")
 

@@ -7,6 +7,16 @@ description: "歌词感知、节拍对齐的 MP3 分段工具，用于把一整�
 
 歌词感知的节拍对齐 MP3 分段：先拿到逐句歌词时间轴，再分析 BPM/节拍网格，用动态规划把整首歌切成每段 10–15 秒、**绝不切断唱句**、切点尽量落在气口并贴近节拍/小节的片段，输出段内节奏点与字位 manifest，可选打包 zip。
 
+## 路径解析（安装到 DSH 后必读）
+
+本 skill 装到 DSH 时**只复制 SKILL.md**，实际脚本与 references 仍在源仓库。按根 `SKILL.md` 的 `SKILLPACK_ROOT` 协议确定仓库根 `ROOT`，然后：
+
+```
+AUDIO_SPLITTER_ROOT = <ROOT>/tools/audio-lyric-splitter
+```
+
+下文所有 `python scripts/xxx.py` 一律解析为 `python <AUDIO_SPLITTER_ROOT>/scripts/xxx.py`；references 同理从 `<AUDIO_SPLITTER_ROOT>/references/` 读取。**禁止在当前目录或 DSH skills 目录下找 scripts/**（那里只有 SKILL.md）。若 `AUDIO_SPLITTER_ROOT` 无法解析，明确告知用户重新运行安装脚本或提供仓库路径，不得猜测脚本内容。
+
 ## 依赖
 
 - Python 3 + `numpy` + `scipy`（仅分析脚本需要）；切割脚本只用标准库。

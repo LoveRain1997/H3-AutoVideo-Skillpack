@@ -8,6 +8,7 @@ Covers:
   3. mixed segments (some with audio_file, some without) -> only audio segments checked
   4. audio_input=unsupported must NOT be treated as "no audio" (capability field,
      not audio presence) - real field is audio_file
+  5. top-level music/lyrics_file must NOT force audio-less segments to bind
 """
 from __future__ import annotations
 
@@ -69,12 +70,22 @@ def main() -> int:
     if rc == 0 or "S01" not in out:
         fails.append("case4: audio_input=unsupported must not hide audio_file")
 
+    # 5. TOP-LEVEL music/lyrics_file must NOT make audio-less segments require
+    #    <Audio 1>. Audio binding is strictly per scenes[].audio_file.
+    rc, out = run_validator(make_project([
+        ("Moves.", {"audio_file": "cuts/s01.mp3",
+                    "prompt": "## H3 BODY\n<Audio 1> is the reference. Moves."}),
+        ("Moves.", {}),
+    ], music="original.mp3", lyrics_file="song.srt"))
+    if rc != 0 or "S02" in out:
+        fails.append(f"case5: top-level music must not force S02 audio binding, got: {out[:400]}")
+
     if fails:
         print("TEST FAILED")
         for f in fails:
             print("  - " + f)
         return 1
-    print("TEST OK: 4 audio-binding cases passed")
+    print("TEST OK: 5 audio-binding cases passed")
     return 0
 
 
