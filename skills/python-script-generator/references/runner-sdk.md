@@ -1,4 +1,8 @@
-# Runner SDK 参考（runner/cf_client.py）
+# Runner SDK 参考（历史文档，已废弃）
+
+> ⚠️ **本文件描述的 `cf_client.py` / `build_run_cf()` / `run_cf.py` 均已废弃**。
+> 唯一执行入口是 `runner/run_all.py`（见 `skills/python-script-generator/SKILL.md`），
+> 配置由 `task/build.py` 生成 `project.json`。本文件仅为历史归档，**禁止据此生成脚本**。
 
 固定执行层 API。生成器只消费这些接口，不重写实现。
 

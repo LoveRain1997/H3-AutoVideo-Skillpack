@@ -97,4 +97,11 @@ Role: validated multi-segment architecture, Picture/audio division, phrase-aware
 
 When a case study conflicts with a newer user rule or the current action library, the newer authoritative instruction wins. Do not turn one case's 9:16, BPM, pose, lighting or camera move into a global default.
 
-> ⚠️ **完整性警示（2026-12-02 审核 P0-01）**：dance-motion-chain-h3.md Rev.1.14 原文与全部案例报告未随包导入（source-library/ 为占位）。在本包内不得声称'按 Rev.1.14 完整动作库选链'；choreography 产出的来源字段必须写 derived:<证据> 或导入原文后的真实 source_id。完整性检查：文件缺失/哈希不符/版本不符 → 报告'动作知识库不完整'。
+> **完整性状态（2026-12-04 更正）**：`references/source-library/dance-motion-chain-h3-Rev1.14.md`（约 636 KB）**已随包交付**——动作库原文可用，允许按 Rev.1.14 选链并写真实 `source_id`（如 `Rev1.14-A3`）。
+>
+> 但需区分三件事，不能用一个 `available` 概括：
+> 1. **主动作库**：完整导入 ✅（上述文件）。
+> 2. **D 系案例报告库**：Rev1.14 文件头标注当时仅首批 30/57 份完整报告入库，**并非全部**。
+> 3. **当前任务条目**：使用前必须检索确认具体条目存在且完整（入态/分解/H3/来源齐全）。
+>
+> 完整性检查：主动作库文件缺失/版本不符 → 报告"动作知识库不完整"并降级为 `derived:<证据>`；具体条目缺失 → 明确告知用户该条不可检索，不得假称完整引用。

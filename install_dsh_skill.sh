@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Install H3-AutoVideo skills into DeepSeek Harness (~/.dsh/skills/<name>/SKILL.md).
-# DSH auto-discovers skills there; no TS plugin / npm package / cordis patch needed.
+# Install ALL H3-AutoVideo skills into DeepSeek Harness (~/.dsh/skills/<name>/SKILL.md).
+# Auto-discovers every skills/*/SKILL.md - no hardcoded list to drift out of sync.
+# NOTE: skill docs only; runner/tools/schemas stay in this repo and are resolved
+# via the SKILLPACK_ROOT marker written below.
 set -e
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DST="${HOME}/.dsh/skills"
@@ -9,16 +11,30 @@ mkdir -p "$DST"
 ROOT_FM="h3-autovideo-skillpack"
 mkdir -p "$DST/$ROOT_FM"
 cp "$SRC/SKILL.md" "$DST/$ROOT_FM/SKILL.md"
-echo "  [OK] $ROOT_FM"
+echo "  [OK] $ROOT_FM (root)"
 
-for d in cf-workflow-analyzer dance-choreography dance-director h3-camera-director \
-         h3-multimodal-prompt intent-router music-analysis novel-to-assets \
-         python-script-generator video-segment-planner workflow-adapter; do
+count=0
+for skill_md in "$SRC"/skills/*/SKILL.md; do
+  [ -f "$skill_md" ] || continue
+  d="$(basename "$(dirname "$skill_md")")"
   mkdir -p "$DST/$d"
-  cp "$SRC/skills/$d/SKILL.md" "$DST/$d/SKILL.md"
+  cp "$skill_md" "$DST/$d/SKILL.md"
   echo "  [OK] $d"
+  count=$((count + 1))
 done
 
+# Record repo root so installed skills can resolve references/schemas/tools.
+printf '%s\n' "$SRC" > "$DST/$ROOT_FM/SKILLPACK_ROOT"
+
+# Integrity check: every source skill must have an installed SKILL.md.
+missing=0
+for skill_md in "$SRC"/skills/*/SKILL.md; do
+  d="$(basename "$(dirname "$skill_md")")"
+  if [ ! -f "$DST/$d/SKILL.md" ]; then echo "  [FAIL] missing $d"; missing=1; fi
+done
+if [ "$missing" -ne 0 ]; then echo "INSTALL INCOMPLETE"; exit 1; fi
+
 echo
-echo "Done. Restart DeepSeek Harness to load the skills."
-echo "NOTE: skill docs only; the Python runner / tools / schemas stay in this repo."
+echo "Done: $count sub-skills installed (auto-discovered). Restart DSH to load."
+echo "Repo root recorded in $DST/$ROOT_FM/SKILLPACK_ROOT"
+echo "NOTE: skill docs only; Python runner / tools / schemas stay in this repo."

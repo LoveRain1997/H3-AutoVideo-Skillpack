@@ -3,7 +3,7 @@
   "version": "Rev0.3-galgame-mock-ui",
   "created": "2026-12-02 02:32:23",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。",
-  "file_count": 91,
+  "file_count": 92,
   "files": [
     {
       "path": "EXPECTED_OUTPUT.md",
@@ -204,6 +204,10 @@
     {
       "path": "references/source-library/README.md",
       "bytes": 405
+    },
+    {
+      "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
+      "bytes": 642539
     },
     {
       "path": "runner/run_all.py",

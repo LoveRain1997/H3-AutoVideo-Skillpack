@@ -51,6 +51,15 @@ def validate(path: Path) -> list[str]:
     if not scenes:
         return [f"{path}: no scenes"]
 
+    # Project-level audio presence: explicit flag wins; otherwise infer from
+    # scene audio_input settings (none/absent => no audio task).
+    has_audio = bool(data.get("has_audio"))
+    if "has_audio" not in data:
+        has_audio = any(
+            str(sc.get("audio_input", "")).lower() not in ("", "none", "false")
+            for sc in scenes
+        )
+
     for sc in scenes:
         sid = sc.get("id", "?")
         body = sc.get("prompt", "")
@@ -76,9 +85,11 @@ def validate(path: Path) -> list[str]:
             if n < 1 or n > len(refs):
                 errs.append(f"{sid}: <Picture {n}> referenced but ref_files has {len(refs)} slot(s)")
 
-        # audio binding: dance mode must bind <Audio 1>
-        if "<Audio 1>" not in body:
-            errs.append(f"{sid}: no <Audio 1> binding in H3 BODY")
+        # audio binding is CONDITIONAL (music-analysis: no music -> skip audio
+        # analysis, no BPM/lyrics/<Audio N>). Only require it when the project
+        # actually declares an audio source.
+        if has_audio and "<Audio 1>" not in body:
+            errs.append(f"{sid}: project has audio but no <Audio 1> binding in H3 BODY")
 
     return errs
 

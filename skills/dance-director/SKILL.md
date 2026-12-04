@@ -27,7 +27,7 @@ reference-map（图片角色）
 → h3-multimodal-prompt（每段完整 H3 提示词，单镜自包含）
 → **DANCE_PROMPT_COMPLIANCE_AUDIT（强制审核：动作库链/三层结构/十要素/时间窗容量/动作运镜共享时间码/转场钩子/参考图职责/帧数诚实/官方字段，10 项全过才定稿；不过则重写对应时间窗，禁止标最终版；缺动作库时诚实降级）**
 → cf-workflow-analyzer（当次工作流映射）
-→ python-script-generator（run_cf.py）
+→ python-script-generator（runner/run_all.py）
 → 用户执行
 ```
 
@@ -44,7 +44,7 @@ reference-map（图片角色）
 ## 4. 交付清单
 
 `reference-map.json` + `music-analysis.json`（可选）+ `choreography.json` +
-`segment-plan.json` + `h3-segments.json` + `workflow-analysis.json` + `run_cf.py`
+`segment-plan.json` + `h3-segments.json` + `workflow-analysis.json` + `project.json`（build.py 产物）→ `runner/run_all.py`
 （schema 见 schemas/）。单项不过质量门（`references/quality-gates.md`）不进下一环。
 
 ## 用户可见选项（先过 USER_INPUT_GUIDE.md，禁止裸问技术参数）
