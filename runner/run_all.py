@@ -1010,7 +1010,10 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     if e and e["status"] == "unknown":
         fail(f"{key} 处于 unknown（提交结果不确定，禁止盲目重投）；"
              f"请查 CF /history 或手动确认后清理该状态")
-    if e and e["status"] == "failed" and not retry_failed:
+    if e and e["status"] == "failed" and e.get("pre_submit") and not retry_failed:
+        # 提交前失败（如 HTTP 400 模型未加载）：从未进 CF 队列，直接自动重试。
+        log(f"{key} 上次在提交前失败（未进入 CF 队列），自动重试")
+    elif e and e["status"] == "failed" and not retry_failed:
         # 传输层断连（本地等待进程被清理/网络抖动）不是确定性失败：
         # CF 侧若有该 prompt_id 的 history 则拒绝盲投；若无则允许自动重新提交。
         err = str(e.get("error", ""))
@@ -1027,8 +1030,10 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
         pid = e["prompt_id"]
     elif e and e["status"] == "intent":
-        fail(f"{key} 上次在记录 prompt_id 前中断——进入 unknown，禁止重复提交；"
-             f"请查 CF /history 后人工处理")
+        # 历史遗留的 intent（无 prompt_id = 提交未成功返回）：自愈重试，
+        # 不再让用户手删 .run_state.json。新代码已保证 submit 失败写 failed，
+        # 所以此分支只处理旧版本留下的状态。
+        log(f"{key} 上次留在 intent（无 prompt_id），判定未成功提交，自动重试")
     else:
         g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                    refs=refs, audio=audio, source_video=source_video,
@@ -1037,8 +1042,18 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                    **{k: cfg_defaults[k] for k in
                       ("aspect_ratio", "megapixels", "profile", "quality_profile", "align")
                       if k in cfg_defaults})
+        # 提交意图与提交动作放进同一个 try：submit 失败时把 intent 收敛为
+        # failed，绝不留下永久卡死的 intent（教训：HTTP 400 失败后 intent
+        # 残留，禁止重投，用户只能手删 .run_state.json）。
         state.set(key, fingerprint, "intent")            # 先持久化提交意图
-        pid = client.submit(g)                           # 再提交
+        try:
+            pid = client.submit(g)                       # 再提交
+        except Exception as ex:
+            # pre_submit=True 表示从未进入 CF 队列，无重复提交风险 →
+            # 下次直接自动重试，不需要用户记住 --retry-failed。
+            state.set(key, fingerprint, "failed",
+                      error="submit failed: " + str(ex)[:460], pre_submit=True)
+            raise
         state.set(key, fingerprint, "submitted", prompt_id=pid)  # 再写回 id
         log(f"{key} 已提交：{pid}")
     try:
