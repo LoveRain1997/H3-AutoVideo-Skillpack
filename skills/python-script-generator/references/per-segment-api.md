@@ -2,6 +2,34 @@
 
 适用：一个项目里不同段需要不同能力（单图 / 双图变装 / 参考视频 / 特殊 LoRA 开关 / 续接流程）。Runner 已支持 `scenes[].video_workflow` 与 `scenes[].video_map` 覆盖顶层默认；本文件规定 AI 如何分析、询问与落盘。
 
+## 0. 先判格式，再找"被导出的那一条链"（强制）
+
+**失败案例**：只看了用户给的一份 API 格式工作流（30 节点、纯首段链），就断言"没有续接能力、
+需要手动加节点"。但同一套工作流的 UI 格式原文件（65 节点 / 96 连线）里本来就有完整的
+「首段 / 续接」双链与一键切换分组，只是导出 API 时按当时的 bypass 状态把续接组整个裁掉了。
+
+判定与检查顺序：
+
+1. **判格式**：顶层含 `nodes` / `links` / `groups` = UI 格式（完整图，含布局、分组、注释）；
+   纯 `"节点号": {"class_type", "inputs"}` 字典 = API 格式（Runner 只能吃这种）。
+2. **API 格式可能只是 UI 工作流其中一条链的导出**。若用户说"这个工作流里有 X 流程"而当前
+   API 里找不到，先去找同套的 UI 格式原文件核对，**禁止直接下"要手动加节点/手动裁素材"的结论**。
+3. **UI 格式必查三处**：
+   - `groups[].title`：中文分组标题常直接写「首段」「续接」「开启加速 lora」；
+   - `nodes[].mode`：`4` = bypass，被整组旁路的往往就是另一条完整链（续接、特殊采样、后处理）；
+   - `MarkdownNote.widgets_values`：作者写的用法、参数区间、后期约定（例如"末尾 N 帧加噪、
+     剪辑时把前 N 帧裁掉"），这类信息只在 UI 格式里存在。
+4. **逐条读 `links` 还原数据流**，别只看节点类型清单就推断能力。多个 `LoadVideo`、
+   多个 `SaveVideo`、两个 `Switch` 分支通常意味着多条可切换的链。
+5. **bool 开关要顺着连线读到 `ComfySwitchNode` 的 `on_true` / `on_false` 目标**再判断它控制什么；
+   不要按节点标题或"看起来像续接开关"就下结论（常见真身是加速 LoRA / 采样步数切换）。
+6. **双链落地**：把 UI 里两条链分别导出为两份 API，共用节点保持相同 id（提示词 / 图片 /
+   音频 / 时长 / 模型），仅输出节点与视频注入节点不同；用 `scenes[].video_workflow` +
+   段级 `video_map`（`video_output` / `video_input`）分配，不要改 Runner 代码。
+7. **UI → API 转换**：widget 值按 `/object_info` 或本地节点源码的 `INPUT_TYPES` 确认参数名；
+   前端字段（`choose video to upload`、`videopreview`、`control_after_generate`）不写进 API；
+   前端 COMBO 默认值（如 `format` / `tiny_vae`）必须对照运行环境复核，别直接继承。
+
 ## 1. 一段一 API（能力驱动，不强制统一）
 
 **允许**每段用不同工作流 JSON。判定顺序：
@@ -33,9 +61,10 @@
 | 类别 | 识别对象 | 处理方式 |
 |---|---|---|
 | 图片/音频/视频槽 | `LoadImage` / `LoadAudio` / `ref_videos` 槽 | 数槽位，声明每段传几张/哪张；关闭的槽要从图里摘掉连线，不能填占位图 |
-| bool 开关 | `PrimitiveBoolean`、`ComfySwitchNode`、任何 BOOLEAN 输入 | 读节点 title/label + 当前 value，翻译成用户能懂的意图（如"开启高清细节""使用加速 LoRA""启用特效层"），逐个问用户开/关 |
+| bool 开关 | `PrimitiveBoolean`、`ComfySwitchNode`、任何 BOOLEAN 输入 | 顺着连线读 `on_true`/`on_false` 目标，翻译成用户能懂的意图（如"开启高清细节""使用加速 LoRA""启用特效层"），逐个问用户开/关；不要按标题猜 |
 | LoRA 加载器 | `LoraLoaderModelOnly` 等 | 按名字分类（见 §3），列出名称与 strength，提示用户是否保留/关闭 |
-| 特殊流程 | 续接/衔接节点、多输出、条件分支 | 说明用途，问本段是否需要 |
+| 分组 / 旁路组 / 注释 | UI 格式的 `groups[].title`、`mode:4` 的整组节点、`MarkdownNote` | 列出被旁路的完整链及其用途（续接/后处理/备选采样）；注释里的参数区间与后期约定要写进方案 |
+| 特殊流程 | 续接/衔接节点、多输出、条件分支 | 说明用途，问本段是否需要；优先复用工作流内建链，不要自己另造一套 |
 
 ## 3. LoRA 分类：加速 LoRA ≠ 特效 LoRA
 
