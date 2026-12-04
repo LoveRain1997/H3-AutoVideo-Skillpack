@@ -3,23 +3,49 @@
   "version": "Rev0.4-p0.2",
   "created": "2026-12-02 02:32:23",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
-  "file_count": 95,
+  "file_count": 190,
   "files": [
     {
+      "path": ".gitignore",
+      "bytes": 467
+    },
+    {
+      "path": "AGENT_START_HERE.md",
+      "bytes": 8597
+    },
+    {
+      "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
+      "bytes": 6185
+    },
+    {
+      "path": "DSH_PLUGIN_ASSESSMENT.md",
+      "bytes": 4313
+    },
+    {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 5421
+      "bytes": 11611
+    },
+    {
+      "path": "FIXED_PIPELINE.md",
+      "bytes": 5914
     },
     {
       "path": "GALGAME_MODE.md",
-      "bytes": 8698
+      "bytes": 13123
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 6163
+      "bytes": 9274,
+      "self": true,
+      "bytes_note": "self-referential: size changes when this manifest is written"
+    },
+    {
+      "path": "PROJECT_SCAFFOLD.md",
+      "bytes": 6074
     },
     {
       "path": "README.md",
-      "bytes": 1424
+      "bytes": 22833
     },
     {
       "path": "REV0.2_AGENT_GUIDANCE_PATCH.md",
@@ -27,15 +53,19 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 5118
+      "bytes": 13729
     },
     {
       "path": "TROUBLESHOOTING.md",
       "bytes": 6156
     },
     {
+      "path": "USAGE.md",
+      "bytes": 21323
+    },
+    {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 14091
+      "bytes": 22913
     },
     {
       "path": "config/execution-policy.json",
@@ -43,7 +73,7 @@
     },
     {
       "path": "config/galgame-defaults.json",
-      "bytes": 698
+      "bytes": 929
     },
     {
       "path": "config/h3-video-rules.json",
@@ -68,6 +98,14 @@
     {
       "path": "config/user-input-options.json",
       "bytes": 7451
+    },
+    {
+      "path": "docs/intro.mp4",
+      "bytes": 5310769
+    },
+    {
+      "path": "docs/subs.srt",
+      "bytes": 1221
     },
     {
       "path": "examples/drama/execution-policy.json",
@@ -111,11 +149,11 @@
     },
     {
       "path": "examples/galgame/README.md",
-      "bytes": 1942
+      "bytes": 2782
     },
     {
       "path": "examples/galgame/galgame.json",
-      "bytes": 3679
+      "bytes": 4903
     },
     {
       "path": "examples/galgame/workflows/image_map.example.json",
@@ -131,7 +169,7 @@
     },
     {
       "path": "examples/image-with-music/README.md",
-      "bytes": 564
+      "bytes": 607
     },
     {
       "path": "examples/image-with-music/cuts_manifest.example.json",
@@ -140,6 +178,22 @@
     {
       "path": "examples/image-with-music/segment-plan.example.json",
       "bytes": 1272
+    },
+    {
+      "path": "examples/motion-transfer/README.md",
+      "bytes": 2662
+    },
+    {
+      "path": "examples/motion-transfer/choreography_breakdown.template.md",
+      "bytes": 2029
+    },
+    {
+      "path": "examples/motion-transfer/project.template.json",
+      "bytes": 2954
+    },
+    {
+      "path": "examples/motion-transfer/prompts.template.md",
+      "bytes": 2219
     },
     {
       "path": "examples/motion-transfer/start.bat",
@@ -159,7 +213,19 @@
     },
     {
       "path": "galgame_launcher.py",
-      "bytes": 57481
+      "bytes": 79401
+    },
+    {
+      "path": "h3_launcher.py",
+      "bytes": 20110
+    },
+    {
+      "path": "install_dsh_skill.bat",
+      "bytes": 1953
+    },
+    {
+      "path": "install_dsh_skill.sh",
+      "bytes": 1960
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
@@ -167,7 +233,11 @@
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
-      "bytes": 6737
+      "bytes": 7152
+    },
+    {
+      "path": "references/agent-knowledge-use-protocol.md",
+      "bytes": 3243
     },
     {
       "path": "references/body-mechanics-and-costume-physics.md",
@@ -207,7 +277,7 @@
     },
     {
       "path": "references/source-library/README.md",
-      "bytes": 405
+      "bytes": 996
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
@@ -215,7 +285,7 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 52420
+      "bytes": 63396
     },
     {
       "path": "schemas/choreography.schema.json",
@@ -227,7 +297,7 @@
     },
     {
       "path": "schemas/galgame-project.schema.json",
-      "bytes": 5201
+      "bytes": 6515
     },
     {
       "path": "schemas/h3-segments.schema.json",
@@ -239,11 +309,11 @@
     },
     {
       "path": "schemas/project.schema.json",
-      "bytes": 8127
+      "bytes": 8911
     },
     {
       "path": "schemas/reference-map.schema.json",
-      "bytes": 1044
+      "bytes": 2812
     },
     {
       "path": "schemas/segment-plan.schema.json",
@@ -283,55 +353,71 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 2963
+      "bytes": 4127
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 5150
+      "bytes": 5507
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 6494
+      "bytes": 11978
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
-      "bytes": 4326
+      "bytes": 5120
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 4163
+      "bytes": 4559
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 5148
+      "bytes": 7000
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 1552
+      "bytes": 3215
     },
     {
       "path": "skills/music-analysis/SKILL.md",
-      "bytes": 8946
+      "bytes": 9218
     },
     {
       "path": "skills/novel-to-assets/SKILL.md",
-      "bytes": 3681
+      "bytes": 3949
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
-      "bytes": 3281
+      "bytes": 4043
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
       "bytes": 4197
     },
     {
+      "path": "skills/python-script-generator/references/per-segment-api.md",
+      "bytes": 7132
+    },
+    {
       "path": "skills/python-script-generator/references/runner-sdk.md",
-      "bytes": 2227
+      "bytes": 2541
     },
     {
       "path": "skills/python-script-generator/references/script-layout.md",
       "bytes": 1492
+    },
+    {
+      "path": "skills/python-script-generator/references/workflow-to-api.md",
+      "bytes": 3493
+    },
+    {
+      "path": "skills/reference-mapper/SKILL.md",
+      "bytes": 8711
+    },
+    {
+      "path": "skills/video-reverse/SKILL.md",
+      "bytes": 17717
     },
     {
       "path": "skills/video-segment-planner/SKILL.md",
@@ -339,11 +425,31 @@
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
-      "bytes": 1766
+      "bytes": 2029
+    },
+    {
+      "path": "start_macos.command",
+      "bytes": 628
+    },
+    {
+      "path": "start_windows.bat",
+      "bytes": 436
+    },
+    {
+      "path": "templates/extra_model_paths.yaml",
+      "bytes": 492
     },
     {
       "path": "templates/galgame-knowledge-trace.template.json",
       "bytes": 678
+    },
+    {
+      "path": "templates/knowledge-trace.template.json",
+      "bytes": 1427
+    },
+    {
+      "path": "templates/start_gen.ps1",
+      "bytes": 4839
     },
     {
       "path": "tests/test_galgame_assets.py",
@@ -351,7 +457,7 @@
     },
     {
       "path": "tests/test_galgame_launcher.py",
-      "bytes": 8333
+      "bytes": 13447
     },
     {
       "path": "tests/test_validate_prompts_audio.py",
@@ -359,7 +465,7 @@
     },
     {
       "path": "tools/audio-lyric-splitter/SKILL.md",
-      "bytes": 6121
+      "bytes": 6811
     },
     {
       "path": "tools/audio-lyric-splitter/references/troubleshooting.md",
@@ -378,12 +484,288 @@
       "bytes": 6915
     },
     {
+      "path": "tools/intro-video-vf/audio/cache/031dc379cd449e99.mp3",
+      "bytes": 25920
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/2f0a775479bf51fb.mp3",
+      "bytes": 22752
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/30fa99018a6f847d.mp3",
+      "bytes": 22752
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/3296f35defa3576c.mp3",
+      "bytes": 18864
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/4b5823703d920ed6.mp3",
+      "bytes": 24048
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/4d415705839a97ef.mp3",
+      "bytes": 24336
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/7390e77528373686.mp3",
+      "bytes": 16560
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/8374363ec551e232.mp3",
+      "bytes": 22464
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/8a5097954090ceaf.mp3",
+      "bytes": 23472
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/c498972e1d5d1cd0.mp3",
+      "bytes": 19872
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/d0224c138acdc327.mp3",
+      "bytes": 15696
+    },
+    {
+      "path": "tools/intro-video-vf/audio/cache/f716d8f2c453d923.mp3",
+      "bytes": 22896
+    },
+    {
+      "path": "tools/intro-video-vf/audio/mix.wav",
+      "bytes": 17959782
+    },
+    {
+      "path": "tools/intro-video-vf/audio/music.wav",
+      "bytes": 4125158
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo.wav",
+      "bytes": 4451564
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_01.mp3",
+      "bytes": 24336
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_02.mp3",
+      "bytes": 16560
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_03.mp3",
+      "bytes": 24048
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_04.mp3",
+      "bytes": 23472
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_05.mp3",
+      "bytes": 25920
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_06.mp3",
+      "bytes": 22752
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_07.mp3",
+      "bytes": 18864
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_08.mp3",
+      "bytes": 22752
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_09.mp3",
+      "bytes": 22464
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_10.mp3",
+      "bytes": 22896
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_11.mp3",
+      "bytes": 19872
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_12.mp3",
+      "bytes": 15696
+    },
+    {
+      "path": "tools/intro-video-vf/audio/vo_timeline.json",
+      "bytes": 1941
+    },
+    {
+      "path": "tools/intro-video-vf/brief.md",
+      "bytes": 2313
+    },
+    {
+      "path": "tools/intro-video-vf/build_pages.py",
+      "bytes": 21487
+    },
+    {
+      "path": "tools/intro-video-vf/fx/fx-lib.js",
+      "bytes": 10521
+    },
+    {
+      "path": "tools/intro-video-vf/fx/vf.js",
+      "bytes": 17010
+    },
+    {
+      "path": "tools/intro-video-vf/index-a.html",
+      "bytes": 13282
+    },
+    {
+      "path": "tools/intro-video-vf/index-b.html",
+      "bytes": 9837
+    },
+    {
+      "path": "tools/intro-video-vf/index-c.html",
+      "bytes": 10634
+    },
+    {
+      "path": "tools/intro-video-vf/index.html",
+      "bytes": 10634
+    },
+    {
+      "path": "tools/intro-video-vf/narration.txt",
+      "bytes": 549
+    },
+    {
+      "path": "tools/intro-video-vf/out/final.mp4",
+      "bytes": 5310769
+    },
+    {
+      "path": "tools/intro-video-vf/out/subs.srt",
+      "bytes": 1221
+    },
+    {
+      "path": "tools/intro-video-vf/qa/audio_bed.json-spectrum.png",
+      "bytes": 91033
+    },
+    {
+      "path": "tools/intro-video-vf/qa/audio_bed.json-wave.png",
+      "bytes": 3379
+    },
+    {
+      "path": "tools/intro-video-vf/qa/audio_final.json-spectrum.png",
+      "bytes": 718355
+    },
+    {
+      "path": "tools/intro-video-vf/qa/audio_final.json-wave.png",
+      "bytes": 7973
+    },
+    {
+      "path": "tools/intro-video-vf/qa/chk_s1.png",
+      "bytes": 312647
+    },
+    {
+      "path": "tools/intro-video-vf/qa/chk_s10.png",
+      "bytes": 345079
+    },
+    {
+      "path": "tools/intro-video-vf/qa/chk_s12.png",
+      "bytes": 348408
+    },
+    {
+      "path": "tools/intro-video-vf/qa/chk_s7.png",
+      "bytes": 353907
+    },
+    {
+      "path": "tools/intro-video-vf/qa/final-info.txt",
+      "bytes": 176
+    },
+    {
+      "path": "tools/intro-video-vf/qa/final-sheet.png",
+      "bytes": 254580
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_0.00.png",
+      "bytes": 183729
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_11.45.png",
+      "bytes": 318844
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_15.58.png",
+      "bytes": 322388
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_20.12.png",
+      "bytes": 308678
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_23.39.png",
+      "bytes": 300641
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_24.13.png",
+      "bytes": 315843
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_27.49.png",
+      "bytes": 312851
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_31.50.png",
+      "bytes": 307754
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_35.46.png",
+      "bytes": 333502
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_39.50.png",
+      "bytes": 308351
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_4.24.png",
+      "bytes": 318917
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_43.03.png",
+      "bytes": 327967
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_45.87.png",
+      "bytes": 240091
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_46.67.png",
+      "bytes": 183729
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/f_7.22.png",
+      "bytes": 269498
+    },
+    {
+      "path": "tools/intro-video-vf/qa/golden/manifest.json",
+      "bytes": 2025
+    },
+    {
+      "path": "tools/intro-video-vf/qa/plan-a.png",
+      "bytes": 320369
+    },
+    {
+      "path": "tools/intro-video-vf/qa/plan-b.png",
+      "bytes": 79240
+    },
+    {
+      "path": "tools/intro-video-vf/qa/plan-c.png",
+      "bytes": 300148
+    },
+    {
+      "path": "tools/intro-video-vf/qa/review_log.md",
+      "bytes": 1481
+    },
+    {
       "path": "tools/validate_prompts.py",
       "bytes": 4821
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
-      "bytes": 10057
+      "bytes": 11664
     }
   ]
 }
