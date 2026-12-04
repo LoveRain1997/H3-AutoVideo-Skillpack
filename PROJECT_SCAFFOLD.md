@@ -57,8 +57,8 @@
 来源：本包 `templates/`（`start_gen.ps1`、`一键启动.bat`），已验证可直接复制。唯一允许的本地化修改：`execution-policy.json` 里的 `comfy_input_dir`（脚本内默认 `E:/Comfy-Desktop/ComfyUI-Shared/input|output`）。
 
 - **不设单独停止脚本**（用户明确要求，2026-12-04）：服务与 Runner 都绑在启动窗口上——**关窗或 Ctrl+C 即全部停止**。
-- `一键启动.bat`（入口壳，内容纯 ASCII）→ `start_gen.ps1`：清代理 → 判 8188 在线；离线则用 `-NoNewWindow` 把纯 server **挂到当前控制台**拉起（日志→`cf-server.log`，等待期每 2s 打印剩余秒数）→ 前台跑 `run_all.py --silent`（实时打印时间戳进度，已完段自动跳过）→ 结束后 finally 中 `taskkill /T` 收掉自己拉起的服务。
-- 若启动时服务已被别人拉起（在线复用），该服务不受本窗口生命周期约束，此时才需要手动走停止契约（`POST /interrupt` + `POST /queue {"clear":true}`）。
+- `一键启动.bat`（入口壳，内容纯 ASCII）→ `start_gen.ps1` 严格照搬 `cf-server-bootstrap.md` 三段式的输出风格：清代理 → 用 `-NoNewWindow` 把**纯 server 模式**（`main.py --disable-auto-launch`，即"cf serve 模式"，不弹 UI）挂到当前控制台拉起，打印 `ComfyUI pid=...`，日志→`cf-server.log` → 轮询 `/system_stats`，打印 `SERVER READY after ~Ns` → 前台跑 `run_all.py --silent`（实时打印时间戳进度，已完段自动跳过）→ 结束打印 `runner exit=N` 并 `taskkill /T` 收掉自己拉起的服务。不要自创"在线复用/倒计时/finally"等变体（用户明确嫌弃）。
+- 关窗/Ctrl+C 即全停；唯一例外：服务是别人拉起的时候，才手动走停止契约（`POST /interrupt` + `POST /queue {"clear":true}`）。
 - 禁止 VBScript；禁止把服务改成隐藏窗口/独立进程（那会导致用户看不到状态、也无法关窗全停）。
 
 ## 5. 回复输出模板（减少输出随机性）
