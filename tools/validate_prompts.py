@@ -51,14 +51,10 @@ def validate(path: Path) -> list[str]:
     if not scenes:
         return [f"{path}: no scenes"]
 
-    # Project-level audio presence: explicit flag wins; otherwise infer from
-    # scene audio_input settings (none/absent => no audio task).
-    has_audio = bool(data.get("has_audio"))
-    if "has_audio" not in data:
-        has_audio = any(
-            str(sc.get("audio_input", "")).lower() not in ("", "none", "false")
-            for sc in scenes
-        )
+    # NOTE: `audio_input` is a CAPABILITY declaration (supported/unsupported/
+    # unknown) from the workflow analysis - NOT "this segment has audio".
+    # The authoritative per-segment audio field in project.schema.json is
+    # `audio_file`. Audio binding is therefore decided PER SCENE, never globally.
 
     for sc in scenes:
         sid = sc.get("id", "?")
@@ -85,11 +81,13 @@ def validate(path: Path) -> list[str]:
             if n < 1 or n > len(refs):
                 errs.append(f"{sid}: <Picture {n}> referenced but ref_files has {len(refs)} slot(s)")
 
-        # audio binding is CONDITIONAL (music-analysis: no music -> skip audio
-        # analysis, no BPM/lyrics/<Audio N>). Only require it when the project
-        # actually declares an audio source.
+        # audio binding is CONDITIONAL and PER-SEGMENT: only segments that
+        # actually declare audio_file require <Audio 1>. Segments without
+        # audio_file (pure text rhythm / instrumental-free design) must NOT
+        # be forced to bind audio (music-analysis: no music -> skip <Audio N>).
+        has_audio = bool(sc.get("audio_file")) or bool(data.get("music") or data.get("lyrics_file"))
         if has_audio and "<Audio 1>" not in body:
-            errs.append(f"{sid}: project has audio but no <Audio 1> binding in H3 BODY")
+            errs.append(f"{sid}: segment has audio_file but no <Audio 1> binding in H3 BODY")
 
     return errs
 
