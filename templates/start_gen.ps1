@@ -40,7 +40,7 @@ try {
     for ($i = 0; $i -lt 120; $i++) {
       if ($serverProc.HasExited) { break }
       if (Test-Server) { $ready = $true; break }
-      Write-Host ("      waiting for server... {0,3:s}" -f ([TimeSpan]::FromSeconds((120 - $i) * 2)))
+      Write-Host ("      waiting for server... {0,3}s left" -f ((120 - $i) * 2))
       Start-Sleep -Seconds 2
     }
     if (-not $ready) {
