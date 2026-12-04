@@ -1,6 +1,6 @@
 # FIXED_PIPELINE —— 固定执行流水线（防发散、省 token，强制）
 
-> 本文件规定 H3 视频/短剧任务从开场到收尾的**固定步骤**。每阶段只做该阶段的事、只读列出的文件；不确定就问用户。与 `AGENT_START_HERE.md` 冲突时以更严格的为准。
+> 本文件规定 H3 视频/短剧任务从开场到收尾的**固定步骤**。每阶段只做该阶段的事、只读列出的文件；不确定就问用户。与 `AGENT_START_HERE.md` 冲突时以更严格的为准。目录结构与文件命名以 `PROJECT_SCAFFOLD.md` 为唯一来源。
 
 ## 总原则
 
@@ -22,10 +22,11 @@
 - 一次性读完用户给的所有文件；时长/尺寸/格式等元数据自动读，不向用户索取。
 - 缺项列**一张清单**一次问齐，禁止挤牙膏式逐条追问。
 - 工作流格式判定用 `USER_INPUT_GUIDE.md §0.5` 三秒判断法。
+- **任务目录按 `PROJECT_SCAFFOLD.md` 一次性建全**（目录树、文件名、一键启动/停止四件套全部照抄）；此后任何阶段不得发明新文件名、新目录、新日志名。
 
 ## P2 工作流分析 → 定制 API
 
-按 `skills/python-script-generator/references/workflow-to-api.md` 执行。产物：`api-analysis.md` + 定制 `.api.json`（首段/续接/变体）+ 模型清单（UNET/LoRA/CLIP/VAE）。
+按 `skills/python-script-generator/references/workflow-to-api.md` 执行。产物：`task/api-analysis.md` + 定制 `.api.json`（首段/续接/变体，落任务根目录）+ 模型清单（UNET/LoRA/CLIP/VAE）。构建一律写 `task/build.py`，API/project.json/execution-policy.json 全部作为其产物生成，禁止手编。
 
 **铁律**：必须全量读取工作流 JSON 再下结论（教训：只读 30 节点裁剪版误判「无续接」，完整 65 节点版有首段/续接双链）；分析结果先给用户确认再进 P3。
 
@@ -40,14 +41,15 @@
 
 ## P5 启动（唯一授权点）
 
-- 服务按 `cf-server-bootstrap.md` 三段式拉起；**服务 + Runner 放进同一个后台任务托管**（教训：孤立的 DETACHED 服务进程会被会话中断连带杀掉）。
+- **用户双击入口 = 任务根目录的 `一键启动.bat`**（模板见 `PROJECT_SCAFFOLD.md §4`）；agent 代跑时执行与之等价的命令，行为一致：清代理 → 判服务在线（离线按 `cf-server-bootstrap.md` 三段式拉起）→ 跑 `run_all.py --silent`。
+- agent 会话内代跑时**服务 + Runner 放进同一个后台任务托管**（教训：孤立的 DETACHED 服务进程会被会话中断连带杀掉；用户自己双击的 bat 不受此限）。
 - 全程清掉 `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/all_proxy`（本机代理指向不通地址，污染 Runner 网络请求）。
-- **禁止自造启动脚本**（教训：`_boot_server.py` 事件）；启动参数以 `cf-server-bootstrap.md` 为唯一来源。
+- **禁止自造启动脚本**（教训：`_boot_server.py` 事件）；启动参数以 `cf-server-bootstrap.md` 与四件套模板为唯一来源。
 
 ## P6 监控与中途修复
 
 - 常规监控只看 `run.log` 尾部 + `/queue` 计数（running/pending），不做多余验证、不反复 --check。
-- **中途修提示词的标准窗口**：等当前段落盘（`segments/` 出文件）、下一段刚提交的瞬间 → 停 Runner → 改提示词源文件 → 重建 `project.json` → 重启 Runner（状态机自动跳过已完成段）。禁止在段生成中途改 project.json。
+- **中途修提示词的标准窗口**：等当前段落盘（`segments/` 出文件）、下一段刚提交的瞬间 → 停 Runner → 改 `prompts/segNN.md` → 重跑 `task/build.py` 重建 `project.json` → 重启 Runner（状态机自动跳过已完成段）。禁止在段生成中途改 project.json，禁止直接手编 project.json。
 
 ## P7 收尾
 
