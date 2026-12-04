@@ -4,7 +4,7 @@
 
 根 `SKILL.md` 的职责是能力总览；本文件负责规定「AI 如何读、如何引用、如何证明自己真的用了知识」。两者冲突时以本文件为准。
 
-> **Galgame 分支**：若意图是互动文字/视觉小说（见 `skills/intent-router/SKILL.md`），本文件 G0–G8 舞蹈/短剧流水线**不适用**；改读 `GALGAME_MODE.md` + `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md`，产物为 `galgame.json` + `galgame_launcher.py`（独立零依赖启动器，不写 project.json、不调 run_all.py）。只需测试 UI 时用 `--mock-images` 生成标准库占位图，无需 ComfyUI。
+> **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。G0–G8 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进 G0–G8。
 
 > **排障手册（遇错先读）**：`TROUBLESHOOTING.md` 收录所有真实踩坑（HTTP 400 模型列表空、GBK 崩溃、PS 格式符、状态机卡死、目录硬编码等），按"现象/根因/对策"查，禁止翻历史会话找命令。
 >
@@ -12,17 +12,33 @@
 
 > **一段一 API（G0 分析工作流时确认）**：不同段可用不同 API（`scenes[].video_workflow`/`video_map`），按输入槽位数与特殊能力选择。分析时必须列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
 
-> **固定执行流水线（强制，先读）**：所有任务按 `FIXED_PIPELINE.md` 的 P0–P7 固定步骤推进——每阶段只做该阶段的事、只读列出的文件；不确定直接问用户，禁止翻历史会话找文件/命令、禁止扫描磁盘找素材、禁止自造启动脚本。开场（P0）第一轮就让用户提供工作流或 API 文件；分析不出时直接索要文件地址。
+> **固定执行流水线（仅视频执行任务）**：需要实际生成图片/视频时，按 `FIXED_PIPELINE.md` 的 P0–P7 推进——每阶段只做该阶段的事、只读列出的文件；不确定直接问用户，禁止翻历史会话找文件/命令、禁止扫描磁盘找素材、禁止自造启动脚本。P0 的工作流 API 是**条件门**：分析/只要提示词/视频反推设计阶段不索取。
 >
 > **目录与文件名固化（强制）**：任务目录树、全部文件名、一键启动脚本以 `PROJECT_SCAFFOLD.md` 为唯一来源——P1 一次建全，任何阶段不得发明新文件名/新目录/新日志名；`project.json` 是 `task/build.py` 的产物，永远不手编。不设单独停止脚本：服务生命周期绑定启动窗口（关窗/Ctrl+C 全停）。
 
-## 一、总流程（不可跳过、不可乱序）
+## 一、任务路线（先分流，再进对应路线）
+
+```
+AGENT_START_HERE → intent-router 判定任务类型
+   ├─ dance          → G0–G8 舞蹈创作（下方总流程）
+   ├─ motion_transfer→ video-reverse 取证 → 复述确认门 → 分段 → H3 →（出片时才需工作流）
+   ├─ drama          → novel-to-assets → 角色/场景/道具 → 剧情节段 → H3
+   ├─ image_only     → 图片视觉分析 → 按需调用 reference-mapper；不编舞、不出 H3、不生成
+   └─ galgame        → GALGAME_MODE.md + galgame-director/runtime → galgame.json + launcher
+                        （不写 project.json、不调 run_all.py、不进 G0–G8）
+   ↓
+共享交付层：工作流分析（按需）→ 服务启动（按需）→ Runner 执行（按需）→ 成片/交付
+```
+
+**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 §4 七铁律+复述确认门；drama 用资产契约；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
+
+### 舞蹈路线总流程（不可跳过、不可乱序）
 
 ```
 读取来源 → 定位原文 → 比较候选 → 选择方案 → 展开执行细节 → 通过质量门 → 编译最终提示词
 ```
 
-对应产物（全部落盘到 `task/`，缺一不可进入 H3 提示词）：
+舞蹈路线对应产物（全部落盘到 `task/`，缺一不可进入 H3 提示词）：
 
 | 阶段 | 必读文件 | 必交产物 |
 |---|---|---|

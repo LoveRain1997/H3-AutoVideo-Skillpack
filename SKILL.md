@@ -5,7 +5,16 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 
 # H3 AutoVideo Skillpack（舞蹈 + 短剧 + Galgame 统一包）
 
-> **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再按其中的 G0–G8 顺序执行；本文件只是能力总览。违反首读顺序 = 本次任务不合格。
+> **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再由 intent-router 分流到对应任务路线（G0–G8 仅适用于舞蹈创作）；本文件只是能力总览。违反首读顺序 = 本次任务不合格。
+
+## 仓库根解析协议（SKILLPACK_ROOT）
+
+安装到 DSH 的 skill 只有 `SKILL.md`，其引用的 `references/`、`schemas/`、`tools/`、`runner/` 仍在源仓库。解析顺序固定：
+
+1. **本会话工作区**若就是源仓库（存在 `AGENT_START_HERE.md` + `runner/run_all.py`）→ 直接用工作区根，不需标记文件。
+2. 否则读取 `<DSH skills 根>/h3-autovideo-skillpack/SKILLPACK_ROOT`（安装脚本写入的一行绝对路径）= 仓库根 `ROOT`。
+3. 所有相对引用按 `ROOT/<path>` 解析，例如 `ROOT/references/source-library/...`、`ROOT/tools/validate_prompts.py`、`ROOT/skills/<name>/SKILL.md`。
+4. 标记文件缺失或路径失效 → 明确告知用户"知识库不可达，请重新运行安装脚本或提供仓库路径"，**不得凭记忆补写知识内容**。
 
 **核心分工**：AI 负责理解与生成；ComfyUI 负责执行；Runner 负责可靠调用与取回结果。
 工作流永远是**用户自带的 API 参数模板**——本包不实现执行引擎、不独立运行工作流。

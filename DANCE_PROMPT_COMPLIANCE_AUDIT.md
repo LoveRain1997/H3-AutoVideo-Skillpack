@@ -12,7 +12,7 @@
 | 摄影机知识库（E 章运镜纪律 / I 章机位物理化） | 低机位、释放拍起脚、峰值同步、1:1 时间码 | 同上：只用物理机位描述，不编造"已按摄影机库设计" |
 | 历史成品 MD（Index MV Rev8.7 SEG06 / Basketball Girl Cheer 等） | 动作密度、动力传递、SHOT LIST 格式范本 | 参考其写法，不照抄内容 |
 
-**本包附带**：`references/dance-motion-system.md`（知识摘要）。原始 Rev.1.14 全文在 `h3-prompt-journal` 仓库；若本次任务环境读不到，按上表降级处理。
+**知识优先级（2026-12-04 更正）**：本地原文 `references/source-library/dance-motion-chain-h3-Rev1.14.md`（已随包交付）为**权威来源**，必须先检索本地文件；`h3-prompt-journal` 外部仓库仅用于版本核对与补充案例，**不是默认读取源**。只有本地条目确实缺失时才按上表降级处理并如实告知用户。
 
 ## 定稿前 10 项审核（逐项打勾，缺一不可）
 

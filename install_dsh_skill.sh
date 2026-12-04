@@ -23,15 +23,25 @@ for skill_md in "$SRC"/skills/*/SKILL.md; do
   count=$((count + 1))
 done
 
+# Install tools/ audio splitter as a first-class skill (has scripts + refs).
+if [ -f "$SRC/tools/audio-lyric-splitter/SKILL.md" ]; then
+  mkdir -p "$DST/audio-lyric-splitter"
+  cp "$SRC/tools/audio-lyric-splitter/SKILL.md" "$DST/audio-lyric-splitter/SKILL.md"
+  echo "  [OK] audio-lyric-splitter (tools/)"
+  count=$((count + 1))
+fi
+
 # Record repo root so installed skills can resolve references/schemas/tools.
 printf '%s\n' "$SRC" > "$DST/$ROOT_FM/SKILLPACK_ROOT"
 
 # Integrity check: every source skill must have an installed SKILL.md.
 missing=0
-for skill_md in "$SRC"/skills/*/SKILL.md; do
+for skill_md in "$SRC"/skills/*/SKILL.md "$SRC"/tools/audio-lyric-splitter/SKILL.md; do
+  [ -f "$skill_md" ] || continue
   d="$(basename "$(dirname "$skill_md")")"
   if [ ! -f "$DST/$d/SKILL.md" ]; then echo "  [FAIL] missing $d"; missing=1; fi
 done
+if [ ! -f "$DST/$ROOT_FM/SKILL.md" ]; then echo "  [FAIL] missing root SKILL.md"; missing=1; fi
 if [ "$missing" -ne 0 ]; then echo "INSTALL INCOMPLETE"; exit 1; fi
 
 echo
