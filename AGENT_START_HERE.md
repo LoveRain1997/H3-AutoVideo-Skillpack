@@ -6,7 +6,9 @@
 
 > **Galgame 分支**：若意图是互动文字/视觉小说（见 `skills/intent-router/SKILL.md`），本文件 G0–G8 舞蹈/短剧流水线**不适用**；改读 `GALGAME_MODE.md` + `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md`，产物为 `galgame.json` + `galgame_launcher.py`（独立零依赖启动器，不写 project.json、不调 run_all.py）。只需测试 UI 时用 `--mock-images` 生成标准库占位图，无需 ComfyUI。
 
-> **ComfyUI 服务（G0 前先确认）**：执行任何视频任务前先确认服务在线；未启动不要直接让用户手动开，按 `skills/python-script-generator/references/cf-server-bootstrap.md` 的三段式处理——检查在线 → 扫本机 `main.py` 目录以纯 server 模式无窗口拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。
+> **排障手册（遇错先读）**：`TROUBLESHOOTING.md` 收录所有真实踩坑（HTTP 400 模型列表空、GBK 崩溃、PS 格式符、状态机卡死、目录硬编码等），按"现象/根因/对策"查，禁止翻历史会话找命令。
+>
+> **ComfyUI 服务（G0 前先确认）**：执行任何视频任务前先确认服务在线；未启动不要直接让用户手动开，按 `skills/python-script-generator/references/cf-server-bootstrap.md` 的三段式处理——检查在线 → **扫描本机含 `main.py` 的目录**（`COMFYUI_DIR` → 各盘候选 → 有限递归，禁止硬编码路径）以纯 server 模式拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。
 
 > **一段一 API（G0 分析工作流时确认）**：不同段可用不同 API（`scenes[].video_workflow`/`video_map`），按输入槽位数与特殊能力选择。分析时必须列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
 
