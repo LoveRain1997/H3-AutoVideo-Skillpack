@@ -5,11 +5,11 @@ description: Design H3 dance motion chains with the ten-element contract (source
 
 # dance-choreography —— 动作链编排（十要素合同）
 
-> **知识完整性声明（2026-12-02 审核 P0-01）**：完整动作库
-> `dance-motion-chain-h3.md` Rev.1.14 **未随包导入**（`references/source-library/`
-> 只有占位说明）。本 skill 只提供**使用合同**；具体动作链必须由
-> `references/dance-motion-system.md` 的规则 + 用户素材/参考视频证据推导，
-> **不得凭空声称"来自 Rev.1.14 库 ID"**。导入原文后本声明自动失效。
+> **知识完整性声明（2026-12-04 更正）**：完整动作库
+> `references/source-library/dance-motion-chain-h3-Rev1.14.md`（约 636 KB）**已随包导入**。
+> 本 skill 提供**使用合同**；具体动作链须从该原文检索真实条目（入态/分解/H3/来源齐全）
+> 并写真实 `source_id`（如 `Rev1.14-A3`）。注意：D 系案例报告库仅首批约 30/57 份入库，
+> **不可假定全部报告可检索**；条目缺失时如实告知用户，不得假称完整引用。
 
 ## 职责
 
