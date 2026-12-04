@@ -265,4 +265,4 @@ D. 自定义（告诉我你的要求）
 2. **提示词产物先给人看**：G0–G8 完成后，必须列出 `prompts/segNN.md` 路径和关键设计摘要，等用户说「确认/可以生成」。
 3. **没有明确要求不得启动脚本**：输出摘要 ≠ 授权执行；只有用户明确说「生成/开始跑/提交」才调用 Runner。
 4. **每轮都要说明当前 API**：工作流 JSON 文件名、工作流名称/用途、模型文件名（UNET / LoRA / CLIP / VAE 至少列 UNET+LoRA），让用户知道实际用哪套能力。
-5. 用户说「全部停止」时：终止本地 Runner + ComfyUI `/interrupt` + 清空队列，三者都要做。
+5. 用户说「全部停止」时：终止本地 Runner + ComfyUI `/interrupt` + 清空队列，三者都要做。清队列用 `POST /queue` body `{"clear": true}`（不要用 `DELETE /queue`，0.46 返回 405）。
