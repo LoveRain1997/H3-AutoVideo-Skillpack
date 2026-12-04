@@ -21,8 +21,10 @@ $inDir  = 'E:/Comfy-Desktop/ComfyUI-Shared/input'
 $outDir = 'E:/Comfy-Desktop/ComfyUI-Shared/output'
 
 # Step 2: start ComfyUI server (pure server, attached to this console)
+$modelCfg = Join-Path $root 'extra_model_paths.yaml'
 $cmd = "/c cd /d `"$cfDir`" && `"$cfPy`" main.py --disable-auto-launch --port 8188 " +
-       "--input-directory $inDir --output-directory $outDir > `"$cfLog`" 2>&1"
+       "--input-directory $inDir --output-directory $outDir " +
+       "--extra-model-paths-config `"$modelCfg`" > `"$cfLog`" 2>&1"
 $serverProc = Start-Process -FilePath 'cmd.exe' -ArgumentList $cmd -NoNewWindow -PassThru
 Write-Host "ComfyUI pid=$($serverProc.Id)"
 
