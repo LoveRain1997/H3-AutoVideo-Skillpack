@@ -60,6 +60,11 @@
 
 仍需在创作阶段做对（校验器查不出的语义项）：异步加入点写成动作事件而非备注、跨段拥抱/收势给足时间窗、剪影只留轮廓+头饰+图1定义特征且服装全消。详见 `skills/video-reverse/SKILL.md §4C` 与 `DANCE_PROMPT_COMPLIANCE_AUDIT.md`。
 
+### 换装图没实际看图 → 变装失败（2026-12-04 实锤）
+- **现象**：用户要求"图1 猫耳刻晴 → 图2 换装"，成片里刻晴全程旧服装，甘雨却换装成功。
+- **根因**：AI 未实际看图、凭文件名判定"图2 脸型不同→身份冲突"，在提示词里同时写 `faces permanent authority from Picture 1` 和笼统的 `transition appearance to Picture 2`，两句冲突后模型整体放弃变装。**实际图2 是裁掉脸的服装写真（画面从锁骨以下开始），根本没有脸**——需求天然就是"脸锁图1，只换服装"。
+- **对策**：收到图片先逐张实际查看，判定脸/发型/服装/背景的可见性（见 `skills/reference-mapper/SKILL.md §2`）；无脸的换装图 = 纯服装参考，提示词明确 `<Picture N> ONLY supplies the clothing: <列出上衣/下装/袜子>; do NOT adopt its face, hairstyle, headwear or background`，禁止笼统 `appearance` 措辞。甘雨能成功仅因图1 与图3 恰好是同一张脸，属巧合，不能作为映射依据。
+
 ## 五、信息获取纪律（防发散）
 
 - 信息优先级：**问用户 > 查本包文档 > 翻历史会话**。为找服务启动命令翻数百行 jsonl 全是无用功——命令早已固化在 `cf-server-bootstrap.md`。
