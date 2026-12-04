@@ -22,7 +22,7 @@
 - 一次性读完用户给的所有文件；时长/尺寸/格式等元数据自动读，不向用户索取。
 - 缺项列**一张清单**一次问齐，禁止挤牙膏式逐条追问。
 - 工作流格式判定用 `USER_INPUT_GUIDE.md §0.5` 三秒判断法。
-- **任务目录按 `PROJECT_SCAFFOLD.md` 一次性建全**（目录树、文件名、一键启动/停止四件套全部照抄）；此后任何阶段不得发明新文件名、新目录、新日志名。
+- **任务目录按 `PROJECT_SCAFFOLD.md` 一次性建全**（目录树、文件名、一键启动脚本全部照抄）；此后任何阶段不得发明新文件名、新目录、新日志名。
 
 ## P2 工作流分析 → 定制 API
 
@@ -44,7 +44,7 @@
 - **用户双击入口 = 任务根目录的 `一键启动.bat`**（模板见 `PROJECT_SCAFFOLD.md §4`）；agent 代跑时执行与之等价的命令，行为一致：清代理 → 判服务在线（离线按 `cf-server-bootstrap.md` 三段式拉起）→ 跑 `run_all.py --silent`。
 - agent 会话内代跑时**服务 + Runner 放进同一个后台任务托管**（教训：孤立的 DETACHED 服务进程会被会话中断连带杀掉；用户自己双击的 bat 不受此限）。
 - 全程清掉 `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/all_proxy`（本机代理指向不通地址，污染 Runner 网络请求）。
-- **禁止自造启动脚本**（教训：`_boot_server.py` 事件）；启动参数以 `cf-server-bootstrap.md` 与四件套模板为唯一来源。
+- **禁止自造启动脚本**（教训：`_boot_server.py` 事件）；启动参数以 `cf-server-bootstrap.md` 与一键启动模板为唯一来源。用户入口 = 双击 `一键启动.bat`：服务用 `-NoNewWindow` 绑定窗口，关窗/Ctrl+C 全停，不设单独停止脚本；agent 代跑才需要同任务托管（孤立的 DETACHED 服务会被会话中断连带杀掉）。
 
 ## P6 监控与中途修复
 
