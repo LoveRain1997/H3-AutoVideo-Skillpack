@@ -84,8 +84,6 @@ FFmpeg 缺失只跳过合并，分段照常交付。
 
 - **脚本是 AI 生成的产物模板，不是通用工具**（详见 `EXPECTED_OUTPUT.md` 职责边界节）：AI 读用户发来的工作流并把 API 图作为产物存进任务目录，脚本常量引用它。**禁止**在脚本里做运行时选工作流、`--workflow` 参数、上传提醒、内嵌 UI→API 转换——这些都是 AI 生成时该做掉的。脚本交互只保留每次执行的运行选项（起始段/段间休息/完成后关机/比例 MP）。
 - **一段一 API**：`scenes[].video_workflow` / `scenes[].video_map` 可覆盖顶层默认，允许单图段/双图段/参考视频段/不同 LoRA 开关段各用各的工作流；换 API 必须重写该段映射，指纹按段计算。分析 API 时必须输出 bool 开关意图与 LoRA 分类（加速类默认保留，特效类询问是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
-- 不出分镜/镜号/宫格/关键帧（short drama 与 dance 都遵守）。
-- 节点 ID 全部来自当次映射；脚本里不写死。
 - `completed` / `submitted` / `intent` / `unknown` / `failed` 状态分明；提交前写意图、拿到 id 后写回；不确定就不重投。
 - 执行完成但 outputs 空 = 诚实失败；`node_errors` 原样透出。
 
