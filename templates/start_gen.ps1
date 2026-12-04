@@ -44,7 +44,7 @@ if (-not $ready) {
   exit 1
 }
 
-& python run_all.py --silent --base-url $base
+& python run_all.py --base-url $base
 $rc = $LASTEXITCODE
 Write-Host "runner exit=$rc"
 
