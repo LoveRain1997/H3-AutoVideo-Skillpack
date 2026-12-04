@@ -1,12 +1,8 @@
 {
-  "_comment": "motion_transfer 项目模板。前置：工作流必须是无 GetNode/SetNode 的干净 API 导出；转换器必须无 [VIRTUAL NODE]/[BROKEN REF] 警告。ref_videos 槽映射见 video_map.video_input。",
+  "_comment": "motion_transfer 项目模板（与 Runner project.json 契约一致）。前置：工作流必须是无 GetNode/SetNode 的干净 API 导出；转换器必须无 [VIRTUAL NODE]/[BROKEN REF] 警告。动作参考视频按段放 scene.video_ref（或顶层 source_video），Runner 自动上传到 CF input 并映射 ref_videos。",
   "mode": "motion_transfer",
   "server": "http://127.0.0.1:8188",
   "source_video": "reference_motion.mp4",
-  "reference_images": [
-    {"file": "char_left.png", "role": "world_master", "note": "锁左角色身份+原场景"},
-    {"file": "char_right.png", "role": "identity_costume", "note": "锁右角色身份服装"}
-  ],
   "reference_authority": {
     "picture": "identity, appearance, clothing and the original environment from reference images",
     "video": "choreography, timing, body mechanics, interaction and camera behavior ONLY; no mannequin/grey-studio/costume inheritance",
@@ -17,17 +13,15 @@
     "right_performer": "Subject 2",
     "never_swap": true
   },
-  "input": {
-    "video_workflow": "workflow.api.json",
-    "video_map": {
-      "prompt": {"node": "265", "field": "prompt", "source": "prompt"},
-      "video_input": {"node": "265", "field": "ref_videos.ref_video_0", "source": "source_video"},
-      "image_input": {"node": "265", "placeholder_field": "ref_images.ref_image_{i}"},
-      "audio_input": {"node": "265", "placeholder_field": "ref_audios.ref_audio_{i}"},
-      "seed": {"node": "256", "field": "noise_seed"},
-      "seconds": {"node": "272", "field": "value", "source": "seconds", "transform": "seconds_to_frames_17k5"},
-      "video_output": {"node": "264"}
-    }
+  "video_workflow": "workflow.api.json",
+  "video_map": {
+    "prompt": {"node": "265", "field": "prompt", "source": "prompt"},
+    "video_input": {"node": "265", "field": "ref_videos.ref_video_0", "source": "source_video"},
+    "image_input": {"node": "265", "placeholder_field": "ref_images.ref_image_{i}"},
+    "audio_input": {"node": "265", "placeholder_field": "ref_audios.ref_audio_{i}"},
+    "seed": {"node": "256", "field": "noise_seed"},
+    "seconds": {"node": "272", "field": "value", "source": "seconds", "transform": "seconds_to_frames_17k5"},
+    "video_output": {"node": "264"}
   },
   "defaults": {"seed": 336, "fps": 24},
   "output": {
@@ -37,34 +31,30 @@
     "fps": 24,
     "source_of_values": {"aspect_ratio": "user", "megapixels": "workflow_default", "fps": "workflow_fixed"}
   },
-  "segments": [
+  "scenes": [
     {
       "id": "S01",
-      "source_range": "00:00.000–00:14.500",
       "seconds": 14.5,
-      "source_start": 0.0,
       "prompt": "[从 prompts.md 的 SEG01 H3 块粘贴]",
-      "refs": ["char_left.png", "char_right.png"],
+      "ref_files": ["char_left.png", "char_right.png"],
       "video_ref": "reference_motion.mp4",
+      "source_start": 0.0,
+      "source_range": "00:00.000–00:14.500",
       "opening_state": "[本段开场身体状态与朝向，源片可见]",
       "ending_state": "[本段结尾状态与 handoff 锚点]"
     },
     {
       "id": "S02",
-      "source_range": "00:14.500–00:21.320",
       "seconds": 6.82,
-      "source_start": 14.5,
       "prompt": "[从 prompts.md 的 SEG02 H3 块粘贴]",
-      "refs": ["char_left.png", "char_right.png"],
+      "ref_files": ["char_left.png", "char_right.png"],
       "video_ref": "reference_motion.mp4",
+      "source_start": 14.5,
+      "source_range": "00:14.500–00:21.320",
       "opening_state": "[显式重述源片该时刻动作，禁止只写 continues]",
       "ending_state": "[源片真实结尾，含不对称差异]"
     }
   ],
-  "runner_options": {
-    "silent": true,
-    "max_segment_seconds": 15,
-    "resume_from_segments_dir": true,
-    "concat": "output/merged.mp4"
-  }
+  "max_segment_seconds": 15,
+  "concat": "output/merged.mp4"
 }

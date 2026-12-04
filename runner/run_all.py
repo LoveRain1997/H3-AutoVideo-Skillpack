@@ -267,6 +267,7 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
             fid = s.prefix + str(nid)
             entry = {"class_type": node.get("type"), "inputs": {}}
             wv = node.get("widgets_values") or []
+            wv_dict = isinstance(wv, dict)   # 新版 ComfyUI：widget 按字段名索引（不是顺序）
             wi = 0
             for i, inp in enumerate(node.get("inputs", [])):
                 fname = inp.get("name")
@@ -280,7 +281,7 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
                     else:
                         entry["inputs"][fname] = r[1]
                 elif inp.get("widget") is not None:
-                    v = wv[wi] if wi < len(wv) else None
+                    v = wv.get(fname) if wv_dict else (wv[wi] if wi < len(wv) else None)
                     wi += 1
                     if v is not None:
                         entry["inputs"][fname] = v
@@ -299,6 +300,21 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
                 stack2.append(v[0])
     for k in sorted(set(api) - reach):
         api.pop(k)
+    # 断链检测：剪除后仍被存活节点引用的 id（典型 GetNode/SetNode）
+    dangling = {}
+    for k, node in api.items():
+        for field, v in (node.get("inputs") or {}).items():
+            if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and v[0] not in api:
+                dangling.setdefault(k, []).append(f"{field}→{v[0]}")
+    for k, refs in sorted(dangling.items()):
+        warns.append(f"[BROKEN REF] 节点 {k} 引用了转换后不存在的节点：{', '.join(refs[:8])}；"
+                     f"常见于 GetNode/SetNode 全局虚拟节点，转换产物不可用，请让用户重导无虚拟节点的版本")
+    # 虚拟节点残留：ComfyUI 服务端没有 GetNode/SetNode，残留会导致 POST /prompt 400
+    VIRTUAL = {"GetNode", "SetNode", "Reroute", "Note", "MarkdownNote"}
+    virtual = [k for k, n in api.items() if n.get("class_type") in VIRTUAL]
+    if virtual:
+        warns.append(f"[VIRTUAL NODE] 转换产物残留 {len(virtual)} 个 UI 专用/虚拟节点："
+                     f"{', '.join(virtual[:8])}（如 GetNode/SetNode）；请让用户在 ComfyUI 里展开虚拟链路后重新导出")
     warns.extend(_scope_warns)
     # 去重（保序）：嵌套展开/bypass 诊断在同形节点上可能重复
     seen_w, uniq = set(), []
@@ -971,15 +987,19 @@ def detect_mode(cfg):
     if m in ("hybrid", "dance+drama", "drama+dance"):
         fail("mode 不接受 hybrid；请写 mode=drama + features.music_sync=true"
              "（或 mode=dance + features 开关）")
-    if m in ("dance", "drama"):
+    if m in ("dance", "drama", "motion_transfer"):
         return m                         # 显式 mode 永不被素材特征覆盖
     scenes = cfg.get("scenes") or []
     assets = cfg.get("assets") or []
+    # 有参考视频且无音频/资产 → 动作迁移优先（不能被下面的音频/资产分支吃掉）
+    if any(s.get("video_ref") for s in scenes) or cfg.get("source_video"):
+        if not (any(s.get("audio_file") for s in scenes) or cfg.get("music") or cfg.get("lyrics_file")):
+            return "motion_transfer"
     if any(s.get("audio_file") for s in scenes) or cfg.get("music") or cfg.get("lyrics_file"):
         return "dance"
     if any(a.get("kind") in ("character", "scene", "prop") for a in assets):
         return "drama"
-    fail("无法自动判断意图（dance/drama）——请让外部 AI 在 project.json 里写 mode 字段")
+    fail("无法自动判断意图（dance/drama/motion_transfer）——请让外部 AI 在 project.json 里写 mode 字段")
 
 
 def resolve_features(cfg, mode):

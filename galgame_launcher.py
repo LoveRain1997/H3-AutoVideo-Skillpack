@@ -1031,6 +1031,18 @@ def build_renpy_script(project: "Project") -> str:
     for sp, var in speakers.items():
         lines.append(f"define {var} = Character({_renpy_str(sp)})")
     lines.append("")
+    # 收集所有 flag 键（节点级/选项级 set_flags + requires）并声明默认值，
+    # 否则 Ren'Py 在运行时遇到未初始化的 flag 比较会报错。
+    flag_keys = set()
+    for n in project.nodes.values():
+        flag_keys.update((n.get("set_flags") or {}).keys())
+        for c in (n.get("choices") or []):
+            flag_keys.update((c.get("set_flags") or {}).keys())
+            flag_keys.update((c.get("requires") or {}).keys())
+    for k in sorted(flag_keys):
+        lines.append(f"default {_renpy_flag_key(k)} = None")
+    if flag_keys:
+        lines.append("")
     lines.append("label start:")
     lines.append(f"    jump {labels[str(project.start_node)]}")
     lines.append("")
@@ -1055,7 +1067,12 @@ def build_renpy_script(project: "Project") -> str:
             lines.append("    return")
             lines.append("")
             continue
-        choices = project.visible_choices(node, {})
+        # 导出时必须保留所有带 requires 的选项：visible_choices(node, {})
+        # 会按空 flags 提前过滤条件分支，编译成 Ren'Py if 的选项根本到不了导出。
+        # 运行时可见性由生成的 `if <requires>` 承担（flags 在运行时才有值）。
+        choices = list(node.get("choices") or [])
+        for k, v in (node.get("set_flags") or {}).items():
+            lines.append(f"    $ {_renpy_flag_key(k)} = {_renpy_flag_value(v)}")
         if choices:
             lines.append("    menu:")
             for c in choices:
@@ -1098,14 +1115,14 @@ def renpy_export_selfcheck(script: str, project: "Project"):
         problems.append("scene/show 引用了未定义 image: " + ", ".join(sorted(missing)))
     menu_count = len(re.findall(r"^    menu:", script, re.M))
     choice_nodes = sum(1 for n in project.nodes.values()
-                       if n.get("type") != "end" and project.visible_choices(n, {}))
+                       if n.get("type") != "end" and (n.get("choices") or []))
     if menu_count != choice_nodes:
         problems.append(f"menu 块数 {menu_count} 与 choice 节点数 {choice_nodes} 不一致")
     return_count = len(re.findall(r"^    return$", script, re.M))
     terminal = sum(1 for n in project.nodes.values()
                    if n.get("type") == "end" or (n.get("type") != "end"
                                                  and not n.get("next")
-                                                 and not project.visible_choices(n, {})))
+                                                 and not (n.get("choices") or [])))
     if return_count != terminal:
         problems.append(f"return 数 {return_count} 与结局节点数 {terminal} 不一致")
     unreachable = set(labels) - {"start"} - jumps

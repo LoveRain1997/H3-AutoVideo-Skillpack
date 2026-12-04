@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "Rev0.4-p0.2",
+  "version": "Rev0.4-p0.3",
   "created": "2026-12-02 02:32:23",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
-  "file_count": 191,
+  "file_count": 194,
   "files": [
     {
       "path": ".gitignore",
@@ -35,9 +35,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 17475,
-      "self": true,
-      "bytes_note": "self-referential: this entry records the size written when generated; skipped in blob-size checks"
+      "bytes": 17586
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -189,7 +187,7 @@
     },
     {
       "path": "examples/motion-transfer/project.template.json",
-      "bytes": 2954
+      "bytes": 2741
     },
     {
       "path": "examples/motion-transfer/prompts.template.md",
@@ -213,7 +211,7 @@
     },
     {
       "path": "galgame_launcher.py",
-      "bytes": 77882
+      "bytes": 78901
     },
     {
       "path": "h3_launcher.py",
@@ -285,7 +283,7 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 62088
+      "bytes": 63764
     },
     {
       "path": "schemas/choreography.schema.json",
@@ -309,7 +307,7 @@
     },
     {
       "path": "schemas/project.schema.json",
-      "bytes": 8519
+      "bytes": 9030
     },
     {
       "path": "schemas/reference-map.schema.json",
@@ -462,6 +460,18 @@
     {
       "path": "tests/test_galgame_launcher.py",
       "bytes": 13160
+    },
+    {
+      "path": "tests/test_galgame_renpy_conditions.py",
+      "bytes": 3394
+    },
+    {
+      "path": "tests/test_motion_transfer_contract.py",
+      "bytes": 2419
+    },
+    {
+      "path": "tests/test_runner_ui_to_api.py",
+      "bytes": 4105
     },
     {
       "path": "tests/test_validate_prompts_audio.py",
