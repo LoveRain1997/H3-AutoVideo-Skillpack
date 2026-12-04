@@ -699,18 +699,36 @@ class ComfyClient:
                 if not ok:
                     fail(f"下载文件不是可解码视频（{filename}）——拒绝写成视频产物")
 
+    @staticmethod
+    def _video_from_images(items):
+        # ComfyUI 0.46 SaveVideo 把 mp4 放在 images，metadata.kind=video
+        for it in items or []:
+            if (it.get("metadata") or {}).get("kind") == "video":
+                return it
+        return None
+
     def pick_output(self, outputs, node_id=None, kinds=("images",)):
-        if node_id:
-            node = outputs.get(str(node_id)) or {}
+        def pick_from(node):
+            # 视频段 kinds=("videos",)：images 里的 video 项同样算视频产物
+            if "videos" in kinds or "gifs" in kinds:
+                v = self._video_from_images(node.get("images"))
+                if v:
+                    return v
             for k in kinds:
                 if node.get(k):
-                    first = node[k][0]
-                    # ComfyUI 0.46 的 SaveVideo 把 mp4 放在 images 数组，metadata.kind=video
-                    if k == "images" and (first.get("metadata") or {}).get("kind") != "video":
-                        continue
-                    return first
+                    return node[k][0]
+            return None
+        if node_id:
+            node = outputs.get(str(node_id)) or {}
+            first = pick_from(node)
+            if first:
+                return first
             fail(f"输出节点 {node_id} 没有 {kinds} 产物；"
                  f"实际输出：{json.dumps(node, ensure_ascii=False)[:600]}")
+        for node in outputs.values():
+            first = pick_from(node)
+            if first:
+                return first
         for node in outputs.values():
             for k in kinds:
                 if node.get(k):
