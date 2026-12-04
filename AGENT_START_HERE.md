@@ -8,13 +8,13 @@
 
 > **排障手册（遇错先读）**：`TROUBLESHOOTING.md` 收录所有真实踩坑（HTTP 400 模型列表空、GBK 崩溃、PS 格式符、状态机卡死、目录硬编码等），按"现象/根因/对策"查，禁止翻历史会话找命令。
 >
-> **ComfyUI 服务（G0 前先确认）**：执行任何视频任务前先确认服务在线；未启动不要直接让用户手动开，按 `skills/python-script-generator/references/cf-server-bootstrap.md` 的三段式处理——检查在线 → **扫描本机含 `main.py` 的目录**（`COMFYUI_DIR` → 各盘候选 → 有限递归，禁止硬编码路径）以纯 server 模式拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。
+> **ComfyUI 服务（仅真正提交生成时）**：**只有用户要求实际提交图片/视频生成任务时**才检查/启动 ComfyUI。只要反推报告、H3 提示词、编舞/运镜设计、图片分析、Galgame 纯文本 → **一律不碰服务**。需要时按 `skills/python-script-generator/references/cf-server-bootstrap.md` 三段式处理——检查在线 → **扫描本机含 `main.py` 的目录**（`COMFYUI_DIR` → 各盘候选 → 有限递归，禁止硬编码路径）以纯 server 模式拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。
 
 > **一段一 API（G0 分析工作流时确认）**：不同段可用不同 API（`scenes[].video_workflow`/`video_map`），按输入槽位数与特殊能力选择。分析时必须列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
 
 > **固定执行流水线（仅视频执行任务）**：需要实际生成图片/视频时，按 `FIXED_PIPELINE.md` 的 P0–P7 推进——每阶段只做该阶段的事、只读列出的文件；不确定直接问用户，禁止翻历史会话找文件/命令、禁止扫描磁盘找素材、禁止自造启动脚本。P0 的工作流 API 是**条件门**：分析/只要提示词/视频反推设计阶段不索取。
 >
-> **目录与文件名固化（强制）**：任务目录树、全部文件名、一键启动脚本以 `PROJECT_SCAFFOLD.md` 为唯一来源——P1 一次建全，任何阶段不得发明新文件名/新目录/新日志名；`project.json` 是 `task/build.py` 的产物，永远不手编。不设单独停止脚本：服务生命周期绑定启动窗口（关窗/Ctrl+C 全停）。
+> **目录与文件名固化（仅视频执行路线）**：**只有进入视频生成执行时**才按 `PROJECT_SCAFFOLD.md` 建任务目录树、`project.json`（`task/build.py` 产物，永不手编）、一键启动脚本；任何阶段不得发明新文件名/新目录/新日志名；不设单独停止脚本（服务生命周期绑定启动窗口）。`image_only` 只出分析报告、`galgame` 用 `galgame.json` + launcher、**均不建 project.json 目录树**；反推/只要提示词的任务只落任务内文档。
 
 ## 一、任务路线（先分流，再进对应路线）
 
