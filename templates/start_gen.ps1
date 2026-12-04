@@ -7,6 +7,8 @@ foreach ($v in 'HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROXY'
   Remove-Item "Env:$v" -ErrorAction SilentlyContinue
 }
 $env:PYTHONUNBUFFERED = '1'
+$env:PYTHONIOENCODING = 'utf-8'   # avoid GBK UnicodeEncodeError on emoji in cf-server.log
+$env:PYTHONUTF8 = '1'
 $env:H3AV_BOOTSTRAP_DONE = '1'
 
 $root   = Split-Path -Parent $MyInvocation.MyCommand.Path
