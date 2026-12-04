@@ -22,7 +22,13 @@ description: Assign an explicit authority scope to every user-supplied reference
 
 ## 2. 强制流程
 
-1. **清点**：列出每张图的尺寸、构图、是否含完整环境、人物姿势（站/蹲/回眸/局部）。
+1. **清点（必须实际看图，禁止凭文件名/用户描述推断内容）**：列出每张图的尺寸、构图、是否含完整环境、人物姿势（站/蹲/回眸/局部），并逐张判定以下可见性——
+   - **脸是否可见**：完整正脸 / 侧脸 / 背对 / **裁掉脸（画面从脖子或锁骨以下开始，只有身体与服装）** / 面部被遮挡或虚化；
+   - **发型发色是否可见**：可见（则可作为外观锚定）/ 不可见；
+   - **服装是否可见**：可见（则可作服装参考）/ 不可见；
+   - **背景是否可见**：完整环境 / 局部 / 无。
+   **裁脸图（服装写真/半身无头图）只能当"纯服装参考"**：脸、头饰、身份必须由有脸的权威图提供，禁止把它当完整人物图去做身份匹配或推断"换脸冲突"。用户说"图2/图3 变装"时，先确认图里有没有脸：无脸 ⇒ 需求=只换服装，脸与背景锁权威图。
+   > 教训（2026-12-04）：用户给了"薰衣草卧室里的双马尾少女4.png"作刻晴换装目标，AI 未看图、凭文件名判定"脸型不同→身份冲突"，实际该图从脖子以下开始、根本没有脸。正确需求是"图1 的脸+背景不变，只换图2 的服装"。据此写出的 `identity/faces permanent authority` 与换装指令冲突，导致刻晴整段没变装。
 2. **建议**：为每张图给出角色建议 + 依据（图上可见证据）。
 3. **确认**：有歧义时问用户；用户明确说"图1是最终画面"时，图1 = `world_master`。
 4. **落盘**：写入 `task/reference-map.json`，每条含 `file`、`role`、`can_constrain`、`must_not_override`、`reason`。
@@ -33,6 +39,7 @@ description: Assign an explicit authority scope to every user-supplied reference
 - 只有一张人物图且不含环境时：**不得**在提示词里用文字反复描述环境并声称"图片锁定"——这是文字重建，必须在 trace 里标 `environment_reconstructed_by_text: true`。
 - 多图时：主参考图放 `<Picture 1>`，辅助图放 `<Picture 2>`；辅助图若只给比例，必须显式写"不得覆盖主参考的世界"。
 - 同一段内不得让两张图同时声称 `world_master`。
+- **无脸的服装参考图**：提示词必须写成"脸/头饰/身份由 `<Picture 1>` 唯一提供，`<Picture N>` ONLY supplies the clothing（明确列出服装：上衣/下装/袜子），do NOT adopt its face/hairstyle/background"；禁止用笼统的 `transition appearance to <Picture N>`（会被模型理解成连脸一起换，或与"脸锁图1"冲突后整体放弃变装）。
 - 段间 hand-off 用 `previous_segment_frame` 或局部细节钩子，不用"站好重新跳"。
 
 ## 4. 交付
