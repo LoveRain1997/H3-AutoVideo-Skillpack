@@ -76,7 +76,7 @@ python run_all.py --check    # 只校验不提交
 python run_all.py --base-url http://127.0.0.1:8188   # 显式指定服务（优先级最高）
 ```
 
-服务发现：CLI > `COMFYUI_BASE_URL` > `execution-policy.json` > 本机探测 > 交互询问。
+服务发现：CLI > `COMFYUI_BASE_URL` > `execution-policy.json` > 本机探测 > 交互询问。**服务没启动先按三段式自动拉起**——完整契约见 `skills/python-script-generator/references/cf-server-bootstrap.md`（AI 执行任何 ComfyUI 任务前必读）：检查在线 → 扫本机 `main.py` 目录并以纯 server 模式无窗口拉起（`--disable-auto-launch`，禁止 VBScript）→ 仍失败才提示用户手动启动；日志落任务目录 `cf-server.log`。
 依赖自举：`.venv` 自动创建、`requirements-runner.txt` 自动安装、`requirements-asr.txt` 按需安装；不改系统 Python。
 FFmpeg 缺失只跳过合并，分段照常交付。
 

@@ -188,6 +188,10 @@ Galgame 启动器参数：`--check`（校验）、`--mock-images` / `--mock-forc
 
 健康检查为 `GET /system_stats`（3 秒超时）。发现多个服务且非交互时会要求用 `--base-url` 指定；选定后写回 `execution-policy.json`。
 
+**服务没启动时不要只会提示用户手动开**：完整契约见 [`skills/python-script-generator/references/cf-server-bootstrap.md`](skills/python-script-generator/references/cf-server-bootstrap.md)（生成脚本/执行任务前必读）。三段式：① 检查在线；② 扫描本机 ComfyUI 安装目录，找到含 `main.py` 的那层，以**纯 server 模式无窗口后台拉起**（`python main.py --disable-auto-launch --port 8188`，Windows 用 `CREATE_NO_WINDOW | DETACHED_PROCESS`，禁止 VBScript），轮询 health 至多 240s；③ 仍失败才明确提示用户手动启动并给安装引导，绝不静默 fail。拉起日志写任务目录 `cf-server.log`。
+
+停止任务时：终止本地 Runner + `POST /interrupt` + `POST /queue` body `{"clear": true}`（`DELETE /queue` 在 0.46 返回 405）。
+
 ## 输出与状态
 
 ```
@@ -241,6 +245,7 @@ H3-AutoVideo-Skillpack/
 | [GALGAME_MODE.md](GALGAME_MODE.md) | Galgame 视觉小说模式：剧情数据、存档、后台预生成与模拟图片测试 |
 | [docs/intro.mp4](docs/intro.mp4) | 项目介绍视频（47s · 晓辰中文配音 + 烧录字幕；由 [tools/intro-video-vf](tools/intro-video-vf/) 用 video-forge 渲染，`docs/subs.srt` 为字幕文件） |
 | [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) | 用户输入预检与选项生成规则 |
+| [skills/python-script-generator/references/cf-server-bootstrap.md](skills/python-script-generator/references/cf-server-bootstrap.md) | **ComfyUI 服务生命周期**：三段式发现、未启动自动纯 server 拉起、停止接口；执行/停止任务前必读 |
 | [config/user-input-options.json](config/user-input-options.json) | 静态选项表 |
 | [schemas/](schemas/) | 配置与分析的机器可读契约 |
 | [examples/](examples/) | 各场景可运行样例 |
