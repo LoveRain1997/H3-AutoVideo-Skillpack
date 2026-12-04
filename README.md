@@ -246,6 +246,7 @@ H3-AutoVideo-Skillpack/
 | [docs/intro.mp4](docs/intro.mp4) | 项目介绍视频（47s · 晓辰中文配音 + 烧录字幕；由 [tools/intro-video-vf](tools/intro-video-vf/) 用 video-forge 渲染，`docs/subs.srt` 为字幕文件） |
 | [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) | 用户输入预检与选项生成规则 |
 | [skills/python-script-generator/references/cf-server-bootstrap.md](skills/python-script-generator/references/cf-server-bootstrap.md) | **ComfyUI 服务生命周期**：三段式发现、未启动自动纯 server 拉起、停止接口；执行/停止任务前必读 |
+| [skills/python-script-generator/references/per-segment-api.md](skills/python-script-generator/references/per-segment-api.md) | **每段不同 API**：段级 `video_workflow`/`video_map`、bool 开关意图识别、LoRA 加速/特效分类与关闭规则；多段项目必读 |
 | [config/user-input-options.json](config/user-input-options.json) | 静态选项表 |
 | [schemas/](schemas/) | 配置与分析的机器可读契约 |
 | [examples/](examples/) | 各场景可运行样例 |

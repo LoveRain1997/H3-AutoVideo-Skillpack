@@ -24,7 +24,7 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 
 ## 工作流（每次任务）
 
-0. 读 `references/cf-server-bootstrap.md`（服务发现/自动拉起/安装引导契约）。
+0. 读 `references/cf-server-bootstrap.md`（服务发现/自动拉起/安装引导契约）与 `references/per-segment-api.md`（每段不同 API、bool 开关识别、LoRA 分类与关闭规则）。两者都是执行前必读。
 1. 读工作流（分析+映射）+ 分段计划（segment-plan / cuts_manifest.json）。
 2. 产出 `project.json`（schema：`schemas/project.schema.json`）：
 
