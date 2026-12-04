@@ -10,7 +10,7 @@
 >
 > **ComfyUI 服务（仅真正提交生成时）**：**只有用户要求实际提交图片/视频生成任务时**才检查/启动 ComfyUI。只要反推报告、H3 提示词、编舞/运镜设计、图片分析、Galgame 纯文本 → **一律不碰服务**。需要时按 `skills/python-script-generator/references/cf-server-bootstrap.md` 三段式处理——检查在线 → **扫描本机含 `main.py` 的目录**（`COMFYUI_DIR` → 各盘候选 → 有限递归，禁止硬编码路径）以纯 server 模式拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。
 
-> **一段一 API（G0 分析工作流时确认）**：不同段可用不同 API（`scenes[].video_workflow`/`video_map`），按输入槽位数与特殊能力选择。分析时必须列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
+> **一段一 API（仅实际生成视频时）**：只有用户要求真正提交视频生成时才做工作流 API 分析；只做提示词/编舞/设计、只要反推报告的任务**跳过本项**。需要时：不同段可用不同 API（`scenes[].video_workflow`/`video_map`），按输入槽位数与特殊能力选择，并列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭）；规则见 `skills/python-script-generator/references/per-segment-api.md`。
 
 > **固定执行流水线（仅视频执行任务）**：需要实际生成图片/视频时，按 `FIXED_PIPELINE.md` 的 P0–P7 推进——每阶段只做该阶段的事、只读列出的文件；不确定直接问用户，禁止翻历史会话找文件/命令、禁止扫描磁盘找素材、禁止自造启动脚本。P0 的工作流 API 是**条件门**：分析/只要提示词/视频反推设计阶段不索取。
 >
@@ -42,7 +42,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 | 阶段 | 必读文件 | 必交产物 |
 |---|---|---|
-| G0 素材清点 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单（含工作流 API 格式核验） |
+| G0 素材清点 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单；**仅实际生成视频时**才含工作流 API 格式核验（只做提示词/设计的舞蹈任务跳过） |
 | G1 知识索引 | `references/KNOWLEDGE_SOURCE_INDEX.md` | 已读文件列表（写入 knowledge_trace） |
 | G2 引用权责 | `skills/reference-mapper/SKILL.md` | `task/reference-map.json` |
 | G3 原文定位 | `references/source-library/dance-motion-chain-h3-Rev1.14.md` 等 | 条目编号 + 来源曲（写入 knowledge_trace） |
