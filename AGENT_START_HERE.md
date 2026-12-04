@@ -8,6 +8,8 @@
 
 > **ComfyUI 服务（G0 前先确认）**：执行任何视频任务前先确认服务在线；未启动不要直接让用户手动开，按 `skills/python-script-generator/references/cf-server-bootstrap.md` 的三段式处理——检查在线 → 扫本机 `main.py` 目录以纯 server 模式无窗口拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。
 
+> **一段一 API（G0 分析工作流时确认）**：不同段可用不同 API（`scenes[].video_workflow`/`video_map`），按输入槽位数与特殊能力选择。分析时必须列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
+
 ## 一、总流程（不可跳过、不可乱序）
 
 ```

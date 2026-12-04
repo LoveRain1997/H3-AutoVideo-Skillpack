@@ -1089,14 +1089,36 @@ def main():
         fail("image_map.prompt / image_map.image_output 映射不全")
     if scenes and (not vid_map.get("prompt") or not vid_map.get("video_output")):
         fail("video_map.prompt / video_map.video_output 映射不全")
+
+    # 每段可用不同 API：scene.video_workflow / scene.video_map 覆盖顶层默认
+    # 典型场景：单图段 / 双图变装段 / 参考视频段 / 带特殊开关或 LoRA 的段
+    def scene_wf_path(sc):
+        return sc.get("video_workflow") or cfg.get("video_workflow")
+
+    def scene_map(sc):
+        return sc.get("video_map") or vid_map
+
     img_graph = load_workflow(cfg["image_workflow"]) if assets else None
-    vid_graph = load_workflow(cfg["video_workflow"]) if scenes else None
-    for graph, mp, label in ((img_graph, img_map, "image_map"), (vid_graph, vid_map, "video_map")):
+    vid_graphs = {}
+    if scenes:
+        for sc in scenes:
+            p = scene_wf_path(sc)
+            if not p:
+                fail(f"视频段 {sc['id']} 没有 video_workflow（顶层与段级均未配置）")
+            if p not in vid_graphs:
+                vid_graphs[p] = load_workflow(p)
+    vid_graph = next(iter(vid_graphs.values()), None)   # 仅用于日志展示
+    for graph, mp, label in ((img_graph, img_map, "image_map"),):
         if not graph:
             continue
         for key, spec in mp.items():
             if isinstance(spec, dict) and ("node" in spec or key.endswith("_output")):
                 resolve_node(graph, spec, f"{label}.{key}")
+    for sc in scenes:
+        g, mp = vid_graphs[scene_wf_path(sc)], scene_map(sc)
+        for key, spec in mp.items():
+            if isinstance(spec, dict) and ("node" in spec or key.endswith("_output")):
+                resolve_node(g, spec, f"scene:{sc['id']}.video_map.{key}")
 
     # ---------- 提交前全量预检（P1-03）：一次收集所有错误，不跑到中途才报 ----------
     pre = []
@@ -1115,6 +1137,9 @@ def main():
         if args.only_assets:
             continue                     # 视频阶段本次不跑，跳过视频预检
         sid = sc["id"]
+        smap = scene_map(sc)
+        if not smap.get("prompt") or not smap.get("video_output"):
+            pre.append(f"视频段 {sid} 的 video_map.prompt / video_output 映射不全")
         if not (sc.get("prompt") or "").strip():
             pre.append(f"视频段 {sid} prompt 为空")
         sec = sc.get("seconds")
@@ -1144,7 +1169,8 @@ def main():
 
     log(f"意图={mode}；功能开关={json.dumps(features, ensure_ascii=False)}"
         f"；资产 {len(assets)} 项、视频 {len(scenes)} 段"
-        f"（图 {len(img_graph or {})} 节点 / 视频 {len(vid_graph or {})} 节点）")
+        f"（图 {len(img_graph or {})} 节点 / 视频 {len(vid_graphs)} 份 API、"
+        f"{sum(len(g) for g in vid_graphs.values())} 节点）")
     if args.check:
         return
 
@@ -1159,11 +1185,22 @@ def main():
         return hashlib.sha256(json.dumps(payload, sort_keys=True,
                                          ensure_ascii=False).encode()).hexdigest()
     map_hash = hashlib.sha256(json.dumps(
-        {"img": img_map, "vid": vid_map, "defaults": cfg_defaults},
+        {"img": img_map, "defaults": cfg_defaults},
         sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     wf_hash = sha256_file(BASE / (cfg["image_workflow"] if not Path(cfg["image_workflow"]).is_absolute()
                                   else cfg["image_workflow"])) if assets else "none"
-    vwf_hash = sha256_file(BASE / cfg["video_workflow"]) if scenes else "none"
+
+    def _sha_wf(p):
+        fp = Path(p)
+        return sha256_file(fp if fp.is_absolute() else BASE / fp)
+
+    # 每段用自己的 API + 映射算指纹：换 API / 改映射都会触发该段重跑
+    def scene_hashes(sc):
+        sh = _sha_wf(scene_wf_path(sc))
+        mh = hashlib.sha256(json.dumps(
+            {"vid": scene_map(sc), "defaults": cfg_defaults},
+            sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        return sh, mh
 
     if not args.only_videos:
         for a in assets:
@@ -1219,8 +1256,9 @@ def main():
                          f"comfy_input_dir（CF 的 input 目录），无法注入 ref_videos")
                 shutil.copy2(vf, input_dir / vf.name)
                 video_name = vf.name
-            # 指纹只含本段真正使用的输入（P1-04/T13/T14）
-            fp = _fp({"wf": vwf_hash, "map": map_hash,
+            # 指纹只含本段真正使用的输入（P1-04/T13/T14）；API 与映射按段计算
+            swf_hash, smap_hash = scene_hashes(sc)
+            fp = _fp({"wf": swf_hash, "map": smap_hash,
                       "prompt": sc.get("prompt"), "seconds": sc.get("seconds"),
                       "seed": sc.get("seed", cfg_defaults.get("seed")),
                       "w": cfg_defaults.get("width"), "h": cfg_defaults.get("height"),
@@ -1232,7 +1270,8 @@ def main():
             target = sc.get("file") or f"segments/{sid}.mp4"
             # P0-04：视频任务只接受真正的视频产物（gif 需显式允许，绝不回退 images）
             kinds = ("videos", "gifs") if cfg.get("allow_gif_outputs") else ("videos",)
-            p = run_one("scene:" + sid, graph=vid_graph, mapping=vid_map, client=client,
+            p = run_one("scene:" + sid, graph=vid_graphs[scene_wf_path(sc)],
+                        mapping=scene_map(sc), client=client,
                         state=state, fingerprint=fp, target=target, prompt=sc.get("prompt", ""),
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
                         seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
