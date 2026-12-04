@@ -1,0 +1,15 @@
+# Task-local model search paths (override the stale global D:/ComfyExe config).
+# Passed via --extra-model-paths-config in start_gen.ps1.
+local:
+  base_path: E:/Users/Administrator/Documents/ComfyUI/models
+  checkpoints: checkpoints
+  clip: text_encoders
+  clip_vision: clip_vision
+  diffusion_models: diffusion_models
+  unet: diffusion_models
+  vae: vae
+  loras: loras
+  embeddings: embeddings
+  upscale_models: upscale_models
+  audio_encoders: audio_encoders
+  text_encoders: text_encoders
