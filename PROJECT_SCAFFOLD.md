@@ -28,9 +28,7 @@
 ├── execution-policy.json      # comfy_input_dir 等（build.py 产物）
 ├── run_all.py                 # Runner，从 skill 的 runner/run_all.py 原样复制（禁止手改）
 ├── start_gen.ps1              # 一键启动逻辑（从 templates/ 复制）
-├── stop_gen.ps1               # 一键停止逻辑（从 templates/ 复制）
 ├── 一键启动.bat               # 用户双击入口（从 templates/ 复制，内容纯 ASCII）
-├── 一键停止.bat               # 用户双击入口（从 templates/ 复制）
 ├── run.log                    # Runner 追加日志（固定名，禁止新造日志名）
 ├── cf-server.log              # ComfyUI 服务日志（固定名）
 ├── .run_state.json            # Runner 状态机（自动生成，清理时删除即可重跑）
@@ -52,15 +50,16 @@
 
 - **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。
 - **project.json 铁律**：它是产物不是源文件。改提示词→改 `prompts/segNN.md`；改分段→改 `cuts_manifest.json`；改图槽/音频→改 `build.py`；然后重跑 `python task/build.py`。禁止直接编辑 project.json。
-- **禁止再造一次性脚本**（`_boot_server.py` 教训）：启动/停止一律用四件套；agent 代跑等价命令见 `cf-server-bootstrap.md`。
+- **禁止再造一次性脚本**（`_boot_server.py` 教训）：启动一律用一键脚本；agent 代跑等价命令见 `cf-server-bootstrap.md`。
 
-## 4. 一键启动/停止四件套
+## 4. 一键启动脚本（服务生命周期绑定窗口）
 
-来源：本包 `templates/`（`start_gen.ps1`、`stop_gen.ps1`、`一键启动.bat`、`一键停止.bat`），已验证可直接复制。唯一允许的本地化修改：`execution-policy.json` 里的 `comfy_input_dir`（脚本内默认 `E:/Comfy-Desktop/ComfyUI-Shared/input|output`）。
+来源：本包 `templates/`（`start_gen.ps1`、`一键启动.bat`），已验证可直接复制。唯一允许的本地化修改：`execution-policy.json` 里的 `comfy_input_dir`（脚本内默认 `E:/Comfy-Desktop/ComfyUI-Shared/input|output`）。
 
-- `一键启动.bat`：清代理 → 判 8188 在线，离线则 cmd 隐藏窗口拉起纯 server（日志→`cf-server.log`，等 240s）→ 跑 `run_all.py --silent`（已完段自动跳过）。
-- `一键停止.bat`：`POST /interrupt` → `POST /queue {"clear":true}` → 只杀命令行含 `main.py`/`run_all.py` 的 python 进程（不误杀其他 python）。
-- bat 只是入口壳且**内容纯 ASCII**（防中文乱码）；实际逻辑全在 ps1。禁止 VBScript。
+- **不设单独停止脚本**（用户明确要求，2026-12-04）：服务与 Runner 都绑在启动窗口上——**关窗或 Ctrl+C 即全部停止**。
+- `一键启动.bat`（入口壳，内容纯 ASCII）→ `start_gen.ps1`：清代理 → 判 8188 在线；离线则用 `-NoNewWindow` 把纯 server **挂到当前控制台**拉起（日志→`cf-server.log`，等待期每 2s 打印剩余秒数）→ 前台跑 `run_all.py --silent`（实时打印时间戳进度，已完段自动跳过）→ 结束后 finally 中 `taskkill /T` 收掉自己拉起的服务。
+- 若启动时服务已被别人拉起（在线复用），该服务不受本窗口生命周期约束，此时才需要手动走停止契约（`POST /interrupt` + `POST /queue {"clear":true}`）。
+- 禁止 VBScript；禁止把服务改成隐藏窗口/独立进程（那会导致用户看不到状态、也无法关窗全停）。
 
 ## 5. 回复输出模板（减少输出随机性）
 
