@@ -215,7 +215,7 @@
   },
   "features": {
    "type": "object",
-   "description": "混合需求用功能开关表达；mode 只能是 dance 或 drama",
+   "description": "混合需求用功能开关表达；mode 取 dance / drama / motion_transfer（动作迁移用 motion_transfer，配合 scene.video_ref 或顶层 source_video）",
    "properties": {
     "music_sync": {"type": "boolean"},
     "dance_choreography": {"type": "boolean"},
@@ -332,6 +332,12 @@
        "null"
       ]
      },
+     "video_ref": {
+      "type": ["string", "null"],
+      "description": "motion_transfer 段的动作参考视频路径；Runner 上传到 CF input 并映射 video_map.video_input"
+     },
+     "source_start": {"type": "number", "description": "源视频中本段起始秒数（取证台账）"},
+     "source_range": {"type": "string", "description": "源视频中本段时间范围，如 00:00.000-00:14.500"},
      "lyrics_file": {
       "type": [
        "string",
