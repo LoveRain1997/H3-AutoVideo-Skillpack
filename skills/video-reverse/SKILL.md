@@ -76,6 +76,45 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 > 与 §4「源视频是权威」不冲突：动作/运镜 100% 忠于源，但源里的**外观、环境、界面噪声**不继承——
 > 继承动作机制 ≠ 继承画面内容。
 
+## 4C. 双人异步编排：谁先动、谁观察、谁加入（强制）
+
+来源：2026-12-04 实战定案（《天下第一好》双角色迁移）。**核心失败模式**：把双人舞写成 `Both characters dance together`，模型会把两人渲染成全程同步镜像，丢掉「一人主导、另一人延迟加入」和「非对称收尾」这两个最有辨识度的编排。
+
+### 4C.1 逐人分写，不合并成一句
+
+在 `CHOREOGRAPHY` 正文里给每个 performer 独立段落，用 `<Subject N>` / LEFT/RIGHT 明确指代：
+
+- 主舞段：`The RIGHT character initiates the dance.` 单独一句宣告谁起手，然后只写他的动作轨迹（手臂路径、重心、肩肘腕、footwork）。
+- 伴舞段：单独写其**可见的静止姿态**（见 4C.2）。
+- 加入点：用绝对时间码写 `Around the third second, the LEFT character begins responding.`，再写她加入后的动作。禁止只写「then both dance」。
+
+### 4C.2 静止必须写成"有状态的静止"
+
+不要写 `the other stays still`（模型会自由发挥让它也跳）。要给出可渲染的身体状态：
+
+- 具体姿态：双臂交叠胸前 / 一手托腮 / 重心落一条腿 / 头微偏向搭档。
+- 赋义：observant / waiting / relaxed / preparing to join —— 说明这个静止是"观察/等待"，不是卡帧冻结。
+- 微动许可：`a subtle weight shift` / `head slightly turned toward partner`，允许呼吸与重心微调，但明确禁止开始主动作。
+- 段末防止误解成定格：`ends with both characters actively transitioning ... without freezing into a static pose.`
+
+### 4C.3 时间码控制异步结构
+
+按源片编排标出每个 switch：谁先起、谁在第几秒加入、何时从异步转同步、何时再拆回非对称。每个时间窗内只写该窗口真正发生的 performer 动作，不提前写后续同步动作。
+
+### 4C.4 身份与空间双锁
+
+- `subject_definitions` 先锁 LEFT/RIGHT 身份，正文一律用同一称呼，不中途混用他/她或换位置。
+- 写 `remain in separate left and right lanes ... never cross paths or exchange positions`，防止模型借走位交换身份。
+- 同步段也要保持各自独立身份：`They approach slightly but never change their left-right identity positions.`
+
+### 4C.5 收尾非对称不能被同步化
+
+若源片结尾是高低错落（一侧抬臂直立、另一侧下蹲），必须逐人写最终姿态并标 `FINAL DIFFERENTIATED ENDING`，明确禁止 `do not force a symmetrical final pose`。末段单独一句 `Both settle into the contrasting final poses shown in the final moments of <Video 1>.`
+
+### 4C.6 分段保温
+
+把上面的异步结构分散到独立段：领舞+延迟加入单独成段、同步段单独成段、非对称收尾单独成段。禁止把长片压成一个提示词导致模型简化掉异步信息。
+
 ## 5. 分段规则（≤15s，硬约束）
 
 - 每段 **≤15 秒**；超长按乐句/动作变化/气口切，不为方便等分；不强制固定段数。

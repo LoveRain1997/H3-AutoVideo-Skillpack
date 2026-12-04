@@ -58,6 +58,7 @@ non_diegetic_music:
 - For identity/costume-only images, do not let them override environment, lighting, props, camera or starting pose unless assigned those roles.
 - For user-designated Picture 1 WHO+WHERE+world authority, preserve the full visual world as instructed. Do not turn it into identity-only.
 - **Multi-person `<Picture 1>`**: give every person in the image a separate `<Subject N>` with its own independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and never change with screen position. Lock the exact person count, state each Picture→Subject mapping explicitly, and bind identities plus their spatial relations in `integrated_multimodal_description`. Never merge two people into one shared appearance sentence or use left/right as a substitute for identity.
+- **Asynchronous duet**: never collapse a two-person phrase into `Both characters dance`. Write a separate action paragraph for each `<Subject N>`; give the non-leading performer a concrete, renderable still state (folded arms, weight on one leg, head turned toward partner) instead of a bare "stays still"; state the exact second when the observing performer joins. For a non-symmetrical ending, describe each performer's final pose independently and forbid a forced symmetric freeze. See `video-reverse` §4C.
 - When Video 1 is only a motion/camera reference, describe that the target takes its visual world from Picture 1; do not retain Video 1's background or scene.
 
 ## 4. Ref2VA retention relationships
