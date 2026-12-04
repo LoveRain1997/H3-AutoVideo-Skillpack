@@ -63,7 +63,8 @@
 ### 换装图没实际看图 → 变装失败（2026-12-04 实锤）
 - **现象**：用户要求"图1 猫耳刻晴 → 图2 换装"，成片里刻晴全程旧服装，甘雨却换装成功。
 - **根因**：AI 未实际看图、凭文件名判定"图2 脸型不同→身份冲突"，在提示词里同时写 `faces permanent authority from Picture 1` 和笼统的 `transition appearance to Picture 2`，两句冲突后模型整体放弃变装。**实际图2 是裁掉脸的服装写真（画面从锁骨以下开始），根本没有脸**——需求天然就是"脸锁图1，只换服装"。
-- **对策**：收到图片先逐张实际查看，判定脸/发型/服装/背景的可见性（见 `skills/reference-mapper/SKILL.md §2`）；无脸的换装图 = 纯服装参考，提示词明确 `<Picture N> ONLY supplies the clothing: <列出上衣/下装/袜子>; do NOT adopt its face, hairstyle, headwear or background`，禁止笼统 `appearance` 措辞。甘雨能成功仅因图1 与图3 恰好是同一张脸，属巧合，不能作为映射依据。
+- **对策**：收到图片先逐张实际查看，判定脸/发型/服装/背景的可见性（见 `skills/reference-mapper/SKILL.md §2`）；无脸的变装图 = 纯服装参考，提示词明确 `<Picture N> ONLY supplies the clothing revealed after the coat is removed: <列出上衣/下装/袜子>; do NOT adopt its face, hairstyle, headwear or background`，禁止笼统 `appearance` 措辞。甘雨能成功仅因图1 与图3 恰好是同一张脸，属巧合，不能作为映射依据。
+- **"变装"≠"换装"**：用户说变装时，服装变化必须是跳舞过程中**可见的物理动作**（举臂时拉开外套→转身甩脱→外套滑落露出里面那套），不是遮脸瞬间切换/剪辑/淡入淡出。S06 原提示词写的是 `sleeve veil over face → transition at occlusion`（换装写法），与需求不符，需改成脱衣动作链。
 
 ## 五、信息获取纪律（防发散）
 

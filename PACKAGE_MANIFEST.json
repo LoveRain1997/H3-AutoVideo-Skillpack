@@ -35,7 +35,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 17704
+      "bytes": 17705
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -55,7 +55,7 @@
     },
     {
       "path": "TROUBLESHOOTING.md",
-      "bytes": 7213
+      "bytes": 7627
     },
     {
       "path": "USAGE.md",
@@ -411,7 +411,7 @@
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
-      "bytes": 10342
+      "bytes": 11084
     },
     {
       "path": "skills/video-reverse/SKILL.md",
