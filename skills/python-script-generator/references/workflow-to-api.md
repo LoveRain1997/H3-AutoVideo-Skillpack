@@ -1,0 +1,44 @@
+# workflow-to-api —— 分析用户工作流并定制 API 文件
+
+> 适用：用户给了工作流（UI 版或 API 版），需要判定格式、分析结构、导出或**定制**出可执行 API 变体（首段、续接、按段开关组件等）。这是 `USER_INPUT_GUIDE.md §0.5` 的执行细则；`per-segment-api.md` 管「每段选哪份 API」，本文件管「怎么从用户工作流造出这些 API」。
+
+## 流程（固定六步）
+
+### 1. 格式判定
+三秒判断法：顶层是 `{"nodes":[...],"links":[...]}` → UI 版；顶层直接是 `{"1":{"class_type":...}}` → API 版。
+- API 版：直接进入分析。
+- UI 版：优先**手工全量分析**（保留链路信息，便于定制）；仅当只需原样转换时用 `tools/workflow-tools/ui_to_api.py`。
+- 转换/导出后无可达输出节点 → 阻断，让用户回 ComfyUI 补输出节点，禁止猜。
+
+### 2. 全量节点清单
+读**完整** JSON，逐节点列出 `id / class_type / 关键输入`。禁止只读文件开头或截断版就下结论（教训：30 节点裁剪版误判「无续接」，完整 65 节点版含首段/续接双链与作者注释）。
+
+### 3. 四类结构识别
+| 识别对象 | 看什么 | 记录什么 |
+|---|---|---|
+| 输入槽 | `LoadImage` / `LoadAudio` / `VHS_LoadVideo` | widget 值、是否可被 Runner 覆盖（→ project.json 映射） |
+| bool 开关 | `Fast Groups Bypasser` 等 | 逐个标注意图：加速 / 特效 / 对口型；bool 开关必须列意图清单 |
+| LoRA | `LoraLoader` 系列 | 加速类（turbo/4step/lightning/LCM）默认保留；特效类（DANCE/style/卡点）问用户是否关闭 |
+| 输出节点 | `SaveVideo` / `SaveImage` / `VHS_VideoCombine` | 输出节点号；API 格式下产物在 `outputs[node]["images"]` 且 `metadata.kind=video` |
+
+### 4. 链路识别
+- **首段链**：参考图 + 音频 → 视频。
+- **续接链**：`VHS_LoadVideo → GetImageRangeFromBatch(-1,N) → ImageAddNoise → MiniMaxH3AddGuide(frame_idx=0) → …`。
+- 两者都存在 → 定制两份 API（first + cont）；只识别到一条时如实报告，禁止假设。
+- JSON 里的 `MarkdownNote` 是作者注释，必须读。
+
+### 5. 定制产物
+- `workflow_first.api.json`：首段（图+音频）。
+- `workflow_cont.api.json`：续接（含 video_ref 槽）；`VHS_LoadVideo` 设 `format=None`、`force_rate=0`（默认 `AnimateDiff` 是隐患）。
+- **关闭组件**：API 版直接删节点并补连线；UI 版改节点 mode（4=bypass / 2=mute）或删连线后重新导出。关闭 bool 组前先问用户（特效类）或按分类规则处理（加速类保留）。
+- 每段不同 API 的挂载方式见 `per-segment-api.md`（`scenes[].video_workflow` / `video_map`）。
+
+### 6. 校验与确认
+产出 `api-analysis.md`：节点总数、两条链路图、每份 API 的输出节点号、模型清单（UNET/LoRA/CLIP/VAE 文件名）、被关闭/修改的组件及理由。**给用户确认后**才写 `project.json`。
+
+## 坑位清单（历史实锤）
+
+- UI json 节点 id ≠ API json 节点 id，禁止混用映射。
+- `SaveVideo` 产物在 `images` 字段、`metadata.kind=video`（Runner `pick_output` 已兼容，别按 `videos` 字段找）。
+- 只读局部/截断 json 会误判工作流能力——必须全量读。
+- 分析不出节点行为（自定义节点、无文档）时：查 `/object_info`；仍不行 → **直接问用户该节点用途或索要能跑通的原始工作流**，禁止凭名字猜。
