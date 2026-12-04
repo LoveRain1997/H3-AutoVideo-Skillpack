@@ -41,16 +41,24 @@
 ### 7. `ERROR scene:S01 上次在记录 prompt_id 前中断——进入 unknown，禁止重复提交`
 - **现象**：失败重跑卡在状态机，拒绝提交；清了视频还是卡。
 - **根因**：`.run_state.json` 被多次中断污染——S01 卡 `intent`（HTTP 400 那次留下）、S02/S03 标 completed 但产物早被删、S04 卡 `submitted`。
-- **对策**：确认 `segments/` 无产物后删除 `.run_state.json`（或备份移走）即全新重跑。种子：**全新生成 = 状态文件清空 + 段产物清空 + 当次旧输出清空**，三者缺一不可。见 `FIXED_PIPELINE.md P7`。
+- **设计性修复（已进 runner/run_all.py）**：① submit 放进 try，失败写 `failed + pre_submit=True`，不再留死 `intent`；② `pre_submit` 的 failed 段下次自动重试，不需要 `--retry-failed`；③ 历史遗留 `intent`（无 prompt_id）自动重试。**根因消除，不再靠"记住删状态文件"**。
+- **残留场景才手动清**：`unknown`（有 prompt_id 但结果未知）仍需查 CF /history 后人工处理（这是合理的 fail-closed）；用户要求"全新生成"时按三段清空：状态文件 + 段产物 + 当次旧输出。见 `FIXED_PIPELINE.md P7`。
 
-## 四、提示词与素材类（速记，详见各分 skill）
+## 四、提示词与素材类（已从"记忆自检"升级为"构建期硬校验"）
 
-- **图槽语义错位**：`<Picture N>` 的文字必须与该槽实际文件一致；coated 段写"清凉图=外套 look"导致服装错乱 → P3 强制图槽语义自检。
-- **LEFT/RIGHT 当身份锁**：转身/拥抱后屏幕位置变化会触发身份互换 → 用"初始位于参考图左/右侧的表演者"作永久身份标签。
-- **固定全身一镜到底 vs 特写对口冲突**：拆成"全身主镜头 + 唱句独立切镜特写"，不能同时写"禁切镜"和"Face close-up only"。
-- **异步加入点写成备注**：必须写成动作事件（`At exactly 00:03.0, Subject 1 begins…`），且有具体观察姿态；禁止"先写牵手又说观察到 3 秒"的自相矛盾。
-- **跨段承接缺失**：S02→S03、S09→S10 的拥抱解开/收势要给足时间窗，不能瞬移。
-- **剪影参考图带舞台背景**：与"背景全程锁图1"冲突 → 剪影改纯文字指令（保留身体轮廓 + 头饰 + 图1定义的角色特征，服装完全消失）。
+以下违规模式已写进 `tools/validate_prompts.py`，并在 `task/build.py` 末尾自动调用——**违规即构建失败**，不再靠人记住逐项检查：
+
+- `LEFT performer` / `Identity never swaps` → LEFT/RIGHT 身份锁（转身后互换）
+- `Face close-up only` → 与全身主镜头冲突
+- `re-clasp` → 已牵手却重新抓
+- `45/90/180 degrees` → 数值角度违反运镜规则
+- `<Video 1>` → 旧模板残留
+- `burst of scattered light` → 变装段特效污染
+- H3 BODY 正文 CJK（`<d>...</d>` 歌词标签豁免）→ 正文必须纯英文
+- `<Picture N>` 引用超出 `ref_files` 槽数 → 图槽错位
+- 缺 `<Audio 1>` 绑定 → 无音频权威
+
+仍需在创作阶段做对（校验器查不出的语义项）：异步加入点写成动作事件而非备注、跨段拥抱/收势给足时间窗、剪影只留轮廓+头饰+图1定义特征且服装全消。详见 `skills/video-reverse/SKILL.md §4C` 与 `DANCE_PROMPT_COMPLIANCE_AUDIT.md`。
 
 ## 五、信息获取纪律（防发散）
 
