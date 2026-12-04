@@ -3,7 +3,7 @@
   "version": "Rev0.4-p0.2",
   "created": "2026-12-02 02:32:23",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
-  "file_count": 190,
+  "file_count": 191,
   "files": [
     {
       "path": ".gitignore",
@@ -23,7 +23,7 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 11611
+      "bytes": 11513
     },
     {
       "path": "FIXED_PIPELINE.md",
@@ -35,9 +35,9 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 9274,
+      "bytes": 17475,
       "self": true,
-      "bytes_note": "self-referential: size changes when this manifest is written"
+      "bytes_note": "self-referential: this entry records the size written when generated; skipped in blob-size checks"
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -69,19 +69,19 @@
     },
     {
       "path": "config/execution-policy.json",
-      "bytes": 250
+      "bytes": 243
     },
     {
       "path": "config/galgame-defaults.json",
-      "bytes": 929
+      "bytes": 885
     },
     {
       "path": "config/h3-video-rules.json",
-      "bytes": 1543
+      "bytes": 1501
     },
     {
       "path": "config/project-defaults.json",
-      "bytes": 724
+      "bytes": 703
     },
     {
       "path": "config/requirements-asr.txt",
@@ -93,7 +93,7 @@
     },
     {
       "path": "config/shortdrama-defaults.json",
-      "bytes": 909
+      "bytes": 880
     },
     {
       "path": "config/user-input-options.json",
@@ -105,15 +105,15 @@
     },
     {
       "path": "docs/subs.srt",
-      "bytes": 1221
+      "bytes": 1154
     },
     {
       "path": "examples/drama/execution-policy.json",
-      "bytes": 250
+      "bytes": 243
     },
     {
       "path": "examples/drama/image.api.README.txt",
-      "bytes": 145
+      "bytes": 143
     },
     {
       "path": "examples/drama/image.api.json",
@@ -133,7 +133,7 @@
     },
     {
       "path": "examples/drama/video.api.README.txt",
-      "bytes": 145
+      "bytes": 143
     },
     {
       "path": "examples/drama/video.api.json",
@@ -145,7 +145,7 @@
     },
     {
       "path": "examples/dynamic-workflow/workflow-analysis.json",
-      "bytes": 2277
+      "bytes": 2173
     },
     {
       "path": "examples/galgame/README.md",
@@ -165,19 +165,19 @@
     },
     {
       "path": "examples/image-only/project.example.json",
-      "bytes": 279
+      "bytes": 264
     },
     {
       "path": "examples/image-with-music/README.md",
-      "bytes": 607
+      "bytes": 599
     },
     {
       "path": "examples/image-with-music/cuts_manifest.example.json",
-      "bytes": 1293
+      "bytes": 1224
     },
     {
       "path": "examples/image-with-music/segment-plan.example.json",
-      "bytes": 1272
+      "bytes": 1223
     },
     {
       "path": "examples/motion-transfer/README.md",
@@ -205,15 +205,15 @@
     },
     {
       "path": "examples/multi-reference/reference-map.example.json",
-      "bytes": 1033
+      "bytes": 987
     },
     {
       "path": "galgame_assets.py",
-      "bytes": 12756
+      "bytes": 12475
     },
     {
       "path": "galgame_launcher.py",
-      "bytes": 79401
+      "bytes": 77882
     },
     {
       "path": "h3_launcher.py",
@@ -233,7 +233,7 @@
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
-      "bytes": 7152
+      "bytes": 7045
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -281,15 +281,15 @@
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
-      "bytes": 642539
+      "bytes": 636963
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 63396
+      "bytes": 62088
     },
     {
       "path": "schemas/choreography.schema.json",
-      "bytes": 1030
+      "bytes": 970
     },
     {
       "path": "schemas/galgame-image-workflow-map.schema.json",
@@ -297,31 +297,31 @@
     },
     {
       "path": "schemas/galgame-project.schema.json",
-      "bytes": 6515
+      "bytes": 6225
     },
     {
       "path": "schemas/h3-segments.schema.json",
-      "bytes": 1039
+      "bytes": 977
     },
     {
       "path": "schemas/music-analysis.schema.json",
-      "bytes": 1133
+      "bytes": 1061
     },
     {
       "path": "schemas/project.schema.json",
-      "bytes": 8911
+      "bytes": 8519
     },
     {
       "path": "schemas/reference-map.schema.json",
-      "bytes": 2812
+      "bytes": 2696
     },
     {
       "path": "schemas/segment-plan.schema.json",
-      "bytes": 910
+      "bytes": 857
     },
     {
       "path": "schemas/workflow-analysis.schema.json",
-      "bytes": 9714
+      "bytes": 9154
     },
     {
       "path": "skills/cf-workflow-analyzer/SKILL.md",
@@ -353,11 +353,11 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 4127
+      "bytes": 4065
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 5507
+      "bytes": 5438
     },
     {
       "path": "skills/galgame-director/SKILL.md",
@@ -369,15 +369,15 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 4559
+      "bytes": 4472
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 7000
+      "bytes": 6889
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 3215
+      "bytes": 3183
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -385,7 +385,7 @@
     },
     {
       "path": "skills/novel-to-assets/SKILL.md",
-      "bytes": 3949
+      "bytes": 3920
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
@@ -425,7 +425,7 @@
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
-      "bytes": 2029
+      "bytes": 2008
     },
     {
       "path": "start_macos.command",
@@ -452,36 +452,40 @@
       "bytes": 4839
     },
     {
+      "path": "templates/一键启动.bat",
+      "bytes": 155
+    },
+    {
       "path": "tests/test_galgame_assets.py",
       "bytes": 3225
     },
     {
       "path": "tests/test_galgame_launcher.py",
-      "bytes": 13447
+      "bytes": 13160
     },
     {
       "path": "tests/test_validate_prompts_audio.py",
-      "bytes": 3705
+      "bytes": 3612
     },
     {
       "path": "tools/audio-lyric-splitter/SKILL.md",
-      "bytes": 6811
+      "bytes": 6718
     },
     {
       "path": "tools/audio-lyric-splitter/references/troubleshooting.md",
-      "bytes": 10404
+      "bytes": 10268
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/analyze_audio.py",
-      "bytes": 6507
+      "bytes": 6354
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
-      "bytes": 16729
+      "bytes": 16370
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/transcribe_lyrics.py",
-      "bytes": 6915
+      "bytes": 6762
     },
     {
       "path": "tools/intro-video-vf/audio/cache/031dc379cd449e99.mp3",
@@ -593,7 +597,7 @@
     },
     {
       "path": "tools/intro-video-vf/audio/vo_timeline.json",
-      "bytes": 1941
+      "bytes": 1836
     },
     {
       "path": "tools/intro-video-vf/brief.md",
@@ -601,31 +605,31 @@
     },
     {
       "path": "tools/intro-video-vf/build_pages.py",
-      "bytes": 21487
+      "bytes": 21247
     },
     {
       "path": "tools/intro-video-vf/fx/fx-lib.js",
-      "bytes": 10521
+      "bytes": 10309
     },
     {
       "path": "tools/intro-video-vf/fx/vf.js",
-      "bytes": 17010
+      "bytes": 16657
     },
     {
       "path": "tools/intro-video-vf/index-a.html",
-      "bytes": 13282
+      "bytes": 13127
     },
     {
       "path": "tools/intro-video-vf/index-b.html",
-      "bytes": 9837
+      "bytes": 9705
     },
     {
       "path": "tools/intro-video-vf/index-c.html",
-      "bytes": 10634
+      "bytes": 10495
     },
     {
       "path": "tools/intro-video-vf/index.html",
-      "bytes": 10634
+      "bytes": 10495
     },
     {
       "path": "tools/intro-video-vf/narration.txt",
@@ -637,7 +641,7 @@
     },
     {
       "path": "tools/intro-video-vf/out/subs.srt",
-      "bytes": 1221
+      "bytes": 1154
     },
     {
       "path": "tools/intro-video-vf/qa/audio_bed.json-spectrum.png",
@@ -673,7 +677,7 @@
     },
     {
       "path": "tools/intro-video-vf/qa/final-info.txt",
-      "bytes": 176
+      "bytes": 172
     },
     {
       "path": "tools/intro-video-vf/qa/final-sheet.png",
@@ -741,7 +745,7 @@
     },
     {
       "path": "tools/intro-video-vf/qa/golden/manifest.json",
-      "bytes": 2025
+      "bytes": 1945
     },
     {
       "path": "tools/intro-video-vf/qa/plan-a.png",
@@ -765,7 +769,7 @@
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
-      "bytes": 11664
+      "bytes": 11410
     }
   ]
 }
