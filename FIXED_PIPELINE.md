@@ -41,7 +41,8 @@
 
 ## P5 启动（唯一授权点）
 
-- **用户双击入口 = 任务根目录的 `一键启动.bat`**（模板见 `PROJECT_SCAFFOLD.md §4`）；agent 代跑时执行与之等价的命令，行为一致：清代理 → 用 `cf-server-bootstrap.md` 三段式的纯 serve 模式（`main.py --disable-auto-launch`，不弹 UI）拉起 → 跑 `run_all.py --silent`。输出照模板原样：`ComfyUI pid=...` → `SERVER READY after ~Ns` → Runner 实时进度 → `runner exit=N`，禁止自创其他播报格式。
+- **用户双击入口 = 任务根目录的 `一键启动.bat`**（模板见 `PROJECT_SCAFFOLD.md §4`）；agent 代跑时执行等价命令，行为一致：清代理 → 用 `cf-server-bootstrap.md` 三段式的纯 serve 模式（`main.py --disable-auto-launch`，不弹 UI）拉起 → 跑 `run_all.py`。输出照模板原样：`ComfyUI pid=...` → `SERVER READY after ~Ns` → Runner 实时进度 → `runner exit=N`，禁止自创其他播报格式。
+- **`--silent` 只给 agent 代跑用**（静默 = 无交互，AI 专用）：用户双击的脚本禁止带 `--silent`，走正常交互模式（显式 `--base-url` 已消除服务发现的交互等待，不会卡住）。
 - agent 会话内代跑时**服务 + Runner 放进同一个后台任务托管**（教训：孤立的 DETACHED 服务进程会被会话中断连带杀掉；用户自己双击的 bat 不受此限）。
 - 全程清掉 `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/all_proxy`（本机代理指向不通地址，污染 Runner 网络请求）。
 - **禁止自造启动脚本**（教训：`_boot_server.py` 事件）；启动参数以 `cf-server-bootstrap.md` 与一键启动模板为唯一来源。用户入口 = 双击 `一键启动.bat`：服务用 `-NoNewWindow` 绑定窗口，关窗/Ctrl+C 全停，不设单独停止脚本；agent 代跑才需要同任务托管（孤立的 DETACHED 服务会被会话中断连带杀掉）。
