@@ -42,7 +42,9 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 ### 5. 定制产物
 - `workflow_first.api.json`：首段（图+音频）。
 - `workflow_cont.api.json`：续接（含 video_ref 槽）；`VHS_LoadVideo` 设 `format=None`、`force_rate=0`（默认 `AnimateDiff` 是隐患）。
+- **开关组件——以任务输入为准，底模状态只是快照**：底模里的 bypass（mode 4）与启用状态是上次导出的快照，不是定制决策。每条链路是否启用由本次任务要传什么决定：任务声明的每项输入（音频、图片、视频、参考）其**加载与消费链路必须启用并接入最终产物**——音频要出现在成片音轨（LoadAudio → CreateVideo/SaveVideo 的 audio 输入），而不只是作为 H3 参考喂给采样节点；任务不用的链路才关闭。导出后逐项核对：project.json 声明的每个 `audio_file`/`ref_files`/`video_ref` 都能沿连线走到成片输出节点。
 - **关闭组件**：API 版直接删节点并补连线；UI 版改节点 mode（4=bypass / 2=mute）或删连线后重新导出。关闭 bool 组前先问用户（特效类）或按分类规则处理（加速类保留）。
+- **成片输出统一 SaveVideo**：工作流末端用 `SaveVideo`（`videos` 键），Runner 只接受该键；`VHS_VideoCombine` 的 `gifs` 键不被接受，也不存在产物类型开关。
 - 每段不同 API 的挂载方式见 `per-segment-api.md`（`scenes[].video_workflow` / `video_map`）。
 
 ### 6. 校验与确认
