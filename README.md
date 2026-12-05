@@ -32,7 +32,7 @@
 
 ## 它不做什么
 
-- **不出分镜**：无镜号、宫格、关键帧。短剧只做角色/场景/道具图 + 剧情节段，舞蹈只做音乐分析/动作链/运镜/段计划/逐段提示词。
+- **不出图像分镜**：无宫格、关键帧图、视觉分镜图。短剧在角色/场景/道具图与剧情节段之后，必须先出**文字版导演镜头设计**（`task/director_plan.json`：戏剧场景 / 镜头 / 生成任务三层分开，一镜一 Job，由 `skills/drama-director` 用可检索的导演决策规则完成），再写提示词；舞蹈只做音乐分析/动作链/运镜/段计划/逐段提示词。
 - **不实现执行引擎**：所有推理都交给本机 ComfyUI 的 HTTP API；Galgame 启动器只提交 API 工作流并下载产物，不解析/执行 ComfyUI 图。
 - **不硬编码节点 ID**：所有节点号来自当次工作流映射，换工作流要重新分析。
 - **不扫局域网**：只探测本机与明确配置的服务地址。
@@ -45,7 +45,7 @@
 | 模式 | 你提供 | 产出 | 入口 |
 |---|---|---|---|
 | **舞蹈 MV**（dance） | 图片 + 音乐/歌词 + 自己的 ComfyUI 工作流 | 音乐分析 → 动作链/运镜 → 分段视频 → 合成 MV | `runner/run_all.py` |
-| **短剧视频**（drama） | 小说/故事文本 + 工作流 | 角色/场景/道具图 → 剧情节段视频 → 合成 | `runner/run_all.py` |
+| **短剧视频**（drama） | 小说/故事文本 + 工作流 | 角色/场景/道具图 → 剧情节段 → 导演镜头设计（一镜一 Job）→ 逐段视频 → 合成 | `runner/run_all.py` |
 | **动作迁移**（motion_transfer） | 参考视频 + 角色/场景参考图 + Ref2VA 工作流 | 反推源片编舞 → ≤15s 分段定制提示词 → 换角色复刻 | `runner/run_all.py` |
 | **Galgame 视觉小说**（galgame） | 小说/剧本（ComfyUI 生图工作流可选） | 可点击推进、带分支与存档的互动阅读游戏 | `galgame_launcher.py` |
 
@@ -256,14 +256,15 @@ H3-AutoVideo-Skillpack/
 ├── h3_launcher.py                # 桌面启动器（GUI，纯标准库）
 ├── start_windows.bat             # Windows 双击启动
 ├── start_macos.command           # macOS 双击启动
-├── config/                       # 默认配置与依赖清单（含 galgame-defaults.json）
-├── schemas/                      # JSON Schema 契约（含 galgame 两个）
+├── config/                       # 默认配置与依赖清单（含 galgame-defaults.json、shortdrama-defaults.json）
+├── dance-quality-system/         # 舞蹈编排与质量评价体系（独立设计稿 v0.1，未接入现有路线）
+├── schemas/                      # JSON Schema 契约（含 galgame 两个、director-plan）
 ├── examples/                     # drama / galgame / motion-transfer / image-only / ...
-├── references/                   # 舞蹈、运镜、音乐证据、连续性、质量门等知识库
+├── references/                   # 舞蹈、运镜、音乐证据、连续性、质量门、拉片规则等知识库
 ├── runner/run_all.py             # 视频流水线唯一脚本（内置 UI→API 转换与服务发现）
-├── skills/                       # AI 子技能（含 galgame-director / galgame-runtime）
-├── tests/                        # 自动化测试（Galgame 启动器 8 项）
-└── tools/                        # workflow-tools、audio-lyric-splitter
+├── skills/                       # AI 子技能（含 galgame-director / galgame-runtime / drama-director）
+├── tests/                        # 自动化测试（Galgame、Runner UI→API、提示词校验、drama-director）
+└── tools/                        # workflow-tools、audio-lyric-splitter、提示词与导演计划校验、规则索引生成
 ```
 
 ## 文档索引
@@ -276,6 +277,8 @@ H3-AutoVideo-Skillpack/
 | [GALGAME_MODE.md](GALGAME_MODE.md) | Galgame 视觉小说模式：剧情数据、存档、后台预生成与模拟图片测试 |
 | [docs/intro.mp4](docs/intro.mp4) | 项目介绍视频（47s · 晓辰中文配音 + 烧录字幕；由 [tools/intro-video-vf](tools/intro-video-vf/) 用 video-forge 渲染，`docs/subs.srt` 为字幕文件） |
 | [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) | 用户输入预检与选项生成规则 |
+| [skills/drama-director/SKILL.md](skills/drama-director/SKILL.md) | **短剧导演决策层**：剧本分析与镜头生成之间的摄影与剪辑规划（Scene / Shot / Job、镜头预算五问、导演评审 10 项）；短剧路线必读 |
+| [dance-quality-system/README.md](dance-quality-system/README.md) | 舞蹈编排与质量评价体系（独立设计稿 v0.1，未接入现有路线）：六个可追溯的组件目录、合规门禁、100 分制评分 |
 | [skills/python-script-generator/references/cf-server-bootstrap.md](skills/python-script-generator/references/cf-server-bootstrap.md) | **ComfyUI 服务生命周期**：三段式发现、未启动自动纯 server 拉起、停止接口；执行/停止任务前必读 |
 | [skills/python-script-generator/references/per-segment-api.md](skills/python-script-generator/references/per-segment-api.md) | **每段不同 API**：段级 `video_workflow`/`video_map`、bool 开关意图识别、LoRA 加速/特效分类与关闭规则；多段项目必读 |
 | [config/user-input-options.json](config/user-input-options.json) | 静态选项表 |

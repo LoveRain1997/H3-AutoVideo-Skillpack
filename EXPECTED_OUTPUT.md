@@ -5,27 +5,27 @@
 
 ## 职责边界：脚本是 AI 生成的产物模板（强制，2026-12-02 实战定案）
 
-用户把**素材和工作流都发给 AI**（对话里），由 AI 分析后生成**针对本任务的定制脚本**。脚本是一次性产物，不是通用工具。**严禁让脚本承担本该 AI 在生成时做掉的事**——这就是「不要妄想用脚本搞定一切」。
+用户把**素材和工作流都发给 AI**（对话里），由 AI 分析后生成**针对本任务的构建配置**（`task/build-config.json`）。配置才是一次性产物；脚本是从模板原样复制的，不是通用工具，也不由 AI 现写。**严禁让脚本承担本该 AI 在生成时做掉的事**——这就是「不要妄想用脚本搞定一切」。
 
 | 该谁做 | 正确做法 | 反模式（本次踩过，禁止） |
 |---|---|---|
 | AI 读用户发来的工作流（可为 UI 格式） | AI 用 `tools/workflow-tools/ui_to_api.py` 转换，**再做两道校验**：① `/object_info` 校验所有 COMBO 值合法（widget 顺序错位实测把 `tiny_vae` 取成 `8`、`ref_image_size` 取成空串 → HTTP 400 `value_not_in_list`）；② 检查产物里是否存在指向**已被省略节点**的引用（典型：`GetNode`/`SetNode` 全局虚拟节点——某些网络下载的 UI 工作流里 `ref_videos.ref_video_0` 指向虚拟节点、转换后该节点消失导致视频参考断链）。任一不通过就阻断并让用户换干净导出，禁止静默交付；通过后把 API 图作为**产物**存进任务目录（如 `workflow.api.json`），脚本顶部常量引用它 | 脚本运行时列目录让用户选工作流、加 `--workflow` 参数、弹「请先上传工作流 API」提醒、脚本内嵌 UI→API 转换器；转换后不校验就当产物 |
-| AI 分析工作流并写映射 | 生成脚本时按 `class_type` 定位节点，写进脚本常量/映射 | 脚本运行时让用户填节点 ID、选比例候选清单当通用选项 |
-| AI 写死本次任务的输入 | 提示词 md、参考图、音频切片路径、段数由 AI 生成时写进脚本 | 运行时扫描/猜测素材路径、把一次性参数全都做成命令行通用开关 |
+| AI 分析工作流并写映射 | 生成脚本时按 `class_type` 定位节点，写进 `task/build-config.json` 的映射 | 脚本运行时让用户填节点 ID、选比例候选清单当通用选项 |
+| AI 写死本次任务的输入 | 提示词 md、参考图、音频切片路径、段数由 AI 写进 `task/build-config.json` | 运行时扫描/猜测素材路径、把一次性参数全都做成命令行通用开关 |
 | 提醒用户上传 API | **在 AI 向导层做**（`USER_INPUT_GUIDE.md §0.5`，对话里提醒 Export (API)） | 在脚本启动时打印上传教程——脚本是产物，用户不会再对它「上传」什么 |
 
-**生成脚本的正确形态**：单文件、顶部常量指向 AI 产出的 API 工作流文件与提示词 md；交互只保留「本次执行的运行选项」（起始段、段间休息、完成后关机、比例/MP 确认）——这些是用户每次执行时真正要决定的，不是 AI 生成时能定的。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。
+**生成脚本的正确形态**：AI 不现写脚本，只写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的只有两件事：跑哪份工程文件（试片变体用 `--config` 指定）与是否静默（`--silent`，仅 agent 代跑）。统一包的 Runner 没有起始段、段间休息、完成后关机、比例确认这类运行选项交互，那是旧舞蹈包脚本的行为，不要等它询问。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。
 
 **生成脚本必须实现的两条工程底线（2026-12-03 实战定案）**：
 
-1. **`--silent` 静默模式**：AI 直接启动脚本（`python run_h3_mv.py --silent` 或 `start.bat --silent`）时必须跳过**全部**交互（比例/MP、起始段、休息、关机），用默认值 + 自动续传；不能卡在 `input()`（AI 侧无 TTY）。判据统一为 `interactive = not (silent or no_interactive) and sys.stdin.isatty()`，作用于服务发现 / 输出确认 / 运行选项三处。bat 入口用 `%*` 透传参数。
-2. **以产物文件为续传判据**：判断是否跳过某段，看 `segments/<id>.mp4` 是否存在且 >1KB，**不要只看状态文件的 status**——状态文件丢失/损坏时仍要能续传，不重复提交烧显存。配置指纹变化但产物仍在时只提示、仍跳过（要重跑就删该段文件或 `--seg` 指定）。合成前确保 `output/` 目录存在，ffmpeg 报错用 `(r.stderr or '')` 容错。
+1. **`--silent` 静默模式**：AI 代跑时用 `--silent`（等价 `--no-interactive`），不询问任何东西，直接失败或按默认值续传，不能卡在 `input()`（AI 侧无 TTY）。统一包 Runner 里唯一的交互是服务发现失败或发现多个服务时询问地址，判据是 `interactive = not (silent or no_interactive) and sys.stdin.isatty()`。启动入口把参数原样透传：bat 用 `%*`，ps1 用 `$args`，所以 `一键启动.bat --silent`、`一键启动.bat --config <工程文件>` 都成立；用户双击不带参数，走交互模式。
+2. **以产物文件为续传判据**：判断是否跳过某段，看 `segments/<id>.mp4` 是否存在且 >1KB，**不要只看状态文件的 status**——状态文件丢失/损坏时仍要能续传，不重复提交烧显存。配置指纹变化但产物仍在时只提示、仍跳过（要重跑就删该段文件；统一包 Runner 没有 `--seg`，只跑某几段用 `--config` 指定一份只含这些段的工程文件）。合成前确保 `output/` 目录存在，ffmpeg 报错用 `(r.stderr or '')` 容错。
 
 > 判断准则：一件事若只取决于**这次的素材/工作流**（路径、映射、段数、提示词）→ AI 生成时定；若取决于**每次执行的环境/策略**（CF 地址、从哪段续、是否关机、散热间隔）→ 运行时定。
 
 ## 意图路由产物
 
-AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频意图写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径只产角色/场景/道具与剧情节段，**绝不分镜**；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词；**motion_transfer 路径先反推视频（五通道取证+复述确认门）再写每段定制 H3，动作/时间/不对称结尾全部忠于源片，≤15s 分段**。显式 mode 不被素材中的音乐覆盖。
+AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频意图写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径产角色/场景/道具、剧情节段与**文字版导演镜头设计**（`task/director_plan.json`：戏剧场景 / 镜头 / 生成任务三层，一镜一 Job；不出图像分镜）；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词；**motion_transfer 路径先反推视频（五通道取证+复述确认门）再写每段定制 H3，动作/时间/不对称结尾全部忠于源片，≤15s 分段**。显式 mode 不被素材中的音乐覆盖。
 
 **Galgame 意图是独立产物链**：不写 `project.json`、不调 `run_all.py`、不出视频分段。产物为 `galgame.json`（故事节点/分支/flags/资产）+ `galgame_launcher.py`（零依赖本地服务）+ 可选 `workflows/image_map.json`。默认最小体验：下一步、分支、route flags、3 存档槽、自动存档；图片走 ComfyUI 后台按进度预生成，缺图占位不阻塞阅读。**UI 测试用 `--mock-images`**：标准库手写占位 PNG，无需 ComfyUI 即可显示背景/立绘并跑通全流程，菜单标注模拟模式，占位图不是交付美术。详情见 `GALGAME_MODE.md`。
 
@@ -39,9 +39,9 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 | 意图判断 + 工作流检查 | `project.json.mode`、`features`、`capabilities`、`task/workflow_validation.json`、`workflow-capability.md`（输出不可用即停） |
 | 素材分析（图/音乐/可选歌词） | `task/material_analysis.md`；ASR 草稿标「未校对」 |
 | 工作流接口分析 | `project.json` 的 `image_map` / `video_map`（沿连线验证；不确定的留空让脚本报错） |
-| 设计与分段 | `task/segment_plan.json`（dance 带 beats/字位；drama 带 ref_assets；motion_transfer 带源时间范围 + 每段开场/结尾状态） |
+| 设计与分段 | `task/segment_plan.json`（dance 带 beats/字位；motion_transfer 带源时间范围 + 每段开场/结尾状态）；drama 另有 `task/director_plan.json`（戏剧场景/镜头/Job 三层，一镜一 Job，导演评审 10 项；`tools/validate_drama_plan.py` 硬校验） |
 | 反推取证（motion_transfer） | `task/video_forensics.json`（能力门控/元数据/音轨）、`task/choreography_breakdown.json`（因果事件链 +  performers 独立记录）、事实三态表 + 缺口表、复述确认记录；未确认不得编译提示词 |
-| 提示词与执行 | `prompts/segNN.md`（同内容写入 project.json.scenes[].prompt）（写入 `scenes[].prompt`）、唯一 `run_all.py` |
+| 提示词与执行 | `prompts/segNN.md`（同内容写入 project.json.scenes[].prompt）（写入 `scenes[].prompt`）、唯一 `run_all.py`；drama 的每个 Job 只含一个镜头，正文不写 `[Shot 2+]` |
 | 环境准备 + 服务发现 + 执行验收 | `segments/Sxx.mp4`、`.run_state.json`、可选 `output/merged.mp4` |
 
 ## 输出分级

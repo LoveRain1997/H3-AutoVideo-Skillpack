@@ -27,7 +27,7 @@
 
 ### 5. `--silent` 用在用户双击脚本上
 - **现象**：静默是 AI 专用模式，误用到用户入口导致无交互反馈。
-- **对策**：模板脚本用 `python run_all.py --base-url $base`（无 `--silent`）；显式 `--base-url` 已消除服务发现的交互等待，不会卡住。`--silent` 仅 agent 代跑时用。见 `FIXED_PIPELINE.md P5`。
+- **对策**：模板脚本用 `python run_all.py --base-url $base`（无 `--silent`）；显式 `--base-url` 已消除服务发现的交互等待，不会卡住。`--silent` 仅 agent 代跑时用。见 `FIXED_PIPELINE.md P5`。模板入口现已把参数原样透传给 Runner（bat 的 `%*` 到 ps1 的 `$args`），所以 `一键启动.bat --config <工程文件>` 可直接跑试片变体；双击不带参数就是全量运行。
 
 ## 二、模型加载类
 
@@ -35,6 +35,7 @@
 - **现象**：UNET/CLIP/VAE 全部报 `not in []` 或 `not in ['pixel_space']`，Runner 立即中止。
 - **根因**：全局 `extra_model_paths.yaml` 指向 `D:/ComfyExe/workbench/models`（该目录后来被清空），模型实际在 `E:/Users/Administrator/Documents/ComfyUI/models`。之前能跑是因为旧目录当时有模型。
 - **对策**：任务内自带 `extra_model_paths.yaml`（模板提供，按本机实际目录改 `base_path`），启动加 `--extra-model-paths-config <任务内yaml>`，**禁止依赖全局配置**。启动后可查 `/object_info/VAELoader` 等确认目标模型在列表里。见 `PROJECT_SCAFFOLD.md §4`。
+- 同类教训（2026-12-05）：模板的 `extra_model_paths.yaml` 缺 `vae_approx` 映射，预览节点 `ModelPreviewOverrideKJ` 的 `tiny_vae` 只能选 `none`（h3_dance_duo_v3 当时就是这样绕的）。模板已补该行；映射要覆盖工作流用到的每一类模型目录。
 
 ## 三、Runner 状态机类
 
@@ -57,8 +58,14 @@
 - H3 BODY 正文 CJK（`<d>...</d>` 歌词标签豁免）→ 正文必须纯英文
 - `<Picture N>` 引用超出 `ref_files` 槽数 → 图槽错位
 - 缺 `<Audio 1>` 绑定 → 无音频权威
+- `DRAMA-PLAN-MISSING` / `DRAMA-MULTI-SHOT`（仅 `mode=drama`）→ 没有通过校验的 `task/director_plan.json` 就写最终提示词，或一个 Job 里塞了 `[Shot 2+]`（`tools/validate_drama_plan.py` 另查时长、容量、交接、评审与规则编号）
 
 仍需在创作阶段做对（校验器查不出的语义项）：异步加入点写成动作事件而非备注、跨段拥抱/收势给足时间窗、剪影只留轮廓+头饰+图1定义特征且服装全消。详见 `skills/video-reverse/SKILL.md §4C` 与 `DANCE_PROMPT_COMPLIANCE_AUDIT.md`。
+
+### 短剧片段看起来很赶、没有电影感
+- **现象**：≤15s 的一段里挤了五六个镜头和好几件剧情，每个镜头刚起就被切走；或者每段都被写成一个小高潮。
+- **根因**：跳过了导演规划——资产和剧情节段出来就直接写 H3，「一句台词一个镜头、一个动作一个镜头」，镜头数跟着剧本字数走而不是跟着戏剧事件走；停顿被当成「没内容」。
+- **对策**：`mode=drama` 必须先走 `skills/drama-director/SKILL.md`（SD1–SD6）产出 `task/director_plan.json`：先定这场戏怎么拍（片型、调度），再定要几个镜头（每个镜头答得出「删掉它会失去什么」），最后才排 Job。一个 Job 只承载一个真实镜头；15 秒是生成容量不是剪辑指标，装不下就在戏剧节点拆段或把次要信息推迟到下一段，不加速、不缩短镜头、不加切点。没有计划时 `tools/validate_prompts.py` 直接报 `DRAMA-PLAN-MISSING`。
 
 ### 换装图没实际看图 → 变装失败（2026-12-04 实锤）
 - **现象**：用户要求"图1 猫耳刻晴 → 图2 换装"，成片里刻晴全程旧服装，甘雨却换装成功。
@@ -71,3 +78,16 @@
 - 信息优先级：**问用户 > 查本包文档 > 翻历史会话**。为找服务启动命令翻数百行 jsonl 全是无用功——命令早已固化在 `cf-server-bootstrap.md`。
 - 启动参数唯一来源：`cf-server-bootstrap.md` + `templates/start_gen.ps1`，禁止自造 `_boot_server.py` 之类一次性脚本。
 - 已确认产物不重复校验；改动只落在本任务范围，不碰其他 agent 的文件。
+
+## 六、构建脚本类
+
+### 每个 AI 现写的 `task/build.py` 都要靠读 Runner 源码才能写对（2026-12-05 定案）
+- **现象**：构建脚本每个任务重写一遍；`assets` 非空会触发生图、单槽映射写法、秒与帧的换算、能力清单取值这些契约全靠读 `run_all.py` 才确认；仓库里没有样例，它的职责在六处文档里说法不一；一次手写的五万字符计划漏了花括号，直到 13 段提示词全写完跑构建才发现。
+- **根因**：构建脚本和启动脚本早先一样，处在「AI 每次现写」的位置。
+- **对策**：`task/build.py` 改为模板（`templates/build.py` 原样复制，禁止手改），AI 只写 `task/build-config.json`；契约见 `skills/python-script-generator/references/build-config.md`，三种模式各有一份示例。模板把 Runner 预检提前到构建期，末尾调用校验器。实测：一个 13 段短剧与一个 11 段舞蹈（首段加续接）任务的 `project.json` 均已用「模板加配置」逐键复现。
+- **规则取值要核对，不要凭措辞推测**：舞蹈示例配置最初把变装后的服装属性写成 `revealing`（设计稿里的词），真实值是 `reveal`，规则一条都不命中，构建报「引用了三张图却一张都没分配」。表达「除某值之外」用 `not_equals`。
+
+### 只想跑某一段试片，却不知道怎么做
+- **现象**：以为启动后会询问起始段，等不到；或者建议「跑一段后关窗」。
+- **根因**：统一包 Runner 没有起始段参数和运行选项交互（那是旧舞蹈包脚本的行为），文档照旧习惯写着。
+- **对策**：在构建配置里用 `variants` 声明只含目标段的工程文件，启动时 `一键启动.bat --config project_<name>.json`。入口现已透传参数（bat 的 `%*` 到 ps1 的 `$args`）。
