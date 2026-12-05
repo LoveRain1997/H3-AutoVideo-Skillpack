@@ -2,6 +2,8 @@
 
 This reference is primarily for video reverse-engineering or when a supplied visual sample must be classified. Do not treat it as a mandatory style for every forward-created dance video.
 
+Forward-design use: `skills/drama-director/SKILL.md` reuses exactly these three types (plus a `dialogue` grammar for shot/reverse-shot scenes) when it decides how a short-drama scene should be shot. The definitions below are the single source — do not redefine A/B/C elsewhere.
+
 ## Type A — Continuous take
 
 Evidence: one continuous camera setup; composition changes smoothly through camera movement or performer movement; no true edit reset.

@@ -1,12 +1,12 @@
 ---
 name: h3-multimodal-prompt
-description: Compile an approved dance/camera/reference/audio plan into a complete H3 prompt in the correct official generation mode (T2VA/I2VA/Ref2VA). Use as the final prompt-writing step, after the DANCE_PROMPT_COMPLIANCE_AUDIT gate.
+description: Compile an approved dance or drama plan (camera/reference/audio, or the drama director plan) into a complete H3 prompt in the correct official generation mode (T2VA/I2VA/Ref2VA). Use as the final prompt-writing step - after the DANCE_PROMPT_COMPLIANCE_AUDIT gate for dance, after the director-plan review for drama.
 ---
 
 # Skill: H3 Multimodal Dance Prompt Assembly
 
 ## Goal
-Compile the approved dance, camera, reference and audio plan into a complete H3 prompt using the correct official video-generation mode.
+Compile the approved dance, camera, reference and audio plan — or, for `mode=drama`, one Job of the approved director plan — into a complete H3 prompt using the correct official video-generation mode.
 
 ## 1. Select the mode
 
@@ -109,3 +109,21 @@ Do not say `fully_copy` if audio is only a timing guide.
 ## 8. Prompt language
 
 H3 prompt body is English by default. The user's language is used for analysis and the Chinese production document. Original lyrics/dialogue keep their original wording inside `<d>` only when requested. Do not put Chinese planning IDs, explanatory notes or unexpanded abbreviations into the H3 prompt body.
+
+## 9. Drama Job (mode=drama)
+
+A drama prompt is compiled from `task/director_plan.json` after its 10-item director review passed (`skills/drama-director/SKILL.md`).
+
+- Compile **one Job at a time**, and a Job holds **one real Shot**: the body describes a single camera setup and never contains `[Shot 2]` or later. Cuts live in the assembly layer.
+- Open with the Job's `handoff_in` as the visible starting state (character position, gaze, camera position) unless it is the first Job of a scene; close with the exact `handoff_out`.
+- Write blocking as visible positions and distances. The meaning of a movement stays in the plan; do not explain it in the prompt.
+- State one primary camera behaviour with its physical start, path, trigger (the character action that starts it) and end framing — or `the camera is absolutely locked off`. Never stack push, orbit, truck and pull inside one Job.
+- An intentional axis cross happens between Jobs: place the next Job's camera on the other side of the axis and state the flipped screen direction with its motive (`intentional, not an error`).
+- No rule text, decision-card names or `DR-*` ids in the body; no numeric angles; no "cinematic" / "professional camera work" as instructions — realise them through blocking and camera position.
+- A shot longer than the generation limit is split at a dramatic node into consecutive Jobs that share one shot id; the later Job repeats the earlier `handoff_out` as its opening state.
+
+## 10. Speaker IDs and ambiguous user constraints
+
+- **Speaker IDs are per Job.** `(S1)` is the first voice that actually sounds inside that Job's own timeline; IDs do not carry across Jobs. In a 13-Job drama the same character may be `(S1)` in S01 and `(S2)` in S05. Do not renumber to keep one character's ID "stable across the film", and state the convention in the delivery notes so the reader is not surprised.
+- **A voice from behind a subjective camera**: `the man whose eyes the camera is (S1) says, off-screen, <d>...</d>`. The speaker gets no `<Subject N>` unless a reference asset defines him.
+- **Ambiguous constraints are settled at the confirmation gate, not by default.** When a user constraint can be read more than one way (`the man does not appear`: may his hands enter a first-person frame?), write the reading you used into the plan and list it as an explicit question in the confirmation summary.

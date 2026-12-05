@@ -6,9 +6,17 @@ DANCE_PROMPT_COMPLIANCE_AUDIT.md into code that FAILS THE BUILD.
 Run automatically from task/build.py; exit code != 0 means the project is
 not shippable. Do not weaken these checks to silence a failure - fix the
 prompt instead.
+
+mode=drama adds a gate (skills/drama-director): the project must carry an
+approved director plan (task/director_plan.json next to project.json, or
+--director-plan PATH) and every Job must hold one real Shot.
+
+Usage:
+  python tools/validate_prompts.py [project.json ...] [--director-plan PATH]
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import sys
@@ -37,11 +45,48 @@ HARD_BANS = [
 # Picture slots must be defined whenever referenced, and must not be
 # referenced in a segment whose reference-map says that slot holds another image.
 PIC_REF = re.compile(r"<Picture\s*(\d+)>", re.I)
+SHOT_REF = re.compile(r"\[Shot\s*(\d+)\]", re.I)
 CJK = re.compile(r"[\u4e00-\u9fff]")
 H3_MARKER = "## H3 BODY"
 
 
-def validate(path: Path) -> list[str]:
+def _h3_body(prompt: str) -> str:
+    return prompt.split(H3_MARKER, 1)[1] if H3_MARKER in prompt else prompt
+
+
+def _drama_gate(project_path: Path, data: dict, director_plan: Path | None) -> list[str]:
+    """A drama project is only shippable with an approved director plan and one Shot per Job."""
+    errs: list[str] = []
+    for sc in data.get("scenes") or []:
+        sid = sc.get("id", "?")
+        declared = int(sc.get("shots") or 1)
+        used = [int(n) for n in SHOT_REF.findall(_h3_body(sc.get("prompt", "") or ""))]
+        if used and max(used) > declared:
+            errs.append(
+                f"{sid}: DRAMA-MULTI-SHOT -> '[Shot {max(used)}]' but the Job declares "
+                f"{declared} shot(s); one Job carries one real Shot - split it, or record "
+                "the fixed-duration exception in task/director_plan.json")
+    plan_path = director_plan
+    if plan_path is None:
+        plan_path = project_path.parent / "task" / "director_plan.json"
+    if not Path(plan_path).exists():
+        errs.append(f"DRAMA-PLAN-MISSING: mode=drama needs {plan_path} "
+                    "(skills/drama-director) before any prompt is final")
+        return errs
+    try:
+        here = Path(__file__).resolve().parent / "validate_drama_plan.py"
+        spec = importlib.util.spec_from_file_location("validate_drama_plan", here)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        plan_errs, _warns = mod.check_plan(Path(plan_path), Path(project_path))
+    except Exception as ex:  # the gate must fail closed, never pass silently
+        errs.append(f"DRAMA-PLAN-CHECK: cannot run the director plan check: {ex}")
+    else:
+        errs.extend(plan_errs)
+    return errs
+
+
+def validate(path: Path, director_plan: Path | None = None) -> list[str]:
     errs: list[str] = []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -89,17 +134,29 @@ def validate(path: Path) -> list[str]:
         if has_audio and "<Audio 1>" not in body:
             errs.append(f"{sid}: segment has audio_file but no <Audio 1> binding in H3 BODY")
 
+    if (data.get("mode") or "") == "drama":
+        errs.extend(_drama_gate(path, data, director_plan))
+
     return errs
 
 
 def main() -> int:
-    targets = [Path(a) for a in sys.argv[1:]] or [Path("project.json")]
+    argv = sys.argv[1:]
+    director_plan: Path | None = None
+    if "--director-plan" in argv:
+        i = argv.index("--director-plan")
+        if i + 1 >= len(argv):
+            print("--director-plan needs a path")
+            return 2
+        director_plan = Path(argv[i + 1])
+        del argv[i:i + 2]
+    targets = [Path(a) for a in argv] or [Path("project.json")]
     all_errs: list[str] = []
     for p in targets:
         if not p.exists():
             all_errs.append(f"missing file: {p}")
             continue
-        all_errs.extend(validate(p))
+        all_errs.extend(validate(p, director_plan))
     if all_errs:
         print("PROMPT VALIDATION FAILED")
         for e in all_errs:

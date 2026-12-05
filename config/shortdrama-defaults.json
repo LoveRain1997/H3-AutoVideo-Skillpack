@@ -11,20 +11,55 @@
  },
  "merged_file": "output/merged.mp4",
  "rules": {
-  "no_storyboard": true,
+  "no_image_storyboard": true,
+  "require_director_plan": true,
+  "one_shot_per_job": true,
   "assets": [
    "character",
    "scene",
    "prop"
   ],
-  "adaptation": "导演台 novel-script P1-P5（拆爽点/视觉化/合并/分集卡点/台词口语化），产物不分镜",
+  "adaptation": "导演台 novel-script P1-P5（拆爽点/视觉化/合并/分集卡点/台词口语化）；节段只定戏剧内容，镜头设计交给 skills/drama-director",
   "workflows": "用户提供 API 格式；界面格式由 run_all.py 内嵌转换器自动纠正",
   "honest_failure": [
    "映射节点不存在",
    "CF node_errors",
    "完成但 outputs 空",
    "缺资产图",
-   "缺 ffmpeg"
+   "缺 ffmpeg",
+   "缺 task/director_plan.json 或导演评审未全过"
+  ]
+ },
+ "director": {
+  "_note": "默认预算，不是死规则：是「一个戏剧场景」的默认容量；偏离时在计划里写 budget_note。台词语速为含气口的估算值，有成片配音时以实际时长为准。",
+  "max_job_seconds": 15,
+  "scene_seconds": 15,
+  "events_per_scene": 1,
+  "turns_per_scene": 1,
+  "shots_per_scene": [
+   2,
+   3
+  ],
+  "shot_seconds": [
+   3,
+   6
+  ],
+  "pause_seconds": [
+   1,
+   2
+  ],
+  "dialogue_chars_per_second": 4,
+  "review_items": [
+   "戏剧动机",
+   "摄影机动机",
+   "人物调度",
+   "信息层次",
+   "景别变化",
+   "剪辑语义",
+   "动作连续性",
+   "节奏呼吸",
+   "时间预算",
+   "分段连续性"
   ]
  }
 }
