@@ -49,11 +49,13 @@
 
 ## P5 启动（唯一授权点）
 
-- **用户双击入口 = 任务根目录的 `一键启动.bat`**（模板见 `PROJECT_SCAFFOLD.md §4`）；agent 代跑时执行等价命令，行为一致：清代理 → 用 `cf-server-bootstrap.md` 三段式的纯 serve 模式（`main.py --disable-auto-launch`，不弹 UI）拉起 → 跑 `run_all.py`。输出照模板原样：`ComfyUI pid=...` → `SERVER READY after ~Ns` → Runner 实时进度 → `runner exit=N`，禁止自创其他播报格式。
-- **`--silent` 只给 agent 代跑用**（静默 = 无交互，AI 专用）：用户双击的脚本禁止带 `--silent`，走正常交互模式（显式 `--base-url` 已消除服务发现的交互等待，不会卡住）。启动入口把参数原样透传给 Runner（bat 的 `%*`、ps1 的 `$args`）：`一键启动.bat --config <工程文件>` 跑试片变体；`--silent` 仅供 agent 代跑。统一包 Runner 没有起始段、段间休息、完成后关机这类运行选项询问，不要等它问。
-- agent 会话内代跑时**服务 + Runner 放进同一个后台任务托管**（教训：孤立的 DETACHED 服务进程会被会话中断连带杀掉；用户自己双击的 bat 不受此限）。
-- 全程清掉 `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/all_proxy`（本机代理指向不通地址，污染 Runner 网络请求）。
-- **禁止自造启动脚本**（教训：`_boot_server.py` 事件）；启动参数以 `cf-server-bootstrap.md` 与一键启动模板为唯一来源。用户入口 = 双击 `一键启动.bat`：服务用 `-NoNewWindow` 绑定窗口，关窗/Ctrl+C 全停，不设单独停止脚本；agent 代跑才需要同任务托管（孤立的 DETACHED 服务会被会话中断连带杀掉）。
+启动只有一条路径：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → ComfyUI 服务 + Runner**。用户自己双击它；agent 代跑时执行同一个 bat/ps1（带 `--silent`），不另写等价命令、不手工拼 Popen、不单独拉服务。
+
+任务目录的这两个脚本在 P1 从 `templates/一键启动.bat` 与 `templates/start_gen.ps1` **原样复制**；模板更新时同步覆盖任务副本。模板负责服务发现、venv 选择、`--extra-model-paths-config`、health 轮询与 Runner 调用，脚本内已有的逻辑不在 P5 重做。
+
+启动步骤：清掉 `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/all_proxy`（本机代理污染 Runner 请求）→ 执行 `一键启动.bat`（agent 加 `--silent`；试片加 `--config project_<name>.json`）→ 读模板播报：`ComfyUI pid=...` → `SERVER READY after ~Ns` → Runner 实时进度 → `runner exit=N`。agent 把服务与 Runner 放进同一后台任务托管，让会话中断时一并结束；用户双击时脚本自己管理生命周期。
+
+`--silent` 只用于 agent 代跑，用户双击入口不带它。Runner 没有起始段、段间休息、完成后关机这类运行选项，不要等它询问。
 
 ## P6 监控与中途修复
 
