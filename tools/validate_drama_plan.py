@@ -82,6 +82,21 @@ MAX_EXCEPTION_SHOTS = 3          # only for a fixed-duration workflow
 # Spoken-word budget: CJK counts per character, Latin/script words per second.
 LATIN_WORDS_PER_SECOND = 2.5
 
+# Script-craft signals (decision cards DC-23 / DC-24): soft warnings, never gates.
+# Calibrated on a 62-minute short-drama transcript in which 65% of the runtime had no
+# dialogue (22 wordless stretches over 30s) and 38% of the lines were fragments.
+BREATH_SECONDS = 4.0          # DR-RHY-006: a wordless breath runs 2-4s
+SILENCE_WARN_SECONDS = 8.0    # a longer wordless non-pause Job must name its visible event
+FRAGMENT_CHARS = 4
+FRAGMENT_RUN = 4
+EXPOSITION_MIN = 2
+PLACE_WORDS = ("房间", "客厅", "厨房", "卧室", "学校", "教室", "办公室", "走廊", "门口", "更衣室", "厕所")
+
+
+def _line_chars(text) -> int:
+    """Speaking length of a locked line: letters and digits count, punctuation does not."""
+    return sum(1 for ch in str(text or "") if ch.isalnum())
+
 # Rhythm preference tiers (P1-5): the plan may declare rhythm_preference; each tier
 # shifts the expected beat density, shot length and pause ratio. Deviating from the
 # chosen tier is a soft signal (warning), not a hard gate. "auto" follows standard.
@@ -368,6 +383,7 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
 
         # SD5 jobs
         scene_jobs = []
+        shots_by_id = {_s(sh.get("id")): sh for sh in shots}
         for jb in sc.get("jobs") or []:
             jid = _s(jb.get("id")) or f"{sid}-JOB?"
             if jid in job_ids:
@@ -441,6 +457,38 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
             elif dialogue_cap > 0.5 and not lines:
                 warns.append(f"{jid}: DIALOGUE-UNBUDGETED: {dialogue_cap:g}s dialogue capacity has no "
                              "locked line - add the verbatim line or lower the dialogue budget")
+
+            # Script-craft signals (DC-23 / DC-24): a shot's budget_note explains a long
+            # wordless stretch; otherwise silence must carry a visible event.
+            shot = shots_by_id.get(refs[0]) if len(refs) == 1 else None
+            shot_role = _s(shot.get("rhythm_role")) if shot else None
+            shot_note = _s(shot.get("budget_note")) if shot else _s(sc.get("budget_note"))
+            perf = _num(cap.get("performance")) or 0.0
+            act = _num(cap.get("action")) or 0.0
+            rea = _num(cap.get("reaction")) or 0.0
+            if shot_role != "pause" and not shot_note:
+                if not lines and (seconds or 0.0) >= SILENCE_WARN_SECONDS:
+                    warns.append(f"{jid}: RHY-LONG-SILENCE: {seconds:g}s with no dialogue line in a "
+                                 "non-pause shot - name the visible event that fills it (a state change, "
+                                 "a prop moving, someone entering or leaving) or add budget_note")
+                if dialogue_cap == 0 and act == 0 and perf + rea > BREATH_SECONDS:
+                    warns.append(f"{jid}: RHY-NO-EVENT: {perf + rea:g}s of pure performance/reaction "
+                                 f"with no dialogue and no action budget - over the {BREATH_SECONDS:g}s "
+                                 "breath limit; give it a visible event or make it a pause shot")
+            run = best_run = 0
+            for ln in lines:
+                if isinstance(ln, dict):
+                    run = run + 1 if _line_chars(ln.get("text")) <= FRAGMENT_CHARS else 0
+                    best_run = max(best_run, run)
+            if best_run >= FRAGMENT_RUN:
+                warns.append(f"{jid}: LINE-FRAGMENT-RUN: {best_run} consecutive lines of "
+                             f"{FRAGMENT_CHARS} characters or fewer - merge them into lines with an "
+                             "intent; fragments only when a character is interrupted")
+            expo = [_s(ln.get("text")) for ln in lines if isinstance(ln, dict)
+                    and any(w in _s(ln.get("text")) for w in PLACE_WORDS)]
+            if len(expo) >= EXPOSITION_MIN:
+                warns.append(f"{jid}: LINE-EXPOSITION: lines naming a place - {expo[:3]} - let the "
+                             "frame carry place and time; the line should do the work of speech")
 
             span = jb.get("shot_span")
             if len(refs) == 1:
@@ -722,6 +770,10 @@ def score_plan(plan: dict, errs: list[str], warns: list[str]) -> dict:
         deduct("D6", 3, "停顿/缓冲配比越界（缺缓冲=赶 / 拖沓=慢）")
     if "DIALOGUE-UNBUDGETED" in warn_text:
         deduct("D6", 2, "对白容量无锁定台词（空转/虚报）")
+    if "RHY-LONG-SILENCE" in warn_text or "RHY-NO-EVENT" in warn_text:
+        deduct("D6", 2, "无对白段没有可见事件（呼吸口超过 4 秒）")
+    if "LINE-FRAGMENT-RUN" in warn_text or "LINE-EXPOSITION" in warn_text:
+        deduct("D6", 1, "台词碎句连篇，或在替画面交代地点")
 
     # D7 dialogue, lip-sync, sound layering
     if "JOB-LINE" in err_text:

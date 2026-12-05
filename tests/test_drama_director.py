@@ -127,6 +127,53 @@ class MutatedPlanTests(unittest.TestCase):
         errs, _warns = self.check(with_project)
         self.assertTrue(any(code in e for e in errs), f"expected an error containing {code}, got {errs}")
 
+    def assertWarn(self, code: str):
+        _errs, warns = self.check()
+        self.assertTrue(any(code in w for w in warns), f"expected a warning containing {code}, got {warns}")
+
+    def _line(self, text: str) -> dict:
+        return {"speaker": "S2", "language": "Chinese", "face_visible": True, "text": text}
+
+    def test_example_plan_raises_no_script_craft_warnings(self):
+        _errs, warns = self.check()
+        for code in ("RHY-LONG-SILENCE", "RHY-NO-EVENT", "LINE-FRAGMENT-RUN", "LINE-EXPOSITION"):
+            self.assertFalse(any(code in w for w in warns), f"{code} fired on the example: {warns}")
+
+    def test_long_wordless_non_pause_job_warns(self):
+        _shot(self.plan, "SC02-SH01")["budget_note"] = ""
+        jb = _job(self.plan, "S04")
+        jb["lines"] = []
+        jb["capacity"]["reaction"] += jb["capacity"]["dialogue"]
+        jb["capacity"]["dialogue"] = 0.0
+        self.assertWarn("RHY-LONG-SILENCE")
+
+    def test_wordless_job_with_a_budget_note_is_exempt(self):
+        jb = _job(self.plan, "S04")
+        jb["lines"] = []
+        jb["capacity"]["reaction"] += jb["capacity"]["dialogue"]
+        jb["capacity"]["dialogue"] = 0.0
+        _errs, warns = self.check()
+        self.assertFalse(any("RHY-LONG-SILENCE" in w for w in warns), warns)
+
+    def test_pure_reaction_over_breath_limit_warns(self):
+        jb = _job(self.plan, "S03")
+        jb["capacity"].update({"performance": 2.5, "action": 0.0, "dialogue": 0.0,
+                               "camera_move": 0.0, "reaction": 2.0})
+        self.assertWarn("RHY-NO-EVENT")
+
+    def test_fragment_run_in_locked_lines_warns(self):
+        _job(self.plan, "S04")["lines"] = [self._line(t) for t in ("那", "我", "不是", "别问")]
+        self.assertWarn("LINE-FRAGMENT-RUN")
+
+    def test_short_lines_with_an_intent_do_not_warn(self):
+        _job(self.plan, "S04")["lines"] = [self._line(t) for t in ("当年那件事", "你就一点不记得了？")]
+        _errs, warns = self.check()
+        self.assertFalse(any("LINE-FRAGMENT-RUN" in w for w in warns), warns)
+
+    def test_lines_naming_places_warns(self):
+        _job(self.plan, "S04")["lines"] = [self._line(t) for t in ("你去客厅等我", "办公室的灯还亮着")]
+        self.assertWarn("LINE-EXPOSITION")
+
     def test_missing_review_item(self):
         self.plan["review"] = [r for r in self.plan["review"] if r["item"] != "节奏呼吸"]
         self.assertCode("REVIEW-ITEM")
