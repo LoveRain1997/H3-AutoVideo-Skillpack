@@ -31,7 +31,7 @@
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 10658
+      "bytes": 11144
     },
     {
       "path": "GALGAME_MODE.md",
@@ -39,7 +39,7 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 5251
+      "bytes": 6092
     },
     {
       "path": "LORA_DECISION.md",
@@ -47,7 +47,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 23644
+      "bytes": 23645
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -531,7 +531,7 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 14683
+      "bytes": 15173
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
@@ -555,7 +555,7 @@
     },
     {
       "path": "skills/novel-to-assets/SKILL.md",
-      "bytes": 4961
+      "bytes": 5320
     },
     {
       "path": "skills/python-script-generator/SKILL.md",

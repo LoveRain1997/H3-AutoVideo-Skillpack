@@ -63,12 +63,15 @@ python tools/setup_comfyui.py apply --plan plan.json --confirmed
 `Qwen2.1 一致性无偏移_GH_V1.0.safetensors`（strength 0.7，放 `models/loras/` 平级目录）。
 模板原带的换头/换身/其他特效 LoRA 已**全部移除**；用户明确要求时按 `LORA_DECISION.md` 流程（同名 json → 候选 → 用户确认）再加回。
 
-## 与三条路线的衔接
+## 与三条路线的衔接（执行点已挂钩，2026-12-05 补齐）
 
-- 舞蹈：人物设定图 → 作为 `ref_files` 参考图进 H3 视频工作流
-- 短剧：`novel-to-assets` 的角色/场景资产 → 逐张生成
-- 互动小说：角色立绘/场景图 → `galgame_launcher` 资产
-- 生成产物落任务目录（如 `assets/`），登记进 `task/reference-map.json` 权责（自产图 = 图1 权威）
+| 路线 | 触发点（执行 skill 内的硬规则） | 本能力角色 | 生成后去向 |
+|---|---|---|---|
+| **舞蹈** | `FIXED_PIPELINE.md` P1 素材清点：用户没图时先问是否补图 | **主路径**——没图必须走本流或明确记录"纯文字生成"风险 | 人物/场景设定图 → `ref_files` 进 H3 视频工作流 |
+| **短剧** | `skills/novel-to-assets/SKILL.md` 资产策略：选"缺失补齐/全部生成/只出设定图"时 | **主路径**——资产图上缺什么补什么 | 角色/场景/道具图 → `task/reference-map.json`（图1 权威） |
+| **互动小说** | `skills/galgame-director/SKILL.md` §0A | **备选**——优先用自有 `galgame_assets.py`（母版→确认→以图生图变体，带 `refs`/`state_key` 链）；本流仅在用户指定或该脚本不可用时启用 | 角色立绘/场景图 → `galgame_launcher` 资产 |
+
+**三处执行点与入口 `AGENT_START_HERE.md` 的钩子一致**：都是"用户没图时先问、同意才生成"，不默认自动生图。产物落任务目录（如 `assets/`），登记进 `task/reference-map.json`（自产图 = 图1 权威）。
 
 ## 配方
 
