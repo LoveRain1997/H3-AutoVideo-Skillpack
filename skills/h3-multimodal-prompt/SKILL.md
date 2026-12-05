@@ -90,31 +90,36 @@ Do not say `fully_copy` if audio is only a timing guide.
 - Local timestamps use the segment's own clock; do not use global source timestamps in the segment body.
 - Put the action and its camera response on the same timeline and, where possible, in the same Shot description.
 - A cut should add new visual information; a small framing change may be better described as camera movement rather than a new Shot.
-- **Segment boundary and the "one-take" exception (2026-12-06 user rule).** "One-take" here means ONLY the **default workflow's native continuation chain** (`video_ref` + guide-frame AddGuide, max 3 consecutive segments) — NOT a single mega-call generating the whole span.
-  - **If the workflow HAS a continuation chain AND the design calls for a seamless run** (bounded to ≤3 consecutive segments): the pose handoff can carry the boundary; the camera may hold or drift slightly. This is the only case where body continuity alone is acceptable.
-  - **If the workflow has NO continuation chain** (user-supplied workflow without it): do NOT design seamless mode at all. Every segment is an independent generation; a pose handoff MUST be paired with a camera change in the opening Shot (new observation angle, lateral slide, short arc, level change or occlusion transition) to carry the splice.
-  - **Even with the default workflow, seamlessness is a design choice, not automatic.** Reset points (`REFERENCE RESET`) and every segment beyond the 3-segment continuation budget must open with a deliberate camera change. Decide per segment from the choreography design; never assume "default workflow = all segments seamless".
-  - Record which segments use the native chain in `project.json.video_ref` / build config; the validator derives the mode from that field.
+- How a segment enters (and whether its boundary needs a camera change) is defined once in §6.1 from workflow capability and design intent; do not restate it here.
 
 ## 6. Dance-specific prompt content
 
-### 6.1 Segment entry mode — hard-bound to `video_ref` (2026-12-06 user rule)
+### 6.1 Segment entry and transition
 
-Every segment declares ONE entry mode at the very top of `detailed_description`, BEFORE reference authority. Four legal modes:
+Each segment gets its entry from two inputs: **what the workflow can continue** and **what the choreography design wants at that boundary**.
 
-| Mode | Meaning | Allowed when |
+**Workflow capability** — recorded in `project.json` per segment:
+
+| `video_ref` | Workflow behaviour | Available entry modes |
 |---|---|---|
-| `INITIAL REFERENCE` | first segment; establish world and both performers from `<Picture 1>` | `video_ref` is empty AND it is the opening segment |
-| `CONTINUOUS HANDOFF` | **inherit the previous segment's exact visible out-state**; visual world still locked to `<Picture 1>` | **MANDATORY whenever `video_ref` is set** (the workflow feeds the previous video's guide frames) |
-| `REFERENCE RESET` | re-anchor world/identity/posture from `<Picture 1>`; no previous posture carried | ONLY when `video_ref` is empty AND this is a deliberate reset point |
-| `VISUAL RE-ANCHOR + BODY HANDOFF` | image reaffirms identity/outfit/world while the body inherits the previous out-state | allowed with or without `video_ref` |
+| set to the previous segment's video | native guide-frame chain continues the previous frames (default workflow, max 3 consecutive segments) | `CONTINUOUS HANDOFF`, `VISUAL RE-ANCHOR + BODY HANDOFF` |
+| empty | independent generation from the reference image | `INITIAL REFERENCE` (opening segment), `REFERENCE RESET`, `VISUAL RE-ANCHOR + BODY HANDOFF` |
 
-**Hard rule:** a segment WITH `video_ref` MUST NOT use `REFERENCE RESET`. The workflow already continues the previous frames pixel-wise; a reset prompt fights the guide frames and produces visually cut, disconnected segments. If a reset is genuinely wanted, clear `video_ref` in `project.json` and use the first-frame workflow instead.
+**Design intent at the boundary** — choose within the available modes:
 
-Write the entry state as an explicit prose line at the top of `detailed_description`, e.g.:
-`CONTINUOUS HANDOFF: continue directly from S01's final frame — both performers are holding hands at chest height and still leaning toward each other. Do not release, re-grip, or restart from a neutral stance.`
+| Design | Entry mode | Opening Shot camera |
+|---|---|---|
+| seamless run inside the guide-frame chain | `CONTINUOUS HANDOFF` | hold or drift slightly; the carried pose bridges the boundary |
+| identity/outfit reaffirmed while the body continues | `VISUAL RE-ANCHOR + BODY HANDOFF` | gentle reposition that supports the re-anchor |
+| new phrase after a reset, or generation without a chain | `REFERENCE RESET` / `INITIAL REFERENCE` | deliberate camera change — new observation side, lateral slide, short arc, level change or occlusion transition |
 
-A handoff note buried at the END of a segment (after the Shots) does not count — the model has already established the world from the reference by then. Entry state goes FIRST.
+A 3-segment chain ends at its budget; the next segment takes a reset entry and a new camera setup. Set `video_ref` to match the chosen entry: a seamless segment has it, a reset segment does not. The validator reads this field.
+
+**Writing the entry** — the first line of `detailed_description` states the chosen mode plus the concrete body state, before reference authority:
+
+`CONTINUOUS HANDOFF: continue directly from S01's final frame — both performers hold hands at chest height and are still leaning toward each other.`
+
+`REFERENCE RESET: both performers start from the composition in <Picture 1>, facing forward in separate lanes.`
 
 ### 6.2 Other dance rules
 

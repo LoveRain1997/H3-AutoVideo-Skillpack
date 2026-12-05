@@ -38,10 +38,7 @@ description: Design H3 dance motion chains with the ten-element contract (source
 7. **峰值**：主 accent 的拍位与物理形态。
 8. **惯性**：峰值后的跟随运动（头发/袖/裙）。
 9. **回收**：恢复到可衔接状态的动作。
-10. **出口状态**（out_state）：与下一条链 `in_state` 物理一致——不一致必须加
-    过渡链或改链，**禁止静默重置回中立位**。
-
-> **边界（2026-12-06）**：这条禁令作用于**同一段内部的链与链之间**（chain→chain）。**段与段之间**的 `REFERENCE RESET` 是另一种合法模式——它明确声明"不继承上段姿态、从图片重建"，不属于"静默重置"： RESET 是显式声明且必须配新机位，静默重置是未声明地把身体悄悄归位。两者不矛盾，见 `h3-multimodal-prompt` §6.1 四态入段。
+10. **出口状态**（out_state）：同一段内，本链的 out_state 必须是下一条链的 in_state；不衔接时插入过渡链。链的衔接只发生在**段内**；跨段如何入段由 `h3-multimodal-prompt` §6.1 的入段模式决定。
 
 ## 编排规则（来自 references/dance-motion-system.md）
 
