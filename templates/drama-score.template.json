@@ -1,0 +1,28 @@
+{
+  "_comment": "复制本模板到 task/drama_score.json；由 `python tools/validate_drama_plan.py score task/director_plan.json --json` 回填。verdict: approve / approve_with_notes / rework_pacing / rework_beats / blocked。",
+  "plan": "task/director_plan.json",
+  "gates": {
+    "G1": "pending",
+    "G2": "pending",
+    "G3": "pending",
+    "G4": "pending",
+    "G5": "pending",
+    "G6": "pending"
+  },
+  "dimensions": {
+    "D1": {"name": "戏剧因果与节拍", "score": 0, "max": 20, "deductions": []},
+    "D2": {"name": "开场钩子与结尾卡点", "score": 0, "max": 15, "deductions": []},
+    "D3": {"name": "人物目标与认知状态", "score": 0, "max": 15, "deductions": []},
+    "D4": {"name": "调度与权力关系", "score": 0, "max": 12, "deductions": []},
+    "D5": {"name": "镜头动机与删镜测试", "score": 0, "max": 12, "deductions": []},
+    "D6": {"name": "时间预算与节奏呼吸", "score": 0, "max": 13, "deductions": []},
+    "D7": {"name": "对白口型与声音分层", "score": 0, "max": 8, "deductions": []},
+    "D8": {"name": "连续性与资产锁定", "score": 0, "max": 5, "deductions": []}
+  },
+  "total": 0,
+  "verdict": "pending",
+  "blocking": [],
+  "warnings": [],
+  "downgrade": null,
+  "audited_at": ""
+}

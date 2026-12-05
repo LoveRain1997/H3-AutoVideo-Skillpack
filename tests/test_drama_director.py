@@ -84,6 +84,15 @@ class ExamplePlanTests(unittest.TestCase):
     def test_example_prompts_pass_the_build_validator(self):
         self.assertEqual(prompt_tool.validate(PROJECT, PLAN), [])
 
+    def test_example_score_is_full_marks_approve(self):
+        errs, warns = plan_tool.check_plan(PLAN, PROJECT)
+        self.assertEqual(errs, [])
+        plan = json.loads(PLAN.read_text(encoding="utf-8"))
+        score = plan_tool.score_plan(plan, errs, warns)
+        self.assertEqual(score["verdict"], "approve")
+        self.assertEqual(score["total"], 100)
+        self.assertTrue(all(g == "pass" for g in score["gates"].values()))
+
     def test_drama_project_without_a_plan_is_rejected(self):
         errs = prompt_tool.validate(PROJECT)
         self.assertTrue(any(e.startswith("DRAMA-PLAN-MISSING") for e in errs), errs)
@@ -125,6 +134,17 @@ class MutatedPlanTests(unittest.TestCase):
     def test_review_item_not_passed(self):
         _review(self.plan, "剪辑语义")["verdict"] = "fix"
         self.assertCode("REVIEW-VERDICT")
+
+    def test_review_notes_too_short_warns(self):
+        _review(self.plan, "时间预算")["notes"] = "ok"
+        _errs, warns = self.check()
+        self.assertTrue(any("REVIEW-NOTES-WEAK" in w for w in warns), warns)
+
+    def test_review_evidence_type_mismatch_warns(self):
+        # 景别变化 expects shot/job; a scene-only citation is a weak match.
+        _review(self.plan, "景别变化")["evidence"] = ["SC01"]
+        _errs, warns = self.check()
+        self.assertTrue(any("REVIEW-EVIDENCE-WEAK" in w for w in warns), warns)
 
     def test_job_over_fifteen_seconds(self):
         jb = _job(self.plan, "S04")
@@ -169,6 +189,7 @@ class MutatedPlanTests(unittest.TestCase):
     def _make_fixed_exception_job(self, reason: str = ""):
         """Trim the plan to scene SC01 on a fixed-duration workflow and fold its three shots into one Job."""
         self.plan["scenes"] = self.plan["scenes"][:1]
+        self.plan["foreshadows"] = []
         self.plan["duration_capability"] = {"status": "fixed", "fixed_seconds": 10.5}
         scene = self.plan["scenes"][0]
         jb = _job(self.plan, "S01")
@@ -196,6 +217,71 @@ class MutatedPlanTests(unittest.TestCase):
     def test_split_shot_needs_a_reason(self):
         _job(self.plan, "S04")["split_reason"] = ""
         self.assertCode("JOB-SPLIT")
+
+    def test_dialogue_overload_is_rejected(self):
+        jb = _job(self.plan, "S04")
+        jb["lines"] = [{"speaker": "S2", "language": "Chinese",
+                        "text": "这件事我记得清清楚楚那年冬天你说过的每一句话我都没有忘记过",
+                        "face_visible": True}]
+        errs, _ = self.check()
+        self.assertTrue(any("DIALOGUE-OVERLOAD" in e for e in errs), errs)
+
+    def test_line_missing_field_is_rejected(self):
+        jb = _job(self.plan, "S04")
+        jb["lines"] = [{"speaker": "S2", "language": "Chinese"}]
+        errs, _ = self.check()
+        self.assertTrue(any("JOB-LINE" in e for e in errs), errs)
+
+    def test_dialogue_capacity_without_line_warns(self):
+        _job(self.plan, "S04")["lines"] = []
+        _errs, warns = self.check()
+        self.assertTrue(any("DIALOGUE-UNBUDGETED" in w for w in warns), warns)
+
+    def test_optional_handoff_mismatch_is_rejected(self):
+        _job(self.plan, "S05")["handoff_in"]["knowledge_state"] = "a different state"
+        errs, _ = self.check()
+        self.assertTrue(any("HANDOFF-MISMATCH" in e for e in errs), errs)
+
+    def test_beat_density_warns_without_note(self):
+        sc = self.plan["scenes"][1]  # SC02, 22s continuous take
+        sc["beats"] = [sc["beats"][0]]
+        sc["budget_note"] = ""
+        _errs, warns = self.check()
+        self.assertTrue(any("average beat" in w for w in warns), warns)
+
+    def test_score_is_blocked_when_a_gate_fails(self):
+        _review(self.plan, "剪辑语义")["verdict"] = "fix"
+        errs, warns = self.check()
+        self.assertTrue(errs)
+        score = plan_tool.score_plan(self.plan, errs, warns)
+        self.assertEqual(score["verdict"], "blocked")
+
+    def test_invalid_rhythm_preference_errors(self):
+        self.plan["rhythm_preference"] = "zoom"
+        self.assertCode("RHYTHM")
+
+    def test_rhythm_tier_mismatch_warns(self):
+        self.plan["rhythm_preference"] = "slow_mood"
+        for sc in self.plan["scenes"]:
+            sc["budget_note"] = ""
+        _errs, warns = self.check()
+        self.assertTrue(any("RHYTHM-PREFERENCE" in w for w in warns), warns)
+
+    def test_foreshadow_unknown_id_errors(self):
+        self.plan["foreshadows"] = [{"id": "F01", "planted": "SC01", "payoff": "NOPE"}]
+        self.assertCode("FORESHADOW-UNKNOWN")
+
+    def test_foreshadow_order_warns(self):
+        self.plan["foreshadows"] = [{"id": "F01", "planted": "S05", "payoff": "S01"}]
+        _errs, warns = self.check()
+        self.assertTrue(any("FORESHADOW-ORDER" in w for w in warns), warns)
+
+    def test_all_jobs_packed_to_ceiling_warns(self):
+        for sc in self.plan["scenes"]:
+            for jb in sc["jobs"]:
+                jb["seconds"] = 15.0
+        _errs, warns = self.check()
+        self.assertTrue(any("JOB-DURATION-PACKED" in w for w in warns), warns)
 
     def test_shot_without_camera_motive(self):
         _shot(self.plan, "SC01-SH03")["camera_motivation"] = ""

@@ -22,15 +22,35 @@
    "id": "SC01",
    "title": "门口：去还是留",
    "segment_ids": ["EP01-SEG03"],
+   "budget_note": "三拍同属『去留拦截』单一事件；10.5s 三镜，单拍约 3.5s，未超一场一转折默认。",
    "beats": [
     {
      "id": "B1",
      "event": "来客拉开门要走，林抢步上前一掌把门按住",
      "conflict": "一个去意已决，一个不肯放人却不开口",
      "goals": {"林": "不让门打开", "来客": "体面地离开"},
-     "emotional_turn": "来客：去意已决 → 迟疑",
+     "emotional_turn": "来客：去意已决 → 一怔",
      "info_reveal": "林在意到愿意用身体去拦",
-     "power_shift": "林截断去路，暂时占上风"
+     "power_shift": "林截断去路，暂时占上风",
+     "hook": "拍门拦人，开场即冲突，不给建立空镜"
+    },
+    {
+     "id": "B2",
+     "event": "两人都不动，来客握把的手指微微松开",
+     "conflict": "去留悬在这一拍，谁都没先开口",
+     "goals": {"林": "等她松口", "来客": "压下动摇"},
+     "emotional_turn": "来客：一怔 → 迟疑",
+     "info_reveal": "她的去意松动了",
+     "power_shift": "僵持，主动权未分"
+    },
+    {
+     "id": "B3",
+     "event": "来客转头看林，轻轻点头留下",
+     "conflict": "留下意味着面对那件旧事",
+     "goals": {"来客": "表态留下", "林": "接住这个决定"},
+     "emotional_turn": "来客：迟疑 → 决定留下",
+     "info_reveal": "她选择留下",
+     "power_shift": "来客把主动权交还林"
     }
    ],
    "blocking": {
@@ -56,6 +76,13 @@
      {"film_type": "dialogue", "why_not": "本场没有台词可分，正反打无事可做"}
     ],
     "rule_ids": ["DR-RHY-034", "DR-RHY-019", "DR-SPD-020"]
+   },
+   "art_direction": {
+    "lighting": "夜内玄关，门外走廊冷光侧切进门，门内顶光压暗，光比偏高",
+    "color": "低饱和冷灰，门板与衣物压暗，只留手部与脸的小面积高光",
+    "depth": "浅景深，前景门板虚化，焦点锁在相触的手与来客面部",
+    "texture": "干净低颗粒，硬边高光，阴影切割明确",
+    "mood": "凝滞对峙，空气停在拍门之后的两秒静止里"
    },
    "shots": [
     {
@@ -183,9 +210,18 @@
      "event": "两人在桌前坐下谈，来客绕着旧事试探，林不接话",
      "conflict": "林想让她说完整，又不肯先开口",
      "goals": {"林": "等对方先亮底", "来客": "要一句承认"},
-     "emotional_turn": "来客：试探 → 摊牌",
+     "emotional_turn": "来客：试探 → 加压",
      "info_reveal": "两人之间有一件没说破的旧事",
-     "power_shift": "开场林占高位（站着、桌内）；来客用一句话把主导权拿走"
+     "power_shift": "开场林占高位（站着、桌内）"
+    },
+    {
+     "id": "B2",
+     "event": "来客前倾说出那句真话，林后退一步转侧抱臂",
+     "conflict": "真话逼林面对一直在回避的事",
+     "goals": {"来客": "逼林承认", "林": "后撤保持距离"},
+     "emotional_turn": "来客：加压 → 摊牌；林：回避 → 戒备",
+     "info_reveal": "旧事被摆上台面",
+     "power_shift": "来客用一句话把主导权拿走"
     }
    ],
    "blocking": {
@@ -210,6 +246,13 @@
      {"film_type": "dialogue", "why_not": "正反打会把这场戏拍成静态剪辑，丢掉用调度写潜台词的机会"}
     ],
     "rule_ids": ["DR-PSY-092", "DR-OTH-025", "DR-POW-017"]
+   },
+   "art_direction": {
+    "lighting": "桌前偏左胸高主光，窗光从来客身后透入形成轮廓边，林一侧偏暗",
+    "color": "冷暖混合：窗光偏冷，桌面与肤色留一点暖，两人分色但同框",
+    "depth": "中浅景深，推近后背景来客虚焦，焦点落在林的脸",
+    "texture": "柔和过渡，低反差，保留真实肤色与杯沿高光",
+    "mood": "试探下压，情绪在摊牌前的静默里绷紧"
    },
    "shots": [
     {
@@ -241,13 +284,18 @@
      "seconds": 15.0,
      "shots": 1,
      "capacity": {"performance": 6.0, "action": 1.0, "dialogue": 4.0, "camera_move": 0.0, "reaction": 4.0},
+     "lines": [
+      {"speaker": "S2", "language": "Chinese", "text": "当年那件事，你就一点不记得了？", "in": 2.0, "out": 5.5, "delivery": "slow, probing, eyes on Lin", "face_visible": true}
+     ],
      "split_reason": "镜头 22s 超过生成容量；在来客开口前的静止瞬间断开，S05 从同一机位与人物状态继续",
      "join": "match_on_state",
      "handoff_in": {},
      "handoff_out": {
       "character_state": "林站在桌后，双手按在桌面上，垂眼看茶杯；来客坐桌对面，背对窗，双手放在膝上，头还低着",
       "camera_state": "桌前偏左的胸高双人中景，茶杯在前景清晰，静止",
-      "movement_direction": "静止——来客即将抬头前倾"
+      "movement_direction": "静止——来客即将抬头前倾",
+      "knowledge_state": "林知道来客在试探旧事；来客不知道林为何一直回避",
+      "emotional_state": "林克制戒备；来客隐忍加压"
      }
     },
     {
@@ -257,16 +305,23 @@
      "seconds": 7.0,
      "shots": 1,
      "capacity": {"performance": 3.0, "action": 1.0, "dialogue": 1.0, "camera_move": 1.5, "reaction": 0.5},
+     "lines": [
+      {"speaker": "S2", "language": "Chinese", "text": "我记得。", "in": 0.8, "out": 1.6, "delivery": "quiet, steady, leaning forward", "face_visible": true}
+     ],
      "join": "none",
      "handoff_in": {
       "character_state": "林站在桌后，双手按在桌面上，垂眼看茶杯；来客坐桌对面，背对窗，双手放在膝上，头还低着",
       "camera_state": "桌前偏左的胸高双人中景，茶杯在前景清晰，静止",
-      "movement_direction": "静止——来客即将抬头前倾"
+      "movement_direction": "静止——来客即将抬头前倾",
+      "knowledge_state": "林知道来客在试探旧事；来客不知道林为何一直回避",
+      "emotional_state": "林克制戒备；来客隐忍加压"
      },
      "handoff_out": {
       "character_state": "林抱臂站在桌后一步，眼睛垂向茶杯，没有看来客；来客身体前倾，停在原地等她开口",
       "camera_state": "林的脸部特写，眼高，来客在右后景虚焦，静止",
-      "movement_direction": "无——两人都不再动"
+      "movement_direction": "无——两人都不再动",
+      "knowledge_state": "两人都明白旧事已摊开；林仍不肯正面回应",
+      "emotional_state": "林后撤戒备；来客前倾等待"
      }
     }
    ]
@@ -283,5 +338,8 @@
   {"item": "节奏呼吸", "verdict": "pass", "evidence": ["SC01-SH02", "SC02-SH01"], "notes": "爆发后有 2s 停顿镜头；SC02 用 22s 连续镜头对比 SC01 的 10.5s 三切"},
   {"item": "时间预算", "verdict": "pass", "evidence": ["S01", "S02", "S03", "S04", "S05"], "notes": "五个 Job 的容量五项之和均等于时长，没有靠压缩塞入的内容"},
   {"item": "分段连续性", "verdict": "pass", "evidence": ["S04", "S05"], "notes": "唯一的拆段点落在‘来客开口前的静止瞬间’，机位与运动方向都有交接"}
+ ],
+ "foreshadows": [
+  {"id": "F01", "planted": "SC01-SH02", "payoff": "S05", "setup": "林按住门不肯放人，却始终不说原因；来客握把的手指慢慢松开", "payoff_text": "S05 来客一句『我记得』回收前面的沉默：林的在意早有来由", "paid_off": true}
  ]
 }

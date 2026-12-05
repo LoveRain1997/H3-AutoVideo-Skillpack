@@ -353,6 +353,22 @@
      "lyrics_reviewed": {
       "type": "boolean",
       "description": "ASR 草稿未经人工校对不得实切（audit T03）"
+     },
+     "lines": {
+      "type": "array",
+      "description": "drama 段逐句锁定台词镜像（与 task/director_plan.json jobs[].lines 一致）：speaker/language/text/in/out/delivery/face_visible",
+      "items": {
+       "type": "object",
+       "properties": {
+        "speaker": {"type": "string"},
+        "language": {"type": "string"},
+        "text": {"type": "string"},
+        "in": {"type": "number"},
+        "out": {"type": "number"},
+        "delivery": {"type": "string"},
+        "face_visible": {"type": "boolean"}
+       }
+      }
      }
     }
    }

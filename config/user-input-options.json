@@ -71,6 +71,16 @@
     {"key": "visual_only", "label": "D. 只做视觉化，不改文字"}
    ],
    "default": "light", "source": "用户选择；strict/visual_only 禁止自动润色台词", "group": "简易", "mode": "drama"
+  },
+  "rhythm_preference": {
+   "label": "这条短剧的节奏偏向？会影响拍数、镜头长度和停顿配比。",
+   "options": [
+    {"key": "auto", "label": "自动匹配剧情（推荐）", "recommended": true},
+    {"key": "fast_conflict", "label": "快冲突：短镜密集、交锋推进，停顿少"},
+    {"key": "standard", "label": "标准：快慢相间，张弛均衡"},
+    {"key": "slow_mood", "label": "慢氛围：长镜留白、情绪铺垫，停顿多"}
+   ],
+   "default": "auto", "source": "用户选择；落到计划节奏档位与校验阈值", "group": "简易", "mode": "drama"
   }
  },
  "advanced": {
