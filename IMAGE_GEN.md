@@ -2,7 +2,7 @@
 
 > 触发时机：**舞蹈 / 短剧 / 互动小说** 任一路线的资产阶段，用户需要角色设定图/场景图/参考图
 > 但**没有提供图片**时，主动提议用随包 Qwen2.1 工作流补图（先问，用户同意才生成）。
-> 底料：`templates/qwen21-image/`（UI 版 + API 版），LoRA 只保留一致性无偏移（0.7）。
+> 底料：`templates/qwen21-image/`（**UI 版唯一权威**，API 按任务用 `ui_to_api`/`gen_image.py` 现场生成，不维护副本），LoRA 只保留一致性无偏移（0.7）。
 
 ## 两种模式的判定（用户规则 2026-12-05）
 
@@ -11,7 +11,7 @@
 | **文生图** | 图片输入**完全禁用**（不传 `--image`） | 直接描述画面，无图可指代 |
 | **图生图** | 传入了图片 | 用 **「图1」「图2」**（Picture 1/2）指代参考图，如 "把图1的角色换成冬季服装" |
 
-工具按 `--image` 的有无自动切开关（节点 15）：传图 = 图生图分支（TextEncodeQwenImage21），不传 = 文生图分支（EmptyLatentImage）。最多 2 张参考图（image_1/image_2）。
+工具按 `--image` 的有无自动切开关（节点 15）：传图 = 图生图分支（TextEncodeQwenImage21 ref latent），不传 = 文生图分支（EmptyLatentImage），并同时**摘除参考链**（`images.image_1` 出线，LoadImage 桩图不执行）。参考图上限 **16 张**（`TextEncodeQwenImage21.images` autogrow 槽，1-based：图1 走底料 14→6 链，图2 起动态扩）。prompt 直接写进编码器节点 9 的 `prompt` widget（UI 里的节点 16 只喂"看图生文"辅助链，与生图无关）。
 
 ## 用法
 
@@ -61,7 +61,11 @@ python tools/setup_comfyui.py apply --plan plan.json --confirmed
 
 **LoRA 管理规则（用户定：一个就行）**：只保留
 `Qwen2.1 一致性无偏移_GH_V1.0.safetensors`（strength 0.7，放 `models/loras/` 平级目录）。
-模板原带的换头/换身/其他特效 LoRA 已**全部移除**；用户明确要求时按 `LORA_DECISION.md` 流程（同名 json → 候选 → 用户确认）再加回。
+模板原带的换头/换身/其他特效 LoRA 已**全部移除**（UI 底料 2026-12-06 清理：仅剩 lora_1）；用户明确要求时按 `LORA_DECISION.md` 流程（同名 json → 候选 → 用户确认）再加回。
+
+**加新 LoRA（用户确认后）**：对转换产物执行
+`python tools/add_lora.py <api.json> --lora <文件名> --strength <同名json建议值> --out <新文件>`
+——工具自动向 Power Lora Loader 追加 `lora_{N+1}`（rgthree 服务端收任意 `lora_*` 键，无上限；源码 `load_loras(**kwargs)` 实锤），也支持 dance/drama 的 `LoraLoaderModelOnly` 插链与 `--replace`。
 
 ## 与三条路线的衔接（执行点已挂钩，2026-12-05 补齐）
 
@@ -69,7 +73,7 @@ python tools/setup_comfyui.py apply --plan plan.json --confirmed
 |---|---|---|---|
 | **舞蹈** | `FIXED_PIPELINE.md` P1 素材清点：用户没图时先问是否补图 | **主路径**——没图必须走本流或明确记录"纯文字生成"风险 | 人物/场景设定图 → `ref_files` 进 H3 视频工作流 |
 | **短剧** | `skills/novel-to-assets/SKILL.md` 资产策略：选"缺失补齐/全部生成/只出设定图"时 | **主路径**——资产图上缺什么补什么 | 角色/场景/道具图 → `task/reference-map.json`（图1 权威） |
-| **互动小说** | `skills/galgame-director/SKILL.md` §0A | **随包生图引擎**——`galgame_assets.py` 管锚点链（母版→确认→变体），本流转成其生图工作流：`galgame-image-map.json` 已验证，锚点图用 `--export-txt2img` 派生、剧情图用图生图底料 | 角色立绘/场景图 → `galgame_launcher` 资产 |
+| **互动小说** | `skills/galgame-director/SKILL.md` §0A | **随包生图引擎**——`galgame_assets.py` 管锚点链（母版→确认→变体），本流转成其生图工作流：`galgame-image-map.json` 已验证；**一份派生工作流同时服务锚点与变体**——`switch_by_refs` 按 refs 有无切文生图/图生图，`make_workflow` 随 refs 摘/接主参考槽（锚点图免桩图依赖，变体图图1=母版） | 角色立绘/场景图 → `galgame_launcher` 资产 |
 
 **三处执行点与入口 `AGENT_START_HERE.md` 的钩子一致**：都是"用户没图时先问、同意才生成"，不默认自动生图。产物落任务目录（如 `assets/`），登记进 `task/reference-map.json`（自产图 = 图1 权威）。
 

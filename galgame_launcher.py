@@ -648,6 +648,22 @@ def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
         if not p.is_file():
             raise FileNotFoundError(f"资产 {asset['id']} 的参考图不存在：{ref}")
         refs.append(client.upload_image(p))
+    # switch_by_refs：一张工作流同时服务锚点图（无 refs=文生图）与变体图（有 refs=图生图），
+    # 按 refs 有无切潜在源开关；主参考槽（image_input.primary_slot）随 refs 摘/接——
+    # 无 refs 摘除主槽让底料桩图链（14→6）不可达，有 refs 接回缩放链
+    sw = mapping.get("switch_by_refs") or {}
+    if isinstance(sw, dict) and sw.get("node"):
+        g[str(sw["node"])].setdefault("inputs", {})[sw.get("field", "switch")] = (
+            sw.get("with_refs", False) if refs else sw.get("without_refs", True))
+    im_cfg = mapping.get("image_input") or {}
+    slots_cfg = mapping.get("image_input_slots") or {}
+    prim, scale = im_cfg.get("primary_slot"), im_cfg.get("scale_node")
+    if prim and slots_cfg.get("node"):
+        sink = g[str(slots_cfg["node"])].setdefault("inputs", {})
+        if refs and scale:
+            sink[str(prim)] = [str(scale), 0]
+        elif not refs:
+            sink.pop(str(prim), None)
     im = mapping.get("image_input") or {}
     if refs and not im.get("node"):
         raise ValueError(f"资产 {asset['id']} 提供了参考图，但 workflow_map 未定义 image_input；拒绝静默丢弃参考图")
@@ -665,12 +681,30 @@ def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
                 else:
                     inputs.pop(field_name, None)
         else:
-            if len(refs) > 1:
-                raise ValueError(f"资产 {asset['id']} 有 {len(refs)} 张参考图，但工作流只映射了单图输入；请提供 placeholder_field 多槽映射")
+            if len(refs) > 1 and not mapping.get("image_input_slots"):
+                raise ValueError(f"资产 {asset['id']} 有 {len(refs)} 张参考图，但工作流只映射了单图输入；请提供 image_input_slots 多槽映射")
             field = im.get("field", "image")
             if field not in inputs:
                 raise ValueError(f"工作流 {nid} 没有参考图输入字段 {field}")
             inputs[field] = refs[0]
+    # 多参考图：第一张走 image_input 单槽，其余按 image_input_slots 动态扩
+    # LoadImage -> ImageScaleToTotalPixels 链接入 autogrow 槽（槽名 1-based）
+    slots = mapping.get("image_input_slots") or {}
+    if refs and slots.get("node") and len(refs) > 1:
+        start = int(slots.get("start_index", 2))
+        pattern = slots.get("placeholder_field") or slots.get("field") or "image"
+        nid = str(slots["node"])
+        nxt = max(int(k) for k in g if k.isdigit()) + 1
+        for j, ref in enumerate(refs[1:], start=start):
+            lid, sid = str(nxt), str(nxt + 1)
+            nxt += 2
+            g[lid] = {"class_type": "LoadImage", "inputs": {"image": ref},
+                      "_meta": {"title": f"参考图 {j + 1}"}}
+            g[sid] = {"class_type": "ImageScaleToTotalPixels",
+                      "inputs": {"image": [lid, 0], "upscale_method": "lanczos",
+                                 "megapixels": 1.0, "unique_id": 32},
+                      "_meta": {"title": f"参考图缩放 {j + 1}"}}
+            g[nid].setdefault("inputs", {})[pattern.replace("{i}", str(j))] = [sid, 0]
     return g
 
 
