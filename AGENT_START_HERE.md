@@ -82,7 +82,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 | 阶段 | 必读文件 | 必交产物（写入 `task/director_plan.json`） |
 |---|---|---|
-| SD0.5 剧本节奏与画面感 | 剧本或字幕（已有则先跑 `tools/analyze_script_rhythm.py`）；`skills/drama-director/references/script-craft.md` | 无对白段里的可见事件、台词一句一事、地点时间交给画面 |
+| SD0.5 剧本节奏与画面感 | 剧本或字幕（已有则先按诊断方法量一遍，脚本与原始剧本留在会话工作区）；`skills/drama-director/references/script-craft.md` | 无对白段里的可见事件、台词一句一事、地点时间交给画面 |
 | SD1 戏剧节拍分析 | 剧情节段（novel-to-assets） | 每场戏的事件 / 冲突 / 各方目标 / 情绪转折 / 信息揭示 / 权力变化 |
 | SD2 空间与人物调度 | `skills/drama-director/references/decision-cards.md` DC-03～DC-07 | 空间图、初始站位、视线、轴线、每一步移动的含义、前景与道具 |
 | SD3 导演语法选择 | `references/film-type-state-machine.md`、决策卡 DC-01 | 片型（一镜到底 / 静与爆 / 快剪 / 对话戏）+ 理由 + 被否方案 |
@@ -131,3 +131,4 @@ AGENT_START_HERE → intent-router 判定任务类型
 - [ ] 每个镜头都答得出「删掉它，观众会失去什么」吗？装不下的内容是拆段或推迟了，还是被压缩塞进去了？
 - [ ] 这次交付的末尾写清「进入下一阶段还缺什么」了吗？每一项都写成了明确的问题、而不是「待确认」清单吗？
 - [ ] 进了执行路线的话：构建是不是只写了 `task/build-config.json`，没有手改 `task/build.py`、`run_all.py` 或 `project.json`？
+- [ ] 仓库目录里有没有留下临时脚本、补丁、报告，或用户的原始剧本与字幕？它们应在会话工作区；提交前是否逐项核对过 `git status`？

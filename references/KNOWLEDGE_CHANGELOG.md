@@ -31,3 +31,12 @@
 - Ren'Py export (`galgame_launcher.py` `build_renpy_script`) now mirrors the HTML runtime: `cg_mode=fullscreen` CG nodes no longer overlay character sprites; sprites hidden on exit / expression swap via per-node diff `hide`; script header emits `config.save_slots` and `config.has_autosave` from `settings`.
 - `renpy_export_selfcheck` gains a gate: a fullscreen CG block must not contain a `show` sprite line.
 - Regression tests in `tests/test_galgame_renpy_conditions.py` (CG mode, sprite exit/hide, settings header, self-check catch) and `tests/test_galgame_launcher.py` (schema contract).
+
+## Rev0.4-p0.6 — script-craft layer for pacing and on-screen visibility (2026-12-05)
+
+- Adds `skills/drama-director/references/script-craft.md`: the text layer between the script and the director plan. Pacing rules R1-R6 (a wordless breath runs 2-4s; anything longer must be a visible state change; one Job one information point; one line one job) and picture rules V1-V5 (place, time and relationship belong to the frame; one information-carrying prop per scene; the picture leads the line by half a beat; psychology through small actions), each tied to rule ids in the vendored lapian corpus.
+- Adds decision cards DC-23 (a wordless stretch must carry an event) and DC-24 (lines do the work of speech, not of scenery), bringing the deck to 24.
+- Diagnostic method recorded in `script-craft.md` (auto subtitles end each cue where the next starts, so the leftover span is the wordless picture time; measure wordless stretches, fragment runs, lines that state psychology or name places, and stakes per minute). It is a heuristic, not a gate.
+- Boundary set by the user: the source transcript and the scratch analysis and test scripts built around it are task material and stay in the session workspace; only the resulting rules were merged. Scratch scripts never live inside the repository; `.gitignore` gets a last-resort block for common scratch names and subtitle files, and P7 adds a per-file status check before committing.
+- `validate_drama_plan.py` adds soft warnings on the plan's locked lines and capacities: `RHY-LONG-SILENCE`, `RHY-NO-EVENT`, `LINE-FRAGMENT-RUN`, `LINE-EXPOSITION`; the scorecard's D6 deducts for them.
+- Evidence: a 62-minute short-drama transcript measuring 24% dialogue coverage, 22 wordless stretches over 30s, 38% fragment lines and 0.6 stakes per minute. Tests: new cases in `tests/test_drama_director.py`.
