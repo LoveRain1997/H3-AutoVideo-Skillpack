@@ -3,7 +3,7 @@
   "version": "Rev0.4-p0.3",
   "created": "2026-12-05 00:57:08",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
-  "file_count": 256,
+  "file_count": 257,
   "files": [
     {
       "path": ".gitignore",
@@ -35,11 +35,11 @@
     },
     {
       "path": "GALGAME_MODE.md",
-      "bytes": 13123
+      "bytes": 14183
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 6092
+      "bytes": 6144
     },
     {
       "path": "LORA_DECISION.md",
@@ -531,7 +531,7 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 15173
+      "bytes": 15424
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
@@ -650,6 +650,10 @@
       "bytes": 1448
     },
     {
+      "path": "templates/qwen21-image/galgame-image-map.json",
+      "bytes": 230
+    },
+    {
       "path": "templates/qwen21-image/qwen21-图生图-api.json",
       "bytes": 20581
     },
@@ -735,7 +739,7 @@
     },
     {
       "path": "tools/gen_image.py",
-      "bytes": 5632
+      "bytes": 6611
     },
     {
       "path": "tools/intro-video-vf/audio/cache/031dc379cd449e99.mp3",

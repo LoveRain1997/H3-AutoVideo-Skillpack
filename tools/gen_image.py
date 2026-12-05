@@ -13,6 +13,9 @@ Usage:
   python tools/gen_image.py --prompt "..." --out-dir out/
   python tools/gen_image.py --prompt "...把图1的角色换成..." --image 图1.png [--image 图2.png]
   python tools/gen_image.py --prompt "..." --steps 10 --seed 123
+  python tools/gen_image.py --export-txt2img --out task/workflows/image.api.json
+    (derive a text-to-image API from the bundled base for galgame anchor images;
+     no image needed -> switch_15 = true)
 """
 from __future__ import annotations
 
@@ -67,19 +70,34 @@ def upload_image(base: str, fp: Path) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--prompt", required=True)
+    ap.add_argument("--prompt")
     ap.add_argument("--image", action="append", help="reference image (repeatable, max 2); presence switches to img2img")
     ap.add_argument("--out-dir", default="gen_images")
     ap.add_argument("--base", default="http://127.0.0.1:8188")
     ap.add_argument("--seed", type=int, default=-1)
     ap.add_argument("--steps", type=int, default=10)
     ap.add_argument("--timeout", type=int, default=600)
+    ap.add_argument("--export-txt2img", action="store_true",
+                    help="with --out: write a text-to-image API workflow, no generation")
     a = ap.parse_args()
 
+    graph_base = copy.deepcopy(json.loads(TEMPLATE.read_text(encoding="utf-8")))
+    if a.export_txt2img:
+        if a.out_dir == "gen_images":
+            raise SystemExit("--export-txt2img needs --out <path>")
+        graph_base[NODE_SWITCH]["inputs"]["switch"] = True  # EmptyLatentImage branch
+        dest = Path(a.out_dir)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(graph_base, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"text-to-image API written: {dest} (switch_15=true, no image input)")
+        return 0
+
+    if not a.prompt:
+        raise SystemExit("--prompt is required unless --export-txt2img is used")
     imgs = [Path(p) for p in (a.image or [])]
     if len(imgs) > 2:
         raise SystemExit("max 2 reference images (image_1/image_2)")
-    graph = copy.deepcopy(json.loads(TEMPLATE.read_text(encoding="utf-8")))
+    graph = graph_base
 
     # mode: image inputs fully disabled = txt2img
     mode_img2img = bool(imgs)

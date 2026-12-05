@@ -1,0 +1,8 @@
+{
+  "prompt": {"node": "16", "field": "value"},
+  "seed": {"node": "27", "field": "seed"},
+  "image_output": {"node": "13"},
+  "image_input": {"node": "14", "field": "image"},
+  "aspect_ratio": "1:1 (Square)",
+  "megapixels": 1
+}

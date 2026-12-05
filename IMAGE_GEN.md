@@ -69,7 +69,7 @@ python tools/setup_comfyui.py apply --plan plan.json --confirmed
 |---|---|---|---|
 | **舞蹈** | `FIXED_PIPELINE.md` P1 素材清点：用户没图时先问是否补图 | **主路径**——没图必须走本流或明确记录"纯文字生成"风险 | 人物/场景设定图 → `ref_files` 进 H3 视频工作流 |
 | **短剧** | `skills/novel-to-assets/SKILL.md` 资产策略：选"缺失补齐/全部生成/只出设定图"时 | **主路径**——资产图上缺什么补什么 | 角色/场景/道具图 → `task/reference-map.json`（图1 权威） |
-| **互动小说** | `skills/galgame-director/SKILL.md` §0A | **备选**——优先用自有 `galgame_assets.py`（母版→确认→以图生图变体，带 `refs`/`state_key` 链）；本流仅在用户指定或该脚本不可用时启用 | 角色立绘/场景图 → `galgame_launcher` 资产 |
+| **互动小说** | `skills/galgame-director/SKILL.md` §0A | **随包生图引擎**——`galgame_assets.py` 管锚点链（母版→确认→变体），本流转成其生图工作流：`galgame-image-map.json` 已验证，锚点图用 `--export-txt2img` 派生、剧情图用图生图底料 | 角色立绘/场景图 → `galgame_launcher` 资产 |
 
 **三处执行点与入口 `AGENT_START_HERE.md` 的钩子一致**：都是"用户没图时先问、同意才生成"，不默认自动生图。产物落任务目录（如 `assets/`），登记进 `task/reference-map.json`（自产图 = 图1 权威）。
 

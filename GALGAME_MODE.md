@@ -56,7 +56,29 @@ my-galgame/
 
 ### 工作流配置
 
-用户提供 ComfyUI **API 格式**生图工作流。Agent 通过 `cf-workflow-analyzer` 沿连接关系确认 prompt、seed、参考图输入和 SaveImage 输出节点，然后输出 `image_map.json`。节点 ID 和字段必须来自真实工作流，示例文件里的 `REPLACE_WITH_REAL_*` 不能直接运行。
+### 随包生图工作流（Qwen2.1，开箱可用）
+
+包内**自带**一套图生成工作流（见 `IMAGE_GEN.md`），无需用户自己导出即可生图：
+
+```
+templates/qwen21-image/qwen21-图生图-api.json       # 底料（图生图模式，switch15=false）
+templates/qwen21-image/galgame-image-map.json       # 已验证的真实映射（prompt=16.value, seed=27.seed, output=13, input=14.image）
+```
+
+**接入步骤**（AI 自动做，生成前仍要用户确认）：
+
+```bash
+# 1) 锚点图（文生图）：从底料派生到任务目录，不堆模板
+python tools/gen_image.py --export-txt2img --out <任务目录>/workflows/image.api.json
+cp templates/qwen21-image/galgame-image-map.json <任务目录>/workflows/image_map.json
+# 2) 剧情图（以图生图变体）：直接用底料，母版图注入 node 14.image
+```
+
+映射节点 ID 已与随包 API 交叉校验（16/27/13/14 全部真实存在）；换用户自带工作流时**必须重新分析映射**，示例/随包 ID 不可复用。
+
+### 用户自带工作流
+
+用户也可提供自己的 ComfyUI **API 格式**生图工作流。Agent 通过 `cf-workflow-analyzer` 沿连接关系确认 prompt、seed、参考图输入和 SaveImage 输出节点，然后输出 `image_map.json`。节点 ID 和字段必须来自真实工作流，示例文件里的 `REPLACE_WITH_REAL_*` 不能直接运行。
 
 启动器只修改映射声明的真实输入值，然后通过 ComfyUI HTTP API 提交。它不解析/执行 ComfyUI 图，不提供第二套节点引擎。
 
