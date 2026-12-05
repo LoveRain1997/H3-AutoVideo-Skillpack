@@ -1,0 +1,75 @@
+# IMAGE_GEN —— 用户没给图时的补图能力（Qwen2.1 图生图/文生图）
+
+> 触发时机：**舞蹈 / 短剧 / 互动小说** 任一路线的资产阶段，用户需要角色设定图/场景图/参考图
+> 但**没有提供图片**时，主动提议用随包 Qwen2.1 工作流补图（先问，用户同意才生成）。
+> 底料：`templates/qwen21-image/`（UI 版 + API 版），LoRA 只保留一致性无偏移（0.7）。
+
+## 两种模式的判定（用户规则 2026-12-05）
+
+| 模式 | 判定 | 提示词写法 |
+|---|---|---|
+| **文生图** | 图片输入**完全禁用**（不传 `--image`） | 直接描述画面，无图可指代 |
+| **图生图** | 传入了图片 | 用 **「图1」「图2」**（Picture 1/2）指代参考图，如 "把图1的角色换成冬季服装" |
+
+工具按 `--image` 的有无自动切开关（节点 15）：传图 = 图生图分支（TextEncodeQwenImage21），不传 = 文生图分支（EmptyLatentImage）。最多 2 张参考图（image_1/image_2）。
+
+## 用法
+
+```bash
+# 文生图（无图）
+python tools/gen_image.py --prompt "赛博朋克城市夜景，霓虹雨夜，电影感构图" --out-dir gen_images/
+
+# 图生图（传 1-2 张，提示词用 图1/图2 指代）
+python tools/gen_image.py --prompt "保持图1人物特征，生成正面+侧面+背面三视图设定图" \
+  --image 角色图.png --out-dir gen_images/
+```
+
+默认 10 步 turbo（ManualSigmas 固定曲线，不要改步数）、CFG 1、种子随机（`--seed` 固定复现）。
+
+## 模型与插件（完整下载清单，setup_comfyui 可自动装）
+
+**模型**（仓库 `Comfy-Org/Qwen-Image-2.1`，国内把域名换成 `hf-mirror.com`）：
+
+| 角色 | 文件 | 大小 | 下载地址 | 放置目录 |
+|---|---|---|---|---|
+| UNET | `qwen_image_2.1_turbo_int8_convrot.safetensors` | 7.3GB | https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors | `models/diffusion_models/` |
+| CLIP | `qwen3vl_8b_int8_convrot.safetensors` | 9.4GB | https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_int8_convrot.safetensors | `models/text_encoders/` |
+| CLIP(提示词增强) | `qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.safetensors` | ~9GB | https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.safetensors | `models/text_encoders/` |
+| VAE | `qwen_image_2.1_vae_bf16.safetensors` | 0.7GB | https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors | `models/vae/` |
+| 一致性 LoRA | `Qwen2.1 一致性无偏移_GH_V1.0.safetensors` | 0.15GB | https://huggingface.co/GooHAI/Qwen-image-2.1_loras/blob/main/Qwen2.1%20%E4%B8%80%E8%87%B4%E6%80%A7%E6%97%A0%E5%81%8F%E7%A7%BB_GH_V1.0.safetensors | `models/loras/` |
+
+**插件**（本工作流需要，与 H3 视频侧有重叠）：
+
+| 插件 | 提供的节点 | 仓库 |
+|---|---|---|
+| rgthree-comfy | `Seed (rgthree)` / `Image Comparer` / `Power Lora Loader` | https://github.com/rgthree/rgthree-comfy |
+| ComfyUI-Easy-Use | `easy showAnything` / `TextGenerate` | https://github.com/kcnick328/ComfyUI-Easy-Use |
+| comfyui-minimax-h3-prompt-enhancer-T8 | `ResolutionSelector` / 提示词增强 | https://github.com/T8mars/comfyui-minimax-h3-prompt-enhancer-T8.git |
+| comfyui-minimax-h3-audio-T8 | `ManualSigmas` | https://github.com/T8mars/comfyui-minimax-h3-audio-T8.git |
+| ComfyUI 核心 ≥0.38 | `TextEncodeQwenImage21` / `QwenImage21Cache` / `ImageScaleToTotalPixels` | https://github.com/Comfy-Org/ComfyUI/releases/latest |
+
+## 自动安装依赖（插件装完后自动补模型）
+
+```bash
+# 只补图生成这条线（约 26GB）
+python tools/setup_comfyui.py plan --root <CF根目录> --preset qwen-image --mirror-hf --out plan.json
+# → 清单给用户确认 → 用户同意后
+python tools/setup_comfyui.py apply --plan plan.json --confirmed
+```
+
+`--preset`：`qwen-image` 只扫图生成依赖；`h3` 只扫 H3 视频；`all` 全扫（默认）。确认门规则同 `COMFYUI_SETUP_GUIDE.md`——AI 不得自行加 `--confirmed`。
+
+**LoRA 管理规则（用户定：一个就行）**：只保留
+`Qwen2.1 一致性无偏移_GH_V1.0.safetensors`（strength 0.7，放 `models/loras/` 平级目录）。
+模板原带的换头/换身/其他特效 LoRA 已**全部移除**；用户明确要求时按 `LORA_DECISION.md` 流程（同名 json → 候选 → 用户确认）再加回。
+
+## 与三条路线的衔接
+
+- 舞蹈：人物设定图 → 作为 `ref_files` 参考图进 H3 视频工作流
+- 短剧：`novel-to-assets` 的角色/场景资产 → 逐张生成
+- 互动小说：角色立绘/场景图 → `galgame_launcher` 资产
+- 生成产物落任务目录（如 `assets/`），登记进 `task/reference-map.json` 权责（自产图 = 图1 权威）
+
+## 配方
+
+本工作流签名（QwenImage21 + Power Lora Loader + 双 Switch）与 R-001~003 不同；**测试通过后**登记为 R-004（见 `skills/python-script-generator/references/workflow-recipes.md`）。

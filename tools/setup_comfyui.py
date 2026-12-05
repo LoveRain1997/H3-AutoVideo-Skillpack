@@ -48,29 +48,47 @@ PLUGINS = {
     "comfyui-easy-use": "https://github.com/kcnick328/ComfyUI-Easy-Use.git",
     "comfyui-kjnodes": "https://github.com/kijai/ComfyUI-KJNodes.git",
     "comfyui-minimax-h3-audio-T8": "https://github.com/T8mars/comfyui-minimax-h3-audio-T8.git",
+    "comfyui-minimax-h3-prompt-enhancer-T8": "https://github.com/T8mars/comfyui-minimax-h3-prompt-enhancer-T8.git",
     "rgthree-comfy": "https://github.com/rgthree/rgthree-comfy.git",
     "ComfyMath": "https://github.com/evanspearman/ComfyMath.git",
 }
 
-# (id, filename, subdir under models/, url_kind, url, approx_bytes)
+# (id, filename, subdir under models/, url_kind, url, approx_bytes, preset)
+# preset: which capability set needs it - "h3" (video), "qwen-image", or "all".
 MODELS = [
     ("unet", "Cobijada_H3_Hybrid_Uncensored_pruned_hybrid_int8_convrot_pruned.safetensors",
      "diffusion_models", "hf",
      "https://huggingface.co/Winnougan/Cobijada_Minimax-H3_Hybrid_Pruned_ComfyUI/resolve/main/Cobijada_H3_Hybrid_Uncensored_pruned_hybrid_int8_convrot_pruned.safetensors",
-     21_000_000_000),
+     21_000_000_000, "h3"),
     ("clip", "qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors",
      "text_encoders", "hf",
      "https://huggingface.co/OTMFLY/Qwen3-VL-32B-Ultra-Heretic-MiniMax-H3-ComfyUI-INT8-ConvRot/resolve/main/qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors",
-     25_000_000_000),
+     25_000_000_000, "h3"),
     ("vae_video", "minimax_h3_video_vae_fp16.safetensors", "vae", "hf",
      "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_fp16.safetensors",
-     5_200_000_000),
+     5_200_000_000, "h3"),
     ("vae_audio", "minimax_h3_audio_vae_fp32.safetensors", "vae", "hf",
      "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors",
-     605_000_000),
+     605_000_000, "h3"),
     ("lora_turbo", "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors", "loras", "hf",
      "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
-     1_960_000_000),
+     1_960_000_000, "h3"),
+    # Qwen Image 2.1 (image gen, IMAGE_GEN.md) - repo Comfy-Org/Qwen-Image-2.1
+    ("qwen_unet", "qwen_image_2.1_turbo_int8_convrot.safetensors", "diffusion_models", "hf",
+     "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
+     7_300_000_000, "qwen-image"),
+    ("qwen_clip", "qwen3vl_8b_int8_convrot.safetensors", "text_encoders", "hf",
+     "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+     9_400_000_000, "qwen-image"),
+    ("qwen_clip_pe", "qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.safetensors", "text_encoders", "hf",
+     "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.safetensors",
+     9_000_000_000, "qwen-image"),
+    ("qwen_vae", "qwen_image_2.1_vae_bf16.safetensors", "vae", "hf",
+     "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+     700_000_000, "qwen-image"),
+    ("qwen_lora_consistency", "Qwen2.1 一致性无偏移_GH_V1.0.safetensors", "loras", "hf",
+     "https://huggingface.co/GooHAI/Qwen-image-2.1_loras/resolve/main/Qwen2.1%20%E4%B8%80%E8%87%B4%E6%80%A7%E6%97%A0%E5%81%8F%E7%A7%BB_GH_V1.0.safetensors",
+     600_000_000, "qwen-image"),
 ]
 
 
@@ -127,7 +145,7 @@ def model_present(root: Path | None, subdir: str, filename: str) -> Path | None:
     return None
 
 
-def build_plan(root: Path | None, gpu: str, use_hf: bool) -> dict:
+def build_plan(root: Path | None, gpu: str, use_hf: bool, preset: str = "all") -> dict:
     missing = {"comfy": None, "plugins": [], "models": []}
 
     if root is None:
@@ -141,11 +159,15 @@ def build_plan(root: Path | None, gpu: str, use_hf: bool) -> dict:
             if not any(p.name.lower() == name.lower() for p in cn.iterdir()):
                 missing["plugins"].append({"name": name, "url": url})
 
-    for mid, fn, sub, kind, url, size in MODELS:
+    presets = ({"h3", "qwen-image"} if preset == "all"
+               else {preset} if preset in ("h3", "qwen-image") else set())
+    for mid, fn, sub, kind, url, size, pre in MODELS:
+        if pre not in presets:
+            continue
         if model_present(root, sub, fn) is None:
             missing["models"].append({
                 "id": mid, "file": fn, "target": f"models/{sub}/{fn}",
-                "url": mirror(url, use_hf), "bytes": size,
+                "url": mirror(url, use_hf), "bytes": size, "preset": pre,
                 "note": "taeh3.safetensors comes with comfyui-minimax-h3-audio-T8; no separate download",
             })
 
@@ -155,6 +177,7 @@ def build_plan(root: Path | None, gpu: str, use_hf: bool) -> dict:
         "root": str(root) if root else None,
         "gpu": gpu,
         "mirror_hf": use_hf,
+        "preset": preset,
         "missing": missing,
         "total_model_bytes": total,
         "requires_confirmation": True,
@@ -243,6 +266,8 @@ def main() -> int:
     pp.add_argument("--root", help="ComfyUI root (folder containing main.py)")
     pp.add_argument("--gpu", default="nvidia", choices=list(CF_PACKAGES))
     pp.add_argument("--mirror-hf", action="store_true", help="Use hf-mirror.com for HuggingFace files")
+    pp.add_argument("--preset", default="all", choices=["all", "h3", "qwen-image"],
+                    help="capability set: h3 video, qwen-image (IMAGE_GEN), or all")
     pp.add_argument("--out", help="Write plan JSON to this file")
 
     pa = sub.add_parser("apply", help="Execute a confirmed plan")
@@ -253,7 +278,7 @@ def main() -> int:
     a = ap.parse_args()
     if a.cmd == "plan":
         root = find_comfy_root(a.root)
-        p = build_plan(root, a.gpu, a.mirror_hf)
+        p = build_plan(root, a.gpu, a.mirror_hf, a.preset)
         print_plan(p)
         if a.out:
             Path(a.out).write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
