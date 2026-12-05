@@ -17,11 +17,17 @@
 
 ## 第 1 步：安装 ComfyUI（约 10 分钟）
 
-1. **下载**：打开官方 Releases，按显卡下载：
-   - NVIDIA 新卡（RTX 系列）→ `ComfyUI_windows_portable_nvidia.7z`（CUDA 13.0）
-   - NVIDIA 老卡（10 系及更早）→ CUDA 12.6 版
-   - AMD → `ComfyUI_windows_portable_amd.7z`；Intel → 对应 Intel 包
-   - 官方文档（中文，含直链）：https://docs.comfy.org/zh/installation/comfyui_portable_windows
+1. **下载**：打开 GitHub 官方 Releases 页 **https://github.com/Comfy-Org/ComfyUI/releases/latest** ，按显卡下载对应安装包。当前最新版 **v0.47.0** 的五个包直链（从该页面 Assets 区下载）：
+
+   | 显卡 | 文件 | 直链 |
+   |---|---|---|
+   | NVIDIA 新卡（RTX 系列） | `ComfyUI_windows_portable_nvidia.7z` | https://github.com/Comfy-Org/ComfyUI/releases/download/v0.47.0/ComfyUI_windows_portable_nvidia.7z |
+   | NVIDIA 老卡（10 系及更早/旧驱动） | `ComfyUI_windows_portable_nvidia_cu126.7z` | https://github.com/Comfy-Org/ComfyUI/releases/download/v0.47.0/ComfyUI_windows_portable_nvidia_cu126.7z |
+   | NVIDIA ARM64（Windows on ARM） | `ComfyUI_windows_portable_nvidia_arm64.7z` | https://github.com/Comfy-Org/ComfyUI/releases/download/v0.47.0/ComfyUI_windows_portable_nvidia_arm64.7z |
+   | AMD | `ComfyUI_windows_portable_amd.7z` | https://github.com/Comfy-Org/ComfyUI/releases/download/v0.47.0/ComfyUI_windows_portable_amd.7z |
+   | Intel | `ComfyUI_windows_portable_intel.7z` | https://github.com/Comfy-Org/ComfyUI/releases/download/v0.47.0/ComfyUI_windows_portable_intel.7z |
+
+   版本会更新：始终以 `/releases/latest` 页面为准，上表 v0.47.0 直链仅作示例。中文安装文档：https://docs.comfy.org/zh/installation/comfyui_portable_windows
 2. **解压**：用 7-Zip 解压到**纯英文、无空格**路径，例如 `D:\ComfyUI_windows_portable`。**不要**解压到桌面、C 盘、中文目录；**不要只复制里面的 `ComfyUI` 子目录**（会丢 `python_embeded`）。
 3. **启动**：双击根目录 `run_nvidia_gpu.bat`（AMD/Intel 用对应脚本）。看到 `To see the GUI go to: http://127.0.0.1:8188` 即成功，浏览器打开该地址。
    - 使用期间**不要关掉命令行窗口**，关了服务就停。
