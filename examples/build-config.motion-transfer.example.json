@@ -1,0 +1,58 @@
+{
+  "_note": "动作迁移示例（对应 examples/motion-transfer/project.template.json，节点号来自那份模板，换工作流后必须重新定位）。源视频与各段的时间范围写在显式段列表里，模板把列表上的合法字段原样并入。",
+  "schema": "build-config/v1",
+  "mode": "motion_transfer",
+  "source_video": "reference_motion.mp4",
+  "extra_project_keys": {
+    "reference_authority": {
+      "picture": "identity, appearance, clothing and the original environment from reference images",
+      "video": "choreography, timing, body mechanics, interaction and camera behavior ONLY; no mannequin/grey-studio/costume inheritance",
+      "audio": "audio content and timing authority when supplied"
+    },
+    "identity_mapping": {"left_performer": "Subject 1", "right_performer": "Subject 2", "never_swap": true}
+  },
+  "workflows": [
+    {"file": "workflow.api.json", "expect_output": "264"}
+  ],
+  "video_workflow": "workflow.api.json",
+  "video_map": {
+    "prompt": {"node": "265", "field": "prompt", "source": "prompt"},
+    "video_input": {"node": "265", "field": "ref_videos.ref_video_0", "source": "source_video"},
+    "image_input": {"node": "265", "field": "ref_images.ref_image_{i}", "placeholder_field": "ref_images.ref_image_{i}"},
+    "audio_input": {"node": "265", "field": "ref_audios.ref_audio_{i}", "placeholder_field": "ref_audios.ref_audio_{i}"},
+    "seed": {"node": "256", "field": "noise_seed"},
+    "seconds": {"node": "272", "field": "value", "source": "seconds", "transform": "seconds_to_frames_17k5"},
+    "video_output": {"node": "264"}
+  },
+  "defaults": {"seed": 336, "fps": 24},
+  "output": {
+    "profile": "portrait",
+    "aspect_ratio": "9:16 (Portrait Widescreen)",
+    "megapixels": 1.2,
+    "fps": 24,
+    "source_of_values": {"aspect_ratio": "user", "megapixels": "workflow_default", "fps": "workflow_fixed"}
+  },
+  "capabilities": {
+    "image_slots": 2,
+    "audio_input": "supported",
+    "aspect_ratio": {"status": "adjustable", "values": ["9:16 (Portrait Widescreen)"]},
+    "megapixels": {"status": "adjustable", "range": {"min": 0.1, "max": 16.0}},
+    "fps": {"status": "fixed", "values": [24]},
+    "duration": {"status": "adjustable", "max_seconds": 15},
+    "subtitles": "unsupported",
+    "dialogue_audio": "supported"
+  },
+  "assets": [],
+  "max_segment_seconds": 15,
+  "scenes": {
+    "from": "list",
+    "defaults": {
+      "ref_files": ["reference/char_left.png", "reference/char_right.png"],
+      "video_ref": "reference_motion.mp4"
+    },
+    "list": [
+      {"id": "S01", "seconds": 14.5, "source_start": 0.0, "source_range": "00:00.000-00:14.500"},
+      {"id": "S02", "seconds": 6.82, "source_start": 14.5, "source_range": "00:14.500-00:21.320"}
+    ]
+  }
+}

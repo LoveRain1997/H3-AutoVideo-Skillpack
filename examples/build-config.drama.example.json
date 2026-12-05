@@ -1,0 +1,74 @@
+{
+  "_note": "短剧示例（来自一次 13 段 POV 短剧的实测配置）。单工作流、单参考图槽、现成参考图不走资产生图。换任务时改 workflows 的 source、video_map 的节点号、capabilities 的取值和 scenes.defaults 的参考图。",
+  "schema": "build-config/v1",
+  "mode": "drama",
+  "timeout_s": 3600,
+  "poll_s": 2,
+  "workflows": [
+    {
+      "file": "workflow_first.api.json",
+      "source": "task/workflow_source.api.json",
+      "aliases": ["workflow.api.json"],
+      "expect_output": "92"
+    }
+  ],
+  "image_workflow": "",
+  "video_workflow": "workflow_first.api.json",
+  "image_map": {},
+  "video_map": {
+    "prompt": {"node": "138", "field": "value"},
+    "seed": {"node": "129", "field": "noise_seed"},
+    "seconds": {"node": "132", "field": "value", "source": "seconds"},
+    "image_input": {"node": "137", "field": "image"},
+    "video_output": {"node": "92"}
+  },
+  "defaults": {"seed": 336, "fps": 24},
+  "output": {
+    "profile": "portrait",
+    "aspect_ratio": "9:16 (Portrait Widescreen)",
+    "megapixels": 0.8,
+    "fps": 24,
+    "align": 32,
+    "quality_profile": "standard",
+    "sources": {
+      "aspect_ratio": "workflow_default",
+      "megapixels": "workflow_default",
+      "fps": "workflow_default"
+    }
+  },
+  "features": {"music_sync": false, "dance_choreography": false, "dialogue_lipsync": true},
+  "user_options": {
+    "release_profile": "portrait",
+    "quality_profile": "standard",
+    "adaptation_fidelity": "fast",
+    "dialogue_policy": "generated_by_model",
+    "lipsync_policy": "all_on_camera_speech",
+    "reference_roles": [
+      {"file": "reference/picture_1.jpg", "role": "identity_costume", "label": "<Picture 1>", "subject": "<Subject 1>"}
+    ],
+    "confirmed": false
+  },
+  "capabilities": {
+    "image_slots": 1,
+    "audio_input": "unsupported",
+    "aspect_ratio": {"status": "adjustable", "values": ["9:16 (Portrait Widescreen)"]},
+    "megapixels": {"status": "adjustable", "values": [0.8]},
+    "fps": {"status": "fixed", "values": [24]},
+    "duration": {"status": "adjustable", "max_seconds": 15},
+    "subtitles": "unsupported",
+    "dialogue_audio": "supported"
+  },
+  "assets": [],
+  "scenes": {
+    "from": "director_plan",
+    "file": "task/director_plan.json",
+    "defaults": {"ref_files": ["reference/picture_1.jpg"]}
+  },
+  "variants": [
+    {"name": "s01_preview", "only": ["S01"]}
+  ],
+  "execution_policy": {
+    "comfy_input_dir": "",
+    "note": "本任务没有音频注入和参考视频，comfy_input_dir 留空；输入输出目录由 start_gen.ps1 落在任务目录内。"
+  }
+}

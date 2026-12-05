@@ -1,0 +1,166 @@
+# build-config —— 构建配置契约
+
+> `task/build.py` 是模板：从 `templates/build.py` 原样复制到任务目录，禁止手改。
+> AI 只写 `task/build-config.json`（schema：`schemas/build-config.schema.json`），然后运行
+> `python task/build.py`，得到 `workflow*.api.json`、`project.json`、`execution-policy.json`、
+> `全部提示词合并.md`，以及 `variants` 声明的试片工程文件。
+> 三份示例各对应一种模式：`examples/build-config.drama.example.json`、`examples/build-config.dance.example.json`、
+> `examples/build-config.motion-transfer.example.json`。
+
+教训：在此之前每个任务都由 AI 现写一份 `task/build.py`，写对它要靠读 Runner 源码；仓库里没有样例，
+它的职责在六处文档里说法不一。启动脚本早先也是 AI 现写，出过事才改成模板。
+
+## 职责边界
+
+| 这件事 | 谁做 |
+|---|---|
+| 分析工作流，确定节点号与映射 | AI，写进配置的 `video_map` / `image_map` |
+| 加节点、补连线（如续接链）、从界面工作流导出某条链 | AI 直接编辑 API 文件后落盘到任务根目录；配置里只写 `file` 与 `expect_output` |
+| 复制源工作流、删纯预览节点、改节点输入值（布尔开关、模型或图片名、新建空的参考图槽） | 配置的 `workflows[]`，模板执行 |
+| 每段的 id 与时长 | 来源文件，模板不发明 |
+| 每段的参考图、音频、续接、种子 | 配置的 `scenes` 规则 |
+| 提示词正文 | `prompts/segNN.md` 里 `## H3 BODY` 之后；模板不改提示词 |
+| 静态校验、Runner 预检的同款规则、调用校验器 | 模板；任何一项不过就不写任何文件 |
+| 启动服务、提交生成 | Runner（`python run_all.py`）；模板不碰 |
+
+模板不做的事，一律不是因为做不到，而是因为那属于创作或拓扑决策，必须由 AI 明确写下、可审阅。
+
+## 最小配置
+
+```json
+{
+  "schema": "build-config/v1",
+  "mode": "drama",
+  "workflows": [{"file": "workflow_first.api.json", "source": "task/workflow_source.api.json", "expect_output": "92"}],
+  "video_workflow": "workflow_first.api.json",
+  "video_map": {
+    "prompt": {"node": "138", "field": "value"},
+    "seconds": {"node": "132", "field": "value", "source": "seconds"},
+    "video_output": {"node": "92"}
+  },
+  "scenes": {"from": "director_plan", "defaults": {"ref_files": ["reference/picture_1.jpg"]}}
+}
+```
+
+`python task/build.py --dry-run` 只校验并打印将写入的文件，不落盘。
+
+## 顶层直通块
+
+`server`、`timeout_s`、`poll_s`、`source_video`、`image_workflow`、`video_workflow`、`image_map`、`video_map`、
+`defaults`、`output`、`capabilities`、`user_options`、`assets`、`max_segment_seconds`、`allow_gif_outputs`、`merged_file`
+原样进入 `project.json` 的同名键，含义以 `schemas/project.schema.json` 为准。
+
+- `features` 缺省与 Runner 一致：`dance` 模式下 `music_sync`、`dance_choreography` 为真；配置里写了布尔值则覆盖。
+- `extra_project_keys`：其余需要原样并入顶层的键（如动作迁移的 `reference_authority`、`identity_mapping`）；与模板已生成的键冲突即失败。
+- `capabilities` 的取值只能来自工作流事实。模板会检查 `output` 里的画幅、清晰度、帧率是否落在 `capabilities` 声明的范围里。
+
+## workflows[]
+
+| 键 | 作用 |
+|---|---|
+| `file` | 任务目录里的目标文件名 |
+| `source` | 给出则复制到 `file`；不给则要求 `file` 已由 AI 定制并落盘 |
+| `aliases` | 内容相同的别名文件，如 `workflow.api.json` |
+| `remove_nodes` | 删除节点。只适合删纯预览、展示节点；删掉后若还有节点连着它，构建失败 |
+| `set_inputs` | `{节点号: {字段: 值}}`，声明式改输入值；字段不存在时会新建并提示（用来建空的参考图槽） |
+| `expect_output` | 落盘输出节点号。给出后校验它是输出节点，且全图落盘输出唯一 |
+
+对每份工作流，模板都做引用完整性校验：所有 `[节点号, 槽]` 形式的连线必须指向存在的节点。
+
+## scenes
+
+### 段从哪来
+
+| `from` | 缺省文件 | 取什么 |
+|---|---|---|
+| `director_plan` | `task/director_plan.json` | 每个 Job 的 `id`、`seconds`、`shots`（短剧） |
+| `cuts_manifest` | `task/cuts_manifest.json` | 列表与带 `meta` 的 `{segments: [...]}` 两种历史形态都认；段没有 `id` 时用 `id_format`（缺省 `S{:02d}`），没有 `seconds` 时用 `end - start` |
+| `segment_plan` | `task/segment-plan.json` | `segments[]` 的 `id`、`seconds` |
+| `list` | 配置里的 `scenes.list` | 显式列表；段上 Runner 认可的字段原样并入 |
+
+提示词文件缺省 `prompts/seg{nn}.md`，`{nn}` 是段在来源里的两位序号；可用 `prompt_file` 改。
+模板只取 `## H3 BODY` 标记之后的英文正文，标记之前的中文设计说明不进提示词。
+
+### 段上的字段怎么来
+
+写入顺序，后者覆盖前者：
+
+1. `list` 来源时段上自带的合法字段
+2. `scenes.defaults`
+3. `scenes.when` 里命中的规则，各自的 `set`
+4. `scenes.derive`
+5. `scenes.seed_sequence`（仅当此时还没有 `seed`）
+6. `scenes.overrides[段 id]`
+
+`id`、`prompt`、`seconds`、`file` 由模板决定，不允许在这些地方改。可写的是 Runner 认可的段字段：
+`shots`、`ref_assets`、`ref_files`、`audio_file`、`lyrics_file`、`lyrics_reviewed`、`video_ref`、
+`source_start`、`source_range`、`video_workflow`、`video_map`、`seed`。写别的键会失败，因为 Runner 不会读它。
+
+### when 规则
+
+一条规则由条件和 `set` 组成，全部条件都满足才命中：
+
+- `id_in`：段 id 在列表里
+- `field` 加 `equals` / `not_equals` / `in` / `not_in`：来源段上该字段的取值。只写 `field` 表示该字段为真
+- `set`：命中时写到段上的字段
+
+`set` 与 `derive` 的值里可以用占位符：
+
+- `{字段}`：来源段上该字段的值，如 `{continue_from}`
+- `{basename:字段}`：该字段所指路径的文件名，如 `segments/audio/{basename:file}`
+- 内置的 `{id}`、`{index}`、`{nn}`、`{prev_id}`（清单里上一段的 id）
+
+用 `not_equals` 表达「除某值之外」，不要去枚举其余取值。实测教训：舞蹈任务变装后的服装属性叫 `reveal`，
+凭设计稿里的措辞写成 `revealing` 就一条都不命中，变成「引用了三张图却一张都没分配」。
+
+舞蹈续接的实测写法（每段的上一段是谁不必逐段写）：
+
+```json
+{"id_in": ["S02", "S03", "S06", "S07", "S10", "S11"],
+ "set": {"video_workflow": "workflow_cont.api.json", "video_map": {"..."},
+         "video_ref": "segments/{prev_id}.mp4"}}
+```
+
+## copy[]
+
+`{"from": "task/*.mp3", "to": "segments/audio"}`：构建时复制，保留原文件名。`from` 是相对任务目录的通配，匹配不到文件即失败。
+
+## variants[]：只跑某几段
+
+`{"name": "s01_preview", "only": ["S01"]}` 生成 `project_s01_preview.json`，只含这些段，其余配置与主工程相同。
+
+- 运行：双击入口带上参数 `--config project_s01_preview.json`（启动入口会把参数原样传给 Runner），或 `python run_all.py --config project_s01_preview.json`。
+- Runner 没有「从第几段跑到第几段」的参数，也没有起始段一类的交互询问；只跑某段就是靠另存一份工程文件。
+- 段的 `video_ref` 依赖变体之外的段产物时，要求那个文件已经存在，否则构建失败并指出依赖的是哪一段。
+- 状态文件 `.run_state.json` 是任务目录级共用的：变体里某段的配置与主工程相同，而主工程已跑完它，Runner 会按已完成跳过。
+
+## execution_policy
+
+缺省给出 `base_url`、`auto_discovery`、`interactive_fallback`、`extra_candidates`、`comfy_input_dir`、`comfy_output_dir`，
+配置里的键覆盖同名缺省。有音频注入或参考视频时必须给 `comfy_input_dir`，否则 Runner 在提交前报错。
+
+## 模板在构建期拦住的错误
+
+ Runner 的提交前预检要等运行时才报，模板把这些提前到构建，并补上 Runner 会静默放过的情况：
+
+- 映射指向不存在的节点或输入字段；多槽映射的槽在节点里不存在（Runner 会静默丢弃参考输入）
+- 工作流不是 API 格式；删节点后连线悬空；落盘输出节点不存在、不是输出节点、或全图不唯一
+- 段时长越界；引用了未定义的资产；参考图、音频、歌词文件不存在
+- 提示词引用的 `<Picture N>` 超过该段的参考图数量
+- 画幅、清晰度、帧率不在工作流支持值内；有音频但工作流不支持音频输入；要求口型但工作流不支持音频生成
+- 段上写了 Runner 不读的键；段 id 重复
+
+全部通过并写完文件后，模板调用 `tools/validate_prompts.py`；`drama` 模式再调用
+`tools/validate_drama_plan.py check <计划> --project project.json`。校验器报告违规即构建失败。
+
+## 找不到校验器时
+
+校验器在 skill 仓库里，发现顺序：配置的 `skillpack_root`，环境变量 `H3_SKILLPACK_ROOT`，
+DSH skill 目录下 `h3-autovideo-skillpack/SKILLPACK_ROOT` 标记文件。都找不到就构建失败，不允许跳过校验。
+
+## 实测范围
+
+- 2026-12-05：一个 13 段的短剧任务（单工作流、单参考图槽）和一个 11 段的舞蹈任务（首段加续接双工作流、
+  音频注入、按服装属性选参考图、续接段引用上一段产物），两者的 `project.json` 都已用「模板加配置」逐键复现。
+- 动作迁移模式的配置形态来自 `examples/motion-transfer/project.template.json`，有测试覆盖装配逻辑，未经完整实跑。
+- 需要走资产生图的配置（`assets` 非空）只有测试覆盖，未经完整实跑。

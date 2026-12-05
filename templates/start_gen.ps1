@@ -2,6 +2,9 @@
 # Pure SERVER mode: main.py --disable-auto-launch --port 8188 (no UI).
 # ComfyUI dir / python exe / model paths are DISCOVERED, never hardcoded.
 # Close window / Ctrl+C = stop both server and runner.
+# Extra arguments are passed through to run_all.py, e.g.
+#   powershell -File start_gen.ps1 --config project_s01_preview.json
+#   start.bat --silent        (silent mode is for an agent running it; never the default for a double-click)
 $ErrorActionPreference = 'Continue'
 foreach ($v in 'HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROXY','all_proxy') {
   Remove-Item "Env:$v" -ErrorAction SilentlyContinue
@@ -106,7 +109,8 @@ if (-not $ready) {
   exit 1
 }
 
-& python run_all.py --base-url $base
+# Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.
+& python run_all.py --base-url $base @args
 $rc = $LASTEXITCODE
 Write-Host "runner exit=$rc"
 

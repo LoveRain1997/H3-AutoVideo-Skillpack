@@ -1,6 +1,6 @@
 ---
 name: python-script-generator
-description: Per-task execution uses the single fixed Runner run_all.py (config-driven). The AI only produces project.json (mode/assets/scenes/workflow maps); it never writes HTTP logic, never rewrites polling, and never invents mappings.
+description: Per-task execution uses the single fixed Runner run_all.py (config-driven). The AI only writes task/build-config.json (mode/assets/scenes/workflow maps); templates/build.py turns it into project.json and validates it. The AI never writes HTTP logic, never rewrites polling, never edits the build template, and never invents mappings.
 ---
 
 # Python Script Generator（统一包 · Rev0.2 契约对齐）
@@ -10,7 +10,7 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 1. **唯一执行入口 = `runner/run_all.py`**（固定、配置驱动、标准库）。
    不存在 `run_cf.py`、`runner/cf_client.py`、`runner/build_run_cf.py`——那是
    H3-Dance 包的旧架构；本包**不使用**，文档与示例一律指向 `run_all.py`。
-2. AI 的产物只有 `project.json`（意图/资产/段/两份工作流映射）——映射字段必须
+2. AI 的产物只有 `task/build-config.json`（以及它引用的文件）——`project.json` 由构建模板 `templates/build.py` 生成，禁止手编，也禁止自造或手改 `task/build.py`。配置里的映射字段必须
    经 cf-workflow-analyzer/workflow-adapter 沿连线验证；确认不了就留空让 Runner 报错。
 3. 前置条件：目标工作流（API 格式）存在可用输出链；**缺失时阶段 1 阻断并给修复
    建议，而不是写 graph_patches 期待 Runner 偷偷补图**——Runner 不在执行时改图
@@ -26,7 +26,7 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 
 0. 读 `references/cf-server-bootstrap.md`（服务发现/自动拉起/安装引导契约）与 `references/per-segment-api.md`（每段不同 API、bool 开关识别、LoRA 分类与关闭规则）。两者都是执行前必读。
 1. 读工作流（分析+映射）+ 分段计划（segment-plan / cuts_manifest.json）。
-2. 产出 `project.json`（schema：`schemas/project.schema.json`）：
+2. 产出 `task/build-config.json`（schema：`schemas/build-config.schema.json`；契约与示例见 `references/build-config.md`）。下面的结构是它落成的 `project.json`（schema：`schemas/project.schema.json`）：
 
 ```json
 {
@@ -47,7 +47,7 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 }
 ```
 
-3. 任务目录最终只有 `run_all.py` + `project.json`（+ 素材）。用户执行
+3. 任务目录里与执行有关的只有 `run_all.py` + `task/build.py`（模板）+ `task/build-config.json` + `project.json`（+ 素材）。用户执行
    `python run_all.py`；断点续跑重跑同一条命令。
 
 ## Runner 能力边界（引用 `runner/run_all.py` 实际实现）
@@ -61,3 +61,11 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
   状态文件损坏 fail closed。
 - 音频注入走 `execution-policy.comfy_input_dir`（**仅支持本机 CF**；远端 CF 无
   共享目录时明确报错，不假装支持）。
+
+## 构建模板（2026-12-05 定案）
+
+- `task/build.py` 从 `templates/build.py` 原样复制，禁止手改；AI 只写 `task/build-config.json`。字段、段来源、规则与占位符见 `references/build-config.md`。
+- 构建把 Runner 的提交前预检提前到构建期（映射、参考图槽、文件存在性、时长、能力取值），并补上 Runner 会静默放过的情况（不存在的参考图槽）；全部通过才写文件，末尾调用 `tools/validate_prompts.py` 与（drama）`tools/validate_drama_plan.py check --project`。
+- 加节点、补连线一类的工作流定制不进构建：由 AI 直接编辑 API 文件后落盘，配置里只声明 `file` 与 `expect_output`；构建只做复制、`remove_nodes`、`set_inputs`。
+- 只跑某几段用 `variants` 另存工程文件，运行 `python run_all.py --config <file>`；启动入口会把参数透传给 Runner。
+- 实测：13 段短剧与 11 段舞蹈（首段加续接）两个真实任务的 `project.json` 均已用「模板加配置」逐键复现；动作迁移与资产生图路径有测试覆盖、未经完整实跑。

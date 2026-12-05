@@ -1,0 +1,387 @@
+"""Regression tests for templates/build.py, the task build template.
+
+Covers: end-to-end build of a drama task, the three scene sources, conditional
+segment rules with placeholders, preview variants, and the errors the template
+must catch before anything is written. Run with:
+  python -I -X utf8 -B -m unittest discover -s tests -v
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+TEMPLATE = REPO / "templates" / "build.py"
+EXAMPLE_PLAN = REPO / "examples" / "drama" / "director-plan.example.json"
+
+SOURCE_GRAPH = {
+    "1": {"class_type": "PrimitiveStringMultiline", "inputs": {"text": "old prompt"}},
+    "2": {"class_type": "RandomNoise", "inputs": {"noise_seed": 0}},
+    "3": {"class_type": "PrimitiveFloat", "inputs": {"value": 5.0}},
+    "4": {"class_type": "LoadImage", "inputs": {"image": "none.png"}},
+    "8": {"class_type": "SaveVideo", "inputs": {"video": ["3", 0], "filename_prefix": "x"}},
+    "99": {"class_type": "easy showAnything", "inputs": {"anything": ["8", 0]}},
+}
+
+VIDEO_MAP = {
+    "prompt": {"node": "1", "field": "text"},
+    "seed": {"node": "2", "field": "noise_seed"},
+    "seconds": {"node": "3", "field": "value", "source": "seconds"},
+    "image_input": {"node": "4", "field": "image"},
+    "video_output": {"node": "8"},
+}
+
+CAPS = {
+    "image_slots": 1, "audio_input": "unsupported",
+    "aspect_ratio": {"status": "adjustable", "values": ["9:16 (Portrait Widescreen)"]},
+    "megapixels": {"status": "adjustable", "values": [0.8]},
+    "fps": {"status": "fixed", "values": [24]},
+    "duration": {"status": "adjustable", "max_seconds": 15},
+    "subtitles": "unsupported", "dialogue_audio": "supported",
+}
+
+PROMPT = ("# {sid}\n## 中文设计稿\n- 说明\n\n## H3 BODY (English only)\n"
+          "Night office. {pics} is the only reference. The camera does not move.\n")
+
+
+def drama_config() -> dict:
+    """A fresh deep copy every time: negative tests mutate the maps in place."""
+    return copy.deepcopy({
+        "schema": "build-config/v1",
+        "mode": "drama",
+        "workflows": [{
+            "file": "workflow_first.api.json", "source": "task/workflow_source.api.json",
+            "aliases": ["workflow.api.json"], "remove_nodes": ["99"],
+            "set_inputs": {"8": {"filename_prefix": "video/test"}}, "expect_output": "8",
+        }],
+        "video_workflow": "workflow_first.api.json",
+        "video_map": VIDEO_MAP,
+        "defaults": {"seed": 336, "fps": 24},
+        "output": {"profile": "portrait", "aspect_ratio": "9:16 (Portrait Widescreen)",
+                   "megapixels": 0.8, "fps": 24},
+        "capabilities": CAPS,
+        "user_options": {"lipsync_policy": "none"},
+        "scenes": {"from": "director_plan", "file": "task/director_plan.json",
+                   "defaults": {"ref_files": ["reference/pic.png"]}},
+    })
+
+
+class Task:
+    """A throwaway task directory with the template copied in as task/build.py."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        (root / "task").mkdir(parents=True)
+        shutil.copy2(TEMPLATE, root / "task" / "build.py")
+
+    def write(self, rel: str, text: str) -> None:
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8", newline="\n")
+
+    def json(self, rel: str, obj) -> None:
+        self.write(rel, json.dumps(obj, ensure_ascii=False, indent=2))
+
+    def prompts(self, ids, pics="<Picture 1>") -> None:
+        for n, sid in enumerate(ids, 1):
+            self.write(f"prompts/seg{n:02d}.md", PROMPT.format(sid=sid, pics=pics))
+
+    def build(self, *extra) -> tuple[int, str]:
+        env = dict(os.environ, H3_SKILLPACK_ROOT=str(REPO), PYTHONUTF8="1",
+                   PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+        r = subprocess.run([sys.executable, "-X", "utf8", "-B", "task/build.py", *extra],
+                           cwd=str(self.root), env=env, capture_output=True, text=True, encoding="utf-8")
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+
+    def project(self, name="project.json") -> dict:
+        return json.loads((self.root / name).read_text(encoding="utf-8"))
+
+
+class BuildTemplateTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="h3build_")
+        self.addCleanup(tmp.cleanup)
+        self.task = Task(Path(tmp.name) / "task_x")
+        self.task.json("task/workflow_source.api.json", SOURCE_GRAPH)
+        shutil.copy2(EXAMPLE_PLAN, self.task.root / "task" / "director_plan.json")
+        self.plan = json.loads(EXAMPLE_PLAN.read_text(encoding="utf-8"))
+        self.jobs = [jb for sc in self.plan["scenes"] for jb in sc["jobs"]]
+        self.task.prompts([jb["id"] for jb in self.jobs])
+        self.task.write("reference/pic.png", "not a real png, only existence matters")
+        self.cfg = drama_config()
+
+    def configure(self) -> None:
+        self.task.json("task/build-config.json", self.cfg)
+
+    def assertFails(self, *needles: str) -> str:
+        self.configure()
+        code, out = self.task.build()
+        self.assertEqual(code, 1, out)
+        self.assertIn("BUILD FAILED", out)
+        for n in needles:
+            self.assertIn(n, out)
+        self.assertFalse((self.task.root / "project.json").exists(), "failed build must not write project.json")
+        return out
+
+    # ------------------------------------------------------------ drama end to end
+
+    def test_drama_build_end_to_end(self):
+        self.configure()
+        code, out = self.task.build()
+        self.assertEqual(code, 0, out)
+        self.assertIn("BUILD OK", out)
+        proj = self.task.project()
+        self.assertEqual(proj["mode"], "drama")
+        self.assertEqual([s["id"] for s in proj["scenes"]], [j["id"] for j in self.jobs])
+        self.assertEqual([s["seconds"] for s in proj["scenes"]], [j["seconds"] for j in self.jobs])
+        for s in proj["scenes"]:
+            self.assertEqual(s["shots"], 1)
+            self.assertEqual(s["ref_files"], ["reference/pic.png"])
+            self.assertEqual(s["file"], f"segments/{s['id']}.mp4")
+            # only the English body after the marker goes into the prompt
+            self.assertTrue(s["prompt"].startswith("Night office. <Picture 1>"))
+            self.assertNotIn("中文设计稿", s["prompt"])
+            self.assertNotIn("## H3 BODY", s["prompt"])
+        self.assertEqual(proj["video_map"], VIDEO_MAP)
+        self.assertEqual(proj["image_map"], {})
+        self.assertEqual(proj["assets"], [])
+        self.assertEqual(proj["merged_file"], "output/merged.mp4")
+        self.assertEqual(proj["features"], {"music_sync": False, "dance_choreography": False,
+                                            "dialogue_lipsync": False})
+
+    def test_workflow_is_copied_trimmed_and_aliased(self):
+        self.configure()
+        code, out = self.task.build()
+        self.assertEqual(code, 0, out)
+        first = json.loads((self.task.root / "workflow_first.api.json").read_text(encoding="utf-8"))
+        alias = json.loads((self.task.root / "workflow.api.json").read_text(encoding="utf-8"))
+        self.assertNotIn("99", first)
+        self.assertEqual(first["8"]["inputs"]["filename_prefix"], "video/test")
+        self.assertEqual(first, alias)
+        src = json.loads((self.task.root / "task" / "workflow_source.api.json").read_text(encoding="utf-8"))
+        self.assertIn("99", src, "the source file must be left untouched")
+
+    def test_policy_and_merged_prompts_are_written(self):
+        self.configure()
+        code, out = self.task.build()
+        self.assertEqual(code, 0, out)
+        policy = json.loads((self.task.root / "execution-policy.json").read_text(encoding="utf-8"))
+        self.assertEqual(policy["base_url"], "http://127.0.0.1:8188")
+        self.assertEqual(policy["comfy_input_dir"], "")
+        merged = (self.task.root / "全部提示词合并.md").read_text(encoding="utf-8")
+        for jb in self.jobs:
+            self.assertIn(f"## {jb['id']} · ", merged)
+        self.assertEqual(merged.count("\n---\n"), len(self.jobs) - 1)
+
+    def test_outputs_pass_the_repo_validators(self):
+        self.configure()
+        code, out = self.task.build()
+        self.assertEqual(code, 0, out)
+        self.assertIn("PROMPT VALIDATION OK", out)
+        self.assertIn("DIRECTOR PLAN OK", out)
+
+    def test_dry_run_writes_nothing(self):
+        self.configure()
+        code, out = self.task.build("--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("DRY-RUN OK", out)
+        self.assertFalse((self.task.root / "project.json").exists())
+        self.assertFalse((self.task.root / "workflow_first.api.json").exists())
+
+    # ------------------------------------------------------------ caught before writing
+
+    def test_missing_video_output_fails(self):
+        del self.cfg["video_map"]["video_output"]
+        self.assertFails("video_output")
+
+    def test_map_pointing_to_missing_node_fails(self):
+        self.cfg["video_map"]["prompt"]["node"] = "404"
+        self.assertFails("不在对应的工作流里")
+
+    def test_map_pointing_to_missing_field_fails(self):
+        self.cfg["video_map"]["seed"]["field"] = "nope"
+        self.assertFails("没有输入字段")
+
+    def test_picture_slot_overflow_fails(self):
+        self.task.prompts([jb["id"] for jb in self.jobs][:1], pics="<Picture 2>")
+        self.assertFails("<Picture 2>")
+
+    def test_unknown_scene_key_fails(self):
+        self.cfg["scenes"]["defaults"]["foo"] = 1
+        self.assertFails("不允许写键 foo")
+
+    def test_ui_format_source_fails(self):
+        self.task.json("task/workflow_source.api.json", {"nodes": [], "links": []})
+        self.assertFails("界面格式")
+
+    def test_expect_output_on_non_output_node_fails(self):
+        self.cfg["workflows"][0]["expect_output"] = "1"
+        self.assertFails("不是输出节点")
+
+    def test_removing_a_node_that_others_link_to_fails(self):
+        self.cfg["workflows"][0]["remove_nodes"] = ["3"]
+        self.assertFails("不存在的节点 3")
+
+    def test_missing_reference_slot_fails(self):
+        self.cfg["video_map"]["image_input"] = {"node": "4", "field": "ref_images.ref_image_{i}",
+                                                "placeholder_field": "ref_images.ref_image_{i}"}
+        self.assertFails("静默丢弃")
+
+    def test_missing_reference_file_fails(self):
+        self.cfg["scenes"]["defaults"]["ref_files"] = ["reference/absent.png"]
+        self.assertFails("文件不存在")
+
+    def test_capability_mismatch_fails(self):
+        self.cfg["output"]["aspect_ratio"] = "16:9 (Widescreen)"
+        self.assertFails("不在工作流支持值")
+
+    def test_seconds_out_of_range_fails(self):
+        self.cfg["scenes"]["from"] = "list"
+        self.cfg["scenes"]["list"] = [{"id": "S01", "seconds": 20}]
+        self.cfg["scenes"]["defaults"] = {}
+        self.assertFails("越界")
+
+    # ------------------------------------------------------------ other scene sources
+
+    def test_cuts_manifest_list_with_rules_and_placeholders(self):
+        cuts = [
+            {"id": "S01", "seconds": 10.0, "file": "segments/audio/s01.mp3", "outfit": "coated"},
+            {"id": "S02", "seconds": 9.5, "file": "segments/audio/s02.mp3", "outfit": "coated", "continue_from": "S01"},
+            {"id": "S03", "seconds": 8.0, "file": "segments/audio/s03.mp3", "outfit": "reveal"},
+            {"id": "S04", "seconds": 7.0, "file": "segments/audio/s04.mp3", "outfit": "silhouette", "continue_from": "S03"},
+        ]
+        self.task.json("task/cuts_manifest.json", cuts)
+        for c in cuts:
+            self.task.write(c["file"], "ID3")
+        self.task.write("reference/duo.png", "x")
+        self.task.write("reference/single.png", "x")
+        self.task.json("workflow_cont.api.json", SOURCE_GRAPH)
+        for n, c in enumerate(cuts, 1):       # a segment with audio must bind <Audio 1> in its body
+            self.task.write(f"prompts/seg{n:02d}.md",
+                            PROMPT.format(sid=c["id"], pics="<Picture 1>")
+                            + "<Audio 1> plays once as the complete soundtrack.\n")
+        caps = json.loads(json.dumps(CAPS))
+        caps["audio_input"] = "supported"
+        self.cfg.update({
+            "mode": "dance",
+            "workflows": [{"file": "workflow_first.api.json", "source": "task/workflow_source.api.json",
+                           "remove_nodes": ["99"], "expect_output": "8"},
+                          {"file": "workflow_cont.api.json", "expect_output": "8"}],
+            "capabilities": caps,
+            "scenes": {
+                "from": "cuts_manifest",
+                "derive": {"audio_file": "segments/audio/{basename:file}"},
+                "defaults": {"lyrics_reviewed": True},
+                "seed_sequence": {"start": 336, "step": 1},
+                "when": [
+                    {"field": "outfit", "equals": "coated",
+                     "set": {"ref_files": ["reference/duo.png", "reference/duo.png"]}},
+                    {"field": "outfit", "not_equals": "coated",       # whatever the post-change outfit is called
+                     "set": {"ref_files": ["reference/duo.png", "reference/single.png"]}},
+                    {"field": "id", "not_in": ["S01"],
+                     "set": {"source_start": 1.5}},
+                    {"field": "continue_from",
+                     "set": {"video_workflow": "workflow_cont.api.json", "video_map": VIDEO_MAP,
+                             "video_ref": "segments/{continue_from}.mp4"}},
+                ],
+            },
+        })
+        self.configure()
+        code, out = self.task.build()
+        self.assertEqual(code, 0, out)
+        proj = self.task.project()
+        s1, s2, s3, s4 = proj["scenes"]
+        self.assertEqual(proj["features"]["music_sync"], True)
+        self.assertEqual(s1["ref_files"], ["reference/duo.png", "reference/duo.png"])
+        self.assertEqual(s3["ref_files"], ["reference/duo.png", "reference/single.png"])
+        self.assertEqual(s4["ref_files"], ["reference/duo.png", "reference/single.png"])
+        self.assertNotIn("source_start", s1)
+        self.assertTrue(all(s["source_start"] == 1.5 for s in (s2, s3, s4)))
+        self.assertEqual([s["seed"] for s in proj["scenes"]], [336, 337, 338, 339])
+        self.assertEqual(s2["audio_file"], "segments/audio/s02.mp3")
+        self.assertTrue(all(s["lyrics_reviewed"] for s in proj["scenes"]))
+        self.assertEqual(s2["video_ref"], "segments/S01.mp4")
+        self.assertEqual(s4["video_ref"], "segments/S03.mp4")
+        self.assertEqual(s2["video_workflow"], "workflow_cont.api.json")
+        self.assertNotIn("video_ref", s1)
+        self.assertNotIn("shots", s1, "shots is a drama-only key")
+        for s in proj["scenes"]:
+            self.assertNotIn("outfit", s, "source-only fields must not leak into the scene")
+
+    def test_cuts_manifest_wrapped_form_with_id_format(self):
+        self.task.json("task/cuts_manifest.json", {"meta": {"bpm": 96}, "segments": [
+            {"index": 1, "start": 0.0, "end": 10.0, "audio_file": "music/seg01.mp3"},
+            {"index": 2, "start": 10.0, "end": 19.5, "audio_file": "music/seg02.mp3"},
+        ]})
+        self.task.prompts(["a", "b"])
+        self.cfg["mode"] = "dance"
+        self.cfg["scenes"] = {"from": "cuts_manifest", "id_format": "seg{:02d}",
+                              "defaults": {"ref_files": ["reference/pic.png"]}}
+        self.configure()
+        code, out = self.task.build()
+        self.assertEqual(code, 0, out)
+        proj = self.task.project()
+        self.assertEqual([s["id"] for s in proj["scenes"]], ["seg01", "seg02"])
+        self.assertEqual([s["seconds"] for s in proj["scenes"]], [10.0, 9.5])
+        self.assertEqual(proj["scenes"][0]["file"], "segments/seg01.mp4")
+
+    def test_explicit_list_carries_runner_fields(self):
+        self.task.write("reference_motion.mp4", "vid")
+        self.task.write("reference/left.png", "x")
+        self.task.write("reference/right.png", "x")
+        self.task.prompts(["S01", "S02"])
+        self.cfg.update({
+            "mode": "motion_transfer",
+            "source_video": "reference_motion.mp4",
+            "extra_project_keys": {"identity_mapping": {"never_swap": True}},
+            "scenes": {"from": "list", "defaults": {}, "list": [
+                {"id": "S01", "seconds": 14.5, "source_start": 0.0, "source_range": "00:00.000-00:14.500",
+                 "ref_files": ["reference/left.png", "reference/right.png"], "video_ref": "reference_motion.mp4"},
+                {"id": "S02", "seconds": 6.82, "source_start": 14.5, "source_range": "00:14.500-00:21.320",
+                 "ref_files": ["reference/left.png", "reference/right.png"], "video_ref": "reference_motion.mp4"},
+            ]},
+        })
+        self.configure()
+        code, out = self.task.build()
+        self.assertEqual(code, 0, out)
+        proj = self.task.project()
+        self.assertEqual(proj["source_video"], "reference_motion.mp4")
+        self.assertEqual(proj["identity_mapping"], {"never_swap": True})
+        self.assertEqual(proj["scenes"][1]["source_start"], 14.5)
+        self.assertEqual(proj["scenes"][0]["source_range"], "00:00.000-00:14.500")
+        self.assertEqual(proj["scenes"][0]["video_ref"], "reference_motion.mp4")
+
+    def test_extra_key_colliding_with_generated_key_fails(self):
+        self.cfg["extra_project_keys"] = {"mode": "dance"}
+        self.assertFails("已由模板生成")
+
+    # ------------------------------------------------------------ preview variants
+
+    def test_variant_contains_only_the_requested_segments(self):
+        self.cfg["variants"] = [{"name": "s01_preview", "only": ["S01"]}]
+        self.configure()
+        code, out = self.task.build()
+        self.assertEqual(code, 0, out)
+        variant = self.task.project("project_s01_preview.json")
+        self.assertEqual([s["id"] for s in variant["scenes"]], ["S01"])
+        self.assertEqual(variant["mode"], "drama")
+
+    def test_variant_with_unknown_segment_fails(self):
+        self.cfg["variants"] = [{"name": "bad", "only": ["S99"]}]
+        self.assertFails("S99")
+
+    def test_variant_video_ref_outside_variant_fails(self):
+        self.cfg["variants"] = [{"name": "s02", "only": ["S02"]}]
+        self.cfg["scenes"]["overrides"] = {"S02": {"video_ref": "segments/S01.mp4"}}
+        self.assertFails("变体之外")
+
+
+if __name__ == "__main__":
+    unittest.main()

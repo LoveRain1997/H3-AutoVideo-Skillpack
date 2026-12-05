@@ -16,6 +16,27 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 5. **时长/帧数**：如果工作流时长是帧数而非秒，映射写 `{"node":"<id>","field":"value","source":"seconds","transform":"seconds_to_frames_17k5"}`（脚本自动 17k+5 对齐）；否则 `transform` 省略。
 6. **不确定就留空**：映射字段必须真实存在；脚本 `--check` 会把指向不存在节点的映射当场报错。**编造映射是本 skill 唯一死罪。**
 
+## Runner 行为契约（写 project.json 前必读）
+
+映射的形状对不等于跑得起来。下面是 `runner/run_all.py` 与两份校验器的实际行为，原先只能读源码确认，这里直接列出（2026-12-05 实测）：
+
+| Runner 的事实 | 对 project.json 的要求 |
+|---|---|
+| `assets` 非空就要求 `image_map.prompt` 与 `image_map.image_output`，并加载 `image_workflow`，资产阶段会真的去生成每一项 | 现成参考图不走 assets：`assets: []`、`image_workflow: ""`、`image_map: {}`，图片用每个段的 `ref_files` 引用；`ref_assets` 只能引用 assets 里的 id |
+| `ref_files` 相对 project.json 所在目录解析，逐个上传到 ComfyUI，再把返回的文件名写进图槽 | 参考图先放进任务目录 `reference/`，`ref_files` 写相对路径，保留原文件名 |
+| 单槽 `LoadImage` 走 `{"node": "<id>", "field": "image"}`，给多张图直接报错 | 工作流只有一个图槽时每段只给一张图 |
+| 多槽走 `placeholder_field`，多余槽会被摘除 | 槽数以导出的 API 里实际存在的 `ref_image_N` 为准，不按节点名字推测 |
+| `field` 必须是该节点 `inputs` 里真实存在的键（含 `ref_images.` 这类前缀） | 写错键名 `--check` 当场报错并列出现有键 |
+| `seconds` 映射默认原值写入；只有 `transform: seconds_to_frames_17k5` 才换算 | 时长节点单位是秒、且下游表达式自己做了 17k+5 对齐时，不加 transform；单位是帧数才加 |
+| `check_capabilities`：`capabilities.*.values` 非空时，`output` 里的画幅、MP、fps 必须与其中某一项完全相等 | values 只写从工作流确认过的值，combo 写完整字符串；有段配了 `audio_file` 而 `audio_input=unsupported` 会报错 |
+| `validate_prompts.py` 只检查 `## H3 BODY` 之后的正文：`<d>…</d>` 之内允许中文，之外不允许；`[Shot N]` 不得大于该段声明的镜头数 | 中文台词只放在 `<d>` 内；一个 Job 的正文只写 `[Shot 1]` |
+| 启动脚本设 `H3AV_BOOTSTRAP_DONE=1` 跳过建虚拟环境；直接 `python run_all.py` 会在任务目录建 `.venv`；`requirements-runner.txt` 缺省即跳过 | AI 自己跑 `--check` 时带上该环境变量，避免在任务目录里建出 `.venv` |
+| `run_all.py --check` 不连服务、不提交，只做预检并生成 `workflow-capability.md` | 写完 project.json 先跑 `--check`，通过后再给用户确认摘要 |
+| `run_all.py --config <file>` 指定工程文件（缺省 project.json）；状态文件 `.run_state.json` 仍是任务目录级共用 | 只跑某几段靠另存一份只含这些段的工程文件；构建配置的 `variants` 会生成它 |
+| 分辨率节点 `ResolutionSelector` 的实测取值：1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9 八个比例，清晰度 0.1 到 16.0 MP | 取值已写进 `examples/build-config.dance.example.json`；模板会检查 `output` 里的取值落在 `capabilities` 声明的范围内 |
+
+以上契约已固化在 `templates/build.py`：写 `task/build-config.json` 时不必重新推导，配置写错会在构建期被拦下（契约见 `skills/python-script-generator/references/build-config.md`）。
+
 ## 参考
 
 真实踩坑经验在 `D:/ComfyExe/workbench/docs/WORKFLOW-ADAPT-PLAYBOOK.md §6`：子图 widget 槽位错位、bypass 死边、object_info 双层 combo、bypass 的 LoadImage 不产生可用参考槽位。
