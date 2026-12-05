@@ -34,3 +34,21 @@ private-layer/
 **/private-layer/identity/*
 !templates/private-layer/
 !templates/private-layer/**
+
+# 会话临时脚本、补丁与报告：一律放会话工作区，不进仓库；以下是兜底，不是许可
+scratch_*
+tmp_*
+temp_*
+_*.py
+*.bak
+*.orig
+*.rej
+*.patch
+*.diff
+script-analysis/
+
+# 用户的原始素材（剧本台词、字幕）属于任务资料，不进仓库；skill 只吸收写作经验
+*.srt
+*.vtt
+# 本包自有的字幕文件不受影响
+!docs/subs.srt

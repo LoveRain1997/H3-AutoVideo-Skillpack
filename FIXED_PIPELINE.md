@@ -65,6 +65,7 @@
 - 停止契约：`POST /interrupt` + `POST /queue {"clear":true}`（不是 DELETE /queue）。
 - 清理范围只限本任务产物：`segments/*.mp4`、`.run_state.json`、当次原始输出；**旧文件一律不动**。
 - 本次若改了 skill 文件：在源仓库提交并推送 origin/main（用户要求 skill 与 git 实时同源）。
+- **提交前逐项核对 `git status --short`**：只提交本轮预期清单里的文件，按显式路径 `git add`。临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，都是任务资料，一律放会话工作区，**不得落在仓库目录里**；来历不明的改动（其他会话的）不并入，单独说明。skill 只吸收从任务里得出的规则。
 
 ## 全阶段 Token 纪律
 
