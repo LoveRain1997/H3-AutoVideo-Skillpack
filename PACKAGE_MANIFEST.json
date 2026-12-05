@@ -43,7 +43,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 23540
+      "bytes": 23313
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -579,11 +579,11 @@
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
-      "bytes": 2844
+      "bytes": 2917
     },
     {
       "path": "skills/python-script-generator/references/workflow-to-api.md",
-      "bytes": 5392
+      "bytes": 5413
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
