@@ -54,6 +54,46 @@ def _h3_body(prompt: str) -> str:
     return prompt.split(H3_MARKER, 1)[1] if H3_MARKER in prompt else prompt
 
 
+def _dance_gate(project_path: Path, data: dict) -> list[str]:
+    """mode=dance must execute the choreography selection step (dance-choreography skill).
+
+    Hard rule 2026-12-03 (user-confirmed cross-segment repetition incident):
+    every chain comes from dance-motion-chain-h3-Rev1.14.md, no used chain may
+    be reused, and the selection must be recorded in task/choreography.json.
+    This gate only enforces that the step happened (file exists + used_chains
+    non-empty + no duplicate ids); textual provenance stays a human audit.
+    """
+    errs: list[str] = []
+    path = project_path.parent / "task" / "choreography.json"
+    if not path.exists():
+        errs.append(f"DANCE-CHOREO-MISSING: mode=dance needs {path} "
+                    "(skills/dance-choreography: select chains from the source library "
+                    "before writing prompts)")
+        return errs
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as ex:
+        errs.append(f"DANCE-CHOREO-INVALID: cannot parse {path}: {ex}")
+        return errs
+    used = doc.get("used_chains")
+    if not isinstance(used, list) or not used:
+        errs.append(f"DANCE-CHOREO-EMPTY: {path}.used_chains is missing or empty - "
+                    "each segment must declare its selected chain id")
+        return errs
+    ids = []
+    for entry in used:
+        cid = entry.get("id") if isinstance(entry, dict) else entry
+        if cid is None:
+            errs.append(f"DANCE-CHOREO-BAD-ENTRY: {path}.used_chains contains an entry without id")
+        else:
+            ids.append(str(cid))
+    dupes = sorted({x for x in ids if ids.count(x) > 1})
+    if dupes:
+        errs.append(f"DANCE-CHOREO-REUSE: duplicate chain id(s) {dupes} in {path} - "
+                    "a used chain must never be selected again")
+    return errs
+
+
 def _drama_gate(project_path: Path, data: dict, director_plan: Path | None) -> list[str]:
     """A drama project is only shippable with an approved director plan and one Shot per Job."""
     errs: list[str] = []
@@ -148,6 +188,8 @@ def validate(path: Path, director_plan: Path | None = None) -> list[str]:
         if has_audio and "<Audio 1>" not in body:
             errs.append(f"{sid}: segment has audio_file but no <Audio 1> binding in H3 BODY")
 
+    if (data.get("mode") or "") == "dance":
+        errs.extend(_dance_gate(path, data))
     if (data.get("mode") or "") == "drama":
         errs.extend(_drama_gate(path, data, director_plan))
 
