@@ -37,6 +37,8 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 Launcher 只消费已确认资产，**不在游戏运行时重新设计人物/场景**。生产由独立脚本
 `galgame_assets.py` 完成（零第三方依赖）：
 
+> **与通用补图流的关系（2026-12-05）**：互动小说**优先用下面这套自有锚点流程**（`galgame_assets.py` 的母版→确认→以图生图变体，带 `refs`/`state_key` 结构化引用链），**不要**改用 `IMAGE_GEN.md` 的 Qwen2.1——后者是给舞蹈/短剧或**未接入 galgame_assets 的场景**的通用备选。只有用户明确要求用 Qwen2.1、或 `galgame_assets.py` 不可用时才走 `IMAGE_GEN.md`，且同样遵守"先问用户同意"。
+
 ```
 01 原著分析（角色/场景/路线/画风清单）
 02A 角色锚点图：每个角色一张视觉母版（脸/发型/服装/体型/画风）
