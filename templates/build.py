@@ -251,6 +251,8 @@ def resolve(value, variables: dict, label: str, errs: list[str]):
 
     def sub(m):
         name, bname = m.group(1), m.group(2)
+        if name == "i":
+            return m.group(0)  # Runner's slot index, expanded at submit time
         src = variables.get(bname if bname is not None else name)
         if src is None:
             errs.append(f"{label}: 占位符 {m.group(0)} 引用的字段不存在")
