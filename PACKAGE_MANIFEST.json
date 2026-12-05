@@ -27,7 +27,7 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 12474
+      "bytes": 12472
     },
     {
       "path": "FIXED_PIPELINE.md",
@@ -75,7 +75,7 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 21794
+      "bytes": 21835
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -215,7 +215,7 @@
     },
     {
       "path": "examples/build-config.dance.example.json",
-      "bytes": 4307
+      "bytes": 5061
     },
     {
       "path": "examples/build-config.drama.example.json",
@@ -431,11 +431,11 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 63764
+      "bytes": 63805
     },
     {
       "path": "schemas/build-config.schema.json",
-      "bytes": 8638
+      "bytes": 11057
     },
     {
       "path": "schemas/choreography.schema.json",
@@ -563,11 +563,11 @@
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
-      "bytes": 5627
+      "bytes": 5625
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
-      "bytes": 9827
+      "bytes": 9929
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
@@ -619,7 +619,7 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 31834
+      "bytes": 31814
     },
     {
       "path": "templates/dance-default-workflow/工作流-api.json",

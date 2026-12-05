@@ -1303,8 +1303,9 @@ def main():
                       "audio": sha256_file(af) if af else None,
                       "video_ref": sha256_file(vf) if vf is not None else None})
             target = sc.get("file") or f"segments/{sid}.mp4"
-            # P0-04：视频任务只接受真正的视频产物（gif 需显式允许，绝不回退 images）
-            kinds = ("videos", "gifs") if cfg.get("allow_gif_outputs") else ("videos",)
+            # P0-04：视频任务只接受 SaveVideo 的 videos 产物；工作流用 SaveVideo 保证
+            # 产物键统一（VHS_VideoCombine 的 gifs 键不在接受范围，绝不回退 images）
+            kinds = ("videos",)
             p = run_one("scene:" + sid, graph=vid_graphs[scene_wf_path(sc)],
                         mapping=scene_map(sc), client=client,
                         state=state, fingerprint=fp, target=target, prompt=sc.get("prompt", ""),

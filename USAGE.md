@@ -426,7 +426,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 | `工作流只有单参考槽（5.image），但本次给了 2 张参考图` | 槽位不够 | 在 ComfyUI 里补 `LoadImage` 槽位后重新 Export (API) |
 | `CF 拒绝工作流（node_errors 原样透出）` | 工作流自身问题（缺模型、参数不匹配） | 按原样打印的错误去 ComfyUI 里修 |
 | `CF 报完成但 outputs 为空` | 输出节点悬空 | 检查工作流是否真的有 `SaveVideo` 等输出节点 |
-| `history outputs 无可用产物` | 产物类型不匹配 | 视频段只接受 videos；GIF 需要显式 `allow_gif_outputs: true` |
+| `history outputs 无可用产物` | 产物类型不匹配 | 视频段只接受 videos：工作流末端必须是 `SaveVideo`（VHS_VideoCombine 的 gifs 键不被接受） |
 | `未发现 ComfyUI 服务` | 服务没起或端口不对 | 启动 ComfyUI，或用 `--base-url` 显式指定 |
 | `发现多个服务` | 本机多个 ComfyUI | 用 `--base-url` 指定其一 |
 | `处于 unknown，禁止盲目重投` | 提交结果不确定 | 查 `/history` 确认 `prompt_id`，人工清理状态 |

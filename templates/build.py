@@ -401,7 +401,7 @@ def build_project(cfg: dict, scenes: list[dict]) -> dict:
     project["capabilities"] = cfg.get("capabilities") or {}
     project["user_options"] = cfg.get("user_options") or {}
     project["assets"] = cfg.get("assets") or []
-    for key in ("max_segment_seconds", "allow_gif_outputs"):
+    for key in ("max_segment_seconds",):
         if key in cfg:
             project[key] = cfg[key]
     project["scenes"] = scenes

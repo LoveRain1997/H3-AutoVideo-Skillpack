@@ -54,7 +54,7 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 
 - 服务发现：CLI > `COMFYUI_BASE_URL` > `project.json.server` > `execution-policy.json` > 本机探测 > 交互。
 - 映射：`{node, field}` 只改值不动拓扑；`{i}` 占位符多槽逐位注入；单槽多图直接报错。
-- 视频段产物只接受 `videos`（gif 需显式 `allow_gif_outputs`；绝不回退 images）；
+- 视频段产物只接受 `videos`（工作流用 `SaveVideo` 输出；绝不回退 images）；
   下载后有 ffprobe 可解码校验。
 - 指纹含工作流哈希+映射哈希+参数+本段参考图/音频内容哈希。
 - 状态：intent→submitted→completed；failed 默认不自动重投（`--retry-failed`）；
