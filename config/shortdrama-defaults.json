@@ -1,13 +1,13 @@
 {
- "_note": "defaults.width/height=832×480 是旧固定宽高示例，不代表统一标准；新流程优先用 output.aspect_ratio+megapixels 从工作流推导最终尺寸，工作流只有固定宽高时才显示固定值。",
+ "_note": "短剧默认竖屏 9:16；最终宽高由 output.aspect_ratio + megapixels 经 resolve_size 推导（align=16 对齐）。仅当工作流只接受固定宽高时才写 width/height，且必须是竖屏档位（宽<高），不得再用旧横屏 832×480。",
  "server": "http://127.0.0.1:8188",
  "timeout_s": 3600,
  "poll_s": 2,
  "defaults": {
   "seed": 336,
   "fps": 24,
-  "width": 832,
-  "height": 480
+  "aspect_ratio": "9:16 (Portrait Widescreen)",
+  "megapixels": 0.8
  },
  "merged_file": "output/merged.mp4",
  "rules": {
@@ -49,6 +49,11 @@
    2
   ],
   "dialogue_chars_per_second": 4,
+  "rhythm_budgets": {
+   "fast_conflict": {"beats_per_15s": [6, 10], "beat_seconds": [1.5, 5.0], "pause_ratio": [0.10, 0.30], "avg_shot_seconds": [2.5, 5.0]},
+   "standard": {"beats_per_15s": [5, 9], "beat_seconds": [1.5, 6.0], "pause_ratio": [0.10, 0.40], "avg_shot_seconds": [3.0, 6.0]},
+   "slow_mood": {"beats_per_15s": [3, 7], "beat_seconds": [2.0, 6.0], "pause_ratio": [0.20, 0.40], "avg_shot_seconds": [4.0, 8.0]}
+  },
   "review_items": [
    "戏剧动机",
    "摄影机动机",

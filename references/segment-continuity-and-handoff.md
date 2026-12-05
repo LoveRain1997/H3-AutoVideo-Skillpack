@@ -1,10 +1,47 @@
-# Segment Continuity and Physical Hand-Off
+# Segment Continuity and Hand-Off
 
-## One long dance, multiple generation jobs
+本文档按生成模式分两段：**drama（短剧）** 见下；**dance（舞蹈 MV）** 见末尾。两段的交接对象不同，不要互相套用对方的身体假设。
+
+---
+
+## Drama hand-off state (mode=drama)
+
+拆成长短 Job 不是一串独立镜头。每个 Job 是同一部短剧连续叙事里的一个生成单元，状态必须沿 Job 链承接。
+
+### 必填交接字段（`handoff_in` / `handoff_out`）
+
+- `character_state`：角色可见身体姿态、站位、视线、与他人的距离；
+- `camera_state`：机位高度、景别、构图、前景/后景虚实；
+- `movement_direction`：下一 Job 开场的运动方向或静止状态。
+
+### 延伸交接状态（可选；一旦填写，跨 Job 必须逐字一致）
+
+- `knowledge_state`：角色此时知道什么、误解什么、尚不知道什么；
+- `prop_state`：关键道具的归属、位置、手持还是放置；
+- `emotional_state`：开场/收尾情绪，以及情绪由哪一拍触发。
+
+### 连续性原则
+
+- **拆镜不重置**：后一个 Job 的 `handoff_in` 复现前一个 Job 的 `handoff_out`，不得回到中立站姿、不得重新做入场铺垫。
+- **信息不遗忘**：角色刚获得的信息在下一 Job 仍然成立；不得让角色表现出尚未得知的内容，也不得遗忘已知信息。
+- **道具不复位**：已被拿起/移动/交出的道具，下一 Job 必须在对应位置或归属手里。
+- **情绪有承接**：转折后的情绪沿角色状态延续，除非节拍明确写出新的情绪触发。
+- **交接可追溯**：评审「分段连续性」「动作连续性」必须引用具体 Job 或 Shot id；计划里只记结论，不把调度含义写进提示词正文。
+
+### 与导演计划的对应
+
+- 规划层：`director-plan.json` 每个 Job 写 `handoff_in` / `handoff_out`；跨 Job 不一致由 `validate_drama_plan.py` 报 `HANDOFF-MISMATCH`，延伸状态在上一 Job 带出、下一 Job 丢失报 `HANDOFF-OPTIONAL`。
+- 提示词层：组装时先写 `handoff_in` 作为可见开场状态，收尾严格落到 `handoff_out`；不依赖模型记住上一条提示词。
+
+---
+
+## Dance hand-off state (mode=dance)
+
+### One long dance, multiple generation jobs
 
 Splitting a long work into H3 segments does not create separate independent dances. Each segment is a generation unit within one continuous choreography and music plan.
 
-## Segment structure
+### Segment structure
 
 For each segment, document:
 - segment ID and duration;
@@ -18,7 +55,7 @@ For each segment, document:
 - camera start/path/end;
 - next segment linkage or final ending condition.
 
-## Physical hand-off state
+### Physical hand-off state
 
 A usable hand-off describes at minimum:
 - supporting foot and center-of-mass direction;
@@ -31,19 +68,19 @@ A usable hand-off describes at minimum:
 
 The next segment repeats the same hand-off state as its opening, then continues the movement. Do not return to a neutral stance, add a fresh introductory pose or restart the phrase unless the musical/directorial plan explicitly calls for it.
 
-## Local clocks and music
+### Local clocks and music
 
 Each segment's H3 timeline begins at local zero. The source-global position is kept in the segment header/manifest. The audio slice must correspond exactly to the source interval. Segment two and later must use the correct slice, not the full song restarted from the beginning.
 
-## Two types of transition
+### Two types of transition
 
 1. **Physical full-body hand-off**: the next part starts from the same complete body state.
 2. **Local-detail match hand-off**: the previous segment ends on a chosen hand/wrist/face/hair/costume detail in motion; the next begins on that same detail and motion vector, then reveals the body. Use only when explicitly designed; do not confuse it with exact pose continuation.
 
-## Segment self-containment
+### Segment self-containment
 
 Every segment repeats all rules required for independent generation: reference authorities, visual lock, environment/lighting lock, movement engine, H3 audio relation, camera behavior, and local timing. Do not depend on the model remembering previous prompts.
 
-## Native output policy
+### Native output policy
 
 If H3 output is slightly longer than nominal duration, do not trim it automatically. Preserve native generated audio and follow the agreed concatenation procedure. Any exception must be explicit and documented.

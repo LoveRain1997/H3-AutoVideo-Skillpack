@@ -33,6 +33,32 @@
     "unavailable"
    ]
   },
+  "rhythm_preference": {
+   "enum": [
+    "fast_conflict",
+    "standard",
+    "slow_mood",
+    "auto"
+   ],
+   "description": "节奏档位：节拍密度/平均镜长/停顿配比按档校验；auto 等同 standard",
+   "default": "auto"
+  },
+  "foreshadows": {
+   "type": "array",
+   "description": "伏笔台账：每条记录一个埋设→回收链条；无铺垫的反转不得落地",
+   "items": {
+    "type": "object",
+    "required": ["id", "planted", "payoff"],
+    "properties": {
+     "id": {"type": "string"},
+     "planted": {"type": "string", "description": "埋设位置 scene/shot/job id"},
+     "payoff": {"type": "string", "description": "回收位置 scene/shot/job id"},
+     "setup": {"type": "string", "description": "埋设时给出的信息差/物件"},
+     "payoff_text": {"type": "string", "description": "回收时如何呼应铺垫"},
+     "paid_off": {"type": "boolean", "description": "是否已在本片回收；未回收可留到续段"}
+    }
+   }
+  },
   "source": {
    "type": "object",
    "properties": {
@@ -144,6 +170,56 @@
     },
     "movement_direction": {
      "type": "string"
+    },
+    "knowledge_state": {
+     "type": "string",
+     "description": "角色此时知道/误解/隐瞒什么；跨 Job 不重置"
+    },
+    "prop_state": {
+     "type": "string",
+     "description": "道具由谁持有、位于哪里、是否已改变状态"
+    },
+    "emotional_state": {
+     "type": "string",
+     "description": "起止情绪与下一 Job 的情绪起点"
+    }
+   }
+  },
+  "line": {
+   "type": "object",
+   "required": [
+    "speaker",
+    "language",
+    "text"
+   ],
+   "properties": {
+    "speaker": {
+     "type": "string",
+     "description": "说话人编号（S1/S2），按本 Job 内首次真实发声顺序编号"
+    },
+    "language": {
+     "type": "string",
+     "description": "台词语言，如 Chinese / Japanese / English"
+    },
+    "text": {
+     "type": "string",
+     "description": "逐字锁定的台词原文，不得让模型即兴加词"
+    },
+    "in": {
+     "type": "number",
+     "description": "开口局部时间窗（秒）"
+    },
+    "out": {
+     "type": "number",
+     "description": "句尾口型收束局部时间窗（秒）"
+    },
+    "delivery": {
+     "type": "string",
+     "description": "语气/语速/停顿/重音/可见动作"
+    },
+    "face_visible": {
+     "type": "boolean",
+     "description": "发言期间说话者面部与嘴部是否可读"
     }
    }
   },
@@ -198,6 +274,27 @@
     },
     "power_shift": {
      "type": "string"
+    },
+    "hook": {
+     "type": "string",
+     "description": "开场钩子：本拍在前 3–5 秒抛出的冲突/异常/关键台词"
+    },
+    "cliffhanger": {
+     "type": "string",
+     "description": "段尾悬置：留给下一 Job 的未决问题/选择/真相预览"
+    },
+    "foreshadow": {
+     "type": "object",
+     "properties": {
+      "planted": {
+       "type": "string",
+       "description": "埋设位置（segment/beat）"
+      },
+      "paid_off": {
+       "type": "string",
+       "description": "回收位置（segment/beat）；无铺垫的反转不得落地"
+      }
+     }
     }
    }
   },
@@ -481,6 +578,13 @@
      "type": "string",
      "description": "镜头跨多个 Job 时，断点所在的戏剧节点"
     },
+    "lines": {
+     "type": "array",
+     "description": "本 Job 逐句锁定的台词表；有对白容量时必填，用于字数-语速-容量交叉校验",
+     "items": {
+      "$ref": "#/$defs/line"
+     }
+    },
     "join": {
      "enum": [
       "none",
@@ -536,6 +640,17 @@
     },
     "grammar": {
      "$ref": "#/$defs/grammar"
+    },
+    "art_direction": {
+     "type": "object",
+     "description": "本场美术基调：光线/色温/色彩/景深/质感/氛围；Scene 层定，Job 层承接（references/visual-art-direction.md）",
+     "properties": {
+      "lighting": {"type": "string"},
+      "color": {"type": "string"},
+      "depth": {"type": "string"},
+      "texture": {"type": "string"},
+      "mood": {"type": "string"}
+     }
     },
     "shots": {
      "type": "array",

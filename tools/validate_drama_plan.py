@@ -19,6 +19,11 @@ tool keeps that plan honest.
       [--finalize] writes status="final" back into the plan file when the
       check passes with knowledge_status=available, so "final" is never
       hand-written before a check has run.
+
+  python tools/validate_drama_plan.py score <director_plan.json> [--project project.json] [--json]
+      Hard gates G1-G6 plus the D1-D8 hundred-point drama scorecard
+      (references/drama-scorecard.md). verdict: approve / approve_with_notes /
+      rework_pacing / rework_beats / blocked.
 """
 from __future__ import annotations
 
@@ -33,10 +38,28 @@ INDEX = REPO_ROOT / "skills" / "drama-director" / "references" / "rule-index.jso
 SCHEMA_ID = "director-plan/v1"
 REVIEW_ITEMS = ["戏剧动机", "摄影机动机", "人物调度", "信息层次", "景别变化",
                 "剪辑语义", "动作连续性", "节奏呼吸", "时间预算", "分段连续性"]
+# Weak relevance check: which evidence object types each review item may cite.
+# A shot id carries camera/framing; a scene id carries blocking/information;
+# a job id carries continuity/time. This is a soft signal, not a hard gate.
+REVIEW_EVIDENCE_KINDS = {
+    "戏剧动机": {"scene", "shot", "job"},
+    "摄影机动机": {"shot", "job"},
+    "人物调度": {"scene", "job", "shot"},
+    "信息层次": {"scene", "shot", "job"},
+    "景别变化": {"shot", "job"},
+    "剪辑语义": {"shot", "job"},
+    "动作连续性": {"job", "shot"},
+    "节奏呼吸": {"shot", "job"},
+    "时间预算": {"job"},
+    "分段连续性": {"job"},
+}
 FILM_TYPES = ("A", "B", "C", "dialogue")
 RHYTHM_ROLES = ("establish", "sustain", "observe", "emphasize", "pause")
 CAPACITY_KEYS = ("performance", "action", "dialogue", "camera_move", "reaction")
 HANDOFF_KEYS = ("character_state", "camera_state", "movement_direction")
+# Extended continuity state (optional but, once filled, must match across Jobs).
+HANDOFF_OPTIONAL_KEYS = ("knowledge_state", "prop_state", "emotional_state")
+LINE_FIELDS = ("speaker", "language", "text")
 SHOT_REF = re.compile(r"\[Shot\s*(\d+)\]", re.I)
 H3_MARKER = "## H3 BODY"
 
@@ -49,8 +72,28 @@ DEFAULT_BUDGET = {
     "shots_per_scene": [2, 3],
     "shot_seconds": [3.0, 6.0],
     "pause_seconds": [1.0, 2.0],
+    "dialogue_chars_per_second": 4.0,
+    "min_beat_seconds": 1.5,
+    "max_beat_seconds": 6.0,
+    "pause_ratio_min": 0.10,
+    "pause_ratio_max": 0.40,
 }
 MAX_EXCEPTION_SHOTS = 3          # only for a fixed-duration workflow
+# Spoken-word budget: CJK counts per character, Latin/script words per second.
+LATIN_WORDS_PER_SECOND = 2.5
+
+# Rhythm preference tiers (P1-5): the plan may declare rhythm_preference; each tier
+# shifts the expected beat density, shot length and pause ratio. Deviating from the
+# chosen tier is a soft signal (warning), not a hard gate. "auto" follows standard.
+VALID_RHYTHM = ("fast_conflict", "standard", "slow_mood", "auto")
+RHYTHM_BUDGETS = {
+    "fast_conflict": {"beats_per_15s": (6, 10), "beat_seconds": (1.5, 5.0),
+                      "pause_ratio": (0.10, 0.30), "avg_shot_seconds": (2.5, 5.0)},
+    "standard": {"beats_per_15s": (5, 9), "beat_seconds": (1.5, 6.0),
+                "pause_ratio": (0.10, 0.40), "avg_shot_seconds": (3.0, 6.0)},
+    "slow_mood": {"beats_per_15s": (3, 7), "beat_seconds": (2.0, 6.0),
+                  "pause_ratio": (0.20, 0.40), "avg_shot_seconds": (4.0, 8.0)},
+}
 
 
 # ---------------------------------------------------------------- lookup
@@ -101,8 +144,28 @@ def _num(v) -> float | None:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def _evidence_kind(e: str) -> str:
+    """Classify a review evidence id: shot / scene / job / unknown."""
+    if "-SH" in e:
+        return "shot"
+    if re.match(r"^SC\d+", e):
+        return "scene"
+    if re.match(r"^S\d+", e):
+        return "job"
+    return "unknown"
+
+
 def _close(a: float, b: float, tol: float) -> bool:
     return abs(a - b) <= tol
+
+
+def _spoken_seconds(text: str, cps: float) -> float:
+    """Estimate spoken duration: CJK per character, other scripts per word."""
+    if not isinstance(text, str) or not text.strip():
+        return 0.0
+    cjk = len(re.findall(r"[\u4e00-\u9fff]", text))
+    words = len(re.findall(r"[A-Za-zÀ-ž0-9']+", text))
+    return cjk / cps + words / LATIN_WORDS_PER_SECOND
 
 
 def budget_of(plan: dict) -> dict:
@@ -161,6 +224,11 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
         return [f"PLAN-SCHEMA: expected \"schema\": \"{SCHEMA_ID}\""], []
 
     budget = budget_of(plan)
+    rhythm = _s(plan.get("rhythm_preference")) or "auto"
+    if rhythm not in VALID_RHYTHM:
+        errs.append(f"RHYTHM: rhythm_preference {rhythm!r} must be one of {VALID_RHYTHM}")
+        rhythm = "auto"
+    rhythm_tier = RHYTHM_BUDGETS["standard" if rhythm == "auto" else rhythm]
     job_limit, cap_errs = max_job_seconds(plan)
     errs += cap_errs
     status_fixed = (plan.get("duration_capability") or {}).get("status") == "fixed"
@@ -174,6 +242,8 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
     job_ids: set[str] = set()
     shot_cover: dict[str, list[tuple[float, float]]] = {}
     jobs_by_scene: dict[str, list[dict]] = {}
+    job_order: list[str] = []
+    job_seconds: list[float] = []
     total_jobs = sum(len(sc.get("jobs") or []) for sc in scenes)
     seen_jobs = 0
 
@@ -257,6 +327,44 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
             if turns > budget["turns_per_scene"]:
                 warns.append(f"{sid}: {turns} emotional turns exceeds the default "
                              f"{budget['turns_per_scene']} - add scene budget_note")
+            if len(beats) > budget["events_per_scene"]:
+                warns.append(f"{sid}: {len(beats)} beats in one scene exceeds the default "
+                             f"{budget['events_per_scene']} core event - merge or split, or add budget_note")
+
+        # Beat density: one beat must be physically actable in its span.
+        if beats and scene_seconds > 0:
+            beat_span = scene_seconds / len(beats)
+            if not scene_note and (beat_span < budget["min_beat_seconds"]
+                                   or beat_span > budget["max_beat_seconds"]):
+                warns.append(f"{sid}: average beat {beat_span:g}s is outside "
+                             f"{budget['min_beat_seconds']:g}-{budget['max_beat_seconds']:g}s - "
+                             f"too dense (rushed) or too sparse (slow); add budget_note")
+
+        # Pause / buffer ratio: fast cutting needs a held beat; a slow scene should not drag.
+        if shots and scene_seconds > 0 and g.get("film_type") != "A":
+            pause_secs = sum(_num(sh.get("estimated_seconds")) or 0.0
+                             for sh in shots if sh.get("rhythm_role") == "pause")
+            ratio = pause_secs / scene_seconds
+            if not scene_note and (ratio < budget["pause_ratio_min"] or ratio > budget["pause_ratio_max"]):
+                warns.append(f"{sid}: pause beats are {ratio * 100:g}% of runtime "
+                             f"({budget['pause_ratio_min'] * 100:g}-{budget['pause_ratio_max'] * 100:g}% default) "
+                             f"- missing buffer (rushed) or dragging; add budget_note")
+
+        # Rhythm tier match (soft): beat density, average shot length and pause ratio
+        # should fit the chosen rhythm_preference; a mismatch warns, does not block.
+        if beats and shots and scene_seconds > 0 and not scene_note:
+            beats_per_15 = len(beats) / scene_seconds * 15
+            avg_shot = scene_seconds / len(shots)
+            b_lo, b_hi = rhythm_tier["beats_per_15s"]
+            s_lo, s_hi = rhythm_tier["avg_shot_seconds"]
+            reasons = []
+            if not (b_lo <= beats_per_15 <= b_hi):
+                reasons.append(f"beat density {beats_per_15:g}/15s outside {b_lo}-{b_hi}")
+            if not (s_lo <= avg_shot <= s_hi):
+                reasons.append(f"average shot {avg_shot:g}s outside {s_lo:g}-{s_hi:g}s")
+            if reasons:
+                warns.append(f"{sid}: RHYTHM-PREFERENCE: plan set to {rhythm} but "
+                             f"{'; '.join(reasons)}; pick another tier or add budget_note")
 
         # SD5 jobs
         scene_jobs = []
@@ -265,6 +373,7 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
             if jid in job_ids:
                 errs.append(f"JOB-ID-DUP: {jid}")
             job_ids.add(jid)
+            job_order.append(jid)
             seen_jobs += 1
             seconds = _num(jb.get("seconds"))
             refs = [x for x in (jb.get("shot_ids") or []) if isinstance(x, str)]
@@ -298,6 +407,7 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
                 seconds = 0.0
             elif not (0.5 <= seconds <= job_limit + 1e-9):
                 errs.append(f"{jid}: JOB-SECONDS: {seconds:g}s is outside 0.5-{job_limit:g}s")
+            job_seconds.append(seconds)
 
             cap = jb.get("capacity") or {}
             parts = [_num(cap.get(k)) for k in CAPACITY_KEYS]
@@ -306,6 +416,31 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
             elif seconds and not _close(sum(parts), seconds, 0.5):
                 errs.append(f"{jid}: JOB-CAPACITY: {sum(parts):g}s budgeted but the Job is {seconds:g}s "
                             "- split at a dramatic node or re-budget, never compress")
+
+            # SD5 dialogue budget: locked lines must fit the dialogue capacity.
+            lines = jb.get("lines") or []
+            if not isinstance(lines, list):
+                errs.append(f"{jid}: JOB-LINES: lines must be an array")
+                lines = []
+            spoken = 0.0
+            for ln in lines:
+                if not isinstance(ln, dict):
+                    errs.append(f"{jid}: JOB-LINE: each line must be an object")
+                    continue
+                for f in LINE_FIELDS:
+                    if not _s(ln.get(f)):
+                        errs.append(f"{jid}: JOB-LINE: line missing {f}")
+                spoken += _spoken_seconds(ln.get("text", ""), budget["dialogue_chars_per_second"])
+                li, lo = _num(ln.get("in")), _num(ln.get("out"))
+                if li is not None and lo is not None and lo <= li:
+                    errs.append(f"{jid}: JOB-LINE: line time window [in, out] is non-increasing")
+            dialogue_cap = _num(cap.get("dialogue")) or 0.0
+            if lines and spoken > dialogue_cap + 0.5:
+                errs.append(f"{jid}: DIALOGUE-OVERLOAD: lines need ~{spoken:g}s but dialogue capacity "
+                            f"is {dialogue_cap:g}s - cut repetition or split a Job, never speed up")
+            elif dialogue_cap > 0.5 and not lines:
+                warns.append(f"{jid}: DIALOGUE-UNBUDGETED: {dialogue_cap:g}s dialogue capacity has no "
+                             "locked line - add the verbatim line or lower the dialogue budget")
 
             span = jb.get("shot_span")
             if len(refs) == 1:
@@ -339,7 +474,9 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
                     errs.append(f"{jid}: HANDOFF-IN: handoff_in.{k} is empty")
             scene_jobs.append({"id": jid, "refs": refs, "span": span, "seconds": seconds,
                                "hout": {k: _s(hout.get(k)) for k in HANDOFF_KEYS},
-                               "hin": {k: _s(hin.get(k)) for k in HANDOFF_KEYS}})
+                               "hin": {k: _s(hin.get(k)) for k in HANDOFF_KEYS},
+                               "hout_opt": {k: _s(hout.get(k)) for k in HANDOFF_OPTIONAL_KEYS},
+                               "hin_opt": {k: _s(hin.get(k)) for k in HANDOFF_OPTIONAL_KEYS}})
         jobs_by_scene[sid] = scene_jobs
 
     if total_jobs == 0:
@@ -378,14 +515,23 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
                 continue
             nxt = jobs[i + 1]
             if len(jb["refs"]) == 1 and len(nxt["refs"]) == 1 and jb["refs"] == nxt["refs"]:
-                if not _s((sc.get("jobs") or [])[0].get("x")) and not any(
-                        _s(j.get("split_reason")) for j in sc.get("jobs") or [] if j.get("id") == jb["id"]):
+                if not any(_s(j.get("split_reason")) for j in sc.get("jobs") or []
+                           if j.get("id") == jb["id"]):
                     errs.append(f"{jb['id']}: JOB-SPLIT: this shot continues in {nxt['id']} "
                                 "- split_reason is empty")
                 for k in HANDOFF_KEYS:
                     if jb["hout"][k] != nxt["hin"][k]:
                         errs.append(f"{nxt['id']}: HANDOFF-MISMATCH: {k} differs from "
                                     f"{jb['id']} handoff_out (a split shot must continue, not reset)")
+            # Optional extended state: once carried, it must not reset or silently change.
+            for k in HANDOFF_OPTIONAL_KEYS:
+                if jb["hout_opt"].get(k) and nxt["hin_opt"].get(k):
+                    if jb["hout_opt"][k] != nxt["hin_opt"][k]:
+                        errs.append(f"{nxt['id']}: HANDOFF-MISMATCH: {k} differs from "
+                                    f"{jb['id']} handoff_out")
+                elif jb["hout_opt"].get(k) and not nxt["hin_opt"].get(k):
+                    warns.append(f"{nxt['id']}: HANDOFF-OPTIONAL: {k} was carried out by "
+                                 f"{jb['id']} but is missing on entry")
 
     # SD6 director review: 10 items, all pass, each with evidence
     review = plan.get("review") or []
@@ -404,8 +550,40 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
         for e in ev:
             if e not in shot_ids and e not in scene_ids and e not in job_ids:
                 errs.append(f"REVIEW-EVIDENCE: {item} cites unknown id {e}")
-        if not _s(r.get("notes")):
+        note = _s(r.get("notes"))
+        if not note:
             errs.append(f"REVIEW-NOTES: {item} has no notes")
+        elif len(note) < 8:
+            warns.append(f"REVIEW-NOTES-WEAK: {item} notes are too short to evidence the review")
+        expected = REVIEW_EVIDENCE_KINDS.get(item)
+        if expected and ev:
+            kinds = {_evidence_kind(e) for e in ev}
+            if not (kinds & expected):
+                warns.append(f"REVIEW-EVIDENCE-WEAK: {item} evidence type {sorted(kinds)} "
+                             f"does not match the review dimension {sorted(expected)}")
+
+    # Foreshadow ledger (P1-7): cited ids must exist; the plant must precede the payoff.
+    for fs in plan.get("foreshadows") or []:
+        fid = _s(fs.get("id")) or "?"
+        planted = _s(fs.get("planted"))
+        payoff = _s(fs.get("payoff"))
+        for role, ref in (("planted", planted), ("payoff", payoff)):
+            if ref and ref not in shot_ids and ref not in scene_ids and ref not in job_ids:
+                errs.append(f"FORESHADOW-UNKNOWN: {fid} {role} cites unknown id {ref}")
+        if planted and payoff:
+            p_idx = job_order.index(planted) if planted in job_order else -1
+            o_idx = job_order.index(payoff) if payoff in job_order else -1
+            if p_idx >= 0 and o_idx >= 0 and p_idx > o_idx:
+                warns.append(f"FORESHADOW-ORDER: {fid} planted after its payoff; "
+                              "the setup must appear before the reveal")
+
+    # Duration packing (soft): 15s is the generation ceiling, not a target length.
+    # If every Job sits at the top of the range the plan is likely over-packed;
+    # length must follow the performance/action/dialogue/camera/reaction budget.
+    if len(job_seconds) >= 2 and all(s >= 14.5 for s in job_seconds):
+        warns.append("JOB-DURATION-PACKED: every Job runs near the 15s ceiling; length should be "
+                      "derived from scene content, not topped up to 15s - split or trim where a "
+                      "beat does not justify the time")
 
     if plan.get("status") == "final" and plan.get("knowledge_status") != "available":
         errs.append("KNOWLEDGE: status=final needs knowledge_status=available; without the rule "
@@ -426,6 +604,164 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
     if project_path is not None:
         errs += check_project(plan, project_path, job_limit)
     return errs, warns
+
+
+# ---------------------------------------------------------------- scoring
+
+SCORE_DIMS = [
+    ("D1", "戏剧因果与节拍", 20),
+    ("D2", "开场钩子与结尾卡点", 15),
+    ("D3", "人物目标与认知状态", 15),
+    ("D4", "调度与权力关系", 12),
+    ("D5", "镜头动机与删镜测试", 12),
+    ("D6", "时间预算与节奏呼吸", 13),
+    ("D7", "对白口型与声音分层", 8),
+    ("D8", "连续性与资产锁定", 5),
+]
+
+# Hard gates: an error carrying any of these prefixes blocks shipping outright.
+GATE_PREFIXES = {
+    "G1": ["PLAN-SCHEMA", "KNOWLEDGE", "SCENE-EMPTY", "REVIEW-"],
+    "G2": ["JOB-MULTI-SHOT"],
+    "G3": ["JOB-SECONDS", "JOB-CAPACITY"],
+    "G4": ["HANDOFF"],
+    "G5": ["RULE-ID"],
+    "G6": ["JOB-LINE", "DIALOGUE-OVERLOAD"],
+}
+
+
+def _plan_scan(plan: dict) -> dict:
+    """Light structural facts reused by the scoring deductions."""
+    facts = {"beats_no_goals": 0, "movements_no_meaning": 0, "no_axis": 0,
+             "lines_no_face": 0, "jobs_with_lines": 0, "handoff_knowledge": 0,
+             "handoff_emotion": 0, "beats_with_hook": 0, "beats_total": 0}
+    for sc in plan.get("scenes") or []:
+        for b in sc.get("beats") or []:
+            facts["beats_total"] += 1
+            if not (b.get("goals") or {}):
+                facts["beats_no_goals"] += 1
+            if _s(b.get("hook")):
+                facts["beats_with_hook"] += 1
+        blocking = sc.get("blocking") or {}
+        if not _s(blocking.get("axis")):
+            facts["no_axis"] += 1
+        for mv in blocking.get("movements") or []:
+            if not _s(mv.get("meaning")):
+                facts["movements_no_meaning"] += 1
+        for jb in sc.get("jobs") or []:
+            lines = jb.get("lines") or []
+            if lines:
+                facts["jobs_with_lines"] += 1
+                if not any(ln.get("face_visible") is True for ln in lines if isinstance(ln, dict)):
+                    facts["lines_no_face"] += 1
+            for hf in (jb.get("handoff_in") or {}, jb.get("handoff_out") or {}):
+                if _s(hf.get("knowledge_state")):
+                    facts["handoff_knowledge"] += 1
+                if _s(hf.get("emotional_state")):
+                    facts["handoff_emotion"] += 1
+    return facts
+
+
+def score_plan(plan: dict, errs: list[str], warns: list[str]) -> dict:
+    dims = {code: {"score": maxv, "max": maxv, "deductions": []}
+            for code, _name, maxv in SCORE_DIMS}
+
+    def deduct(code: str, pts: float, reason: str) -> None:
+        d = dims[code]
+        d["score"] = max(0, round(d["score"] - pts, 1))
+        d["deductions"].append(reason)
+
+    err_text = "\n".join(errs)
+    warn_text = "\n".join(warns)
+    f = _plan_scan(plan)
+
+    # D1 dramatic causality & beats
+    if "BEAT-MISSING" in err_text or "BEAT-FIELD" in err_text:
+        deduct("D1", 4, "节拍缺事件或冲突")
+    if "average beat" in warn_text:
+        deduct("D1", 4, "节拍密度越界（过密=赶 / 过疏=慢）")
+    if "beats in one scene" in warn_text:
+        deduct("D1", 3, "一场多事件，未写 budget_note")
+    if "emotional turns" in warn_text:
+        deduct("D1", 3, "情绪转折数超默认")
+    if f["beats_total"] and f["beats_no_goals"]:
+        deduct("D1", 2, f"{f['beats_no_goals']} 个节拍缺各方目标")
+
+    # D2 hook & cliffhanger
+    if f["beats_total"] and not f["beats_with_hook"]:
+        deduct("D2", 3, "无开场钩子标记（首拍未进入冲突/异常/关键台词）")
+    if "HANDOFF-OUT" in err_text:
+        deduct("D2", 4, "段尾交接状态缺失，落点未悬置")
+
+    # D3 desire & knowledge state
+    if f["beats_no_goals"]:
+        deduct("D3", 3, "角色目标/动机未写明")
+    if f["handoff_knowledge"] == 0:
+        deduct("D3", 2, "交接未带角色认知状态（知道/误解什么）")
+    if f["handoff_emotion"] == 0:
+        deduct("D3", 2, "交接未带情绪状态")
+
+    # D4 blocking & power
+    if f["no_axis"]:
+        deduct("D4", 2, "未建立对话轴线")
+    if f["movements_no_meaning"]:
+        deduct("D4", 2, "存在无含义走位")
+
+    # D5 shot motivation & delete test
+    if "SHOT-FIELD" in err_text:
+        deduct("D5", 3, "镜头缺戏剧/摄影机动机或机位")
+    if "DELETE-TEST" in err_text:
+        deduct("D5", 3, "删镜测试未通过或无答案")
+
+    # D6 time budget & rhythm breathing
+    if "JOB-CAPACITY" in err_text:
+        deduct("D6", 3, "容量五项加总不等于 Job 时长（靠压缩塞入）")
+    if "DIALOGUE-OVERLOAD" in err_text:
+        deduct("D6", 5, "台词超对白容量（赶语速）")
+    if "pause beats" in warn_text:
+        deduct("D6", 3, "停顿/缓冲配比越界（缺缓冲=赶 / 拖沓=慢）")
+    if "DIALOGUE-UNBUDGETED" in warn_text:
+        deduct("D6", 2, "对白容量无锁定台词（空转/虚报）")
+
+    # D7 dialogue, lip-sync, sound layering
+    if "JOB-LINE" in err_text:
+        deduct("D7", 2, "台词缺说话人/语言/文本")
+    if f["lines_no_face"]:
+        deduct("D7", 1, "有台词 Job 未标注说话者面部是否可见")
+
+    # D8 continuity & asset lock
+    if "HANDOFF-MISMATCH" in err_text:
+        deduct("D8", 2, "跨 Job 交接状态不一致（重置/漂移）")
+    if "HANDOFF-OPTIONAL" in warn_text:
+        deduct("D8", 1, "延伸交接状态在后续 Job 丢失")
+
+    total = round(sum(d["score"] for d in dims.values()), 1)
+    gates = {}
+    for gate, prefixes in GATE_PREFIXES.items():
+        gates[gate] = "pass" if not any(p in err_text for p in prefixes) else "fail"
+    blocked = any(v == "fail" for v in gates.values())
+
+    if blocked:
+        verdict = "blocked"
+    elif total >= 90:
+        verdict = "approve"
+    elif total >= 80:
+        verdict = "approve_with_notes"
+    elif total >= 70:
+        verdict = "rework_pacing"
+    else:
+        verdict = "rework_beats"
+
+    return {
+        "gates": gates,
+        "dimensions": {code: {"score": d["score"], "max": d["max"],
+                              "name": name, "deductions": d["deductions"]}
+                       for code, name, _max in SCORE_DIMS for d in [dims[code]]},
+        "total": total,
+        "verdict": verdict,
+        "blocking": [e for e in errs],
+        "warnings": warns,
+    }
 
 
 def check_project(plan: dict, project_path: Path, job_limit: float) -> list[str]:
@@ -544,6 +880,27 @@ def main() -> int:
         if "--finalize" in rest:
             return finalize(Path(pos[0]), Path(project) if project else None)
         return 0
+
+    if cmd == "score":
+        project = opt("--project")
+        if not pos:
+            print("usage: score <director_plan.json> [--project project.json] [--json]")
+            return 2
+        p = Path(pos[0])
+        errs, warns = check_plan(p, Path(project) if project else None)
+        plan = json.loads(p.read_text(encoding="utf-8"))
+        result = score_plan(plan, errs, warns)
+        if "--json" in rest:
+            print(json.dumps(result, ensure_ascii=False, indent=1))
+        else:
+            for g, v in result["gates"].items():
+                print(f"  GATE {g}: {v}")
+            for code, d in result["dimensions"].items():
+                print(f"  {code} {d['name']}: {d['score']}/{d['max']}")
+                for ded in d["deductions"]:
+                    print(f"      - {ded}")
+            print(f"  TOTAL: {result['total']}/100  verdict: {result['verdict']}")
+        return 1 if result["verdict"] == "blocked" else 0
 
     print(__doc__)
     return 2

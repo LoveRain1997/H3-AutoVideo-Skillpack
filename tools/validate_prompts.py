@@ -78,11 +78,25 @@ def _drama_gate(project_path: Path, data: dict, director_plan: Path | None) -> l
         spec = importlib.util.spec_from_file_location("validate_drama_plan", here)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        plan_errs, _warns = mod.check_plan(Path(plan_path), Path(project_path))
+        plan_errs, plan_warns = mod.check_plan(Path(plan_path), Path(project_path))
     except Exception as ex:  # the gate must fail closed, never pass silently
         errs.append(f"DRAMA-PLAN-CHECK: cannot run the director plan check: {ex}")
     else:
         errs.extend(plan_errs)
+        if not plan_errs:
+            try:
+                plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
+                result = mod.score_plan(plan, plan_errs, plan_warns)
+            except Exception as ex:
+                errs.append(f"DRAMA-PLAN-SCORE: cannot score the director plan: {ex}")
+            else:
+                verdict = result.get("verdict")
+                if verdict == "blocked":
+                    errs.append("DRAMA-PLAN-BLOCKED: director plan failed a hard gate; "
+                                "rework before final prompts")
+                elif verdict in ("rework_pacing", "rework_beats"):
+                    errs.append(f"DRAMA-PLAN-REWORK: director plan verdict {verdict} "
+                                f"(total {result.get('total')}/100); fix pacing/beats before final prompts")
     return errs
 
 
