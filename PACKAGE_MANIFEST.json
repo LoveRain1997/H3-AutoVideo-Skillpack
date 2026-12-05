@@ -39,7 +39,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 22251
+      "bytes": 22319
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -51,7 +51,7 @@
     },
     {
       "path": "README.md",
-      "bytes": 23897
+      "bytes": 23955
     },
     {
       "path": "REV0.2_AGENT_GUIDANCE_PATCH.md",
@@ -495,7 +495,7 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 4065
+      "bytes": 4530
     },
     {
       "path": "skills/dance-director/SKILL.md",
@@ -503,7 +503,7 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 13630
+      "bytes": 15055
     },
     {
       "path": "skills/drama-director/references/decision-cards.md",
@@ -527,7 +527,7 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 9441
+      "bytes": 12780
     },
     {
       "path": "skills/intent-router/SKILL.md",

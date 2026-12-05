@@ -16,6 +16,8 @@ description: Design H3 dance motion chains with the ten-element contract (source
 把"选哪些动作链、怎么连"从自由发挥变成可审计的结构化决策，产出
 `choreography.json`（schema：`schemas/choreography.schema.json`）。
 
+**前置门（写编排前必查）**：按 `FIXED_PIPELINE.md` P0 第 5 问确认用户是否启用私有资料层；若启用，按 `PRIVATE_LAYER.md` 加载本方向条目。涉及 LoRA 时，`task/lora_decision.json` 必须 `status=approved` 且各启用项 `user_confirmed=true`（`LORA_DECISION.md`，同名 json 取用途/触发词/强度），**未确认不得把触发词或 LoRA 风格写进编排**。编排写完才发现要换 LoRA 会整批返工。
+
 ## 全局动作台账（强制，2026-12-03 用户实锤：跨段重复动作）
 
 1. **选链前先读 `task/choreography.json` 的 `used_chains`**，已用过的条目编号（A3/A6/A7…）不得再选。

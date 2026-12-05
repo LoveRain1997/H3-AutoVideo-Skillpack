@@ -8,6 +8,12 @@ description: Compile an approved dance or drama plan (camera/reference/audio, or
 ## Goal
 Compile the approved dance, camera, reference and audio plan — or, for `mode=drama`, one Job of the approved director plan — into a complete H3 prompt using the correct official video-generation mode.
 
+## 0. Pre-write gate (mandatory, before ANY `segNN.md`)
+Before writing a single H3 prompt, check:
+1. **Private layer**: was it offered in P0? If the user enabled it, were the route's entries loaded (see `PRIVATE_LAYER.md`)?
+2. **LoRA decision**: does `task/lora_decision.json` exist with `status=approved` and every enabled LoRA `user_confirmed=true` (see `LORA_DECISION.md`)? If LoRA/private rules apply and the file is missing or `pending_review`, **stop and ask the user — do NOT write prompts**. Trigger words or style rules decided after prompts are written force a full rewrite.
+Never write prompts first and fill these in later. This gate follows the execution point, not just the entry docs.
+
 ## 1. Select the mode
 
 - **T2VA**: no reference picture; generate the visual/audio timeline from text.
@@ -121,6 +127,23 @@ A drama prompt is compiled from `task/director_plan.json` after its 10-item dire
 - An intentional axis cross happens between Jobs: place the next Job's camera on the other side of the axis and state the flipped screen direction with its motive (`intentional, not an error`).
 - No rule text, decision-card names or `DR-*` ids in the body; no numeric angles; no "cinematic" / "professional camera work" as instructions — realise them through blocking and camera position.
 - A shot longer than the generation limit is split at a dramatic node into consecutive Jobs that share one shot id; the later Job repeats the earlier `handoff_out` as its opening state.
+- **Job length follows the content, not the ceiling.** 15s is the one-shot generation upper bound, not a target: write the length the performance, action, dialogue, camera move and reaction actually need (a beat or reaction shot may run 3–6s, an exchange 8–12s). Do not top every Job up to 15s, and do not pad a segment with extra events, lines or empty shots just to fill the time.
+
+### 9.1 Drama pre-final audit (run before marking a Job prompt final)
+
+One Job at a time, check against the director plan's `lines[]` and hand-off state. Any failed check means rework the prompt; do not ship on a generic pass.
+
+1. **Speaker ownership**: every spoken line in the body maps to a `lines[]` entry with the same speaker, language and verbatim text; no invented words, no trimmed lines.
+2. **Visible speaker**: a speaking role's face is readable when the line is spoken (`face_visible: true`); an off-screen speaker is tagged `off-screen` and gets no `<Subject N>` unless an asset defines them.
+3. **Listener does not steal the lip-sync**: the listener's reactions (gaze, breath, small gesture) are written as reaction beats, never over the speaker's mouth; keep the speaker's mouth authoritative during the line.
+4. **Reaction shot trio**: a beat that turns on a reaction carries (a) the speaker's line/action, (b) the listener's visible response, (c) the resulting state; do not cut to a reaction without the trigger being on record.
+5. **Sound layering follows §7**: dialogue sits on the main timeline; ambience/physical sounds go to `overall_soundscape`; score to `non_diegetic_music`. Dialogue stays foreground; ambience and score must not bury the line.
+6. **No unassigned voice**: every `(S1)/(S2)` voice resolves to a plan speaker; no narrator voice appears unless the plan declares `narration`.
+7. **Continuity lock**: opening state repeats `handoff_in`, closing state repeats `handoff_out`; knowledge / prop / emotional state carried in must still hold at the cut.
+8. **No planning residue**: no `DR-*` ids, decision-card names, numeric angles, or "cinematic / professional camera work" filler in the body; realise intent through blocking and camera position.
+9. **Visual art consistency**: lighting direction/softness, warm-cool tone, palette, depth of field and texture follow the Scene's `art_direction`; they hold across Jobs in the same space, and match the reference-asset color/lighting lock. No invented light, filter or color cast not grounded in the reference.
+
+Failures map to the scorecard: speaker/face issues → D7; reaction/continuity gaps → D3/D8; art-direction drift or inconsistent lighting/color → D4.
 
 ## 10. Speaker IDs and ambiguous user constraints
 
