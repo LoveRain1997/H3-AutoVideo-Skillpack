@@ -51,15 +51,17 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 
 ## 四、未安装时的引导模板（`CF_INSTALL_HINT`）
 
-必须包含四步：
+> **强制触发**：检测到本机没有 ComfyUI（扫描不到 `main.py`）、或端口 8188 不可达且无安装目录、或工作流报缺节点/缺模型时，**必须先读 `COMFYUI_SETUP_GUIDE.md`**，按其中的完整步骤引导用户——**禁止**只丢一句"请自行安装 ComfyUI"或只给 GitHub 首页。该文件含 6 个插件 + 6 个模型的准确下载地址、随包默认工作流路径（`templates/minimax-h3-default-workflow/`）与 Export (API) 的正确步骤。用户说"我不会装/第一次用/没有环境"时同样触发。
 
-1. **安装**：Windows 便携版（推荐，自带 Python）`https://github.com/comfyanonymous/ComfyUI/releases`
-   解压得到含 main.py 的目录；或源码版 `git clone` + `pip install -r requirements.txt`。
-   提醒：本包工作流需要 H3 自定义节点（MiniMaxH3ReferenceToVideo 等），缺节点会直接报错。
-2. **放模型**：H3 权重 / VAE / CLIP 放进 `ComfyUI/models`，或用 `extra_model_paths.yaml` 指向已有模型目录。
-3. **导出 API 工作流**：网页加载工作流 → Export → Export (API) → 存为任务目录 `workflow.api.json`。
-   只按 `class_type` 定位节点，不写死节点 ID。
-4. **让脚本找到**：`--cf-dir` / 环境变量 / 放到常见位置 / 自己先启动。
+引导时按用户当前状态从对应步骤切入（不要每次都从第 0 步重讲）：
+
+1. **完全没装** → 教程第 1 步（按显卡选包、解压、启动）+ 第 2 步（插件）+ 第 3 步（模型）。
+2. **装了但缺节点** → 教程第 2 步表格逐个对照（尤其 `comfyui-minimax-h3-audio-T8`，它带 `taeh3` 与续接节点）。
+3. **缺模型** → 教程第 3 步表格（注意两个 VAE 必须都下）。
+4. **工作流格式不对** → 教程第 4 步（Export **(API)**，不是 Export；或直接复制随包 API 工作流）。
+5. **让脚本找到** → `--cf-dir` / `COMFYUI_DIR` / 放到常见位置 / 自己先启动。
+
+不论从哪步切入，结尾都要说明随包有可直接 `--check` 的默认工作流，降低用户门槛。
 
 ## 五、UX 检查清单（生成脚本时逐条对照）
 
