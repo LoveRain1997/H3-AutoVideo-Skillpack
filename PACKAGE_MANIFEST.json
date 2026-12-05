@@ -3,15 +3,15 @@
   "version": "Rev0.4-p0.3",
   "created": "2026-12-05 00:57:08",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
-  "file_count": 237,
+  "file_count": 240,
   "files": [
     {
       "path": ".gitignore",
-      "bytes": 467
+      "bytes": 863
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 12016
+      "bytes": 15012
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
@@ -23,11 +23,11 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 11841
+      "bytes": 12474
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 6784
+      "bytes": 9598
     },
     {
       "path": "GALGAME_MODE.md",
@@ -35,11 +35,15 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 21377
+      "bytes": 22001
+    },
+    {
+      "path": "PRIVATE_LAYER.md",
+      "bytes": 3926
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
-      "bytes": 6632
+      "bytes": 10061
     },
     {
       "path": "README.md",
@@ -51,11 +55,11 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 14696
+      "bytes": 15306
     },
     {
       "path": "TROUBLESHOOTING.md",
-      "bytes": 8891
+      "bytes": 11252
     },
     {
       "path": "USAGE.md",
@@ -335,7 +339,7 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 2001
+      "bytes": 3732
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -495,7 +499,7 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 12333
+      "bytes": 13630
     },
     {
       "path": "skills/drama-director/references/decision-cards.md",
@@ -519,7 +523,7 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 8522
+      "bytes": 9441
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -535,7 +539,7 @@
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
-      "bytes": 4043
+      "bytes": 5627
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
@@ -575,7 +579,7 @@
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
-      "bytes": 2008
+      "bytes": 5207
     },
     {
       "path": "start_macos.command",
@@ -591,7 +595,7 @@
     },
     {
       "path": "templates/extra_model_paths.yaml",
-      "bytes": 492
+      "bytes": 612
     },
     {
       "path": "templates/galgame-knowledge-trace.template.json",
@@ -602,12 +606,20 @@
       "bytes": 1427
     },
     {
+      "path": "templates/private-layer/README.md",
+      "bytes": 2091
+    },
+    {
+      "path": "templates/private-layer/manifest.template.json",
+      "bytes": 1448
+    },
+    {
       "path": "templates/start_gen.ps1",
-      "bytes": 4839
+      "bytes": 5190
     },
     {
       "path": "templates/一键启动.bat",
-      "bytes": 155
+      "bytes": 245
     },
     {
       "path": "tests/test_build_template.py",
@@ -943,7 +955,7 @@
     },
     {
       "path": "tools/validate_drama_plan.py",
-      "bytes": 23563
+      "bytes": 25258
     },
     {
       "path": "tools/validate_prompts.py",
