@@ -128,6 +128,7 @@ A drama prompt is compiled from `task/director_plan.json` after its 10-item dire
 - No rule text, decision-card names or `DR-*` ids in the body; no numeric angles; no "cinematic" / "professional camera work" as instructions — realise them through blocking and camera position.
 - A shot longer than the generation limit is split at a dramatic node into consecutive Jobs that share one shot id; the later Job repeats the earlier `handoff_out` as its opening state.
 - **Job length follows the content, not the ceiling.** 15s is the one-shot generation upper bound, not a target: write the length the performance, action, dialogue, camera move and reaction actually need (a beat or reaction shot may run 3–6s, an exchange 8–12s). Do not top every Job up to 15s, and do not pad a segment with extra events, lines or empty shots just to fill the time.
+- **Silence must carry an event.** A Job with no `lines[]`: describe the visible change that fills the time (a state change, a prop moving, someone entering or leaving); a wordless hold that only breathes stays within 4 s unless the shot is the plan's `pause` shot. Motion that repeats without changing anything is not an event.
 
 ### 9.1 Drama pre-final audit (run before marking a Job prompt final)
 
@@ -142,8 +143,9 @@ One Job at a time, check against the director plan's `lines[]` and hand-off stat
 7. **Continuity lock**: opening state repeats `handoff_in`, closing state repeats `handoff_out`; knowledge / prop / emotional state carried in must still hold at the cut.
 8. **No planning residue**: no `DR-*` ids, decision-card names, numeric angles, or "cinematic / professional camera work" filler in the body; realise intent through blocking and camera position.
 9. **Visual art consistency**: lighting direction/softness, warm-cool tone, palette, depth of field and texture follow the Scene's `art_direction`; they hold across Jobs in the same space, and match the reference-asset color/lighting lock. No invented light, filter or color cast not grounded in the reference.
+10. **Lines do the work of speech, not of scenery**: no line exists only to name the place, the hour or the relationship; if the frame can show it, the line does not say it. Fragments of a few characters appear only when a character is interrupted.
 
-Failures map to the scorecard: speaker/face issues → D7; reaction/continuity gaps → D3/D8; art-direction drift or inconsistent lighting/color → D4.
+Failures map to the scorecard: speaker/face issues → D7; reaction/continuity gaps → D3/D8; art-direction drift or inconsistent lighting/color → D4; wordless stretches without an event, or lines doing the work of scenery, map to D6.
 
 ## 10. Speaker IDs and ambiguous user constraints
 
