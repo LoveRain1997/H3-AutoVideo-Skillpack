@@ -43,14 +43,17 @@ CF_PACKAGES = {
     "intel": f"https://github.com/Comfy-Org/ComfyUI/releases/download/{CF_VERSION}/ComfyUI_windows_portable_intel.7z",
 }
 
+# Only nodes NOT provided by ComfyUI core (comfy_extras/) belong here.
+# Verified 2026-12-05 by per-node registration check against the bundled
+# workflow: MiniMaxH3* / TrimAudioDuration / ComfySwitchNode / ResolutionSelector /
+# ManualSigmas / ComfyMathExpression / TextGenerate are all CORE - do not add
+# T8mars audio/prompt-enhancer or ComfyMath plugins (they only reference those
+# names in tests/tools, which caused a previous misclassification).
 PLUGINS = {
     "comfyui-videohelpersuite": "https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git",
     "comfyui-easy-use": "https://github.com/kcnick328/ComfyUI-Easy-Use.git",
     "comfyui-kjnodes": "https://github.com/kijai/ComfyUI-KJNodes.git",
-    "comfyui-minimax-h3-audio-T8": "https://github.com/T8mars/comfyui-minimax-h3-audio-T8.git",
-    "comfyui-minimax-h3-prompt-enhancer-T8": "https://github.com/T8mars/comfyui-minimax-h3-prompt-enhancer-T8.git",
     "rgthree-comfy": "https://github.com/rgthree/rgthree-comfy.git",
-    "ComfyMath": "https://github.com/evanspearman/ComfyMath.git",
 }
 
 # (id, filename, subdir under models/, url_kind, url, approx_bytes, preset)
@@ -168,7 +171,7 @@ def build_plan(root: Path | None, gpu: str, use_hf: bool, preset: str = "all") -
             missing["models"].append({
                 "id": mid, "file": fn, "target": f"models/{sub}/{fn}",
                 "url": mirror(url, use_hf), "bytes": size, "preset": pre,
-                "note": "taeh3.safetensors comes with comfyui-minimax-h3-audio-T8; no separate download",
+                "note": "taeh3.safetensors is a TAE fast VAE in models/vae_approx/, not a plugin resource",
             })
 
     total = sum(m["bytes"] for m in missing["models"])

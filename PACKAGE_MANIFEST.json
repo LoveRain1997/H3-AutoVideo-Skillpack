@@ -15,7 +15,7 @@
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
-      "bytes": 9857
+      "bytes": 10335
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
@@ -39,7 +39,7 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 5081
+      "bytes": 5251
     },
     {
       "path": "LORA_DECISION.md",
@@ -47,7 +47,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 23313
+      "bytes": 23644
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -583,7 +583,7 @@
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
-      "bytes": 2917
+      "bytes": 2981
     },
     {
       "path": "skills/python-script-generator/references/workflow-to-api.md",
@@ -1015,7 +1015,7 @@
     },
     {
       "path": "tools/setup_comfyui.py",
-      "bytes": 14302
+      "bytes": 14479
     },
     {
       "path": "tools/validate_drama_plan.py",

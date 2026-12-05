@@ -18,7 +18,7 @@
 
 ### R-001：H3 默认工作流开续接链
 - 触发签名：UI 工作流含 `MiniMaxH3AddGuide` + rgthree 组「续接」整组 bypass（分析器报 `group '续接' fully bypassed`）
-- 前置：VideoHelperSuite、T8mars h3-audio 插件已装；续接段有参考视频
+- 前置：ComfyUI 核心 ≥0.38（`MiniMaxH3AddGuide` 内置）、VideoHelperSuite + KJNodes + rgthree + Easy-Use 已装；续接段有参考视频
 - 修改：`python tools/enable_continue_chain.py <ui.json> --group 续接 --out workflow_cont.api.json`
 - 验证：API 含 `MiniMaxH3AddGuide`、`VHS_LoadVideo`≥1、单一 `VHS_VideoCombine` 输出、转换 0 警告；`run_all.py --check` 通过
 - 首次实证：2026-12-05，随包默认工作流（66 节点 → 续接版 39 节点）

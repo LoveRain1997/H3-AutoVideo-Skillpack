@@ -42,11 +42,11 @@ python tools/gen_image.py --prompt "保持图1人物特征，生成正面+侧面
 
 | 插件 | 提供的节点 | 仓库 |
 |---|---|---|
-| rgthree-comfy | `Seed (rgthree)` / `Image Comparer` / `Power Lora Loader` | https://github.com/rgthree/rgthree-comfy |
-| ComfyUI-Easy-Use | `easy showAnything` / `TextGenerate` | https://github.com/kcnick328/ComfyUI-Easy-Use |
-| comfyui-minimax-h3-prompt-enhancer-T8 | `ResolutionSelector` / 提示词增强 | https://github.com/T8mars/comfyui-minimax-h3-prompt-enhancer-T8.git |
-| comfyui-minimax-h3-audio-T8 | `ManualSigmas` | https://github.com/T8mars/comfyui-minimax-h3-audio-T8.git |
-| ComfyUI 核心 ≥0.38 | `TextEncodeQwenImage21` / `QwenImage21Cache` / `ImageScaleToTotalPixels` | https://github.com/Comfy-Org/ComfyUI/releases/latest |
+| rgthree-comfy | `Seed (rgthree)` / `Image Comparer (rgthree)` / `Power Lora Loader (rgthree)` | https://github.com/rgthree/rgthree-comfy |
+| ComfyUI-Easy-Use | `easy showAnything` | https://github.com/kcnick328/ComfyUI-Easy-Use |
+| ComfyUI 核心 ≥0.38 | 其余全部：`ComfySwitchNode` / `ResolutionSelector` / `ManualSigmas` / `TextGenerate` / `BatchImagesNode` / `TextEncodeQwenImage21` / `QwenImage21Cache` / `ImageScaleToTotalPixels` | https://github.com/Comfy-Org/ComfyUI/releases/latest |
+
+**只有 2 个第三方插件**——鲁班式反查（2026-12-05 用户纠正）：`ResolutionSelector`、`ManualSigmas`、`TextGenerate` 等节点在 T8mars 插件目录里**只是 tests/tools 的字符串引用**，真正注册在 ComfyUI 核心 `comfy_extras/`。**不涉及 T8mars 任何插件**，不要装。
 
 ## 自动安装依赖（插件装完后自动补模型）
 

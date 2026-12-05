@@ -61,14 +61,15 @@ ComfyUI 有自带的 **ComfyUI Manager**（菜单里）。两种方式任选：
 |---|---|---|
 | ComfyUI-VideoHelperSuite | `VHS_LoadVideo` / `VHS_VideoCombine` | https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git |
 | ComfyUI-Easy-Use | `easy showAnything` | https://github.com/kcnick328/ComfyUI-Easy-Use.git |
-| ComfyUI-KJNodes | `ModelPreviewOverrideKJ` / `GetImageRangeFromBatch` | https://github.com/kijai/ComfyUI-KJNodes.git |
-| **comfyui-minimax-h3-audio-T8** | `MiniMaxH3AddGuide` / `TrimAudioDuration` / `MiniMaxH3MemoryEfficientSageAttentionPatch` / **taeh3 预览脚本** | https://github.com/T8mars/comfyui-minimax-h3-audio-T8.git |
-| rgthree-comfy | `Fast Groups Bypasser` / `Power Lora Loader` | https://github.com/rgthree/rgthree-comfy.git |
-| ComfyMath | `ComfyMathExpression` | https://github.com/evanspearman/ComfyMath.git |
+| ComfyUI-KJNodes | `ModelPreviewOverrideKJ` / `GetImageRangeFromBatch` / `MiniMaxH3MemoryEfficientSageAttentionPatch` | https://github.com/kijai/ComfyUI-KJNodes.git |
+| rgthree-comfy | `Fast Groups Bypasser (rgthree)` / `Power Lora Loader (rgthree)` / `Seed (rgthree)` / `Image Comparer (rgthree)` | https://github.com/rgthree/rgthree-comfy.git |
 
-**MiniMax H3 核心节点**（`MiniMaxH3ReferenceToVideo`）在新版 ComfyUI 里已内置；若加载工作流报红，先把 ComfyUI 更新到最新版（便携版运行 `update\update_comfyui.bat`）。
+**只有这 4 个第三方插件**。以下节点全部是 **ComfyUI 核心内置**（`comfy_extras/`），**不要**为此多装插件：
+`MiniMaxH3ReferenceToVideo` / `MiniMaxH3AddGuide`（`nodes_minimax_h3.py`）、`TrimAudioDuration` / `VAEDecodeAudio`（`nodes_audio.py`）、`ComfySwitchNode`（`nodes_logic.py`）、`ResolutionSelector`（`nodes_resolution.py`）、`ManualSigmas` / `BasicScheduler` / `BasicGuider`（`nodes_custom_sampler.py`）、`ComfyMathExpression`（`nodes_math.py`）、`ImageAddNoise`（`nodes_images.py`）、`TextGenerate`（`nodes_replacements.py`）。
 
-⚠️ **`taeh3.safetensors` 不在 models 目录里**——它是 `comfyui-minimax-h3-audio-T8` 插件自带的预览脚本资源（`custom_nodes/comfyui-minimax-h3-audio-T8/h3_t8/`）。装了这个插件就不用单独下载它。
+> 教训（2026-12-05 用户纠正）：T8mars 的 audio / prompt-enhancer 插件、ComfyMath 插件**都不需要**——之前 grep 到这些节点名出现在它们的 tests/tools 里是**引用**不是注册，误判了。加载报红先更新 ComfyUI 核心（便携版跑 `update\update_comfyui.bat`）。
+
+⚠️ `taeh3.safetensors` 是 **TAE 快速 VAE**，放 `models/vae_approx/`（本机实测路径），**不是插件资源**；T8mars 插件只带了它的预览脚本，不影响工作流执行。
 
 ## 第 3 步：下载模型（大头，约 52GB）
 
