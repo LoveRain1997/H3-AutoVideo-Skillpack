@@ -124,6 +124,32 @@ SKIP_TYPES = ("MarkdownNote", "Note")
 WIDGET_TYPES = ("INT", "FLOAT", "STRING", "COMBO", "BOOLEAN", "NUMBER")
 OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "SaveAUDIO",
                   "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG")
+# UI 专用 widget（按钮/分隔条/预览/前端种子控制），前端 API 导出也不包含它们
+UI_ONLY_WIDGETS = ("divider", "➕", "🎲", "upload", "videopreview",
+                   "control_after_generate", "USE_LAST_SEED")
+
+
+def _is_ui_only_widget(name: str) -> bool:
+    if "HeaderWidget" in name:
+        return True
+    return name.startswith(UI_ONLY_WIDGETS)
+
+
+def _restore_named_widgets(node: dict, inputs: dict) -> list[str]:
+    """纯 widget 节点（widget 未转连线、无 inputs 条目）的值不会被上面循环发出，
+    服务端会落到类默认值——UNET/CLIP/VAE 文件名、LoRA 清单、prompt 全丢。
+    按前端导出语义补回 widgets_values_named 里缺失的键；已连线/已发出的键不动。
+    与 tools/workflow-tools/ui_to_api.py 保持一致（tests/test_runner_ui_to_api.py 校验）。"""
+    named = node.get("widgets_values_named")
+    if not isinstance(named, dict):
+        return []
+    restored = []
+    for k, v in named.items():
+        if k in inputs or _is_ui_only_widget(k) or v is None:
+            continue
+        inputs[k] = v
+        restored.append(k)
+    return restored
 
 
 def is_ui_format(doc: Any) -> bool:
@@ -285,6 +311,8 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
                     wi += 1
                     if v is not None:
                         entry["inputs"][fname] = v
+            for k in _restore_named_widgets(node, entry["inputs"]):
+                warns.append(f"{fid}.{k} 纯 widget 值已按 UI 底料补回：{str(entry['inputs'][k])[:60]}")
             api[fid] = entry
 
     # 孤儿剪除：从输出节点反推可达集
@@ -366,8 +394,8 @@ def resolve_node(graph, map_item, label):
         fail(f"映射 {label} 指向节点 {nid}，但工作流里没有该节点")
     field = map_item.get("field")
     if field:
-        # 多参考槽占位符字段（ref_image_{i}）：用槽 0 验证存在性（T10）
-        probe = field.replace("{i}", "0") if "{i}" in field else field
+        # 多参考槽占位符字段（ref_image_{i}）：按 start_index 探测首个槽（默认 0）
+        probe = field.replace("{i}", str(map_item.get("start_index") or 0)) if "{i}" in field else field
         if probe not in (graph[nid].get("inputs") or {}):
             fail(f"映射 {label} 指向 {nid}.{field}，字段不存在；"
                  f"现有：{list((graph[nid].get('inputs') or {}).keys())}")
@@ -443,6 +471,11 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             return int(v)
         return v
 
+    # 单槽 image_input（无 placeholder_field）消费 refs[0]；多槽键从 refs[1:] 起注入，
+    # 与 galgame make_workflow 的语义一致（第一张走底料既有链，附加图走动态槽）
+    im0 = (mapping or {}).get("image_input")
+    reserve_first = (isinstance(im0, dict) and im0.get("node")
+                     and not im0.get("placeholder_field"))
     for key, spec in (mapping or {}).items():
         if key.endswith("_output") or key.endswith("_input"):
             continue
@@ -453,11 +486,13 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             continue
         if spec.get("placeholder_field"):
             ph = spec["placeholder_field"]
-            for i, ref in enumerate(refs or []):
-                f = ph.replace("{i}", str(i))
+            start = int(spec.get("start_index") or 0)
+            slot_refs = (refs or [])[1:] if reserve_first else (refs or [])
+            for i, ref in enumerate(slot_refs):
+                f = ph.replace("{i}", str(start + i))
                 if f in (g[nid].get("inputs") or {}):
                     g[nid]["inputs"][f] = ref
-            for i in range(len(refs or []), 16):
+            for i in range(start + len(slot_refs), start + 16):
                 f = ph.replace("{i}", str(i))
                 if f in (g[nid].get("inputs") or {}):
                     g[nid]["inputs"].pop(f, None)
@@ -484,19 +519,21 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             nid, field = resolve_node(g, im, "image_input")
             ph = im.get("placeholder_field")
             if ph and "{i}" in ph:
-                # 多槽逐位注入（P1-02/T10）：refs 逐槽填 ref_image_0..N，多余槽摘除
+                # 多槽逐位注入：refs 逐槽填槽名（槽号从 start_index 起，默认 0），多余槽摘除
+                start = int(im.get("start_index") or 0)
                 for i, ref in enumerate(refs):
-                    f = ph.replace("{i}", str(i))
+                    f = ph.replace("{i}", str(start + i))
                     if f in (g[nid].get("inputs") or {}):
                         g[nid]["inputs"][f] = ref
-                for i in range(len(refs), 16):
+                for i in range(start + len(refs), start + 16):
                     f = ph.replace("{i}", str(i))
                     if f in (g[nid].get("inputs") or {}):
                         g[nid]["inputs"].pop(f, None)
             else:
-                if len(refs) > 1:
+                # 单槽吃 refs[0]；更多张图由 image_input_slots 映射承接（galgame/qwen 路线）
+                if len(refs) > 1 and not mapping.get("image_input_slots"):
                     fail(f"工作流只有单参考槽（{nid}.{field or 'image'}），"
-                         f"但本次给了 {len(refs)} 张参考图——请改用含多槽的工作流")
+                         f"但本次给了 {len(refs)} 张参考图——请改用含多槽（image_input_slots）的工作流")
                 g[nid]["inputs"][field or "image"] = refs[0]
         else:
             li = [k for k, v in g.items() if v.get("class_type") == "LoadImage"]

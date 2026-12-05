@@ -215,11 +215,13 @@ def check_map_against_graph(mp, graph: dict, label: str, errs: list[str]) -> Non
             continue
         inputs = graph[node].get("inputs") or {}
         field = spec.get("field")
-        if field and field.replace("{i}", "0") not in inputs:
+        start = int(spec.get("start_index") or 0)
+        if field and field.replace("{i}", str(start)) not in inputs:
             errs.append(f"{label}.{key}: 节点 {node} 没有输入字段 {field}（现有：{sorted(inputs)}）")
         ph = spec.get("placeholder_field")
-        if ph and "{i}" in ph and ph.replace("{i}", "0") not in inputs:
-            errs.append(f"{label}.{key}: 节点 {node} 没有槽 {ph}；Runner 遇到不存在的槽会静默丢弃参考输入")
+        if ph and "{i}" in ph and ph.replace("{i}", str(start)) not in inputs:
+            errs.append(f"{label}.{key}: 节点 {node} 没有槽 {ph}（start_index={start}）；"
+                        "Runner 遇到不存在的槽会静默丢弃参考输入")
         if ph and not field and key in ("image_input", "audio_input", "video_input"):
             errs.append(f"{label}.{key}: 给了 placeholder_field 却没有 field；"
                         f"请写成与槽同名的 field（如 ref_images.ref_image_{{i}}）")

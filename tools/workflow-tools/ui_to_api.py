@@ -23,6 +23,31 @@ SKIP_TYPES = ("MarkdownNote", "Note")
 WIDGET_TYPES = ("INT", "FLOAT", "STRING", "COMBO", "BOOLEAN", "NUMBER")
 OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "SaveAUDIO",
                   "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG")
+# UI 专用 widget（按钮/分隔条/预览/前端种子控制），前端 API 导出也不包含它们
+UI_ONLY_WIDGETS = ("divider", "➕", "🎲", "upload", "videopreview",
+                   "control_after_generate", "USE_LAST_SEED")
+
+
+def _is_ui_only_widget(name: str) -> bool:
+    if "HeaderWidget" in name:
+        return True
+    return name.startswith(UI_ONLY_WIDGETS)
+
+
+def _restore_named_widgets(node: dict, inputs: dict) -> list[str]:
+    """纯 widget 节点（widget 未转连线、无 inputs 条目）的值不会被上面循环发出，
+    服务端会落到类默认值——UNET/CLIP/VAE 文件名、LoRA 清单、prompt 全丢。
+    这里按前端导出语义补回 widgets_values_named 里缺失的键；已连线/已发出的键不动。"""
+    named = node.get("widgets_values_named")
+    if not isinstance(named, dict):
+        return []
+    restored = []
+    for k, v in named.items():
+        if k in inputs or _is_ui_only_widget(k) or v is None:
+            continue
+        inputs[k] = v
+        restored.append(k)
+    return restored
 
 
 def is_ui_format(doc: Any) -> bool:
@@ -184,6 +209,8 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
                     wi += 1
                     if v is not None:
                         entry["inputs"][fname] = v
+            for k in _restore_named_widgets(node, entry["inputs"]):
+                warns.append(f"{fid}.{k} 纯 widget 值已按 UI 底料补回：{str(entry['inputs'][k])[:60]}")
             api[fid] = entry
 
     # 孤儿剪除：从输出节点反推可达集
