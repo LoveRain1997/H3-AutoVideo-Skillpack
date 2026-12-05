@@ -86,7 +86,7 @@ project/
 ## 命名与产物契约（2026-12-02 审核修订）
 
 - 分段统一 `segments/Sxx.mp4`（segment_id=Sxx），合并固定 `output/merged.mp4`；文档/Runner/manifest/示例一律使用同一规则。
-- 视频段产物只接受 videos（gif 需显式 allow_gif_outputs；绝不回退 images）——下载后过 ffprobe 可解码校验，否则该段不算成功（T11）。
+- 视频段产物只接受 videos（工作流用 SaveVideo 输出；绝不回退 images）——下载后过 ffprobe 可解码校验，否则该段不算成功（T11）。
 - 音频注入仅支持本机 CF（comfy_input_dir 共享目录）；远端 CF 无共享目录时明确报错。
 
 ## 执行经验（2026-12-04 实战，通用原则）

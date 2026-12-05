@@ -47,7 +47,7 @@
 ## 顶层直通块
 
 `server`、`timeout_s`、`poll_s`、`source_video`、`image_workflow`、`video_workflow`、`image_map`、`video_map`、
-`defaults`、`output`、`capabilities`、`user_options`、`assets`、`max_segment_seconds`、`allow_gif_outputs`、`merged_file`
+`defaults`、`output`、`capabilities`、`user_options`、`assets`、`max_segment_seconds`、`视频产物统一来自工作流的 `SaveVideo` 节点（`videos` 键）；VHS_VideoCombine 的 `gifs` 键不被接受`、`merged_file`
 原样进入 `project.json` 的同名键，含义以 `schemas/project.schema.json` 为准。
 
 - `features` 缺省与 Runner 一致：`dance` 模式下 `music_sync`、`dance_choreography` 为真；配置里写了布尔值则覆盖。

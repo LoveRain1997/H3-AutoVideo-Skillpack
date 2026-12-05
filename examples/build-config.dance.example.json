@@ -4,35 +4,97 @@
   "mode": "dance",
   "server": "http://127.0.0.1:8188",
   "workflows": [
-    {"file": "workflow_first.api.json", "aliases": ["workflow.api.json"], "expect_output": "92"},
-    {"file": "workflow_cont.api.json", "expect_output": "184"}
+    {
+      "file": "workflow_first.api.json",
+      "aliases": [
+        "workflow.api.json"
+      ],
+      "expect_output": "92"
+    },
+    {
+      "file": "workflow_cont.api.json",
+      "expect_output": "184"
+    }
   ],
-  "copy": [{"from": "task/*.mp3", "to": "segments/audio"}],
+  "copy": [
+    {
+      "from": "task/*.mp3",
+      "to": "segments/audio"
+    }
+  ],
   "image_workflow": "workflow_first.api.json",
   "video_workflow": "workflow_first.api.json",
   "image_map": {},
   "video_map": {
-    "prompt": {"node": "138", "field": "value", "source": "prompt"},
-    "seconds": {"node": "132", "field": "value", "source": "seconds", "transform": "none"},
-    "audio_input": {"node": "155", "field": "audio", "source": "audio"},
-    "video_output": {"node": "92"}
+    "prompt": {
+      "node": "138",
+      "field": "value",
+      "source": "prompt"
+    },
+    "seconds": {
+      "node": "132",
+      "field": "value",
+      "source": "seconds",
+      "transform": "none"
+    },
+    "audio_input": {
+      "node": "155",
+      "field": "audio",
+      "source": "audio"
+    },
+    "video_output": {
+      "node": "92"
+    }
   },
-  "defaults": {"width": null, "height": null, "fps": null, "aspect_ratio": null, "megapixels": null},
-  "output": {"dir": "segments"},
-  "features": {"music_sync": true, "dance_choreography": true, "dialogue_lipsync": false},
+  "defaults": {
+    "width": null,
+    "height": null,
+    "fps": null,
+    "aspect_ratio": null,
+    "megapixels": null
+  },
+  "output": {
+    "dir": "segments"
+  },
+  "features": {
+    "music_sync": true,
+    "dance_choreography": true,
+    "dialogue_lipsync": false
+  },
   "capabilities": {
     "image_slots": 3,
     "audio_input": "supported",
     "aspect_ratio": {
       "status": "adjustable",
       "values": [
-        "1:1 (Square)", "2:3 (Portrait Photo)", "3:2 (Photo)", "3:4 (Portrait Standard)",
-        "4:3 (Standard)", "9:16 (Portrait Widescreen)", "16:9 (Widescreen)", "21:9 (Ultrawide)"
+        "1:1 (Square)",
+        "2:3 (Portrait Photo)",
+        "3:2 (Photo)",
+        "3:4 (Portrait Standard)",
+        "4:3 (Standard)",
+        "9:16 (Portrait Widescreen)",
+        "16:9 (Widescreen)",
+        "21:9 (Ultrawide)"
       ]
     },
-    "megapixels": {"status": "adjustable", "range": {"min": 0.1, "max": 16.0, "step": 0.01}},
-    "fps": {"status": "fixed", "values": [24]},
-    "duration": {"status": "adjustable", "max_seconds": 15},
+    "megapixels": {
+      "status": "adjustable",
+      "range": {
+        "min": 0.1,
+        "max": 16.0,
+        "step": 0.01
+      }
+    },
+    "fps": {
+      "status": "fixed",
+      "values": [
+        24
+      ]
+    },
+    "duration": {
+      "status": "adjustable",
+      "max_seconds": 15
+    },
     "subtitles": "unsupported",
     "dialogue_audio": "unsupported"
   },
@@ -48,13 +110,19 @@
   },
   "assets": [],
   "max_segment_seconds": 15,
-  "allow_gif_outputs": false,
   "scenes": {
     "from": "cuts_manifest",
     "file": "task/cuts_manifest.json",
-    "derive": {"audio_file": "segments/audio/{basename:file}"},
-    "defaults": {"lyrics_reviewed": true},
-    "seed_sequence": {"start": 336, "step": 1},
+    "derive": {
+      "audio_file": "segments/audio/{basename:file}"
+    },
+    "defaults": {
+      "lyrics_reviewed": true
+    },
+    "seed_sequence": {
+      "start": 336,
+      "step": 1
+    },
     "when": [
       {
         "field": "outfit",
@@ -79,15 +147,41 @@
         }
       },
       {
-        "id_in": ["S02", "S03", "S06", "S07", "S10", "S11"],
+        "id_in": [
+          "S02",
+          "S03",
+          "S06",
+          "S07",
+          "S10",
+          "S11"
+        ],
         "set": {
           "video_workflow": "workflow_cont.api.json",
           "video_map": {
-            "prompt": {"node": "138", "field": "value", "source": "prompt"},
-            "seconds": {"node": "132", "field": "value", "source": "seconds", "transform": "none"},
-            "audio_input": {"node": "155", "field": "audio", "source": "audio"},
-            "video_output": {"node": "184"},
-            "video_input": {"node": "193", "field": "video", "source": "source_video"}
+            "prompt": {
+              "node": "138",
+              "field": "value",
+              "source": "prompt"
+            },
+            "seconds": {
+              "node": "132",
+              "field": "value",
+              "source": "seconds",
+              "transform": "none"
+            },
+            "audio_input": {
+              "node": "155",
+              "field": "audio",
+              "source": "audio"
+            },
+            "video_output": {
+              "node": "184"
+            },
+            "video_input": {
+              "node": "193",
+              "field": "video",
+              "source": "source_video"
+            }
           },
           "video_ref": "segments/{prev_id}.mp4"
         }
@@ -95,7 +189,12 @@
     ]
   },
   "variants": [
-    {"name": "s11_preview", "only": ["S11"]}
+    {
+      "name": "s11_preview",
+      "only": [
+        "S11"
+      ]
+    }
   ],
   "execution_policy": {
     "interactive_fallback": false,
