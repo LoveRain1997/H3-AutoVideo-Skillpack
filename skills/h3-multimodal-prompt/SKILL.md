@@ -12,6 +12,7 @@ Compile the approved dance, camera, reference and audio plan — or, for `mode=d
 Before writing a single H3 prompt, check:
 1. **Private layer**: was it offered in P0? If the user enabled it, were the route's entries loaded (see `PRIVATE_LAYER.md`)?
 2. **LoRA decision**: does `task/lora_decision.json` exist with `status=approved` and every enabled LoRA `user_confirmed=true` (see `LORA_DECISION.md`)? If LoRA/private rules apply and the file is missing or `pending_review`, **stop and ask the user — do NOT write prompts**. Trigger words or style rules decided after prompts are written force a full rewrite.
+3. **Consistency registry & anchors**: prompts assume reference images only through the task's consistency registry — the art bible (visual bible + character/scene/prop visual entries), the slot registry (characters/scenes/props/address table), and the image batch plan the user confirmed (batch 0 = leads + this episode's scenes; tell the user the recommended scale before generating). Every character/scene/prop in the body must resolve to a registry slot; identity and looks are delegated to anchors, never restated. If the user provides no image workflow at all, the first segment runs T2VA with the characters fully locked in words, and its last frame becomes the character reference for the rest of the episode. Contract: `skills/python-script-generator/references/reference-strategy.md`.
 Never write prompts first and fill these in later. This gate follows the execution point, not just the entry docs.
 
 ## 1. Select the mode
@@ -66,6 +67,7 @@ non_diegetic_music:
 - **Multi-person `<Picture 1>`**: give every person in the image a separate `<Subject N>` with its own independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and never change with screen position. Lock the exact person count, state each Picture→Subject mapping explicitly, and bind identities plus their spatial relations in `subject_definitions` + `detailed_description` for Ref2VA, or in `integrated_multimodal_description` for T2VA/I2VA/FL2VA/L2VA (the two field families are mode-specific — never mix them). Never merge two people into one shared appearance sentence or use left/right as a substitute for identity.
 - **Asynchronous duet**: never collapse a two-person phrase into `Both characters dance`. Write a separate action paragraph for each `<Subject N>`; give the non-leading performer a concrete, renderable still state (folded arms, weight on one leg, head turned toward partner) instead of a bare "stays still"; state the exact second when the observing performer joins. For a non-symmetrical ending, describe each performer's final pose independently and forbid a forced symmetric freeze. See `video-reverse` §4C.
 - When Video 1 is only a motion/camera reference, describe that the target takes its visual world from Picture 1; do not retain Video 1's background or scene.
+- **A previous segment's last-frame still is a continuity reference, never a boundary frame.** It enters only through Ref2VA with `partially_preserved` retention that explicitly discards camera, framing, pose and composition; the body states the segment does not start from it and does not end on it. Never declare it through FL2VA/L2VA, and never attach it to an AddGuide segment (the guide frames already carry it). Hard cuts skip it entirely (`reference-strategy.md`).
 
 ## 4. Ref2VA retention relationships
 
@@ -108,7 +110,7 @@ The AI decides, segment by segment, whether a boundary uses **引导帧 AddGuide
 
 AddGuide runs in groups of at most **3 consecutive segments**. Its purpose is visual continuity across a phrase; a 4th segment opens with a fresh reference and a new camera setup.
 
-**Workflow capability:** AddGuide requires the workflow to expose the guide-frame input. The user-supplied workflow may lack it; in that case every boundary is an independent generation and the opening Shot carries the transition with a camera change (new observation side, lateral slide, short arc, level change or occlusion transition). The default dance workflow has AddGuide available.
+**Workflow capability:** AddGuide requires the workflow to expose the guide-frame input. The user-supplied workflow may lack it; in that case every boundary is an independent generation and the opening Shot carries the transition with a camera change (new observation side, lateral slide, short arc, level change or occlusion transition). The default dance workflow and the default drama workflow both have AddGuide available (each UI version carries the 续接 group, bypassed by default; the continuation API variant is derived per `workflow-to-api.md`).
 
 **Entry mode by decision:**
 
