@@ -1043,20 +1043,46 @@ def build_renpy_script(project: "Project") -> str:
         lines.append(f"default {_renpy_flag_key(k)} = None")
     if flag_keys:
         lines.append("")
+    # 运行设置落脚本头：存档槽数与自动存档（对齐 settings；Ren'Py 引擎配置层）。
+    settings = project.settings or {}
+    slots = settings.get("save_slots")
+    if slots:
+        lines.append(f"define config.save_slots = {int(slots)}")
+    if settings.get("autosave", True):
+        lines.append("define config.has_autosave = True")
+    lines.append("")
     lines.append("label start:")
     lines.append(f"    jump {labels[str(project.start_node)]}")
     lines.append("")
+    prev_sprites = set()
     for nid, node in project.nodes.items():
         lines.append(f"label {labels[str(nid)]}:")
         kind = node.get("type", "dialogue")
-        bg = node.get("cg") or node.get("background")
-        if bg:
-            lines.append(f"    scene {_renpy_name(bg)}")
-        for c in node.get("characters", []) or []:
-            if c.get("sprite"):
+        bg_ref = node.get("cg") or node.get("background")
+        cg_ref = node.get("cg")
+        cg_asset = project.assets.get(str(cg_ref)) if cg_ref else None
+        # 与 HTML 运行端一致：fullscreen CG 已含人物，不再叠加角色立绘。
+        cg_fullscreen = bool(cg_asset and cg_asset.get("cg_mode") == "fullscreen")
+        if bg_ref:
+            lines.append(f"    scene {_renpy_name(bg_ref)}")
+        chars = node.get("characters", []) or []
+        cur_sprites = []
+        if not cg_fullscreen:
+            for c in chars:
+                if c.get("sprite"):
+                    cur_sprites.append(str(c["sprite"]))
+        cur_set = set(cur_sprites)
+        # 退场/换表情：隐藏上一节点在场、本节点已不再保留的立绘。
+        # fullscreen CG 或无立绘节点会清空上一节点全部立绘。
+        for old in sorted(prev_sprites - cur_set):
+            lines.append(f"    hide {_renpy_name(old)}")
+        prev_sprites = cur_set
+        for c in chars:
+            sp = str(c.get("sprite") or "")
+            if sp and sp in cur_set:
                 pos = str(c.get("position", "center"))
                 pos = pos if pos in ("left", "right", "center") else "center"
-                lines.append(f"    show {_renpy_name(c['sprite'])} at {pos}")
+                lines.append(f"    show {_renpy_name(sp)} at {pos}")
         text = str(node.get("text", ""))
         sp = str(node.get("speaker") or "")
         if kind == "dialogue" and sp and sp in speakers:
@@ -1128,6 +1154,26 @@ def renpy_export_selfcheck(script: str, project: "Project"):
     unreachable = set(labels) - {"start"} - jumps
     if unreachable:
         problems.append("没有 jump 指向的孤立 label: " + ", ".join(sorted(unreachable)))
+    # fullscreen CG 节点不得叠加角色立绘（对齐 HTML 运行端 cg_mode=fullscreen）。
+    label_map = {str(nid): _renpy_name(nid) for nid in project.nodes}
+    blocks: dict = {}
+    current = None
+    for line in script.splitlines():
+        m = re.match(r"^label (\w+):", line)
+        if m:
+            current = m.group(1)
+            blocks[current] = []
+        elif current is not None:
+            blocks[current].append(line)
+    for nid, node in project.nodes.items():
+        cg_ref = node.get("cg")
+        if not cg_ref:
+            continue
+        asset = project.assets.get(str(cg_ref))
+        if asset and asset.get("cg_mode") == "fullscreen":
+            block = blocks.get(label_map[str(nid)], [])
+            if any(re.match(r"^\s*show \w+", ln) for ln in block):
+                problems.append(f"fullscreen CG 节点 {nid} 仍叠加了角色立绘")
     return problems
 
 

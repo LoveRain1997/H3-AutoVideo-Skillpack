@@ -24,3 +24,10 @@
 - Fixes the launcher templates: the `.bat` entry forwards `%*`, `start_gen.ps1` hands `$args` to `run_all.py` (so `--config <variant>` works from a double-click entry), and `extra_model_paths.yaml` maps `vae_approx`.
 - Adds `validate_drama_plan.py check --finalize`, and aligns `EXPECTED_OUTPUT.md` with what the unified Runner really does (no start-segment or run-option prompts).
 - Process rules from the same session: the P0 gate only waives the workflow file; structural parameters (viewpoint, reference roles, cast visibility, per-segment cap, whether to render at all) are locked before the first shot; every route ends with "what is still missing for the next stage"; prompt-only tasks use the fixed task directory from the start; a plan is validated as soon as it is written.
+
+## Rev0.4-p0.5 — galgame contract and Ren'Py export alignment (2026-12-05)
+
+- Schema (`schemas/galgame-project.schema.json`) now matches the runtime and template: `kind` enum adds `character_anchor` / `scene_anchor`; registers `settings.sfx_click`, `image_generation.generate_mode` / `image_to_image_required_for_variants`, and node `chapter` / `route`.
+- Ren'Py export (`galgame_launcher.py` `build_renpy_script`) now mirrors the HTML runtime: `cg_mode=fullscreen` CG nodes no longer overlay character sprites; sprites hidden on exit / expression swap via per-node diff `hide`; script header emits `config.save_slots` and `config.has_autosave` from `settings`.
+- `renpy_export_selfcheck` gains a gate: a fullscreen CG block must not contain a `show` sprite line.
+- Regression tests in `tests/test_galgame_renpy_conditions.py` (CG mode, sprite exit/hide, settings header, self-check catch) and `tests/test_galgame_launcher.py` (schema contract).
