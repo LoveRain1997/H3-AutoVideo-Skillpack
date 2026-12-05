@@ -28,6 +28,8 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 
 产物只有一个文件：`task/director_plan.json`（结构见 `schemas/director-plan.schema.json`，示例见 `examples/drama/director-plan.example.json`）。输入是 `novel-to-assets` 的剧情节段与三类资产。
 
+**SD0 前置门（进入 SD1 之前）**：P0 第 5 问是否已问私有资料层；如启用按 `PRIVATE_LAYER.md` 加载 drama 方向条目。涉及 LoRA 时 `task/lora_decision.json` 必须 `status=approved` 且启用项 `user_confirmed=true`（`LORA_DECISION.md`：从同名 json 读用途/触发词/强度）；未确认不得把 LoRA 风格或触发词写进导演计划。导演计划写完再返工改 LoRA 会全片重做。
+
 ### SD1 戏剧节拍分析
 逐个剧情节段回答：发生了什么**事件**；**冲突**是什么；每方要什么（目标）；有没有**情绪转折**；观众此刻得知了什么新**信息**；**权力关系**变没变。
 → `scenes[].beats[]`。一场戏写不下一个完整转折，就并到上一场或拆成两场——不要在一个 Scene 里塞两个转折。
@@ -36,6 +38,7 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 先于任何镜头：画出空间（门、窗、台阶、桌、光源在哪）；每个人的初始站位、朝向、视线；两人之间的**轴线**；谁会怎么移动，**每一步的含义**；前景和道具有什么、承担什么。
 → `scenes[].blocking`。
 人物位置本身就是叙事语言：后退 = 不信任；横移 = 陈述或试探；转身正对 = 袒露内心；保持侧面 = 观望；走近 = 缓和；跨过两人之间的界线 = 关系转折。物件、前景、环境可以承担表演（火盆入画→出画→压顶）。
+与调度同时定本场**美术基调**：光线软硬与光比、色温冷暖、色彩情绪、景深、镜头质感、氛围时刻（见 `references/visual-art-direction.md`）。基调写在 Scene 层，Job 层只承接，不另起一套。
 
 ### SD3 导演语法选择
 在四种语法里选一种，并写下被否掉的方案及原因 → `scenes[].grammar`：
@@ -63,6 +66,7 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 
 ### SD5 时间预算与 15 秒分段
 按真实耗时给每个镜头算时间，而不是先定 15s 再往里填：
+- **15s 是模型一次性生成的硬上限，不是每段的目标时长。** 一段多长由表演、动作、台词、运镜、反应五项的真实需要推导：短的反应/停顿段可以 3–6s，交换段 8–12s，不必每段都顶到 15s；也不要为了"凑满 15s"往里加事件、台词或空镜。
 - 台词约 4 字/秒（含气口的保守估算；有成片配音或口型工作流时以其实际时长为准）；
 - 关键反应停顿 1–2s；一次有动机的运镜 2–5s 走完并落定；一次调度位移 1.5–4s。
 
@@ -74,8 +78,9 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 ### SD6 H3 执行与连续性检查
 1. 做导演评审（第五节），10 项全过且每项有证据。评审按「先找会删哪个」的反向顺序过，并如实说明它是自查而不是独立复审。
 2. **计划落盘后立即校验**，不要等到写完提示词或跑构建：`python tools/validate_drama_plan.py check task/director_plan.json`（此时 project.json 尚不存在，不带 `--project`）。校验通过前 `status` 只能写 `review`；通过后用 `--finalize` 把它落为 `final`，不许没跑校验就手写 `final`。教训：五万字符的计划手写漏了一个花括号，13 段提示词全部写完跑构建时才暴露。
-3. 校验通过后把计划交给 `skills/h3-multimodal-prompt/SKILL.md` 逐 Job 写提示词：正文只有英文执行描述，**不出现任何编号、卡片名、规则原文**；段内时钟从 0 起；首句复述 `handoff_in`；一镜一 Job，不写 `[Shot 2+]`；越轴写在后一个 Job 里并带动机。
-4. 提示词写完、`task/build.py` 产出 project.json 后再跑联合校验：`python tools/validate_drama_plan.py check task/director_plan.json --project project.json` 与 `python tools/validate_prompts.py project.json`（`mode=drama` 时会自动找 `task/director_plan.json`）。
+3. **评分门禁**：check 无 error 后跑 `python tools/validate_drama_plan.py score task/director_plan.json`，按 `references/drama-scorecard.md` 的 G1–G6 硬门禁 + D1–D8 百分制打分，产物 `task/drama_score.json`。`blocked` 或 `rework_*` 不得进入提示词组装；`approve` / `approve_with_notes` 才放行。
+4. 校验通过后把计划交给 `skills/h3-multimodal-prompt/SKILL.md` 逐 Job 写提示词：正文只有英文执行描述，**不出现任何编号、卡片名、规则原文**；段内时钟从 0 起；首句复述 `handoff_in`；一镜一 Job，不写 `[Shot 2+]`；越轴写在后一个 Job 里并带动机。
+5. 提示词写完、`task/build.py` 产出 project.json 后再跑联合校验：`python tools/validate_drama_plan.py check task/director_plan.json --project project.json` 与 `python tools/validate_prompts.py project.json`（`mode=drama` 时会自动找 `task/director_plan.json`）。
 
 ## 三、镜头预算五问
 
@@ -131,7 +136,7 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 ## 八、相关文件
 
 - `skills/novel-to-assets/SKILL.md`（上游：资产与剧情节段）、`skills/h3-multimodal-prompt/SKILL.md`（下游：逐 Job 提示词）、`skills/h3-camera-director/SKILL.md`（五段机位块）。
-- `references/film-type-state-machine.md`（A/B/C 定义）、`references/segment-continuity-and-handoff.md`（交接状态写法）。
+- `references/film-type-state-machine.md`（A/B/C 定义）、`references/segment-continuity-and-handoff.md`（交接状态写法）、`references/visual-art-direction.md`（光线/色温/色彩/景深/质感/氛围对齐）。
 - `references/source-library/lapian-research/`（规则与蓝图原文）、`skills/drama-director/references/rule-index.json`（索引，`tools/build_drama_rule_index.py` 生成）。
 - `tools/validate_drama_plan.py`（检索 + 硬校验；`check --finalize` 在通过后把 status 落为 final）、`schemas/director-plan.schema.json`。
 - `PROJECT_SCAFFOLD.md §0`（只要提示词时的最小骨架）。
