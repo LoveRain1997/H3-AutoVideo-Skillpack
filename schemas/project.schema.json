@@ -300,6 +300,12 @@
      "type": "number",
      "minimum": 0.5
     },
+    "shots": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 3,
+     "description": "drama：本 Job 承载的真实镜头数，默认 1（一镜一 Job）。仅当工作流时长固定时允许 >1，须与 task/director_plan.json 的 jobs[].shots 及 exception_reason 一致；Runner 忽略此字段"
+    },
     "video_workflow": {
      "type": "string",
      "description": "段级 API 覆盖：本段用哪份工作流 JSON；缺省用顶层 video_workflow。用于单图/双图/参考视频/不同 LoRA 开关的段"
