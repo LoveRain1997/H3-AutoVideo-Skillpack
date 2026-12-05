@@ -6,6 +6,21 @@
 
 ---
 
+## 自动安装（推荐新手：AI 检测 + 你确认后自动装）
+
+不想手动一步步来？让 AI 用随包工具做：
+
+1. **检测**（只读，不下载）：`python tools/setup_comfyui.py plan --gpu nvidia --mirror-hf --out plan.json`
+   - 扫描本机 ComfyUI 根目录、插件、`extra_model_paths.yaml` 指向的共享模型目录
+   - 输出缺什么 + 每项的确切下载地址 + 总大小
+2. **你确认**：AI 把 plan 给你过目，明确问"是否安装这些（约 XX GB）？"——**你没明确说"装"之前，AI 不会下载任何东西**。
+3. **执行**（需确认标记）：`python tools/setup_comfyui.py apply --plan plan.json --confirmed`
+   - `--confirmed` 是设计级硬门：没有它工具直接拒绝（AI 不得自己加这个标记，必须你确认后）
+   - 支持 aria2c 断点续传；HuggingFace 文件走 `hf-mirror.com`；插件 `git clone`
+   - 不自动启动 ComfyUI、不改系统环境
+
+> 工具只负责"下载与放置"，7z 解压 ComfyUI 主程序仍需手动（跨平台差异大）；装好主程序后重新 `plan --root <路径>` 即可继续自动装插件与模型。下面的手动步骤是工具失败时的兜底，也是理解每个环节的原理说明。
+
 ## 第 0 步：判断你该装哪个版本
 
 | 情况 | 选 |

@@ -51,7 +51,15 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 
 ## 四、未安装时的引导模板（`CF_INSTALL_HINT`）
 
-> **强制触发**：检测到本机没有 ComfyUI（扫描不到 `main.py`）、或端口 8188 不可达且无安装目录、或工作流报缺节点/缺模型时，**必须先读 `COMFYUI_SETUP_GUIDE.md`**，按其中的完整步骤引导用户——**禁止**只丢一句"请自行安装 ComfyUI"或只给 GitHub 首页。该文件含 6 个插件 + 6 个模型的准确下载地址、随包默认工作流路径（`templates/minimax-h3-default-workflow/`）与 Export (API) 的正确步骤。用户说"我不会装/第一次用/没有环境"时同样触发。
+> **强制触发**：检测到本机没有 ComfyUI（扫描不到 `main.py`）、或端口 8188 不可达且无安装目录、或工作流报缺节点/缺模型时，**必须先读 `COMFYUI_SETUP_GUIDE.md`**，按其中的"自动安装"流程引导用户——**禁止**只丢一句"请自行安装 ComfyUI"或只给 GitHub 首页。
+>
+> **安装确认门（设计级，不可跳过）**：
+> 1. 先跑 `python tools/setup_comfyui.py plan --gpu nvidia --mirror-hf --out plan.json`（只读扫描，出缺失清单与总大小）。
+> 2. 把 plan 给用户过目，**明确问："是否安装这些（约 XX GB）？"** 等用户明确回答。
+> 3. 用户说"装/是/开始"后，才跑 `apply --plan plan.json --confirmed`。**没有用户确认就执行 apply = 违规**；`--confirmed` 标记只能由用户授权后加，AI 不得自行加。
+> 4. 用户拒绝或没回答 → 停在那里，不下载、不安装。
+>
+> 该文件含 6 个插件 + 6 个模型的准确下载地址、随包默认工作流路径（`templates/minimax-h3-default-workflow/`）与 Export (API) 的正确步骤。用户说"我不会装/第一次用/没有环境"时同样触发。
 
 引导时按用户当前状态从对应步骤切入（不要每次都从第 0 步重讲）：
 
