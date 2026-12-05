@@ -1,8 +1,10 @@
 {
-  "prompt": {"node": "16", "field": "value"},
+  "prompt": {"node": "9", "field": "prompt"},
   "seed": {"node": "27", "field": "seed"},
   "image_output": {"node": "13"},
-  "image_input": {"node": "14", "field": "image"},
+  "image_input": {"node": "14", "field": "image", "scale_node": "6", "primary_slot": "images.image_1"},
+  "image_input_slots": {"node": "9", "field": "images.image_{i}", "placeholder_field": "images.image_{i}", "start_index": 2},
+  "switch_by_refs": {"node": "15", "field": "switch", "with_refs": false, "without_refs": true},
   "aspect_ratio": "1:1 (Square)",
   "megapixels": 1
 }

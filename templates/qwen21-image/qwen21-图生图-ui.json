@@ -159,27 +159,7 @@
           "lora": "Qwen-功能2.1\\Qwen2.1 一致性无偏移_GH_V1.0.safetensors",
           "strength": 0.7,
           "strengthTwo": null
-        },
-        {
-          "on": false,
-          "lora": "Qwen-功能2.1\\Qwen21-换头bfs_head_v1.1_qwen_2.1.safetensors",
-          "strength": 1,
-          "strengthTwo": null
-        },
-        {
-          "on": false,
-          "lora": "Qwen-功能2.1\\Qwen21-换身bfs_body_swap_v1.0_qwen_2.1.safetensors",
-          "strength": 1,
-          "strengthTwo": null
-        },
-        {
-          "on": true,
-          "lora": "qwen2_1-femaledVaginus-nsfw-v1_3-fine_L22-31.safetensors",
-          "strength": 1,
-          "strengthTwo": null
-        },
-        {},
-        ""
+        }
       ],
       "widgets_values_named": {
         "divider": {},
@@ -190,24 +170,6 @@
           "on": true,
           "lora": "Qwen-功能2.1\\Qwen2.1 一致性无偏移_GH_V1.0.safetensors",
           "strength": 0.7,
-          "strengthTwo": null
-        },
-        "lora_2": {
-          "on": false,
-          "lora": "Qwen-功能2.1\\Qwen21-换头bfs_head_v1.1_qwen_2.1.safetensors",
-          "strength": 1,
-          "strengthTwo": null
-        },
-        "lora_3": {
-          "on": false,
-          "lora": "Qwen-功能2.1\\Qwen21-换身bfs_body_swap_v1.0_qwen_2.1.safetensors",
-          "strength": 1,
-          "strengthTwo": null
-        },
-        "lora_4": {
-          "on": true,
-          "lora": "qwen2_1-femaledVaginus-nsfw-v1_3-fine_L22-31.safetensors",
-          "strength": 1,
           "strengthTwo": null
         },
         "divider#2": {},
@@ -512,7 +474,7 @@
           "name": "images.image_2",
           "shape": 7,
           "type": "IMAGE",
-          "link": 6
+          "link": null
         },
         {
           "name": "images.image_3",
@@ -2121,14 +2083,6 @@
       0,
       9,
       1,
-      "IMAGE"
-    ],
-    [
-      6,
-      10,
-      0,
-      9,
-      3,
       "IMAGE"
     ],
     [
