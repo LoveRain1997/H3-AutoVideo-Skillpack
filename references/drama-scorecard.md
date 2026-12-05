@@ -26,7 +26,7 @@
 | **D3 人物目标与认知状态** | 15 | 各方目标 / 动机 / 已知 / 误解明确；情绪变化有触发；不提前表现未知信息；交接带认知 / 道具 / 情绪状态 | 每 beat 有 `goals`；跨 Job 交接含 `knowledge_state` / `prop_state` / `emotional_state` |
 | **D4 调度与权力关系** | 12 | 每步移动有含义；机位高度 / 带机方向编码强弱；守轴，越轴带语义；光色质感服务本场情绪且跨 Job 连续 | `blocking.movements` 每条有 `meaning`；`axis` 已建立；越轴镜头有动机说明；`art_direction` 跨 Job 不漂移 |
 | **D5 镜头动机与删镜测试** | 12 | 每镜答得上去掉它失去什么；切点有目的；无装饰运镜；静止写死 | `delete_test.verdict=keep` 且 answer 具体；`camera_motivation` 单一或 `MOVEMENT: none` |
-| **D6 时间预算与节奏呼吸** | 13 | 台词字数 ÷ 语速 ≤ dialogue 容量；反应停顿留足；快慢相间；快切后有缓冲；节奏偏好与档位一致 | 中文 4 字/秒（西语 2.5 词/秒）；pause 占比 10–25%；连续 emphasize 后接 observe/pause；偏好档位匹配 |
+| **D6 时间预算与节奏呼吸** | 13 | 台词字数 ÷ 语速 ≤ dialogue 容量；反应停顿留足；快慢相间；快切后有缓冲；节奏偏好与档位一致 | 中文 4 字/秒（西语 2.5 词/秒）；pause 占比 10–25%；连续 emphasize 后接 observe/pause；偏好档位匹配；无对白段有可见事件；台词无碎句连篇、不替画面交代地点 |
 | **D7 对白口型与声音分层** | 8 | 说话人归属正确；说话者面部可读；听者不抢口型；对白前景，环境声 / 配乐让位；无未分配旁白 | 台词表 speaker 与可见面镜头对应；`<d>` 语言标签齐全；台词 Job 标 `face_visible` |
 | **D8 连续性与资产锁定** | 5 | 场景 / 身份 / 道具 / 屏幕方向跨 Job 承接；参考图职责不串 | handoff 一致；`ref_assets` 均已定义；无身份漂移描述 |
 
@@ -60,6 +60,8 @@
 | 评审证据质量 | notes 长度 ≥8 字符；evidence 对象类型与评审项维度匹配（机位/景别项引 shot/job，调度/信息项可引 scene） | notes 过短：`REVIEW-NOTES-WEAK`（warning）；证据类型与维度不相关：`REVIEW-EVIDENCE-WEAK`（warning，弱信号不否决） |
 | 节奏档位匹配 | `rhythm_preference`（fast_conflict / standard / slow_mood / auto）下，节拍密度、平均镜长、停顿配比落在档位区间 | 偏离档位：`RHYTHM-PREFERENCE`（warning，换档或写 budget_note）；非法档位值：error |
 | 伏笔台账 | 每条 `foreshadows` 链的 planted/payoff id 存在，且埋设早于回收 | 引用未知 id：`FORESHADOW-UNKNOWN`（error）；埋设晚于回收：`FORESHADOW-ORDER`（warning） |
+| 无对白段 | 非停顿镜头无锁定台词且 Job ≥8s（镜头无 budget_note）：`RHY-LONG-SILENCE`；对白与动作预算为 0 而表演加反应 >4s：`RHY-NO-EVENT`（warning，D6 扣 2） | 无对白段必须有可见事件，呼吸口 2–4s（DC-23） |
+| 台词形态 | 连续 ≥4 条不超过 4 字：`LINE-FRAGMENT-RUN`；同一 Job ≥2 条台词点了具体地点：`LINE-EXPOSITION`（warning，D6 扣 1） | 一句一事；地点时间交给画面（DC-24） |
 
 ## 五、评分产物 `task/drama_score.json`
 
