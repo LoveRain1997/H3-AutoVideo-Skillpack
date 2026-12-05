@@ -6,6 +6,8 @@
 
 > **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。G0–G8 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进 G0–G8。
 
+> **私有资料层（P0 每次必问）**：开场必须问用户是否启用本地私有资料层（LoRA 触发器 / 私有提示词写法 / 私人锚点图）。用户说"没有/不用"就跳过、不追问；给了路径则按 `PRIVATE_LAYER.md` 协议加载——按 intent-router 判定的方向只取对应条目，作为"用户私有权威"参与深层 H3 提示词生成（优先级低于用户当场指令），**禁止把私有内容写进仓库文件**。建立方法见 `templates/private-layer/README.md`。
+>
 > **排障手册（遇错先读）**：`TROUBLESHOOTING.md` 收录所有真实踩坑（HTTP 400 模型列表空、GBK 崩溃、PS 格式符、状态机卡死、目录硬编码等），按"现象/根因/对策"查，禁止翻历史会话找命令。**命令本身没跑起来**（工具报沙箱或文件权限错误、不是脚本报错）属于环境问题：走 `diagnose-windows-sandbox-acl` 修复后重跑原命令，不允许因此跳过校验继续（教训：校验被沙箱挡住后跳过，那一轮产物实际未校验）。
 >
 > **ComfyUI 服务（仅真正提交生成时）**：**只有用户要求实际提交图片/视频生成任务时**才检查/启动 ComfyUI。只要反推报告、H3 提示词、编舞/运镜设计、图片分析、Galgame 纯文本 → **一律不碰服务**。需要时按 `skills/python-script-generator/references/cf-server-bootstrap.md` 三段式处理——检查在线 → **扫描本机含 `main.py` 的目录**（`COMFYUI_DIR` → 各盘候选 → 有限递归，禁止硬编码路径）以纯 server 模式拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。

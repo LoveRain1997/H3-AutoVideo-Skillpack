@@ -19,6 +19,10 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 **核心分工**：AI 负责理解与生成；ComfyUI 负责执行；Runner 负责可靠调用与取回结果。
 工作流永远是**用户自带的 API 参数模板**——本包不实现执行引擎、不独立运行工作流。
 
+## 用户私有资料层（可选，P0 每次询问）
+
+用户可能有自己的 LoRA 触发器、私有提示词写法、私人锚点图，需在生成深层 H3 提示词前学习，但**不得进入本公开仓库**。协议见 `PRIVATE_LAYER.md`，建立模板见 `templates/private-layer/`。默认不启用；每次任务开场询问，用户确认并给路径后才按方向加载。
+
 ## 知识使用红线（2026-12-03 用户实锤：跨段重复动作）
 
 - **每条动作必须有出处**：在 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 定位到条目编号 + 「来源」行，并写入 `task/knowledge_trace.json`。写不出处方的自创动作词（side-step groove / shoulder-shimmy 等）不得进 H3 正文。

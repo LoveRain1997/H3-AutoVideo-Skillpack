@@ -23,3 +23,14 @@ node_modules/
 intro-video-vf/audio/cache/
 intro-video-vf/audio/*.wav
 intro-video-vf/out/
+
+# 用户私有资料层（LoRA 触发器/私有提示词/锚点图）——永不入库
+# 注意：templates/private-layer/ 是公开模板骨架，必须保留跟踪（下面的例外）
+.h3-private/
+private-layer/
+**/private-layer/manifest.json
+**/private-layer/lora-triggers/*
+**/private-layer/prompt-styles/*
+**/private-layer/identity/*
+!templates/private-layer/
+!templates/private-layer/**
