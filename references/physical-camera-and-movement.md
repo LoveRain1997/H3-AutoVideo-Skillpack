@@ -12,6 +12,12 @@ A complete viewpoint defines:
 7. movement trigger and path;
 8. end camera position / final framing.
 
+**H3 is insensitive to numbers (2026-12-06 user rule).** Items 2–3 are described with spatially meaningful natural language — close to the floor / knee height / waist height / eye-line / directly above; extreme close / close / medium / full-body wide. Never write "1.5m above the floor", "2.6m away", "moved 3 metres", or degree labels. Only time codes (audio, Segment, `[Shot N]` cuts) remain precise numbers.
+
+Two viewpoint methods, both valid:
+- **Real-camera placement**: a gimbal / slider / handheld camera physically located in the shared space.
+- **Imagined camera placement (虚构机位法)**: define the view by imagining a device placed somewhere — a phone lying flat on the floor looking up, an action-cam at the dancer's feet, a camera behind the shoulder, one hugging the skirt edge, one directly above, one passing under a raised arm. Phrase as a viewpoint, not a prop; the device is NEVER visible. Keep the face recognisable even at extreme low viewpoints; avoid perspective distortion.
+
 The camera and rig are never visible unless the user explicitly requests a behind-the-scenes shot. The perceived angle must result from real physical placement, not digital rotation, crop or warp.
 
 ## Physical view families
