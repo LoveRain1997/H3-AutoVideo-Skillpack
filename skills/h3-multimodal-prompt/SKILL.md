@@ -63,7 +63,7 @@ non_diegetic_music:
 - Do not create labels for assets that were not provided.
 - For identity/costume-only images, do not let them override environment, lighting, props, camera or starting pose unless assigned those roles.
 - For user-designated Picture 1 WHO+WHERE+world authority, preserve the full visual world as instructed. Do not turn it into identity-only.
-- **Multi-person `<Picture 1>`**: give every person in the image a separate `<Subject N>` with its own independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and never change with screen position. Lock the exact person count, state each Picture→Subject mapping explicitly, and bind identities plus their spatial relations in `integrated_multimodal_description`. Never merge two people into one shared appearance sentence or use left/right as a substitute for identity.
+- **Multi-person `<Picture 1>`**: give every person in the image a separate `<Subject N>` with its own independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and never change with screen position. Lock the exact person count, state each Picture→Subject mapping explicitly, and bind identities plus their spatial relations in `subject_definitions` + `detailed_description` for Ref2VA, or in `integrated_multimodal_description` for T2VA/I2VA/FL2VA/L2VA (the two field families are mode-specific — never mix them). Never merge two people into one shared appearance sentence or use left/right as a substitute for identity.
 - **Asynchronous duet**: never collapse a two-person phrase into `Both characters dance`. Write a separate action paragraph for each `<Subject N>`; give the non-leading performer a concrete, renderable still state (folded arms, weight on one leg, head turned toward partner) instead of a bare "stays still"; state the exact second when the observing performer joins. For a non-symmetrical ending, describe each performer's final pose independently and forbid a forced symmetric freeze. See `video-reverse` §4C.
 - When Video 1 is only a motion/camera reference, describe that the target takes its visual world from Picture 1; do not retain Video 1's background or scene.
 
@@ -92,6 +92,26 @@ Do not say `fully_copy` if audio is only a timing guide.
 - A cut should add new visual information; a small framing change may be better described as camera movement rather than a new Shot.
 
 ## 6. Dance-specific prompt content
+
+### 6.1 Segment entry mode — hard-bound to `video_ref` (2026-12-06 user rule)
+
+Every segment declares ONE entry mode at the very top of `detailed_description`, BEFORE reference authority. Four legal modes:
+
+| Mode | Meaning | Allowed when |
+|---|---|---|
+| `INITIAL REFERENCE` | first segment; establish world and both performers from `<Picture 1>` | `video_ref` is empty AND it is the opening segment |
+| `CONTINUOUS HANDOFF` | **inherit the previous segment's exact visible out-state**; visual world still locked to `<Picture 1>` | **MANDATORY whenever `video_ref` is set** (the workflow feeds the previous video's guide frames) |
+| `REFERENCE RESET` | re-anchor world/identity/posture from `<Picture 1>`; no previous posture carried | ONLY when `video_ref` is empty AND this is a deliberate reset point |
+| `VISUAL RE-ANCHOR + BODY HANDOFF` | image reaffirms identity/outfit/world while the body inherits the previous out-state | allowed with or without `video_ref` |
+
+**Hard rule:** a segment WITH `video_ref` MUST NOT use `REFERENCE RESET`. The workflow already continues the previous frames pixel-wise; a reset prompt fights the guide frames and produces visually cut, disconnected segments. If a reset is genuinely wanted, clear `video_ref` in `project.json` and use the first-frame workflow instead.
+
+Write the entry state as an explicit prose line at the top of `detailed_description`, e.g.:
+`CONTINUOUS HANDOFF: continue directly from S01's final frame — both performers are holding hands at chest height and still leaning toward each other. Do not release, re-grip, or restart from a neutral stance.`
+
+A handoff note buried at the END of a segment (after the Shots) does not count — the model has already established the world from the reference by then. Entry state goes FIRST.
+
+### 6.2 Other dance rules
 
 - Start with reference authority and target visual mode.
 - State persistent dance engine and segment in-state.

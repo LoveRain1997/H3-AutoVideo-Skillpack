@@ -34,8 +34,13 @@ HARD_BANS = [
      "conflicts with a locked full-body two-shot; use a separate editorial cut instead"),
     ("RECLASP", re.compile(r"\bre-?clasp\b", re.I),
      "re-clasping after an already-joined hold; continue the existing hold"),
-    ("NUMERIC-ANGLE", re.compile(r"\b(?:45|90|180)\s*(?:-|\s)?degrees?\b", re.I),
-     "numeric body angles break the no-numeric-angle camera rule; describe orientation in words"),
+    ("NUMERIC-CAMERA-ANGLE", re.compile(
+        r"(?:CAMERA|SHOT|gimbal|dolly|slider|truck|orbit|pedestal)[^\n]{0,120}?\b(?:45|90|180)\s*(?:-|\s)?degrees?\b|"
+        r"\b(?:45|90|180)\s*(?:-|\s)?degrees?\b[^\n]{0,60}?(?:camera|shot|lens|orbit)",
+        re.I),
+     "NO DEGREE LAW applies to CAMERA geometry only; body angles from the motion library "
+     "(e.g. 'twisting her torso 45 degrees', 'kicks one leg to 120 degrees') are legitimate "
+     "body mechanics and must NOT be banned"),
     ("VIDEO1-LEAK", re.compile(r"<Video\s*1>", re.I),
      "stale <Video 1> tag from an obsolete template"),
     ("LIGHT-BURST", re.compile(r"burst of scattered light|scattered light", re.I),
@@ -52,6 +57,36 @@ H3_MARKER = "## H3 BODY"
 
 def _h3_body(prompt: str) -> str:
     return prompt.split(H3_MARKER, 1)[1] if H3_MARKER in prompt else prompt
+
+
+RESET_PAT = re.compile(r"\bREFERENCE\s+RESET\b", re.I)
+HANDOFF_PAT = re.compile(r"\b(?:CONTINUOUS\s+HANDOFF|VISUAL\s+RE-ANCHOR)\b", re.I)
+
+
+def _entry_state_gate(data: dict) -> list[str]:
+    """A segment with video_ref (guide-frame continuation) must inherit its previous
+    visible out-state. A REFERENCE RESET prompt fights the workflow's pixel guide frames
+    and produces disconnected segments (user rule 2026-12-06)."""
+    errs: list[str] = []
+    for sc in data.get("scenes") or []:
+        sid = sc.get("id", "?")
+        if not sc.get("video_ref"):
+            continue
+        body = _h3_body(sc.get("prompt", "") or "")
+        # only the opening of detailed_description counts as the entry state;
+        # a handoff note buried after the Shots is too late (model already
+        # established the world from the reference by then).
+        detail = body.split("detailed_description:", 1)
+        head = detail[1][:300] if len(detail) > 1 else body[:300]
+        if RESET_PAT.search(head):
+            errs.append(f"{sid}: ENTRY-RESET-WITH-VIDEO-REF -> segment has video_ref "
+                        f"(guide-frame continuation) but declares REFERENCE RESET at its entry; "
+                        "use CONTINUOUS HANDOFF or clear video_ref and use the first-frame workflow")
+        if not HANDOFF_PAT.search(head):
+            errs.append(f"{sid}: ENTRY-STATE-MISSING -> segment has video_ref but no "
+                        "CONTINUOUS HANDOFF / VISUAL RE-ANCHOR entry line at the top of "
+                        "detailed_description (a note at the end does not count)")
+    return errs
 
 
 def _dance_gate(project_path: Path, data: dict) -> list[str]:
@@ -190,6 +225,7 @@ def validate(path: Path, director_plan: Path | None = None) -> list[str]:
 
     if (data.get("mode") or "") == "dance":
         errs.extend(_dance_gate(path, data))
+        errs.extend(_entry_state_gate(data))
     if (data.get("mode") or "") == "drama":
         errs.extend(_drama_gate(path, data, director_plan))
 
