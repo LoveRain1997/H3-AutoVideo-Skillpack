@@ -86,6 +86,34 @@ def _entry_state_gate(data: dict) -> list[str]:
             errs.append(f"{sid}: ENTRY-STATE-MISSING -> segment has video_ref but no "
                         "CONTINUOUS HANDOFF / VISUAL RE-ANCHOR entry line at the top of "
                         "detailed_description (a note at the end does not count)")
+    # Reverse direction: a segment WITHOUT video_ref has no guide-frame chain.
+    # It cannot claim a seamless pose handoff (user rule 2026-12-06: without a
+    # continuation chain, do NOT design seamless mode) unless it explicitly
+    # declares VISUAL RE-ANCHOR + BODY HANDOFF, which re-anchors from images.
+    for sc in data.get("scenes") or []:
+        sid = sc.get("id", "?")
+        if sc.get("video_ref"):
+            continue
+        body = _h3_body(sc.get("prompt", "") or "")
+        detail = body.split("detailed_description:", 1)
+        head = detail[1][:300] if len(detail) > 1 else body[:300]
+        if re.search(r"\bCONTINUOUS\s+HANDOFF\b", head) and not re.search(r"VISUAL\s+RE-ANCHOR", head):
+            errs.append(f"{sid}: ENTRY-HANDOFF-WITHOUT-CHAIN -> segment declares CONTINUOUS HANDOFF "
+                        "but has no video_ref (no native continuation chain). Without a chain, "
+                        "use REFERENCE RESET / VISUAL RE-ANCHOR + BODY HANDOFF and change camera")
+    # Continuation budget: max 3 consecutive video_ref segments.
+    run: list[str] = []
+    for sc in data.get("scenes") or []:
+        if sc.get("video_ref"):
+            run.append(sc.get("id", "?"))
+        else:
+            if len(run) > 3:
+                errs.append(f"CONTINUATION-BUDGET: {len(run)} consecutive video_ref segments "
+                            f"({','.join(run)}) exceeds the native 3-segment budget; break with a reset")
+            run = []
+    if len(run) > 3:
+        errs.append(f"CONTINUATION-BUDGET: {len(run)} consecutive video_ref segments "
+                    f"({','.join(run)}) exceeds the native 3-segment budget; break with a reset")
     return errs
 
 
