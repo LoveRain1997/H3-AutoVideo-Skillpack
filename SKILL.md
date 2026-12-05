@@ -1,6 +1,6 @@
 ---
 name: h3-autovideo-skillpack
-description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉小说，AI 自动判断意图）。视频模式由用户提供素材与自带 ComfyUI API 工作流，AI 分析/设计/映射，单文件 Runner 调用 HTTP API 产成分段与合成视频；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。无分镜、不实现执行引擎、不硬编码节点 ID。
+description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉小说，AI 自动判断意图）。视频模式由用户提供素材与自带 ComfyUI API 工作流，AI 分析/设计/映射，单文件 Runner 调用 HTTP API 产成分段与合成视频；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。不出图像分镜（短剧必出文字版导演镜头设计）、不实现执行引擎、不硬编码节点 ID。
 ---
 
 # H3 AutoVideo Skillpack（舞蹈 + 短剧 + Galgame 统一包）
@@ -24,6 +24,7 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 - **每条动作必须有出处**：在 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 定位到条目编号 + 「来源」行，并写入 `task/knowledge_trace.json`。写不出处方的自创动作词（side-step groove / shoulder-shimmy 等）不得进 H3 正文。
 - **动链层全片零重复**：用 `task/choreography.json` 的 `used_chains` 台账登记，下一段选链前先查。持续律动（A1）单独标 `floor_layer`，不计入去重。
 - **加强 skill 引用、减少自我发挥**：编排顺序、候选比较、门禁退回、参考图权责一律按 `AGENT_START_HERE.md` 与各 skill 执行，不得凭记忆自创流程。
+- **短剧镜头决策必须有出处**：每个镜头的戏剧动机与运镜动机写入 `task/director_plan.json`；用到的导演规则以 `rule_id` 记录（索引 `skills/drama-director/references/rule-index.json`，原文在 `references/source-library/lapian-research/`）。规则原文与编号不进 H3 正文。
 
 ## 工作流 API 确认（条件门，仅在真正执行生成时才触发）
 
@@ -46,9 +47,9 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 
 | 用户信号 | 意图 | 走的路径 |
 |---|---|---|
-| 小说/故事文本；强调角色、场景、道具；没有音乐诉求 | **drama** | `novel-to-assets`：小说→角色/场景/道具+剧情节段（**无分镜**）→ 图工作流出资产 → 视频工作流出段 |
+| 小说/故事文本；强调角色、场景、道具；没有音乐诉求 | **drama** | `novel-to-assets`：小说→角色/场景/道具+剧情节段 → 图工作流出资产 → `drama-director`：戏剧节拍/调度/片型/镜头设计/时间预算 → `task/director_plan.json`（一镜一 Job，不出图像分镜）→ 逐 Job 提示词 → 视频工作流出段 |
 | 图片 + 音乐/歌词；强调舞蹈、卡点、编舞、运镜 | **dance** | `music-analysis` + `dance-director` + `h3-camera-director` + `video-segment-planner` → 逐段提示词 → 视频工作流 |
-| 小说改编 + 音乐/歌词 | **drama 主模式 + 功能开关** | `mode=drama`、`features.music_sync=true`（必要时 `dance_choreography=true`）；段计划带 beats/歌词卡点，禁止分镜。音乐不得把显式 drama 改成 dance |
+| 小说改编 + 音乐/歌词 | **drama 主模式 + 功能开关** | `mode=drama`、`features.music_sync=true`（必要时 `dance_choreography=true`）；段计划带 beats/歌词卡点；镜头设计同样先走 `drama-director`，不出图像分镜。音乐不得把显式 drama 改成 dance |
 | **用户给参考视频 + 要反推/动作迁移/复刻/换人/只换角色不改动作** | **`motion_transfer`** | `skills/video-reverse`：五通道取证 → 复述确认门 → 片型分流 → ≤15s 分段 → 每段定制 H3（Ref2VA 含 `ref_videos` 槽）→ 视频工作流 → 合成 |
 | 小说/故事文本 + 想要可点击推进、有选择分支和存档的互动阅读体验 | **`galgame`** | `skills/galgame-director` + `skills/galgame-runtime`：原文事实账本 → 角色/场景设定 → 路线图 → 节点对话/分支 → 资产计划 → `galgame.json` + `galgame_launcher.py`；零依赖本地 UI，可选 ComfyUI 后台预生成图片 |
 | 两者都判断不出 | 停下询问用户 | **不许猜** |
@@ -84,6 +85,7 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 3. `EXPECTED_OUTPUT.md`：**强制交付契约**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
 4. `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：**舞蹈提示词定稿前强制审核**（动作库链/三层结构/十要素/时间窗容量/动作运镜 1:1 共享时间码/转场钩子/参考图职责/帧数诚实/官方字段，10 项全过才可定稿；缺动作库诚实降级）。审核层是知识库与最终提示词之间缺失的中间设计层。
 4b. `skills/video-reverse/SKILL.md`：**动作迁移反推强制协议**（反推七铁律/五通道取证/能力门控/事实三态/复述确认门/片型分流/≤15s 分段/参考权责分离）。凡涉及参考视频复刻或换人，必须先反推再写提示词，禁止凭空创作动作。
+4c. `skills/drama-director/SKILL.md`：**短剧摄影与剪辑规划强制层**（SD1 戏剧节拍 → SD2 空间与人物调度 → SD3 片型 → SD4 镜头设计 → SD5 时间预算与分段 → SD6 评审）。`mode=drama` 没有 `task/director_plan.json` 且导演评审未全过，不得写最终提示词；一个 Job 只承载一个真实镜头，装不下就拆段，不压缩。
 5. `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、契约与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
 6. `--check` 输出 `workflow-capability.md`（工作流能力清单：比例/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调-固定-不明状态）与输出配置摘要（比例/MP/最终宽高/FPS/来源），供用户核对。
 
@@ -101,7 +103,7 @@ FFmpeg 缺失只跳过合并，分段照常交付。
 
 ## 硬边界
 
-- **脚本是 AI 生成的产物模板，不是通用工具**（详见 `EXPECTED_OUTPUT.md` 职责边界节）：AI 读用户发来的工作流并把 API 图作为产物存进任务目录，脚本常量引用它。**禁止**在脚本里做运行时选工作流、`--workflow` 参数、上传提醒、内嵌 UI→API 转换——这些都是 AI 生成时该做掉的。脚本交互只保留每次执行的运行选项（起始段/段间休息/完成后关机/比例 MP）。
+- **脚本是 AI 生成的产物模板，不是通用工具**（详见 `EXPECTED_OUTPUT.md` 职责边界节）：AI 读用户发来的工作流并把 API 图作为产物存进任务目录，构建配置 `task/build-config.json` 引用它；`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改，也禁止自造构建脚本。**禁止**在脚本里做运行时选工作流、`--workflow` 参数、上传提醒、内嵌 UI→API 转换——这些都是 AI 生成时该做掉的。执行期由用户决定的只有跑哪份工程文件（`--config`）与是否静默（`--silent`，仅 agent 代跑）；统一包 Runner 没有起始段一类的运行选项交互。
 - **一段一 API**：`scenes[].video_workflow` / `scenes[].video_map` 可覆盖顶层默认，允许单图段/双图段/参考视频段/不同 LoRA 开关段各用各的工作流；换 API 必须重写该段映射，指纹按段计算。分析 API 时必须输出 bool 开关意图与 LoRA 分类（加速类默认保留，特效类询问是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
 - `completed` / `submitted` / `intent` / `unknown` / `failed` 状态分明；提交前写意图、拿到 id 后写回；不确定就不重投。
 - 执行完成但 outputs 空 = 诚实失败；`node_errors` 原样透出。

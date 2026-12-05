@@ -2,9 +2,29 @@
 
 > 每个任务的标准目录结构、文件名、脚本模板全部在此固化。P1 建目录时**一次性**按本骨架建全；此后任何阶段不得发明新文件名/新目录。教训：`_boot_server.py` 事件、构建脚本叫 `build_v3.py` 还是 `build.py` 摇摆、日志名随口起——全是随机性浪费。
 
+## 0. 只要提示词时的最小骨架（不进入执行路线也用固定命名）
+
+只要提示词、编舞设计或反推报告的任务不生成 `project.json`、不复制 Runner 与启动脚本，但**任务目录名与提示词文件名从第一个产物起就按本骨架**，进入执行路线时只补文件、不改名、不迁移：
+
+```
+<任务目录名>/
+├── prompts/
+│   └── seg01.md … segNN.md    # 一个 Job / 一个段一个文件，与将来的 S01… 一一对应
+├── reference/                 # 已确定的参考图可先放入，保留原文件名
+└── task/
+    ├── director_plan.json     # drama 必交
+    ├── reference-map.json     # 参考图权责
+    └── knowledge_trace.json   # 舞蹈的知识溯源
+```
+
+- `prompts/segNN.md` 必须含 `## H3 BODY (English only)` 分隔标记：标记之前是中文设计说明，不进提示词；标记之后才是英文正文。
+- 不要按集、按幕合并成 `EP01.md` 之类的文件；进入执行路线时按第 2 节补齐其余文件。
+
+教训：三集提示词先落在自由命名的 `h3-drama-office/`，按集合并、没有分隔标记；进入执行路线后只能另建任务目录并把 13 段全部重新拆分，旧目录成了弃稿。
+
 ## 1. 任务目录名
 
-格式：`<主题>_<变体>` 全小写下划线，如 `h3_dance_duo_v3`。P0 定名后不再改；重开版本递增 `_vN`，禁止覆盖旧任务目录。
+格式：`<主题>_<变体>` 全小写下划线，如 `h3_dance_duo_v3`。不论哪条路线，第一个产物落盘前定名，定名后不再改；重开版本递增 `_vN`，禁止覆盖旧任务目录。
 
 ## 2. 固定目录树（P1 一次建全）
 
@@ -18,9 +38,13 @@
 │   └── seg01.md … segNN.md    # 每段提示词，必须含 "## H3 BODY (English only)" 分隔标记
 ├── task/
 │   ├── cuts_manifest.json     # 切段清单（id/start_s/end_s/file/section/lead/outfit）
-│   ├── generate_design.py     # 分段设计表（动作链/异步/对口配置）
-│   ├── build.py               # 唯一构建脚本（历史任务叫 build_v3.py 的不再改名，新任务一律 build.py）
-│   └── api-analysis.md        # 工作流分析（P2 产物）
+│   ├── generate_design.py     # 可选：任务特定的分段设计稿生成器，不是模板（内容因任务而异）
+│   ├── build.py               # 构建模板：从 templates/build.py 原样复制，禁止手改
+│   ├── build-config.json      # 构建配置：AI 只写这一个文件（schema 见 schemas/build-config.schema.json）
+│   ├── api-analysis.md        # 工作流分析（P2 产物）
+│   ├── reference-map.json     # 参考图权责（reference-mapper 产物；设计源文件）
+│   ├── knowledge_trace.json   # 知识溯源（舞蹈 G1–G4 产物）
+│   └── director_plan.json     # 短剧导演规划（drama 必交：戏剧场景/镜头/Job 三层，一镜一 Job；设计源文件，不是 build.py 产物）
 ├── workflow_first.api.json    # 首段 API（build.py 产物，禁止手编）
 ├── workflow_cont.api.json     # 续接 API（单链任务可省）
 ├── workflow.api.json          # = first 的兼容别名（build.py 产物）
@@ -29,6 +53,7 @@
 ├── run_all.py                 # Runner，从 skill 的 runner/run_all.py 原样复制（禁止手改）
 ├── start_gen.ps1              # 一键启动逻辑（从 templates/ 复制）
 ├── extra_model_paths.yaml     # 任务内模型搜索路径（从 templates/ 复制，指向本机模型实际目录）
+├── requirements-runner.txt    # 可选：Runner 额外依赖；缺省即跳过（run_all.py 只用标准库）
 ├── 一键启动.bat               # 用户双击入口（从 templates/ 复制，内容纯 ASCII）
 ├── run.log                    # Runner 追加日志（固定名，禁止新造日志名）
 ├── cf-server.log              # ComfyUI 服务日志（固定名）
@@ -45,12 +70,14 @@
 | 音频切片 | 小写 `s` + 两位序号 + `.mp3` | s01.mp3 |
 | 段视频产物 | 段 ID + `.mp4` | S01.mp4 |
 | 图槽 | `reference/` 下原文件名 | 璃月夜色中的双姝 cosplay.png |
+| 戏剧场景 / 镜头 ID | `SC` + 两位序号；镜头在场景 id 后加 `-SH` + 两位序号（仅存在于 `task/director_plan.json`） | SC01、SC02-SH03 |
 | Runner 日志 | `run.log`（追加） | — |
 | 服务日志 | `cf-server.log`（覆盖） | — |
 | Runner 状态 | `.run_state.json` | — |
 
 - **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。
-- **project.json 铁律**：它是产物不是源文件。改提示词→改 `prompts/segNN.md`；改分段→改 `cuts_manifest.json`；改图槽/音频→改 `build.py`；然后重跑 `python task/build.py`。禁止直接编辑 project.json。
+- **project.json 铁律**：它是产物不是源文件。改提示词→改 `prompts/segNN.md`；改分段→改 `cuts_manifest.json`；改图槽/音频→改 `task/build-config.json`；然后重跑 `python task/build.py`。禁止直接编辑 project.json。
+- **短剧的段就是 Job**：`task/director_plan.json` 的 `jobs[].id` 即段 ID（S01…），`scenes[].seconds` 与 `jobs[].seconds` 一致。改镜头或分段 → 改 `director_plan.json`，再重跑 `task/build.py`。
 - **禁止再造一次性脚本**（`_boot_server.py` 教训）：启动一律用一键脚本；agent 代跑等价命令见 `cf-server-bootstrap.md`。
 
 ## 4. 一键启动脚本（服务生命周期绑定窗口）
@@ -58,9 +85,9 @@
 来源：本包 `templates/`（`start_gen.ps1`、`一键启动.bat`），已验证可直接复制。唯一允许的本地化修改：`execution-policy.json` 里的 `comfy_input_dir`（脚本内默认 `E:/Comfy-Desktop/ComfyUI-Shared/input|output`）。
 
 - **不设单独停止脚本**（用户明确要求，2026-12-04）：服务与 Runner 都绑在启动窗口上——**关窗或 Ctrl+C 即全部停止**。
-- `一键启动.bat`（入口壳，内容纯 ASCII）→ `start_gen.ps1` 严格照搬 `cf-server-bootstrap.md` 三段式的输出风格：清代理 → 用 `-NoNewWindow` 把**纯 server 模式**（`main.py --disable-auto-launch`，即"cf serve 模式"，不弹 UI）挂到当前控制台拉起，打印 `ComfyUI pid=...`，日志→`cf-server.log` → 轮询 `/system_stats`，打印 `SERVER READY after ~Ns` → 前台跑 `run_all.py`（实时打印时间戳进度，已完段自动跳过）→ 结束打印 `runner exit=N` 并 `taskkill /T` 收掉自己拉起的服务。不要自创"在线复用/倒计时/finally"等变体（用户明确嫌弃）。
+- `一键启动.bat`（入口壳，内容纯 ASCII；用 `%*` 把参数原样交给 ps1，ps1 再用 `$args` 交给 Runner，例如 `一键启动.bat --config project_s01_preview.json` 跑试片变体）→ `start_gen.ps1` 严格照搬 `cf-server-bootstrap.md` 三段式的输出风格：清代理 → 用 `-NoNewWindow` 把**纯 server 模式**（`main.py --disable-auto-launch`，即"cf serve 模式"，不弹 UI）挂到当前控制台拉起，打印 `ComfyUI pid=...`，日志→`cf-server.log` → 轮询 `/system_stats`，打印 `SERVER READY after ~Ns` → 前台跑 `run_all.py`（实时打印时间戳进度，已完段自动跳过）→ 结束打印 `runner exit=N` 并 `taskkill /T` 收掉自己拉起的服务。不要自创"在线复用/倒计时/finally"等变体（用户明确嫌弃）。
 - 关窗/Ctrl+C 即全停；唯一例外：服务是别人拉起的时候，才手动走停止契约（`POST /interrupt` + `POST /queue {"clear":true}`）。
-- **模型搜索路径必须任务内自带**（教训：2026-12-04 ComfyUI 全局 `extra_model_paths.yaml` 指向空目录，导致 POST /prompt 400 `value_not_in_list`，所有模型列表为空）：复制 `templates/extra_model_paths.yaml` 到任务根，按本机实际模型目录改 `base_path`，启动参数加 `--extra-model-paths-config <任务内yaml>`。**禁止依赖全局配置**。启动前可查 `/object_info/VAELoader` 等确认目标模型在列表里。
+- **模型搜索路径必须任务内自带**（教训：2026-12-04 ComfyUI 全局 `extra_model_paths.yaml` 指向空目录，导致 POST /prompt 400 `value_not_in_list`，所有模型列表为空）：复制 `templates/extra_model_paths.yaml` 到任务根，按本机实际模型目录改 `base_path`，启动参数加 `--extra-model-paths-config <任务内yaml>`。**禁止依赖全局配置**。启动前可查 `/object_info/VAELoader` 等确认目标模型在列表里。**映射要覆盖工作流用到的每一类模型目录**：按工作流里实际出现的加载节点逐个核对（含预览用的 `vae_approx`），缺一类那一类就会 `value_not_in_list`（教训：模板没映射 `vae_approx`，`taeh3.safetensors` 找不到）。
 - 禁止 VBScript；禁止把服务改成隐藏窗口/独立进程（那会导致用户看不到状态、也无法关窗全停）。
 
 ## 5. 回复输出模板（减少输出随机性）
@@ -68,3 +95,11 @@
 - 每轮涉及生成时，末尾固定附「当前 API 与模型」块：工作流文件名 + UNET/LoRA/CLIP/VAE 文件名。
 - 检查/汇报用固定表头：✅ 符合项 / ❌ 问题 / ⚠️ 建议，问题带段号与引用原文。
 - 进度播报只看两处：`run.log` 尾部、`/queue` 的 running/pending 计数。
+
+## 6. 构建配置（build-config）
+
+- `task/build.py` 是模板（`templates/build.py` 原样复制，禁止手改，禁止自造构建脚本）；AI 只写 `task/build-config.json`，然后运行 `python task/build.py`（加 `--dry-run` 只校验不落盘）。
+- 契约与字段说明：`skills/python-script-generator/references/build-config.md`；schema：`schemas/build-config.schema.json`；三种模式各有一份示例：`examples/build-config.dance.example.json`、`examples/build-config.drama.example.json`、`examples/build-config.motion-transfer.example.json`。
+- 模板产出 `workflow*.api.json`、`project.json`、`execution-policy.json`、`全部提示词合并.md` 与 `variants` 声明的 `project_<name>.json`；把 Runner 的提交前预检提前到构建期，末尾调用 `tools/validate_prompts.py` 与（drama）`tools/validate_drama_plan.py check --project`。
+- 模板不做工作流拓扑编辑、不改提示词、不碰 `run_all.py`。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘。
+- 只跑某几段：配置里写 `variants`，启动时 `一键启动.bat --config project_<name>.json`。Runner 没有起始段参数，也不询问运行选项。

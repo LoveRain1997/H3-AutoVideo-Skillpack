@@ -6,15 +6,19 @@
 
 > **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。G0–G8 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进 G0–G8。
 
-> **排障手册（遇错先读）**：`TROUBLESHOOTING.md` 收录所有真实踩坑（HTTP 400 模型列表空、GBK 崩溃、PS 格式符、状态机卡死、目录硬编码等），按"现象/根因/对策"查，禁止翻历史会话找命令。
+> **排障手册（遇错先读）**：`TROUBLESHOOTING.md` 收录所有真实踩坑（HTTP 400 模型列表空、GBK 崩溃、PS 格式符、状态机卡死、目录硬编码等），按"现象/根因/对策"查，禁止翻历史会话找命令。**命令本身没跑起来**（工具报沙箱或文件权限错误、不是脚本报错）属于环境问题：走 `diagnose-windows-sandbox-acl` 修复后重跑原命令，不允许因此跳过校验继续（教训：校验被沙箱挡住后跳过，那一轮产物实际未校验）。
 >
 > **ComfyUI 服务（仅真正提交生成时）**：**只有用户要求实际提交图片/视频生成任务时**才检查/启动 ComfyUI。只要反推报告、H3 提示词、编舞/运镜设计、图片分析、Galgame 纯文本 → **一律不碰服务**。需要时按 `skills/python-script-generator/references/cf-server-bootstrap.md` 三段式处理——检查在线 → **扫描本机含 `main.py` 的目录**（`COMFYUI_DIR` → 各盘候选 → 有限递归，禁止硬编码路径）以纯 server 模式拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。
 
 > **一段一 API（仅实际生成视频时）**：只有用户要求真正提交视频生成时才做工作流 API 分析；只做提示词/编舞/设计、只要反推报告的任务**跳过本项**。需要时：不同段可用不同 API（`scenes[].video_workflow`/`video_map`），按输入槽位数与特殊能力选择，并列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭）；规则见 `skills/python-script-generator/references/per-segment-api.md`。
 
-> **固定执行流水线（仅视频执行任务）**：需要实际生成图片/视频时，按 `FIXED_PIPELINE.md` 的 P0–P7 推进——每阶段只做该阶段的事、只读列出的文件；不确定直接问用户，禁止翻历史会话找文件/命令、禁止扫描磁盘找素材、禁止自造启动脚本。P0 的工作流 API 是**条件门**：分析/只要提示词/视频反推设计阶段不索取。
+> **固定执行流水线（仅视频执行任务）**：需要实际生成图片/视频时，按 `FIXED_PIPELINE.md` 的 P0–P7 推进——每阶段只做该阶段的事、只读列出的文件；不确定直接问用户，禁止翻历史会话找文件/命令、禁止扫描磁盘找素材、禁止自造启动脚本或构建脚本（`task/build.py` 是 `templates/build.py` 的原样副本，AI 只写 `task/build-config.json`）。P0 的工作流 API 是**条件门**：分析/只要提示词/视频反推设计阶段不索取。**条件门只免工作流这一项**：P0 的素材路径、成片意图与结构参数在任何路线都必问（见下方「开工前必须钉死的结构参数」）。
 >
-> **目录与文件名固化（仅视频执行路线）**：**只有进入视频生成执行时**才按 `PROJECT_SCAFFOLD.md` 建任务目录树、`project.json`（`task/build.py` 产物，永不手编）、一键启动脚本；任何阶段不得发明新文件名/新目录/新日志名；不设单独停止脚本（服务生命周期绑定启动窗口）。`image_only` 只出分析报告、`galgame` 用 `galgame.json` + launcher、**均不建 project.json 目录树**；反推/只要提示词的任务只落任务内文档。
+> **目录与文件名固化（执行路线建全，其余路线用最小骨架）**：**只有进入视频生成执行时**才按 `PROJECT_SCAFFOLD.md` 建任务目录树、`project.json`（`task/build.py` 产物，永不手编；`task/build.py` 本身是从 `templates/build.py` 原样复制的模板）、一键启动脚本；任何阶段不得发明新文件名/新目录/新日志名；不设单独停止脚本（服务生命周期绑定启动窗口）。`image_only` 只出分析报告、`galgame` 用 `galgame.json` + launcher、**均不建 project.json 目录树**；反推/只要提示词的任务不建 project.json、不复制 Runner 与启动脚本，但**任务目录名与 `prompts/segNN.md` 从第一个产物起就按 `PROJECT_SCAFFOLD.md §0` 的最小骨架**，进入执行路线时只补文件、不迁移。
+
+> **开工前必须钉死的结构参数**：视点（客观 / 主观 / 混合）、每张参考图的角色、出场人物及各自是否入画、单段时长上限、是否实际出片。这些任一项改动都意味着导演计划与全部提示词返工，必须在写第一个镜头或第一段提示词前向用户确认；用户给的约束词有歧义时（例如「男主不出现」是否允许第一人称的手入画），把自己的解读列成明确问题。教训：先按「客观视点」写完 13 段提示词，用户改为「全程 POV」后导演计划与全部提示词重做。
+
+> **路线终点告知义务**：任何一条路线交付完（提示词、编舞设计、反推报告、分析报告），末尾必须有一节「进入下一阶段还缺什么」，逐项列出还缺的输入以及它解锁的阶段，并写成明确的问题等用户回答；禁止用「校准点」「待确认」之类的清单代替提问。教训：三集提示词交付后只列了「待确认」，没说出片还缺工作流、参考图路径与 project.json，用户只能反问「为什么没输出启动脚本」；用户四次说「图1 是女主」，没有一次被问「图1 是哪个文件」。
 
 ## 一、任务路线（先分流，再进对应路线）
 
@@ -22,7 +26,7 @@
 AGENT_START_HERE → intent-router 判定任务类型
    ├─ dance          → G0–G8 舞蹈创作（下方总流程）
    ├─ motion_transfer→ video-reverse 取证 → 复述确认门 → 分段 → H3 →（出片时才需工作流）
-   ├─ drama          → novel-to-assets → 角色/场景/道具 → 剧情节段 → H3
+   ├─ drama          → novel-to-assets（角色/场景/道具 + 剧情节段）→ drama-director（SD1–SD6 镜头设计）→ 逐 Job H3
    ├─ image_only     → 图片视觉分析 → 按需调用 reference-mapper；不编舞、不出 H3、不生成
    └─ galgame        → GALGAME_MODE.md + galgame-director/runtime → galgame.json + launcher
                         （不写 project.json、不调 run_all.py、不进 G0–G8）
@@ -30,7 +34,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 共享交付层：工作流分析（按需）→ 服务启动（按需）→ Runner 执行（按需）→ 成片/交付
 ```
 
-**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 §4 七铁律+复述确认门；drama 用资产契约；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
+**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 §4 七铁律+复述确认门；drama 用资产契约 + 导演评审 10 项（`task/director_plan.json` 须过 `tools/validate_drama_plan.py`，**计划落盘后立即校验，通过前 `status` 只能是 `review`**）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
 
 ### 舞蹈路线总流程（不可跳过、不可乱序）
 
@@ -54,12 +58,37 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 **禁止**：跳过 G1–G7 直接写 H3 PROMPT；用摘要冒充原文；声称"参考了动作库"却给不出条目编号。
 
+### 短剧路线总流程（不可跳过、不可乱序）
+
+> **P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率。** 镜头数由戏剧事件决定，不由剧本字数决定；不是每 15s 都要一个小高潮。
+
+`skills/drama-director/SKILL.md` 是剧本分析与镜头生成之间的独立规划层。短剧不是「绝不出分镜」，而是**不出图像分镜、必出文字版镜头设计**。三个概念分开：戏剧场景（Scene）、镜头（Shot）、生成任务（Job，≤15s）。**一个 Job 只承载一个真实镜头；15 秒是生成容量，不是剪辑指标**——装不下就在戏剧节点拆段或推迟次要信息，不加速、不缩短镜头、不加切点。
+
+```
+读取剧情节段 → 戏剧节拍 → 空间与人物调度 → 片型 → 镜头设计 → 时间预算与分段 → 逐 Job 提示词
+```
+
+| 阶段 | 必读文件 | 必交产物（写入 `task/director_plan.json`） |
+|---|---|---|
+| SD1 戏剧节拍分析 | 剧情节段（novel-to-assets） | 每场戏的事件 / 冲突 / 各方目标 / 情绪转折 / 信息揭示 / 权力变化 |
+| SD2 空间与人物调度 | `skills/drama-director/references/decision-cards.md` DC-03～DC-07 | 空间图、初始站位、视线、轴线、每一步移动的含义、前景与道具 |
+| SD3 导演语法选择 | `references/film-type-state-machine.md`、决策卡 DC-01 | 片型（一镜到底 / 静与爆 / 快剪 / 对话戏）+ 理由 + 被否方案 |
+| SD4 摄影与剪辑设计 | 决策卡；按导演意图只读 `references/source-library/lapian-research/01_拍摄技巧总纲.md` 对应分组 | 每镜的戏剧动机、运镜动机、景别、机位、切点理由、删镜测试 |
+| SD5 时间预算与分段 | `config/shortdrama-defaults.json` 的 `director` 块 | 容量五项、Job 表、交接状态 |
+| SD6 执行与连续性检查 | `skills/h3-multimodal-prompt/SKILL.md` §9 | 导演评审 10 项全过，`python tools/validate_drama_plan.py check task/director_plan.json --project project.json` 通过 |
+
+导演规则的读法（有界阅读，不灌提示词）：必读 22 张决策卡 → 由 SD1 得出 1–3 个导演意图 → 只读总纲对应分组的行段（`python tools/validate_drama_plan.py find <关键词>` 可检索）→ 每场选用不超过 6 条并记下 `rule_id`。`DR-*` 是本包的索引别名，不是原研究编号。
+
+**禁止**：没有 `task/director_plan.json` 就写短剧最终提示词；一个 Job 里写 `[Shot 2+]`；把推、环绕、横移、低角度、后拉堆在同一个 Job；把「电影感」「专业运镜」当要求写进提示词；把规则原文或 `DR-*` 编号写进 H3 正文。
+
 ## 二、知识使用的四条铁律
 
 1. **按任务读取**：先读索引，再按舞种/片型/镜头需求定位原文条目，不要求一次读完所有大文件。
 2. **完整条目**：不能只看目录、编号、摘要或搜索片段——必须读取该条目的「入态/分解/H3/来源」全文。
 3. **候选比较**：至少比较两个真实候选；只有一个适用项时必须写明原因。
 4. **知识溯源**：所有引用写入 `task/knowledge_trace.json`（模板见 `templates/knowledge-trace.template.json`）。
+
+短剧路线同一精神：先读决策卡 → 按导演意图只读总纲对应分组 → 引用的 `DR-*` 编号写入 `task/director_plan.json`。`DR-*` 是本包的索引别名，引用时必须能回到 `references/source-library/lapian-research/` 的原文行号；规则原文不进 H3 正文。
 
 ## 三、动作零重复 + 有据（2026-12-03 强化，用户实锤问题）
 
@@ -85,3 +114,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 - [ ] 我的 `used_chains` 台账里有没有重复编号？
 - [ ] 每段是否只有一个主运镜、且与动作主峰共享绝对时间码？
 - [ ] 我的 H3 提示词里有没有来源不明的自创动作词？
+- [ ] 短剧：`task/director_plan.json` 过了 `tools/validate_drama_plan.py` 吗？每个 Job 是否只承载一个真实镜头？
+- [ ] 每个镜头都答得出「删掉它，观众会失去什么」吗？装不下的内容是拆段或推迟了，还是被压缩塞进去了？
+- [ ] 这次交付的末尾写清「进入下一阶段还缺什么」了吗？每一项都写成了明确的问题、而不是「待确认」清单吗？
+- [ ] 进了执行路线的话：构建是不是只写了 `task/build-config.json`，没有手改 `task/build.py`、`run_all.py` 或 `project.json`？
