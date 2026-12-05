@@ -11,11 +11,11 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 17984
+      "bytes": 18118
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
-      "bytes": 10449
+      "bytes": 10574
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
@@ -27,7 +27,7 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 12472
+      "bytes": 12570
     },
     {
       "path": "FIXED_PIPELINE.md",
@@ -39,15 +39,15 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 6144
+      "bytes": 7142
     },
     {
       "path": "LORA_DECISION.md",
-      "bytes": 4992
+      "bytes": 5149
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 24129
+      "bytes": 24990
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -67,7 +67,7 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 16114
+      "bytes": 16239
     },
     {
       "path": "TROUBLESHOOTING.md",
@@ -75,7 +75,7 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 21835
+      "bytes": 22285
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -83,19 +83,19 @@
     },
     {
       "path": "config/execution-policy.json",
-      "bytes": 243
+      "bytes": 250
     },
     {
       "path": "config/galgame-defaults.json",
-      "bytes": 885
+      "bytes": 929
     },
     {
       "path": "config/h3-video-rules.json",
-      "bytes": 1501
+      "bytes": 1543
     },
     {
       "path": "config/project-defaults.json",
-      "bytes": 703
+      "bytes": 724
     },
     {
       "path": "config/requirements-asr.txt",
@@ -107,7 +107,7 @@
     },
     {
       "path": "config/shortdrama-defaults.json",
-      "bytes": 2258
+      "bytes": 2328
     },
     {
       "path": "config/user-input-options.json",
@@ -123,27 +123,27 @@
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
-      "bytes": 18154
+      "bytes": 18240
     },
     {
       "path": "dance-quality-system/catalogs/hero-catalog.md",
-      "bytes": 7583
+      "bytes": 7627
     },
     {
       "path": "dance-quality-system/catalogs/motion-catalog.md",
-      "bytes": 127131
+      "bytes": 127580
     },
     {
       "path": "dance-quality-system/catalogs/routine-catalog.md",
-      "bytes": 30138
+      "bytes": 30247
     },
     {
       "path": "dance-quality-system/catalogs/shot-catalog.md",
-      "bytes": 5249
+      "bytes": 5281
     },
     {
       "path": "dance-quality-system/catalogs/transition-catalog.md",
-      "bytes": 5895
+      "bytes": 5931
     },
     {
       "path": "dance-quality-system/check_composition.py",
@@ -211,11 +211,11 @@
     },
     {
       "path": "docs/subs.srt",
-      "bytes": 1154
+      "bytes": 1221
     },
     {
       "path": "examples/build-config.dance.example.json",
-      "bytes": 5061
+      "bytes": 5265
     },
     {
       "path": "examples/build-config.drama.example.json",
@@ -231,11 +231,11 @@
     },
     {
       "path": "examples/drama/execution-policy.json",
-      "bytes": 243
+      "bytes": 250
     },
     {
       "path": "examples/drama/image.api.README.txt",
-      "bytes": 143
+      "bytes": 145
     },
     {
       "path": "examples/drama/image.api.json",
@@ -255,7 +255,7 @@
     },
     {
       "path": "examples/drama/video.api.README.txt",
-      "bytes": 143
+      "bytes": 145
     },
     {
       "path": "examples/drama/video.api.json",
@@ -267,7 +267,7 @@
     },
     {
       "path": "examples/dynamic-workflow/workflow-analysis.json",
-      "bytes": 2173
+      "bytes": 2277
     },
     {
       "path": "examples/galgame/README.md",
@@ -287,19 +287,19 @@
     },
     {
       "path": "examples/image-only/project.example.json",
-      "bytes": 264
+      "bytes": 279
     },
     {
       "path": "examples/image-with-music/README.md",
-      "bytes": 599
+      "bytes": 607
     },
     {
       "path": "examples/image-with-music/cuts_manifest.example.json",
-      "bytes": 1224
+      "bytes": 1293
     },
     {
       "path": "examples/image-with-music/segment-plan.example.json",
-      "bytes": 1223
+      "bytes": 1272
     },
     {
       "path": "examples/motion-transfer/README.md",
@@ -327,15 +327,15 @@
     },
     {
       "path": "examples/multi-reference/reference-map.example.json",
-      "bytes": 987
+      "bytes": 1033
     },
     {
       "path": "galgame_assets.py",
-      "bytes": 12475
+      "bytes": 12756
     },
     {
       "path": "galgame_launcher.py",
-      "bytes": 81072
+      "bytes": 84858
     },
     {
       "path": "h3_launcher.py",
@@ -351,11 +351,11 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 6524
+      "bytes": 12693
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
-      "bytes": 8404
+      "bytes": 8523
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -407,15 +407,15 @@
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
-      "bytes": 636963
+      "bytes": 642539
     },
     {
       "path": "references/source-library/lapian-research/01_拍摄技巧总纲.md",
-      "bytes": 379074
+      "bytes": 381768
     },
     {
       "path": "references/source-library/lapian-research/03_H3风格复刻指南.md",
-      "bytes": 6843
+      "bytes": 6917
     },
     {
       "path": "references/source-library/lapian-research/README.md",
@@ -423,23 +423,23 @@
     },
     {
       "path": "references/source-library/lapian-research/视频分析报告/193韩立陆元镇深意_拉片分析.md",
-      "bytes": 38863
+      "bytes": 39152
     },
     {
       "path": "references/source-library/lapian-research/视频分析报告/198文戏为什么耐看_拉片分析.md",
-      "bytes": 27167
+      "bytes": 27322
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 63805
+      "bytes": 67357
     },
     {
       "path": "schemas/build-config.schema.json",
-      "bytes": 11057
+      "bytes": 11475
     },
     {
       "path": "schemas/choreography.schema.json",
-      "bytes": 970
+      "bytes": 1030
     },
     {
       "path": "schemas/director-plan.schema.json",
@@ -451,31 +451,31 @@
     },
     {
       "path": "schemas/galgame-project.schema.json",
-      "bytes": 7221
+      "bytes": 7537
     },
     {
       "path": "schemas/h3-segments.schema.json",
-      "bytes": 977
+      "bytes": 1039
     },
     {
       "path": "schemas/music-analysis.schema.json",
-      "bytes": 1061
+      "bytes": 1133
     },
     {
       "path": "schemas/project.schema.json",
-      "bytes": 9913
+      "bytes": 10333
     },
     {
       "path": "schemas/reference-map.schema.json",
-      "bytes": 2696
+      "bytes": 2812
     },
     {
       "path": "schemas/segment-plan.schema.json",
-      "bytes": 857
+      "bytes": 910
     },
     {
       "path": "schemas/workflow-analysis.schema.json",
-      "bytes": 9154
+      "bytes": 9714
     },
     {
       "path": "skills/cf-workflow-analyzer/SKILL.md",
@@ -507,11 +507,11 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 4617
+      "bytes": 4680
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 5438
+      "bytes": 5507
     },
     {
       "path": "skills/drama-director/SKILL.md",
@@ -523,7 +523,7 @@
     },
     {
       "path": "skills/drama-director/references/rule-index.json",
-      "bytes": 307563
+      "bytes": 314688
     },
     {
       "path": "skills/drama-director/references/script-craft.md",
@@ -543,15 +543,15 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 7748
+      "bytes": 7869
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 16272
+      "bytes": 17898
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 3614
+      "bytes": 3646
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -559,23 +559,27 @@
     },
     {
       "path": "skills/novel-to-assets/SKILL.md",
-      "bytes": 5601
+      "bytes": 5632
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
-      "bytes": 5625
+      "bytes": 5696
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
-      "bytes": 9929
+      "bytes": 10095
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
-      "bytes": 5376
+      "bytes": 5457
     },
     {
       "path": "skills/python-script-generator/references/per-segment-api.md",
-      "bytes": 7132
+      "bytes": 7245
+    },
+    {
+      "path": "skills/python-script-generator/references/reference-strategy.md",
+      "bytes": 10766
     },
     {
       "path": "skills/python-script-generator/references/runner-sdk.md",
@@ -587,11 +591,11 @@
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
-      "bytes": 3649
+      "bytes": 3704
     },
     {
       "path": "skills/python-script-generator/references/workflow-to-api.md",
-      "bytes": 5633
+      "bytes": 8620
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
@@ -607,7 +611,7 @@
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
-      "bytes": 5207
+      "bytes": 5249
     },
     {
       "path": "start_macos.command",
@@ -619,19 +623,11 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 31814
-    },
-    {
-      "path": "templates/dance-default-workflow/工作流-api.json",
-      "bytes": 17520
+      "bytes": 31930
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
       "bytes": 141118
-    },
-    {
-      "path": "templates/drama-default-workflow/工作流-api.json",
-      "bytes": 11079
     },
     {
       "path": "templates/drama-default-workflow/工作流-ui.json",
@@ -663,15 +659,11 @@
     },
     {
       "path": "templates/qwen21-image/galgame-image-map.json",
-      "bytes": 230
-    },
-    {
-      "path": "templates/qwen21-image/qwen21-图生图-api.json",
-      "bytes": 20581
+      "bytes": 506
     },
     {
       "path": "templates/qwen21-image/qwen21-图生图-ui.json",
-      "bytes": 71622
+      "bytes": 72776
     },
     {
       "path": "templates/start_gen.ps1",
@@ -680,6 +672,10 @@
     {
       "path": "templates/一键启动.bat",
       "bytes": 245
+    },
+    {
+      "path": "tests/test_add_lora.py",
+      "bytes": 6240
     },
     {
       "path": "tests/test_build_template.py",
@@ -695,11 +691,11 @@
     },
     {
       "path": "tests/test_galgame_launcher.py",
-      "bytes": 13951
+      "bytes": 14252
     },
     {
       "path": "tests/test_galgame_renpy_conditions.py",
-      "bytes": 8028
+      "bytes": 8217
     },
     {
       "path": "tests/test_motion_transfer_contract.py",
@@ -707,15 +703,19 @@
     },
     {
       "path": "tests/test_runner_ui_to_api.py",
-      "bytes": 4105
+      "bytes": 6227
     },
     {
       "path": "tests/test_validate_prompts_audio.py",
-      "bytes": 3612
+      "bytes": 3705
     },
     {
       "path": "tests/test_validate_prompts_dance_gate.py",
-      "bytes": 3594
+      "bytes": 3676
+    },
+    {
+      "path": "tools/add_lora.py",
+      "bytes": 7463
     },
     {
       "path": "tools/analyze_workflow.py",
@@ -723,23 +723,23 @@
     },
     {
       "path": "tools/audio-lyric-splitter/SKILL.md",
-      "bytes": 6718
+      "bytes": 6811
     },
     {
       "path": "tools/audio-lyric-splitter/references/troubleshooting.md",
-      "bytes": 10268
+      "bytes": 10404
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/analyze_audio.py",
-      "bytes": 6354
+      "bytes": 6507
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
-      "bytes": 16370
+      "bytes": 16729
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/transcribe_lyrics.py",
-      "bytes": 6762
+      "bytes": 6915
     },
     {
       "path": "tools/build_drama_rule_index.py",
@@ -751,11 +751,11 @@
     },
     {
       "path": "tools/expand_workflow_image_slots.py",
-      "bytes": 2904
+      "bytes": 4044
     },
     {
       "path": "tools/gen_image.py",
-      "bytes": 6611
+      "bytes": 9470
     },
     {
       "path": "tools/intro-video-vf/audio/cache/031dc379cd449e99.mp3",
@@ -867,7 +867,7 @@
     },
     {
       "path": "tools/intro-video-vf/audio/vo_timeline.json",
-      "bytes": 1836
+      "bytes": 1941
     },
     {
       "path": "tools/intro-video-vf/brief.md",
@@ -875,31 +875,31 @@
     },
     {
       "path": "tools/intro-video-vf/build_pages.py",
-      "bytes": 21247
+      "bytes": 21487
     },
     {
       "path": "tools/intro-video-vf/fx/fx-lib.js",
-      "bytes": 10309
+      "bytes": 10521
     },
     {
       "path": "tools/intro-video-vf/fx/vf.js",
-      "bytes": 16657
+      "bytes": 17010
     },
     {
       "path": "tools/intro-video-vf/index-a.html",
-      "bytes": 13127
+      "bytes": 13282
     },
     {
       "path": "tools/intro-video-vf/index-b.html",
-      "bytes": 9705
+      "bytes": 9837
     },
     {
       "path": "tools/intro-video-vf/index-c.html",
-      "bytes": 10495
+      "bytes": 10634
     },
     {
       "path": "tools/intro-video-vf/index.html",
-      "bytes": 10495
+      "bytes": 10634
     },
     {
       "path": "tools/intro-video-vf/narration.txt",
@@ -911,7 +911,7 @@
     },
     {
       "path": "tools/intro-video-vf/out/subs.srt",
-      "bytes": 1154
+      "bytes": 1221
     },
     {
       "path": "tools/intro-video-vf/qa/audio_bed.json-spectrum.png",
@@ -947,7 +947,7 @@
     },
     {
       "path": "tools/intro-video-vf/qa/final-info.txt",
-      "bytes": 172
+      "bytes": 176
     },
     {
       "path": "tools/intro-video-vf/qa/final-sheet.png",
@@ -1015,7 +1015,7 @@
     },
     {
       "path": "tools/intro-video-vf/qa/golden/manifest.json",
-      "bytes": 1945
+      "bytes": 2025
     },
     {
       "path": "tools/intro-video-vf/qa/plan-a.png",
@@ -1035,7 +1035,7 @@
     },
     {
       "path": "tools/setup_comfyui.py",
-      "bytes": 14747
+      "bytes": 15055
     },
     {
       "path": "tools/validate_drama_plan.py",
@@ -1043,11 +1043,11 @@
     },
     {
       "path": "tools/validate_prompts.py",
-      "bytes": 13730
+      "bytes": 14019
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
-      "bytes": 11410
+      "bytes": 12937
     }
   ]
 }
