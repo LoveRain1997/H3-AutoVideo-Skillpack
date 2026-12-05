@@ -3,7 +3,7 @@
   "version": "Rev0.4-p0.3",
   "created": "2026-12-05 00:57:08",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
-  "file_count": 245,
+  "file_count": 248,
   "files": [
     {
       "path": ".gitignore",
@@ -11,7 +11,7 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 16456
+      "bytes": 16922
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -43,11 +43,11 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 22609
+      "bytes": 22683
     },
     {
       "path": "PRIVATE_LAYER.md",
-      "bytes": 3926
+      "bytes": 5620
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -103,11 +103,11 @@
     },
     {
       "path": "config/shortdrama-defaults.json",
-      "bytes": 1756
+      "bytes": 2258
     },
     {
       "path": "config/user-input-options.json",
-      "bytes": 7451
+      "bytes": 8064
     },
     {
       "path": "dance-quality-system/README.md",
@@ -223,7 +223,7 @@
     },
     {
       "path": "examples/drama/director-plan.example.json",
-      "bytes": 16093
+      "bytes": 19491
     },
     {
       "path": "examples/drama/execution-policy.json",
@@ -239,7 +239,7 @@
     },
     {
       "path": "examples/drama/project.example.json",
-      "bytes": 6433
+      "bytes": 6727
     },
     {
       "path": "examples/drama/requirements-asr.txt",
@@ -331,7 +331,7 @@
     },
     {
       "path": "galgame_launcher.py",
-      "bytes": 78901
+      "bytes": 81072
     },
     {
       "path": "h3_launcher.py",
@@ -347,7 +347,7 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 3732
+      "bytes": 4681
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -370,6 +370,10 @@
       "bytes": 3788
     },
     {
+      "path": "references/drama-scorecard.md",
+      "bytes": 8145
+    },
+    {
       "path": "references/film-type-state-machine.md",
       "bytes": 2139
     },
@@ -387,7 +391,7 @@
     },
     {
       "path": "references/segment-continuity-and-handoff.md",
-      "bytes": 2464
+      "bytes": 4632
     },
     {
       "path": "references/song-splitting-and-manifest.md",
@@ -435,7 +439,7 @@
     },
     {
       "path": "schemas/director-plan.schema.json",
-      "bytes": 11288
+      "bytes": 14855
     },
     {
       "path": "schemas/galgame-image-workflow-map.schema.json",
@@ -443,7 +447,7 @@
     },
     {
       "path": "schemas/galgame-project.schema.json",
-      "bytes": 6225
+      "bytes": 7221
     },
     {
       "path": "schemas/h3-segments.schema.json",
@@ -455,7 +459,7 @@
     },
     {
       "path": "schemas/project.schema.json",
-      "bytes": 9352
+      "bytes": 9913
     },
     {
       "path": "schemas/reference-map.schema.json",
@@ -518,8 +522,12 @@
       "bytes": 307563
     },
     {
+      "path": "skills/drama-director/references/visual-art-direction.md",
+      "bytes": 4822
+    },
+    {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 11978
+      "bytes": 14683
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
@@ -602,6 +610,10 @@
       "bytes": 31732
     },
     {
+      "path": "templates/drama-score.template.json",
+      "bytes": 1269
+    },
+    {
       "path": "templates/extra_model_paths.yaml",
       "bytes": 612
     },
@@ -643,7 +655,7 @@
     },
     {
       "path": "tests/test_drama_director.py",
-      "bytes": 10245
+      "bytes": 14133
     },
     {
       "path": "tests/test_galgame_assets.py",
@@ -651,11 +663,11 @@
     },
     {
       "path": "tests/test_galgame_launcher.py",
-      "bytes": 13160
+      "bytes": 13951
     },
     {
       "path": "tests/test_galgame_renpy_conditions.py",
-      "bytes": 3394
+      "bytes": 8028
     },
     {
       "path": "tests/test_motion_transfer_contract.py",
@@ -975,11 +987,11 @@
     },
     {
       "path": "tools/validate_drama_plan.py",
-      "bytes": 25258
+      "bytes": 42579
     },
     {
       "path": "tools/validate_prompts.py",
-      "bytes": 7380
+      "bytes": 8220
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
