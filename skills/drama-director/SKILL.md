@@ -30,9 +30,11 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 
 **SD0 前置门（进入 SD1 之前）**：P0 第 5 问是否已问私有资料层；如启用按 `PRIVATE_LAYER.md` 加载 drama 方向条目。涉及 LoRA 时 `task/lora_decision.json` 必须 `status=approved` 且启用项 `user_confirmed=true`（`LORA_DECISION.md`：从同名 json 读用途/触发词/强度）；未确认不得把 LoRA 风格或触发词写进导演计划。导演计划写完再返工改 LoRA 会全片重做。
 
+**SD0.5 剧本节奏与画面感（写节拍之前）**：输入是已有剧本、字幕或成片对白时，先按 `references/script-craft.md` 的诊断方法量一遍（脚本与原始剧本留在会话工作区，不进仓库），看四个数：无对白占比与长段、碎句率与连续游程、直说与交代占比、每分钟利害数。自己写剧本时按 `references/script-craft.md` 的 R1–R6、V1–V5 写。要防的三个病：塌（无对白段没有可见事件）、碎（台词不成句）、说（台词替画面交代地点时间）。`adaptation_fidelity` 为 `strict` / `visual_only` 时只诊断、不改台词。
+
 ### SD1 戏剧节拍分析
 逐个剧情节段回答：发生了什么**事件**；**冲突**是什么；每方要什么（目标）；有没有**情绪转折**；观众此刻得知了什么新**信息**；**权力关系**变没变。
-→ `scenes[].beats[]`。一场戏写不下一个完整转折，就并到上一场或拆成两场——不要在一个 Scene 里塞两个转折。
+→ `scenes[].beats[]`。一场戏写不下一个完整转折，就并到上一场或拆成两场——不要在一个 Scene 里塞两个转折。节拍写完过一遍 DC-23、DC-24：每个无对白段有没有改变状态的可见事件；锁定台词是否一句一事、有没有替画面交代地点时间。
 
 ### SD2 空间与人物调度
 先于任何镜头：画出空间（门、窗、台阶、桌、光源在哪）；每个人的初始站位、朝向、视线；两人之间的**轴线**；谁会怎么移动，**每一步的含义**；前景和道具有什么、承担什么。
@@ -58,6 +60,7 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 - 景别、机位（物理位置，NO DEGREE LAW）、焦距、摄影机物理路径、画面内的调度与重构、视点（客观/主观）、音画关系。
 - **入切理由**与**出切理由**；第一镜写「开场」，最后一镜写「收束/余韵」。
 - **镜头节奏类型**：建立 / 持续 / 观察 / 强调 / 停顿。停顿镜头是正当的，不要为了「有内容」给它加运动。
+- **无对白镜头**：呼吸口 2–4 秒；更长的无对白在 `blocking` 里写明这段时间里改变状态的可见事件（人物状态、道具位置、有人进出画），只做呼吸的标成 `pause` 并写 `budget_note`（DC-23）。
 - **删镜测试**：如果删掉这个镜头，观众会失去什么信息或情绪体验？答不上来就标 `cut`。
 - `rule_ids`：用到的决策卡或规则编号（见第四节）。
 - 预估时长 `estimated_seconds`；偏离默认预算时写 `budget_note`。
@@ -77,7 +80,7 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 
 ### SD6 H3 执行与连续性检查
 1. 做导演评审（第五节），10 项全过且每项有证据。评审按「先找会删哪个」的反向顺序过，并如实说明它是自查而不是独立复审。
-2. **计划落盘后立即校验**，不要等到写完提示词或跑构建：`python tools/validate_drama_plan.py check task/director_plan.json`（此时 project.json 尚不存在，不带 `--project`）。校验通过前 `status` 只能写 `review`；通过后用 `--finalize` 把它落为 `final`，不许没跑校验就手写 `final`。教训：五万字符的计划手写漏了一个花括号，13 段提示词全部写完跑构建时才暴露。
+2. **计划落盘后立即校验**，不要等到写完提示词或跑构建：`python tools/validate_drama_plan.py check task/director_plan.json`（此时 project.json 尚不存在，不带 `--project`）。校验通过前 `status` 只能写 `review`；通过后用 `--finalize` 把它落为 `final`，不许没跑校验就手写 `final`。教训：五万字符的计划手写漏了一个花括号，13 段提示词全部写完跑构建时才暴露。校验器同时给剧本层的软警告：`RHY-LONG-SILENCE`、`RHY-NO-EVENT`（无对白段没有事件）、`LINE-FRAGMENT-RUN`、`LINE-EXPOSITION`（碎句、替画面交代），按 `references/script-craft.md` 改。
 3. **评分门禁**：check 无 error 后跑 `python tools/validate_drama_plan.py score task/director_plan.json`，按 `references/drama-scorecard.md` 的 G1–G6 硬门禁 + D1–D8 百分制打分，产物 `task/drama_score.json`。`blocked` 或 `rework_*` 不得进入提示词组装；`approve` / `approve_with_notes` 才放行。
 4. 校验通过后把计划交给 `skills/h3-multimodal-prompt/SKILL.md` 逐 Job 写提示词：正文只有英文执行描述，**不出现任何编号、卡片名、规则原文**；段内时钟从 0 起；首句复述 `handoff_in`；一镜一 Job，不写 `[Shot 2+]`；越轴写在后一个 Job 里并带动机。
 5. 提示词写完、`task/build.py` 产出 project.json 后再跑联合校验：`python tools/validate_drama_plan.py check task/director_plan.json --project project.json` 与 `python tools/validate_prompts.py project.json`（`mode=drama` 时会自动找 `task/director_plan.json`）。
@@ -92,7 +95,7 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 
 规则库是 `references/source-library/lapian-research/`（558 条 IF-THEN 规则 + 57 个场景蓝图）。**不要通读，更不要把规则粘进提示词。**
 
-1. **必读**：`skills/drama-director/references/decision-cards.md`（22 张决策卡）。
+1. **必读**：`skills/drama-director/references/decision-cards.md`（24 张决策卡）。
 2. 由 SD1 得出本场 1–3 个**导演意图**（要权力落差 / 要心理外化 / 要节奏控制……）。卡片已命中就直接用卡上的 `rule_id`；没命中再按卡片末尾的「意图分组速查」只读总纲对应分组的行段。
 3. 需要更多候选时用检索：`python tools/validate_drama_plan.py find 谈判 站位 --group POW`。每场选用的规则不超过 6 条，并把编号与选择理由写进计划。
 4. 场景类型命中蓝图（谈判 / 斗法 / 出场 / 追逃……）时，只读那**一个**蓝图看它怎么分配镜头与时长——当结构参考，不当模板抄。
@@ -140,3 +143,4 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 - `references/source-library/lapian-research/`（规则与蓝图原文）、`skills/drama-director/references/rule-index.json`（索引，`tools/build_drama_rule_index.py` 生成）。
 - `tools/validate_drama_plan.py`（检索 + 硬校验；`check --finalize` 在通过后把 status 落为 final）、`schemas/director-plan.schema.json`。
 - `PROJECT_SCAFFOLD.md §0`（只要提示词时的最小骨架）。
+- `references/script-craft.md`（剧本层：节奏与画面感规则、改写四步、DC-23/DC-24 的展开、诊断方法；诊断脚本与原始剧本是任务资料，留在会话工作区，不进仓库）。
