@@ -94,26 +94,30 @@ Do not say `fully_copy` if audio is only a timing guide.
 
 ## 6. Dance-specific prompt content
 
-### 6.1 Segment entry and transition
+### 6.1 Segment entry and the AddGuide decision
 
-Each segment gets its entry from two inputs: **what the workflow can continue** and **what the choreography design wants at that boundary**.
+The AI decides, segment by segment, whether a boundary uses **引导帧 AddGuide** (the workflow's `MiniMaxH3AddGuide` node feeding the previous segment's frames). The decision is a design choice made from the lyrics, phrase structure and choreography — it is derived from the material, not requested as a parameter. Record it in `project.json` via `video_ref`: set to the previous segment's video when AddGuide is chosen, empty otherwise.
 
-**Workflow capability** — recorded in `project.json` per segment:
+**Input signals:**
 
-| `video_ref` | Workflow behaviour | Available entry modes |
+| Signal | Effect on the AddGuide decision |
+|---|---|
+| A lyric line continues across the boundary, a phrase flows into the next, or the user asks for "一镜到底 / 无缝对接 / seamless / 连贯不切" | choose AddGuide for that boundary |
+| A new lyric phrase, a musical break, an explicit reset in the choreography, or a camera change that needs a fresh setup | start a new independent segment |
+| Consecutive AddGuide segments reach 3 | the next boundary starts a new independent segment |
+
+AddGuide runs in groups of at most **3 consecutive segments**. Its purpose is visual continuity across a phrase; a 4th segment opens with a fresh reference and a new camera setup.
+
+**Workflow capability:** AddGuide requires the workflow to expose the guide-frame input. The user-supplied workflow may lack it; in that case every boundary is an independent generation and the opening Shot carries the transition with a camera change (new observation side, lateral slide, short arc, level change or occlusion transition). The default dance workflow has AddGuide available.
+
+**Entry mode by decision:**
+
+| AddGuide | Entry mode | Opening Shot camera |
 |---|---|---|
-| set to the previous segment's video | native guide-frame chain continues the previous frames (default workflow, max 3 consecutive segments) | `CONTINUOUS HANDOFF`, `VISUAL RE-ANCHOR + BODY HANDOFF` |
-| empty | independent generation from the reference image | `INITIAL REFERENCE` (opening segment), `REFERENCE RESET`, `VISUAL RE-ANCHOR + BODY HANDOFF` |
-
-**Design intent at the boundary** — choose within the available modes:
-
-| Design | Entry mode | Opening Shot camera |
-|---|---|---|
-| seamless run inside the guide-frame chain | `CONTINUOUS HANDOFF` | hold or drift slightly; the carried pose bridges the boundary |
-| identity/outfit reaffirmed while the body continues | `VISUAL RE-ANCHOR + BODY HANDOFF` | gentle reposition that supports the re-anchor |
-| new phrase after a reset, or generation without a chain | `REFERENCE RESET` / `INITIAL REFERENCE` | deliberate camera change — new observation side, lateral slide, short arc, level change or occlusion transition |
-
-A 3-segment chain ends at its budget; the next segment takes a reset entry and a new camera setup. Set `video_ref` to match the chosen entry: a seamless segment has it, a reset segment does not. The validator reads this field.
+| yes | `CONTINUOUS HANDOFF` | hold or drift slightly; the carried pose bridges the boundary |
+| yes, with identity/outfit reaffirmation | `VISUAL RE-ANCHOR + BODY HANDOFF` | gentle reposition that supports the re-anchor |
+| no, opening segment | `INITIAL REFERENCE` | establish the world and both performers from `<Picture 1>` |
+| no, new phrase | `REFERENCE RESET` | deliberate camera change |
 
 **Writing the entry** — the first line of `detailed_description` states the chosen mode plus the concrete body state, before reference authority:
 
