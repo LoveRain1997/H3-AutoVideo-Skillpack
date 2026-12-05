@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "build-config",
+  "description": "H3 任务构建配置（task/build-config.json）。AI 只写这一个文件；task/build.py 是从 templates/build.py 原样复制的模板，把它落成 project.json / execution-policy.json / workflow*.api.json 并做构建期校验。节点号与映射必须由 AI 分析工作流后写入，模板不做任何推断。字段说明见 skills/python-script-generator/references/build-config.md。",
+  "type": "object",
+  "required": ["schema", "mode", "video_workflow", "video_map", "scenes"],
+  "properties": {
+    "schema": {"const": "build-config/v1"},
+    "mode": {"enum": ["dance", "drama", "motion_transfer"]},
+    "_note": {"type": "string"},
+    "skillpack_root": {
+      "type": "string",
+      "description": "skill 仓库根（含 runner/ 与 tools/）。缺省依次读环境变量 H3_SKILLPACK_ROOT、DSH skill 目录里的 SKILLPACK_ROOT 标记文件；找不到即构建失败"
+    },
+    "server": {"type": "string"},
+    "timeout_s": {"type": "number"},
+    "poll_s": {"type": "number"},
+    "source_video": {"type": "string", "description": "motion_transfer：源动作参考视频，相对任务目录"},
+    "max_segment_seconds": {"type": "number", "default": 15},
+    "allow_gif_outputs": {"type": "boolean"},
+    "merged_file": {"type": "string", "default": "output/merged.mp4"},
+    "prompts_merged_file": {"type": "string", "default": "全部提示词合并.md"},
+    "workflows": {
+      "type": "array",
+      "description": "任务用到的 API 工作流文件。加节点、补连线这类拓扑编辑不在这里做，由 AI 直接编辑 API 文件后落盘；这里只做复制、删节点、改输入值和静态校验",
+      "items": {"$ref": "#/$defs/workflow"}
+    },
+    "copy": {
+      "type": "array",
+      "description": "构建时复制的文件，如音频切片 task/*.mp3 -> segments/audio",
+      "items": {
+        "type": "object",
+        "required": ["from", "to"],
+        "properties": {
+          "from": {"type": "string", "description": "相对任务目录的 glob，如 task/*.mp3"},
+          "to": {"type": "string", "description": "目标目录，保留原文件名"}
+        }
+      }
+    },
+    "image_workflow": {"type": "string"},
+    "video_workflow": {"type": "string", "minLength": 1},
+    "image_map": {"$ref": "#/$defs/mapSet"},
+    "video_map": {"$ref": "#/$defs/mapSet"},
+    "defaults": {"type": "object"},
+    "output": {"type": "object"},
+    "features": {
+      "type": "object",
+      "properties": {
+        "music_sync": {"type": "boolean"},
+        "dance_choreography": {"type": "boolean"},
+        "dialogue_lipsync": {"type": "boolean"}
+      }
+    },
+    "capabilities": {"$ref": "project.schema.json#/properties/capabilities"},
+    "user_options": {"type": "object"},
+    "assets": {"$ref": "project.schema.json#/properties/assets"},
+    "extra_project_keys": {
+      "type": "object",
+      "description": "需要原样并入 project.json 顶层的其他键（如 motion_transfer 的 reference_authority、identity_mapping）；与模板已生成的键冲突即失败"
+    },
+    "execution_policy": {"type": "object"},
+    "scenes": {"$ref": "#/$defs/scenes"},
+    "variants": {
+      "type": "array",
+      "description": "试片：只含指定段的工程文件，运行时用 python run_all.py --config <file> 指定",
+      "items": {"$ref": "#/$defs/variant"}
+    }
+  },
+  "patternProperties": {"^_": {"type": "string"}},
+  "additionalProperties": false,
+  "$defs": {
+    "map": {
+      "type": "object",
+      "required": ["node"],
+      "properties": {
+        "node": {"type": ["string", "integer"]},
+        "field": {"type": "string", "description": "该节点 inputs 里真实存在的键；多槽写 ref_images.ref_image_{i} 这类带 {i} 的形式"},
+        "source": {"type": "string"},
+        "transform": {"enum": ["none", "seconds_to_frames_17k5", "str", "int", "aspect_mp_to_width", "aspect_mp_to_height"]},
+        "placeholder_field": {"type": "string", "description": "多槽注入的槽名模板，必须含 {i}，且槽要在节点里真实存在"}
+      }
+    },
+    "mapSet": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/map"}
+    },
+    "workflow": {
+      "type": "object",
+      "required": ["file"],
+      "properties": {
+        "file": {"type": "string", "description": "任务目录里的目标文件名，如 workflow_first.api.json"},
+        "source": {"type": "string", "description": "来源路径；给出则复制到 file，否则要求 file 已由 AI 定制并落盘"},
+        "aliases": {"type": "array", "items": {"type": "string"}, "description": "内容相同的别名文件，如 workflow.api.json"},
+        "remove_nodes": {"type": "array", "items": {"type": ["string", "integer"]}, "description": "删除节点（只适合删纯预览/展示节点；会断链的删除请直接改 API 文件并补连线）"},
+        "set_inputs": {
+          "type": "object",
+          "additionalProperties": {"type": "object"},
+          "description": "声明式改节点输入值：{节点号: {字段: 值}}。用于布尔开关、模型/图片文件名、新建空的参考图槽；字段不存在时会新建并提示"
+        },
+        "expect_output": {"type": ["string", "integer"], "description": "落盘输出节点号；给出后校验它是输出节点且全图唯一"}
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": ["set"],
+      "properties": {
+        "id_in": {"type": "array", "items": {"type": "string"}},
+        "field": {"type": "string", "description": "来源段上的字段；只写 field 表示该字段为真"},
+        "equals": {},
+        "not_equals": {"description": "字段不等于该值时命中，用来表达「除某值之外」而不枚举其余取值"},
+        "in": {"type": "array"},
+        "not_in": {"type": "array"},
+        "set": {
+          "type": "object",
+          "description": "命中时写到段上的字段。值里可用占位符 {字段名}、{basename:字段名}，以及内置的 {id} {index} {nn} {prev_id}",
+          "propertyNames": {"enum": ["shots", "ref_assets", "ref_files", "audio_file", "lyrics_file", "lyrics_reviewed", "video_ref", "source_start", "source_range", "video_workflow", "video_map", "seed"]}
+        }
+      }
+    },
+    "scenes": {
+      "type": "object",
+      "required": ["from"],
+      "properties": {
+        "from": {"enum": ["director_plan", "cuts_manifest", "segment_plan", "list"]},
+        "file": {"type": "string", "description": "来源文件；缺省 task/director_plan.json、task/cuts_manifest.json、task/segment-plan.json"},
+        "prompt_file": {"type": "string", "description": "提示词文件模板，缺省 prompts/seg{nn}.md；{nn} 是段在来源里的两位序号"},
+        "id_format": {"type": "string", "description": "仅当切段清单的段没有 id 时使用，缺省 S{:02d}"},
+        "list": {"type": "array", "items": {"type": "object"}, "description": "from=list 时的显式段列表：每项至少有 id 与 seconds，其余 Runner 认可的字段原样并入"},
+        "defaults": {"$ref": "#/$defs/sceneFields"},
+        "when": {"type": "array", "items": {"$ref": "#/$defs/rule"}},
+        "derive": {
+          "$ref": "#/$defs/sceneFields",
+          "description": "从来源段字段派生，如 \"audio_file\": \"segments/audio/{basename:file}\""
+        },
+        "seed_sequence": {
+          "type": "object",
+          "properties": {"start": {"type": "integer", "default": 336}, "step": {"type": "integer", "default": 1}}
+        },
+        "overrides": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/sceneFields"},
+          "description": "按段 id 覆盖字段"
+        }
+      },
+      "allOf": [
+        {"if": {"properties": {"from": {"const": "list"}}},
+         "then": {"required": ["list"]}}
+      ]
+    },
+    "sceneFields": {
+      "type": "object",
+      "propertyNames": {"enum": ["shots", "ref_assets", "ref_files", "audio_file", "lyrics_file", "lyrics_reviewed", "video_ref", "source_start", "source_range", "video_workflow", "video_map", "seed"]}
+    },
+    "variant": {
+      "type": "object",
+      "required": ["name", "only"],
+      "properties": {
+        "name": {"type": "string"},
+        "only": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "变体包含的段 id"},
+        "file": {"type": "string", "description": "缺省 project_<name>.json"},
+        "merged_file": {"type": "string"}
+      }
+    }
+  }
+}

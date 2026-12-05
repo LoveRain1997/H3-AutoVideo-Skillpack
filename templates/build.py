@@ -1,0 +1,658 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""H3 任务构建模板（从 skill 的 templates/build.py 原样复制到 task/build.py，禁止手改）。
+
+架构边界
+- 本脚本只做「把 AI 已经定好的配置落盘 + 静态校验」，不做任何创作决策。
+- 输入：task/build-config.json（AI 写）以及它引用的文件
+        （提示词、导演计划 / 切段清单 / 分段计划、API 工作流、参考图、音频切片）。
+- 输出：workflow*.api.json、project.json、execution-policy.json、全部提示词合并.md，
+        以及 variants 声明的试片工程文件（project_<name>.json）。
+- 不负责：工作流拓扑编辑（加节点、补连线由 AI 直接编辑 API 文件后落盘）、修改提示词、
+          启动服务、提交生成、复制或修改 run_all.py。
+
+诚实失败
+- 映射与节点号必须由 AI 分析工作流后写进配置。本脚本遇到不存在的节点、字段、文件直接失败，
+  不猜测、不兜底。所有检查先在内存里跑完，全部通过后才写文件。
+
+用法
+    python task/build.py [--config task/build-config.json] [--dry-run]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+SCHEMA_ID = "build-config/v1"
+MARKER = "## H3 BODY"
+MODES = ("dance", "drama", "motion_transfer")
+DEFAULT_SOURCE_FILES = {
+    "director_plan": "task/director_plan.json",
+    "cuts_manifest": "task/cuts_manifest.json",
+    "segment_plan": "task/segment-plan.json",
+}
+# project.json.scenes[] 里 Runner 认可的键；其余键写进去 Runner 也不会读，直接拒绝
+SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "ref_assets", "ref_files", "audio_file",
+                   "lyrics_file", "lyrics_reviewed", "video_ref", "source_start", "source_range",
+                   "video_workflow", "video_map", "seed", "file")
+SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file"))      # 只由装配逻辑决定
+SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED         # defaults / when / derive / overrides 可写
+OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "SaveAnimatedWEBP", "SaveAnimatedPNG",
+                  "SaveAUDIO", "VHS_VideoCombine")
+PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::([A-Za-z_][A-Za-z0-9_]*))?\}")
+PIC_REF = re.compile(r"<Picture\s*(\d+)>", re.I)
+
+
+class BuildError(Exception):
+    """致命错误：带上下文，直接终止构建。"""
+
+
+def read_json(path: Path, label: str):
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        raise BuildError(f"{label} 不存在：{path}")
+    except OSError as e:
+        raise BuildError(f"{label} 读取失败：{e}")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as e:
+        raise BuildError(f"{label} 不是合法 JSON（第 {e.lineno} 行第 {e.colno} 列）：{e.msg}")
+
+
+def is_api_graph(doc) -> bool:
+    """API 格式 = {"节点号": {"class_type": ..., "inputs": {...}}}；界面格式（nodes/links）不算。"""
+    return (isinstance(doc, dict) and bool(doc)
+            and all(isinstance(v, dict) and isinstance(v.get("class_type"), str) for v in doc.values()))
+
+
+def dumps(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
+
+
+def fail_list(title: str, errs: list) -> None:
+    if errs:
+        raise BuildError("\n  - ".join([title] + [str(e) for e in errs]))
+
+
+# ---------------------------------------------------------------- skill 仓库定位
+
+def find_skillpack_root(cfg: dict) -> Path:
+    """校验器在 skill 仓库里。顺序：配置 > 环境变量 > DSH skill 目录的标记文件。"""
+    dirs: list[Path] = []
+    if cfg.get("skillpack_root"):
+        dirs.append(Path(cfg["skillpack_root"]))
+    if os.environ.get("H3_SKILLPACK_ROOT"):
+        dirs.append(Path(os.environ["H3_SKILLPACK_ROOT"]))
+    home = Path.home()
+    skill_roots = [home / ".dsh" / "skills"]
+    for env in ("DSH_SKILLS_DIR", "DSH_SKILL_ROOT", "DSH_HOME"):
+        if os.environ.get(env):
+            skill_roots.append(Path(os.environ[env]) / "skills")
+    for sr in skill_roots:
+        mark = sr / "h3-autovideo-skillpack" / "SKILLPACK_ROOT"
+        if mark.is_file():
+            p = Path(mark.read_text(encoding="utf-8").strip())
+            if p.is_dir():
+                dirs.append(p)
+    for d in dirs:
+        if (d / "tools" / "validate_prompts.py").is_file():
+            return d
+    raise BuildError(
+        "找不到 skill 仓库（需要其中的 tools/validate_prompts.py）。"
+        "请在 build-config.json 里写 skillpack_root，或设置环境变量 H3_SKILLPACK_ROOT，"
+        "指向含 runner/ 与 tools/ 的仓库根目录")
+
+
+# ---------------------------------------------------------------- 工作流文件
+
+def validate_graph(graph: dict, label: str) -> list[str]:
+    """引用完整性：所有连线 [节点号, 槽] 都必须指向存在的节点。"""
+    errs = []
+    for nid, node in graph.items():
+        if not isinstance(node, dict) or "class_type" not in node:
+            errs.append(f"{label}: 节点 {nid} 缺少 class_type")
+            continue
+        for f, v in (node.get("inputs") or {}).items():
+            if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and isinstance(v[1], int):
+                if v[0] not in graph:
+                    errs.append(f"{label}: {nid}.{f} -> 不存在的节点 {v[0]}")
+    return errs
+
+
+def prepare_workflows(cfg: dict, root: Path):
+    """返回 (graphs, writes, notes)。graphs: {文件名: 处理后的图}；writes: {Path: 文本}。"""
+    graphs, writes, notes = {}, {}, []
+    for i, wf in enumerate(cfg.get("workflows") or []):
+        label = f"workflows[{i}]"
+        if not wf.get("file"):
+            raise BuildError(f"{label} 缺少 file")
+        target = root / wf["file"]
+        if wf.get("source"):
+            sp = Path(wf["source"])
+            base = read_json(sp if sp.is_absolute() else root / sp, f"{label}.source")
+        else:
+            base = read_json(target, f"{label}.file（未给 source，要求该文件已由 AI 定制并落盘）")
+        if not is_api_graph(base):
+            if isinstance(base, dict) and ("nodes" in base or "links" in base):
+                raise BuildError(f"{label}: 这是界面格式工作流，请在 ComfyUI 用 Export (API) 重导")
+            raise BuildError(f"{label}: 不是 API 格式工作流")
+        graph = json.loads(json.dumps(base))
+
+        for nid in wf.get("remove_nodes") or []:
+            if str(nid) not in graph:
+                raise BuildError(f"{label}.remove_nodes: 节点 {nid} 不存在")
+            graph.pop(str(nid))
+        for nid, fields in (wf.get("set_inputs") or {}).items():
+            node = graph.get(str(nid))
+            if node is None:
+                raise BuildError(f"{label}.set_inputs: 节点 {nid} 不存在")
+            node.setdefault("inputs", {})
+            for field, value in (fields or {}).items():
+                if field not in node["inputs"]:
+                    notes.append(f"{label}: 节点 {nid} 新建了输入键 {field}")
+                node["inputs"][field] = value
+
+        errs = validate_graph(graph, label)
+        if "expect_output" in wf:
+            out = str(wf["expect_output"])
+            node = graph.get(out)
+            if node is None:
+                errs.append(f"{label}: expect_output 指向的节点 {out} 不存在")
+            elif node.get("class_type") not in OUTPUT_CLASSES:
+                errs.append(f"{label}: 节点 {out} 是 {node.get('class_type')}，不是输出节点")
+            else:
+                savers = [k for k, v in graph.items()
+                          if v.get("class_type") in ("SaveVideo", "SaveImage")
+                          or (v.get("class_type") == "VHS_VideoCombine"
+                              and (v.get("inputs") or {}).get("save_output") is not False)]
+                if savers != [out]:
+                    errs.append(f"{label}: 落盘输出节点应为 [{out}]，实际 {savers}")
+        fail_list(f"{label} 静态校验失败：", errs)
+
+        graphs[wf["file"]] = graph
+        text = dumps(graph)
+        if wf.get("source") or graph != base or wf.get("aliases"):
+            writes[target] = text
+        else:
+            notes.append(f"{label}: {wf['file']} 原样使用，未改写")
+        for alias in wf.get("aliases") or []:
+            graphs[alias] = graph
+            writes[root / alias] = text
+    return graphs, writes, notes
+
+
+def check_map_against_graph(mp, graph: dict, label: str, errs: list[str]) -> None:
+    """等价于 Runner 的 resolve_node，提前到构建期；另查参考图槽是否真的存在。"""
+    if not isinstance(mp, dict):
+        errs.append(f"{label} 应为对象")
+        return
+    for key, spec in mp.items():
+        if not isinstance(spec, dict):
+            errs.append(f"{label}.{key} 应为对象")
+            continue
+        if key.endswith("_output"):
+            out = spec.get("node")
+            if out is None:
+                errs.append(f"{label}.{key} 缺少 node")
+            elif str(out) not in graph:
+                errs.append(f"{label}.{key}: 节点 {out} 不在对应的工作流里")
+            elif graph[str(out)].get("class_type") not in OUTPUT_CLASSES:
+                errs.append(f"{label}.{key}: 节点 {out} 是 {graph[str(out)].get('class_type')}，不是输出节点")
+            continue
+        node = spec.get("node")
+        if node is None:
+            errs.append(f"{label}.{key} 缺少 node")
+            continue
+        node = str(node)
+        if node not in graph:
+            errs.append(f"{label}.{key}: 节点 {node} 不在对应的工作流里")
+            continue
+        inputs = graph[node].get("inputs") or {}
+        field = spec.get("field")
+        if field and field.replace("{i}", "0") not in inputs:
+            errs.append(f"{label}.{key}: 节点 {node} 没有输入字段 {field}（现有：{sorted(inputs)}）")
+        ph = spec.get("placeholder_field")
+        if ph and "{i}" in ph and ph.replace("{i}", "0") not in inputs:
+            errs.append(f"{label}.{key}: 节点 {node} 没有槽 {ph}；Runner 遇到不存在的槽会静默丢弃参考输入")
+        if ph and not field and key in ("image_input", "audio_input", "video_input"):
+            errs.append(f"{label}.{key}: 给了 placeholder_field 却没有 field；"
+                        f"请写成与槽同名的 field（如 ref_images.ref_image_{{i}}）")
+
+
+# ---------------------------------------------------------------- 段装配
+
+def read_prompt(path: Path, sid: str) -> str:
+    """只取分隔标记之后的英文正文；标记之前的中文设计说明不进提示词。"""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        raise BuildError(f"段 {sid} 的提示词文件不存在：{path}")
+    if MARKER not in text:
+        raise BuildError(f"段 {sid} 的提示词 {path.name} 缺少 '{MARKER}' 分隔标记")
+    rest = text.split(MARKER, 1)[1]
+    rest = rest.split("\n", 1)[1] if "\n" in rest else rest
+    return rest.strip()
+
+
+def resolve(value, variables: dict, label: str, errs: list[str]):
+    """解析 {field} 与 {basename:field} 两种占位符；其余类型原样返回。"""
+    if isinstance(value, dict):
+        return {k: resolve(v, variables, label, errs) for k, v in value.items()}
+    if isinstance(value, list):
+        return [resolve(v, variables, label, errs) for v in value]
+    if not isinstance(value, str):
+        return value
+
+    def sub(m):
+        name, bname = m.group(1), m.group(2)
+        src = variables.get(bname if bname is not None else name)
+        if src is None:
+            errs.append(f"{label}: 占位符 {m.group(0)} 引用的字段不存在")
+            return m.group(0)
+        return Path(str(src)).name if bname is not None else str(src)
+
+    return PLACEHOLDER.sub(sub, value)
+
+
+def rule_matches(rule: dict, item: dict) -> bool:
+    if "id_in" in rule and item.get("id") not in rule["id_in"]:
+        return False
+    if "field" in rule:
+        actual = item.get(rule["field"])
+        if "equals" in rule and actual != rule["equals"]:
+            return False
+        if "not_equals" in rule and actual == rule["not_equals"]:
+            return False
+        if "in" in rule and actual not in rule["in"]:
+            return False
+        if "not_in" in rule and actual in rule["not_in"]:
+            return False
+        if not any(k in rule for k in ("equals", "not_equals", "in", "not_in")) and not actual:
+            return False      # 只写 field：该字段为真即命中
+    return True
+
+
+def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
+    """三种来源统一成「带 id 与 seconds 的字典列表」；段上的其他字段留给 when / derive 使用。"""
+    sc = cfg.get("scenes") or {}
+    src = sc.get("from")
+    if src == "list":
+        return [dict(x) for x in (sc.get("list") or [])]
+    if src not in DEFAULT_SOURCE_FILES:
+        raise BuildError("scenes.from 必须是 director_plan / cuts_manifest / segment_plan / list")
+    doc = read_json(root / (sc.get("file") or DEFAULT_SOURCE_FILES[src]), "scenes.file")
+    if src == "director_plan":
+        items = []
+        for scene in doc.get("scenes") or []:
+            for jb in scene.get("jobs") or []:
+                items.append({"id": jb.get("id"), "seconds": jb.get("seconds"),
+                              "shots": int(jb.get("shots", 1) or 1)})
+        return items
+    raw = (doc.get("segments") or []) if isinstance(doc, dict) else doc   # 切段清单有两种历史形态
+    items = []
+    for n, s in enumerate(raw, 1):
+        it = dict(s)
+        if not it.get("id"):
+            it["id"] = (sc.get("id_format") or "S{:02d}").format(n)
+        if "seconds" not in it and "start" in it and "end" in it:
+            it["seconds"] = it["end"] - it["start"]
+        items.append(it)
+    return items
+
+
+def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
+    sc = cfg.get("scenes") or {}
+    if not isinstance(sc, dict):
+        raise BuildError("scenes 应为对象")
+    items = load_scene_sources(cfg, root)
+    if not items:
+        raise BuildError("scenes 为空：没有可生成的段")
+    mode = cfg.get("mode")
+    prompt_file = sc.get("prompt_file") or "prompts/seg{nn}.md"
+    errs: list[str] = []
+    scenes = []
+    for idx, it in enumerate(items, 1):
+        sid = it.get("id")
+        if not sid or not isinstance(sid, str):
+            raise BuildError(f"第 {idx} 个来源段缺少字符串 id：{it}")
+        label = f"段 {sid}"
+        variables = {**it, "id": sid, "index": idx, "nn": f"{idx:02d}",
+                     "prev_id": items[idx - 2].get("id", "") if idx > 1 else ""}
+        if not isinstance(it.get("seconds"), (int, float)) or isinstance(it.get("seconds"), bool):
+            errs.append(f"{label}: seconds 不是数字（{it.get('seconds')!r}）")
+        scene = {"id": sid, "seconds": it.get("seconds")}
+        if mode == "drama" and "shots" in it:
+            scene["shots"] = int(it["shots"])
+        try:
+            scene["prompt"] = read_prompt(root / resolve(prompt_file, variables, label, errs), sid)
+        except BuildError as e:
+            errs.append(str(e))
+            scene["prompt"] = ""
+
+        def put(key, value, where):
+            if key not in SCENE_SETTABLE:
+                errs.append(f"{label}: {where} 不允许写键 {key}（可写：{sorted(SCENE_SETTABLE)}）")
+                return
+            scene[key] = resolve(value, variables, f"{label}（{where}）", errs)
+
+        if sc.get("from") == "list":            # 显式列表：段上自带的合法字段直接并入
+            for k in SCENE_SETTABLE:
+                if k in it:
+                    put(k, it[k], "list")
+        for k, v in (sc.get("defaults") or {}).items():
+            put(k, v, "defaults")
+        for rule in sc.get("when") or []:
+            if not isinstance(rule.get("set"), dict):
+                errs.append(f"{label}: when 规则缺少 set 对象")
+                continue
+            if rule_matches(rule, it):
+                for k, v in rule["set"].items():
+                    put(k, v, "when")
+        for k, v in (sc.get("derive") or {}).items():
+            put(k, v, "derive")
+        seq = sc.get("seed_sequence")
+        if seq and "seed" not in scene:
+            scene["seed"] = int(seq.get("start", 336)) + int(seq.get("step", 1)) * (idx - 1)
+        for k, v in ((sc.get("overrides") or {}).get(sid) or {}).items():
+            put(k, v, "overrides")
+        scene["file"] = f"segments/{sid}.mp4"
+        scenes.append({k: scene[k] for k in SCENE_KEY_ORDER if k in scene})
+    ids = [s["id"] for s in scenes]
+    if len(set(ids)) != len(ids):
+        errs.append(f"段 id 重复：{sorted({i for i in ids if ids.count(i) > 1})}")
+    fail_list("段装配失败：", errs)
+    return scenes
+
+
+# ---------------------------------------------------------------- 工程文件
+
+def build_project(cfg: dict, scenes: list[dict]) -> dict:
+    mode = cfg.get("mode")
+    for key in ("video_workflow", "video_map"):
+        if not cfg.get(key):
+            raise BuildError(f"配置缺少 {key}")
+    for key in ("video_map", "image_map"):
+        if not isinstance(cfg.get(key) or {}, dict):
+            raise BuildError(f"{key} 应为对象")
+    features = {"music_sync": mode == "dance", "dance_choreography": mode == "dance",
+                "dialogue_lipsync": False}          # 与 Runner 的 resolve_features 同默认值
+    for k, v in (cfg.get("features") or {}).items():
+        if isinstance(v, bool):
+            features[k] = v
+    project = {"mode": mode}
+    for key in ("server", "timeout_s", "poll_s", "source_video"):
+        if key in cfg:
+            project[key] = cfg[key]
+    project["image_workflow"] = cfg.get("image_workflow", "")
+    project["video_workflow"] = cfg["video_workflow"]
+    project["image_map"] = cfg.get("image_map") or {}
+    project["video_map"] = cfg["video_map"]
+    project["defaults"] = cfg.get("defaults") or {}
+    project["output"] = cfg.get("output") or {}
+    project["features"] = features
+    project["capabilities"] = cfg.get("capabilities") or {}
+    project["user_options"] = cfg.get("user_options") or {}
+    project["assets"] = cfg.get("assets") or []
+    for key in ("max_segment_seconds", "allow_gif_outputs"):
+        if key in cfg:
+            project[key] = cfg[key]
+    project["scenes"] = scenes
+    project["merged_file"] = cfg.get("merged_file", "output/merged.mp4")
+    for k, v in (cfg.get("extra_project_keys") or {}).items():
+        if k in project:
+            raise BuildError(f"extra_project_keys 里的 {k} 已由模板生成，请在对应配置项里改")
+        project[k] = v
+    return project
+
+
+def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None) -> list[str]:
+    """Runner 提交前预检的同款规则，提前到构建期；另加 Runner 会静默放过的情况。
+
+    produced: 这些路径视为「运行时会由本工程的其他段产出」，可以暂不存在；缺省按 scenes 推算。
+    """
+    errs: list[str] = []
+    assets = project.get("assets") or []
+    scenes = project.get("scenes") or []
+    im, vm = project.get("image_map") or {}, project.get("video_map") or {}
+    caps = project.get("capabilities") or {}
+    if not assets and not scenes:
+        errs.append(f"{label}: assets 与 scenes 都为空")
+    if assets and (not im.get("prompt") or not im.get("image_output")):
+        errs.append(f"{label}: assets 非空，但 image_map 缺少 prompt 或 image_output")
+    if scenes and (not vm.get("prompt") or not vm.get("video_output")):
+        errs.append(f"{label}: video_map 缺少 prompt 或 video_output")
+
+    def graph_for(name, where):
+        if not name:
+            errs.append(f"{label}: {where} 没有指定工作流文件")
+            return None
+        if name in graphs:
+            return graphs[name]
+        p = root / name
+        if not p.is_file():
+            errs.append(f"{label}: {where} 指向的工作流文件不存在：{name}")
+            return None
+        try:
+            g = read_json(p, f"{label}: {where}")
+        except BuildError as e:
+            errs.append(str(e))
+            return None
+        if not is_api_graph(g):
+            errs.append(f"{label}: {where} 指向的 {name} 不是 API 格式工作流")
+            return None
+        return g
+
+    def must_exist(rel, where):
+        p = Path(rel)
+        if not (p if p.is_absolute() else root / p).is_file():
+            errs.append(f"{label}: {where} 文件不存在：{rel}")
+
+    maxs = float(project.get("max_segment_seconds", 15) or 15)
+    if project.get("image_workflow"):
+        check_map_against_graph(im, graph_for(project["image_workflow"], "image_workflow") or {},
+                                f"{label}.image_map", errs)
+    top_graph = graph_for(project.get("video_workflow"), "video_workflow")
+    if top_graph:
+        check_map_against_graph(vm, top_graph, f"{label}.video_map", errs)
+
+    asset_ids = {a.get("id") for a in assets}
+    for a in assets:
+        if not str(a.get("prompt") or "").strip():
+            errs.append(f"{label}: 资产 {a.get('id')} 的 prompt 为空")
+        for r in a.get("refs") or []:
+            must_exist(r, f"资产 {a.get('id')}.refs")
+
+    if produced is None:
+        produced = {f"segments/{x.get('id')}.mp4" for x in scenes}
+    for sc in scenes:
+        sid = sc.get("id", "?")
+        w = f"{label} 段 {sid}"
+        sec = sc.get("seconds")
+        if not isinstance(sec, (int, float)) or isinstance(sec, bool) or not (0.4 < float(sec) <= maxs):
+            errs.append(f"{w}: seconds={sec!r} 越界（应在 (0.4, {maxs:g}] 内）")
+        if not str(sc.get("prompt") or "").strip():
+            errs.append(f"{w}: prompt 为空")
+        refs = list(sc.get("ref_assets") or [])
+        for r in refs:
+            if r not in asset_ids:
+                errs.append(f"{w}: 引用了未定义的资产 {r}")
+        files = list(sc.get("ref_files") or [])
+        for f in files:
+            must_exist(f, f"段 {sid}.ref_files")
+        for key in ("audio_file", "lyrics_file"):
+            if sc.get(key):
+                must_exist(sc[key], f"段 {sid}.{key}")
+        ref = sc.get("video_ref")
+        if ref and not (root / ref).is_file() and ref not in produced:
+            errs.append(f"{w}: video_ref 文件不存在，也不是本工程内其他段的产物：{ref}")
+        if sc.get("audio_file") and caps.get("audio_input") == "unsupported":
+            errs.append(f"{w}: 配置了 audio_file，但 capabilities.audio_input 是 unsupported")
+        if sc.get("video_workflow"):
+            g = graph_for(sc["video_workflow"], f"段 {sid}.video_workflow")
+            mp = sc.get("video_map") or vm
+            if g is not None:
+                if not mp.get("prompt") or not mp.get("video_output"):
+                    errs.append(f"{w}: 段级 video_map 必须含 prompt 与 video_output")
+                check_map_against_graph(mp, g, f"{label} 段 {sid}.video_map", errs)
+        elif sc.get("video_map") and top_graph:
+            check_map_against_graph(sc["video_map"], top_graph, f"{label} 段 {sid}.video_map", errs)
+        used = [int(n) for n in PIC_REF.findall(sc.get("prompt") or "")]
+        if used and max(used) > len(files) + len(refs):
+            errs.append(f"{w}: 提示词引用了 <Picture {max(used)}>，但参考图只有 {len(files) + len(refs)} 张")
+
+    out = {**(project.get("defaults") or {}), **(project.get("output") or {})}
+    ar_vals = (caps.get("aspect_ratio") or {}).get("values") or []
+    if out.get("aspect_ratio") and ar_vals and out["aspect_ratio"] not in ar_vals:
+        errs.append(f"{label}: 画幅 {out['aspect_ratio']} 不在工作流支持值 {ar_vals} 中")
+    mp_val = out.get("megapixels")
+    mp_caps = caps.get("megapixels") or {}
+    if mp_val is not None:
+        if mp_caps.get("values") and float(mp_val) not in [float(x) for x in mp_caps["values"]]:
+            errs.append(f"{label}: 清晰度 {mp_val}MP 不在工作流允许值 {mp_caps['values']} 中")
+        rng = mp_caps.get("range") or {}
+        if rng and ((rng.get("min") is not None and float(mp_val) < float(rng["min"]))
+                    or (rng.get("max") is not None and float(mp_val) > float(rng["max"]))):
+            errs.append(f"{label}: 清晰度 {mp_val}MP 越界（工作流范围 {rng}）")
+    fps_vals = (caps.get("fps") or {}).get("values") or []
+    if out.get("fps") is not None and fps_vals and int(out["fps"]) not in [int(x) for x in fps_vals]:
+        errs.append(f"{label}: FPS {out['fps']} 不在工作流允许值 {fps_vals} 中")
+    lipsync = bool((project.get("features") or {}).get("dialogue_lipsync")) or str(
+        (project.get("user_options") or {}).get("lipsync_policy") or "").lower() not in ("", "none", "off", "false")
+    if lipsync and caps.get("dialogue_audio") == "unsupported":
+        errs.append(f"{label}: 要求对白/口型，但工作流不支持音频生成（capabilities.dialogue_audio=unsupported）")
+    return errs
+
+
+def build_variants(cfg: dict, project: dict, graphs: dict, root: Path):
+    """试片：只含指定段的工程文件，配合 run_all.py --config <file> 使用。"""
+    out = []
+    for v in cfg.get("variants") or []:
+        name = v.get("name")
+        if not name:
+            raise BuildError("variants 里的每一项都需要 name")
+        only = v.get("only") or []
+        ids = [s["id"] for s in project["scenes"]]
+        missing = [x for x in only if x not in ids]
+        if not only or missing:
+            raise BuildError(f"variants[{name}]: only 为空或引用了不存在的段 {missing}")
+        vp = dict(project)
+        vp["scenes"] = [s for s in project["scenes"] if s["id"] in only]
+        if v.get("merged_file"):
+            vp["merged_file"] = v["merged_file"]
+        produced = {f"segments/{x['id']}.mp4" for x in project["scenes"]}
+        inside = {f"segments/{x['id']}.mp4" for x in vp["scenes"]}
+        deps = [f"段 {s['id']} 的 video_ref 依赖变体之外的段产物 {s['video_ref']}；"
+                f"把它依赖的段也加进 only，或等主工程跑出该段后再跑变体"
+                for s in vp["scenes"]
+                if s.get("video_ref") and not (root / s["video_ref"]).is_file() and s["video_ref"] not in inside]
+        fail_list(f"variants[{name}] 预检失败：",
+                  precheck(vp, graphs, root, f"variants[{name}]", produced=produced) + deps)
+        out.append((root / (v.get("file") or f"project_{name}.json"), vp))
+    return out
+
+
+# ---------------------------------------------------------------- 主流程
+
+def run_validators(cfg: dict, repo: Path, root: Path) -> None:
+    """构建末尾必须过校验器；找不到校验器或缺文件都算构建失败，不跳过。"""
+    tools = repo / "tools"
+    cmds = [("validate_prompts.py project.json",
+             [sys.executable, str(tools / "validate_prompts.py"), str(root / "project.json")])]
+    if cfg.get("mode") == "drama":
+        plan = root / ((cfg.get("scenes") or {}).get("file") or DEFAULT_SOURCE_FILES["director_plan"])
+        cmds.append((f"validate_drama_plan.py check {plan.name} --project project.json",
+                     [sys.executable, str(tools / "validate_drama_plan.py"), "check",
+                      str(plan), "--project", str(root / "project.json")]))
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+    for title, cmd in cmds:
+        print(f"  运行 {title}")
+        r = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=env)
+        for line in ((r.stdout or "") + (r.stderr or "")).strip().splitlines():
+            print("    " + line)
+        if r.returncode != 0:
+            raise BuildError("构建失败：校验器报告了违规，按上面的提示改配置或提示词后重跑")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="H3 任务构建模板：把 build-config.json 落成工程文件并校验")
+    ap.add_argument("--config", default="task/build-config.json")
+    ap.add_argument("--dry-run", action="store_true", help="只校验和打印计划，不写任何文件")
+    args = ap.parse_args()
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+    root = Path(__file__).resolve().parent.parent
+    try:
+        cfg = read_json(root / args.config, "--config")
+        if not isinstance(cfg, dict) or cfg.get("schema") != SCHEMA_ID:
+            raise BuildError(f"--config 应为对象，且 schema 为 \"{SCHEMA_ID}\"")
+        if cfg.get("mode") not in MODES:
+            raise BuildError(f"mode 必须是 {' / '.join(MODES)}，实际 {cfg.get('mode')!r}")
+
+        graphs, writes, notes = prepare_workflows(cfg, root)
+        scenes = assemble_scenes(cfg, root)
+        project = build_project(cfg, scenes)
+        fail_list("预检失败：", precheck(project, graphs, root, "project"))
+        variants = build_variants(cfg, project, graphs, root)
+
+        copies = []
+        for c in cfg.get("copy") or []:
+            try:
+                found = sorted(p for p in root.glob(c["from"]) if p.is_file())
+            except (ValueError, NotImplementedError) as e:
+                raise BuildError(f"copy 的 from 不合法（{c['from']}）：{e}")
+            if not found:
+                raise BuildError(f"copy 没有匹配到文件：{c['from']}")
+            copies += [(p, root / c["to"] / p.name) for p in found]
+
+        writes[root / "project.json"] = dumps(project)
+        for path, vp in variants:
+            writes[path] = dumps(vp)
+        policy = {"base_url": "http://127.0.0.1:8188", "auto_discovery": True,
+                  "interactive_fallback": True, "extra_candidates": [],
+                  "comfy_input_dir": "", "comfy_output_dir": ""}
+        policy.update(cfg.get("execution_policy") or {})
+        writes[root / "execution-policy.json"] = dumps(policy)
+        writes[root / cfg.get("prompts_merged_file", "全部提示词合并.md")] = "\n\n---\n\n".join(
+            f"## {s['id']} · {s['seconds']:g}s\n\n{s['prompt']}" for s in scenes)
+
+        for n in notes:
+            print("  note: " + n)
+        print(f"  段 {len(scenes)} 个，共 {sum(float(s['seconds']) for s in scenes):g}s："
+              + "、".join(f"{s['id']}={s['seconds']:g}s" for s in scenes))
+        print(f"  将写入 {len(writes)} 个文件，复制 {len(copies)} 个文件")
+        for p in writes:
+            print("    " + p.relative_to(root).as_posix())
+        for src, dst in copies:
+            print(f"    {src.relative_to(root).as_posix()} -> {dst.relative_to(root).as_posix()}")
+        if args.dry_run:
+            print("DRY-RUN OK: 未写入任何文件")
+            return 0
+
+        for src, dst in copies:
+            if src.resolve() == dst.resolve():
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(src.read_bytes())
+        for path, text in writes.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        run_validators(cfg, find_skillpack_root(cfg), root)
+        print("BUILD OK")
+        return 0
+    except BuildError as e:
+        print("BUILD FAILED: " + str(e))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

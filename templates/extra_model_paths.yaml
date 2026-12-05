@@ -8,6 +8,7 @@ local:
   diffusion_models: diffusion_models
   unet: diffusion_models
   vae: vae
+  vae_approx: vae_approx   # preview VAEs like taeh3.safetensors live here; without this line only "none" is selectable
   loras: loras
   embeddings: embeddings
   upscale_models: upscale_models
