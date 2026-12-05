@@ -90,6 +90,11 @@ Do not say `fully_copy` if audio is only a timing guide.
 - Local timestamps use the segment's own clock; do not use global source timestamps in the segment body.
 - Put the action and its camera response on the same timeline and, where possible, in the same Shot description.
 - A cut should add new visual information; a small framing change may be better described as camera movement rather than a new Shot.
+- **Segment boundary and the "one-take" exception (2026-12-06 user rule).** "One-take" here means ONLY the **default workflow's native continuation chain** (`video_ref` + guide-frame AddGuide, max 3 consecutive segments) — NOT a single mega-call generating the whole span.
+  - **If the workflow HAS a continuation chain AND the design calls for a seamless run** (bounded to ≤3 consecutive segments): the pose handoff can carry the boundary; the camera may hold or drift slightly. This is the only case where body continuity alone is acceptable.
+  - **If the workflow has NO continuation chain** (user-supplied workflow without it): do NOT design seamless mode at all. Every segment is an independent generation; a pose handoff MUST be paired with a camera change in the opening Shot (new observation angle, lateral slide, short arc, level change or occlusion transition) to carry the splice.
+  - **Even with the default workflow, seamlessness is a design choice, not automatic.** Reset points (`REFERENCE RESET`) and every segment beyond the 3-segment continuation budget must open with a deliberate camera change. Decide per segment from the choreography design; never assume "default workflow = all segments seamless".
+  - Record which segments use the native chain in `project.json.video_ref` / build config; the validator derives the mode from that field.
 
 ## 6. Dance-specific prompt content
 
