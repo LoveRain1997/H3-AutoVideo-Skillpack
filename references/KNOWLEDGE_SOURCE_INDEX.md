@@ -86,10 +86,22 @@ Role: lyric-aware song segmentation, forced alignment, BPM phase/confidence, DP 
 
 Role: validated multi-segment architecture, Picture/audio division, phrase-aware segment plans, hand-off states, hero-action diversity, no-lip-sync and style-specific constraints.
 
-## 8. Source precedence
+## 8. Director decision rules (short drama)
+
+**Source:** `LoveRain1997/h3-prompt-journal`, subdirectory `lapian-research/`
+
+**URL:** https://github.com/LoveRain1997/h3-prompt-journal/tree/main/lapian-research
+
+**Vendored unchanged (2026-12-04) under `references/source-library/lapian-research/`:** `01_拍摄技巧总纲.md` (558 IF→THEN director rules in 11 intent groups, 57 scene blueprints, 36 supplementary rules), `03_H3风格复刻指南.md`, `视频分析报告/198文戏为什么耐看_拉片分析.md`, `视频分析报告/193韩立陆元镇深意_拉片分析.md`. Per-file SHA-256 is recorded in that folder's `README.md`.
+
+Role: director decisions for the drama route — film-type triage, blocking as narrative language, props and foreground as performance, axis semantics, lens and shot-size grammar, rhythm. Consumed by `skills/drama-director/SKILL.md` through `skills/drama-director/references/decision-cards.md` and `rule-index.json`.
+
+Status in this Draft: the four files above are complete inside the package; the other 43 analysis reports, the casebook HTML and the frame sequences stay in the source repository. `DR-*` ids in `rule-index.json` are index aliases assigned in document order, not numbering from the original research.
+
+## 9. Source precedence
 
 1. User's current explicit task instructions and supplied assets.
-2. Current pinned dance motion library version and its direct action entry.
+2. Current pinned dance motion library version and its direct action entry. For the drama route the equivalent authority is the vendored lapian corpus above, cited by `rule_id`.
 3. Official H3 prompt-writing guide for syntax/field contracts.
 4. The current relevant audio/video Skill and measured source data.
 5. Production case studies and empirical heuristics.
