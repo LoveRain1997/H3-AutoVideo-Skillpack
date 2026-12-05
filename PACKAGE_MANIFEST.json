@@ -507,7 +507,7 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 4530
+      "bytes": 4962
     },
     {
       "path": "skills/dance-director/SKILL.md",
@@ -543,7 +543,7 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 7279
+      "bytes": 7851
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
@@ -715,7 +715,7 @@
     },
     {
       "path": "tests/test_validate_prompts_dance_gate.py",
-      "bytes": 2225
+      "bytes": 3598
     },
     {
       "path": "tools/analyze_workflow.py",
@@ -1043,7 +1043,7 @@
     },
     {
       "path": "tools/validate_prompts.py",
-      "bytes": 12126
+      "bytes": 13813
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
