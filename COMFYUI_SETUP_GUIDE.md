@@ -98,7 +98,7 @@ hf download Comfy-Org/MiniMax-H3 vae/minimax_h3_video_vae_fp16.safetensors vae/m
 
 **本包不执行界面格式工作流，必须用 API 格式**。两种办法：
 
-1. **直接用随包默认工作流**：把 `templates/minimax-h3-default-workflow/工作流-api.json` 复制到你的任务目录，改名 `workflow.api.json`。它已经配好模型/插件/Ref2VA/续接链，可直接 `--check`。
+1. **直接用随包默认工作流**：把 `templates/minimax-h3-default-workflow/工作流-api.json` 复制到你的任务目录，改名 `workflow.api.json`。它已配好模型/插件/Ref2VA，可直接 `--check`；需要续接链、更多图片槽或开关 LoRA 时，**AI 可以直接从界面版底料派生**（见 `skills/python-script-generator/references/workflow-to-api.md` 末节），无需手动重新导出。
 2. **导出你自己的**：在 ComfyUI 里调好工作流 → 菜单 **Workflow → Export (API)** → 保存为 `xxx.api.json`。
    - ⚠️ **不要点普通的 "Export"**（那是界面格式，顶层是 `nodes`/`links` 数组，Runner 不能直接执行）
    - API 格式顶层是节点字典 `{"1":{"class_type":...}}`
