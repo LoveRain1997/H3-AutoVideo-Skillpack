@@ -119,7 +119,7 @@
 
 ### 前置条件
 
-> **完全新手？** 从零安装 ComfyUI + 插件 + 模型 + 工作流导出的完整步骤（含全部下载地址）见 **[COMFYUI_SETUP_GUIDE.md](COMFYUI_SETUP_GUIDE.md)**。跟着做一遍即可跑通随包默认工作流（`templates/minimax-h3-default-workflow/`，界面版 + API 版都自带）。
+> **完全新手？** 从零安装 ComfyUI + 插件 + 模型 + 工作流导出的完整步骤（含全部下载地址）见 **[COMFYUI_SETUP_GUIDE.md](COMFYUI_SETUP_GUIDE.md)**。跟着做一遍即可跑通随包默认工作流（`templates/drama-default-workflow/`，界面版 + API 版都自带）。
 
 1. Python 3.9+（Runner 会自己建 `.venv`，无需管理员权限）。
 2. 本机运行中的 ComfyUI，开启 HTTP API（默认 `http://127.0.0.1:8188`，用 `GET /system_stats` 能返回 JSON 即可）。**互动小说纯剧情/模拟图片模式不需要 ComfyUI。**

@@ -59,7 +59,7 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 > 3. 用户说"装/是/开始"后，才跑 `apply --plan plan.json --confirmed`。**没有用户确认就执行 apply = 违规**；`--confirmed` 标记只能由用户授权后加，AI 不得自行加。
 > 4. 用户拒绝或没回答 → 停在那里，不下载、不安装。
 >
-> 该文件含 6 个插件 + 6 个模型的准确下载地址、随包默认工作流路径（`templates/minimax-h3-default-workflow/`）与 Export (API) 的正确步骤。用户说"我不会装/第一次用/没有环境"时同样触发。
+> 该文件含 6 个插件 + 6 个模型的准确下载地址、随包默认工作流路径（`templates/drama-default-workflow/`）与 Export (API) 的正确步骤。用户说"我不会装/第一次用/没有环境"时同样触发。
 
 引导时按用户当前状态从对应步骤切入（不要每次都从第 0 步重讲）：
 

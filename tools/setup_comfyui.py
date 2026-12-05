@@ -63,6 +63,11 @@ MODELS = [
      "diffusion_models", "hf",
      "https://huggingface.co/Winnougan/Cobijada_Minimax-H3_Hybrid_Pruned_ComfyUI/resolve/main/Cobijada_H3_Hybrid_Uncensored_pruned_hybrid_int8_convrot_pruned.safetensors",
      21_000_000_000, "h3"),
+    # dance default workflow UNET (Civitai model 2941735, file 3330613)
+    ("unet_dance", "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+     "diffusion_models", "direct",
+     "https://civitai.com/api/download/models/3330613",
+     20_000_000_000, "h3"),
     ("clip", "qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors",
      "text_encoders", "hf",
      "https://huggingface.co/OTMFLY/Qwen3-VL-32B-Ultra-Heretic-MiniMax-H3-ComfyUI-INT8-ConvRot/resolve/main/qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors",

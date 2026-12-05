@@ -21,7 +21,7 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 
 ## 新手环境引导（缺失时强制触发）
 
-用户是第一次用、不会装 ComfyUI、或本机缺 H3 插件/模型时，按 `COMFYUI_SETUP_GUIDE.md` 完整引导（安装 → 插件 → 模型 → 工作流导出 → 验证，含全部下载地址）；随包默认工作流在 `templates/minimax-h3-default-workflow/`。**禁止**只说"请自行安装"。服务生命周期另见 `skills/python-script-generator/references/cf-server-bootstrap.md`。
+用户是第一次用、不会装 ComfyUI、或本机缺 H3 插件/模型时，按 `COMFYUI_SETUP_GUIDE.md` 完整引导（安装 → 插件 → 模型 → 工作流导出 → 验证，含全部下载地址）；随包默认工作流在 `templates/drama-default-workflow/`。**禁止**只说"请自行安装"。服务生命周期另见 `skills/python-script-generator/references/cf-server-bootstrap.md`。
 
 ## 用户私有资料层（可选，P0 每次询问）
 
