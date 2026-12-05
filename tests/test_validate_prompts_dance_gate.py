@@ -69,7 +69,7 @@ class TestDanceChoreoGate(unittest.TestCase):
                    "prompt": "detailed_description:\nCONTINUOUS HANDOFF: inherit pose",
                    "ref_files": ["a.png"]} for i in range(1, 5)]
         errs = self._with_choreo(scenes)
-        self.assertTrue(any("CONTINUATION-BUDGET" in e for e in errs), errs)
+        self.assertTrue(any("ADDGUIDE-BUDGET" in e for e in errs), errs)
 
     def test_drama_mode_not_affected(self):
         proj = dict(PROJ, mode="drama", director_plan="x")

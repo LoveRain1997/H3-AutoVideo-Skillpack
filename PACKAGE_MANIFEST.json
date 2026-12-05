@@ -547,7 +547,7 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 15735
+      "bytes": 16272
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -715,7 +715,7 @@
     },
     {
       "path": "tests/test_validate_prompts_dance_gate.py",
-      "bytes": 3598
+      "bytes": 3594
     },
     {
       "path": "tools/analyze_workflow.py",
@@ -1043,7 +1043,7 @@
     },
     {
       "path": "tools/validate_prompts.py",
-      "bytes": 13746
+      "bytes": 13730
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",

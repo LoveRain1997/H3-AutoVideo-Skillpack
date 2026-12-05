@@ -64,7 +64,7 @@ HANDOFF_PAT = re.compile(r"\b(?:CONTINUOUS\s+HANDOFF|VISUAL\s+RE-ANCHOR)\b", re.
 
 def _entry_state_gate(data: dict) -> list[str]:
     """Check that each segment's declared entry mode matches its workflow capability
-    (video_ref = native guide-frame chain) and that the entry is stated at the top
+    (video_ref = AddGuide frames available) and that the entry is stated at the top
     of detailed_description. See h3-multimodal-prompt §6.1 for the rule."""
     errs: list[str] = []
     for sc in data.get("scenes") or []:
@@ -79,7 +79,7 @@ def _entry_state_gate(data: dict) -> list[str]:
         head = detail[1][:300] if len(detail) > 1 else body[:300]
         if RESET_PAT.search(head):
             errs.append(f"{sid}: ENTRY-RESET-WITH-VIDEO-REF -> segment has video_ref "
-                        f"(guide-frame continuation) but declares REFERENCE RESET at its entry; "
+                        f"(AddGuide is active) but declares REFERENCE RESET at its entry; "
                         "use CONTINUOUS HANDOFF or clear video_ref and use the first-frame workflow")
         if not HANDOFF_PAT.search(head):
             errs.append(f"{sid}: ENTRY-STATE-MISSING -> segment has video_ref but no "
@@ -98,7 +98,7 @@ def _entry_state_gate(data: dict) -> list[str]:
         head = detail[1][:300] if len(detail) > 1 else body[:300]
         if re.search(r"\bCONTINUOUS\s+HANDOFF\b", head) and not re.search(r"VISUAL\s+RE-ANCHOR", head):
             errs.append(f"{sid}: ENTRY-HANDOFF-WITHOUT-CHAIN -> segment declares CONTINUOUS HANDOFF "
-                        "but has no video_ref (no native continuation chain). Without a chain, "
+                        "but has no video_ref (no AddGuide available). Without a chain, "
                         "use REFERENCE RESET / VISUAL RE-ANCHOR + BODY HANDOFF and change camera")
     # Continuation budget: max 3 consecutive video_ref segments.
     run: list[str] = []
@@ -107,12 +107,12 @@ def _entry_state_gate(data: dict) -> list[str]:
             run.append(sc.get("id", "?"))
         else:
             if len(run) > 3:
-                errs.append(f"CONTINUATION-BUDGET: {len(run)} consecutive video_ref segments "
-                            f"({','.join(run)}) exceeds the native 3-segment budget; break with a reset")
+                errs.append(f"ADDGUIDE-BUDGET: {len(run)} consecutive video_ref segments "
+                            f"({','.join(run)}) exceeds the AddGuide 3-segment budget; break with a reset")
             run = []
     if len(run) > 3:
-        errs.append(f"CONTINUATION-BUDGET: {len(run)} consecutive video_ref segments "
-                    f"({','.join(run)}) exceeds the native 3-segment budget; break with a reset")
+        errs.append(f"ADDGUIDE-BUDGET: {len(run)} consecutive video_ref segments "
+                    f"({','.join(run)}) exceeds the AddGuide 3-segment budget; break with a reset")
     return errs
 
 
