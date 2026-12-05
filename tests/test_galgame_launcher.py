@@ -282,6 +282,20 @@ class GalgameLauncherTests(unittest.TestCase):
         finally:
             manager.stop()
 
+    def test_template_matches_schema_contract(self):
+        # 静态契约：锚点 kind 必须在 schema enum 内（不依赖 jsonschema 是否安装）。
+        schema = json.loads((ROOT / "schemas" / "galgame-project.schema.json").read_text(encoding="utf-8"))
+        enum = schema["properties"]["assets"]["items"]["properties"]["kind"]["enum"]
+        self.assertIn("character_anchor", enum)
+        self.assertIn("scene_anchor", enum)
+        try:
+            import jsonschema
+        except ImportError:
+            self.skipTest("jsonschema is not installed; schema check skipped")
+        data = json.loads((DEMO / "galgame.json").read_text(encoding="utf-8"))
+        errors = list(jsonschema.Draft202012Validator(schema).iter_errors(data))
+        self.assertEqual(errors, [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

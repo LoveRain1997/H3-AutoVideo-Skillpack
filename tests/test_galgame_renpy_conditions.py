@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -78,6 +79,110 @@ class RenpyConditionalExportTests(unittest.TestCase):
         script = g.build_renpy_script(project)   # must not raise from self-check
         self.assertIn("only", script)
         self.assertIn("if", script)
+
+
+class RenpyExportBehaviorTests(unittest.TestCase):
+    """Regression: CG mode, sprite exit/hide, and settings header in the rpy export."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cfg = Path(self.tmp.name) / "galgame.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    @staticmethod
+    def _asset(aid, kind, mode=None):
+        a = {"id": aid, "kind": kind, "prompt": "prompt", "file": f"assets/{aid}.png"}
+        if mode:
+            a["cg_mode"] = mode
+        return a
+
+    def _project(self, nodes, assets, start="n1", settings=None):
+        data = {
+            "project": {"title": "export behavior test"},
+            "start_node": start,
+            "settings": settings or {},
+            "assets": assets,
+            "nodes": [dict(v, id=k) for k, v in nodes.items()],
+        }
+        self.cfg.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        return g.Project(self.cfg)
+
+    def _block(self, script, label):
+        blocks, current = {}, None
+        for line in script.splitlines():
+            m = re.match(r"^label (\w+):", line)
+            if m:
+                current = m.group(1)
+                blocks[current] = []
+            elif current is not None:
+                blocks[current].append(line)
+        return blocks.get(label, [])
+
+    def test_fullscreen_cg_does_not_overlay_sprite(self):
+        assets = [self._asset("bg1", "background"),
+                  self._asset("cg1", "cg", "fullscreen"),
+                  self._asset("sp1", "character")]
+        nodes = {
+            "n1": {"type": "dialogue", "text": "open", "background": "bg1",
+                   "characters": [{"id": "h", "sprite": "sp1", "position": "center"}],
+                   "next": "n2"},
+            "n2": {"type": "dialogue", "text": "cg moment", "cg": "cg1",
+                   "characters": [{"id": "h", "sprite": "sp1", "position": "center"}],
+                   "next": "n3"},
+            "n3": {"type": "end", "text": "end"},
+        }
+        project = self._project(nodes, assets)
+        script = g.build_renpy_script(project)
+        self.assertEqual(g.renpy_export_selfcheck(script, project), [])
+        block = self._block(script, "n2")
+        self.assertTrue(any(re.match(r"^\s*scene cg1", ln) for ln in block))
+        self.assertFalse(any(re.match(r"^\s*show sp1", ln) for ln in block))
+
+    def test_selfcheck_flags_fullscreen_cg_with_overlay(self):
+        assets = [self._asset("cg1", "cg", "fullscreen"), self._asset("sp1", "character")]
+        nodes = {
+            "n1": {"type": "dialogue", "text": "cg", "cg": "cg1", "next": "n2"},
+            "n2": {"type": "end", "text": "end"},
+        }
+        project = self._project(nodes, assets)
+        # Hand-written script that violates the fullscreen rule (sprite over CG).
+        script = (
+            'define sp1 = Image("assets/sp1.png")\n'
+            'define cg1 = Image("assets/cg1.png")\n'
+            'label start:\n    jump n1\n'
+            'label n1:\n    scene cg1\n    show sp1 at center\n    "cg"\n    jump n2\n'
+            'label n2:\n    "end"\n    return\n'
+        )
+        problems = g.renpy_export_selfcheck(script, project)
+        self.assertTrue(any("fullscreen CG 节点 n1" in p for p in problems))
+
+    def test_exiting_node_hides_previous_sprite(self):
+        assets = [self._asset("bg1", "background"), self._asset("sp1", "character")]
+        nodes = {
+            "n1": {"type": "dialogue", "text": "here", "background": "bg1",
+                   "characters": [{"id": "h", "sprite": "sp1", "position": "center"}],
+                   "next": "n2"},
+            "n2": {"type": "narration", "text": "alone now", "background": "bg1", "next": "n3"},
+            "n3": {"type": "end", "text": "end"},
+        }
+        project = self._project(nodes, assets)
+        script = g.build_renpy_script(project)
+        self.assertEqual(g.renpy_export_selfcheck(script, project), [])
+        block = self._block(script, "n2")
+        self.assertTrue(any(re.match(r"^\s*hide sp1", ln) for ln in block))
+
+    def test_settings_header_emitted(self):
+        assets = [self._asset("bg1", "background")]
+        nodes = {
+            "n1": {"type": "narration", "text": "open", "background": "bg1", "next": "n2"},
+            "n2": {"type": "end", "text": "end"},
+        }
+        project = self._project(nodes, assets, settings={"save_slots": 3, "autosave": True})
+        script = g.build_renpy_script(project)
+        self.assertIn("define config.save_slots = 3", script)
+        self.assertIn("define config.has_autosave = True", script)
 
 
 if __name__ == "__main__":

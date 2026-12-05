@@ -40,6 +40,11 @@
         "save_slots": {
           "const": 3,
           "default": 3
+        },
+        "sfx_click": {
+          "type": "boolean",
+          "default": true,
+          "description": "点击推进时是否播放轻量点击音（无音频引擎时仅作数据标记）"
         }
       }
     },
@@ -78,6 +83,16 @@
         },
         "poll_s": {
           "type": "number"
+        },
+        "generate_mode": {
+          "type": "string",
+          "default": "near",
+          "description": "预生成范围：near 可达前批 / all 全部 / 正整数 N 按张数截断"
+        },
+        "image_to_image_required_for_variants": {
+          "type": "boolean",
+          "default": true,
+          "description": "变体是否必须以母版图做图生图（锚点链一致性硬约束）"
         }
       }
     },
@@ -101,7 +116,9 @@
               "character",
               "cg",
               "prop",
-              "other"
+              "other",
+              "character_anchor",
+              "scene_anchor"
             ]
           },
           "prompt": {
@@ -231,6 +248,15 @@
         },
         "next": {
           "type": "string"
+        },
+        "chapter": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "所属章节序号，供 chapter 范围筛选与分组"
+        },
+        "route": {
+          "type": "string",
+          "description": "所属路线标识（如 a/b），供 route 范围筛选"
         },
         "set_flags": {
           "type": "object"
