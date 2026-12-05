@@ -1,0 +1,39 @@
+{
+  "_readme": "用户私有资料层索引模板。复制到本地私有目录后改名为 manifest.json。本文件本身不含任何真实路径/触发词，仅为结构示例。",
+  "version": 1,
+  "owner": "<your name or label>",
+  "description": "本私有层沉淀的 LoRA 触发器、提示词写法与身份锚点；仅本地使用，禁止提交到任何 git 仓库。",
+  "routes": {
+    "dance": {
+      "enabled": true,
+      "lora_triggers": [
+        {
+          "id": "DANCE-H3-v1",
+          "file": "lora-triggers/dance-h3.md",
+          "trigger_words": ["<replace with real trigger words>"],
+          "when_to_use": "<何时启用这个 LoRA>",
+          "strength_hint": "<建议权重/参数，若不确定写 unknown>"
+        }
+      ],
+      "prompt_styles": ["prompt-styles/dance-style.md"],
+      "identity_anchors": []
+    },
+    "drama": {
+      "enabled": true,
+      "lora_triggers": [],
+      "prompt_styles": [],
+      "identity_anchors": []
+    },
+    "galgame": {
+      "enabled": true,
+      "lora_triggers": [],
+      "prompt_styles": [],
+      "identity_anchors": []
+    }
+  },
+  "precedence": "用户当场指令 > 本私有层 > skillpack 公版规则。私有层不得覆盖用户明确说的要求。",
+  "safety": {
+    "never_commit": true,
+    "note": "私有目录即使在 skillpack 仓库内也必须被 .gitignore 排除；禁止把真实触发词/图片写进任何会被推送的文件。"
+  }
+}
