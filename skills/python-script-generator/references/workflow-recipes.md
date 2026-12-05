@@ -1,0 +1,45 @@
+# workflow-recipes —— 实跑成功的改造配方登记簿
+
+> 用户工作流经本包改造**实跑成功后**，AI 必须把这次的修改回写成一条配方（"模板修复代码"）。
+> 配方是可复用的转换规则：下次遇到**同签名**的工作流，直接套用，不再从零分析。
+
+## 登记格式（每条一个段落）
+
+```markdown
+### R-<序号>：<一句话用途>
+- 触发签名：<判定条件——出现哪些节点类/字段/分组名即套用>
+- 前置：<需要什么插件/模型/输入>
+- 修改：<精确操作——工具命令或 API JSON 编辑步骤>
+- 验证：<怎么确认改对了>
+- 首次实证：<日期 + 项目>
+```
+
+## 已登记配方
+
+### R-001：H3 默认工作流开续接链
+- 触发签名：UI 工作流含 `MiniMaxH3AddGuide` + rgthree 组「续接」整组 bypass（分析器报 `group '续接' fully bypassed`）
+- 前置：VideoHelperSuite、T8mars h3-audio 插件已装；续接段有参考视频
+- 修改：`python tools/enable_continue_chain.py <ui.json> --group 续接 --out workflow_cont.api.json`
+- 验证：API 含 `MiniMaxH3AddGuide`、`VHS_LoadVideo`≥1、单一 `VHS_VideoCombine` 输出、转换 0 警告；`run_all.py --check` 通过
+- 首次实证：2026-12-05，随包默认工作流（66 节点 → 续接版 39 节点）
+
+### R-002：Ref2VA 扩图片槽
+- 触发签名：API 或 UI 含 `MiniMaxH3ReferenceToVideo` 且活跃 LoadImage 数 < 需求图数（分析器报 `only N active image slot`）
+- 前置：无额外依赖
+- 修改：`python tools/expand_workflow_image_slots.py <api.json> --add K --out <new.json>`（上限 ref_image_0..8）
+- 验证：LoadImage 节点数 = 需求图数；Runner 自动扫描注入路径逐个填满
+- 首次实证：2026-12-05，随包 API 1 槽 → 6 图版
+
+### R-003：H3 加速 LoRA 开关（保留默认）
+- 触发签名：`LoraLoaderModelOnly` 文件名含 turbo/4step/lightning/lcm，且由 `ComfySwitchNode`+`PrimitiveBoolean` 控制（分析器标 `acceleration(default keep)`）
+- 前置：LoRA 文件在 models/loras
+- 修改：默认**不动**（保留 1.0）；用户明确要关时改控制 bool 的 value=false 或删 169 节点连线
+- 验证：跑一段对比确认时长/显存变化符合预期
+- 首次实证：2026-12-04，v3 舞蹈任务
+
+## 回写规则
+
+1. **时机**：改造后的工作流真实出片成功（非仅 `--check` 通过）才登记；失败或不完整的不进。
+2. **粒度**：一条配方 = 一个可复用转换，含精确命令/编辑步骤；不写用户私有信息（路径、私有触发词）。
+3. **去重**：新配方与已有 R-xxx 触发签名相同 → 合并进旧条目（补充变体），不另开。
+4. **使用**：分析器建议命中某条触发签名时，AI 直接引用配方执行，跳过从零分析；签名不完全匹配才走完整六步。
