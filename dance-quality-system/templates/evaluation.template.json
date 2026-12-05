@@ -1,0 +1,160 @@
+{
+ "schema": "dance-score/v1",
+ "note": "模板：独立评审的评分。由未参与编舞的另一个评审会话填写；总分、档位、结论会被 check_composition.py 重算。示例见 examples/segment-01.score.json。",
+ "reviewer": {
+  "role": "independent_reviewer",
+  "id": "TODO 评审标识，不得与编排方案的 author.id 相同",
+  "involved_in_choreography": false,
+  "reviewed_at": "2026-01-01"
+ },
+ "compliance": {
+  "passed": false,
+  "note": "TODO 贴上 check_composition.py 的结论"
+ },
+ "dimensions": [
+  {
+   "key": "source_integrity",
+   "score": 0,
+   "deductions": [
+    {
+     "points": 15,
+     "reason": "TODO 未评分"
+    }
+   ],
+   "evidence": [
+    {
+     "ref": "M01",
+     "note": "TODO 在这里看到了什么"
+    }
+   ]
+  },
+  {
+   "key": "choreography_richness",
+   "score": 0,
+   "deductions": [
+    {
+     "points": 20,
+     "reason": "TODO 未评分"
+    }
+   ],
+   "evidence": [
+    {
+     "ref": "SEG01",
+     "note": "TODO 在这里看到了什么"
+    }
+   ]
+  },
+  {
+   "key": "music_fit",
+   "score": 0,
+   "deductions": [
+    {
+     "points": 10,
+     "reason": "TODO 未评分"
+    }
+   ],
+   "evidence": [
+    {
+     "ref": "SEG01",
+     "note": "TODO 在这里看到了什么"
+    }
+   ]
+  },
+  {
+   "key": "camera_design",
+   "score": 0,
+   "deductions": [
+    {
+     "points": 15,
+     "reason": "TODO 未评分"
+    }
+   ],
+   "evidence": [
+    {
+     "ref": "SEG01-SH01",
+     "note": "TODO 在这里看到了什么"
+    }
+   ]
+  },
+  {
+   "key": "storyboard_editing",
+   "score": 0,
+   "deductions": [
+    {
+     "points": 15,
+     "reason": "TODO 未评分"
+    }
+   ],
+   "evidence": [
+    {
+     "ref": "SEG01-SH01",
+     "note": "TODO 在这里看到了什么"
+    }
+   ]
+  },
+  {
+   "key": "visual_richness",
+   "score": 0,
+   "deductions": [
+    {
+     "points": 10,
+     "reason": "TODO 未评分"
+    }
+   ],
+   "evidence": [
+    {
+     "ref": "SEG01",
+     "note": "TODO 在这里看到了什么"
+    }
+   ]
+  },
+  {
+   "key": "artistry",
+   "score": 0,
+   "parts": {
+    "visual_theme": 0,
+    "emotional_development": 0,
+    "motion_motivation": 0,
+    "visual_memory_point": 0
+   },
+   "deductions": [
+    {
+     "points": 10,
+     "reason": "TODO 未评分"
+    }
+   ],
+   "evidence": [
+    {
+     "ref": "SEG01",
+     "note": "TODO 在这里看到了什么"
+    }
+   ]
+  },
+  {
+   "key": "h3_executability",
+   "score": 0,
+   "deductions": [
+    {
+     "points": 5,
+     "reason": "TODO 未评分"
+    }
+   ],
+   "evidence": [
+    {
+     "ref": "SEG01-SH01",
+     "note": "TODO 在这里看到了什么"
+    }
+   ]
+  }
+ ],
+ "total": 0,
+ "band": "不予通过",
+ "decision": "reject",
+ "repair_suggestions": [
+  {
+   "ref": "SEG01",
+   "problem": "TODO 问题",
+   "fix": "TODO 改法"
+  }
+ ]
+}

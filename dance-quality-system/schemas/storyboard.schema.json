@@ -1,0 +1,205 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "storyboard.schema.json",
+ "title": "Dance storyboard (dance quality system, design draft v0.1)",
+ "description": "分镜计划：每段由哪些镜头连续覆盖。每个镜头必须写全交付契约——起止时间与音乐事件、动作链编号及执行细节、构图编号与画面主体 / 视觉目标、运镜编号及物理运动路径、转场编号与衔接关系、结束状态与下一镜交接点。",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["schema", "segments"],
+ "properties": {
+  "schema": {
+   "const": "storyboard/v1"
+  },
+  "note": {
+   "type": "string"
+  },
+  "composition": {
+   "type": "string",
+   "description": "对应的编排方案文件名（仅作标注；编号引用由 check_composition.py 核对）。"
+  },
+  "segments": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/$defs/storySegment"
+   }
+  }
+ },
+ "$defs": {
+  "storySegment": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["id", "seconds", "shots"],
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^SEG[0-9]{2,}$"
+    },
+    "seconds": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "description": "必须等于编排方案里该段的 seconds。"
+    },
+    "single_take_reason": {
+     "type": ["string", "null"],
+     "minLength": 8,
+     "description": "这一段只有一个镜头（长镜头）时必填：说明艺术理由。"
+    },
+    "shots": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "$ref": "#/$defs/shot"
+     }
+    }
+   }
+  },
+  "shot": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["id", "start", "end", "music_event", "motion_refs", "motion_detail", "shot_id", "size", "subject", "visual_goal", "camera", "transition_in", "transition_note", "start_state", "end_state", "handoff_point"],
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
+     "description": "按时间顺序编号：SEG01-SH01、SEG01-SH02 …"
+    },
+    "start": {
+     "type": "number",
+     "minimum": 0,
+     "description": "段内相对时间（秒）。"
+    },
+    "end": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "music_event": {
+     "type": "string",
+     "minLength": 4,
+     "description": "这个镜头对应的音乐事件（小节 / 拍 / 重音）。"
+    },
+    "motion_refs": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "string",
+      "pattern": "^M[0-9]{2,}$"
+     },
+     "description": "本镜承载的动作编号（必须在编排方案的同一段里）。"
+    },
+    "motion_detail": {
+     "type": "string",
+     "minLength": 4,
+     "description": "动作链在本镜内的执行细节：编号 + 逐拍的可见结果。"
+    },
+    "shot_id": {
+     "type": ["string", "null"],
+     "description": "shot-catalog 里的构图编号；库里没有合适组件时填 null，并在编排方案 gaps[] 登记 SHOT 缺口。"
+    },
+    "size": {
+     "enum": ["extreme_wide", "wide", "full", "medium", "medium_close", "close_up", "extreme_close_up", "macro", "insert"],
+     "description": "景别。"
+    },
+    "subject": {
+     "type": "string",
+     "minLength": 4,
+     "description": "画面主体。"
+    },
+    "visual_goal": {
+     "type": "string",
+     "minLength": 4,
+     "description": "这个镜头要让观众看到什么。"
+    },
+    "concept_shot": {
+     "type": "boolean",
+     "description": "概念镜头（倒影 / 漂浮等非舞技镜头）——只有这类镜头才允许俯拍。"
+    },
+    "camera": {
+     "$ref": "#/$defs/camera"
+    },
+    "transition_in": {
+     "type": ["string", "null"],
+     "description": "入点转场编号（transition-catalog 的 TR-*）。只有全片第一个镜头可以为 null。"
+    },
+    "transition_note": {
+     "type": ["string", "null"],
+     "minLength": 6,
+     "description": "与上一镜怎样衔接。有 transition_in 时必填。"
+    },
+    "start_state": {
+     "type": "string",
+     "minLength": 4,
+     "description": "起幅时的人物状态。除换场类转场外，必须与上一镜的 end_state 逐字一致。"
+    },
+    "end_state": {
+     "type": "string",
+     "minLength": 4,
+     "description": "结束瞬间的人物状态。"
+    },
+    "handoff_point": {
+     "type": "string",
+     "minLength": 4,
+     "description": "交接点：下一镜从什么动作 / 视线 / 身体方向接。"
+    }
+   }
+  },
+  "camera": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "五段机位块：位置 / 几何 / 运动 / 触发 / 终点。写产生效果的现实条件，不写角度形容词与效果名（I.25 / E6 附）。",
+   "required": ["viewpoint", "movement", "position", "geometry", "path", "end_position"],
+   "properties": {
+    "viewpoint": {
+     "type": "string",
+     "pattern": "^I\\.[0-9]{1,2}$",
+     "description": "视角编号，取 I 章 I.1–I.21（物理定义）。"
+    },
+    "movement": {
+     "type": ["string", "null"],
+     "description": "运镜编号（camera-catalog）。固定机位填 null，一个镜头只有一个主运镜。"
+    },
+    "position": {
+     "type": "string",
+     "minLength": 8,
+     "description": "机位的物理位置与高度（一台真实的摄影机在哪）。"
+    },
+    "geometry": {
+     "type": "string",
+     "minLength": 8,
+     "description": "距离 / 光轴 / 空间关系，以及由此自然产生的画面。"
+    },
+    "path": {
+     "type": "string",
+     "minLength": 8,
+     "description": "运镜的物理路径；固定机位写明全程不动。"
+    },
+    "trigger_time": {
+     "type": "number",
+     "minimum": 0,
+     "description": "运镜起脚时间，必须等于 trigger_ref 的起点或止点（动作与运镜共用同一套时间码）。"
+    },
+    "trigger_ref": {
+     "type": "string",
+     "description": "触发运镜的动作或静止编号。"
+    },
+    "end_position": {
+     "type": "string",
+     "minLength": 8,
+     "description": "画面终点。"
+    },
+    "focus_change": {
+     "type": ["string", "null"],
+     "description": "焦点变化（前后景换人、视线引导等），没有填 null。"
+    },
+    "locks": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "type": "string"
+     },
+     "description": "防简化锁编号（I.0 / I.22 / I.23）。"
+    }
+   }
+  }
+ }
+}
