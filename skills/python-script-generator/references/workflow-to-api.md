@@ -7,7 +7,7 @@
 ### 1. 格式判定
 三秒判断法：顶层是 `{"nodes":[...],"links":[...]}` → UI 版；顶层直接是 `{"1":{"class_type":...}}` → API 版。
 - API 版：直接进入分析。
-- UI 版：优先**手工全量分析**（保留链路信息，便于定制）；仅当只需原样转换时用 `tools/workflow-tools/ui_to_api.py`。
+- UI 版：**定制一律从 UI 版现场生成 API**——`ui_to_api.py` 现场转换 + 按任务需求定制（开关/接线/扩槽），产物落任务目录（见 §7 单一权威）。
 - 转换/导出后无可达输出节点 → 阻断，让用户回 ComfyUI 补输出节点，禁止猜。
 
 ### 2. 全量节点清单
@@ -65,7 +65,24 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 |---|---|---|
 | 开续接链 | 复刻 rgthree 组开关：`--group 续接` | `tools/enable_continue_chain.py` |
 | 加图片槽 | 给 Ref2VA 接新 LoadImage（上限 9） | `tools/expand_workflow_image_slots.py` |
+| 加新 LoRA | Power Lora Loader 追加 `lora_{N+1}`（rgthree 服务端收任意 `lora_*` 键，无上限）或 LoraLoaderModelOnly 插链/替换 | `tools/add_lora.py`（自动识别节点；强度须先过 `LORA_DECISION.md` 用户确认门） |
 | 开/关 LoRA | 改 `PrimitiveBoolean`（节点161）的 value 或 switch 分支 | 直接改 API JSON |
 | 改参数 | 改对应 Primitive 节点输入值 | 直接改 API JSON |
 
+两个底模 LoRA 机制（`add_lora.py` 自动区分）：舞蹈/短剧的 `LoraLoaderModelOnly`（节点 169，一节点一 LoRA，加=插链、换=`--replace`）；短剧节点 239 与 qwen 图底料节点 3 的 `Power Lora Loader (rgthree)`（多槽 `lora_N`，追加制）。UI 转换已会把底料里全部 `lora_N` 条目原样带进 API（2026-12-06 修复前会整清单丢失）。
+
 用户只给需求（"要续接""传 3 张图"）时，默认从这份 UI 底料推导，不要先问"有没有现成 API"。派生文件落在**任务目录**（`workflow_cont.api.json` 等），不往 templates 里堆变体。
+
+## §7 单一权威：UI 底料是唯一底料，API 是一次性产物（2026-12-06）
+
+```
+UI 工作流（唯一权威，随包交付）
+   │  analyze_workflow.py 分析 → 按任务需求定制（开关/接线/扩槽）
+   │  ui_to_api.py 转换 + expand 工具扩槽
+   ▼
+任务目录的 api.json（一次性定制产物，按任务生成，不是维护资产）
+```
+
+- **templates 里禁止维护 API 副本**（教训：舞蹈/短剧/qwen21 三份 API 副本与 UI 版漂移——副本缺续接链与 LoadAudio、qwen 副本 images.image_2 错接显示节点）。需要 API 时现场转换，不引用、不更新任何副本。
+- qwen21 图片路线同样走这条链：底料 `templates/qwen21-image/qwen21-图生图-ui.json`，`tools/gen_image.py` 现场转换并按任务图数接 `TextEncodeQwenImage21` 的 autogrow 槽 `images.image_N`（**1-based**，上限 16）——第 1 张复用底料 14→6 缩放链，第 2 张起动态扩 LoadImage→ImageScaleToTotalPixels 链。配套映射 `templates/qwen21-image/galgame-image-map.json`（`image_input` 单槽吃第 1 张，`image_input_slots` 从 `start_index=2` 起承接附加图）；Runner/make_workflow 的注入器按 `start_index` 对齐槽号。
+- 纯文生图（无需参考图）时 `gen_image.py --export-txt2img` 直接从底料导出 switch=true 的 API，同样不落 templates。
