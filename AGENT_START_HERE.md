@@ -14,6 +14,8 @@
 >
 > **新手安装引导（环境缺失时强制触发）**：用户是第一次用、说"不懂怎么装"、或本机找不到 ComfyUI / 缺 H3 插件 / 缺模型时，**必须读 `COMFYUI_SETUP_GUIDE.md` 并按步骤引导**——里面有从零安装、6 个插件、6 个模型（含准确下载地址）与工作流导出的完整流程，随包还有默认工作流 `templates/minimax-h3-default-workflow/`。禁止只说"请自行安装"或丢一个 GitHub 首页。首次介绍本 skill 给新用户时，主动提一句这份教程的存在。
 >
+> **用户输入分类（给路径或粘贴内容时）**：用户给本地路径或直接粘贴内容（提示词写法/触发词/规则/报错）时，按 `PRIVATE_LAYER.md §6` 先分类——**只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill**（走既有确认门）。拿不准就问一句"只给你自己用还是写进 skill"，默认按本地私有处理；一次输入含两类就拆开分别确认。
+>
 > **自动安装的确认门（不可跳过）**：安装/下载必须先跑 `tools/setup_comfyui.py plan` 出缺失清单 → **把清单给用户看并明确问"是否安装这些（约 XX GB）？"** → 用户明确同意后才 `apply --plan ... --confirmed`。没有确认就下载/安装 = 违规；AI 不得自己加 `--confirmed`。
 >
 > **ComfyUI 服务（仅真正提交生成时）**：**只有用户要求实际提交图片/视频生成任务时**才检查/启动 ComfyUI。只要反推报告、H3 提示词、编舞/运镜设计、图片分析、Galgame 纯文本 → **一律不碰服务**。需要时按 `skills/python-script-generator/references/cf-server-bootstrap.md` 三段式处理——检查在线 → **扫描本机含 `main.py` 的目录**（`COMFYUI_DIR` → 各盘候选 → 有限递归，禁止硬编码路径）以纯 server 模式拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。
