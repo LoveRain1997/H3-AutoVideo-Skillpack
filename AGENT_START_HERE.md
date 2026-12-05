@@ -12,6 +12,8 @@
 >
 > **排障手册（遇错先读）**：`TROUBLESHOOTING.md` 收录所有真实踩坑（HTTP 400 模型列表空、GBK 崩溃、PS 格式符、状态机卡死、目录硬编码等），按"现象/根因/对策"查，禁止翻历史会话找命令。**命令本身没跑起来**（工具报沙箱或文件权限错误、不是脚本报错）属于环境问题：走 `diagnose-windows-sandbox-acl` 修复后重跑原命令，不允许因此跳过校验继续（教训：校验被沙箱挡住后跳过，那一轮产物实际未校验）。
 >
+> **新手安装引导（环境缺失时强制触发）**：用户是第一次用、说"不懂怎么装"、或本机找不到 ComfyUI / 缺 H3 插件 / 缺模型时，**必须读 `COMFYUI_SETUP_GUIDE.md` 并按步骤引导**——里面有从零安装、6 个插件、6 个模型（含准确下载地址）与工作流导出的完整流程，随包还有默认工作流 `templates/minimax-h3-default-workflow/`。禁止只说"请自行安装"或丢一个 GitHub 首页。首次介绍本 skill 给新用户时，主动提一句这份教程的存在。
+>
 > **ComfyUI 服务（仅真正提交生成时）**：**只有用户要求实际提交图片/视频生成任务时**才检查/启动 ComfyUI。只要反推报告、H3 提示词、编舞/运镜设计、图片分析、Galgame 纯文本 → **一律不碰服务**。需要时按 `skills/python-script-generator/references/cf-server-bootstrap.md` 三段式处理——检查在线 → **扫描本机含 `main.py` 的目录**（`COMFYUI_DIR` → 各盘候选 → 有限递归，禁止硬编码路径）以纯 server 模式拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。
 
 > **一段一 API（仅实际生成视频时）**：只有用户要求真正提交视频生成时才做工作流 API 分析；只做提示词/编舞/设计、只要反推报告的任务**跳过本项**。需要时：不同段可用不同 API（`scenes[].video_workflow`/`video_map`），按输入槽位数与特殊能力选择，并列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭）；规则见 `skills/python-script-generator/references/per-segment-api.md`。

@@ -19,6 +19,10 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 **核心分工**：AI 负责理解与生成；ComfyUI 负责执行；Runner 负责可靠调用与取回结果。
 工作流永远是**用户自带的 API 参数模板**——本包不实现执行引擎、不独立运行工作流。
 
+## 新手环境引导（缺失时强制触发）
+
+用户是第一次用、不会装 ComfyUI、或本机缺 H3 插件/模型时，按 `COMFYUI_SETUP_GUIDE.md` 完整引导（安装 → 插件 → 模型 → 工作流导出 → 验证，含全部下载地址）；随包默认工作流在 `templates/minimax-h3-default-workflow/`。**禁止**只说"请自行安装"。服务生命周期另见 `skills/python-script-generator/references/cf-server-bootstrap.md`。
+
 ## 用户私有资料层（可选，P0 每次询问）
 
 用户可能有自己的 LoRA 触发器、私有提示词写法、私人锚点图，需在生成深层 H3 提示词前学习，但**不得进入本公开仓库**。协议见 `PRIVATE_LAYER.md`，建立模板见 `templates/private-layer/`。默认不启用；每次任务开场询问，用户确认并给路径后才按方向加载。
