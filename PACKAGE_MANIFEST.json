@@ -547,7 +547,7 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 13442
+      "bytes": 15418
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -1043,7 +1043,7 @@
     },
     {
       "path": "tools/validate_prompts.py",
-      "bytes": 10156
+      "bytes": 12126
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
