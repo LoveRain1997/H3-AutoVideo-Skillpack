@@ -47,7 +47,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 24035
+      "bytes": 24129
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -123,7 +123,7 @@
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
-      "bytes": 18158
+      "bytes": 18154
     },
     {
       "path": "dance-quality-system/catalogs/hero-catalog.md",
@@ -387,7 +387,7 @@
     },
     {
       "path": "references/physical-camera-and-movement.md",
-      "bytes": 2886
+      "bytes": 3896
     },
     {
       "path": "references/quality-gates.md",
@@ -543,7 +543,7 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 4472
+      "bytes": 7279
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
@@ -599,7 +599,7 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 17717
+      "bytes": 18250
     },
     {
       "path": "skills/video-segment-planner/SKILL.md",

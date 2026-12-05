@@ -8,19 +8,50 @@ description: Design physically plausible camera paths for H3 dance video, synchr
 ## Goal
 Design a physically plausible camera that watches and responds to the dancer. Camera movement is not decoration added after choreography; it is a second motion trajectory coordinated with the dancer on the same timeline.
 
-## 1. NO DEGREE LAW
+## 1. NO DEGREE LAW — and no physical numbers either
 
-Do not rely on numeric angle labels as shorthand. Describe:
+**H3 is insensitive to numbers.** Do not rely on numeric angle labels (45°, 120°, 180°) AND do not specify concrete physical measurements (no "1.5m above the floor", "2.6m away", "moved 3 metres"). Describe height, distance and movement with **spatially meaningful natural language** instead:
+
+| Dimension | Write (natural language) | Never write (numbers) |
+|---|---|---|
+| Support | tripod-locked / handheld / gimbal-follow / slider / dolly | — |
+| Relative position | in front / behind the shoulder / outside the pair / rear three-quarter | — |
+| Height | close to the floor / knee height / waist height / eye-line / directly above | "1.5m above the floor" |
+| Distance | extreme close / close / medium / full-body wide | "2.6m away" |
+| Path | lateral truck / short arc at their outside / rise with the body / shoulder pass | "moved 3m" |
+| Trigger | foot lands / arm opens / body sinks / turn begins | — |
+| Process | fast follow / slow approach / descending in sync with the body | — |
+| End framing | face close-up / two-person full body / rear three-quarter | — |
+
+Everything that must be described:
 - physical placement relative to the performer and environment;
-- height above the floor and relative to body landmarks;
-- camera-to-subject distance;
+- height **as a body-relative relation**, and distance **as a framing relation**;
 - which side/front/rear/three-quarter position it occupies;
 - optical-axis direction and target;
-- physical path through space;
-- what perspective/foreground/visible surfaces result;
-- movement trigger and end position.
+- physical path through space, its trigger and end position;
+- resulting perspective/foreground/visible surfaces.
 
 A low viewpoint must be physically below the subject and looking upward; top-down must be truly above the performer with the optical axis directed vertically toward the floor; a side view must occupy the actual side position, not be faked by rotating or cropping an image.
+
+**Exception — time codes are NOT camera physics:** audio/music time, Segment boundaries and `[Shot N]` cut points stay precise (`00:03.200` etc.). Only physical camera/space measurements are banned.
+
+## 1B. Two viewpoint methods (both required in the toolbox)
+
+**(a) Real-camera placement** — a gimbal/slider/handheld camera physically located in the scene: "the camera starts behind the performer's shoulder and follows the turn along the outside arc."
+
+**(b) Imagined camera placement (虚构机位法)** — define the view by imagining a device placed somewhere in the space, e.g. a phone lying flat on the floor looking up. Phrase it as a viewpoint, not a prop:
+
+```text
+Use an imagined floor-placed smartphone camera viewpoint.
+The lens is close to the ground and looks upward toward the performer.
+The phone itself is NEVER visible.
+Preserve natural facial proportions and keep the upper body readable
+as the performer moves above the lens.
+```
+
+Canonical imagined placements: floor phone looking up (extreme low); action-cam at the dancer's feet (foot detail); camera behind the shoulder (follow); camera hugging the skirt's outer edge (low close track); camera directly above (true top-down); camera passing under a raised arm (low穿越 composition).
+
+**Rules for both methods:** imagine the placement, never show the device; no degrees, no centimetres/metres; no phone/camera/operator in frame; even extreme low viewpoints must keep the face recognisable and avoid perspective distortion; movement must be triggered by a real dancer action. The two methods can be combined — e.g. open on an imagined floor-phone view, let the feet pass the foreground, then switch to a gimbal follow as the performer rises.
 
 ## 2. Physical camera baseline
 
