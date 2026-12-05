@@ -15,7 +15,7 @@
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
-      "bytes": 9664
+      "bytes": 9857
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
@@ -43,7 +43,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 23156
+      "bytes": 23351
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -579,7 +579,7 @@
     },
     {
       "path": "skills/python-script-generator/references/workflow-to-api.md",
-      "bytes": 3493
+      "bytes": 4438
     },
     {
       "path": "skills/reference-mapper/SKILL.md",

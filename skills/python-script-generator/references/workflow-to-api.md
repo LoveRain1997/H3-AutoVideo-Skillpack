@@ -42,3 +42,16 @@
 - `SaveVideo` 产物在 `images` 字段、`metadata.kind=video`（Runner `pick_output` 已兼容，别按 `videos` 字段找）。
 - 只读局部/截断 json 会误判工作流能力——必须全量读。
 - 分析不出节点行为（自定义节点、无文档）时：查 `/object_info`；仍不行 → **直接问用户该节点用途或索要能跑通的原始工作流**，禁止凭名字猜。
+
+## 随包默认工作流是可操作底料（2026-12-05 用户明确）
+
+`templates/minimax-h3-default-workflow/工作流-ui.json` 不是只读样例——AI **可以直接在它上面无头操作**，产出任务所需的 API 变体，**不要**让用户回 ComfyUI 手改后重新导出：
+
+| 需求 | 操作 | 工具 |
+|---|---|---|
+| 开续接链 | 复刻 rgthree 组开关：`--group 续接` | `tools/enable_continue_chain.py` |
+| 加图片槽 | 给 Ref2VA 接新 LoadImage（上限 9） | `tools/expand_workflow_image_slots.py` |
+| 开/关 LoRA | 改 `PrimitiveBoolean`（节点161）的 value 或 switch 分支 | 直接改 API JSON |
+| 改参数 | 改对应 Primitive 节点输入值 | 直接改 API JSON |
+
+用户只给需求（"要续接""传 3 张图"）时，默认从这份 UI 底料推导，不要先问"有没有现成 API"。派生文件落在**任务目录**（`workflow_cont.api.json` 等），不往 templates 里堆变体。
