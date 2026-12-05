@@ -1,0 +1,80 @@
+{
+ "schema": "dance-composition/v1",
+ "status": "draft",
+ "note": "模板：把每个 TODO 换成真实内容，再运行 check_composition.py check。没填完会被合规门禁拦下——这是有意的。示例见 examples/segment-01.composition.json。",
+ "author": {
+  "role": "director_ai",
+  "id": "TODO 编舞者标识，例如 director-A"
+ },
+ "work": {
+  "id": "W-001",
+  "title": "TODO 作品名称",
+  "style": "TODO 舞种，如 慢板古风",
+  "scope": "excerpt",
+  "bpm": 96,
+  "duration_seconds": 10.0,
+  "persistent_layer": "TODO 持续层：全段恒定的底层律动",
+  "micro_expression": "TODO 微表情层：反拍的头 / 眼 / 手指",
+  "music": {
+   "file": "TODO 音频文件名",
+   "beats_per_phrase": 8,
+   "first_beat_offset": 0.0,
+   "beat_verified": false
+  }
+ },
+ "permission": {
+  "level": "L0",
+  "authorization": null
+ },
+ "floor_layer": null,
+ "routines": [],
+ "segments": [
+  {
+   "id": "SEG01",
+   "seconds": 10.0,
+   "motions": [
+    {
+     "id": "M01",
+     "chain": "C1",
+     "range": [
+      0.0,
+      2.5
+     ],
+     "role": "main",
+     "source": {
+      "read_status": "full_entry",
+      "heading_line": 312,
+      "entry_quote": "TODO 该条目里的逐字引句（用 check_composition.py find 查行号并读原文）",
+      "candidates": [],
+      "reason": "TODO 为什么选这条链、为什么不选候选"
+     },
+     "tags": {
+      "move_types": ["躯干"],
+      "body_parts": ["脊柱"],
+      "level": "stand",
+      "dynamics": "slow"
+     },
+     "adaptations": [],
+     "custom": null,
+     "hero": null,
+     "expansion": {
+      "state": {
+       "in": "TODO 入态：从什么姿势、重心、目光起",
+       "out": "TODO 出态：到什么姿势、重心、目光止"
+      },
+      "force_source": "TODO 受力来源：力从哪里来",
+      "entry_path": "TODO 进入路径：怎样从入态进入第一个动作",
+      "beat_dynamics": "TODO 逐拍动力变化：每一拍的速度与幅度",
+      "technical_peak": "TODO 技术峰值：唯一的主要重拍在第几拍、几秒",
+      "inertia": "TODO 惯性延续：动作到位后什么还在继续",
+      "recovery_order": "TODO 回收顺序：先停什么、后停什么",
+      "body_costume_physics": "TODO 身体 / 服装物理：发、袖、裙摆的延迟与回弹",
+      "camera_geometry": "TODO 镜头几何：人物在画面里的位置、景别、机位高度",
+      "music_trigger": "TODO 音乐触发：哪一拍、几秒触发哪个动作"
+     }
+    }
+   ],
+   "holds": []
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "schema": "storyboard/v1",
+ "note": "模板：与编排方案配套的分镜。每个镜头的交付契约必须写全；镜头要连续覆盖 [0, seconds]。示例见 examples/segment-01.storyboard.json。",
+ "composition": "composition.json",
+ "segments": [
+  {
+   "id": "SEG01",
+   "seconds": 10.0,
+   "single_take_reason": null,
+   "shots": [
+    {
+     "id": "SEG01-SH01",
+     "start": 0.0,
+     "end": 10.0,
+     "music_event": "TODO 音乐事件：第几小节第几拍、哪个重音",
+     "motion_refs": ["M01"],
+     "motion_detail": "TODO 动作链执行细节：编号 + 本镜内逐拍的可见结果",
+     "shot_id": "SHOT-FULL-BODY",
+     "size": "full",
+     "subject": "TODO 画面主体",
+     "visual_goal": "TODO 视觉目标：这个镜头让观众看到什么",
+     "camera": {
+      "viewpoint": "I.12",
+      "movement": null,
+      "position": "TODO 机位的物理位置与高度（一台真实的摄影机在哪）",
+      "geometry": "TODO 距离 / 光轴 / 空间关系，以及由此自然产生的画面",
+      "path": "TODO 运镜的物理路径；固定机位写明全程不动",
+      "end_position": "TODO 画面终点",
+      "focus_change": null,
+      "locks": ["I.0"]
+     },
+     "transition_in": null,
+     "transition_note": null,
+     "start_state": "TODO 起幅人物状态（与首个动作的入态逐字一致）",
+     "end_state": "TODO 结束瞬间的人物状态",
+     "handoff_point": "TODO 下一镜交接点：下一镜从什么动作 / 视线 / 身体方向接"
+    }
+   ]
+  }
+ ]
+}
