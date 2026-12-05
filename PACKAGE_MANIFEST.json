@@ -3,15 +3,15 @@
   "version": "Rev0.4-p0.3",
   "created": "2026-12-05 00:57:08",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
-  "file_count": 260,
+  "file_count": 261,
   "files": [
     {
       "path": ".gitignore",
-      "bytes": 863
+      "bytes": 1242
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 17769
+      "bytes": 17984
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -31,7 +31,7 @@
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 11144
+      "bytes": 11564
     },
     {
       "path": "GALGAME_MODE.md",
@@ -47,7 +47,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 23740
+      "bytes": 24035
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -67,11 +67,11 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 15763
+      "bytes": 16114
     },
     {
       "path": "TROUBLESHOOTING.md",
-      "bytes": 11252
+      "bytes": 12748
     },
     {
       "path": "USAGE.md",
@@ -351,7 +351,7 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 4681
+      "bytes": 6524
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -375,7 +375,7 @@
     },
     {
       "path": "references/drama-scorecard.md",
-      "bytes": 8145
+      "bytes": 8711
     },
     {
       "path": "references/film-type-state-machine.md",
@@ -515,11 +515,11 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 15055
+      "bytes": 16552
     },
     {
       "path": "skills/drama-director/references/decision-cards.md",
-      "bytes": 20097
+      "bytes": 22667
     },
     {
       "path": "skills/drama-director/references/rule-index.json",
@@ -527,7 +527,7 @@
     },
     {
       "path": "skills/drama-director/references/script-craft.md",
-      "bytes": 8302
+      "bytes": 8544
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -547,7 +547,7 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 12780
+      "bytes": 13442
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -559,7 +559,7 @@
     },
     {
       "path": "skills/novel-to-assets/SKILL.md",
-      "bytes": 5320
+      "bytes": 5601
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
@@ -687,7 +687,7 @@
     },
     {
       "path": "tests/test_drama_director.py",
-      "bytes": 14133
+      "bytes": 16407
     },
     {
       "path": "tests/test_galgame_assets.py",
@@ -712,6 +712,10 @@
     {
       "path": "tests/test_validate_prompts_audio.py",
       "bytes": 3612
+    },
+    {
+      "path": "tests/test_validate_prompts_dance_gate.py",
+      "bytes": 2225
     },
     {
       "path": "tools/analyze_workflow.py",
@@ -1035,11 +1039,11 @@
     },
     {
       "path": "tools/validate_drama_plan.py",
-      "bytes": 42579
+      "bytes": 46075
     },
     {
       "path": "tools/validate_prompts.py",
-      "bytes": 8220
+      "bytes": 10156
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
