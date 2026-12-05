@@ -20,6 +20,7 @@ def load_converter(path: Path, extra_names: set[str]) -> dict:
     """Execute only converter functions/constants from a file in a sandbox."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     wanted = ("SKIP_TYPES", "OUTPUT_CLASSES", "WIDGET_TYPES", "_scope_warns",
+              "UI_ONLY_WIDGETS", "_is_ui_only_widget", "_restore_named_widgets",
               "is_ui_format", "_Scope", "_norm_links", "_build_scope",
               "_resolve", "ui_to_api") + tuple(sorted(extra_names))
     nodes = []
@@ -89,6 +90,43 @@ def main() -> int:
                 fails.append(f"{label}: missing [VIRTUAL NODE] warning")
         except Exception as ex:
             fails.append(f"{label}: virtual-node case raised {ex}")
+
+    # 4) pure-widget node (no inputs entries) must get widgets_values_named restored
+    #    in both implementations; UI-only widgets (divider/buttons) must stay out.
+    named_doc = {
+        "nodes": [
+            {"id": 1, "type": "CLIPLoader", "mode": 0,
+             "widgets_values": ["a.safetensors", "default"],
+             "widgets_values_named": {"clip_name": "a.safetensors", "type": "default",
+                                      "device": "default"},
+             "inputs": [],
+             "outputs": [{"name": "CLIP", "links": [10]}]},
+            {"id": 2, "type": "SaveImage", "mode": 0,
+             "inputs": [{"name": "clip", "link": 10, "type": "CLIP"},
+                        {"name": "model", "link": 11, "type": "MODEL"}],
+             "outputs": []},
+            {"id": 3, "type": "Power Lora Loader (rgthree)", "mode": 0,
+             "widgets_values_named": {"divider": {}, "lora_1": {"on": True, "lora": "x.safetensors",
+                                                               "strength": 0.7},
+                                      "➕ Add Lora": ""},
+             "inputs": [],
+             "outputs": [{"name": "MODEL", "links": [11]}]},
+        ],
+        "links": [[10, 1, 0, 2, 0, "CLIP"], [11, 3, 0, 2, 1, "MODEL"]],
+    }
+    for label, ns in (("runner", runner), ("tool", tool)):
+        try:
+            api, _ = ns["ui_to_api"](named_doc)
+            ins = api.get("1", {}).get("inputs", {})
+            if ins.get("clip_name") != "a.safetensors":
+                fails.append(f"{label}: widgets_values_named not restored: {ins}")
+            l3 = api.get("3", {}).get("inputs", {})
+            if l3.get("lora_1") != {"on": True, "lora": "x.safetensors", "strength": 0.7}:
+                fails.append(f"{label}: lora_1 not restored: {l3}")
+            if any(k in l3 for k in ("divider", "➕ Add Lora")):
+                fails.append(f"{label}: UI-only widgets leaked into API: {l3}")
+        except Exception as ex:
+            fails.append(f"{label}: named-widget case raised {ex}")
 
     if fails:
         print("TEST FAILED")
