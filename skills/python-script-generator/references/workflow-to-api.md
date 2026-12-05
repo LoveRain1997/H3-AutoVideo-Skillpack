@@ -57,7 +57,7 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 
 ## 随包默认工作流是可操作底料（2026-12-05 用户明确）
 
-`templates/minimax-h3-default-workflow/工作流-ui.json` 不是只读样例——AI **可以直接在它上面无头操作**，产出任务所需的 API 变体，**不要**让用户回 ComfyUI 手改后重新导出：
+两条路线的底料都可无头派生：**舞蹈** `templates/dance-default-workflow/工作流-ui.json`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`）、**短剧** `templates/drama-default-workflow/工作流-ui.json`（UNET `Cobijada_H3_Hybrid...`）。下面以短剧底料为例，它——AI **可以直接在它上面无头操作**，产出任务所需的 API 变体，**不要**让用户回 ComfyUI 手改后重新导出：
 
 | 需求 | 操作 | 工具 |
 |---|---|---|

@@ -2,7 +2,7 @@
 
 > 适用：完全没接触过 ComfyUI 的新手。跟着做一遍就能跑通本包自带的默认工作流。
 > **触发时机**：AI 检测到本机没有 ComfyUI、没有必需插件/模型，或用户说"我不会装/第一次用"时，必须主动引用本文件，按步骤引导，不要只丢一句"请自行安装"。
-> 随包默认工作流：`templates/minimax-h3-default-workflow/`（界面版 `工作流-ui.json` + API 版 `工作流-api.json`，已验证含 Ref2VA 与 VHS_VideoCombine 输出）。
+> 随包默认工作流（按路线分）：**舞蹈** `templates/dance-default-workflow/`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`，20GB）；**短剧** `templates/drama-default-workflow/`（UNET `Cobijada_H3_Hybrid...`）。两者均含 Ref2VA + VHS_VideoCombine，界面版+API版齐全。
 
 ---
 
@@ -99,7 +99,7 @@ hf download Comfy-Org/MiniMax-H3 vae/minimax_h3_video_vae_fp16.safetensors vae/m
 
 **本包不执行界面格式工作流，必须用 API 格式**。两种办法：
 
-1. **直接用随包默认工作流**：把 `templates/minimax-h3-default-workflow/工作流-api.json` 复制到你的任务目录，改名 `workflow.api.json`。它已配好模型/插件/Ref2VA，可直接 `--check`；需要续接链、更多图片槽或开关 LoRA 时，**AI 可以直接从界面版底料派生**（见 `skills/python-script-generator/references/workflow-to-api.md` 末节），无需手动重新导出。
+1. **直接用随包默认工作流**：把 `templates/drama-default-workflow/工作流-api.json` 复制到你的任务目录，改名 `workflow.api.json`。它已配好模型/插件/Ref2VA，可直接 `--check`；需要续接链、更多图片槽或开关 LoRA 时，**AI 可以直接从界面版底料派生**（见 `skills/python-script-generator/references/workflow-to-api.md` 末节），无需手动重新导出。
 2. **导出你自己的**：在 ComfyUI 里调好工作流 → 菜单 **Workflow → Export (API)** → 保存为 `xxx.api.json`。
    - ⚠️ **不要点普通的 "Export"**（那是界面格式，顶层是 `nodes`/`links` 数组，Runner 不能直接执行）
    - API 格式顶层是节点字典 `{"1":{"class_type":...}}`

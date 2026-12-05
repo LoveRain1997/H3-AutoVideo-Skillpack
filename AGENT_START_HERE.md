@@ -12,7 +12,7 @@
 >
 > **排障手册（遇错先读）**：`TROUBLESHOOTING.md` 收录所有真实踩坑（HTTP 400 模型列表空、GBK 崩溃、PS 格式符、状态机卡死、目录硬编码等），按"现象/根因/对策"查，禁止翻历史会话找命令。**命令本身没跑起来**（工具报沙箱或文件权限错误、不是脚本报错）属于环境问题：走 `diagnose-windows-sandbox-acl` 修复后重跑原命令，不允许因此跳过校验继续（教训：校验被沙箱挡住后跳过，那一轮产物实际未校验）。
 >
-> **新手安装引导（环境缺失时强制触发）**：用户是第一次用、说"不懂怎么装"、或本机找不到 ComfyUI / 缺 H3 插件 / 缺模型时，**必须读 `COMFYUI_SETUP_GUIDE.md` 并按步骤引导**——里面有从零安装、6 个插件、6 个模型（含准确下载地址）与工作流导出的完整流程，随包还有默认工作流 `templates/minimax-h3-default-workflow/`。禁止只说"请自行安装"或丢一个 GitHub 首页。首次介绍本 skill 给新用户时，主动提一句这份教程的存在。
+> **新手安装引导（环境缺失时强制触发）**：用户是第一次用、说"不懂怎么装"、或本机找不到 ComfyUI / 缺 H3 插件 / 缺模型时，**必须读 `COMFYUI_SETUP_GUIDE.md` 并按步骤引导**——里面有从零安装、4 个第三方插件、7 个模型（含准确下载地址）与工作流导出的完整流程。随包默认工作流按路线分：**舞蹈** `templates/dance-default-workflow/`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`）、**短剧** `templates/drama-default-workflow/`（UNET `Cobijada_H3_Hybrid...`）。禁止只说"请自行安装"或丢一个 GitHub 首页。首次介绍本 skill 给新用户时，主动提一句这份教程的存在。
 >
 > **用户输入分类（给路径或粘贴内容时）**：用户给本地路径或直接粘贴内容（提示词写法/触发词/规则/报错）时，按 `PRIVATE_LAYER.md §6` 先分类——**只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill**（走既有确认门）。拿不准就问一句"只给你自己用还是写进 skill"，默认按本地私有处理；一次输入含两类就拆开分别确认。
 >
@@ -82,6 +82,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 | 阶段 | 必读文件 | 必交产物（写入 `task/director_plan.json`） |
 |---|---|---|
+| SD0.5 剧本节奏与画面感 | 剧本或字幕（已有则先跑 `tools/analyze_script_rhythm.py`）；`skills/drama-director/references/script-craft.md` | 无对白段里的可见事件、台词一句一事、地点时间交给画面 |
 | SD1 戏剧节拍分析 | 剧情节段（novel-to-assets） | 每场戏的事件 / 冲突 / 各方目标 / 情绪转折 / 信息揭示 / 权力变化 |
 | SD2 空间与人物调度 | `skills/drama-director/references/decision-cards.md` DC-03～DC-07 | 空间图、初始站位、视线、轴线、每一步移动的含义、前景与道具 |
 | SD3 导演语法选择 | `references/film-type-state-machine.md`、决策卡 DC-01 | 片型（一镜到底 / 静与爆 / 快剪 / 对话戏）+ 理由 + 被否方案 |
@@ -89,7 +90,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 | SD5 时间预算与分段 | `config/shortdrama-defaults.json` 的 `director` 块 | 容量五项、Job 表、交接状态 |
 | SD6 执行与连续性检查 | `skills/h3-multimodal-prompt/SKILL.md` §9 | 导演评审 10 项全过，`python tools/validate_drama_plan.py check task/director_plan.json --project project.json` 通过 |
 
-导演规则的读法（有界阅读，不灌提示词）：必读 22 张决策卡 → 由 SD1 得出 1–3 个导演意图 → 只读总纲对应分组的行段（`python tools/validate_drama_plan.py find <关键词>` 可检索）→ 每场选用不超过 6 条并记下 `rule_id`。`DR-*` 是本包的索引别名，不是原研究编号。
+导演规则的读法（有界阅读，不灌提示词）：必读 24 张决策卡 → 由 SD1 得出 1–3 个导演意图 → 只读总纲对应分组的行段（`python tools/validate_drama_plan.py find <关键词>` 可检索）→ 每场选用不超过 6 条并记下 `rule_id`。`DR-*` 是本包的索引别名，不是原研究编号。
 
 **禁止**：没有 `task/director_plan.json` 就写短剧最终提示词；一个 Job 里写 `[Shot 2+]`；把推、环绕、横移、低角度、后拉堆在同一个 Job；把「电影感」「专业运镜」当要求写进提示词；把规则原文或 `DR-*` 编号写进 H3 正文。
 
