@@ -38,9 +38,8 @@ HARD_BANS = [
         r"(?:CAMERA|SHOT|gimbal|dolly|slider|truck|orbit|pedestal)[^\n]{0,120}?\b(?:45|90|180)\s*(?:-|\s)?degrees?\b|"
         r"\b(?:45|90|180)\s*(?:-|\s)?degrees?\b[^\n]{0,60}?(?:camera|shot|lens|orbit)",
         re.I),
-     "NO DEGREE LAW applies to CAMERA geometry only; body angles from the motion library "
-     "(e.g. 'twisting her torso 45 degrees', 'kicks one leg to 120 degrees') are legitimate "
-     "body mechanics and must NOT be banned"),
+     "describe camera geometry in spatial words; body angles from the motion library "
+     "(e.g. 'twisting her torso 45 degrees') belong to body mechanics"),
     ("VIDEO1-LEAK", re.compile(r"<Video\s*1>", re.I),
      "stale <Video 1> tag from an obsolete template"),
     ("LIGHT-BURST", re.compile(r"burst of scattered light|scattered light", re.I),
@@ -64,9 +63,9 @@ HANDOFF_PAT = re.compile(r"\b(?:CONTINUOUS\s+HANDOFF|VISUAL\s+RE-ANCHOR)\b", re.
 
 
 def _entry_state_gate(data: dict) -> list[str]:
-    """A segment with video_ref (guide-frame continuation) must inherit its previous
-    visible out-state. A REFERENCE RESET prompt fights the workflow's pixel guide frames
-    and produces disconnected segments (user rule 2026-12-06)."""
+    """Check that each segment's declared entry mode matches its workflow capability
+    (video_ref = native guide-frame chain) and that the entry is stated at the top
+    of detailed_description. See h3-multimodal-prompt §6.1 for the rule."""
     errs: list[str] = []
     for sc in data.get("scenes") or []:
         sid = sc.get("id", "?")

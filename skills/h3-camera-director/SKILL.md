@@ -100,18 +100,17 @@ The source camera library contains a practical lexicon including:
 
 Each move needs a physical start, path, trigger and end. Do not paste the word alone and expect H3 to infer a camera trajectory.
 
-## 6. Camera block — 5 mandatory parts, 8-element full expansion
+## 6. Camera block
 
-These are NOT two competing standards. The **five-part block is the mandatory minimum**; the eight-element viewpoint map (`references/physical-camera-and-movement.md`) is the **full expansion** of part 1–2 plus supporting detail — use it for complex/imagined placements, not as a second checklist.
+Every camera move is described in five parts, in order:
 
-Every non-static move must state:
-1. CAMERA POSITION (support + relative placement)
-2. CAMERA GEOMETRY (height, distance, side, target/axis — in words, never numbers)
-3. CAMERA MOVEMENT (physical path, type, amplitude and speed if meaningful)
-4. MOVEMENT TRIGGER (the dancer's action/onset/timecode)
-5. END CAMERA POSITION and final framing
+1. CAMERA POSITION — support method and placement relative to the performer; expand into the full viewpoint map in `references/physical-camera-and-movement.md` when the placement is unusual or imagined (optical axis, visible perspective, foreground result). The support device itself is never in frame.
+2. CAMERA GEOMETRY — height, distance, side and target as spatial relations in words.
+3. CAMERA MOVEMENT — physical path, type, amplitude and, when meaningful, speed.
+4. MOVEMENT TRIGGER — the dancer action or spatial reveal that starts the move.
+5. END CAMERA POSITION — where the camera settles and the final framing.
 
-Full expansion (add when placement is unusual or imagined): support method, optical axis/target, visible perspective/foreground result. The device itself is never in frame.
+A locked camera states parts 4–5 as `MOVEMENT: none` / `TRIGGER: none`.
 
 ## 7. Camera combinations
 

@@ -507,7 +507,7 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 4962
+      "bytes": 4617
     },
     {
       "path": "skills/dance-director/SKILL.md",
@@ -543,11 +543,11 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 7851
+      "bytes": 7748
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 16782
+      "bytes": 15735
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -599,7 +599,7 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 18988
+      "bytes": 18424
     },
     {
       "path": "skills/video-segment-planner/SKILL.md",
@@ -1043,7 +1043,7 @@
     },
     {
       "path": "tools/validate_prompts.py",
-      "bytes": 13813
+      "bytes": 13746
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
