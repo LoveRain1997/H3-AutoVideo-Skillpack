@@ -34,29 +34,45 @@ if (-not $outDir) { $outDir = Join-Path $root 'output' }
 Write-Host "input dir: $inDir"
 
 # ---- discover ComfyUI dir containing main.py (cf-server-bootstrap.md §3) ----
+# Standard order (shipped to other users; NEVER user/machine-specific paths):
+#   explicit env > ComfyUI Desktop config basePath > Desktop install dirs >
+#   generic drive-root conventions > bounded recursive scan > ask user.
 function Find-ComfyDir {
   $envDir = $env:COMFYUI_DIR
   if ($envDir -and (Test-Path (Join-Path $envDir 'main.py'))) { return $envDir }
-  # ordered candidates: explicit env > common install roots on every drive
+  # ComfyUI Desktop: install root recorded in %APPDATA%\ComfyUI\config.json (basePath)
+  $deskCfg = Join-Path $env:APPDATA 'ComfyUI\config.json'
+  if (Test-Path $deskCfg) {
+    try {
+      $bp = (Get-Content -Raw $deskCfg | ConvertFrom-Json).basePath
+      foreach ($p in @($bp, (Join-Path $bp 'ComfyUI'))) {
+        if ($p -and (Test-Path (Join-Path $p 'main.py'))) { return $p }
+      }
+    } catch { }
+  }
+  # Desktop build dirs (current + legacy location)
   $cands = @()
-  foreach ($drv in @('C','D','E','F')) {
-    $cands += @(
-      "${drv}:\ComfyUI", "${drv}:\ComfyUI_windows_portable", "${drv}:\ComfyUI_windows_portable_nvidia",
-      "${drv}:\ComfyExe\ComfyUI", "${drv}:\comfycache\ComfyUI\ComfyUI",
-      "${drv}:\Comfy-Desktop\ComfyUI-Shared", "${drv}:\Users\Administrator\Documents\ComfyUI"
-    )
-  }
-  foreach ($d in $cands) {
-    if (Test-Path (Join-Path $d 'main.py')) { return $d }
-  }
-  # fallback: recursive scan of likely roots only (PS 5.1 has no -Depth param)
-  foreach ($drv in @('C','D','E','F')) {
-    foreach ($scanRoot in @("${drv}:\comfycache", "${drv}:\Comfy-Desktop", "${drv}:\Users")) {
-      if (-not (Test-Path $scanRoot)) { continue }
-      $hit = Get-ChildItem -LiteralPath $scanRoot -Filter main.py -Recurse -File -ErrorAction SilentlyContinue |
-             Where-Object { $_.FullName -match 'ComfyUI' } | Select-Object -First 1
-      if ($hit) { return $hit.DirectoryName }
+  foreach ($base in @((Join-Path $env:LOCALAPPDATA 'Comfy-Desktop\ComfyUI-Installs'),
+                      (Join-Path $env:USERPROFILE 'ComfyUI-Installs'))) {
+    if (Test-Path $base) {
+      $cands += @(Get-ChildItem -LiteralPath $base -Directory -ErrorAction SilentlyContinue |
+                  ForEach-Object { Join-Path $_.FullName 'ComfyUI' })
     }
+  }
+  # generic conventions on every drive (no usernames, no machine-specific names)
+  foreach ($drv in @('C','D','E','F','G')) {
+    $cands += @("${drv}:\ComfyUI", "${drv}:\ComfyUI_windows_portable", "${drv}:\ComfyUI_windows_portable_nvidia")
+  }
+  $cands += @(Join-Path $env:USERPROFILE 'ComfyUI')
+  foreach ($d in $cands) {
+    if ($d -and (Test-Path (Join-Path $d 'main.py'))) { return $d }
+  }
+  # fallback: bounded recursive scan (PS 5.1 has no -Depth param)
+  foreach ($scanRoot in @((Join-Path $env:LOCALAPPDATA 'Comfy-Desktop'), $env:USERPROFILE)) {
+    if (-not $scanRoot -or -not (Test-Path $scanRoot)) { continue }
+    $hit = Get-ChildItem -LiteralPath $scanRoot -Filter main.py -Recurse -File -ErrorAction SilentlyContinue |
+           Where-Object { $_.FullName -match 'ComfyUI' } | Select-Object -First 1
+    if ($hit) { return $hit.DirectoryName }
   }
   return $null
 }
