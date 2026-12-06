@@ -1,0 +1,26 @@
+{
+  "1": {
+    "class_type": "TelaImage",
+    "inputs": {
+      "checkpoint": "minimax-h3-ref2va-nvfp4.safetensors",
+      "quant": "dit=nvfp4a8,vae-video-dec=int8",
+      "lora": ["pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch"],
+      "spark": "on",
+      "sampler": "lcm",
+      "cfg": 1.0,
+      "shift": "12/3",
+      "audio": "none",
+      "image_vae": "auto",
+      "frames": 1,
+      "prompt": "",
+      "prompt_neg": "",
+      "seed": 0,
+      "width": 832,
+      "height": 1216,
+      "ref_image_0": "",
+      "ref_image_1": "",
+      "ref_image_2": "",
+      "ref_image_3": ""
+    }
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "_note": "舞蹈示例 · Tela 引擎。段规则、素材与 build-config.dance.example.json 相同，只有引擎不同：工作流是包内的 Tela 单节点参数模板（source 用 skillpack:// 直接引用，配置里不带任何机器路径，改参数用 set_inputs）；续接由 ComfyUI 的 AddGuide 引导链换成「上一段末帧作为最后一张参考图」，提示词里用 <Picture N> 指它（N = 角色参考图数 + 1）。模板里的 checkpoint / 量化 / LoRA / 采样配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。换任务时改 when 里的段 id、参考图文件名、capabilities；execution_policy 的 tela_bin、tela_models 按 tools/tela_env.py check 的输出填写。",
+  "schema": "build-config/v1",
+  "mode": "dance",
+  "engine": "tela",
+  "server": "http://127.0.0.1:8765",
+  "workflows": [
+    {
+      "file": "workflow_first.api.json",
+      "source": "skillpack://templates/tela/tela-video-ref2va.json",
+      "aliases": [
+        "workflow.api.json"
+      ],
+      "expect_output": "1"
+    }
+  ],
+  "copy": [
+    {
+      "from": "task/*.mp3",
+      "to": "segments/audio"
+    }
+  ],
+  "video_workflow": "workflow_first.api.json",
+  "video_map": {
+    "prompt": {"node": "1", "field": "prompt", "source": "prompt"},
+    "seed": {"node": "1", "field": "seed", "source": "seed"},
+    "seconds": {"node": "1", "field": "frames", "source": "seconds", "transform": "seconds_to_frames_17k5"},
+    "width": {"node": "1", "field": "width"},
+    "height": {"node": "1", "field": "height"},
+    "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
+    "audio_input": {"node": "1", "field": "ref_audio_0", "source": "audio"},
+    "video_output": {"node": "1"}
+  },
+  "defaults": {"fps": 24},
+  "output": {
+    "profile": "portrait",
+    "aspect_ratio": "9:16",
+    "megapixels": 0.8,
+    "fps": 24,
+    "align": 32,
+    "quality_profile": "standard",
+    "sources": {
+      "aspect_ratio": "user",
+      "megapixels": "workflow_default",
+      "fps": "workflow_fixed",
+      "align": "package_default"
+    }
+  },
+  "features": {
+    "music_sync": true,
+    "dance_choreography": true,
+    "dialogue_lipsync": false
+  },
+  "capabilities": {
+    "image_slots": 8,
+    "audio_input": "supported",
+    "aspect_ratio": {
+      "status": "adjustable",
+      "values": ["9:16", "16:9", "1:1"]
+    },
+    "megapixels": {
+      "status": "adjustable",
+      "range": {"min": 0.1, "max": 1.0, "step": 0.01}
+    },
+    "fps": {
+      "status": "fixed",
+      "values": [24]
+    },
+    "duration": {
+      "status": "adjustable",
+      "max_seconds": 15
+    },
+    "subtitles": "unsupported",
+    "dialogue_audio": "supported"
+  },
+  "user_options": {
+    "release_profile": "portrait",
+    "quality_profile": "standard",
+    "duration_target": "整首，11 段",
+    "dialogue_policy": "keep_original",
+    "lipsync_policy": "none",
+    "continuation": "Tela：上一段末帧作为最后一张参考图续接，每 3 段一组、组间重置",
+    "confirmed": false
+  },
+  "assets": [],
+  "max_segment_seconds": 15,
+  "scenes": {
+    "from": "cuts_manifest",
+    "file": "task/cuts_manifest.json",
+    "derive": {
+      "audio_file": "segments/audio/{basename:file}"
+    },
+    "defaults": {
+      "lyrics_reviewed": true
+    },
+    "seed_sequence": {
+      "start": 336,
+      "step": 1
+    },
+    "when": [
+      {
+        "field": "outfit",
+        "equals": "coated",
+        "set": {
+          "ref_files": [
+            "reference/璃月夜色中的双姝 cosplay.png",
+            "reference/璃月夜色中的双姝 cosplay.png",
+            "reference/璃月夜色中的双姝 cosplay.png"
+          ]
+        }
+      },
+      {
+        "field": "outfit",
+        "not_equals": "coated",
+        "set": {
+          "ref_files": [
+            "reference/璃月夜色中的双姝 cosplay.png",
+            "reference/薰衣草卧室里的双马尾少女4.png",
+            "reference/甘雨主题的梦幻卧室写真3.png"
+          ]
+        }
+      },
+      {
+        "id_in": ["S02", "S03", "S06", "S07", "S10", "S11"],
+        "set": {
+          "video_map": {
+            "prompt": {"node": "1", "field": "prompt", "source": "prompt"},
+            "seed": {"node": "1", "field": "seed", "source": "seed"},
+            "seconds": {"node": "1", "field": "frames", "source": "seconds", "transform": "seconds_to_frames_17k5"},
+            "width": {"node": "1", "field": "width"},
+            "height": {"node": "1", "field": "height"},
+            "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
+            "audio_input": {"node": "1", "field": "ref_audio_0", "source": "audio"},
+            "video_output": {"node": "1"},
+            "video_input": {"node": "1", "field": "chain_last_frame", "source": "source_video"}
+          },
+          "video_ref": "segments/{prev_id}.mp4"
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "s11_preview",
+      "only": ["S11"]
+    }
+  ],
+  "execution_policy": {
+    "interactive_fallback": false,
+    "tela_transport": "server",
+    "tela_bin": "",
+    "tela_models": "",
+    "tela_workdir": "",
+    "note": "tela_bin / tela_models 填 tools/tela_env.py check 的输出（本机路径只存在于任务目录，不进 skill 仓库；留空则读 TELA_BIN / TELA_MODELS 环境变量与 PATH）。server 通道由任务目录的一键启动代为拉起 tela serve；不想跑常驻服务就写 tela_transport=cli"
+  }
+}

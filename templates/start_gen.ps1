@@ -1,6 +1,9 @@
-# One-click launcher: ComfyUI server + runner bound to THIS console window.
-# Pure SERVER mode: main.py --disable-auto-launch --port 8188 (no UI).
-# ComfyUI dir / python exe / model paths are DISCOVERED, never hardcoded.
+# One-click launcher: engine server + runner bound to THIS console window.
+# Engine comes from project.json (or the --config file / --engine argument):
+#   comfyui (default) -> pure SERVER mode: main.py --disable-auto-launch --port 8188 (no UI)
+#   tela              -> tela serve on the address the Runner would use (or no server when tela_transport = cli)
+# The launcher always starts its OWN server (never reuses one found online): server lifetime is bound to this window.
+# ComfyUI dir / python exe / model paths / tela binary are DISCOVERED, never hardcoded.
 # Close window / Ctrl+C = stop both server and runner.
 # Extra arguments are passed through to run_all.py, e.g.
 #   powershell -File start_gen.ps1 --config project_s01_preview.json
@@ -32,6 +35,84 @@ if (Test-Path $policyPath) {
 if (-not $inDir)  { $inDir  = Join-Path $root 'input' }
 if (-not $outDir) { $outDir = Join-Path $root 'output' }
 Write-Host "input dir: $inDir"
+
+# ---- engine: comfyui (default) or tela; read from the config file the runner will use ----
+$cfgFile = 'project.json'
+$engine = ''
+for ($i = 0; $i -lt $args.Count; $i++) {
+  if ($args[$i] -eq '--config' -and $i + 1 -lt $args.Count) { $cfgFile = $args[$i + 1] }
+  if ($args[$i] -like '--config=*') { $cfgFile = $args[$i].Substring(9) }
+  if ($args[$i] -eq '--engine' -and $i + 1 -lt $args.Count) { $engine = $args[$i + 1] }
+  if ($args[$i] -like '--engine=*') { $engine = $args[$i].Substring(9) }
+}
+$proj = $null
+$cfgPath = Join-Path $root $cfgFile
+if (Test-Path $cfgPath) { try { $proj = Get-Content -Raw $cfgPath | ConvertFrom-Json } catch { } }
+if (-not $engine -and $proj) { $engine = $proj.engine }
+if (-not $engine) { $engine = 'comfyui' }
+
+if ($engine -eq 'tela') {
+  # ---- Tela engine: no ComfyUI needed. tela_bin: policy > TELA_BIN > PATH ----
+  $transport = 'server'
+  $autostart = $true
+  $telaBin   = $env:TELA_BIN
+  if ($policy) {
+    if ($policy.tela_transport) { $transport = $policy.tela_transport }
+    if ($policy.tela_bin)        { $telaBin   = $policy.tela_bin }
+    if ($policy.tela_autostart -eq $false) { $autostart = $false }   # user runs / reaches tela serve elsewhere
+  }
+  if (-not $telaBin) { $telaBin = (Get-Command tela -ErrorAction SilentlyContinue).Source }
+  if (-not $telaBin) {
+    Write-Host 'tela not found. Set TELA_BIN env var or execution-policy.json tela_bin (see TELA_SETUP_GUIDE.md).'
+    exit 1
+  }
+  $serverProc = $null
+  if ($transport -ne 'cli') {
+    # Same address order the Runner applies on its own:
+    # TELA_BASE_URL > project.json.server > execution-policy.json > default
+    $base    = 'http://127.0.0.1:8765'
+    if ($policy -and $policy.base_url) { $base = $policy.base_url }
+    if ($proj -and $proj.server)       { $base = $proj.server }
+    if ($env:TELA_BASE_URL)            { $base = $env:TELA_BASE_URL }
+    $telaLog = Join-Path $root 'tela-server.log'
+    $serveArgs = ''
+    if ($policy -and $policy.tela_serve_args) { $serveArgs = $policy.tela_serve_args }
+    if ($policy -and $policy.tela_models)     { $serveArgs = "$serveArgs --models `"$($policy.tela_models)`"" }
+    if ($autostart) {
+      # pure server mode: no terminal HUD, log to the task directory.
+      # cmd /s with the whole command wrapped in one extra quote pair: without it cmd strips the first
+      # and last quote of a command that starts with a quote, and the log redirection target breaks.
+      $cmd = "/s /c `"`"$telaBin`" serve --listen $($base -replace '^https?://', '') $serveArgs > `"$telaLog`" 2>&1`""
+      $serverProc = Start-Process -FilePath 'cmd.exe' -ArgumentList $cmd -NoNewWindow -PassThru
+      Write-Host "tela serve pid=$($serverProc.Id)"
+    }
+    $ready = $false
+    for ($i = 1; $i -le 60; $i++) {
+      if ($serverProc -and $serverProc.HasExited) { break }
+      try {
+        Invoke-WebRequest -Uri "$base/health" -UseBasicParsing -TimeoutSec 3 | Out-Null
+        $ready = $true
+        Write-Host "SERVER READY after ~$($i * 2)s"
+        break
+      } catch { Start-Sleep -Seconds 2 }
+    }
+    if (-not $ready) {
+      Write-Host 'SERVER FAILED. Check tela-server.log (another tela serve holding the port? close it, or set tela_autostart false to connect only)'
+      if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
+      exit 1
+    }
+    & python run_all.py --base-url $base @args
+  } else {
+    Write-Host 'tela transport: cli (no server process)'
+    & python run_all.py @args
+  }
+  $rc = $LASTEXITCODE
+  Write-Host "runner exit=$rc"
+  if ($serverProc -and -not $serverProc.HasExited) {
+    cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null
+  }
+  exit $rc
+}
 
 # ---- discover ComfyUI dir containing main.py (cf-server-bootstrap.md §3) ----
 # Standard order (shipped to other users; NEVER user/machine-specific paths):

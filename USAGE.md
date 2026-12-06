@@ -10,12 +10,14 @@
 
 | 角色 | 负责什么 |
 |---|---|
-| **你** | 提供素材（图片、音乐、歌词）和你自己导出的两份 ComfyUI API 工作流 |
+| **你** | 提供素材（图片、音乐、歌词）；用 ComfyUI 时还要提供你自己导出的两份 API 工作流（用 Tela 时不需要工作流） |
 | **AI**（本包的 skills） | 判断意图、分析素材、设计分段、写提示词、写出 `project.json` 里的节点映射 |
-| **Runner**（`run_all.py`） | 自动建环境、找到 ComfyUI、提交任务、等结果、下载产物、合成视频 |
-| **ComfyUI** | 唯一执行者，真正跑模型出图/出视频 |
+| **Runner**（`run_all.py`） | 自动建环境、找到引擎服务、提交任务、等结果、下载产物、合成视频 |
+| **ComfyUI** 或 **Tela** | 执行者，真正跑模型出图/出视频（二选一，见 1.5） |
 
 所以流程是：**素材 + 工作流 → AI 生成配置 → 你跑一个脚本 → 拿到视频**。
+
+> 本教程的 1–9 节主线是 ComfyUI 路线。视频也可以改用 **Tela 引擎**（不需要工作流）：看 1.5 与 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md)，后面的建目录、生成配置、校验、运行、续跑步骤都一样。
 
 ---
 
@@ -69,6 +71,16 @@ ffmpeg -version
 ```
 
 远端 ComfyUI 没有共享目录时，Runner 会明确报错——这是设计上的诚实边界，不会假装成功。
+
+### 1.5 改用 Tela 引擎（可选）
+
+Tela 是 MiniMax-H3 的另一个执行引擎：一个可执行文件加量化权重，不经过 ComfyUI，**你不需要准备任何工作流**。适合不想搭工作流、或想用它的量化权重的人。只覆盖舞蹈 / 短剧 / 动作迁移三条视频路线；生图仍走 ComfyUI。
+
+1. **装引擎、下权重**：按 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) 操作。让 AI 代劳时，它先跑只读探针列出缺什么，**你同意后才开始下载**（RTX 50 系用 NVFP4 权重，其余显卡用 INT4）。
+2. **确认环境**：`python tools/tela_env.py check` 退出码为 0（在 Skillpack 仓库根目录运行）。
+3. **任务里怎么配**：构建配置写 `"engine": "tela"`，工作流用 `skillpack://templates/tela/…` 引用包内模板，把探针打印的 `tela_bin` / `tela_models` 填进 `execution_policy`。三份现成示例：`examples/build-config.tela-{dance,drama,motion-transfer}.example.json`。规则见 [tela-engine.md](skills/python-script-generator/references/tela-engine.md)。
+4. **启动方式不变**：双击任务目录的 `一键启动.bat`。启动器会自动拉起 `tela serve`、等它就绪、跑 Runner、结束时收掉；日志在 `tela-server.log`。
+5. **不需要 1.4 的音频目录配置**，也不需要任务里的 `extra_model_paths.yaml`：Tela 直接读你给路径的文件。
 
 ---
 
@@ -352,9 +364,18 @@ python run_all.py --retry-failed
 
 # 用别的项目配置
 python run_all.py --config project-drama.json
+
+# 只跑某几段
+python run_all.py --segments S01,S05
+
+# 每 3 段释放显存休息 10 分钟
+python run_all.py --rest-every 3 --rest-minutes 10
+
+# 全部目标段完成且合并产物就绪后关机（缺省关）
+python run_all.py --shutdown
 ```
 
-`--only-assets` 与 `--only-videos` 不能同时给。
+`--only-assets` 与 `--only-videos` 不能同时给。运行层参数（段范围 / 休息 / 关机 / 画幅 / 清晰度）的优先级是 **启动参数 > `project.json` 的 `runtime` 块 > 包默认值**；段范围只决定提交哪几段，不改段上的提示词 / 参考图 / 音频 / 时长。
 
 ### 6.2 环境变量
 
@@ -362,7 +383,7 @@ python run_all.py --config project-drama.json
 COMFYUI_BASE_URL=http://127.0.0.1:8188 python run_all.py --no-interactive
 ```
 
-`COMFYUI_BASE_URL` 优先级低于 `--base-url`，高于配置文件；不可达时会继续尝试其他来源。
+`COMFYUI_BASE_URL` 优先级低于 `--base-url`，高于配置文件；不可达时会继续尝试其他来源。Tela 路线对应的环境变量是 `TELA_BASE_URL`（服务地址）、`TELA_BIN`（可执行文件）、`TELA_MODELS`（模型目录）；Tela 路线不做服务探测与交互询问，连不上直接报错。
 
 ---
 
@@ -442,6 +463,8 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 ## 10. 更多资料
 
 - [README.md](README.md) — 项目概览与命令速查
+- [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) — Tela 引擎：安装、权重与验证引导
+- [skills/python-script-generator/references/tela-engine.md](skills/python-script-generator/references/tela-engine.md) — Tela 路线的模板、映射与通道规则
 - [EXPECTED_OUTPUT.md](EXPECTED_OUTPUT.md) — 强制交付契约
 - [SKILL.md](SKILL.md) — AI 侧规则与意图路由
 - [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) — 用户输入向导

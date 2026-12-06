@@ -1,0 +1,245 @@
+# Tela 引擎：安装、权重与验证引导
+
+> 适用：决定用 **Tela 引擎**跑本包舞蹈 / 短剧 / 动作迁移三条视频路线的用户。
+> **触发时机**：任务选定执行引擎为 Tela 之后、写任何提示词之前；或用户说"tela 怎么装 / 第一次用 Tela"时。AI 必须按本文引导，不要只丢一句"请自行安装"。
+> 用 ComfyUI 的用户看 `COMFYUI_SETUP_GUIDE.md`，与本文无关。
+>
+> **来源约定**：标「官方」的内容取自 Tela 仓库 `sfumato-ai/tela` 的 `README.md` 与 `docs/cli.md`（v0.4.26）；标「本包做法」的是本包自己的规定。
+> Tela 的安装、用法与权重下载是本包里的**知识**，由 AI 按用户各自的环境来设置——本文不包含任何一台机器的路径，也不提供自动安装工具。
+
+## 0. Tela 是什么，本包怎么用它
+
+- Tela 是 Sfumato 为 MiniMax-H3 写的原生推理引擎：一个可执行文件，自带量化后的 DiT 权重加载、采样与视频编码。子命令只有四个（官方）：
+  `tela render`（一次性渲染）、`tela serve`（常驻 HTTP 服务）、`tela doctor`（环境体检）、`tela quantize`（自己做量化）。
+- 它**不经过 ComfyUI**：不需要 ComfyUI、不需要 Python 环境、不装插件；要的只是 NVIDIA 显卡驱动、`ffmpeg` 与 `ffprobe`。
+- 本包的用法（本包做法）：执行入口仍然只有 `runner/run_all.py` 一个。Tela 路线下 AI 不分析用户的工作流，改为选用包内的 Tela 模板
+  （`templates/tela/`），其余流程（段计划、提示词、参考图权责、构建配置、状态机、续跑、合成）与 ComfyUI 路线完全相同。细节见
+  `skills/python-script-generator/references/tela-engine.md`。
+- **不在 Tela 路线里的**：Galgame 生图与 `tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI。
+- Tela 自己不会下载任何模型；缺什么由 AI 列清单、经用户确认后手动下载（见第 9 节）。
+
+## 1. 先判断：这台机器该用哪套权重
+
+Tela 的 DiT 主干有权重方案两种，**按显卡架构选**（官方）：
+
+| 显卡 | 架构 | 可用方案 | 本包模板的缺省写法 |
+|---|---|---|---|
+| RTX 50 系、RTX PRO 6000、DGX Spark | `sm_120` / `sm_121`（Blackwell） | NVFP4 或 INT4 | NVFP4（`dit=nvfp4a8`） |
+| RTX 30 / 40 系 | `sm_86` / `sm_89` | 只有 INT4 | 需把模板改成 INT4（见 §6） |
+
+- NVFP4 与 `nvfp4a8` 量化**只能在 `sm_120` / `sm_121` 上跑**（官方）；在别的显卡上用会在渲染时被拒绝。
+- 官方说明 `tela doctor` 会给出 6–24 GB 显存的驻留方案；显存紧张时可用 `--vram-budget`（如 `6gb`）设上限。显存具体能跑多长、多大的段以 `tela doctor` 的报告和实测为准，本包不替它下结论。
+- 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来，本包探针会据此自动选方案。
+
+**本包三份模板各自要哪份权重**（清单的唯一事实来源：`templates/tela/profiles.json`）：
+
+| 模板 | 用途 | DiT 权重 | LoRA |
+|---|---|---|---|
+| `tela-video-ref2va.json` | 多参考图视频（Ref2VA）、动作引导、末帧续接、首帧图生视频 | `minimax-h3-{ref2va}-nvfp4`（INT4 方案为 `-int4`） | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
+| `tela-video-fl2va.json` | 首帧 / 首尾帧视频（FL2VA） | `minimax-h3-{fl2va}-nvfp4` | `minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors` |
+| `tela-image.json` | 静态图（`frames=1`，走 Ref2VA 权重） | `minimax-h3-{ref2va}-nvfp4` | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
+
+只跑舞蹈 / 短剧 / 动作迁移三条路线，**一份 Ref2VA 权重 + 基础组件 + 一个 LoRA** 就够；FL2VA 那份只在要用首尾帧模板时才下。
+
+## 2. 第 1 步：安装 tela
+
+**前提**（官方）：NVIDIA 驱动支持 CUDA 12.8+；`ffmpeg` 与 `ffprobe` 在 `PATH` 上。
+
+**方式 A：官方预编译包**（官方）——到 Tela 仓库的 GitHub Releases 下载 `tela-windows-x86_64.zip`（Windows）或 `tela-linux-x86_64.tar.gz`（Linux）。
+预编译包是覆盖 `sm_86`、`sm_89`、`sm_120` 的多架构 fatbin。解压后让 `tela` 能被找到：Linux 的做法是把包解到 `~/.local` 并把 `~/.local/bin` 加进 `PATH`；
+Windows 把 `tela.exe` 所在目录加进 `PATH`，或者直接把 `tela.exe` 的完整路径记下来交给本包（§6 的 `tela_bin`）。发行包内的目录结构以 Releases 页面为准。
+
+**方式 B：从源码编译**（官方；需要 CUDA Toolkit 12.8+、CMake 3.28+、Ninja，以及 Linux 上的 `g++-13` / `g++-15` 或 Windows 上的 MSVC 2022）：
+
+```bash
+git clone https://github.com/sfumato-ai/tela.git && cd tela
+cmake -S native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=native
+cmake --install build --prefix ~/.local
+tela doctor
+```
+
+Windows 要在「x64 Native Tools Command Prompt for VS 2022」里执行同样的命令。
+
+**本包怎么找可执行文件**（本包做法，固定顺序）：`execution-policy.json` 的 `tela_bin` → 环境变量 `TELA_BIN` → `PATH`。不需要修改任何脚本。
+
+## 3. 第 2 步：模型目录
+
+Tela 找模型目录的顺序（官方）：`--models <目录>` → `$TELA_MODELS` → `~/.tela/models` → `~/ComfyUI/models`。目录下固定四个子目录：
+
+```text
+<模型目录>/
+├── diffusion_models/     # DiT 主干权重（.safetensors）
+├── text_encoders/        # 文本 / 图像编码器
+├── vae/                  # 视频 VAE、音频 VAE、（可选）静态图 VAE
+└── loras/                # LoRA
+```
+
+- **新用户**：建 `%USERPROFILE%\.tela\models`（Windows）或 `~/.tela/models`（Linux / macOS），再建上面四个子目录。
+- **已有 ComfyUI 模型目录的用户**：Tela 只认 `diffusion_models/` 这一个子目录名，所以要让模型目录直接指向 ComfyUI 的 `models` 目录。官方做法是软链接（`ln -s ~/ComfyUI/models ~/.tela/models`）；
+  ComfyUI Desktop 的模型目录不在 `~/ComfyUI` 下时，设置 `TELA_MODELS` 或把目录写进本包的 `tela_models`（§6）即可，不必移动任何文件。
+  Windows 上也可以用目录联接（`mklink /J "%USERPROFILE%\.tela\models" "<ComfyUI 的 models 目录>"`，不需要管理员权限）——这一条是本包补充的做法，不是官方文档原文。
+- 两种引擎共用一个模型目录时，Tela 的权重清单接口会把目录里所有名字含 h3 / minimax 的文件都列出来，包括 ComfyUI 格式的那部分；本包 Runner 只核对模板点名的那一个文件，不受影响。
+- **路径尽量纯 ASCII**：Tela 在 Windows 上是窄字符入口，含中文的路径可能读不了（本包把送给 Tela 的输入文件先暂存到纯 ASCII 目录，但模型目录与可执行文件本身请尽量避开中文与空格）。
+
+## 4. 第 3 步：下载权重
+
+下载命令是官方原文，用 `huggingface-cli`（新版 huggingface_hub 里同一命令叫 `hf download`，参数相同）。Windows 用户可以在 Git Bash 里执行，或者按仓库页面逐个下载后按 §3 的目录放好。
+**下载之前必须经用户确认**（见第 9 节）；`tools/tela_env.py check` 的输出里每一项都带对应的下载命令，直接用它生成的清单，不要手抄。
+
+**基础组件**（必需；三份文件，官方未给体积，以仓库页面为准）：
+
+```bash
+export TELA_MODELS="${TELA_MODELS:-$HOME/.tela/models}"
+huggingface-cli download Comfy-Org/MiniMax-H3 \
+  text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors \
+  vae/minimax_h3_video_vae_int8_convrot.safetensors \
+  vae/minimax_h3_audio_vae_fp32.safetensors \
+  --local-dir "$TELA_MODELS"
+```
+
+**DiT 主干**——按 §1 选一套。注意官方把 DiT 放在仓库的 `dit/` 下，要先下到临时目录再移进 `diffusion_models/`：
+
+```bash
+# NVFP4（仅 Blackwell）。本包只需要 ref2va 这一份，约 12.83 GB；fl2va / image 各约 12.83 / 12.84 GB，按需再下
+huggingface-cli download sfumato-ai/MiniMax-H3-NVFP4 \
+  dit/minimax-h3-ref2va-nvfp4.safetensors \
+  --local-dir /tmp/h3-nvfp4
+mv /tmp/h3-nvfp4/dit/minimax-h3-*.safetensors "$TELA_MODELS/diffusion_models/"
+
+# INT4（通用）。同样只需要 ref2va 这一份，约 11.77 GB；fl2va / image 各约 11.78 / 11.79 GB
+huggingface-cli download sfumato-ai/MiniMax-H3-INT4 \
+  dit/minimax-h3-ref2va-int4.safetensors \
+  --local-dir /tmp/h3-dl
+mv /tmp/h3-dl/dit/minimax-h3-*.safetensors "$TELA_MODELS/diffusion_models/"
+```
+
+**LoRA**：
+
+```bash
+# FL2VA 8 步 turbo（只有用首尾帧模板才需要）；仓库内路径以 Comfy-Org/MiniMax-H3 页面为准
+huggingface-cli download Comfy-Org/MiniMax-H3 \
+  loras/minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors \
+  --local-dir "$TELA_MODELS"
+# Ref2VA 6 步蒸馏 LoRA：pika_h3_flex_ref2va_v1_bf16.safetensors，仓库 Pika-Labs/Pika-H3-Flex，放进 loras/
+```
+
+Tela 官方文档没有给出 Pika LoRA 的下载命令，只给出了仓库名 `Pika-Labs/Pika-H3-Flex` 与文件名 `pika_h3_flex_ref2va_v1_bf16.safetensors`；仓库内的路径以仓库页面为准。
+
+**可选**：2D 静态图 VAE（官方：`ostris_h3_image_vae_fp16.safetensors`，1.11 GB，静态图首选；没有则回退到官方的 `minimax_h3_image_vae_fp16.safetensors`，再回退到 3D 视频 VAE）。只出视频可以不下。
+
+```bash
+huggingface-cli download ostris/ostris_h3_image_vae \
+  ostris_h3_image_vae_fp16.safetensors \
+  --local-dir "$TELA_MODELS/vae"
+```
+
+**网络不通时**（本包补充，非 Tela 官方内容）：HuggingFace 可换镜像端点——命令前先 `set HF_ENDPOINT=https://hf-mirror.com`（Windows）或 `export HF_ENDPOINT=https://hf-mirror.com`；镜像上没有的仓库按用户所在网络环境另找来源，找不到就如实告诉用户，不要换成名字相近的别的权重。
+
+## 5. 第 4 步：验证
+
+先跑官方体检（官方：检查显卡、`sm_arch`、显存驻留方案、模型路径、缓存与 `ffmpeg`）：
+
+```bash
+tela doctor
+```
+
+再跑本包的只读探针（本包做法；**不下载、不安装、不改任何文件**）：
+
+```bash
+python tools/tela_env.py check                  # 按显卡自动选权重方案，核对视频主模板需要的那份权重
+python tools/tela_env.py check --profile int4   # 显卡不是 Blackwell 时
+python tools/tela_env.py check --template tela-video-fl2va.json --template tela-image.json   # 要用其它模板时逐个加上
+python tools/tela_env.py check --project <任务目录>/project.json                           # 构建之后：按实际用到的模板核对，最准
+```
+
+退出码：`0` 环境就绪；`1` 有缺失或不满足，逐条列出，每项附带下载命令与落位说明；`2` 探针自身跑不起来（找不到 tela、`doctor` 失败）。
+探针**不能**确认的事：LoRA 是否在 Tela 支持的格式内、显存是否够跑目标段长——这两项只有真跑一段才知道。
+
+## 6. 第 5 步：把结果写进构建配置
+
+探针通过后，把它打印的 `policy_hint` 写进 `task/build-config.json` 的 `execution_policy`（本包做法）：
+
+| 键 | 含义 | 什么时候写 |
+|---|---|---|
+| `tela_bin` | tela 可执行文件 | 不在 `PATH` 上时写探针给出的路径 |
+| `tela_models` | 模型目录 | 模型目录不在 `~/.tela/models` 时写 |
+| `tela_transport` | `server`（缺省）或 `cli` | 缺省不写；不想跑常驻服务时写 `cli` |
+| `tela_workdir` | Tela 工作目录 | 仅当任务目录与系统临时目录都含非 ASCII 字符时才需要 |
+
+同一个任务目录里不要写别人的路径：构建配置属于任务资料，随任务目录走，不进本仓库。
+
+**显卡不是 Blackwell 时**，除了换权重，还要把模板的权重名与量化改掉（在 `workflows[]` 的 `set_inputs` 里，构建时落进模板副本，原模板不动）：
+
+```json
+"set_inputs": {"1": {"checkpoint": "minimax-h3-ref2va-int4.safetensors", "quant": "dit=w4a8,vae-video-dec=int8"}}
+```
+
+## 7. 两种通道：`tela serve` 与 `tela render`
+
+| | `tela_transport: server`（缺省） | `tela_transport: cli` |
+|---|---|---|
+| 怎么跑 | Runner 向常驻的 `tela serve` 发 HTTP 请求 | 每段起一个 `tela render` 子进程 |
+| 权重与编码器缓存 | 常驻（官方：`tela serve` 让 DiT、编解码器与 Qwen3-VL 前缀缓存保持热态） | 每段重新加载 |
+| 谁来启动服务 | 任务目录的 `一键启动.bat`：拉起自己的 `tela serve`，等 `/health` 就绪后跑 Runner，结束时收掉自己拉起的进程。与 ComfyUI 分支同一纪律：**不做在线复用**，服务生命周期绑定启动窗口（关窗 / Ctrl+C 即全停） | 不需要服务进程 |
+| 中断后 | 服务端还在跑的任务可以直接续等取回，不重复提交 | 只能 `--retry-failed` 重跑该段 |
+| 适合 | 多段任务（推荐） | 单段试片、不便常驻服务的机器 |
+
+用户双击的入口不变：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**。启动器按 `project.json` 的 `engine` 自动分支；也可以在命令行显式指定 `一键启动.bat --engine tela`。
+服务地址按 Runner 单独运行时的同一顺序取：`TELA_BASE_URL` > `project.json.server` > `execution-policy.json` 的 `base_url` > `http://127.0.0.1:8765`。
+`execution-policy.json` 里还有两个只给启动器用的键：`tela_autostart`（写 `false` 表示只连接、不代为拉起——给你自己在别处开着 `tela serve` 的情况用）与 `tela_serve_args`（追加给 `tela serve` 的参数，例如指定显卡）。
+**同一时间只应有一个 `tela serve`**：权重常驻显存，再起一个只会因端口被占而立刻退出，启动器随之报 `SERVER FAILED`。
+
+## 8. 环境变量
+
+| 变量 | 谁读 | 含义 |
+|---|---|---|
+| `TELA_MODELS` | Tela | 模型目录（官方；优先级见 §3） |
+| `TELA_BIN` | 本包 Runner / 启动器 / 探针 | tela 可执行文件 |
+| `TELA_BASE_URL` | 本包 Runner | `tela serve` 的地址（缺省 `http://127.0.0.1:8765`） |
+| `NO_COLOR` | Tela | 置任意非空值关闭彩色与图形预览（官方）；本包的 cli 通道自动设它，保证日志是纯文本 |
+
+Tela 还支持 `TELA_CACHE`、`TELA_VRAM_BUDGET`、`TELA_CRF` 等运行期变量，清单见 Tela 的 `docs/cli.md`「Environment Variables」；本包不依赖它们。
+
+## 9. AI 引导流程（固化）
+
+1. **探测**：`python tools/tela_env.py check`（只读）。退出码 `2` → 回到第 2 步装 tela。
+2. **给用户看清单**：缺失项、每项约多少体积、官方下载命令与落位目录，合成一句话问："是否下载这些（约 XX GB）？"**沉默不算同意**。
+3. **用户同意后**才执行第 4 步的下载命令；用户拒绝或没有回答 → 停在这里，不下载、不安装、不找替代权重。
+4. **复查**：再跑一次 `check`，退出码为 `0` 才继续。
+5. **落盘**：把 `policy_hint` 写进 `task/build-config.json` 的 `execution_policy`，并在 P4 确认摘要里写明引擎、模板名、checkpoint / 量化 / LoRA 文件名与通道。
+6. **试片**：先用 `variants` 只跑一段，确认显存够、画面与提示词编号对得上，再跑全片。
+
+与 ComfyUI 路线一致的红线：下载与安装必须先出清单、经用户明确同意；AI 不得自行决定下载内容。
+
+## 10. 常见问题
+
+| 现象 | 原因 | 对策 |
+|---|---|---|
+| 探针退出码 `2`，提示找不到 tela | 没装、不在 `PATH`、或 `TELA_BIN` 没设 | 回到第 2 步；或把 `tela.exe` 完整路径写进 `execution_policy.tela_bin` |
+| `tela doctor` 报 CUDA 不可用 | 驱动不支持 CUDA 12.8+，或没有 NVIDIA 显卡 | 升级驱动；Tela 只支持 NVIDIA |
+| 探针提示"需要 Blackwell（sm_120 / sm_121）" | 显卡不是 RTX 50 系，模板却是 NVFP4 | 改用 INT4 权重，并按 §6 改模板的 `checkpoint` 与 `quant` |
+| `tela serve` 启动即退出，日志报 `checkpoint not found: …Singularity…` | 发行包自带的 `presets/default.txt` 把缺省 checkpoint 写成了一份社区权重；preset 在 `--preset` 与 `--checkpoint` **都省略**时自动解析，缺文件就拒启 | 给 serve 显式传 `--checkpoint <模板点名的那份>`（放进 `tela_serve_args`）；或改本机 preset 文件的 `checkpoint=` 行 |
+| serve 日志报 `bind(…:8765) failed: WSA error 10013` | 8765 落在 Windows/Hyper-V 的保留端口段（实机见过 8686–8785 整段保留） | `netsh interface ipv4 show excludedportrange protocol=tcp` 查保留段，换一个段外端口，写进 `server` 与 `tela_serve_args --listen` |
+| 启动器报 `SERVER FAILED` | `tela serve` 起不来：最常见是端口已被另一个 `tela serve` 占用；其余原因有缺权重、显卡架构不符 | 看任务目录的 `tela-server.log`；关掉别的 `tela serve` 再启动，或手动跑一遍 `tela doctor` |
+| Runner 报"tela serve 不可达" | 服务没起，且启动器没有代为拉起（`tela_autostart: false` 或直接运行 Runner） | 用 `一键启动.bat` 启动；或把 `tela_transport` 设成 `cli` |
+| Runner 报"tela serve 没有安装模板需要的权重" | 模型目录缺模板点名的那份 DiT | 按报错里的文件名补下（§4），或把 `tela_models` 指向正确的目录 |
+| 中文文件名的参考图报错 | Tela 是窄字符入口 | Runner 会自动把非 ASCII 路径暂存到纯 ASCII 目录；若任务目录与临时目录都含中文，设 `tela_workdir` |
+| 引导视频被拒 | Tela 要求引导视频恰好 24 fps | 先用 ffmpeg 转成 24 fps；细节见 `tela-engine.md` |
+| 提示词里的 `<Picture N>` 对不上图 | 续接段的末帧也算一张 Picture，排在角色参考图之后 | 看 `run.log` 里每段提交前的 `Tela 输入：` 一行，以它为准 |
+
+## 11. 许可证
+
+- **tela 软件**（官方 `LICENSE`，Sfumato Source-Available Community License v1.0）：个人非商业使用、经认证的学术或非营利机构的非商业研究/教学、以及年营收**且**累计外部融资各自低于 100 万美元的法人实体，可免费使用、修改与分发；
+  达到该门槛的法人实体在生产或商业运营中使用须另行购买商业许可。再分发须保留许可证与版权声明。
+- **模型权重**（官方许可证第 5 节）：MiniMax-H3、Qwen3-VL、BigVGAN、Ostris VAE 与社区 LoRA 等权重不受 tela 许可证约束，各自适用其原始许可证。下载与商用前请自行核对各权重仓库页面的条款，本包不代为判断。
+
+## 12. 本包 Tela 通道的验证状态
+
+如实说明，未验证的不写成已验证：
+
+| 项目 | 状态 |
+|---|---|
+| Runner 的 Tela 通道（HTTP 与 CLI 两种）、构建模板、校验器、启动器分支 | 有自动化测试：用假的 `tela serve` 与假的 `tela` 命令行做端到端用例（提交、轮询、续跑不重复提交、失败与重投、任务丢失、超时），与 ComfyUI 路线共用一套回归 |
+| 模板里的采样配方（checkpoint / 量化 / LoRA / 步数） | 取自 Tela 官方文档的配方，**已经真机渲染验证**（见下） |
+| 真机冒烟（静态图、单图视频、带音频、续接） | **已完成（2026-12-06，RTX 5080 16GB · tela v0.4.27）**：0.29MP / 39 帧四项全过——静态图（TelaImage 0.96MP PNG）、单图视频、外部音频（`ref_audio_0` + `audio=generate`，产物含 aac 音轨）、续接（上一段末帧进 `<Picture 2>`）；产物 ffprobe 复核 416×736 @24fps、帧数落在 17k+5 网格。实测：nvfp4 权重装载 2.9 s（50/50 层驻留 11.4 GB）、文本编码器 25.6 GB mmap 流式、每段渲染约 19 s（DiT ~10 s）。中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测 |
+| 经 ComfyUI 的旁路（Tela 仓库 `comfyui/` 下的轻量节点 `TelaVideoRender` / `TelaImageRender`） | 存在，但不是本包的 Tela 路线，**未经本包测试**。它们只是替一个已在运行的 `tela serve` 转发请求，输出是 `video_path` 而不是 `VIDEO`；要用的话按 ComfyUI 路线的"用户自带工作流"处理 |

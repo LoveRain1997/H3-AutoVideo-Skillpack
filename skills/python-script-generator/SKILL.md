@@ -1,6 +1,6 @@
 ---
 name: python-script-generator
-description: Per-task execution uses the single fixed Runner run_all.py (config-driven). The AI only writes task/build-config.json (mode/assets/scenes/workflow maps); templates/build.py turns it into project.json and validates it. The AI never writes HTTP logic, never rewrites polling, never edits the build template, and never invents mappings.
+description: Per-task execution uses the single fixed Runner run_all.py (config-driven). The AI only writes task/build-config.json (engine/assets/scenes/workflow maps); templates/build.py turns it into project.json and validates it. With ComfyUI the maps come from analysing the user's own API workflow; with Tela (engine "tela") the AI picks a bundled single-node template from templates/tela/ and writes the fixed maps. The AI never writes HTTP logic, never rewrites polling, never edits the build template, and never invents mappings.
 ---
 
 # Python Script Generator（统一包 · Rev0.2 契约对齐）
@@ -15,16 +15,25 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 3. 前置条件：目标工作流（API 格式）存在可用输出链；**缺失时阶段 1 阻断并给修复
    建议，而不是写 graph_patches 期待 Runner 偷偷补图**——Runner 不在执行时改图
    （P0-03 定案：分析可以给出修复建议文字，但执行图永远以用户重导出的 API JSON 为准）。
+   **执行引擎是 Tela（`engine: "tela"`）时没有这一步**：不存在用户工作流，用的是包内单节点模板
+   （`templates/tela/`），AI 只选模板、按 `references/tela-engine.md` 的固定表写映射、用
+   `workflows[].set_inputs` 改参数；不分析任何工作流，也不向用户索取工作流。
 4. 借鉴本仓现有脚本风格（标准库、诚实失败、不静默兜底）。
 5. **CF 服务生命周期统一按三段式**（2026-12-03 定案，见
    `references/cf-server-bootstrap.md`）：① 先检查服务是否在线；② 没启动就扫描本机
    CF 安装并以纯 server 模式（`--disable-auto-launch`，无界面/无黑窗）自动拉起；
    ③ 仍不行**明确提示用户手动启动**（给可执行命令 + 安装/API 导出引导），绝不静默 fail。
    生成脚本必须包含目录扫描、无窗口拉起、安装引导三件套；禁止让用户自己猜怎么起 CF。
+6. **Tela 引擎的服务生命周期**（`engine: "tela"`，2026-12-06 定案，见
+   `references/tela-engine.md`）：通道由 `execution-policy.json.tela_transport` 决定。`server`（缺省）时
+   服务是 `tela serve`，只由任务目录的 `一键启动.bat`（`start_gen.ps1` 的 Tela 分支）拉起并随窗口结束；
+   AI 不手工拼命令拉服务。缺 `tela` 或缺权重时先跑只读探针 `python tools/tela_env.py check`，
+   **把缺失清单给用户看并取得明确同意后才下载**——Tela 没有自动安装工具，AI 不得自行下载。
+   连不上服务直接报错，不做交互询问。
 
 ## 工作流（每次任务）
 
-0. 读 `references/cf-server-bootstrap.md`（服务发现/自动拉起/安装引导契约）与 `references/per-segment-api.md`（每段不同 API、bool 开关识别、LoRA 分类与关闭规则）。两者都是执行前必读。
+0. 读 `references/cf-server-bootstrap.md`（服务发现/自动拉起/安装引导契约）与 `references/per-segment-api.md`（每段不同 API、bool 开关识别、LoRA 分类与关闭规则）。两者都是执行前必读。**执行引擎是 Tela 时**，把前者换成 `references/tela-engine.md`（Tela 没有工作流可分析，也不做一段一 API 分析），并照 `examples/build-config.tela-*.example.json` 起手。
 1. 读工作流（分析+映射）+ 分段计划（segment-plan / cuts_manifest.json）。
 2. 产出 `task/build-config.json`（schema：`schemas/build-config.schema.json`；契约与示例见 `references/build-config.md`）。下面的结构是它落成的 `project.json`（schema：`schemas/project.schema.json`）：
 
@@ -60,7 +69,17 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 - 状态：intent→submitted→completed；failed 默认不自动重投（`--retry-failed`）；
   状态文件损坏 fail closed。
 - 音频注入走 `execution-policy.comfy_input_dir`（**仅支持本机 CF**；远端 CF 无
-  共享目录时明确报错，不假装支持）。
+  共享目录时明确报错，不假装支持）。留空 = 工程目录下的 `input`（与启动器一致）。
+- 运行层参数：段范围（`--segments` / `--from-seg` / `--to-seg`）、段间休息
+  （`--rest-every` / `--rest-minutes`，ComfyUI 走 `POST /free` 释放显存）、完成后关机
+  （`--shutdown`，缺省关）。优先级 **启动参数 > `project.json` 的 `runtime` > 包默认**；
+  不弹交互询问，也不参与段指纹。
+- **Tela 引擎**（`--engine` > `project.json.engine` > `comfyui`）：通道 `tela_transport`（`server` 走
+  `tela serve` 的 `/v1/*`，`cli` 每段起一个 `tela render`）；地址 `--base-url` > `TELA_BASE_URL` >
+  `project.json.server` > 策略 > `127.0.0.1:8765`，可执行文件 `tela_bin` > `TELA_BIN` > `PATH`；
+  启动时核对权重，缺了列清单、不静默换模型；输入先暂存到纯 ASCII 工作目录 `.tela-work/`；
+  渲染失败同样要 `--retry-failed`，但「服务端已没有该任务」会自动重投、等待超时的段下次启动时
+  续等取回而不是重新提交。全文见 `references/tela-engine.md`。
 
 ## 构建模板（2026-12-05 定案）
 
@@ -68,4 +87,5 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 - 构建把 Runner 的提交前预检提前到构建期（映射、参考图槽、文件存在性、时长、能力取值），并补上 Runner 会静默放过的情况（不存在的参考图槽）；全部通过才写文件，末尾调用 `tools/validate_prompts.py` 与（drama）`tools/validate_drama_plan.py check --project`。
 - 加节点、补连线一类的工作流定制不进构建：由 AI 直接编辑 API 文件后落盘，配置里只声明 `file` 与 `expect_output`；构建只做复制、`remove_nodes`、`set_inputs`。
 - 只跑某几段用 `variants` 另存工程文件，运行 `python run_all.py --config <file>`；启动入口会把参数透传给 Runner。
-- 实测：13 段短剧与 11 段舞蹈（首段加续接）两个真实任务的 `project.json` 均已用「模板加配置」逐键复现；动作迁移与资产生图路径有测试覆盖、未经完整实跑。
+- `workflows[].source` 支持 `skillpack://<仓库相对路径>`（如 `skillpack://templates/tela/tela-video-ref2va.json`），直接引用包内模板，配置里因此不带任何机器路径；解析不到就构建失败。Tela 路线一律用它。
+- 实测：13 段短剧与 11 段舞蹈（首段加续接）两个真实任务的 `project.json` 均已用「模板加配置」逐键复现；动作迁移与资产生图路径有测试覆盖、未经完整实跑。Tela 路线（三份示例经构建模板落盘）有测试覆盖，**未经真机实跑**。

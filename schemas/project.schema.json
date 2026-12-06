@@ -9,9 +9,13 @@
   "scenes"
  ],
  "properties": {
+  "engine": {
+   "enum": ["comfyui", "tela"],
+   "description": "执行引擎，缺省 comfyui（build.py 只在非默认时写入）。tela = 单节点 TelaVideo / TelaImage 参数模板，由 Runner 转成 tela serve 请求或 tela render 命令；引擎与工作流类型不符即构建失败"
+  },
   "server": {
    "type": "string",
-   "description": "可选；服务发现优先级 CLI>env>project.server>execution-policy>本机探测>交互"
+   "description": "可选；服务发现优先级 CLI>env>project.server>execution-policy>本机探测>交互（Tela：--base-url>TELA_BASE_URL>project.server>execution-policy.base_url>127.0.0.1:8765）"
   },
   "timeout_s": {
    "type": "number"
@@ -21,11 +25,11 @@
   },
   "image_workflow": {
    "type": "string",
-   "description": "用户自带生图工作流 API JSON 路径（相对任务目录或绝对）"
+   "description": "用户自带生图工作流 API JSON 路径（相对任务目录或绝对）；engine=tela 时为 Tela 单节点参数模板"
   },
   "video_workflow": {
    "type": "string",
-   "description": "用户自带视频工作流 API JSON 路径"
+   "description": "用户自带视频工作流 API JSON 路径（相对任务目录或绝对）；engine=tela 时为 Tela 单节点参数模板"
   },
   "image_map": {
    "type": "object",
@@ -96,17 +100,17 @@
     },
     "video_input": {
      "$ref": "#/$defs/map",
-     "description": "motion_transfer 动作参考视频注入；field 通常为 ref_videos.ref_video_0，source=source_video"
-    },
-    "video_output": {
-     "type": "object",
-     "properties": {
-      "node": {
-       "type": "string"
-      }
+     "description": "motion_transfer 动作参考视频注入；field 通常为 ref_videos.ref_video_0，source=source_video。Tela：field=ref_video_0 表示动作引导视频，field=chain_last_frame 表示用上一段末帧续接（Runner 用 ffmpeg 取末帧）"
+   },
+   "video_output": {
+    "type": "object",
+    "properties": {
+     "node": {
+      "type": "string"
      }
     }
    }
+  }
   },
   "source_video": {
    "type": "string",
@@ -135,7 +139,7 @@
     },
     "align": {
      "type": "integer",
-     "description": "宽高对齐到模型要求倍数（默认 16）"
+     "description": "宽高对齐到模型要求倍数（默认 16；Tela 的宽高必须是 32 的倍数）"
     }
    }
   },
@@ -241,6 +245,41 @@
   "merged_file": {
    "type": "string"
   },
+  "runtime": {
+   "type": "object",
+   "description": "运行层参数：段范围 / 段间休息 / 完成后关机。生效优先级 = 启动参数 > 本块 > 包默认值；不参与段指纹",
+   "properties": {
+    "segments": {
+     "type": "object",
+     "description": "本次提交的段集合；只决定提交哪几段，不改段上的提示词 / 参考图 / 音频 / 时长",
+     "properties": {
+      "from": {"type": "string", "description": "起始段 id（含）"},
+      "to": {"type": "string", "description": "结束段 id（含）"},
+      "only": {"type": "array", "items": {"type": "string"}, "description": "明确的段 id 列表"}
+     }
+    },
+    "rest": {
+     "type": "object",
+     "description": "段间休息：每 N 段释放显存休息 M 分钟；只落在段与段之间，不打断已提交的任务",
+     "properties": {
+      "every": {"type": "integer", "minimum": 0, "description": "每 N 段休息一次；0 = 关闭；缺省 3"},
+      "minutes": {"type": "integer", "minimum": 0, "description": "每次休息多少分钟；缺省 10"}
+     }
+    },
+    "shutdown": {
+     "type": "object",
+     "description": "完成后关机；默认关闭。仅在全部目标段成功 + 合并产物就绪后触发",
+     "properties": {
+      "enabled": {"type": "boolean", "description": "完成后是否自动关机；缺省 false"},
+      "delay_s": {"type": "integer", "minimum": 0, "description": "关机前延时多少秒；缺省 60"}
+     }
+    },
+    "sources": {
+     "type": "object",
+     "description": "每个参数的来源：cli / config / package_default"
+    }
+   }
+  },
   "assets": {
    "type": "array",
    "items": {
@@ -340,7 +379,7 @@
      },
      "video_ref": {
       "type": ["string", "null"],
-      "description": "motion_transfer 段的动作参考视频路径；Runner 上传到 CF input 并映射 video_map.video_input"
+      "description": "段的参考视频路径，经 video_map.video_input 注入。motion_transfer 指源动作视频；舞蹈续接可指上一段产物（如 segments/S01.mp4）。ComfyUI：上传到 input 目录；Tela：把绝对路径交给 tela"
      },
      "source_start": {"type": "number", "description": "源视频中本段起始秒数（取证台账）"},
      "source_range": {"type": "string", "description": "源视频中本段时间范围，如 00:00.000-00:14.500"},

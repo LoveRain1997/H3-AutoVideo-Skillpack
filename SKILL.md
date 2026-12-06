@@ -1,6 +1,6 @@
 ---
 name: h3-autovideo-skillpack
-description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉小说，AI 自动判断意图）。视频模式由用户提供素材与自带 ComfyUI API 工作流，AI 分析/设计/映射，单文件 Runner 调用 HTTP API 产成分段与合成视频；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。不出图像分镜（短剧必出文字版导演镜头设计）、不实现执行引擎、不硬编码节点 ID。
+description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉小说，AI 自动判断意图）。视频模式由用户提供素材；执行引擎二选一——ComfyUI（用户自带 API 工作流，AI 分析/设计/映射）或 Tela（包内单节点参数模板，Runner 直连引擎）；单文件 Runner 调用 HTTP API 产成分段与合成视频；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。不出图像分镜（短剧必出文字版导演镜头设计）、不实现执行引擎、不硬编码节点 ID。
 ---
 
 # H3 AutoVideo Skillpack（舞蹈 + 短剧 + Galgame 统一包）
@@ -16,12 +16,24 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 3. 所有相对引用按 `ROOT/<path>` 解析，例如 `ROOT/references/source-library/...`、`ROOT/tools/validate_prompts.py`、`ROOT/skills/<name>/SKILL.md`。
 4. 标记文件缺失或路径失效 → 明确告知用户"知识库不可达，请重新运行安装脚本或提供仓库路径"，**不得凭记忆补写知识内容**。
 
-**核心分工**：AI 负责理解与生成；ComfyUI 负责执行；Runner 负责可靠调用与取回结果。
-工作流永远是**用户自带的 API 参数模板**——本包不实现执行引擎、不独立运行工作流。
+**核心分工**：AI 负责理解与生成；执行引擎（ComfyUI 或 Tela）负责执行；Runner 负责可靠调用与取回结果。
+ComfyUI 路线下，工作流永远是**用户自带的 API 参数模板**；Tela 路线下用的是包内单节点参数模板（`templates/tela/`），因为 Tela 是独立引擎、不经过 ComfyUI。两条路线本包都不实现执行引擎、不独立运行工作流。
+
+## 两种执行引擎（视频，二选一）
+
+| | ComfyUI | Tela |
+|---|---|---|
+| 是什么 | 节点式生成平台，用户自带 API 工作流 | MiniMax-H3 的原生推理引擎，一个可执行文件 |
+| 工作流 | 用户提供，AI 分析后写映射 | 不需要；用包内模板 `templates/tela/`，`skillpack://` 引用、`set_inputs` 改参数 |
+| 安装引导 | `COMFYUI_SETUP_GUIDE.md`（可经确认后自动安装） | `TELA_SETUP_GUIDE.md`（只读探针 `tools/tela_env.py check` 出清单，用户确认后手动下载，不自动安装） |
+| 规则 | `skills/workflow-adapter`、`references/workflow-to-api.md` | `skills/python-script-generator/references/tela-engine.md` |
+| 覆盖范围 | 视频、资产生图、Qwen2.1 生图 | 仅 Runner 的舞蹈 / 短剧 / 动作迁移三条视频路线 |
+
+怎么选：用户指定 > 本机只装了一种就用那种 > 都没有或都有时列出准备成本让用户选（`FIXED_PIPELINE.md` P0 第 6 项）。段计划、提示词、参考图权责、`task/build-config.json`、Runner、一键启动在两种引擎下相同；换引擎只改 `engine`、模板、映射三处。
 
 ## 新手环境引导（缺失时强制触发）
 
-用户是第一次用、不会装 ComfyUI、或本机缺 H3 插件/模型时，按 `COMFYUI_SETUP_GUIDE.md` 完整引导（安装 → 插件 → 模型 → 工作流导出 → 验证，含全部下载地址）；随包默认工作流在 `templates/drama-default-workflow/`。**禁止**只说"请自行安装"。服务生命周期另见 `skills/python-script-generator/references/cf-server-bootstrap.md`。
+用户是第一次用、不会装 ComfyUI、或本机缺 H3 插件/模型时，按 `COMFYUI_SETUP_GUIDE.md` 完整引导（安装 → 插件 → 模型 → 工作流导出 → 验证，含全部下载地址）；随包默认工作流在 `templates/drama-default-workflow/`。用 Tela 引擎而本机没有 `tela` 或缺权重时，按 `TELA_SETUP_GUIDE.md` 引导（先跑只读探针 `python tools/tela_env.py check`，缺失清单经用户明确同意后才下载）。**禁止**只说"请自行安装"。服务生命周期另见 `skills/python-script-generator/references/cf-server-bootstrap.md`（Tela 部分见同目录 `tela-engine.md` 第 7 节）。
 
 ## 用户私有资料层（可选，P0 每次询问）
 
@@ -46,7 +58,7 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 | 真正生成视频（提交 Runner） | 需要**视频**工作流 |
 | Galgame 纯文本运行 | 不需要 |
 
-只有当用户要求**实际执行**对应生成任务时，才索取其自带的工作流 API JSON（不许拿包内示例或记忆中的工作流冒充）。详细询问文案、两种 JSON 的区分方法与导出步骤见 `USER_INPUT_GUIDE.md §0.5`。
+只有当用户要求**实际执行**对应生成任务时，才索取其自带的工作流 API JSON（不许拿包内示例或记忆中的工作流冒充）。详细询问文案、两种 JSON 的区分方法与导出步骤见 `USER_INPUT_GUIDE.md §0.5`。**执行引擎是 Tela 时不向用户索取任何工作流**：视频用包内模板，映射写法见 `skills/python-script-generator/references/tela-engine.md`；生图仍然走 ComfyUI。
 
 - 用户给的若是**界面格式**（顶层有 `nodes`/`links`）：如实告知，用 `tools/workflow-tools/ui_to_api.py` 转换并核实输出节点；无可达输出节点即阻断，让用户回 ComfyUI 用 **Export (API)** 重导。
 - 只有 API 格式的映射才能写进 `project.json`；换工作流/重导出后必须重新 `--check`，不复用旧节点映射。
@@ -89,7 +101,7 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 ## 共享骨架（两意图共用）
 
 1. `skills/cf-workflow-analyzer` / `skills/workflow-adapter`：分析用户导出的 API 工作流（界面格式先纠正），沿连线验证输入/输出/参数，写映射；确认不了就留空报错，不编造。
-2. `runner/run_all.py`：**唯一 Python 文件**，内置 UI→API 转换器 + ComfyClient + 渲染 + 状态机 + 服务发现 + 环境自举 + ffmpeg 合成。
+2. `runner/run_all.py`：**唯一 Python 文件**，内置 UI→API 转换器 + ComfyClient + TelaClient（`tela serve` 的 HTTP 通道与 `tela render` 的命令行通道）+ 渲染 + 状态机 + 服务发现 + 环境自举 + ffmpeg 合成。
 3. `EXPECTED_OUTPUT.md`：**强制交付契约**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
 4. `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：**舞蹈提示词定稿前强制审核**（动作库链/三层结构/十要素/时间窗容量/动作运镜 1:1 共享时间码/转场钩子/参考图职责/帧数诚实/官方字段，10 项全过才可定稿；缺动作库诚实降级）。审核层是知识库与最终提示词之间缺失的中间设计层。
 4b. `skills/video-reverse/SKILL.md`：**动作迁移反推强制协议**（反推七铁律/五通道取证/能力门控/事实三态/复述确认门/片型分流/≤15s 分段/参考权责分离）。凡涉及参考视频复刻或换人，必须先反推再写提示词，禁止凭空创作动作。
@@ -103,15 +115,20 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 python run_all.py            # 无交互任务执行：资产图 → 分段视频 → 合成视频
 python run_all.py --check    # 只校验不提交
 python run_all.py --base-url http://127.0.0.1:8188   # 显式指定服务（优先级最高）
+python run_all.py --engine tela                      # 显式指定引擎（缺省读 project.json 的 engine，再缺省 comfyui）
+python run_all.py --segments S01,S05                 # 只跑这几段（也可用 --from-seg / --to-seg）
+python run_all.py --rest-every 3 --rest-minutes 10   # 每 3 段释放显存休息 10 分钟
+python run_all.py --shutdown                          # 全部目标段完成且合并产物就绪后关机（缺省关）
 ```
 
-服务发现：CLI > `COMFYUI_BASE_URL` > `execution-policy.json` > 本机探测 > 交互询问。**仅当用户要求实际提交生成任务时**：服务没启动才按三段式自动拉起——完整契约见 `skills/python-script-generator/references/cf-server-bootstrap.md`（真正执行 ComfyUI 任务前必读；工作流分析/提示词设计阶段不读不启动）：检查在线 → 扫本机 `main.py` 目录并以纯 server 模式拉起（`--disable-auto-launch`，禁止 VBScript）→ 仍失败才提示用户手动启动；日志落任务目录 `cf-server.log`。
+服务发现（ComfyUI）：CLI > `COMFYUI_BASE_URL` > `execution-policy.json` > 本机探测 > 交互询问。**仅当用户要求实际提交生成任务时**：服务没启动才按三段式自动拉起——完整契约见 `skills/python-script-generator/references/cf-server-bootstrap.md`（真正执行 ComfyUI 任务前必读；工作流分析/提示词设计阶段不读不启动）：检查在线 → 扫本机 `main.py` 目录并以纯 server 模式拉起（`--disable-auto-launch`，禁止 VBScript）→ 仍失败才提示用户手动启动；日志落任务目录 `cf-server.log`。
+服务发现（Tela）：通道由 `execution-policy.json.tela_transport` 决定（`server` 缺省 / `cli`）；地址 `--base-url` > `TELA_BASE_URL` > `project.json.server` > `execution-policy.json` > `http://127.0.0.1:8765`；可执行文件 `tela_bin` > `TELA_BIN` > `PATH`；连不上直接报错、不做交互询问。服务由任务目录的一键启动脚本代为拉起，日志落 `tela-server.log`。详见 `skills/python-script-generator/references/tela-engine.md`。
 依赖自举：`.venv` 自动创建、`requirements-runner.txt` 自动安装、`requirements-asr.txt` 按需安装；不改系统 Python。
 FFmpeg 缺失只跳过合并，分段照常交付。
 
 ## 硬边界
 
-- **脚本是 AI 生成的产物模板，不是通用工具**（详见 `EXPECTED_OUTPUT.md` 职责边界节）：AI 读用户发来的工作流并把 API 图作为产物存进任务目录，构建配置 `task/build-config.json` 引用它；`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改，也禁止自造构建脚本。**禁止**在脚本里做运行时选工作流、`--workflow` 参数、上传提醒、内嵌 UI→API 转换——这些都是 AI 生成时该做掉的。执行期由用户决定的只有跑哪份工程文件（`--config`）与是否静默（`--silent`，仅 agent 代跑）；统一包 Runner 没有起始段一类的运行选项交互。
+- **脚本是 AI 生成的产物模板，不是通用工具**（详见 `EXPECTED_OUTPUT.md` 职责边界节）：AI 读用户发来的工作流并把 API 图作为产物存进任务目录，构建配置 `task/build-config.json` 引用它；`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改，也禁止自造构建脚本。**禁止**在脚本里做运行时选工作流、`--workflow` 参数、上传提醒、内嵌 UI→API 转换——这些都是 AI 生成时该做掉的。执行期由用户决定的是跑哪份工程文件（`--config`）、是否静默（`--silent`，仅 agent 代跑）与运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）；Runner 不弹交互询问这些选项。
 - **一段一 API**：`scenes[].video_workflow` / `scenes[].video_map` 可覆盖顶层默认，允许单图段/双图段/参考视频段/不同 LoRA 开关段各用各的工作流；换 API 必须重写该段映射，指纹按段计算。分析 API 时必须输出 bool 开关意图与 LoRA 分类（加速类默认保留，特效类询问是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
 - `completed` / `submitted` / `intent` / `unknown` / `failed` 状态分明；提交前写意图、拿到 id 后写回；不确定就不重投。
 - 执行完成但 outputs 空 = 诚实失败；`node_errors` 原样透出。
@@ -120,6 +137,6 @@ FFmpeg 缺失只跳过合并，分段照常交付。
 ## 用户确认门（2026-12-04 用户实锤，强制）
 
 - **素材路径不得自行猜测**：用户没明确给出图片/音频/工作流的路径时，必须询问并让用户确认；**禁止**自行到任何本地目录或历史任务里挑一张图当作「图 1」。即使用户说「只输入图 1」，也必须先复述「图 1 = 哪个具体文件」并得到确认。
-- **生成前必须停一次**：提交任何脚本/ComfyUI 任务之前，必须向用户输出本次配置摘要——使用的 API 工作流文件名与工作流/模型名称（至少 UNET/LoRA/CLIP 文件名）、参考图路径、音频路径、分段计划、提示词产物路径——并等待用户明确确认。**用户没有明确要求运行，就不得启动脚本或提交任务。**
+- **生成前必须停一次**：提交任何脚本/ComfyUI/Tela 任务之前，必须向用户输出本次配置摘要——使用的 API 工作流文件名与工作流/模型名称（至少 UNET/LoRA/CLIP 文件名；Tela 引擎则是 Tela 模板名与 checkpoint / 量化 / LoRA 文件名、通道）、参考图路径、音频路径、分段计划、提示词产物路径——并等待用户明确确认。**用户没有明确要求运行，就不得启动脚本或提交任务。**
 - **当前 API 必须显式告知**：每轮准备阶段都要说清「当前用哪份 API / 哪个工作流 / 哪些模型文件」，不能只在 project.json 里记着。
-- 用户要求停止时，除了终止本地 Runner，还要调用 ComfyUI `/interrupt` 并清空队列，避免后台继续烧显存。清队列的正确接口是 `POST /queue` 且 body 为 `{"clear": true}`；`DELETE /queue` 在 ComfyUI 0.46 返回 405，不要使用。
+- 用户要求停止时，除了终止本地 Runner，还要调用 ComfyUI `/interrupt` 并清空队列，避免后台继续烧显存。清队列的正确接口是 `POST /queue` 且 body 为 `{"clear": true}`；`DELETE /queue` 在 ComfyUI 0.46 返回 405，不要使用。Tela 引擎的停止契约不同：停 Runner → 删除还在排队的任务（`DELETE /v1/videos/{id}`，执行中的删不掉）→ 关启动窗口；详见 `FIXED_PIPELINE.md` P7。

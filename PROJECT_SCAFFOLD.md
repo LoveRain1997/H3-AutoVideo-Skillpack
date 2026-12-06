@@ -41,7 +41,7 @@
 │   ├── generate_design.py     # 可选：任务特定的分段设计稿生成器，不是模板（内容因任务而异）
 │   ├── build.py               # 构建模板：从 templates/build.py 原样复制，禁止手改
 │   ├── build-config.json      # 构建配置：AI 只写这一个文件（schema 见 schemas/build-config.schema.json）
-│   ├── api-analysis.md        # 工作流分析（P2 产物）
+│   ├── api-analysis.md        # 工作流分析（P2 产物；engine=tela 时没有这一步，不建）
 │   ├── reference-map.json     # 参考图权责（reference-mapper 产物；设计源文件）
 │   ├── knowledge_trace.json   # 知识溯源（舞蹈 G1–G4 产物）
 │   └── director_plan.json     # 短剧导演规划（drama 必交：戏剧场景/镜头/Job 三层，一镜一 Job；设计源文件，不是 build.py 产物）
@@ -52,11 +52,13 @@
 ├── execution-policy.json      # comfy_input_dir 等（build.py 产物）
 ├── run_all.py                 # Runner，从 skill 的 runner/run_all.py 原样复制（禁止手改）
 ├── start_gen.ps1              # 一键启动逻辑（从 templates/ 复制）
-├── extra_model_paths.yaml     # 任务内模型搜索路径（从 templates/ 复制，指向本机模型实际目录）
+├── extra_model_paths.yaml     # 任务内模型搜索路径（从 templates/ 复制，指向本机模型实际目录；仅 ComfyUI 引擎需要）
 ├── requirements-runner.txt    # 可选：Runner 额外依赖；缺省即跳过（run_all.py 只用标准库）
 ├── 一键启动.bat               # 用户双击入口（从 templates/ 复制，内容纯 ASCII）
 ├── run.log                    # Runner 追加日志（固定名，禁止新造日志名）
 ├── cf-server.log              # ComfyUI 服务日志（固定名）
+├── tela-server.log            # Tela 服务日志（engine=tela 且 tela_transport=server 时由启动器写，固定名）
+├── .tela-work/                # Tela 工作目录：输入暂存、续接末帧、提示词文件、产物落地（Runner 自动建，全是缓存，可随时删）
 ├── .run_state.json            # Runner 状态机（自动生成，清理时删除即可重跑）
 └── 全部提示词合并.md          # 交付用合并文件（固定名，段间 --- 分隔）
 ```
@@ -72,8 +74,10 @@
 | 图槽 | `reference/` 下原文件名 | 璃月夜色中的双姝 cosplay.png |
 | 戏剧场景 / 镜头 ID | `SC` + 两位序号；镜头在场景 id 后加 `-SH` + 两位序号（仅存在于 `task/director_plan.json`） | SC01、SC02-SH03 |
 | Runner 日志 | `run.log`（追加） | — |
-| 服务日志 | `cf-server.log`（覆盖） | — |
+| 服务日志 | `cf-server.log`（ComfyUI，覆盖）/ `tela-server.log`（Tela，覆盖） | — |
 | Runner 状态 | `.run_state.json` | — |
+
+- **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。Tela 模板下 `video_input` 指向 `ref_video_0`（动作引导）或 `chain_last_frame`（末帧续接），见 `skills/python-script-generator/references/tela-engine.md`。
 
 - **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。
 - **project.json 铁律**：它是产物不是源文件。改提示词→改 `prompts/segNN.md`；改分段→改 `cuts_manifest.json`；改图槽/音频→改 `task/build-config.json`；然后重跑 `python task/build.py`。禁止直接编辑 project.json。
@@ -82,25 +86,26 @@
 
 ## 4. 一键启动脚本（服务生命周期绑定窗口）
 
-来源：本包 `templates/`（`start_gen.ps1`、`一键启动.bat`），已验证可直接复制。唯一允许的本地化修改：`execution-policy.json` 里的 `comfy_input_dir`（脚本内默认任务目录下的 `input|output`，执行策略/环境变量可覆盖；路径因安装方式而异，从运行中的服务确认，禁止照抄示例值）。
+来源：本包 `templates/`（`start_gen.ps1`、`一键启动.bat`），已验证可直接复制。唯一允许的本地化修改：`execution-policy.json` 里的 `comfy_input_dir`（脚本内默认任务目录下的 `input|output`，执行策略/环境变量可覆盖；**留空 = 工程目录下的 `input`**，与 Runner 的缺省一致；显式写就必须等于运行实例真实读取的 input 目录，从运行中的服务确认，禁止照抄示例值）。
 
 - **不设单独停止脚本**（用户明确要求，2026-12-04）：服务与 Runner 都绑在启动窗口上——**关窗或 Ctrl+C 即全部停止**。
 - `一键启动.bat`（入口壳，内容纯 ASCII；用 `%*` 把参数原样交给 ps1，ps1 再用 `$args` 交给 Runner，例如 `一键启动.bat --config project_s01_preview.json` 跑试片变体）→ `start_gen.ps1` 严格照搬 `cf-server-bootstrap.md` 三段式的输出风格：清代理 → 用 `-NoNewWindow` 把**纯 server 模式**（`main.py --disable-auto-launch`，即"cf serve 模式"，不弹 UI）挂到当前控制台拉起，打印 `ComfyUI pid=...`，日志→`cf-server.log` → 轮询 `/system_stats`，打印 `SERVER READY after ~Ns` → 前台跑 `run_all.py`（实时打印时间戳进度，已完段自动跳过）→ 结束打印 `runner exit=N` 并 `taskkill /T` 收掉自己拉起的服务。不要自创"在线复用/倒计时/finally"等变体（用户明确嫌弃）。
 - 关窗/Ctrl+C 即全停；唯一例外：服务是别人拉起的时候，才手动走停止契约（`POST /interrupt` + `POST /queue {"clear":true}`）。
 - **模型搜索路径必须任务内自带**（教训：2026-12-04 ComfyUI 全局 `extra_model_paths.yaml` 指向空目录，导致 POST /prompt 400 `value_not_in_list`，所有模型列表为空）：复制 `templates/extra_model_paths.yaml` 到任务根，按本机实际模型目录改 `base_path`，启动参数加 `--extra-model-paths-config <任务内yaml>`。**禁止依赖全局配置**。启动前可查 `/object_info/VAELoader` 等确认目标模型在列表里。**映射要覆盖工作流用到的每一类模型目录**：按工作流里实际出现的加载节点逐个核对（含预览用的 `vae_approx`），缺一类那一类就会 `value_not_in_list`（教训：模板没映射 `vae_approx`，`taeh3.safetensors` 找不到）。
 - 禁止 VBScript；禁止把服务改成隐藏窗口/独立进程（那会导致用户看不到状态、也无法关窗全停）。
-- **骨架一致性可脚本校验**：`python tools/verify_task_scaffold.py <任务目录> --fix`——三件套与 Runner 是否与模板逐字节一致、build 产物是否齐、提示词分隔标记与段对齐、模型路径是否任务内自带、任务根有无私造脚本；`--fix` 把可复制项从仓库补齐，其余违规人工处理。构建后与提交前各跑一次。
+- **Tela 引擎（`project.json` 的 `engine: "tela"`）走同一对脚本**，启动器自动分支：不需要 ComfyUI、venv 与 `extra_model_paths.yaml`。`tela_transport=server`（缺省）时按「`TELA_BASE_URL` > `project.json.server` > `execution-policy.json.base_url` > `127.0.0.1:8765`」取地址，拉起自己的 `tela serve`（`tela_bin` > `TELA_BIN` > `PATH`；有 `tela_models` 就带 `--models`，再追加 `tela_serve_args`），日志→`tela-server.log`，打印 `tela serve pid=...` → 轮询 `/health` → `SERVER READY` → 跑 Runner → `runner exit=N` 并收掉自己拉起的服务。`tela_autostart: false` 表示只连接、不代为拉起；`tela_transport=cli` 不起服务，直接跑 Runner。与 ComfyUI 分支同一纪律：**不做在线复用**，同一时间只应有一个 `tela serve`。
+- **骨架一致性可脚本校验**：`python tools/verify_task_scaffold.py <任务目录> --fix`——三件套与 Runner 是否与模板逐字节一致、build 产物是否齐、提示词分隔标记与段对齐、模型路径是否任务内自带（Tela 任务不查 `extra_model_paths.yaml`）、任务根有无私造脚本；`--fix` 把可复制项从仓库补齐，其余违规人工处理。构建后与提交前各跑一次。
 
 ## 5. 回复输出模板（减少输出随机性）
 
-- 每轮涉及生成时，末尾固定附「当前 API 与模型」块：工作流文件名 + UNET/LoRA/CLIP/VAE 文件名。
+- 每轮涉及生成时，末尾固定附「当前 API 与模型」块：工作流文件名 + UNET/LoRA/CLIP/VAE 文件名。Tela 引擎换成：Tela 模板文件名 + checkpoint / 量化 / LoRA 文件名 + 通道（server / cli）。
 - 检查/汇报用固定表头：✅ 符合项 / ❌ 问题 / ⚠️ 建议，问题带段号与引用原文。
-- 进度播报只看两处：`run.log` 尾部、`/queue` 的 running/pending 计数。
+- 进度播报只看两处：`run.log` 尾部、`/queue` 的 running/pending 计数。Tela 引擎没有 `/queue`，看 `run.log` 里的 `tela进度` 行与 `tela-server.log`。
 
 ## 6. 构建配置（build-config）
 
 - `task/build.py` 是模板（`templates/build.py` 原样复制，禁止手改，禁止自造构建脚本）；AI 只写 `task/build-config.json`，然后运行 `python task/build.py`（加 `--dry-run` 只校验不落盘）。
-- 契约与字段说明：`skills/python-script-generator/references/build-config.md`；schema：`schemas/build-config.schema.json`；三种模式各有一份示例：`examples/build-config.dance.example.json`、`examples/build-config.drama.example.json`、`examples/build-config.motion-transfer.example.json`。
+- 契约与字段说明：`skills/python-script-generator/references/build-config.md`；schema：`schemas/build-config.schema.json`；三种模式各有 ComfyUI 与 Tela 两份示例：`examples/build-config.{dance,drama,motion-transfer}.example.json`、`examples/build-config.tela-{dance,drama,motion-transfer}.example.json`（Tela 版用 `skillpack://` 引用包内模板，配置里不带机器路径；规则见 `skills/python-script-generator/references/tela-engine.md`）。
 - 模板产出 `workflow*.api.json`、`project.json`、`execution-policy.json`、`全部提示词合并.md` 与 `variants` 声明的 `project_<name>.json`；把 Runner 的提交前预检提前到构建期，末尾调用 `tools/validate_prompts.py` 与（drama）`tools/validate_drama_plan.py check --project`。
 - 模板不做工作流拓扑编辑、不改提示词、不碰 `run_all.py`。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘。
-- 只跑某几段：配置里写 `variants`，启动时 `一键启动.bat --config project_<name>.json`。Runner 没有起始段参数，也不询问运行选项。
+- 只跑某几段：配置里写 `variants`，启动时 `一键启动.bat --config project_<name>.json`；或直接给运行参数 `--segments S01,S05` / `--from-seg S01 --to-seg S05`。Runner 不询问运行选项。

@@ -117,3 +117,18 @@ When a case study conflicts with a newer user rule or the current action library
 > 3. **当前任务条目**：使用前必须检索确认具体条目存在且完整（入态/分解/H3/来源齐全）。
 >
 > 完整性检查：主动作库文件缺失/版本不符 → 报告"动作知识库不完整"并降级为 `derived:<证据>`；具体条目缺失 → 明确告知用户该条不可检索，不得假称完整引用。
+
+## 10. Tela execution engine (execution knowledge, not creative knowledge)
+
+**Source:** `sfumato-ai/tela` — https://github.com/sfumato-ai/tela
+
+**Pinned revision:** `06425f8` (release v0.4.26, `H3_VERSION 0.4.26`)
+
+Files read: `README.md` (Getting Started, benchmarks, the "ComfyUI-Tela (Coming Soon)" section), `docs/cli.md` (Model Directory & Weights, the Ref2VA / NVFP4 recipe tables, "Persistent Server · `tela serve`", Core Flags, Environment Variables), `LICENSE`, `comfyui/README.md`, and the server, option-parsing and geometry code under `native/apps/h3/` and `native/src/engine/`.
+
+Role: the engine facts behind the Tela lane — the four subcommands, model directory resolution, weight file names per precision scheme (NVFP4 for `sm_120`/`sm_121`, INT4 for `sm_86`/`sm_89`/`sm_120`/`sm_121`), the `/v1/*` HTTP contract, the `17k+5` frame grid and 32-pixel size grid, the exact 24 fps guide-video constraint, LoRA modes on pre-quantized checkpoints (`:branch` / `:ref`), and the licence terms.
+
+Consumed by: `TELA_SETUP_GUIDE.md`, `skills/python-script-generator/references/tela-engine.md`, `templates/tela/profiles.json` (the single list of weight files, read by `tools/tela_env.py`).
+
+Status: the facts above were read from the pinned revision. The sampling recipes in `templates/tela/*.json` are taken from the official documentation and have **not** been verified on a real GPU. Tela changes quickly: when a weight file name, flag or endpoint changes, update `templates/tela/profiles.json` and `tela-engine.md` together and record the new pinned revision here. Tela itself is never modified or vendored by this package.
+

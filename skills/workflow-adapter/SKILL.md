@@ -32,8 +32,8 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 | `validate_prompts.py` 只检查 `## H3 BODY` 之后的正文：`<d>…</d>` 之内允许中文，之外不允许；`[Shot N]` 不得大于该段声明的镜头数 | 中文台词只放在 `<d>` 内；一个 Job 的正文只写 `[Shot 1]` |
 | 启动脚本设 `H3AV_BOOTSTRAP_DONE=1` 跳过建虚拟环境；直接 `python run_all.py` 会在任务目录建 `.venv`；`requirements-runner.txt` 缺省即跳过 | AI 自己跑 `--check` 时带上该环境变量，避免在任务目录里建出 `.venv` |
 | `run_all.py --check` 不连服务、不提交，只做预检并生成 `workflow-capability.md` | 写完 project.json 先跑 `--check`，通过后再给用户确认摘要 |
-| `run_all.py --config <file>` 指定工程文件（缺省 project.json）；状态文件 `.run_state.json` 仍是任务目录级共用 | 只跑某几段靠另存一份只含这些段的工程文件；构建配置的 `variants` 会生成它 |
-| 分辨率节点 `ResolutionSelector` 的实测取值：1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9 八个比例，清晰度 0.1 到 16.0 MP | 取值已写进 `examples/build-config.dance.example.json`；模板会检查 `output` 里的取值落在 `capabilities` 声明的范围内 |
+| `run_all.py --config <file>` 指定工程文件（缺省 project.json）；状态文件 `.run_state.json` 仍是任务目录级共用 | 只跑某几段可直接给 `--segments S01,S05`（或 `--from-seg` / `--to-seg`），也可另存一份只含这些段的工程文件；构建配置的 `variants` 会生成它 |
+| 分辨率节点 `ResolutionSelector` 的实测取值：1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9 八个比例，清晰度 0.1 到 16.0 MP | 取值已写进 `examples/build-config.dance.example.json`；模板会检查 `output` 里的取值落在 `capabilities` 声明的范围内。**声明了画幅 / 清晰度就必须把 `aspect_ratio` / `megapixels` 映射到该节点**，否则构建期报「没接到分辨率节点」 |
 
 以上契约已固化在 `templates/build.py`：写 `task/build-config.json` 时不必重新推导，配置写错会在构建期被拦下（契约见 `skills/python-script-generator/references/build-config.md`）。
 

@@ -1,6 +1,6 @@
 ---
 name: intent-router
-description: Classify user intent into dance / drama / motion_transfer / galgame / image_only before any artifact is generated. Video intents write mode into project.json; galgame uses a standalone galgame.json with a zero-dependency launcher. Use as the first step of the unified H3 AutoVideo pipeline.
+description: Classify user intent into dance / drama / motion_transfer / galgame / image_only before any artifact is generated. Video intents write mode into project.json; galgame uses a standalone galgame.json with a zero-dependency launcher. For video that will actually render, also settle the execution engine (ComfyUI or Tela). Use as the first step of the unified H3 AutoVideo pipeline.
 ---
 
 # intent-router —— 意图自动判断（统一包第一步）
@@ -30,3 +30,20 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 - 判断结果必须显式落 `project.json.mode`（Runner 另有素材特征兜底推断，但不能代替 AI 判断）；**galgame 例外：用独立 `galgame.json`，不伪造 project.json**。
 - galgame 是「读故事 + 点选分支 + 存档」的体验，不是短剧换 UI：不出视频分镜、不执行 H3 视频工作流、不要求用户接触节点 ID；无小说原文不编造剧情，无 ComfyUI 工作流仍要能纯文本运行。
 - galgame 若用户要「先看 UI 效果」，用 `--mock-images` 生成可辨识占位图（标准库 PNG，不开 ComfyUI），菜单会标注模拟模式。
+
+## 执行引擎判定（第二步，仅视频意图且要实际出片时）
+
+意图判定之后、任何素材分析之前，视频任务还要定**由谁执行**。结果写进 `project.json` 的 `"engine"`（`comfyui` 缺省 / `tela`），由构建配置的 `engine` 透传。
+
+| 用户信号 | engine | 后续差别 |
+|---|---|---|
+| 用户明说「用 Tela / tela」 | `tela` | 不索取工作流；选包内模板 `templates/tela/`，规则见 `skills/python-script-generator/references/tela-engine.md` |
+| 用户明说「用 ComfyUI」，或给了自己的 API 工作流 | `comfyui` | 走工作流分析与映射（本文件其余各节） |
+| 没说，但本机只有 Tela（`python tools/tela_env.py check` 能跑、找不到 ComfyUI） | `tela` | 告知用户后照上面走 |
+| 没说，但本机只有 ComfyUI | `comfyui` | 告知用户后照上面走 |
+| 没说，两种都有或都没有 | **停下问用户** | 用 `USER_INPUT_GUIDE.md §0.6` 的固定文案列出两种的准备成本；**不许猜，也不许因为某种更方便就替用户选** |
+
+- 只要提示词 / 设计 / 反推报告、`image_only`、Galgame 纯文本 → **不判引擎、不探测、不启动任何引擎**。
+- `galgame` 永远不需要引擎判定（它不调 Runner）；Galgame 的后台生图与 `tools/gen_image.py` 只走 ComfyUI。
+- 引擎没定之前不下载、不安装任何东西；定成 Tela 后的权重下载仍要过 `FIXED_PIPELINE.md` P1 的确认门。
+- 两种引擎的模板不能混用：`engine=tela` 的任务里出现 ComfyUI 工作流（或反过来）会被构建与 Runner 直接拒绝。

@@ -67,6 +67,11 @@
   "variants": [
     {"name": "s01_preview", "only": ["S01"]}
   ],
+  "runtime": {
+    "segments": {"from": null, "to": null, "only": []},
+    "rest": {"every": 3, "minutes": 10},
+    "shutdown": {"enabled": false, "delay_s": 60}
+  },
   "execution_policy": {
     "comfy_input_dir": "",
     "note": "本任务没有音频注入和参考视频，comfy_input_dir 留空；输入输出目录由 start_gen.ps1 落在任务目录内。"

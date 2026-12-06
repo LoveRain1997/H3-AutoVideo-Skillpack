@@ -1,7 +1,8 @@
 # EXPECTED_OUTPUT —— 强制交付契约（统一包）
 
-> AI 负责理解与生成；ComfyUI 负责执行；Runner 负责可靠调用与取回结果。
+> AI 负责理解与生成；执行引擎（ComfyUI 或 Tela）负责执行；Runner 负责可靠调用与取回结果。
 > 工作流 = API 参数模板；不把工作流分析做成独立执行引擎。本文件是交付契约的唯一来源；目录与命名的唯一权威是 `PROJECT_SCAFFOLD.md`，项目工作区生命周期见 `PROJECT_WORKSPACE.md`。
+> **执行引擎二选一**：ComfyUI（用户自带 API 工作流，本文件各节默认指它）或 Tela（`project.json.engine: "tela"`，用包内单节点模板，Runner 直连引擎）。Tela 路线下本文的差别集中写在「Tela 引擎的交付差异」一节，规则全文见 `skills/python-script-generator/references/tela-engine.md`。
 
 ## 职责边界：脚本是 AI 生成的产物模板（强制，2026-12-02 实战定案）
 
@@ -14,12 +15,12 @@
 | AI 写死本次任务的输入 | 提示词 md、参考图、音频切片路径、段数由 AI 写进 `task/build-config.json` | 运行时扫描/猜测素材路径、把一次性参数全都做成命令行通用开关 |
 | 提醒用户上传 API | **在 AI 向导层做**（`USER_INPUT_GUIDE.md §0.5`，对话里提醒 Export (API)） | 在脚本启动时打印上传教程——脚本是产物，用户不会再对它「上传」什么 |
 
-**生成脚本的正确形态**：AI 不现写脚本，只写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的只有两件事：跑哪份工程文件（试片变体用 `--config` 指定）与是否静默（`--silent`，仅 agent 代跑）。统一包的 Runner 没有起始段、段间休息、完成后关机、比例确认这类运行选项交互，那是旧舞蹈包脚本的行为，不要等它询问。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。
+**生成脚本的正确形态**：AI 不现写脚本，只写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的事都落在**运行层参数**上：跑哪份工程文件（试片变体用 `--config` 指定）、是否静默（`--silent`，仅 agent 代跑），以及段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度这几个开关（见下「运行层参数」）。Runner **不弹交互询问**这些选项——旧舞蹈包脚本那套「问起始段、问休息、问关机」的交互早就不存在，别等它问；要调就写命令行参数或 `project.json` 的 `runtime` 块。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。
 
 **生成脚本必须实现的两条工程底线（2026-12-03 实战定案）**：
 
-1. **`--silent` 静默模式**：AI 代跑时用 `--silent`（等价 `--no-interactive`），不询问任何东西，直接失败或按默认值续传，不能卡在 `input()`（AI 侧无 TTY）。统一包 Runner 里唯一的交互是服务发现失败或发现多个服务时询问地址，判据是 `interactive = not (silent or no_interactive) and sys.stdin.isatty()`。启动入口把参数原样透传：bat 用 `%*`，ps1 用 `$args`，所以 `一键启动.bat --silent`、`一键启动.bat --config <工程文件>` 都成立；用户双击不带参数，走交互模式。
-2. **以产物文件为续传判据**：判断是否跳过某段，看 `segments/<id>.mp4` 是否存在且 >512B（Runner 源码阈值），**不要只看状态文件的 status**——状态文件丢失/损坏时仍要能续传，不重复提交烧显存。配置指纹变化但产物仍在时只提示、仍跳过（要重跑就删该段文件；统一包 Runner 没有 `--seg`，只跑某几段用 `--config` 指定一份只含这些段的工程文件）。合成前确保 `output/` 目录存在，ffmpeg 报错用 `(r.stderr or '')` 容错。
+1. **`--silent` 静默模式**：AI 代跑时用 `--silent`（等价 `--no-interactive`），不询问任何东西，直接失败或按默认值续传，不能卡在 `input()`（AI 侧无 TTY）。统一包 Runner 里唯一的交互是服务发现失败或发现多个服务时询问地址，判据是 `interactive = not (silent or no_interactive) and sys.stdin.isatty()`。启动入口把参数原样透传：bat 用 `%*`，ps1 用 `$args`，所以 `一键启动.bat --silent`、`一键启动.bat --config <工程文件>`、`一键启动.bat --segments S01,S05` 都成立；用户双击不带参数，走交互模式。
+2. **以产物文件为续传判据**：判断是否跳过某段，看 `segments/<id>.mp4` 是否存在且 >512B（Runner 源码阈值），**不要只看状态文件的 status**——状态文件丢失/损坏时仍要能续传，不重复提交烧显存。配置指纹变化但产物仍在时只提示、仍跳过（要重跑就删该段文件，或用 `--force-rerun` 强制重跑：旧产物自动改名备份再重新提交；只跑某几段用 `--segments S01,S05` / `--from-seg`+`--to-seg`，也可以用 `--config` 指定一份只含这些段的工程文件）。**例外是画幅 / 清晰度 / FPS**：这三项变了的那一段会自动重跑（旧产物的分辨率与当前配置不一致，混着合成会得到不统一的片），旧产物先改名备份成 `<段名>.prev<后缀>`。合成前还会核对各段分辨率，不一致直接报错并列出对不上的段，不替用户缩放。合成前确保 `output/` 目录存在，ffmpeg 报错用 `(r.stderr or '')` 容错。
 
 > 判断准则：一件事若只取决于**这次的素材/工作流**（路径、映射、段数、提示词）→ AI 生成时定；若取决于**每次执行的环境/策略**（CF 地址、从哪段续、是否关机、散热间隔）→ 运行时定。
 
@@ -35,10 +36,10 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 
 | 阶段 | 产物 |
 |---|---|
-| 用户输入预检 | 确认摘要（画档/清晰度/FPS/时长/参考图角色/声音策略）；`project.json.user_options`（含来源与确认状态） |
-| 意图判断 + 工作流检查 | `project.json.mode`、`features`、`capabilities`、`workflow-capability.md`（输出不可用即停） |
+| 用户输入预检 | 确认摘要（画档/清晰度/FPS/时长/参考图角色/声音策略/执行引擎）；`project.json.user_options`（含来源与确认状态） |
+| 意图判断 + 工作流检查（Tela：模板选择 + `tools/tela_env.py check`） | `project.json.mode`、`features`、`capabilities`、`workflow-capability.md`（输出不可用即停） |
 | 素材分析（图/音乐/可选歌词） | 素材分析记录（留在会话工作区/任务侧报告，仓库不固化文件名）；ASR 草稿标「未校对」 |
-| 工作流接口分析 | `project.json` 的 `image_map` / `video_map`（沿连线验证；不确定的留空让脚本报错） |
+| 工作流接口分析（Tela：不做分析，照 `tela-engine.md` 的表写映射） | `project.json` 的 `image_map` / `video_map`（沿连线验证；不确定的留空让脚本报错） |
 | 设计与分段 | `task/segment-plan.json`（dance 带 beats/字位；motion_transfer 带源时间范围 + 每段开场/结尾状态）；drama 另有 `task/director_plan.json`（戏剧场景/镜头/Job 三层，一镜一 Job，导演评审 10 项；`tools/validate_drama_plan.py` 硬校验） |
 | 反推取证（motion_transfer） | `task/video_forensics.json`（能力门控/元数据/音轨）、`task/choreography_breakdown.json`（因果事件链 +  performers 独立记录）、事实三态表 + 缺口表、复述确认记录；未确认不得编译提示词 |
 | 提示词与执行 | `prompts/segNN.md`（同内容写入 project.json.scenes[].prompt）（写入 `scenes[].prompt`）、唯一 `run_all.py`；drama 的每个 Job 只含一个镜头，正文不写 `[Shot 2+]` |
@@ -46,7 +47,7 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 
 ## 输出分级
 
-- **成功**：`/history` completed + 有视频产物 + 本地文件真实落盘（三者缺一不可）。
+- **成功**：`/history` completed + 有视频产物 + 本地文件真实落盘（三者缺一不可）。Tela 引擎：任务 `completed` 且 `/v1/videos/{id}/content` 下载成功、媒体校验通过后才落为 `segments/Sxx.mp4`（落盘即完成判据）。
 - **诚实失败**：输出不可用阶段 1 停；`node_errors` 原样；完成但 outputs 空明确报；缺 prompt/参考图运行前指名段号；下载失败保留可恢复状态。
 - **降级**：无音乐→纯文本节奏（不编造 BPM/歌词）；无歌词→只按已有音乐；ASR 未校对→标草稿不正式切割；无 FFmpeg→分段照常、跳过合并。
 
@@ -55,16 +56,49 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 - `project.json.output` 统一表达 `profile` / `aspect_ratio` / `megapixels`（或固定 `width`/`height`）/ `fps` / `align` / 来源；比例与 MP 为一组，推导并对齐后得到最终宽×高，禁止「9:16 比例 + 固定 832×480」冲突。
 - 只有工作流 `capabilities` 确认可变的字段才允许映射注入；固定或不支持的显示在 `workflow-capability.md`，不得列为可选或静默替换。
 - `render()` 的 defaults 含 aspect_ratio/megapixels/width/height/fps，映射支持 `aspect_mp_to_width` / `aspect_mp_to_height` 转换；比例/MP/FPS 变化会改变任务指纹并触发重跑。
+- 声明了画幅 / 清晰度就必须接到工作流的分辨率节点：`output.aspect_ratio` / `output.megapixels` 只有被 `video_map` 里的 `aspect_ratio` / `megapixels` / `width` / `height` 映射带进去才生效；工作流里存在可设分辨率的节点却没接，构建期即报错（改了配置也没效果，不静默忽略）。工作流分辨率固定时不算错，那时的取值只作为能力清单里的说明。
+- `output.quality_profile` 是清晰度档（`preview` / `standard` / `high` / `custom`）：模板在构建期把档位解析成 MP（`preview` 0.3 / `standard` 0.8 / `high` 1.2；`custom` 必须显式给 `megapixels` 或 `width`+`height`），并过 `capabilities.megapixels` 门控；档位与显式 `megapixels` 不一致即报错。
 - `fps` 当前固定 24（帧数公式、H3 时长、输出校验共同支持前不开放其他值）。
+
+### 运行层参数（段范围 / 休息 / 关机 / 画幅 / 清晰度）
+
+统一放两处：**启动参数**与 `project.json` 的 `runtime` 块。优先级固定为 **启动参数 > 工程配置 > 包默认值**，生效值与来源都写进 `run.log` 的「运行层参数」一行。
+
+| 参数 | 启动参数 | `runtime` 块 | 包默认 | 说明 |
+|---|---|---|---|---|
+| 段范围 | `--segments S01,S05` / `--from-seg S01 --to-seg S05` | `segments.from` / `segments.to` / `segments.only` | 全部段 | 只决定本次提交哪几段，不改段上的提示词 / 参考图 / 音频 / 时长；已完成段照旧按产物跳过 |
+| 强制重跑 | `--force-rerun` | — | 关 | 已有产物先改名备份再重新提交 |
+| 段间休息 | `--rest-every N` / `--rest-minutes M` | `rest.every` / `rest.minutes` | 每 3 段 / 10 分钟 | 休息只落在段与段之间；ComfyUI 走 `POST /free` 释放显存，不支持该端点的引擎退化为纯等待 |
+| 完成后关机 | `--shutdown` / `--no-shutdown` / `--shutdown-delay S` | `shutdown.enabled` / `shutdown.delay_s` | 关 | 只在全部目标段成功 + 合并产物就绪后触发；`--silent` 下不因缺省而触发 |
+| 画幅 / 清晰度 | `--aspect-ratio` / `--megapixels` | `output.aspect_ratio` / `output.megapixels` | 工作流默认 | 参与段指纹；改了会**自动重跑**对应段（旧产物备份为 `.prev`），合成前核对各段分辨率 |
+
+运行层参数**不参与段指纹**：收窄段范围不会让没跑的段重跑；反过来，画幅 / 清晰度 / FPS 参与指纹，改了会触发对应段重跑。
+段范围与 `variants` 叠加时以变体为准：变体工程只含它那几段，构建时会把运行层的段范围一起收窄，不会拿主工程的段 id 去变体里找。
 
 ## 幂等与状态（工程诚实）
 
 指纹 = 工作流哈希 + 提示词/seed + 实际引用资产 SHA + 音频 SHA + 分辨率配置（比例/MP/宽高/对齐/FPS）。状态：`completed` 跳过 / `submitted` 查 `/history` 续等 / `intent`（提交意图已落盘但未拿到 prompt_id）→ 无 prompt_id 的遗留 intent 自动重试；unknown 状态 fail-closed 禁止盲目重投 / `failed` 保留错误（仅传输类断连自动重投，其余需 `--retry-failed`）/ `not_submitted` 可提交。本地状态文件不承诺绝对「只执行一次」——不确定窗口如实暴露。
+Tela 引擎沿用同一套状态与指纹，另加三条如实的语义：服务端已没有该任务（`tela serve` 重启过或被清理，产物从未落盘）→ 自动重新提交；等待超时的段在下次启动时先查服务端，任务还在就续等取回、不重新提交；渲染失败与 ComfyUI 一样是确定性问题，要 `--retry-failed`。
+
+## Tela 引擎的交付差异（`engine: "tela"`）
+
+与本文其余各节相比，只有下面几处不同；没提到的（素材预检、意图判断、设计分段、提示词、目录树、构建配置、启动入口、合成）完全一致。
+
+| 环节 | ComfyUI | Tela |
+|---|---|---|
+| 用户要提供什么 | 素材 + 工作流 API | 只要素材；不索取任何工作流 |
+| AI 的映射工作 | 分析用户工作流，沿连线验证后写映射 | 选包内模板（`templates/tela/`），参数差异用 `set_inputs`，映射照固定表写；不产出 `task/api-analysis.md` |
+| 产物 | `workflow*.api.json`（单节点 Tela 模板副本）、`project.json`（含 `engine`）、`execution-policy.json`（含 `tela_*` 键）、其余同左 | |
+| 环境探针 | `tools/setup_comfyui.py plan` | `tools/tela_env.py check`（只读；缺失清单经用户确认后才下载，不自动安装） |
+| 任务目录 | 需要 `extra_model_paths.yaml` | 不需要；多 `.tela-work/`（缓存）与 `tela-server.log` |
+| 停止 | `/interrupt` + 清空队列 | 停 Runner、删除排队任务（进行中的删不掉）、关启动窗口 |
+| 生图 | 资产生图、Qwen2.1 均可 | 仅 H3 静态图模板；资产生图与 Galgame 生图仍走 ComfyUI |
 
 ## 环境自举与服务发现（Runner 强制能力）
 
 优先级：`--base-url` > `COMFYUI_BASE_URL` > `project.json.server` > `execution-policy.json` > 本机 8188 探测（+配置候选/本机进程端口）> 交互输入；只查本机与明确配置，不扫局域网；选定后写回策略文件，重跑仍重新验证。
-`.venv` 自动创建；`requirements-runner.txt` 每次校验安装、`requirements-asr.txt` 按需安装；失败即停并保留 pip 日志；不改系统 Python、不要管理员权限。FFmpeg 用 `shutil.which` 检查，缺失只跳过合并。
+Tela 引擎：通道由 `execution-policy.json.tela_transport` 决定；地址 `--base-url` > `TELA_BASE_URL` > `project.json.server` > `execution-policy.json` > `127.0.0.1:8765`；可执行文件 `tela_bin` > `TELA_BIN` > `PATH`；不做探测、不做交互询问，连不上直接报错。启动时核对权重（`server` 查 `/v1/models`，`cli` 读 `tela doctor --json`），缺了列清单并指向 `TELA_SETUP_GUIDE.md`，不静默换模型、不自动下载。
+`.venv` 自动创建；`requirements-runner.txt` 每次校验安装、`requirements-asr.txt` 按需安装；失败即停并保留 pip 日志；不改系统 Python、不要管理员权限。FFmpeg 用 `shutil.which` 检查，缺失只跳过合并（Tela 续接段取末帧也要 ffmpeg，缺了该段报错）。
 
 ## 最终目录
 
@@ -80,12 +114,12 @@ director_plan 等）+ `segments/` + `output/merged.mp4` + `.venv/` + `.run_state
 ## 命名与产物契约（2026-12-02 审核修订）
 
 - 分段统一 `segments/Sxx.mp4`（segment_id=Sxx），合并固定 `output/merged.mp4`；文档/Runner/manifest/示例一律使用同一规则。
-- 视频段产物只接受 videos（工作流用 SaveVideo 输出；绝不回退 images）——下载后过 ffprobe 可解码校验，否则该段不算成功（T11）。
-- 音频注入仅支持本机 CF；`comfy_input_dir` 是**运行实例的属性**，必须等于该实例的真实 input 目录，启动前放探针文件确认实例可见，禁止照抄其他任务的值（2026-12-06 实测教训）。
+- 视频段产物只接受 videos（工作流用 SaveVideo 输出；绝不回退 images）——下载后过 ffprobe 可解码校验，否则该段不算成功（T11）。Tela 引擎的产物由 Runner 从 `/v1/videos/{id}/content` 下载后走同一套校验。
+- 音频注入仅支持本机 CF；`comfy_input_dir` 是**运行实例的属性**，必须等于该实例的真实 input 目录，禁止照抄其他任务的值（2026-12-06 实测教训）。**留空 = 用工程目录下的 `input`**（启动器把它作为 `--input-directory` 传给实例，Runner 也往同一目录拷素材，两边天然对齐，素材不落 ComfyUI 安装目录）；显式写了就必须是实例真实读取的目录，Runner 启动前探针校验它存在且可写。Tela 引擎不经 input 目录：音频文件以路径直接交给 Tela（`ref_audio_0` / `--audio`），`comfy_input_dir` 不适用。
 
 ## 执行经验（2026-12-04 实战，通用原则）
 
-- **输入目录不要硬编码**：`comfy_input_dir` 必须从运行中的服务或用户/配置确认，不能凭历史习惯写死。提交前用 `/object_info/<音频加载节点>` 的 options 确认切片已在列表里；该列表可能有缓存，且各环境支持的音频格式不同，切片格式以目标环境实际列出的为准。
+- **输入目录不要硬编码**：`comfy_input_dir` 必须从运行中的服务或用户/配置确认，不能凭历史习惯写死（缺省是工程目录下的 `input`，不是 ComfyUI 安装目录）。提交前用 `/object_info/<音频加载节点>` 的 options 确认切片已在列表里；该列表可能有缓存，且各环境支持的音频格式不同，切片格式以目标环境实际列出的为准。（Runner 已自动做这一步，判据用 `GET /view?filename=…&type=input`——该端点按实例自己的 input 目录解析路径，找不到就是 404，比 options 可靠；options 只是建 schema 时的快照，有缓存，Runner 只用它做参考提示。实例看不见就直接报错并指出该目录不是实例真实读取的目录。）
 - **产物字段不可假设**：提交后在 `/history` 里核对真实输出结构，不要假定视频一定在 `videos`；某些 SaveVideo/SaveImage 实现会放进 `images` 并用 `metadata.kind=video` 标注。Runner 的 `pick_output` 已兼容这种情况，其他工作流仍需按实际 history 核对。
 - **用项目虚拟环境的解释器执行**：优先直接调用项目 `.venv` 里的 Python 并设好跳过自举的环境标记，避免在 shell 层触发解释器中替带来的兼容问题。
 - **lipsync_policy 只用约定值**：`none`/`off`/`false` 才会被判为「不要求口型」；自然语言值会被能力检查误判为要求口型而阻断。
