@@ -39,4 +39,10 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 
 ## 参考
 
-真实踩坑经验在 `D:/ComfyExe/workbench/docs/WORKFLOW-ADAPT-PLAYBOOK.md §6`：子图 widget 槽位错位、bypass 死边、object_info 双层 combo、bypass 的 LoadImage 不产生可用参考槽位。
+下列踩坑经验已内化为仓库机制，不再依赖外部文档：
+
+- **子图 widget 槽位错位 / bypass 死边**：`tools/workflow-tools/ui_to_api.py` 转换期诊断（警告明示"已转连线的槽位仍占位（COMBO 名错位）"、"源头为空（bypass 死边）"）。
+- **bypass 的 LoadImage 不产生可用参考槽位**：同上工具 docstring 明文——需要参考图生效时必须先解除 bypass 再重新导出。
+- **object_info 双层 COMBO 校验**：转换后逐节点校验合法值（`USAGE.md`「UI → API 转换」节 + Runner `validate_combos()` 提交期拦截）；坑位总清单见 `workflow-to-api.md`。
+
+（历史：本节原先引用某台开发机上旧 ComfyUI 工作台目录里的一份 WORKFLOW-ADAPT-PLAYBOOK.md §6——该目录随安装清理已散佚，经验要点已并入上述仓库机制，2026-12-06 改为仓库内引用。分发件禁止引用任何机器特定路径。）

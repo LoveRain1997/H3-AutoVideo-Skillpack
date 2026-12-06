@@ -1,7 +1,11 @@
-# Task-local model search paths (override the stale global D:/ComfyExe config).
-# Passed via --extra-model-paths-config in start_gen.ps1.
+# Task-local model search paths — overrides any global/stale config on the user's machine.
+# Copy to the task root, edit base_path to THIS machine's model directory, then
+# start_gen.ps1 passes it via --extra-model-paths-config.
+# ComfyUI Desktop users: models usually live under
+#   %LOCALAPPDATA%/Comfy-Desktop/ComfyUI-Shared/models  (legacy: %USERPROFILE%/ComfyUI-Shared/models)
+# Manual/portable installs: point base_path at that install's models dir.
 local:
-  base_path: E:/Users/Administrator/Documents/ComfyUI/models
+  base_path: <EDIT-ME: this machine's ComfyUI models directory>
   checkpoints: checkpoints
   clip: text_encoders
   clip_vision: clip_vision

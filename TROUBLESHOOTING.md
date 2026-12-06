@@ -20,9 +20,9 @@
 - **对策**：启动脚本必须设 `PYTHONIOENCODING=utf-8` + `PYTHONUTF8=1`。已固化进模板。
 
 ### 4. ComfyUI 目录硬编码导致换机/换路径就失效
-- **现象**：脚本写死 `E:\comfycache\ComfyUI\ComfyUI`，之前 v2 能跑是因为恰好装在那里。
+- **现象**：某次生成的脚本把安装目录写死成了当时那台机器的路径（盘符+用户名都在里面），换机/换路径立即失效，之前能跑纯属"恰好装在那里"。
 - **根因**：没按 `cf-server-bootstrap.md §3` 的扫描契约实现。
-- **对策**：模板 `start_gen.ps1` 的 `Find-ComfyDir` 按契约扫描——`COMFYUI_DIR` 环境变量 → 各盘已知候选 → 有限递归 fallback；Python 解释器按 embedded > venv > system 顺序发现；input/output 从 `execution-policy.json` 读（环境变量可覆盖）。**禁止硬编码安装路径**。
+- **对策**：模板 `start_gen.ps1` 的 `Find-ComfyDir` 按标准识别顺序扫描——`COMFYUI_DIR` 环境变量 → ComfyUI Desktop 官方配置（`%APPDATA%\ComfyUI\config.json` 的 `basePath`）→ Desktop 构建目录（`%LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Installs`，旧版 `%USERPROFILE%\ComfyUI-Installs`）→ 通用盘根约定 → 限定递归 fallback；Python 解释器按 embedded > venv > system 顺序发现；input/output 从 `execution-policy.json` 读（环境变量可覆盖）。**禁止在任何随包文件里写死含盘符/用户名的安装路径**（本包要分发给其他用户）。
 - PS 5.1 注意：`$drv:` 要写 `${drv}:`（否则被解析成变量作用域）；`Get-ChildItem` 没有 `-Depth` 参数，递归要限定根目录。
 
 ### 5. `--silent` 用在用户双击脚本上
@@ -33,7 +33,7 @@
 
 ### 6. `POST /prompt` HTTP 400：`value_not_in_list`（所有模型列表为空）
 - **现象**：UNET/CLIP/VAE 全部报 `not in []` 或 `not in ['pixel_space']`，Runner 立即中止。
-- **根因**：全局 `extra_model_paths.yaml` 指向 `D:/ComfyExe/workbench/models`（该目录后来被清空），模型实际在 `E:/Users/Administrator/Documents/ComfyUI/models`。之前能跑是因为旧目录当时有模型。
+- **根因**：某台机器的全局 `extra_model_paths.yaml` 指向一个旧的 ComfyUI 工作台目录（后来该目录被清空），模型实际装在用户文档目录下。之前能跑是因为旧目录当时有模型——全局配置一旦失效，所有任务跟着哑火。
 - **对策**：任务内自带 `extra_model_paths.yaml`（模板提供，按本机实际目录改 `base_path`），启动加 `--extra-model-paths-config <任务内yaml>`，**禁止依赖全局配置**。启动后可查 `/object_info/VAELoader` 等确认目标模型在列表里。见 `PROJECT_SCAFFOLD.md §4`。
 - 同类教训（2026-12-05）：模板的 `extra_model_paths.yaml` 缺 `vae_approx` 映射，预览节点 `ModelPreviewOverrideKJ` 的 `tiny_vae` 只能选 `none`（h3_dance_duo_v3 当时就是这样绕的）。模板已补该行；映射要覆盖工作流用到的每一类模型目录。
 

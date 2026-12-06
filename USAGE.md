@@ -63,8 +63,8 @@ ffmpeg -version
   "auto_discovery": true,
   "interactive_fallback": true,
   "extra_candidates": [],
-  "comfy_input_dir": "E:/comfycache/ComfyUI/ComfyUI/input",
-  "note": "仅在有音频注入时必填"
+  "comfy_input_dir": "<这台机器上 ComfyUI 的 input 目录，从运行中的服务确认>",
+  "note": "仅在有音频注入时必填；路径因安装方式而异（Desktop 版通常是 %LOCALAPPDATA%/Comfy-Desktop/ComfyUI-Shared/input，便携版是安装目录下的 input），禁止照抄任何示例值"
 }
 ```
 
