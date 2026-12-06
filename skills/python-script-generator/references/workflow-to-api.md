@@ -69,7 +69,7 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 | 开/关 LoRA | 改 `PrimitiveBoolean`（节点161）的 value 或 switch 分支 | 直接改 API JSON |
 | 改参数 | 改对应 Primitive 节点输入值 | 直接改 API JSON |
 
-两个底模 LoRA 机制（`add_lora.py` 自动区分）：舞蹈/短剧的 `LoraLoaderModelOnly`（节点 169，一节点一 LoRA，加=插链、换=`--replace`）；短剧节点 239 与 qwen 图底料节点 3 的 `Power Lora Loader (rgthree)`（多槽 `lora_N`，追加制）。UI 转换已会把底料里全部 `lora_N` 条目原样带进 API（2026-12-06 修复前会整清单丢失）。
+两个底模 LoRA 机制（`add_lora.py` 自动区分）：舞蹈/短剧的 `LoraLoaderModelOnly`（节点 169，一节点一 LoRA，加=插链、换=`--replace`）；短剧节点 239 与 qwen 图底料节点 3 的 `Power Lora Loader (rgthree)`（多槽 `lora_N`，追加制）。UI 转换已会把底料里全部 `lora_N` 条目原样带进 API（2026-12-06 修复前会整清单丢失）。**编辑或删除 rgthree 槽位时必须同时清 `widgets_values` 与 `widgets_values_named` 两处**——只清单侧会被下一次转换按 named 原样复活（2026-12-06 实锤：短剧底稿清 12 槽后转换整清单回来）。
 
 用户只给需求（"要续接""传 3 张图"）时，默认从这份 UI 底料推导，不要先问"有没有现成 API"。派生文件落在**任务目录**（`workflow_cont.api.json` 等），不往 templates 里堆变体。
 

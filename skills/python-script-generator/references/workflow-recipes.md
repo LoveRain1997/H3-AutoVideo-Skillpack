@@ -51,13 +51,6 @@
 - 验证：`--check` 通过；图内连线 LoadVideo→Range→ref 槽可达；提示词不给该参考 <Picture> 标号（同引导帧惯例）
 - 首次实证：2026-12-06，EP1 S04–S06（`wf_kf`，32 节点）
 
-### R-005：Power Lora Loader 双源清理（特效/多余 LoRA 全移除）
-- 触发签名：UI 底稿 `Power Lora Loader (rgthree)` 含非加速特效槽（p0.8 后节点带 `widgets_values_named`，清理单源会被另一源复活）
-- 前置：加速 LoRA 在独立 `LoraLoaderModelOnly` 节点（不受影响，R-003 默认保留）
-- 修改：`python tools/clean_power_lora.py <ui.json>`——同时清 `widgets_values` 与 `widgets_values_named` 两处的全部 `lora_N` 条目；加回走 `tools/add_lora.py` + `LORA_DECISION.md` 用户确认门
-- 验证：转换产物特效槽 = 0；两处源都已无 `lora_*` 键
-- 首次实证：2026-12-06，短剧底稿 12 槽清理（含 on 状态的 Edge0T_H3_AV）
-
 ## 回写规则
 
 1. **时机**：改造后的工作流**测试通过**即登记（转换 0 警告 + 输出/槽位结构正确 + `--check` 通过）；不必等真实出片。执行失败或结构不完整的不进。
