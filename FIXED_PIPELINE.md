@@ -30,7 +30,7 @@
 - **用户没提供参考图时先问是否补图**（三路线通用）：按 `IMAGE_GEN.md` 提议 Qwen2.1 文生图/图生图生成角色或场景锚点图，用户同意才生成，产出回填 `reference-map.json` 作为图1 权威。舞蹈路线默认依赖参考图做身份/动作锚定，**没图必须走这一步或明确记录"纯文字生成"风险**；短剧见 `novel-to-assets` 资产策略；互动小说走 `galgame-director` §0A 自有锚点流程（见该节）。
 - 缺项列**一张清单**一次问齐，禁止挤牙膏式逐条追问。
 - 工作流格式判定用 `USER_INPUT_GUIDE.md §0.5` 三秒判断法。
-- **任务目录按 `PROJECT_SCAFFOLD.md` 一次性建全**（目录树、文件名、一键启动脚本、`task/build.py` 构建模板全部照抄）；此后任何阶段不得发明新文件名、新目录、新日志名。Tela 任务不需要 `extra_model_paths.yaml`。
+- **任务目录按 `PROJECT_SCAFFOLD.md` 一次性建全**（目录树、文件名、一键启动脚本、`task/build.py` 构建模板全部照抄）；此后任何阶段不得发明新文件名、新目录、新日志名。Tela 任务不需要 `extra_model_paths.yaml`。ComfyUI 启动前必须通过 `PROJECT_SCAFFOLD.md §4` 的模型路径硬门禁（构建期 lint + 启动期验证器 + 服务后 object_info）。
 - **Tela 路线的环境确认（引擎定为 Tela 之后、写提示词之前，一次做完）**：`python tools/tela_env.py check`（只读，不下载）→ 把缺失清单连同体积与官方下载命令给用户看，明确问「是否下载这些（约 XX GB）？」→ **用户明确同意后**才按 `TELA_SETUP_GUIDE.md` 执行下载 → 再跑一次 `check`，退出码 0 才继续 → 把探针打印的 `tela_bin` / `tela_models` 写进 `task/build-config.json` 的 `execution_policy`。用户拒绝或没有回答就停在这一步：不下载、不安装、不找名字相近的替代权重。提前到这里做是因为缺权重时整条出片路线都走不通，不该等提示词写完才发现。
 
 ## P2 工作流分析 → 定制 API
@@ -57,9 +57,9 @@
 
 任务目录的这两个脚本在 P1 从 `templates/一键启动.bat` 与 `templates/start_gen.ps1` **原样复制**；模板更新时同步覆盖任务副本。模板负责服务发现、venv 选择、`--extra-model-paths-config`、Tela 可执行文件发现、health 轮询与 Runner 调用，脚本内已有的逻辑不在 P5 重做。
 
-启动步骤：清掉 `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/all_proxy`（本机代理污染 Runner 请求）→ 执行 `一键启动.bat`（agent 加 `--silent`；试片加 `--config project_<name>.json`）→ 读模板播报：`ComfyUI pid=...`（Tela 引擎是 `tela serve pid=...`）→ `SERVER READY after ~Ns` → Runner 实时进度 → `runner exit=N`。agent 把服务与 Runner 放进同一后台任务托管，让会话中断时一并结束；用户双击时脚本自己管理生命周期。
+启动步骤：清掉 `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/all_proxy`（本机代理污染 Runner 请求）→ 执行 `一键启动.bat`（agent 加 `--silent`；试片加 `--config project_<name>.json`）→ 读模板播报：`ComfyUI 进程 pid=...`（Tela 引擎是 `tela serve 进程 pid=...`）→ `服务就绪（约 Ns）` → Runner 实时进度 → `Runner 退出码=N`。agent 把服务与 Runner 放进同一后台任务托管，让会话中断时一并结束；用户双击时脚本自己管理生命周期。
 
-`--silent` 只用于 agent 代跑，用户双击入口不带它；它同时让启动器不问引擎（直接用 `project.json` 的 `engine`，没声明就是 ComfyUI (CF)）。Runner 有起始段 / 段范围 / 段间休息 / 完成后关机这些**运行参数**，但**不弹交互询问**——要么写命令行参数，要么写进 `project.json` 的 `runtime` 块（优先级：启动参数 > 配置 > 包默认）。
+`--silent` 只用于 agent 代跑，用户双击入口不带它；它同时让启动器不问引擎（直接用 `project.json` 的 `engine`，没声明就是 ComfyUI）。Runner 有起始段 / 段范围 / 段间休息 / 完成后关机这些**运行参数**，但**不弹交互询问**——要么写命令行参数，要么写进 `project.json` 的 `runtime` 块（优先级：启动参数 > 配置 > 包默认）。
 
 **首次用某个引擎出片时先试片**：用 `variants` 只跑一段，确认显存够、画面与提示词编号对得上，再跑全片。
 

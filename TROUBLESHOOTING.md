@@ -7,7 +7,7 @@
 ### 1. 一键脚本看不到进度、还要单独停止脚本
 - **现象**：隐藏窗口拉起服务 + `--silent` 跑 Runner → 窗口空白，停止要靠另一个脚本。
 - **根因**：自创的"复用/隐藏/finally"变体偏离了已验证的三段式；用户要求服务生命周期绑定启动窗口。
-- **对策**：`start_gen.ps1` 用 `-NoNewWindow` 把服务挂当前控制台（关窗/Ctrl+C 全停），打印 `ComfyUI pid=…` → `SERVER READY after ~Ns` → Runner 实时进度 → `runner exit=N`；**不设停止脚本**。见 `PROJECT_SCAFFOLD.md §4`。
+- **对策**：`start_gen.ps1` 用 `-NoNewWindow` 把服务挂当前控制台（关窗/Ctrl+C 全停），打印 `ComfyUI 进程 pid=…` → `服务就绪（约 Ns）` → Runner 实时进度 → `Runner 退出码=N`；**不设停止脚本**。见 `PROJECT_SCAFFOLD.md §4`。
 
 ### 2. `在设置字符串格式时出错：输入字符串的格式不正确`
 - **现象**：等待服务就绪时 PS 抛 FormatError，脚本中断。
@@ -30,9 +30,9 @@
 - **对策**：模板脚本用 `python run_all.py --base-url $base`（无 `--silent`）；显式 `--base-url` 已消除服务发现的交互等待，不会卡住。`--silent` 仅 agent 代跑时用（它同时压掉启动器的引擎提问）。见 `FIXED_PIPELINE.md P5`。模板入口现已把参数原样透传给 Runner（bat 的 `%*` 到 ps1 的 `$args`），所以 `一键启动.bat --config <工程文件>` 可直接跑试片变体；双击不带参数就是全量运行。
 
 ### 6. 双击启动时多了一句引擎选择
-- **现象**：用户双击 `一键启动.bat` 后窗口停在 `Engine: [1] ComfyUI (CF)   [2] Tela`，等输入。
+- **现象**：用户双击 `一键启动.bat` 后窗口停在 `引擎：[1] ComfyUI   [2] Tela`，等输入。
 - **根因**：启动器现在会问一次引擎，好让同一份工程能换引擎跑（命令行 `--engine comfyui|tela` 也行）。这是全程唯一的一次提问，Runner 仍然一个运行选项都不问。
-- **对策**：回车 = 默认（`project.json` 声明了 `engine` 就用它，没声明就是 ComfyUI (CF)）；要换就按 `1` / `2`；agent 代跑加 `--silent`，不问引擎、直接用 `project.json` 的 `engine`。选定的引擎会以 `--engine` 传给 Runner（Runner 不再自己猜）；工程声明与实际选择不一致时启动器先打一行 `WARN`，Runner 随后也会因模板类型不符而拒绝。改动后必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
+- **对策**：回车 = 默认（`project.json` 声明了 `engine` 就用它，没声明就是 ComfyUI）；要换就按 `1` / `2`；agent 代跑加 `--silent`，不问引擎、直接用 `project.json` 的 `engine`。选定的引擎会以 `--engine` 传给 Runner（Runner 不再自己猜）；工程声明与实际选择不一致时启动器先打一行「警告」，Runner 随后也会因模板类型不符而拒绝。改动后必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
 
 ### 7. 在任务目录里 `python run_all.py` 直接崩（退出码 3221225477）
 - **现象**：刚打印「切换到项目 .venv 解释器」整个进程就没了，没有任何报错文本。
@@ -44,7 +44,7 @@
 ### 6. `POST /prompt` HTTP 400：`value_not_in_list`（所有模型列表为空）
 - **现象**：UNET/CLIP/VAE 全部报 `not in []` 或 `not in ['pixel_space']`，Runner 立即中止。
 - **根因**：某台机器的全局 `extra_model_paths.yaml` 指向一个旧的 ComfyUI 工作台目录（后来该目录被清空），模型实际装在用户文档目录下。之前能跑是因为旧目录当时有模型——全局配置一旦失效，所有任务跟着哑火。
-- **对策**：任务内自带 `extra_model_paths.yaml`（模板提供，按本机实际目录改 `base_path`），启动加 `--extra-model-paths-config <任务内yaml>`，**禁止依赖全局配置**。启动后可查 `/object_info/VAELoader` 等确认目标模型在列表里。见 `PROJECT_SCAFFOLD.md §4`。
+- **对策**：任务内自带 `extra_model_paths.yaml`（模板提供，按本机实际目录改 `base_path`），启动加 `--extra-model-paths-config <任务内yaml>`，**禁止依赖全局配置**。启动前硬门禁（占位符/语法/base_path/12类映射）与服务后 `/object_info` 核对的完整流程见 `PROJECT_SCAFFOLD.md §4`；门禁失败时不创建服务进程。
 - 同类教训（2026-12-05）：模板的 `extra_model_paths.yaml` 缺 `vae_approx` 映射，预览节点 `ModelPreviewOverrideKJ` 的 `tiny_vae` 只能选 `none`（h3_dance_duo_v3 当时就是这样绕的）。模板已补该行；映射要覆盖工作流用到的每一类模型目录。
 
 ## 三、Runner 状态机类
@@ -94,6 +94,11 @@
 - 启动参数唯一来源：`cf-server-bootstrap.md` + `templates/start_gen.ps1`，禁止自造 `_boot_server.py` 之类一次性脚本。
 - 已确认产物不重复校验；改动只落在本任务范围，不碰其他 agent 的文件。
 
+### 命令本身没跑起来（沙箱 / 文件权限）≠ 脚本报错
+- **现象**：工具报的是沙箱拦截、文件权限被拒、路径不可访问这类**环境类错误**，不是脚本自己的报错；命令根本没执行。
+- **根因**：把「命令没跑起来」误当成「脚本跑出这个错」，于是改脚本、改断言、甚至把校验步骤当成已经失败而跳过。
+- **对策**：按环境问题处理——先修环境（Windows 沙箱 ACL 用 `diagnose-windows-sandbox-acl` 修复），**再原样重跑那条原命令**；修完拿到的结果才算数。**不允许因为校验被环境挡住就跳过校验继续推进**：那一轮的产物实际未校验。
+
 ## 六、构建脚本类
 
 ### 每个 AI 现写的 `task/build.py` 都要靠读 Runner 源码才能写对（2026-12-05 定案）
@@ -112,7 +117,7 @@
 规则全文见 `skills/python-script-generator/references/tela-engine.md`，安装与权重见 `TELA_SETUP_GUIDE.md`。下面是按现象查的速查表。
 
 ### 14. 启动器 `SERVER FAILED`，`tela-server.log` 里是端口被占用（2026-12-06 实锤）
-- **现象**：双击 `一键启动.bat`，打印 `tela serve pid=…` 后立刻 `SERVER FAILED`。
+- **现象**：双击 `一键启动.bat`，打印 `tela serve 进程 pid=…` 后立刻「服务启动失败」。
 - **根因**：启动器拉服务的那条命令是 `cmd /c "…tela.bat" serve … > "日志" 2>&1`——以引号开头且引号多于两个时，`cmd /c` 按老规则剥掉首尾两个引号，重定向目标变成未闭合的文件名，报「文件名、目录名或卷标语法不正确」。ComfyUI 分支以 `cd /d` 开头所以从没踩到。语法解析查不出这类问题。
 - **对策**：模板改用 `/s /c "…"`（整条命令外再包一对引号）。这是代码缺陷已修；若你手上的任务目录是旧模板复制来的，用 `python tools/verify_task_scaffold.py <任务目录> --fix` 覆盖成新模板。另一种同名现象是真的端口被占：别的 `tela serve` 还开着（同一时间只应有一个）——关掉它再启动，或在 `execution-policy.json` 里设 `tela_autostart: false` 只连接。
 

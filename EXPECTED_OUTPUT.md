@@ -15,7 +15,7 @@
 | AI 写死本次任务的输入 | 提示词 md、参考图、音频切片路径、段数由 AI 写进 `task/build-config.json` | 运行时扫描/猜测素材路径、把一次性参数全都做成命令行通用开关 |
 | 提醒用户上传 API | **在 AI 向导层做**（`USER_INPUT_GUIDE.md §0.5`，对话里提醒 Export (API)） | 在脚本启动时打印上传教程——脚本是产物，用户不会再对它「上传」什么 |
 
-**生成脚本的正确形态**：AI 不现写脚本，只写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的事都落在**运行层参数**上：跑哪份工程文件（试片变体用 `--config` 指定）、是否静默（`--silent`，仅 agent 代跑），以及段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度这几个开关（见下「运行层参数」）。Runner **不弹交互询问**这些选项——旧舞蹈包脚本那套「问起始段、问休息、问关机」的交互早就不存在，别等它问；要调就写命令行参数或 `project.json` 的 `runtime` 块。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。**全程只保留一次交互提问，在启动器上**：启动时问一次用哪个引擎（`Engine: [1] ComfyUI (CF)   [2] Tela`，回车 = 默认 = `project.json` 的 `engine`，没声明就是 ComfyUI (CF)），`--silent` 连这一句也不问；Runner 侧仍然一个运行选项都不问。
+**生成脚本的正确形态**：AI 不现写脚本，只写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的事都落在**运行层参数**上：跑哪份工程文件（试片变体用 `--config` 指定）、是否静默（`--silent`，仅 agent 代跑），以及段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度这几个开关（见下「运行层参数」）。Runner **不弹交互询问**这些选项——旧舞蹈包脚本那套「问起始段、问休息、问关机」的交互早就不存在，别等它问；要调就写命令行参数或 `project.json` 的 `runtime` 块。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。**全程只保留一次交互提问，在启动器上**：启动时问一次用哪个引擎（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认 = `project.json` 的 `engine`，没声明就是 ComfyUI），`--silent` 连这一句也不问；Runner 侧仍然一个运行选项都不问。
 
 **生成脚本必须实现的两条工程底线（2026-12-03 实战定案）**：
 
@@ -50,6 +50,16 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 - **成功**：`/history` completed + 有视频产物 + 本地文件真实落盘（三者缺一不可）。Tela 引擎：任务 `completed` 且 `/v1/videos/{id}/content` 下载成功、媒体校验通过后才落为 `segments/Sxx.mp4`（落盘即完成判据）。
 - **诚实失败**：输出不可用阶段 1 停；`node_errors` 原样；完成但 outputs 空明确报；缺 prompt/参考图运行前指名段号；下载失败保留可恢复状态。
 - **降级**：无音乐→纯文本节奏（不编造 BPM/歌词）；无歌词→只按已有音乐；ASR 未校对→标草稿不正式切割；无 FFmpeg→分段照常、跳过合并。
+
+## 路线终点告知义务（任何路线交付完都要写）
+
+任何一条路线交付完（提示词、编舞设计、反推报告、分析报告），交付文本末尾必须有一节**「进入下一阶段还缺什么」**：逐项列出还缺的输入以及它解锁的阶段，并**写成明确的问题**等用户回答；禁止用「校准点」「待确认」之类的清单代替提问。
+
+- 该节属于交付物本身，不是可选项；缺了等于没交付完。
+- 每项写清三件事：缺什么 → 解锁哪一步 → 具体问句。
+- 执行路线另有 P4 确认门（见 `FIXED_PIPELINE.md`），那里也带一节「还缺什么」；两处口径一致，不要一边问一边不问。
+
+教训：三集提示词交付后只列了「待确认」，没说还缺工作流、参考图路径与 project.json，用户只能反问「为什么没输出启动脚本」；用户四次说「图1 是女主」，没有一次被问「图1 是哪个文件」。
 
 ## 输出配置契约（P0）
 
@@ -90,7 +100,7 @@ Tela 引擎沿用同一套状态与指纹，另加三条如实的语义：服务
 | AI 的映射工作 | 分析用户工作流，沿连线验证后写映射 | 选包内模板（`templates/tela/`），参数差异用 `set_inputs`，映射照固定表写；不产出 `task/api-analysis.md` |
 | 产物 | `workflow*.api.json`（单节点 Tela 模板副本）、`project.json`（含 `engine`）、`execution-policy.json`（含 `tela_*` 键）、其余同左 | |
 | 环境探针 | `tools/setup_comfyui.py plan` | `tools/tela_env.py check`（只读；缺失清单经用户确认后才下载，不自动安装） |
-| 任务目录 | 需要 `extra_model_paths.yaml` | 不需要；多 `.tela-work/`（缓存）与 `tela-server.log` |
+| 任务目录 | 需要 `extra_model_paths.yaml` + 任务内 `tools/validate_extra_model_paths.py`（启动前硬门禁，见 `PROJECT_SCAFFOLD.md §4`） | 不需要；多 `.tela-work/`（缓存）与 `tela-server.log` |
 | 停止 | `/interrupt` + 清空队列 | 停 Runner、删除排队任务（进行中的删不掉）、关启动窗口 |
 | 生图 | 资产生图、Qwen2.1 均可 | 仅 H3 静态图模板；资产生图与 Galgame 生图仍走 ComfyUI |
 

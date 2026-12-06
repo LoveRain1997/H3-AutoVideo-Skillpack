@@ -1,8 +1,8 @@
-# One-click launcher: engine server + runner bound to THIS console window.
-# Engine: comfyui (default) or tela.
+﻿# One-click launcher: engine server + runner bound to THIS console window.
+# Engine: ComfyUI (default) or Tela.
 #   source order: --engine (CLI) > project.json engine > one interactive choice (Enter = default).
-#   comfyui -> pure SERVER mode: main.py --disable-auto-launch --port 8188 (no UI)
-#   tela    -> tela serve on the address the Runner would use (or no server when tela_transport = cli)
+#   ComfyUI -> pure SERVER mode: main.py --disable-auto-launch --port 8188 (no UI)
+#   Tela    -> tela serve on the address the Runner would use (or no server when tela_transport = cli)
 # The chosen engine is handed to the Runner with --engine: the launcher is the single source of truth.
 # The launcher always starts its OWN server (never reuses one found online): server lifetime is bound to this window.
 # ComfyUI dir / python exe / model paths / tela binary are DISCOVERED, never hardcoded.
@@ -33,15 +33,15 @@ if (Test-Path $policyPath) {
     $policy = Get-Content -Raw -Encoding UTF8 $policyPath | ConvertFrom-Json
     if (-not $inDir -and $policy.comfy_input_dir)  { $inDir  = $policy.comfy_input_dir }
     if (-not $outDir -and $policy.comfy_output_dir) { $outDir = $policy.comfy_output_dir }
-  } catch { Write-Host "WARN: cannot parse execution-policy.json: $_" }
+  } catch { Write-Host "警告：无法解析 execution-policy.json：$_" }
 }
 if (-not $inDir)  { $inDir  = Join-Path $root 'input' }
 if (-not $outDir) { $outDir = Join-Path $root 'output' }
-Write-Host "input dir: $inDir"
+Write-Host "输入目录：$inDir"
 
-# ---- engine: comfyui (default) or tela ----
-# Source order: --engine (CLI) > project.json engine > interactive choice (default comfyui).
-# --silent / --no-interactive never asks: project.json engine, else comfyui.
+# ---- engine: ComfyUI (default) or Tela ----
+# Source order: --engine (CLI) > project.json engine > interactive choice (default ComfyUI).
+# --silent / --no-interactive never asks: project.json engine, else ComfyUI.
 $cfgFile = 'project.json'
 $engine = ''
 $silent = $false
@@ -83,30 +83,37 @@ if ($engine) {
   $engineSource = if ($projEngine) { 'project' } else { 'default' }
   if (-not $silent) {
     $nDefault = if ($default -eq 'tela') { '2' } else { '1' }
-    $defaultName = if ($default -eq 'tela') { 'Tela' } else { 'ComfyUI (CF)' }
-    Write-Host 'Engine: [1] ComfyUI (CF)   [2] Tela'
+    $defaultName = if ($default -eq 'tela') { 'Tela' } else { 'ComfyUI' }
+    Write-Host '引擎：[1] ComfyUI   [2] Tela'
     if ($projEngine) {
-      Write-Host "Default: $nDefault ($defaultName) - declared by $cfgFile"
+      Write-Host "默认：$nDefault（$defaultName）——由 $cfgFile 声明"
     } else {
-      Write-Host "Default: $nDefault ($defaultName)"
+      Write-Host "默认：$nDefault（$defaultName）"
     }
-    Write-Host 'Enter = default, or type 1 / 2:'
+    Write-Host '回车 = 默认，或输入 1 / 2：'
     $choice = ([string](Read-EngineChoice)).ToLower()
     if ($choice -eq '1' -or $choice -eq 'c' -or $choice -eq 'cf' -or $choice -eq 'comfyui') { $engine = 'comfyui' }
     elseif ($choice -eq '2' -or $choice -eq 't' -or $choice -eq 'tela') { $engine = 'tela' }
     elseif ($choice -eq '') { $engine = $default }
-    else { Write-Host "Unknown choice '$choice'. Using $default."; $engine = $default }
+    else { Write-Host "未知选项 '$choice'，改用默认：$default。"; $engine = $default }
     $engineSource = 'prompt'
   }
 }
 if ($engine -ne 'comfyui' -and $engine -ne 'tela') {
-  Write-Host "Unknown engine '$engine'. Valid engines: comfyui, tela."
+  Write-Host "未知引擎 '$engine'。可用引擎：comfyui、tela。"
   exit 1
 }
 if ($projEngine -and $projEngine -ne $engine) {
-  Write-Host "WARN: $cfgFile declares engine=$projEngine but this run uses $engine."
+  Write-Host "警告：$cfgFile 声明 engine=$projEngine，本次运行使用 $engine。"
 }
-Write-Host "engine: $engine (source: $engineSource)"
+$sourceLabel = switch ($engineSource) {
+  'cli'     { '命令行参数' }
+  'project' { '工程声明' }
+  'default' { '缺省' }
+  'prompt'  { '交互选择' }
+  default   { $engineSource }
+}
+Write-Host "引擎：$engine（来源：$sourceLabel）"
 
 if ($engine -eq 'tela') {
   # ---- Tela engine: no ComfyUI needed. tela_bin: policy > TELA_BIN > PATH ----
@@ -120,7 +127,7 @@ if ($engine -eq 'tela') {
   }
   if (-not $telaBin) { $telaBin = (Get-Command tela -ErrorAction SilentlyContinue).Source }
   if (-not $telaBin) {
-    Write-Host 'tela not found. Set TELA_BIN env var or execution-policy.json tela_bin (see TELA_SETUP_GUIDE.md).'
+    Write-Host '未找到 tela 可执行文件：请设置环境变量 TELA_BIN，或在 execution-policy.json 里写 tela_bin（详见 TELA_SETUP_GUIDE.md）。'
     exit 1
   }
   $serverProc = $null
@@ -141,7 +148,7 @@ if ($engine -eq 'tela') {
       # and last quote of a command that starts with a quote, and the log redirection target breaks.
       $cmd = "/s /c `"`"$telaBin`" serve --listen $($base -replace '^https?://', '') $serveArgs > `"$telaLog`" 2>&1`""
       $serverProc = Start-Process -FilePath 'cmd.exe' -ArgumentList $cmd -NoNewWindow -PassThru
-      Write-Host "tela serve pid=$($serverProc.Id)"
+      Write-Host "tela serve 进程 pid=$($serverProc.Id)"
     }
     $ready = $false
     for ($i = 1; $i -le 60; $i++) {
@@ -149,22 +156,22 @@ if ($engine -eq 'tela') {
       try {
         Invoke-WebRequest -Uri "$base/health" -UseBasicParsing -TimeoutSec 3 | Out-Null
         $ready = $true
-        Write-Host "SERVER READY after ~$($i * 2)s"
+        Write-Host "服务就绪（约 $($i * 2) 秒）"
         break
       } catch { Start-Sleep -Seconds 2 }
     }
     if (-not $ready) {
-      Write-Host 'SERVER FAILED. Check tela-server.log (another tela serve holding the port? close it, or set tela_autostart false to connect only)'
+      Write-Host '服务启动失败。请查看 tela-server.log（端口是否被另一个 tela serve 占用？关掉它，或设 tela_autostart=false 只连接不拉起）'
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
     & python run_all.py --base-url $base @args --engine $engine
   } else {
-    Write-Host 'tela transport: cli (no server process)'
+    Write-Host 'tela 通道：cli（不起服务进程）'
     & python run_all.py @args --engine $engine
   }
   $rc = $LASTEXITCODE
-  Write-Host "runner exit=$rc"
+  Write-Host "Runner 退出码=$rc"
   if ($serverProc -and -not $serverProc.HasExited) {
     cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null
   }
@@ -182,7 +189,7 @@ function Find-ComfyDir {
   $deskCfg = Join-Path $env:APPDATA 'ComfyUI\config.json'
   if (Test-Path $deskCfg) {
     try {
-      $bp = (Get-Content -Raw $deskCfg | ConvertFrom-Json).basePath
+      $bp = (Get-Content -Raw -Encoding UTF8 $deskCfg | ConvertFrom-Json).basePath
       foreach ($p in @($bp, (Join-Path $bp 'ComfyUI'))) {
         if ($p -and (Test-Path (Join-Path $p 'main.py'))) { return $p }
       }
@@ -217,10 +224,10 @@ function Find-ComfyDir {
 
 $cfDir = Find-ComfyDir
 if (-not $cfDir) {
-  Write-Host 'ComfyUI not found. Set COMFYUI_DIR env var to the folder containing main.py.'
+  Write-Host '未找到 ComfyUI：请把环境变量 COMFYUI_DIR 设成含 main.py 的目录。'
   exit 1
 }
-Write-Host "ComfyUI dir: $cfDir"
+Write-Host "ComfyUI 目录：$cfDir"
 
 # ---- discover python exe (portable embedded > venv > system) ----
 $cfPy = $null
@@ -234,18 +241,29 @@ foreach ($cand in @(
   if (Test-Path $cand) { $cfPy = (Resolve-Path $cand).Path; break }
 }
 if (-not $cfPy) { $cfPy = (Get-Command python -ErrorAction SilentlyContinue).Source }
-if (-not $cfPy) { Write-Host 'Python not found.'; exit 1 }
-Write-Host "Python: $cfPy"
+if (-not $cfPy) { Write-Host '未找到 Python。'; exit 1 }
+Write-Host "Python：$cfPy"
 
 # ---- task-local model paths config (never rely on stale global yaml) ----
 $modelCfg = Join-Path $root 'extra_model_paths.yaml'
 $modelArg = if (Test-Path $modelCfg) { "--extra-model-paths-config `"$modelCfg`"" } else { '' }
 
+# Pre-start hard gate: validate the task YAML with the SAME Python that will
+# launch ComfyUI (it owns PyYAML). Missing validator / missing PyYAML / bad
+# syntax / bad paths all abort before any server process is created.
+# Tela branch never reaches here - it does not use ComfyUI model paths.
+$gate = Join-Path $root 'tools\validate_extra_model_paths.py'
+if (-not (Test-Path $gate)) { Write-Host "模型路径门禁缺失：$gate（构建时由 build.py 复制）"; exit 1 }
+if (-not (Test-Path $modelCfg)) { Write-Host "缺失模型路径配置：$modelCfg"; exit 1 }
+& $cfPy $gate $modelCfg
+if ($LASTEXITCODE -ne 0) { Write-Host '模型路径预检失败，未启动 ComfyUI。'; exit 1 }
+Write-Host '模型路径预检通过。'
+
 # Step 2: start server attached to this console (proxy cleaned in step 1 above).
 $cmd = "/c cd /d `"$cfDir`" && `"$cfPy`" main.py --disable-auto-launch --port 8188 " +
        "--input-directory $inDir --output-directory $outDir $modelArg > `"$cfLog`" 2>&1"
 $serverProc = Start-Process -FilePath 'cmd.exe' -ArgumentList $cmd -NoNewWindow -PassThru
-Write-Host "ComfyUI pid=$($serverProc.Id)"
+Write-Host "ComfyUI 进程 pid=$($serverProc.Id)"
 
 # Step 3: wait for server, then run the pipeline (completed segments auto-skipped).
 $ready = $false
@@ -254,19 +272,19 @@ for ($i = 1; $i -le 120; $i++) {
   try {
     Invoke-WebRequest -Uri "$base/system_stats" -UseBasicParsing -TimeoutSec 3 | Out-Null
     $ready = $true
-    Write-Host "SERVER READY after ~$($i * 2)s"
+    Write-Host "服务就绪（约 $($i * 2) 秒）"
     break
   } catch { Start-Sleep -Seconds 2 }
 }
 if (-not $ready) {
-  Write-Host 'SERVER FAILED. Check cf-server.log'
+  Write-Host '服务启动失败。请查看 cf-server.log'
   exit 1
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.
 & python run_all.py --base-url $base @args --engine $engine
 $rc = $LASTEXITCODE
-Write-Host "runner exit=$rc"
+Write-Host "Runner 退出码=$rc"
 
 if (-not $serverProc.HasExited) {
   cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null

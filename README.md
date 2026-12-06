@@ -1,5 +1,7 @@
 # H3 AutoVideo Skillpack
 
+> **本文面向人类读者**（项目定位、安装、命令与配置说明）。AI 执行任务时不需要通读本文件：按 `SKILL.md` 的读法索引与 `AGENT_START_HERE.md`，只读当前任务真正需要的文件。
+
 > **面向 MiniMax H3 的多模态创作与自动执行技能包。**  
 > AI 负责理解素材、导演设计和提示词；模型执行由 **ComfyUI** 或 **Tela** 引擎完成；Runner 负责提交、监控、续跑与取回产物。
 
@@ -256,7 +258,7 @@ Agent 负责创作、分析工作流（Tela 路线：选模板）并填写构建
 
 ### 常用执行命令
 
-以下命令在任务目录中运行；普通用户优先使用任务目录里的 `一键启动.bat`（启动器会问一次用 ComfyUI (CF) 还是 Tela，回车取默认；默认取 `project.json` 的 `engine`，没声明就是 ComfyUI (CF)）。
+以下命令在任务目录中运行；普通用户优先使用任务目录里的 `一键启动.bat`（启动器会问一次用 ComfyUI 还是 Tela，回车取默认；默认取 `project.json` 的 `engine`，没声明就是 ComfyUI）。
 
 ```bash
 # 构建并校验配置（从 Skillpack 模板复制到任务目录的 task/build.py）

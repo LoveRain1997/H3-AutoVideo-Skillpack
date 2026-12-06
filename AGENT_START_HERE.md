@@ -6,37 +6,28 @@
 
 > **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。G0–G8 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进 G0–G8。
 >
-> **项目工作区（P0，先于一切素材分析，强制）**：判定意图后立即按 `PROJECT_WORKSPACE.md` 完成工作区识别/新建/沿用与确认（W0–W3，工具 `tools/project_workspace.py`）——`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本。禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区；`comfy_input_dir` 是运行实例属性（留空 = 工程目录下的 `input`），启动前探针校验。
+> **触发条件索引**：下面每条规则都有明确的触发条件。**命中哪条做哪条；没命中的不要读、不要问、不要提前启动任何东西。** 各条规则的完整口径在「读哪里」指向的文件里，本表只给触发条件与入口。
 
-> **LoRA 决策（剧本分析阶段，提示词之前）**：用户启用私有资料层或任务涉及 LoRA 时，按 `LORA_DECISION.md` 从 `loras/` 目录的**同名 json** 读取每个 LoRA 的用途/触发词/建议强度（不凭文件名猜），生成候选清单交用户确认，确认后才写进 `task/lora_decision.json` 与提示词。dance 在段计划前、drama 在 SD1 前、galgame 在资产计划前完成；**未经确认不得使用任何 LoRA 效果**。工作流内建的 LoRA 开关另按 `per-segment-api.md` 分析。
->
-> **私有资料层（P0 每次必问）**：开场必须问用户是否启用本地私有资料层（LoRA 触发器 / 私有提示词写法 / 私人锚点图）。用户说"没有/不用"就跳过、不追问；给了路径则按 `PRIVATE_LAYER.md` 协议加载——按 intent-router 判定的方向只取对应条目，作为"用户私有权威"参与深层 H3 提示词生成（优先级低于用户当场指令），**禁止把私有内容写进仓库文件**。建立方法见 `templates/private-layer/README.md`。
->
-> **排障手册（遇错先读）**：`TROUBLESHOOTING.md` 收录所有真实踩坑（HTTP 400 模型列表空、GBK 崩溃、PS 格式符、状态机卡死、目录硬编码等），按"现象/根因/对策"查，禁止翻历史会话找命令。**命令本身没跑起来**（工具报沙箱或文件权限错误、不是脚本报错）属于环境问题：走 `diagnose-windows-sandbox-acl` 修复后重跑原命令，不允许因此跳过校验继续（教训：校验被沙箱挡住后跳过，那一轮产物实际未校验）。
->
-> **新手安装引导（环境缺失时强制触发）**：用户是第一次用、说"不懂怎么装"、或本机找不到 ComfyUI / 缺 H3 插件 / 缺模型时，**必须读 `COMFYUI_SETUP_GUIDE.md` 并按步骤引导**——里面有从零安装、4 个第三方插件、7 个模型（含准确下载地址）与工作流导出的完整流程。随包默认工作流按路线分：**舞蹈** `templates/dance-default-workflow/`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`）、**短剧** `templates/drama-default-workflow/`（UNET `Cobijada_H3_Hybrid...`）、**图片** `templates/qwen21-image/`（见 `IMAGE_GEN.md`）。禁止只说"请自行安装"或丢一个 GitHub 首页。首次介绍本 skill 给新用户时，主动提一句这份教程的存在。
->
-> **执行引擎（ComfyUI 或 Tela，只要实际出片就先定）**：视频可以由两种引擎执行。**ComfyUI**：用户自带 API 工作流，AI 分析后写映射（本文件其余各节说的"工作流"都是指它）。**Tela**：MiniMax-H3 的原生引擎，不经过 ComfyUI、不需要用户给工作流——AI 改用包内模板 `templates/tela/`，Runner 直连引擎；规则见 `skills/python-script-generator/references/tela-engine.md`，安装与权重见 `TELA_SETUP_GUIDE.md`。判定顺序：用户指定 > 本机只装了一种就用那种（Tela 用只读探针 `python tools/tela_env.py check` 探测）> 都没有或都有则列出两种的准备成本让用户选。段计划、提示词、参考图权责、构建配置、Runner、一键启动在两种引擎下完全相同；Galgame 生图与 `tools/gen_image.py` 只走 ComfyUI。Tela 的下载同样要过确认门：探针出的缺失清单给用户看、明确同意后才下载，**不提供也不允许自动安装**。
->
-> **用户输入分类（给路径或粘贴内容时）**：用户给本地路径或直接粘贴内容（提示词写法/触发词/规则/报错）时，按 `PRIVATE_LAYER.md §6` 先分类——**只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill**（走既有确认门）。拿不准就问一句"只给你自己用还是写进 skill"，默认按本地私有处理；一次输入含两类就拆开分别确认。
->
-> **自动安装的确认门（不可跳过）**：安装/下载必须先跑 `tools/setup_comfyui.py plan` 出缺失清单 → **把清单给用户看并明确问"是否安装这些（约 XX GB）？"** → 用户明确同意后才 `apply --plan ... --confirmed`。没有确认就下载/安装 = 违规；AI 不得自己加 `--confirmed`。**能力集用 `--preset` 选**：`h3` 视频 / `qwen-image` 图生成 / `all`。
->
-> **补图能力（用户没给图时主动提）**：舞蹈/短剧/互动小说的资产阶段用户**没有提供参考图**时，主动提议用随包 Qwen2.1 工作流补图（图生图/文生图，完整能力见 `IMAGE_GEN.md`）——先问用户，同意才生成。用户给了图则不启用。图生图时提示词用「图1/图2」指代参考图。
->
-> **ComfyUI 服务（仅真正提交生成时）**：**只有用户要求实际提交图片/视频生成任务时**才检查/启动 ComfyUI。只要反推报告、H3 提示词、编舞/运镜设计、图片分析、Galgame 纯文本 → **一律不碰服务**。需要时按 `skills/python-script-generator/references/cf-server-bootstrap.md` 三段式处理——检查在线 → **扫描本机含 `main.py` 的目录**（`COMFYUI_DIR` → 各盘候选 → 有限递归，禁止硬编码路径）以纯 server 模式拉起 → 仍失败才提示手动启动。停止时 `POST /interrupt` + `POST /queue {"clear":true}`。
->
-> **Tela 服务（引擎是 Tela 且真正提交生成时）**：同样只在真正提交时才碰。服务是 `tela serve`（HTTP，缺省端口 8765），由任务目录的一键启动脚本代为拉起、绑定启动窗口，AI 不手工拼命令拉服务；本机没有 `tela` 或缺权重时按 `TELA_SETUP_GUIDE.md` 引导（先 `python tools/tela_env.py check` 出清单，用户确认后才下载）。停止时停 Runner、删除还在排队的任务（`DELETE /v1/videos/{id}`；执行中的删不掉），再关启动窗口。ComfyUI 的 `/interrupt`、`/queue` 对 Tela 不适用。
+| 命中条件 | 必须做 | 读哪里 |
+|---|---|---|
+| 任何任务（第一步） | 判定 `mode`；判不出就停下问用户，**不许猜** | `skills/intent-router/SKILL.md` |
+| 判完意图、**任何素材分析之前** | 走工作区识别/新建/沿用（W0–W3）；`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本；禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区 | `PROJECT_WORKSPACE.md`、`tools/project_workspace.py` |
+| 任务涉及 LoRA（剧本分析阶段，提示词之前） | 从 `loras/` 下的**同名 json** 读用途/触发词/建议强度（不凭文件名猜），出候选清单交用户确认；确认前不得使用任何 LoRA 效果 | `LORA_DECISION.md` |
+| 开场必问；用户给了本地路径或粘贴内容 | 问是否启用私有资料层，说"没有/不用"就跳过不追问；给了路径/内容先分类——只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill（走既有确认门），拿不准就问一句 | `PRIVATE_LAYER.md`（§6） |
+| 用户第一次用 / 本机缺 ComfyUI、插件或模型 | 完整安装引导，不得只丢一个下载链接；首次介绍本 skill 时主动提一句这份教程的存在 | `COMFYUI_SETUP_GUIDE.md` |
+| 要装或下载任何东西（ComfyUI 或 Tela） | 先出缺失清单 → 给用户看并明确问「是否安装这些（约 XX GB）？」→ 用户明确同意后才执行；**沉默不算同意，不得自己加 `--confirmed`** | `tools/setup_comfyui.py plan/apply`、`TELA_SETUP_GUIDE.md` |
+| 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；用户给了图则不启用 | `IMAGE_GEN.md` |
+| 要实际出片（提交生成任务） | 先定执行引擎（用户指定 > 本机只装了一种 > 列出两种准备成本让用户选）；**Tela 路线不索取任何工作流** | `skills/intent-router/SKILL.md`（引擎判定）、`TELA_SETUP_GUIDE.md` |
+| 只做分析 / 提示词 / 编舞设计 / 反推报告 / Galgame 纯文本 | **一律不碰引擎服务**：不判引擎、不探测、不启动、不索取工作流 | — |
+| 用户要求实际提交图片/视频生成 | 才检查/启动引擎服务；停止时按各自的停止契约（ComfyUI：`/interrupt` + 清队列；Tela：删排队任务 + 关启动窗口） | `skills/python-script-generator/references/cf-server-bootstrap.md`、`skills/python-script-generator/references/tela-engine.md` |
+| 要实际生成视频且各段用不同 API | 按输入槽位与特殊能力选 API，列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭）；**只做提示词/编舞/设计、只要反推报告的任务跳过本项**；Tela 路线没有这一步 | `skills/python-script-generator/references/per-segment-api.md` |
+| 要实际出片（图片/视频） | 按 P0–P7 推进，每阶段只做该阶段的事、只读列出的文件；**条件门只免工作流这一项**，素材路径、成片意图与结构参数在任何路线都必问 | `FIXED_PIPELINE.md` |
+| 进入视频生成执行 | 按规范建任务目录树、`project.json`、一键启动脚本；任何阶段不得发明新文件名/新目录/新日志名；不设单独停止脚本（服务生命周期绑定启动窗口） | `PROJECT_SCAFFOLD.md` |
+| 遇错 | 查「现象/根因/对策」；**命令本身没跑起来**（工具报沙箱或文件权限错误，不是脚本报错）属于环境问题：修好环境后原样重跑原命令，不允许因此跳过校验继续 | `TROUBLESHOOTING.md` |
 
-> **一段一 API（仅实际生成视频时）**：只有用户要求真正提交视频生成时才做工作流 API 分析；只做提示词/编舞/设计、只要反推报告的任务**跳过本项**。需要时：不同段可用不同 API（`scenes[].video_workflow`/`video_map`），按输入槽位数与特殊能力选择，并列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭）；规则见 `skills/python-script-generator/references/per-segment-api.md`。Tela 路线没有这一步：不同段用到的参数差异（例如动作引导段的 `audio`）用 `workflows[]` 的 `set_inputs` 另存一份模板副本，再按段指定 `video_workflow`，不分析工作流。
-
-> **固定执行流水线（仅视频执行任务）**：需要实际生成图片/视频时，按 `FIXED_PIPELINE.md` 的 P0–P7 推进——每阶段只做该阶段的事、只读列出的文件；不确定直接问用户，禁止翻历史会话找文件/命令、禁止扫描磁盘找素材、禁止自造启动脚本或构建脚本（`task/build.py` 是 `templates/build.py` 的原样副本，AI 只写 `task/build-config.json`）。P0 的工作流 API 是**条件门**：分析/只要提示词/视频反推设计阶段不索取。**条件门只免工作流这一项**：P0 的素材路径、成片意图与结构参数在任何路线都必问（见下方「开工前必须钉死的结构参数」）；要实际出片时还必问执行引擎（ComfyUI / Tela，见上方「执行引擎」）。
+> **开工前必须钉死的结构参数**：视点（客观 / 主观 / 混合）、每张参考图的角色、出场人物及各自是否入画、单段时长上限、是否实际出片。这些任一项改动都意味着导演计划与全部提示词返工，必须在写第一个镜头或第一段提示词前向用户确认；用户给的约束词有歧义时（例如「男主不出现」是否允许第一人称的手入画），把自己的解读列成明确问题。教训：先按「客观视点」写完 13 段提示词，用户改为「全程 POV」后导演计划与全部提示词重做。→ 完整口径见 `USER_INPUT_GUIDE.md §0.7`。
 >
-> **目录与文件名固化（执行路线建全，其余路线用最小骨架）**：**只有进入视频生成执行时**才按 `PROJECT_SCAFFOLD.md` 建任务目录树、`project.json`（`task/build.py` 产物，永不手编；`task/build.py` 本身是从 `templates/build.py` 原样复制的模板）、一键启动脚本；任何阶段不得发明新文件名/新目录/新日志名；不设单独停止脚本（服务生命周期绑定启动窗口）。`image_only` 只出分析报告、`galgame` 用 `galgame.json` + launcher、**均不建 project.json 目录树**；反推/只要提示词的任务不建 project.json、不复制 Runner 与启动脚本，但**任务目录名与 `prompts/segNN.md` 从第一个产物起就按 `PROJECT_SCAFFOLD.md §0` 的最小骨架**，进入执行路线时只补文件、不迁移。
-
-> **开工前必须钉死的结构参数**：视点（客观 / 主观 / 混合）、每张参考图的角色、出场人物及各自是否入画、单段时长上限、是否实际出片。这些任一项改动都意味着导演计划与全部提示词返工，必须在写第一个镜头或第一段提示词前向用户确认；用户给的约束词有歧义时（例如「男主不出现」是否允许第一人称的手入画），把自己的解读列成明确问题。教训：先按「客观视点」写完 13 段提示词，用户改为「全程 POV」后导演计划与全部提示词重做。
-
-> **路线终点告知义务**：任何一条路线交付完（提示词、编舞设计、反推报告、分析报告），末尾必须有一节「进入下一阶段还缺什么」，逐项列出还缺的输入以及它解锁的阶段，并写成明确的问题等用户回答；禁止用「校准点」「待确认」之类的清单代替提问。教训：三集提示词交付后只列了「待确认」，没说出片还缺工作流、参考图路径与 project.json，用户只能反问「为什么没输出启动脚本」；用户四次说「图1 是女主」，没有一次被问「图1 是哪个文件」。
+> **路线终点告知义务**：任何一条路线交付完（提示词、编舞设计、反推报告、分析报告），末尾必须有一节「进入下一阶段还缺什么」，逐项列出还缺的输入以及它解锁的阶段，并写成明确的问题等用户回答；禁止用「校准点」「待确认」之类的清单代替提问。教训：三集提示词交付后只列了「待确认」，没说出片还缺工作流、参考图路径与 project.json，用户只能反问「为什么没输出启动脚本」；用户四次说「图1 是女主」，没有一次被问「图1 是哪个文件」。→ 完整口径见 `EXPECTED_OUTPUT.md`「路线终点告知义务」。
 
 ## 一、任务路线（先分流，再进对应路线）
 
@@ -52,7 +43,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 共享交付层：工作流分析或 Tela 模板选择（按需）→ 引擎服务启动（按需）→ Runner 执行（按需）→ 成片/交付
 ```
 
-**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 §4 七铁律+复述确认门；drama 用资产契约 + 导演评审 10 项（`task/director_plan.json` 须过 `tools/validate_drama_plan.py`，**计划落盘后立即校验，通过前 `status` 只能是 `review`**）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
+**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 `skills/video-reverse/SKILL.md` 的七条铁律 + 复述确认门；drama 用资产契约 + 导演评审 10 项（`task/director_plan.json` 须过 `tools/validate_drama_plan.py`，**计划落盘后立即校验，通过前 `status` 只能是 `review`**）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
 
 ### 舞蹈路线总流程（不可跳过、不可乱序）
 
@@ -102,8 +93,10 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 ## 二、知识使用的四条铁律
 
+（舞蹈 / 动作迁移 / 短剧路线适用；三层证据模型、trace 字段、降级与自我发挥信号的完整口径见 `references/agent-knowledge-use-protocol.md`。）
+
 1. **按任务读取**：先读索引，再按舞种/片型/镜头需求定位原文条目，不要求一次读完所有大文件。
-2. **完整条目**：不能只看目录、编号、摘要或搜索片段——必须读取该条目的「入态/分解/H3/来源」全文。
+2. **完整条目**：不能只看目录、编号、摘要或搜索片段——必须读取该条目的「入态/分解/H3/来源」全文；**只有 L3 原文才算「使用了知识」**。
 3. **候选比较**：至少比较两个真实候选；只有一个适用项时必须写明原因。
 4. **知识溯源**：所有引用写入 `task/knowledge_trace.json`（模板见 `templates/knowledge-trace.template.json`）。
 
@@ -117,7 +110,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 1. **建立全局动作台账**：在 `task/choreography.json` 维护 `used_chains` 数组，逐段登记已用的 A/B/C 条目编号。下一段选链前先读它。
 2. **动链层零重复**：同一作品的所有段之间，**动链条目不得复用**。持续层（A1 内八弹跳等待机律动）是贯穿全片的连续物理状态，单独声明为 `floor_layer`，不计入动链去重，但同一段内不得把 A1 当作一条"表演动作"重复描述。
-3. **每条有据**：每个动链必须在 `knowledge_trace.json` 里记录：条目编号（如 `A13`）、原文「来源」行（如 `《宅舞vs抖舞》左屏 10-12s`）、`read_status=full_entry`、选择理由、改编内容。
+3. **每条有据**：每个动链必须在 `knowledge_trace.json` 里记录条目编号（如 `A13`）、原文「来源」行（如 `《宅舞vs抖舞》左屏 10-12s`）与选择理由；字段口径见 `references/agent-knowledge-use-protocol.md §3`。
 4. **禁止自我发挥**：写不出来源的动作词（如自创的 "side-step groove"、"shoulder-shimmy"）不得进入 H3 正文。若某风格知识缺失，诚实降级为通用编舞并在 trace 里标 `downgrade`，不得假称来自动作库。
 5. **段间动作与钩子**：上段结尾动作与下段开头必须构成身体/道具/局部细节的 hand-off，各自使用不同条目；运镜"1:1 同步"指相机响应**一个主体主峰**时共享时间码，不是逐动作触发相机。
 
@@ -128,7 +121,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 ## 五、首读检查清单（回答前自检）
 
-- [ ] 我读过本文件与 `references/agent-knowledge-use-protocol.md` 了吗？
+- [ ] 我读过本文件了吗？（舞蹈 / 动作迁移 / 短剧路线还要读 `references/agent-knowledge-use-protocol.md`；其他路线不必读）
 - [ ] 我能列出本次用到的每一条动作链的编号与来源曲吗？
 - [ ] 我的 `used_chains` 台账里有没有重复编号？
 - [ ] 每段是否只有一个主运镜、且与动作主峰共享绝对时间码？

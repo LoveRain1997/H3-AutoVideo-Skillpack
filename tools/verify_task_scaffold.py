@@ -63,16 +63,19 @@ def main() -> int:
     require((task / "task" / "build-config.json").is_file(), "缺失 task/build-config.json")
     require((task / "project.json").is_file(), "缺失 project.json（build.py 产物）")
     require((task / "execution-policy.json").is_file(), "缺失 execution-policy.json")
-    require((task / "task" / "director_plan.json").is_file(), "缺失 task/director_plan.json（drama 必交）")
     ref_map = task / "reference-map.json"
     require(ref_map.is_file() or (task / "task" / "reference-map.json").is_file(),
             "缺失 reference-map.json（参考权责）")
-    engine = "comfyui"
+    project_data = {}
     try:
-        engine = str(json.loads((task / "project.json").read_text(encoding="utf-8")).get("engine")
-                     or "comfyui")
+        project_data = json.loads((task / "project.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
+    engine = str(project_data.get("engine") or "comfyui")
+    # director_plan 只在 Drama 模式必交；Dance / Motion Transfer 不需要。
+    if str(project_data.get("mode") or "") == "drama":
+        require((task / "task" / "director_plan.json").is_file(),
+                "缺失 task/director_plan.json（drama 必交）")
     if engine != "tela":
         # Tela 不读 ComfyUI 的模型搜索路径（权重目录由 execution-policy.json 的 tela_models / TELA_MODELS 决定）
         require((task / "extra_model_paths.yaml").is_file(),

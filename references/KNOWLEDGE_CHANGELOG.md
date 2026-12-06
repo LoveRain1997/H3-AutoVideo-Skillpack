@@ -117,8 +117,8 @@
 
 ## Rev0.4-p0.15 — 启动器引擎切换与运行时稳健性 (2026-12-06)
 
-- `templates/start_gen.ps1` 现在一次性决定引擎，并把决定交给 Runner：**`--engine`（命令行）> `project.json` 的 `engine` > 交互问一次**。问句固定为 `Engine: [1] ComfyUI (CF)   [2] Tela`，**回车 = 默认**：工程声明了 `engine` 就用它，没声明就是 **ComfyUI (CF)**。选定的引擎以 `--engine <engine>` 传给 `run_all.py`，因此**启动器是引擎的唯一决定方**（Runner 自己仍只认 `project.json`，不再有第二份真相）；换引擎真的会换 Runner 走的通道，而不只是换个日志。
-- `--silent` / `--no-interactive` 不问：直接用 `project.json` 的 `engine`，没声明就是 ComfyUI (CF)；重定向的 stdin（自动化）用带短超时的轮询读一行，**不会把自动化挂死**；真控制台用 `Read-Host` 交互。启动器不认识的引擎（`--engine flux`）在起任何服务之前就被拒；工程声明与实际选择不一致时先打一行 `WARN`，Runner 随后也会因模板类型不符而拒绝。
+- `templates/start_gen.ps1` 现在一次性决定引擎，并把决定交给 Runner：**`--engine`（命令行）> `project.json` 的 `engine` > 交互问一次**。问句固定为 `引擎：[1] ComfyUI   [2] Tela`，**回车 = 默认**：工程声明了 `engine` 就用它，没声明就是 **ComfyUI**。选定的引擎以 `--engine <engine>` 传给 `run_all.py`，因此**启动器是引擎的唯一决定方**（Runner 自己仍只认 `project.json`，不再有第二份真相）；换引擎真的会换 Runner 走的通道，而不只是换个日志。
+- `--silent` / `--no-interactive` 不问：直接用 `project.json` 的 `engine`，没声明就是 ComfyUI；重定向的 stdin（自动化）用带短超时的轮询读一行，**不会把自动化挂死**；真控制台用 `Read-Host` 交互。启动器不认识的引擎（`--engine flux`）在起任何服务之前就被拒；工程声明与实际选择不一致时先打一行「警告」，Runner 随后也会因模板类型不符而拒绝。
 - **同一脚本里的编码缺陷（挡住上面这条功能）**：`Get-Content -Raw` 不带 `-Encoding` 时在 PS 5.1 按 ANSI 读，UTF-8 无 BOM 的 JSON 只要含中文就被读坏——`project.json` 是静默失败（`engine`、`server` 全被忽略，引擎因此落到默认分支），`execution-policy.json` 会打一行 `WARN` 并让 `comfy_input_dir` / `comfy_output_dir` 全部落空。两处读取都改成 `-Encoding UTF8`（带 BOM / 不带 BOM 都验证过）。
 - **Runner 自举在 Windows 上的崩溃**：`bootstrap_environment()` 用 `os.execve` 切到项目 `.venv` 解释器，而 Windows 上 `os.execve` 会以访问冲突崩掉（`0xC0000005`；本机 Python 3.13.5 的系统解释器与 venv 解释器都能复现，连 exec 自己都崩）——「在任务目录里 `python run_all.py`」这条被 README 记录的路径整条死掉，退出码也没了。Windows 改为子进程 + 透传退出码（stdout/stderr 仍是当前控制台，进度照样实时刷），POSIX 仍用 `execve`。启动器路径本来不受影响（它自己设 `H3AV_BOOTSTRAP_DONE=1`，跳过自举切换）。
 - Tests: `tests/test_launcher_tela.py` 增补引擎选择用例（答 2 把 ComfyUI 工程切到 Tela 通道、答 1 把 Tela 工程切到 ComfyUI 通道、回车保留工程声明的引擎、`--silent` 不问、无声明时默认 ComfyUI、非法引擎被拒、中文 JSON 能被读出来），Runner 的 argv 断言补上 `--engine` 这一对参数；新增 `tests/test_runner_bootstrap.py`（临时目录里真跑一次 venv 切换，确认不崩且退出码透传）。全量：**308 passed**。

@@ -5,40 +5,43 @@
 >
 > 高光表演方案。G0–G5 与 HERO-01…08 是**原编号**；`HERO-G2-xx`（各舞种可用 Hero 清单）、`HERO-G3/G5-xx`（写法与纪律）、`HERO-CHAIN-xx`（标题自带高潮 / Hero / 招牌的动链）是**索引别名**。Hero 必须同时有音乐峰值与视觉目的，数量与位置遵守 G5。
 >
-> 列说明：**类型** = 原编号（库自身的编号）或 索引别名（本体系分配，不是原研究编号）；**原文锚点** = 库中标题原文；**原文引句** = 该节内的逐字引句（竖线写作全角 ｜，校验时还原）。
+> 列说明：**类型** = 原编号（库自身的编号）或 索引别名（本体系分配，不是原研究编号）；**要点** = 选型提示与该条目的「来源」行。
+>
+> 本表只是索引：使用前必须回原文读条目（入态 / 分解 / H3 / 来源）。机器校验用的锚点与逐字引句不在本表，见同目录 `provenance.json`。
+> 按小节读：只读你要的那一族——先 `grep -n '^## '` 找行号，再按行区间读。
 
-| 编号 | 类型 | 名称 | 原文锚点 | 原文引句 | 要点 |
-|---|---|---|---|---|---|
-| G0 | 原编号 | H3 实现度分级(A/B/C/S,生成可行性而非舞蹈难度) | G0. H3 实现度分级(A/B/C/S,生成可行性而非舞蹈难度) | - **A** 高辨识+可控,直接用(Signatu | 见原文 |
-| G1 | 原编号 | 五大技术族(动作链模板) | G1. 五大技术族(动作链模板) | - **AIR**:`Preparation → T | 见原文 |
-| G2 | 原编号 | 各舞种可用 Hero 精选(需要时扩展) | G2. 各舞种可用 Hero 精选(需要时扩展) | - 中国古典舞:紫金冠跳(B)、探海翻身(LINE+ | 见原文 |
-| G3 | 原编号 | Hero Lock 写法(秒级窗口,三种型) | G3. Hero Lock 写法(秒级窗口,三种型) | - 技术型:`07.40-08.10 Technic | 见原文 |
-| G4 | 原编号 | HERO 分镜模板(12.5s 段直接套用) | G4. HERO 分镜模板(12.5s 段直接套用) | - HERO-01 古典舞大技巧:步法→沉→重心→跳 | 见原文 |
-| G5 | 原编号 | Hero 价值公式与选型纪律 | G5. Hero 价值公式与选型纪律 | `Hero 价值 = 技术含量 × 辨识度 × 音乐 | 见原文 |
-| HERO-01 | 原编号 | 古典舞大技巧 | G4. HERO 分镜模板(12.5s 段直接套用) | HERO-01 古典舞大技巧:步法→沉→重心→跳/转→A | 古典舞大技巧:步法→沉→重心→跳/转→Apex→落地→线条→Lock→释放 |
-| HERO-02 | 原编号 | 古风袖舞 | G4. HERO 分镜模板(12.5s 段直接套用) | HERO-02 古风袖舞:步法→重心→身韵→袖启动→扩张 | 古风袖舞:步法→重心→身韵→袖启动→扩张→头眼→Hero→袖惯性→转场 |
-| HERO-03 | 原编号 | Contemporary | G4. HERO 分镜模板(12.5s 段直接套用) | HERO-03 Contemporary:Contrac | Contemporary:Contraction→Spiral→Fall→Floor→Recovery→Suspension→Hero |
-| HERO-04 | 原编号 | Ballet | G4. HERO 分镜模板(12.5s 段直接套用) | HERO-04 Ballet:Prep→Plié→Tak | Ballet:Prep→Plié→Takeoff/Turn→Extension→Apex→Controlled Finish→Hero |
-| HERO-06 | 原编号 | Popping | G4. HERO 分镜模板(12.5s 段直接套用) | HERO-06 Popping:Groove→Isola | Popping:Groove→Isolation→Wave→Tutting→Hit→Dime Stop |
-| HERO-08 | 原编号 | 宅舞/K-pop | G4. HERO 分镜模板(12.5s 段直接套用) | HERO-08 宅舞/K-pop:Travel→Isol | 宅舞/K-pop:Travel→Isolation→Point Choreography→Accent→Signature Shape→Hero Lock |
-| HERO-G2-01 | 索引别名 | 中国古典舞 | G2. 各舞种可用 Hero 精选(需要时扩展) | - 中国古典舞:紫金冠跳(B)、探海翻身(L | 中国古典舞:紫金冠跳(B)、探海翻身(LINE+TURN)、串翻身(B)、点步翻身(A)、掖腿转(A) |
-| HERO-G2-02 | 索引别名 | 芭蕾 | G2. 各舞种可用 Hero 精选(需要时扩展) | - 芭蕾:Pirouette(A)、Gran | 芭蕾:Pirouette(A)、Grand Pirouette Attitude(B)、Grand Jeté(A/B)、Sissonne(A) |
-| HERO-G2-03 | 索引别名 | Contemporary | G2. 各舞种可用 Hero 精选(需要时扩展) | - Contemporary:Fall & | Contemporary:Fall & Recovery(A)、Spiral(A)、Off-axis Tilt(A/B)、Floor Roll(A) |
-| HERO-G2-04 | 索引别名 | Jazz/Disco | G2. 各舞种可用 Hero 精选(需要时扩展) | - Jazz/Disco:Calypso L | Jazz/Disco:Calypso Leap(B)、Barrel Turn(B)、Multiple Pirouettes(B)、Attitude Pirouette(B) |
-| HERO-G2-05 | 索引别名 | Popping/Locking | G2. 各舞种可用 Hero 精选(需要时扩展) | - Popping/Locking:Hit& | Popping/Locking:Hit&Dime Stop(A)、Waving(A)、Lock-Point-Lock(A)、Scoo Bot(A) |
-| HERO-G2-06 | 索引别名 | Waacking/Vogue | G2. 各舞种可用 Hero 精选(需要时扩展) | - Waacking/Vogue:Doubl | Waacking/Vogue:Double Waack→Line→Pose(A)、Dip(A/B)、Hand Performance(A) |
-| HERO-G2-07 | 索引别名 | K-pop/宅舞 | G2. 各舞种可用 Hero 精选(需要时扩展) | - K-pop/宅舞:Point Chore | K-pop/宅舞:Point Choreography(签名手势)本身就是 Hero——辨识度>难度 |
-| HERO-G2-08 | 索引别名 | 宫廷/汉服特供 | G2. 各舞种可用 Hero 精选(需要时扩展) | - 宫廷/汉服特供:探海(LINE)、Att | 宫廷/汉服特供:探海(LINE)、Attitude 后吸腿(LINE)、Fall&Recovery(地面段) |
-| HERO-G2-09 | 索引别名 | 绝世舞姬补充(VFX/概念 Hero,源视频 2 | G2. 各舞种可用 Hero 精选(需要时扩展) | - 绝世舞姬补充(VFX/概念 Hero,源 | 绝世舞姬补充(VFX/概念 Hero,源视频 2026-10 反推):火环旋转(裙摆化光带环绕,+orbit 同速环绕)/ 凤凰翼展开(背后金翼随双臂展开,back view)/ |
-| HERO-G3-TECH | 索引别名 | Hero Lock 写法·技术型 | G3. Hero Lock 写法(秒级窗口,三种型) | 技术型: | 平转末圈稳轴 → 最大斜向延展 → 重拍锁定 0.3s → 释放 |
-| HERO-G3-POPPING | 索引别名 | Hero Lock 写法·Popping 型 | G3. Hero Lock 写法(秒级窗口,三种型) | Popping 型: | wave → full-body hit → Dime Stop Lock → release into groove |
-| HERO-G3-BREAKING | 索引别名 | Hero Lock 写法·Breaking 型 | G3. Hero Lock 写法(秒级窗口,三种型) | Breaking 型: | power sequence → exit → Freeze → release |
-| HERO-G5-VALUE | 索引别名 | Hero 价值公式 | G5. Hero 价值公式与选型纪律 | Hero 价值 = 技术含量 × 辨识度 × 音乐峰值 × 镜头可读性 × 生成稳定性 | 五个因子相乘，缺一项 Hero 就不成立 |
-| HERO-G5-DIST | 索引别名 | Hero 数量与分布纪律 | G5. Hero 价值公式与选型纪律 | 每支舞 Hero 数量:2-4 处,分布 30%/50%/70%/90% 进度 | 绝不为「更多」而加 |
-| HERO-CHAIN-C8 | 索引别名 | Hero 候选链·连环平转高潮链 | C8 连环平转高潮链(8拍｜全片唯一高潮,放 70% 进度处) | - 分解:拍1-2 起转;拍3-6 连续 3-4 个快平转走 | 古风全片唯一高潮，放 70% 进度处 |
-| HERO-CHAIN-C35 | 索引别名 | Hero 候选链·五圈行进连环平转链 | C35 五圈行进连环平转链(8.5拍｜高潮,C8 强化版) | - 入态:叉腰拧胯走步 → 出态:背对站、发落定 | C8 强化版；在旋转预算内使用 |
-| HERO-CHAIN-C48 | 索引别名 | Hero 候选链·开弓放箭链 | C48 开弓放箭链(4拍｜武侠 Hero) | - 入态:侧身持弓 → 出态:放箭后随势收臂、目送箭出 | 武侠 Hero |
-| HERO-CHAIN-A14 | 索引别名 | Hero 候选链·头顶比心 8 拍招牌链 | A14 头顶比心 8 拍招牌链(8拍｜全曲记忆点) | - 入态:任意 → 出态:合掌于胸 | 宅舞全曲记忆点：辨识度 > 难度（见 G2） |
-| HERO-CHAIN-D5 | 索引别名 | Hero 候选链·祝福三连 | D5 祝福三连(8拍｜BLESSING 招牌) | - 分解:拍1 双臂侧平 T 指尖拉长;拍2 双臂上举手腕交 | 多人 BLESSING 招牌 |
+| 编号 | 类型 | 名称 | 要点 |
+|---|---|---|---|
+| G0 | 原编号 | H3 实现度分级(A/B/C/S,生成可行性而非舞蹈难度) | 见原文 |
+| G1 | 原编号 | 五大技术族(动作链模板) | 见原文 |
+| G2 | 原编号 | 各舞种可用 Hero 精选(需要时扩展) | 见原文 |
+| G3 | 原编号 | Hero Lock 写法(秒级窗口,三种型) | 见原文 |
+| G4 | 原编号 | HERO 分镜模板(12.5s 段直接套用) | 见原文 |
+| G5 | 原编号 | Hero 价值公式与选型纪律 | 见原文 |
+| HERO-01 | 原编号 | 古典舞大技巧 | 古典舞大技巧:步法→沉→重心→跳/转→Apex→落地→线条→Lock→释放 |
+| HERO-02 | 原编号 | 古风袖舞 | 古风袖舞:步法→重心→身韵→袖启动→扩张→头眼→Hero→袖惯性→转场 |
+| HERO-03 | 原编号 | Contemporary | Contemporary:Contraction→Spiral→Fall→Floor→Recovery→Suspension→Hero |
+| HERO-04 | 原编号 | Ballet | Ballet:Prep→Plié→Takeoff/Turn→Extension→Apex→Controlled Finish→Hero |
+| HERO-06 | 原编号 | Popping | Popping:Groove→Isolation→Wave→Tutting→Hit→Dime Stop |
+| HERO-08 | 原编号 | 宅舞/K-pop | 宅舞/K-pop:Travel→Isolation→Point Choreography→Accent→Signature Shape→Hero Lock |
+| HERO-G2-01 | 索引别名 | 中国古典舞 | 中国古典舞:紫金冠跳(B)、探海翻身(LINE+TURN)、串翻身(B)、点步翻身(A)、掖腿转(A) |
+| HERO-G2-02 | 索引别名 | 芭蕾 | 芭蕾:Pirouette(A)、Grand Pirouette Attitude(B)、Grand Jeté(A/B)、Sissonne(A) |
+| HERO-G2-03 | 索引别名 | Contemporary | Contemporary:Fall & Recovery(A)、Spiral(A)、Off-axis Tilt(A/B)、Floor Roll(A) |
+| HERO-G2-04 | 索引别名 | Jazz/Disco | Jazz/Disco:Calypso Leap(B)、Barrel Turn(B)、Multiple Pirouettes(B)、Attitude Pirouette(B) |
+| HERO-G2-05 | 索引别名 | Popping/Locking | Popping/Locking:Hit&Dime Stop(A)、Waving(A)、Lock-Point-Lock(A)、Scoo Bot(A) |
+| HERO-G2-06 | 索引别名 | Waacking/Vogue | Waacking/Vogue:Double Waack→Line→Pose(A)、Dip(A/B)、Hand Performance(A) |
+| HERO-G2-07 | 索引别名 | K-pop/宅舞 | K-pop/宅舞:Point Choreography(签名手势)本身就是 Hero——辨识度>难度 |
+| HERO-G2-08 | 索引别名 | 宫廷/汉服特供 | 宫廷/汉服特供:探海(LINE)、Attitude 后吸腿(LINE)、Fall&Recovery(地面段) |
+| HERO-G2-09 | 索引别名 | 绝世舞姬补充(VFX/概念 Hero,源视频 2 | 绝世舞姬补充(VFX/概念 Hero,源视频 2026-10 反推):火环旋转(裙摆化光带环绕,+orbit 同速环绕)/ 凤凰翼展开(背后金翼随双臂展开,back view)/ |
+| HERO-G3-TECH | 索引别名 | Hero Lock 写法·技术型 | 平转末圈稳轴 → 最大斜向延展 → 重拍锁定 0.3s → 释放 |
+| HERO-G3-POPPING | 索引别名 | Hero Lock 写法·Popping 型 | wave → full-body hit → Dime Stop Lock → release into groove |
+| HERO-G3-BREAKING | 索引别名 | Hero Lock 写法·Breaking 型 | power sequence → exit → Freeze → release |
+| HERO-G5-VALUE | 索引别名 | Hero 价值公式 | 五个因子相乘，缺一项 Hero 就不成立 |
+| HERO-G5-DIST | 索引别名 | Hero 数量与分布纪律 | 绝不为「更多」而加 |
+| HERO-CHAIN-C8 | 索引别名 | Hero 候选链·连环平转高潮链 | 古风全片唯一高潮，放 70% 进度处 |
+| HERO-CHAIN-C35 | 索引别名 | Hero 候选链·五圈行进连环平转链 | C8 强化版；在旋转预算内使用 |
+| HERO-CHAIN-C48 | 索引别名 | Hero 候选链·开弓放箭链 | 武侠 Hero |
+| HERO-CHAIN-A14 | 索引别名 | Hero 候选链·头顶比心 8 拍招牌链 | 宅舞全曲记忆点：辨识度 > 难度（见 G2） |
+| HERO-CHAIN-D5 | 索引别名 | Hero 候选链·祝福三连 | 多人 BLESSING 招牌 |
 
 共 31 条（原编号 12，索引别名 19）。
