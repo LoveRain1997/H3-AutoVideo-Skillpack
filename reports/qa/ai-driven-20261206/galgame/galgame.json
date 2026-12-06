@@ -1,0 +1,164 @@
+{
+  "synthetic_fixture": true,
+  "_note": "AI-driven QA 测试剧本：原创微分支故事，全部内容由本次会话原创生成（无真实用户素材）。image_generation.enabled=false，纯结构校验。",
+  "project": {
+    "id": "qa-locker-letter",
+    "title": "寄存柜里的信",
+    "language": "zh-CN"
+  },
+  "start_node": "intro_001",
+  "settings": {
+    "autosave": true,
+    "save_slots": 3,
+    "sfx_click": true
+  },
+  "image_generation": {
+    "enabled": false
+  },
+  "assets": [
+    {
+      "id": "char_anchor_lin",
+      "kind": "character_anchor",
+      "owner_id": "lin",
+      "is_canonical": true,
+      "state_key": "base",
+      "prompt": "合成测试角色锚点（synthetic）：灰外套青年，短发，背包右肩，全身正面，中性表情，纯色背景。",
+      "file": "assets/characters/char_anchor_lin.png"
+    },
+    {
+      "id": "bg_anchor_station",
+      "kind": "scene_anchor",
+      "owner_id": "scene_station",
+      "is_canonical": true,
+      "state_key": "base",
+      "prompt": "合成测试场景锚点（synthetic）：深夜火车站寄存柜走廊，顶灯冷光，柜门成排，无人物。",
+      "file": "assets/backgrounds/bg_anchor_station.png"
+    },
+    {
+      "id": "char_lin_calm",
+      "kind": "character",
+      "owner_id": "lin",
+      "canonical_asset_id": "char_anchor_lin",
+      "variant_of": "char_anchor_lin",
+      "state_key": "calm",
+      "prompt": "合成测试变体（synthetic）：基于角色锚点只改表情为平静。",
+      "file": "assets/characters/char_lin_calm.png",
+      "refs": [
+        "assets/characters/char_anchor_lin.png"
+      ]
+    },
+    {
+      "id": "bg_station_night",
+      "kind": "background",
+      "owner_id": "scene_station",
+      "canonical_asset_id": "bg_anchor_station",
+      "variant_of": "bg_anchor_station",
+      "state_key": "night",
+      "prompt": "合成测试变体（synthetic）：基于场景锚点保持走廊/柜门/冷光结构不变，作为节点背景。",
+      "file": "assets/backgrounds/bg_station_night.png",
+      "refs": [
+        "assets/backgrounds/bg_anchor_station.png"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "intro_001",
+      "type": "narration",
+      "speaker": "",
+      "text": "深夜十一点半，末班车的铃声已经响过。林越在寄存柜走廊里停住——7 号柜的缝隙里露出一个信封的一角。",
+      "background": "bg_station_night",
+      "chapter": 1,
+      "next": "find_001"
+    },
+    {
+      "id": "find_001",
+      "type": "dialogue",
+      "speaker": "林越",
+      "text": "这柜子……下午就还回去了。谁会把信留在这里？",
+      "background": "bg_station_night",
+      "chapter": 1,
+      "characters": [
+        {
+          "id": "lin",
+          "name": "林越",
+          "sprite": "char_lin_calm",
+          "position": "center"
+        }
+      ],
+      "next": "decision_001"
+    },
+    {
+      "id": "decision_001",
+      "type": "choice",
+      "speaker": "",
+      "text": "走廊尽头的脚步声越来越近。信封上没有署名，只有一个熟悉的字迹。",
+      "background": "bg_station_night",
+      "chapter": 1,
+      "choices": [
+        {
+          "id": "chase",
+          "label": "追上脚步声的主人，当面问清楚",
+          "target": "chase_001",
+          "set_flags": {
+            "route": "chase"
+          }
+        },
+        {
+          "id": "open_letter",
+          "label": "先拆开信，弄明白再决定",
+          "target": "open_001",
+          "set_flags": {
+            "route": "open"
+          }
+        }
+      ]
+    },
+    {
+      "id": "chase_001",
+      "type": "dialogue",
+      "speaker": "林越",
+      "text": "「站住——信是你的？」走廊尽头的身影停住，没有回头：「你看了就知道，为什么是我。」",
+      "background": "bg_station_night",
+      "chapter": 2,
+      "route": "chase",
+      "characters": [
+        {
+          "id": "lin",
+          "name": "林越",
+          "sprite": "char_lin_calm",
+          "position": "center"
+        }
+      ],
+      "next": "ending_chase"
+    },
+    {
+      "id": "open_001",
+      "type": "narration",
+      "speaker": "",
+      "text": "信封里只有一张站台票，背面一行字：「替我去看看海。落款是十年前那个夏天。」",
+      "background": "bg_station_night",
+      "chapter": 2,
+      "route": "open",
+      "next": "ending_open"
+    },
+    {
+      "id": "ending_chase",
+      "type": "end",
+      "speaker": "",
+      "text": "追问换来了当面的一句道歉，也换回了一个重新联系的理由。有些话，还是当面说完比较好。",
+      "background": "bg_station_night",
+      "chapter": 2,
+      "route": "chase"
+    },
+    {
+      "id": "ending_open",
+      "type": "end",
+      "speaker": "",
+      "text": "林越捏着站台票走向出口。有些约定，只能替对方去完成。",
+      "background": "bg_station_night",
+      "chapter": 2,
+      "route": "open"
+    }
+  ]
+}
