@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Deterministic checker of the dance quality system (design draft, not wired into G0-G8).
+"""Deterministic checker of the dance quality system (wired into dance-director G5).
 
 Three commands:
 
@@ -418,10 +418,20 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict])
         issues.append(error("WORK-SCOPE", "work.scope", "scope 必须是 full（完整舞蹈）或 excerpt（片段）"))
     else:
         ctx.scope = work["scope"]
-    ctx.bpm = number(work.get("bpm"))
-    if ctx.bpm is None or ctx.bpm <= 0:
-        issues.append(error("WORK-BPM", "work.bpm", "缺 bpm：无法核对时间窗容量与拍点"))
+    # No-audio rule: unavailable music must NOT carry a fabricated BPM.
+    music_status = str((work.get("music") or {}).get("status") or "available")
+    raw_bpm = number(work.get("bpm"))
+    if music_status == "unavailable":
         ctx.bpm = None
+        if raw_bpm:
+            issues.append(error("WORK-BPM-FAKE", "work.bpm",
+                                "music.status=unavailable 时禁止填写 BPM；不得编造节拍数据"))
+    elif raw_bpm is None or raw_bpm <= 0:
+        issues.append(error("WORK-BPM", "work.bpm",
+                            f"music.status={music_status} 时必须有正数 bpm（无音频应标 unavailable）"))
+        ctx.bpm = None
+    else:
+        ctx.bpm = raw_bpm
     for key, label in (("persistent_layer", "持续层"), ("micro_expression", "微表情层")):
         if not filled(work.get(key), 4):
             issues.append(error("LAYER-MISSING", f"work.{key}", f"三层结构必须明写{label}（0 章规则 1：持续层 + 动链层 + 微表情层）"))
@@ -845,11 +855,37 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
             view = camera.get("viewpoint")
             view_entry = reg.get(view, "camera-catalog.md")
             view_match = VIEWPOINT.fullmatch(view) if isinstance(view, str) else None
-            if view_entry is None or not view_match or not 1 <= int(view_match.group(1)) <= 21:
-                issues.append(error("SB-VIEWPOINT", where, f"camera.viewpoint 必须是 I 章 I.1–I.21 的视角编号，实际 {view!r}"))
+            if view_entry is None or not view_match or not (1 <= int(view_match.group(1)) <= 21 or int(view_match.group(1)) in (24, 25)):
+                issues.append(error("SB-VIEWPOINT", where, f"camera.viewpoint 必须是 I 章真实物理视角（I.1–I.21 / I.24–I.25；I.0/I.22/I.23 是锁编号），实际 {view!r}"))
             movement = camera.get("movement")
-            if movement is not None and reg.get(movement, "camera-catalog.md") is None:
-                issues.append(error("SB-CAMERA-UNKNOWN", where, f"运镜编号 {movement!r} 不在 camera-catalog；库里没有的写入 gaps[]，不得发明"))
+            trig_t = camera.get("trigger_time")
+            trig_ref = camera.get("trigger_ref")
+            if movement is not None:
+                if reg.get(movement, "camera-catalog.md") is None:
+                    issues.append(error("SB-CAMERA-UNKNOWN", where, f"运镜编号 {movement!r} 不在 camera-catalog；库里没有的写入 gaps[]，不得发明"))
+                # Moving cameras must state WHEN and WHAT triggered them, on the
+                # same segment-local absolute timeline as the dancer.
+                if trig_t is None or not isinstance(trig_t, (int, float)):
+                    issues.append(error("CAM-TRIGGER-TIME", where,
+                                        "移动镜头必须有 trigger_time（段内绝对秒数），与动作共用同一时间线"))
+                elif not float(shot.get("start", 0)) <= float(trig_t) <= float(shot.get("end", 0)):
+                    issues.append(error("CAM-TRIGGER-RANGE", where,
+                                        f"trigger_time={trig_t} 不在本镜头 [{shot.get('start')}, {shot.get('end')}] 内"))
+                if not filled(trig_ref, 1):
+                    issues.append(error("CAM-TRIGGER-REF", where,
+                                        "移动镜头必须有 trigger_ref，指向本段实际动作/静止编号"))
+                elif trig_ref not in motion_ids:
+                    issues.append(error("CAM-TRIGGER-UNKNOWN", where,
+                                        f"trigger_ref {trig_ref!r} 不在本段动作编号中"))
+            else:
+                # Fixed camera: no trigger, no path drift.
+                if trig_t is not None or (isinstance(trig_ref, str) and trig_ref.strip()):
+                    issues.append(warning("CAM-FIXED-TRIGGER", where,
+                                          "固定机位不应声明运镜触发；如需触发请写明 movement 编号"))
+                pth = str(camera.get("path") or "")
+                if any(w in pth for w in ("环绕", "漂移", "orbit", "dolly", "推近", "后拉")):
+                    issues.append(warning("CAM-FIXED-PATH", where,
+                                          "movement=null 但 path 描述含运动；固定机位请写全程不动/locked"))
             for lock in as_list(camera.get("locks")):
                 if reg.get(lock, "camera-catalog.md") is None:
                     issues.append(error("CAMERA-LOCK-UNKNOWN", where, f"防简化锁编号 {lock!r} 不在 camera-catalog"))
@@ -1043,6 +1079,22 @@ def check_score(score, comp, ctx: Checked, issues: list[dict], errors_before: in
             issues.append(error("SCORE-DIMENSION-MISSING", "dimensions[]", f"缺评分维度 {key}（{DIMENSION_LABELS[key]}，满分 {maximum}）"))
             continue
         where = f"dimensions[{key!r}]"
+        # Structured subscores (if present) must sum to the dimension score.
+        subs = dimension.get("subscores")
+        if subs is not None:
+            parts = as_dict(subs)
+            total = 0.0
+            bad = False
+            for sk, sv in parts.items():
+                nv = number(sv)
+                if nv is None or nv < 0:
+                    bad = True
+                else:
+                    total += nv
+            value_check = number(dimension.get("score"))
+            if bad or (value_check is not None and abs(total - value_check) > 1e-6):
+                issues.append(error("SCORE-SUBSCORE-SUM", where + ".subscores",
+                                    f"子分数之和 {total:g} 必须等于该维度得分 {dimension.get('score')!r}"))
         value = number(dimension.get("score"))
         if value is None or not 0 <= value <= maximum:
             issues.append(error("SCORE-RANGE", where, f"{DIMENSION_LABELS[key]} 得分必须在 0–{maximum} 内，实际 {dimension.get('score')!r}"))

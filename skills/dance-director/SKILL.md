@@ -16,20 +16,38 @@ description: Direct the overall dance video production — pick the creative rou
 4. **无音乐**：纯文本节奏设计；不编造 BPM/歌词/`<Audio N>`。
 5. **仅图片学习**：图只作视觉证据，不虚构未见运动为事实。
 
-## 2. 编排顺序
+## 2. 编排顺序（PIPELINE-G0–G8，质量门不可跳过）
 
 ```
-reference-map（图片角色）
-→ music-analysis（音乐分析+分段 manifest；无音乐跳过）
-→ dance-choreography（动作链编排，对齐 beats/lyric_events）
-→ h3-camera-director（每段镜头设计）
-→ video-segment-planner（段计划：时长/衔接/交接）
-→ DANCE_PROMPT_COMPLIANCE_AUDIT（**顺序门：审核必须发生在 h3-multimodal-prompt 组装之前，未过审核的提示词不得进入组装**；详见 DANCE_PROMPT_COMPLIANCE_AUDIT.md）
-→ **DANCE_PROMPT_COMPLIANCE_AUDIT（强制审核：动作库链/三层结构/十要素/时间窗容量/动作运镜共享时间码/转场钩子/参考图职责/帧数诚实/官方字段，10 项全过才定稿；不过则重写对应时间窗，禁止标最终版；缺动作库时诚实降级）**
-→ cf-workflow-analyzer（当次工作流映射）
-→ python-script-generator（runner/run_all.py）
-→ 用户执行
+G0 输入与授权确认   reference-map（图片角色/身份/服装/空间/改编权限）
+       ↓
+G1 音乐证据         music-analysis（有音频才执行；无音频标 music.status=unavailable，禁止编造 BPM）
+       ↓
+G2 知识检索         目录定位 → 读 Rev.1.14 原文完整条目 → 至少两个真实候选比较 → knowledge_trace
+       ↓
+G3 编舞方案         dance-choreography → task/dance-composition.json（十要素/入态出态/去重/能量弧线）
+       ↓
+G4 分镜计划         h3-camera-director → task/storyboard.json（动作与相机共用段内绝对时间线）
+       ↓
+G5 机器门禁         python dance-quality-system/check_composition.py check <composition> --storyboard <...>
+                    ERROR = 阻断；WARN 必须逐项回应。不通过不得评分、不得进入提示词编译
+       ↓
+G6 独立评审         task/dance-score.json（8 维 100 分；≥80 且合规通过才放行；
+                    无独立 reviewer 只能 status=review，禁止自评标 independent）
+       ↓
+G7 H3 Prompt 编译   h3-multimodal-prompt（把编排+分镜编译成英文可执行描述；编号不进正文）
+       ↓
+G8 提示词审核       DANCE_PROMPT_COMPLIANCE_AUDIT（唯一节点，10 项全过 → prompt_audit.json）
+       ↓
+video-segment-planner（段计划：时长/衔接/交接）→ cf-workflow-analyzer → python-script-generator → 用户执行
 ```
+
+**质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
+`dance-composition.json`（编排唯一源）、`storyboard.json`（分镜唯一源）、`dance-score.json`（放行记录）、
+`knowledge_trace.json`（来源证据）、`prompt_audit.json`（提示词合规）。
+下游 `choreography.json` / `segment-plan.json` 必须由权威产物适配生成，不得让 AI 手工维护第二套编舞真相。
+动作链十要素以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一合同；
+`Dxxx-Ayy` / Hero / Camera / Shot / Transition 编号一律不得混入 `motion.chain`。
 
 ## 3. 全程一致性（导演红线）
 

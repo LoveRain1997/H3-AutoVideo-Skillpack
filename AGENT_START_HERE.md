@@ -57,17 +57,18 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 | 阶段 | 必读文件 | 必交产物 |
 |---|---|---|
-| G0 素材清点 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单；**仅实际生成视频时**才含工作流 API 格式核验（只做提示词/设计的舞蹈任务跳过） |
-| G1 知识索引 | `references/KNOWLEDGE_SOURCE_INDEX.md` | 已读文件列表（写入 knowledge_trace） |
-| G2 引用权责 | `skills/reference-mapper/SKILL.md` | `task/reference-map.json` |
-| G3 原文定位 | `references/source-library/dance-motion-chain-h3-Rev1.14.md` 等 | 条目编号 + 来源曲（写入 knowledge_trace） |
-| G4 候选比较 | 动作库 / 运镜库 / 成品范本 | ≥2 个真实候选 + 选择理由（写入 knowledge_trace） |
-| G5 结构展开 | `skills/dance-choreography/SKILL.md` 十要素 | `task/choreography.json`、`task/camera-plan.json`、`task/segment-plan.json` |
-| G6 质量门 | `references/quality-gates.md` G0–G8 | 逐项 pass/fail，失败写明退回阶段 |
-| G7 合规审核 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` 10 项 | `task/prompt_audit.json` |
-| G8 编译 | `skills/h3-multimodal-prompt/SKILL.md` | H3 PROMPT（只在这最后一步产生） |
+> 以下阶段统一加 `PIPELINE-G` 前缀，与动作库 G0–G5 Hero 技术章节（用 `HERO-G` 前缀）消歧。
+| PIPELINE-G0 输入与授权 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单、角色/服装/空间约束、改编权限；仅实际生成时才验工作流 API |
+| PIPELINE-G1 音乐证据 | `skills/music-analysis/SKILL.md` | BPM/置信度/onset/乐句/歌词；无音频标 `music.status=unavailable`，禁止编造 |
+| PIPELINE-G2 知识检索 | Rev.1.14 原文 + `dance-quality-system/catalogs/` | 目录定位→完整原文条目→≥2 真实候选比较→`knowledge_trace.json` |
+| PIPELINE-G3 编舞方案 | `skills/dance-choreography/SKILL.md` 十要素（以 Schema 为准） | `task/dance-composition.json`（编排唯一权威源） |
+| PIPELINE-G4 分镜计划 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（动作与相机共用段内绝对时间线） |
+| PIPELINE-G5 机器门禁 | `dance-quality-system/check_composition.py` | ERROR 阻断、WARN 逐项回应；不通过不得评分或编译提示词 |
+| PIPELINE-G6 独立评审 | `dance-quality-system/evaluation/` | `task/dance-score.json`（8 维 100 分，≥80 且合规通过才放行；无独立评审只能 review） |
+| PIPELINE-G7 H3 编译 | `skills/h3-multimodal-prompt/SKILL.md` | H3 PROMPT 草稿（编号不进正文） |
+| PIPELINE-G8 提示词审核 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` 10 项 | `task/prompt_audit.json` + final prompt（只在这最后一步定稿） |
 
-**禁止**：跳过 G1–G7 直接写 H3 PROMPT；用摘要冒充原文；声称"参考了动作库"却给不出条目编号。
+**禁止**：跳过 PIPELINE-G1–G7 直接写 H3 PROMPT；用摘要冒充原文；声称"参考了动作库"却给不出条目编号。
 
 ### 短剧路线总流程（不可跳过、不可乱序）
 

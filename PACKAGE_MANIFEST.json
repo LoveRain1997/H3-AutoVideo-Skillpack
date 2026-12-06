@@ -12,8 +12,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 17596,
-      "sha256": "ac6994e45b395281b86aa81366f90de70ab653d6880d7bb79bf0c768fe1426e6"
+      "bytes": 18155,
+      "sha256": "eacc751a892ed8df1171e158339398e2a862f78aaee22252903cd18b563a6c63"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -22,8 +22,8 @@
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
-      "bytes": 6185,
-      "sha256": "eb88864ebf4ecb412c74e5313757cb1bcdadcde29154ee4878a1b0b6dc3a761c"
+      "bytes": 6315,
+      "sha256": "ade80e739bb66e45a2feba29ac06b2fba290eb26bc387e404b4e8014200ebb40"
     },
     {
       "path": "DSH_PLUGIN_ASSESSMENT.md",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 55982,
-      "sha256": ""
+      "bytes": 56576,
+      "sha256": "self-referential"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -157,13 +157,13 @@
     },
     {
       "path": "dance-quality-system/README.md",
-      "bytes": 10089,
-      "sha256": "42186fc1e6bf647f46bb6a8f37fa5c6cec91809af726ef38982acce9f01a58b1"
+      "bytes": 10526,
+      "sha256": "d51986260f59f94b97ac3eaa2fa03e633b4d821a23f8d9e54a27e1406a18c478"
     },
     {
       "path": "dance-quality-system/build_catalogs.py",
-      "bytes": 30725,
-      "sha256": "3d617cb3b263bde790134c0a4c8dc317fed9d3836872c8096110c86ce503afa5"
+      "bytes": 31653,
+      "sha256": "ed69f3461a944127c4b110b14902db834a0405eae2a97aab8e2245ba0858189c"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -177,13 +177,13 @@
     },
     {
       "path": "dance-quality-system/catalogs/motion-catalog.k.md",
-      "bytes": 56553,
-      "sha256": "479da19824a59b42b06392277980017886f5301e888e3a7e96914d609f1732ec"
+      "bytes": 56570,
+      "sha256": "e51d50e644d0be1115a58d001c2d45b8f183339f6dc6855c8870d4505926e211"
     },
     {
       "path": "dance-quality-system/catalogs/motion-catalog.md",
-      "bytes": 15128,
-      "sha256": "565a141a61cb10afbddb06199152a6eed668431ed1eae11d45b33da89bdf0f89"
+      "bytes": 15139,
+      "sha256": "555dcde5631136e39db9f576635e5d1a10e309dc4ac94f2a75087a669e7a48bc"
     },
     {
       "path": "dance-quality-system/catalogs/provenance.json",
@@ -207,8 +207,8 @@
     },
     {
       "path": "dance-quality-system/check_composition.py",
-      "bytes": 78387,
-      "sha256": "544c92f88771eaa5a465a01e9b82cd285bc1aa5b54a3b8d60b1772d8b3857d99"
+      "bytes": 83063,
+      "sha256": "a8e936f8612ca9215ad2539fdbe8bd3691efc0ea82857598c034dc4115c3483c"
     },
     {
       "path": "dance-quality-system/evaluation/artistry-rubric.md",
@@ -222,8 +222,8 @@
     },
     {
       "path": "dance-quality-system/evaluation/richness-rubric.md",
-      "bytes": 7535,
-      "sha256": "5af09c4ce4b4f75ed10ef434fc7bd916043d1c0f6cdb9a34e8a288ca1b3c8a52"
+      "bytes": 8179,
+      "sha256": "095529f91ce7333e72e401d249381ece4cb2198af252c1dd3d4608a762a4dc08"
     },
     {
       "path": "dance-quality-system/evaluation/scoring-rules.md",
@@ -247,18 +247,18 @@
     },
     {
       "path": "dance-quality-system/schemas/dance-composition.schema.json",
-      "bytes": 16033,
-      "sha256": "0831b9e60d79eed5dd90ba326979c2d8efb18f195e3c6934240022c9328a4843"
+      "bytes": 23593,
+      "sha256": "e79a847c882da73f78907bd8420878a27e470b429dbeda1f9b938b5ca4862469"
     },
     {
       "path": "dance-quality-system/schemas/dance-score.schema.json",
-      "bytes": 5536,
-      "sha256": "6e5ae81ce7c4dcab27abdf4d6fa4f1551155fc7d8e7c8ca4c808ffaee3f2d05d"
+      "bytes": 7634,
+      "sha256": "0a2aa7ed507bbd28b1a163439648a3ccbdb52290431622814c4f4423bc8aa3b3"
     },
     {
       "path": "dance-quality-system/schemas/storyboard.schema.json",
-      "bytes": 6484,
-      "sha256": "0943cd6c375604754314178bd473f66aa9e3fcc66d851da0236f8069464449c6"
+      "bytes": 9414,
+      "sha256": "56711d2df2ca1d1723b20589aa119861384cb5d1c9360309e0d8c0df6679e052"
     },
     {
       "path": "dance-quality-system/templates/composition.template.json",
@@ -277,8 +277,8 @@
     },
     {
       "path": "dance-quality-system/tests/test_check_composition.py",
-      "bytes": 50512,
-      "sha256": "762e20ddc75eb134e00f1fa8f195b60bb91de39fd28aff46c920dcfdd58337c6"
+      "bytes": 51754,
+      "sha256": "e22dddab92f186ff64e05ccda22129b956fe3a92316f54baa0cf2d7b6abe6af8"
     },
     {
       "path": "examples/build-config.dance.example.json",
@@ -512,8 +512,8 @@
     },
     {
       "path": "references/dance-motion-system.md",
-      "bytes": 3788,
-      "sha256": "40eb4862095694e7917aaaa12f22f512afad094ea0d694230e76d641a5216f71"
+      "bytes": 3918,
+      "sha256": "2d1beb7d91ebdd0d4b8727882f5be070cd5c2b06dd2c56085880ed5278bbe2e2"
     },
     {
       "path": "references/drama-scorecard.md",
@@ -712,8 +712,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 5631,
-      "sha256": "05b1fc9831304abdeb8ba623e019b51e5d20d0128f8de2b9d4829a41a38b9ec4"
+      "bytes": 6907,
+      "sha256": "26499bceb9337d4c878ddf223bdc4c9e1c8555243912c977f75c2302ba6cb02b"
     },
     {
       "path": "skills/drama-director/SKILL.md",

@@ -1,587 +1,845 @@
 {
- "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "dance-composition.schema.json",
- "title": "Dance composition (dance quality system, design draft v0.1)",
- "description": "编排方案：这支舞由哪些有编号的动作链组成，每个动作怎样完整展开。只写编号不算编排——每个动作必须带 0 章规则 6 的十要素展开。结构校验之外还有合规门禁，见 evaluation/compliance-gates.md 与 check_composition.py。",
- "type": "object",
- "additionalProperties": false,
- "required": ["schema", "status", "author", "work", "permission", "routines", "segments"],
- "properties": {
-  "schema": {
-   "const": "dance-composition/v1"
-  },
-  "status": {
-   "enum": ["draft", "review", "final"],
-   "description": "final 需要独立评分达到「可进入生成」且合规通过，并附分镜。"
-  },
-  "note": {
-   "type": "string"
-  },
-  "author": {
-   "$ref": "#/$defs/author"
-  },
-  "work": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": ["id", "title", "style", "scope", "bpm", "duration_seconds", "persistent_layer", "micro_expression", "music"],
-   "properties": {
-    "id": {
-     "type": "string",
-     "minLength": 1
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dance-composition.schema.json",
+  "title": "Dance composition (dance quality system, design draft v0.1)",
+  "description": "编排方案：这支舞由哪些有编号的动作链组成，每个动作怎样完整展开。只写编号不算编排——每个动作必须带 0 章规则 6 的十要素展开。结构校验之外还有合规门禁，见 evaluation/compliance-gates.md 与 check_composition.py。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "status",
+    "author",
+    "work",
+    "permission",
+    "routines",
+    "segments"
+  ],
+  "properties": {
+    "schema": {
+      "const": "dance-composition/v1"
     },
-    "title": {
-     "type": "string",
-     "minLength": 1
+    "status": {
+      "enum": [
+        "draft",
+        "review",
+        "final"
+      ],
+      "description": "final 需要独立评分达到「可进入生成」且合规通过，并附分镜。"
     },
-    "style": {
-     "type": "string",
-     "minLength": 1,
-     "description": "舞种 / 风格，如「慢板古风」「宅舞」。含「慢板古风 / 快板古风 / 宅舞」字样时，校验器套用 0 章规则 3 的密度基准。"
+    "note": {
+      "type": "string"
     },
-    "scope": {
-     "enum": ["full", "excerpt"],
-     "description": "full = 完整舞蹈（必须有组合方案编号与拼舞弧线分节）；excerpt = 片段。"
+    "author": {
+      "$ref": "#/$defs/author"
     },
-    "bpm": {
-     "type": "number",
-     "exclusiveMinimum": 0
-    },
-    "duration_seconds": {
-     "type": "number",
-     "exclusiveMinimum": 0,
-     "description": "各段 seconds 之和。"
-    },
-    "persistent_layer": {
-     "type": "string",
-     "minLength": 4,
-     "description": "持续层：全段恒定的底层律动（宅舞=内八膝弹跳；抖舞=胯八字；古风=提沉呼吸）。"
-    },
-    "micro_expression": {
-     "type": "string",
-     "minLength": 4,
-     "description": "微表情层：反拍的头 / 眼 / 手指微动作。"
-    },
-    "music": {
-     "type": "object",
-     "additionalProperties": false,
-     "required": ["file", "beats_per_phrase", "beat_verified"],
-     "properties": {
-      "file": {
-       "type": "string"
-      },
-      "beats_per_phrase": {
-       "enum": [4, 8],
-       "description": "一个乐句几拍；切点应落乐句收点。"
-      },
-      "first_beat_offset": {
-       "type": "number",
-       "description": "第一拍的时间（秒），缺省 0。"
-      },
-      "beat_verified": {
-       "type": "boolean",
-       "description": "拍点是否经 onset 实测。false 时 Hero 峰值与切点的拍位都是推算值：定稿（final）前必须实测。"
-      }
-     }
-    }
-   }
-  },
-  "permission": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": ["level"],
-   "properties": {
-    "level": {
-     "enum": ["L0", "L1", "L2"],
-     "description": "L0 严格组合（默认）：只用库里的动链，零改编、零自创。L1 受控改编：可以改编十要素中的非核心项，核心机制（受力来源 / 进入路径 / 技术峰值）不变。L2 自由创作：必须有用户的明确授权记录。"
-    },
-    "authorization": {
-     "oneOf": [
-      {
-       "type": "null"
-      },
-      {
-       "type": "object",
-       "additionalProperties": false,
-       "required": ["granted", "by", "note"],
-       "properties": {
-        "granted": {
-         "const": true
-        },
-        "by": {
-         "const": "user"
-        },
-        "note": {
-         "type": "string",
-         "minLength": 4
-        }
-       }
-      }
-     ]
-    }
-   }
-  },
-  "gaps": {
-   "type": "array",
-   "description": "缺口登记：某一层在库里找不到合适编号时，写在这里并给出替代办法。不得发明编号。",
-   "items": {
-    "$ref": "#/$defs/gap"
-   }
-  },
-  "floor_layer": {
-   "oneOf": [
-    {
-     "type": "null"
-    },
-    {
-     "type": "object",
-     "additionalProperties": false,
-     "required": ["chains", "reason"],
-     "properties": {
-      "chains": {
-       "type": "array",
-       "minItems": 1,
-       "items": {
-        "type": "string"
-       },
-       "description": "允许在底层重复使用的动链编号。"
-      },
-      "reason": {
-       "type": "string",
-       "minLength": 6
-      }
-     }
-    }
-   ],
-   "description": "底层重复层（缺省没有）。只有在这里声明过的动链，才允许以 role=floor 重复出现。"
-  },
-  "routines": {
-   "type": "array",
-   "description": "组合方案编号：完整舞蹈（scope=full）至少一项。",
-   "items": {
-    "$ref": "#/$defs/routine"
-   }
-  },
-  "sections": {
-   "type": "array",
-   "description": "拼舞弧线分节。完整舞蹈必填；顺序只能沿 建立 → 发展 → 扩展 → 高光 → 呼吸 → 收束 向前，高光节只能有一个。",
-   "items": {
-    "$ref": "#/$defs/section"
-   }
-  },
-  "segments": {
-   "type": "array",
-   "minItems": 1,
-   "items": {
-    "$ref": "#/$defs/segment"
-   }
-  }
- },
- "$defs": {
-  "author": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": ["role", "id"],
-   "properties": {
-    "role": {
-     "const": "director_ai"
-    },
-    "id": {
-     "type": "string",
-     "minLength": 1,
-     "description": "编舞者标识。评审的 id 不得与它相同。"
-    }
-   }
-  },
-  "gap": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": ["layer", "need", "workaround"],
-   "properties": {
-    "layer": {
-     "enum": ["MOTION", "CAMERA", "SHOT", "TRANSITION", "ROUTINE", "HERO"]
-    },
-    "need": {
-     "type": "string",
-     "minLength": 2
-    },
-    "workaround": {
-     "type": "string",
-     "minLength": 2
-    }
-   }
-  },
-  "routine": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": ["routine_id", "role", "how_applied"],
-   "properties": {
-    "routine_id": {
-     "type": "string",
-     "description": "routine-catalog 里的编号。"
-    },
-    "role": {
-     "enum": ["method", "structure_model", "discipline"]
-    },
-    "how_applied": {
-     "type": "string",
-     "minLength": 6
-    }
-   }
-  },
-  "section": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": ["id", "role", "segment_ids"],
-   "properties": {
-    "id": {
-     "type": "string",
-     "pattern": "^SEC[0-9]{2,}$"
-    },
-    "role": {
-     "enum": ["建立", "发展", "扩展", "高光", "呼吸", "收束"]
-    },
-    "energy": {
-     "type": "string"
-    },
-    "segment_ids": {
-     "type": "array",
-     "minItems": 1,
-     "items": {
-     "type": "string"
-     }
-    }
-   }
-  },
-  "span": {
-   "type": "array",
-   "minItems": 2,
-   "maxItems": 2,
-   "items": {
-    "type": "number",
-    "minimum": 0
-   },
-   "description": "[起, 止] 秒，段内相对时间，起 < 止。"
-  },
-  "text": {
-   "type": "string",
-   "minLength": 8
-  },
-  "segment": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": ["id", "seconds", "motions"],
-   "properties": {
-    "id": {
-     "type": "string",
-     "pattern": "^SEG[0-9]{2,}$"
-    },
-    "seconds": {
-     "type": "number",
-     "exclusiveMinimum": 0,
-     "maximum": 15,
-     "description": "H3 单段上限 15 秒。"
-    },
-    "entry": {
-     "enum": ["continue", "reset"],
-     "description": "continue（缺省）：承接上一段的状态，出态 = 入态。reset：新场景新姿势直接进。"
-    },
-    "reset_reason": {
-     "type": "string",
-     "minLength": 6
-    },
-    "motions": {
-     "type": "array",
-     "minItems": 1,
-     "items": {
-      "$ref": "#/$defs/motion"
-     }
-    },
-    "holds": {
-     "type": "array",
-     "description": "静止段。静止必须明写：落在哪个时间、定在哪个姿势。动作内部的定格写在动作的十要素里，不在这里。",
-     "items": {
+    "work": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "range", "pose"],
+      "required": [
+        "id",
+        "title",
+        "style",
+        "scope",
+        "bpm",
+        "duration_seconds",
+        "persistent_layer",
+        "micro_expression",
+        "music"
+      ],
       "properties": {
-       "id": {
-        "type": "string",
-        "minLength": 1
-       },
-       "range": {
-        "$ref": "#/$defs/span"
-       },
-       "pose": {
-        "type": "string",
-        "minLength": 4,
-        "description": "与相邻动作的出态 / 入态逐字一致。"
-       },
-       "note": {
-        "type": "string"
-       }
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "style": {
+          "type": "string",
+          "minLength": 1,
+          "description": "舞种 / 风格，如「慢板古风」「宅舞」。含「慢板古风 / 快板古风 / 宅舞」字样时，校验器套用 0 章规则 3 的密度基准。"
+        },
+        "scope": {
+          "enum": [
+            "full",
+            "excerpt"
+          ],
+          "description": "full = 完整舞蹈（必须有组合方案编号与拼舞弧线分节）；excerpt = 片段。"
+        },
+        "bpm": {
+          "oneOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "有音乐时必填正数；music.status=unavailable 时必须为 null"
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "各段 seconds 之和。"
+        },
+        "persistent_layer": {
+          "type": "string",
+          "minLength": 4,
+          "description": "持续层：全段恒定的底层律动（宅舞=内八膝弹跳；抖舞=胯八字；古风=提沉呼吸）。"
+        },
+        "micro_expression": {
+          "type": "string",
+          "minLength": 4,
+          "description": "微表情层：反拍的头 / 眼 / 手指微动作。"
+        },
+        "music": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file",
+            "beats_per_phrase",
+            "beat_verified"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "beats_per_phrase": {
+              "enum": [
+                4,
+                8
+              ],
+              "description": "一个乐句几拍；切点应落乐句收点。"
+            },
+            "first_beat_offset": {
+              "type": "number",
+              "description": "第一拍的时间（秒），缺省 0。"
+            },
+            "beat_verified": {
+              "type": "boolean",
+              "description": "拍点是否经 onset 实测。false 时 Hero 峰值与切点的拍位都是推算值：定稿（final）前必须实测。"
+            },
+            "status": {
+              "enum": [
+                "available",
+                "unavailable",
+                "unverified"
+              ],
+              "description": "unavailable = 无音频，禁止填写 BPM/拍格/歌词；unverified = 有音频但拍点未测准"
+            },
+            "bpm_confidence": {
+              "oneOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "first_downbeat_sec": {
+              "oneOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
       }
-     }
+    },
+    "permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level"
+      ],
+      "properties": {
+        "level": {
+          "enum": [
+            "L0",
+            "L1",
+            "L2"
+          ],
+          "description": "L0 严格组合（默认）：只用库里的动链，零改编、零自创。L1 受控改编：可以改编十要素中的非核心项，核心机制（受力来源 / 进入路径 / 技术峰值）不变。L2 自由创作：必须有用户的明确授权记录。"
+        },
+        "authorization": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "granted",
+                "by",
+                "note"
+              ],
+              "properties": {
+                "granted": {
+                  "const": true
+                },
+                "by": {
+                  "const": "user"
+                },
+                "note": {
+                  "type": "string",
+                  "minLength": 4
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "description": "缺口登记：某一层在库里找不到合适编号时，写在这里并给出替代办法。不得发明编号。",
+      "items": {
+        "$ref": "#/$defs/gap"
+      }
+    },
+    "floor_layer": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "chains",
+            "reason"
+          ],
+          "properties": {
+            "chains": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              },
+              "description": "允许在底层重复使用的动链编号。"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 6
+            }
+          }
+        }
+      ],
+      "description": "底层重复层（缺省没有）。只有在这里声明过的动链，才允许以 role=floor 重复出现。"
+    },
+    "routines": {
+      "type": "array",
+      "description": "组合方案编号：完整舞蹈（scope=full）至少一项。",
+      "items": {
+        "$ref": "#/$defs/routine"
+      }
+    },
+    "sections": {
+      "type": "array",
+      "description": "拼舞弧线分节。完整舞蹈必填；顺序只能沿 建立 → 发展 → 扩展 → 高光 → 呼吸 → 收束 向前，高光节只能有一个。",
+      "items": {
+        "$ref": "#/$defs/section"
+      }
+    },
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/segment"
+      }
     }
-   }
   },
-  "motion": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": ["id", "chain", "range", "role", "source", "tags", "expansion"],
-   "properties": {
-    "id": {
-     "type": "string",
-     "pattern": "^M[0-9]{2,}$",
-     "description": "动作编号，全片唯一。"
-    },
-    "chain": {
-     "type": ["string", "null"],
-     "description": "motion-catalog 里的原编号（如 C8）。自创动作（仅 L2）填 null。"
-    },
-    "range": {
-     "$ref": "#/$defs/span"
-    },
-    "role": {
-     "enum": ["main", "link", "floor", "hero"]
-    },
-    "source": {
-     "oneOf": [
-      {
-       "type": "null"
-      },
-      {
-       "type": "object",
-       "additionalProperties": false,
-       "required": ["read_status", "heading_line", "entry_quote", "candidates", "reason"],
-       "properties": {
-        "read_status": {
-         "const": "full_entry",
-         "description": "必须已读原文条目全文。"
+  "$defs": {
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "id"
+      ],
+      "properties": {
+        "role": {
+          "const": "director_ai"
         },
-        "heading_line": {
-         "type": "integer",
-         "minimum": 1,
-         "description": "该动链标题在库文件中的行号（用 check_composition.py find 查）。"
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "编舞者标识。评审的 id 不得与它相同。"
+        }
+      }
+    },
+    "gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "layer",
+        "need",
+        "workaround"
+      ],
+      "properties": {
+        "layer": {
+          "enum": [
+            "MOTION",
+            "CAMERA",
+            "SHOT",
+            "TRANSITION",
+            "ROUTINE",
+            "HERO"
+          ]
         },
-        "entry_quote": {
-         "type": "string",
-         "minLength": 6,
-         "description": "该条目里的逐字引句——读过原文的凭证。"
+        "need": {
+          "type": "string",
+          "minLength": 2
         },
-        "candidates": {
-         "type": "array",
-         "items": {
+        "workaround": {
+          "type": "string",
+          "minLength": 2
+        }
+      }
+    },
+    "routine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "routine_id",
+        "role",
+        "how_applied"
+      ],
+      "properties": {
+        "routine_id": {
+          "type": "string",
+          "description": "routine-catalog 里的编号。"
+        },
+        "role": {
+          "enum": [
+            "method",
+            "structure_model",
+            "discipline"
+          ]
+        },
+        "how_applied": {
+          "type": "string",
+          "minLength": 6
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "segment_ids"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^SEC[0-9]{2,}$"
+        },
+        "role": {
+          "enum": [
+            "建立",
+            "发展",
+            "扩展",
+            "高光",
+            "呼吸",
+            "收束"
+          ]
+        },
+        "energy": {
           "type": "string"
-         },
-         "description": "考虑过的其他动链编号。"
         },
-        "reason": {
-         "type": "string",
-         "minLength": 4,
-         "description": "为什么选它、为什么不选候选。"
+        "segment_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
         }
-       }
       }
-     ]
     },
-    "tags": {
-     "type": "object",
-     "additionalProperties": false,
-     "required": ["move_types", "body_parts", "level", "dynamics"],
-     "description": "结构化标签，供丰富度指标使用；评审会对照原文核实。",
-     "properties": {
-      "move_types": {
-       "type": "array",
-       "minItems": 1,
-       "uniqueItems": true,
-       "items": {
-        "enum": ["旋转", "跳跃", "地板", "走位", "上肢", "躯干", "头颈", "造型定格"]
-       }
+    "span": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number",
+        "minimum": 0
       },
-      "body_parts": {
-       "type": "array",
-       "minItems": 1,
-       "uniqueItems": true,
-       "items": {
-        "enum": ["头", "颈", "肩", "臂", "肘", "腕", "手", "胸", "腰", "胯", "脊柱", "膝", "踝", "足"]
-       }
-      },
-      "level": {
-       "enum": ["stand", "kneel", "floor"],
-       "description": "高度层：立 / 跪 / 地面。"
-      },
-      "dynamics": {
-       "enum": ["still", "slow", "medium", "fast", "accent"]
-      }
-     }
+      "description": "[起, 止] 秒，段内相对时间，起 < 止。"
     },
-    "adaptations": {
-     "type": "array",
-     "description": "改编项。L0 必须为空；L1 不得改编 force_source / entry_path / technical_peak；L2 自由。",
-     "items": {
+    "text": {
+      "type": "string",
+      "minLength": 8
+    },
+    "segment": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["field", "from", "to", "reason"],
+      "required": [
+        "id",
+        "seconds",
+        "motions"
+      ],
       "properties": {
-       "field": {
-        "enum": ["state", "state.in", "state.out", "force_source", "entry_path", "beat_dynamics", "technical_peak", "inertia", "recovery_order", "body_costume_physics", "camera_geometry", "music_trigger", "range", "speed", "amplitude", "direction", "facing"]
-       },
-       "from": {
-        "type": "string",
-        "minLength": 2
-       },
-       "to": {
-        "type": "string",
-        "minLength": 2
-       },
-       "reason": {
-        "type": "string",
-        "minLength": 2
-       }
-      }
-     }
-    },
-    "custom": {
-     "oneOf": [
-      {
-       "type": "null"
-      },
-      {
-       "type": "object",
-       "additionalProperties": false,
-       "required": ["name", "reason"],
-       "properties": {
-        "name": {
-         "type": "string",
-         "minLength": 2
+        "id": {
+          "type": "string",
+          "pattern": "^SEG[0-9]{2,}$"
         },
-        "reason": {
-         "type": "string",
-         "minLength": 6,
-         "description": "为什么库里没有可用的动链。"
+        "seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 15,
+          "description": "H3 单段上限 15 秒。"
+        },
+        "entry": {
+          "enum": [
+            "continue",
+            "reset"
+          ],
+          "description": "continue（缺省）：承接上一段的状态，出态 = 入态。reset：新场景新姿势直接进。"
+        },
+        "reset_reason": {
+          "type": "string",
+          "minLength": 6
+        },
+        "motions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/motion"
+          }
+        },
+        "holds": {
+          "type": "array",
+          "description": "静止段。静止必须明写：落在哪个时间、定在哪个姿势。动作内部的定格写在动作的十要素里，不在这里。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "range",
+              "pose"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "range": {
+                "$ref": "#/$defs/span"
+              },
+              "pose": {
+                "type": "string",
+                "minLength": 4,
+                "description": "与相邻动作的出态 / 入态逐字一致。"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
         }
-       }
       }
-     ],
-     "description": "自创动作，仅 L2。自创动作同样必须写全十要素。"
+    },
+    "motion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "chain",
+        "range",
+        "role",
+        "source",
+        "tags",
+        "expansion"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^M[0-9]{2,}$",
+          "description": "动作编号，全片唯一。"
+        },
+        "chain": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "motion-catalog 里的原编号（如 C8）。自创动作（仅 L2）填 null。"
+        },
+        "range": {
+          "$ref": "#/$defs/span"
+        },
+        "role": {
+          "enum": [
+            "main",
+            "link",
+            "floor",
+            "hero"
+          ]
+        },
+        "source": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "read_status",
+                "heading_line",
+                "entry_quote",
+                "candidates",
+                "reason"
+              ],
+              "properties": {
+                "read_status": {
+                  "const": "full_entry",
+                  "description": "必须已读原文条目全文。"
+                },
+                "heading_line": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "该动链标题在库文件中的行号（用 check_composition.py find 查）。"
+                },
+                "entry_quote": {
+                  "type": "string",
+                  "minLength": 6,
+                  "description": "该条目里的逐字引句——读过原文的凭证。"
+                },
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "考虑过的其他动链编号。"
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 4,
+                  "description": "为什么选它、为什么不选候选。"
+                }
+              }
+            }
+          ]
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "move_types",
+            "body_parts",
+            "level",
+            "dynamics"
+          ],
+          "description": "结构化标签，供丰富度指标使用；评审会对照原文核实。",
+          "properties": {
+            "move_types": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "旋转",
+                  "跳跃",
+                  "地板",
+                  "走位",
+                  "上肢",
+                  "躯干",
+                  "头颈",
+                  "造型定格"
+                ]
+              }
+            },
+            "body_parts": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "头",
+                  "颈",
+                  "肩",
+                  "臂",
+                  "肘",
+                  "腕",
+                  "手",
+                  "胸",
+                  "腰",
+                  "胯",
+                  "脊柱",
+                  "膝",
+                  "踝",
+                  "足"
+                ]
+              }
+            },
+            "level": {
+              "enum": [
+                "stand",
+                "kneel",
+                "floor"
+              ],
+              "description": "高度层：立 / 跪 / 地面。"
+            },
+            "dynamics": {
+              "enum": [
+                "still",
+                "slow",
+                "medium",
+                "fast",
+                "accent"
+              ]
+            }
+          }
+        },
+        "adaptations": {
+          "type": "array",
+          "description": "改编项。L0 必须为空；L1 不得改编 force_source / entry_path / technical_peak；L2 自由。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "field",
+              "from",
+              "to",
+              "reason"
+            ],
+            "properties": {
+              "field": {
+                "enum": [
+                  "state",
+                  "state.in",
+                  "state.out",
+                  "force_source",
+                  "entry_path",
+                  "beat_dynamics",
+                  "technical_peak",
+                  "inertia",
+                  "recovery_order",
+                  "body_costume_physics",
+                  "camera_geometry",
+                  "music_trigger",
+                  "range",
+                  "speed",
+                  "amplitude",
+                  "direction",
+                  "facing"
+                ]
+              },
+              "from": {
+                "type": "string",
+                "minLength": 2
+              },
+              "to": {
+                "type": "string",
+                "minLength": 2
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 2
+              }
+            }
+          }
+        },
+        "custom": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "reason"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 2
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 6,
+                  "description": "为什么库里没有可用的动链。"
+                }
+              }
+            }
+          ],
+          "description": "自创动作，仅 L2。自创动作同样必须写全十要素。"
+        },
+        "expansion": {
+          "$ref": "#/$defs/expansion"
+        },
+        "hero": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/hero"
+            }
+          ]
+        }
+      }
     },
     "expansion": {
-     "$ref": "#/$defs/expansion"
+      "type": "object",
+      "additionalProperties": false,
+      "description": "动作链十要素（库 0 章规则 6）：动作状态 → 受力来源 → 进入路径 → 逐拍动力变化 → 技术峰值 → 惯性延续 → 回收顺序 → 身体/服装物理 → 镜头几何 → 音乐触发。旋转补轴线与角动量，地板动作补进入 / 回收路径，跳跃补起跳蹬地与落地吸收，裙摆 / 袖 / 长发补延迟物理。",
+      "required": [
+        "state",
+        "force_source",
+        "entry_path",
+        "beat_dynamics",
+        "technical_peak",
+        "inertia",
+        "recovery_order",
+        "body_costume_physics",
+        "camera_geometry",
+        "music_trigger"
+      ],
+      "properties": {
+        "state": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "in",
+            "out"
+          ],
+          "properties": {
+            "in": {
+              "type": "string",
+              "minLength": 4,
+              "description": "入态。必须与上一个动作的出态（或前一个静止的姿势）逐字一致。"
+            },
+            "out": {
+              "type": "string",
+              "minLength": 4,
+              "description": "出态。必须与下一个动作的入态（或后一个静止的姿势）逐字一致。"
+            }
+          }
+        },
+        "force_source": {
+          "$ref": "#/$defs/text"
+        },
+        "entry_path": {
+          "$ref": "#/$defs/text"
+        },
+        "beat_dynamics": {
+          "$ref": "#/$defs/text"
+        },
+        "technical_peak": {
+          "$ref": "#/$defs/text"
+        },
+        "inertia": {
+          "$ref": "#/$defs/text"
+        },
+        "recovery_order": {
+          "$ref": "#/$defs/text"
+        },
+        "body_costume_physics": {
+          "$ref": "#/$defs/text"
+        },
+        "camera_geometry": {
+          "$ref": "#/$defs/text"
+        },
+        "music_trigger": {
+          "$ref": "#/$defs/text"
+        }
+      }
     },
     "hero": {
-     "oneOf": [
-      {
-       "type": "null"
-      },
-      {
-       "$ref": "#/$defs/hero"
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Hero：必须同时有音乐峰值与视觉目的。",
+      "required": [
+        "hero_id",
+        "family",
+        "feasibility",
+        "music_peak",
+        "visual_purpose",
+        "lock"
+      ],
+      "properties": {
+        "hero_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "HERO-01…08 模板、HERO-G2-xx 选型项、HERO-CHAIN-xx，或本动作的动链编号。"
+        },
+        "template": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^HERO-0[1-8]$",
+          "description": "套用的 G4 分镜模板（可空）。"
+        },
+        "family": {
+          "enum": [
+            "AIR",
+            "TURN",
+            "FLIP",
+            "LINE",
+            "ACCENT"
+          ],
+          "description": "G1 五大技术族。"
+        },
+        "feasibility": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "S"
+          ],
+          "description": "G0 H3 实现度分级：生成可行性，不是舞蹈难度。"
+        },
+        "music_peak": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "time",
+            "event"
+          ],
+          "properties": {
+            "time": {
+              "type": "number",
+              "minimum": 0,
+              "description": "段内相对时间，落在本动作 range 内。"
+            },
+            "event": {
+              "type": "string",
+              "minLength": 4,
+              "description": "是哪个重拍 / 哪个音乐事件。"
+            }
+          }
+        },
+        "visual_purpose": {
+          "type": "string",
+          "minLength": 6
+        },
+        "lock": {
+          "$ref": "#/$defs/span",
+          "description": "Hero Lock 的起止（G3：重拍锁定约 0.3 秒）。"
+        }
       }
-     ]
     }
-   }
-  },
-  "expansion": {
-   "type": "object",
-   "additionalProperties": false,
-   "description": "动作链十要素（库 0 章规则 6）：动作状态 → 受力来源 → 进入路径 → 逐拍动力变化 → 技术峰值 → 惯性延续 → 回收顺序 → 身体/服装物理 → 镜头几何 → 音乐触发。旋转补轴线与角动量，地板动作补进入 / 回收路径，跳跃补起跳蹬地与落地吸收，裙摆 / 袖 / 长发补延迟物理。",
-   "required": ["state", "force_source", "entry_path", "beat_dynamics", "technical_peak", "inertia", "recovery_order", "body_costume_physics", "camera_geometry", "music_trigger"],
-   "properties": {
-    "state": {
-     "type": "object",
-     "additionalProperties": false,
-     "required": ["in", "out"],
-     "properties": {
-      "in": {
-       "type": "string",
-       "minLength": 4,
-       "description": "入态。必须与上一个动作的出态（或前一个静止的姿势）逐字一致。"
-      },
-      "out": {
-       "type": "string",
-       "minLength": 4,
-       "description": "出态。必须与下一个动作的入态（或后一个静止的姿势）逐字一致。"
-      }
-     }
-    },
-    "force_source": {
-     "$ref": "#/$defs/text"
-    },
-    "entry_path": {
-     "$ref": "#/$defs/text"
-    },
-    "beat_dynamics": {
-     "$ref": "#/$defs/text"
-    },
-    "technical_peak": {
-     "$ref": "#/$defs/text"
-    },
-    "inertia": {
-     "$ref": "#/$defs/text"
-    },
-    "recovery_order": {
-     "$ref": "#/$defs/text"
-    },
-    "body_costume_physics": {
-     "$ref": "#/$defs/text"
-    },
-    "camera_geometry": {
-     "$ref": "#/$defs/text"
-    },
-    "music_trigger": {
-     "$ref": "#/$defs/text"
-    }
-   }
-  },
-  "hero": {
-   "type": "object",
-   "additionalProperties": false,
-   "description": "Hero：必须同时有音乐峰值与视觉目的。",
-   "required": ["hero_id", "family", "feasibility", "music_peak", "visual_purpose", "lock"],
-   "properties": {
-    "hero_id": {
-     "type": "string",
-     "minLength": 1,
-     "description": "HERO-01…08 模板、HERO-G2-xx 选型项、HERO-CHAIN-xx，或本动作的动链编号。"
-    },
-    "template": {
-     "type": ["string", "null"],
-     "pattern": "^HERO-0[1-8]$",
-     "description": "套用的 G4 分镜模板（可空）。"
-    },
-    "family": {
-     "enum": ["AIR", "TURN", "FLIP", "LINE", "ACCENT"],
-     "description": "G1 五大技术族。"
-    },
-    "feasibility": {
-     "enum": ["A", "B", "C", "S"],
-     "description": "G0 H3 实现度分级：生成可行性，不是舞蹈难度。"
-    },
-    "music_peak": {
-     "type": "object",
-     "additionalProperties": false,
-     "required": ["time", "event"],
-     "properties": {
-      "time": {
-       "type": "number",
-       "minimum": 0,
-       "description": "段内相对时间，落在本动作 range 内。"
-      },
-      "event": {
-       "type": "string",
-       "minLength": 4,
-       "description": "是哪个重拍 / 哪个音乐事件。"
-      }
-     }
-    },
-    "visual_purpose": {
-     "type": "string",
-     "minLength": 6
-    },
-    "lock": {
-     "$ref": "#/$defs/span",
-     "description": "Hero Lock 的起止（G3：重拍锁定约 0.3 秒）。"
-    }
-   }
   }
- }
 }
