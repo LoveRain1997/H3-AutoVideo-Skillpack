@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 317,
+  "file_count": 318,
   "files": [
     {
       "path": ".gitignore",
@@ -12,8 +12,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 18708,
-      "sha256": "06936c2f55a152a05e583b456383b6bf87a8c991db6aeac15afafa310e17e946"
+      "bytes": 19131,
+      "sha256": "9bf8fc8faed70c43ce2e9b47f67471a986033fb7e757db558beae475b843804d"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -57,7 +57,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 57602,
+      "bytes": 57778,
       "sha256": "self-referential"
     },
     {
@@ -87,8 +87,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 16984,
-      "sha256": "2ebfb218779996291e92f7b5c9232d63439c09741de83c53090473f2ce6ba344"
+      "bytes": 17693,
+      "sha256": "2b01dc9f33447bb3508105e66db59d085c0d79c0f24219d0ae3f1aae24121793"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -787,8 +787,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 5367,
-      "sha256": "664435dbffab87ec2f0ebbe5ecb3a8367cc1cd15551c56d08c27ce45fa17d7ef"
+      "bytes": 6984,
+      "sha256": "d64d14b1ebb18f3c4f6717bf1c6d748e67acd5dbb1f4fd4bf19f7f344fe0b17f"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -1029,6 +1029,11 @@
       "path": "tests/test_e2e_flow.py",
       "bytes": 3424,
       "sha256": "6dcdbf5deb8c8e10d958da26bbdb6fd93a5bd3417a718f70d6bc20c17f098b58"
+    },
+    {
+      "path": "tests/test_first_invoke_flow.py",
+      "bytes": 1417,
+      "sha256": "81f552fa98044f59d4b0ae9e20cad2c163adf1f8e6d9a3ed514417a048657b8b"
     },
     {
       "path": "tests/test_galgame_assets.py",
