@@ -119,9 +119,14 @@ def skill_sources() -> list[dict]:
     official = REPO / "SKILL.md"
     if official.is_file():
         candidates.append({"path": str(official), "scope": "source_repo"})
-    # winner: project-level wins over user-level (host discovery convention)
+    # winner: project-level wins over user-level; among user-level the root
+    # skillpack wins over any sub-skill whose doc merely mentions "h3-autovideo"
     order = {"project": 0, "user": 1, "source_repo": 2}
-    candidates.sort(key=lambda x: order.get(x["scope"], 9))
+    def rank(c):
+        scope = order.get(c["scope"], 9)
+        is_root = Path(c["path"]).parent.name == "h3-autovideo-skillpack"
+        return (scope, 0 if is_root else 1, c["path"])
+    candidates.sort(key=rank)
     return candidates
 
 
