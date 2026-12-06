@@ -11,6 +11,9 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 
 它修的五个结构毛病：台词驱动分镜（一句台词 ≠ 一个镜头）；事件覆盖优先；运镜叠加；静态镜头不足（把停顿误判成没内容）；分段边界机械化（每 15s 强行一个小故事）。
 
+> **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作时间窗 / 运镜触发 / 参考图权限 / 段间承接 / 声音内容的冲突。
+机器可判项交 checker，语义项交独立评审；任一 FAIL 未解决不得编译 final。
+
 ## 一、三个概念必须分开
 
 | 概念 | 是什么 | 由什么决定 | 写在哪 |

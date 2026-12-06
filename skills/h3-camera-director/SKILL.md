@@ -8,6 +8,9 @@ description: Design physically plausible camera paths for H3 dance video, synchr
 ## Goal
 Design a physically plausible camera that watches and responds to the dancer. Camera movement is not decoration added after choreography; it is a second motion trajectory coordinated with the dancer on the same timeline.
 
+> **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作时间窗 / 运镜触发 / 参考图权限 / 段间承接 / 声音内容的冲突。
+机器可判项交 checker，语义项交独立评审；任一 FAIL 未解决不得编译 final。
+
 ## 1. NO DEGREE LAW — and no physical numbers either
 
 **H3 is insensitive to numbers.** Do not rely on numeric angle labels (45°, 120°, 180°) AND do not specify concrete physical measurements (no "1.5m above the floor", "2.6m away", "moved 3 metres"). Describe height, distance and movement with **spatially meaningful natural language** instead:

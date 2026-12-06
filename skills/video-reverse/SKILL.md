@@ -50,6 +50,14 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 | 9 选模式分段 | T2VA/I2VA/FL2VA/L2VA/Ref2VA；**>15s 必须分段**；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `task/segment_plan.json` |
 | 10 自检交付 | 事实三态核对、缺口表、五层自检（时间轴/动作/机位/转场/H3 语法） | 中文报告 + 每段英文 H3 |
 
+> **继承边界**：反推前先按  写契约。
+> 默认  只在用户明确要求复刻/换人时启用；否则只继承声明的维度，
+> 原案例的身份、服装、环境、道具、音乐一律禁止继承。本节保真规则是  下的专用细则。
+
+> **继承边界**：反推前先按 `references/reference-inheritance-contract.md` 写契约。
+> 默认 `full_recreation` 只在用户明确要求「复刻/换人」时启用；否则只继承声明的维度，
+> 原案例的身份、服装、环境、道具、音乐一律禁止继承。本节保真规则是 `full_recreation` 下的专用细则。
+
 ## 4. 动作迁移保真规则（来自 H3视频动作迁移Skill）
 
 - **源视频是权威**：动作顺序、时间、方向、身体朝向、footwork、手势路径、互动、队形、结尾全部保留；不简化成「挥挥手/转身/开心跳舞」。

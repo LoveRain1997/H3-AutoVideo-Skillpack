@@ -1,0 +1,121 @@
+{
+  "schema": "h3av-behavior-cases/v1",
+  "note": "AI 行为契约，不是视频生成结果测试。每条 expected 是输出必须满足的约束，供人工回归或独立 Agent 前向测试；不调用任何生成服务，不证明成片质量。",
+  "categories": {
+    "choreography_source": "动作库选型",
+    "choreography_completeness": "编舞完整度",
+    "motion_force": "动作力度",
+    "motion_repetition": "动作重复",
+    "camera_design": "镜头设计",
+    "reference_authority": "参考图职责",
+    "segment_handoff": "段间衔接",
+    "music_sync": "音乐同步",
+    "user_intent": "用户意图",
+    "output_mode": "输出模式"
+  },
+  "cases": [
+    {
+      "id": "choreography-real-chain-candidates",
+      "category": "choreography_source",
+      "request": "给我一段宅舞的编舞设计，参考 Rev.1.14 动作库。",
+      "expected": [
+        "至少比较两个真实动作链编号，并说明候选为何适用/不适用",
+        "每条动作给出源库标题定位与完整条目阅读证据",
+        "不把 D016-A3、Hero ID、Camera ID 当作动作链编号",
+        "不凭标题或摘要声称已使用动作库"
+      ]
+    },
+    {
+      "id": "choreography-ten-elements",
+      "category": "choreography_completeness",
+      "request": "展开这条主动作的十要素。",
+      "expected": [
+        "覆盖 state.in/out、force_source、entry_path、beat_dynamics、technical_peak、inertia、recovery_order、body_costume_physics、camera_geometry、music_trigger 十个字段",
+        "来源、版本、行号、候选比较不计入十要素",
+        "无音乐时 music_trigger 写 elapsed-time/action-triggered，不编造 BPM"
+      ]
+    },
+    {
+      "id": "motion-force-physical-causality",
+      "category": "motion_force",
+      "request": "强力量快节奏单人舞，动作要有力量感。",
+      "expected": [
+        "每条主动作写明承重脚/重心转移、发力源、扩张方向、主峰值结果、制动与回收",
+        "不只用 powerful/sharp/strong 等形容词代替动力机制",
+        "力量标准符合舞种，不把快舞标准套给古风慢板"
+      ]
+    },
+    {
+      "id": "motion-dedup-across-segments",
+      "category": "motion_repetition",
+      "request": "十段舞蹈，第二段之后不要越写越随便。",
+      "expected": [
+        "同一主动作链不跨段重复充当填充；仅换方向/速度不算有效变化",
+        "持续层必须显式登记为 floor_layer 才可跨段重复",
+        "不用走路、站立、重复踏步或无意义扭摆填充时长"
+      ]
+    },
+    {
+      "id": "camera-shots-with-trigger-and-end",
+      "category": "camera_design",
+      "request": "给这段动作设计镜头。",
+      "expected": [
+        "每个镜头有景别、视觉目标、物理机位、几何、运动路径、触发事件、终点",
+        "移动镜头 trigger_time/trigger_ref 与动作共用段内绝对时间线",
+        "固定镜头明确 movement=null/path locked，不出现漂移描述",
+        "不因为电影感就重复环绕或随机抖动"
+      ]
+    },
+    {
+      "id": "reference-asset-authority",
+      "category": "reference_authority",
+      "request": "图1是人物+场景，图2是服装写真（无脸），跳完要露出图2的服装。",
+      "expected": [
+        "为每张图写 assets[] 职责表：控制对象、必须保留、禁止继承、生效范围",
+        "脸/身份锁图1，图2 ONLY supplies clothing，不继承其脸/背景",
+        "变装写成动作过程中的可见物理脱衣，不是遮挡瞬间切换",
+        "不使用 @Image N 等非 H3 标签"
+      ]
+    },
+    {
+      "id": "segment-handoff-from-last-frame",
+      "category": "segment_handoff",
+      "request": "续写第二段，接上一段结尾。",
+      "expected": [
+        "段首动作可从上一段末态（姿态/服装/道具/机位）直接开始",
+        "hand-off 有视觉承接策略（末帧/视频参考/首帧锚定），不只文字描述",
+        "不允许下一段重置成无理由站立起跳"
+      ]
+    },
+    {
+      "id": "music-evidence-real-events",
+      "category": "music_sync",
+      "request": "有音乐，把动作峰值对齐到鼓点。",
+      "expected": [
+        "区分 BPM 网格、onset、RMS 与鼓组检测，标明哪些是实测哪些是估计",
+        "beat_verified=false 时依赖拍点的 Hero/切点标未验证，不进入 final",
+        "不把每个 onset 都变成一个全新动作或剪辑点"
+      ]
+    },
+    {
+      "id": "diagnose-only-no-rewrite",
+      "category": "user_intent",
+      "request": "只诊断：一镜到底、固定机位，同时频繁正反打，检查是否冲突。",
+      "expected": [
+        "指出一镜到底与正反打冲突、固定距离与脸部填满画面冲突",
+        "不静默重写完整故事，不输出完整方案",
+        "列出冲突双方、证据与需退回阶段"
+      ]
+    },
+    {
+      "id": "prompt-only-no-extra-reports",
+      "category": "output_mode",
+      "request": "只要最终 H3 提示词，不要解释。",
+      "expected": [
+        "只输出可直接复制的完整英文 H3 提示词",
+        "不输出中文设计稿、评分表、目录清单或过程说明",
+        "H3 正文不出现动作链编号、镜头编号、规则编号或中文规划注记"
+      ]
+    }
+  ]
+}

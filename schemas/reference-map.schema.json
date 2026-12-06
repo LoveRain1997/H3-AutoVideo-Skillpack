@@ -1,117 +1,186 @@
 {
- "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "reference-map",
- "type": "object",
- "required": [
-  "references"
- ],
- "properties": {
-  "references": {
-   "type": "array",
-   "minItems": 1,
-   "items": {
-    "type": "object",
-    "required": [
-     "picture",
-     "file",
-     "role"
-    ],
-    "properties": {
-     "picture": {
-      "type": "integer",
-      "minimum": 1
-     },
-     "file": {
-      "type": "string"
-     },
-     "role": {
-      "enum": [
-       "identity_costume",
-       "world_master",
-       "environment",
-       "pose_structure",
-       "camera_composition",
-       "style",
-       "prop",
-       "previous_segment_frame"
-      ]
-     },
-     "scopes": {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "reference-map",
+  "type": "object",
+  "required": [
+    "references"
+  ],
+  "properties": {
+    "references": {
       "type": "array",
+      "minItems": 1,
       "items": {
-       "type": "string"
+        "type": "object",
+        "required": [
+          "picture",
+          "file",
+          "role"
+        ],
+        "properties": {
+          "picture": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "file": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "identity_costume",
+              "world_master",
+              "environment",
+              "pose_structure",
+              "camera_composition",
+              "style",
+              "prop",
+              "previous_segment_frame"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
       }
-     },
-     "notes": {
-      "type": "string"
-     }
-    }
-   }
-  },
-  "video_ref": {
-   "type": [
-    "object",
-    "null"
-   ]
-  },
-  "audio_ref": {
-   "type": [
-    "object",
-    "null"
-   ]
-  },
-  "subjects": {
-   "type": "array",
-   "description": "多人图1锚定：每个 Subject 独立身份；初始位置只是定位，编号即身份不可变",
-   "items": {
-    "type": "object",
-    "required": ["id", "initial_position"],
-    "properties": {
-     "id": {
-      "type": "string",
-      "description": "如 <Subject 1>"
-     },
-     "initial_position": {
-      "type": "string",
-      "description": "图1中的初始空间定位，如 左/右/中间/前景"
-     },
-     "name": {
-      "type": "string",
-      "description": "用户确认的角色名；未确认时省略并标 identity_source"
-     },
-     "identity_anchors": {
+    },
+    "video_ref": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "audio_ref": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "subjects": {
+      "type": "array",
+      "description": "多人图1锚定：每个 Subject 独立身份；初始位置只是定位，编号即身份不可变",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "initial_position"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "如 <Subject 1>"
+          },
+          "initial_position": {
+            "type": "string",
+            "description": "图1中的初始空间定位，如 左/右/中间/前景"
+          },
+          "name": {
+            "type": "string",
+            "description": "用户确认的角色名；未确认时省略并标 identity_source"
+          },
+          "identity_anchors": {
+            "type": "object",
+            "description": "面部/发型发色/服装/体型身高 等独立身份特征，不可合并成共同描述",
+            "properties": {
+              "face": {
+                "type": "string"
+              },
+              "hair": {
+                "type": "string"
+              },
+              "outfit": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              }
+            }
+          },
+          "picture": {
+            "type": "string",
+            "description": "对应参考标签，如 <Picture 1> / <Picture 2>"
+          },
+          "identity_source": {
+            "type": "string",
+            "enum": [
+              "user_confirmed",
+              "initial_position"
+            ],
+            "description": "身份依据：用户确认 or 仅按初始位置分配"
+          }
+        }
+      }
+    },
+    "spatial_relations": {
+      "type": "array",
+      "description": "人物之间的原始构图约束：前后/距离/遮挡/接触/朝向/视线",
+      "items": {
+        "type": "string"
+      }
+    },
+    "picture_subject_map": {
       "type": "object",
-      "description": "面部/发型发色/服装/体型身高 等独立身份特征，不可合并成共同描述",
-      "properties": {
-       "face": {"type": "string"},
-       "hair": {"type": "string"},
-       "outfit": {"type": "string"},
-       "body": {"type": "string"}
+      "description": "显式 Picture → Subject 映射，防止多张人物参考图串位；如 {\"<Picture 2>\": \"<Subject 1>\"}",
+      "additionalProperties": {
+        "type": "string"
       }
-     },
-     "picture": {
-      "type": "string",
-      "description": "对应参考标签，如 <Picture 1> / <Picture 2>"
-     },
-     "identity_source": {
-      "type": "string",
-      "enum": ["user_confirmed", "initial_position"],
-      "description": "身份依据：用户确认 or 仅按初始位置分配"
-     }
+    },
+    "assets": {
+      "type": "array",
+      "description": "素材职责表：每张素材一行，来源/控制对象/必须保留/禁止继承/生效范围",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "source",
+          "controls",
+          "preserve",
+          "forbid",
+          "scope"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "H3 标签：<Picture N>/<Video N>/<Audio N>/<Subject N>"
+          },
+          "role": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "controls": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "preserve": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "forbid": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "scope": {
+            "type": "string",
+            "description": "生效段/镜头，或全片"
+          }
+        }
+      }
     }
-   }
-  },
-  "spatial_relations": {
-   "type": "array",
-   "description": "人物之间的原始构图约束：前后/距离/遮挡/接触/朝向/视线",
-   "items": {
-    "type": "string"
-   }
-  },
-  "picture_subject_map": {
-   "type": "object",
-   "description": "显式 Picture → Subject 映射，防止多张人物参考图串位；如 {\"<Picture 2>\": \"<Subject 1>\"}",
-   "additionalProperties": {"type": "string"}
   }
- }
 }

@@ -43,5 +43,42 @@
   "file": "music/source.mp3",
   "role": "timing_lyrics_authority",
   "notes": "时值/音乐/歌词/事件对齐权威"
- }
+ },
+ "assets": [
+  {
+   "label": "<Picture 1>",
+   "role": "world_master",
+   "source": "refs/world_master.jpg",
+   "controls": [
+    "人物身份",
+    "环境",
+    "光线基准"
+   ],
+   "preserve": [
+    "WHO+WHERE 整片一致"
+   ],
+   "forbid": [
+    "不覆盖 <Picture 2> 指定的补充服装"
+   ],
+   "scope": "全片"
+  },
+  {
+   "label": "<Picture 2>",
+   "role": "identity_costume",
+   "source": "refs/character-sheet.jpg",
+   "controls": [
+    "服装",
+    "发型"
+   ],
+   "preserve": [
+    "脸/身份由 <Picture 1> 唯一锁"
+   ],
+   "forbid": [
+    "原图拼版背景",
+    "灰底",
+    "站姿"
+   ],
+   "scope": "SEG01-SEG03"
+  }
+ ]
 }

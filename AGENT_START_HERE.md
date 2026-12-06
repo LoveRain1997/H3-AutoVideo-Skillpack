@@ -47,6 +47,8 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 **每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 `skills/video-reverse/SKILL.md` 的七条铁律 + 复述确认门；drama 用资产契约 + 结构校验 + 独立导演审阅（`task/director_plan.json` 须过 `tools/validate_drama_plan.py check` 与 `knowledge-check`，**计划落盘后立即校验，通过前 `status` 只能是 `review`**；无成片时成片评估必须 `NOT_RUN`）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
 
+**跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`（10 类约束，`python tools/validate_behavior_cases.py` 校验格式）——它是行为回归契约，不证明生成结果。
+
 ### 舞蹈路线总流程（不可跳过、不可乱序）
 
 ```
