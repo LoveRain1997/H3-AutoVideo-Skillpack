@@ -104,23 +104,60 @@ def mirror(url: str, use_hf: bool) -> str:
     return url.replace("https://huggingface.co", "https://hf-mirror.com") if use_hf else url
 
 
+def _desktop_candidates() -> list[Path]:
+    """ComfyUI Desktop official locations (docs.comfy.org):
+    %APPDATA%/ComfyUI/config.json `basePath` = install root chosen in the app;
+    builds under %LOCALAPPDATA%/Comfy-Desktop/ComfyUI-Installs (legacy
+    %USERPROFILE%/ComfyUI-Installs). Returns candidate roots to probe."""
+    out: list[Path] = []
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        cfg = Path(appdata) / "ComfyUI" / "config.json"
+        if cfg.is_file():
+            try:
+                bp = json.loads(cfg.read_text(encoding="utf-8", errors="ignore")).get("basePath")
+                if bp:
+                    out.append(Path(bp))
+            except Exception:
+                pass
+    bases = []
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        bases.append(Path(local) / "Comfy-Desktop" / "ComfyUI-Installs")
+    bases.append(Path.home() / "ComfyUI-Installs")
+    for b in bases:
+        if b.is_dir():
+            out.extend(p for p in sorted(b.iterdir()) if p.is_dir())
+    return out
+
+
 def find_comfy_root(explicit: str | None) -> Path | None:
+    """Standard order: explicit > COMFYUI_DIR > Desktop config/installs > generic
+    drive-root conventions. Never user- or machine-specific paths (shipped package)."""
+    def has_main(p: Path) -> bool:
+        return (p / "main.py").is_file()
+
     if explicit:
         p = Path(explicit)
-        return p if (p / "main.py").is_file() else None
+        return p if has_main(p) else None
     env = os.environ.get("COMFYUI_DIR")
-    if env and (Path(env) / "main.py").is_file():
+    if env and has_main(Path(env)):
         return Path(env)
-    for drv in ("C", "D", "E", "F"):
+    for cand in _desktop_candidates():
+        for p in (cand, cand / "ComfyUI"):
+            if has_main(p):
+                return p
+    for drv in ("C", "D", "E", "F", "G"):
         for cand in (f"{drv}:\\ComfyUI", f"{drv}:\\ComfyUI_windows_portable",
-                     f"{drv}:\\comfycache\\ComfyUI\\ComfyUI"):
-            if (Path(cand) / "main.py").is_file():
+                     f"{drv}:\\ComfyUI_windows_portable_nvidia"):
+            if has_main(Path(cand)):
                 return Path(cand)
-    return None
+    home = Path.home() / "ComfyUI"
+    return home if has_main(home) else None
 
 
 def model_roots(root: Path | None) -> list[Path]:
-    """ComfyUI root models dir + any extra_model_paths.yaml model roots."""
+    """ComfyUI root models dir + extra_model_paths.yaml roots + Desktop shared dir."""
     roots: list[Path] = []
     if root is None:
         return roots
@@ -138,10 +175,13 @@ def model_roots(root: Path | None) -> list[Path]:
                         roots.append(p / "models" if p.name != "models" else p)
         except Exception:
             pass
-    # common shared model dir on this machine
-    shared = Path("E:/Users/Administrator/Documents/ComfyUI/models")
-    if shared.is_dir():
-        roots.append(shared)
+    # ComfyUI Desktop shared models (official default) + generic Documents layout
+    local = os.environ.get("LOCALAPPDATA")
+    for shared in (Path(local) / "Comfy-Desktop" / "ComfyUI-Shared" / "models" if local else None,
+                   Path.home() / "ComfyUI-Shared" / "models",
+                   Path.home() / "Documents" / "ComfyUI" / "models"):
+        if shared and shared.is_dir():
+            roots.append(shared)
     return roots
 
 

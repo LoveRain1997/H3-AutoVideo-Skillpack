@@ -32,17 +32,21 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 
 - **无黑窗**：Windows 用 `CREATE_NO_WINDOW | DETACHED_PROCESS`（禁止用 VBScript 启动脚本）。
 - **日志**：重定向到任务目录 `cf-server.log`，启动失败可查。
+- **启动环境（2026-12-06 实锤）**：子进程环境必须设 `PYTHONIOENCODING=utf-8`、`PYTHONUTF8=1`、`PYTHONUNBUFFERED=1`，并移除 `HTTP(S)_PROXY` 等代理变量（启动器同款三件套）。实测：ComfyUI 日志含 emoji（📊），不带 UTF-8 时重定向 stdout 在首个 emoji 上抛 `UnicodeEncodeError: 'gbk' codec`，进程秒死且无 health。
 - **端口**：从 `--base-url` 尾段或 `COMFYUI_PORT` 取，默认 8188。
 - **参数**：`--cf-dir` 显式指定安装目录；`--no-auto-start` 关闭自动拉起（只连在线服务）。
 
-## 三、目录扫描（候选优先级）
+## 三、目录扫描（标准识别顺序，不写死任何本机/用户名路径——本包分发给其他用户）
 
 `_candidate_cf_dirs(explicit)`：
 
 1. `--cf-dir` 显式路径
 2. 环境变量 `COMFYUI_DIR` / `COMFYUI_PATH`
-3. 盘符根扫描：`D:\ComfyUI`、`D:\ComfyUI_windows_portable`、`D:\ComfyUI_windows_portable_nvidia`、
-   `D:\ComfyExe\ComfyUI`（C:/E: 同理），以及便携版里层 `...\ComfyUI\ComfyUI`
+3. ComfyUI Desktop 官方配置：`%APPDATA%\ComfyUI\config.json` 的 `basePath`（Desktop 版把安装根写在这里；补探 `basePath\ComfyUI` 一层）
+4. ComfyUI Desktop 构建目录：`%LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Installs\*`（旧版 `%USERPROFILE%\ComfyUI-Installs\*`）下逐个构建（含里层 `ComfyUI`）
+5. 通用盘根约定（C–G 各盘，不带用户名）：`\ComfyUI`、`\ComfyUI_windows_portable`、`\ComfyUI_windows_portable_nvidia`，加 `%USERPROFILE%\ComfyUI`；便携版里层 `...\ComfyUI\ComfyUI`
+6. 兜底：限定递归扫描 `%LOCALAPPDATA%\Comfy-Desktop` 与 `%USERPROFILE%`（`main.py` 且路径含 ComfyUI）；全失败 → 落到第 3 步让用户给路径或设 `COMFYUI_DIR`
+7. 若用户装有 comfy-cli，`comfy which` 的 workspace 也是合法候选（有则采用）
 
 `find_cf_dir()` = 第一个含 `main.py` 的候选目录。
 
@@ -58,6 +62,8 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 > 2. 把 plan 给用户过目，**明确问："是否安装这些（约 XX GB）？"** 等用户明确回答。
 > 3. 用户说"装/是/开始"后，才跑 `apply --plan plan.json --confirmed`。**没有用户确认就执行 apply = 违规**；`--confirmed` 标记只能由用户授权后加，AI 不得自行加。
 > 4. 用户拒绝或没回答 → 停在那里，不下载、不安装。
+
+**模型在场核对（2026-12-06 实锤）**：文件存在性检查会被 `extra_model_paths.yaml` 指向空目录骗过（检查工具报「All present」，运行实例 `object_info` 却全部缺失）。权威核对 = 服务健康后查 `object_info` 逐类比对，字段映射：`UNETLoader→unet_name`、`CLIPLoader→clip_name`、`VAELoader→vae_name`、LoRA 在 `LoraLoader(ModelOnly)→lora_name` 的并集；缺任何一项 → 走本节安装引导。任务级 `extra_model_paths.yaml` + `--extra-model-paths-config` 是接模型根的标准方式（见舞蹈任务模式），不要改全局 yaml。
 >
 > 该文件含 6 个插件 + 6 个模型的准确下载地址、随包默认工作流路径（`templates/drama-default-workflow/`）与 Export (API) 的正确步骤。用户说"我不会装/第一次用/没有环境"时同样触发。
 
