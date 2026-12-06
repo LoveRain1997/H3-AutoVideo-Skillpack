@@ -20,6 +20,31 @@ description: Assign an explicit authority scope to every user-supplied reference
 | 道具参考 | `prop` | 指定道具外观与持物关系 | — |
 | 上一段结尾帧 | `previous_segment_frame` | 段间承接 | 不覆盖本段主参考 |
 
+> 素材职责表回答这张图控制什么；参考某个案例继承什么另见
+> ，两者必须同时写。
+
+> 素材职责表回答「这张图控制什么」；「参考某个案例继承什么」另见
+> `references/reference-inheritance-contract.md`，两者必须同时写。
+
+## 1.5 素材职责表（Asset Lock Table，强制）
+
+§1 只回答"这张图是什么角色"；本节回答"它到底授权控制什么、必须保留什么、禁止继承什么、在哪些段/镜头生效"。**每张进入工程的图片/视频/音频都要有一行**，写进 `reference-map.json.assets[]`。表中编号沿用 H3 官方标签 `<Picture N>` / `<Video N>` / `<Audio N>` / `<Subject N>`，**不使用其他模型的 `@Image N` 写法**。
+
+| 素材标签 | 来源 | 控制对象（授权继承） | 必须保留 | 禁止继承 | 生效范围 |
+|---|---|---|---|---|---|
+| `<Picture N>` identity_costume | 用户图 | 面部、发型、体型比例、服装 | 身份与服装逐项一致 | 原图背景、姿势、光线、文字、画面裁切 | 指定 Segment / Shot |
+| `<Picture N>` world_master | 用户图 | WHO + WHERE + 世界锚点 | 人物身份、环境、光线基准 | 不覆盖其他 Picture 指定的换装/道具 | 全片，或声明的段范围 |
+| `<Picture N>` environment | 用户图 | 空间、背景、光线关系 | 环境结构与色调 | 不覆盖人物身份、服装、体态 | 指定段 |
+| `<Picture N>` pose_structure | 用户图 | 姿态与身体结构 | 肢体关系与重心 | 不替换身份/服装/环境 | 指定 Beat |
+| `<Picture N>` camera_composition | 用户图 | 构图、机位关系 | 画面组织方式 | 不改世界内容与人物身份 | 指定 Shot |
+| `<Picture N>` style | 用户图 | 视觉风格 | 色调、质感、审美取向 | 不挪用原图角色或具体场景内容 | 全片 |
+| `<Picture N>` prop | 用户图 | 指定道具外观 | 道具形状、材质、持物关系 | 不把道具图的人物/环境带入 | 出现的段 |
+| `<Video N>` | 用户视频 | 动作、运镜、节奏、原始动作视频 | 声明继承的那个维度（见继承契约） | 未声明继承的身份、材质、环境、服装 | 指定段 |
+| `<Audio N>` | 用户音频 | 音色、对白、BGM、节奏 | 声明继承的声音特征 | 噪声、未授权的说话人、未声明的 BGM | 指定段 |
+| `previous_segment_frame` | 上一段产物 | 末态视觉承接 | 人物姿态、服装、场景、道具状态 | 不覆盖本段 world_master | 紧接的下一段 |
+
+**多职责同一张图**：分别写多行，逐行标明控制对象与权重边界；两行不得互相矛盾（例如既授权改服装又要求服装逐项一致）。出现冲突时按 §5 矛盾诊断处理，不自行选一个。
+
 ## 2. 强制流程
 
 1. **清点（必须实际看图，禁止凭文件名/用户描述推断内容）**：列出每张图的尺寸、构图、是否含完整环境、人物姿势（站/蹲/回眸/局部），并逐张判定以下可见性——
@@ -33,7 +58,7 @@ description: Assign an explicit authority scope to every user-supplied reference
 1. **变装（costume reveal）≠ 换装（costume swap）**：用户说"变装"时，默认指**在跳舞的动作过程中服装发生可见的物理变化**（如举臂时拉开外套、转身时甩脱外套、外套滑落后露出里面的服装），不是遮脸瞬间切换、不是剪辑、不是淡入淡出。图1 = 穿外套的起始状态，图2/图3 = 脱掉外套后露出的服装（"里面那套"）。提示词必须写出**脱衣动作本身**（open/unbutton → slide off shoulders → cast aside/settle，外套有真实重力与去处），并让该动作与舞蹈动作同一条运动链；禁止只写 `at the moment of occlusion, transition appearance`（那是换装不是变装）。
 2. **建议**：为每张图给出角色建议 + 依据（图上可见证据）。
 3. **确认**：有歧义时问用户；用户明确说"图1是最终画面"时，图1 = `world_master`。
-4. **落盘**：写入 `task/reference-map.json`，每条含 `file`、`role`、`can_constrain`、`must_not_override`、`reason`。
+4. **落盘**：写入 `task/reference-map.json`，每条含 `file`、`role`、`can_constrain`、`must_not_override`、`reason`；并为每张素材写一条 `assets[]`（§1.5 职责表：`label`、`source`、`controls[]`、`preserve[]`、`forbid[]`、`scope`）。职责表与角色表必须一致，冲突按 §5 矛盾诊断处理。
 5. **逐段分配**：每段声明使用哪些图，各图的槽位顺序（`<Picture 1>`、`<Picture 2>`…）。
 
 ## 3. 硬规则

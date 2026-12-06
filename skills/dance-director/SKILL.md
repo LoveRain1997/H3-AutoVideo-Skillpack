@@ -49,6 +49,9 @@ video-segment-planner（段计划：时长/衔接/交接）→ cf-workflow-analy
 动作链十要素以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一合同；
 `Dxxx-Ayy` / Hero / Camera / Shot / Transition 编号一律不得混入 `motion.chain`。
 
+> **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作时间窗 / 运镜触发 / 参考图权限 / 段间承接 / 声音内容的冲突。
+机器可判项交 checker，语义项交独立评审；任一 FAIL 未解决不得编译 final。
+
 ## 3. 全程一致性（导演红线）
 
 - **世界观一致**：world_master 图锁定的环境/光线/风格跨段不漂移；段间只有动作
