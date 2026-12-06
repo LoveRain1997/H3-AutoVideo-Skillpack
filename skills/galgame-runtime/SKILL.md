@@ -32,7 +32,7 @@ python galgame_launcher.py --project galgame.json
 
 ## ComfyUI 图像预生成
 
-ComfyUI 工作流必须由用户提供 API 格式 JSON。AI/CF Workflow Analyzer 负责分析节点映射，ComfyUI HTTP 服务端执行。Launcher 只负责：复制 API 工作流 JSON、填充已确认的 prompt/seed/尺寸参数、POST `/prompt`、轮询 `/history/{prompt_id}`、从 `/view` 下载图片。
+生图工作流优先使用随包 Qwen 底料现场转换（见 GALGAME_MODE §5 与 galgame-director §0A）；用户自带 API 工作流时直接使用，不再另行导出。AI/CF Workflow Analyzer 负责分析节点映射，ComfyUI HTTP 服务端执行。Launcher 只负责：复制 API 工作流 JSON、填充已确认的 prompt/seed/尺寸参数、POST `/prompt`、轮询 `/history/{prompt_id}`、从 `/view` 下载图片。
 
 配置文件 `galgame.json` 的 `image_generation`：
 

@@ -26,7 +26,15 @@ SOURCE_GRAPH = {
     "2": {"class_type": "RandomNoise", "inputs": {"noise_seed": 0}},
     "3": {"class_type": "PrimitiveFloat", "inputs": {"value": 5.0}},
     "4": {"class_type": "LoadImage", "inputs": {"image": "none.png"}},
-    "8": {"class_type": "SaveVideo", "inputs": {"video": ["3", 0], "filename_prefix": "x"}},
+    "5": {"class_type": "ImageScaleBy", "inputs": {"image": ["4", 0], "width": 64,
+                                                   "height": 64, "scale_method": "nearest-exact",
+                                                   "crop": "disabled"}},
+    "6": {"class_type": "CreateVideo", "inputs": {"images": ["5", 0], "fps": ["3", 0],
+                                                  "bit_depth": 8, "color_space": "sRGB",
+                                                  "chroma_subsampling": "auto", "codec": "none"}},
+    "8": {"class_type": "SaveVideo", "inputs": {"video": ["6", 0], "filename_prefix": "x",
+                                                "format": "auto", "codec": "auto",
+                                                "format.codec": "auto"}},
     "99": {"class_type": "easy showAnything", "inputs": {"anything": ["8", 0]}},
 }
 

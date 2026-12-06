@@ -5,6 +5,8 @@
 根 `SKILL.md` 的职责是能力总览；本文件负责规定「AI 如何读、如何引用、如何证明自己真的用了知识」。两者冲突时以本文件为准。
 
 > **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。G0–G8 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进 G0–G8。
+>
+> **项目工作区（P0，先于一切素材分析，强制）**：判定意图后立即按 `PROJECT_WORKSPACE.md` 完成工作区识别/新建/沿用与确认（W0–W3，工具 `tools/project_workspace.py`）——`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本。禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区；`comfy_input_dir` 是运行实例属性，启动前探针校验。
 
 > **LoRA 决策（剧本分析阶段，提示词之前）**：用户启用私有资料层或任务涉及 LoRA 时，按 `LORA_DECISION.md` 从 `loras/` 目录的**同名 json** 读取每个 LoRA 的用途/触发词/建议强度（不凭文件名猜），生成候选清单交用户确认，确认后才写进 `task/lora_decision.json` 与提示词。dance 在段计划前、drama 在 SD1 前、galgame 在资产计划前完成；**未经确认不得使用任何 LoRA 效果**。工作流内建的 LoRA 开关另按 `per-segment-api.md` 分析。
 >
@@ -12,7 +14,7 @@
 >
 > **排障手册（遇错先读）**：`TROUBLESHOOTING.md` 收录所有真实踩坑（HTTP 400 模型列表空、GBK 崩溃、PS 格式符、状态机卡死、目录硬编码等），按"现象/根因/对策"查，禁止翻历史会话找命令。**命令本身没跑起来**（工具报沙箱或文件权限错误、不是脚本报错）属于环境问题：走 `diagnose-windows-sandbox-acl` 修复后重跑原命令，不允许因此跳过校验继续（教训：校验被沙箱挡住后跳过，那一轮产物实际未校验）。
 >
-> **新手安装引导（环境缺失时强制触发）**：用户是第一次用、说"不懂怎么装"、或本机找不到 ComfyUI / 缺 H3 插件 / 缺模型时，**必须读 `COMFYUI_SETUP_GUIDE.md` 并按步骤引导**——里面有从零安装、4 个第三方插件、7 个模型（含准确下载地址）与工作流导出的完整流程。随包默认工作流按路线分：**舞蹈** `templates/dance-default-workflow/`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`）、**短剧** `templates/drama-default-workflow/`（UNET `Cobijada_H3_Hybrid...`）。禁止只说"请自行安装"或丢一个 GitHub 首页。首次介绍本 skill 给新用户时，主动提一句这份教程的存在。
+> **新手安装引导（环境缺失时强制触发）**：用户是第一次用、说"不懂怎么装"、或本机找不到 ComfyUI / 缺 H3 插件 / 缺模型时，**必须读 `COMFYUI_SETUP_GUIDE.md` 并按步骤引导**——里面有从零安装、4 个第三方插件、7 个模型（含准确下载地址）与工作流导出的完整流程。随包默认工作流按路线分：**舞蹈** `templates/dance-default-workflow/`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`）、**短剧** `templates/drama-default-workflow/`（UNET `Cobijada_H3_Hybrid...`）、**图片** `templates/qwen21-image/`（见 `IMAGE_GEN.md`）。禁止只说"请自行安装"或丢一个 GitHub 首页。首次介绍本 skill 给新用户时，主动提一句这份教程的存在。
 >
 > **用户输入分类（给路径或粘贴内容时）**：用户给本地路径或直接粘贴内容（提示词写法/触发词/规则/报错）时，按 `PRIVATE_LAYER.md §6` 先分类——**只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill**（走既有确认门）。拿不准就问一句"只给你自己用还是写进 skill"，默认按本地私有处理；一次输入含两类就拆开分别确认。
 >

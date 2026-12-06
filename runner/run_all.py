@@ -901,23 +901,75 @@ class State:
         self.save()
 
 
-def make_concat(outputs, merged):
+def make_concat(outputs, merged, target_fps=None):
+    """合并分段视频。H3 各链路出片帧率可能不一致（首段 24fps / 续接 15.5fps），
+    concat demuxer 直拼混参数流会产生非单调 DTS（播放卡死）。这里统一走
+    concat filter：逐段 fps 归一到首段帧率后重编码；缺音轨的段自动补静音。"""
     if not outputs:
         fail("没有可合成的视频段")
     ff = shutil.which("ffmpeg")
     if not ff:
         log("未找到 ffmpeg：跳过合并（分段视频已交付）；安装 ffmpeg 并重跑即可")
         return False
-    list_file = BASE / "concat_list.txt"
-    list_file.write_text("".join(f"file '{p.resolve().as_posix()}'\n" for p in outputs),
-                         encoding="utf-8")
     merged = Path(merged)
     merged.parent.mkdir(parents=True, exist_ok=True)
-    r = subprocess.run([ff, "-y", "-f", "concat", "-safe", "0", "-i", str(list_file),
-                        "-c", "copy", str(merged)], capture_output=True, text=True)
+
+    def _probe(path):
+        fp = shutil.which("ffprobe")
+        if not fp:
+            return None, True
+        r = subprocess.run(
+            [fp, "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=r_frame_rate:format=duration",
+             "-of", "json", str(path)], capture_output=True, text=True)
+        fps = None
+        try:
+            st = json.loads(r.stdout or "{}").get("streams", [{}])[0]
+            num, _, den = str(st.get("r_frame_rate", "24/1")).partition("/")
+            fps = float(num) / float(den or 1) if den else float(num)
+        except Exception:
+            fps = None
+        r2 = subprocess.run(
+            [fp, "-v", "error", "-select_streams", "a:0",
+             "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path)],
+            capture_output=True, text=True)
+        has_audio = "audio" in (r2.stdout or "")
+        return fps, has_audio
+
+    fps, _ = _probe(Path(outputs[0]))
+    if not fps or fps <= 0:
+        fps = 24.0
+    if target_fps:
+        fps = float(target_fps)
+    fps = round(fps)
+
+    inputs, chains, pairs = [], [], ""
+    n_silent = 0
+    for idx, p in enumerate(outputs):
+        inputs += ["-i", str(p)]
+        _, has_audio = _probe(Path(p))
+        chains.append(f"[{idx}:v]fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{idx}]")
+        if has_audio:
+            chains.append(f"[{idx}:a]aresample=44100[a{idx}]")
+            pairs += f"[v{idx}][a{idx}]"
+        else:
+            # 缺音轨的段补一路静音源（每段独立一路，输出仍带音轨）
+            sid = len(outputs) + n_silent
+            n_silent += 1
+            inputs += ["-f", "lavfi", "-t", "3600", "-i", "anullsrc=r=44100:cl=stereo"]
+            chains.append(f"[{sid}:a]atrim=0:3600,aresample=44100[a{idx}]")
+            pairs += f"[v{idx}][a{idx}]"
+    fc = ";".join(chains) + ";" + pairs + \
+        f"concat=n={len(outputs)}:v=1:a=1[v][a]"
+    r = subprocess.run([ff, "-y", *inputs, "-filter_complex", fc,
+                        "-map", "[v]", "-map", "[a]",
+                        "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+                        "-movflags", "+faststart", str(merged)],
+                       capture_output=True, text=True)
     if r.returncode != 0 or not merged.is_file() or merged.stat().st_size < 1024:
         fail(f"ffmpeg 合成失败：{(r.stderr or '')[-1200:]}")
-    log(f"合成视频完成：{merged}（{merged.stat().st_size} bytes）")
+    log(f"合成视频完成：{merged}（{merged.stat().st_size} bytes，统一 {fps:g}fps 重编码）")
     return True
 
 

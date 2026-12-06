@@ -33,4 +33,4 @@
 | ID | 分类 | 问题 | 修复 | 状态 |
 |---|---|---|---|---|
 | I-9 | RUNNER_BUG | make_concat 用 concat demuxer 直拼混帧率段（首段 24fps vs 续接 15.5fps）→ merged DTS 非单调（1336>=1332 重复 142+ 次）→ 播放卡死 | 任务侧用 concat filter 逐段 fps=24 归一 + 重编码重合成（87.46s DTS 干净）| 已修任务产物；**Runner 的 make_concat 应加 fps 归一（建议 `-vf fps=24` 重编码或 concat filter），防再犯** |
-| I-10 | ARTIFACT_CONTRACT | 续接段时长超请求（S03 请求 12.25s 实得 17.29s）：底稿帧数按 17.5Hz 换算、CreateVideo 以 15.5fps 落盘 | fps 归一 24 后总时长自然回落（87.46s）| 记录；短剧侧用 GetImageRange 截尾解决，舞蹈侧沿用底稿行为 |
+| I-10 | 已知行为（改标：原 ARTIFACT_CONTRACT，经用户确认撤销）| 续接段时长超请求：H3 出片长度本就不精确按设置输出（用户 2026-12-06 确认），不校验产物长度。音乐以切片为准逐段注入 | fps 归一 24 后总时长 87.46s | 记录；不再作为违约跟踪 |
