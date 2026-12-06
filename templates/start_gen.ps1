@@ -1,12 +1,15 @@
 # One-click launcher: engine server + runner bound to THIS console window.
-# Engine comes from project.json (or the --config file / --engine argument):
-#   comfyui (default) -> pure SERVER mode: main.py --disable-auto-launch --port 8188 (no UI)
-#   tela              -> tela serve on the address the Runner would use (or no server when tela_transport = cli)
+# Engine: comfyui (default) or tela.
+#   source order: --engine (CLI) > project.json engine > one interactive choice (Enter = default).
+#   comfyui -> pure SERVER mode: main.py --disable-auto-launch --port 8188 (no UI)
+#   tela    -> tela serve on the address the Runner would use (or no server when tela_transport = cli)
+# The chosen engine is handed to the Runner with --engine: the launcher is the single source of truth.
 # The launcher always starts its OWN server (never reuses one found online): server lifetime is bound to this window.
 # ComfyUI dir / python exe / model paths / tela binary are DISCOVERED, never hardcoded.
 # Close window / Ctrl+C = stop both server and runner.
 # Extra arguments are passed through to run_all.py, e.g.
 #   powershell -File start_gen.ps1 --config project_s01_preview.json
+#   powershell -File start_gen.ps1 --engine tela        (skip the engine question)
 #   start.bat --silent        (silent mode is for an agent running it; never the default for a double-click)
 $ErrorActionPreference = 'Continue'
 foreach ($v in 'HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROXY','all_proxy') {
@@ -27,7 +30,7 @@ $outDir = $env:COMFY_OUTPUT_DIR
 $policyPath = Join-Path $root 'execution-policy.json'
 if (Test-Path $policyPath) {
   try {
-    $policy = Get-Content -Raw $policyPath | ConvertFrom-Json
+    $policy = Get-Content -Raw -Encoding UTF8 $policyPath | ConvertFrom-Json
     if (-not $inDir -and $policy.comfy_input_dir)  { $inDir  = $policy.comfy_input_dir }
     if (-not $outDir -and $policy.comfy_output_dir) { $outDir = $policy.comfy_output_dir }
   } catch { Write-Host "WARN: cannot parse execution-policy.json: $_" }
@@ -36,20 +39,74 @@ if (-not $inDir)  { $inDir  = Join-Path $root 'input' }
 if (-not $outDir) { $outDir = Join-Path $root 'output' }
 Write-Host "input dir: $inDir"
 
-# ---- engine: comfyui (default) or tela; read from the config file the runner will use ----
+# ---- engine: comfyui (default) or tela ----
+# Source order: --engine (CLI) > project.json engine > interactive choice (default comfyui).
+# --silent / --no-interactive never asks: project.json engine, else comfyui.
 $cfgFile = 'project.json'
 $engine = ''
+$silent = $false
 for ($i = 0; $i -lt $args.Count; $i++) {
   if ($args[$i] -eq '--config' -and $i + 1 -lt $args.Count) { $cfgFile = $args[$i + 1] }
   if ($args[$i] -like '--config=*') { $cfgFile = $args[$i].Substring(9) }
   if ($args[$i] -eq '--engine' -and $i + 1 -lt $args.Count) { $engine = $args[$i + 1] }
   if ($args[$i] -like '--engine=*') { $engine = $args[$i].Substring(9) }
+  if ($args[$i] -eq '--silent' -or $args[$i] -eq '--no-interactive') { $silent = $true }
 }
 $proj = $null
 $cfgPath = Join-Path $root $cfgFile
-if (Test-Path $cfgPath) { try { $proj = Get-Content -Raw $cfgPath | ConvertFrom-Json } catch { } }
-if (-not $engine -and $proj) { $engine = $proj.engine }
-if (-not $engine) { $engine = 'comfyui' }
+if (Test-Path $cfgPath) { try { $proj = Get-Content -Raw -Encoding UTF8 $cfgPath | ConvertFrom-Json } catch { } }
+$projEngine = ''
+if ($proj -and $proj.engine) { $projEngine = ([string]$proj.engine).Trim().ToLower() }
+
+# One answer, asked once: a console is asked with Read-Host; redirected stdin is polled
+# with a short timeout so automation can never hang here (no input -> default).
+function Read-EngineChoice {
+  $line = ''
+  if ([Console]::IsInputRedirected) {
+    try {
+      $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
+      $task = $reader.ReadLineAsync()
+      if ($task.Wait(1500)) { $line = [string]$task.Result }
+    } catch { $line = '' }
+  } else {
+    $line = [string](Read-Host)
+  }
+  return $line.Trim()
+}
+
+if ($engine) {
+  $engine = ([string]$engine).Trim().ToLower()
+  $engineSource = 'cli'
+} else {
+  $default = if ($projEngine) { $projEngine } else { 'comfyui' }
+  $engine = $default
+  $engineSource = if ($projEngine) { 'project' } else { 'default' }
+  if (-not $silent) {
+    $nDefault = if ($default -eq 'tela') { '2' } else { '1' }
+    $defaultName = if ($default -eq 'tela') { 'Tela' } else { 'ComfyUI (CF)' }
+    Write-Host 'Engine: [1] ComfyUI (CF)   [2] Tela'
+    if ($projEngine) {
+      Write-Host "Default: $nDefault ($defaultName) - declared by $cfgFile"
+    } else {
+      Write-Host "Default: $nDefault ($defaultName)"
+    }
+    Write-Host 'Enter = default, or type 1 / 2:'
+    $choice = ([string](Read-EngineChoice)).ToLower()
+    if ($choice -eq '1' -or $choice -eq 'c' -or $choice -eq 'cf' -or $choice -eq 'comfyui') { $engine = 'comfyui' }
+    elseif ($choice -eq '2' -or $choice -eq 't' -or $choice -eq 'tela') { $engine = 'tela' }
+    elseif ($choice -eq '') { $engine = $default }
+    else { Write-Host "Unknown choice '$choice'. Using $default."; $engine = $default }
+    $engineSource = 'prompt'
+  }
+}
+if ($engine -ne 'comfyui' -and $engine -ne 'tela') {
+  Write-Host "Unknown engine '$engine'. Valid engines: comfyui, tela."
+  exit 1
+}
+if ($projEngine -and $projEngine -ne $engine) {
+  Write-Host "WARN: $cfgFile declares engine=$projEngine but this run uses $engine."
+}
+Write-Host "engine: $engine (source: $engineSource)"
 
 if ($engine -eq 'tela') {
   # ---- Tela engine: no ComfyUI needed. tela_bin: policy > TELA_BIN > PATH ----
@@ -101,10 +158,10 @@ if ($engine -eq 'tela') {
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
-    & python run_all.py --base-url $base @args
+    & python run_all.py --base-url $base @args --engine $engine
   } else {
     Write-Host 'tela transport: cli (no server process)'
-    & python run_all.py @args
+    & python run_all.py @args --engine $engine
   }
   $rc = $LASTEXITCODE
   Write-Host "runner exit=$rc"
@@ -207,7 +264,7 @@ if (-not $ready) {
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.
-& python run_all.py --base-url $base @args
+& python run_all.py --base-url $base @args --engine $engine
 $rc = $LASTEXITCODE
 Write-Host "runner exit=$rc"
 

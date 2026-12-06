@@ -256,7 +256,7 @@ Agent 负责创作、分析工作流（Tela 路线：选模板）并填写构建
 
 ### 常用执行命令
 
-以下命令在任务目录中运行；普通用户优先使用任务目录里的 `一键启动.bat`（启动器按 `project.json` 的 `engine` 自动选择 ComfyUI 或 Tela 分支）。
+以下命令在任务目录中运行；普通用户优先使用任务目录里的 `一键启动.bat`（启动器会问一次用 ComfyUI (CF) 还是 Tela，回车取默认；默认取 `project.json` 的 `engine`，没声明就是 ComfyUI (CF)）。
 
 ```bash
 # 构建并校验配置（从 Skillpack 模板复制到任务目录的 task/build.py）

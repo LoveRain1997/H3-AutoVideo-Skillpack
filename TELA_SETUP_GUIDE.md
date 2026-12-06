@@ -184,7 +184,7 @@ python tools/tela_env.py check --project <任务目录>/project.json            
 | 中断后 | 服务端还在跑的任务可以直接续等取回，不重复提交 | 只能 `--retry-failed` 重跑该段 |
 | 适合 | 多段任务（推荐） | 单段试片、不便常驻服务的机器 |
 
-用户双击的入口不变：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**。启动器按 `project.json` 的 `engine` 自动分支；也可以在命令行显式指定 `一键启动.bat --engine tela`。
+用户双击的入口不变：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**。启动时它会问一次用哪个引擎（`Engine: [1] ComfyUI (CF)   [2] Tela`，回车 = 默认；`project.json` 写了 `engine: "tela"` 时默认就是 Tela）；也可以在命令行显式指定 `一键启动.bat --engine tela`，或用 `--silent` 不问（按 `project.json` 的 `engine` 走）。
 服务地址按 Runner 单独运行时的同一顺序取：`TELA_BASE_URL` > `project.json.server` > `execution-policy.json` 的 `base_url` > `http://127.0.0.1:8765`。
 `execution-policy.json` 里还有两个只给启动器用的键：`tela_autostart`（写 `false` 表示只连接、不代为拉起——给你自己在别处开着 `tela serve` 的情况用）与 `tela_serve_args`（追加给 `tela serve` 的参数，例如指定显卡）。
 **同一时间只应有一个 `tela serve`**：权重常驻显存，再起一个只会因端口被占而立刻退出，启动器随之报 `SERVER FAILED`。

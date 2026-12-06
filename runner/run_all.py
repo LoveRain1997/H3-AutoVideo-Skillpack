@@ -126,7 +126,12 @@ def bootstrap_environment() -> None:
         env = os.environ.copy()
         env["H3AV_BOOTSTRAP_DONE"] = "1"
         log("切换到项目 .venv 解释器")
-        os.execve(str(vpy), [str(vpy), str(Path(__file__).resolve())] + sys.argv[1:], env)
+        cmd = [str(vpy), str(Path(__file__).resolve())] + sys.argv[1:]
+        if os.name == "nt":
+            # Windows 上 os.execve 直接以访问冲突崩掉（Python 3.13 构建均可复现，连 exec 自己都崩）：
+            # 改走子进程并透传退出码，语义等价；stdout/stderr 仍是当前控制台，进度照样实时刷
+            sys.exit(subprocess.run(cmd, env=env).returncode)
+        os.execve(str(vpy), cmd, env)
 
 
 # ---- UI→API 通用转换（用户发错工作流格式时自动纠正） ----
