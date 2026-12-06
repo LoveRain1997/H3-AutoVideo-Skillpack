@@ -3,7 +3,7 @@
   "version": "Rev0.4-p0.15",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 307,
+  "file_count": 306,
   "files": [
     {
       "path": ".gitignore",
@@ -11,7 +11,7 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 17177
+      "bytes": 17074
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -63,7 +63,7 @@
     },
     {
       "path": "README.md",
-      "bytes": 28181
+      "bytes": 27700
     },
     {
       "path": "REV0.2_AGENT_GUIDANCE_PATCH.md",
@@ -383,7 +383,7 @@
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
-      "bytes": 10177
+      "bytes": 10077
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -446,12 +446,8 @@
       "bytes": 381768
     },
     {
-      "path": "references/source-library/lapian-research/03_H3风格复刻指南.md",
-      "bytes": 6917
-    },
-    {
       "path": "references/source-library/lapian-research/README.md",
-      "bytes": 2858
+      "bytes": 2711
     },
     {
       "path": "references/source-library/lapian-research/视频分析报告/193韩立陆元镇深意_拉片分析.md",
@@ -463,7 +459,7 @@
     },
     {
       "path": "reports/lapian-director-repair-report.md",
-      "bytes": 4646
+      "bytes": 4769
     },
     {
       "path": "reports/model-path-preflight-report.md",
@@ -567,7 +563,7 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 14645
+      "bytes": 14718
     },
     {
       "path": "skills/drama-director/references/blueprint-index.json",
@@ -579,11 +575,11 @@
     },
     {
       "path": "skills/drama-director/references/decision-cards.md",
-      "bytes": 25834
+      "bytes": 25282
     },
     {
       "path": "skills/drama-director/references/lapian-adaptation-rules.md",
-      "bytes": 9154
+      "bytes": 9068
     },
     {
       "path": "skills/drama-director/references/rule-index.json",
@@ -795,7 +791,7 @@
     },
     {
       "path": "tests/test_drama_knowledge_integration.py",
-      "bytes": 6695
+      "bytes": 7131
     },
     {
       "path": "tests/test_e2e_flow.py",

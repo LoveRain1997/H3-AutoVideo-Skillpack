@@ -87,7 +87,7 @@ D0 事实权责 → D1 剧作人物 → D2 场景节拍 → D3 表演 → D4 知
 | D5 连续性与 H3 生成 | `skills/h3-multimodal-prompt/SKILL.md` §9、`skills/h3-camera-director/SKILL.md` | 连续性账本、Shot/Job 拆分、交接状态、逐 Job H3（一镜一 Job） |
 | D6 独立审核与评估 | `references/drama-scorecard.md`（三报告不混分） | 结构 `PASS/FAIL`；独立导演审阅 `APPROVE/REVISE/BLOCKED`；成片 `NOT_RUN`（无实片时）；`validate_drama_plan.py check` 与 `knowledge-check` 通过 |
 
-**导演规则的读法（顺序不可倒置）**：先由 D1–D3 写出导演问题 → 写不使用特殊技法的基线方案 → 用 `tools/search_drama_knowledge.py rules|cases|blueprints <关键词>` 取 2–4 个候选 → 逐个核对原规则 IF、当前动机、空间/资产/工作流适配 → 选择/改编/拒绝（`not_used` 合法且不扣分）→ 只把可见执行结果写进 Shot/H3。**拉片库不是统一风格滤镜**：`03_H3风格复刻指南.md` 只是历史翻译材料（L3 证据），不能覆盖当前规范；原始研究文件逐字节保留。每场不超过 6 条规则引用，且 `DR-*` 必须有原文定位才能标 `direct`。
+**导演规则的读法（顺序不可倒置）**：先由 D1–D3 写出导演问题 → 写不使用特殊技法的基线方案 → 用 `tools/search_drama_knowledge.py rules|cases|blueprints <关键词>` 取 2–4 个候选 → 逐个核对原规则 IF、当前动机、空间/资产/工作流适配 → 选择/改编/拒绝（`not_used` 合法且不扣分）→ 只把可见执行结果写进 Shot/H3。**拉片库不是统一风格滤镜**：三份随包研究原文只提供规则、案例与蓝图证据；具体执行必须经过当前迁移规范适配，不能把原片镜头直接套成通用模板。每场不超过 6 条规则引用，且 `DR-*` 必须有原文定位才能标 `direct`。
 
 **禁止**：没有 `task/director_plan.json` 就写短剧最终提示词；一个 Job 里写 `[Shot 2+]`；把推、环绕、横移、低角度、后拉堆在同一个 Job；把「电影感」「专业运镜」当要求写进提示词；把规则原文或 `DR-*` 编号写进 H3 正文。
 
