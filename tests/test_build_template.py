@@ -2,12 +2,15 @@
 
 Covers: end-to-end build of a drama task, the three scene sources, conditional
 segment rules with placeholders, preview variants, and the errors the template
-must catch before anything is written. Run with:
+must catch before anything is written. TelaBuildTests covers engine=tela: the
+pack's Tela parameter templates referenced via skillpack://, the build-time
+checks, and the engine/template exclusivity. Run with:
   python -I -X utf8 -B -m unittest discover -s tests -v
 """
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import os
 import shutil
@@ -159,6 +162,7 @@ class BuildTemplateTests(unittest.TestCase):
             self.assertNotIn("## H3 BODY", s["prompt"])
         self.assertEqual(proj["video_map"], VIDEO_MAP)
         self.assertEqual(proj["image_map"], {})
+        self.assertNotIn("engine", proj)      # 缺省引擎不写进 project.json（Runner 同样缺省 comfyui）
         self.assertEqual(proj["assets"], [])
         self.assertEqual(proj["merged_file"], "output/merged.mp4")
         self.assertEqual(proj["features"], {"music_sync": False, "dance_choreography": False,
@@ -402,6 +406,283 @@ class BuildTemplateTests(unittest.TestCase):
         self.cfg["variants"] = [{"name": "s02", "only": ["S02"]}]
         self.cfg["scenes"]["overrides"] = {"S02": {"video_ref": "segments/S01.mp4"}}
         self.assertFails("变体之外")
+
+
+# ---------------------------------------------------------------- engine=tela
+
+TELA_DIR = REPO / "templates" / "tela"
+EXAMPLES = REPO / "examples"
+COATED = "reference/璃月夜色中的双姝 cosplay.png"
+
+
+def example(name: str) -> dict:
+    """包内示例配置的深拷贝（examples/build-config.*.example.json）。"""
+    return json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
+
+
+def validate_prompts(doc: dict) -> list[str]:
+    """tools/validate_prompts.py 对一份 project.json 文档的判定结果。"""
+    spec = importlib.util.spec_from_file_location("validate_prompts", REPO / "tools" / "validate_prompts.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with tempfile.TemporaryDirectory(prefix="h3vp_") as d:
+        p = Path(d) / "project.json"
+        p.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        return mod.validate(p)
+
+
+class TelaBuildTests(unittest.TestCase):
+    """engine=tela：包内 Tela 模板经 skillpack:// 引用、构建期校验、与 ComfyUI 的互斥，
+    以及三份 Tela 示例配置都能真的构建出来。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="h3build_tela_")
+        self.addCleanup(tmp.cleanup)
+        self.task = Task(Path(tmp.name) / "task_tela")
+        plan = json.loads(EXAMPLE_PLAN.read_text(encoding="utf-8"))
+        self.task.json("task/director_plan.json", plan)
+        ids = [jb["id"] for sc in plan["scenes"] for jb in sc["jobs"]]
+        self.task.prompts(ids)
+        self.task.write("reference/picture_1.jpg", "not a real image, only existence matters")
+        self.cfg = example("build-config.tela-drama.example.json")
+        self.ids = ids
+
+    def build(self, *extra) -> tuple[int, str]:
+        self.task.json("task/build-config.json", self.cfg)
+        return self.task.build(*extra)
+
+    def assertFails(self, *needles: str) -> str:
+        code, out = self.build()
+        self.assertEqual(code, 1, out)
+        self.assertIn("BUILD FAILED", out)
+        for n in needles:
+            self.assertIn(n, out)
+        self.assertFalse((self.task.root / "project.json").exists())
+        return out
+
+    def policy(self) -> dict:
+        return json.loads((self.task.root / "execution-policy.json").read_text(encoding="utf-8"))
+
+    # ------------------------------------------------------------ 三份示例
+
+    def test_drama_example_builds_from_the_pack_template(self):
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        self.assertIn("BUILD OK", out)
+        self.assertIn("PROMPT VALIDATION OK", out)
+        self.assertIn("DIRECTOR PLAN OK", out)
+        proj = self.task.project()
+        self.assertEqual((proj["engine"], proj["mode"]), ("tela", "drama"))
+        self.assertEqual(proj["server"], "http://127.0.0.1:8765")
+        self.assertEqual([s["id"] for s in proj["scenes"]], self.ids)
+        tpl = json.loads((TELA_DIR / "tela-video-ref2va.json").read_text(encoding="utf-8"))
+        for name in ("workflow_first.api.json", "workflow.api.json"):
+            self.assertEqual(json.loads((self.task.root / name).read_text(encoding="utf-8")), tpl)
+        policy = self.policy()
+        self.assertEqual((policy["base_url"], policy["tela_transport"]), ("http://127.0.0.1:8765", "server"))
+        self.assertEqual(policy["tela_bin"], "")            # 本机路径由探针探测后填写，示例不预置
+        self.assertNotIn("comfy_input_dir", policy)
+        for needle in ("Administrator", "C:/", "C:\\\\", "D:/", "D:\\\\", "StudioProjects"):
+            self.assertNotIn(needle, json.dumps(self.cfg, ensure_ascii=False))
+
+    def test_motion_transfer_example_keeps_two_template_variants(self):
+        cfg = self.cfg = example("build-config.tela-motion-transfer.example.json")
+        for name in ("char_left.png", "char_right.png", "motion_S01.mp4", "motion_S02.mp4"):
+            self.task.write("reference/" + name, "x")
+        for n in (1, 2):
+            self.task.write(f"prompts/seg{n:02d}.md",
+                            "# S%02d\n## 中文设计稿\n- 说明\n\n## H3 BODY (English only)\n"
+                            "SEG%02d: the dancers from <Picture 1> and <Picture 2> follow <Video 1>.\n"
+                            % (n, n))
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        proj = self.task.project()
+        self.assertEqual(proj["engine"], "tela")
+        self.assertEqual([s["video_ref"] for s in proj["scenes"]],
+                         ["reference/motion_S01.mp4", "reference/motion_S02.mp4"])
+        self.assertTrue(all(s["video_workflow"] == "workflow_guide.api.json" for s in proj["scenes"]))
+        guide = json.loads((self.task.root / "workflow_guide.api.json").read_text(encoding="utf-8"))
+        base = json.loads((self.task.root / "workflow.api.json").read_text(encoding="utf-8"))
+        self.assertEqual(guide["1"]["inputs"]["audio"], "forced")     # set_inputs 只改了这一份
+        self.assertEqual(base["1"]["inputs"]["audio"], "generate")
+        self.assertEqual(guide["1"]["inputs"]["checkpoint"], base["1"]["inputs"]["checkpoint"])
+
+    def test_video1_tag_is_only_allowed_for_a_tela_guide_segment(self):
+        cfg = self.cfg = example("build-config.tela-motion-transfer.example.json")
+        for name in ("char_left.png", "char_right.png", "motion_S01.mp4", "motion_S02.mp4"):
+            self.task.write("reference/" + name, "x")
+        for n in (1, 2):
+            self.task.write(f"prompts/seg{n:02d}.md",
+                            "# S%02d\n## 中文设计稿\n\n## H3 BODY (English only)\nfollow <Video 1>.\n" % (n,))
+        code, out = self.build()
+        self.assertEqual(code, 0, out)                    # Tela：<Video 1> 是真实的引导视频
+        proj = self.task.project()
+        proj.pop("engine")
+        errs = validate_prompts(proj)                     # ComfyUI：同一段文案仍是模板残留
+        self.assertTrue(any("VIDEO1-LEAK" in e for e in errs), errs)
+        proj["engine"] = "tela"
+        proj["scenes"][0]["video_map"] = dict(proj["video_map"], video_input={
+            "node": "1", "field": "chain_last_frame", "source": "source_video"})
+        errs = validate_prompts(proj)                     # Tela 续接段不是引导段：<Video 1> 照样拦
+        self.assertTrue(any("VIDEO1-LEAK" in e for e in errs), errs)
+
+    def test_dance_example_builds_with_last_frame_continuation(self):
+        cfg = self.cfg = example("build-config.tela-dance.example.json")
+        cuts = [{"id": f"S0{n}", "seconds": 9.0 + n, "file": f"task/s0{n}.mp3", "outfit": "coated"}
+                for n in (1, 2, 3, 4)]
+        self.task.json("task/cuts_manifest.json", cuts)
+        self.task.write(COATED, "x")
+        for c in cuts:                                    # 音频切片：源件给 copy，落位件给构建期预检
+            self.task.write(c["file"], "ID3")
+            self.task.write(f"segments/audio/{c['id'].lower()}.mp3", "ID3")
+        for n in (1, 2, 3, 4):
+            entry = ("VISUAL RE-ANCHOR: entry state carried over from the previous segment's final frame.\n"
+                     if n in (2, 3) else "")
+            extra_pic = "<Picture 4>" if n in (2, 3) else ""     # 续接段：<Picture 4> 是上一段末帧
+            self.task.write(f"prompts/seg{n:02d}.md",
+                            "# S0%d\n## 中文设计稿\n- 说明\n\n## H3 BODY (English only)\n"
+                            "Night stage. <Picture 1> <Picture 2> <Picture 3> %s\n%s"
+                            "<Audio 1> plays once as the complete soundtrack.\n" % (n, extra_pic, entry))
+        self.task.json("task/choreography.json", {"synthetic_fixture": True, "chains": [
+            {"id": "qa-chain", "ten_elements": {"source": "synthetic", "entry": "synthetic",
+                                                "peak": "synthetic", "recovery": "synthetic",
+                                                "exit": "synthetic"}}],
+            "used_chains": ["qa-chain"]})
+        cfg["variants"] = [{"name": "s04_preview", "only": ["S04"]}]
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        proj = self.task.project()
+        s1, s2, s3, s4 = proj["scenes"]
+        self.assertEqual([s["seed"] for s in proj["scenes"]], [336, 337, 338, 339])
+        self.assertEqual(s2["video_ref"], "segments/S01.mp4")
+        self.assertEqual(s2["video_map"]["video_input"], {"node": "1", "field": "chain_last_frame",
+                                                          "source": "source_video"})
+        self.assertNotIn("video_ref", s1)
+        self.assertNotIn("video_ref", s4)
+        self.assertEqual(s2["audio_file"], "segments/audio/s02.mp3")
+        self.assertEqual((proj["output"]["align"], proj["output"]["megapixels"]), (32, 0.8))
+        self.assertTrue((self.task.root / "segments" / "audio" / "s01.mp3").is_file(), "copy 已落位")
+        variant = self.task.project("project_s04_preview.json")
+        self.assertEqual([s["id"] for s in variant["scenes"]], ["S04"])
+
+    # ------------------------------------------------------------ 构建期拦截
+
+    def test_engine_tela_rejects_a_comfyui_workflow(self):
+        self.cfg["workflows"][0].update(source="task/workflow_source.api.json", expect_output="8")
+        self.task.json("task/workflow_source.api.json", SOURCE_GRAPH)
+        self.assertFails("不是 Tela 模板", "ComfyUI 工作流不能用于 Tela")
+
+    def test_tela_template_needs_engine_tela(self):
+        del self.cfg["engine"]
+        self.assertFails("是 Tela 模板，但 engine=comfyui", "engine=tela")
+
+    def test_unknown_engine_fails(self):
+        self.cfg["engine"] = "nvdia"
+        self.assertFails("engine 只能是 comfyui 或 tela")
+
+    def test_size_alignment_must_be_32(self):
+        self.cfg["output"]["align"] = 16
+        self.assertFails("output.align 必须是 32 的倍数", "实际 16")
+
+    def test_pictures_over_the_template_slot_count_fail(self):
+        refs = [f"reference/p{i}.png" for i in range(9)]
+        for r in refs:
+            self.task.write(r, "x")
+        self.cfg["scenes"]["defaults"]["ref_files"] = refs
+        self.assertFails("超过 Tela 模板的 8 个参考图槽", "静默丢弃")
+
+    def test_skillpack_url_must_point_to_a_pack_file(self):
+        self.cfg["workflows"][0]["source"] = "skillpack://templates/tela/nope.json"
+        self.assertFails("nope.json", "不存在")
+
+    def test_set_inputs_on_unknown_node_fails(self):
+        self.cfg["workflows"][0]["set_inputs"] = {"9": {"audio": "none"}}
+        self.assertFails("节点 9 不存在")
+
+    def test_map_field_must_exist_on_the_tela_node(self):
+        self.cfg["video_map"]["seconds"]["field"] = "length"
+        self.assertFails("没有输入字段")
+
+    def test_continuation_picture_counts_only_on_tela(self):
+        self.task.json("task/cuts_manifest.json", [
+            {"id": "S01", "seconds": 9.0, "file": "task/s01.mp3", "outfit": "coated"},
+            {"id": "S02", "seconds": 9.0, "file": "task/s02.mp3", "outfit": "coated"}])
+        self.task.write(COATED, "x")
+        for n in (1, 2):
+            self.task.write(f"task/s0{n}.mp3", "ID3")
+            self.task.write(f"segments/audio/s0{n}.mp3", "ID3")
+            self.task.write(f"prompts/seg{n:02d}.md",
+                            "# S0%d\n## 中文设计稿\n\n## H3 BODY (English only)\n"
+                            "Night stage. <Picture 1> <Picture 2> <Picture 3>%s\n%s"
+                            "<Audio 1> plays once as the complete soundtrack.\n"
+                            % (n, " <Picture 4>" if n == 2 else "",
+                               "VISUAL RE-ANCHOR: entry state.\n" if n == 2 else ""))
+        self.task.json("task/choreography.json", {"synthetic_fixture": True, "chains": [
+            {"id": "qa-chain", "ten_elements": {"source": "synthetic", "entry": "synthetic",
+                                                "peak": "synthetic", "recovery": "synthetic",
+                                                "exit": "synthetic"}}],
+            "used_chains": ["qa-chain"]})
+        cfg = example("build-config.tela-dance.example.json")
+        cfg["variants"] = []
+        cfg["scenes"]["when"] = [
+            {"field": "outfit", "equals": "coated", "set": {"ref_files": [COATED, COATED, COATED]}},
+            {"id_in": ["S02"], "set": {"video_map": {
+                "prompt": {"node": "1", "field": "prompt", "source": "prompt"},
+                "seed": {"node": "1", "field": "seed", "source": "seed"},
+                "seconds": {"node": "1", "field": "frames", "source": "seconds",
+                            "transform": "seconds_to_frames_17k5"},
+                "width": {"node": "1", "field": "width"}, "height": {"node": "1", "field": "height"},
+                "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
+                "audio_input": {"node": "1", "field": "ref_audio_0", "source": "audio"},
+                "video_output": {"node": "1"},
+                "video_input": {"node": "1", "field": "chain_last_frame", "source": "source_video"}},
+                "video_ref": "segments/S01.mp4"}}]
+        self.cfg = cfg
+        code, out = self.build()
+        self.assertEqual(code, 0, out)                    # Tela 续接段的 <Picture 4> 是上一段末帧
+        proj = self.task.project()
+        proj["engine"] = "comfyui"                        # 同样的段在 ComfyUI 上只有 3 张参考图
+        errs = validate_prompts(proj)
+        self.assertTrue(any("<Picture 4> referenced but ref_files has 3 slot(s)" in e for e in errs), errs)
+
+    # ------------------------------------------------------------ 策略与落盘
+
+    def test_policy_merges_local_transport_settings(self):
+        self.cfg["execution_policy"].update({"tela_transport": "cli", "tela_bin": "/opt/tela/tela"})
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        policy = self.policy()
+        self.assertEqual(policy["tela_transport"], "cli")
+        self.assertEqual(policy["tela_bin"], "/opt/tela/tela")
+        self.assertEqual(policy["base_url"], "http://127.0.0.1:8765")
+        self.assertFalse(policy["interactive_fallback"])
+
+    def test_dry_run_with_skillpack_source_writes_nothing(self):
+        code, out = self.build("--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("DRY-RUN OK", out)
+        self.assertFalse((self.task.root / "workflow_first.api.json").exists())
+        self.assertFalse((self.task.root / "execution-policy.json").exists())
+
+    def test_scaffold_verifier_accepts_a_tela_task_without_comfy_model_paths(self):
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        (self.task.root / "segments").mkdir()                   # 骨架要求的固定目录（运行时才有内容）
+        for name, src in (("run_all.py", "runner"), ("start_gen.ps1", "templates"), ("一键启动.bat", "templates")):
+            shutil.copy2(REPO / src / name, self.task.root / name)
+        self.task.write("reference-map.json", "{}")
+        verifier = [sys.executable, "-X", "utf8", "-B", str(REPO / "tools" / "verify_task_scaffold.py")]
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        r = subprocess.run([*verifier, str(self.task.root)], capture_output=True, text=True,
+                           encoding="utf-8", env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)    # Tela 任务不需要 extra_model_paths.yaml
+        self.assertNotIn("extra_model_paths", r.stdout + r.stderr)
+        (self.task.root / "project.json").write_text(json.dumps({
+            **self.task.project(), "engine": "comfyui"}), encoding="utf-8")
+        r = subprocess.run([*verifier, str(self.task.root)], capture_output=True, text=True,
+                           encoding="utf-8", env=env)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("extra_model_paths.yaml", r.stdout + r.stderr)   # ComfyUI 任务照旧要求
 
 
 if __name__ == "__main__":

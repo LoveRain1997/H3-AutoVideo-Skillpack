@@ -21,6 +21,13 @@
         "motion_transfer"
       ]
     },
+    "engine": {
+      "enum": [
+        "comfyui",
+        "tela"
+      ],
+      "description": "执行引擎，缺省 comfyui。tela：工作流必须是包内 Tela 单节点参数模板（workflows[].source 写 skillpack://templates/tela/<文件名>），环境探测与权重清单见 TELA_SETUP_GUIDE.md 与 tools/tela_env.py"
+    },
     "_note": {
       "type": "string"
     },
@@ -55,7 +62,7 @@
     },
     "workflows": {
       "type": "array",
-      "description": "任务用到的 API 工作流文件。加节点、补连线这类拓扑编辑不在这里做，由 AI 直接编辑 API 文件后落盘；这里只做复制、删节点、改输入值和静态校验",
+      "description": "任务用到的 API 工作流文件。加节点、补连线这类拓扑编辑不在这里做，由 AI 直接编辑 API 文件后落盘；这里只做复制、删节点、改输入值和静态校验。engine=tela 时每项都是包内 Tela 单节点参数模板：source 以 skillpack:// 开头直接引用包内文件，用 set_inputs 改参数",
       "items": {
         "$ref": "#/$defs/workflow"
       }
@@ -128,7 +135,11 @@
       "description": "需要原样并入 project.json 顶层的其他键（如 motion_transfer 的 reference_authority、identity_mapping）；与模板已生成的键冲突即失败"
     },
     "execution_policy": {
-      "type": "object"
+      "type": "object",
+      "description": "执行策略，原样落成 execution-policy.json。ComfyUI 键见 build-config.md；Tela 另有 tela_transport（server|cli）、tela_bin、tela_models、tela_workdir、tela_autostart，由 tools/tela_env.py check 的结果填写，不写死机器路径以外的猜测"
+    },
+    "runtime": {
+      "$ref": "project.schema.json#/properties/runtime"
     },
     "scenes": {
       "$ref": "#/$defs/scenes"
@@ -201,7 +212,7 @@
         },
         "source": {
           "type": "string",
-          "description": "来源路径；给出则复制到 file，否则要求 file 已由 AI 定制并落盘"
+          "description": "来源路径；给出则复制到 file，否则要求 file 已由 AI 定制并落盘。以 skillpack:// 开头表示 skill 仓库内的文件（如 skillpack://templates/tela/tela-video-ref2va.json），示例配置用它避免任何机器路径"
         },
         "aliases": {
           "type": "array",
@@ -232,7 +243,7 @@
             "string",
             "integer"
           ],
-          "description": "落盘输出节点号；给出后校验它是输出节点且全图唯一"
+          "description": "落盘输出节点号；给出后校验它是输出节点（SaveVideo / SaveImage / VHS_VideoCombine / TelaVideo / TelaImage）且全图唯一"
         }
       }
     },

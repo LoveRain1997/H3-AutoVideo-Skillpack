@@ -2,9 +2,14 @@ __pycache__/
 *.py[cod]
 *.pyo
 .venv/
+# 本地工具产物与 IDE 配置：随开发机走，不进分发包
+.pytest_cache/
+.idea/
 run.log
 .run_state.json
 .run_state.corrupt.json
+# Tela 引擎在任务目录里的 ASCII 工作区（输入副本、续接末帧、提示词、中间产物）
+.tela-work/
 .pip_*.log
 .deps_*.stamp
 concat_list.txt

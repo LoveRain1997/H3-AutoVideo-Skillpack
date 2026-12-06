@@ -11,6 +11,12 @@
 - 不负责：工作流拓扑编辑（加节点、补连线由 AI 直接编辑 API 文件后落盘）、修改提示词、
           启动服务、提交生成、复制或修改 run_all.py。
 
+执行引擎
+- build-config 的 engine 缺省 comfyui（工作流 = ComfyUI API 图，要分析节点与映射）。
+- engine=tela 时工作流是包内的 Tela 单节点参数模板（templates/tela/），workflows[].source
+  可写 skillpack://templates/tela/<文件> 直接引用；节点号固定来自模板文件，不需要分析，
+  改参数用 set_inputs。两种引擎只有 engine、模板、映射不同，段规则与提示词通用。
+
 诚实失败
 - 映射与节点号必须由 AI 分析工作流后写进配置。本脚本遇到不存在的节点、字段、文件直接失败，
   不猜测、不兜底。所有检查先在内存里跑完，全部通过后才写文件。
@@ -44,8 +50,20 @@ SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file"))      # 只由装配
 SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED         # defaults / when / derive / overrides 可写
 OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "SaveAnimatedWEBP", "SaveAnimatedPNG",
                   "SaveAUDIO", "VHS_VideoCombine")
+TELA_OUTPUT_CLASSES = ("TelaVideo", "TelaImage")   # Tela 单节点参数模板的节点类型（engine=tela）
+ENGINES = ("comfyui", "tela")
+SKILLPACK_URL = "skillpack://"                    # workflows[].source 引用包内文件的写法
 PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::([A-Za-z_][A-Za-z0-9_]*))?\}")
 PIC_REF = re.compile(r"<Picture\s*(\d+)>", re.I)
+# 清晰度档 → MP 值（R1）：档位是「向导层确认后写进配置」的结果，模板据此推 MP，再过能力门控。
+# custom 档不给推算值，必须显式写 megapixels，或同时写 width 与 height。
+QUALITY_MP = {"preview": 0.3, "standard": 0.8, "high": 1.2}
+QUALITY_PROFILES = ("preview", "standard", "high", "custom")
+# 运行层参数（R2/R3/R4）：段范围 / 段间休息 / 完成后关机。Runner 侧同名键，
+# 生效优先级统一为「启动参数 > 本块配置 > 包默认值」。
+RUNTIME_KEYS = ("segments", "rest", "shutdown")
+# 画幅 / 清晰度在映射里的落点：任一被映射即视为「分辨率已接线」（R1）
+RESOLUTION_MAP_KEYS = ("aspect_ratio", "megapixels", "width", "height")
 
 
 class BuildError(Exception):
@@ -69,6 +87,19 @@ def is_api_graph(doc) -> bool:
     """API 格式 = {"节点号": {"class_type": ..., "inputs": {...}}}；界面格式（nodes/links）不算。"""
     return (isinstance(doc, dict) and bool(doc)
             and all(isinstance(v, dict) and isinstance(v.get("class_type"), str) for v in doc.values()))
+
+
+def is_tela_template(graph) -> bool:
+    """Tela 模板 = 恰好一个 Tela 节点；对 ComfyUI 工作流恒为 False。"""
+    return (isinstance(graph, dict) and len(graph) == 1
+            and isinstance(next(iter(graph.values())), dict)
+            and next(iter(graph.values())).get("class_type") in TELA_OUTPUT_CLASSES)
+
+
+def tela_image_slots(graph) -> int:
+    """Tela 模板里参考图槽（ref_image_0, ref_image_1, ...）的数量。"""
+    inputs = next(iter(graph.values())).get("inputs") or {}
+    return sum(1 for k in inputs if k.startswith("ref_image_") and k[len("ref_image_"):].isdigit())
 
 
 def dumps(obj) -> str:
@@ -133,8 +164,12 @@ def prepare_workflows(cfg: dict, root: Path):
         if not wf.get("file"):
             raise BuildError(f"{label} 缺少 file")
         target = root / wf["file"]
-        if wf.get("source"):
-            sp = Path(wf["source"])
+        source = str(wf.get("source") or "")
+        if source.startswith(SKILLPACK_URL):
+            # skillpack:// 直接引用包内文件（如 Tela 模板）：配置里不出现任何机器路径
+            base = read_json(find_skillpack_root(cfg) / source[len(SKILLPACK_URL):], f"{label}.source")
+        elif source:
+            sp = Path(source)
             base = read_json(sp if sp.is_absolute() else root / sp, f"{label}.source")
         else:
             base = read_json(target, f"{label}.file（未给 source，要求该文件已由 AI 定制并落盘）")
@@ -164,9 +199,10 @@ def prepare_workflows(cfg: dict, root: Path):
             node = graph.get(out)
             if node is None:
                 errs.append(f"{label}: expect_output 指向的节点 {out} 不存在")
-            elif node.get("class_type") not in OUTPUT_CLASSES:
+            elif node.get("class_type") not in OUTPUT_CLASSES + TELA_OUTPUT_CLASSES:
                 errs.append(f"{label}: 节点 {out} 是 {node.get('class_type')}，不是输出节点")
-            else:
+            elif not is_tela_template(graph):
+                # Tela 模板单节点即输入即输出，没有“全图唯一落盘节点”可查
                 savers = [k for k, v in graph.items()
                           if v.get("class_type") in ("SaveVideo", "SaveImage")
                           or (v.get("class_type") == "VHS_VideoCombine"
@@ -202,7 +238,7 @@ def check_map_against_graph(mp, graph: dict, label: str, errs: list[str]) -> Non
                 errs.append(f"{label}.{key} 缺少 node")
             elif str(out) not in graph:
                 errs.append(f"{label}.{key}: 节点 {out} 不在对应的工作流里")
-            elif graph[str(out)].get("class_type") not in OUTPUT_CLASSES:
+            elif graph[str(out)].get("class_type") not in OUTPUT_CLASSES + TELA_OUTPUT_CLASSES:
                 errs.append(f"{label}.{key}: 节点 {out} 是 {graph[str(out)].get('class_type')}，不是输出节点")
             continue
         node = spec.get("node")
@@ -376,8 +412,130 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
 
 # ---------------------------------------------------------------- 工程文件
 
+def resolve_output(out: dict, caps: dict = None) -> dict:
+    """output 落盘前的解析（R1）：清晰度档 → MP 值，并补来源标注（R7）。
+
+    档位与显式 megapixels 只能留一个：两个都写且不一致即报错，不静默取其一。
+    """
+    o = dict(out or {})
+    qp = o.get("quality_profile")
+    if qp is not None:
+        qp = str(qp).strip().lower()
+        if qp not in QUALITY_PROFILES:
+            raise BuildError(f"output.quality_profile 只能是 {' / '.join(QUALITY_PROFILES)}，实际 {qp!r}")
+        o["quality_profile"] = qp
+        mp = o.get("megapixels")
+        if qp == "custom":
+            if mp is None and not (o.get("width") and o.get("height")):
+                raise BuildError("output.quality_profile=custom：必须显式写 megapixels，"
+                                 "或同时写 width 与 height（custom 档不推算）")
+        else:
+            want = QUALITY_MP[qp]
+            if mp is None:
+                o["megapixels"] = want
+            else:
+                try:
+                    same = abs(float(mp) - want) < 1e-9
+                except (TypeError, ValueError):
+                    raise BuildError(f"output.megapixels 应为数字，实际 {mp!r}")
+                if not same:
+                    raise BuildError(f"output.quality_profile={qp} 对应 {want}MP，"
+                                     f"但 output.megapixels={mp}——两者只能留一个")
+    # 来源标注（R7）：配置里没写的按事实补上——声明了的算向导层确认，没声明的算工作流默认
+    caps = caps or {}
+    src = dict(o.get("sources") or {})
+    for k in ("aspect_ratio", "megapixels"):
+        if k not in src:
+            src[k] = "user" if o.get(k) is not None else "workflow_default"
+    if "fps" not in src:
+        fixed = str((caps.get("fps") or {}).get("status") or "").lower() == "fixed"
+        src["fps"] = "workflow_fixed" if fixed else (
+            "user" if o.get("fps") is not None else "workflow_default")
+    if "align" not in src:
+        src["align"] = "package_default"
+    if src:
+        o["sources"] = src
+    return o
+
+
+def resolve_runtime(cfg: dict, scenes: list[dict]) -> dict:
+    """运行层参数落盘（R2/R3/R4）：段范围 / 段间休息 / 完成后关机。
+
+    这里只做类型、取值与段 id 核对；真正的生效在 Runner（启动参数 > 本块配置 > 包默认值）。
+    """
+    rt = cfg.get("runtime") or {}
+    if not isinstance(rt, dict):
+        raise BuildError("runtime 应为对象")
+    unknown = [k for k in rt if k not in RUNTIME_KEYS and k != "sources"]
+    if unknown:
+        raise BuildError(f"runtime 里有 Runner 不读的键：{unknown}（只认 {' / '.join(RUNTIME_KEYS)}）")
+    ids = [s["id"] for s in scenes]
+
+    seg = rt.get("segments") or {}
+    if not isinstance(seg, dict):
+        raise BuildError("runtime.segments 应为对象")
+    for k in seg:
+        if k not in ("from", "to", "only"):
+            raise BuildError(f"runtime.segments 里有 Runner 不读的键：{k}（只认 from / to / only）")
+    only = seg.get("only") or []
+    if isinstance(only, str):
+        only = [x.strip() for x in only.split(",") if x.strip()]
+    if not isinstance(only, list):
+        raise BuildError("runtime.segments.only 应为字符串列表")
+    for name in ("from", "to"):
+        v = seg.get(name)
+        if v is not None and v not in ids:
+            raise BuildError(f"runtime.segments.{name}={v!r} 不是工程里的段（现有段：{ids}）")
+    missing = [x for x in only if x not in ids]
+    if missing:
+        raise BuildError(f"runtime.segments.only 引用了不存在的段：{missing}（现有段：{ids}）")
+
+    rest = rt.get("rest") or {}
+    if not isinstance(rest, dict):
+        raise BuildError("runtime.rest 应为对象")
+    for k in rest:
+        if k not in ("every", "minutes"):
+            raise BuildError(f"runtime.rest 里有 Runner 不读的键：{k}（只认 every / minutes）")
+    every = rest.get("every", 3)
+    minutes = rest.get("minutes", 10)
+    for label, v in (("runtime.rest.every", every), ("runtime.rest.minutes", minutes)):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise BuildError(f"{label} 应为数字，实际 {v!r}")
+        if v < 0:
+            raise BuildError(f"{label} 不能为负，实际 {v}")
+    if every and not minutes:
+        raise BuildError("runtime.rest：every>0 时 minutes 必须大于 0")
+
+    shut = rt.get("shutdown") or {}
+    if not isinstance(shut, dict):
+        raise BuildError("runtime.shutdown 应为对象")
+    for k in shut:
+        if k not in ("enabled", "delay_s"):
+            raise BuildError(f"runtime.shutdown 里有 Runner 不读的键：{k}（只认 enabled / delay_s）")
+    if "enabled" in shut and not isinstance(shut["enabled"], bool):
+        raise BuildError(f"runtime.shutdown.enabled 应为布尔，实际 {shut['enabled']!r}")
+    delay = shut.get("delay_s", 60)
+    if isinstance(delay, bool) or not isinstance(delay, (int, float)) or delay < 0:
+        raise BuildError(f"runtime.shutdown.delay_s 应为不小于 0 的数字，实际 {delay!r}")
+
+    out = {
+        "segments": {"from": seg.get("from"), "to": seg.get("to"), "only": list(only)},
+        "rest": {"every": int(every), "minutes": int(minutes)},
+        "shutdown": {"enabled": bool(shut.get("enabled", False)), "delay_s": int(delay)},
+        "sources": {"segments": "config" if (only or seg.get("from") or seg.get("to")) else "package_default",
+                    "rest_every": "config" if "every" in rest else "package_default",
+                    "rest_minutes": "config" if "minutes" in rest else "package_default",
+                    "shutdown": "config" if "enabled" in shut else "package_default",
+                    "shutdown_delay": "config" if "delay_s" in shut else "package_default"},
+    }
+    return out
+
+
 def build_project(cfg: dict, scenes: list[dict]) -> dict:
     mode = cfg.get("mode")
+    engine = cfg.get("engine") or "comfyui"
+    if engine not in ENGINES:
+        raise BuildError(f"engine 只能是 comfyui 或 tela，实际 {engine!r}")
     for key in ("video_workflow", "video_map"):
         if not cfg.get(key):
             raise BuildError(f"配置缺少 {key}")
@@ -390,6 +548,8 @@ def build_project(cfg: dict, scenes: list[dict]) -> dict:
         if isinstance(v, bool):
             features[k] = v
     project = {"mode": mode}
+    if engine != "comfyui":
+        project["engine"] = engine                  # 缺省引擎不写进 project.json（Runner 同样缺省 comfyui）
     for key in ("server", "timeout_s", "poll_s", "source_video"):
         if key in cfg:
             project[key] = cfg[key]
@@ -398,7 +558,7 @@ def build_project(cfg: dict, scenes: list[dict]) -> dict:
     project["image_map"] = cfg.get("image_map") or {}
     project["video_map"] = cfg["video_map"]
     project["defaults"] = cfg.get("defaults") or {}
-    project["output"] = cfg.get("output") or {}
+    project["output"] = resolve_output(cfg.get("output") or {}, cfg.get("capabilities") or {})
     project["features"] = features
     project["capabilities"] = cfg.get("capabilities") or {}
     project["user_options"] = cfg.get("user_options") or {}
@@ -408,6 +568,7 @@ def build_project(cfg: dict, scenes: list[dict]) -> dict:
             project[key] = cfg[key]
     project["scenes"] = scenes
     project["merged_file"] = cfg.get("merged_file", "output/merged.mp4")
+    project["runtime"] = resolve_runtime(cfg, scenes)
     for k, v in (cfg.get("extra_project_keys") or {}).items():
         if k in project:
             raise BuildError(f"extra_project_keys 里的 {k} 已由模板生成，请在对应配置项里改")
@@ -425,19 +586,34 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
     scenes = project.get("scenes") or []
     im, vm = project.get("image_map") or {}, project.get("video_map") or {}
     caps = project.get("capabilities") or {}
+    out = {**(project.get("defaults") or {}), **(project.get("output") or {})}
     if not assets and not scenes:
         errs.append(f"{label}: assets 与 scenes 都为空")
     if assets and (not im.get("prompt") or not im.get("image_output")):
         errs.append(f"{label}: assets 非空，但 image_map 缺少 prompt 或 image_output")
     if scenes and (not vm.get("prompt") or not vm.get("video_output")):
         errs.append(f"{label}: video_map 缺少 prompt 或 video_output")
+    engine = project.get("engine") or "comfyui"
+
+    def engine_ok(name, g):
+        """引擎与模板必须对得上：Tela 模板只能走 engine=tela，ComfyUI 工作流不能用于 Tela。"""
+        tela = is_tela_template(g)
+        if engine == "tela" and not tela:
+            errs.append(f"{label}: {name} 不是 Tela 模板（engine=tela 要求恰好一个 "
+                        f"{' / '.join(TELA_OUTPUT_CLASSES)} 节点）；ComfyUI 工作流不能用于 Tela")
+            return False
+        if engine != "tela" and any(v.get("class_type") in TELA_OUTPUT_CLASSES for v in g.values()):
+            errs.append(f"{label}: {name} 是 Tela 模板，但 engine={engine}；"
+                        f"要用 Tela 请在配置里写 engine=tela")
+            return False
+        return True
 
     def graph_for(name, where):
         if not name:
             errs.append(f"{label}: {where} 没有指定工作流文件")
             return None
         if name in graphs:
-            return graphs[name]
+            return graphs[name] if engine_ok(name, graphs[name]) else None
         p = root / name
         if not p.is_file():
             errs.append(f"{label}: {where} 指向的工作流文件不存在：{name}")
@@ -450,7 +626,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         if not is_api_graph(g):
             errs.append(f"{label}: {where} 指向的 {name} 不是 API 格式工作流")
             return None
-        return g
+        return g if engine_ok(name, g) else None
 
     def must_exist(rel, where):
         p = Path(rel)
@@ -464,6 +640,28 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
     top_graph = graph_for(project.get("video_workflow"), "video_workflow")
     if top_graph:
         check_map_against_graph(vm, top_graph, f"{label}.video_map", errs)
+
+    def check_res_wiring(where, mp, g):
+        """声明了画幅 / 清晰度就必须接到工作流的分辨率节点（R1）：不接 = 改了配置也没效果。
+
+        只有工作流里真的存在可设分辨率的节点（inputs 里有 aspect_ratio / megapixels 字段）
+        才判为「本该接线却没接」；工作流分辨率固定时不算错。
+        """
+        if not g or not (out.get("aspect_ratio") or out.get("megapixels")):
+            return
+        if any(k in mp for k in RESOLUTION_MAP_KEYS):
+            return
+        settable = [(nid, n.get("class_type")) for nid, n in g.items()
+                    if any(f in (n.get("inputs") or {}) for f in ("aspect_ratio", "megapixels"))]
+        if not settable:
+            return
+        nid, cls = settable[0]
+        errs.append(f"{label} {where}: output 声明了画幅 / 清晰度，但 video_map 没有接到分辨率节点"
+                    f"（工作流节点 {nid}（{cls}）有 aspect_ratio / megapixels 输入，没人注入）——"
+                    f"请在 video_map 里加 aspect_ratio / megapixels（或 width / height）映射，"
+                    f"或删掉 output 里的画幅 / 清晰度声明以沿用工作流默认")
+
+    check_res_wiring("video_map", vm, top_graph)
 
     asset_ids = {a.get("id") for a in assets}
     for a in assets:
@@ -504,13 +702,36 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
                 if not mp.get("prompt") or not mp.get("video_output"):
                     errs.append(f"{w}: 段级 video_map 必须含 prompt 与 video_output")
                 check_map_against_graph(mp, g, f"{label} 段 {sid}.video_map", errs)
+                check_res_wiring(f"段 {sid}.video_map", mp, g)
         elif sc.get("video_map") and top_graph:
             check_map_against_graph(sc["video_map"], top_graph, f"{label} 段 {sid}.video_map", errs)
+            check_res_wiring(f"段 {sid}.video_map", sc["video_map"], top_graph)
+        n_pics = len(files) + len(refs)
+        vi = (sc.get("video_map") or vm).get("video_input")
+        if engine == "tela" and (sc.get("video_ref") or project.get("source_video")) \
+                and isinstance(vi, dict) and vi.get("field") == "chain_last_frame":
+            n_pics += 1      # Tela 续接段：上一段末帧是最后一张 <Picture N>（与 validate_prompts 同口径）
         used = [int(n) for n in PIC_REF.findall(sc.get("prompt") or "")]
-        if used and max(used) > len(files) + len(refs):
+        if used and max(used) > n_pics:
             errs.append(f"{w}: 提示词引用了 <Picture {max(used)}>，但参考图只有 {len(files) + len(refs)} 张")
 
-    out = {**(project.get("defaults") or {}), **(project.get("output") or {})}
+    if engine == "tela":
+        # Tela 的两条硬约束提前到构建期（其余由 Runner --check 用渲染后的模板核对）
+        out_early = {**(project.get("defaults") or {}), **(project.get("output") or {})}
+        if (vm.get("width") or vm.get("height")) and int(out_early.get("align") or 16) % 32:
+            errs.append(f"{label}: engine=tela 且映射了 width/height 时，output.align 必须是 32 的倍数"
+                        f"（Tela 的宽高硬约束），实际 {out_early.get('align')}")
+        for sc in scenes:
+            g = graph_for(sc.get("video_workflow") or project.get("video_workflow"),
+                          f"段 {sc.get('id')}")
+            if g is None:
+                continue
+            n = len(sc.get("ref_assets") or []) + len(sc.get("ref_files") or [])
+            slots = tela_image_slots(g)
+            if n > slots:
+                errs.append(f"{label} 段 {sc.get('id')}: {n} 张参考图超过 Tela 模板的 {slots} 个"
+                            f"参考图槽——多出的图会被静默丢弃；减少参考图，或用 set_inputs 给模板加槽")
+
     ar_vals = (caps.get("aspect_ratio") or {}).get("values") or []
     if out.get("aspect_ratio") and ar_vals and out["aspect_ratio"] not in ar_vals:
         errs.append(f"{label}: 画幅 {out['aspect_ratio']} 不在工作流支持值 {ar_vals} 中")
@@ -547,6 +768,14 @@ def build_variants(cfg: dict, project: dict, graphs: dict, root: Path):
             raise BuildError(f"variants[{name}]: only 为空或引用了不存在的段 {missing}")
         vp = dict(project)
         vp["scenes"] = [s for s in project["scenes"] if s["id"] in only]
+        # 变体本身就是「只跑这些段」：运行层的段范围要跟着收窄，
+        # 否则 Runner 会拿主工程的段 id 去变体里找（找不到）
+        rt = dict(vp.get("runtime") or {})
+        if rt:
+            rt["segments"] = {"from": None, "to": None,
+                              "only": [x for x in (rt.get("segments") or {}).get("only") or []
+                                       if x in only]}
+            vp["runtime"] = rt
         if v.get("merged_file"):
             vp["merged_file"] = v["merged_file"]
         produced = {f"segments/{x['id']}.mp4" for x in project["scenes"]}
@@ -601,6 +830,12 @@ def check_workflow_inputs(cfg: dict, root: Path, scenes: list[dict]) -> None:
         g = load_graph(wf)
         if g is None:
             errs.append(f"{sid}: 工作流 {wf} 无法加载")
+            continue
+        if is_tela_template(g):
+            # Tela 模板没有图可走：输入即输出。只查 *_input 映射是否指向 Tela 节点（槽是否存在 precheck 已查）
+            for k, m in vm.items():
+                if k in expect and isinstance(m, dict) and str(m.get("node")) not in g:
+                    errs.append(f"{sid}: {k} 映射节点 {m.get('node')} 不存在于 {wf}")
             continue
         if not any(v.get("class_type") in OUT for v in g.values()):
             continue          # 非 API 图/占位文件不检查
@@ -697,9 +932,16 @@ def main() -> int:
         writes[root / "project.json"] = dumps(project)
         for path, vp in variants:
             writes[path] = dumps(vp)
-        policy = {"base_url": "http://127.0.0.1:8188", "auto_discovery": True,
-                  "interactive_fallback": True, "extra_candidates": [],
-                  "comfy_input_dir": "", "comfy_output_dir": ""}
+        if project.get("engine") == "tela":
+            # Tela：地址是 tela serve 的监听地址；可执行文件与工作目录由本机环境决定，
+            # 用 tools/tela_env.py check 探测后填写，不要照抄任何机器路径
+            policy = {"base_url": "http://127.0.0.1:8765", "interactive_fallback": False,
+                      "tela_transport": "server", "tela_bin": "", "tela_workdir": "",
+                      "tela_models": ""}
+        else:
+            policy = {"base_url": "http://127.0.0.1:8188", "auto_discovery": True,
+                      "interactive_fallback": True, "extra_candidates": [],
+                      "comfy_input_dir": "", "comfy_output_dir": ""}
         policy.update(cfg.get("execution_policy") or {})
         writes[root / "execution-policy.json"] = dumps(policy)
         writes[root / cfg.get("prompts_merged_file", "全部提示词合并.md")] = "\n\n---\n\n".join(

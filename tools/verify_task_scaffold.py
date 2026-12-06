@@ -67,8 +67,16 @@ def main() -> int:
     ref_map = task / "reference-map.json"
     require(ref_map.is_file() or (task / "task" / "reference-map.json").is_file(),
             "缺失 reference-map.json（参考权责）")
-    require((task / "extra_model_paths.yaml").is_file(),
-            "缺失 extra_model_paths.yaml（模型搜索路径必须任务内自带，§4）")
+    engine = "comfyui"
+    try:
+        engine = str(json.loads((task / "project.json").read_text(encoding="utf-8")).get("engine")
+                     or "comfyui")
+    except (OSError, ValueError):
+        pass
+    if engine != "tela":
+        # Tela 不读 ComfyUI 的模型搜索路径（权重目录由 execution-policy.json 的 tela_models / TELA_MODELS 决定）
+        require((task / "extra_model_paths.yaml").is_file(),
+                "缺失 extra_model_paths.yaml（模型搜索路径必须任务内自带，§4）")
     require((task / "全部提示词合并.md").is_file(), "缺失 全部提示词合并.md（build 产物）")
     for d in ("prompts", "task", "segments", "reference"):
         require((task / d).is_dir(), f"缺失目录 {d}/")

@@ -1,7 +1,7 @@
 # H3 AutoVideo Skillpack
 
 > **面向 MiniMax H3 的多模态创作与自动执行技能包。**  
-> AI 负责理解素材、导演设计和提示词；ComfyUI 负责模型执行；Runner 负责提交、监控、续跑与取回产物。
+> AI 负责理解素材、导演设计和提示词；模型执行由 **ComfyUI** 或 **Tela** 引擎完成；Runner 负责提交、监控、续跑与取回产物。
 
 **舞蹈 MV · 短剧视频 · 动作迁移 · Galgame 视觉小说**  
 另提供图片分析、音乐分析、参考图权责映射、工作流分析与提示词校验能力。
@@ -26,7 +26,7 @@ AI Skillpack：识别任务 → 分析参考素材 → 制定导演/编舞计划
 构建阶段：build-config.json → build.py → project.json
         │
         ▼
-Runner：提交 ComfyUI API → 监控任务 → 续跑 → 下载产物
+Runner：提交到 ComfyUI 或 Tela → 监控任务 → 续跑 → 下载产物
         │
         ▼
 分段视频 / 合成视频 / 互动小说项目
@@ -41,7 +41,7 @@ Galgame 使用独立运行链，不经过视频 Runner：
                                   galgame_launcher.py → 浏览器本地游玩
 ```
 
-**核心边界：** 模型推理由 ComfyUI 完成；Skillpack 不硬编码工作流节点 ID，也不把用户工作流伪装成项目自带的执行引擎。
+**核心边界：** 模型推理由 ComfyUI 或 Tela 完成，Skillpack 不实现自己的推理引擎；ComfyUI 路线下不硬编码工作流节点 ID，也不把用户工作流伪装成项目自带的执行引擎。Tela 路线下用的是包内的单节点参数模板（`templates/tela/`）。
 
 ## 四种创作模式
 
@@ -181,21 +181,30 @@ bash install_dsh_skill.sh
 
 其他 Agent 环境可从仓库根目录的 [SKILL.md](SKILL.md) 和 [AGENT_START_HERE.md](AGENT_START_HERE.md) 接入。无论哪种环境，任务开始都必须遵守 Agent 首读入口与意图路由。
 
-### 3. 准备 ComfyUI（仅实际生成时需要）
+### 3. 准备执行引擎（仅实际生成时需要）
 
-第一次使用、缺少插件或模型时，按 [ComfyUI 新手安装指南](COMFYUI_SETUP_GUIDE.md) 操作。指南包含安装、模型、插件和工作流导出步骤。
+视频有两种执行引擎，二选一：
 
-仓库提供舞蹈与短剧默认工作流模板，也提供 Qwen 图像生成工作流；用户也可以使用自己的工作流。实际生成前，Agent 必须分析本次工作流的输入、输出和可调参数，建立真实节点映射，不能照搬示例节点 ID。
+| | ComfyUI | Tela |
+|---|---|---|
+| 是什么 | 节点式生成平台 | MiniMax-H3 的原生推理引擎，一个可执行文件，不经过 ComfyUI |
+| 用户要准备 | 程序 + 插件 + 模型 + 自己的 API 工作流 | `tela` 可执行文件 + 量化权重（RTX 50 系用 NVFP4，其余用 INT4）；不需要工作流 |
+| 安装引导 | [ComfyUI 新手安装指南](COMFYUI_SETUP_GUIDE.md) | [Tela 安装与权重引导](TELA_SETUP_GUIDE.md) |
+| 覆盖 | 视频、资产生图、Qwen2.1 生图 | 仅舞蹈 / 短剧 / 动作迁移三条视频路线 |
+
+用 ComfyUI：第一次使用、缺少插件或模型时，按 [ComfyUI 新手安装指南](COMFYUI_SETUP_GUIDE.md) 操作。指南包含安装、模型、插件和工作流导出步骤。仓库提供舞蹈与短剧默认工作流模板，也提供 Qwen 图像生成工作流；用户也可以使用自己的工作流。实际生成前，Agent 必须分析本次工作流的输入、输出和可调参数，建立真实节点映射，不能照搬示例节点 ID。
+
+用 Tela：Agent 先跑只读探针 `python tools/tela_env.py check`，把缺失的权重清单（体积、官方下载命令）给用户看，**用户明确同意后才下载**；不自动安装。Tela 路线不向用户索取工作流——Agent 选包内模板（`templates/tela/`）并写映射，规则见 [tela-engine.md](skills/python-script-generator/references/tela-engine.md)。
 
 | 任务 | 是否需要 ComfyUI |
 |---|---|
 | 图片分析、音乐分析、只设计动作/镜头、只生成 H3 提示词 | 不需要 |
 | 参考视频反推与提示词设计阶段 | 不需要 |
-| 实际生成图片或视频 | 需要对应的生图/视频工作流 |
+| 实际生成图片或视频 | ComfyUI 路线需要对应的生图/视频工作流；Tela 路线的视频不需要 |
 | Galgame 纯文字或已有图片游玩 | 不需要 |
-| Galgame 后台生成图片 | 需要生图工作流 |
+| Galgame 后台生成图片 | 需要生图工作流（只走 ComfyUI） |
 
-视频生成需要 Python 3.9+、可用的 ComfyUI 服务和对应 API 工作流。FFmpeg 为可选依赖：缺少时仍可交付各段视频，但不会自动合成总片。
+视频生成需要 Python 3.9+，以及可用的 ComfyUI 服务和对应 API 工作流，或者 Tela（`tela` 可执行文件与量化权重）。FFmpeg 为可选依赖：缺少时仍可交付各段视频，但不会自动合成总片（Tela 的续接段取末帧也需要它）。
 
 ### 4. 开始一个任务
 
@@ -212,7 +221,7 @@ bash install_dsh_skill.sh
 
 Agent 会先判断任务类型，再按路线读取必要知识。素材路径、人物出场关系、参考图职责、主观/客观视点和单段时长等结构参数需要在设计前确认；能从素材中可靠读取的信息不要求用户重复填写。
 
-**只做分析或提示词时不会启动 ComfyUI。** 只有用户明确要求实际生成，并确认生成配置摘要后，才会进入执行阶段。执行摘要会列出工作流、模型、参考图、音频、段数与提示词产物。
+**只做分析或提示词时不会启动 ComfyUI，也不会启动 Tela。** 只有用户明确要求实际生成，并确认生成配置摘要后，才会进入执行阶段。执行摘要会列出执行引擎、工作流（Tela 路线是 Tela 模板与 checkpoint / 量化 / LoRA 文件名）、模型、参考图、音频、段数与提示词产物。
 
 ---
 
@@ -223,7 +232,7 @@ Dance、Drama 和 Motion Transfer 共用视频执行底层，但创作路线不�
 ### 固定构建关系
 
 ```text
-prompts/ + task/设计产物 + API 工作流 + 参考素材
+prompts/ + task/设计产物 + API 工作流（Tela 路线：包内模板）+ 参考素材
                          │
                          ▼
               task/build-config.json
@@ -240,20 +249,20 @@ prompts/ + task/设计产物 + API 工作流 + 参考素材
                run_all.py（固定 Runner）
                          │
                          ▼
-                     ComfyUI
+                  ComfyUI 或 Tela
 ```
 
-Agent 负责创作、分析工作流并填写构建配置；构建模板负责把已确认配置转成 Runner 工程。**不要手写 project.json、不要手改 task/build.py，也不要自行创建另一套执行脚本。**
+Agent 负责创作、分析工作流（Tela 路线：选模板）并填写构建配置；构建模板负责把已确认配置转成 Runner 工程。**不要手写 project.json、不要手改 task/build.py，也不要自行创建另一套执行脚本。**
 
 ### 常用执行命令
 
-以下命令在任务目录中运行；普通用户优先使用任务目录里的 `一键启动.bat`。
+以下命令在任务目录中运行；普通用户优先使用任务目录里的 `一键启动.bat`（启动器按 `project.json` 的 `engine` 自动选择 ComfyUI 或 Tela 分支）。
 
 ```bash
 # 构建并校验配置（从 Skillpack 模板复制到任务目录的 task/build.py）
 python task/build.py
 
-# 只预检，不提交 ComfyUI 任务
+# 只预检，不提交生成任务
 python run_all.py --check
 
 # 执行资产图、视频段与合成
@@ -270,6 +279,21 @@ python run_all.py --retry-failed
 
 # 明确指定 ComfyUI 地址
 python run_all.py --base-url http://127.0.0.1:8188
+
+# 显式指定引擎（缺省读 project.json 的 engine）
+python run_all.py --engine tela
+
+# 只跑指定的几段（或 --from-seg S01 --to-seg S05）
+python run_all.py --segments S01,S05
+
+# 强制重跑选中的段（旧产物自动改名备份）
+python run_all.py --segments S01,S05 --force-rerun
+
+# 每 3 段释放显存休息 10 分钟
+python run_all.py --rest-every 3 --rest-minutes 10
+
+# 全部目标段完成且合并产物就绪后关机（缺省关）
+python run_all.py --shutdown
 ```
 
 Runner 的常用参数：
@@ -279,24 +303,34 @@ Runner 的常用参数：
 | `--check` | 静态预检，不提交生成任务 |
 | `--only-assets` | 只生成资产图 |
 | `--only-videos` | 只生成视频段；依赖所需资产已存在 |
-| `--base-url URL` | 指定 ComfyUI 服务地址 |
+| `--base-url URL` | 指定引擎服务地址（ComfyUI 或 `tela serve`） |
+| `--engine comfyui\|tela` | 指定执行引擎；缺省读 `project.json.engine`，再缺省 `comfyui` |
 | `--retry-failed` | 允许重新提交之前失败的任务 |
 | `--config FILE` | 指定另一份项目配置 |
 | `--no-interactive` / `--silent` | 非交互执行；主要用于自动化代跑 |
+| `--segments ID[,ID...]` | 只跑指定的几段；优先于 `--from-seg` / `--to-seg` |
+| `--from-seg ID` / `--to-seg ID` | 段范围：起始段 / 结束段 id（含端点） |
+| `--force-rerun` | 强制重跑选中的段：已有产物先改名备份，再重新提交 |
+| `--rest-every N` / `--rest-minutes M` | 每 N 段释放显存休息 M 分钟（缺省 3 段 / 10 分钟；`--rest-every 0` 关闭） |
+| `--shutdown` / `--no-shutdown` / `--shutdown-delay S` | 完成后是否关机（缺省关）与关机前延时秒数 |
+| `--aspect-ratio RATIO` / `--megapixels MP` | 覆盖画幅 / 清晰度；改动会改变段指纹并触发重跑 |
 
-`--only-assets` 与 `--only-videos` 不能同时使用。普通用户无需自己填写节点 ID；工作流映射由 Agent 根据当次 API 文件分析生成。
+`--only-assets` 与 `--only-videos` 不能同时使用。普通用户无需自己填写节点 ID；ComfyUI 路线的工作流映射由 Agent 根据当次 API 文件分析生成，Tela 路线按固定映射表填写。
+
+运行层参数（段范围 / 休息 / 关机 / 画幅 / 清晰度）的优先级统一为 **启动参数 > `project.json` 的 `runtime` 块 > 包默认值**，生效值与来源写进 `run.log` 的「运行层参数」一行。段范围 / 休息 / 关机**不参与段指纹**：收窄段范围不会让没跑的段重跑。画幅 / 清晰度参与指纹，且变了会自动重跑对应段（旧产物备份成 `.prev`）——否则合成时会拿到分辨率不统一的片。
 
 ### 可靠性与失败处理
 
-Runner 通过 ComfyUI HTTP API 提交任务并检查真实产物，不只依赖队列显示的完成状态。它支持任务指纹、提交状态记录和断点续跑：
+Runner 通过引擎的 HTTP API 提交任务并检查真实产物，不只依赖队列显示的完成状态。它支持任务指纹、提交状态记录和断点续跑：
 
 - 已完成且文件有效的任务会跳过；
 - 已提交任务会根据 prompt_id 查询历史记录继续等待；
 - 提交结果不确定时标记为 unknown，不会盲目重复提交；
 - failed 默认不自动重投，修复后由用户明确选择重试；
 - ComfyUI 的 node_errors 会如实暴露；outputs 为空、文件无效或无法解码都不算成功。
+- Tela 路线另有两条：服务端已经没有该任务（`tela serve` 重启过）时自动重新提交，因为产物从未落盘；等待超时的段在下次启动时先查服务端，任务还在就直接取回而不是重新提交。
 
-服务发现只检查本机和明确配置的服务地址，不扫描局域网。音频输入需要 ComfyUI 与 Runner 共享可访问的输入目录；远程服务没有共享目录时必须明确处理，不能假装文件已上传。
+服务发现只检查本机和明确配置的服务地址，不扫描局域网。ComfyUI 路线的音频输入需要 ComfyUI 与 Runner 共享可访问的输入目录；远程服务没有共享目录时必须明确处理，不能假装文件已上传。Tela 路线把输入以路径直接交给引擎，不需要共享目录。
 
 ---
 
@@ -326,6 +360,7 @@ python galgame_launcher.py --project galgame.json --no-prefetch
 
 - **桌面工作流启动器**：`h3_launcher.py` 提供 Windows/macOS 可用的 Tkinter GUI，可载入单份 ComfyUI API 工作流、自动识别常见输入并交互提交一次生成任务。Windows 可双击 `start_windows.bat`；macOS 可运行 `start_macos.command`。它适合单次手动生成，不替代视频批量流水线 Runner。
 - **ComfyUI 安装检测工具**：`tools/setup_comfyui.py` 可先生成缺失项计划，再由用户确认后安装插件与模型；安装前必须先 review 计划，不会默认静默下载。
+- **Tela 环境探针**：`tools/tela_env.py check` 只读地找到 `tela`、读 `tela doctor` 报告、按 `templates/tela/profiles.json` 核对权重并列出缺失项与官方下载命令；它不下载、不安装，下载由用户确认后按 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) 进行。
 - **工作流分析与转换工具**：`tools/analyze_workflow.py` 和 `tools/workflow-tools/` 用于检查 / 转换工作流结构；实际映射仍需按本次工作流验证。
 
 ---
@@ -339,14 +374,15 @@ H3-AutoVideo-Skillpack/
 ├── USER_INPUT_GUIDE.md          # 用户输入向导
 ├── EXPECTED_OUTPUT.md            # 交付契约
 ├── FIXED_PIPELINE.md             # 固定执行流水线
+├── TELA_SETUP_GUIDE.md           # Tela 引擎：安装、权重与验证引导
 ├── PROJECT_SCAFFOLD.md           # 任务目录与文件命名规范
 ├── DANCE_PROMPT_COMPLIANCE_AUDIT.md
 ├── skills/                       # 意图、编舞、摄影、短剧、反推、H3 等子 Skill
 ├── references/                   # 动作库、音乐证据、摄影机、连续性与质量规则
 ├── dance-quality-system/         # 独立设计稿 v0.1，尚未接入默认舞蹈路线
 ├── schemas/                      # JSON Schema 契约
-├── examples/                     # 任务与工作流示例
-├── templates/                    # 构建模板、默认工作流与图像工作流
+├── examples/                     # 任务与工作流示例（ComfyUI 与 Tela 两套构建配置示例）
+├── templates/                    # 构建模板、默认工作流、图像工作流与 Tela 单节点模板（templates/tela/）
 ├── runner/run_all.py             # 视频任务固定 Runner
 ├── tools/                        # 工作流转换/分析、音频分析、校验与安装工具
 ├── galgame_launcher.py           # 独立 Galgame 运行时
@@ -362,6 +398,7 @@ H3-AutoVideo-Skillpack/
 | 让 Agent 正确使用本 Skillpack | [AGENT_START_HERE.md](AGENT_START_HERE.md) |
 | 了解全部能力与硬边界 | [SKILL.md](SKILL.md) |
 | 新手安装 ComfyUI、插件、模型 | [COMFYUI_SETUP_GUIDE.md](COMFYUI_SETUP_GUIDE.md) |
+| 安装 Tela 引擎与权重、用 Tela 出片 | [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md)、[tela-engine.md](skills/python-script-generator/references/tela-engine.md) |
 | 按步骤完成视频任务 | [USAGE.md](USAGE.md) |
 | 确认输入、参考图、工作流与选项 | [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) |
 | 查看输出文件、构建与执行契约 | [EXPECTED_OUTPUT.md](EXPECTED_OUTPUT.md) |
@@ -386,11 +423,12 @@ H3-AutoVideo-Skillpack/
 ## 明确的能力边界
 
 - **不生成图像分镜**：不自动产出宫格、关键帧图或视觉故事板；短剧使用文字版导演镜头计划。
-- **不替代 ComfyUI**：模型执行由 ComfyUI 完成；Runner 只负责可靠调用工作流和取回结果。
-- **不硬编码节点 ID**：节点、字段和输入能力必须从本次工作流分析确认。
+- **不替代执行引擎**：模型执行由 ComfyUI 或 Tela 完成；Runner 只负责可靠调用引擎和取回结果，本包不实现推理。
+- **不硬编码节点 ID**：ComfyUI 路线的节点、字段和输入能力必须从本次工作流分析确认（Tela 路线用包内单节点模板，没有节点 ID 可写错）。
 - **不猜素材路径**：用户未指定的图片、音频、视频或工作流路径不会通过扫描磁盘或旧项目自行补齐。
 - **不擅自启动生成**：创作设计、图片分析和提示词工作不会提交任务；实际执行前必须展示配置摘要并获得明确确认。
-- **不扫描局域网**：仅检查本机和用户明确配置的 ComfyUI 服务地址。
+- **不擅自下载**：ComfyUI 与 Tela 的安装、权重下载都要先把清单给用户看，明确同意后才执行。
+- **不扫描局域网**：仅检查本机和用户明确配置的 ComfyUI / `tela serve` 地址。
 - **Galgame 不是完整游戏引擎**：默认聚焦阅读、选择、路线 flags 和存档，不默认实现战斗、背包、语音或复杂养成系统。
 - **私有资料不入库**：个人 LoRA 触发词、私有提示词规则和私人锚点图按本地私有资料层处理，不写入公开仓库。
 

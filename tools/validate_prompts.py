@@ -11,6 +11,12 @@ mode=drama adds a gate (skills/drama-director): the project must carry an
 approved director plan (task/director_plan.json next to project.json, or
 --director-plan PATH) and every Job must hold one real Shot.
 
+engine=tela (templates/tela, see skills/python-script-generator/references/
+tela-engine.md) changes what the Runner feeds the model, so two rules read the
+engine: a continuation segment's previous-segment last frame is a real extra
+<Picture N>, and <Video 1> is a real guide video on guided segments. ComfyUI
+projects are validated exactly as before.
+
 Usage:
   python tools/validate_prompts.py [project.json ...] [--director-plan PATH]
 """
@@ -62,14 +68,43 @@ RESET_PAT = re.compile(r"\bREFERENCE\s+RESET\b", re.I)
 HANDOFF_PAT = re.compile(r"\b(?:CONTINUOUS\s+HANDOFF|VISUAL\s+RE-ANCHOR)\b", re.I)
 
 
+def _input_field(data: dict, sc: dict, key: str) -> str:
+    """段的某个 *_input 映射落在模板的哪个字段（段级 video_map 优先于顶层）。"""
+    m = sc.get("video_map") or data.get("video_map") or {}
+    spec = m.get(key) if isinstance(m, dict) else None
+    return str(spec.get("field") or "") if isinstance(spec, dict) else ""
+
+
+def _tela_chain(data: dict, sc: dict) -> bool:
+    """Tela 续接段：video_input 指向 chain_last_frame，上一段末帧是最后一张 <Picture N>。"""
+    return (data.get("engine") == "tela"
+            and bool(sc.get("video_ref") or data.get("source_video"))
+            and _input_field(data, sc, "video_input") == "chain_last_frame")
+
+
+def _tela_guide(data: dict, sc: dict) -> bool:
+    """Tela 引导段：video_input 指向 ref_video_0，<Video 1> 是真实存在的引导视频。"""
+    return (data.get("engine") == "tela"
+            and bool(sc.get("video_ref") or data.get("source_video"))
+            and _input_field(data, sc, "video_input") == "ref_video_0")
+
+
 def _entry_state_gate(data: dict) -> list[str]:
     """Check that each segment's declared entry mode matches its workflow capability
     (video_ref = AddGuide frames available) and that the entry is stated at the top
-    of detailed_description. See h3-multimodal-prompt §6.1 for the rule."""
+    of detailed_description. See h3-multimodal-prompt §6.1 for the rule.
+
+    On Tela a video_ref can also be a motion guide video (video_input ->
+    ref_video_0): that is not a continuation, so it needs no handoff line and
+    does not spend continuation budget."""
     errs: list[str] = []
+
+    def chained(sc: dict) -> bool:
+        return bool(sc.get("video_ref")) and not _tela_guide(data, sc)
+
     for sc in data.get("scenes") or []:
         sid = sc.get("id", "?")
-        if not sc.get("video_ref"):
+        if not chained(sc):
             continue
         body = _h3_body(sc.get("prompt", "") or "")
         # only the opening of detailed_description counts as the entry state;
@@ -91,7 +126,7 @@ def _entry_state_gate(data: dict) -> list[str]:
     # declares VISUAL RE-ANCHOR + BODY HANDOFF, which re-anchors from images.
     for sc in data.get("scenes") or []:
         sid = sc.get("id", "?")
-        if sc.get("video_ref"):
+        if chained(sc):
             continue
         body = _h3_body(sc.get("prompt", "") or "")
         detail = body.split("detailed_description:", 1)
@@ -103,7 +138,7 @@ def _entry_state_gate(data: dict) -> list[str]:
     # Continuation budget: max 3 consecutive video_ref segments.
     run: list[str] = []
     for sc in data.get("scenes") or []:
-        if sc.get("video_ref"):
+        if chained(sc):
             run.append(sc.get("id", "?"))
         else:
             if len(run) > 3:
@@ -231,15 +266,19 @@ def validate(path: Path, director_plan: Path | None = None) -> list[str]:
             errs.append(f"{sid}: H3 BODY prose contains CJK ({''.join(cjk[:12])}...)")
 
         for rule_id, pat, why in HARD_BANS:
+            if rule_id == "VIDEO1-LEAK" and _tela_guide(data, sc):
+                continue          # Tela 引导段：<Video 1> 指真实的引导视频，不是模板残留
             m = pat.search(body)
             if m:
                 errs.append(f"{sid}: {rule_id} -> '{m.group(0)}' — {why}")
 
         # picture slot consistency: slot numbers referenced must exist in ref_files
+        # (a Tela continuation segment has one more slot: the previous segment's last frame)
         refs = sc.get("ref_files") or []
+        n_slots = len(refs) + (1 if _tela_chain(data, sc) else 0)
         used = {int(n) for n in PIC_REF.findall(body)}
         for n in sorted(used):
-            if n < 1 or n > len(refs):
+            if n < 1 or n > n_slots:
                 errs.append(f"{sid}: <Picture {n}> referenced but ref_files has {len(refs)} slot(s)")
 
         # audio binding is CONDITIONAL and PER-SEGMENT: only segments that

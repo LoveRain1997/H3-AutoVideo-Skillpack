@@ -12,7 +12,7 @@
 ### 2. `在设置字符串格式时出错：输入字符串的格式不正确`
 - **现象**：等待服务就绪时 PS 抛 FormatError，脚本中断。
 - **根因**：`{0,3:s}` 不是 PowerShell 5.1 的合法格式符（TimeSpan 格式化写法）。
-- **对策**：用 `{0,3}s` + 整数秒；所有 ps1 写入后必须做 `[PSParser]::Tokenize` 语法校验（本包模板已校验通过）。
+- **对策**：用 `{0,3}s` + 整数秒；所有 ps1 写入后必须做 `[PSParser]::Tokenize` 语法校验（本包模板已校验通过）。**语法校验通过不等于能跑**：2026-12-06 给 Tela 分支补真跑验证时抓到一个语法完全合法、实际每次都起不来服务的缺陷（见下文第 14 条），此后改动 `templates/start_gen.ps1` 必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
 
 ### 3. `SERVER FAILED` + `UnicodeEncodeError: 'gbk' codec can't encode character '\U0001f4ca'`
 - **现象**：服务起了又崩，日志里 GBK 编码错误。
@@ -53,7 +53,7 @@
 - `Face close-up only` → 与全身主镜头冲突
 - `re-clasp` → 已牵手却重新抓
 - `45/90/180 degrees` → 数值角度违反运镜规则
-- `<Video 1>` → 旧模板残留
+- `<Video 1>` → 旧模板残留（例外：`engine=tela` 的动作引导段里 `<Video 1>` 是真实的引导视频，校验器按 `project.json.engine` 放行）
 - `burst of scattered light` → 变装段特效污染
 - H3 BODY 正文 CJK（`<d>...</d>` 歌词标签豁免）→ 正文必须纯英文
 - `<Picture N>` 引用超出 `ref_files` 槽数 → 图槽错位
@@ -94,5 +94,51 @@
 
 ### 只想跑某一段试片，却不知道怎么做
 - **现象**：以为启动后会询问起始段，等不到；或者建议「跑一段后关窗」。
-- **根因**：统一包 Runner 没有起始段参数和运行选项交互（那是旧舞蹈包脚本的行为），文档照旧习惯写着。
-- **对策**：在构建配置里用 `variants` 声明只含目标段的工程文件，启动时 `一键启动.bat --config project_<name>.json`。入口现已透传参数（bat 的 `%*` 到 ps1 的 `$args`）。
+- **根因**：Runner 的运行选项是**命令行参数**，不是交互询问（交互询问是旧舞蹈包脚本的行为），文档照旧习惯写着。
+- **对策**：直接给参数——`一键启动.bat --segments S01,S05` 或 `--from-seg S01 --to-seg S05`；也可以在构建配置里用 `variants` 声明只含目标段的工程文件，启动时 `一键启动.bat --config project_<name>.json`。入口透传参数（bat 的 `%*` 到 ps1 的 `$args`）。
+
+## 七、Tela 引擎类（`engine=tela`）
+
+规则全文见 `skills/python-script-generator/references/tela-engine.md`，安装与权重见 `TELA_SETUP_GUIDE.md`。下面是按现象查的速查表。
+
+### 14. 启动器 `SERVER FAILED`，`tela-server.log` 里是端口被占用（2026-12-06 实锤）
+- **现象**：双击 `一键启动.bat`，打印 `tela serve pid=…` 后立刻 `SERVER FAILED`。
+- **根因**：启动器拉服务的那条命令是 `cmd /c "…tela.bat" serve … > "日志" 2>&1`——以引号开头且引号多于两个时，`cmd /c` 按老规则剥掉首尾两个引号，重定向目标变成未闭合的文件名，报「文件名、目录名或卷标语法不正确」。ComfyUI 分支以 `cd /d` 开头所以从没踩到。语法解析查不出这类问题。
+- **对策**：模板改用 `/s /c "…"`（整条命令外再包一对引号）。这是代码缺陷已修；若你手上的任务目录是旧模板复制来的，用 `python tools/verify_task_scaffold.py <任务目录> --fix` 覆盖成新模板。另一种同名现象是真的端口被占：别的 `tela serve` 还开着（同一时间只应有一个）——关掉它再启动，或在 `execution-policy.json` 里设 `tela_autostart: false` 只连接。
+
+### 15. 启动器 `tela not found`
+- **根因**：`execution-policy.json.tela_bin`、环境变量 `TELA_BIN`、`PATH` 三处都找不到 `tela`。
+- **对策**：按 `TELA_SETUP_GUIDE.md` 安装；把 `tela.exe` 的完整路径写进 `tela_bin`（由 `tools/tela_env.py check` 的输出给出），不改编译脚本。
+
+### 16. Runner：`tela serve 不可达：http://127.0.0.1:8765`
+- **根因**：直接运行 `python run_all.py` 而服务没起；或设了 `tela_autostart: false` 但没有在线的服务。Tela 路线不做交互询问、不自动探测，连不上直接报错。
+- **对策**：用 `一键启动.bat` 启动（它会代为拉起）；或自己先起 `tela serve`；不想跑常驻服务就把 `tela_transport` 设成 `cli`。
+
+### 17. Runner：`tela serve 没有安装模板需要的权重：[…]`
+- **对策**：`python tools/tela_env.py check --project <任务目录>/project.json` 出缺失清单与下载命令，经用户确认后下载，再 `check` 一次。模型目录不在 `~/.tela/models` 时把 `tela_models` 写进 `execution-policy.json`。
+
+### 18. Runner：`模板用的是 NVFP4 权重/量化，只能在 sm_120 / sm_121`
+- **根因**：显卡不是 RTX 50 系，模板缺省却是 NVFP4。
+- **对策**：下 INT4 权重，并在 `workflows[].set_inputs` 里把 `checkpoint` 换成 `minimax-h3-ref2va-int4.safetensors`、`quant` 换成 `dit=w4a8,vae-video-dec=int8`，重跑 `task/build.py`。
+
+### 19. 构建失败：`视频帧数必须是 17k+5 网格值` / `width=… 必须是 32 的正倍数`
+- **对策**：`seconds` 映射必须带 `"transform": "seconds_to_frames_17k5"`；`output.align` 写 `32`（照抄 Tela 示例配置就不会漏）。
+
+### 20. 构建失败：`引导视频是 30 fps，Tela 要求 24 fps`
+- **根因**：Tela 硬约束：引导视频必须恰好 24 fps，且没有起点偏移（比本段长时只按开头的帧做动作）。
+- **对策**：先按每段的 `source_range` 剪出引导片段并转成 24 fps（`ffmpeg -i src.mp4 -r 24 -ss <start> -t <dur> reference/motion_S01.mp4`），每段的 `video_ref` 指向剪好的那一段。模板 `audio=forced` 时它还必须带音轨。
+
+### 21. 提示词里的 `<Picture N>` 与实际输入对不上
+- **现象**：续接段的人物形象串了，或提示词指向的图不是想引用的那张。
+- **根因**：Tela 的续接段多一张图——上一段末帧排在角色参考图之后，是最后一张 `<Picture N>`。
+- **对策**：以 `run.log` 每段提交前的 `Tela 输入：<Picture 1>=a.png，…` 一行为准改提示词编号；`tools/validate_prompts.py` 已按 `engine` 把续接末帧算进图槽数。
+
+### 22. Runner：`ERROR tela 队列里找不到 vid_…（tela serve 重启过或任务已被清理）`
+- **对策**：不用处理，直接重跑——产物从未落盘，状态机会自动重新提交，不会重复出片。
+
+### 23. Runner：`等待 tela 超时（…）；它正在 tela 上执行、无法取消`
+- **对策**：不用重新提交：等它结束后重跑同一条命令，启动时会查服务端并直接取回结果。想放弃就得停掉 `tela serve`（关启动窗口），之后该段按「任务已不在」自动重投。
+
+### 24. 非 ASCII 路径报错 / `找不到纯 ASCII 的 Tela 工作目录`
+- **根因**：Tela 在 Windows 上是窄字符入口；任务目录与系统临时目录都含中文时连 8.3 短路径也拿不到。
+- **对策**：在 `execution-policy.json` 里把 `tela_workdir` 设成一个纯 ASCII 路径。参考图、音频的中文文件名不用改，Runner 会暂存。

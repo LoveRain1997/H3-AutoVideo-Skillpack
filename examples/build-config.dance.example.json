@@ -196,9 +196,14 @@
       ]
     }
   ],
+  "runtime": {
+    "segments": {"from": null, "to": null, "only": []},
+    "rest": {"every": 3, "minutes": 10},
+    "shutdown": {"enabled": false, "delay_s": 60}
+  },
   "execution_policy": {
     "interactive_fallback": false,
-    "comfy_input_dir": "C:/ComfyUI/input",
-    "note": "音频切片与上一段续接视频按段复制到此目录后注入；启动前需确认目录有效"
+    "comfy_input_dir": "",
+    "note": "音频切片与上一段续接视频按段复制到此目录后注入；留空 = 用工程目录下的 input（与启动器 --input-directory 一致）。这里写的必须是运行实例真实读取的 input 目录，禁止照抄其他任务的值。"
   }
 }

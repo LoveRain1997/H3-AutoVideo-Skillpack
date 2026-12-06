@@ -2,6 +2,7 @@
 
 > 适用：完全没接触过 ComfyUI 的新手。跟着做一遍就能跑通本包自带的默认工作流。
 > **触发时机**：AI 检测到本机没有 ComfyUI、没有必需插件/模型，或用户说"我不会装/第一次用"时，必须主动引用本文件，按步骤引导，不要只丢一句"请自行安装"。
+> **先确认引擎**：本文件只管 ComfyUI 路线。用户要用 **Tela 引擎**出视频时不要引导他装 ComfyUI——看 `TELA_SETUP_GUIDE.md`（Tela 不需要 ComfyUI、插件和工作流）。怎么判定见 `USER_INPUT_GUIDE.md §0.6`。
 > 随包默认工作流（按路线分）：**舞蹈** `templates/dance-default-workflow/`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`，20GB）；**短剧** `templates/drama-default-workflow/`（UNET `Cobijada_H3_Hybrid...`）。两者均含 Ref2VA + VHS_VideoCombine，界面版+API版齐全。
 
 ---

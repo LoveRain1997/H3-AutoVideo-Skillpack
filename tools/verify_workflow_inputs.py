@@ -27,6 +27,14 @@ LOAD_TYPES = {"LoadImage": "image", "LoadAudio": "audio", "VHS_LoadVideo": "vide
 MAP_EXPECT = {"audio_input": "LoadAudio", "video_input": "VHS_LoadVideo",
               "image_input": "LoadImage"}
 CONTROL_WORDS = {"fixed", "increment", "decrement", "randomize"}
+TELA_CLASSES = ("TelaVideo", "TelaImage")     # Tela 单节点参数模板（engine=tela）
+
+
+def is_tela_template(g: dict) -> bool:
+    """Tela 模板恰好是一个 Tela 节点：没有图可走，输入即输出。"""
+    return (isinstance(g, dict) and len(g) == 1
+            and isinstance(next(iter(g.values())), dict)
+            and next(iter(g.values())).get("class_type") in TELA_CLASSES)
 
 
 def output_ids(g: dict) -> list[str]:
@@ -137,6 +145,15 @@ def main() -> int:
     ap.add_argument("--map", help="project.json（校验 audio/video/image_input 映射）")
     ap.add_argument("--server", help="运行中的 ComfyUI（拉 /object_info 校验 widget）")
     a = ap.parse_args()
+    try:
+        doc = json.loads(Path(a.workflow).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print(f"ISSUES (1):\n - 读取 {a.workflow} 失败: {e}")
+        return 1
+    if is_tela_template(doc):
+        print(f"SKIP: {Path(a.workflow).name} 是 Tela 单节点模板，没有图可走；"
+              f"它的硬约束由 Runner --check 核对")
+        return 0
     issues = check(Path(a.workflow), Path(a.map) if a.map else None, a.server)
     if issues:
         print(f"ISSUES ({len(issues)}):")

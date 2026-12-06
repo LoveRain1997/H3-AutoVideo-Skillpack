@@ -1,0 +1,71 @@
+{
+  "_note": "动作迁移示例 · Tela 引擎。段规则与素材沿用 build-config.motion-transfer.example.json：角色参考图进 <Picture N>，源动作视频经 video_input 进 <Video 1>。四处与 ComfyUI 版不同：一是工作流是包内 Tela 单节点模板（skillpack:// 直接引用，节点号固定是 1）；二是 Tela 的引导模式要保留引导视频自己的音轨得用 audio=forced，所以另存一份只改了 audio 的模板文件；三是 Tela 要求引导视频必须是 24 fps；四是 Tela 没有起点偏移——引导视频比本段长时只按它开头的帧做动作，所以每段的 video_ref 是按 source_range 提前剪好的那一段（reference/motion_S01.mp4 这种），source_start / source_range 只留作台账。引导视频还要带音轨，没有就把模板的 audio 改回 generate。配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。",
+  "schema": "build-config/v1",
+  "mode": "motion_transfer",
+  "engine": "tela",
+  "server": "http://127.0.0.1:8765",
+  "source_video": "reference_motion.mp4",
+  "extra_project_keys": {
+    "reference_authority": {
+      "picture": "identity, appearance, clothing and the original environment from reference images",
+      "video": "choreography, timing, body mechanics, interaction and camera behavior ONLY; no mannequin/grey-studio/costume inheritance",
+      "audio": "audio content and timing authority when supplied"
+    },
+    "identity_mapping": {"left_performer": "Subject 1", "right_performer": "Subject 2", "never_swap": true}
+  },
+  "workflows": [
+    {"file": "workflow.api.json", "source": "skillpack://templates/tela/tela-video-ref2va.json", "expect_output": "1"},
+    {"file": "workflow_guide.api.json", "source": "skillpack://templates/tela/tela-video-ref2va.json", "set_inputs": {"1": {"audio": "forced"}}, "expect_output": "1"}
+  ],
+  "video_workflow": "workflow.api.json",
+  "video_map": {
+    "prompt": {"node": "1", "field": "prompt", "source": "prompt"},
+    "seed": {"node": "1", "field": "seed"},
+    "seconds": {"node": "1", "field": "frames", "source": "seconds", "transform": "seconds_to_frames_17k5"},
+    "width": {"node": "1", "field": "width"},
+    "height": {"node": "1", "field": "height"},
+    "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
+    "audio_input": {"node": "1", "field": "ref_audio_0", "source": "audio"},
+    "video_input": {"node": "1", "field": "ref_video_0", "source": "source_video"},
+    "video_output": {"node": "1"}
+  },
+  "defaults": {"seed": 336, "fps": 24},
+  "output": {
+    "profile": "portrait",
+    "aspect_ratio": "9:16",
+    "megapixels": 0.8,
+    "fps": 24,
+    "align": 32,
+    "source_of_values": {"aspect_ratio": "user", "megapixels": "workflow_default", "fps": "workflow_fixed"}
+  },
+  "capabilities": {
+    "image_slots": 8,
+    "audio_input": "supported",
+    "aspect_ratio": {"status": "adjustable", "values": ["9:16"]},
+    "megapixels": {"status": "adjustable", "range": {"min": 0.1, "max": 1.0, "step": 0.01}},
+    "fps": {"status": "fixed", "values": [24]},
+    "duration": {"status": "adjustable", "max_seconds": 15},
+    "subtitles": "unsupported",
+    "dialogue_audio": "supported"
+  },
+  "assets": [],
+  "max_segment_seconds": 15,
+  "scenes": {
+    "from": "list",
+    "defaults": {
+      "video_workflow": "workflow_guide.api.json",
+      "ref_files": ["reference/char_left.png", "reference/char_right.png"]
+    },
+    "list": [
+      {"id": "S01", "seconds": 14.5, "source_start": 0.0, "source_range": "00:00.000-00:14.500", "video_ref": "reference/motion_S01.mp4"},
+      {"id": "S02", "seconds": 6.82, "source_start": 14.5, "source_range": "00:14.500-00:21.320", "video_ref": "reference/motion_S02.mp4"}
+    ]
+  },
+  "execution_policy": {
+    "tela_transport": "server",
+    "tela_bin": "",
+    "tela_models": "",
+    "tela_workdir": "",
+    "note": "引导视频与角色图以本机路径交给 tela（非 ASCII 路径由 Runner 暂存到纯 ASCII 工作目录）。tela_bin / tela_models 填 tools/tela_env.py check 的输出（本机路径只存在于任务目录，不进 skill 仓库）。"
+  }
+}

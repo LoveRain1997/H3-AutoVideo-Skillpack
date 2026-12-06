@@ -4,5 +4,5 @@
  "interactive_fallback": true,
  "extra_candidates": [],
  "comfy_input_dir": "",
- "note": "由 run_all.py 服务发现后写回；comfy_input_dir 仅在有音频注入时必填"
+ "note": "由 run_all.py 服务发现后写回；comfy_input_dir 留空 = 用工程目录下的 input（与启动器 --input-directory 一致），显式写必须是运行实例真实读取的 input 目录"
 }

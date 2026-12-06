@@ -4,8 +4,9 @@
 > AI 只写 `task/build-config.json`（schema：`schemas/build-config.schema.json`），然后运行
 > `python task/build.py`，得到 `workflow*.api.json`、`project.json`、`execution-policy.json`、
 > `全部提示词合并.md`，以及 `variants` 声明的试片工程文件。
-> 三份示例各对应一种模式：`examples/build-config.drama.example.json`、`examples/build-config.dance.example.json`、
-> `examples/build-config.motion-transfer.example.json`。
+> 三种模式各有 ComfyUI 与 Tela 两份示例：`examples/build-config.{drama,dance,motion-transfer}.example.json`、
+> `examples/build-config.tela-{dance,drama,motion-transfer}.example.json`。本文件写两种引擎通用的契约；
+> Tela 特有的部分（`engine`、`skillpack://` 模板、映射表、`tela_*` 策略键）另见 `tela-engine.md`。
 
 教训：在此之前每个任务都由 AI 现写一份 `task/build.py`，写对它要靠读 Runner 源码；仓库里没有样例，
 它的职责在六处文档里说法不一。启动脚本早先也是 AI 现写，出过事才改成模板。
@@ -52,6 +53,7 @@
 
 - `features` 缺省与 Runner 一致：`dance` 模式下 `music_sync`、`dance_choreography` 为真；配置里写了布尔值则覆盖。
 - `extra_project_keys`：其余需要原样并入顶层的键（如动作迁移的 `reference_authority`、`identity_mapping`）；与模板已生成的键冲突即失败。
+- `engine`：`comfyui`（缺省，不写进 `project.json`）或 `tela`。它决定模板按哪套规则校验、缺省策略给哪套值（端口 8188 / 8765）；引擎与工作流类型不符即构建失败（Tela 引擎只接单节点 `TelaVideo` / `TelaImage` 模板，ComfyUI 引擎不接它们）。
 - `capabilities` 的取值只能来自工作流事实。模板会检查 `output` 里的画幅、清晰度、帧率是否落在 `capabilities` 声明的范围里。
 
 ## workflows[]
@@ -59,11 +61,11 @@
 | 键 | 作用 |
 |---|---|
 | `file` | 任务目录里的目标文件名 |
-| `source` | 给出则复制到 `file`；不给则要求 `file` 已由 AI 定制并落盘 |
+| `source` | 给出则复制到 `file`；不给则要求 `file` 已由 AI 定制并落盘。写 `skillpack://<仓库相对路径>` 表示直接引用包内文件（如 `skillpack://templates/tela/tela-video-ref2va.json`），配置里因此不带机器路径；解析不到即构建失败 |
 | `aliases` | 内容相同的别名文件，如 `workflow.api.json` |
 | `remove_nodes` | 删除节点。只适合删纯预览、展示节点；删掉后若还有节点连着它，构建失败 |
-| `set_inputs` | `{节点号: {字段: 值}}`，声明式改输入值；字段不存在时会新建并提示（用来建空的参考图槽） |
-| `expect_output` | 落盘输出节点号。给出后校验它是输出节点，且全图落盘输出唯一 |
+| `set_inputs` | `{节点号: {字段: 值}}`，声明式改输入值；字段不存在时会新建并提示（用来建空的参考图槽，或改包内模板的参数） |
+| `expect_output` | 落盘输出节点号。给出后校验它是输出节点（`SaveVideo`、`SaveImage` 等落盘输出类；Tela 模板是 `TelaVideo` / `TelaImage` 节点本身），且全图落盘输出唯一 |
 
 对每份工作流，模板都做引用完整性校验：所有 `[节点号, 槽]` 形式的连线必须指向存在的节点。
 
@@ -130,14 +132,39 @@
 `{"name": "s01_preview", "only": ["S01"]}` 生成 `project_s01_preview.json`，只含这些段，其余配置与主工程相同。
 
 - 运行：双击入口带上参数 `--config project_s01_preview.json`（启动入口会把参数原样传给 Runner），或 `python run_all.py --config project_s01_preview.json`。
-- Runner 没有「从第几段跑到第几段」的参数，也没有起始段一类的交互询问；只跑某段就是靠另存一份工程文件。
+- Runner 有段范围参数（`--segments S01,S05` 或 `--from-seg` / `--to-seg`），但没有起始段一类的交互询问；只跑某段既可以用参数，也可以靠另存一份工程文件。
 - 段的 `video_ref` 依赖变体之外的段产物时，要求那个文件已经存在，否则构建失败并指出依赖的是哪一段。
 - 状态文件 `.run_state.json` 是任务目录级共用的：变体里某段的配置与主工程相同，而主工程已跑完它，Runner 会按已完成跳过。
 
 ## execution_policy
 
-缺省给出 `base_url`、`auto_discovery`、`interactive_fallback`、`extra_candidates`、`comfy_input_dir`、`comfy_output_dir`，
-配置里的键覆盖同名缺省。有音频注入或参考视频时必须给 `comfy_input_dir`，否则 Runner 在提交前报错。
+ComfyUI 引擎下缺省给出 `base_url`、`auto_discovery`、`interactive_fallback`、`extra_candidates`、`comfy_input_dir`、`comfy_output_dir`，
+配置里的键覆盖同名缺省。`comfy_input_dir` 留空 = 用**工程目录下的 `input`**（启动器把它作为 `--input-directory` 传给实例，Runner 也往同一目录拷素材）；显式写了就必须是运行实例真实读取的 input 目录——Runner 启动前探针校验它存在且可写，注入音频/参考视频后还会用 `GET /view?filename=…&type=input` 探测实例是否看得见该文件（该端点按实例自己的 input 目录解析路径，找不到就是 404），看不见就直接报错。`/object_info` 的 options 只是建 schema 时的快照（有缓存），只作参考不作为判据。禁止照抄其他任务的值（2026-12-06 实测教训）。
+
+Tela 引擎下缺省给出 `base_url`（`http://127.0.0.1:8765`）、`interactive_fallback: false`、`tela_transport`（`server`）、
+`tela_bin`、`tela_models`、`tela_workdir`（三个路径键缺省空串，留空则读环境变量 `TELA_BIN` / `TELA_MODELS` 与 `PATH`）。
+`tela_bin`、`tela_models` 按 `python tools/tela_env.py check` 的输出填——**这两个值是本机路径，只存在于任务目录，不进 skill 仓库**。
+另有两个只给启动器读的键：`tela_autostart`（`false` 表示只连接、不代为拉起 `tela serve`）与 `tela_serve_args`（追加给 `tela serve` 的参数）。
+Tela 不经 ComfyUI 的 input 目录，`comfy_input_dir` 不需要。
+
+## runtime：运行层参数（段范围 / 休息 / 关机）
+
+```json
+"runtime": {
+  "segments": {"from": "S03", "to": "S07", "only": []},
+  "rest": {"every": 3, "minutes": 10},
+  "shutdown": {"enabled": false, "delay_s": 60}
+}
+```
+
+- 三块都是运行层参数：**不参与段指纹**，改它们不会让没跑的段重跑；`segments` 只决定本次提交哪几段，不改段上的提示词 / 参考图 / 音频 / 时长。
+- 画幅 / 清晰度 / FPS 与它们相反：**参与段指纹**，变了会**自动重跑**对应段（旧产物备份成 `.prev`），否则合成时会拿到分辨率不统一的片。
+- 生效优先级统一为 **启动参数 > 本块配置 > 包默认值**（包默认：全部段、每 3 段休息 10 分钟、不关机）。
+- `segments.from` / `segments.to` 是段 id（含端点）；`segments.only` 是明确的段 id 列表。构建期会核对段 id 存在与否。
+- `rest.every` = 每 N 段休息一次（0 = 关闭），`rest.minutes` = 每次休息多少分钟。休息只落在段与段之间，不打断已提交的任务；ComfyUI 走 `POST /free` 释放显存，不支持该端点的引擎退化为纯等待。
+- `shutdown.enabled` 缺省 false。只在全部目标段成功 + 合并产物就绪后触发；`--silent` 下不因缺省而触发。
+- 本块只认 `segments` / `rest` / `shutdown` 三个键，写别的键构建期即报错（不新增 Runner 不读的键）。
+- 变体（`variants`）本身就是「只跑这些段」：构建时会把本块的段范围跟着收窄到变体包含的段，不会拿主工程的段 id 去变体里找。
 
 ## 模板在构建期拦住的错误
 
@@ -148,7 +175,13 @@
 - 段时长越界；引用了未定义的资产；参考图、音频、歌词文件不存在
 - 提示词引用的 `<Picture N>` 超过该段的参考图数量
 - 画幅、清晰度、帧率不在工作流支持值内；有音频但工作流不支持音频输入；要求口型但工作流不支持音频生成
+- 声明了画幅 / 清晰度却没接到工作流的分辨率节点（`video_map` 里没有 `aspect_ratio` / `megapixels` / `width` / `height` 映射，而工作流里存在可设分辨率的节点）——改了配置也没效果
+- 清晰度档（`quality_profile`）与显式 `megapixels` 不一致；`custom` 档既没给 `megapixels` 也没给 `width` + `height`
+- `runtime` 里有 Runner 不读的键；`runtime.segments` 引用了不存在的段 id
 - 段上写了 Runner 不读的键；段 id 重复
+- **仅 Tela 引擎**：引擎与模板类型不符；`skillpack://` 解析不到；`set_inputs` 指向模板里不存在的节点；
+  帧数不在 17k+5 网格、宽高不是 32 的倍数；参考图超过模板槽数；续接依赖排在后面的段；
+  首尾帧与参考图 / 引导视频同用；音频模式与输入不符；预量化权重上的 LoRA 没带 `:branch` / `:ref`（完整清单见 `tela-engine.md` 第 9 节）
 
 全部通过并写完文件后，模板调用 `tools/validate_prompts.py`；`drama` 模式再调用
 `tools/validate_drama_plan.py check <计划> --project project.json`。校验器报告违规即构建失败。
@@ -157,6 +190,7 @@
 
 校验器在 skill 仓库里，发现顺序：配置的 `skillpack_root`，环境变量 `H3_SKILLPACK_ROOT`，
 DSH skill 目录下 `h3-autovideo-skillpack/SKILLPACK_ROOT` 标记文件。都找不到就构建失败，不允许跳过校验。
+`workflows[].source` 里的 `skillpack://` 引用按同一顺序找仓库根；找不到同样构建失败，不会退回去用某个磁盘上的同名文件。
 
 ## 实测范围
 
@@ -164,3 +198,5 @@ DSH skill 目录下 `h3-autovideo-skillpack/SKILLPACK_ROOT` 标记文件。都�
   音频注入、按服装属性选参考图、续接段引用上一段产物），两者的 `project.json` 都已用「模板加配置」逐键复现。
 - 动作迁移模式的配置形态来自 `examples/motion-transfer/project.template.json`，有测试覆盖装配逻辑，未经完整实跑。
 - 需要走资产生图的配置（`assets` 非空）只有测试覆盖，未经完整实跑。
+- Tela 引擎：三份 `examples/build-config.tela-*.example.json` 经「模板加配置」落盘、Tela 静态预检、`skillpack://` 引用都有测试覆盖
+  （`tests/test_build_template.py`、`tests/test_runner_tela.py`、`tests/test_launcher_tela.py`）；**未经真机实跑**，模板里的采样配方取自 Tela 官方文档。

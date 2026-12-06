@@ -1,0 +1,362 @@
+# -*- coding: utf-8 -*-
+"""运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅清晰度覆盖）与输入完整性校验的测试。
+
+对应需求 R1 / R2 / R3 / R4 / R5 / R6：
+- 优先级固定为「启动参数 > project.json 的 runtime > 包默认值」，逐键标注来源
+- 段范围只决定提交集合，不改段上的提示词 / 参考图 / 音频 / 时长
+- 段间休息走 POST /free，不支持的引擎退化为纯等待
+- 完成后关机默认关，只在合并产物就绪后触发
+- 映射了输入槽却拿不到值 = 空槽，硬失败并点名；续接依赖断点要指名是哪一段
+- 输入目录探针：目录必须存在且可写
+"""
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys_path = str(REPO / "runner")
+if sys_path not in sys.path:
+    sys.path.insert(0, sys_path)
+import run_all  # noqa: E402
+
+
+def args(**kw):
+    """一份完整的 args 命名空间（默认值 = 全部未给）。"""
+    base = {"segments": None, "from_seg": None, "to_seg": None,
+            "rest_every": None, "rest_minutes": None,
+            "shutdown": False, "no_shutdown": False, "shutdown_delay": None}
+    base.update(kw)
+    return types.SimpleNamespace(**base)
+
+
+GRAPH = {
+    "1": {"class_type": "PrimitiveStringMultiline", "inputs": {"value": "p"}},
+    "2": {"class_type": "PrimitiveFloat", "inputs": {"value": 5.0}},
+    "3": {"class_type": "SaveVideo", "inputs": {"video": ["2", 0], "filename_prefix": "t"}},
+}
+VIDEO_MAP = {"prompt": {"node": "1", "field": "value"},
+             "seconds": {"node": "2", "field": "value"},
+             "video_output": {"node": "3"}}
+
+
+class ResolveRuntime(unittest.TestCase):
+    def test_package_defaults(self):
+        rt, src = run_all.resolve_runtime({}, args())
+        self.assertEqual(rt["rest"], {"every": 3, "minutes": 10})
+        self.assertFalse(rt["shutdown"]["enabled"])
+        self.assertEqual(rt["segments"]["only"], [])
+        self.assertEqual(src["segments"], "package_default")
+        self.assertEqual(src["shutdown"], "package_default")
+
+    def test_config_beats_default(self):
+        cfg = {"runtime": {"segments": {"only": ["S02"]},
+                           "rest": {"every": 5, "minutes": 2},
+                           "shutdown": {"enabled": True, "delay_s": 30}}}
+        rt, src = run_all.resolve_runtime(cfg, args())
+        self.assertEqual(rt["segments"]["only"], ["S02"])
+        self.assertEqual(rt["rest"], {"every": 5, "minutes": 2})
+        self.assertTrue(rt["shutdown"]["enabled"])
+        self.assertEqual(rt["shutdown"]["delay_s"], 30)
+        self.assertEqual(src["segments"], "config")
+        self.assertEqual(src["shutdown"], "config")
+
+    def test_cli_beats_config(self):
+        cfg = {"runtime": {"segments": {"only": ["S02"]},
+                           "rest": {"every": 5, "minutes": 2},
+                           "shutdown": {"enabled": True, "delay_s": 30}}}
+        rt, src = run_all.resolve_runtime(
+            cfg, args(segments="S01,S03", rest_every=1, rest_minutes=9,
+                      no_shutdown=True, shutdown_delay=5))
+        self.assertEqual(rt["segments"]["only"], ["S01", "S03"])
+        self.assertEqual(rt["rest"], {"every": 1, "minutes": 9})
+        self.assertFalse(rt["shutdown"]["enabled"])
+        self.assertEqual(rt["shutdown"]["delay_s"], 5)
+        self.assertEqual(src["segments"], "cli")
+        self.assertEqual(src["rest_every"], "cli")
+        self.assertEqual(src["shutdown"], "cli")
+
+    def test_empty_segments_list_fails(self):
+        with self.assertRaises(RuntimeError):
+            run_all.resolve_runtime({}, args(segments=" , "))
+
+    def test_every_without_minutes_fails(self):
+        with self.assertRaises(RuntimeError):
+            run_all.resolve_runtime({"runtime": {"rest": {"every": 3, "minutes": 0}}}, args())
+
+
+class SelectScenes(unittest.TestCase):
+    SCENES = [{"id": "S01"}, {"id": "S02"}, {"id": "S03"}, {"id": "S04"}]
+
+    def ids(self, spec):
+        return [s["id"] for s in run_all.select_scenes(self.SCENES, spec)]
+
+    def test_default_is_all(self):
+        self.assertEqual(self.ids({"from": None, "to": None, "only": []}),
+                         ["S01", "S02", "S03", "S04"])
+
+    def test_range_inclusive(self):
+        self.assertEqual(self.ids({"from": "S02", "to": "S03", "only": []}), ["S02", "S03"])
+
+    def test_open_ended(self):
+        self.assertEqual(self.ids({"from": "S03", "to": None, "only": []}), ["S03", "S04"])
+        self.assertEqual(self.ids({"from": None, "to": "S02", "only": []}), ["S01", "S02"])
+
+    def test_only_keeps_project_order(self):
+        self.assertEqual(self.ids({"from": None, "to": None, "only": ["S03", "S01"]}),
+                         ["S01", "S03"])
+
+    def test_unknown_segment_fails(self):
+        with self.assertRaises(RuntimeError):
+            self.ids({"from": None, "to": None, "only": ["S09"]})
+        with self.assertRaises(RuntimeError):
+            self.ids({"from": "S09", "to": None, "only": []})
+
+    def test_config_range_drops_unknown_segment(self):
+        # 配置里的段 id 在变体工程里可能不存在：丢掉并记日志，不硬失败
+        sel = run_all.select_scenes(self.SCENES,
+                                    {"from": None, "to": None, "only": ["S01", "S09"]},
+                                    strict=False)
+        self.assertEqual([s["id"] for s in sel], ["S01"])
+
+    def test_reversed_range_fails(self):
+        with self.assertRaises(RuntimeError):
+            self.ids({"from": "S03", "to": "S01", "only": []})
+
+    def test_range_does_not_touch_scene_fields(self):
+        sc = [{"id": "S01", "prompt": "p1", "seconds": 5.0, "ref_files": ["a.png"]},
+              {"id": "S02", "prompt": "p2", "seconds": 6.0}]
+        keep = run_all.select_scenes(sc, {"from": "S02", "to": None, "only": []})
+        self.assertEqual(keep, [sc[1]])          # 段对象原样返回，字段没被改
+
+
+class SlotGuard(unittest.TestCase):
+    def test_empty_slot_fails_and_names_slot(self):
+        with self.assertRaises(RuntimeError) as cm:
+            run_all.check_slots("S01", {"audio_input": {"node": "155", "field": "audio"}},
+                                has_refs=False, has_audio=False, has_video=False)
+        self.assertIn("audio_input", str(cm.exception))
+        self.assertIn("S01", str(cm.exception))
+
+    def test_placeholder_slot_allows_empty(self):
+        run_all.check_slots("S01",
+                            {"image_input": {"node": "137", "field": "ref_image_{i}",
+                                             "placeholder_field": "ref_image_{i}"}},
+                            has_refs=False, has_audio=False, has_video=False)
+
+    def test_filled_slot_passes(self):
+        run_all.check_slots("S01", {"audio_input": {"node": "155", "field": "audio"}},
+                            has_refs=False, has_audio=True, has_video=False)
+
+
+class DependencyChain(unittest.TestCase):
+    def test_dep_segment_id(self):
+        self.assertEqual(run_all.dep_segment_id("segments/S02.mp4"), "S02")
+        self.assertIsNone(run_all.dep_segment_id("reference/motion.mp4"))
+        self.assertIsNone(run_all.dep_segment_id("reference/motion_S01.mp4"))
+
+    def test_chain_break_message_names_segment(self):
+        # Runner 在段产物缺失时用这个 id 点名是哪个段的依赖链断了
+        self.assertEqual(run_all.dep_segment_id("segments/S07.mp4"), "S07")
+
+
+class InputDirProbe(unittest.TestCase):
+    def test_missing_dir(self):
+        ok, why = run_all.probe_input_dir(Path(tempfile.gettempdir()) / "h3-no-such-dir-xyz")
+        self.assertFalse(ok)
+        self.assertIn("不存在", why)
+
+    def test_writable_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            ok, why = run_all.probe_input_dir(Path(d))
+            self.assertTrue(ok, why)
+
+    def test_none_dir(self):
+        ok, why = run_all.probe_input_dir(None)
+        self.assertFalse(ok)
+        self.assertIn("comfy_input_dir", why)
+
+
+class Rest(unittest.TestCase):
+    class FakeClient:
+        def __init__(self):
+            self.calls = 0
+
+        def free_memory(self, unload_models=True):
+            self.calls += 1
+            return True
+
+    def test_comfyui_calls_free(self):
+        c = self.FakeClient()
+        self.assertTrue(run_all.engine_free_memory(c, "comfyui"))
+        self.assertEqual(c.calls, 1)
+
+    def test_tela_degrades_to_wait_only(self):
+        c = self.FakeClient()
+        self.assertFalse(run_all.engine_free_memory(c, "tela"))
+        self.assertEqual(c.calls, 0)          # Tela 不打 /free，只剩纯等待
+
+    def test_take_rest_waits_minutes(self):
+        c = self.FakeClient()
+        run_all.take_rest(c, "comfyui", 0, 1, "S03")     # 0 分钟 = 不真的等
+        self.assertEqual(c.calls, 1)
+
+
+class Shutdown(unittest.TestCase):
+    def test_disabled_by_default(self):
+        rt, _ = run_all.resolve_runtime({}, args())
+        self.assertFalse(rt["shutdown"]["enabled"])
+
+    def test_silent_still_needs_explicit_enable(self):
+        # 缺省关 → 静默模式下也不会触发；只有显式开启才为真
+        rt, src = run_all.resolve_runtime({}, args())
+        self.assertFalse(rt["shutdown"]["enabled"])
+        self.assertEqual(src["shutdown"], "package_default")
+
+
+class ResolutionChange(unittest.TestCase):
+    """R1：画幅 / 清晰度 / FPS 变了，这一段必须重跑（旧产物分辨率不一致）。"""
+
+    def setUp(self):
+        self.saved = run_all.cfg_defaults
+        self.addCleanup(setattr, run_all, "cfg_defaults", self.saved)
+
+    def test_signature_tracks_resolution_fields(self):
+        run_all.cfg_defaults = {"aspect_ratio": "9:16", "megapixels": 0.8,
+                                "width": None, "height": None, "fps": 24}
+        sig = run_all.res_signature()
+        self.assertEqual(sig["aspect_ratio"], "9:16")
+        self.assertEqual(sig["megapixels"], 0.8)
+        self.assertEqual(sig["fps"], 24)
+
+    def test_unchanged_signature_is_not_a_change(self):
+        run_all.cfg_defaults = {"aspect_ratio": "9:16", "megapixels": 0.8, "fps": 24}
+        entry = {"res_sig": run_all.res_signature()}
+        self.assertFalse(run_all.res_changed(entry))
+
+    def test_changed_megapixels_is_a_change(self):
+        run_all.cfg_defaults = {"aspect_ratio": "9:16", "megapixels": 0.8, "fps": 24}
+        entry = {"res_sig": {"aspect_ratio": "9:16", "megapixels": 0.3, "fps": 24}}
+        self.assertTrue(run_all.res_changed(entry))
+
+    def test_legacy_entry_without_signature_is_not_a_change(self):
+        run_all.cfg_defaults = {"aspect_ratio": "9:16", "megapixels": 0.8, "fps": 24}
+        self.assertFalse(run_all.res_changed({"status": "completed"}))
+        self.assertFalse(run_all.res_changed(None))
+
+    def test_backup_product_moves_old_output_aside(self):
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d) / "S01.mp4"
+            t.write_bytes(b"x" * 600)
+            bak = run_all.backup_product(t)
+            self.assertIsNotNone(bak)
+            self.assertEqual(bak.name, "S01.prev.mp4")
+            self.assertFalse(t.exists())
+            self.assertTrue(bak.is_file())
+
+    def test_backup_product_without_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(run_all.backup_product(Path(d) / "nope.mp4"))
+
+
+@unittest.skipIf(not shutil.which("ffmpeg"), "ffmpeg 不可用")
+class MixedResolutionConcat(unittest.TestCase):
+    """分段分辨率不一致不能合成（R1 的兜底：旧产物还在时别混拼出坏片）。"""
+
+    def clip(self, path: Path, size: str) -> Path:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+                            "-i", f"testsrc=duration=1:size={size}:rate=24",
+                            "-pix_fmt", "yuv420p", str(path)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return path
+
+    def test_same_resolution_concats(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            a = self.clip(tmp / "a.mp4", "128x128")
+            b = self.clip(tmp / "b.mp4", "128x128")
+            merged = tmp / "merged.mp4"
+            self.assertTrue(run_all.make_concat([a, b], merged))
+            self.assertTrue(merged.is_file())
+
+    def test_mixed_resolution_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            a = self.clip(tmp / "a.mp4", "128x128")
+            b = self.clip(tmp / "b.mp4", "256x256")
+            with self.assertRaises(RuntimeError) as cm:
+                run_all.make_concat([a, b], tmp / "merged.mp4")
+            self.assertIn("分辨率不一致", str(cm.exception))
+
+
+class CliSegmentRange(unittest.TestCase):
+    """端到端：--check 时段范围只筛提交集合，且不连服务。"""
+
+    def write_task(self, task: Path):
+        shutil.copy2(REPO / "runner" / "run_all.py", task / "run_all.py")
+        (task / "workflow.api.json").write_text(
+            json.dumps(GRAPH, ensure_ascii=False), encoding="utf-8")
+        proj = {"mode": "dance",
+                "video_workflow": "workflow.api.json",
+                "video_map": VIDEO_MAP,
+                "defaults": {"seed": 336, "fps": 24},
+                "scenes": [{"id": "S01", "prompt": "p1", "seconds": 5.0},
+                           {"id": "S02", "prompt": "p2", "seconds": 6.0},
+                           {"id": "S03", "prompt": "p3", "seconds": 7.0}]}
+        (task / "project.json").write_text(
+            json.dumps(proj, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    def run_check(self, task, *extra):
+        env = dict(__import__("os").environ, H3AV_BOOTSTRAP_DONE="1",
+                   PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        return subprocess.run([sys.executable, "-X", "utf8", "-B", "run_all.py", "--check", *extra],
+                              cwd=str(task), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=env)
+
+    def test_segment_range_narrows_submission_set(self):
+        with tempfile.TemporaryDirectory() as d:
+            task = Path(d)
+            self.write_task(task)
+            r = self.run_check(task, "--segments", "S02")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("本次只提交 1/3 段", r.stdout)
+            self.assertIn("S02", r.stdout)
+
+    def test_from_to_range(self):
+        with tempfile.TemporaryDirectory() as d:
+            task = Path(d)
+            self.write_task(task)
+            r = self.run_check(task, "--from-seg", "S02", "--to-seg", "S03")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("本次只提交 2/3 段", r.stdout)
+
+    def test_unknown_segment_is_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            task = Path(d)
+            self.write_task(task)
+            r = self.run_check(task, "--segments", "S99")
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("不存在的段", r.stdout + r.stderr)
+
+    def test_runtime_block_is_reported_with_sources(self):
+        with tempfile.TemporaryDirectory() as d:
+            task = Path(d)
+            self.write_task(task)
+            proj = json.loads((task / "project.json").read_text(encoding="utf-8"))
+            proj["runtime"] = {"segments": {"only": ["S03"]}, "rest": {"every": 7, "minutes": 4}}
+            (task / "project.json").write_text(
+                json.dumps(proj, ensure_ascii=False, indent=1), encoding="utf-8")
+            r = self.run_check(task)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("运行层参数", r.stdout)
+            self.assertIn('"every": 7', r.stdout)
+            self.assertIn('"segments": "config"', r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

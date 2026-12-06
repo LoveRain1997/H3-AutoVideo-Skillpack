@@ -1,0 +1,155 @@
+{
+  "_note": "Tela 权重清单：每个精度方案需要哪些文件、放在模型目录的哪个子目录、官方下载仓库与仓库内路径、体积。唯一事实来源是 Tela 官方文档（sfumato-ai/tela 的 README.md、docs/cli.md、skills/tela/SKILL.md）。tools/tela_env.py 按它核对，不下载任何东西。approx_gb 为 null 表示官方文档没有给出体积。文件名和仓库内路径随 Tela 版本变化时改这里，不改脚本。",
+  "schema": "tela-profiles/v1",
+  "source": "sfumato-ai/tela（以 docs/cli.md 的 Model Directory & Weights 一节为准）",
+  "model_dirs": {
+    "diffusion_models": "DiT 主干权重",
+    "text_encoders": "文本/图像编码器",
+    "vae": "视频与音频 VAE",
+    "loras": "LoRA"
+  },
+  "model_dir_order": [
+    "--models <dir>",
+    "$TELA_MODELS",
+    "~/.tela/models",
+    "~/ComfyUI/models"
+  ],
+  "base_stack": [
+    {
+      "id": "text_encoder",
+      "dir": "text_encoders",
+      "file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path_in_repo": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "approx_gb": null,
+      "required": true
+    },
+    {
+      "id": "video_vae",
+      "dir": "vae",
+      "file": "minimax_h3_video_vae_int8_convrot.safetensors",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path_in_repo": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "approx_gb": null,
+      "required": true,
+      "note": "INT8 convrot 版已含完整编码器；minimax_h3_video_vae_fp16 是可选的编码器覆盖，不必再下"
+    },
+    {
+      "id": "audio_vae",
+      "dir": "vae",
+      "file": "minimax_h3_audio_vae_fp32.safetensors",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path_in_repo": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "approx_gb": null,
+      "required": true,
+      "note": "舞蹈/对白出声必须有"
+    }
+  ],
+  "optional": [
+    {
+      "id": "image_vae_ostris",
+      "dir": "vae",
+      "file": "ostris_h3_image_vae_fp16.safetensors",
+      "repo": "ostris/ostris_h3_image_vae",
+      "path_in_repo": "ostris_h3_image_vae_fp16.safetensors",
+      "approx_gb": 1.11,
+      "note": "静态图首选的 2D VAE；没有则回退到官方版，再回退到 3D 视频 VAE"
+    },
+    {
+      "id": "image_vae_official",
+      "dir": "vae",
+      "file": "minimax_h3_image_vae_fp16.safetensors",
+      "repo": "Comfy-Org/MiniMax-H3-Image",
+      "path_in_repo": "vae/minimax_h3_image_vae_fp16.safetensors",
+      "approx_gb": 1.11,
+      "note": "静态图 VAE 的官方回退"
+    }
+  ],
+  "loras": {
+    "pika_ref2va": {
+      "file": "pika_h3_flex_ref2va_v1_bf16.safetensors",
+      "repo": "Pika-Labs/Pika-H3-Flex",
+      "path_in_repo": null,
+      "approx_gb": null,
+      "note": "Ref2VA 6 步 lcm 的蒸馏 LoRA；预量化权重上必须用 :branch。仓库内路径以仓库页面为准"
+    },
+    "lightx2v_fl2va_8step": {
+      "file": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path_in_repo": "loras/minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+      "approx_gb": null,
+      "note": "FL2VA 8 步 turbo；预量化权重上必须用 :branch"
+    }
+  },
+  "profiles": {
+    "nvfp4": {
+      "label": "NVFP4（Blackwell 专用：sm_120 / sm_121，即 RTX 50 系与 RTX PRO 6000）",
+      "requires_cc": [120, 121],
+      "quant": "dit=nvfp4a8,vae-video-dec=int8",
+      "quant_note": "dit=nvfp4 最快；dit=nvfp4a8 同一份权重、同显存，官方实测保真度更高",
+      "lora_mode": "branch",
+      "checkpoints": {
+        "ref2va": {
+          "file": "minimax-h3-ref2va-nvfp4.safetensors",
+          "repo": "sfumato-ai/MiniMax-H3-NVFP4",
+          "path_in_repo": "dit/minimax-h3-ref2va-nvfp4.safetensors",
+          "approx_gb": 12.83,
+          "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图"
+        },
+        "fl2va": {
+          "file": "minimax-h3-fl2va-nvfp4.safetensors",
+          "repo": "sfumato-ai/MiniMax-H3-NVFP4",
+          "path_in_repo": "dit/minimax-h3-fl2va-nvfp4.safetensors",
+          "approx_gb": 12.83,
+          "covers": "T2V、首尾帧、语音"
+        },
+        "image": {
+          "file": "minimax-h3-image-nvfp4.safetensors",
+          "repo": "sfumato-ai/MiniMax-H3-NVFP4",
+          "path_in_repo": "dit/minimax-h3-image-nvfp4.safetensors",
+          "approx_gb": 12.84,
+          "covers": "原生 16.82 MP 静态图"
+        }
+      }
+    },
+    "int4": {
+      "label": "INT4 / W4A8（通用：sm_86 / sm_89 / sm_120 / sm_121）",
+      "requires_cc": null,
+      "quant": "dit=w4a8,vae-video-dec=int8",
+      "quant_note": "没有 RTX 50 系时用这一套",
+      "lora_mode": "branch",
+      "checkpoints": {
+        "ref2va": {
+          "file": "minimax-h3-ref2va-int4.safetensors",
+          "repo": "sfumato-ai/MiniMax-H3-INT4",
+          "path_in_repo": "dit/minimax-h3-ref2va-int4.safetensors",
+          "approx_gb": 11.77,
+          "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图"
+        },
+        "fl2va": {
+          "file": "minimax-h3-fl2va-int4.safetensors",
+          "repo": "sfumato-ai/MiniMax-H3-INT4",
+          "path_in_repo": "dit/minimax-h3-fl2va-int4.safetensors",
+          "approx_gb": 11.78,
+          "covers": "T2V、首尾帧、语音"
+        },
+        "image": {
+          "file": "minimax-h3-image-int4.safetensors",
+          "repo": "sfumato-ai/MiniMax-H3-INT4",
+          "path_in_repo": "dit/minimax-h3-image-int4.safetensors",
+          "approx_gb": 11.79,
+          "covers": "原生 16.82 MP 静态图"
+        }
+      }
+    }
+  },
+  "templates": {
+    "tela-video-ref2va.json": {"checkpoint": "ref2va", "loras": ["pika_ref2va"]},
+    "tela-video-fl2va.json": {"checkpoint": "fl2va", "loras": ["lightx2v_fl2va_8step"]},
+    "tela-image.json": {"checkpoint": "ref2va", "loras": ["pika_ref2va"]}
+  },
+  "download": {
+    "command": "huggingface-cli download <repo> <path_in_repo> --local-dir <dir>",
+    "note": "官方命令。DiT 权重在仓库里的目录是 dit/，要放进模型目录的 diffusion_models/（官方做法是先下到临时目录再移动）；其余文件按 path_in_repo 的相对路径直接落到模型目录。网络不通时由 AI 按用户环境换镜像端点，下载前必须经用户确认。"
+  }
+}

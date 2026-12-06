@@ -1,0 +1,82 @@
+{
+  "_note": "短剧示例 · Tela 引擎。段规则、素材与 build-config.drama.example.json 相同：单模板、参考图现成、不走资产生图，对白与口型由模型生成的音轨承担（模板 audio=generate）。工作流是包内 Tela 单节点模板（skillpack:// 直接引用，改参数用 set_inputs，节点号固定是 1）。配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。换任务时改 video_map、capabilities 的取值和 scenes.defaults 的参考图；execution_policy 的 tela_bin、tela_models 按 tools/tela_env.py check 的输出填写。",
+  "schema": "build-config/v1",
+  "mode": "drama",
+  "engine": "tela",
+  "timeout_s": 3600,
+  "poll_s": 2,
+  "server": "http://127.0.0.1:8765",
+  "workflows": [
+    {
+      "file": "workflow_first.api.json",
+      "source": "skillpack://templates/tela/tela-video-ref2va.json",
+      "aliases": ["workflow.api.json"],
+      "expect_output": "1"
+    }
+  ],
+  "image_workflow": "",
+  "video_workflow": "workflow_first.api.json",
+  "image_map": {},
+  "video_map": {
+    "prompt": {"node": "1", "field": "prompt"},
+    "seed": {"node": "1", "field": "seed"},
+    "seconds": {"node": "1", "field": "frames", "source": "seconds", "transform": "seconds_to_frames_17k5"},
+    "width": {"node": "1", "field": "width"},
+    "height": {"node": "1", "field": "height"},
+    "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
+    "video_output": {"node": "1"}
+  },
+  "defaults": {"seed": 336, "fps": 24},
+  "output": {
+    "profile": "portrait",
+    "aspect_ratio": "9:16",
+    "megapixels": 0.8,
+    "fps": 24,
+    "align": 32,
+    "quality_profile": "standard",
+    "sources": {
+      "aspect_ratio": "user",
+      "megapixels": "workflow_default",
+      "fps": "workflow_fixed",
+      "align": "package_default"
+    }
+  },
+  "features": {"music_sync": false, "dance_choreography": false, "dialogue_lipsync": true},
+  "user_options": {
+    "release_profile": "portrait",
+    "quality_profile": "standard",
+    "adaptation_fidelity": "fast",
+    "dialogue_policy": "generated_by_model",
+    "lipsync_policy": "all_on_camera_speech",
+    "reference_roles": [
+      {"file": "reference/picture_1.jpg", "role": "identity_costume", "label": "<Picture 1>", "subject": "<Subject 1>"}
+    ],
+    "confirmed": false
+  },
+  "capabilities": {
+    "image_slots": 8,
+    "audio_input": "supported",
+    "aspect_ratio": {"status": "adjustable", "values": ["9:16"]},
+    "megapixels": {"status": "adjustable", "values": [0.8]},
+    "fps": {"status": "fixed", "values": [24]},
+    "duration": {"status": "adjustable", "max_seconds": 15},
+    "subtitles": "unsupported",
+    "dialogue_audio": "supported"
+  },
+  "assets": [],
+  "scenes": {
+    "from": "director_plan",
+    "file": "task/director_plan.json",
+    "defaults": {"ref_files": ["reference/picture_1.jpg"]}
+  },
+  "variants": [
+    {"name": "s01_preview", "only": ["S01"]}
+  ],
+  "execution_policy": {
+    "tela_transport": "server",
+    "tela_bin": "",
+    "tela_models": "",
+    "tela_workdir": "",
+    "note": "本任务没有外部音频和参考视频，输入直接以本机路径交给 tela。tela_bin / tela_models 填 tools/tela_env.py check 的输出（本机路径只存在于任务目录，不进 skill 仓库）。"
+  }
+}
