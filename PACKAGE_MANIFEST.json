@@ -662,8 +662,8 @@
     },
     {
       "path": "schemas/reference-map.schema.json",
-      "bytes": 4943,
-      "sha256": "af2e13a43a79bc456e5f2e9b9da7813b8920b22c8cc42f158b21ffd8fc5fcc67"
+      "bytes": 5021,
+      "sha256": "44f0a2d34860b4d888674ff61ce3ef874118e7902d0671a35ce55d0f6256fa05"
     },
     {
       "path": "schemas/segment-plan.schema.json",
@@ -1052,8 +1052,8 @@
     },
     {
       "path": "tests/test_mechanism_contracts.py",
-      "bytes": 4112,
-      "sha256": "04d345b645877c2bbe107bcd72170364353101dbc7c7c0c6578cf6df7ad9cec9"
+      "bytes": 6102,
+      "sha256": "c07c782994ec7f5cfbfa9dae337d1609abb381c3fc439ee98de40daced47e3fa"
     },
     {
       "path": "tests/test_motion_transfer_contract.py",

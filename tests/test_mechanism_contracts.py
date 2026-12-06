@@ -21,9 +21,51 @@ class TestAssetRoleContract(unittest.TestCase):
         self.assertIn("assets", d["required"])
         a = d["properties"]["assets"]
         self.assertEqual(a["type"], "array")
+        self.assertEqual(a.get("minItems"), 1)
         fields = a["items"]["required"]
         for f in ("label", "source", "controls", "preserve", "forbid", "scope"):
             self.assertIn(f, fields)
+
+    def test_empty_assets_array_fails_minimal_schema_check(self):
+        """A reference-map with empty assets must fail, enforced by real validation."""
+        schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+        assets_rule = schema["properties"]["assets"]
+        example = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+
+        def check(doc):
+            # Minimal but real validation of the root + assets contract
+            # (stdlib only, mirrors the schema rules this repo relies on).
+            errors = []
+            for key in schema["required"]:
+                if key not in doc:
+                    errors.append("missing:" + key)
+            arr = doc.get("assets")
+            if arr is not None:
+                if not isinstance(arr, list):
+                    errors.append("assets:type")
+                elif len(arr) < assets_rule.get("minItems", 0):
+                    errors.append("assets:minItems")
+                else:
+                    req = assets_rule["items"]["required"]
+                    for i, item in enumerate(arr):
+                        if not isinstance(item, dict):
+                            errors.append(f"assets[{i}]:type")
+                            continue
+                        for key in req:
+                            if key not in item:
+                                errors.append(f"assets[{i}]:missing:{key}")
+            return errors
+
+        self.assertEqual(check(example), [])
+        empty = dict(example)
+        empty["assets"] = []
+        self.assertIn("assets:minItems", check(empty))
+        no_assets = {k: v for k, v in example.items() if k != "assets"}
+        self.assertIn("missing:assets", check(no_assets))
+        missing_field = dict(example)
+        missing_field["assets"] = [dict(example["assets"][0])]
+        missing_field["assets"][0].pop("forbid")
+        self.assertTrue(any("missing:forbid" in e for e in check(missing_field)))
 
     def test_example_has_assets_with_all_six_fields(self):
         d = json.loads(EXAMPLE.read_text(encoding="utf-8"))

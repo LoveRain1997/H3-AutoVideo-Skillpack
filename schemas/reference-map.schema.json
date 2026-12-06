@@ -131,8 +131,9 @@
       }
     },
     "assets": {
-      "type": "array",
-      "description": "素材职责表：每张素材一行，来源/控制对象/必须保留/禁止继承/生效范围",
+    "type": "array",
+    "minItems": 1,
+    "description": "素材职责表：每张素材一行，来源/控制对象/必须保留/禁止继承/生效范围；不允许空数组，无素材时不应建立 reference-map",
       "items": {
         "type": "object",
         "additionalProperties": false,
