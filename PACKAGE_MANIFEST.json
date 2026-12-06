@@ -3,7 +3,7 @@
   "version": "Rev0.4-p0.13",
   "created": "2026-12-05 00:57:08",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
-  "file_count": 269,
+  "file_count": 271,
   "files": [
     {
       "path": ".gitignore",
@@ -698,6 +698,10 @@
       "bytes": 16407
     },
     {
+      "path": "tests/test_e2e_flow.py",
+      "bytes": 3357
+    },
+    {
       "path": "tests/test_galgame_assets.py",
       "bytes": 3225
     },
@@ -764,6 +768,10 @@
     {
       "path": "tools/build_drama_rule_index.py",
       "bytes": 8310
+    },
+    {
+      "path": "tools/e2e_flow.py",
+      "bytes": 13708
     },
     {
       "path": "tools/enable_continue_chain.py",
