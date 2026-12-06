@@ -30,12 +30,14 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import re
 import shutil
 import sys
 import time
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -172,6 +174,13 @@ def main() -> int:
         name = upload_image(a.base, img)
         if mode_img2img:
             wire_reference(graph, i, name)
+    for n in graph.values():
+        # UI 底稿的 filename_prefix 带 %date:...% 模板，只在网页端展开；API 提交时按当前
+        # 时间展开并追加种子，否则每次运行覆盖同一输出文件，history 各段指向同一张图
+        if n.get("class_type") == "SaveImage":
+            fp = n["inputs"].get("filename_prefix", "qw21")
+            fp = re.sub(r"%date:[^%]*%", datetime.now().strftime("%Y%m%d%H%M%S"), fp)
+            n["inputs"]["filename_prefix"] = f"{fp}_s{a.seed}"
 
     pid = post(a.base + "/prompt", {"prompt": graph, "client_id": "gen-image"})["prompt_id"]
     print(f"submitted {pid} (mode={'img2img' if mode_img2img else 'txt2img'}, refs={len(imgs)})")
