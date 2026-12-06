@@ -99,6 +99,14 @@ class ExamplePlanTests(unittest.TestCase):
 
     def test_non_drama_project_is_not_gated(self):
         with tempfile.TemporaryDirectory() as tmp:
+            task_dir = Path(tmp) / "task"
+            task_dir.mkdir(parents=True)
+            (task_dir / "choreography.json").write_text(
+                json.dumps({"synthetic_fixture": True, "chains": [
+                    {"id": "qa-chain", "ten_elements": {"source": "synthetic",
+                     "entry": "synthetic", "peak": "synthetic", "recovery": "synthetic",
+                     "exit": "synthetic"}}],
+                    "used_chains": ["qa-chain"]}), encoding="utf-8")
             p = Path(tmp) / "project.json"
             p.write_text(json.dumps({
                 "mode": "dance",

@@ -272,8 +272,11 @@ class BuildTemplateTests(unittest.TestCase):
         self.task.write("reference/single.png", "x")
         self.task.json("workflow_cont.api.json", SOURCE_GRAPH)
         for n, c in enumerate(cuts, 1):       # a segment with audio must bind <Audio 1> in its body
+            entry = ("VISUAL RE-ANCHOR: entry state carried over from the previous segment's "
+                     "final frame.\n" if n > 1 else "")
             self.task.write(f"prompts/seg{n:02d}.md",
                             PROMPT.format(sid=c["id"], pics="<Picture 1>")
+                            + entry
                             + "<Audio 1> plays once as the complete soundtrack.\n")
         caps = json.loads(json.dumps(CAPS))
         caps["audio_input"] = "supported"
@@ -301,6 +304,11 @@ class BuildTemplateTests(unittest.TestCase):
                 ],
             },
         })
+        self.task.json("task/choreography.json", {"synthetic_fixture": True, "chains": [
+            {"id": "qa-chain", "ten_elements": {"source": "synthetic", "entry": "synthetic",
+                                                "peak": "synthetic", "recovery": "synthetic",
+                                                "exit": "synthetic"}}],
+            "used_chains": ["qa-chain"]})
         self.configure()
         code, out = self.task.build()
         self.assertEqual(code, 0, out)
@@ -332,6 +340,11 @@ class BuildTemplateTests(unittest.TestCase):
         self.cfg["mode"] = "dance"
         self.cfg["scenes"] = {"from": "cuts_manifest", "id_format": "seg{:02d}",
                               "defaults": {"ref_files": ["reference/pic.png"]}}
+        self.task.json("task/choreography.json", {"synthetic_fixture": True, "chains": [
+            {"id": "qa-chain", "ten_elements": {"source": "synthetic", "entry": "synthetic",
+                                                "peak": "synthetic", "recovery": "synthetic",
+                                                "exit": "synthetic"}}],
+            "used_chains": ["qa-chain"]})
         self.configure()
         code, out = self.task.build()
         self.assertEqual(code, 0, out)
