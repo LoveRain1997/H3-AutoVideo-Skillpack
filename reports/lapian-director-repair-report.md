@@ -7,11 +7,11 @@
 ## 一、完成项（对应 §12 验收清单）
 
 ### 知识层
-- ✅ 四份原始拉片材料 MD5 逐字节不变：`01` 4b353b02…、`03` 320f54d2…、`193` 88cb3171…、`198` 912dd8ab…
+- ✅ 三份保留的拉片研究原文 MD5 逐字节不变：`01` 4b353b02…、`193` 88cb3171…、`198` 912dd8ab…
 - ✅ 三类索引可分别检索：`rule-index.json`（594 条，既有）、`case-index.json`（44 条，193/198 章节）、`blueprint-index.json`（57 条，总纲蓝图）
 - ✅ 每个索引条目带 `source_file` + 行号定位；`tools/build_drama_knowledge_index.py --check` 可检测原文漂移
-- ✅ 明确区分随包资料（总纲/指南/193/198）与未随包材料（迁移规范写明"不得声称已读"）
-- ✅ `03_H3风格复刻指南.md` 在 README 标注为历史 H3 翻译材料；新增 `lapian-adaptation-rules.md` 为当前有效迁移层
+- ✅ 明确区分随包三份资料（总纲/193/198）与未随包材料（迁移规范写明"不得声称已读"）
+- ✅ `lapian-adaptation-rules.md` 是唯一有效迁移层；旧 H3 翻译指南已从主线删除，不再作为执行或研究依赖
 
 ### 导演决策层
 - ✅ `skills/drama-director/SKILL.md` 由 SD1–SD6 重写为 D0–D6，执行顺序：事实权责 → 剧作人物 → 场景节拍 → 表演 → 知识辅助视听 → 连续性/H3 → 独立审核
@@ -46,4 +46,4 @@
 
 修改：`skills/drama-director/SKILL.md`、`references/decision-cards.md`、`skills/h3-multimodal-prompt/SKILL.md` §9、`references/drama-scorecard.md`、`AGENT_START_HERE.md`、`tools/validate_drama_plan.py`、`README.md`、`PACKAGE_MANIFEST.json`。
 
-原始四份拉片研究文件：**未修改**。
+原始三份拉片研究文件：**未修改**。旧 H3 翻译指南已删除，并从 README、Agent 入口、Skill、迁移规范、知识源索引、测试与包清单中清除依赖。

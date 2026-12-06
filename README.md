@@ -364,7 +364,7 @@ python galgame_launcher.py --project galgame.json --no-prefetch
 - **ComfyUI 安装检测工具**：`tools/setup_comfyui.py` 可先生成缺失项计划，再由用户确认后安装插件与模型；安装前必须先 review 计划，不会默认静默下载。
 - **Tela 环境探针**：`tools/tela_env.py check` 只读地找到 `tela`、读 `tela doctor` 报告、按 `templates/tela/profiles.json` 核对权重并列出缺失项与官方下载命令；它不下载、不安装，下载由用户确认后按 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) 进行。
 - **工作流分析与转换工具**：`tools/analyze_workflow.py` 和 `tools/workflow-tools/` 用于检查 / 转换工作流结构；实际映射仍需按本次工作流验证。
-- **拉片知识检索**：`tools/search_drama_knowledge.py rules|cases|blueprints|show|check` 分别检索规则、案例、场景蓝图并回到原文行号。随包研究库中的 `03_H3风格复刻指南.md` 是**历史 H3 翻译材料，不是当前执行规范**；当前短剧执行以 `skills/drama-director/references/lapian-adaptation-rules.md` 与 `h3-multimodal-prompt/SKILL.md` 为准。原始研究文件逐字节保留，不修改。
+- **拉片知识检索**：`tools/search_drama_knowledge.py rules|cases|blueprints|show|check` 分别检索规则、案例、场景蓝图并回到原文行号。随包只保留当前规则与案例索引实际使用的三份研究原文；短剧技法迁移统一遵循 `skills/drama-director/references/lapian-adaptation-rules.md`，H3 字段与提示词契约以 `skills/h3-multimodal-prompt/SKILL.md` 为准。
 
 ---
 

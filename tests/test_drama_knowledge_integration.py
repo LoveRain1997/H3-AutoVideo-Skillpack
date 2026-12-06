@@ -18,7 +18,6 @@ from tests.fixtures.drama_director.fixtures import FIXTURES  # noqa: E402
 
 ORIGINALS = {
  "01_拍摄技巧总纲.md": "4b353b02ccc91b7aaa2836467da99e70",
- "03_H3风格复刻指南.md": "320f54d25ca4f4ac8125bbebede900b1",
  "视频分析报告/193韩立陆元镇深意_拉片分析.md": "88cb31717272252235fab989d8d5f723",
  "视频分析报告/198文戏为什么耐看_拉片分析.md": "912dd8abebccf7e4c21b4cb34ccacc79",
 }
@@ -36,10 +35,23 @@ class TestOriginalIntegrity(unittest.TestCase):
         for rel, digest in ORIGINALS.items():
             self.assertEqual(hashlib.md5((SRC / rel).read_bytes()).hexdigest(), digest, rel)
 
-    def test_historical_guide_marked_in_readme(self):
-        t = (REPO / "README.md").read_text(encoding="utf-8")
-        self.assertIn("历史 H3 翻译材料", t)
-        self.assertIn("lapian-adaptation-rules.md", t)
+    def test_obsolete_h3_guide_is_removed(self):
+        guide = SRC / "03_H3风格复刻指南.md"
+        self.assertFalse(guide.exists(), "obsolete H3 guide must not ship")
+
+        manifest = json.loads((REPO / "PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
+        paths = {entry["path"] for entry in manifest["files"]}
+        self.assertNotIn("references/source-library/lapian-research/03_H3风格复刻指南.md", paths)
+
+        active_docs = (
+            REPO / "README.md",
+            REPO / "AGENT_START_HERE.md",
+            REPO / "skills/drama-director/SKILL.md",
+            REPO / "skills/drama-director/references/lapian-adaptation-rules.md",
+            REPO / "references/KNOWLEDGE_SOURCE_INDEX.md",
+        )
+        for path in active_docs:
+            self.assertNotIn("03_H3风格复刻指南.md", path.read_text(encoding="utf-8"), str(path))
 
 
 class TestIndexes(unittest.TestCase):

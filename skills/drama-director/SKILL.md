@@ -87,7 +87,7 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 6. 把技法翻译成当下场景的**可见动作**，只把执行结果写入 Shot 与 H3 正文；`DR-*`、卡片名、报告编号、研究解释**不进 H3**。
 7. 记录来源、精确定位、候选、选择理由、改编方式、风险、落在哪个 Beat/Shot、审阅状态 → `knowledge_decisions[]`。
 
-**迁移层**：`references/lapian-adaptation-rules.md` 是当前有效规范，优先于历史 `03_H3风格复刻指南.md`（那只是历史 H3 翻译材料，L3 证据）。原始研究文件逐字节保留。完整口径见该文件的因果迁移表与"不允许的全局默认"。
+**迁移层**：`references/lapian-adaptation-rules.md` 是拉片知识进入当前短剧执行的唯一迁移规范；H3 字段结构与正文契约以 `skills/h3-multimodal-prompt/SKILL.md` 为准。研究案例和蓝图只提供可比较的证据，不直接作为通用镜头模板。完整口径见迁移规范的因果表与"不允许的全局默认"。
 
 **导演语法**（四种，选一种并写下被否方案及原因 → `scenes[].grammar`）：A 一镜到底 / B 静与爆（HARD LOCK↔INSTANT BURST）/ C 快剪 / 对话戏。快剪不是低级、慢镜不是高级；切长是观察值不是通用标准。
 
