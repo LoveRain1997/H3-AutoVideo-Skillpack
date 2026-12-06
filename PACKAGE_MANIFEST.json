@@ -32,13 +32,13 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 21891,
-      "sha256": "abb3ef25008b096c9b105be31b4f495fdca63d510e2f7cf06129cffd542fa4e9"
+      "bytes": 22071,
+      "sha256": "64ee21ffbd6ec851b87ce51da966f046dca98ff05c25fd3c6d715d98ed209da8"
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 15968,
-      "sha256": "45ebdae8e39827989c9a6b3f6f6409d0ae2616f6aacabd642a14790643a7acfd"
+      "bytes": 16034,
+      "sha256": "01364d69046da2117b87ed8d6485fb291b2c8ddc9116001d714f9d29196f56e3"
     },
     {
       "path": "GALGAME_MODE.md",
@@ -57,7 +57,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 57778,
+      "bytes": 57949,
       "sha256": "self-referential"
     },
     {
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 27700,
-      "sha256": "b75f51d5705c764229c05905bb42ff40729d3c7f9a12d4430466de1483122ab2"
+      "bytes": 27811,
+      "sha256": "f3d4c0a1bfad26663dfc41b8a6fea1d0b5d59f0c40b4b47d9247d8e6d3aeaf86"
     },
     {
       "path": "REV0.2_AGENT_GUIDANCE_PATCH.md",
@@ -92,8 +92,8 @@
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 24021,
-      "sha256": "cf3ca09ac14646d794169433f712886748083a5b7576b0a04d4f263ed1ec9749"
+      "bytes": 24053,
+      "sha256": "7c8bb9e917ebb42fbe0f421fc698a534668880bea8820a702a081cf98974e0a7"
     },
     {
       "path": "TROUBLESHOOTING.md",
@@ -102,8 +102,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 25581,
-      "sha256": "ec8cc6ca68e5030d2c70806f7d9ee8b64342512b965ca54168f50bffbe672fef"
+      "bytes": 25674,
+      "sha256": "2a1a2e2ca6ff6670e5f07c8db6d89a2ef015bc1f2c274dade6ec4255554fa019"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -607,8 +607,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 147902,
-      "sha256": "fbb29818622c72c105cda5fd26209133cb934acef1d02ba35cb4dedad14cb95e"
+      "bytes": 149067,
+      "sha256": "795316470f59253f5917913efe7ed1105311dd80cef9b8b5f75d2b00b7872560"
     },
     {
       "path": "schemas/build-config.schema.json",
@@ -1092,13 +1092,13 @@
     },
     {
       "path": "tests/test_runner_runtime.py",
-      "bytes": 16986,
-      "sha256": "70ed38cf5fefd7b2985977b76d98ddad2df95a75e4afcde64c968a10a126b911"
+      "bytes": 19566,
+      "sha256": "0b3c123208bb3196cec90d1a8a3bdbcb79368e0478778372606292aad6a8a364"
     },
     {
       "path": "tests/test_runner_tela.py",
-      "bytes": 66346,
-      "sha256": "c86a7c5d5dc79e1b8fdcfecefb20a7fc10bb5749a15a2f451aeed65fa8aff340"
+      "bytes": 67310,
+      "sha256": "fc5464ddf843b7b74f98d60e08bf23b57618702752b0baddd4cae233f955cb0e"
     },
     {
       "path": "tests/test_runner_ui_to_api.py",

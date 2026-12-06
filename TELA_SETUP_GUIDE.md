@@ -189,7 +189,7 @@ python tools/tela_env.py check --project <任务目录>/project.json            
 | 怎么跑 | Runner 向常驻的 `tela serve` 发 HTTP 请求 | 每段起一个 `tela render` 子进程 |
 | 权重与编码器缓存 | 常驻（官方：`tela serve` 让 DiT、编解码器与 Qwen3-VL 前缀缓存保持热态） | 每段重新加载 |
 | 谁来启动服务 | 任务目录的 `一键启动.bat`：拉起自己的 `tela serve`，等 `/health` 就绪后跑 Runner，结束时收掉自己拉起的进程。与 ComfyUI 分支同一纪律：**不做在线复用**，服务生命周期绑定启动窗口（关窗 / Ctrl+C 即全停） | 不需要服务进程 |
-| 中断后 | 服务端还在跑的任务可以直接续等取回，不重复提交 | 只能 `--retry-failed` 重跑该段 |
+| 中断后 | 服务端还在跑的任务可以直接续等取回，不重复提交 | 交互重跑自动重试该段（agent 代跑加 `--retry-failed`） |
 | 适合 | 多段任务（推荐） | 单段试片、不便常驻服务的机器 |
 
 用户双击的入口不变：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**。启动时它会问一次用哪个引擎（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认；`project.json` 写了 `engine: "tela"` 时默认就是 Tela）；也可以在命令行显式指定 `一键启动.bat --engine tela`，或用 `--silent` 不问（按 `project.json` 的 `engine` 走）。

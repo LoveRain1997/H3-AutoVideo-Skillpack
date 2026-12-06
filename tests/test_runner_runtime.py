@@ -372,5 +372,69 @@ class CliSegmentRange(unittest.TestCase):
         self.assertIn("if rest_every and not LAST_RUN_SKIPPED:", src)
 
 
+class _StubState:
+    """最小状态桩：entry() 固定返回预置条目，set() 只记录。"""
+    def __init__(self, entry):
+        self.data = {}
+        self._entry = dict(entry)
+        self.calls = []
+    def entry(self, key, fingerprint):
+        return dict(self._entry)
+    def set(self, key, fingerprint, status, **kw):
+        self.calls.append((key, status))
+
+
+class _StubClient:
+    """submit 直接抛哨兵：证明执行流越过了重试门，走到了提交。"""
+    def history(self, pid):
+        return None
+    def submit(self, g):
+        raise RuntimeError("SENTINEL_PASSED_GATE")
+
+
+class RetryGateSemanticsTests(unittest.TestCase):
+    """交互运行 = 用户重跑意图：failed 段自动重试；agent 代跑仍需 --retry-failed。"""
+
+    def setUp(self):
+        self._orig_render = run_all.render
+        run_all.render = lambda *a, **k: {"1": {"class_type": "x", "inputs": {}}}
+
+    def tearDown(self):
+        run_all.render = self._orig_render
+
+    def _run(self, interactive, retry_failed):
+        run_all.INTERACTIVE_RUN = interactive
+        st = _StubState({"status": "failed", "error": "HTTP 400 value_not_in_list"})
+        tmp = tempfile.mkdtemp()
+        target = Path(tmp) / "S01.mp4"
+        try:
+            run_all.run_one("S01", graph=GRAPH, mapping={}, client=_StubClient(),
+                            state=st, fingerprint="fp", target=target,
+                            prompt="p", seed=1, seconds=1, refs=[], retry_failed=retry_failed)
+            return "completed"
+        except RuntimeError as ex:
+            if "确定性错误" in str(ex):
+                return "blocked"
+            if "SENTINEL_PASSED_GATE" in str(ex):
+                return "submitted"
+            return "other"
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_interactive_run_auto_retries_failed_segment(self):
+        self.assertEqual(self._run(interactive=True, retry_failed=False), "submitted")
+
+    def test_agent_silent_run_still_blocked_without_flag(self):
+        self.assertEqual(self._run(interactive=False, retry_failed=False), "blocked")
+
+    def test_agent_silent_run_with_flag_retries(self):
+        self.assertEqual(self._run(interactive=False, retry_failed=True), "submitted")
+
+    def test_interactive_default_in_source(self):
+        src = (REPO / "runner" / "run_all.py").read_text(encoding="utf-8")
+        self.assertIn("INTERACTIVE_RUN = True", src)
+        self.assertIn("INTERACTIVE_RUN = not noninteractive", src)
+
+
 if __name__ == "__main__":
     unittest.main()
