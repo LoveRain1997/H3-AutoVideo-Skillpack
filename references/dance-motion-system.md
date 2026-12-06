@@ -65,7 +65,7 @@ The canonical library contains A–L families, including:
 - H: finished single-dancer reference prompts;
 - I: 25 physical camera views;
 - J: pose-and-camera language and empirical recipes;
-- K: historical reverse-engineered chain index K1–K518, now closed;
+- K: historical reverse-engineered chain index K1–K324 (count derived from source; verify with build_catalogs.py), now closed;
 - L: finished T2VA examples and continuation prompts.
 
 New reverse-engineering knowledge is stored as complete reports, not as new K IDs. Within a D-series report, an action may be indexed as `Dxxx-Ayy`; this identifier is for library navigation only and must never appear in the final H3 prompt.

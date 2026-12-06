@@ -819,6 +819,8 @@ COMPOSITION_CASES = [
     ("COMP-STATUS", None, lambda c: c.__setitem__("status", "approved")),
     ("WORK-SCOPE", None, lambda c: c["work"].__setitem__("scope", "snippet")),
     ("WORK-BPM", None, lambda c: c["work"].__setitem__("bpm", 0)),
+    ("WORK-BPM-FAKE", None, lambda c: (c["work"]["music"].__setitem__("status", "unavailable"),
+                                        c["work"].__setitem__("bpm", 120))),
     ("PERM-LEVEL", None, lambda c: c["permission"].__setitem__("level", "L3")),
     ("FLOOR-REASON", None, lambda c: c.__setitem__("floor_layer", {"chains": ["C1"]})),
     ("ROUTINE-ROLE", None, lambda c: c["routines"][0].__setitem__("role", "template")),
@@ -870,6 +872,7 @@ SCORE_CASES = [
     ("SCORE-DEDUCTION-FORM", None, lambda s: s["dimensions"][0].__setitem__("deductions", [{"points": 0, "reason": "测试"}])),
     ("SCORE-DIMENSION-DUP", None, lambda s: s["dimensions"].append(copy.deepcopy(s["dimensions"][0]))),
     ("SCORE-RANGE", None, lambda s: s["dimensions"][0].__setitem__("score", 20)),
+    ("SCORE-SUBSCORE-SUM", None, lambda s: s["dimensions"][0].__setitem__("subscores", {"动力传递": 99})),
     ("SCORE-EVIDENCE-LAYER", "WARN", lambda s: [item.__setitem__("ref", "SEG01") for item in s["dimensions"][3]["evidence"]]),
     ("SCORE-SUGGESTION-FORM", None, lambda s: s["repair_suggestions"][0].__setitem__("fix", "")),
 ]

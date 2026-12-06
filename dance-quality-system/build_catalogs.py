@@ -42,13 +42,13 @@ HEADERS = {
     "motion-catalog.md": (
         "# 01 MOTION · 动作链库",
         "基础动作。编号全部是 Rev.1.14 的**原编号**：A 宅舞、B 抖舞、C 古风、D 多人（A1–D22）。"
-        "K 章反推扩展链（K1–K324，已封账）单独一个文件：`motion-catalog.k.md`。"
+        "K 章反推扩展链（{k_range}，已封账）单独一个文件：`motion-catalog.k.md`。"
         "本目录只是索引：使用前必须读原文条目"
         "（入态 / 分解 / H3 / 来源），并在编排方案里展开十要素——禁止只写「用 C2」。",
     ),
     "motion-catalog.k.md": (
         "# 01 MOTION · 动作链库（K 章反推扩展链）",
-        "K 章反推扩展链，编号为 Rev.1.14 的**原编号** K1–K324（已封账，存量照常取用）。"
+        "K 章反推扩展链，编号为 Rev.1.14 的**原编号** {k_range}（已封账，存量照常取用）。"
         "基础动作（A/B/C/D 族）在同目录 `motion-catalog.md`。本目录同样只是索引：使用前必须读原文条目"
         "（入态 / 分解 / H3 / 来源），并在编排方案里展开十要素。",
     ),
@@ -453,6 +453,11 @@ def catalog_row(row: Row) -> str:
 def render(name: str, rows: list[Row]) -> str:
     title, intro = HEADERS[name]
     ids = [r[0] for r in rows]
+    # K-chain range is derived from the actual generated rows. Never hardcode
+    # 324 or 518 in docs/tests/generator - the source library is authoritative.
+    k_ids = [int(r[0][1:]) for r in rows if re.fullmatch(r"K\d+", r[0])]
+    k_range = (f"K{min(k_ids)}–K{max(k_ids)}（共 {len(k_ids)} 条）" if k_ids else "K 章（无条目）")
+    intro = intro.format(k_range=k_range)
     if len(ids) != len(set(ids)):
         raise ValueError(f"{name}: duplicate ids")
     out = [title, "",

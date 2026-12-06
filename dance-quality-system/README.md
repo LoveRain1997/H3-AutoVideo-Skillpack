@@ -1,6 +1,6 @@
 # 舞蹈编排与质量评价体系（Dance Composition & Evaluation System）
 
-> **状态：独立设计稿 v0.1。** 未接入现有舞蹈路线（G0–G8），没有改动任何现有文档、技能或冻结的 P0，也不代表启动 P1。放在独立目录里，整目录可删可留。
+> **状态：v0.2，已接入舞蹈导演主流程（G0–G8）。** 编舞方案（`dance-composition.json`）、分镜（`storyboard.json`）、机器检查（`check_composition.py`）与独立评分（`dance-score.json`）是 H3 提示词编译前的正式中间层；详细接入点见 `skills/dance-director/SKILL.md`。本目录的版本与动作库 Rev.1.14 **独立**，不要把两者混为一谈。示例评分只示范格式，不是实测成绩。
 
 ## 1. 它要解决什么
 
@@ -16,7 +16,7 @@
 
 | 层 | 目录 | 条数 | 内容 | 编号类型 |
 |---|---|---|---|---|
-| 01 MOTION | `catalogs/motion-catalog.md` | 436 | A 宅舞 / B 抖舞 / C 古风 / D 多人（A1–D22）+ K 章反推扩展链（K1–K518） | 全部**原编号** |
+| 01 MOTION | `catalogs/motion-catalog.md` | 436 | A 宅舞 / B 抖舞 / C 古风 / D 多人（A1–D22）+ K 章反推扩展链（K1–K324；数量由 `build_catalogs.py` 从源库动态解析） | 全部**原编号** |
 | 02 HERO | `catalogs/hero-catalog.md` | 31 | G0–G5、HERO-01…08（原编号）；各舞种 Hero 清单、Hero Lock 写法、Hero 候选链（别名） | 原编号 + 别名 |
 | 03 CAMERA | `catalogs/camera-catalog.md` | 73 | I.0–I.25 视角物理定义、E1–E10 运镜章（原编号）；E 章逐条纪律与动作→运镜映射 `CAM-Ex-nn`（别名） | 原编号 + 别名 |
 | 04 SHOT | `catalogs/shot-catalog.md` | 19 | 景别与构图（库里没有独立景别编号，全部是别名，每条指向支撑它的原文） | 别名 |
