@@ -3,7 +3,7 @@
   "version": "Rev0.4-p0.15",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 297,
+  "file_count": 307,
   "files": [
     {
       "path": ".gitignore",
@@ -11,7 +11,7 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 16639
+      "bytes": 17177
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -63,7 +63,7 @@
     },
     {
       "path": "README.md",
-      "bytes": 27597
+      "bytes": 28047
     },
     {
       "path": "REV0.2_AGENT_GUIDANCE_PATCH.md",
@@ -262,6 +262,10 @@
       "bytes": 251
     },
     {
+      "path": "examples/drama/knowledge-decision.example.json",
+      "bytes": 1745
+    },
+    {
       "path": "examples/drama/project.example.json",
       "bytes": 6727
     },
@@ -403,7 +407,7 @@
     },
     {
       "path": "references/drama-scorecard.md",
-      "bytes": 8711
+      "bytes": 10898
     },
     {
       "path": "references/film-type-state-machine.md",
@@ -458,6 +462,10 @@
       "bytes": 27322
     },
     {
+      "path": "reports/lapian-director-repair-report.md",
+      "bytes": 4646
+    },
+    {
       "path": "reports/model-path-preflight-report.md",
       "bytes": 3642
     },
@@ -476,6 +484,10 @@
     {
       "path": "schemas/choreography.schema.json",
       "bytes": 1030
+    },
+    {
+      "path": "schemas/director-plan-v2.schema.json",
+      "bytes": 23652
     },
     {
       "path": "schemas/director-plan.schema.json",
@@ -555,11 +567,23 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 16552
+      "bytes": 14645
+    },
+    {
+      "path": "skills/drama-director/references/blueprint-index.json",
+      "bytes": 45788
+    },
+    {
+      "path": "skills/drama-director/references/case-index.json",
+      "bytes": 26206
     },
     {
       "path": "skills/drama-director/references/decision-cards.md",
-      "bytes": 22667
+      "bytes": 25834
+    },
+    {
+      "path": "skills/drama-director/references/lapian-adaptation-rules.md",
+      "bytes": 9154
     },
     {
       "path": "skills/drama-director/references/rule-index.json",
@@ -587,7 +611,7 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 17898
+      "bytes": 18778
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -750,6 +774,10 @@
       "bytes": 1748
     },
     {
+      "path": "tests/fixtures/drama_director/fixtures.py",
+      "bytes": 1924
+    },
+    {
       "path": "tests/tela_support.py",
       "bytes": 20872
     },
@@ -764,6 +792,10 @@
     {
       "path": "tests/test_drama_director.py",
       "bytes": 17292
+    },
+    {
+      "path": "tests/test_drama_knowledge_integration.py",
+      "bytes": 6695
     },
     {
       "path": "tests/test_e2e_flow.py",
@@ -860,6 +892,10 @@
     {
       "path": "tools/audio-lyric-splitter/scripts/transcribe_lyrics.py",
       "bytes": 6915
+    },
+    {
+      "path": "tools/build_drama_knowledge_index.py",
+      "bytes": 5325
     },
     {
       "path": "tools/build_drama_rule_index.py",
@@ -1162,6 +1198,10 @@
       "bytes": 10150
     },
     {
+      "path": "tools/search_drama_knowledge.py",
+      "bytes": 6551
+    },
+    {
       "path": "tools/setup_comfyui.py",
       "bytes": 16820
     },
@@ -1171,7 +1211,7 @@
     },
     {
       "path": "tools/validate_drama_plan.py",
-      "bytes": 46075
+      "bytes": 51656
     },
     {
       "path": "tools/validate_extra_model_paths.py",

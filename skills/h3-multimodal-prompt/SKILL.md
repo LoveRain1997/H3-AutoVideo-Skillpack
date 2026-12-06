@@ -154,7 +154,9 @@ H3 prompt body is English by default. The user's language is used for analysis a
 
 ## 9. Drama Job (mode=drama)
 
-A drama prompt is compiled from `task/director_plan.json` after its 10-item director review passed (`skills/drama-director/SKILL.md`).
+A drama prompt is compiled from `task/director_plan.json` only after (a) `validate_drama_plan.py check` passes the structural gate and (b) an **independent** director review returns `APPROVE` (`skills/drama-director/SKILL.md` D6). The plan author's own review is `self_review` and cannot satisfy the independence gate; there is no finished-film verdict until actual frames are reviewed.
+
+Compile the plan's approved performance actions and technique decisions into visible, executable description: a Beat's `visible_action` / `opponent_response` become actor behaviour in the body; a Shot's `performance_direction` and visual evidence become picture description. Keep the plan's identity map (character → Subject → reference slot) and prop states authoritative. A technique is expressed only through its `execution_target` Shot, in current-scene terms - never by quoting the source case's blocking, props, light or style. A Shot with empty `technique_refs` is a valid baseline and needs no special treatment.
 
 - Compile **one Job at a time**, and a Job holds **one real Shot**: the body describes a single camera setup and never contains `[Shot 2]` or later. Cuts live in the assembly layer.
 - Open with the Job's `handoff_in` as the visible starting state (character position, gaze, camera position) unless it is the first Job of a scene; close with the exact `handoff_out`.
