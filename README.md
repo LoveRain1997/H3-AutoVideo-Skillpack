@@ -291,7 +291,7 @@ python run_all.py --segments S01,S05
 # 强制重跑选中的段（旧产物自动改名备份）
 python run_all.py --segments S01,S05 --force-rerun
 
-# 每 3 段释放显存休息 10 分钟
+# 显式启用段间休息：每 3 段释放显存休息 10 分钟（第 1 次在 S03 完成后；缺省不休息）
 python run_all.py --rest-every 3 --rest-minutes 10
 
 # 全部目标段完成且合并产物就绪后关机（缺省关）
@@ -313,7 +313,7 @@ Runner 的常用参数：
 | `--segments ID[,ID...]` | 只跑指定的几段；优先于 `--from-seg` / `--to-seg` |
 | `--from-seg ID` / `--to-seg ID` | 段范围：起始段 / 结束段 id（含端点） |
 | `--force-rerun` | 强制重跑选中的段：已有产物先改名备份，再重新提交 |
-| `--rest-every N` / `--rest-minutes M` | 每 N 段释放显存休息 M 分钟（缺省 3 段 / 10 分钟；`--rest-every 0` 关闭） |
+| `--rest-every N` / `--rest-minutes M` | 段间休息：缺省关闭（`every=0`）；显式 `--rest-every 3 --rest-minutes 10` 时第 1 次休息在 S03 完成后暂停提交、释放显存并等待 10 分钟 |
 | `--shutdown` / `--no-shutdown` / `--shutdown-delay S` | 完成后是否关机（缺省关）与关机前延时秒数 |
 | `--aspect-ratio RATIO` / `--megapixels MP` | 覆盖画幅 / 清晰度；改动会改变段指纹并触发重跑 |
 

@@ -47,7 +47,7 @@ VIDEO_MAP = {"prompt": {"node": "1", "field": "value"},
 class ResolveRuntime(unittest.TestCase):
     def test_package_defaults(self):
         rt, src = run_all.resolve_runtime({}, args())
-        self.assertEqual(rt["rest"], {"every": 3, "minutes": 10})
+        self.assertEqual(rt["rest"], {"every": 0, "minutes": 10})
         self.assertFalse(rt["shutdown"]["enabled"])
         self.assertEqual(rt["segments"]["only"], [])
         self.assertEqual(src["segments"], "package_default")
