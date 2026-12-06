@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Enable the continuation chain of a UI-format workflow and export it as API.
 
 The bundled default workflow carries two chains controlled by an rgthree
@@ -62,13 +62,14 @@ def main() -> int:
         if not members:
             print(f"group {a.group!r} not found or empty")
             return 2
-        # pick the LEAF output inside the group: prefer VHS_VideoCombine then
-        # SaveVideo; a CreateVideo feeding another output is not a leaf.
+        # pick the LEAF output inside the group: SaveVideo first (videos key is
+        # the only accepted product kind since 2026-12-06); VHS_VideoCombine
+        # (gifs key) is a legacy fallback for bases that ship no SaveVideo.
         by_type: dict[str, list[int]] = {}
         for oid in outputs:
             if oid in members:
                 by_type.setdefault(nodes[oid].get("type"), []).append(oid)
-        leaf = (by_type.get("VHS_VideoCombine") or by_type.get("SaveVideo")
+        leaf = (by_type.get("SaveVideo") or by_type.get("VHS_VideoCombine")
                 or by_type.get("SaveImage") or [])
         if not leaf:
             print(f"no leaf output inside group {a.group!r}; outputs in group={sorted(by_type.items())}")
@@ -115,6 +116,8 @@ def main() -> int:
     # the rest of the inactive chain automatically (no group mirroring needed).
     disabled = 0
     for oid in outputs:
+        if oid in reach:
+            continue  # 启用链上的输出类节点（如链内 CreateVideo）不能反手旁路
         if oid != target and nodes[oid].get("mode") == 0:
             nodes[oid]["mode"] = 4
             disabled += 1
@@ -123,6 +126,35 @@ def main() -> int:
     if not any(v.get("class_type") in runner.OUTPUT_CLASSES for v in api.values()):
         print("converted graph has no output node - aborting")
         return 2
+    # SaveVideo 契约加固（2026-12-06）：
+    # 1) 启用的 VHS_LoadVideo 统一 format=None（AnimateDiff 默认是隐患）
+    # 2) 链上残留的 VHS_VideoCombine（gifs 键，Runner 不接受）整体替换为
+    #    CreateVideo + SaveVideo（videos 键）——两条默认底稿的续接组叶子都是 VHS
+    fixed_lv = 0
+    for v in api.values():
+        if v.get("class_type") == "VHS_LoadVideo":
+            ins = v.get("inputs", {})
+            if ins.get("format") not in (None, "video"):
+                ins["format"] = "None"
+                fixed_lv += 1
+    swapped = []
+    for nid, v in list(api.items()):
+        if v.get("class_type") != "VHS_VideoCombine":
+            continue
+        ins = v.get("inputs", {})
+        cv_id = f"{nid}_cv"
+        sv_id = f"{nid}_sv"
+        api[cv_id] = {"class_type": "CreateVideo", "inputs": {
+            "images": ins.get("images"), "audio": ins.get("audio"),
+            "fps": ins.get("frame_rate", 24), "bit_depth": 8,
+            "color_space": "sRGB", "chroma_subsampling": "auto", "codec": "none"}}
+        api[sv_id] = {"class_type": "SaveVideo", "inputs": {
+            "video": [cv_id, 0],
+            "filename_prefix": ins.get("filename_prefix") or "h3_continue"}}
+        del api[nid]
+        swapped.append(f"{nid} -> {cv_id}+{sv_id}")
+    for s in swapped:
+        print(f"  SaveVideo 契约: VHS_VideoCombine {s}")
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(api, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -1504,134 +1504,6 @@
    "color": "#322"
   },
   {
-   "id": 149,
-   "type": "ModelPreviewOverrideKJ",
-   "pos": [
-    -1330,
-    5790
-   ],
-   "size": [
-    420,
-    680
-   ],
-   "flags": {},
-   "order": 38,
-   "mode": 0,
-   "inputs": [
-    {
-     "label": "model",
-     "name": "model",
-     "type": "MODEL",
-     "link": 319
-    },
-    {
-     "label": "vae",
-     "name": "vae",
-     "shape": 7,
-     "type": "VAE",
-     "link": null
-    },
-    {
-     "label": "audio_vae",
-     "name": "audio_vae",
-     "shape": 7,
-     "type": "VAE",
-     "link": null
-    },
-    {
-     "label": "max_resolution",
-     "name": "max_resolution",
-     "type": "INT",
-     "widget": {
-      "name": "max_resolution"
-     },
-     "link": null
-    },
-    {
-     "label": "jpeg_quality",
-     "name": "jpeg_quality",
-     "type": "INT",
-     "widget": {
-      "name": "jpeg_quality"
-     },
-     "link": null
-    },
-    {
-     "label": "suppress_default_preview",
-     "name": "suppress_default_preview",
-     "type": "BOOLEAN",
-     "widget": {
-      "name": "suppress_default_preview"
-     },
-     "link": null
-    },
-    {
-     "label": "preview_frames",
-     "name": "preview_frames",
-     "type": "INT",
-     "widget": {
-      "name": "preview_frames"
-     },
-     "link": 335
-    },
-    {
-     "label": "preview_fps",
-     "name": "preview_fps",
-     "type": "INT",
-     "widget": {
-      "name": "preview_fps"
-     },
-     "link": null
-    },
-    {
-     "label": "tiny_vae",
-     "name": "tiny_vae",
-     "shape": 7,
-     "type": "COMBO",
-     "widget": {
-      "name": "tiny_vae"
-     },
-     "link": null
-    }
-   ],
-   "outputs": [
-    {
-     "label": "MODEL",
-     "name": "MODEL",
-     "type": "MODEL",
-     "links": [
-      302,
-      336,
-      404
-     ]
-    }
-   ],
-   "properties": {
-    "Node name for S&R": "ModelPreviewOverrideKJ",
-    "cnr_id": "comfyui-kjnodes",
-    "ver": "60cd6bc1870db94c6eeb05fbe455147a8e91c4e9",
-    "widget_ue_connectable": {}
-   },
-   "widgets_values": [
-    1024,
-    80,
-    true,
-    1,
-    8,
-    "taeh3.safetensors",
-    ""
-   ],
-   "widgets_values_named": {
-    "max_resolution": 1024,
-    "jpeg_quality": 80,
-    "suppress_default_preview": true,
-    "preview_frames": 1,
-    "preview_fps": 8,
-    "tiny_vae": "taeh3.safetensors",
-    "preview": ""
-   }
-  },
-  {
    "id": 202,
    "type": "easy showAnything",
    "pos": [
@@ -1671,134 +1543,6 @@
    ],
    "widgets_values_named": {
     "text": "tensor([1.0000, 0.9975, 0.9917, 0.9825, 0.9694, 0.9504, 0.9234, 0.8830, 0.8206,\n        0.7207, 0.6347, 0.5487, 0.4097, 0.2707, 0.1353, 0.0000])"
-   }
-  },
-  {
-   "id": 181,
-   "type": "ModelPreviewOverrideKJ",
-   "pos": [
-    -1273.737060546875,
-    6708.080078125
-   ],
-   "size": [
-    420,
-    800
-   ],
-   "flags": {},
-   "order": 39,
-   "mode": 4,
-   "inputs": [
-    {
-     "label": "model",
-     "name": "model",
-     "type": "MODEL",
-     "link": 400
-    },
-    {
-     "label": "vae",
-     "name": "vae",
-     "shape": 7,
-     "type": "VAE",
-     "link": null
-    },
-    {
-     "label": "audio_vae",
-     "name": "audio_vae",
-     "shape": 7,
-     "type": "VAE",
-     "link": null
-    },
-    {
-     "label": "max_resolution",
-     "name": "max_resolution",
-     "type": "INT",
-     "widget": {
-      "name": "max_resolution"
-     },
-     "link": null
-    },
-    {
-     "label": "jpeg_quality",
-     "name": "jpeg_quality",
-     "type": "INT",
-     "widget": {
-      "name": "jpeg_quality"
-     },
-     "link": null
-    },
-    {
-     "label": "suppress_default_preview",
-     "name": "suppress_default_preview",
-     "type": "BOOLEAN",
-     "widget": {
-      "name": "suppress_default_preview"
-     },
-     "link": null
-    },
-    {
-     "label": "preview_frames",
-     "name": "preview_frames",
-     "type": "INT",
-     "widget": {
-      "name": "preview_frames"
-     },
-     "link": 355
-    },
-    {
-     "label": "preview_fps",
-     "name": "preview_fps",
-     "type": "INT",
-     "widget": {
-      "name": "preview_fps"
-     },
-     "link": null
-    },
-    {
-     "label": "tiny_vae",
-     "name": "tiny_vae",
-     "shape": 7,
-     "type": "COMBO",
-     "widget": {
-      "name": "tiny_vae"
-     },
-     "link": null
-    }
-   ],
-   "outputs": [
-    {
-     "label": "MODEL",
-     "name": "MODEL",
-     "type": "MODEL",
-     "links": [
-      349,
-      361,
-      408
-     ]
-    }
-   ],
-   "properties": {
-    "Node name for S&R": "ModelPreviewOverrideKJ",
-    "cnr_id": "comfyui-kjnodes",
-    "ver": "60cd6bc1870db94c6eeb05fbe455147a8e91c4e9",
-    "widget_ue_connectable": {}
-   },
-   "widgets_values": [
-    1024,
-    80,
-    true,
-    1,
-    8,
-    "taeh3.safetensors",
-    ""
-   ],
-   "widgets_values_named": {
-    "max_resolution": 1024,
-    "jpeg_quality": 80,
-    "suppress_default_preview": true,
-    "preview_frames": 1,
-    "preview_fps": 8,
-    "tiny_vae": "taeh3.safetensors",
-    "preview": ""
    }
   },
   {
@@ -5273,7 +5017,7 @@
   ],
   [
    302,
-   149,
+   143,
    0,
    126,
    0,
@@ -5304,14 +5048,6 @@
    "BOOLEAN"
   ],
   [
-   319,
-   143,
-   0,
-   149,
-   0,
-   "MODEL"
-  ],
-  [
    320,
    161,
    0,
@@ -5320,16 +5056,8 @@
    "BOOLEAN"
   ],
   [
-   335,
-   131,
-   1,
-   149,
-   6,
-   "INT"
-  ],
-  [
    336,
-   149,
+   143,
    0,
    167,
    0,
@@ -5377,8 +5105,8 @@
   ],
   [
    349,
-   181,
-   0,
+   188,
+   1,
    177,
    0,
    "MODEL"
@@ -5416,14 +5144,6 @@
    "VAE"
   ],
   [
-   355,
-   188,
-   1,
-   181,
-   6,
-   "INT"
-  ],
-  [
    356,
    187,
    0,
@@ -5457,8 +5177,8 @@
   ],
   [
    361,
-   181,
-   0,
+   188,
+   1,
    183,
    0,
    "MODEL"
@@ -5512,14 +5232,6 @@
    "VAE"
   ],
   [
-   400,
-   143,
-   0,
-   181,
-   0,
-   "MODEL"
-  ],
-  [
    402,
    200,
    0,
@@ -5537,7 +5249,7 @@
   ],
   [
    404,
-   149,
+   143,
    0,
    200,
    0,
@@ -5569,8 +5281,8 @@
   ],
   [
    408,
-   181,
-   0,
+   188,
+   1,
    203,
    0,
    "MODEL"

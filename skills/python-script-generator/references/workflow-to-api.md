@@ -1,4 +1,4 @@
-# workflow-to-api —— 分析用户工作流并定制 API 文件
+﻿# workflow-to-api —— 分析用户工作流并定制 API 文件
 
 > 适用：用户给了工作流（UI 版或 API 版），需要判定格式、分析结构、导出或**定制**出可执行 API 变体（首段、续接、按段开关组件等）。这是 `USER_INPUT_GUIDE.md §0.5` 的执行细则；`per-segment-api.md` 管「每段选哪份 API」，本文件管「怎么从用户工作流造出这些 API」。
 
@@ -56,6 +56,7 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 - `SaveVideo` 产物在 `images` 字段、`metadata.kind=video`（Runner `pick_output` 已兼容，别按 `videos` 字段找）。
 - 只读局部/截断 json 会误判工作流能力——必须全量读。
 - 分析不出节点行为（自定义节点、无文档）时：查 `/object_info`；仍不行 → **直接问用户该节点用途或索要能跑通的原始工作流**，禁止凭名字猜。
+- `ModelPreviewOverrideKJ`（KJNodes 预览覆写）：纯预览用途、不影响成片——随包舞蹈/短剧底稿已移除该节点（model 链直连），任务派生时同样删除；KJNodes 本体仍需安装（续接链 `GetImageRangeFromBatch` 依赖）。
 
 ## 随包默认工作流是可操作底料（2026-12-05 用户明确）
 
