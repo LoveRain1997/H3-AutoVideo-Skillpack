@@ -27,7 +27,17 @@
 
 ### 5. `--silent` 用在用户双击脚本上
 - **现象**：静默是 AI 专用模式，误用到用户入口导致无交互反馈。
-- **对策**：模板脚本用 `python run_all.py --base-url $base`（无 `--silent`）；显式 `--base-url` 已消除服务发现的交互等待，不会卡住。`--silent` 仅 agent 代跑时用。见 `FIXED_PIPELINE.md P5`。模板入口现已把参数原样透传给 Runner（bat 的 `%*` 到 ps1 的 `$args`），所以 `一键启动.bat --config <工程文件>` 可直接跑试片变体；双击不带参数就是全量运行。
+- **对策**：模板脚本用 `python run_all.py --base-url $base`（无 `--silent`）；显式 `--base-url` 已消除服务发现的交互等待，不会卡住。`--silent` 仅 agent 代跑时用（它同时压掉启动器的引擎提问）。见 `FIXED_PIPELINE.md P5`。模板入口现已把参数原样透传给 Runner（bat 的 `%*` 到 ps1 的 `$args`），所以 `一键启动.bat --config <工程文件>` 可直接跑试片变体；双击不带参数就是全量运行。
+
+### 6. 双击启动时多了一句引擎选择
+- **现象**：用户双击 `一键启动.bat` 后窗口停在 `Engine: [1] ComfyUI (CF)   [2] Tela`，等输入。
+- **根因**：启动器现在会问一次引擎，好让同一份工程能换引擎跑（命令行 `--engine comfyui|tela` 也行）。这是全程唯一的一次提问，Runner 仍然一个运行选项都不问。
+- **对策**：回车 = 默认（`project.json` 声明了 `engine` 就用它，没声明就是 ComfyUI (CF)）；要换就按 `1` / `2`；agent 代跑加 `--silent`，不问引擎、直接用 `project.json` 的 `engine`。选定的引擎会以 `--engine` 传给 Runner（Runner 不再自己猜）；工程声明与实际选择不一致时启动器先打一行 `WARN`，Runner 随后也会因模板类型不符而拒绝。改动后必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
+
+### 7. 在任务目录里 `python run_all.py` 直接崩（退出码 3221225477）
+- **现象**：刚打印「切换到项目 .venv 解释器」整个进程就没了，没有任何报错文本。
+- **根因**：`bootstrap_environment()` 用 `os.execve` 切到项目 `.venv` 解释器；Windows 上 `os.execve` 会以访问冲突崩掉（`0xC0000005`，Python 3.13 构建可复现，连 exec 自己都崩），于是这条被 README 记录的路径整条死掉、退出码也没了。
+- **对策**：Windows 改走子进程并透传退出码（stdout/stderr 仍是当前控制台），POSIX 仍用 `execve`；回归用例见 `tests/test_runner_bootstrap.py`。启动器路径本来不受影响（启动脚本自己设 `H3AV_BOOTSTRAP_DONE=1`，跳过自举切换）。
 
 ## 二、模型加载类
 

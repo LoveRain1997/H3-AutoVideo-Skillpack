@@ -53,13 +53,13 @@
 
 ## P5 启动（唯一授权点）
 
-启动只有一条路径：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**（ComfyUI 是 `main.py --server`；Tela 是 `tela serve`，或 `tela_transport=cli` 时不拉服务）。用户自己双击它；agent 代跑时执行同一个 bat/ps1（带 `--silent`），不另写等价命令、不手工拼 Popen、不单独拉服务。启动器按 `project.json` 的 `engine` 自动分支，不需要额外参数。
+启动只有一条路径：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**（ComfyUI 是 `main.py --server`；Tela 是 `tela serve`，或 `tela_transport=cli` 时不拉服务）。用户自己双击它；agent 代跑时执行同一个 bat/ps1（带 `--silent`），不另写等价命令、不手工拼 Popen、不单独拉服务。引擎按 **`--engine`（命令行）> `project.json` 的 `engine` > 交互问一次（回车 = 默认）** 的顺序定；启动器把选定的引擎以 `--engine` 传给 Runner，因此**启动器是引擎的唯一决定方**，Runner 不再自己从 `project.json` 猜。
 
 任务目录的这两个脚本在 P1 从 `templates/一键启动.bat` 与 `templates/start_gen.ps1` **原样复制**；模板更新时同步覆盖任务副本。模板负责服务发现、venv 选择、`--extra-model-paths-config`、Tela 可执行文件发现、health 轮询与 Runner 调用，脚本内已有的逻辑不在 P5 重做。
 
 启动步骤：清掉 `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/all_proxy`（本机代理污染 Runner 请求）→ 执行 `一键启动.bat`（agent 加 `--silent`；试片加 `--config project_<name>.json`）→ 读模板播报：`ComfyUI pid=...`（Tela 引擎是 `tela serve pid=...`）→ `SERVER READY after ~Ns` → Runner 实时进度 → `runner exit=N`。agent 把服务与 Runner 放进同一后台任务托管，让会话中断时一并结束；用户双击时脚本自己管理生命周期。
 
-`--silent` 只用于 agent 代跑，用户双击入口不带它。Runner 有起始段 / 段范围 / 段间休息 / 完成后关机这些**运行参数**，但**不弹交互询问**——要么写命令行参数，要么写进 `project.json` 的 `runtime` 块（优先级：启动参数 > 配置 > 包默认）。
+`--silent` 只用于 agent 代跑，用户双击入口不带它；它同时让启动器不问引擎（直接用 `project.json` 的 `engine`，没声明就是 ComfyUI (CF)）。Runner 有起始段 / 段范围 / 段间休息 / 完成后关机这些**运行参数**，但**不弹交互询问**——要么写命令行参数，要么写进 `project.json` 的 `runtime` 块（优先级：启动参数 > 配置 > 包默认）。
 
 **首次用某个引擎出片时先试片**：用 `variants` 只跑一段，确认显存够、画面与提示词编号对得上，再跑全片。
 

@@ -15,7 +15,7 @@
 | AI 写死本次任务的输入 | 提示词 md、参考图、音频切片路径、段数由 AI 写进 `task/build-config.json` | 运行时扫描/猜测素材路径、把一次性参数全都做成命令行通用开关 |
 | 提醒用户上传 API | **在 AI 向导层做**（`USER_INPUT_GUIDE.md §0.5`，对话里提醒 Export (API)） | 在脚本启动时打印上传教程——脚本是产物，用户不会再对它「上传」什么 |
 
-**生成脚本的正确形态**：AI 不现写脚本，只写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的事都落在**运行层参数**上：跑哪份工程文件（试片变体用 `--config` 指定）、是否静默（`--silent`，仅 agent 代跑），以及段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度这几个开关（见下「运行层参数」）。Runner **不弹交互询问**这些选项——旧舞蹈包脚本那套「问起始段、问休息、问关机」的交互早就不存在，别等它问；要调就写命令行参数或 `project.json` 的 `runtime` 块。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。
+**生成脚本的正确形态**：AI 不现写脚本，只写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的事都落在**运行层参数**上：跑哪份工程文件（试片变体用 `--config` 指定）、是否静默（`--silent`，仅 agent 代跑），以及段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度这几个开关（见下「运行层参数」）。Runner **不弹交互询问**这些选项——旧舞蹈包脚本那套「问起始段、问休息、问关机」的交互早就不存在，别等它问；要调就写命令行参数或 `project.json` 的 `runtime` 块。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。**全程只保留一次交互提问，在启动器上**：启动时问一次用哪个引擎（`Engine: [1] ComfyUI (CF)   [2] Tela`，回车 = 默认 = `project.json` 的 `engine`，没声明就是 ComfyUI (CF)），`--silent` 连这一句也不问；Runner 侧仍然一个运行选项都不问。
 
 **生成脚本必须实现的两条工程底线（2026-12-03 实战定案）**：
 

@@ -133,7 +133,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 **启动器**（`templates/start_gen.ps1` 的 Tela 分支，`一键启动.bat` 不变）：
 
-1. 从 `--engine` 参数，或 `--config` 指定的工程文件 / `project.json` 的 `engine` 认出 Tela。
+1. 引擎在启动时定一次：`--engine`（命令行）> `--config` 指定的工程文件 / `project.json` 的 `engine` > 交互问一次（`Engine: [1] ComfyUI (CF)   [2] Tela`，回车 = 默认；`--silent` / `--no-interactive` 不问）。选定的引擎以 `--engine <engine>` 交给 Runner，启动器是引擎的唯一决定方。
 2. `tela_transport=cli` → 直接跑 Runner，不起服务。
 3. `server` 通道：按上面的地址顺序取地址，**拉起自己的** `tela serve --listen <host:port> [--models <tela_models>] [<tela_serve_args>]`，日志落任务目录的 `tela-server.log`，打印 `tela serve pid=…` → 轮询 `/health` → `SERVER READY after ~Ns` → 跑 Runner（`--base-url <地址>` 加上透传的参数）→ `runner exit=N` → 收掉自己拉起的服务。
    与 ComfyUI 分支同一纪律：**不做在线复用**，服务生命周期绑定启动窗口；`tela_autostart: false` 表示只连接、不代为拉起。服务起不来（最常见是端口已被另一个 `tela serve` 占用）会尽快报 `SERVER FAILED` 并指向 `tela-server.log`。
@@ -206,7 +206,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 | 项目 | 状态 |
 |---|---|
 | 请求构造（两种通道、参考顺序、空槽剔除、量化串、LoRA、checkpoint→model）、假 `tela serve` 与假 `tela` 命令行下的端到端（提交、轮询、进度、续跑不重复提交、失败与 `--retry-failed`、任务丢失重投、超时取回与取消、静态图）、静态预检、三份示例经构建模板落盘 | 自动化测试覆盖：`tests/test_runner_tela.py`、`tests/test_build_template.py`、`tests/tela_support.py` |
-| 启动器 Tela 分支（真跑 PowerShell：地址优先级、参数引号、透传、退出码、收进程、cli 通道、`tela_autostart`、服务秒退、找不到 tela） | `tests/test_launcher_tela.py`（仅 Windows） |
+| 启动器 Tela 分支（真跑 PowerShell：地址优先级、参数引号、透传、退出码、收进程、cli 通道、`tela_autostart`、服务秒退、找不到 tela、引擎选择与中文 JSON 读取） | `tests/test_launcher_tela.py`（仅 Windows） |
 | 环境探针 `tools/tela_env.py` | `tests/test_tela_env.py` |
 | 模板里的采样配方 | 取自 Tela 官方文档，**已经真机渲染验证**（2026-12-06，RTX 5080 16GB · tela v0.4.27）：NVFP4 ref2va 模板缺省配方直跑通过 |
 | 真机冒烟（静态图、单图视频、带音频、续接、中文路径暂存、`nvfp4` 与 `nvfp4a8` 对比） | **静态图 / 单图视频 / 带音频 / 续接已通过**（0.29MP / 39 帧：三段 416×736 @24fps 全含 aac 音轨、续接末帧进 `<Picture 2>`、TelaImage 出 0.96MP PNG；实测 nvfp4 装载 2.9 s、50/50 层驻留 11.4 GB、文本编码器 mmap 流式、每段 ~19 s）。**中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测**。另见 `TELA_SETUP_GUIDE.md` §10 两条实机新坑：serve 缺省 checkpoint 指向社区权重需 `--checkpoint` 覆盖；8765 可能落在 Hyper-V 保留端口段（WSA 10013），换段外端口 |
