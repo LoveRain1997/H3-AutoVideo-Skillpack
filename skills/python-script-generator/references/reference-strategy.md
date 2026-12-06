@@ -86,6 +86,7 @@
 
 - **判定权**：某边界是否用引导帧 AddGuide，由 §6.1（dance 信号表）/ SD5（drama 拆段）判定；本文件不设第二套判定。
 - **关键帧 = 最近一个包含当前 shot 主角的段尾帧**；主角不在帧内时回退到更早的、包含主角的段尾帧；全都不含则不挂。
+- **实现首选图内末帧链（R-004）**：`VHS_LoadVideo(video_ref) → GetImageRangeFromBatch(-1,1) → ref 槽`，关键帧不落盘、不需要命名；**抽取伪场景（落盘 keyframes/*.png）仅在 Runner 无法接 video_ref 的场景作后备**。硬切与 AddGuide 链段不挂（见下）。
 - **互斥**：AddGuide 链上的段不挂关键帧（引导帧已含尾帧信息）；硬切（跨场/时间跳/大越轴）不挂关键帧。
 - **防首尾帧误读三重保险**：模式权威（只走 Ref2VA，绝不声明 FL2VA/L2VA）+ retention 逐类弃权（丢弃 camera/framing/pose/composition，只留 identity/wardrobe/hair/lighting）+ 正文首句否认边界帧身份。
 
