@@ -96,36 +96,90 @@ def ensure_dirs() -> None:
         d.mkdir(parents=True, exist_ok=True)
 
 
-def skill_sources() -> list[dict]:
-    """Report every SKILL.md with this skill's identity, with discovery priority.
+# Path segments that must never be reported as an active skill: backups,
+# stale copies and tool caches. A backup named h3-autovideo-skillpack under a
+# *_backup_* directory is NOT the installed skill.
+EXCLUDED_PARTS = {"node_modules", "__pycache__", ".git", ".cache"}
 
-    Hosts differ; we just enumerate plausible locations and mark which one
-    wins by proximity to cwd. Never deletes or patches anything.
+
+def _is_backup_path(p: Path) -> bool:
+    for part in p.parts:
+        low = part.lower()
+        if low in EXCLUDED_PARTS:
+            return True
+        if "backup" in low or low.endswith(".bak") or low.endswith(".old"):
+            return True
+    return False
+
+
+def _frontmatter_name(head: str) -> str | None:
+    """Read `name:` from YAML frontmatter; only the first block counts."""
+    if not head.startswith("---"):
+        return None
+    for line in head.splitlines()[1:]:
+        if line.strip() == "---":
+            break
+        if line.strip().startswith("name:"):
+            value = line.split(":", 1)[1].strip().strip("\"'")
+            return value.split()[0] if value else None
+    return None
+
+
+def skill_sources() -> list[dict]:
+    """Report each real SKILL.md once, with discovery priority.
+
+    Discovery: project-level > user-level > source_repo; within a scope the
+    root Skillpack wins over sub-skills that merely mention "h3-autovideo".
+    Backups and stale copies are excluded. Root identity comes from the
+    SKILL.md frontmatter `name:`, with the directory name only as a hint.
+    Read-only: never deletes, patches, or downloads anything.
     """
     cwd = Path.cwd()
-    candidates = []
+    seen: set[str] = set()
+    candidates: list[dict] = []
+
+    def add(p: Path, scope: str) -> None:
+        if _is_backup_path(p):
+            return
+        rp = p.resolve()
+        key = str(rp).casefold()  # dedupe the same file reached via symlink/another base
+        if key in seen:
+            return
+        try:
+            head = rp.read_text(encoding="utf-8", errors="replace")[:1200]
+        except OSError:
+            return
+        if "h3-autovideo" not in head.lower() and "h3av" not in head.lower():
+            return
+        seen.add(key)
+        name = _frontmatter_name(head)
+        dir_ok = rp.parent.name == "h3-autovideo-skillpack"
+        # Root identity needs BOTH signals: a stale copy can carry the same
+        # frontmatter name under a wrong directory (observed in the wild).
+        is_root = name == "h3-autovideo-skillpack" and dir_ok
+        candidates.append({"path": str(rp), "scope": scope,
+                           "name": name or "", "is_root": is_root})
+
     for base in (cwd / ".dsh/skills", cwd / ".agents/skills",
                  cwd / ".workbuddy/skills", Path.home() / ".dsh/skills",
                  Path.home() / ".agents/skills", Path.home() / ".workbuddy/skills"):
         if not base.is_dir():
             continue
         for p in base.rglob("SKILL.md"):
-            try:
-                head = p.read_text(encoding="utf-8", errors="replace")[:600]
-            except OSError:
-                continue
-            if "h3-autovideo" in head.lower():
-                candidates.append({"path": str(p), "scope": "project" if str(base).startswith(str(cwd)) else "user"})
+            add(p, "project" if str(base).startswith(str(cwd)) else "user")
     official = REPO / "SKILL.md"
     if official.is_file():
-        candidates.append({"path": str(official), "scope": "source_repo"})
-    # winner: project-level wins over user-level; among user-level the root
-    # skillpack wins over any sub-skill whose doc merely mentions "h3-autovideo"
+        add(official, "source_repo")
+
     order = {"project": 0, "user": 1, "source_repo": 2}
     def rank(c):
-        scope = order.get(c["scope"], 9)
-        is_root = Path(c["path"]).parent.name == "h3-autovideo-skillpack"
-        return (scope, 0 if is_root else 1, c["path"])
+        p = Path(c["path"])
+        # Canonical installed dir (<skills-root>/h3-autovideo-skillpack/SKILL.md)
+        # beats a stale copy that merely has the same frontmatter name.
+        canonical = p.parent.name == "h3-autovideo-skillpack" and p.parent.parent.name == "skills"
+        return (order.get(c["scope"], 9),
+                0 if canonical else (1 if c["is_root"] else 2),
+                c["path"])
     candidates.sort(key=rank)
     return candidates
 
