@@ -1,4 +1,4 @@
-# QA Issues（e2e-20261206）
+﻿# QA Issues（e2e-20261206）
 
 ## 会话实测修复（生产侧，已上 main 的 d9f8922 与任务侧修复，附证据）
 
@@ -27,3 +27,10 @@
 | C-8..C-22 | P2/P3 | | EXPECTED_OUTPUT 与 run_all.py 源码的 5 处行为描述滞后（阈值 512B/1KB、服务发现链、intent 重试、0.4s 下限、qwen21 清单）；段 ID S01/SEG01 示例违反固化规则；music-analysis duration 字段；GALGAME_MODE 章节乱序；reference-mapper 编号排版；lora_decision 依赖的 loras/ 目录不存在；EXPECTED_OUTPUT 声明的 workflow_validation.json/material_analysis.md 无生成器；6 类产物无 schema；workspace 机制此前缺失（本轮已补） |
 
 核查为一致（不改）：LoRA/私有层询问时机、Drama 15s 容量语义、参考标签格式、AddGuide ≤3 单点权威（h3-multimodal-prompt §6.1）。
+
+## 会话实测补充（生产运行发现）
+
+| ID | 分类 | 问题 | 修复 | 状态 |
+|---|---|---|---|---|
+| I-9 | RUNNER_BUG | make_concat 用 concat demuxer 直拼混帧率段（首段 24fps vs 续接 15.5fps）→ merged DTS 非单调（1336>=1332 重复 142+ 次）→ 播放卡死 | 任务侧用 concat filter 逐段 fps=24 归一 + 重编码重合成（87.46s DTS 干净）| 已修任务产物；**Runner 的 make_concat 应加 fps 归一（建议 `-vf fps=24` 重编码或 concat filter），防再犯** |
+| I-10 | ARTIFACT_CONTRACT | 续接段时长超请求（S03 请求 12.25s 实得 17.29s）：底稿帧数按 17.5Hz 换算、CreateVideo 以 15.5fps 落盘 | fps 归一 24 后总时长自然回落（87.46s）| 记录；短剧侧用 GetImageRange 截尾解决，舞蹈侧沿用底稿行为 |
