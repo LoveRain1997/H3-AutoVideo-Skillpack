@@ -24,7 +24,7 @@ reference-map（图片角色）
 → dance-choreography（动作链编排，对齐 beats/lyric_events）
 → h3-camera-director（每段镜头设计）
 → video-segment-planner（段计划：时长/衔接/交接）
-→ h3-multimodal-prompt（每段完整 H3 提示词，单镜自包含）
+→ DANCE_PROMPT_COMPLIANCE_AUDIT（**顺序门：审核必须发生在 h3-multimodal-prompt 组装之前，未过审核的提示词不得进入组装**；详见 DANCE_PROMPT_COMPLIANCE_AUDIT.md）
 → **DANCE_PROMPT_COMPLIANCE_AUDIT（强制审核：动作库链/三层结构/十要素/时间窗容量/动作运镜共享时间码/转场钩子/参考图职责/帧数诚实/官方字段，10 项全过才定稿；不过则重写对应时间窗，禁止标最终版；缺动作库时诚实降级）**
 → cf-workflow-analyzer（当次工作流映射）
 → python-script-generator（runner/run_all.py）

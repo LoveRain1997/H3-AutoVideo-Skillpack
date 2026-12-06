@@ -1,6 +1,6 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "Rev0.4-p0.3",
+  "version": "Rev0.4-p0.13",
   "created": "2026-12-05 00:57:08",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
   "file_count": 262,
@@ -579,7 +579,7 @@
     },
     {
       "path": "skills/python-script-generator/references/reference-strategy.md",
-      "bytes": 11322
+      "bytes": 11642
     },
     {
       "path": "skills/python-script-generator/references/runner-sdk.md",
@@ -1053,5 +1053,6 @@
       "path": "tools/workflow-tools/ui_to_api.py",
       "bytes": 12656
     }
-  ]
+  ],
+  "generated_at": "2026-12-06T16:15:00+08:00"
 }

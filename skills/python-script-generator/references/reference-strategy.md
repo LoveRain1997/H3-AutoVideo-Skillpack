@@ -97,6 +97,7 @@ segments/{JOB_ID}.mp4            # 段视频，Runner 产物（AddGuide 的 vide
 keyframes/{JOB_ID}_last.png      # 段尾关键帧，抽取伪场景落盘：
                                  # VHS_LoadVideo(video_ref) → GetImageRangeFromBatch(-1,1) → SaveImage
 refs/chars/{CHAR_ID}_anchor.png  # 角色锚定图（按角色视觉条目编译生图提示词）
+> **适用边界（2026-12-06 冲突矩阵 C-7）**：本节 refs/ 与 keyframes/ 路径约定仅适用于长篇 drama 的角色注册表/关键帧工作流（五层体系）；常规任务的参考图一律放 `reference/` 用原文件名，见 `PROJECT_SCAFFOLD.md` §3——两套体系不得在同一任务混用。
 refs/scenes/{SCENE_ID}{_variant}_anchor.png  # 场景锚定图（按场景视觉条目）
 ```
 

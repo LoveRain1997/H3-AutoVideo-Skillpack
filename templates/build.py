@@ -563,6 +563,83 @@ def build_variants(cfg: dict, project: dict, graphs: dict, root: Path):
 
 # ---------------------------------------------------------------- 主流程
 
+def check_workflow_inputs(cfg: dict, root: Path, scenes: list[dict]) -> None:
+    """P6 输入消费门禁：声明的输入必须真实被工作流输出链消费。
+
+    三类实锤断链（全部来自真实运行事故，2026-12-06）：
+    1. 孤儿 Load 节点——声明的输入不在输出链上（产物用不到，运行时因文件缺失炸段）
+    2. 悬空引用——输入指向不存在的节点（摘节点漏摘输入 → 运行时 KeyError）
+    3. 映射错位——audio/video/image_input 指向不存在的节点或类型不符
+    """
+    LOAD = {"LoadImage", "LoadAudio", "VHS_LoadVideo"}
+    expect = {"audio_input": "LoadAudio", "video_input": "VHS_LoadVideo",
+              "image_input": "LoadImage"}
+    OUT = ("SaveVideo", "SaveImage", "VHS_VideoCombine")
+    cache: dict = {}
+
+    def load_graph(name: str):
+        if name not in cache:
+            try:
+                cache[name] = read_json(root / name, name)
+            except BuildError:
+                cache[name] = None
+        return cache[name]
+
+    errs: list[str] = []
+    default_wf = cfg.get("video_workflow") or "workflow.api.json"
+    plans = [("top", default_wf, cfg.get("video_map") or {})]
+    for sc in scenes:
+        vm = sc.get("video_map") or {}
+        if vm:
+            plans.append((sc.get("id"), sc.get("video_workflow") or default_wf, vm))
+    seen_plans = set()
+    for sid, wf, vm in plans:
+        key = (wf, json.dumps(vm, sort_keys=True))
+        if key in seen_plans:
+            continue
+        seen_plans.add(key)
+        g = load_graph(wf)
+        if g is None:
+            errs.append(f"{sid}: 工作流 {wf} 无法加载")
+            continue
+        if not any(v.get("class_type") in OUT for v in g.values()):
+            continue          # 非 API 图/占位文件不检查
+        reach: set = set()
+        stack = [k for k, v in g.items() if v.get("class_type") in OUT]
+        while stack:
+            k = stack.pop()
+            if k in reach:
+                continue
+            reach.add(k)
+            for v in (g[k].get("inputs") or {}).values():
+                if isinstance(v, list) and len(v) == 2 and str(v[0]) in g:
+                    stack.append(str(v[0]))
+        for nid, n in g.items():
+            for k, v in (n.get("inputs") or {}).items():
+                if isinstance(v, list) and len(v) == 2 and str(v[0]) not in g:
+                    errs.append(f"{wf}: {nid}.{k} 悬空引用 -> [{v[0]},{v[1]}]（节点不存在）")
+        for nid, n in g.items():
+            if n.get("class_type") in LOAD and nid not in reach:
+                errs.append(f"{wf}: 孤儿输入节点 {nid} ({n['class_type']}) 不在输出链上"
+                            f"——声明的输入没人用")
+        for k, m in vm.items():
+            if k not in expect or not isinstance(m, dict):
+                continue
+            node = str(m.get("node"))
+            n = g.get(node)
+            if n is None:
+                errs.append(f"{sid}: {k} 映射节点 {node} 不存在于 {wf}")
+                continue
+            cls = n.get("class_type")
+            if cls != expect[k] and "ReferenceToVideo" not in cls:
+                errs.append(f"{sid}: {k} 映射节点 {node} 类型 {cls} ≠ {expect[k]}")
+            elif node not in reach:
+                errs.append(f"{sid}: {k} 映射节点 {node} 不在输出链上（映射无效）")
+    if errs:
+        raise BuildError("输入消费检查失败（" + str(len(errs)) + " 项）：\n  - "
+                         + "\n  - ".join(errs[:12]))
+
+
 def run_validators(cfg: dict, repo: Path, root: Path) -> None:
     """构建末尾必须过校验器；找不到校验器或缺文件都算构建失败，不跳过。"""
     tools = repo / "tools"
@@ -650,6 +727,7 @@ def main() -> int:
             path.parent.mkdir(parents=True, exist_ok=True)
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
+        check_workflow_inputs(cfg, root, scenes)
         run_validators(cfg, find_skillpack_root(cfg), root)
         print("BUILD OK")
         return 0

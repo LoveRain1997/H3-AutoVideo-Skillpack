@@ -43,7 +43,7 @@ description: Analyze any ComfyUI API-format workflow JSON to identify real input
 5. **执行协议**：提交 `POST /prompt`、状态 `GET /history/{id}`、下载
    `GET /view`、上传 `POST /upload/image`（multipart, overwrite=true）——
    这些是 ComfyUI 原生协议，固定不变。（`references/api-execution-protocol.md`）
-6. **验证**：用 `runner/cf_client.py analyze` 跑一遍核对；输出 `analysis_status`
+6. **验证**：核对 `analysis_status` 与必填字段齐全（本包不存在 runner/cf_client.py，勿引用；分析结果可由 workflow-adapter 做交叉核对）
    与 warnings。可用时再对目标 CF 的 `/object_info` 核对类是否在册。
    （`references/workflow-validation.md`）
 7. **能力报告（用户可见，禁止编造）**：把技术事实写入 `workflow-analysis.json.parameters.resolution`（`status`=adjustable/fixed/unknown、`combo` 实际比例、`mp_values`/`mp_range`、固定 `width`/`height`、`align`）、`parameters.fps`（status/值），以及 `project.json.capabilities`（image_slots / audio_input / aspect_ratio / megapixels / fps / duration / subtitles / dialogue_audio，状态只允许 supported / adjustable / fixed / unknown / unsupported）。用户只能看到由这些真实值翻译的「竖屏/横屏、预览/均衡/高清、24fps 固定、支持几张图、能否注入音频」；工作流不支持的不得列为可选，未确认的显示「无法从工作流确认」。

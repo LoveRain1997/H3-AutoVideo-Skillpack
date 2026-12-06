@@ -1,7 +1,7 @@
 # EXPECTED_OUTPUT —— 强制交付契约（统一包）
 
 > AI 负责理解与生成；ComfyUI 负责执行；Runner 负责可靠调用与取回结果。
-> 工作流 = API 参数模板；不把工作流分析做成独立执行引擎。详见 H3-Dance 包同名文件的完整条款，本包额外约定如下。
+> 工作流 = API 参数模板；不把工作流分析做成独立执行引擎。本文件是交付契约的唯一来源；目录与命名的唯一权威是 `PROJECT_SCAFFOLD.md`，项目工作区生命周期见 `PROJECT_WORKSPACE.md`。
 
 ## 职责边界：脚本是 AI 生成的产物模板（强制，2026-12-02 实战定案）
 
@@ -19,7 +19,7 @@
 **生成脚本必须实现的两条工程底线（2026-12-03 实战定案）**：
 
 1. **`--silent` 静默模式**：AI 代跑时用 `--silent`（等价 `--no-interactive`），不询问任何东西，直接失败或按默认值续传，不能卡在 `input()`（AI 侧无 TTY）。统一包 Runner 里唯一的交互是服务发现失败或发现多个服务时询问地址，判据是 `interactive = not (silent or no_interactive) and sys.stdin.isatty()`。启动入口把参数原样透传：bat 用 `%*`，ps1 用 `$args`，所以 `一键启动.bat --silent`、`一键启动.bat --config <工程文件>` 都成立；用户双击不带参数，走交互模式。
-2. **以产物文件为续传判据**：判断是否跳过某段，看 `segments/<id>.mp4` 是否存在且 >1KB，**不要只看状态文件的 status**——状态文件丢失/损坏时仍要能续传，不重复提交烧显存。配置指纹变化但产物仍在时只提示、仍跳过（要重跑就删该段文件；统一包 Runner 没有 `--seg`，只跑某几段用 `--config` 指定一份只含这些段的工程文件）。合成前确保 `output/` 目录存在，ffmpeg 报错用 `(r.stderr or '')` 容错。
+2. **以产物文件为续传判据**：判断是否跳过某段，看 `segments/<id>.mp4` 是否存在且 >512B（Runner 源码阈值），**不要只看状态文件的 status**——状态文件丢失/损坏时仍要能续传，不重复提交烧显存。配置指纹变化但产物仍在时只提示、仍跳过（要重跑就删该段文件；统一包 Runner 没有 `--seg`，只跑某几段用 `--config` 指定一份只含这些段的工程文件）。合成前确保 `output/` 目录存在，ffmpeg 报错用 `(r.stderr or '')` 容错。
 
 > 判断准则：一件事若只取决于**这次的素材/工作流**（路径、映射、段数、提示词）→ AI 生成时定；若取决于**每次执行的环境/策略**（CF 地址、从哪段续、是否关机、散热间隔）→ 运行时定。
 
@@ -36,10 +36,10 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 | 阶段 | 产物 |
 |---|---|
 | 用户输入预检 | 确认摘要（画档/清晰度/FPS/时长/参考图角色/声音策略）；`project.json.user_options`（含来源与确认状态） |
-| 意图判断 + 工作流检查 | `project.json.mode`、`features`、`capabilities`、`task/workflow_validation.json`、`workflow-capability.md`（输出不可用即停） |
-| 素材分析（图/音乐/可选歌词） | `task/material_analysis.md`；ASR 草稿标「未校对」 |
+| 意图判断 + 工作流检查 | `project.json.mode`、`features`、`capabilities`、`workflow-capability.md`（输出不可用即停） |
+| 素材分析（图/音乐/可选歌词） | 素材分析记录（留在会话工作区/任务侧报告，仓库不固化文件名）；ASR 草稿标「未校对」 |
 | 工作流接口分析 | `project.json` 的 `image_map` / `video_map`（沿连线验证；不确定的留空让脚本报错） |
-| 设计与分段 | `task/segment_plan.json`（dance 带 beats/字位；motion_transfer 带源时间范围 + 每段开场/结尾状态）；drama 另有 `task/director_plan.json`（戏剧场景/镜头/Job 三层，一镜一 Job，导演评审 10 项；`tools/validate_drama_plan.py` 硬校验） |
+| 设计与分段 | `task/segment-plan.json`（dance 带 beats/字位；motion_transfer 带源时间范围 + 每段开场/结尾状态）；drama 另有 `task/director_plan.json`（戏剧场景/镜头/Job 三层，一镜一 Job，导演评审 10 项；`tools/validate_drama_plan.py` 硬校验） |
 | 反推取证（motion_transfer） | `task/video_forensics.json`（能力门控/元数据/音轨）、`task/choreography_breakdown.json`（因果事件链 +  performers 独立记录）、事实三态表 + 缺口表、复述确认记录；未确认不得编译提示词 |
 | 提示词与执行 | `prompts/segNN.md`（同内容写入 project.json.scenes[].prompt）（写入 `scenes[].prompt`）、唯一 `run_all.py`；drama 的每个 Job 只含一个镜头，正文不写 `[Shot 2+]` |
 | 环境准备 + 服务发现 + 执行验收 | `segments/Sxx.mp4`、`.run_state.json`、可选 `output/merged.mp4` |
@@ -59,35 +59,29 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 
 ## 幂等与状态（工程诚实）
 
-指纹 = 工作流哈希 + 提示词/seed + 实际引用资产 SHA + 音频 SHA + 分辨率配置（比例/MP/宽高/对齐/FPS）。状态：`completed` 跳过 / `submitted` 查 `/history` 续等 / `intent`（提交意图已落盘但未拿到 prompt_id）→ **unknown，禁止盲目重投** / `failed` 保留错误 / `not_submitted` 可提交。本地状态文件不承诺绝对「只执行一次」——不确定窗口如实暴露。
+指纹 = 工作流哈希 + 提示词/seed + 实际引用资产 SHA + 音频 SHA + 分辨率配置（比例/MP/宽高/对齐/FPS）。状态：`completed` 跳过 / `submitted` 查 `/history` 续等 / `intent`（提交意图已落盘但未拿到 prompt_id）→ 无 prompt_id 的遗留 intent 自动重试；unknown 状态 fail-closed 禁止盲目重投 / `failed` 保留错误（仅传输类断连自动重投，其余需 `--retry-failed`）/ `not_submitted` 可提交。本地状态文件不承诺绝对「只执行一次」——不确定窗口如实暴露。
 
 ## 环境自举与服务发现（Runner 强制能力）
 
-优先级：`--base-url` > `COMFYUI_BASE_URL` > `execution-policy.json` > 本机 8188 探测（+配置候选/本机进程端口）> 交互输入；只查本机与明确配置，不扫局域网；选定后写回策略文件，重跑仍重新验证。
+优先级：`--base-url` > `COMFYUI_BASE_URL` > `project.json.server` > `execution-policy.json` > 本机 8188 探测（+配置候选/本机进程端口）> 交互输入；只查本机与明确配置，不扫局域网；选定后写回策略文件，重跑仍重新验证。
 `.venv` 自动创建；`requirements-runner.txt` 每次校验安装、`requirements-asr.txt` 按需安装；失败即停并保留 pip 日志；不改系统 Python、不要管理员权限。FFmpeg 用 `shutil.which` 检查，缺失只跳过合并。
 
 ## 最终目录
 
-```
-project/
-├── project.json              # 意图、资产/段落、两份工作流路径与映射（AI 生成）
-├── run_all.py                # 唯一脚本
-├── execution-policy.json     # 服务地址与策略（运行时写回）
-├── requirements-runner.txt / requirements-asr.txt
-├── workflow-capability.md    # --check 生成的用户可读能力清单
-├── assets/{character,scene,prop}/*.png
-├── segments/Sxx.mp4
-├── output/merged.mp4
-├── .venv/  .run_state.json  run.log
-```
+唯一权威是 `PROJECT_SCAFFOLD.md` §2 的固定目录树；本节不再另立样板（2026-12-06 冲突矩阵 C-4 消除）。
+视频工程出片形态要点：`project.json`（build.py 产物，单份 build-config 驱动）+ `run_all.py` +
+`execution-policy.json` + `workflow-capability.md` + `prompts/` + `task/`（build.py、build-config.json、
+director_plan 等）+ `segments/` + `output/merged.mp4` + `.venv/` + `.run_state.json` + `run.log`。
+设计阶段（不出片）只建最小骨架，见 `PROJECT_SCAFFOLD.md` §2 双态。
 
-用户操作：提供素材与两份 API 工作流 → `python run_all.py`。
+用户操作：提供素材与 build-config 所需的工作流底料 → AI 生成 `task/build-config.json` →
+`python task/build.py` → `python run_all.py [--config <变体>]`。
 
 ## 命名与产物契约（2026-12-02 审核修订）
 
 - 分段统一 `segments/Sxx.mp4`（segment_id=Sxx），合并固定 `output/merged.mp4`；文档/Runner/manifest/示例一律使用同一规则。
 - 视频段产物只接受 videos（工作流用 SaveVideo 输出；绝不回退 images）——下载后过 ffprobe 可解码校验，否则该段不算成功（T11）。
-- 音频注入仅支持本机 CF（comfy_input_dir 共享目录）；远端 CF 无共享目录时明确报错。
+- 音频注入仅支持本机 CF；`comfy_input_dir` 是**运行实例的属性**，必须等于该实例的真实 input 目录，启动前放探针文件确认实例可见，禁止照抄其他任务的值（2026-12-06 实测教训）。
 
 ## 执行经验（2026-12-04 实战，通用原则）
 

@@ -61,7 +61,7 @@ my-galgame/
 包内**自带**一套图生成工作流（见 `IMAGE_GEN.md`），无需用户自己导出即可生图：
 
 ```
-templates/qwen21-image/qwen21-图生图-api.json       # 底料（图生图模式，switch15=false）
+templates/qwen21-image/qwen21-图生图-ui.json       # 底料（UI 格式，经 tools/gen_image.py 现场转换为 API 后使用；仓库不维护 API 副本，见 workflow-to-api §7）
 templates/qwen21-image/galgame-image-map.json       # 已验证的真实映射（prompt=16.value, seed=27.seed, output=13, input=14.image）
 ```
 
