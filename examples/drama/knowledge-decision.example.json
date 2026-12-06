@@ -1,0 +1,36 @@
+{
+  "_comment": "字段结构示例（不是推荐搭配）。具体引用以本次 search_drama_knowledge.py 检索结果为准；无原文定位的候选只能标 inspiration_only/unverified，不得标 direct。",
+  "id": "KD-SC01-01",
+  "scene_id": "SC01",
+  "dramatic_question": "观众应先看出女主已经动摇，但男主尚未察觉",
+  "audience_effect": "观众比男主早半拍发现她的态度变化",
+  "baseline": "常规双人中景，女主直接回答",
+  "candidates": [
+    {
+      "ref": "DR-PSY-049",
+      "source_file": "references/source-library/lapian-research/01_拍摄技巧总纲.md",
+      "source_locator": "rule-index.json 对应 rule_id 与原文行号（使用前必须打开原文核对）",
+      "fit": "adapted",
+      "why_it_might_work": "人物朝向可以帮助外化她仍在回避、尚未完全表态",
+      "risk": "如果角色只是为了走位而移动，会显得刻意"
+    },
+    {
+      "ref": "DR-OTH-025",
+      "source_file": "references/source-library/lapian-research/01_拍摄技巧总纲.md",
+      "source_locator": "同上，按实际检索结果填写",
+      "fit": "rejected",
+      "why_rejected": "本场没有必要改变单人到双人的空间关系"
+    },
+    {
+      "ref": "none",
+      "fit": "not_used",
+      "why_rejected": "基线方案可能已足够清楚；不扣分"
+    }
+  ],
+  "selected": ["DR-PSY-049"],
+  "adaptation": "不照搬固定的后退语义；根据她此刻的回避策略，让她先维持侧身，听到关键问题后才短暂转向对方",
+  "execution_target": ["SC01-SH02"],
+  "observable_result": "她的视线先避开，随后转向对方，但手仍压住桌上的信件",
+  "confidence": "medium",
+  "review_status": "pending"
+}

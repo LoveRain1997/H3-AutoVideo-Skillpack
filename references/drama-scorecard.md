@@ -1,8 +1,31 @@
-# Drama Scorecard —— 短剧定稿前强制评分门禁
+# Drama Scorecard —— 结构合规报告（不是导演质量分，也不是成片分）
 
-> **定位**：与 `DANCE_PROMPT_COMPLIANCE_AUDIT.md` 对等的 drama 审核层。`director_plan.json` 过结构校验后，用本评分卡在定稿前打分；任何硬门禁不过，不得写最终 H3 提示词。
-> **强制时机**：`mode=drama`，SD6 评审通过、`validate_drama_plan.py check` 无 error 之后，写 `scenes[].prompt` 之前。
-> **机器实现**：`python tools/validate_drama_plan.py score task/director_plan.json [--project project.json] [--json]`，产物 `task/drama_score.json`。
+> **三份报告绝不混分**：
+>
+> | 报告 | 负责对象 | 自动化程度 | 结论名称 |
+> |---|---|---|---|
+> | **本文件 + `validate_drama_plan.py check/score`** | JSON、字段、时间、Job、镜头覆盖、资产引用、规则来源 | Python 硬校验 + 启发式计分 | `PASS / FAIL` |
+> | 导演设计审阅（独立 Reviewer + 必要人工裁决） | 剧情因果、人物策略、表演、信息释放、技法适配、镜头表达 | 独立审阅，参见下方审阅维度 | `APPROVE / REVISE / BLOCKED` |
+> | 成片执行评估（实际视频抽帧与播放审阅） | 生成画面是否实现计划、人物/服装/道具/空间连续性、表演与节奏 | 实片审阅 | `PASS / PARTIAL / FAIL / NOT_RUN` |
+>
+> 没有实际成片时第三份必须写 `NOT_RUN`；生成计划的模型自评只能标 `self_review`，不能单独满足独立审阅门。结构 100 分**不能**称为导演 100 分，也不能冒充成片通过。
+>
+> **强制时机**：`mode=drama`，D6 结构校验（`validate_drama_plan.py check`）无 error 之后、写 `scenes[].prompt` 之前，先过本结构门禁，再做独立导演审阅。
+> **机器实现**：`python tools/validate_drama_plan.py score task/director_plan.json [--project project.json] [--json]`，产物 `task/drama_score.json`（结构报告）。
+
+## 导演设计审阅维度（100 分，独立 Reviewer 用）
+
+| 维度 | 分值 | 核心判断 |
+|---|---:|---|
+| 戏剧因果与场景目的 | 20 | 每场戏是否改变局面，行为是否由前因触发 |
+| 人物目标与策略 | 15 | 人物是否在行动，而非只说台词或被动站立 |
+| 演员表演与潜台词 | 20 | 能否转化为可执行动作、反应、节奏与对手关系 |
+| 观众信息与情绪曲线 | 15 | 信息何时释放、观众比角色多知道或少知道什么 |
+| 拉片技法适配 | 10 | 技法是否适合当前情境，有无过度套用、是否比较过基线 |
+| 镜头与剪辑表达 | 15 | 景别、构图、运镜和切点是否真正增加叙事价值 |
+| 连续性与可执行性 | 5 | 资产锚点、道具状态、Shot/Job 和 H3 是否可执行 |
+
+审阅必须引用具体 Scene / Beat / Shot 证据，不得只写"很好""电影感强"。**不能直接 Approve 的情况**：人物策略改变但无触发刺激；重要反应无对手行为或台词触发；规则引用有效但不适用或未解释迁移了什么；关键镜头唯一理由是"电影感"；为展示技巧新增原剧本没有的道具/人物/光影；镜头语言改变角色身份或观众已知事实；一个 Job 出现第二个真实镜头且未走固定时长例外；没有成片却宣称执行通过。
 
 ## 一、两层结构：硬门禁 → 百分制评分
 

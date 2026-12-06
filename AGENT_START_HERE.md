@@ -35,7 +35,7 @@
 AGENT_START_HERE → intent-router 判定任务类型
    ├─ dance          → G0–G8 舞蹈创作（下方总流程）
    ├─ motion_transfer→ video-reverse 取证 → 复述确认门 → 分段 → H3 →（出片时才需工作流）
-   ├─ drama          → novel-to-assets（角色/场景/道具 + 剧情节段）→ drama-director（SD1–SD6 镜头设计）→ 逐 Job H3
+   ├─ drama          → novel-to-assets（角色/场景/道具 + 剧情节段）→ drama-director（D0–D6 导演规划）→ 逐 Job H3
    ├─ image_only     → 图片视觉分析 → 按需调用 reference-mapper；不编舞、不出 H3、不生成
    └─ galgame        → GALGAME_MODE.md + galgame-director/runtime → galgame.json + launcher
                         （不写 project.json、不调 run_all.py、不进 G0–G8）
@@ -43,7 +43,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 共享交付层：工作流分析或 Tela 模板选择（按需）→ 引擎服务启动（按需）→ Runner 执行（按需）→ 成片/交付
 ```
 
-**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 `skills/video-reverse/SKILL.md` 的七条铁律 + 复述确认门；drama 用资产契约 + 导演评审 10 项（`task/director_plan.json` 须过 `tools/validate_drama_plan.py`，**计划落盘后立即校验，通过前 `status` 只能是 `review`**）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
+**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 `skills/video-reverse/SKILL.md` 的七条铁律 + 复述确认门；drama 用资产契约 + 结构校验 + 独立导演审阅（`task/director_plan.json` 须过 `tools/validate_drama_plan.py check` 与 `knowledge-check`，**计划落盘后立即校验，通过前 `status` 只能是 `review`**；无成片时成片评估必须 `NOT_RUN`）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
 
 ### 舞蹈路线总流程（不可跳过、不可乱序）
 
@@ -74,20 +74,20 @@ AGENT_START_HERE → intent-router 判定任务类型
 `skills/drama-director/SKILL.md` 是剧本分析与镜头生成之间的独立规划层。短剧不是「绝不出分镜」，而是**不出图像分镜、必出文字版镜头设计**。三个概念分开：戏剧场景（Scene）、镜头（Shot）、生成任务（Job，≤15s）。**一个 Job 只承载一个真实镜头；15 秒是生成容量，不是剪辑指标**——装不下就在戏剧节点拆段或推迟次要信息，不加速、不缩短镜头、不加切点。
 
 ```
-读取剧情节段 → 戏剧节拍 → 空间与人物调度 → 片型 → 镜头设计 → 时间预算与分段 → 逐 Job 提示词
+D0 事实权责 → D1 剧作人物 → D2 场景节拍 → D3 表演 → D4 知识辅助视听 → D5 连续性/Shot/Job/H3 → D6 独立审核 → 生成 → 成片评估
 ```
 
 | 阶段 | 必读文件 | 必交产物（写入 `task/director_plan.json`） |
 |---|---|---|
-| SD0.5 剧本节奏与画面感 | 剧本或字幕（已有则先按诊断方法量一遍，脚本与原始剧本留在会话工作区）；`skills/drama-director/references/script-craft.md` | 无对白段里的可见事件、台词一句一事、地点时间交给画面 |
-| SD1 戏剧节拍分析 | 剧情节段（novel-to-assets） | 每场戏的事件 / 冲突 / 各方目标 / 情绪转折 / 信息揭示 / 权力变化 |
-| SD2 空间与人物调度 | `skills/drama-director/references/decision-cards.md` DC-03～DC-07 | 空间图、初始站位、视线、轴线、每一步移动的含义、前景与道具 |
-| SD3 导演语法选择 | `references/film-type-state-machine.md`、决策卡 DC-01 | 片型（一镜到底 / 静与爆 / 快剪 / 对话戏）+ 理由 + 被否方案 |
-| SD4 摄影与剪辑设计 | 决策卡；按导演意图只读 `references/source-library/lapian-research/01_拍摄技巧总纲.md` 对应分组 | 每镜的戏剧动机、运镜动机、景别、机位、切点理由、删镜测试 |
-| SD5 时间预算与分段 | `config/shortdrama-defaults.json` 的 `director` 块 | 容量五项、Job 表、交接状态 |
-| SD6 执行与连续性检查 | `skills/h3-multimodal-prompt/SKILL.md` §9 | 导演评审 10 项全过，`python tools/validate_drama_plan.py check task/director_plan.json --project project.json` 通过 |
+| D0 原文事实与资产权责 | 原文 + 三类资产；`skills/drama-director/references/script-craft.md`（已有剧本时诊断） | `source_facts`；角色/说话人/Subject/参考槽/道具/场景映射 |
+| D1 剧作与人物关系 | 剧情节段（novel-to-assets） | 每人目标/恐惧/策略/底线/认知/关系；每场因果与信息状态 |
+| D2 场景与戏剧节拍 | 剧情 + 空间 | 每场事件/冲突/转折/刺激/退出点；空间图与轴线；beats |
+| D3 演员表演导演 | `skills/drama-director/references/decision-cards.md`（候选入口，非模板） | 关键 Beat 的驱动→行为→对手反应→状态变化（`performance`） |
+| D4 拉片知识辅助视听 | `skills/drama-director/references/lapian-adaptation-rules.md`（**有效迁移层**）；`tools/search_drama_knowledge.py` | 每场 1–3 个导演问题 + 基线 + 2–4 候选比较 + `knowledge_decisions`；每镜 audience_purpose/visual_evidence/performance_direction/technique_refs |
+| D5 连续性与 H3 生成 | `skills/h3-multimodal-prompt/SKILL.md` §9、`skills/h3-camera-director/SKILL.md` | 连续性账本、Shot/Job 拆分、交接状态、逐 Job H3（一镜一 Job） |
+| D6 独立审核与评估 | `references/drama-scorecard.md`（三报告不混分） | 结构 `PASS/FAIL`；独立导演审阅 `APPROVE/REVISE/BLOCKED`；成片 `NOT_RUN`（无实片时）；`validate_drama_plan.py check` 与 `knowledge-check` 通过 |
 
-导演规则的读法（有界阅读，不灌提示词）：必读 24 张决策卡 → 由 SD1 得出 1–3 个导演意图 → 只读总纲对应分组的行段（`python tools/validate_drama_plan.py find <关键词>` 可检索）→ 每场选用不超过 6 条并记下 `rule_id`。`DR-*` 是本包的索引别名，不是原研究编号。
+**导演规则的读法（顺序不可倒置）**：先由 D1–D3 写出导演问题 → 写不使用特殊技法的基线方案 → 用 `tools/search_drama_knowledge.py rules|cases|blueprints <关键词>` 取 2–4 个候选 → 逐个核对原规则 IF、当前动机、空间/资产/工作流适配 → 选择/改编/拒绝（`not_used` 合法且不扣分）→ 只把可见执行结果写进 Shot/H3。**拉片库不是统一风格滤镜**：`03_H3风格复刻指南.md` 只是历史翻译材料（L3 证据），不能覆盖当前规范；原始研究文件逐字节保留。每场不超过 6 条规则引用，且 `DR-*` 必须有原文定位才能标 `direct`。
 
 **禁止**：没有 `task/director_plan.json` 就写短剧最终提示词；一个 Job 里写 `[Shot 2+]`；把推、环绕、横移、低角度、后拉堆在同一个 Job；把「电影感」「专业运镜」当要求写进提示词；把规则原文或 `DR-*` 编号写进 H3 正文。
 

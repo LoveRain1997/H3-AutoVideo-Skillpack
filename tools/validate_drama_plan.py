@@ -884,6 +884,68 @@ def finalize(plan_path: Path, project_path: Path | None) -> int:
 
 # ---------------------------------------------------------------- cli
 
+
+def knowledge_check(plan: dict) -> tuple[list[str], list[str]]:
+    """Semantic knowledge-adaptation gate (v2 plans). This is NOT a director
+    quality score and NOT a finished-film verdict - it only checks that knowledge
+    decisions are traceable, compared against a baseline and mapped to shots."""
+    errs, warns = [], []
+    if plan.get("schema") != "director-plan/v2":
+        return errs, ["knowledge-check skipped: plan schema is not director-plan/v2"]
+    decisions = plan.get("knowledge_decisions") or []
+    if not decisions:
+        warns.append("no knowledge_decisions; baseline-only plans are allowed (legacy_untraced)")
+    index = json.loads(INDEX.read_text(encoding="utf-8")) if INDEX.is_file() else {}
+    known = {r.get("id") for r in index.get("rules", [])}
+    scenes = {s.get("id") for s in plan.get("scenes", [])}
+    shots = {sh.get("id") for s in plan.get("scenes", []) for sh in (s.get("shots") or [])}
+    beats = {b.get("id") for s in plan.get("scenes", []) for b in (s.get("beats") or [])}
+    targets = shots | beats
+    for d in decisions:
+        did = d.get("id", "?")
+        if d.get("scene_id") not in scenes:
+            errs.append(f"{did}: scene_id {d.get('scene_id')!r} not in plan")
+        if not d.get("dramatic_question"):
+            errs.append(f"{did}: missing dramatic_question (knowledge must follow a director question)")
+        if not d.get("baseline"):
+            errs.append(f"{did}: missing baseline (must compare against not-using-technique)")
+        cands = d.get("candidates") or []
+        if len(cands) < 1:
+            errs.append(f"{did}: no candidates")
+        for c in cands:
+            ref, fit = c.get("ref"), c.get("fit")
+            if fit not in ("direct", "adapted", "inspiration_only", "rejected", "not_used", "unverified"):
+                errs.append(f"{did}: unknown fit {fit!r}")
+            if fit == "direct":
+                if not c.get("source_file") or not c.get("source_locator"):
+                    errs.append(f"{did}: direct requires source_file + source_locator")
+                if ref not in known:
+                    errs.append(f"{did}: direct ref {ref!r} not in rule-index")
+            if ref == "none" and fit != "not_used":
+                errs.append(f"{did}: baseline candidate none must be not_used")
+        selected = d.get("selected") or []
+        if not selected and any(c.get("fit") in ("direct", "adapted") for c in cands):
+            errs.append(f"{did}: candidates marked direct/adapted but nothing selected")
+        for ref in selected:
+            if ref not in {c.get("ref") for c in cands if c.get("fit") in ("direct", "adapted")}:
+                errs.append(f"{did}: selected {ref!r} is not a direct/adapted candidate")
+        for tgt in d.get("execution_target") or []:
+            if tgt not in targets:
+                errs.append(f"{did}: execution_target {tgt!r} is not a Beat/Shot id in plan")
+        if d.get("review_status") in ("independent_approved", "revise", "blocked") and \
+           d.get("migration_status") == "legacy_untraced":
+            errs.append(f"{did}: legacy_untraced decision cannot carry an independent review verdict")
+    # Shot technique_refs must resolve to decisions
+    for d in decisions:
+        for tgt in d.get("execution_target") or []:
+            pass
+    for s in plan.get("scenes", []):
+        for sh in (s.get("shots") or []):
+            for ref in sh.get("technique_refs") or []:
+                if ref not in {d.get("id") for d in decisions}:
+                    errs.append(f"{sh.get('id', '?')}: technique_ref {ref!r} not in knowledge_decisions")
+    return errs, warns
+
 def main() -> int:
     args = sys.argv[1:]
     if not args:
@@ -932,6 +994,26 @@ def main() -> int:
         if "--finalize" in rest:
             return finalize(Path(pos[0]), Path(project) if project else None)
         return 0
+
+    if cmd == "knowledge-check":
+        if not pos:
+            print("usage: knowledge-check <director_plan.json> [--json]")
+            return 2
+        p = Path(pos[0])
+        plan = json.loads(p.read_text(encoding="utf-8"))
+        errs, warns = knowledge_check(plan)
+        if "--json" in rest:
+            print(json.dumps({"errors": errs, "warnings": warns,
+                              "scope": "semantic knowledge traceability (not director quality, not film verdict)"},
+                             ensure_ascii=False, indent=1))
+        else:
+            for w in warns:
+                print("  WARN  " + w)
+            for e in errs:
+                print("  - " + e)
+            print(f"KNOWLEDGE CHECK {'FAILED' if errs else 'OK'} "
+                  f"({len(errs)} error(s), {len(warns)} warning(s)) - not a director quality verdict")
+        return 1 if errs else 0
 
     if cmd == "score":
         project = opt("--project")
