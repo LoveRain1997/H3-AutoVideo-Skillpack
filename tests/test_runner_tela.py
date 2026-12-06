@@ -761,7 +761,7 @@ class EndToEndServer(_E2E):
         self.assertIn("上次超时的任务已不在引擎服务端，自动重新提交", out)
         self.assertEqual(len(self.mock.posts), 2)
 
-    def test_failed_job_needs_retry_failed(self):
+    def test_failed_job_interactive_rerun_auto_retries(self):
         task = self.task()
         self.policy(task)
         write_json(task / "project.json", project([scene("S01", prompt="boom segment")], self.mock.url,
@@ -774,12 +774,29 @@ class EndToEndServer(_E2E):
         self.assertEqual(st["status"], "failed")
         self.assertFalse(st.get("pre_submit"), "渲染失败是确定性失败，不能自动重投")
         self.mock.scenario = {}
+        # 交互重跑 = 用户重跑意图：不加参数也自动重试
         code, out = run_runner(task)
+        self.assertEqual(code, 0, out)
+        self.assertIn("交互运行视为用户重跑意图，自动重试", out)
+        self.assertEqual(len(self.mock.posts), 2)
+        self.assertValidMp4(task / "segments" / "S01.mp4")
+
+    def test_failed_job_agent_run_requires_retry_failed(self):
+        task = self.task()
+        self.policy(task)
+        write_json(task / "project.json", project([scene("S01", prompt="boom segment")], self.mock.url,
+                                                  video_map=AUDIO_VIDEO_MAP))
+        self.mock.scenario = {"fail": {"boom": "CUDA out of memory (mock)"}}
+        code, out = run_runner(task)
+        self.assertEqual(code, 1)
+        self.mock.scenario = {}
+        # agent 代跑（--silent）必须显式 --retry-failed，防止无授权重投
+        code, out = run_runner(task, "--silent")
         self.assertEqual(code, 1)
         self.assertIn("确定性错误", out)
         self.assertIn("--retry-failed", out)
         self.assertEqual(len(self.mock.posts), 1)
-        code, out = run_runner(task, "--retry-failed")
+        code, out = run_runner(task, "--silent", "--retry-failed")
         self.assertEqual(code, 0, out)
         self.assertEqual(len(self.mock.posts), 2)
         self.assertValidMp4(task / "segments" / "S01.mp4")
@@ -1136,7 +1153,7 @@ class EndToEndCli(_E2E):
         self.assertTrue(has_pair(argv, "--audio", posix(task / "segments" / "audio" / "s01.mp3")))
         self.assertEqual(call["env"]["TELA_MODELS"], str(self.models))
 
-    def test_cli_render_failure_needs_retry_failed(self):
+    def test_cli_render_failure_interactive_rerun_auto_retries(self):
         task = self.task()
         self.policy(task, tela_transport="cli", tela_bin=str(self.exe), tela_models=str(self.models))
         write_json(task / "project.json", project([scene("S01")], "http://127.0.0.1:9",
@@ -1145,11 +1162,10 @@ class EndToEndCli(_E2E):
         self.assertEqual(code, 1)
         self.assertIn("tela render 退出码 3", out)
         code, out = run_runner(task, env=self.env)
-        self.assertEqual(code, 1)
-        self.assertIn("确定性错误", out)
-        code, out = run_runner(task, "--retry-failed", env=self.env)
         self.assertEqual(code, 0, out)
+        self.assertIn("交互运行视为用户重跑意图，自动重试", out)
         self.assertEqual(len(self.renders()), 2)
+        self.assertValidMp4(task / "segments" / "S01.mp4")
 
     def test_cli_transport_without_binary_fails_with_guidance(self):
         task = self.task()

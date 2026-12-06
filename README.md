@@ -307,7 +307,7 @@ Runner 的常用参数：
 | `--only-videos` | 只生成视频段；依赖所需资产已存在 |
 | `--base-url URL` | 指定引擎服务地址（ComfyUI 或 `tela serve`） |
 | `--engine comfyui\|tela` | 指定执行引擎；缺省读 `project.json.engine`，再缺省 `comfyui` |
-| `--retry-failed` | 允许重新提交之前失败的任务 |
+| `--retry-failed` | 允许重新提交之前失败的任务（交互运行默认允许——用户启动即重跑意图；`--silent`/`--no-interactive` 代跑时必需） |
 | `--config FILE` | 指定另一份项目配置 |
 | `--no-interactive` / `--silent` | 非交互执行；主要用于自动化代跑 |
 | `--segments ID[,ID...]` | 只跑指定的几段；优先于 `--from-seg` / `--to-seg` |

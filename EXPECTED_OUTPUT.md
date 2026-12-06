@@ -87,8 +87,8 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 
 ## 幂等与状态（工程诚实）
 
-指纹 = 工作流哈希 + 提示词/seed + 实际引用资产 SHA + 音频 SHA + 分辨率配置（比例/MP/宽高/对齐/FPS）。状态：`completed` 跳过 / `submitted` 查 `/history` 续等 / `intent`（提交意图已落盘但未拿到 prompt_id）→ 无 prompt_id 的遗留 intent 自动重试；unknown 状态 fail-closed 禁止盲目重投 / `failed` 保留错误（仅传输类断连自动重投，其余需 `--retry-failed`）/ `not_submitted` 可提交。本地状态文件不承诺绝对「只执行一次」——不确定窗口如实暴露。
-Tela 引擎沿用同一套状态与指纹，另加三条如实的语义：服务端已没有该任务（`tela serve` 重启过或被清理，产物从未落盘）→ 自动重新提交；等待超时的段在下次启动时先查服务端，任务还在就续等取回、不重新提交；渲染失败与 ComfyUI 一样是确定性问题，要 `--retry-failed`。
+指纹 = 工作流哈希 + 提示词/seed + 实际引用资产 SHA + 音频 SHA + 分辨率配置（比例/MP/宽高/对齐/FPS）。状态：`completed` 跳过 / `submitted` 查 `/history` 续等 / `intent`（提交意图已落盘但未拿到 prompt_id）→ 无 prompt_id 的遗留 intent 自动重试；unknown 状态 fail-closed 禁止盲目重投 / `failed` 保留错误（传输类断连自动重投；其余确定性失败在交互运行下自动重试——用户亲自启动就是重跑意图，`--silent`/`--no-interactive` 代跑需显式 `--retry-failed`）/ `not_submitted` 可提交。本地状态文件不承诺绝对「只执行一次」——不确定窗口如实暴露。
+Tela 引擎沿用同一套状态与指纹，另加三条如实的语义：服务端已没有该任务（`tela serve` 重启过或被清理，产物从未落盘）→ 自动重新提交；等待超时的段在下次启动时先查服务端，任务还在就续等取回、不重新提交；渲染失败与 ComfyUI 一样是确定性问题——交互运行重跑即自动重试，agent 代跑需 `--retry-failed`。
 
 ## Tela 引擎的交付差异（`engine: "tela"`）
 

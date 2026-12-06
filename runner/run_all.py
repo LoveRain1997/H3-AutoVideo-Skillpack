@@ -1375,7 +1375,7 @@ class TelaClient(ComfyClient):
         job = self._jobs.get(jid)
         if job is None:                  # 续跑：上个进程提交的视频任务，这里只缺落盘位置
             if self._sid(jid).startswith("img-"):
-                fail(f"tela 图片任务 {jid} 的结果没有落盘——加 --retry-failed 重跑该段")
+                fail(f"tela 图片任务 {jid} 的结果没有落盘——重跑脚本会自动重试该段（agent 代跑加 --retry-failed）")
             job = self._jobs[jid] = {"nid": str(jid).split("~", 1)[0], "kind": "video",
                                      "out": self.workdir / "out" / (self._sid(jid) + ".mp4")}
         if job["kind"] == "image":
@@ -1420,7 +1420,7 @@ class TelaClient(ComfyClient):
         """等待超时后试着删掉服务端任务，只报告事实：还在排队的删得掉，进行中的 tela 拒绝删除。"""
         try:
             self._delete(sid)
-            return "；它当时还在排队，已从 tela 队列删除——加 --retry-failed 重跑该段"
+            return "；它当时还在排队，已从 tela 队列删除——重跑脚本会自动重试该段（agent 代跑加 --retry-failed）"
         except urllib.error.HTTPError as e:
             if e.code == 409:
                 return ("；它正在 tela 上执行、无法取消——等它结束后重跑脚本会直接取回结果，"
@@ -1457,7 +1457,7 @@ class TelaClient(ComfyClient):
 
 class TelaCliClient(TelaClient):
     """tela render 通道：每个任务一个子进程，不需要常驻服务。渲染失败不算传输失败——
-    同样落 failed 状态，要 --retry-failed 才重投，与 ComfyUI 通道的纪律一致。"""
+    同样落 failed 状态：交互运行重跑即自动重投，agent 代跑需 --retry-failed，与 ComfyUI 通道的纪律一致。"""
     transport = "cli"
 
     def __init__(self, tela_bin, workdir, timeout_s=3600, poll_s=2.0, models_dir=None):
@@ -1561,13 +1561,13 @@ class TelaCliClient(TelaClient):
         return None                       # 一次性进程没有服务端任务；结果只在本进程内存里
 
     def reclaim(self, jid):
-        return None                       # 一次性进程没有服务端任务：中断的渲染只能 --retry-failed 重跑
+        return None                       # 一次性进程没有服务端任务：中断的渲染靠重跑自动重试
 
     def wait(self, jid):
         job = self._jobs.get(jid)
         if job is None:
             fail(f"tela 渲染子进程已结束但结果没有落盘（{jid}）——上次进程在取回结果前中断；"
-                 f"加 --retry-failed 重跑该段")
+                 f"重跑脚本会自动重试该段（agent 代跑加 --retry-failed）")
         if job.get("error"):
             fail(job["error"])
         return self._outputs(job)
@@ -1982,6 +1982,11 @@ def resolve_features(cfg, mode):
 # Set by run_one on each call; the rest gate counts only real submissions.
 LAST_RUN_SKIPPED = False
 
+# 交互运行（用户亲手敲 run_all.py / 双击一键启动.bat）本身就是重跑意图：
+# failed 段自动允许重试。--silent / --no-interactive（agent 代跑）才是需要
+# 显式 --retry-failed 的场景。main() 按实际运行模式覆写此值。
+INTERACTIVE_RUN = True
+
 
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, source_video=None, kinds=("images",),
@@ -2041,16 +2046,23 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     elif e and e["status"] == "failed" and not retry_failed:
         # 传输层断连（本地等待进程被清理/网络抖动）不是确定性失败：
         # CF 侧若有该 prompt_id 的 history 则拒绝盲投；若无则允许自动重新提交。
+        # 确定性失败（服务端已判失败，任务必然不在跑）：交互运行即用户重跑意图，
+        # 自动重试；agent 代跑（--silent/--no-interactive）需显式 --retry-failed。
         err = str(e.get("error", ""))
         transport = any(x in err for x in ("10054", "Connection", "connection", "remote host",
                                            "远程主机", "timed out", "timeout", "Timeout"))
-        if not transport:
-            fail(f"{key} 上次是确定性错误（{err[:160]}）——确认已修复后加 --retry-failed 重跑该段")
-        old_pid = e.get("prompt_id")
-        if old_pid and client.history(old_pid):
-            fail(f"{key} 上次断线但 CF 仍有该任务（{old_pid}）——"
-                 f"请等它跑完或人工确认后清理状态，避免重复提交")
-        log(f"{key} 上次为传输层断连（{err[:80]}），CF 无该任务，自动重新提交")
+        if transport:
+            old_pid = e.get("prompt_id")
+            if old_pid and client.history(old_pid):
+                fail(f"{key} 上次断线但 CF 仍有该任务（{old_pid}）——"
+                     f"请等它跑完或人工确认后清理状态，避免重复提交")
+            log(f"{key} 上次为传输层断连（{err[:80]}），CF 无该任务，自动重新提交")
+        elif INTERACTIVE_RUN:
+            # 用户亲手启动 = 明确的重跑/续跑意图，不需要再记住旗标。
+            log(f"{key} 上次为确定性错误（{err[:80]}）；交互运行视为用户重跑意图，自动重试")
+        else:
+            fail(f"{key} 上次是确定性错误（{err[:160]}）——"
+                 f"agent 代跑须确认修复后加 --retry-failed 重跑该段")
     if e and e["status"] == "submitted" and e.get("prompt_id"):
         log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
         pid = e["prompt_id"]
@@ -2422,7 +2434,8 @@ def main():
     ap.add_argument("--silent", action="store_true",
                     help="静默模式（等价 --no-interactive）：服务发现失败不询问；供 AI 直接启动")
     ap.add_argument("--retry-failed", action="store_true",
-                    help="上次 failed 的段确认修复后允许重新提交")
+                    help="显式允许重投上次 failed 的段（--silent/--no-interactive 代跑时必需；"
+                         "交互运行本身就是用户重跑意图，无需此旗标）")
     ap.add_argument("--config", default="project.json")
     # 运行层参数（段范围 / 休息 / 关机 / 画幅 / 清晰度）：启动参数 > project.json 的 runtime > 包默认
     ap.add_argument("--from-seg", metavar="ID",
@@ -2627,6 +2640,8 @@ def main():
         return
 
     noninteractive = args.silent or args.no_interactive
+    global INTERACTIVE_RUN
+    INTERACTIVE_RUN = not noninteractive
     if engine == "tela":
         policy = {}
         if POLICY_FILE.is_file():

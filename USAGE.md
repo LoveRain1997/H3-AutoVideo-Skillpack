@@ -398,7 +398,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 | `completed` | 目标文件存在且 >512 字节才跳过；否则重新提交 |
 | `submitted` | 有 `prompt_id` 就查 `/history` 续等，不重复提交 |
 | `intent` | 提交意图已落盘但没拿到 `prompt_id` → **禁止重投**，报错要求人工确认 |
-| `failed` | 默认不重投；确认修复后用 `--retry-failed` |
+| `failed` | 交互重跑自动重试（用户启动即重跑意图）；`--silent`/`--no-interactive` 代跑需 `--retry-failed` |
 | `unknown` | 提交结果不确定 → 报错要求人工确认 |
 
 处理方式：
@@ -453,7 +453,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 | `未发现 ComfyUI 服务` | 服务没起或端口不对 | 启动 ComfyUI，或用 `--base-url` 显式指定 |
 | `发现多个服务` | 本机多个 ComfyUI | 用 `--base-url` 指定其一 |
 | `处于 unknown，禁止盲目重投` | 提交结果不确定 | 查 `/history` 确认 `prompt_id`，人工清理状态 |
-| `上次失败（...）` | 上次 `failed` | 修复后加 `--retry-failed` |
+| `上次失败（...）` | 上次 `failed` | 交互重跑自动重试；agent 代跑加 `--retry-failed` |
 | `comfy_input_dir 未配置或无效` | 有音频但没配共享目录 | 按 [1.4 节](#14-音频注入的额外要求)配置 |
 | 没有 `output/merged.mp4` | PATH 里没有 ffmpeg | 安装 ffmpeg 后重跑；分段视频不受影响 |
 | `下载文件不是可解码视频` | ffprobe 校验失败 | 检查工作流的输出格式，Runner 拒绝写坏文件 |
