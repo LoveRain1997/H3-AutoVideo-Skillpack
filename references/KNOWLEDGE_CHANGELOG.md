@@ -1,4 +1,4 @@
-# Knowledge Changelog
+﻿# Knowledge Changelog
 
 
 ## Draft Rev.0.1
@@ -82,3 +82,10 @@
 - workflow-recipes: R-001 amended to the SaveVideo contract (the enable_continue_chain product still outputs VHS_VideoCombine gifs; post-surgery per workflow-to-api §5: drop the VHS output, add CreateVideo+SaveVideo, converge Ref2VA reference slots to the task's anchors, close chains the task doesn't declare); new R-004 (in-graph last-frame continuity reference via video_ref — keyframes never become files, the naming contract dissolves).
 - reference-strategy.md: the keyframe section now prefers the in-graph last-frame chain (R-004) over the extract-pseudo-scene; the file-based naming contract stays as the two-phase fallback. Power Lora Loader prop-name examples in the same doc were genericized (source-novel anchors are project material).
 - Evidence: EP1 project.json built green with all six scenes wired (S02 AddGuide chain via video_ref; S04-S06 keyframe variant with per-scene video_ref); task scaffold verifier passes on the live task.
+
+## Rev0.4-p0.12 — enable_continue_chain SaveVideo contract fix + preview plugin removal (2026-12-06)
+
+- `tools/enable_continue_chain.py` three fixes, verified on both H3 bases: (1) leaf preference now SaveVideo-first - the tool previously picked VHS_VideoCombine (gifs key, rejected by the current Runner contract) when the group contained both; (2) the disable loop no longer bypasses output-class nodes inside the enabled chain reach (CreateVideo 174 was being cut, stranding a lone SaveVideo); (3) enabled VHS_LoadVideo nodes get format=None (AnimateDiff default hazard).
+- VHS_VideoCombine outputs in the enabled chain are swapped in-graph to CreateVideo + SaveVideo (videos key), so both drama and dance cont variants are contract-compliant without manual post-surgery (verified: dance cont 39 nodes SaveVideo 213_sv; drama cont 36 nodes SaveVideo 184).
+- Both shipped bases (dance/drama UI) had their ModelPreviewOverrideKJ preview nodes removed with the model chain wired direct (KJNodes itself stays - the cont chain depends on its GetImageRangeFromBatch); workflow-to-api pitfall list records the trap. Same removal applied to the EP1 and dance-v4 task-side API variants.
+- EP1 two-segment run passed end-to-end on the fixed derivation: S01 first-chain (3 anchors, Ref2VA -> SaveVideo 92), S02 AddGuide continuation (video_ref injected, LoadVideo 362 frames, SaveVideo 184), merged 21.32s 672x1216@24.
