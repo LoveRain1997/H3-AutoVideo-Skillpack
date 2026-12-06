@@ -15,7 +15,13 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 python scripts/h3av.py status || python scripts/h3av.py init
 ```
 
-`init` 是一次性、幂等的：只在用户目录（`~/.h3-autovideo` 或 `H3AV_HOME`）登记安装状态、生效 Skill 来源、个人知识权限；**不扫描磁盘、不导入项目、不下载模型、不改官方仓库**。已初始化时 `status` 返回 0，正常进入任务；不再重复向导。没有 Hook 的宿主在下次 Skill 被调用时检查版本，不会后台访问 GitHub。
+`init` 是一次性、幂等的：只在用户目录（`~/.h3-autovideo` 或 `H3AV_HOME`）登记安装状态、生效 Skill 来源、个人知识权限；**不扫描磁盘、不导入项目、不下载模型、不改官方仓库**。已初始化时 `status` 返回 0，不再重复向导。没有 Hook 的宿主在下次 Skill 被调用时检查版本，不会后台访问 GitHub。
+
+**环境检查完成 ≠ 创作任务已明确。** 环境门通过后必须紧跟 `skills/intent-router/SKILL.md §意图引导`——主动帮用户明确要做什么，而不是只汇报"环境就绪，请给任务"。仅当用户已在首次消息里给出足够意图信号时，才直接进入路由判定；信号不足就引导，不抛固定问卷（只问本次真正缺的关键项）。完整流程固定为：
+
+`环境门检查 → 根 Skill 加载 → 用户意图引导 → 需求分析 → 必要信息补齐 → 工作流路由 → 素材确认 → 执行`
+
+环境报告（INITIALIZED / 版本 / 路径 / Skill 状态）是**附带的检查结果**，不是交互终点，也不单独占用一轮回复。
 
 用户私人知识通过 `python scripts/h3av.py knowledge register <目录>` 只读登记、`knowledge search` 检索、`knowledge verify` 校验指纹；个人数据永不写入本仓库或公开清单。宿主的生命周期 Hook 只是可选自动化适配，不承载任何核心逻辑，参见 `references/HOST_ADAPTERS.md`。
 
