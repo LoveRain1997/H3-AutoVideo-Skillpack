@@ -26,6 +26,13 @@ python tools/gen_image.py --prompt "保持图1人物特征，生成正面+侧面
 
 默认 10 步 turbo（ManualSigmas 固定曲线，不要改步数）、CFG 1、种子随机（`--seed` 固定复现）。
 
+### filename_prefix 与模型在场（2026-12-06 实锤）
+
+- UI 底稿的 `filename_prefix` 是 `QW21-%date:yyyyMMddhhmmss%`——模板只在网页端展开；API 提交时字面进入文件名，Windows 把冒号解析成 NTFS 数据流，**每次运行覆盖同一个 0 字节主文件，history 各段全部指向最后一张图**。`gen_image.py` 现已在提交前自动展开模板并追加 `_s{seed}` 后缀；自行派生工作流时同样要展开模板或设唯一前缀。
+- 模型根不在 ComfyUI 默认位置时，用**任务级** `extra_model_paths.yaml` + 启动参数 `--extra-model-paths-config` 接入（舞蹈任务模式）。全局 yaml 指向不存在的目录会静默吞掉模型根，文件存在性检查会误报「全部在场」——**权威核对 = 运行实例的 `object_info`**，字段映射：`UNETLoader→unet_name`、`CLIPLoader→clip_name`、`VAELoader→vae_name`，LoRA 在 `LoraLoader(ModelOnly)→lora_name` 的并集。
+- 提示词可直接用中文（实测：qwen2.1 对中文配方忠实落图，美术条目的材质/光线/构图细节均生效）。
+- 已知问题：`setup_comfyui.py plan --preset qwen-image` 的在场检查可能因上述原因误报「All present」——以 `object_info` 为准；该工具的在途重构由其会话负责。
+
 ## 模型与插件（完整下载清单，setup_comfyui 可自动装）
 
 **模型**（仓库 `Comfy-Org/Qwen-Image-2.1`，国内把域名换成 `hf-mirror.com`）：
