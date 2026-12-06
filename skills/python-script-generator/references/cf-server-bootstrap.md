@@ -104,6 +104,6 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 | 日志 | `cf-server.log` | `tela-server.log` |
 | 停止 | `/interrupt` + `/queue {"clear":true}` | 删除排队任务（`DELETE /v1/videos/{id}`，进行中的删不掉）+ 关启动窗口 |
 
-**引擎选谁（启动器问一次，默认 ComfyUI）**：启动器按 `--engine`（命令行）> `project.json` 的 `engine` > 交互问一次的顺序定引擎；问句固定为 `Engine: [1] ComfyUI (CF)   [2] Tela`，**回车 = 默认**（`project.json` 声明了 `engine` 就用它，没声明就是 ComfyUI (CF)）。`--silent` / `--no-interactive` 不问，直接用 `project.json` 的 `engine`（缺省 ComfyUI (CF)）。选定的引擎以 `--engine <engine>` 交给 Runner——**启动器是引擎的唯一决定方**，Runner 不再自己从 `project.json` 猜；工程声明与实际选择不一致时启动器先打一行 `WARN`。读 `project.json` / `execution-policy.json` 必须带 `-Encoding UTF8`（PS 5.1 按 ANSI 读会把含中文的 JSON 读坏，`engine` 会被静默忽略）。
+**引擎选谁（启动器问一次，默认 ComfyUI）**：启动器按 `--engine`（命令行）> `project.json` 的 `engine` > 交互问一次的顺序定引擎；问句固定为 `引擎：[1] ComfyUI   [2] Tela`，**回车 = 默认**（`project.json` 声明了 `engine` 就用它，没声明就是 ComfyUI）。`--silent` / `--no-interactive` 不问，直接用 `project.json` 的 `engine`（缺省 ComfyUI）。选定的引擎以 `--engine <engine>` 交给 Runner——**启动器是引擎的唯一决定方**，Runner 不再自己从 `project.json` 猜；工程声明与实际选择不一致时启动器先打一行「警告」。读 `project.json` / `execution-policy.json` 必须带 `-Encoding UTF8`（PS 5.1 按 ANSI 读会把含中文的 JSON 读坏，`engine` 会被静默忽略）。
 
 要手动给用户一条启动命令时，Tela 的等价写法是：`tela serve --listen 127.0.0.1:8765 --models <模型目录>`（`--models` 在模型目录不是 `~/.tela/models` 时才需要），并在 `execution-policy.json` 里设 `tela_autostart: false`。

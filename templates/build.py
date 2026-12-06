@@ -30,6 +30,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -878,8 +879,23 @@ def check_workflow_inputs(cfg: dict, root: Path, scenes: list[dict]) -> None:
 def run_validators(cfg: dict, repo: Path, root: Path) -> None:
     """构建末尾必须过校验器；找不到校验器或缺文件都算构建失败，不跳过。"""
     tools = repo / "tools"
+    # Ship the model-path gate with the task so a standalone task directory can
+    # run it (start_gen.ps1 invokes it with the ComfyUI Python before main.py).
+    gate_src = tools / "validate_extra_model_paths.py"
+    gate_dst = root / "tools" / "validate_extra_model_paths.py"
+    if not gate_src.is_file():
+        raise BuildError(f"缺失启动门禁工具: {gate_src}")
+    gate_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(gate_src, gate_dst)
+    print(f"  复制启动门禁: {gate_dst.relative_to(root)}")
     cmds = [("validate_prompts.py project.json",
              [sys.executable, str(tools / "validate_prompts.py"), str(root / "project.json")])]
+    # Build-time lint: placeholders only; full YAML/schema/dir check runs at
+    # start time via the ComfyUI Python (it owns PyYAML).
+    model_cfg = root / "extra_model_paths.yaml"
+    if model_cfg.is_file():
+        cmds.append(("validate_extra_model_paths.py --lint-only",
+                     [sys.executable, str(gate_dst), str(model_cfg), "--lint-only"]))
     if cfg.get("mode") == "drama":
         plan = root / ((cfg.get("scenes") or {}).get("file") or DEFAULT_SOURCE_FILES["director_plan"])
         cmds.append((f"validate_drama_plan.py check {plan.name} --project project.json",

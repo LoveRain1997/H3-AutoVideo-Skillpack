@@ -41,8 +41,11 @@ REPO_ROOT = HERE.parent
 DEFAULT_LIBRARY = REPO_ROOT / "references" / "source-library" / "dance-motion-chain-h3-Rev1.14.md"
 CATALOG_DIR = HERE / "catalogs"
 
-CATALOGS = ("motion-catalog.md", "hero-catalog.md", "camera-catalog.md",
+CATALOGS = ("motion-catalog.md", "motion-catalog.k.md", "hero-catalog.md", "camera-catalog.md",
             "shot-catalog.md", "transition-catalog.md", "routine-catalog.md")
+# 文件 → 逻辑目录名：K 章动作链独立成文件（体量大），逻辑上仍属动作链库
+LOGICAL_CATALOG = {"motion-catalog.k.md": "motion-catalog.md"}
+PROVENANCE_NAME = "provenance.json"
 ORIGINAL = "原编号"
 ALIAS = "索引别名"
 LAYERS = ("MOTION", "CAMERA", "SHOT", "TRANSITION", "ROUTINE", "HERO")
@@ -220,7 +223,7 @@ def parse_catalog(path: Path) -> list[tuple[int, list[str]]]:
 
 def expected_ids(lines: list[str]) -> dict[str, set[str]]:
     """Every id the library numbers itself; each must have a catalog row."""
-    expected: dict[str, set[str]] = {name: set() for name in CATALOGS}
+    expected: dict[str, set[str]] = {LOGICAL_CATALOG.get(name, name): set() for name in CATALOGS}
     for lvl, _i, text in headings(lines):
         if lvl != 3:
             continue
@@ -256,12 +259,36 @@ def chain_beats(title: str) -> tuple[float, float] | None:
     return float(m.group(1)), float(m.group(2) or m.group(1))
 
 
+def load_provenance(catalog_dir: Path, problems: list[dict]) -> dict[str, dict[str, dict]]:
+    """The machine-only provenance file: every id's anchor and verbatim quote.
+
+    The published .md catalogs stay slim (id / kind / name / note) because an agent
+    reads them; the proof that an id is real lives here and is checked against the
+    library below, so nothing is lost in rigor.
+    """
+    path = catalog_dir / PROVENANCE_NAME
+    if not path.exists():
+        problems.append(error("CAT-PROV-MISSING", PROVENANCE_NAME,
+                              "缺少出处文件（运行 build_catalogs.py 生成）"))
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as ex:
+        problems.append(error("CAT-PROV-BROKEN", PROVENANCE_NAME, f"出处文件无法解析：{ex}"))
+        return {}
+    if not isinstance(data, dict):
+        problems.append(error("CAT-PROV-BROKEN", PROVENANCE_NAME, "出处文件格式不是对象"))
+        return {}
+    return data
+
+
 def build_registry(lines: list[str], catalog_dir: Path) -> tuple[dict[str, dict], list[dict], dict[str, int]]:
     """All catalog ids with their provenance, plus every provenance problem found."""
     entries: dict[str, dict] = {}
     problems: list[dict] = []
     counts = {ORIGINAL: 0, ALIAS: 0}
     whole = "\n".join(lines)
+    provenance = load_provenance(catalog_dir, problems)
     for name in CATALOGS:
         path = catalog_dir / name
         if not path.exists():
@@ -269,19 +296,29 @@ def build_registry(lines: list[str], catalog_dir: Path) -> tuple[dict[str, dict]
             continue
         text = path.read_text(encoding="utf-8")
         rows = parse_catalog(path)
+        file_prov = provenance.get(name) or {}
         for lineno, cells in rows:
             where = f"{name}:{lineno}"
-            if len(cells) != 6:
-                problems.append(error("CAT-SHAPE", where, f"应为 6 列，实际 {len(cells)} 列"))
+            if len(cells) != 4:
+                problems.append(error("CAT-SHAPE", where, f"应为 4 列，实际 {len(cells)} 列"))
                 continue
-            rid, kind, title, anchor, quote, _note = cells
-            anchor, quote = unescape(anchor), unescape(quote)
+            rid, kind, title, note = cells
             if kind not in (ORIGINAL, ALIAS):
                 problems.append(error("CAT-KIND", where, f"类型必须是 {ORIGINAL} 或 {ALIAS}，实际 {kind!r}"))
                 continue
             if rid in entries:
                 problems.append(error("CAT-ID-DUP", where, f"编号 {rid!r} 与 {entries[rid]['where']} 重复"))
                 continue
+            record = file_prov.get(rid)
+            if not isinstance(record, dict):
+                problems.append(error("CAT-PROV-MISSING", where,
+                                      f"编号 {rid!r} 没有出处记录（provenance.json）——不得发明编号"))
+                continue
+            if (record.get("kind"), record.get("name"), record.get("note")) != (kind, title, note):
+                problems.append(error("CAT-ROW-MISMATCH", where,
+                                      f"编号 {rid!r} 的行与 provenance.json 记录不一致"))
+                continue
+            anchor, quote = unescape(str(record.get("anchor", ""))), unescape(str(record.get("quote", "")))
             found = section(lines, anchor)
             if found is None:
                 problems.append(error("CAT-ANCHOR", where, f"编号 {rid!r} 的锚点「{anchor[:40]}」不是库中唯一的标题"))
@@ -293,13 +330,14 @@ def build_registry(lines: list[str], catalog_dir: Path) -> tuple[dict[str, dict]
             if kind == ALIAS and has_token(whole, rid):
                 problems.append(error("CAT-ALIAS-COLLISION", where, f"索引别名 {rid!r} 与库内已有编号重合"))
             counts[kind] += 1
-            entries[rid] = {"id": rid, "kind": kind, "catalog": name, "where": where, "name": title,
-                            "anchor": anchor, "quote": quote, "line": found[0] + 1 if found else None,
+            entries[rid] = {"id": rid, "kind": kind, "catalog": LOGICAL_CATALOG.get(name, name), "where": where,
+                            "name": title, "anchor": anchor, "quote": quote,
+                            "line": found[0] + 1 if found else None,
                             "beats": chain_beats(title),
                             "rotation": bool(ROTATION_TITLE.search(title)), "jump": bool(JUMP_TITLE.search(title))}
         footer = re.search(r"^共 (\d+) 条（原编号 (\d+)，索引别名 (\d+)）。", text, flags=re.M)
-        tally = (len(rows), sum(1 for _n, c in rows if len(c) == 6 and c[1] == ORIGINAL),
-                 sum(1 for _n, c in rows if len(c) == 6 and c[1] == ALIAS))
+        tally = (len(rows), sum(1 for _n, c in rows if len(c) == 4 and c[1] == ORIGINAL),
+                 sum(1 for _n, c in rows if len(c) == 4 and c[1] == ALIAS))
         if rows and (footer is None or tuple(int(x) for x in footer.groups()) != tally):
             problems.append(warning("CAT-FOOTER", name, "目录末行的条数统计与实际行数不符"))
     for name, ids in expected_ids(lines).items():

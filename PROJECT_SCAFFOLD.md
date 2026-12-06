@@ -20,6 +20,14 @@
 - `prompts/segNN.md` 必须含 `## H3 BODY (English only)` 分隔标记：标记之前是中文设计说明，不进提示词；标记之后才是英文正文。
 - 不要按集、按幕合并成 `EP01.md` 之类的文件；进入执行路线时按第 2 节补齐其余文件。
 
+**哪些路线根本不建 `project.json` 目录树**（只有视频生成执行路线才建，见第 2 节）：
+
+| 路线 | 建不建 `project.json` 目录树 | 用什么 |
+|---|---|---|
+| `image_only`（只做图片分析） | 不建 | 只出分析报告 |
+| `galgame` | 不建 | `galgame.json` + `galgame_launcher.py` |
+| 只要提示词 / 编舞设计 / 反推报告 | 不建（但任务目录名与 `prompts/segNN.md` 从第一个产物起就按本节最小骨架） | 进入执行路线时只补文件、不迁移 |
+
 教训：三集提示词先落在自由命名的 `h3-drama-office/`，按集合并、没有分隔标记；进入执行路线后只能另建任务目录并把 13 段全部重新拆分，旧目录成了弃稿。
 
 ## 1. 任务目录名
@@ -89,12 +97,13 @@
 来源：本包 `templates/`（`start_gen.ps1`、`一键启动.bat`），已验证可直接复制。唯一允许的本地化修改：`execution-policy.json` 里的 `comfy_input_dir`（脚本内默认任务目录下的 `input|output`，执行策略/环境变量可覆盖；**留空 = 工程目录下的 `input`**，与 Runner 的缺省一致；显式写就必须等于运行实例真实读取的 input 目录，从运行中的服务确认，禁止照抄示例值）。
 
 - **不设单独停止脚本**（用户明确要求，2026-12-04）：服务与 Runner 都绑在启动窗口上——**关窗或 Ctrl+C 即全部停止**。
-- `一键启动.bat`（入口壳，内容纯 ASCII；用 `%*` 把参数原样交给 ps1，ps1 再用 `$args` 交给 Runner，例如 `一键启动.bat --config project_s01_preview.json` 跑试片变体）→ `start_gen.ps1` 严格照搬 `cf-server-bootstrap.md` 三段式的输出风格：清代理 → 用 `-NoNewWindow` 把**纯 server 模式**（`main.py --disable-auto-launch`，即"cf serve 模式"，不弹 UI）挂到当前控制台拉起，打印 `ComfyUI pid=...`，日志→`cf-server.log` → 轮询 `/system_stats`，打印 `SERVER READY after ~Ns` → 前台跑 `run_all.py`（实时打印时间戳进度，已完段自动跳过）→ 结束打印 `runner exit=N` 并 `taskkill /T` 收掉自己拉起的服务。不要自创"在线复用/倒计时/finally"等变体（用户明确嫌弃）。
+- `一键启动.bat`（入口壳，内容纯 ASCII；用 `%*` 把参数原样交给 ps1，ps1 再用 `$args` 交给 Runner，例如 `一键启动.bat --config project_s01_preview.json` 跑试片变体）→ `start_gen.ps1` 严格照搬 `cf-server-bootstrap.md` 三段式的输出风格：清代理 → 用 `-NoNewWindow` 把**纯 server 模式**（`main.py --disable-auto-launch`，即"纯服务模式"，不弹 UI）挂到当前控制台拉起，打印 `ComfyUI 进程 pid=...`，日志→`cf-server.log` → 轮询 `/system_stats`，打印 `服务就绪（约 Ns）` → 前台跑 `run_all.py`（实时打印时间戳进度，已完段自动跳过）→ 结束打印 `Runner 退出码=N` 并 `taskkill /T` 收掉自己拉起的服务。不要自创"在线复用/倒计时/finally"等变体（用户明确嫌弃）。
 - 关窗/Ctrl+C 即全停；唯一例外：服务是别人拉起的时候，才手动走停止契约（`POST /interrupt` + `POST /queue {"clear":true}`）。
-- **引擎在启动时选一次**（`templates/start_gen.ps1`）：顺序是 `--engine`（命令行）> `project.json` 的 `engine` > 交互问一次。问句固定为 `Engine: [1] ComfyUI (CF)   [2] Tela`，**回车 = 默认**（`project.json` 声明了 `engine` 就用它，没声明就是 ComfyUI (CF)）；`--silent` / `--no-interactive` 不问，直接用 `project.json` 的 `engine`（缺省 ComfyUI (CF)）。选定的引擎以 `--engine <engine>` 传给 Runner，Runner 不再自己从 `project.json` 猜；工程声明与实际选择不一致时启动器先打一行 `WARN`（Runner 随后也会因模板类型不符而拒绝）。改过 `templates/start_gen.ps1` 必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
-- **模型搜索路径必须任务内自带**（教训：2026-12-04 ComfyUI 全局 `extra_model_paths.yaml` 指向空目录，导致 POST /prompt 400 `value_not_in_list`，所有模型列表为空）：复制 `templates/extra_model_paths.yaml` 到任务根，按本机实际模型目录改 `base_path`，启动参数加 `--extra-model-paths-config <任务内yaml>`。**禁止依赖全局配置**。启动前可查 `/object_info/VAELoader` 等确认目标模型在列表里。**映射要覆盖工作流用到的每一类模型目录**：按工作流里实际出现的加载节点逐个核对（含预览用的 `vae_approx`），缺一类那一类就会 `value_not_in_list`（教训：模板没映射 `vae_approx`，`taeh3.safetensors` 找不到）。
+- **引擎在启动时选一次**（`templates/start_gen.ps1`）：顺序是 `--engine`（命令行）> `project.json` 的 `engine` > 交互问一次。问句固定为 `引擎：[1] ComfyUI   [2] Tela`，**回车 = 默认**（`project.json` 声明了 `engine` 就用它，没声明就是 ComfyUI）；`--silent` / `--no-interactive` 不问，直接用 `project.json` 的 `engine`（缺省 ComfyUI）。选定的引擎以 `--engine <engine>` 传给 Runner，Runner 不再自己从 `project.json` 猜；工程声明与实际选择不一致时启动器先打一行「警告」（Runner 随后也会因模板类型不符而拒绝）。改过 `templates/start_gen.ps1` 必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
+- **模型搜索路径必须任务内自带**（教训：2026-12-04 ComfyUI 全局 `extra_model_paths.yaml` 指向空目录，导致 POST /prompt 400 `value_not_in_list`，所有模型列表为空）：复制 `templates/extra_model_paths.yaml` 到任务根，按本机实际模型目录改 `base_path`，启动参数加 `--extra-model-paths-config <任务内yaml>`。**禁止依赖全局配置**。**映射要覆盖工作流用到的每一类模型目录**：按工作流里实际出现的加载节点逐个核对（含预览用的 `vae_approx`），缺一类那一类就会 `value_not_in_list`（教训：模板没映射 `vae_approx`，`taeh3.safetensors` 找不到）。
+- **模型路径启动前硬门禁**（2026-12-06 事故转化）：`extra_model_paths.yaml` 未经验证进入 `main.py` 会让服务带空模型列表启动，故障到 POST /prompt 才暴露。三层门禁：① 构建期 `task/build.py` 复制 `tools/validate_extra_model_paths.py` 到任务 `tools/`，并跑 `--lint-only` 查未替换占位符；② 启动期 `start_gen.ps1` 在 ComfyUI 分支用发现到的 `$cfPy`（与 ComfyUI 同一 Python，自带 PyYAML）跑完整验证，检查占位符、YAML 语法（含行列号）、`base_path` 绝对路径与存在性、12 类目录映射完整性；任一失败即 `exit 1`，不创建服务进程；③ 服务 `/health` 后按 `/object_info` 核对实际注册的模型名（磁盘存在 ≠ 服务已加载）。验证器随任务复制，任务脱离 Skillpack 仓库仍可运行；Tela 分支不触发该检查。
 - 禁止 VBScript；禁止把服务改成隐藏窗口/独立进程（那会导致用户看不到状态、也无法关窗全停）。
-- **Tela 引擎（`project.json` 的 `engine: "tela"`，或启动时选 2）走同一对脚本**，启动器自动分支：不需要 ComfyUI、venv 与 `extra_model_paths.yaml`。`tela_transport=server`（缺省）时按「`TELA_BASE_URL` > `project.json.server` > `execution-policy.json.base_url` > `127.0.0.1:8765`」取地址，拉起自己的 `tela serve`（`tela_bin` > `TELA_BIN` > `PATH`；有 `tela_models` 就带 `--models`，再追加 `tela_serve_args`），日志→`tela-server.log`，打印 `tela serve pid=...` → 轮询 `/health` → `SERVER READY` → 跑 Runner → `runner exit=N` 并收掉自己拉起的服务。`tela_autostart: false` 表示只连接、不代为拉起；`tela_transport=cli` 不起服务，直接跑 Runner。与 ComfyUI 分支同一纪律：**不做在线复用**，同一时间只应有一个 `tela serve`。
+- **Tela 引擎（`project.json` 的 `engine: "tela"`，或启动时选 2）走同一对脚本**，启动器自动分支：不需要 ComfyUI、venv 与 `extra_model_paths.yaml`。`tela_transport=server`（缺省）时按「`TELA_BASE_URL` > `project.json.server` > `execution-policy.json.base_url` > `127.0.0.1:8765`」取地址，拉起自己的 `tela serve`（`tela_bin` > `TELA_BIN` > `PATH`；有 `tela_models` 就带 `--models`，再追加 `tela_serve_args`），日志→`tela-server.log`，打印 `tela serve 进程 pid=...` → 轮询 `/health` → `服务就绪` → 跑 Runner → `Runner 退出码=N` 并收掉自己拉起的服务。`tela_autostart: false` 表示只连接、不代为拉起；`tela_transport=cli` 不起服务，直接跑 Runner。与 ComfyUI 分支同一纪律：**不做在线复用**，同一时间只应有一个 `tela serve`。
 - **骨架一致性可脚本校验**：`python tools/verify_task_scaffold.py <任务目录> --fix`——三件套与 Runner 是否与模板逐字节一致、build 产物是否齐、提示词分隔标记与段对齐、模型路径是否任务内自带（Tela 任务不查 `extra_model_paths.yaml`）、任务根有无私造脚本；`--fix` 把可复制项从仓库补齐，其余违规人工处理。构建后与提交前各跑一次。
 
 ## 5. 回复输出模板（减少输出随机性）

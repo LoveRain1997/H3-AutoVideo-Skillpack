@@ -161,39 +161,97 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(ENTRIES["ROUTINE-DUAL-1"]["kind"], checker.ALIAS)
 
     def test_catalogs_on_disk_are_what_the_generator_builds(self):
-        for name, (text, _count) in builder.build_all().items():
+        catalogs, provenance = builder.build_all()
+        for name, (text, _count) in catalogs.items():
             self.assertEqual((SYSTEM / "catalogs" / name).read_text(encoding="utf-8"), text, name)
+        self.assertEqual((SYSTEM / "catalogs" / checker.PROVENANCE_NAME).read_text(encoding="utf-8"), provenance)
 
-    def registry_with(self, name: str, transform) -> list[dict]:
+    def test_the_published_catalogs_stay_slim(self):
+        # 目录是给 agent 读的：只留四列（编号 / 类型 / 名称 / 要点），锚点与逐字引句在机器专用的出处文件里
+        for name in checker.CATALOGS:
+            text = (SYSTEM / "catalogs" / name).read_text(encoding="utf-8")
+            header = [ln for ln in text.splitlines() if ln.startswith("| 编号")][0]
+            self.assertEqual(header, "| 编号 | 类型 | 名称 | 要点 |", name)
+
+    def registry_with(self, name: str, transform, prov_transform=None) -> list[dict]:
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             for catalog in checker.CATALOGS:
                 shutil.copy(SYSTEM / "catalogs" / catalog, folder / catalog)
+            prov_path = folder / checker.PROVENANCE_NAME
+            shutil.copy(SYSTEM / "catalogs" / checker.PROVENANCE_NAME, prov_path)
             path = folder / name
             path.write_text(transform(path.read_text(encoding="utf-8")), encoding="utf-8")
+            if prov_transform is not None:
+                prov_path.write_text(prov_transform(prov_path.read_text(encoding="utf-8")), encoding="utf-8")
             _entries, problems, _counts = checker.build_registry(LIB_LINES, folder)
             return problems
 
+    def add_row(self, catalog: str, row: str, record: dict | None = None) -> tuple:
+        """A row in the published catalog plus its provenance record (both needed to reach the gate)."""
+        def text_transform(text):
+            return text.replace("\n共 ", row + "\n共 ")
+
+        def prov_transform(text):
+            data = json.loads(text)
+            if record is not None:
+                data[catalog][record["id"]] = {k: record[k] for k in ("kind", "name", "note", "anchor", "quote")}
+            return json.dumps(data, ensure_ascii=False, indent=1) + "\n"
+
+        return text_transform, prov_transform
+
     def test_fabricated_quote_is_rejected(self):
-        row = "| SHOT-FAKE-01 | 索引别名 | 伪造 | E2 动作→运镜映射表(10 对) | 这句原文里根本没有 | 备注 |\n"
-        problems = self.registry_with("shot-catalog.md", lambda text: text.replace("\n共 ", row + "\n共 "))
+        row = "| SHOT-FAKE-01 | 索引别名 | 伪造 | 备注 |\n"
+        record = {"id": "SHOT-FAKE-01", "kind": "索引别名", "name": "伪造", "note": "备注",
+                  "anchor": "E2 动作→运镜映射表(10 对)", "quote": "这句原文里根本没有"}
+        text_t, prov_t = self.add_row("shot-catalog.md", row, record)
+        problems = self.registry_with("shot-catalog.md", text_t, prov_t)
         self.assertIn("CAT-QUOTE", codes(problems))
 
     def test_fabricated_anchor_is_rejected(self):
-        row = "| SHOT-FAKE-02 | 索引别名 | 伪造 | 库里没有这个标题 | 任意引句 | 备注 |\n"
-        problems = self.registry_with("shot-catalog.md", lambda text: text.replace("\n共 ", row + "\n共 "))
+        row = "| SHOT-FAKE-02 | 索引别名 | 伪造 | 备注 |\n"
+        record = {"id": "SHOT-FAKE-02", "kind": "索引别名", "name": "伪造", "note": "备注",
+                  "anchor": "库里没有这个标题", "quote": "任意引句"}
+        text_t, prov_t = self.add_row("shot-catalog.md", row, record)
+        problems = self.registry_with("shot-catalog.md", text_t, prov_t)
         self.assertIn("CAT-ANCHOR", codes(problems))
+
+    def test_a_row_without_provenance_is_rejected(self):
+        row = "| SHOT-FAKE-06 | 索引别名 | 无出处 | 备注 |\n"
+        text_t, prov_t = self.add_row("shot-catalog.md", row, None)
+        problems = self.registry_with("shot-catalog.md", text_t, prov_t)
+        self.assertIn("CAT-PROV-MISSING", codes(problems))
+
+    def test_a_row_that_disagrees_with_its_provenance_is_rejected(self):
+        # 改已发布行里的名字，出处文件里还是原名 —— 两边必须对得上
+        def rename(text):
+            return "".join(
+                ("| C8 | 原编号 | 名字被改了 | 要点被改了 |\n" if line.startswith("| C8 |") else line + "\n")
+                for line in text.split("\n"))
+        problems = self.registry_with("motion-catalog.md", rename)
+        self.assertIn("CAT-ROW-MISMATCH", codes(problems))
+
+    def test_broken_provenance_file_is_rejected(self):
+        problems = self.registry_with("shot-catalog.md", lambda text: text,
+                                       lambda text: "{ this is not json")
+        self.assertIn("CAT-PROV-BROKEN", codes(problems))
 
     def test_alias_may_not_collide_with_library_numbering(self):
         # D001 appears in the library text ("存量 D001-D015") but is not a catalog id, so it is a collision here.
-        row = "| D001 | 索引别名 | 冒充 | " + builder.A_M + " | D016 | 备注 |\n"
-        problems = self.registry_with("routine-catalog.md", lambda text: text.replace("\n共 ", row + "\n共 "))
+        row = "| D001 | 索引别名 | 冒充 | 备注 |\n"
+        record = {"id": "D001", "kind": "索引别名", "name": "冒充", "note": "备注",
+                  "anchor": builder.A_M, "quote": "D016"}
+        text_t, prov_t = self.add_row("routine-catalog.md", row, record)
+        problems = self.registry_with("routine-catalog.md", text_t, prov_t)
         self.assertIn("CAT-ALIAS-COLLISION", codes(problems))
 
     def test_forged_original_numbering_is_rejected(self):
         anchor = "F. 同曲异构双版本纪律(宅舞 vs 抖舞,5 条)"
-        row = f"| F1 | 原编号 | 冒充原始编号 | {anchor} | 同一拍网格,两套密度 | 备注 |\n"
-        problems = self.registry_with("routine-catalog.md", lambda text: text.replace("\n共 ", row + "\n共 "))
+        row = "| F1 | 原编号 | 冒充原始编号 | 备注 |\n"
+        record = {"id": "F1", "kind": "原编号", "name": "冒充原始编号", "note": "备注",
+                  "anchor": anchor, "quote": "同一拍网格,两套密度"}
+        text_t, prov_t = self.add_row("routine-catalog.md", row, record)
+        problems = self.registry_with("routine-catalog.md", text_t, prov_t)
         self.assertIn("CAT-ORIGINAL-TOKEN", codes(problems))
 
     def test_deleting_a_row_cannot_hide_a_chain(self):
@@ -206,9 +264,9 @@ class CatalogTests(unittest.TestCase):
             return lambda text: text.replace("\n共 ", row + "\n共 ")
 
         cases = {
-            "CAT-SHAPE": "| SHOT-FAKE-04 | 索引别名 | 只有五列 | E2 动作→运镜映射表(10 对) | 原文 |\n",
-            "CAT-KIND": "| SHOT-FAKE-05 | 别名 | 类型取值不合法 | E2 动作→运镜映射表(10 对) | 单人定点 solo | 备注 |\n",
-            "CAT-ID-DUP": "| C8 | 索引别名 | 与动作链编号重复 | E2 动作→运镜映射表(10 对) | 单人定点 solo | 备注 |\n",
+            "CAT-SHAPE": "| SHOT-FAKE-04 | 索引别名 | 只有三列 |\n",
+            "CAT-KIND": "| SHOT-FAKE-05 | 别名 | 类型取值不合法 | 备注 |\n",
+            "CAT-ID-DUP": "| C8 | 索引别名 | 与动作链编号重复 | 备注 |\n",
         }
         for code, row in cases.items():
             with self.subTest(code=code):
@@ -218,6 +276,7 @@ class CatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for catalog in checker.CATALOGS[:-1]:
                 shutil.copy(SYSTEM / "catalogs" / catalog, Path(tmp) / catalog)
+            shutil.copy(SYSTEM / "catalogs" / checker.PROVENANCE_NAME, Path(tmp) / checker.PROVENANCE_NAME)
             _entries, problems, _counts = checker.build_registry(LIB_LINES, Path(tmp))
             self.assertIn("CAT-MISSING", codes(problems))
             self.assertIn("CAT-COVERAGE", codes(problems))

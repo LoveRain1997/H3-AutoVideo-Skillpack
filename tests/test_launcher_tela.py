@@ -137,16 +137,29 @@ class LauncherTelaTests(unittest.TestCase):
         env.update(env_extra or {})
         cmd = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                str(self.dir / "start_gen.ps1"), *args]
-        kwargs = ({"input": stdin_text} if stdin_text is not None
+        # bytes mode (see below) requires bytes on stdin too
+        kwargs = ({"input": stdin_text.encode("utf-8")} if stdin_text is not None
                   else {"stdin": subprocess.DEVNULL})
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               env=env, cwd=str(self.dir), timeout=expect_timeout or 120, **kwargs)
+            # PowerShell 5.1 writes Chinese stdout with the system ANSI codepage
+            # (GBK on this host), not UTF-8. Capture bytes and decode with the
+            # active console codepage so assertions match what the script prints.
+            r = subprocess.run(cmd, capture_output=True, env=env, cwd=str(self.dir),
+                               timeout=expect_timeout or 120, **kwargs)
         except subprocess.TimeoutExpired:
             if expect_timeout is None:
                 self.fail("启动器超时未结束")
             return None, ""
-        return r.returncode, (r.stdout or "") + (r.stderr or "")
+        def decode(b):
+            if not b:
+                return ""
+            for enc in (sys.getdefaultencoding(), "utf-8", "mbcs", "gbk"):
+                try:
+                    return b.decode(enc)
+                except (UnicodeDecodeError, LookupError):
+                    continue
+            return b.decode("utf-8", errors="replace")
+        return r.returncode, decode(r.stdout) + decode(r.stderr)
 
     def serve_calls(self):
         if not self.serve_log.exists():
@@ -184,7 +197,7 @@ class LauncherTelaTests(unittest.TestCase):
         runs = self.runner_calls()
         self.assertEqual(runs[0]["argv"], ["--base-url", addr(self.port), "--engine", "tela"])
         self.assertEqual(Path(runs[0]["cwd"]), self.dir.resolve())
-        for text in ("tela serve pid=", "SERVER READY", "runner exit=0"):
+        for text in ("tela serve 进程 pid=", "服务就绪", "Runner 退出码=0"):
             self.assertIn(text, out)
         self.assertFalse(listening(self.port), "Runner 结束后启动器必须收掉自己拉起的服务")
 
@@ -214,7 +227,7 @@ class LauncherTelaTests(unittest.TestCase):
         self.assertEqual(rc, 0, out[-600:])
         self.assertEqual(self.serve_calls(), [])
         self.assertEqual(self.runner_calls()[0]["argv"], ["--silent", "--engine", "tela"])   # 没有 --base-url
-        self.assertIn("tela transport: cli", out)
+        self.assertIn("tela 通道：cli", out)
 
     def test_engine_argument_beats_missing_engine_key(self):
         self.project(engine=None, server=addr(self.port))
@@ -230,9 +243,9 @@ class LauncherTelaTests(unittest.TestCase):
         self.policy()
         rc, out = self.launch(stdin_text="2\n")
         self.assertEqual(rc, 0, out[-600:])
-        self.assertIn("Engine: [1] ComfyUI (CF)   [2] Tela", out)
-        self.assertIn("Default: 1 (ComfyUI (CF)) - declared by project.json", out)
-        self.assertIn("engine: tela (source: prompt)", out)
+        self.assertIn("引擎：[1] ComfyUI   [2] Tela", out)
+        self.assertIn("默认：1（ComfyUI）——由 project.json 声明", out)
+        self.assertIn("引擎：tela（来源：交互选择）", out)
         self.assertEqual(len(self.serve_calls()), 1)
         self.assertEqual(self.runner_calls()[0]["argv"], ["--base-url", addr(self.port), "--engine", "tela"])
 
@@ -241,9 +254,9 @@ class LauncherTelaTests(unittest.TestCase):
         self.policy()
         rc, out = self.launch(stdin_text="1\n", env_extra={"COMFYUI_DIR": self.fake_comfy()})
         self.assertNotEqual(rc, 0, out[-600:])
-        self.assertIn("Default: 2 (Tela) - declared by project.json", out)
-        self.assertIn("engine: comfyui (source: prompt)", out)
-        self.assertIn("WARN: project.json declares engine=tela but this run uses comfyui", out)
+        self.assertIn("默认：2（Tela）——由 project.json 声明", out)
+        self.assertIn("引擎：comfyui（来源：交互选择）", out)
+        self.assertIn("警告：project.json 声明 engine=tela，本次运行使用 comfyui。", out)
         self.assertEqual(self.serve_calls(), [])      # Tela 服务没起来
         self.assertEqual(self.runner_calls(), [])      # 没进 Runner
 
@@ -252,7 +265,7 @@ class LauncherTelaTests(unittest.TestCase):
         self.policy()
         rc, out = self.launch(stdin_text="\n")
         self.assertEqual(rc, 0, out[-600:])
-        self.assertIn("engine: tela (source: prompt)", out)
+        self.assertIn("引擎：tela（来源：交互选择）", out)
         self.assertEqual(self.runner_calls()[0]["argv"], ["--base-url", addr(self.port), "--engine", "tela"])
 
     def test_silent_never_asks_and_uses_the_declared_engine(self):
@@ -260,8 +273,8 @@ class LauncherTelaTests(unittest.TestCase):
         self.policy()
         rc, out = self.launch("--silent")
         self.assertEqual(rc, 0, out[-600:])
-        self.assertNotIn("Engine: [1] ComfyUI", out)
-        self.assertIn("engine: tela (source: project)", out)
+        self.assertNotIn("引擎：[1] ComfyUI", out)
+        self.assertIn("引擎：tela（来源：工程声明）", out)
         self.assertEqual(self.runner_calls()[0]["argv"],
                          ["--base-url", addr(self.port), "--silent", "--engine", "tela"])
 
@@ -270,23 +283,23 @@ class LauncherTelaTests(unittest.TestCase):
         self.policy()
         rc, out = self.launch(env_extra={"COMFYUI_DIR": self.fake_comfy()})
         self.assertNotEqual(rc, 0, out[-600:])
-        self.assertIn("Default: 1 (ComfyUI (CF))", out)
-        self.assertIn("engine: comfyui (source: prompt)", out)
+        self.assertIn("默认：1（ComfyUI）", out)
+        self.assertIn("引擎：comfyui（来源：交互选择）", out)
 
     def test_silent_without_declared_engine_defaults_to_comfyui(self):
         self.write("project.json", {})
         self.policy()
         rc, out = self.launch("--silent", env_extra={"COMFYUI_DIR": self.fake_comfy()})
         self.assertNotEqual(rc, 0, out[-600:])
-        self.assertNotIn("Engine: [1] ComfyUI", out)
-        self.assertIn("engine: comfyui (source: default)", out)
+        self.assertNotIn("引擎：[1] ComfyUI", out)
+        self.assertIn("引擎：comfyui（来源：缺省）", out)
 
     def test_unknown_engine_is_rejected_before_anything_starts(self):
         self.project(engine="tela", server=addr(self.port))
         self.policy()
         rc, out = self.launch("--engine=flux")
         self.assertEqual(rc, 1, out[-300:])
-        self.assertIn("Unknown engine 'flux'", out)
+        self.assertIn("未知引擎 'flux'", out)
         self.assertEqual(self.serve_calls(), [])
         self.assertEqual(self.runner_calls(), [])
 
@@ -298,7 +311,7 @@ class LauncherTelaTests(unittest.TestCase):
         self.policy()
         rc, out = self.launch("--silent")
         self.assertEqual(rc, 0, out[-600:])
-        self.assertIn("engine: tela (source: project)", out)
+        self.assertIn("引擎：tela（来源：工程声明）", out)
         self.assertEqual(self.runner_calls()[0]["argv"],
                          ["--base-url", addr(self.port), "--silent", "--engine", "tela"])
 
@@ -308,7 +321,7 @@ class LauncherTelaTests(unittest.TestCase):
                                              "note": "中文备注：留空 = 用工程目录下的 input"})
         rc, out = self.launch("--silent")
         self.assertEqual(rc, 0, out[-600:])
-        self.assertNotIn("cannot parse execution-policy.json", out)
+        self.assertNotIn("无法解析 execution-policy.json", out)
         self.assertEqual(len(self.serve_calls()), 1)
 
     def test_runner_exit_code_is_passed_through(self):
@@ -316,7 +329,7 @@ class LauncherTelaTests(unittest.TestCase):
         self.policy()
         rc, out = self.launch(rc=7)
         self.assertEqual(rc, 7, out[-300:])
-        self.assertIn("runner exit=7", out)
+        self.assertIn("Runner 退出码=7", out)
         self.assertFalse(listening(self.port))
 
     def test_autostart_false_never_spawns_and_waits_for_an_external_server(self):
@@ -335,7 +348,7 @@ class LauncherTelaTests(unittest.TestCase):
         rc, out = self.launch(die=True)
         self.assertLess(time.time() - t0, 40)
         self.assertEqual(rc, 1, out[-300:])
-        self.assertIn("SERVER FAILED", out)
+        self.assertIn("服务启动失败", out)
         self.assertIn("tela-server.log", out)
         self.assertEqual(self.runner_calls(), [])
 
@@ -344,7 +357,7 @@ class LauncherTelaTests(unittest.TestCase):
         self.write("execution-policy.json", {})
         rc, out = self.launch()
         self.assertEqual(rc, 1, out[-300:])
-        self.assertIn("tela not found", out)
+        self.assertIn("未找到 tela 可执行文件", out)
         self.assertIn("TELA_SETUP_GUIDE.md", out)
         self.assertEqual(self.serve_calls(), [])
 

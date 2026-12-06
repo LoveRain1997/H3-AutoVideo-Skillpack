@@ -1,5 +1,7 @@
 # H3 AutoVideo Skillpack 使用教程
 
+> **本文面向人类读者**（从零跑通一条视频的操作教程）。AI 执行任务时不需要通读本文件：按 `SKILL.md` 的读法索引与 `AGENT_START_HERE.md`，只读当前任务真正需要的文件。
+
 本教程面向第一次使用的用户，从零跑通一条视频。先读 [README.md](README.md) 了解整体定位；遇到问题直接看[第 9 节排错](#9-排错)。
 
 ---
@@ -79,7 +81,7 @@ Tela 是 MiniMax-H3 的另一个执行引擎：一个可执行文件加量化权
 1. **装引擎、下权重**：按 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) 操作。让 AI 代劳时，它先跑只读探针列出缺什么，**你同意后才开始下载**（RTX 50 系用 NVFP4 权重，其余显卡用 INT4）。
 2. **确认环境**：`python tools/tela_env.py check` 退出码为 0（在 Skillpack 仓库根目录运行）。
 3. **任务里怎么配**：构建配置写 `"engine": "tela"`，工作流用 `skillpack://templates/tela/…` 引用包内模板，把探针打印的 `tela_bin` / `tela_models` 填进 `execution_policy`。三份现成示例：`examples/build-config.tela-{dance,drama,motion-transfer}.example.json`。规则见 [tela-engine.md](skills/python-script-generator/references/tela-engine.md)。
-4. **启动方式不变**：双击任务目录的 `一键启动.bat`。启动器会问一次引擎（`[1] ComfyUI (CF)` / `[2] Tela`，回车 = 默认；工程写了 `engine: "tela"` 时默认就是 Tela），随后自动拉起 `tela serve`、等它就绪、跑 Runner、结束时收掉；日志在 `tela-server.log`。
+4. **启动方式不变**：双击任务目录的 `一键启动.bat`。启动器会问一次引擎（`[1] ComfyUI` / `[2] Tela`，回车 = 默认；工程写了 `engine: "tela"` 时默认就是 Tela），随后自动拉起 `tela serve`、等它就绪、跑 Runner、结束时收掉；日志在 `tela-server.log`。
 5. **不需要 1.4 的音频目录配置**，也不需要任务里的 `extra_model_paths.yaml`：Tela 直接读你给路径的文件。
 
 ---

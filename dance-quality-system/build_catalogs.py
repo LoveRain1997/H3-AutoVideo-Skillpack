@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Build the six catalogs of the dance quality system from the Rev.1.14 motion library.
+"""Build the catalogs of the dance quality system from the Rev.1.14 motion library.
 
-Every catalog row carries an anchor (the exact heading text of its source
-section in references/source-library/dance-motion-chain-h3-Rev1.14.md) and a
-verbatim quote from that section, so check_composition.py can prove an id is
-real. Two kinds of id exist:
+Every catalog row carries its provenance in `catalogs/provenance.json`: the exact
+heading text of its source section in
+references/source-library/dance-motion-chain-h3-Rev1.14.md plus a verbatim quote
+from that section, so check_composition.py can prove an id is real. The .md
+catalogs themselves stay slim (id / kind / name / note) and are grouped into
+sections, because an agent reads them and the quote column only duplicated the
+source text it has to read anyway. Two kinds of id exist:
 
   原编号    numbering the library itself uses: A1, B4, C35, K167, E1-E10, E6 附,
             I.0-I.25, G0-G5, HERO-01..08, J0-J10, L1-L3, D016-D072
@@ -17,11 +20,12 @@ Rows backed by library numbering are generated from headings and list items;
 alias rows are declared in ALIASES below together with their anchor and quote.
 
 Usage:
-  python build_catalogs.py            # (re)write catalogs/*.md
+  python build_catalogs.py            # (re)write catalogs/*.md and catalogs/provenance.json
   python build_catalogs.py --check    # exit 1 if a catalog is stale or an alias no longer resolves
 """
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -30,15 +34,23 @@ HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent
 LIBRARY = REPO_ROOT / "references" / "source-library" / "dance-motion-chain-h3-Rev1.14.md"
 OUT = HERE / "catalogs"
+PROVENANCE_NAME = "provenance.json"
 
 Row = tuple  # (id, kind, name, anchor, quote, note)
 
 HEADERS = {
     "motion-catalog.md": (
         "# 01 MOTION · 动作链库",
-        "基础动作。编号全部是 Rev.1.14 的**原编号**：A 宅舞、B 抖舞、C 古风、D 多人（A1–D22），"
-        "以及 K 章反推扩展链（已封账，存量照常取用）。目录只是索引：使用前必须读原文条目"
+        "基础动作。编号全部是 Rev.1.14 的**原编号**：A 宅舞、B 抖舞、C 古风、D 多人（A1–D22）。"
+        "K 章反推扩展链（K1–K324，已封账）单独一个文件：`motion-catalog.k.md`。"
+        "本目录只是索引：使用前必须读原文条目"
         "（入态 / 分解 / H3 / 来源），并在编排方案里展开十要素——禁止只写「用 C2」。",
+    ),
+    "motion-catalog.k.md": (
+        "# 01 MOTION · 动作链库（K 章反推扩展链）",
+        "K 章反推扩展链，编号为 Rev.1.14 的**原编号** K1–K324（已封账，存量照常取用）。"
+        "基础动作（A/B/C/D 族）在同目录 `motion-catalog.md`。本目录同样只是索引：使用前必须读原文条目"
+        "（入态 / 分解 / H3 / 来源），并在编排方案里展开十要素。",
     ),
     "hero-catalog.md": (
         "# 02 HERO · Hero 动作与高光组合库",
@@ -70,8 +82,23 @@ HEADERS = {
         "本库只有档案索引，全文在源仓库 `reports/`，档案内动作号 `Dxxx-Ayy` 在包内不可检索，不得作为动作编号引用。",
     ),
 }
-COLUMNS = "| 编号 | 类型 | 名称 | 原文锚点 | 原文引句 | 要点 |"
-SEPARATOR = "|---|---|---|---|---|---|"
+COLUMNS = "| 编号 | 类型 | 名称 | 要点 |"
+SEPARATOR = "|---|---|---|---|"
+
+# 小节分组：渲染时按此顺序插入 `## ` 小节标题，agent 只读要的那一族
+# （先 `grep -n '^## '` 找行号，再按行区间读，不必整表吞）。
+GROUPS: dict[str, list[tuple[str, object]]] = {
+    "motion-catalog.md": [
+        ("A 宅舞", lambda r: r[0].startswith("A")),
+        ("B 抖舞", lambda r: r[0].startswith("B")),
+        ("C 古风", lambda r: r[0].startswith("C")),
+        ("D 多人", lambda r: r[0].startswith("D")),
+    ],
+    "motion-catalog.k.md": [
+        (f"K{n:03d}–K{n + 99}", (lambda lo: (lambda r: r[0].startswith("K") and lo <= int(r[0][1:]) <= lo + 99))(n))
+        for n in (0, 100, 200, 300)
+    ],
+}
 
 # Exact heading texts used as anchors.
 A_CAM = "E1 十一条运镜纪律(出自 9 人团舞一镜到底实测,角度已按画中画实证修正)"
@@ -284,7 +311,11 @@ def item_rows(lines: list[str], anchor: str, prefix: str, label: str) -> list[Ro
 # ---------------------------------------------------------------- catalog builders
 
 def build_motion(lines: list[str]) -> list[Row]:
-    return chain_rows(lines, "ABCD") + chain_rows(lines, "K")
+    return chain_rows(lines, "ABCD")
+
+
+def build_motion_k(lines: list[str]) -> list[Row]:
+    return chain_rows(lines, "K")
 
 
 def first_line_quote(lines: list[str], anchor: str) -> str:
@@ -404,12 +435,19 @@ def build_routine(lines: list[str]) -> list[Row]:
 
 BUILDERS = {
     "motion-catalog.md": build_motion,
+    "motion-catalog.k.md": build_motion_k,
     "hero-catalog.md": build_hero,
     "camera-catalog.md": build_camera,
     "shot-catalog.md": build_shot,
     "transition-catalog.md": build_transition,
     "routine-catalog.md": build_routine,
 }
+
+
+def catalog_row(row: Row) -> str:
+    """The published columns: id / kind / name / note (anchor and quote live in provenance.json)."""
+    rid, kind, name, _anchor, _quote, note = row
+    return "| " + " | ".join(cell(c) for c in (rid, kind, name, note)) + " |"
 
 
 def render(name: str, rows: list[Row]) -> str:
@@ -423,19 +461,48 @@ def render(name: str, rows: list[Row]) -> str:
            "校验：`python dance-quality-system/check_composition.py catalogs`。",
            ">", f"> {intro}", ">",
            "> 列说明：**类型** = 原编号（库自身的编号）或 索引别名（本体系分配，不是原研究编号）；"
-           "**原文锚点** = 库中标题原文；**原文引句** = 该节内的逐字引句（竖线写作全角 ｜，校验时还原）。", "",
-           COLUMNS, SEPARATOR]
-    out += ["| " + " | ".join(cell(c) for c in row) + " |" for row in rows]
-    out.append("")
+           "**要点** = 选型提示与该条目的「来源」行。",
+           ">",
+           "> 本表只是索引：使用前必须回原文读条目（入态 / 分解 / H3 / 来源）。"
+           "机器校验用的锚点与逐字引句不在本表，见同目录 `provenance.json`。",
+           "> 按小节读：只读你要的那一族——先 `grep -n '^## '` 找行号，再按行区间读。", ""]
+    groups = GROUPS.get(name)
+    if groups:
+        for gtitle, pred in groups:
+            sel = [r for r in rows if pred(r)]
+            if not sel:
+                continue
+            out += [f"## {gtitle}", "", COLUMNS, SEPARATOR]
+            out += [catalog_row(row) for row in sel]
+            out.append("")
+    else:
+        out += [COLUMNS, SEPARATOR]
+        out += [catalog_row(row) for row in rows]
+        out.append("")
     out.append(f"共 {len(rows)} 条（原编号 {sum(1 for r in rows if r[1] == '原编号')}，"
                f"索引别名 {sum(1 for r in rows if r[1] == '索引别名')}）。")
     return "\n".join(out) + "\n"
 
 
-def build_all() -> dict[str, tuple[str, int]]:
+def provenance_text(built: dict[str, list[Row]]) -> str:
+    """Machine-only provenance: every id's anchor and verbatim quote.
+
+    The .md catalogs stay slim because an agent reads them; the proof that an id
+    is real lives here, and check_composition.py verifies it against the library.
+    """
+    data: dict[str, dict[str, dict[str, str]]] = {}
+    for name, rows in built.items():
+        # 用与 .md 相同的转义写法（竖线写作全角 ｜），校验器那边再还原
+        data[name] = {r[0]: {"kind": r[1], "name": cell(r[2]), "note": cell(r[5]),
+                             "anchor": cell(r[3]), "quote": cell(r[4])} for r in rows}
+    return json.dumps(data, ensure_ascii=False, indent=1) + "\n"
+
+
+def build_all() -> tuple[dict[str, tuple[str, int]], str]:
     lines = load_library()
     built = {name: builder(lines) for name, builder in BUILDERS.items()}
-    return {name: (render(name, rows), len(rows)) for name, rows in built.items()}
+    catalogs = {name: (render(name, rows), len(rows)) for name, rows in built.items()}
+    return catalogs, provenance_text(built)
 
 
 def main() -> int:
@@ -443,14 +510,17 @@ def main() -> int:
         print(f"missing library: {LIBRARY}")
         return 1
     try:
-        catalogs = build_all()
+        catalogs, provenance = build_all()
     except ValueError as ex:
         print(f"CATALOG BUILD FAILED: {ex}")
         return 1
     summary = ", ".join(f"{name.split('-')[0]}={count}" for name, (_text, count) in catalogs.items())
+    prov_path = OUT / PROVENANCE_NAME
     if "--check" in sys.argv[1:]:
         stale = [n for n, (text, _c) in catalogs.items()
                  if not (OUT / n).exists() or (OUT / n).read_text(encoding="utf-8") != text]
+        if not prov_path.exists() or prov_path.read_text(encoding="utf-8") != provenance:
+            stale.append(PROVENANCE_NAME)
         if stale:
             print("CATALOGS STALE: " + ", ".join(stale))
             return 1
@@ -459,6 +529,7 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, (text, count) in catalogs.items():
         (OUT / name).write_text(text, encoding="utf-8")
+    prov_path.write_text(provenance, encoding="utf-8")
     print(f"CATALOGS WRITTEN ({summary})")
     return 0
 

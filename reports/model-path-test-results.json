@@ -1,0 +1,53 @@
+{
+  "tool_version": "1.0.0",
+  "date": "2026-12-06",
+  "suites": {
+    "gate_cf_python": {
+      "command": "<cfPy> -m unittest discover -s tests -p test_validate_extra_model_paths.py -q",
+      "ran": 12,
+      "passed": 12,
+      "exit_code": 0
+    },
+    "tela": {
+      "command": "python -m unittest tests.test_launcher_tela -q",
+      "ran": 19,
+      "passed": 19,
+      "exit_code": 0
+    },
+    "dance_quality": {
+      "command": "python -m unittest discover -s dance-quality-system/tests -q",
+      "ran": 111,
+      "passed": 108,
+      "skipped": 3,
+      "exit_code": 0
+    },
+    "full_cf_python": {
+      "command": "<cfPy> -m unittest discover -s tests -q",
+      "ran": 320,
+      "passed": 320,
+      "exit_code": 0
+    },
+    "catalogs": {
+      "command": "python dance-quality-system/check_composition.py catalogs",
+      "result": "VERIFIED 7 catalogs / 678 ids",
+      "exit_code": 0
+    },
+    "gate_template_fixture": {
+      "result": "FAILED as designed (PLACEHOLDER+YAML_SYNTAX), exit=1",
+      "exit_code": 1
+    },
+    "gate_real_config": {
+      "result": "OK, exit=0",
+      "exit_code": 0
+    },
+    "build_v4": {
+      "result": "BUILD OK; gate copied and lint-only passed",
+      "exit_code": 0
+    }
+  },
+  "not_run": [
+    "real model download",
+    "plugin install",
+    "live generation"
+  ]
+}

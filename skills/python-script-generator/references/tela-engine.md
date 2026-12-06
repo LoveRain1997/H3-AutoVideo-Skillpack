@@ -133,9 +133,9 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 **启动器**（`templates/start_gen.ps1` 的 Tela 分支，`一键启动.bat` 不变）：
 
-1. 引擎在启动时定一次：`--engine`（命令行）> `--config` 指定的工程文件 / `project.json` 的 `engine` > 交互问一次（`Engine: [1] ComfyUI (CF)   [2] Tela`，回车 = 默认；`--silent` / `--no-interactive` 不问）。选定的引擎以 `--engine <engine>` 交给 Runner，启动器是引擎的唯一决定方。
+1. 引擎在启动时定一次：`--engine`（命令行）> `--config` 指定的工程文件 / `project.json` 的 `engine` > 交互问一次（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认；`--silent` / `--no-interactive` 不问）。选定的引擎以 `--engine <engine>` 交给 Runner，启动器是引擎的唯一决定方。
 2. `tela_transport=cli` → 直接跑 Runner，不起服务。
-3. `server` 通道：按上面的地址顺序取地址，**拉起自己的** `tela serve --listen <host:port> [--models <tela_models>] [<tela_serve_args>]`，日志落任务目录的 `tela-server.log`，打印 `tela serve pid=…` → 轮询 `/health` → `SERVER READY after ~Ns` → 跑 Runner（`--base-url <地址>` 加上透传的参数）→ `runner exit=N` → 收掉自己拉起的服务。
+3. `server` 通道：按上面的地址顺序取地址，**拉起自己的** `tela serve --listen <host:port> [--models <tela_models>] [<tela_serve_args>]`，日志落任务目录的 `tela-server.log`，打印 `tela serve 进程 pid=…` → 轮询 `/health` → `服务就绪（约 Ns）` → 跑 Runner（`--base-url <地址>` 加上透传的参数）→ `Runner 退出码=N` → 收掉自己拉起的服务。
    与 ComfyUI 分支同一纪律：**不做在线复用**，服务生命周期绑定启动窗口；`tela_autostart: false` 表示只连接、不代为拉起。服务起不来（最常见是端口已被另一个 `tela serve` 占用）会尽快报 `SERVER FAILED` 并指向 `tela-server.log`。
 
 ## 8. 失败、续跑与停止
