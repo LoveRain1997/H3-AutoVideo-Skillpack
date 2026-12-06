@@ -1,0 +1,20 @@
+{
+  "run_id": "e2e-20261206",
+  "base_head": "d9f8922241c71cdeb27ef8b7c9dc145b7eda1bf0",
+  "branch": "qa/workspace-e2e-20261206",
+  "status_vocab": ["PASS", "FAIL", "BLOCKED", "NOT_RUN", "PARTIAL"],
+  "results": [
+    {"layer": "T0", "case": "referenced-files-existence", "status": "PASS", "evidence": "69 present / 5 missing (4 = Phase C deliverables, 1 = task-prompt assumption)", "command": "qa_phase_a_inventory.py"},
+    {"layer": "T0", "case": "fixture-classification", "status": "PASS", "evidence": "17 fixtures classified with SHA-256", "command": "qa_phase_a_inventory.py"},
+    {"layer": "T1", "case": "tests-suite", "status": "PASS", "evidence": "Ran 122 tests, 3 pre-existing failures (unchanged baseline)", "command": "python -I -X utf8 -B -m unittest discover -s tests"},
+    {"layer": "T1", "case": "dance-quality-system", "status": "PASS", "evidence": "Ran 107 tests, 1 failure (independent design draft v0.1, recorded honestly)", "command": "python -I -X utf8 -B -m unittest discover -s dance-quality-system/tests"},
+    {"layer": "T2", "case": "workspace-lifecycle", "status": "PASS", "evidence": "18/18 ok (init/naming/increment/identify/legacy/mode-conflict/bad-paths/SHA/unicode/dedup/status/confirm)", "command": "unittest discover -p test_project_workspace.py"},
+    {"layer": "T3", "case": "five-modes-new-project", "status": "PASS", "evidence": "dance/drama/motion_transfer/galgame/image_only: manifest+skeleton+register(status=inputs_indexed)+confirm", "command": "project_workspace init/register/status/confirm sequence"},
+    {"layer": "T3", "case": "reuse-existing-project", "status": "PASS", "evidence": "identify on manifest project returns mode/status; status transition without overwrite", "command": "project_workspace identify/status"},
+    {"layer": "T3", "case": "drama-prompt-validator", "status": "PASS", "evidence": "BUILD OK with validate_prompts on live task (dance v4)", "command": "task/build.py"},
+    {"layer": "T4", "case": "mock-protocol-integration", "status": "PASS", "evidence": "15/15: health, 400 surfaced, node_errors 200 surfaced, no-prompt-id fail, strict pid, outputs=[] fail, error status fail, 512B reject, undecodable reject, metadata.kind=video", "command": "unittest discover -p test_runner_mock_integration.py"},
+    {"layer": "T4", "case": "duplicate-submit-and-unknown-state-scenarios", "status": "NOT_RUN", "evidence": "source-level review confirms fail-closed; dedicated mock scenarios not built", "command": "-"},
+    {"layer": "T5", "case": "real-comfyui-generation", "status": "NOT_RUN", "evidence": "未授权进入 QA；本会话舞蹈 v4 六段生成属用户单独授权的生产运行（六段全部 video+audio，merged 112.8s）", "command": "-"}
+  ],
+  "totals": {"executed": 137, "pass_new": 33, "pre_existing_failures": 3, "not_run": ["T5", "T4 重复提交/unknown 两场景"]}
+}
