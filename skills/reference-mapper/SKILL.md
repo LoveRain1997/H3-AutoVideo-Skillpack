@@ -20,9 +20,6 @@ description: Assign an explicit authority scope to every user-supplied reference
 | 道具参考 | `prop` | 指定道具外观与持物关系 | — |
 | 上一段结尾帧 | `previous_segment_frame` | 段间承接 | 不覆盖本段主参考 |
 
-> 素材职责表回答这张图控制什么；参考某个案例继承什么另见
-> ，两者必须同时写。
-
 > 素材职责表回答「这张图控制什么」；「参考某个案例继承什么」另见
 > `references/reference-inheritance-contract.md`，两者必须同时写。
 
@@ -75,9 +72,25 @@ description: Assign an explicit authority scope to every user-supplied reference
 
 ```json
 {
-  "images": [
-    {"file": "回眸照.png", "role": "world_master", "reason": "含完整矿洞+人物回眸姿势", "used_in": ["SEG01"]},
-    {"file": "正面照.png", "role": "identity_costume", "reason": "全身正面但无完整环境", "used_in": ["SEG01", "SEG02"], "note": "SEG01 仅提供身体比例，不覆盖回眸照世界"}
+  "references": [
+    {"picture": 1, "file": "回眸照.png", "role": "world_master",
+     "scopes": ["identity", "environment", "lighting", "visual_world"],
+     "notes": "含完整矿洞+人物回眸姿势，WHO+WHERE 权威"},
+    {"picture": 2, "file": "正面照.png", "role": "identity_costume",
+     "scopes": ["identity", "costume"],
+     "notes": "全身正面但无完整环境；SEG01 只提供身体比例，不覆盖回眸照世界"}
+  ],
+  "assets": [
+    {"label": "<Picture 1>", "role": "world_master", "source": "回眸照.png",
+     "controls": ["人物身份", "环境", "光线基准"],
+     "preserve": ["WHO+WHERE 整片一致"],
+     "forbid": ["不覆盖 <Picture 2> 指定的补充服装"],
+     "scope": "全片"},
+    {"label": "<Picture 2>", "role": "identity_costume", "source": "正面照.png",
+     "controls": ["身体比例", "服装"],
+     "preserve": ["脸/身份由 <Picture 1> 唯一锁"],
+     "forbid": ["原图背景", "矿洞环境的重建权利"],
+     "scope": "SEG01-SEG02"}
   ],
   "per_segment": {
     "SEG01": ["<Picture 1>=回眸照", "<Picture 2>=正面照(比例only)"],

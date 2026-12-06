@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 315,
+  "file_count": 316,
   "files": [
     {
       "path": ".gitignore",
@@ -57,7 +57,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 56576,
+      "bytes": 57429,
       "sha256": "self-referential"
     },
     {
@@ -662,8 +662,8 @@
     },
     {
       "path": "schemas/reference-map.schema.json",
-      "bytes": 4928,
-      "sha256": "7203ad645781651d36c80fe159bab16ba218666a2b22c50d366224152fad8d03"
+      "bytes": 4943,
+      "sha256": "af2e13a43a79bc456e5f2e9b9da7813b8920b22c8cc42f158b21ffd8fc5fcc67"
     },
     {
       "path": "schemas/segment-plan.schema.json",
@@ -852,13 +852,13 @@
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
-      "bytes": 14227,
-      "sha256": "b2f5d7acd12265d8abd81a5c3d3cb49dd44fee683dab0f212c2800163882f35e"
+      "bytes": 14808,
+      "sha256": "4576c31ce851578334c0559af2af6b66f519b09dc7f3f623d9708baa133a30bb"
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 21177,
-      "sha256": "24e80f5f91b797133f73afe22682a1ec1d1aead3e3ff1d42fd0adc42a2e213b3"
+      "bytes": 20903,
+      "sha256": "0a001dfcb4692d90c36154d77bf4233e3bd9fda8186dcbccf5777fe9ceeb6b3e"
     },
     {
       "path": "skills/video-segment-planner/SKILL.md",
@@ -1049,6 +1049,11 @@
       "path": "tests/test_launcher_tela.py",
       "bytes": 17783,
       "sha256": "20b66d042c64856c57d3632c23d94b287e47819bf2d2198ecc767e38b3b70f1d"
+    },
+    {
+      "path": "tests/test_mechanism_contracts.py",
+      "bytes": 4112,
+      "sha256": "04d345b645877c2bbe107bcd72170364353101dbc7c7c0c6578cf6df7ad9cec9"
     },
     {
       "path": "tests/test_motion_transfer_contract.py",

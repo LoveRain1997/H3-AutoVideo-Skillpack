@@ -3,7 +3,8 @@
   "title": "reference-map",
   "type": "object",
   "required": [
-    "references"
+    "references",
+    "assets"
   ],
   "properties": {
     "references": {

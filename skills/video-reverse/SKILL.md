@@ -50,10 +50,6 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 | 9 选模式分段 | T2VA/I2VA/FL2VA/L2VA/Ref2VA；**>15s 必须分段**；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `task/segment_plan.json` |
 | 10 自检交付 | 事实三态核对、缺口表、五层自检（时间轴/动作/机位/转场/H3 语法） | 中文报告 + 每段英文 H3 |
 
-> **继承边界**：反推前先按  写契约。
-> 默认  只在用户明确要求复刻/换人时启用；否则只继承声明的维度，
-> 原案例的身份、服装、环境、道具、音乐一律禁止继承。本节保真规则是  下的专用细则。
-
 > **继承边界**：反推前先按 `references/reference-inheritance-contract.md` 写契约。
 > 默认 `full_recreation` 只在用户明确要求「复刻/换人」时启用；否则只继承声明的维度，
 > 原案例的身份、服装、环境、道具、音乐一律禁止继承。本节保真规则是 `full_recreation` 下的专用细则。
@@ -92,7 +88,6 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 > - 源视频本身异步 → 忠实保留其异步关系（谁先动、谁延迟、非对称结尾）；
 > - 源视频本身同步 → 忠实保留其同步关系，**不得强行插入"先观察再加入"改变动作结构**；此时用逐人分写描述同一拍的各自动作，而非一句 `Both dance together`；
 > - 只有用户明确要求"重新设计编舞"时，才按本节规则重建异步结构。
->
 > 本节始终保留的底线：禁止一句 `Both characters dance together` 一刀切——即使是同步段也要逐人写明各自动作与对齐拍点。
 
 **即使要整齐，也用异步写法实现**：先写谁先起拍、其他人以具体姿态观察或延迟几拍加入；到同步段再写清哪些人在哪些拍、由谁的动作触发对齐；结尾保留各人差异（收势高低、视线、局部手势、余动延迟）。禁止 `Both characters dance together` / `Everyone dances in sync` 一刀切——模型会渲染成机械镜像，丢掉可辨识度。
