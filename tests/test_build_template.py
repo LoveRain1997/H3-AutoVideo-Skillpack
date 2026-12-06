@@ -21,6 +21,11 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+TESTS = REPO / "tests"
+if str(TESTS) not in sys.path:
+    sys.path.insert(0, str(TESTS))
+from tela_support import (CHECKPOINT, LORA, MEDIA_MP4, MEDIA_PNG, fake_cli_env,
+                          fake_tela_cli, runner_env)  # noqa: E402
 TEMPLATE = REPO / "templates" / "build.py"
 EXAMPLE_PLAN = REPO / "examples" / "drama" / "director-plan.example.json"
 
@@ -104,9 +109,10 @@ class Task:
         for n, sid in enumerate(ids, 1):
             self.write(f"prompts/seg{n:02d}.md", PROMPT.format(sid=sid, pics=pics))
 
-    def build(self, *extra) -> tuple[int, str]:
+    def build(self, *extra, env_extra=None) -> tuple[int, str]:
         env = dict(os.environ, H3_SKILLPACK_ROOT=str(REPO), PYTHONUTF8="1",
                    PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+        env.update(env_extra or {})
         r = subprocess.run([sys.executable, "-X", "utf8", "-B", "task/build.py", *extra],
                            cwd=str(self.root), env=env, capture_output=True, text=True, encoding="utf-8")
         return r.returncode, (r.stdout or "") + (r.stderr or "")
@@ -446,10 +452,23 @@ class TelaBuildTests(unittest.TestCase):
         self.task.write("reference/picture_1.jpg", "not a real image, only existence matters")
         self.cfg = example("build-config.tela-drama.example.json")
         self.ids = ids
+        # Build gate 2 probes real weights for engine=tela; simulate a ready host.
+        self.fake_exe = fake_tela_cli(self.task.root.parent / "bin")
+        self.models = self.task.root.parent / "models"
+        for rel in ("diffusion_models/" + CHECKPOINT, "loras/" + LORA,
+                    "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+                    "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+                    "vae/minimax_h3_audio_vae_fp32.safetensors"):
+            p = self.models / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"weights")
+        self.build_env = runner_env(**fake_cli_env(
+            self.task.root.parent / "calls.jsonl", MEDIA_MP4, MEDIA_PNG,
+            FAKE_TELA_MODELS=str(self.models), TELA_BIN=str(self.fake_exe)))
 
     def build(self, *extra) -> tuple[int, str]:
         self.task.json("task/build-config.json", self.cfg)
-        return self.task.build(*extra)
+        return self.task.build(*extra, env_extra=self.build_env)
 
     def assertFails(self, *needles: str) -> str:
         code, out = self.build()
@@ -566,6 +585,21 @@ class TelaBuildTests(unittest.TestCase):
         self.assertEqual([s["id"] for s in variant["scenes"]], ["S04"])
 
     # ------------------------------------------------------------ 构建期拦截
+
+    def test_missing_tela_model_blocks_build(self):
+        """Gate 2: a task must never be written as runnable without its weights."""
+        self.task.json("task/build-config.json", self.cfg)
+        empty_models = self.task.root.parent / "empty_models"
+        empty_models.mkdir(parents=True, exist_ok=True)
+        env = runner_env(**fake_cli_env(
+            self.task.root.parent / "empty_calls.jsonl", MEDIA_MP4, MEDIA_PNG,
+            FAKE_TELA_MODELS=str(empty_models), TELA_BIN=str(self.fake_exe)))
+        code, out = self.task.build(env_extra=env)
+        self.assertEqual(code, 1, out)
+        self.assertIn("BUILD FAILED", out)
+        self.assertIn("tela_env.py check", out)
+        self.assertIn("缺失", out)
+        self.assertFalse((self.task.root / "project.json").exists())
 
     def test_engine_tela_rejects_a_comfyui_workflow(self):
         self.cfg["workflows"][0].update(source="task/workflow_source.api.json", expect_output="8")

@@ -155,6 +155,14 @@ python tools/tela_env.py check --project <任务目录>/project.json            
 退出码：`0` 环境就绪；`1` 有缺失或不满足，逐条列出，每项附带下载命令与落位说明；`2` 探针自身跑不起来（找不到 tela、`doctor` 失败）。
 探针**不能**确认的事：LoRA 是否在 Tela 支持的格式内、显存是否够跑目标段长——这两项只有真跑一段才知道。
 
+**Tela 模型三道硬门（缺模型必须在用户双击启动前暴露，不能靠启动后才报错）**：
+
+1. **AI 生成执行配置之前**：按本次选用的模板跑 `python tools/tela_env.py check --models <models根目录> --template <本次模板>`；退出码非 0 就停止生成任务脚本，只向用户展示缺失清单与下载命令，**未经用户同意不下载**。
+2. **构建阶段**：`engine=tela` 时 `templates/build.py` 自动跑 `tela_env.py check --project project.json`（按工程实际用到的模板核对，models 目录取 `execution-policy.json.tela_models` 或 `TELA_MODELS`）。任一失败即终止构建，不产出一份看似完整但无法运行的任务。
+3. **服务启动后**：Runner 的 `check_models()` 再核对一次权重、LoRA 与模型目录，防止构建后用户移动或删除模型。
+
+三道门分别对应"生成前 / 构建时 / 启动后"；磁盘存在 ≠ 服务已注册，第三道不可省。ComfyUI 母板工作流不能交给 Tela 直接执行——Tela 只接受恰好一个 `TelaVideo` / `TelaImage` 节点的参数模板；段落计划、H3 提示词、参考图、音频、续接、状态机与合成在两条引擎路线间共用，母板节点拓扑与第三方插件不迁移。
+
 ## 6. 第 5 步：把结果写进构建配置
 
 探针通过后，把它打印的 `policy_hint` 写进 `task/build-config.json` 的 `execution_policy`（本包做法）：
@@ -186,7 +194,16 @@ python tools/tela_env.py check --project <任务目录>/project.json            
 
 用户双击的入口不变：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**。启动时它会问一次用哪个引擎（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认；`project.json` 写了 `engine: "tela"` 时默认就是 Tela）；也可以在命令行显式指定 `一键启动.bat --engine tela`，或用 `--silent` 不问（按 `project.json` 的 `engine` 走）。
 服务地址按 Runner 单独运行时的同一顺序取：`TELA_BASE_URL` > `project.json.server` > `execution-policy.json` 的 `base_url` > `http://127.0.0.1:8765`。
-`execution-policy.json` 里还有两个只给启动器用的键：`tela_autostart`（写 `false` 表示只连接、不代为拉起——给你自己在别处开着 `tela serve` 的情况用）与 `tela_serve_args`（追加给 `tela serve` 的参数，例如指定显卡）。
+`execution-policy.json` 里还有两个只给启动器用的键：`tela_autostart`（写 `false` 表示只连接、不代为拉起——给你自己在别处开着 `tela serve` 的情况用）与 `tela_serve_args`（追加给 `tela serve` 的参数）。**`tela_models` 必须指向整个 models 根目录（不是 `diffusion_models` 子目录），且 `tela_serve_args` 必须用 `--checkpoint` 显式指定模板声明的那份权重**——`tela serve` 的缺省 preset 可能指向另一份社区权重，只改任务模板的 `checkpoint` 不覆盖服务端加载：
+
+```json
+{
+  "tela_models": "E:\\Users\\Administrator\\Documents\\ComfyUI\\models",
+  "tela_serve_args": "--checkpoint minimax-h3-ref2va-nvfp4.safetensors"
+}
+```
+
+不写 `--checkpoint` 的后果见 §10 排障表（`checkpoint not found: …Singularity…`）。模板里的 `checkpoint` 与服务端的 `--checkpoint` 是两处独立配置，必须一致。
 **同一时间只应有一个 `tela serve`**：权重常驻显存，再起一个只会因端口被占而立刻退出，启动器随之报 `SERVER FAILED`。
 
 ## 8. 环境变量
