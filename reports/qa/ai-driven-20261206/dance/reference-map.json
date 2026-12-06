@@ -1,0 +1,21 @@
+{
+  "synthetic_fixture": true,
+  "note": "AI-driven QA run: 红调/蓝调合成测试图，只用于流程验证，不代表真实角色/场景",
+  "references": [
+    {"file": "tests/fixtures/ai-driven/char_ref_red.png", "label": "<Picture 1>",
+     "role": "identity", "subject": "<Subject 1>",
+     "ai_description": "纯红色竖幅测试图（320x568）。合成 fixture：除颜色外无可读特征，身份描述按测试约定填占位角色。",
+     "authority": "identity"},
+    {"file": "tests/fixtures/ai-driven/scene_ref_blue.png", "label": "<Picture 2>",
+     "role": "environment", "subject": "",
+     "ai_description": "纯蓝色竖幅测试图（320x568）。合成 fixture：作为环境基调参考。",
+     "authority": "environment"}
+  ],
+  "audio": [
+    {"file": "tests/fixtures/ai-driven/music_120bpm.wav", "label": "<Audio 1>",
+     "role": "music", "measured_bpm": 121.5, "bpm_truth": 120,
+     "bpm_check": "PASS (误差 1.25% ≤ 3%)"}
+  ],
+  "lyrics": {"file": "tests/fixtures/ai-driven/lyrics_test.srt", "reviewed": true,
+             "note": "测试歌词为本次原创占位句，5 句 × 4s（8 拍/句）"}
+}

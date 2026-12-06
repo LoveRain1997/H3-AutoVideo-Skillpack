@@ -1,0 +1,21 @@
+{
+  "synthetic_fixture": true,
+  "music": {"file": "tests/fixtures/ai-driven/music_120bpm.wav",
+            "measured_bpm": 121.5, "duration": 24.0, "first_beat": 0.186},
+  "segments": [
+    {"id": "S01", "start_s": 0.0, "end_s": 14.0, "seconds": 14.0,
+     "lyric_lines": [1, 2, 3],
+     "choreography_summary": "合成动作链（G1 降级 generic）：入场踏点 0-4s（对应第 1 句），连续旋转 4-10s（第 2 句），手臂波浪 10-14s（第 3 句）",
+     "camera_summary": "全景建立 → 中景跟随旋转 → 上摇至手臂",
+     "exit_state": "双臂高举，面向镜头"},
+    {"id": "S02", "start_s": 14.0, "end_s": 24.0, "seconds": 10.0,
+     "lyric_lines": [4, 5],
+     "entry_state": "接 S01 末态：双臂高举落下转肩",
+     "choreography_summary": "灯光响应律动 14-18s（第 4 句），结尾定格 18-24s（第 5 句）",
+     "camera_summary": "缓推至特写定格",
+     "exit_state": "定格 pose，静止有状态（呼吸与眼神保持）"}
+  ],
+  "continuity": [{"from": "S01", "to": "S02",
+                  "anchor": "双臂高举落下转肩（局部动作锚点桥接）"}],
+  "max_segment_seconds": 15
+}
