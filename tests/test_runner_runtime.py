@@ -28,7 +28,7 @@ import run_all  # noqa: E402
 def args(**kw):
     """一份完整的 args 命名空间（默认值 = 全部未给）。"""
     base = {"segments": None, "from_seg": None, "to_seg": None,
-            "rest_every": None, "rest_minutes": None,
+            "rest_every": None, "rest_minutes": None, "no_rest": False,
             "shutdown": False, "no_shutdown": False, "shutdown_delay": None}
     base.update(kw)
     return types.SimpleNamespace(**base)
@@ -356,6 +356,20 @@ class CliSegmentRange(unittest.TestCase):
             self.assertIn("运行层参数", r.stdout)
             self.assertIn('"every": 7', r.stdout)
             self.assertIn('"segments": "config"', r.stdout)
+
+
+
+    def test_no_rest_overrides_configured_every(self):
+        rt, src = run_all.resolve_runtime(
+            {"runtime": {"rest": {"every": 3, "minutes": 10}}},
+            args(no_rest=True))
+        self.assertEqual(rt["rest"], {"every": 0, "minutes": 10})
+        self.assertEqual(src["rest_every"], "cli")
+
+    def test_skipped_segment_does_not_advance_rest_counter(self):
+        src = (REPO / "runner" / "run_all.py").read_text(encoding="utf-8")
+        self.assertIn("LAST_RUN_SKIPPED = True", src)
+        self.assertIn("if rest_every and not LAST_RUN_SKIPPED:", src)
 
 
 if __name__ == "__main__":
