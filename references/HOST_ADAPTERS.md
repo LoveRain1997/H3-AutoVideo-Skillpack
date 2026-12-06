@@ -1,0 +1,37 @@
+# 宿主适配层（Host Adapters）—— 可选自动化，不承载核心逻辑
+
+> **普通 Skill 是第一优先级兼容对象。** Portable Core（`scripts/h3av.py`）在任何能跑 Python 的 Agent 里独立可用。宿主 Hook 只是把原生生命周期事件映射到 Core 的五个通用事件上，避免每家重复实现用户知识库、初始化器或更新器。
+
+## 五个通用事件（Core 定义，宿主只映射）
+
+| 通用事件 | 工作 | 调用 Core |
+|---|---|---|
+| `session_start` | 检查初始化状态、GitHub 版本（缓存 24h） | `h3av.py status` / `update --check` |
+| `skill_invoke` | 加载用户偏好与当前方向的知识（去重，不每步注入） | `h3av.py status` / `knowledge search` |
+| `before_execution` | 检查环境、模型、执行权限 | `h3av.py doctor`（Tela 另见状态机） |
+| `after_file_change` | 维护知识索引与文件指纹 | `h3av.py knowledge verify` |
+| `session_end` | 保存必要状态与诊断（不写私人正文进公开日志） | Core 状态文件 |
+
+## 普通 Skill（无 Hook）
+
+首次调用时由 `SKILL.md` 的"用户环境门"执行 `h3av.py status || init`；之后每次轻量 `status`。**能力边界**：Agent 未调用本 Skill 时无法后台检测 GitHub——这不是缺陷，是通用 Skill 的正常边界，下次调用时补检即可。
+
+## DSH（可选插件）
+
+如需会话级自动化，安装独立 Host Adapter 插件，把 DSH 原生事件映射到通用事件：
+
+- `agent/created` → `session_start`
+- `agent/pre-step` → `skill_invoke`（⚠️ 瀑布式 Hook：必须调用 `next()` 并保留其他插件已注入的消息，不能覆盖原始消息）
+- `tools/pre-execute` → `before_execution`（守卫：禁改官方 Skill、禁写私人资料进公开仓库、禁未确认下载）
+- `tools/post-execute` → `after_file_change`
+- `agent/turn-stopping` → `session_end`
+
+第一版**不使用** `system-prompt/assemble` 重写系统提示词（权威变换，易影响其他插件）；用独立上下文注入消息。
+
+## Codex / Claude Code 等
+
+各宿主把 SessionStart / PreToolUse 等原生事件映射到同样的五个通用事件。Core 命令与用户数据目录完全一致——**跨宿主迁移不重建知识库**。Claude Code 事件名例如 SessionStart、PreToolUse、PostToolUse、Stop；Codex 按其插件 Hook 契约映射。每个适配层只做"事件转发 + 调用 Core"，零业务逻辑。
+
+## 关闭适配层
+
+任何宿主关闭 Hook 后，普通 Skill 路径仍完整可用：初始化、个人知识、版本检查、诊断、执行——全部由 `h3av.py` 在被调用时完成。验收要求：装了 Hook 是增强，不是前提。

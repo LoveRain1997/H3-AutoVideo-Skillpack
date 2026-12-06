@@ -142,6 +142,13 @@ if ($engine -eq 'tela') {
     $serveArgs = ''
     if ($policy -and $policy.tela_serve_args) { $serveArgs = $policy.tela_serve_args }
     if ($policy -and $policy.tela_models)     { $serveArgs = "$serveArgs --models `"$($policy.tela_models)`"" }
+    # Auto checkpoint from project.json (recorded by build.py from the task's
+    # Tela template). Never let tela serve fall back to its community preset.
+    # Explicit user tela_serve_args --checkpoint always wins.
+    if ($serveArgs -notmatch '--checkpoint' -and $proj -and $proj.tela_checkpoint) {
+      $serveArgs = "$serveArgs --checkpoint `"$($proj.tela_checkpoint)`""
+      Write-Host "Tela checkpoint（来自工程模板）：$($proj.tela_checkpoint)"
+    }
     if ($autostart) {
       # pure server mode: no terminal HUD, log to the task directory.
       # cmd /s with the whole command wrapped in one extra quote pair: without it cmd strips the first

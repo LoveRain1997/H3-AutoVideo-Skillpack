@@ -987,6 +987,24 @@ def main() -> int:
         graphs, writes, notes = prepare_workflows(cfg, root)
         scenes = assemble_scenes(cfg, root)
         project = build_project(cfg, scenes)
+        if project.get("engine") == "tela":
+            # Effective checkpoint for `tela serve --checkpoint`: take it from
+            # each task's Tela template graph, then apply set_inputs overrides.
+            cps = set()
+            for w in (cfg.get("workflows") or []):
+                if not isinstance(w, dict):
+                    continue
+                ov = ((w.get("set_inputs") or {}).get("1") or {}).get("checkpoint")
+                g = graphs.get(w.get("file")) or {}
+                base_cp = (((g.get("1") or {}).get("inputs") or {}).get("checkpoint"))
+                cp = ov or base_cp
+                if cp:
+                    cps.add(str(cp))
+            if len(cps) > 1:
+                raise BuildError("同一任务出现多个不兼容 Tela 主干 checkpoint："
+                                 + "、".join(sorted(cps)) + "；请统一模板/set_inputs")
+            if cps:
+                project["tela_checkpoint"] = sorted(cps)[0]
         fail_list("预检失败：", precheck(project, graphs, root, "project"))
         variants = build_variants(cfg, project, graphs, root)
 

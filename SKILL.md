@@ -7,6 +7,18 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 
 > **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再由 `skills/intent-router/SKILL.md` 分流到对应任务路线（G0–G8 仅适用于舞蹈创作）。**本文件只是能力与边界的索引，各专题正文只存在于对应文件里，本文件不重复抄写。** 违反首读顺序 = 本次任务不合格。
 
+## 用户环境门（跨 Agent，普通 Skill 独立可用）
+
+**任何宿主**（普通 Agent Skill / DSH / Codex / Claude Code）首次调用本 Skill 时，先跑一次：
+
+```bash
+python scripts/h3av.py status || python scripts/h3av.py init
+```
+
+`init` 是一次性、幂等的：只在用户目录（`~/.h3-autovideo` 或 `H3AV_HOME`）登记安装状态、生效 Skill 来源、个人知识权限；**不扫描磁盘、不导入项目、不下载模型、不改官方仓库**。已初始化时 `status` 返回 0，正常进入任务；不再重复向导。没有 Hook 的宿主在下次 Skill 被调用时检查版本，不会后台访问 GitHub。
+
+用户私人知识通过 `python scripts/h3av.py knowledge register <目录>` 只读登记、`knowledge search` 检索、`knowledge verify` 校验指纹；个人数据永不写入本仓库或公开清单。宿主的生命周期 Hook 只是可选自动化适配，不承载任何核心逻辑，参见 `references/HOST_ADAPTERS.md`。
+
 ## 仓库根解析协议（SKILLPACK_ROOT）
 
 安装到 DSH 的 skill 只有 `SKILL.md`，其引用的 `references/`、`schemas/`、`tools/`、`runner/` 仍在源仓库。解析顺序固定：
