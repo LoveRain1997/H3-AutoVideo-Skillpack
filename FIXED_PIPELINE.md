@@ -31,7 +31,7 @@
 - 缺项列**一张清单**一次问齐，禁止挤牙膏式逐条追问。
 - 工作流格式判定用 `USER_INPUT_GUIDE.md §0.5` 三秒判断法。
 - **任务目录按 `PROJECT_SCAFFOLD.md` 一次性建全**（目录树、文件名、一键启动脚本、`task/build.py` 构建模板全部照抄）；此后任何阶段不得发明新文件名、新目录、新日志名。Tela 任务不需要 `extra_model_paths.yaml`。ComfyUI 启动前必须通过 `PROJECT_SCAFFOLD.md §4` 的模型路径硬门禁（构建期 lint + 启动期验证器 + 服务后 object_info）。
-- **Tela 路线的环境确认（引擎定为 Tela 之后、写提示词之前，一次做完）**：`python tools/tela_env.py check`（只读，不下载）→ 把缺失清单连同体积与官方下载命令给用户看，明确问「是否下载这些（约 XX GB）？」→ **用户明确同意后**才按 `TELA_SETUP_GUIDE.md` 执行下载 → 再跑一次 `check`，退出码 0 才继续 → 把探针打印的 `tela_bin` / `tela_models` 写进 `task/build-config.json` 的 `execution_policy`。用户拒绝或没有回答就停在这一步：不下载、不安装、不找名字相近的替代权重。提前到这里做是因为缺权重时整条出片路线都走不通，不该等提示词写完才发现。
+- **Tela 路线的环境确认（非阻塞状态机，见 `TELA_SETUP_GUIDE.md §9`）**：引擎定为 Tela 后可跑一次 `python tools/tela_env.py check`（只读，不下载）登记环境状态；`SETUP_REQUIRED` 只提示缺什么，**不阻断**剧本分析、舞蹈设计、镜头规划与 H3 提示词编写——不要在这里停下来问「是否下载」，更不要因用户未回答就停掉整条设计流程。把探针打印的 `tela_bin` / `tela_models` 写进 `task/build-config.json` 的 `execution_policy`（缺项先留空，不照抄机器路径）。缺权重只在**真正进入生成阶段**时阻断（`EXECUTION_BLOCKED`）；那时才展示清单与下载命令，未经明确同意不下载、不替换权重。
 
 ## P2 工作流分析 → 定制 API
 

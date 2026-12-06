@@ -1,0 +1,414 @@
+#!/usr/bin/env python3
+"""H3 AutoVideo Portable Core - one command line for every Agent host.
+
+Cross-Agent by design: no DSH/Hook/API dependency. Any agent with a shell
+calls `python scripts/h3av.py <cmd>`. All personal data lives OUTSIDE the
+official skillpack repo in ~/.h3-autovideo (or H3AV_HOME), never in Git.
+
+Commands (phase 1):
+  init                 one-time setup; idempotent; never repeats wizard
+  status               show installation / initialization / knowledge state
+  doctor               verify dirs, permissions, version fingerprints
+  update --check       check GitHub version (cached, offline-safe, never writes)
+  knowledge register   read-only registration of an existing user knowledge dir
+  knowledge search     search registered knowledge by keyword
+  knowledge verify     rehash registered sources, report drift
+  skill-source         report which SKILL.md actually wins in this host
+
+Rule: this tool never downloads, never installs, never overwrites user files,
+never writes personal data into the skillpack repo.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+VERSION = "1.0.0"
+SCHEMA = 1
+DATA_HOME = Path(os.environ.get("H3AV_HOME") or (Path.home() / ".h3-autovideo"))
+STATE = DATA_HOME / "state"
+PROFILE = DATA_HOME / "profile"
+KNOWLEDGE = DATA_HOME / "knowledge"
+ENVIRONMENT = DATA_HOME / "environment"
+CACHE = DATA_HOME / "cache"
+BACKUP = DATA_HOME / "backup"
+LOGS = DATA_HOME / "logs"
+DIRS = (STATE, PROFILE, KNOWLEDGE / "index", ENVIRONMENT, CACHE, BACKUP, LOGS)
+
+INIT_FILE = STATE / "initialization.json"
+INSTALL_FILE = STATE / "installation.json"
+RUNTIME_FILE = STATE / "runtime.json"
+KNOWLEDGE_MANIFEST = KNOWLEDGE / "manifest.json"
+PREFS_FILE = PROFILE / "creative-preferences.md"
+PRIVACY_FILE = PROFILE / "privacy-policy.json"
+GH_CACHE = CACHE / "github-version.json"
+
+REPO = Path(__file__).resolve().parents[1]
+VERSION_FILE = REPO / "VERSION.json"
+PACKAGE_MANIFEST = REPO / "PACKAGE_MANIFEST.json"
+UPDATE_INTERVAL_S = 24 * 3600
+GH_RELEASES = "https://api.github.com/repos/LoveRain1997/H3-AutoVideo-Skillpack/releases/latest"
+GH_MAIN = "https://api.github.com/repos/LoveRain1997/H3-AutoVideo-Skillpack/commits/main"
+
+# Access policy (user rule: knowledge read-only; secrets never read).
+ACCESS_POLICY = {
+    "knowledge": "read_only", "project": "read_write", "official_skillpack": "read_only",
+    "model_dir": "read_only", "cache": "read_write", "secrets": "deny",
+}
+SECRET_HINTS = ("credential", "secret", "token", ".ssh", ".aws", "password", "private_key")
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def read_json(path: Path, default=None):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def ensure_dirs() -> None:
+    for d in DIRS:
+        d.mkdir(parents=True, exist_ok=True)
+
+
+def skill_sources() -> list[dict]:
+    """Report every SKILL.md with this skill's identity, with discovery priority.
+
+    Hosts differ; we just enumerate plausible locations and mark which one
+    wins by proximity to cwd. Never deletes or patches anything.
+    """
+    cwd = Path.cwd()
+    candidates = []
+    for base in (cwd / ".dsh/skills", cwd / ".agents/skills",
+                 cwd / ".workbuddy/skills", Path.home() / ".dsh/skills",
+                 Path.home() / ".agents/skills", Path.home() / ".workbuddy/skills"):
+        if not base.is_dir():
+            continue
+        for p in base.rglob("SKILL.md"):
+            try:
+                head = p.read_text(encoding="utf-8", errors="replace")[:600]
+            except OSError:
+                continue
+            if "h3-autovideo" in head.lower():
+                candidates.append({"path": str(p), "scope": "project" if str(base).startswith(str(cwd)) else "user"})
+    official = REPO / "SKILL.md"
+    if official.is_file():
+        candidates.append({"path": str(official), "scope": "source_repo"})
+    # winner: project-level wins over user-level (host discovery convention)
+    order = {"project": 0, "user": 1, "source_repo": 2}
+    candidates.sort(key=lambda x: order.get(x["scope"], 9))
+    return candidates
+
+
+def detect_official_version() -> dict:
+    v = read_json(VERSION_FILE) or {}
+    m = read_json(PACKAGE_MANIFEST) or {}
+    return {
+        "package_id": v.get("package_id") or "h3-autovideo-skillpack",
+        "package_version": v.get("package_version") or m.get("version"),
+        "git_commit": v.get("git", {}).get("commit"),
+        "channel": v.get("release_channel") or "main",
+        "initialized_with_core": VERSION,
+    }
+
+
+def cmd_init(a) -> int:
+    ensure_dirs()
+    if INIT_FILE.is_file():
+        st = read_json(INIT_FILE) or {}
+        if st.get("status") == "INITIALIZED":
+            print(f"ALREADY INITIALIZED: {INIT_FILE}")
+            print("h3av status 查看状态；不会重复初始化向导。")
+            return 0
+    sources = skill_sources()
+    winner = sources[0]["path"] if sources else str(REPO / "SKILL.md")
+    init = {"schema": SCHEMA, "status": "INITIALIZED", "initialized_at": now(),
+            "core_version": VERSION, "data_home": str(DATA_HOME),
+            "active_skill_source": winner,
+            "skill_sources": sources,
+            "shadowing": bool(sources and sources[0]["scope"] == "project"
+                              and any(s["scope"] == "user" for s in sources)),
+            "note": "首次初始化只登记路径与权限，不扫描磁盘、不导入项目、不下载模型。"}
+    write_json(INIT_FILE, init)
+    write_json(INSTALL_FILE, {"schema": SCHEMA, "installed_at": now(),
+                              "official": detect_official_version(),
+                              "repo": str(REPO), "host": platform.system(),
+                              "python": sys.version.split()[0]})
+    write_json(RUNTIME_FILE, {"schema": SCHEMA, "updated_at": now(),
+                              "host": "generic_skill", "hooks": "not_required"})
+    write_json(PRIVACY_FILE, {"schema": SCHEMA, "access_policy": ACCESS_POLICY,
+                              "disallow": ["whole_disk_scan", "auto_import_projects",
+                                           "auto_download", "execute_knowledge_scripts",
+                                           "auto_promote_chat_to_rule",
+                                           "write_private_data_to_public_repo"]})
+    if not PREFS_FILE.is_file():
+        PREFS_FILE.write_text(
+            "# 用户创作偏好（由用户明确确认后写入；AI 不擅自写入长期规则）\n\n"
+            "profile_version: 1\n# 示例键（未启用）：output.language / camera.motivated_camera_movement\n",
+            encoding="utf-8")
+    if not KNOWLEDGE_MANIFEST.is_file():
+        write_json(KNOWLEDGE_MANIFEST, {"schema": SCHEMA, "sources": [], "updated_at": now()})
+    print("H3AV INIT OK")
+    print(f"  用户数据目录: {DATA_HOME}")
+    print(f"  当前生效 Skill: {winner}")
+    if init["shadowing"]:
+        print("  ⚠ 检测到项目级同名 Skill 可能遮蔽用户级版本：h3av skill-source 查看")
+    print("  未扫描磁盘、未导入项目、未下载模型。个人知识可用 knowledge register 只读登记。")
+    return 0
+
+
+def cmd_status(a) -> int:
+    init = read_json(INIT_FILE) or {}
+    ins = read_json(INSTALL_FILE) or {}
+    km = read_json(KNOWLEDGE_MANIFEST) or {}
+    print("H3 AutoVideo User Runtime")
+    print(f"  状态: {init.get('status', 'NOT_INITIALIZED')}")
+    print(f"  数据目录: {DATA_HOME}")
+    print(f"  核心版本: {init.get('core_version', '-')}")
+    off = ins.get("official") or {}
+    print(f"  官方版本: {off.get('package_version', '-')} (commit {off.get('git_commit') or '-'})")
+    print(f"  生效 Skill: {init.get('active_skill_source', '-')}")
+    print(f"  已登记知识源: {len(km.get('sources') or [])}")
+    print(f"  Hooks: 非必需（普通 Skill 独立可用）")
+    return 0 if init.get("status") == "INITIALIZED" else 1
+
+
+def cmd_doctor(a) -> int:
+    problems = []
+    for d in DIRS:
+        if not d.is_dir():
+            problems.append(f"缺失目录: {d}")
+        elif not os.access(d, os.W_OK):
+            problems.append(f"不可写: {d}")
+    if not INIT_FILE.is_file():
+        problems.append("未初始化: python scripts/h3av.py init")
+    if not INSTALL_FILE.is_file():
+        problems.append("缺失 installation.json")
+    km = read_json(KNOWLEDGE_MANIFEST) or {}
+    for s in km.get("sources") or []:
+        p = Path(s.get("path") or "")
+        if not p.exists():
+            problems.append(f"知识源不可达: {p}")
+        if any(h in str(p).lower() for h in SECRET_HINTS):
+            problems.append(f"知识源命中禁读路径: {p}")
+    mf = read_json(PACKAGE_MANIFEST) or {}
+    no_hash = [f["path"] for f in mf.get("files", []) if "sha256" not in f]
+    drift = []
+    for f in mf.get("files", []):
+        if not f.get("sha256") or f["path"] == "PACKAGE_MANIFEST.json":
+            continue  # self-referential hash cannot be stable by construction
+        p = REPO / f["path"]
+        if p.is_file() and sha256(p) != f["sha256"]:
+            drift.append(f["path"])
+    if no_hash:
+        print(f"  提示: {len(no_hash)} 个清单条目尚无 sha256")
+    for d in drift[:12]:
+        print(f"  WARN 官方文件与版本指纹不符（本地修改?）: {d}")
+    if drift:
+        print(f"  共 {len(drift)} 个文件指纹不符；更新器不会覆盖它们。")
+    for p in problems:
+        print("  FAIL " + p)
+    print(f"DOCTOR {'OK' if not problems else 'FAILED'}: {len(problems)} issue(s)")
+    return 1 if problems else 0
+
+
+def cmd_skill_source(a) -> int:
+    srcs = skill_sources()
+    for i, s in enumerate(srcs):
+        print(f"  [{'WINNER' if i == 0 else 'shadow' if s['scope']=='project' else 'other'}] "
+              f"{s['scope']:12} {s['path']}")
+    if not srcs:
+        print("  未发现 SKILL.md")
+    return 0
+
+
+def cmd_update(a) -> int:
+    if not a.check:
+        print("仅支持 --check（只读检查；本版本不执行任何下载/覆盖/切换）。")
+        return 2
+    if not ensure_dirs_ok():
+        return 2
+    cached = read_json(GH_CACHE) or {}
+    if not a.force and cached.get("checked_at"):
+        try:
+            age = (datetime.now(timezone.utc) - datetime.fromisoformat(cached["checked_at"])).total_seconds()
+            if 0 <= age < UPDATE_INTERVAL_S:
+                print(f"缓存未过期（{int(age/3600)}h），用 --force 强制检查。")
+                print(f"  本地: {cached.get('local_version')} / 远端: {cached.get('remote')}")
+                return 0
+        except (ValueError, KeyError):
+            pass
+    local = detect_official_version()
+    try:
+        req = urllib.request.Request(GH_MAIN, headers={"User-Agent": "h3av-core/1.0"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        remote = {"kind": "main", "commit": data.get("sha")}
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        # No network must NEVER block normal skill use.
+        print(f"OFFLINE: 版本检查跳过，不影响本地使用（{type(e).__name__}）。")
+        return 0
+    out = {"checked_at": now(), "local_version": local.get("package_version"),
+           "local_commit": local.get("git_commit"), "remote": remote,
+           "channel": local.get("channel"), "action": "report_only"}
+    write_json(GH_CACHE, out)
+    print(f"VERSION CHECK: 本地 {out['local_version']} ({out['local_commit'] or '-'})")
+    print(f"  远端 main: {remote['commit']}")
+    print("  本命令只报告，不下载、不覆盖、不切换版本。")
+    return 0
+
+
+def ensure_dirs_ok() -> bool:
+    try:
+        ensure_dirs()
+        return True
+    except OSError as e:
+        print(f"用户数据目录不可用: {e}", file=sys.stderr)
+        return False
+
+
+def cmd_knowledge_register(a) -> int:
+    p = Path(a.path).expanduser().resolve()
+    if not p.is_dir():
+        print(f"目录不存在: {p}", file=sys.stderr)
+        return 2
+    if any(h in str(p).lower() for h in SECRET_HINTS):
+        print("拒绝登记：路径命中密钥/凭据目录（privacy policy）。", file=sys.stderr)
+        return 2
+    if not ensure_dirs_ok():
+        return 2
+    km = read_json(KNOWLEDGE_MANIFEST) or {"schema": SCHEMA, "sources": []}
+    srcs = km.setdefault("sources", [])
+    for s in srcs:
+        if s.get("path") == str(p):
+            print(f"已登记: {s['source_id']}")
+            return 0
+    sid = f"USER-{a.category.upper()}-{len(srcs)+1:03d}"
+    srcs.append({"source_id": sid, "scope": a.scope, "category": a.category,
+                 "path": str(p), "access": "read_only", "priority": a.priority,
+                 "enabled": True, "registered_at": now(), "content_hash": None,
+                 "last_verified": None, "status": "registered"})
+    write_json(KNOWLEDGE_MANIFEST, km)
+    print(f"已只读登记 {sid} -> {p}")
+    print("原文件未移动、未复制、未改写。")
+    return 0
+
+
+def _collect_text(p: Path, limit: int = 40) -> list[str]:
+    out = []
+    for f in sorted(p.rglob("*")):
+        if not f.is_file() or f.suffix.lower() not in (".md", ".txt", ".json", ".yaml", ".yml"):
+            continue
+        if any(h in str(f).lower() for h in SECRET_HINTS):
+            continue
+        try:
+            for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+                if line.strip():
+                    out.append(f"{f.relative_to(p)}: {line.strip()}")
+                    if len(out) >= limit:
+                        return out
+        except OSError:
+            continue
+    return out
+
+
+def cmd_knowledge_search(a) -> int:
+    km = read_json(KNOWLEDGE_MANIFEST) or {}
+    hits = 0
+    for s in km.get("sources") or []:
+        if not s.get("enabled"):
+            continue
+        p = Path(s.get("path") or "")
+        if not p.is_dir():
+            continue
+        for line in _collect_text(p):
+            if any(t.lower() in line.lower() for t in a.terms):
+                print(f"[{s['source_id']}] {s['category']} | {line[:200]}")
+                hits += 1
+                if hits >= (a.limit or 20):
+                    print(f"... 达到上限 {a.limit}")
+                    return 0
+    if not hits:
+        print("未命中。可用 knowledge register 登记用户知识目录。")
+    return 0
+
+
+def cmd_knowledge_verify(a) -> int:
+    km = read_json(KNOWLEDGE_MANIFEST) or {}
+    bad = 0
+    for s in km.get("sources") or []:
+        p = Path(s.get("path") or "")
+        if not p.is_dir():
+            print(f"FAIL {s['source_id']}: 目录不可达 {p}")
+            bad += 1
+            continue
+        files = [f for f in p.rglob("*") if f.is_file() and f.suffix.lower() in
+                 (".md", ".txt", ".json", ".yaml", ".yml")]
+        h = hashlib.sha256()
+        for f in sorted(files):
+            h.update(str(f.relative_to(p)).encode("utf-8"))
+            h.update(sha256(f).encode("ascii"))
+        s["content_hash"] = h.hexdigest()
+        s["last_verified"] = now()
+        s["status"] = "verified"
+        print(f"OK {s['source_id']}: {len(files)} files, sha256={s['content_hash'][:12]}")
+    write_json(KNOWLEDGE_MANIFEST, km)
+    return 1 if bad else 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="H3 AutoVideo Portable Core (cross-Agent)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("init")
+    sub.add_parser("status")
+    sub.add_parser("doctor")
+    sub.add_parser("skill-source")
+    up = sub.add_parser("update"); up.add_argument("--check", action="store_true")
+    up.add_argument("--force", action="store_true")
+    kp = sub.add_parser("knowledge"); ksub = kp.add_subparsers(dest="kcmd", required=True)
+    kr = ksub.add_parser("register"); kr.add_argument("path")
+    kr.add_argument("--category", default="general")
+    kr.add_argument("--scope", default="user_global")
+    kr.add_argument("--priority", type=int, default=100)
+    ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
+    ks.add_argument("--limit", type=int, default=20)
+    ksub.add_parser("verify")
+    a = ap.parse_args()
+    if a.cmd == "init": return cmd_init(a)
+    if a.cmd == "status": return cmd_status(a)
+    if a.cmd == "doctor": return cmd_doctor(a)
+    if a.cmd == "skill-source": return cmd_skill_source(a)
+    if a.cmd == "update": return cmd_update(a)
+    if a.kcmd == "register": return cmd_knowledge_register(a)
+    if a.kcmd == "search": return cmd_knowledge_search(a)
+    if a.kcmd == "verify": return cmd_knowledge_verify(a)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

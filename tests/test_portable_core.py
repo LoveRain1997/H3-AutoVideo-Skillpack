@@ -1,0 +1,120 @@
+# -*- coding: utf-8 -*-
+"""Portable Core tests: cross-Agent init, isolation, knowledge, offline safety."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+CORE = REPO / "scripts" / "h3av.py"
+
+
+def run(home: Path, *args, env_extra=None):
+    env = dict(os.environ, H3AV_HOME=str(home), PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    env.update(env_extra or {})
+    return subprocess.run([sys.executable, "-B", str(CORE), *args], cwd=str(REPO),
+                          env=env, capture_output=True, text=True, encoding="utf-8")
+
+
+class TestPortableCore(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / "h3av"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_first_init_then_idempotent(self):
+        a = run(self.home, "init")
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertIn("H3AV INIT OK", a.stdout)
+        self.assertTrue((self.home / "state" / "initialization.json").is_file())
+        b = run(self.home, "init")
+        self.assertIn("ALREADY INITIALIZED", b.stdout)
+        c = run(self.home, "status")
+        self.assertEqual(c.returncode, 0)
+        self.assertIn("INITIALIZED", c.stdout)
+
+    def test_data_home_is_outside_repo(self):
+        run(self.home, "init")
+        st = json.loads((self.home / "state" / "initialization.json").read_text(encoding="utf-8"))
+        self.assertNotIn(str(REPO), str(self.home))
+        self.assertEqual(st["data_home"], str(self.home))
+
+    def test_private_data_never_written_to_repo(self):
+        before = {p.name for p in REPO.iterdir()}
+        run(self.home, "init")
+        kd = Path(self.tmp.name) / "my_knowledge"
+        kd.mkdir()
+        (kd / "note.md").write_text("私人导演知识", encoding="utf-8")
+        run(self.home, "knowledge", "register", str(kd), "--category", "drama")
+        after = {p.name for p in REPO.iterdir()}
+        self.assertEqual(before, after)
+
+    def test_knowledge_register_read_only_and_search(self):
+        run(self.home, "init")
+        kd = Path(self.tmp.name) / "kd"
+        kd.mkdir()
+        (kd / "表演.md").write_text("情绪优先用眼神、呼吸与手部行为，不靠推近镜头。", encoding="utf-8")
+        r = run(self.home, "knowledge", "register", str(kd), "--category", "drama")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("只读登记", r.stdout)
+        self.assertTrue((kd / "表演.md").is_file())
+        s = run(self.home, "knowledge", "search", "眼神")
+        self.assertIn("表演.md", s.stdout)
+        v = run(self.home, "knowledge", "verify")
+        self.assertIn("verified", json.dumps(json.loads((self.home / "knowledge" / "manifest.json").read_text(encoding="utf-8"))))
+
+    def test_secret_dir_rejected(self):
+        run(self.home, "init")
+        secret = Path(self.tmp.name) / "my_tokens"
+        secret.mkdir()
+        r = run(self.home, "knowledge", "register", str(secret))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("拒绝", r.stdout + r.stderr)
+
+    def test_doctor_checks_permissions(self):
+        run(self.home, "init")
+        d = run(self.home, "doctor")
+        self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+        self.assertIn("DOCTOR OK", d.stdout)
+
+    def test_update_check_offline_never_blocks(self):
+        run(self.home, "init")
+        r = run(self.home, "update", "--check", env_extra={
+            "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue("OFFLINE" in r.stdout or "VERSION CHECK" in r.stdout)
+
+    def test_update_check_is_report_only(self):
+        run(self.home, "init")
+        before = (self.home / "state" / "installation.json").read_text(encoding="utf-8")
+        r = run(self.home, "update", "--check", env_extra={
+            "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"})
+        after = (self.home / "state" / "installation.json").read_text(encoding="utf-8")
+        self.assertEqual(before, after)
+        self.assertNotIn("--apply", r.stdout)
+
+    def test_skill_source_reports_actual_winner(self):
+        run(self.home, "init")
+        r = run(self.home, "skill-source")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("WINNER", r.stdout)
+
+    def test_manifest_has_sha256_for_all_files(self):
+        mf = json.loads((REPO / "PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
+        self.assertTrue(all(f.get("sha256") for f in mf["files"]))
+
+    def test_version_file_semver(self):
+        v = json.loads((REPO / "VERSION.json").read_text(encoding="utf-8"))
+        self.assertRegex(v["package_version"], r"^\d+\.\d+\.\d+$")
+        self.assertFalse(v["compatibility"]["hooks_required"])
+        self.assertIn("dance", v["knowledge_revisions"])
+        self.assertIn("drama", v["knowledge_revisions"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,27 @@
+{
+  "package_id": "h3-autovideo-skillpack",
+  "package_version": "0.5.0",
+  "release_channel": "main",
+  "architecture": "Portable Core first: scripts/h3av.py works in any Agent host; host hooks are optional adapters only. Four isolation layers (L0 official / L1 user knowledge / L2 project / L3 local environment).",
+  "git": {
+    "repository": "LoveRain1997/H3-AutoVideo-Skillpack",
+    "ref": "main",
+    "commit": "67abc64a6b46c6e4576f1aa4b9008e0c6d8bd5c0"
+  },
+  "min_core_version": "1.0.0",
+  "compatibility": {
+    "private_profile_schema": 1,
+    "knowledge_manifest_schema": 1,
+    "project_manifest_schema": 1,
+    "hooks_api": 1,
+    "hooks_required": false
+  },
+  "knowledge_revisions": {
+    "dance": "Rev1.14",
+    "drama": "Rev1.0",
+    "camera": "Rev1.0",
+    "tela_profiles": "Rev1",
+    "h3_prompt_contract": "v1"
+  },
+  "notes": "SemVer from 0.5.0 (prior: Rev0.4-p0.15). PATCH=bugfix/docs; MINOR=new skill/knowledge/runtime; MAJOR=breaking schema/behavior. PACKAGE_MANIFEST.json retains per-file inventory and now carries sha256 for integrity checks."
+}

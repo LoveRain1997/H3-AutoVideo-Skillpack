@@ -206,8 +206,16 @@ def check(a: argparse.Namespace) -> int:
 
     total = sum(m["approx_gb"] or 0 for m in missing)
     installed = sorted(c.get("name") for c in (models.get("checkpoints") or []))
+    # Non-blocking state machine (user rule 2026-12-07):
+    # NOT_CHECKED -> SETUP_REQUIRED -> READY; EXECUTION_BLOCKED only when a
+    # real generation attempt is made with missing capabilities.
+    state = "READY" if not issues else "SETUP_REQUIRED"
     result = {
-        "ok": not issues, "tela": str(tela),
+        "ok": not issues, "state": state, "tela": str(tela),
+        "state_guidance": (
+            "环境就绪，可进入生成阶段。" if not issues else
+            "尚未就绪：不影响剧本分析、舞蹈设计、镜头规划与 H3 提示词编写；"
+            "真正提交视频生成前仍需核对模型与环境。未自动下载任何文件。"),
         "gpu": {"name": gpu.get("name"), "cc": cc, "vram_total_mb": gpu.get("vram_total_mb")},
         "models_dir": models_dir, "checked_against": label,
         "installed_checkpoints": installed,
@@ -220,6 +228,7 @@ def check(a: argparse.Namespace) -> int:
         return 0 if not issues else 1
 
     vram = gpu.get("vram_total_mb")
+    print(f"环境状态 : {result['state']}（{'设计阶段可继续' if issues else '可执行'}）")
     print(f"tela     : {tela}")
     print(f"显卡     : {gpu.get('name') or '未检测到'}（sm_{cc}"
           + (f"，{vram / 1024:.0f} GB 显存" if isinstance(vram, (int, float)) and vram else "") + "）")
@@ -243,6 +252,8 @@ def check(a: argparse.Namespace) -> int:
     else:
         print("\n权重齐全。")
     if issues:
+        print("\n提示：上述缺失不影响当前的设计、提示词与任务文件；"
+              "只在真正进入视频生成阶段时才阻断。未经明确同意不会下载。")
         print(f"\n未通过 {len(issues)} 项：")
         for i in issues:
             print(f"  - {i}")
