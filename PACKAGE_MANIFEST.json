@@ -27,7 +27,7 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 21461
+      "bytes": 21642
     },
     {
       "path": "FIXED_PIPELINE.md",
@@ -47,7 +47,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 28933
+      "bytes": 29117
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -63,7 +63,7 @@
     },
     {
       "path": "README.md",
-      "bytes": 27444
+      "bytes": 27597
     },
     {
       "path": "REV0.2_AGENT_GUIDANCE_PATCH.md",
@@ -467,7 +467,7 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 147239
+      "bytes": 147285
     },
     {
       "path": "schemas/build-config.schema.json",

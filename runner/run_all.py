@@ -2097,7 +2097,7 @@ cfg_defaults = {}
 # 运行层参数绝不并进 cfg_defaults：cfg_defaults 参与段指纹，并进去会让没跑的段全部重跑。
 RUNTIME_DEFAULTS = {
     "segments": {"from": None, "to": None, "only": []},
-    "rest": {"every": 3, "minutes": 10},
+    "rest": {"every": 0, "minutes": 10},
     "shutdown": {"enabled": False, "delay_s": 60},
 }
 
@@ -2424,9 +2424,9 @@ def main():
     ap.add_argument("--force-rerun", action="store_true",
                     help="强制重跑选中的段：已有产物先改名备份，再重新提交")
     ap.add_argument("--rest-every", type=int, metavar="N",
-                    help="每 N 段休息一次并释放显存（0=关闭；缺省 3）")
+                    help="每 N 段休息一次并释放显存（缺省 0=关闭；设 3 则第 1 次休息在 S03 完成后）")
     ap.add_argument("--rest-minutes", type=int, metavar="M",
-                    help="每次休息 M 分钟（缺省 10）")
+                    help="每次休息等待分钟数（缺省 10）")
     ap.add_argument("--shutdown", action="store_true",
                     help="全部目标段成功且合并产物就绪后关机（缺省关）")
     ap.add_argument("--no-shutdown", action="store_true",

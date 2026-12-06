@@ -78,7 +78,7 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 |---|---|---|---|---|
 | 段范围 | `--segments S01,S05` / `--from-seg S01 --to-seg S05` | `segments.from` / `segments.to` / `segments.only` | 全部段 | 只决定本次提交哪几段，不改段上的提示词 / 参考图 / 音频 / 时长；已完成段照旧按产物跳过 |
 | 强制重跑 | `--force-rerun` | — | 关 | 已有产物先改名备份再重新提交 |
-| 段间休息 | `--rest-every N` / `--rest-minutes M` | `rest.every` / `rest.minutes` | 每 3 段 / 10 分钟 | 休息只落在段与段之间；ComfyUI 走 `POST /free` 释放显存，不支持该端点的引擎退化为纯等待 |
+| 段间休息 | `--rest-every N` / `--rest-minutes M` | `rest.every` / `rest.minutes` | 关闭（`every=0`，`minutes=10` 待启用后生效） | 缺省不休息。显式 `--rest-every 3`（或 `runtime.rest.every=3`）时，第 1 次休息在 S03 完成后暂停提交，释放显存并等待 10 分钟；休息只落在段与段之间，ComfyUI 走 `POST /free`，不支持该端点的引擎退化为纯等待 |
 | 完成后关机 | `--shutdown` / `--no-shutdown` / `--shutdown-delay S` | `shutdown.enabled` / `shutdown.delay_s` | 关 | 只在全部目标段成功 + 合并产物就绪后触发；`--silent` 下不因缺省而触发 |
 | 画幅 / 清晰度 | `--aspect-ratio` / `--megapixels` | `output.aspect_ratio` / `output.megapixels` | 工作流默认 | 参与段指纹；改了会**自动重跑**对应段（旧产物备份为 `.prev`），合成前核对各段分辨率 |
 
