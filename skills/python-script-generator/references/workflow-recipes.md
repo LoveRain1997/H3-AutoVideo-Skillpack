@@ -26,9 +26,9 @@
 ### R-001：H3 默认工作流开续接链
 - 触发签名：UI 工作流含 `MiniMaxH3AddGuide` + rgthree 组「续接」整组 bypass（分析器报 `group '续接' fully bypassed`）
 - 前置：ComfyUI 核心 ≥0.38（`MiniMaxH3AddGuide` 内置）、VideoHelperSuite + KJNodes + rgthree + Easy-Use 已装；续接段有参考视频
-- 修改：`python tools/enable_continue_chain.py <ui.json> --group 续接 --out workflow_cont.api.json`
-- 验证：API 含 `MiniMaxH3AddGuide`、`VHS_LoadVideo`≥1、单一 `VHS_VideoCombine` 输出、转换 0 警告；`run_all.py --check` 通过
-- 首次实证：2026-12-05，随包默认工作流（66 节点 → 续接版 39 节点）
+- 修改：`python tools/enable_continue_chain.py <ui.json> --group 续接 --out workflow_cont.api.json`；**工具产物输出仍为 VHS_VideoCombine（gifs 键，2026-12-06 起 Runner 只认 SaveVideo 的 videos 键）**，需按 workflow-to-api §5 后处理：删 VHS 输出节点 → 补 CreateVideo（截尾帧 + 新段生成音轨）→ SaveVideo（videos 键）→ 收敛 Ref2VA 参考槽到任务锚图（删作者示例 LoadImage）→ 关任务不用的链（如 LoadAudio）
+- 验证：API 含 `MiniMaxH3AddGuide`、`VHS_LoadVideo≥1`、**输出唯一且为 SaveVideo**、无作者示例 LoadImage 残留、转换 0 警告；`run_all.py --check` 通过
+- 首次实证：2026-12-05，随包默认工作流（66 节点 → 续接版 39 节点）；2026-12-06 按 SaveVideo 契约修正（EP1 实测：不做后处理时 history 全指向同一 VHS 输出）
 
 ### R-002：Ref2VA 扩图片槽
 - 触发签名：API 或 UI 含 `MiniMaxH3ReferenceToVideo` 且活跃 LoadImage 数 < 需求图数（分析器报 `only N active image slot`）
@@ -43,6 +43,20 @@
 - 修改：默认**不动**（保留 1.0）；用户明确要关时改控制 bool 的 value=false 或删 169 节点连线
 - 验证：跑一段对比确认时长/显存变化符合预期
 - 首次实证：2026-12-04，v3 舞蹈任务
+
+### R-004：末帧连续性参考链（同场小切的关键帧，不落盘）
+- 触发签名：同场小切段需要上一段末帧做连续性参考（身份/妆造/光线），但 Runner 场景契约无运行中抽取（关键帧无法在提交前落盘）
+- 前置：上一段产物 `segments/{prev}.mp4`；Ref2VA 参考槽有富余（ref_image_0..8）
+- 修改：派生工作流加两节点——`VHS_LoadVideo`（inputs.video=上一段产物占位、format=None、force_rate=0）→ `GetImageRangeFromBatch`（start_index=-1、num_frames=1）→ 接 `Ref2VA.ref_images.ref_image_N`；场景字段 `video_ref=segments/{prev}.mp4` + `video_map.video_input={node, field: video, source: source_video}`（Runner 上传并改写该节点）
+- 验证：`--check` 通过；图内连线 LoadVideo→Range→ref 槽可达；提示词不给该参考 <Picture> 标号（同引导帧惯例）
+- 首次实证：2026-12-06，EP1 S04–S06（`wf_kf`，32 节点）
+
+### R-005：Power Lora Loader 双源清理（特效/多余 LoRA 全移除）
+- 触发签名：UI 底稿 `Power Lora Loader (rgthree)` 含非加速特效槽（p0.8 后节点带 `widgets_values_named`，清理单源会被另一源复活）
+- 前置：加速 LoRA 在独立 `LoraLoaderModelOnly` 节点（不受影响，R-003 默认保留）
+- 修改：`python tools/clean_power_lora.py <ui.json>`——同时清 `widgets_values` 与 `widgets_values_named` 两处的全部 `lora_N` 条目；加回走 `tools/add_lora.py` + `LORA_DECISION.md` 用户确认门
+- 验证：转换产物特效槽 = 0；两处源都已无 `lora_*` 键
+- 首次实证：2026-12-06，短剧底稿 12 槽清理（含 on 状态的 Edge0T_H3_AV）
 
 ## 回写规则
 

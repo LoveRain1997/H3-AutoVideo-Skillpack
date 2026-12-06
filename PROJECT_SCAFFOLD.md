@@ -89,6 +89,7 @@
 - 关窗/Ctrl+C 即全停；唯一例外：服务是别人拉起的时候，才手动走停止契约（`POST /interrupt` + `POST /queue {"clear":true}`）。
 - **模型搜索路径必须任务内自带**（教训：2026-12-04 ComfyUI 全局 `extra_model_paths.yaml` 指向空目录，导致 POST /prompt 400 `value_not_in_list`，所有模型列表为空）：复制 `templates/extra_model_paths.yaml` 到任务根，按本机实际模型目录改 `base_path`，启动参数加 `--extra-model-paths-config <任务内yaml>`。**禁止依赖全局配置**。启动前可查 `/object_info/VAELoader` 等确认目标模型在列表里。**映射要覆盖工作流用到的每一类模型目录**：按工作流里实际出现的加载节点逐个核对（含预览用的 `vae_approx`），缺一类那一类就会 `value_not_in_list`（教训：模板没映射 `vae_approx`，`taeh3.safetensors` 找不到）。
 - 禁止 VBScript；禁止把服务改成隐藏窗口/独立进程（那会导致用户看不到状态、也无法关窗全停）。
+- **骨架一致性可脚本校验**：`python tools/verify_task_scaffold.py <任务目录> --fix`——三件套与 Runner 是否与模板逐字节一致、build 产物是否齐、提示词分隔标记与段对齐、模型路径是否任务内自带、任务根有无私造脚本；`--fix` 把可复制项从仓库补齐，其余违规人工处理。构建后与提交前各跑一次。
 
 ## 5. 回复输出模板（减少输出随机性）
 

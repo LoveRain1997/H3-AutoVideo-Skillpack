@@ -3,7 +3,7 @@
   "version": "Rev0.4-p0.3",
   "created": "2026-12-05 00:57:08",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
-  "file_count": 261,
+  "file_count": 263,
   "files": [
     {
       "path": ".gitignore",
@@ -39,7 +39,7 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 7142
+      "bytes": 8447
     },
     {
       "path": "LORA_DECISION.md",
@@ -47,7 +47,7 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 24086
+      "bytes": 24082
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -351,7 +351,7 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 12631
+      "bytes": 15522
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -571,7 +571,7 @@
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
-      "bytes": 6075
+      "bytes": 7068
     },
     {
       "path": "skills/python-script-generator/references/per-segment-api.md",
@@ -579,7 +579,7 @@
     },
     {
       "path": "skills/python-script-generator/references/reference-strategy.md",
-      "bytes": 10629
+      "bytes": 10987
     },
     {
       "path": "skills/python-script-generator/references/runner-sdk.md",
@@ -631,7 +631,7 @@
     },
     {
       "path": "templates/drama-default-workflow/工作流-ui.json",
-      "bytes": 130767
+      "bytes": 102629
     },
     {
       "path": "templates/drama-score.template.json",
@@ -744,6 +744,10 @@
     {
       "path": "tools/build_drama_rule_index.py",
       "bytes": 8310
+    },
+    {
+      "path": "tools/clean_power_lora.py",
+      "bytes": 1166
     },
     {
       "path": "tools/enable_continue_chain.py",
@@ -1044,6 +1048,10 @@
     {
       "path": "tools/validate_prompts.py",
       "bytes": 13730
+    },
+    {
+      "path": "tools/verify_task_scaffold.py",
+      "bytes": 5547
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",

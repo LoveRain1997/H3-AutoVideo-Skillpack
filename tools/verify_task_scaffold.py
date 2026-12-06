@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""任务骨架校验（PROJECT_SCAFFOLD §2/§4 的脚本化约束）。
+
+对进入执行路线的任务目录逐项核对：启动三件套在位且与模板逐字节一致、
+Runner 与 skill 原件一致、build 产物齐、提示词带分隔标记且与段对齐、
+模型路径任务内自带、无任务根私造脚本。--fix 把可复制项从 skill 仓库补齐；
+其余违规人工处理。
+
+Usage:
+  python tools/verify_task_scaffold.py <task_dir> [--fix] [--skillpack-root DIR]
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def sha(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="任务骨架校验/修复（PROJECT_SCAFFOLD §2/§4）")
+    ap.add_argument("task", help="任务目录")
+    ap.add_argument("--fix", action="store_true", help="可复制项不一致时从 skill 仓库补齐")
+    ap.add_argument("--skillpack-root", default=str(REPO), help="skill 仓库根（缺省=本工具所在仓库）")
+    a = ap.parse_args()
+
+    task = Path(a.task)
+    repo = Path(a.skillpack_root)
+    problems: list[str] = []
+    fixed: list[str] = []
+
+    def copy_from(src: Path, dst: Path, what: str) -> None:
+        shutil.copyfile(src, dst)
+        fixed.append(f"{what} ← 模板补齐/覆写")
+
+    # ---- 启动三件套 + Runner：在位且与原件逐字节一致（--fix 可补） ----
+    trio = {
+        "run_all.py": repo / "runner" / "run_all.py",
+        "start_gen.ps1": repo / "templates" / "start_gen.ps1",
+        "一键启动.bat": repo / "templates" / "一键启动.bat",
+    }
+    for name, src in trio.items():
+        dst = task / name
+        if not dst.is_file():
+            problems.append(f"缺失 {name}（PROJECT_SCAFFOLD §2）")
+            if a.fix:
+                copy_from(src, dst, name)
+        elif sha(dst) != sha(src):
+            problems.append(f"{name} 与模板不一致（禁止手改，应原样复制）")
+            if a.fix:
+                copy_from(src, dst, name)
+
+    # ---- build 产物与配置 ----
+    require = lambda cond, msg: None if cond else problems.append(msg)  # noqa: E731
+    require((task / "task" / "build.py").is_file(), "缺失 task/build.py（模板原样复制）")
+    require((task / "task" / "build-config.json").is_file(), "缺失 task/build-config.json")
+    require((task / "project.json").is_file(), "缺失 project.json（build.py 产物）")
+    require((task / "execution-policy.json").is_file(), "缺失 execution-policy.json")
+    require((task / "task" / "director_plan.json").is_file(), "缺失 task/director_plan.json（drama 必交）")
+    ref_map = task / "reference-map.json"
+    require(ref_map.is_file() or (task / "task" / "reference-map.json").is_file(),
+            "缺失 reference-map.json（参考权责）")
+    require((task / "extra_model_paths.yaml").is_file(),
+            "缺失 extra_model_paths.yaml（模型搜索路径必须任务内自带，§4）")
+    require((task / "全部提示词合并.md").is_file(), "缺失 全部提示词合并.md（build 产物）")
+    for d in ("prompts", "task", "segments", "reference"):
+        require((task / d).is_dir(), f"缺失目录 {d}/")
+
+    # ---- 段与提示词对齐 + 分隔标记 ----
+    proj = task / "project.json"
+    if proj.is_file():
+        scenes = json.loads(proj.read_text(encoding="utf-8")).get("scenes", [])
+        ids = [s["id"] for s in scenes]
+        for i, sid in enumerate(ids, 1):
+            seg = task / "prompts" / f"seg{i:02d}.md"
+            require(seg.is_file(), f"缺失 prompts/seg{i:02d}.md（段 {sid}）")
+            if seg.is_file():
+                txt = seg.read_text(encoding="utf-8")
+                require("## H3 BODY (English only)" in txt, f"seg{i:02d}.md 缺 H3 BODY 分隔标记")
+        actual = {p.name for p in (task / "prompts").glob("seg*.md")}
+        expect = {f"seg{i:02d}.md" for i in range(1, len(ids) + 1)}
+        require(actual == expect, f"prompts 与段数不一致：多 {sorted(actual - expect)} 少 {sorted(expect - actual)}")
+    else:
+        for seg in (task / "prompts").glob("seg*.md"):
+            require("## H3 BODY (English only)" in seg.read_text(encoding="utf-8"),
+                    f"{seg.name} 缺 H3 BODY 分隔标记")
+
+    # ---- workflow 别名（= first）----
+    wf = task / "workflow_first.api.json"
+    alias = task / "workflow.api.json"
+    if wf.is_file() and not alias.is_file():
+        require(False, "缺失 workflow.api.json 别名（= first）")
+        if a.fix:
+            alias.write_bytes(wf.read_bytes())
+            fixed.append("补 workflow.api.json 别名")
+
+    # ---- 任务根卫生：禁止私造脚本与备份弃稿 ----
+    strays = [p.name for p in task.glob("*.py") if p.name != "run_all.py"]
+    require(not strays, f"任务根出现私造脚本：{strays}（PROJECT_SCAFFOLD §3 禁止）")
+    junk = [p.name for p in task.glob("*.bak")] + [p.name for p in task.glob("pre-redesign*")]
+    require(not junk, f"任务根出现备份/弃稿文件：{junk}")
+
+    # ---- 输出 ----
+    for m in problems:
+        print("❌", m)
+    for f in fixed:
+        print("🔧", f)
+    if not problems:
+        print("✅ 任务骨架完整（PROJECT_SCAFFOLD §2/§4）")
+    if fixed:
+        print("已修复：", "; ".join(fixed))
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
