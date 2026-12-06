@@ -1979,9 +1979,15 @@ def resolve_features(cfg, mode):
     return f
 
 
+# Set by run_one on each call; the rest gate counts only real submissions.
+LAST_RUN_SKIPPED = False
+
+
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, source_video=None, kinds=("images",),
             node_key="image_output", retry_failed=False):
+    global LAST_RUN_SKIPPED
+    LAST_RUN_SKIPPED = False
     target = Path(target)
     if not target.is_absolute():
         target = BASE / target
@@ -2002,6 +2008,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                 log(f"跳过已完成 {key}（配置已变但产物仍在；要重跑请删该产物文件）")
             else:
                 log(f"跳过已完成 {key}")
+            LAST_RUN_SKIPPED = True
             return target
     # 引擎侧任务核对（只有 Tela server 通道实现 reclaim；ComfyUI 没有这个钩子，行为不变）：
     #   上次提交后进程中断 → 任务还在就续等；任务没了（服务重启 / 清理）才自动重投
@@ -2167,6 +2174,9 @@ def resolve_runtime(cfg, args):
         sources["rest_minutes"] = "config"
     if args.rest_every is not None:
         rest_every = _runtime_int(args.rest_every, "--rest-every", 0)
+        sources["rest_every"] = "cli"
+    if getattr(args, "no_rest", False):
+        rest_every = 0
         sources["rest_every"] = "cli"
     if args.rest_minutes is not None:
         rest_minutes = _runtime_int(args.rest_minutes, "--rest-minutes", 0)
@@ -2427,6 +2437,8 @@ def main():
                     help="每 N 段休息一次并释放显存（缺省 0=关闭；设 3 则第 1 次休息在 S03 完成后）")
     ap.add_argument("--rest-minutes", type=int, metavar="M",
                     help="每次休息等待分钟数（缺省 10）")
+    ap.add_argument("--no-rest", action="store_true",
+                    help="本次运行跳过全部段间休息（覆盖工程 runtime.rest 与 --rest-every）")
     ap.add_argument("--shutdown", action="store_true",
                     help="全部目标段成功且合并产物就绪后关机（缺省关）")
     ap.add_argument("--no-shutdown", action="store_true",
@@ -2806,9 +2818,10 @@ def main():
                         source_video=video_name,
                         kinds=kinds, node_key="video_output", retry_failed=args.retry_failed)
             outputs.append(p)
-            # R3：段间休息——只落在段与段之间，不打断已提交的任务；最后一段之后不休息
+            # R3：段间休息——只数本次真正提交并等待的段。跳过已完成段不推进计数：
+            # 重启续跑时若把跳过段也算进去，第一段刚跳过就会触发休息（2026-12-06 实测）。
             rest_every = runtime["rest"]["every"]
-            if rest_every:
+            if rest_every and not LAST_RUN_SKIPPED:
                 done_since_rest += 1
                 if done_since_rest >= rest_every and sc_idx + 1 < len(scenes):
                     rest_no += 1

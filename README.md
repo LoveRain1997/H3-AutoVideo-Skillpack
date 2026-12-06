@@ -313,7 +313,7 @@ Runner 的常用参数：
 | `--segments ID[,ID...]` | 只跑指定的几段；优先于 `--from-seg` / `--to-seg` |
 | `--from-seg ID` / `--to-seg ID` | 段范围：起始段 / 结束段 id（含端点） |
 | `--force-rerun` | 强制重跑选中的段：已有产物先改名备份，再重新提交 |
-| `--rest-every N` / `--rest-minutes M` | 段间休息：缺省关闭（`every=0`）；显式 `--rest-every 3 --rest-minutes 10` 时第 1 次休息在 S03 完成后暂停提交、释放显存并等待 10 分钟 |
+| `--rest-every N` / `--rest-minutes M` / `--no-rest` | 段间休息：缺省关闭（`every=0`）；显式 `--rest-every 3 --rest-minutes 10` 时第 1 次休息在 S03 完成后暂停提交、释放显存并等待 10 分钟；`--no-rest` 本次强制跳过全部休息。跳过已完成段不推进休息计数，重启续跑不会立刻休息 |
 | `--shutdown` / `--no-shutdown` / `--shutdown-delay S` | 完成后是否关机（缺省关）与关机前延时秒数 |
 | `--aspect-ratio RATIO` / `--megapixels MP` | 覆盖画幅 / 清晰度；改动会改变段指纹并触发重跑 |
 
