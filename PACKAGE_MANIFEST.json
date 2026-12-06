@@ -3,7 +3,7 @@
   "version": "Rev0.4-p0.13",
   "created": "2026-12-05 00:57:08",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。AI 理解与生成 + ComfyUI 执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验。",
-  "file_count": 262,
+  "file_count": 269,
   "files": [
     {
       "path": ".gitignore",
@@ -27,7 +27,7 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 12472
+      "bytes": 12985
     },
     {
       "path": "FIXED_PIPELINE.md",
@@ -56,6 +56,10 @@
     {
       "path": "PROJECT_SCAFFOLD.md",
       "bytes": 10556
+    },
+    {
+      "path": "PROJECT_WORKSPACE.md",
+      "bytes": 4365
     },
     {
       "path": "README.md",
@@ -330,6 +334,10 @@
       "bytes": 987
     },
     {
+      "path": "examples/workspace/project-manifest.example.json",
+      "bytes": 891
+    },
+    {
       "path": "galgame_assets.py",
       "bytes": 12475
     },
@@ -431,7 +439,7 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 65991
+      "bytes": 68334
     },
     {
       "path": "schemas/build-config.schema.json",
@@ -460,6 +468,10 @@
     {
       "path": "schemas/music-analysis.schema.json",
       "bytes": 1061
+    },
+    {
+      "path": "schemas/project-manifest.schema.json",
+      "bytes": 2306
     },
     {
       "path": "schemas/project.schema.json",
@@ -623,7 +635,7 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 31930
+      "bytes": 35535
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -679,7 +691,7 @@
     },
     {
       "path": "tests/test_build_template.py",
-      "bytes": 18603
+      "bytes": 19287
     },
     {
       "path": "tests/test_drama_director.py",
@@ -700,6 +712,14 @@
     {
       "path": "tests/test_motion_transfer_contract.py",
       "bytes": 2419
+    },
+    {
+      "path": "tests/test_project_workspace.py",
+      "bytes": 8347
+    },
+    {
+      "path": "tests/test_runner_mock_integration.py",
+      "bytes": 9663
     },
     {
       "path": "tests/test_runner_ui_to_api.py",
@@ -1034,6 +1054,10 @@
       "bytes": 1481
     },
     {
+      "path": "tools/project_workspace.py",
+      "bytes": 9863
+    },
+    {
       "path": "tools/setup_comfyui.py",
       "bytes": 16472
     },
@@ -1048,6 +1072,10 @@
     {
       "path": "tools/verify_task_scaffold.py",
       "bytes": 5547
+    },
+    {
+      "path": "tools/verify_workflow_inputs.py",
+      "bytes": 6803
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
