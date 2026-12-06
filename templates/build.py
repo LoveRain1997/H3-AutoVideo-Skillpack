@@ -33,6 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 SCHEMA_ID = "build-config/v1"
@@ -912,6 +913,60 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
             raise BuildError("构建失败：校验器报告了违规，按上面的提示改配置或提示词后重跑")
 
 
+
+
+def check_tela_models_before_writing(project: dict, repo: Path, root: Path, writes: dict) -> None:
+    """Gate 2/3: for engine=tela, probe the actual weights BEFORE any task file
+    is written, so a build failure never leaves a runnable-looking task behind.
+    Gate 1 is the AI's pre-generation tela_env.py check; Gate 3 is
+    Runner.check_models() after the service starts. --project makes the probe
+    check only the templates this task really uses."""
+    if project.get("engine") != "tela":
+        return
+    probe = repo / "tools" / "tela_env.py"
+    if not probe.is_file():
+        raise BuildError(f"tela 任务缺少模型门禁探针: {probe}")
+    cmd = [sys.executable, str(probe), "check", "--project"]
+    # Probe resolves workflow paths relative to --project's directory, so the
+    # temporary file must live in the task root (not the system temp dir).
+    tmp_project = root / ".tela-model-gate-project.json"
+    tmp_project.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+    # The probe reads each scene's video_workflow from the project dir; stage
+    # only those workflow files from `writes` (no project.json/policy yet).
+    staged = []
+    for path, text in writes.items():
+        if path.suffix == ".json" and path.name != "project.json" \
+           and path.name != ".tela-model-gate-project.json" and not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
+            staged.append(path)
+    try:
+        cmd.append(str(tmp_project))
+        policy_path = root / "execution-policy.json"
+        if policy_path.is_file():
+            try:
+                models = (json.loads(policy_path.read_text(encoding="utf-8")) or {}).get("tela_models")
+            except (OSError, ValueError):
+                models = None
+            if models:
+                cmd += ["--models", str(models)]
+        print("  运行 tela_env.py check（Tela 模型硬门禁，写出前）")
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+        r = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=env)
+        for line in ((r.stdout or "") + (r.stderr or "")).strip().splitlines():
+            print("    " + line)
+        if r.returncode != 0:
+            raise BuildError(
+                "Tela 构建失败：模型门禁未通过（缺权重或环境未就绪）。"
+                "按上面的缺失清单与下载命令在用户同意后安装；"
+                "或用 execution-policy.json 的 tela_models / tela_serve_args 指向正确目录与权重。"
+                "不生成一份看似完整但无法运行的任务。")
+    finally:
+        tmp_project.unlink(missing_ok=True)
+        for path in staged:
+            path.unlink(missing_ok=True)
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="H3 任务构建模板：把 build-config.json 落成工程文件并校验")
     ap.add_argument("--config", default="task/build-config.json")
@@ -965,6 +1020,7 @@ def main() -> int:
 
         for n in notes:
             print("  note: " + n)
+        check_tela_models_before_writing(project, find_skillpack_root(cfg), root, writes)
         print(f"  段 {len(scenes)} 个，共 {sum(float(s['seconds']) for s in scenes):g}s："
               + "、".join(f"{s['id']}={s['seconds']:g}s" for s in scenes))
         print(f"  将写入 {len(writes)} 个文件，复制 {len(copies)} 个文件")

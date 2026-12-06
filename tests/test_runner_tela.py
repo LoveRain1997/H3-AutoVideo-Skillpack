@@ -1186,14 +1186,32 @@ class EndToEndExampleThroughBuild(_E2E):
                 f"{sid}: the dancers from <Picture 1> and <Picture 2> follow the motion of <Video 1>.\n",
                 encoding="utf-8")
         write_json(task / "task" / "build-config.json", cfg)
+        # Build gate 2 runs tela_env.py check: give it a fake tela + fake models so
+        # the e2e fixture exercises the gate instead of failing on a missing install.
+        fake_exe = fake_tela_cli(self.root / "bin")
+        models = self.root / "models"
+        for rel in ("diffusion_models/" + CHECKPOINT, "loras/" + LORA,
+                    "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+                    "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+                    "vae/minimax_h3_audio_vae_fp32.safetensors"):
+            p = models / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"weights")
+        calls_log = self.root / "build_calls.jsonl"
+        build_env = runner_env(
+            H3_SKILLPACK_ROOT=str(REPO),
+            **fake_cli_env(calls_log, MEDIA_MP4, MEDIA_PNG,
+                           FAKE_TELA_MODELS=str(models), TELA_BIN=str(fake_exe)))
         r = subprocess.run([sys.executable, "-X", "utf8", "-B", "task/build.py"], cwd=str(task),
-                           env=runner_env(H3_SKILLPACK_ROOT=str(REPO)), capture_output=True, text=True,
+                           env=build_env, capture_output=True, text=True,
                            encoding="utf-8", errors="replace")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("BUILD OK", r.stdout)
         self.assertIn("PROMPT VALIDATION OK", r.stdout)
         proj = json.loads((task / "project.json").read_text(encoding="utf-8"))
         self.assertEqual(proj["engine"], "tela")
+        # gate 2 must have run against the fake doctor (not silently skipped)
+        self.assertIn("tela_env.py check", r.stdout)
         self.assertTrue(all(s["video_workflow"] == "workflow_guide.api.json" for s in proj["scenes"]))
         guide_tpl = json.loads((task / "workflow_guide.api.json").read_text(encoding="utf-8"))
         self.assertEqual(guide_tpl["1"]["inputs"]["audio"], "forced")      # set_inputs 只改了这一份
