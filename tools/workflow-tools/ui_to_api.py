@@ -21,9 +21,15 @@ from typing import Any
 
 SKIP_TYPES = ("MarkdownNote", "Note")
 WIDGET_TYPES = ("INT", "FLOAT", "STRING", "COMBO", "BOOLEAN", "NUMBER")
-OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "SaveAUDIO",
-                  "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG",
-                  "Save Image (LoraManager)")
+# 产物类（真正落盘）：CLI 的"有没有产物"只认这一组
+PRODUCT_OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "SaveAUDIO",
+                          "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG",
+                          "Save Image (LoraManager)", "SaveImageAdvanced")
+# 预览类在 ComfyUI 里也是 output_node；漏掉会让整张图在孤儿剪除阶段被清空
+# （nunchaku 示例只有 PreviewImage）
+PREVIEW_OUTPUT_CLASSES = ("PreviewImage", "PreviewAny", "PreviewAudio",
+                          "ModelPreviewOverrideKJ", "NF_PreviewSelector")
+OUTPUT_CLASSES = PRODUCT_OUTPUT_CLASSES + PREVIEW_OUTPUT_CLASSES
 # UI 专用 widget（按钮/分隔条/预览/前端种子控制），前端 API 导出也不包含它们
 UI_ONLY_WIDGETS = ("divider", "➕", "🎲", "upload", "videopreview",
                    "control_after_generate", "USE_LAST_SEED")
@@ -320,9 +326,9 @@ def _cli() -> None:
     print(f"[OK] 转换完成：{len(api)} 节点 -> {out}")
     for w in warns:
         print("  [warn]", w)
-    if not any(v["class_type"] in OUTPUT_CLASSES for v in api.values()):
-        print("  [!] 转换结果没有输出节点（SaveVideo 等）——原工作流可能缺保存节点，"
-              "提交后不会产出文件。请让用户在 ComfyUI 里补 VHS_VideoCombine/SaveVideo 后重导出。")
+    if not any(v["class_type"] in PRODUCT_OUTPUT_CLASSES for v in api.values()):
+        print("  [!] 转换结果没有产物节点（SaveVideo/SaveImage 等）——只有预览节点时不会落盘，"
+              "提交后拿不到文件。请让用户在 ComfyUI 里补保存节点后重新导出。")
         sys.exit(2)
 
 

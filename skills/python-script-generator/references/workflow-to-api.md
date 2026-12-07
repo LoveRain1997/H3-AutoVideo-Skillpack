@@ -38,6 +38,7 @@ UI→API 的三个真机口径（2026-12-07 用 LoraManager 0.8.30 示例校准�
 - `widgets_values_named` 只在**值与声明类型相符**时采信；老工作流会把 LoRA 语法串存到 `merge_loras` 这类 BOOLEAN 槽位，此时退回按位置取值并警告，别硬搬。
 - `Reroute` 是前端接线柱，后端没有这个类；按输入穿透后丢弃，残留会导致 `POST /prompt` 400。
 - LoraManager 的 `loras` 可能落在隐藏 widget（`__lm_autocomplete_meta_text`）上：写入器发现 `loras` 为空而别的字段有 LoRA 列表会直接拒绝，要求重新 Export (API)，不猜也不覆盖。
+- 预览节点（`PreviewImage` / `PreviewAny` / `ModelPreviewOverrideKJ` / `NF_PreviewSelector`）在 ComfyUI 里也是 `output_node`：转换剪枝必须把它们算作终端，否则只有预览的图会被清空；但预检的"有没有产物"只认 Save*，只有预览仍报 `NO_OUTPUT`。
 
 ### 4. 链路识别
 - **首段链**：参考图 + 音频 → 视频。

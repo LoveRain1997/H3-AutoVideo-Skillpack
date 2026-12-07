@@ -45,8 +45,13 @@ from lora_payload import (  # noqa: E402
     strength_keys,
 )
 
-OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "CreateVideo",
-                  LM_SAVE_IMAGE)
+# 产物节点（真的落盘）与预览节点（ComfyUI 也当输出执行）要分开：
+# 可达性算两者，但"有没有产物"只认产物节点——只有 Preview 的图跑完不产出文件。
+PRODUCT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "CreateVideo",
+                  LM_SAVE_IMAGE, "SaveImageAdvanced")
+PREVIEW_CLASSES = ("PreviewImage", "PreviewAny", "PreviewAudio",
+                   "ModelPreviewOverrideKJ", "NF_PreviewSelector")
+OUTPUT_CLASSES = PRODUCT_CLASSES + PREVIEW_CLASSES
 LOAD_TYPES = {"LoadImage": "image", "LoadAudio": "audio", "VHS_LoadVideo": "video"}
 MAP_EXPECT = {"audio_input": "LoadAudio", "video_input": "VHS_LoadVideo",
               "image_input": "LoadImage"}
@@ -409,11 +414,16 @@ def match_model(target: str, pool: set[str]) -> tuple[str, str | None]:
 
 # ---------------------------------------------------------------- 检查项
 
+def has_product(g: dict) -> bool:
+    return any(v.get("class_type") in PRODUCT_CLASSES for v in g.values())
+
+
 def check_structure(ctx: Context) -> None:
     g = ctx.graph
-    if not output_ids(g):
-        ctx.add("NO_OUTPUT", ERROR, "执行图里没有输出节点（SaveVideo/SaveImage/"
-                "VHS_VideoCombine/CreateVideo/Save Image (LoraManager)）——产物无法落盘",
+    if not has_product(g):
+        ctx.add("NO_OUTPUT", ERROR, "执行图里没有产物节点（SaveVideo/SaveImage/"
+                "VHS_VideoCombine/CreateVideo/Save Image (LoraManager)/SaveImageAdvanced）"
+                "——只有预览节点时不落盘",
                 hint="回 ComfyUI 补输出节点后重新 Export (API)")
     for nid, node in g.items():
         ct = node.get("class_type")

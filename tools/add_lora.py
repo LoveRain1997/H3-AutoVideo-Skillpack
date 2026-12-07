@@ -51,7 +51,10 @@ from lora_payload import (  # noqa: E402
 POWER_LOADER = "Power Lora Loader (rgthree)"
 MODEL_ONLY = "LoraLoaderModelOnly"
 SAVE_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "CreateVideo",
-                LM_SAVE_IMAGE)
+                LM_SAVE_IMAGE, "SaveImageAdvanced",
+                # 预览节点在 ComfyUI 里也是输出节点；只挂预览的分支也算在链上
+                "PreviewImage", "PreviewAny", "PreviewAudio",
+                "ModelPreviewOverrideKJ", "NF_PreviewSelector")
 UNSUPPORTED = {
     LM_TEXT_LOADER: "上游 STRING 源，本轮只识别不写入（P1）",
     LM_WAN_TEXT: "上游 STRING 源，本轮只识别不写入（P1）",

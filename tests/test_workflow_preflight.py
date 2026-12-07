@@ -300,6 +300,35 @@ class TestLoraManagerInputs(Tmp):
         self.assertNotIn("MODEL_MISSING", codes(issues))
 
 
+class TestOutputClasses(Tmp):
+    """产物节点与预览节点必须分开：预览算输出、但不算产物。"""
+
+    def test_preview_only_graph_reports_no_product_but_not_orphan(self):
+        g = {"1": {"class_type": "LoadImage", "inputs": {"image": "a.png"}},
+             "2": {"class_type": "PreviewImage", "inputs": {"images": ["1", 0]}}}
+        issues, _ = vw.check(write_json(self.root / "p.json", g))
+        self.assertIn("NO_OUTPUT", codes(issues))
+        self.assertNotIn("ORPHAN_INPUT", codes(issues))
+
+    def test_ui_conversion_keeps_preview_only_graph(self):
+        sys.path.insert(0, str(TOOLS / "workflow-tools"))
+        import ui_to_api as u2a
+        doc = {
+            "nodes": [
+                {"id": 1, "type": "LoadImage", "mode": 0,
+                 "inputs": [{"name": "image", "type": "COMBO",
+                             "widget": {"name": "image"}, "link": None}],
+                 "widgets_values": ["a.png"]},
+                {"id": 2, "type": "PreviewImage", "mode": 0,
+                 "inputs": [{"name": "images", "type": "IMAGE", "link": 1}],
+                 "widgets_values": []},
+            ],
+            "links": [[1, 1, 0, 2, 0, "IMAGE"]],
+        }
+        api, _ = u2a.ui_to_api(doc)
+        self.assertEqual(sorted(api), ["1", "2"])
+
+
 def png_chunk(ctype: bytes, body: bytes) -> bytes:
     return len(body).to_bytes(4, "big") + ctype + body + b"\x00\x00\x00\x00"
 
