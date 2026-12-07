@@ -85,7 +85,8 @@
 | `CONTROL_WORD_RESIDUE` | error | 数值/枚举字段残留 `fixed` / `increment` / `decrement` / `randomize` |
 | `NODE_NOT_REGISTERED` | ACTIVE 时 error，否则 warning | `class_type` 不在 `/object_info` |
 | `NODE_UNVERIFIED` | `notes`（非 issue） | 未连实例，注册性未验证 |
-| `SERVER_UNREACHABLE` | warning | 给了 `--server` 但拉取失败，已降级离线 |
+| `SERVER_UNREACHABLE` | warning（`--require-live` 时 error） | 给了 `--server` 但拉取失败，已降级离线 |
+| `LIVE_REQUIRED` | error（仅 `--require-live`） | 要求在线校验却没给 `--server` |
 | `ACTIVITY_UNVERIFIED` | `notes`（非 issue） | 无 `--ui`，bypass/mute 无法判别 |
 
 **归一化命中不算问题**：大小写 / 空白 / 括号差异属"通过"，只以 `info` 级记录（打印但 `--strict` 也不计），避免把无害差异做成阻断。
@@ -101,7 +102,8 @@
 | `MODEL_SUGGESTION` | warning | 命中唯一候选（改名/换目录），给出建议值 |
 | `MODEL_POTENTIAL_MISSING` | warning | 非活跃节点引用的模型缺失 |
 | `MODEL_UNVERIFIED` | `notes`（非 issue） | 未提供模型目录，存在性未验证 |
-| `MODEL_INDEX_UNAVAILABLE` | warning | `extra_model_paths.yaml` 不可解析（缺 PyYAML 等） |
+| `MODEL_INDEX_UNAVAILABLE` | warning（`--require-models` 时 error） | `extra_model_paths.yaml` 不可解析（缺 PyYAML 等） |
+| `MODELS_REQUIRED` | error（仅 `--require-models`） | 没给模型目录、或给了但索引为空 |
 
 ### 4.5 COMBO 分层匹配
 
@@ -134,6 +136,8 @@
 
 `--strict`：warning 也计为不通过（退出码 1），用于分发前自检。
 
+`--require-live` / `--require-models`：发布门开关。缺事实源时不再"降级成 note/warning"，而是直接 error（退出码 1）；两者都不改变已有检查逻辑，只调整"未验证"的严重度。`--require-live` 要求 `--server` 且 `/object_info` 拉取成功；`--require-models` 要求模型目录可读且索引非空。
+
 ## 7. 命令行
 
 ```bash
@@ -143,10 +147,10 @@ python tools/verify_workflow_inputs.py task/workflow.api.json \
     --server http://127.0.0.1:8188 \
     --models-root D:/ComfyUI/models \
     --extra-model-paths D:/ComfyUI/extra_model_paths.yaml \
-    [--json] [--strict]
+    [--json] [--strict] [--require-live] [--require-models]
 ```
 
-`--json` 输出 `{"status": "pass|fail", "strict": bool, "summary": {"error","warning","info"}, "notes": [...], "issues": [...]}`，便于被脚本消费；默认输出保持既有 `ISSUES (n):` / `CLEAN:` 文本格式，覆盖率说明跟在后面以 `NOTE:` 开头。
+`--json` 输出 `{"status": "pass|fail", "strict": bool, "require_live": bool, "require_models": bool, "summary": {"error","warning","info"}, "notes": [...], "issues": [...]}`，便于被脚本消费；默认输出保持既有 `ISSUES (n):` / `CLEAN:` 文本格式，覆盖率说明跟在后面以 `NOTE:` 开头。
 
 ## 8. 与既有机制的关系
 

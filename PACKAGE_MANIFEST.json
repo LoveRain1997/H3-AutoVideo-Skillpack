@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 63087,
-      "sha256": "58051feba16c06a36ce86b13b802aa0abe845714558dea158871a8e309c39fb0"
+      "sha256": "73cd72f42174f822270e4a8c112d4947728e471eaca68736cca243f3fae24794"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -552,8 +552,8 @@
     },
     {
       "path": "references/ai-driven-test-protocol.md",
-      "bytes": 3517,
-      "sha256": "32639ce1974151dc8dd354cea0457711e5a473628391771530c594fe8ed98192"
+      "bytes": 3704,
+      "sha256": "e8ee641d647fd77dc54e732bbca9ae72ce80c6e744659c3fad044b5a30eb061f"
     },
     {
       "path": "references/body-mechanics-and-costume-physics.md",
@@ -622,8 +622,8 @@
     },
     {
       "path": "references/workflow-preflight-contract.md",
-      "bytes": 13518,
-      "sha256": "34081892122b6c887a148017906e0cfce30d3f8c55a62ee7bd08d57b5cac3b80"
+      "bytes": 14217,
+      "sha256": "65b52cbb7e76e2af0cbfba5878d792c1f64ce06eef402b179eb411c8db698668"
     },
     {
       "path": "reports/creative-os-m0-baseline.md",
@@ -1247,8 +1247,8 @@
     },
     {
       "path": "tests/test_workflow_preflight.py",
-      "bytes": 26058,
-      "sha256": "eececfe6964ac4e9345f5db927092136ceebdfcd1f461267b6dcd7a08c9531b6"
+      "bytes": 28348,
+      "sha256": "39e61e016c12349343eb176b99b7b1c24d870f8e5e157e2a526c3fdaaf111f80"
     },
     {
       "path": "tools/add_lora.py",
@@ -1742,8 +1742,8 @@
     },
     {
       "path": "tools/verify_workflow_inputs.py",
-      "bytes": 35197,
-      "sha256": "ed7dd3e9509e1a93336a065346bb48ca265bc6e434699e8d63aa17e94b1098f3"
+      "bytes": 37383,
+      "sha256": "0d0643207fb776b56d0b514efb61763c9a391cced7a51ce75ef96e3a60597dfc"
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",

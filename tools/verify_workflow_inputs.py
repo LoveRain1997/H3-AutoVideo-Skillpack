@@ -25,7 +25,10 @@
       [--map project.json] [--ui 工作流-ui.json] \\
       [--server http://127.0.0.1:8188] \\
       [--models-root D:/ComfyUI/models] [--extra-model-paths extra_model_paths.yaml] \\
-      [--json] [--strict]
+      [--json] [--strict] [--require-live] [--require-models]
+
+`--require-live` / `--require-models` 是发布门：不接受"未验证"降级，缺事实源直接报 error
+（`LIVE_REQUIRED` / `SERVER_UNREACHABLE` / `MODELS_REQUIRED` / `MODEL_INDEX_UNAVAILABLE`）。
 
 退出码: 0 通过（可含 warning）；1 有 error；2 工具/输入故障。
 """
@@ -142,6 +145,8 @@ class Context:
     model_index: dict | None = None
     model_source_tried: bool = False
     model_notes: list = field(default_factory=list)
+    require_live: bool = False        # 必须拿到 /object_info，不接受离线降级
+    require_models: bool = False      # 必须建立模型索引，不接受"未验证"
     issues: list = field(default_factory=list)
     notes: list = field(default_factory=list)      # 覆盖率说明，不计入 issue/退出码
 
@@ -656,14 +661,15 @@ def check_models(ctx: Context, states: dict[str, NodeState]) -> None:
 
 def check(path: Path, map_path: Path | None = None, server: str | None = None,
           ui_path: Path | None = None, models_root: list[Path] | None = None,
-          extra_paths: Path | None = None) -> tuple[list[Issue], Context | None]:
+          extra_paths: Path | None = None, require_live: bool = False,
+          require_models: bool = False) -> tuple[list[Issue], Context | None]:
     doc = read_json(path)
     if not is_api_graph(doc):
         return [Issue("NOT_API_GRAPH", ERROR,
                       "入参不是 API 格式执行图（顶层应为 {id:{class_type,...}}）",
                       hint="先跑 tools/workflow-tools/ui_to_api.py 转换")], None
 
-    ctx = Context(graph=doc)
+    ctx = Context(graph=doc, require_live=require_live, require_models=require_models)
     ctx.reach = reachable(doc)
     if ui_path:
         try:
@@ -682,8 +688,13 @@ def check(path: Path, map_path: Path | None = None, server: str | None = None,
             ctx.object_info = fetch_object_info(server)
         except Exception as e:  # noqa: BLE001  网络/HTTP 细节不重要，统一降级
             ctx.server_failed = True
-            ctx.add("SERVER_UNREACHABLE", WARNING,
-                    f"object_info 拉取失败（{server}）：{e}", hint="已降级离线校验")
+            ctx.add("SERVER_UNREACHABLE", ERROR if require_live else WARNING,
+                    f"object_info 拉取失败（{server}）：{e}",
+                    hint=("--require-live：不接受离线降级，先启动 ComfyUI 再校验"
+                          if require_live else "已降级离线校验"))
+    elif require_live:
+        ctx.add("LIVE_REQUIRED", ERROR, "要求在线校验（--require-live）但没给 --server",
+                hint="加 --server http://127.0.0.1:8188，让节点注册与 COMBO 有权威来源")
 
     roots: list[Path] = list(models_root or [])
     if extra_paths:
@@ -692,13 +703,22 @@ def check(path: Path, map_path: Path | None = None, server: str | None = None,
         if parsed is None:
             reason = ("缺 PyYAML（ComfyUI 自带环境里有）" if err == "no_pyyaml"
                       else f"解析失败：{err}")
-            ctx.add("MODEL_INDEX_UNAVAILABLE", WARNING,
+            ctx.add("MODEL_INDEX_UNAVAILABLE", ERROR if require_models else WARNING,
                     f"extra_model_paths.yaml {reason}",
                     hint="改用 --models-root 直接给目录")
         else:
             roots.extend(parsed)
     if roots:
         ctx.model_index = build_model_index(roots)
+        if require_models and not any(ctx.model_index.values()):
+            ctx.add("MODELS_REQUIRED", ERROR,
+                    "给了模型目录但索引为空（目录里没有文件）",
+                    hint="确认 --models-root 指向 ComfyUI 的 models 根目录，"
+                         "或补装模型后再校验")
+    elif require_models:
+        ctx.add("MODELS_REQUIRED", ERROR,
+                "要求模型校验（--require-models）但没给 --models-root / --extra-model-paths",
+                hint="加 --models-root D:/ComfyUI/models")
 
     states = node_states(ctx)
     unknown = sorted(nid for nid, st in states.items() if st.activation == "UNKNOWN")
@@ -740,6 +760,11 @@ def main() -> int:
     ap.add_argument("--extra-model-paths", help="extra_model_paths.yaml（自动展开模型目录）")
     ap.add_argument("--json", action="store_true", help="输出机器可读 JSON")
     ap.add_argument("--strict", action="store_true", help="warning 也视为不通过")
+    ap.add_argument("--require-live", action="store_true",
+                    help="必须有 --server 且 /object_info 拉取成功，否则报 LIVE_REQUIRED / "
+                         "SERVER_UNREACHABLE(error)；用于 CI/发布门")
+    ap.add_argument("--require-models", action="store_true",
+                    help="必须给出可用模型目录并建立索引，否则报 MODELS_REQUIRED(error)")
     a = ap.parse_args()
 
     try:
@@ -764,7 +789,9 @@ def main() -> int:
         issues, ctx = check(Path(a.workflow), Path(a.map) if a.map else None, a.server,
                             Path(a.ui) if a.ui else None,
                             [Path(p) for p in a.models_root],
-                            Path(a.extra_model_paths) if a.extra_model_paths else None)
+                            Path(a.extra_model_paths) if a.extra_model_paths else None,
+                            require_live=a.require_live,
+                            require_models=a.require_models)
     except (OSError, ValueError) as e:
         print(f"ISSUES (1):\n - [error] IO_UNREADABLE 校验过程失败: {e}")
         return 2
@@ -777,6 +804,8 @@ def main() -> int:
         failed = bool(errors) or (a.strict and bool(warns))
         print(json.dumps({"file": name, "status": "fail" if failed else "pass",
                           "strict": a.strict,
+                          "require_live": a.require_live,
+                          "require_models": a.require_models,
                           "summary": {"error": errors, "warning": warns, "info": infos},
                           "notes": ctx.notes if ctx else [],
                           "states": ({nid: {"activation": st.activation,
