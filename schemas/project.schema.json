@@ -343,7 +343,7 @@
      "type": "integer",
      "minimum": 1,
      "maximum": 3,
-     "description": "drama：本 Job 承载的真实镜头数，默认 1（一镜一 Job）。仅当工作流时长固定时允许 >1，须与 task/director_plan.json 的 jobs[].shots 及 exception_reason 一致；Runner 忽略此字段"
+     "description": "drama：本 Job 承载的真实镜头数，默认 1（一镜一 Job）。仅当工作流时长固定时允许 >1（旧版豁免字段）；drama-director-plan/v1 的一镜一 Job 由计划结构保证，Runner 忽略此字段"
     },
     "video_workflow": {
      "type": "string",
@@ -395,7 +395,7 @@
      },
      "lines": {
       "type": "array",
-      "description": "drama 段逐句锁定台词镜像（与 task/director_plan.json jobs[].lines 一致）：speaker/language/text/in/out/delivery/face_visible",
+      "description": "drama 段逐句锁定台词镜像（与 task/drama/drama-plan.json 的 dialogue_lines 一致）：speaker/language/text/in/out/delivery/face_visible",
       "items": {
        "type": "object",
        "properties": {

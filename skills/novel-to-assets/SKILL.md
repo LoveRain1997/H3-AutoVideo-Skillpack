@@ -21,11 +21,11 @@ description: Extract characters, scenes and props from a novel into generation-r
 1. **只产三类资产**：character（角色，含身份/服装/体貌）、scene（场景，含时间/光线/空间）、prop（道具，含材质/持物关系）。每项写一条完整、自包含、可直接送生图工作流的英文 prompt（身份/空间/光线/风格锁定，不写「同上」）。
 2. **参考图职责**：角色图=身份与服装；场景图=世界与光线；道具图=可争夺证据。不要拿角色图当场景图，不要把拼版/站姿/灰底继承进成片。
 3. **剧情节段**来自 P4 的分集地图：每段记 `{id, 事件, 冲突, 各方目标, 情绪转折, 揭示的信息, 权力变化, 时长上限, ref_assets[]}`。一段对应一个完整的戏剧事件；「时长上限」只是容量提示，不是剪辑指标。节段**只定戏剧内容，不定镜头**——镜头数、景别、运镜、切点全部由 drama-director 按戏剧事件决定（一个节段可能拆成多个 Job，也可能并入同一场戏）。本 skill 的产物里不出现运镜、切镜或 `[Shot N]`。
-4. **P2 视觉化阶梯**：内心戏优先行动后果/可争夺证据，禁止无信息量的假运动。台词与无对白段按 `skills/drama-director/references/script-craft.md`（DC-23、DC-24）打磨；已有剧本或字幕先按其中的诊断方法量一遍（脚本与原始剧本留在会话工作区，不进仓库），`strict` / `visual_only` 时只诊断、不改台词。
+4. **P2 视觉化阶梯**：内心戏优先行动后果/可争夺证据，禁止无信息量的假运动。台词与无对白段的节奏由导演在编排时判断（固定呼吸秒数之类的普适公式不存在）；`strict` / `visual_only` 时只诊断、不改台词。
 5. **台词与原文**：可见文字/歌词一律逐字保留不编造；对白按用户选定的 `adaptation_fidelity` 执行——`strict`/`visual_only` 逐字不改，`light` 仅轻微口语化，`fast` 可压缩但不改核心设定。未询问用户时默认 `light`，不得静默偏向强改编。
 
 ## 输出
 
 - 资产写进 `project.json` 的 `assets[]`（schema 见 `schemas/project.schema.json`）。
-- 剧情节段交给 `skills/drama-director/SKILL.md`：节段 id 记入 `task/director_plan.json` 的 `source.segments`，戏剧内容展开为各场戏的 `beats`。
+- 剧情节段交给 `skills/drama-director/SKILL.md`：节段 id 记入 `task/drama/drama-plan.json` 各场的 `source_segment_refs`，戏剧内容展开为各场戏的 `beats`。
 - `project.json.scenes[]`（段 id、`seconds`、`ref_assets`、`prompt`）在 drama-director 之后才产生：每项是一个 Job，与计划里的 `jobs[]` 一一对应，提示词由 `skills/h3-multimodal-prompt/SKILL.md` 逐 Job 编写。每段 `ref_assets` 只能引用已定义的资产 id，否则 run_all.py 会指名报错。

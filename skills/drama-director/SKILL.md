@@ -71,7 +71,7 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 
 ## 5. 知识的正确用法（研究证据，不是流程步骤）
 
-拉片研究原文（`references/source-library/lapian-research/`）、决策卡、物理机位词典降级为**非规范性参考**：
+拉片研究原文（`research-archive/drama-lapian-research/`，已移出活动 references 路径）、决策卡、物理机位词典降级为**非规范性参考**：
 
 - 仅当导演存在明确的未知问题时按需读取；不存在"每场必须检索 2–4 条候选"的要求。
 - 检索结果只是证据候选，不得自动决定镜头类型或运镜；采用时在 `technique_refs` 或 Decision 里留痕，原文不进 H3 正文。

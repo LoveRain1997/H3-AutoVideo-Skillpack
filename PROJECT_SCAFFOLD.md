@@ -12,7 +12,7 @@
 │   └── seg01.md … segNN.md    # 一个 Job / 一个段一个文件，与将来的 S01… 一一对应
 ├── reference/                 # 已确定的参考图可先放入，保留原文件名
 └── task/
-    ├── director_plan.json     # drama 必交
+    ├── drama/drama-plan.json # drama 必交
     ├── reference-map.json     # 参考图权责
     └── knowledge_trace.json   # 舞蹈的知识溯源
 ```
@@ -52,7 +52,7 @@
 │   ├── api-analysis.md        # 工作流分析（P2 产物；engine=tela 时没有这一步，不建）
 │   ├── reference-map.json     # 参考图权责（reference-mapper 产物；设计源文件）
 │   ├── knowledge_trace.json   # 知识溯源（舞蹈 G1–G4 产物）
-│   └── director_plan.json     # 短剧导演规划（drama 必交：戏剧场景/镜头/Job 三层，一镜一 Job；设计源文件，不是 build.py 产物）
+│   └── drama/drama-plan.json  # 短剧导演规划（drama 必交：导演命题/故事模型/六轨时间轴，一镜一 Job；设计源文件，不是 build.py 产物）
 ├── workflow_first.api.json    # 首段 API（build.py 产物，禁止手编）
 ├── workflow_cont.api.json     # 续接 API（单链任务可省）
 ├── workflow.api.json          # = first 的兼容别名（build.py 产物）
@@ -80,7 +80,7 @@
 | 音频切片 | 小写 `s` + 两位序号 + `.mp3` | s01.mp3 |
 | 段视频产物 | 段 ID + `.mp4` | S01.mp4 |
 | 图槽 | `reference/` 下原文件名 | 璃月夜色中的双姝 cosplay.png |
-| 戏剧场景 / 镜头 ID | `SC` + 两位序号；镜头在场景 id 后加 `-SH` + 两位序号（仅存在于 `task/director_plan.json`） | SC01、SC02-SH03 |
+| 戏剧场景 / 镜头 ID | `SC` + 两位序号；镜头在场景 id 后加 `-SH` + 两位序号（仅存在于 `task/drama/drama-plan.json`） | SC01、SC02-SH03 |
 | Runner 日志 | `run.log`（追加） | — |
 | 服务日志 | `cf-server.log`（ComfyUI，覆盖）/ `tela-server.log`（Tela，覆盖） | — |
 | Runner 状态 | `.run_state.json` | — |
@@ -89,7 +89,7 @@
 
 - **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。
 - **project.json 铁律**：它是产物不是源文件。改提示词→改 `prompts/segNN.md`；改分段→改 `cuts_manifest.json`；改图槽/音频→改 `task/build-config.json`；然后重跑 `python task/build.py`。禁止直接编辑 project.json。
-- **短剧的段就是 Job**：`task/director_plan.json` 的 `jobs[].id` 即段 ID（S01…），`scenes[].seconds` 与 `jobs[].seconds` 一致。改镜头或分段 → 改 `director_plan.json`，再重跑 `task/build.py`。
+- **短剧的段就是 Job**：`task/drama/drama-plan.json` 的 `jobs[].job_id` 即段 ID（S01…），`jobs[].duration_seconds` 即段秒数。改镜头或分段 → 改 `drama-plan.json`，再重跑 `task/build.py`。
 - **禁止再造一次性脚本**（`_boot_server.py` 教训）：启动一律用一键脚本；agent 代跑等价命令见 `cf-server-bootstrap.md`。
 
 ## 4. 一键启动脚本（服务生命周期绑定窗口）
@@ -116,6 +116,6 @@
 
 - `task/build.py` 是模板（`templates/build.py` 原样复制，禁止手改，禁止自造构建脚本）；AI 只写 `task/build-config.json`，然后运行 `python task/build.py`（加 `--dry-run` 只校验不落盘）。
 - 契约与字段说明：`skills/python-script-generator/references/build-config.md`；schema：`schemas/build-config.schema.json`；三种模式各有 ComfyUI 与 Tela 两份示例：`examples/build-config.{dance,drama,motion-transfer}.example.json`、`examples/build-config.tela-{dance,drama,motion-transfer}.example.json`（Tela 版用 `skillpack://` 引用包内模板，配置里不带机器路径；规则见 `skills/python-script-generator/references/tela-engine.md`）。
-- 模板产出 `workflow*.api.json`、`project.json`、`execution-policy.json`、`全部提示词合并.md` 与 `variants` 声明的 `project_<name>.json`；把 Runner 的提交前预检提前到构建期，末尾调用 `tools/validate_prompts.py` 与（drama）`tools/validate_drama_plan.py check --project`。
+- 模板产出 `workflow*.api.json`、`project.json`、`execution-policy.json`、`全部提示词合并.md` 与 `variants` 声明的 `project_<name>.json`；把 Runner 的提交前预检提前到构建期，末尾调用 `tools/validate_prompts.py` 与（drama）`tools/validate_drama_director_plan.py check`。
 - 模板不做工作流拓扑编辑、不改提示词、不碰 `run_all.py`。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘。
 - 只跑某几段：配置里写 `variants`，启动时 `一键启动.bat --config project_<name>.json`；或直接给运行参数 `--segments S01,S05` / `--from-seg S01 --to-seg S05`。Runner 不询问运行选项。

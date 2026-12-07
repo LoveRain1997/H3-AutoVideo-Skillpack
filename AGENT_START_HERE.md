@@ -40,7 +40,7 @@
 AGENT_START_HERE → intent-router 判定任务类型
    ├─ dance          → G0–G8 舞蹈创作（下方总流程）
    ├─ motion_transfer→ video-reverse 取证 → 复述确认门 → 分段 → H3 →（出片时才需工作流）
-   ├─ drama          → novel-to-assets（角色/场景/道具 + 剧情节段）→ drama-director（D0–D6 导演规划）→ 逐 Job H3
+   ├─ drama          → novel-to-assets（角色/场景/道具 + 剧情节段）→ drama-director（AI 原生导演规划，见下方短剧路线）→ 逐 Job H3
    ├─ image_only     → 图片视觉分析 → 按需调用 reference-mapper；不编舞、不出 H3、不生成
    ├─ galgame        → GALGAME_MODE.md + galgame-director/runtime → galgame.json + launcher
    │                      （不写 project.json、不调 run_all.py、不进 G0–G8）
@@ -51,7 +51,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 共享交付层：工作流分析或 Tela 模板选择（按需）→ 引擎服务启动（按需）→ Runner 执行（按需）→ 成片/交付
 ```
 
-**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 `skills/video-reverse/SKILL.md` 的七条铁律 + 复述确认门；drama 用资产契约 + 结构校验 + 独立导演审阅（`task/director_plan.json` 须过 `tools/validate_drama_plan.py check` 与 `knowledge-check`，**计划落盘后立即校验，通过前 `status` 只能是 `review`**；无成片时成片评估必须 `NOT_RUN`）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
+**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 `skills/video-reverse/SKILL.md` 的七条铁律 + 复述确认门；drama 用 `task/drama/drama-plan.json`（v1）+ `tools/validate_drama_director_plan.py check` 结构校验 + 独立评审批准（**计划落盘后立即校验，approved 前不得写最终提示词**；无成片时成片评估必须 `NOT_RUN`）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
 
 **跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`（10 类约束，`python tools/validate_behavior_cases.py` 校验格式）——它是行为回归契约，不证明生成结果。
 
@@ -78,29 +78,31 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 **禁止**：跳过 PIPELINE-G1–G7 直接写 H3 PROMPT；用摘要冒充原文；声称"参考了动作库"却给不出条目编号。
 
-### 短剧路线总流程（不可跳过、不可乱序）
+### 短剧路线总流程（AI 原生导演，2026-12 重构后）
 
-> **P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率。** 镜头数由戏剧事件决定，不由剧本字数决定；不是每 15s 都要一个小高潮。
+> **P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率。** 镜头数由戏剧事件决定，不由剧本字数决定；固定机位、静默、慢节奏是合法的导演方案，不是缺陷。
 
-`skills/drama-director/SKILL.md` 是剧本分析与镜头生成之间的独立规划层。短剧不是「绝不出分镜」，而是**不出图像分镜、必出文字版镜头设计**。三个概念分开：戏剧场景（Scene）、镜头（Shot）、生成任务（Job，≤15s）。**一个 Job 只承载一个真实镜头；15 秒是生成容量，不是剪辑指标**——装不下就在戏剧节点拆段或推迟次要信息，不加速、不缩短镜头、不加切点。
+`skills/drama-director/SKILL.md` 是剧本分析与 H3 提示词之间的独立导演规划层（AI-Native Drama Director）。三个概念分开：戏剧场景（Scene）、镜头（Shot）、生成任务（Job）。**一个 Job 只承载一个真实镜头；15 秒是生成容量，不是剪辑指标**——装不下就在戏剧节点拆段或推迟次要信息，不加速、不缩短镜头、不加切点。
 
 ```
-D0 事实权责 → D1 剧作人物 → D2 场景节拍 → D3 表演 → D4 知识辅助视听 → D5 连续性/Shot/Job/H3 → D6 独立审核 → 生成 → 成片评估
+用户合同 → 导演命题 → 故事/观众建模 → 表演/调度/摄影/剪辑协同设计
+        → Scene→Shot→Job 编译（六轨可重叠时间轴）
+        → validate_drama_director_plan.py 结构门 → 独立评审 → approved
+        → build_drama_job_context.py 逐 Job 上下文 → 逐 Job H3
 ```
 
-| 阶段 | 必读文件 | 必交产物（写入 `task/director_plan.json`） |
+| 阶段 | 必读文件 | 必交产物 |
 |---|---|---|
-| D0 原文事实与资产权责 | 原文 + 三类资产；`skills/drama-director/references/script-craft.md`（已有剧本时诊断） | `source_facts`；角色/说话人/Subject/参考槽/道具/场景映射 |
-| D1 剧作与人物关系 | 剧情节段（novel-to-assets） | 每人目标/恐惧/策略/底线/认知/关系；每场因果与信息状态 |
-| D2 场景与戏剧节拍 | 剧情 + 空间 | 每场事件/冲突/转折/刺激/退出点；空间图与轴线；beats |
-| D3 演员表演导演 | `skills/drama-director/references/decision-cards.md`（候选入口，非模板） | 关键 Beat 的驱动→行为→对手反应→状态变化（`performance`） |
-| D4 拉片知识辅助视听 | `skills/drama-director/references/lapian-adaptation-rules.md`（**有效迁移层**）；`tools/search_drama_knowledge.py` | 每场 1–3 个导演问题 + 基线 + 2–4 候选比较 + `knowledge_decisions`；每镜 audience_purpose/visual_evidence/performance_direction/technique_refs |
-| D5 连续性与 H3 生成 | `skills/h3-multimodal-prompt/SKILL.md` §9、`skills/h3-camera-director/SKILL.md` | 连续性账本、Shot/Job 拆分、交接状态、逐 Job H3（一镜一 Job） |
-| D6 独立审核与评估 | `references/drama-scorecard.md`（三报告不混分） | 结构 `PASS/FAIL`；独立导演审阅 `APPROVE/REVISE/BLOCKED`；成片 `NOT_RUN`（无实片时）；`validate_drama_plan.py check` 与 `knowledge-check` 通过 |
+| 事实与权责 | `core/README.md` + `task/common/`（user-contract / canon / reference-registry） | 硬约束、Canon 事实、逐维参考权威 |
+| 导演规划 | `skills/drama-director/SKILL.md`（全文）+ `schemas/drama-director-plan-v1.schema.json` | `task/drama/drama-plan.json`（v1） |
+| 结构门 | `python tools/validate_drama_director_plan.py check` | 全绿（E_* 阻断 / W_* 交评审） |
+| 独立评审 | `core/schemas/review-report.schema.json` | review-report/v1，self_review 不满足批准门 |
+| 上下文编译 | `python tools/build_drama_job_context.py --job <JOB>` | `task/generation/contexts/<JOB>.json` |
+| H3 编译 | `skills/h3-multimodal-prompt/SKILL.md` §9（只消费 approved 计划 + 上下文） | 逐 Job H3 提示词 |
 
-**导演规则的读法（顺序不可倒置）**：先由 D1–D3 写出导演问题 → 写不使用特殊技法的基线方案 → 用 `tools/search_drama_knowledge.py rules|cases|blueprints <关键词>` 取 2–4 个候选 → 逐个核对原规则 IF、当前动机、空间/资产/工作流适配 → 选择/改编/拒绝（`not_used` 合法且不扣分）→ 只把可见执行结果写进 Shot/H3。**拉片库不是统一风格滤镜**：三份随包研究原文只提供规则、案例与蓝图证据；具体执行必须经过当前迁移规范适配，不能把原片镜头直接套成通用模板。每场不超过 6 条规则引用，且 `DR-*` 必须有原文定位才能标 `direct`。
+**旧计划（`task/director_plan.json` v1–v3、D0–D6、决策卡、拉片候选检索）全部为 migration-only**：`python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>`；输入只读、迁出即 `needs_review`、旧 approve 不自动继承。拉片研究原文在 `research-archive/drama-lapian-research/`（非规范性参考，按需读取，不是流程步骤）。
 
-**禁止**：没有 `task/director_plan.json` 就写短剧最终提示词；一个 Job 里写 `[Shot 2+]`；把推、环绕、横移、低角度、后拉堆在同一个 Job；把「电影感」「专业运镜」当要求写进提示词；把规则原文或 `DR-*` 编号写进 H3 正文。
+**禁止**：没有过结构门且 approved 的计划就写短剧最终提示词；一个 Job 里写 `[Shot 2+]`；把「电影感」「专业运镜」当要求写进提示词；把规则原文或 `DR-*` 编号写进 H3 正文；对新任务产出 v1–v3 旧格式计划。
 
 ## 二、知识使用的四条铁律
 
@@ -111,7 +113,7 @@ D0 事实权责 → D1 剧作人物 → D2 场景节拍 → D3 表演 → D4 知
 3. **候选比较**：至少比较两个真实候选；只有一个适用项时必须写明原因。
 4. **知识溯源**：所有引用写入 `task/knowledge_trace.json`（模板见 `templates/knowledge-trace.template.json`）。
 
-短剧路线同一精神：先读决策卡 → 按导演意图只读总纲对应分组 → 引用的 `DR-*` 编号写入 `task/director_plan.json`。`DR-*` 是本包的索引别名，引用时必须能回到 `references/source-library/lapian-research/` 的原文行号；规则原文不进 H3 正文。
+短剧路线（2026-12 重构后）不再有强制知识检索步骤：拉片原文归档在 `research-archive/drama-lapian-research/`，仅当导演存在明确未知问题时按需读取；采用时在 `technique_refs` 或 Decision 里留痕，规则原文与编号不进 H3 正文。
 
 ## 三、动作零重复 + 有据（2026-12-03 强化，用户实锤问题）
 
@@ -137,7 +139,7 @@ D0 事实权责 → D1 剧作人物 → D2 场景节拍 → D3 表演 → D4 知
 - [ ] 我的 `used_chains` 台账里有没有重复编号？
 - [ ] 每段是否只有一个主运镜、且与动作主峰共享绝对时间码？
 - [ ] 我的 H3 提示词里有没有来源不明的自创动作词？
-- [ ] 短剧：`task/director_plan.json` 过了 `tools/validate_drama_plan.py` 吗？每个 Job 是否只承载一个真实镜头？
+- [ ] 短剧：`task/drama/drama-plan.json` 过了 `tools/validate_drama_director_plan.py check` 且已 approved 吗？每个 Job 是否只承载一个真实镜头？
 - [ ] 每个镜头都答得出「删掉它，观众会失去什么」吗？装不下的内容是拆段或推迟了，还是被压缩塞进去了？
 - [ ] 这次交付的末尾写清「进入下一阶段还缺什么」了吗？每一项都写成了明确的问题、而不是「待确认」清单吗？
 - [ ] 进了执行路线的话：构建是不是只写了 `task/build-config.json`，没有手改 `task/build.py`、`run_all.py` 或 `project.json`？

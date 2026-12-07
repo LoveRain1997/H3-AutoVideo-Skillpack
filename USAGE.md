@@ -425,7 +425,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 
 1. 提供小说文本；AI 走 `novel-to-assets`，产出角色/场景/道具资产与剧情节段（只定「演什么」，不出图像分镜）；
 2. `mode` 设为 `drama`；
-3. AI 走 `drama-director`：戏剧节拍 → 空间与人物调度 → 片型（一镜到底 / 静与爆 / 快剪 / 对话戏）→ 镜头设计 → 时间预算与分段，产出 `task/director_plan.json`（一个 Job 只承载一个真实镜头；装不下就拆段，不压缩），并用 `python tools/validate_drama_plan.py check task/director_plan.json --project project.json` 校验；
+3. AI 走 `drama-director`：导演命题 → 故事/观众建模 → 表演/调度/摄影协同设计 → Scene→Shot→Job 编排（六轨可重叠时间轴），产出 `task/drama/drama-plan.json`（一个 Job 只承载一个真实镜头；装不下就拆段，不压缩），并用 `python tools/validate_drama_director_plan.py check task/drama/drama-plan.json` 校验、独立评审批准后用 `tools/build_drama_job_context.py` 编译逐 Job 上下文；
 4. 评审 10 项全过后才逐 Job 写提示词；先 `python run_all.py --only-assets` 检查角色图和场景图；
 5. 满意后 `python run_all.py --only-videos` 生成分段。
 

@@ -27,7 +27,7 @@ if str(TESTS) not in sys.path:
 from tests.tela_support import (CHECKPOINT, LORA, MEDIA_MP4, MEDIA_PNG, fake_cli_env,
                           fake_tela_cli, runner_env)  # noqa: E402
 TEMPLATE = REPO / "templates" / "build.py"
-EXAMPLE_PLAN = REPO / "examples" / "drama" / "director-plan.example.json"
+EXAMPLE_PLAN = REPO / "examples" / "drama" / "director-plan-v1.example.json"
 
 SOURCE_GRAPH = {
     "1": {"class_type": "PrimitiveStringMultiline", "inputs": {"text": "old prompt"}},
@@ -84,7 +84,7 @@ def drama_config() -> dict:
                    "megapixels": 0.8, "fps": 24},
         "capabilities": CAPS,
         "user_options": {"lipsync_policy": "none"},
-        "scenes": {"from": "director_plan", "file": "task/director_plan.json",
+        "scenes": {"from": "director_plan", "file": "task/drama/drama-plan.json",
                    "defaults": {"ref_files": ["reference/pic.png"]}},
     })
 
@@ -127,10 +127,11 @@ class BuildTemplateTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.task = Task(Path(tmp.name) / "task_x")
         self.task.json("task/workflow_source.api.json", SOURCE_GRAPH)
-        shutil.copy2(EXAMPLE_PLAN, self.task.root / "task" / "director_plan.json")
+        (self.task.root / "task" / "drama").mkdir(parents=True)
+        shutil.copy2(EXAMPLE_PLAN, self.task.root / "task" / "drama" / "drama-plan.json")
         self.plan = json.loads(EXAMPLE_PLAN.read_text(encoding="utf-8"))
         self.jobs = [jb for sc in self.plan["scenes"] for jb in sc["jobs"]]
-        self.task.prompts([jb["id"] for jb in self.jobs])
+        self.task.prompts([jb["job_id"] for jb in self.jobs])
         self.task.write("reference/pic.png", "not a real png, only existence matters")
         self.cfg = drama_config()
 
@@ -156,8 +157,8 @@ class BuildTemplateTests(unittest.TestCase):
         self.assertIn("BUILD OK", out)
         proj = self.task.project()
         self.assertEqual(proj["mode"], "drama")
-        self.assertEqual([s["id"] for s in proj["scenes"]], [j["id"] for j in self.jobs])
-        self.assertEqual([s["seconds"] for s in proj["scenes"]], [j["seconds"] for j in self.jobs])
+        self.assertEqual([s["id"] for s in proj["scenes"]], [j["job_id"] for j in self.jobs])
+        self.assertEqual([s["seconds"] for s in proj["scenes"]], [j["duration_seconds"] for j in self.jobs])
         for s in proj["scenes"]:
             self.assertEqual(s["shots"], 1)
             self.assertEqual(s["ref_files"], ["reference/pic.png"])
@@ -195,7 +196,7 @@ class BuildTemplateTests(unittest.TestCase):
         self.assertEqual(policy["comfy_input_dir"], "")
         merged = (self.task.root / "全部提示词合并.md").read_text(encoding="utf-8")
         for jb in self.jobs:
-            self.assertIn(f"## {jb['id']} · ", merged)
+            self.assertIn(f"## {jb['job_id']} · ", merged)
         self.assertEqual(merged.count("\n---\n"), len(self.jobs) - 1)
 
     def test_outputs_pass_the_repo_validators(self):
@@ -203,7 +204,7 @@ class BuildTemplateTests(unittest.TestCase):
         code, out = self.task.build()
         self.assertEqual(code, 0, out)
         self.assertIn("PROMPT VALIDATION OK", out)
-        self.assertIn("DIRECTOR PLAN OK", out)
+        self.assertIn("drama director plan valid", out)
 
     def test_dry_run_writes_nothing(self):
         self.configure()
@@ -228,7 +229,7 @@ class BuildTemplateTests(unittest.TestCase):
         self.assertFails("没有输入字段")
 
     def test_picture_slot_overflow_fails(self):
-        self.task.prompts([jb["id"] for jb in self.jobs][:1], pics="<Picture 2>")
+        self.task.prompts([jb["job_id"] for jb in self.jobs][:1], pics="<Picture 2>")
         self.assertFails("<Picture 2>")
 
     def test_unknown_scene_key_fails(self):
@@ -446,8 +447,8 @@ class TelaBuildTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.task = Task(Path(tmp.name) / "task_tela")
         plan = json.loads(EXAMPLE_PLAN.read_text(encoding="utf-8"))
-        self.task.json("task/director_plan.json", plan)
-        ids = [jb["id"] for sc in plan["scenes"] for jb in sc["jobs"]]
+        self.task.json("task/drama/drama-plan.json", plan)
+        ids = [jb["job_id"] for sc in plan["scenes"] for jb in sc["jobs"]]
         self.task.prompts(ids)
         self.task.write("reference/picture_1.jpg", "not a real image, only existence matters")
         self.cfg = example("build-config.tela-drama.example.json")
@@ -489,7 +490,7 @@ class TelaBuildTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("BUILD OK", out)
         self.assertIn("PROMPT VALIDATION OK", out)
-        self.assertIn("DIRECTOR PLAN OK", out)
+        self.assertIn("drama director plan valid", out)
         proj = self.task.project()
         self.assertEqual((proj["engine"], proj["mode"]), ("tela", "drama"))
         self.assertEqual(proj["server"], "http://127.0.0.1:8765")

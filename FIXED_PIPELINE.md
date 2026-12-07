@@ -24,7 +24,7 @@
 
 ## P1 素材清点（一次性）
 
-**提示词不是第一步**：写任何 `prompts/segNN.md` 之前，分析阶段必须把这些"前置准备"做完——① 素材元数据与权责映射（reference-map）；② 私有资料层（若启用）；③ **LoRA 决策（LORA_DECISION.md，同名 json + 用户确认）**；④ dance 的段计划 / drama 的 `director_plan.json`（SD1–SD6）/ galgame 的路线节点；⑤ 工作流能力分析（若实际生成）。**准备好之前不动笔写提示词**——教训：提示词写完后才发现要换 LoRA 或改风格锚点，整批返工。
+**提示词不是第一步**：写任何 `prompts/segNN.md` 之前，分析阶段必须把这些"前置准备"做完——① 素材元数据与权责映射（reference-map）；② 私有资料层（若启用）；③ **LoRA 决策（LORA_DECISION.md，同名 json + 用户确认）**；④ dance 的段计划 / drama 的 `task/drama/drama-plan.json`（v1）/ galgame 的路线节点；⑤ 工作流能力分析（若实际生成）。**准备好之前不动笔写提示词**——教训：提示词写完后才发现要换 LoRA 或改风格锚点，整批返工。
 
 - 一次性读完用户给的所有文件；时长/尺寸/格式等元数据自动读，不向用户索取。
 - **用户没提供参考图时先问是否补图**（三路线通用）：按 `IMAGE_GEN.md` 提议 Qwen2.1 文生图/图生图生成角色或场景锚点图，用户同意才生成，产出回填 `reference-map.json` 作为图1 权威。舞蹈路线默认依赖参考图做身份/动作锚定，**没图必须走这一步或明确记录"纯文字生成"风险**；短剧见 `novel-to-assets` 资产策略；互动小说走 `galgame-director` §0A 自有锚点流程（见该节）。
@@ -35,7 +35,7 @@
 
 ## P2 工作流分析 → 定制 API
 
-按 `skills/python-script-generator/references/workflow-to-api.md` 执行。产物：`task/api-analysis.md` + 定制 `.api.json`（首段/续接/变体，落任务根目录）+ 模型清单（UNET/LoRA/CLIP/VAE）。构建配置一律写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`，三种模式各有 ComfyUI 与 Tela 两份示例在 `examples/build-config.*.example.json`）；`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改、禁止自造。API/project.json/execution-policy.json 全部由它生成，禁止手编。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘，构建只做复制、删节点、改输入值与静态校验。映射与 project.json 的写法先对照 `skills/workflow-adapter/SKILL.md` 的「Runner 行为契约」（assets 何时会触发生图、单槽与多槽映射、秒与帧、能力清单取值），不要靠读 Runner 源码临时确认。`build.py` 末尾必须调用 `tools/validate_prompts.py`——违规即构建失败；`mode=drama` 时它会连带校验 `task/director_plan.json`（见 P3）。
+按 `skills/python-script-generator/references/workflow-to-api.md` 执行。产物：`task/api-analysis.md` + 定制 `.api.json`（首段/续接/变体，落任务根目录）+ 模型清单（UNET/LoRA/CLIP/VAE）。构建配置一律写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`，三种模式各有 ComfyUI 与 Tela 两份示例在 `examples/build-config.*.example.json`）；`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改、禁止自造。API/project.json/execution-policy.json 全部由它生成，禁止手编。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘，构建只做复制、删节点、改输入值与静态校验。映射与 project.json 的写法先对照 `skills/workflow-adapter/SKILL.md` 的「Runner 行为契约」（assets 何时会触发生图、单槽与多槽映射、秒与帧、能力清单取值），不要靠读 Runner 源码临时确认。`build.py` 末尾必须调用 `tools/validate_prompts.py`——违规即构建失败；`mode=drama` 时它会连带校验 `task/drama/drama-plan.json`（见 P3）。
 
 **Tela 路线（`engine: "tela"`）没有工作流可分析，本阶段换成「选模板 + 写映射」**，规则见 `skills/python-script-generator/references/tela-engine.md`：舞蹈 / 短剧 / 动作迁移都用包内 `templates/tela/tela-video-ref2va.json`，`workflows[].source` 写 `skillpack://templates/tela/…`（配置里不带任何机器路径），参数差异用 `set_inputs`（例如显卡不是 RTX 50 系时把 `checkpoint` 换成 INT4、`quant` 换成 `dit=w4a8,vae-video-dec=int8`），映射照该文件第 3 节的表写，`output.align` 写 32。不产出 `task/api-analysis.md`。照抄对应的 `examples/build-config.tela-*.example.json` 起手，不要凭记忆拼。
 
@@ -45,11 +45,11 @@
 
 - 按 `AGENT_START_HERE.md` 一~四章（G1–G8）执行，产物落 `task/` 与 `prompts/`。
 - **图槽语义自检**：提示词里每句 `<Picture N> …` 必须与 reference-map 中该槽**实际文件**一致（教训：S01–S05 把清凉版图槽写成 `adds the target look: outerwear`，图与文矛盾）。Tela 的续接段多一张图：上一段末帧是最后一张 `<Picture N>`（N = 参考图数 + 1），提交时以 `run.log` 里的 `Tela 输入：` 一行为准。
-- **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，必须走 `skills/drama-director/SKILL.md` 的 SD1–SD6，产出 `task/director_plan.json`，先做导演评审 10 项，**计划落盘后立即跑 `python tools/validate_drama_plan.py check task/director_plan.json`**（此时 project.json 还不存在，不带 `--project`），通过前 `status` 只能是 `review`；校验通过、`status` 落为 `final` 之后才进入逐 Job 提示词。教训：计划手写漏了一个花括号，13 段提示词全部写完跑构建时才发现。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 只承载一个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]`；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。
+- **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，必须走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v1），**计划落盘后立即跑 `python tools/validate_drama_director_plan.py check task/drama/drama-plan.json`**，独立评审批准（`status=approved`）之后才进入逐 Job 提示词。教训：计划手写漏了一个花括号，13 段提示词全部写完跑构建时才发现。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 只承载一个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]`；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
 
 ## P4 确认门（停下等用户）
 
-展示：段数与切点、每段一句概要、API 文件名与用途、模型清单；短剧另附每个 Job 对应的镜头、时长与切点理由（来自 `task/director_plan.json`）。Tela 路线把「API 文件名与用途、模型清单」换成：引擎与通道（server / cli）、Tela 模板文件名及其与包内原件的差异、checkpoint / 量化 / LoRA 文件名。用户明确说「确认/可以生成」才进 P5；**沉默不算答复**；输出摘要 ≠ 授权执行。摘要末尾固定附一节**「还缺什么」**：逐项列出进 P5 之前仍缺的输入与需要用户裁决的解读（例如 ComfyUI 程序目录、tela 可执行文件与模型目录的位置、约束词的解读），每项写成明确的问题。试片（只跑某几段）在构建配置里用 `variants` 声明，启动时 `一键启动.bat --config project_<name>.json`；也可以直接给段范围参数（`--segments S01,S05` / `--from-seg S01 --to-seg S05`）。Runner 不询问运行选项；交互运行时由**启动器菜单**统一询问（引擎 / 工程文件 / 段范围 / 段间休息 / 完成后关机 / 画幅清晰度），选择转成 Runner 的 CLI 旗标传入（优先级仍是启动参数 > project.json runtime > 包默认），全部回车 = 跟随工程配置；`--silent`/`--no-interactive` 跳过菜单。
+展示：段数与切点、每段一句概要、API 文件名与用途、模型清单；短剧另附每个 Job 对应的镜头、时长与切点理由（来自 `task/drama/drama-plan.json`）。Tela 路线把「API 文件名与用途、模型清单」换成：引擎与通道（server / cli）、Tela 模板文件名及其与包内原件的差异、checkpoint / 量化 / LoRA 文件名。用户明确说「确认/可以生成」才进 P5；**沉默不算答复**；输出摘要 ≠ 授权执行。摘要末尾固定附一节**「还缺什么」**：逐项列出进 P5 之前仍缺的输入与需要用户裁决的解读（例如 ComfyUI 程序目录、tela 可执行文件与模型目录的位置、约束词的解读），每项写成明确的问题。试片（只跑某几段）在构建配置里用 `variants` 声明，启动时 `一键启动.bat --config project_<name>.json`；也可以直接给段范围参数（`--segments S01,S05` / `--from-seg S01 --to-seg S05`）。Runner 不询问运行选项；交互运行时由**启动器菜单**统一询问（引擎 / 工程文件 / 段范围 / 段间休息 / 完成后关机 / 画幅清晰度），选择转成 Runner 的 CLI 旗标传入（优先级仍是启动参数 > project.json runtime > 包默认），全部回车 = 跟随工程配置；`--silent`/`--no-interactive` 跳过菜单。
 
 ## P5 启动（唯一授权点）
 

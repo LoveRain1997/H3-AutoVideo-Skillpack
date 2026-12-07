@@ -68,19 +68,19 @@
 - H3 BODY 正文 CJK（`<d>...</d>` 歌词标签豁免）→ 正文必须纯英文
 - `<Picture N>` 引用超出 `ref_files` 槽数 → 图槽错位
 - 缺 `<Audio 1>` 绑定 → 无音频权威
-- `DRAMA-PLAN-MISSING` / `DRAMA-MULTI-SHOT`（仅 `mode=drama`）→ 没有通过校验的 `task/director_plan.json` 就写最终提示词，或一个 Job 里塞了 `[Shot 2+]`（`tools/validate_drama_plan.py` 另查时长、容量、交接、评审与规则编号）
+- `DRAMA-PLAN-MISSING` / `DRAMA-MULTI-SHOT`（仅 `mode=drama`）→ 没有 approved 的 `task/drama/drama-plan.json` 就写最终提示词，或一个 Job 里塞了 `[Shot 2+]`（`tools/validate_drama_director_plan.py` 另查时间窗、引用完整性、运镜触发、handoff 与批准门；`DRAMA-PLAN-LEGACY` = 检测到旧 v1-v3 计划，先跑 `tools/migrate_legacy_plans.py`）
 
 仍需在创作阶段做对（校验器查不出的语义项）：异步加入点写成动作事件而非备注、跨段拥抱/收势给足时间窗、剪影只留轮廓+头饰+图1定义特征且服装全消。详见 `skills/video-reverse/SKILL.md §4C` 与 `DANCE_PROMPT_COMPLIANCE_AUDIT.md`。
 
 ### 短剧片段看起来很赶、没有电影感
 - **现象**：≤15s 的一段里挤了五六个镜头和好几件剧情，每个镜头刚起就被切走；或者每段都被写成一个小高潮。
 - **根因**：跳过了导演规划——资产和剧情节段出来就直接写 H3，「一句台词一个镜头、一个动作一个镜头」，镜头数跟着剧本字数走而不是跟着戏剧事件走；停顿被当成「没内容」。
-- **对策**：`mode=drama` 必须先走 `skills/drama-director/SKILL.md`（SD1–SD6）产出 `task/director_plan.json`：先定这场戏怎么拍（片型、调度），再定要几个镜头（每个镜头答得出「删掉它会失去什么」），最后才排 Job。一个 Job 只承载一个真实镜头；15 秒是生成容量不是剪辑指标，装不下就在戏剧节点拆段或把次要信息推迟到下一段，不加速、不缩短镜头、不加切点。没有计划时 `tools/validate_prompts.py` 直接报 `DRAMA-PLAN-MISSING`。
+- **对策**：`mode=drama` 必须先走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`：先定这场戏怎么拍（导演命题、调度），再定要几个镜头（每个镜头答得出「删掉它会失去什么」），最后才排 Job。一个 Job 只承载一个真实镜头；15 秒是生成容量不是剪辑指标，装不下就在戏剧节点拆段或把次要信息推迟到下一段，不加速、不缩短镜头、不加切点。没有计划时 `tools/validate_prompts.py` 直接报 `DRAMA-PLAN-MISSING`。
 
 ### 短剧节奏塌：画面在演却不出信息，台词碎（2026-12-05 实锤）
 - **现象**：一份 62 分钟的成片字幕（790 条）量出来：对白覆盖率 24%，无对白占 65%，不短于 30 秒的无对白段 22 段、不短于 60 秒的 8 段，最长 2 分 43 秒；台词中位 5 字，不超过 4 字的碎句占 38%，最长连续 17 条；利害与钩子台词每分钟 0.6 条；9% 的台词在替画面交代地点时间。画面一直在演动作，却没有任何状态改变。评分门禁没拦住：停顿配比只看镜头被标成什么类型，台词检查只看容量。
 - **根因**：剧本与台词这一层既没有规则也没有度量。「赶」是每 15 秒硬塞一个小高潮，这里是反面：没有冲突的段落被写成长时间的动作空转，台词退化为碎句和画面说明。
-- **对策**：已有剧本或字幕先按 `script-craft.md` 的诊断方法量出四个数（脚本与原始剧本留在会话工作区，不进仓库）（无对白长段、碎句游程、直说与交代占比、每分钟利害数）；按 `skills/drama-director/references/script-craft.md` 与决策卡 DC-23、DC-24 改：呼吸口 2–4 秒，更长的无对白必须是改变状态的可见事件；台词一句一事，地点时间交给画面。落到计划后校验器给 `RHY-LONG-SILENCE`、`RHY-NO-EVENT`、`LINE-FRAGMENT-RUN`、`LINE-EXPOSITION` 软警告，评分卡 D6 扣分。诊断是启发式，报告里的例子要人工过一遍。
+- **对策**：无对白长段是否成立由戏剧事件决定——更长的静默必须是改变状态的可见事件；台词一句一事，地点时间交给画面。落到计划后 `validate_drama_director_plan.py` 给 `W_DIALOGUE_TIGHT`（台词窗过紧）等软警告，静默是否值得由独立评审判断，不是秒表。固定呼吸秒数与片型公式已废除（旧 script-craft/决策卡退役）。
 
 ### 换装图没实际看图 → 变装失败（2026-12-04 实锤）
 - **现象**：用户要求"图1 猫耳刻晴 → 图2 换装"，成片里刻晴全程旧服装，甘雨却换装成功。

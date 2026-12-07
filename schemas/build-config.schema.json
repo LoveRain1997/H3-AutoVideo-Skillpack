@@ -311,7 +311,7 @@
         },
         "file": {
           "type": "string",
-          "description": "来源文件；缺省 task/director_plan.json、task/cuts_manifest.json、task/segment-plan.json"
+          "description": "来源文件；缺省 task/drama/drama-plan.json、task/cuts_manifest.json、task/segment-plan.json"
         },
         "prompt_file": {
           "type": "string",
