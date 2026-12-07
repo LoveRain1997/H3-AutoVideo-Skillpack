@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 62541,
-      "sha256": "81aebf45fb59df93b1ef647e650cfa46aaf93203cadc1675f47303f5cf86e8c6"
+      "bytes": 63087,
+      "sha256": "58051feba16c06a36ce86b13b802aa0abe845714558dea158871a8e309c39fb0"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -862,8 +862,8 @@
     },
     {
       "path": "skills/python-script-generator/references/workflow-to-api.md",
-      "bytes": 10243,
-      "sha256": "a90fc927ca926ee40939ccc34bf9b27e046bf87e478aaf0feb64d61ce39c422d"
+      "bytes": 10540,
+      "sha256": "83aea9a6c4e2004d36b8619604eeb1d007c601a75c401482eefeab09defcb4b7"
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
@@ -1247,13 +1247,13 @@
     },
     {
       "path": "tests/test_workflow_preflight.py",
-      "bytes": 24763,
-      "sha256": "e32131a018ae0e8830ef923ba54048a9b028bafdde571c30d4dc0e6488675cfa"
+      "bytes": 26058,
+      "sha256": "eececfe6964ac4e9345f5db927092136ceebdfcd1f461267b6dcd7a08c9531b6"
     },
     {
       "path": "tools/add_lora.py",
-      "bytes": 31926,
-      "sha256": "8a6cd35d4664eb759370f1fe27819fbaaa88aadf11bf581041bc2c5391ea34e2"
+      "bytes": 32176,
+      "sha256": "47833a012858c2c485a3af9e60af881b4c7826a1237a34b7ab3d9806c76b5ff3"
     },
     {
       "path": "tools/analyze_workflow.py",
@@ -1742,14 +1742,14 @@
     },
     {
       "path": "tools/verify_workflow_inputs.py",
-      "bytes": 34626,
-      "sha256": "1423067117b0f4e64ee32190e13d6536c82eb763fa4cc3e2ec961208ca86ab37"
+      "bytes": 35197,
+      "sha256": "ed7dd3e9509e1a93336a065346bb48ca265bc6e434699e8d63aa17e94b1098f3"
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
-      "bytes": 15540,
-      "sha256": "4db9e2e5636c2c1435eab46fafac34bda5951a1307e36e71cfe0c496c9c331a5"
+      "bytes": 16018,
+      "sha256": "e0546c83e9a965445f750754f192bf8f1b26291456e3ad938f5ee88a50cc0d04"
     }
   ],
-  "generated_at": "2026-12-07T22:05:00+0800"
+  "generated_at": "2026-12-07T22:40:00+0800"
 }
