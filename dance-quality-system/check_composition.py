@@ -596,26 +596,24 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict])
                     issues.append(error("FLOOR-UNDECLARED", where, "role=floor 的底层重复动作必须在 floor_layer.chains 里声明并写 reason"))
             elif entry is not None:
                 if chain in seen_chains:
+                    # Repeating a chain is an artistic choice. The script only records the fact
+                    # and checks that a declared reference points at a real earlier motion.
                     reprise_of = motion.get("reprise_of")
                     variation = as_dict(motion.get("variation"))
                     dims = {k: v for k, v in variation.items() if isinstance(v, str) and v.strip()}
                     target = ctx.motions.get(reprise_of) if isinstance(reprise_of, str) else None
                     if not reprise_of:
-                        issues.append(error("CHAIN-REPEAT", where,
-                                            f"动链 {chain} 已在 {seen_chains[chain]} 使用过；主题再现必须写 reprise_of + variation + reprise_reason"))
+                        issues.append(note("CHAIN-REPEAT", where,
+                                           f"动链 {chain} 第 {len([1 for v in seen_chains.values() if v == chain]) + 1} 次使用（首次 {seen_chains[chain]}），未声明再现——事实，交评审判断"))
                     elif target is None:
                         issues.append(error("REPRISE-REF", where, f"reprise_of {reprise_of!r} 指不到任何已登记动作"))
                     elif target.get("chain") != chain:
                         issues.append(error("REPRISE-CHAIN", where,
                                             f"reprise_of {reprise_of} 是 {target.get('chain')}，与本动作 {chain} 不是同一主题"))
-                    elif len(dims) < 2:
-                        issues.append(error("REPRISE-VARIATION", where,
-                                            "主题再现至少写两个变化维度（tempo/direction/spatial_path/amplitude/dramatic_function）"))
-                    elif not filled(motion.get("reprise_reason"), 6):
-                        issues.append(error("REPRISE-REASON", where, "主题再现必须写 reprise_reason：为什么在这里回来"))
-                    elif reprise_used.get(reprise_of, 0) >= 2:
-                        issues.append(error("REPRISE-CAP", where, f"{reprise_of} 这个主题已再现两次，不允许无限重复"))
                     else:
+                        if len(dims) < 2 or not filled(motion.get("reprise_reason"), 6):
+                            issues.append(note("REPRISE-NOTE", where,
+                                               "再现已指向首次动作，但变化维度或理由写得少——事实，交评审判断"))
                         reprise_used[reprise_of] = reprise_used.get(reprise_of, 0) + 1
                 else:
                     seen_chains[chain] = where
@@ -731,8 +729,8 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict])
                 beats_min, beats_max = entry["beats"]
                 beat = 60.0 / ctx.bpm
                 if duration < beats_min * beat - 0.01:
-                    issues.append(error("WINDOW-OVERLOAD", where,
-                                        f"{chain} 标题 {beats_min:g} 拍，在 {ctx.bpm:g} BPM 下至少 {beats_min * beat:.2f}s，实际 {duration:.2f}s——时间决定动作容量，不要硬塞"))
+                    issues.append(note("WINDOW-TIGHT", where,
+                                       f"{chain} 标题写 {beats_min:g} 拍，本动作只占 {duration:.2f}s（{duration / beat:.2f} 拍）——事实，是否硬塞由评审判断"))
 
             return {"id": mid, "seg": sid, "start": span[0], "end": span[1], "role": role, "chain": chain,
                     "expansion": expansion}

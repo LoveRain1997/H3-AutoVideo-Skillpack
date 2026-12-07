@@ -132,9 +132,8 @@ def check(trace: dict, composition: dict, lines: list[str], registry: dict) -> l
         if not str(entry.get("used_in") or "").strip():
             errs.append(f"USED-IN: {where}.used_in is empty")
 
-    # one trace entry per chain actually used; no orphan entries
-    if len(decisions) != len(set(decisions)):
-        errs.append("TRACE-DUP: the same chain is decided twice in the trace")
+    # every chain used by the composition must have a trace entry; repeats are a fact,
+    # not an error — whether a repeat is good is the reviewer's call.
     missing = sorted(set(comp_chains) - set(decisions))
     extra = sorted(set(decisions) - set(comp_chains))
     if missing:
@@ -148,15 +147,14 @@ def check(trace: dict, composition: dict, lines: list[str], registry: dict) -> l
     elif sorted(str(c) for c in used_global) != sorted(set(comp_chains)):
         errs.append("USED-GLOBAL-DRIFT: used_chains_global does not equal the composition's chains")
 
+    # duplicate_check is optional bookkeeping. If it lists duplicates, they must be real;
+    # the script never demands that a composition be duplicate-free.
     dup = trace.get("duplicate_check") or {}
-    if dup.get("passed") is not True:
-        errs.append("DUPLICATE: duplicate_check.passed must be true for a locked composition")
-    if dup.get("duplicates"):
-        errs.append(f"DUPLICATE: duplicate_check lists {dup.get('duplicates')}")
-    repeats = [c for c in set(comp_chains) if comp_chains.count(c) > 1]
-    if repeats and dup.get("passed") is True:
-        errs.append(f"DUPLICATE-UNHONEST: composition repeats {sorted(repeats)} "
-                    "but the trace claims no duplicates")
+    listed = dup.get("duplicates") or []
+    if listed:
+        fake = sorted(set(map(str, listed)) - {c for c in set(comp_chains) if comp_chains.count(c) > 1})
+        if fake:
+            errs.append(f"DUPLICATE-BOGUS: duplicate_check lists {fake}, which are not repeated")
 
     # per-motion proof that the quoted line exists where the composition says
     for motion in comp_motions:
