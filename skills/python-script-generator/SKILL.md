@@ -63,6 +63,12 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 
 - 服务发现：CLI > `COMFYUI_BASE_URL` > `project.json.server` > `execution-policy.json` > 本机探测 > 交互。
 - 映射：`{node, field}` 只改值不动拓扑；`{i}` 占位符多槽逐位注入；单槽多图直接报错。
+  多图按语义绑槽用 `image_input_slots: [{node, field, match}]`，`match` 写完整文件名（精确比，
+  不按 `ref_files` 顺序）；多 guide 用 `video_input_slots: [{node, field, rate_field, width_field,
+  height_field, cap_field}]` 逐槽写 CF 的 `VHS_LoadVideo`，并配 `guide_link: {node, field:
+  "ref_videos.ref_video_{i}"}` 只接有素材的槽（空槽不摘链会 `video=""` 解码失败）。
+  CF 续接用 `chain_input: {node, field}` 把上一段末帧写进 `AddGuide` 的 LoadImage；Tela 续接仍走
+  `video_input` 的 `chain_last_frame`。
 - 视频段产物只接受 `videos`（工作流用 `SaveVideo` 输出；绝不回退 images）；
   下载后有 ffprobe 可解码校验。
 - 指纹含工作流哈希+映射哈希+参数+本段参考图/音频内容哈希。

@@ -454,6 +454,90 @@ class ReferenceSlotBinding(unittest.TestCase):
         self.assertEqual(g["11"]["inputs"]["image"], "a.png")
         self.assertEqual(g["10"]["inputs"]["image"], "old.png")
 
+    def test_image_input_slots_match_is_exact_filename(self):
+        # 子串匹配会把 SC01_anchor.png 当成 C01_anchor.png，必须按文件名精确比
+        m = {"image_input_slots": [
+            {"node": "10", "field": "image", "match": "C01_anchor.png"},
+            {"node": "11", "field": "image", "match": "C03_anchor.png"}]}
+        g = run_all.render(self.graph, m,
+                           refs=["SC01_anchor.png", "C01_anchor.png", "C03_anchor.png"])
+        self.assertEqual(g["10"]["inputs"]["image"], "C01_anchor.png")   # 不是 SC01
+        self.assertEqual(g["11"]["inputs"]["image"], "C03_anchor.png")
+        with self.assertRaises(RuntimeError) as ctx:
+            run_all.render(self.graph, m, refs=["SC01_anchor.png", "C03_anchor.png"])
+        self.assertIn("要求参考图路径含", str(ctx.exception))
+
+    def test_video_input_slots_fill_and_unlink_spare_guides(self):
+        graph = {"20": {"class_type": "VHS_LoadVideo", "inputs": {"video": "", "force_rate": 0}},
+                 "21": {"class_type": "VHS_LoadVideo", "inputs": {"video": ""}},
+                 "22": {"class_type": "VHS_LoadVideo", "inputs": {"video": ""}},
+                 "30": {"class_type": "MiniMaxH3ReferenceToVideo",
+                        "inputs": {"ref_videos.ref_video_0": ["20", 0],
+                                   "ref_videos.ref_video_1": ["21", 0],
+                                   "ref_videos.ref_video_2": ["22", 0]}}}
+        m = {"video_input_slots": [
+            {"node": "20", "field": "video", "rate_field": "force_rate",
+             "width_field": "custom_width", "cap_field": "frame_load_cap"},
+            {"node": "21", "field": "video"}, {"node": "22", "field": "video"}],
+             "guide_link": {"node": "30", "field": "ref_videos.ref_video_{i}"}}
+        g = run_all.render(graph, m, prompt="p", seconds=2.0, width=224, height=416,
+                           video_refs=["a.mp4"])
+        self.assertEqual(g["20"]["inputs"]["video"], "a.mp4")
+        self.assertEqual(g["20"]["inputs"]["force_rate"], 24)       # fps 默认
+        self.assertEqual(g["20"]["inputs"]["custom_width"], 224)
+        self.assertEqual(g["20"]["inputs"]["frame_load_cap"], 56)   # 2s → 17k+5
+        self.assertNotIn("ref_videos.ref_video_1", g["30"]["inputs"])
+        self.assertNotIn("ref_videos.ref_video_2", g["30"]["inputs"])
+        self.assertEqual(g["30"]["inputs"]["ref_videos.ref_video_0"], ["20", 0])
+
+    def test_chain_image_goes_to_add_guide_image_slot(self):
+        graph = {"40": {"class_type": "LoadImage", "inputs": {"image": "old.png"}}}
+        g = run_all.render(graph, {"chain_input": {"node": "40", "field": "image"}},
+                           prompt="p", seconds=2.0, chain_image="S01_chain.png")
+        self.assertEqual(g["40"]["inputs"]["image"], "S01_chain.png")
+
+    def test_guide_frames_capped_at_12_seconds(self):
+        # 5 + 17k 网格：12 s@24fps = 288 帧，落不到网格上，实际封顶 277 帧
+        self.assertEqual(run_all.max_guide_frames(24), 277)
+        self.assertEqual(run_all.guide_frames(20, 24), 277)
+        self.assertEqual(run_all.guide_frames(2, 24), 56)
+
+    def test_video_slot_cap_uses_12s_limit(self):
+        graph = {"20": {"class_type": "VHS_LoadVideo", "inputs": {"video": ""}},
+                 "30": {"class_type": "MiniMaxH3ReferenceToVideo",
+                        "inputs": {"ref_videos.ref_video_0": ["20", 0]}}}
+        m = {"video_input_slots": [{"node": "20", "field": "video",
+                                     "cap_field": "frame_load_cap"}],
+             "guide_link": {"node": "30", "field": "ref_videos.ref_video_{i}"}}
+        g = run_all.render(graph, m, prompt="p", seconds=20.0, video_refs=["a.mp4"])
+        self.assertEqual(g["20"]["inputs"]["frame_load_cap"], 277)
+
+    def test_audio_slot_links_only_when_audio_present(self):
+        graph = {"40": {"class_type": "LoadAudio", "inputs": {"audio": ""}},
+                 "50": {"class_type": "MiniMaxH3ReferenceToVideo", "inputs": {}}}
+        m = {"audio_input_slots": [{"node": "40", "field": "audio"}],
+             "audio_link": {"node": "50", "field": "ref_audios.ref_audio_0"}}
+        g = run_all.render(graph, m, prompt="p", seconds=2.0, audio="tone.wav")
+        self.assertEqual(g["40"]["inputs"]["audio"], "tone.wav")
+        self.assertEqual(g["50"]["inputs"]["ref_audios.ref_audio_0"], ["40", 0])
+        g2 = run_all.render(graph, m, prompt="p", seconds=2.0, audio=None)
+        self.assertEqual(g2["40"]["inputs"]["audio"], "")
+        self.assertNotIn("ref_audios.ref_audio_0", g2["50"]["inputs"])
+
+    def test_guide_audio_links_vhs_audio_output(self):
+        graph = {"20": {"class_type": "VHS_LoadVideo", "inputs": {"video": ""}},
+                 "30": {"class_type": "MiniMaxH3ReferenceToVideo", "inputs": {}}}
+        m = {"video_input_slots": [{"node": "20", "field": "video"}],
+             "guide_link": {"node": "30", "field": "ref_videos.ref_video_{i}"},
+             "guide_audio_link": {"node": "30",
+                                  "field": "ref_video_audios.ref_video_audio_0"}}
+        g = run_all.render(graph, m, prompt="p", seconds=2.0, video_refs=["a.mp4"],
+                           guide_has_audio=True)
+        self.assertEqual(g["30"]["inputs"]["ref_video_audios.ref_video_audio_0"], ["20", 2])
+        g2 = run_all.render(graph, m, prompt="p", seconds=2.0, video_refs=["a.mp4"],
+                            guide_has_audio=False)
+        self.assertNotIn("ref_video_audios.ref_video_audio_0", g2["30"]["inputs"])
+
 
 if __name__ == "__main__":
     unittest.main()

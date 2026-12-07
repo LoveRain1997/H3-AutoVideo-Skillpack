@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 360,
+  "file_count": 376,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 70336,
-      "sha256": "3ad3fabd706597a92e178a1ff6156c307262d7bb5e770adec1d0de17c0cd265b"
+      "bytes": 63572,
+      "sha256": "883e5aab55491e2fa7c636a3aba4e717cc3e1bfb2938e0f9dfb68e05d3b3416f"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -154,6 +154,11 @@
       "path": "core/README.md",
       "bytes": 4297,
       "sha256": "52009d205ba169d5b4e25a0dcb747c23008264cc6b0d832c1d7cbfa050111a59"
+    },
+    {
+      "path": "core/quality/reference-authority.md",
+      "bytes": 3207,
+      "sha256": "82485ac248223190044ea788f6425049fad83e7824b92c862dccdaf0dafd77ad"
     },
     {
       "path": "core/schemas/artifact.schema.json",
@@ -642,8 +647,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 173399,
-      "sha256": "dba5820e0721267e8b191c2d9b75fd988a01a0414d0d41fee2d9b94d5d02d994"
+      "bytes": 181448,
+      "sha256": "d1a141dced0ab4d8d7985d114ab0bda9414d910d5d5a8cd2292687d3ea7e2fb1"
     },
     {
       "path": "schemas/build-config.schema.json",
@@ -682,8 +687,8 @@
     },
     {
       "path": "schemas/project.schema.json",
-      "bytes": 13104,
-      "sha256": "b79263590ceae0993a5184cc6643ae96ae58fa3d105a170fd1f2a3cfef43e4a8"
+      "bytes": 14096,
+      "sha256": "ed4e84ff3e663d9537c52b7020a18bedd1882bb2e9138a382e9c246f950fd6f0"
     },
     {
       "path": "schemas/reference-map.schema.json",
@@ -752,8 +757,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 15248,
-      "sha256": "94f9c68d6cbfb7014d2e7f93bd2c0e3553f656997dbec808bf8720282e68cec0"
+      "bytes": 15838,
+      "sha256": "664c925d4e5a4e8cb40bd65bf283c3502cf2e599b1cbee1af4b18db4f5a4bbd4"
     },
     {
       "path": "skills/drama-director/SKILL.md",
@@ -802,8 +807,8 @@
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
-      "bytes": 8708,
-      "sha256": "7abc90750fe79cecc7bf829c2f7b384f322c3255d8d02a469875b006afcf4829"
+      "bytes": 9288,
+      "sha256": "737c6c3acb1af88d74ba1b77bfd12f14a213f0d1cfc1772ccccc457fc749b3ca"
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
@@ -837,8 +842,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 34911,
-      "sha256": "f47431073e659f32d1d7379a4159d2e4213e29c78a02abf78feca4a207a72be0"
+      "bytes": 35322,
+      "sha256": "ef6c326059ba2a1934cb82d092c910727c4cedbb947f55eff29aa04c3f474ed7"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -1241,6 +1246,11 @@
       "sha256": "7d1817544ff5eaf37e4a53891843aba2a0441b185251f7ec640ee2bbc6dd34c0"
     },
     {
+      "path": "tests/test_route_standard.py",
+      "bytes": 1037,
+      "sha256": "2e207fb09e16a2cb0a484817068b2331be31a553843d8f6f5bb65564989520ef"
+    },
+    {
       "path": "tests/test_runner_bootstrap.py",
       "bytes": 2386,
       "sha256": "f73cd38c6b2a3c81aee4718dfabc7954fefd658959808840ebcc1f2bace01e53"
@@ -1257,8 +1267,8 @@
     },
     {
       "path": "tests/test_runner_runtime.py",
-      "bytes": 20031,
-      "sha256": "2eb565e60ae2c12e8578216a9b7ab4de1415acaa6acb5693d5d9c95a1f33c1cd"
+      "bytes": 25570,
+      "sha256": "a78b6adafdc2ea21a21dc3aae173d005fed511a9a6d9cd7d9c24e4fac33975c2"
     },
     {
       "path": "tests/test_runner_tela.py",
@@ -1304,6 +1314,71 @@
       "path": "tests/test_workflow_preflight.py",
       "bytes": 32663,
       "sha256": "43a3cf67f0cf83384a915ef2faee40bf8523f3d957155098db3aede1518a77e3"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\README.md",
+      "bytes": 2818,
+      "sha256": "ed72dcd47c190be1c6868e5e87b5567349d5270b8d173cb33493bc2fd31dec96"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\assets\\char_ref_red.png",
+      "bytes": 1743,
+      "sha256": "7ebec74033e0d2e0175165d14b5087a719eb9934b09d39cd4cf3ca56d751b414"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\exec\\galgame.json",
+      "bytes": 4903,
+      "sha256": "0b0471d30511ae9ffe716db524be2b0d62769796af47dbcea0c4bac6cdfa5582"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\task\\common\\asset-registry.json",
+      "bytes": 607,
+      "sha256": "58460a2162ae855b437f285b5af88ef72ae1dc0c223ab4b902f462305c0b0429"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\task\\common\\brief.md",
+      "bytes": 86,
+      "sha256": "a9811d9401e66d1809bc79dc82ffb3be5ad782cb56795c9450a16b42be585fa9"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\task\\common\\canon.json",
+      "bytes": 574,
+      "sha256": "e1dceeee50272c67703df3ae4f0b738679447e86b0da8b664e4a83e17c4f6d8d"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\task\\common\\reference-registry.json",
+      "bytes": 743,
+      "sha256": "4b5452671ac4d725c0e817d36f49284e558d528102f2850c3d888e22e1f6b265"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\task\\common\\source-manifest.json",
+      "bytes": 193,
+      "sha256": "7e6ecce4dddf8bf7f3ba14bc3033bc8a83a8ae62993da2cdf4df6ddbd5c5f462"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\task\\common\\user-contract.json",
+      "bytes": 545,
+      "sha256": "b7798bedc60953a572e3ebc92544aaddf3a863c25b1bc16acbeafdea45a9fe7f"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\task\\creative_project.json",
+      "bytes": 978,
+      "sha256": "11c182b9a7b643c571f1e5f11e5b4da05581761231bd57741ba5bdfe14a9dec9"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\task\\decisions.json",
+      "bytes": 17,
+      "sha256": "1672e9728a2079c90e1a3de3b2279d199f0bc1a90b366656915700a3922c7f18"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\task\\feedback\\.keep",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests\\fixtures\\route-standard\\pilot\\task\\reviews\\.keep",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
       "path": "tools/add_lora.py",
@@ -1751,6 +1826,11 @@
       "sha256": "4febc766e933ada2bb4378f74e37cdee6cb123f9adb0741a83927bf99b6c39db"
     },
     {
+      "path": "tools/selfcheck_routes.py",
+      "bytes": 4775,
+      "sha256": "a53b03f06fd0b8bcfd11c7f251543f97eac16b4e68545c157f5d5b56c382e505"
+    },
+    {
       "path": "tools/setup_comfyui.py",
       "bytes": 16472,
       "sha256": "22c43f315bba2705e135a76c52ce97bdde1b56e2f5b3edb593057e3a62c2144a"
@@ -1806,6 +1886,6 @@
       "sha256": "4ade7400b8d2c1f230f521e29d30e1b6a194111c08199cb79b03027874a73cc0"
     }
   ],
-  "generated_at": "2026-12-08T03:04:47+08:00",
+  "generated_at": "2026-12-08T03:31:27+08:00",
   "version_note": "版本以 VERSION.json 为唯一权威；本文件只镜像同值并记录文件指纹。"
 }

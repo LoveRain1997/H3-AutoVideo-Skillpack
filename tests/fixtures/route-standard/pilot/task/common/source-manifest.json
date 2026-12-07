@@ -1,0 +1,11 @@
+{
+  "schema_version": "source-manifest/v1",
+  "sources": [
+    {
+      "source_id": "SRC-001",
+      "kind": "user_text",
+      "path": "task/common/brief.md",
+      "sha256": null
+    }
+  ]
+}

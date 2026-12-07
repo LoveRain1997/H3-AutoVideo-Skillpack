@@ -429,6 +429,21 @@ def frames_from_seconds(seconds, fps, transform="seconds_to_frames_17k5"):
     return n
 
 
+# 参考视频上限：单条不能超过 12 秒（超过就吃显存且模型只吃有效窗口）。
+# 12s@24fps = 288 帧；H3 只接受 17k+5，所以实际封顶 277 帧（11.54s）。
+MAX_GUIDE_SECONDS = 12.0
+
+
+def max_guide_frames(fps=24):
+    total = int(round(MAX_GUIDE_SECONDS * float(fps)))
+    return max(5, ((total - 5) // 17) * 17 + 5)
+
+
+def guide_frames(seconds, fps=24):
+    """本段 guide 的目标帧数，按 12 秒上限截断。"""
+    return min(frames_from_seconds(seconds, fps), max_guide_frames(fps))
+
+
 def parse_aspect(value):
     """'9:16 (Portrait)' / '16:9' / 1.777 → (w, h)；无法解析返回 None。"""
     if value is None:
@@ -459,7 +474,7 @@ def resolve_size(defaults, align=16):
 
 def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
            width=None, height=None, fps=24, refs=None, audio=None, source_video=None,
-           video_refs=None, chain_image=None, **output_cfg):
+           video_refs=None, chain_image=None, guide_has_audio=False, **output_cfg):
     g = copy.deepcopy(graph)
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
                 "width": width, "height": height, "fps": fps, "audio": audio,
@@ -498,8 +513,10 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
     im0 = (mapping or {}).get("image_input")
     reserve_first = (isinstance(im0, dict) and im0.get("node")
                      and not im0.get("placeholder_field"))
+    link_keys = {"guide_link", "audio_link", "guide_audio_link", "chain_input",
+                 "image_input_slots", "video_input_slots", "audio_input_slots"}
     for key, spec in (mapping or {}).items():
-        if key.endswith("_output") or key.endswith("_input"):
+        if key.endswith("_output") or key.endswith("_input") or key in link_keys:
             continue
         if not isinstance(spec, dict) or "node" not in spec:
             continue
@@ -554,7 +571,16 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             video_name = vals[0] if isinstance(vals, list) and vals else vals
             if video_name:
                 nid, field = resolve_node(g, vi, "video_input")
-                g[nid]["inputs"][field or "ref_videos.ref_video_0"] = video_name
+                ins = g[nid]["inputs"]
+                ins[field or "ref_videos.ref_video_0"] = video_name
+                # 直接写 VHS 节点时也补加载参数（等价于 video_input_slots 的归一）
+                for key, val in (("rate_field", fps), ("width_field", defaults.get("width")),
+                                 ("height_field", defaults.get("height"))):
+                    if vi.get(key) and val:
+                        ins[vi[key]] = val
+                if vi.get("cap_field"):
+                    ins[vi["cap_field"]] = guide_frames(defaults.get("seconds") or 5,
+                                                        defaults.get("fps") or 24)
     # 多引导视频的另一种接线：每条 guide 一个独立加载节点（ComfyUI 的 VHS_LoadVideo）。
     # video_input_slots 是 [{node, field}, ...]，按顺序把 video_refs 的名字写进各自的加载节点。
     vss = (mapping or {}).get("video_input_slots")
@@ -567,8 +593,76 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             if not isinstance(slot, dict) or not slot.get("node"):
                 fail(f"video_input_slots 第 {i + 1} 项缺少 node")
             nid, field = resolve_node(g, slot, "video_input_slots")
-            g[nid]["inputs"][field or "video"] = name
-    if refs:
+            ins = g[nid]["inputs"]
+            ins[field or "video"] = name
+            # VHS_LoadVideo 的加载参数等价于 Tela 侧的 guide 归一化：不设就会把整段原片
+            # （任意帧率/分辨率/长度）直接喂给 Ref2VA，帧数不在 17k+5 上会被裁掉动作。
+            for key, val in (("rate_field", fps), ("width_field", defaults.get("width")),
+                             ("height_field", defaults.get("height"))):
+                if slot.get(key) and val:
+                    ins[slot[key]] = val
+            if slot.get("cap_field"):
+                ins[slot["cap_field"]] = guide_frames(defaults.get("seconds") or 5,
+                                                      defaults.get("fps") or 24)
+        # 只接本次真正有素材的 guide：Ref2VA 的 ref_videos 是 autogrow，
+        # 空加载节点一接线就会被执行（video="" → cv 打不开），所以没素材的槽要摘链。
+    gl = (mapping or {}).get("guide_link")
+    if isinstance(gl, dict) and gl.get("node"):
+        nid = str(gl["node"])
+        if nid not in g:
+            fail(f"guide_link 指向节点 {nid}，工作流里没有这个节点")
+        field = str(gl.get("field") or "ref_videos.ref_video_{i}")
+        ins = g[nid]["inputs"]
+        slots = vss if (isinstance(vss, list) and vss) else (
+            [{"node": str(vi.get("node"))}] if isinstance(vi, dict) and vi.get("node") else [])
+        # 动作迁移（video_input 直接写第 1 个 VHS）与 guide 槽共用同一个节点时，
+        # seq 为空不代表没有动作参考——保留第 1 槽的链，别把它摘掉。
+        vi_direct = (vi or {}).get("node") if isinstance(vi, dict) else None
+        keep_first = bool(source_video) and bool(vi_direct) \
+            and bool(slots) and str(vi_direct) == str(slots[0].get("node"))
+        prefix = field.split("{i}")[0]
+        keep = set()
+        for i, slot in enumerate(slots):
+            f = field.replace("{i}", str(i))
+            if i < len([x for x in (video_refs or []) if x]) or (i == 0 and keep_first):
+                ins[f] = [slot["node"], 0]
+                keep.add(f)
+        for key in list(ins.keys()):
+            if key.startswith(prefix) and key not in keep:
+                ins.pop(key, None)
+    # 音频参考（CF 的 ref_audios）：LoadAudio 节点只在本段真有音频时接线，
+    # 否则空路径会被执行；guide 自带音轨时把 VHS 的 AUDIO 输出接到 ref_video_audios。
+    als = (mapping or {}).get("audio_input_slots")
+    alk = (mapping or {}).get("audio_link")
+    if isinstance(als, list) and als and isinstance(alk, dict) and alk.get("node"):
+        aid = str(alk["node"])
+        if aid not in g:
+            fail(f"audio_link 指向节点 {aid}，工作流里没有这个节点")
+        afield = str(alk.get("field") or "ref_audios.ref_audio_0")
+        ins = g[aid]["inputs"]
+        if audio:
+            slot = als[0]
+            nid, field = resolve_node(g, slot, "audio_input_slots")
+            g[nid]["inputs"][field or "audio"] = audio
+            ins[afield] = [str(slot["node"]), 0]
+        else:
+            ins.pop(afield, None)
+    gal = (mapping or {}).get("guide_audio_link")
+    if isinstance(gal, dict) and gal.get("node"):
+        gid = str(gal["node"])
+        if gid not in g:
+            fail(f"guide_audio_link 指向节点 {gid}，工作流里没有这个节点")
+        gfield = str(gal.get("field") or "ref_video_audios.ref_video_audio_0")
+        ins = g[gid]["inputs"]
+        slots = vss if (isinstance(vss, list) and vss) else (
+            [{"node": str(vi.get("node"))}] if isinstance(vi, dict) and vi.get("node") else [])
+        if guide_has_audio and slots:
+            ins[gfield] = [str(slots[0]["node"]), 2]
+        else:
+            ins.pop(gfield, None)
+    has_slots = isinstance((mapping or {}).get("image_input_slots"), list) \
+        and bool((mapping or {}).get("image_input_slots"))
+    if refs and not has_slots:
         im = (mapping or {}).get("image_input")
         if isinstance(im, dict) and im.get("node"):
             nid, field = resolve_node(g, im, "image_input")
@@ -610,7 +704,12 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             nid, field = resolve_node(g, slot, "image_input_slots")
             if not pat:
                 continue
-            hit = next((r for r in pool if pat.replace("\\", "/") in r.replace("\\", "/")), None)
+            if pat.endswith((".png", ".jpg", ".jpeg", ".webp")):
+                # 带扩展名 = 精确文件名。子串匹配会把 SC01_anchor.png 当成 C01_anchor.png
+                want = Path(pat.replace("\\", "/")).name
+                hit = next((r for r in pool if Path(r.replace("\\", "/")).name == want), None)
+            else:
+                hit = next((r for r in pool if pat.replace("\\", "/") in r.replace("\\", "/")), None)
             if not hit:
                 fail(f"image_input_slots 第 {i + 1} 个槽要求参考图路径含“{pat}”，"
                      f"但本段参考图里没有：{pool}")
@@ -1155,8 +1254,8 @@ def cf_check_guide(label, path, seconds, pre):
                    f"先转码再用：{path}")
     if n:
         dur = n / 24.0
-        if dur < 2 or dur > 15:
-            pre.append(f"{label}：引导视频 {n} 帧（约 {dur:.1f}s）超出 H3 参考视频的 2–15 s 范围——"
+        if dur < 2 or dur > MAX_GUIDE_SECONDS:
+            pre.append(f"{label}：引导视频 {n} 帧（约 {dur:.1f}s）超出单条参考视频的 2–12 s 范围——"
                        f"先裁剪：{path}")
         if n < 5:
             pre.append(f"{label}：引导视频只有 {n} 帧，H3 参考视频至少要 5 帧（约 0.2 s）")
@@ -2320,7 +2419,8 @@ INTERACTIVE_RUN = True
 
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, source_video=None, video_refs=None,
-            kinds=("images",), node_key="image_output", retry_failed=False):
+            chain_image=None, guide_has_audio=False, kinds=("images",),
+            node_key="image_output", retry_failed=False):
     global LAST_RUN_SKIPPED
     LAST_RUN_SKIPPED = False
     target = Path(target)
@@ -2404,6 +2504,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     else:
         g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                    refs=refs, audio=audio, source_video=source_video, video_refs=video_refs,
+                   chain_image=chain_image, guide_has_audio=guide_has_audio,
                    width=(cfg_defaults.get("width")), height=(cfg_defaults.get("height")),
                    fps=cfg_defaults.get("fps", 24),
                    **{k: cfg_defaults[k] for k in
@@ -2881,9 +2982,15 @@ def main():
         for key, spec in mp.items():
             if isinstance(spec, dict) and ("node" in spec or key.endswith("_output")):
                 resolve_node(graph, spec, f"{label}.{key}")
+    # 动态接线类映射（guide_link / audio_link / *_slots / chain_input）的字段可能是
+    # Ref2VA 的 autogrow 槽或运行时才建的键，不在这里按静态字段核对。
+    link_keys = {"guide_link", "audio_link", "guide_audio_link", "chain_input",
+                 "image_input_slots", "video_input_slots", "audio_input_slots"}
     for sc in scenes:
         g, mp = vid_graphs[scene_wf_path(sc)], scene_map(sc)
         for key, spec in mp.items():
+            if key in link_keys:
+                continue
             if isinstance(spec, dict) and ("node" in spec or key.endswith("_output")):
                 resolve_node(g, spec, f"scene:{sc['id']}.video_map.{key}")
 
@@ -3158,6 +3265,7 @@ def main():
                                 f"不影响本次提交）")
             video_name = None
             chain_image = None
+            guide_has_audio = False
             tela_vids = []
             if vf is not None:
                 if not vf.is_file():
@@ -3200,19 +3308,21 @@ def main():
                     guides.append(vf)
                 guides += list(extra_vids)
                 if guides:
-                    gframes = frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
+                    gframes = guide_frames(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
                     graph_now = vid_graphs[scene_wf_path(sc)]
                     cap = tela_guide_capacity(graph_now)
+                    gmode = str(sc.get("guide_mode") or cfg.get("guide_mode") or "concat")
                     try:
                         ver = client.version() if hasattr(client, "version") else ""
                     except Exception:
                         ver = ""
-                    multi = (len(guides) > 1 and cap >= len(guides)
+                    multi = (gmode == "slots" and len(guides) > 1 and cap >= len(guides)
                              and tela_supports_multi_guide(ver))
-                    if len(guides) > 1 and tela_supports_multi_guide(ver) and cap < len(guides):
-                        fail(f"视频段 {sid}：本段 {len(guides)} 条引导视频，但模板只有 {cap} 个 "
-                             f"ref_video 槽。0.4.36+ 是多条直送，槽不够就得先减参考或给模板加槽；"
-                             f"不要靠拼接掩盖（拼出来的动作时序和提示词 <Video K> 对不上）")
+                    if gmode == "slots" and len(guides) > 1 and tela_supports_multi_guide(ver) \
+                            and cap < len(guides):
+                        fail(f"视频段 {sid}：guide_mode=slots 且本段 {len(guides)} 条引导视频，"
+                             f"但模板只有 {cap} 个 ref_video 槽。多 guide 还会显著吃显存，"
+                             f"建议保持默认 concat（拼成 1 条）")
                     if multi:
                         # 0.4.36+ 单请求就能带多条 guide（<Video 1..K>）：不再拼，逐条归一后占 ref_video_0..K
                         amode = str((tela_graph_node(graph_now, "Tela 模板")[1].get("inputs") or {}).get("audio") or "")
@@ -3244,7 +3354,7 @@ def main():
                         if vfield.startswith("ref_video"):
                             video_name = str(prepared)
                         if len(guides) > 1:
-                            log(f"  Tela {ver or '旧版'} 单请求只收一个引导视频：{len(guides)} 段参考"
+                            log(f"  guide_mode=concat（默认，控显存）：{len(guides)} 段参考"
                                 f"已按顺序归一拼成 1 条 → {Path(prepared).name}")
                         else:
                             log(f"  参考视频已归一为 {Path(prepared).name}"
@@ -3257,16 +3367,38 @@ def main():
                 # CF 端有没有 guide 槽完全看用户工作流：没有映射或字段不存在就明确报错，
                 # 不能把文件复制进去当成功（那会静默丢动作参考）。
                 vmap = scene_map(sc).get("video_input")
-                if not vmap:
-                    fail(f"视频段 {sid} 配了 video_refs，但工作流没有 video_input 映射"
-                         f"——H3 Ref2VA 的 ref_videos 是 IMAGE 帧序列槽（最多 3 条），"
+                vss = scene_map(sc).get("video_input_slots")
+                if not vmap and not (isinstance(vss, list) and vss):
+                    fail(f"视频段 {sid} 配了 video_refs，但工作流既没有 video_input 也没有 "
+                         f"video_input_slots 映射——H3 Ref2VA 的 ref_videos 是 IMAGE 帧序列槽，"
                          f"必须先加 LoadVideo 之类的加载节点把帧喂到 ref_videos.ref_video_k，"
-                         f"再在 video_map 里指向它；或者改用 Tela 引擎（单条 guide，多段自动拼接）")
-                resolve_node(vid_graphs[scene_wf_path(sc)], vmap, f"视频段 {sid} 的 video_input")
+                         f"再在 video_map 里指向它；或者改用 Tela 引擎")
+                if vmap:
+                    resolve_node(vid_graphs[scene_wf_path(sc)], vmap, f"视频段 {sid} 的 video_input")
+                gmode = str(sc.get("guide_mode") or cfg.get("guide_mode") or "concat")
+                if len(extra_vids) > 1 and gmode == "slots":
+                    fail(f"视频段 {sid}：guide_mode=slots 且配了 {len(extra_vids)} 条引导视频。"
+                         f"多条独立 guide 会显著吃显存（每条都进 conditioning + VAE），"
+                         f"按当前约束只允许 1 条；去掉 guide_mode=slots 让 Runner 拼成 1 条，"
+                         f"或把段拆成多个单 guide 段")
                 tela_vids = []
-                for p in extra_vids:
-                    shutil.copy2(p, input_dir / p.name)
-                    tela_vids.append(p.name)
+                gframes = guide_frames(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
+                # 单条参考视频硬上限 12 秒；CF 侧也先归一（24fps / 本段画布 / 帧数），
+                # 多段先拼成一条——始终只占 1 个 ref_video 槽，避免多 guide 吃爆显存。
+                prepared = prepare_guide(
+                    list(extra_vids), BASE / "guides" / f"{sid}_guide.mp4",
+                    fps=cfg_defaults.get("fps") or 24,
+                    width=cfg_defaults.get("width"), height=cfg_defaults.get("height"),
+                    frames=gframes, skip_s=sc.get("source_start") or 0,
+                    nth=sc.get("frame_step") or 1)
+                shutil.copy2(prepared, input_dir / prepared.name)
+                tela_vids = [prepared.name]
+                guide_has_audio = bool(tela_probe_video(prepared)[2])
+                if len(extra_vids) > 1:
+                    log(f"  CF guide_mode=concat（默认，控显存）：{len(extra_vids)} 段参考"
+                        f"已拼成 1 条 → {prepared.name}（{gframes} 帧）")
+                else:
+                    log(f"  CF 参考视频已归一 → {prepared.name}（{gframes} 帧，≤12 s）")
             # 指纹只含本段真正使用的输入（P1-04/T13/T14）；API 与映射按段计算
             swf_hash, smap_hash = scene_hashes(sc)
             fp = _fp({"wf": swf_hash, "map": smap_hash,
@@ -3303,7 +3435,7 @@ def main():
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
                         seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
                         source_video=video_name, video_refs=tela_vids or None,
-                        chain_image=chain_image,
+                        chain_image=chain_image, guide_has_audio=guide_has_audio,
                         kinds=kinds, node_key="video_output", retry_failed=args.retry_failed)
             outputs.append(p)
             # R3：段间休息——只数本次真正提交并等待的段。跳过已完成段不推进计数：

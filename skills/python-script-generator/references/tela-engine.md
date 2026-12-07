@@ -238,7 +238,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | 服务日志 | `cf-server.log` | `tela-server.log`（8791）/ `tela-server-<port>.log`（换端口后，避免与旧实例抢文件锁） |
 | 外部音频 | 复制进 ComfyUI 的 input 目录（`comfy_input_dir`） | 路径直接交给 Tela（非 ASCII 时暂存） |
 | 续接 | AddGuide 引导链（工作流里自带） | 上一段末帧作为最后一张参考图（`chain_last_frame`） |
-| 动作引导 | `ref_videos.ref_video_0..2`（IMAGE 帧序列，最多 3 条，24 fps / 2–15 s，靠 `VHS_LoadVideo` 喂） | `ref_video_0`；必须 24 fps；没有起点偏移，需提前剪好；**一次请求只收一个 guide**，多段 `video_refs` 先拼成一条 |
+| 动作引导 | `ref_videos.ref_video_0..2`（IMAGE 帧序列，最多 3 条，24 fps / 2–15 s，靠 `VHS_LoadVideo` 喂；Runner 用 `video_input_slots` 逐槽写 `video` 与 `force_rate/custom_width/custom_height/frame_load_cap`，用 `guide_link` 只接有素材的槽） | `ref_video_0..3`（0.4.36+ 单请求最多 4 条）；必须 24 fps；没有起点偏移，需提前剪好；旧版（≤0.4.31）才需把多段拼成一条 |
 | 多机位 / 多段动作参考 | 每条参考一个加载节点 + 一个 `ref_video_k` 槽（上限 3），各自可带音轨（`ref_video_audio_k`） | 自动拼接：`guides/<段号>_guide.mp4`（统一画布、24fps；音轨一并拼接，全有或全无），提示词 `<Video 2..N>` 归一到 `<Video 1>` |
 | 能力声明（`capabilities`） | 从用户工作流的节点取值，常为「无法从工作流确认」 | 视图自带模板能力：8 图槽、1 条引导视频、音频输入支持、FPS 固定 24、时长 ≤15s、字幕不支持、MP 可调 0.1–1.0 |
 | 宽高对齐 / 帧网格 | 由工作流决定 | 32 的倍数 / 17k+5 |
@@ -254,8 +254,8 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - 不用 Tela 的 `--shots` 批量分镜、RefMod、Viggle 预设、`tela quantize`；不改 Tela 仓库。
 - 不做自动下载 / 安装：权重清单给用户过目并取得确认后，由 AI 按 `TELA_SETUP_GUIDE.md` 执行官方命令。
 - 引导视频没有起点偏移；`pins` 不能用于多参考图的续接；guide 条数上限 = 模板 `ref_video_0..3` 的 4 槽，且要服务端 ≥0.4.36（0.4.31 及以下只有 1 条，多段自动拼成一条）。
-- 舞蹈/动作迁移两个引擎都支持，但上限不同：ComfyUI 的 `ref_videos` 最多 3 条 IMAGE 帧序列（要 `VHS_LoadVideo` 喂帧），Tela 1 条 guide（路径直给，多段 Runner 自动拼接）。判断某份 CF 工作流能不能做，看 `workflow-capability.md` 的「动作/舞蹈引导视频」=「已接 N / 3 条」，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。
-- 舞蹈分两类：**音乐驱动 MV**（图 + 提示词 + 每段音频 + 续接）与 ComfyUI 同规则可用；**动作迁移 / 编舞复刻**要把段级 `video_input` 映射到 `ref_video_0`（或顶层 `source_video`），视图生成只按字段语义归一（`ref_video*` → `ref_video_0`、`chain_last_frame` → 续接），节点号一律归到模板的 `1`，不照搬 ComfyUI 的 193/265。
+- 舞蹈/动作迁移两个引擎都支持，但上限不同：ComfyUI 的 `ref_videos` 最多 3 条 IMAGE 帧序列（要 `VHS_LoadVideo` 喂帧），Tela 0.4.36+ 单请求最多 4 条 guide（Runner 按 `/health` 版本决定直送还是拼接）。判断某份 CF 工作流能不能做，看 `workflow-capability.md` 的「动作/舞蹈引导视频」=「已接 N / 3 条」，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。CF 的空 guide 槽必须摘链，否则 `video=""` 会报 `could not be loaded with cv`。
+- 舞蹈分两类：**音乐驱动 MV**（图 + 提示词 + 每段音频 + 续接）与 ComfyUI 同规则可用；**动作迁移 / 编舞复刻**在 CF 侧走 `video_input_slots`（每槽一个 `VHS_LoadVideo`）→ `ref_videos.ref_video_k`，在 Tela 侧走段级 `video_input` 映射到 `ref_video_0`（多段由版本决定直送/拼接）。视图生成只按字段语义归一（`ref_video*` → `ref_video_0`、`chain_last_frame` → 续接），节点号一律归到模板的 `1`，不照搬 ComfyUI 的 193/265/301。
 - Tela 没有 ComfyUI 的多节点特效链（多 LoRA 串联、任意后处理、字幕烧录）：换引擎时按能力清单降级，别硬套。
 - 仓库里**不出现任何本机路径**：`tela_bin`、`tela_models` 这类值只存在于任务目录的 `execution-policy.json`。
 - Tela 仓库 `comfyui/` 下有一组替 `tela serve` 转发请求的轻量 ComfyUI 节点（`TelaVideoRender` / `TelaImageRender`，输出 `video_path`）。它不是本包的 Tela 路线，未经本包测试；要用的话按 ComfyUI 路线的"用户自带工作流"处理。

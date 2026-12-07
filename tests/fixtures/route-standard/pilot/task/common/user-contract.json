@@ -1,0 +1,30 @@
+{
+  "schema_version": "user-contract/v1",
+  "contract_version": 1,
+  "verbatim_requests": [
+    {
+      "id": "VR-001",
+      "text": "30 秒雨夜追逐，无对白"
+    }
+  ],
+  "constraints": [
+    {
+      "id": "HC-001",
+      "kind": "hard",
+      "text": "不得出现第二个人",
+      "failure_condition": "画面出现第二张脸"
+    }
+  ],
+  "quality_goals": [
+    {
+      "id": "QG-001",
+      "text": "湿地面反光要看得见"
+    }
+  ],
+  "preferences": [
+    {
+      "id": "P-001",
+      "text": "冷白色调"
+    }
+  ]
+}

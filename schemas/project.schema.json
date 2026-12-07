@@ -102,6 +102,24 @@
      "$ref": "#/$defs/map",
      "description": "motion_transfer 动作参考视频注入；field 通常为 ref_videos.ref_video_0，source=source_video。Tela：field=ref_video_0 表示动作引导视频，field=chain_last_frame 表示用上一段末帧续接（Runner 用 ffmpeg 取末帧）"
    },
+   "image_input_slots": {
+    "type": "array",
+    "description": "ComfyUI 多图逐槽绑定：每项 {node, field, match}；match 写完整文件名（精确比较，避免 SC01_anchor.png 命中 C01_anchor.png）",
+    "items": {"type": "object"}
+   },
+   "video_input_slots": {
+    "type": "array",
+    "description": "ComfyUI 多 guide 逐槽绑定：每项 {node, field, rate_field?, width_field?, height_field?, cap_field?}，node 为 VHS_LoadVideo，字段自动写加载参数",
+    "items": {"type": "object"}
+   },
+   "guide_link": {
+    "$ref": "#/$defs/map",
+    "description": "把有素材的 guide 槽接到 Ref2VA 的 ref_videos：{node, field: \"ref_videos.ref_video_{i}\"}；没素材的槽会被摘链（空 VHS 会解码失败）"
+   },
+   "chain_input": {
+    "$ref": "#/$defs/map",
+    "description": "ComfyUI 续接：上一段末帧写进 AddGuide 的 LoadImage，{node, field}；工作流需自带 MiniMaxH3AddGuide 且 BasicGuider 的 conditioning 指向它"
+   },
    "video_output": {
     "type": "object",
     "properties": {
