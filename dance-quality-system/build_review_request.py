@@ -61,24 +61,35 @@ def round_number(project: Path) -> int:
 
 
 def compose(project: Path, route: str) -> str:
+    """一份文件自足：导演台 + 全部提示词原文 + 回执要求。
+
+    提示词内嵌在包里，不是给路径让审核者自己去开——每多开一个文件就多一轮，
+    19 段散读就是 19 轮，慢的是这个。
+    """
     out = project / contract.REVIEW_OUTPUT
+    rows = attachments(project, route)
+    present = [(label, path) for label, path, exists in rows if exists]
     lines = [
         f"# 艺术审核投喂包 · {route} · 第 {round_number(project)} 轮",
+        "",
+        "这份文件自足：导演台、全部提示词、回执要求都在这里。读完这一份就能作答，不需要再打开任何别的文件，也不许引用别的文件。",
         "",
         "## 一、本业务的导演台（原文，不改）",
         "",
         director_stand_block(route),
         "",
-        "## 二、要审的提示词（只有这一样附件，缺的会写“缺”）",
-        "",
-        f"项目根：{project}",
+        f"## 二、要审的提示词（{len(present)} 段，全文内嵌；编排、分镜、段计划、参考图、歌词、音频分析、JSON 一律不在包里）",
         "",
     ]
-    for label, path, exists in attachments(project, route):
-        lines.append(f"- [{'有' if exists else '缺'}] {label}：{path}")
+    missing = [(label, path) for label, path, exists in rows if not exists]
+    for label, path in missing:
+        lines.append(f"- [缺] {label}：{path}")
+    if missing:
+        lines.append("")
+    for label, path in present:
+        body = path.read_text(encoding="utf-8").replace("\r\n", "\n").strip("\n")
+        lines += [f"### {path.stem}", "", body, ""]
     lines += [
-        "",
-        "除上面的提示词，不给任何其他文件：编排、分镜、段计划、参考图、歌词、音频分析、JSON 都不在包里。",
         "事实（引用、时间、拍点数值、结构）由门禁脚本验，审核不复核、不重测、不重数。",
         "",
         "## 三、回执（固定名字，只写这一个文件）",

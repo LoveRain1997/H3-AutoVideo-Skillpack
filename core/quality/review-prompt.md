@@ -28,6 +28,6 @@
 
 ## 三、落到具体项目
 
-`dance-quality-system/build_review_request.py --route <业务> --project <项目根> --write` 生成 `task/review-request.md`：导演台原文 + 提示词清单 + 回执要求，三段一次给齐。这份生成物是投喂的唯一入口，不手抄、不改写。
+`dance-quality-system/build_review_request.py --route <业务> --project <项目根> --write` 生成 `task/review-request.md`：导演台原文 + **提示词全文内嵌** + 回执要求，一份文件自足。审核读完这一份就作答，不再打开别的文件——每多开一个文件就多一轮，19 段散读就是 19 轮，慢的是这个。这份生成物是投喂的唯一入口，不手抄、不改写。
 
 回执只留判断与清单，不留分数、不留等级枚举、不留哈希。下一轮看首行就知道审的是哪一版。
