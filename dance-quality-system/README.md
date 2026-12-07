@@ -22,9 +22,9 @@
 | 03 CAMERA | `catalogs/camera-catalog.md` | 73 | I.0–I.25 视角物理定义、E1–E10 运镜章（原编号）；E 章逐条纪律与动作→运镜映射 `CAM-Ex-nn`（别名） | 原编号 + 别名 |
 | 04 SHOT | `catalogs/shot-catalog.md` | 19 | 景别与构图（库里没有独立景别编号，全部是别名，每条指向支撑它的原文） | 别名 |
 | 05 TRANSITION | `catalogs/transition-catalog.md` | 23 | 切点与转场（取自 E3 / E6 / E1 / E4 / E7 / E9 / E10 与拼舞模板） | 别名 |
-| 06 ROUTINE | `catalogs/routine-catalog.md` | 96 | 拼舞模板七步、同曲异构纪律五条（别名）；J0–J10、L1–L3、整片档案 D016–D072（原编号）；13 支成品范本（别名） | 原编号 + 别名 |
+| 06 ROUTINE | `catalogs/routine-catalog.md` | 98 | 拼舞模板七步、同曲异构纪律五条（别名）；J0–J10、L1–L3、整片档案 D016–D077（原编号，含 D076/D077 双人舞合并卷）；13 支成品范本（别名） | 原编号 + 别名 |
 
-合计 678 个编号（原编号 556、索引别名 122）。全部由 `build_catalogs.py` 从 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 生成，不手改。
+合计 680 个编号（原编号 558、索引别名 122）。全部由 `build_catalogs.py` 从 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 生成，不手改。
 
 **目录文件只放「给人看」的四列**（编号 / 类型 / 名称 / 要点）并按族分节；原文锚点与逐字引句放在同目录的机器专用 `provenance.json`，由校验器逐条比对。检索目录不必把引句整段读进上下文，校验强度不变。
 
