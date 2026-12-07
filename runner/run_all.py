@@ -56,6 +56,80 @@ LOG_FILE = BASE / "run.log"
 POLICY_FILE = BASE / "execution-policy.json"
 
 
+def audit_drama_content(cfg: dict, scenes: list) -> list[str]:
+    """drama 抢占前的内容自检（h3-multimodal-prompt §9.1 可机检部分）。
+
+    只读工程内文件，不依赖 skillpack 的 tools/：Runner 被复制到任务目录后仍要能拦。
+    台词逐字、交接锚点复述、美术通道落地、禁用风格词、规划残留。
+    """
+    root = BASE
+    scfg = cfg.get("scenes")
+    plan_rel = (scfg.get("file") if isinstance(scfg, dict) else None) or "task/drama/drama-plan.json"
+    plan_f = root / plan_rel
+    if not plan_f.is_file():
+        return []
+    try:
+        plan = json.loads(plan_f.read_text(encoding="utf-8"))
+    except Exception as e:
+        return [f"无法读取导演计划 {plan_f}: {e}"]
+    lines = {l["line_id"]: l for l in plan.get("dialogue_lines", [])}
+    jobs = [(sc, jb) for sc in plan.get("scenes", []) for jb in sc.get("jobs", [])]
+    errs: list[str] = []
+
+    def norm(t: str) -> str:
+        return t.strip().strip(" ,.;:!?—–-").lower()
+    banned = ("cinematic", "high-end texture", "电影感", "高级质感", "氛围感",
+              "aesthetic", "moody lighting", "film-like", "hollywood")
+    residue = (r"\bDR-\d", r"\bDC-\d\d", r"\b\d{1,3}\s*(?:°|deg|degrees)\b")
+    channels = {
+        "lighting": r"\b(lamp|window|drugstore|light|glow|flare|backlight)\b",
+        "softness": r"\b(hard|soft|diffused|direct|rim|silhouette)\b",
+        "color": r"\b(warm|cool|blue|sodium|white|amber|grey|gray|palette)\b",
+        "depth": r"\b(focus|depth|sharp|blurred|defocused|falls off)\b",
+        "texture": r"\b(grain|wet|specular|reflection|sheen|damp|rain-lit)\b",
+        "medium": r"\b(rain|drizzle|mist|smoke|steam|wind)\b",
+    }
+    if len(scenes) != len(jobs):
+        errs.append(f"{len(scenes)} 段产物 vs 计划 {len(jobs)} 个 Job，数量不一致")
+    for idx, (sc, job) in enumerate(jobs):
+        jid = job.get("job_id", f"#{idx + 1}")
+        body = scenes[idx].get("prompt", "") if idx < len(scenes) else ""
+        if not body:
+            errs.append(f"{jid}: 段提示词为空")
+            continue
+        for ch, rx in channels.items():
+            if not re.search(rx, body, re.I):
+                errs.append(f"{jid}: 正文没有 {ch} 通道的可见落点")
+        expected = {e["line_id"]: lines[e["line_id"]]
+                    for e in (job.get("timeline") or {}).get("dialogue_events", [])
+                    if e.get("line_id") in lines}
+        for lid, ln in expected.items():
+            if norm(ln["text"]) not in norm(body):
+                errs.append(f"{jid}: {lid} 台词不是逐字: {ln['text']!r}")
+        for q in re.findall(r'"([^"\n]{2,})"', body):
+            if not any(norm(q) == norm(l["text"]) for l in expected.values()):
+                errs.append(f"{jid}: 正文出现计划外台词 {q!r}")
+        hi = str((job.get("handoff_in") or {}).get("prompt_anchor") or "")
+        ho = str((job.get("handoff_out") or {}).get("prompt_anchor") or "")
+        if not hi or not ho:
+            errs.append(f"{jid}: 计划缺 handoff prompt_anchor")
+        else:
+            if hi not in body:
+                errs.append(f"{jid}: 开头没有复述 handoff_in 锚点 {hi!r}")
+            tail = body.split("SEGMENT ENDING", 1)[-1] if "SEGMENT ENDING" in body else body[-500:]
+            if ho not in tail:
+                errs.append(f"{jid}: 结尾没有复述 handoff_out 锚点 {ho!r}")
+        for rx in residue:
+            m = re.search(rx, body, re.I)
+            if m:
+                errs.append(f"{jid}: 正文残留规划标记 {m.group(0)!r}")
+        low = body.lower()
+        for w in banned:
+            if w in low:
+                errs.append(f"{jid}: 正文有不可执行的风格词 {w!r}")
+    return errs
+
+
 def log(msg: str) -> None:
     line = f"[{time.strftime('%H:%M:%S')}] {msg}"
     print(line, flush=True)
@@ -3232,6 +3306,15 @@ def main():
         f"；资产 {len(assets)} 项、视频 {len(scenes)} 段"
         f"（图 {len(img_graph or {})} 节点 / 视频 {len(vid_graphs)} 份 API、"
         f"{sum(len(g) for g in vid_graphs.values())} 节点）")
+    if mode == "drama":
+        audit_errs = audit_drama_content(cfg, scenes)
+        if audit_errs:
+            for e in audit_errs:
+                log(f"提示词自检失败：{e}")
+            log("提示词自检不通过，已停止（改提示词或计划后重跑；不带着编造的台词/断掉的交接出片）")
+            raise SystemExit(2)
+        log("提示词自检通过（台词逐字 / 交接复述 / 美术通道 / 无风格空话）")
+
     if args.check:
         return
 

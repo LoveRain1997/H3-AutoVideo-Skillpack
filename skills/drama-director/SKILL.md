@@ -94,7 +94,9 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 
 > **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作与时间窗 / 运镜与动作 / 参考图权限 / 段间承接 / 声音与内容六类冲突。机器可判项交校验器，语义项交独立评审；任一 FAIL 未解决不得编译 final。
 
-> **画面美术**：每一镜的画面基调（光向、软硬、光比、色温、色彩、景深、质感）按 `references/visual-art-direction.md` 的六个美术通道定；Scene 先定基调，Job 只承接、不另起一套。
+> **画面美术**：每一镜的画面基调（光向、软硬、光比、色温、色彩、景深、质感）按 `references/visual-art-direction.md` 的六个美术通道定；Scene 先定基调，Job 只承接、不另起一套。**每个 Scene 的 `art_direction` 五键（lighting/color/depth/texture/mood）必填**，`tools/validate_drama_director_plan.py` 直接拦缺项；示例计划与测试夹具同样按此填，空着不算“可选”。
+
+> **交接可执行**：每个 Job 的 `handoff_in` / `handoff_out` 必须带英文 `prompt_anchor`，相邻 Job 的 `out` 与下一个 `in` 必须是同一句；正文开头与 `SEGMENT ENDING` 逐字复述它。只写中文描述或留空壳（四键全空）会被计划校验器拦，提示词也就无法证明接得上。
 
 | 产物 | 路径 | 完成条件 |
 |---|---|---|

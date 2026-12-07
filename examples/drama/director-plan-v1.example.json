@@ -2,7 +2,7 @@
   "schema_version": "drama-director-plan/v1",
   "plan_id": "DRP-EXAMPLE-001",
   "project_id": "PRJ-EXAMPLE-001",
-  "plan_version": 1,
+  "plan_version": 2,
   "status": "approved",
   "source_refs": [],
   "contract_ref": "task/common/user-contract.json",
@@ -324,7 +324,8 @@
             ],
             "props": [],
             "camera": {},
-            "world": {}
+            "world": {},
+            "prompt_anchor": "Opening: CHAR-A behind the table, CHAR-B entering the doorway, folder at centre."
           },
           "handoff_out": {
             "characters": [
@@ -342,7 +343,8 @@
               "position": "双人中景",
               "movement": "已停止"
             },
-            "world": {}
+            "world": {},
+            "prompt_anchor": "CHAR-A's hand on the folder edge; CHAR-B leaning over the table."
           },
           "reference_ids": [],
           "acceptance": [
@@ -404,7 +406,8 @@
               "position": "双人中景",
               "movement": "已停止"
             },
-            "world": {}
+            "world": {},
+            "prompt_anchor": "CHAR-A's hand on the folder edge; CHAR-B leaning over the table."
           },
           "handoff_out": {
             "characters": [
@@ -418,7 +421,8 @@
               "position": "CHAR-A近景",
               "movement": "已停止"
             },
-            "world": {}
+            "world": {},
+            "prompt_anchor": "CHAR-A silent, folder still on the table, lamp on the right."
           },
           "reference_ids": [],
           "acceptance": [
@@ -483,7 +487,8 @@
               "position": "CHAR-A近景",
               "movement": "已停止"
             },
-            "world": {}
+            "world": {},
+            "prompt_anchor": "CHAR-A silent, folder still on the table, lamp on the right."
           },
           "handoff_out": {
             "characters": [
@@ -497,7 +502,8 @@
               "position": "CHAR-A近景",
               "movement": "已停止"
             },
-            "world": {}
+            "world": {},
+            "prompt_anchor": "CHAR-B holds the folder open; CHAR-A turned away from the lamp."
           },
           "reference_ids": [],
           "acceptance": [
@@ -505,7 +511,14 @@
             "CHAR-B 目光不离文件"
           ]
         }
-      ]
+      ],
+      "art_direction": {
+        "lighting": "hard desk lamp from frame right, high ratio, window as weak fill",
+        "color": "cool grey walls against warm lamp pool on the table",
+        "depth": "medium depth: both figures readable, background office softens",
+        "texture": "matte paper, wet window reflection, fine low grain",
+        "mood": "late-night office, air still, narrow gap between the two men"
+      }
     }
   ],
   "dialogue_lines": [
