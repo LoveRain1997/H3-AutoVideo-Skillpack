@@ -92,6 +92,8 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 
 > **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作与时间窗 / 运镜与动作 / 参考图权限 / 段间承接 / 声音与内容六类冲突。机器可判项交校验器，语义项交独立评审；任一 FAIL 未解决不得编译 final。
 
+> **画面美术**：每一镜的画面基调（光向、软硬、光比、色温、色彩、景深、质感）按 `references/visual-art-direction.md` 的六个美术通道定；Scene 先定基调，Job 只承接、不另起一套。
+
 | 产物 | 路径 | 完成条件 |
 |---|---|---|
 | 导演计划 | `task/drama/drama-plan.json`（v1） | 结构门全绿 |
