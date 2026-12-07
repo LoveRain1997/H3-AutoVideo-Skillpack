@@ -63,9 +63,9 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 3. **空槽必须摘链**：`ref_videos` 一旦接线，节点就会被执行；`video=""` 会直接报 `input could not be loaded with cv`。`guide_link: {node, field: "ref_videos.ref_video_{i}"}` 让 Runner 只接本段真有的 guide，没素材的槽自动 `pop`。
 4. **两张图不能按顺序灌**：段的 `ref_files` 顺序会变，多图用 `image_input_slots: [{node, field, match}]`，`match` 写**完整文件名**（`C01_anchor.png`）——子串匹配会把 `SC01_anchor.png` 错认成 `C01_anchor.png`。
 5. **续接要分工作流**：CF 的续接是 `VHS_LoadVideo → GetImageRangeFromBatch(-1,N) → ImageAddNoise → MiniMaxH3AddGuide.image`，再让 `BasicGuider.conditioning ← AddGuide`。带 AddGuide 的 `workflow_cont.api.json` 必须单独存在，段级 `video_workflow` 指过去，`video_map` 里写 `video_input`（喂 VHS）+ `chain_input`（喂 AddGuide 的 LoadImage，若模板用图片而不是视频帧）。
-6. **音频槽**：guide 自带音轨 → 连到 `ref_video_audios.ref_video_audio_0`（或走独立音频节点）。注意 `TrimAudioDuration` 的 `start_index` 不能大于音频时长——0.9 秒的测试段会被 1 秒起点直接判错，属于参数问题不是接线问题。
-7. **上限差异**：CF 3 条、Tela 4 条（0.4.36+）。别按「Tela 能 4 条」去推断 CF 也能。
-8. **能力清单**：`python run_all.py --check --engine comfyui`，看 `workflow-capability.md` 的「动作/舞蹈引导视频」是不是「已接 N / 3 条」。
+6. **音频槽**：guide 自带音轨 → 连到 `ref_video_audios.ref_video_audio_0`（VHS 的 AUDIO 输出，索引 2）；独立音频 → `LoadAudio` → `ref_audios.ref_audio_0`。两条都按「本段真有音频才接线」处理（`audio_input_slots` + `audio_link` + `guide_audio_link`），空 `LoadAudio` / 空音轨一接就报错。注意 `TrimAudioDuration` 的 `start_index` 不能大于音频时长——0.9 秒的测试段会被 1 秒起点直接判错，属于参数问题不是接线问题。
+7. **单条 12 秒上限**：`guide_frames()` 把参考截到 5+17k 网格的 277 帧（11.54 s）。CF 侧不再原样复制，统一走 `prepare_guide`（24fps / 本段画布 / 帧数），多段先拼一条。
+8. **默认单 guide**：`guide_mode` 缺省 `single`：配了多个 `video_refs` 直接报错（不拼接、不静默丢弃）；`concat` 是显式选项，合计 ≤12 s 才允许拼；`slots` 才分槽，超过 1 条直接报错（多条 guide 各自进 conditioning + VAE，会爆显存）。
 
 真跑最小验证（中性素材，别拿业务工程试）：
 - 单段无引导 → 双图/三图段 → 2 条 guide → 续接段，各 0.1 MP / 17k+5 帧 / 2 步。
@@ -94,6 +94,11 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 11. **CF 的 autogrow 槽：接了就得能跑**。三个 `VHS_LoadVideo` 全接死，没 guide 的段会拿空路径去解码，报 `could not be loaded with cv`——必须按本段素材数动态接/摘链。
 12. **图槽按文件名精确比**。`SC01_anchor.png` 里含 `C01_anchor.png`，子串匹配会把人物锚点灌进场景槽，出片直接串脸。
 13. **CF 的模型路径和 Tela 不共享**。`extra_model_paths.yaml` 只指了 `D:/ComfyExe/workbench/models` 时，Tela 用的 `E:/.../ComfyUI/models` 权重对 CF 不可见，`/prompt` 会报 `value_not_in_list`；加一段 `base_path` 再重启即可。
+14. **动作迁移只有一个 guide 槽在跑**。只有显式 `guide_mode=concat`（合计 ≤12 s）才会把多段拼成一条接第 1 个 `ref_video_0`；默认多条直接报错；`guide_link` 会把 2/3 槽摘掉。判断有没有动作参考，看第 1 槽的 `VHS_LoadVideo.video`，不要看 `video_refs` 的长度。
+15. **参考视频超过 12 秒直接拒绝**。12 s@24 fps = 288 帧落不到 5+17k 网格，实际封顶 277 帧；Runner 不做自动截断（被截掉的动作不会生效，用户却以为迁移成功），预检和 `prepare_guide` 都会报错要求先剪。
+16. **`chain_input` 与 `video_input` 互斥**：续接段用 `chain_input`（末帧给 AddGuide），动作迁移段用 `video_input`（整段视频给 VHS）；两者都写会让同一段既续接又迁移，语义冲突。
+17. **工程里的 `run_all.py` 是副本**：与仓库源不一致时启动会打 WARN（源路径可用 `H3_RUNNER_SOURCE` 覆盖）。旧副本会让预检规则、能力口径全是旧的——本轮就出现过「旧副本把两条参考悄悄拼成一条、测试误判通过」。改完 Runner 必须重新同步各工程副本。
+18. **矩阵工具带反例才算过**：`tools/engine_smoke_matrix.py --run` 除主矩阵外还跑 N1（多条参考默认被拦）、N2（参考 >12 s 被拦）；反例的判定是「非 0 退出 + 命中预期报错」，主矩阵全绿不代表规则还在。
 
 ## 7. 双引擎能力对齐表（判断「是否对齐」用这张表）
 
@@ -105,7 +110,7 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 | 动作/舞蹈引导视频 | 3 槽（`VHS_LoadVideo` → `ref_videos`，Runner 自动接/摘链） | 4 槽（0.4.36+ 单请求多条） | 语义对齐，数量不同 |
 | 引导视频加载参数 | 节点参数（`force_rate` / `custom_*` / `frame_load_cap` / `skip_first_frames` / `select_every_nth`），`video_input_slots` 可代写 | Runner `prepare_guide` 预归一 | 对齐（同帧数/画布/帧率） |
 | 续接 | `MiniMaxH3AddGuide`（VHS 末帧 → AddGuide） | 上一段末帧当最后一张 `<Picture N>` | 语义对齐，2026-12 实测通过 |
-| 音频 | `ref_audios` 3 槽 + `ref_video_audios` 3 槽（需接线） | 1 个独立音频槽 + `forced/generate/none` | 部分对齐：CF 槽更多但要接线，Tela 模式词更明确 |
+| 音频 | `LoadAudio` → `ref_audios.ref_audio_0`；guide 音轨 → `ref_video_audios.ref_video_audio_0`（Runner 按本段有无音频动态接/摘） | 1 个独立音频槽 + `forced/generate/none` | 对齐（2026-12 实测独立音频与 guide 音轨都出片带 aac） |
 | 画幅 / 清晰度 / FPS / 时长 | 节点参数决定；24 fps；17k+5；≤15 s | 模板参数；同样的网格与 24 fps | 对齐 |
 | 种子 | 有 | 有 | 对齐 |
 | LoRA | 任意串联节点链 | 模板里 1 个分支 | **不对齐，CF 强** |
