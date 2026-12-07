@@ -154,6 +154,14 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
             report.error("E_SCHEMA_REQUIRED", f"{loc}.audience_state.attention_target",
                          "audience_state must declare where attention should be")
 
+        # 画面美术是提示词层的唯一基调来源：缺项的 scene 会让每一镜各自发明打光
+        art = scene.get("art_direction") or {}
+        for channel in ("lighting", "color", "depth", "texture", "mood"):
+            if not str(art.get(channel) or "").strip():
+                report.error("E_ART_MISSING", f"{loc}.art_direction.{channel}",
+                             f"scene {sid} must declare art channel {channel!r} "
+                             "(lighting/color/depth/texture/mood) before any prompt is written")
+
         scene_beats = set()
         for k, beat in enumerate(scene.get("beats", [])):
             bloc = f"{loc}.beats[{k}]"
@@ -227,6 +235,16 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
             if not job.get("acceptance"):
                 report.error("E_SCHEMA_REQUIRED", f"{jloc}.acceptance",
                              f"job {jid} needs verifiable acceptance criteria")
+
+            # 交接不能是空壳：四个语义键全空等于没有交接，提示词只能自己编开头结尾
+            for key in ("handoff_in", "handoff_out"):
+                h = job.get(key) or {}
+                if not any(h.get(f) for f in ("characters", "props", "camera", "world")):
+                    report.error("E_HANDOFF_EMPTY_SHELL", f"{jloc}.{key}",
+                                 f"job {jid} {key} carries no state; fill characters/props/camera/world")
+                if not str(h.get("prompt_anchor") or "").strip():
+                    report.error("E_HANDOFF_ANCHOR", f"{jloc}.{key}.prompt_anchor",
+                                 f"job {jid} {key} needs an English prompt_anchor the body repeats verbatim")
 
             dur = job.get("duration_seconds", 0)
             rng = job.get("scene_time_range")
@@ -336,6 +354,12 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
                 report.error("E_HANDOFF_MISSING", f"{b.get('job_id')}.handoff_in",
                              f"job {b.get('job_id')} receives from {a.get('job_id')} with an empty handoff_in")
                 continue
+            ao = str(out.get("prompt_anchor") or "").strip()
+            ai = str(inn.get("prompt_anchor") or "").strip()
+            if ao and ai and ao != ai:
+                report.error("E_HANDOFF_ANCHOR_MISMATCH", f"{b.get('job_id')}.handoff_in.prompt_anchor",
+                             f"{a.get('job_id')}.handoff_out.prompt_anchor {ao!r} != {b.get('job_id')} "
+                             f"handoff_in.prompt_anchor {ai!r}; the cut must repeat one state")
             out_chars = {c.get("character_id"): c for c in out.get("characters", [])}
             in_chars = {c.get("character_id"): c for c in inn.get("characters", [])}
             if out_chars.keys() != in_chars.keys():

@@ -207,6 +207,8 @@ Compile the plan's approved performance actions and technique decisions into vis
 
 One Job at a time, check against the director plan's `lines[]` and hand-off state. Any failed check means rework the prompt; do not ship on a generic pass.
 
+**Machine gate:** the file-decidable items below are implemented — `python tools/audit_drama_prompts.py --root <任务目录>` (report with `--report task/reviews/prompt-art-audit.md`), and the same checks run inside `run_all.py` before every `--check` or render, which **stops the run** on any error. A prompt that invents a line, drops a handoff anchor, or has no visible evidence for a scene's art channels never reaches the GPU.
+
 1. **Speaker ownership**: every spoken line in the body maps to a `lines[]` entry with the same speaker, language and verbatim text; no invented words, no trimmed lines.
 2. **Visible speaker**: a speaking role's face is readable when the line is spoken (`face_visible: true`); an off-screen speaker is tagged `off-screen` and gets no `<Subject N>` unless an asset defines them.
 3. **Listener does not steal the lip-sync**: the listener's reactions (gaze, breath, small gesture) are written as reaction beats, never over the speaker's mouth; keep the speaker's mouth authoritative during the line.

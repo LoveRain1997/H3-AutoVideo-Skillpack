@@ -942,6 +942,13 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
         cmds.append(("validate_drama_director_plan.py check %s" % plan.name,
                      [sys.executable, str(tools / "validate_drama_director_plan.py"), "check",
                       str(plan), "--root", str(root)]))
+        # §9.1 的机检部分：台词逐字、交接复述、美术通道落地、无风格空话。
+        # 这一层以前只有人眼清单，导致"编台词""空壳交接"能一路过构建。
+        audit_tool = tools / "audit_drama_prompts.py"
+        if audit_tool.is_file():
+            cmds.append(("audit_drama_prompts.py --root %s --warn-only" % root.name,
+                         [sys.executable, str(audit_tool), "--root", str(root),
+                          "--plan", str(plan), "--warn-only"]))
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
     for title, cmd in cmds:
         print(f"  运行 {title}")
