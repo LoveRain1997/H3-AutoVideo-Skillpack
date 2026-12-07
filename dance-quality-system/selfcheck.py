@@ -79,6 +79,10 @@ def main() -> int:
         checks.append(run("dance-quality-system tests",
                           [sys.executable, "-X", "utf8", "-B", "-m", "pytest",
                            str(ROOT / "tests"), "-q"]))
+        # 审核流程的输入输出名字是契约：名字一改，这里先红。
+        checks.append(run("review io contract (fixed input/output names)",
+                          [sys.executable, "-X", "utf8", "-B", "-m", "pytest",
+                           str(SKILLPACK / "tests" / "test_review_io_contract.py"), "-q"]))
     ok = all(checks)
     print("SKILL SELFCHECK PASS" if ok else "SKILL SELFCHECK FAIL")
     return 0 if ok else 1

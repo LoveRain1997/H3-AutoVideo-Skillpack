@@ -1,16 +1,23 @@
 # -*- coding: utf-8 -*-
-"""艺术审核的输入输出契约：路径固定，不准随项目漂移。
+"""艺术审核的输入输出契约（重做版）。
 
-审核流程只有一份输入清单、一份输出文件；名字写死在这里，测试和文档都从这里取。
-项目里出现新名字（例如又冒出一个 `g6-review.json`）就是违约，`tests/test_review_io_contract.py` 会拦。
+一个文件一个职责；一类事实只有一个文件说了算；四条业务共用同一个回执名。
+名字写死在这里，测试、文档、干跑脚本都从这里取；要改名，先改这里与测试。
 """
 
-# 四条业务共用同一个审核产物名与同一个投喂清单名。
-REVIEW_PROMPT = "review-prompt.md"          # 项目根：投喂包（固定的题 + 附件清单 + 回执要求）
-REVIEW_OUTPUT = "task/art-review.md"        # 审核回执：五问答案 + 一张待改清单
-REVIEW_UPGRADE = "task/art-review-upgrade.json"  # 经验升级：改动建议清单
+# ---- 三种角色，三件事分开 -------------------------------------------------
+ROLES = {
+    "director": "写：编舞、分镜、提示词；按清单改。不给自己的作品下结论。",
+    "reviewer": "判：一次看完全片，给判断与待改清单。不改提示词、不查字段、不算分。",
+    "script": "验：结构、引用、时间、来源、切点。不说好不好看。",
+}
 
-# 每条业务的输入清单。左列是角色，右列是固定相对路径。
+# ---- 四条业务共用的固定名字 ---------------------------------------------
+REVIEW_PROMPT = "review-prompt.md"                 # 项目根：投喂清单
+REVIEW_OUTPUT = "task/art-review.md"               # 审核回执（四业务同名）
+REVIEW_UPGRADE = "task/art-review-upgrade.json"    # 经验升级：改动建议
+
+# ---- 每条业务的固定输入 --------------------------------------------------
 ROUTE_INPUTS = {
     "dance": {
         "prompts": "prompts/seg{index:02d}.md",
@@ -19,25 +26,70 @@ ROUTE_INPUTS = {
         "cuts": "audio/segments/cuts_manifest.json",
         "composition": "task/dance-composition.json",
         "storyboard": "task/storyboard.json",
+        "plan": "task/segment-plan.json",
+        "trace": "task/knowledge_trace.json",
+        "decisions": "task/creative_decisions.json",
         "reference_map": "task/reference-map.json",
     },
     "drama": {
         "plan": "task/drama/drama-plan.json",
-        "shots": "task/drama/storyboard.json",
+        "storyboard": "task/drama/storyboard.json",
         "script": "task/drama/script.md",
+        "reference_registry": "task/common/reference-registry.json",
     },
     "motion_transfer": {
         "prompts": "prompts/seg{index:02d}.md",
         "reference_video": "refs/reference.mp4",
         "mechanism": "task/mechanism.json",
+        "plan": "task/segment-plan.json",
     },
     "galgame": {
-        "branch_script": "task/galgame/branches.json",
+        "branches": "task/galgame/branches.json",
         "visual_notes": "task/galgame/visual-notes.md",
+        "assets": "task/galgame/assets.json",
     },
 }
 
-# 审核里不允许出现的旧产物名。发现即违约：它们属于已退出的打分架构。
+# ---- 每条业务只有一份事实权威；其余文件从它派生 --------------------------
+FACT_SOURCES = {
+    "dance": "music_facts",
+    "drama": "plan",
+    "motion_transfer": "mechanism",
+    "galgame": "branches",
+}
+
+# ---- 每条业务固定的题（题不随项目变，项目只换附件） ----------------------
+REVIEW_QUESTIONS = {
+    "dance": [
+        "动作成立吗——重心、支撑、呼吸、惯性讲得通吗",
+        "与音乐同拍吗——峰值、停顿、收放落在拍点与乐句上吗",
+        "镜头服务动作吗——机位随身体走吗，方向感、距离感读得懂吗",
+        "画面分层吗——前景、人物、背景站得住吗，光有来处吗",
+        "有记忆点吗——每段至少一个能记住的瞬间吗",
+    ],
+    "drama": [
+        "意图读得出来吗——观众要知道的那件事，画面给了吗",
+        "关系与权力写出来了吗——站位、视线、距离说清谁强谁弱吗",
+        "节奏对吗——每个 beat 都有可见落点吗",
+        "表演可信吗——反应先于台词吗，沉默里有内容吗",
+        "美术一致吗——光、色、质地在一片里不漂吗",
+    ],
+    "motion_transfer": [
+        "机制保真吗——受力、支点、发力顺序来自参考吗",
+        "身份稳吗——脸、发型、体型在运动里漂吗",
+        "时空一致吗——速度、惯性、接触点对得上吗",
+        "改编可见吗——改动有据、说得清吗",
+        "不是描摹吗——是新身体做出这件事吗",
+    ],
+    "galgame": [
+        "分支有意义吗——不同选择通向不同处境吗",
+        "角色声音一致吗——跨分支是同一个人吗",
+        "节奏可读吗——文本量、停顿服务于阅读吗",
+        "图文分工吗——画面给在场的、文字给不在此处的吗",
+    ],
+}
+
+# ---- 已退出的产物：文档里出现即违约 -------------------------------------
 BANNED_ARTIFACTS = (
     "g6-review.json",
     "g6-review-v2.json",
@@ -47,14 +99,6 @@ BANNED_ARTIFACTS = (
     "g6-skill-upgrade.json",
 )
 
-# 审核者允许读的“事实单源”。同一类事实只许有一个文件，其余为派生。
-FACT_SOURCES = {
-    "dance": ("music_facts",),
-    "drama": ("plan",),
-    "motion_transfer": ("mechanism",),
-    "galgame": ("branch_script",),
-}
-
 
 def required_inputs(route: str) -> dict[str, str]:
     """返回该业务的固定输入表；未知业务直接报错，不许静默兜底。"""
@@ -63,7 +107,14 @@ def required_inputs(route: str) -> dict[str, str]:
     return dict(ROUTE_INPUTS[route])
 
 
-def single_fact_source(route: str) -> tuple[str, ...]:
+def fact_source(route: str) -> str:
+    """返回该业务的唯一事实权威：文件路径。"""
     if route not in FACT_SOURCES:
         raise KeyError(f"未知业务路线：{route}")
-    return FACT_SOURCES[route]
+    return ROUTE_INPUTS[route][FACT_SOURCES[route]]
+
+
+def questions(route: str) -> list[str]:
+    if route not in REVIEW_QUESTIONS:
+        raise KeyError(f"未知业务路线：{route}")
+    return list(REVIEW_QUESTIONS[route])

@@ -1,30 +1,29 @@
 # -*- coding: utf-8 -*-
-"""艺术审核的输入输出名字必须固定，之后任何改名都要先过这组测试。"""
+"""审核流程的输入输出名字必须固定；改名先改这组测试。"""
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-import sys
-
 sys.path.insert(0, str(ROOT / "dance-quality-system"))
 
 import review_io_contract as io  # noqa: E402
 
 
 class TestFixedNames(unittest.TestCase):
-    def test_review_output_name_is_fixed(self):
+    def test_three_shared_names_are_locked(self):
+        self.assertEqual(io.REVIEW_PROMPT, "review-prompt.md")
         self.assertEqual(io.REVIEW_OUTPUT, "task/art-review.md")
         self.assertEqual(io.REVIEW_UPGRADE, "task/art-review-upgrade.json")
-        self.assertEqual(io.REVIEW_PROMPT, "review-prompt.md")
 
-    def test_every_route_has_the_same_review_output(self):
-        # 四条业务不许各写各的产物名，否则测试无法锁。
+    def test_every_route_has_same_output_inputs_and_questions(self):
+        # 四条业务不许各写各的回执名，否则没法锁、也没法互相对照。
         for route in io.ROUTE_INPUTS:
             self.assertEqual(io.REVIEW_OUTPUT, "task/art-review.md", route)
             self.assertTrue(io.required_inputs(route), route)
+            self.assertTrue(io.questions(route), route)
 
-    def test_dance_input_table_is_locked(self):
-        # 名字一旦定下就是契约；要改先改这里，并同步改文档与项目。
+    def test_dance_inputs_are_exact(self):
         self.assertEqual(
             io.required_inputs("dance"),
             {
@@ -34,27 +33,43 @@ class TestFixedNames(unittest.TestCase):
                 "cuts": "audio/segments/cuts_manifest.json",
                 "composition": "task/dance-composition.json",
                 "storyboard": "task/storyboard.json",
+                "plan": "task/segment-plan.json",
+                "trace": "task/knowledge_trace.json",
+                "decisions": "task/creative_decisions.json",
                 "reference_map": "task/reference-map.json",
             },
         )
 
-    def test_each_route_has_exactly_one_fact_source(self):
-        for route in io.ROUTE_INPUTS:
-            sources = io.single_fact_source(route)
-            self.assertEqual(len(sources), 1, route)
-            self.assertIn(sources[0], io.required_inputs(route), route)
+    def test_each_route_has_one_fact_source_inside_its_inputs(self):
+        for route, table in io.ROUTE_INPUTS.items():
+            path = io.fact_source(route)
+            self.assertIn(path, table.values(), route)
+            # 事实单源只能出现一次，出现两份就说明有人开了第二个权威。
+            self.assertEqual(list(table.values()).count(path), 1, route)
 
-    def test_no_dynamic_placeholders_outside_prompt_pattern(self):
+    def test_no_dynamic_placeholder_except_prompt_index(self):
         for route, table in io.ROUTE_INPUTS.items():
             for role, path in table.items():
                 if role == "prompts":
-                    self.assertIn("{index:02d}", path)
+                    self.assertIn("{index:02d}", path, route)
                 else:
                     self.assertNotIn("{", path, f"{route}/{role}")
 
-    def test_unknown_route_is_rejected_not_defaulted(self):
-        with self.assertRaises(KeyError):
-            io.required_inputs("podcast")
+    def test_question_counts_are_fixed(self):
+        self.assertEqual(len(io.questions("dance")), 5)
+        self.assertEqual(len(io.questions("drama")), 5)
+        self.assertEqual(len(io.questions("motion_transfer")), 5)
+        self.assertEqual(len(io.questions("galgame")), 4)
+
+    def test_unknown_route_is_rejected(self):
+        for route in ("podcast", ""):
+            with self.assertRaises(KeyError):
+                io.required_inputs(route)
+            with self.assertRaises(KeyError):
+                io.questions(route)
+
+    def test_roles_are_three_and_separated(self):
+        self.assertEqual(set(io.ROLES), {"director", "reviewer", "script"})
 
 
 class TestNoRetiredArtifactsInDocs(unittest.TestCase):
