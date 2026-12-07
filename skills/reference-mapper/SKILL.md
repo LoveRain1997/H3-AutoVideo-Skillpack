@@ -145,7 +145,9 @@ description: Assign an explicit authority scope to every user-supplied reference
 
 ### 5.5 提示词组织（交给 h3-multimodal-prompt 落地）
 
-把多人锚定集中写在 `subject_definitions`，再用 `integrated_multimodal_description` 把身份与场景绑定：
+先看模式：**Ref2VA 用六段字段族**（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`，见 h3-multimodal-prompt §2/§4）；`integrated_multimodal_description` 只属于 T2VA/I2VA/FL2VA/L2VA，**不要在 Ref2VA 里用它**，两种字段族不能混。
+
+Ref2VA 的多人锚定写法：`subject_definitions` 里写死 `<Picture N> → <Subject M>`，`retention_analysis` 逐图给关系词（`fully_preserved` 等），身份与场景的绑定落到 `detailed_description`。下面这段只适用于非 Ref2VA 模式：
 
 ```text
 subject_definitions:

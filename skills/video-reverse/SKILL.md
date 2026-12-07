@@ -167,18 +167,26 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 ## 6. H3 提示词结构（官方字段）
 
-动作迁移（换角色/多人）用：
+动作迁移（换角色/多人）属于 **Ref2VA**，字段族必须用六段（h3-multimodal-prompt §2），`integrated_multimodal_description` 只用于 T2VA/I2VA/FL2VA/L2VA，在 Ref2VA 里属违规字段：
 ```text
 subject_definitions:
 <Subject 1>: [从 <Picture 1> 来的精确身份与外观]
-<Subject 2>: [...]
-integrated_multimodal_description:
+<Subject 2>: [从 <Picture 2> 来的精确身份与外观；单人任务删掉本行]
+summary: [这段迁移要完成什么，一句话]
+retention_analysis:
+<Picture 1> — fully_preserved: [身份/服装/脸]
+<Video 1> — transferred: [只取动作、时间与镜头行为，不继承原人外观与背景]
+<Audio 1> — fully_copy / partially_copy: [音频关系]
+detailed_description:
+[Shot 1]
 REFERENCE AUTHORITY: [每个 Picture/Video/Audio 控什么]
 CHARACTER MAPPING: [左右/姓名映射，身份永不交换]
 APPEARANCE AND ENVIRONMENT LOCK: [从图锁什么、不从视频继承什么]
 CHOREOGRAPHY — SOURCE TIMING [START–END]: [带时间戳、分 performer 的动作链+mechanics+duet 关系]
 CAMERA: [只写源支持的]
 SEGMENT ENDING / TRANSITION: [具体结束状态与 handoff]
+overall_soundscape: [...]
+non_diegetic_music: [...]
 ```
 - 中文分析 + 英文 H3；每段完整可独立粘贴；原生标签 `<Picture 1>` `<Video 1>` `<Audio 1>` `<Subject 1>`（带空格尖括号）。
 - 时间码严格递增（Ref2VA 两位小数）；**多段生成时每段从 00:00 重新计时**。
