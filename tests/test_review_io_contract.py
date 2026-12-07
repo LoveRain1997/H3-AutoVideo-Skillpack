@@ -23,37 +23,37 @@ class TestFixedNames(unittest.TestCase):
             self.assertTrue(io.required_inputs(route), route)
             self.assertTrue(io.questions(route), route)
 
+    def test_prompt_is_the_only_input(self):
+        # 审核只收提示词；编排、分镜、段计划、参考图、歌词、音频分析、JSON 一律不进包。
+        for route, table in io.ROUTE_INPUTS.items():
+            self.assertEqual(list(table.keys()), ["prompts"], route)
+            self.assertEqual(len(table), 1, route)
+
     def test_dance_inputs_are_exact(self):
         self.assertEqual(
             io.required_inputs("dance"),
-            {
-                "prompts": "prompts/seg{index:02d}.md",
-                "prompt_index": "prompts/all_prompts.md",
-                "music_facts": "docs/audio_analysis.json",
-                "cuts": "audio/segments/cuts_manifest.json",
-                "composition": "task/dance-composition.json",
-                "storyboard": "task/storyboard.json",
-                "plan": "task/segment-plan.json",
-                "trace": "task/knowledge_trace.json",
-                "decisions": "task/creative_decisions.json",
-                "reference_map": "task/reference-map.json",
-            },
+            {"prompts": "prompts/seg{index:02d}.md"},
         )
 
-    def test_each_route_has_one_fact_source_inside_its_inputs(self):
+    def test_prompt_paths_all_live_under_prompts_dir(self):
         for route, table in io.ROUTE_INPUTS.items():
-            path = io.fact_source(route)
-            self.assertIn(path, table.values(), route)
-            # 事实单源只能出现一次，出现两份就说明有人开了第二个权威。
-            self.assertEqual(list(table.values()).count(path), 1, route)
+            self.assertTrue(table["prompts"].startswith("prompts/"), route)
+            self.assertIn("{index:02d}", table["prompts"], route)
 
-    def test_no_dynamic_placeholder_except_prompt_index(self):
-        for route, table in io.ROUTE_INPUTS.items():
-            for role, path in table.items():
-                if role == "prompts":
-                    self.assertIn("{index:02d}", path, route)
-                else:
-                    self.assertNotIn("{", path, f"{route}/{role}")
+    def test_director_stand_is_one_fixed_file_per_route(self):
+        doc = ROOT / "core" / "quality" / io.DIRECTOR_STAND
+        self.assertTrue(doc.exists(), io.DIRECTOR_STAND)
+        text = doc.read_text(encoding="utf-8")
+        for route in io.ROUTE_INPUTS:
+            title = io.director_stand(route)
+            self.assertIn(title, text, f"{io.DIRECTOR_STAND} 缺 {title}")
+            # 每台一个 ```text 块，审核照原文贴：块里必须带判断问题与边界。
+            body = text[text.index(title):]
+            opened = body.index("```text")
+            closed = body.index("```", opened + 1)
+            block = body[opened:closed]
+            self.assertGreater(len(io.questions(route)), 0, route)
+            self.assertIn("不要做", block, f"{title} 缺“不要做”边界")
 
     def test_question_counts_are_fixed(self):
         self.assertEqual(len(io.questions("dance")), 5)
@@ -67,6 +67,8 @@ class TestFixedNames(unittest.TestCase):
                 io.required_inputs(route)
             with self.assertRaises(KeyError):
                 io.questions(route)
+            with self.assertRaises(KeyError):
+                io.director_stand(route)
 
     def test_roles_are_three_and_separated(self):
         self.assertEqual(set(io.ROLES), {"director", "reviewer", "script"})
@@ -77,7 +79,7 @@ class TestNoRetiredArtifactsInDocs(unittest.TestCase):
         "AGENT_START_HERE.md",
         "core/quality/review-prompt.md",
         "core/quality/review-protocol.md",
-        "core/quality/art-requirements.md",
+        "core/quality/director-stand.md",
         "skills/dance-director/SKILL.md",
         "dance-quality-system/README.md",
     ]

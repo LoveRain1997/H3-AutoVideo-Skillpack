@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""把导演台、提示词、回执拼成一份可以直接发给审核 AI 的投喂包。
+
+只发两样：本业务的导演台（core/quality/director-stand.md 原文）+ 提示词清单
+（review_io_contract.ROUTE_INPUTS）。编排、分镜、段计划、参考图、歌词、音频分析、
+任何 JSON 都不进包。回执名只从 review_io_contract.REVIEW_OUTPUT 取。
+
+    python build_review_request.py --route dance --project "D:\\...\\2026-12-silver-fairy-moonlit-dance-mv"
+    python build_review_request.py --route dance --project "..." --write
+
+--write 落盘到项目的 task/review-request.md（固定名字），stdout 也打印同一份原文。
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+sys.path.insert(0, str(HERE))
+
+import review_io_contract as contract  # noqa: E402
+
+STAND_DOC = REPO / "core" / "quality" / contract.DIRECTOR_STAND
+REQUEST_OUTPUT = contract.REVIEW_REQUEST
+
+
+def director_stand_block(route: str) -> str:
+    """该业务那一台导演台，原文照抄（```text 之间的内容）。"""
+    title = contract.director_stand(route)
+    text = STAND_DOC.read_text(encoding="utf-8")
+    if title not in text:
+        raise KeyError(f"{contract.DIRECTOR_STAND} 里没有 {title}")
+    body = text[text.index(title):]
+    opened = body.index("```text") + len("```text")
+    closed = body.index("```", opened)
+    return body[opened:closed].strip("\r\n")
+
+
+def attachments(project: Path, route: str) -> list[tuple[str, Path, bool]]:
+    rows: list[tuple[str, Path, bool]] = []
+    for label, pattern in contract.required_inputs(route).items():
+        found = sorted(project.glob(pattern.replace("{index:02d}", "*")))
+        if found:
+            rows.extend((label, path, path.exists()) for path in found)
+        else:
+            rows.append((label, project / pattern, False))
+    return rows
+
+
+def round_number(project: Path) -> int:
+    report = project / contract.REVIEW_OUTPUT
+    if not report.exists():
+        return 1
+    first = report.read_text(encoding="utf-8").splitlines()[:1]
+    hit = re.search(r"第\s*(\d+)\s*轮", first[0]) if first else None
+    return int(hit.group(1)) + 1 if hit else 2
+
+
+def compose(project: Path, route: str) -> str:
+    out = project / contract.REVIEW_OUTPUT
+    lines = [
+        f"# 艺术审核投喂包 · {route} · 第 {round_number(project)} 轮",
+        "",
+        "## 一、本业务的导演台（原文，不改）",
+        "",
+        director_stand_block(route),
+        "",
+        "## 二、要审的提示词（只有这一样附件，缺的会写“缺”）",
+        "",
+        f"项目根：{project}",
+        "",
+    ]
+    for label, path, exists in attachments(project, route):
+        lines.append(f"- [{'有' if exists else '缺'}] {label}：{path}")
+    lines += [
+        "",
+        "除上面的提示词，不给任何其他文件：编排、分镜、段计划、参考图、歌词、音频分析、JSON 都不在包里。",
+        "事实（引用、时间、拍点数值、结构）由门禁脚本验，审核不复核、不重测、不重数。",
+        "",
+        "## 三、回执（固定名字，只写这一个文件）",
+        "",
+        f"{out}",
+        "",
+        "首行写“第几轮 / 被审的是哪一版提示词”；主体按导演台那几问各写一段大白话，点到具体段号；",
+        "结尾一张清单「第X段 ／ 引用原句 ／ 哪里不对 ／ 改成什么方向」，一次列完；末句一句判断。",
+        "不评分、不编号、不写字段、不改提示词、不查字段与哈希。",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="导演台 + 提示词 + 固定回执，拼成一份投喂包")
+    parser.add_argument("--route", required=True, choices=sorted(contract.ROUTE_INPUTS))
+    parser.add_argument("--project", required=True, type=Path)
+    parser.add_argument("--write", action="store_true", help=f"另存为项目的 {REQUEST_OUTPUT}")
+    args = parser.parse_args()
+
+    project = args.project.resolve()
+    if not project.is_dir():
+        print(f"missing project: {project}")
+        return 2
+    text = compose(project, args.route)
+    missing = [line for line in text.splitlines() if line.startswith("- [缺]")]
+    if args.write:
+        target = project / REQUEST_OUTPUT
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    print(text)
+    print(f"（提示词 {len(attachments(project, args.route))} 项，缺 {len(missing)} 项）", file=sys.stderr)
+    return 0 if not missing else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
