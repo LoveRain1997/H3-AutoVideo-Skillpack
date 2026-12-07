@@ -8,7 +8,7 @@
 
 | 问题 | 表现 | 本体系的回答 |
 |---|---|---|
-| **编号不可追溯** | 提示词里写「用 A13」，没人能确认 A13 是什么、是否真在库里，还是编出来的 | 六个目录，每个编号都带原文锚点与逐字引句；`check_composition.py catalogs` 对着动链库逐行核对 |
+| **编号不可追溯** | 提示词里写「用 A13」，没人能确认 A13 是什么、是否真在库里，还是编出来的 | 七个目录文件，每个编号都登记原文锚点与逐字引句（机器专用的 `catalogs/provenance.json`）；`check_composition.py catalogs` 对着动链库逐行核对 |
 | **只写编号不算编排** | 「Use motion chain A13」交差，模型不知道人是怎么动起来的 | 每个动作必须按库 0 章规则 6 的**十要素**完整展开，缺一项即不合规 |
 | **AI 给自己打分** | 同一个会话编舞又评分，分数必然偏高 | 合规由确定性检查器判，分由独立评审打；评审与编舞者不得是同一个 |
 
@@ -16,7 +16,8 @@
 
 | 层 | 目录 | 条数 | 内容 | 编号类型 |
 |---|---|---|---|---|
-| 01 MOTION | `catalogs/motion-catalog.md` | 436 | A 宅舞 / B 抖舞 / C 古风 / D 多人（A1–D22）+ K 章反推扩展链（K1–K324；数量由 `build_catalogs.py` 从源库动态解析） | 全部**原编号** |
+| 01 MOTION | `catalogs/motion-catalog.md` | 112 | A 宅舞 / B 抖舞 / C 古风 / D 多人（A1–D22）基础动作链；数量由 `build_catalogs.py` 从源库动态解析 | 全部**原编号** |
+| 01K MOTION（K 章） | `catalogs/motion-catalog.k.md` | 324 | K 章反推扩展链（K1–K324），按 K000–K099 / K100–K199 / K200–K299 / K300–K399 分节；数量同样动态解析 | 全部**原编号** |
 | 02 HERO | `catalogs/hero-catalog.md` | 31 | G0–G5、HERO-01…08（原编号）；各舞种 Hero 清单、Hero Lock 写法、Hero 候选链（别名） | 原编号 + 别名 |
 | 03 CAMERA | `catalogs/camera-catalog.md` | 73 | I.0–I.25 视角物理定义、E1–E10 运镜章（原编号）；E 章逐条纪律与动作→运镜映射 `CAM-Ex-nn`（别名） | 原编号 + 别名 |
 | 04 SHOT | `catalogs/shot-catalog.md` | 19 | 景别与构图（库里没有独立景别编号，全部是别名，每条指向支撑它的原文） | 别名 |
@@ -24,6 +25,10 @@
 | 06 ROUTINE | `catalogs/routine-catalog.md` | 96 | 拼舞模板七步、同曲异构纪律五条（别名）；J0–J10、L1–L3、整片档案 D016–D072（原编号）；13 支成品范本（别名） | 原编号 + 别名 |
 
 合计 678 个编号（原编号 556、索引别名 122）。全部由 `build_catalogs.py` 从 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 生成，不手改。
+
+**目录文件只放「给人看」的四列**（编号 / 类型 / 名称 / 要点）并按族分节；原文锚点与逐字引句放在同目录的机器专用 `provenance.json`，由校验器逐条比对。检索目录不必把引句整段读进上下文，校验强度不变。
+
+**K 章单独成文件**：K 章反推扩展链有 324 条，混在主目录里会让每次检索都把两倍文本读进上下文。逻辑上 K 章仍属动作链库（`LOGICAL_CATALOG` 映射），所以 `find --catalog motion`、错误信息与既有断言都照旧按「动作链库」处理。
 
 ## 3. 编号规则
 
@@ -107,9 +112,9 @@ python -I -X utf8 -B -m unittest discover -s dance-quality-system/tests
 ```
 dance-quality-system/
 ├── README.md
-├── build_catalogs.py          # 从动链库生成六个目录；--check 防漂移
+├── build_catalogs.py          # 从动链库生成七个目录文件 + provenance.json；--check 防漂移
 ├── check_composition.py       # catalogs / find / check 三个命令
-├── catalogs/                  # 生成物，不要手改
+├── catalogs/                  # 生成物（7 个 .md + provenance.json），不要手改
 ├── schemas/                   # dance-composition / storyboard / dance-score
 ├── evaluation/                # 合规门禁、评分规则、丰富度、艺术度
 ├── templates/                 # 三份骨架
