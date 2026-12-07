@@ -1,6 +1,6 @@
 # 艺术审核流程干跑（四条业务）
 
-生成时间：2026-12-08 05:50
+生成时间：2026-12-08 05:51
 
 只核对“该给的在不在、名字对不对、事实是不是只有一份”。不评作品、不出分数、不写假评语。
 
@@ -39,7 +39,7 @@
 
 ## 短剧（drama）
 
-项目根：`C:\Users\Administrator\AppData\Local\Temp\review-flow-3uxqgnjg\drama`（临时占位，只验证名字与结构，不代表真实作品）
+项目根：`C:\Users\Administrator\AppData\Local\Temp\review-flow-xl_hdmf9\drama`（临时占位，只验证名字与结构，不代表真实作品）
 
 **投喂包·附件**
 
@@ -66,7 +66,7 @@
 
 ## 动作迁移（motion_transfer）
 
-项目根：`C:\Users\Administrator\AppData\Local\Temp\review-flow-3uxqgnjg\motion_transfer`（临时占位，只验证名字与结构，不代表真实作品）
+项目根：`C:\Users\Administrator\AppData\Local\Temp\review-flow-xl_hdmf9\motion_transfer`（临时占位，只验证名字与结构，不代表真实作品）
 
 **投喂包·附件**
 
@@ -93,7 +93,7 @@
 
 ## 视觉小说（galgame）
 
-项目根：`C:\Users\Administrator\AppData\Local\Temp\review-flow-3uxqgnjg\galgame`（临时占位，只验证名字与结构，不代表真实作品）
+项目根：`C:\Users\Administrator\AppData\Local\Temp\review-flow-xl_hdmf9\galgame`（临时占位，只验证名字与结构，不代表真实作品）
 
 **投喂包·附件**
 
