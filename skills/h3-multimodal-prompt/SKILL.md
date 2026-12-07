@@ -8,22 +8,43 @@ description: Compile an approved dance or drama plan (camera/reference/audio, or
 ## Goal
 Compile the approved dance, camera, reference and audio plan — or, for `mode=drama`, one Job of the approved director plan — into a complete H3 prompt using the correct official video-generation mode.
 
+## Design model — six layers, one document
+
+An H3 prompt is a design document a model has to read, not a form to fill in. It answers six questions in a fixed order, and each answer has one authority source:
+
+| Layer | Question | Where it lands | Authority |
+|---|---|---|---|
+| Identity | who is on screen | `subject_definitions` / integrated description | anchors: registry slots, `<Picture N>` assigned that role |
+| World | where this happens | reference-authority line + description | Picture 1's world, the scene's art direction |
+| Clock | when each thing happens | local cut timestamps, `[Shot N]` | the approved segment plan and its beats |
+| Body | what she physically does | `detailed_description` | the expanded mechanics of the chosen chains |
+| Camera | how it is seen | one trajectory carried through the Shots | the storyboard camera block, compiled verbatim |
+| Sound | what is heard | `overall_soundscape` / `non_diegetic_music` / timeline events | §7 sound field |
+
+Design order is identity → world → clock → body → camera → sound; compiling order follows the same sequence, because each later layer has to be readable inside the earlier ones. The document is written once in that order, so nothing is "filled in afterwards".
+
+Two rules hold across all six layers: identity and looks are delegated to anchors and never restated in words; camera and world relations are written as relations, never as measurements (`h3-camera-director` §1).
+
 ## 0. Pre-write gate (mandatory, before ANY `segNN.md`)
-Before writing a single H3 prompt, check:
+The prompt body is compiled from these three decisions, so all three exist before the first sentence is written:
 1. **Private layer**: was it offered in P0? If the user enabled it, were the route's entries loaded (see `PRIVATE_LAYER.md`)?
-2. **LoRA decision**: does `task/lora_decision.json` exist with `status=approved` and every enabled LoRA `user_confirmed=true` (see `LORA_DECISION.md`)? If LoRA/private rules apply and the file is missing or `pending_review`, **stop and ask the user — do NOT write prompts**. Trigger words or style rules decided after prompts are written force a full rewrite.
-3. **Consistency registry & anchors**: prompts assume reference images only through the task's consistency registry — the art bible (visual bible + character/scene/prop visual entries), the slot registry (characters/scenes/props/address table), and the image batch plan the user confirmed (batch 0 = leads + this episode's scenes; tell the user the recommended scale before generating). Every character/scene/prop in the body must resolve to a registry slot; identity and looks are delegated to anchors, never restated. If the user provides no image workflow at all, the first segment runs T2VA with the characters fully locked in words, and its last frame becomes the character reference for the rest of the episode. Contract: `skills/python-script-generator/references/reference-strategy.md`.
-Never write prompts first and fill these in later. This gate follows the execution point, not just the entry docs.
+2. **LoRA decision**: does `task/lora_decision.json` exist with `status=approved` and every enabled LoRA `user_confirmed=true` (see `LORA_DECISION.md`)? If LoRA/private rules apply and the file is missing or `pending_review`, **stop and ask the user — do NOT write prompts**. Trigger words or style rules decided after prompts exist force a full rewrite.
+3. **Consistency registry & anchors**: prompts reach reference images only through the task's consistency registry — the art bible (visual bible + character/scene/prop visual entries), the slot registry (characters/scenes/props/address table), and the image batch plan the user confirmed (batch 0 = leads + this episode's scenes; tell the user the recommended scale before generating). Every character/scene/prop in the body resolves to a registry slot; identity and looks are delegated to anchors. If the user provides no image workflow at all, the first segment runs T2VA with the characters fully locked in words, and its last frame becomes the character reference for the rest of the episode. Contract: `skills/python-script-generator/references/reference-strategy.md`.
+The gate runs at the point of execution, not only in the entry documents.
 
 ## 1. Select the mode
 
-- **T2VA**: no reference picture; generate the visual/audio timeline from text.
-- **I2VA**: one first-frame reference; begin from it and develop forward.
-- **FL2VA**: first and last frame references; describe the continuous path from first to last.
-- **L2VA**: final-frame reference; describe a plausible path that lands on the final frame.
-- **Ref2VA**: multiple/full references and reference relationships; use the six-section format.
+The mode is decided by what the references actually supply, not by preference:
 
-Do not combine partial formats into an unofficial hybrid.
+| References on hand | Mode | What the body designs |
+|---|---|---|
+| text only | T2VA | the whole visual and audio timeline from words |
+| one first frame | I2VA | the development that follows from that frame |
+| first + last frame | FL2VA | the continuous path from first to last |
+| final frame only | L2VA | a plausible path that lands on that frame |
+| multiple / full references | Ref2VA | the six-section format with a stated relationship per reference |
+
+Each prompt uses one of these formats exactly; a partial mix produces a hybrid no workflow accepts.
 
 ## 2. Required field structures
 
@@ -58,16 +79,18 @@ non_diegetic_music:
 
 ## 3. Reference-label discipline
 
-- Use exact labels with spaces and case: `<Picture 1>`, `<Video 1>`, `<Audio 1>`, `<Subject 1>`.
-- Define the role of every reference once and keep it stable through all fields.
-- `<Subject N>` represents reusable referenced content; `<Picture N>` is a concrete frame or shot-planning anchor; `<Video N>` supplies source video/reference motion or temporal structure; `<Audio N>` supplies an audio signal.
-- Do not create labels for assets that were not provided.
-- For identity/costume-only images, do not let them override environment, lighting, props, camera or starting pose unless assigned those roles.
-- For user-designated Picture 1 WHO+WHERE+world authority, preserve the full visual world as instructed. Do not turn it into identity-only.
-- **Multi-person `<Picture 1>`**: give every person in the image a separate `<Subject N>` with its own independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and never change with screen position. Lock the exact person count, state each Picture→Subject mapping explicitly, and bind identities plus their spatial relations in `subject_definitions` + `detailed_description` for Ref2VA, or in `integrated_multimodal_description` for T2VA/I2VA/FL2VA/L2VA (the two field families are mode-specific — never mix them). Never merge two people into one shared appearance sentence or use left/right as a substitute for identity.
-- **Asynchronous duet**: never collapse a two-person phrase into `Both characters dance`. Write a separate action paragraph for each `<Subject N>`; give the non-leading performer a concrete, renderable still state (folded arms, weight on one leg, head turned toward partner) instead of a bare "stays still"; state the exact second when the observing performer joins. For a non-symmetrical ending, describe each performer's final pose independently and forbid a forced symmetric freeze. See `video-reverse` §4C.
-- When Video 1 is only a motion/camera reference, describe that the target takes its visual world from Picture 1; do not retain Video 1's background or scene.
-- **A previous segment's last-frame still is a continuity reference, never a boundary frame.** It enters only through Ref2VA with `partially_preserved` retention that explicitly discards camera, framing, pose and composition; the body states the segment does not start from it and does not end on it. Never declare it through FL2VA/L2VA, and never attach it to an AddGuide segment (the guide frames already carry it). Hard cuts skip it entirely (`reference-strategy.md`).
+Labels are the vocabulary the body uses to point at material. Each one is defined once, given a role, and then kept stable across every field.
+
+- Exact labels with spaces and case: `<Picture 1>`, `<Video 1>`, `<Audio 1>`, `<Subject 1>`.
+- One role per label, written once at first mention, unchanged afterwards.
+- `<Subject N>` is reusable referenced content; `<Picture N>` is a concrete frame or shot-planning anchor; `<Video N>` supplies source motion or temporal structure; `<Audio N>` supplies an audio signal.
+- Labels exist for the assets the user actually provided; a role the user did not supply stays in words.
+- An identity/costume image carries identity and costume. Environment, lighting, props, camera and starting pose come from whichever reference was assigned those roles.
+- When the user designated Picture 1 as WHO+WHERE+world authority, it keeps the full visual world role; identity is one part of it, not its whole scope.
+- **Multi-person `<Picture 1>`**: every person in the image gets a separate `<Subject N>` with independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and stay fixed while screen position changes. State the person count, write each Picture→Subject mapping, and bind identities with their spatial relations in `subject_definitions` + `detailed_description` for Ref2VA, or in `integrated_multimodal_description` for the other modes (the two field families are mode-specific — one prompt uses one family).
+- **Asynchronous duet**: each `<Subject N>` gets its own action paragraph. The non-leading performer has a concrete, renderable still state (folded arms, weight on one leg, head turned toward the partner) rather than a bare "stays still", and the body names the exact second when the observing performer joins. A non-symmetrical ending describes each performer's final pose independently.
+- When Video 1 serves as motion/camera reference only, the body states that the target takes its visual world from Picture 1 and that the scene itself comes from Picture 1.
+- **A previous segment's last-frame still is a continuity reference, never a boundary frame.** It enters only through Ref2VA with `partially_preserved` retention that explicitly discards camera, framing, pose and composition; the body states the segment does not start from it and does not end on it. It reaches the body through Ref2VA only, never through FL2VA/L2VA, and never on an AddGuide segment (the guide frames already carry it). Hard cuts carry it not at all (`reference-strategy.md`).
 
 ## 4. Ref2VA retention relationships
 
@@ -87,12 +110,14 @@ When audio is only a timing guide, state `partially_copy` and note that it suppl
 
 ## 5. Shot and time syntax
 
+The segment has one clock. Cuts and camera moves both live on it.
+
 - `[Shot 1]` has no timestamp.
 - Later `[Shot N]` entries begin with strictly increasing local cut timestamps inside the segment duration.
-- Local timestamps use the segment's own clock; do not use global source timestamps in the segment body.
-- Put the action and its camera response on the same timeline and, where possible, in the same Shot description.
-- A cut should add new visual information; a small framing change may be better described as camera movement rather than a new Shot.
-- How a segment enters (and whether its boundary needs a camera change) is defined once in §6.1 from workflow capability and design intent; do not restate it here.
+- Local timestamps use the segment's own clock; global source timestamps stay out of the segment body.
+- The action and its camera response share one timeline and, where the design allows, one Shot description.
+- A cut earns its place by adding new visual information; a framing change inside the same setup reads better as camera movement than as a new Shot.
+- How a segment enters, and whether its boundary needs a camera change, is designed once in §6.1 and not restated per Shot.
 
 ## 6. Dance-specific prompt content
 
@@ -129,24 +154,28 @@ AddGuide runs in groups of at most **3 consecutive segments**. Its purpose is vi
 
 ### 6.2 Other dance rules
 
-- Start with reference authority and target visual mode.
-- State persistent dance engine and segment in-state.
-- Expand each selected motion chain into executable body mechanics; the chain ID stays in the composition for traceability, and the H3 body writes the expanded movement.
-- Synchronize body movement and camera trajectory on one absolute local timeline.
-- Explicitly state the main peak and recovery; do not end a window halfway through an action unless that is the intentional hand-off state.
-- End with exact outgoing physical state, except for the final segment.
-- If using `<Audio 1>` as the original audio slice, specify its actual relationship and exact segment-local scope. Do not restart the full track or loop a slice unless asked.
-- For ordinary dance, no lip-sync by default. Use `(S1)` and `<d>[Language]...` only for requested vocal performance with verified lyric timing.
-- Lyrics guide emotion and phrase structure; objects, scenery and props come from the reference authority, not from lyric nouns.
-- **Before calling a segment prompt final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (10 checks). Write library chains as concrete visible behavior; keep camera moves on the same timeline as the body; claim audio/frame alignment only where the H3 17k+5 frame grid supports it. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded instead of pretending library-level choreography.**
+Read the segment as a design, section by section:
+
+- **Authority first**: open with reference authority and the target visual mode.
+- **Engine and in-state**: state the persistent dance engine and the segment's in-state.
+- **Body before labels**: expand each selected motion chain into executable body mechanics — where the weight is, what the hands do, how the spine travels — and keep the chain ID in the composition for traceability. The body writes the expanded movement; the ID remains a trace, not a caption.
+- **One clock**: body movement and camera trajectory share one absolute local timeline, so a camera change lands on the beat that caused it.
+- **Peak and recovery**: name the segment's main peak and its recovery explicitly; a window that ends mid-action ends there because that is the intended hand-off state.
+- **Outgoing state**: close with the exact outgoing physical state, except for the final segment.
+- **Audio scope**: when `<Audio 1>` is the original audio slice, state its actual relationship and its exact segment-local scope; the track plays the slice the segment owns.
+- **Vocal performance**: ordinary dance keeps mouth and voice out of the performance; `(S1)` and `<d>[Language]...` appear only for a requested vocal performance with verified lyric timing.
+- **Lyrics as structure**: lyrics supply emotion and phrase structure; objects, scenery and props come from the reference authority.
+- **Final check**: before a segment prompt is final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (10 checks). Write library chains as concrete visible behavior; keep camera moves on the body's timeline; claim audio/frame alignment only where the H3 17k+5 frame grid supports it. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded rather than claiming library-level choreography.
 
 ## 7. Sound field separation
 
-- Action-synchronous physical sounds belong in the main timeline where needed.
-- Environmental ambience and physical sounds belong in `overall_soundscape`.
-- Audience-only score belongs in `non_diegetic_music`.
-- Sounds audible to the character (phone, speaker, TV, stage playback) are diegetic timeline events, not automatically non-diegetic music.
-- Sound comes from a user request or a grounded source; a visual action on its own does not generate a sound effect.
+Three fields, three sources:
+
+- Action-synchronous physical sound sits on the main timeline next to the action that makes it.
+- Environmental ambience and physical sound fill `overall_soundscape`.
+- Audience-only score fills `non_diegetic_music`.
+- Sound a character can hear (phone, speaker, TV, stage playback) stays on the diegetic timeline.
+- Every sound has a source: a user request, the location, or a contact that physically produces it — which is why the design writes the source, not just the sound.
 
 ## 8. Prompt language
 
