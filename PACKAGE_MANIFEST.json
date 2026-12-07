@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 61330,
-      "sha256": "26d2a091e3bdb53fd570052d3e80cfca3ff78951c3b898b84d5d1e6cf51db7ad"
+      "sha256": "03a72f523051a3b3699409d4b722d746c8433a3fe7d9702ac3cf546dc793aa87"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -217,8 +217,8 @@
     },
     {
       "path": "dance-quality-system/README.md",
-      "bytes": 11319,
-      "sha256": "fce7dd88d92576ba096bf7fd4038ae7e1a30ebae53d17f73a9c9da6ca8d4edda"
+      "bytes": 11334,
+      "sha256": "83e4dde53fb931ea73ce2f50b87c03133cea919ece979b6d2162693470da8f22"
     },
     {
       "path": "dance-quality-system/build_catalogs.py",
@@ -247,13 +247,13 @@
     },
     {
       "path": "dance-quality-system/catalogs/provenance.json",
-      "bytes": 236491,
-      "sha256": "d166d4e255bceea84da55678b9778dbde721e7eedefdfd47e770ea59fef622b0"
+      "bytes": 236476,
+      "sha256": "407b5a21f6d1725509fb4acee08c622c4833f9cbe74537d7358694a5227148b2"
     },
     {
       "path": "dance-quality-system/catalogs/routine-catalog.md",
-      "bytes": 19322,
-      "sha256": "3cec7f3fcd7f5e6d0d868942f1f76ec4975956e2c881314f7becc7e434a73229"
+      "bytes": 19313,
+      "sha256": "313d53ad821a392aa459c8695aa9d50d8ffe207164c1cd170dbeb67cbde72e4b"
     },
     {
       "path": "dance-quality-system/catalogs/shot-catalog.md",
@@ -617,8 +617,8 @@
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
-      "bytes": 637990,
-      "sha256": "2764a95c196287060523b95f06d1a159e2b1d1f89f9addf5911ae828131c8938"
+      "bytes": 638015,
+      "sha256": "8b1e6dde50512f2099163bdb6054f720e97aec5b6c301d4cc2d803a55a80b158"
     },
     {
       "path": "references/workflow-preflight-contract.md",
