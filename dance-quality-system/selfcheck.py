@@ -71,6 +71,9 @@ def main() -> int:
              str(ROOT / "check_composition.py"), "check", str(EXAMPLE),
              "--storyboard", str(STORYBOARD), "--score", str(SCORE)]),
         schema_check(),
+        run("routes (drama / motion transfer / galgame)",
+            [sys.executable, "-I", "-X", "utf8", "-B",
+             str(ROOT.parent / "tools" / "selfcheck_routes.py")]),
     ]
     if not args.quick:
         checks.append(run("dance-quality-system tests",

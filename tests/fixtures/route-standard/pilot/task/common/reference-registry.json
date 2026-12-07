@@ -1,0 +1,27 @@
+{
+  "schema_version": "reference-registry/v1",
+  "references": [
+    {
+      "reference_id": "REF-001",
+      "source_id": "SRC-001",
+      "role": "identity",
+      "authority": {
+        "identity": "authoritative",
+        "face": "authoritative",
+        "hair": "authoritative",
+        "costume": "authoritative",
+        "body_proportion": "not_provided",
+        "pose": "not_provided",
+        "action": "not_provided",
+        "environment": "not_provided",
+        "lighting": "not_provided",
+        "color_palette": "not_provided",
+        "props": "not_provided",
+        "camera": "not_provided",
+        "composition": "not_provided",
+        "style": "not_provided",
+        "text_overlay": "not_provided"
+      }
+    }
+  ]
+}

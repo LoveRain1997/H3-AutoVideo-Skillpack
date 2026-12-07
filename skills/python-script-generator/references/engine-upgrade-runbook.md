@@ -58,11 +58,19 @@ python tools/engine_smoke_matrix.py --project <工程目录> --run
 
 CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 
-1. **工作流有没有接线**：`MiniMaxH3ReferenceToVideo` 的 `ref_videos.ref_video_0..2` 必须由 `VHS_LoadVideo` 之类的加载节点喂 IMAGE 帧序列；只写文件名不行。
-2. **加载参数对齐**：`force_rate=24`、`custom_width/height`= 本段画布、`frame_load_cap`= 本段帧数（17k+5）、`skip_first_frames`= 段起点、`select_every_nth`= 降帧步长。这五项在 Tela 侧由 `prepare_guide` 预归一，CF 侧由节点自己读。
-3. **音频槽**：guide 自带音轨 → 连到 `ref_video_audios.ref_video_audio_0`（或走独立音频节点）。
-4. **上限差异**：CF 3 条、Tela 4 条（0.4.36+）。别按「Tela 能 4 条」去推断 CF 也能。
-5. **能力清单**：`python run_all.py --check --engine comfyui`，看 `workflow-capability.md` 的「动作/舞蹈引导视频」是不是「已接 N / 3 条」。
+1. **工作流有没有接线**：`MiniMaxH3ReferenceToVideo` 的 `ref_videos.ref_video_0..2` 必须由 `VHS_LoadVideo` 之类的加载节点喂 IMAGE 帧序列；只写文件名不行。`ref_videos` 是 autogrow，接线才会出现在 `inputs` 里。
+2. **加载参数对齐**：`force_rate=24`、`custom_width/height`= 本段画布、`frame_load_cap`= 本段帧数（17k+5）、`skip_first_frames`= 段起点、`select_every_nth`= 降帧步长。Runner 的 `video_input_slots` 支持 `rate_field / width_field / height_field / cap_field` 自动写这五项，不必手改每个工作流。
+3. **空槽必须摘链**：`ref_videos` 一旦接线，节点就会被执行；`video=""` 会直接报 `input could not be loaded with cv`。`guide_link: {node, field: "ref_videos.ref_video_{i}"}` 让 Runner 只接本段真有的 guide，没素材的槽自动 `pop`。
+4. **两张图不能按顺序灌**：段的 `ref_files` 顺序会变，多图用 `image_input_slots: [{node, field, match}]`，`match` 写**完整文件名**（`C01_anchor.png`）——子串匹配会把 `SC01_anchor.png` 错认成 `C01_anchor.png`。
+5. **续接要分工作流**：CF 的续接是 `VHS_LoadVideo → GetImageRangeFromBatch(-1,N) → ImageAddNoise → MiniMaxH3AddGuide.image`，再让 `BasicGuider.conditioning ← AddGuide`。带 AddGuide 的 `workflow_cont.api.json` 必须单独存在，段级 `video_workflow` 指过去，`video_map` 里写 `video_input`（喂 VHS）+ `chain_input`（喂 AddGuide 的 LoadImage，若模板用图片而不是视频帧）。
+6. **音频槽**：guide 自带音轨 → 连到 `ref_video_audios.ref_video_audio_0`（或走独立音频节点）。注意 `TrimAudioDuration` 的 `start_index` 不能大于音频时长——0.9 秒的测试段会被 1 秒起点直接判错，属于参数问题不是接线问题。
+7. **上限差异**：CF 3 条、Tela 4 条（0.4.36+）。别按「Tela 能 4 条」去推断 CF 也能。
+8. **能力清单**：`python run_all.py --check --engine comfyui`，看 `workflow-capability.md` 的「动作/舞蹈引导视频」是不是「已接 N / 3 条」。
+
+真跑最小验证（中性素材，别拿业务工程试）：
+- 单段无引导 → 双图/三图段 → 2 条 guide → 续接段，各 0.1 MP / 17k+5 帧 / 2 步。
+- 提交后从 `/history/<prompt_id>` 读实际 prompt：确认 `LoadImage.image` 是期望的角色图、`VHS_LoadVideo.video` 是期望的 guide、`ref_videos` 只挂了有素材的槽。
+- 产物用 `ffprobe` 核 `width/height/nb_frames`（CF 的 ResolutionSelector 会按 `multiple` 取整，0.1 MP 9:16 实测 256×416）。
 
 ## 5. 落地：把新版本写进工程
 
@@ -83,6 +91,9 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 8. **仓库里有别人在途未提交的改动**。全量测试失败先看归属，不要顺手回滚别人的文件。
 9. **预检与真跑是两件事**。预检只证明参数合法，矩阵才证明端侧真能出片；两者都要。
 10. **旧版本目录别删**。回滚就是改 `tela_bin` 一行，比重新下载 600 MB 快得多。
+11. **CF 的 autogrow 槽：接了就得能跑**。三个 `VHS_LoadVideo` 全接死，没 guide 的段会拿空路径去解码，报 `could not be loaded with cv`——必须按本段素材数动态接/摘链。
+12. **图槽按文件名精确比**。`SC01_anchor.png` 里含 `C01_anchor.png`，子串匹配会把人物锚点灌进场景槽，出片直接串脸。
+13. **CF 的模型路径和 Tela 不共享**。`extra_model_paths.yaml` 只指了 `D:/ComfyExe/workbench/models` 时，Tela 用的 `E:/.../ComfyUI/models` 权重对 CF 不可见，`/prompt` 会报 `value_not_in_list`；加一段 `base_path` 再重启即可。
 
 ## 7. 双引擎能力对齐表（判断「是否对齐」用这张表）
 
@@ -91,10 +102,10 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 | 能力 | ComfyUI | Tela 0.5.4 | 是否对齐 |
 |---|---|---|---|
 | 参考图 | 母板 `ref_images` 9 槽（节点上限） | 模板 `ref_image_0..7` 8 槽 | 语义对齐，数量差 1 |
-| 动作/舞蹈引导视频 | 3 槽（必须 `VHS_LoadVideo` 接线） | 4 槽（0.4.36+ 单请求多条） | 语义对齐，数量不同，且 CF 要接线 |
-| 引导视频加载参数 | 节点参数（`force_rate` / `custom_*` / `frame_load_cap` / `skip_first_frames` / `select_every_nth`） | Runner `prepare_guide` 预归一 | 效果对齐，实现不同 |
-| 续接 | `MiniMaxH3AddGuide` 引导链 | 上一段末帧当最后一张 `<Picture N>` | 语义对齐 |
-| 音频 | `ref_audios` 3 槽 + `ref_video_audios` 3 槽 | 1 个独立音频槽 + `forced/generate/none` | 部分对齐：Tela 模式词更明确，CF 槽更多 |
+| 动作/舞蹈引导视频 | 3 槽（`VHS_LoadVideo` → `ref_videos`，Runner 自动接/摘链） | 4 槽（0.4.36+ 单请求多条） | 语义对齐，数量不同 |
+| 引导视频加载参数 | 节点参数（`force_rate` / `custom_*` / `frame_load_cap` / `skip_first_frames` / `select_every_nth`），`video_input_slots` 可代写 | Runner `prepare_guide` 预归一 | 对齐（同帧数/画布/帧率） |
+| 续接 | `MiniMaxH3AddGuide`（VHS 末帧 → AddGuide） | 上一段末帧当最后一张 `<Picture N>` | 语义对齐，2026-12 实测通过 |
+| 音频 | `ref_audios` 3 槽 + `ref_video_audios` 3 槽（需接线） | 1 个独立音频槽 + `forced/generate/none` | 部分对齐：CF 槽更多但要接线，Tela 模式词更明确 |
 | 画幅 / 清晰度 / FPS / 时长 | 节点参数决定；24 fps；17k+5；≤15 s | 模板参数；同样的网格与 24 fps | 对齐 |
 | 种子 | 有 | 有 | 对齐 |
 | LoRA | 任意串联节点链 | 模板里 1 个分支 | **不对齐，CF 强** |

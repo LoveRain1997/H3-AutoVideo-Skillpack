@@ -10,6 +10,8 @@
 | [camera-review.md](camera-review.md) | 机位是否在物理上成立、是否有效呈现动作 | `camera_plausibility`、`camera_service`、`cut_logic` |
 | [music-review.md](music-review.md) | 动作与音乐/歌词是否真的咬合 | `music_fit`、`phrase_structure`、`peak_alignment` |
 
+音乐这一维**不设独立子评审、不重测音频**：拍点/切点/时长读 `task/time_contract.json` 与 `cuts_manifest.json`，评审只判数值对位与身体落点；重新解码音频属于重复测量，禁止。
+
 八维打分见 `dance-quality-system/evaluation/scoring-rules.md`；交付线 80，见 `core/quality/quality-bar.json`。
 
 ## 评审必须回答的六个问题（逐镜/逐段）

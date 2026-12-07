@@ -1,0 +1,26 @@
+{
+  "schema_version": "canon/v1",
+  "entries": [
+    {
+      "canon_id": "CAN-001",
+      "epistemic_status": "user_fact",
+      "source_refs": [
+        {
+          "source_id": "SRC-001"
+        }
+      ],
+      "statement": "主角是短发、左眉尾有断口的女跑者；只带一把折刀。"
+    },
+    {
+      "canon_id": "CAN-002",
+      "epistemic_status": "safe_inference",
+      "confidence": "high",
+      "source_refs": [
+        {
+          "source_id": "SRC-001"
+        }
+      ],
+      "statement": "巷口灯是冷白，地面湿反光。"
+    }
+  ]
+}
