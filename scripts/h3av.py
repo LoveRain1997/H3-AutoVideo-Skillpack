@@ -190,7 +190,7 @@ def detect_official_version() -> dict:
     return {
         "package_id": v.get("package_id") or "h3-autovideo-skillpack",
         "package_version": v.get("package_version") or m.get("version"),
-        "git_commit": v.get("git", {}).get("commit"),
+        "git_commit": v.get("git", {}).get("source_commit") or v.get("git", {}).get("commit"),
         "channel": v.get("release_channel") or "main",
         "initialized_with_core": VERSION,
     }
