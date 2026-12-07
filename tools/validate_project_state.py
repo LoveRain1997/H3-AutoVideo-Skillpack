@@ -14,6 +14,7 @@ Error families:
   E_AUTH_*    epistemic/authority violations (fact without evidence, etc.)
   E_TIME_*    invalid or inconsistent timestamps
   W_*         warnings (do not block)
+  N_*         notes: facts for the reviewer, no verdict
 
 Exit codes: 0 = pass, 1 = errors found, 2 = usage error.
 """
@@ -49,12 +50,17 @@ class Report:
     def __init__(self) -> None:
         self.errors: list[dict] = []
         self.warnings: list[dict] = []
+        self.notes: list[dict] = []
 
     def error(self, code: str, path: str, message: str) -> None:
         self.errors.append({"code": code, "path": path, "message": message})
 
     def warn(self, code: str, path: str, message: str) -> None:
         self.warnings.append({"code": code, "path": path, "message": message})
+
+    def note(self, code: str, path: str, message: str) -> None:
+        """A fact for the reviewer; not a defect and not a deduction."""
+        self.notes.append({"code": code, "path": path, "message": message})
 
 
 def load_json(path: Path, report: Report, where: str):
@@ -137,7 +143,7 @@ def check_canon(data, report: Report, where: str, source_ids: dict) -> None:
                          f"{status} claim requires source_refs (fact without evidence)")
         if status == "safe_inference" and entry.get("confidence") == "high" \
                 and not entry.get("source_refs"):
-            report.warn("W_INFERENCE_UNBACKED", loc,
+            report.note("N_INFERENCE_UNBACKED", loc,
                         "high-confidence inference without any source ref; keep it flagged, not factual")
         for j, ref in enumerate(entry.get("source_refs", [])):
             sid = ref.get("source_id")
@@ -266,7 +272,7 @@ def check_index(data, report: Report, base: Path) -> None:
 
     # Warn on plans registered while facts/authorities are not grounded yet.
     if (data.get("domain_plans") or {}) and authorities.get("canon") is None:
-        report.warn("W_PLAN_WITHOUT_CANON", "authorities.canon",
+        report.note("N_PLAN_WITHOUT_CANON", "authorities.canon",
                     "domain plans are registered but canon is null; plans cannot be grounded without facts")
 
 
@@ -291,6 +297,7 @@ def main(argv: list[str] | None = None) -> int:
             "status": "PASS" if not report.errors else "FAIL",
             "errors": report.errors,
             "warnings": report.warnings,
+            "notes": report.notes,
             "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         }
         print(json.dumps(out, ensure_ascii=False, indent=2))
@@ -299,6 +306,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR  {e['code']:<28} {e['path']}: {e['message']}")
         for w in report.warnings:
             print(f"WARN   {w['code']:<28} {w['path']}: {w['message']}")
+        for n in report.notes:
+            print(f"NOTE   {n['code']:<28} {n['path']}: {n['message']}")
         if not report.errors:
             print(f"OK - project state valid"
                   + (f" ({len(report.warnings)} warning(s))" if report.warnings else ""))

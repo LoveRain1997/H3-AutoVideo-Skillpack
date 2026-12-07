@@ -459,11 +459,11 @@ def resolve_size(defaults, align=16):
 
 def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
            width=None, height=None, fps=24, refs=None, audio=None, source_video=None,
-           video_refs=None, **output_cfg):
+           video_refs=None, chain_image=None, **output_cfg):
     g = copy.deepcopy(graph)
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
                 "width": width, "height": height, "fps": fps, "audio": audio,
-                "source_video": source_video,
+                "source_video": source_video, "chain_image": chain_image,
                 "video_refs": [str(v) for v in (video_refs or [])]}
     for k in ("aspect_ratio", "megapixels", "profile", "quality_profile", "align"):
         if output_cfg.get(k) is not None:
@@ -526,6 +526,10 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
     if audio and (mapping or {}).get("audio_input"):
         nid, field = resolve_node(g, mapping["audio_input"], "audio_input")
         g[nid]["inputs"][field or "audio"] = audio
+    # 续接末帧（CF 的 AddGuide.image 槽）：图片先落到 CF input 目录，这里只写文件名
+    if chain_image and (mapping or {}).get("chain_input"):
+        nid, field = resolve_node(g, mapping["chain_input"], "chain_input")
+        g[nid]["inputs"][field or "image"] = chain_image
     # 视频参考（motion_transfer）：动作迁移工作流把参考视频注入 H3 的 ref_videos.ref_video_0。
     # 视频必须先上传到 CF input 目录（与音频同机制），这里只写映射字段。
     vi = (mapping or {}).get("video_input")
@@ -551,6 +555,19 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             if video_name:
                 nid, field = resolve_node(g, vi, "video_input")
                 g[nid]["inputs"][field or "ref_videos.ref_video_0"] = video_name
+    # 多引导视频的另一种接线：每条 guide 一个独立加载节点（ComfyUI 的 VHS_LoadVideo）。
+    # video_input_slots 是 [{node, field}, ...]，按顺序把 video_refs 的名字写进各自的加载节点。
+    vss = (mapping or {}).get("video_input_slots")
+    if isinstance(vss, list) and vss:
+        seq = [str(x) for x in (video_refs or []) if x]
+        if len(seq) > len(vss):
+            fail(f"video_input_slots 只给了 {len(vss)} 个加载槽，但本段有 {len(seq)} 条引导视频")
+        for i, name in enumerate(seq):
+            slot = vss[i]
+            if not isinstance(slot, dict) or not slot.get("node"):
+                fail(f"video_input_slots 第 {i + 1} 项缺少 node")
+            nid, field = resolve_node(g, slot, "video_input_slots")
+            g[nid]["inputs"][field or "video"] = name
     if refs:
         im = (mapping or {}).get("image_input")
         if isinstance(im, dict) and im.get("node"):
@@ -580,6 +597,24 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             fail(f"参考图没有显式 image_input 映射，拒绝按 LoadImage 遍历序灌槽（节点：{li or '无'}）；"
                  "请在 project.json 的 workflows[].mapping.image_input 写 node/field，"
                  "多图再用 image_input_slots 逐槽绑定")
+    # 多图、每张图一个独立加载节点（CF 的 LoadImage 链）：image_input_slots = [{node, field}, ...]
+    # 槽可带 match（参考图路径里的稳定片段，如 "chars/C01"），按语义取图而不是按顺序——
+    # 段的 ref_files 顺序会随镜头变化，按序灌槽会把人物锚点灌进场景槽。
+    iss = (mapping or {}).get("image_input_slots")
+    if isinstance(iss, list) and iss:
+        pool = [str(x) for x in (refs or []) if x]
+        for i, slot in enumerate(iss):
+            if not isinstance(slot, dict) or not slot.get("node"):
+                fail(f"image_input_slots 第 {i + 1} 项缺少 node")
+            pat = str(slot.get("match") or "")
+            nid, field = resolve_node(g, slot, "image_input_slots")
+            if not pat:
+                continue
+            hit = next((r for r in pool if pat.replace("\\", "/") in r.replace("\\", "/")), None)
+            if not hit:
+                fail(f"image_input_slots 第 {i + 1} 个槽要求参考图路径含“{pat}”，"
+                     f"但本段参考图里没有：{pool}")
+            g[nid]["inputs"][field or "image"] = hit
     return g
 
 
@@ -2662,6 +2697,22 @@ def dep_segment_id(ref):
     return m.group(1) if m else None
 
 
+def extract_last_frame(src, dst):
+    """取视频末帧落成 PNG（CF 的 AddGuide 需要一个 IMAGE 文件，不是视频）。"""
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        fail("续接需要 ffmpeg 提取上一段的末帧，但 PATH 里没有 ffmpeg")
+    dst = Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.stem + ".tmp.png")
+    r = subprocess.run([ff, "-v", "error", "-y", "-sseof", "-1", "-i", str(src),
+                        "-update", "1", str(tmp)], capture_output=True, text=True)
+    if r.returncode != 0 or not tmp.is_file() or tmp.stat().st_size < 512:
+        fail(f"提取续接末帧失败：{src}：{(r.stderr or '')[-600:]}")
+    os.replace(tmp, dst)
+    return dst.name
+
+
 def res_signature():
     """分辨率相关的配置签名（R1）：画幅 / 清晰度 / 宽高 / FPS 变了，这一段必须重跑。
 
@@ -2704,7 +2755,8 @@ def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
     """
     for slot, value, what in (("image_input", has_refs, "参考图"),
                               ("audio_input", has_audio, "音频"),
-                              ("video_input", has_video, "续接/参考视频")):
+                              ("video_input", has_video, "续接/参考视频"),
+                              ("chain_input", has_video, "续接末帧")):
         spec = mapping.get(slot)
         if not (isinstance(spec, dict) and spec.get("node")):
             continue
@@ -3070,10 +3122,12 @@ def main():
             if engine == "comfyui":
                 check_slots(sid, smap, has_refs=bool(ref_paths),
                             has_audio=af is not None, has_video=vf is not None)
-            if sc.get("video_ref") and not (smap.get("video_input") or {}).get("node"):
+            if sc.get("video_ref") and not ((smap.get("video_input") or {}).get("node")
+                                            or (smap.get("chain_input") or {}).get("node")):
                 fail(f"视频段 {sid} 启用了续接（video_ref={sc['video_ref']}），"
-                     f"但 video_map 没有 video_input 映射——续接参考不会注入，"
-                     f"提交出去的是空参考。请在 video_map 里补 video_input")
+                     f"但 video_map 既没有 video_input 也没有 chain_input 映射——续接参考不会注入，"
+                     f"提交出去的是空参考。请在 video_map 里补 video_input（Tela / 首帧参考）"
+                     f"或 chain_input（CF 的 AddGuide 末帧槽）")
             refs = [client.upload(p) for p in ref_paths]
             audio_name = None
             if af is not None:
@@ -3103,6 +3157,7 @@ def main():
                             log(f"  提示：{audio_name} 不在实例的输入列表里（该列表有缓存，"
                                 f"不影响本次提交）")
             video_name = None
+            chain_image = None
             tela_vids = []
             if vf is not None:
                 if not vf.is_file():
@@ -3115,16 +3170,27 @@ def main():
                 if engine == "tela":
                     video_name = str(vf)       # 引导视频 / 续接源：TelaClient 按模板字段决定用法
                 else:
-                    if not input_dir or not input_dir.is_dir():
-                        fail(f"视频段 {sid} 有动作参考视频，但 execution-policy.json 未配置有效的 "
-                             f"comfy_input_dir（CF 的 input 目录），无法注入 ref_videos")
-                    shutil.copy2(vf, input_dir / vf.name)
-                    video_name = vf.name
-                    # R6：同音频，探实例的 input 目录里看不看得见这个视频
-                    if client.input_has_file(video_name) is False:
-                        fail(f"视频段 {sid} 的动作参考视频 {video_name} 已复制进 {input_dir}，"
-                             f"但运行实例的 input 目录里没有它——comfy_input_dir 不是该实例真实读取的 "
-                             f"input 目录")
+                    dep = dep_segment_id(sc.get("video_ref"))
+                    cim = (scene_map(sc) or {}).get("chain_input")
+                    if dep and isinstance(cim, dict) and cim.get("node"):
+                        # CF 的续接：AddGuide 收的是上一段末帧（IMAGE），不是视频本身
+                        if not input_dir or not input_dir.is_dir():
+                            fail(f"视频段 {sid} 续接，但 execution-policy.json 未配置有效的 "
+                                 f"comfy_input_dir（CF 的 input 目录），无法注入末帧")
+                        chain_image = extract_last_frame(vf, input_dir / f"{sid}_chain.png")
+                        log(f"  续接走 AddGuide：{vf.name} 末帧 → {chain_image}"
+                            f"（段 {dep} 的产物）")
+                    else:
+                        if not input_dir or not input_dir.is_dir():
+                            fail(f"视频段 {sid} 有动作参考视频，但 execution-policy.json 未配置有效的 "
+                                 f"comfy_input_dir（CF 的 input 目录），无法注入 ref_videos")
+                        shutil.copy2(vf, input_dir / vf.name)
+                        video_name = vf.name
+                        # R6：同音频，探实例的 input 目录里看不看得见这个视频
+                        if client.input_has_file(video_name) is False:
+                            fail(f"视频段 {sid} 的动作参考视频 {video_name} 已复制进 {input_dir}，"
+                                 f"但运行实例的 input 目录里没有它——comfy_input_dir 不是该实例真实读取的 "
+                                 f"input 目录")
             if engine == "tela":
                 # 动作参考（单条 video_ref 指向 ref_video / 或多条 video_refs）先归一再送：
                 # Tela 没有 VHS_LoadVideo 那套加载参数，画布/帧率/裁切只能在这里补。
@@ -3237,6 +3303,7 @@ def main():
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
                         seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
                         source_video=video_name, video_refs=tela_vids or None,
+                        chain_image=chain_image,
                         kinds=kinds, node_key="video_output", retry_failed=args.retry_failed)
             outputs.append(p)
             # R3：段间休息——只数本次真正提交并等待的段。跳过已完成段不推进计数：

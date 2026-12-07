@@ -54,6 +54,10 @@ def warns(report: dict, prefix: str) -> list[dict]:
     return [w for w in report.get("warnings", []) if w["code"].startswith(prefix)]
 
 
+def notes(report: dict, prefix: str) -> list[dict]:
+    return [n for n in report.get("notes", []) if n["code"].startswith(prefix)]
+
+
 @pytest.fixture()
 def project(tmp_path):
     write_contract(tmp_path)
@@ -150,7 +154,7 @@ def test_eval_5_handoff_chain_enforced(project):
     path3 = write_plan(root, plan)
     result = run_check(root, path3)
     assert result["code"] == 0
-    assert warns(result["report"], "W_HANDOFF_MISMATCH")
+    assert notes(result["report"], "N_HANDOFF_DIFF")
 
 
 def test_eval_6_approval_requires_review_and_fresh_contract(project):
@@ -191,13 +195,15 @@ def test_dialogue_text_conflict_rejected(project):
     assert codes(result["report"], "E_AUTH_LINE_TEXT_CONFLICT")
 
 
-def test_dialogue_pacing_warns(project):
+def test_short_dialogue_window_is_a_note_free_pass(project):
+    """GQ1: chars-per-second is not a quality verdict. A dense line passes the contract."""
     root, path, _ = project
     plan = sample_plan()
     plan["scenes"][0]["jobs"][0]["timeline"]["dialogue_events"][0]["end"] = 3.0  # 8 chars in 1s
     path2 = write_plan(root, plan)
     result = run_check(root, path2)
-    assert warns(result["report"], "W_DIALOGUE_TIGHT")
+    assert result["code"] == 0
+    assert not warns(result["report"], "W_DIALOGUE")
 
 
 def test_locked_camera_with_path_warns(project):
@@ -350,4 +356,4 @@ def test_context_marks_legacy_timebase_and_still_skips_early_beats(project):
     assert ctx["job_scene_time_range"] == {"start": 12.4, "end": 18.4, "source": "legacy_derived"}
     assert ctx["beats"] == []
     result = run_check(root, path)
-    assert warns(result["report"], "W_LEGACY_TIMEBASE")
+    assert notes(result["report"], "N_LEGACY_TIMEBASE")

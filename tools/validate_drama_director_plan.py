@@ -16,7 +16,8 @@ Checks (per spec section 5.10):
   7. approval: approved requires reviews + input hashes; stale contract hash blocks
 
 Error families: E_SCHEMA_* / E_REF_* / E_TIME_* / E_AUTH_* / E_APPROVAL_* (blocking),
-W_CAMERA_* / W_HANDOFF_* (reviewer judgement). Exit 0 = pass, 1 = errors, 2 = usage.
+W_CAMERA_* (structural completeness of a moving/locked camera), N_* (facts for the reviewer:
+handoff diffs, empty beats, missing docs). Exit 0 = pass, 1 = errors, 2 = usage.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ class Report:
     def __init__(self) -> None:
         self.errors: list[dict] = []
         self.warnings: list[dict] = []
+        self.notes: list[dict] = []
 
     def error(self, code: str, path: str, message: str) -> None:
         self.errors.append({"code": code, "path": path, "message": message})
@@ -45,12 +47,16 @@ class Report:
     def warn(self, code: str, path: str, message: str) -> None:
         self.warnings.append({"code": code, "path": path, "message": message})
 
+    def note(self, code: str, path: str, message: str) -> None:
+        """A fact the reviewer should read. Not a defect, not a deduction."""
+        self.notes.append({"code": code, "path": path, "message": message})
+
 
 def load(path: Path, report: Report, where: str):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        report.warn("W_AUTH_DOC_ABSENT", where, f"authority doc not found, checks skipped: {path}")
+        report.note("N_AUTH_DOC_ABSENT", where, f"authority doc not found, checks skipped: {path}")
     except json.JSONDecodeError as exc:
         report.error("E_SCHEMA_JSON", where, f"{path}: invalid JSON ({exc})")
     return None
@@ -161,7 +167,7 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
                     report.error("E_REF_UNRESOLVED", f"{bloc}.dialogue_refs", f"unknown line_id {dr!r}")
             need_canon(beat.get("evidence_refs"), f"{bloc}.evidence_refs", "beat")
             if not beat.get("visible_actions") and not beat.get("dialogue_refs"):
-                report.warn("W_BEAT_NOT_VISIBLE", bloc,
+                report.note("N_BEAT_NOT_VISIBLE", bloc,
                             f"beat {bid} has neither visible actions nor dialogue; verify it is realizable on screen")
 
         blocking = scene.get("blocking", {})
@@ -225,7 +231,7 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
             dur = job.get("duration_seconds", 0)
             rng = job.get("scene_time_range")
             if rng is None:
-                report.warn("W_LEGACY_TIMEBASE", f"{jloc}.scene_time_range",
+                report.note("N_LEGACY_TIMEBASE", f"{jloc}.scene_time_range",
                             f"job {jid} has no explicit scene_time_range; legacy compilers will derive it "
                             "from job order and may select the wrong Beat")
                 scene_offset += dur if isinstance(dur, (int, float)) else 0.0
@@ -243,7 +249,7 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
                     report.error("E_TIMEBASE_OVERLAP", f"{jloc}.scene_time_range",
                                  f"job starts at {start:g}s but the previous job ends at {scene_offset:g}s")
                 elif start > scene_offset + 0.05:
-                    report.warn("W_TIMEBASE_GAP", f"{jloc}.scene_time_range",
+                    report.note("N_TIMEBASE_GAP", f"{jloc}.scene_time_range",
                                 f"{scene_offset:g}–{start:g}s is unassigned inside the scene")
                 scene_offset = max(scene_offset, end)
 
@@ -288,11 +294,7 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
                                 if auth is not None and ev["text"] != auth:
                                     report.error("E_AUTH_LINE_TEXT_CONFLICT", eloc,
                                                  f"event text differs from the single authority line {lid}")
-                        if isinstance(s, (int, float)) and isinstance(e, (int, float)) and e > s:
-                            char_len = len(auth_line.get("text", "")) if auth_line else 0
-                            if char_len and (e - s) * 4.0 < char_len:
-                                report.warn("W_DIALOGUE_TIGHT", eloc,
-                                            f"line {lid} ({char_len} chars) in {e - s:.1f}s exceeds ~4 chars/s")
+                        # 台词密度（字/秒）不由脚本判定：说得多快、值不值得说，是评审的判断。
                     if track in ("performance_events", "reaction_events") and ev.get("trigger_ref") \
                             and ev["trigger_ref"] not in seen_ev and ev["trigger_ref"] not in all_beats:
                         report.error("E_REF_UNRESOLVED", eloc,
@@ -337,7 +339,7 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
             out_chars = {c.get("character_id"): c for c in out.get("characters", [])}
             in_chars = {c.get("character_id"): c for c in inn.get("characters", [])}
             if out_chars.keys() != in_chars.keys():
-                report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.characters",
+                report.note("N_HANDOFF_DIFF", f"{b.get('job_id')}.handoff_in.characters",
                             f"character set differs from {a.get('job_id')} handoff_out: "
                             f"{sorted(out_chars)} -> {sorted(in_chars)}")
             for cid in out_chars.keys() & in_chars.keys():
@@ -345,7 +347,7 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
                     a_val = out_chars[cid].get(field)
                     b_val = in_chars[cid].get(field)
                     if a_val != b_val:
-                        report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.characters",
+                        report.note("N_HANDOFF_DIFF", f"{b.get('job_id')}.handoff_in.characters",
                                     f"{cid} {field} differs across handoff: {a_val!r} -> {b_val!r}")
             out_props = {p.get("asset_id"): p for p in out.get("props", [])}
             in_props = {p.get("asset_id"): p for p in inn.get("props", [])}
@@ -354,19 +356,19 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
                     a_val = out_props[aid].get(field)
                     b_val = in_props[aid].get(field)
                     if a_val != b_val:
-                        report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.props",
+                        report.note("N_HANDOFF_DIFF", f"{b.get('job_id')}.handoff_in.props",
                                     f"prop {aid} {field} differs across handoff: {a_val!r} -> {b_val!r}")
             out_cam = out.get("camera") or {}
             in_cam = inn.get("camera") or {}
             for field in ("position", "orientation", "movement"):
                 if out_cam.get(field) != in_cam.get(field):
-                    report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.camera",
+                    report.note("N_HANDOFF_DIFF", f"{b.get('job_id')}.handoff_in.camera",
                                 f"camera {field} differs across handoff: "
                                 f"{out_cam.get(field)!r} -> {in_cam.get(field)!r}")
             out_world = out.get("world") or {}
             in_world = inn.get("world") or {}
             if out_world.get("location_asset_id") != in_world.get("location_asset_id"):
-                report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.world",
+                report.note("N_HANDOFF_DIFF", f"{b.get('job_id')}.handoff_in.world",
                             "world location changes across handoff; declare it as a boundary, not a silent cut")
             for p in inn.get("props", []):
                 need_asset(p.get("asset_id"), f"{b.get('job_id')}.handoff_in.props")
@@ -415,6 +417,7 @@ def main(argv: list[str] | None = None) -> int:
             "status": "PASS" if not report.errors else "FAIL",
             "errors": report.errors,
             "warnings": report.warnings,
+            "notes": report.notes,
             "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         }
         print(json.dumps(out, ensure_ascii=False, indent=2))
@@ -423,9 +426,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR  {e['code']:<32} {e['path']}: {e['message']}")
         for w in report.warnings:
             print(f"WARN   {w['code']:<32} {w['path']}: {w['message']}")
+        for n in report.notes:
+            print(f"NOTE   {n['code']:<32} {n['path']}: {n['message']}")
         if not report.errors:
             print("OK - drama director plan valid"
-                  + (f" ({len(report.warnings)} warning(s))" if report.warnings else ""))
+                  + (f" ({len(report.warnings)} warning(s), {len(report.notes)} note(s))"
+                     if report.warnings or report.notes else ""))
     return 0 if not report.errors else 1
 
 

@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 346,
+  "file_count": 360,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 60952,
-      "sha256": "fdc1901ebe996c784099fb2a3814a472f6cfce9d53baf8d03d358bf6c99cadd9"
+      "bytes": 70336,
+      "sha256": "3ad3fabd706597a92e178a1ff6156c307262d7bb5e770adec1d0de17c0cd265b"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -642,8 +642,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 169044,
-      "sha256": "6757251b1ef2a2e4ecc7e282a170c8984ba9db4e6219114cc3853560cca087f4"
+      "bytes": 173399,
+      "sha256": "dba5820e0721267e8b191c2d9b75fd988a01a0414d0d41fee2d9b94d5d02d994"
     },
     {
       "path": "schemas/build-config.schema.json",
@@ -757,8 +757,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 10412,
-      "sha256": "fd2847dd08420d3f2846d13258685fa88d1cc37a7850f125b36cb2e0d34c8a1e"
+      "bytes": 10905,
+      "sha256": "1a38a7094ef5883bffb0583e8d27555ff8716fc8dadc57d37384f8275375e280"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -767,8 +767,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 15458,
-      "sha256": "b88054ae9968568f965ed375303e2dfa90c90f4ed7b46b7240bcc836f464a76a"
+      "bytes": 15962,
+      "sha256": "0988195c8ea83d0807c23f0b391b78837d5e8a7d3c5ceca40e0e969d068042ed"
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
@@ -857,8 +857,8 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 20678,
-      "sha256": "b770e419faaf63a5305c1f3774fa038575ff01507b4b7b1227b1cd635ba78783"
+      "bytes": 21136,
+      "sha256": "22091c20819330b2bdd9d4381dd2c554694a8ae26c65ce5dcfc98d9c77a6ca3d"
     },
     {
       "path": "skills/video-segment-planner/SKILL.md",
@@ -869,6 +869,76 @@
       "path": "skills/workflow-adapter/SKILL.md",
       "bytes": 6887,
       "sha256": "56881ee6057893b2bf3b4b8c9c986be9dfb1559c65b44a7834b826ea5a72d6eb"
+    },
+    {
+      "path": "skills\\drama-director\\reviews\\README.md",
+      "bytes": 1809,
+      "sha256": "7e132a27cd524dfe6297b90bf6d7735618af03aaa4cf4b10082f6c180191b975"
+    },
+    {
+      "path": "skills\\drama-director\\reviews\\character-review.md",
+      "bytes": 1085,
+      "sha256": "553f06b63421030bbf0f06683b007d3e68f8ce0b158fe2ea1aad6801194ec233"
+    },
+    {
+      "path": "skills\\drama-director\\reviews\\continuity-review.md",
+      "bytes": 1174,
+      "sha256": "33b00614a7e8ee047950d9f6e416134feac45bf427a202c399a7cb03c85d502a"
+    },
+    {
+      "path": "skills\\drama-director\\reviews\\drama-review.md",
+      "bytes": 1144,
+      "sha256": "a89d126737797c7deedf29969d12c510239fae25f6b0e13e61a178df62a57e89"
+    },
+    {
+      "path": "skills\\drama-director\\reviews\\storyboard-review.md",
+      "bytes": 1155,
+      "sha256": "99f51896d2028913ed7073db4a30886dc0390793ac68166981d194d212c5b3ff"
+    },
+    {
+      "path": "skills\\galgame-director\\reviews\\README.md",
+      "bytes": 1648,
+      "sha256": "b25c4b8c111da87998136425c7dbe996d6be6efc1cc8f57cb86fcd173e3a63ab"
+    },
+    {
+      "path": "skills\\galgame-director\\reviews\\branching-review.md",
+      "bytes": 1005,
+      "sha256": "3b0b92f0f594da62f17d89f26a94fc25cf44d0495efbee3809e1384b61872211"
+    },
+    {
+      "path": "skills\\galgame-director\\reviews\\character-review.md",
+      "bytes": 806,
+      "sha256": "c8b4969bab7b2f81a7cdc29049494f4c0b7e6bcdaf7277552e62edcbeb2b899c"
+    },
+    {
+      "path": "skills\\galgame-director\\reviews\\narrative-review.md",
+      "bytes": 974,
+      "sha256": "1b3d1a487c0b0320ba5035c1dbe43f82d63be5bc1482ec4399048559b276ac31"
+    },
+    {
+      "path": "skills\\galgame-director\\reviews\\visual-consistency-review.md",
+      "bytes": 858,
+      "sha256": "1aeb92882284647edc569ca876af31ef09f38ac72c34217ac0db6918d1cc36cc"
+    },
+    {
+      "path": "skills\\video-reverse\\reviews\\README.md",
+      "bytes": 1737,
+      "sha256": "b7262da9854dfd747c84393b25f70609c9285974b92022d6211b398f00638078"
+    },
+    {
+      "path": "skills\\video-reverse\\reviews\\motion-mechanics-review.md",
+      "bytes": 1154,
+      "sha256": "75843e2d4dba90437415c8974e6fcb4338528f79f51d8c354a3bcc4111400e84"
+    },
+    {
+      "path": "skills\\video-reverse\\reviews\\source-fidelity-review.md",
+      "bytes": 1093,
+      "sha256": "da5b20a0f073c1f4396b1283df22a6c1168601da4ce3ce1ba735e383cae890e7"
+    },
+    {
+      "path": "skills\\video-reverse\\reviews\\transfer-quality-review.md",
+      "bytes": 1119,
+      "sha256": "e88b17ab821533ff8758c34a0fd5a031c7ec9492147b5466d15e15eeaa2a6775"
     },
     {
       "path": "start_macos.command",
@@ -967,8 +1037,8 @@
     },
     {
       "path": "tests/fixtures/ai-driven/char_ref_red.png",
-      "bytes": 1744,
-      "sha256": "aa641c0c6a967e6ed4e7cc67e96409f6ce89aee74b161689fbfaed072638557c"
+      "bytes": 1743,
+      "sha256": "7ebec74033e0d2e0175165d14b5087a719eb9934b09d39cd4cf3ca56d751b414"
     },
     {
       "path": "tests/fixtures/ai-driven/mt_source_4cuts.mp4",
@@ -982,8 +1052,8 @@
     },
     {
       "path": "tests/fixtures/ai-driven/scene_ref_blue.png",
-      "bytes": 1748,
-      "sha256": "254c4af3acfe3d7022d30ec18e9267a0b5f09352e88921cb4ecb15ed1d7ea21b"
+      "bytes": 1747,
+      "sha256": "ac164b3de884fdf3f7547b377d32721f05d6571e9bf620ef6234110bb2be7b94"
     },
     {
       "path": "tests/fixtures/drama_director/__init__.py",
@@ -1067,8 +1137,8 @@
     },
     {
       "path": "tests/test_asset_registry.py",
-      "bytes": 4551,
-      "sha256": "9c21292e1c44f2240a2639f105ed719bf27e39148457e48a43030630d3588900"
+      "bytes": 4548,
+      "sha256": "e7eacbe4462086dcb6ddd8c2190de480b09f6a5709b77f5a9483d6d3dfcbd764"
     },
     {
       "path": "tests/test_behavior_cases.py",
@@ -1092,13 +1162,13 @@
     },
     {
       "path": "tests/test_creative_project_state.py",
-      "bytes": 5184,
-      "sha256": "bd8ab13856939bb999c01770ed6f2076b9840ae1d4e4fa681767aad539a89a6d"
+      "bytes": 5181,
+      "sha256": "fdcaff2a1960da94e95f991200502851cad5c95d8836a52e24db3216b02dc1d6"
     },
     {
       "path": "tests/test_drama_director_plan_v1.py",
-      "bytes": 14376,
-      "sha256": "e4730e915a198bdfee7c7d01281cd88ad732b56a2a52b8946e6f31bfa0c42423"
+      "bytes": 14647,
+      "sha256": "e55e495cb75ca382a8a3d7fc78dd29335290cee440b7cea1ac51ea89e59b29f5"
     },
     {
       "path": "tests/test_drama_prompt_gate.py",
@@ -1302,8 +1372,8 @@
     },
     {
       "path": "tools/intro-video-vf/audio/cache/031dc379cd449e99.mp3",
-      "bytes": 25920,
-      "sha256": "d1193b45022c00a3ce25acf072b90d775b1af63724771929f11af70b21dcdf77"
+      "bytes": 25918,
+      "sha256": "cac3e7fb34733b414e3518a4c73f1447751fb944b226dd6472c31f0a0f742d3c"
     },
     {
       "path": "tools/intro-video-vf/audio/cache/2f0a775479bf51fb.mp3",
@@ -1362,8 +1432,8 @@
     },
     {
       "path": "tools/intro-video-vf/audio/mix.wav",
-      "bytes": 17959782,
-      "sha256": "56c87ced87bdc666c9671d8a94b96c1eaa2ebc7afd626871d0d04688ffdac57d"
+      "bytes": 17958993,
+      "sha256": "a796c987abe54a817a70291e52269b86bd13a0b1bf430f33d7641c3d545b76aa"
     },
     {
       "path": "tools/intro-video-vf/audio/music.wav",
@@ -1372,8 +1442,8 @@
     },
     {
       "path": "tools/intro-video-vf/audio/vo.wav",
-      "bytes": 4451564,
-      "sha256": "acbdc19ccc7215d7b654455f5a6094fcaf5fdf309008172758015548235927fd"
+      "bytes": 4451484,
+      "sha256": "41d310482af266ea30811da4ea26ebe6fe2917c56e34c441efdd00c106f7ccd1"
     },
     {
       "path": "tools/intro-video-vf/audio/vo_01.mp3",
@@ -1397,8 +1467,8 @@
     },
     {
       "path": "tools/intro-video-vf/audio/vo_05.mp3",
-      "bytes": 25920,
-      "sha256": "d1193b45022c00a3ce25acf072b90d775b1af63724771929f11af70b21dcdf77"
+      "bytes": 25918,
+      "sha256": "cac3e7fb34733b414e3518a4c73f1447751fb944b226dd6472c31f0a0f742d3c"
     },
     {
       "path": "tools/intro-video-vf/audio/vo_06.mp3",
@@ -1487,8 +1557,8 @@
     },
     {
       "path": "tools/intro-video-vf/out/final.mp4",
-      "bytes": 5310769,
-      "sha256": "c9449fc20547719c82a677f8dc7a3df40be66d6aad5b7c3174f6c6513acc0e77"
+      "bytes": 5310694,
+      "sha256": "426697722052a7c203a53413229a97ddb98f58b8a4b9c4ad5b8215337a2a6375"
     },
     {
       "path": "tools/intro-video-vf/out/subs.srt",
@@ -1497,43 +1567,43 @@
     },
     {
       "path": "tools/intro-video-vf/qa/audio_bed.json-spectrum.png",
-      "bytes": 91033,
-      "sha256": "14dedeb7e09e12fdde2955ae38abf91d819b27d4c0c1e5ade309b3db47825cbb"
+      "bytes": 91031,
+      "sha256": "a3bb4f9d3fb5fcbdae1c994b03a3c23d1a64ba17b304e290073fbf799b7ef84a"
     },
     {
       "path": "tools/intro-video-vf/qa/audio_bed.json-wave.png",
-      "bytes": 3379,
-      "sha256": "0199d221b58b82cbff244965cacb23d08b12fff0a654654ab3f7a71f1034217d"
+      "bytes": 3378,
+      "sha256": "577d62118d4d307a18a9b4a11044dfa08481f97cce92a4d78475849c8c598912"
     },
     {
       "path": "tools/intro-video-vf/qa/audio_final.json-spectrum.png",
-      "bytes": 718355,
-      "sha256": "a4fe844385d471f11cb805bdcada3093e617ed785e2518ddb62816eff6618a40"
+      "bytes": 718349,
+      "sha256": "176e60a343952e3d703145218b6806e03f13d3d1f885545af30d9cc6ea984c1c"
     },
     {
       "path": "tools/intro-video-vf/qa/audio_final.json-wave.png",
-      "bytes": 7973,
-      "sha256": "7f82f1552969a700902f775eebd3b67a1e0c2bede1d7504b48867896fbbcc517"
+      "bytes": 7972,
+      "sha256": "7db872b229c0fe1aaed71fe1d0bf23da2ea58a3360bbed35d4b7a6973ca50887"
     },
     {
       "path": "tools/intro-video-vf/qa/chk_s1.png",
-      "bytes": 312647,
-      "sha256": "1910d87ece3aa393d92d15c77a0683aa9439a72b35e3594daa65665bad0cc296"
+      "bytes": 312644,
+      "sha256": "ad76243a208863c42a61595cb14ca9e3012ee7a36ea5963c812191ec6f04b611"
     },
     {
       "path": "tools/intro-video-vf/qa/chk_s10.png",
-      "bytes": 345079,
-      "sha256": "126919b7fcf8a13602f0ff72506c7619a8c56732f7092874307bd8250b3314a2"
+      "bytes": 345074,
+      "sha256": "7dac240c4131fbd729063cee73ea025fcdfb975ab69eef58e1a8ba0a6ea09ddb"
     },
     {
       "path": "tools/intro-video-vf/qa/chk_s12.png",
-      "bytes": 348408,
-      "sha256": "03496180700ea0863c4684a6d8a61ecdc06fd1724352a41699a9f4aaf2fa715e"
+      "bytes": 348399,
+      "sha256": "68a72c7cb1a3bc672b70f9fbf7d3e4b0cc08b9a1d956994f9f584f1d3333dad9"
     },
     {
       "path": "tools/intro-video-vf/qa/chk_s7.png",
-      "bytes": 353907,
-      "sha256": "7ba2878bfd1aece8ff111514e048644c646f8bdffca3979ffa59894adf264aa3"
+      "bytes": 353903,
+      "sha256": "1ab97022cf0f29efacb74296953b64a9751f357c7c42233eaafd7f9ac57221ed"
     },
     {
       "path": "tools/intro-video-vf/qa/final-info.txt",
@@ -1542,83 +1612,83 @@
     },
     {
       "path": "tools/intro-video-vf/qa/final-sheet.png",
-      "bytes": 254580,
-      "sha256": "ee5679e173f6d1d76e321c61f93065a6275421fa542aa8b6d5211628a28e1ca9"
+      "bytes": 254578,
+      "sha256": "afac8dc8e4ef579f9524500e1bd1eb67c421c90b7e6da8df0fb892c721915f2e"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_0.00.png",
-      "bytes": 183729,
-      "sha256": "256c77e230d08ac20811d330660e70865f248a6c899fd5a66e4e8cb870829712"
+      "bytes": 183726,
+      "sha256": "b26f783b15b2fa65f1ff54e921dc225eb271e46acb348aac31b480a03195bf66"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_11.45.png",
-      "bytes": 318844,
-      "sha256": "9ba08cdb5b195cf2e6a043048ad704fb7b884837c0908683d850f338821d9b63"
+      "bytes": 318839,
+      "sha256": "f832a2c8032d14a9d9ca6262520b8c08efffd5a182f7c37046965f36794438d6"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_15.58.png",
-      "bytes": 322388,
-      "sha256": "19db3e50df3c136614c6654d5c9d21a2765851b3e03433898d52d47ea9f5558d"
+      "bytes": 322385,
+      "sha256": "1e2bce9cf4e98ac52683e548f0d6bdfed2df11f481fa8ae6bd4f38b52f02c265"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_20.12.png",
-      "bytes": 308678,
-      "sha256": "781f245c4f65571dba0870fb939c7a10e9ac5cc0021f7e04b9e251413adc60b4"
+      "bytes": 308672,
+      "sha256": "304cf0235b5ae6b9c5dce2b30c8b2e0ff436b70da1609b0c533fb8e93a504182"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_23.39.png",
-      "bytes": 300641,
-      "sha256": "8951f296c6be1bce5a5d4e5fe3de906a091da745f53fdb7f5c8045e29bac7ee2"
+      "bytes": 300635,
+      "sha256": "47d3a9e5d414ded7e0ed579607d9e6c8bf0f6854770ad26027b969043446566d"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_24.13.png",
-      "bytes": 315843,
-      "sha256": "fe9a5d1809749f5a5c9f0d0082cc50fda4cface07ffaa6698ed16668796b989e"
+      "bytes": 315838,
+      "sha256": "dcdd803e61ca68f48b3283a72bb053741163d50ab051207e9362cb1fb2024115"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_27.49.png",
-      "bytes": 312851,
-      "sha256": "f192842551e2a09ff1aaccd575e9144fe565612ca58f7baf57944435258fb182"
+      "bytes": 312847,
+      "sha256": "1ae4dafc37d6aaf3f3ca9e6f400bb8e5b0b29826f1842662cffea0b1408ad99e"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_31.50.png",
-      "bytes": 307754,
-      "sha256": "281738cfc3e568c8c0cf6c2964ef7b93733a4f26708405c0798e04cb5b716292"
+      "bytes": 307749,
+      "sha256": "6fc836b99ceef82ba117207f2edf46fd9fd8043a1d78c7ae65bd2da9477d45a1"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_35.46.png",
-      "bytes": 333502,
-      "sha256": "12a1f30008e94bb47861474c4be177a934591b630c6a66485d3d6ae1da1da13e"
+      "bytes": 333500,
+      "sha256": "f5615f44434a1c4a52cba1b731ab44c2d314ea5cf32bf5f1e9972a2ac530fdd0"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_39.50.png",
-      "bytes": 308351,
-      "sha256": "5b3da6fb7fa150ccaf5f47a363c87315820d097f19c4bff86264cf5469d8a110"
+      "bytes": 308347,
+      "sha256": "1e70930a2af48cab5a362a21a1ab2ae541e72a6fbf7bbfaa564985c1c8b59eda"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_4.24.png",
-      "bytes": 318917,
-      "sha256": "99abc77e22a67851f2d8ec2acc2ab245d093a3a2471db95560a84c65ff8e16bd"
+      "bytes": 318912,
+      "sha256": "9b2225be3b33b12f325aaee12a3fed40fdff6338a1898e6b2f019d96fe89c5b6"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_43.03.png",
-      "bytes": 327967,
-      "sha256": "77162270ac016598b2717fd28605cba361d54c8b81ea32e066d8578085a8baf9"
+      "bytes": 327962,
+      "sha256": "25d5a5cb810b8f383a69addfd5b53751712f2eeba307f83c7edf2719166f6546"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_45.87.png",
-      "bytes": 240091,
-      "sha256": "4e28fd3e9fd6f212575cf26ba918f99d05e2356c948c5f372ecc85abe6b448cc"
+      "bytes": 240084,
+      "sha256": "bfba7e1c112e9ba1918c4a76ba01935dc2d283e73cc7f0bc62f70c93444da4c7"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_46.67.png",
-      "bytes": 183729,
-      "sha256": "256c77e230d08ac20811d330660e70865f248a6c899fd5a66e4e8cb870829712"
+      "bytes": 183726,
+      "sha256": "b26f783b15b2fa65f1ff54e921dc225eb271e46acb348aac31b480a03195bf66"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/f_7.22.png",
-      "bytes": 269498,
-      "sha256": "51e89988828e53d2bfd8c9948b8dd62d6f474700a3804d90aba4b21223a6cf7b"
+      "bytes": 269496,
+      "sha256": "a62d66df5940500ee88eeab5237a0428be408359925f01bd110fa35ceeeb3437"
     },
     {
       "path": "tools/intro-video-vf/qa/golden/manifest.json",
@@ -1627,18 +1697,18 @@
     },
     {
       "path": "tools/intro-video-vf/qa/plan-a.png",
-      "bytes": 320369,
-      "sha256": "142999b8281ffba88610535e86ff0e35362673554233f60e1ca3cdb0f95f6be3"
+      "bytes": 320367,
+      "sha256": "605ca618e8ba6c47d605abbabdaef4cfdae6f45718c1261cfa6fcb43b84a23cc"
     },
     {
       "path": "tools/intro-video-vf/qa/plan-b.png",
-      "bytes": 79240,
-      "sha256": "a2e2d3c58f62b235215cd0520c1c2a588d610974da063f92855335c743d3f102"
+      "bytes": 79238,
+      "sha256": "6e61da8c33414ccc742806da0f115993557f0a906192b7c5d20de0aab1c9bda2"
     },
     {
       "path": "tools/intro-video-vf/qa/plan-c.png",
-      "bytes": 300148,
-      "sha256": "d3b625618c0e72b0d190d346eba466a8b6fb2e0a231f5d80c77bf661949729f1"
+      "bytes": 300141,
+      "sha256": "9cb7bbfed223ed7e8d1efedce442d71e1e2414fe7513c75e0010eb471153d0af"
     },
     {
       "path": "tools/intro-video-vf/qa/review_log.md",
@@ -1692,8 +1762,8 @@
     },
     {
       "path": "tools/validate_asset_registry.py",
-      "bytes": 9575,
-      "sha256": "0bf1a44b0a6f7695d0fe3c9084349dc50bfde98eda4d5018d83bbb754e192046"
+      "bytes": 10022,
+      "sha256": "f8452636c4d0ce5e709f245e79bbde65fa9d053bde9740c46cb3cae2a2a355d9"
     },
     {
       "path": "tools/validate_behavior_cases.py",
@@ -1702,8 +1772,8 @@
     },
     {
       "path": "tools/validate_drama_director_plan.py",
-      "bytes": 24273,
-      "sha256": "0d5dbf24f82af9f737648ffc42805de5c6af7c54e52dc13ebc0b7b9ff3d01960"
+      "bytes": 24488,
+      "sha256": "fcebef8be66689731f03a58b3cba30d209bb49675a88c961ce8bc82829417fbb"
     },
     {
       "path": "tools/validate_extra_model_paths.py",
@@ -1712,8 +1782,8 @@
     },
     {
       "path": "tools/validate_project_state.py",
-      "bytes": 15195,
-      "sha256": "65fc8647ea166d055e737371eb1ab1fea46956985d7b2b60d8b6f21930632c23"
+      "bytes": 15640,
+      "sha256": "f225d1245b86757bab4d94a893a6d7f83d7e0f13085abce2e7c4c7b5ab8e1f2b"
     },
     {
       "path": "tools/validate_prompts.py",
@@ -1736,6 +1806,6 @@
       "sha256": "4ade7400b8d2c1f230f521e29d30e1b6a194111c08199cb79b03027874a73cc0"
     }
   ],
-  "generated_at": "2026-12-07T22:40:00+0800",
+  "generated_at": "2026-12-08T03:04:47+08:00",
   "version_note": "版本以 VERSION.json 为唯一权威；本文件只镜像同值并记录文件指纹。"
 }

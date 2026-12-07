@@ -5,6 +5,10 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 
 # Galgame Director｜小说/剧本 → 可游玩的视觉小说
 
+## 评审分工（先读 `reviews/README.md`）
+
+脚本 `tools/validate_project_state.py` 只查合同：节点 ID / 引用 / 分支可达 / 变量 / 结局 / 文件。故事是否成立、选择是否有意义、人物与台词是否一致、CG 与场景是否统一，归独立评审，维度见 `reviews/`（`narrative` / `branching` / `character` / `visual-consistency`）。评分产物用 `review-report/v2`，交付线 80；分支可达 ≠ 选择有意义，这一条尤其不能交给脚本。
+
 ## 目标边界
 
 本模式交付的是**轻量 Galgame / Visual Novel**，不是完整商业游戏引擎。默认只实现：

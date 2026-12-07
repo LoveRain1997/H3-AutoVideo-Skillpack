@@ -115,7 +115,7 @@ def test_stale_asset_warns_but_can_pass(tmp_path):
     write_registry(tmp_path, assets)
     result = check(tmp_path)
     assert result["code"] == 0
-    assert any(w["code"] == "W_STALE_ASSET" for w in result["report"]["warnings"])
+    assert any(n["code"] == "N_STALE_ASSET" for n in result["report"]["notes"])
 
 
 def test_immutable_mutable_overlap_rejected(tmp_path):

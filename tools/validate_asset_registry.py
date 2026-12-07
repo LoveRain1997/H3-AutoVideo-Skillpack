@@ -18,6 +18,7 @@ Error families:
   E_FILE_*      registered asset file missing on disk
   E_HASH_*      declared sha256 does not match the file on disk
   W_*           warnings (do not block)
+  N_*           notes: facts for the reviewer, no verdict
 
 Exit codes: 0 = pass, 1 = errors found, 2 = usage error.
 """
@@ -40,12 +41,17 @@ class Report:
     def __init__(self) -> None:
         self.errors: list[dict] = []
         self.warnings: list[dict] = []
+        self.notes: list[dict] = []
 
     def error(self, code: str, path: str, message: str) -> None:
         self.errors.append({"code": code, "path": path, "message": message})
 
     def warn(self, code: str, path: str, message: str) -> None:
         self.warnings.append({"code": code, "path": path, "message": message})
+
+    def note(self, code: str, path: str, message: str) -> None:
+        """A fact for the reviewer; not a defect and not a deduction."""
+        self.notes.append({"code": code, "path": path, "message": message})
 
 
 def load_json(path: Path, report: Report, where: str):
@@ -86,7 +92,7 @@ def check_registry(data, report: Report, root: Path, ref_ids: set[str] | None) -
                 report.error("E_APPROVAL_NOT_APPROVED", f"{loc}.approval",
                              f"canonical anchor {aid} requires approval.status=approved before it can be referenced by plans")
         if asset.get("status") == "stale":
-            report.warn("W_STALE_ASSET", loc, f"asset {aid} is marked stale; it must not be used silently")
+            report.note("N_STALE_ASSET", loc, f"asset {aid} is marked stale; it must not be used silently")
         if asset.get("immutable_dimensions") and asset.get("mutable_dimensions"):
             overlap = set(asset["immutable_dimensions"]) & set(asset["mutable_dimensions"])
             if overlap:
@@ -195,6 +201,7 @@ def main(argv: list[str] | None = None) -> int:
             "status": "PASS" if not report.errors else "FAIL",
             "errors": report.errors,
             "warnings": report.warnings,
+            "notes": report.notes,
             "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         }
         print(json.dumps(out, ensure_ascii=False, indent=2))
@@ -203,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR  {e['code']:<26} {e['path']}: {e['message']}")
         for w in report.warnings:
             print(f"WARN   {w['code']:<26} {w['path']}: {w['message']}")
+        for n in report.notes:
+            print(f"NOTE   {n['code']:<26} {n['path']}: {n['message']}")
         if not report.errors:
             print("OK - asset registry valid" + (f" ({len(report.warnings)} warning(s))" if report.warnings else ""))
     return 0 if not report.errors else 1
