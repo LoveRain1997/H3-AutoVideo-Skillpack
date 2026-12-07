@@ -51,7 +51,7 @@ REVIEW = {
     "review_session": {"creator_session": "creator-1", "reviewer_session": "reviewer-1",
                        "saw_self_review": False, "independence_level": "separate_context"},
     "scored": True,
-    "score": {"value": 85.5, "scale": 100, "rubric_version": "dance-score/v1", "threshold": 80},
+    "score": {"value": 85.5, "scale": 100, "rubric_version": "review/v2", "threshold": 80},
     "reviewed_version": 1,
     "created_at": "2026-12-08T12:00:00",
 }
