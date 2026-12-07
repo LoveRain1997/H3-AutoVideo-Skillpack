@@ -74,6 +74,30 @@ class TestFixedNames(unittest.TestCase):
         self.assertEqual(set(io.ROLES), {"director", "reviewer", "script"})
 
 
+class TestPackageIsSelfContained(unittest.TestCase):
+    """投喂包必须内嵌提示词全文：审核只读一份文件，不许让它自己去找。"""
+
+    def test_package_embeds_every_prompt_body(self):
+        import tempfile
+        import build_review_request as pkg
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "prompts").mkdir()
+            for i, body in ((1, "SEG ONE BODY"), (2, "SEG TWO BODY")):
+                (project / "prompts" / f"seg{i:02d}.md").write_text(
+                    f"# seg{i:02d}\n\n{body}\n", encoding="utf-8"
+                )
+            text = pkg.compose(project, "dance")
+            for body in ("SEG ONE BODY", "SEG TWO BODY"):
+                self.assertIn(body, text)
+            self.assertIn("### seg01", text)
+            self.assertIn("### seg02", text)
+            # 不回退成“给路径让他自己开”：正文里不出现逐条文件路径清单。
+            self.assertNotIn("- [有]", text)
+            self.assertIn("这份文件自足", text)
+
+
 class TestNoRetiredArtifactsInDocs(unittest.TestCase):
     DOCS = [
         "AGENT_START_HERE.md",
