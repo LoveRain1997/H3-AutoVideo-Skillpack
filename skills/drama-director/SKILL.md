@@ -103,7 +103,7 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 
 **v3 共享时间轴**（`schemas/director-plan-v3.schema.json`）：每个 Job 用 job 本地秒做统一时钟，六条轨道可真实重叠——actor（站位移动）/ performance（表情视线手势，含 `line_id` + `sync_mode`）/ dialogue（锁定台词的 in/out，唯一时间权威）/ reaction（对手反应，含触发）/ camera（`locked` 或 `moving`，移动必须有路径、动机或触发）/ composition（景别主体构图）。**边走边说、边说边动是常态，不要拆成互斥时段**；旧的 capacity 五项加法模型降级为描述性拆分（v1/v2 兼容保留，v3 不再要求）。固定机位是完整设计，不为了"有运镜"而硬加运动；摄影机运动必须由动作、信息揭示或空间变化触发。
 
-排 Job：每镜一个 Job；超时在**戏剧节点**拆分，后段 `handoff_in` 逐字等于前段 `handoff_out`（人物状态/机位状态/运动方向）。capacity 五项（表演/动作/台词/运镜/反应）之和等于时长；装不下就拆段或推迟信息，**不加速动作、不缩短镜头、不凭空加切点**。
+排 Job：每镜一个 Job；超时在**戏剧节点**拆分，后段 `handoff_in` 逐字等于前段 `handoff_out`（人物状态/机位状态/运动方向）。**v3 计划用共享时间轴表达表演**：六条轨道可真实重叠，Job 时长由各轨道事件的时间窗决定，不存在"五项加总等于时长"的要求；只有 **v1/v2 旧版计划**才保留 capacity 五项（表演/动作/台词/运镜/反应）加总 = 时长的兼容检查（校验器里也只作描述性 warning）。装不下就拆段或推迟信息，**不加速动作、不缩短镜头、不凭空加切点**。
 
 跨 Job 连续性除文字 handoff 外，按工作流能力选择**实际视觉参考策略**：上一段末帧 / `video_ref` 引导帧 / 首帧锚定 / 独立重建（舞蹈路线的引导帧 AddGuide 决策见 `h3-multimodal-prompt §6.1`）。文字 handoff 不是视觉连续的充分证明。
 
