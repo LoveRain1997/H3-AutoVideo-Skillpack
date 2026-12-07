@@ -79,7 +79,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 **艺术审核的用户跳过（显式、留痕、不等于通过）**：用户有权对某个版本说“跳过艺术审核”。这不是默认路径，只在用户明确授权时生效。执行时写 `task/g6-waiver.json`（`schema: g6-waiver/v1`、`authorized_by: user`、`authorized_at`、`reason`、`accepted_risk: true`），gate-status 的 review 记 `REVIEW_WAIVED`，**不得写 REVIEW_APPROVED、不得补造 `dance-score.json`、不得声称已通过 8 维评审**。checker 带 `--waiver` 时允许 `composition.status=final` 无 score，但输出 `INFO [G6-WAIVED-BY-USER]`，且 `final` 永远是 `NOT_ACCEPTED`（交付物必须标注“未经独立评审”）。同一版本不能既 waiver 又提交评分（`WAIVER-SCORE-CONFLICT`）。
 
-**艺术审核**：一个人、一次、把 `prompts/seg01–19.md` 正本从头看到尾，像看一支舞。校验依据就用现有文档，不另立标准：`DANCE_PROMPT_COMPLIANCE_AUDIT.md` 的十项、`skills/h3-multimodal-prompt/SKILL.md` 的六段式与参考标签纪律、`core/quality/art-requirements.md` 的 dance 五问。看完一次性列出所有要改的地方（哪段、哪句、往哪改）；写提示词的 AI 照单一次改完，不返工、不拆轮次。
+**艺术审核**：一个人、一次、把 `prompts/seg01–19.md` 正本从头看到尾，像看一支舞。校验提示按业务取，舞蹈只取舞蹈那一份：`core/quality/art-requirements.md` 的 dance 五问 + `DANCE_PROMPT_COMPLIANCE_AUDIT.md` 的合同项 + `skills/h3-multimodal-prompt/SKILL.md` 的六段式与参考标签纪律；短剧、动作迁移、视觉小说各有各的一份，不通用。看完一次性列出所有要改的地方（哪段、哪句、往哪改）；写提示词的 AI 照单一次改完，不返工、不拆轮次。
 
 **为什么艺术审核要换人**：合同检查只证明结构、引用、时间自洽，它说不出“这段舞好不好看”。写提示词的人会把自己的选择当标准，也会顺手为过门禁调词；换个没参与的人从头看一遍，才能对“动作是否成立、是否好看”负责。这件事靠流程安排，不靠分数证明。
 
