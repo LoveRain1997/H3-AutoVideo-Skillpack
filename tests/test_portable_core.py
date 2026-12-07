@@ -20,6 +20,25 @@ def run(home: Path, *args, env_extra=None):
 
 
 class TestPortableCore(unittest.TestCase):
+    def test_manifest_hash_ignores_line_endings(self):
+        sys.path.insert(0, str(REPO / "scripts"))
+        try:
+            import h3av
+        finally:
+            sys.path.pop(0)
+        self.assertIn(str(REPO), str(Path(h3av.__file__).resolve()))
+        with tempfile.TemporaryDirectory() as d:
+            lf = Path(d) / "a.py"
+            crlf = Path(d) / "b.py"
+            lf.write_bytes(b"x = 1\ny = 2\n")
+            crlf.write_bytes(b"x = 1\r\ny = 2\r\n")
+            self.assertEqual(h3av.manifest_hash(lf), h3av.manifest_hash(crlf))
+
+    def test_doctor_strict_alias_is_available(self):
+        """`doctor --strict` 必须能被解析（发布门用），未初始化时按既有语义报 FAIL。"""
+        self.assertEqual(run(self.home, "doctor", "--strict").returncode, 1)
+
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name) / "h3av"

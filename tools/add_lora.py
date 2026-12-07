@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lora_decision import load_decision, validate  # noqa: E402
+from lora_decision import load_decision, resolve_model_dir, validate  # noqa: E402
 from lora_payload import (  # noqa: E402
     LM_CYCLER, LM_LOADER, LM_POOL, LM_RANDOMIZER, LM_SAVE_IMAGE, LM_STACKER,
     LM_TEXT_LOADER, LM_WAN_SELECT, LM_WAN_TEXT, find_payload, item_active,
@@ -203,14 +203,16 @@ class RgthreeAdapter(Adapter):
         current = self.read(node)
         dup = _find_duplicate(current, entry)
         if dup:
+            clip = entry.clip_strength if entry.clip_strength is not None else entry.model_strength
             for k, v in slots.items():
                 if norm_name(v.get("lora")) == norm_name(dup.name):
                     v["strength"] = entry.model_strength
-                    if entry.clip_strength is not None:
-                        v["strengthTwo"] = entry.clip_strength
+                    # clip=null 表示"跟随模型强度"：必须显式写回，否则旧 CLIP 值会残留，
+                    # 最终状态与用户批准的决策不一致。
+                    v["strengthTwo"] = clip
                     v["on"] = entry.active
                     return (f"node 已有 {k}（{dup.name}）：更新强度为 "
-                            f"{entry.model_strength}/clip={entry.clip_strength}，on={entry.active}")
+                            f"{entry.model_strength}/clip={clip}，on={entry.active}")
             raise WriteError("DUPLICATE_AMBIGUOUS",
                              f"按路径判定 {entry.name!r} 已存在，但槽位名称不一致，停止写入")
         idx = 0
@@ -307,15 +309,16 @@ class LoraManagerPayloadAdapter(Adapter):
                     continue
                 if norm_name(item_name(item)) != norm_name(dup.name):
                     continue
+                clip = (entry.clip_strength if entry.clip_strength is not None
+                        else entry.model_strength)
                 item[mk] = entry.model_strength
-                if entry.clip_strength is not None:
-                    item[ck] = entry.clip_strength
+                item[ck] = clip          # null=跟随模型强度，必须写回，不能沿用旧值
                 item["active"] = entry.active
                 store_payload(node, p)
                 return self._finish(
                     node, p.items,
                     f"{p.key} 中已有 {dup.name}：更新为 strength={entry.model_strength}"
-                    f"/clip={entry.clip_strength}，active={entry.active}")
+                    f"/clip={clip}，active={entry.active}")
         template = next((x for x in p.items
                          if isinstance(x, dict) and not x.get("_isDummy")), None)
         item = new_item(template, lm_name(entry.name), entry.model_strength,
@@ -600,7 +603,9 @@ def collect_entries(args) -> tuple[list[LoraEntry], list[str]]:
     notes: list[str] = []
     if args.decision:
         dec = load_decision(Path(args.decision))
-        problems = validate(dec, Path(args.loras_dir) if args.loras_dir else None)
+        root = resolve_model_dir(dec, Path(args.loras_dir) if args.loras_dir else None)
+        problems = validate(dec, Path(args.loras_dir) if args.loras_dir else None,
+                            require_files=True)
         if problems:
             detail = "\n".join(
                 f"  - {p.code}{(' [' + p.entry + ']') if p.entry else ''} {p.message}"
@@ -614,8 +619,7 @@ def collect_entries(args) -> tuple[list[LoraEntry], list[str]]:
                               source=f"{args.decision}#{req.entry_id}",
                               sha256=req.sha256)
             entry.trigger_words = req.trigger_words  # 只做提示词核对，不注入
-            entry.key = path_key(req.lora_file, Path(args.loras_dir) if args.loras_dir else None,
-                                 req.sha256)
+            entry.key = path_key(req.lora_file, root, req.sha256)
             entries.append(entry)
         notes.append(f"授权来源：{args.decision}（{len(entries)} 条启用）")
         return entries, notes

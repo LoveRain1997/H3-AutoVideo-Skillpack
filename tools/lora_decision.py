@@ -10,7 +10,11 @@
 
 用法:
   python tools/lora_decision.py check task/lora_decision.json [--loras-dir D:/ComfyUI/models/loras]
+  python tools/lora_decision.py check task/lora_decision.json --require-files   # 正式写入前的口径
 退出码: 0 可写入；1 不可写入（列出原因）；2 文件读不了 / JSON 坏了。
+
+`--loras-dir` 缺省时用决策文件里的 `source_dir`；两者都没有时默认口径只看决策本身，
+`--require-files` 则直接报 `DECISION_MODEL_DIR_MISSING`（正式写入链用这个）。
 """
 from __future__ import annotations
 
@@ -113,11 +117,30 @@ def load_decision(path: Path) -> Decision:
     return dec
 
 
-def validate(dec: Decision, loras_dir: Path | None = None) -> list[Problem]:
+def resolve_model_dir(dec: Decision, loras_dir: Path | None = None) -> Path | None:
+    """能核对文件身份的目录：命令行优先，其次决策文件的 source_dir，都没有返回 None。
+
+    顺序是刻意的：`--loras-dir` 覆盖 `source_dir`，避免决策文件里写死的路径在换机器后
+    悄悄失效；两者都没有时**不猜任何默认目录**（猜错会把别人的模型当成自己的）。
+    """
+    for cand in (loras_dir, dec.source_dir or None):
+        if cand:
+            return Path(cand).expanduser()
+    return None
+
+
+def validate(dec: Decision, loras_dir: Path | None = None,
+             require_files: bool = False) -> list[Problem]:
+    """校验决策文件。
+
+    `require_files=True` 是正式写入链的口径：必须能定位真实 LoRA 文件，且 sha256 一致，
+    否则拒绝。默认宽松口径保留给"只检查决策本身"的场景（如编辑器里先看问题）。
+    """
     problems = list(dec.problems)
     if dec.status != "approved":
         problems.append(Problem("DECISION_NOT_APPROVED",
                                 f"status={dec.status!r}，必须为 approved"))
+    root = resolve_model_dir(dec, loras_dir)
     enabled = 0
     for i, c in enumerate(dec.candidates):
         eid = str(c.get("id") or f"#{i}")
@@ -152,18 +175,31 @@ def validate(dec: Decision, loras_dir: Path | None = None) -> list[Problem]:
                 "DECISION_FILE_IDENTITY_MISSING",
                 "缺 lora_file（真实文件名）；不按展示名猜测", eid))
             continue
-        if loras_dir:
-            target = Path(lora_file)
-            if not target.is_absolute():
-                target = Path(loras_dir) / lora_file
-            if not target.is_file():
-                problems.append(Problem("DECISION_FILE_NOT_FOUND",
-                                        f"{target} 不存在", eid))
-                continue
-            want = c.get("sha256")
-            if isinstance(want, str) and want and _sha256(target) != want:
-                problems.append(Problem("DECISION_HASH_MISMATCH",
-                                        f"{target} 的 sha256 与决策文件不符", eid))
+        if root is None:
+            if require_files:
+                problems.append(Problem(
+                    "DECISION_MODEL_DIR_MISSING",
+                    "正式写入必须能定位 LoRA 目录：传 --loras-dir，或在决策文件写 source_dir；"
+                    "两者都没有时不会跳过文件身份校验", eid))
+            continue
+        target = Path(lora_file)
+        if not target.is_absolute():
+            target = root / lora_file
+        try:
+            target.resolve().relative_to(root.resolve())
+        except ValueError:
+            problems.append(Problem(
+                "DECISION_PATH_ESCAPE",
+                f"lora_file={lora_file!r} 解析为 {target}，越出目录 {root}", eid))
+            continue
+        if not target.is_file():
+            problems.append(Problem("DECISION_FILE_NOT_FOUND",
+                                    f"{target} 不存在", eid))
+            continue
+        want = c.get("sha256")
+        if isinstance(want, str) and want and _sha256(target) != want:
+            problems.append(Problem("DECISION_HASH_MISMATCH",
+                                    f"{target} 的 sha256 与决策文件不符", eid))
     if enabled == 0:
         problems.append(Problem("DECISION_NO_ENABLED", "没有任何 decision=enable 的条目"))
     return problems
@@ -174,6 +210,8 @@ def main() -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("decision", nargs="+", help="task/lora_decision.json（可写成 check <file>）")
     ap.add_argument("--loras-dir", help="用于核对 lora_file 是否存在、sha256 是否一致")
+    ap.add_argument("--require-files", action="store_true",
+                    help="正式写入口径：必须能定位 LoRA 目录并核对文件与 sha256")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
 
@@ -187,7 +225,8 @@ def main() -> int:
     except (OSError, ValueError) as e:
         print(f"ERROR: 读取 {path} 失败：{e}")
         return 2
-    problems = validate(dec, Path(a.loras_dir) if a.loras_dir else None)
+    problems = validate(dec, Path(a.loras_dir) if a.loras_dir else None,
+                        require_files=a.require_files)
     if a.json:
         print(json.dumps({"decision": str(path), "status": dec.status,
                           "schema_version": dec.schema_version,

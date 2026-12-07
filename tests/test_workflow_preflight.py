@@ -354,6 +354,29 @@ class TestGateFlags(Tmp):
 
 
 class TestOutputClasses(Tmp):
+    def test_orphan_product_without_input_is_error(self):
+        """孤立 SaveVideo（没接任何输入）不算产物（P2-2）。"""
+        g = {"1": {"class_type": "PreviewImage", "inputs": {"images": ["2", 0]}},
+             "2": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0]}},
+             "3": {"class_type": "KSampler", "inputs": {"positive": ["4", 0]}},
+             "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "x"}},
+             "5": {"class_type": "SaveVideo", "inputs": {}}}
+        p = write_json(self.root / "orphan.json", g)
+        issues, _ = vw.check(p)
+        self.assertIn("PRODUCT_OUTPUT_UNCONNECTED", codes(issues))
+        self.assertNotIn("NO_OUTPUT", codes(issues))
+
+    def test_connected_product_still_passes(self):
+        g = {"1": {"class_type": "PreviewImage", "inputs": {"images": ["2", 0]}},
+             "2": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0]}},
+             "3": {"class_type": "KSampler", "inputs": {"positive": ["4", 0]}},
+             "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "x"}},
+             "5": {"class_type": "SaveVideo", "inputs": {"images": ["2", 0]}}}
+        p = write_json(self.root / "ok.json", g)
+        issues, _ = vw.check(p)
+        self.assertNotIn("PRODUCT_OUTPUT_UNCONNECTED", codes(issues))
+        self.assertNotIn("NO_OUTPUT", codes(issues))
+
     """产物节点与预览节点必须分开：预览算输出、但不算产物。"""
 
     def test_preview_only_graph_reports_no_product_but_not_orphan(self):
@@ -522,6 +545,54 @@ class TestSanitize(Tmp):
         report = sw.Report()
         sw.handle_api(doc, set(), False, report)
         self.assertIn("gate_switch_on", {i["rule"] for i in report.confirm})
+
+    def test_loramanager_family_private_lora_detected(self):
+        """三种序列化 + 纯语法文本都要能被脱敏识别（P1-3）。"""
+        doc = {
+            "1": {"class_type": "Lora Loader (LoraManager)", "inputs": {
+                "model": ["0", 0],
+                "text": "<lora:private_style_v1:0.8>",
+                "loras": [{"name": "private_style_v1", "strength": 0.8, "active": True}]}},
+            "2": {"class_type": "Lora Stacker (LoraManager)", "inputs": {
+                "loras": json.dumps([{"name": "sub/private_stack", "strength": 1.0}])}},
+            "3": {"class_type": "WanVideo Lora Select (LoraManager)", "inputs": {
+                "loras": {"__value__": [{"name": "private_wan.safetensors", "strength": 0.6}]}}},
+            "4": {"class_type": "SaveVideo", "inputs": {"images": ["1", 0]}},
+        }
+        report = sw.Report()
+        sw.handle_api(doc, sw.private_set(["private_style_v1.safetensors",
+                                           "private_stack", "private_wan"]), False, report)
+        hits = [i for i in report.confirm if i["rule"] == "private_lora_lora_manager"]
+        self.assertEqual(len(hits), 3, report.confirm)
+        # 只报告不删除：列表原样留着，让人确认
+        self.assertEqual(len(doc["1"]["inputs"]["loras"]), 1)
+
+    def test_syntax_only_lora_is_matched_by_identity(self):
+        doc = {"1": {"class_type": "Lora Loader (LoraManager)", "inputs": {
+            "text": "a photo, <lora:private_style_v1:0.8>", "loras": []}},
+            "2": {"class_type": "SaveVideo", "inputs": {"images": ["1", 0]}}}
+        report = sw.Report()
+        sw.handle_api(doc, sw.private_set(["private_style_v1.safetensors"]), False, report)
+        self.assertIn("private_lora_lora_manager", {i["rule"] for i in report.confirm})
+
+    def test_public_lora_not_reported(self):
+        doc = {"1": {"class_type": "Lora Loader (LoraManager)", "inputs": {
+            "text": "<lora:public_x:0.8>", "loras": [{"name": "public_x", "strength": 0.8}]}},
+            "2": {"class_type": "SaveVideo", "inputs": {"images": ["1", 0]}}}
+        report = sw.Report()
+        sw.handle_api(doc, sw.private_set(["private_style_v1.safetensors"]), False, report)
+        self.assertEqual(report.confirm, [])
+
+    def test_ui_loramanager_private_lora_detected(self):
+        doc = {"nodes": [{"id": 7, "type": "Lora Loader (LoraManager)",
+                          "widgets_values": [{"version": 1},
+                                             "<lora:private_style_v1:0.8>",
+                                             [{"name": "private_style_v1", "strength": 0.8,
+                                               "active": True}]]}],
+               "links": []}
+        report = sw.Report()
+        sw.handle_ui(doc, sw.private_set(["private_style_v1.safetensors"]), False, report)
+        self.assertIn("private_lora_lora_manager", {i["rule"] for i in report.confirm})
 
 
 class TestServerSource(Tmp):

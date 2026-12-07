@@ -419,17 +419,41 @@ def match_model(target: str, pool: set[str]) -> tuple[str, str | None]:
 
 # ---------------------------------------------------------------- 检查项
 
+def product_nodes(g: dict) -> list[str]:
+    return [nid for nid, v in g.items() if v.get("class_type") in PRODUCT_CLASSES]
+
+
+def usable_product(g: dict) -> list[str]:
+    """真正能落盘的产物节点：至少有一条可解析的上游连接。
+
+    只有类名不算数——`SaveVideo` 挂在图上但没接任何输入，等于没接主链，
+    发布出去的包仍然只有预览效果。
+    """
+    out = []
+    for nid in product_nodes(g):
+        links = [v for v in (g[nid].get("inputs") or {}).values()
+                 if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str)]
+        if links and all(link[0] in g for link in links):
+            out.append(nid)
+    return out
+
+
 def has_product(g: dict) -> bool:
-    return any(v.get("class_type") in PRODUCT_CLASSES for v in g.values())
+    return bool(usable_product(g))
 
 
 def check_structure(ctx: Context) -> None:
     g = ctx.graph
-    if not has_product(g):
+    if not product_nodes(g):
         ctx.add("NO_OUTPUT", ERROR, "执行图里没有产物节点（SaveVideo/SaveImage/"
                 "VHS_VideoCombine/CreateVideo/Save Image (LoraManager)/SaveImageAdvanced）"
                 "——只有预览节点时不落盘",
                 hint="回 ComfyUI 补输出节点后重新 Export (API)")
+    elif not has_product(g):
+        ctx.add("PRODUCT_OUTPUT_UNCONNECTED", ERROR,
+                "有产物节点但没有任何一条可解析的上游连接（孤立 Save 不算产物）",
+                location=", ".join(f"node {n}" for n in product_nodes(g)),
+                hint="把产物节点接到真正的图像/视频输出，或删掉这个孤立节点")
     for nid, node in g.items():
         ct = node.get("class_type")
         if ct in VIRTUAL_CLASSES:
