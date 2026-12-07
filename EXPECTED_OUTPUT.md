@@ -107,7 +107,7 @@ Tela 引擎沿用同一套状态与指纹，另加三条如实的语义：服务
 ## 环境自举与服务发现（Runner 强制能力）
 
 优先级：`--base-url` > `COMFYUI_BASE_URL` > `project.json.server` > `execution-policy.json` > 本机 8188 探测（+配置候选/本机进程端口）> 交互输入；只查本机与明确配置，不扫局域网；选定后写回策略文件，重跑仍重新验证。
-Tela 引擎：通道由 `execution-policy.json.tela_transport` 决定；地址 `--base-url` > `TELA_BASE_URL` > `project.json.server` > `execution-policy.json` > `127.0.0.1:8765`；可执行文件 `tela_bin` > `TELA_BIN` > `PATH`；不做探测、不做交互询问，连不上直接报错。启动时核对权重（`server` 查 `/v1/models`，`cli` 读 `tela doctor --json`），缺了列清单并指向 `TELA_SETUP_GUIDE.md`，不静默换模型、不自动下载。
+Tela 引擎：通道由 `execution-policy.json.tela_transport` 决定；地址 `--base-url` > `TELA_BASE_URL` > `project.tela_server` > `execution-policy.json.tela_base_url` > `127.0.0.1:8791`（ComfyUI 的 `base_url` / `server` 只在原生旧 Tela 工程里作迁移 fallback）；可执行文件 `tela_bin` > `TELA_BIN` > `PATH`；不做探测、不做交互询问，连不上直接报错。启动时先解析 checkpoint + quant（工程记录 > `tools/tela_env.py resolve-ref2va` > 停止，禁止落发行包 preset），再跑 `tela_env.py check` 与端口预检；缺了列清单并指向 `TELA_SETUP_GUIDE.md`，不静默换模型、不自动下载。
 `.venv` 自动创建；`requirements-runner.txt` 每次校验安装、`requirements-asr.txt` 按需安装；失败即停并保留 pip 日志；不改系统 Python、不要管理员权限。FFmpeg 用 `shutil.which` 检查，缺失只跳过合并（Tela 续接段取末帧也要 ffmpeg，缺了该段报错）。
 
 ## 最终目录

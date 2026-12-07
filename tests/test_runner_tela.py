@@ -219,6 +219,17 @@ class TelaBuildTests(UnitBase):
 
 # ====================================================================== 2. server 通道
 
+class TelaVersionGateTests(UnitBase):
+    def test_version_gate_and_slot_capacity(self):
+        self.assertFalse(run_all.tela_supports_multi_guide("0.4.31"))
+        self.assertFalse(run_all.tela_supports_multi_guide("0.4.26"))
+        self.assertTrue(run_all.tela_supports_multi_guide("0.4.36"))
+        self.assertTrue(run_all.tela_supports_multi_guide("0.5.4"))
+        self.assertFalse(run_all.tela_supports_multi_guide(""))
+        self.assertEqual(run_all.tela_version_tuple("0.5.4 (abi v4)"), (0, 5, 4))
+        self.assertEqual(run_all.tela_guide_capacity(tela_template()), 4)
+
+
 class TelaClientTests(UnitBase):
     def setUp(self):
         super().setUp()
@@ -448,6 +459,27 @@ class TelaCliClientTests(UnitBase):
             with self.assertRaisesRegex(RuntimeError, CHECKPOINT):
                 self.client.check_models([tpl])
 
+    def test_check_models_rejects_weights_in_the_wrong_subdir(self):
+        """放错目录不算安装：四个目录合并核对会把 loras/ 里的 checkpoint 当成已装。"""
+        tpl = tela_template()
+        (self.models / "diffusion_models" / CHECKPOINT).unlink()
+        (self.models / "loras" / LORA).unlink()
+        (self.models / "loras" / CHECKPOINT).write_bytes(b"weights")
+        (self.models / "diffusion_models" / LORA).write_bytes(b"weights")
+        with unittest.mock.patch.dict(os.environ, self.env(), clear=False):
+            with self.assertRaisesRegex(RuntimeError, "diffusion_models/"):
+                self.client.check_models([tpl])
+
+    def test_check_models_blocks_checkpoint_quant_mismatch(self):
+        """INT8 权重配 NVFP4 量化：提交前拦下，不等服务端报错。"""
+        tpl = tela_template()
+        name = "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors"
+        tpl["1"]["inputs"]["checkpoint"] = name
+        (self.models / "diffusion_models" / name).write_bytes(b"weights")
+        with unittest.mock.patch.dict(os.environ, self.env(), clear=False):
+            with self.assertRaisesRegex(RuntimeError, "成对统一"):
+                self.client.check_models([tpl])
+
     def test_health_runs_version(self):
         with unittest.mock.patch.dict(os.environ, self.env(), clear=False):
             self.assertTrue(self.client.health())
@@ -540,6 +572,9 @@ def scene(sid, refs=("reference/a.png", "reference/b.png"), audio=True, **extra)
 CHAIN_MAP = dict(VIDEO_MAP, audio_input=AUDIO_MAP,
                  video_input={"node": "1", "field": "chain_last_frame", "source": "source_video"})
 GUIDE_MAP = dict(VIDEO_MAP, video_input={"node": "1", "field": "ref_video_0", "source": "source_video"})
+MULTI_GUIDE_MAP = dict(VIDEO_MAP, video_input={"node": "1", "field": "ref_video_0",
+                                              "placeholder_field": "ref_video_{i}",
+                                              "source": "video_refs"})
 AUDIO_VIDEO_MAP = dict(VIDEO_MAP, audio_input=AUDIO_MAP)
 
 
@@ -655,9 +690,9 @@ class EndToEndServer(_E2E):
         self.assertEqual(code, 0, out)
         post = self.mock.posts[0]
         self.assertEqual(len(post["refs"]), 3)
-        self.assertEqual(post["refs"][2], posix(task / "reference" / "motion_S01.mp4"))
+        self.assertEqual(post["refs"][2], posix(task / "guides" / "S01_guide.mp4"))
         self.assertEqual(post["audio"], "generate")   # 模板没改就是 generate：Runner 不替用户改配方
-        self.assertIn("<Video 1>=motion_S01.mp4", read_log(task))
+        self.assertIn("<Video 1>=S01_guide.mp4", read_log(task))
         self.assertValidMp4(task / "segments" / "S01.mp4")
 
     def test_drama_three_pictures_generated_audio(self):
@@ -972,7 +1007,86 @@ class EndToEndPreflight(_E2E):
             [scene("S01", video_ref="segments/S00.mp4", video_map=CHAIN_MAP)]))
         code, out = run_runner(task, "--check")
         self.assertEqual(code, 1, out)
-        self.assertIn("只能指向 ref_video_0（动作引导）或 chain_last_frame（续接）之一", out)
+        self.assertIn("只能指向 ref_video_*（动作引导）或 chain_last_frame（续接）之一", out)
+
+    def test_two_guide_videos_fill_two_slots(self):
+        """Ref2VA 多引导视频：段级 video_refs 两个文件 → ref_video_0 / ref_video_1。
+
+        模板能接住多个槽，但 Tela 的一次请求只接受一个引导视频（实测 0.4.31 报
+        `request accepts at most one guide video`），提交时会把多段参考拼成一条 guide。"""
+        task = self.task()
+        self.policy(task)
+        (task / "reference").mkdir(exist_ok=True)
+        for name in ("motion_a.mp4", "motion_b.mp4"):
+            (task / "reference" / name).write_bytes(b"\x00" * 600)
+        vmap = dict(VIDEO_MAP, video_input={
+            "node": "1", "field": "ref_video_0",
+            "placeholder_field": "ref_video_{i}", "source": "video_refs"})
+        sc = scene("S01", audio=False, seconds=3.0,
+                   video_refs=["reference/motion_a.mp4", "reference/motion_b.mp4"],
+                   video_map=vmap)
+        write_json(task / "project.json", self.proj([sc]))
+        code, out = run_runner(task, "--check")
+        # 两个引导视频应被 4 个模板槽接住：不得报“互斥”或“模板没有接住”
+        self.assertNotIn("只能指向 ref_video_*", out)
+        self.assertNotIn("模板没有接住", out)
+
+    def test_guide_text_collapses_extra_video_numbers(self):
+        """多段参考拼成一条 guide 后，`<Video 2..N>` 归一到 `<Video 1>`（同一条片的不同时段）。"""
+        txt = "<Video 1> 前半段动作、<Video 2> 后半段动作，<Video 3> 收尾"
+        self.assertEqual(
+            run_all.tela_guide_text(txt, 3),
+            "<Video 1> 前半段动作、<Video 1> 后半段动作，<Video 1> 收尾")
+        # 单 guide 不动原文；`<Picture N>` 也不许被误伤
+        self.assertEqual(run_all.tela_guide_text(txt, 1), txt)
+        self.assertEqual(run_all.tela_guide_text("<Picture 2>", 4), "<Picture 2>")
+
+    def test_merge_guide_videos_without_ffmpeg_fails_loudly(self):
+        """拼接需要 ffmpeg：PATH 里没有就报错，绝不静默只送第一段。"""
+        with unittest.mock.patch.object(run_all.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "ffmpeg"):
+                run_all.merge_guide_videos(["/a.mp4", "/b.mp4"], "/tmp/guide.mp4")
+
+    @unittest.skipUnless(HAS_FFMPEG, "需要 ffmpeg")
+    def test_prepare_guide_trim_and_skip_match_segment(self):
+        """归一要等价于 VHS_LoadVideo 的 frame_load_cap / skip_first_frames：
+        多段拼完再裁到本段帧数，跳过开头的秒数。"""
+        d = Path(tempfile.mkdtemp(prefix="h3norm_"))
+        self.addCleanup(shutil.rmtree, d, True)
+        a, b = d / "a.mp4", d / "b.mp4"
+        self.assertTrue(make_video(a, seconds=2.0, audio=True))
+        self.assertTrue(make_video(b, seconds=2.0, audio=True))
+        guide = run_all.prepare_guide([a, b], d / "g.mp4", frames=73,
+                                      width=672, height=1184, skip_s=0.25)
+        fps, n, has_audio = run_all.tela_probe_video(guide)
+        self.assertEqual(n, 73, "guide 没有裁到本段的 73 帧")
+        self.assertTrue(has_audio)
+        # 单段 2s、跳过 1s → 只剩 1s（24 帧）
+        guide2 = run_all.prepare_guide([a], d / "g2.mp4", frames=24, skip_s=1.0)
+        self.assertEqual(run_all.tela_probe_video(guide2)[1], 24)
+
+
+        """两段都带音轨 → 拼出来的 guide 也要有音轨（动作迁移段用 audio=forced 吃原音）。"""
+        d = Path(tempfile.mkdtemp(prefix="h3merge_"))
+        self.addCleanup(shutil.rmtree, d, True)
+        a, b = d / "a.mp4", d / "b.mp4"
+        self.assertTrue(make_video(a, seconds=1.0, audio=True))
+        self.assertTrue(make_video(b, seconds=1.0, audio=True))
+        out = run_all.merge_guide_videos([a, b], d / "guide.mp4")
+        fps, n, has_audio = run_all.tela_probe_video(out)
+        self.assertTrue(has_audio, "guide 的音轨被丢了")
+        self.assertGreaterEqual(n or 0, 48)          # 2×1s @24fps
+
+    @unittest.skipUnless(HAS_FFMPEG, "需要 ffmpeg")
+    def test_merge_guide_videos_rejects_mixed_audio(self):
+        """一段有一段的没有 → 报错，不允许静默丢掉某一段的声。"""
+        d = Path(tempfile.mkdtemp(prefix="h3merge_"))
+        self.addCleanup(shutil.rmtree, d, True)
+        a, b = d / "a.mp4", d / "b.mp4"
+        self.assertTrue(make_video(a, seconds=1.0, audio=True))
+        self.assertTrue(make_video(b, seconds=1.0, audio=False))
+        with self.assertRaisesRegex(RuntimeError, "音轨不一致"):
+            run_all.merge_guide_videos([a, b], d / "guide.mp4")
 
     def test_audio_mode_conflicts(self):
         task = self.task()
@@ -1234,17 +1348,60 @@ class EndToEndExampleThroughBuild(_E2E):
         base_tpl = json.loads((task / "workflow.api.json").read_text(encoding="utf-8"))
         self.assertEqual(base_tpl["1"]["inputs"]["audio"], "generate")
         policy = json.loads((task / "execution-policy.json").read_text(encoding="utf-8"))
-        self.assertEqual((policy["base_url"], policy["tela_transport"]), ("http://127.0.0.1:8765", "server"))
-        # Runner：project.server 是示例里的 8765，用 --base-url 指到假服务
+        self.assertEqual((policy["tela_base_url"], policy["tela_transport"]),
+                         ("http://127.0.0.1:8791", "server"))
+        # Runner：project.server 是示例里的 8791，用 --base-url 指到假服务
         code, out = run_runner(task, "--base-url", self.mock.url)
         self.assertEqual(code, 0, out)
         self.assertEqual(len(self.mock.posts), 2)
         for i, sid in enumerate(("S01", "S02")):
             post = self.mock.posts[i]
             self.assertEqual([Path(x).name for x in post["refs"]],
-                             ["char_left.png", "char_right.png", f"motion_{sid}.mp4"])
+                             ["char_left.png", "char_right.png", f"{sid}_guide.mp4"])
             self.assertEqual(post["audio"], "forced")
             self.assertValidMp4(task / "segments" / f"{sid}.mp4")
+
+
+class EndToEndMultiGuide(_E2E):
+    """0.4.36+ 单请求多引导视频：多条直送、按槽上限硬拦。"""
+
+    def _task_with_guides(self, n, audio="none"):
+        task = self.task(refs=1)
+        self.mock.version = "0.5.4"
+        wf = json.loads((task / "workflow.api.json").read_text(encoding="utf-8"))
+        wf["1"]["inputs"]["audio"] = audio
+        write_json(task / "workflow.api.json", wf)
+        guides = []
+        for i in range(n):
+            p = task / "reference" / f"m{i}.mp4"
+            self.assertTrue(make_video(p, fps=24, seconds=2.0, audio=True), "造不出参考视频")
+            guides.append(str(p.relative_to(task)).replace("\\", "/"))
+        self.policy(task)
+        write_json(task / "project.json", project(
+            [scene("S01", refs=("reference/a.png",), audio=False, video_refs=guides)],
+            self.mock.url, mode="motion_transfer", video_map=MULTI_GUIDE_MAP))
+        return task
+
+    @unittest.skipIf(not HAS_FFMPEG, "ffmpeg 不可用：无法生成可解码视频")
+    def test_two_guides_are_sent_as_two_videos(self):
+        task = self._task_with_guides(2)
+        code, out = run_runner(task)
+        self.assertEqual(code, 0, out)
+        post = self.mock.posts[0]
+        self.assertEqual([Path(x).name for x in post["refs"]],
+                         ["a.png", "S01_guide1.mp4", "S01_guide2.mp4"])
+        log = read_log(task)
+        self.assertIn("Tela 0.5.4 支持单请求多引导视频", log)
+        self.assertIn("<Video 1>=S01_guide1.mp4，<Video 2>=S01_guide2.mp4", log)
+        self.assertValidMp4(task / "segments" / "S01.mp4")
+
+    @unittest.skipIf(not HAS_FFMPEG, "ffmpeg 不可用：无法生成可解码视频")
+    def test_more_guides_than_slots_fails_loudly(self):
+        task = self._task_with_guides(5)
+        code, out = run_runner(task)
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("只有 4 个 ref_video 槽", out)
+        self.assertEqual(self.mock.posts, [])          # 提交前就拦，不烧显卡
 
 
 if __name__ == "__main__":

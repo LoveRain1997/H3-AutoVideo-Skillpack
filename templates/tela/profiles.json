@@ -1,5 +1,5 @@
 {
-  "_note": "Tela 权重清单：每个精度方案需要哪些文件、放在模型目录的哪个子目录、官方下载仓库与仓库内路径、体积。唯一事实来源是 Tela 官方文档（sfumato-ai/tela 的 README.md、docs/cli.md、skills/tela/SKILL.md）。tools/tela_env.py 按它核对，不下载任何东西。approx_gb 为 null 表示官方文档没有给出体积。文件名和仓库内路径随 Tela 版本变化时改这里，不改脚本。",
+  "_note": "Tela 权重清单：每个精度方案需要哪些文件、放在模型目录的哪个子目录、官方下载仓库与仓库内路径、体积；并声明每份权重的能力（image/video/audio）、格式与请求量化，供 tools/tela_env.py 的 check 与 resolve-ref2va 使用。唯一事实来源是 Tela 官方文档（sfumato-ai/tela 的 README.md、docs/cli.md、skills/tela/SKILL.md）。tools/tela_env.py 按它核对，不下载任何东西。approx_gb 为 null 表示官方文档没有给出体积。文件名和仓库内路径随 Tela 版本变化时改这里，不改脚本。",
   "schema": "tela-profiles/v1",
   "source": "sfumato-ai/tela（以 docs/cli.md 的 Model Directory & Weights 一节为准）",
   "model_dirs": {
@@ -14,6 +14,7 @@
     "~/.tela/models",
     "~/ComfyUI/models"
   ],
+  "_states_note": "三个状态互不等价，不能混为一谈：(1) 文件存在（目录里有这个文件名）；(2) Tela doctor 识别它（doctor.models.checkpoints 里出现）；(3) Skillpack 确认它与当前运行时兼容（本文件的 format/能力/量化规则全部通过）。只有 (3) 才允许自动选用。",
   "base_stack": [
     {
       "id": "text_encoder",
@@ -81,6 +82,115 @@
       "note": "FL2VA 8 步 turbo；预量化权重上必须用 :branch"
     }
   },
+  "runtime_compatibility": {
+    "_note": "Tela doctor 的 format 主要由文件名标签规则给出（checkpoint_format_label），它不是对全部张量格式的完整兼容证明；这是“格式标签 → 可请求量化”的显式映射。auto_select=false 表示 fail closed：即使文件存在、doctor 也列出，也不得被 resolve-ref2va 自动选用。",
+    "NVFP4": {
+      "quant": "dit=nvfp4a8,vae-video-dec=int8",
+      "auto_select": true,
+      "requires_cc": [120, 121],
+      "note": "只对 Blackwell（sm_120 / sm_121）可用；且 checkpoints 条目还需声明 capabilities.video"
+    },
+    "INT4": {
+      "quant": "dit=w4a8,vae-video-dec=int8",
+      "auto_select": true,
+      "requires_cc": null
+    },
+    "INT8": {
+      "quant": "dit=int8,vae-video-dec=int8",
+      "auto_select": true,
+      "requires_cc": null,
+      "note": "仅当该 checkpoint 条目登记了 video/audio 能力且 auto_select=true 时可用；量化必须与 NVFP4 模板不同"
+    },
+    "BF16": {
+      "quant": "dit=bf16,vae-video-dec=int8",
+      "auto_select": false,
+      "requires_cc": null,
+      "note": "BF16 文本标签不足以证明可跑：同名标签也会出现在 w6a8 这类文件名上。只有条目显式 auto_select=true 才放行"
+    },
+    "W6A8": {
+      "quant": null,
+      "auto_select": false,
+      "requires_cc": null,
+      "note": "w6a8 不会被 doctor 的 checkpoint_format_label 命中，会被标成 BF16；没有任何真实运行时兼容验证前禁止自动选用，也不得把 doctor 的 BF16 当成可用证明"
+    },
+    "UNKNOWN": {
+      "quant": null,
+      "auto_select": false,
+      "requires_cc": null,
+      "note": "未知格式一律 fail closed"
+    }
+  },
+  "local_inventory": {
+    "_note": "已在本机模型目录发现、但没有可核实的官方下载来源的权重。只登记能力与格式，不杜撰 repo/path；source=local 表示本地发现。auto_select 是 resolve-ref2va 的唯一放行开关。",
+    "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors": {
+      "dir": "diffusion_models",
+      "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+      "format": "INT8",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "capabilities": {"image": true, "video": true, "audio": true},
+      "covers": ["Ref2VA", "FL2VA"],
+      "requires_cc": null,
+      "source": "local",
+      "download": null,
+      "auto_select": true,
+      "note": "混合主干，一份权重同时覆盖 Ref2VA 与 FL2VA；量化必须用 INT8 配方，不能沿用 NVFP4 模板的 dit=nvfp4a8"
+    },
+    "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors": {
+      "dir": "diffusion_models",
+      "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors",
+      "format": "W6A8",
+      "quant": null,
+      "capabilities": {"image": false, "video": false, "audio": false},
+      "covers": ["Ref2VA", "FL2VA"],
+      "requires_cc": null,
+      "source": "local",
+      "download": null,
+      "auto_select": false,
+      "note": "Tela doctor 按文件名识别格式，w6a8 不命中任何分支而被标为 BF16；这只是标签回落，不是 BF16 可用证明。未做真实运行时兼容验证前不得自动选用"
+    },
+    "minimax_h3_image_pruned_bf16.safetensors": {
+      "dir": "diffusion_models",
+      "file": "minimax_h3_image_pruned_bf16.safetensors",
+      "format": "BF16",
+      "quant": "dit=bf16,vae-video-dec=int8",
+      "capabilities": {"image": true, "video": false, "audio": false},
+      "covers": ["image"],
+      "requires_cc": null,
+      "source": "local",
+      "download": null,
+      "auto_select": false,
+      "note": "纯静态图主干，不得进入要求 video=true 的 Ref2VA 视频解析；图片任务仍需核对 image workflow 的量化"
+    }
+  },
+  "vram_guidance": {
+    "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。这是起点，不是保证值：实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
+    "8gb": {"budget": "6gb", "profile": "int4", "text_quant": "int4", "first_run": "0.3-0.5MP / 73 frames", "host_ram": "32GB+ 推荐"},
+    "12gb": {"budget": "8gb", "profile": "int4", "text_quant": "int4", "first_run": "0.4-0.6MP / 73 frames", "host_ram": "32GB+"},
+    "16gb": {"budget": "12gb", "profile": "nvfp4（Blackwell）/ int4（其它）", "text_quant": "int8", "first_run": "0.5-0.8MP / 73 frames", "host_ram": "32GB+"},
+    "24gb": {"budget": "16gb", "profile": "int4", "text_quant": "int8", "first_run": "0.6-1.0MP / 73-124 frames", "host_ram": "32-64GB"},
+    "32gb+": {"budget": "auto", "profile": "int4；INT8 需登记兼容", "text_quant": "int8", "first_run": "0.8-1.3MP / 124 frames", "host_ram": "64GB+"}
+  },
+  "resolver": {
+    "_note": "resolve-ref2va 的候选规则。priority 是显式排序，保证每次启动选择稳定，不依赖目录枚举顺序。",
+    "command": "python tools/tela_env.py resolve-ref2va --json",
+    "target": "Ref2VA 视频生成（含 I2V、--frames 1 静态图）",
+    "require": {"video": true},
+    "require_audio_when": "模板 audio=generate 时必须 capabilities.audio=true",
+    "priority": [
+      "NVFP4",
+      "INT4",
+      "INT8",
+      "BF16"
+    ],
+    "notes": [
+      "只从 tela doctor --json 的 models.checkpoints[] 取候选，文件名必须与条目完整文件名精确相等，不做模糊匹配",
+      "候选必须在本文件（profiles.profiles 或 local_inventory）有登记条目，未登记一律拒绝",
+      "doctor 报告的 format 与条目声明的 format 不一致时，以条目声明为准并走 runtime_compatibility；声明格式不可自动选用则拒绝",
+      "requires_cc 必须命中当前 GPU 的 compute capability",
+      "排序按 priority 中格式的位置；同格式内按条目名前缀稳定排序",
+      "选中结果必须同时返回 quant；任何情况下不允许省略 --checkpoint 让 tela serve 回退到发行包 preset"
+    ]
+  },
   "profiles": {
     "nvfp4": {
       "label": "NVFP4（Blackwell 专用：sm_120 / sm_121，即 RTX 50 系与 RTX PRO 6000）",
@@ -94,21 +204,36 @@
           "repo": "sfumato-ai/MiniMax-H3-NVFP4",
           "path_in_repo": "dit/minimax-h3-ref2va-nvfp4.safetensors",
           "approx_gb": 12.83,
-          "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图"
+          "format": "NVFP4",
+          "quant": "dit=nvfp4a8,vae-video-dec=int8",
+          "capabilities": {"image": true, "video": true, "audio": true},
+          "requires_cc": [120, 121],
+          "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图",
+          "auto_select": true
         },
         "fl2va": {
           "file": "minimax-h3-fl2va-nvfp4.safetensors",
           "repo": "sfumato-ai/MiniMax-H3-NVFP4",
           "path_in_repo": "dit/minimax-h3-fl2va-nvfp4.safetensors",
           "approx_gb": 12.83,
-          "covers": "T2V、首尾帧、语音"
+          "format": "NVFP4",
+          "quant": "dit=nvfp4a8,vae-video-dec=int8",
+          "capabilities": {"image": false, "video": true, "audio": true},
+          "requires_cc": [120, 121],
+          "covers": "T2V、首尾帧、语音",
+          "auto_select": true
         },
         "image": {
           "file": "minimax-h3-image-nvfp4.safetensors",
           "repo": "sfumato-ai/MiniMax-H3-NVFP4",
           "path_in_repo": "dit/minimax-h3-image-nvfp4.safetensors",
           "approx_gb": 12.84,
-          "covers": "原生 16.82 MP 静态图"
+          "format": "NVFP4",
+          "quant": "dit=nvfp4a8,vae-video-dec=int8",
+          "capabilities": {"image": true, "video": false, "audio": false},
+          "requires_cc": [120, 121],
+          "covers": "原生 16.82 MP 静态图",
+          "auto_select": false
         }
       }
     },
@@ -124,21 +249,36 @@
           "repo": "sfumato-ai/MiniMax-H3-INT4",
           "path_in_repo": "dit/minimax-h3-ref2va-int4.safetensors",
           "approx_gb": 11.77,
-          "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图"
+          "format": "INT4",
+          "quant": "dit=w4a8,vae-video-dec=int8",
+          "capabilities": {"image": true, "video": true, "audio": true},
+          "requires_cc": null,
+          "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图",
+          "auto_select": true
         },
         "fl2va": {
           "file": "minimax-h3-fl2va-int4.safetensors",
           "repo": "sfumato-ai/MiniMax-H3-INT4",
           "path_in_repo": "dit/minimax-h3-fl2va-int4.safetensors",
           "approx_gb": 11.78,
-          "covers": "T2V、首尾帧、语音"
+          "format": "INT4",
+          "quant": "dit=w4a8,vae-video-dec=int8",
+          "capabilities": {"image": false, "video": true, "audio": true},
+          "requires_cc": null,
+          "covers": "T2V、首尾帧、语音",
+          "auto_select": true
         },
         "image": {
           "file": "minimax-h3-image-int4.safetensors",
           "repo": "sfumato-ai/MiniMax-H3-INT4",
           "path_in_repo": "dit/minimax-h3-image-int4.safetensors",
           "approx_gb": 11.79,
-          "covers": "原生 16.82 MP 静态图"
+          "format": "INT4",
+          "quant": "dit=w4a8,vae-video-dec=int8",
+          "capabilities": {"image": true, "video": false, "audio": false},
+          "requires_cc": null,
+          "covers": "原生 16.82 MP 静态图",
+          "auto_select": false
         }
       }
     }

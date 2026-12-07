@@ -68,8 +68,15 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 怎么选：用户指定 > 本机只装了一种就用那种 > 都没有或都有时列出准备成本让用户选（判定表见 `skills/intent-router/SKILL.md`）。段计划、提示词、参考图权责、`task/build-config.json`、Runner、一键启动在两种引擎下相同；换引擎只改 `engine`、模板、映射三处。
 
-## 环境缺失时（新手引导）
+两个引擎同时可用时由 `project.json` 的 `engine_policy` 决定默认：新工程 Tela 首选（`preference=tela`），显式声明过 `engine` 的旧工程保持原引擎；`allow_automatic_fallback` 只在 Tela 二进制缺失时回退 ComfyUI，**权重缺失一律报错**。构建同时产出 `video-job-spec.json`（引擎中立任务规格，不含提示词正文），迁移前先跑 `python tools/tela_migrate.py --project <任务目录>` 判 M0–M4：M1 直接迁、M2 拆段、M3 走 Hybrid、M4 留 ComfyUI。
 
+**动作/舞蹈引导视频两边都能做，槽位数不同**：Tela 0.4.36 起一次请求可带多条 guide（`<Video 1..K>`，模板 `ref_video_0..3` 共 **4 槽**；0.5.4 实测 2 条、3 条直接出片），Runner 先读 `/health` 版本：≥0.4.36 就逐条归一后分槽直送，0.4.31 及以下只能 1 条、多段会被 ffmpeg 归一拼成一条并把 `<Video 2..N>` 归一到 `<Video 1>`；条数超过槽数直接报错。**多 guide + `audio=forced` 必须另给独立音频**（`audio_input`/`ref_audio_0`），否则提交前就拦。ComfyUI 的 `MiniMaxH3ReferenceToVideo` 有 `ref_videos.ref_video_0..2`（**最多 3 条**，输入是 24 fps、2–15 s 的 IMAGE 帧序列，要靠 `VHS_LoadVideo` 之类的加载节点喂帧，不是文件名直给）。参考库里各工作流的底模/步数/LoRA/加载参数见 `skills/python-script-generator/references/reference-workflows.md`（由 `tools/absorb_reference_workflows.py` 自动提取，`VHS_LoadVideo` 的每个参数都能在 Tela 侧找到等价的预归一）。换引擎前先看 `workflow-capability.md` 的「动作/舞蹈引导视频」一行。
+
+## 升级与能力回归（换版本 / 改模板 / 改 Runner 后必做）
+
+按 `skills/python-script-generator/references/engine-upgrade-runbook.md` 走：下载新版 → 对 `SHA256SUMS` 校验 → 解压到**独立目录**（旧版保留）→ `--version` 与 `/health` 的 `version` 对齐 → 静态审计槽位 → 最小质量矩阵真跑 → 改 `execution-policy.json` 的 `tela_bin`。矩阵工具：`python tools/engine_smoke_matrix.py --project <工程目录> --run`（固定 0.1 MP / 1 秒 / 22 帧 / 2 步，自动起停服务，覆盖 3 个图片用例 + 8 个视频组合，报告写进 `<工程>/.engine-smoke/<时间戳>/report.md`）；只做静态审计去掉 `--run`，CF 视图加 `--engine comfyui`。
+
+## 环境缺失时（新手引导）
 用户第一次用、不会装 ComfyUI、或本机缺 H3 插件/模型时，按 `COMFYUI_SETUP_GUIDE.md` 完整引导（安装 → 插件 → 模型 → 工作流导出 → 验证，含全部下载地址）；随包默认工作流在 `templates/dance-default-workflow/`、`templates/drama-default-workflow/`、`templates/qwen21-image/`。用 Tela 引擎而本机没有 `tela` 或缺权重时，按 `TELA_SETUP_GUIDE.md` 引导（先跑只读探针 `python tools/tela_env.py check`，缺失清单经用户明确同意后才下载）。**禁止**只说"请自行安装"；**禁止**未经确认自行下载或安装。服务生命周期见 `skills/python-script-generator/references/cf-server-bootstrap.md` 与同目录 `tela-engine.md`。
 
 ## 用户私有资料层（可选，P0 每次询问）
@@ -128,7 +135,7 @@ python run_all.py --rest-every 3 --rest-minutes 10   # 每 3 段释放显存休�
 python run_all.py --shutdown                          # 全部目标段完成且合并产物就绪后关机（缺省关）
 ```
 
-交互场景优先用**一键启动菜单**：双击 `一键启动.bat` 后逐项选择引擎 / 工程文件 / 段范围 / 段间休息 / 完成后关机 / 画幅清晰度，回车 = 跟随工程配置；启动器把选择转成上表对应的 CLI 旗标传给 Runner。
+交互场景优先用**一键启动菜单**：双击 `一键启动.bat` 后逐项选择引擎 / 工程文件 / 段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度；段间休息的回车默认是**不歇**（选 2 才跟随 `project.json`），清晰度菜单的回车默认是 **0.8MP**（选 2 跟随工程配置，另有 0.4 / 0.6 / 1.0 / 1.2 / 1.5 / 2.0 / 自定义）；启动器把选择转成上表对应的 CLI 旗标传给 Runner。`--silent` 不加任何清晰度旗标，沿用工程配置。
 
 完整的运行层参数优先级与指纹规则见 `EXPECTED_OUTPUT.md`；服务发现与拉起见 `skills/python-script-generator/references/cf-server-bootstrap.md`（Tela 见同目录 `tela-engine.md` 第 7 节）。依赖自举由 Runner 完成（`.venv` 自动创建、`requirements-runner.txt` 自动安装），不改系统 Python；FFmpeg 缺失只跳过合并，分段照常交付。**只有用户要求实际提交生成任务时**才碰引擎服务。
 

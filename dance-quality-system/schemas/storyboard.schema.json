@@ -74,6 +74,7 @@
         "music_event",
         "motion_refs",
         "motion_detail",
+        "visible_action_focus",
         "shot_id",
         "size",
         "subject",
@@ -107,7 +108,7 @@
         },
         "motion_refs": {
           "type": "array",
-          "minItems": 1,
+          "minItems": 0,
           "items": {
             "type": "string",
             "pattern": "^M[0-9]{2,}$"
@@ -118,6 +119,11 @@
           "type": "string",
           "minLength": 4,
           "description": "动作链在本镜内的执行细节：编号 + 逐拍的可见结果。"
+        },
+        "visible_action_focus": {
+          "type": "string",
+          "minLength": 1,
+          "description": "这一镜观众要在身体上看到的那一件事（不是镜头运动、不是情绪形容词）。评审逐镜核对：焦点与 motion_refs 是否对得上、是否被机位挡住。"
         },
         "shot_id": {
           "type": [
@@ -186,6 +192,14 @@
           "type": "string",
           "minLength": 4,
           "description": "交接点：下一镜从什么动作 / 视线 / 身体方向接。"
+        },
+        "shot_type": {
+          "enum": [
+            "dance",
+            "insert",
+            "establishing"
+          ],
+          "description": "非舞蹈镜头：细节插入 / 环境建立。"
         }
       }
     },
@@ -230,13 +244,19 @@
           "description": "运镜的物理路径；固定机位写明全程不动。"
         },
         "trigger_time": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "minimum": 0,
-          "description": "运镜起脚时间，必须等于 trigger_ref 的起点或止点（动作与运镜共用同一套时间码）。"
+          "description": "运镜起脚时间；移动镜头必须等于 trigger_ref 的起点或止点。固定机位写 null 或省略。"
         },
         "trigger_ref": {
-          "type": "string",
-          "description": "触发运镜的动作或静止编号。"
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "触发运镜的动作或静止编号。固定机位写 null 或省略。"
         },
         "end_position": {
           "type": "string",

@@ -120,7 +120,25 @@
         "properties": {
           "feature": {"enum": ["addguide", "guide_video", "speed_ramp", "particles", "lora_slots", "other"]},
           "available": {"type": "boolean"},
-          "evidence": {"type": "string"},
+          "evidence": {
+            "oneOf": [
+              {"type": "string", "description": "Legacy free text; rejected in --strict mode."},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["workflow", "sha256", "node_id", "class_type", "active", "reachable", "consumer_path"],
+                "properties": {
+                  "workflow": {"type": "string", "minLength": 1},
+                  "sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+                  "node_id": {"type": "string", "minLength": 1},
+                  "class_type": {"type": "string", "minLength": 1},
+                  "active": {"type": "boolean"},
+                  "reachable": {"type": "boolean"},
+                  "consumer_path": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+                }
+              }
+            ]
+          },
           "note": {"type": "string"}
         },
         "additionalProperties": true

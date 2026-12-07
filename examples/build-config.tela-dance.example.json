@@ -3,7 +3,7 @@
   "schema": "build-config/v1",
   "mode": "dance",
   "engine": "tela",
-  "server": "http://127.0.0.1:8765",
+  "tela_server": "http://127.0.0.1:8791",
   "workflows": [
     {
       "file": "workflow_first.api.json",

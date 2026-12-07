@@ -1,0 +1,1745 @@
+{
+  "schema": "reference-workflows/1",
+  "root": "D:\\Users\\Administrator\\StudioProjects\\neko-workbench\\workflows",
+  "count": 30,
+  "items": [
+    {
+      "title": "🚀 功能定位与适用说明",
+      "family": "moss",
+      "unet": [
+        {
+          "file": "moss_image_sft_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        }
+      ],
+      "vae": [
+        "flux2-vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "moss_image_sft_4_steps_lora_v2_600_avg_rank_72_bf16.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 4,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "sgm_uniform",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "9:16 (Portrait Widescreen)",
+        "megapixels": 2.0,
+        "multiple": 16,
+        "numbers": [
+          32,
+          4,
+          3.0,
+          1.0
+        ]
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyFlux2LatentImage",
+        "KSampler",
+        "SaveImage",
+        "SkipLayerGuidanceDiTSimple"
+      ],
+      "features": [],
+      "migrate": "cf_only",
+      "file": "01_MOSS_8G_口碑提速版\\01_MOSS_8G_高清画质+高速.json",
+      "dir": "01_MOSS_8G_口碑提速版"
+    },
+    {
+      "title": "🎨 功能定位与适用说明",
+      "family": "moss",
+      "unet": [
+        {
+          "file": "moss_image_sft_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        }
+      ],
+      "vae": [
+        "flux2-vae.safetensors"
+      ],
+      "loras": [],
+      "sampling": {
+        "steps": 40,
+        "cfg": 3.0,
+        "sampler": "euler",
+        "scheduler": "sgm_uniform",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "9:16 (Portrait Widescreen)",
+        "megapixels": 2.0,
+        "multiple": 16
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "EmptyFlux2LatentImage",
+        "KSampler",
+        "SaveImage",
+        "SkipLayerGuidanceDiTSimple",
+        "SpectrumMOSSImageAdaptive"
+      ],
+      "features": [
+        "image_model"
+      ],
+      "migrate": "cf_only",
+      "file": "01_MOSS_8G_口碑提速版\\02_MOSS_8G_极致画质+低速.json",
+      "dir": "01_MOSS_8G_口碑提速版"
+    },
+    {
+      "title": "🛟 功能定位与适用说明",
+      "family": "moss",
+      "unet": [
+        {
+          "file": "moss_image_sft_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        }
+      ],
+      "vae": [
+        "flux2-vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "moss_image_sft_4_steps_lora_v2_600_avg_rank_72_bf16.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 4,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "sgm_uniform",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "9:16 (Portrait Widescreen)",
+        "megapixels": 1.0,
+        "multiple": 16
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyFlux2LatentImage",
+        "KSampler",
+        "SaveImage"
+      ],
+      "features": [],
+      "migrate": "cf_only",
+      "file": "02_MOSS_6G_极限降压救砖版\\01_MOSS_UltraLow_6G_救砖版.json",
+      "dir": "02_MOSS_6G_极限降压救砖版"
+    },
+    {
+      "title": "🚀 功能定位与适用说明",
+      "family": "h3",
+      "unet": [
+        {
+          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "type": "minimax"
+        }
+      ],
+      "vae": [
+        "minimax_h3_video_vae_fp16.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "pika_h3_flex_turbo_8step_hd_ref2va.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 8,
+        "scheduler": "simple",
+        "denoise": 1.0,
+        "sampler": "euler"
+      },
+      "size": {
+        "w": 1024,
+        "h": 1024,
+        "length": 5,
+        "seconds": 0.21
+      },
+      "video_loader": [],
+      "ref_slots": {
+        "images": 4,
+        "videos": 2,
+        "audios": 3
+      },
+      "node_types": [
+        "AILab_QwenVL",
+        "ColorMatchV2",
+        "ImageFromBatch",
+        "ImageScaleToTotalPixels",
+        "PreviewAny",
+        "SaveImage",
+        "StringConcatenate",
+        "easy imageConcat",
+        "easy imageSize"
+      ],
+      "features": [
+        "h3",
+        "fast_lora"
+      ],
+      "migrate": "direct",
+      "file": "05_MiniMaxH3_8G_双图编辑极速版\\01_H3双图编辑_全自动看图版.json",
+      "dir": "05_MiniMaxH3_8G_双图编辑极速版"
+    },
+    {
+      "title": "⚡ 功能定位与适用说明",
+      "family": "h3",
+      "unet": [
+        {
+          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "type": "minimax"
+        }
+      ],
+      "vae": [
+        "minimax_h3_video_vae_fp16.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "pika_h3_flex_turbo_8step_hd_ref2va.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 8,
+        "scheduler": "simple",
+        "denoise": 1.0,
+        "sampler": "euler"
+      },
+      "size": {
+        "w": 1024,
+        "h": 1024,
+        "length": 5,
+        "seconds": 0.21
+      },
+      "video_loader": [],
+      "ref_slots": {
+        "images": 4,
+        "videos": 2,
+        "audios": 3
+      },
+      "node_types": [
+        "ColorMatchV2",
+        "ImageFromBatch",
+        "ImageScaleToTotalPixels",
+        "SaveImage",
+        "easy imageConcat",
+        "easy imageSize"
+      ],
+      "features": [
+        "h3",
+        "fast_lora"
+      ],
+      "migrate": "direct",
+      "file": "05_MiniMaxH3_8G_双图编辑极速版\\02_H3双图编辑_极简手写词版.json",
+      "dir": "05_MiniMaxH3_8G_双图编辑极速版"
+    },
+    {
+      "title": "🎬 功能定位与适用说明",
+      "family": "h3",
+      "unet": [
+        {
+          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "type": "minimax"
+        }
+      ],
+      "vae": [
+        "minimax_h3_video_vae_fp16.safetensors",
+        "minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "pika_h3_flex_turbo_8step_hd_ref2va.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "sigma_shift": {
+          "video": 12.0,
+          "audio": 3.0
+        },
+        "steps": 8,
+        "scheduler": "simple",
+        "denoise": 1.0,
+        "sampler": "res_multistep"
+      },
+      "size": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 0.4,
+        "multiple": 32,
+        "numbers": [
+          73,
+          24.0,
+          48.0
+        ],
+        "w": 832,
+        "h": 480,
+        "length": 73,
+        "seconds": 3.04
+      },
+      "video_loader": [],
+      "ref_slots": {
+        "images": 0,
+        "videos": 0,
+        "audios": 0
+      },
+      "node_types": [
+        "FrameInterpolate",
+        "FrameInterpolationModelLoader"
+      ],
+      "features": [
+        "h3",
+        "interp",
+        "audio",
+        "fast_lora"
+      ],
+      "migrate": "hybrid",
+      "file": "06_MiniMaxH3_8G_视频稳跑与联动版\\01_MiniMaxH3_8G_视频稳跑救砖版.json",
+      "dir": "06_MiniMaxH3_8G_视频稳跑与联动版"
+    },
+    {
+      "title": "🔥 功能定位与适用说明",
+      "family": "mixed",
+      "unet": [
+        {
+          "file": "moss_image_sft_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        },
+        {
+          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        },
+        {
+          "file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "type": "minimax"
+        }
+      ],
+      "vae": [
+        "flux2-vae.safetensors",
+        "minimax_h3_video_vae_fp16.safetensors",
+        "minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "moss_image_sft_4_steps_lora_v2_600_avg_rank_72_bf16.safetensors",
+          "strength": 1.0
+        },
+        {
+          "file": "pika_h3_flex_turbo_8step_hd_ref2va.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 8,
+        "cfg": 1.0,
+        "sampler": "res_multistep",
+        "scheduler": "simple",
+        "denoise": 1.0,
+        "sigma_shift": {
+          "video": 12.0,
+          "audio": 3.0
+        }
+      },
+      "size": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 1.5,
+        "multiple": 16,
+        "numbers": [
+          73,
+          24.0,
+          48.0
+        ],
+        "w": 832,
+        "h": 480,
+        "length": 73,
+        "seconds": 3.04
+      },
+      "video_loader": [],
+      "ref_slots": {
+        "images": 0,
+        "videos": 0,
+        "audios": 0
+      },
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyFlux2LatentImage",
+        "FrameInterpolate",
+        "FrameInterpolationModelLoader",
+        "ImageScaleToTotalPixels",
+        "KSampler",
+        "SaveImage",
+        "easy imageSize"
+      ],
+      "features": [
+        "h3",
+        "interp",
+        "audio",
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "06_MiniMaxH3_8G_视频稳跑与联动版\\02_MOSS首帧联动H3_完全体.json",
+      "dir": "06_MiniMaxH3_8G_视频稳跑与联动版"
+    },
+    {
+      "title": "🎞️ 功能定位与适用说明",
+      "family": "h3",
+      "unet": [
+        {
+          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "type": "minimax"
+        }
+      ],
+      "vae": [
+        "minimax_h3_video_vae_fp16.safetensors",
+        "minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "pika_h3_flex_turbo_8step_hd_ref2va.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "sigma_shift": {
+          "video": 12.0,
+          "audio": 3.0
+        },
+        "steps": 8,
+        "scheduler": "simple",
+        "denoise": 1.0,
+        "sampler": "res_multistep"
+      },
+      "size": {
+        "numbers": [
+          73,
+          24.0,
+          48.0
+        ],
+        "w": 832,
+        "h": 480,
+        "length": 73,
+        "seconds": 3.04
+      },
+      "video_loader": [],
+      "ref_slots": {
+        "images": 0,
+        "videos": 0,
+        "audios": 0
+      },
+      "node_types": [
+        "FrameInterpolate",
+        "FrameInterpolationModelLoader",
+        "ImageScaleToTotalPixels",
+        "easy imageSize"
+      ],
+      "features": [
+        "h3",
+        "interp",
+        "audio",
+        "fast_lora"
+      ],
+      "migrate": "hybrid",
+      "file": "06_MiniMaxH3_8G_视频稳跑与联动版\\03_MiniMaxH3_8G_首尾帧导入图生视频.json",
+      "dir": "06_MiniMaxH3_8G_视频稳跑与联动版"
+    },
+    {
+      "title": "🚀 功能定位与硬件门槛",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors"
+      ],
+      "loras": [],
+      "sampling": {
+        "steps": 8,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "denoise": 1.0
+      },
+      "size": {},
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyLatentImage",
+        "KSampler",
+        "SaveImage"
+      ],
+      "features": [
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "07_Krea2_8G_概念原画与BA画风极速版\\01_Krea2_Turbo_8G_纯原画极速版.json",
+      "dir": "07_Krea2_8G_概念原画与BA画风极速版"
+    },
+    {
+      "title": "🌸 功能定位与 LoRA 双档权重玩法",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "BArtstyle-KREA2-V2-1024.safetensors",
+          "strength": 0.8
+        }
+      ],
+      "sampling": {
+        "steps": 8,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "denoise": 1.0
+      },
+      "size": {},
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyLatentImage",
+        "KSampler",
+        "SaveImage"
+      ],
+      "features": [
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "07_Krea2_8G_概念原画与BA画风极速版\\02_Krea2_Turbo_8G_BA二次元画风版.json",
+      "dir": "07_Krea2_8G_概念原画与BA画风极速版"
+    },
+    {
+      "title": "🎨 功能定位与核心亮点",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "krea2_style_reference.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "sampler": "euler",
+        "steps": 8,
+        "scheduler": "simple",
+        "denoise": 1.0
+      },
+      "size": {
+        "numbers": [
+          1344,
+          768
+        ]
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CFGGuider",
+        "ConditioningZeroOut",
+        "EmptyLatentImage",
+        "FluxKontextMultiReferenceLatentMethod",
+        "ModelSamplingFlux",
+        "SaveImage",
+        "TextEncodeQwenImageEditPlus"
+      ],
+      "features": [
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "07_Krea2_8G_概念原画与BA画风极速版\\03_Krea2_Turbo_8G_万能参考图吸画风版.json",
+      "dir": "07_Krea2_8G_概念原画与BA画风极速版"
+    },
+    {
+      "title": "🚀 功能定位与核心亮点",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        },
+        {
+          "file": "MiaoMiao Harem _MOSS_1.1_INT8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        },
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors",
+        "flux2-vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "BArtstyle-KREA2-V2-1024.safetensors",
+          "strength": 0.35
+        },
+        {
+          "file": "moss_image_sft_4_steps_lora_v2_600_avg_rank_72_bf16.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 8,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "denoise": 1.0
+      },
+      "size": {
+        "numbers": [
+          1344,
+          768,
+          3840,
+          2160,
+          960,
+          1088
+        ]
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyLatentImage",
+        "ImageUpscaleWithModel",
+        "KSampler",
+        "SaveImage",
+        "UltimateSDUpscaleNoUpscale",
+        "UpscaleModelLoader"
+      ],
+      "features": [
+        "upscale",
+        "image_model",
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "08_Krea2_MOSS_8G_像素域接力真4K\\01_Krea2_MOSS_8G_一键真4K完全体.json",
+      "dir": "08_Krea2_MOSS_8G_像素域接力真4K"
+    },
+    {
+      "title": "🚀 功能定位与适用场景",
+      "family": "moss",
+      "unet": [
+        {
+          "file": "MiaoMiao Harem _MOSS_1.1_INT8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        }
+      ],
+      "vae": [
+        "flux2-vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "moss_image_sft_4_steps_lora_v2_600_avg_rank_72_bf16.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {},
+      "size": {
+        "numbers": [
+          3840,
+          2160,
+          960,
+          1088
+        ]
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "ImageUpscaleWithModel",
+        "SaveImage",
+        "UltimateSDUpscaleNoUpscale",
+        "UpscaleModelLoader"
+      ],
+      "features": [
+        "upscale",
+        "image_model"
+      ],
+      "migrate": "cf_only",
+      "file": "08_Krea2_MOSS_8G_像素域接力真4K\\02_本地图片导入_MOSS_8G_87秒万能真4K精修版.json",
+      "dir": "08_Krea2_MOSS_8G_像素域接力真4K"
+    },
+    {
+      "title": "💎 功能定位与核心优势（与 01/02 MOSS 精修完美互补）",
+      "family": "other",
+      "unet": [],
+      "clip": [],
+      "vae": [],
+      "loras": [],
+      "sampling": {},
+      "size": {},
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "SaveImage",
+        "SeedVR2LoadDiTModel",
+        "SeedVR2LoadVAEModel",
+        "SeedVR2VideoUpscaler"
+      ],
+      "features": [
+        "upscale"
+      ],
+      "migrate": "cf_only",
+      "file": "08_Krea2_MOSS_8G_像素域接力真4K\\03_本地图片导入_SeedVR2_7B_8G纯像素真4K超分版.json",
+      "dir": "08_Krea2_MOSS_8G_像素域接力真4K"
+    },
+    {
+      "title": "🎬 功能定位与适用说明",
+      "family": "h3",
+      "unet": [
+        {
+          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "type": "minimax"
+        }
+      ],
+      "vae": [
+        "minimax_h3_video_vae_fp16.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "pika_h3_flex_turbo_8step_hd_ref2va.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "sigma_shift": {
+          "video": 12.0,
+          "audio": 3.0
+        },
+        "steps": 8,
+        "scheduler": "simple",
+        "denoise": 1.0,
+        "sampler": "res_multistep"
+      },
+      "size": {
+        "numbers": [
+          672,
+          384,
+          73
+        ],
+        "w": 672,
+        "h": 384,
+        "length": 73,
+        "seconds": 3.04
+      },
+      "video_loader": [
+        {
+          "force_rate": 24,
+          "custom_width": 672,
+          "custom_height": 384,
+          "frame_load_cap": 73,
+          "skip_first_frames": 0,
+          "select_every_nth": 1,
+          "format": "None"
+        }
+      ],
+      "ref_slots": {
+        "images": 2,
+        "videos": 1,
+        "audios": 0
+      },
+      "node_types": [],
+      "features": [
+        "h3",
+        "fast_lora"
+      ],
+      "migrate": "direct",
+      "file": "09_MiniMaxH3_8G_视频换人与换背景\\01_MiniMaxH3_8G_参考图视频换人与换背景.json",
+      "dir": "09_MiniMaxH3_8G_视频换人与换背景"
+    },
+    {
+      "title": "🎬 功能定位与适用说明",
+      "family": "h3",
+      "unet": [
+        {
+          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "type": "minimax"
+        }
+      ],
+      "vae": [
+        "minimax_h3_video_vae_fp16.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "pika_h3_flex_turbo_8step_hd_ref2va.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "sigma_shift": {
+          "video": 12.0,
+          "audio": 3.0
+        },
+        "steps": 8,
+        "scheduler": "simple",
+        "denoise": 1.0,
+        "sampler": "res_multistep"
+      },
+      "size": {
+        "numbers": [
+          672,
+          384,
+          73
+        ],
+        "w": 672,
+        "h": 384,
+        "length": 73,
+        "seconds": 3.04
+      },
+      "video_loader": [
+        {
+          "force_rate": 24,
+          "custom_width": 672,
+          "custom_height": 384,
+          "frame_load_cap": 73,
+          "skip_first_frames": 0,
+          "select_every_nth": 1,
+          "format": "None"
+        }
+      ],
+      "ref_slots": {
+        "images": 2,
+        "videos": 1,
+        "audios": 0
+      },
+      "node_types": [],
+      "features": [
+        "h3",
+        "fast_lora"
+      ],
+      "migrate": "direct",
+      "file": "09_MiniMaxH3_8G_视频换人与换背景\\02_MiniMaxH3_8G_纯文字视频换人与换背景.json",
+      "dir": "09_MiniMaxH3_8G_视频换人与换背景"
+    },
+    {
+      "title": "🚀 Krea 2 INT8 × ComfyUI 原生 SeedVR2 7B INT8 百秒真 4K 一键直出（零第三方放大插件）",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        },
+        {
+          "file": "seedvr2_7b_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors",
+        "ema_vae_fp16.safetensors"
+      ],
+      "loras": [],
+      "sampling": {
+        "steps": 1,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 2.0,
+        "multiple": 32
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyLatentImage",
+        "ImageScaleBy",
+        "KSampler",
+        "SaveImage",
+        "SeedVR2Conditioning",
+        "SeedVR2PostProcessing",
+        "SeedVR2Preprocess",
+        "VAEEncodeTiled"
+      ],
+      "features": [
+        "upscale",
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "10_Krea2_原生SeedVR2_8G百秒真4K\\01_Krea2_原生SeedVR2_8G百秒真4K一键直出.json",
+      "dir": "10_Krea2_原生SeedVR2_8G百秒真4K"
+    },
+    {
+      "title": "🔍 本地任意图片一键 32 秒纯像素真 4K 超分（零第三方放大插件）",
+      "family": "upscale",
+      "unet": [
+        {
+          "file": "seedvr2_7b_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [],
+      "vae": [
+        "ema_vae_fp16.safetensors"
+      ],
+      "loras": [],
+      "sampling": {
+        "steps": 1,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "denoise": 1.0
+      },
+      "size": {},
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "ImageScaleBy",
+        "KSampler",
+        "SaveImage",
+        "SeedVR2Conditioning",
+        "SeedVR2PostProcessing",
+        "SeedVR2Preprocess",
+        "VAEEncodeTiled"
+      ],
+      "features": [
+        "upscale"
+      ],
+      "migrate": "cf_only",
+      "file": "10_Krea2_原生SeedVR2_8G百秒真4K\\02_本地图片导入_原生SeedVR2_7B_8G极速真4K超分.json",
+      "dir": "10_Krea2_原生SeedVR2_8G百秒真4K"
+    },
+    {
+      "title": "🎨 Krea 2 官方万能参考图吸画风 × ComfyUI 原生 SeedVR2 7B INT8 真 4K 完全体",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        },
+        {
+          "file": "seedvr2_7b_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors",
+        "ema_vae_fp16.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "krea2_style_reference.safetensors",
+          "strength": 0.9
+        }
+      ],
+      "sampling": {
+        "sampler": "euler",
+        "steps": 1,
+        "scheduler": "simple",
+        "denoise": 1.0,
+        "cfg": 1.0
+      },
+      "size": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 1.5,
+        "multiple": 32
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CFGGuider",
+        "ConditioningZeroOut",
+        "EmptyLatentImage",
+        "FluxKontextMultiReferenceLatentMethod",
+        "ImageScaleBy",
+        "KSampler",
+        "ModelSamplingFlux",
+        "SaveImage",
+        "SeedVR2Conditioning",
+        "SeedVR2PostProcessing",
+        "SeedVR2Preprocess",
+        "TextEncodeQwenImageEditPlus",
+        "VAEEncodeTiled"
+      ],
+      "features": [
+        "upscale",
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "10_Krea2_原生SeedVR2_8G百秒真4K\\03_Krea2吸画风_联动原生SeedVR2_8G真4K完全体.json",
+      "dir": "10_Krea2_原生SeedVR2_8G百秒真4K"
+    },
+    {
+      "title": "🚀 Krea 2 INT8 纯原生双阶段精修 × 3D手办质感真 4K 一键直出（零第三方放大/精修插件）",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        },
+        {
+          "file": "seedvr2_7b_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors",
+        "ema_vae_fp16.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "krea2_vintagetarot.safetensors",
+          "strength": 0.65
+        }
+      ],
+      "sampling": {
+        "steps": 3,
+        "cfg": 1.0,
+        "sampler": "exp_heun_2_x0",
+        "scheduler": "beta",
+        "denoise": 0.14
+      },
+      "size": {
+        "aspect_ratio": "3:4 (Portrait)",
+        "megapixels": 1.0,
+        "multiple": 32
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyLatentImage",
+        "ImageScaleBy",
+        "KSampler",
+        "ModelSamplingFlux",
+        "SaveImage",
+        "SeedVR2Conditioning",
+        "SeedVR2PostProcessing",
+        "SeedVR2Preprocess",
+        "VAEEncodeTiled"
+      ],
+      "features": [
+        "upscale",
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "11_Krea2_原生双阶段精修_3D手办与光影真4K\\01_Krea2_原生双阶段精修_PVC手办与3D质感_真4K直出.json",
+      "dir": "11_Krea2_原生双阶段精修_3D手办与光影真4K"
+    },
+    {
+      "title": "✨ Krea 2 INT8 纯原生双阶段精修 × 2.5D 立体逆光树影与光影质感真 4K（100% 官方开源）",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        },
+        {
+          "file": "seedvr2_7b_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors",
+        "ema_vae_fp16.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "krea2_vintagetarot.safetensors",
+          "strength": 0.65
+        }
+      ],
+      "sampling": {
+        "steps": 3,
+        "cfg": 1.0,
+        "sampler": "exp_heun_2_x0",
+        "scheduler": "beta",
+        "denoise": 0.14
+      },
+      "size": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 1.0,
+        "multiple": 32
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyLatentImage",
+        "ImageScaleBy",
+        "KSampler",
+        "ModelSamplingFlux",
+        "SaveImage",
+        "SeedVR2Conditioning",
+        "SeedVR2PostProcessing",
+        "SeedVR2Preprocess",
+        "VAEEncodeTiled"
+      ],
+      "features": [
+        "upscale",
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "11_Krea2_原生双阶段精修_3D手办与光影真4K\\02_Krea2_原生双阶段精修_2.5D逆光树影与光影质感_真4K直出.json",
+      "dir": "11_Krea2_原生双阶段精修_3D手办与光影真4K"
+    },
+    {
+      "title": "🎯 第13期方案01：Depth 深度控姿 × Krea 2 INT8 × 原生 SeedVR2 超分版",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        },
+        {
+          "file": "seedvr2_7b_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors",
+        "ema_vae_fp16.safetensors"
+      ],
+      "loras": [],
+      "sampling": {
+        "steps": 1,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "1:1 (Square)",
+        "megapixels": 1.0,
+        "multiple": 32
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "DepthAnythingV2Preprocessor",
+        "EmptyLatentImage",
+        "ImageScaleBy",
+        "KSampler",
+        "Krea2ControlApply",
+        "Krea2ControlImageEncode",
+        "Krea2ControlLoRALoader",
+        "SaveImage",
+        "SeedVR2Conditioning",
+        "SeedVR2PostProcessing",
+        "SeedVR2Preprocess",
+        "VAEEncodeTiled"
+      ],
+      "features": [
+        "depth_control",
+        "upscale",
+        "image_model",
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "13_Krea2_8G_3D人偶与深度控姿_真4K全能版\\01_Krea2_8G_参考图深度控姿_DepthControlNet_原生SeedVR2超分版.json",
+      "dir": "13_Krea2_8G_3D人偶与深度控姿_真4K全能版"
+    },
+    {
+      "title": "🪆 第13期方案02：ComfyUI-Jakkanna 3D 人偶手调动作 × Depth 控姿版",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors"
+      ],
+      "loras": [],
+      "sampling": {
+        "steps": 8,
+        "cfg": 1.0,
+        "sampler": "exp_heun_2_x0",
+        "scheduler": "beta",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "3:4 (Portrait)",
+        "megapixels": 1.0,
+        "multiple": 32
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "DepthAnythingV2Preprocessor",
+        "EmptyLatentImage",
+        "KSampler",
+        "Krea2ControlApply",
+        "Krea2ControlImageEncode",
+        "Krea2ControlLoRALoader",
+        "SaveImage",
+        "VNCCS_PoseStudio"
+      ],
+      "features": [
+        "depth_control",
+        "image_model",
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "13_Krea2_8G_3D人偶与深度控姿_真4K全能版\\02_Krea2_8G_3D人偶手调动作_Jakkanna联动Depth控姿版.json",
+      "dir": "13_Krea2_8G_3D人偶与深度控姿_真4K全能版"
+    },
+    {
+      "title": "🦴 第13期方案03：自然语言文生 DWPose 标准骨架图",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "Krea2\\DWPoseKrea2Astro_epoch_15.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 8,
+        "cfg": 1.0,
+        "sampler": "exp_heun_2_x0",
+        "scheduler": "beta",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "1:1 (Square)",
+        "megapixels": 1.0,
+        "multiple": 32
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyLatentImage",
+        "KSampler",
+        "SaveImage"
+      ],
+      "features": [
+        "depth_control",
+        "image_model",
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "13_Krea2_8G_3D人偶与深度控姿_真4K全能版\\03_Krea2_8G_自然语言文生DWPose标准骨架图.json",
+      "dir": "13_Krea2_8G_3D人偶与深度控姿_真4K全能版"
+    },
+    {
+      "title": "⚠️ 第13期可选实验分包：Pose 骨架控姿（`Ostris-Edit` 低权调优版）",
+      "family": "krea",
+      "unet": [
+        {
+          "file": "krea2_turbo_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3vl_4b_fp8_scaled.safetensors",
+          "type": "krea2"
+        }
+      ],
+      "vae": [
+        "qwen_image_vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "Krea2\\krea2_turbo_openpose_controlnet.safetensors",
+          "strength": 0.7
+        }
+      ],
+      "sampling": {
+        "steps": 10,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "denoise": 1.0
+      },
+      "size": {},
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "ConditioningZeroOut",
+        "DWPreprocessor",
+        "EmptyLatentImage",
+        "FluxKontextImageScale",
+        "FluxKontextMultiReferenceLatentMethod",
+        "GetImageSize",
+        "KSampler",
+        "Krea2OstrisEditModelPatch",
+        "SaveImage",
+        "TextEncodeKrea2OstrisEdit"
+      ],
+      "features": [
+        "image_model",
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "13_Krea2_8G_3D人偶与深度控姿_真4K全能版\\可选实验分包_Pose骨架控制_OstrisEdit\\04_实验分支_Krea2_Pose骨架控姿_OstrisEdit_低权调优版.json",
+      "dir": "可选实验分包_Pose骨架控制_OstrisEdit"
+    },
+    {
+      "title": "🎯 功能定位与适用说明",
+      "family": "moss",
+      "unet": [
+        {
+          "file": "Dirty-MossV2.safetensors",
+          "weight_dtype": "fp8_e4m3fn"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        }
+      ],
+      "vae": [
+        "flux2-vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "moss_pussy_lora_v3.0_8steps.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 8,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "sgm_uniform",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "9:16 (Portrait Widescreen)",
+        "megapixels": 2.0,
+        "multiple": 16,
+        "numbers": [
+          32,
+          8,
+          3.0,
+          1.0
+        ]
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyFlux2LatentImage",
+        "KSampler",
+        "SaveImage",
+        "SkipLayerGuidanceDiTSimple"
+      ],
+      "features": [
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "额外01_MOSS_8G_特调模型与8步LoRA专版\\01_MOSS_特调底模+8步DMD2极速版.json",
+      "dir": "额外01_MOSS_8G_特调模型与8步LoRA专版"
+    },
+    {
+      "title": "🎯 功能定位与适用说明",
+      "family": "moss",
+      "unet": [
+        {
+          "file": "moss_image_sft_int8_convrot.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        }
+      ],
+      "vae": [
+        "flux2-vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "moss_pussy_lora_v3.0_8steps.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 8,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "sgm_uniform",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "9:16 (Portrait Widescreen)",
+        "megapixels": 2.0,
+        "multiple": 16,
+        "numbers": [
+          32,
+          8,
+          3.0,
+          1.0
+        ]
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyFlux2LatentImage",
+        "KSampler",
+        "SaveImage",
+        "SkipLayerGuidanceDiTSimple"
+      ],
+      "features": [
+        "fast_lora"
+      ],
+      "migrate": "cf_only",
+      "file": "额外01_MOSS_8G_特调模型与8步LoRA专版\\02_MOSS_官方INT8底模+8步特调LoRA版.json",
+      "dir": "额外01_MOSS_8G_特调模型与8步LoRA专版"
+    },
+    {
+      "title": "🌸 功能定位与适用说明",
+      "family": "moss",
+      "unet": [
+        {
+          "file": "MiaoMiao Harem _MOSS_1.1_INT8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        }
+      ],
+      "vae": [
+        "flux2-vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "moss_image_sft_4_steps_lora_v2_600_avg_rank_72_bf16.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 4,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "sgm_uniform",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "9:16 (Portrait Widescreen)",
+        "megapixels": 2.0,
+        "multiple": 16,
+        "numbers": [
+          32,
+          4,
+          3.0,
+          1.0
+        ]
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyFlux2LatentImage",
+        "KSampler",
+        "SaveImage",
+        "SkipLayerGuidanceDiTSimple"
+      ],
+      "features": [
+        "image_model"
+      ],
+      "migrate": "cf_only",
+      "file": "额外02_MOSS_8G_MiaoMiao双特调底模专版\\01_MiaoMiao_Harem_1.1_二次元特调_4步与32步.json",
+      "dir": "额外02_MOSS_8G_MiaoMiao双特调底模专版"
+    },
+    {
+      "title": "📸 功能定位与适用说明",
+      "family": "moss",
+      "unet": [
+        {
+          "file": "MiaoMiao RealSkin MOSS SFT 1.0 INT8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        }
+      ],
+      "vae": [
+        "flux2-vae.safetensors"
+      ],
+      "loras": [
+        {
+          "file": "moss_image_sft_4_steps_lora_v2_600_avg_rank_72_bf16.safetensors",
+          "strength": 1.0
+        }
+      ],
+      "sampling": {
+        "steps": 4,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "sgm_uniform",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "9:16 (Portrait Widescreen)",
+        "megapixels": 2.0,
+        "multiple": 16,
+        "numbers": [
+          32,
+          4,
+          3.0,
+          1.0
+        ]
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "ConditioningZeroOut",
+        "EmptyFlux2LatentImage",
+        "KSampler",
+        "SaveImage",
+        "SkipLayerGuidanceDiTSimple"
+      ],
+      "features": [
+        "image_model"
+      ],
+      "migrate": "cf_only",
+      "file": "额外02_MOSS_8G_MiaoMiao双特调底模专版\\02_MiaoMiao_RealSkin_1.0_写实肤质_4步与32步.json",
+      "dir": "额外02_MOSS_8G_MiaoMiao双特调底模专版"
+    },
+    {
+      "title": "💎 功能定位与适用说明",
+      "family": "moss",
+      "unet": [
+        {
+          "file": "MiaoMiao RealSkin MOSS SFT 1.0 INT8.safetensors",
+          "weight_dtype": "default"
+        }
+      ],
+      "clip": [
+        {
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "type": "moss_image"
+        }
+      ],
+      "vae": [
+        "flux2-vae.safetensors"
+      ],
+      "loras": [],
+      "sampling": {
+        "steps": 40,
+        "cfg": 3.0,
+        "sampler": "euler",
+        "scheduler": "sgm_uniform",
+        "denoise": 1.0
+      },
+      "size": {
+        "aspect_ratio": "9:16 (Portrait Widescreen)",
+        "megapixels": 2.0,
+        "multiple": 16
+      },
+      "video_loader": [],
+      "ref_slots": {},
+      "node_types": [
+        "CLIPTextEncode",
+        "EmptyFlux2LatentImage",
+        "KSampler",
+        "SaveImage",
+        "SkipLayerGuidanceDiTSimple",
+        "SpectrumMOSSImageAdaptive"
+      ],
+      "features": [
+        "image_model"
+      ],
+      "migrate": "cf_only",
+      "file": "额外02_MOSS_8G_MiaoMiao双特调底模专版\\03_MiaoMiao_双底模_40步Spectrum极致画质.json",
+      "dir": "额外02_MOSS_8G_MiaoMiao双特调底模专版"
+    }
+  ]
+}

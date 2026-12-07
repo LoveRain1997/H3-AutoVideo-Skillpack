@@ -38,9 +38,9 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 
 **E. 表演/调度/摄影/焦点/剪辑/声音协同设计**：每个 Shot 回答——观众看谁、哪些事实必须可见/必须暂不暴露、演员的可见动作与状态变化、摄影机立场（objective/subjective/hybrid 及理由）、是否移动/为何此刻移动、构图与信息关系、切点带来什么新信息、声音提供什么。结构字段见 `schemas/drama-director-plan-v1.schema.json`。
 
-**F. 编译 Scene → Shot → Job**：六轨事件全部用 Job 本地秒 `[start, end)`；对白文本唯一权威在 `dialogue_lines`（事件只引用 `LINE-*`，不得另写不同版本）；相邻 Job 之间 `handoff_out → handoff_in` 必须衔接（人物位置/持物/机位状态）。
+**F. 编译 Scene → Shot → Job**：六轨事件全部用 Job 本地秒 `[start, end)`；每个 Job 必须写 `scene_time_range: [start, end)`（Scene 时钟，相邻 Job 不重叠、不留未声明空隙），并优先用 `beat_refs` 显式声明承载的 Beat。Beat 的 `time_hint` 也是 Scene 时钟——缺 `scene_time_range` 的旧计划只能按 Job 顺序推导，Context 会标 `legacy_derived` 并可能选错 Beat。对白文本唯一权威在 `dialogue_lines`；事件的 `character_id` 必须等于该 `line_id` 的说话人（`E_DIALOGUE_SPEAKER_MISMATCH`）。相邻 Job 的 `handoff_out → handoff_in` 必须衔接人物 position/orientation/pose/gaze/motion、持物 state/holder/location、机位与 world。
 
-**G. 结构门**：`python tools/validate_drama_director_plan.py check task/drama/drama-plan.json` 全绿才可送审（错误码族 `E_SCHEMA/E_ID/E_REF/E_TIME/E_AUTH/E_APPROVAL` 阻断，`W_CAMERA/W_HANDOFF` 交评审判断）。
+**G. 结构门**：`python tools/validate_drama_director_plan.py check task/drama/drama-plan.json` 全绿才可送审（错误码族 `E_SCHEMA/E_ID/E_REF/E_TIME/E_TIMEBASE/E_AUTH/E_APPROVAL` 阻断，`W_CAMERA/W_HANDOFF/W_LEGACY_TIMEBASE/W_TIMEBASE_GAP` 交评审判断）。Context 编译后用 `python tools/check_drama_consistency.py --root . --plan task/drama/drama-plan.json --context-dir task/drama/contexts --out task/drama/consistency-report.json` 出清单：`STALE/MISSING_HASH` 的 Context 禁止提交。
 
 **H. 独立评审 → 修订 → 批准**：评审产出 `review-report/v1`（severity/dimension/evidence_location/impact/repair_scope）；`reviewer_type=self_review` 不得称为独立评审、不满足批准门。修订后 `plan_version += 1`；批准要求：无未解 critical、`review_refs` 非空、`input_hashes.contract` 与现行合同一致（用户改了合同就必须重新过审）。
 

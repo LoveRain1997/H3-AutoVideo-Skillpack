@@ -68,13 +68,13 @@ AGENT_START_HERE → intent-router 判定任务类型
 > 以下阶段统一加 `PIPELINE-G` 前缀，与动作库 G0–G5 Hero 技术章节（用 `HERO-G` 前缀）消歧。
 | PIPELINE-G0 输入与授权 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单、角色/服装/空间约束、改编权限；仅实际生成时才验工作流 API |
 | PIPELINE-G1 音乐证据 | `skills/music-analysis/SKILL.md` | BPM/置信度/onset/乐句/歌词；无音频标 `music.status=unavailable`，禁止编造 |
-| PIPELINE-G2 知识检索 | Rev.1.14 原文 + `dance-quality-system/catalogs/` | 目录定位→完整原文条目→≥2 真实候选比较→`knowledge_trace.json` |
-| PIPELINE-G3 编舞方案 | `skills/dance-choreography/SKILL.md` 十要素（以 Schema 为准） | `task/dance-composition.json`（编排唯一权威源） |
-| PIPELINE-G4 分镜计划 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（动作与相机共用段内绝对时间线） |
-| PIPELINE-G5 机器门禁 | `dance-quality-system/check_composition.py` | ERROR 阻断、WARN 逐项回应；不通过不得评分或编译提示词 |
-| PIPELINE-G6 独立评审 | `dance-quality-system/evaluation/` | `task/dance-score.json`（8 维 100 分，≥80 且合规通过才放行；无独立评审只能 review） |
+| PIPELINE-G2 知识检索 | Rev.1.14 原文 + `dance-quality-system/catalogs/` | 目录定位→完整原文条目→记编号与选择理由→`knowledge_trace.json`（候选个数由导演判断，不设配额） |
+| PIPELINE-G3 编舞方案 | `skills/dance-choreography/SKILL.md` 身体机制清单（合同以 Schema 为准） | `task/dance-composition.json`（编排唯一权威源） |
+| PIPELINE-G4 分镜计划 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（动作与相机共用段内绝对时间线；每镜 `motion_refs` + `visible_action_focus`） |
+| PIPELINE-G5 合同门禁 | `dance-quality-system/check_composition.py` | 三态 `CONTRACT_PASS / BLOCKED / NOT_RUN`；ERROR 阻断，INFO 是事实交 G6；**没有 WARN 层**；不通过不得评分或编译提示词 |
+| PIPELINE-G6 独立评审 | `dance-quality-system/evaluation/` + `skills/dance-director/reviews/` | `task/dance-score.json`（8 维 100 分，≥80 且无 BLOCKER 才进入最终验收；无分即 UNSCORED） |
 | PIPELINE-G7 H3 编译 | `skills/h3-multimodal-prompt/SKILL.md` | H3 PROMPT 草稿（编号不进正文） |
-| PIPELINE-G8 提示词审核 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` 10 项 | `task/prompt_audit.json` + final prompt（只在这最后一步定稿） |
+| PIPELINE-G8 提示词审核 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md`（合同 5 项 + 评审 5 项） | `task/prompt_audit.json` + final prompt（只在这最后一步定稿） |
 
 **禁止**：跳过 PIPELINE-G1–G7 直接写 H3 PROMPT；用摘要冒充原文；声称"参考了动作库"却给不出条目编号。
 
@@ -121,7 +121,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 **强制规则**：
 
-1. **建立全局动作台账**：在 `task/choreography.json` 维护 `used_chains` 数组，逐段登记已用的 A/B/C 条目编号。下一段选链前先读它。
+1. **建立全局动作台账**：在 `task/dance-composition.json` 的 `segments[].motions[].chain` 逐段登记已用条目，下一段选链前先读它；声明 `reprise_of` 的复用是显式例外，不算重复。
 2. **动链层零重复**：同一作品的所有段之间，**动链条目不得复用**。持续层（A1 内八弹跳等待机律动）是贯穿全片的连续物理状态，单独声明为 `floor_layer`，不计入动链去重，但同一段内不得把 A1 当作一条"表演动作"重复描述。
 3. **每条有据**：每个动链必须在 `knowledge_trace.json` 里记录条目编号（如 `A13`）、原文「来源」行（如 `《宅舞vs抖舞》左屏 10-12s`）与选择理由；字段口径见 `references/agent-knowledge-use-protocol.md §3`。
 4. **禁止自我发挥**：写不出来源的动作词（如自创的 "side-step groove"、"shoulder-shimmy"）不得进入 H3 正文。若某风格知识缺失，诚实降级为通用编舞并在 trace 里标 `downgrade`，不得假称来自动作库。

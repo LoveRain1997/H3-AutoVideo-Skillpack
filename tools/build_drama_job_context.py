@@ -118,13 +118,21 @@ def main(argv: list[str] | None = None) -> int:
                 max_duration = cap.get("limits", {}).get("max_duration_seconds")
                 break
 
-    # beats overlapping this job's time window (scene-local clock approximation:
-    # beats carry time_hint; include those whose hint intersects the job duration)
+    # beats overlapping this job's window on the SCENE clock. Beat time_hint is
+    # scene-local, so a job-local [0, dur] comparison silently picks the wrong beat
+    # for every job after the first. Prefer an explicit job.scene_time_range; fall
+    # back to the sum of previous job durations and mark the context as legacy.
     dur = job.get("duration_seconds", 0)
+    start, end, timebase = _job_scene_window(scene, job)
+    beat_refs = job.get("beat_refs")
     beats = []
     for b in scene.get("beats", []):
+        if isinstance(beat_refs, list) and beat_refs:
+            if b.get("beat_id") in beat_refs:
+                beats.append(b)
+            continue
         th = b.get("time_hint") or {}
-        if not th or (th.get("start", 0) < dur and th.get("end", dur) > 0):
+        if not th or (th.get("start", 0) < end and th.get("end", end) > start):
             beats.append(b)
 
     # referenced assets in frame (props etc.)
@@ -157,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
         "shot_id": job.get("shot_id"),
         "scene_id": scene.get("scene_id"),
         "duration_seconds": dur,
+        "job_scene_time_range": {"start": start, "end": end, "source": timebase},
+        "beat_refs": beat_refs if isinstance(beat_refs, list) else [],
         "h3_mode": mode,
         "h3_limits": {"max_duration_seconds": max_duration},
         "user_contract": {
@@ -189,6 +199,27 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(payload, end="")
     return 0
+
+
+def _job_scene_window(scene: dict, job: dict) -> tuple[float, float, str]:
+    """Return the job's [start, end) on the scene clock and where it came from.
+
+    Declared `scene_time_range` wins. Legacy plans without it are derived from the
+    sum of preceding job durations, but the context says so instead of pretending
+    the value was verified.
+    """
+    dur = float(job.get("duration_seconds") or 0)
+    rng = job.get("scene_time_range")
+    if (isinstance(rng, list) and len(rng) == 2
+            and all(isinstance(v, (int, float)) and v >= 0 for v in rng)
+            and rng[0] < rng[1]):
+        return float(rng[0]), float(rng[1]), "declared"
+    offset = 0.0
+    for other in scene.get("jobs", []):
+        if other is job:
+            break
+        offset += float(other.get("duration_seconds") or 0)
+    return offset, offset + dur, "legacy_derived"
 
 
 def _contract(root: Path, plan: dict) -> dict:

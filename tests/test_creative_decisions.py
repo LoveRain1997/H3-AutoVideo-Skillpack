@@ -114,15 +114,25 @@ class CreativeDecisionCheck(unittest.TestCase):
     def test_valid_record_passes(self):
         self.assertEqual(ccd.check(base_doc(), PROJECT), [])
 
-    def test_not_use_without_reason_is_rejected(self):
+    def test_not_use_without_reason_passes(self):
+        """v2：不采用不需要写理由——形式化理由比沉默更糟。"""
         doc = base_doc()
         doc["boundaries"][1]["transition"]["reason"] = "n/a"
-        self.assert_error(doc, "reason missing or placeholder")
+        self.assertEqual(ccd.check(doc, PROJECT), [])
 
-    def test_missing_family_is_rejected(self):
+    def test_use_without_reason_is_rejected(self):
+        doc = base_doc()
+        for b in doc["boundaries"]:
+            if b["transition"]["decision"] == "use":
+                b["transition"]["reason"] = "n/a"
+                break
+        self.assert_error(doc, "use/unsupported needs a reason")
+
+    def test_missing_family_is_not_a_defect(self):
         doc = base_doc()
         del doc["lora"]
-        self.assert_error(doc, "FAMILY-MISSING: lora")
+        doc["summary"]["not_use"] = 3
+        self.assertEqual(ccd.check(doc, PROJECT), [])
 
     def test_summary_drift_is_rejected(self):
         doc = base_doc()
@@ -177,6 +187,63 @@ class CreativeDecisionCheck(unittest.TestCase):
         ]
         doc["summary"] = {"use": 9, "not_use": 6, "unsupported": 0, "needs_user_confirmation": 0}
         self.assert_error(doc, "ADDGUIDE-BUDGET", {"scenes": scenes})
+
+    def test_addguide_budget_counts_a_consecutive_run_not_a_total(self):
+        doc = base_doc()
+        scenes = [{"id": f"S{n:02d}"} for n in range(1, 7)]
+        decisions = ["use", "not_use", "use", "use", "use"]
+        doc["boundaries"] = [
+            {
+                "from": f"S{n:02d}",
+                "to": f"S{n+1:02d}",
+                "transition": {"decision": "not_use", "type": "hard_cut",
+                               "reason": "独立生成更干净", "camera_relation": "reset",
+                               "continuity_reference": ["none"]},
+                "addguide": {"decision": d, "reason": "乐句连续需要引导帧" if d == "use" else "硬切重置"},
+            }
+            for n, d in enumerate(decisions, 1)
+        ]
+        doc["reference_frames"] = [
+            {"segment": f"S{n:02d}", "purpose": "addguide_guide", "source": "workflow_guide_video",
+             "decision": "use", "reason": "引导帧"} for n in (2, 4, 5, 6)
+        ]
+        doc["summary"] = {"use": 9, "not_use": 7, "unsupported": 0, "needs_user_confirmation": 0}
+        errs = ccd.check(doc, {"scenes": scenes})
+        self.assertFalse([e for e in errs if "ADDGUIDE-BUDGET" in e], errs)
+
+    def test_capability_evidence_accepts_a_structured_graph_node(self):
+        doc = base_doc()
+        for cap in doc["workflow_capability"]:
+            cap["evidence"] = {
+                "workflow": "workflows/dance.json",
+                "sha256": "a" * 64,
+                "node_id": "42",
+                "class_type": "AddGuide" if cap["available"] else "KSampler",
+                "active": True,
+                "reachable": cap["available"],
+                "consumer_path": ["42", "77", "90"] if cap["available"] else ["33"],
+            }
+        self.assertEqual(ccd.check(doc, project=None, strict=True), [])
+
+    def test_strict_mode_rejects_free_text_evidence(self):
+        doc = base_doc()
+        errs = ccd.check(doc, project=None, strict=True)
+        self.assertTrue([e for e in errs if "legacy free text" in e], errs)
+
+    def test_structured_evidence_must_be_active_and_reachable(self):
+        doc = base_doc()
+        doc["workflow_capability"][0]["evidence"] = {
+            "workflow": "workflows/dance.json", "sha256": "a" * 64,
+            "node_id": "42", "class_type": "AddGuide",
+            "active": True, "reachable": False, "consumer_path": ["42"],
+        }
+        doc["workflow_capability"][1]["evidence"] = {
+            "workflow": "workflows/dance.json", "sha256": "a" * 64,
+            "node_id": "9", "class_type": "KSampler",
+            "active": True, "reachable": False, "consumer_path": ["9"],
+        }
+        errs = ccd.check(doc, project=None, strict=True)
+        self.assertTrue([e for e in errs if "must be reachable" in e], errs)
 
     def test_single_segment_project_may_have_no_boundary(self):
         doc = base_doc()

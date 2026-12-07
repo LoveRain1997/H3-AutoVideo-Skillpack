@@ -119,13 +119,13 @@
 ### 14. 启动器 `SERVER FAILED`，`tela-server.log` 里是端口被占用（2026-12-06 实锤）
 - **现象**：双击 `一键启动.bat`，打印 `tela serve 进程 pid=…` 后立刻「服务启动失败」。
 - **根因**：启动器拉服务的那条命令是 `cmd /c "…tela.bat" serve … > "日志" 2>&1`——以引号开头且引号多于两个时，`cmd /c` 按老规则剥掉首尾两个引号，重定向目标变成未闭合的文件名，报「文件名、目录名或卷标语法不正确」。ComfyUI 分支以 `cd /d` 开头所以从没踩到。语法解析查不出这类问题。
-- **对策**：模板改用 `/s /c "…"`（整条命令外再包一对引号）。这是代码缺陷已修；若你手上的任务目录是旧模板复制来的，用 `python tools/verify_task_scaffold.py <任务目录> --fix` 覆盖成新模板。另一种同名现象是真的端口被占：别的 `tela serve` 还开着（同一时间只应有一个）——关掉它再启动，或在 `execution-policy.json` 里设 `tela_autostart: false` 只连接。
+- **对策**：模板改用 `/s /c "…"`（整条命令外再包一对引号）。这是代码缺陷已修；若你手上的任务目录是旧模板复制来的，用 `python tools/verify_task_scaffold.py <任务目录> --fix` 覆盖成新模板。另一种同名现象是真的端口被占：别的 `tela serve` 还开着（同一时间只应有一个）。**新模板已在起服前查端口：被占用（或落在 Windows 保留段，bind 会 WSA 10013）时自动往上找一个空闲端口、写回来源配置并继续启动**，不再需要手改；只有 `tela_autostart: false`（只连外部服务，不代拉）或邻近 40 个端口都不可用时才停下，并打印占用 PID 与进程名。
 
 ### 15. 启动器 `tela not found`
 - **根因**：`execution-policy.json.tela_bin`、环境变量 `TELA_BIN`、`PATH` 三处都找不到 `tela`。
 - **对策**：按 `TELA_SETUP_GUIDE.md` 安装；把 `tela.exe` 的完整路径写进 `tela_bin`（由 `tools/tela_env.py check` 的输出给出），不改编译脚本。
 
-### 16. Runner：`tela serve 不可达：http://127.0.0.1:8765`
+### 16. Runner：`tela serve 不可达：http://127.0.0.1:8791`
 - **根因**：直接运行 `python run_all.py` 而服务没起；或设了 `tela_autostart: false` 但没有在线的服务。Tela 路线不做交互询问、不自动探测，连不上直接报错。
 - **对策**：用 `一键启动.bat` 启动（它会代为拉起）；或自己先起 `tela serve`；不想跑常驻服务就把 `tela_transport` 设成 `cli`。
 
@@ -157,3 +157,29 @@
 ### 24. 非 ASCII 路径报错 / `找不到纯 ASCII 的 Tela 工作目录`
 - **根因**：Tela 在 Windows 上是窄字符入口；任务目录与系统临时目录都含中文时连 8.3 短路径也拿不到。
 - **对策**：在 `execution-policy.json` 里把 `tela_workdir` 设成一个纯 ASCII 路径。参考图、音频的中文文件名不用改，Runner 会暂存。
+
+### 25. 启动器：`tela: checkpoint '…' not found`
+- **根因**：`tela serve` 没拿到显式 `--checkpoint`，落到了发行包 `presets/default.txt` 里那份本机没有的社区权重。旧模板只在 `engine=tela` 构建时写 `tela_checkpoint`，ComfyUI 工程在菜单里临时切 Tela 时就没有记录。
+- **对策**：更新到新模板（`python tools/verify_task_scaffold.py <任务目录> --fix`）。新启动器按「`tela_serve_args` 显式 > 工程记录 > `resolve-ref2va` 自动选 > 停止」解析，不再空手起服；若仍报此错，说明解析也没找到合格候选，控制台会列出每份权重的拒绝原因（缺能力 / 格式未验证 / 架构不符）。别把别的权重改名冒充。
+
+### 26. 启动器：`量化与权重格式不一致`
+- **根因**：checkpoint 是 INT8 / INT4，`quant` 还是模板缺省的 NVFP4（`dit=nvfp4a8`），或反过来。Tela 按权重格式解码，两者必须成对。
+- **对策**：按 `templates/tela/profiles.json` 的 `runtime_compatibility` 改成同一套：NVFP4 → `dit=nvfp4a8,vae-video-dec=int8`、INT4 → `dit=w4a8,vae-video-dec=int8`、INT8 → `dit=int8,vae-video-dec=int8`。改模板的 `set_inputs` 后重跑 `task/build.py`，让 `tela_quant` 一起更新。
+
+### 27. 启动器：预检输出中文乱码，把 READY 当成「预检无法运行」
+- **现象**：探针明明给出 `"ok": true, "state": "READY"`，启动器却把整段 JSON 打出来当失败，中文是乱码，引号像被吞掉（典型如 `"state_guidance": "鐜灏辩华…`）。
+- **根因**：中文 Windows 的控制台代码页是 cp936，`tela_env.py --json` 曾用 `ensure_ascii=False` 输出 UTF-8 中文；PowerShell 按 cp936 解码后字节错位，连 JSON 的闭合引号一起吞掉，`ConvertFrom-Json` 解析失败，于是走「无法运行」分支。
+- **对策**：更新到新模板（`python tools/verify_task_scaffold.py <任务目录> --fix`）。探针的 `--json` 现在固定 `ensure_ascii=True`（中文以 `\uXXXX` 传输，任何单字节编码解码都不坏），启动器调用时另把 `PYTHONIOENCODING` / `[Console]::OutputEncoding` 钉在 UTF-8；即使输出仍被损坏，只要 `ok=true`、`state=READY` 且 `issues` / `missing` 为空，就按兜底放行并明确标注。`issues` 非空时绝不放行。
+
+### 28. 启动器：换端口后起服失败，只有一句 `The process cannot access the file …`
+- **根因**：已有 `tela serve` 还开着（例如上一次的启动窗口没关），它独占持有任务目录的 `tela-server.log`。启动器发现端口被占、自动换端口后仍往同一个日志文件重定向，于是被文件锁拦下，报的是 PowerShell 的英文错误。
+- **对策**：更新到新模板（`python tools/verify_task_scaffold.py <任务目录> --fix`）。日志现在按端口命名（`tela-server.log` = 8791，其余 `tela-server-<port>.log`）；万一目标日志仍被锁，会自动改写成 `tela-server-<port>-<HHmmss>.log` 并在控制台说明。
+
+### 29. 启动器打印「已有 tela serve 在跑，直接复用」
+- **这不是错误**：该端口的 `/health` 有响应，说明已有一个可用的 Tela 服务（你自己开的、或上一轮窗口还在）。权重常驻显存，16GB 卡上不允许起第二个实例（会 OOM），所以启动器直接连它、不再拉新进程。
+- **注意**：复用的是那个进程已装载的 checkpoint / 量化。若它与你本次要跑的不是同一套，先关掉它再启动；想一直用外部服务就把 `tela_autostart` 设成 `false`。
+
+### 30. Tela 的「舞蹈」到底能跑到哪一步
+- **支持**：音乐驱动型舞蹈 MV（参考图 + 提示词 + 每段音频 + 上一段末帧续接），与 ComfyUI 的 dance 示例同规则同素材；`ref_audio_0` 与 `audio=generate` 都在，音频能力为 `supported`。
+- **支持但需显式声明**：动作迁移 / 编舞复刻。模板有 `ref_video_0`，把段级（或顶层 `source_video`）映射到 `ref_video_0` 即可；引导视频必须**恰好 24 fps**、且不超过本段时长。视图生成只认字段语义（`ref_video*` → `ref_video_0`，`chain_last_frame` → 续接），不会照搬 ComfyUI 的节点号与字段名。
+- **不支持**：Tela 侧没有 ComfyUI 那套多节点特效链（多个 LoRA 串联、任意后处理节点、字幕烧录）。这些不是模板参数，换引擎时按能力清单降级，别硬套。

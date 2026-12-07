@@ -206,6 +206,7 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
                             "locked camera must not declare a path")
 
         scene_jobs: list[dict] = []
+        scene_offset = 0.0
         for k, job in enumerate(scene.get("jobs", [])):
             jloc = f"{loc}.jobs[{k}]"
             jid = job.get("job_id")
@@ -222,6 +223,39 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
                              f"job {jid} needs verifiable acceptance criteria")
 
             dur = job.get("duration_seconds", 0)
+            rng = job.get("scene_time_range")
+            if rng is None:
+                report.warn("W_LEGACY_TIMEBASE", f"{jloc}.scene_time_range",
+                            f"job {jid} has no explicit scene_time_range; legacy compilers will derive it "
+                            "from job order and may select the wrong Beat")
+                scene_offset += dur if isinstance(dur, (int, float)) else 0.0
+            elif (not isinstance(rng, list) or len(rng) != 2
+                  or not all(isinstance(v, (int, float)) and v >= 0 for v in rng)
+                  or not rng[0] < rng[1]):
+                report.error("E_TIMEBASE_FORM", f"{jloc}.scene_time_range",
+                             f"scene_time_range must be [start, end) with 0 <= start < end, got {rng!r}")
+            else:
+                start, end = float(rng[0]), float(rng[1])
+                if isinstance(dur, (int, float)) and abs((end - start) - dur) > 0.05:
+                    report.error("E_TIMEBASE_DURATION", f"{jloc}.scene_time_range",
+                                 f"range length {end - start:g}s must equal duration_seconds {dur:g}s")
+                if start < scene_offset - 0.05:
+                    report.error("E_TIMEBASE_OVERLAP", f"{jloc}.scene_time_range",
+                                 f"job starts at {start:g}s but the previous job ends at {scene_offset:g}s")
+                elif start > scene_offset + 0.05:
+                    report.warn("W_TIMEBASE_GAP", f"{jloc}.scene_time_range",
+                                f"{scene_offset:g}–{start:g}s is unassigned inside the scene")
+                scene_offset = max(scene_offset, end)
+
+            beat_refs = job.get("beat_refs")
+            if beat_refs is not None:
+                if not isinstance(beat_refs, list) or not beat_refs:
+                    report.error("E_BEAT_REFS", f"{jloc}.beat_refs", "beat_refs must be a non-empty list when present")
+                else:
+                    for j, bref in enumerate(beat_refs):
+                        if bref not in scene_beats:
+                            report.error("E_REF_UNRESOLVED", f"{jloc}.beat_refs[{j}]",
+                                         f"unknown beat {bref!r} in scene {sid}")
             seen_ev: set[str] = set()
             for track in TRACKS:
                 for m, ev in enumerate(job.get("timeline", {}).get(track, [])):
@@ -239,17 +273,23 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
                                      f"event end {e} exceeds job duration {dur}")
                     if track == "dialogue_events":
                         lid = ev.get("line_id")
+                        auth_line = next((ln for ln in plan["dialogue_lines"]
+                                          if ln["line_id"] == lid), None)
                         if lid not in seen_line:
                             report.error("E_REF_UNRESOLVED", eloc, f"unknown line_id {lid!r}")
-                        elif isinstance(ev.get("text"), str) and ev["text"]:
-                            auth = next((ln["text"] for ln in plan["dialogue_lines"]
-                                         if ln["line_id"] == lid), None)
-                            if auth is not None and ev["text"] != auth:
-                                report.error("E_AUTH_LINE_TEXT_CONFLICT", eloc,
-                                             f"event text differs from the single authority line {lid}")
+                        else:
+                            if isinstance(ev.get("character_id"), str) and auth_line \
+                                    and ev["character_id"] != auth_line.get("character_id"):
+                                report.error("E_DIALOGUE_SPEAKER_MISMATCH", eloc,
+                                             f"event speaker {ev['character_id']!r} != line owner "
+                                             f"{auth_line.get('character_id')!r} for {lid}")
+                            if isinstance(ev.get("text"), str) and ev["text"]:
+                                auth = auth_line.get("text") if auth_line else None
+                                if auth is not None and ev["text"] != auth:
+                                    report.error("E_AUTH_LINE_TEXT_CONFLICT", eloc,
+                                                 f"event text differs from the single authority line {lid}")
                         if isinstance(s, (int, float)) and isinstance(e, (int, float)) and e > s:
-                            char_len = len(next((ln["text"] for ln in plan["dialogue_lines"]
-                                                 if ln["line_id"] == lid), ""))
+                            char_len = len(auth_line.get("text", "")) if auth_line else 0
                             if char_len and (e - s) * 4.0 < char_len:
                                 report.warn("W_DIALOGUE_TIGHT", eloc,
                                             f"line {lid} ({char_len} chars) in {e - s:.1f}s exceeds ~4 chars/s")
@@ -301,17 +341,33 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
                             f"character set differs from {a.get('job_id')} handoff_out: "
                             f"{sorted(out_chars)} -> {sorted(in_chars)}")
             for cid in out_chars.keys() & in_chars.keys():
-                if out_chars[cid].get("position") != in_chars[cid].get("position"):
-                    report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.characters",
-                                f"{cid} position differs across handoff: "
-                                f"{out_chars[cid].get('position')!r} -> {in_chars[cid].get('position')!r}")
-            out_props = {p.get("asset_id"): p.get("state") for p in out.get("props", [])}
-            in_props = {p.get("asset_id"): p.get("state") for p in inn.get("props", [])}
+                for field in ("position", "orientation", "pose", "gaze", "motion"):
+                    a_val = out_chars[cid].get(field)
+                    b_val = in_chars[cid].get(field)
+                    if a_val != b_val:
+                        report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.characters",
+                                    f"{cid} {field} differs across handoff: {a_val!r} -> {b_val!r}")
+            out_props = {p.get("asset_id"): p for p in out.get("props", [])}
+            in_props = {p.get("asset_id"): p for p in inn.get("props", [])}
             for aid in out_props.keys() & in_props.keys():
-                if out_props[aid] != in_props[aid]:
-                    report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.props",
-                                f"prop {aid} state differs across handoff: "
-                                f"{out_props[aid]!r} -> {in_props[aid]!r}")
+                for field in ("state", "holder", "location"):
+                    a_val = out_props[aid].get(field)
+                    b_val = in_props[aid].get(field)
+                    if a_val != b_val:
+                        report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.props",
+                                    f"prop {aid} {field} differs across handoff: {a_val!r} -> {b_val!r}")
+            out_cam = out.get("camera") or {}
+            in_cam = inn.get("camera") or {}
+            for field in ("position", "orientation", "movement"):
+                if out_cam.get(field) != in_cam.get(field):
+                    report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.camera",
+                                f"camera {field} differs across handoff: "
+                                f"{out_cam.get(field)!r} -> {in_cam.get(field)!r}")
+            out_world = out.get("world") or {}
+            in_world = inn.get("world") or {}
+            if out_world.get("location_asset_id") != in_world.get("location_asset_id"):
+                report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.world",
+                            "world location changes across handoff; declare it as a boundary, not a silent cut")
             for p in inn.get("props", []):
                 need_asset(p.get("asset_id"), f"{b.get('job_id')}.handoff_in.props")
 

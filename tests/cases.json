@@ -27,12 +27,12 @@
       ]
     },
     {
-      "id": "choreography-ten-elements",
+      "id": "choreography-body-mechanics",
       "category": "choreography_completeness",
-      "request": "展开这条主动作的十要素。",
+      "request": "展开这条主动作的身体机制。",
       "expected": [
-        "覆盖 state.in/out、force_source、entry_path、beat_dynamics、technical_peak、inertia、recovery_order、body_costume_physics、camera_geometry、music_trigger 十个字段",
-        "来源、版本、行号、候选比较不计入十要素",
+        "写清入态、受力与支撑、进入路径、逐拍动力传递、技术峰值、惯性延续、回收顺序、身体与服装物理、镜头几何、音乐触发，但这是思考清单，不是必填十栏",
+        "合同只要求描述清楚；来源、版本、行号、候选数量不作配额，候选比较按导演判断",
         "无音乐时 music_trigger 写 elapsed-time/action-triggered，不编造 BPM"
       ]
     },

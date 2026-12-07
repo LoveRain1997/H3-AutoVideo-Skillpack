@@ -20,7 +20,7 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 ## 必须先读
 
 1. 根目录 `AGENT_START_HERE.md`。
-2. `references/agent-knowledge-use-protocol.md` 与 `references/quality-gates.md`。
+2. `references/agent-knowledge-use-protocol.md` 与 `core/quality/README.md`（质量权限边界与九态协议）。
 3. 本 Skill。
 4. 若来源是小说或剧本，同时参考 `skills/novel-to-assets/SKILL.md`，复用其 Canon Ledger、角色/场景/道具事实账本，不要另造互相矛盾的原文事实。
 5. 若需要 CF 生图，读取 `skills/cf-workflow-analyzer/SKILL.md` 及其输入/输出/参数映射参考。

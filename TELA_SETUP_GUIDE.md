@@ -16,6 +16,7 @@
   （`templates/tela/`），其余流程（段计划、提示词、参考图权责、构建配置、状态机、续跑、合成）与 ComfyUI 路线完全相同。细节见
   `skills/python-script-generator/references/tela-engine.md`。
 - **不在 Tela 路线里的**：Galgame 生图与 `tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI。
+- **两条引擎可以并存**（本包做法）：构建时只要本机装了 Tela，就算你选的是 ComfyUI，也会多产出一份 `project.tela.json` 与对应的 Tela 模板副本；启动器切引擎时用它，ComfyUI 那套原样不动。所以"先按 ComfyUI 建好、回头再试 Tela"不需要重建工程。
 - Tela 自己不会下载任何模型；缺什么由 AI 列清单、经用户确认后手动下载（见第 9 节）。
 
 ## 1. 先判断：这台机器该用哪套权重
@@ -31,6 +32,20 @@ Tela 的 DiT 主干有权重方案两种，**按显卡架构选**（官方）：
 - 官方说明 `tela doctor` 会给出 6–24 GB 显存的驻留方案；显存紧张时可用 `--vram-budget`（如 `6gb`）设上限。显存具体能跑多长、多大的段以 `tela doctor` 的报告和实测为准，本包不替它下结论。
 - 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来，本包探针会据此自动选方案。
 
+**按显存取预算（起点，不是保证）**：探针 `check` 会按 `tela doctor` 报的 `vram_total_mb` 给推荐档，写进 `execution-policy.json` 的 `tela_vram_budget`；启动器以 `TELA_VRAM_BUDGET` 传给 serve（环境变量可覆盖，`--vram-budget` 只在 render 时直接生效）。
+
+| 物理显存 | 建议预算 | 方案 | 首轮试片 |
+|---|---|---|---|
+| 8 GB | `6gb` | INT4 | 0.3–0.5MP / 73 帧 |
+| 12 GB | `8gb` | INT4 | 0.4–0.6MP / 73 帧 |
+| 16 GB | `12gb` | NVFP4（Blackwell）/ INT4 | 0.5–0.8MP / 73 帧 |
+| 24 GB | `16gb` | INT4 | 0.6–1.0MP / 73–124 帧 |
+| 32 GB+ | `auto` | 按 `doctor` 报告 | 0.8–1.3MP / 124 帧 |
+
+表中是起跑线：首段跑完看日志里的 peak VRAM 与是否自动开窗（auto-windowing），再决定加一档还是减一档。**低显存档不能靠“权重装得下”推断，必须靠预算 + streaming。**
+
+文本编码器（Qwen3-VL）另外吃主机内存：官方说明 `text=int8` 约 36 GB、`text=int4` 约 14 GB 走 mmap。`tools/tela_env.py check` 会探测物理内存，**主机内存不足 48 GB 时一律把推荐降到 `text=int4`**，并在 `policy_hint` 与文本输出里写明理由；显存档位表本身不受影响。
+
 **本包三份模板各自要哪份权重**（清单的唯一事实来源：`templates/tela/profiles.json`）：
 
 | 模板 | 用途 | DiT 权重 | LoRA |
@@ -40,6 +55,16 @@ Tela 的 DiT 主干有权重方案两种，**按显卡架构选**（官方）：
 | `tela-image.json` | 静态图（`frames=1`，走 Ref2VA 权重） | `minimax-h3-{ref2va}-nvfp4` | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
 
 只跑舞蹈 / 短剧 / 动作迁移三条路线，**一份 Ref2VA 权重 + 基础组件 + 一个 LoRA** 就够；FL2VA 那份只在要用首尾帧模板时才下。
+
+**本机已有的权重不会被盲目采用。** 自动选择只看 `tela doctor` 的实际扫描结果，并要同时满足：格式在 `profiles.json` 的兼容表里、`capabilities.video`（模板 `audio=generate` 时还要 `audio`）为真、GPU 架构匹配。三个名字容易混：
+
+| 文件 | 实际能力 | 能否自动选作 Ref2VA 视频 |
+|---|---|---|
+| `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` | Ref2VA + FL2VA，INT8 | 能，配 `dit=int8,vae-video-dec=int8` |
+| `minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors` | W6A8 | **不能**：`tela doctor` 会把它标成 `BF16`（文件名规则回落），未经运行时验证 |
+| `minimax_h3_image_pruned_bf16.safetensors` | 仅静态图 | **不能**：缺 `video` 能力 |
+
+要用 W6A8，得先在本机真跑通一次、把结论回填 `profiles.json`，否则解析器永远跳过它。
 
 ## 2. 第 1 步：安装 tela
 
@@ -59,6 +84,8 @@ tela doctor
 ```
 
 Windows 要在「x64 Native Tools Command Prompt for VS 2022」里执行同样的命令。
+
+**升级到新版**（官方发版节奏很快，0.4.x 一天几版）：下载新的 `tela-windows-x86_64.zip` → 用 `SHA256SUMS.txt` 核对哈希 → 解压成 `build/tela-v<版本>`（不要覆盖旧目录，旧版留着回滚）→ `tela.exe --version` 确认。本包已实测 0.5.4（`abi v4`）：`serve` 8 秒 ready，`--quant` / `--checkpoint` / `--vram-budget` 写法不变，图片接口（`/v1/images/generations`、`/v1/images/edits`）与视频接口（`/v1/videos`）都照旧可用。**0.4.36 起单请求可带多条 guide（`<Video 1..K>`）**，Runner 按 `/health` 的 `version` 自动切换「分槽直送 / 拼成一条」。`tela` 只会暴露 `render` / `refmod` / `serve` / `doctor` / `quantize` 五个子命令（0.5.x 起没有 `image`，出图就是 `render -o x.png`）。
 
 **本包怎么找可执行文件**（本包做法，固定顺序）：`execution-policy.json` 的 `tela_bin` → 环境变量 `TELA_BIN` → `PATH`。不需要修改任何脚本。
 
@@ -150,18 +177,22 @@ python tools/tela_env.py check                  # 按显卡自动选权重方案
 python tools/tela_env.py check --profile int4   # 显卡不是 Blackwell 时
 python tools/tela_env.py check --template tela-video-fl2va.json --template tela-image.json   # 要用其它模板时逐个加上
 python tools/tela_env.py check --project <任务目录>/project.json                           # 构建之后：按实际用到的模板核对，最准
+python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：返回 checkpoint + 配套 quant，或逐条列出拒绝原因
 ```
+
+`resolve-ref2va` 是启动器的自动选项来源：只在 `tela doctor` 认到的权重里挑，名称按完整文件名精确对应，格式必须在 `profiles.json` 的兼容表内，能力要满足视频（模板带 `audio=generate` 时还要音频），NVFP4 还要 `sm_120 / sm_121`。没有合格候选时退出码 `1`，不起来服务。
 
 退出码：`0` 环境就绪；`1` 有缺失或不满足，逐条列出，每项附带下载命令与落位说明；`2` 探针自身跑不起来（找不到 tela、`doctor` 失败）。
 探针**不能**确认的事：LoRA 是否在 Tela 支持的格式内、显存是否够跑目标段长——这两项只有真跑一段才知道。
 
-**Tela 模型三道硬门（缺模型必须在用户双击启动前暴露，不能靠启动后才报错）**：
+**Tela 模型四道硬门（缺模型必须在用户双击启动前暴露，不能靠启动后才报错）**：
 
 1. **AI 生成执行配置之前**：按本次选用的模板跑 `python tools/tela_env.py check --models <models根目录> --template <本次模板>`；退出码非 0 就停止生成任务脚本，只向用户展示缺失清单与下载命令，**未经用户同意不下载**。
-2. **构建阶段**：`engine=tela` 时 `templates/build.py` 自动跑 `tela_env.py check --project project.json`（按工程实际用到的模板核对，models 目录取 `execution-policy.json.tela_models` 或 `TELA_MODELS`）。任一失败即终止构建，不产出一份看似完整但无法运行的任务。
-3. **服务启动后**：Runner 的 `check_models()` 再核对一次权重、LoRA 与模型目录，防止构建后用户移动或删除模型。
+2. **构建阶段**：`engine=tela` 时 `templates/build.py` 自动跑 `tela_env.py check --project project.json`，models 目录以**本次构建即将写入的** `execution-policy.json.tela_models` 为准（缺了才回落旧 policy / `TELA_MODELS`）。任一失败即终止构建，不产出一份看似完整但无法运行的任务。
+3. **服务启动前（启动器）**：先解析有效 checkpoint + quant，再跑同一份 `check` 预检（ComfyUI 工程切到 Tela 时不把 ComfyUI 工作流塞给它），随后做端口预检；全过才起 `tela serve`。
+4. **服务启动后**：Runner 的 `check_models()` 再核对一次权重、LoRA 与模型目录——按 `diffusion_models/`、`loras/` 等子目录分别核对，放错目录算缺；checkpoint 与 quant 也必须成对。
 
-三道门分别对应"生成前 / 构建时 / 启动后"；磁盘存在 ≠ 服务已注册，第三道不可省。ComfyUI 母板工作流不能交给 Tela 直接执行——Tela 只接受恰好一个 `TelaVideo` / `TelaImage` 节点的参数模板；段落计划、H3 提示词、参考图、音频、续接、状态机与合成在两条引擎路线间共用，母板节点拓扑与第三方插件不迁移。
+四道门分别对应"生成前 / 构建时 / 起服前 / 启动后"；磁盘存在 ≠ 服务已注册，后两道不可省。ComfyUI 母板工作流不能交给 Tela 直接执行——Tela 只接受恰好一个 `TelaVideo` / `TelaImage` 节点的参数模板；段落计划、H3 提示词、参考图、音频、续接、状态机与合成在两条引擎路线间共用，母板节点拓扑与第三方插件不迁移。
 
 ## 6. 第 5 步：把结果写进构建配置
 
@@ -173,6 +204,7 @@ python tools/tela_env.py check --project <任务目录>/project.json            
 | `tela_models` | 模型目录 | 模型目录不在 `~/.tela/models` 时写 |
 | `tela_transport` | `server`（缺省）或 `cli` | 缺省不写；不想跑常驻服务时写 `cli` |
 | `tela_workdir` | Tela 工作目录 | 仅当任务目录与系统临时目录都含非 ASCII 字符时才需要 |
+| `tela_base_url` | Tela 服务地址（缺省 `http://127.0.0.1:8791`） | 要换端口、或与 ComfyUI 同时跑时写；**不要拿 `base_url` 冒充 Tela 地址** |
 
 同一个任务目录里不要写别人的路径：构建配置属于任务资料，随任务目录走，不进本仓库。
 
@@ -193,18 +225,22 @@ python tools/tela_env.py check --project <任务目录>/project.json            
 | 适合 | 多段任务（推荐） | 单段试片、不便常驻服务的机器 |
 
 用户双击的入口不变：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**。启动时它会问一次用哪个引擎（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认；`project.json` 写了 `engine: "tela"` 时默认就是 Tela）；也可以在命令行显式指定 `一键启动.bat --engine tela`，或用 `--silent` 不问（按 `project.json` 的 `engine` 走）。
-服务地址按 Runner 单独运行时的同一顺序取：`TELA_BASE_URL` > `project.json.server` > `execution-policy.json` 的 `base_url` > `http://127.0.0.1:8765`。
-`execution-policy.json` 里还有两个只给启动器用的键：`tela_autostart`（写 `false` 表示只连接、不代为拉起——给你自己在别处开着 `tela serve` 的情况用）与 `tela_serve_args`（追加给 `tela serve` 的参数）。**`tela_models` 必须指向整个 models 根目录（不是 `diffusion_models` 子目录），且 `tela_serve_args` 必须用 `--checkpoint` 显式指定模板声明的那份权重**——`tela serve` 的缺省 preset 可能指向另一份社区权重，只改任务模板的 `checkpoint` 不覆盖服务端加载：
+服务地址按 Runner 单独运行时的同一顺序取：`--base-url` > `TELA_BASE_URL` > `project.tela_server` > `execution-policy.tela_base_url` > `http://127.0.0.1:8791`。`project.server` / `policy.base_url` 只对**原生旧 Tela 工程**作为迁移期 fallback；ComfyUI 工程切过来时一律忽略（那是 ComfyUI 的 8188）。
+
+`execution-policy.json` 里还有两个只给启动器用的键：`tela_autostart`（写 `false` 表示只连接、不代为拉起——给你自己在别处开着 `tela serve` 时用）与 `tela_serve_args`（追加给 `tela serve` 的参数）。
+
+**checkpoint 不用手写**：构建期已把 `tela_checkpoint` + `tela_quant` 写进工程，启动器会显式传给 `tela serve`；工程没有记录（例如旧 ComfyUI 工程临时切 Tela）时，启动器调 `tools/tela_env.py resolve-ref2va` 自动解析一份兼容权重，解析不到就停——**绝不回退发行包 preset**。
+
+`tela_serve_args` 仍可写 `--checkpoint` 做显式覆盖，但必须与工程记录一致，否则启动前直接报错。`tela_models` 必须指向整个 models 根目录（不是 `diffusion_models` 子目录）：
 
 ```json
 {
   "tela_models": "E:\\Users\\Administrator\\Documents\\ComfyUI\\models",
-  "tela_serve_args": "--checkpoint minimax-h3-ref2va-nvfp4.safetensors"
+  "tela_base_url": "http://127.0.0.1:8791"
 }
 ```
 
-不写 `--checkpoint` 的后果见 §10 排障表（`checkpoint not found: …Singularity…`）。模板里的 `checkpoint` 与服务端的 `--checkpoint` 是两处独立配置，必须一致。
-**同一时间只应有一个 `tela serve`**：权重常驻显存，再起一个只会因端口被占而立刻退出，启动器随之报 `SERVER FAILED`。
+**同一时间只应有一个 `tela serve`**：权重常驻显存，再起一个只会端口冲突。启动器起服前已做端口预检：目标端口被占用或落在 Windows 保留段时，自动往上找空闲端口、把新地址写回来源配置（`project.tela_server` / `policy.tela_base_url`）并继续启动；`tela_autostart: false` 时只提示不代拉。
 
 ## 8. 环境变量
 
@@ -212,7 +248,7 @@ python tools/tela_env.py check --project <任务目录>/project.json            
 |---|---|---|
 | `TELA_MODELS` | Tela | 模型目录（官方；优先级见 §3） |
 | `TELA_BIN` | 本包 Runner / 启动器 / 探针 | tela 可执行文件 |
-| `TELA_BASE_URL` | 本包 Runner | `tela serve` 的地址（缺省 `http://127.0.0.1:8765`） |
+| `TELA_BASE_URL` | 本包 Runner | `tela serve` 的地址（缺省 `http://127.0.0.1:8791`） |
 | `NO_COLOR` | Tela | 置任意非空值关闭彩色与图形预览（官方）；本包的 cli 通道自动设它，保证日志是纯文本 |
 
 Tela 还支持 `TELA_CACHE`、`TELA_VRAM_BUDGET`、`TELA_CRF` 等运行期变量，清单见 Tela 的 `docs/cli.md`「Environment Variables」；本包不依赖它们。
@@ -238,9 +274,61 @@ Tela 还支持 `TELA_CACHE`、`TELA_VRAM_BUDGET`、`TELA_CRF` 等运行期变量
 
 红线不变：下载与安装必须先出清单、经用户明确同意；AI 不得自行决定下载内容。区别在于**什么时候问**——出片前，不是设计阶段。
 
-### 启动器 checkpoint 自动注入
+### 启动器 checkpoint 解析链（绝不回退 preset）
 
-构建器会把本次工程实际需要的 checkpoint 写进 `project.json` 的 `tela_checkpoint`（按模板与 `set_inputs` 推导）。`start_gen.ps1` 在拉起 `tela serve` 前读取它并自动加 `--checkpoint <该值>`，**不让服务回退到社区默认 preset**。同一任务若出现多个不兼容主干模型，启动前明确报错，不随便选一份。仍在 `execution-policy.json.tela_serve_args` 手写的 `--checkpoint` 优先（用户显式配置）。
+`tela serve` 有一个必须防的坑：`--preset` 与 `--checkpoint` 都省略时会自动解析发行包的 `presets/default.txt`，而那份默认值指向社区权重，缺文件就拒启。启动器按下面顺序解析有效配置，任何一步都不允许空手起服：
+
+1. `execution-policy.json.tela_serve_args` 里显式写的 `--checkpoint`；
+2. `project.json` / `project.tela.json` 的 `tela_checkpoint`（构建器按模板与 `set_inputs` 推导，同时写 `tela_quant`）；
+3. 都没有时调用 `python tools/tela_env.py resolve-ref2va --json`，从 `tela doctor` 的实际扫描结果里选一份**与当前运行时兼容**的 Ref2VA 权重；
+4. 仍无合格候选就停止，并列出每份权重被拒的原因。
+
+显式 `--checkpoint` 与工程记录不一致时直接报错——不允许 server 加载 A、Runner 请求 B。`tela_autostart=false`（连外部已起的服务）时跳过本地解析，权重由外部服务负责。
+
+`checkpoint` 与 `quant` 必须成对：INT8 权重配 NVFP4 量化这类错配，`tools/tela_env.py check --quant` 与 Runner 的 `check_models()` 都会在提交前拦下。
+
+### 三个状态不能混为一谈
+
+“文件在磁盘上”“`tela doctor` 认出它”“本包确认它与当前运行时兼容”是三件事。只有第三件才允许自动选用：
+
+- 未在 `profiles.json`（含 `local_inventory`）登记的权重，一律不自动选；
+- `profiles.json` 的 `runtime_compatibility` 是格式 → 请求量化的唯一映射；`auto_select=false` 的格式 fail closed；
+- **W6A8 特别说明**：`tela doctor` 的 `format` 由文件名规则推出，`w6a8` 不命中任何分支会被标成 `BF16`。这只是标签回落，不是 BF16 可用证明，因此该文件 `auto_select=false`，不进入 Ref2VA 候选。
+
+### 双引擎：同一工程同时有 ComfyUI 与 Tela 方案
+
+构建时若检测到本机装了 Tela（`TELA_BIN` 或 `PATH` 里的 `tela`），即使是 ComfyUI 工程也会额外产出：
+
+- `project.tela.json`：完整、自洽的 Tela 视图（engine=tela、Tela 模板映射、`tela_checkpoint` / `tela_quant` / `tela_server`）；
+- `tela/workflow_tela_ref2va.api.json` 与（有资产生图时）`tela/workflow_tela_image.api.json`；
+- 主 `project.json` 只记录指针：`tela_enabled`、`tela_project`、`tela_checkpoint`、`tela_quant`。
+
+启动器切到 Tela 时自动用 `--config project.tela.json`，ComfyUI 路线完全不受影响。本机没装 Tela 时不探测、不产出，也不会让 ComfyUI 构建失败。设 `H3AV_DISABLE_TELA_PROBE=1` 可显式关闭探测。
+
+**老工程（已经构建好的 ComfyUI 任务）不用重建**：
+
+```bash
+python tools/make_tela_view.py <任务目录>          # 自动选权重，补 project.tela.json + 模板副本
+python tools/make_tela_view.py <任务目录> --force  # 已存在视图时重建
+```
+
+它只搬结构，不读不写提示词。旧工程的 `video_map` 常常只有 `prompt / seed / seconds / video_output`，参考图靠 LoadImage 遍历序——Tela 不接受这种隐式槽，工具会补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有外部动作视频时，`video_input` 走 `chain_last_frame`（续接上一段末帧）。
+
+### Tela 地址与 ComfyUI 地址分离
+
+ComfyUI 用 `base_url`（通常 8188），Tela 用 `tela_base_url`（缺省 `http://127.0.0.1:8791`）；工程级可用 `project.json.tela_server`。**ComfyUI 工程切到 Tela 时，绝不继承它的 `base_url` / `server`**（否则会和正在跑的 ComfyUI 抢 8188）。
+
+优先级（低→高）：缺省 8791 < 仅原生旧 Tela 工程的 `policy.base_url` / `project.server` < `policy.tela_base_url` < `project.tela_server` < `TELA_BASE_URL` < `--base-url`。启动器与 Runner 用同一套顺序；启动器如接受 `--base-url`，会同时用于 `tela serve --listen` 和 Runner。
+
+起服前先查端口：被占用或落在 Windows 保留段时，自动向上扫 40 个端口取第一个空闲的，写回来源配置（工程级写 `project*.json` 的 `tela_server`，否则写 `execution-policy.json` 的 `tela_base_url`），并把同一地址同时用于 `tela serve --listen` 与 Runner；来源是 `TELA_BASE_URL` / `--base-url` 时只本次生效、不改文件。`tela_autostart=false` 只提示不代拉。
+
+**端口上已经有一个可用的 `tela serve`**（`/health` 有响应，例如你自己开的、或上一轮窗口还在）：启动器直接复用，不再拉第二个进程——权重常驻显存，16GB 卡上双实例会 OOM。复用的是那个进程已装载的 checkpoint / 量化，与本次不同就先关掉它。服务日志按端口区分：`tela-server.log` 对应 8791，其余端口写 `tela-server-<port>.log`，避免换端口后被旧实例的文件锁挡住。
+
+Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、音频输入支持、FPS 固定 24、单段时长 ≤15s、字幕不支持、清晰度 0.1–1.0MP。这样能力清单不会一整列「无法从工作流确认」，`--megapixels` 也有明确范围可校验。
+
+### 启动失败要看日志里的那一行
+
+启动器在起服前会跑一次 `tools/tela_env.py check`（模型 / GPU / 目录 / 量化），不通过就停。服务启动失败时，控制台会打印 `tela-server.log` 里的首个 `tela:` / `error` 行，并按类型给对策（checkpoint 缺失、端口绑定失败、量化不匹配），不再只给一句“端口是否被占用”的泛化提示。
 
 ## 10. 常见问题
 
@@ -249,9 +337,11 @@ Tela 还支持 `TELA_CACHE`、`TELA_VRAM_BUDGET`、`TELA_CRF` 等运行期变量
 | 探针退出码 `2`，提示找不到 tela | 没装、不在 `PATH`、或 `TELA_BIN` 没设 | 回到第 2 步；或把 `tela.exe` 完整路径写进 `execution_policy.tela_bin` |
 | `tela doctor` 报 CUDA 不可用 | 驱动不支持 CUDA 12.8+，或没有 NVIDIA 显卡 | 升级驱动；Tela 只支持 NVIDIA |
 | 探针提示"需要 Blackwell（sm_120 / sm_121）" | 显卡不是 RTX 50 系，模板却是 NVFP4 | 改用 INT4 权重，并按 §6 改模板的 `checkpoint` 与 `quant` |
-| `tela serve` 启动即退出，日志报 `checkpoint not found: …Singularity…` | 发行包自带的 `presets/default.txt` 把缺省 checkpoint 写成了一份社区权重；preset 在 `--preset` 与 `--checkpoint` **都省略**时自动解析，缺文件就拒启 | 给 serve 显式传 `--checkpoint <模板点名的那份>`（放进 `tela_serve_args`）；或改本机 preset 文件的 `checkpoint=` 行 |
-| serve 日志报 `bind(…:8765) failed: WSA error 10013` | 8765 落在 Windows/Hyper-V 的保留端口段（实机见过 8686–8785 整段保留） | `netsh interface ipv4 show excludedportrange protocol=tcp` 查保留段，换一个段外端口，写进 `server` 与 `tela_serve_args --listen` |
-| 启动器报 `SERVER FAILED` | `tela serve` 起不来：最常见是端口已被另一个 `tela serve` 占用；其余原因有缺权重、显卡架构不符 | 看任务目录的 `tela-server.log`；关掉别的 `tela serve` 再启动，或手动跑一遍 `tela doctor` |
+| `tela serve` 启动即退出，日志报 `checkpoint not found: …Singularity…` | 发行包自带的 `presets/default.txt` 把缺省 checkpoint 写成了一份社区权重；preset 在 `--preset` 与 `--checkpoint` **都省略**时自动解析，缺文件就拒启 | 正常情况启动器会显式注入 checkpoint，缺工程记录时自动解析；若仍出现，说明解析也没找到合格候选——看控制台列出的 `rejected_checkpoints` 原因，或重新构建工程 |
+| serve 日志报 `bind(…:8791) failed: WSA error 10013` | 该端口落在 Windows/Hyper-V 的保留端口段（实机见过 8686–8785 整段保留） | 启动器已自动处理：查 `netsh interface ipv4 show excludedportrange protocol=tcp`，遇保留段向上换一个空闲端口并写回配置；手动排查时同样换段外端口写进 `tela_base_url` |
+| 启动器报 `Tela 服务启动失败` | 端口被占用、缺权重、显卡架构不符 | 控制台已打印日志首行与占用 PID/进程名；按提示换端口或补权重，不必再猜 |
+| 解析时某个权重被跳过 | 该权重的格式或能力没通过 `profiles.json` 的兼容规则 | 看 `rejected_checkpoints` 的 `reason`；W6A8 在未做运行时验证前不会自动选用，image-only 权重不进入视频候选 |
+| 报“量化与权重格式不一致” | checkpoint 是 INT8 / INT4，但 quant 还是 NVFP4 模板的 `dit=nvfp4a8` | 按 `profiles.json` 的 `runtime_compatibility` 把两者改成同一套，不能只改一个 |
 | Runner 报"tela serve 不可达" | 服务没起，且启动器没有代为拉起（`tela_autostart: false` 或直接运行 Runner） | 用 `一键启动.bat` 启动；或把 `tela_transport` 设成 `cli` |
 | Runner 报"tela serve 没有安装模板需要的权重" | 模型目录缺模板点名的那份 DiT | 按报错里的文件名补下（§4），或把 `tela_models` 指向正确的目录 |
 | 中文文件名的参考图报错 | Tela 是窄字符入口 | Runner 会自动把非 ASCII 路径暂存到纯 ASCII 目录；若任务目录与临时目录都含中文，设 `tela_workdir` |
@@ -271,6 +361,8 @@ Tela 还支持 `TELA_CACHE`、`TELA_VRAM_BUDGET`、`TELA_CRF` 等运行期变量
 | 项目 | 状态 |
 |---|---|
 | Runner 的 Tela 通道（HTTP 与 CLI 两种）、构建模板、校验器、启动器分支 | 有自动化测试：用假的 `tela serve` 与假的 `tela` 命令行做端到端用例（提交、轮询、续跑不重复提交、失败与重投、任务丢失、超时），与 ComfyUI 路线共用一套回归 |
+| 启动链修复（2026-12-07）：checkpoint 解析链、失败暴露日志首行、`tela_base_url` 与 ComfyUI `base_url` 分离、端口预检、preflight 接入、`profiles.json` 能力目录、目录按类型核对、双引擎视图 | 自动化测试覆盖（`tests/test_launcher_tela.py` 28 项、`tests/test_tela_env.py` 27 项、`tests/test_runner_tela.py` 75 项、`tests/test_build_template.py` 44 项，全量 540 passed / 12 skipped）；`resolve-ref2va` 在 RTX 5080 · tela v0.4.31 上实测选中 NVFP4 并拒绝 W6A8 / image-only |
+| 端到端真机（本机 `tela serve` 起服） | **2026-12-07 实测**：`tela serve --checkpoint minimax-h3-ref2va-nvfp4.safetensors --models <ComfyUI models>` 15 s 内 `/health` 就绪、24 s 装载完成（`nvfp4 loaded 12.83 GB`），`LoRAs none` 属正常（LoRA 由请求体带）。完整出片链路本次未重跑 |
 | 模板里的采样配方（checkpoint / 量化 / LoRA / 步数） | 取自 Tela 官方文档的配方，**已经真机渲染验证**（见下） |
 | 真机冒烟（静态图、单图视频、带音频、续接） | **已完成（2026-12-06，RTX 5080 16GB · tela v0.4.27）**：0.29MP / 39 帧四项全过——静态图（TelaImage 0.96MP PNG）、单图视频、外部音频（`ref_audio_0` + `audio=generate`，产物含 aac 音轨）、续接（上一段末帧进 `<Picture 2>`）；产物 ffprobe 复核 416×736 @24fps、帧数落在 17k+5 网格。实测：nvfp4 权重装载 2.9 s（50/50 层驻留 11.4 GB）、文本编码器 25.6 GB mmap 流式、每段渲染约 19 s（DiT ~10 s）。中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测 |
 | 经 ComfyUI 的旁路（Tela 仓库 `comfyui/` 下的轻量节点 `TelaVideoRender` / `TelaImageRender`） | 存在，但不是本包的 Tela 路线，**未经本包测试**。它们只是替一个已在运行的 `tela serve` 转发请求，输出是 `video_path` 而不是 `VIDEO`；要用的话按 ComfyUI 路线的"用户自带工作流"处理 |

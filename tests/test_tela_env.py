@@ -106,7 +106,141 @@ class TelaEnvTests(unittest.TestCase):
     def base_files(self):
         return [f"{x['dir']}/{x['file']}" for x in PROFILES["base_stack"]]
 
+    # ------------------------------------------------------------ resolve-ref2va
+    def run_resolve(self, *args, env_extra=None):
+        env = dict(os.environ)
+        env.pop("TELA_BIN", None)
+        env["FAKE_DOCTOR"] = str(self.doctor_file)
+        env["FAKE_TELA_LOG"] = str(self.calls)
+        env.update(env_extra or {})
+        out = io.StringIO()
+        argv = ["tela_env.py", "resolve-ref2va", "--tela-bin", str(self.exe), "--json", *args]
+        with unittest.mock.patch.dict(os.environ, env, clear=True), \
+                unittest.mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
+            code = tela_env.main()
+        text = out.getvalue()
+        return code, (json.loads(text[text.index("{"):]) if "{" in text else None)
+
+    def test_resolve_picks_int8_hybrid_with_int8_quant(self):
+        self.report(models={"checkpoints": [
+            {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+             "format": "INT8", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
+        self.assertEqual(res["quant"], "dit=int8,vae-video-dec=int8")
+        self.assertEqual(res["format"], "INT8")
+
+    def test_resolve_prefers_nvfp4_on_blackwell(self):
+        self.report(models={"checkpoints": [
+            {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+             "format": "INT8", "bytes": 10},
+            {"name": "minimax-h3-ref2va-nvfp4.safetensors",
+             "format": "NVFP4", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["checkpoint"], "minimax-h3-ref2va-nvfp4.safetensors")
+        self.assertEqual(res["quant"], "dit=nvfp4a8,vae-video-dec=int8")
+
+    def test_resolve_never_auto_picks_w6a8_even_if_doctor_says_bf16(self):
+        # doctor 的 format 由文件名规则给出：w6a8 不命中任何分支会被标成 BF16。
+        # 这只是标签回落，不是 BF16 可用证明，必须排除。
+        self.report(models={"checkpoints": [
+            {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors",
+             "format": "BF16", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 1, res)
+        self.assertFalse(res["ok"])
+        self.assertIn("W6A8", json.dumps(res, ensure_ascii=False))
+
+    def test_resolve_rejects_image_only_checkpoint_for_ref2va(self):
+        self.report(models={"checkpoints": [
+            {"name": "minimax_h3_image_pruned_bf16.safetensors",
+             "format": "BF16", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 1, res)
+        self.assertIn("video", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
+
+    def test_resolve_rejects_unregistered_checkpoint(self):
+        self.report(models={"checkpoints": [
+            {"name": "mystery.safetensors", "format": "INT8", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 1, res)
+        self.assertEqual(res["error"], "no compatible Ref2VA checkpoint")
+        self.assertIn("未登记", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
+
+    def test_resolve_rejects_nvfp4_on_non_blackwell(self):
+        self.report(gpu={"cc": 89, "name": "Mock RTX 4090"},
+                    models={"checkpoints": [
+                        {"name": "minimax-h3-ref2va-nvfp4.safetensors",
+                         "format": "NVFP4", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 1, res)
+        self.assertIn("sm_89", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
+
+    def test_resolve_failure_has_stable_shape(self):
+        self.report(models={"checkpoints": []})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 1)
+        for key in ("ok", "error", "installed_checkpoints", "rejected_checkpoints"):
+            self.assertIn(key, res)
+        self.assertFalse(res["ok"])
+
+    # ------------------------------------------------------------ 目录必须按类型精确匹配
+    def test_json_output_is_pure_ascii_for_windows_consoles(self):
+        """cp936 控制台会把 UTF-8 中文解坏、连 JSON 闭合引号一起吞掉：--json 必须是纯 ASCII。"""
+        self.report()
+        code, out, res = self.run_check("--json")
+        self.assertIn(code, (0, 1), out)          # 未装权重时允许 SETUP_REQUIRED
+        self.assertTrue(out.isascii(), "控制台按任意单字节编码解码时也不该出乱码：" + out[:300])
+        # \uXXXX 还原后仍是正确中文（有 CJK 字符、没有被替换成 ?）
+        self.assertTrue(any("\u4e00" <= ch <= "\u9fff" for ch in res["state_guidance"]))
+        self.assertNotIn("?", res["state_guidance"])
+
+    def test_checkpoint_in_loras_is_reported_missing(self):
+        self.report()
+        self.install(*self.base_files(), LORA, f"loras/{CHECKPOINT}")
+        code, out, res = self.run_check("--json")
+        self.assertEqual(code, 1, out)
+        self.assertTrue(any(m["file"] == CHECKPOINT and m["dir"] == "diffusion_models"
+                            for m in res["missing"]), res)
+
+    def test_lora_in_diffusion_models_is_reported_missing(self):
+        self.report()
+        self.install(*self.base_files(), CHECKPOINT, f"diffusion_models/{LORA}")
+        code, out, res = self.run_check("--json")
+        self.assertEqual(code, 1, out)
+        self.assertTrue(any(m["file"] == LORA and m["dir"] == "loras"
+                            for m in res["missing"]), res)
+
+    def test_quant_mismatch_with_int8_weight_is_blocked(self):
+        self.report()
+        self.install(*self.base_files(),
+                     "diffusion_models/minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                     LORA)
+        code, out, res = self.run_check("--json",
+                                        "--checkpoint",
+                                        "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                                        "--quant", "dit=nvfp4a8,vae-video-dec=int8")
+        self.assertEqual(code, 1, out)
+        self.assertTrue(any("不一致" in i for i in res["issues"]), res)
+
     # ------------------------------------------------------------ 权重核对
+
+    def test_recommended_vram_budget_tracks_physical_vram(self):
+        spec = importlib.util.spec_from_file_location("tela_env_vram", REPO / "tools" / "tela_env.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["tela_env_vram"] = mod
+        spec.loader.exec_module(mod)
+        guide = {"vram_guidance": {"8gb": {"budget": "6gb"}, "12gb": {"budget": "8gb"},
+                                   "16gb": {"budget": "12gb"}, "24gb": {"budget": "16gb"},
+                                   "32gb+": {"budget": "auto"}}}
+        self.assertEqual(mod.recommend_vram(guide, 8151)["vram_budget"], "6gb")
+        self.assertEqual(mod.recommend_vram(guide, 12282)["vram_budget"], "8gb")
+        self.assertEqual(mod.recommend_vram(guide, 16275)["vram_budget"], "12gb")
+        self.assertEqual(mod.recommend_vram(guide, 24564)["vram_budget"], "16gb")
+        self.assertEqual(mod.recommend_vram(guide, 49152)["vram_budget"], "auto")
+        self.assertEqual(mod.recommend_vram({}, 16275)["tier"], "16gb")   # 没登记也要给出档位
 
     def test_ready_when_every_file_is_present(self):
         self.report()
@@ -116,8 +250,11 @@ class TelaEnvTests(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(res["missing"], [])
         self.assertEqual(res["issues"], [])
-        self.assertEqual(res["policy_hint"], {"tela_bin": str(self.exe), "tela_models": str(self.models),
-                                              "tela_transport": "server"})
+        hint = res["policy_hint"]
+        self.assertEqual(hint["tela_bin"], str(self.exe))
+        self.assertEqual(hint["tela_models"], str(self.models))
+        self.assertEqual(hint["tela_transport"], "server")
+        self.assertIn("tela_vram_budget", hint)   # 测试用 profiles 没登记推荐档，允许为空
         code, out, _ = self.run_check()                          # 文本模式
         self.assertEqual(code, 0, out)
         self.assertIn("Tela 环境就绪", out)
@@ -209,9 +346,9 @@ class TelaEnvTests(unittest.TestCase):
             "video_workflow": "tela-video-ref2va.json",
             "scenes": [{"id": "S02", "video_workflow": "comfy_graph.json"}]}), encoding="utf-8")
         (task / "comfy_graph.json").write_text('{"1": {"class_type": "LoadImage", "inputs": {}}}', encoding="utf-8")
-        code, out, _ = self.run_check("--json", "--project", str(task / "project.json"))
+        code, out, res = self.run_check("--json", "--project", str(task / "project.json"))
         self.assertEqual(code, 2, out)
-        self.assertIn("不是 Tela 模板", out)
+        self.assertIn("不是 Tela 模板", res["probe_error"])   # --json 是 ASCII 转义，判断请用解析后的字典
 
     def test_gpu_media_and_models_dir_problems_are_issues(self):
         self.models.mkdir()

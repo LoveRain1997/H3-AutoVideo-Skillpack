@@ -18,7 +18,7 @@ description: Direct the overall dance video production — pick the creative rou
 4. **无音乐**：纯文本节奏设计；不编造 BPM/歌词/`<Audio N>`。
 5. **仅图片学习**：图只作视觉证据，不虚构未见运动为事实。
 
-## 2. 编排顺序（PIPELINE-G0–G8，质量门不可跳过）
+## 2. 编排顺序（PIPELINE-G0–G8，质量门默认不可跳过；G6 仅用户显式 waiver）
 
 ```
 G0 输入与授权确认   reference-map（图片角色/身份/服装/空间/改编权限）
@@ -27,20 +27,30 @@ G1 音乐证据         music-analysis（有音频才执行；无音频标 music
        ↓
 G2 知识检索         目录定位 → 读 Rev.1.14 原文完整条目 → 至少两个真实候选比较 → knowledge_trace
        ↓
-G3 编舞方案         dance-choreography → task/dance-composition.json（十要素/入态出态/去重/能量弧线）
+G3 编舞方案         dance-choreography → task/dance-composition.json（身体描述/入态出态/去重/能量弧线）
        ↓
-G4 分镜计划         h3-camera-director → task/storyboard.json（动作与相机共用段内绝对时间线）
+G4 分镜计划         h3-camera-director → task/storyboard.json（动作与相机共用段内绝对时间线；
+                    每镜写 motion_refs + visible_action_focus：观众要在身体上看到的那一件事）
        ↓
 G4.5 创意决策       references/creative-decisions.md → task/creative_decisions.json
                     五个决策族：段间连续性 / 参考帧 / 视觉效果 / LoRA / 工作流能力
                     规则：考虑是强制的，执行是按需的；不使用的也必须写理由
        ↓
-G5 机器门禁         python dance-quality-system/check_composition.py check <composition> --storyboard <...>
+G5 合同与配置门禁   python dance-quality-system/check_composition.py contract <composition> --storyboard <...>
+                    python dance-quality-system/check_composition.py check <composition> --storyboard <...> --score <...> --gate-status <...>
+                    python dance-quality-system/check_composition.py check <composition> --storyboard <...> --review task/g6-review-v2.json --gate-status <...>
                     python tools/check_creative_decisions.py --decisions task/creative_decisions.json --project project.json
-                    ERROR = 阻断；WARN 必须逐项回应。不通过不得评分、不得进入提示词编译
+                    python tools/validate_dance_references.py --map task/reference-map.json --composition <...> --prompts <...>
+                    python tools/validate_knowledge_trace.py --trace task/knowledge_trace.json --composition <...>
+                    contract = 正式 JSON Schema + id / 引用 / 时间 / 连续性；不判断作品好不好。
+                    check = contract + 评分自洽 + waiver，并可写出 gate-status/v2。
+                    --score 收 dance-score/v1，--review 收 review-report/v2，二者择一；评审报告哈希必须绑在当前产物上，产物改过未重评即 BLOCKED。
+                    三态：CONTRACT_PASS / CONTRACT_BLOCKED / CONTRACT_NOT_RUN——NOT_RUN 不是 PASS。
+                    ERROR = 确定性矛盾；INFO 是事实，交 G6 判断。没有 WARN 层。
+                    合同不过不得评分、不得进入提示词编译
        ↓
 G6 独立评审         task/dance-score.json（8 维 100 分；≥80 且合规通过才放行；
-                    无独立 reviewer 只能 status=review，禁止自评标 independent）
+                    无独立 reviewer 只能 status=review；用户显式 waiver 可跳过，但不是 PASS）
        ↓
 G7 H3 Prompt 编译   h3-multimodal-prompt（把编排+分镜编译成英文可执行描述；编号不进正文）
        ↓
@@ -48,6 +58,35 @@ G8 提示词审核       DANCE_PROMPT_COMPLIANCE_AUDIT（唯一节点，10 项�
        ↓
 video-segment-planner（段计划：时长/衔接/交接）→ cf-workflow-analyzer → python-script-generator → 用户执行
 ```
+
+**G6 的触发节奏（release gate，不是每次改动都重审）**：一个准备放行的编舞版本评审一次；编排 / 分镜 / 时长 / 参考图权限发生 material change 时，`plan_version += 1`，只对改动段与分数增量复审；错别字、文档、提示词措辞不触发 G6。**开发阶段也走正常 G5 → G6，不把“还在开发”当作跳过评审的理由**；但评审对象始终是具体编舞版本，不是 checker / schema 的代码。开发迭代期用 G5 + 作者自查；没签字的版本默认只能停在 `review`，不能标 `final`、不能进 G7；用户显式跳过 G6 是唯一例外（见下）。
+
+**G6 之后必须做一次“经验升级 skill”，否则评审只解决这一版。** 每次 G6 结束（pass 或 repair）都按四类归档，把评审结论变成下一次的确定性约束：
+
+| 类型 | 处理 | 落到哪里 |
+|---|---|---|
+| 机器可判 | 加 checker 规则 / 变异测试 / fixture | `check_composition.py` + `tests/` |
+| 合同缺口 | 补 schema / 模板 / 必填字段 | `schemas/` + `templates/` |
+| 知识缺口 | 补 catalog / reference / 反例 | `catalogs/` + `references/` |
+| 一次性艺术选择 | 只写项目 decision，不进 skill | 项目 `task/` |
+
+产物写 `task/g6-skill-upgrade.json`（模板见 `dance-quality-system/templates/g6-skill-upgrade.template.json`）：每条 finding 必须有 `class` / `action` / `files`；至少有一条可执行 skill 改动，确实没有就写 `no_change_reason`。**评审负责发现“这一版哪里不对”，经验升级负责让同类错误下一次被机器先拦住。**
+
+**Skill 前置自检（不是绕过 G6）**：改 checker / schema / rules / 模板时先跑确定性自检，失败不进入 G5；自检通过后仍按正常 G5 → G6 走，不能用自检代替评审：
+
+```bash
+# 快速：目录溯源 + 示例三件套 + schema
+python -I -X utf8 -B dance-quality-system/selfcheck.py --quick
+
+# 完整：再加门禁测试（每条门禁都有变异测试）
+python -I -X utf8 -B dance-quality-system/selfcheck.py
+```
+
+**G6 的用户跳过（显式、留痕、不等于通过）**：用户有权对某个版本说“跳过 G6 独立评审”。这不是默认路径，只在用户明确授权时生效。执行时写 `task/g6-waiver.json`（`schema: g6-waiver/v1`、`authorized_by: user`、`authorized_at`、`reason`、`accepted_risk: true`），gate-status 的 review 记 `REVIEW_WAIVED`，**不得写 REVIEW_APPROVED、不得补造 `dance-score.json`、不得声称已通过 8 维评审**。checker 带 `--waiver` 时允许 `composition.status=final` 无 score，但输出 `INFO [G6-WAIVED-BY-USER]`，且 `final` 永远是 `NOT_ACCEPTED`（交付物必须标注“未经独立评审”）。同一版本不能既 waiver 又提交评分（`WAIVER-SCORE-CONFLICT`）。
+
+**G6 的执行方式（Skill 内部自动质量控制，默认自动启动）**：每当 G5 全绿、导演会话把方案标为 release candidate（`composition.status=review` 或准备放行）时，编排器**自动**启动一个没有参与编舞的独立评审 AI 会话，不向用户询问“要不要评审”、不要求用户指定评审人。审阅包（`dance-composition.json`、`storyboard.json`、`time_contract.json`、`skills/dance-director/reviews/` 下三篇 rubric、`evaluation/scoring-rules.md`）交给它只读评审；评审会话运行 checker 只作事实参考、按 rubric 逐维打分、写 `task/dance-score.json` 与 `repair_suggestions`；导演会话只负责处理返修，不参与打分。**旧 `warning_dispositions.json` 机制已废弃：合同只出 ERROR/INFO，INFO 是事实，不是待办。** 开发迭代中未到 release candidate 不启动；只有一个会话可用时，方案停在 `review`，不得伪造 `reviewer.id`。
+
+**为什么 G6 必须独立**：G5 只证明结构、引用、时间自洽；8 维里的编舞丰富度、音乐契合、运镜设计、艺术表现、视觉记忆点无法由 checker 判定。导演自评会把自己的选择当成标准，也会不自觉地为过门禁优化分数；独立评审会话没有参与编舞，才能对“动作是否成立、是否好看”负责。`dance-score.schema.json` 的 `SELF-REVIEW` / `REVIEWER-INDEPENDENT` 是硬校验，不是礼貌建议；checker 只能核对声明，会话是否真的独立靠编排流程保证。
 
 **质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
 `dance-composition.json`（编排唯一源）、`storyboard.json`（分镜唯一源）、`dance-score.json`（放行记录）、
@@ -58,9 +97,13 @@ video-segment-planner（段计划：时长/衔接/交接）→ cf-workflow-analy
 `not_use` 与 `use` 同样必须写理由（合同见 `references/creative-decisions.md`）。
 没有这份记录，G5 视为门禁未过——不是因为必须用某个能力，而是因为导演没有留下「想过」的证据。
 其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。
-下游 `choreography.json` / `segment-plan.json` 必须由权威产物适配生成，不得让 AI 手工维护第二套编舞真相。
-动作链十要素以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一合同；
+下游 `segment-plan.json` 必须由 `dance-composition.json` 适配生成，不得让 AI 手工维护第二套编舞真相；`choreography.json` 已退役，不得再写、不得再读——只允许它不存在。
+动作链的合同是「身体机制写清楚」，以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一权威；十要素是思考清单，不是必填十栏，合同不查配额；
 `Dxxx-Ayy` / Hero / Camera / Shot / Transition 编号一律不得混入 `motion.chain`。
+
+**段落类型先于动作评价。** `segment.kind=dance/insert/establishing`：只有 dance 段必须给动作链并参与动作来源、动作丰富度与音乐契合评价；insert / establishing 段允许 `motions=[]`，但必须写视觉主体、视觉事件与镜头目的，分镜用 `shot_type` 对应。**G5 不按动作条数或每 8 拍密度评判；密度由 G6 按当前作品的音乐、歌词与导演设计判断。** 不得为了过 G5 把空镜硬改成舞蹈段——那是门禁替导演做艺术决定。
+
+**主题再现用 `reprise_of`，不是换一条链。** 首尾呼应、动机回返必须写 `reprise_of` + 至少两个 `variation` 维度 + `reprise_reason`；同一主题最多再现两次。`floor_layer` 只解决底层重复，不与 reprise 合并。
 
 > **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作时间窗 / 运镜触发 / 参考图权限 / 段间承接 / 声音内容的冲突。
 机器可判项交 checker，语义项交独立评审；任一 FAIL 未解决不得编译 final。
@@ -77,9 +120,9 @@ video-segment-planner（段计划：时长/衔接/交接）→ cf-workflow-analy
 
 ## 4. 交付清单
 
-`reference-map.json` + `music-analysis.json`（可选）+ `choreography.json` +
+`reference-map.json` + `music-analysis.json`（可选）+ `dance-composition.json` + `storyboard.json` +
 `segment-plan.json` + `h3-segments.json` + `workflow-analysis.json` + `creative_decisions.json` + `project.json`（build.py 产物）→ `runner/run_all.py`
-（schema 见 schemas/）。单项不过质量门（`references/quality-gates.md`）不进下一环。
+（schema 见 schemas/）。单项不过合同门禁（`dance-quality-system/evaluation/compliance-gates.md`）不进下一环。
 
 ## 用户可见选项（先过 USER_INPUT_GUIDE.md，禁止裸问技术参数）
 

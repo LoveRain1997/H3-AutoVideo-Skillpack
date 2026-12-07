@@ -183,7 +183,7 @@ ALIASES: dict[str, list[tuple[str, str, str, str, str]]] = {
 # Chains whose own title marks them as highlight material: (alias, chain id, note).
 HERO_CHAINS = [
     ("HERO-CHAIN-C8", "C8", "古风全片唯一高潮，放 70% 进度处"),
-    ("HERO-CHAIN-C35", "C35", "C8 强化版；在旋转预算内使用"),
+    ("HERO-CHAIN-C35", "C35", "C8 强化版；旋转用途、轴向与恢复写进项目合同，不设全片次数配额"),
     ("HERO-CHAIN-C48", "C48", "武侠 Hero"),
     ("HERO-CHAIN-A14", "A14", "宅舞全曲记忆点：辨识度 > 难度（见 G2）"),
     ("HERO-CHAIN-D5", "D5", "多人 BLESSING 招牌"),

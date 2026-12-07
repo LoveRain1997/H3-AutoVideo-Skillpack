@@ -57,6 +57,8 @@ $cfgPath = Join-Path $root $cfgFile
 if (Test-Path $cfgPath) { try { $proj = Get-Content -Raw -Encoding UTF8 $cfgPath | ConvertFrom-Json } catch { } }
 $projEngine = ''
 if ($proj -and $proj.engine) { $projEngine = ([string]$proj.engine).Trim().ToLower() }
+$projPolicy = $null
+if ($proj -and $proj.engine_policy) { $projPolicy = $proj.engine_policy }
 
 # One answer, asked once: a console is asked with Read-Host; redirected stdin is polled
 # with a short timeout so automation can never hang here (no input -> default).
@@ -84,19 +86,71 @@ function Test-Flag($list, $name) {
   return $false
 }
 
+# 端口状态：free / busy / excluded（Windows Hyper-V 保留段，bind 时 WSA 10013）。
+function Get-TelaPortState([int]$port) {
+  $busy = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($busy) {
+    $owner = ''
+    try { $owner = (Get-Process -Id $busy.OwningProcess -ErrorAction Stop).ProcessName } catch { }
+    return @{ state = 'busy'; pid = $busy.OwningProcess; owner = $owner }
+  }
+  try {
+    foreach ($ln in (& netsh interface ipv4 show excludedportrange protocol=tcp 2>$null)) {
+      if ($ln -match '^\s*(\d+)\s+(\d+)\s*\*?\s*$') {
+        $a = [int]$Matches[1]; $b = [int]$Matches[2]
+        if ($port -ge $a -and $port -le $b) { return @{ state = 'excluded'; range = "$a-$b" } }
+      }
+    }
+  } catch { }
+  return @{ state = 'free' }
+}
+
+# 该地址上是否已经有一个可用的 tela serve（/health 有响应）。有就复用，绝不再起第二个：
+# 权重常驻显存，16GB 卡上跑两个实例会直接 OOM。
+function Test-TelaServeReady([string]$baseUrl) {
+  try {
+    $r = Invoke-WebRequest -Uri "$baseUrl/health" -UseBasicParsing -TimeoutSec 3
+    return ($r.StatusCode -ge 200 -and $r.StatusCode -lt 400)
+  } catch { return $false }
+}
+
+# 把某个 JSON 文件的顶层字段改掉（其余字段原样保留）。用于端口自动修复后持久化地址。
+function Set-JsonField($path, [string]$field, [string]$value) {
+  if (-not (Test-Path $path)) { return $false }
+  try {
+    $obj = Get-Content -Raw -Encoding UTF8 $path | ConvertFrom-Json
+  } catch { return $false }
+  if ($obj.PSObject.Properties.Name -contains $field) { $obj.$field = $value }
+  else { $obj | Add-Member -NotePropertyName $field -NotePropertyValue $value }
+  try {
+    $json = $obj | ConvertTo-Json -Depth 8
+    [System.IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding($false)))
+    return $true
+  } catch { return $false }
+}
+
 if ($engine) {
   $engine = ([string]$engine).Trim().ToLower()
   $engineSource = 'cli'
 } else {
-  $default = if ($projEngine) { $projEngine } else { 'comfyui' }
+  $default = 'comfyui'
+  $engineSource = 'default'
+  if ($projEngine) {
+    $default = $projEngine
+    $engineSource = 'project'
+  } elseif ($projPolicy -and ([string]$projPolicy.preference).Trim().ToLower() -in @('tela', 'comfyui')) {
+    $default = ([string]$projPolicy.preference).Trim().ToLower()
+    $engineSource = 'policy'
+  }
   $engine = $default
-  $engineSource = if ($projEngine) { 'project' } else { 'default' }
   if (-not $silent) {
     $nDefault = if ($default -eq 'tela') { '2' } else { '1' }
     $defaultName = if ($default -eq 'tela') { 'Tela' } else { 'ComfyUI' }
     Write-Host '引擎：[1] ComfyUI   [2] Tela'
     if ($projEngine) {
       Write-Host "默认：$nDefault（$defaultName）——由 $cfgFile 声明"
+    } elseif ($engineSource -eq 'policy') {
+      Write-Host "默认：$nDefault（$defaultName）——由 engine_policy.preference 声明"
     } else {
       Write-Host "默认：$nDefault（$defaultName）"
     }
@@ -116,12 +170,27 @@ if ($engine -ne 'comfyui' -and $engine -ne 'tela') {
 if ($projEngine -and $projEngine -ne $engine) {
   Write-Host "警告：$cfgFile 声明 engine=$projEngine，本次运行使用 $engine。"
 }
+# engine_policy 的自动回退只覆盖「Tela 装不上/找不到」，权重缺失一律由 Runner 报错，
+# 绝不因为少一个 safetensors 就静默改用 ComfyUI 出片。
+if ($engine -eq 'tela') {
+  $telaBinHint = $env:TELA_BIN
+  if (-not $telaBinHint -and $policy -and $policy.tela_bin) { $telaBinHint = [string]$policy.tela_bin }
+  if (-not $telaBinHint) { $telaBinHint = (Get-Command tela -ErrorAction SilentlyContinue).Source }
+  if (-not $telaBinHint -and $projPolicy -and $projPolicy.allow_automatic_fallback -eq $true) {
+    Write-Host '未找到 Tela 可执行文件：按 engine_policy.allow_automatic_fallback 回退到 ComfyUI。'
+    Write-Host '（要固定用 Tela：设 TELA_BIN，或把 engine_policy.allow_automatic_fallback 设为 false。）'
+    $engine = 'comfyui'
+    $engineSource = 'fallback'
+  }
+}
 $sourceLabel = switch ($engineSource) {
-  'cli'     { '命令行参数' }
-  'project' { '工程声明' }
-  'default' { '缺省' }
-  'prompt'  { '交互选择' }
-  default   { $engineSource }
+  'cli'      { '命令行参数' }
+  'project'  { '工程声明' }
+  'policy'   { 'engine_policy' }
+  'default'  { '缺省' }
+  'prompt'   { '交互选择' }
+  'fallback' { '自动回退' }
+  default    { $engineSource }
 }
 Write-Host "引擎：$engine（来源：$sourceLabel）"
 
@@ -163,19 +232,21 @@ if (-not $silent) {
       if ($seg -ne '') { $menuArgs += @('--only', $seg) }
     }
   }
-  # 段间休息
+  # 段间休息：包默认关闭。回车/1 都不休息，只有显式选 2 才跟随工程配置。
   if (-not (Test-Flag $args '--rest-every') -and -not (Test-Flag $args '--no-rest')) {
-    Write-Host '段间休息：[1] 跟随配置（默认）   [2] 不歇   [3] 自定义'
-    Write-Host '回车 = 默认，或输入 1 / 2 / 3：'
+    Write-Host '段间休息：[1] 不歇（默认）   [2] 跟随工程配置   [3] 自定义'
+    Write-Host '回车 = 默认（不歇），或输入 1 / 2 / 3：'
     $c = Read-Answer
     if ($c -eq '2') {
-      $menuArgs += '--no-rest'
+      # 不追加旗标，交给 project.json 的 runtime.rest
     } elseif ($c -eq '3') {
       Write-Host '每几段歇一次（数字）：'
       $e = Read-Answer
       Write-Host '每次歇几分钟（数字）：'
       $m = Read-Answer
       if ($e -ne '' -and $m -ne '') { $menuArgs += @('--rest-every', $e, '--rest-minutes', $m) }
+    } else {
+      $menuArgs += '--no-rest'
     }
   }
   # 完成后
@@ -184,21 +255,37 @@ if (-not $silent) {
     Write-Host '回车 = 默认，或输入 1 / 2：'
     if ((Read-Answer) -eq '2') { $menuArgs += '--shutdown' }
   }
-  # 画幅 / 清晰度（改动会改变段指纹并触发重跑）
-  if (-not (Test-Flag $args '--aspect-ratio') -and -not (Test-Flag $args '--megapixels')) {
-    Write-Host '画幅：[1] 跟随工程配置（默认）   [2] 9:16 / 0.8MP（竖屏推荐）   [3] 16:9 / 1.0MP（横屏）   [4] 自定义'
+  # 画幅（只改比例，清晰度单独选；改动会改变段指纹并触发重跑）
+  if (-not (Test-Flag $args '--aspect-ratio')) {
+    Write-Host '画幅：[1] 跟随工程配置（默认）   [2] 9:16（竖屏）   [3] 16:9（横屏）   [4] 自定义'
     Write-Host '回车 = 默认，或输入 1-4：'
     $c = Read-Answer
     if ($c -eq '2') {
-      $menuArgs += @('--aspect-ratio', '9:16', '--megapixels', '0.8')
+      $menuArgs += @('--aspect-ratio', '9:16')
     } elseif ($c -eq '3') {
-      $menuArgs += @('--aspect-ratio', '16:9', '--megapixels', '1.0')
+      $menuArgs += @('--aspect-ratio', '16:9')
     } elseif ($c -eq '4') {
       Write-Host '画幅比例（如 9:16）：'
       $r = Read-Answer
-      Write-Host '清晰度 MP（如 0.8）：'
-      $mp = Read-Answer
       if ($r -ne '') { $menuArgs += @('--aspect-ratio', $r) }
+    }
+  }
+  # 清晰度（MP）。档位为常见出图面积；工作流必须支持 megapixels 覆盖，
+  # 否则 Runner 预检会拒绝并提示该工作流允许的范围。
+  if (-not (Test-Flag $args '--megapixels')) {
+    Write-Host '清晰度（MP）：[1] 0.8（默认）  [2] 跟随工程配置  [3] 0.4  [4] 0.6  [5] 1.0  [6] 1.2  [7] 1.5  [8] 2.0  [9] 自定义'
+    Write-Host '回车 = 0.8，或输入 1-9（数字越大越清晰，显存与耗时也越高）：'
+    $c = Read-Answer
+    $mpMap = @{ '3' = '0.4'; '4' = '0.6'; '5' = '1.0'; '6' = '1.2'; '7' = '1.5'; '8' = '2.0' }
+    if ($c -eq '' -or $c -eq '1') {
+      $menuArgs += @('--megapixels', '0.8')
+    } elseif ($c -eq '2') {
+      # 跟随工程配置：不加旗标
+    } elseif ($mpMap.ContainsKey($c)) {
+      $menuArgs += @('--megapixels', $mpMap[$c])
+    } elseif ($c -eq '9') {
+      Write-Host '清晰度 MP（如 0.9）：'
+      $mp = Read-Answer
       if ($mp -ne '') { $menuArgs += @('--megapixels', $mp) }
     }
   }
@@ -209,9 +296,13 @@ if ($engine -eq 'tela') {
   $transport = 'server'
   $autostart = $true
   $telaBin   = $env:TELA_BIN
+  $vramBudget = [string]$env:TELA_VRAM_BUDGET
+  $textQuant  = [string]$env:TELA_TEXT_QUANT
   if ($policy) {
     if ($policy.tela_transport) { $transport = $policy.tela_transport }
     if ($policy.tela_bin)        { $telaBin   = $policy.tela_bin }
+    if ($policy.tela_vram_budget) { $vramBudget = [string]$policy.tela_vram_budget }
+    if ($policy.tela_text_quant)  { $textQuant  = [string]$policy.tela_text_quant }
     if ($policy.tela_autostart -eq $false) { $autostart = $false }   # user runs / reaches tela serve elsewhere
   }
   if (-not $telaBin) { $telaBin = (Get-Command tela -ErrorAction SilentlyContinue).Source }
@@ -219,52 +310,346 @@ if ($engine -eq 'tela') {
     Write-Host '未找到 tela 可执行文件：请设置环境变量 TELA_BIN，或在 execution-policy.json 里写 tela_bin（详见 TELA_SETUP_GUIDE.md）。'
     exit 1
   }
+
+  # ---- 双引擎：ComfyUI 工程切 Tela 时改用独立的 Tela 视图 ----
+  # build.py 在装了 Tela 的机器上会同时产出 project.tela.json；它自带 checkpoint/quant，
+  # 用 --config 切过去即可，绝不把 ComfyUI 工作流当 Tela 模板。
+  $telaProj = $proj
+  $dualName = ''
+  if ($proj -and $proj.tela_project) { $dualName = [string]$proj.tela_project }
+  $useDual = ($dualName -ne '' -and (Test-Path (Join-Path $root $dualName)))
+  if ($useDual) {
+    $telaProj = Get-Content -Raw -Encoding UTF8 (Join-Path $root $dualName) | ConvertFrom-Json
+    Write-Host "Tela 视图：$dualName（与 ComfyUI 方案并存，checkpoint/quant 同源）"
+  } elseif ($projEngine -and $projEngine -ne 'tela') {
+    Write-Host "警告：$cfgFile 是 ComfyUI 工程且没有 Tela 视图；按本机现有权重解析 Tela 主干。"
+  }
+
+  # ---- 模型目录与探针 ----
+  $telaModels = ''
+  if ($policy -and $policy.tela_models) { $telaModels = [string]$policy.tela_models }
+  if (-not $telaModels -and $env:TELA_MODELS) { $telaModels = [string]$env:TELA_MODELS }
+  $probe = Join-Path $root 'tools\tela_env.py'
+  if (-not (Test-Path $probe)) { $probe = Join-Path (Split-Path $root -Parent) 'tools\tela_env.py' }
+  if (-not (Test-Path $probe) -and $env:H3_SKILLPACK_ROOT) {
+    $probe = Join-Path $env:H3_SKILLPACK_ROOT 'tools\tela_env.py'
+  }
+
+  # ---- 有效 checkpoint / quant：显式值必须与工程记录一致 ----
+  $serveArgs = ''
+  if ($policy -and $policy.tela_serve_args) { $serveArgs = [string]$policy.tela_serve_args }
+  $effCkpt = ''
+  $effQuant = ''
+  $ckptSource = ''
+  if ($serveArgs -match '--checkpoint\s+"?([^"\s]+)"?') { $effCkpt = $Matches[1]; $ckptSource = 'tela_serve_args' }
+  if ($serveArgs -match '--quant\s+"?([^"\s]+)"?') { $effQuant = $Matches[1] }
+  if ($telaProj -and $telaProj.tela_checkpoint) {
+    $projCkpt = [string]$telaProj.tela_checkpoint
+    if ($effCkpt -and $effCkpt -ne $projCkpt) {
+      Write-Host "冲突：tela_serve_args 指定 --checkpoint $effCkpt，但工程记录的是 $projCkpt。"
+      Write-Host '两者必须一致——server 加载 A、Runner 请求 B 是最难查的故障。改其中一个后重试。'
+      exit 1
+    }
+    if (-not $effCkpt) { $effCkpt = $projCkpt; $ckptSource = 'project' }
+    if (-not $effQuant -and $telaProj.tela_quant) { $effQuant = [string]$telaProj.tela_quant }
+  }
+
+  # ---- 工程没记录就按磁盘实际权重解析；解析不出就停，绝不回退发行包 preset ----
+  # tela_autostart=false 表示连外部已起的服务：serve 不是我们拉起的，权重由它自己负责，
+  # 因此不强制本地解析（但仍会校验下面能拿到的 quant/checkpoint 一致性）。
+  if (-not $effCkpt -and $transport -ne 'cli' -and $autostart) {
+    if (-not (Test-Path $probe)) {
+      Write-Host "找不到模型探针 $probe，无法确定 Tela 主干权重。"
+      Write-Host '请重新构建工程（build.py 会写 tela_checkpoint），或改用完整 Skillpack。'
+      exit 1
+    }
+    Write-Host 'Tela checkpoint：工程未记录，按本机权重解析…'
+    $probeArgs = @($probe, 'resolve-ref2va', '--json')
+    if ($telaModels) { $probeArgs += @('--models', $telaModels) }
+    $raw = & python @probeArgs 2>&1 | Out-String
+    $resolved = $null
+    try {
+      $s = $raw.IndexOf('{'); $e = $raw.LastIndexOf('}')
+      if ($s -ge 0 -and $e -gt $s) { $resolved = $raw.Substring($s, $e - $s + 1) | ConvertFrom-Json }
+    } catch { }
+    if (-not $resolved -or -not $resolved.ok) {
+      Write-Host '解析失败：没有可自动选用的 Ref2VA 权重。'
+      if ($resolved -and $resolved.rejected_checkpoints) {
+        foreach ($r in $resolved.rejected_checkpoints) { Write-Host "  - 拒绝 $($r.name)：$($r.reason)" }
+      } else {
+        Write-Host ($raw.Trim())
+      }
+      Write-Host '安装与权重见 TELA_SETUP_GUIDE.md。不会省略 --checkpoint 让服务回退到 preset。'
+      exit 1
+    }
+    $effCkpt = [string]$resolved.checkpoint
+    if (-not $effQuant) { $effQuant = [string]$resolved.quant }
+    $ckptSource = 'resolved'
+  }
+
   $serverProc = $null
   if ($transport -ne 'cli') {
-    # Same address order the Runner applies on its own:
-    # TELA_BASE_URL > project.json.server > execution-policy.json > default
-    $base    = 'http://127.0.0.1:8765'
-    if ($policy -and $policy.base_url) { $base = $policy.base_url }
-    if ($proj -and $proj.server)       { $base = $proj.server }
-    if ($env:TELA_BASE_URL)            { $base = $env:TELA_BASE_URL }
-    $telaLog = Join-Path $root 'tela-server.log'
-    $serveArgs = ''
-    if ($policy -and $policy.tela_serve_args) { $serveArgs = $policy.tela_serve_args }
-    if ($policy -and $policy.tela_models)     { $serveArgs = "$serveArgs --models `"$($policy.tela_models)`"" }
-    # Auto checkpoint from project.json (recorded by build.py from the task's
-    # Tela template). Never let tela serve fall back to its community preset.
-    # Explicit user tela_serve_args --checkpoint always wins.
-    if ($serveArgs -notmatch '--checkpoint' -and $proj -and $proj.tela_checkpoint) {
-      $serveArgs = "$serveArgs --checkpoint `"$($proj.tela_checkpoint)`""
-      Write-Host "Tela checkpoint（来自工程模板）：$($proj.tela_checkpoint)"
+    if (-not $effCkpt) {
+      if ($autostart) {
+        Write-Host '缺少 --checkpoint：拒绝启动 tela serve（不允许回退到发行包 preset）。'
+        exit 1
+      }
+      Write-Host '未指定 checkpoint：连接外部 Tela 服务，本地不校验权重。'
     }
-    if ($autostart) {
+
+    # ---- 启动前预检：模型/GPU/目录/量化，失败就停（不带着坏配置起服）----
+    if (Test-Path $probe) {
+      $chkArgs = @($probe, 'check', '--json')
+      if ($effCkpt)     { $chkArgs += @('--checkpoint', $effCkpt) }
+      if ($effQuant)    { $chkArgs += @('--quant', $effQuant) }
+      if ($telaModels)  { $chkArgs += @('--models', $telaModels) }
+      # 只有真 Tela 视图能交给 templates_of()；ComfyUI 工程不传 --project。
+      if ($useDual -and $telaProj -and ([string]$telaProj.engine).Trim().ToLower() -eq 'tela') {
+        $chkArgs += @('--project', (Join-Path $root $dualName))
+      } elseif ($projEngine -eq 'tela' -and (Test-Path $cfgPath)) {
+        $chkArgs += @('--project', $cfgPath)
+      }
+      Write-Host 'Tela 启动预检…'
+      # 探针 --json 输出固定 ASCII（ensure_ascii），这里再把控制台解码钉在 UTF-8，双保险：
+      # 中文 Windows 的 cp936 控制台曾把 UTF-8 字节解成乱码，连 JSON 的闭合引号一起吞掉。
+      $prevPyIo = $env:PYTHONIOENCODING
+      $prevEnc = [Console]::OutputEncoding
+      $env:PYTHONIOENCODING = 'utf-8'
+      try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
+      try {
+        $chkOut = & python @chkArgs 2>&1 | Out-String
+      } finally {
+        $env:PYTHONIOENCODING = $prevPyIo
+        try { [Console]::OutputEncoding = $prevEnc } catch { }
+      }
+      $chk = $null
+      try {
+        $s2 = $chkOut.IndexOf('{'); $e2 = $chkOut.LastIndexOf('}')
+        if ($s2 -ge 0 -and $e2 -gt $s2) { $chk = $chkOut.Substring($s2, $e2 - $s2 + 1) | ConvertFrom-Json }
+      } catch { }
+      # 兜底：输出被控制台编码损坏导致 JSON 不可解析时，只在语义明确（ok=true 且 READY、
+      # issues/missing 都为空）才放行，避免把真失败当成通过。
+      if (-not $chk -and $chkOut -match '"ok"\s*:\s*true' -and $chkOut -match '"state"\s*:\s*"READY"' `
+          -and $chkOut -notmatch '"issues"\s*:\s*\[\s*[^\]\s]' -and $chkOut -notmatch '"missing"\s*:\s*\[\s*[^\]\s]') {
+        Write-Host '预检通过（探针输出的中文被控制台编码损坏，已按 ok=true / state=READY 判定）。'
+        $chk = [pscustomobject]@{ ok = $true; state = 'READY' }
+      }
+      if (-not $chk) {
+        Write-Host "预检无法运行，已停止：`n$($chkOut.Trim())"
+        Write-Host '提示：若上面是中文乱码，说明控制台编码与探针输出不一致；可设 PYTHONUTF8=1 后重试。'
+        exit 1
+      }
+      if (-not $chk.ok) {
+        Write-Host '预检未通过：'
+        foreach ($it in @($chk.issues)) { Write-Host "  - $it" }
+        if ($chk.probe_error) { Write-Host "  - $($chk.probe_error)" }
+        exit 1
+      }
+      Write-Host '预检通过。'
+    }
+
+    # ---- 地址：Tela 专用，不继承 ComfyUI base_url ----
+    # 优先级（低→高）：默认 < 旧原生 tela 的 base_url/server < policy.tela_base_url
+    #                   < project.tela_server < TELA_BASE_URL < CLI --base-url
+    $telaBase = 'http://127.0.0.1:8791'
+    $telaBaseSource = 'default'
+    if ($projEngine -eq 'tela') {
+      if ($policy -and $policy.base_url) { $telaBase = [string]$policy.base_url; $telaBaseSource = 'policy.base_url' }
+      if ($proj -and $proj.server)       { $telaBase = [string]$proj.server;    $telaBaseSource = 'project.server' }
+    }
+    if ($policy -and $policy.tela_base_url)  { $telaBase = [string]$policy.tela_base_url;  $telaBaseSource = 'policy.tela_base_url' }
+    if ($telaProj -and $telaProj.tela_server) { $telaBase = [string]$telaProj.tela_server; $telaBaseSource = 'project.tela_server' }
+    if ($env:TELA_BASE_URL) { $telaBase = [string]$env:TELA_BASE_URL; $telaBaseSource = 'env' }
+    $cliBase = ''
+    for ($i = 0; $i -lt $args.Count; $i++) {
+      if ($args[$i] -eq '--base-url' -and $i + 1 -lt $args.Count) { $cliBase = $args[$i + 1] }
+      if ($args[$i] -like '--base-url=*') { $cliBase = $args[$i].Substring(11) }
+    }
+    if ($cliBase) { $telaBase = [string]$cliBase; $telaBaseSource = 'cli' }
+    if ($projEngine -ne 'tela' -and $telaBase -match ':8188$') {
+      Write-Host '警告：Tela 解析到 ComfyUI 的 8188。ComfyUI 在跑时会端口冲突，建议 tela_base_url 用 8791。'
+    }
+
+    # ---- 端口预检 + 自动修复：被占用或落在 Windows 保留段，就换一个空闲端口并写回配置 ----
+    $hp = $telaBase -replace '^https?://', ''
+    $lastColon = $hp.LastIndexOf(':')
+    $tport = if ($lastColon -ge 0) { $hp.Substring($lastColon + 1) } else { '80' }
+    $portNum = 0
+    $reuseServe = $false
+    if ([int]::TryParse($tport, [ref]$portNum)) {
+      $st = Get-TelaPortState $portNum
+      if ($st.state -eq 'busy' -and (Test-TelaServeReady $telaBase)) {
+        # 已有可用实例（例如用户自己开着、或上一轮窗口没关）：直接连它，不再起第二个。
+        Write-Host "Tela 端口 $portNum 上已有 tela serve 在跑（PID $($st.pid) $($st.owner)），直接复用，不重复起服。"
+        Write-Host '  复用的是那个进程已装载的权重；若它的 checkpoint 与本次不同，先关掉它再启动。'
+        $reuseServe = $true
+      } elseif ($st.state -ne 'free') {
+        $why = if ($st.state -eq 'busy') {
+          "已被占用（PID $($st.pid) $($st.owner)，但 /health 无响应）"
+        } else {
+          "落在 Windows 保留段 $($st.range)（bind 会 WSA 10013）"
+        }
+        Write-Host "Tela 端口 $portNum $why。"
+        if (-not $autostart) {
+          Write-Host 'tela_autostart=false：只连接外部服务，不自动改端口。请核对 tela_base_url 与外部服务一致。'
+          exit 1
+        }
+        $chosen = 0
+        $limit = [Math]::Min($portNum + 40, 65535)
+        if ($limit -gt $portNum) {
+          foreach ($cand in ($portNum + 1)..$limit) {
+            if ((Get-TelaPortState $cand).state -eq 'free') { $chosen = $cand; break }
+          }
+        }
+        if ($chosen -eq 0) {
+          Write-Host '附近 40 个端口都不可用：手改 execution-policy.json 的 tela_base_url 后再启动。'
+          exit 1
+        }
+        $newBase = $telaBase -replace ":$portNum$", ":$chosen"
+        # 写回真正的来源，否则下次启动仍读到旧值：工程级 tela_server / 旧 server / policy。
+        $targetFile = $null
+        $targetField = $null
+        switch ($telaBaseSource) {
+          'project.tela_server' {
+            $targetFile = if ($useDual) { Join-Path $root $dualName } else { Join-Path $root $cfgFile }
+            $targetField = 'tela_server'
+          }
+          'project.server' { $targetFile = Join-Path $root $cfgFile; $targetField = 'server' }
+          'policy.base_url' { $targetFile = $policyPath; $targetField = 'tela_base_url' }
+          'policy.tela_base_url' { $targetFile = $policyPath; $targetField = 'tela_base_url' }
+          default { $targetFile = $policyPath; $targetField = 'tela_base_url' }
+        }
+        $saved = $false
+        if ($telaBaseSource -ne 'env' -and $telaBaseSource -ne 'cli' -and $targetFile) {
+          $saved = Set-JsonField $targetFile $targetField $newBase
+        }
+        $telaBase = $newBase
+        $portNum = $chosen
+        $where = if ($telaBaseSource -eq 'env' -or $telaBaseSource -eq 'cli') {
+          "本次生效（地址来自 $telaBaseSource，不改配置文件）"
+        } elseif ($saved) {
+          "已写回 $([System.IO.Path]::GetFileName($targetFile)) 的 $targetField（下次启动沿用）"
+        } else {
+          '本次生效，但写回配置失败——请手动改地址'
+        }
+        Write-Host "已自动改用 $newBase：$where"
+      }
+    }
+
+    # 日志按端口区分：换端口后再起实例时，旧实例仍握着 tela-server.log，
+    # 同一个文件被独占锁住，重定向会直接失败（表现为英文 "cannot access the file"）。
+    $telaLog = if ($portNum -eq 8791) { Join-Path $root 'tela-server.log' } else { Join-Path $root "tela-server-$portNum.log" }
+    if ($effCkpt -and $serveArgs -notmatch '--checkpoint') { $serveArgs = "$serveArgs --checkpoint `"$effCkpt`"" }
+    # tela serve 的 --quant 是 repeatable：每次只接一个 <part>=<type>。
+    # 逗号串（"dit=…,vae-video-dec=…"）是请求体/探针的写法，直接喂给 serve 会报
+    # "wanted <part>=<type>"，所以这里必须拆开成多个 --quant。
+    if ($effQuant -and $serveArgs -notmatch '--quant') {
+      foreach ($q in ($effQuant -split ',')) {
+        $q = $q.Trim()
+        if ($q) { $serveArgs = "$serveArgs --quant `"$q`"" }
+      }
+    }
+    if ($telaModels -and $serveArgs -notmatch '--models') { $serveArgs = "$serveArgs --models `"$telaModels`"" }
+    Write-Host "Tela checkpoint：$effCkpt（来源：$ckptSource）"
+    if ($effQuant) { Write-Host "Tela quant     ：$effQuant" }
+    # 显存预算：Tela 0.4.x 的 render/serve 都读 TELA_VRAM_BUDGET；低显存档靠它做 streaming。
+    if ($vramBudget) {
+      $env:TELA_VRAM_BUDGET = $vramBudget
+      Write-Host "Tela 显存预算：$vramBudget（TELA_VRAM_BUDGET）"
+    }
+    # 文本编码器量化（Tela 只支持 text=int8 / int4）：低显存档用 int4 把 Qwen3-VL 压下来
+    if ($textQuant -and $serveArgs -notmatch 'text=') {
+      $textQuant = $textQuant.Trim().ToLower()
+      if ($textQuant -notin @('int8', 'int4')) {
+        Write-Host "警告：tela_text_quant 只能是 int8 / int4，收到 '$textQuant'，忽略。"
+      } else {
+        $serveArgs = "$serveArgs --quant `"text=$textQuant`""
+        if ($effQuant) { $effQuant = "$effQuant,text=$textQuant" }
+        Write-Host "Tela 文本量化：text=$textQuant"
+      }
+    }
+
+    if (-not $reuseServe) {
+      try {
+        if (Test-Path $telaLog) { Remove-Item -LiteralPath $telaLog -Force -ErrorAction Stop }
+      } catch {
+        $alt = Join-Path $root ("tela-server-{0}-{1}.log" -f $portNum, (Get-Date -Format 'HHmmss'))
+        Write-Host "旧日志被其它进程占用，本次日志写到 $([System.IO.Path]::GetFileName($alt))"
+        $telaLog = $alt
+      }
+    }
+    if ($autostart -and -not $reuseServe) {
       # pure server mode: no terminal HUD, log to the task directory.
       # cmd /s with the whole command wrapped in one extra quote pair: without it cmd strips the first
       # and last quote of a command that starts with a quote, and the log redirection target breaks.
-      $cmd = "/s /c `"`"$telaBin`" serve --listen $($base -replace '^https?://', '') $serveArgs > `"$telaLog`" 2>&1`""
+      $cmd = "/s /c `"`"$telaBin`" serve --listen $($telaBase -replace '^https?://', '') $serveArgs > `"$telaLog`" 2>&1`""
       $serverProc = Start-Process -FilePath 'cmd.exe' -ArgumentList $cmd -NoNewWindow -PassThru
       Write-Host "tela serve 进程 pid=$($serverProc.Id)"
     }
     $ready = $false
-    for ($i = 1; $i -le 60; $i++) {
+    if ($reuseServe) { $ready = $true }
+    for ($i = 1; (-not $ready) -and $i -le 90; $i++) {
       if ($serverProc -and $serverProc.HasExited) { break }
       try {
-        Invoke-WebRequest -Uri "$base/health" -UseBasicParsing -TimeoutSec 3 | Out-Null
+        Invoke-WebRequest -Uri "$telaBase/health" -UseBasicParsing -TimeoutSec 3 | Out-Null
         $ready = $true
         Write-Host "服务就绪（约 $($i * 2) 秒）"
         break
       } catch { Start-Sleep -Seconds 2 }
     }
     if (-not $ready) {
-      Write-Host '服务启动失败。请查看 tela-server.log（端口是否被另一个 tela serve 占用？关掉它，或设 tela_autostart=false 只连接不拉起）'
+      # 根因优先：日志里那一行 tela: 比“端口是否被占用”有用得多。
+      Write-Host 'Tela 服务启动失败。'
+      Write-Host "  日志：$telaLog"
+      $reason = ''
+      if (Test-Path $telaLog) {
+        $lines = @(Get-Content -LiteralPath $telaLog -ErrorAction SilentlyContinue)
+        $first = $lines | Where-Object { $_ -match '^(tela:|error|failed)' -or $_ -match 'not found' } | Select-Object -First 1
+        if ($first) { $reason = [string]$first; Write-Host "  原因：$reason" }
+        Write-Host '  日志末尾：'
+        $lines | Select-Object -Last 8 | ForEach-Object { Write-Host "    $_" }
+      } else {
+        Write-Host "  没有生成 $telaLog（服务可能根本没起来）。"
+      }
+      if ($reason -match 'checkpoint.*not found') {
+        Write-Host "  请求的 checkpoint：$effCkpt"
+        Write-Host "  模型目录：$telaModels"
+        Write-Host '  该文件应位于模型目录的 diffusion_models/ 下，文件名必须完全一致。'
+      } elseif ($reason -match 'in use|bind|10048') {
+        Write-Host "  目标地址 $telaBase 绑定失败：换 execution-policy.json 的 tela_base_url，或 tela_autostart=false。"
+      } elseif ($reason -match 'quant|format') {
+        Write-Host "  核对 checkpoint 与 quant 是否成对：当前 $effCkpt / $effQuant"
+      }
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
-    & python run_all.py --base-url $base @menuArgs @args --engine $engine
+    $passCfg = ''
+    if ($useDual -and -not (Test-Flag $args '--config') -and -not ($args -like '--config=*')) { $passCfg = $dualName }
+    if ($passCfg) {
+      & python run_all.py --config $passCfg --base-url $telaBase @menuArgs @args --engine $engine
+    } else {
+      & python run_all.py --base-url $telaBase @menuArgs @args --engine $engine
+    }
   } else {
     Write-Host 'tela 通道：cli（不起服务进程）'
-    & python run_all.py @menuArgs @args --engine $engine
+    if ((Test-Path $probe) -and $effCkpt) {
+      $chkArgs = @($probe, 'check', '--json', '--checkpoint', $effCkpt)
+      if ($effQuant)   { $chkArgs += @('--quant', $effQuant) }
+      if ($telaModels) { $chkArgs += @('--models', $telaModels) }
+      Write-Host 'Tela 启动预检（cli 通道）…'
+      $chkOut = & python @chkArgs 2>&1 | Out-String
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host "预检未通过：`n$($chkOut.Trim())"
+        exit 1
+      }
+    }
+    $passCfg = ''
+    if ($useDual -and -not (Test-Flag $args '--config') -and -not ($args -like '--config=*')) { $passCfg = $dualName }
+    if ($passCfg) {
+      & python run_all.py --config $passCfg @menuArgs @args --engine $engine
+    } else {
+      & python run_all.py @menuArgs @args --engine $engine
+    }
   }
   $rc = $LASTEXITCODE
   Write-Host "Runner 退出码=$rc"

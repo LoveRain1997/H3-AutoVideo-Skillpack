@@ -458,11 +458,13 @@ def resolve_size(defaults, align=16):
 
 
 def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
-           width=None, height=None, fps=24, refs=None, audio=None, source_video=None, **output_cfg):
+           width=None, height=None, fps=24, refs=None, audio=None, source_video=None,
+           video_refs=None, **output_cfg):
     g = copy.deepcopy(graph)
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
                 "width": width, "height": height, "fps": fps, "audio": audio,
-                "source_video": source_video}
+                "source_video": source_video,
+                "video_refs": [str(v) for v in (video_refs or [])]}
     for k in ("aspect_ratio", "megapixels", "profile", "quality_profile", "align"):
         if output_cfg.get(k) is not None:
             defaults[k] = output_cfg[k]
@@ -529,10 +531,26 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
     vi = (mapping or {}).get("video_input")
     if vi and isinstance(vi, dict) and vi.get("node"):
         src = vi.get("source", "source_video")
-        video_name = defaults.get(src) or defaults.get("source_video")
-        if video_name:
-            nid, field = resolve_node(g, vi, "video_input")
-            g[nid]["inputs"][field or "ref_videos.ref_video_0"] = video_name
+        ph = vi.get("placeholder_field")
+        vals = defaults.get(src) if src in defaults else None
+        if vals in (None, "", []) and defaults.get("source_video"):
+            vals = defaults["source_video"]                 # 退回顶层 source_video
+        if ph and "{i}" in ph:
+            # 多引导视频（Ref2VA 多 <Video N>）：按槽序逐位注入，多余槽摘除
+            seq = [str(x) for x in (vals if isinstance(vals, list) else [vals]) if x]
+            nid, _ = resolve_node(g, vi, "video_input")
+            ins = g[nid].setdefault("inputs", {})
+            for i, name in enumerate(seq):
+                f = ph.replace("{i}", str(i))
+                if f in ins:
+                    ins[f] = name
+            for i in range(len(seq), len(seq) + 8):
+                ins.pop(ph.replace("{i}", str(i)), None)
+        else:
+            video_name = vals[0] if isinstance(vals, list) and vals else vals
+            if video_name:
+                nid, field = resolve_node(g, vi, "video_input")
+                g[nid]["inputs"][field or "ref_videos.ref_video_0"] = video_name
     if refs:
         im = (mapping or {}).get("image_input")
         if isinstance(im, dict) and im.get("node"):
@@ -556,12 +574,12 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
                          f"但本次给了 {len(refs)} 张参考图——请改用含多槽（image_input_slots）的工作流")
                 g[nid]["inputs"][field or "image"] = refs[0]
         else:
+            # Never infer slots from LoadImage traversal order: node order differs
+            # between graphs and silently swaps identity/environment references.
             li = [k for k, v in g.items() if v.get("class_type") == "LoadImage"]
-            for i, nid in enumerate(li[:len(refs)]):
-                g[nid]["inputs"]["image"] = refs[i]
-            if len(refs) > len(li):
-                fail(f"需要 {len(refs)} 张参考图，但工作流只有 {len(li)} 个 LoadImage；"
-                     f"请在 image_input 里用 placeholder_field 指定多槽")
+            fail(f"参考图没有显式 image_input 映射，拒绝按 LoadImage 遍历序灌槽（节点：{li or '无'}）；"
+                 "请在 project.json 的 workflows[].mapping.image_input 写 node/field，"
+                 "多图再用 image_input_slots 逐槽绑定")
     return g
 
 
@@ -997,6 +1015,24 @@ def tela_slot_keys(inputs, prefix="ref_image_"):
     return [k for _, k in sorted(keys)]
 
 
+def tela_version_tuple(v):
+    """'0.5.4' → (0, 5, 4)；取不到返回 ()。"""
+    m = re.findall(r"\d+", str(v or ""))
+    return tuple(int(x) for x in m[:3]) if m else ()
+
+
+def tela_supports_multi_guide(v):
+    """单请求多引导视频（<Video 1..K>）从 0.4.36 起支持；旧版只能一条。"""
+    t = tela_version_tuple(v)
+    return bool(t) and t >= (0, 4, 36)
+
+
+def tela_guide_capacity(graph):
+    """模板里 ref_video_* 槽数（原始模板，不含运行时摘槽）。"""
+    nid, node = tela_graph_node(graph, "Tela 模板")
+    return len(tela_slot_keys((node.get("inputs") or {}), "ref_video_"))
+
+
 def tela_opt_str(v):
     """模板值 → 命令行 / options 用的字符串。"""
     if isinstance(v, bool):
@@ -1072,6 +1108,25 @@ def tela_check_guide(label, path, frames, graph, pre):
                    f"把模板 audio 改成 generate，或换带音轨的引导视频")
 
 
+def cf_check_guide(label, path, seconds, pre):
+    """ComfyUI 侧引导视频的约束（H3 官方 tooltip）：24 fps、2–15 s、至少 5 帧。
+    帧序列由工作流的 VHS_LoadVideo 之类节点读入，这里只核对媒体本身。"""
+    fps, n, _ = tela_probe_video(path)
+    if fps is None:
+        log(f"（读不到 {Path(path).name} 的帧率：无法核对 CF 引导视频是否 24 fps，交给工作流判定）")
+        return
+    if abs(fps - 24) > 1e-3:
+        pre.append(f"{label}：引导视频是 {fps:g} fps，H3 参考视频要求 24 fps——"
+                   f"先转码再用：{path}")
+    if n:
+        dur = n / 24.0
+        if dur < 2 or dur > 15:
+            pre.append(f"{label}：引导视频 {n} 帧（约 {dur:.1f}s）超出 H3 参考视频的 2–15 s 范围——"
+                       f"先裁剪：{path}")
+        if n < 5:
+            pre.append(f"{label}：引导视频只有 {n} 帧，H3 参考视频至少要 5 帧（约 0.2 s）")
+
+
 def tela_build(graph, stage, chain_frame):
     """把填好值的 Tela 节点转成统一请求。stage(path) 把本机文件换成 Tela 可读的安全路径；
     chain_frame(path) 取续接末帧。返回 dict：
@@ -1088,7 +1143,10 @@ def tela_build(graph, stage, chain_frame):
     ins = dict(node.get("inputs") or {})
     kind = "image" if node["class_type"] == TELA_IMAGE_CLASS else "video"
     pictures = [ins.pop(k) for k in tela_slot_keys(ins) if ins.get(k)]
-    guide = str(ins.pop("ref_video_0", "") or "")
+    gkeys = tela_slot_keys(ins, "ref_video_")
+    guides = [str(ins[k]) for k in gkeys if ins.get(k)]
+    for k in gkeys:
+        ins.pop(k, None)
     chain = str(ins.pop("chain_last_frame", "") or "")
     audio_file = str(ins.pop("ref_audio_0", "") or "")
     prompt = str(ins.pop("prompt", "") or "")
@@ -1113,12 +1171,18 @@ def tela_build(graph, stage, chain_frame):
                 if isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0 else "")
         refs.append(chain_frame(chain) + size)
         names.append(Path(tela_split_ref(chain)[0]).name + " 末帧")
-    if guide:
-        refs.append(stage(guide))
-        names.append(Path(tela_split_ref(guide)[0]).name)
+    if guides:
+        for gvid in guides:
+            refs.append(stage(gvid))
+            names.append(Path(tela_split_ref(gvid)[0]).name)
     audio_safe = stage(audio_file) if audio_file else None
-    labels = [f"<Picture {i}>" if i <= len(pictures) + bool(chain) else "<Video 1>"
-              for i in range(1, len(refs) + 1)]
+    n_pic = len(pictures) + bool(chain)
+    labels = []
+    for i in range(1, len(refs) + 1):
+        if i <= n_pic:
+            labels.append(f"<Picture {i}>")
+        else:
+            labels.append(f"<Video {i - n_pic}>")
     if audio_safe:
         labels.append("<Audio 1>")
         names.append(Path(audio_file).name)
@@ -1190,6 +1254,32 @@ def tela_needs(graphs):
     return ckpts, loras, quant
 
 
+def tela_format_tag(text):
+    """从权重名/量化串取格式标签，用于 checkpoint 与 quant 的自洽核对。
+    只认明确 token；取不到返回空串（不判、不猜）。"""
+    t = str(text or "").lower()
+    for tag, pats in (("NVFP4", ("nvfp4", "fp4")),
+                      ("W6A8", ("w6a8",)),
+                      ("INT8", ("int8", "w8a")),
+                      ("INT4", ("int4", "w4a")),
+                      ("BF16", ("bf16",))):
+        if any(p in t for p in pats):
+            return tag
+    return ""
+
+
+def tela_check_quant_pair(ckpts, quant, label="模板"):
+    """checkpoint 与 DiT 量化必须成对：INT8 权重配 NVFP4 量化这类错配在提交前拦下。"""
+    q_tag = tela_format_tag(quant)
+    if not q_tag:
+        return
+    for c in ckpts:
+        c_tag = tela_format_tag(c)
+        if c_tag and c_tag != q_tag:
+            fail(f"{label}的 checkpoint {c} 是 {c_tag}，但 quant={quant} 属于 {q_tag}；"
+                 f"checkpoint 与 quant 必须成对统一，不能只改一个")
+
+
 def _short_path(path):
     """Windows 8.3 短路径（ADMINI~1 这种）：中文用户名 / 中文目录下也能拿到纯 ASCII 路径。
     卷上禁用了 8.3 名时返回的还是原名，由调用方判断是否 ASCII。"""
@@ -1238,6 +1328,16 @@ class TelaClient(ComfyClient):
         self.workdir = Path(workdir)
         self._jobs = {}                    # 任务号 → 请求（图片任务是同步接口，没有服务端任务号）
         self._img_seq = 0
+        self._version = None               # 服务端版本（首次 health 时取，用于能力判定）
+
+    def version(self):
+        """服务端版本字符串（如 "0.5.4"）；取不到返回 ""。多 guide 支持靠它判定。"""
+        if self._version is None:
+            try:
+                self._version = str(self._get("/health", timeout=5).get("version") or "")
+            except Exception:
+                return ""
+        return self._version
 
     @staticmethod
     def _sid(jid):
@@ -1440,9 +1540,10 @@ class TelaClient(ComfyClient):
 
     def check_models(self, graphs):
         """权重在场核对（不静默换模型）：缺什么就列什么，并指向安装指南。"""
-        ckpts, loras, _ = tela_needs(graphs)
+        ckpts, loras, quant = tela_needs(graphs)
         if not ckpts:
             return
+        tela_check_quant_pair(ckpts, quant, "serve 通道")
 
         def stem(n):
             return n[:-12] if n.endswith(".safetensors") else n
@@ -1585,17 +1686,34 @@ class TelaCliClient(TelaClient):
                 and cc not in (120, 121):
             fail(f"模板用的是 NVFP4 权重/量化，只能在 sm_120 / sm_121（RTX 50 系）上跑，"
                  f"本机是 sm_{cc}（{gpu.get('name')}）；请改用 INT4 模板与权重（见 {TELA_GUIDE}）")
-        root = Path(str(models["dir"])) if models.get("dir") else None
-        if root is None or not root.is_dir():
+        tela_check_quant_pair(ckpts, quant, "cli 通道")
+        roots, seen = [], set()
+        for cand in [str(r.get("path") or "") for r in (models.get("roots") or [])
+                     if isinstance(r, dict) and r.get("exists")] + [str(models.get("dir") or "")]:
+            if not cand:
+                continue
+            key = os.path.normcase(os.path.abspath(cand))
+            if key not in seen:
+                seen.add(key)
+                roots.append(Path(cand))
+        if not any(r.is_dir() for r in roots):
             fail(f"tela 没有找到模型目录（doctor 报告 models.dir={models.get('dir')!r}）；"
                  f"按 {TELA_GUIDE} 建目录或设置 TELA_MODELS")
-        have = {p.name for d in ("diffusion_models", "loras", "text_encoders", "vae")
-                for p in (root / d).glob("*") if p.is_file()}
-        missing = [(n, "diffusion_models") for n in ckpts if n not in have] + \
-                  [(n, "loras") for n in loras if n not in have]
+        # 按子目录分开核对：跨目录合并会让放错目录的权重被当成已安装。
+        have = {d: set() for d in ("diffusion_models", "loras", "text_encoders", "vae")}
+        for r in roots:
+            if not r.is_dir():
+                continue
+            for d in have:
+                sub = r / d
+                if sub.is_dir():
+                    have[d].update(p.name for p in sub.iterdir() if p.is_file())
+        missing = [(n, "diffusion_models") for n in ckpts if n not in have["diffusion_models"]] + \
+                  [(n, "loras") for n in loras if n not in have["loras"]]
         if missing:
             listed = "、".join(n + "（放 " + d + "/）" for n, d in missing)
-            fail(f"模型目录 {root} 缺少模板需要的权重：{listed}；"
+            where = "、".join(str(r) for r in roots)
+            fail(f"模型目录 {where} 缺少模板需要的权重：{listed}；"
                  f"下载见 {TELA_GUIDE}（下载前先征得用户确认）")
         for tool in ("ffmpeg", "ffprobe"):
             if not media.get(tool):
@@ -1608,6 +1726,13 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
     帧在 17k+5 网格上、参考图不超槽、首尾帧与参考图互斥、音频模式与输入相符、
     预量化权重上的 LoRA 必须 :branch。只收集错误，不发请求。
     video_ref 是本段真实的参考视频路径（续接依赖从它读，占位输入里没有段号）。"""
+    # 模板的槽位容量要在注入前数：注入会把多余的槽位摘掉，之后数就只剩“用到的”槽
+    try:
+        _, raw = tela_graph_node(graph, label)
+        raw_ins = raw.get("inputs") or {}
+        cap_video_slots = len(tela_slot_keys(raw_ins, "ref_video_"))
+    except Exception:
+        cap_video_slots = 1
     try:
         g = render(graph, mapping, prompt=prompt or "x", seed=seed, seconds=seconds,
                    refs=[f"ref{i}" for i in range(n_refs)],
@@ -1641,13 +1766,20 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
     if len(used) < n_refs:
         pre.append(f"{label}：本段 {n_refs} 张参考图，模板只接住 {len(used)} 张（共 {len(slots)} 槽）"
                    f"——多出的图会被静默丢弃；请减少参考图或给模板加槽")
-    guide, chain = ins.get("ref_video_0"), ins.get("chain_last_frame")
-    if guide and chain:
-        pre.append(f"{label}：video_input 只能指向 ref_video_0（动作引导）或 chain_last_frame（续接）之一")
-    if has_video and not guide and not chain:
+    gkeys = tela_slot_keys(ins, "ref_video_")
+    guides = [ins[k] for k in gkeys if ins.get(k)]
+    guide = guides[0] if guides else None
+    chain = ins.get("chain_last_frame")
+    if guides and chain:
+        pre.append(f"{label}：video_input 只能指向 ref_video_*（动作引导）或 chain_last_frame（续接）之一")
+    want_videos = int(has_video) if not isinstance(has_video, bool) else int(bool(has_video))
+    if want_videos and not guides and not chain:
         pre.append(f"{label}：本段有 video_ref / source_video，但模板没有接住"
-                   f"（video_input 未映射到 ref_video_0 或 chain_last_frame）")
-    if not has_video and (guide or chain):
+                   f"（video_input 未映射到 ref_video_* 或 chain_last_frame）")
+    if want_videos and cap_video_slots < 1:
+        pre.append(f"{label}：本段 {want_videos} 个引导视频，但模板没有 ref_video 槽"
+                   f"——video_input 指向的字段接不住视频；改映射或给模板加槽")
+    if not want_videos and (guides or chain):
         pre.append(f"{label}：模板里有视频输入，但本段没有 video_ref / source_video")
     if any(ins.get(k) for k in ("first_frame", "last_frame")) \
             and (used or guide or chain or ins.get("pins")):
@@ -1690,9 +1822,13 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
                    f"改成 euler 并给 knots")
 
 
-def discover_tela(cli_url, project_server, policy, timeout_s=None, poll_s=None):
+def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
     """Tela 通道由 execution-policy.json 的 tela_transport 决定：server（缺省，tela serve）| cli（tela render）。
-    地址优先级：--base-url > TELA_BASE_URL > project.json.server > execution-policy.json > 127.0.0.1:8765。
+
+    地址优先级（低→高）：默认 127.0.0.1:8791 < 仅原生旧 Tela 工程的
+    policy.base_url / project.server < policy.tela_base_url < project.tela_server
+    < TELA_BASE_URL < --base-url。
+    ComfyUI 工程切到 Tela 时忽略它的 base_url / server：那是 ComfyUI 的地址。
     可执行文件：execution-policy.json.tela_bin > TELA_BIN > PATH。
     timeout_s / poll_s 取自 project.json（缺省 3600 / 2），对两条通道都生效。"""
     transport = str(policy.get("tela_transport") or "server").strip().lower()
@@ -1712,8 +1848,21 @@ def discover_tela(cli_url, project_server, policy, timeout_s=None, poll_s=None):
         log(f"Tela 通道：cli（{tela_bin}）")
         return "cli:" + str(tela_bin), TelaCliClient(tela_bin, workdir,
                                                      models_dir=policy.get("tela_models"), **timing)
-    base = str(cli_url or os.environ.get("TELA_BASE_URL") or project_server
-               or policy.get("base_url") or "http://127.0.0.1:8765").rstrip("/")
+    # project 允许是 project.json 的 dict，也兼容旧调用直接传 server 字符串。
+    if isinstance(project, dict):
+        proj_engine = str(project.get("engine") or "").strip().lower()
+        proj_tela_server = project.get("tela_server")
+        legacy_server = project.get("server")
+    else:
+        proj_engine = ""
+        proj_tela_server = None
+        legacy_server = project
+    allow_legacy = (proj_engine == "tela") or (not isinstance(project, dict))
+    cands = [cli_url, os.environ.get("TELA_BASE_URL"), proj_tela_server,
+             policy.get("tela_base_url")]
+    if allow_legacy:
+        cands += [legacy_server, policy.get("base_url")]
+    base = next((str(c).rstrip("/") for c in cands if c), "http://127.0.0.1:8791")
     client = TelaClient(base, workdir, **timing)
     if not client.health():
         fail(f"tela serve 不可达：{base}。请先启动 tela serve（任务目录的一键启动会代劳），"
@@ -1750,6 +1899,119 @@ class State:
         self.data[key] = {"fingerprint": fp, "status": status,
                           "time": time.strftime("%Y-%m-%d %H:%M:%S"), **kw}
         self.save()
+
+
+def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
+                  skip_s=0.0, nth=1, keep_audio=True, drop_audio=False):
+    """把一条或多条参考视频归一成**一条**可以直接喂 Tela 的 guide。
+
+    这一步对齐的是 ComfyUI 参考库里 `VHS_LoadVideo` 的加载参数（neko 的 H3 动作迁移
+    工作流用的是 `force_rate=24 / custom_width / custom_height / frame_load_cap /
+    skip_first_frames / select_every_nth`）。Tela 没有这些参数，只能在提交前用 ffmpeg
+    做同样的归一，否则动作参考会带自己的画幅、帧率和多余长度进来。
+
+      frames  目标帧数（=本段秒数×24，按 17k+5 网格）；None 表示不裁长度
+      skip_s  每条参考开头的跳过秒数（对应 skip_first_frames）
+      nth     每 N 帧取 1（对应 select_every_nth；动作参考 60fps 时用它降帧）
+
+    音轨：动作迁移段常把模板设成 `audio=forced`（吃引导视频的原音）。全部有音轨 →
+    音轨跟画面一起接（48k stereo）；全部没有 → 只处理画面；一有一无 → 报错，
+    不允许静默丢掉某一段的声。返回归一后的路径。
+    """
+    srcs = [Path(p) for p in paths if p]
+    if not srcs:
+        return None
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        fail("参考视频归一需要 ffmpeg（Tela 没有 VHS_LoadVideo 那套加载参数），"
+             "但 PATH 里没有 ffmpeg")
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    w, h = (width or 672), (height or 1184)
+    has_audio = [bool(tela_probe_video(p)[2]) for p in srcs]
+    audio_mode = 0 if (drop_audio or not keep_audio or not any(has_audio)) else 1
+    if audio_mode and not all(has_audio):
+        missing = [p.name for p, a in zip(srcs, has_audio) if not a]
+        fail(f"参考视频的音轨不一致：{missing} 没有音轨。请先统一（把它们的音轨补成静音，"
+             f"或全部去掉音轨再把模板 audio 改成 generate），否则会静默丢掉一段的声")
+    vf = (f"fps={fps},scale={w}:{h}:force_original_aspect_ratio=decrease,"
+          f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1")
+    if nth and int(nth) > 1:
+        vf += f",select=not(mod(n\\,{int(nth)}))"
+    # 逐段归一成参数完全一致的中间文件，再拼——两段直接进 concat filter 时
+    # scale/pad 与帧率不同会让 concat 输出非单调时间戳（播放卡死）。
+    parts = []
+    tmpdir = out.parent / (out.stem + ".parts")
+    tmpdir.mkdir(parents=True, exist_ok=True)
+    # 裁长度只能对最终结果裁：逐段裁会让每段都留满 frames，拼起来翻倍。
+    per_part_frames = frames if len(srcs) == 1 else None
+    try:
+        for i, src in enumerate(srcs):
+            part = tmpdir / f"{i:02d}.mp4"
+            cmd = [ff, "-y", "-v", "error"]
+            if skip_s:
+                cmd += ["-ss", f"{float(skip_s):g}"]
+            cmd += ["-i", str(src), "-vf", vf, "-c:v", "libx264", "-crf", "16",
+                    "-pix_fmt", "yuv420p"]
+            if per_part_frames:
+                cmd += ["-frames:v", str(int(per_part_frames))]
+            if audio_mode:
+                cmd += ["-af", "aresample=48000,aformat=channel_layouts=stereo",
+                        "-c:a", "aac", "-b:a", "192k"]
+            else:
+                cmd += ["-an"]
+            cmd += [str(part)]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode != 0 or not part.is_file():
+                fail(f"参考视频归一失败（{src.name}）：{(r.stderr or '')[-1000:]}")
+            parts.append(part)
+        if len(parts) == 1:
+            os.replace(str(parts[0]), str(out))
+            return out
+        chains, labels = [], []
+        for i, _ in enumerate(parts):
+            chains.append(f"[{i}:v]null[v{i}]")
+            if audio_mode:
+                chains.append(f"[{i}:a]anull[a{i}]")
+            labels.append(f"[v{i}]" + (f"[a{i}]" if audio_mode else ""))
+        flt = ";".join(chains) + ";" + "".join(labels) + \
+            f"concat=n={len(parts)}:v=1:a={audio_mode}[v]" + ("[a]" if audio_mode else "")
+        cmd = [ff, "-y", "-v", "error"]
+        for p in parts:
+            cmd += ["-i", str(p)]
+        cmd += ["-filter_complex", flt, "-map", "[v]"]
+        if audio_mode:
+            cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
+        else:
+            cmd += ["-an"]
+        cmd += ["-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p"]
+        if frames:
+            cmd += ["-frames:v", str(int(frames))]
+        cmd += [str(out)]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode != 0 or not out.is_file():
+            fail(f"参考视频拼接失败（{len(parts)} 段 → {out.name}）：{(r.stderr or '')[-1200:]}")
+        return out
+    finally:
+        for p in parts:
+            p.unlink(missing_ok=True)
+        try:
+            tmpdir.rmdir()
+        except OSError:
+            pass
+
+
+def merge_guide_videos(paths, out, *, fps=24, width=None, height=None, drop_audio=False):
+    """兼容旧名：多段参考拼一条。等价于 `prepare_guide(..., frames=None)`。"""
+    return prepare_guide(paths, out, fps=fps, width=width, height=height, drop_audio=drop_audio)
+
+
+def tela_guide_text(prompt, n_guides):
+    """把 `<Video 2..N>` 统一成 `<Video 1>`：拼接后它们就是同一条 guide 的不同时段。"""
+    txt = prompt or ""
+    if n_guides <= 1:
+        return txt
+    return re.sub(r"<Video\s+([2-9]\d*)>", "<Video 1>", txt)
 
 
 def make_concat(outputs, merged, target_fps=None):
@@ -1889,9 +2151,27 @@ def check_capabilities(cfg, pre):
                    "提示词请求不等于工作流能力，请更换工作流或关闭该选项")
 
 
-def write_capability_report(cfg, out, size, engine="comfyui"):
+def ref2va_guide_capacity(graph):
+    """H3 Ref2VA 的参考视频是 autogrow 的 IMAGE 槽（`ref_videos.ref_video_k`，min 0 / max 3）：
+    没连线时这些键根本不出现在 inputs 里，光看键名会误判成"节点不支持视频"。
+    返回 (已接槽数, 节点上限)；找不到 Ref2VA 节点时返回 (None, None)。"""
+    if not isinstance(graph, dict):
+        return None, None
+    for node in graph.values():
+        if "MiniMaxH3ReferenceToVideo" not in str((node or {}).get("class_type") or ""):
+            continue
+        ins = node.get("inputs") or {}
+        used = len([k for k in ins if re.match(r"ref_videos\.ref_video_\d+$", k)])
+        return used, 3
+    return None, None
+
+
+def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
     """生成用户能看懂的能力清单（可调/固定/不明/不支持）。来源是 project.json.capabilities：
-    ComfyUI 写的是工作流真实约束，Tela 写的是模板（引擎）约束。"""
+    ComfyUI 写的是工作流真实约束，Tela 写的是模板（引擎）约束。
+
+    graph 给了就顺手探测 H3 Ref2VA 的参考视频槽：autogrow 的 IMAGE 输入未连线时不在
+    inputs 里，只有数已连线的 `ref_videos.ref_video_k` 才知道这份工作流接了几条。"""
     caps = cfg.get("capabilities") or {}
     src = "Tela 模板" if engine == "tela" else "工作流"
 
@@ -1909,6 +2189,10 @@ def write_capability_report(cfg, out, size, engine="comfyui"):
     mp_values = _cap(caps, "megapixels", "values") or []
     fps_values = _cap(caps, "fps", "values") or []
     slots = caps.get("image_slots")
+    guides_cap = caps.get("guide_videos")
+    cf_used, cf_max = ref2va_guide_capacity(graph) if engine != "tela" else (None, None)
+    if not isinstance(guides_cap, int) and cf_max is not None:
+        guides_cap = cf_used            # CF：已接的条数就是这份工作流真实能吃的条数
     maxsec = _cap(caps, "duration", "max_seconds")
     lines = [
         f"# {src}能力清单（用户可见）",
@@ -1928,6 +2212,17 @@ def write_capability_report(cfg, out, size, engine="comfyui"):
              else (f"{out.get('fps', 24)}fps（当前规则默认）")),
         line("参考图片", f"支持 {slots} 槽" if isinstance(slots, int) else None,
              "槽位角色由 reference-map 定义；仅槽位数来自工作流"),
+        line("动作/舞蹈引导视频",
+             (f"已接 {guides_cap} / {cf_max} 条" if cf_max is not None and isinstance(guides_cap, int)
+              else (f"支持 {guides_cap} 条" if isinstance(guides_cap, int) and guides_cap > 0
+                    else ("不支持" if guides_cap == 0 else None))),
+             ("H3 Ref2VA 的 ref_videos 是 IMAGE 帧序列，节点最多 3 条；"
+              "工作流没接槽时做不了动作迁移，要先加 LoadVideo 再连到 ref_videos"
+              if cf_max is not None
+              else ("Tela 0.4.36+ 单请求可带多条（各占一条 <Video K>）；0.4.31 及以下只能 1 条，"
+                    "Runner 会把多段归一拼成一条" if isinstance(guides_cap, int) and guides_cap > 1
+                    else ("多段参考会先按顺序拼成一条 guide（该版本单请求只收一个）" if guides_cap == 1
+                          else "引导视频槽由工作流/模板定义")))),
         line("音频输入", state("audio_input"), "是否可注入音乐/原音"),
         line("时长", state("duration", "status"), f"单段上限 {maxsec}s" if maxsec else "按工作流约束"),
         line("字幕", state("subtitles"), "当前 Runner 无字幕输出契约，不承诺字幕"),
@@ -1989,8 +2284,8 @@ INTERACTIVE_RUN = True
 
 
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
-            prompt, seed, seconds, refs, audio=None, source_video=None, kinds=("images",),
-            node_key="image_output", retry_failed=False):
+            prompt, seed, seconds, refs, audio=None, source_video=None, video_refs=None,
+            kinds=("images",), node_key="image_output", retry_failed=False):
     global LAST_RUN_SKIPPED
     LAST_RUN_SKIPPED = False
     target = Path(target)
@@ -2073,7 +2368,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         log(f"{key} 上次留在 intent（无 prompt_id），判定未成功提交，自动重试")
     else:
         g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
-                   refs=refs, audio=audio, source_video=source_video,
+                   refs=refs, audio=audio, source_video=source_video, video_refs=video_refs,
                    width=(cfg_defaults.get("width")), height=(cfg_defaults.get("height")),
                    fps=cfg_defaults.get("fps", 24),
                    **{k: cfg_defaults[k] for k in
@@ -2111,7 +2406,7 @@ cfg_defaults = {}
 
 
 # ---------------------------------------------------------------- 运行层参数（R2 / R3 / R4 / R6 / R7）
-# 包默认值：段范围=全部段；休息=每 3 段一次、每次 10 分钟；完成后关机=关。
+# 包默认值：段范围=全部段；休息=默认关闭（every=0，只有显式 --rest-every 或 runtime.rest.every>0 才启用）；完成后关机=关。
 # 优先级统一为：启动参数 > project.json 的 runtime > 包默认值。
 # 运行层参数绝不并进 cfg_defaults：cfg_defaults 参与段指纹，并进去会让没跑的段全部重跑。
 RUNTIME_DEFAULTS = {
@@ -2175,7 +2470,8 @@ def resolve_runtime(cfg, args):
     if not isinstance(only, list):
         fail("runtime.segments.only 应为字符串列表")
 
-    # --- 段间休息（R3）：默认每 3 段、每次 10 分钟；every=0 表示关闭 ---
+    # --- 段间休息（R3）：包默认关闭（every=0）；只有显式 --rest-every / --rest-minutes
+    #     或工程 runtime.rest.every>0 才启用 ---
     rest_every = RUNTIME_DEFAULTS["rest"]["every"]
     rest_minutes = RUNTIME_DEFAULTS["rest"]["minutes"]
     if "every" in rest_cfg:
@@ -2584,6 +2880,21 @@ def main():
         if sc.get("audio_file") and not (BASE / sc["audio_file"]).is_file():
             pre.append(f"视频段 {sid} 音频不存在：{sc['audio_file']}")
     check_capabilities(cfg, pre)          # 用户选项 vs 工作流真实能力（P0）
+    if engine != "tela":
+        # CF 侧引导视频：媒体约束 + 工作流到底接了几条 ref_videos 槽（autogrow 不连线就不存在）
+        for sc in scenes:
+            if args.only_assets or not sc.get("video_refs"):
+                continue
+            used, cap = ref2va_guide_capacity(vid_graphs[scene_wf_path(sc)])
+            vids = [p for p in sc.get("video_refs") or [] if p]
+            if cap == 0 or (cap is not None and len(vids) > cap):
+                pre.append(f"视频段 {sc['id']}：要喂 {len(vids)} 条引导视频，但工作流的 "
+                           f"Ref2VA 只接了 {cap} 个 ref_videos 槽——先给工作流补 VHS_LoadVideo "
+                           f"并连到 ref_videos.ref_video_k（节点上限 3）")
+            for k, vp in enumerate(vids):
+                p = BASE / vp
+                if p.is_file():
+                    cf_check_guide(f"视频段 {sc['id']} 引导视频 {k + 1}", p, sc.get("seconds"), pre)
     if engine == "tela":
         # Tela 按扩展名认输入：不认识的扩展名连任务都不收，提交前先拦下
         for a in assets:
@@ -2603,6 +2914,14 @@ def main():
                     tela_check_guide(f"视频段 {sc['id']}", BASE / vref,
                                      frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24)),
                                      vid_graphs[scene_wf_path(sc)], pre)
+            # 多引导视频：每个都要过 24fps / 扩展名 / 模板槽位核对
+            vin = scene_map(sc).get("video_input") or {}
+            for k, vp in enumerate(sc.get("video_refs") or []):
+                tela_check_ext(vp, f"视频段 {sc['id']} 引导视频 {k + 1}", TELA_VIDEO_EXTS, pre)
+                if (BASE / vp).is_file():
+                    tela_check_guide(f"视频段 {sc['id']} 引导视频 {k + 1}", BASE / vp,
+                                     frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24)),
+                                     vid_graphs[scene_wf_path(sc)], pre)
         # Tela 静态预检：把每个资产/每段的模板用占位输入渲染一遍，核对 Tela 的硬约束
         for a in assets:
             tela_preflight(f"资产 {a['id']}", img_graph, img_map, prompt=a.get("prompt", ""),
@@ -2619,12 +2938,13 @@ def main():
                            seconds=sc.get("seconds", 10),
                            n_refs=len(sc.get("ref_assets") or []) + len(sc.get("ref_files") or []),
                            has_audio=bool(sc.get("audio_file")),
-                           has_video=bool(sc.get("video_ref") or cfg.get("source_video")),
+                           has_video=(1 if (sc.get("video_ref") or cfg.get("source_video")) else 0)
+                                     + len(sc.get("video_refs") or []),
                            later_ids=ids[idx + 1:], defaults=cfg_defaults, pre=pre,
                            video_ref=sc.get("video_ref") or cfg.get("source_video"))
 
     size = resolve_size(cfg_defaults, cfg_defaults.get("align", 16))
-    write_capability_report(cfg, cfg_defaults, size, engine)
+    write_capability_report(cfg, cfg_defaults, size, engine, vid_graph)
     log(f"输出配置：比例={cfg_defaults.get('aspect_ratio') or '工作流固定/未指定'}"
         f" / MP={cfg_defaults.get('megapixels') or '固定宽高'}"
         f" / 最终宽高={f'{size[0]}×{size[1]}' if size else '无法推导'}"
@@ -2649,7 +2969,7 @@ def main():
                 policy = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
             except Exception:
                 policy = {}
-        server, client = discover_tela(args.base_url, cfg.get("server"), policy,
+        server, client = discover_tela(args.base_url, cfg, policy,
                                        timeout_s=cfg.get("timeout_s"), poll_s=cfg.get("poll_s"))
         client.check_models([img_graph] + list(vid_graphs.values()))   # 权重在场，缺什么列什么
     else:
@@ -2740,6 +3060,11 @@ def main():
             # motion_transfer：动作参考视频上传到 CF input 目录（与音频同机制）
             vf = BASE / (sc.get("video_ref") or cfg.get("source_video") or "") \
                 if (sc.get("video_ref") or cfg.get("source_video")) else None
+            # Ref2VA 多引导视频：video_refs 是段级数组，按模板槽序逐位注入 <Video N>
+            extra_vids = [BASE / str(p) for p in (sc.get("video_refs") or []) if p]
+            for p in extra_vids:
+                if not p.is_file():
+                    fail(f"视频段 {sid} 的引导视频不存在：{p}")
             # R5：提交前的输入槽位与续接完整性校验——缺依赖先阻断并点名，不静默用空参考提交
             # （先判后传：别把参考图白传一遍再失败）
             if engine == "comfyui":
@@ -2778,6 +3103,7 @@ def main():
                             log(f"  提示：{audio_name} 不在实例的输入列表里（该列表有缓存，"
                                 f"不影响本次提交）")
             video_name = None
+            tela_vids = []
             if vf is not None:
                 if not vf.is_file():
                     dep = dep_segment_id(sc.get("video_ref"))
@@ -2799,6 +3125,82 @@ def main():
                         fail(f"视频段 {sid} 的动作参考视频 {video_name} 已复制进 {input_dir}，"
                              f"但运行实例的 input 目录里没有它——comfy_input_dir 不是该实例真实读取的 "
                              f"input 目录")
+            if engine == "tela":
+                # 动作参考（单条 video_ref 指向 ref_video / 或多条 video_refs）先归一再送：
+                # Tela 没有 VHS_LoadVideo 那套加载参数，画布/帧率/裁切只能在这里补。
+                vfield = str((smap.get("video_input") or {}).get("field") or "")
+                guides = []
+                if vf is not None and vf.is_file() and vfield.startswith("ref_video"):
+                    guides.append(vf)
+                guides += list(extra_vids)
+                if guides:
+                    gframes = frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
+                    graph_now = vid_graphs[scene_wf_path(sc)]
+                    cap = tela_guide_capacity(graph_now)
+                    try:
+                        ver = client.version() if hasattr(client, "version") else ""
+                    except Exception:
+                        ver = ""
+                    multi = (len(guides) > 1 and cap >= len(guides)
+                             and tela_supports_multi_guide(ver))
+                    if len(guides) > 1 and tela_supports_multi_guide(ver) and cap < len(guides):
+                        fail(f"视频段 {sid}：本段 {len(guides)} 条引导视频，但模板只有 {cap} 个 "
+                             f"ref_video 槽。0.4.36+ 是多条直送，槽不够就得先减参考或给模板加槽；"
+                             f"不要靠拼接掩盖（拼出来的动作时序和提示词 <Video K> 对不上）")
+                    if multi:
+                        # 0.4.36+ 单请求就能带多条 guide（<Video 1..K>）：不再拼，逐条归一后占 ref_video_0..K
+                        amode = str((tela_graph_node(graph_now, "Tela 模板")[1].get("inputs") or {}).get("audio") or "")
+                        if amode == "forced" and not audio_name:
+                            fail(f"视频段 {sid}：模板 audio=forced 且配了 {len(guides)} 条引导视频，"
+                                 f"Tela 要求这种组合必须另给一条独立音频（audio_input/ref_audio_0）。"
+                                 f"要么给独立音频，要么把 audio 改成 generate/none，要么只留 1 条 guide")
+                        tela_vids = []
+                        for gi, gp in enumerate(guides):
+                            one = BASE / "guides" / f"{sid}_guide{gi + 1}.mp4"
+                            tela_vids.append(str(prepare_guide(
+                                [gp], one, fps=cfg_defaults.get("fps") or 24,
+                                width=cfg_defaults.get("width"),
+                                height=cfg_defaults.get("height"),
+                                frames=gframes, skip_s=sc.get("source_start") or 0,
+                                nth=sc.get("frame_step") or 1)))
+                        if vfield.startswith("ref_video"):
+                            video_name = tela_vids[0]
+                        log(f"  Tela {ver} 支持单请求多引导视频：{len(guides)} 条分别归一为 "
+                            f"{', '.join(Path(v).name for v in tela_vids)}（各 {gframes} 帧）")
+                    else:
+                        prepared = prepare_guide(
+                            guides, BASE / "guides" / f"{sid}_guide.mp4",
+                            fps=cfg_defaults.get("fps") or 24,
+                            width=cfg_defaults.get("width"), height=cfg_defaults.get("height"),
+                            frames=gframes, skip_s=sc.get("source_start") or 0,
+                            nth=sc.get("frame_step") or 1)
+                        tela_vids = [str(prepared)]
+                        if vfield.startswith("ref_video"):
+                            video_name = str(prepared)
+                        if len(guides) > 1:
+                            log(f"  Tela {ver or '旧版'} 单请求只收一个引导视频：{len(guides)} 段参考"
+                                f"已按顺序归一拼成 1 条 → {Path(prepared).name}")
+                        else:
+                            log(f"  参考视频已归一为 {Path(prepared).name}"
+                                f"（{gframes} 帧 / {cfg_defaults.get('width')}×"
+                                f"{cfg_defaults.get('height')} / {cfg_defaults.get('fps', 24)}fps）")
+            if extra_vids and engine != "tela":
+                if not input_dir or not input_dir.is_dir():
+                    fail(f"视频段 {sid} 有多个引导视频，但 execution-policy.json 未配置有效的 "
+                         f"comfy_input_dir（CF 的 input 目录）")
+                # CF 端有没有 guide 槽完全看用户工作流：没有映射或字段不存在就明确报错，
+                # 不能把文件复制进去当成功（那会静默丢动作参考）。
+                vmap = scene_map(sc).get("video_input")
+                if not vmap:
+                    fail(f"视频段 {sid} 配了 video_refs，但工作流没有 video_input 映射"
+                         f"——H3 Ref2VA 的 ref_videos 是 IMAGE 帧序列槽（最多 3 条），"
+                         f"必须先加 LoadVideo 之类的加载节点把帧喂到 ref_videos.ref_video_k，"
+                         f"再在 video_map 里指向它；或者改用 Tela 引擎（单条 guide，多段自动拼接）")
+                resolve_node(vid_graphs[scene_wf_path(sc)], vmap, f"视频段 {sid} 的 video_input")
+                tela_vids = []
+                for p in extra_vids:
+                    shutil.copy2(p, input_dir / p.name)
+                    tela_vids.append(p.name)
             # 指纹只含本段真正使用的输入（P1-04/T13/T14）；API 与映射按段计算
             swf_hash, smap_hash = scene_hashes(sc)
             fp = _fp({"wf": swf_hash, "map": smap_hash,
@@ -2809,6 +3211,7 @@ def main():
                       "align": cfg_defaults.get("align"), "fps": cfg_defaults.get("fps"),
                       "refs": [sha256_file(p) for p in ref_paths],
                       "audio": sha256_file(af) if af else None,
+                      "video_refs": [sha256_file(p) for p in extra_vids] or None,
                       "video_ref": sha256_file(vf) if vf is not None else None})
             target = sc.get("file") or f"segments/{sid}.mp4"
             # 强制重跑：已有产物先改名备份，再重新提交（旧产物不丢）
@@ -2825,12 +3228,15 @@ def main():
             # P0-04：视频任务只接受 SaveVideo 的 videos 产物；工作流用 SaveVideo 保证
             # 产物键统一（VHS_VideoCombine 的 gifs 键不在接受范围，绝不回退 images）
             kinds = ("videos",)
+            s_prompt = sc.get("prompt", "")
+            if engine == "tela" and extra_vids and len(extra_vids) > 1:
+                s_prompt = tela_guide_text(s_prompt, len(extra_vids))
             p = run_one("scene:" + sid, graph=vid_graphs[scene_wf_path(sc)],
                         mapping=smap, client=client,
-                        state=state, fingerprint=fp, target=target, prompt=sc.get("prompt", ""),
+                        state=state, fingerprint=fp, target=target, prompt=s_prompt,
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
                         seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
-                        source_video=video_name,
+                        source_video=video_name, video_refs=tela_vids or None,
                         kinds=kinds, node_key="video_output", retry_failed=args.retry_failed)
             outputs.append(p)
             # R3：段间休息——只数本次真正提交并等待的段。跳过已完成段不推进计数：

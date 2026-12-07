@@ -1,19 +1,33 @@
-# 合规门禁（Compliance Gates）
+# 合同与配置门禁（Contract & Configuration Gates）
 
-> 设计稿 v0.1 · 未接入 G0–G8 · 执行者：`check_composition.py`
+> v2.0（2026-12-08）· 执行者：`check_composition.py` · **本文件是说明，代码是权威**
 >
-> 合规门禁是**第一层**：只回答「这份编排方案有没有按规矩来」，不回答「好不好」。门禁不过，质量评分无效，不能被高分掩盖。
+> 门禁是**第一层**：只回答「这份编排方案在结构、引用、时间上是否合法」，不回答「好不好」。**代码为准**：规则集合、编号与严重度以 `check_composition.py` 为准，本文件若与代码不一致，以代码为准并回改本文件。
 
-## 1. 两层评价
+## 1. 三层验收
 
 ```
-编排方案 ──► 合规门禁（确定性，机器）──┐
-分镜计划 ─────────────────────────────┼──► 质量评分（独立评审，100 分制）──► 档位与结论
-评分文件 ─────────────────────────────┘
+编排方案 + 分镜 + 评分 ──► 合同门禁（脚本，确定性）──► 独立评审（艺术判断）──► 最终验收（三把锁）
 ```
 
-- **合规门禁**由 `check_composition.py check` 执行，结果只有 PASS / FAIL。ERROR = 不合规；WARN = 合规但有疑点，评审必须逐条回应。
-- **质量评分**由独立评审出具，见 [scoring-rules.md](scoring-rules.md)。评分文件里的 `compliance.passed` 必须与门禁结论一致。
+- **合同门禁**由 `check_composition.py contract|check` 执行，三态：`CONTRACT_PASS` / `CONTRACT_BLOCKED` / `CONTRACT_NOT_RUN`。**NOT_RUN 不是 PASS。**
+- **只有两级问题**：`ERROR`（确定性矛盾，阻断）与 `INFO`（事实，交评审判断）。**没有 WARN 层。**
+- **独立评审**出具 `dance-score.json`，见 [scoring-rules.md](scoring-rules.md)。评分里的 `compliance.passed` 必须与合同结论一致。
+- **最终验收**需要三把锁：`CONTRACT_PASS` + 无 BLOCKER + 评分 ≥ 80；缺分只能记 `UNSCORED / REVIEW_REQUIRED`，不得记作通过。
+
+### 1.1 v2 删掉的越权规则
+
+以下规则曾由脚本以 WARN/ERROR 输出，实际是艺术判断，已删除或降级为 `INFO`；判定归评审：
+
+- 数量与配额类：`DENSITY`、`ROTATION-BUDGET`、`HERO-COUNT`、`HERO-LOCK-WINDOW`、`HERO-HIGH-RISK`、`SHOT-DENSE`、`SHOT-SHORT`、`WINDOW-TOO-SHORT`、`WINDOW-STRETCHED`、`EXPANSION-THIN`。
+- 单调 / 丰富度类：`MONOTONY-DYNAMICS`、`MONOTONY-CAMERA`、`MONOTONY-STATIC`、`FOCUS-FLAT`、`RICHNESS`（含 `richness()` 指标）。
+- 标签语义类：`TAGS-TYPES`、`TAGS-PARTS`、`TAGS-LEVEL`、`TAGS-DYNAMICS`、`TAG-TITLE`、`ROT-AXIS`、`ROTATION-AXIS`、`JUMP-ABSORB`、`ANGLE-ADJECTIVE`、`ORBIT-NO-ROTATION`。
+- 结构偏好类：`SECTION-ORDER`、`SECTION-HIGHLIGHT`、`SECTION-ROLE`、`ROUTINE-MISSING`、`LAYER-MISSING`、`SB-SINGLE-TAKE-REASON`。
+- 文字比对类：`CUT-OFF-BEAT`、`CUT-OFF-PHRASE`；相邻状态由**文字逐字一致**改为**只比 `state.out_id` / `state.in_id`**，文字差异只记 `STATE-PROSE-DIFF`。
+
+`CAM-FIXED-PATH` 也已删除：`movement=null` + `trigger_time` 这种**自相矛盾**改由 `CAM-FIXED-TRIGGER`（ERROR）拦；固定机位本身合法。
+
+`TOP-DOWN` 保留在脚本层，但范围收窄：只查「视角 id 是否在禁用集合 `I.7–I.10`」，`concept_shot: true` 可豁免；俯拍是否合适由评审判。
 
 ## 2. 三条不可协商的原则
 
@@ -55,7 +69,8 @@
 | `CHAIN-UNKNOWN` | E | 动链编号在 motion-catalog 里 | 不得发明编号 |
 | `CHAIN-ARCHIVE-ID` | E | `Dxxx-Ayy` 不作为动作编号 | 0 章规则 10 |
 | `CHAIN-NOT-ORIGINAL` | E | 动链必须是库的原编号，不能是别名 | 编号规则 |
-| `CHAIN-REPEAT` | E | 同一动链全片只用一次（`floor_layer` 声明的底层重复层除外） | 反重复 |
+| `CHAIN-REPEAT` | E | 同一动链全片只用一次（`floor_layer` 底层重复层除外）；主题再现必须写 `reprise_of` + `variation` + `reprise_reason` | 反重复 / 主题再现 |
+| `REPRISE-REF` / `REPRISE-CHAIN` / `REPRISE-VARIATION` / `REPRISE-REASON` / `REPRISE-CAP` | E | reprise 必须指向已登记动作、同一条链、至少两个变化维度、写明理由；同一主题最多再现 2 次 | 主题再现纪律 |
 | `FLOOR-UNDECLARED` | E | `role: floor` 必须先在 `floor_layer` 声明 | 反重复 |
 | `SOURCE-READ` | E | `read_status` 为 `full_entry`——读过原文条目 | 三层阅读纪律 |
 | `SOURCE-LINE` | E | `heading_line` 等于该动链标题在库中的行号 | 同上 |
@@ -87,8 +102,10 @@
 | `WINDOW-OVERLOAD` | E | 时长 ≥ 标题拍数 × 60 / BPM：8 拍的链在 96 BPM 下至少 5.00s | 0 章规则 9：时间决定动作容量 |
 | `WINDOW-STRETCHED` | W | 时长明显超过标题拍数——小心原地重复或拖延 | 0 章规则 9 |
 | `MOTION-RANGE` / `MOTION-OVERLAP` | E | 动作落在段内，互不重叠 | — |
-| `DENSITY` | W | 每 8 拍动链数落在实测基准内（慢板古风 1–2、宅舞 2–3、快板古风 4–6 动） | 0 章规则 3 |
-| `ROTATION-BUDGET` | W | 标题含旋转的动链 > 2 条时提醒人工确认 | 0 章规则 4：整支舞旋转 ≤2 次 |
+| `DENSITY` | — | 已删除。密度不是合规门禁；G5 只查时间轴覆盖，密度是否合理由 G6 按当前作品判断 | — |
+| `ROTATION-BUDGET` | — | 已删除。标题含旋转的动链条数不等于圈数，不能作为预算 | — |
+| `ROTATION-FORM` / `ROTATION-AXIS` | E/W | `rotation.full_turns` / `partial_turns` 为非负整数；必须写支撑轴 | 旋转按实际圈数计 |
+| `ROTATION-LOAD` | INFO | 任意 30 秒窗口内旋转超过 4 圈时只提示负荷，不判失败；是否合适交 G6 | 旋转技术风险提示 |
 
 ### 5.4 状态衔接与静止
 
@@ -96,7 +113,7 @@
 
 | 编号 | 级别 | 查什么 | 依据 |
 |---|---|---|---|
-| `STATE-BREAK` | E | 相邻动作 / 静止段之间状态逐字一致；跨段 `entry: continue` 时同样成立 | 0 章规则 2、拼舞模板第 3 步 |
+| `STATE-BREAK` | E | 相邻动作 / 静止段状态一致：优先比较 `state.in_id/out_id`，无 id 时才逐字比较；非舞蹈段与换场转场跳过 | 0 章规则 2、拼舞模板第 3 步 |
 | `HOLD-RANGE` / `HOLD-POSE` | E | 静止段落在段内并写明姿势 | 0 章规则 4：静止必须明写 |
 | `HOLD-OVERLAP` | E | 静止段不与动作或其他静止段重叠（动作内部的定格写在该动作的十要素里） | — |
 | `GAP-UNCOVERED` | W | 段内既无动作也无静止声明的时间 | 0 章规则 4 |
@@ -161,6 +178,7 @@
 | `MONOTONY-CAMERA` | W | 连续 ≥3 镜同视角、同运镜、同景别 |
 | `MONOTONY-STATIC` | W | 连续 ≥4 镜固定同机位同景别（E10 型原位换装跳切除外） |
 | `MONOTONY-DYNAMICS` | W | 连续 ≥4 个动作高度层与力度完全相同 |
+| `FOCUS-FLAT` | W | 全片有 Hero/记忆点，但 0 个镜头写焦点变化：至少应在最强记忆点给一次前后景或焦点引导 |
 | `SHOT-DENSE` | W | 平均镜长 < 1.2s：丰富度不等于无休止地增加镜头 |
 
 ### 5.9 评分复核
@@ -196,7 +214,8 @@
 | 编号 | 查什么 |
 |---|---|
 | `COMP-SCHEMA` / `COMP-STATUS` / `WORK-SCOPE` | `schema` 标识；`status` 为 draft / review / final；`scope` 为 full / excerpt |
-| `SEG-ID` / `SEG-ID-DUP` / `SEG-EMPTY` | 段编号为 `SEGnn` 且唯一；段内至少有一个动作 |
+| `SEG-ID` / `SEG-ID-DUP` / `SEG-EMPTY` | 段编号为 `SEGnn` 且唯一；`kind=dance` 段至少一个动作，非舞蹈段允许 `motions=[]` |
+| `SEG-KIND` / `SEG-KIND-FIELD` | `kind` 为 dance / insert / establishing；非舞蹈段必须写 `visual_subject` / `visual_event` / `shot_purpose` |
 | `SEG-ENTRY` / `SEG-RESET-REASON` | `entry` 为 continue / reset；reset 必须写理由 |
 | `MOTION-ID` / `MOTION-ID-DUP` / `MOTION-ROLE` | 动作编号为 `Mnn` 且全片唯一；`role` 为 main / link / floor / hero |
 | `FLOOR-REASON` | 声明底层重复层必须写 `reason` |
@@ -218,7 +237,7 @@
 - 音乐契合的**实际听感**（机器只查拍点是否实测、切点是否在推算拍位上）；
 - Hero 的音乐峰值与视觉目的是否**成立**，而不只是有没有写。
 
-WARN 不是「可以忽略」：评审必须在评分文件的证据或返修建议里对每条 WARN 作出回应。
+INFO 不是「可以忽略」，也不是缺陷：它是脚本看见的事实，评审需要在证据或返修建议里决定它是否影响作品。
 
 ## 7. 用法
 
@@ -229,9 +248,9 @@ python dance-quality-system/check_composition.py catalogs
 # 2. 查编号与库内行号
 python dance-quality-system/check_composition.py find 平转 --catalog motion
 
-# 3. 合规门禁 + 丰富度指标
-python dance-quality-system/check_composition.py check task/dance/composition.json \
-    --storyboard task/dance/storyboard.json --score task/dance/score.json
+# 3. 合同门禁 + 评分自洽 + 写出机器生成的门禁状态
+python dance-quality-system/check_composition.py check task/dance-composition.json \
+    --storyboard task/storyboard.json --score task/dance-score.json --gate-status task/gate_status.json
 ```
 
-退出码：`0` 无 ERROR（允许 WARN）；`1` 有 ERROR；`2` 用法错误或输入读不了。加 `--json` 得到机器可读结果。
+退出码：`0` 合同 PASS；`1` 合同 BLOCKED；`2` 用法错误或输入读不了；`3` NOT_RUN（例如缺 `jsonschema`）。加 `--json` 得到机器可读结果。**状态文件由工具生成，不得手写。**

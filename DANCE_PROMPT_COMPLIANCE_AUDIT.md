@@ -1,50 +1,63 @@
-# DANCE_PROMPT_COMPLIANCE_AUDIT —— 舞蹈提示词定稿前强制审核（Rev0.2）
+# DANCE_PROMPT_COMPLIANCE_AUDIT —— 舞蹈提示词定稿前审核（v2）
 
-> 来源：2026-12-02 琥珀矿洞 MV 审核教训 + 用户 Rev.1.14 动作库原始规则（`h3-prompt-journal/case-studies/2026-10-dance-motion-chain-library/dance-motion-chain-h3.md`）。
-> **定位**：这是「知识库 → 具体编舞 → 可验证结果」中间缺失的设计层。动作库提供可靠动作，导演设计层负责选择与组合，本审核层负责检查，最后才由提示词组装器输出 H3 正式提示词。
-> **强制**：dance 模式（含 drama+music_sync）的 H3 提示词在标为「最终版」/写入 `scenes[].prompt` 前，必须逐项通过本审核；任何一项不通过 → 重写对应时间窗，不得交付。
+> 定位：G8 的审核层，检查「storyboard → H3 提示词」这一步有没有把设计原样带进正文。**脚本只核对可枚举的事实，是否好看、是否忠实由独立评审判断。**
+> 强制：dance 模式（含 drama+music_sync）的提示词在标为「最终版」或写入 `scenes[].prompt` 前，必须通过下面的合同 5 项；评审 5 项由评审会话给出结论，不由脚本代签。
 
-## 知识前提（审核者必须先有这些资料）
+## 知识前提
 
-| 资料 | 用途 | 缺失时怎么办 |
+| 资料 | 用途 | 缺失时 |
 |---|---|---|
-| Rev.1.14 动作库 `references/source-library/dance-motion-chain-h3-Rev1.14.md`（已导入） | A 章宅舞链、十要素、时间窗容量表、使用规则 8/9/10 | 检索真实条目并写 `source_id`（如 `Rev1.14-A3`）；条目本身缺失时如实告知用户该条不可检索，禁止假称完整引用 |
-| 摄影机知识库（E 章运镜纪律 / I 章机位物理化） | 低机位、释放拍起脚、峰值同步、1:1 时间码 | 同上：只用物理机位描述，不编造"已按摄影机库设计" |
-| 历史成品 MD（Index MV Rev8.7 SEG06 / Basketball Girl Cheer 等） | 动作密度、动力传递、SHOT LIST 格式范本 | 参考其写法，不照抄内容 |
+| `references/source-library/dance-motion-chain-h3-Rev1.14.md` | 主链原文、入态、分解、H3 写法 | 只写能检索到的条目编号，禁止假称完整引用 |
+| 摄影机知识库（E 章运镜 / I 章机位物理化） | 机位高度、光轴、距离、释放拍起脚 | 同上，不编造“已按摄影机库设计” |
+| `task/storyboard.json` | 提示词的唯一上游：19 镜、`motion_refs`、`visible_action_focus`、机位 | 缺 storyboard 不得写提示词 |
+| `task/dance-composition.json` | 动作身体机制与音乐对位 | 与 storyboard 冲突时先修上游，不在提示词里和稀泥 |
 
-**知识优先级（2026-12-04 更正）**：本地原文 `references/source-library/dance-motion-chain-h3-Rev1.14.md`（已随包交付）为**权威来源**，必须先检索本地文件；`h3-prompt-journal` 外部仓库仅用于版本核对与补充案例，**不是默认读取源**。只有本地条目确实缺失时才按上表降级处理并如实告知用户。
+**知识优先级**：本地 Rev.1.14 原文是权威来源，外部 `h3-prompt-journal` 只用于版本核对。
 
-## 定稿前 10 项审核（逐项打勾，缺一不可）
+## A. 合同 5 项（脚本核对，可定位、可反证）
 
-| # | 检查项 | 通过标准 | 不通过的典型症状 |
+| # | 检查项 | 通过标准 | 越过合同的表现 |
 |---|---|---|---|
-| 1 | **真的选了动作库链** | 每条主动作可追溯到 Rev.1.14 的具体链（如 A1/A3/A6；D016 是整片档案编号、D016-A3 是报告内部索引，均不得作为动作链），并在中文设计稿中写明编号；正文展开为可执行英文，编号不进 H3 | 只有 "side-step / shoulder shimmy / heel-toe" 这类泛化动作名 |
-| 2 | **三层结构齐全** | 持续层（A1 膝弹等全段底层）+ 动链层（逐窗主链）+ 微表情层（反拍头/眼/手指）都在提示词中显式存在 | 只有动作罗列，没有持续律动；微表情没绑反拍 |
-| 3 | **每条主链有十要素** | 入态 / 受力来源（支撑脚） / 进入路径 / 逐拍动力传递（脚→骨盆→胸腔→肩→肘→腕） / 唯一技术峰值 / 惯性延续 / 回收顺序 / 身体服装物理 / 镜头几何 / 音乐触发 | "arms trace small arcs, shoulders rebound" 无动力来源与完成点 |
-| 4 | **时间窗容量匹配** | 0.3–0.6s 一个短促重拍；0.6–1.2s 一条短链；1.2–2.5s 一条复合舞句；更长才放 Hero/多链。每窗一个完整动作结果 | 2.6s 塞「交叉手臂/侧弓步/两次肩击/180°旋转/手腕绕环」 |
-| 5 | **动作与运镜共享绝对时间码 1:1** | 同一时间戳同时是身体峰值与相机构图峰值；相机在释放拍起脚、收势时减速；无独立运镜段落 | "camera performs a lateral slide" 与动作时间无关 |
-| 6 | **无静止/重复/空洞填充** | 无原地反复摇晃、无重复踏步或同一手势；必要的静止明写在具体拍点且说明理由；旋转预算 ≤2 次 | 两段都用同一组 toe-tap + side-step |
-| 7 | **开场钩子 + 结尾转场钩子** | 每段不以"站好直接跳"开场（用局部特写/空镜/上段动作钩子接入）；结尾有明确动作/视线/身体方向钩子接下一段 | "first frame begins from front-facing standing pose and moves directly into the dance" |
-| 8 | **图片参考职责在所有独立段成立** | 多图时主参考/比例参考分工明确且禁止越权；只有人物照的段**不靠文字从零重建环境**，沿用参考图已有世界；不得反复描述壁灯/木桌/晶簇来"保证"背景 | 单图段重新声明完整矿洞布局，文字覆盖参考图导致背景变黑/重绘 |
-| 9 | **音乐/帧数/时长诚实** | 拍点按实测 BPM 网格计算（注明首拍相位）；歌词时间窗对齐真实 onset；音频时长、H3 原生帧数（17k+5）、实际视频时长三者差异如实标注，不声称精确相等、不裁剪音频凑帧 | 写 "exact 14.719-second" 却注入 362 帧@24fps（=15.083s） |
-| 10 | **按工作流官方字段组织** | 提示词模式（T2VA/I2VA/Ref2VA）与当前 API 工作流一致；参考图槽位数与 autogrow 一致；音频注入路径与工作流 `LoadAudio` 一致；不靠参考图数量猜模式 | 只有自然语言正文，未核对工作流模式 |
+| 1 | **一镜对得上 storyboard** | 每条提示词声明它对应的 `shot.id`，`motion_refs` 全部可解析到 composition 里存在的 motion，时间码与 shot 的 `[start,end]` 一致 | 提示词写了一个 storyboard 里没有的镜头 |
+| 2 | **机位不另起一套** | 景别、机位高度/距离、`movement`、焦点变化与 `storyboard.camera` 一致；固定机位就写全程不动 | storyboard 是 `movement: None`，提示词却写 `extremely slow push-in` |
+| 3 | **参考图与工作流字段一致** | 模式（T2VA/I2VA/FL2VA/Ref2VA）、参考图槽位数、`LoadImage`/`LoadAudio` 节点与 `reference-map.json` 和工作流实际字段一致 | 用参考图数量猜模式，槽位对不上 |
+| 4 | **时间与音乐诚实** | 拍点按实测 BPM 网格（注明首拍相位）；时长、H3 原生帧数（17k+5）、实际视频时长三者差异如实标注；不裁音频凑帧 | 写 “exact 14.719-second” 却注入 362 帧@24fps（=15.083s） |
+| 5 | **编号与切片干净** | `C1`、`seg07`、`SHOT-*` 等工程编号不进 H3 正文；`<Audio N>` 与 `audio/segments/cuts_manifest.json` 的段序一致 | 正文出现“参考 C10 的动作” |
+
+## B. 评审 5 项（独立评审判断，必须带证据与定位）
+
+| # | 评什么 | 要回答的问题 | 常见误判 |
+|---|---|---|---|
+| 1 | **焦点落在身体上** | 每镜 `visible_action_focus` 描述的那件事，在提示词里真的能被看见吗？还是写成了运镜或情绪词 | “镜头缓缓推进，情绪渐起”被当成动作焦点 |
+| 2 | **动作与运镜同拍** | 身体峰值与相机构图峰值是否落在同一时间戳，还是各写各的 | 相机段落与动作段落互不相干却都写了“同步” |
+| 3 | **提示词忠实导演意图** | 提示词是执行指令，还是形容词堆叠？删掉形容词后动作还成立吗 | 用 “graceful / ethereal / cinematic” 代替身体描述 |
+| 4 | **静止与重复有理由** | 每处静止、重复、空镜是否说得清为什么停、为什么重复 | 用“密度不够”要求加动作，或反过来用“丰富”扣分 |
+| 5 | **段间钩子成立** | 上一段结尾的身体/视线/方向，是否真的能接上下一段起幅 | 每段都从“正面站好直接跳”开场 |
+
+**评审禁令**：不得用字数、动作条数、形容词数量、景别变化次数判断好坏；不得因为固定机位、慢节奏、长时间静止就判低分——要判的是它是否服务这支舞。
 
 ## 审核产物
 
-审核通过后，在提示词 md 末尾附「定稿前合规自检」勾选清单（10 项对应上表），并把结论写进 `task/prompt_audit.json`：
+`task/prompt_audit.json`，合同与评审分开记：
 
 ```json
-{"segment": "SEG01", "passed": true, "checks": {"action_library": true, "three_layers": true, "...": true}, "chains_used": ["A1", "A13", "A3", "A4", "A6"], "downgrade": null, "audited_at": "..."}
+{
+  "segment": "SEG01",
+  "contract": {"state": "PASS", "checks": {"storyboard_link": true, "camera_match": true, "reference_slots": true, "time_honesty": true, "ids_clean": true}, "errors": []},
+  "review": {"state": "REVIEW_APPROVED", "findings": [], "reviewer_type": "independent_agent", "review_session": {"reviewer_session": "..."}},
+  "chains_used": ["C10"],
+  "audited_at": "..."
+}
 ```
 
-任一项不通过：`passed=false`，写明失败项与重写动作，**禁止把该提示词标为最终版**。
+合同任一项 false → `state=BLOCKED`，该提示词不得标为最终版；合同 PASS 但评审 `REVIEW_REPAIR` → 可以继续改，不得交付；评审 `UNSCORED` → 视为未评审，不是通过。
 
 ## 与 Skill 创作链的接入点
 
-- `skills/dance-director/SKILL.md`：产出逐段提示词后，必须调用本审核；未过审核的提示词不得写入 `scenes[].prompt`。
-- `skills/h3-multimodal-prompt/SKILL.md`：组装 H3 正文时按审核结果选择动作链和运镜时间码，不得自行降级为泛化动作。
-- `SKILL.md` 根：本文件列入共享骨架强制环节。
+- `skills/dance-director/SKILL.md`：产出逐段提示词后必须调用本审核；未过合同 5 项不得写入 `scenes[].prompt`。
+- `skills/h3-multimodal-prompt/SKILL.md`：按 storyboard 的机位与时间码组装正文，不得自行降级为泛化动作。
+- 根 `SKILL.md`：本文件列入共享骨架强制环节。
 
 ## 降级诚实规则
 
-若环境缺动作库/摄影机库/成品范例，不得假装审核通过：在 `task/prompt_audit.json` 写 `downgrade: "action_library_unavailable"`，并在提示词里只写通用但结构完整的舞句（持续层+动链层+微表情层仍须在），同时告知用户「未做动作库级编舞」。这比假称"从 Rev.1.14 挑选"诚实得多。
+环境缺动作库/摄影机库/成品范例时，不得假装审核通过：在 `task/prompt_audit.json` 写 `downgrade: "action_library_unavailable"`，提示词只写通用但结构完整的舞句（身体机制仍须写清），同时告知用户「未做动作库级编舞」。这比假称“从 Rev.1.14 挑选”诚实。

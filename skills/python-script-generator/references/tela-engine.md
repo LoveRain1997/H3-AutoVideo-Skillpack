@@ -37,7 +37,7 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 三份示例：`examples/build-config.tela-{dance,drama,motion-transfer}.example.json`，与对应的 ComfyUI 示例同素材同段规则。Tela 特有的写法只有下面几条。
 
-**顶层**：`"engine": "tela"`、`"server": "http://127.0.0.1:8765"`（Tela 的缺省端口）、`image_workflow` 留空（Tela 路线不走资产生图）。
+**顶层**：`"engine": "tela"`、`"tela_server": "http://127.0.0.1:8791"`（Tela 的缺省端口；旧写法 `"server"` 仍被当作迁移期 fallback 接受）、`image_workflow` 留空（Tela 路线不走资产生图）。不要写 ComfyUI 的 `base_url` / 8188 —— 两条引擎的地址字段是分开的。
 
 **workflows[]**：`source` 用 `skillpack://` 直接引用包内模板，配置里因此不带任何机器路径：
 
@@ -73,7 +73,21 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 **`capabilities`**：照模板的能力如实写——参考图槽数等于模板里 `ref_image_N` 的个数，`fps` 固定 24，段长上限一般取 15 秒（362 帧）。
 
-**`execution_policy`**：`tela_transport`（`server` 缺省 / `cli`）、`tela_bin`、`tela_models`、`tela_workdir`，后三个按 `python tools/tela_env.py check` 的输出填，留空则读环境变量 `TELA_BIN` / `TELA_MODELS` 与 `PATH`。只给启动器读的还有 `tela_autostart`、`tela_serve_args`（见 §7）。`interactive_fallback` 固定为 `false`：Tela 路线连不上服务就直接报错，不做交互询问。
+**`execution_policy`**：`tela_transport`（`server` 缺省 / `cli`）、`tela_bin`、`tela_models`、`tela_workdir`、`tela_base_url`、`tela_vram_budget`，按 `python tools/tela_env.py check` 的输出填（`check` 会按 `vram_total_mb` 给推荐预算：8/12/16/24/32GB → 6/8/12/16/auto），留空则读环境变量 `TELA_BIN` / `TELA_MODELS` / `TELA_VRAM_BUDGET` 与 `PATH`。启动器把 `tela_vram_budget` 以 `TELA_VRAM_BUDGET` 传给 serve，低显存档靠它做 streaming。只给启动器读的还有 `tela_autostart`、`tela_serve_args`（见 §7）。`interactive_fallback` 固定为 `false`：Tela 路线连不上服务就直接报错，不做交互询问。
+
+**checkpoint 与 quant 由构建器落盘**：`build.py` 从所有 Tela 工作流节点提取 `tela_checkpoint` 与 `tela_quant` 写进 `project.json`；同一工程里出现多份不同 checkpoint 或不同 DiT 量化直接构建失败。启动器据此显式起服，因此配置里**不需要**再手写 `--checkpoint`。
+
+**双引擎产物**：`engine=comfyui` 的工程若在构建时探测到 Tela，会额外写出 `project.tela.json` + `tela/workflow_tela_{ref2va,image}.api.json`，并在主 `project.json` 里只留 `tela_enabled` / `tela_project` / `tela_checkpoint` / `tela_quant` 四个指针；`execution-policy.json` 同时补 `tela_base_url`、`tela_transport`、`tela_bin`、`tela_models`、`tela_project`。探测受 `H3AV_DISABLE_TELA_PROBE=1` 抑制，没装 Tela 时不吭声、不影响 ComfyUI 构建。
+
+**把既有工程迁到 Tela（不重建）**：`python tools/make_tela_view.py <任务目录>`。它只做结构搬运——读 `project.json` 的映射与段结构，生成 `project.tela.json` 与模板副本，**不读、不写、不打印任何提示词**，也不碰 `全部提示词合并.md`。权重不给 `--checkpoint/--quant` 时调 `resolve-ref2va` 自动选；已存在的视图要重建得加 `--force`。
+
+迁移要处理两类老结构：旧工程的 `video_map` 往往只有 `prompt / seed / seconds / video_output`（参考图靠 LoadImage 遍历序灌槽），Tela 的槽位是模板固定的，所以工具按模板补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有 `source_video` 时，`video_input` 映射到 `chain_last_frame`（续接取上一段末帧），不是 `ref_video_0`（外部引导视频）。
+
+**引擎策略 `engine_policy`**：`build.py` 每次构建都写进 `project.json`，五个键——`preference`（`tela` / `comfyui`）、`fallback`（`comfyui` / `none`）、`allow_automatic_fallback`、`allow_hybrid_pipeline`、`preserve_legacy_engine`。规则：显式声明过 `engine` 的工程 preference 跟随声明（旧工程不动）；新建工程且本机探测到 Tela 时 preference=tela；没装 Tela 时 preference=comfyui。启动器解析顺序为 `--engine` > `engine` > `engine_policy.preference` > 缺省 comfyui；`allow_automatic_fallback=true` 只覆盖**Tela 二进制缺失**这一种情况并打印回退原因，**权重缺失一律报错**，不允许少一个 safetensors 就静默换引擎出片。
+
+**`video-job-spec.json`（引擎中立任务规格）**：与 `project.json` 同批产出，描述"要什么"而不是"哪个节点"——输出规格、`requires`（`ref_image` / `ref_video` / `chain_last_frame` / `audio`）、每段 id/秒数/参考图/种子/产出路径、以及两个引擎各自的 config 与 workflow 指针。**不含提示词正文**，只有 `prompt_chars`，规格文件可以外发而不泄内容。
+
+**迁移分级 `tools/tela_migrate.py`**：读一份工作流（API 或 UI 格式都行）判 M0–M4——M1 单 H3 节点直接迁、M2 多 H3 节点拆段、M3 H3+插帧/控姿/超分走 Hybrid、M4 核心非 H3 留 ComfyUI。判定只看 `class_type` 与权重文件名：说明文字里提到 MOSS 不算混用，`VAELoader`/`CLIPLoader` 借别家包不算混用，`CheckpointLoaderSimple` 里的 `MOSS_8G.safetensors` 才算。`--project <目录>` 直接读工程的 `video_workflow`。
 
 ## 4. 输入族与提示词里的编号
 
@@ -81,8 +95,8 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 
 1. **`<Picture 1..k>`**：本段的参考图（`ref_files` / `ref_assets`），按 `ref_image_0`、`ref_image_1`… 的槽序。
 2. **`<Picture k+1>`**（仅续接段）：上一段视频的**末帧**。Runner 用 ffmpeg 取最后一帧，按官方"首帧当参考图、带画布尺寸送入"的 I2V 配方追加 `:宽x高` 后缀，排在角色参考图之后。
-3. **`<Video 1>`**（仅动作引导段）：引导视频（`video_ref` / `source_video` → `ref_video_0`）。每个请求最多一个。
-4. **`<Audio 1>`**（仅有外部音频的段）：`audio_file` → `ref_audio_0`。
+3. **`<Video 1..K>`**（仅动作引导段）：引导视频（`video_ref` / `source_video` / `video_refs` → `ref_video_0..K`）。**0.4.36 起单请求就能带多条 guide**（`<Video 1..K>`，模板 `ref_video_0..3` 共 4 槽；0.5.4 实测 2 条、3 条都直接出片）；Runner 先查 `/health` 的版本：≥0.4.36 且条数不超过槽数就**逐条归一后分槽直送**，提示词里的 `<Video K>` 编号保持原样；**0.4.31 及以下只能一条**（报 `request accepts at most one guide video`），Runner 改用 ffmpeg 按顺序拼成 `guides/<段号>_guide.mp4`（统一画布、24fps；音轨全部带轨就拼、全部无轨只拼画面、一有一无直接报错）并把 `<Video 2..N>` 归一到 `<Video 1>`。条数超过槽数时直接报错，不靠拼接掩盖。
+4. **`<Audio 1>`**（可选）：独立音频（`audio_file` → `ref_audio_0`）。**多 guide + `audio=forced` 必须给独立音频**（0.5.4 实测报 `forced audio with multiple guide videos requires an explicit standalone audio file`）；单 guide + `forced` 则用引导视频自带音轨。
 
 每次提交前 `run.log` 会写一行 `Tela 输入：<Picture 1>=a.png，<Picture 2>=b.png，<Picture 3>=S01.mp4 末帧，<Audio 1>=s02.mp3`。**提示词里的图槽编号与它对不上是最常见的错误**，提交前以这一行为准核对。
 
@@ -127,20 +141,25 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - `server`：Runner 调 `tela serve` 的 HTTP 接口——`POST /v1/videos` 拿到任务号，每 `poll_s`（缺省 2 秒）`GET /v1/videos/{id}` 看状态与进度，`completed` 后 `GET …/content` 下载，随即 `DELETE /v1/videos/{id}` 清掉服务端临时文件。静态图走同步接口 `/v1/images/edits`（有参考图）或 `/v1/images/generations`。
 - `cli`：每段起一个 `tela render` 子进程，stderr 逐行转进 `run.log`（前缀 `tela| `）；超时或被清理时连进程树一起收掉（Tela 自己还会再拉 ffmpeg）。
 
-**服务地址**（`server` 通道）：`--base-url` > `TELA_BASE_URL` > `project.json.server` > `execution-policy.json.base_url` > `http://127.0.0.1:8765`。**可执行文件**：`tela_bin` > `TELA_BIN` > `PATH`。`project.json` 的 `timeout_s` / `poll_s` 对两条通道都生效（缺省 3600 秒 / 2 秒）。
+**服务地址**（`server` 通道）：Tela 用独立字段，不和 ComfyUI 的 `base_url`（通常 8188）混用。优先级（低→高）：缺省 `http://127.0.0.1:8791` < 仅原生旧 Tela 工程的 `execution-policy.json.base_url` / `project.json.server` < `execution-policy.json.tela_base_url` < `project.json.tela_server` < `TELA_BASE_URL` < `--base-url`。**ComfyUI 工程切到 Tela 时忽略它的 `base_url` / `server`**（否则会和正在跑的 ComfyUI 抢 8188）。**端口冲突自愈**：启动器起服前查端口，被占用或落在 Windows 保留段（`netsh … show excludedportrange`，bind 报 WSA 10013）时向上一路找空闲端口，写回来源配置（工程级写 `project*.json.tela_server`，否则写 `execution-policy.json.tela_base_url`），同一地址同时给 `tela serve --listen` 与 Runner；来源是 `TELA_BASE_URL` / `--base-url` 则只本次生效。`tela_autostart: false` 时只提示、不代拉。**可执行文件**：`tela_bin` > `TELA_BIN` > `PATH`。`project.json` 的 `timeout_s` / `poll_s` 对两条通道都生效（缺省 3600 秒 / 2 秒）。
 
 **工作目录**（Tela 是窄字符入口，送给它的路径必须是纯 ASCII）：`tela_workdir` > 任务目录下的 `.tela-work/` > 系统临时目录下的 `h3-tela-work/`；路径含非 ASCII 字符时先试 Windows 8.3 短路径，仍不行就报错要求设置 `tela_workdir`。ASCII 路径的输入原样交给 Tela，非 ASCII 的复制进 `.tela-work/in/`。目录里的 `in/`、`chain/`、`prompts/`、`out/` 都是缓存，随时可以删。
 
 **启动器**（`templates/start_gen.ps1` 的 Tela 分支，`一键启动.bat` 不变）：
 
 1. 引擎在启动时定一次：`--engine`（命令行）> `--config` 指定的工程文件 / `project.json` 的 `engine` > 交互问一次（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认；`--silent` / `--no-interactive` 不问）。选定的引擎以 `--engine <engine>` 交给 Runner，启动器是引擎的唯一决定方。
-2. `tela_transport=cli` → 直接跑 Runner，不起服务。
-3. `server` 通道：按上面的地址顺序取地址，**拉起自己的** `tela serve --listen <host:port> [--models <tela_models>] [<tela_serve_args>]`，日志落任务目录的 `tela-server.log`，打印 `tela serve 进程 pid=…` → 轮询 `/health` → `服务就绪（约 Ns）` → 跑 Runner（`--base-url <地址>` 加上透传的参数）→ `Runner 退出码=N` → 收掉自己拉起的服务。
-   与 ComfyUI 分支同一纪律：**不做在线复用**，服务生命周期绑定启动窗口；`tela_autostart: false` 表示只连接、不代为拉起。服务起不来（最常见是端口已被另一个 `tela serve` 占用）会尽快报 `SERVER FAILED` 并指向 `tela-server.log`。
+2. **双引擎视图**：`project.json` 有 `tela_project`（构建时探测到 Tela 会自动写 `project.tela.json`）时，Tela 分支改用它，并以 `--config <该文件>` 交给 Runner；ComfyUI 工程不会被当成 Tela 工程跑。
+3. **checkpoint 解析**（绝不回退发行包 `presets/default.txt`）：`tela_serve_args` 显式 `--checkpoint` > `tela_checkpoint` > `python tools/tela_env.py resolve-ref2va --json` 自动解析 > 停止。显式值与工程记录冲突直接报错；没有合格候选就退出并列出拒绝原因。`tela_autostart=false` 时不强制本地解析。
+4. **启动前预检**：调 `tools/tela_env.py check`（模型 / GPU / 目录 / 量化，只读），不通过就停；随后查端口，被占用就报占用 PID 并退出，不创建 `tela serve`。
+5. `tela_transport=cli` → 直接跑 Runner，不起服务（仍做一次 check）。
+6. `server` 通道：**拉起自己的** `tela serve --listen <host:port> --checkpoint <解析结果> --quant <配套量化> [--models <tela_models>] [<tela_serve_args>]`，日志落任务目录的 `tela-server.log`，打印 `tela serve 进程 pid=…` → 轮询 `/health` → `服务就绪（约 Ns）` → 跑 Runner（`--base-url <地址>` 加上透传的参数）→ `Runner 退出码=N` → 收掉自己拉起的服务。
+   与 ComfyUI 分支同一纪律：**不做在线复用**，服务生命周期绑定启动窗口；`tela_autostart: false` 表示只连接、不代为拉起。服务起不来时，控制台打印日志里的首个 `tela:` / `error` 行，并按类型（checkpoint 缺失 / 端口绑定 / 量化不匹配）给对策，不再只提示“查端口”。
 
 ## 8. 失败、续跑与停止
 
 **启动时先核对权重**（不静默换模型）：`server` 通道查 `GET /v1/models` 里有没有模板点名的 checkpoint（LoRA 无法经 HTTP 核对，只提示）；`cli` 通道读 `tela doctor --json`，核对 CUDA、显卡架构（NVFP4 要 `sm_120` / `sm_121`）、模型目录、checkpoint 与 LoRA 文件、ffmpeg / ffprobe。缺什么列什么，并指向 `TELA_SETUP_GUIDE.md`。
+
+两条通道都额外做两件事：**checkpoint 与 quant 必须成对**（INT8 权重配 NVFP4 量化这类错配在提交前拦下）；**文件按子目录精确核对**——`diffusion_models/`、`loras/`、`text_encoders/`、`vae/` 分开查，放错目录不算已安装；`doctor` 给出多个 `models.roots` 时按全部生效根查找。
 
 **失败语义**（诚实失败，不重复烧显卡）：
 
@@ -175,38 +194,84 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 预检**不覆盖**的：权重是否已安装、显卡架构是否匹配（这两项在 Runner 启动时核对，见 §8）；LoRA 是否在 Tela 支持的格式内、显存是否够——只有真跑一段才知道。
 
+## 9.5 参考工作流库（参数吸收）
+
+别的工程里已经调通的工作流是最可靠的参数来源。本包把一份 UI 格式工作流目录只读提取成
+`references/reference-workflows.md`（人读）与 `references/reference-workflows.json`（机读），
+生成器是 `tools/absorb_reference_workflows.py`：
+
+```
+python tools/absorb_reference_workflows.py --root <工作流目录> \
+    --out skills/python-script-generator/references/reference-workflows.json \
+    --md  skills/python-script-generator/references/reference-workflows.md
+```
+
+每条记录含：族（h3 / mixed / moss / krea / upscale）、底模、CLIP、VAE、LoRA 与强度、
+采样器 / 步数 / SigmaShift、画幅与帧数、参考槽数量（图 / 视频 / 音）、视频加载参数、
+非基础节点（插帧、超分、控姿…）与迁移建议（`direct` / `hybrid` / `cf_only`）。
+
+**关键吸收点：动作迁移的“加载器参数”在 Tela 侧没有对应字段，只能由 Runner 预归一。**
+`VHS_LoadVideo` 的每个参数都能在 Runner 里找到等价的预处理：
+
+| VHS_LoadVideo | Tela 侧等价（`prepare_guide`） |
+|---|---|
+| `force_rate=24` | `fps=24` 重采样 |
+| `custom_width` / `custom_height` | `width` / `height`（取本段输出画布，scale+pad 不拉伸） |
+| `frame_load_cap`（帧数 = 秒数×24） | `frames=本段帧数`（17k+5 网格），多段在**拼完之后**统一裁，不是逐段裁 |
+| `skip_first_frames` | 段级 `source_start`（秒）→ `ffmpeg -ss` |
+| `select_every_nth` | 段级 `frame_step` → `select=not(mod(n,N))` |
+| 视频自带音轨 → `ref_video_audios` | 拼接时保留音轨（全有或全无），模板 `audio=forced` 吃它 |
+| `ref_videos.ref_video_0..2` 多槽 | 段级 `video_refs` 多段 → 归一拼成一条 guide（Tela 单请求只收一条） |
+
+注意参考库里 H3 一族普遍是 **8 步 + `pika_h3_flex_turbo_8step_hd_ref2va`**，Tela 实测走 6 步
+（`steps=6 shift=12/3`）且是 nvfp4 权重；步数与权重族不同，动作跟随效果不能直接按参考库的数字推断。
+
 ## 10. 与 ComfyUI 路线的差异
 
 | | ComfyUI 路线 | Tela 路线 |
 |---|---|---|
 | 工作流 | 用户自带的 API 工作流，AI 分析后写映射 | 包内单节点模板，`skillpack://` 引用，`set_inputs` 改参数 |
 | P2 工作流分析、`task/api-analysis.md` | 必做 | 不做（没有工作流可分析） |
-| 端口 | 8188 | 8765 |
+| 端口 | 8188 | 8791（被占/落保留段自动换端口并写回来源；端口上已有可用 serve 则复用，不起第二个） |
 | 环境探针 | `tools/setup_comfyui.py plan` | `tools/tela_env.py check`（只读） |
 | 任务内模型路径 | 需要 `extra_model_paths.yaml` | 不需要（`tela_models` / `TELA_MODELS`） |
-| 服务日志 | `cf-server.log` | `tela-server.log` |
+| 服务日志 | `cf-server.log` | `tela-server.log`（8791）/ `tela-server-<port>.log`（换端口后，避免与旧实例抢文件锁） |
 | 外部音频 | 复制进 ComfyUI 的 input 目录（`comfy_input_dir`） | 路径直接交给 Tela（非 ASCII 时暂存） |
-| 续接 | AddGuide 引导链（工作流里自带） | 上一段末帧作为最后一张参考图 |
-| 动作引导 | `ref_videos` 槽；`source_start` / `source_range` 生效 | `ref_video_0`；必须 24 fps；没有起点偏移，需提前剪好 |
+| 续接 | AddGuide 引导链（工作流里自带） | 上一段末帧作为最后一张参考图（`chain_last_frame`） |
+| 动作引导 | `ref_videos.ref_video_0..2`（IMAGE 帧序列，最多 3 条，24 fps / 2–15 s，靠 `VHS_LoadVideo` 喂） | `ref_video_0`；必须 24 fps；没有起点偏移，需提前剪好；**一次请求只收一个 guide**，多段 `video_refs` 先拼成一条 |
+| 多机位 / 多段动作参考 | 每条参考一个加载节点 + 一个 `ref_video_k` 槽（上限 3），各自可带音轨（`ref_video_audio_k`） | 自动拼接：`guides/<段号>_guide.mp4`（统一画布、24fps；音轨一并拼接，全有或全无），提示词 `<Video 2..N>` 归一到 `<Video 1>` |
+| 能力声明（`capabilities`） | 从用户工作流的节点取值，常为「无法从工作流确认」 | 视图自带模板能力：8 图槽、1 条引导视频、音频输入支持、FPS 固定 24、时长 ≤15s、字幕不支持、MP 可调 0.1–1.0 |
 | 宽高对齐 / 帧网格 | 由工作流决定 | 32 的倍数 / 17k+5 |
 | 模型在场核对 | `object_info` 逐类比对 | `/v1/models` 或 `tela doctor --json` |
 | 停止 | `/interrupt` + 清空队列 | 删除排队任务 + 关启动窗口 |
 | 生图 | Qwen2.1 工作流、资产生图均可 | 仅 `tela-image.json` 的 H3 静态图；Galgame 生图与 `tools/gen_image.py` 仍只走 ComfyUI |
+| 引擎选择 | `project.json` 的 `engine` | `engine_policy.preference`（新增：新工程 Tela-first，旧工程保留声明）+ 二进制缺失才自动回退 |
+| 任务规格 | `project.json`（含节点号） | 另出 `video-job-spec.json`：引擎中立的 job 列表，不含提示词正文 |
+| 迁移判断 | 无 | `tools/tela_migrate.py` 判 M0–M4，决定直接迁 / 拆段 / Hybrid / 留 CF |
 
 ## 11. 不做的事与已知限制
 
 - 不用 Tela 的 `--shots` 批量分镜、RefMod、Viggle 预设、`tela quantize`；不改 Tela 仓库。
 - 不做自动下载 / 安装：权重清单给用户过目并取得确认后，由 AI 按 `TELA_SETUP_GUIDE.md` 执行官方命令。
-- 引导视频没有起点偏移；`pins` 不能用于多参考图的续接；每请求最多一个引导视频。
+- 引导视频没有起点偏移；`pins` 不能用于多参考图的续接；guide 条数上限 = 模板 `ref_video_0..3` 的 4 槽，且要服务端 ≥0.4.36（0.4.31 及以下只有 1 条，多段自动拼成一条）。
+- 舞蹈/动作迁移两个引擎都支持，但上限不同：ComfyUI 的 `ref_videos` 最多 3 条 IMAGE 帧序列（要 `VHS_LoadVideo` 喂帧），Tela 1 条 guide（路径直给，多段 Runner 自动拼接）。判断某份 CF 工作流能不能做，看 `workflow-capability.md` 的「动作/舞蹈引导视频」=「已接 N / 3 条」，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。
+- 舞蹈分两类：**音乐驱动 MV**（图 + 提示词 + 每段音频 + 续接）与 ComfyUI 同规则可用；**动作迁移 / 编舞复刻**要把段级 `video_input` 映射到 `ref_video_0`（或顶层 `source_video`），视图生成只按字段语义归一（`ref_video*` → `ref_video_0`、`chain_last_frame` → 续接），节点号一律归到模板的 `1`，不照搬 ComfyUI 的 193/265。
+- Tela 没有 ComfyUI 的多节点特效链（多 LoRA 串联、任意后处理、字幕烧录）：换引擎时按能力清单降级，别硬套。
 - 仓库里**不出现任何本机路径**：`tela_bin`、`tela_models` 这类值只存在于任务目录的 `execution-policy.json`。
 - Tela 仓库 `comfyui/` 下有一组替 `tela serve` 转发请求的轻量 ComfyUI 节点（`TelaVideoRender` / `TelaImageRender`，输出 `video_path`）。它不是本包的 Tela 路线，未经本包测试；要用的话按 ComfyUI 路线的"用户自带工作流"处理。
 
 ## 12. 验证状态
 
+**升级 / 改模板 / 改 Runner 之后怎么回归**：`references/engine-upgrade-runbook.md`（下载→校验→解压→起服→静态审计→最小质量矩阵→落地→回滚），矩阵工具是 `tools/engine_smoke_matrix.py`（`--run` 会用 `execution-policy.json` 自动起服、跑完收掉，报告落在 `<工程>/.engine-smoke/<时间戳>/report.md`）。
+
 | 项目 | 状态 |
 |---|---|
 | 请求构造（两种通道、参考顺序、空槽剔除、量化串、LoRA、checkpoint→model）、假 `tela serve` 与假 `tela` 命令行下的端到端（提交、轮询、进度、续跑不重复提交、失败与 `--retry-failed`、任务丢失重投、超时取回与取消、静态图）、静态预检、三份示例经构建模板落盘 | 自动化测试覆盖：`tests/test_runner_tela.py`、`tests/test_build_template.py`、`tests/tela_support.py` |
 | 启动器 Tela 分支（真跑 PowerShell：地址优先级、参数引号、透传、退出码、收进程、cli 通道、`tela_autostart`、服务秒退、找不到 tela、引擎选择与中文 JSON 读取） | `tests/test_launcher_tela.py`（仅 Windows） |
-| 环境探针 `tools/tela_env.py` | `tests/test_tela_env.py` |
+| 启动链硬约束（2026-12-07 新增）：ComfyUI 工程切 Tela 必须显式带 checkpoint+quant；8188 不被继承；`tela_serve_args` 与工程 checkpoint 冲突即停；无合格候选不起服；端口占用先报占用者 | `tests/test_launcher_tela.py` |
+| 环境探针 `tools/tela_env.py`（含 `resolve-ref2va`：NVFP4/INT4/INT8 选择、W6A8 排除、image-only 排除、非 Blackwell 拒绝、失败 JSON 结构；目录按类型精确核对） | `tests/test_tela_env.py` |
+| 构建期 `tela_checkpoint` + `tela_quant` 落盘、多 quant 冲突、门禁优先用本次 policy 的 `tela_models`、双引擎视图 | `tests/test_build_template.py`；双引擎产物结构另经独立脚本核对 |
 | 模板里的采样配方 | 取自 Tela 官方文档，**已经真机渲染验证**（2026-12-06，RTX 5080 16GB · tela v0.4.27）：NVFP4 ref2va 模板缺省配方直跑通过 |
-| 真机冒烟（静态图、单图视频、带音频、续接、中文路径暂存、`nvfp4` 与 `nvfp4a8` 对比） | **静态图 / 单图视频 / 带音频 / 续接已通过**（0.29MP / 39 帧：三段 416×736 @24fps 全含 aac 音轨、续接末帧进 `<Picture 2>`、TelaImage 出 0.96MP PNG；实测 nvfp4 装载 2.9 s、50/50 层驻留 11.4 GB、文本编码器 mmap 流式、每段 ~19 s）。**中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测**。另见 `TELA_SETUP_GUIDE.md` §10 两条实机新坑：serve 缺省 checkpoint 指向社区权重需 `--checkpoint` 覆盖；8765 可能落在 Hyper-V 保留端口段（WSA 10013），换段外端口 |
+| 真机冒烟（静态图、单图视频、带音频、续接、中文路径暂存、`nvfp4` 与 `nvfp4a8` 对比） | **静态图 / 单图视频 / 带音频 / 续接已通过**（0.29MP / 39 帧：三段 416×736 @24fps 全含 aac 音轨、续接末帧进 `<Picture 2>`、TelaImage 出 0.96MP PNG；实测 nvfp4 装载 2.9 s、50/50 层驻留 11.4 GB、文本编码器 mmap 流式、每段 ~19 s）。**中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测**。另见 `TELA_SETUP_GUIDE.md` §10 两条实机新坑：serve 缺省 checkpoint 指向社区权重需 `--checkpoint` 覆盖；原缺省端口 8765 会落在 Hyper-V 保留端口段（WSA 10013），现缺省改为 8791，且启动器遇占用/保留段会自动换端口 |
+| 动作迁移（多段参考 → `prepare_guide` 归一 → 单 guide 出片） | **已通过**（2026-12-08，0.4.31 + RTX 5080 16GB + `dit=nvfp4a8 / vae-video-dec=int8 / text=int4`）：两段各 3 s 带音轨参考 → `S01_guide.mp4` 672×1184 / 73 帧 / 音轨完整 → 出片 672×1184 / 3.04 s / 带音轨（DiT 59 s）。`--quant` 必须拆成多个参数，逗号串会被 Tela 拒 |
+| 0.5.4 升级 + 多 guide 直送 + 图片生成 | **已通过**（2026-12-08，tela 0.5.4 `abi v4`，RTX 5080 / 16GB，0.1 MP·224×416·22 帧·2 步）：`serve` 8 s ready；同一工程 3 个图片任务（文生图 / 单图改 / 双图改，224×416 PNG 全部落盘）+ 8 个视频组合（单图、双图、1/2/3 条 guide、2 guide + 独立音频、续接末帧、generate 音轨）全部出片；2 条与 3 条 guide 单请求直送 `/v1/videos` 成功（4.3 s / 5.6 s）。**多 guide + `audio=forced` 不给独立音频会被服务端拒**，Runner 现在提交前就拦 |

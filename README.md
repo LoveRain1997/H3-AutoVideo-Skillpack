@@ -409,7 +409,7 @@ H3-AutoVideo-Skillpack/
 | 查看任务目录结构与固定命名 | [PROJECT_SCAFFOLD.md](PROJECT_SCAFFOLD.md) |
 | 舞蹈提示词定稿审核 | [DANCE_PROMPT_COMPLIANCE_AUDIT.md](DANCE_PROMPT_COMPLIANCE_AUDIT.md) |
 | 摄影机物理机位与运动规则 | [h3-camera-director](skills/h3-camera-director/SKILL.md)、[物理摄影机参考](references/physical-camera-and-movement.md) |
-| 舞蹈动作链与十要素合同 | [dance-choreography](skills/dance-choreography/SKILL.md)、[音乐证据](references/music-evidence-and-onset.md) |
+| 舞蹈动作链与身体机制合同 | [dance-choreography](skills/dance-choreography/SKILL.md)、[音乐证据](references/music-evidence-and-onset.md) |
 | 短剧导演规划 | [drama-director](skills/drama-director/SKILL.md) |
 | 参考视频反推 / 动作迁移 | [video-reverse](skills/video-reverse/SKILL.md) |
 | Galgame 模式与运行 | [GALGAME_MODE.md](GALGAME_MODE.md) |

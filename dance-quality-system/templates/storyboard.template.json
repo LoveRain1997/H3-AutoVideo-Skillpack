@@ -15,6 +15,7 @@
      "music_event": "TODO 音乐事件：第几小节第几拍、哪个重音",
      "motion_refs": ["M01"],
      "motion_detail": "TODO 动作链执行细节：编号 + 本镜内逐拍的可见结果",
+     "visible_action_focus": "TODO 这一镜观众要在身体上看到的那一件事（不是运镜、不是情绪词）",
      "shot_id": "SHOT-FULL-BODY",
      "size": "full",
      "subject": "TODO 画面主体",

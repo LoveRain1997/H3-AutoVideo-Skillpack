@@ -29,6 +29,7 @@ def _load(name: str):
 VDP = _load("validate_drama_director_plan")
 BJC = _load("build_drama_job_context")
 MIG = _load("migrate_legacy_plans")
+CONS = _load("check_drama_consistency")
 
 
 def run_check(root: Path, plan_path: Path, *extra: str) -> dict:
@@ -280,6 +281,24 @@ def test_migrate_v3_full(tmp_path):
     assert tl["dialogue_events"][0]["line_id"] == plan["dialogue_lines"][0]["line_id"]
 
 
+def test_consistency_report_marks_context_stale_after_plan_edit(project, tmp_path):
+    root, path, plan = project
+    ctx_dir = root / "task" / "drama" / "contexts"
+    code, _, err = _run(BJC, str(path), "--job", "S01", "--out", str(ctx_dir / "S01.json"))
+    assert code == 0, err
+    args = ("--root", str(root), "--plan", "task/drama/drama-plan.json",
+            "--context-dir", "task/drama/contexts", "--json")
+    code, out, err = _run(CONS, *args)
+    assert code == 0, err
+    assert json.loads(out)["counts"]["FRESH"] == 1
+
+    plan["plan_version"] = 2
+    path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+    code, out, err = _run(CONS, *args)
+    assert code == 1
+    assert json.loads(out)["counts"]["STALE"] == 1
+
+
 def test_migrate_refuses_overwrite_and_self_target(tmp_path):
     src = tmp_path / "legacy.json"
     src.write_text(json.dumps(sample_v3_plan(), ensure_ascii=False), encoding="utf-8")
@@ -289,3 +308,46 @@ def test_migrate_refuses_overwrite_and_self_target(tmp_path):
     out.write_text("{}", encoding="utf-8")
     code, _, err = _run(MIG, "migrate", str(src), "--out", str(out))
     assert code == 1 and "overwrite" in err
+
+
+def test_dialogue_event_speaker_must_match_the_authority_line(project):
+    root, path, plan = project
+    plan["scenes"][0]["jobs"][0]["timeline"]["dialogue_events"][0]["character_id"] = "CHAR-B"
+    path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+    result = run_check(root, path)
+    assert codes(result["report"], "E_DIALOGUE_SPEAKER_MISMATCH"), result["report"]
+
+
+def test_scene_time_range_overlap_is_an_error(project):
+    root, path, plan = project
+    plan["scenes"][0]["jobs"][1]["scene_time_range"] = [8.0, 14.0]
+    path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+    result = run_check(root, path)
+    assert codes(result["report"], "E_TIMEBASE_OVERLAP"), result["report"]
+
+
+def test_context_selects_beats_on_the_scene_clock(project):
+    root, path, plan = project
+    code, out, err = _run(BJC, str(path), "--job", "S02")
+    assert code == 0, err
+    ctx = json.loads(out)
+    assert ctx["job_scene_time_range"] == {"start": 12.4, "end": 18.4, "source": "declared"}
+    assert ctx["beats"] == [], "SC01-BEAT-01 ends at 3.8s; a late job must not inherit it"
+    code, out, err = _run(BJC, str(path), "--job", "S01")
+    ctx = json.loads(out)
+    assert [b["beat_id"] for b in ctx["beats"]] == ["SC01-BEAT-01"]
+
+
+def test_context_marks_legacy_timebase_and_still_skips_early_beats(project):
+    root, path, plan = project
+    for job in plan["scenes"][0]["jobs"]:
+        job.pop("scene_time_range", None)
+        job.pop("beat_refs", None)
+    path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+    code, out, err = _run(BJC, str(path), "--job", "S02")
+    assert code == 0, err
+    ctx = json.loads(out)
+    assert ctx["job_scene_time_range"] == {"start": 12.4, "end": 18.4, "source": "legacy_derived"}
+    assert ctx["beats"] == []
+    result = run_check(root, path)
+    assert warns(result["report"], "W_LEGACY_TIMEBASE")

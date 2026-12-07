@@ -10,6 +10,26 @@
   "id": "W-001",
   "title": "TODO 作品名称",
   "style": "TODO 舞种，如 慢板古风",
+  "creative_contract": {
+   "song_reading": "TODO 这首歌在讲什么：结构、能量、情绪转折",
+   "lyric_reading": "TODO 歌词在讲什么：哪些词句对应哪些动作段落",
+   "energy_arc": ["伏", "起", "压", "爆", "散"],
+   "camera_language": {
+    "label": "TODO 摄影语言，如 static long take",
+    "grammar": "locked",
+    "internal_staging": ["focus", "level", "foreground", "body_scale"],
+    "rationale": "TODO 为什么这样拍；固定机位靠什么内部调度"
+   },
+   "dance_language": {
+    "style_label": "TODO 舞蹈语言，如 ritual ancient dance",
+    "movement_sources": ["Rev1.14"],
+    "development_notes": "TODO 动作如何发展；哪里静止、哪里集中旋转；不写次数配额",
+    "stillness_allowed": true,
+    "rotation_notes": "TODO 旋转的叙事用途；不写全片次数上限",
+    "rationale": "TODO 为什么这种身体表达适合这首歌"
+   },
+   "evaluation_notes": "摄影语言与舞蹈语言分别评价"
+  },
   "scope": "excerpt",
   "bpm": 96,
   "duration_seconds": 10.0,
@@ -45,7 +65,7 @@
       "read_status": "full_entry",
       "heading_line": 312,
       "entry_quote": "TODO 该条目里的逐字引句（用 check_composition.py find 查行号并读原文）",
-      "candidates": [],
+      "candidates": ["TODO-候选1", "TODO-候选2"],
       "reason": "TODO 为什么选这条链、为什么不选候选"
      },
      "tags": {

@@ -46,7 +46,8 @@ DEFAULT_SOURCE_FILES = {
 }
 # project.json.scenes[] 里 Runner 认可的键；其余键写进去 Runner 也不会读，直接拒绝
 SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "ref_assets", "ref_files", "audio_file",
-                   "lyrics_file", "lyrics_reviewed", "video_ref", "source_start", "source_range",
+                   "lyrics_file", "lyrics_reviewed", "video_ref", "video_refs",
+                   "source_start", "source_range",
                    "video_workflow", "video_map", "seed", "file")
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file"))      # 只由装配逻辑决定
 SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED         # defaults / when / derive / overrides 可写
@@ -501,7 +502,7 @@ def resolve_runtime(cfg: dict, scenes: list[dict]) -> dict:
     for k in rest:
         if k not in ("every", "minutes"):
             raise BuildError(f"runtime.rest 里有 Runner 不读的键：{k}（只认 every / minutes）")
-    every = rest.get("every", 3)
+    every = rest.get("every", 0)   # 包默认：不歇；显式写 every>0 才开启
     minutes = rest.get("minutes", 10)
     for label, v in (("runtime.rest.every", every), ("runtime.rest.minutes", minutes)):
         if isinstance(v, bool) or not isinstance(v, (int, float)):
@@ -558,6 +559,10 @@ def build_project(cfg: dict, scenes: list[dict]) -> dict:
     for key in ("server", "timeout_s", "poll_s", "source_video"):
         if key in cfg:
             project[key] = cfg[key]
+    if engine == "tela":
+        # Tela 用专属地址字段；server 只留给旧工程的迁移期 fallback
+        project["tela_server"] = (cfg.get("tela_server") or cfg.get("server")
+                                  or "http://127.0.0.1:8791")
     project["image_workflow"] = cfg.get("image_workflow", "")
     project["video_workflow"] = cfg["video_workflow"]
     project["image_map"] = cfg.get("image_map") or {}
@@ -698,6 +703,8 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         ref = sc.get("video_ref")
         if ref and not (root / ref).is_file() and ref not in produced:
             errs.append(f"{w}: video_ref 文件不存在，也不是本工程内其他段的产物：{ref}")
+        for k, vref in enumerate(sc.get("video_refs") or []):
+            must_exist(vref, f"段 {sid}.video_refs[{k}]")
         if sc.get("audio_file") and caps.get("audio_input") == "unsupported":
             errs.append(f"{w}: 配置了 audio_file，但 capabilities.audio_input 是 unsupported")
         if sc.get("video_workflow"):
@@ -892,6 +899,21 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
     gate_dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(gate_src, gate_dst)
     print(f"  复制启动门禁: {gate_dst.relative_to(root)}")
+    # Ship the Tela probe too: the launcher resolves tools/tela_env.py inside the
+    # task dir when the user switches the engine at startup. Without it the probe
+    # only exists in the repo, so a task moved to another machine cannot start Tela.
+    probe_src = tools / "tela_env.py"
+    probe_dst = root / "tools" / "tela_env.py"
+    if probe_src.is_file():
+        shutil.copyfile(probe_src, probe_dst)
+        print(f"  复制 Tela 探针: {probe_dst.relative_to(root)}")
+        # profiles.json 是探针的数据源：任务内放一份，任务脱离仓库仍能解析权重。
+        prof_src = repo / "templates" / "tela" / "profiles.json"
+        prof_dst = root / "tela" / "profiles.json"
+        if prof_src.is_file():
+            prof_dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(prof_src, prof_dst)
+            print(f"  复制 Tela 权重清单: {prof_dst.relative_to(root)}")
     cmds = [("validate_prompts.py project.json",
              [sys.executable, str(tools / "validate_prompts.py"), str(root / "project.json")])]
     # Director creative decisions (references/creative-decisions.md). Checked when
@@ -933,6 +955,312 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
 
 
 
+# ---------------------------------------------------------------- 双引擎（ComfyUI + Tela）
+
+TELA_PROJECT_NAME = "project.tela.json"
+
+# Tela 模板都是单节点（node "1"）。map 的键沿用 ComfyUI 工程声明过的那套，
+# 只映射 Tela 真实存在的槽；多余的键不进请求，避免把 ComfyUI 专用输入塞给 Tela。
+TELA_VIDEO_MAP = {
+    "prompt": {"node": "1", "field": "prompt"},
+    "prompt_neg": {"node": "1", "field": "prompt_neg"},
+    "seed": {"node": "1", "field": "seed"},
+    "seconds": {"node": "1", "field": "frames", "source": "seconds",
+                "transform": "seconds_to_frames_17k5"},
+    "width": {"node": "1", "field": "width"},
+    "height": {"node": "1", "field": "height"},
+    "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
+    "audio_input": {"node": "1", "field": "ref_audio_0"},
+    "video_input": {"node": "1", "field": "ref_video_0"},
+    "video_output": {"node": "1"},
+}
+TELA_IMAGE_MAP = {
+    "prompt": {"node": "1", "field": "prompt"},
+    "prompt_neg": {"node": "1", "field": "prompt_neg"},
+    "seed": {"node": "1", "field": "seed"},
+    "width": {"node": "1", "field": "width"},
+    "height": {"node": "1", "field": "height"},
+    "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
+    "image_output": {"node": "1"},
+}
+
+
+def _filter_tela_map(full: dict, source_map: dict) -> dict:
+    return {k: dict(v) for k, v in full.items() if k in (source_map or {})}
+
+
+def _tela_needs_audio(project: dict) -> bool:
+    """工程是否需要给 Tela 送外部音频（模板有 ref_audio_0）。"""
+    feats = project.get("features") or {}
+    if feats.get("dialogue_lipsync") or feats.get("music_sync"):
+        return True
+    for sc in project.get("scenes") or []:
+        if isinstance(sc, dict) and any(k in sc for k in ("audio", "audio_files", "voice", "tts")):
+            return True
+    return False
+
+
+def _tela_needs_video_input(project: dict) -> bool:
+    """工程是否要用引导视频 / 续接末帧（模板有 ref_video_0..N 与 chain_last_frame）。"""
+    if project.get("source_video"):
+        return True
+    for sc in project.get("scenes") or []:
+        if isinstance(sc, dict) and any(k in sc for k in
+                                        ("video_ref", "video_refs", "guide_video", "source_range")):
+            return True
+    return False
+
+
+def tela_video_map_for(project: dict, source_map: dict | None = None) -> dict:
+    """Tela 视频 map：以模板槽位为准，不以 ComfyUI 的 map 为准。
+
+    旧工程的 video_map 可能只有 prompt / seed / seconds / video_output（参考图靠
+    LoadImage 遍历序灌槽），直接取交集会把 image_input、width、height 丢掉，
+    Runner 随即拒绝渲染。Tela 模板是固定的单节点，这些槽恒定存在，所以恒给；
+    只有音频与引导视频这两个可选槽按工程实际需要决定。
+    """
+    src = source_map if source_map is not None else (project.get("video_map") or {})
+    out = {k: dict(TELA_VIDEO_MAP[k])
+           for k in ("prompt", "prompt_neg", "seed", "seconds", "width", "height",
+                     "image_input", "video_output") if k in TELA_VIDEO_MAP}
+    if "audio_input" in src or _tela_needs_audio(project):
+        out["audio_input"] = dict(TELA_VIDEO_MAP["audio_input"])
+    if "video_input" in src or _tela_needs_video_input(project):
+        vi = dict(TELA_VIDEO_MAP["video_input"])      # node 固定为 Tela 单节点模板的 "1"
+        explicit = src.get("video_input") if isinstance(src.get("video_input"), dict) else None
+        asked = str((explicit or {}).get("field") or "")
+        multi = any(isinstance(x, dict) and x.get("video_refs")
+                    for x in (project.get("scenes") or []))
+        if multi or asked.startswith("ref_video_{"):
+            # Ref2VA 多引导视频：按槽序族注入 ref_video_0..N（模板有 4 个视频槽）
+            vi.update({"field": "ref_video_0", "placeholder_field": "ref_video_{i}",
+                       "source": (explicit or {}).get("source") or "video_refs"})
+        elif "chain_last_frame" in asked:
+            vi["field"] = "chain_last_frame"
+            vi["source"] = (explicit or {}).get("source") or "source_video"
+        elif "ref_video" in asked:
+            # 动作迁移/编舞复刻：引导视频必须进 ref_video_0，不能因为顶层没写
+            # source_video 就被改判成续接末帧。ComfyUI 的节点号与字段名（video /
+            # ref_videos.ref_video_0）一律不照搬——Tela 模板只有一个节点。
+            vi["field"] = "ref_video_0"
+            vi["source"] = (explicit or {}).get("source") or "source_video"
+        elif not project.get("source_video"):
+            # 没有外部动作视频、也没显式指定时，video_ref 只可能是“上一段产物”的续接：
+            # Tela 的对应槽是 chain_last_frame（取末帧），不是 ref_video_0（引导视频）。
+            vi["field"] = "chain_last_frame"
+            vi["source"] = "source_video"
+        out["video_input"] = vi
+    return out
+
+
+def probe_tela_available(repo: Path) -> dict:
+    """本机装了 Tela 才探测，返回 resolve-ref2va 的结果并加 installed。
+
+    没装返回 {"installed": False, ...}；探测失败也不抛错——ComfyUI 构建不因
+    Tela 缺席而失败。
+    """
+    probe = repo / "tools" / "tela_env.py"
+    if not probe.is_file():
+        return {"installed": False, "reason": "找不到 tools/tela_env.py"}
+    if os.environ.get("H3AV_DISABLE_TELA_PROBE"):
+        return {"installed": False, "reason": "H3AV_DISABLE_TELA_PROBE=1（显式关闭探测）"}
+    if not (os.environ.get("TELA_BIN") or shutil.which("tela")):
+        return {"installed": False, "reason": "PATH 与 TELA_BIN 都没有 tela"}
+    cmd = [sys.executable, str(probe), "resolve-ref2va", "--json"]
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", env=env, timeout=600)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return {"installed": True, "ok": False, "error": f"探针运行失败：{e}"}
+    txt = (r.stdout or "").strip()
+    a, b = txt.find("{"), txt.rfind("}")
+    if a < 0 or b <= a:
+        return {"installed": True, "ok": False, "error": "探针没有返回 JSON"}
+    try:
+        data = json.loads(txt[a:b + 1])
+    except ValueError as e:
+        return {"installed": True, "ok": False, "error": f"探针 JSON 非法：{e}"}
+    data["installed"] = True
+    return data
+
+
+def tela_capabilities() -> dict:
+    """TelaVideo 单节点模板的静态能力（与 ComfyUI 工作流能力无关，只描述模板本身）。
+
+    不写进视图时 Runner 的能力清单全是「无法从工作流确认」，看起来什么都不支持；
+    Tela 模板是固定的单节点，这些值可以静态确定。
+    """
+    return {
+        "image_slots": 8,
+        # 模板 ref_video_0..3 共 4 槽；Tela 0.4.36+ 一次请求就能带多条 guide（<Video 1..K>），
+        # 0.4.31 及以下只能 1 条，Runner 按服务端 /health 版本决定「分槽直送」还是「拼成一条」
+        "guide_videos": 4,
+        "audio_input": "supported",
+        "aspect_ratio": {"status": "adjustable"},
+        "megapixels": {"status": "adjustable",
+                       "range": {"min": 0.1, "max": 1.0, "step": 0.01}},
+        "fps": {"status": "fixed", "values": [24]},
+        "duration": {"status": "adjustable", "max_seconds": 15},
+        "subtitles": "unsupported",
+        "dialogue_audio": "supported",
+    }
+
+
+def video_job_spec(project: dict, tela_view: dict | None) -> dict:
+    """引擎中立的任务规格：只写「要什么」，不写「哪个节点」。
+
+    Runner 的 project.json 带节点号、字段名这类引擎私有信息；这份 spec 是给换引擎、
+    换实现、外部排队系统看的。**不含提示词正文**，只留字符数，避免规格文件外泄内容。
+    """
+    out = project.get("output") or {}
+    features = project.get("features") or {}
+    source_video = project.get("source_video") or ""
+    jobs, req = [], set()
+    for s in project.get("scenes") or []:
+        video_ref = s.get("video_ref") or source_video or ""
+        audio = s.get("audio") or (s.get("audio_files") or [])
+        job = {"id": s.get("id"), "seconds": s.get("seconds"),
+               "prompt_chars": len(str(s.get("prompt") or "")),
+               "ref_images": s.get("ref_files") or [],
+               "ref_video": video_ref,
+               "audio": audio, "seed": s.get("seed"),
+               "output": s.get("file")}
+        jobs.append(job)
+        if job["ref_images"]:
+            req.add("ref_image")
+        if video_ref:
+            chained = str(video_ref).replace("\\", "/").startswith("segments/")
+            req.add("chain_last_frame" if chained else "ref_video")
+        if audio:
+            req.add("audio")
+    if features.get("music_sync") or features.get("dialogue_lipsync"):
+        req.add("audio")
+    if project.get("source_video"):
+        req.add("ref_video")
+    engines = {"comfyui": {"config": "project.json",
+                           "workflow": project.get("video_workflow") or ""}}
+    # 原生 Tela 工程没有 tela_view（它就是 Tela），引擎指针对自己
+    tela_ckpt = (tela_view or {}).get("checkpoint") or project.get("tela_checkpoint")
+    if tela_ckpt:
+        engines["tela"] = {"config": "project.json" if project.get("engine") == "tela" else TELA_PROJECT_NAME,
+                           "workflow": project.get("video_workflow") if project.get("engine") == "tela"
+                                       else "tela/workflow_tela_ref2va.api.json",
+                           "checkpoint": tela_ckpt,
+                           "quant": (tela_view or {}).get("quant") or project.get("tela_quant"),
+                           "vram_budget": (tela_view or {}).get("vram_budget")}
+    policy = project.get("engine_policy") or {}
+    return {
+        "schema": "video-job-spec/1",
+        "mode": project.get("mode"),
+        "engine": {"preference": policy.get("preference"),
+                   "fallback": policy.get("fallback"),
+                   "hybrid": bool(policy.get("allow_hybrid_pipeline"))},
+        "output": {"aspect_ratio": out.get("aspect_ratio"), "megapixels": out.get("megapixels"),
+                   "fps": out.get("fps"), "align": out.get("align")},
+        "requires": sorted(req),
+        "jobs": jobs,
+        "engines": engines,
+    }
+
+
+def engine_policy_for(project: dict, tela_view: dict | None, cfg: dict) -> dict:
+    """引擎策略：首选引擎、备用去处与自动回退的边界。
+
+    规则（来自 Tela 主引擎方案 §2）：
+    - 显式声明过 engine 的工程（旧工程 / 用户拍板）不被新默认改写，preference 跟随声明；
+    - 新建工程且本机 Tela 可用 → Tela 首选，ComfyUI 作备用；
+    - 本机没 Tela → ComfyUI 首选，无备用；
+    - allow_automatic_fallback 只覆盖「Tela 二进制或视图缺失」，**权重缺失一律报错**，
+      不允许因为少一个 safetensors 就静默换引擎出片。
+    """
+    declared = str(cfg.get("engine") or "").strip().lower()
+    explicit = cfg.get("engine_policy") if isinstance(cfg.get("engine_policy"), dict) else {}
+    if declared in ("comfyui", "tela"):
+        pref = declared
+    elif tela_view:
+        pref = "tela"
+    else:
+        pref = "comfyui"
+    policy = {
+        "preference": pref,
+        "fallback": "comfyui" if pref == "tela" else "none",
+        "allow_automatic_fallback": pref == "tela",
+        "allow_hybrid_pipeline": False,
+        "preserve_legacy_engine": pref == declared and bool(declared),
+    }
+    policy.update({k: v for k, v in explicit.items() if k in policy})
+    return policy
+
+
+def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
+                           repo: Path, tela: dict) -> list[str]:
+    """在 ComfyUI 工程里补一份完整自洽的 Tela 视图。
+
+    主 project.json 保持 ComfyUI 语义不变，只记录指针与 checkpoint/quant；
+    切引擎时用 --config project.tela.json 跑 Tela。两份都出自同一次 build，
+    因此 serve 的 --checkpoint/--quant 与 Runner 请求不会指向两套东西。
+    """
+    notes: list[str] = []
+    vid = read_json(repo / "templates" / "tela" / "tela-video-ref2va.json", "Tela 视频模板")
+    vid["1"]["inputs"]["checkpoint"] = tela["checkpoint"]
+    vid["1"]["inputs"]["quant"] = tela["quant"]
+    vid_name = "tela/workflow_tela_ref2va.api.json"
+    writes[root / vid_name] = dumps(vid)
+
+    tela_project = json.loads(dumps(project))
+    tela_project["engine"] = "tela"
+    tela_project["engine_policy"] = {"preference": "tela", "fallback": "comfyui",
+                                     "allow_automatic_fallback": True,
+                                     "allow_hybrid_pipeline": False,
+                                     "preserve_legacy_engine": False}
+    tela_project["tela_checkpoint"] = tela["checkpoint"]
+    tela_project["tela_quant"] = tela["quant"]
+    tela_project["tela_server"] = "http://127.0.0.1:8791"
+    tela_project.pop("server", None)
+    tela_project["video_workflow"] = vid_name
+    tela_project["video_map"] = tela_video_map_for(project)
+    # 视图用自己的模板能力，不继承 ComfyUI 工作流那套（两者不是同一张图）。
+    tela_project["capabilities"] = tela_capabilities()
+    dropped = sorted(set(project.get("video_map") or {})
+                     - set(tela_project["video_map"])
+                     - {"aspect_ratio", "megapixels"})   # 这两个由 output 推导成 width/height
+    if dropped:
+        notes.append("Tela 视图未映射的 video_map 键（Tela 模板没有对应槽）：" + "、".join(dropped))
+
+    img_name = ""
+    if project.get("image_workflow"):
+        img = read_json(repo / "templates" / "tela" / "tela-image.json", "Tela 图片模板")
+        img["1"]["inputs"]["checkpoint"] = tela["checkpoint"]
+        img["1"]["inputs"]["quant"] = tela["quant"]
+        img_name = "tela/workflow_tela_image.api.json"
+        writes[root / img_name] = dumps(img)
+        tela_project["image_workflow"] = img_name
+        tela_project["image_map"] = _filter_tela_map(TELA_IMAGE_MAP, project.get("image_map") or {})
+    else:
+        tela_project["image_workflow"] = ""
+        tela_project["image_map"] = {}
+
+    # 段级 API 覆盖在 Tela 侧统一收敛到同一张单节点模板：Tela 用段内参数区分，
+    # 不是用不同工作流。留着 ComfyUI 的路径会让 Runner 预检直接拒绝。
+    for sc in tela_project.get("scenes") or []:
+        if not isinstance(sc, dict):
+            continue
+        if sc.get("video_workflow"):
+            sc["video_workflow"] = vid_name
+        if sc.get("video_map"):
+            sc["video_map"] = tela_video_map_for(project, sc.get("video_map") or {})
+        if sc.get("image_workflow"):
+            sc["image_workflow"] = img_name
+
+    writes[root / TELA_PROJECT_NAME] = dumps(tela_project)
+    project["tela_enabled"] = True
+    project["tela_project"] = TELA_PROJECT_NAME
+    project["tela_checkpoint"] = tela["checkpoint"]
+    project["tela_quant"] = tela["quant"]
+    return notes
+
+
 def check_tela_models_before_writing(project: dict, repo: Path, root: Path, writes: dict) -> None:
     """Gate 2/3: for engine=tela, probe the actual weights BEFORE any task file
     is written, so a build failure never leaves a runnable-looking task behind.
@@ -960,14 +1288,26 @@ def check_tela_models_before_writing(project: dict, repo: Path, root: Path, writ
             staged.append(path)
     try:
         cmd.append(str(tmp_project))
-        policy_path = root / "execution-policy.json"
-        if policy_path.is_file():
+        # 本次 build 新生成的 policy 优先于磁盘上的旧 policy：否则 build 期门禁
+        # 与真正写进工程的配置不是同一份。没有本次字段时再回落旧 policy / TELA_MODELS。
+        models = None
+        pending = writes.get(root / "execution-policy.json")
+        if pending:
             try:
-                models = (json.loads(policy_path.read_text(encoding="utf-8")) or {}).get("tela_models")
-            except (OSError, ValueError):
+                models = (json.loads(pending) or {}).get("tela_models")
+            except ValueError:
                 models = None
-            if models:
-                cmd += ["--models", str(models)]
+        if not models:
+            policy_path = root / "execution-policy.json"
+            if policy_path.is_file():
+                try:
+                    models = (json.loads(policy_path.read_text(encoding="utf-8")) or {}).get("tela_models")
+                except (OSError, ValueError):
+                    models = None
+        if not models:
+            models = os.environ.get("TELA_MODELS")
+        if models:
+            cmd += ["--models", str(models)]
         print("  运行 tela_env.py check（Tela 模型硬门禁，写出前）")
         env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
         r = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True,
@@ -1006,23 +1346,34 @@ def main() -> int:
         scenes = assemble_scenes(cfg, root)
         project = build_project(cfg, scenes)
         if project.get("engine") == "tela":
-            # Effective checkpoint for `tela serve --checkpoint`: take it from
-            # each task's Tela template graph, then apply set_inputs overrides.
-            cps = set()
+            # Effective checkpoint/quant for `tela serve --checkpoint/--quant`:
+            # take them from each task's Tela template graph, then apply
+            # set_inputs overrides. Both must be unique — checkpoint 与量化是成对
+            # 契约，只比 checkpoint 会让 server 用 A、请求用 B。
+            cps, quantifiers = set(), set()
             for w in (cfg.get("workflows") or []):
                 if not isinstance(w, dict):
                     continue
-                ov = ((w.get("set_inputs") or {}).get("1") or {}).get("checkpoint")
+                ov = (w.get("set_inputs") or {}).get("1") or {}
                 g = graphs.get(w.get("file")) or {}
-                base_cp = (((g.get("1") or {}).get("inputs") or {}).get("checkpoint"))
-                cp = ov or base_cp
+                ins = ((g.get("1") or {}).get("inputs") or {})
+                cp = ov.get("checkpoint") or ins.get("checkpoint")
+                q = ov.get("quant") or ins.get("quant")
                 if cp:
                     cps.add(str(cp))
+                if q:
+                    quantifiers.add(str(q))
             if len(cps) > 1:
                 raise BuildError("同一任务出现多个不兼容 Tela 主干 checkpoint："
                                  + "、".join(sorted(cps)) + "；请统一模板/set_inputs")
+            if len(quantifiers) > 1:
+                raise BuildError("同一任务出现多个不兼容 Tela DiT 量化："
+                                 + "、".join(sorted(quantifiers))
+                                 + "；checkpoint 与 quant 必须成对统一，不能只改其中一个")
             if cps:
                 project["tela_checkpoint"] = sorted(cps)[0]
+            if quantifiers:
+                project["tela_quant"] = sorted(quantifiers)[0]
         fail_list("预检失败：", precheck(project, graphs, root, "project"))
         variants = build_variants(cfg, project, graphs, root)
 
@@ -1036,19 +1387,47 @@ def main() -> int:
                 raise BuildError(f"copy 没有匹配到文件：{c['from']}")
             copies += [(p, root / c["to"] / p.name) for p in found]
 
+        # ComfyUI 工程：本机装了 Tela 就顺带把 Tela 方案补齐，产出同时兼容两种引擎。
+        tela_view = None
+        if project.get("engine") != "tela":
+            pack = find_skillpack_root(cfg)
+            tela_probe = probe_tela_available(pack)
+            if tela_probe.get("ok"):
+                notes.extend(stage_tela_dual_engine(project, root, writes, pack, tela_probe))
+                tela_view = tela_probe
+                print(f"  检测到 Tela 可用：已同时生成 {TELA_PROJECT_NAME}"
+                      f"（checkpoint={tela_probe['checkpoint']} / quant={tela_probe['quant']}）")
+            elif tela_probe.get("installed"):
+                notes.append("检测到 Tela 已安装，但没有可自动选用的 Ref2VA 权重，未生成 Tela 视图："
+                             + str(tela_probe.get("error") or "见 tools/tela_env.py resolve-ref2va"))
+            else:
+                notes.append("未检测到 Tela（" + str(tela_probe.get("reason")) + "），只生成 ComfyUI 方案")
+        project["engine_policy"] = engine_policy_for(project, tela_view, cfg)
         writes[root / "project.json"] = dumps(project)
+        writes[root / "video-job-spec.json"] = dumps(video_job_spec(project, tela_view))
         for path, vp in variants:
             writes[path] = dumps(vp)
         if project.get("engine") == "tela":
             # Tela：地址是 tela serve 的监听地址；可执行文件与工作目录由本机环境决定，
             # 用 tools/tela_env.py check 探测后填写，不要照抄任何机器路径
-            policy = {"base_url": "http://127.0.0.1:8765", "interactive_fallback": False,
+            policy = {"tela_base_url": "http://127.0.0.1:8791", "base_url": "",
+                      "interactive_fallback": False,
                       "tela_transport": "server", "tela_bin": "", "tela_workdir": "",
+                      "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
+                      "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",
                       "tela_models": ""}
         else:
             policy = {"base_url": "http://127.0.0.1:8188", "auto_discovery": True,
                       "interactive_fallback": True, "extra_candidates": [],
                       "comfy_input_dir": "", "comfy_output_dir": ""}
+            if tela_view:
+                # Tela 地址与 ComfyUI base_url 分开：切引擎不能继承 8188。
+                policy.update({"tela_base_url": "http://127.0.0.1:8791",
+                               "tela_transport": "server", "tela_bin": "",
+                               "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
+                               "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",
+                               "tela_models": tela_view.get("models_dir") or "",
+                               "tela_project": TELA_PROJECT_NAME})
         policy.update(cfg.get("execution_policy") or {})
         writes[root / "execution-policy.json"] = dumps(policy)
         writes[root / cfg.get("prompts_merged_file", "全部提示词合并.md")] = "\n\n---\n\n".join(
@@ -1068,17 +1447,33 @@ def main() -> int:
             print("DRY-RUN OK: 未写入任何文件")
             return 0
 
-        for src, dst in copies:
-            if src.resolve() == dst.resolve():
-                continue
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes(src.read_bytes())
-        for path, text in writes.items():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with open(path, "w", encoding="utf-8", newline="\n") as f:
-                f.write(text)
-        check_workflow_inputs(cfg, root, scenes)
-        run_validators(cfg, find_skillpack_root(cfg), root)
+        # 运行层校验必须在写盘后做（校验器读 project.json），但失败时不能留下
+        # 一份“看起来可启动”的工程：先备份所有目标文件，任一校验失败即整体回滚。
+        targets = list(writes.keys()) + [dst for _, dst in copies]
+        backup: dict[Path, bytes | None] = {
+            p: (p.read_bytes() if p.is_file() else None) for p in targets
+        }
+        try:
+            for src, dst in copies:
+                if src.resolve() == dst.resolve():
+                    continue
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(src.read_bytes())
+            for path, text in writes.items():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with open(path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(text)
+            check_workflow_inputs(cfg, root, scenes)
+            run_validators(cfg, find_skillpack_root(cfg), root)
+        except BaseException:
+            for path, old in backup.items():
+                if old is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(old)
+            print("BUILD ROLLED BACK: 校验失败，已恢复构建前的工程文件")
+            raise
         print("BUILD OK")
         return 0
     except BuildError as e:

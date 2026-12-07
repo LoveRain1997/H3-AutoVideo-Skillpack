@@ -9,7 +9,7 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 
 - `cuts_manifest.json`（有音乐：audio-lyric-splitter 产出的段边界+节奏点+字位）
 - 无音乐：动作容量推段（10–15s/段，动作链必须做得完）
-- `choreography.json` / `reference-map.json`
+- `dance-composition.json`（唯一权威编舞源；`choreography.json` 是只读导出，不再作为输入）/ `reference-map.json`
 
 ## 段边界规则
 

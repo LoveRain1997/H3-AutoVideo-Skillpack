@@ -341,6 +341,15 @@
       "properties": {
         "job_id": {"type": "string", "minLength": 1},
         "shot_id": {"type": "string", "pattern": "^SC\\d+-SH\\d+"},
+        "scene_time_range": {
+          "type": "array", "items": {"type": "number", "minimum": 0},
+          "minItems": 2, "maxItems": 2,
+          "description": "Job 在 Scene 时间轴上的 [start, end)（秒）。缺省时旧计划按 Job 顺序推导并标 LEGACY_TIMEBASE，新计划应显式写。"
+        },
+        "beat_refs": {
+          "type": "array", "items": {"type": "string", "pattern": "^SC\\d+-BEAT-\\d+"},
+          "description": "本 Job 承载的 Beat 编号；显式给出时 Context 不再按时间猜 Beat。"
+        },
         "duration_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 60},
         "h3_mode": {"type": "string", "minLength": 1},
         "timeline": {

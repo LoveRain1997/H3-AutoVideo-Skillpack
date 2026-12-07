@@ -22,6 +22,19 @@
     "note": {
       "type": "string"
     },
+    "creative_contract_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "评分绑定的 work.creative_contract 哈希；合同改动后旧分数失效。"
+    },
+    "camera_lens": {
+      "type": "string",
+      "description": "本次摄影语言的评价透镜，如 static_long_take；不是舞蹈风格。"
+    },
+    "dance_lens": {
+      "type": "string",
+      "description": "本次舞蹈语言的评价透镜，如 ritual_ancient_sparse；不由 camera_lens 推导。"
+    },
     "reviewer": {
       "type": "object",
       "additionalProperties": false,

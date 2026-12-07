@@ -155,40 +155,69 @@ def _entry_state_gate(data: dict) -> list[str]:
 def _dance_gate(project_path: Path, data: dict) -> list[str]:
     """mode=dance must execute the choreography selection step (dance-choreography skill).
 
-    Hard rule 2026-12-03 (user-confirmed cross-segment repetition incident):
-    every chain comes from dance-motion-chain-h3-Rev1.14.md, no used chain may
-    be reused, and the selection must be recorded in task/choreography.json.
-    This gate only enforces that the step happened (file exists + used_chains
-    non-empty + no duplicate ids); textual provenance stays a human audit.
+    Authority (2026-12-08, v2): `dance-composition.json` is the single choreography
+    source. `choreography.json` is a read-only export of one release cycle and is
+    only consulted when the composition file is absent, with a deprecation error.
+
+    This gate only proves the step happened: the composition exists, every dance
+    segment carries motions with a chain (or an authorized custom motion), and a
+    chain is not silently reused. Provenance (library line, verbatim quote) is
+    checked by dance-quality-system/check_composition.py, not here.
     """
     errs: list[str] = []
-    path = project_path.parent / "task" / "choreography.json"
-    if not path.exists():
-        errs.append(f"DANCE-CHOREO-MISSING: mode=dance needs {path} "
-                    "(skills/dance-choreography: select chains from the source library "
-                    "before writing prompts)")
+    root = project_path.parent
+    composition = root / "task" / "dance-composition.json"
+    if not composition.exists():
+        composition = root / "task" / "dance" / "dance-composition.json"
+    legacy = root / "task" / "choreography.json"
+
+    if not composition.exists():
+        if legacy.exists():
+            errs.append(f"DANCE-CHOREO-LEGACY: {legacy} is a read-only export; the authoritative "
+                        "source is dance-composition.json (skills/dance-choreography), which is missing")
+        else:
+            errs.append(f"DANCE-CHOREO-MISSING: mode=dance needs task/dance-composition.json "
+                        "(skills/dance-choreography: select chains from the source library "
+                        "before writing prompts)")
         return errs
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = json.loads(composition.read_text(encoding="utf-8"))
     except Exception as ex:
-        errs.append(f"DANCE-CHOREO-INVALID: cannot parse {path}: {ex}")
+        errs.append(f"DANCE-CHOREO-INVALID: cannot parse {composition}: {ex}")
         return errs
-    used = doc.get("used_chains")
-    if not isinstance(used, list) or not used:
-        errs.append(f"DANCE-CHOREO-EMPTY: {path}.used_chains is missing or empty - "
-                    "each segment must declare its selected chain id")
+    if doc.get("schema") != "dance-composition/v1":
+        errs.append(f"DANCE-CHOREO-SCHEMA: {composition}.schema must be dance-composition/v1")
+    segments = doc.get("segments")
+    if not isinstance(segments, list) or not segments:
+        errs.append(f"DANCE-CHOREO-EMPTY: {composition}.segments is missing or empty")
         return errs
-    ids = []
-    for entry in used:
-        cid = entry.get("id") if isinstance(entry, dict) else entry
-        if cid is None:
-            errs.append(f"DANCE-CHOREO-BAD-ENTRY: {path}.used_chains contains an entry without id")
-        else:
-            ids.append(str(cid))
+    ids: list[str] = []
+    for seg in segments:
+        if not isinstance(seg, dict):
+            continue
+        kind = seg.get("kind", "dance")
+        motions = seg.get("motions") or []
+        sid = seg.get("id", "?")
+        if kind == "dance" and not motions:
+            errs.append(f"DANCE-CHOREO-EMPTY-SEGMENT: {sid} has no motions")
+            continue
+        for motion in motions:
+            if not isinstance(motion, dict):
+                errs.append(f"DANCE-CHOREO-BAD-ENTRY: {sid} contains a motion that is not an object")
+                continue
+            chain = motion.get("chain")
+            if motion.get("custom") is not None:
+                continue
+            if not isinstance(chain, str) or not chain:
+                errs.append(f"DANCE-CHOREO-BAD-ENTRY: {sid}/{motion.get('id', '?')} has no chain")
+                continue
+            if motion.get("reprise_of"):
+                continue
+            ids.append(chain)
     dupes = sorted({x for x in ids if ids.count(x) > 1})
     if dupes:
-        errs.append(f"DANCE-CHOREO-REUSE: duplicate chain id(s) {dupes} in {path} - "
-                    "a used chain must never be selected again")
+        errs.append(f"DANCE-CHOREO-REUSE: chain id(s) {dupes} reused without reprise_of - "
+                    "a repeated theme must declare reprise_of + variation + reason")
     return errs
 
 
