@@ -2366,7 +2366,7 @@ def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
     graph 给了就顺手探测 H3 Ref2VA 的参考视频槽：autogrow 的 IMAGE 输入未连线时不在
     inputs 里，只有数已连线的 `ref_videos.ref_video_k` 才知道这份工作流接了几条。"""
     caps = cfg.get("capabilities") or {}
-    src = "Tela 模板" if engine == "tela" else "工作流"
+    src = "Tela 模板" if engine == "tela" else "ComfyUI 工作流"
 
     def state(key, field=None):
         v = _cap(caps, key, field)
@@ -2387,24 +2387,53 @@ def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
     if not isinstance(guides_cap, int) and cf_max is not None:
         guides_cap = cf_used            # CF：已接的条数就是这份工作流真实能吃的条数
     maxsec = _cap(caps, "duration", "max_seconds")
+    seg_n = len(cfg.get("scenes") or cfg.get("segments") or [])
+    proj_name = BASE.name
+    vm = cfg.get("video_map") or {}
+    has_audio = bool(vm.get("audio_input") or vm.get("audio_input_slots")
+                     or vm.get("guide_audio_link"))
+    has_chain = bool(vm.get("video_input") or vm.get("video_input_slots")
+                     or vm.get("guide_link"))
+    feat = cfg.get("features") or {}
+    summary = []
+    if isinstance(slots, int) and slots > 0:
+        summary.append(f"{slots} 路参考图")
+    if isinstance(guides_cap, int) and guides_cap > 0:
+        summary.append("动作/舞蹈指导（单条，≤12 秒）")
+    if has_audio:
+        summary.append("可注入音乐/原音")
+    if has_chain:
+        summary.append("段间续接")
+    summary_txt = "、".join(summary) or "以工作流实际接线为准"
+
     lines = [
-        f"# {src}能力清单（用户可见）",
+        f"# 能力清单（可直接发给用户）",
         "",
-        f"> 本清单由 project.json.capabilities 中的{src}约束生成；未提供或无法确认的项显示「无法从工作流确认」。",
+        "| 项目 | 值 |",
+        "|---|---|",
+        f"| 工程 | {proj_name} |",
+        f"| 引擎 | {src}（本次预检口径） |",
+        f"| 段数 | {seg_n} 段 |",
+        f"| 生成时间 | {time.strftime('%Y-%m-%d %H:%M')} |",
+        f"| 一句话 | 图生视频：{summary_txt} |",
+        "",
+        f"> 数据来源：project.json.capabilities（{src}约束）。没写进配置的项会显示「无法从工作流确认」，"
+        "不是不支持，而是这份工作流没有可读的声明。",
         "> 不支持的选项不会展示为可执行；「创作建议」不是工作流能力。",
         "",
         "| 用户功能 | 状态 | 本次可用值 / 文案 |",
         "|---|---|---|",
-        line("画幅比例", state("aspect_ratio", "status"),
+        line("画幅比例", state("aspect_ratio", "status") or ("按输出配置" if out.get("aspect_ratio") else None),
              "、".join(ar_values) if ar_values else (out.get("aspect_ratio") or "由工作流固定或未确认")),
-        line("清晰度", state("megapixels", "status"),
+        line("清晰度", state("megapixels", "status") or ("按输出配置" if out.get("megapixels") else None),
              ("、".join(str(x) for x in mp_values) + " MP") if mp_values
              else (f"{out.get('megapixels')} MP" if out.get("megapixels") else "由工作流固定或未确认")),
-        line("帧率", state("fps", "status"),
+        line("帧率", state("fps", "status") or ("按输出配置" if out.get("fps") else None),
              ("、".join(str(x) for x in fps_values) + "fps") if fps_values
              else (f"{out.get('fps', 24)}fps（当前规则默认）")),
         line("参考图片", f"支持 {slots} 槽" if isinstance(slots, int) else None,
-             "槽位角色由 reference-map 定义；仅槽位数来自工作流"),
+             (f"占位字段 ref_image_0..{max(0, slots - 1)}，按 reference-map 依次注入，实际用几路由每段素材决定"
+              if engine == "tela" else "节点 autogrow，真正能吃几条由连线决定；槽位角色由 reference-map 定义")),
         line("动作/舞蹈引导视频",
              (f"已接 {guides_cap} / {cf_max} 条" if cf_max is not None and isinstance(guides_cap, int)
               else (f"支持 {guides_cap} 条" if isinstance(guides_cap, int) and guides_cap > 0
@@ -2420,10 +2449,21 @@ def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
                     else ("该模板单请求只收一个 guide：Runner 默认只送 1 条，多条直接报错，"
                           "显式 concat 才会拼（合计 ≤12 秒）" if guides_cap == 1
                           else "引导视频槽由工作流/模板定义")))),
-        line("音频输入", state("audio_input"), "是否可注入音乐/原音"),
+        line("音频输入", state("audio_input"),
+             ("音频槽已接到工作流：音乐/原音会作为参考音频注入；格式或时长不合规会在预检报错"
+              if has_audio else "当前配置没有接音频槽，传入音频会被忽略")),
         line("时长", state("duration", "status"), f"单段上限 {maxsec}s" if maxsec else "按工作流约束"),
         line("字幕", state("subtitles"), "当前 Runner 无字幕输出契约，不承诺字幕"),
-        line("角色对白生成", state("dialogue_audio"), "仅确实有音频生成路径时开放"),
+        line("角色对白生成", state("dialogue_audio"),
+             f"需要音频生成路径；本项目 dialogue_lipsync={bool(feat.get('dialogue_lipsync'))}"),
+        "",
+        "## 怎么用（给用户）",
+        "",
+        "1. 双击任务目录里的 `一键启动.bat`：先起引擎服务，再按提示选引擎 / 工程 / 段范围。",
+        "2. 只做预检：`python run_all.py --check --config project.json`，会顺手刷新本清单。",
+        "3. 脚本或批量调用：参数给全再加 `--silent`，不弹交互，例如",
+        "   `一键启动.bat --silent --config project.json --segments S01,S05`。",
+        "4. 换引擎：`--engine tela` 或 `--engine comfyui`；不写就按 project.json 的 engine_policy。",
         "",
         "## 本次输出解析",
         "",
