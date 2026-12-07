@@ -43,6 +43,19 @@
 
 修复完成后，复审只覆盖 finding 的 `repair_scope` 指向的段 / 镜 / 字段，以及这些改动牵连的相邻交接；**不全文重审**。未受影响的段沿用上次结论，不重复打分。
 
+### 2.3 快速通道：先读摘要包，不读全文
+
+评审会话的读入顺序固定，目的是把"读"从最贵的一步变成最便宜的一步。
+
+1. **先生成摘要包**：`python -B dance-quality-system/build_review_packet.py --composition task/dance-composition.json --storyboard task/storyboard.json --plan task/segment-plan.json --prompts prompts --out task/review-packet.md`。每段八行：接续态、动作与时间、静止、音乐事件、拍点、机位、轨迹、提示词里的机位句；体积约为原始产物的十分之一。
+2. **通读摘要包一遍**，按段推进，不回头复读。
+3. **只在两种情况下翻原文**：摘要包里某段字段缺失或截断不足以判断；某条 finding 需要用原句作证据。翻原文只取那一段、那一段的相邻交接。
+4. **一次落盘**：findings、评分、结论同一次写出。md 只放 findings 表和一节"返修后哪些扣分撤销"，不写散文式长评。
+5. **findings 有上限**：critical / major / minor 合计默认不超过 12 条，observation 不超过 5 条；超出的合并同类或降为一条汇总项。评审的价值在定位，不在条数。
+6. **长作品可分段并行**：19 段以上允许按连续段块拆成 2 个评审会话，各自独立上下文、各自读摘要包，最后合并成同一份报告；拆的是段块，不是维度。
+
+摘要包是读入的起点，不是评分依据：分数仍由评审按 rubric 判断，摘要包只保证评审不必先把上万字重新读一遍。
+
 ## 3. 状态由 findings 推导
 
 | 条件 | status |
