@@ -91,7 +91,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 **G6 的执行方式（Skill 内部自动质量控制，默认自动启动）**：每当 G5 全绿、导演会话把方案标为 release candidate（`composition.status=review` 或准备放行）时，编排器**自动**启动一个没有参与编舞的独立评审 AI 会话，不向用户询问“要不要评审”、不要求用户指定评审人。评审会话先读 `task/review-packet.md`（`build_review_packet.py` 生成，每段八行摘要，约为原文十分之一），一次会话、一条线、一遍读完，**不按维度或音乐/时长/美术拆线**：一审动作是否成立、二审机位与剪辑是否读得通、三审提示词能否拍出来，全部落在同一份报告里。
 
-评审只判艺术，事实归 G5：评审开局取 `core/quality/art-requirements.md` 的 dance 一节（五问）作为唯一艺术标准，不叠加维度表；引用、时间、结构、哈希、拍点对位是已落盘的事实（`time_contract.json`、`cuts_manifest.json`），评审不复核、不重测、不重数；只有 manifest 与作品数值直接矛盾时，才定点复核那一秒。评审写 `task/g6-review.json`（review-report/v2，带 `repair_target`）、`task/dance-score.json`，以及**`task/art-brief.md`**——一页：五问的答案，加每段“保住什么 / 改掉什么”各一行。导演会话按 art-brief 返修，G7 按 art-brief 设计提示词；返修后若仍不成立，按标准段切点重新切分再评，不逐维度重扫。导演不参与打分，评审不修改作品。
+评审只判艺术，事实归 G5：评审开局取 `core/quality/art-requirements.md` 的 dance 一节（五问），对**整部作品**作答一次——不是逐段审、也不是逐维度审，五问是作品的五问；引用、时间、结构、哈希、拍点对位是已落盘的事实（`time_contract.json`、`cuts_manifest.json`），评审不复核、不重测、不重数；只有 manifest 与作品数值直接矛盾时，才定点复核那一秒。评审写 `task/g6-review.json`（review-report/v2，带 `repair_target`）、`task/dance-score.json`，以及**`task/art-brief.md`**——一页：五问的整体答案，加“作品层面要保住什么 / 要改什么”，段级只作为这条结论的落点。**五问全部成立才进 G7 生成提示词**；任何一问不成立，先改设计（动作、机位、节奏）直到成立，切段只用来说明时长容量。导演不参与打分，评审不修改作品。
 
 **为什么 G6 必须独立**：G5 只证明结构、引用、时间自洽；8 维里的编舞丰富度、音乐契合、运镜设计、艺术表现、视觉记忆点无法由 checker 判定。导演自评会把自己的选择当成标准，也会不自觉地为过门禁优化分数；独立评审会话没有参与编舞，才能对“动作是否成立、是否好看”负责。`dance-score.schema.json` 的 `SELF-REVIEW` / `REVIEWER-INDEPENDENT` 是硬校验，不是礼貌建议；checker 只能核对声明，会话是否真的独立靠编排流程保证。
 
