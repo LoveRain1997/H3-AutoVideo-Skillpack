@@ -29,6 +29,8 @@ DELETED_PATHS = [
     "skills/drama-director/references/rule-index.json",
     "skills/drama-director/references/case-index.json",
     "skills/drama-director/references/blueprint-index.json",
+    "skills/python-script-generator/references/runner-sdk.md",
+    "skills/python-script-generator/references/script-layout.md",
     "schemas/director-plan.schema.json",
     "schemas/director-plan-v2.schema.json",
     "schemas/director-plan-v3.schema.json",

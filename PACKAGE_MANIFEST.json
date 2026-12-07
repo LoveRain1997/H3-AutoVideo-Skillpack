@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 379,
+  "file_count": 377,
   "files": [
     {
       "path": ".gitignore",
@@ -829,16 +829,6 @@
       "path": "skills/python-script-generator/references/reference-strategy.md",
       "bytes": 11783,
       "sha256": "a989e3fa18d0e82a77fc628e5ae3af9ed16f971bbdbdf18f9036acbce1c2db74"
-    },
-    {
-      "path": "skills/python-script-generator/references/runner-sdk.md",
-      "bytes": 2541,
-      "sha256": "4deebf19545e3541e7c1cca34583904f4e29d168fe68de334b45a815baecff86"
-    },
-    {
-      "path": "skills/python-script-generator/references/script-layout.md",
-      "bytes": 1492,
-      "sha256": "0540a1a5a91dee34518f85f5e2bfdcee6d6d6292a987f4ce795c97db3da0286e"
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
@@ -1901,6 +1891,6 @@
       "sha256": "7610ad08d4bf49a6ac099dda436d2ca29c33aca24d3842e90d01336aa8558e3d"
     }
   ],
-  "generated_at": "2026-12-08T04:39:59+08:00",
+  "generated_at": "2026-12-08T05:57:17+08:00",
   "version_note": "版本以 VERSION.json 为唯一权威；本文件只镜像同值并记录文件指纹。"
 }
