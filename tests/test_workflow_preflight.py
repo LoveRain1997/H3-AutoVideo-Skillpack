@@ -300,6 +300,59 @@ class TestLoraManagerInputs(Tmp):
         self.assertNotIn("MODEL_MISSING", codes(issues))
 
 
+class TestGateFlags(Tmp):
+    """--require-live / --require-models：发布门，不接受"未验证"降级。"""
+
+    def graph(self):
+        return {"1": {"class_type": "UNETLoader",
+                      "inputs": {"unet_name": "x.safetensors"}},
+                "2": {"class_type": "SaveImage", "inputs": {"images": ["1", 0]}}}
+
+    def file(self):
+        return write_json(self.root / "g.json", self.graph())
+
+    def test_require_live_without_server_is_error(self):
+        issues, _ = vw.check(self.file(), require_live=True)
+        found = [i for i in issues if i.code == "LIVE_REQUIRED"]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].severity, vw.ERROR)
+
+    def test_require_live_with_dead_server_is_error(self):
+        issues, _ = vw.check(self.file(), server="http://127.0.0.1:1",
+                             require_live=True)
+        found = [i for i in issues if i.code == "SERVER_UNREACHABLE"]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].severity, vw.ERROR)
+
+    def test_dead_server_without_flag_stays_warning(self):
+        issues, _ = vw.check(self.file(), server="http://127.0.0.1:1")
+        found = [i for i in issues if i.code == "SERVER_UNREACHABLE"]
+        self.assertEqual(found[0].severity, vw.WARNING)
+
+    def test_require_models_without_roots_is_error(self):
+        issues, _ = vw.check(self.file(), require_models=True)
+        self.assertIn("MODELS_REQUIRED", codes(issues))
+
+    def test_require_models_with_empty_root_is_error(self):
+        empty = self.root / "models"
+        empty.mkdir()
+        issues, _ = vw.check(self.file(), models_root=[empty], require_models=True)
+        self.assertIn("MODELS_REQUIRED", codes(issues))
+
+    def test_require_models_with_index_passes(self):
+        models = self.root / "models"
+        (models / "diffusion_models").mkdir(parents=True)
+        (models / "diffusion_models" / "x.safetensors").write_bytes(b"stub")
+        issues, _ = vw.check(self.file(), models_root=[models], require_models=True)
+        self.assertEqual(issues, [])
+
+    def test_cli_require_live_exit_1(self):
+        p = self.file()
+        r = run([VERIFY, p, "--require-live"])
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("LIVE_REQUIRED", r.stdout)
+
+
 class TestOutputClasses(Tmp):
     """产物节点与预览节点必须分开：预览算输出、但不算产物。"""
 

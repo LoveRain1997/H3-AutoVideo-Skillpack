@@ -35,6 +35,7 @@
 | Drama 计划 | validate_drama_director_plan.py check | 0 error（W_* 交评审） |
 | MT/Dance 映射 | verify_workflow_inputs.py --map | 无孤儿/悬空/错位 |
 | 提交前全量预检 | verify_workflow_inputs.py（可加 --ui/--server/--models-root） | 0 error（契约见 workflow-preflight-contract.md） |
+| 发布门（不接受降级） | verify_workflow_inputs.py --require-live --require-models | 0 error；缺实例/模型目录时必须报 LIVE_REQUIRED / MODELS_REQUIRED 而非 note |
 | PNG 工作流恢复 | read_comfy_png.py | 至少恢复一份可解析工作流 |
 | 发布脱敏 | sanitize_workflow.py | needs_user_confirm 为空 |
 | LoRA 元数据 | lora_metadata.py | status=ok，或如实 unknown（不编造强度） |
