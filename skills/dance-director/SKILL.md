@@ -49,10 +49,13 @@ G5 合同与配置门禁   python dance-quality-system/check_composition.py cont
                     ERROR = 确定性矛盾；INFO 是事实，交 G6 判断。没有 WARN 层。
                     合同不过不得评分、不得进入提示词编译
        ↓
-G6 独立评审         task/dance-score.json（8 维 100 分；≥80 且合规通过才放行；
-                    无独立 reviewer 只能 status=review；用户显式 waiver 可跳过，但不是 PASS）
+G6 艺术品审         task/g6-review.json（review-report/v2）+ task/dance-score.json（8 维 100 分）
+                    一次会话、一条线、一遍读完：只判艺术；事实（引用/时间/结构）归 G5。
+                    同时写 task/art-brief.md：作品要成立的几条艺术要求 + 每段保住/改掉一行，
+                    G7 按这份 brief 设计提示词。
        ↓
-G7 H3 Prompt 编译   h3-multimodal-prompt（把编排+分镜编译成英文可执行描述；编号不进正文）
+G7 H3 Prompt 编译   h3-multimodal-prompt（按 G6 的 art-brief 设计提示词：艺术要求定方向，
+                    分镜定机位与动作；编号不进正文）
        ↓
 G8 提示词审核       DANCE_PROMPT_COMPLIANCE_AUDIT（唯一节点，10 项全过 → prompt_audit.json）
        ↓
@@ -86,7 +89,9 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 **G6 的用户跳过（显式、留痕、不等于通过）**：用户有权对某个版本说“跳过 G6 独立评审”。这不是默认路径，只在用户明确授权时生效。执行时写 `task/g6-waiver.json`（`schema: g6-waiver/v1`、`authorized_by: user`、`authorized_at`、`reason`、`accepted_risk: true`），gate-status 的 review 记 `REVIEW_WAIVED`，**不得写 REVIEW_APPROVED、不得补造 `dance-score.json`、不得声称已通过 8 维评审**。checker 带 `--waiver` 时允许 `composition.status=final` 无 score，但输出 `INFO [G6-WAIVED-BY-USER]`，且 `final` 永远是 `NOT_ACCEPTED`（交付物必须标注“未经独立评审”）。同一版本不能既 waiver 又提交评分（`WAIVER-SCORE-CONFLICT`）。
 
-**G6 的执行方式（Skill 内部自动质量控制，默认自动启动）**：每当 G5 全绿、导演会话把方案标为 release candidate（`composition.status=review` 或准备放行）时，编排器**自动**启动一个没有参与编舞的独立评审 AI 会话，不向用户询问“要不要评审”、不要求用户指定评审人。审阅包（`dance-composition.json`、`storyboard.json`、`time_contract.json`、`cuts_manifest.json`、`skills/dance-director/reviews/` 下 rubric、`evaluation/scoring-rules.md`）交给它只读评审。评审内部只分两条线，**不按“音乐/时长/美术”再拆第三条**：A 线＝编舞与来源（机制、支撑、出态接续、修法是否真成立），B 线＝机位/分镜/可执行（物理机位、切点、时长容量）。音乐与时长**不重测**：直接读 `task/time_contract.json` 与 `cuts_manifest.json` 的拍点/切点/时长，只判数值对位（承诺拍数 vs 窗口拍数、峰值秒 vs 重音秒）；音频、美术、视觉记忆点由主评审在同一份报告里判，不设独立音频子评审。评审会话运行 checker 只作事实参考、按 rubric 逐维打分、写 `task/dance-score.json`（或 `review-report/v2`）与 `repair_suggestions`；导演会话只负责处理返修，不参与打分。**旧 `warning_dispositions.json` 机制已废弃：合同只出 ERROR/INFO，INFO 是事实，不是待办。** 开发迭代中未到 release candidate 不启动；只有一个会话可用时，方案停在 `review`，不得伪造 `reviewer.id`。
+**G6 的执行方式（Skill 内部自动质量控制，默认自动启动）**：每当 G5 全绿、导演会话把方案标为 release candidate（`composition.status=review` 或准备放行）时，编排器**自动**启动一个没有参与编舞的独立评审 AI 会话，不向用户询问“要不要评审”、不要求用户指定评审人。评审会话先读 `task/review-packet.md`（`build_review_packet.py` 生成，每段八行摘要，约为原文十分之一），一次会话、一条线、一遍读完，**不按维度或音乐/时长/美术拆线**：一审动作是否成立、二审机位与剪辑是否读得通、三审提示词能否拍出来，全部落在同一份报告里。
+
+评审只判艺术，事实归 G5：引用、时间、结构、哈希、拍点对位是已落盘的事实（`time_contract.json`、`cuts_manifest.json`），评审不复核、不重测、不重数；只有 manifest 与作品数值直接矛盾时，才定点复核那一秒。评审写 `task/g6-review.json`（review-report/v2，带 `repair_target`）、`task/dance-score.json`，以及**`task/art-brief.md`**——一页：作品要成立的三到五条艺术要求，加每段“保住什么 / 改掉什么”各一行。导演会话按 art-brief 返修，G7 按 art-brief 设计提示词；导演不参与打分，评审不修改作品。
 
 **为什么 G6 必须独立**：G5 只证明结构、引用、时间自洽；8 维里的编舞丰富度、音乐契合、运镜设计、艺术表现、视觉记忆点无法由 checker 判定。导演自评会把自己的选择当成标准，也会不自觉地为过门禁优化分数；独立评审会话没有参与编舞，才能对“动作是否成立、是否好看”负责。`dance-score.schema.json` 的 `SELF-REVIEW` / `REVIEWER-INDEPENDENT` 是硬校验，不是礼貌建议；checker 只能核对声明，会话是否真的独立靠编排流程保证。
 
