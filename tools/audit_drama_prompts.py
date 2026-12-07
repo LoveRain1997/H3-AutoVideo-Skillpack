@@ -94,10 +94,47 @@ def main(argv: list[str] | None = None) -> int:
         jid = job.get("job_id")
         body = scenes[idx].get("prompt", "") if idx < len(scenes) else ""
         loc = f"prompts[{idx}] {jid}"
+        seg = scenes[idx] if idx < len(scenes) else {}
+        scene_refs = seg.get("ref_files") or seg.get("ref_assets") or []
         if not body:
             aud.error("E_BODY_MISSING", loc, "segment prompt is empty")
             continue
 
+
+        # Ref2VA 六段结构（§2）与参考关系（§4）：模式决定字段族，不能混用
+        if str(job.get("h3_mode") or "") == "Ref2VA":
+            sections = ["subject_definitions:", "summary:", "retention_analysis:",
+                        "detailed_description:", "overall_soundscape:", "non_diegetic_music:"]
+            pos = []
+            for sec in sections:
+                m = re.search(rf"(?m)^\s*{re.escape(sec)}", body)
+                if not m:
+                    aud.error("E_SECTION_MISSING", loc, f"Ref2VA 缺少段落 {sec}")
+                else:
+                    pos.append(m.start())
+            if len(pos) == len(sections) and pos != sorted(pos):
+                aud.error("E_SECTION_ORDER", loc, "Ref2VA 六段顺序不是 "
+                          "subject_definitions → summary → retention_analysis → "
+                          "detailed_description → overall_soundscape → non_diegetic_music")
+            if "integrated_multimodal_description" in body:
+                aud.error("E_MODE_FIELD_MIX", loc,
+                          "Ref2VA 不得用 integrated_multimodal_description（那是 T2VA/I2VA 字段族）")
+            if "[Shot 1]" not in body:
+                aud.error("E_SHOT_SYNTAX", loc, "正文没有 [Shot 1]（Job 内唯一镜头）")
+            if re.search(r"\[Shot\s*[2-9]\d*\]", body):
+                aud.error("E_SHOT_MULTI", loc, "一个 Job 只能有一个真实镜头，不得出现 [Shot 2+]")
+            block = ""
+            if "retention_analysis:" in body:
+                block = body.split("retention_analysis:", 1)[-1].split("detailed_description:", 1)[0]
+            head = body.split("subject_definitions:", 1)[-1].split("summary:", 1)[0]
+            refs = sorted(set(re.findall(r"<Picture \d+>", head)),
+                          key=lambda x: int(re.search(r"\d+", x).group()))
+            for r in refs:
+                line = next((l for l in block.splitlines() if r in l), "")
+                if not line:
+                    aud.error("E_RETENTION_MISSING", loc, f"{r} 没有在 retention_analysis 里给出关系")
+                elif not re.search(r"(fully_preserved|partially_preserved|transferred|weak_reference)", line):
+                    aud.error("E_RETENTION_LABEL", loc, f"{r} 的关系行没有关系词")
         # 9 scene art
         art = sc.get("art_direction") or {}
         for k in ART_KEYS:
@@ -149,7 +186,9 @@ def main(argv: list[str] | None = None) -> int:
         if not hi or not ho:
             aud.error("E_HANDOFF_ANCHOR", loc, "handoff_in/out must carry prompt_anchor")
         else:
-            if hi not in body[: max(600, len(body) // 3)]:
+            region = body.split("detailed_description:", 1)[-1] if "detailed_description:" in body else body
+            region = region.split("[Shot 1]", 1)[0]
+            if hi not in region:
                 aud.error("E_HANDOFF_IN", loc, f"opening does not repeat anchor: {hi!r}")
             tail = body.split("SEGMENT ENDING", 1)[-1] if "SEGMENT ENDING" in body else body[-500:]
             if ho not in tail:
@@ -178,8 +217,12 @@ def main(argv: list[str] | None = None) -> int:
         p.parent.mkdir(parents=True, exist_ok=True)
         rows = ["# 提示词艺术自检（§9.1 机检）", "",
                 f"- 工程：`{root}`", f"- 计划：`{plan_p}`", f"- 覆盖：{len(jobs)} 个 Job", ""]
+        fmt_codes = ("E_SECTION_MISSING", "E_SECTION_ORDER", "E_MODE_FIELD_MIX",
+                     "E_SHOT_SYNTAX", "E_SHOT_MULTI", "E_RETENTION_MISSING", "E_RETENTION_LABEL")
+        fmt_pass = not any(f["code"] in fmt_codes for f in aud.errors)
         rows += ["## 十条清单", "",
                  "| # | 检查 | 执行方 | 结果 |", "|---|---|---|---|",
+                 f"| 0 | Ref2VA 六段结构（§2）/ 参考关系词（§4） | 机检 | {'PASS' if fmt_pass else 'FAIL'} |",
                  f"| 1 | 台词逐字、无编造 | 机检 | {'PASS' if not any(f['code'].startswith('E_LINE') for f in aud.errors) else 'FAIL'} |",
                  "| 2 | 说话者脸部可读 | 机检 | "
                  f"{'PASS' if not any(f['code'] == 'E_FACE_NOT_READABLE' for f in aud.errors) else 'FAIL'} |",

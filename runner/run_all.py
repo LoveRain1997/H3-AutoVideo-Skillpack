@@ -100,6 +100,22 @@ def audit_drama_content(cfg: dict, scenes: list) -> list[str]:
         for ch, rx in channels.items():
             if not re.search(rx, body, re.I):
                 errs.append(f"{jid}: 正文没有 {ch} 通道的可见落点")
+        if str(job.get("h3_mode") or "") == "Ref2VA":
+            sections = ["subject_definitions:", "summary:", "retention_analysis:",
+                        "detailed_description:", "overall_soundscape:", "non_diegetic_music:"]
+            pos = []
+            for sec in sections:
+                m = re.search(rf"(?m)^\s*{re.escape(sec)}", body)
+                if not m:
+                    errs.append(f"{jid}: Ref2VA 缺少段落 {sec}")
+                else:
+                    pos.append(m.start())
+            if len(pos) == len(sections) and pos != sorted(pos):
+                errs.append(f"{jid}: Ref2VA 六段顺序错")
+            if "integrated_multimodal_description" in body:
+                errs.append(f"{jid}: Ref2VA 用了 T2VA 字段族 integrated_multimodal_description")
+            if "[Shot 1]" not in body:
+                errs.append(f"{jid}: 正文没有 [Shot 1]")
         expected = {e["line_id"]: lines[e["line_id"]]
                     for e in (job.get("timeline") or {}).get("dialogue_events", [])
                     if e.get("line_id") in lines}
