@@ -102,10 +102,10 @@
 | `WINDOW-OVERLOAD` | E | 时长 ≥ 标题拍数 × 60 / BPM：8 拍的链在 96 BPM 下至少 5.00s | 0 章规则 9：时间决定动作容量 |
 | `WINDOW-STRETCHED` | W | 时长明显超过标题拍数——小心原地重复或拖延 | 0 章规则 9 |
 | `MOTION-RANGE` / `MOTION-OVERLAP` | E | 动作落在段内，互不重叠 | — |
-| `DENSITY` | — | 已删除。密度不是合规门禁；G5 只查时间轴覆盖，密度是否合理由 G6 按当前作品判断 | — |
+| `DENSITY` | — | 已删除。密度不是合规门禁；G5 只查时间轴覆盖，密度是否合理由 G7 按当前作品判断 | — |
 | `ROTATION-BUDGET` | — | 已删除。标题含旋转的动链条数不等于圈数，不能作为预算 | — |
 | `ROTATION-FORM` / `ROTATION-AXIS` | E/W | `rotation.full_turns` / `partial_turns` 为非负整数；必须写支撑轴 | 旋转按实际圈数计 |
-| `ROTATION-LOAD` | INFO | 任意 30 秒窗口内旋转超过 4 圈时只提示负荷，不判失败；是否合适交 G6 | 旋转技术风险提示 |
+| `ROTATION-LOAD` | INFO | 任意 30 秒窗口内旋转超过 4 圈时只提示负荷，不判失败；是否合适交 G7 | 旋转技术风险提示 |
 
 ### 5.4 状态衔接与静止
 
