@@ -115,6 +115,78 @@ def insert_model_only(graph: dict, nid: str, name: str, strength: float,
             f"原下游 {chain} 已改接新节点；lora={name} strength={strength}")
 
 
+def lora_state(graph: dict) -> dict[str, dict]:
+    """统一的 LoRA 状态表示（契约 §3 闭环）：名称 / 启用 / 模型强度 / CLIP 强度 / 触发词。"""
+    state: dict[str, dict] = {}
+    for nid, node in graph.items():
+        ct = node.get("class_type")
+        inputs = node.get("inputs") or {}
+        if ct == POWER_LOADER:
+            for k, v in inputs.items():
+                if k.startswith("lora_") and isinstance(v, dict):
+                    state[f"{nid}.{k}"] = {
+                        "name": v.get("lora"),
+                        "on": bool(v.get("on", True)),
+                        "model_strength": v.get("strength"),
+                        "clip_strength": v.get("strengthTwo"),
+                        "trigger": v.get("trigger_words") or v.get("triggerWords"),
+                    }
+        elif ct in (MODEL_ONLY, "LoraLoader"):
+            if inputs.get("lora_name"):
+                state[f"{nid}.self"] = {
+                    "name": inputs.get("lora_name"),
+                    "on": True,
+                    "model_strength": inputs.get("strength_model"),
+                    "clip_strength": inputs.get("strength_clip"),
+                    "trigger": None,
+                }
+    return state
+
+
+def dangling_refs(graph: dict) -> list[str]:
+    bad = []
+    for nid, node in graph.items():
+        for field, val in (node.get("inputs") or {}).items():
+            if isinstance(val, list) and len(val) == 2 and isinstance(val[0], str):
+                if val[0] not in graph:
+                    bad.append(f"{nid}.{field} -> {val[0]}")
+    return bad
+
+
+def diff_state(expected: dict, actual: dict) -> list[str]:
+    lines = []
+    for key in sorted(set(expected) | set(actual)):
+        e, a = expected.get(key), actual.get(key)
+        if e == a:
+            continue
+        if e is None:
+            lines.append(f"{key}: 写盘后多出 {a}")
+        elif a is None:
+            lines.append(f"{key}: 写盘后消失（原为 {e}）")
+        else:
+            delta = {k: (e.get(k), a.get(k)) for k in set(e) | set(a) if e.get(k) != a.get(k)}
+            lines.append(f"{key}: 字段不一致 {delta}")
+    return lines
+
+
+def verify_closure(out_path: Path, expected: dict, preexisting: set[str]) -> None:
+    """重新解析落盘文件，与写入前的目标状态逐项比对；不一致即失败，不假定修改成功。"""
+    try:
+        written = json.loads(out_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        fail(f"闭环校验失败：重新读取 {out_path} 出错：{e}")
+    actual = lora_state(written)
+    delta = diff_state(expected, actual)
+    if delta:
+        fail("闭环校验失败——落盘结果与目标状态不一致（请勿假定修改成功）：\n  "
+             + "\n  ".join(delta))
+    new_bad = [d for d in dangling_refs(written) if d not in preexisting]
+    if new_bad:
+        fail("闭环校验失败——写入后新增悬空引用：\n  " + "\n  ".join(new_bad))
+    print(f"[VERIFY] 闭环通过：{len(actual)} 个 LoRA 槽位与目标状态一致，"
+          f"未新增悬空引用")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("workflow", help="API 格式工作流 JSON")
@@ -139,6 +211,10 @@ def main() -> int:
     if cls == POWER_LOADER:
         if a.replace:
             fail("Power Lora Loader 用追加制（多槽并存），不需要 --replace")
+        existing = [v.get("lora") for v in (graph[nid].get("inputs") or {}).values()
+                    if isinstance(v, dict)]
+        if a.lora in existing:
+            print(f"[WARN] 节点 {nid} 已有同名 LoRA {a.lora}，将追加重复槽位（请确认不是误操作）")
         msg = append_power_lora(graph, nid, a.lora, a.strength, a.clip_strength,
                                 on=not a.off)
     else:
@@ -146,10 +222,13 @@ def main() -> int:
             fail("LoraLoaderModelOnly 没有 on/off 开关；不启用就别写入，或改用 Power Lora Loader")
         msg = insert_model_only(graph, nid, a.lora, a.strength, a.replace)
 
+    expected = lora_state(graph)
+    preexisting = set(dangling_refs(graph))
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(graph, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"[OK] {msg}")
+    verify_closure(out, expected, preexisting)
     print(f"     -> {out}")
     print("提醒：LoRA 选用与强度须先过 LORA_DECISION.md 用户确认门（同名 json 建议区间），再写入工作流")
     return 0

@@ -44,5 +44,6 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 - **子图 widget 槽位错位 / bypass 死边**：`tools/workflow-tools/ui_to_api.py` 转换期诊断（警告明示"已转连线的槽位仍占位（COMBO 名错位）"、"源头为空（bypass 死边）"）。
 - **bypass 的 LoadImage 不产生可用参考槽位**：同上工具 docstring 明文——需要参考图生效时必须先解除 bypass 再重新导出。
 - **object_info 双层 COMBO 校验**：转换后逐节点校验合法值（转换期诊断见 `tools/workflow-tools/ui_to_api.py`，提交期拦截见 Runner `validate_combos()`）；坑位总清单见 `skills/python-script-generator/references/workflow-to-api.md`。
+- **提交前预检（写 project.json 之前该跑的）**：`tools/verify_workflow_inputs.py` 按 `references/workflow-preflight-contract.md` 出错误码与退出码——结构/孤儿/悬空/映射 + 活跃度分级 + COMBO 合法值（只给建议不改值）+ 节点注册性与模型文件存在性（`--server` / `--models-root` / `--ui`，缺事实源时只记 `NOTE:` 不算 problem）。手上只有一张 ComfyUI 出图时，先用 `tools/read_comfy_png.py` 把 `prompt`（API）与 `workflow`（界面）分别取出来，再走预检；对外发布前用 `tools/sanitize_workflow.py` 擦路径、剔私有 LoRA，并把需人工确认项过一遍。
 
 （历史：本节原先引用某台开发机上旧 ComfyUI 工作台目录里的一份 WORKFLOW-ADAPT-PLAYBOOK.md §6——该目录随安装清理已散佚，经验要点已并入上述仓库机制，2026-12-06 改为仓库内引用。分发件禁止引用任何机器特定路径。）

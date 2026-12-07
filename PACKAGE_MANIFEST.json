@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 329,
+  "file_count": 333,
   "files": [
     {
       "path": ".gitignore",
@@ -552,8 +552,8 @@
     },
     {
       "path": "references/ai-driven-test-protocol.md",
-      "bytes": 2940,
-      "sha256": "c11043b622aba4125df946b706a3c6c7cd88295d9ddf6aedc62c1af1aa397f50"
+      "bytes": 3244,
+      "sha256": "3fa454e96b0caf7fe4efbc9c7ef16ffd3b0a8859cbe5cd92e44c9f2aaf31b5b5"
     },
     {
       "path": "references/body-mechanics-and-costume-physics.md",
@@ -619,6 +619,11 @@
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
       "bytes": 642539,
       "sha256": "44b8c86e80d734327d725710a4485fec9b10390e8c7e38de190ac70bab8d1bbf"
+    },
+    {
+      "path": "references/workflow-preflight-contract.md",
+      "bytes": 10688,
+      "sha256": "ed0e000e4d40bfb96a3ec9452c2ebc632a4a85b41b31604675f2cc03d0a60885"
     },
     {
       "path": "reports/creative-os-m0-baseline.md",
@@ -877,8 +882,8 @@
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
-      "bytes": 6271,
-      "sha256": "80b2487104b7edea9f39f8a9733f9be41d3baba75440252f4d70aa0ba5d9e8a6"
+      "bytes": 6936,
+      "sha256": "f8cc93d5adaf232be4f01e201b6f8f4aee501f1f65d429ea081665df5cefa342"
     },
     {
       "path": "start_macos.command",
@@ -1176,9 +1181,14 @@
       "sha256": "ed3dda0bc70f88199dda516469bc1f9e51c5daf4c144a38ff2c9452ff2f75cd5"
     },
     {
+      "path": "tests/test_workflow_preflight.py",
+      "bytes": 19625,
+      "sha256": "834f1ad279b0232c29c9af88f41db7feca5e37454dc3677d62cae6dfe380c54d"
+    },
+    {
       "path": "tools/add_lora.py",
-      "bytes": 7463,
-      "sha256": "b7b953698c4c195ae615a02d816935249c6774edec65391e1f7c3545e2807d65"
+      "bytes": 11004,
+      "sha256": "461971da11edf6e3f04d362c95c6a2aad9df1bf4ac34deb1f3c0e8f157c94dff"
     },
     {
       "path": "tools/analyze_workflow.py",
@@ -1596,6 +1606,16 @@
       "sha256": "5bed22cc41005cc256fc38f96b43028b2c1b00158213bd1a5f12f4456bb6b670"
     },
     {
+      "path": "tools/read_comfy_png.py",
+      "bytes": 10444,
+      "sha256": "9362f6a004e85d09f8251f3acb1825aed544dd51580ad73bec1ae7faf59ea9c1"
+    },
+    {
+      "path": "tools/sanitize_workflow.py",
+      "bytes": 13119,
+      "sha256": "5addee6a0a96e094407cc438fafdcb8748527a3a2757dfa4deb2bb71841984b2"
+    },
+    {
       "path": "tools/setup_comfyui.py",
       "bytes": 16820,
       "sha256": "8f7b0589e8964bc2b7c26049e75cceba5cfe155e219be3a4006b6fcb7b53f66b"
@@ -1642,8 +1662,8 @@
     },
     {
       "path": "tools/verify_workflow_inputs.py",
-      "bytes": 7772,
-      "sha256": "a51ed94ba3a6bdaee8f72de57ce33815c926169b2576a6008e1bbf9437db7674"
+      "bytes": 29582,
+      "sha256": "f4fea32d4daf712609e54ad4683c84dac0d0e3c4dfe940658e64afbd71b1d730"
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
