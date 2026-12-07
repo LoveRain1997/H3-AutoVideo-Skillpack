@@ -45,6 +45,8 @@ scratch_*
 tmp_*
 temp_*
 _*.py
+# 包标记文件不是会话临时脚本：必须入库，否则 tests/ 会被环境里的同名包遮蔽
+!**/__init__.py
 *.bak
 *.orig
 *.rej

@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[1]
 TESTS = REPO / "tests"
 if str(TESTS) not in sys.path:
     sys.path.insert(0, str(TESTS))
-from tela_support import (CHECKPOINT, LORA, MEDIA_MP4, MEDIA_PNG, fake_cli_env,
+from tests.tela_support import (CHECKPOINT, LORA, MEDIA_MP4, MEDIA_PNG, fake_cli_env,
                           fake_tela_cli, runner_env)  # noqa: E402
 TEMPLATE = REPO / "templates" / "build.py"
 EXAMPLE_PLAN = REPO / "examples" / "drama" / "director-plan.example.json"
