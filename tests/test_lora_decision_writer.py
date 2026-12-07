@@ -215,18 +215,30 @@ class TestWriter(Tmp):
         r, out = self.write("loramanager-loader.api.json", dec)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         node = load(out)["2"]
-        items = json.loads(node["inputs"]["loras"])
-        self.assertEqual(len(items), 2)
-        old = items[0]
-        self.assertEqual(old["name"], "public.safetensors")
-        self.assertEqual(old["lbw"], "preset-a")
-        self.assertEqual(old["curve"], "ease")
-        new = items[1]
-        self.assertEqual(new["name"], "DANCE-minimax-h3.safetensors")
+        items = node["inputs"]["loras"]
+        self.assertIsInstance(items, list, "原图是数组序列化，写回必须还是数组")
+        self.assertEqual(len(items), 3)
+        first = items[0]
+        self.assertEqual(first["name"], "illustrious_all_rated_v1")
+        self.assertTrue(first["active"])
+        inactive = items[1]
+        self.assertEqual(inactive["name"], "748cm_illu")
+        self.assertFalse(inactive["active"])
+        self.assertEqual(inactive["lbw"], {"preset": "block-a"})
+        self.assertEqual(inactive["curve"], {"enabled": False})
+        new = items[2]
+        self.assertEqual(new["name"], "DANCE-minimax-h3",
+                         "LoraManager 列表里的名字不带扩展名")
         self.assertEqual(new["strength"], 0.8)
         self.assertEqual(new["clipStrength"], 0.7)
         self.assertTrue(new["active"])
-        self.assertEqual(node["inputs"]["text"], "existing prompt text stays untouched")
+        for key in ("expanded", "selected", "locked"):
+            self.assertIn(key, new, f"新条目要跟住真机 UI 字段 {key}")
+        self.assertNotIn("lbw", new, "新条目不能继承别人的分块配置")
+        self.assertEqual(
+            node["inputs"]["text"],
+            "<lora:illustrious_all_rated_v1:0.6> <lora:748cm_illu:0.6> "
+            "<lora:DANCE-minimax-h3:0.8:0.7>")
 
     def test_disable_entry_is_not_loaded(self):
         dec = self.decision([candidate(decision="disable")])
@@ -236,21 +248,24 @@ class TestWriter(Tmp):
         self.assertFalse(out.exists())
 
     def test_duplicate_updates_instead_of_appending(self):
-        dec = self.decision([candidate(lora_file="public.safetensors",
+        # 夹具条目名不带扩展名，决策里带 .safetensors：必须按同一文件更新
+        dec = self.decision([candidate(lora_file="748cm_illu.safetensors",
                                        final_strength=0.4, final_clip_strength=0.4)])
         r, out = self.write("loramanager-loader.api.json", dec)
         self.assertEqual(r.returncode, 0, r.stdout)
-        items = json.loads(load(out)["2"]["inputs"]["loras"])
-        self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]["strength"], 0.4)
-        self.assertEqual(items[0]["clipStrength"], 0.4)
+        items = load(out)["2"]["inputs"]["loras"]
+        self.assertEqual(len(items), 2)
+        hit = [x for x in items if x["name"] == "748cm_illu"][0]
+        self.assertEqual(hit["strength"], 0.4)
+        self.assertEqual(hit["clipStrength"], 0.4)
+        self.assertTrue(hit["active"], "决策 enable 应把原禁用行重新启用")
 
     def test_same_name_different_path_is_ambiguous(self):
         loras = self.root / "loras"
         (loras / "sub").mkdir(parents=True)
-        (loras / "public.safetensors").write_bytes(b"a")
-        (loras / "sub" / "public.safetensors").write_bytes(b"b")
-        dec = self.decision([candidate(lora_file="sub/public.safetensors")])
+        (loras / "illustrious_all_rated_v1.safetensors").write_bytes(b"a")
+        (loras / "sub" / "illustrious_all_rated_v1.safetensors").write_bytes(b"b")
+        dec = self.decision([candidate(lora_file="sub/illustrious_all_rated_v1.safetensors")])
         r, _ = self.write("loramanager-loader.api.json", dec, "--loras-dir", loras)
         self.assertEqual(r.returncode, 1)
         self.assertIn("DUPLICATE_AMBIGUOUS", r.stdout)
@@ -263,8 +278,8 @@ class TestWriter(Tmp):
         stack = g["10"]["inputs"]["loras"]
         self.assertIsInstance(stack, list)
         self.assertEqual([i["name"] for i in stack],
-                         ["stack-base.safetensors", "DANCE-minimax-h3.safetensors"])
-        self.assertEqual(json.loads(g["11"]["inputs"]["loras"]), [])
+                         ["stack-base", "DANCE-minimax-h3"])
+        self.assertEqual(g["11"]["inputs"]["loras"], [])
 
     def test_stacker_multi_consumer_refused(self):
         dec = self.decision([candidate()])
@@ -293,8 +308,10 @@ class TestWriter(Tmp):
         dec = self.decision([candidate(final_clip_strength=None, final_strength=0.6)])
         r, out = self.write("wanvideo-select.api.json", dec, node="20")
         self.assertEqual(r.returncode, 0, r.stdout)
-        items = json.loads(load(out)["20"]["inputs"]["loras"])
+        items = load(out)["20"]["inputs"]["loras"]
+        self.assertEqual(items[-1]["name"], "DANCE-minimax-h3")
         self.assertEqual(items[-1]["strength"], 0.6)
+        self.assertEqual(items[-1]["clipStrength"], 0.6)
 
     def test_wanvideo_rejects_clip_strength(self):
         dec = self.decision([candidate(final_clip_strength=0.3, final_strength=0.6)])
@@ -373,6 +390,64 @@ class TestWriter(Tmp):
         payload = json.loads(r.stdout)
         self.assertEqual(payload["status"], "ok")
         self.assertEqual(payload["node"], "2")
+
+    def test_v3_value_wrapper_shape_is_preserved(self):
+        dec = self.decision([candidate()])
+        r, out = self.write("loramanager-loader-v3.api.json", dec)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        raw = load(out)["2"]["inputs"]["loras"]
+        self.assertIsInstance(raw, dict)
+        self.assertIn("__value__", raw)
+        names = [i["name"] for i in raw["__value__"]]
+        self.assertEqual(names, ["ppw_v7_Animv4", "DANCE-minimax-h3"])
+
+    def test_prompt_text_is_never_rewritten_as_lora_syntax(self):
+        dec = self.decision([candidate()])
+
+        def mutate(doc):
+            doc["2"]["inputs"]["text"] = "a photo, <lora:illustrious_all_rated_v1:0.6>"
+
+        wf = self.workflow("loramanager-loader.api.json", mutate)
+        out = self.root / "o.json"
+        r = run([TOOL, wf, "--decision", dec, "--out", out, "--node", "2"])
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("不是纯 LoRA 语法", r.stdout)
+        self.assertEqual(load(out)["2"]["inputs"]["text"],
+                         "a photo, <lora:illustrious_all_rated_v1:0.6>")
+        self.assertEqual(len(load(out)["2"]["inputs"]["loras"]), 3)
+
+    def test_text_syntax_follows_updated_strength(self):
+        dec = self.decision([candidate(lora_file="748cm_illu.safetensors",
+                                       final_strength=0.35, final_clip_strength=0.35)])
+        r, out = self.write("loramanager-loader.api.json", dec)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(
+            load(out)["2"]["inputs"]["text"],
+            "<lora:illustrious_all_rated_v1:0.6> <lora:748cm_illu:0.35>")
+
+    def test_save_image_loramanager_counts_as_output(self):
+        dec = self.decision([candidate(lora_file="illustrious_all_rated_v1.safetensors",
+                                       final_strength=0.6, final_clip_strength=0.6)])
+        r, out = self.write("loramanager-save-image.api.json", dec)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        g = load(out)
+        self.assertEqual(len(g["2"]["inputs"]["loras"]), 1,
+                         "同一文件按扩展名无关判重，不应追加第二条")
+
+    def test_widget_shift_blocks_write_instead_of_dropping_loras(self):
+        """老工作流把 LoRA 列表存到了别的字段：宁可不写，也不能覆盖原列表。"""
+        dec = self.decision([candidate()])
+
+        def mutate(doc):
+            inputs = doc["2"]["inputs"]
+            inputs["__lm_autocomplete_meta_text"] = inputs.pop("loras")
+            inputs["loras"] = []
+
+        wf = self.workflow("loramanager-loader.api.json", mutate)
+        r = run([TOOL, wf, "--decision", dec, "--out", self.root / "o.json", "--node", "2"])
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("TARGET_SCHEMA_AMBIGUOUS", r.stdout)
+        self.assertFalse((self.root / "o.json").exists())
 
 
 if __name__ == "__main__":

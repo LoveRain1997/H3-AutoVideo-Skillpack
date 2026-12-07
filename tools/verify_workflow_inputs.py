@@ -39,7 +39,14 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "CreateVideo")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lora_payload import (  # noqa: E402
+    LM_SAVE_IMAGE, PAYLOAD_CLASSES, find_payload, item_active, item_name,
+    strength_keys,
+)
+
+OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "CreateVideo",
+                  LM_SAVE_IMAGE)
 LOAD_TYPES = {"LoadImage": "image", "LoadAudio": "audio", "VHS_LoadVideo": "video"}
 MAP_EXPECT = {"audio_input": "LoadAudio", "video_input": "VHS_LoadVideo",
               "image_input": "LoadImage"}
@@ -59,6 +66,8 @@ MODEL_SLOTS = {
     "VAELoader": [("vae_name", "vae")],
     "LoraLoader": [("lora_name", "loras")],
     "LoraLoaderModelOnly": [("lora_name", "loras")],
+    "Checkpoint Loader (LoraManager)": [("ckpt_name", "checkpoints")],
+    "Unet Loader (LoraManager)": [("unet_name", "diffusion_models")],
     "UpscaleModelLoader": [("model_name", "upscale_models")],
     "FrameInterpolationModelLoader": [("model_name", "upscale_models")],
     "ControlNetLoader": [("control_net_name", "controlnet")],
@@ -404,7 +413,7 @@ def check_structure(ctx: Context) -> None:
     g = ctx.graph
     if not output_ids(g):
         ctx.add("NO_OUTPUT", ERROR, "执行图里没有输出节点（SaveVideo/SaveImage/"
-                "VHS_VideoCombine/CreateVideo）——产物无法落盘",
+                "VHS_VideoCombine/CreateVideo/Save Image (LoraManager)）——产物无法落盘",
                 hint="回 ComfyUI 补输出节点后重新 Export (API)")
     for nid, node in g.items():
         ct = node.get("class_type")
@@ -573,6 +582,23 @@ def model_deps(g: dict) -> list[dict]:
                         deps.append({"node": nid, "class": ct, "field": k,
                                      "file": name.strip(), "category": "loras",
                                      "on": bool(v.get("on", True))})
+        elif ct in PAYLOAD_CLASSES:
+            # LoraManager 的 LORAS 列表（数组 / JSON 字符串 / {"__value__":[...]}）：
+            # 条目名不带扩展名，交给 match_model 的去扩展名档匹配。
+            p = find_payload(node)
+            if p is None:
+                continue
+            mk, _ = strength_keys(p.items)
+            for idx, item in enumerate(p.items):
+                if not isinstance(item, dict) or item.get("_isDummy"):
+                    continue
+                name = item_name(item)
+                if not name.strip():
+                    continue
+                deps.append({"node": nid, "class": ct, "field": f"{p.key}[{idx}]",
+                             "file": name.strip(), "category": "loras",
+                             "on": bool(item_active(item)),
+                             "strength": item.get(mk)})
     return deps
 
 

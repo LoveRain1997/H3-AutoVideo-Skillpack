@@ -195,8 +195,10 @@ python tools/add_lora.py workflow.api.json \
 
 - `--decision` 与 `--lora` 互斥：授权来源必须唯一；手动 `--lora` 必须加 `--manual` 显式承认绕过授权门（调试专用）。
 - 目标适配：rgthree 多槽 / `LoraLoaderModelOnly` / LoraManager `Loader`、`Stacker`、`WanVideo Select`。Text Loader 与 Pool/Randomizer/Cycler 只识别不写（P1/P2）。
-- 结构前置：目标必须在输出链上；Stacker 必须恰有一个下游且下游是 LoraManager Loader；同名不同路径 → 歧义停止；同一文件已在 Stack/Loader 另一处 → 重复停止。
-- 写入只动目标节点的目标字段，已有条目的未知字段（`lbw`/`curve`）原样保留；`text` 提示词不动。
+- LoraManager 字段与序列化按插件 0.8.30 真机源码校准（`py/nodes/lora_loader.py`、`lora_stacker.py`、`wanvideo_lora_select.py`、`py/nodes/utils.py::get_loras_list`）：`loras` 接受数组 / JSON 字符串 / `{"__value__": [...]}` 并原形态写回；条目字段 `name`/`strength`/`active`/`expanded`/`clipStrength`/`selected`/`locked`，`active` 缺省为 False（不加载）；名字不带扩展名，判重按扩展名无关。
+- 结构前置：目标必须在输出链上（`Save Image (LoraManager)` 与 `SaveVideo`/`SaveImage`/`VHS_VideoCombine`/`CreateVideo` 同为输出口）；Stacker 必须恰有一个下游且下游是 LoraManager Loader；同名不同路径 → 歧义停止；同一文件已在 Stack/Loader 另一处 → 重复停止。
+- 写入只动目标节点的目标字段，已有条目的未知字段（`lbw`/`curve`/私有键）原样保留，但不复制给新行；`text` 仅在纯 `<lora:...>` 语法时同步强度，混入提示词则不动只报告。
+- `loras` 为空但其它字段藏着 LoRA 列表（老工作流 widget 映射错位）→ `TARGET_SCHEMA_AMBIGUOUS` 停止，避免覆盖原列表；不猜、不迁移。
 - 落盘后重新解析，按统一状态逐项比对（名称/启用/模型强度/CLIP 强度），并检查没有新增悬空引用；不一致即失败。
 - 触发词只核对不注入：报"已在提示词中 / 未出现"，由提示词阶段处理。
 - 不支持独立 CLIP 强度的节点（`LoraLoaderModelOnly`、WanVideo Select）遇到 clip≠model 直接拒绝，不假装已应用。
