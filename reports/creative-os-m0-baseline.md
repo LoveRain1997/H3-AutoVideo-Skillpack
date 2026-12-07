@@ -203,6 +203,18 @@ python -m pytest -q --ignore=tests/test_drama_knowledge_integration.py
 
 补充实测：`python -m unittest discover -s tests -t .` 同样失败，报 `ImportError: Start directory is not importable: '...\\tests'` —— **同一个根因**（`tests/` 缺 `__init__.py`，既不是常规包也无法被 unittest discovery 当作可导入起点）。也就是说这个缺陷影响 pytest 与 unittest 两条常规执行路径。
 
+### 5.4 Task 0.5 修复记录（测试基线恢复）
+
+按 §5.2 建议的最小修法实施（3 个空 `__init__.py` + 4 个测试文件导入路径 + `.gitignore` 加 `!**/__init__.py` 例外）后，全套件实跑：
+
+```powershell
+python -X utf8 -m pytest -q
+# 523 passed, 54 subtests passed in 152.02s
+# exit=0
+```
+
+对比修复前：509 passed（`--ignore` 掉坏文件）→ 523 passed（无 ignore，`test_drama_knowledge_integration.py` 恢复收集并通过，+14 项）。`tests/` 现在是常规包，优先于 site-packages 的同名 `tests` 包，pytest 与 unittest 两条路径均恢复可用。
+
 ---
 
 ## 6. 与规格的差异（实测 vs 规格陈述）
@@ -215,6 +227,9 @@ python -m pytest -q --ignore=tests/test_drama_knowledge_integration.py
 | 规格 §20 Task 0 产出路径 `reports/creative-os-m0-baseline.md` | `reports/` 已存在且有同类报告 | 沿用该目录，符合仓库惯例 |
 | 规格未提及 | 本机存在同名 `tests` site-packages 包，导致主套件收集失败 | 新增缺陷，已定位根因与修法 |
 | 规格未提及 | `skills/drama-director/SKILL.md` → `skills/h3-camera-director` 的越界引用 | 新增发现，与规格"Skill 边界"要求一致（规格 §0.3 禁止项） |
+| 规格未提及 | 仓里已有 `scripts/h3av.py`（Portable Core CLI，19958 B）：`init/status/doctor/update/knowledge/skill-source` | 新增发现的既有资产。总控 `creative-orchestrator` 是 Skill、不是 CLI，两者应共存：宿主环境问题走 h3av.py，创作路由走 Orchestrator，不要重造一套 setup 命令 |
+| 规格未提及 | `VERSION.json` 当前 `package_version=0.5.0`，其 `git.commit` 仍指向 `67abc64`（已落后 HEAD 十余笔） | Task 8 更新版本时一并纠正；`PACKAGE_MANIFEST.json` 同样是清单漂移点 |
+| 规格未提及 | `.gitignore` 的 `_*_.py`（会话临时脚本兜底）会连带忽略 `__init__.py` | 新增发现：任何需要入库的包标记都会被这条规则挡掉，已加 `!**/__init__.py` 例外 |
 
 ---
 

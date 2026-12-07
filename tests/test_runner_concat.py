@@ -27,7 +27,7 @@ if str(REPO / "runner") not in sys.path:
     sys.path.insert(0, str(REPO / "runner"))
 import run_all  # noqa: E402
 
-from tela_support import FFPROBE, HAS_FFMPEG, make_video  # noqa: E402
+from tests.tela_support import FFPROBE, HAS_FFMPEG, make_video  # noqa: E402
 
 
 def probe(path: Path) -> dict:

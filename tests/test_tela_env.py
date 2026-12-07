@@ -23,7 +23,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tela_support import CHECKPOINT, LORA, cli_calls, fake_cli_env, fake_tela_cli  # noqa: E402
+from tests.tela_support import CHECKPOINT, LORA, cli_calls, fake_cli_env, fake_tela_cli  # noqa: E402
 
 
 def load_tela_env():

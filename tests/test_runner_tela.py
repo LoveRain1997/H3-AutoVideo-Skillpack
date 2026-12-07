@@ -29,7 +29,7 @@ if str(REPO / "runner") not in sys.path:
     sys.path.insert(0, str(REPO / "runner"))
 import run_all  # noqa: E402
 
-from tela_support import (  # noqa: E402
+from tests.tela_support import (  # noqa: E402
     AUDIO_MAP, CHECKPOINT, FFMPEG, FFPROBE, HAS_FFMPEG, LORA, MP4_BYTES, PNG_BYTES, MEDIA_MP4,
     MEDIA_PNG, TELA_DIR, VIDEO_MAP, MockTela, cli_calls, fake_cli_env, fake_tela_cli, make_png,
     make_task, make_video, project, read_log, run_runner, runner_env, tela_template, write_json,
