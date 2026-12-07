@@ -68,7 +68,7 @@
 - **`CONTRACT_NOT_RUN` 永远不等于 PASS**：检查没跑完就不能冒充通过。
 - 审核一次看完全片：五问各作答一次，待改点一次列全，由写提示词的一方改完。
 - 判断归人：动作是否成立、是否在拍上、镜头是否服务动作、画面是否分层、有没有记忆点。
-细则：[合同门禁](evaluation/compliance-gates.md) · [艺术要求](../core/quality/art-requirements.md) · [审核题与投喂包](../core/quality/review-prompt.md)。
+细则：[合同门禁](evaluation/compliance-gates.md) · [导演台](../core/quality/director-stand.md) · [审核题与投喂包](../core/quality/review-prompt.md)。
 
 ## 7. 三个角色
 

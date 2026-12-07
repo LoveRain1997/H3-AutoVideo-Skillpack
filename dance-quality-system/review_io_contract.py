@@ -15,48 +15,29 @@ ROLES = {
 # ---- 四条业务共用的固定名字 ---------------------------------------------
 REVIEW_PROMPT = "review-prompt.md"                 # 项目根：投喂清单
 REVIEW_OUTPUT = "task/art-review.md"               # 审核回执（四业务同名）
+REVIEW_REQUEST = "task/review-request.md"          # 投喂包（固定题 + 固定附件）
 REVIEW_UPGRADE = "task/art-review-upgrade.json"    # 经验升级：改动建议
 
-# ---- 每条业务的固定输入 --------------------------------------------------
+# ---- 投喂只有两样：本业务的导演台 + 提示词 ------------------------------
+# 导演台是固定的判断方向，一台业务一台；提示词是该业务 prompts/ 下的全部段落。
+# 编排、分镜、段计划、参考图、歌词、音频分析、任何 JSON 都不进投喂包。
+DIRECTOR_STAND = "director-stand.md"                # 仓库 core/quality/ 下
+
 ROUTE_INPUTS = {
-    "dance": {
-        "prompts": "prompts/seg{index:02d}.md",
-        "prompt_index": "prompts/all_prompts.md",
-        "music_facts": "docs/audio_analysis.json",
-        "cuts": "audio/segments/cuts_manifest.json",
-        "composition": "task/dance-composition.json",
-        "storyboard": "task/storyboard.json",
-        "plan": "task/segment-plan.json",
-        "trace": "task/knowledge_trace.json",
-        "decisions": "task/creative_decisions.json",
-        "reference_map": "task/reference-map.json",
-    },
-    "drama": {
-        "plan": "task/drama/drama-plan.json",
-        "storyboard": "task/drama/storyboard.json",
-        "script": "task/drama/script.md",
-        "reference_registry": "task/common/reference-registry.json",
-    },
-    "motion_transfer": {
-        "prompts": "prompts/seg{index:02d}.md",
-        "reference_video": "refs/reference.mp4",
-        "mechanism": "task/mechanism.json",
-        "plan": "task/segment-plan.json",
-    },
-    "galgame": {
-        "branches": "task/galgame/branches.json",
-        "visual_notes": "task/galgame/visual-notes.md",
-        "assets": "task/galgame/assets.json",
-    },
+    "dance": {"prompts": "prompts/seg{index:02d}.md"},
+    "drama": {"prompts": "prompts/job{index:02d}.md"},
+    "motion_transfer": {"prompts": "prompts/seg{index:02d}.md"},
+    "galgame": {"prompts": "prompts/scene{index:02d}.md"},
 }
 
-# ---- 每条业务只有一份事实权威；其余文件从它派生 --------------------------
-FACT_SOURCES = {
-    "dance": "music_facts",
-    "drama": "plan",
-    "motion_transfer": "mechanism",
-    "galgame": "branches",
+# ---- 每条业务对应哪一台导演台（标题原文） --------------------------------
+DIRECTOR_STAND_TITLES = {
+    "dance": "## 舞蹈导演台",
+    "drama": "## 短剧导演台",
+    "motion_transfer": "## 动作迁移导演台",
+    "galgame": "## 视觉小说导演台",
 }
+
 
 # ---- 每条业务固定的题（题不随项目变，项目只换附件） ----------------------
 REVIEW_QUESTIONS = {
@@ -107,11 +88,11 @@ def required_inputs(route: str) -> dict[str, str]:
     return dict(ROUTE_INPUTS[route])
 
 
-def fact_source(route: str) -> str:
-    """返回该业务的唯一事实权威：文件路径。"""
-    if route not in FACT_SOURCES:
+def director_stand(route: str) -> str:
+    """返回该业务的导演台标题；未知业务直接报错。"""
+    if route not in DIRECTOR_STAND_TITLES:
         raise KeyError(f"未知业务路线：{route}")
-    return ROUTE_INPUTS[route][FACT_SOURCES[route]]
+    return DIRECTOR_STAND_TITLES[route]
 
 
 def questions(route: str) -> list[str]:

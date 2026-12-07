@@ -1,6 +1,6 @@
 # 舞蹈艺术审核
 
-> 先读 `core/quality/review-protocol.md`；题在 `core/quality/art-requirements.md`，投喂包在 `core/quality/review-prompt.md`。
+> 先读 `core/quality/review-protocol.md`；导演台在 `core/quality/director-stand.md`，投喂规则在 `core/quality/review-prompt.md`。
 
 舞蹈只做一份审核，不分维度、不评分、不逐段打分。审核对象是 `prompts/seg01–19.md` 全片正本，事实核对读项目指定的音乐分析与编排、分镜、段计划。
 
