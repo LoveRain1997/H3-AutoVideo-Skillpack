@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/creative-project.schema.json",
+  "title": "Creative project index (creative-project/v1)",
+  "description": "Root index and status entry of a creative project. It links authorities and domain plans by relative path; it never copies domain plan bodies. Paths are relative to the project root and must resolve to existing files once created.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "project_id", "title", "primary_domain", "supporting_domains", "task_type", "status", "authorities", "artifacts", "domain_plans", "execution_refs", "created_at", "updated_at"],
+  "properties": {
+    "schema_version": {"const": "creative-project/v1"},
+    "project_id": {"type": "string", "minLength": 1, "description": "Immutable after creation."},
+    "title": {"type": "string", "minLength": 1},
+    "primary_domain": {"enum": ["dance", "drama", "galgame", "game", "asset", "audio", "editing", "video_analysis", "motion_transfer"]},
+    "supporting_domains": {"type": "array", "items": {"enum": ["dance", "drama", "galgame", "game", "asset", "audio", "editing", "video_analysis", "motion_transfer"]}, "uniqueItems": true},
+    "task_type": {"type": "string", "minLength": 1},
+    "status": {"enum": ["intake", "planning", "awaiting_approval", "approved", "executing", "reviewing", "completed", "blocked", "cancelled"]},
+    "root": {"type": "string"},
+    "authorities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_contract", "source_manifest", "canon", "reference_registry", "asset_registry"],
+      "properties": {
+        "user_contract": {"$ref": "#/definitions/relPathOrNull"},
+        "source_manifest": {"$ref": "#/definitions/relPathOrNull"},
+        "canon": {"$ref": "#/definitions/relPathOrNull"},
+        "reference_registry": {"$ref": "#/definitions/relPathOrNull"},
+        "asset_registry": {"$ref": "#/definitions/relPathOrNull"}
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decisions", "reviews_dir", "feedback_dir"],
+      "properties": {
+        "decisions": {"type": "string", "minLength": 1},
+        "reviews_dir": {"type": "string", "minLength": 1},
+        "feedback_dir": {"type": "string", "minLength": 1}
+      }
+    },
+    "domain_plans": {
+      "type": "object",
+      "description": "Only domains actually enabled in this project are registered.",
+      "additionalProperties": {"$ref": "#/definitions/relPathOrNull"}
+    },
+    "execution_refs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "video_project": {"$ref": "#/definitions/relPathOrNull"},
+        "galgame_project": {"$ref": "#/definitions/relPathOrNull"}
+      }
+    },
+    "created_at": {"$ref": "#/definitions/isoDatetime"},
+    "updated_at": {"$ref": "#/definitions/isoDatetime"}
+  },
+  "definitions": {
+    "relPathOrNull": {"type": ["string", "null"], "description": "Relative path from the project root, or null while the optional document has not been created. Never a machine-specific absolute path."},
+    "isoDatetime": {"type": "string", "format": "date-time"}
+  }
+}

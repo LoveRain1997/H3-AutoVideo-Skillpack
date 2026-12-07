@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/decision.schema.json",
+  "title": "Decision log entry (decision/v1)",
+  "description": "One JSONL record per significant tradeoff. Candidate counts are never a fixed quota; low-risk simple choices may pick directly with a short reason. Every decision must be traceable to evidence and affected artifacts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision_id", "domain", "question", "chosen", "reason_summary", "status", "created_at"],
+  "properties": {
+    "decision_id": {"type": "string", "pattern": "^DEC-\\d{3,}$"},
+    "domain": {"enum": ["dance", "drama", "galgame", "game", "asset", "audio", "editing", "video_analysis", "motion_transfer", "project"]},
+    "question": {"type": "string", "minLength": 1},
+    "options_considered": {"type": "array", "items": {"type": "string"}},
+    "chosen": {"type": "string", "minLength": 1},
+    "rejected": {"type": "array", "items": {"type": "string"}},
+    "reason_summary": {"type": "string", "minLength": 1},
+    "tradeoffs": {"type": "array", "items": {"type": "string"}},
+    "evidence_refs": {"type": "array", "items": {"type": "string"}, "description": "Canon/reference/artifact ids backing the decision."},
+    "affected_artifacts": {"type": "array", "items": {"type": "string"}},
+    "approved_by": {"type": "string"},
+    "status": {"enum": ["accepted", "rejected", "deferred", "superseded"]},
+    "created_at": {"type": "string", "format": "date-time"}
+  }
+}

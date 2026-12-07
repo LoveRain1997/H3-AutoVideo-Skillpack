@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/reference-registry.schema.json",
+  "title": "Reference registry (reference-registry/v1)",
+  "description": "Per-dimension authority for every reference image/video/audio. Conflicts are resolved per dimension, never by one global priority: user per-dimension designation > designated authority of the media > approved canon > domain director creativity. Dimensions marked authoritative must not be overridden by prompt wording.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "references"],
+  "properties": {
+    "schema_version": {"const": "reference-registry/v1"},
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reference_id", "source_id", "media_type", "path", "role", "authority", "scope", "approval_status"],
+        "properties": {
+          "reference_id": {"type": "string", "pattern": "^REF-\\d{2,}$"},
+          "source_id": {"type": "string", "pattern": "^SRC-\\d{2,}$"},
+          "media_type": {"enum": ["image", "video", "audio"]},
+          "path": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "role": {"enum": ["world_master", "character_anchor", "scene_anchor", "style_reference", "motion_source", "prop_reference", "supporting"]},
+          "subjects": {"type": "array", "items": {"type": "string"}, "description": "Entity ids this reference governs, e.g. character ids."},
+          "authority": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "All visual dimensions must be declared explicitly; unspecified dimensions cannot be interpreted as automatically authoritative.",
+            "required": ["identity", "face", "hair", "costume", "body_proportion", "pose", "action", "environment", "lighting", "color_palette", "props", "camera", "composition", "style", "text_overlay"],
+            "properties": {
+              "identity": {"$ref": "#/definitions/authorityLevel"},
+              "face": {"$ref": "#/definitions/authorityLevel"},
+              "hair": {"$ref": "#/definitions/authorityLevel"},
+              "costume": {"$ref": "#/definitions/authorityLevel"},
+              "body_proportion": {"$ref": "#/definitions/authorityLevel"},
+              "pose": {"$ref": "#/definitions/authorityLevel"},
+              "action": {"$ref": "#/definitions/authorityLevel"},
+              "environment": {"$ref": "#/definitions/authorityLevel"},
+              "lighting": {"$ref": "#/definitions/authorityLevel"},
+              "color_palette": {"$ref": "#/definitions/authorityLevel"},
+              "props": {"$ref": "#/definitions/authorityLevel"},
+              "camera": {"$ref": "#/definitions/authorityLevel"},
+              "composition": {"$ref": "#/definitions/authorityLevel"},
+              "style": {"$ref": "#/definitions/authorityLevel"},
+              "text_overlay": {"$ref": "#/definitions/authorityLevel"}
+            }
+          },
+          "scope": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "e.g. all_segments, scene:SC01."},
+          "retention": {"enum": ["full_preservation", "partial_preservation", "no_preservation"]},
+          "approval_status": {"enum": ["draft", "user_confirmed", "approved", "rejected"]}
+        }
+      }
+    }
+  },
+  "definitions": {
+    "authorityLevel": {"enum": ["authoritative", "reference_only", "inspiration_only", "forbidden", "not_provided"]}
+  }
+}

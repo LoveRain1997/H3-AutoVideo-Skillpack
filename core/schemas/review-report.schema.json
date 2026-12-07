@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/review-report.schema.json",
+  "title": "Review report (review-report/v1)",
+  "description": "Unified independent review contract. reviewer_type=self_review never satisfies an independent-review gate; NOT_RUN is never interpreted as PASS. Every finding carries severity, dimension, evidence location, audience/user impact and an actionable repair. The reviewer must report the artifact hash it reviewed; the review goes stale when the plan changes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "review_id", "artifact_ref", "review_type", "reviewer_type", "status", "findings", "reviewed_version", "created_at"],
+  "properties": {
+    "schema_version": {"const": "review-report/v1"},
+    "review_id": {"type": "string", "pattern": "^REV-\\d{3,}$"},
+    "artifact_ref": {"type": "string", "minLength": 1},
+    "artifact_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "review_type": {"enum": ["plan", "prompt", "rendered_output", "playtest", "edit_master", "artifact"]},
+    "reviewer_type": {"enum": ["independent_agent", "self_review", "human", "automated"]},
+    "status": {"enum": ["APPROVE", "REVISE", "BLOCKED", "NOT_RUN"]},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["finding_id", "severity", "dimension", "impact", "recommendation"],
+        "properties": {
+          "finding_id": {"type": "string", "pattern": "^F-\\d{3,}$"},
+          "severity": {"enum": ["critical", "major", "minor", "observation"]},
+          "dimension": {"type": "string", "minLength": 1, "description": "e.g. audience_information, spatial_plausibility, reference_authority, h3_executability."},
+          "evidence_location": {"type": "string", "description": "Concrete pointer: scene/shot@timecode, node id, file line."},
+          "evidence_ref": {"type": "string"},
+          "impact": {"type": "string", "minLength": 1, "description": "Concrete audience/user impact - never vague wording like 'more cinematic'."},
+          "repair_scope": {"type": "string", "description": "What must change and where; the return_to_phase for the director."},
+          "recommendation": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "strengths": {"type": "array", "items": {"type": "string"}},
+    "uncertainties": {"type": "array", "items": {"type": "string"}},
+    "accepted_tradeoffs": {"type": "array", "items": {"type": "string"}},
+    "independence_basis": {"type": "string", "description": "How independence was achieved, e.g. critique_context_reloaded_from_original_sources. Required when reviewer_type=independent_agent."},
+    "reviewed_version": {"type": ["integer", "string"], "minLength": 1},
+    "created_at": {"type": "string", "format": "date-time"}
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/artifact.schema.json",
+  "title": "Artifact manifest entry (artifact/v1)",
+  "description": "Registration of every domain deliverable (plans, prompts, media, reviews). Staleness is tracked by dependency hashes, not modification time: when any input hash changes, downstream artifacts become stale and must not be compiled further.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["artifact_id", "kind", "path", "version", "status", "created_by", "created_at"],
+  "properties": {
+    "artifact_id": {"type": "string", "pattern": "^ART-[A-Za-z0-9-]+$"},
+    "kind": {"enum": ["domain_plan", "prompt", "context", "review", "media", "execution", "feedback", "migration", "other"]},
+    "domain": {"enum": ["dance", "drama", "galgame", "game", "asset", "audio", "editing", "video_analysis", "motion_transfer", "project"]},
+    "path": {"type": "string", "minLength": 1},
+    "version": {"type": "integer", "minimum": 1},
+    "status": {"enum": ["draft", "in_review", "approved", "stale", "superseded"]},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "depends_on": {"type": "array", "items": {"type": "string", "pattern": "^ART-[A-Za-z0-9-]+$"}},
+    "input_hashes": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Named dependency -> sha256; any change marks this artifact stale."},
+    "created_by": {"type": "string", "minLength": 1},
+    "model_or_tool": {"type": "string"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "updated_at": {"type": "string", "format": "date-time"},
+    "validation": {"type": "string"}
+  }
+}
