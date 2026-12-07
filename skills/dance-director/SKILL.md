@@ -46,7 +46,15 @@ description: Direct the overall dance video production — pick the creative rou
        ↓
 格式审计               结构十项全过，才写出片清单
        ↓
-排段计划 → 工作流 → 出片
+排段计划 → 工作流 → 生成脚本
+       ↓
+环境自检（硬门）       脚本生成之后、提交之前，离线跑一遍，不连服务、不发请求：
+                        python runner/run_all.py --check --config project.json
+                        python tools/verify_workflow_inputs.py …（结构/孤儿/悬空/映射/节点与模型在场）
+                        python tools/validate_extra_model_paths.py …（extra_model_paths 未验过就会带空模型启动）
+                        权重在场与 checkpoint/quant 配对在这一步核对，缺什么列什么，不静默换模型
+       ↓
+出片                   环境自检不过不许提交任务，也不许拿“先跑跑看”当验证
 ```
 
 **艺术审核的触发节奏（release gate，不是每改一句都重审）**：一套准备出片的提示词评审一次；提示词成稿被实质改写，或分镜/编排/时长/参考图权限发生 material change 时，`plan_version += 1`，只对改动段增量复审；错别字、文档措辞不触发。**开发阶段也走正常 合同检查 → 写提示词 → 艺术审核，不把“还在开发”当作跳过评审的理由**；评审对象是这套提示词，不是 checker / schema 的代码。没签字的版本默认只能停在 `review`，不能标 `final`、不能出片；用户显式跳过艺术审核是唯一例外。
