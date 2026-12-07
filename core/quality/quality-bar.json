@@ -16,7 +16,7 @@
       "rubric_version": "drama-review/v1",
       "rubric_path": "skills/drama-director/reviews/",
       "blocker_policy": "评审 findings 中任何 critical 都阻断交付",
-      "status": "rubric_migration_pending"
+      "review_schema": "review-report/v2"
     },
     "action_transfer": {
       "scale": 100,
@@ -24,7 +24,7 @@
       "rubric_version": "action-transfer-review/v1",
       "rubric_path": "skills/video-reverse/reviews/",
       "blocker_policy": "评审 findings 中任何 critical 都阻断交付",
-      "status": "rubric_migration_pending"
+      "review_schema": "review-report/v2"
     },
     "galgame": {
       "scale": 100,
@@ -32,7 +32,7 @@
       "rubric_version": "galgame-review/v1",
       "rubric_path": "skills/galgame-director/reviews/",
       "blocker_policy": "评审 findings 中任何 critical 都阻断交付",
-      "status": "rubric_migration_pending"
+      "review_schema": "review-report/v2"
     }
   }
 }

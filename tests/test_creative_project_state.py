@@ -124,7 +124,7 @@ def test_domain_plan_registered_without_canon_warns(tmp_path):
     (task / "drama" / "drama-plan.json").write_text("{}", encoding="utf-8")
     result = check_index(tmp_path, index)
     assert result["code"] == 0
-    assert any(w["code"] == "W_PLAN_WITHOUT_CANON" for w in result["report"]["warnings"])
+    assert any(n["code"] == "N_PLAN_WITHOUT_CANON" for n in result["report"]["notes"])
 
 
 def test_text_report_and_exit_codes(tmp_path):

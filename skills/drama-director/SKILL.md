@@ -8,6 +8,10 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 > **核心原则：先理解再设计——导演命题 → 故事与观众模型 → 表演/摄影/剪辑协同设计 → 模拟与独立评审 → 编译执行。**
 > 拉片知识、决策卡、固定片型、100 分评分卡**不再是活动流程**：它们退为可按问题读取的研究证据（见 §5），不决定镜头怎么拍。
 
+## 评审分工（先读 `reviews/README.md`）
+
+脚本 `tools/validate_drama_director_plan.py` 只查合同：schema / 引用 / 时间轴 / handoff 声明 / 授权哈希。剧情、人物、分镜叙事、连续性归独立评审，维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评分产物用 `review-report/v2`，交付线 80 见 `core/quality/quality-bar.json`；没有评分就是 `UNSCORED`，不是通过。
+
 ## 0. 定位与权威链
 
 本 Skill 是剧作分析与 H3 提示词之间的**独立导演规划层**，在 Creative OS 中属于 L1 领域导演：
@@ -15,7 +19,7 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 ```text
 用户合同（L2 权威）→ 本 Skill 产出 task/drama/drama-plan.json（v1）
     → tools/validate_drama_director_plan.py 结构门
-    → 独立评审（review-report/v1，self_review 不满足独立性）
+    → 独立评审（review-report/v2，self_review 不满足独立性）
     → 状态置 approved → tools/build_drama_job_context.py 逐 Job 编译上下文
     → h3-multimodal-prompt 写 H3 提示词（只消费已批准计划 + 编译上下文）
 ```
@@ -42,7 +46,7 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 
 **G. 结构门**：`python tools/validate_drama_director_plan.py check task/drama/drama-plan.json` 全绿才可送审（错误码族 `E_SCHEMA/E_ID/E_REF/E_TIME/E_TIMEBASE/E_AUTH/E_APPROVAL` 阻断，`W_CAMERA/W_HANDOFF/W_LEGACY_TIMEBASE/W_TIMEBASE_GAP` 交评审判断）。Context 编译后用 `python tools/check_drama_consistency.py --root . --plan task/drama/drama-plan.json --context-dir task/drama/contexts --out task/drama/consistency-report.json` 出清单：`STALE/MISSING_HASH` 的 Context 禁止提交。
 
-**H. 独立评审 → 修订 → 批准**：评审产出 `review-report/v1`（severity/dimension/evidence_location/impact/repair_scope）；`reviewer_type=self_review` 不得称为独立评审、不满足批准门。修订后 `plan_version += 1`；批准要求：无未解 critical、`review_refs` 非空、`input_hashes.contract` 与现行合同一致（用户改了合同就必须重新过审）。
+**H. 独立评审 → 修订 → 批准**：评审产出 `review-report/v2`（severity/dimension/evidence_location/impact/repair_scope）；`reviewer_type=self_review` 不得称为独立评审、不满足批准门。修订后 `plan_version += 1`；批准要求：无未解 critical、`review_refs` 非空、`input_hashes.contract` 与现行合同一致（用户改了合同就必须重新过审）。
 
 **I. Job 上下文编译**：`python tools/build_drama_job_context.py task/drama/drama-plan.json --job S01 --out task/generation/contexts/S01.json`——只编译当前镜头必要信息 + 跨镜头连续性状态（硬约束/在画角色与资产/六轨事件/交接/验收/输入哈希），不把全项目塞进每个 Job。
 
@@ -91,7 +95,7 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 | 产物 | 路径 | 完成条件 |
 |---|---|---|
 | 导演计划 | `task/drama/drama-plan.json`（v1） | 结构门全绿 |
-| 评审报告 | `task/reviews/`（review-report/v1） | 独立评审，无未解 critical |
+| 评审报告 | `task/reviews/`（review-report/v2） | 独立评审，无未解 critical |
 | 批准状态 | 计划 `status=approved` | review_refs + input_hashes 一致 |
 | Job 上下文 | `task/generation/contexts/<JOB>.json` | 每个 Job 一份 |
 | H3 提示词 | 由 h3-multimodal-prompt 按上下文产出 | 只消费已批准计划 |

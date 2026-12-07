@@ -14,6 +14,10 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 > **该工作流仅作提示词学习素材，不是要运行/转换/修复的对象**——其中含 GetNode/SetNode 虚拟节点，
 > 不可直接用于执行；用它只学提示词写法。
 
+## 评审分工（先读 `reviews/README.md`）
+
+脚本 `tools/validate_asset_registry.py` / `validate_dance_references.py` 只查合同：资产批准、文件存在、哈希、引用完整性。原动作是否忠实、身体机制是否成立、换人后是否自然、镜头是否服务动作，归独立评审，维度见 `reviews/`（`source-fidelity` / `motion-mechanics` / `transfer-quality`）。评分产物用 `review-report/v2`，交付线 80。
+
 ## 1. 反推不是创作：七条铁律（每次先过）
 
 1. **先判「连续运镜」还是「离散快切」**：转折段 4–8fps 密帧，别让稀疏采样跨过整个 burst；找「运动—完全静止」台阶。
