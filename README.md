@@ -260,6 +260,8 @@ Agent 负责创作、分析工作流（Tela 路线：选模板）并填写构建
 
 以下命令在任务目录中运行；普通用户优先使用任务目录里的 `一键启动.bat`（启动器会问一次用 ComfyUI 还是 Tela，回车取默认；默认取 `project.json` 的 `engine`，没声明就是 ComfyUI）。
 
+预检会顺手在任务目录生成 `workflow-capability.md`：中文能力清单（工程、引擎、段数、参考图槽、动作指导、音频、时长，以及本次实际宽高）。这份就是发给用户看的说明，不需要另外写简介。
+
 ```bash
 # 构建并校验配置（从 Skillpack 模板复制到任务目录的 task/build.py）
 python task/build.py

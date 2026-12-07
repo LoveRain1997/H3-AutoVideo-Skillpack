@@ -671,8 +671,9 @@ class EndToEndServer(_E2E):
         log = read_log(task)
         self.assertIn("<Picture 1>=a.png，<Picture 2>=b.png，<Audio 1>=s01.mp3", log)
         self.assertIn("<Picture 1>=a.png，<Picture 2>=b.png，<Picture 3>=S01.mp4 末帧，<Audio 1>=s01.mp3", log)
-        self.assertIn("# Tela 模板能力清单（用户可见）",
-                      (task / "workflow-capability.md").read_text(encoding="utf-8"))
+        cap_doc = (task / "workflow-capability.md").read_text(encoding="utf-8")
+        self.assertIn("# 能力清单（可直接发给用户）", cap_doc)
+        self.assertIn("| 引擎 | Tela 模板（本次预检口径） |", cap_doc)
         # 重跑：产物即完成判据，不再提交
         code, out = run_runner(task)
         self.assertEqual(code, 0, out)
