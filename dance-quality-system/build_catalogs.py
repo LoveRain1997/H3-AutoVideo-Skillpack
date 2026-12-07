@@ -10,7 +10,7 @@ sections, because an agent reads them and the quote column only duplicated the
 source text it has to read anyway. Two kinds of id exist:
 
   原编号    numbering the library itself uses: A1, B4, C35, K167, E1-E10, E6 附,
-            I.0-I.25, G0-G5, HERO-01..08, J0-J10, L1-L3, D016-D072
+            I.0-I.25, G0-G5, HERO-01..08, J0-J10, L1-L3, D016-D077
   索引别名  assigned here for source items that have no id of their own
             (CAM-E1-01, SHOT-MACRO-HAND, TR-DB-CUT, ROUTINE-TPL-3,
             ROUTINE-DUAL-1, ...). An alias never pretends to be original
@@ -78,7 +78,7 @@ HEADERS = {
         "# 06 ROUTINE · 完整舞蹈组合库",
         "完整作品级方案。`ROUTINE-TPL-1…7`（拼舞模板七步）与 `ROUTINE-DUAL-1…5`（同曲异构纪律五条）是**索引别名**"
         "（库内这两节只有 1–7 / 1–5 的条目序号，没有 F1 这类编号）；J0–J10、L1–L3 是**原编号**；"
-        "`H-01…H-13` 是 13 支 I2VA 成品范本的**索引别名**；D016–D072 是 M 章整片档案的**原编号**——"
+        "`H-01…H-13` 是 13 支 I2VA 成品范本的**索引别名**；D016–D077 是 M 章整片档案的**原编号**（D076/D077 为双人舞合并卷）——"
         "本库只有档案索引，全文在源仓库 `reports/`，档案内动作号 `Dxxx-Ayy` 在包内不可检索，不得作为动作编号引用。",
     ),
 }

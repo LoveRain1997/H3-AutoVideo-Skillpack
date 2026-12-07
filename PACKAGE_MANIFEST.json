@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 61330,
-      "sha256": "f5767b7022fa0c5d5f90d69144c78e65abbbce2f4a35955fc7f3ba44836c2027"
+      "sha256": "26d2a091e3bdb53fd570052d3e80cfca3ff78951c3b898b84d5d1e6cf51db7ad"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -217,13 +217,13 @@
     },
     {
       "path": "dance-quality-system/README.md",
-      "bytes": 11284,
-      "sha256": "39c0a29ffb8f1d40d55e9929a345af03e66582f00293a1fb34e9a69a86e51026"
+      "bytes": 11319,
+      "sha256": "fce7dd88d92576ba096bf7fd4038ae7e1a30ebae53d17f73a9c9da6ca8d4edda"
     },
     {
       "path": "dance-quality-system/build_catalogs.py",
-      "bytes": 31110,
-      "sha256": "50d9557b3c9a4f0f2f120bcb00b78124a6b24dc12ed4123bbee2fca3621dd77c"
+      "bytes": 31147,
+      "sha256": "a40c241b1142600e4c9fefb30bb8c838ed62bad313592f582027d29393613006"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -247,13 +247,13 @@
     },
     {
       "path": "dance-quality-system/catalogs/provenance.json",
-      "bytes": 235624,
-      "sha256": "dac57b81f4001bdade3f86d281aa91947697a4bb24ac9f3b1385161009e2d2dd"
+      "bytes": 236491,
+      "sha256": "d166d4e255bceea84da55678b9778dbde721e7eedefdfd47e770ea59fef622b0"
     },
     {
       "path": "dance-quality-system/catalogs/routine-catalog.md",
-      "bytes": 18835,
-      "sha256": "e5801d386225d123ec5c97ea43adc2ab8ec68d725b3b6196679f98f152e8e11c"
+      "bytes": 19322,
+      "sha256": "3cec7f3fcd7f5e6d0d868942f1f76ec4975956e2c881314f7becc7e434a73229"
     },
     {
       "path": "dance-quality-system/catalogs/shot-catalog.md",
@@ -617,8 +617,8 @@
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
-      "bytes": 636963,
-      "sha256": "32571662bab0d491b5a285f22abf00d0115dd16becc6573727c9ea3a17fd35f6"
+      "bytes": 637990,
+      "sha256": "2764a95c196287060523b95f06d1a159e2b1d1f89f9addf5911ae828131c8938"
     },
     {
       "path": "references/workflow-preflight-contract.md",
