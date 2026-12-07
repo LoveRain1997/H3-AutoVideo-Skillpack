@@ -120,6 +120,25 @@
     "$ref": "#/$defs/map",
     "description": "ComfyUI 续接：上一段末帧写进 AddGuide 的 LoadImage，{node, field}；工作流需自带 MiniMaxH3AddGuide 且 BasicGuider 的 conditioning 指向它"
    },
+   "audio_input_slots": {
+    "type": "array",
+    "description": "独立音频槽：[{node, field}]，node 为 LoadAudio；本段没有音频时该节点不接线",
+    "items": {"type": "object"}
+   },
+   "audio_link": {
+    "$ref": "#/$defs/map",
+    "description": "独立音频接线：{node, field: \"ref_audios.ref_audio_0\"}，只在有音频时接，否则摘链"
+   },
+   "guide_audio_link": {
+    "$ref": "#/$defs/map",
+    "description": "guide 音轨接线：{node, field: \"ref_video_audios.ref_video_audio_0\"}，guide 有音轨时接 VHS 的 AUDIO 输出（索引 2）"
+   },
+   "guide_mode": {
+    "type": "string",
+    "enum": ["concat", "slots"],
+    "default": "concat",
+    "description": "参考视频策略：single（默认）只允许 1 条（≤12 s），配多条报错；concat 为显式拼接且合计 ≤12 s；slots 才逐条占槽，超过 1 条会报错"
+   },
    "video_output": {
     "type": "object",
     "properties": {

@@ -53,3 +53,5 @@
 - **视频加载参数是动作迁移的唯一事实来源**：`force_rate=24`、`custom_width/height`、`frame_load_cap`（帧数=秒数×24）、`skip_first_frames`、`select_every_nth`。ComfyUI 靠 `VHS_LoadVideo` 在加载阶段就归一；Tela 没有这些参数，必须由 Runner 用 ffmpeg 先做同样的归一。
 - **H3 一族的迁移建议**：只有 Ref2VA 一条链 → `direct`（可直接换 Tela 模板）；后面挂插帧/超分/控姿 → `hybrid`（需要 Hybrid 执行器）。
 - **非 H3 一族**（MOSS / Krea 生图、SeedVR2 超分）→ `cf_only`，Tela 没有对应能力。
+- **参考视频策略（两引擎一致）**：默认只允许 1 条，单条 ≤12 s；多条直接报错（选一条或拆段），显式 `guide_mode=concat` 且合计 ≤12 s 才拼成一条；`slots` 才分槽（吃显存，需显式开）。超 12 s 不自动截断。
+- **音频**：`audio_input_slots` + `audio_link` 接独立音频，`guide_audio_link` 接引导视频自带音轨；没音频时对应链必须摘掉，不能留空槽。

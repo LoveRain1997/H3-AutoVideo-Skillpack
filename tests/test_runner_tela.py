@@ -572,9 +572,10 @@ def scene(sid, refs=("reference/a.png", "reference/b.png"), audio=True, **extra)
 CHAIN_MAP = dict(VIDEO_MAP, audio_input=AUDIO_MAP,
                  video_input={"node": "1", "field": "chain_last_frame", "source": "source_video"})
 GUIDE_MAP = dict(VIDEO_MAP, video_input={"node": "1", "field": "ref_video_0", "source": "source_video"})
-MULTI_GUIDE_MAP = dict(VIDEO_MAP, video_input={"node": "1", "field": "ref_video_0",
-                                              "placeholder_field": "ref_video_{i}",
-                                              "source": "video_refs"})
+MULTI_GUIDE_MAP = dict(VIDEO_MAP, guide_mode="slots",
+                      video_input={"node": "1", "field": "ref_video_0",
+                                   "placeholder_field": "ref_video_{i}",
+                                   "source": "video_refs"})
 AUDIO_VIDEO_MAP = dict(VIDEO_MAP, audio_input=AUDIO_MAP)
 
 
@@ -1394,6 +1395,36 @@ class EndToEndMultiGuide(_E2E):
         self.assertIn("Tela 0.5.4 支持单请求多引导视频", log)
         self.assertIn("<Video 1>=S01_guide1.mp4，<Video 2>=S01_guide2.mp4", log)
         self.assertValidMp4(task / "segments" / "S01.mp4")
+
+    @unittest.skipIf(not HAS_FFMPEG, "ffmpeg 不可用：无法生成可解码视频")
+    def test_multiple_guides_without_mode_fails(self):
+        # 默认 single：多条参考不拼接、不静默丢，直接报错要求只留一条
+        task = self._task_with_guides(2)
+        p = task / "project.json"
+        proj = json.loads(p.read_text(encoding="utf-8"))
+        m = dict(MULTI_GUIDE_MAP)
+        m.pop("guide_mode", None)
+        proj["scenes"][0]["video_map"] = m
+        write_json(p, proj)
+        code, out = run_runner(task)
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("单条参考只允许 1 条", out)
+
+    @unittest.skipIf(not HAS_FFMPEG, "ffmpeg 不可用：无法生成可解码视频")
+    def test_explicit_concat_within_12s(self):
+        # 显式 concat 且合计 ≤12 s 才允许拼成一条
+        task = self._task_with_guides(2)
+        p = task / "project.json"
+        proj = json.loads(p.read_text(encoding="utf-8"))
+        m = dict(MULTI_GUIDE_MAP)
+        m["guide_mode"] = "concat"
+        proj["scenes"][0]["video_map"] = m
+        write_json(p, proj)
+        code, out = run_runner(task)
+        self.assertEqual(code, 0, out)
+        post = self.mock.posts[0]
+        self.assertEqual([Path(x).name for x in post["refs"]], ["a.png", "S01_guide.mp4"])
+        self.assertIn("guide_mode=concat（显式）", read_log(task))
 
     @unittest.skipIf(not HAS_FFMPEG, "ffmpeg 不可用：无法生成可解码视频")
     def test_more_guides_than_slots_fails_loudly(self):

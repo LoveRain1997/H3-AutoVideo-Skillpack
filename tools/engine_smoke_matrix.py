@@ -10,8 +10,9 @@
     python tools/engine_smoke_matrix.py --project <工程目录> --run          # 真跑（服务不在就先起）
 
 输出：`<工程目录>/.engine-smoke/<时间戳>/` 下的 scratch 工程、产物、`report.md`、`report.json`。
-Tela 侧覆盖：文生图、单图改、双图改；单图视频、双图视频、1/2/3 条 guide、
-2 guide + 独立音频、续接末帧、guide + generate 音轨。
+Tela 侧覆盖：文生图、单图改、双图改；单图视频、双图视频、3 图视频、1 条 guide、
+显式 concat、guide + 独立音频、续接末帧、guide + generate 音轨；
+另跑两条反例：多条参考默认被拦、参考视频 >12 s 被拦。
 ComfyUI 侧只做静态审计（数槽位/加载节点）——没有 VHS 接线的工程本来就没法真跑动作迁移。
 """
 from __future__ import annotations
@@ -81,6 +82,10 @@ def audit_project(project_dir: Path, want: str | None = None) -> dict:
                 "数出来的是「已接几条」，不是上限 3 条")
     if out["engine"] == "comfyui" and out["video_slots"] == 0:
         out["notes"].append("CF 没有接 ref_videos：动作迁移/舞蹈复刻做不了，只能图 + 提示词 + 续接")
+    if out["engine"] == "tela" and out["video_slots"]:
+        out["notes"].append(
+            "Runner 默认只送 1 条参考视频（≤12 s）：多条直接报错；显式 guide_mode=concat "
+            "且合计 ≤12 s 才拼；模板槽数 ≠ 可送条数")
     return out
 
 
@@ -143,6 +148,8 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
     ff("-f", "lavfi", "-i", "smptebars=size=256x448:rate=24", "-f", "lavfi",
        "-i", "sine=frequency=880:sample_rate=48000", "-t", "3", "-ac", "2",
        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(out / "reference/motion_b.mp4"))
+    ff("-f", "lavfi", "-i", "testsrc2=size=256x448:rate=24", "-t", "13",
+       "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out / "reference/motion_long.mp4"))
     ff("-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000", "-t", "3", "-ac", "2",
        str(out / "reference/tone.wav"))
 
@@ -194,7 +201,7 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
                 "non_diegetic_music: none.")
 
     def scene(sid, tag, npic=1, nvid=0, wf="wf_none.api.json", refs=("reference/a.png",),
-              guides=None, audio=None, chain=None, video_map=None):
+              guides=None, audio=None, chain=None, video_map=None, gmode=None):
         sc = {"id": sid, "prompt": prompt(tag, npic=npic, nvid=nvid, chain=bool(chain)),
               "seconds": SECONDS, "ref_files": list(refs), "video_workflow": wf,
               "file": f"segments/{sid}.mp4"}
@@ -205,6 +212,8 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
         if chain:
             sc["video_ref"] = chain
             sc["video_map"] = chain_map
+        if gmode:
+            sc["guide_mode"] = gmode
         return sc
 
     cases = [
@@ -218,13 +227,13 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
         scene("V1", "one image to video"),
         scene("V2", "two references", npic=2, refs=("reference/a.png", "reference/b.png")),
         scene("V3", "one guide", nvid=1, guides=["reference/motion_a.mp4"]),
-        scene("V4", "two guides", nvid=2,
-              guides=["reference/motion_a.mp4", "reference/motion_b.mp4"]),
-        scene("V5", "three guides", nvid=3,
-              guides=["reference/motion_a.mp4", "reference/motion_b.mp4", "reference/motion_a.mp4"]),
-        scene("V6", "two guides plus standalone audio", nvid=2,
-              guides=["reference/motion_a.mp4", "reference/motion_b.mp4"],
-              audio="reference/tone.wav", wf="wf_forced.api.json"),
+        # 两条参考只有在显式 concat 且合计 ≤12 s 时才允许（默认会被预检拦下）
+        scene("V4", "two guides explicit concat", nvid=2,
+              guides=["reference/motion_a.mp4", "reference/motion_b.mp4"], gmode="concat"),
+        scene("V5", "three image slots", npic=3,
+              refs=("reference/a.png", "reference/b.png", "reference/a.png")),
+        scene("V6", "one guide plus standalone audio", nvid=1,
+              guides=["reference/motion_a.mp4"], audio="reference/tone.wav", wf="wf_forced.api.json"),
         scene("V7", "continuation from previous segment", npic=1, chain="segments/V1.mp4",
               refs=("reference/b.png",)),
         scene("V8", "one guide with generated audio", nvid=1,
@@ -246,6 +255,16 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
         "merged_file": "output/merged.mp4",
     }
     (out / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+    # 反例工程：这些段必须被拦下，不能出片
+    neg = dict(project)
+    neg["scenes"] = [
+        scene("N1", "two guides without mode", nvid=2,
+              guides=["reference/motion_a.mp4", "reference/motion_b.mp4"]),
+        scene("N2", "one guide longer than 12s", nvid=1,
+              guides=["reference/motion_long.mp4"]),
+    ]
+    (out / "project_neg.json").write_text(json.dumps(neg, ensure_ascii=False, indent=2),
+                                          encoding="utf-8")
     (out / "execution-policy.json").write_text(json.dumps({
         "tela_base_url": base, "tela_transport": "server",
         "tela_bin": pol.get("tela_bin"), "tela_models": pol.get("tela_models"),
@@ -269,6 +288,24 @@ def probe(path: Path) -> dict:
     v = next((s for s in streams if s.get("codec_type") == "video"), {})
     return {"w": v.get("width"), "h": v.get("height"), "frames": v.get("nb_frames"),
             "audio": any(s.get("codec_type") == "audio" for s in streams)}
+
+
+def run_negatives(out: Path) -> dict:
+    """反例必须「非 0 退出 + 命中预期报错」才算过；都不需要真出片。"""
+    cases = {}
+    for cid, needle in (("N1", "单条参考只允许 1 条"),
+                        ("N2", "超过单条 12s 上限")):
+        t0 = time.time()
+        r = subprocess.run([sys.executable, "-X", "utf8", "-B", "run_all.py",
+                            "--config", "project_neg.json", "--only-videos",
+                            "--from-seg", cid, "--to-seg", cid, "--force-rerun", "--silent"],
+                           cwd=str(out), capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
+        text = (r.stdout or "") + "\n" + (r.stderr or "")
+        ok = r.returncode != 0 and needle in text
+        log(f"negatives {cid}: exit={r.returncode} {time.time() - t0:.1f}s ok={ok}")
+        cases[cid] = {"ok": ok, "bytes": 0, "error": "" if ok else text[-1200:]}
+    return {"ok": all(c["ok"] for c in cases.values()), "cases": cases}
 
 
 def run_matrix(out: Path) -> dict:
@@ -295,6 +332,7 @@ def run_matrix(out: Path) -> dict:
                 good = good and str(meta.get("frames")) == str(FRAMES)
             cases[Path(rel).stem] = {"ok": good, "bytes": p.stat().st_size if p.is_file() else 0, **meta}
         results[stage] = {"ok": all(c["ok"] for c in cases.values()), "cases": cases}
+    results["negatives"] = run_negatives(out)
     return results
 
 
@@ -311,12 +349,21 @@ def write_report(root: Path, audit: dict, run: dict, elapsed: float):
     if run:
         lines += ["", "## 真跑结果", "", "| 组 | 用例 | 结果 | 画布 | 帧数 | 音轨 |", "|---|---|---|---|---|---|"]
         for stage, res in run.items():
+            if stage == "negatives":
+                continue
             for cid, c in (res.get("cases") or {}).items():
                 lines.append(f"| {stage} | {cid} | {'✅' if c['ok'] else '❌'} | "
                              f"{c.get('w')}×{c.get('h')} | {c.get('frames')} | "
                              f"{'有' if c.get('audio') else '无'} |")
             if not res.get("ok"):
                 lines += ["", f"**{stage} 失败输出**：", "", "```", str(res.get("error"))[:2000], "```"]
+        neg = run.get("negatives") or {}
+        if neg:
+            lines += ["", "## 反例（应被拦下）", "", "| 用例 | 结果 |", "|---|---|"]
+            for cid, c in (neg.get("cases") or {}).items():
+                lines.append(f"| {cid} | {'✅ 已拦' if c['ok'] else '❌ 没拦住'} |")
+            if not neg.get("ok"):
+                lines += ["", "**反例失败输出**：", "", "```", str(neg.get("error") or neg)[:2000], "```"]
     (root / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (root / "report.json").write_text(json.dumps({"audit": audit, "run": run}, ensure_ascii=False,
                                                  indent=2), encoding="utf-8")

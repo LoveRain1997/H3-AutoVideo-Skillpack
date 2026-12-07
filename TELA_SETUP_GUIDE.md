@@ -85,7 +85,7 @@ tela doctor
 
 Windows 要在「x64 Native Tools Command Prompt for VS 2022」里执行同样的命令。
 
-**升级到新版**（官方发版节奏很快，0.4.x 一天几版）：下载新的 `tela-windows-x86_64.zip` → 用 `SHA256SUMS.txt` 核对哈希 → 解压成 `build/tela-v<版本>`（不要覆盖旧目录，旧版留着回滚）→ `tela.exe --version` 确认。本包已实测 0.5.4（`abi v4`）：`serve` 8 秒 ready，`--quant` / `--checkpoint` / `--vram-budget` 写法不变，图片接口（`/v1/images/generations`、`/v1/images/edits`）与视频接口（`/v1/videos`）都照旧可用。**0.4.36 起单请求可带多条 guide（`<Video 1..K>`）**，Runner 按 `/health` 的 `version` 自动切换「分槽直送 / 拼成一条」。`tela` 只会暴露 `render` / `refmod` / `serve` / `doctor` / `quantize` 五个子命令（0.5.x 起没有 `image`，出图就是 `render -o x.png`）。
+**升级到新版**（官方发版节奏很快，0.4.x 一天几版）：下载新的 `tela-windows-x86_64.zip` → 用 `SHA256SUMS.txt` 核对哈希 → 解压成 `build/tela-v<版本>`（不要覆盖旧目录，旧版留着回滚）→ `tela.exe --version` 确认。本包已实测 0.5.4（`abi v4`）：`serve` 8 秒 ready，`--quant` / `--checkpoint` / `--vram-budget` 写法不变，图片接口（`/v1/images/generations`、`/v1/images/edits`）与视频接口（`/v1/videos`）都照旧可用。**0.4.36 起单请求可带多条 guide（`<Video 1..K>`）**，但 Runner 的策略是「默认只送 1 条」：配多条直接报错，只有显式 `guide_mode=concat`（合计 ≤12 s）才拼成一条，显式 `slots` 才分槽。单条参考超过 12 s 直接报错，不自动截断。`tela` 只会暴露 `render` / `refmod` / `serve` / `doctor` / `quantize` 五个子命令（0.5.x 起没有 `image`，出图就是 `render -o x.png`）。
 
 **本包怎么找可执行文件**（本包做法，固定顺序）：`execution-policy.json` 的 `tela_bin` → 环境变量 `TELA_BIN` → `PATH`。不需要修改任何脚本。
 

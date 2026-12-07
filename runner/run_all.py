@@ -390,6 +390,33 @@ def sha256_file(path) -> str:
     return h.hexdigest()
 
 
+# 工程目录里往往放一份 run_all.py 拷贝。拷贝一旦过期，能力口径、预检规则、
+# 测试结论全是旧的（本轮就踩到过：旧副本把两条参考悄悄拼成一条）。
+RUNNER_SOURCE = Path(os.environ.get("H3_RUNNER_SOURCE")
+                     or r"D:\Users\Administrator\StudioProjects\H3-AutoVideo-Skillpack\runner\run_all.py")
+
+
+def check_runner_drift():
+    """本工程的 run_all.py 与仓库源不一致时大声提醒；找不到源（别的机器）就跳过。"""
+    me = Path(__file__).resolve()
+    try:
+        src = RUNNER_SOURCE.resolve()
+    except Exception:
+        return
+    if not src.is_file() or src == me:
+        return
+    try:
+        same = sha256_file(me) == sha256_file(src)
+    except Exception:
+        return
+    if not same:
+        log("WARN 本工程的 run_all.py 与仓库 Runner 不一致（旧副本）——"
+            "能力口径/预检规则可能是旧的，结论不可信。")
+        log(f"      本工程：{me}")
+        log(f"      仓库源：{src}")
+        log(f"      同步：copy \"{src}\" \"{me}\"")
+
+
 def load_workflow(path):
     doc = load_json(path)
     if is_ui_format(doc):
@@ -442,6 +469,17 @@ def max_guide_frames(fps=24):
 def guide_frames(seconds, fps=24):
     """本段 guide 的目标帧数，按 12 秒上限截断。"""
     return min(frames_from_seconds(seconds, fps), max_guide_frames(fps))
+
+
+def guide_total_seconds(paths):
+    """多条参考视频合计秒数（按 24 fps 计）；读不到帧数返回 None。"""
+    total = 0.0
+    for p in paths:
+        n = tela_probe_video(Path(p))[1]
+        if not n:
+            return None
+        total += float(n) / 24.0
+    return total
 
 
 def parse_aspect(value):
@@ -1243,8 +1281,9 @@ def tela_check_guide(label, path, frames, graph, pre):
 
 
 def cf_check_guide(label, path, seconds, pre):
-    """ComfyUI 侧引导视频的约束（H3 官方 tooltip）：24 fps、2–15 s、至少 5 帧。
-    帧序列由工作流的 VHS_LoadVideo 之类节点读入，这里只核对媒体本身。"""
+    """ComfyUI 侧引导视频的约束（H3 官方 tooltip）：24 fps、2–12 s、至少 5 帧。
+    超过 12 s 直接拦下——参考视频是「一段连续动作」，Runner 不做自动截断，
+    否则被截掉的后半段动作不会生效、用户却以为已经迁移了。"""
     fps, n, _ = tela_probe_video(path)
     if fps is None:
         log(f"（读不到 {Path(path).name} 的帧率：无法核对 CF 引导视频是否 24 fps，交给工作流判定）")
@@ -1254,9 +1293,11 @@ def cf_check_guide(label, path, seconds, pre):
                    f"先转码再用：{path}")
     if n:
         dur = n / 24.0
-        if dur < 2 or dur > MAX_GUIDE_SECONDS:
-            pre.append(f"{label}：引导视频 {n} 帧（约 {dur:.1f}s）超出单条参考视频的 2–12 s 范围——"
-                       f"先裁剪：{path}")
+        if dur < 2:
+            pre.append(f"{label}：引导视频 {n} 帧（约 {dur:.1f}s）太短——H3 参考视频至少要 2 s：{path}")
+        elif dur > MAX_GUIDE_SECONDS:
+            pre.append(f"{label}：引导视频 {n} 帧（约 {dur:.1f}s）超过单条 {MAX_GUIDE_SECONDS:g}s 上限——"
+                       f"先剪到 ≤{MAX_GUIDE_SECONDS:g}s 再用（Runner 不自动截断）：{path}")
         if n < 5:
             pre.append(f"{label}：引导视频只有 {n} 帧，H3 参考视频至少要 5 帧（约 0.2 s）")
 
@@ -2062,6 +2103,13 @@ def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     w, h = (width or 672), (height or 1184)
+    # 单条参考视频硬上限 12 s：不做静默截断——截掉的后半段动作不会生效，
+    # 用户会误以为「动作迁移没起作用」。超了直接要求先剪。
+    for src in srcs:
+        n = tela_probe_video(src)[1]
+        if n and n / 24.0 > MAX_GUIDE_SECONDS + 0.05:
+            fail(f"参考视频 {src.name} 约 {n / 24.0:.1f}s，超过单条 {MAX_GUIDE_SECONDS:g}s 上限——"
+                 f"先剪到 ≤{MAX_GUIDE_SECONDS:g}s 再提交（Runner 不自动截断）")
     has_audio = [bool(tela_probe_video(p)[2]) for p in srcs]
     audio_mode = 0 if (drop_audio or not keep_audio or not any(has_audio)) else 1
     if audio_mode and not all(has_audio):
@@ -2079,6 +2127,17 @@ def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
     tmpdir.mkdir(parents=True, exist_ok=True)
     # 裁长度只能对最终结果裁：逐段裁会让每段都留满 frames，拼起来翻倍。
     per_part_frames = frames if len(srcs) == 1 else None
+    # 源比目标长时明确说一句：静默截断会让用户以为「后面的动作没生效」。
+    if frames:
+        total_src = 0.0
+        for src in srcs:
+            n = tela_probe_video(src)[1]
+            if n:
+                total_src += float(n) / max(int(nth or 1), 1)
+        if total_src > float(frames):
+            log(f"  参考视频合计 {total_src:.0f} 帧（约 {total_src / float(fps):.1f}s），"
+                f"按上限裁到 {int(frames)} 帧（约 {float(frames) / float(fps):.1f}s）"
+                f"——后面那段动作不会出现在本段")
     try:
         for i, src in enumerate(srcs):
             part = tmpdir / f"{i:02d}.mp4"
@@ -2351,6 +2410,7 @@ def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
               else (f"支持 {guides_cap} 条" if isinstance(guides_cap, int) and guides_cap > 0
                     else ("不支持" if guides_cap == 0 else None))),
              ("H3 Ref2VA 的 ref_videos 是 IMAGE 帧序列，节点最多 3 条；"
+              "Runner 默认只送 1 条（多段按顺序拼成一条，单条 ≤12 秒，避免多 guide 爆显存）；"
               "工作流没接槽时做不了动作迁移，要先加 LoadVideo 再连到 ref_videos"
               if cf_max is not None
               else ("Tela 0.4.36+ 单请求可带多条（各占一条 <Video K>）；0.4.31 及以下只能 1 条，"
@@ -2872,6 +2932,7 @@ def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
 
 def main():
     global cfg_defaults
+    check_runner_drift()
     ap = argparse.ArgumentParser(description="H3 AutoVideo 单文件 Runner（舞蹈/短剧统一）")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--only-assets", action="store_true")
@@ -3039,6 +3100,16 @@ def main():
         if sc.get("audio_file") and not (BASE / sc["audio_file"]).is_file():
             pre.append(f"视频段 {sid} 音频不存在：{sc['audio_file']}")
     check_capabilities(cfg, pre)          # 用户选项 vs 工作流真实能力（P0）
+    # 单条参考：默认只允许 1 条；多条必须显式 concat（合计 ≤12 s）或 slots，预检就拦下
+    for sc in scenes:
+        vids = [p for p in sc.get("video_refs") or [] if p]
+        if len(vids) > 1:
+            gmode = str((scene_map(sc) or {}).get("guide_mode") or sc.get("guide_mode")
+                        or cfg.get("guide_mode") or "single")
+            if gmode not in ("concat", "slots"):
+                pre.append(f"视频段 {sc['id']}：配了 {len(vids)} 条参考视频，但单条参考只允许 1 条"
+                           f"（≤{MAX_GUIDE_SECONDS:g} s）——只留 1 条、拆成多段，或显式设 "
+                           f"guide_mode=\"concat\"（合计 ≤{MAX_GUIDE_SECONDS:g} s）")
     if engine != "tela":
         # CF 侧引导视频：媒体约束 + 工作流到底接了几条 ref_videos 槽（autogrow 不连线就不存在）
         for sc in scenes:
@@ -3103,6 +3174,9 @@ def main():
                            video_ref=sc.get("video_ref") or cfg.get("source_video"))
 
     size = resolve_size(cfg_defaults, cfg_defaults.get("align", 16))
+    # 参考视频归一用的画布：优先本段最终宽高，避免把 224×416 的参考放大到 672×1184 再缩回去
+    guide_w, guide_h = (size[0], size[1]) if size else (cfg_defaults.get("width"),
+                                                        cfg_defaults.get("height"))
     write_capability_report(cfg, cfg_defaults, size, engine, vid_graph)
     log(f"输出配置：比例={cfg_defaults.get('aspect_ratio') or '工作流固定/未指定'}"
         f" / MP={cfg_defaults.get('megapixels') or '固定宽高'}"
@@ -3311,7 +3385,21 @@ def main():
                     gframes = guide_frames(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
                     graph_now = vid_graphs[scene_wf_path(sc)]
                     cap = tela_guide_capacity(graph_now)
-                    gmode = str(sc.get("guide_mode") or cfg.get("guide_mode") or "concat")
+                    gmode = str((smap or {}).get("guide_mode") or sc.get("guide_mode")
+                                or cfg.get("guide_mode") or "single")
+                    # 单条参考：默认只允许 1 条。多条不拼、不静默丢弃——先让用户选一条或拆段；
+                    # 确实要把同一动作的连续片段接成一条时才显式 guide_mode=concat，且合计 ≤12 s。
+                    if len(guides) > 1 and gmode != "slots":
+                        if gmode != "concat":
+                            fail(f"视频段 {sid}：配了 {len(guides)} 条参考视频，但单条参考只允许 1 条"
+                                 f"（≤{MAX_GUIDE_SECONDS:g} s）。二选一：只留 1 条；或拆成多段各配 1 条。"
+                                 f"要把同一动作的连续片段拼成 1 条时，显式设 guide_mode=\"concat\""
+                                 f"（合计 ≤{MAX_GUIDE_SECONDS:g} s）")
+                        total = guide_total_seconds(guides)
+                        if total is None or total > MAX_GUIDE_SECONDS:
+                            fail(f"视频段 {sid}：guide_mode=concat 但 {len(guides)} 段参考合计"
+                                 f"{'读不到时长' if total is None else f'{total:.1f}s'}，"
+                                 f"超过单条 {MAX_GUIDE_SECONDS:g} s 上限——先剪短或拆段")
                     try:
                         ver = client.version() if hasattr(client, "version") else ""
                     except Exception:
@@ -3322,7 +3410,7 @@ def main():
                             and cap < len(guides):
                         fail(f"视频段 {sid}：guide_mode=slots 且本段 {len(guides)} 条引导视频，"
                              f"但模板只有 {cap} 个 ref_video 槽。多 guide 还会显著吃显存，"
-                             f"建议保持默认 concat（拼成 1 条）")
+                             f"建议只留 1 条，或显式 guide_mode=concat（合计 ≤12 s）")
                     if multi:
                         # 0.4.36+ 单请求就能带多条 guide（<Video 1..K>）：不再拼，逐条归一后占 ref_video_0..K
                         amode = str((tela_graph_node(graph_now, "Tela 模板")[1].get("inputs") or {}).get("audio") or "")
@@ -3335,8 +3423,8 @@ def main():
                             one = BASE / "guides" / f"{sid}_guide{gi + 1}.mp4"
                             tela_vids.append(str(prepare_guide(
                                 [gp], one, fps=cfg_defaults.get("fps") or 24,
-                                width=cfg_defaults.get("width"),
-                                height=cfg_defaults.get("height"),
+                                width=guide_w,
+                                height=guide_h,
                                 frames=gframes, skip_s=sc.get("source_start") or 0,
                                 nth=sc.get("frame_step") or 1)))
                         if vfield.startswith("ref_video"):
@@ -3347,19 +3435,19 @@ def main():
                         prepared = prepare_guide(
                             guides, BASE / "guides" / f"{sid}_guide.mp4",
                             fps=cfg_defaults.get("fps") or 24,
-                            width=cfg_defaults.get("width"), height=cfg_defaults.get("height"),
+                            width=guide_w, height=guide_h,
                             frames=gframes, skip_s=sc.get("source_start") or 0,
                             nth=sc.get("frame_step") or 1)
                         tela_vids = [str(prepared)]
                         if vfield.startswith("ref_video"):
                             video_name = str(prepared)
                         if len(guides) > 1:
-                            log(f"  guide_mode=concat（默认，控显存）：{len(guides)} 段参考"
-                                f"已按顺序归一拼成 1 条 → {Path(prepared).name}")
+                            log(f"  guide_mode=concat（显式）：{len(guides)} 段参考"
+                                f"已按顺序拼成 1 条 → {Path(prepared).name}")
                         else:
                             log(f"  参考视频已归一为 {Path(prepared).name}"
-                                f"（{gframes} 帧 / {cfg_defaults.get('width')}×"
-                                f"{cfg_defaults.get('height')} / {cfg_defaults.get('fps', 24)}fps）")
+                                f"（{gframes} 帧 / {guide_w}×{guide_h}"
+                                f" / {cfg_defaults.get('fps', 24)}fps）")
             if extra_vids and engine != "tela":
                 if not input_dir or not input_dir.is_dir():
                     fail(f"视频段 {sid} 有多个引导视频，但 execution-policy.json 未配置有效的 "
@@ -3375,27 +3463,39 @@ def main():
                          f"再在 video_map 里指向它；或者改用 Tela 引擎")
                 if vmap:
                     resolve_node(vid_graphs[scene_wf_path(sc)], vmap, f"视频段 {sid} 的 video_input")
-                gmode = str(sc.get("guide_mode") or cfg.get("guide_mode") or "concat")
-                if len(extra_vids) > 1 and gmode == "slots":
-                    fail(f"视频段 {sid}：guide_mode=slots 且配了 {len(extra_vids)} 条引导视频。"
-                         f"多条独立 guide 会显著吃显存（每条都进 conditioning + VAE），"
-                         f"按当前约束只允许 1 条；去掉 guide_mode=slots 让 Runner 拼成 1 条，"
-                         f"或把段拆成多个单 guide 段")
+                gmode = str((scene_map(sc) or {}).get("guide_mode") or sc.get("guide_mode")
+                            or cfg.get("guide_mode") or "single")
+                # 与 Tela 同一条规则：默认只允许 1 条参考视频；多条不静默拼接，
+                # 除非显式 guide_mode=concat 且合计 ≤12 s。
+                if len(extra_vids) > 1:
+                    if gmode == "slots":
+                        fail(f"视频段 {sid}：guide_mode=slots 且配了 {len(extra_vids)} 条引导视频。"
+                             f"多条独立 guide 会显著吃显存（每条都进 conditioning + VAE），"
+                             f"按当前约束只允许 1 条；只留 1 条，或把段拆成多个单 guide 段")
+                    if gmode != "concat":
+                        fail(f"视频段 {sid}：配了 {len(extra_vids)} 条参考视频，但单条参考只允许 1 条"
+                             f"（≤{MAX_GUIDE_SECONDS:g} s）。二选一：只留 1 条；或拆成多段各配 1 条。"
+                             f"要把同一动作的连续片段拼成 1 条时，显式设 guide_mode=\"concat\""
+                             f"（合计 ≤{MAX_GUIDE_SECONDS:g} s）")
+                    total = guide_total_seconds(extra_vids)
+                    if total is None or total > MAX_GUIDE_SECONDS:
+                        fail(f"视频段 {sid}：guide_mode=concat 但 {len(extra_vids)} 段参考合计"
+                             f"{'读不到时长' if total is None else f'{total:.1f}s'}，"
+                             f"超过单条 {MAX_GUIDE_SECONDS:g} s 上限——先剪短或拆段")
                 tela_vids = []
                 gframes = guide_frames(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
-                # 单条参考视频硬上限 12 秒；CF 侧也先归一（24fps / 本段画布 / 帧数），
-                # 多段先拼成一条——始终只占 1 个 ref_video 槽，避免多 guide 吃爆显存。
+                # CF 侧也先归一（24fps / 本段画布 / 帧数），始终只占 1 个 ref_video 槽。
                 prepared = prepare_guide(
                     list(extra_vids), BASE / "guides" / f"{sid}_guide.mp4",
                     fps=cfg_defaults.get("fps") or 24,
-                    width=cfg_defaults.get("width"), height=cfg_defaults.get("height"),
+                    width=guide_w, height=guide_h,
                     frames=gframes, skip_s=sc.get("source_start") or 0,
                     nth=sc.get("frame_step") or 1)
                 shutil.copy2(prepared, input_dir / prepared.name)
                 tela_vids = [prepared.name]
                 guide_has_audio = bool(tela_probe_video(prepared)[2])
                 if len(extra_vids) > 1:
-                    log(f"  CF guide_mode=concat（默认，控显存）：{len(extra_vids)} 段参考"
+                    log(f"  CF guide_mode=concat（显式）：{len(extra_vids)} 段参考"
                         f"已拼成 1 条 → {prepared.name}（{gframes} 帧）")
                 else:
                     log(f"  CF 参考视频已归一 → {prepared.name}（{gframes} 帧，≤12 s）")

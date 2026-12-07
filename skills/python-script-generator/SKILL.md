@@ -68,7 +68,10 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
   height_field, cap_field}]` 逐槽写 CF 的 `VHS_LoadVideo`，并配 `guide_link: {node, field:
   "ref_videos.ref_video_{i}"}` 只接有素材的槽（空槽不摘链会 `video=""` 解码失败）。
   CF 续接用 `chain_input: {node, field}` 把上一段末帧写进 `AddGuide` 的 LoadImage；Tela 续接仍走
-  `video_input` 的 `chain_last_frame`。
+  `video_input` 的 `chain_last_frame`。参考视频默认只送 1 条（多条直接报错；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼）；
+  `guide_mode: "slots"` 才分槽，且多条 guide 会吃爆显存。音频用 `audio_input_slots` +
+  `audio_link`（`LoadAudio` → `ref_audios`）与 `guide_audio_link`（VHS 音轨 →
+  `ref_video_audios`），都按本段有没有音频动态接/摘。
 - 视频段产物只接受 `videos`（工作流用 `SaveVideo` 输出；绝不回退 images）；
   下载后有 ffprobe 可解码校验。
 - 指纹含工作流哈希+映射哈希+参数+本段参考图/音频内容哈希。
