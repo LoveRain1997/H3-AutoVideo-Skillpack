@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 326,
+  "file_count": 329,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 59695,
-      "sha256": "e3c3f5eb185deb15eef3a7d6703fbffe15ecaf14765cf3747d9529ea2c98124d"
+      "bytes": 59010,
+      "sha256": "6dd13636d58cceb6769fc596b028d5cdd6609a479a8f69324cb9cd0ac59dff1a"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 1074,
-      "sha256": "29113c0d975377be6cd31e94866f028d1ee8d4b007189374d35e9732a87adc32"
+      "bytes": 1293,
+      "sha256": "244099b474cbd1dad80ad2c901e1c4fc28e36af1ffa06ad997e35f1292940c77"
     },
     {
       "path": "config/execution-policy.json",
@@ -369,6 +369,11 @@
       "path": "examples/build-config.tela-motion-transfer.example.json",
       "bytes": 4210,
       "sha256": "79f48152f1ca759a49b33e485bab2987a65cc25308f90d23b27935ac59b9ff54"
+    },
+    {
+      "path": "examples/drama/director-plan-v1.example.json",
+      "bytes": 16061,
+      "sha256": "0aec1b36602ae51f0ab81b6d403a4cb17bd4f71be3e121b7b670fe5d7325084b"
     },
     {
       "path": "examples/drama/execution-policy.json",
@@ -1046,6 +1051,11 @@
       "sha256": "7e0ef90ebe62596e6a038023633e97e03f7c30e2ebab1d7bbb0dd3c8f64b7e21"
     },
     {
+      "path": "tests/test_drama_prompt_gate.py",
+      "bytes": 2284,
+      "sha256": "75570f9c8e8e6778422e9c255063fca25d8dd7fe5b68fb966903de5947e0cc94"
+    },
+    {
       "path": "tests/test_e2e_flow.py",
       "bytes": 3424,
       "sha256": "6dcdbf5deb8c8e10d958da26bbdb6fd93a5bd3417a718f70d6bc20c17f098b58"
@@ -1074,6 +1084,11 @@
       "path": "tests/test_launcher_tela.py",
       "bytes": 19211,
       "sha256": "5882c8970915e20156724e0a56f0feed74e097cc79f5a1a98f26d88767319be9"
+    },
+    {
+      "path": "tests/test_legacy_cleanup.py",
+      "bytes": 5441,
+      "sha256": "ca820a81b43d24610ca7217d7fb42363c2543a3cae5a61d909021f33e6767361"
     },
     {
       "path": "tests/test_mechanism_contracts.py",
@@ -1636,5 +1651,5 @@
       "sha256": "79f353fa1dc2ca68cedd23feab850f9c4e7b2cf09c04d3bb990b44be21c32f3b"
     }
   ],
-  "generated_at": "2026-12-07T15:31:21+0800"
+  "generated_at": "2026-12-07T15:35:27+0800"
 }
