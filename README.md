@@ -421,7 +421,7 @@ H3-AutoVideo-Skillpack/
 
 ### 舞蹈质量评价系统的状态
 
-`dance-quality-system/` 包含动作、Hero、摄影机、Shot、转场和 Routine 等目录，以及合规门禁和评分规则。**当前它是独立设计稿 v0.1，尚未接入默认 Dance G0–G8 生产路线。** 不要把该评分器描述为所有舞蹈任务都会自动执行的现成功能。详情见 [Dance Quality System](dance-quality-system/README.md)。
+`dance-quality-system/` 包含动作、Hero、摄影机、Shot、转场和 Routine 等目录，以及合规门禁和评分规则。**当前它是独立设计稿 v0.1，尚未接入默认的舞蹈全流程。** 不要把该评分器描述为所有舞蹈任务都会自动执行的现成功能。详情见 [Dance Quality System](dance-quality-system/README.md)。
 
 ---
 

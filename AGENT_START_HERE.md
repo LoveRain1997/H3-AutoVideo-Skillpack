@@ -6,7 +6,7 @@
 
 **用户环境（任何宿主，普通 Skill 独立可用）**：首次调用先 `python scripts/h3av.py status || python scripts/h3av.py init`；用户个人知识只读登记（`h3av.py knowledge register/search/verify`）在仓库外的 `~/.h3-autovideo`，官方 Skill 更新绝不覆盖。宿主的生命周期 Hook 只是可选自动化，见 `references/HOST_ADAPTERS.md`。Tela 环境采用非阻塞状态机：设计阶段不因缺模型停工，只在真正生成前阻断（见 `TELA_SETUP_GUIDE.md §9`）。
 
-> **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。G0–G8 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进 G0–G8。
+> **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。舞蹈全流程 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进舞蹈流程。
 >
 > **触发条件索引**：下面每条规则都有明确的触发条件。**命中哪条做哪条；没命中的不要读、不要问、不要提前启动任何东西。** 各条规则的完整口径在「读哪里」指向的文件里，本表只给触发条件与入口。
 
@@ -38,12 +38,12 @@
 
 ```
 AGENT_START_HERE → intent-router 判定任务类型
-   ├─ dance          → G0–G8 舞蹈创作（下方总流程）
+   ├─ dance          → 舞蹈创作全流程（见下方总流程）
    ├─ motion_transfer→ video-reverse 取证 → 复述确认门 → 分段 → H3 →（出片时才需工作流）
    ├─ drama          → novel-to-assets（角色/场景/道具 + 剧情节段）→ drama-director（AI 原生导演规划，见下方短剧路线）→ 逐 Job H3
    ├─ image_only     → 图片视觉分析 → 按需调用 reference-mapper；不编舞、不出 H3、不生成
    ├─ galgame        → GALGAME_MODE.md + galgame-director/runtime → galgame.json + launcher
-   │                      （不写 project.json、不调 run_all.py、不进 G0–G8）
+   │                      （不写 project.json、不调 run_all.py、不进舞蹈流程）
    └─ creative_os    → creative-orchestrator 总控：primary + supporting domains 判定
                           → Core 初始化与校验（user-contract / canon / reference / asset registry）
                           → 按路由表进领域导演 → 审批门 → 执行前三查 → 评审闭环
@@ -51,7 +51,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 共享交付层：工作流分析或 Tela 模板选择（按需）→ 引擎服务启动（按需）→ Runner 执行（按需）→ 成片/交付
 ```
 
-**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 `skills/video-reverse/SKILL.md` 的七条铁律 + 复述确认门；drama 用 `task/drama/drama-plan.json`（v1）+ `tools/validate_drama_director_plan.py check` 结构校验 + 独立评审批准（**计划落盘后立即校验，approved 前不得写最终提示词**；无成片时成片评估必须 `NOT_RUN`）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用 G0–G8 产物清单**。
+**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 `skills/video-reverse/SKILL.md` 的七条铁律 + 复述确认门；drama 用 `task/drama/drama-plan.json`（v1）+ `tools/validate_drama_director_plan.py check` 结构校验 + 独立评审批准（**计划落盘后立即校验，approved 前不得写最终提示词**；无成片时成片评估必须 `NOT_RUN`）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用舞蹈流程的产物清单**。
 
 **跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`（10 类约束，`python tools/validate_behavior_cases.py` 校验格式）——它是行为回归契约，不证明生成结果。
 
@@ -63,20 +63,25 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 舞蹈路线对应产物（全部落盘到 `task/`，缺一不可进入 H3 提示词）：
 
+
+> 阶段只按名字说，不用代号。动作库自带的 G0–G5、`HERO-01…08` 是**库的原编号**，跟本流程没关系，别混着用。
 | 阶段 | 必读文件 | 必交产物 |
 |---|---|---|
-> 以下阶段统一加 `PIPELINE-G` 前缀，与动作库 G0–G5 Hero 技术章节（用 `HERO-G` 前缀）消歧。
-| PIPELINE-G0 输入与授权 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单、角色/服装/空间约束、改编权限；仅实际生成时才验工作流 API |
-| PIPELINE-G1 音乐证据 | `skills/music-analysis/SKILL.md` | BPM/置信度/onset/乐句/歌词；无音频标 `music.status=unavailable`，禁止编造 |
-| PIPELINE-G2 知识检索 | Rev.1.14 原文 + `dance-quality-system/catalogs/` | 目录定位→完整原文条目→记编号与选择理由→`knowledge_trace.json`（候选个数由导演判断，不设配额） |
-| PIPELINE-G3 编舞方案 | `skills/dance-choreography/SKILL.md` 身体机制清单（合同以 Schema 为准） | `task/dance-composition.json`（编排唯一权威源） |
-| PIPELINE-G4 分镜计划 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（动作与相机共用段内绝对时间线；每镜 `motion_refs` + `visible_action_focus`） |
-| PIPELINE-G5 合同门禁 | `dance-quality-system/check_composition.py` | 三态 `CONTRACT_PASS / BLOCKED / NOT_RUN`；ERROR 阻断，INFO 是事实交 G6；**没有 WARN 层**；不通过不得评分或编译提示词 |
-| PIPELINE-G6 独立评审 | `dance-quality-system/evaluation/` + `skills/dance-director/reviews/` | `task/dance-score.json`（8 维 100 分，≥80 且无 BLOCKER 才进入最终验收；无分即 UNSCORED） |
-| PIPELINE-G7 H3 编译 | `skills/h3-multimodal-prompt/SKILL.md` | H3 PROMPT 草稿（编号不进正文） |
-| PIPELINE-G8 提示词审核 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md`（合同 5 项 + 评审 5 项） | `task/prompt_audit.json` + final prompt（只在这最后一步定稿） |
+| 读需求与授权 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单、角色/服装/空间约束、改编权限；仅实际生成时才验工作流 API |
+| 听歌取拍点 | `skills/music-analysis/SKILL.md` | BPM/置信度/onset/乐句/歌词；无音频标 `music.status=unavailable`，禁止编造 |
+| 查动作记来源 | Rev.1.14 原文 + `dance-quality-system/catalogs/` | 目录定位→完整原文条目→记编号与理由→`knowledge_trace.json`（候选个数由导演判断，不设配额） |
+| 编舞 | `skills/dance-choreography/SKILL.md` 身体机制清单（合同以 Schema 为准） | `task/dance-composition.json`（编排唯一权威源） |
+| 写分镜 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（动作与相机共用段内绝对时间线；每镜 `motion_refs` + `visible_action_focus`） |
+| 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
+| 合同检查（硬门） | `dance-quality-system/check_composition.py` | 三态 `CONTRACT_PASS / BLOCKED / NOT_RUN`；ERROR 阻断，INFO 是事实交艺术审核；**没有 WARN 层**；不通过不得写提示词 |
+| 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | `prompts/segNN.md`（编号不进正文） |
+| 艺术审核（硬门） | `core/quality/review-prompt.md` 的舞蹈一节 + `core/quality/art-requirements.md` 的舞蹈五问 | `task/art-review.md`：五问答案 + 一张待改清单 |
+| 格式审计 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md`（合同 5 项） | `task/prompt_audit.json` + final prompt（只在这最后一步定稿） |
+| 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
 
-**禁止**：跳过 PIPELINE-G1–G7 直接写 H3 PROMPT；用摘要冒充原文；声称"参考了动作库"却给不出条目编号。
+**评分不再进流程**：艺术审核只给判断与待改清单，不给分数；旧的八维打分已退出舞蹈路线，历史记录留档但不参与放行。
+
+**禁止**：跳过 听歌取拍点→艺术审核 直接写 H3 PROMPT；用摘要冒充原文；声称"参考了动作库"却给不出条目编号。
 
 ### 短剧路线总流程（AI 原生导演，2026-12 重构后）
 

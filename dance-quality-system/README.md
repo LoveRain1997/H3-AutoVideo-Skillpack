@@ -85,7 +85,7 @@
 
 ## 8. 试用
 
-**自检是 G5 的前置，不是绕过 G6。** 开发阶段也走正常 G5 → G6；改规则、补测试、换示例时先跑确定性自检，失败不进入 G5。
+**自检是 合同检查 的前置，不是绕过 写提示词。** 开发阶段也走正常 合同检查 → 写提示词；改规则、补测试、换示例时先跑确定性自检，失败不进入合同检查。
 
 ```bash
 # 快速：目录溯源 + 示例三件套 + schema
@@ -119,7 +119,7 @@ python dance-quality-system/check_composition.py check dance-quality-system/exam
 # 报告哈希是否绑在当前产物上；产物改过而报告没重出，直接 BLOCKED
 python dance-quality-system/check_composition.py check task/dance-composition.json \
     --storyboard task/storyboard.json \
-    --review     task/g6-review-v2.json \
+    --review     task/art-review.json \
     --gate-status task/gate_status.json
 
 # 测试

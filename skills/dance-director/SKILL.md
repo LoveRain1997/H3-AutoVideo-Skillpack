@@ -8,7 +8,7 @@ description: Direct the overall dance video production — pick the creative rou
 **职责**：把一次任务的素材（图/音乐/歌词/工作流）变成一份连贯的制作计划并驱动
 各专项 skill 产出；不做具体某一专项（编舞细节/镜头表/提示词成文在各 skill）。
 
-> **Creative OS 注册（可选，2026-12）**：项目化管理（`skills/creative-orchestrator/SKILL.md`）下，舞蹈任务在 `task/creative_project.json` 登记为 `primary_domain=dance`，最终编舞产物作为 artifact 记入 Core（哈希+版本）。G0–G8 流程本身不变——没有 Core 项目时本 Skill 照旧独立运行。
+> **Creative OS 注册（可选，2026-12）**：项目化管理（`skills/creative-orchestrator/SKILL.md`）下，舞蹈任务在 `task/creative_project.json` 登记为 `primary_domain=dance`，最终编舞产物作为 artifact 记入 Core（哈希+版本）。整条流程本身不变——没有 Core 项目时本 Skill 照旧独立运行。
 
 ## 1. 任务路由（先分类再动手）
 
@@ -52,7 +52,7 @@ description: Direct the overall dance video production — pick the creative rou
 video-segment-planner（段计划：时长/衔接/交接）→ cf-workflow-analyzer → python-script-generator → 用户执行
 ```
 
-**艺术审核的触发节奏（release gate，不是每改一句都重审）**：一套准备出片的提示词评审一次；提示词成稿被实质改写，或分镜/编排/时长/参考图权限发生 material change 时，`plan_version += 1`，只对改动段与分数增量复审；错别字、文档措辞不触发。**开发阶段也走正常 G5 → G6 → G7，不把“还在开发”当作跳过评审的理由**；评审对象是这套提示词，不是 checker / schema 的代码。没签字的版本默认只能停在 `review`，不能标 `final`、不能出片；用户显式跳过 G7 是唯一例外。
+**艺术审核的触发节奏（release gate，不是每改一句都重审）**：一套准备出片的提示词评审一次；提示词成稿被实质改写，或分镜/编排/时长/参考图权限发生 material change 时，`plan_version += 1`，只对改动段增量复审；错别字、文档措辞不触发。**开发阶段也走正常 合同检查 → 写提示词 → 艺术审核，不把“还在开发”当作跳过评审的理由**；评审对象是这套提示词，不是 checker / schema 的代码。没签字的版本默认只能停在 `review`，不能标 `final`、不能出片；用户显式跳过艺术审核是唯一例外。
 
 **机位单一权威（Single Authority）**：一个镜头的机位只有一个权威版本，**默认在 storyboard 层手写**——艺术决定在这里发生；提示词层写与分镜同一套机位描述（位置 / 高度 / 距离 / 光轴 / 朝向 / 轨迹）。若导演确实要在提示词层重写机位，允许，但必须在 storyboard 的 `camera` 里显式登记 `delegated_to_prompt: true` 并写一句理由；此时 storyboard 的机位视为作废，评审只以提示词为权威。校验只查一件事：两层是否指向同一权威（要么一致，要么显式委托）——不比较"哪个更艺术"，不判断编号是否合规。手写机位、固定机位、移动机位同权，无编号也合法。
 
@@ -65,7 +65,7 @@ video-segment-planner（段计划：时长/衔接/交接）→ cf-workflow-analy
 | 知识缺口 | 补 catalog / reference / 反例 | `catalogs/` + `references/` |
 | 一次性艺术选择 | 只写项目 decision，不进 skill | 项目 `task/` |
 
-产物写 `task/art-review-upgrade.json`（模板见 `dance-quality-system/templates/g6-skill-upgrade.template.json`）：每条 finding 必须有 `class` / `action` / `files`；至少有一条可执行 skill 改动，确实没有就写 `no_change_reason`。**评审负责发现“这一版哪里不对”，经验升级负责让同类错误下一次被机器先拦住。**
+产物写 `task/art-review-upgrade.json`（模板见 `dance-quality-system/templates/art-review-upgrade.template.json`）：一张改动建议清单，一条写三样——发现的问题、动哪个文件、怎么改；至少有一条真的能改 skill，确实没有就写一句“这轮没有可上收的经验”。**评审负责发现“这一版哪里不对”，经验升级负责让同类错误下一次被机器先拦住。**
 
 **前置自检（不是绕过艺术审核）**：改 checker / schema / rules / 模板时先跑确定性自检，失败不进入合同检查；自检通过后仍按正常 合同检查 → 写提示词 走，不能用自检代替评审：
 
@@ -77,14 +77,14 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py --quick
 python -I -X utf8 -B dance-quality-system/selfcheck.py
 ```
 
-**艺术审核的用户跳过（显式、留痕、不等于通过）**：用户有权对某个版本说“跳过艺术审核”。这不是默认路径，只在用户明确授权时生效。执行时写 `task/g6-waiver.json`（`schema: g6-waiver/v1`、`authorized_by: user`、`authorized_at`、`reason`、`accepted_risk: true`），gate-status 的 review 记 `REVIEW_WAIVED`，**不得写 REVIEW_APPROVED、不得补造 `dance-score.json`、不得声称已通过 8 维评审**。checker 带 `--waiver` 时允许 `composition.status=final` 无 score，但输出 `INFO [G6-WAIVED-BY-USER]`，且 `final` 永远是 `NOT_ACCEPTED`（交付物必须标注“未经独立评审”）。同一版本不能既 waiver 又提交评分（`WAIVER-SCORE-CONFLICT`）。
+**艺术审核的用户跳过（显式、留痕、不等于通过）**：用户有权对某个版本说“跳过艺术审核”。这不是默认路径，只在用户明确授权时生效。执行时写 `task/g6-waiver.json`（`schema: g6-waiver/v1`、`authorized_by: user`、`authorized_at`、`reason`、`accepted_risk: true`），gate-status 的 review 记 `REVIEW_WAIVED`，**不得写 REVIEW_APPROVED、不得补造任何评分记录、不得声称已通过艺术审核**。checker 带 `--waiver` 时允许 `composition.status=final` 无 score，但输出 `INFO [G6-WAIVED-BY-USER]`，且 `final` 永远是 `NOT_ACCEPTED`（交付物必须标注“未经独立评审”）。同一版本不能既 waiver 又提交评分（`WAIVER-SCORE-CONFLICT`）。
 
 **艺术审核**：一个人、一次、把作品全片提示词当一份读完，像看一支舞。审核要的东西由项目准备成一个投喂包：固定的题（模板原样，不带作品数字）+ 附件（提示词正本、音乐分析、编排、分镜、参考图与音频）+ 回执要求（五问答案 + 一张待改清单）。**音乐事实只认项目指定的那一份分析文件**，其余（切点、时间合同）都是从它派生的，冲突以它为准，审核者不重听、不重算。校验提示按业务取：舞蹈用舞蹈那五问，短剧用短剧那五问，动作迁移与视觉小说各用各的；跨业务不套用。看完一次性列出所有要改的地方（哪段、哪句、往哪改）；写提示词的 AI 照单一次改完，不返工、不拆轮次。报告文件头写“第几轮、被审的是哪一版提示词”，不加哈希、不加分数。
 
 **为什么艺术审核要换人**：合同检查只证明结构、引用、时间自洽，它说不出“这段舞好不好看”。写提示词的人会把自己的选择当标准，也会顺手为过门禁调词；换个没参与的人从头看一遍，才能对“动作是否成立、是否好看”负责。这件事靠流程安排，不靠分数证明。
 
 **质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
-`dance-composition.json`（编排唯一源）、`storyboard.json`（分镜唯一源）、`dance-score.json`（放行记录）、
+`dance-composition.json`（编排唯一源）、`storyboard.json`（分镜唯一源）、`art-review.md`（艺术审核回执）、
 `knowledge_trace.json`（来源证据）、`prompt_audit.json`（提示词合规）。
 
 **创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、尾帧/参考帧策略、
@@ -96,7 +96,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 动作链的合同是「身体机制写清楚」，以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一权威；十要素是思考清单，不是必填十栏，合同不查配额；
 `Dxxx-Ayy` / Hero / Camera / Shot / Transition 编号一律不得混入 `motion.chain`。
 
-**段落类型先于动作评价。** `segment.kind=dance/insert/establishing`：只有 dance 段必须给动作链并参与动作来源、动作丰富度与音乐契合评价；insert / establishing 段允许 `motions=[]`，但必须写视觉主体、视觉事件与镜头目的，分镜用 `shot_type` 对应。**G5 不按动作条数或每 8 拍密度评判；密度由 G6 按当前作品的音乐、歌词与导演设计判断。** 不得为了过 G5 把空镜硬改成舞蹈段——那是门禁替导演做艺术决定。
+**段落类型先于动作评价。** `segment.kind=dance/insert/establishing`：只有 dance 段必须给动作链并参与动作来源、动作丰富度与音乐契合评价；insert / establishing 段允许 `motions=[]`，但必须写视觉主体、视觉事件与镜头目的，分镜用 `shot_type` 对应。**合同检查不按动作条数或每 8 拍密度评判；密度由写提示词时按当前作品的音乐、歌词与导演设计判断。** 不得为了过合同检查把空镜硬改成舞蹈段——那是门禁替导演做艺术决定。
 
 **主题再现用 `reprise_of`，不是换一条链。** 首尾呼应、动机回返必须写 `reprise_of` + 至少两个 `variation` 维度 + `reprise_reason`；同一主题最多再现两次。`floor_layer` 只解决底层重复，不与 reprise 合并。
 

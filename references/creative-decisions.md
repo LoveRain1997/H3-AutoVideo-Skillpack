@@ -2,7 +2,7 @@
 
 > 用户定稿（2026-12-07）：**这些能力不必每次使用，但必须进入导演的创意决策过程。可以判断不使用，但不能完全没有考虑。**
 
-这份文档定义「强制考虑、按需执行」的落地合同：一份 `task/creative_decisions.json`，由导演在 G4 之后、G5 机器门禁之前填写，机器检查器 `tools/check_creative_decisions.py` 负责判它有没有真的想过。
+这份文档定义「强制考虑、按需执行」的落地合同：一份 `task/creative_decisions.json`，由导演在 写完分镜 之后、合同检查 之前填写，机器检查器 `tools/check_creative_decisions.py` 负责判它有没有真的想过。
 
 ## 1. 两个层次，不要混
 
@@ -129,21 +129,21 @@ python tools/check_creative_decisions.py --decisions task/creative_decisions.jso
 
 以及逐条：结果值非法、`reason` 缺失或占位、`use` 无参考/无能力依据、`full_body_handoff` 没有对应参考帧记录、`local_detail_relay` 没写 `detail_target`、LoRA `use` 未经确认。
 
-## 5. 在 G0–G8 里的位置
+## 5. 在流程里的位置
 
 ```
-G4 分镜计划 → 【G4.5 创意决策：写 task/creative_decisions.json】
-            → G5 机器门禁（含本文件的检查）→ G6 提示词编译 → G7 艺术审核 → G8 结构审计
+写分镜 → 【定创意决策：写 task/creative_decisions.json】
+            → 合同检查（含本文件的检查）→ 写提示词 → 艺术审核 → 格式审计
 ```
 
-- **G4.5 是设计动作，不是填表**：先看素材与能量弧线，再决定哪些边界值得接、哪些必须断。
-- G5 通过后才允许编译；`needs_user_confirmation` 项未闭环时，G7 不得给放行。
-- G6 编译时，`addguide` 决策落实到 `project.json` 的 `video_ref`；`visual_effects` 只写成镜头语言，不写节点名。
+- **定创意决策是设计动作，不是填表**：先看素材与能量弧线，再决定哪些边界值得接、哪些必须断。
+- 合同检查通过后才允许写提示词；`needs_user_confirmation` 项未闭环时，艺术审核不得给放行。
+- 写提示词时，`addguide` 决策落实到 `project.json` 的 `video_ref`；`visual_effects` 只写成镜头语言，不写节点名。
 
 ## 6. 反模式
 
 - 每段都套同一个转场 / 同一组特效，只为「显得有设计」。
-- 全部 `not_use` 且理由都写「不需要」——检查器能过，但 G7 审核应判为未完成设计。
+- 全部 `not_use` 且理由都写「不需要」——检查器能过，但艺术审核应判为未完成设计。
 - 用 AddGuide 掩盖机位设计缺失，或连续超过 3 段还在续接。
 - 把「尾帧图片参考」写成「完整身体续接」，导致动作在段首被重置。
 - LoRA 先加载再补理由；或把强度写进 `creative_decisions.json` 当授权（授权只在 `lora_decision.json`）。
