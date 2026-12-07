@@ -9,9 +9,11 @@
 支持的节点（按适配器分，不把参数混在一个 if/else 里）:
 - `Power Lora Loader (rgthree)`：追加 `lora_N` 槽 / 同名则更新强度
 - `LoraLoaderModelOnly`：插链或 `--replace`（不支持 CLIP 强度、不支持 on/off）
-- `Lora Loader (LoraManager)`：写 `loras` 列表（字符串或数组两种序列化都认）
-- `Lora Stacker (LoraManager)`：写列表，并要求下游唯一 Loader
-- `WanVideo Lora Select (LoraManager)`：写列表，不支持 CLIP 强度
+- `Lora Loader (LoraManager)`：写 `loras`（数组 / JSON 字符串 / `{"__value__": [...]}` 三种真机形态），
+  新条目按真机字段 `name/strength/active/expanded/clipStrength/selected/locked` 落地，
+  并同步 `text` 的 `<lora:...>` 语法（只动能对上条目的 token）
+- `Lora Stacker (LoraManager)`：同上，并要求下游唯一 Loader
+- `WanVideo Lora Select (LoraManager)`：同上，不支持独立 CLIP 强度
 文本来源型（Text Loader / From Text）与动态型（Pool / Randomizer / Cycler）本轮只识别不写入。
 
 纪律:
@@ -33,24 +35,29 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lora_decision import load_decision, validate  # noqa: E402
+from lora_payload import (  # noqa: E402
+    LM_CYCLER, LM_LOADER, LM_POOL, LM_RANDOMIZER, LM_SAVE_IMAGE, LM_STACKER,
+    LM_TEXT_LOADER, LM_WAN_SELECT, LM_WAN_TEXT, find_payload, item_active,
+    item_name, new_item, store_payload, strength_keys, sync_text,
+)
 
 POWER_LOADER = "Power Lora Loader (rgthree)"
 MODEL_ONLY = "LoraLoaderModelOnly"
-LM_LOADER = "Lora Loader (LoraManager)"
-LM_STACKER = "Lora Stacker (LoraManager)"
-LM_WAN_SELECT = "WanVideo Lora Select (LoraManager)"
+SAVE_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "CreateVideo",
+                LM_SAVE_IMAGE)
 UNSUPPORTED = {
-    "LoRA Text Loader (LoraManager)": "上游 STRING 源，本轮只识别不写入（P1）",
-    "WanVideo Lora Select From Text (LoraManager)": "上游 STRING 源，本轮只识别不写入（P1）",
-    "Lora Pool (LoraManager)": "动态 LoRA 池，本轮只读（P2）",
-    "Lora Randomizer (LoraManager)": "动态随机，本轮只读（P2）",
-    "Lora Cycler (LoraManager)": "动态轮换，本轮只读（P2）",
+    LM_TEXT_LOADER: "上游 STRING 源，本轮只识别不写入（P1）",
+    LM_WAN_TEXT: "上游 STRING 源，本轮只识别不写入（P1）",
+    LM_POOL: "动态 LoRA 池，本轮只读（P2）",
+    LM_RANDOMIZER: "动态随机，本轮只读（P2）",
+    LM_CYCLER: "动态轮换，本轮只读（P2）",
 }
 
 
@@ -65,12 +72,28 @@ def fail(msg: str, code: int = 1) -> None:
     raise SystemExit(msg if code == 1 else f"{msg}")
 
 
+LORA_EXT_RE = re.compile(r"\.(safetensors|ckpt|pt|pth|bin)$", re.IGNORECASE)
+
+
+def lm_name(name: str) -> str:
+    """LoraManager UI 里的名字不带扩展名（真机示例：`illustrious_all_rated_v1`）。
+
+    决策里的 `lora_file` 是真实文件名，写入前按插件习惯去掉扩展名，保留目录。
+    """
+    return LORA_EXT_RE.sub("", str(name or "").strip().replace("\\", "/"))
+
+
 def base_name(name: str) -> str:
     return norm_name(str(name or "").replace("\\", "/").rsplit("/", 1)[-1])
 
 
 def norm_name(name: str) -> str:
-    return str(name or "").strip().replace("\\", "/").casefold()
+    """比较用的规范化：路径分隔符、大小写、模型扩展名都不算差异。
+
+    扩展名是同一个文件的不同存放形式（rgthree 带扩展名，LoraManager 不带），
+    带不带都不该导致"同一 LoRA 被当成两条"而重复加载。
+    """
+    return LORA_EXT_RE.sub("", str(name or "").strip().replace("\\", "/").casefold())
 
 
 def path_key(name: str, loras_dir: Path | None, sha256: str | None = None) -> str:
@@ -220,7 +243,10 @@ class ModelOnlyAdapter(Adapter):
 
 
 class LoraManagerPayloadAdapter(Adapter):
-    """LoraManager 系节点：`loras` 可能是 JSON 字符串，也可能是数组。"""
+    """LoraManager 系节点：`loras` 三种真机形态都认，写回保持原形态。
+
+    序列化与字段依据 `tools/lora_payload.py` 顶部的真机校准说明。
+    """
 
     supports_clip = True
 
@@ -228,95 +254,79 @@ class LoraManagerPayloadAdapter(Adapter):
         self.classes = (class_name,)
         self.label = class_name
 
-    # -- payload 探测：不硬编码单一版本序列化 --
-    def payload(self, node: dict) -> tuple[str, str, list]:
+    def _payload(self, node: dict):
+        p = find_payload(node)
         inputs = node.get("inputs") or {}
-        keys = ["loras"] + [k for k in inputs if k != "loras"]
-        for key in keys:
-            if key not in inputs:
-                continue
-            raw = inputs[key]
-            if isinstance(raw, str):
-                try:
-                    data = json.loads(raw)
-                except ValueError:
+        if p is None:
+            raise WriteError(
+                "TARGET_SCHEMA_UNKNOWN",
+                f"{node.get('class_type')} 找不到可解析的 LoRA 列表字段（现有键："
+                f"{', '.join(inputs) or '无'}）；结构与本工具认知不符，停止写入")
+        if not p.items:
+            # `loras` 是空列表、但另一个字段里躺着 LoRA 列表：说明 UI→API 的 widget
+            # 映射错位（老工作流/插件版本不同步）。此时追加会覆盖掉原有 LoRA。
+            for key, val in inputs.items():
+                if key == p.key:
                     continue
-                if isinstance(data, list) and all(isinstance(x, dict) for x in data):
-                    return key, "str", data
-            elif isinstance(raw, list) and all(isinstance(x, dict) for x in raw):
-                return key, "list", raw
-        raise WriteError(
-            "TARGET_SCHEMA_UNKNOWN",
-            f"{node.get('class_type')} 找不到可解析的 LoRA 列表字段（现有键："
-            f"{', '.join(inputs) or '无'}）；结构与本工具认知不符，停止写入")
-
-    @staticmethod
-    def _name(item: dict) -> str:
-        for k in ("name", "lora", "lora_name", "file"):
-            v = item.get(k)
-            if isinstance(v, str) and v:
-                return v
-        return ""
-
-    @staticmethod
-    def _keys(items: list[dict]) -> tuple[str, str]:
-        """从已有条目推断本版本用哪两个字段名（保留插件版本差异）。"""
-        model_key, clip_key = "strength", "clipStrength"
-        if items:
-            sample = items[0]
-            for cand in ("strength", "strength_model", "weight"):
-                if cand in sample:
-                    model_key = cand
-                    break
-            for cand in ("clipStrength", "strength_clip", "clip_strength"):
-                if cand in sample:
-                    clip_key = cand
-                    break
-        return model_key, clip_key
+                alt = find_payload({"inputs": {key: val}})
+                if alt and alt.items:
+                    raise WriteError(
+                        "TARGET_SCHEMA_AMBIGUOUS",
+                        f"{node.get('class_type')} 的 `{p.key}` 为空，但 `{key}` 里有 "
+                        f"{len(alt.items)} 条 LoRA 列表；这是导出的 widget 映射错位，"
+                        f"继续写会丢掉原有 LoRA。请在 ComfyUI 里重新 Export (API) 后再写")
+        return p
 
     def read(self, node: dict) -> list[LoraEntry]:
-        try:
-            _, _, items = self.payload(node)
-        except WriteError:
+        p = find_payload(node)
+        if p is None:
             return []
-        mk, ck = self._keys(items)
+        mk, ck = strength_keys(p.items)
         out = []
-        for item in items:
-            name = self._name(item)
+        for item in p.items:
+            if not isinstance(item, dict) or item.get("_isDummy"):
+                continue
+            name = item_name(item)
             if not name:
                 continue
             out.append(LoraEntry(name=name, model_strength=fnum(item.get(mk), 1.0),
                                  clip_strength=fnum(item.get(ck)),
-                                 active=bool(item.get("active", True))))
+                                 active=item_active(item)))
         return out
 
     def apply(self, node: dict, entry: LoraEntry, graph: dict | None = None) -> str:
-        key, fmt, items = self.payload(node)
-        mk, ck = self._keys(items)
+        p = self._payload(node)
+        mk, ck = strength_keys(p.items)
         dup = _find_duplicate(self.read(node), entry)
         if dup:
-            for item in items:
-                if norm_name(self._name(item)) != norm_name(dup.name):
+            for item in p.items:
+                if not isinstance(item, dict) or item.get("_isDummy"):
+                    continue
+                if norm_name(item_name(item)) != norm_name(dup.name):
                     continue
                 item[mk] = entry.model_strength
                 if entry.clip_strength is not None:
                     item[ck] = entry.clip_strength
                 item["active"] = entry.active
-                self._store(node, key, fmt, items)
-                return (f"{key} 中已有 {dup.name}：更新为 strength={entry.model_strength}"
-                        f"/clip={entry.clip_strength}，active={entry.active}")
-        item = {"name": entry.name, "active": entry.active, mk: entry.model_strength}
-        if entry.clip_strength is not None:
-            item[ck] = entry.clip_strength
-        items.append(item)
-        self._store(node, key, fmt, items)
-        return f"{key} 追加 {json.dumps(item, ensure_ascii=False)}（共 {len(items)} 条）"
+                store_payload(node, p)
+                return self._finish(
+                    node, p.items,
+                    f"{p.key} 中已有 {dup.name}：更新为 strength={entry.model_strength}"
+                    f"/clip={entry.clip_strength}，active={entry.active}")
+        template = next((x for x in p.items
+                         if isinstance(x, dict) and not x.get("_isDummy")), None)
+        item = new_item(template, lm_name(entry.name), entry.model_strength,
+                        entry.clip_strength, entry.active)
+        p.items.append(item)
+        store_payload(node, p)
+        return self._finish(
+            node, p.items,
+            f"{p.key} 追加 {json.dumps(item, ensure_ascii=False)}（共 {len(p.items)} 条）")
 
-    def _store(self, node: dict, key: str, fmt: str, items: list) -> None:
-        if fmt == "str":
-            node["inputs"][key] = json.dumps(items, ensure_ascii=False)
-        else:
-            node["inputs"][key] = items
+    @staticmethod
+    def _finish(node: dict, items: list, msg: str) -> str:
+        notes = sync_text(node, items)
+        return msg + ("；" + "；".join(notes) if notes else "")
 
 
 class StackerAdapter(LoraManagerPayloadAdapter):
@@ -372,8 +382,7 @@ def load_graph(path: str) -> dict:
 
 
 def reachable(graph: dict) -> set[str]:
-    outs = [k for k, v in graph.items() if v.get("class_type") in
-            ("SaveVideo", "SaveImage", "VHS_VideoCombine", "CreateVideo")]
+    outs = [k for k, v in graph.items() if v.get("class_type") in SAVE_CLASSES]
     seen, stack = set(), list(outs)
     while stack:
         k = stack.pop()

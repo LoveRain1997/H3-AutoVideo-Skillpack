@@ -1,0 +1,33 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {"ckpt_name": "Illustrious/anime/waiIllustriousSDXL_v140.safetensors"}
+  },
+  "2": {
+    "class_type": "Lora Loader (LoraManager)",
+    "inputs": {
+      "model": ["1", 0],
+      "clip": ["1", 1],
+      "text": "",
+      "loras": {
+        "__value__": [
+          {
+            "name": "ppw_v7_Animv4",
+            "strength": 0.6,
+            "active": true,
+            "expanded": false,
+            "clipStrength": 0.6,
+            "selected": false,
+            "locked": false
+          }
+        ]
+      },
+      "__lm_autocomplete_meta_text": {"version": 1, "textWidgetName": "text"}
+    },
+    "_meta": {"title": "Lora Loader (LoraManager) V3 widget"}
+  },
+  "3": {
+    "class_type": "SaveVideo",
+    "inputs": {"images": ["2", 2]}
+  }
+}

@@ -235,6 +235,71 @@ class TestModels(Tmp):
         self.assertNotIn("MODEL_MISSING", codes(issues))
 
 
+class TestLoraManagerInputs(Tmp):
+    """真机 LoraManager 节点（0.8.30）作为事实源时的预检行为。"""
+
+    def models(self, lora_files=()):
+        models = self.root / "models"
+        (models / "checkpoints").mkdir(parents=True)
+        (models / "checkpoints" / "x.safetensors").write_bytes(b"stub")
+        loras = models / "loras"
+        loras.mkdir()
+        for name in lora_files:
+            (loras / name).write_bytes(b"stub")
+        return models
+
+    def graph(self, loras, active=True):
+        items = [{"name": "ghost", "strength": 0.8, "active": active,
+                  "expanded": False, "clipStrength": 0.8,
+                  "selected": False, "locked": False}]
+        return {
+            "1": {"class_type": "CheckpointLoaderSimple",
+                  "inputs": {"ckpt_name": "x.safetensors"}},
+            "2": {"class_type": "Lora Loader (LoraManager)",
+                  "inputs": {"model": ["1", 0], "clip": ["1", 1],
+                             "text": "", "loras": loras if loras is not None else items}},
+            "7": {"class_type": "Save Image (LoraManager)",
+                  "inputs": {"images": ["2", 2]}},
+        }
+
+    def test_save_image_loramanager_is_an_output(self):
+        models = self.models(["ghost.safetensors"])
+        issues, _ = vw.check(write_json(self.root / "a.json", self.graph(None)),
+                             models_root=[models])
+        self.assertNotIn("NO_OUTPUT", codes(issues))
+        self.assertNotIn("MODEL_MISSING", codes(issues))
+
+    def test_missing_lora_entry_is_error_when_active(self):
+        models = self.models()
+        issues, _ = vw.check(write_json(self.root / "b.json", self.graph(None)),
+                             models_root=[models])
+        found = [i for i in issues if i.code == "MODEL_MISSING"]
+        self.assertEqual(len(found), 1)
+        self.assertIn("ghost", found[0].message)
+
+    def test_inactive_entry_is_not_a_hard_dependency(self):
+        models = self.models()
+        issues, _ = vw.check(write_json(self.root / "c.json", self.graph(None, active=False)),
+                             models_root=[models])
+        self.assertNotIn("MODEL_MISSING", codes(issues))
+
+    def test_value_wrapper_payload_is_parsed(self):
+        models = self.models()
+        issues, _ = vw.check(
+            write_json(self.root / "d.json",
+                       self.graph({"__value__": [
+                           {"name": "ghost", "strength": 0.8, "active": True}]})),
+            models_root=[models])
+        self.assertIn("MODEL_MISSING", codes(issues))
+
+    def test_extensionless_name_matches_suggestion(self):
+        models = self.models(["ghost.safetensors"])
+        issues, _ = vw.check(write_json(self.root / "e.json", self.graph(None)),
+                             models_root=[models])
+        self.assertIn("MODEL_SUGGESTION", codes(issues))
+        self.assertNotIn("MODEL_MISSING", codes(issues))
+
+
 def png_chunk(ctype: bytes, body: bytes) -> bytes:
     return len(body).to_bytes(4, "big") + ctype + body + b"\x00\x00\x00\x00"
 

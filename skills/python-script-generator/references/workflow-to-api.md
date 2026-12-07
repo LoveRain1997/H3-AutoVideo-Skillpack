@@ -31,7 +31,13 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 | 输入槽 | `LoadImage` / `LoadAudio` / `VHS_LoadVideo` | widget 值、是否可被 Runner 覆盖（→ project.json 映射） |
 | bool 开关 | `Fast Groups Bypasser` 等 | 逐个标注意图：加速 / 特效 / 对口型；bool 开关必须列意图清单 |
 | LoRA | `LoraLoader` 系列 | 加速类（turbo/4step/lightning/LCM）默认保留；特效类（DANCE/style/卡点）问用户是否关闭 |
-| 输出节点 | `SaveVideo` / `SaveImage` / `VHS_VideoCombine` | 输出节点号；API 格式下产物在 `outputs[node]["images"]` 且 `metadata.kind=video` |
+| 输出节点 | `SaveVideo` / `SaveImage` / `VHS_VideoCombine` / `Save Image (LoraManager)` | 输出节点号；API 格式下产物在 `outputs[node]["images"]` 且 `metadata.kind=video` |
+
+UI→API 的三个真机口径（2026-12-07 用 LoraManager 0.8.30 示例校准）：
+
+- `widgets_values_named` 只在**值与声明类型相符**时采信；老工作流会把 LoRA 语法串存到 `merge_loras` 这类 BOOLEAN 槽位，此时退回按位置取值并警告，别硬搬。
+- `Reroute` 是前端接线柱，后端没有这个类；按输入穿透后丢弃，残留会导致 `POST /prompt` 400。
+- LoraManager 的 `loras` 可能落在隐藏 widget（`__lm_autocomplete_meta_text`）上：写入器发现 `loras` 为空而别的字段有 LoRA 列表会直接拒绝，要求重新 Export (API)，不猜也不覆盖。
 
 ### 4. 链路识别
 - **首段链**：参考图 + 音频 → 视频。

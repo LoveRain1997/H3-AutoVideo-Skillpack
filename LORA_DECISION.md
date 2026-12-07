@@ -33,6 +33,8 @@
 
 元数据位置：默认与 LoRA 同目录；LoraManager 的集中存储（Sidecar）模式必须用明确配置的 metadata 根目录，**禁止全盘搜索后随便匹配**。读取器实现：`tools/lora_metadata.py`（`--loras-dir` / `--metadata-root` / `--hash`）。
 
+字段口径已按 LoraManager 0.8.30 官方 `docs/metadata-json-schema.md` 校准：`usage_tips` 是**JSON 字符串**（不是对象），`trainedWords` 在 `civitai` 下，`base_model` / `modelDescription` 在顶层；`sha256`、`file_path`、`size`、`modified` 属基础字段，可用来核对文件身份，但**不当作推荐强度**。
+
 **禁止**：凭文件名推断用途、凭印象填强度、从别的 LoRA 的说明套用。同名 json 缺失或为空 → 把该 LoRA 标为 `unknown`，直接问用户，不得自行决定。
 
 读取 `modelDescription` 是 HTML，需转成纯文本再分析；重点提取：适用场景、案例提示词片段、触发词、建议强度区间（如 `lora str at 0.8-1.0`、`Strength 1.0 Video/Audio Shift 12/3`）。
@@ -102,10 +104,15 @@
 **写入动作**统一走 `tools/add_lora.py --decision task/lora_decision.json`：
 
 - 支持 rgthree 多槽、`LoraLoaderModelOnly`、LoraManager `Loader` / `Stacker` / `WanVideo Select`；Text Loader 与 Pool/Randomizer/Cycler 本轮只识别不写；
+- LoraManager 的写入口径按插件 0.8.30 源码校准：`loras` 三种真机形态（数组 / JSON 字符串 / `{"__value__": [...]}`）都认且**写回原形态**；条目字段为 `name`/`strength`/`active`/`expanded`/`clipStrength`/`selected`/`locked`，`active` 缺省即不加载；列表里的名字**不带模型扩展名**，判重也按扩展名无关处理；
+- `text` 只承载 `<lora:...>` 语法：纯语法时随列表同步（含新增条目），一旦混入普通提示词就**不动**、只报告；
+- 若 `loras` 为空但另一个字段里躺着 LoRA 列表（老工作流 widget 映射错位），报 `TARGET_SCHEMA_AMBIGUOUS` 停止，绝不覆盖原有 LoRA；
 - 同名不同路径、同一文件在 Stack 与 Loader 两处 → 报歧义/重复并停止，不双重加载；
 - 写盘后重新解析逐项比对（名称/启用/强度），不一致即失败；
 - 触发词只核对提示词里是否已有，**不自动注入**；
 - 手动 `--lora/--strength` 仍可用，但必须加 `--manual`，仅限调试。
+
+`Save Image (LoraManager)` 是插件注册的输出节点（`OUTPUT_NODE = True`），预检与写入器都把它算作产物出口；否则整条链会被误判为"没有输出/不可达"。
 
 ## 六、红线
 

@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 346,
+  "file_count": 349,
   "files": [
     {
       "path": ".gitignore",
@@ -52,13 +52,13 @@
     },
     {
       "path": "LORA_DECISION.md",
-      "bytes": 7642,
-      "sha256": "511f259a34909497c712643c8801fb959fb5d0dc25799ad402988695671f3d56"
+      "bytes": 8872,
+      "sha256": "1e12395496da017cf8e0f0f636dc0ce2ba8414a52fc19372ae49153a9f5782ca"
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 59534,
-      "sha256": "f2262abb3be484af04a785486c62f0fdbcdf42b0443082987bd970235654d21f"
+      "bytes": 62541,
+      "sha256": "81aebf45fb59df93b1ef647e650cfa46aaf93203cadc1675f47303f5cf86e8c6"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -622,8 +622,8 @@
     },
     {
       "path": "references/workflow-preflight-contract.md",
-      "bytes": 12685,
-      "sha256": "366ad01600c1bc235348335834f5747a32031564ef7ce3421d948fa39662c008"
+      "bytes": 13518,
+      "sha256": "34081892122b6c887a148017906e0cfce30d3f8c55a62ee7bd08d57b5cac3b80"
     },
     {
       "path": "reports/creative-os-m0-baseline.md",
@@ -862,8 +862,8 @@
     },
     {
       "path": "skills/python-script-generator/references/workflow-to-api.md",
-      "bytes": 9577,
-      "sha256": "7c28414419c55bdefc7788a01386737a6449217b693654085c246dff2df4db80"
+      "bytes": 10243,
+      "sha256": "a90fc927ca926ee40939ccc34bf9b27e046bf87e478aaf0feb64d61ce39c422d"
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
@@ -1042,23 +1042,33 @@
     },
     {
       "path": "tests/fixtures/lora/README.md",
-      "bytes": 973,
-      "sha256": "4ad97196b0def802da0d4242ba060a9019418d8cddc969d9afa78d8c9db2a122"
+      "bytes": 1904,
+      "sha256": "7f31b5af801614f0494d21bdf3432ba677b488df92b3cf92572d8e72d3a86765"
+    },
+    {
+      "path": "tests/fixtures/lora/loramanager-loader-v3.api.json",
+      "bytes": 817,
+      "sha256": "d482fe94544e680aaa1c7a552f0c0fd0a3262881fb813b0859e612534bb634ed"
     },
     {
       "path": "tests/fixtures/lora/loramanager-loader.api.json",
-      "bytes": 602,
-      "sha256": "f97383f29239524f4e16fd536e148c11bd5216abf35ff4563d3495877ec74345"
+      "bytes": 1124,
+      "sha256": "666b5bedef9002b2bd9260d72dfe41f59a90c2b7d641eaeaddfb6b99f3a5fe39"
+    },
+    {
+      "path": "tests/fixtures/lora/loramanager-save-image.api.json",
+      "bytes": 1482,
+      "sha256": "ffda7527408c5eac353f177469cff56d73ebd251054e0612c95a517e56a52963"
     },
     {
       "path": "tests/fixtures/lora/loramanager-stacker.api.json",
-      "bytes": 685,
-      "sha256": "55cf6071e95089acf5c00fa1001398fab9158456d24ce95a87740f75bcf1b59a"
+      "bytes": 1029,
+      "sha256": "dc81b9a7a9fbf02c16856fbbe6f605e251afec4670470b11b19b5c7ecd92b186"
     },
     {
       "path": "tests/fixtures/lora/wanvideo-select.api.json",
-      "bytes": 456,
-      "sha256": "5603bd6c251af2a379c802b374bc4628b09599a686c6924c3842b57dfca249bf"
+      "bytes": 768,
+      "sha256": "67f198164cae6a322aac63afb0fddfb6c49f7335b1a8d6aaac6b8f5c09bc8817"
     },
     {
       "path": "tests/tela_support.py",
@@ -1147,8 +1157,8 @@
     },
     {
       "path": "tests/test_lora_decision_writer.py",
-      "bytes": 16329,
-      "sha256": "b932b23bf83f879ee5bf10f52e492d7eac0dc36927baf892ba53f49bcfe78d74"
+      "bytes": 20293,
+      "sha256": "89b4d5feee2876004fb2a49fca73489a63e18bd35562b00585f0a38f8a774dec"
     },
     {
       "path": "tests/test_mechanism_contracts.py",
@@ -1237,13 +1247,13 @@
     },
     {
       "path": "tests/test_workflow_preflight.py",
-      "bytes": 21824,
-      "sha256": "f6b81e80bcb196bcd303e25cb368b9d73d167fd738b93c44745143589f53d257"
+      "bytes": 24763,
+      "sha256": "e32131a018ae0e8830ef923ba54048a9b028bafdde571c30d4dc0e6488675cfa"
     },
     {
       "path": "tools/add_lora.py",
-      "bytes": 31185,
-      "sha256": "927b3e62b5bebb6d94f996506ad1c2a21e7c32d83e0781bf4e80c4e9ab511dec"
+      "bytes": 31926,
+      "sha256": "8a6cd35d4664eb759370f1fe27819fbaaa88aadf11bf581041bc2c5391ea34e2"
     },
     {
       "path": "tools/analyze_workflow.py",
@@ -1661,6 +1671,11 @@
       "sha256": "a2a9988c9cd85836331758158a7858eec5d08a0b8aaae759581b6b898db4dd4b"
     },
     {
+      "path": "tools/lora_payload.py",
+      "bytes": 10020,
+      "sha256": "b7f2193d244521356b2ac502a36e77bfd8198602bfd0d166cd74a249f4f2a3f2"
+    },
+    {
       "path": "tools/migrate_legacy_plans.py",
       "bytes": 18024,
       "sha256": "6a3549f27b991d1966fb43543a39e7d0e4e763a082d9fa0d0883424cb4adbb3e"
@@ -1727,14 +1742,14 @@
     },
     {
       "path": "tools/verify_workflow_inputs.py",
-      "bytes": 33358,
-      "sha256": "545f4b5e2a16e956d9bb01ad7e01cc13621bf7939ce706489bc1ff2d0c1db1c8"
+      "bytes": 34626,
+      "sha256": "1423067117b0f4e64ee32190e13d6536c82eb763fa4cc3e2ec961208ca86ab37"
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
-      "bytes": 12937,
-      "sha256": "79f353fa1dc2ca68cedd23feab850f9c4e7b2cf09c04d3bb990b44be21c32f3b"
+      "bytes": 15540,
+      "sha256": "4db9e2e5636c2c1435eab46fafac34bda5951a1307e36e71cfe0c496c9c331a5"
     }
   ],
-  "generated_at": "2026-12-07T16:05:41+0800"
+  "generated_at": "2026-12-07T22:05:00+0800"
 }

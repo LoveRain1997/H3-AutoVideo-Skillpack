@@ -1,20 +1,42 @@
 {
   "1": {
-    "class_type": "UNETLoader",
-    "inputs": {"unet_name": "public-video.safetensors", "weight_dtype": "default"}
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {"ckpt_name": "Illustrious/anime/waiIllustriousSDXL_v140.safetensors"}
   },
   "2": {
     "class_type": "Lora Loader (LoraManager)",
     "inputs": {
       "model": ["1", 0],
       "clip": ["1", 1],
-      "loras": "[{\"name\": \"public.safetensors\", \"strength\": 1.0, \"clipStrength\": 0.9, \"active\": true, \"lbw\": \"preset-a\", \"curve\": \"ease\"}]",
-      "text": "existing prompt text stays untouched"
+      "text": "<lora:illustrious_all_rated_v1:0.6> <lora:748cm_illu:0.6>",
+      "loras": [
+        {
+          "name": "illustrious_all_rated_v1",
+          "strength": 0.6,
+          "active": true,
+          "expanded": false,
+          "clipStrength": 0.6,
+          "selected": true,
+          "locked": false
+        },
+        {
+          "name": "748cm_illu",
+          "strength": 0.6,
+          "active": false,
+          "expanded": false,
+          "clipStrength": 0.6,
+          "selected": false,
+          "locked": false,
+          "lbw": {"preset": "block-a"},
+          "curve": {"enabled": false}
+        }
+      ],
+      "__lm_autocomplete_meta_text": {"version": 1, "textWidgetName": "text"}
     },
-    "_meta": {"title": "LoraManager Loader"}
+    "_meta": {"title": "Lora Loader (LoraManager)"}
   },
   "3": {
     "class_type": "SaveVideo",
-    "inputs": {"images": ["2", 0]}
+    "inputs": {"images": ["2", 2]}
   }
 }
