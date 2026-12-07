@@ -56,7 +56,7 @@
 1. **先生成摘要包**：`python -B dance-quality-system/build_review_packet.py --composition task/dance-composition.json --storyboard task/storyboard.json --plan task/segment-plan.json --prompts prompts --out task/review-packet.md`。每段八行：接续态、动作与时间、静止、音乐事件、拍点、机位、轨迹、提示词里的机位句；体积约为原始产物的十分之一。
 2. **通读摘要包一遍**，按段推进，不回头复读。
 3. **只在两种情况下翻原文**：摘要包里某段字段缺失或截断不足以判断；某条 finding 需要用原句作证据。翻原文只取那一段、那一段的相邻交接。
-4. **一次落盘**：findings、评分、结论同一次写出。md 只放 findings 表和一节"返修后哪些扣分撤销"，不写散文式长评。
+4. **一次说清**：全部待改点在一次审核里列完，由写提示词的一方一次改完；不拆成多轮报问题。
 5. **findings 有上限**：critical / major / minor 合计默认不超过 12 条，observation 不超过 5 条；超出的合并同类或降为一条汇总项。评审的价值在定位，不在条数。
 6. **一次审完，不拆分**：全部段、全部提示词在同一份报告里一次审完。19 个提示词文件当一份文档读——它们共用一套艺术要求、一个时钟、一条接续链；分批或拆会话会把"整体成不成立"切成互不相看的碎块，反而更慢。
 
