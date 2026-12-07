@@ -1,14 +1,15 @@
 {
   "schema": "quality-bar/v1",
-  "note": "路线交付线集中在这里，不硬编码进任何脚本。改线必须同时升 rubric_version，旧分不可比。",
+  "note": "艺术审核只给判断与待改清单，不给分。短剧/动作迁移/视觉小说仍走 review-report/v2 的 findings 评审。",
   "routes": {
     "dance": {
-      "scale": 100,
-      "delivery_threshold": 80,
-      "rubric_version": "dance-review/v2.1",
-      "rubric_path": "skills/dance-director/reviews/",
-      "blocker_policy": "评审 findings 中任何 critical 都阻断交付",
-      "review_schema": "review-report/v2"
+      "scale": null,
+      "delivery_threshold": null,
+      "rubric_version": null,
+      "rubric_path": "core/quality/art-requirements.md",
+      "blocker_policy": "艺术审核说不能往下走，就不往下走；合同过不代表作品过",
+      "review_schema": null,
+      "art_review_output": "task/art-review.md"
     },
     "drama": {
       "scale": 100,

@@ -73,7 +73,7 @@ ea4a220 Borrow Seedance methodology: asset roles, inheritance contract, contradi
 - 短剧旧体系（6）：`director-plan.schema.json`、`director-plan-v2`、`director-plan-v3`、`drama-contract`、`drama-review`
 - 执行契约（6）：`project.schema.json`、`project-manifest`、`build-config`、`h3-segments`、`segment-plan`、`choreography`
 - 其他（4）：`galgame-project`、`galgame-image-workflow-map`、`reference-map`、`music-analysis`、`workflow-analysis`
-- 舞蹈质量系统（3）：`dance-composition`、`storyboard`、`dance-score`
+- 舞蹈质量系统（2）：`dance-composition`、`storyboard`（评分产物已退出）
 
 > **规格缺口**：规格要新增 `drama-director-plan-v1.schema.json` 与 `core/schemas/` 下 9 个共享 Schema，**均不存在**。
 

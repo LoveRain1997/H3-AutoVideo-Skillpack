@@ -79,7 +79,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 | 格式审计 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md`（合同 5 项） | `task/prompt_audit.json` + final prompt（只在这最后一步定稿） |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
 
-**评分不再进流程**：艺术审核只给判断与待改清单，不给分数；旧的八维打分已退出舞蹈路线，历史记录留档但不参与放行。
+**评分不进流程**：艺术审核只给判断与待改清单，不给分数；旧的打分文档与 schema 已删除，不留历史分数。
 
 **禁止**：跳过 听歌取拍点→艺术审核 直接写 H3 PROMPT；用摘要冒充原文；声称"参考了动作库"却给不出条目编号。
 

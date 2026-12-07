@@ -2,9 +2,9 @@
 # -*- coding: utf-8 -*-
 """Deterministic self-check for the dance quality system.
 
-This is the skill-development gate, not the project G6 release gate. It proves
+This is the skill-development gate, not the project art-review gate. It proves
 that the checker, schemas, catalogs and examples still agree; it never asks an
-independent reviewer for a signature and never writes a dance-score.
+independent reviewer for a signature and never scores a work.
 
     python dance-quality-system/selfcheck.py --quick   # catalogs + example + schema
     python dance-quality-system/selfcheck.py           # also the full test suite
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent
 SKILLPACK = ROOT.parent
 EXAMPLE = ROOT / "examples" / "segment-01.composition.json"
 STORYBOARD = ROOT / "examples" / "segment-01.storyboard.json"
-SCORE = ROOT / "examples" / "segment-01.score.json"
+
 
 
 def run(label: str, argv: list[str], expect_zero: bool = True) -> bool:
@@ -44,7 +44,7 @@ def schema_check() -> bool:
     pairs = [
         ("dance-composition", ROOT / "schemas" / "dance-composition.schema.json", EXAMPLE),
         ("storyboard", ROOT / "schemas" / "storyboard.schema.json", STORYBOARD),
-        ("dance-score", ROOT / "schemas" / "dance-score.schema.json", SCORE),
+
     ]
     ok = True
     for name, schema_path, instance_path in pairs:
@@ -66,10 +66,10 @@ def main() -> int:
     checks = [
         run("catalogs", [sys.executable, "-I", "-X", "utf8", "-B",
                          str(ROOT / "check_composition.py"), "catalogs"]),
-        run("example composition + storyboard + score",
+        run("example composition + storyboard",
             [sys.executable, "-I", "-X", "utf8", "-B",
              str(ROOT / "check_composition.py"), "check", str(EXAMPLE),
-             "--storyboard", str(STORYBOARD), "--score", str(SCORE)]),
+             "--storyboard", str(STORYBOARD)]),
         schema_check(),
         run("routes (drama / motion transfer / galgame)",
             [sys.executable, "-I", "-X", "utf8", "-B",

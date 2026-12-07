@@ -270,37 +270,17 @@
       "bytes": 98116,
       "sha256": "081ea5aa758d30b4a2cc91938256386fb1f5d3070b90b80b507d2ffc1dbde2f1"
     },
-    {
-      "path": "dance-quality-system/evaluation/artistry-rubric.md",
-      "bytes": 4322,
-      "sha256": "97ab7e3560d9b0e4fff3c90a985c3f77bb176a756491a5ef188769570ed1f7f1"
-    },
-    {
+{
       "path": "dance-quality-system/evaluation/compliance-gates.md",
       "bytes": 20515,
       "sha256": "d8dfb75bd4b90898b189f6dda5ab0ad48fc87c45c253dfc2e07b55ee162aae38"
     },
-    {
-      "path": "dance-quality-system/evaluation/richness-rubric.md",
-      "bytes": 7495,
-      "sha256": "f1c795508f2c40d73d74a75eca30796b63d32424e7cbd391834db07bd298269f"
-    },
-    {
-      "path": "dance-quality-system/evaluation/scoring-rules.md",
-      "bytes": 8752,
-      "sha256": "f4565a631105f14f2f8f94084238e1df2b56ccb697ce000662568cd2e1c71670"
-    },
-    {
+{
       "path": "dance-quality-system/examples/segment-01.composition.json",
       "bytes": 13868,
       "sha256": "a1eefeed57072eaac872d33e60eed7fc117861ea2a54a9d22760ddb065444fc3"
     },
-    {
-      "path": "dance-quality-system/examples/segment-01.score.json",
-      "bytes": 6070,
-      "sha256": "f88ca148bc8c2402da22ec03e981498a4ef6d6d3233e61dfec118b1983b819cc"
-    },
-    {
+{
       "path": "dance-quality-system/examples/segment-01.storyboard.json",
       "bytes": 10412,
       "sha256": "816c1ce8ab3e8804d2ccdb81904a0b537f82785665ca6982ffec2b0cee788c8b"
@@ -310,12 +290,7 @@
       "bytes": 28972,
       "sha256": "088c7fba230313eaf60b8851cdb25cc71b743b48a693080de821164a078118e4"
     },
-    {
-      "path": "dance-quality-system/schemas/dance-score.schema.json",
-      "bytes": 8175,
-      "sha256": "9e8cd47494102f6c7923ab4d026c5a64e1d97266cef4c5413ffcc375dcda3797"
-    },
-    {
+{
       "path": "dance-quality-system/schemas/storyboard.schema.json",
       "bytes": 10118,
       "sha256": "4273eb9a3ea74d82371e6d3c2397103cf6cf260870788bd0fa44831cc512e0c6"
@@ -325,12 +300,7 @@
       "bytes": 3572,
       "sha256": "adf8cca3a3107e59e9cbc9aa394bca9d335ee2956698fd598858ee3ecc793e6c"
     },
-    {
-      "path": "dance-quality-system/templates/evaluation.template.json",
-      "bytes": 2779,
-      "sha256": "03dcf912d05b7fef871a862bb4c072ba36188e438caf3fc71ca82a209983d14f"
-    },
-    {
+{
       "path": "dance-quality-system/templates/storyboard.template.json",
       "bytes": 1671,
       "sha256": "c18f0f00be915d87f6b17c822ce3a2625714ce0ca9dd21f91c199749ab443e3c"

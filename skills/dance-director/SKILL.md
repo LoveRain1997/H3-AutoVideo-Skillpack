@@ -77,7 +77,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py --quick
 python -I -X utf8 -B dance-quality-system/selfcheck.py
 ```
 
-**艺术审核的用户跳过（显式、留痕、不等于通过）**：用户有权对某个版本说“跳过艺术审核”。这不是默认路径，只在用户明确授权时生效。执行时写 `task/g6-waiver.json`（`schema: g6-waiver/v1`、`authorized_by: user`、`authorized_at`、`reason`、`accepted_risk: true`），gate-status 的 review 记 `REVIEW_WAIVED`，**不得写 REVIEW_APPROVED、不得补造任何评分记录、不得声称已通过艺术审核**。checker 带 `--waiver` 时允许 `composition.status=final` 无 score，但输出 `INFO [G6-WAIVED-BY-USER]`，且 `final` 永远是 `NOT_ACCEPTED`（交付物必须标注“未经独立评审”）。同一版本不能既 waiver 又提交评分（`WAIVER-SCORE-CONFLICT`）。
+**艺术审核的用户跳过（显式、留痕、不等于通过）**：用户有权对某个版本说“跳过艺术审核”，只在明确授权时生效。不再写任何豁免文件、不再给 checker 传豁免参数：跳过是人的决定，记在项目 `task/art-review.md` 的首行与门禁状态里，交付物必须标注“未经艺术审核”。跳过不等于通过，也不得补造任何审核结论。
 
 **艺术审核**：一个人、一次、把作品全片提示词当一份读完，像看一支舞。审核要的东西由项目准备成一个投喂包：固定的题（模板原样，不带作品数字）+ 附件（提示词正本、音乐分析、编排、分镜、参考图与音频）+ 回执要求（五问答案 + 一张待改清单）。**音乐事实只认项目指定的那一份分析文件**，其余（切点、时间合同）都是从它派生的，冲突以它为准，审核者不重听、不重算。校验提示按业务取：舞蹈用舞蹈那五问，短剧用短剧那五问，动作迁移与视觉小说各用各的；跨业务不套用。看完一次性列出所有要改的地方（哪段、哪句、往哪改）；写提示词的 AI 照单一次改完，不返工、不拆轮次。报告文件头写“第几轮、被审的是哪一版提示词”，不加哈希、不加分数。
 

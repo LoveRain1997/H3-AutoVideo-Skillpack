@@ -12,24 +12,22 @@ Four commands:
   contract   the contract gate: JSON Schemas, ids, references, permission status,
              time arithmetic and cross-file consistency. Three states only:
              CONTRACT_PASS / CONTRACT_BLOCKED / CONTRACT_NOT_RUN.
-  check      contract first, then the score file's own arithmetic and the user
-             waiver. It never re-judges the choreography.
+  check      contract first, plus the facts the art review needs. It never
+             re-judges the choreography.
 
 The checker verifies only what a machine can verify: ids, references, permission
-level, time windows, state ids, shot coverage and the arithmetic of a score file.
-It does not judge artistry, density, richness, camera variety or musical feel, and
-it prints no metrics. Those belong to the independent reviewer, who must cite ids
-this checker can resolve. See review/*.md for the rubrics.
+level, time windows, state ids and shot coverage. It does not judge artistry,
+density, richness, camera variety or musical feel, and it prints no metrics.
+Artistic judgement belongs to the art review, which reads the whole work once and
+owes no scores or findings records.
 
 Usage:
   python check_composition.py catalogs [--library PATH] [--json]
   python check_composition.py find 关键词... [--catalog motion] [--limit N]
-  python check_composition.py contract <composition.json> [--storyboard PATH] [--score PATH]
+  python check_composition.py contract <composition.json> [--storyboard PATH]
                                   [--gate-status PATH] [--json]
-  python check_composition.py check <composition.json> [--storyboard PATH] [--score PATH | --review PATH]
-                                  [--waiver PATH] [--gate-status PATH] [--json]
-
---score 收 dance-score/v1，--review 收 review-report/v2；两者择一，都表示"这一版被评审过"。
+  python check_composition.py check <composition.json> [--storyboard PATH]
+                                  [--gate-status PATH] [--json]
 
 Exit codes: 0 = CONTRACT_PASS, 1 = CONTRACT_BLOCKED, 2 = usage / unreadable input,
 3 = CONTRACT_NOT_RUN (a required check could not run; never reported as PASS).
@@ -58,9 +56,6 @@ CATALOGS = ("motion-catalog.md", "motion-catalog.k.md", "hero-catalog.md", "came
 SCHEMA_FILES = {
     "composition": HERE / "schemas" / "dance-composition.schema.json",
     "storyboard": HERE / "schemas" / "storyboard.schema.json",
-    "score": HERE / "schemas" / "dance-score.schema.json",
-    # review-report/v2 是评审产物，不是评分文件；与 dance-score 并列，二者择一
-    "review": REPO_ROOT / "core" / "schemas" / "review-report.schema.json",
 }
 # 文件 → 逻辑目录名：K 章动作链独立成文件（体量大），逻辑上仍属动作链库
 LOGICAL_CATALOG = {"motion-catalog.k.md": "motion-catalog.md"}
@@ -92,24 +87,6 @@ SCENE_RESET_CUTS = ("TR-STEP-IN-SWAP", "TR-WALK-AWAY", "TR-WHITE-FLASH", "TR-FAD
 # 确定性检查，不是审美判断；集合只在此处维护，其他脚本必须引用这里，不得各存一份。
 TOP_DOWN = ("I.7", "I.8", "I.9", "I.10")
 SIZES = ("extreme_wide", "wide", "full", "medium", "medium_close", "close_up", "extreme_close_up", "macro", "insert")
-# Score rubric weights. They describe the dance rubric's own arithmetic (how the
-# reviewer's subscores add up), not a machine opinion about the work. Every point
-# lost must still be itemised and locatable.
-DIMENSIONS = {"source_integrity": 15, "choreography_richness": 20, "music_fit": 10, "camera_design": 15,
-              "storyboard_editing": 15, "visual_richness": 10, "artistry": 10, "h3_executability": 5}
-DIMENSION_LABELS = {"source_integrity": "动作来源与组合完整性", "choreography_richness": "编舞丰富度",
-                    "music_fit": "音乐契合度", "camera_design": "运镜设计", "storyboard_editing": "分镜与剪辑设计",
-                    "visual_richness": "视觉丰富度", "artistry": "艺术表现力", "h3_executability": "H3 可执行性"}
-ARTISTRY_PARTS = ("visual_theme", "emotional_development", "motion_motivation", "visual_memory_point")
-# 每个维度的证据应落在哪一层
-EVIDENCE_LAYER = {"source_integrity": ("motion", "segment"), "choreography_richness": ("motion", "segment"),
-                  "music_fit": ("motion", "segment", "shot"), "camera_design": ("shot",),
-                  "storyboard_editing": ("shot",), "h3_executability": ("shot",),
-                  "visual_richness": ("motion", "segment", "shot"), "artistry": ("motion", "segment", "shot")}
-BANDS = ((90, "电影级设计目标"), (80, "可进入生成"), (70, "需要修改"), (60, "需要重新设计"), (0, "不予通过"))
-DECISIONS = ((90, "approve"), (80, "approve"), (70, "repair"), (60, "redesign"), (0, "reject"))
-# 正式验收线（来自项目 quality-bar；这里只是缺省值，不是一个可被脚本调低的标准）
-DELIVERY_THRESHOLD_FALLBACK = 80
 
 ARCHIVE_ID = re.compile(r"^D\d{3}-A\d+[a-z]?$")
 HEADING = re.compile(r"^(#{1,6}) (.+?)\s*$")
@@ -180,16 +157,6 @@ def schema_issues(kind: str, data) -> list[dict]:
         path = "/".join(str(part) for part in item.absolute_path) or kind
         issues.append(error("SCHEMA", path, item.message))
     return issues
-
-
-def band_of(total: float) -> str:
-    return next(label for threshold, label in BANDS if total >= threshold)
-
-
-def decision_of(total: float, compliance_passed: bool) -> str:
-    if not compliance_passed:
-        return "reject"
-    return next(name for threshold, name in DECISIONS if total >= threshold)
 
 
 def state_text(motion: dict, side: str) -> str | None:
@@ -1070,166 +1037,6 @@ def facts_of(ctx: Checked) -> list[dict]:
     ]
 
 
-# ---------------------------------------------------------------- score
-
-def check_score(score, comp, ctx: Checked, issues: list[dict], errors_before: int) -> None:
-    """The score file is data written by the reviewer: this checks its own arithmetic,
-    locatability and independence declaration. It never turns the score into a gate
-    on its own and never recomputes a "quality" from tags."""
-    if not isinstance(score, dict):
-        issues.append(error("SCORE-SCHEMA", "$", "评分必须是 JSON 对象"))
-        return
-    if score.get("schema") != "dance-score/v1":
-        issues.append(error("SCORE-SCHEMA", "$", "schema 必须是 dance-score/v1"))
-
-    # ---- the reviewer must be someone else
-    reviewer = as_dict(score.get("reviewer"))
-    if reviewer.get("role") != "independent_reviewer":
-        issues.append(error("REVIEWER-ROLE", "reviewer.role", "评分必须由独立评审出具：role = independent_reviewer"))
-    if reviewer.get("involved_in_choreography") is not False:
-        issues.append(error("REVIEWER-INDEPENDENT", "reviewer", "评审必须声明 involved_in_choreography: false——AI 不允许自己给自己打分"))
-    if not filled(reviewer.get("reviewed_at")):
-        issues.append(error("REVIEWER-DATE", "reviewer.reviewed_at", "必须写评审日期 reviewed_at"))
-    author = as_dict(comp.get("author")) if isinstance(comp, dict) else {}
-    if author.get("id") and author.get("id") == reviewer.get("id"):
-        issues.append(error("SELF-REVIEW", "reviewer.id", "评审者与编舞者是同一个：需要另一个未参与编舞的评审"))
-    passed = as_dict(score.get("compliance")).get("passed")
-    if not isinstance(passed, bool):
-        issues.append(error("SCORE-COMPLIANCE-FIELD", "compliance.passed", "compliance.passed 必须是 true / false"))
-
-    dimensions: dict[str, dict] = {}
-    for raw in as_list(score.get("dimensions")):
-        dimension = as_dict(raw)
-        key = dimension.get("key")
-        if key not in DIMENSIONS:
-            issues.append(error("SCORE-DIMENSION-UNKNOWN", "dimensions[]", f"未知评分维度 {key!r}"))
-        elif key in dimensions:
-            issues.append(error("SCORE-DIMENSION-DUP", f"dimensions[{key!r}]", "评分维度重复"))
-        else:
-            dimensions[key] = dimension
-
-    scores: dict[str, float] = {}
-    for key, maximum in DIMENSIONS.items():
-        dimension = dimensions.get(key)
-        if dimension is None:
-            issues.append(error("SCORE-DIMENSION-MISSING", "dimensions[]", f"缺评分维度 {key}（{DIMENSION_LABELS[key]}，满分 {maximum}）"))
-            continue
-        where = f"dimensions[{key!r}]"
-        subs = dimension.get("subscores")
-        if subs is not None:
-            parts = as_dict(subs)
-            total = 0.0
-            bad = False
-            for sk, sv in parts.items():
-                nv = number(sv)
-                if nv is None or nv < 0:
-                    bad = True
-                else:
-                    total += nv
-            value_check = number(dimension.get("score"))
-            if bad or (value_check is not None and abs(total - value_check) > 1e-6):
-                issues.append(error("SCORE-SUBSCORE-SUM", where + ".subscores",
-                                    f"子分数之和 {total:g} 必须等于该维度得分 {dimension.get('score')!r}"))
-        value = number(dimension.get("score"))
-        if value is None or not 0 <= value <= maximum:
-            issues.append(error("SCORE-RANGE", where, f"{DIMENSION_LABELS[key]} 得分必须在 0–{maximum} 内，实际 {dimension.get('score')!r}"))
-        else:
-            scores[key] = value
-
-        deducted = 0.0
-        for raw_deduction in as_list(dimension.get("deductions")):
-            deduction = as_dict(raw_deduction)
-            points = number(deduction.get("points"))
-            if points is None or points <= 0 or not filled(deduction.get("reason")):
-                issues.append(error("SCORE-DEDUCTION-FORM", f"{where}/deductions[]", "每项扣分必须写 points（正数）与 reason"))
-            else:
-                deducted += points
-            if deduction.get("ref") is not None and ctx.ref_kind(deduction.get("ref")) is None:
-                issues.append(error("SCORE-REF", f"{where}/deductions[]", f"扣分引用 {deduction.get('ref')!r} 无法定位到段 / 镜头 / 动作"))
-        if value is not None and abs(maximum - value - deducted) > 0.01:
-            issues.append(error("SCORE-ARITHMETIC", where, f"满分 {maximum} − 得分 {value:g} ≠ 扣分合计 {deducted:g}：每一分扣减都要逐条列出理由"))
-
-        evidence = as_list(dimension.get("evidence"))
-        if not evidence:
-            issues.append(error("SCORE-EVIDENCE", where, f"{DIMENSION_LABELS[key]}没有证据：打分必须能定位到具体的段 / 镜头 / 动作"))
-        kinds: set[str] = set()
-        for raw_item in evidence:
-            item = as_dict(raw_item)
-            kind = ctx.ref_kind(item.get("ref"))
-            if kind is None:
-                issues.append(error("SCORE-REF", f"{where}/evidence[]", f"证据引用 {item.get('ref')!r} 无法定位到段 / 镜头 / 动作 / 节 / 组合方案"))
-            else:
-                kinds.add(kind)
-            if not filled(item.get("note")):
-                issues.append(error("SCORE-EVIDENCE-NOTE", f"{where}/evidence[]", "每条证据都要写 note：在这里看到了什么"))
-        if kinds and not kinds & set(EVIDENCE_LAYER[key]):
-            issues.append(note("SCORE-EVIDENCE-LAYER", where, f"{DIMENSION_LABELS[key]}的证据落在 {' / '.join(sorted(kinds))} 层；这是事实，是否合适由复核者判断"))
-
-        if key == "artistry":
-            parts = as_dict(dimension.get("parts"))
-            total = 0.0
-            for part in ARTISTRY_PARTS:
-                part_value = number(parts.get(part))
-                if part_value is None or not 0 <= part_value <= 2.5 or (part_value * 2) % 1:
-                    issues.append(error("SCORE-ARTISTRY-PART", f"{where}/parts.{part}", "艺术表现力四项各 0–2.5 分，步长 0.5"))
-                else:
-                    total += part_value
-            if value is not None and abs(total - value) > 0.01:
-                issues.append(error("SCORE-ARTISTRY-SUM", where, f"艺术表现力得分 {value:g} ≠ 四项之和 {total:g}（艺术度与丰富度分开打）"))
-
-    # ---- total, band and decision are recomputed, never trusted
-    for raw in as_list(score.get("repair_suggestions")):
-        suggestion = as_dict(raw)
-        if ctx.ref_kind(suggestion.get("ref")) is None:
-            issues.append(error("SCORE-REF", "repair_suggestions[]", f"返修建议引用 {suggestion.get('ref')!r} 无法定位到段 / 镜头 / 动作"))
-        if not filled(suggestion.get("problem")) or not filled(suggestion.get("fix")):
-            issues.append(error("SCORE-SUGGESTION-FORM", "repair_suggestions[]", "每条返修建议必须写 problem 与 fix"))
-    if len(scores) == len(DIMENSIONS):
-        computed = sum(scores.values())
-        total = number(score.get("total"))
-        if total is None or abs(total - computed) > 0.01:
-            issues.append(error("SCORE-TOTAL", "total", f"总分应为八维之和 {computed:g}，实际 {score.get('total')!r}"))
-        band = band_of(computed)
-        if score.get("band") != band:
-            issues.append(error("SCORE-BAND", "band", f"总分 {computed:g} 对应档位「{band}」，实际 {score.get('band')!r}"))
-        expected = decision_of(computed, passed is True)
-        if score.get("decision") != expected:
-            issues.append(error("SCORE-DECISION", "decision", f"档位「{band}」对应 decision = {expected}，实际 {score.get('decision')!r}"))
-        if ctx.status == "final" and computed < DELIVERY_THRESHOLD_FALLBACK:
-            issues.append(error("FINAL-NOT-APPROVED", "status",
-                                f"编排方案标为 final，但评分 {computed:g} 未达到交付线 {DELIVERY_THRESHOLD_FALLBACK:g}；"
-                                "正式验收是 80 分 + 无 BLOCKER + 用户确认，缺一不可"))
-
-    # ---- compliance is the contract state: it cannot be outvoted by a high score
-    if isinstance(passed, bool):
-        if errors_before and passed:
-            issues.append(error("SCORE-COMPLIANCE-MASK", "compliance", f"合同仍报 {errors_before} 条确定性错误，评分却写 compliance.passed = true——合同不过不得被高分掩盖"))
-        elif not errors_before and not passed:
-            issues.append(error("SCORE-COMPLIANCE-STALE", "compliance", "合同未发现确定性错误，评分却写 compliance.passed = false；请复核后更新评分"))
-
-
-def check_waiver(waiver, score, issues: list[dict]) -> None:
-    """User-authorized G6 skip. It is never a pass: it is recorded as a fact."""
-    if not isinstance(waiver, dict):
-        issues.append(error("WAIVER-SCHEMA", "waiver", "waiver 必须是 JSON 对象"))
-        return
-    if waiver.get("schema") != "g6-waiver/v1":
-        issues.append(error("WAIVER-SCHEMA", "waiver.schema", "waiver.schema 必须是 g6-waiver/v1"))
-    if waiver.get("authorized_by") != "user":
-        issues.append(error("WAIVER-AUTH", "waiver.authorized_by", "只有用户本人可授权跳过：authorized_by 必须为 user"))
-    if waiver.get("accepted_risk") is not True:
-        issues.append(error("WAIVER-RISK", "waiver", "跳过评审必须显式 accepted_risk: true"))
-    if not filled(waiver.get("reason")):
-        issues.append(error("WAIVER-REASON", "waiver.reason", "跳过评审必须写理由"))
-    if not re.match(r"^\d{4}-\d{2}-\d{2}$", str(waiver.get("authorized_at") or "")):
-        issues.append(error("WAIVER-DATE", "waiver.authorized_at", "authorized_at 必须是 YYYY-MM-DD"))
-    if score is not None:
-        issues.append(error("WAIVER-SCORE-CONFLICT", "waiver", "同一版本不能既跳过评审又提交评分"))
-    if not any(i["level"] == "ERROR" for i in issues):
-        issues.append(note("G6-WAIVED-BY-USER", "waiver",
-                           "用户明确跳过 G6 独立评审：本次不得声称已通过 G6，交付物必须标注“未经独立评审”"))
-
-
 # ---------------------------------------------------------------- run
 
 def run_contract(comp, sb, reg: Registry, lines: list[str], issues: list[dict]) -> Checked:
@@ -1245,20 +1052,12 @@ def run_contract(comp, sb, reg: Registry, lines: list[str], issues: list[dict]) 
     return ctx
 
 
-def run_check(comp, sb, score, reg: Registry, lines: list[str], issues: list[dict], waiver=None,
-              has_review: bool = False) -> Checked:
+def run_check(comp, sb, reg: Registry, lines: list[str], issues: list[dict]) -> Checked:
     ctx = run_contract(comp, sb, reg, lines, issues)
     if ctx.beat_verified is not True and (ctx.heroes or any(len(s) > 1 for s in ctx.shots.values())):
         level = error if ctx.status == "final" else note
         issues.append(level("MUSIC-UNVERIFIED", "work.music",
                             "拍点未经 onset 实测（beat_verified 不为 true），而方案里有依赖拍点的设计（Hero 音乐峰值 / 切点）：拍位是推算值，不得冒充已验证"))
-    errors_before = sum(1 for i in issues if i["level"] == "ERROR")
-    if waiver is not None:
-        check_waiver(waiver, score, issues)
-    if score is not None:
-        check_score(score, comp, ctx, issues, errors_before)
-    elif ctx.status == "final" and waiver is None and not has_review:
-        issues.append(error("FINAL-WITHOUT-SCORE", "score", "编排方案标为 final，但没有独立评审的评分：没有评分只能是 UNSCORED，不能算验收"))
     return ctx
 
 
@@ -1320,7 +1119,7 @@ def file_hash(path: Path | None) -> str | None:
 
 
 CHECK_GROUPS = (
-    ("json_schema", ("SCHEMA", "COMP-SCHEMA", "SB-SCHEMA", "SCORE-SCHEMA")),
+    ("json_schema", ("SCHEMA", "COMP-SCHEMA", "SB-SCHEMA")),
     ("segment_and_motion_ids", ("SEG-ID", "MOTION-ID", "SECTION-ID", "SB-SHOT-ID")),
     ("source_references", ("CHAIN-", "SOURCE-", "CUSTOM-")),
     ("storyboard_references", ("SB-MOTION", "SB-SEGMENT", "SB-VIEWPOINT", "SB-CAMERA", "SB-SHOT", "SB-TRANSITION", "TOP-DOWN", "CAM-FIXED-TRIGGER", "MOTION-UNCOVERED")),
@@ -1346,93 +1145,16 @@ def contract_state(issues: list[dict], not_run: list[str]) -> str:
     return "CONTRACT_PASS"
 
 
-def _severity_counts(findings) -> dict[str, int]:
-    """Count findings by severity, folding the alias names from review-protocol onto four levels."""
-    alias = {"blocker": "critical", "critical": "critical", "major": "major", "high": "major",
-             "minor": "minor", "low": "minor", "observation": "observation", "info": "observation"}
-    counts = {"critical": 0, "major": 0, "minor": 0, "observation": 0}
-    for item in findings if isinstance(findings, list) else []:
-        level = alias.get(str(as_dict(item).get("severity", "")).lower())
-        if level:
-            counts[level] += 1
-    return counts
-
-
-def review_state_v2(report: dict, waiver_ok: bool) -> dict:
-    """review-report/v2 → gate 状态。状态由报告自身推导，不采信手写字段。"""
-    if waiver_ok:
-        return {"state": "REVIEW_WAIVED", "reason": "用户显式跳过独立评审：只免除评审，不免除验收",
-                "score_file": report.get("artifact_ref"), "total": None, "decision": None, "critical": 0}
-    counts = _severity_counts(report.get("findings"))
-    score = as_dict(report.get("score"))
-    total = number(score.get("value"))
-    threshold = number(score.get("threshold")) or DELIVERY_THRESHOLD_FALLBACK
-    if total is None:
-        state = "UNSCORED"
-    elif counts["critical"]:
-        state = "REVIEW_REPAIR"
-    elif total >= threshold and report.get("status") == "APPROVE":
-        state = "REVIEW_APPROVED"
-    else:
-        state = "REVIEW_REPAIR"
-    session = as_dict(report.get("review_session"))
-    return {"state": state, "score_file": None, "report_id": report.get("review_id"),
-            "total": total, "decision": report.get("status"), "threshold": threshold,
-            "critical": counts["critical"], "major": counts["major"],
-            "rubric_version": score.get("rubric_version"),
-            "reviewer": session.get("reviewer_session"),
-            "independence": session.get("independence_level") or "not_declared",
-            "reason": None}
-
-
-def review_state(score, waiver_ok: bool) -> dict:
-    """Derived from the review's own artifacts. Never from a hand-written status file."""
-    if waiver_ok:
-        return {"state": "REVIEW_WAIVED", "reason": "用户显式跳过独立评审：只免除评审，不免除验收",
-                "score_file": None, "total": None, "decision": None, "critical": 0}
-    if not isinstance(score, dict):
-        return {"state": "UNSCORED", "reason": "没有评审产物：不得视为通过，正式验收需要评分 ≥ 交付线",
-                "score_file": None, "total": None, "decision": None, "critical": 0}
-    if score.get("schema_version") == "review-report/v2":
-        return review_state_v2(score, waiver_ok)
-    total = number(score.get("total"))
-    decision = score.get("decision")
-    passed = as_dict(score.get("compliance")).get("passed") is True
-    threshold = DELIVERY_THRESHOLD_FALLBACK
-    if total is None:
-        state = "UNSCORED"
-    elif total >= threshold and passed and decision == "approve":
-        state = "REVIEW_APPROVED"
-    else:
-        state = "REVIEW_REPAIR"
-    return {"state": state, "score_file": "dance-score.json", "total": total,
-            "decision": decision, "threshold": threshold, "critical": 0,
-            "reviewer": as_dict(score.get("reviewer")).get("id"),
-            "independence": "declared_involved_in_choreography_false"
-            if as_dict(score.get("reviewer")).get("involved_in_choreography") is False else "not_declared",
-            "reason": None}
-
-
 def write_gate_status(path: Path, contract: str, summary: list[dict], issues: list[dict],
-                      facts: list[dict], composition: Path | None, review: dict | None = None) -> dict:
-    """The gate status is produced, never written by hand, and carries no quality field of its own."""
-    review = review or {"state": "REVIEW_REQUIRED", "reason": "未提供评分或评审产物"}
-    threshold = number(review.get("threshold")) or DELIVERY_THRESHOLD_FALLBACK
-    locks = {
-        "contract_pass": contract == "CONTRACT_PASS",
-        "no_blocker": review.get("state") in ("REVIEW_APPROVED", "REVIEW_WAIVED")
-        and not review.get("critical"),
-        "score_at_or_above_threshold": isinstance(review.get("total"), (int, float))
-        and review["total"] >= threshold,
-    }
+                      facts: list[dict], composition: Path | None) -> dict:
+    """The gate status is produced, never written by hand, and carries no quality field of its own.
+    Acceptance is not decided here: the art review decides whether the work is good, and only the
+    user confirms delivery."""
+    locks = {"contract_pass": contract == "CONTRACT_PASS"}
     if contract != "CONTRACT_PASS":
         final, reasons = "NOT_ACCEPTED", [f"合同未通过：{contract}"]
-    elif review.get("state") == "REVIEW_WAIVED":
-        final, reasons = "NOT_ACCEPTED", ["用户跳过评审：交付物必须标注未经独立评审"]
-    elif review.get("state") != "REVIEW_APPROVED":
-        final, reasons = "NOT_ACCEPTED", [f"评审状态 {review.get('state')}：正式验收需要无 BLOCKER 且评分达标"]
     else:
-        final, reasons = "FINAL_ACCEPTED", []
+        final, reasons = "AWAITING_ART_REVIEW", ["合同通过；艺术审核与最终交付由人判定"]
     payload = {
         "schema_version": "gate-status/v2",
         "route": "dance",
@@ -1443,9 +1165,8 @@ def write_gate_status(path: Path, contract: str, summary: list[dict], issues: li
         "contract": {"state": contract, "checks": summary,
                      "errors": sum(1 for i in issues if i["level"] == "ERROR"),
                      "notes": [i for i in issues if i["level"] != "ERROR"]},
-        "review": review,
         "final": {"state": final, "locks": locks, "reasons": reasons,
-                  "requires_user_confirmation": final == "FINAL_ACCEPTED"},
+                  "requires_user_confirmation": final == "AWAITING_ART_REVIEW"},
         "facts": facts,
         "statement": "Contract and configuration only. No artistic-quality judgement was performed.",
     }
@@ -1455,11 +1176,9 @@ def write_gate_status(path: Path, contract: str, summary: list[dict], issues: li
 
 
 def emit(state: str, summary: list[dict], facts: list[dict], issues: list[dict], as_json: bool,
-         gate_status: Path | None = None, composition: Path | None = None,
-         review: dict | None = None) -> int:
+         gate_status: Path | None = None, composition: Path | None = None) -> int:
     if as_json:
         print(json.dumps({"status": state, "checks": summary, "facts": facts, "issues": issues,
-                          "review": review,
                           "statement": "Contract and configuration only. No artistic-quality judgement was performed."},
                          ensure_ascii=False, indent=1))
     else:
@@ -1473,16 +1192,11 @@ def emit(state: str, summary: list[dict], facts: list[dict], issues: list[dict],
         facts_text = "，".join(f"{f['fact_id']}={f['value']}{f['unit']}" for f in facts)
         if facts_text:
             print(f"事实：{facts_text}")
-        if review:
-            print(f"评审：{review.get('state')}（{review.get('report_id') or review.get('score_file') or '无评审产物'}"
-                  + (f"，{review['total']:g}/{review.get('threshold')}" if isinstance(review.get("total"), (int, float)) else "")
-                  + (f"，critical={review['critical']}" if review.get("critical") else "")
-                  + f"）{review.get('reason') or ''}")
         print()
         print("No artistic-quality judgement was performed.")
     payload = None
     if gate_status is not None:
-        payload = write_gate_status(gate_status, state, summary, issues, facts, composition, review)
+        payload = write_gate_status(gate_status, state, summary, issues, facts, composition)
         if not as_json:
             print(f"FINAL: {payload['final']['state']}" + (f" — {'；'.join(payload['final']['reasons'])}"
                                                            if payload["final"]["reasons"] else ""))
@@ -1495,7 +1209,7 @@ def cmd_contract(paths: dict[str, Path | None], as_json: bool, reg: Registry, li
     not_run: list[str] = []
     if jsonschema is None:
         not_run.append("jsonschema 未安装：schema 合同不能跳过")
-    for kind in ("composition", "storyboard", "score"):
+    for kind in ("composition", "storyboard"):
         path = paths.get(kind)
         if path is None or not path.exists():
             if path is not None:
@@ -1521,14 +1235,10 @@ def cmd_check(paths: dict[str, Path | None], as_json: bool, reg: Registry, lines
     contract_issues: list[dict] = []
     if jsonschema is None:
         not_run.append("jsonschema 未安装：schema 合同不能跳过")
-    for kind in ("composition", "storyboard", "score", "review"):
+    for kind in ("composition", "storyboard"):
         path = paths.get(kind)
         if path is not None and path.exists():
-            data = load_document(path)
-            # --score 里塞 review-report/v2 也可：按评审产物校验，而不是按旧评分 schema 拒绝
-            if kind == "score" and isinstance(data, dict) and data.get("schema_version") == "review-report/v2":
-                kind = "review"
-            contract_issues.extend(schema_issues(kind, data))
+            contract_issues.extend(schema_issues(kind, load_document(path)))
     if any(item["level"] == "ERROR" for item in contract_issues):
         for reason in not_run:
             contract_issues.append(note("CONTRACT-NOT-RUN", "preflight", reason))
@@ -1537,29 +1247,13 @@ def cmd_check(paths: dict[str, Path | None], as_json: bool, reg: Registry, lines
 
     comp = load_document(paths.get("composition"))
     sb = load_document(paths.get("storyboard"))
-    score = load_document(paths.get("score"))
-    review_doc = load_document(paths.get("review"))
-    if review_doc is None and isinstance(score, dict) and score.get("schema_version") == "review-report/v2":
-        review_doc, score = score, None
-    waiver = load_document(paths.get("waiver"))
     issues: list[dict] = []
-    ctx = run_check(comp, sb, score, reg, lines, issues, waiver, has_review=review_doc is not None)
+    ctx = run_check(comp, sb, reg, lines, issues)
     for reason in not_run:
         issues.append(note("CONTRACT-NOT-RUN", "preflight", reason))
-    waiver_ok = waiver is not None and not any(
-        i["level"] == "ERROR" and i["code"].startswith("WAIVER-") for i in issues)
-    review = review_state(review_doc if review_doc is not None else score, waiver_ok)
-    # 评审必须绑在当前这一版产物上：换了文件却沿用旧报告，等于没评
-    if review_doc is not None and not waiver_ok:
-        reviewed = review_doc.get("artifact_hash")
-        current = file_hash(paths.get("composition"))
-        if reviewed != current:
-            issues.append(error("REVIEW-STALE-HASH", "artifact_hash",
-                                f"评审报告绑定的哈希 {str(reviewed)[:12]}… 与当前产物 {str(current)[:12]}… 不一致："
-                                "产物已改，评审结论作废，需重新评审"))
     state = contract_state(issues, not_run)
     return emit(state, check_summary(issues), facts_of(ctx), issues, as_json, gate_status,
-                paths.get("composition"), review)
+                paths.get("composition"))
 
 
 def main(argv: list[str]) -> int:
@@ -1600,7 +1294,7 @@ def main(argv: list[str]) -> int:
     if command == "contract":
         files = positional()
         if not files:
-            print("usage: contract <composition.json> [--storyboard PATH] [--score PATH] [--gate-status PATH] [--json]")
+            print("usage: contract <composition.json> [--storyboard PATH] [--gate-status PATH] [--json]")
             return 2
         if failed:
             for problem in failed:
@@ -1610,13 +1304,12 @@ def main(argv: list[str]) -> int:
                         [{"check_id": "catalogs", "status": "FAIL", "detail": f"{len(failed)} provenance error(s)"}],
                         [], failed, as_json, gate_status, Path(files[0]))
         paths = {"composition": Path(files[0]),
-                 "storyboard": Path(option("--storyboard")) if option("--storyboard") else None,
-                 "score": Path(option("--score")) if option("--score") else None}
+                 "storyboard": Path(option("--storyboard")) if option("--storyboard") else None}
         return cmd_contract(paths, as_json, Registry(entries), lines, gate_status)
     if command == "check":
         files = positional()
         if not files:
-            print("usage: check <composition.json> [--storyboard PATH] [--score PATH | --review PATH] [--waiver PATH] [--gate-status PATH] [--json]")
+            print("usage: check <composition.json> [--storyboard PATH] [--gate-status PATH] [--json]")
             return 2
         if failed:
             for problem in failed:
@@ -1624,10 +1317,7 @@ def main(argv: list[str]) -> int:
             print("目录未通过溯源校验：先运行 build_catalogs.py 与 check_composition.py catalogs")
             return 2
         paths = {"composition": Path(files[0]),
-                 "storyboard": Path(option("--storyboard")) if option("--storyboard") else None,
-                 "score": Path(option("--score")) if option("--score") else None,
-                 "review": Path(option("--review")) if option("--review") else None,
-                 "waiver": Path(option("--waiver")) if option("--waiver") else None}
+                 "storyboard": Path(option("--storyboard")) if option("--storyboard") else None}
         return cmd_check(paths, as_json, Registry(entries), lines, gate_status)
     print(f"unknown command {command!r}\n{__doc__}")
     return 2

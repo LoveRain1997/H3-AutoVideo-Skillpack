@@ -50,21 +50,19 @@
 
 ## 4. 门禁状态由工具生成
 
-`gate-status/v2`（dance 已落地）把三层拼在一起，**不得手写**：
+`gate-status/v2`（dance 已落地）只拼合同与事实，**不得手写**：
 
 ```json
 {
   "schema_version": "gate-status/v2",
   "contract": {"state": "CONTRACT_PASS", "checks": [], "errors": 0, "notes": []},
-  "review": {"state": "REVIEW_REPAIR", "total": 75.5, "threshold": 80},
-  "final": {"state": "NOT_ACCEPTED",
-            "locks": {"contract_pass": true, "no_blocker": false, "score_at_or_above_threshold": false},
-            "reasons": ["评审状态 REVIEW_REPAIR：正式验收需要无 BLOCKER 且评分达标"]}
+  "final": {"state": "AWAITING_ART_REVIEW",
+            "locks": {"contract_pass": true},
+            "reasons": ["合同通过；艺术审核与最终交付由人判定"]}
 }
 ```
 
-手写状态文件会撒谎（旧项目就出现过挂着已删规则名的手写 blocker）。状态必须能从产物与评分重算。
-
+手写状态文件会撒谎（旧项目就出现过挂着已删规则名的手写 blocker）。状态必须能从产物重算；艺术审核的结论不在这个文件里，它在 `task/art-review.md`。
 ## 5. 路线接入检查单
 
 - [ ] 产物有 schema，且 schema 与合同脚本一致

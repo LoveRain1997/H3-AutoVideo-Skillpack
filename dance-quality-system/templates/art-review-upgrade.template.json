@@ -3,7 +3,7 @@
   "task_id": "W-XXXX",
   "review_round": 1,
   "review": {
-    "score_file": "task/dance-score.json",
+    "review_file": "task/art-review.md",
     "decision": "repair",
     "reviewer": "independent-reviewer-id"
   },

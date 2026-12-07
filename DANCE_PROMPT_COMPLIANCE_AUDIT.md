@@ -50,7 +50,7 @@
 }
 ```
 
-合同任一项 false → `state=BLOCKED`，该提示词不得标为最终版；合同 PASS 但评审 `REVIEW_REPAIR` → 可以继续改，不得交付；评审 `UNSCORED` → 视为未评审，不是通过。
+合同任一项 false → `state=BLOCKED`，该提示词不得标为最终版；合同 PASS 但艺术审核说不能往下走 → 可以继续改，不得交付；没有审核回执 → 视为未审核，不是通过。
 
 ## 与 Skill 创作链的接入点
 

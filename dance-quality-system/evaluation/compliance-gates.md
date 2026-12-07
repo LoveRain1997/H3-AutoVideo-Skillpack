@@ -7,13 +7,13 @@
 ## 1. 三层验收
 
 ```
-编排方案 + 分镜 + 评分 ──► 合同门禁（脚本，确定性）──► 独立评审（艺术判断）──► 最终验收（三把锁）
+编排方案 + 分镜 ──► 合同门禁（脚本，确定性）──► 艺术审核（人，整片一次）──► 用户确认
 ```
 
 - **合同门禁**由 `check_composition.py contract|check` 执行，三态：`CONTRACT_PASS` / `CONTRACT_BLOCKED` / `CONTRACT_NOT_RUN`。**NOT_RUN 不是 PASS。**
 - **只有两级问题**：`ERROR`（确定性矛盾，阻断）与 `INFO`（事实，交评审判断）。**没有 WARN 层。**
-- **独立评审**出具 `dance-score.json`，见 [scoring-rules.md](scoring-rules.md)。评分里的 `compliance.passed` 必须与合同结论一致。
-- **最终验收**需要三把锁：`CONTRACT_PASS` + 无 BLOCKER + 评分 ≥ 80；缺分只能记 `UNSCORED / REVIEW_REQUIRED`，不得记作通过。
+- **艺术审核**写出 `task/art-review.md`：五问作答 + 一张待改清单，不评分。合同结论只作为它的事实依据。
+- **最终验收**：合同 `CONTRACT_PASS` + 艺术审核无“不能往下走”的结论 + 用户确认。合同过不等于作品过。
 
 ### 1.1 v2 删掉的越权规则
 
@@ -181,21 +181,6 @@
 | `FOCUS-FLAT` | W | 全片有 Hero/记忆点，但 0 个镜头写焦点变化：至少应在最强记忆点给一次前后景或焦点引导 |
 | `SHOT-DENSE` | W | 平均镜长 < 1.2s：丰富度不等于无休止地增加镜头 |
 
-### 5.9 评分复核
-
-| 编号 | 级别 | 查什么 |
-|---|---|---|
-| `REVIEWER-ROLE` / `REVIEWER-INDEPENDENT` / `SELF-REVIEW` | E | 评审是独立评审，未参与编舞，不是编舞者本人——**AI 不允许自己给自己打分** |
-| `SCORE-DIMENSION-*` / `SCORE-RANGE` | E | 八个维度各一项，得分不超满分 |
-| `SCORE-ARITHMETIC` / `SCORE-DEDUCTION-FORM` | E | 满分 − 得分 = 逐条扣分之和 |
-| `SCORE-EVIDENCE` / `SCORE-REF` / `SCORE-EVIDENCE-NOTE` | E | 每个维度都有证据，证据引用能定位到段 / 镜头 / 动作 |
-| `SCORE-EVIDENCE-LAYER` | W | 证据落在该维度对应的层 |
-| `SCORE-ARTISTRY-PART` / `SCORE-ARTISTRY-SUM` | E | 艺术表现力四项各 0–2.5，合计等于得分 |
-| `SCORE-TOTAL` / `SCORE-BAND` / `SCORE-DECISION` | E | 总分、档位、结论与重算一致 |
-| `SCORE-COMPLIANCE-MASK` | E | 门禁仍报错，评分却写合规通过——**合规不过不得被高分掩盖** |
-| `SCORE-COMPLIANCE-STALE` | E | 门禁已过，评分仍写不合规 |
-| `FINAL-NOT-APPROVED` / `FINAL-WITHOUT-SCORE` | E | `status: final` 只在合规通过且 ≥80 分时成立，且必须有评分 |
-
 ### 5.10 目录溯源（`check_composition.py catalogs`）
 
 | 编号 | 级别 | 查什么 |
@@ -223,21 +208,17 @@
 | `SECTION-ID` / `SECTION-ID-DUP` / `SECTION-ROLE` / `SECTION-SEGMENT` | 节编号为 `SECnn` 且唯一；`role` 取自拼舞弧线；引用的段存在 |
 | `SB-SCHEMA` / `SB-SEGMENT-UNKNOWN` / `SB-EMPTY` | 分镜是 JSON 对象且 `schema` 正确；段在编排方案里；段内有镜头 |
 | `SB-SHOT-RANGE` / `SB-SIZE` / `SB-TRANSITION-NOTE` / `CAMERA-LOCK-UNKNOWN` | 镜头 start < end；景别取值合法；有转场必写衔接说明；防简化锁编号在 camera-catalog 里 |
-| `SCORE-SCHEMA` / `REVIEWER-DATE` | 评分是 JSON 对象且 `schema` 正确；写了评审日期 |
-| `SCORE-COMPLIANCE-FIELD` / `SCORE-DIMENSION-UNKNOWN` / `SCORE-DIMENSION-DUP` / `SCORE-DIMENSION-MISSING` | `compliance.passed` 为布尔；八个维度各一项、不重不漏 |
-| `SCORE-SUGGESTION-FORM` | 返修建议写 `problem` 与 `fix` |
 
 ## 6. 机器不查的部分
 
 以下判断留给独立评审，并且必须带可定位的证据：
 
 - 动作**好不好看**、展开是否**忠实于原条目的意思**（机器只能查引句逐字存在，查不了语义）；
-- 丰富度是不是**有效变化**（见 [richness-rubric.md](richness-rubric.md)）；
-- 艺术表现力（见 [artistry-rubric.md](artistry-rubric.md)）；
+- 丰富度是不是**有效变化**（见 [art-requirements.md](../../core/quality/art-requirements.md)）；
 - 音乐契合的**实际听感**（机器只查拍点是否实测、切点是否在推算拍位上）；
 - Hero 的音乐峰值与视觉目的是否**成立**，而不只是有没有写。
 
-INFO 不是「可以忽略」，也不是缺陷：它是脚本看见的事实，评审需要在证据或返修建议里决定它是否影响作品。
+INFO 不是「可以忽略」，也不是缺陷：它是脚本看见的事实，艺术审核据此判断它是否影响作品。
 
 ## 7. 用法
 
@@ -248,9 +229,9 @@ python dance-quality-system/check_composition.py catalogs
 # 2. 查编号与库内行号
 python dance-quality-system/check_composition.py find 平转 --catalog motion
 
-# 3. 合同门禁 + 评分自洽 + 写出机器生成的门禁状态
+# 3. 合同门禁 + 事实，写出机器生成的门禁状态
 python dance-quality-system/check_composition.py check task/dance-composition.json \
-    --storyboard task/storyboard.json --score task/dance-score.json --gate-status task/gate_status.json
+    --storyboard task/storyboard.json --gate-status task/gate_status.json
 ```
 
 退出码：`0` 合同 PASS；`1` 合同 BLOCKED；`2` 用法错误或输入读不了；`3` NOT_RUN（例如缺 `jsonschema`）。加 `--json` 得到机器可读结果。**状态文件由工具生成，不得手写。**
