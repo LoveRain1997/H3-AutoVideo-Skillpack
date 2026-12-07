@@ -594,7 +594,8 @@
         "id",
         "chain",
         "range",
-        "role"
+        "role",
+        "source"
       ],
       "properties": {
         "id": {

@@ -805,12 +805,10 @@ CASES: list[tuple[str, object]] = [
     ("HERO-GRADE", lambda b: _motions(b)[3]["hero"].update(feasibility="D")),
     ("HERO-TEMPLATE", lambda b: _motions(b)[3]["hero"].update(template="HERO-99")),
     ("HERO-PURPOSE", lambda b: _motions(b)[3]["hero"].update(visual_purpose="")),
-    # theme reprise
+    # theme reprise: repeating a chain is an artistic choice; only a declared reference
+    # that points nowhere / at another theme is a factual contradiction.
     ("REPRISE-REF", lambda b: (_reprise(b, 1), _motions(b)[4].update(reprise_of="M99"))),
     ("REPRISE-CHAIN", lambda b: (_reprise(b, 1), _motions(b)[4].update(reprise_of="M02"))),
-    ("REPRISE-VARIATION", lambda b: (_reprise(b, 1), _motions(b)[4].update(variation={"tempo": "放慢"}))),
-    ("REPRISE-REASON", lambda b: (_reprise(b, 1), _motions(b)[4].update(reprise_reason=""))),
-    ("REPRISE-CAP", lambda b: _reprise(b, 3)),
     # sections
     ("SECTION-ID", lambda b: b["c"]["sections"][0].update(id="S1")),
     ("SECTION-ID-DUP", lambda b: b["c"]["sections"].append(copy.deepcopy(b["c"]["sections"][0]))),
