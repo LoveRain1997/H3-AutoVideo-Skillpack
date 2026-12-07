@@ -34,6 +34,9 @@
 | MT 段长 | segment_plan.json | 全部 ≤15.05s |
 | Drama 计划 | validate_drama_director_plan.py check | 0 error（W_* 交评审） |
 | MT/Dance 映射 | verify_workflow_inputs.py --map | 无孤儿/悬空/错位 |
+| 提交前全量预检 | verify_workflow_inputs.py（可加 --ui/--server/--models-root） | 0 error（契约见 workflow-preflight-contract.md） |
+| PNG 工作流恢复 | read_comfy_png.py | 至少恢复一份可解析工作流 |
+| 发布脱敏 | sanitize_workflow.py | needs_user_confirm 为空 |
 | Galgame 结构 | galgame_launcher.py --check | 检查通过 |
 | Galgame 填充 | --check --check-filled | 填充质量门通过 |
 
