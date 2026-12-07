@@ -8,6 +8,8 @@ description: Direct the overall dance video production — pick the creative rou
 **职责**：把一次任务的素材（图/音乐/歌词/工作流）变成一份连贯的制作计划并驱动
 各专项 skill 产出；不做具体某一专项（编舞细节/镜头表/提示词成文在各 skill）。
 
+> **Creative OS 注册（可选，2026-12）**：项目化管理（`skills/creative-orchestrator/SKILL.md`）下，舞蹈任务在 `task/creative_project.json` 登记为 `primary_domain=dance`，最终编舞产物作为 artifact 记入 Core（哈希+版本）。G0–G8 流程本身不变——没有 Core 项目时本 Skill 照旧独立运行。
+
 ## 1. 任务路由（先分类再动手）
 
 1. **正向舞蹈创作**：图（1+）+ 可选音乐 → 编舞+镜头+H3 分段提示词。

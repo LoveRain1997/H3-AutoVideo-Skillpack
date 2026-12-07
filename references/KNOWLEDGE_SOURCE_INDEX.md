@@ -92,11 +92,11 @@ Role: validated multi-segment architecture, Picture/audio division, phrase-aware
 
 **URL:** https://github.com/LoveRain1997/h3-prompt-journal/tree/main/lapian-research
 
-**Vendored unchanged (2026-12-04) under `references/source-library/lapian-research/`:** `01_拍摄技巧总纲.md` (558 IF→THEN director rules in 11 intent groups, 57 scene blueprints, 36 supplementary rules), `视频分析报告/198文戏为什么耐看_拉片分析.md`, `视频分析报告/193韩立陆元镇深意_拉片分析.md`. Per-file SHA-256 is recorded in that folder's `README.md`.
+**Vendored unchanged (2026-12-04); archived 2026-12-07 to `research-archive/drama-lapian-research/` (out of the active references path, non-normative research evidence only):** `01_拍摄技巧总纲.md` (558 IF→THEN director rules in 11 intent groups, 57 scene blueprints, 36 supplementary rules), `视频分析报告/198文戏为什么耐看_拉片分析.md`, `视频分析报告/193韩立陆元镇深意_拉片分析.md`. Per-file SHA-256 is recorded in that folder's `README.md`.
 
-Role: director decisions for the drama route — film-type triage, blocking as narrative language, props and foreground as performance, axis semantics, lens and shot-size grammar, rhythm. Consumed by `skills/drama-director/SKILL.md` through `skills/drama-director/references/decision-cards.md` and the rule/case/blueprint indexes.
+Role: research evidence for the drama route — blocking as narrative language, props and foreground as performance, axis semantics, lens and shot-size grammar, rhythm. Read on demand when the director has a concrete open question; it is NOT an active pipeline step and does not decide shots. `skills/drama-director/SKILL.md` cites it at most through technique_refs/decisions with line-level sources; the old decision cards and rule/case/blueprint indexes were retired.
 
-Status: the three source files above are included in the package; 57 scene blueprints are part of `01_拍摄技巧总纲.md`. The other 43 analysis reports, the casebook HTML and the frame sequences stay in the source repository. `DR-*` ids in `rule-index.json` are index aliases assigned in document order, not numbering from the original research.
+Status: the three source files above are included in the package; 57 scene blueprints are part of `01_拍摄技巧总纲.md`. The other 43 analysis reports, the casebook HTML and the frame sequences stay in the source repository. The former `DR-*` ids (index aliases in the retired `rule-index.json`) are legacy-only; migrated plans keep them in `legacy_decisions` for history.
 
 ## 9. Source precedence
 

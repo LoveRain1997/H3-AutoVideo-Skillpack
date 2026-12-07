@@ -112,7 +112,7 @@ python scripts/h3av.py status || python scripts/h3av.py init
 - `EXPECTED_OUTPUT.md`：**强制交付契约**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
 - `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：舞蹈提示词定稿前强制审核，10 项全过才可定稿；缺动作库诚实降级。
 - `skills/video-reverse/SKILL.md`：动作迁移反推强制协议；参考视频复刻或换人必须先反推再写提示词，禁止凭空创作动作。
-- `skills/drama-director/SKILL.md`：短剧导演规划强制层（SD1–SD6）；没有 `task/director_plan.json` 且评审未全过，不得写最终提示词；一个 Job 只承载一个真实镜头，装不下就拆段，不压缩。
+- `skills/drama-director/SKILL.md`：短剧导演规划强制层（AI 原生导演）；没有过结构门且 approved 的 `task/drama/drama-plan.json`，不得写最终提示词；一个 Job 只承载一个真实镜头，装不下就拆段，不压缩。
 - `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、契约与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
 - `--check` 输出 `workflow-capability.md`（比例/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调-固定-不明状态）与输出配置摘要，供用户核对。
 

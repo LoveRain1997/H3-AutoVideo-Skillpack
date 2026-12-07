@@ -1,6 +1,6 @@
 ---
 name: h3-camera-director
-description: Design physically plausible camera paths for H3 dance video, synchronized 1:1 with dancer motion on an absolute timecode (NO DEGREE LAW, no top-down angles). Use when a dance prompt needs camera design, together with dance-choreography and h3-multimodal-prompt.
+description: domain_scope=dance. Design physically plausible camera paths for H3 dance video, synchronized 1:1 with dancer motion on an absolute timecode (NO DEGREE LAW, no top-down angles). Use when a dance prompt needs camera design, together with dance-choreography and h3-multimodal-prompt. The drama route has its own camera language inside drama-director/SKILL.md (locked/moving with triggers) and must NOT load this skill.
 ---
 
 # Skill: Physical Camera Directing for H3 Dance

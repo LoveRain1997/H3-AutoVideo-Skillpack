@@ -153,10 +153,11 @@ def flow_drama(root: Path) -> None:
                         "init", "--mode", "drama", "--slug", "qa_flow",
                         "--root", str(root)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     d = root / json.loads(r.stdout)["project_id"]
-    plan = json.loads((REPO / "examples" / "drama" / "director-plan.example.json")
+    (d / "task" / "drama").mkdir(parents=True, exist_ok=True)
+    plan = json.loads((REPO / "examples" / "drama" / "director-plan-v1.example.json")
                       .read_text(encoding="utf-8"))
     plan["synthetic_fixture"] = True
-    write(d / "task" / "director_plan.json", plan)
+    write(d / "task" / "drama" / "drama-plan.json", plan)
     ok = plan.get("synthetic_fixture") is True
     record("P4", "drama 导演计划（合成标记）", ok)
 

@@ -8,8 +8,9 @@ not shippable. Do not weaken these checks to silence a failure - fix the
 prompt instead.
 
 mode=drama adds a gate (skills/drama-director): the project must carry an
-approved director plan (task/director_plan.json next to project.json, or
---director-plan PATH) and every Job must hold one real Shot.
+approved drama-director-plan/v1 (task/drama/drama-plan.json, or
+--director-plan PATH; legacy task/director_plan.json is migration-only and
+fails closed) and every Job must hold one real Shot.
 
 engine=tela (templates/tela, see skills/python-script-generator/references/
 tela-engine.md) changes what the Runner feeds the model, so two rules read the
@@ -202,38 +203,39 @@ def _drama_gate(project_path: Path, data: dict, director_plan: Path | None) -> l
             errs.append(
                 f"{sid}: DRAMA-MULTI-SHOT -> '[Shot {max(used)}]' but the Job declares "
                 f"{declared} shot(s); one Job carries one real Shot - split it, or record "
-                "the fixed-duration exception in task/director_plan.json")
+                "the fixed-duration exception in the director plan")
     plan_path = director_plan
     if plan_path is None:
-        plan_path = project_path.parent / "task" / "director_plan.json"
+        preferred = project_path.parent / "task" / "drama" / "drama-plan.json"
+        legacy = project_path.parent / "task" / "director_plan.json"
+        plan_path = preferred if preferred.exists() else legacy
     if not Path(plan_path).exists():
         errs.append(f"DRAMA-PLAN-MISSING: mode=drama needs {plan_path} "
                     "(skills/drama-director) before any prompt is final")
         return errs
+    plan_path = Path(plan_path)
+    if plan_path.name != "drama-plan.json":
+        errs.append("DRAMA-PLAN-LEGACY: task/director_plan.json (v1-v3) is migration-only; "
+                    "run 'python tools/migrate_legacy_plans.py migrate' and re-review "
+                    "before final prompts (fail-closed, never silent)")
+        return errs
     try:
-        here = Path(__file__).resolve().parent / "validate_drama_plan.py"
-        spec = importlib.util.spec_from_file_location("validate_drama_plan", here)
+        here = Path(__file__).resolve().parent / "validate_drama_director_plan.py"
+        spec = importlib.util.spec_from_file_location("validate_drama_director_plan", here)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        plan_errs, plan_warns = mod.check_plan(Path(plan_path), Path(project_path))
+        report = mod.Report()
+        root = project_path.parent
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        mod.check_plan(plan, report, root)
     except Exception as ex:  # the gate must fail closed, never pass silently
         errs.append(f"DRAMA-PLAN-CHECK: cannot run the director plan check: {ex}")
     else:
-        errs.extend(plan_errs)
-        if not plan_errs:
-            try:
-                plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
-                result = mod.score_plan(plan, plan_errs, plan_warns)
-            except Exception as ex:
-                errs.append(f"DRAMA-PLAN-SCORE: cannot score the director plan: {ex}")
-            else:
-                verdict = result.get("verdict")
-                if verdict == "blocked":
-                    errs.append("DRAMA-PLAN-BLOCKED: director plan failed a hard gate; "
-                                "rework before final prompts")
-                elif verdict in ("rework_pacing", "rework_beats"):
-                    errs.append(f"DRAMA-PLAN-REWORK: director plan verdict {verdict} "
-                                f"(total {result.get('total')}/100); fix pacing/beats before final prompts")
+        for e in report.errors:
+            errs.append(f"DRAMA-PLAN-{e['code']}: {e['path']}: {e['message']}")
+        if plan.get("status") != "approved":
+            errs.append(f"DRAMA-PLAN-NOT-APPROVED: plan status is {plan.get('status')!r}; "
+                        "only an approved plan (independent review passed) ships prompts")
     return errs
 
 

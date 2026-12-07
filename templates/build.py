@@ -40,7 +40,7 @@ SCHEMA_ID = "build-config/v1"
 MARKER = "## H3 BODY"
 MODES = ("dance", "drama", "motion_transfer")
 DEFAULT_SOURCE_FILES = {
-    "director_plan": "task/director_plan.json",
+    "director_plan": "task/drama/drama-plan.json",
     "cuts_manifest": "task/cuts_manifest.json",
     "segment_plan": "task/segment-plan.json",
 }
@@ -333,7 +333,10 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
         items = []
         for scene in doc.get("scenes") or []:
             for jb in scene.get("jobs") or []:
-                items.append({"id": jb.get("id"), "seconds": jb.get("seconds"),
+                # drama-director-plan/v1 uses job_id/duration_seconds; legacy
+                # v1-v3 plans used id/seconds - both shapes are read here.
+                items.append({"id": jb.get("job_id") or jb.get("id"),
+                              "seconds": jb.get("duration_seconds", jb.get("seconds")),
                               "shots": int(jb.get("shots", 1) or 1)})
         return items
     raw = (doc.get("segments") or []) if isinstance(doc, dict) else doc   # 切段清单有两种历史形态
@@ -899,9 +902,16 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
                      [sys.executable, str(gate_dst), str(model_cfg), "--lint-only"]))
     if cfg.get("mode") == "drama":
         plan = root / ((cfg.get("scenes") or {}).get("file") or DEFAULT_SOURCE_FILES["director_plan"])
-        cmds.append((f"validate_drama_plan.py check {plan.name} --project project.json",
-                     [sys.executable, str(tools / "validate_drama_plan.py"), "check",
-                      str(plan), "--project", str(root / "project.json")]))
+        if not plan.is_file() and (root / "task/director_plan.json").is_file():
+            raise BuildError(
+                "检测到旧版 task/director_plan.json（v1-v3）：旧计划合同已停用。"
+                "先运行 python tools/migrate_legacy_plans.py migrate 迁移到 "
+                "task/drama/drama-plan.json 并重新过导演评审，再构建。")
+        if not plan.is_file():
+            raise BuildError("mode=drama 缺少导演计划: %s" % plan)
+        cmds.append(("validate_drama_director_plan.py check %s" % plan.name,
+                     [sys.executable, str(tools / "validate_drama_director_plan.py"), "check",
+                      str(plan), "--root", str(root)]))
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
     for title, cmd in cmds:
         print(f"  运行 {title}")

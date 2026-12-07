@@ -1,70 +1,38 @@
 {
- "_note": "短剧默认竖屏 9:16；最终宽高由 output.aspect_ratio + megapixels 经 resolve_size 推导（align=16 对齐）。仅当工作流只接受固定宽高时才写 width/height，且必须是竖屏档位（宽<高），不得再用旧横屏 832×480。",
- "server": "http://127.0.0.1:8188",
- "timeout_s": 3600,
- "poll_s": 2,
- "defaults": {
-  "seed": 336,
-  "fps": 24,
-  "aspect_ratio": "9:16 (Portrait Widescreen)",
-  "megapixels": 0.8
- },
- "merged_file": "output/merged.mp4",
- "rules": {
-  "no_image_storyboard": true,
-  "require_director_plan": true,
-  "one_shot_per_job": true,
-  "assets": [
-   "character",
-   "scene",
-   "prop"
-  ],
-  "adaptation": "导演台 novel-script P1-P5（拆爽点/视觉化/合并/分集卡点/台词口语化）；节段只定戏剧内容，镜头设计交给 skills/drama-director",
-  "workflows": "用户提供 API 格式；界面格式由 run_all.py 内嵌转换器自动纠正",
-  "honest_failure": [
-   "映射节点不存在",
-   "CF node_errors",
-   "完成但 outputs 空",
-   "缺资产图",
-   "缺 ffmpeg",
-   "缺 task/director_plan.json 或导演评审未全过"
-  ]
- },
- "director": {
-  "_note": "默认预算，不是死规则：是「一个戏剧场景」的默认容量；偏离时在计划里写 budget_note。台词语速为含气口的估算值，有成片配音时以实际时长为准。",
-  "max_job_seconds": 15,
-  "scene_seconds": 15,
-  "events_per_scene": 1,
-  "turns_per_scene": 1,
-  "shots_per_scene": [
-   2,
-   3
-  ],
-  "shot_seconds": [
-   3,
-   6
-  ],
-  "pause_seconds": [
-   1,
-   2
-  ],
-  "dialogue_chars_per_second": 4,
-  "rhythm_budgets": {
-   "fast_conflict": {"beats_per_15s": [6, 10], "beat_seconds": [1.5, 5.0], "pause_ratio": [0.10, 0.30], "avg_shot_seconds": [2.5, 5.0]},
-   "standard": {"beats_per_15s": [5, 9], "beat_seconds": [1.5, 6.0], "pause_ratio": [0.10, 0.40], "avg_shot_seconds": [3.0, 6.0]},
-   "slow_mood": {"beats_per_15s": [3, 7], "beat_seconds": [2.0, 6.0], "pause_ratio": [0.20, 0.40], "avg_shot_seconds": [4.0, 8.0]}
+  "_note": "短剧默认竖屏 9:16；最终宽高由 output.aspect_ratio + megapixels 经 resolve_size 推导（align=16 对齐）。仅当工作流只接受固定宽高时才写 width/height，且必须是竖屏档位（宽<高），不得再用旧横屏 832×480。",
+  "server": "http://127.0.0.1:8188",
+  "timeout_s": 3600,
+  "poll_s": 2,
+  "defaults": {
+    "seed": 336,
+    "fps": 24,
+    "aspect_ratio": "9:16 (Portrait Widescreen)",
+    "megapixels": 0.8
   },
-  "review_items": [
-   "戏剧动机",
-   "摄影机动机",
-   "人物调度",
-   "信息层次",
-   "景别变化",
-   "剪辑语义",
-   "动作连续性",
-   "节奏呼吸",
-   "时间预算",
-   "分段连续性"
-  ]
- }
+  "merged_file": "output/merged.mp4",
+  "rules": {
+    "no_image_storyboard": true,
+    "require_director_plan": true,
+    "one_shot_per_job": true,
+    "assets": [
+      "character",
+      "scene",
+      "prop"
+    ],
+    "adaptation": "导演台 novel-script P1-P5（拆爽点/视觉化/合并/分集卡点/台词口语化）；节段只定戏剧内容，镜头设计交给 skills/drama-director",
+    "workflows": "用户提供 API 格式；界面格式由 run_all.py 内嵌转换器自动纠正",
+    "honest_failure": [
+      "映射节点不存在",
+      "CF node_errors",
+      "完成但 outputs 空",
+      "缺资产图",
+      "缺 ffmpeg",
+      "缺 task/drama/drama-plan.json 或导演评审未批准"
+    ]
+  },
+  "director": {
+    "_note": "只保留工作流真实技术上限。镜头数、镜头秒数、停顿秒数、节奏比例等创作默认值已于 2026-12-07 移除（Creative OS 重构 §16.3）：镜头设计由导演依据戏剧事件决定，固定机位、静默、慢节奏是合法方案。",
+    "max_job_seconds": 15,
+    "dialogue_chars_per_second_estimate": 4
+  }
 }

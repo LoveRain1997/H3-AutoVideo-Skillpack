@@ -75,7 +75,7 @@
 
 | `from` | 缺省文件 | 取什么 |
 |---|---|---|
-| `director_plan` | `task/director_plan.json` | 每个 Job 的 `id`、`seconds`、`shots`（短剧） |
+| `director_plan` | `task/drama/drama-plan.json` | 每个 Job 的 `job_id`、`duration_seconds`（短剧；旧 v1-v3 计划的 `id`/`seconds` 仍可读取，但构建会因未迁移而失败） |
 | `cuts_manifest` | `task/cuts_manifest.json` | 列表与带 `meta` 的 `{segments: [...]}` 两种历史形态都认；段没有 `id` 时用 `id_format`（缺省 `S{:02d}`），没有 `seconds` 时用 `end - start` |
 | `segment_plan` | `task/segment-plan.json` | `segments[]` 的 `id`、`seconds` |
 | `list` | 配置里的 `scenes.list` | 显式列表；段上 Runner 认可的字段原样并入 |
@@ -184,7 +184,7 @@ Tela 不经 ComfyUI 的 input 目录，`comfy_input_dir` 不需要。
   首尾帧与参考图 / 引导视频同用；音频模式与输入不符；预量化权重上的 LoRA 没带 `:branch` / `:ref`（完整清单见 `tela-engine.md` 第 9 节）
 
 全部通过并写完文件后，模板调用 `tools/validate_prompts.py`；`drama` 模式再调用
-`tools/validate_drama_plan.py check <计划> --project project.json`。校验器报告违规即构建失败。
+`tools/validate_drama_director_plan.py check <计划>`。校验器报告违规即构建失败；旧版 `task/director_plan.json` 会被构建直接拒绝并提示先迁移。
 
 ## 找不到校验器时
 

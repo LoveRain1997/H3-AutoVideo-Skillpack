@@ -74,8 +74,9 @@ def main() -> int:
     engine = str(project_data.get("engine") or "comfyui")
     # director_plan 只在 Drama 模式必交；Dance / Motion Transfer 不需要。
     if str(project_data.get("mode") or "") == "drama":
-        require((task / "task" / "director_plan.json").is_file(),
-                "缺失 task/director_plan.json（drama 必交）")
+        require((task / "task" / "drama" / "drama-plan.json").is_file()
+                or (task / "task" / "director_plan.json").is_file(),
+                "缺失 task/drama/drama-plan.json（drama 必交；旧 task/director_plan.json 属迁移过渡）")
     if engine != "tela":
         # Tela 不读 ComfyUI 的模型搜索路径（权重目录由 execution-policy.json 的 tela_models / TELA_MODELS 决定）
         require((task / "extra_model_paths.yaml").is_file(),

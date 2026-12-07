@@ -12,7 +12,7 @@
 | 测试歌词 | 5 句 ×4s（8 拍/句）SRT，与节拍对齐 | 切句边界落在气口 |
 | 测试图片 | 角色参考（红调 320×568）+ 场景参考（蓝调 320×568） | reference-mapper 能区分 identity/environment |
 | 动作迁移源 | 32s、每 8s 硬切色块（切点可机检：8/16/24） | 场景检测切点 = 预期值 |
-| 测试故事（drama） | 原创微型故事，1 场 2 拍 2 镜 1 Job | validate_drama_plan check → finalize |
+| 测试故事（drama） | 原创微型故事，1 场 2 拍 2 镜 1 Job | validate_drama_director_plan check → 独立评审 → approved |
 | 测试故事（galgame） | 原创微分支，7 节点 1 选择 2 结局 | launcher --check + --check-filled |
 
 ## AI 驱动流程（每路线）
@@ -32,7 +32,7 @@
 | BPM | analyze_audio.py | 与真值误差 ≤3% |
 | MT 切点 | 场景检测 + 对照 | 合成源切点 = 预期位置 |
 | MT 段长 | segment_plan.json | 全部 ≤15.05s |
-| Drama 计划 | validate_drama_plan.py check（→ --finalize） | 0 error 0 warning |
+| Drama 计划 | validate_drama_director_plan.py check | 0 error（W_* 交评审） |
 | MT/Dance 映射 | verify_workflow_inputs.py --map | 无孤儿/悬空/错位 |
 | Galgame 结构 | galgame_launcher.py --check | 检查通过 |
 | Galgame 填充 | --check --check-filled | 填充质量门通过 |

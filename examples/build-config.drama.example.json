@@ -61,7 +61,7 @@
   "assets": [],
   "scenes": {
     "from": "director_plan",
-    "file": "task/director_plan.json",
+    "file": "task/drama/drama-plan.json",
     "defaults": {"ref_files": ["reference/picture_1.jpg"]}
   },
   "variants": [

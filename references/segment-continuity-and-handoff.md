@@ -30,7 +30,7 @@
 
 ### 与导演计划的对应
 
-- 规划层：`director-plan.json` 每个 Job 写 `handoff_in` / `handoff_out`；跨 Job 不一致由 `validate_drama_plan.py` 报 `HANDOFF-MISMATCH`，延伸状态在上一 Job 带出、下一 Job 丢失报 `HANDOFF-OPTIONAL`。
+- 规划层：`task/drama/drama-plan.json` 每个 Job 写 `handoff_in` / `handoff_out`；跨 Job 缺失由 `validate_drama_director_plan.py` 报 `E_HANDOFF_MISSING`，实体/位置/持物/机位状态语义漂移报 `W_HANDOFF_MISMATCH`（交独立评审确认）。
 - 提示词层：组装时先写 `handoff_in` 作为可见开场状态，收尾严格落到 `handoff_out`；不依赖模型记住上一条提示词。
 
 ---
