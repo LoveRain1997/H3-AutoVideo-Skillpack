@@ -57,14 +57,23 @@ class Tmp(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def decision(self, candidates, status="approved", version=2):
-        doc = {"status": status, "source_dir": str(FIX),
+    def decision(self, candidates, status="approved", version=2, source_dir=None):
+        doc = {"status": status,
+               "source_dir": str(FIX) if source_dir is None else str(source_dir),
                "candidates": candidates, "notes": ""}
         if version is not None:
             doc["schema_version"] = version
         path = self.root / "lora_decision.json"
         path.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
         return path
+
+    def stub(self, *names):
+        """在临时目录造 LoRA 文件，供"正式链必须核对真实文件"的用例使用。"""
+        for name in names:
+            p = self.root / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"stub")
+        return self.root
 
     def workflow(self, name, mutate=None):
         doc = load(FIX / name)
@@ -138,6 +147,27 @@ class TestMetadata(Tmp):
         self.assertEqual(meta.status, "unknown")
         self.assertIn("META_IS_WORKFLOW", meta.errors[0])
 
+    def test_empty_json_object_is_unknown(self):
+        (self.root / "E.safetensors").write_bytes(b"stub")
+        (self.root / "E.metadata.json").write_text("{}", encoding="utf-8")
+        meta = lm.read_lora("E.safetensors", self.root)
+        self.assertEqual(meta.status, "unknown")
+        self.assertIn("META_EMPTY", meta.errors[0])
+
+    def test_partial_usage_tips_still_falls_back_for_strength(self):
+        (self.root / "P.safetensors").write_bytes(b"stub")
+        (self.root / "P.metadata.json").write_text(json.dumps({
+            "usage_tips": json.dumps({"clip_strength": 0.6}),
+            "modelDescription": "推荐强度 0.4-0.9，适合写实人像。"}), encoding="utf-8")
+        meta = lm.read_lora("P.safetensors", self.root)
+        self.assertEqual(meta.status, "ok")
+        rec = meta.recommendation
+        self.assertEqual(rec["clip_strength"], 0.6)
+        self.assertEqual(rec["strength_range"], [0.4, 0.9], "缺模型强度时应回落描述")
+        self.assertIn("model_description", rec["source"])
+        self.assertTrue(meta.facets["strength"])
+        self.assertTrue(meta.facets["clip"])
+
     def test_cli_exit_codes(self):
         self.assertEqual(run([TOOLS / "lora_metadata.py", "DANCE-minimax-h3.safetensors",
                               "--loras-dir", FIX]).returncode, 0)
@@ -194,6 +224,51 @@ class TestDecisionGate(Tmp):
         dec = ld.load_decision(self.decision([candidate(decision="disable")]))
         self.assertEqual(dec.requests(), [])
 
+    # ---- 正式写入链必须核对真实文件（P1-1）----
+
+    def test_strict_needs_a_dir_at_all(self):
+        dec = ld.load_decision(self.decision([candidate()], source_dir=""))
+        codes = {p.code for p in ld.validate(dec, require_files=True)}
+        self.assertIn("DECISION_MODEL_DIR_MISSING", codes)
+
+    def test_strict_resolves_source_dir(self):
+        dec = ld.load_decision(self.decision([candidate()]))     # source_dir=FIX
+        self.assertEqual(ld.validate(dec, require_files=True), [])
+
+    def test_strict_rejects_missing_file(self):
+        self.stub("other.safetensors")
+        dec = ld.load_decision(self.decision(
+            [candidate(lora_file="ghost.safetensors")], source_dir=self.root))
+        codes = {p.code for p in ld.validate(dec, require_files=True)}
+        self.assertIn("DECISION_FILE_NOT_FOUND", codes)
+
+    def test_strict_rejects_hash_mismatch(self):
+        self.stub("real.safetensors")
+        dec = ld.load_decision(self.decision(
+            [candidate(lora_file="real.safetensors", sha256="0" * 64)], source_dir=self.root))
+        codes = {p.code for p in ld.validate(dec, require_files=True)}
+        self.assertIn("DECISION_HASH_MISMATCH", codes)
+
+    def test_strict_rejects_path_escape(self):
+        dec = ld.load_decision(self.decision(
+            [candidate(lora_file="../escape.safetensors")]))
+        codes = {p.code for p in ld.validate(dec, require_files=True)}
+        self.assertIn("DECISION_PATH_ESCAPE", codes)
+
+    def test_cli_require_files_flag(self):
+        dec = self.decision([candidate()], source_dir="")
+        self.assertEqual(run([TOOLS / "lora_decision.py", dec, "--require-files"]).returncode, 1)
+        self.assertEqual(run([TOOLS / "lora_decision.py", dec]).returncode, 0)
+
+    def test_writer_refuses_without_any_dir(self):
+        dec = self.decision([candidate()], source_dir="")
+        wf = self.root / "wf.json"
+        wf.write_text((FIX / "loramanager-loader.api.json").read_text(encoding="utf-8"),
+                      encoding="utf-8")
+        r = run([TOOL, wf, "--decision", dec, "--out", self.root / "o.json"])
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("DECISION_MODEL_DIR_MISSING", r.stdout)
+
     def test_cli_rejects_pending(self):
         path = self.decision([candidate()], status="pending_review")
         r = run([TOOLS / "lora_decision.py", "check", path])
@@ -249,8 +324,10 @@ class TestWriter(Tmp):
 
     def test_duplicate_updates_instead_of_appending(self):
         # 夹具条目名不带扩展名，决策里带 .safetensors：必须按同一文件更新
+        self.stub("748cm_illu.safetensors")
         dec = self.decision([candidate(lora_file="748cm_illu.safetensors",
-                                       final_strength=0.4, final_clip_strength=0.4)])
+                                       final_strength=0.4, final_clip_strength=0.4)],
+                            source_dir=self.root)
         r, out = self.write("loramanager-loader.api.json", dec)
         self.assertEqual(r.returncode, 0, r.stdout)
         items = load(out)["2"]["inputs"]["loras"]
@@ -417,8 +494,10 @@ class TestWriter(Tmp):
         self.assertEqual(len(load(out)["2"]["inputs"]["loras"]), 3)
 
     def test_text_syntax_follows_updated_strength(self):
+        self.stub("748cm_illu.safetensors")
         dec = self.decision([candidate(lora_file="748cm_illu.safetensors",
-                                       final_strength=0.35, final_clip_strength=0.35)])
+                                       final_strength=0.35, final_clip_strength=0.35)],
+                            source_dir=self.root)
         r, out = self.write("loramanager-loader.api.json", dec)
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(
@@ -426,13 +505,68 @@ class TestWriter(Tmp):
             "<lora:illustrious_all_rated_v1:0.6> <lora:748cm_illu:0.35>")
 
     def test_save_image_loramanager_counts_as_output(self):
+        self.stub("illustrious_all_rated_v1.safetensors")
         dec = self.decision([candidate(lora_file="illustrious_all_rated_v1.safetensors",
-                                       final_strength=0.6, final_clip_strength=0.6)])
+                                       final_strength=0.6, final_clip_strength=0.6)],
+                            source_dir=self.root)
         r, out = self.write("loramanager-save-image.api.json", dec)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         g = load(out)
         self.assertEqual(len(g["2"]["inputs"]["loras"]), 1,
                          "同一文件按扩展名无关判重，不应追加第二条")
+
+    def test_clip_null_follows_model_strength_on_update(self):
+        """已有条目 clip≠strength，决策给 null：最终两者必须相等（P1-2）。"""
+        def mutate(doc):
+            item = doc["2"]["inputs"]["loras"][1]        # 748cm_illu
+            item["strength"] = 0.8
+            item["clipStrength"] = 0.3
+            item["active"] = True
+
+        self.stub("748cm_illu.safetensors")
+        wf = self.workflow("loramanager-loader.api.json", mutate)
+        dec = self.decision([candidate(lora_file="748cm_illu.safetensors",
+                                       final_strength=0.5, final_clip_strength=None)],
+                            source_dir=self.root)
+        out = self.root / "clip.json"
+        r = run([TOOL, wf, "--decision", dec, "--out", out, "--node", "2"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        hit = [x for x in load(out)["2"]["inputs"]["loras"] if x["name"] == "748cm_illu"][0]
+        self.assertEqual(hit["strength"], 0.5)
+        self.assertEqual(hit["clipStrength"], 0.5, "clip=null 必须跟随模型强度，不能留旧值")
+
+    def test_empty_text_is_initialised_from_list(self):
+        def mutate(doc):
+            doc["2"]["inputs"]["text"] = ""
+
+        self.stub("748cm_illu.safetensors")
+        wf = self.workflow("loramanager-loader.api.json", mutate)
+        dec = self.decision([candidate(lora_file="748cm_illu.safetensors",
+                                       final_strength=0.5, final_clip_strength=0.5)],
+                            source_dir=self.root)
+        out = self.root / "emptytext.json"
+        r = run([TOOL, wf, "--decision", dec, "--out", out, "--node", "2"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        text = load(out)["2"]["inputs"]["text"]
+        self.assertIn("<lora:illustrious_all_rated_v1:0.6>", text)
+        self.assertIn("<lora:748cm_illu:0.5>", text)
+
+    def test_clip_null_follows_model_strength_rgthree(self):
+        """rgthree 已有槽位同理：clip=null 必须把 strengthTwo 拉回模型强度。"""
+        g = {"1": {"class_type": "Power Lora Loader (rgthree)", "inputs": {
+                "model": ["9", 0],
+                "lora_1": {"on": True, "lora": "DANCE-minimax-h3.safetensors",
+                           "strength": 0.8, "strengthTwo": 0.3}}},
+             "2": {"class_type": "SaveVideo", "inputs": {"images": ["1", 0]}}}
+        wf = self.root / "rg.json"
+        wf.write_text(json.dumps(g, ensure_ascii=False), encoding="utf-8")
+        dec = self.decision([candidate(final_strength=0.5, final_clip_strength=None)])
+        out = self.root / "rg.out.json"
+        r = run([TOOL, wf, "--decision", dec, "--out", out, "--node", "1"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        slot = load(out)["1"]["inputs"]["lora_1"]
+        self.assertEqual(slot["strength"], 0.5)
+        self.assertEqual(slot["strengthTwo"], 0.5)
 
     def test_widget_shift_blocks_write_instead_of_dropping_loras(self):
         """老工作流把 LoRA 列表存到了别的字段：宁可不写，也不能覆盖原列表。"""

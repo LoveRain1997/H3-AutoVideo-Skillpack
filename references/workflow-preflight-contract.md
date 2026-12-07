@@ -87,6 +87,7 @@
 | `NODE_UNVERIFIED` | `notes`（非 issue） | 未连实例，注册性未验证 |
 | `SERVER_UNREACHABLE` | warning（`--require-live` 时 error） | 给了 `--server` 但拉取失败，已降级离线 |
 | `LIVE_REQUIRED` | error（仅 `--require-live`） | 要求在线校验却没给 `--server` |
+| `PRODUCT_OUTPUT_UNCONNECTED` | error | 有产物节点但没有任何可解析的上游连接（孤立 Save 不算产物） |
 | `ACTIVITY_UNVERIFIED` | `notes`（非 issue） | 无 `--ui`，bypass/mute 无法判别 |
 
 **归一化命中不算问题**：大小写 / 空白 / 括号差异属"通过"，只以 `info` 级记录（打印但 `--strict` 也不计），避免把无害差异做成阻断。
@@ -137,6 +138,10 @@
 `--strict`：warning 也计为不通过（退出码 1），用于分发前自检。
 
 `--require-live` / `--require-models`：发布门开关。缺事实源时不再"降级成 note/warning"，而是直接 error（退出码 1）；两者都不改变已有检查逻辑，只调整"未验证"的严重度。`--require-live` 要求 `--server` 且 `/object_info` 拉取成功；`--require-models` 要求模型目录可读且索引非空。
+
+**执行入口**：这两个开关要求"本机有跑的 ComfyUI 实例 + 真实模型库"，只能在**发布机**上执行，不能挂在无人值守的 CI runner 上（那里永远没有实例，会稳定报 `LIVE_REQUIRED`）。仓库目前没有 CI 配置，所以发布门的强制力来自发布流程里的这一步命令，而不是流水线；这一点不要误写成"已自动强制执行"。`--ui` 同样不属于这两个开关的范围：它们不提供 bypass/mute 判断，需要界面图时单独显式传。
+
+配套的包完整性门：`python scripts/h3av.py doctor --strict`（文件指纹不符即失败）与 `python scripts/h3av.py manifest`（按工作树重算清单指纹，跨平台按规范化换行计算，Windows 的 CRLF 不会造成假漂移）。
 
 ## 7. 命令行
 

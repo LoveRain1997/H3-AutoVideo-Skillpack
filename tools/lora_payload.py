@@ -209,7 +209,25 @@ def sync_text(node: dict, items: list[dict]) -> list[str]:
     inputs = node.get("inputs") or {}
     raw = inputs.get("text")
     if not isinstance(raw, str) or not raw.strip():
-        return []
+        # text 为空时，UI 上"列表有新条目但文本栏还是空"会让人以为没写进去。
+        # 只用活动条目初始化，不让禁用项冒充生效。
+        active = [x for x in items if isinstance(x, dict) and item_active(x)]
+        if not active:
+            return []
+        mk, ck = strength_keys(items)
+        tokens = []
+        for item in active:
+            try:
+                model = float(item.get(mk))
+            except (TypeError, ValueError):
+                continue
+            clip = item.get(ck)
+            clip = float(clip) if isinstance(clip, (int, float)) else None
+            tokens.append(syntax_token(item_name(item), model, clip))
+        if not tokens:
+            return []
+        inputs["text"] = " ".join(tokens)
+        return [f"text 原为空，已按活动列表初始化 {len(tokens)} 条 LoRA 语法"]
     matches = list(SYNTAX_RE.finditer(raw))
     rest = SYNTAX_RE.sub("", raw).strip()
     if not matches or rest:

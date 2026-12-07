@@ -26,6 +26,8 @@ import json
 import re
 from pathlib import Path
 
+import lora_payload as lp
+
 WIN_PATH = re.compile(r"[A-Za-z]:\\[^\r\n\"'`<>|]+")
 UNC_PATH = re.compile(r"\\\\[^\\\s\"'`]+\\[^\r\n\"'`<>|]+")
 POSIX_PATH = re.compile(r"(?<![\w:/])/(?:Users|home|mnt|Volumes|opt|root|data)/[^\r\n\"'`<>|]+")
@@ -33,7 +35,10 @@ PATH_RULES = ((WIN_PATH, "windows_path"), (UNC_PATH, "unc_path"), (POSIX_PATH, "
 
 POWER_LOADER = "Power Lora Loader (rgthree)"
 NATIVE_LORAS = ("LoraLoader", "LoraLoaderModelOnly")
-LORA_MANAGER = "Lora Loader (LoraManager)"
+# LoraManager 全家族：凡是能带 `loras` 列表或 `text` LoRA 语法的都算
+LM_CLASSES = (lp.LM_LOADER, lp.LM_STACKER, lp.LM_WAN_SELECT,
+              lp.LM_TEXT_LOADER, lp.LM_WAN_TEXT,
+              lp.LM_POOL, lp.LM_RANDOMIZER, lp.LM_CYCLER, lp.LM_SAVE_IMAGE)
 MEDIA_CLASSES = {"LoadImage": ("image", "example.png"),
                  "LoadAudio": ("audio", "example.wav"),
                  "VHS_LoadVideo": ("video", "example.mp4")}
@@ -110,12 +115,63 @@ def node_title(node: dict) -> str:
     return str(node.get("title") or node.get("type") or meta.get("title") or "")
 
 
+MODEL_EXTS = (".safetensors", ".ckpt", ".pt", ".pth", ".bin", ".sft")
+
+
+def norm_lora(name: str) -> str:
+    """比对 LoRA 身份用：取 basename、去扩展名、casefold。
+
+    真实工作流里的写法五花八门（`a/b.safetensors`、`b`、`<lora:b:0.8>`），
+    只按原样字符串比会漏；sanitize 的语义是"宁可多报让人确认"，所以按身份归一。
+    """
+    n = basename(str(name or "").strip()).casefold()
+    for ext in MODEL_EXTS:
+        if n.endswith(ext):
+            return n[: -len(ext)]
+    return n
+
+
 def private_set(names: list[str]) -> set[str]:
-    return {n.strip().casefold() for n in names if n and n.strip()}
+    return {k for k in (norm_lora(n) for n in names) if k}
 
 
 def is_private(name: str, private: set[str]) -> bool:
-    return str(name or "").strip().casefold() in private
+    return bool(private) and norm_lora(name) in private
+
+
+def lora_names(node: dict) -> list[str]:
+    """节点里真正会加载的 LoRA 名：`loras` 负载优先，再补 `text` 的语法 token。"""
+    names: list[str] = []
+    payload = lp.find_payload(node)
+    if payload:
+        names += [lp.item_name(x) for x in payload.items
+                  if isinstance(x, dict) and not x.get("_isDummy")]
+    text = (node.get("inputs") or {}).get("text")
+    if isinstance(text, str):
+        names += [m.group(1) for m in lp.SYNTAX_RE.finditer(text)]
+    return [n for n in dict.fromkeys(names) if n]
+
+
+def ui_lora_names(values) -> list[str]:
+    """UI 工作流的 widgets_values 里捞 LoRA 名（列表条目 + `<lora:...>` 文本）。"""
+    names: list[str] = []
+
+    def walk(v) -> None:
+        if isinstance(v, list):
+            for x in v:
+                walk(x)
+        elif isinstance(v, dict):
+            hit = next((v[k] for k in lp.NAME_KEYS if isinstance(v.get(k), str) and v[k]), "")
+            if hit:
+                names.append(hit)
+            else:
+                for x in v.values():
+                    walk(x)
+        elif isinstance(v, str):
+            names.extend(m.group(1) for m in lp.SYNTAX_RE.finditer(v))
+
+    walk(values)
+    return [n for n in dict.fromkeys(names) if n]
 
 
 def scrub_api_node(node: dict, where: str, report: Report) -> None:
@@ -154,11 +210,12 @@ def handle_api(doc: dict, private: set[str], reset_media: bool, report: Report) 
                 report.add_confirm(where, "private_lora_native",
                                    f"lora_name={inputs.get('lora_name')}",
                                    "换成本地已公开的 LoRA，或 --placeholder-lora 用占位名替换")
-        elif ct == LORA_MANAGER:
-            for k, v in inputs.items():
-                if isinstance(v, str) and any(is_private(n, private) for n in re.split(r"[,，\s]+", v) if n):
-                    report.add_confirm(where, "private_lora_lora_manager",
-                                       f"{k} 文本清单含私有 LoRA", "人工清理清单与槽位")
+        elif ct in LM_CLASSES:
+            hits = [n for n in lora_names(node) if is_private(n, private)]
+            if hits:
+                report.add_confirm(where, "private_lora_lora_manager",
+                                   f"加载列表含私有 LoRA：{', '.join(hits)}",
+                                   "人工清理 `loras` 列表与 `text` 语法（本工具不擅自删除 LoraManager 条目）")
         elif ct in MEDIA_CLASSES:
             field, placeholder = MEDIA_CLASSES[ct]
             val = inputs.get(field)
@@ -197,6 +254,12 @@ def handle_ui(doc: dict, private: set[str], reset_media: bool, report: Report) -
             if is_private(wv[0], private):
                 report.add_confirm(where, "private_lora_native", f"widgets_values[0]={wv[0]}",
                                    "换成本地已公开的 LoRA")
+        elif ct in LM_CLASSES and isinstance(wv, (list, dict)):
+            hits = [n for n in ui_lora_names(wv) if is_private(n, private)]
+            if hits:
+                report.add_confirm(where, "private_lora_lora_manager",
+                                   f"widgets_values 含私有 LoRA：{', '.join(hits)}",
+                                   "人工清理列表与 text 语法")
         elif ct in MEDIA_CLASSES:
             field, placeholder = MEDIA_CLASSES[ct]
             if ct == "VHS_LoadVideo" and isinstance(wv, dict):

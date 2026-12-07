@@ -91,6 +91,30 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+# 清单指纹按"规范化文本"计算：Windows 上 core.autocrlf=true 会让同一份提交在
+# 工作树里变成 CRLF，按原始字节算哈希会让 clones 之间永久漂移。
+TEXT_SUFFIXES = {".py", ".md", ".json", ".yaml", ".yml", ".txt", ".toml", ".cfg",
+                 ".ini", ".srt", ".csv", ".html", ".css", ".js", ".bat", ".ps1",
+                 ".sh", ".xml", ".svg"}
+TEXT_NAMES = {".gitignore", ".gitattributes", ".dockerignore", ".editorconfig",
+              "LICENSE", "Makefile"}
+
+
+def is_text(path: Path) -> bool:
+    return path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES
+
+
+def normalized_bytes(path: Path) -> bytes:
+    data = path.read_bytes()
+    return data.replace(b"\r\n", b"\n") if is_text(path) else data
+
+
+def manifest_hash(path: Path) -> tuple[int, str]:
+    """(规范长度, sha256)：清单记录与校验都用这一套，换行风格不影响结果。"""
+    data = normalized_bytes(path)
+    return len(data), hashlib.sha256(data).hexdigest()
+
+
 def ensure_dirs() -> None:
     for d in DIRS:
         d.mkdir(parents=True, exist_ok=True)
@@ -257,6 +281,35 @@ def cmd_status(a) -> int:
     return 0 if init.get("status") == "INITIALIZED" else 1
 
 
+def cmd_manifest(a) -> int:
+    """按工作树重算清单里**已有条目**的指纹（不自动收录新文件）。"""
+    mf = read_json(PACKAGE_MANIFEST) or {}
+    files = mf.get("files") or []
+    if not files:
+        print("FAIL 没有 PACKAGE_MANIFEST.json 或 files 为空")
+        return 1
+    changed, missing = [], []
+    for f in files:
+        p = REPO / f["path"]
+        if not p.is_file():
+            missing.append(f["path"])
+            continue
+        n, h = manifest_hash(p)
+        if n != f.get("bytes") or h != f.get("sha256"):
+            f["bytes"], f["sha256"] = n, h
+            changed.append(f["path"])
+    files.sort(key=lambda e: e["path"])
+    mf["files"] = files
+    mf["file_count"] = len(files)
+    write_json(PACKAGE_MANIFEST, mf)
+    print(f"清单已重算：{len(files)} 条，变更 {len(changed)} 条")
+    for c in changed[:20]:
+        print(f"  updated {c}")
+    for m in missing[:20]:
+        print(f"  MISSING {m}")
+    return 1 if missing else 0
+
+
 def cmd_doctor(a) -> int:
     problems = []
     for d in DIRS:
@@ -282,7 +335,7 @@ def cmd_doctor(a) -> int:
         if not f.get("sha256") or f["path"] == "PACKAGE_MANIFEST.json":
             continue  # self-referential hash cannot be stable by construction
         p = REPO / f["path"]
-        if p.is_file() and sha256(p) != f["sha256"]:
+        if p.is_file() and manifest_hash(p)[1] != f["sha256"]:
             drift.append(f["path"])
     if no_hash:
         print(f"  提示: {len(no_hash)} 个清单条目尚无 sha256")
@@ -290,6 +343,8 @@ def cmd_doctor(a) -> int:
         print(f"  WARN 官方文件与版本指纹不符（本地修改?）: {d}")
     if drift:
         print(f"  共 {len(drift)} 个文件指纹不符；更新器不会覆盖它们。")
+        if getattr(a, "strict", False):
+            problems.append(f"{len(drift)} 个文件与清单指纹不符（--strict）")
     for p in problems:
         print("  FAIL " + p)
     print(f"DOCTOR {'OK' if not problems else 'FAILED'}: {len(problems)} issue(s)")
@@ -445,7 +500,10 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")
     sub.add_parser("status")
-    sub.add_parser("doctor")
+    doc = sub.add_parser("doctor")
+    doc.add_argument("--strict", action="store_true",
+                     help="文件指纹不符也算失败（发布/CI 用）")
+    sub.add_parser("manifest")
     sub.add_parser("skill-source")
     up = sub.add_parser("update"); up.add_argument("--check", action="store_true")
     up.add_argument("--force", action="store_true")
@@ -461,6 +519,7 @@ def main() -> int:
     if a.cmd == "init": return cmd_init(a)
     if a.cmd == "status": return cmd_status(a)
     if a.cmd == "doctor": return cmd_doctor(a)
+    if a.cmd == "manifest": return cmd_manifest(a)
     if a.cmd == "skill-source": return cmd_skill_source(a)
     if a.cmd == "update": return cmd_update(a)
     if a.kcmd == "register": return cmd_knowledge_register(a)

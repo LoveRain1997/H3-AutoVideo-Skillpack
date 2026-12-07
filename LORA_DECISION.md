@@ -105,8 +105,10 @@
 
 - 支持 rgthree 多槽、`LoraLoaderModelOnly`、LoraManager `Loader` / `Stacker` / `WanVideo Select`；Text Loader 与 Pool/Randomizer/Cycler 本轮只识别不写；
 - LoraManager 的写入口径按插件 0.8.30 源码校准：`loras` 三种真机形态（数组 / JSON 字符串 / `{"__value__": [...]}`）都认且**写回原形态**；条目字段为 `name`/`strength`/`active`/`expanded`/`clipStrength`/`selected`/`locked`，`active` 缺省即不加载；列表里的名字**不带模型扩展名**，判重也按扩展名无关处理；
-- `text` 只承载 `<lora:...>` 语法：纯语法时随列表同步（含新增条目），一旦混入普通提示词就**不动**、只报告；
+- `text` 只承载 `<lora:...>` 语法：纯语法时随列表同步（含新增条目）；`text` 为空时按**活动条目**初始化；一旦混入普通提示词就**不动**、只报告；
 - 若 `loras` 为空但另一个字段里躺着 LoRA 列表（老工作流 widget 映射错位），报 `TARGET_SCHEMA_AMBIGUOUS` 停止，绝不覆盖原有 LoRA；
+- **正式链必须核对真实文件**：`--loras-dir` 优先，缺省时用决策文件的 `source_dir`，两者都没有报 `DECISION_MODEL_DIR_MISSING` 并拒绝写入；文件不存在报 `DECISION_FILE_NOT_FOUND`，sha256 不符报 `DECISION_HASH_MISMATCH`，`..` 越界报 `DECISION_PATH_ESCAPE`。只有 `--manual` 调试路径不受这条约束；
+- **CLIP 强度 `null` 表示跟随模型强度**：更新已有条目时必须显式写回（LoraManager 的 `clipStrength`、rgthree 的 `strengthTwo`），否则旧 CLIP 值残留，最终状态与用户批准的不一致；
 - 同名不同路径、同一文件在 Stack 与 Loader 两处 → 报歧义/重复并停止，不双重加载；
 - 写盘后重新解析逐项比对（名称/启用/强度），不一致即失败；
 - 触发词只核对提示词里是否已有，**不自动注入**；

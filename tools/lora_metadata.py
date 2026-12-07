@@ -5,8 +5,11 @@
 1. `usage_tips`（JSON 字符串）→ 明确数值与区间，最可信；
 2. `civitai.trainedWords` → 触发词；
 3. `base_model` / `civitai.baseModel` → 体系兼容判断；
-4. `modelDescription`（HTML）→ 用途、案例、仅在没有结构化数值时兜底猜强度；
-5. 都没有 → `status=unknown`，**不编造推荐值**。
+4. `modelDescription`（HTML）→ 用途、案例；只有 `usage_tips` 没给强度/区间时才兜底猜；
+5. 都没有（含同名 json 是空对象 `{}`）→ `status=unknown`，**不编造推荐值**。
+
+`status=ok` 只表示"解析成功"。强度、CLIP、触发词各自是否有证据，看 `facets`
+（`strength` / `clip` / `trigger_words` / `usage_tips`），不要用一个 ok 推断推荐值齐全。
 
 元数据位置：默认与 LoRA 同目录（`<stem>.metadata.json`，其次 `<stem>.json`）；
 LoraManager 的集中存储模式用 `--metadata-root` 明确指定，**不做全盘搜索**。
@@ -133,6 +136,9 @@ class LoraMeta:
     recommendation: dict = field(default_factory=dict)
     sha256: str | None = None
     errors: list[str] = field(default_factory=list)
+    # 分面状态：`status=ok` 只表示"解析成功"，不代表推荐值齐全——
+    # 强度、CLIP、触发词各自是否有证据，分开记，避免用一个 ok 掩盖缺项。
+    facets: dict = field(default_factory=dict)
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -184,6 +190,9 @@ def read_lora(name: str, loras_dir: Path | None = None,
     if "nodes" in doc and "links" in doc:
         meta.errors.append("META_IS_WORKFLOW：这是工作流 JSON，不是模型元数据")
         return meta
+    if not doc:
+        meta.errors.append("META_EMPTY：同名 json 是空对象，按缺失处理（不编造推荐值）")
+        return meta
 
     civitai = doc.get("civitai") if isinstance(doc.get("civitai"), dict) else {}
     meta.base_model = doc.get("base_model") or civitai.get("baseModel") or None
@@ -206,14 +215,17 @@ def read_lora(name: str, loras_dir: Path | None = None,
     rec: dict = {}
     if tips:
         rec = {"source": "usage_tips", **tips}
-    if not rec and description:
+    # usage_tips 可能只给了 clip_strength/clip_skip：缺的模型强度仍按协议回落到描述，
+    # 不能因为"rec 非空"就跳过兜底。
+    if description and ("model_strength" not in rec or "strength_range" not in rec):
         single, rng = strength_from_text(description)
-        if single is not None or rng:
-            rec = {"source": "model_description"}
-            if single is not None:
-                rec["model_strength"] = single
-            if rng:
-                rec["strength_range"] = rng
+        if single is not None and "model_strength" not in rec:
+            rec["model_strength"] = single
+            rec["source"] = (rec["source"] + "+model_description") if rec.get("source") \
+                else "model_description"
+        if rng and "strength_range" not in rec:
+            rec["strength_range"] = rng
+            rec.setdefault("source", "model_description")
     if not meta.trigger_words and description:
         m = TRIGGER_TEXT_RE.search(description)
         if m:
@@ -221,6 +233,13 @@ def read_lora(name: str, loras_dir: Path | None = None,
                                   if w.strip()][:12]
     meta.recommendation = rec
     meta.status = "ok"
+    meta.facets = {
+        "parsed": True,
+        "usage_tips": bool(tips),
+        "strength": "model_strength" in rec or "strength_range" in rec,
+        "clip": "clip_strength" in rec or "clip_skip" in rec,
+        "trigger_words": bool(meta.trigger_words),
+    }
     return meta
 
 
