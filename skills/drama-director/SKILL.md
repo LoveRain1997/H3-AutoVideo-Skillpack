@@ -29,7 +29,7 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 
 ## 二、七阶段流程（D0–D6，顺序不可倒置）
 
-产物：`task/director_plan.json`（结构见 `schemas/director-plan.schema.json`，v2 见 `schemas/director-plan-v2.schema.json`；示例 `examples/drama/director-plan.example.json`）。输入：`novel-to-assets` 的剧情节段与三类资产。
+产物：`task/director_plan.json`（结构见 `schemas/director-plan.schema.json`，v2 见 `schemas/director-plan-v2.schema.json`，v3 含共享时间轴见 `schemas/director-plan-v3.schema.json`；示例 `examples/drama/director-plan.example.json` / `director-plan-v3.example.json`）；**创作契约** `task/drama_contract.json`（`schemas/drama-contract.schema.json`，示例 `examples/drama/drama-contract.example.json`）。输入：`novel-to-assets` 的剧情节段与三类资产。
 
 ```text
 用户输入 → D0 事实权责 → D1 剧作人物 → D2 场景节拍 → D3 表演
@@ -41,6 +41,7 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 ### D0 原文事实与资产权责
 
 - 读取用户原文、明确改编忠实度、场景范围与用户约束；P0 第 5 问私有资料层；LoRA 未确认不得写进计划（`task/lora_decision.json` 必须 `status=approved` 且启用项 `user_confirmed=true`）。
+- **建立创作契约** `task/drama_contract.json`：用户原话（verbatim_requests）、不可变条件、允许发挥范围、原文/参考图权责（authority vs reference）、人物 → Subject → 参考图槽映射与状态锁、验收标准（硬性要求/质量目标/建议/真正的失败条件）、**约束优先级**（用户要求 > 原文事实 > 工作流能力 > 导演设计 > 通用创作惯例）。契约是创作 AI、审核 AI 与校验器三方共享的唯一依据，后续 `build_drama_generation_context.py` 从它编译生成上下文。
 - 解析角色、场景、道具和参考图权责，建立映射：
   `character_id → character asset → Subject ID → reference image slot(s)`；
   `speaker_id → character_id`；`prop_id → prop asset → holder/location/state`；`scene_id → scene asset → location/time/visual authority`。
@@ -98,7 +99,9 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 
 ### D5 连续性与 H3 生成导演
 
-按真实耗时算时间，不先定 15s 再填：台词约 4 字/秒；关键反应停顿 1–2s；有动机的运镜 2–5s；调度位移 1.5–4s。默认预算（非死规则）：≤15s Scene 里 1 核心事件、1 情绪转折、2–3 镜、每镜 3–6s。
+按真实耗时算时间，不先定 15s 再填：台词约 4 字/秒；关键反应停顿 1–2s；有动机的运镜 2–5s；调度位移 1.5–4s。默认预算（非死规则）：≤15s Scene 里 1 核心事件、1 情绪转折、2–3 镜、每镜 3–6s——**这些是描述性统计，不是合格线**：一场戏可以只有一个核心事件却有很多动作节拍；一镜到底、密集蒙太奇、长时间凝视、快速切换、固定机位都是合法设计，节奏偏好档位只作 AI 审核的参照系。
+
+**v3 共享时间轴**（`schemas/director-plan-v3.schema.json`）：每个 Job 用 job 本地秒做统一时钟，六条轨道可真实重叠——actor（站位移动）/ performance（表情视线手势，含 `line_id` + `sync_mode`）/ dialogue（锁定台词的 in/out，唯一时间权威）/ reaction（对手反应，含触发）/ camera（`locked` 或 `moving`，移动必须有路径、动机或触发）/ composition（景别主体构图）。**边走边说、边说边动是常态，不要拆成互斥时段**；旧的 capacity 五项加法模型降级为描述性拆分（v1/v2 兼容保留，v3 不再要求）。固定机位是完整设计，不为了"有运镜"而硬加运动；摄影机运动必须由动作、信息揭示或空间变化触发。
 
 排 Job：每镜一个 Job；超时在**戏剧节点**拆分，后段 `handoff_in` 逐字等于前段 `handoff_out`（人物状态/机位状态/运动方向）。capacity 五项（表演/动作/台词/运镜/反应）之和等于时长；装不下就拆段或推迟信息，**不加速动作、不缩短镜头、不凭空加切点**。
 
@@ -116,9 +119,9 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 | 导演设计审阅 | 独立 Reviewer（剧情因果/表演/信息/技法适配/镜头表达） | `APPROVE / REVISE / BLOCKED` |
 | 成片执行评估 | 实际视频抽帧与播放审阅 | `PASS / PARTIAL / FAIL / NOT_RUN` |
 
-没有实际成片时第三份必须 `NOT_RUN`；生成计划的模型自评只能标 `self_review`，不能单独满足独立审阅门。审阅维度与红线见 `references/drama-scorecard.md`。
+没有实际成片时第三份必须 `NOT_RUN`；生成计划的模型自评只能标 `self_review`，不能单独满足独立审阅门。审阅维度与红线见 `references/drama-scorecard.md`；三份审核报告统一落盘 `task/drama_review/`（`plan_review.json` / `prompt_review.json` / `final_film_review.json`），结构与 `review-check` 门见 `references/drama-review-protocol.md`。
 
-执行顺序：先 `python tools/validate_drama_plan.py check task/director_plan.json` 过结构 → 再独立导演审阅 → 才允许写最终 H3 → build 后联合校验 check `--project project.json` 与 `validate_prompts.py`。计划落盘后立即校验，不要等提示词写完（教训：五万字符计划漏一个花括号，13 段提示词全部返工）。
+执行顺序：先 `python tools/validate_drama_plan.py check task/director_plan.json` 过结构 → 再独立导演审阅（报告落 `task/drama_review/plan_review.json`）→ 才允许写最终 H3 → **写提示词前编译生成上下文**：`python tools/build_drama_generation_context.py task/director_plan.json task/drama_contract.json --out task/drama_generation_context`，并确认模型输入确实包含对应 Job 的上下文与验收标准 → 独立提示词审核（`prompt_review.json`，十个维度逐项 PASS/ISSUE/NOT_APPLICABLE，依据与正文分离）→ build 后联合校验 check `--project project.json` 与 `validate_prompts.py` → 成片后成片审核（`final_film_review.json`，无实际视频只能 `NOT_RUN`）。计划落盘后立即校验，不要等提示词写完（教训：五万字符计划漏一个花括号，13 段提示词全部返工）。
 
 ## 三、镜头预算五问
 
@@ -142,10 +145,10 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 1. `mode=drama` 没有 `task/director_plan.json` 且结构校验与独立审阅未过，不得写最终 H3 提示词。
 2. 一个 Job 一个真实镜头（固定时长例外须写明理由，≤3 镜）。
 3. 不出图像分镜：不产宫格、关键帧图、视觉分镜图。
-4. 每个 Job 一个主运镜动机；不写度数；不写"电影感""专业运镜"当要求。
+4. 每个 Job 一个主运镜动机；`MOVEMENT: none`（锁定机位）是完整设计，与运动同权；不写度数；不写"电影感""专业运镜"当要求。
 5. 装不下就拆段或推迟信息，不压缩。
 6. 规则原文、决策卡、`DR-*` 编号不进 H3 正文。
-7. 节奏偏好由用户选项决定（`USER_INPUT_GUIDE.md` §6），不改变上述硬规则。
+7. 节奏偏好由用户选项决定（`USER_INPUT_GUIDE.md` §6），不改变上述硬规则；节拍数、镜头数、镜长、停顿比、静默长度、台词形态由独立审核按上下文判断，校验器不设合格线。
 8. 只要提示词不进执行路线的任务：固定目录 `<主题>_<变体>/prompts/segNN.md`，一 Job 一文件，文件含 `## H3 BODY (English only)` 分隔标记（前中文设计说明、后英文正文），不生成 project.json、不复制 Runner 与启动脚本（`PROJECT_SCAFFOLD.md §0`）。
 9. 拉片技巧不得覆盖用户要求、参考图权责、资产事实或工作流能力；不得为套用技法新增原剧本没有的道具、人物、光影或场景。
 10. 结构合规分不是导演分，更不是成片分；无成片不得宣称执行通过。
@@ -159,6 +162,6 @@ description: Plan how a short-drama scene should be shot before any H3 prompt is
 ## 七、相关文件
 
 - 上游 `skills/novel-to-assets/SKILL.md`；下游 `skills/h3-multimodal-prompt/SKILL.md`（§9 逐 Job 编译）、`skills/h3-camera-director/SKILL.md`（五段机位块）。
-- `references/film-type-state-machine.md`、`references/segment-continuity-and-handoff.md`、`references/visual-art-direction.md`、`references/script-craft.md`、`references/drama-scorecard.md`。
+- `references/film-type-state-machine.md`、`references/segment-continuity-and-handoff.md`、`references/visual-art-direction.md`、`references/script-craft.md`、`references/drama-scorecard.md`、`references/drama-review-protocol.md`（独立审核协议）。
 - `references/lapian-adaptation-rules.md`（迁移层）、`references/decision-cards.md`、`references/rule-index.json` / `case-index.json` / `blueprint-index.json`。
-- `tools/search_drama_knowledge.py`、`tools/build_drama_knowledge_index.py`、`tools/validate_drama_plan.py`、`schemas/director-plan.schema.json` / `director-plan-v2.schema.json`。
+- `tools/search_drama_knowledge.py`、`tools/build_drama_knowledge_index.py`、`tools/validate_drama_plan.py`（check / score / knowledge-check / review-check）、`tools/build_drama_generation_context.py`（生成上下文编译器）、`schemas/director-plan.schema.json` / `director-plan-v2.schema.json` / `director-plan-v3.schema.json`、`schemas/drama-contract.schema.json`、`schemas/drama-review.schema.json`。

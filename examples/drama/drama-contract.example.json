@@ -1,0 +1,77 @@
+{
+ "schema": "drama-contract/v1",
+ "status": "final",
+ "mode": "drama",
+ "user_intent": {
+  "verbatim_requests": [
+   "两个人在办公室门口和夜谈里的对手戏，重点是没有说破的旧事",
+   "台词照原文，不要改写",
+   "画面要能看清谁在什么时候占了上风"
+  ],
+  "adaptation_fidelity": "faithful",
+  "immutable_conditions": [
+   "林始终没有说出旧事内容",
+   "来客最后留在门口没有走",
+   "S05 那句『我记得。』逐字保留",
+   "单 Job ≤15s（duration_capability 决定）"
+  ],
+  "creative_freedom": [
+   "机位、景别、运镜路径",
+   "节拍内部的表演细节（只要因果链成立）",
+   "调度与越轴的语义化处理"
+  ]
+ },
+ "sources": [
+  {"id": "src-novel-ep01", "kind": "novel", "role": "authority",
+   "path": "private/original/EP01.md", "locator": "第 3-4 场",
+   "covers": ["SC01", "SC02"]},
+  {"id": "src-ref-door", "kind": "reference_image", "role": "reference",
+   "path": "reference/door_night.png", "covers": ["SC01"]}
+ ],
+ "characters": [
+  {"character_id": "林", "subject_id": "SUBJ-lin", "asset": "assets/lin.png",
+   "ref_slots": ["refs/chars/C01_anchor.png"],
+   "speaker_ids": ["S1"],
+   "state_locks": ["深灰外套", "左手手表始终在腕上"]},
+  {"character_id": "来客", "subject_id": "SUBJ-guest", "asset": "assets/guest.png",
+   "ref_slots": ["refs/chars/C03_anchor.png"],
+   "speaker_ids": ["S2"],
+   "state_locks": ["米色风衣", "右手提包只在 SC01 出现"]}
+ ],
+ "scene_assets": [
+  {"scene_id": "SC01", "asset": "assets/office_door.png",
+   "location": "夜间办公室门口", "time_of_day": "夜",
+   "visual_authority": "门在画左，走廊冷光从门缝斜进来"},
+  {"scene_id": "SC02", "asset": "assets/office_desk.png",
+   "location": "夜间办公室", "time_of_day": "夜",
+   "visual_authority": "桌上一只冒热气的茶杯贯穿全场"}
+ ],
+ "props": [
+  {"prop_id": "茶杯", "asset": "assets/teacup.png", "holder": "场景",
+   "location": "办公桌", "state": "冒热气，直到本场结束"}
+ ],
+ "technique_authority": {
+  "source": "director_plan.knowledge_decisions",
+  "note": "技法取舍以 director_plan.json 的 knowledge_decisions 为唯一权威；审查 AI 不得引用计划之外的研究规则评判镜头。"
+ },
+ "acceptance": {
+  "hard_requirements": [
+   "每场戏的人物站位与 blocking.positions 一致",
+   "锁定台词逐字出现且时间窗与 timeline 一致",
+   "SC02 的关系转折（后退=戒备）必须可读"
+  ],
+  "quality_goals": [
+   "拍门的余响有至少一个静止拍",
+   "SC02 摄影机的唯一运动由人物行为触发"
+  ],
+  "suggestions": [
+   "前景茶杯承担未说破的旧事"
+  ],
+  "failure_conditions": [
+   "人物身份或服装漂移",
+   "台词被改写或丢失",
+   "旧事内容被直白说出（原文没有说破）"
+  ]
+ },
+ "constraint_priority": ["user_requests", "source_facts", "workflow_capability", "director_design", "creative_conventions"]
+}
