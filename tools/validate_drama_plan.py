@@ -13,17 +13,22 @@ tool keeps that plan honest.
       Errors (exit 1): missing or contradictory structure, a Job carrying more
       than one shot without the fixed-duration exception, unresolved rule ids,
       a director review that is not 10/10 with evidence, broken hand-offs,
-      mismatch against project.json.
-      Warnings: deviations from the default shot budget without a written
-      reason. Fix the plan (or justify it) - do not weaken this file.
+      timeline windows/references/sync violations (v3), mismatch against
+      project.json.
+      Warnings are descriptive signals only (e.g. a legacy capacity breakdown
+      that does not sum up) - rhythm, beat density, shot counts, pause ratios,
+      silence length and line style are creative decisions the validator does
+      NOT judge. Fix real errors; do not weaken this file.
       [--finalize] writes status="final" back into the plan file when the
       check passes with knowledge_status=available, so "final" is never
       hand-written before a check has run.
 
   python tools/validate_drama_plan.py score <director_plan.json> [--project project.json] [--json]
-      Hard gates G1-G6 plus the D1-D8 hundred-point drama scorecard
+      Hard gates G1-G8 plus the D1-D8 hundred-point drama scorecard
       (references/drama-scorecard.md). verdict: approve / approve_with_notes /
-      rework_pacing / rework_beats / blocked.
+      rework_pacing / rework_beats / blocked. Any unresolved structural error
+      blocks; rework_* exits non-zero so automation cannot mistake them for
+      a pass.
 """
 from __future__ import annotations
 
@@ -35,7 +40,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INDEX = REPO_ROOT / "skills" / "drama-director" / "references" / "rule-index.json"
 
-SCHEMA_ID = "director-plan/v1"
+# Version dispatch: v1 (original), v2 (+knowledge_decisions), v3 (+timeline).
+# check_plan reads all three; knowledge_check applies to v2+; timeline
+# checks apply to v3. Old plans migrate forward; nothing here rewrites them.
+KNOWN_SCHEMAS = ("director-plan/v1", "director-plan/v2", "director-plan/v3")
 REVIEW_ITEMS = ["戏剧动机", "摄影机动机", "人物调度", "信息层次", "景别变化",
                 "剪辑语义", "动作连续性", "节奏呼吸", "时间预算", "分段连续性"]
 # Weak relevance check: which evidence object types each review item may cite.
@@ -82,33 +90,25 @@ MAX_EXCEPTION_SHOTS = 3          # only for a fixed-duration workflow
 # Spoken-word budget: CJK counts per character, Latin/script words per second.
 LATIN_WORDS_PER_SECOND = 2.5
 
-# Script-craft signals (decision cards DC-23 / DC-24): soft warnings, never gates.
-# Calibrated on a 62-minute short-drama transcript in which 65% of the runtime had no
-# dialogue (22 wordless stretches over 30s) and 38% of the lines were fragments.
-BREATH_SECONDS = 4.0          # DR-RHY-006: a wordless breath runs 2-4s
-SILENCE_WARN_SECONDS = 8.0    # a longer wordless non-pause Job must name its visible event
-FRAGMENT_CHARS = 4
-FRAGMENT_RUN = 4
-EXPOSITION_MIN = 2
-PLACE_WORDS = ("房间", "客厅", "厨房", "卧室", "学校", "教室", "办公室", "走廊", "门口", "更衣室", "厕所")
+# Script-craft signals are AI-review material, not validator warnings: silence
+# length, line fragments and exposition wording are creative decisions. The
+# only structural emptiness this tool flags is a Job with nothing visible at all.
+SILENCE_WARN_SECONDS = 8.0    # a Job shorter than this may legitimately be a breath
+
+# Dialogue/performance synchronization modes (v3 timeline): the declared
+# relation between a performance event and its line is machine-checkable.
+SYNC_MODES = ("overlap", "line_leads", "action_leads", "after_action", "speech_only")
+TRACK_KEYS = ("actor_events", "performance_events", "reaction_events",
+              "camera_events", "composition_events")
 
 
 def _line_chars(text) -> int:
     """Speaking length of a locked line: letters and digits count, punctuation does not."""
     return sum(1 for ch in str(text or "") if ch.isalnum())
 
-# Rhythm preference tiers (P1-5): the plan may declare rhythm_preference; each tier
-# shifts the expected beat density, shot length and pause ratio. Deviating from the
-# chosen tier is a soft signal (warning), not a hard gate. "auto" follows standard.
+# Rhythm preference tiers are descriptive reference ranges for the AI review
+# (see references/drama-scorecard.md); the validator only rejects invalid values.
 VALID_RHYTHM = ("fast_conflict", "standard", "slow_mood", "auto")
-RHYTHM_BUDGETS = {
-    "fast_conflict": {"beats_per_15s": (6, 10), "beat_seconds": (1.5, 5.0),
-                      "pause_ratio": (0.10, 0.30), "avg_shot_seconds": (2.5, 5.0)},
-    "standard": {"beats_per_15s": (5, 9), "beat_seconds": (1.5, 6.0),
-                "pause_ratio": (0.10, 0.40), "avg_shot_seconds": (3.0, 6.0)},
-    "slow_mood": {"beats_per_15s": (3, 7), "beat_seconds": (2.0, 6.0),
-                  "pause_ratio": (0.20, 0.40), "avg_shot_seconds": (4.0, 8.0)},
-}
 
 
 # ---------------------------------------------------------------- lookup
@@ -226,6 +226,139 @@ def max_job_seconds(plan: dict) -> tuple[float, list[str]]:
     return limit, errs
 
 
+def check_timeline(jid: str, job: dict, seconds: float) -> list[str]:
+    """G3/G4/G5/G7/G8 structural checks on a v3 Job timeline.
+
+    Python only verifies what is reliably decidable: window legality, reference
+    existence, declared sync-mode window relations, camera-event structure and
+    trigger time relations. Whether a camera move is beautiful, a silence is
+    worth it or a line is well written belongs to the AI director review.
+    """
+    errs: list[str] = []
+    tl = job.get("timeline") or {}
+    lines: dict[str, dict] = {}
+    for i, ln in enumerate(job.get("lines") or []):
+        if isinstance(ln, dict):
+            lines[_s(ln.get("id")) or f"L{i + 1}"] = ln
+
+    def _win(ev: dict) -> tuple[float, float] | None:
+        i, o = _num(ev.get("in")), _num(ev.get("out"))
+        return (i, o) if i is not None and o is not None else None
+
+    tracks: dict[str, list] = {}
+    all_ids: dict[str, tuple[str, dict]] = {}
+    for key in TRACK_KEYS:
+        evs = tl.get(key) or []
+        if not isinstance(evs, list):
+            errs.append(f"{jid}: TL-TYPE: timeline.{key} must be an array")
+            evs = []
+        tracks[key] = evs
+        for ev in evs:
+            if not isinstance(ev, dict):
+                errs.append(f"{jid}: TL-EVENT: {key} entries must be objects")
+                continue
+            eid = _s(ev.get("id"))
+            if not eid:
+                errs.append(f"{jid}: TL-EVENT: {key} entry missing id")
+                continue
+            if eid in all_ids:
+                errs.append(f"{jid}: TL-EVENT: duplicate event id {eid}")
+            all_ids[eid] = (key, ev)
+            w = _win(ev)
+            if w is None:
+                errs.append(f"{jid}: TL-WINDOW: event {eid} needs numeric in/out")
+            else:
+                i, o = w
+                if o <= i:
+                    errs.append(f"{jid}: TL-WINDOW: event {eid} window is non-increasing")
+                elif i < -1e-9 or o > seconds + 1e-9:
+                    errs.append(f"{jid}: TL-WINDOW: event {eid} [{i:g}, {o:g}] lies outside the "
+                                f"Job (0-{seconds:g}s)")
+
+    # G4: every reference must resolve inside the same Job.
+    for key in ("performance_events", "reaction_events", "camera_events"):
+        for ev in tracks[key]:
+            if not isinstance(ev, dict):
+                continue
+            trig = _s(ev.get("trigger_event_id"))
+            if trig and trig not in all_ids:
+                errs.append(f"{jid}: TL-REF: {ev.get('id', '?')}: trigger_event_id {trig!r} "
+                            "does not exist in this Job's timeline")
+    for ev in tracks["performance_events"]:
+        if isinstance(ev, dict) and _s(ev.get("line_id")) and _s(ev.get("line_id")) not in lines:
+            errs.append(f"{jid}: TL-REF: {ev.get('id', '?')}: line_id {_s(ev.get('line_id'))!r} "
+                        "is not a locked line of this Job")
+
+    # G5: the declared sync relation must hold on the actual windows.
+    for ev in tracks["performance_events"]:
+        if not isinstance(ev, dict) or not _s(ev.get("line_id")):
+            continue
+        eid = _s(ev.get("id")) or "?"
+        lid = _s(ev.get("line_id"))
+        mode = _s(ev.get("sync_mode"))
+        if mode not in SYNC_MODES:
+            errs.append(f"{jid}: TL-SYNC: {eid}: sync_mode {mode!r} must be one of {SYNC_MODES}")
+            continue
+        ln = lines.get(lid)
+        w = _win(ev)
+        if ln is None or w is None:
+            continue
+        li, lo = _num(ln.get("in")), _num(ln.get("out"))
+        if li is None or lo is None:
+            errs.append(f"{jid}: TL-SYNC: {eid}: line {lid} has no in/out to sync against")
+            continue
+        ei, eo = w
+        if mode == "overlap" and not (ei < lo and li < eo):
+            errs.append(f"{jid}: TL-SYNC: {eid} declares overlap with {lid} but the windows "
+                        "do not intersect")
+        elif mode == "line_leads" and not (li <= ei + 1e-9):
+            errs.append(f"{jid}: TL-SYNC: {eid} declares line_leads but the action starts "
+                        "before the line")
+        elif mode == "action_leads" and not (ei <= li + 1e-9):
+            errs.append(f"{jid}: TL-SYNC: {eid} declares action_leads but the line starts "
+                        "before the action")
+        elif mode == "after_action" and not (eo <= li + 1e-9):
+            errs.append(f"{jid}: TL-SYNC: {eid} declares after_action but the action is "
+                        "still running when the line starts")
+        # speech_only carries no window relation to verify.
+
+    # G7: camera-event structure. A locked camera is a legitimate, complete
+    # design - it is never penalised for not moving.
+    for ev in tracks["camera_events"]:
+        if not isinstance(ev, dict):
+            continue
+        cid = _s(ev.get("id")) or "?"
+        mode = _s(ev.get("mode")) or "locked"
+        if mode not in ("locked", "moving"):
+            errs.append(f"{jid}: CAM-EVENT: {cid}: mode must be locked or moving")
+        w = _win(ev)
+        if w is None:
+            errs.append(f"{jid}: CAM-EVENT: {cid} needs numeric in/out")
+        if mode == "moving":
+            for f in ("start_position", "path", "end_position"):
+                if not _s(ev.get(f)):
+                    errs.append(f"{jid}: CAM-EVENT: {cid}: a moving camera needs {f}")
+            if not _s(ev.get("motivation")) and not _s(ev.get("trigger_event_id")):
+                errs.append(f"{jid}: CAM-EVENT: {cid}: a camera move must cite a triggering "
+                            "event or state its motivation")
+
+    # G8: actor-camera joint traceability - the trigger must exist (checked
+    # above) and must actually precede or accompany the response in time.
+    for key in ("reaction_events", "camera_events"):
+        for ev in tracks[key]:
+            if not isinstance(ev, dict):
+                continue
+            trig = _s(ev.get("trigger_event_id"))
+            if not trig or trig not in all_ids:
+                continue
+            w = _win(ev)
+            tw = _win(all_ids[trig][1])
+            if w and tw and tw[0] > w[1] + 1e-9:
+                errs.append(f"{jid}: CAM-REF: {ev.get('id', '?')} is triggered by {trig} but the "
+                            "trigger starts after the response has already ended")
+    return errs
+
+
 # ---------------------------------------------------------------- check
 
 def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[str], list[str]]:
@@ -235,15 +368,14 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
     except Exception as ex:
         return [f"PLAN-PARSE: cannot parse {plan_path}: {ex}"], []
-    if not isinstance(plan, dict) or plan.get("schema") != SCHEMA_ID:
-        return [f"PLAN-SCHEMA: expected \"schema\": \"{SCHEMA_ID}\""], []
+    if not isinstance(plan, dict) or plan.get("schema") not in KNOWN_SCHEMAS:
+        return [f"PLAN-SCHEMA: \"schema\" must be one of {', '.join(KNOWN_SCHEMAS)}"], []
+    plan_is_v3 = plan.get("schema") == "director-plan/v3"
 
     budget = budget_of(plan)
     rhythm = _s(plan.get("rhythm_preference")) or "auto"
     if rhythm not in VALID_RHYTHM:
         errs.append(f"RHYTHM: rhythm_preference {rhythm!r} must be one of {VALID_RHYTHM}")
-        rhythm = "auto"
-    rhythm_tier = RHYTHM_BUDGETS["standard" if rhythm == "auto" else rhythm]
     job_limit, cap_errs = max_job_seconds(plan)
     errs += cap_errs
     status_fixed = (plan.get("duration_capability") or {}).get("status") == "fixed"
@@ -276,7 +408,6 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
             if not _s(b.get("event")) or not _s(b.get("conflict")):
                 errs.append(f"{sid}: BEAT-FIELD: every beat needs event and conflict")
                 break
-        turns = sum(1 for b in beats if _s(b.get("emotional_turn")))
 
         # SD2 blocking
         blocking = sc.get("blocking") or {}
@@ -297,7 +428,6 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
         if not shots:
             errs.append(f"{sid}: SHOT-EMPTY: a scene needs at least one shot")
         scene_seconds = 0.0
-        scene_note = _s(sc.get("budget_note"))
         for sh in shots:
             hid = _s(sh.get("id")) or f"{sid}-SH?"
             if hid in shot_ids:
@@ -326,60 +456,15 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
                 est = 0.0
             shot_cover[hid] = []
             scene_seconds += est
-            note = _s(sh.get("budget_note"))
-            lo, hi = (budget["pause_seconds"] if sh.get("rhythm_role") == "pause"
-                      else budget["shot_seconds"])
-            if not note and not (lo <= est <= hi):
-                warns.append(f"{hid}: {est:g}s is outside the default "
-                             f"{'pause' if sh.get('rhythm_role') == 'pause' else 'shot'} range "
-                             f"{lo:g}-{hi:g}s - add budget_note with the dramatic reason")
+            # Shot length / count / pause ratio / beat density / rhythm tier are
+            # descriptive statistics, NOT quality gates: a one-take scene, dense
+            # montage, long gazes and fast cutting are all legitimate designs.
+            # Judging them belongs to the independent AI director review.
 
-        if shots and not scene_note:
-            lo_n, hi_n = budget["shots_per_scene"]
-            if scene_seconds <= budget["scene_seconds"] + 1e-9 and not (lo_n <= len(shots) <= hi_n):
-                warns.append(f"{sid}: {len(shots)} shots in {scene_seconds:g}s is outside the default "
-                             f"{lo_n}-{hi_n} - add scene budget_note with the dramatic reason")
-            if turns > budget["turns_per_scene"]:
-                warns.append(f"{sid}: {turns} emotional turns exceeds the default "
-                             f"{budget['turns_per_scene']} - add scene budget_note")
-            if len(beats) > budget["events_per_scene"]:
-                warns.append(f"{sid}: {len(beats)} beats in one scene exceeds the default "
-                             f"{budget['events_per_scene']} core event - merge or split, or add budget_note")
-
-        # Beat density: one beat must be physically actable in its span.
-        if beats and scene_seconds > 0:
-            beat_span = scene_seconds / len(beats)
-            if not scene_note and (beat_span < budget["min_beat_seconds"]
-                                   or beat_span > budget["max_beat_seconds"]):
-                warns.append(f"{sid}: average beat {beat_span:g}s is outside "
-                             f"{budget['min_beat_seconds']:g}-{budget['max_beat_seconds']:g}s - "
-                             f"too dense (rushed) or too sparse (slow); add budget_note")
-
-        # Pause / buffer ratio: fast cutting needs a held beat; a slow scene should not drag.
-        if shots and scene_seconds > 0 and g.get("film_type") != "A":
-            pause_secs = sum(_num(sh.get("estimated_seconds")) or 0.0
-                             for sh in shots if sh.get("rhythm_role") == "pause")
-            ratio = pause_secs / scene_seconds
-            if not scene_note and (ratio < budget["pause_ratio_min"] or ratio > budget["pause_ratio_max"]):
-                warns.append(f"{sid}: pause beats are {ratio * 100:g}% of runtime "
-                             f"({budget['pause_ratio_min'] * 100:g}-{budget['pause_ratio_max'] * 100:g}% default) "
-                             f"- missing buffer (rushed) or dragging; add budget_note")
-
-        # Rhythm tier match (soft): beat density, average shot length and pause ratio
-        # should fit the chosen rhythm_preference; a mismatch warns, does not block.
-        if beats and shots and scene_seconds > 0 and not scene_note:
-            beats_per_15 = len(beats) / scene_seconds * 15
-            avg_shot = scene_seconds / len(shots)
-            b_lo, b_hi = rhythm_tier["beats_per_15s"]
-            s_lo, s_hi = rhythm_tier["avg_shot_seconds"]
-            reasons = []
-            if not (b_lo <= beats_per_15 <= b_hi):
-                reasons.append(f"beat density {beats_per_15:g}/15s outside {b_lo}-{b_hi}")
-            if not (s_lo <= avg_shot <= s_hi):
-                reasons.append(f"average shot {avg_shot:g}s outside {s_lo:g}-{s_hi:g}s")
-            if reasons:
-                warns.append(f"{sid}: RHYTHM-PREFERENCE: plan set to {rhythm} but "
-                             f"{'; '.join(reasons)}; pick another tier or add budget_note")
+        # Scene statistics (beats, turns, shots, pause ratio, rhythm tier) are
+        # reported for the independent AI review to interpret - the validator
+        # does not judge whether a scene has "too many" beats or "too little"
+        # pause. One scene can hold one core event with many action beats.
 
         # SD5 jobs
         scene_jobs = []
@@ -425,15 +510,22 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
                 errs.append(f"{jid}: JOB-SECONDS: {seconds:g}s is outside 0.5-{job_limit:g}s")
             job_seconds.append(seconds)
 
+            # Legacy capacity breakdown (v1/v2): descriptive, not a gate. Real
+            # performance overlaps (an actor walks while speaking while the camera
+            # follows); the additive five-capacity model is retired. The physical
+            # limits are speech time and Job duration, checked below and in v3
+            # via the timeline.
             cap = jb.get("capacity") or {}
             parts = [_num(cap.get(k)) for k in CAPACITY_KEYS]
-            if any(p is None or p < 0 for p in parts):
+            cap_declared = any(p is not None for p in parts)
+            if cap_declared and any(p is None or p < 0 for p in parts):
                 errs.append(f"{jid}: JOB-CAPACITY: needs non-negative numbers for {', '.join(CAPACITY_KEYS)}")
-            elif seconds and not _close(sum(parts), seconds, 0.5):
-                errs.append(f"{jid}: JOB-CAPACITY: {sum(parts):g}s budgeted but the Job is {seconds:g}s "
-                            "- split at a dramatic node or re-budget, never compress")
+            elif cap_declared and seconds and not _close(sum(parts), seconds, 0.5):
+                warns.append(f"{jid}: JOB-CAPACITY-DESCRIPTOR: capacity sums to {sum(parts):g}s but the "
+                             f"Job is {seconds:g}s - the breakdown is descriptive (tracks may overlap)")
 
-            # SD5 dialogue budget: locked lines must fit the dialogue capacity.
+            # SD5 dialogue: locked lines; in v3 the dialogue time track is the
+            # single authority for when speech happens.
             lines = jb.get("lines") or []
             if not isinstance(lines, list):
                 errs.append(f"{jid}: JOB-LINES: lines must be an array")
@@ -443,52 +535,58 @@ def check_plan(plan_path: Path, project_path: Path | None = None) -> tuple[list[
                 if not isinstance(ln, dict):
                     errs.append(f"{jid}: JOB-LINE: each line must be an object")
                     continue
+                if plan_is_v3 and not _s(ln.get("id")):
+                    errs.append(f"{jid}: JOB-LINE-ID: v3 lines need an id (timeline events cite it)")
                 for f in LINE_FIELDS:
                     if not _s(ln.get(f)):
                         errs.append(f"{jid}: JOB-LINE: line missing {f}")
-                spoken += _spoken_seconds(ln.get("text", ""), budget["dialogue_chars_per_second"])
+                sp = _spoken_seconds(ln.get("text", ""), budget["dialogue_chars_per_second"])
+                spoken += sp
                 li, lo = _num(ln.get("in")), _num(ln.get("out"))
                 if li is not None and lo is not None and lo <= li:
                     errs.append(f"{jid}: JOB-LINE: line time window [in, out] is non-increasing")
+                if plan_is_v3:
+                    if li is None or lo is None:
+                        errs.append(f"{jid}: JOB-LINE-WINDOW: v3 lines need in/out - the dialogue "
+                                    "track is the single time authority")
+                    else:
+                        if li < -1e-9 or lo > seconds + 1e-9:
+                            errs.append(f"{jid}: JOB-LINE-WINDOW: [{li:g}, {lo:g}] lies outside the "
+                                        f"Job (0-{seconds:g}s)")
+                        elif lo - li + 0.5 < sp:
+                            errs.append(f"{jid}: JOB-LINE-WINDOW: the line needs ~{sp:g}s of speech "
+                                        f"but its window is only {lo - li:g}s")
             dialogue_cap = _num(cap.get("dialogue")) or 0.0
-            if lines and spoken > dialogue_cap + 0.5:
-                errs.append(f"{jid}: DIALOGUE-OVERLOAD: lines need ~{spoken:g}s but dialogue capacity "
-                            f"is {dialogue_cap:g}s - cut repetition or split a Job, never speed up")
-            elif dialogue_cap > 0.5 and not lines:
-                warns.append(f"{jid}: DIALOGUE-UNBUDGETED: {dialogue_cap:g}s dialogue capacity has no "
-                             "locked line - add the verbatim line or lower the dialogue budget")
+            if not plan_is_v3:
+                if lines and spoken > dialogue_cap + 0.5:
+                    errs.append(f"{jid}: DIALOGUE-OVERLOAD: lines need ~{spoken:g}s but dialogue capacity "
+                                f"is {dialogue_cap:g}s - cut repetition or split a Job, never speed up")
+                elif dialogue_cap > 0.5 and not lines:
+                    warns.append(f"{jid}: DIALOGUE-UNBUDGETED: {dialogue_cap:g}s dialogue capacity has no "
+                                 "locked line - add the verbatim line or lower the dialogue budget")
 
-            # Script-craft signals (DC-23 / DC-24): a shot's budget_note explains a long
-            # wordless stretch; otherwise silence must carry a visible event.
+            # Visible-event check (structural): a non-pause Job must plan something
+            # visible - speech, action, performance, reaction or timeline events.
+            # Silence itself is never a defect; whether a silence is dramatically
+            # worth it is judged by the independent AI review, not here.
             shot = shots_by_id.get(refs[0]) if len(refs) == 1 else None
             shot_role = _s(shot.get("rhythm_role")) if shot else None
-            shot_note = _s(shot.get("budget_note")) if shot else _s(sc.get("budget_note"))
             perf = _num(cap.get("performance")) or 0.0
             act = _num(cap.get("action")) or 0.0
             rea = _num(cap.get("reaction")) or 0.0
-            if shot_role != "pause" and not shot_note:
-                if not lines and (seconds or 0.0) >= SILENCE_WARN_SECONDS:
-                    warns.append(f"{jid}: RHY-LONG-SILENCE: {seconds:g}s with no dialogue line in a "
-                                 "non-pause shot - name the visible event that fills it (a state change, "
-                                 "a prop moving, someone entering or leaving) or add budget_note")
-                if dialogue_cap == 0 and act == 0 and perf + rea > BREATH_SECONDS:
-                    warns.append(f"{jid}: RHY-NO-EVENT: {perf + rea:g}s of pure performance/reaction "
-                                 f"with no dialogue and no action budget - over the {BREATH_SECONDS:g}s "
-                                 "breath limit; give it a visible event or make it a pause shot")
-            run = best_run = 0
-            for ln in lines:
-                if isinstance(ln, dict):
-                    run = run + 1 if _line_chars(ln.get("text")) <= FRAGMENT_CHARS else 0
-                    best_run = max(best_run, run)
-            if best_run >= FRAGMENT_RUN:
-                warns.append(f"{jid}: LINE-FRAGMENT-RUN: {best_run} consecutive lines of "
-                             f"{FRAGMENT_CHARS} characters or fewer - merge them into lines with an "
-                             "intent; fragments only when a character is interrupted")
-            expo = [_s(ln.get("text")) for ln in lines if isinstance(ln, dict)
-                    and any(w in _s(ln.get("text")) for w in PLACE_WORDS)]
-            if len(expo) >= EXPOSITION_MIN:
-                warns.append(f"{jid}: LINE-EXPOSITION: lines naming a place - {expo[:3]} - let the "
-                             "frame carry place and time; the line should do the work of speech")
+            tl = jb.get("timeline") if isinstance(jb.get("timeline"), dict) else {}
+            tl_events = sum(len(tl.get(k) or []) for k in TRACK_KEYS) if tl else 0
+            if shot_role != "pause" and not lines and not tl_events:
+                if (seconds or 0.0) >= SILENCE_WARN_SECONDS and act == 0 and perf == 0 and rea == 0:
+                    warns.append(f"{jid}: RHY-EMPTY-JOB: {seconds:g}s with no dialogue, no timeline "
+                                 "events and no performance/action/reaction budget - nothing visible "
+                                 "is planned; name the visible event or make it a pause shot")
+
+            # v3 timeline: windows, references, sync modes, camera structure.
+            if isinstance(jb.get("timeline"), dict):
+                errs += check_timeline(jid, jb, seconds)
+            if plan_is_v3 and not isinstance(jb.get("timeline"), dict):
+                errs.append(f"{jid}: TL-MISSING: director-plan/v3 requires a timeline on every Job")
 
             span = jb.get("shot_span")
             if len(refs) == 1:
@@ -668,13 +766,22 @@ SCORE_DIMS = [
 ]
 
 # Hard gates: an error carrying any of these prefixes blocks shipping outright.
+# G1 data integrity / G2 technical capacity / G3 timeline integrity /
+# G4 event references / G5 dialogue sync / G6 shot continuity /
+# G7 camera structure / G8 actor-camera joint traceability.
 GATE_PREFIXES = {
-    "G1": ["PLAN-SCHEMA", "KNOWLEDGE", "SCENE-EMPTY", "REVIEW-"],
-    "G2": ["JOB-MULTI-SHOT"],
-    "G3": ["JOB-SECONDS", "JOB-CAPACITY"],
-    "G4": ["HANDOFF"],
-    "G5": ["RULE-ID"],
-    "G6": ["JOB-LINE", "DIALOGUE-OVERLOAD"],
+    "G1": ["PLAN-SCHEMA", "KNOWLEDGE", "SCENE-EMPTY", "REVIEW-", "SCENE-ID-DUP",
+           "SHOT-ID-DUP", "JOB-ID-DUP", "BEAT-", "SHOT-EMPTY", "JOB-EMPTY",
+           "GRAMMAR-", "BLOCKING-", "JOB-SPAN", "SHOT-COVERAGE", "SHOT-UNCOVERED",
+           "DELETE-TEST", "PROJECT", "FORESHADOW-UNKNOWN", "RULE-ID", "TL-MISSING",
+           "TL-TYPE", "TL-EVENT", "RHY-EMPTY-JOB"],
+    "G2": ["JOB-MULTI-SHOT", "JOB-SECONDS", "duration_capability"],
+    "G3": ["TL-WINDOW", "JOB-LINE-WINDOW", "JOB-LINE-TIME", "JOB-LINE-ID"],
+    "G4": ["TL-REF"],
+    "G5": ["TL-SYNC", "DIALOGUE-OVERLOAD", "JOB-LINE"],
+    "G6": ["HANDOFF"],
+    "G7": ["CAM-EVENT"],
+    "G8": ["CAM-REF"],
 }
 
 
@@ -726,12 +833,6 @@ def score_plan(plan: dict, errs: list[str], warns: list[str]) -> dict:
     # D1 dramatic causality & beats
     if "BEAT-MISSING" in err_text or "BEAT-FIELD" in err_text:
         deduct("D1", 4, "节拍缺事件或冲突")
-    if "average beat" in warn_text:
-        deduct("D1", 4, "节拍密度越界（过密=赶 / 过疏=慢）")
-    if "beats in one scene" in warn_text:
-        deduct("D1", 3, "一场多事件，未写 budget_note")
-    if "emotional turns" in warn_text:
-        deduct("D1", 3, "情绪转折数超默认")
     if f["beats_total"] and f["beats_no_goals"]:
         deduct("D1", 2, f"{f['beats_no_goals']} 个节拍缺各方目标")
 
@@ -761,19 +862,12 @@ def score_plan(plan: dict, errs: list[str], warns: list[str]) -> dict:
     if "DELETE-TEST" in err_text:
         deduct("D5", 3, "删镜测试未通过或无答案")
 
-    # D6 time budget & rhythm breathing
-    if "JOB-CAPACITY" in err_text:
-        deduct("D6", 3, "容量五项加总不等于 Job 时长（靠压缩塞入）")
+    # D6 time budget & rhythm breathing: only physical feasibility is machine-
+    # judged; pause ratios, beat density and line style are creative decisions.
     if "DIALOGUE-OVERLOAD" in err_text:
         deduct("D6", 5, "台词超对白容量（赶语速）")
-    if "pause beats" in warn_text:
-        deduct("D6", 3, "停顿/缓冲配比越界（缺缓冲=赶 / 拖沓=慢）")
     if "DIALOGUE-UNBUDGETED" in warn_text:
         deduct("D6", 2, "对白容量无锁定台词（空转/虚报）")
-    if "RHY-LONG-SILENCE" in warn_text or "RHY-NO-EVENT" in warn_text:
-        deduct("D6", 2, "无对白段没有可见事件（呼吸口超过 4 秒）")
-    if "LINE-FRAGMENT-RUN" in warn_text or "LINE-EXPOSITION" in warn_text:
-        deduct("D6", 1, "台词碎句连篇，或在替画面交代地点")
 
     # D7 dialogue, lip-sync, sound layering
     if "JOB-LINE" in err_text:
@@ -791,7 +885,10 @@ def score_plan(plan: dict, errs: list[str], warns: list[str]) -> dict:
     gates = {}
     for gate, prefixes in GATE_PREFIXES.items():
         gates[gate] = "pass" if not any(p in err_text for p in prefixes) else "fail"
-    blocked = any(v == "fail" for v in gates.values())
+    # Any unresolved structural error blocks - the gate list above is a report
+    # of the well-known families, but nothing that fails check_plan may pass
+    # scoring ("approve" on a plan with errors would be a lie).
+    blocked = any(v == "fail" for v in gates.values()) or bool(errs)
 
     if blocked:
         verdict = "blocked"
@@ -890,8 +987,8 @@ def knowledge_check(plan: dict) -> tuple[list[str], list[str]]:
     quality score and NOT a finished-film verdict - it only checks that knowledge
     decisions are traceable, compared against a baseline and mapped to shots."""
     errs, warns = [], []
-    if plan.get("schema") != "director-plan/v2":
-        return errs, ["knowledge-check skipped: plan schema is not director-plan/v2"]
+    if plan.get("schema") not in ("director-plan/v2", "director-plan/v3"):
+        return errs, ["knowledge-check skipped: plan schema is not director-plan/v2 or /v3"]
     decisions = plan.get("knowledge_decisions") or []
     if not decisions:
         warns.append("no knowledge_decisions; baseline-only plans are allowed (legacy_untraced)")
@@ -944,6 +1041,113 @@ def knowledge_check(plan: dict) -> tuple[list[str], list[str]]:
             for ref in sh.get("technique_refs") or []:
                 if ref not in {d.get("id") for d in decisions}:
                     errs.append(f"{sh.get('id', '?')}: technique_ref {ref!r} not in knowledge_decisions")
+    return errs, warns
+
+
+REVIEW10 = ["戏剧推进", "人物目标", "表演因果", "台词动作同步", "人物空间调度",
+            "摄影机调度", "景别与剪辑", "信息释放", "连续性与资产", "H3 可执行性"]
+_SEV_ORDER = {"critical": 3, "major": 2, "minor": 1, "optional": 0}
+
+
+def review_check(report: dict, plan_path: Path | None) -> tuple[list[str], list[str]]:
+    """Structural gate on a drama-review report (drama-review/v1).
+
+    Python checks format and consistency only: kinds, item coverage, evidence
+    ids, severity/verdict coherence, the NOT_RUN rule for film reviews without
+    a verified video, and the independence declaration. Whether the artistic
+    judgements themselves are right is exactly what Python cannot know.
+    """
+    errs: list[str] = []
+    warns: list[str] = []
+    kind = _s(report.get("kind"))
+    if kind not in ("plan_review", "prompt_review", "final_film_review"):
+        errs.append(f"REVIEW-KIND: kind {report.get('kind')!r} must be "
+                    "plan_review/prompt_review/final_film_review")
+    reviewer = report.get("reviewer") or {}
+    if reviewer.get("independent_of_generator") is not True:
+        errs.append("REVIEW-INDEPENDENCE: reviewer.independent_of_generator must be true - "
+                    "a generating model may never certify its own output")
+    if not _s(reviewer.get("call_ref")):
+        warns.append("REVIEW-AUDIT: no call_ref - the independence claim cannot be audited")
+
+    items = report.get("items") or []
+    if not items:
+        errs.append("REVIEW-ITEMS: the report has no items")
+    if kind == "prompt_review":
+        names = [_s(i.get("item")) for i in items if isinstance(i, dict)]
+        for want in REVIEW10:
+            if names.count(want) != 1:
+                errs.append(f"REVIEW-ITEM: {want} must appear exactly once (found {names.count(want)})")
+
+    known: set[str] = set()
+    if plan_path is not None:
+        try:
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            for sc in plan.get("scenes") or []:
+                if _s(sc.get("id")):
+                    known.add(_s(sc["id"]))
+                for b in sc.get("beats") or []:
+                    if _s(b.get("id")):
+                        known.add(_s(b["id"]))
+                for sh in sc.get("shots") or []:
+                    if _s(sh.get("id")):
+                        known.add(_s(sh["id"]))
+                for jb in sc.get("jobs") or []:
+                    if _s(jb.get("id")):
+                        known.add(_s(jb["id"]))
+                    tl = jb.get("timeline") or {}
+                    for key in TRACK_KEYS:
+                        for ev in (tl.get(key) or []):
+                            if isinstance(ev, dict) and _s(ev.get("id")):
+                                known.add(_s(ev["id"]))
+                    for ln in jb.get("lines") or []:
+                        if isinstance(ln, dict) and _s(ln.get("id")):
+                            known.add(_s(ln["id"]))
+        except Exception as ex:
+            errs.append(f"REVIEW-PLAN: cannot read {plan_path}: {ex}")
+
+    worst: str | None = None
+    has_video = bool((report.get("target") or {}).get("videos")) and report.get("video_verified") is True
+    for it in items:
+        if not isinstance(it, dict):
+            errs.append("REVIEW-ITEM: entries must be objects")
+            continue
+        name = _s(it.get("item")) or "?"
+        verdict = it.get("verdict")
+        if verdict not in ("PASS", "ISSUE", "NOT_APPLICABLE", "NOT_RUN"):
+            errs.append(f"REVIEW-VERDICT: {name}: {verdict!r} must be PASS/ISSUE/NOT_APPLICABLE/NOT_RUN")
+            continue
+        if verdict == "ISSUE":
+            if not _s(it.get("problem")):
+                errs.append(f"REVIEW-ISSUE: {name}: an ISSUE needs a problem description")
+            sev = _s(it.get("severity"))
+            if sev not in _SEV_ORDER:
+                errs.append(f"REVIEW-ISSUE: {name}: severity must be critical/major/minor/optional")
+            elif worst is None or _SEV_ORDER[sev] > _SEV_ORDER[worst]:
+                worst = sev
+        if verdict == "PASS" and not (it.get("evidence") or []):
+            warns.append(f"REVIEW-EVIDENCE: {name}: PASS without cited evidence")
+        for e in (it.get("evidence") or []):
+            if known and e not in known:
+                errs.append(f"REVIEW-EVIDENCE: {name}: unknown id {e}")
+
+    if kind == "final_film_review" and not has_video:
+        if any(isinstance(i, dict) and i.get("verdict") in ("PASS", "ISSUE") for i in items):
+            errs.append("REVIEW-FILM: no verified video but items claim PASS/ISSUE - a film "
+                        "review without the film must be NOT_RUN")
+        if report.get("verdict") not in (None, "NOT_RUN"):
+            errs.append("REVIEW-FILM: verdict must be NOT_RUN without a verified video")
+
+    v = report.get("verdict")
+    if v not in ("APPROVE", "REVISE", "BLOCKED", "NOT_RUN"):
+        errs.append(f"REVIEW-VERDICT: top-level verdict {v!r} must be APPROVE/REVISE/BLOCKED/NOT_RUN")
+    elif kind != "final_film_review" or has_video:
+        if worst == "critical" and v != "BLOCKED":
+            errs.append("REVIEW-VERDICT: critical issues require BLOCKED")
+        elif worst == "major" and v not in ("REVISE", "BLOCKED"):
+            errs.append("REVIEW-VERDICT: major issues require REVISE or BLOCKED")
+        if v == "APPROVE" and worst in ("critical", "major"):
+            errs.append(f"REVIEW-VERDICT: {worst} issues exist but the verdict is APPROVE")
     return errs, warns
 
 def main() -> int:
@@ -1034,7 +1238,31 @@ def main() -> int:
                 for ded in d["deductions"]:
                     print(f"      - {ded}")
             print(f"  TOTAL: {result['total']}/100  verdict: {result['verdict']}")
-        return 1 if result["verdict"] == "blocked" else 0
+        return 1 if result["verdict"] in ("blocked", "rework_pacing", "rework_beats") else 0
+
+    if cmd == "review-check":
+        if not pos:
+            print("usage: review-check <review.json> [--plan director_plan.json] [--json]")
+            return 2
+        try:
+            report = json.loads(Path(pos[0]).read_text(encoding="utf-8"))
+        except Exception as ex:
+            print(f"REVIEW-PARSE: cannot parse {pos[0]}: {ex}")
+            return 1
+        plan = opt("--plan")
+        errs, warns = review_check(report, Path(plan) if plan else None)
+        if "--json" in rest:
+            print(json.dumps({"errors": errs, "warnings": warns,
+                              "scope": "report structure and consistency only - not an artistic verdict"},
+                             ensure_ascii=False, indent=1))
+        else:
+            for w in warns:
+                print("  WARN  " + w)
+            for e in errs:
+                print("  - " + e)
+            print(f"REVIEW CHECK {'FAILED' if errs else 'OK'} "
+                  f"({len(errs)} error(s), {len(warns)} warning(s)) - structure only")
+        return 1 if errs else 0
 
     print(__doc__)
     return 2

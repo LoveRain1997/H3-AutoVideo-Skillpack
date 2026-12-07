@@ -156,6 +156,12 @@ H3 prompt body is English by default. The user's language is used for analysis a
 
 A drama prompt is compiled from `task/director_plan.json` only after (a) `validate_drama_plan.py check` passes the structural gate and (b) an **independent** director review returns `APPROVE` (`skills/drama-director/SKILL.md` D6). The plan author's own review is `self_review` and cannot satisfy the independence gate; there is no finished-film verdict until actual frames are reviewed.
 
+**The generation model must receive the compiled context.** Before composing any H3 body, run `python tools/build_drama_generation_context.py task/director_plan.json task/drama_contract.json --out task/drama_generation_context` and pass the scene's `scene_<id>.json` to the model as input. Do not replace this with memory of the plan: the context carries the user's verbatim requests, the constraint priority order, source authority, the character/asset anchors, the technique decisions with their reasons, the synchronized performance/camera timeline and the acceptance criteria. What the model actually received is auditable (integration tests assert it) — "the plan was on disk" is not "the model knew".
+
+> Before composing the H3 prompt, read the complete generation context, source authority, approved directing decisions, synchronized performance and camera timeline, and acceptance criteria. The prompt must realize these decisions as visible and executable screen behavior. Do not replace missing design details with generic cinematic language. Preserve user constraints and source facts above optional creative conventions.
+
+**依据与正文分离**：技法依据、验收标准、审核规则只存在于上下文（模型输入）；H3 正文只保留画面、人物行为、摄影机行为、台词与声音描述。模型可以知道某次运镜来自哪条导演决策与理由，但正文只写当前场景里摄影机的具体运动，不写规则 ID、案例编号或审核解释。
+
 Compile the plan's approved performance actions and technique decisions into visible, executable description: a Beat's `visible_action` / `opponent_response` become actor behaviour in the body; a Shot's `performance_direction` and visual evidence become picture description. Keep the plan's identity map (character → Subject → reference slot) and prop states authoritative. A technique is expressed only through its `execution_target` Shot, in current-scene terms - never by quoting the source case's blocking, props, light or style. A Shot with empty `technique_refs` is a valid baseline and needs no special treatment.
 
 - Compile **one Job at a time**, and a Job holds **one real Shot**: the body describes a single camera setup and never contains `[Shot 2]` or later. Cuts live in the assembly layer.
@@ -166,7 +172,7 @@ Compile the plan's approved performance actions and technique decisions into vis
 - No rule text, decision-card names or `DR-*` ids in the body; no numeric angles; no "cinematic" / "professional camera work" as instructions — realise them through blocking and camera position.
 - A shot longer than the generation limit is split at a dramatic node into consecutive Jobs that share one shot id; the later Job repeats the earlier `handoff_out` as its opening state.
 - **Job length follows the content, not the ceiling.** 15s is the one-shot generation upper bound, not a target: write the length the performance, action, dialogue, camera move and reaction actually need (a beat or reaction shot may run 3–6s, an exchange 8–12s). Do not top every Job up to 15s, and do not pad a segment with extra events, lines or empty shots just to fill the time.
-- **Silence must carry an event.** A Job with no `lines[]`: describe the visible change that fills the time (a state change, a prop moving, someone entering or leaving); a wordless hold that only breathes stays within 4 s unless the shot is the plan's `pause` shot. Motion that repeats without changing anything is not an event.
+- **Silence is a design, not a defect.** A Job with no `lines[]` still needs something visibly *happening* or *held* on screen - a state change, a prop moving, someone entering or leaving, or an intentional hold whose dramatic value the generation context justifies. Silence length is not a rule: a long wordless confrontation is legitimate when the context's dramatic purpose calls for it; a wordless hold that only fills time is not. Whether the silence is worth it is judged by the independent review, not by a stopwatch.
 
 ### 9.1 Drama pre-final audit (run before marking a Job prompt final)
 
@@ -181,9 +187,9 @@ One Job at a time, check against the director plan's `lines[]` and hand-off stat
 7. **Continuity lock**: opening state repeats `handoff_in`, closing state repeats `handoff_out`; knowledge / prop / emotional state carried in must still hold at the cut.
 8. **No planning residue**: no `DR-*` ids, decision-card names, numeric angles, or "cinematic / professional camera work" filler in the body; realise intent through blocking and camera position.
 9. **Visual art consistency**: lighting direction/softness, warm-cool tone, palette, depth of field and texture follow the Scene's `art_direction`; they hold across Jobs in the same space, and match the reference-asset color/lighting lock. No invented light, filter or color cast not grounded in the reference.
-10. **Lines do the work of speech, not of scenery**: no line exists only to name the place, the hour or the relationship; if the frame can show it, the line does not say it. Fragments of a few characters appear only when a character is interrupted.
+10. **Lines do the work of speech, not of scenery**: no line exists only to name the place, the hour or the relationship; if the frame can show it, the line does not say it. Short fragmented lines are legitimate dialogue rhythm (interruption, stammering, rapid exchange) when the design calls for them - flag the pattern for review only when the fragments carry no intent.
 
-Failures map to the scorecard: speaker/face issues → D7; reaction/continuity gaps → D3/D8; art-direction drift or inconsistent lighting/color → D4; wordless stretches without an event, or lines doing the work of scenery, map to D6.
+Failures map to the scorecard: speaker/face issues → D7; reaction/continuity gaps → D3/D8; art-direction drift or inconsistent lighting/color → D4; lines doing the work of scenery, or a silent Job whose emptiness the context cannot justify, are reviewed under the independent prompt review (`references/drama-review-protocol.md`), not by a stopwatch in the validator.
 
 ## 10. Speaker IDs and ambiguous user constraints
 

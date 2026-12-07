@@ -147,40 +147,66 @@ class MutatedPlanTests(unittest.TestCase):
         for code in ("RHY-LONG-SILENCE", "RHY-NO-EVENT", "LINE-FRAGMENT-RUN", "LINE-EXPOSITION"):
             self.assertFalse(any(code in w for w in warns), f"{code} fired on the example: {warns}")
 
-    def test_long_wordless_non_pause_job_warns(self):
-        _shot(self.plan, "SC02-SH01")["budget_note"] = ""
-        jb = _job(self.plan, "S04")
-        jb["lines"] = []
-        jb["capacity"]["reaction"] += jb["capacity"]["dialogue"]
-        jb["capacity"]["dialogue"] = 0.0
-        self.assertWarn("RHY-LONG-SILENCE")
+    # ---- 创作自由度回归：这些设计过去会被警告/扣分，现在机器不再拦截 ----
 
-    def test_wordless_job_with_a_budget_note_is_exempt(self):
+    def test_long_wordless_job_with_performance_is_accepted(self):
+        """15s 无对白、纯表演/反应：静默本身不是缺陷（旧 RHY-LONG-SILENCE 已移除）。"""
         jb = _job(self.plan, "S04")
         jb["lines"] = []
         jb["capacity"]["reaction"] += jb["capacity"]["dialogue"]
         jb["capacity"]["dialogue"] = 0.0
         _errs, warns = self.check()
-        self.assertFalse(any("RHY-LONG-SILENCE" in w for w in warns), warns)
+        self.assertEqual(_errs, [])
+        self.assertEqual(warns, [])
 
-    def test_pure_reaction_over_breath_limit_warns(self):
-        jb = _job(self.plan, "S03")
-        jb["capacity"].update({"performance": 2.5, "action": 0.0, "dialogue": 0.0,
-                               "camera_move": 0.0, "reaction": 2.0})
-        self.assertWarn("RHY-NO-EVENT")
+    def test_empty_job_warns(self):
+        """结构空拍：无台词、无时间轴事件、无表演/动作/反应预算才提示。"""
+        jb = _job(self.plan, "S04")
+        jb["lines"] = []
+        jb["capacity"] = {"performance": 0.0, "action": 0.0, "dialogue": 0.0,
+                          "camera_move": 0.0, "reaction": 0.0}
+        self.assertWarn("RHY-EMPTY-JOB")
 
-    def test_fragment_run_in_locked_lines_warns(self):
+    def test_dense_beats_are_accepted(self):
+        """一镜到底 22s 只写 1 拍（平均 22s）：密度是描述统计，不警告。"""
+        sc = self.plan["scenes"][1]
+        sc["beats"] = [sc["beats"][0]]
+        sc["budget_note"] = ""
+        _errs, warns = self.check()
+        self.assertEqual(_errs, [])
+        self.assertEqual(warns, [])
+
+    def test_fragment_run_is_accepted(self):
+        """连续短台词（打断/争吵节奏）：台词形态交 AI 审核，机器不判。"""
         _job(self.plan, "S04")["lines"] = [self._line(t) for t in ("那", "我", "不是", "别问")]
-        self.assertWarn("LINE-FRAGMENT-RUN")
-
-    def test_short_lines_with_an_intent_do_not_warn(self):
-        _job(self.plan, "S04")["lines"] = [self._line(t) for t in ("当年那件事", "你就一点不记得了？")]
         _errs, warns = self.check()
-        self.assertFalse(any("LINE-FRAGMENT-RUN" in w for w in warns), warns)
+        self.assertFalse(any("LINE-FRAGMENT" in w for w in warns), warns)
 
-    def test_lines_naming_places_warns(self):
+    def test_lines_naming_places_are_accepted(self):
+        """台词自然提到地点：是否多余的交代由 AI 审核判断。"""
         _job(self.plan, "S04")["lines"] = [self._line(t) for t in ("你去客厅等我", "办公室的灯还亮着")]
-        self.assertWarn("LINE-EXPOSITION")
+        _errs, warns = self.check()
+        self.assertFalse(any("LINE-EXPOSITION" in w for w in warns), warns)
+
+    def test_shot_length_deviation_is_descriptive(self):
+        """8s 长镜（长时间凝视）合法：不警告也不需要 budget_note 豁免。"""
+        _shot(self.plan, "SC01-SH03")["estimated_seconds"] = 8.0
+        jb = _job(self.plan, "S03")
+        jb["seconds"] = 8.0
+        jb["shot_span"] = [0.0, 8.0]
+        jb["capacity"] = {"performance": 4.0, "action": 1.0, "dialogue": 0.0,
+                          "camera_move": 0.0, "reaction": 3.0}
+        errs, warns = self.check()
+        self.assertEqual(errs, [])
+        self.assertEqual(warns, [])
+
+    def test_rhythm_tier_deviation_is_accepted(self):
+        """节奏档位偏离：档位是 AI 审核参照系，不是机器门。"""
+        self.plan["rhythm_preference"] = "slow_mood"
+        for sc in self.plan["scenes"]:
+            sc["budget_note"] = ""
+        _errs, warns = self.check()
+        self.assertEqual(warns, [])
 
     def test_missing_review_item(self):
         self.plan["review"] = [r for r in self.plan["review"] if r["item"] != "节奏呼吸"]
@@ -207,9 +233,12 @@ class MutatedPlanTests(unittest.TestCase):
         jb["shot_span"] = [0.0, 16.0]
         self.assertCode("JOB-SECONDS")
 
-    def test_capacity_must_equal_job_length(self):
+    def test_capacity_mismatch_is_reported(self):
+        """容量拆分对不上时长：遗留模型降级为 warning，G3 不再由它阻断。"""
         _job(self.plan, "S01")["capacity"]["reaction"] = 0.5
-        self.assertCode("JOB-CAPACITY")
+        errs, warns = self.check()
+        self.assertEqual(errs, [])
+        self.assertTrue(any("JOB-CAPACITY-DESCRIPTOR" in w for w in warns), warns)
 
     def test_several_shots_in_one_job_need_a_fixed_duration_workflow(self):
         jb = _job(self.plan, "S01")
@@ -297,13 +326,6 @@ class MutatedPlanTests(unittest.TestCase):
         errs, _ = self.check()
         self.assertTrue(any("HANDOFF-MISMATCH" in e for e in errs), errs)
 
-    def test_beat_density_warns_without_note(self):
-        sc = self.plan["scenes"][1]  # SC02, 22s continuous take
-        sc["beats"] = [sc["beats"][0]]
-        sc["budget_note"] = ""
-        _errs, warns = self.check()
-        self.assertTrue(any("average beat" in w for w in warns), warns)
-
     def test_score_is_blocked_when_a_gate_fails(self):
         _review(self.plan, "剪辑语义")["verdict"] = "fix"
         errs, warns = self.check()
@@ -314,13 +336,6 @@ class MutatedPlanTests(unittest.TestCase):
     def test_invalid_rhythm_preference_errors(self):
         self.plan["rhythm_preference"] = "zoom"
         self.assertCode("RHYTHM")
-
-    def test_rhythm_tier_mismatch_warns(self):
-        self.plan["rhythm_preference"] = "slow_mood"
-        for sc in self.plan["scenes"]:
-            sc["budget_note"] = ""
-        _errs, warns = self.check()
-        self.assertTrue(any("RHYTHM-PREFERENCE" in w for w in warns), warns)
 
     def test_foreshadow_unknown_id_errors(self):
         self.plan["foreshadows"] = [{"id": "F01", "planted": "SC01", "payoff": "NOPE"}]
@@ -354,15 +369,6 @@ class MutatedPlanTests(unittest.TestCase):
     def test_final_status_needs_the_rule_library(self):
         self.plan["knowledge_status"] = "unavailable"
         self.assertCode("KNOWLEDGE")
-
-    def test_budget_deviation_warns_until_justified(self):
-        _shot(self.plan, "SC01-SH03")["estimated_seconds"] = 8.0
-        _errs, warns = self.check()
-        self.assertEqual(_errs, [])
-        self.assertTrue(any("SC01-SH03" in w for w in warns), warns)
-        _shot(self.plan, "SC01-SH03")["budget_note"] = "the nod carries the whole decision"
-        _errs, warns = self.check()
-        self.assertEqual(warns, [])
 
     def test_project_must_match_the_plan(self):
         project = json.loads(PROJECT.read_text(encoding="utf-8"))
