@@ -53,7 +53,7 @@
 
 - `features` 缺省与 Runner 一致：`dance` 模式下 `music_sync`、`dance_choreography` 为真；配置里写了布尔值则覆盖。
 - `extra_project_keys`：其余需要原样并入顶层的键（如动作迁移的 `reference_authority`、`identity_mapping`）；与模板已生成的键冲突即失败。
-- `engine`：`comfyui`（缺省，不写进 `project.json`）或 `tela`。它决定模板按哪套规则校验、缺省策略给哪套值（端口 8188 / 8765）；引擎与工作流类型不符即构建失败（Tela 引擎只接单节点 `TelaVideo` / `TelaImage` 模板，ComfyUI 引擎不接它们）。
+- `engine`：`comfyui`（缺省，不写进 `project.json`）或 `tela`。它决定模板按哪套规则校验、缺省策略给哪套值（端口 8188 / 8791）；引擎与工作流类型不符即构建失败（Tela 引擎只接单节点 `TelaVideo` / `TelaImage` 模板，ComfyUI 引擎不接它们）。
 - `capabilities` 的取值只能来自工作流事实。模板会检查 `output` 里的画幅、清晰度、帧率是否落在 `capabilities` 声明的范围里。
 
 ## workflows[]
@@ -141,7 +141,7 @@
 ComfyUI 引擎下缺省给出 `base_url`、`auto_discovery`、`interactive_fallback`、`extra_candidates`、`comfy_input_dir`、`comfy_output_dir`，
 配置里的键覆盖同名缺省。`comfy_input_dir` 留空 = 用**工程目录下的 `input`**（启动器把它作为 `--input-directory` 传给实例，Runner 也往同一目录拷素材）；显式写了就必须是运行实例真实读取的 input 目录——Runner 启动前探针校验它存在且可写，注入音频/参考视频后还会用 `GET /view?filename=…&type=input` 探测实例是否看得见该文件（该端点按实例自己的 input 目录解析路径，找不到就是 404），看不见就直接报错。`/object_info` 的 options 只是建 schema 时的快照（有缓存），只作参考不作为判据。禁止照抄其他任务的值（2026-12-06 实测教训）。
 
-Tela 引擎下缺省给出 `base_url`（`http://127.0.0.1:8765`）、`interactive_fallback: false`、`tela_transport`（`server`）、
+Tela 引擎下缺省给出 `base_url`（`http://127.0.0.1:8791`）、`interactive_fallback: false`、`tela_transport`（`server`）、
 `tela_bin`、`tela_models`、`tela_workdir`（三个路径键缺省空串，留空则读环境变量 `TELA_BIN` / `TELA_MODELS` 与 `PATH`）。
 `tela_bin`、`tela_models` 按 `python tools/tela_env.py check` 的输出填——**这两个值是本机路径，只存在于任务目录，不进 skill 仓库**。
 另有两个只给启动器读的键：`tela_autostart`（`false` 表示只连接、不代为拉起 `tela serve`）与 `tela_serve_args`（追加给 `tela serve` 的参数）。

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "g6-waiver.schema.json",
+  "title": "User-authorized G6 independent-review waiver",
+  "description": "A deliberate user opt-out, never a pass. The checker records it as G6-WAIVED-BY-USER and the deliverable must say it was not independently reviewed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "authorized_by", "authorized_at", "reason", "accepted_risk"],
+  "properties": {
+    "schema": {"const": "g6-waiver/v1"},
+    "authorized_by": {"const": "user"},
+    "authorized_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "reason": {"type": "string", "minLength": 4},
+    "accepted_risk": {"const": true},
+    "scope": {"type": "string", "default": "G6_INDEPENDENT_REVIEW_SKIPPED"}
+  }
+}

@@ -3,7 +3,7 @@
   "schema": "build-config/v1",
   "mode": "motion_transfer",
   "engine": "tela",
-  "server": "http://127.0.0.1:8765",
+  "tela_server": "http://127.0.0.1:8791",
   "source_video": "reference_motion.mp4",
   "extra_project_keys": {
     "reference_authority": {

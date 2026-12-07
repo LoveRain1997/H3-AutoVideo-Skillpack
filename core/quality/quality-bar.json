@@ -1,0 +1,38 @@
+{
+  "schema": "quality-bar/v1",
+  "note": "路线交付线集中在这里，不硬编码进任何脚本。改线必须同时升 rubric_version，旧分不可比。",
+  "routes": {
+    "dance": {
+      "scale": 100,
+      "delivery_threshold": 80,
+      "rubric_version": "dance-review/v2.1",
+      "rubric_path": "skills/dance-director/reviews/",
+      "blocker_policy": "评审 findings 中任何 critical 都阻断交付",
+      "review_schema": "review-report/v2"
+    },
+    "drama": {
+      "scale": 100,
+      "delivery_threshold": 80,
+      "rubric_version": "drama-review/v1",
+      "rubric_path": "skills/drama-director/reviews/",
+      "blocker_policy": "评审 findings 中任何 critical 都阻断交付",
+      "status": "rubric_migration_pending"
+    },
+    "action_transfer": {
+      "scale": 100,
+      "delivery_threshold": 80,
+      "rubric_version": "action-transfer-review/v1",
+      "rubric_path": "skills/video-reverse/reviews/",
+      "blocker_policy": "评审 findings 中任何 critical 都阻断交付",
+      "status": "rubric_migration_pending"
+    },
+    "galgame": {
+      "scale": 100,
+      "delivery_threshold": 80,
+      "rubric_version": "galgame-review/v1",
+      "rubric_path": "skills/galgame-director/reviews/",
+      "blocker_policy": "评审 findings 中任何 critical 都阻断交付",
+      "status": "rubric_migration_pending"
+    }
+  }
+}

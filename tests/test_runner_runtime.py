@@ -436,5 +436,24 @@ class RetryGateSemanticsTests(unittest.TestCase):
         self.assertIn("INTERACTIVE_RUN = not noninteractive", src)
 
 
+class ReferenceSlotBinding(unittest.TestCase):
+    """参考图只能按显式 mapping 灌槽，绝不按 LoadImage 遍历序猜。"""
+
+    def setUp(self):
+        self.graph = {"10": {"class_type": "LoadImage", "inputs": {"image": "old.png"}},
+                      "11": {"class_type": "LoadImage", "inputs": {"image": "old2.png"}}}
+
+    def test_missing_image_input_is_a_hard_failure(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            run_all.render(self.graph, {}, refs=["a.png", "b.png"])
+        self.assertIn("拒绝按 LoadImage 遍历序灌槽", str(ctx.exception))
+
+    def test_explicit_image_input_wins(self):
+        g = run_all.render(self.graph, {"image_input": {"node": "11", "field": "image"}},
+                           refs=["a.png"])
+        self.assertEqual(g["11"]["inputs"]["image"], "a.png")
+        self.assertEqual(g["10"]["inputs"]["image"], "old.png")
+
+
 if __name__ == "__main__":
     unittest.main()

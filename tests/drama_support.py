@@ -116,6 +116,7 @@ def sample_plan(**overrides) -> dict:
             ],
             "jobs": [
                 {"job_id": "S01", "shot_id": "SC01-SH01", "duration_seconds": 12.4,
+                 "scene_time_range": [0.0, 12.4], "beat_refs": ["SC01-BEAT-01"],
                  "h3_mode": "Ref2VA",
                  "timeline": {
                      "actor_events": [
@@ -152,6 +153,7 @@ def sample_plan(**overrides) -> dict:
                  "reference_ids": [],
                  "acceptance": ["对白完整", "机位保持固定", "文件未被替换"]},
                 {"job_id": "S02", "shot_id": "SC01-SH02", "duration_seconds": 6.0,
+                 "scene_time_range": [12.4, 18.4],
                  "h3_mode": "Ref2VA",
                  "timeline": {
                      "actor_events": [], "performance_events": [

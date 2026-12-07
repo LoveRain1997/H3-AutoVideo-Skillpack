@@ -120,7 +120,12 @@ def test_dance_core_assets_untouched_vs_head():
                         b"drama-director/SKILL.md (locked/moving with triggers) and "
                         b"must NOT load this skill.")
             assert marker in local and sentence in local
-            stripped = local.replace(marker, b"", 1).replace(sentence, b"", 1)
+            # Older main lacks the marker; if main already carries it, compare as-is.
+            stripped = local
+            if marker not in head:
+                stripped = stripped.replace(marker, b"", 1)
+            if sentence not in head:
+                stripped = stripped.replace(sentence, b"", 1)
             assert stripped == head, \
                 "h3-camera-director may only gain the domain_scope marker and boundary sentence"
         else:

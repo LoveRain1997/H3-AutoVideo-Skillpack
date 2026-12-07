@@ -161,13 +161,15 @@ class MockTela:
          bytes=<mp4 字节>     content 端点流出的内容
     """
 
-    def __init__(self, mp4: bytes = b"x" * 4096, png: bytes = b"", models=None):
+    def __init__(self, mp4: bytes = b"x" * 4096, png: bytes = b"", models=None,
+                 version: str = "0.4.26"):
         self.scenario = {}
         self.requests = []          # [(方法, 路径, 请求体)]
         self.posts = []             # POST /v1/videos 的 JSON，按到达顺序
         self.image_posts = []       # (路径, JSON)
         self.jobs = {}
         self.models = list(models or [CHECKPOINT])
+        self.version = version
         self.mp4, self.png = mp4, png
         self._seq, self._lock = 0, threading.Lock()
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
@@ -217,7 +219,7 @@ class MockTela:
             path = urllib.parse.urlparse(req.path).path
             m.requests.append((req.command, path, body))
             if req.command == "GET" and path == "/health":
-                return m._json(req, {"status": "ok", "ok": True, "ready": True, "version": "0.4.26",
+                return m._json(req, {"status": "ok", "ok": True, "ready": True, "version": m.version,
                                      "gpu": "Mock", "vram_free_mb": 1, "vram_total_mb": 1,
                                      "jobs_queued": 0, "jobs_in_progress": 0})
             if req.command == "GET" and path == "/v1/models":

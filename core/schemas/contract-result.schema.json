@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/contract-result.schema.json",
+  "title": "Contract result (contract-result/v1)",
+  "description": "Output of any deterministic contract gate. It answers only whether the artifact is structurally legal: schema, ids, references, files, time, hashes, slots, dependencies, model/workflow capability. It never carries an artistic verdict, a score or a quality field. NOT_RUN is a distinct state and is never read as PASS.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "route", "artifact", "state", "checks", "generated_at"],
+  "properties": {
+    "schema_version": {"const": "contract-result/v1"},
+    "route": {"enum": ["dance", "drama", "action_transfer", "galgame"]},
+    "artifact": {"type": "string", "minLength": 1},
+    "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "state": {
+      "enum": ["CONTRACT_PASS", "CONTRACT_BLOCKED", "CONTRACT_NOT_RUN"],
+      "description": "PASS = every deterministic check ran and found nothing. BLOCKED = a deterministic defect. NOT_RUN = a check could not run (missing dependency, unreadable input) and therefore cannot be treated as passed."
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check_id", "status"],
+        "properties": {
+          "check_id": {"type": "string", "minLength": 1,
+            "description": "What was checked: json_schema, ids, source_references, storyboard_references, time_ranges, permission_and_continuity, assets, slot_bindings, capability."},
+          "status": {"enum": ["PASS", "FAIL", "NOT_RUN"]},
+          "detail": {"type": "string"}
+        }
+      }
+    },
+    "errors": {"type": "integer", "minimum": 0},
+    "notes": {
+      "type": "array",
+      "description": "Facts the machine noticed that are not defects. Notes never block and never score.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "where", "message"],
+        "properties": {
+          "level": {"const": "INFO"},
+          "code": {"type": "string", "minLength": 1},
+          "where": {"type": "string"},
+          "message": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "description": "Neutral numbers for this run only. Never persisted into a score, never a gate.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fact_id", "value"],
+        "properties": {
+          "fact_id": {"type": "string", "minLength": 1},
+          "value": {"type": "number"},
+          "unit": {"type": "string"},
+          "where": {"type": "string"}
+        }
+      }
+    },
+    "generated_by": {"type": "string"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "statement": {"type": "string", "description": "Fixed declaration: contract and configuration only, no artistic-quality judgement."}
+  }
+}

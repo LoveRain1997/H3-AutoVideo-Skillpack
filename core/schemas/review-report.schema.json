@@ -1,34 +1,50 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/review-report.schema.json",
-  "title": "Review report (review-report/v1)",
-  "description": "Unified independent review contract. reviewer_type=self_review never satisfies an independent-review gate; NOT_RUN is never interpreted as PASS. Every finding carries severity, dimension, evidence location, audience/user impact and an actionable repair. The reviewer must report the artifact hash it reviewed; the review goes stale when the plan changes.",
+  "title": "Review report (review-report/v2)",
+  "description": "Unified independent review contract, version 2. A review never judges by counts, labels or format completeness: every finding points at resolvable artifact ids, states why it matters to the work and how to fix it. reviewer_type=self_review never satisfies an independent-review gate; status NOT_RUN or UNSCORED is never read as PASS. status is derived from findings (any critical -> REVISE, or BLOCKED when the artifact cannot be reviewed at all); WAIVED exists only with a user-authorized waiver record. The reviewer records which session reviewed which hashes so independence and staleness are auditable.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "review_id", "artifact_ref", "review_type", "reviewer_type", "status", "findings", "reviewed_version", "created_at"],
   "properties": {
-    "schema_version": {"const": "review-report/v1"},
+    "schema_version": {"const": "review-report/v2"},
     "review_id": {"type": "string", "pattern": "^REV-\\d{3,}$"},
     "artifact_ref": {"type": "string", "minLength": 1},
-    "artifact_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "artifact_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 of the exact artifact reviewed; a different hash means the review is stale."},
     "review_type": {"enum": ["plan", "prompt", "rendered_output", "playtest", "edit_master", "artifact"]},
     "reviewer_type": {"enum": ["independent_agent", "self_review", "human", "automated"]},
-    "status": {"enum": ["APPROVE", "REVISE", "BLOCKED", "NOT_RUN"]},
+    "status": {
+      "enum": ["APPROVE", "REVISE", "BLOCKED", "NOT_RUN", "UNSCORED", "WAIVED"],
+      "description": "Derived, not chosen: blocking findings -> REVISE (critical) or BLOCKED (artifact unreadable); no review performed -> NOT_RUN; review performed without scoring -> UNSCORED; user-authorized skip -> WAIVED. Only APPROVE satisfies a review gate."
+    },
     "findings": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["finding_id", "severity", "dimension", "impact", "recommendation"],
+        "required": ["finding_id", "severity", "dimension", "refs", "recommendation"],
         "properties": {
           "finding_id": {"type": "string", "pattern": "^F-\\d{3,}$"},
-          "severity": {"enum": ["critical", "major", "minor", "observation"]},
-          "dimension": {"type": "string", "minLength": 1, "description": "e.g. audience_information, spatial_plausibility, reference_authority, h3_executability."},
-          "evidence_location": {"type": "string", "description": "Concrete pointer: scene/shot@timecode, node id, file line."},
+          "severity": {
+            "enum": ["critical", "major", "minor", "observation"],
+            "description": "Aliases used by route checkers: BLOCKER=critical, MAJOR=major, MINOR=minor, OPPORTUNITY=observation."
+          },
+          "dimension": {"type": "string", "minLength": 1, "description": "Route rubric dimension, e.g. continuity, source_fidelity, branching_value, camera_design."},
+          "refs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "minLength": 1},
+            "description": "Resolvable artifact ids (SEG03, SHOT-08, M12, NODE-12, EVENT-M07). Prose file:line pointers are allowed in evidence_location, never as the only pointer."
+          },
+          "certainty": {"enum": ["high", "medium", "low"], "description": "How sure the reviewer is that this is a defect rather than a taste difference."},
+          "evidence_location": {"type": "string", "description": "Optional human pointer: timecode, node id, file line."},
           "evidence_ref": {"type": "string"},
-          "impact": {"type": "string", "minLength": 1, "description": "Concrete audience/user impact - never vague wording like 'more cinematic'."},
-          "repair_scope": {"type": "string", "description": "What must change and where; the return_to_phase for the director."},
-          "recommendation": {"type": "string", "minLength": 1}
+          "evidence": {"type": "string", "description": "What was actually observed."},
+          "reasoning": {"type": "string", "description": "Why it affects the work; not a restatement of the finding."},
+          "impact": {"type": "string", "description": "Concrete audience/user impact - never vague wording like 'more cinematic'."},
+          "repair_scope": {"type": "string", "description": "What must change and where; the return_to_phase for the creator."},
+          "recommendation": {"type": "string", "minLength": 1},
+          "rubric_version": {"type": "string"}
         }
       }
     },
@@ -36,7 +52,62 @@
     "uncertainties": {"type": "array", "items": {"type": "string"}},
     "accepted_tradeoffs": {"type": "array", "items": {"type": "string"}},
     "independence_basis": {"type": "string", "description": "How independence was achieved, e.g. critique_context_reloaded_from_original_sources. Required when reviewer_type=independent_agent."},
+    "review_session": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Audit trail for independence and staleness.",
+      "required": ["creator_session", "reviewer_session"],
+      "properties": {
+        "creator_session": {"type": "string", "minLength": 1},
+        "reviewer_session": {"type": "string", "minLength": 1},
+        "saw_self_review": {"type": "boolean", "description": "True means the reviewer was shown the creator's own verdict before judging - downgrades independence."},
+        "reviewed_hashes": {
+          "type": "object",
+          "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "description": "artifact name -> sha256, so a changed artifact invalidates the review."
+        },
+        "independence_level": {"enum": ["separate_context", "separate_session_same_context", "limited", "self_review"]}
+      }
+    },
+    "scored": {"type": "boolean", "description": "False means no score was produced; the artifact can only be UNSCORED/REVIEW_REQUIRED."},
+    "score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "scale", "rubric_version"],
+      "properties": {
+        "value": {"type": "number", "minimum": 0},
+        "scale": {"type": "number", "exclusiveMinimum": 0},
+        "rubric_version": {"type": "string", "minLength": 1},
+        "threshold": {"type": "number", "description": "Route delivery line; from core/quality/quality-bar.json."}
+      }
+    },
+    "waiver": {
+      "type": "object",
+      "description": "Only a user may waive; WAIVED is never APPROVE.",
+      "additionalProperties": false,
+      "required": ["authorized_by", "accepted_risk", "reason", "authorized_at"],
+      "properties": {
+        "authorized_by": {"const": "user"},
+        "accepted_risk": {"const": true},
+        "reason": {"type": "string", "minLength": 1},
+        "authorized_at": {"type": "string", "format": "date"}
+      }
+    },
     "reviewed_version": {"type": ["integer", "string"], "minLength": 1},
     "created_at": {"type": "string", "format": "date-time"}
-  }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"reviewer_type": {"const": "independent_agent"}}},
+      "then": {"required": ["independence_basis", "review_session"]}
+    },
+    {
+      "if": {"properties": {"status": {"const": "WAIVED"}}},
+      "then": {"required": ["waiver"]}
+    },
+    {
+      "if": {"properties": {"status": {"const": "APPROVE"}}},
+      "then": {"properties": {"reviewer_type": {"enum": ["independent_agent", "human"]}}}
+    }
+  ]
 }

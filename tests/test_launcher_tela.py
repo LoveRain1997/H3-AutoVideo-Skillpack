@@ -59,6 +59,71 @@ with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as f:
 sys.exit(int(os.environ.get("STUB_RC", "0")))
 '''
 
+# 桩探针：启动器在起服前会调它解析 checkpoint 并做预检。这里永远给一个合格的
+# Ref2VA 候选，让测试专注启动链本身，而不是本机装没装 Tela / 有没有权重。
+FAKE_PROBE = '''import json, sys
+args = sys.argv[1:]
+cmd = args[0] if args else "check"
+if cmd == "resolve-ref2va":
+    print(json.dumps({"ok": True,
+                      "checkpoint": "fake-ref2va-nvfp4.safetensors",
+                      "quant": "dit=nvfp4a8,vae-video-dec=int8",
+                      "format": "NVFP4",
+                      "capabilities": {"image": True, "video": True, "audio": True},
+                      "models_dir": "", "source": "fake",
+                      "rejected_checkpoints": []}))
+    sys.exit(0)
+print(json.dumps({"ok": True, "state": "READY", "issues": []}))
+sys.exit(0)
+'''
+
+# 桩探针：磁盘上没有任何可自动选用的 Ref2VA 权重（fail closed 场景）
+PROBE_NO_CANDIDATE = '''import json, sys
+args = sys.argv[1:]
+cmd = args[0] if args else "check"
+if cmd == "resolve-ref2va":
+    print(json.dumps({"ok": False,
+                      "error": "no compatible Ref2VA checkpoint",
+                      "installed_checkpoints": ["w6a8.safetensors"],
+                      "rejected_checkpoints": [
+                          {"name": "w6a8.safetensors",
+                           "reason": "doctor 标为 BF16，登记为 W6A8；未通过运行时兼容验证"}]}))
+    sys.exit(1)
+print(json.dumps({"ok": True, "state": "READY", "issues": []}))
+sys.exit(0)
+'''
+
+# 桩探针：模拟中文 Windows 的 cp936 控制台把 UTF-8 中文解坏、连 JSON 的闭合引号一起吞掉。
+# 语义仍是「预检通过」，启动器应走兜底放行，而不是报「预检无法运行」。
+PROBE_MANGLED = '''import json, sys
+args = sys.argv[1:]
+cmd = args[0] if args else "check"
+if cmd == "resolve-ref2va":
+    print(json.dumps({"ok": True, "checkpoint": "fake-ref2va-nvfp4.safetensors",
+                      "quant": "dit=nvfp4a8,vae-video-dec=int8", "format": "NVFP4",
+                      "capabilities": {"image": True, "video": True, "audio": True},
+                      "models_dir": "", "source": "fake", "rejected_checkpoints": []}))
+    sys.exit(0)
+sys.stdout.write('{"ok": true, "state": "READY", "state_guidance": "\u73af\u5883\u5c31\u7eea?, '
+                 '"missing": [], "issues": [], "notes": []}\\n')
+sys.exit(0)
+'''
+
+# 桩探针：同样被解坏，但 issues 非空——兜底不许把真失败放行。
+PROBE_MANGLED_WITH_ISSUES = '''import json, sys
+args = sys.argv[1:]
+cmd = args[0] if args else "check"
+if cmd == "resolve-ref2va":
+    print(json.dumps({"ok": True, "checkpoint": "fake-ref2va-nvfp4.safetensors",
+                      "quant": "dit=nvfp4a8,vae-video-dec=int8", "format": "NVFP4",
+                      "capabilities": {"image": True, "video": True, "audio": True},
+                      "models_dir": "", "source": "fake", "rejected_checkpoints": []}))
+    sys.exit(0)
+sys.stdout.write('{"ok": true, "state": "READY", "state_guidance": "???, '
+                 '"missing": [], "issues": ["LoRA ??"], "notes": []}\\n')
+sys.exit(0)
+'''
+
 
 def free_port() -> int:
     s = socket.socket()
@@ -91,6 +156,7 @@ class LauncherTelaTests(unittest.TestCase):
         tools.mkdir()
         (tools / "fake_tela.py").write_text(FAKE_TELA, encoding="utf-8")
         (tools / "tela.bat").write_text('@echo off\r\npython "%~dp0fake_tela.py" %*\r\n', encoding="ascii", newline="")
+        (tools / "tela_env.py").write_text(FAKE_PROBE, encoding="utf-8")
         (self.dir / "run_all.py").write_text(STUB_RUNNER, encoding="utf-8")
         shutil.copyfile(PS1, self.dir / "start_gen.ps1")
         self.tela = str(tools / "tela.bat")
@@ -103,10 +169,11 @@ class LauncherTelaTests(unittest.TestCase):
         # ensure_ascii=False：JSON 里保留真实的中文，模拟真实工程文件（UTF-8 无 BOM）
         (self.dir / name).write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    def project(self, engine="tela", server=None):
+    def project(self, engine="tela", server=None, **extra):
         doc = {"engine": engine} if engine else {}
         if server:
             doc["server"] = server
+        doc.update(extra)
         self.write("project.json", doc)
 
     def policy(self, **extra):
@@ -193,9 +260,13 @@ class LauncherTelaTests(unittest.TestCase):
         self.assertEqual(len(serves), 1)
         self.assertEqual(serves[0][0], "serve")
         self.assertEqual(self.listen_of(serves[0]), f"127.0.0.1:{self.port}")   # project.json.server 胜过 policy
-        self.assertEqual(serves[0][-4:], ["--device", "0", "--models", str(models)])
+        argv_text = " ".join(serves[0])
+        for piece in ("--device 0", "--models", str(models), "--checkpoint", "--quant"):
+            self.assertIn(piece, argv_text, "serve 必须显式带 checkpoint/quant，不能回退到发行包 preset")
         runs = self.runner_calls()
-        self.assertEqual(runs[0]["argv"], ["--base-url", addr(self.port), "--engine", "tela"])
+        self.assertEqual(runs[0]["argv"],
+                         ["--base-url", addr(self.port), "--no-rest",
+                          "--megapixels", "0.8", "--engine", "tela"])
         self.assertEqual(Path(runs[0]["cwd"]), self.dir.resolve())
         for text in ("tela serve 进程 pid=", "服务就绪", "Runner 退出码=0"):
             self.assertIn(text, out)
@@ -207,7 +278,9 @@ class LauncherTelaTests(unittest.TestCase):
         rc, out = self.launch(env_extra={"TELA_BASE_URL": addr(self.port)})
         self.assertEqual(rc, 0, out[-600:])
         self.assertEqual(self.listen_of(self.serve_calls()[0]), f"127.0.0.1:{self.port}")
-        self.assertEqual(self.runner_calls()[0]["argv"], ["--base-url", addr(self.port), "--engine", "tela"])
+        self.assertEqual(self.runner_calls()[0]["argv"],
+                         ["--base-url", addr(self.port), "--no-rest",
+                          "--megapixels", "0.8", "--engine", "tela"])
 
     def test_config_variant_supplies_engine_and_address(self):
         self.project(engine="comfyui", server=addr(free_port()))
@@ -231,23 +304,202 @@ class LauncherTelaTests(unittest.TestCase):
 
     def test_engine_argument_beats_missing_engine_key(self):
         self.project(engine=None, server=addr(self.port))
-        self.policy()
+        # 工程没声明 engine：不是原生 Tela 工程，不许继承 project.server——用 Tela 专用地址。
+        self.policy(tela_base_url=addr(self.port))
         rc, out = self.launch("--engine=tela")
         self.assertEqual(rc, 0, out[-600:])
         self.assertEqual(len(self.serve_calls()), 1)
         self.assertEqual(self.runner_calls()[0]["argv"][:2], ["--base-url", addr(self.port)])
 
+    def test_engine_policy_preference_decides_the_silent_default(self):
+        """没有 engine 键时，engine_policy.preference 决定默认引擎（新工程 Tela-first）。"""
+        self.write("project.json", {"engine_policy": {
+            "preference": "tela", "fallback": "comfyui", "allow_automatic_fallback": True}})
+        self.policy(tela_base_url=addr(self.port))
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 0, out[-600:])
+        self.assertIn("引擎：tela（来源：engine_policy）", out)
+        self.assertEqual(self.runner_calls()[0]["argv"][-2:], ["--engine", "tela"])
+
+    def test_missing_tela_binary_falls_back_to_comfyui_when_policy_allows(self):
+        """Tela 二进制缺失 + allow_automatic_fallback=true：回退 ComfyUI，并说明可关闭。"""
+        self.write("project.json", {"engine_policy": {
+            "preference": "tela", "fallback": "comfyui", "allow_automatic_fallback": True}})
+        self.write("execution-policy.json", {})          # 没有 tela_bin，PATH 里也没有 tela
+        rc, out = self.launch("--silent", env_extra={"COMFYUI_DIR": self.fake_comfy()})
+        self.assertIn("按 engine_policy.allow_automatic_fallback 回退到 ComfyUI", out)
+        self.assertIn("引擎：comfyui（来源：自动回退）", out)
+
+    def test_missing_tela_binary_stops_when_fallback_is_forbidden(self):
+        """allow_automatic_fallback=false：宁可停，也不许悄悄改用 ComfyUI 出片。"""
+        self.write("project.json", {"engine_policy": {
+            "preference": "tela", "fallback": "comfyui", "allow_automatic_fallback": False}})
+        self.write("execution-policy.json", {})
+        rc, out = self.launch("--silent", env_extra={"COMFYUI_DIR": self.fake_comfy()})
+        self.assertNotEqual(rc, 0, out[-600:])
+        self.assertIn("未找到 tela 可执行文件", out)
+        self.assertEqual(self.runner_calls(), [])
+
+    def test_text_quant_is_appended_to_serve_args(self):
+        """tela_text_quant=int8 → serve 多一个 --quant text=int8（Tela 只认 int8/int4）。"""
+        self.project(engine="tela", server=addr(self.port))
+        self.policy(tela_text_quant="int8")
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 0, out[-600:])
+        serve = self.serve_calls()[0]
+        self.assertIn("text=int8", serve)
+        self.assertIn("文本量化", out)
+
+    def test_invalid_text_quant_is_ignored_with_a_warning(self):
+        self.project(engine="tela", server=addr(self.port))
+        self.policy(tela_text_quant="nvfp4")
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 0, out[-600:])
+        self.assertNotIn("text=nvfp4", self.serve_calls()[0])
+        self.assertIn("只能是 int8 / int4", out)
+
+    # ---- P0/P1/P2 硬约束 ----
+    def test_comfyui_project_switched_to_tela_pins_checkpoint_and_quant(self):
+        """ComfyUI 工程切 Tela：从探针解析并显式带 checkpoint + quant，绝不落 preset。"""
+        self.project(engine="comfyui", server=addr(free_port()))
+        self.policy(tela_base_url=addr(self.port))
+        rc, out = self.launch(stdin_text="2\n")
+        self.assertEqual(rc, 0, out[-600:])
+        serve = self.serve_calls()[0]
+        self.assertIn("--checkpoint", serve)
+        self.assertIn("fake-ref2va-nvfp4.safetensors", serve)
+        self.assertIn("--quant", serve)
+        # tela serve 的 --quant 是 repeatable，一次一个 <part>=<type>；逗号串会被它拒绝
+        self.assertIn("dit=nvfp4a8", serve)
+        self.assertIn("vae-video-dec=int8", serve)
+        self.assertIn("来源：resolved", out)
+
+    def test_comfyui_8188_is_never_inherited_by_tela(self):
+        """ComfyUI 的 base_url(8188) 不能被切换后的 Tela 继承。"""
+        self.project(engine="comfyui", server="http://127.0.0.1:8188")
+        self.policy(base_url="http://127.0.0.1:8188", tela_base_url=addr(self.port))
+        rc, out = self.launch(stdin_text="2\n")
+        self.assertEqual(rc, 0, out[-600:])
+        self.assertEqual(self.listen_of(self.serve_calls()[0]), f"127.0.0.1:{self.port}")
+        self.assertNotIn("8188", " ".join(self.runner_calls()[0]["argv"]))
+
+    def test_checkpoint_conflict_aborts_before_starting_serve(self):
+        """tela_serve_args 的 --checkpoint 与工程记录不一致：必须停，不许 A/B 分叉。"""
+        self.project(server=addr(self.port),
+                     tela_checkpoint="proj-ref2va.safetensors",
+                     tela_quant="dit=nvfp4a8,vae-video-dec=int8")
+        self.policy(tela_serve_args='--checkpoint "other-ref2va.safetensors"')
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 1, out[-600:])
+        self.assertIn("冲突", out)
+        self.assertEqual(self.serve_calls(), [])
+
+    def test_no_compatible_checkpoint_never_starts_serve(self):
+        """没有合格 Ref2VA 权重：fail closed，不省略 --checkpoint 回退 preset。"""
+        (self.dir / "tools" / "tela_env.py").write_text(PROBE_NO_CANDIDATE, encoding="utf-8")
+        self.project(engine="comfyui", server=addr(free_port()))
+        self.policy(tela_base_url=addr(self.port))
+        rc, out = self.launch(stdin_text="2\n")
+        self.assertEqual(rc, 1, out[-600:])
+        self.assertIn("没有可自动选用的 Ref2VA 权重", out)
+        self.assertEqual(self.serve_calls(), [])
+
+    def test_mangled_precheck_json_still_passes_via_fallback(self):
+        """中文被控制台编码解坏、JSON 闭合引号被吞：按 ok=true/READY 兜底放行，不再「预检无法运行」。"""
+        (self.dir / "tools" / "tela_env.py").write_text(PROBE_MANGLED, encoding="utf-8")
+        self.project(server=addr(self.port),
+                     tela_checkpoint="ref2va.safetensors",
+                     tela_quant="dit=nvfp4a8,vae-video-dec=int8")
+        self.policy()
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 0, out[-800:])
+        self.assertIn("预检通过", out)
+        self.assertNotIn("预检无法运行", out)
+        self.assertEqual(len(self.serve_calls()), 1)
+
+    def test_mangled_precheck_with_issues_is_not_waved_through(self):
+        """兜底只在语义明确时放行：issues 非空必须停下，不能把真失败当通过。"""
+        (self.dir / "tools" / "tela_env.py").write_text(PROBE_MANGLED_WITH_ISSUES, encoding="utf-8")
+        self.project(server=addr(self.port),
+                     tela_checkpoint="ref2va.safetensors",
+                     tela_quant="dit=nvfp4a8,vae-video-dec=int8")
+        self.policy()
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 1, out[-800:])
+        self.assertIn("预检无法运行", out)
+        self.assertEqual(self.serve_calls(), [])
+
+    def test_existing_ready_serve_is_reused_instead_of_starting_a_second(self):
+        """端口上已有可用的 tela serve：直接复用，绝不起第二个（双实例会把显存吃爆）。"""
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = b'{"status":"ok","ok":true,"ready":true}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        srv = HTTPServer(("127.0.0.1", self.port), H)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        self.project(server=addr(self.port),
+                     tela_checkpoint="ref2va.safetensors",
+                     tela_quant="dit=nvfp4a8,vae-video-dec=int8")
+        self.policy()
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 0, out[-800:])
+        self.assertIn("直接复用", out)
+        self.assertEqual(self.serve_calls(), [])          # 没有再拉第二个 serve
+        self.assertEqual(self.runner_calls()[0]["argv"][:2], ["--base-url", addr(self.port)])
+
+    def test_busy_port_auto_picks_free_one_and_writes_it_back(self):
+        """端口被占用：自动换到相邻空闲端口、写回来源配置，然后正常起服。"""
+        s = socket.socket()
+        s.bind(("127.0.0.1", self.port))
+        s.listen(1)
+        self.addCleanup(s.close)
+        self.project(server=addr(self.port),
+                     tela_checkpoint="ref2va.safetensors",
+                     tela_quant="dit=nvfp4a8,vae-video-dec=int8")
+        self.policy()
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 0, out[-800:])
+        self.assertIn(f"Tela 端口 {self.port} 已被占用", out)
+        self.assertIn("已自动改用", out)
+        calls = self.serve_calls()
+        self.assertEqual(len(calls), 1)
+        new_port = int(self.listen_of(calls[0]).rsplit(":", 1)[1])
+        self.assertNotEqual(new_port, self.port)
+        # Runner 与 serve 必须指向同一地址
+        self.assertEqual(self.runner_calls()[0]["argv"][:2],
+                         ["--base-url", f"http://127.0.0.1:{new_port}"])
+        # 来源是 project.json 的 server：写回的也必须是它，否则下次启动还撞
+        proj = json.loads((self.dir / "project.json").read_text(encoding="utf-8"))
+        self.assertEqual(proj["server"], f"http://127.0.0.1:{new_port}")
+
     # ---- 引擎选择（启动器问一次，默认 ComfyUI）----
     def test_prompt_answer_switches_a_comfyui_project_to_tela(self):
         self.project(engine="comfyui", server=addr(self.port))
-        self.policy()
+        # ComfyUI 工程的 server/base_url 属于 ComfyUI；切到 Tela 必须用 tela_base_url。
+        self.policy(tela_base_url=addr(self.port))
         rc, out = self.launch(stdin_text="2\n")
         self.assertEqual(rc, 0, out[-600:])
         self.assertIn("引擎：[1] ComfyUI   [2] Tela", out)
         self.assertIn("默认：1（ComfyUI）——由 project.json 声明", out)
         self.assertIn("引擎：tela（来源：交互选择）", out)
         self.assertEqual(len(self.serve_calls()), 1)
-        self.assertEqual(self.runner_calls()[0]["argv"], ["--base-url", addr(self.port), "--engine", "tela"])
+        self.assertEqual(self.runner_calls()[0]["argv"],
+                         ["--base-url", addr(self.port), "--no-rest",
+                          "--megapixels", "0.8", "--engine", "tela"])
 
     def test_prompt_answer_switches_a_tela_project_to_comfyui(self):
         self.project(engine="tela")
@@ -266,29 +518,44 @@ class LauncherTelaTests(unittest.TestCase):
         rc, out = self.launch(stdin_text="\n")
         self.assertEqual(rc, 0, out[-600:])
         self.assertIn("引擎：tela（来源：交互选择）", out)
-        self.assertEqual(self.runner_calls()[0]["argv"], ["--base-url", addr(self.port), "--engine", "tela"])
+        self.assertEqual(self.runner_calls()[0]["argv"],
+                         ["--base-url", addr(self.port), "--no-rest",
+                          "--megapixels", "0.8", "--engine", "tela"])
 
-    def test_menu_displayed_and_all_defaults_pass_no_extra_flags(self):
+    def test_menu_defaults_pass_only_the_default_clarity(self):
         self.project(engine="tela", server=addr(self.port))
         self.policy()
         rc, out = self.launch(stdin_text="\n")
         self.assertEqual(rc, 0, out[-600:])
         self.assertIn("段范围：[1] 全部", out)
-        self.assertIn("段间休息：[1] 跟随配置", out)
+        self.assertIn("段间休息：[1] 不歇（默认）", out)
         self.assertIn("画幅：[1] 跟随工程配置", out)
-        self.assertEqual(self.runner_calls()[0]["argv"], ["--base-url", addr(self.port), "--engine", "tela"])
+        self.assertIn("清晰度（MP）：[1] 0.8（默认）", out)
+        # 只有清晰度带默认值 0.8，其余全回车不加旗标
+        self.assertEqual(self.runner_calls()[0]["argv"],
+                         ["--base-url", addr(self.port), "--no-rest",
+                          "--megapixels", "0.8", "--engine", "tela"])
 
     def test_menu_choice_overrides_aspect(self):
         self.project(engine="tela", server=addr(self.port))
         self.policy()
-        # 引擎回车默认 → 段范围回车 → 休息回车 → 完成后回车 → 画幅选 2（9:16 / 0.8MP）
-        rc, out = self.launch(stdin_text="\n\n\n\n2\n")
+        # 引擎回车 → 段范围回车 → 休息回车 → 完成后回车 → 画幅选 2(9:16) → 清晰度回车(0.8)
+        rc, out = self.launch(stdin_text="\n\n\n\n2\n\n")
         self.assertEqual(rc, 0, out[-600:])
         argv = self.runner_calls()[0]["argv"]
         self.assertIn("--aspect-ratio", argv)
         self.assertIn("9:16", argv)
+        self.assertEqual(argv[argv.index("--megapixels") + 1], "0.8")
+
+    def test_menu_choice_overrides_clarity(self):
+        self.project(engine="tela", server=addr(self.port))
+        self.policy()
+        # 画幅回车（跟随）→ 清晰度选 6（1.2MP）
+        rc, out = self.launch(stdin_text="\n\n\n\n\n6\n")
+        self.assertEqual(rc, 0, out[-600:])
+        argv = self.runner_calls()[0]["argv"]
         self.assertIn("--megapixels", argv)
-        self.assertIn("0.8", argv)
+        self.assertIn("1.2", argv)
 
     def test_menu_skipped_in_silent_mode(self):
         self.project(engine="tela", server=addr(self.port))
@@ -379,7 +646,8 @@ class LauncherTelaTests(unittest.TestCase):
         self.assertLess(time.time() - t0, 40)
         self.assertEqual(rc, 1, out[-300:])
         self.assertIn("服务启动失败", out)
-        self.assertIn("tela-server.log", out)
+        # 日志按端口命名：非 8791 的端口用 tela-server-<port>.log，避免与别的实例抢文件锁
+        self.assertIn(f"tela-server-{self.port}.log", out)
         self.assertEqual(self.runner_calls(), [])
 
     def test_missing_binary_points_at_the_guide(self):

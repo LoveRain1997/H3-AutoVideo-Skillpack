@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Regression: mode=dance must pass the choreography-selection gate."""
+"""Regression: mode=dance must pass the choreography gate on its single source.
+
+Authority (2026-12-08): `task/dance-composition.json` is the only choreography
+source. `task/choreography.json` is a read-only export and is rejected with a
+migration message, never silently consulted.
+"""
 import json
 import sys
 import tempfile
@@ -12,6 +17,20 @@ import validate_prompts as vp
 PROJ = {"mode": "dance", "scenes": [{"id": "S01", "prompt": "subject_definitions:\n<Subject 1>: ok", "ref_files": ["a.png"]}]}
 
 
+def composition(motions, schema="dance-composition/v1"):
+    return {"schema": schema, "status": "draft",
+            "segments": [{"id": "SEG01", "seconds": 8.0, "motions": motions}]}
+
+
+def motion(mid, chain=None, custom=None):
+    m = {"id": mid, "range": [0.0, 2.0], "role": "main"}
+    if chain is not None:
+        m["chain"] = chain
+    if custom is not None:
+        m["custom"] = custom
+    return m
+
+
 class TestDanceChoreoGate(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -22,34 +41,65 @@ class TestDanceChoreoGate(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def write(self, doc, name="dance-composition.json"):
+        (self.root / "task" / name).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
     def run_gate(self):
         return vp.validate(self.root / "project.json")
 
-    def test_missing_choreography_fails(self):
+    def test_missing_composition_fails(self):
         errs = self.run_gate()
         self.assertTrue(any("DANCE-CHOREO-MISSING" in e for e in errs), errs)
 
-    def test_empty_used_chains_fails(self):
-        (self.root / "task" / "choreography.json").write_text(
-            json.dumps({"used_chains": []}), encoding="utf-8")
+    def test_legacy_choreography_export_is_rejected_with_migration_message(self):
+        self.write({"used_chains": [{"id": "A1"}]}, "choreography.json")
+        errs = self.run_gate()
+        self.assertTrue(any("DANCE-CHOREO-LEGACY" in e for e in errs), errs)
+
+    def test_empty_segment_fails(self):
+        self.write(composition([]))
+        errs = self.run_gate()
+        self.assertTrue(any("DANCE-CHOREO-EMPTY-SEGMENT" in e for e in errs), errs)
+
+    def test_no_segments_fails(self):
+        self.write({"schema": "dance-composition/v1", "segments": []})
         errs = self.run_gate()
         self.assertTrue(any("DANCE-CHOREO-EMPTY" in e for e in errs), errs)
 
+    def test_missing_chain_fails(self):
+        self.write(composition([motion("M01")]))
+        errs = self.run_gate()
+        self.assertTrue(any("DANCE-CHOREO-BAD-ENTRY" in e for e in errs), errs)
+
     def test_duplicate_chain_fails(self):
-        (self.root / "task" / "choreography.json").write_text(
-            json.dumps({"used_chains": [{"id": "A1"}, {"id": "A1"}]}), encoding="utf-8")
+        self.write(composition([motion("M01", "C1"), motion("M02", "C1")]))
         errs = self.run_gate()
         self.assertTrue(any("DANCE-CHOREO-REUSE" in e for e in errs), errs)
 
-    def test_valid_choreography_passes(self):
-        (self.root / "task" / "choreography.json").write_text(
-            json.dumps({"used_chains": [{"id": "A1"}, {"id": "A2"}]}), encoding="utf-8")
+    def test_declared_reprise_may_reuse_the_chain(self):
+        second = motion("M02", "C1")
+        second["reprise_of"] = "M01"
+        self.write(composition([motion("M01", "C1"), second]))
+        errs = self.run_gate()
+        self.assertFalse(any("DANCE-CHOREO-REUSE" in e for e in errs), errs)
+
+    def test_custom_motion_counts_as_declared(self):
+        self.write(composition([motion("M01", custom={"name": "qa", "reason": "fixture"})]))
+        errs = self.run_gate()
+        self.assertFalse(any("DANCE-CHOREO" in e for e in errs), errs)
+
+    def test_wrong_schema_fails(self):
+        self.write(composition([motion("M01", "C1")], schema="dance-composition/v0"))
+        errs = self.run_gate()
+        self.assertTrue(any("DANCE-CHOREO-SCHEMA" in e for e in errs), errs)
+
+    def test_valid_composition_passes(self):
+        self.write(composition([motion("M01", "C1"), motion("M02", "C2")]))
         errs = self.run_gate()
         self.assertFalse(any("DANCE-CHOREO" in e for e in errs), errs)
 
     def _with_choreo(self, scenes):
-        (self.root / "task" / "choreography.json").write_text(
-            json.dumps({"used_chains": [{"id": "A1"}]}), encoding="utf-8")
+        self.write(composition([motion("M01", "C1")]))
         p = {"mode": "dance", "scenes": scenes}
         (self.root / "project.json").write_text(json.dumps(p), encoding="utf-8")
         return vp.validate(self.root / "project.json")

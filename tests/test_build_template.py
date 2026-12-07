@@ -175,6 +175,31 @@ class BuildTemplateTests(unittest.TestCase):
         self.assertEqual(proj["features"], {"music_sync": False, "dance_choreography": False,
                                             "dialogue_lipsync": False})
 
+    def test_video_job_spec_is_engine_neutral_and_body_free(self):
+        self.configure()
+        code, out = self.task.build(env_extra={"H3AV_DISABLE_TELA_PROBE": "1"})
+        self.assertEqual(code, 0, out)
+        spec = json.loads((self.task.root / "video-job-spec.json").read_text(encoding="utf-8"))
+        self.assertEqual(spec["schema"], "video-job-spec/1")
+        self.assertEqual([j["id"] for j in spec["jobs"]], ["S01", "S02", "S03"])
+        self.assertEqual(set(spec["output"]), {"aspect_ratio", "megapixels", "fps", "align"})
+        self.assertIn("ref_image", spec["requires"])
+        self.assertNotIn("comfyui_node", json.dumps(spec))          # 不带节点号
+        for j in spec["jobs"]:
+            self.assertGreater(j["prompt_chars"], 0)
+            self.assertNotIn("Night office", json.dumps(j, ensure_ascii=False))   # 不复制正文
+        self.assertEqual(spec["engines"]["comfyui"]["workflow"], "workflow_first.api.json")
+
+    def test_engine_policy_keeps_comfyui_when_no_tela_is_available(self):
+        self.configure()
+        code, out = self.task.build(env_extra={"H3AV_DISABLE_TELA_PROBE": "1"})
+        self.assertEqual(code, 0, out)
+        proj = self.task.project()
+        self.assertEqual(proj["engine_policy"]["preference"], "comfyui")
+        self.assertEqual(proj["engine_policy"]["fallback"], "none")
+        self.assertFalse(proj["engine_policy"]["allow_automatic_fallback"])
+        self.assertFalse(proj["engine_policy"]["preserve_legacy_engine"])
+
     def test_workflow_is_copied_trimmed_and_aliased(self):
         self.configure()
         code, out = self.task.build()
@@ -315,11 +340,11 @@ class BuildTemplateTests(unittest.TestCase):
                 ],
             },
         })
-        self.task.json("task/choreography.json", {"synthetic_fixture": True, "chains": [
-            {"id": "qa-chain", "ten_elements": {"source": "synthetic", "entry": "synthetic",
-                                                "peak": "synthetic", "recovery": "synthetic",
-                                                "exit": "synthetic"}}],
-            "used_chains": ["qa-chain"]})
+        self.task.json("task/dance-composition.json", {
+            "schema": "dance-composition/v1", "status": "draft",
+            "segments": [{"id": "SEG01", "seconds": 1.0,
+                          "motions": [{"id": "M01", "range": [0.0, 1.0], "role": "main",
+                                       "custom": {"name": "qa", "reason": "synthetic QA fixture"}}]}]})
         self.configure()
         code, out = self.task.build()
         self.assertEqual(code, 0, out)
@@ -351,11 +376,11 @@ class BuildTemplateTests(unittest.TestCase):
         self.cfg["mode"] = "dance"
         self.cfg["scenes"] = {"from": "cuts_manifest", "id_format": "seg{:02d}",
                               "defaults": {"ref_files": ["reference/pic.png"]}}
-        self.task.json("task/choreography.json", {"synthetic_fixture": True, "chains": [
-            {"id": "qa-chain", "ten_elements": {"source": "synthetic", "entry": "synthetic",
-                                                "peak": "synthetic", "recovery": "synthetic",
-                                                "exit": "synthetic"}}],
-            "used_chains": ["qa-chain"]})
+        self.task.json("task/dance-composition.json", {
+            "schema": "dance-composition/v1", "status": "draft",
+            "segments": [{"id": "SEG01", "seconds": 1.0,
+                          "motions": [{"id": "M01", "range": [0.0, 1.0], "role": "main",
+                                       "custom": {"name": "qa", "reason": "synthetic QA fixture"}}]}]})
         self.configure()
         code, out = self.task.build()
         self.assertEqual(code, 0, out)
@@ -485,6 +510,19 @@ class TelaBuildTests(unittest.TestCase):
 
     # ------------------------------------------------------------ 三份示例
 
+    def test_engine_policy_defaults_to_tela_for_tela_projects(self):
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        proj = self.task.project()
+        self.assertEqual(proj["engine_policy"], {"preference": "tela", "fallback": "comfyui",
+                                                 "allow_automatic_fallback": True,
+                                                 "allow_hybrid_pipeline": False,
+                                                 "preserve_legacy_engine": True})
+        spec = json.loads((self.task.root / "video-job-spec.json").read_text(encoding="utf-8"))
+        self.assertEqual(spec["engine"]["preference"], "tela")
+        self.assertEqual(spec["engines"]["tela"]["config"], "project.json")   # 原生 Tela 工程指自己
+        self.assertIn("nvfp4", spec["engines"]["tela"]["checkpoint"])
+
     def test_drama_example_builds_from_the_pack_template(self):
         code, out = self.build()
         self.assertEqual(code, 0, out)
@@ -493,17 +531,48 @@ class TelaBuildTests(unittest.TestCase):
         self.assertIn("drama director plan valid", out)
         proj = self.task.project()
         self.assertEqual((proj["engine"], proj["mode"]), ("tela", "drama"))
-        self.assertEqual(proj["server"], "http://127.0.0.1:8765")
+        self.assertEqual(proj["tela_server"], "http://127.0.0.1:8791")
         self.assertEqual([s["id"] for s in proj["scenes"]], self.ids)
         tpl = json.loads((TELA_DIR / "tela-video-ref2va.json").read_text(encoding="utf-8"))
         for name in ("workflow_first.api.json", "workflow.api.json"):
             self.assertEqual(json.loads((self.task.root / name).read_text(encoding="utf-8")), tpl)
         policy = self.policy()
-        self.assertEqual((policy["base_url"], policy["tela_transport"]), ("http://127.0.0.1:8765", "server"))
+        self.assertEqual((policy["tela_base_url"], policy["tela_transport"]),
+                         ("http://127.0.0.1:8791", "server"))
         self.assertEqual(policy["tela_bin"], "")            # 本机路径由探针探测后填写，示例不预置
         self.assertNotIn("comfy_input_dir", policy)
         for needle in ("Administrator", "C:/", "C:\\\\", "D:/", "D:\\\\", "StudioProjects"):
             self.assertNotIn(needle, json.dumps(self.cfg, ensure_ascii=False))
+
+    def test_project_records_checkpoint_and_quant(self):
+        """checkpoint 与 quant 都要落进 project.json，server 与 Runner 才能同源。"""
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        proj = self.task.project()
+        self.assertEqual(proj["tela_checkpoint"], CHECKPOINT)
+        self.assertEqual(proj["tela_quant"], "dit=nvfp4a8,vae-video-dec=int8")
+
+    def test_same_checkpoint_with_two_quants_fails_build(self):
+        """同一工程两个 quant 必须构建失败：只比 checkpoint 会让服务端与请求分叉。"""
+        w = dict(self.cfg["workflows"][0])
+        w["file"] = "workflow_second.api.json"
+        w["aliases"] = []
+        w["set_inputs"] = {"1": {"quant": "dit=int8,vae-video-dec=int8"}}
+        self.cfg["workflows"].append(w)
+        out = self.assertFails("量化")
+        self.assertIn("成对统一", out)
+
+    def test_build_gate_prefers_this_build_policy_over_stale_one(self):
+        """门禁必须用本次 build 写入的 policy，而不是磁盘上旧的 execution-policy.json。"""
+        stale = self.task.root / "stale_models"
+        stale.mkdir()
+        (self.task.root / "execution-policy.json").write_text(
+            json.dumps({"base_url": "http://127.0.0.1:8791", "tela_models": str(stale)}),
+            encoding="utf-8")
+        self.cfg["execution_policy"] = {"tela_models": str(self.models)}
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        self.assertIn("BUILD OK", out)
 
     def test_motion_transfer_example_keeps_two_template_variants(self):
         cfg = self.cfg = example("build-config.tela-motion-transfer.example.json")
@@ -546,6 +615,18 @@ class TelaBuildTests(unittest.TestCase):
         errs = validate_prompts(proj)                     # Tela 续接段不是引导段：<Video 1> 照样拦
         self.assertTrue(any("VIDEO1-LEAK" in e for e in errs), errs)
 
+    def test_multi_guide_videos_use_the_ref_video_family(self):
+        """段级 video_refs → 模板的 ref_video_0..N 槽族（不是单槽 ref_video_0，也不是续接末帧）。"""
+        spec = importlib.util.spec_from_file_location("h3build_vm", TEMPLATE)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["h3build_vm"] = mod
+        spec.loader.exec_module(mod)
+        proj = {"scenes": [{"id": "S01", "video_refs": ["reference/a.mp4", "reference/b.mp4"]}]}
+        vi = mod.tela_video_map_for(proj)["video_input"]
+        self.assertEqual(vi["placeholder_field"], "ref_video_{i}")
+        self.assertEqual(vi["source"], "video_refs")
+        self.assertEqual(vi["node"], "1")
+
     def test_dance_example_builds_with_last_frame_continuation(self):
         cfg = self.cfg = example("build-config.tela-dance.example.json")
         cuts = [{"id": f"S0{n}", "seconds": 9.0 + n, "file": f"task/s0{n}.mp3", "outfit": "coated"}
@@ -563,11 +644,11 @@ class TelaBuildTests(unittest.TestCase):
                             "# S0%d\n## 中文设计稿\n- 说明\n\n## H3 BODY (English only)\n"
                             "Night stage. <Picture 1> <Picture 2> <Picture 3> %s\n%s"
                             "<Audio 1> plays once as the complete soundtrack.\n" % (n, extra_pic, entry))
-        self.task.json("task/choreography.json", {"synthetic_fixture": True, "chains": [
-            {"id": "qa-chain", "ten_elements": {"source": "synthetic", "entry": "synthetic",
-                                                "peak": "synthetic", "recovery": "synthetic",
-                                                "exit": "synthetic"}}],
-            "used_chains": ["qa-chain"]})
+        self.task.json("task/dance-composition.json", {
+            "schema": "dance-composition/v1", "status": "draft",
+            "segments": [{"id": "SEG01", "seconds": 1.0,
+                          "motions": [{"id": "M01", "range": [0.0, 1.0], "role": "main",
+                                       "custom": {"name": "qa", "reason": "synthetic QA fixture"}}]}]})
         cfg["variants"] = [{"name": "s04_preview", "only": ["S04"]}]
         code, out = self.build()
         self.assertEqual(code, 0, out)
@@ -652,11 +733,11 @@ class TelaBuildTests(unittest.TestCase):
                             "<Audio 1> plays once as the complete soundtrack.\n"
                             % (n, " <Picture 4>" if n == 2 else "",
                                "VISUAL RE-ANCHOR: entry state.\n" if n == 2 else ""))
-        self.task.json("task/choreography.json", {"synthetic_fixture": True, "chains": [
-            {"id": "qa-chain", "ten_elements": {"source": "synthetic", "entry": "synthetic",
-                                                "peak": "synthetic", "recovery": "synthetic",
-                                                "exit": "synthetic"}}],
-            "used_chains": ["qa-chain"]})
+        self.task.json("task/dance-composition.json", {
+            "schema": "dance-composition/v1", "status": "draft",
+            "segments": [{"id": "SEG01", "seconds": 1.0,
+                          "motions": [{"id": "M01", "range": [0.0, 1.0], "role": "main",
+                                       "custom": {"name": "qa", "reason": "synthetic QA fixture"}}]}]})
         cfg = example("build-config.tela-dance.example.json")
         cfg["variants"] = []
         cfg["scenes"]["when"] = [
@@ -689,7 +770,8 @@ class TelaBuildTests(unittest.TestCase):
         policy = self.policy()
         self.assertEqual(policy["tela_transport"], "cli")
         self.assertEqual(policy["tela_bin"], "/opt/tela/tela")
-        self.assertEqual(policy["base_url"], "http://127.0.0.1:8765")
+        self.assertEqual(policy["tela_base_url"], "http://127.0.0.1:8791")
+        self.assertEqual(policy["base_url"], "")          # Tela 不占 ComfyUI 的 base_url
         self.assertFalse(policy["interactive_fallback"])
 
     def test_dry_run_with_skillpack_source_writes_nothing(self):

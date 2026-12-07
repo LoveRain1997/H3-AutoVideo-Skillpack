@@ -1,17 +1,18 @@
 # 评分规则（Scoring Rules）
 
-> 设计稿 v0.1 · 执行者：独立评审 AI · 复核：`check_composition.py check --score`
+> v2.1（2026-12-08）· rubric 版本 `dance-review/v2.1`（与 `core/quality/quality-bar.json` 一致）· 执行者：独立评审 AI · 复核：`check_composition.py check --review <review-report/v2>`（只核对算术、schema、哈希与声明，不打分）
 
 ## 1. 两层，顺序不可颠倒
 
 ```
-第一层  合规门禁        合规 / 不合规         机器，确定性
-第二层  质量评分        100 分制，八个维度     独立评审
+第一层  合同门禁        PASS / BLOCKED / NOT_RUN   脚本，确定性
+第二层  创作评审        100 分制，八个维度          独立评审
 ```
 
-1. **先过合规门禁。** 不合规的方案不进入评分；评分文件里 `compliance.passed` 必须与 `check_composition.py` 的结论一致。
-2. **合规不过时，评分无效。** 总分再高也是「不予通过」——合规是门禁，不能被高分掩盖（`SCORE-COMPLIANCE-MASK`）。
-3. 门禁里的每一条 WARN，评审都必须在证据或返修建议里回应。
+1. **先过合同门禁。** 合同不是 PASS 的方案不进入正式评分；评分文件里 `compliance.passed` 必须与 `check_composition.py` 的结论一致。
+2. **合同不过时，评分无效。** 总分再高也是「不予通过」——合同是门禁，不能被高分掩盖（`SCORE-COMPLIANCE-MASK`）。
+3. **INFO 是事实，不是缺陷。** 每条 INFO 是否影响作品，由评审在证据或返修建议里决定。
+4. **没有评分就是 UNSCORED。** 中间迭代可以不打分，但不得把「还没评」写成通过或 80+。
 
 ## 2. 八个维度，合计 100
 
@@ -20,7 +21,7 @@
 | 动作来源与组合完整性 | `source_integrity` | 15 | 编号是否真实、动作链组合是否成立、Hero 与整支舞的关系是否清楚 | 动作、段 | 本文 §4 |
 | 编舞丰富度 | `choreography_richness` | 20 | 动作类型 / 身体参与 / 空间变化 / 动态变化 / 组合变化的**有效变化** | 动作、段 | [richness-rubric.md](richness-rubric.md) |
 | 音乐契合度 | `music_fit` | 10 | 动作峰值、Hero 峰值、切点与音乐事件的关系 | 动作、段、镜头 | 本文 §5 |
-| 运镜设计 | `camera_design` | 15 | 机位变化 / 运镜类型 / 焦点变化 / 运镜动机与同步 | 镜头 | [richness-rubric.md](richness-rubric.md) |
+| 运镜设计 | `camera_design` | 15 | 机位语言 / 内部调度 / 焦点变化 / 运镜动机与同步；固定机位与移动机位都可高分，只看是否服务作品 | 镜头 | [richness-rubric.md](richness-rubric.md) |
 | 分镜与剪辑设计 | `storyboard_editing` | 15 | 景别变化 / 转场变化 / 切点逻辑 / 连续性与交接 | 镜头 | [richness-rubric.md](richness-rubric.md) |
 | 视觉丰富度 | `visual_richness` | 10 | 画面主体的层次、概念镜头的点缀、服装与环境承载的视觉信息 | 动作、段、镜头 | [richness-rubric.md](richness-rubric.md) |
 | 艺术表现力 | `artistry` | 10 | 视觉主题 / 情绪发展 / 动作动机 / 视觉记忆点（四项各 2.5） | 动作、段、镜头 | [artistry-rubric.md](artistry-rubric.md) |
@@ -92,11 +93,13 @@
 
 **AI 不允许自己给自己打分。** 评分文件的 `reviewer.id` 不得等于编排方案的 `author.id`，且 `involved_in_choreography` 必须为 `false`。做不到独立（例如只有一个会话可用）时，诚实的做法是让方案停在 `review`，而不是伪造一个评审身份——检查器只核对声明，核对不了会话是否真的独立，这条纪律靠流程保证。
 
+**用户主动跳过不是评审。** 用户可以对某个版本明确说“跳过 G6 独立评审”；此时写 `task/g6-waiver.json`（`g6-waiver/v1`，`authorized_by: user`，`accepted_risk: true`），检查器用 `--waiver` 接受无评分的 `final`，但只输出 `WARN [G6-WAIVED-BY-USER]`。不得把 G6 写成 PASS，不得补造 `dance-score.json`，交付物必须标注“未经独立评审”。同一版本既 waiver 又提交评分会被 `WAIVER-SCORE-CONFLICT` 拒绝。
+
 ## 9. 评审流程
 
 1. 运行 `check_composition.py check <编排> --storyboard <分镜>`。有 ERROR → 写 `compliance.passed: false`、`decision: reject`，列出要改的编号即可，不必打质量分。
-2. 无 ERROR → 逐条读 WARN，打开 `catalogs/` 与库原文核对每个动作的 `entry_quote` 所在条目。
-3. 读 `check_composition.py` 打印的丰富度指标，按 [richness-rubric.md](richness-rubric.md) 评三个丰富度相关维度；按 [artistry-rubric.md](artistry-rubric.md) 评艺术度。
+2. 无 ERROR → 对照 INFO 的定位（INFO 只陈述事实，不预设结论），打开 `catalogs/` 与库原文核对每个动作的 `entry_quote` 所在条目。
+3. 读 `check_composition.py` 打印的 facts（段/动作/静止/镜/Hero/圈数/时长）与合同事实行，按 [richness-rubric.md](richness-rubric.md) 自己判断三个丰富度相关维度；facts 不是分数，按 [artistry-rubric.md](artistry-rubric.md) 评艺术度。
 4. 写评分文件（从 `templates/evaluation.template.json` 起），每个维度扣分逐条、证据可定位。
 5. 再跑一次 `check … --score <评分>`，直到评分文件自身无 ERROR。
 6. 结论为 `repair` / `redesign` 时，把 `repair_suggestions` 交回导演 AI；返修后重跑第 1 步。

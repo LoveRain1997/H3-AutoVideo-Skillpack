@@ -26,12 +26,36 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
-PROFILES = REPO / "templates" / "tela" / "profiles.json"
+def _profiles_path() -> Path:
+    """权重清单的唯一事实来源，按“任务内副本 → 仓库 → H3_SKILLPACK_ROOT”找。
+
+    本探针会被复制进任务目录（build.py），此时 <task>/tools/tela_env.py 的上一级
+    是任务根而不是仓库根。任务内副本 <task>/tela/profiles.json 让任务脱离仓库也能
+    起服；找不到才回落到仓库或显式指定的 skillpack 根。"""
+    here = Path(__file__).resolve()
+    env = os.environ.get("H3_TELA_PROFILES")
+    if env and Path(env).is_file():
+        return Path(env)
+    cands = [here.parents[1] / "tela" / "profiles.json",
+             here.parents[1] / "templates" / "tela" / "profiles.json"]
+    root = os.environ.get("H3_SKILLPACK_ROOT")
+    if root:
+        cands.append(Path(root) / "templates" / "tela" / "profiles.json")
+    for c in cands:
+        if c.is_file():
+            return c
+    return cands[1]
+
+
+PROFILES = _profiles_path()
 GUIDE = "TELA_SETUP_GUIDE.md"
 TELA_CLASSES = ("TelaVideo", "TelaImage")
 BLACKWELL = (120, 121)
 MODEL_SUBDIRS = ("diffusion_models", "loras", "text_encoders", "vae")
+# doctor 的 format 标签 → profiles.runtime_compatibility 的键。只认明确列出的标签，
+# 其余一律归 UNKNOWN 并 fail closed：doctor 的 format 由文件名规则推出，不是张量验证。
+FORMAT_ALIASES = {"NVFP4": "NVFP4", "INT4": "INT4", "INT8": "INT8",
+                  "BF16": "BF16", "W6A8": "W6A8"}
 
 
 class ProbeError(Exception):
@@ -107,6 +131,270 @@ def download_hint(item: dict, models_dir: str) -> tuple[str, str]:
             f"下好后把 {item['file']} 移到模型目录的 {target}/（官方做法）")
 
 
+def normalize_format(raw) -> str:
+    """doctor 的 format 标签归一化；不认识的一律 UNKNOWN（fail closed）。"""
+    label = "".join(ch for ch in str(raw or "").upper() if ch.isalnum())
+    return FORMAT_ALIASES.get(label, "UNKNOWN")
+
+
+def model_roots(models: dict) -> list[Path]:
+    """tela 实际搜索的模型根集合（doctor.models.roots 里存在的 + models.dir），去重保序。"""
+    roots: list[Path] = []
+    seen: set[str] = set()
+    cands = [str(r.get("path") or "") for r in (models.get("roots") or [])
+             if isinstance(r, dict) and r.get("exists")]
+    cands.append(str(models.get("dir") or ""))
+    for c in cands:
+        if not c:
+            continue
+        key = os.path.normcase(os.path.abspath(c))
+        if key in seen:
+            continue
+        seen.add(key)
+        roots.append(Path(c))
+    return roots
+
+
+def files_by_dir(roots: list[Path]) -> dict[str, set[str]]:
+    """按模型子目录分组的实际文件名。跨目录合并会把放错目录的权重当成已安装。"""
+    out: dict[str, set[str]] = {d: set() for d in MODEL_SUBDIRS}
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for d in MODEL_SUBDIRS:
+            sub = root / d
+            if not sub.is_dir():
+                continue
+            out[d].update(p.name for p in sub.iterdir() if p.is_file())
+    return out
+
+
+def load_inventory(profiles: dict) -> dict[str, dict]:
+    """文件名 → 权重条目（profiles.*.checkpoints 与 local_inventory 合并）。"""
+    inv: dict[str, dict] = {}
+    for prof_name, prof in (profiles.get("profiles") or {}).items():
+        if not isinstance(prof, dict):
+            continue
+        for key, ck in (prof.get("checkpoints") or {}).items():
+            if not isinstance(ck, dict) or not ck.get("file"):
+                continue
+            entry = dict(ck)
+            entry.setdefault("format", None)
+            entry.setdefault("quant", prof.get("quant"))
+            entry.setdefault("capabilities", {})
+            entry.setdefault("requires_cc", prof.get("requires_cc"))
+            entry.setdefault("auto_select", True)
+            entry["_origin"] = f"profiles.{prof_name}.{key}"
+            inv[ck["file"]] = entry
+    for name, ck in (profiles.get("local_inventory") or {}).items():
+        if str(name).startswith("_") or not isinstance(ck, dict):
+            continue
+        entry = dict(ck)
+        entry.setdefault("file", name)
+        entry["_origin"] = "local_inventory"
+        inv[name] = entry
+    return inv
+
+
+def quant_format(profiles: dict, quant: str | None) -> str | None:
+    """请求量化串 → 它所属的格式（runtime_compatibility 反查）。查不到返回 None。"""
+    q = str(quant or "").strip()
+    if not q:
+        return None
+    for fmt, rule in (profiles.get("runtime_compatibility") or {}).items():
+        if str(fmt).startswith("_") or not isinstance(rule, dict):
+            continue
+        if str(rule.get("quant") or "").strip() == q:
+            return normalize_format(fmt)
+    return None
+
+
+def resolve_ref2va(a: argparse.Namespace) -> int:
+    """从 tela doctor 的实际扫描结果里选一个可自动使用的 Ref2VA 视频权重。
+
+    绝不省略 --checkpoint：没有合格候选就退出非零，让 tela serve 无从回退到发行包
+    presets/default.txt。“文件存在 / doctor 识别 / 与当前运行时兼容”是三件事，
+    这里只认第三件。
+    """
+    profiles = read_json(PROFILES, "权重清单")
+    tela = a.tela_bin or os.environ.get("TELA_BIN") or shutil.which("tela")
+    if not tela:
+        raise ProbeError(f"找不到 tela 可执行文件（--tela-bin、环境变量 TELA_BIN、PATH 都没有）。"
+                         f"安装步骤见 {GUIDE}")
+    rep = run_doctor(tela, a.models)
+    gpu, models = rep.get("gpu") or {}, rep.get("models") or {}
+    cc = gpu.get("cc")
+    inv = load_inventory(profiles)
+    compat = profiles.get("runtime_compatibility") or {}
+    res = profiles.get("resolver") or {}
+    priority = [normalize_format(x) for x in (res.get("priority") or [])]
+    require = res.get("require") or {"video": True}
+    need_audio = bool(getattr(a, "need_audio", True))
+
+    doctor_cks = models.get("checkpoints") or []
+    installed = [c.get("name") for c in doctor_cks if isinstance(c, dict) and c.get("name")]
+    rejected: list[dict] = []
+    cands: list[dict] = []
+
+    def reject(name: str, reason: str) -> None:
+        rejected.append({"name": name, "reason": reason})
+
+    for ck in doctor_cks:
+        if not isinstance(ck, dict):
+            continue
+        name = str(ck.get("name") or "")
+        if not name:
+            continue
+        doc_fmt_raw = ck.get("format")
+        doc_fmt = normalize_format(doc_fmt_raw)
+        entry = inv.get(name)
+        if not entry:
+            reject(name, "未登记：profiles.json 没有这份文件的能力/格式声明（不能仅凭 doctor 列出就选用）")
+            continue
+        declared = normalize_format(entry.get("format")) if entry.get("format") else ""
+        fmt = declared or doc_fmt
+        rule = compat.get(fmt) or compat.get("UNKNOWN") or {}
+        # doctor 的 format 由文件名规则推出。标签与登记不一致时以登记为准；
+        # 若该格式不可自动选用，直接拒绝——不能把 doctor 的文本标签当成可用证明。
+        if declared and doc_fmt and declared != doc_fmt and not rule.get("auto_select"):
+            reject(name, f"doctor 标为 {doc_fmt_raw}，登记为 {entry.get('format')}；"
+                         f"该格式未通过运行时兼容验证（auto_select=false）")
+            continue
+        caps = entry.get("capabilities") or {}
+        if require.get("video") and not caps.get("video"):
+            reject(name, "缺少 video 能力，不能用于 Ref2VA 视频生成")
+            continue
+        if need_audio and not caps.get("audio"):
+            reject(name, "缺少 audio 能力，当前模板 audio=generate 需要出声")
+            continue
+        if not entry.get("auto_select"):
+            reject(name, "条目 auto_select=false（未验证或仅限其它用途）")
+            continue
+        if not rule.get("auto_select"):
+            reject(name, f"格式 {fmt} 未列入可自动选用（fail closed）")
+            continue
+        req_cc = entry.get("requires_cc") or rule.get("requires_cc")
+        if req_cc and cc not in req_cc:
+            reject(name, f"需要 compute capability {req_cc}，本机是 sm_{cc}")
+            continue
+        quant = entry.get("quant") or rule.get("quant")
+        if not quant:
+            reject(name, f"格式 {fmt} 没有可请求的量化配方")
+            continue
+        cands.append({"name": name, "format": fmt, "quant": quant,
+                      "capabilities": caps, "origin": entry.get("_origin"),
+                      "order": priority.index(fmt) if fmt in priority else len(priority)})
+
+    # 排序显式来自 profiles.resolver.priority，同格式内按文件名，保证每次启动稳定。
+    cands.sort(key=lambda x: (x["order"], x["name"]))
+    models_dir = str(models.get("dir") or "")
+    if not cands:
+        out = {"ok": False, "error": "no compatible Ref2VA checkpoint",
+               "installed_checkpoints": installed,
+               "rejected_checkpoints": rejected,
+               "gpu": {"name": gpu.get("name"), "cc": cc},
+               "models_dir": models_dir,
+               "next": "没有可自动选用的 Ref2VA 权重。按 rejected_checkpoints 的 reason 处理后重试；"
+                       f"安装步骤见 {GUIDE}。绝不允许省略 --checkpoint 让 tela serve 回退到发行包 preset。"}
+        if a.json:
+            print(json.dumps(out, ensure_ascii=True, indent=2))
+        else:
+            print("RESOLVE FAILED: " + out["error"])
+            print("  已识别：" + ("、".join(installed) or "（无）"))
+            for r in rejected:
+                print(f"  - 拒绝 {r['name']}：{r['reason']}")
+            print("  " + out["next"])
+        return 1
+
+    best = cands[0]
+    rec = recommend_vram(profiles, gpu.get("vram_total_mb"))
+    out = {"ok": True, "checkpoint": best["name"], "quant": best["quant"],
+           "format": best["format"], "capabilities": best["capabilities"],
+           "vram_budget": rec.get("vram_budget"), "vram_tier": rec.get("tier"),
+           "models_dir": models_dir, "source": "tela doctor",
+           "origin": best["origin"], "gpu": {"name": gpu.get("name"), "cc": cc},
+           "rejected_checkpoints": rejected}
+    if a.json:
+        print(json.dumps(out, ensure_ascii=True, indent=2))
+    else:
+        print(f"checkpoint : {best['name']}")
+        print(f"quant      : {best['quant']}")
+        print(f"format     : {best['format']}（{best['origin']}）")
+        print(f"模型目录   : {models_dir}")
+        cap = best["capabilities"]
+        print("能力       : " + ("、".join(k for k in ("image", "video", "audio") if cap.get(k)) or "（未声明）"))
+        for r in rejected:
+            print(f"  跳过 {r['name']}：{r['reason']}")
+    return 0
+
+
+def host_ram_gb() -> float:
+    """物理内存 GB；读不到返回 0。文本编码器是 mmap 流式加载的，主机内存比显存更容易先见底。"""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong),
+                            ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong),
+                            ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong),
+                            ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+            st = MEMORYSTATUSEX()
+            st.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+                return round(st.ullTotalPhys / (1024 ** 3), 1)
+            return 0.0
+        return round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / (1024 ** 3), 1)
+    except Exception:
+        return 0.0
+
+
+def recommend_vram(profiles: dict, vram_total_mb, ram_gb=None) -> dict:
+    """按物理显存给推荐 --vram-budget 档位。
+
+    这是**起点**，不是保证值：真机以 tela doctor 的 streaming plan 与首段实测 peak VRAM
+    为准；低显存档要靠预算 + streaming，不能只看权重文件大小。
+
+    text_quant 还要看主机内存：官方说明 `text=int8` 约 36 GB、`text=int4` 约 14 GB 权重
+    走 mmap，主机内存不足 48 GB 时按 int8 排会先撞内存墙，所以一律降到 int4（省 6 GB
+    显存与约 10 GB 内存，提示词理解几乎无损）。"""
+    g = profiles.get("vram_guidance") or {}
+    try:
+        mb = float(vram_total_mb or 0)
+    except (TypeError, ValueError):
+        mb = 0.0
+    if mb <= 0:
+        tier = "16gb"
+    elif mb < 11000:
+        tier = "8gb"
+    elif mb < 15000:
+        tier = "12gb"
+    elif mb < 20000:
+        tier = "16gb"
+    elif mb < 30000:
+        tier = "24gb"
+    else:
+        tier = "32gb+"
+    out = dict(g.get(tier) or {})
+    out["tier"] = tier
+    if out.get("budget"):
+        out["vram_budget"] = out["budget"]
+    if out.get("text_quant"):
+        out["tela_text_quant"] = out["text_quant"]
+    ram = host_ram_gb() if ram_gb is None else float(ram_gb or 0)
+    if ram:
+        out["host_ram_gb"] = ram
+        if ram < 48 and out.get("tela_text_quant") == "int8":
+            out["tela_text_quant"] = "int4"
+            out["text_quant_note"] = f"主机内存 {ram:g}GB < 48GB，text=int8 会撞内存墙，已降为 int4"
+    return out
+
+
 def check(a: argparse.Namespace) -> int:
     profiles = read_json(PROFILES, "权重清单")
     base_stack = profiles.get("base_stack") or []
@@ -115,6 +403,11 @@ def check(a: argparse.Namespace) -> int:
     ckpt_items = {ck["file"]: dict(ck, dir="diffusion_models")
                   for prof in (profiles.get("profiles") or {}).values()
                   for ck in (prof.get("checkpoints") or {}).values()}
+    # 本地发现但无官方来源的权重也要能核对在场，否则模板指向它时会退化成没有下载线索的空条目。
+    for name, ck in (profiles.get("local_inventory") or {}).items():
+        if str(name).startswith("_") or not isinstance(ck, dict):
+            continue
+        ckpt_items.setdefault(name, dict(ck, dir="diffusion_models", file=name))
 
     tela = a.tela_bin or os.environ.get("TELA_BIN") or shutil.which("tela")
     if not tela:
@@ -154,6 +447,10 @@ def check(a: argparse.Namespace) -> int:
             needs_blackwell = needs_blackwell or any(
                 t in (ck + str(ins.get("quant") or "")).lower() for t in ("nvfp4", "fp4"))
         label = "project.json 实际用到的模板：" + "、".join(n for n, _ in templates)
+        # 启动器解析出的有效 checkpoint 覆盖模板推导，但 LoRA/显卡需求沿用模板。
+        if getattr(a, "checkpoint", None):
+            ckpts = [str(a.checkpoint)]
+            label += f"；checkpoint 显式覆盖为 {a.checkpoint}"
     else:
         pname = a.profile or ("nvfp4" if cc in BLACKWELL else "int4")
         prof = (profiles.get("profiles") or {}).get(pname)
@@ -171,25 +468,39 @@ def check(a: argparse.Namespace) -> int:
             # 模板清单里记的是 LoRA 的 id，下载信息按 id 取、按文件名去重
             loras += [lora_by_id[x]["file"] for x in spec.get("loras") or [] if x in lora_by_id]
         label = f"权重方案 {pname}（{prof.get('label')}）"
+        if getattr(a, "checkpoint", None):
+            ckpts = [str(a.checkpoint)]
+            needs_blackwell = "nvfp4" in (str(a.checkpoint) + str(getattr(a, "quant", "") or "")).lower()
+            label = f"显式 checkpoint {a.checkpoint}"
     if needs_blackwell and cc not in BLACKWELL:
         issues.append(f"需要 Blackwell（sm_120 / sm_121，RTX 50 系），本机是 sm_{cc}"
                       f"（{gpu.get('name')}）——改用 INT4 方案与 INT4 模板")
+    # checkpoint 与请求量化必须成对：INT8 权重配 NVFP4 量化这类错配在提交前拦下。
+    if getattr(a, "quant", None):
+        want_fmt = quant_format(profiles, a.quant)
+        if want_fmt is None:
+            issues.append(f"请求量化 {a.quant} 不在 runtime_compatibility 里，无法确认与权重自洽")
+        for name in ckpts:
+            declared = normalize_format((ckpt_items.get(name) or {}).get("format")) \
+                if (ckpt_items.get(name) or {}).get("format") else None
+            if want_fmt and declared and declared != want_fmt:
+                issues.append(f"量化与权重格式不一致：{name} 是 {declared}，"
+                              f"但请求量化 {a.quant} 属于 {want_fmt}；checkpoint 与 quant 必须成对统一")
 
-    # ---- 文件在场核对 ----
-    have: set[str] = set()
-    root = Path(models_dir) if models_dir else None
-    if root is not None and root.is_dir():
-        have = {p.name for d in MODEL_SUBDIRS for p in (root / d).glob("*") if p.is_file()}
-    else:
+    # ---- 文件在场核对（按子目录分开，防放错目录被当成已安装） ----
+    roots = model_roots(models)
+    have = files_by_dir(roots)
+    if not any(r.is_dir() for r in roots):
         issues.append("tela 没有找到模型目录：建好 ~/.tela/models/{diffusion_models,text_encoders,vae,loras}，"
                       "或设置 TELA_MODELS（已有 ComfyUI 模型目录可以直接复用，见 " + GUIDE + "）")
     missing = []
 
     def want(item: dict, why: str):
-        if item["file"] in have:
+        where_dir = item.get("dir") or "diffusion_models"
+        if item["file"] in have.get(where_dir, set()):
             return
         cmd, where = download_hint(item, models_dir or "<模型目录>")
-        missing.append({"file": item["file"], "dir": item["dir"], "why": why,
+        missing.append({"file": item["file"], "dir": where_dir, "why": why,
                         "approx_gb": item.get("approx_gb"), "command": cmd, "where": where})
 
     for item in base_stack:
@@ -220,11 +531,14 @@ def check(a: argparse.Namespace) -> int:
         "models_dir": models_dir, "checked_against": label,
         "installed_checkpoints": installed,
         "missing": missing, "issues": issues, "notes": notes,
+        "recommended_profile": recommend_vram(profiles, gpu.get("vram_total_mb")),
         "policy_hint": {"tela_bin": str(tela), "tela_models": models_dir,
-                        "tela_transport": "server"},
+                        "tela_transport": "server",
+                        "tela_vram_budget": recommend_vram(profiles, gpu.get("vram_total_mb")).get("vram_budget"),
+                        "tela_text_quant": recommend_vram(profiles, gpu.get("vram_total_mb")).get("tela_text_quant")},
     }
     if a.json:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        print(json.dumps(result, ensure_ascii=True, indent=2))
         return 0 if not issues else 1
 
     vram = gpu.get("vram_total_mb")
@@ -235,6 +549,13 @@ def check(a: argparse.Namespace) -> int:
     print(f"模型目录 : {models_dir or '（未找到）'}")
     print(f"已装权重 : {'、'.join(installed) or '（无）'}")
     print(f"核对依据 : {label}")
+    rec = result.get("recommended_profile") or {}
+    if rec.get("vram_budget"):
+        print(f"推荐预算 : {rec['vram_budget']}（{rec.get('tier')} 档，{rec.get('profile') or '按 doctor'}；"
+              f"首轮 {rec.get('first_run') or '低分辨率试片'}）")
+    if rec.get("tela_text_quant"):
+        print(f"文本编码 : text={rec['tela_text_quant']}（{rec.get('tier')} 档推荐，"
+              f"写 execution-policy.json 的 tela_text_quant）")
     for n in notes:
         print(f"注意     : {n}")
     if missing:
@@ -267,7 +588,11 @@ def check(a: argparse.Namespace) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Tela 环境探针（只读：不下载、不安装、不改文件）")
-    ap.add_argument("command", nargs="?", default="check", choices=["check"])
+    ap.add_argument("command", nargs="?", default="check", choices=["check", "resolve-ref2va"])
+    ap.add_argument("--need-audio", dest="need_audio", action="store_true", default=True,
+                    help="resolve-ref2va：候选必须具备 audio 能力（模板 audio=generate，默认开）")
+    ap.add_argument("--no-audio", dest="need_audio", action="store_false",
+                    help="resolve-ref2va：不要求 audio 能力（模板 audio=none 时用）")
     ap.add_argument("--profile", choices=["nvfp4", "int4"],
                     help="权重方案；缺省按显卡决定（sm_120/121 → nvfp4，否则 int4）")
     ap.add_argument("--template", action="append", default=None,
@@ -275,18 +600,25 @@ def main() -> int:
     ap.add_argument("--project", help="构建出的 project.json：按它实际用到的模板核对（最准）")
     ap.add_argument("--tela-bin", help="tela 可执行文件；缺省依次读 TELA_BIN、PATH")
     ap.add_argument("--models", help="传给 tela doctor 的模型目录（对应 TELA_MODELS）")
+    ap.add_argument("--checkpoint",
+                    help="check：直接核对这一份 checkpoint（启动器解析出的有效权重），覆盖模板推导")
+    ap.add_argument("--quant",
+                    help="check：与 checkpoint 配套的 DiT 量化；会反查格式并与权重比对")
     ap.add_argument("--json", action="store_true", help="输出机器可读结果")
     a = ap.parse_args()
     a.template = a.template or ["tela-video-ref2va.json"]
     try:
-        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
     try:
+        if a.command == "resolve-ref2va":
+            return resolve_ref2va(a)
         return check(a)
     except ProbeError as e:
         if a.json:
-            print(json.dumps({"ok": False, "probe_error": str(e)}, ensure_ascii=False))
+            print(json.dumps({"ok": False, "probe_error": str(e)}, ensure_ascii=True))
         else:
             print("ERROR " + str(e))
         return 2

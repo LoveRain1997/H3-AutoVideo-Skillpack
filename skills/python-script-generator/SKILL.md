@@ -76,10 +76,13 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
   不弹交互询问，也不参与段指纹。
 - **Tela 引擎**（`--engine` > `project.json.engine` > `comfyui`）：通道 `tela_transport`（`server` 走
   `tela serve` 的 `/v1/*`，`cli` 每段起一个 `tela render`）；地址 `--base-url` > `TELA_BASE_URL` >
-  `project.json.server` > 策略 > `127.0.0.1:8765`，可执行文件 `tela_bin` > `TELA_BIN` > `PATH`；
-  启动时核对权重，缺了列清单、不静默换模型；输入先暂存到纯 ASCII 工作目录 `.tela-work/`；
-  渲染失败同样要 `--retry-failed`，但「服务端已没有该任务」会自动重投、等待超时的段下次启动时
-  续等取回而不是重新提交。全文见 `references/tela-engine.md`。
+  `project.tela_server` > 策略 `tela_base_url` > `127.0.0.1:8791`（ComfyUI 的 `base_url` 不继承），
+  可执行文件 `tela_bin` > `TELA_BIN` > `PATH`；
+  启动时先解析 checkpoint + quant（工程记录 > `resolve-ref2va` 自动选 > 停止，绝不落发行包 preset），
+  再跑 `tela_env.py check` 与端口预检才起服；缺权重列清单、不静默换模型；输入先暂存到纯 ASCII 工作目录
+  `.tela-work/`；渲染失败同样要 `--retry-failed`，但「服务端已没有该任务」会自动重投、等待超时的段下次
+  启动时续等取回而不是重新提交。构建时探测到 Tela 会额外产出 `project.tela.json`，切引擎用它。
+  全文见 `references/tela-engine.md`。
 
 ## 构建模板（2026-12-05 定案）
 

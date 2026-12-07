@@ -39,7 +39,7 @@
 | HERO-G5-VALUE | 索引别名 | Hero 价值公式 | 五个因子相乘，缺一项 Hero 就不成立 |
 | HERO-G5-DIST | 索引别名 | Hero 数量与分布纪律 | 绝不为「更多」而加 |
 | HERO-CHAIN-C8 | 索引别名 | Hero 候选链·连环平转高潮链 | 古风全片唯一高潮，放 70% 进度处 |
-| HERO-CHAIN-C35 | 索引别名 | Hero 候选链·五圈行进连环平转链 | C8 强化版；在旋转预算内使用 |
+| HERO-CHAIN-C35 | 索引别名 | Hero 候选链·五圈行进连环平转链 | C8 强化版；旋转用途、轴向与恢复写进项目合同，不设全片次数配额 |
 | HERO-CHAIN-C48 | 索引别名 | Hero 候选链·开弓放箭链 | 武侠 Hero |
 | HERO-CHAIN-A14 | 索引别名 | Hero 候选链·头顶比心 8 拍招牌链 | 宅舞全曲记忆点：辨识度 > 难度（见 G2） |
 | HERO-CHAIN-D5 | 索引别名 | Hero 候选链·祝福三连 | 多人 BLESSING 招牌 |

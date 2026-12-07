@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
 """Check the director creative-decision record (task/creative_decisions.json).
 
-Rule of the layer (user, 2026-12-07): every creative option must be *considered*
-on every project, but only *executed* when it earns an artistic or technical
-gain. A `not_use` is therefore as mandatory as a `use` - it must carry a reason.
-Nothing in the record may be silent.
+Rule of the layer (v2, 2026-12-08): a decision must be *executable* when used, not
+*documented* when declined. `not_use` needs no written reason - forcing one produced
+formal filler, not thought. What still matters: a `use` must point at a real
+reference/capability, an `unsupported` must name its blocker, and the summary must
+match the body. Families may be absent; absence is not a defect.
 
-Checks are deliberately about decisions, not about taste:
-  * five families present: boundaries / reference_frames / visual_effects /
-    lora / workflow_capability;
-  * every segment boundary has a transition decision AND an AddGuide decision,
-    each with a non-empty reason;
+Checks are deliberately about determinism, not taste:
+  * outcome values are `use` / `not_use` / `unsupported` / `needs_user_confirmation`;
+  * every segment boundary that has a decision must be structured (from/to, type);
   * `use` decisions must be backed by a reference/capability that exists;
-  * the four outcome values are `use` / `not_use` / `unsupported` /
-    `needs_user_confirmation` - no invented fifth state;
   * summary counts must equal what the record actually says.
 
 Usage:
@@ -45,6 +42,11 @@ def _reason_ok(value) -> bool:
     return len(text) >= 6 and text not in PLACEHOLDERS
 
 
+def _needs_reason(decision) -> bool:
+    """v2: declining an option needs no written reason; using it does."""
+    return decision != "not_use"
+
+
 def _scene_ids(project: dict) -> list[str]:
     out = []
     for sc in project.get("scenes") or []:
@@ -54,31 +56,48 @@ def _scene_ids(project: dict) -> list[str]:
     return out
 
 
-def check(doc: dict, project: dict | None = None) -> list[str]:
+def _evidence_problem(evidence, strict: bool, available: bool = True) -> str | None:
+    """A capability claim must point at a real Graph node, not read like evidence."""
+    if isinstance(evidence, str):
+        if not _reason_ok(evidence):
+            return "evidence is empty or a placeholder"
+        return ("evidence is legacy free text; use {workflow, sha256, node_id, class_type, "
+                "active, reachable, consumer_path} for a verifiable Graph claim") if strict else None
+    if not isinstance(evidence, dict):
+        return "evidence must be a string (legacy) or a structured Graph reference"
+    required = ("workflow", "sha256", "node_id", "class_type", "active", "reachable", "consumer_path")
+    missing = [k for k in required if k not in evidence]
+    if missing:
+        return f"structured evidence missing {missing}"
+    if not str(evidence.get("workflow")).strip():
+        return "evidence.workflow is empty"
+    import re as _re
+    if not _re.fullmatch(r"[0-9a-fA-F]{64}", str(evidence.get("sha256") or "")):
+        return "evidence.sha256 must be a 64-hex Graph hash"
+    if not str(evidence.get("node_id")).strip() or not str(evidence.get("class_type")).strip():
+        return "evidence.node_id / class_type must be non-empty"
+    if evidence.get("active") is not True:
+        return "evidence node must be active"
+    if available and evidence.get("reachable") is not True:
+        return "evidence node must be reachable from the output chain"
+    if not available and evidence.get("reachable") is True:
+        return "an unavailable capability must not point at a reachable node"
+    path = evidence.get("consumer_path")
+    if not isinstance(path, list) or not path or not all(isinstance(p, str) and p.strip() for p in path):
+        return "evidence.consumer_path must list the nodes that consume this capability"
+    return None
+
+
+def check(doc: dict, project: dict | None = None, strict: bool = False) -> list[str]:
     errs: list[str] = []
     if doc.get("schema_version") != 1:
         errs.append("SCHEMA: schema_version must be 1")
     if doc.get("mode") not in ("dance", "drama"):
         errs.append("SCHEMA: mode must be 'dance' or 'drama'")
 
-    # 1. every family must exist and be non-empty: a family that is absent is
-    #    indistinguishable from a family nobody thought about. `boundaries` may
-    #    be empty only for a genuine single-segment project (no boundary exists).
+    # 1. A family may be absent: the record is a design document, not a form.
+    #    What is checked below is the structure of what *is* recorded.
     seg_ids = _scene_ids(project) if project else []
-    for fam in FAMILIES:
-        val = doc.get(fam)
-        if not isinstance(val, list):
-            errs.append(f"FAMILY-MISSING: {fam} must be a list "
-                        "(absent = never considered; use not_use with a reason instead)")
-            continue
-        if not val and not (fam == "boundaries" and project and len(seg_ids) < 2):
-            errs.append(f"FAMILY-EMPTY: {fam} is empty "
-                        "(absent = never considered; use not_use with a reason instead)")
-
-    policy = doc.get("policy") or {}
-    if policy.get("mandatory_consideration") is not True:
-        errs.append("POLICY: policy.mandatory_consideration must be true "
-                    "(consideration is mandatory, execution is not)")
 
     boundaries = doc.get("boundaries") or []
     seen_pairs: set[tuple[str, str]] = set()
@@ -98,9 +117,8 @@ def check(doc: dict, project: dict | None = None) -> list[str]:
             errs.append(f"{tag}.transition: decision must be one of {sorted(DECISIONS)}")
         if tr.get("type") not in TRANSITION_TYPES:
             errs.append(f"{tag}.transition: type must be one of {sorted(TRANSITION_TYPES)}")
-        if not _reason_ok(tr.get("reason")):
-            errs.append(f"{tag}.transition: reason missing or placeholder "
-                        "(a declined transition needs its reason as much as a used one)")
+        if _needs_reason(tr.get("decision")) and not _reason_ok(tr.get("reason")):
+            errs.append(f"{tag}.transition: use/unsupported needs a reason")
         if tr.get("decision") == "use":
             refs = [str(x) for x in (tr.get("continuity_reference") or [])]
             if not refs or refs == ["none"]:
@@ -120,8 +138,8 @@ def check(doc: dict, project: dict | None = None) -> list[str]:
         ag = b.get("addguide") or {}
         if ag.get("decision") not in DECISIONS:
             errs.append(f"{tag}.addguide: decision must be one of {sorted(DECISIONS)}")
-        if not _reason_ok(ag.get("reason")):
-            errs.append(f"{tag}.addguide: reason missing or placeholder")
+        if _needs_reason(ag.get("decision")) and not _reason_ok(ag.get("reason")):
+            errs.append(f"{tag}.addguide: use/unsupported needs a reason")
         if ag.get("decision") == "use":
             caps = {str(c.get("feature")): c for c in (doc.get("workflow_capability") or [])}
             if not (caps.get("addguide") or {}).get("available"):
@@ -134,15 +152,20 @@ def check(doc: dict, project: dict | None = None) -> list[str]:
                 errs.append(f"{tag}.addguide: use needs a reference_frames entry "
                             f"(segment={to}, purpose=addguide_guide)")
 
-    # AddGuide budget: at most 3 consecutive addguide segments (h3-multimodal-prompt §6.1).
-    ordered = [b for b in boundaries if (b.get("addguide") or {}).get("decision") == "use"]
-    ordered.sort(key=lambda b: seg_ids.index(str(b.get("to"))) if str(b.get("to")) in seg_ids else 10**6)
+    # AddGuide budget: at most 3 CONSECUTIVE addguide boundaries
+    # (h3-multimodal-prompt §6.1). Scan the full boundary sequence: a not_use,
+    # unsupported or needs_user_confirmation boundary breaks the run.
+    ordered = sorted(boundaries,
+                     key=lambda b: seg_ids.index(str(b.get("to"))) if str(b.get("to")) in seg_ids else 10**6)
     run = 0
     for b in ordered:
-        run += 1
+        if (b.get("addguide") or {}).get("decision") == "use":
+            run += 1
+        else:
+            run = 0
         if run > 3:
             errs.append(f"ADDGUIDE-BUDGET: more than 3 consecutive AddGuide boundaries "
-                        f"near {b.get('from')}->{b.get('to')}; break with an independent segment")
+                        f"ending at {b.get('from')}->{b.get('to')}; break with an independent segment")
             break
 
     if seg_ids:
@@ -162,8 +185,8 @@ def check(doc: dict, project: dict | None = None) -> list[str]:
             errs.append(f"{tag}: source must be one of {sorted(SOURCES)}")
         if r.get("decision") not in DECISIONS:
             errs.append(f"{tag}: decision must be one of {sorted(DECISIONS)}")
-        if not _reason_ok(r.get("reason")):
-            errs.append(f"{tag}: reason missing or placeholder")
+        if _needs_reason(r.get("decision")) and not _reason_ok(r.get("reason")):
+            errs.append(f"{tag}: use/unsupported needs a reason")
         if r.get("purpose") == "full_body_continuation" and r.get("decision") == "use":
             if r.get("source") not in ("previous_tail_frame", "previous_near_tail_frame"):
                 errs.append(f"{tag}: full-body continuation must come from the previous tail frame")
@@ -179,8 +202,8 @@ def check(doc: dict, project: dict | None = None) -> list[str]:
             errs.append(f"{tag}: effect must be one of {sorted(EFFECTS)}")
         if e.get("decision") not in DECISIONS:
             errs.append(f"{tag}: decision must be one of {sorted(DECISIONS)}")
-        if not _reason_ok(e.get("reason")):
-            errs.append(f"{tag}: reason missing or placeholder")
+        if _needs_reason(e.get("decision")) and not _reason_ok(e.get("reason")):
+            errs.append(f"{tag}: use/unsupported needs a reason")
         if e.get("decision") == "use":
             if e.get("effect") == "none":
                 errs.append(f"{tag}: decision=use with effect=none is contradictory")
@@ -198,9 +221,8 @@ def check(doc: dict, project: dict | None = None) -> list[str]:
         tag = f"lora[{i}]"
         if l.get("decision") not in DECISIONS:
             errs.append(f"{tag}: decision must be one of {sorted(DECISIONS)}")
-        if not _reason_ok(l.get("reason")):
-            errs.append(f"{tag}: reason missing or placeholder "
-                        "(not using a LoRA also needs the reason: base model / reference already sufficient?)")
+        if _needs_reason(l.get("decision")) and not _reason_ok(l.get("reason")):
+            errs.append(f"{tag}: use/unsupported needs a reason")
         if l.get("decision") == "use":
             if l.get("user_confirmed") is not True:
                 errs.append(f"{tag}: user_confirmed must be true before a LoRA is written")
@@ -215,8 +237,9 @@ def check(doc: dict, project: dict | None = None) -> list[str]:
         tag = f"workflow_capability[{i}]"
         if not isinstance(c.get("available"), bool):
             errs.append(f"{tag}: available must be true/false")
-        if not _reason_ok(c.get("evidence")):
-            errs.append(f"{tag}: evidence missing (workflow node / analysis ref)")
+        problem = _evidence_problem(c.get("evidence"), strict, bool(c.get("available")))
+        if problem:
+            errs.append(f"{tag}: {problem}")
 
     # 6. summary must not drift from the body.
     counts = {k: 0 for k in DECISIONS}
@@ -243,6 +266,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="check task/creative_decisions.json")
     ap.add_argument("--decisions", required=True)
     ap.add_argument("--project", default=None, help="project.json; enables boundary coverage checks")
+    ap.add_argument("--strict", action="store_true",
+                    help="reject legacy free-text capability evidence; require Graph node references")
     args = ap.parse_args()
 
     path = Path(args.decisions)
@@ -263,7 +288,7 @@ def main() -> int:
             return 2
         project = json.loads(pp.read_text(encoding="utf-8"))
 
-    errs = check(doc, project)
+    errs = check(doc, project, strict=args.strict)
     if errs:
         print(f"CREATIVE DECISIONS FAILED ({len(errs)} issue(s))")
         for e in errs:

@@ -101,17 +101,21 @@ def test_artifact_example():
 
 def test_review_report_example():
     validate("review-report.schema.json", {
-        "schema_version": "review-report/v1", "review_id": "REV-001",
+        "schema_version": "review-report/v2", "review_id": "REV-001",
         "artifact_ref": "task/drama/drama-plan.json", "artifact_hash": "b" * 64,
         "review_type": "plan", "reviewer_type": "independent_agent",
         "status": "REVISE",
         "findings": [{"finding_id": "F-001", "severity": "major",
                        "dimension": "audience_information",
+                       "refs": ["SC01-SH03"],
                        "evidence_location": "SC01-SH03@00:04.2",
                        "impact": "关键证据在预期揭示之前已经出现",
                        "repair_scope": "修改 SC01-SH02/SH03 的构图和焦点顺序",
-                       "recommendation": "先保持证据在画外，直到角色反应后再进入画面"}],
+                       "recommendation": "先保持证据在画外，直到角色反应后再进入画面",
+                       "certainty": "high"}],
         "independence_basis": "critique_context_reloaded_from_original_sources",
+        "review_session": {"creator_session": "sess-creator", "reviewer_session": "sess-reviewer",
+                           "saw_self_review": False, "independence_level": "separate_context"},
         "reviewed_version": 1, "created_at": "2026-12-07T10:00:00+08:00",
     })
 

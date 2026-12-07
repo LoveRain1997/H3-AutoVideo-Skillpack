@@ -381,7 +381,15 @@
       "type": ["string", "null"],
       "description": "段的参考视频路径，经 video_map.video_input 注入。motion_transfer 指源动作视频；舞蹈续接可指上一段产物（如 segments/S01.mp4）。ComfyUI：上传到 input 目录；Tela：把绝对路径交给 tela"
      },
-     "source_start": {"type": "number", "description": "源视频中本段起始秒数（取证台账）"},
+     "source_start": {"type": "number", "description": "源视频中本段起始秒数（取证台账）。动作引导时兼作 guide 的跳过秒数（等价 VHS_LoadVideo 的 skip_first_frames），Tela 没有起点偏移，Runner 用 ffmpeg -ss 预裁"},
+     "frame_step": {"type": ["integer", "null"], "minimum": 1, "description": "每 N 帧取 1（等价 VHS_LoadVideo 的 select_every_nth）。参考视频帧率高于 24 时用它降帧"},
+     "video_refs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "多引导视频：按顺序送模板的 ref_video_0..N。ComfyUI 侧上限 3（IMAGE 帧序列，要 VHS_LoadVideo 喂帧）；Tela 侧一次只收 1 条 guide，Runner 先把它们归一拼成一条（裁到本段帧数、统一画布与 24fps、音轨一并拼）"
+     },
      "source_range": {"type": "string", "description": "源视频中本段时间范围，如 00:00.000-00:14.500"},
      "lyrics_file": {
       "type": [
