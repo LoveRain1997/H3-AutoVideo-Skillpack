@@ -13,6 +13,7 @@
 | 命中条件 | 必须做 | 读哪里 |
 |---|---|---|
 | 任何任务（第一步） | 判定 `mode`；判不出就停下问用户，**不许猜** | `skills/intent-router/SKILL.md` |
+| 用户明确要求项目化管理 / 跨领域项目（如"小说同时出短剧和互动小说"） | 走 Creative OS 路线：总控判定 primary + supporting domains，初始化共享 Core（合同/Canon/参考权责/资产注册），再按路由表进领域导演；审批门命中时必须显式问用户 | `skills/creative-orchestrator/SKILL.md`、`core/README.md` |
 | 判完意图、**任何素材分析之前** | 走工作区识别/新建/沿用（W0–W3）；`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本；禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区 | `PROJECT_WORKSPACE.md`、`tools/project_workspace.py` |
 | 任务涉及 LoRA（剧本分析阶段，提示词之前） | 从 `loras/` 下的**同名 json** 读用途/触发词/建议强度（不凭文件名猜），出候选清单交用户确认；确认前不得使用任何 LoRA 效果 | `LORA_DECISION.md` |
 | 开场必问；用户给了本地路径或粘贴内容 | 问是否启用私有资料层，说"没有/不用"就跳过不追问；给了路径/内容先分类——只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill（走既有确认门），拿不准就问一句 | `PRIVATE_LAYER.md`（§6） |
@@ -41,8 +42,11 @@ AGENT_START_HERE → intent-router 判定任务类型
    ├─ motion_transfer→ video-reverse 取证 → 复述确认门 → 分段 → H3 →（出片时才需工作流）
    ├─ drama          → novel-to-assets（角色/场景/道具 + 剧情节段）→ drama-director（D0–D6 导演规划）→ 逐 Job H3
    ├─ image_only     → 图片视觉分析 → 按需调用 reference-mapper；不编舞、不出 H3、不生成
-   └─ galgame        → GALGAME_MODE.md + galgame-director/runtime → galgame.json + launcher
-                        （不写 project.json、不调 run_all.py、不进 G0–G8）
+   ├─ galgame        → GALGAME_MODE.md + galgame-director/runtime → galgame.json + launcher
+   │                      （不写 project.json、不调 run_all.py、不进 G0–G8）
+   └─ creative_os    → creative-orchestrator 总控：primary + supporting domains 判定
+                          → Core 初始化与校验（user-contract / canon / reference / asset registry）
+                          → 按路由表进领域导演 → 审批门 → 执行前三查 → 评审闭环
    ↓
 共享交付层：工作流分析或 Tela 模板选择（按需）→ 引擎服务启动（按需）→ Runner 执行（按需）→ 成片/交付
 ```

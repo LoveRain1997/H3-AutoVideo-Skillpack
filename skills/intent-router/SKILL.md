@@ -22,6 +22,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 | 短剧 | 小说/故事转剧本、人物场景锚定、分镜与视频提示词 | 小说原文或剧情梗概 |
 | 动作迁移 | 从参考视频提取动作，迁移到指定人物和场景 | 参考视频 + 目标人物图 |
 | Galgame | 小说转互动剧情，人物立绘、场景与剧情节点 | 小说原文 |
+| 项目化管理（Creative OS） | 跨领域项目统一管理：合同、事实、素材权责、审批与评审闭环 | 项目目标 + 各交付物诉求 |
 | 其他 H3 创作 / 先发素材 | 直接描述目标，或先给素材由 AI 判断 | 用户的描述或素材 |
 
 引导话术要点：**说明每项能做什么 + 最少需要什么**，结尾用一句开放问题收口（例如"这次最想完成什么？也可以直接发素材"）。不输出大段能力清单占满回复；用户已说明的素材、舞种、时长、风格等直接沿用，不二次确认。引导后回到判定表。
@@ -36,6 +37,8 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 | 小说改编 + 音乐/歌词 | `drama`，段计划叠加 beats/字位 | 资产照出；卡点进段 prompt；镜头设计同样先走 `drama-director`（不出图像分镜） |
 | 只有图片，无音乐无小说 | `drama`（纯资产+短片） | 只做角色/场景/道具与段 |
 | **小说/故事文本 + 想要可点击推进、有选择分支和存档的视觉小说/互动阅读** | **`galgame`** | **galgame-director + galgame-runtime：原文事实账本 → 角色/场景设定 → 路线图 → 节点对话/分支 → 资产计划 → `galgame.json` + `galgame_launcher.py`；零依赖本地 UI，可选 ComfyUI 后台预生成。不写 project.json、不调 run_all.py** |
+| **想要玩法型游戏（操作/关卡/数值/引擎运行），不是"读故事点选分支"** | **`game`** | **game-director 能力尚未就绪：如实告知并停下确认，禁止误入 galgame 路线（视觉小说 ≠ 玩法游戏）** |
+| **跨领域项目 / 项目化管理（同一项目多交付物，或用户明说"项目化/Creative OS/统一管理"）** | **`creative_os`** | **creative-orchestrator 总控：判定 primary + supporting domains → Core 初始化校验（`tools/init_creative_project.py`、`validate_project_state.py`）→ 按其路由表进领域导演。不写 project.json（Core 用 `creative_project.json`），各领域内部流程仍走各自导演 Skill** |
 | 只有图片，只要分析/学习 | `image_only` | 属分析任务——不转短剧、不虚构运动事实；写 `"task_type": "image_only"` 并跳过生成阶段 |
 | 信号冲突或全无 | **进入「意图引导」** | 只问缺口，禁止猜测或套固定问卷 |
 
@@ -46,7 +49,8 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 - dance 的歌词可有可无：无歌词不编造，无音乐不编造 BPM。
 - **motion_transfer 的反推必须先过复述确认门**：源视频动作/时间/不对称结尾理解错会全片错；未确认不得编译提示词。
 - motion_transfer 每段 ≤15s、段内时钟从 00:00、参考视频注入工作流 `ref_videos.ref_video_0`（若工作流有该槽）。
-- 判断结果必须显式落 `project.json.mode`（Runner 另有素材特征兜底推断，但不能代替 AI 判断）；**galgame 例外：用独立 `galgame.json`，不伪造 project.json**。
+- 判断结果必须显式落 `project.json.mode`（Runner 另有素材特征兜底推断，但不能代替 AI 判断）；**galgame 例外：用独立 `galgame.json`，不伪造 project.json**；**creative_os 例外：用共享 Core 的 `creative_project.json`，不伪造 project.json**。
+- `creative_os` 与单领域 mode 不互斥：Core 项目里的每个领域任务仍按上表进入对应领域导演；`creative_os` 只接管项目层（合同/路由/审批/状态），不接管领域创作。
 - galgame 是「读故事 + 点选分支 + 存档」的体验，不是短剧换 UI：不出视频分镜、不执行 H3 视频工作流、不要求用户接触节点 ID；无小说原文不编造剧情，无 ComfyUI 工作流仍要能纯文本运行。
 - galgame 若用户要「先看 UI 效果」，用 `--mock-images` 生成可辨识占位图（标准库 PNG，不开 ComfyUI），菜单会标注模拟模式。
 
