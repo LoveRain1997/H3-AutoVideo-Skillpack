@@ -52,7 +52,9 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 
 **J. 成片反馈**：有真实视频才做成片评估；无视频必须写 `NOT_RUN`，`NOT_RUN` 永不解释为 PASS。
 
-**K. 环境自检（脚本生成之后、提交之前）**：离线跑一遍，不连服务、不发请求——`python runner/run_all.py --check --config project.json`；工作流结构、孤儿节点、悬空引用、映射、节点注册与模型文件在场性走 `python tools/verify_workflow_inputs.py`；`extra_model_paths.yaml` 走 `python tools/validate_extra_model_paths.py`（未验过就会带空模型列表启动，故障拖到 POST /prompt 才暴露）。权重在场与 checkpoint/quant 配对在这一步核对，缺什么列什么，不静默换模型。环境自检不过不许提交任务，也不许拿“先跑跑看”当验证。
+**K. 艺术自检（提示词成稿之后、环境自检之前）**：投喂只有两样——本业务导演台（`core/quality/director-stand.md` 的 `## 短剧导演台`）+ `prompts/jobNN.md` 全部提示词；生成器 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route drama --project <项目目录> --write` 落成 `task/review-request.md`，单份自足、提示词全文内嵌，**不带** plan、Context、哈希、参考图、编排。交给另一个 AI 会话（不是写提示词的人），一次读完全片、一次把待改点列全，回执固定 `task/art-review.md`、首行为第几轮：只做艺术判断——不评分、不编号、不建字段、不写条数；一行一条「哪一镜／原句／哪里不对／改成什么方向」；末句明写能不能往下走。写提示词的一方按回执一次改完，下一轮只核验收。**结构门全绿不等于艺术通过，艺术自检不过不进生成。**
+
+**L. 环境自检（脚本生成之后、提交之前）**：离线跑一遍，不连服务、不发请求——`python runner/run_all.py --check --config project.json`；工作流结构、孤儿节点、悬空引用、映射、节点注册与模型文件在场性走 `python tools/verify_workflow_inputs.py`；`extra_model_paths.yaml` 走 `python tools/validate_extra_model_paths.py`（未验过就会带空模型列表启动，故障拖到 POST /prompt 才暴露）。权重在场与 checkpoint/quant 配对在这一步核对，缺什么列什么，不静默换模型。环境自检不过不许提交任务，也不许拿“先跑跑看”当验证。
 
 ## 2. 表演设计
 

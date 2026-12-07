@@ -223,3 +223,4 @@ Launcher 只消费已确认资产，**不在游戏运行时重新设计人物/�
 - G7 Galgame JSON 通过 schema 和 launcher `--check`（结构门）+ `--check --check-filled`（生成门：占位残留/缺 speaker/缺 prompt 拦截）；
 - G8 CF 图片工作流（如启用）映射真实且输出为图片节点；
 - G9 导出质量门（2026-12-03）：导出 Ren'Py `script.rpy`（UI「导出 .rpy」按钮 / `GET /api/export`）必须通过 `renpy_export_selfcheck()`——label start 唯一、jump 无悬空、image 全部有 define、menu/return 数量与节点结构一致、无孤立 label；不通过返回 422 并列明问题，绝不交付半残脚本。
+- G10 艺术自检（提示词成稿之后、提交之前）：投喂只有两样——`core/quality/director-stand.md` 的 `## 视觉小说导演台` + `prompts/sceneNN.md` 全部提示词，由 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route galgame --project <项目目录> --write` 落成 `task/review-request.md`（单份自足、全文内嵌，不带 JSON、背景设定、资产清单）。交另一个 AI 会话一次读完、一次列全，回执固定 `task/art-review.md`，首行第几轮：只做艺术判断，不评分不编号不建字段；一行一条「哪个场景／原句／哪里不对／改成什么方向」；末句写能不能往下走。结构门（G7）全绿不等于艺术通过。
