@@ -438,5 +438,49 @@ class TestServerSource(Tmp):
         self.assertNotIn("NODE_NOT_REGISTERED", codes(issues))
 
 
+class TestSubgraphActivity(Tmp):
+    """子图展平后 id 对不上时，只给 UNKNOWN，不冒充 UI 的 bypass/mute。"""
+
+    def graph(self):
+        return {"12_7": {"class_type": "UNETLoader",
+                         "inputs": {"unet_name": "m.safetensors"}},
+                "13": {"class_type": "SaveVideo", "inputs": {"images": ["12_7", 0]}}}
+
+    def test_unknown_when_ui_id_cannot_be_matched(self):
+        wf = write_json(self.root / "sub.api.json", self.graph())
+        ui = write_json(self.root / "sub.ui.json",
+                        {"nodes": [{"id": 12}, {"id": 13}], "links": []})
+        empty_models = self.root / "models"
+        (empty_models / "diffusion_models").mkdir(parents=True)
+        issues, ctx = vw.check(wf, ui_path=ui, models_root=[empty_models])
+        st = vw.node_states(ctx)["12_7"]
+        self.assertEqual(st.activation, "UNKNOWN")
+        self.assertEqual(st.reachability, "REACHABLE")
+        self.assertEqual(st.source, "unknown")
+        # 未确认活跃 → 只报潜在缺失，绝不判硬缺失
+        self.assertIn("MODEL_POTENTIAL_MISSING", codes(issues))
+        self.assertNotIn("MODEL_MISSING", codes(issues))
+        self.assertTrue(any("无法判定" in n for n in ctx.notes), ctx.notes)
+
+    def test_without_ui_reachability_still_decides(self):
+        wf = write_json(self.root / "sub2.api.json", self.graph())
+        empty_models = self.root / "models"
+        (empty_models / "diffusion_models").mkdir(parents=True)
+        issues, ctx = vw.check(wf, models_root=[empty_models])
+        st = vw.node_states(ctx)["12_7"]
+        self.assertEqual(st.activation, "ACTIVE")
+        self.assertEqual(st.source, "api_graph")
+        self.assertIn("MODEL_MISSING", codes(issues))
+
+    def test_json_exposes_three_dimensions(self):
+        wf = write_json(self.root / "sub3.api.json", self.graph())
+        ui = write_json(self.root / "sub3.ui.json",
+                        {"nodes": [{"id": 12}, {"id": 13}], "links": []})
+        r = run([VERIFY, wf, "--ui", ui, "--json"])
+        payload = json.loads(r.stdout)
+        node = payload["states"]["12_7"]
+        self.assertEqual(set(node), {"activation", "reachability", "source"})
+
+
 if __name__ == "__main__":
     unittest.main()

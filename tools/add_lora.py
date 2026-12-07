@@ -1,237 +1,724 @@
 #!/usr/bin/env python3
-"""Add a LoRA to a ComfyUI API-format workflow (all bundled bases supported).
+"""LoRA 写入器：决策授权 → 目标节点适配 → 写入 → 回读闭环。
 
-Two LoRA mechanisms exist across the shipped bases; the tool auto-detects the
-target node (or takes --node):
+两条入口:
+1. 正式路径（Skill 默认）：`--decision task/lora_decision.json`
+   写入器自己读已批准的条目与最终强度，**不接受**工作流阶段临时改选的 LoRA。
+2. 开发调试：`--manual --lora X.safetensors --strength 0.8`（必须显式承认绕过授权门）。
 
-1. `Power Lora Loader (rgthree)` — qwen image base (node 3), drama base (node 239).
-   Server side (rgthree py/power_lora_loader.py `load_loras(**kwargs)`) accepts ANY
-   `lora_*` key with {"on", "lora", "strength"[, "strengthTwo"]} — no slot limit.
-   → append `lora_{max+1}`.
-2. `LoraLoaderModelOnly` — dance base (node 169), drama base (node 169).
-   One lora per node → default inserts a new node chained after it (all consumers
-   of [nid,0] rewired); `--replace` swaps the existing lora instead.
+支持的节点（按适配器分，不把参数混在一个 if/else 里）:
+- `Power Lora Loader (rgthree)`：追加 `lora_N` 槽 / 同名则更新强度
+- `LoraLoaderModelOnly`：插链或 `--replace`（不支持 CLIP 强度、不支持 on/off）
+- `Lora Loader (LoraManager)`：写 `loras` 列表（字符串或数组两种序列化都认）
+- `Lora Stacker (LoraManager)`：写列表，并要求下游唯一 Loader
+- `WanVideo Lora Select (LoraManager)`：写列表，不支持 CLIP 强度
+文本来源型（Text Loader / From Text）与动态型（Pool / Randomizer / Cycler）本轮只识别不写入。
 
-Decision gate: which LoRA and what strength must come from the user-approved
-`task/lora_decision.json` (LORA_DECISION.md) — this tool only writes the entry.
+纪律:
+- 重复判定按文件路径/文件名，不按展示名；同名不同路径 → 歧义停止；
+- 同一文件已在 Stack 或 Loader 另一处 → 重复来源停止，不双重加载；
+- 只改目标节点的目标字段，已有条目的未知字段（`lbw`/`curve` 等）原样保留；
+- 写盘后重新解析逐项比对，不一致即失败，绝不假定成功；
+- 不做 UI 格式写入（UI `widgets_values` 与 API `inputs` 是两套序列化）。
 
-Usage:
-  python tools/add_lora.py task/image.api.json --lora 电影感loraV1.0正式版.safetensors \
-      --strength 0.8 --out task/image.api.new.json
-  python tools/add_lora.py task/video_first.api.json --lora DANCE-minimax-h3.safetensors \
-      --strength 1.0 --node 169 --out task/video_first.api.new.json
-  python tools/add_lora.py task/image.api.json --lora xxx.safetensors --off \
-      --out task/image.api.new.json   # 预登记但禁用（on=false）
+用法:
+  python tools/add_lora.py workflow.api.json --decision task/lora_decision.json \\
+      --loras-dir D:/ComfyUI/models/loras --node 56 --out workflow.lora.json
+  python tools/add_lora.py workflow.api.json --manual --lora DANCE.safetensors \\
+      --strength 1.0 --out workflow.new.json
+退出码: 0 成功且回读一致；1 拒绝写入或回读不一致；2 输入/参数错误。
 """
 from __future__ import annotations
 
 import argparse
+import copy
 import json
+import sys
+from dataclasses import dataclass, field
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lora_decision import load_decision, validate  # noqa: E402
 
 POWER_LOADER = "Power Lora Loader (rgthree)"
 MODEL_ONLY = "LoraLoaderModelOnly"
-LORA_CLASSES = (POWER_LOADER, MODEL_ONLY)
+LM_LOADER = "Lora Loader (LoraManager)"
+LM_STACKER = "Lora Stacker (LoraManager)"
+LM_WAN_SELECT = "WanVideo Lora Select (LoraManager)"
+UNSUPPORTED = {
+    "LoRA Text Loader (LoraManager)": "上游 STRING 源，本轮只识别不写入（P1）",
+    "WanVideo Lora Select From Text (LoraManager)": "上游 STRING 源，本轮只识别不写入（P1）",
+    "Lora Pool (LoraManager)": "动态 LoRA 池，本轮只读（P2）",
+    "Lora Randomizer (LoraManager)": "动态随机，本轮只读（P2）",
+    "Lora Cycler (LoraManager)": "动态轮换，本轮只读（P2）",
+}
 
 
-def fail(msg: str) -> None:
-    raise SystemExit(msg)
+class WriteError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.message = message
 
+
+def fail(msg: str, code: int = 1) -> None:
+    raise SystemExit(msg if code == 1 else f"{msg}")
+
+
+def base_name(name: str) -> str:
+    return norm_name(str(name or "").replace("\\", "/").rsplit("/", 1)[-1])
+
+
+def norm_name(name: str) -> str:
+    return str(name or "").strip().replace("\\", "/").casefold()
+
+
+def path_key(name: str, loras_dir: Path | None, sha256: str | None = None) -> str:
+    if sha256:
+        return f"sha256:{sha256}"
+    rel = str(name or "").replace("\\", "/").strip()
+    if loras_dir and rel and not Path(rel).is_absolute():
+        rel = f"{Path(loras_dir).as_posix().rstrip('/')}/{rel}"
+    return norm_name(rel)
+
+
+def fnum(v, default=None):
+    if isinstance(v, bool):
+        return default
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str):
+        try:
+            return float(v.strip())
+        except ValueError:
+            return default
+    return default
+
+
+@dataclass
+class LoraEntry:
+    name: str
+    model_strength: float
+    clip_strength: float | None = None
+    active: bool = True
+    source: str = "manual"
+    sha256: str | None = None
+    key: str = ""
+    trigger_words: list = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.key:
+            self.key = norm_name(self.name)
+
+    def snapshot(self) -> dict:
+        clip = None if self.clip_strength is None else round(float(self.clip_strength), 6)
+        return {"name": norm_name(self.name),
+                "model_strength": round(float(self.model_strength), 6),
+                "clip_strength": clip, "active": bool(self.active)}
+
+
+def snap(entries: list[LoraEntry]) -> list[dict]:
+    return sorted((e.snapshot() for e in entries), key=lambda d: (d["name"], d["model_strength"]))
+
+
+# ---------------------------------------------------------------- 适配器
+
+class Adapter:
+    classes: tuple[str, ...] = ()
+    supports_clip = True
+    supports_toggle = True
+    multi = True
+    label = ""
+
+    def read(self, node: dict) -> list[LoraEntry]:
+        raise NotImplementedError
+
+    def apply(self, node: dict, entry: LoraEntry, graph: dict | None = None) -> str:
+        raise NotImplementedError
+
+
+def _find_duplicate(entries: list[LoraEntry], entry: LoraEntry) -> LoraEntry | None:
+    for e in entries:
+        if e.key == entry.key:
+            return e
+        if base_name(e.name) != base_name(entry.name):
+            continue
+        if norm_name(e.name) == norm_name(entry.name):
+            return e
+        raise WriteError(
+            "DUPLICATE_AMBIGUOUS",
+            f"同名不同路径：已在用 {e.name!r}，待写入 {entry.name!r}；"
+            f"不按展示名合并，请先人工确认是同一个文件")
+    return None
+
+
+class RgthreeAdapter(Adapter):
+    classes = (POWER_LOADER,)
+    label = "rgthree 多槽"
+
+    def _slots(self, node: dict) -> dict:
+        return {k: v for k, v in (node.get("inputs") or {}).items()
+                if k.startswith("lora_") and isinstance(v, dict)}
+
+    def read(self, node: dict) -> list[LoraEntry]:
+        out = []
+        for k, v in self._slots(node).items():
+            name = v.get("lora")
+            if not isinstance(name, str) or not name:
+                continue
+            out.append(LoraEntry(name=name, model_strength=fnum(v.get("strength"), 1.0),
+                                 clip_strength=fnum(v.get("strengthTwo")),
+                                 active=bool(v.get("on", True)), source=f"slot {k}"))
+        return out
+
+    def apply(self, node: dict, entry: LoraEntry, graph: dict | None = None) -> str:
+        inputs = node.setdefault("inputs", {})
+        slots = self._slots(node)
+        current = self.read(node)
+        dup = _find_duplicate(current, entry)
+        if dup:
+            for k, v in slots.items():
+                if norm_name(v.get("lora")) == norm_name(dup.name):
+                    v["strength"] = entry.model_strength
+                    if entry.clip_strength is not None:
+                        v["strengthTwo"] = entry.clip_strength
+                    v["on"] = entry.active
+                    return (f"node 已有 {k}（{dup.name}）：更新强度为 "
+                            f"{entry.model_strength}/clip={entry.clip_strength}，on={entry.active}")
+            raise WriteError("DUPLICATE_AMBIGUOUS",
+                             f"按路径判定 {entry.name!r} 已存在，但槽位名称不一致，停止写入")
+        idx = 0
+        for k in slots:
+            try:
+                idx = max(idx, int(k[len("lora_"):]))
+            except ValueError:
+                continue
+        slot = f"lora_{idx + 1}"
+        item = {"on": entry.active, "lora": entry.name, "strength": entry.model_strength}
+        if entry.clip_strength is not None:
+            item["strengthTwo"] = entry.clip_strength
+        inputs[slot] = item
+        return f"追加 {slot} = {json.dumps(item, ensure_ascii=False)}"
+
+
+class ModelOnlyAdapter(Adapter):
+    classes = (MODEL_ONLY,)
+    supports_clip = False
+    supports_toggle = False
+    multi = False
+    label = "单 LoRA 模型节点"
+
+    def read(self, node: dict) -> list[LoraEntry]:
+        inputs = node.get("inputs") or {}
+        name = inputs.get("lora_name")
+        if not isinstance(name, str) or not name:
+            return []
+        return [LoraEntry(name=name, model_strength=fnum(inputs.get("strength_model"), 1.0))]
+
+    def apply(self, node: dict, entry: LoraEntry, graph: dict | None = None) -> str:
+        raise WriteError("INTERNAL", "ModelOnlyAdapter.apply 由 write_model_only 处理")
+
+
+class LoraManagerPayloadAdapter(Adapter):
+    """LoraManager 系节点：`loras` 可能是 JSON 字符串，也可能是数组。"""
+
+    supports_clip = True
+
+    def __init__(self, class_name: str):
+        self.classes = (class_name,)
+        self.label = class_name
+
+    # -- payload 探测：不硬编码单一版本序列化 --
+    def payload(self, node: dict) -> tuple[str, str, list]:
+        inputs = node.get("inputs") or {}
+        keys = ["loras"] + [k for k in inputs if k != "loras"]
+        for key in keys:
+            if key not in inputs:
+                continue
+            raw = inputs[key]
+            if isinstance(raw, str):
+                try:
+                    data = json.loads(raw)
+                except ValueError:
+                    continue
+                if isinstance(data, list) and all(isinstance(x, dict) for x in data):
+                    return key, "str", data
+            elif isinstance(raw, list) and all(isinstance(x, dict) for x in raw):
+                return key, "list", raw
+        raise WriteError(
+            "TARGET_SCHEMA_UNKNOWN",
+            f"{node.get('class_type')} 找不到可解析的 LoRA 列表字段（现有键："
+            f"{', '.join(inputs) or '无'}）；结构与本工具认知不符，停止写入")
+
+    @staticmethod
+    def _name(item: dict) -> str:
+        for k in ("name", "lora", "lora_name", "file"):
+            v = item.get(k)
+            if isinstance(v, str) and v:
+                return v
+        return ""
+
+    @staticmethod
+    def _keys(items: list[dict]) -> tuple[str, str]:
+        """从已有条目推断本版本用哪两个字段名（保留插件版本差异）。"""
+        model_key, clip_key = "strength", "clipStrength"
+        if items:
+            sample = items[0]
+            for cand in ("strength", "strength_model", "weight"):
+                if cand in sample:
+                    model_key = cand
+                    break
+            for cand in ("clipStrength", "strength_clip", "clip_strength"):
+                if cand in sample:
+                    clip_key = cand
+                    break
+        return model_key, clip_key
+
+    def read(self, node: dict) -> list[LoraEntry]:
+        try:
+            _, _, items = self.payload(node)
+        except WriteError:
+            return []
+        mk, ck = self._keys(items)
+        out = []
+        for item in items:
+            name = self._name(item)
+            if not name:
+                continue
+            out.append(LoraEntry(name=name, model_strength=fnum(item.get(mk), 1.0),
+                                 clip_strength=fnum(item.get(ck)),
+                                 active=bool(item.get("active", True))))
+        return out
+
+    def apply(self, node: dict, entry: LoraEntry, graph: dict | None = None) -> str:
+        key, fmt, items = self.payload(node)
+        mk, ck = self._keys(items)
+        dup = _find_duplicate(self.read(node), entry)
+        if dup:
+            for item in items:
+                if norm_name(self._name(item)) != norm_name(dup.name):
+                    continue
+                item[mk] = entry.model_strength
+                if entry.clip_strength is not None:
+                    item[ck] = entry.clip_strength
+                item["active"] = entry.active
+                self._store(node, key, fmt, items)
+                return (f"{key} 中已有 {dup.name}：更新为 strength={entry.model_strength}"
+                        f"/clip={entry.clip_strength}，active={entry.active}")
+        item = {"name": entry.name, "active": entry.active, mk: entry.model_strength}
+        if entry.clip_strength is not None:
+            item[ck] = entry.clip_strength
+        items.append(item)
+        self._store(node, key, fmt, items)
+        return f"{key} 追加 {json.dumps(item, ensure_ascii=False)}（共 {len(items)} 条）"
+
+    def _store(self, node: dict, key: str, fmt: str, items: list) -> None:
+        if fmt == "str":
+            node["inputs"][key] = json.dumps(items, ensure_ascii=False)
+        else:
+            node["inputs"][key] = items
+
+
+class StackerAdapter(LoraManagerPayloadAdapter):
+    supports_clip = True
+
+    def __init__(self) -> None:
+        super().__init__(LM_STACKER)
+
+
+class WanSelectAdapter(LoraManagerPayloadAdapter):
+    supports_clip = False
+
+    def __init__(self) -> None:
+        super().__init__(LM_WAN_SELECT)
+
+
+ADAPTERS: list[Adapter] = [RgthreeAdapter(), ModelOnlyAdapter(),
+                           LoraManagerPayloadAdapter(LM_LOADER),
+                           StackerAdapter(), WanSelectAdapter()]
+
+
+def adapter_for(node: dict) -> Adapter | None:
+    ct = node.get("class_type")
+    for a in ADAPTERS:
+        if ct in a.classes:
+            return a
+    return None
+
+
+def consumer_edges(graph: dict, nid: str) -> list[tuple[str, str]]:
+    out = []
+    for other, node in graph.items():
+        for field, val in (node.get("inputs") or {}).items():
+            if isinstance(val, list) and len(val) == 2 and str(val[0]) == nid:
+                out.append((other, field))
+    return out
+
+
+# ---------------------------------------------------------------- 目标与结构
 
 def load_graph(path: str) -> dict:
     p = Path(path)
     if not p.is_file():
-        fail(f"工作流不存在：{p}")
+        raise WriteError("INPUT_NOT_FOUND", f"工作流不存在：{p}")
     doc = json.loads(p.read_text(encoding="utf-8"))
     if isinstance(doc, dict) and isinstance(doc.get("nodes"), list):
-        fail("这是 UI 格式工作流——先跑 tools/workflow-tools/ui_to_api.py 转成 API 格式再加 LoRA")
+        raise WriteError("UI_FORMAT",
+                         "这是界面格式工作流——先跑 tools/workflow-tools/ui_to_api.py 转成 API 格式")
     if not (isinstance(doc, dict) and doc
             and all(isinstance(v, dict) and "class_type" in v for v in doc.values())):
-        fail("工作流必须是 ComfyUI API 格式（{nid:{class_type,...}}）")
+        raise WriteError("NOT_API_GRAPH", "工作流必须是 API 格式（{nid:{class_type,...}}）")
     return doc
 
 
-def find_targets(graph: dict, node_id: str | None) -> tuple[str, str]:
-    """返回 (nid, class_type)。--node 显式指定；否则自动发现，多于一个候选时报错列出。"""
+def reachable(graph: dict) -> set[str]:
+    outs = [k for k, v in graph.items() if v.get("class_type") in
+            ("SaveVideo", "SaveImage", "VHS_VideoCombine", "CreateVideo")]
+    seen, stack = set(), list(outs)
+    while stack:
+        k = stack.pop()
+        if k in seen:
+            continue
+        seen.add(k)
+        for v in (graph[k].get("inputs") or {}).values():
+            if isinstance(v, list) and len(v) == 2 and str(v[0]) in graph:
+                stack.append(str(v[0]))
+    return seen
+
+
+def resolve_target(graph: dict, node_id: str | None) -> tuple[str, Adapter]:
+    candidates = [(nid, adapter_for(n)) for nid, n in graph.items() if adapter_for(n)]
+    unsupported = {nid: ct for nid, n in graph.items()
+                   if (ct := n.get("class_type")) in UNSUPPORTED}
     if node_id:
         nid = str(node_id)
         node = graph.get(nid)
         if not node:
-            fail(f"--node {nid} 不在工作流里")
-        if node.get("class_type") not in LORA_CLASSES:
-            fail(f"节点 {nid} 是 {node.get('class_type')}，不是可加 LoRA 的节点（{', '.join(LORA_CLASSES)}）")
-        return nid, node["class_type"]
-    hits = [(k, v["class_type"]) for k, v in graph.items()
-            if v.get("class_type") in LORA_CLASSES]
-    if not hits:
-        fail("工作流里没有 Power Lora Loader (rgthree) / LoraLoaderModelOnly 节点；"
-             "如需新增 LoRA 节点请先在 ComfyUI 里加好再转换")
-    if len(hits) > 1:
-        listing = "\n".join(f"  node {k}: {c}" for k, c in hits)
-        fail(f"发现 {len(hits)} 个 LoRA 节点，请用 --node 指定：\n{listing}")
-    return hits[0]
+            raise WriteError("TARGET_NOT_FOUND", f"--node {nid} 不在工作流里")
+        ct = node.get("class_type")
+        if ct in UNSUPPORTED:
+            raise WriteError("TARGET_UNSUPPORTED", f"{nid} 是 {ct}：{UNSUPPORTED[ct]}")
+        ad = adapter_for(node)
+        if not ad:
+            known = sorted({a.classes[0] for a in ADAPTERS})
+            raise WriteError("TARGET_UNSUPPORTED",
+                             f"{nid} 是 {ct}，不是可写 LoRA 节点（支持：{', '.join(known)}）")
+    else:
+        if not candidates:
+            extra = "；另有只读节点：" + "、".join(f"{k}={v}" for k, v in unsupported.items()) \
+                if unsupported else ""
+            raise WriteError("NO_TARGET",
+                             "工作流里没有可写 LoRA 节点（rgthree / LoraLoaderModelOnly / "
+                             "LoraManager Loader-Stacker-WanSelect）" + extra)
+        if len(candidates) > 1:
+            listing = "\n".join(f"  node {k}: {c}" for k, c in candidates)
+            raise WriteError("MULTI_TARGET",
+                             f"发现 {len(candidates)} 个 LoRA 节点，请用 --node 指定：\n{listing}")
+        nid, ad = candidates[0]
+        assert ad is not None
+    if nid not in reachable(graph):
+        raise WriteError("TARGET_UNREACHABLE",
+                         f"节点 {nid} 不在输出链上，写入不会生效（接到采样/输出链后再写）")
+    return nid, ad
 
 
-def append_power_lora(graph: dict, nid: str, name: str, strength: float,
-                      clip_strength: float | None, on: bool) -> str:
-    inputs = graph[nid].setdefault("inputs", {})
-    idx = 0
-    for k, v in inputs.items():
-        if k.startswith("lora_"):
-            try:
-                idx = max(idx, int(k[len("lora_"):]))
-            except ValueError:
-                pass
-    entry = {"on": on, "lora": name, "strength": strength}
-    if clip_strength is not None:
-        entry["strengthTwo"] = clip_strength
-    slot = f"lora_{idx + 1}"
-    inputs[slot] = entry
-    return f"node {nid} 追加 {slot} = {json.dumps(entry, ensure_ascii=False)}"
+def check_structure(graph: dict, nid: str, adapter: Adapter) -> None:
+    ct = graph[nid].get("class_type")
+    if ct != LM_STACKER:
+        return
+    edges = consumer_edges(graph, nid)
+    if not edges:
+        raise WriteError("STACK_ORPHAN", f"{nid} 是 Lora Stacker，但没有任何下游消费者")
+    targets = {e[0] for e in edges}
+    if len(targets) > 1:
+        raise WriteError("STACK_MULTI_CONSUMER",
+                         f"{nid} 的 LORA_STACK 接到 {len(targets)} 个下游 "
+                         f"({', '.join(sorted(targets))})；改它会影响多条分支，拒绝自动写入")
+    down = graph[next(iter(targets))]
+    if down.get("class_type") not in (LM_LOADER, LM_STACKER):
+        raise WriteError("STACK_WRONG_CONSUMER",
+                         f"{nid} 的下游是 {down.get('class_type')}，不是 LoraManager Loader；"
+                         f"LORA_STACK 接错节点时不应继续写")
 
 
-def insert_model_only(graph: dict, nid: str, name: str, strength: float,
-                      replace: bool) -> str:
+def chain_duplicates(graph: dict, nid: str, entry: LoraEntry) -> None:
+    """同一文件已在上下游另一处 → 拒绝，避免双重加载。"""
+    root = graph[nid]
+    neighbours: set[str] = {e[0] for e in consumer_edges(graph, nid)}
+    stack = [str(v[0]) for v in (root.get("inputs") or {}).values()
+             if isinstance(v, list) and len(v) == 2 and str(v[0]) in graph]
+    seen = set()
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        neighbours.add(cur)
+        for v in (graph[cur].get("inputs") or {}).values():
+            if isinstance(v, list) and len(v) == 2 and str(v[0]) in graph:
+                stack.append(str(v[0]))
+    for other in neighbours:
+        ad = adapter_for(graph[other])
+        if not ad:
+            continue
+        for e in ad.read(graph[other]):
+            if e.key == entry.key or norm_name(e.name) == norm_name(entry.name):
+                raise WriteError(
+                    "DUPLICATE_CHAIN",
+                    f"{entry.name!r} 已在 node {other}（{graph[other].get('class_type')}）加载；"
+                    f"Stack+Loader 双重加载会叠加强度，先人工确认")
+
+
+# ---------------------------------------------------------------- 写入
+
+def write_model_only(graph: dict, nid: str, entry: LoraEntry, replace: bool) -> str:
     node = graph[nid]
     inputs = node.setdefault("inputs", {})
     if replace:
         old = inputs.get("lora_name")
-        inputs["lora_name"], inputs["strength_model"] = name, strength
-        return f"node {nid} 替换 lora_name：{old} -> {name}（strength_model={strength}）"
-    next_id = max((int(k) for k in graph if k.isdigit()), default=0) + 1
+        inputs["lora_name"], inputs["strength_model"] = entry.name, entry.model_strength
+        return f"node {nid} 替换 lora_name：{old} -> {entry.name}（strength_model={entry.model_strength}）"
+    next_id = max((int(k) for k in graph if str(k).isdigit()), default=0) + 1
     new_id = str(next_id)
     consumers = []
-    for k, v in graph.items():
-        for field, val in (v.get("inputs") or {}).items():
-            if isinstance(val, list) and len(val) == 2 and val[0] == nid and val[1] == 0:
-                consumers.append(f"{k}.{field}")
-                v["inputs"][field] = [new_id, 0]
+    for other, field in consumer_edges(graph, nid):
+        val = graph[other]["inputs"][field]
+        if val[1] == 0:
+            consumers.append(f"{other}.{field}")
+            graph[other]["inputs"][field] = [new_id, 0]
     graph[new_id] = {"class_type": MODEL_ONLY,
-                     "inputs": {"model": [nid, 0], "lora_name": name,
-                                "strength_model": strength},
-                     "_meta": {"title": f"LoRA 追加 {name}"}}
+                     "inputs": {"model": [nid, 0], "lora_name": entry.name,
+                                "strength_model": entry.model_strength},
+                     "_meta": {"title": f"LoRA 追加 {entry.name}"}}
     chain = "、".join(consumers) or "（无下游——新节点暂不接入主链，请人工检查）"
-    return (f"插入 node {new_id}（{MODEL_ONLY}）串在 node {nid} 之后，"
-            f"原下游 {chain} 已改接新节点；lora={name} strength={strength}")
+    return (f"插入 node {new_id}（{MODEL_ONLY}）串在 node {nid} 之后，原下游 {chain} 已改接；"
+            f"lora={entry.name} strength={entry.model_strength}")
 
 
-def lora_state(graph: dict) -> dict[str, dict]:
-    """统一的 LoRA 状态表示（契约 §3 闭环）：名称 / 启用 / 模型强度 / CLIP 强度 / 触发词。"""
-    state: dict[str, dict] = {}
+def apply_entries(graph: dict, nid: str, adapter: Adapter,
+                  entries: list[LoraEntry], replace: bool = False) -> list[str]:
+    msgs = []
+    if not adapter.multi and len(entries) > 1:
+        raise WriteError(
+            "TARGET_SINGLE_SLOT",
+            f"{graph[nid].get('class_type')} 只能承载一个 LoRA；"
+            f"多条请改用 Power Lora Loader 或 LoraManager Loader")
+    for entry in entries:
+        if not adapter.supports_clip and entry.clip_strength is not None \
+                and abs(entry.clip_strength - entry.model_strength) > 1e-9:
+            raise WriteError(
+                "TARGET_NO_CLIP",
+                f"{graph[nid].get('class_type')} 不支持独立 CLIP 强度"
+                f"（决策里 clip={entry.clip_strength}，model={entry.model_strength}）；"
+                f"不能假装已应用，请改决策或换节点")
+        if not adapter.supports_toggle and not entry.active:
+            raise WriteError("TARGET_NO_TOGGLE",
+                             f"{graph[nid].get('class_type')} 没有 on/off；禁用项请直接从决策里删掉")
+        chain_duplicates(graph, nid, entry)
+        if isinstance(adapter, ModelOnlyAdapter):
+            msgs.append(write_model_only(graph, nid, entry, replace))
+        else:
+            msgs.append(f"node {nid}（{adapter.label}）：" + adapter.apply(graph[nid], entry, graph))
+    return msgs
+
+
+def read_state(graph: dict) -> dict[str, list[dict]]:
+    state = {}
     for nid, node in graph.items():
-        ct = node.get("class_type")
-        inputs = node.get("inputs") or {}
-        if ct == POWER_LOADER:
-            for k, v in inputs.items():
-                if k.startswith("lora_") and isinstance(v, dict):
-                    state[f"{nid}.{k}"] = {
-                        "name": v.get("lora"),
-                        "on": bool(v.get("on", True)),
-                        "model_strength": v.get("strength"),
-                        "clip_strength": v.get("strengthTwo"),
-                        "trigger": v.get("trigger_words") or v.get("triggerWords"),
-                    }
-        elif ct in (MODEL_ONLY, "LoraLoader"):
-            if inputs.get("lora_name"):
-                state[f"{nid}.self"] = {
-                    "name": inputs.get("lora_name"),
-                    "on": True,
-                    "model_strength": inputs.get("strength_model"),
-                    "clip_strength": inputs.get("strength_clip"),
-                    "trigger": None,
-                }
+        ad = adapter_for(node)
+        if ad:
+            state[nid] = snap(ad.read(node))
     return state
 
 
-def dangling_refs(graph: dict) -> list[str]:
-    bad = []
+def diff_state(expected: dict, actual: dict) -> list[str]:
+    out = []
+    for nid in sorted(set(expected) | set(actual)):
+        e, a = expected.get(nid), actual.get(nid)
+        if e == a:
+            continue
+        if e is None:
+            out.append(f"node {nid}: 多出 LoRA 状态 {a}")
+        elif a is None:
+            out.append(f"node {nid}: LoRA 状态消失（原 {e}）")
+        else:
+            out.append(f"node {nid}: 不一致 期望={e} 实际={a}")
+    return out
+
+
+def dangling(graph: dict) -> set[str]:
+    bad = set()
     for nid, node in graph.items():
         for field, val in (node.get("inputs") or {}).items():
             if isinstance(val, list) and len(val) == 2 and isinstance(val[0], str):
                 if val[0] not in graph:
-                    bad.append(f"{nid}.{field} -> {val[0]}")
+                    bad.add(f"{nid}.{field}->{val[0]}")
     return bad
 
 
-def diff_state(expected: dict, actual: dict) -> list[str]:
-    lines = []
-    for key in sorted(set(expected) | set(actual)):
-        e, a = expected.get(key), actual.get(key)
-        if e == a:
+def trigger_report(graph: dict, entries: list[LoraEntry]) -> list[str]:
+    texts = []
+    for node in graph.values():
+        ct = str(node.get("class_type") or "")
+        if "CLIPTextEncode" not in ct and "TextEncode" not in ct:
             continue
-        if e is None:
-            lines.append(f"{key}: 写盘后多出 {a}")
-        elif a is None:
-            lines.append(f"{key}: 写盘后消失（原为 {e}）")
-        else:
-            delta = {k: (e.get(k), a.get(k)) for k in set(e) | set(a) if e.get(k) != a.get(k)}
-            lines.append(f"{key}: 字段不一致 {delta}")
+        for key in ("text", "prompt", "string"):
+            val = (node.get("inputs") or {}).get(key)
+            if isinstance(val, str):
+                texts.append(val)
+    blob = "\n".join(texts).casefold()
+    lines = []
+    for e in entries:
+        words = getattr(e, "trigger_words", None) or []
+        if not words:
+            continue
+        hit = [w for w in words if w.casefold() in blob]
+        miss = [w for w in words if w.casefold() not in blob]
+        if hit:
+            lines.append(f"触发词已在提示词中：{', '.join(hit)}（不重复注入）")
+        if miss:
+            lines.append(f"触发词未出现在任何文本节点：{', '.join(miss)}"
+                         f"（本工具不自动注入，需在提示词阶段处理）")
     return lines
 
 
-def verify_closure(out_path: Path, expected: dict, preexisting: set[str]) -> None:
-    """重新解析落盘文件，与写入前的目标状态逐项比对；不一致即失败，不假定修改成功。"""
-    try:
-        written = json.loads(out_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        fail(f"闭环校验失败：重新读取 {out_path} 出错：{e}")
-    actual = lora_state(written)
-    delta = diff_state(expected, actual)
-    if delta:
-        fail("闭环校验失败——落盘结果与目标状态不一致（请勿假定修改成功）：\n  "
-             + "\n  ".join(delta))
-    new_bad = [d for d in dangling_refs(written) if d not in preexisting]
-    if new_bad:
-        fail("闭环校验失败——写入后新增悬空引用：\n  " + "\n  ".join(new_bad))
-    print(f"[VERIFY] 闭环通过：{len(actual)} 个 LoRA 槽位与目标状态一致，"
-          f"未新增悬空引用")
+# ---------------------------------------------------------------- 入口
+
+def collect_entries(args) -> tuple[list[LoraEntry], list[str]]:
+    notes: list[str] = []
+    if args.decision:
+        dec = load_decision(Path(args.decision))
+        problems = validate(dec, Path(args.loras_dir) if args.loras_dir else None)
+        if problems:
+            detail = "\n".join(
+                f"  - {p.code}{(' [' + p.entry + ']') if p.entry else ''} {p.message}"
+                for p in problems)
+            raise WriteError("DECISION_REJECTED",
+                             f"{args.decision} 未通过授权校验：\n{detail}")
+        entries = []
+        for req in dec.requests():
+            entry = LoraEntry(name=req.lora_file, model_strength=float(req.model_strength),
+                              clip_strength=req.clip_strength,
+                              source=f"{args.decision}#{req.entry_id}",
+                              sha256=req.sha256)
+            entry.trigger_words = req.trigger_words  # 只做提示词核对，不注入
+            entry.key = path_key(req.lora_file, Path(args.loras_dir) if args.loras_dir else None,
+                                 req.sha256)
+            entries.append(entry)
+        notes.append(f"授权来源：{args.decision}（{len(entries)} 条启用）")
+        return entries, notes
+    if not args.lora:
+        raise WriteError("NO_INPUT", "需要 --decision（正式）或 --manual --lora（调试）")
+    if not args.manual:
+        raise WriteError(
+            "DECISION_GATE",
+            "手动 --lora 必须加 --manual 显式承认绕过 lora_decision 授权门")
+    strength = fnum(args.strength)
+    if strength is None:
+        raise WriteError("BAD_STRENGTH", f"--strength={args.strength!r} 不是数字")
+    entry = LoraEntry(name=args.lora, model_strength=strength,
+                      clip_strength=fnum(args.clip_strength),
+                      active=not args.off, source="manual")
+    entry.key = path_key(args.lora, Path(args.loras_dir) if args.loras_dir else None)
+    notes.append("手动模式：绕过 lora_decision 授权门（仅限调试）")
+    return [entry], notes
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("workflow", help="API 格式工作流 JSON")
-    ap.add_argument("--lora", required=True,
-                    help="LoRA 文件名（相对 ComfyUI models/loras 目录）")
     ap.add_argument("--out", required=True, help="输出路径（禁止覆盖原文件）")
-    ap.add_argument("--strength", type=float, default=1.0,
-                    help="模型强度（默认 1.0；实际取值须来自同名 json 建议区间或用户指定，见 LORA_DECISION.md）")
-    ap.add_argument("--clip-strength", type=float, default=None,
-                    help="仅 Power Lora Loader：CLIP 强度（strengthTwo），不传则与模型强度一致")
-    ap.add_argument("--off", action="store_true", help="写入禁用条目（on=false，仅 Power Lora Loader）")
-    ap.add_argument("--node", help="目标节点 id；缺省自动发现")
+    ap.add_argument("--decision", help="task/lora_decision.json（正式入口，唯一授权来源）")
+    ap.add_argument("--loras-dir", help="核对 lora_file 是否存在、按路径判重")
+    ap.add_argument("--manual", action="store_true", help="显式进入调试模式（绕过决策门）")
+    ap.add_argument("--lora", help="调试模式：LoRA 文件名")
+    ap.add_argument("--strength", type=float, default=1.0, help="调试模式：模型强度")
+    ap.add_argument("--clip-strength", type=float, default=None, help="调试模式：CLIP 强度")
+    ap.add_argument("--off", action="store_true", help="调试模式：预登记但禁用")
+    ap.add_argument("--node", help="目标节点 id；多候选时必须指定")
     ap.add_argument("--replace", action="store_true",
-                    help="仅 LoraLoaderModelOnly：替换现有 lora_name 而不是插入新节点")
+                    help="仅 LoraLoaderModelOnly：替换现有 lora_name 而非插链")
+    ap.add_argument("--dry-run", action="store_true", help="只报告计划，不写盘")
+    ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
 
+    if a.decision and a.lora:
+        print("ERROR: --decision 与 --lora 不能同时给（授权来源必须唯一）")
+        return 2
     if Path(a.out).resolve() == Path(a.workflow).resolve():
-        fail("--out 不能与输入文件相同（禁止覆盖原工作流）")
-    graph = load_graph(a.workflow)
-    nid, cls = find_targets(graph, a.node)
+        print("ERROR: --out 不能与输入文件相同（禁止覆盖原工作流）")
+        return 2
 
-    if cls == POWER_LOADER:
-        if a.replace:
-            fail("Power Lora Loader 用追加制（多槽并存），不需要 --replace")
-        existing = [v.get("lora") for v in (graph[nid].get("inputs") or {}).values()
-                    if isinstance(v, dict)]
-        if a.lora in existing:
-            print(f"[WARN] 节点 {nid} 已有同名 LoRA {a.lora}，将追加重复槽位（请确认不是误操作）")
-        msg = append_power_lora(graph, nid, a.lora, a.strength, a.clip_strength,
-                                on=not a.off)
-    else:
-        if a.off:
-            fail("LoraLoaderModelOnly 没有 on/off 开关；不启用就别写入，或改用 Power Lora Loader")
-        msg = insert_model_only(graph, nid, a.lora, a.strength, a.replace)
+    try:
+        graph = load_graph(a.workflow)
+        entries, notes = collect_entries(a)
+        nid, adapter = resolve_target(graph, a.node)
+        if a.replace and not isinstance(adapter, ModelOnlyAdapter):
+            raise WriteError("REPLACE_UNSUPPORTED",
+                             f"--replace 只对 {MODEL_ONLY} 有意义；"
+                             f"{adapter.label} 是多槽节点，直接追加/更新即可")
+        check_structure(graph, nid, adapter)
+        before = read_state(graph)
+        work = copy.deepcopy(graph) if a.dry_run else graph
+        msgs = apply_entries(work, nid, adapter, entries, replace=a.replace)
 
-    expected = lora_state(graph)
-    preexisting = set(dangling_refs(graph))
-    out = Path(a.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(graph, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"[OK] {msg}")
-    verify_closure(out, expected, preexisting)
-    print(f"     -> {out}")
-    print("提醒：LoRA 选用与强度须先过 LORA_DECISION.md 用户确认门（同名 json 建议区间），再写入工作流")
-    return 0
+        expected = read_state(work)
+        created = sorted(set(expected) - set(before))
+        for new_id in created:
+            node = work.get(new_id) or {}
+            if node.get("class_type") != MODEL_ONLY:
+                raise WriteError("UNEXPECTED_NODE",
+                                 f"写入过程新增了非预期节点 {new_id}（{node.get('class_type')}）")
+        for other in before:
+            if other != nid and before[other] != expected.get(other):
+                raise WriteError("COLLATERAL_CHANGE",
+                                 f"非目标节点 {other} 的 LoRA 状态被改动，已中止")
+
+        report = list(notes) + msgs + trigger_report(work, entries)
+        if a.dry_run:
+            if a.json:
+                print(json.dumps({"status": "dry_run", "node": nid,
+                                  "adapter": adapter.label, "messages": report},
+                                 ensure_ascii=False, indent=2))
+            else:
+                for line in report:
+                    print(f"  [PLAN] {line}")
+                print("[DRY-RUN] 未写盘")
+            return 0
+
+        out = Path(a.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(graph, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+        actual_state = read_state(json.loads(out.read_text(encoding="utf-8")))
+        delta = diff_state(expected, actual_state)
+        if delta:
+            raise WriteError("READBACK_MISMATCH",
+                             "回读与目标状态不一致（不假定写入成功）：\n  " + "\n  ".join(delta))
+        new_bad = dangling(json.loads(out.read_text(encoding="utf-8"))) - dangling(graph)
+        if new_bad:
+            raise WriteError("READBACK_DANGLING", f"写入后新增悬空引用：{sorted(new_bad)}")
+
+        if a.json:
+            print(json.dumps({"status": "ok", "node": nid, "adapter": adapter.label,
+                              "out": str(out), "messages": report},
+                             ensure_ascii=False, indent=2))
+        else:
+            for line in report:
+                print(f"[OK] {line}")
+            print(f"[VERIFY] 回读一致：{len(entries)} 条 LoRA，"
+                  f"{len(actual_state)} 个 LoRA 节点状态未漂移；无新增悬空引用")
+            print(f"     -> {out}")
+            print("提醒：LoRA 选用与强度必须来自用户已确认的 task/lora_decision.json；"
+                  "触发词由提示词阶段处理，本工具不自动注入")
+        return 0
+    except WriteError as e:
+        print(f"ERROR {e.code}: {e.message}")
+        return 2 if e.code in ("INPUT_NOT_FOUND", "UI_FORMAT", "NOT_API_GRAPH") else 1
+    except (OSError, ValueError) as e:
+        print(f"ERROR INPUT: {e}")
+        return 2
 
 
 if __name__ == "__main__":

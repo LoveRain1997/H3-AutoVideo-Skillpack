@@ -37,6 +37,9 @@
 | 提交前全量预检 | verify_workflow_inputs.py（可加 --ui/--server/--models-root） | 0 error（契约见 workflow-preflight-contract.md） |
 | PNG 工作流恢复 | read_comfy_png.py | 至少恢复一份可解析工作流 |
 | 发布脱敏 | sanitize_workflow.py | needs_user_confirm 为空 |
+| LoRA 元数据 | lora_metadata.py | status=ok，或如实 unknown（不编造强度） |
+| LoRA 决策门 | lora_decision.py check | 0 problem（approved + 已确认 + 数字强度） |
+| LoRA 写入 | add_lora.py --decision | 退出码 0，且回读与决策一致 |
 | Galgame 结构 | galgame_launcher.py --check | 检查通过 |
 | Galgame 填充 | --check --check-filled | 填充质量门通过 |
 

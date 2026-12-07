@@ -122,6 +122,7 @@ class Context:
     graph: dict
     reach: set = field(default_factory=set)
     ui_modes: dict = field(default_factory=dict)
+    ui_ids: set = field(default_factory=set)
     object_info: dict | None = None
     server_failed: bool = False
     model_index: dict | None = None
@@ -174,35 +175,84 @@ def reachable(g: dict) -> set[str]:
     return seen
 
 
-def load_ui_modes(path: Path) -> dict[str, str]:
-    """界面格式图里的 bypass(mode=4)/mute(mode=2)。只对顶层 id 有效。"""
+def load_ui_modes(path: Path) -> tuple[dict[str, str], set[str]]:
+    """界面格式图的 (bypass/mute 状态, 全部顶层 id)。只对顶层 id 有效。"""
     doc = read_json(path)
-    modes = {}
+    modes: dict[str, str] = {}
+    ids: set[str] = set()
     for n in doc.get("nodes", []) or []:
         nid = str(n.get("id"))
+        ids.add(nid)
         if n.get("mode") == 4:
             modes[nid] = "BYPASSED"
         elif n.get("mode") == 2:
             modes[nid] = "MUTED"
-    return modes
+    return modes, ids
 
 
-def activity_map(ctx: Context) -> dict[str, str]:
-    """ACTIVE / BYPASSED / MUTED / UNREACHABLE。"""
-    act = {}
+@dataclass(frozen=True)
+class NodeState:
+    """活跃状态与可达性分开表示：混成一个字段会在子图展平后被迫说谎。
+
+    - activation: ACTIVE / BYPASSED / MUTED / UNKNOWN（是否真的参与生成）
+    - reachability: REACHABLE / UNREACHABLE / UNKNOWN（是否在输出链上）
+    - source: ui / api_graph / unknown（这个判断是从哪来的）
+    """
+    activation: str
+    reachability: str
+    source: str
+
+    @property
+    def hard(self) -> bool:
+        """只有确认 ACTIVE 才按硬错误处理；UNKNOWN 一律保守降级为 warning。"""
+        return self.activation == "ACTIVE"
+
+
+def state(activation: str, reachability: str | None = None, source: str = "api_graph") -> NodeState:
+    """便捷构造（测试与内部用）。"""
+    if reachability is None:
+        reachability = "UNREACHABLE" if activation in ("UNREACHABLE", "BYPASSED", "MUTED") \
+            else "REACHABLE"
+    return NodeState(activation, reachability, source)
+
+
+def norm_state(v) -> NodeState:
+    """接受 NodeState 或旧的字符串写法（ACTIVE / BYPASSED / MUTED / UNREACHABLE）。"""
+    if isinstance(v, NodeState):
+        return v
+    if isinstance(v, str):
+        if v in ("BYPASSED", "MUTED"):
+            return NodeState(v, "UNREACHABLE", "ui")
+        if v == "UNREACHABLE":
+            return NodeState(v, "UNREACHABLE", "api_graph")
+        if v == "UNKNOWN":
+            return NodeState(v, "UNKNOWN", "unknown")
+        return NodeState("ACTIVE", "REACHABLE", "api_graph")
+    return NodeState("UNKNOWN", "UNKNOWN", "unknown")
+
+
+def node_states(ctx: Context) -> dict[str, NodeState]:
+    states: dict[str, NodeState] = {}
     for nid in ctx.graph:
+        reach = "REACHABLE" if nid in ctx.reach else "UNREACHABLE"
+        if not ctx.ui_ids:
+            states[nid] = NodeState("ACTIVE" if reach == "REACHABLE" else "UNREACHABLE",
+                                    reach, "api_graph")
+            continue
         ui = ctx.ui_modes.get(nid)
         if ui in ("BYPASSED", "MUTED"):
-            act[nid] = ui
-        elif nid in ctx.reach:
-            act[nid] = "ACTIVE"
-        else:
-            act[nid] = "UNREACHABLE"
-    return act
-
-
-def severity_for_activity(act: str) -> str:
-    return ERROR if act == "ACTIVE" else WARNING
+            states[nid] = NodeState(ui, reach, "ui")
+            continue
+        if nid in ctx.ui_ids:
+            states[nid] = NodeState("ACTIVE" if reach == "REACHABLE" else "UNREACHABLE",
+                                    reach, "ui")
+            continue
+        # 子图展平后 id 是 <实例id>_<内部id>，与 UI 顶层 id 对不上：可达性能算，
+        # bypass/mute 不能确认，标 UNKNOWN，不冒充已知。
+        states[nid] = NodeState("UNKNOWN" if "_" in nid else
+                                ("ACTIVE" if reach == "REACHABLE" else "UNREACHABLE"),
+                                reach, "unknown" if "_" in nid else "api_graph")
+    return states
 
 
 # ---------------------------------------------------------------- 事实源
@@ -316,8 +366,6 @@ def model_stem(s: str) -> str:
 
 def match_model(target: str, pool: set[str]) -> tuple[str, str | None]:
     """六级匹配：exact → normalized → 去扩展名 → basename → stem → 包含式。"""
-    if not pool:
-        return "no_index", None
     if target in pool:
         return "exact", target
     nt = norm_model(target)
@@ -373,17 +421,17 @@ def check_structure(ctx: Context) -> None:
                             hint="摘节点时漏摘输入，补齐节点或删掉该输入")
 
 
-def check_inputs(ctx: Context, act: dict[str, str]) -> None:
+def check_inputs(ctx: Context, states: dict[str, NodeState]) -> None:
     g = ctx.graph
     for nid, node in g.items():
         ct = node.get("class_type")
         if ct in LOAD_TYPES and nid not in ctx.reach:
-            act_state = act.get(nid, "UNREACHABLE")
-            # 无 --ui 时按最坏情况判 error；确认 bypass/mute 后降为 warning
-            sev = WARNING if act_state in ("BYPASSED", "MUTED") else ERROR
+            st = norm_state(states.get(nid) or "UNREACHABLE")
+            # 无 --ui / 子图对不上时按最坏情况判 error；确认 bypass/mute 后降为 warning
+            sev = WARNING if st.activation in ("BYPASSED", "MUTED") else ERROR
             ctx.add("ORPHAN_INPUT", sev,
                     f"{ct} 不在输出链上——声明了输入但产物用不到",
-                    location=f"node {nid} ({act_state})",
+                    location=f"node {nid} ({st.activation}/{st.reachability})",
                     hint="接回消费链路，或把该输入从 project.json 移除")
 
 
@@ -423,7 +471,7 @@ def check_map(ctx: Context, project: Path, wf_name: str) -> None:
                     location=where, hint="接回输出链，或改用活跃节点")
 
 
-def check_nodes_registered(ctx: Context, act: dict[str, str]) -> None:
+def check_nodes_registered(ctx: Context, states: dict[str, NodeState]) -> None:
     if ctx.object_info is None:
         ctx.note("未连 ComfyUI 实例：节点注册性与输入合法值未验证"
                  "（启动实例后加 --server http://127.0.0.1:8188 复核）")
@@ -431,19 +479,20 @@ def check_nodes_registered(ctx: Context, act: dict[str, str]) -> None:
     for nid, node in ctx.graph.items():
         ct = node.get("class_type")
         if ct not in ctx.object_info:
-            sev = severity_for_activity(act.get(nid, "ACTIVE"))
-            ctx.add("NODE_NOT_REGISTERED", sev,
+            st = norm_state(states.get(nid) or "ACTIVE")
+            ctx.add("NODE_NOT_REGISTERED", ERROR if st.hard else WARNING,
                     f"节点类型 {ct} 不在当前实例的 /object_info 里",
-                    location=f"node {nid} ({act.get(nid, 'ACTIVE')})",
+                    location=f"node {nid} ({st.activation}/{st.reachability}, {st.source})",
                     hint="安装提供该节点的自定义节点插件，或让用户重导不含该节点的工作流")
 
 
-def check_combos(ctx: Context, act: dict[str, str]) -> None:
+def check_combos(ctx: Context, states: dict[str, NodeState]) -> None:
     offline_used = False
     unverified: list[str] = []
     for nid, node in ctx.graph.items():
-        if act.get(nid) != "ACTIVE":
-            continue          # 非活跃节点不影响本次执行，不产生噪声
+        st = norm_state(states.get(nid))
+        if st.activation != "ACTIVE":
+            continue          # 非活跃/未知节点不影响本次执行，不产生噪声
         ct = node.get("class_type")
         inputs = node.get("inputs") or {}
         for k, v in inputs.items():
@@ -527,7 +576,7 @@ def model_deps(g: dict) -> list[dict]:
     return deps
 
 
-def check_models(ctx: Context, act: dict[str, str]) -> None:
+def check_models(ctx: Context, states: dict[str, NodeState]) -> None:
     deps = model_deps(ctx.graph)
     if not deps:
         return
@@ -539,17 +588,16 @@ def check_models(ctx: Context, act: dict[str, str]) -> None:
     for d in deps:
         if d.get("on") is False:
             continue                      # 显式禁用的 rgthree 槽不算依赖
-        a = act.get(d["node"], "ACTIVE")
-        sev = severity_for_activity(a)
-        if a != "ACTIVE":
-            sev = WARNING
+        st = norm_state(states.get(d["node"]) or "ACTIVE")
+        active = st.hard
+        sev = ERROR if active else WARNING
         pool = ctx.model_index.get(d["category"], set())
         level, hit = match_model(d["file"], pool)
-        where = f"node {d['node']}.{d['field']} ({a})"
+        where = f"node {d['node']}.{d['field']} ({st.activation}/{st.reachability})"
         if level in ("exact", "normalized"):
             continue
         if level == "suggestion":
-            code = "MODEL_SUGGESTION" if a == "ACTIVE" else "MODEL_POTENTIAL_MISSING"
+            code = "MODEL_SUGGESTION" if active else "MODEL_POTENTIAL_MISSING"
             ctx.add(code, WARNING,
                     f"{d['category']} 模型 {d['file']!r} 未精确命中，唯一候选 {hit!r}",
                     location=where, hint="确认后把工作流里的文件名改成候选，或补装该文件")
@@ -560,7 +608,7 @@ def check_models(ctx: Context, act: dict[str, str]) -> None:
         elif level == "no_index":
             continue
         else:
-            code = "MODEL_MISSING" if a == "ACTIVE" else "MODEL_POTENTIAL_MISSING"
+            code = "MODEL_MISSING" if active else "MODEL_POTENTIAL_MISSING"
             ctx.add(code, sev,
                     f"{d['category']} 模型 {d['file']!r} 在本地库中找不到",
                     location=where,
@@ -583,7 +631,7 @@ def check(path: Path, map_path: Path | None = None, server: str | None = None,
     ctx.reach = reachable(doc)
     if ui_path:
         try:
-            ctx.ui_modes = load_ui_modes(ui_path)
+            ctx.ui_modes, ctx.ui_ids = load_ui_modes(ui_path)
         except (OSError, ValueError) as e:
             ctx.add("ACTIVITY_UNVERIFIED", WARNING, f"--ui 读取失败：{e}")
     else:
@@ -616,14 +664,18 @@ def check(path: Path, map_path: Path | None = None, server: str | None = None,
     if roots:
         ctx.model_index = build_model_index(roots)
 
-    act = activity_map(ctx)
+    states = node_states(ctx)
+    unknown = sorted(nid for nid, st in states.items() if st.activation == "UNKNOWN")
+    if unknown:
+        ctx.note(f"{len(unknown)} 个节点无法判定 bypass/mute（子图展平后 id 与界面图对不上）："
+                 + ", ".join(unknown[:5]) + "；这些节点按 UNKNOWN 保守处理，不冒充已知")
     check_structure(ctx)
-    check_inputs(ctx, act)
+    check_inputs(ctx, states)
     if map_path:
         check_map(ctx, map_path, path.name)
-    check_nodes_registered(ctx, act)
-    check_combos(ctx, act)
-    check_models(ctx, act)
+    check_nodes_registered(ctx, states)
+    check_combos(ctx, states)
+    check_models(ctx, states)
     return ctx.issues, ctx
 
 
@@ -691,6 +743,10 @@ def main() -> int:
                           "strict": a.strict,
                           "summary": {"error": errors, "warning": warns, "info": infos},
                           "notes": ctx.notes if ctx else [],
+                          "states": ({nid: {"activation": st.activation,
+                                            "reachability": st.reachability,
+                                            "source": st.source}
+                                      for nid, st in node_states(ctx).items()} if ctx else {}),
                           "issues": [i.as_dict() for i in issues]},
                          ensure_ascii=False, indent=2))
         return 1 if failed else 0

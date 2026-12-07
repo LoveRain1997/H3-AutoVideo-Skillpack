@@ -31,18 +31,28 @@
 >
 > **issue 与 note 分开**：只有"发现了具体问题"才进 `issues`（影响退出码）；"没有事实源、这一项没验"进 `notes`，在结果后以 `NOTE:` 行输出，不算 problem。否则每次离线跑都永远不 CLEAN，警告会被习惯性忽略。
 
-## 3. 活动状态分类
+## 3. 活跃状态分类（两个维度，不合并）
 
-模型依赖与节点注册检查都按活跃度分级，避免把旁路节点当必需依赖。
+模型依赖与节点注册检查都按活跃度分级，避免把旁路节点当必需依赖。但"节点启没启用"和"节点在不在输出链上"是两个问题，合成一个字段会在子图展平后被迫说谎，所以分开记：
 
-| 状态 | 判定 | 缺失时严重度 |
+| 维度 | 取值 | 来源 |
 |---|---|---|
-| `ACTIVE` | 在输出节点反向可达集内，且 `--ui` 未标 bypass/mute | **error** |
-| `BYPASSED` | `--ui` 同名节点 `mode=4` | warning（潜在依赖） |
-| `MUTED` | `--ui` 同名节点 `mode=2` | warning（潜在依赖） |
-| `UNREACHABLE` | 执行图里不在可达集 | warning（潜在依赖） |
+| 启用状态 `activation` | `ACTIVE` / `BYPASSED` / `MUTED` / `UNKNOWN` | `--ui` 的 mode=4/2；拿不到就是 UNKNOWN |
+| 输出可达性 `reachability` | `REACHABLE` / `UNREACHABLE` / `UNKNOWN` | 执行图输出节点反向可达 |
+| 判断来源 `source` | `ui` / `api_graph` / `unknown` | 这个结论从哪来 |
 
-对齐限制：子图展平后的节点 id 是 `<实例id>_<内部id>`，与 UI 顶层 id 对不上时只能退回 ACTIVE/UNREACHABLE，并记 `ACTIVITY_UNVERIFIED`。
+缺失类问题的严重度只看 `activation`：
+
+| activation | 缺失/未注册时 |
+|---|---|
+| `ACTIVE` | **error** |
+| `BYPASSED` / `MUTED` | warning（潜在依赖） |
+| `UNREACHABLE` | warning（潜在依赖） |
+| `UNKNOWN` | warning（潜在依赖） |
+
+**子图边界**：`ui_to_api.py` 展平子图后，内部节点 id 变成 `<实例id>_<内部id>`，与界面图顶层 id 对不上。这时可达性照常能算（执行图里有连线），但**无法确认它在界面里是否被 bypass/mute**——本工具给 `activation=UNKNOWN`、`source=unknown`，并在结果后打一条 `NOTE:`，不冒充"已识别"。反过来，没给 `--ui` 时也不假装知道 bypass 状态，按可达性二分，且孤儿 Load\* 按最坏情况判 error。
+
+`--json` 的 `states` 字段逐节点给出这三个维度，便于以后补子图映射时复用同一套数据结构，而不是重做模型依赖检查器。
 
 ## 4. 错误码表
 
@@ -172,6 +182,21 @@ python tools/sanitize_workflow.py 工作流.json --out 公开发布.json \
 
 只报告、不擅改（进 `needs_user_confirm`，退出码 1）：原生 `LoraLoader*` 的私有 LoRA、未重置的本地素材、控姿/Depth/骨骼类开关处于开启、LoraManager 文本清单里的私有 LoRA。提示词正文豁免路径擦除（避免把画面描述改坏）。禁止 `--out` 与输入同路径。
 
-### 9.3 `tools/add_lora.py` — 写入闭环
+### 9.3 `tools/add_lora.py` — 决策授权 + 写入闭环
 
-`parse → write → parse`：写入前先把 LoRA 状态归一（名称/启用/模型强度/CLIP 强度/触发词），落盘后重新解析输出文件逐项比对，**不一致即失败**；同时只报"新增"的悬空引用，不把输入里既有的问题算到本次写入头上。
+正式路径只认决策文件，不再由工作流阶段临时挑选：
+
+```bash
+python tools/add_lora.py workflow.api.json \
+    --decision task/lora_decision.json \
+    --loras-dir D:/ComfyUI/models/loras \
+    --node 56 --out workflow.lora.json [--dry-run] [--json]
+```
+
+- `--decision` 与 `--lora` 互斥：授权来源必须唯一；手动 `--lora` 必须加 `--manual` 显式承认绕过授权门（调试专用）。
+- 目标适配：rgthree 多槽 / `LoraLoaderModelOnly` / LoraManager `Loader`、`Stacker`、`WanVideo Select`。Text Loader 与 Pool/Randomizer/Cycler 只识别不写（P1/P2）。
+- 结构前置：目标必须在输出链上；Stacker 必须恰有一个下游且下游是 LoraManager Loader；同名不同路径 → 歧义停止；同一文件已在 Stack/Loader 另一处 → 重复停止。
+- 写入只动目标节点的目标字段，已有条目的未知字段（`lbw`/`curve`）原样保留；`text` 提示词不动。
+- 落盘后重新解析，按统一状态逐项比对（名称/启用/模型强度/CLIP 强度），并检查没有新增悬空引用；不一致即失败。
+- 触发词只核对不注入：报"已在提示词中 / 未出现"，由提示词阶段处理。
+- 不支持独立 CLIP 强度的节点（`LoraLoaderModelOnly`、WanVideo Select）遇到 clip≠model 直接拒绝，不假装已应用。

@@ -66,11 +66,13 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 |---|---|---|
 | 开续接链 | 复刻 rgthree 组开关：`--group 续接` | `tools/enable_continue_chain.py` |
 | 加图片槽 | 给 Ref2VA 接新 LoadImage（上限 9） | `tools/expand_workflow_image_slots.py` |
-| 加新 LoRA | Power Lora Loader 追加 `lora_{N+1}`（rgthree 服务端收任意 `lora_*` 键，无上限）或 LoraLoaderModelOnly 插链/替换 | `tools/add_lora.py`（自动识别节点；强度须先过 `LORA_DECISION.md` 用户确认门） |
+| 加新 LoRA | 读已批准的 `task/lora_decision.json` 写进目标节点：`python tools/add_lora.py <api.json> --decision task/lora_decision.json --node <id> --out <new>.json` | `tools/add_lora.py`（rgthree 多槽 / LoraLoaderModelOnly / LoraManager Loader·Stacker·WanVideo Select；**写入器自己校验用户确认门**，不再靠提示） |
 | 开/关 LoRA | 改 `PrimitiveBoolean`（节点161）的 value 或 switch 分支 | 直接改 API JSON |
 | 改参数 | 改对应 Primitive 节点输入值 | 直接改 API JSON |
 
 两个底模 LoRA 机制（`add_lora.py` 自动区分）：舞蹈/短剧的 `LoraLoaderModelOnly`（节点 169，一节点一 LoRA，加=插链、换=`--replace`）；短剧节点 239 与 qwen 图底料节点 3 的 `Power Lora Loader (rgthree)`（多槽 `lora_N`，追加制）。UI 转换已会把底料里全部 `lora_N` 条目原样带进 API（2026-12-06 修复前会整清单丢失）。**编辑或删除 rgthree 槽位时必须同时清 `widgets_values` 与 `widgets_values_named` 两处**——只清单侧会被下一次转换按 named 原样复活（2026-12-06 实锤：短剧底稿清 12 槽后转换整清单回来）。
+
+手动调试仍可 `--manual --lora X --strength 0.8`，但必须显式加 `--manual`：不加会被拒并提示改走 `--decision`。写入后工具会重新解析落盘文件逐项比对（名称/启用/模型强度/CLIP 强度），不一致直接失败；触发词只核对提示词里是否已有，不自动注入。
 
 用户只给需求（"要续接""传 3 张图"）时，默认从这份 UI 底料推导，不要先问"有没有现成 API"。派生文件落在**任务目录**（`workflow_cont.api.json` 等），不往 templates 里堆变体。
 

@@ -1,0 +1,11 @@
+{
+  "modelDescription": "<p>Dance motion accelerator for MiniMax H3.</p><p>Trigger words: dance_motion, h3_dance</p>",
+  "base_model": "Wan Video",
+  "preview_nsfw_level": 1,
+  "usage_tips": "{\"strength\": 0.8, \"strength_min\": 0.5, \"strength_max\": 1.0, \"strength_range\": \"0.5-1.0\", \"clip_strength\": 0.7, \"clip_skip\": 2}",
+  "civitai": {
+    "trainedWords": ["dance_motion", "h3_dance"],
+    "baseModel": "Wan Video",
+    "nsfwLevel": 1
+  }
+}

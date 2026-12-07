@@ -1,0 +1,18 @@
+{
+  "1": {
+    "class_type": "WanVideoModelLoader",
+    "inputs": {"model": "public-wan.safetensors"}
+  },
+  "20": {
+    "class_type": "WanVideo Lora Select (LoraManager)",
+    "inputs": {
+      "model": ["1", 0],
+      "loras": "[{\"name\": \"public-wan-lora.safetensors\", \"strength\": 1.0, \"active\": true}]"
+    },
+    "_meta": {"title": "WanVideo Lora Select"}
+  },
+  "21": {
+    "class_type": "SaveVideo",
+    "inputs": {"images": ["20", 0]}
+  }
+}

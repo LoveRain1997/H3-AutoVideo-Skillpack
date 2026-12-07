@@ -39,7 +39,7 @@ def main() -> int:
     check("T1 qwen 底料转换成功", r.returncode == 0, r.stderr[-200:])
 
     out1 = tmp / "image.lora2.json"
-    r = run([TOOL, api_path, "--lora", "电影感loraV1.0正式版.safetensors",
+    r = run([TOOL, api_path, "--manual", "--lora", "电影感loraV1.0正式版.safetensors",
              "--strength", "0.8", "--out", out1])
     check("T2 Power Lora Loader 追加成功", r.returncode == 0, (r.stderr or r.stdout)[-200:])
     g = json.loads(out1.read_text(encoding="utf-8"))
@@ -50,7 +50,7 @@ def main() -> int:
           g["3"]["inputs"]["lora_1"]["lora"].endswith("一致性无偏移_GH_V1.0.safetensors"))
 
     out2 = tmp / "image.lora3.json"
-    r = run([TOOL, out1, "--lora", "b.safetensors", "--off", "--out", out2])
+    r = run([TOOL, out1, "--manual", "--lora", "b.safetensors", "--off", "--out", out2])
     check("T5 第二次追加编号连续（max+1）", r.returncode == 0, (r.stderr or r.stdout)[-200:])
     g2 = json.loads(out2.read_text(encoding="utf-8"))
     check("T6 lora_3 on=false 预登记",
@@ -58,7 +58,7 @@ def main() -> int:
           g2["3"]["inputs"].get("lora_3"))
 
     out2b = tmp / "image.strengthTwo.json"
-    r = run([TOOL, api_path, "--lora", "b.safetensors", "--clip-strength", "0.5", "--out", out2b])
+    r = run([TOOL, api_path, "--manual", "--lora", "b.safetensors", "--clip-strength", "0.5", "--out", out2b])
     g2b = json.loads(out2b.read_text(encoding="utf-8"))
     check("T7 clip-strength 写入 strengthTwo",
           g2b["3"]["inputs"]["lora_2"].get("strengthTwo") == 0.5,
@@ -73,11 +73,11 @@ def main() -> int:
                 "inputs": {"model": ["4", 0], "lora_name": "a.safetensors",
                            "strength_model": 0.6}},
         "26": {"class_type": "CFGGuider", "inputs": {"model": ["169", 0], "cfg": 1}},
-        "13": {"class_type": "SaveVideo", "inputs": {}},
+        "13": {"class_type": "SaveVideo", "inputs": {"images": ["26", 1]}},
     }, ensure_ascii=False), encoding="utf-8")
 
     out3 = tmp / "video.add.json"
-    r = run([TOOL, mo, "--lora", "DANCE-minimax-h3.safetensors", "--strength", "1.0",
+    r = run([TOOL, mo, "--manual", "--lora", "DANCE-minimax-h3.safetensors", "--strength", "1.0",
              "--out", out3])
     check("T8 LoraLoaderModelOnly 插链成功", r.returncode == 0, (r.stderr or r.stdout)[-200:])
     g3 = json.loads(out3.read_text(encoding="utf-8"))
@@ -89,7 +89,7 @@ def main() -> int:
     check("T10 原节点 lora_name 保持不动", g3["169"]["inputs"]["lora_name"] == "a.safetensors")
 
     out4 = tmp / "video.replace.json"
-    r = run([TOOL, mo, "--lora", "b.safetensors", "--strength", "0.9",
+    r = run([TOOL, mo, "--manual", "--lora", "b.safetensors", "--strength", "0.9",
              "--replace", "--out", out4])
     g4 = json.loads(out4.read_text(encoding="utf-8"))
     check("T11 --replace 替换不插节点",
@@ -98,22 +98,22 @@ def main() -> int:
           and "170" not in g4, g4["169"]["inputs"])
 
     # ---- 守卫 ----
-    r = run([TOOL, mo, "--lora", "b.safetensors", "--out", mo])
+    r = run([TOOL, mo, "--manual", "--lora", "b.safetensors", "--out", mo])
     check("T12 禁止覆盖原文件", r.returncode != 0)
     ui_fmt = tmp / "ui.json"
     ui_fmt.write_text(json.dumps({"nodes": [], "links": []}), encoding="utf-8")
-    r = run([TOOL, ui_fmt, "--lora", "b.safetensors", "--out", tmp / "x.json"])
+    r = run([TOOL, ui_fmt, "--manual", "--lora", "b.safetensors", "--out", tmp / "x.json"])
     check("T13 UI 格式被拒绝并提示先转换", r.returncode != 0 and "ui_to_api" in (r.stderr or "") + (r.stdout or ""))
 
     multi = tmp / "multi.json"
     multi.write_text(json.dumps({
         "1": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["0", 0], "lora_name": "a", "strength_model": 1}},
         "2": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["1", 0], "lora_name": "b", "strength_model": 1}},
-        "3": {"class_type": "SaveVideo", "inputs": {}},
+        "3": {"class_type": "SaveVideo", "inputs": {"images": ["2", 0]}},
     }), encoding="utf-8")
-    r = run([TOOL, multi, "--lora", "c.safetensors", "--out", tmp / "y.json"])
+    r = run([TOOL, multi, "--manual", "--lora", "c.safetensors", "--out", tmp / "y.json"])
     check("T14 多候选要求 --node", r.returncode != 0 and "--node" in (r.stderr or "") + (r.stdout or ""))
-    r = run([TOOL, multi, "--lora", "c.safetensors", "--node", "2", "--replace", "--out", tmp / "y.json"])
+    r = run([TOOL, multi, "--manual", "--lora", "c.safetensors", "--node", "2", "--replace", "--out", tmp / "y.json"])
     gy = json.loads((tmp / "y.json").read_text(encoding="utf-8"))
     check("T15 --node 指定目标生效", r.returncode == 0 and gy["2"]["inputs"]["lora_name"] == "c.safetensors")
 
