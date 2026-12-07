@@ -83,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     proj = json.loads(proj_p.read_text(encoding="utf-8"))
     lines = {l["line_id"]: l for l in plan.get("dialogue_lines", [])}
     aud = Audit()
+    stats: list[dict] = []
 
     jobs = [(sc, jb) for sc in plan.get("scenes", []) for jb in sc.get("jobs", [])]
     scenes = proj.get("scenes", [])
@@ -110,6 +111,16 @@ def main(argv: list[str] | None = None) -> int:
         # 1 dialogue verbatim
         expected = {e["line_id"]: lines[e["line_id"]] for e in job.get("timeline", {}).get("dialogue_events", [])
                     if e.get("line_id") in lines}
+        stats.append({
+            "job": jid,
+            "scene": sc.get("scene_id"),
+            "lines": len(expected),
+            "line_ids": ",".join(expected) or "—",
+            "channels": sum(1 for rx in CHANNEL_TOKENS.values() if rx.search(body)),
+            "art": sum(1 for k in ART_KEYS if str(art.get(k) or "").strip()),
+            "anchors": "in/out" if (job.get("handoff_in") or {}).get("prompt_anchor")
+                       and (job.get("handoff_out") or {}).get("prompt_anchor") else "missing",
+        })
         for lid, line in expected.items():
             if norm_speech(line["text"]) not in norm_speech(body):
                 aud.error("E_LINE_MISSING", loc, f"{lid} not verbatim: {line['text']!r}")
@@ -167,10 +178,35 @@ def main(argv: list[str] | None = None) -> int:
         p.parent.mkdir(parents=True, exist_ok=True)
         rows = ["# 提示词艺术自检（§9.1 机检）", "",
                 f"- 工程：`{root}`", f"- 计划：`{plan_p}`", f"- 覆盖：{len(jobs)} 个 Job", ""]
-        rows += ["| 结果 | 代码 | 位置 | 说明 |", "|---|---|---|---|"]
+        rows += ["## 十条清单", "",
+                 "| # | 检查 | 执行方 | 结果 |", "|---|---|---|---|",
+                 f"| 1 | 台词逐字、无编造 | 机检 | {'PASS' if not any(f['code'].startswith('E_LINE') for f in aud.errors) else 'FAIL'} |",
+                 "| 2 | 说话者脸部可读 | 机检 | "
+                 f"{'PASS' if not any(f['code'] == 'E_FACE_NOT_READABLE' for f in aud.errors) else 'FAIL'} |",
+                 "| 3 | 听者不抢口型 | 独立评审（语义） | 待评审 |",
+                 "| 4 | 反应三件套 | 独立评审（语义） | 待评审 |",
+                 "| 5 | 声音三层 | 机检（note） | "
+                 f"{'PASS' if not any(f['code'] == 'N_SOUND_LAYER' for f in aud.notes) else 'CHECK'} |",
+                 "| 6 | 无未分配声音 | 机检 | "
+                 f"{'PASS' if not any(f['code'] == 'E_VOICE_UNASSIGNED' for f in aud.errors) else 'FAIL'} |",
+                 "| 7 | 开头结尾复述交接 | 机检 | "
+                 f"{'PASS' if not any(f['code'].startswith('E_HANDOFF') for f in aud.errors) else 'FAIL'} |",
+                 "| 8 | 无规划残留 / 风格空话 | 机检 | "
+                 f"{'PASS' if not any(f['code'] in ('E_PLANNING_RESIDUE', 'E_STYLE_WORD') for f in aud.errors) else 'FAIL'} |",
+                 "| 9 | 美术通道落地且跨 Job 连续 | 机检 | "
+                 f"{'PASS' if not any(f['code'].startswith('E_ART') for f in aud.errors) else 'FAIL'} |",
+                 "| 10 | 台词不替画面说废话 | 独立评审（语义） | 待评审 |", ""]
+        rows += ["## 逐 Job 覆盖", "",
+                 "| Job | Scene | 台词 | line_id | 美术通道命中/6 | Scene 基调键/5 | 交接锚点 |",
+                 "|---|---|---|---|---|---|---|"]
+        rows += [f"| {s['job']} | {s['scene']} | {s['lines']} | {s['line_ids']} | "
+                 f"{s['channels']} | {s['art']} | {s['anchors']} |" for s in stats]
+        rows += ["", "## 发现", "",
+                 "| 结果 | 代码 | 位置 | 说明 |", "|---|---|---|---|"]
         rows += [f"| ERROR | `{f['code']}` | {f['loc']} | {f['msg']} |" for f in aud.errors]
         rows += [f"| note | `{f['code']}` | {f['loc']} | {f['msg']} |" for f in aud.notes]
-        rows += ["", f"**结论：{len(aud.errors)} 个错误。**"]
+        rows += ["", f"**结论：{len(aud.errors)} 个错误、{len(aud.notes)} 条提示；"
+                     "语义项 3/4/10 交独立评审，机检不替代评审。**"]
         p.write_text("\n".join(rows) + "\n", encoding="utf-8")
     if a.warn_only and aud.errors:
         print("ADVISORY: 上述问题不阻断构建，但会在 run_all.py 预检/出片前阻断")
