@@ -1,124 +1,138 @@
 ---
 name: h3-camera-director
-description: domain_scope=dance. Design physically plausible camera paths for H3 dance video, synchronized 1:1 with dancer motion on an absolute timecode (NO DEGREE LAW, no top-down angles). Use when a dance prompt needs camera design, together with dance-choreography and h3-multimodal-prompt. The drama route has its own camera language inside drama-director/SKILL.md (locked/moving with triggers) and must NOT load this skill.
+description: domain_scope=dance. Design physically plausible camera trajectories for H3 dance video as one timeline synchronized 1:1 with the dancer (NO DEGREE LAW, no numeric angles or measurements). Use when a dance prompt needs camera design, together with dance-choreography and h3-multimodal-prompt. The drama route has its own camera language inside drama-director/SKILL.md (locked/moving with triggers) and must NOT load this skill.
 ---
 
-# Skill: Physical Camera Directing for H3 Dance
+# Skill: Camera Design as a Second Dancer
 
-## Goal
-Design a physically plausible camera that watches and responds to the dancer. Camera movement is not decoration added after choreography; it is a second motion trajectory coordinated with the dancer on the same timeline.
+## 0. What this skill produces, and how it is organised
 
-> **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作时间窗 / 运镜触发 / 参考图权限 / 段间承接 / 声音内容的冲突。
-机器可判项交 checker，语义项交独立评审；任一 FAIL 未解决不得编译 final。
+One **camera design per shot**: a single continuous trajectory that runs on the same clock as the dancer. Placement and movement are not two settings to reconcile afterwards — they are the same design, written once, then compiled verbatim into the prompt.
 
-## 1. NO DEGREE LAW — and no physical numbers either
+The design system has four layers, and each layer answers one question:
 
-**H3 is insensitive to numbers.** Do not rely on numeric angle labels (45°, 120°, 180°) AND do not specify concrete physical measurements (no "1.5m above the floor", "2.6m away", "moved 3 metres"). Describe height, distance and movement with **spatially meaningful natural language** instead:
+| Layer | Question | Output |
+|---|---|---|
+| Intent | what must this shot let the viewer read? | one sentence: the readable event |
+| Placement | where does a real camera sit to read it? | side / height relation / framing |
+| Trajectory | how does that camera respond as she moves? | ordered behaviors, each with trigger and end framing |
+| Compile | how does this become prompt text? | placement → behaviors → settle, in words |
 
-| Dimension | Write (natural language) | Never write (numbers) |
+Designing is choosing and ordering these layers. Sequencing the sentences is step four, not step one.
+
+## 1. NO DEGREE LAW — relations, not numbers
+
+H3 reads spatial relations, not measurements. Write height, distance and path as relations; write optics as framing.
+
+| Dimension | Design language | Not this |
 |---|---|---|
 | Support | tripod-locked / handheld / gimbal-follow / slider / dolly | — |
-| Relative position | in front / behind the shoulder / outside the pair / rear three-quarter | — |
-| Height | close to the floor / knee height / waist height / eye-line / directly above | "1.5m above the floor" |
-| Distance | extreme close / close / medium / full-body wide | "2.6m away" |
-| Path | lateral truck / short arc at their outside / rise with the body / shoulder pass | "moved 3m" |
-| Trigger | foot lands / arm opens / body sinks / turn begins | — |
+| Side | in front / behind the shoulder / outside the arc / rear three-quarter / true side | — |
+| Height | floor level / knee height / waist height / chest height / eye line / directly above | "1.5 m above the floor" |
+| Framing | extreme close / close / medium / full body / wide | "2.6 m away" |
+| Optics | wide / normal / long lens | "35 mm" |
+| Path | lateral truck / short arc at her outside / rise with the body / shoulder pass | "moved 3 m" |
+| Trigger | foot lands / arm opens / body sinks / turn begins / phrase peak | — |
 | Process | fast follow / slow approach / descending in sync with the body | — |
-| End framing | face close-up / two-person full body / rear three-quarter | — |
+| End framing | face close-up / full body / rear three-quarter | — |
 
-Everything that must be described:
-- physical placement relative to the performer and environment;
-- height **as a body-relative relation**, and distance **as a framing relation**;
-- which side/front/rear/three-quarter position it occupies;
-- optical-axis direction and target;
-- physical path through space, its trigger and end position;
-- resulting perspective/foreground/visible surfaces.
+The law binds both layers: no degrees, centimetres, metres or millimetres appear in the storyboard camera block or in the compiled H3 prompt. Time codes, beat numbers and phrase positions stay exact — those are the clock, not camera physics.
 
-A low viewpoint must be physically below the subject and looking upward; top-down must be truly above the performer with the optical axis directed vertically toward the floor; a side view must occupy the actual side position, not be faked by rotating or cropping an image.
+A low viewpoint is physically below the subject and looks upward; a top-down view is truly above her with the axis pointing at the floor; a side view occupies the side. Perspective comes from where the camera actually is.
 
-**Exception — time codes are NOT camera physics:** audio/music time, Segment boundaries and `[Shot N]` cut points stay precise (`00:03.200` etc.). Only physical camera/space measurements are banned.
+## 1B. Two viewpoint methods
 
-## 1B. Two viewpoint methods (both required in the toolbox)
+**(a) Real placement** — a camera physically in the scene: "the camera starts behind her shoulder and follows the turn along the outside arc."
 
-**(a) Real-camera placement** — a gimbal/slider/handheld camera physically located in the scene: "the camera starts behind the performer's shoulder and follows the turn along the outside arc."
-
-**(b) Imagined camera placement (虚构机位法)** — define the view by imagining a device placed somewhere in the space, e.g. a phone lying flat on the floor looking up. Phrase it as a viewpoint, not a prop:
+**(b) Imagined placement** — define the view by imagining a device placed in the space, phrased as a viewpoint, never as a prop:
 
 ```text
-Use an imagined floor-placed smartphone camera viewpoint.
-The lens is close to the ground and looks upward toward the performer.
-The phone itself is NEVER visible.
-Preserve natural facial proportions and keep the upper body readable
-as the performer moves above the lens.
+Use an imagined floor-placed phone camera viewpoint.
+The lens sits close to the ground and looks upward at her.
+The device itself is never visible.
+Preserve natural facial proportions and keep her upper body readable as she moves above the lens.
 ```
 
-Canonical imagined placements: floor phone looking up (extreme low); action-cam at the dancer's feet (foot detail); camera behind the shoulder (follow); camera hugging the skirt's outer edge (low close track); camera directly above (true top-down); camera passing under a raised arm (low穿越 composition).
+Canonical imagined placements: floor phone looking up (extreme low); action-cam at her feet (foot detail); behind the shoulder (follow); hugging the skirt's outer edge (low close track); directly above (true top-down); passing under a raised arm (low pass).
 
-**Rules for both methods:** imagine the placement, never show the device; no degrees, no centimetres/metres; no phone/camera/operator in frame; even extreme low viewpoints must keep the face recognisable and avoid perspective distortion; movement must be triggered by a real dancer action. The two methods can be combined — e.g. open on an imagined floor-phone view, let the feet pass the foreground, then switch to a gimbal follow as the performer rises.
+Both methods keep the device out of frame, keep the face recognisable at extreme angles, and start every movement from a dancer action.
 
-## 2. Physical camera baseline
+## 2. Placement baseline
 
-The viewpoint comes from a real camera at a physically plausible position in the shared environment. The camera and support equipment remain outside the recorded frame. Perspective follows actual camera location, height, orientation, distance and optics; do not simulate it with crop, rotation, warp or digital zoom.
+The viewpoint comes from a real camera at a physically plausible position in the shared environment. Support equipment stays outside the frame. Perspective follows actual location, height, orientation and framing; it is not simulated by crop, rotation, warp or digital zoom.
 
-## 3. Camera placement and camera movement are separate
+## 3. One trajectory on one timeline
 
-Placement: position, height, distance, side, target, optical axis.
-Movement: type, path, amplitude, speed, trigger, end position and end framing.
+A shot may carry several behaviors in sequence — opening frame → triggered move → mid-shot motion → settle. Each behavior has its own trigger from the dancer or a beat. A locked camera writes `MOVEMENT: none` / `TRIGGER: none`; locking is one valid trajectory, not the default and not a lower grade.
 
-Use the H3 official distinction:
-- Zoom = focal length changes while camera body remains in place.
-- Push-in/pull-out = camera body translates forward/backward.
-- Pan = lens rotates horizontally from a fixed position.
-- Truck = camera body translates sideways.
-- Tilt = lens pivots vertically.
-- Pedestal = camera body moves vertically.
-- Arc = camera travels along an actual spatial arc.
-- Tracking = camera follows a moving subject along a described path.
+Design order inside a shot:
 
-## 4. Camera movement discipline
+1. establish the starting placement and first framing;
+2. let the choreography read in frame;
+3. move when she changes level, travels, turns, reveals a relation or reaches an expressive event;
+4. settle and hold once the framing lands.
 
-Default order:
-1. establish camera's physical starting position;
-2. let choreography read in frame;
-3. move only when the dancer changes level, travels, turns, reveals a relation or reaches an expressive event;
-4. settle and hold when the visual result is reached.
+The H3 vocabulary, used as words rather than labels:
 
-Default: one primary camera behavior per segment. Add a secondary move only if the subject changes level or the spatial relation changes meaningfully. A camera can remain locked; explicitly mark `MOVEMENT: none` and `TRIGGER: none`.
+- Zoom = focal length changes, body stays;
+- Push-in / pull-out = body translates forward / back;
+- Pan = lens rotates horizontally from a fixed body;
+- Truck = body translates sideways;
+- Tilt = lens pivots vertically;
+- Pedestal = body moves vertically;
+- Arc = body travels along a real arc;
+- Tracking = body follows a moving subject along a described path.
 
-Do not use random handheld shake, camera bob on every step, automatic reframing for every beat, decorative orbits, repeated push/pull, unnecessary whip pans, digital zoom, artificial parallax or a camera that changes position without traveling through space.
+## 4. Writing discipline
 
-## 5. Movement vocabulary as paths, not labels
+- Every behavior starts from a dancer action or a beat, and ends on an end framing.
+- One trajectory per shot; when a second behavior is needed, it begins on a new trigger.
+- Height and distance are written as relations to her body and to the frame.
+- The camera settles before the segment hands off, so the next shot starts from a readable frame.
+- A locked camera is a designed choice: state it, and let the internal framing, foreground and focus carry the shot.
 
-The source camera library contains a practical lexicon including:
-- PUSH-IN / PULL-BACK
-- TRACK
-- PASS
-- WRAP
-- RISE / DROP
-- FLOOR SLIDE
-- OCCLUSION / REVEAL
-- WHIP PAN
-- RECOIL
-- HERO LOCK
+## 5. Intent → trajectory patterns
 
-Each move needs a physical start, path, trigger and end. Do not paste the word alone and expect H3 to infer a camera trajectory.
+This table is a design palette, not a checklist. Choose the pattern that serves the readable event; combine patterns only when a new trigger earns it.
 
-## 6. Camera block
+| Readable event | Trajectory pattern |
+|---|---|
+| A turn or spin | hold the opening frame, then arc around her outside as the turn begins, settle as she stops |
+| A level change (kneel → stand, stand → floor) | rise or sink with her body, keeping the same side |
+| Travel across the space | lateral truck or follow at her pace, letting the background shift |
+| A face or eye reveal | settle to close and hold; the camera stops before the reveal completes |
+| An extension line (backbend, leg line) | low side placement, hold through the extension, no drift |
+| The scale of the space | retreat to wide or let her leave the frame |
+| A peak that must be remembered | lock the frame (Hero lock) through the peak and the breath after it |
+| A relation between two points in space | shoulder pass or occlusion-reveal, timed to her crossing |
 
-Every camera move is described in five parts, in order:
+## 6. Camera block — five parts, written once
 
-1. CAMERA POSITION — support method and placement relative to the performer; expand into the full viewpoint map in `references/physical-camera-and-movement.md` when the placement is unusual or imagined (optical axis, visible perspective, foreground result). The support device itself is never in frame.
-2. CAMERA GEOMETRY — height, distance, side and target as spatial relations in words.
-3. CAMERA MOVEMENT — physical path, type, amplitude and, when meaningful, speed.
-4. MOVEMENT TRIGGER — the dancer action or spatial reveal that starts the move.
-5. END CAMERA POSITION — where the camera settles and the final framing.
+1. **Placement** — support and position relative to her, expanded into the viewpoint map in `references/physical-camera-and-movement.md` when unusual or imagined.
+2. **Geometry** — height, framing, side and target as relations.
+3. **Trajectory** — ordered behaviors: path, amplitude, and speed when meaningful.
+4. **Triggers** — the dancer action or beat that starts each behavior.
+5. **End framing** — where the camera settles and what the last frame reads.
 
-A locked camera states parts 4–5 as `MOVEMENT: none` / `TRIGGER: none`.
+A locked camera states parts 3–5 as `MOVEMENT: none` / `TRIGGER: none` / end framing unchanged.
 
-## 7. Camera combinations
+## 7. Compiling to the H3 prompt
 
-Complex camera paths may chain several physical behaviors (front-follow → lateral travel → shoulder pass → reacquire, etc.), but each transition must be caused by a real dancer movement or spatial reveal. Treat the ten combinations in the source library as recipes, not mandatory presets. Do not reuse one combination in every segment.
+Write the block in design order, one continuous sentence chain: placement → first behavior with its trigger → later behaviors with their triggers → settle. Keep the same words the storyboard uses; the prompt restates the design, it does not re-invent it. Numbers stay out; time codes and beat positions stay in.
 
-## 8. Hero Lock
+## 8. Hero lock
 
-When a major technique, landing, face reveal or line needs to read clearly, the camera may lock into a stable composition. During an explicit Hero Lock, do not continue orbiting, pushing, drifting or adding micro-shake unless the plan calls for a specific, bounded exception.
+When a technique, landing, face reveal or line must read clearly, the camera locks into a stable composition through the peak and the breath after it, then either settles or hands off. During the lock, the framing holds; motion inside the frame carries the shot.
+
+## 9. Design self-check
+
+Read the shot back and answer six design questions:
+
+1. What was this shot for — did the readable event land?
+2. Does every movement have a trigger from her body or the beat?
+3. Does the placement match what had to be readable?
+4. Does the end framing settle before the hand-off?
+5. Is anything unreadable because of foreshortening, occlusion or an extreme angle?
+6. Is the whole block written in relations, with no measurements?
+
+A "no" is a design revision, not a score deduction.

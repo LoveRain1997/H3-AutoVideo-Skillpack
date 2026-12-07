@@ -83,7 +83,7 @@ Audio relation:
 - `reference`: audio informs style/timing/timbre/content without direct signal copying.
 - `weak_reference`: only a broad class/quality is used.
 
-Do not say `fully_copy` if audio is only a timing guide.
+When audio is only a timing guide, state `partially_copy` and note that it supplies rhythm only.
 
 ## 5. Shot and time syntax
 
@@ -131,14 +131,14 @@ AddGuide runs in groups of at most **3 consecutive segments**. Its purpose is vi
 
 - Start with reference authority and target visual mode.
 - State persistent dance engine and segment in-state.
-- Expand each selected motion chain into executable body mechanics; do not put library IDs in H3 body.
+- Expand each selected motion chain into executable body mechanics; the chain ID stays in the composition for traceability, and the H3 body writes the expanded movement.
 - Synchronize body movement and camera trajectory on one absolute local timeline.
 - Explicitly state the main peak and recovery; do not end a window halfway through an action unless that is the intentional hand-off state.
 - End with exact outgoing physical state, except for the final segment.
 - If using `<Audio 1>` as the original audio slice, specify its actual relationship and exact segment-local scope. Do not restart the full track or loop a slice unless asked.
 - For ordinary dance, no lip-sync by default. Use `(S1)` and `<d>[Language]...` only for requested vocal performance with verified lyric timing.
-- Lyrics guide emotion and phrase structure; do not turn their nouns into objects, scenery or choreography props.
-- **Before calling a segment prompt final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (10 checks). Do not substitute generic action names for library chains; do not leave camera moves on a separate timeline; do not claim exact audio/frame alignment when H3's 17k+5 frame grid differs. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded instead of pretending library-level choreography.**
+- Lyrics guide emotion and phrase structure; objects, scenery and props come from the reference authority, not from lyric nouns.
+- **Before calling a segment prompt final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (10 checks). Write library chains as concrete visible behavior; keep camera moves on the same timeline as the body; claim audio/frame alignment only where the H3 17k+5 frame grid supports it. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded instead of pretending library-level choreography.**
 
 ## 7. Sound field separation
 
@@ -146,11 +146,11 @@ AddGuide runs in groups of at most **3 consecutive segments**. Its purpose is vi
 - Environmental ambience and physical sounds belong in `overall_soundscape`.
 - Audience-only score belongs in `non_diegetic_music`.
 - Sounds audible to the character (phone, speaker, TV, stage playback) are diegetic timeline events, not automatically non-diegetic music.
-- Do not invent sound effects just because a visual action occurs; use user request or reliable source evidence.
+- Sound comes from a user request or a grounded source; a visual action on its own does not generate a sound effect.
 
 ## 8. Prompt language
 
-H3 prompt body is English by default. The user's language is used for analysis and the Chinese production document. Original lyrics/dialogue keep their original wording inside `<d>` only when requested. Do not put Chinese planning IDs, explanatory notes or unexpanded abbreviations into the H3 prompt body.
+H3 prompt body is English by default. The user's language is used for analysis and the Chinese production document. Original lyrics/dialogue keep their original wording inside `<d>` only when requested. The body holds directly executable English description; planning IDs and explanations stay in the production document.
 
 ## 9. Drama Job (mode=drama)
 
@@ -158,7 +158,7 @@ H3 prompt body is English by default. The user's language is used for analysis a
 
 **Legacy plans (migration-only)**: the old `task/director_plan.json` (v1–v3) contract and its tools (`validate_drama_plan.py`, `build_drama_generation_context.py`, decision cards, scorecard) were retired on 2026-12-07. A legacy plan must be migrated first — `python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>` — and then pass the full new gate (input is read-only, migrated status is `needs_review`, the old `approve` is NOT carried over); `validate_prompts.py` fails closed with `DRAMA-PLAN-LEGACY` on any legacy plan. The independence rule is identical on both paths: the plan author's own review is `self_review` and cannot satisfy the gate; there is no finished-film verdict until actual frames are reviewed.
 
-> Before composing the H3 prompt, read the complete generation context, source authority, approved directing decisions, synchronized performance and camera timeline, and acceptance criteria. The prompt must realize these decisions as visible and executable screen behavior. Do not replace missing design details with generic cinematic language. Preserve user constraints and source facts above optional creative conventions.
+> Before composing the H3 prompt, read the complete generation context, source authority, approved directing decisions, synchronized performance and camera timeline, and acceptance criteria. The prompt must realize these decisions as visible and executable screen behavior. Fill missing details through concrete blocking and camera position rather than generic cinematic language. Preserve user constraints and source facts above optional creative conventions.
 
 **依据与正文分离**：技法依据、验收标准、审核规则只存在于上下文（模型输入）；H3 正文只保留画面、人物行为、摄影机行为、台词与声音描述。模型可以知道某次运镜来自哪条导演决策与理由，但正文只写当前场景里摄影机的具体运动，不写规则 ID、案例编号或审核解释。
 
@@ -166,10 +166,10 @@ Compile the plan's approved performance actions and technique decisions into vis
 
 - Compile **one Job at a time**, and a Job holds **one real Shot**: the body describes a single camera setup and never contains `[Shot 2]` or later. Cuts live in the assembly layer.
 - Open with the Job's `handoff_in` as the visible starting state (character position, gaze, camera position) unless it is the first Job of a scene; close with the exact `handoff_out`.
-- Write blocking as visible positions and distances. The meaning of a movement stays in the plan; do not explain it in the prompt.
-- State one primary camera behaviour with its physical start, path, trigger (the character action that starts it) and end framing — or `the camera is absolutely locked off`. Never stack push, orbit, truck and pull inside one Job.
+- Write blocking as positions and framing relations in words (in front / behind the shoulder / close / full body) — never metres. The movement's meaning stays in the plan; the prompt writes the visible blocking only.
+- One Job follows one continuous camera trajectory: write the opening position, how it travels with the action, and the end framing; a second behavior arrives on a new trigger. `The camera is absolutely locked off` is one valid trajectory.
 - An intentional axis cross happens between Jobs: place the next Job's camera on the other side of the axis and state the flipped screen direction with its motive (`intentional, not an error`).
-- No rule text, decision-card names or `DR-*` ids in the body; no numeric angles; no "cinematic" / "professional camera work" as instructions — realise them through blocking and camera position.
+- The body writes current-scene blocking and camera position; rule ids and decision-card names stay in the context, angles stay out, and style words are replaced by visible picture results.
 - A shot longer than the generation limit is split at a dramatic node into consecutive Jobs that share one shot id; the later Job repeats the earlier `handoff_out` as its opening state.
 - **Job length follows the content, not the ceiling.** 15s is the one-shot generation upper bound, not a target: write the length the performance, action, dialogue, camera move and reaction actually need (a beat or reaction shot may run 3–6s, an exchange 8–12s). Do not top every Job up to 15s, and do not pad a segment with extra events, lines or empty shots just to fill the time.
 - **Silence is a design, not a defect.** A Job with no `lines[]` still needs something visibly *happening* or *held* on screen - a state change, a prop moving, someone entering or leaving, or an intentional hold whose dramatic value the generation context justifies. Silence length is not a rule: a long wordless confrontation is legitimate when the context's dramatic purpose calls for it; a wordless hold that only fills time is not. Whether the silence is worth it is judged by the independent review, not by a stopwatch.
@@ -185,7 +185,7 @@ One Job at a time, check against the director plan's `lines[]` and hand-off stat
 5. **Sound layering follows §7**: dialogue sits on the main timeline; ambience/physical sounds go to `overall_soundscape`; score to `non_diegetic_music`. Dialogue stays foreground; ambience and score must not bury the line.
 6. **No unassigned voice**: every `(S1)/(S2)` voice resolves to a plan speaker; no narrator voice appears unless the plan declares `narration`.
 7. **Continuity lock**: opening state repeats `handoff_in`, closing state repeats `handoff_out`; knowledge / prop / emotional state carried in must still hold at the cut.
-8. **No planning residue**: no `DR-*` ids, decision-card names, numeric angles, or "cinematic / professional camera work" filler in the body; realise intent through blocking and camera position.
+8. **Planning residue out of the body**: `DR-*` ids, decision-card names, numeric angles and generic style filler stay in the context; intent is realised through blocking and camera position.
 9. **Visual art consistency**: lighting direction/softness, warm-cool tone, palette, depth of field and texture follow the Scene's `art_direction`; they hold across Jobs in the same space, and match the reference-asset color/lighting lock. No invented light, filter or color cast not grounded in the reference.
 10. **Lines do the work of speech, not of scenery**: no line exists only to name the place, the hour or the relationship; if the frame can show it, the line does not say it. Short fragmented lines are legitimate dialogue rhythm (interruption, stammering, rapid exchange) when the design calls for them - flag the pattern for review only when the fragments carry no intent.
 

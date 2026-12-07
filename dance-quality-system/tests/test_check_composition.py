@@ -338,15 +338,6 @@ class ContinuityTests(unittest.TestCase):
             motions[1]["expansion"]["state"]["in_id"] = "STATE-A"
         self.assertEqual(errors_of(change), set())
 
-    def test_prose_difference_is_a_note_not_a_defect(self):
-        """v2: text is written from different viewpoints; only ids are compared."""
-        def change(c):
-            motions = seg(c)["motions"]
-            motions[0]["expansion"]["state"]["out"] = "完全不同的写法"
-        issues, _ = mutated(change)
-        self.assertEqual(codes(issues, "ERROR"), set())
-        self.assertIn("STATE-PROSE-DIFF", codes(issues, "INFO"))
-
     def test_missing_ids_are_a_note_not_a_defect(self):
         issues, _ = run()
         self.assertIn("STATE-ID-MISSING", codes(issues, "INFO"))
@@ -432,13 +423,15 @@ class StoryboardTests(unittest.TestCase):
         change(shot(sb))
         return run(example("composition"), sb)
 
-    def test_top_down_is_an_error_unless_concept_shot(self):
+    def test_top_down_is_a_fact_note_not_a_defect(self):
+        """Top-down framing is an artistic choice; recorded as INFO, never an error."""
         issues, _ = self.sb_with(lambda s: s["camera"].update(viewpoint="I.7"))
-        self.assertIn("TOP-DOWN", codes(issues, "ERROR"))
+        self.assertIn("TOP-DOWN", codes(issues, "INFO"))
+        self.assertNotIn("TOP-DOWN", codes(issues, "ERROR"))
 
         issues, _ = self.sb_with(lambda s: (s["camera"].update(viewpoint="I.7"),
                                             s.update(concept_shot=True)))
-        self.assertNotIn("TOP-DOWN", codes(issues, "ERROR"))
+        self.assertNotIn("TOP-DOWN", codes(issues, "INFO"))
 
     def test_fixed_camera_with_a_trigger_is_a_contradiction(self):
         def change(s):
@@ -462,11 +455,70 @@ class StoryboardTests(unittest.TestCase):
         issues, _ = self.sb_with(change)
         self.assertIn("SB-FIELD", codes(issues, "ERROR"))
 
-    def test_camera_physical_fields_are_required(self):
+    def test_camera_missing_field_is_a_note_not_a_defect(self):
         def change(s):
             s["camera"].pop("geometry", None)
         issues, _ = self.sb_with(change)
-        self.assertIn("CAMERA-FIELD", codes(issues, "ERROR"))
+        self.assertIn("CAMERA-FIELD", codes(issues, "INFO"))
+        self.assertNotIn("CAMERA-FIELD", codes(issues, "ERROR"))
+
+    def test_handwritten_viewpoint_is_not_an_error(self):
+        """A prose viewpoint (no I.x code, no physical numbers) is legal;
+        the catalog code is a reference, not a contract requirement."""
+        def change(s):
+            s["camera"].update(viewpoint="knee height looking slightly up")
+        issues, _ = self.sb_with(change)
+        self.assertNotIn("SB-VIEWPOINT", codes(issues, "ERROR"))
+        self.assertEqual(codes(issues, "ERROR"), set(),
+                         [i for i in issues if i["level"] == "ERROR"])
+
+    def test_movement_without_trigger_is_a_note(self):
+        """A moving camera missing its trigger reports the trajectory fact as
+        INFO, not a contract error; a dangling motion reference would still be."""
+        def change(s):
+            s["camera"].pop("trigger_time", None)
+            s["camera"].pop("trigger_ref", None)
+        issues, _ = self.sb_with(change)
+        self.assertIn("CAM-TRIGGER-TIME", codes(issues, "INFO"))
+        self.assertIn("CAM-TRIGGER-REF", codes(issues, "INFO"))
+        self.assertNotIn("CAM-TRIGGER-TIME", codes(issues, "ERROR"))
+        self.assertNotIn("CAM-TRIGGER-REF", codes(issues, "ERROR"))
+
+    def test_handwritten_viewpoint_with_trajectory_passes(self):
+        """Prose viewpoint, no I.x code, no physical numbers, a two-beat
+        trajectory with valid refs and in-window `at`: no ERROR."""
+        def change(s):
+            cam = s["camera"]
+            cam.update(viewpoint="knee height looking slightly up", movement=None,
+                       position=None, geometry=None, path=None, end_position=None,
+                       trigger_time=None, trigger_ref=None,
+                       trajectory=[
+                           {"at": 1.0, "behavior": "slow lateral truck beside her",
+                            "trigger_ref": "M01", "end_framing": "medium full body"},
+                           {"at": 3.0, "behavior": "settle into waist-up framing",
+                            "trigger_ref": "M02", "end_framing": "waist-up close"},
+                       ])
+        issues, _ = self.sb_with(change)
+        self.assertEqual(codes(issues, "ERROR"), set(),
+                         [i for i in issues if i["level"] == "ERROR"])
+
+    def test_trajectory_problems_are_notes_not_errors(self):
+        """Missing fields, a dangling ref and an out-of-window `at` are facts
+        recorded as INFO; none blocks the contract."""
+        def change(s):
+            cam = s["camera"]
+            cam.update(movement=None, trigger_time=None, trigger_ref=None,
+                       trajectory=[
+                           {"at": 99.0, "behavior": "arc around her",
+                            "trigger_ref": "M99", "end_framing": "close-up"},
+                           {"at": "第四拍", "behavior": "", "trigger_ref": "", "end_framing": ""},
+                       ])
+        issues, _ = self.sb_with(change)
+        self.assertIn("CAM-TRAJ-WINDOW", codes(issues, "INFO"))
+        self.assertIn("CAM-TRAJ-REF", codes(issues, "INFO"))
+        self.assertIn("CAM-TRAJ-FIELD", codes(issues, "INFO"))
+        self.assertEqual(codes(issues, "ERROR"), set(),
+                         [i for i in issues if i["level"] == "ERROR"])
 
 
 # ---------------------------------------------------------------- 10. score integrity
@@ -750,9 +802,6 @@ def _dim(b, key):
 ROUTINE_ID = next(k for k, v in ENTRIES.items() if v["catalog"] == "routine-catalog.md")
 ALIAS_CHAIN = next(k for k, v in ENTRIES.items()
                    if v["kind"] == "索引别名" and v["catalog"] != "motion-catalog.md")
-SHOT_ID = next(k for k, v in ENTRIES.items() if v["catalog"] == "shot-catalog.md")
-TR_OTHER = next(k for k, v in ENTRIES.items()
-                if v["catalog"] == "transition-catalog.md" and k != "TR-FADE-IN-FRAME")
 
 
 def _reprise(b, times):
@@ -820,25 +869,13 @@ CASES: list[tuple[str, object]] = [
     ("SB-SHOT-RANGE", lambda b: _shots(b)[0].update(end=0.0)),
     ("SB-SEGMENT-MISSING", lambda b: b["sb"].update(segments=[])),
     ("SB-SIZE", lambda b: _shots(b)[0].update(size="wide2")),
-    ("SB-VIEWPOINT", lambda b: _shots(b)[0]["camera"].update(viewpoint="I.22")),
-    ("SB-CAMERA-UNKNOWN", lambda b: _shots(b)[0]["camera"].update(movement="CAM-X")),
     ("CAMERA-LOCK-UNKNOWN", lambda b: _shots(b)[0]["camera"].update(locks=["LOCK-X"])),
-    ("SB-SHOT-UNKNOWN", lambda b: _shots(b)[0].update(shot_id="SHOT-X")),
     ("SB-MOTION-REF", lambda b: _shots(b)[0].update(motion_refs=[])),
     ("MOTION-UNCOVERED", lambda b: [s.update(motion_refs=["M01"]) for s in _shots(b)]),
-    ("SB-TRANSITION-UNKNOWN", lambda b: _shots(b)[1].update(transition_in="TR-XXX")),
-    ("SB-TRANSITION-KIND", lambda b: _shots(b)[1].update(transition_in=SHOT_ID)),
-    ("SB-FIRST-TRANSITION", lambda b: _shots(b)[0].update(transition_in=TR_OTHER)),
-    ("SB-TRANSITION-MISSING", lambda b: _shots(b)[1].update(transition_in=None)),
-    ("SB-TRANSITION-NOTE", lambda b: _shots(b)[0].update(transition_in="TR-FADE-IN-FRAME",
-                                                         transition_note="")),
     ("CUT-MID-MOTION", lambda b: (_shots(b)[0].update(end=1.0), _shots(b)[1].update(start=1.0))),
-    # camera trigger arithmetic
-    ("CAM-TRIGGER-TIME", lambda b: _shots(b)[0]["camera"].update(trigger_time="x")),
-    ("CAM-TRIGGER-RANGE", lambda b: _shots(b)[0]["camera"].update(trigger_time=99.0)),
-    ("CAM-TRIGGER-REF", lambda b: _shots(b)[0]["camera"].update(trigger_ref="")),
+    # camera trigger: only a dangling motion reference is a deterministic error;
+    # missing trigger time / ref and out-of-window times are trajectory facts (INFO).
     ("CAM-TRIGGER-UNKNOWN", lambda b: _shots(b)[0]["camera"].update(trigger_ref="M99")),
-    ("CAMERA-TRIGGER", lambda b: _shots(b)[0]["camera"].update(trigger_time=1.0)),
     # score integrity
     ("REVIEWER-ROLE", lambda b: b["sc"]["reviewer"].update(role="choreographer")),
     ("REVIEWER-DATE", lambda b: b["sc"]["reviewer"].pop("reviewed_at")),

@@ -31,8 +31,17 @@
 ```
 
 - `refs` 必须是**可解析的产物 id**（段 / 镜头 / 动作 / 节点 / 事件），不接受"第 3 段感觉不对"这类自由文本当唯一定位。
+- 每条 finding 必须带可定点返修的 `repair_target`：落在已有的 `repair_scope` 字段（review-report schema 是 `additionalProperties:false`，不新增 `repair_target` 字段），格式 `SEGxx-SHyy/字段路径`，例 `SEG17-SH01/camera.position`；只写"全片"不算定位。
 - `certainty` 区分"确定是缺陷"与"这是口味差异"；`low` 不得单独构成 BLOCKER。
 - 严重度别名（路线检查器旧词 → 统一词）：`BLOCKER→critical`、`MAJOR→major`、`MINOR→minor`、`OPPORTUNITY→observation`。
+
+### 2.1 参考不是法律（reference-not-law）
+
+词表、编号、高度带、运镜类型只作**速记参考**，不是硬规格：违反词表本身不构成 finding。只有当它与分镜或提示词的**物理描述自相矛盾**（高度 / 距离 / 光轴 / 朝向 / 路径讲不通，或两层指向不同权威）时，才记为 finding。手写机位、固定机位、无编号机位合法，与选用编号的机位同权。
+
+### 2.2 返修后只复审受影响段
+
+修复完成后，复审只覆盖 finding 的 `repair_scope` 指向的段 / 镜 / 字段，以及这些改动牵连的相邻交接；**不全文重审**。未受影响的段沿用上次结论，不重复打分。
 
 ## 3. 状态由 findings 推导
 
