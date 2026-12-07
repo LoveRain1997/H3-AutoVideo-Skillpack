@@ -1,0 +1,86 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/user-contract.schema.json",
+  "title": "User contract (user-contract/v1)",
+  "description": "The shared authority for what the user actually wants. Distinguishes hard constraints (cannot be downgraded by any agent), quality goals (tradeable, but every tradeoff must be logged), preferences (default-follow, conflicts must be surfaced), creative freedom and approval gates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "project_id", "goal", "verbatim_requests", "constraints", "creative_freedom", "adaptation_policy", "approval_gates", "contract_version"],
+  "properties": {
+    "schema_version": {"const": "user-contract/v1"},
+    "project_id": {"type": "string", "minLength": 1},
+    "goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "deliverables"],
+      "properties": {
+        "summary": {"type": "string", "minLength": 1},
+        "audience": {"type": "string"},
+        "use_case": {"type": "string"},
+        "deliverables": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+      }
+    },
+    "verbatim_requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text", "source"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^VR-\\d{2,}$"},
+          "text": {"type": "string", "minLength": 1, "description": "Quoted or near-verbatim user wording - never paraphrased into something weaker."},
+          "source": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "statement", "scope", "applies_to"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^HC-\\d{2,}$"},
+          "kind": {"enum": ["hard", "quality_goal"], "description": "hard = violation means failure, only the user may change it; quality_goal = tradeable, tradeoffs must be recorded in the decision log."},
+          "statement": {"type": "string", "minLength": 1},
+          "scope": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "applies_to": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "failure_condition": {"type": "string", "description": "Observable condition that counts as violating this constraint."}
+        }
+      }
+    },
+    "quality_goals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "statement", "priority"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^QG-\\d{2,}$"},
+          "statement": {"type": "string", "minLength": 1},
+          "priority": {"enum": ["high", "medium", "low"]}
+        }
+      }
+    },
+    "preferences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "category", "value", "strength"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^P-\\d{2,}$"},
+          "category": {"type": "string", "minLength": 1},
+          "value": {"type": "string", "minLength": 1},
+          "strength": {"enum": ["preferred", "strong", "optional"]}
+        }
+      }
+    },
+    "creative_freedom": {"type": "array", "items": {"type": "string"}, "description": "Dimensions where the director may invent; everything not listed defaults to source authority."},
+    "adaptation_policy": {"enum": ["strict", "faithful", "light", "free", "not_applicable"]},
+    "approval_gates": {"type": "array", "items": {"type": "string"}, "description": "High-impact actions (e.g. canonical_anchor_change, lora_enable, paid_generation, provider_fallback) that must not happen without explicit user approval."},
+    "accepted_tradeoffs": {"type": "array", "items": {"type": "string"}},
+    "open_questions": {"type": "array", "items": {"type": "string"}},
+    "contract_version": {"type": "integer", "minimum": 1, "description": "Increment on every contract change; dependent plans become stale."}
+  }
+}

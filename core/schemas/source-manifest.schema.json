@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/source-manifest.schema.json",
+  "title": "Source manifest (source-manifest/v1)",
+  "description": "Records where every input comes from (novel, script, images, audio, video, external research). It records provenance and hashes; it does not mix in fact interpretation (that is Canon's job).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "sources"],
+  "properties": {
+    "schema_version": {"const": "source-manifest/v1"},
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source_id", "kind", "path", "origin", "authority"],
+        "properties": {
+          "source_id": {"type": "string", "pattern": "^SRC-\\d{2,}$"},
+          "kind": {"enum": ["novel", "script", "subtitle", "transcript", "notes", "image", "video", "audio", "external_research", "user_supplied"]},
+          "path": {"type": "string", "minLength": 1, "description": "Relative path or URI; never a machine-specific absolute path."},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "origin": {"enum": ["user_supplied", "generated", "external", "derived"]},
+          "authority": {"enum": ["primary_source", "reference", "supporting"], "description": "primary_source = original fact authority; reference = supporting material; supporting = context only."},
+          "scope": {"type": "array", "items": {"type": "string"}, "description": "What aspects this source governs, e.g. plot, dialogue, character_facts."},
+          "source_timebase": {"type": "string"},
+          "added_by": {"type": "string"},
+          "notes": {"type": "string"}
+        }
+      }
+    }
+  }
+}

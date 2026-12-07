@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/capability-registry.schema.json",
+  "title": "Capability registry (capability-registry/v1)",
+  "description": "What the execution layer can actually do, with evidence. Model marketing pages or names never substitute for verified workflow/interface evidence; only status=verified capabilities may be used for automatic execution.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "capabilities"],
+  "properties": {
+    "schema_version": {"const": "capability-registry/v1"},
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["capability_id", "provider", "status"],
+        "properties": {
+          "capability_id": {"type": "string", "minLength": 1, "description": "e.g. video.h3.ref2va."},
+          "provider": {"type": "string", "minLength": 1},
+          "model_id": {"type": ["string", "null"]},
+          "version": {"type": ["string", "null"]},
+          "input_types": {"type": "array", "items": {"enum": ["text", "image", "video", "audio"]}},
+          "reference_support": {"type": "array", "items": {"enum": ["picture", "video", "audio", "subject"]}},
+          "limits": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "max_duration_seconds": {"type": ["number", "null"]},
+              "max_references": {"type": ["integer", "null"]},
+              "max_resolution": {"type": ["string", "null"]}
+            }
+          },
+          "workflow": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {"type": ["string", "null"]},
+              "sha256": {"type": ["string", "null"]}
+            }
+          },
+          "verified_at": {"type": ["string", "null"]},
+          "evidence": {"type": "array", "items": {"type": "string"}, "description": "Real run records / node inspection reports backing the verification."},
+          "known_limits": {"type": "array", "items": {"type": "string"}},
+          "status": {"enum": ["unverified", "verified", "degraded", "unavailable"]}
+        }
+      }
+    }
+  }
+}

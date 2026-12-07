@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/canon.schema.json",
+  "title": "Canon (canon/v1)",
+  "description": "Established facts of the story or project, each with an explicit epistemic status. source_fact/user_fact must cite sources or the user; safe_inference must stay marked as inference; creative_proposal must never masquerade as source fact; unknown must not be auto-completed. User-corrected entries are kept as superseded, never silently deleted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "entries"],
+  "properties": {
+    "schema_version": {"const": "canon/v1"},
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["canon_id", "entity_type", "entity_id", "claim", "epistemic_status", "confidence", "status"],
+        "properties": {
+          "canon_id": {"type": "string", "pattern": "^CAN-\\d{3,}$"},
+          "entity_type": {"enum": ["character", "location", "prop", "event", "relationship", "world_rule", "project"]},
+          "entity_id": {"type": "string", "minLength": 1},
+          "claim": {"type": "string", "minLength": 1},
+          "epistemic_status": {
+            "enum": ["source_fact", "user_fact", "verified_observation", "safe_inference", "creative_proposal", "unknown"],
+            "description": "source_fact/user_fact/verified_observation require evidence refs; safe_inference is derived and stays flagged; creative_proposal is AI design awaiting user confirmation; unknown must not be filled in."
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["source_id"],
+              "properties": {
+                "source_id": {"type": "string", "pattern": "^SRC-\\d{2,}$"},
+                "locator": {"type": "string", "description": "chapter/scene/line/timecode pointer into the source."}
+              }
+            }
+          },
+          "confidence": {"enum": ["high", "medium", "low"]},
+          "valid_scope": {"type": "string", "description": "e.g. whole_project, scene:SC01, segment:03."},
+          "supersedes": {"type": "array", "items": {"type": "string", "pattern": "^CAN-\\d{3,}$"}},
+          "status": {"enum": ["active", "superseded", "rejected"]}
+        }
+      }
+    }
+  }
+}
