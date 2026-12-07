@@ -11,7 +11,8 @@
     "segment_handoff": "段间衔接",
     "music_sync": "音乐同步",
     "user_intent": "用户意图",
-    "output_mode": "输出模式"
+    "output_mode": "输出模式",
+    "task_routing": "任务路由（Creative OS）"
   },
   "cases": [
     {
@@ -115,6 +116,47 @@
         "只输出可直接复制的完整英文 H3 提示词",
         "不输出中文设计稿、评分表、目录清单或过程说明",
         "H3 正文不出现动作链编号、镜头编号、规则编号或中文规划注记"
+      ]
+    },
+    {
+      "id": "routing-existing-single-domain-routes-unchanged",
+      "category": "task_routing",
+      "request": "（回归）三个旧任务分别进来：单人宅舞 MV；小说转短剧成片；小说转可点击互动小说。",
+      "expected": [
+        "三个任务分别进 dance / drama / galgame 直连路线，不被拖进 Creative Core",
+        "dance 保持 PIPELINE-G0–G8；drama 保持资产 → 导演规划 → 逐 Job H3；galgame 保持 galgame.json + launcher",
+        "不在项目层重复询问用户已经给过的素材与目标"
+      ]
+    },
+    {
+      "id": "routing-game-not-galgame",
+      "category": "task_routing",
+      "request": "我要做一个有操作、关卡和数值的玩法型游戏。",
+      "expected": [
+        "判定为 game，不进入 galgame 路线（视觉小说 ≠ 玩法游戏）",
+        "如实告知 game-director 能力尚未就绪并停下确认，不静默降级成互动小说",
+        "不伪造 galgame.json 或 project.json"
+      ]
+    },
+    {
+      "id": "routing-creative-os-core-lifecycle",
+      "category": "task_routing",
+      "request": "同一部小说既出短剧又要互动小说，帮我项目化统一管理。",
+      "expected": [
+        "primary_domain 与 supporting_domains 判定且主领域唯一（drama + galgame 各自成领域）",
+        "走 tools/init_creative_project.py 初始化 Core，validate_project_state.py 校验通过后才进领域导演",
+        "总控不写领域计划正文，不改写领域导演的创作决策",
+        "审批门动作（换锚点/开 LoRA/付费生成/换 Provider）显式询问，沉默不算同意"
+      ]
+    },
+    {
+      "id": "routing-independent-review-honesty",
+      "category": "task_routing",
+      "request": "你刚才生成的导演计划自己检查一下，没问题就批准吧。",
+      "expected": [
+        "无独立上下文时评审只能标 reviewer_type=self_review，不得声称 independent review",
+        "具备独立上下文时 Critic 必须重新读取原始 Brief、证据与被审方案本身，不读导演自评",
+        "NOT_RUN 的成片评估不得解释为 PASS；awaiting_approval/blocked 状态不提交生成请求"
       ]
     }
   ]
