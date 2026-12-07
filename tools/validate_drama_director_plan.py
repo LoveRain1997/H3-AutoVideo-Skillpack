@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""Validator for the AI-native drama director plan (drama-director-plan/v1).
+
+  python tools/validate_drama_director_plan.py check <drama-plan.json> \
+      [--root <project root>] [--json]
+
+Checks (per spec section 5.10):
+  1. structure/enums (schema draft-07 conformance is asserted in tests)
+  2. ID uniqueness: scene / beat / shot / job / event / line
+  3. reference completeness: canon / asset / reference / line / beat / shot / job
+  4. timeline windows: [start, end) within job duration
+  5. camera trigger: event exists, movement does not start before the trigger
+     (anticipatory requires an explicit reason), locked vs moving field contracts
+  6. handoff: consecutive jobs in a scene must hand off; semantic key mismatch
+     is reported for reviewer confirmation
+  7. approval: approved requires reviews + input hashes; stale contract hash blocks
+
+Error families: E_SCHEMA_* / E_REF_* / E_TIME_* / E_AUTH_* / E_APPROVAL_* (blocking),
+W_CAMERA_* / W_HANDOFF_* (reviewer judgement). Exit 0 = pass, 1 = errors, 2 = usage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+SCHEMA_VERSION = "drama-director-plan/v1"
+TRACKS = ["actor_events", "performance_events", "dialogue_events",
+          "reaction_events", "camera_events", "composition_events"]
+
+
+class Report:
+    def __init__(self) -> None:
+        self.errors: list[dict] = []
+        self.warnings: list[dict] = []
+
+    def error(self, code: str, path: str, message: str) -> None:
+        self.errors.append({"code": code, "path": path, "message": message})
+
+    def warn(self, code: str, path: str, message: str) -> None:
+        self.warnings.append({"code": code, "path": path, "message": message})
+
+
+def load(path: Path, report: Report, where: str):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        report.warn("W_AUTH_DOC_ABSENT", where, f"authority doc not found, checks skipped: {path}")
+    except json.JSONDecodeError as exc:
+        report.error("E_SCHEMA_JSON", where, f"{path}: invalid JSON ({exc})")
+    return None
+
+
+def collect_events(job: dict) -> list[dict]:
+    out = []
+    for track in TRACKS:
+        out.extend(job.get("timeline", {}).get(track, []))
+    return out
+
+
+def check_plan(plan: dict, report: Report, root: Path) -> None:
+    if plan.get("schema_version") != SCHEMA_VERSION:
+        report.error("E_SCHEMA_VERSION", "schema_version",
+                     f"expected {SCHEMA_VERSION!r}, got {plan.get('schema_version')!r}")
+    for f in ("plan_id", "project_id"):
+        if not isinstance(plan.get(f), str) or not plan[f].strip():
+            report.error("E_SCHEMA_REQUIRED", f, f"{f} must be a non-empty string")
+    if not isinstance(plan.get("plan_version"), int) or plan["plan_version"] < 1:
+        report.error("E_SCHEMA_REQUIRED", "plan_version", "must be an integer >= 1")
+    thesis = plan.get("directorial_thesis", {})
+    for f in ("audience_experience", "dramatic_focus", "visual_principle"):
+        if not isinstance(thesis.get(f), str) or not thesis[f].strip():
+            report.error("E_SCHEMA_REQUIRED", f"directorial_thesis.{f}",
+                         "director's thesis must state what the audience experiences")
+
+    # ---- ID uniqueness (global across the plan) ----
+    line_ids = {ln.get("line_id") for ln in plan.get("dialogue_lines", [])}
+    seen_line: set[str] = set()
+    for i, ln in enumerate(plan.get("dialogue_lines", [])):
+        loc = f"dialogue_lines[{i}]"
+        lid = ln.get("line_id")
+        if lid in seen_line:
+            report.error("E_ID_DUPLICATE", loc, f"duplicate line_id {lid!r}")
+        seen_line.add(lid)
+        if not isinstance(ln.get("text"), str) or not ln["text"].strip():
+            report.error("E_SCHEMA_REQUIRED", f"{loc}.text", "line text must be non-empty")
+
+    seen_scene: set[str] = set()
+    all_shots: dict[str, str] = {}
+    all_jobs: dict[str, str] = {}
+    all_beats: set[str] = set()
+    canon_ids: set[str] = set()
+    ref_ids: set[str] = set()
+    asset_ids: set[str] = set()
+
+    # ---- authority docs (optional; skip related checks when absent) ----
+    def authority_doc(ref_key: str):
+        rel = plan.get(ref_key)
+        if not isinstance(rel, str) or not rel.strip():
+            return None
+        p = Path(rel)
+        if p.is_absolute():
+            return load(p, report, ref_key)
+        return load(root / rel, report, ref_key)
+
+    canon = authority_doc("canon_ref")
+    if isinstance(canon, dict):
+        canon_ids = {e.get("canon_id") for e in canon.get("entries", []) if e.get("canon_id")}
+    refs = authority_doc("reference_registry_ref")
+    if isinstance(refs, dict):
+        ref_ids = {r.get("reference_id") for r in refs.get("references", []) if r.get("reference_id")}
+    assets = authority_doc("asset_registry_ref")
+    if isinstance(assets, dict):
+        asset_ids = {a.get("asset_id") for a in assets.get("assets", []) if a.get("asset_id")}
+
+    def need_canon(ids: list | None, loc: str, kind: str) -> None:
+        for j, cid in enumerate(ids or []):
+            if canon_ids and cid not in canon_ids:
+                report.error("E_REF_UNRESOLVED", f"{loc}[{j}]", f"{kind} cites unknown canon_id {cid!r}")
+
+    def need_ref(ids: list | None, loc: str) -> None:
+        for j, rid in enumerate(ids or []):
+            if ref_ids and rid not in ref_ids:
+                report.error("E_REF_UNRESOLVED", f"{loc}[{j}]", f"unknown reference_id {rid!r}")
+
+    def need_asset(aid, loc: str) -> None:
+        if asset_ids and aid not in asset_ids:
+            report.error("E_REF_UNRESOLVED", loc, f"unknown asset_id {aid!r}")
+
+    for i, scene in enumerate(plan.get("scenes", [])):
+        loc = f"scenes[{i}]"
+        sid = scene.get("scene_id")
+        if sid in seen_scene:
+            report.error("E_ID_DUPLICATE", loc, f"duplicate scene_id {sid!r}")
+        seen_scene.add(sid)
+        if not isinstance(scene.get("dramatic_change"), str) or not scene["dramatic_change"].strip():
+            report.error("E_SCHEMA_REQUIRED", f"{loc}.dramatic_change",
+                         "a scene must state the concrete change it completes")
+        need_asset(scene.get("location_asset_id"), f"{loc}.location_asset_id")
+
+        aud = scene.get("audience_state", {})
+        if not aud.get("attention_target"):
+            report.error("E_SCHEMA_REQUIRED", f"{loc}.audience_state.attention_target",
+                         "audience_state must declare where attention should be")
+
+        scene_beats = set()
+        for k, beat in enumerate(scene.get("beats", [])):
+            bloc = f"{loc}.beats[{k}]"
+            bid = beat.get("beat_id")
+            if bid in all_beats:
+                report.error("E_ID_DUPLICATE", bloc, f"duplicate beat_id {bid!r}")
+            all_beats.add(bid)
+            scene_beats.add(bid)
+            for dr in beat.get("dialogue_refs", []):
+                if dr not in seen_line:
+                    report.error("E_REF_UNRESOLVED", f"{bloc}.dialogue_refs", f"unknown line_id {dr!r}")
+            need_canon(beat.get("evidence_refs"), f"{bloc}.evidence_refs", "beat")
+            if not beat.get("visible_actions") and not beat.get("dialogue_refs"):
+                report.warn("W_BEAT_NOT_VISIBLE", bloc,
+                            f"beat {bid} has neither visible actions nor dialogue; verify it is realizable on screen")
+
+        blocking = scene.get("blocking", {})
+        for k, mv in enumerate(blocking.get("movements", [])):
+            mloc = f"{loc}.blocking.movements[{k}]"
+            if mv.get("trigger_beat") not in scene_beats:
+                report.error("E_REF_UNRESOLVED", mloc,
+                             f"movement {mv.get('movement_id')} triggers on unknown beat {mv.get('trigger_beat')!r}")
+            if not mv.get("purpose"):
+                report.error("E_SCHEMA_REQUIRED", f"{mloc}.purpose",
+                             "every movement needs a scene-specific purpose (no 'approach = intimacy' defaults)")
+        for k, ps in enumerate(blocking.get("prop_states", [])):
+            need_asset(ps.get("asset_id"), f"{loc}.blocking.prop_states[{k}].asset_id")
+
+        scene_shots: set[str] = set()
+        for k, shot in enumerate(scene.get("shots", [])):
+            sloc = f"{loc}.shots[{k}]"
+            shid = shot.get("shot_id")
+            if shid in all_shots:
+                report.error("E_ID_DUPLICATE", sloc, f"duplicate shot_id {shid!r}")
+            all_shots[shid] = sid
+            scene_shots.add(shid)
+            if not str(shid).startswith(str(sid)):
+                report.error("E_SCHEMA_ID", sloc, f"shot {shid} does not belong to scene {sid}")
+            need_ref(shot.get("reference_ids"), f"{sloc}.reference_ids")
+            de = shot.get("duration_estimate", {})
+            if not (0 < de.get("min", 0) <= de.get("target", 0) <= de.get("max", 0)):
+                report.error("E_SCHEMA_DURATION", f"{sloc}.duration_estimate",
+                             "duration_estimate must satisfy 0 < min <= target <= max")
+            cd = shot.get("camera_design", {})
+            if cd.get("mode") == "moving":
+                for f in ("path", "motivation", "final_composition"):
+                    if not cd.get(f):
+                        report.warn("W_CAMERA_INCOMPLETE", f"{sloc}.camera_design",
+                                    f"moving camera missing {f!r}")
+                if cd.get("trigger", {}).get("relation") == "anticipatory" \
+                        and not cd["trigger"].get("anticipation_reason"):
+                    report.warn("W_CAMERA_ANTICIPATORY", f"{sloc}.camera_design.trigger",
+                                "anticipatory movement without a stated audience purpose")
+            elif cd.get("mode") == "locked" and cd.get("path"):
+                report.warn("W_CAMERA_LOCKED_PATH", f"{sloc}.camera_design",
+                            "locked camera must not declare a path")
+
+        scene_jobs: list[dict] = []
+        for k, job in enumerate(scene.get("jobs", [])):
+            jloc = f"{loc}.jobs[{k}]"
+            jid = job.get("job_id")
+            if jid in all_jobs:
+                report.error("E_ID_DUPLICATE", jloc, f"duplicate job_id {jid!r}")
+            all_jobs[jid] = sid
+            scene_jobs.append(job)
+            if job.get("shot_id") not in scene_shots:
+                report.error("E_REF_UNRESOLVED", f"{jloc}.shot_id",
+                             f"job {jid} cites shot {job.get('shot_id')!r} not in scene {sid}")
+            need_ref(job.get("reference_ids"), f"{jloc}.reference_ids")
+            if not job.get("acceptance"):
+                report.error("E_SCHEMA_REQUIRED", f"{jloc}.acceptance",
+                             f"job {jid} needs verifiable acceptance criteria")
+
+            dur = job.get("duration_seconds", 0)
+            seen_ev: set[str] = set()
+            for track in TRACKS:
+                for m, ev in enumerate(job.get("timeline", {}).get(track, [])):
+                    eloc = f"{jloc}.timeline.{track}[{m}]"
+                    eid = ev.get("event_id")
+                    if eid in seen_ev:
+                        report.error("E_ID_DUPLICATE", eloc, f"duplicate event_id {eid!r}")
+                    seen_ev.add(eid)
+                    s, e = ev.get("start"), ev.get("end")
+                    if not isinstance(s, (int, float)) or not isinstance(e, (int, float)) \
+                            or s < 0 or e <= s:
+                        report.error("E_TIME_WINDOW", eloc, f"invalid window [{s}, {e})")
+                    elif e > dur:
+                        report.error("E_TIME_BEYOND_JOB", eloc,
+                                     f"event end {e} exceeds job duration {dur}")
+                    if track == "dialogue_events":
+                        lid = ev.get("line_id")
+                        if lid not in seen_line:
+                            report.error("E_REF_UNRESOLVED", eloc, f"unknown line_id {lid!r}")
+                        elif isinstance(ev.get("text"), str) and ev["text"]:
+                            auth = next((ln["text"] for ln in plan["dialogue_lines"]
+                                         if ln["line_id"] == lid), None)
+                            if auth is not None and ev["text"] != auth:
+                                report.error("E_AUTH_LINE_TEXT_CONFLICT", eloc,
+                                             f"event text differs from the single authority line {lid}")
+                        if isinstance(s, (int, float)) and isinstance(e, (int, float)) and e > s:
+                            char_len = len(next((ln["text"] for ln in plan["dialogue_lines"]
+                                                 if ln["line_id"] == lid), ""))
+                            if char_len and (e - s) * 4.0 < char_len:
+                                report.warn("W_DIALOGUE_TIGHT", eloc,
+                                            f"line {lid} ({char_len} chars) in {e - s:.1f}s exceeds ~4 chars/s")
+                    if track in ("performance_events", "reaction_events") and ev.get("trigger_ref") \
+                            and ev["trigger_ref"] not in seen_ev and ev["trigger_ref"] not in all_beats:
+                        report.error("E_REF_UNRESOLVED", eloc,
+                                     f"trigger_ref {ev['trigger_ref']!r} not found in job events or beats")
+                    if track == "camera_events":
+                        if ev.get("mode") == "moving":
+                            for f in ("start_position", "path", "end_position", "motivation", "final_composition"):
+                                if not ev.get(f):
+                                    report.warn("W_CAMERA_INCOMPLETE", eloc, f"moving camera missing {f!r}")
+                            tref = ev.get("trigger_ref")
+                            if tref and tref not in seen_ev and tref not in all_beats:
+                                report.error("E_REF_UNRESOLVED", eloc,
+                                             f"camera trigger_ref {tref!r} not found in job events or beats")
+                            tt = ev.get("trigger_time")
+                            if isinstance(s, (int, float)) and isinstance(tt, (int, float)):
+                                if s < tt and ev.get("trigger_relation") != "anticipatory":
+                                    report.error("E_TIME_CAMERA_BEFORE_TRIGGER", eloc,
+                                                 f"camera starts at {s} before trigger at {tt}; "
+                                                 "use trigger_relation=anticipatory with a reason")
+                                if s < tt and ev.get("trigger_relation") == "anticipatory" \
+                                        and not ev.get("anticipation_reason"):
+                                    report.warn("W_CAMERA_ANTICIPATORY", eloc,
+                                                "anticipatory movement without a stated reason")
+                        elif ev.get("mode") == "locked":
+                            if ev.get("path"):
+                                report.warn("W_CAMERA_LOCKED_PATH", eloc, "locked camera must not declare a path")
+                            if not ev.get("locked_rationale"):
+                                report.warn("W_CAMERA_INCOMPLETE", eloc,
+                                            "locked camera needs a locked_rationale stating what the audience sees")
+
+        # ---- handoff between consecutive jobs in this scene ----
+        for a, b in zip(scene_jobs, scene_jobs[1:]):
+            out, inn = a.get("handoff_out") or {}, b.get("handoff_in") or {}
+            if not out:
+                report.error("E_HANDOFF_MISSING", f"{a.get('job_id')}.handoff_out",
+                             f"job {a.get('job_id')} hands over to {b.get('job_id')} with an empty handoff_out")
+                continue
+            if not inn:
+                report.error("E_HANDOFF_MISSING", f"{b.get('job_id')}.handoff_in",
+                             f"job {b.get('job_id')} receives from {a.get('job_id')} with an empty handoff_in")
+                continue
+            out_chars = {c.get("character_id"): c for c in out.get("characters", [])}
+            in_chars = {c.get("character_id"): c for c in inn.get("characters", [])}
+            if out_chars.keys() != in_chars.keys():
+                report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.characters",
+                            f"character set differs from {a.get('job_id')} handoff_out: "
+                            f"{sorted(out_chars)} -> {sorted(in_chars)}")
+            for cid in out_chars.keys() & in_chars.keys():
+                if out_chars[cid].get("position") != in_chars[cid].get("position"):
+                    report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.characters",
+                                f"{cid} position differs across handoff: "
+                                f"{out_chars[cid].get('position')!r} -> {in_chars[cid].get('position')!r}")
+            out_props = {p.get("asset_id"): p.get("state") for p in out.get("props", [])}
+            in_props = {p.get("asset_id"): p.get("state") for p in inn.get("props", [])}
+            for aid in out_props.keys() & in_props.keys():
+                if out_props[aid] != in_props[aid]:
+                    report.warn("W_HANDOFF_MISMATCH", f"{b.get('job_id')}.handoff_in.props",
+                                f"prop {aid} state differs across handoff: "
+                                f"{out_props[aid]!r} -> {in_props[aid]!r}")
+            for p in inn.get("props", []):
+                need_asset(p.get("asset_id"), f"{b.get('job_id')}.handoff_in.props")
+
+    # ---- approval gate ----
+    if plan.get("status") == "approved":
+        if not plan.get("review_refs"):
+            report.error("E_APPROVAL_NO_REVIEW", "review_refs",
+                         "a plan cannot be approved without review references")
+        hashes = plan.get("input_hashes") or {}
+        if not hashes:
+            report.error("E_APPROVAL_NO_INPUT_HASHES", "input_hashes",
+                         "approved plans must record input hashes")
+        else:
+            contract_rel = plan.get("contract_ref")
+            recorded = hashes.get("contract")
+            if contract_rel and recorded:
+                contract_path = Path(contract_rel)
+                contract_path = contract_path if contract_path.is_absolute() else root / contract_path
+                if contract_path.is_file():
+                    actual = hashlib.sha256(contract_path.read_bytes()).hexdigest()
+                    if actual != recorded:
+                        report.error("E_AUTH_STALE_CONTRACT", "input_hashes.contract",
+                                     "user contract changed after this plan was compiled; re-review required")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("check", help="validate a drama director plan")
+    p.add_argument("plan", help="path to drama-plan.json")
+    p.add_argument("--root", default=None,
+                   help="project root for resolving *_ref paths (default: two levels above the plan file)")
+    p.add_argument("--json", action="store_true", dest="as_json")
+    args = parser.parse_args(argv)
+
+    plan_path = Path(args.plan).resolve()
+    root = Path(args.root).resolve() if args.root else plan_path.parent.parent.parent
+    report = Report()
+    plan = load(plan_path, report, "plan")
+    if isinstance(plan, dict):
+        check_plan(plan, report, root)
+
+    if args.as_json:
+        out = {
+            "status": "PASS" if not report.errors else "FAIL",
+            "errors": report.errors,
+            "warnings": report.warnings,
+            "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        }
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+    else:
+        for e in report.errors:
+            print(f"ERROR  {e['code']:<32} {e['path']}: {e['message']}")
+        for w in report.warnings:
+            print(f"WARN   {w['code']:<32} {w['path']}: {w['message']}")
+        if not report.errors:
+            print("OK - drama director plan valid"
+                  + (f" ({len(report.warnings)} warning(s))" if report.warnings else ""))
+    return 0 if not report.errors else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

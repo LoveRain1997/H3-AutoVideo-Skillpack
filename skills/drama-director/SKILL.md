@@ -1,167 +1,99 @@
 ---
 name: drama-director
-description: Plan how a short-drama scene should be shot before any H3 prompt is written - story causality, character objectives, performance beats, director questions with candidate comparison, shot design, time budgeting and Job splitting (Scene / Shot / Job). Mandatory for mode=drama: use after novel-to-assets and before h3-multimodal-prompt. Produces task/director_plan.json, never image storyboards.
+description: AI-native drama director. States a verifiable directorial thesis, models story causality and audience cognition, co-designs performance/blocking/camera/focus/edit/sound per beat, compiles scenes into Jobs with a six-track overlapping timeline, and passes structure validation plus independent review before any H3 prompt. Produces task/drama/drama-plan.json (drama-director-plan/v1) and per-Job contexts via build_drama_job_context.py. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
 ---
 
-# drama-director —— 短剧导演规划（剧作 → 表演 → 视听 → H3 之间）
+# drama-director —— AI 原生短剧导演（AI-Native Drama Director）
 
-> **核心原则：剧作优先、表演落地、技法可选、执行可追溯。**
-> 不是让所有短剧拍成某一部作品，也不是让每个镜头强行出现拉片技巧。
-> 拉片研究库是**技法候选库**，先理解当前故事，再决定是否调用某种技法；技法必须服务人物、戏剧和观众认知，不能反过来支配剧情。
+> **核心原则：先理解再设计——导演命题 → 故事与观众模型 → 表演/摄影/剪辑协同设计 → 模拟与独立评审 → 编译执行。**
+> 拉片知识、决策卡、固定片型、100 分评分卡**不再是活动流程**：它们退为可按问题读取的研究证据（见 §5），不决定镜头怎么拍。
 
-它修的五个结构毛病：台词驱动分镜（一句台词 ≠ 一个镜头）；事件覆盖优先；运镜叠加；静态镜头不足（把停顿误判成没内容）；分段边界机械化（每 15s 强行一个小故事）。
+## 0. 定位与权威链
 
-> **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作时间窗 / 运镜触发 / 参考图权限 / 段间承接 / 声音内容的冲突。
-机器可判项交 checker，语义项交独立评审；任一 FAIL 未解决不得编译 final。
-
-## 一、三个概念必须分开
-
-| 概念 | 是什么 | 由什么决定 | 写在哪 |
-|---|---|---|---|
-| **Scene** 戏剧场景 | 一个完整的戏剧单元：一件事、一次情绪转折 | 剧情节点 | `director_plan.json` 的 `scenes[]` |
-| **Shot** 镜头 | 一次真实的摄影机设置（一切即新镜头） | 导演决策 | `scenes[].shots[]` |
-| **H3 Job** | 一次生成任务，≤15s | 生成容量 | `scenes[].jobs[]` = `project.json.scenes[]` |
-
-- **15 秒是生成容量，不是剪辑指标。** 一个 22s 的连续镜头照样成立，只是在 Job 层拆成 15 + 7。
-- **一个 Job 只承载一个真实 Shot。** 切点在装配层，不在提示词里写 `[Shot 2]`、`[Shot 3]`。唯一例外：工作流时长固定（`duration_capability.status=fixed`），Job 的 `exception_reason` 写明，最多 3 镜且每镜各有完整设计。
-- `project.json.scenes[]` 是历史字段名，实际是 Job 层（Runner 契约不改）。计划里用 `jobs[].id` 对应。
-- Scene id `SC01`，Shot id `SC01-SH01`，Job id `S01`（与 Runner 段一致）。
-
-## 二、七阶段流程（D0–D6，顺序不可倒置）
-
-产物：`task/director_plan.json`（结构见 `schemas/director-plan.schema.json`，v2 见 `schemas/director-plan-v2.schema.json`，v3 含共享时间轴见 `schemas/director-plan-v3.schema.json`；示例 `examples/drama/director-plan.example.json` / `director-plan-v3.example.json`）；**创作契约** `task/drama_contract.json`（`schemas/drama-contract.schema.json`，示例 `examples/drama/drama-contract.example.json`）。输入：`novel-to-assets` 的剧情节段与三类资产。
+本 Skill 是剧作分析与 H3 提示词之间的**独立导演规划层**，在 Creative OS 中属于 L1 领域导演：
 
 ```text
-用户输入 → D0 事实权责 → D1 剧作人物 → D2 场景节拍 → D3 表演
-        → D4 拉片知识辅助视听 → D5 连续性/Shot/Job/H3 → D6 独立审核 → 生成 → 成片评估
+用户合同（L2 权威）→ 本 Skill 产出 task/drama/drama-plan.json（v1）
+    → tools/validate_drama_director_plan.py 结构门
+    → 独立评审（review-report/v1，self_review 不满足独立性）
+    → 状态置 approved → tools/build_drama_job_context.py 逐 Job 编译上下文
+    → h3-multimodal-prompt 写 H3 提示词（只消费已批准计划 + 编译上下文）
 ```
 
-**不能先挑一条拉片技巧再倒推剧情理由；不能先选镜头模板再强迫演员按模板行动。**
+- 三个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成任务（Job）**。一个 Job 通常承载一个真实镜头；时长上限来自工作流真实能力（默认 15s 是容量不是艺术规则）。
+- **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意；导演不得为展示技巧新增原剧本没有的道具/人物/光影。
+- **六轨时间轴**（actor/performance/dialogue/reaction/camera/composition）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在"五项容量加法"。
 
-### D0 原文事实与资产权责
+## 1. 导演工作流（可回退，不再固定线性七阶段）
 
-- 读取用户原文、明确改编忠实度、场景范围与用户约束；P0 第 5 问私有资料层；LoRA 未确认不得写进计划（`task/lora_decision.json` 必须 `status=approved` 且启用项 `user_confirmed=true`）。
-- **建立创作契约** `task/drama_contract.json`：用户原话（verbatim_requests）、不可变条件、允许发挥范围、原文/参考图权责（authority vs reference）、人物 → Subject → 参考图槽映射与状态锁、验收标准（硬性要求/质量目标/建议/真正的失败条件）、**约束优先级**（用户要求 > 原文事实 > 工作流能力 > 导演设计 > 通用创作惯例）。契约是创作 AI、审核 AI 与校验器三方共享的唯一依据，后续 `build_drama_generation_context.py` 从它编译生成上下文。
-- 解析角色、场景、道具和参考图权责，建立映射：
-  `character_id → character asset → Subject ID → reference image slot(s)`；
-  `speaker_id → character_id`；`prop_id → prop asset → holder/location/state`；`scene_id → scene asset → location/time/visual authority`。
-- 输入是已有剧本/字幕/成片对白时，按 `references/script-craft.md` 诊断四个数（无对白占比、碎句率、直说交代、每分钟利害数）。自己写剧本时按 R1–R6、V1–V5。防三病：塌、碎、说。`adaptation_fidelity` 为 `strict`/`visual_only` 时只诊断不改台词。
+每个阶段有输入、输出与完成条件；评审发现问题就回到对应上游阶段，建议 2–3 轮有边界修订，仍有重大问题标 `needs_human_decision`。
 
-### D1 剧作与人物关系导演
+**A. Brief 与事实接地**：读取 `task/common/user-contract.json`（原话/硬约束/自由度/审批门）与 source-manifest；区分事实/参考/推断/允许创作。完成条件：每条关键事实有 Canon 依据或明确标为推断。
 
-每个主要人物明确：**外在目标**、**真实需求/恐惧**、**策略**（试探/回避/讨好/欺骗/逼问/拖延/威胁/让步）、**底线**、**认知状态**（知道/误解/隐瞒/未知）、**关系状态**（信任/权力/亲密/亏欠/依赖/敌意如何变化）。
+**B. 故事世界建模**（写入 `story_model`）：每个角色——外在目标/深层需求恐惧/当前策略/底线/知识状态（knows-believes-hides-unknown）/关系状态；每场——进入状态、因果链（`EV-*`：cause→action→consequence）、关键刺激与反应。完成条件：主要角色的行为能解释为目标和策略的结果。
 
-每个 Scene 明确：①开始时人物关系与信息状态；②谁想改变什么、谁阻止；③冲突通过什么**可见行为**发生（不是只靠台词）；④哪个刺激令人物换策略；⑤结束时谁的处境或认知变化；⑥若无变化，为何这场戏仍值得保留。
+**C. 观众认知建模**（写入每场 `audience_state`）：观众此刻知道什么/怀疑什么/不该知道什么/注意力应落点；`reveal_plan` 记录每条关键信息的计划揭示点与**不得提前暴露**的边界。完成条件：揭示次序有依据，观众不会被要求理解画面中尚未出现的信息。
 
-→ `scenes[].dramatic_objective` / `character_state` / `causal_chain`。
+**D. 导演命题与构思**：每场先写一句可验证的命题（`directorial_thesis`）：观众先注意到什么、何时意识到什么、最终如何重新理解人物。允许朴素方案——**固定机位、静默、慢节奏不是缺陷**；不为"有创意"强行加运动、前景、光效。
 
-### D2 场景与戏剧节拍导演
+**E. 表演/调度/摄影/焦点/剪辑/声音协同设计**：每个 Shot 回答——观众看谁、哪些事实必须可见/必须暂不暴露、演员的可见动作与状态变化、摄影机立场（objective/subjective/hybrid 及理由）、是否移动/为何此刻移动、构图与信息关系、切点带来什么新信息、声音提供什么。结构字段见 `schemas/drama-director-plan-v1.schema.json`。
 
-逐场回答：发生了什么**事件**、**冲突**是什么、每方要什么、有无**情绪转折**、观众得知什么新**信息**、**权力关系**变没变。一场戏写不下一个完整转折就并场或拆场。
+**F. 编译 Scene → Shot → Job**：六轨事件全部用 Job 本地秒 `[start, end)`；对白文本唯一权威在 `dialogue_lines`（事件只引用 `LINE-*`，不得另写不同版本）；相邻 Job 之间 `handoff_out → handoff_in` 必须衔接（人物位置/持物/机位状态）。
 
-先于镜头画出空间（门窗台阶桌光源）、每人初始站位/朝向/视线、轴线、谁怎么移动及**每一步的含义**、前景与道具。人物位置是叙事语言，但**后退≠永远不信任、走近≠永远缓和**——每次移动都必须回到本场角色动机验证（见 `references/lapian-adaptation-rules.md`）。同时定本场美术基调（光线软硬/光比/色温/色彩/景深/质感/氛围时刻），写在 Scene 层，Job 层只承接。
+**G. 结构门**：`python tools/validate_drama_director_plan.py check task/drama/drama-plan.json` 全绿才可送审（错误码族 `E_SCHEMA/E_ID/E_REF/E_TIME/E_AUTH/E_APPROVAL` 阻断，`W_CAMERA/W_HANDOFF` 交评审判断）。
 
-→ `scenes[].beats[]` / `blocking` / `art_direction`。节拍写完过一遍 DC-23、DC-24。
+**H. 独立评审 → 修订 → 批准**：评审产出 `review-report/v1`（severity/dimension/evidence_location/impact/repair_scope）；`reviewer_type=self_review` 不得称为独立评审、不满足批准门。修订后 `plan_version += 1`；批准要求：无未解 critical、`review_refs` 非空、`input_hashes.contract` 与现行合同一致（用户改了合同就必须重新过审）。
 
-### D3 演员与表演导演
+**I. Job 上下文编译**：`python tools/build_drama_job_context.py task/drama/drama-plan.json --job S01 --out task/generation/contexts/S01.json`——只编译当前镜头必要信息 + 跨镜头连续性状态（硬约束/在画角色与资产/六轨事件/交接/验收/输入哈希），不把全项目塞进每个 Job。
 
-每个关键 Beat 写成可执行行为，不只写"紧张/惊讶/愤怒/克制"：
+**J. 成片反馈**：有真实视频才做成片评估；无视频必须写 `NOT_RUN`，`NOT_RUN` 永不解释为 PASS。
 
-```text
-表演目标（dramatic_objective）：希望对方做什么/不做什么
-当前策略（tactic）：用什么办法达成
-外在表现（visible_action）：观众能看到的脸、眼神、呼吸、手部、身体方向、重心或步伐
-潜台词（subtext）：没有直接说出的真实意思（可为空）
-触发刺激（trigger）：哪句台词、哪件物品或对手哪个动作导致变化
-对手反应（opponent_response）：如何接收、误读、抵抗或反制
-表演结果：本 Beat 结束时人物发生什么变化
-```
+## 2. 表演设计
 
-不要求每个微表情填满全部字段；只要求关键转折、重要对白和明显心理变化具备"刺激 → 行为 → 对手反应 → 状态变化"因果链。→ `beats[].performance`。
+- Beat 是"戏剧状态发生变化的最小有意义单位"——不是每句台词一个 Beat，也不要求每个 Beat 切镜。
+- 关键转折的 Beat 必须成立：`stimulus → visible_action → opponent_response → state_change`；微小 Beat 可简化，但**不得只有"紧张""愤怒"这类抽象情绪**——要写可见的身体行为。
+- 每个位移写当下动机（`blocking.movements[].purpose`），"靠近=亲密""后退=恐惧"一类的全局映射不存在。
+- 表演事件引用真实刺激（`stimulus_ref`/`trigger_ref`），不为"有动作"添加无因果行为。
 
-### D4 拉片知识辅助的视听导演
+## 3. 摄影机设计
 
-**每场戏强制七步（顺序不可变）**：
+- `locked`：必须写 `locked_rationale`——固定机位让观众看到什么、为什么不动更好。**锁机位是满分方案，不是偷懒。**
+- `moving`：必须有 start_position / trigger / path / speed_profile / end_position / final_composition / motivation；`trigger` 引用真实事件或 Beat，**"镜头慢慢推进"本身不是动机**。
+- 普通运动的开始不早于触发事件；预判运动显式标 `trigger_relation=anticipatory` 并写明观众目的。
+- 焦点交接（`focus_design`）、声音关系（`sound_relation`）按需写，写就要能执行。
 
-1. 先写 1–3 个**导演问题**（来自 D1–D3），不先搜镜头术语。例："观众应先看出谁在说谎？""这场谈判如何让权力转移？"
-2. 写**基线方案**（不使用特殊技法时）：普通双人中景、常规正反打、固定机位、自然反应。基线不是低分方案，它用于检验特殊技法是否真有增益。
-3. 用 `python tools/search_drama_knowledge.py rules|cases|blueprints <关键词>` 检索 **2–4 个候选**，允许包含"保持基线"（`none` / `not_used`）。
-4. 逐个检查适配：原规则 IF 是否成立？观众多看到/感受到什么？人物有无相应动机？空间、道具、参考图、工作流能否执行？是否造成身份/服装/场景/光影冲突？有无更简单方案？会不会与其他镜头重复成套路？
-5. 选择/改编/拒绝：每场默认最多 1 主技法 + 1 辅助；复杂场景可增加但须说明承担不同叙事功能。分级 `direct`/`adapted`/`inspiration_only`/`rejected`/`not_used`；**无原文定位不得标 direct**。`not_used` 不扣分。
-6. 把技法翻译成当下场景的**可见动作**，只把执行结果写入 Shot 与 H3 正文；`DR-*`、卡片名、报告编号、研究解释**不进 H3**。
-7. 记录来源、精确定位、候选、选择理由、改编方式、风险、落在哪个 Beat/Shot、审阅状态 → `knowledge_decisions[]`。
+## 4. 与共享 Core 的关系
 
-**迁移层**：`references/lapian-adaptation-rules.md` 是拉片知识进入当前短剧执行的唯一迁移规范；H3 字段结构与正文契约以 `skills/h3-multimodal-prompt/SKILL.md` 为准。研究案例和蓝图只提供可比较的证据，不直接作为通用镜头模板。完整口径见迁移规范的因果表与"不允许的全局默认"。
+- 事实只写进 `task/common/canon.json`（`source_fact` 必须有来源；`creative_proposal` 不得伪装原著）；本计划通过 `evidence_refs: CAN-*` 引用，不复制事实正文。
+- 参考图权责只在 `task/common/reference-registry.json` 逐维声明；计划的构图/机位描述**不得覆盖 `authoritative` 维度**。
+- 资产（锚点/状态图）引用 `AST-*`；canonical 锚点变更属于审批门动作。
+- 重大取舍追加 `task/common/decisions.jsonl`（候选数量不是固定配额，低风险选择直接定但留一句理由）。
 
-**导演语法**（四种，选一种并写下被否方案及原因 → `scenes[].grammar`）：A 一镜到底 / B 静与爆（HARD LOCK↔INSTANT BURST）/ C 快剪 / 对话戏。快剪不是低级、慢镜不是高级；切长是观察值不是通用标准。
+## 5. 知识的正确用法（研究证据，不是流程步骤）
 
-每个 Shot 必填：`audience_purpose`、`visual_evidence`、`performance_direction`、`technique_refs`（无特殊技法为空数组）、`cut_in_reason`/`cut_out_reason`、戏剧动机与摄影机动机（一个主运镜动机或 `MOVEMENT: none`）、景别与机位物理路径（NO DEGREE LAW）、视点、音画关系、节奏类型（建立/持续/观察/强调/停顿）、删镜测试、`estimated_seconds`。机位沿用 `h3-camera-director` 五段写法。
+拉片研究原文（`references/source-library/lapian-research/`）、决策卡、物理机位词典降级为**非规范性参考**：
 
-### D5 连续性与 H3 生成导演
+- 仅当导演存在明确的未知问题时按需读取；不存在"每场必须检索 2–4 条候选"的要求。
+- 检索结果只是证据候选，不得自动决定镜头类型或运镜；采用时在 `technique_refs` 或 Decision 里留痕，原文不进 H3 正文。
+- `DR-*` 规则编号、技法名、研究解释**永远不出现在 H3 提示词正文**。
 
-按真实耗时算时间，不先定 15s 再填：台词约 4 字/秒；关键反应停顿 1–2s；有动机的运镜 2–5s；调度位移 1.5–4s。默认预算（非死规则）：≤15s Scene 里 1 核心事件、1 情绪转折、2–3 镜、每镜 3–6s——**这些是描述性统计，不是合格线**：一场戏可以只有一个核心事件却有很多动作节拍；一镜到底、密集蒙太奇、长时间凝视、快速切换、固定机位都是合法设计，节奏偏好档位只作 AI 审核的参照系。
+## 6. 旧体系（migration-only，不是活动流程）
 
-**v3 共享时间轴**（`schemas/director-plan-v3.schema.json`）：每个 Job 用 job 本地秒做统一时钟，六条轨道可真实重叠——actor（站位移动）/ performance（表情视线手势，含 `line_id` + `sync_mode`）/ dialogue（锁定台词的 in/out，唯一时间权威）/ reaction（对手反应，含触发）/ camera（`locked` 或 `moving`，移动必须有路径、动机或触发）/ composition（景别主体构图）。**边走边说、边说边动是常态，不要拆成互斥时段**；旧的 capacity 五项加法模型降级为描述性拆分（v1/v2 兼容保留，v3 不再要求）。固定机位是完整设计，不为了"有运镜"而硬加运动；摄影机运动必须由动作、信息揭示或空间变化触发。
+`director-plan` v1/v2/v3、D0–D6 阶段、`task/director_plan.json`、`knowledge_decisions`、100 分评分卡、A/B/C/对话戏片型、决策卡情境映射均为**遗留合同**：
 
-排 Job：每镜一个 Job；超时在**戏剧节点**拆分，后段 `handoff_in` 逐字等于前段 `handoff_out`（人物状态/机位状态/运动方向）。**v3 计划用共享时间轴表达表演**：六条轨道可真实重叠，Job 时长由各轨道事件的时间窗决定，不存在"五项加总等于时长"的要求；只有 **v1/v2 旧版计划**才保留 capacity 五项（表演/动作/台词/运镜/反应）加总 = 时长的兼容检查（校验器里也只作描述性 warning）。装不下就拆段或推迟信息，**不加速动作、不缩短镜头、不凭空加切点**。
+- 旧计划用 `python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>` 单向迁移；输入只读、`dropped` 必须为零、迁出即 `needs_review`，**旧 approve 不自动继承**。
+- 新任务禁止再产出 v1/v2/v3 计划或旧评分卡字段；本 Skill 与旧 Validator（`tools/validate_drama_plan.py`）没有活动依赖。
 
-跨 Job 连续性除文字 handoff 外，按工作流能力选择**实际视觉参考策略**：上一段末帧 / `video_ref` 引导帧 / 首帧锚定 / 独立重建（舞蹈路线的引导帧 AddGuide 决策见 `h3-multimodal-prompt §6.1`）。文字 handoff 不是视觉连续的充分证明。
+## 7. 交付物清单（缺一不可进入 H3 提示词）
 
-→ 编译 H3：逐 Job 写英文执行描述，遵守 `h3-multimodal-prompt` 官方模式字段；一镜一 Job，不写 `[Shot 2+]`；正文不出现任何编号、卡片名、规则原文或理论说明。
+> **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作与时间窗 / 运镜与动作 / 参考图权限 / 段间承接 / 声音与内容六类冲突。机器可判项交校验器，语义项交独立评审；任一 FAIL 未解决不得编译 final。
 
-### D6 独立质量审核与成片评估
-
-**三份报告绝不混分**：
-
-| 报告 | 负责 | 结论名称 |
+| 产物 | 路径 | 完成条件 |
 |---|---|---|
-| 结构合规报告 | Python 硬校验（字段/时间/Job/资产/规则来源） | `PASS / FAIL` |
-| 导演设计审阅 | 独立 Reviewer（剧情因果/表演/信息/技法适配/镜头表达） | `APPROVE / REVISE / BLOCKED` |
-| 成片执行评估 | 实际视频抽帧与播放审阅 | `PASS / PARTIAL / FAIL / NOT_RUN` |
+| 导演计划 | `task/drama/drama-plan.json`（v1） | 结构门全绿 |
+| 评审报告 | `task/reviews/`（review-report/v1） | 独立评审，无未解 critical |
+| 批准状态 | 计划 `status=approved` | review_refs + input_hashes 一致 |
+| Job 上下文 | `task/generation/contexts/<JOB>.json` | 每个 Job 一份 |
+| H3 提示词 | 由 h3-multimodal-prompt 按上下文产出 | 只消费已批准计划 |
 
-没有实际成片时第三份必须 `NOT_RUN`；生成计划的模型自评只能标 `self_review`，不能单独满足独立审阅门。审阅维度与红线见 `references/drama-scorecard.md`；三份审核报告统一落盘 `task/drama_review/`（`plan_review.json` / `prompt_review.json` / `final_film_review.json`），结构与 `review-check` 门见 `references/drama-review-protocol.md`。
-
-执行顺序：先 `python tools/validate_drama_plan.py check task/director_plan.json` 过结构 → 再独立导演审阅（报告落 `task/drama_review/plan_review.json`）→ 才允许写最终 H3 → **写提示词前编译生成上下文**：`python tools/build_drama_generation_context.py task/director_plan.json task/drama_contract.json --out task/drama_generation_context`，并确认模型输入确实包含对应 Job 的上下文与验收标准 → 独立提示词审核（`prompt_review.json`，十个维度逐项 PASS/ISSUE/NOT_APPLICABLE，依据与正文分离）→ build 后联合校验 check `--project project.json` 与 `validate_prompts.py` → 成片后成片审核（`final_film_review.json`，无实际视频只能 `NOT_RUN`）。计划落盘后立即校验，不要等提示词写完（教训：五万字符计划漏一个花括号，13 段提示词全部返工）。
-
-## 三、镜头预算五问
-
-定镜头数前先问：观众此刻应该知道什么？人物正在隐藏什么？权力关系有没有变化？有无必要改变观看视点？摄影机能否通过运动完成原本需要剪辑的信息交接？
-
-**镜头数由戏剧事件决定，不由剧本字数决定。** 不是每 15s 都要一个小高潮。
-
-## 四、检索与有界阅读
-
-规则库 `references/source-library/lapian-research/`（594 索引规则 + 57 蓝图 + 193/198 案例）。**不通读，不把规则粘进提示词。**
-
-- 统一入口：`python tools/search_drama_knowledge.py rules|cases|blueprints|show|check`；每场按 D4 七步先问题后检索。
-- 决策卡（24 张）是**诊断问题与候选入口**，不是必经模板或普遍语义；每张的适用条件、误用风险、替代方案见 `references/decision-cards.md`。不要把"后退=不信任"这类情境表达当人物动作通则。
-- 每场选用规则不超过 6 条，编号与选择理由写进 `knowledge_decisions`；引用 `DR-*` 必须回到原文定位。
-- 摘要只帮助定位；最终引用前必须打开原文对应段落。
-- 索引由 `tools/build_drama_rule_index.py` 与 `tools/build_drama_knowledge_index.py` 生成；`--check` 检测原文漂移。
-- 本文件被安装到其他技能目录时，路径相对于 `SKILLPACK_ROOT`。
-
-## 五、硬规则
-
-1. `mode=drama` 没有 `task/director_plan.json` 且结构校验与独立审阅未过，不得写最终 H3 提示词。
-2. 一个 Job 一个真实镜头（固定时长例外须写明理由，≤3 镜）。
-3. 不出图像分镜：不产宫格、关键帧图、视觉分镜图。
-4. 每个 Job 一个主运镜动机；`MOVEMENT: none`（锁定机位）是完整设计，与运动同权；不写度数；不写"电影感""专业运镜"当要求。
-5. 装不下就拆段或推迟信息，不压缩。
-6. 规则原文、决策卡、`DR-*` 编号不进 H3 正文。
-7. 节奏偏好由用户选项决定（`USER_INPUT_GUIDE.md` §6），不改变上述硬规则；节拍数、镜头数、镜长、停顿比、静默长度、台词形态由独立审核按上下文判断，校验器不设合格线。
-8. 只要提示词不进执行路线的任务：固定目录 `<主题>_<变体>/prompts/segNN.md`，一 Job 一文件，文件含 `## H3 BODY (English only)` 分隔标记（前中文设计说明、后英文正文），不生成 project.json、不复制 Runner 与启动脚本（`PROJECT_SCAFFOLD.md §0`）。
-9. 拉片技巧不得覆盖用户要求、参考图权责、资产事实或工作流能力；不得为套用技法新增原剧本没有的道具、人物、光影或场景。
-10. 结构合规分不是导演分，更不是成片分；无成片不得宣称执行通过。
-
-## 六、降级
-
-- 拉片库或索引不可达：仍按 D0–D6 规划，但 `knowledge_status=unavailable`、`status` 只能是 `unverified_draft`，明确告知用户"未经导演决策规则校验"。不得声称"已按导演决策层规划"。
-- 工作流时长能力未知：按可调、上限 15s 处理，并在 D5 提醒先做工作流分析。
-- v1 计划迁移到 v2：旧计划无知识决策记录标 `legacy_untraced`，不自动伪造选择理由；旧 `review` 标 `self_review`。
-
-## 七、相关文件
-
-- 上游 `skills/novel-to-assets/SKILL.md`；下游 `skills/h3-multimodal-prompt/SKILL.md`（§9 逐 Job 编译）、`skills/h3-camera-director/SKILL.md`（五段机位块）。
-- `references/film-type-state-machine.md`、`references/segment-continuity-and-handoff.md`、`references/visual-art-direction.md`、`references/script-craft.md`、`references/drama-scorecard.md`、`references/drama-review-protocol.md`（独立审核协议）。
-- `references/lapian-adaptation-rules.md`（迁移层）、`references/decision-cards.md`、`references/rule-index.json` / `case-index.json` / `blueprint-index.json`。
-- `tools/search_drama_knowledge.py`、`tools/build_drama_knowledge_index.py`、`tools/validate_drama_plan.py`（check / score / knowledge-check / review-check）、`tools/build_drama_generation_context.py`（生成上下文编译器）、`schemas/director-plan.schema.json` / `director-plan-v2.schema.json` / `director-plan-v3.schema.json`、`schemas/drama-contract.schema.json`、`schemas/drama-review.schema.json`。
+**禁止**：没有过结构门的计划写最终提示词；一个 Job 塞多个真实镜头（无固定时长豁免流程不成立）；把"电影感""专业运镜"当要求写进提示词；把规则编号或中文规划注记写进 H3 正文。

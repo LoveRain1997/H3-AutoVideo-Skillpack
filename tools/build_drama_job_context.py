@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Compile the minimal sufficient generation context for one drama Job.
+
+  python tools/build_drama_job_context.py <drama-plan.json> --job S01 \
+      [--project <creative_project.json>] [--out <path>] [--json]
+
+The context carries ONLY what the current shot needs plus the cross-shot
+continuity state - never the whole project's characters or research material:
+
+  - user hard constraints and creative freedom (from the user contract)
+  - the scene(s)/beats the job's shot draws on
+  - characters/assets actually in frame, with their asset/reference ids
+  - all six-track events of the job
+  - handoff in/out
+  - H3 mode allowance: mode + duration limit read from the plan/job
+    (capability-registry overrides when found)
+  - the job's acceptance criteria
+  - sha256 of plan / contract / canon / reference registry / asset registry
+
+Exit codes: 0 = compiled, 1 = job not found or plan invalid, 2 = usage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+
+def sha256_file(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def resolve(root: Path, rel: str | None) -> Path | None:
+    if not rel:
+        return None
+    p = Path(rel)
+    return p if p.is_absolute() else root / p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("plan", help="path to drama-plan.json")
+    parser.add_argument("--job", required=True, help="job_id to compile, e.g. S01")
+    parser.add_argument("--project", default=None, help="creative_project.json for extra registration")
+    parser.add_argument("--out", default=None, help="output path (default: stdout)")
+    args = parser.parse_args(argv)
+
+    plan_path = Path(args.plan).resolve()
+    root = plan_path.parent.parent.parent  # <root>/task/drama/plan.json -> <root>
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"ERROR: cannot read plan: {exc}", file=sys.stderr)
+        return 1
+
+    scene = job = shot = None
+    for sc in plan.get("scenes", []):
+        for j in sc.get("jobs", []):
+            if j.get("job_id") == args.job:
+                scene, job = sc, j
+                break
+        if job:
+            break
+    if job is None:
+        print(f"ERROR: job {args.job!r} not found in plan", file=sys.stderr)
+        return 1
+    for sh in scene.get("shots", []):
+        if sh.get("shot_id") == job.get("shot_id"):
+            shot = sh
+            break
+
+    # characters/assets actually in frame (union of shot composition, timeline, handoffs)
+    frame_chars: list[str] = []
+    for ev in [e for t in ("actor_events", "performance_events", "dialogue_events", "reaction_events")
+               for e in job.get("timeline", {}).get(t, [])]:
+        cid = ev.get("character_id")
+        if cid and cid not in frame_chars:
+            frame_chars.append(cid)
+    for c in (job.get("handoff_in", {}).get("characters", [])
+              + job.get("handoff_out", {}).get("characters", [])):
+        cid = c.get("character_id")
+        if cid and cid not in frame_chars:
+            frame_chars.append(cid)
+    if shot:
+        for cid in shot.get("composition", {}).get("frame_subjects", []):
+            if cid not in frame_chars:
+                frame_chars.append(cid)
+
+    # character states from the story model, only for characters in frame
+    states = [cs for cs in plan.get("story_model", {}).get("character_states", [])
+              if cs.get("character_id") in frame_chars]
+
+    # canonical dialogue lines used by this job
+    line_ids = {e.get("line_id") for e in job.get("timeline", {}).get("dialogue_events", [])}
+    lines = [ln for ln in plan.get("dialogue_lines", []) if ln.get("line_id") in line_ids]
+
+    # H3 capability: job mode/limit; capability-registry refines when available
+    cap_doc = None
+    for rel in ("task/common/capability-registry.json",):
+        p = root / rel
+        if p.is_file():
+            try:
+                cap_doc = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                cap_doc = None
+    mode = job.get("h3_mode")
+    max_duration = None
+    if cap_doc:
+        for cap in cap_doc.get("capabilities", []):
+            if cap.get("status") == "verified" and mode and mode.lower() in str(cap.get("capability_id", "")).lower():
+                max_duration = cap.get("limits", {}).get("max_duration_seconds")
+                break
+
+    # beats overlapping this job's time window (scene-local clock approximation:
+    # beats carry time_hint; include those whose hint intersects the job duration)
+    dur = job.get("duration_seconds", 0)
+    beats = []
+    for b in scene.get("beats", []):
+        th = b.get("time_hint") or {}
+        if not th or (th.get("start", 0) < dur and th.get("end", dur) > 0):
+            beats.append(b)
+
+    # referenced assets in frame (props etc.)
+    asset_refs: list[str] = []
+    for src in ([scene.get("location_asset_id")]
+                + [p.get("asset_id") for p in scene.get("blocking", {}).get("prop_states", [])]
+                + [p.get("asset_id") for p in job.get("handoff_in", {}).get("props", [])]
+                + [p.get("asset_id") for p in job.get("handoff_out", {}).get("props", [])]):
+        if src and src not in asset_refs:
+            asset_refs.append(src)
+
+    input_hashes = {}
+    for key, rel in (("plan", str(plan_path)), ("contract", plan.get("contract_ref")),
+                     ("canon", plan.get("canon_ref")),
+                     ("reference_registry", plan.get("reference_registry_ref")),
+                     ("asset_registry", plan.get("asset_registry_ref"))):
+        p = Path(rel) if key == "plan" else resolve(root, rel)
+        if p and p.is_file():
+            input_hashes[key] = sha256_file(p)
+
+    contract = _contract(root, plan)
+    context = {
+        "schema_version": "drama-job-context/v1",
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "plan_ref": str(plan_path),
+        "plan_id": plan.get("plan_id"),
+        "plan_status": plan.get("status"),
+        "plan_version": plan.get("plan_version"),
+        "job_id": job.get("job_id"),
+        "shot_id": job.get("shot_id"),
+        "scene_id": scene.get("scene_id"),
+        "duration_seconds": dur,
+        "h3_mode": mode,
+        "h3_limits": {"max_duration_seconds": max_duration},
+        "user_contract": {
+            "hard_constraints": [c for c in contract.get("constraints", [])
+                                 if c.get("kind") == "hard"],
+            "creative_freedom": contract.get("creative_freedom", []),
+        },
+        "directorial_thesis": plan.get("directorial_thesis", {}),
+        "scene_dramatic_change": scene.get("dramatic_change"),
+        "audience_state": scene.get("audience_state", {}),
+        "characters_in_frame": frame_chars,
+        "character_states": states,
+        "assets_in_frame": asset_refs,
+        "beats": beats,
+        "shot_design": shot,
+        "timeline": job.get("timeline", {}),
+        "dialogue_lines": lines,
+        "handoff_in": job.get("handoff_in", {}),
+        "handoff_out": job.get("handoff_out", {}),
+        "acceptance": job.get("acceptance", []),
+        "input_hashes": input_hashes,
+    }
+
+    payload = json.dumps(context, ensure_ascii=False, indent=2) + "\n"
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(payload, encoding="utf-8")
+        print(f"compiled job {args.job} -> {out_path} ({len(payload)} bytes)")
+    else:
+        print(payload, end="")
+    return 0
+
+
+def _contract(root: Path, plan: dict) -> dict:
+    p = resolve(root, plan.get("contract_ref"))
+    if p and p.is_file():
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            pass
+    return {}
+
+
+if __name__ == "__main__":
+    sys.exit(main())
