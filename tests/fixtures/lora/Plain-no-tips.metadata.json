@@ -1,0 +1,6 @@
+{
+  "modelDescription": "<p>Plain style LoRA. Recommended lora str at 0.6-0.9 for portraits.</p>",
+  "civitai": {
+    "baseModel": "Qwen Image"
+  }
+}

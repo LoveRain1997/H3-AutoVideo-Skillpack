@@ -21,8 +21,15 @@ from typing import Any
 
 SKIP_TYPES = ("MarkdownNote", "Note")
 WIDGET_TYPES = ("INT", "FLOAT", "STRING", "COMBO", "BOOLEAN", "NUMBER")
-OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "SaveAUDIO",
-                  "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG")
+# 产物类（真正落盘）：CLI 的"有没有产物"只认这一组
+PRODUCT_OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "SaveAUDIO",
+                          "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG",
+                          "Save Image (LoraManager)", "SaveImageAdvanced")
+# 预览类在 ComfyUI 里也是 output_node；漏掉会让整张图在孤儿剪除阶段被清空
+# （nunchaku 示例只有 PreviewImage）
+PREVIEW_OUTPUT_CLASSES = ("PreviewImage", "PreviewAny", "PreviewAudio",
+                          "ModelPreviewOverrideKJ", "NF_PreviewSelector")
+OUTPUT_CLASSES = PRODUCT_OUTPUT_CLASSES + PREVIEW_OUTPUT_CLASSES
 # UI 专用 widget（按钮/分隔条/预览/前端种子控制），前端 API 导出也不包含它们
 UI_ONLY_WIDGETS = ("divider", "➕", "🎲", "upload", "videopreview",
                    "control_after_generate", "USE_LAST_SEED")
@@ -32,6 +39,33 @@ def _is_ui_only_widget(name: str) -> bool:
     if "HeaderWidget" in name:
         return True
     return name.startswith(UI_ONLY_WIDGETS)
+
+
+def _type_ok(declared, value) -> bool:
+    """名字型 widget 值是否与 INPUT_TYPES 声明的类型相符。
+
+    老工作流的 `widgets_values_named` 可能按旧版 widget 顺序写入（例如把
+    `merge_loras` 存成了 LoRA 语法字符串）。类型不符就不能采信，否则会把
+    值搬到错误的输入上。
+    """
+    if value is None:
+        return True
+    t = str(declared or "").upper()
+    if t == "BOOLEAN":
+        return isinstance(value, bool)
+    if t in ("INT", "FLOAT", "NUMBER"):
+        # 前端有些开关型 widget 声明成 INT 却存 bool（LoraManager Save Image 的
+        # webp_method/jpeg_subsampling），值本身没歧义，不能当错位处理。
+        return isinstance(value, (int, float))
+    if t == "STRING":
+        return isinstance(value, str)
+    if t in ("AUTOCOMPLETE_TEXT_LORAS",):
+        return isinstance(value, str)
+    if t == "LORAS":
+        return (isinstance(value, list)
+                or (isinstance(value, dict) and isinstance(value.get("__value__"), list))
+                or isinstance(value, str))
+    return True
 
 
 def _restore_named_widgets(node: dict, inputs: dict) -> list[str]:
@@ -149,6 +183,12 @@ def _resolve(scope: _Scope, nid, slot, typ=None, seen=(), subgraphs: dict | None
                 o, osl, _, _, _ = scope.links[inp["link"]]
                 return _resolve(scope, o, osl, typ, seen + (key,), subgraphs)
         return None
+    if node.get("type") == "Reroute":  # 前端接线柱：后端没有这个节点，必须穿透
+        for inp in node.get("inputs", []):
+            if inp.get("link") is not None:
+                o, osl, _, _, t2 = scope.links[inp["link"]]
+                return _resolve(scope, o, osl, t2 or typ, seen + (key,), subgraphs)
+        return None
     return ("ref", scope.prefix + str(nid), slot)
 
 
@@ -186,12 +226,17 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
     for s in all_scopes:
         for nid, node in s.nodes.items():
             if nid in (-10, -20) or node.get("type") in subgraphs \
-                    or node.get("type") in SKIP_TYPES or node.get("mode") == 4:
+                    or node.get("type") in SKIP_TYPES or node.get("type") == "Reroute" \
+                    or node.get("mode") == 4:
                 continue
             fid = s.prefix + str(nid)
             entry = {"class_type": node.get("type"), "inputs": {}}
             wv = node.get("widgets_values") or []
             wv_dict = isinstance(wv, dict)   # 新版 ComfyUI：按 widget 名索引
+            # 前端还会存一份按名字索引的 widget 值；LoraManager 的 autocomplete 隐藏
+            # widget 不占 inputs 槽位，纯按位置会整体错位（loras 拿到 text 的字符串）。
+            wv_named = node.get("widgets_values_named")
+            wv_named = wv_named if isinstance(wv_named, dict) else None
             wi = 0
             for i, inp in enumerate(node.get("inputs", [])):
                 fname = inp.get("name")
@@ -205,7 +250,17 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
                     else:
                         entry["inputs"][fname] = r[1]
                 elif inp.get("widget") is not None:
-                    v = wv.get(fname) if wv_dict else (wv[wi] if wi < len(wv) else None)
+                    v = None
+                    named_v = wv_named.get(fname) if wv_named is not None else None
+                    if named_v is not None and _type_ok(inp.get("type"), named_v):
+                        v = named_v
+                    else:
+                        v = wv.get(fname) if wv_dict else (wv[wi] if wi < len(wv) else None)
+                        if named_v is not None:
+                            warns.append(
+                                f"{fid}.{fname} 的名字型 widget 值与声明类型 "
+                                f"{inp.get('type')} 不符，已退回按位置取值；"
+                                f"该文件可能与当前插件版本不同步，建议在 ComfyUI 重新 Export (API)")
                     wi += 1
                     if v is not None:
                         entry["inputs"][fname] = v
@@ -271,9 +326,9 @@ def _cli() -> None:
     print(f"[OK] 转换完成：{len(api)} 节点 -> {out}")
     for w in warns:
         print("  [warn]", w)
-    if not any(v["class_type"] in OUTPUT_CLASSES for v in api.values()):
-        print("  [!] 转换结果没有输出节点（SaveVideo 等）——原工作流可能缺保存节点，"
-              "提交后不会产出文件。请让用户在 ComfyUI 里补 VHS_VideoCombine/SaveVideo 后重导出。")
+    if not any(v["class_type"] in PRODUCT_OUTPUT_CLASSES for v in api.values()):
+        print("  [!] 转换结果没有产物节点（SaveVideo/SaveImage 等）——只有预览节点时不会落盘，"
+              "提交后拿不到文件。请让用户在 ComfyUI 里补保存节点后重新导出。")
         sys.exit(2)
 
 
