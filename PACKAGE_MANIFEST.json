@@ -1662,8 +1662,8 @@
     },
     {
       "path": "tools/verify_workflow_inputs.py",
-      "bytes": 29582,
-      "sha256": "f4fea32d4daf712609e54ad4683c84dac0d0e3c4dfe940658e64afbd71b1d730"
+      "bytes": 30164,
+      "sha256": "c3d0c83e40570b84b82875b2ca19a8f1c82edacf8570bd7dddac7a32dc4df405"
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
