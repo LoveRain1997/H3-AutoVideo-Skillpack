@@ -184,15 +184,37 @@ def headings(lines: list[str]) -> list[tuple[int, int, str]]:
     return [(len(m.group(1)), i, m.group(2)) for i, line in enumerate(lines) if (m := HEADING.match(line))]
 
 
+_INDEX: dict[int, tuple[list[tuple[int, int, str]], dict[str, tuple[int, str]]]] = {}
+
+
+def _index(lines: list[str]) -> tuple[list[tuple[int, int, str]], dict[str, tuple[int, str]]]:
+    """Headings and their bodies, built once per library text.
+
+    Rebuilding this per catalog row used to cost a full regex sweep of the whole
+    library per id (680 ids × 5.5k lines). Build it once and look it up instead.
+    """
+    key = id(lines)
+    hit = _INDEX.get(key)
+    if hit is not None:
+        return hit
+    heads = list(headings(lines))
+    bodies: dict[str, tuple[int, str]] = {}
+    for n, (_lvl, start, text) in enumerate(heads):
+        end = heads[n + 1][1] if n + 1 < len(heads) else len(lines)
+        body = "\n".join(lines[start + 1:end])
+        bodies[text] = (start, body) if text not in bodies else (start, None)  # duplicate heading: unusable
+    hit = (heads, bodies)
+    _INDEX[key] = hit
+    return hit
+
+
 def section(lines: list[str], anchor: str) -> tuple[int, str] | None:
     """(0-based heading line, body) of the single section with this exact heading."""
-    hits = [i for _lvl, i, text in headings(lines) if text == anchor]
-    if len(hits) != 1:
+    _heads, bodies = _index(lines)
+    found = bodies.get(anchor)
+    if found is None or found[1] is None:
         return None
-    start = hits[0]
-    following = [i for _lvl, i, _text in headings(lines) if i > start]
-    end = following[0] if following else len(lines)
-    return start, "\n".join(lines[start + 1:end])
+    return found
 
 
 def has_token(text: str, token: str) -> bool:
@@ -284,6 +306,7 @@ def build_registry(lines: list[str], catalog_dir: Path) -> tuple[dict[str, dict]
     problems: list[dict] = []
     counts = {ORIGINAL: 0, ALIAS: 0}
     whole = "\n".join(lines)
+    tokens = {t.rstrip(".-") for t in re.findall(r"[A-Za-z0-9_.\-]+", whole)}  # 与 has_token 的边界规则等价
     provenance = load_provenance(catalog_dir, problems)
     for name in CATALOGS:
         path = catalog_dir / name
@@ -323,7 +346,7 @@ def build_registry(lines: list[str], catalog_dir: Path) -> tuple[dict[str, dict]
             if kind == ORIGINAL and not (has_token(anchor, rid) or (found and has_token(found[1], rid))):
                 problems.append(error("CAT-ORIGINAL-TOKEN", where,
                                       f"{rid!r} 标为原编号，但库内找不到这个编号——不得伪造原始编号，只能给索引别名"))
-            if kind == ALIAS and has_token(whole, rid):
+            if kind == ALIAS and rid in tokens:
                 problems.append(error("CAT-ALIAS-COLLISION", where, f"索引别名 {rid!r} 与库内已有编号重合"))
             counts[kind] += 1
             entries[rid] = {"id": rid, "kind": kind, "catalog": LOGICAL_CATALOG.get(name, name), "where": where,

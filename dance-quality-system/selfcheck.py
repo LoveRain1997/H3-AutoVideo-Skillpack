@@ -15,6 +15,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -25,11 +26,12 @@ STORYBOARD = ROOT / "examples" / "segment-01.storyboard.json"
 
 
 def run(label: str, argv: list[str], expect_zero: bool = True) -> bool:
+    started = time.perf_counter()
     proc = subprocess.run(argv, cwd=SKILLPACK, text=True, encoding="utf-8",
                           errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     tail = [line for line in proc.stdout.splitlines() if line.strip()][-3:]
     ok = (proc.returncode == 0) if expect_zero else (proc.returncode != 0)
-    print(f"[{'PASS' if ok else 'FAIL'}] {label}")
+    print(f"[{'PASS' if ok else 'FAIL'}] {label} ({time.perf_counter() - started:.2f}s)")
     for line in tail:
         print(f"       {line}")
     return ok
@@ -76,13 +78,10 @@ def main() -> int:
              str(ROOT.parent / "tools" / "selfcheck_routes.py")]),
     ]
     if not args.quick:
-        checks.append(run("dance-quality-system tests",
+        # 一次 pytest 启动跑完两套：重复启动解释器比测试本身还贵
+        checks.append(run("tests (checker + review io contract)",
                           [sys.executable, "-X", "utf8", "-B", "-m", "pytest",
-                           str(ROOT / "tests"), "-q"]))
-        # 审核流程的输入输出名字是契约：名字一改，这里先红。
-        checks.append(run("review io contract (fixed input/output names)",
-                          [sys.executable, "-X", "utf8", "-B", "-m", "pytest",
-                           str(SKILLPACK / "tests" / "test_review_io_contract.py"), "-q"]))
+                           str(ROOT / "tests"), str(SKILLPACK / "tests" / "test_review_io_contract.py"), "-q"]))
     ok = all(checks)
     print("SKILL SELFCHECK PASS" if ok else "SKILL SELFCHECK FAIL")
     return 0 if ok else 1
