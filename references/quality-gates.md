@@ -40,6 +40,18 @@ A segment should not be compiled into a final H3 prompt until all relevant gates
 - [ ] Static means genuinely locked; no decorative movement.
 - [ ] No repetitive orbit, push-pull, random shake or camera bob.
 
+## D2. Creative-decision gate (mandatory consideration, optional execution)
+
+- [ ] `task/creative_decisions.json` exists and passes `tools/check_creative_decisions.py`.
+- [ ] Every segment boundary has both a transition decision and an AddGuide decision, each with a real reason.
+- [ ] All five families are present: boundaries / reference_frames / visual_effects / lora / workflow_capability.
+- [ ] Declined options (`not_use`) state why, not just "not needed".
+- [ ] Full-body continuation, local-detail relay, visual consistency and AddGuide guide frames are recorded as different purposes.
+- [ ] Effects marked `use` have an implementation path; unsupported effects are recorded as `unsupported`, not mimed in prose.
+- [ ] LoRA `use` is user-confirmed and points at `lora_decision.json`; strength never lives in this record.
+- [ ] No boundary chain exceeds 3 consecutive AddGuide segments.
+- [ ] Every `needs_user_confirmation` item is resolved before G6 sign-off.
+
 ## E. Segment gate
 
 - [ ] Segment duration is within the applicable limit.

@@ -10,6 +10,7 @@
 
 - **禁止**在提示词已经写成、甚至出片后才补选 LoRA——那时提示词里的触发词/风格描述都要返工。
 - 三条路线都要做：dance（在段计划前）、drama（在 `drama-director` SD1–SD6 前）、galgame（资产计划前，若用图生成）。
+- 导演层还要先在 `task/creative_decisions.json` 的 `lora` 段留下「为什么用 / 为什么不用」的判断（`references/creative-decisions.md`）；本协议的 `task/lora_decision.json` 负责强度与写入授权，两者不互相替代。
 - motion_transfer 归入 dance 的 LoRA 决策，但源视频忠实性铁律优先：LoRA 不得改变源视频动作结构。
 
 ## 二、知识来源：同名 json（唯一权威）

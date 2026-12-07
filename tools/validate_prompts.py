@@ -239,6 +239,27 @@ def _drama_gate(project_path: Path, data: dict, director_plan: Path | None) -> l
     return errs
 
 
+def _creative_gate(project_path: Path, data: dict) -> list[str]:
+    """If the project carries task/creative_decisions.json, it must be complete.
+
+    Presence-triggered on purpose: legacy projects without the record keep
+    building, but once a director writes the record it is fail-closed - a
+    half-filled record is worse than none, because it looks considered.
+    """
+    path = project_path.parent / "task" / "creative_decisions.json"
+    if not path.exists():
+        return []
+    try:
+        here = Path(__file__).resolve().parent / "check_creative_decisions.py"
+        spec = importlib.util.spec_from_file_location("check_creative_decisions", here)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        return [f"CREATIVE-DECISIONS: {e}" for e in mod.check(doc, data)]
+    except Exception as ex:  # fail closed, never pass silently
+        return [f"CREATIVE-DECISIONS-CHECK: cannot run the creative decision check: {ex}"]
+
+
 def validate(path: Path, director_plan: Path | None = None) -> list[str]:
     errs: list[str] = []
     try:
@@ -294,6 +315,7 @@ def validate(path: Path, director_plan: Path | None = None) -> list[str]:
     if (data.get("mode") or "") == "dance":
         errs.extend(_dance_gate(path, data))
         errs.extend(_entry_state_gate(data))
+        errs.extend(_creative_gate(path, data))
     if (data.get("mode") or "") == "drama":
         errs.extend(_drama_gate(path, data, director_plan))
 
