@@ -268,6 +268,36 @@ class LauncherTelaTests(unittest.TestCase):
         self.assertIn("引擎：tela（来源：交互选择）", out)
         self.assertEqual(self.runner_calls()[0]["argv"], ["--base-url", addr(self.port), "--engine", "tela"])
 
+    def test_menu_displayed_and_all_defaults_pass_no_extra_flags(self):
+        self.project(engine="tela", server=addr(self.port))
+        self.policy()
+        rc, out = self.launch(stdin_text="\n")
+        self.assertEqual(rc, 0, out[-600:])
+        self.assertIn("段范围：[1] 全部", out)
+        self.assertIn("段间休息：[1] 跟随配置", out)
+        self.assertIn("画幅：[1] 跟随工程配置", out)
+        self.assertEqual(self.runner_calls()[0]["argv"], ["--base-url", addr(self.port), "--engine", "tela"])
+
+    def test_menu_choice_overrides_aspect(self):
+        self.project(engine="tela", server=addr(self.port))
+        self.policy()
+        # 引擎回车默认 → 段范围回车 → 休息回车 → 完成后回车 → 画幅选 2（9:16 / 0.8MP）
+        rc, out = self.launch(stdin_text="\n\n\n\n2\n")
+        self.assertEqual(rc, 0, out[-600:])
+        argv = self.runner_calls()[0]["argv"]
+        self.assertIn("--aspect-ratio", argv)
+        self.assertIn("9:16", argv)
+        self.assertIn("--megapixels", argv)
+        self.assertIn("0.8", argv)
+
+    def test_menu_skipped_in_silent_mode(self):
+        self.project(engine="tela", server=addr(self.port))
+        self.policy()
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 0, out[-600:])
+        self.assertNotIn("段范围：", out)
+        self.assertNotIn("画幅：", out)
+
     def test_silent_never_asks_and_uses_the_declared_engine(self):
         self.project(engine="tela", server=addr(self.port))
         self.policy()

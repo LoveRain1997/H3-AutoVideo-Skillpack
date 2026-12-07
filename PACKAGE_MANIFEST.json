@@ -37,8 +37,8 @@
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 16034,
-      "sha256": "01364d69046da2117b87ed8d6485fb291b2c8ddc9116001d714f9d29196f56e3"
+      "bytes": 16305,
+      "sha256": "0fece085ca09a2714d0e456c246112a7ec114f6f0f7094966207053b2dd6fe66"
     },
     {
       "path": "GALGAME_MODE.md",
@@ -87,8 +87,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 17693,
-      "sha256": "2b01dc9f33447bb3508105e66db59d085c0d79c0f24219d0ae3f1aae24121793"
+      "bytes": 17967,
+      "sha256": "83c87555ec2338339af44bf70746bd0515246bde2d9a1c3dd8761af162d2d7e8"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -937,8 +937,8 @@
     },
     {
       "path": "templates/start_gen.ps1",
-      "bytes": 14545,
-      "sha256": "15f89fe9a8e26abd708b38122211e134199d2326e222a7a31019ebb60e465fbe"
+      "bytes": 18841,
+      "sha256": "0cccc67a563ec1fd4407d70bdba7344896b7bc3e9b735abc2c365fcd2810895b"
     },
     {
       "path": "templates/tela/profiles.json",
@@ -1052,8 +1052,8 @@
     },
     {
       "path": "tests/test_launcher_tela.py",
-      "bytes": 17783,
-      "sha256": "20b66d042c64856c57d3632c23d94b287e47819bf2d2198ecc767e38b3b70f1d"
+      "bytes": 19211,
+      "sha256": "5882c8970915e20156724e0a56f0feed74e097cc79f5a1a98f26d88767319be9"
     },
     {
       "path": "tests/test_mechanism_contracts.py",

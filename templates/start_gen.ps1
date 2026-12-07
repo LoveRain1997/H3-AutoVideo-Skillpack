@@ -60,18 +60,28 @@ if ($proj -and $proj.engine) { $projEngine = ([string]$proj.engine).Trim().ToLow
 
 # One answer, asked once: a console is asked with Read-Host; redirected stdin is polled
 # with a short timeout so automation can never hang here (no input -> default).
-function Read-EngineChoice {
+# stdin reader 必须全程共享：新建 StreamReader 会把缓冲里未读的行 slurp 后丢弃，
+# 后续问答将全部拿到 EOF（菜单只能收到第一个答案）。
+$script:StdinReader = $null
+function Read-Answer {
   $line = ''
   if ([Console]::IsInputRedirected) {
     try {
-      $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
-      $task = $reader.ReadLineAsync()
+      if (-not $script:StdinReader) {
+        $script:StdinReader = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
+      }
+      $task = $script:StdinReader.ReadLineAsync()
       if ($task.Wait(1500)) { $line = [string]$task.Result }
     } catch { $line = '' }
   } else {
     $line = [string](Read-Host)
   }
   return $line.Trim()
+}
+
+function Test-Flag($list, $name) {
+  for ($i = 0; $i -lt $list.Count; $i++) { if ($list[$i] -eq $name) { return $true } }
+  return $false
 }
 
 if ($engine) {
@@ -91,7 +101,7 @@ if ($engine) {
       Write-Host "默认：$nDefault（$defaultName）"
     }
     Write-Host '回车 = 默认，或输入 1 / 2：'
-    $choice = ([string](Read-EngineChoice)).ToLower()
+    $choice = ([string](Read-Answer)).ToLower()
     if ($choice -eq '1' -or $choice -eq 'c' -or $choice -eq 'cf' -or $choice -eq 'comfyui') { $engine = 'comfyui' }
     elseif ($choice -eq '2' -or $choice -eq 't' -or $choice -eq 'tela') { $engine = 'tela' }
     elseif ($choice -eq '') { $engine = $default }
@@ -114,6 +124,85 @@ $sourceLabel = switch ($engineSource) {
   default   { $engineSource }
 }
 Write-Host "引擎：$engine（来源：$sourceLabel）"
+
+# ---- 运行参数菜单：交互选择 = 启动参数最高优先级；全部回车 = 跟随工程配置/包默认 ----
+# AI 引导阶段只负责把默认值写进 project.json / execution-policy.json；
+# 这里把用户选择转成 Runner 的 CLI 旗标（优先级：启动参数 > project.json runtime > 包默认）。
+# 已在命令行显式给出的参数不再询问。--silent / --no-interactive 跳过全部询问。
+$menuArgs = @()
+if (-not $silent) {
+  # 工程文件（存在多个 project*.json 时才问）
+  if (-not (Test-Flag $args '--config')) {
+    $cfgs = @(Get-ChildItem -Path $root -Filter 'project*.json' -File -ErrorAction SilentlyContinue |
+              Sort-Object Name | Select-Object -ExpandProperty Name)
+    if ($cfgs.Count -gt 1) {
+      Write-Host '工程文件：'
+      for ($i = 0; $i -lt $cfgs.Count; $i++) { Write-Host ("  [{0}] {1}" -f ($i + 1), $cfgs[$i]) }
+      $defIdx = [array]::IndexOf($cfgs, $cfgFile); if ($defIdx -lt 0) { $defIdx = 0 }
+      Write-Host ("默认：{0}（{1}）" -f ($defIdx + 1), $cfgs[$defIdx])
+      Write-Host '回车 = 默认，或输入编号：'
+      $c = Read-Answer
+      if ($c -match '^\d+$' -and [int]$c -ge 1 -and [int]$c -le $cfgs.Count) {
+        $menuArgs += @('--config', $cfgs[[int]$c - 1])
+        $cfgFile = $cfgs[[int]$c - 1]
+      }
+    }
+  }
+  # 段范围
+  if (-not (Test-Flag $args '--from-seg') -and -not (Test-Flag $args '--only')) {
+    Write-Host '段范围：[1] 全部   [2] 从指定段跑到末尾   [3] 只跑指定段'
+    Write-Host '默认：1（全部）。回车 = 默认，或输入 1 / 2 / 3：'
+    $c = Read-Answer
+    if ($c -eq '2') {
+      Write-Host '从哪段开始（段 ID，如 S03）：'
+      $seg = Read-Answer
+      if ($seg -ne '') { $menuArgs += @('--from-seg', $seg) }
+    } elseif ($c -eq '3') {
+      Write-Host '要跑的段（逗号分隔，如 S01,S03）：'
+      $seg = Read-Answer
+      if ($seg -ne '') { $menuArgs += @('--only', $seg) }
+    }
+  }
+  # 段间休息
+  if (-not (Test-Flag $args '--rest-every') -and -not (Test-Flag $args '--no-rest')) {
+    Write-Host '段间休息：[1] 跟随配置（默认）   [2] 不歇   [3] 自定义'
+    Write-Host '回车 = 默认，或输入 1 / 2 / 3：'
+    $c = Read-Answer
+    if ($c -eq '2') {
+      $menuArgs += '--no-rest'
+    } elseif ($c -eq '3') {
+      Write-Host '每几段歇一次（数字）：'
+      $e = Read-Answer
+      Write-Host '每次歇几分钟（数字）：'
+      $m = Read-Answer
+      if ($e -ne '' -and $m -ne '') { $menuArgs += @('--rest-every', $e, '--rest-minutes', $m) }
+    }
+  }
+  # 完成后
+  if (-not (Test-Flag $args '--shutdown') -and -not (Test-Flag $args '--no-shutdown')) {
+    Write-Host '完成后：[1] 不关机（默认）   [2] 跑完关机'
+    Write-Host '回车 = 默认，或输入 1 / 2：'
+    if ((Read-Answer) -eq '2') { $menuArgs += '--shutdown' }
+  }
+  # 画幅 / 清晰度（改动会改变段指纹并触发重跑）
+  if (-not (Test-Flag $args '--aspect-ratio') -and -not (Test-Flag $args '--megapixels')) {
+    Write-Host '画幅：[1] 跟随工程配置（默认）   [2] 9:16 / 0.8MP（竖屏推荐）   [3] 16:9 / 1.0MP（横屏）   [4] 自定义'
+    Write-Host '回车 = 默认，或输入 1-4：'
+    $c = Read-Answer
+    if ($c -eq '2') {
+      $menuArgs += @('--aspect-ratio', '9:16', '--megapixels', '0.8')
+    } elseif ($c -eq '3') {
+      $menuArgs += @('--aspect-ratio', '16:9', '--megapixels', '1.0')
+    } elseif ($c -eq '4') {
+      Write-Host '画幅比例（如 9:16）：'
+      $r = Read-Answer
+      Write-Host '清晰度 MP（如 0.8）：'
+      $mp = Read-Answer
+      if ($r -ne '') { $menuArgs += @('--aspect-ratio', $r) }
+      if ($mp -ne '') { $menuArgs += @('--megapixels', $mp) }
+    }
+  }
+}
 
 if ($engine -eq 'tela') {
   # ---- Tela engine: no ComfyUI needed. tela_bin: policy > TELA_BIN > PATH ----
@@ -172,10 +261,10 @@ if ($engine -eq 'tela') {
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
-    & python run_all.py --base-url $base @args --engine $engine
+    & python run_all.py --base-url $base @menuArgs @args --engine $engine
   } else {
     Write-Host 'tela 通道：cli（不起服务进程）'
-    & python run_all.py @args --engine $engine
+    & python run_all.py @menuArgs @args --engine $engine
   }
   $rc = $LASTEXITCODE
   Write-Host "Runner 退出码=$rc"
@@ -289,7 +378,7 @@ if (-not $ready) {
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.
-& python run_all.py --base-url $base @args --engine $engine
+& python run_all.py --base-url $base @menuArgs @args --engine $engine
 $rc = $LASTEXITCODE
 Write-Host "Runner 退出码=$rc"
 
