@@ -206,42 +206,52 @@
     "camera": {
       "type": "object",
       "additionalProperties": false,
-      "description": "五段机位块：位置 / 几何 / 运动 / 触发 / 终点。写产生效果的现实条件，不写角度形容词与效果名（I.25 / E6 附）。",
+      "description": "机位块：要么用五段写法（position / geometry / movement / path / end_position），要么用 trajectory 轨迹数组。编号只是速记参考，物理描述才是权威；手写机位合法。",
       "required": [
         "viewpoint",
-        "movement",
-        "position",
-        "geometry",
-        "path",
-        "end_position"
+        "movement"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "position",
+            "geometry",
+            "path",
+            "end_position"
+          ]
+        },
+        {
+          "required": [
+            "trajectory"
+          ]
+        }
       ],
       "properties": {
         "viewpoint": {
           "type": "string",
-          "pattern": "^I\\.(1[0-9]|2[0-5]|[1-9])$",
-          "description": "真实物理视角 I.1–I.21 / I.24–I.25；I.0 / I.22 / I.23 是保护锁编号，不得冒充视角"
+          "description": "机位描述：速记编号（I.x）或自然语言物理描述，两者同权；编号可改可省。"
         },
         "movement": {
           "type": [
             "string",
             "null"
           ],
-          "description": "运镜编号（camera-catalog）。固定机位填 null，一个镜头只有一个主运镜。"
+          "description": "运镜写法：camera-catalog 参考编号或自然语言路径。固定机位填 null。"
         },
         "position": {
           "type": "string",
           "minLength": 8,
-          "description": "机位的物理位置与高度（一台真实的摄影机在哪）。"
+          "description": "机位的物理位置与高度（一台真实的摄影机在哪）。五段写法必填；用 trajectory 时可省略。"
         },
         "geometry": {
           "type": "string",
           "minLength": 8,
-          "description": "距离 / 光轴 / 空间关系，以及由此自然产生的画面。"
+          "description": "距离 / 光轴 / 空间关系，以及由此自然产生的画面。五段写法必填；用 trajectory 时可省略。"
         },
         "path": {
           "type": "string",
           "minLength": 8,
-          "description": "运镜的物理路径；固定机位写明全程不动。"
+          "description": "运镜的物理路径；固定机位写明全程不动。五段写法必填；用 trajectory 时可省略。"
         },
         "trigger_time": {
           "type": [
@@ -249,7 +259,7 @@
             "null"
           ],
           "minimum": 0,
-          "description": "运镜起脚时间；移动镜头必须等于 trigger_ref 的起点或止点。固定机位写 null 或省略。"
+          "description": "运镜起脚时间（段内秒）；应落在触发动作的起点或止点附近，是否对齐交评审核对。固定机位写 null 或省略。"
         },
         "trigger_ref": {
           "type": [
@@ -261,7 +271,46 @@
         "end_position": {
           "type": "string",
           "minLength": 8,
-          "description": "画面终点。"
+          "description": "画面终点。五段写法必填；用 trajectory 时由末项 end_framing 承担。"
+        },
+        "trajectory": {
+          "type": "array",
+          "minItems": 1,
+          "description": "一条连续相机轨迹：起幅 → 触发 → 中段行为 → 落幅，可多项；每项各自带触发。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "behavior",
+              "trigger_ref",
+              "end_framing"
+            ],
+            "properties": {
+              "at": {
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "description": "本段触发时刻：段内秒数，或拍点字符串（如 2.5s / 第四拍）。"
+              },
+              "behavior": {
+                "type": "string",
+                "minLength": 4,
+                "description": "这一段相机行为：参考编号或自然语言路径。"
+              },
+              "trigger_ref": {
+                "type": "string",
+                "pattern": "^[MH][0-9]{2,}$",
+                "description": "触发本行为的本段动作 Mxx 或静止 Hxx 编号。"
+              },
+              "end_framing": {
+                "type": "string",
+                "minLength": 4,
+                "description": "这段行为结束时的取景 / 落幅。"
+              }
+            }
+          }
         },
         "focus_change": {
           "type": [
@@ -296,14 +345,7 @@
             "required": [
               "trigger_time",
               "trigger_ref"
-            ],
-            "properties": {
-              "path": {
-                "type": "string",
-                "minLength": 8,
-                "description": "移动镜头必须有真实物理路径"
-              }
-            }
+            ]
           },
           "else": {
             "properties": {
@@ -322,6 +364,28 @@
                 "type": "null"
               }
             }
+          }
+        },
+        {
+          "if": {
+            "not": {
+              "properties": {
+                "trajectory": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "trajectory"
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "position",
+              "geometry",
+              "path",
+              "end_position"
+            ]
           }
         }
       ]
