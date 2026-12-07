@@ -125,6 +125,7 @@ class Context:
     object_info: dict | None = None
     server_failed: bool = False
     model_index: dict | None = None
+    model_source_tried: bool = False
     model_notes: list = field(default_factory=list)
     issues: list = field(default_factory=list)
     notes: list = field(default_factory=list)      # 覆盖率说明，不计入 issue/退出码
@@ -276,13 +277,18 @@ def build_model_index(roots: list[Path]) -> dict[str, set[str]]:
     return idx
 
 
-def roots_from_extra_paths(path: Path) -> list[Path] | None:
-    """解析 extra_model_paths.yaml 的目录项。缺 PyYAML 返回 None（由调用方降级）。"""
+def roots_from_extra_paths(path: Path) -> tuple[list[Path] | None, str | None]:
+    """解析 extra_model_paths.yaml 的目录项。返回 (roots, err)，err 说明为什么没解析成。"""
     try:
-        import yaml  # noqa: F401
+        import yaml
     except ImportError:
-        return None
-    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        return None, "no_pyyaml"
+    try:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError) as e:      # yaml.YAMLError 是 ValueError 子类
+        return None, f"yaml_error: {e}"
+    if not isinstance(doc, dict):
+        return None, "yaml_error: 顶层不是映射"
     roots: list[Path] = []
     for _, conf in doc.items():
         if not isinstance(conf, dict):
@@ -295,7 +301,9 @@ def roots_from_extra_paths(path: Path) -> list[Path] | None:
             if not p.is_absolute() and isinstance(base, str):
                 p = Path(base) / val
             roots.append(p)
-    return roots
+    if not roots:
+        return None, "yaml_error: 没有可用的目录项"
+    return roots, None
 
 
 def norm_model(s: str) -> str:
@@ -524,8 +532,9 @@ def check_models(ctx: Context, act: dict[str, str]) -> None:
     if not deps:
         return
     if ctx.model_index is None:
-        ctx.note(f"{len(deps)} 个模型依赖未验证（未提供模型目录；"
-                 f"加 --models-root D:/ComfyUI/models 或 --extra-model-paths）")
+        if not ctx.model_source_tried:
+            ctx.note(f"{len(deps)} 个模型依赖未验证（未提供模型目录；"
+                     f"加 --models-root D:/ComfyUI/models 或 --extra-model-paths）")
         return
     for d in deps:
         if d.get("on") is False:
@@ -594,10 +603,13 @@ def check(path: Path, map_path: Path | None = None, server: str | None = None,
 
     roots: list[Path] = list(models_root or [])
     if extra_paths:
-        parsed = roots_from_extra_paths(extra_paths)
+        ctx.model_source_tried = True
+        parsed, err = roots_from_extra_paths(extra_paths)
         if parsed is None:
+            reason = ("缺 PyYAML（ComfyUI 自带环境里有）" if err == "no_pyyaml"
+                      else f"解析失败：{err}")
             ctx.add("MODEL_INDEX_UNAVAILABLE", WARNING,
-                    "extra_model_paths.yaml 无法解析（缺 PyYAML）",
+                    f"extra_model_paths.yaml {reason}",
                     hint="改用 --models-root 直接给目录")
         else:
             roots.extend(parsed)
