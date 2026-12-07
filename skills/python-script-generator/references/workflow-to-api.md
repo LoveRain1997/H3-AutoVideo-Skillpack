@@ -31,7 +31,14 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 | 输入槽 | `LoadImage` / `LoadAudio` / `VHS_LoadVideo` | widget 值、是否可被 Runner 覆盖（→ project.json 映射） |
 | bool 开关 | `Fast Groups Bypasser` 等 | 逐个标注意图：加速 / 特效 / 对口型；bool 开关必须列意图清单 |
 | LoRA | `LoraLoader` 系列 | 加速类（turbo/4step/lightning/LCM）默认保留；特效类（DANCE/style/卡点）问用户是否关闭 |
-| 输出节点 | `SaveVideo` / `SaveImage` / `VHS_VideoCombine` | 输出节点号；API 格式下产物在 `outputs[node]["images"]` 且 `metadata.kind=video` |
+| 输出节点 | `SaveVideo` / `SaveImage` / `VHS_VideoCombine` / `Save Image (LoraManager)` | 输出节点号；API 格式下产物在 `outputs[node]["images"]` 且 `metadata.kind=video` |
+
+UI→API 的三个真机口径（2026-12-07 用 LoraManager 0.8.30 示例校准）：
+
+- `widgets_values_named` 只在**值与声明类型相符**时采信；老工作流会把 LoRA 语法串存到 `merge_loras` 这类 BOOLEAN 槽位，此时退回按位置取值并警告，别硬搬。
+- `Reroute` 是前端接线柱，后端没有这个类；按输入穿透后丢弃，残留会导致 `POST /prompt` 400。
+- LoraManager 的 `loras` 可能落在隐藏 widget（`__lm_autocomplete_meta_text`）上：写入器发现 `loras` 为空而别的字段有 LoRA 列表会直接拒绝，要求重新 Export (API)，不猜也不覆盖。
+- 预览节点（`PreviewImage` / `PreviewAny` / `ModelPreviewOverrideKJ` / `NF_PreviewSelector`）在 ComfyUI 里也是 `output_node`：转换剪枝必须把它们算作终端，否则只有预览的图会被清空；但预检的"有没有产物"只认 Save*，只有预览仍报 `NO_OUTPUT`。
 
 ### 4. 链路识别
 - **首段链**：参考图 + 音频 → 视频。
@@ -66,11 +73,13 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 |---|---|---|
 | 开续接链 | 复刻 rgthree 组开关：`--group 续接` | `tools/enable_continue_chain.py` |
 | 加图片槽 | 给 Ref2VA 接新 LoadImage（上限 9） | `tools/expand_workflow_image_slots.py` |
-| 加新 LoRA | Power Lora Loader 追加 `lora_{N+1}`（rgthree 服务端收任意 `lora_*` 键，无上限）或 LoraLoaderModelOnly 插链/替换 | `tools/add_lora.py`（自动识别节点；强度须先过 `LORA_DECISION.md` 用户确认门） |
+| 加新 LoRA | 读已批准的 `task/lora_decision.json` 写进目标节点：`python tools/add_lora.py <api.json> --decision task/lora_decision.json --node <id> --out <new>.json` | `tools/add_lora.py`（rgthree 多槽 / LoraLoaderModelOnly / LoraManager Loader·Stacker·WanVideo Select；**写入器自己校验用户确认门**，不再靠提示） |
 | 开/关 LoRA | 改 `PrimitiveBoolean`（节点161）的 value 或 switch 分支 | 直接改 API JSON |
 | 改参数 | 改对应 Primitive 节点输入值 | 直接改 API JSON |
 
 两个底模 LoRA 机制（`add_lora.py` 自动区分）：舞蹈/短剧的 `LoraLoaderModelOnly`（节点 169，一节点一 LoRA，加=插链、换=`--replace`）；短剧节点 239 与 qwen 图底料节点 3 的 `Power Lora Loader (rgthree)`（多槽 `lora_N`，追加制）。UI 转换已会把底料里全部 `lora_N` 条目原样带进 API（2026-12-06 修复前会整清单丢失）。**编辑或删除 rgthree 槽位时必须同时清 `widgets_values` 与 `widgets_values_named` 两处**——只清单侧会被下一次转换按 named 原样复活（2026-12-06 实锤：短剧底稿清 12 槽后转换整清单回来）。
+
+手动调试仍可 `--manual --lora X --strength 0.8`，但必须显式加 `--manual`：不加会被拒并提示改走 `--decision`。写入后工具会重新解析落盘文件逐项比对（名称/启用/模型强度/CLIP 强度），不一致直接失败；触发词只核对提示词里是否已有，不自动注入。
 
 用户只给需求（"要续接""传 3 张图"）时，默认从这份 UI 底料推导，不要先问"有没有现成 API"。派生文件落在**任务目录**（`workflow_cont.api.json` 等），不往 templates 里堆变体。
 

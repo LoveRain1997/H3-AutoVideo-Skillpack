@@ -1,0 +1,40 @@
+{
+  "1": {
+    "class_type": "UNETLoader",
+    "inputs": {"unet_name": "Qwen/qwenImageEdit_qwenImgEditFp8E4m3fn.safetensors"}
+  },
+  "10": {
+    "class_type": "Lora Stacker (LoraManager)",
+    "inputs": {
+      "text": "<lora:stack-base:0.6>",
+      "loras": [
+        {
+          "name": "stack-base",
+          "strength": 0.6,
+          "active": true,
+          "expanded": false,
+          "clipStrength": 0.6,
+          "selected": false,
+          "locked": false
+        }
+      ],
+      "__lm_autocomplete_meta_text": {"version": 1, "textWidgetName": "text"}
+    },
+    "_meta": {"title": "Lora Stacker (LoraManager)"}
+  },
+  "11": {
+    "class_type": "Lora Loader (LoraManager)",
+    "inputs": {
+      "model": ["1", 0],
+      "lora_stack": ["10", 0],
+      "text": "",
+      "loras": [],
+      "__lm_autocomplete_meta_text": {"version": 1, "textWidgetName": "text"}
+    },
+    "_meta": {"title": "LoraManager Loader after stack"}
+  },
+  "12": {
+    "class_type": "SaveVideo",
+    "inputs": {"images": ["11", 2]}
+  }
+}

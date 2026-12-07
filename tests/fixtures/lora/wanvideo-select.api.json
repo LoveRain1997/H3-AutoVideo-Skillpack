@@ -1,0 +1,31 @@
+{
+  "1": {
+    "class_type": "WanVideoModelLoader",
+    "inputs": {"model": "public-wan.safetensors"}
+  },
+  "20": {
+    "class_type": "WanVideo Lora Select (LoraManager)",
+    "inputs": {
+      "low_mem_load": false,
+      "merge_loras": true,
+      "text": "<lora:public-wan-lora:1>",
+      "loras": [
+        {
+          "name": "public-wan-lora",
+          "strength": 1,
+          "active": true,
+          "expanded": false,
+          "clipStrength": 1,
+          "selected": false,
+          "locked": false
+        }
+      ],
+      "__lm_autocomplete_meta_text": {"version": 1, "textWidgetName": "text"}
+    },
+    "_meta": {"title": "WanVideo Lora Select (LoraManager)"}
+  },
+  "21": {
+    "class_type": "SaveVideo",
+    "inputs": {"images": ["20", 0]}
+  }
+}
