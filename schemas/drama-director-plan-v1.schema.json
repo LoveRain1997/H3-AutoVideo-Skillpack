@@ -5,47 +5,147 @@
   "description": "AI-native drama director plan. The director states a verifiable directorial thesis, models the story (causal chain, character states) and audience cognition, then co-designs performance, blocking, camera, focus, edit and sound per beat/shot, and compiles scenes into Jobs with a six-track overlapping timeline (Job-local seconds, [start, end)). Replaces the legacy D0-D6 retrieval-centred plan (director-plan v1-v3, migration-only).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "plan_id", "project_id", "plan_version", "status", "source_refs", "contract_ref", "canon_ref", "reference_registry_ref", "asset_registry_ref", "directorial_thesis", "story_model", "scenes", "dialogue_lines", "created_at", "updated_at"],
+  "required": [
+    "schema_version",
+    "plan_id",
+    "project_id",
+    "plan_version",
+    "status",
+    "source_refs",
+    "contract_ref",
+    "canon_ref",
+    "reference_registry_ref",
+    "asset_registry_ref",
+    "directorial_thesis",
+    "story_model",
+    "scenes",
+    "dialogue_lines",
+    "created_at",
+    "updated_at"
+  ],
   "properties": {
-    "schema_version": {"const": "drama-director-plan/v1"},
-    "plan_id": {"type": "string", "pattern": "^DRP-"},
-    "project_id": {"type": "string", "minLength": 1},
-    "plan_version": {"type": "integer", "minimum": 1},
-    "status": {"enum": ["draft", "in_review", "needs_review", "approved", "superseded"]},
-    "source_refs": {"type": "array", "items": {"type": "string", "pattern": "^SRC-"}},
-    "contract_ref": {"type": "string", "minLength": 1},
-    "canon_ref": {"type": "string", "minLength": 1},
-    "reference_registry_ref": {"type": "string", "minLength": 1},
-    "asset_registry_ref": {"type": "string", "minLength": 1},
+    "schema_version": {
+      "const": "drama-director-plan/v1"
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^DRP-"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "plan_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "in_review",
+        "needs_review",
+        "approved",
+        "superseded"
+      ]
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^SRC-"
+      }
+    },
+    "contract_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "canon_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reference_registry_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "asset_registry_ref": {
+      "type": "string",
+      "minLength": 1
+    },
     "directorial_thesis": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["audience_experience", "dramatic_focus", "visual_principle"],
+      "required": [
+        "audience_experience",
+        "dramatic_focus",
+        "visual_principle"
+      ],
       "properties": {
-        "audience_experience": {"type": "string", "minLength": 1, "description": "What the audience should notice first, realize when, and how they re-understand the characters."},
-        "dramatic_focus": {"type": "string", "minLength": 1},
-        "visual_principle": {"type": "string", "minLength": 1},
-        "sound_principle": {"type": "string"}
+        "audience_experience": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the audience should notice first, realize when, and how they re-understand the characters."
+        },
+        "dramatic_focus": {
+          "type": "string",
+          "minLength": 1
+        },
+        "visual_principle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sound_principle": {
+          "type": "string"
+        }
       }
     },
     "story_model": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["central_conflict", "causal_chain", "character_states"],
+      "required": [
+        "central_conflict",
+        "causal_chain",
+        "character_states"
+      ],
       "properties": {
-        "central_conflict": {"type": "string", "minLength": 1},
+        "central_conflict": {
+          "type": "string",
+          "minLength": 1
+        },
         "causal_chain": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["event_id", "cause", "action", "consequence"],
+            "required": [
+              "event_id",
+              "cause",
+              "action",
+              "consequence"
+            ],
             "properties": {
-              "event_id": {"type": "string", "pattern": "^EV-"},
-              "cause": {"type": "string", "minLength": 1},
-              "action": {"type": "string", "minLength": 1},
-              "consequence": {"type": "string", "minLength": 1},
-              "evidence_refs": {"type": "array", "items": {"type": "string", "pattern": "^CAN-"}}
+              "event_id": {
+                "type": "string",
+                "pattern": "^EV-"
+              },
+              "cause": {
+                "type": "string",
+                "minLength": 1
+              },
+              "action": {
+                "type": "string",
+                "minLength": 1
+              },
+              "consequence": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_refs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^CAN-"
+                }
+              }
             }
           }
         },
@@ -54,21 +154,60 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["character_id", "goal", "need_or_fear", "tactic"],
+            "required": [
+              "character_id",
+              "goal",
+              "need_or_fear",
+              "tactic"
+            ],
             "properties": {
-              "character_id": {"type": "string", "minLength": 1},
-              "goal": {"type": "string", "minLength": 1},
-              "need_or_fear": {"type": "string", "minLength": 1},
-              "tactic": {"type": "string", "minLength": 1},
-              "boundary": {"type": "string"},
+              "character_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "goal": {
+                "type": "string",
+                "minLength": 1
+              },
+              "need_or_fear": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tactic": {
+                "type": "string",
+                "minLength": 1
+              },
+              "boundary": {
+                "type": "string"
+              },
               "knowledge": {
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "knows": {"type": "array", "items": {"type": "string"}},
-                  "believes": {"type": "array", "items": {"type": "string"}},
-                  "hides": {"type": "array", "items": {"type": "string"}},
-                  "unknown": {"type": "array", "items": {"type": "string"}}
+                  "knows": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "believes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "hides": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unknown": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
                 }
               },
               "relationship_states": {
@@ -76,12 +215,23 @@
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["other"],
+                  "required": [
+                    "other"
+                  ],
                   "properties": {
-                    "other": {"type": "string", "minLength": 1},
-                    "trust": {"type": "string"},
-                    "power": {"type": "string"},
-                    "change": {"type": "string"}
+                    "other": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "trust": {
+                      "type": "string"
+                    },
+                    "power": {
+                      "type": "string"
+                    },
+                    "change": {
+                      "type": "string"
+                    }
                   }
                 }
               }
@@ -90,70 +240,223 @@
         }
       }
     },
-    "scenes": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/scene"}},
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/scene"
+      }
+    },
     "dialogue_lines": {
       "type": "array",
       "description": "Single authority for spoken text. Dialogue events must cite line_id instead of re-writing text.",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["line_id", "character_id", "text"],
+        "required": [
+          "line_id",
+          "character_id",
+          "text"
+        ],
         "properties": {
-          "line_id": {"type": "string", "pattern": "^LINE-"},
-          "character_id": {"type": "string", "minLength": 1},
-          "text": {"type": "string", "minLength": 1},
-          "source_ref": {"type": "string", "description": "Pointer into the script source / canon."},
-          "evidence_refs": {"type": "array", "items": {"type": "string", "pattern": "^CAN-"}}
+          "line_id": {
+            "type": "string",
+            "pattern": "^LINE-"
+          },
+          "character_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_ref": {
+            "type": "string",
+            "description": "Pointer into the script source / canon."
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^CAN-"
+            }
+          },
+          "language": {
+            "type": "string",
+            "description": "Spoken language tag (en/zh/...); §9.1 #1 checks it against the body."
+          },
+          "face_visible": {
+            "type": "boolean",
+            "description": "True when the speaker's face reads on screen at the line; §9.1 #2."
+          }
         }
       }
     },
-    "decision_refs": {"type": "array", "items": {"type": "string", "pattern": "^DEC-"}},
-    "review_refs": {"type": "array", "items": {"type": "string"}},
-    "input_hashes": {"type": "object", "additionalProperties": {"type": "string"}},
-    "legacy_unmapped": {"type": "object", "description": "Migration-only: legacy fields with no v1 counterpart, kept for human judgement."},
-    "legacy_decisions": {"type": "array", "description": "Migration-only: old knowledge_decisions kept as history, never auto-promoted."},
-    "created_at": {"type": "string", "format": "date-time"},
-    "updated_at": {"type": "string", "format": "date-time"}
+    "decision_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^DEC-"
+      }
+    },
+    "review_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "input_hashes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "legacy_unmapped": {
+      "type": "object",
+      "description": "Migration-only: legacy fields with no v1 counterpart, kept for human judgement."
+    },
+    "legacy_decisions": {
+      "type": "array",
+      "description": "Migration-only: old knowledge_decisions kept as history, never auto-promoted."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
   },
   "definitions": {
     "scene": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["scene_id", "dramatic_change", "starting_state", "ending_state", "audience_state", "beats", "blocking", "shots", "jobs"],
+      "required": [
+        "scene_id",
+        "dramatic_change",
+        "starting_state",
+        "ending_state",
+        "audience_state",
+        "beats",
+        "blocking",
+        "shots",
+        "jobs"
+      ],
       "properties": {
-        "scene_id": {"type": "string", "pattern": "^SC\\d+"},
-        "source_segment_refs": {"type": "array", "items": {"type": "string"}},
-        "location_asset_id": {"type": ["string", "null"]},
-        "dramatic_change": {"type": "string", "minLength": 1, "description": "The concrete change completed by the end of the scene."},
-        "starting_state": {"type": "object"},
-        "ending_state": {"type": "object"},
-        "audience_state": {"$ref": "#/definitions/audienceState"},
-        "beats": {"type": "array", "items": {"$ref": "#/definitions/beat"}},
-        "blocking": {"$ref": "#/definitions/blocking"},
-        "shots": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/shot"}},
-        "jobs": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/job"}}
+        "scene_id": {
+          "type": "string",
+          "pattern": "^SC\\d+"
+        },
+        "source_segment_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "location_asset_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dramatic_change": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The concrete change completed by the end of the scene."
+        },
+        "starting_state": {
+          "type": "object"
+        },
+        "ending_state": {
+          "type": "object"
+        },
+        "audience_state": {
+          "$ref": "#/definitions/audienceState"
+        },
+        "beats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/beat"
+          }
+        },
+        "blocking": {
+          "$ref": "#/definitions/blocking"
+        },
+        "shots": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/shot"
+          }
+        },
+        "jobs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/job"
+          }
+        }
       }
     },
     "audienceState": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["knows", "does_not_know", "attention_target"],
+      "required": [
+        "knows",
+        "does_not_know",
+        "attention_target"
+      ],
       "properties": {
-        "knows": {"type": "array", "items": {"type": "string"}},
-        "suspects": {"type": "array", "items": {"type": "string"}},
-        "does_not_know": {"type": "array", "items": {"type": "string"}},
-        "attention_target": {"type": "string", "minLength": 1},
-        "emotional_position": {"type": "string"},
+        "knows": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "suspects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "does_not_know": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "attention_target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "emotional_position": {
+          "type": "string"
+        },
         "reveal_plan": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["information_id", "planned_reveal", "must_not_reveal_before"],
+            "required": [
+              "information_id",
+              "planned_reveal",
+              "must_not_reveal_before"
+            ],
             "properties": {
-              "information_id": {"type": "string", "pattern": "^INFO-"},
-              "planned_reveal": {"type": "string", "minLength": 1},
-              "must_not_reveal_before": {"type": "string", "minLength": 1}
+              "information_id": {
+                "type": "string",
+                "pattern": "^INFO-"
+              },
+              "planned_reveal": {
+                "type": "string",
+                "minLength": 1
+              },
+              "must_not_reveal_before": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }
@@ -162,100 +465,272 @@
     "beat": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["beat_id"],
+      "required": [
+        "beat_id"
+      ],
       "properties": {
-        "beat_id": {"type": "string", "pattern": "^SC\\d+-BEAT-\\d+"},
-        "time_hint": {
-          "type": "object", "additionalProperties": false,
-          "properties": {"start": {"type": "number", "minimum": 0}, "end": {"type": "number"}}
+        "beat_id": {
+          "type": "string",
+          "pattern": "^SC\\d+-BEAT-\\d+"
         },
-        "stimulus": {"type": "string"},
+        "time_hint": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "start": {
+              "type": "number",
+              "minimum": 0
+            },
+            "end": {
+              "type": "number"
+            }
+          }
+        },
+        "stimulus": {
+          "type": "string"
+        },
         "character_intentions": {
           "type": "array",
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["character_id", "intention"],
-            "properties": {"character_id": {"type": "string"}, "intention": {"type": "string"}}
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "intention"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "intention": {
+                "type": "string"
+              }
+            }
           }
         },
         "tactics": {
           "type": "array",
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["character_id", "tactic"],
-            "properties": {"character_id": {"type": "string"}, "tactic": {"type": "string"}}
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "tactic"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "tactic": {
+                "type": "string"
+              }
+            }
           }
         },
         "visible_actions": {
           "type": "array",
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["character_id", "action"],
-            "properties": {"character_id": {"type": "string"}, "action": {"type": "string", "minLength": 1}}
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "action"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           }
         },
-        "dialogue_refs": {"type": "array", "items": {"type": "string", "pattern": "^LINE-"}},
+        "dialogue_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^LINE-"
+          }
+        },
         "opponent_responses": {
           "type": "array",
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["character_id", "response"],
-            "properties": {"character_id": {"type": "string"}, "response": {"type": "string"}}
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "response"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "response": {
+                "type": "string"
+              }
+            }
           }
         },
         "audience_information": {
-          "type": "object", "additionalProperties": false,
+          "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "revealed": {"type": "array", "items": {"type": "string"}},
-            "withheld": {"type": "array", "items": {"type": "string"}},
-            "misdirection": {"type": "array", "items": {"type": "string"}}
+            "revealed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "withheld": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "misdirection": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         },
         "state_change": {
-          "type": "object", "additionalProperties": false,
+          "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "character": {"type": "string"},
-            "relationship": {"type": "string"},
-            "power": {"type": "string"}
+            "character": {
+              "type": "string"
+            },
+            "relationship": {
+              "type": "string"
+            },
+            "power": {
+              "type": "string"
+            }
           }
         },
-        "evidence_refs": {"type": "array", "items": {"type": "string", "pattern": "^CAN-"}},
-        "confidence": {"enum": ["high", "medium", "low"]}
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CAN-"
+          }
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        }
       }
     },
     "blocking": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["space_id"],
+      "required": [
+        "space_id"
+      ],
       "properties": {
-        "space_id": {"type": "string", "minLength": 1},
-        "axis_definition": {"type": "string"},
+        "space_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "axis_definition": {
+          "type": "string"
+        },
         "initial_positions": {
           "type": "array",
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["character_id", "zone"],
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "zone"
+            ],
             "properties": {
-              "character_id": {"type": "string"}, "zone": {"type": "string", "minLength": 1},
-              "orientation": {"type": "string"}, "gaze_target": {"type": "string"}
+              "character_id": {
+                "type": "string"
+              },
+              "zone": {
+                "type": "string",
+                "minLength": 1
+              },
+              "orientation": {
+                "type": "string"
+              },
+              "gaze_target": {
+                "type": "string"
+              }
             }
           }
         },
         "movements": {
           "type": "array",
           "items": {
-            "type": "object", "additionalProperties": false,
-            "required": ["movement_id", "character_id", "from", "to", "trigger_beat", "purpose"],
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "movement_id",
+              "character_id",
+              "from",
+              "to",
+              "trigger_beat",
+              "purpose"
+            ],
             "properties": {
-              "movement_id": {"type": "string", "pattern": "^BLK-"},
-              "character_id": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"},
-              "trigger_beat": {"type": "string"}, "purpose": {"type": "string", "minLength": 1},
-              "path": {"type": "string"}
+              "movement_id": {
+                "type": "string",
+                "pattern": "^BLK-"
+              },
+              "character_id": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "trigger_beat": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string"
+              }
             }
           }
         },
         "prop_states": {
           "type": "array",
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["asset_id", "state"],
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "asset_id",
+              "state"
+            ],
             "properties": {
-              "asset_id": {"type": "string"}, "holder": {"type": "string"},
-              "location": {"type": "string"}, "state": {"type": "string", "minLength": 1}
+              "asset_id": {
+                "type": "string"
+              },
+              "holder": {
+                "type": "string"
+              },
+              "location": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }
@@ -264,210 +739,674 @@
     "shot": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["shot_id", "audience_purpose", "pov", "composition", "camera_design", "cut_in_reason", "cut_out_reason", "duration_estimate"],
+      "required": [
+        "shot_id",
+        "audience_purpose",
+        "pov",
+        "composition",
+        "camera_design",
+        "cut_in_reason",
+        "cut_out_reason",
+        "duration_estimate"
+      ],
       "properties": {
-        "shot_id": {"type": "string", "pattern": "^SC\\d+-SH\\d+"},
-        "audience_purpose": {"type": "string", "minLength": 1},
+        "shot_id": {
+          "type": "string",
+          "pattern": "^SC\\d+-SH\\d+"
+        },
+        "audience_purpose": {
+          "type": "string",
+          "minLength": 1
+        },
         "pov": {
-          "type": "object", "additionalProperties": false, "required": ["type"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
           "properties": {
-            "type": {"enum": ["objective", "subjective", "hybrid"]},
-            "owner_character_id": {"type": ["string", "null"]},
-            "reason": {"type": "string"}
+            "type": {
+              "enum": [
+                "objective",
+                "subjective",
+                "hybrid"
+              ]
+            },
+            "owner_character_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
           }
         },
-        "subject_relationships": {"type": "array", "items": {"type": "string"}},
+        "subject_relationships": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "composition": {
-          "type": "object", "additionalProperties": false, "required": ["shot_size", "frame_subjects"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shot_size",
+            "frame_subjects"
+          ],
           "properties": {
-            "shot_size": {"type": "string", "minLength": 1},
-            "frame_subjects": {"type": "array", "items": {"type": "string"}, "minItems": 1},
-            "foreground": {"type": "string"},
-            "background": {"type": "string"},
-            "visual_hierarchy": {"type": "string"}
+            "shot_size": {
+              "type": "string",
+              "minLength": 1
+            },
+            "frame_subjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "foreground": {
+              "type": "string"
+            },
+            "background": {
+              "type": "string"
+            },
+            "visual_hierarchy": {
+              "type": "string"
+            }
           }
         },
-        "camera_design": {"$ref": "#/definitions/cameraDesign"},
+        "camera_design": {
+          "$ref": "#/definitions/cameraDesign"
+        },
         "focus_design": {
-          "type": "object", "additionalProperties": false,
+          "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "start_target": {"type": "string"}, "pull_trigger": {"type": "string"},
-            "end_target": {"type": "string"}
+            "start_target": {
+              "type": "string"
+            },
+            "pull_trigger": {
+              "type": "string"
+            },
+            "end_target": {
+              "type": "string"
+            }
           }
         },
-        "cut_in_reason": {"type": "string", "minLength": 1},
-        "cut_out_reason": {"type": "string", "minLength": 1},
-        "sound_relation": {"type": "string"},
+        "cut_in_reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cut_out_reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sound_relation": {
+          "type": "string"
+        },
         "duration_estimate": {
-          "type": "object", "additionalProperties": false,
-          "required": ["min", "target", "max"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "min",
+            "target",
+            "max"
+          ],
           "properties": {
-            "min": {"type": "number", "exclusiveMinimum": 0},
-            "target": {"type": "number", "exclusiveMinimum": 0},
-            "max": {"type": "number", "exclusiveMinimum": 0}
+            "min": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "target": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "max": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
           }
         },
-        "reference_ids": {"type": "array", "items": {"type": "string", "pattern": "^REF-"}},
-        "technique_refs": {"type": "array", "items": {"type": "string"}, "description": "Optional research evidence ids; never a required quota, empty is legal."}
+        "reference_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^REF-"
+          }
+        },
+        "technique_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional research evidence ids; never a required quota, empty is legal."
+        }
       }
     },
     "cameraDesign": {
-      "type": "object", "additionalProperties": false, "required": ["mode"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
       "properties": {
-        "mode": {"enum": ["locked", "moving"]},
-        "locked_rationale": {"type": "string"},
-        "start_position": {"type": "object"},
+        "mode": {
+          "enum": [
+            "locked",
+            "moving"
+          ]
+        },
+        "locked_rationale": {
+          "type": "string"
+        },
+        "start_position": {
+          "type": "object"
+        },
         "trigger": {
-          "type": "object", "additionalProperties": false, "required": ["type", "ref"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "ref"
+          ],
           "properties": {
-            "type": {"enum": ["actor_action", "performance", "dialogue", "reaction", "beat", "elapsed_time"]},
-            "ref": {"type": "string", "minLength": 1},
-            "time": {"type": "number", "minimum": 0},
-            "relation": {"enum": ["movement_begins_at_or_after_trigger", "anticipatory"]},
-            "anticipation_reason": {"type": "string"}
+            "type": {
+              "enum": [
+                "actor_action",
+                "performance",
+                "dialogue",
+                "reaction",
+                "beat",
+                "elapsed_time"
+              ]
+            },
+            "ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "time": {
+              "type": "number",
+              "minimum": 0
+            },
+            "relation": {
+              "enum": [
+                "movement_begins_at_or_after_trigger",
+                "anticipatory"
+              ]
+            },
+            "anticipation_reason": {
+              "type": "string"
+            }
           }
         },
-        "path": {"type": "string"},
-        "speed_profile": {"type": "string"},
-        "end_position": {"type": "object"},
-        "final_composition": {"type": "string"},
-        "motivation": {"type": "string"}
+        "path": {
+          "type": "string"
+        },
+        "speed_profile": {
+          "type": "string"
+        },
+        "end_position": {
+          "type": "object"
+        },
+        "final_composition": {
+          "type": "string"
+        },
+        "motivation": {
+          "type": "string"
+        }
       }
     },
     "job": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["job_id", "shot_id", "duration_seconds", "h3_mode", "timeline", "handoff_in", "handoff_out", "acceptance"],
+      "required": [
+        "job_id",
+        "shot_id",
+        "duration_seconds",
+        "h3_mode",
+        "timeline",
+        "handoff_in",
+        "handoff_out",
+        "acceptance"
+      ],
       "properties": {
-        "job_id": {"type": "string", "minLength": 1},
-        "shot_id": {"type": "string", "pattern": "^SC\\d+-SH\\d+"},
+        "job_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shot_id": {
+          "type": "string",
+          "pattern": "^SC\\d+-SH\\d+"
+        },
         "scene_time_range": {
-          "type": "array", "items": {"type": "number", "minimum": 0},
-          "minItems": 2, "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
           "description": "Job 在 Scene 时间轴上的 [start, end)（秒）。缺省时旧计划按 Job 顺序推导并标 LEGACY_TIMEBASE，新计划应显式写。"
         },
         "beat_refs": {
-          "type": "array", "items": {"type": "string", "pattern": "^SC\\d+-BEAT-\\d+"},
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^SC\\d+-BEAT-\\d+"
+          },
           "description": "本 Job 承载的 Beat 编号；显式给出时 Context 不再按时间猜 Beat。"
         },
-        "duration_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 60},
-        "h3_mode": {"type": "string", "minLength": 1},
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 60
+        },
+        "h3_mode": {
+          "type": "string",
+          "minLength": 1
+        },
         "timeline": {
-          "type": "object", "additionalProperties": false,
-          "required": ["actor_events", "performance_events", "dialogue_events", "reaction_events", "camera_events", "composition_events"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "actor_events",
+            "performance_events",
+            "dialogue_events",
+            "reaction_events",
+            "camera_events",
+            "composition_events"
+          ],
           "properties": {
-            "actor_events": {"type": "array", "items": {"$ref": "#/definitions/actorEvent"}},
-            "performance_events": {"type": "array", "items": {"$ref": "#/definitions/performanceEvent"}},
-            "dialogue_events": {"type": "array", "items": {"$ref": "#/definitions/dialogueEvent"}},
-            "reaction_events": {"type": "array", "items": {"$ref": "#/definitions/reactionEvent"}},
-            "camera_events": {"type": "array", "items": {"$ref": "#/definitions/cameraEvent"}},
-            "composition_events": {"type": "array", "items": {"$ref": "#/definitions/compositionEvent"}}
+            "actor_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/actorEvent"
+              }
+            },
+            "performance_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/performanceEvent"
+              }
+            },
+            "dialogue_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/dialogueEvent"
+              }
+            },
+            "reaction_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/reactionEvent"
+              }
+            },
+            "camera_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/cameraEvent"
+              }
+            },
+            "composition_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/compositionEvent"
+              }
+            }
           }
         },
-        "handoff_in": {"$ref": "#/definitions/handoff"},
-        "handoff_out": {"$ref": "#/definitions/handoff"},
-        "reference_ids": {"type": "array", "items": {"type": "string", "pattern": "^REF-"}},
-        "acceptance": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1}
+        "handoff_in": {
+          "$ref": "#/definitions/handoff"
+        },
+        "handoff_out": {
+          "$ref": "#/definitions/handoff"
+        },
+        "reference_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^REF-"
+          }
+        },
+        "acceptance": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
       }
     },
     "actorEvent": {
-      "type": "object", "additionalProperties": false,
-      "required": ["event_id", "start", "end", "character_id", "action"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "character_id",
+        "action"
+      ],
       "properties": {
-        "event_id": {"type": "string"}, "start": {"type": "number", "minimum": 0},
-        "end": {"type": "number", "exclusiveMinimum": 0}, "character_id": {"type": "string"},
-        "action": {"type": "string", "minLength": 1}
+        "event_id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "character_id": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "performanceEvent": {
-      "type": "object", "additionalProperties": false,
-      "required": ["event_id", "start", "end", "character_id", "visible_behavior"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "character_id",
+        "visible_behavior"
+      ],
       "properties": {
-        "event_id": {"type": "string"}, "start": {"type": "number", "minimum": 0},
-        "end": {"type": "number", "exclusiveMinimum": 0}, "character_id": {"type": "string"},
-        "stimulus_ref": {"type": "string"},
-        "visible_behavior": {"type": "string", "minLength": 1}
+        "event_id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "character_id": {
+          "type": "string"
+        },
+        "stimulus_ref": {
+          "type": "string"
+        },
+        "visible_behavior": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "dialogueEvent": {
-      "type": "object", "additionalProperties": false,
-      "required": ["event_id", "start", "end", "line_id", "character_id"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "line_id",
+        "character_id"
+      ],
       "properties": {
-        "event_id": {"type": "string"}, "start": {"type": "number", "minimum": 0},
-        "end": {"type": "number", "exclusiveMinimum": 0}, "line_id": {"type": "string", "pattern": "^LINE-"},
-        "character_id": {"type": "string"}, "text": {"type": "string", "description": "Optional echo; line_id remains the single authority."}
+        "event_id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "line_id": {
+          "type": "string",
+          "pattern": "^LINE-"
+        },
+        "character_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "description": "Optional echo; line_id remains the single authority."
+        }
       }
     },
     "reactionEvent": {
-      "type": "object", "additionalProperties": false,
-      "required": ["event_id", "start", "end", "character_id", "behavior"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "character_id",
+        "behavior"
+      ],
       "properties": {
-        "event_id": {"type": "string"}, "start": {"type": "number", "minimum": 0},
-        "end": {"type": "number", "exclusiveMinimum": 0}, "character_id": {"type": "string"},
-        "trigger_ref": {"type": "string"}, "behavior": {"type": "string", "minLength": 1}
+        "event_id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "character_id": {
+          "type": "string"
+        },
+        "trigger_ref": {
+          "type": "string"
+        },
+        "behavior": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "cameraEvent": {
-      "type": "object", "additionalProperties": false,
-      "required": ["event_id", "mode", "start", "end"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "mode",
+        "start",
+        "end"
+      ],
       "properties": {
-        "event_id": {"type": "string"}, "mode": {"enum": ["locked", "moving"]},
-        "start": {"type": "number", "minimum": 0}, "end": {"type": "number", "exclusiveMinimum": 0},
-        "trigger_ref": {"type": "string"}, "trigger_time": {"type": "number", "minimum": 0},
-        "trigger_relation": {"enum": ["movement_begins_at_or_after_trigger", "anticipatory"]},
-        "anticipation_reason": {"type": "string"},
-        "start_position": {"type": ["string", "object"]},
-        "path": {"type": "string"}, "speed_profile": {"type": "string"},
-        "end_position": {"type": ["string", "object"]},
-        "motivation": {"type": "string"}, "final_composition": {"type": "string"},
-        "locked_rationale": {"type": "string"}
+        "event_id": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "locked",
+            "moving"
+          ]
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "trigger_ref": {
+          "type": "string"
+        },
+        "trigger_time": {
+          "type": "number",
+          "minimum": 0
+        },
+        "trigger_relation": {
+          "enum": [
+            "movement_begins_at_or_after_trigger",
+            "anticipatory"
+          ]
+        },
+        "anticipation_reason": {
+          "type": "string"
+        },
+        "start_position": {
+          "type": [
+            "string",
+            "object"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "speed_profile": {
+          "type": "string"
+        },
+        "end_position": {
+          "type": [
+            "string",
+            "object"
+          ]
+        },
+        "motivation": {
+          "type": "string"
+        },
+        "final_composition": {
+          "type": "string"
+        },
+        "locked_rationale": {
+          "type": "string"
+        }
       }
     },
     "compositionEvent": {
-      "type": "object", "additionalProperties": false,
-      "required": ["event_id", "start", "end", "shot_size", "focus"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "shot_size",
+        "focus"
+      ],
       "properties": {
-        "event_id": {"type": "string"}, "start": {"type": "number", "minimum": 0},
-        "end": {"type": "number", "exclusiveMinimum": 0}, "shot_size": {"type": "string"},
-        "focus": {"type": "string", "minLength": 1}
+        "event_id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "shot_size": {
+          "type": "string"
+        },
+        "focus": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "handoff": {
-      "type": "object", "additionalProperties": false,
+      "type": "object",
+      "additionalProperties": false,
       "properties": {
         "characters": {
           "type": "array",
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["character_id", "position"],
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "position"
+            ],
             "properties": {
-              "character_id": {"type": "string"}, "position": {"type": "string"},
-              "orientation": {"type": "string"}, "pose": {"type": "string"},
-              "gaze": {"type": "string"}, "motion": {"type": "string"}
+              "character_id": {
+                "type": "string"
+              },
+              "position": {
+                "type": "string"
+              },
+              "orientation": {
+                "type": "string"
+              },
+              "pose": {
+                "type": "string"
+              },
+              "gaze": {
+                "type": "string"
+              },
+              "motion": {
+                "type": "string"
+              }
             }
           }
         },
         "props": {
           "type": "array",
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["asset_id", "state"],
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "asset_id",
+              "state"
+            ],
             "properties": {
-              "asset_id": {"type": "string"}, "holder": {"type": "string"},
-              "location": {"type": "string"}, "state": {"type": "string"}
+              "asset_id": {
+                "type": "string"
+              },
+              "holder": {
+                "type": "string"
+              },
+              "location": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
             }
           }
         },
         "camera": {
-          "type": "object", "additionalProperties": false,
+          "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "position": {"type": "string"}, "orientation": {"type": "string"},
-            "movement": {"type": "string"}
+            "position": {
+              "type": "string"
+            },
+            "orientation": {
+              "type": "string"
+            },
+            "movement": {
+              "type": "string"
+            }
           }
         },
         "world": {
-          "type": "object", "additionalProperties": false,
+          "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "location_asset_id": {"type": "string"},
-            "preserve": {"type": "array", "items": {"type": "string"}}
+            "location_asset_id": {
+              "type": "string"
+            },
+            "preserve": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         }
       }

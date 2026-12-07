@@ -617,8 +617,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 198219,
-      "sha256": "90801e468df1d694e5a7f19b86fb8f9898741dd8580eae7faa2b39425378a626"
+      "bytes": 199135,
+      "sha256": "9882f7815d2cba872f6543aff700dfa49880e759f82ae472d11a66f7b2664e16"
     },
     {
       "path": "schemas/build-config.schema.json",
@@ -627,8 +627,8 @@
     },
     {
       "path": "schemas/drama-director-plan-v1.schema.json",
-      "bytes": 23245,
-      "sha256": "e928f10e8afff26a16a22f19a7c9df75b20d19e2a2a05633347259d98085552c"
+      "bytes": 35405,
+      "sha256": "1e635d33b08465bc09545811344def41c4dda24b3a9c110207c9fdfe0f86016d"
     },
     {
       "path": "schemas/galgame-image-workflow-map.schema.json",
@@ -1387,8 +1387,8 @@
     },
     {
       "path": "tools/audit_drama_prompts.py",
-      "bytes": 11087,
-      "sha256": "3d7d59a082f33a383fbded87fee365d054607cc1cb6d1484afeaef8f307cc4f6"
+      "bytes": 14103,
+      "sha256": "d74f9b0d219733af732206fe2e0878d7d6cab1f3c177aa659b1cfa5cba7eeacb"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -1866,6 +1866,6 @@
       "sha256": "e0546c83e9a965445f750754f192bf8f1b26291456e3ad938f5ee88a50cc0d04"
     }
   ],
-  "generated_at": "2026-12-08T06:36:28",
+  "generated_at": "2026-12-08T06:40:35",
   "version_note": "版本以 VERSION.json 为唯一权威；本文件只镜像同值并记录文件指纹。"
 }
