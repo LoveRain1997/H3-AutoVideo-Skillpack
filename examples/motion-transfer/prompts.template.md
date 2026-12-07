@@ -2,6 +2,8 @@
 
 > 规则：中文分析 + 英文 H3；每段自包含（重复参考层级/角色定义/外观环境锁/相机规则）；
 > 段内时钟从 00:00 重新计时；≤15s；K/D 编号不进 H3 正文；动作写 mechanics 不写标签。
+>
+> **字段族警告**：动作迁移走 Ref2VA，正文必须是六段（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`）；下面的 `integrated_multimodal_description` 只是 **T2VA/I2VA/FL2VA/L2VA** 的占位，Ref2VA 里改用 `detailed_description` 并把参考关系写进 `retention_analysis`，混用会被 `audit_drama_prompts.py` / Runner 拦下。
 
 ## SEG01｜源 00:00–00:0X｜中文小标题
 
