@@ -2410,12 +2410,15 @@ def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
               else (f"支持 {guides_cap} 条" if isinstance(guides_cap, int) and guides_cap > 0
                     else ("不支持" if guides_cap == 0 else None))),
              ("H3 Ref2VA 的 ref_videos 是 IMAGE 帧序列，节点最多 3 条；"
-              "Runner 默认只送 1 条（多段按顺序拼成一条，单条 ≤12 秒，避免多 guide 爆显存）；"
+              "Runner 默认只送 1 条：一段配多条参考会直接报错，"
+              "要拼必须显式写 guide_mode=\"concat\"（合计不超过 12 秒），单条源超 12 秒直接拒绝；"
               "工作流没接槽时做不了动作迁移，要先加 LoadVideo 再连到 ref_videos"
               if cf_max is not None
-              else ("Tela 0.4.36+ 单请求可带多条（各占一条 <Video K>）；0.4.31 及以下只能 1 条，"
-                    "Runner 会把多段归一拼成一条" if isinstance(guides_cap, int) and guides_cap > 1
-                    else ("多段参考会先按顺序拼成一条 guide（该版本单请求只收一个）" if guides_cap == 1
+              else ("Tela 0.4.36+ 单请求可带多条（各占一条 <Video K>），但 Runner 默认仍只送 1 条："
+                    "一段配多条会直接报错，显式 guide_mode=\"concat\" 才拼（合计 ≤12 秒）"
+                    if isinstance(guides_cap, int) and guides_cap > 1
+                    else ("该模板单请求只收一个 guide：Runner 默认只送 1 条，多条直接报错，"
+                          "显式 concat 才会拼（合计 ≤12 秒）" if guides_cap == 1
                           else "引导视频槽由工作流/模板定义")))),
         line("音频输入", state("audio_input"), "是否可注入音乐/原音"),
         line("时长", state("duration", "status"), f"单段上限 {maxsec}s" if maxsec else "按工作流约束"),
