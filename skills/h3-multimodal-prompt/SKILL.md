@@ -98,7 +98,7 @@ Do not say `fully_copy` if audio is only a timing guide.
 
 ### 6.1 Segment entry and the AddGuide decision
 
-The AI decides, segment by segment, whether a boundary uses **引导帧 AddGuide** (the workflow's `MiniMaxH3AddGuide` node feeding the previous segment's frames). The decision is a design choice made from the lyrics, phrase structure and choreography — it is derived from the material, not requested as a parameter. Record it in `project.json` via `video_ref`: set to the previous segment's video when AddGuide is chosen, empty otherwise.
+The AI decides, segment by segment, whether a boundary uses **引导帧 AddGuide** (the workflow's `MiniMaxH3AddGuide` node feeding the previous segment's frames). The decision is a design choice made from the lyrics, phrase structure and choreography — it is derived from the material, not requested as a parameter. First record the boundary decision in `task/creative_decisions.json` (`references/creative-decisions.md`: transition type, continuity reference, AddGuide yes/no with reason), then implement it in `project.json` via `video_ref`: set to the previous segment's video when AddGuide is chosen, empty otherwise.
 
 **Input signals:**
 

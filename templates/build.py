@@ -894,6 +894,14 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
     print(f"  复制启动门禁: {gate_dst.relative_to(root)}")
     cmds = [("validate_prompts.py project.json",
              [sys.executable, str(tools / "validate_prompts.py"), str(root / "project.json")])]
+    # Director creative decisions (references/creative-decisions.md). Checked when
+    # present so a written record can never ship half-filled; absence keeps legacy
+    # projects building, but G4.5/G5 of dance-director requires the record.
+    creative = root / "task" / "creative_decisions.json"
+    if creative.is_file():
+        cmds.append(("check_creative_decisions.py",
+                     [sys.executable, str(tools / "check_creative_decisions.py"),
+                      "--decisions", str(creative), "--project", str(root / "project.json")]))
     # Build-time lint: placeholders only; full YAML/schema/dir check runs at
     # start time via the ComfyUI Python (it owns PyYAML).
     model_cfg = root / "extra_model_paths.yaml"

@@ -31,7 +31,12 @@ G3 编舞方案         dance-choreography → task/dance-composition.json（十
        ↓
 G4 分镜计划         h3-camera-director → task/storyboard.json（动作与相机共用段内绝对时间线）
        ↓
+G4.5 创意决策       references/creative-decisions.md → task/creative_decisions.json
+                    五个决策族：段间连续性 / 参考帧 / 视觉效果 / LoRA / 工作流能力
+                    规则：考虑是强制的，执行是按需的；不使用的也必须写理由
+       ↓
 G5 机器门禁         python dance-quality-system/check_composition.py check <composition> --storyboard <...>
+                    python tools/check_creative_decisions.py --decisions task/creative_decisions.json --project project.json
                     ERROR = 阻断；WARN 必须逐项回应。不通过不得评分、不得进入提示词编译
        ↓
 G6 独立评审         task/dance-score.json（8 维 100 分；≥80 且合规通过才放行；
@@ -47,6 +52,12 @@ video-segment-planner（段计划：时长/衔接/交接）→ cf-workflow-analy
 **质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
 `dance-composition.json`（编排唯一源）、`storyboard.json`（分镜唯一源）、`dance-score.json`（放行记录）、
 `knowledge_trace.json`（来源证据）、`prompt_audit.json`（提示词合规）。
+
+**创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、尾帧/参考帧策略、
+视觉特效、LoRA 与工作流能力匹配，逐项记录 `use / not_use / unsupported / needs_user_confirmation` 与理由；
+`not_use` 与 `use` 同样必须写理由（合同见 `references/creative-decisions.md`）。
+没有这份记录，G5 视为门禁未过——不是因为必须用某个能力，而是因为导演没有留下「想过」的证据。
+其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。
 下游 `choreography.json` / `segment-plan.json` 必须由权威产物适配生成，不得让 AI 手工维护第二套编舞真相。
 动作链十要素以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一合同；
 `Dxxx-Ayy` / Hero / Camera / Shot / Transition 编号一律不得混入 `motion.chain`。
@@ -67,7 +78,7 @@ video-segment-planner（段计划：时长/衔接/交接）→ cf-workflow-analy
 ## 4. 交付清单
 
 `reference-map.json` + `music-analysis.json`（可选）+ `choreography.json` +
-`segment-plan.json` + `h3-segments.json` + `workflow-analysis.json` + `project.json`（build.py 产物）→ `runner/run_all.py`
+`segment-plan.json` + `h3-segments.json` + `workflow-analysis.json` + `creative_decisions.json` + `project.json`（build.py 产物）→ `runner/run_all.py`
 （schema 见 schemas/）。单项不过质量门（`references/quality-gates.md`）不进下一环。
 
 ## 用户可见选项（先过 USER_INPUT_GUIDE.md，禁止裸问技术参数）

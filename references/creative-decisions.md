@@ -1,0 +1,149 @@
+# 导演创意决策层（Creative Decisions）
+
+> 用户定稿（2026-12-07）：**这些能力不必每次使用，但必须进入导演的创意决策过程。可以判断不使用，但不能完全没有考虑。**
+
+这份文档定义「强制考虑、按需执行」的落地合同：一份 `task/creative_decisions.json`，由导演在 G4 之后、G5 机器门禁之前填写，机器检查器 `tools/check_creative_decisions.py` 负责判它有没有真的想过。
+
+## 1. 两个层次，不要混
+
+| 层次 | 问题 | 产物 |
+|---|---|---|
+| 强制考虑 | 导演是否评估过：这段需不需要？适不适合当前素材？ | `task/creative_decisions.json` 的一条记录（含 `not_use`） |
+| 按需执行 | 有明确艺术/技术收益才落地：改工作流、加参考帧、写特效词、加载 LoRA | 工作流 / 参考图 / 提示词 / `task/lora_decision.json` |
+
+**没有任何一项是「每次必做」；唯一必做的是留下判断。** 缺一条记录 = 没考虑过，检查器直接报错。
+
+## 2. 五个决策族
+
+### A. 段间连续性（`boundaries[]`）
+
+每个相邻段边界一条，`transition` 与 `addguide` 各一个决策：
+
+- `full_body_handoff`：完整身体续接，保姿态、支撑脚、动量、方向。
+- `local_detail_match`：局部细节接力（手/腕/发丝/衣摆），必须写 `detail_target`。
+- `camera_reset` / `occlusion` / `hard_cut`：明确换观察方式，不假装连续。
+- `none`：不做转场设计（通常配 `not_use`）。
+
+`camera_relation` 说明机位是否延续；`continuity_reference` 说明到底拿什么过去。
+
+### B. 参考帧（`reference_frames[]`）
+
+**尾帧参考与尾帧续接不是同一件事**，四种用途分开记：
+
+| purpose | 目的 | 保留什么 |
+|---|---|---|
+| `full_body_continuation` | 动作真正延续 | 姿态、支撑脚、动量、方向 |
+| `local_detail_relay` | 用手/发丝/衣角连接两段 | 局部位置与运动方向 |
+| `visual_consistency` | 防止人物/服装/环境漂移 | 人物与世界的视觉特征 |
+| `addguide_guide` | 工作流真实引导帧（`MiniMaxH3AddGuide`） | 由工作流与引导方式决定 |
+
+`source` 取值：`previous_tail_frame` / `previous_near_tail_frame` / `adjacent_keyframes_composite` / `reference_map_image` / `workflow_guide_video` / `none`。
+
+> 独立生成时拿上一段尾帧当 Ref2VA 参考图，**不能**写成完整身体续接；AddGuide 段也不要再挂尾帧图（引导帧已带）。
+
+### C. 视觉效果（`visual_effects[]`）
+
+项目级评估一次，用到时细化到段/镜：`effect`（motion_blur / speed_ramp / particles / light_bloom / depth_of_field / style_grade / transition_fx / other / none）、`implementation`（`workflow_native` / `post`）、`risk`（如 `face_detail_loss`）。工作流不支持的写 `decision=unsupported` + `capability_ref`，不许在提示词里用文字硬凑。
+
+### D. LoRA 与工作流能力（`lora[]`、`workflow_capability[]`）
+
+- `lora`：写**导演层判断**——这个镜头需要什么视觉效果、现有人物参考+基础模型够不够、某个 LoRA 会不会破坏脸/服装/环境/动作。`use` 必须 `user_confirmed=true`，并指到 `candidate` 或 `lora_decision_ref`；真正的强度与写入仍由 `LORA_DECISION.md` 的 `task/lora_decision.json` + `tools/add_lora.py` 执行。
+- `workflow_capability`：AddGuide / 引导视频 / 变速 / 粒子 / LoRA 槽位是否真的可用，`evidence` 指到工作流分析结果。不可用就记 `available=false`，不要假设。
+
+### E. 最终取舍
+
+每条记录只允许四个结果：
+
+`use` · `not_use` · `unsupported` · `needs_user_confirmation`
+
+`not_use` 与 `use` 一样必须写 `reason`；`needs_user_confirmation` 在用户回答前不得继续编译 final 提示词。
+
+## 3. 记录格式
+
+```json
+{
+  "schema_version": 1,
+  "mode": "dance",
+  "project": "银饰仙姬·月下废墟",
+  "policy": { "mandatory_consideration": true },
+  "boundaries": [
+    {
+      "from": "S01", "to": "S02",
+      "transition": {
+        "decision": "use",
+        "type": "local_detail_match",
+        "reason": "上一段以手腕收在胸前收尾，下一段从同一手腕方向展开",
+        "camera_relation": "new_angle",
+        "continuity_reference": ["previous_near_tail_frame", "visual_consistency_ref"]
+      },
+      "addguide": {
+        "decision": "not_use",
+        "reason": "下一段换观察侧和景别，独立生成更干净"
+      }
+    }
+  ],
+  "reference_frames": [
+    {
+      "segment": "S02", "purpose": "local_detail_relay",
+      "source": "previous_near_tail_frame", "decision": "use",
+      "reason": "手腕动量需要接住，但身体姿态要重新建立",
+      "detail_target": "right wrist and sleeve hem"
+    }
+  ],
+  "visual_effects": [
+    {
+      "segment": "S02", "shot": "SH03",
+      "effect": "motion_blur", "decision": "use",
+      "reason": "强化高速转体的方向感",
+      "implementation": "workflow_native", "risk": "face_detail_loss"
+    }
+  ],
+  "lora": [
+    {
+      "decision": "not_use",
+      "reason": "两张人物参考已锁定脸与服装，基础模型足够；加 LoRA 反而冒着装漂移风险"
+    }
+  ],
+  "workflow_capability": [
+    { "feature": "addguide", "available": true, "evidence": "workflow-analysis.json#nodes/MiniMaxH3AddGuide" }
+  ],
+  "summary": { "use": 2, "not_use": 2, "unsupported": 0, "needs_user_confirmation": 0 }
+}
+```
+
+## 4. 机器检查（`tools/check_creative_decisions.py`）
+
+```powershell
+python tools/check_creative_decisions.py --decisions task/creative_decisions.json --project project.json
+```
+
+会报的错：
+
+| 代码 | 含义 |
+|---|---|
+| `FAMILY-MISSING` | 五个决策族有一个整族缺失（等于没想过） |
+| `POLICY` | 没声明「考虑强制、执行按需」 |
+| `COVERAGE` | 有相邻段没有边界记录 |
+| `ADDGUIDE-BUDGET` | 连续 AddGuide 超过 3 段 |
+| `SUMMARY` | 汇总计数与正文不一致 |
+
+以及逐条：结果值非法、`reason` 缺失或占位、`use` 无参考/无能力依据、`full_body_handoff` 没有对应参考帧记录、`local_detail_relay` 没写 `detail_target`、LoRA `use` 未经确认。
+
+## 5. 在 G0–G8 里的位置
+
+```
+G4 分镜计划 → 【G4.5 创意决策：写 task/creative_decisions.json】
+            → G5 机器门禁（含本文件的检查）→ G6 独立评审 → G7 提示词编译
+```
+
+- **G4.5 是设计动作，不是填表**：先看素材与能量弧线，再决定哪些边界值得接、哪些必须断。
+- G5 通过后才允许编译；`needs_user_confirmation` 项未闭环时，G6 不得给放行。
+- G7 编译时，`addguide` 决策落实到 `project.json` 的 `video_ref`；`visual_effects` 只写成镜头语言，不写节点名。
+
+## 6. 反模式
+
+- 每段都套同一个转场 / 同一组特效，只为「显得有设计」。
+- 全部 `not_use` 且理由都写「不需要」——检查器能过，但 G6 评审应判为未完成设计。
+- 用 AddGuide 掩盖机位设计缺失，或连续超过 3 段还在续接。
+- 把「尾帧图片参考」写成「完整身体续接」，导致动作在段首被重置。
+- LoRA 先加载再补理由；或把强度写进 `creative_decisions.json` 当授权（授权只在 `lora_decision.json`）。

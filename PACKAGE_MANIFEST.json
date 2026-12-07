@@ -52,13 +52,13 @@
     },
     {
       "path": "LORA_DECISION.md",
-      "bytes": 9504,
-      "sha256": "831f3db2dd9350d407374406ab0ae6166eda8d7a1ec6249657e5a804af276095"
+      "bytes": 9761,
+      "sha256": "2067023ae693bcd848a98f2ea27508a594591cf41239261746c0831c97a5e9a2"
     },
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 61330,
-      "sha256": "03a72f523051a3b3699409d4b722d746c8433a3fe7d9702ac3cf546dc793aa87"
+      "sha256": "6d121e0ff021af8ad6df71e640e0da6ba582039a9eaf2267069be14f4ad10b82"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -592,8 +592,8 @@
     },
     {
       "path": "references/quality-gates.md",
-      "bytes": 3280,
-      "sha256": "718c4aef70ac6885083e2383017029ba8463f0c91c1dbf45c0f5d301a7c1f9de"
+      "bytes": 4250,
+      "sha256": "6f408b3b31241928f1e1d6637569666696978f43bd79394a3aa054e3bd7e1821"
     },
     {
       "path": "references/reference-inheritance-contract.md",
@@ -767,8 +767,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 7484,
-      "sha256": "f93b5ed265e9802c00b303f4417cb8740013b3c516a3244103203353ee915c25"
+      "bytes": 8574,
+      "sha256": "7997e604e613b0fc5f35fecf897ba1bf33721f19d36427101d44ec867619c0df"
     },
     {
       "path": "skills/drama-director/SKILL.md",
@@ -797,8 +797,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 21269,
-      "sha256": "d3ed43fa35ad53c83a44dc04fb75de40653e16440d74aa2841abc1bc5a0bcf8b"
+      "bytes": 21452,
+      "sha256": "cf5cbf95f87b4dda4aae6c28f8fd2815d0283a3ff57ef6b20058f8f82b94c2ea"
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -897,8 +897,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 55199,
-      "sha256": "a7bd2b243a194398d5950a9ad3db757f5adf3e56a5bd08cd8c65acf7222020e2"
+      "bytes": 55754,
+      "sha256": "83757da2ae712791c8f7cf31ad3c0d06a681c7b87c7eb2deceb8a136c9c50d00"
     },
     {
       "path": "templates/extra_model_paths.yaml",
@@ -1732,8 +1732,8 @@
     },
     {
       "path": "tools/validate_prompts.py",
-      "bytes": 15849,
-      "sha256": "f9d348da5a09a0d2d5b2947fb67751d5b8f481e25de9161146f1e0d50ab2d53b"
+      "bytes": 16940,
+      "sha256": "7b894f225eb217feef1c9dc5684a355570a77cd0fa8095e1ef80c69ccc5a451a"
     },
     {
       "path": "tools/verify_task_scaffold.py",

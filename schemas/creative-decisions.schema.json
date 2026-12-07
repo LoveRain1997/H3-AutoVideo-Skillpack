@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "creative-decisions",
+  "description": "导演创意决策记录（强制考虑、按需执行）。每个项目一份，位于 task/creative_decisions.json。",
+  "type": "object",
+  "required": ["schema_version", "mode", "boundaries", "reference_frames", "visual_effects", "lora", "workflow_capability", "summary"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "mode": {"enum": ["dance", "drama"]},
+    "project": {"type": "string"},
+    "policy": {
+      "type": "object",
+      "properties": {"mandatory_consideration": {"const": true}},
+      "additionalProperties": true
+    },
+    "boundaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "transition", "addguide"],
+        "properties": {
+          "from": {"type": "string"},
+          "to": {"type": "string"},
+          "transition": {
+            "type": "object",
+            "required": ["decision", "type", "reason"],
+            "properties": {
+              "decision": {"enum": ["use", "not_use", "unsupported", "needs_user_confirmation"]},
+              "type": {
+                "enum": ["full_body_handoff", "local_detail_match", "camera_reset", "occlusion", "hard_cut", "none"]
+              },
+              "reason": {"type": "string", "minLength": 4},
+              "camera_relation": {"enum": ["continue", "new_angle", "new_distance", "reset", "n/a"]},
+              "continuity_reference": {
+                "type": "array",
+                "items": {
+                  "enum": ["previous_tail_frame", "previous_near_tail_frame", "adjacent_keyframes_composite", "visual_consistency_ref", "none"]
+                }
+              }
+            },
+            "additionalProperties": true
+          },
+          "addguide": {
+            "type": "object",
+            "required": ["decision", "reason"],
+            "properties": {
+              "decision": {"enum": ["use", "not_use", "unsupported", "needs_user_confirmation"]},
+              "reason": {"type": "string", "minLength": 4},
+              "chain_index": {"type": "integer", "minimum": 1}
+            },
+            "additionalProperties": true
+          },
+          "note": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "reference_frames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["segment", "purpose", "source", "decision", "reason"],
+        "properties": {
+          "segment": {"type": "string"},
+          "purpose": {
+            "enum": ["full_body_continuation", "local_detail_relay", "visual_consistency", "addguide_guide"]
+          },
+          "source": {
+            "enum": ["previous_tail_frame", "previous_near_tail_frame", "adjacent_keyframes_composite", "reference_map_image", "workflow_guide_video", "none"]
+          },
+          "decision": {"enum": ["use", "not_use", "unsupported", "needs_user_confirmation"]},
+          "reason": {"type": "string", "minLength": 4},
+          "detail_target": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "visual_effects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["segment", "effect", "decision", "reason"],
+        "properties": {
+          "segment": {"type": "string"},
+          "shot": {"type": "string"},
+          "effect": {
+            "enum": ["none", "motion_blur", "speed_ramp", "particles", "light_bloom", "depth_of_field", "style_grade", "transition_fx", "other"]
+          },
+          "decision": {"enum": ["use", "not_use", "unsupported", "needs_user_confirmation"]},
+          "reason": {"type": "string", "minLength": 4},
+          "implementation": {"enum": ["workflow_native", "post", "unsupported", "n/a"]},
+          "risk": {"type": "string"},
+          "capability_ref": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "lora": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["decision", "reason"],
+        "properties": {
+          "decision": {"enum": ["use", "not_use", "unsupported", "needs_user_confirmation"]},
+          "effect_goal": {"type": "string"},
+          "candidate": {"type": "string"},
+          "reason": {"type": "string", "minLength": 4},
+          "risk": {"type": "string"},
+          "user_confirmed": {"type": "boolean"},
+          "lora_decision_ref": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "workflow_capability": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["feature", "available", "evidence"],
+        "properties": {
+          "feature": {"enum": ["addguide", "guide_video", "speed_ramp", "particles", "lora_slots", "other"]},
+          "available": {"type": "boolean"},
+          "evidence": {"type": "string"},
+          "note": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["use", "not_use", "unsupported", "needs_user_confirmation"],
+      "properties": {
+        "use": {"type": "integer", "minimum": 0},
+        "not_use": {"type": "integer", "minimum": 0},
+        "unsupported": {"type": "integer", "minimum": 0},
+        "needs_user_confirmation": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}
