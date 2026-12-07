@@ -34,23 +34,22 @@
 | 4 | **静止与重复有理由** | 每处静止、重复、空镜是否说得清为什么停、为什么重复 | 用“密度不够”要求加动作，或反过来用“丰富”扣分 |
 | 5 | **段间钩子成立** | 上一段结尾的身体/视线/方向，是否真的能接上下一段起幅 | 每段都从“正面站好直接跳”开场 |
 
-**评审禁令**：不得用字数、动作条数、形容词数量、景别变化次数判断好坏；不得因为固定机位、慢节奏、长时间静止就判低分——要判的是它是否服务这支舞。
+**禁令**：不得用字数、动作条数、形容词数量、景别变化次数判断好坏；不得因为固定机位、慢节奏、长时间静止就判低分——这门只查合同，作品好坏归艺术审核。
 
 ## 审核产物
 
-`task/prompt_audit.json`，合同与评审分开记：
+`task/prompt_audit.json`，只记合同五项，不记评审结论：
 
 ```json
 {
   "segment": "SEG01",
   "contract": {"state": "PASS", "checks": {"storyboard_link": true, "camera_match": true, "reference_slots": true, "time_honesty": true, "ids_clean": true}, "errors": []},
-  "review": {"state": "REVIEW_APPROVED", "findings": [], "reviewer_type": "independent_agent", "review_session": {"reviewer_session": "..."}},
   "chains_used": ["C10"],
   "audited_at": "..."
 }
 ```
 
-合同任一项 false → `state=BLOCKED`，该提示词不得标为最终版；合同 PASS 但艺术审核说不能往下走 → 可以继续改，不得交付；没有审核回执 → 视为未审核，不是通过。
+合同任一项 false → `state=BLOCKED`，该提示词不得标为最终版；合同 PASS 只是“结构没错”，作品是否成立看 `task/art-review.md` 的结论。
 
 ## 与 Skill 创作链的接入点
 
