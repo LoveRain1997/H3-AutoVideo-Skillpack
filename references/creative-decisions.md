@@ -133,17 +133,17 @@ python tools/check_creative_decisions.py --decisions task/creative_decisions.jso
 
 ```
 G4 分镜计划 → 【G4.5 创意决策：写 task/creative_decisions.json】
-            → G5 机器门禁（含本文件的检查）→ G6 独立评审 → G7 提示词编译
+            → G5 机器门禁（含本文件的检查）→ G6 提示词编译 → G7 艺术审核 → G8 结构审计
 ```
 
 - **G4.5 是设计动作，不是填表**：先看素材与能量弧线，再决定哪些边界值得接、哪些必须断。
-- G5 通过后才允许编译；`needs_user_confirmation` 项未闭环时，G6 不得给放行。
-- G7 编译时，`addguide` 决策落实到 `project.json` 的 `video_ref`；`visual_effects` 只写成镜头语言，不写节点名。
+- G5 通过后才允许编译；`needs_user_confirmation` 项未闭环时，G7 不得给放行。
+- G6 编译时，`addguide` 决策落实到 `project.json` 的 `video_ref`；`visual_effects` 只写成镜头语言，不写节点名。
 
 ## 6. 反模式
 
 - 每段都套同一个转场 / 同一组特效，只为「显得有设计」。
-- 全部 `not_use` 且理由都写「不需要」——检查器能过，但 G6 评审应判为未完成设计。
+- 全部 `not_use` 且理由都写「不需要」——检查器能过，但 G7 审核应判为未完成设计。
 - 用 AddGuide 掩盖机位设计缺失，或连续超过 3 段还在续接。
 - 把「尾帧图片参考」写成「完整身体续接」，导致动作在段首被重置。
 - LoRA 先加载再补理由；或把强度写进 `creative_decisions.json` 当授权（授权只在 `lora_decision.json`）。

@@ -98,7 +98,7 @@
 
 **AI 不允许自己给自己打分。** 评分文件的 `reviewer.id` 不得等于编排方案的 `author.id`，且 `involved_in_choreography` 必须为 `false`。做不到独立（例如只有一个会话可用）时，诚实的做法是让方案停在 `review`，而不是伪造一个评审身份——检查器只核对声明，核对不了会话是否真的独立，这条纪律靠流程保证。
 
-**用户主动跳过不是评审。** 用户可以对某个版本明确说“跳过 G6 独立评审”；此时写 `task/g6-waiver.json`（`g6-waiver/v1`，`authorized_by: user`，`accepted_risk: true`），检查器用 `--waiver` 接受无评分的 `final`，但只输出 `WARN [G6-WAIVED-BY-USER]`。不得把 G6 写成 PASS，不得补造 `dance-score.json`，交付物必须标注“未经独立评审”。同一版本既 waiver 又提交评分会被 `WAIVER-SCORE-CONFLICT` 拒绝。
+**用户主动过过不是评审。** 用户可以对某个版本明确说“过过 G6 独立评审”；此时写 `task/g6-waiver.json`（`g6-waiver/v1`，`authorized_by: user`，`accepted_risk: true`），检查器用 `--waiver` 接受无评分的 `final`，但只输出 `WARN [G6-WAIVED-BY-USER]`。不得把 G6 写成 PASS，不得补造 `dance-score.json`，交付物必须标注“未经独立评审”。同一版本既 waiver 又提交评分会被 `WAIVER-SCORE-CONFLICT` 拒绝。
 
 ## 9. 评审流程
 
