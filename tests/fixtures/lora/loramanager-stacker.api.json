@@ -1,0 +1,28 @@
+{
+  "1": {
+    "class_type": "UNETLoader",
+    "inputs": {"unet_name": "public-video.safetensors"}
+  },
+  "10": {
+    "class_type": "Lora Stacker (LoraManager)",
+    "inputs": {
+      "loras": [{"name": "stack-base.safetensors", "strength": 0.6, "clipStrength": 0.6, "active": true}]
+    },
+    "_meta": {"title": "LoraManager Stacker"}
+  },
+  "11": {
+    "class_type": "Lora Loader (LoraManager)",
+    "inputs": {
+      "model": ["1", 0],
+      "clip": ["1", 1],
+      "lora_stack": ["10", 0],
+      "loras": "[]",
+      "text": ""
+    },
+    "_meta": {"title": "LoraManager Loader after stack"}
+  },
+  "12": {
+    "class_type": "SaveVideo",
+    "inputs": {"images": ["11", 0]}
+  }
+}

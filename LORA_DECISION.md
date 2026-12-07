@@ -20,8 +20,18 @@
 
 | 文件 | 存在时读什么 |
 |---|---|
-| `<name>.metadata.json` | `modelDescription`（HTML，含使用场景/案例提示词/建议强度）、`civitai.trainedWords`（触发词）、`base_model`、`preview_nsfw_level` |
+| `<name>.metadata.json` | `usage_tips`（JSON 字符串，结构化强度）、`civitai.trainedWords`（触发词）、`base_model` / `civitai.baseModel`、`preview_nsfw_level`、`modelDescription`（HTML，用途与案例） |
 | `<name>.json`（无 metadata 后缀时） | 整份按 json 读；若为工作流文件则跳过并告知用户 |
+
+**读取优先级**（结构化字段优先，文字描述只能兜底）：
+
+1. `usage_tips` → `strength` / `strength_min`+`strength_max` / `strength_range` / `clip_strength` / `clip_skip`；
+2. `civitai.trainedWords` → 触发词（`usage_tips.trigger_words` 次之）；
+3. `base_model` / `civitai.baseModel` → 体系兼容；
+4. `modelDescription` 转纯文本 → 用途、案例，**仅在没有结构化数值时**按 `0.6-0.9` 这类写法取区间中点；
+5. 都没有 → `unknown`，直接问用户，**不得编造数值**。区间也不能当最终值：`final_strength` 必须是单个数字。
+
+元数据位置：默认与 LoRA 同目录；LoraManager 的集中存储（Sidecar）模式必须用明确配置的 metadata 根目录，**禁止全盘搜索后随便匹配**。读取器实现：`tools/lora_metadata.py`（`--loras-dir` / `--metadata-root` / `--hash`）。
 
 **禁止**：凭文件名推断用途、凭印象填强度、从别的 LoRA 的说明套用。同名 json 缺失或为空 → 把该 LoRA 标为 `unknown`，直接问用户，不得自行决定。
 
@@ -37,37 +47,65 @@
 6. **用户确认门（强制）**：把候选方案给用户过目，明确问「启用哪些？强度各多少？」。**未确认不得写进提示词、不得改工作流**。
 7. **记录**：确认结果写入 `task/lora_decision.json`（见 §四），并在 `knowledge_trace` 里登记来源文件。
 
-## 四、产物 `task/lora_decision.json`
+## 四、产物 `task/lora_decision.json`（schema_version 2）
+
+**这个文件是工作流写入的唯一授权来源**：写入器只读它，不再接受"边写工作流边挑 LoRA"。
 
 ```json
 {
+  "schema_version": 2,
   "status": "pending_review | approved",
   "source_dir": "<用户给定的 loras 目录（本地，不进仓库）>",
   "candidates": [
     {
       "id": "DANCE-minimax-h3",
+      "lora_file": "DANCE-minimax-h3.safetensors",
       "meta_file": "DANCE-minimax-h3.metadata.json",
+      "sha256": "<metadata 或实算的文件哈希，可空>",
+      "base_model": "Wan Video",
       "purpose": "<从 modelDescription 提取的适用场景>",
-      "trigger_words": ["<从 trainedWords/Description 提取>"],
-      "suggested_strength": "<建议区间，原文引用>",
+      "trigger_words": ["<从 trainedWords/usage_tips 提取>"],
+      "recommendation": {
+        "model_strength": 0.8,
+        "clip_strength": 0.7,
+        "strength_range": [0.5, 1.0],
+        "source": "usage_tips | model_description | unknown"
+      },
       "category": "accelerate | effect | unknown",
       "decision": "enable | disable | pending",
-      "final_strength": null,
-      "user_confirmed": false
+      "final_strength": 0.8,
+      "final_clip_strength": 0.7,
+      "user_confirmed": true,
+      "notes": ""
     }
   ],
   "notes": "<用户确认时的补充说明>"
 }
 ```
 
-- `status=approved` 且每个启用的条目 `user_confirmed=true` → 才允许进入提示词生成。
+硬约束（`tools/lora_decision.py check` 会逐条校验，不过不给写）：
+
+- 只有 `status=approved` + `decision=enable` + `user_confirmed=true` 才允许写入；`pending/disable` 一律不写；
+- `final_strength` 必须是**数字**，不能写 `"0.3-0.8"` 这种文本；`final_clip_strength` 可为 `null`（跟随模型强度）；
+- `lora_file` 必须是可定位的真实文件名；缺文件身份的旧格式不猜、不写，要求重新解析；
+- `recommendation` 只作留痕，用户改最终值时**不得覆盖**推荐依据；
 - 本文件属于**任务产物**，进任务目录但不进 skillpack 仓库；其中若写了真实触发词，随任务目录走，注意不要外传。
+
+旧版（无 `schema_version`）仍可读：只要每条启用项都带 `lora_file` 与数字 `final_strength` 就能写入，否则报错要求重做。
 
 ## 五、与工作流开关的关系（两个层面不要混）
 
 - **工作流已内建的 LoRA 开关**（如 `ComfySwitchNode` + `PrimitiveBoolean`）：属于"工作流能力"，由 `per-segment-api.md` 负责分析和询问。
 - **从 loras 目录选新 LoRA**：属于"剧本分析阶段的素材决策"，由本协议负责。
-- 两者最终都落到提示词与工作流配置，但**决策时点不同**：本协议在前（提示词之前），工作流分析在真正生成之前。若选出的 LoRA 需要加节点，在工作流分析阶段完成，不在提示词阶段临时改。加挂动作统一走 `tools/add_lora.py`（Power Lora Loader 追加 `lora_N` / `LoraLoaderModelOnly` 插链，用法见 `workflow-to-api.md` 底料表）。
+- 两者最终都落到提示词与工作流配置，但**决策时点不同**：本协议在前（提示词之前），工作流分析在真正生成之前。若选出的 LoRA 需要加节点，在工作流分析阶段完成，不在提示词阶段临时改。
+
+**写入动作**统一走 `tools/add_lora.py --decision task/lora_decision.json`：
+
+- 支持 rgthree 多槽、`LoraLoaderModelOnly`、LoraManager `Loader` / `Stacker` / `WanVideo Select`；Text Loader 与 Pool/Randomizer/Cycler 本轮只识别不写；
+- 同名不同路径、同一文件在 Stack 与 Loader 两处 → 报歧义/重复并停止，不双重加载；
+- 写盘后重新解析逐项比对（名称/启用/强度），不一致即失败；
+- 触发词只核对提示词里是否已有，**不自动注入**；
+- 手动 `--lora/--strength` 仍可用，但必须加 `--manual`，仅限调试。
 
 ## 六、红线
 

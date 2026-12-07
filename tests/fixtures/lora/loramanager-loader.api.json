@@ -1,0 +1,20 @@
+{
+  "1": {
+    "class_type": "UNETLoader",
+    "inputs": {"unet_name": "public-video.safetensors", "weight_dtype": "default"}
+  },
+  "2": {
+    "class_type": "Lora Loader (LoraManager)",
+    "inputs": {
+      "model": ["1", 0],
+      "clip": ["1", 1],
+      "loras": "[{\"name\": \"public.safetensors\", \"strength\": 1.0, \"clipStrength\": 0.9, \"active\": true, \"lbw\": \"preset-a\", \"curve\": \"ease\"}]",
+      "text": "existing prompt text stays untouched"
+    },
+    "_meta": {"title": "LoraManager Loader"}
+  },
+  "3": {
+    "class_type": "SaveVideo",
+    "inputs": {"images": ["2", 0]}
+  }
+}
