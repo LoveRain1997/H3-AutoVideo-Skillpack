@@ -43,7 +43,7 @@
 
 ## P3 锚定 → 切段 → 提示词
 
-- 按 `AGENT_START_HERE.md` 一~四章（G1–G8）执行，产物落 `task/` 与 `prompts/`。
+- 按 `AGENT_START_HERE.md` 一~四章（听歌取拍点→格式审计）执行，产物落 `task/` 与 `prompts/`。
 - **图槽语义自检**：提示词里每句 `<Picture N> …` 必须与 reference-map 中该槽**实际文件**一致（教训：S01–S05 把清凉版图槽写成 `adds the target look: outerwear`，图与文矛盾）。Tela 的续接段多一张图：上一段末帧是最后一张 `<Picture N>`（N = 参考图数 + 1），提交时以 `run.log` 里的 `Tela 输入：` 一行为准。
 - **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，必须走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v1），**计划落盘后立即跑 `python tools/validate_drama_director_plan.py check task/drama/drama-plan.json`**，独立评审批准（`status=approved`）之后才进入逐 Job 提示词。教训：计划手写漏了一个花括号，13 段提示词全部写完跑构建时才发现。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 只承载一个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]`；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
 
