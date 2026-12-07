@@ -89,7 +89,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 **G7 的用户跳过（显式、留痕、不等于通过）**：用户有权对某个版本说“跳过 G7 艺术审核”。这不是默认路径，只在用户明确授权时生效。执行时写 `task/g6-waiver.json`（`schema: g6-waiver/v1`、`authorized_by: user`、`authorized_at`、`reason`、`accepted_risk: true`），gate-status 的 review 记 `REVIEW_WAIVED`，**不得写 REVIEW_APPROVED、不得补造 `dance-score.json`、不得声称已通过 8 维评审**。checker 带 `--waiver` 时允许 `composition.status=final` 无 score，但输出 `INFO [G6-WAIVED-BY-USER]`，且 `final` 永远是 `NOT_ACCEPTED`（交付物必须标注“未经独立评审”）。同一版本不能既 waiver 又提交评分（`WAIVER-SCORE-CONFLICT`）。
 
-**G7 艺术审核的执行方式（Skill 内部自动质量控制，默认自动启动）**：当提示词已按 G6 写完、尚未进 G8 时，编排器**自动**启动一个没有参与编舞和写提示词的独立评审 AI 会话，不向用户询问“要不要评审”、不要求用户指定评审人。它读两样东西：`prompts/seg01–19.md`（成稿，评审对象）与 `task/review-packet.md`（`build_review_packet.py` 生成的事实与设计摘要，每段八行）。一次会话、一条线、一遍读完，不按维度或音乐/时长/美术拆线。
+**G7 艺术审核的执行方式（Skill 内部自动质量控制，默认自动启动）**：当提示词已按 G6 写完、尚未进 G8 时，编排器**自动**启动一个没有参与编舞和写提示词的独立评审 AI 会话，不向用户询问“要不要评审”、不要求用户指定评审人。它把 `prompts/seg01–19.md` 当作**一份文档**一次读完，配合 `task/review-packet.md`（`build_review_packet.py` 生成的事实与设计摘要，每段八行）。一次会话、一份报告、一遍读完：不分批、不逐文件往返、不按维度或音乐/时长/美术拆线——19 段共用一套艺术要求、一个时钟、一条接续链，整体成不成立只能合起来看。
 
 审的是**这套提示词整体**：取 `core/quality/art-requirements.md` 的 dance 五问，对整套提示词作答一次——不是逐段审、也不是逐维度审。引用、时间、结构、哈希、拍点对位是已落盘的事实（`time_contract.json`、`cuts_manifest.json`），评审不复核、不重测、不重数；只有 manifest 与作品数值直接矛盾时，才定点复核那一秒。
 
