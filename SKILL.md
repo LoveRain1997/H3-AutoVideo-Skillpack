@@ -128,6 +128,8 @@ python run_all.py --rest-every 3 --rest-minutes 10   # 每 3 段释放显存休�
 python run_all.py --shutdown                          # 全部目标段完成且合并产物就绪后关机（缺省关）
 ```
 
+交互场景优先用**一键启动菜单**：双击 `一键启动.bat` 后逐项选择引擎 / 工程文件 / 段范围 / 段间休息 / 完成后关机 / 画幅清晰度，回车 = 跟随工程配置；启动器把选择转成上表对应的 CLI 旗标传给 Runner。
+
 完整的运行层参数优先级与指纹规则见 `EXPECTED_OUTPUT.md`；服务发现与拉起见 `skills/python-script-generator/references/cf-server-bootstrap.md`（Tela 见同目录 `tela-engine.md` 第 7 节）。依赖自举由 Runner 完成（`.venv` 自动创建、`requirements-runner.txt` 自动安装），不改系统 Python；FFmpeg 缺失只跳过合并，分段照常交付。**只有用户要求实际提交生成任务时**才碰引擎服务。
 
 ## 硬边界
