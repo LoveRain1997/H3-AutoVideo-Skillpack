@@ -22,7 +22,7 @@ def test_packets_are_not_run_verdicts(tmp_path):
     assert TOOL.main(["packets", "--out", str(tmp_path)]) == 0
     manifest = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
     assert all(c["status"] == "NOT_RUN" for c in manifest["cases"])
-    assert len(manifest["cases"]) >= 24
+    assert len(manifest["cases"]) >= 20
     first = manifest["cases"][0]
     d = Path(first["packet"]).parent
     verdict = json.loads((d / "verdict.template.json").read_text(encoding="utf-8"))

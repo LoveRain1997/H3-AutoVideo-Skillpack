@@ -49,13 +49,13 @@ def base_doc() -> dict:
                 "from": "S02",
                 "to": "S03",
                 "transition": {
-                    "decision": "not_use",
-                    "type": "hard_cut",
-                    "reason": "新乐句开始，动作重置比硬接更诚实",
-                    "camera_relation": "reset",
-                    "continuity_reference": ["none"],
+                    "decision": "use",
+                    "type": "full_body_handoff",
+                    "reason": "观众需要看到同一支撑脚与重心从上段末态续接进入下一段",
+                    "camera_relation": "hold",
+                    "continuity_reference": ["previous_tail_frame"],
                 },
-                "addguide": {"decision": "use", "reason": "歌词跨段，乐句连续，需要引导帧"},
+                "addguide": {"decision": "use", "reason": "全身姿态与动量必须连续，用引导帧承接"},
             },
         ],
         "reference_frames": [
@@ -66,6 +66,13 @@ def base_doc() -> dict:
                 "decision": "use",
                 "reason": "手腕动量要接住，身体姿态重新建立",
                 "detail_target": "right wrist and sleeve hem",
+            },
+            {
+                "segment": "S03",
+                "purpose": "full_body_continuation",
+                "source": "previous_tail_frame",
+                "decision": "use",
+                "reason": "支撑脚与重心从上段末态续接",
             },
             {
                 "segment": "S03",
@@ -102,7 +109,7 @@ def base_doc() -> dict:
             {"feature": "addguide", "available": True, "evidence": "workflow-analysis.json#nodes/AddGuide"},
             {"feature": "speed_ramp", "available": False, "evidence": "workflow-analysis.json#nodes (no retime node)"},
         ],
-        "summary": {"use": 5, "not_use": 4, "unsupported": 0, "needs_user_confirmation": 0},
+        "summary": {"use": 7, "not_use": 3, "unsupported": 0, "needs_user_confirmation": 0},
     }
 
 
@@ -117,7 +124,13 @@ class CreativeDecisionCheck(unittest.TestCase):
     def test_not_use_without_reason_passes(self):
         """v2：不采用不需要写理由——形式化理由比沉默更糟。"""
         doc = base_doc()
+        # a declined decision needs no prose reason
+        doc["boundaries"][1]["transition"]["decision"] = "not_use"
+        doc["boundaries"][1]["transition"]["type"] = "hard_cut"
         doc["boundaries"][1]["transition"]["reason"] = "n/a"
+        doc["boundaries"][1]["addguide"]["decision"] = "not_use"
+        doc["summary"]["use"] -= 2
+        doc["summary"]["not_use"] += 2
         self.assertEqual(ccd.check(doc, PROJECT), [])
 
     def test_use_without_reason_is_rejected(self):
@@ -131,7 +144,8 @@ class CreativeDecisionCheck(unittest.TestCase):
     def test_missing_family_is_not_a_defect(self):
         doc = base_doc()
         del doc["lora"]
-        doc["summary"]["not_use"] = 3
+        # base_doc has 2 not_use decisions after removing the lora family
+        doc["summary"]["not_use"] = 2
         self.assertEqual(ccd.check(doc, PROJECT), [])
 
     def test_summary_drift_is_rejected(self):
@@ -177,7 +191,7 @@ class CreativeDecisionCheck(unittest.TestCase):
                 "transition": {"decision": "not_use", "type": "hard_cut",
                                "reason": "独立生成更干净", "camera_relation": "reset",
                                "continuity_reference": ["none"]},
-                "addguide": {"decision": "use", "reason": "乐句连续需要引导帧"},
+                "addguide": {"decision": "use", "reason": "全身支撑与动量需要引导帧承接"},
             }
             for n in range(1, 5)
         ]
@@ -200,7 +214,7 @@ class CreativeDecisionCheck(unittest.TestCase):
                 "transition": {"decision": "not_use", "type": "hard_cut",
                                "reason": "独立生成更干净", "camera_relation": "reset",
                                "continuity_reference": ["none"]},
-                "addguide": {"decision": d, "reason": "乐句连续需要引导帧" if d == "use" else "硬切重置"},
+                "addguide": {"decision": d, "reason": "全身支撑与动量需要引导帧承接" if d == "use" else "硬切重置"},
             }
             for n, d in enumerate(decisions, 1)
         ]

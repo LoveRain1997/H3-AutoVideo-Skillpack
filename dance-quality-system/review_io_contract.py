@@ -18,18 +18,39 @@ REVIEW_OUTPUT = "task/art-review.md"               # 审核回执（四业务同
 REVIEW_REQUEST = "task/review-request.md"          # 投喂包（固定题 + 固定附件）
 REVIEW_UPGRADE = "task/art-review-upgrade.json"    # 经验升级：改动建议
 
-# ---- 投喂：本业务的导演台 + 提示词（舞蹈另加切段与节拍） -------------------
-# 导演台是固定的判断方向，一台业务一台；提示词是该业务 prompts/ 下的全部段落。
-# 编排、分镜、段计划、参考图、歌词分析不进投喂包。
-# 例外只有一处：舞蹈要判“与音乐同拍”，必须看到段界、拍点与字位，
-# 所以 dance 的内嵌 JSON 固定为 task/cuts_manifest.json（切段与节拍的唯一依据）。
+# ---- 投喂：导演台 + 提示词 + 判断该业务艺术质量所必需的依据 ---------------
+# 提示词是评审对象，不是评审者唯一的信息来源。看不到设计意图的评审只能检查
+# 文字表面有没有写动作、机位和情绪，无法判断艺术选择是否成立。
 DIRECTOR_STAND = "director-stand.md"                # 仓库 core/quality/ 下
 
 ROUTE_INPUTS = {
-    "dance": {"prompts": "prompts/seg{index:02d}.md"},
-    "drama": {"prompts": "prompts/job{index:02d}.md"},
-    "motion_transfer": {"prompts": "prompts/seg{index:02d}.md"},
-    "galgame": {"prompts": "prompts/scene{index:02d}.md"},
+    "dance": {
+        "prompts": "prompts/seg{index:02d}.md",     # 评审对象
+        "art_direction": "task/art-direction.json", # 导演构思
+        "composition": "task/dance-composition.json",
+        "storyboard": "task/storyboard.json",
+        "cuts_manifest": "task/cuts_manifest.json", # 段界与节拍
+        "music_analysis": "task/music-analysis.json",
+    },
+    "drama": {
+        "prompts": "prompts/job{index:02d}.md",
+        "director_plan": "task/drama/drama-plan.json",
+        "episode_master": "task/episode-master.md",
+        "storyboard": "task/storyboard.json",
+    },
+    "motion_transfer": {
+        "prompts": "prompts/seg{index:02d}.md",
+        "reverse_reports": "reverse-engineering/",
+        "motion_sequence": "master/motion-sequence.json",
+        "transfer_plan": "master/transfer-plan.json",
+        "reference_map": "task/reference-map.json",  # 目标人物映射
+    },
+    "galgame": {
+        "prompts": "prompts/scene{index:02d}.md",
+        "story_master": "task/galgame/story-master.json",
+        "canon": "task/common/canon.json",           # 原文事实账本
+        "assets": "task/galgame/assets.json",
+    },
 }
 
 CUTS_MANIFEST = "task/cuts_manifest.json"
@@ -52,7 +73,6 @@ REVIEW_QUESTIONS = {
         "与音乐同拍吗——峰值、停顿、收放落在拍点与乐句上吗",
         "镜头服务动作吗——机位随身体走吗，方向感、距离感读得懂吗",
         "画面分层吗——前景、人物、背景站得住吗，光有来处吗",
-        "有记忆点吗——每段至少一个能记住的瞬间吗",
     ],
     "drama": [
         "意图读得出来吗——观众要知道的那件事，画面给了吗",

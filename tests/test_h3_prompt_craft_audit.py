@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -16,7 +17,9 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-CASE = Path("D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv")
+# External user project is opt-in only. The suite must run on any machine
+# without a personal absolute path. Set H3_AUDIT_CASE_DIR to enable it.
+CASE = Path(os.environ["H3_AUDIT_CASE_DIR"]) if os.getenv("H3_AUDIT_CASE_DIR") else None
 
 spec = importlib.util.spec_from_file_location("audit_h3_craft", REPO / "tools" / "audit_h3_prompt_craft.py")
 AUDIT = importlib.util.module_from_spec(spec)
@@ -57,7 +60,7 @@ def test_clean_minimal_batch_passes(tmp_path):
     p = tmp_path / "prompts" / "seg01.md"
     p.write_text(prompt_file("A woman with blue sleeves.").replace("0:00.0", "0.00s")
                  .replace("2:50", "2.50s")
-                 .replace(AUDIO, "from 0.00s to 13.38s of the source track"), encoding="utf-8")
+                 .replace(AUDIO, "the complete pre-cut soundtrack for this segment, used from first frame to last"), encoding="utf-8")
     rep = AUDIT.Report()
     r = {"errors": rep.errors, "warnings": rep.warnings,
          "facts": AUDIT.audit(tmp_path, tmp_path / "prompts", rep)}
@@ -83,10 +86,10 @@ def test_audio_is_not_checked_for_source_windows_here(tmp_path):
     assert not codes(r["errors"], "E_AUDIO")
 
 
-def test_chain_id_and_hero_warnings_are_non_blocking(tmp_path):
+def test_warnings_do_not_create_chain_id_errors(tmp_path):
     r = audit_dir(tmp_path)
     assert codes(r["warnings"], "W_CHAIN_ID_MISSING")
-    assert not codes(r["errors"], "E_") or True  # warnings never become errors
+    assert not codes(r["errors"], "E_CHAIN_ID_IN_H3_BODY"), r["errors"]
 
 
 def test_real_case_is_detected_as_audit_sample():
@@ -94,8 +97,8 @@ def test_real_case_is_detected_as_audit_sample():
     owned by another workflow and may be repaired over time, so this test
     asserts the auditor reflects the CURRENT state - not that the old defects
     must still be present. A stale audit report is worse than no report."""
-    if not CASE.is_dir():
-        pytest.skip("audit case directory not present on this machine")
+    if CASE is None or not CASE.is_dir():
+        pytest.skip("set H3_AUDIT_CASE_DIR to run the external read-only case")
     rep = AUDIT.Report()
     facts = AUDIT.audit(CASE, CASE / "prompts", rep)
     assert facts["segments"] == 19

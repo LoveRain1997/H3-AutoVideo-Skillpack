@@ -30,7 +30,7 @@ detailed_description:
 [Shot 1]
 
 REFERENCE AUTHORITY:
-<Picture 1> controls character identity, appearance, clothing and [the original environment / no environment].
+<Picture 1> controls character identity, appearance, clothing and [the environment source designated in the reference manifest].
 <Video 1> controls choreography, timing, body mechanics, movement trajectory, interaction, shot composition and camera behavior ONLY.
 <Audio 1> controls audio content and timing authority [when supplied].
 
@@ -42,7 +42,7 @@ APPEARANCE AND ENVIRONMENT LOCK:
 
 CHOREOGRAPHY — SOURCE TIMING 00:00–00:0X:
 [带时间戳、分 performer 的动作链，每条写 preparation→initiation→expansion→accent→recovery→transition；
- 支撑脚/重心/手臂路径/头视线/延迟与异步/互动关系；源里没有的动作一律不加]
+ 支撑脚/重心/手臂路径/头视线/延迟与异步/互动关系；逐项映射源视频中可见的动作及其时间关系]
 
 CAMERA:
 [只写源视频支持的机位与运动；NO DEGREE LAW：物理高度/距离/朝向/路径，不写角度数字]
@@ -59,5 +59,4 @@ non_diegetic_music:
 
 ## SEG02｜源 00:0X–00:1X｜中文小标题
 
-（复制上面完整结构，段内时钟重新从 00:00 起；开场动作必须显式重述源片中该时刻的实际动作，
-禁止只写 "continues from previous segment"）
+（复制上面完整结构，段内时钟重新从 00:00 起；开场动作写出上一段出口姿态与本段入口动作之间的具体身体锚点：哪个支撑脚、哪只手在什么位置、重心从哪移到哪，再接本段源片该时刻的实际动作）
