@@ -22,8 +22,8 @@
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
-      "bytes": 5356,
-      "sha256": "aa495e05c2a564cdc138e8d184f8030a086d82c99349935e47039fd5ee8bab56"
+      "bytes": 5086,
+      "sha256": "fbb778e54441aef076fd07f6dba7892ae300b26cd3b157ac476d65ea1f388453"
     },
     {
       "path": "DSH_PLUGIN_ASSESSMENT.md",
@@ -32,8 +32,8 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 22143,
-      "sha256": "3da14f13947690e8c959c5e8504f6c83ed02116c740aab0f0e5044d94ca0ddbd"
+      "bytes": 22198,
+      "sha256": "f8f7f6580baaba9042c8e209179c3037c28f7e4fb0f103244f47bc68c6df6a67"
     },
     {
       "path": "FIXED_PIPELINE.md",
@@ -232,8 +232,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 7806,
-      "sha256": "f830066ea1aa39cc1cee2e34ee75f6d41766e1addff6ebcebf9a499d1c6cd6b7"
+      "bytes": 8408,
+      "sha256": "329ce59c9b7216fbdee39bccb3adb419dd85f90f22f240d92a21ac678e2e7243"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -1247,8 +1247,8 @@
     },
     {
       "path": "tests/test_review_io_contract.py",
-      "bytes": 9696,
-      "sha256": "d8e1f99f712a904b691975f47b914721c50258c7cc0e4291ac8fb9b65ccbb20b"
+      "bytes": 10762,
+      "sha256": "3383f8073c5e81249eb6d2c057386377898119dd8360b6677dbe30ef6d4c0e48"
     },
     {
       "path": "tests/test_route_standard.py",

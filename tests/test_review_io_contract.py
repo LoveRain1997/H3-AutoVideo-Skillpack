@@ -190,6 +190,29 @@ class TestGalgameCanonFollowsStoryMaster(unittest.TestCase):
             self.assertIn("越界", text)
 
 
+class TestMotionTransferEvidenceDirIsInlined(unittest.TestCase):
+    """动作迁移的取证是 reverse-engineering/ 整个目录，投喂包必须展开内嵌，不能把目录当文件读。"""
+
+    def test_directory_input_is_expanded_to_text_files(self):
+        import tempfile
+        import build_review_request as pkg
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "prompts").mkdir()
+            evidence = project / "reverse-engineering"
+            evidence.mkdir()
+            (evidence / "src-a.md").write_text("# 来源甲\n\nEVIDENCE A\n", encoding="utf-8")
+            (evidence / "src-b.md").write_text("# 来源乙\n\nEVIDENCE B\n", encoding="utf-8")
+            (evidence / "frame01.png").write_bytes(b"\x89PNG\r\n\x1a\nbinary")
+
+            text = pkg.compose(project, "motion_transfer")
+            self.assertIn("EVIDENCE A", text)
+            self.assertIn("EVIDENCE B", text)
+            self.assertNotIn("- [缺] reverse_reports", text)
+            self.assertNotIn("PNG", text)
+
+
 class TestNoRetiredArtifactsInDocs(unittest.TestCase):
     DOCS = [
         "AGENT_START_HERE.md",
