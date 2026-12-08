@@ -73,6 +73,7 @@
 - 停止契约按引擎：ComfyUI 是 `POST /interrupt` + `POST /queue {"clear":true}`（不是 DELETE /queue）；Tela 是停 Runner → 对还在排队的任务 `DELETE /v1/videos/{id}`（执行中的 Tela 拒绝删除，等它结束）→ 关掉启动窗口（启动器会收掉自己拉起的 `tela serve`；`tela serve` 是别处起的由用户自己收）。
 - 中断后重跑：两个引擎都直接重跑同一条命令，状态机自动跳过已完成段。Tela 的 `server` 通道下，等待超时的段若任务仍在服务端会被直接取回而不是重新提交；渲染失败的段：交互重跑自动重试（用户启动即重跑意图），agent 代跑需 `--retry-failed`。
 - 清理范围只限本任务产物：`segments/*.mp4`、`.run_state.json`、当次原始输出；**旧文件一律不动**。
+- 交付说明里的时长口径固定一句：提示词段长、音频切片长度、H3 出片长度（`frames/24`，17k+5 网格）三个秒数天然有 0.2–0.5 s 级差异，**正常、已接受、不修不裁不校验**，不要写成“已知问题/限制”，也不要反复向用户解释（细则见 `skills/python-script-generator/references/tela-engine.md` §9.4.1）。
 - 本次若改了 skill 文件：在源仓库提交并推送 origin/main（用户要求 skill 与 git 实时同源）。
 - **提交前逐项核对 `git status --short`**：只提交本轮预期清单里的文件，按显式路径 `git add`。临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，都是任务资料，一律放会话工作区，**不得落在仓库目录里**；来历不明的改动（其他会话的）不并入，单独说明。skill 只吸收从任务里得出的规则。
 
