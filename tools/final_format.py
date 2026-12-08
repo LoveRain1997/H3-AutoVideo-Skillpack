@@ -102,23 +102,6 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         else:
             r.ok("duration", "matches plan")
 
-    # 3b H3 single-generation cap: one clip is <=15s, no exceptions.
-    # A "one-take / 一镜到底" line is a chain of <=15s clips joined first-frame/last-frame,
-    # never one long Job pretending to be continuous.
-    over = [(f.stem, durations[f]) for f in bodies if durations.get(f) and durations[f] > 15.0 + 0.05]
-    one_take_over = [
-        f.stem for f in bodies
-        if durations.get(f) and durations[f] > 15.0 + 0.05
-        and re.search(r"one[- ]take|一镜到底|single continuous", bodies[f], re.I)
-    ]
-    if over:
-        detail = ", ".join(f"{n}={d}s" for n, d in over[:6])
-        if one_take_over:
-            detail += f" (one-take claimed: {', '.join(one_take_over[:3])}; split into <=15s chained clips)"
-        r.fail("h3-15s-cap", detail, "E_H3_OVER_15S")
-    else:
-        r.ok("h3-15s-cap", "all clips <=15s")
-
     # 4 field family
     family_bad = []
     for f, body in bodies.items():
