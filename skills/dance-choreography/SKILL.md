@@ -7,7 +7,7 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 
 ## 0. 前置与产物（全片先行）
 
-- 前置：`core/quality/whole-work-first.md` 的输入完整性门已过（六个 Skill 全文、动作库 A/B/C/D、E/I 章、图片实看、音频实听、歌词与歌词分析在案）。
+- 前置：`core/quality/whole-work-first.md` 的两阶段门已过——**设计前** `check_creative_context.py --phase context` 拿到 `CONTEXT-READY`（不要求设计产物），**整体设计后** `--phase design` 拿到 `DESIGN-CONTRACT-PASS`；六个 Skill 全文、动作库 A/B/C/D、E/I 章、图片实看、音频实听、歌词与歌词分析在案。
 - 动作来源必须做**跨章比较**（A/B/C/D 至少两章各一条候选再定），每条链写真实 `source_id` 与库原文引句，不许只凭标题想象机制。
 - 产物是 `dance-composition.json`：每段写入口状态、Hero 或非 Hero 结构、身体机制（发力根→峰值→收势）、空间路径、出口状态；**不设 Hero 配额**，过渡、细节、留白段允许没有 Hero，禁止为填满段数硬造。
 - 音乐依据来自真实音频分析，`cuts_manifest.json` 只提供时间事实，不能代替乐句与情绪判断。
@@ -31,14 +31,17 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 ## 全局动作台账（强制，2026-12-03 用户实锤：跨段重复动作）
 
 1. **选链前先读 `task/dance-composition.json` 里已有 `motions[].chain`**，已用过的条目编号（A3/A6/A7…）不得再选；主题再现必须写 `reprise_of` + `variation`（≥2 维）+ `reprise_reason`。
-2. **每条链必须来自 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 的完整条目**（编号 + 来源曲 + 分解），禁止用摘要或自创动作词。
+2. **每条链必须来自 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 的完整条目**（编号 + 来源曲 + 分解），禁止用摘要或自创动作词。**提示词审计器 `tools/audit_h3_prompt_craft.py` 会扫全稿：一段没有任何可追溯链编号就报 `W_CHAIN_ID_MISSING`**——这是来源事实检查，不是艺术打分。
 3. `floor_layer`（A1 类持续膝弹）是贯穿全片的物理律动，单独声明，不计入动链去重；但不得当作表演动作反复描述。
-4. 段间 hand-off 用不同条目 + 局部细节钩子，不用"站好重新跳"。
+4. 段间 hand-off 用不同条目 + 局部细节钩子，不用"站好重新跳"。**每段在正文声明入口与出口姿态**（`entry state` / `exit state`），下一段从该出口进入；跨段姿态断裂由审计器 `W_HANDOFF_MISSING` 报告，语义是否合理由独立评审判断。
 5. 若某风格条目不足，诚实标 `downgrade` 并说明，不得假称来自动作库。
+6. **连续两段都以多次旋转为主时是多样性风险信号**（`W_DIVERSITY_ROTATION`）：高潮由不同类型的链组合构成——脚步驱动、躯干波浪、手臂展开、旋转制动、低位地面动作相互衔接；"提高旋转次数"不是高潮设计。机器只统计旋转词频，是否成立交独立评审。
 
 ## 身体机制清单（思考清单，不是必填十栏）
 
 写 `motion.description` 时把下面十项过一遍——**不是十个人工填栏**，也不需要每项一句。合同只要求"这个动作被描述清楚"：`description` 非空，或 legacy `expansion` 有 `state.in/out` 且至少两项实质内容。其余交给评审判断是否忠实、是否好看。
+
+**Hero Chain 的最低可编译条件**：写进提示词的动作不能只有结果姿势（"Both arms trace one continuous figure-eight" 只是概念）。正文必须给出可恢复的运动机制——准备（重心/支撑脚先发生什么）→ 发力路径（肘腕如何传递、躯干旋转与肩臂的先后）→ 恢复（如何进入下一姿态）。三条中缺两条时 `tools/audit_h3_prompt_craft.py` 给 `W_HERO_MECHANICS` 供评审核对；机制是否准确由独立 AI 评审判断，不是脚本打分。
 
 1. **入口状态**（in_state）：支撑脚/重心、骨盆躯干朝向、手臂位置、头/视线、
    道具与地面接触、残余惯性（发/袖/裙摆）。
@@ -74,6 +77,8 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 ## 质量门（自检后再交 prompt 组装）
 
 - [ ] 每个动作有身体描述（`description` 或实质 legacy `expansion`），不是只有编号
+- [ ] Hero Chain 有准备→发力→恢复机制，不只有结果姿势；跨段入口/出口姿态已声明
 - [ ] 链间 `state.out_id` == 下一条 `state.in_id`（有 id 时）
-- [ ] 转转字段、轴向、时间与恢复写清；没有全片次数配额
+- [ ] 转转字段、轴向、时间与恢复写清；没有全片次数配额；连续高潮段不是只靠堆旋转次数
 - [ ] 无音频时不出现 BPM/歌词/`<Audio N>`
+- [ ] 成稿过 `python tools/audit_h3_prompt_craft.py <项目根>`：E_* 为零，W_* 逐条给出评审结论
