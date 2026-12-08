@@ -16,11 +16,11 @@
       "properties": {
         "title": {"type": "string", "minLength": 1},
         "canon_ledger": {"type": "string", "minLength": 6, "description": "原文事实账本路径（source_fact / safe_inference / adaptation_proposal 三分类）"},
-        "adaptation_policy": {"enum": ["strict", "light_vn", "branching_routes", "demo_slice"], "description": "改编策略（作品形态）。没写的权限项按策略默认值：strict/light_vn 不改关系、动机、关键事件与结局；branching_routes 可改，人物内核保留"},
+        "adaptation_policy": {"enum": ["strict", "light_vn", "branching_routes", "demo_slice"], "description": "改编策略（作品形态）。默认保守：strict 不加分支；light_vn 可加不改变主线的选择；branching_routes 可设计新路线。改动原著的关系、动机、关键事件、结局、人物命运须在 adaptation_rights 逐项打开"},
         "adaptation_rights": {
           "type": "object",
           "additionalProperties": false,
-          "description": "可选：逐项写明用户的改编授权。true=允许；省略=按策略默认值。超出策略的改动须先征得用户同意再写在这里。",
+          "description": "可选：逐项写明用户同意的改编授权。true=允许；省略或 false=不改。任何策略下都默认保守，用户同意哪项才打开哪项。",
           "properties": {
             "relationships": {"type": "boolean", "description": "允许改变人物关系"},
             "motivations": {"type": "boolean", "description": "允许改写人物动机（人物内核保留）"},
