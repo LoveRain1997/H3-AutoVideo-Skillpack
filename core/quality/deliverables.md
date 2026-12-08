@@ -101,7 +101,7 @@
 |---|---|
 | `task/creative_context.json` | 测试脚本 |
 | `task/galgame/story-master.json`（唯一设计源：剧情弧、角色 `identity_anchor`、场景 `scene_anchor`、分支图 `route_graph`、资产计划 `asset_plan` 全在这一份） | 结构校验器、评审投喂包、母稿编译依据 |
-| 原文事实账本一份（用共享 Core 时放 `task/common/canon.json`，也可以放项目内其他路径；位置由 `story-master.json` 的 `source.canon_ledger` 指向，路径须相对项目根、不许绝对路径与 `..` 越界） | 结构校验器、评审投喂包（两者都只按这个引用定位，指向的文件缺失就报错，绝不回退默认位置） |
+| 原文事实账本一份（`canon/v1`，`entries` 不得为空；用共享 Core 时放 `task/common/canon.json`，也可以放项目内其他路径，位置由 `story-master.json` 的 `source.canon_ledger` 指向，路径须相对项目根、不许绝对路径与 `..` 越界） | 结构校验器、评审投喂包（两者都只按这个引用定位，指向的文件缺失就报错，绝不回退默认位置） |
 | `task/story-master.md`（JSON 的直译母稿：场景顺序与分支，不新增设定） | 母稿校验、批次校验、评审投喂包 |
 | `galgame.json`（运行数据） | galgame-runtime / launcher |
 | `prompts/sceneNN.md` | 批次校验、runner |
@@ -115,4 +115,4 @@
 
 ### 不产出
 
-`character_bible.md`、`world_scene_bible.md`、`route_graph.md` / `route_graph.json`、`visual_asset_plan.md`、`task/knowledge_trace.json`（galgame 的知识证据就是 `story-master.json`）。角色与场景锚点、分支图、资产计划只存在于 `story-master.json`，不另立平行文档。
+`character_bible.md`、`world_scene_bible.md`、`route_graph.md` / `route_graph.json`、`visual_asset_plan.md`、`task/knowledge_trace.json`（galgame 的知识证据就是 `story-master.json`）。角色与场景锚点、分支图、资产计划只存在于 `story-master.json`，不另立平行文档。空账本（`entries: []`）不算交付：它合规但证明不了原文事实已读完。

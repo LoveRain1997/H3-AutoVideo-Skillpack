@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Import a standard Ren'Py project into galgame-story-master/v1 for contract testing.
 
-  python tools/import_renpy_story.py <game-dir-or-script.rpy> --out story-master.json [--title ...]
+  python tools/import_renpy_story.py <game-dir-or-script.rpy> --out story-master.json [--title ...] [--canon ...]
 
 Ren'Py is the de-facto open format for visual novels; this importer maps its labels,
 menus, jumps, scenes, shows and dialogue onto the story-master contract so that a real
@@ -12,6 +12,11 @@ beats, the label/menu/jump graph, endings at `return`.
 What is NOT imported (declared in `import_notes`): sprite prompts, canon ledger,
 art direction, adaptation policy. Those stay the director's job; the importer never
 invents them.
+
+canon_ledger is written as the path where the ledger *will* live (`--canon`, project
+relative, default task/galgame/canon.json); the file itself is never created here.
+A writer must extract the real source facts into a canon/v1 and only then may the
+project pass the gate — an auto-generated empty ledger would fake a finished reading.
 """
 from __future__ import annotations
 
@@ -28,6 +33,7 @@ DIALOGUE_RE = re.compile(r'([A-Za-z_]\w*)\s+"((?:[^"\\]|\\.)*)"')
 BARE_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 CHOICE_RE = re.compile(r'"(?:[^"\\]|\\.)*"\s*:')
 JUMP_RE = re.compile(r"jump\s+([A-Za-z_][\w.]*)")
+DEFAULT_CANON = "task/galgame/canon.json"  # 相对项目根；导入器只登记位置，不代写内容
 FLAG_SET_RE = re.compile(r"\$\s*([A-Za-z_]\w*)\s*=\s*(True|False)")
 
 
@@ -148,7 +154,7 @@ def analyse_label(body: str) -> dict:
     return result
 
 
-def convert(script: Path, title: str) -> dict:
+def convert(script: Path, title: str, canon: str = DEFAULT_CANON) -> dict:
     text = script.read_text(encoding="utf-8-sig", errors="replace")
     chars, defaults, labels = parse_labels(text)
     label_names = [name for name, _ in labels]
@@ -236,7 +242,7 @@ def convert(script: Path, title: str) -> dict:
     return {
         "schema_version": "galgame-story-master/v1",
         "unit": f"imported: {script.parent.name}",
-        "source": {"title": title, "canon_ledger": f"imported {script.as_posix()} (no canon ledger)",
+        "source": {"title": title, "canon_ledger": canon,
                    "adaptation_policy": "strict"},
         "constraints": {"visual_style": "Ren'Py 默认视觉小说画风（导入）", "aspect": "16:9"},
         "characters": characters,
@@ -245,7 +251,10 @@ def convert(script: Path, title: str) -> dict:
         "route_graph": {"entry": "ND01", "flags": [{"name": f, "default": False} for f in defaults],
                         "nodes": nodes, "endings": endings},
         "asset_plan": asset_plan,
-        "import_notes": ["source format: Ren'Py", "sprite prompts / canon ledger / art direction not imported"],
+        "import_notes": ["source format: Ren'Py",
+                         "sprite prompts / art direction not imported",
+                         f"canon ledger not imported: write the real source facts into {canon} "
+                         "(canon/v1, non-empty) before this project can pass the gate"],
     }
 
 
@@ -254,6 +263,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("script", help="game directory or script.rpy")
     ap.add_argument("--out", required=True)
     ap.add_argument("--title", default=None)
+    ap.add_argument("--canon", default=DEFAULT_CANON,
+                    help="原文账本将来所在的项目内相对路径（只登记，不代写内容）")
     args = ap.parse_args(argv)
 
     path = Path(args.script)
@@ -264,10 +275,12 @@ def main(argv: list[str]) -> int:
     if not script.is_file():
         print(f"no script.rpy at {script}")
         return 2
-    doc = convert(script, args.title or script.parent.parent.name)
+    doc = convert(script, args.title or script.parent.parent.name, args.canon)
     Path(args.out).write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"imported {len(doc['scenes'])} scenes / {len(doc['route_graph']['nodes'])} nodes / "
           f"{len(doc['route_graph']['endings'])} endings -> {args.out}")
+    print(f"canon ledger pending at {args.canon}: 导入只搬结构，真实原文事实要自己写，"
+          "写之前门禁会以 CANON-MISSING 阻断")
     return 0
 
 

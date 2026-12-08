@@ -20,7 +20,7 @@ ROLES = {
 REVIEW_PROMPT = "review-prompt.md"                 # 项目根：投喂清单
 REVIEW_OUTPUT = "task/art-review.md"               # 审核回执（四业务同名）
 REVIEW_REQUEST = "task/review-request.md"          # 投喂包（固定题 + 固定附件）
-REVIEW_UPGRADE = "task/art-review-upgrade.json"    # 经验升级：改动建议
+# 经验上收不另立文件：写进 art-review.md 末节「经验上收」，一份回执说完所有事。
 
 # ---- 投喂：导演台 + 提示词 + 判断该业务艺术质量所必需的依据 ---------------
 # 提示词是评审对象，不是评审者唯一的信息来源。看不到设计意图的评审只能检查

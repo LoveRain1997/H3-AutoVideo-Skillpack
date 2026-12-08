@@ -19,11 +19,16 @@
 
 | 文件 | 内容 |
 |---|---|
-| `video_forensics.template.json` | ffprobe 建档 + 能力门控（BLOCKED/PARTIAL/COMPLETE） |
-| `choreography_breakdown.template.md` | 中文反推报告：因果事件链、 performers 独立记录、事实三态、缺口表 |
-| `prompts.template.md` | 每段独立完整英文 H3（≤15s、段内时钟 00:00、reference authority 三件套） |
-| `project.template.json` | motion_transfer 配置：源视频、参考图、ref_videos 槽映射、分段表 |
+| `reverse-engineering/<来源>.md` | 每个参考来源一份：建档、因果链、机位证据、事实三态、缺口表；模板见 `source-evidence.template.md` |
+| `task/reference-map.json` | 目标人物映射：左/右 performer → 参考图角色，全片锁定 |
+| `master/motion-sequence.json` | 动作序列唯一源（动作与时间关系） |
+| `master/transfer-plan.json` | 模式与分段计划：T2VA/I2VA/FL2VA/L2VA/Ref2VA，每段源时间范围、开场/结尾状态 |
+| `task/transfer-master.md` | 统一迁移母稿：整片怎么迁、各段怎么接、自检结论 |
+| `prompts/segNN.md` | 每段独立完整英文 H3（≤15s、段内时钟 00:00、reference authority 三件套），模板见 `prompts.template.md` |
+| `project.template.json` | motion_transfer 配置：源视频、参考图、ref_videos 槽映射 |
 | `start.bat` | 启动入口（沿用老样式：前台进度窗口、`%*` 透传、python/py 双探测、pause）。AI 静默调用 `start.bat --silent` |
+
+不另写 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json`：这三处的内容分别归 `reverse-engineering/`、`master/motion-sequence.json`、`master/transfer-plan.json`。
 
 ## 工作流关键槽位（干净导出后核对）
 

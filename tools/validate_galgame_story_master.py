@@ -86,6 +86,10 @@ def check_canon_ledger(doc: dict, root: Path) -> list[str]:
     except _js.ValidationError as exc:
         errs.append(f"CANON-SCHEMA: {exc.message} at {list(exc.absolute_path)}（{raw}）")
 
+    # 空账本合规但什么都没证明：它不能代替“原文事实已读完并落条”
+    if not ledger_doc.get("entries"):
+        errs.append(f"CANON-EMPTY: 账本 entries 为空，不能证明原文事实已提取：{raw}")
+
     # 同一份事实不许被两个索引指到不同文件
     index_file = root / CREATIVE_PROJECT
     if index_file.is_file():

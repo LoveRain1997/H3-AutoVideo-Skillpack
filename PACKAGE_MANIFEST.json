@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 384,
+  "file_count": 387,
   "files": [
     {
       "path": ".gitignore",
@@ -157,8 +157,8 @@
     },
     {
       "path": "core/quality/deliverables.md",
-      "bytes": 7222,
-      "sha256": "8f97fbb10086d68ef2205b58e053ad6031b9c246ad2911e275d7135a170d214f"
+      "bytes": 7351,
+      "sha256": "ab0e6e335deb847437c9b22f7b26c9e3217ecb94dfed8e2f4ed593a0b7bd0185"
     },
     {
       "path": "core/quality/reference-authority.md",
@@ -297,8 +297,8 @@
     },
     {
       "path": "dance-quality-system/review_io_contract.py",
-      "bytes": 9003,
-      "sha256": "3dba0f7194f23a8597260a38f9a49e701127739a2c31d3a8e0d5cb4d3c9c20bc"
+      "bytes": 9033,
+      "sha256": "a418d2af2297b5ecc1ead2b523213b535b8199d55d4820544b10251cee7099a8"
     },
     {
       "path": "dance-quality-system/schemas/dance-composition.schema.json",
@@ -309,6 +309,11 @@
       "path": "dance-quality-system/schemas/storyboard.schema.json",
       "bytes": 10118,
       "sha256": "4273eb9a3ea74d82371e6d3c2397103cf6cf260870788bd0fa44831cc512e0c6"
+    },
+    {
+      "path": "dance-quality-system/simulate_review_flow.py",
+      "bytes": 6812,
+      "sha256": "36545d669313e35c4b063a358d900700cd5bb2679c5d8d5eee4b11f317e9114a"
     },
     {
       "path": "dance-quality-system/templates/composition.template.json",
@@ -457,13 +462,8 @@
     },
     {
       "path": "examples/motion-transfer/README.md",
-      "bytes": 2662,
-      "sha256": "22c8706fd3cb4d2b33bd0bf631f0fab0cb6a41dfaed2f56a5928fb2a3d21b6b5"
-    },
-    {
-      "path": "examples/motion-transfer/choreography_breakdown.template.md",
-      "bytes": 2029,
-      "sha256": "28f52a44d3b7d4e06ba5cf95fbb47ef4277f965e5fe3546bf1778cbe8d14a070"
+      "bytes": 3265,
+      "sha256": "e17bffb403b2e0769754aa9c2da51eec56cb188763cc08dc760c96eec46ffb87"
     },
     {
       "path": "examples/motion-transfer/project.template.json",
@@ -474,6 +474,11 @@
       "path": "examples/motion-transfer/prompts.template.md",
       "bytes": 2219,
       "sha256": "0a66b51b7254012e4a0fc3dc797d5fc03b99a8b726e2bd00663094f3f1f2b7b3"
+    },
+    {
+      "path": "examples/motion-transfer/source-evidence.template.md",
+      "bytes": 2307,
+      "sha256": "8450d12537738066fcde693e9426039eb3b60078a016ffe805081b49c61f810d"
     },
     {
       "path": "examples/motion-transfer/start.bat",
@@ -762,8 +767,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 20381,
-      "sha256": "f586e35f7419d7a91bde92b123b25961465a6b83bb8e30a5f0bd27a3d1710bf3"
+      "bytes": 20606,
+      "sha256": "3ff68b7721ef90737a2a3a4092881d7978ce91a238705f47035f83a864e405cb"
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
@@ -1246,9 +1251,14 @@
       "sha256": "74f4ce7a73ceef5bf677cbdb2e2c7fb8379f3469ace360178479981722a42b83"
     },
     {
+      "path": "tests/test_renpy_import.py",
+      "bytes": 2886,
+      "sha256": "8ca7606d5712cf581ce7d0d7771fd464b7eb8f8c2627e806c6b588428fc15aa8"
+    },
+    {
       "path": "tests/test_review_io_contract.py",
-      "bytes": 10762,
-      "sha256": "3383f8073c5e81249eb6d2c057386377898119dd8360b6677dbe30ef6d4c0e48"
+      "bytes": 10978,
+      "sha256": "28c3dd11d96e9e5f8723fe30fc68a241b6e0fca93f124458b60fc7b51bdc896f"
     },
     {
       "path": "tests/test_route_standard.py",
@@ -1292,8 +1302,8 @@
     },
     {
       "path": "tests/test_story_master_contract.py",
-      "bytes": 8768,
-      "sha256": "68f282393631d29666ae3d08f98c503e435610dcd372ffd4adaf0d2520f7fb7e"
+      "bytes": 9063,
+      "sha256": "83ba17640563356a8234f4426cd866e392dd1f86661c2e1bdbecde634044afac"
     },
     {
       "path": "tests/test_tela_env.py",
@@ -1474,6 +1484,11 @@
       "path": "tools/gen_image.py",
       "bytes": 10023,
       "sha256": "584891eac9a14c0d2fdbbb3b4d6b673d189e227d77e8d84bfb92cd4b8d538aa8"
+    },
+    {
+      "path": "tools/import_renpy_story.py",
+      "bytes": 12533,
+      "sha256": "fd516c53a54e874a8dd7f7ffcb9c0c2acba8450f2f1d8996ad3b99577dff4b05"
     },
     {
       "path": "tools/init_creative_project.py",
@@ -1897,8 +1912,8 @@
     },
     {
       "path": "tools/validate_galgame_story_master.py",
-      "bytes": 15205,
-      "sha256": "4ecf642bbf779ead6263de595182f6e4534c294520fbaca25c86aa6221a3edc7"
+      "bytes": 15444,
+      "sha256": "ba7143c6411f9723bad09147fe08e35eaefa205ae191d4a89ba6e7d9c00faf6d"
     },
     {
       "path": "tools/validate_project_state.py",

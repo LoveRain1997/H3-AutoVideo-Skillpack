@@ -165,6 +165,10 @@ def test_canon_must_be_json_and_canon_schema():
                      body={"schema_version": "canon/v1", "entries": [{"canon_id": "CAN-001"}]})
         assert any(e.startswith("CANON-SCHEMA") for e in mod.check_canon_ledger(doc, root))
 
+        # 空账本合规，但什么也没证明：不能拿它冒充“原文事实已读完”
+        _ledger_file(root, "task/common/canon.json", body={"schema_version": "canon/v1", "entries": []})
+        assert any(e.startswith("CANON-EMPTY") for e in mod.check_canon_ledger(doc, root))
+
 
 def test_canon_path_must_stay_inside_project():
     mod = _load()
