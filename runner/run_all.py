@@ -1254,12 +1254,14 @@ TELA_GUIDE = "TELA_SETUP_GUIDE.md"
 TELA_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 TELA_VIDEO_EXTS = (".mp4", ".mov", ".mkv", ".webm", ".avi")
 TELA_AUDIO_EXTS = (".wav", ".mp3", ".flac", ".ogg", ".m4a")
-# 模板 inputs 里属于 HTTP 请求一等字段的键；不在表里的键走 options（"key=value"）
+# 模板 inputs 里属于 HTTP 请求一等字段的键；不在表里的键走 options（"key=value"）。
+# window_frames / window_overlap / window_rope / window_blend 故意不在表里：实测 tela serve
+# 只认 serve 启动时的同名参数，请求级传了会被静默忽略（328 帧照样切 6 窗）。窗口参数一律写
+# execution-policy.json 的 tela_serve_args；工程里写了会在静态预检直接报错，不再装成生效。
 TELA_JSON_FIELDS = frozenset((
     "prompt_neg", "cfg", "sampler", "steps", "seed", "size", "width", "height", "frames",
     "crf", "pix_fmt", "preset", "first_frame", "last_frame", "image_vae", "ref_mask",
-    "ref_cache", "remake", "pins", "keyframe_until", "vram_budget", "window_frames",
-    "window_overlap", "window_rope", "window_blend", "dwd_adapter"))
+    "ref_cache", "remake", "pins", "keyframe_until", "vram_budget", "dwd_adapter"))
 
 
 def is_tela_template(graph):
@@ -3308,6 +3310,14 @@ def main():
         for idx, sc in enumerate(scenes):
             if args.only_assets:
                 continue
+            # 窗口参数只能写在 execution-policy.json 的 tela_serve_args（serve 启动参数）；
+            # 工程/段上写 window_* 会被 tela serve 静默忽略，导致“以为单窗、实际 6 窗”。
+            bad = sorted(k for k in sc if str(k).startswith("window_"))
+            if bad:
+                pre.append(f"视频段 {sc['id']}：{'/'.join(bad)} 是 serve 启动参数，"
+                           f"写在工程里无效（tela serve 忽略请求级 window_*，画面仍按窗口切），"
+                           f"请移进 execution-policy.json 的 tela_serve_args，"
+                           f"例如 \"--window-frames 328 --window-rope global\"")
             tela_preflight(f"视频段 {sc['id']}", vid_graphs[scene_wf_path(sc)], scene_map(sc),
                            prompt=sc.get("prompt", ""),
                            seed=sc.get("seed", cfg_defaults.get("seed")),

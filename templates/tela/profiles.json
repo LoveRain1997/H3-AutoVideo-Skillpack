@@ -87,7 +87,10 @@
     "NVFP4": {
       "quant": "dit=nvfp4a8,vae-video-dec=int8",
       "auto_select": false,
-      "requires_cc": [120, 121],
+      "requires_cc": [
+        120,
+        121
+      ],
       "note": "备选方案（用户 2026-12-08 要求：NVFP4 做出备选提供，但默认不使用）：仅 Blackwell sm_120 / sm_121 可用，必须显式 --profile nvfp4；resolver.priority 不含 NVFP4，所以永不自动选用"
     },
     "INT4": {
@@ -127,8 +130,15 @@
       "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
       "format": "INT8",
       "quant": "dit=int8,vae-video-dec=int8",
-      "capabilities": {"image": true, "video": true, "audio": true},
-      "covers": ["Ref2VA", "FL2VA"],
+      "capabilities": {
+        "image": true,
+        "video": true,
+        "audio": true
+      },
+      "covers": [
+        "Ref2VA",
+        "FL2VA"
+      ],
       "requires_cc": null,
       "source": "local",
       "download": null,
@@ -140,8 +150,15 @@
       "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors",
       "format": "W6A8",
       "quant": "dit=int8,vae-video-dec=int8",
-      "capabilities": {"image": false, "video": true, "audio": true},
-      "covers": ["Ref2VA", "FL2VA"],
+      "capabilities": {
+        "image": false,
+        "video": true,
+        "audio": true
+      },
+      "covers": [
+        "Ref2VA",
+        "FL2VA"
+      ],
       "requires_cc": null,
       "source": "local",
       "download": null,
@@ -154,8 +171,14 @@
       "file": "minimax_h3_image_pruned_bf16.safetensors",
       "format": "BF16",
       "quant": "dit=bf16,vae-video-dec=int8",
-      "capabilities": {"image": true, "video": false, "audio": false},
-      "covers": ["image"],
+      "capabilities": {
+        "image": true,
+        "video": false,
+        "audio": false
+      },
+      "covers": [
+        "image"
+      ],
       "requires_cc": null,
       "source": "local",
       "download": null,
@@ -166,17 +189,50 @@
   "vram_guidance": {
     "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。这是起点，不是保证值：实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
     "_nvfp4_optional": "NVFP4 是备选，不是默认：只有 Blackwell（sm_120 / sm_121）能用，必须显式 --profile nvfp4；各显存档默认仍是 w6a8（8GB）/ int8（12GB 及以上）",
-    "8gb": {"budget": "6gb", "profile": "w6a8（6bit 主干 / dit=int8 激活）", "text_quant": "int4", "first_run": "0.3-0.5MP / 73 frames", "host_ram": "32GB+ 推荐"},
-    "12gb": {"budget": "8gb", "profile": "int8（显存告急再降 int4）", "text_quant": "int4", "first_run": "0.4-0.6MP / 73 frames", "host_ram": "32GB+"},
-    "16gb": {"budget": "12gb", "profile": "int8（混合主干，默认）", "text_quant": "int8", "first_run": "0.5-0.8MP / 73 frames", "host_ram": "32GB+"},
-    "24gb": {"budget": "16gb", "profile": "int8（混合主干，默认）", "text_quant": "int8", "first_run": "0.6-1.0MP / 73-124 frames", "host_ram": "32-64GB"},
-    "32gb+": {"budget": "auto", "profile": "int8（混合主干，默认）", "text_quant": "int8", "first_run": "0.8-1.3MP / 124 frames", "host_ram": "64GB+"}
+    "8gb": {
+      "budget": "6gb",
+      "profile": "w6a8（6bit 主干 / dit=int8 激活）",
+      "text_quant": "int4",
+      "first_run": "0.3-0.5MP / 73 frames",
+      "host_ram": "32GB+ 推荐"
+    },
+    "12gb": {
+      "budget": "8gb",
+      "profile": "int8（显存告急再降 int4）",
+      "text_quant": "int4",
+      "first_run": "0.4-0.6MP / 73 frames",
+      "host_ram": "32GB+"
+    },
+    "16gb": {
+      "budget": "16gb",
+      "profile": "int8（混合主干，默认；1.0MP/328 帧可单窗直跑）",
+      "text_quant": "int8",
+      "first_run": "1.0MP / 328 帧单窗（实测峰值 14.99GB）",
+      "host_ram": "32GB+"
+    },
+    "24gb": {
+      "budget": "16gb",
+      "profile": "int8（混合主干，默认）",
+      "text_quant": "int8",
+      "first_run": "0.6-1.0MP / 73-124 frames",
+      "host_ram": "32-64GB"
+    },
+    "32gb+": {
+      "budget": "auto",
+      "profile": "int8（混合主干，默认）",
+      "text_quant": "int8",
+      "first_run": "0.8-1.3MP / 124 frames",
+      "host_ram": "64GB+"
+    },
+    "_single_pass_note": "单窗实测（2026-12-09）：RTX 5080 16GB / 1.0MP / 736x1344 / 328 帧 / int8 混合主干，用 serve 参数 --window-frames 328 跑通，峰值占用 14.99GB，单段 13.38 秒视频 5 分 03 秒；窗口参数只认 serve 启动参数，写进 project.json 会被静默忽略"
   },
   "resolver": {
     "_note": "resolve-ref2va 的候选规则。priority 是显式排序，保证每次启动选择稳定，不依赖目录枚举顺序。",
     "command": "python tools/tela_env.py resolve-ref2va --json",
     "target": "Ref2VA 视频生成（含 I2V、--frames 1 静态图）",
-    "require": {"video": true},
+    "require": {
+      "video": true
+    },
     "require_audio_when": "模板 audio=generate 时必须 capabilities.audio=true",
     "priority": [
       "INT8",
@@ -200,7 +256,10 @@
   "profiles": {
     "nvfp4": {
       "label": "NVFP4 备选（Blackwell 专用：sm_120 / sm_121；默认不使用，需显式 --profile nvfp4）",
-      "requires_cc": [120, 121],
+      "requires_cc": [
+        120,
+        121
+      ],
       "quant": "dit=nvfp4a8,vae-video-dec=int8",
       "quant_note": "备选方案：dit=nvfp4 最快；dit=nvfp4a8 同一份权重、同显存，官方实测保真度更高。默认方案是 int8 混合主干（8GB 显存档 w6a8），本方案只在用户显式指定时使用",
       "lora_mode": "branch",
@@ -212,8 +271,15 @@
           "approx_gb": 12.83,
           "format": "NVFP4",
           "quant": "dit=nvfp4a8,vae-video-dec=int8",
-          "capabilities": {"image": true, "video": true, "audio": true},
-          "requires_cc": [120, 121],
+          "capabilities": {
+            "image": true,
+            "video": true,
+            "audio": true
+          },
+          "requires_cc": [
+            120,
+            121
+          ],
           "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图",
           "auto_select": false
         },
@@ -224,8 +290,15 @@
           "approx_gb": 12.83,
           "format": "NVFP4",
           "quant": "dit=nvfp4a8,vae-video-dec=int8",
-          "capabilities": {"image": false, "video": true, "audio": true},
-          "requires_cc": [120, 121],
+          "capabilities": {
+            "image": false,
+            "video": true,
+            "audio": true
+          },
+          "requires_cc": [
+            120,
+            121
+          ],
           "covers": "T2V、首尾帧、语音",
           "auto_select": false
         },
@@ -236,8 +309,15 @@
           "approx_gb": 12.84,
           "format": "NVFP4",
           "quant": "dit=nvfp4a8,vae-video-dec=int8",
-          "capabilities": {"image": true, "video": false, "audio": false},
-          "requires_cc": [120, 121],
+          "capabilities": {
+            "image": true,
+            "video": false,
+            "audio": false
+          },
+          "requires_cc": [
+            120,
+            121
+          ],
           "covers": "原生 16.82 MP 静态图",
           "auto_select": false
         }
@@ -257,7 +337,11 @@
           "approx_gb": 11.77,
           "format": "INT4",
           "quant": "dit=w4a8,vae-video-dec=int8",
-          "capabilities": {"image": true, "video": true, "audio": true},
+          "capabilities": {
+            "image": true,
+            "video": true,
+            "audio": true
+          },
           "requires_cc": null,
           "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图",
           "auto_select": true
@@ -269,7 +353,11 @@
           "approx_gb": 11.78,
           "format": "INT4",
           "quant": "dit=w4a8,vae-video-dec=int8",
-          "capabilities": {"image": false, "video": true, "audio": true},
+          "capabilities": {
+            "image": false,
+            "video": true,
+            "audio": true
+          },
           "requires_cc": null,
           "covers": "T2V、首尾帧、语音",
           "auto_select": true
@@ -281,7 +369,11 @@
           "approx_gb": 11.79,
           "format": "INT4",
           "quant": "dit=w4a8,vae-video-dec=int8",
-          "capabilities": {"image": true, "video": false, "audio": false},
+          "capabilities": {
+            "image": true,
+            "video": false,
+            "audio": false
+          },
           "requires_cc": null,
           "covers": "原生 16.82 MP 静态图",
           "auto_select": false
@@ -302,7 +394,11 @@
           "approx_gb": null,
           "format": "INT8",
           "quant": "dit=int8,vae-video-dec=int8",
-          "capabilities": {"image": true, "video": true, "audio": true},
+          "capabilities": {
+            "image": true,
+            "video": true,
+            "audio": true
+          },
           "requires_cc": null,
           "covers": "Ref2VA 多参考视频、I2V、FL2VA、--frames 1 静态图",
           "source": "local",
@@ -315,7 +411,11 @@
           "approx_gb": null,
           "format": "INT8",
           "quant": "dit=int8,vae-video-dec=int8",
-          "capabilities": {"image": true, "video": true, "audio": true},
+          "capabilities": {
+            "image": true,
+            "video": true,
+            "audio": true
+          },
           "requires_cc": null,
           "covers": "T2V、首尾帧、语音（与 Ref2VA 同主干）",
           "source": "local",
@@ -337,7 +437,11 @@
           "approx_gb": null,
           "format": "W6A8",
           "quant": "dit=int8,vae-video-dec=int8",
-          "capabilities": {"image": false, "video": true, "audio": true},
+          "capabilities": {
+            "image": false,
+            "video": true,
+            "audio": true
+          },
           "requires_cc": null,
           "covers": "Ref2VA 多参考视频、I2V、FL2VA",
           "source": "local",
@@ -351,7 +455,11 @@
           "approx_gb": null,
           "format": "W6A8",
           "quant": "dit=int8,vae-video-dec=int8",
-          "capabilities": {"image": false, "video": true, "audio": true},
+          "capabilities": {
+            "image": false,
+            "video": true,
+            "audio": true
+          },
           "requires_cc": null,
           "covers": "T2V、首尾帧、语音（与 Ref2VA 同主干）",
           "source": "local",
@@ -362,13 +470,27 @@
     }
   },
   "templates": {
-    "tela-video-ref2va.json": {"checkpoint": "ref2va", "loras": ["pika_ref2va"]},
-    "tela-video-fl2va.json": {"checkpoint": "fl2va", "loras": ["lightx2v_fl2va_8step"]},
-    "tela-image.json": {"checkpoint": "ref2va", "loras": ["pika_ref2va"]}
+    "tela-video-ref2va.json": {
+      "checkpoint": "ref2va",
+      "loras": [
+        "pika_ref2va"
+      ]
+    },
+    "tela-video-fl2va.json": {
+      "checkpoint": "fl2va",
+      "loras": [
+        "lightx2v_fl2va_8step"
+      ]
+    },
+    "tela-image.json": {
+      "checkpoint": "ref2va",
+      "loras": [
+        "pika_ref2va"
+      ]
+    }
   },
   "download": {
     "command": "huggingface-cli download <repo> <path_in_repo> --local-dir <dir>",
     "note": "官方命令。DiT 权重在仓库里的目录是 dit/，要放进模型目录的 diffusion_models/（官方做法是先下到临时目录再移动）；其余文件按 path_in_repo 的相对路径直接落到模型目录。网络不通时由 AI 按用户环境换镜像端点，下载前必须经用户确认。"
   }
 }
-

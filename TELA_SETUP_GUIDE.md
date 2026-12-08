@@ -39,11 +39,16 @@ Tela 的 DiT 主干有权重方案两种，**按显卡架构选**（官方）：
 |---|---|---|---|
 | 8 GB | `6gb` | W6A8 混合主干（`dit=int8` 激活） | 0.3–0.5MP / 73 帧 |
 | 12 GB | `8gb` | INT8 混合主干；告急降 INT4 | 0.4–0.6MP / 73 帧 |
-| 16 GB | `12gb` | INT8 混合主干（默认） | 0.5–0.8MP / 73 帧 |
+| 16 GB | `16gb` | INT8 混合主干（默认）；1.0MP / 328 帧可单窗直跑（实测峰值 14.99 GB） | 1.0MP / 328 帧 |
 | 24 GB | `16gb` | INT8 混合主干（默认） | 0.6–1.0MP / 73–124 帧 |
 | 32 GB+ | `auto` | INT8 混合主干（默认） | 0.8–1.3MP / 124 帧 |
 
 表中是起跑线：首段跑完看日志里的 peak VRAM 与是否自动开窗（auto-windowing），再决定加一档还是减一档。**低显存档不能靠“权重装得下”推断，必须靠预算 + streaming。**
+
+**单窗 vs 分窗（2026-12-09 实测，别再靠预算数字猜）**：RTX 5080 16 GB、INT8 混合主干、1.0MP / 736×1344 / 328 帧（13.38 秒段）——`--window-frames 328` 单窗直跑成功，峰值 14.99 GB，单段 5 分 03 秒；默认预算 `12gb` 时同一段被切成 6 窗（90 帧/窗，重叠 12 帧，`blend=pin`），耗时反而更长（6 分 08 秒），且每个窗口重读整段提示词，段内姿态会跳（见 `TROUBLESHOOTING.md` §32）。
+
+- 窗口参数**只认 `tela serve` 启动参数**：写进 `execution-policy.json` 的 `tela_serve_args`，例如 `"--window-frames 328 --window-rope global"`。写进 `project.json` / 段上会被 serve 静默忽略（Runner 的静态预检现在直接报错，不装成生效）。
+- `--window-frames 0` 是 **auto**，不是关闭；要单窗就给总帧数（≤15 秒段最多 328 帧）。
 
 文本编码器（Qwen3-VL）另外吃主机内存：官方说明 `text=int8` 约 36 GB、`text=int4` 约 14 GB 走 mmap。`tools/tela_env.py check` 会探测物理内存，**主机内存不足 48 GB 时一律把推荐降到 `text=int4`**，并在 `policy_hint` 与文本输出里写明理由；显存档位表本身不受影响。
 
