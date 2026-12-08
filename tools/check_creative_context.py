@@ -23,11 +23,12 @@ MIN_NOTE = 30
 
 
 def load_registry(root: Path) -> dict:
-    path = root / REGISTRY_REL
-    if not path.is_file():
-        raise SystemExit(f"缺 {REGISTRY_REL}：路线单位表不在，无法判定必备项")
     import json as _json
-    return _json.loads(path.read_text(encoding="utf-8"))["routes"]
+    candidates = [Path(__file__).resolve().parent.parent / REGISTRY_REL, root / REGISTRY_REL]
+    for path in candidates:
+        if path.is_file():
+            return _json.loads(path.read_text(encoding="utf-8"))["routes"]
+    raise SystemExit(f"缺 {REGISTRY_REL}：路线单位表不在，无法判定必备项")
 
 
 def sha256(path: Path) -> str:
