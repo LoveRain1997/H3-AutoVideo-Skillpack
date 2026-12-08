@@ -1,0 +1,29 @@
+{
+  "schema_version": "capability-registry/v1",
+  "capabilities": [
+    {
+      "capability_id": "video.h3.ref2va",
+      "provider": "tela",
+      "model_id": null,
+      "version": null,
+      "input_types": ["text", "image", "audio"],
+      "reference_support": ["picture", "audio", "subject"],
+      "limits": {
+        "max_duration_seconds": null,
+        "max_references": null,
+        "max_resolution": null
+      },
+      "workflow": {
+        "path": null,
+        "sha256": null
+      },
+      "verified_at": null,
+      "evidence": [],
+      "known_limits": [
+        "尚未完成真实端到端生成验证；没有真实视频与运行记录前不得升级为 verified",
+        "verified 只证明本条记录声明的能力范围（provider + h3_mode），不代表任意运镜、多人交互或手部动作已验证"
+      ],
+      "status": "unverified"
+    }
+  ]
+}
