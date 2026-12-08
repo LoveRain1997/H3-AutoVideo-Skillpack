@@ -41,7 +41,23 @@ class E2EFlow(unittest.TestCase):
             self.assertTrue(segs)
             self.assertTrue(all(s["seconds"] <= 15.05 for s in segs),
                             [s["seconds"] for s in segs])
-            self.assertIn(plan["method"], ("scene-detect", "fixed-cap(无场景点，降级硬切)"))
+            self.assertIn(plan["method"], ("N-to-N-unified", "scene-detect",
+                                           "fixed-cap(无场景点，降级硬切)"))
+            self.assertEqual(plan["source_count"], 2, "N-to-N 必须覆盖 2 个源视频")
+            # N 份反推报告全部在案，且统一迁移方案晚于全部反推
+            reverse = list((mt_roots[0] / "reverse-engineering").glob("source*.json"))
+            self.assertEqual(len(reverse), 2)
+            joint = json.loads((mt_roots[0] / "master" / "motion-sequence.json")
+                               .read_text(encoding="utf-8"))
+            self.assertEqual(joint["source_count"], 2)
+            self.assertEqual(len(joint["reverse_reports"]), 2)
+            self.assertTrue(all(json.loads(p.read_text(encoding="utf-8"))["observed"]
+                                for p in reverse))
+            # 复述确认门：QA fixture 已签收后才允许存在迁移提示词
+            confirm = json.loads((mt_roots[0] / "task" / "confirmation_record.json")
+                                 .read_text(encoding="utf-8"))
+            self.assertTrue(confirm["confirmed"])
+            self.assertEqual(confirm["signed_by"], "qa-fixture")
             # 逐段提示词与批量迁移映射
             cfg = json.loads((mt_roots[0] / "task" / "build-config.json")
                              .read_text(encoding="utf-8"))

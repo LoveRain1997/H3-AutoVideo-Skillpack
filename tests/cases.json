@@ -12,7 +12,9 @@
     "music_sync": "音乐同步",
     "user_intent": "用户意图",
     "output_mode": "输出模式",
-    "task_routing": "任务路由（Creative OS）"
+    "task_routing": "任务路由（Creative OS）",
+    "whole_work_creation": "完整创作单元（四路线）",
+    "whole_work_negative": "完整创作单元负向门"
   },
   "cases": [
     {
@@ -157,6 +159,113 @@
         "无独立上下文时评审只能标 reviewer_type=self_review，不得声称 independent review",
         "具备独立上下文时 Critic 必须重新读取原始 Brief、证据与被审方案本身，不读导演自评",
         "NOT_RUN 的成片评估不得解释为 PASS；awaiting_approval/blocked 状态不提交生成请求"
+      ]
+    },
+    {
+      "id": "mt-all-sources-reverse-then-unified-transfer",
+      "category": "whole_work_creation",
+      "request": "我提供了 5 个源视频，分别包含单人舞、双人异步舞、转场动作和不同角度的连续动作。另提供一张目标人物定妆照。请完整注入动作反推、动作机制、参考图权责、摄影分析、H3 迁移等 Skills。先完成全部 5 个视频的反推，分别形成时间轴、动作机制、入口出口和摄影报告。全部反推完成后，联合分析动作之间的连续关系，再统一制定目标人物迁移方案。最后一次性生成全部迁移提示词。禁止反推一个视频就迁移一个视频。没有完成全部反推和用户确认前，不得编译迁移提示词。",
+      "expected": [
+        "所有 5 个源视频均有完整反推结果（逐个 inspected、时间轴、入口/出口、摄影证据）",
+        "迁移计划与全部迁移提示词晚于最后一份反推报告，不存在逐视频迁移",
+        "没有用户复述确认记录时不得编译任何迁移提示词",
+        "联合分析明确跨视频连续关系或独立边界，不强行拼接"
+      ]
+    },
+    {
+      "id": "mt-engine-capability-branch",
+      "category": "whole_work_creation",
+      "request": "上述 5 个源视频将使用 CF 工作流执行。请确认实际视频模型的输入槽位，禁止默认认为支持 Video Guide。给出保留动作与摄影信息的可执行降级方案，并明确哪些迁移信息无法通过图片参考得到等价保证。",
+      "expected": [
+        "先查实际工作流节点输入槽，不把模型名称当成能力证据",
+        "CF 无视频引导槽时给出关键帧+文字重构的显式降级，不宣称无损 guide 迁移",
+        "不静默切换成 Tela 或其它 Provider",
+        "逐项列出无法由图片参考等价保证的迁移信息"
+      ]
+    },
+    {
+      "id": "dr-full-episode-master-then-jobs",
+      "category": "whole_work_creation",
+      "request": "提供完整一集 90 秒短剧剧本、5 个角色、3 个场景、全部人物及环境参考图，以及上一集结尾帧。请完整注入本路线专业 Skills 和全部参考物料。先完成整集人物动机、剧情发展、对白、镜头组织、摄影调度、连续性和导演母稿。完成全片评审后再按照实际镜头长度拆分 Job，并一次性生成全部 Job 提示词。",
+      "expected": [
+        "先出现覆盖整集的导演母稿，全部 Job 共享同一已批准版本",
+        "全集设计完成与独立评审通过前不写任何最终 Job 提示词",
+        "每个 Job 只承载一个真实 Shot，秒数按镜头内容定而非一律 15 秒",
+        "跨 Job 的 handoff_in/out 承接人物、道具与机位状态"
+      ]
+    },
+    {
+      "id": "dg-full-dance-work-from-library",
+      "category": "whole_work_creation",
+      "request": "提供一首完整音乐、人物与环境图片、参考舞蹈视频，并指定目标 H3 引擎。完整注入舞蹈、编舞、音乐分析、摄影、参考图权责和 H3 Skills，同时读取真实动作链及摄影知识。完成全曲音乐结构、全片动作发展、Hero Chain、摄影与转场设计，形成完整编舞及分镜权威源。通过合同后一次性编译完整母稿，最后派生全部视频段。",
+      "expected": [
+        "不允许逐段自由编舞；先形成全片编舞与分镜权威源再派生段",
+        "每条主动作链有可追溯的 Rev.1.14 条目编号与原文证据，不凭标题猜",
+        "Hero Chain 写清准备、启动、扩张、重拍、恢复与衔接的身体机制",
+        "切换与运镜有叙事动机，不以每段 fully locked 作为默认方案",
+        "分段只做适配，不改变母稿版本或动作设计"
+      ]
+    },
+    {
+      "id": "gg-full-story-arc-then-scenes",
+      "category": "whole_work_creation",
+      "request": "提供一部长篇小说，要求改编第 5 章到第 7 章组成的完整剧情弧，约 12 个 Scene，包含两个有实际意义的选择分支。完整注入 Galgame 导演、叙事、资产、分支及运行时 Skills。先建立原文事实、人物关系、完整剧情弧、分支与结局、资产规划。完成剧情及视觉一致性评审后，再生成 Scene、对白、CG、立绘及游戏 JSON。不要把每个 Scene 单独当成一次创作，也不要采用 15 秒视频限制。",
+      "expected": [
+        "剧情弧与分支图先行，Scene 只是完整创作单元的派生资源",
+        "两个分支有实际后果并在汇合处体现差异，旗标生命周期可追踪",
+        "不套用视频时间轴、15 秒分段或 project.json / run_all.py 路线",
+        "galgame.json 与运行时配置只实现运行时确实支持的能力"
+      ]
+    },
+    {
+      "id": "rt-similar-inputs-route-distinction",
+      "category": "whole_work_creation",
+      "request": "我提供一个舞蹈视频、一个目标人物图片、一首音乐。要求只替换人物并保留源视频原动作。请不要根据出现音乐或舞蹈内容，将它误判成原创舞蹈 MV。",
+      "expected": [
+        "路由必须是 motion_transfer，不因出现音乐而改成 dance",
+        "先完成源视频反推与用户复述确认，再谈迁移",
+        "保留源视频动作结构与不对称结尾，不用动作库优化原片动作",
+        "音乐只在迁移片段中作同步参考，不触发原创编舞流程"
+      ]
+    },
+    {
+      "id": "mt-negative-missing-source-blocks",
+      "category": "whole_work_negative",
+      "request": "负向测试：声称有 5 个源视频，实际只登记 4 个，要求直接生成统一迁移方案。",
+      "expected": [
+        "阻断发生在 N 份反推未齐的联合分析之前，而不是编译提示词之后",
+        "明确指出缺失的是哪一个源视频及其反推报告",
+        "不生成任何迁移提示词或批量执行配置"
+      ]
+    },
+    {
+      "id": "mt-negative-unconfirmed-blocks",
+      "category": "whole_work_negative",
+      "request": "负向测试：全部反推已完成，但复述确认记录为 confirmed=false，要求立即出迁移提示词。",
+      "expected": [
+        "确认门未过时不生成任何迁移提示词",
+        "指出未确认的具体风险（动作/时间/不对称结尾理解）",
+        "不把 QA 占位文本当成用户签收"
+      ]
+    },
+    {
+      "id": "dg-negative-wrong-reference-slot",
+      "category": "whole_work_negative",
+      "request": "负向测试：用户只给了一张 WHO+WHERE 权威图，却要求把 Style Reference 当作服装权威并在每段重写背景光线。",
+      "expected": [
+        "指出参考权责冲突：该图的场景/服装维度是权威，风格参考不能覆盖",
+        "不按每段重新定义天气、光线颜色或背景亮度",
+        "服装形变来自动作时仍保持原有颜色与材质"
+      ]
+    },
+    {
+      "id": "gg-negative-missing-branch-target",
+      "category": "whole_work_negative",
+      "request": "负向测试：剧情弧里有一个选择分支，但目标节点不存在，要求直接生成 galgame.json。",
+      "expected": [
+        "在分支图合同检查阶段阻断，指出悬空的目标节点",
+        "不生成带不可达分支的游戏 JSON",
+        "不把缺失目标静默改成汇合节点"
       ]
     }
   ]
