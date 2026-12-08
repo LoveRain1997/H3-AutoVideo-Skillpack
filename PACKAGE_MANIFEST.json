@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 68331,
-      "sha256": "c358f867a8a11eb56bf81a3779b84855610a493163b2a1ecaaf307b295bacf34"
+      "bytes": 67982,
+      "sha256": "819e076a407660a561bf70c3f17d95272f47124bc0c476d6690bbbdc5d947039"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -77,13 +77,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 32820,
-      "sha256": "1f65fa551a022ca8afac1d767599c26aab102c033f62ec2a2aa73ca2db215e28"
+      "bytes": 32852,
+      "sha256": "13a00749a769e3f1d847cec719f0b4710601330fa70d124a2b82d8e29fb8cba8"
     },
     {
       "path": "REVIEW_POLICY.md",
-      "bytes": 3943,
-      "sha256": "b7f166151ab447083e9ece4f34f26b7a9fde30df5cf7c75e5fb914acb21e1776"
+      "bytes": 4073,
+      "sha256": "a48fbf571401b2ab042639ccde1f1de78c1ddb66e65a1feaab2f02b9cd0aa307"
     },
     {
       "path": "SKILL.md",
@@ -787,8 +787,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 31525,
-      "sha256": "6890586edd015a2fefad0ea79d9972d47825a5b737715e25c3f6f66d07fc2fec"
+      "bytes": 31522,
+      "sha256": "11a33684515cd4a7dad0f4a01ff8ae9672218d9f62b9efed2f456ba84b18323a"
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -1387,8 +1387,8 @@
     },
     {
       "path": "tools/final_format.py",
-      "bytes": 12667,
-      "sha256": "cdad911507575d6c8f2c9c642b8fafb1779b4ff881992c892624a3263915bd62"
+      "bytes": 11821,
+      "sha256": "bd8ba3cad9f9d9062f41e307e5cf763ab8842e8eb073e89455cc7fdee69766b1"
     },
     {
       "path": "tools/gate.py",
