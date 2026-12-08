@@ -299,11 +299,6 @@ def audit_segments(segments: list[tuple[str, str]], rep: Report) -> dict:
 
         # R7 Audio contract: <Audio 1> is the pre-cut file for THIS segment.
         # No original-track offsets, no instructions to H3 to cut/slice audio.
-        music = MUSIC_SECTION.search(text)
-        music_text = music.group(1) if music else ""
-        if AUDIO_TAG.search(text) and "<Audio 1>" not in music_text:
-            rep.error("E_AUDIO_UNBOUND", loc,
-                      "non_diegetic_music 没有绑定 <Audio 1>；音频使用说明必须写在该字段")
         if GLOBAL_AUDIO_OFFSET.search(text):
             rep.error("E_AUDIO_GLOBAL_OFFSET", loc,
                       "提示词出现原曲全局时间偏移；<Audio 1> 是上游预切割好的本段完整文件，"

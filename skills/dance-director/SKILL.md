@@ -51,9 +51,14 @@ description: Direct the overall dance video production — pick the creative rou
        ↓
 听歌、取拍点           music-analysis（有音频才做；没音频写 unavailable，不编 BPM）
        ↓
-查动作、记来源         读动作库原文 → 至少两个真实候选比较 → knowledge_trace
+全片艺术构思（先于检索） 写 task/art-direction.json：核心情绪、观众要记住的视觉形象、
+                        克制→释放的发展、高潮与留白的位置、镜头语言的统一特征与变化点、
+                        段间哪些该接该断（观众看到什么）。此时不查动作库、不查镜头库。
        ↓
-编舞                   dance-choreography → dance-composition.json（身体、入态出态、去重、能量线）
+查动作、记来源         带着构思去读动作库原文 → 至少两个真实候选比较 → knowledge_trace
+                        库提供身体机制知识，不替导演决定作品形态；找不到的动作用原创衔接
+       ↓
+编舞                   dance-choreography → dance-composition.json（身体、入态出态、能量线）
        ↓
 写分镜                 camera 设计 → storyboard.json（动作与机位同一条段内时间轴）
        ↓
@@ -65,10 +70,9 @@ description: Direct the overall dance video production — pick the creative rou
        ↓
 写提示词               按艺术要求把全片提示词写完（段数由作品定，不由流程定）；编号不进正文
        ↓
-艺术审核（硬门）       全片提示词当一份读，一次会话、一份报告：动作成不成立、与音乐同不同拍、
-                        镜头服不服务动作、画面分不分层、有没有记忆点
-                        不成立就改提示词；提示词改不动，回"写分镜"改机位、回"编舞"改动作
-                        成立才继续
+艺术审核（两阶段）     ① 整体艺术审核：给足构思/分析/素材/编舞/分镜/提示词，判整支作品是否成立
+                        ② 提示词执行审核：能执行吗、镜头清楚吗、参考接对了吗、状态连续吗
+                        两阶段分开出报告，不混成一张清单
        ↓
 格式审计               结构十项全过，才写出片清单
        ↓

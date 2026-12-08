@@ -186,7 +186,8 @@ class CreativeDecisionCheck(unittest.TestCase):
              "decision": "use", "reason": "引导帧"} for n in range(2, 6)
         ]
         doc["summary"] = {"use": 9, "not_use": 6, "unsupported": 0, "needs_user_confirmation": 0}
-        self.assert_error(doc, "ADDGUIDE-BUDGET", {"scenes": scenes})
+        errs = ccd.check(doc, {"scenes": scenes})
+        self.assertFalse([e for e in errs if "ADDGUIDE-BUDGET" in e], errs)
 
     def test_addguide_budget_counts_a_consecutive_run_not_a_total(self):
         doc = base_doc()

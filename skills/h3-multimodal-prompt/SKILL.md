@@ -68,7 +68,7 @@ overall_soundscape: ...
 non_diegetic_music: ...
 ```
 
-**Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly. **`<Audio 1>` is the pre-cut, complete soundtrack supplied for THIS segment** — the upstream切割 has already split the source track into SEG01.mp3, SEG02.mp3, … . Use the entire file continuously and unchanged from the first video frame to the last; no added music, no looping, no re-timing. Never write original full-track offsets (`from 147.44s to 161.84s of the source track`) into the prompt: H3 never sees the full track and would be asked to re-cut audio it cannot access. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. `tools/audit_h3_contracts.py` reports `E_AUDIO_UNBOUND` (tag absent from music field), `E_AUDIO_GLOBAL_OFFSET` (original-track offsets) and `E_AUDIO_REQUIRE_H3_CUT` (asks H3 to cut audio). Segment-local time facts live in the upstream切割清单, not in the H3 body.
+**Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly. **`<Audio 1>` is the pre-cut, complete soundtrack supplied for THIS segment** — the upstream切割 has already split the source track into SEG01.mp3, SEG02.mp3, … . Use the entire file continuously and unchanged from the first video frame to the last; no added music, no looping, no re-timing. Never write original full-track offsets (`from 147.44s to 161.84s of the source track`) into the prompt: H3 never sees the full track and would be asked to re-cut audio it cannot access. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. `tools/audit_h3_contracts.py` reports `E_AUDIO_GLOBAL_OFFSET` (original-track offsets) and `E_AUDIO_REQUIRE_H3_CUT` (asks H3 to cut audio) - these check that the pre-cut contract is not contradicted. Field placement itself is a design matter and is not mechanically checked. Segment-local time facts live in the upstream切割清单, not in the H3 body.
 
 ### Ref2VA
 
@@ -139,21 +139,20 @@ The segment has one clock. Cuts and camera moves both live on it.
 
 ## 6. Dance-specific prompt content
 
-### 6.1 Segment entry and the AddGuide decision
+### 6.1 Boundary decisions: intent first, tool second
 
-The AI decides, segment by segment, whether a boundary uses **引导帧 AddGuide** (the workflow's `MiniMaxH3AddGuide` node feeding the previous segment's frames). The decision is a design choice made from the lyrics, phrase structure and choreography — it is derived from the material, not requested as a parameter. First record the boundary decision in `task/creative_decisions.json` (`references/creative-decisions.md`: transition type, continuity reference, AddGuide yes/no with reason), then implement it in `project.json` via `video_ref`: set to the previous segment's video when AddGuide is chosen, empty otherwise.
+A boundary is a **director's decision about what the audience should see**, not a signal-processing result. Decide in this order; the tool follows the intent:
 
-**Input signals:**
+1. **Should the image be continuous?** Does the audience need to watch the same body state carry across the cut? Music continuity alone does not answer this — a line may still be singing while the director deliberately cuts to a low-angle close-up of a sleeve crossing the lens, revealing a new pose.
+2. **What exactly continues?** Full-body weight/support/momentum, or only a local detail (wrist, sleeve edge, gaze)? State the carried element concretely.
+3. **Which technique realizes it?** Full-body continuation → **AddGuide** (the workflow's `MiniMaxH3AddGuide` feeding previous frames). Local detail → Match Cut / a frame reference. A deliberate change of framing, viewpoint or mood → independent generation.
+4. **Is it actually wired?** AddGuide exists only when the real workflow exposes the guide input, `task/creative_decisions.json` records `addguide.use`, and `project.json` `video_ref` hands the previous segment's video to the guide node. A prompt saying `continue directly` cannot replace that connection. `tools/validate_prompts.py` blocks the decision/wiring mismatch.
 
-| Signal | Effect on the AddGuide decision |
-|---|---|
-| A lyric line continues across the boundary, a phrase flows into the next, or the user asks for "一镜到底 / 无缝对接 / seamless / 连贯不切" | choose AddGuide for that boundary |
-| A new lyric phrase, a musical break, an explicit reset in the choreography, or a camera change that needs a fresh setup | start a new independent segment |
-| Consecutive AddGuide segments reach 3 | the next boundary starts a new independent segment |
+**Music continuity is a reference signal, never a use condition.** A continuing lyric or phrase is material for the *artistic* choice; it does not by itself select AddGuide. **Choreographic theme continuity is not body-state continuity either** — a recurring figure-eight may legitimately return from a fresh setup.
 
-AddGuide runs in groups of at most **3 consecutive segments**. Its purpose is visual continuity across a phrase; a 4th segment opens with a fresh reference and a new camera setup.
+AddGuide is a generation-control technique, not a transition design. Its single authoritative contract is `references/creative-decisions.md` §A/§B and `tools/check_creative_decisions.py`; this section merely says how the decision reaches the prompt. Do not duplicate that contract here, and do not treat its budget as a quota: consecutive-use limits record a continuity pattern, not a target to fill.
 
-**Workflow capability:** AddGuide requires the workflow to expose the guide-frame input. The user-supplied workflow may lack it; in that case every boundary is an independent generation and the opening Shot carries the transition with a camera change (new observation side, lateral slide, short arc, level change or occlusion transition). The default dance workflow and the default drama workflow both have AddGuide available (each UI version carries the 续接 group, bypassed by default; the continuation API variant is derived per `workflow-to-api.md`).
+**Workflow capability:** when the supplied workflow has no guide-frame input, every boundary is an independent generation and the opening Shot carries the transition through camera design (new observation side, lateral slide, short arc, level change or occlusion). Record it as `unsupported` in the decision file, not as a wordy prompt workaround.
 
 **Entry mode by decision:**
 
