@@ -41,6 +41,20 @@ def director_stand_block(route: str) -> str:
     return body[opened:closed].strip("\r\n")
 
 
+TEXT_SUFFIXES = {".md", ".json", ".jsonl", ".txt", ".csv", ".log"}
+
+
+def _expand(path: Path) -> list[Path]:
+    """目录型输入展开成可内嵌的文本文件。
+
+    motion_transfer 的取证目录是 reverse-engineering/ 整个目录；不展开就会把目录当文件读，
+    投喂包直接崩。只收文本类文件：证据帧（png/jpg）留在目录里，由 .md 里引用。
+    """
+    if path.is_dir():
+        return [p for p in sorted(path.rglob("*")) if p.is_file() and p.suffix.lower() in TEXT_SUFFIXES]
+    return [path]
+
+
 def attachments(project: Path, route: str) -> tuple[list[tuple[str, Path, bool, str]], list[str]]:
     """按业务的输入表逐项定位；返回 ([(标签, 路径, 是否存在, 缺因)], [定位失败原因])。
 
@@ -58,10 +72,12 @@ def attachments(project: Path, route: str) -> tuple[list[tuple[str, Path, bool, 
                 rows.append((label, project / contract.STORY_MASTER, False, str(exc)))
             continue
         found = sorted(project.glob(pattern.replace("{index:02d}", "*")))
-        if found:
-            rows.extend((label, path, path.exists(), "") for path in found)
-        else:
+        if not found:
             rows.append((label, project / pattern, False, ""))
+            continue
+        for path in found:
+            for item in _expand(path):
+                rows.append((label, item, True, ""))
     return rows, problems
 
 

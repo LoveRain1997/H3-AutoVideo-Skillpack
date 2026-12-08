@@ -38,18 +38,9 @@
 
 ## 审核产物
 
-`task/prompt_audit.json`，只记合同五项，不记评审结论：
+合同五项由测试脚本一次跑完，结论只落在 `task/gate-report.md`（`python tools/gate.py <项目根> --report task/gate-report.md`），不另写 `prompt_audit.json`：一份合同结论只许有一个家，两份必然分叉。
 
-```json
-{
-  "segment": "SEG01",
-  "contract": {"state": "PASS", "checks": {"storyboard_link": true, "camera_match": true, "reference_slots": true, "time_honesty": true, "ids_clean": true}, "errors": []},
-  "chains_used": ["C10"],
-  "audited_at": "..."
-}
-```
-
-合同任一项 false → `state=BLOCKED`，该提示词不得标为最终版；合同 PASS 只是“结构没错”，作品是否成立看 `task/art-review.md` 的结论。
+合同任一项不过 → 该提示词不得标为最终版；合同 PASS 只是“结构没错”，作品是否成立看 `task/art-review.md` 的结论。
 
 ## 与 Skill 创作链的接入点
 
@@ -59,4 +50,4 @@
 
 ## 降级诚实规则
 
-环境缺动作库/摄影机库/成品范例时，不得假装审核通过：在 `task/prompt_audit.json` 写 `downgrade: "action_library_unavailable"`，提示词只写通用但结构完整的舞句（身体机制仍须写清），同时告知用户「未做动作库级编舞」。这比假称“从 Rev.1.14 挑选”诚实。
+环境缺动作库/摄影机库/成品范例时，不得假装审核通过：向用户如实说明「未做动作库级编舞」并写明降级原因（`action_library_unavailable`），提示词只写通用但结构完整的舞句（身体机制仍须写清）。这比假称“从 Rev.1.14 挑选”诚实。
