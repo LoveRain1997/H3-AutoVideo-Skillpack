@@ -13,7 +13,7 @@ description: Direct the overall dance video production — pick the creative rou
 ## 1. 任务路由（先分类再动手）
 
 1. **正向舞蹈创作**：图（1+）+ 可选音乐 → 编舞+镜头+H3 分段提示词。
-2. **歌曲→分段舞蹈成片**：整首歌 → 歌词对齐+节奏分析+合法切片+manifest+分段计划。
+2. **歌曲→分段舞蹈成片**：整首歌 → 歌词对齐+节奏分析+合法切片+`cuts_manifest.json`（切段与节拍的唯一依据）+分段计划 → 逐段提示词。
 3. **视频→H3 逆向重建**：源视频+可选素材 → 证据化重建（默认不切源视频）。
 4. **无音乐**：纯文本节奏设计；不编造 BPM/歌词/`<Audio N>`。
 5. **仅图片学习**：图只作视觉证据，不虚构未见运动为事实。
@@ -98,6 +98,8 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 没有这份记录，合同检查视为未过——不是因为必须用某个能力，而是因为导演没有留下「想过」的证据。
 其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。
 下游 `segment-plan.json` 必须由 `dance-composition.json` 适配生成，不得让 AI 手工维护第二套编舞真相；`choreography.json` 已退役，不得再写、不得再读——只允许它不存在。
+
+**切段与节拍的唯一依据是 `task/cuts_manifest.json`（audio-lyric-splitter 的产物），舞蹈提示词逐段从它生成。** 格式与真实样例一致：`meta` 写 `bpm / beat_sec / bar_sec / phrase_sec / first_downbeat_sec / min_sec / max_sec / target_sec / total_duration / segment_count / accent_legend`，`segments[]` 每段带 `id / seg / start / end / length / file / lyrics / lyric_events / beats[]`（`beats[].local` 是段内相对秒，`global` 是原曲秒，`k` 是拍序号，`accent` 取 `phrase / downbeat / onbeat / offbeat`）。写 `prompts/segNN.md` 时只从这份文件取事实：段时长取 `length`、拍点取 `beats[].local`、唱句与字位取 `lyric_events`；`segment-plan.json` 是它的下游适配（补 handoff、机位摘要、prompt_file），不得另造时间轴；`time_contract.json` 的 `total_duration` 与 `sum(length)` 必须相等，任一方改了切段就一起重生成。
 动作链的合同是「身体机制写清楚」，以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一权威；十要素是思考清单，不是必填十栏，合同不查配额；
 `Dxxx-Ayy` / Hero / Camera / Shot / Transition 编号一律不得混入 `motion.chain`。
 
@@ -120,7 +122,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 ## 4. 交付清单
 
-`reference-map.json` + `music-analysis.json`（可选）+ `dance-composition.json` + `storyboard.json` +
+`reference-map.json` + `music-analysis.json`（可选）+ `cuts_manifest.json`（切段/节拍/字位唯一依据）+ `dance-composition.json` + `storyboard.json` +
 `segment-plan.json` + `h3-segments.json` + `workflow-analysis.json` + `creative_decisions.json` + `project.json`（build.py 产物）→ `runner/run_all.py`
 （schema 见 schemas/）。单项不过合同门禁（`dance-quality-system/evaluation/compliance-gates.md`）不进下一环。
 
