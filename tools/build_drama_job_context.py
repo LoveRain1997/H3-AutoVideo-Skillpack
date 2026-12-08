@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Compile the minimal sufficient generation context for one drama Job.
+"""Compile the minimal sufficient generation context for drama Jobs.
 
   python tools/build_drama_job_context.py <drama-plan.json> --job S01 \
-      [--project <creative_project.json>] [--out <path>] [--no-capability-gate] [--json]
+      [--project <creative_project.json>] [--out <path>] [--no-capability-gate]
+  python tools/build_drama_job_context.py <drama-plan.json> --all-jobs
+      # every Job in one call -> task/generation/contexts/<JOB>.json
 
 The context carries ONLY what the current shot needs plus the cross-shot
 continuity state - never the whole project's characters or research material:
@@ -66,9 +68,13 @@ def _load_gate():
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("plan", help="path to drama-plan.json")
-    parser.add_argument("--job", required=True, help="job_id to compile, e.g. S01")
+    parser.add_argument("--job", default=None, help="job_id to compile, e.g. S01")
+    parser.add_argument("--all-jobs", action="store_true",
+                        help="compile every Job in one call into task/generation/contexts/<JOB>.json "
+                             "(default output path per job; exit 3 if any job fails the capability gate)")
     parser.add_argument("--project", default=None, help="creative_project.json for extra registration")
-    parser.add_argument("--out", default=None, help="output path (default: stdout)")
+    parser.add_argument("--out", default=None, help="output path (default: stdout; with --all-jobs: "
+                                                    "task/generation/contexts/<JOB>.json)")
     parser.add_argument("--capability-gate", dest="capability_gate", action="store_true", default=True,
                         help="(default) fail (exit 3) unless the plan is approved and the job's "
                              "video.h3.<mode> capability is an evidence-backed verified registry "
@@ -77,6 +83,31 @@ def main(argv: list[str] | None = None) -> int:
                         help="explicit bypass for migration/debug only; the context is not "
                              "prompt-compile eligible and must not be used for H3 prompts")
     args = parser.parse_args(argv)
+    if not args.job and not args.all_jobs:
+        parser.error("pass --job <JOB> or --all-jobs")
+    if args.all_jobs and args.out:
+        parser.error("--all-jobs writes one file per Job; do not pass --out")
+
+    if args.all_jobs:
+        plan_path = Path(args.plan).resolve()
+        try:
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: cannot read plan: {exc}", file=sys.stderr)
+            return 1
+        job_ids = [j.get("job_id") for sc in plan.get("scenes", []) for j in sc.get("jobs", [])]
+        if not job_ids:
+            print("ERROR: plan has no jobs", file=sys.stderr)
+            return 1
+        ctx_dir = plan_path.parent.parent.parent / "task/generation/contexts"
+        gate_flag = [] if args.capability_gate else ["--no-capability-gate"]
+        extra = ["--project", args.project] if args.project else []
+        results = {jid: main([str(plan_path), "--job", jid, "--out", str(ctx_dir / f"{jid}.json"),
+                              *gate_flag, *extra]) for jid in job_ids}
+        failed = {j: rc for j, rc in results.items() if rc != 0}
+        print(f"COMPILE-JOBS {'FAIL' if failed else 'OK'}: {len(results) - len(failed)}/{len(results)} "
+              f"contexts -> {ctx_dir}" + (f"; failed: {failed}" if failed else ""))
+        return 3 if any(rc == 3 for rc in failed.values()) else (1 if failed else 0)
 
     plan_path = Path(args.plan).resolve()
     root = plan_path.parent.parent.parent  # <root>/task/drama/plan.json -> <root>

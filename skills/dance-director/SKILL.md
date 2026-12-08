@@ -12,11 +12,7 @@ description: Direct the overall dance video production — pick the creative rou
 
 ## 0. 全片先行（Whole-Work-First，最高优先级，先于任何分段动作）
 
-规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。三道硬门按顺序卡：
-
-1. `tools\check_creative_context.py` —— 六个 Skill 全文、动作库 A/B/C/D、E/I 章、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力，全部有证据；不过不出编舞。
-2. `check_composition.py contract` —— 编舞与分镜合同；非 `CONTRACT_PASS` 不出母稿、不出分段。
-3. `tools\check_prompt_batch.py` —— 段数/段号/时长/版本与母稿一致；混版或漏写即整批 `INCOMPLETE`。
+规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。三道硬门——输入完整性（六个 Skill 全文、动作库 A/B/C/D、E/I 章、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力全部有证据）、编舞与分镜合同（非 `CONTRACT_PASS` 不出母稿、不出分段）、段批一致性（段数/段号/时长/版本与母稿一致，混版或漏写即整批 `INCOMPLETE`）——**不逐个调用脚本**：你把编舞、分镜、母稿、分段提示词写完后，只运行一次 `python tools/gate.py .`，它按顺序跑完全部校验并一次报全问题（含知识溯源与 H3 审计）；`task/creative_context.json` 里的设计文件哈希与合同状态由它回写，不要手算、不要手抄门状态。报告里的问题按错误码修对应文件，再跑一次。
 
 来源只用来防"冒充"：文件名、README 标题、上一轮摘要不算图片事实；但**用户明确要求优先**，说要放开创作（换景、加道具、加天体、改光、加特效）就按用户意图执行，不许拿参考图卡创作，也不把 `no <某物>` 这类否定清单写进提示词。详见 `core/quality/reference-authority.md`。
 
@@ -76,13 +72,14 @@ description: Direct the overall dance video production — pick the creative rou
        ↓
 格式审计               结构十项全过，才写出片清单
        ↓
+产物校验（一次）       全部写完后只运行一次：python tools/gate.py . （上面三道硬门 + 知识溯源 + H3 审计，一次报全）
+       ↓
 排段计划 → 工作流 → 生成脚本
        ↓
-环境自检（硬门）       脚本生成之后、提交之前，离线跑一遍，不连服务、不发请求：
+环境自检（执行流程）   脚本生成之后、提交之前，离线跑一遍，不连服务、不发请求：
                         python runner/run_all.py --check --config project.json
-                        python tools/verify_workflow_inputs.py …（结构/孤儿/悬空/映射/节点与模型在场）
-                        python tools/validate_extra_model_paths.py …（extra_model_paths 未验过就会带空模型启动）
-                        权重在场与 checkpoint/quant 配对在这一步核对，缺什么列什么，不静默换模型
+                        （工作流结构/孤儿/悬空/映射/模型在场、extra_model_paths、权重与 checkpoint/quant 配对都在其中核对；
+                         缺什么列什么，不静默换模型）
        ↓
 出片                   环境自检不过不许提交任务，也不许拿“先跑跑看”当验证
 ```
