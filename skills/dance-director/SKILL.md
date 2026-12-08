@@ -97,7 +97,7 @@ description: Direct the overall dance video production — pick the creative rou
 | 知识缺口 | 补 catalog / reference / 反例 | `catalogs/` + `references/` |
 | 一次性艺术选择 | 只写项目 decision，不进 skill | 项目 `task/` |
 
-产物写 `task/art-review-upgrade.json`（模板见 `dance-quality-system/templates/art-review-upgrade.template.json`）：一张改动建议清单，一条写三样——发现的问题、动哪个文件、怎么改；至少有一条真的能改 skill，确实没有就写一句“这轮没有可上收的经验”。**评审负责发现“这一版哪里不对”，经验升级负责让同类错误下一次被机器先拦住。**
+经验上收写在 `art-review.md` 末节「经验上收」：一条写三样——发现的问题、动哪个文件、怎么改；至少有一条真的能改 skill，确实没有就写一句「本轮没有可上收的经验」。**评审负责发现“这一版哪里不对”，经验升级负责让同类错误下一次被机器先拦住。** 不另建 `art-review-upgrade.json`。
 
 **前置自检（不是绕过艺术审核）**：改 checker / schema / rules / 模板时先跑确定性自检，失败不进入合同检查；自检通过后仍按正常 合同检查 → 写提示词 走，不能用自检代替评审：
 
@@ -117,7 +117,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 **质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
 `dance-composition.json`（编排唯一源）、`storyboard.json`（分镜唯一源）、`art-review.md`（艺术审核回执）、
-`knowledge_trace.json`（来源证据）、`prompt_audit.json`（提示词合规）。
+`knowledge_trace.json`（来源证据）。提示词是否合规以测试脚本的 `task/gate-report.md` 为准，不写 `prompt_audit.json`。
 
 **创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、尾帧/参考帧策略、
 视觉特效、LoRA 与工作流能力匹配，逐项记录 `use / not_use / unsupported / needs_user_confirmation` 与理由；
@@ -126,7 +126,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。
 下游 `segment-plan.json` 必须由 `dance-composition.json` 适配生成，不得让 AI 手工维护第二套编舞真相；`choreography.json` 已退役，不得再写、不得再读——只允许它不存在。
 
-**切段与节拍的唯一依据是 `task/cuts_manifest.json`（audio-lyric-splitter 的产物），舞蹈提示词逐段从它生成。** 格式与真实样例一致：`meta` 写 `bpm / beat_sec / bar_sec / phrase_sec / first_downbeat_sec / min_sec / max_sec / target_sec / total_duration / segment_count / accent_legend`，`segments[]` 每段带 `id / seg / start / end / length / file / lyrics / lyric_events / beats[]`（`beats[].local` 是段内相对秒，`global` 是原曲秒，`k` 是拍序号，`accent` 取 `phrase / downbeat / onbeat / offbeat`）。写 `prompts/segNN.md` 时只从这份文件取事实：段时长取 `length`、拍点取 `beats[].local`、唱句与字位取 `lyric_events`；`segment-plan.json` 是它的下游适配（补 handoff、机位摘要、prompt_file），不得另造时间轴；`time_contract.json` 的 `total_duration` 与 `sum(length)` 必须相等，任一方改了切段就一起重生成。
+**切段与节拍的唯一依据是 `task/cuts_manifest.json`（audio-lyric-splitter 的产物），舞蹈提示词逐段从它生成。** 格式与真实样例一致：`meta` 写 `bpm / beat_sec / bar_sec / phrase_sec / first_downbeat_sec / min_sec / max_sec / target_sec / total_duration / segment_count / accent_legend`，`segments[]` 每段带 `id / seg / start / end / length / file / lyrics / lyric_events / beats[]`（`beats[].local` 是段内相对秒，`global` 是原曲秒，`k` 是拍序号，`accent` 取 `phrase / downbeat / onbeat / offbeat`）。写 `prompts/segNN.md` 时只从这份文件取事实：段时长取 `length`、拍点取 `beats[].local`、唱句与字位取 `lyric_events`；`segment-plan.json` 是它的下游适配（补 handoff、机位摘要、prompt_file），不得另造时间轴，也不另写 `time_contract.json`——总时长只看 `cuts_manifest.json` 的 `meta.total_duration`。
 动作链的合同是「身体机制写清楚」，以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一权威；十要素是思考清单，不是必填十栏，合同不查配额；
 `Dxxx-Ayy` / Hero / Camera / Shot / Transition 编号一律不得混入 `motion.chain`。
 
@@ -149,9 +149,9 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 ## 4. 交付清单
 
-`reference-map.json` + `music-analysis.json`（可选）+ `cuts_manifest.json`（切段/节拍/字位唯一依据）+ `dance-composition.json` + `storyboard.json` +
-`segment-plan.json` + `h3-segments.json` + `workflow-analysis.json` + `creative_decisions.json` + `project.json`（build.py 产物）→ `runner/run_all.py`
-（schema 见 schemas/）。单项不过合同门禁（`dance-quality-system/evaluation/compliance-gates.md`）不进下一环。
+你写的只有这些：`task/creative_context.json`、`task/build-config.json`、`task/reference-map.json`、`task/music-analysis.json`（有音频才写）、`task/dance-composition.json`、`task/storyboard.json`、`task/creative_decisions.json`、`task/knowledge_trace.json`、`task/segment-plan.json`、`task/master-prompt.md`、`prompts/segNN.md`。评审会话写 `task/art-review.md`。
+`cuts_manifest.json`、`project.json`、`workflow*.api.json`、`全部提示词合并.md`、`review-request.md`、`gate-report.md` 由脚本生成，不手写、不手改。
+清单之外不建文件（`prompt_audit.json`、`art-review-upgrade.json`、`time_contract.json`、`compile_status.json`、`h3-segments.json`、`workflow-analysis.json` 都不写）；每项产物谁在读见 `core/quality/deliverables.md`。写完跑一次 `python tools/gate.py <项目根> --report task/gate-report.md`，按报告修改。
 
 ## 用户可见选项（先过 USER_INPUT_GUIDE.md，禁止裸问技术参数）
 

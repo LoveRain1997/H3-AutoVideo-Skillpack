@@ -59,17 +59,19 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 | 步 | 动作 | 产物 |
 |---|---|---|
-| 1 建档与门控 | ffprobe 取时长/画幅/帧率/音轨；定 `BLOCKED/PARTIAL/COMPLETE` + `scope` | `task/video_forensics.json` |
+| 1 建档与门控 | ffprobe 取时长/画幅/帧率/音轨；定 `BLOCKED/PARTIAL/COMPLETE` + `scope` | 记入 `reverse-engineering/<来源>.md` 的档案节 |
 | 2 稀疏采样 | 全片网格抽帧 + contact sheet；只建假设不下结论；五遍读（全局/边界/连续覆盖/局部加密/末三分之一倒查） | 帧序列 + 歧义点清单 |
 | 3 音频取证 | wav→频谱→RMS→onset；判固定节拍/自由散板；每个 onset 对账画面 | onset 表 |
 | 4 密帧判别 | 每个歧义点/能量峰 4–8fps 逐格读：发起物/受力/道具轨迹/入画手/身体关系 | 裁决记录 |
-| 5 因果链 | 逐事件 `触发→发起→扩张→重音→回收`；主体/镜头/环境三轨分记 | `task/choreography_breakdown.json` |
+| 5 因果链 | 逐事件 `触发→发起→扩张→重音→回收`；主体/镜头/环境三轨分记 | 记入 `reverse-engineering/<来源>.md` 的因果链节 |
 | 5B 复述确认门 | 中文复述 150–300 字 + 1–2 个关键歧义提问；`WAITING_FOR_CONFIRMATION`，不得先出 Prompt | 用户确认记录 |
 | 6 片型分流 | A 一镜到底 / B 编辑式快照（HARD LOCK↔INSTANT BURST）/ C 多镜头快剪（命名机位） | 状态机选择 |
 | 7 剪辑特效层 | 定格四要素（入点/时长/叠加/回实拍）、白闪/漫画/RGB/变速，对齐 onset | 特效层清单 |
 | 8 主体与映射 | 逐角色登记外貌/服装/道具；画外行动者；多 performers 独立记录；左右身份映射全片锁定 | `task/reference-map.json` |
-| 9 选模式分段 | T2VA/I2VA/FL2VA/L2VA/Ref2VA；**>15s 必须分段**；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `task/segment_plan.json` |
-| 10 自检交付 | 事实三态核对、缺口表、五层自检（时间轴/动作/机位/转场/H3 语法） | 中文报告 + 每段英文 H3 |
+| 9 选模式分段 | T2VA/I2VA/FL2VA/L2VA/Ref2VA；**>15s 必须分段**；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `master/transfer-plan.json` 的 `segments` |
+| 10 自检交付 | 事实三态核对、缺口表、五层自检（时间轴/动作/机位/转场/H3 语法） | 每段英文 H3（`prompts/segNN.md`）；缺口表记入母稿，不另出报告 |
+
+**产物边界**：一个参考来源只留一份 `reverse-engineering/<来源>.md`（档案、证据帧、裁决、推测标注都在里面），不拆成 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json` 三份平行文件；自检结论进 `task/transfer-master.md`，不写反推中文报告。完整清单见 `core/quality/deliverables.md`。
 
 > **继承边界**：反推前先按 `references/reference-inheritance-contract.md` 写契约。
 > 默认 `full_recreation` 只在用户明确要求「复刻/换人」时启用；否则只继承声明的维度，
