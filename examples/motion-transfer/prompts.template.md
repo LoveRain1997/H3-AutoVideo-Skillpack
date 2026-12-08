@@ -3,7 +3,7 @@
 > 规则：中文分析 + 英文 H3；每段自包含（重复参考层级/角色定义/外观环境锁/相机规则）；
 > 段内时钟从 00:00 重新计时；≤15s；K/D 编号不进 H3 正文；动作写 mechanics 不写标签。
 >
-> **字段族警告**：动作迁移走 Ref2VA，正文必须是六段（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`）；下面的 `integrated_multimodal_description` 只是 **T2VA/I2VA/FL2VA/L2VA** 的占位，Ref2VA 里改用 `detailed_description` 并把参考关系写进 `retention_analysis`，混用会被 `audit_drama_prompts.py` / Runner 拦下。
+> **字段族**：动作迁移走 **Ref2VA**，正文只能是六段（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`）。`integrated_multimodal_description` 属于 T2VA/I2VA/FL2VA/L2VA，**本模板不使用**；混用会被 `tools/audit_drama_prompts.py` 与 Runner 直接判失败。
 
 ## SEG01｜源 00:00–00:0X｜中文小标题
 
@@ -18,11 +18,20 @@ subject_definitions:
 <Subject 2>:
 [右侧 performer 对应的 <Picture 1> 角色；单人任务删除本段]
 
-integrated_multimodal_description:
+summary:
+[本段编舞功能一句话：谁先动、谁跟随、动作如何交接]
+
+retention_analysis:
+<Picture 1> — fully_preserved: identity, face, hair, full costume and body proportions; not the video's first frame.
+<Video 1> — transferred: choreography, timing, body mechanics, trajectory, interaction, camera behavior only; mannequin look, grey studio and source costumes are not inherited.
+<Audio 1> — partially_preserved: [audio content and timing authority / 无音频则删掉本行]
+
+detailed_description:
+[Shot 1]
 
 REFERENCE AUTHORITY:
 <Picture 1> controls character identity, appearance, clothing and [the original environment / no environment].
-<Video 1> controls choreography, timing, body mechanics, movement trajectory, interaction, shot composition and camera behavior ONLY. Its mannequin appearance, grey studio and original costumes are NOT inherited.
+<Video 1> controls choreography, timing, body mechanics, movement trajectory, interaction, shot composition and camera behavior ONLY.
 <Audio 1> controls audio content and timing authority [when supplied].
 
 CHARACTER MAPPING:
@@ -40,6 +49,12 @@ CAMERA:
 
 SEGMENT ENDING / TRANSITION:
 [具体结束身体状态；下一段 handoff 用局部动作锚点（抬手/转肩/踏脚/袖摆），不是"继续上一段"]
+
+overall_soundscape:
+[环境声/脚步/衣料摩擦/呼吸等同期声，标明是否取自 <Audio 1>]
+
+non_diegetic_music:
+[配乐或 explicit silence；无 BGM 必须写 explicit silence]
 ```
 
 ## SEG02｜源 00:0X–00:1X｜中文小标题

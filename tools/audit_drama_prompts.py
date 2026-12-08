@@ -102,7 +102,20 @@ def main(argv: list[str] | None = None) -> int:
 
 
         # Ref2VA 六段结构（§2）与参考关系（§4）：模式决定字段族，不能混用
-        if str(job.get("h3_mode") or "") == "Ref2VA":
+        mode = str(job.get("h3_mode") or "").strip()
+        if not mode:
+            aud.error("E_MODE_MISSING", loc,
+                      "job 未声明 h3_mode；字段族无从判定，拒绝降级放行")
+        elif mode not in ("T2VA", "I2VA", "FL2VA", "L2VA", "Ref2VA"):
+            aud.error("E_MODE_UNKNOWN", loc, f"未知 h3_mode {mode!r}")
+        elif mode != "Ref2VA":
+            if "subject_definitions" in body or "retention_analysis" in body:
+                aud.error("E_MODE_FIELD_MIX", loc,
+                          f"{mode} 不得使用 Ref2VA 六段字段（subject_definitions / retention_analysis）")
+            if "integrated_multimodal_description" not in body:
+                aud.error("E_MODE_FIELD_MIX", loc,
+                          f"{mode} 提示词缺少 integrated_multimodal_description 字段族")
+        else:
             sections = ["subject_definitions:", "summary:", "retention_analysis:",
                         "detailed_description:", "overall_soundscape:", "non_diegetic_music:"]
             pos = []
