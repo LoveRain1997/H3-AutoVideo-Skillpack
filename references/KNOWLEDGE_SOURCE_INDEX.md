@@ -86,7 +86,28 @@ Role: lyric-aware song segmentation, forced alignment, BPM phase/confidence, DP 
 
 Role: validated multi-segment architecture, Picture/audio division, phrase-aware segment plans, hand-off states, hero-action diversity, no-lip-sync and style-specific constraints.
 
-## 8. Director decision rules (short drama)
+## 7A. Knowledge duties inside the dance director system (2026-12-09)
+
+These sources are not a reading checklist; each has a job in the director's decisions. Read the original when designing the whole work; record what was actually used. Do not paste rule text or ids into H3 bodies.
+
+| Source | Duty in the director system |
+|---|---|
+| Rev1.14 A/B/C/D/K | Body mechanics and movement material (understood in full when a library chain is adopted, adapted with a stated reason, or replaced by original movement) |
+| Rev1.14 E | Camera discipline: lead time, release-beat footwork, pre-framing, cut points and transitions, in-shot level change, occlusion reveal, arc/zoom combination |
+| Rev1.14 G | Technical Hero and movement peaks |
+| Rev1.14 H | Complete H3 prompt and finished-work exemplars |
+| Rev1.14 I | Physical camera positions and viewpoint geometry (25 viewpoint types) |
+| Rev1.14 J | Pose, local movement and portrait-style shot design |
+| 01 拍摄技巧总纲 (`research-archive/drama-lapian-research/`) | Director rules by intent: narrative, psychological, spatial and camera choices. Apply the mechanism, not the drama props or scenes — e.g. spatial narrative becomes the depth relation between performer and lens; psychological shot size becomes the changing visual distance between viewer and performer |
+| 05 拉片案例书 (source repo only, not vendored) | Real cases for shot combination and directing decisions. **Not in this package**: read it from the source repository when needed and say so; never claim it was consulted when it was not |
+| 025 白凤蒙尘 | Chain, local close-up, occlusion reveal, in-segment editing and segment hand-off; one movement (hair swing revealing the eyes) carrying dance, expression and camera transition at once |
+| 011 宋韵身韵 | Hero ladder by different mechanisms, character-led camera, short camera responses and absolute static lock — advanced camera work is not constant movement |
+| 028 月有亏时 | In-place dance, image lock, full body mechanics and choreography under spatial limits |
+| 029 INDEX 音乐舞台剧 | Two-picture authority split, local landing relay, identity vs motion-start separation, close-frame reconstruction |
+
+The four cases are not templates to splice. Each teaches a different directing capability; the director chooses, adapts and combines them for the current work. Case URLs are in section 7.
+
+## 8. Director decision rules (shared by drama and dance)
 
 **Source:** `LoveRain1997/h3-prompt-journal`, subdirectory `lapian-research/`
 
@@ -94,7 +115,7 @@ Role: validated multi-segment architecture, Picture/audio division, phrase-aware
 
 **Vendored unchanged (2026-12-04); archived 2026-12-07 to `research-archive/drama-lapian-research/` (out of the active references path, non-normative research evidence only):** `01_拍摄技巧总纲.md` (558 IF→THEN director rules in 11 intent groups, 57 scene blueprints, 36 supplementary rules), `视频分析报告/198文戏为什么耐看_拉片分析.md`, `视频分析报告/193韩立陆元镇深意_拉片分析.md`. Per-file SHA-256 is recorded in that folder's `README.md`.
 
-Role: research evidence for the drama route — blocking as narrative language, props and foreground as performance, axis semantics, lens and shot-size grammar, rhythm. Read on demand when the director has a concrete open question; it is NOT an active pipeline step and does not decide shots. `skills/drama-director/SKILL.md` cites it at most through technique_refs/decisions with line-level sources; the old decision cards and rule/case/blueprint indexes were retired.
+Role: director knowledge shared by the drama route and the dance director system (section 7A) — blocking as narrative language, props and foreground as performance, axis semantics, lens and shot-size grammar, rhythm. It does not decide shots by itself: the director reads it with a concrete intent or open question and records what was adopted through technique_refs / decisions with line-level sources; the old decision cards and rule/case/blueprint indexes were retired.
 
 Status: the three source files above are included in the package; 57 scene blueprints are part of `01_拍摄技巧总纲.md`. The other 43 analysis reports, the casebook HTML and the frame sequences stay in the source repository. The former `DR-*` ids (index aliases in the retired `rule-index.json`) are legacy-only; migrated plans keep them in `legacy_decisions` for history.
 

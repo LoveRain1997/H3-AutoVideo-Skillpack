@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把导演台、切段与节拍、提示词、回执拼成一份可以直接发给审核 AI 的投喂包。
+"""把导演台、切段与节拍、导演构思与设计依据、提示词、回执拼成一份可以直接发给审核 AI 的投喂包。
 
-发的东西按业务定：本业务的导演台（core/quality/director-stand.md 原文）+ 提示词清单
-（review_io_contract.ROUTE_INPUTS）；舞蹈另加 task/cuts_manifest.json 原文——判
-“与音乐同拍”必须有段界、拍点与字位，让审核自己去算就是把判断变成猜。
-编排、分镜、段计划、参考图、歌词分析仍不进包。回执名只从 REVIEW_OUTPUT 取。
+发的东西按业务定：本业务的导演台（core/quality/director-stand.md 原文）+ 切段与节拍（舞蹈）
++ 导演构思与设计依据（review_io_contract.ROUTE_INPUTS 里除提示词以外的文件：art-direction、
+composition、storyboard、参考权责等，原文内嵌）+ 提示词全文。
+审核者要能对照「导演想做什么 → 镜头怎么设计 → 提示词写成了什么」；只给提示词，
+审核就只能判文字表面。回执名只从 REVIEW_OUTPUT 取。
 
     python build_review_request.py --route dance --project "D:\\...\\2026-12-silver-fairy-moonlit-dance-mv"
     python build_review_request.py --route dance --project "..." --write
@@ -99,15 +100,16 @@ def compose(project: Path, route: str) -> str:
     numerals = ["一", "二", "三", "四", "五", "六"]
     out = project / contract.REVIEW_OUTPUT
     rows, problems = attachments(project, route)
-    present = [(label, path) for label, path, exists, _ in rows if exists]
+    # 评审对象（提示词）与设计依据（导演构思、镜头时间轴、参考权责…）分开成节：
+    # 审核者要能对照「导演想做什么 → 镜头怎么设计 → 提示词写成了什么」。
+    evidence = [(label, path) for label, path, exists, _ in rows if exists and label != "prompts"]
+    present = [(label, path) for label, path, exists, _ in rows if exists and label == "prompts"]
     missing = [(label, path, note) for label, path, exists, note in rows if not exists]
 
     lines = [
         f"# 艺术审核投喂包 · {route} · 第 {round_number(project)} 轮",
         "",
-        ("这份文件自足：导演台、切段与节拍、全部提示词、回执要求都在这里。读完这一份就能作答，不需要再打开任何别的文件，也不许引用别的文件。"
-         if contract.inline_json(route) else
-         "这份文件自足：导演台、全部提示词、回执要求都在这里。读完这一份就能作答，不需要再打开任何别的文件，也不许引用别的文件。"),
+        "这份文件自足：导演台、导演构思与设计依据、全部提示词、回执要求都在这里。读完这一份就能作答，不需要再打开任何别的文件，也不许引用别的文件。",
         "",
         f"## {numerals[0]}、本业务的导演台（原文，不改）",
         "",
@@ -131,7 +133,15 @@ def compose(project: Path, route: str) -> str:
             ]
         idx += 1
 
-    lines += [f"## {numerals[idx]}、要审的提示词（{len(present)} 段，全文内嵌）", ""]
+    if evidence:
+        lines += [f"## {numerals[idx]}、导演构思与设计依据（原文，不改）", "",
+                  "这些是导演原本的设计，不是评审对象。用它们核对：设计想达到的，提示词做到了没有；提示词里有的，设计里有没有依据。", ""]
+        idx += 1
+        for label, path in evidence:
+            body = path.read_text(encoding="utf-8").replace("\r\n", "\n").strip("\n")
+            lines += [f"### {label}（{path.relative_to(project).as_posix()}）", "", "```json" if path.suffix == ".json" else "```text", body, "```", ""]
+
+    lines += [f"## {numerals[idx]}、要审的提示词（{len(present)} 段，全文内嵌）——这是评审对象", ""]
     idx += 1
     for label, path, note in missing:
         lines.append(f"- [缺] {label}：{path}" + (f"（{note}）" if note else ""))

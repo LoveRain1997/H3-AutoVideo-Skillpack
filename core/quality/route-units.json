@@ -33,6 +33,7 @@
         }
       },
       "design": [
+        "art_direction",
         "dance_composition",
         "storyboard"
       ],
@@ -114,6 +115,12 @@
     }
   },
   "plan_contracts": {
+    "art_direction": {
+      "path": "task/art-direction.json",
+      "validator": null,
+      "schema": "schemas/art-direction-v1.schema.json",
+      "note": "导演构思是艺术判断，不设机器校验器；schema 只约束字段形态，内容由导演审片对照提示词核对"
+    },
     "dance_composition": {
       "path": "task/dance-composition.json",
       "validator": "dance-quality-system/check_composition.py contract",

@@ -63,7 +63,7 @@
         "properties": {
           "segment": {"type": "string"},
           "purpose": {
-            "enum": ["full_body_continuation", "local_detail_relay", "visual_consistency", "addguide_guide"]
+            "enum": ["full_body_continuation", "local_detail_relay", "motion_start_anchor", "visual_consistency", "addguide_guide"]
           },
           "source": {
             "enum": ["previous_tail_frame", "previous_near_tail_frame", "adjacent_keyframes_composite", "reference_map_image", "workflow_guide_video", "none"]

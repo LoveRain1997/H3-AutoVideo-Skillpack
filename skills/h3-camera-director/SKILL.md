@@ -1,31 +1,52 @@
 ---
 name: h3-camera-director
-description: domain_scope=dance. Design physically plausible camera trajectories for H3 dance video as one timeline synchronized 1:1 with the dancer (NO DEGREE LAW, no numeric angles or measurements). Use when a dance prompt needs camera design, together with dance-choreography and h3-multimodal-prompt. The drama route has its own camera language inside drama-director/SKILL.md (locked/moving with triggers) and must NOT load this skill.
+description: domain_scope=dance. Cinematography and editing direction for an H3 dance MV, designed together with the choreography (not appended after it). Every shot answers what the viewer must see and feel, why now, and how framing, physical viewpoint, perspective, focal character, focus, foreground and camera movement realise it. A Segment is a generation window and may hold several shots; a shot may span a generation boundary. NO DEGREE LAW. Use with dance-director, dance-choreography and h3-multimodal-prompt. The drama route has its own camera language inside drama-director/SKILL.md (locked/moving with triggers) and must NOT load this skill.
 ---
 
-# Skill: Camera Design as a Second Dancer
+# Skill: Cinematography and Editing Direction (摄影与剪辑指导)
 
 > 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 ## 0. What this skill produces, and how it is organised
 
-- 前置：编舞合同已 `CONTRACT_PASS`；机位视角一律以动作库 **I 章 25 类视角的物理定义**为准，E 章是纪律与映射，不是视角本体。
-- 产物是 `storyboard.json`，与 `dance-composition.json` 共用同一条段内时间轴：每个动作点的北京时间 = 机位响应的同一时间；每次运动必须有触发动作与落幅。
+**Camera work is not a list of movement verbs (PUSH / TRACK / ARC). It is the design of what the audience actually sees.** The director first decides what the viewer should see and feel at this moment and why now; framing, physical viewpoint, perspective, focal character, focus, foreground and camera movement are how that intent is realised. The choreography is designed in the same pass (`dance-choreography` §第二阶段): the movement can change so that the camera can read it, and the camera plan can change because of how the movement actually travels.
+
+- 前置：导演构思（`task/art-direction.json`）已在场；机位视角一律以动作库 **I 章 25 类视角的物理定义**为准，E 章是纪律与映射，不是视角本体。
+- 产物是 `storyboard.json` 的 **Shot Timeline**：镜头是导演单位，与 `dance-composition.json` 共用同一条时间轴；每个动作点的北京时间 = 机位响应的同一时间；每次运动必须有触发动作与落幅。
+- **Segment 是生成窗口，Shot 是导演镜头，两者没有一一对应关系。** 一个生成段可以是一个连续长镜头，也可以是「全身 → 手部特写 → 回到人物」，还可以是局部动作遮挡后切到面部揭示；一个镜头也可以跨过生成边界（后一段首镜头用 `continued_from` 指回前一段末镜头，两边机位设计是同一套）。是否切镜、何时切镜由导演决定；镜头数量、运动次数、景别种类都不是质量指标。
 - 场景要素（天体、天气、地面、光向）默认随参考图风格与歌词/歌词分析；用户要求放开创作时按用户意图执行，只须在 `source` 里注明依据类型。文件名、项目标题、上一轮摘要不算依据，但也不构成创作限制。
 - 写完 `storyboard.json` 才允许编译提示词；缺这份产物，`gate.py` 直接判 `CONTEXT_INCOMPLETE`。
 
-One **camera design per shot**: a single continuous trajectory that runs on the same clock as the dancer. Placement and movement are not two settings to reconcile afterwards — they are the same design, written once, then compiled verbatim into the prompt.
+Each **shot** is designed once, in three judgments, then compiled verbatim into the prompt:
 
-The design system has four layers, and each layer answers one question:
-
-| Layer | Question | Output |
+| Judgment | Question | Written as |
 |---|---|---|
-| Intent | what must this shot let the viewer read? | one sentence: the readable event |
-| Placement | where does a real camera sit to read it? | side / height relation / framing |
-| Trajectory | how does that camera respond as she moves? | ordered behaviors, each with trigger and end framing |
-| Compile | how does this become prompt text? | placement → behaviors → settle, in words |
+| Viewing purpose | What new information or feeling must this shot deliver, and why must it exist now? | `visual_goal` + `necessity` (one sentence; "makes it more cinematic" is not a reason) |
+| Visual realisation | What framing, physical viewpoint, perspective, focal character, focus, foreground and movement let the viewer see it? | `size` / `subject` / `composition` / `camera` block / `focus` / `foreground` |
+| Time and editing | When does it begin, when does it reach its visual accent, how does it leave, and how does it relate to the next shot? | `start` / `end` / `cut_reason_in` / `cut_reason_out` / `handoff_point` |
 
-Designing is choosing and ordering these layers. Sequencing the sentences is step four, not step one.
+Not every shot needs every change. One continuous take, a locked camera and an unmoving focus are all mature directing choices when they are the reason for the shot.
+
+## 0B. The shot-language system
+
+Every shot is designed through these dimensions; each answers a directing question, and a shot may use only the ones it needs.
+
+| Dimension | The director's question |
+|---|---|
+| Shot size | Does the viewer need the whole body or one part right now? |
+| Composition | Where does the performer sit in the frame, and in what relation to the space? |
+| Physical viewpoint | From where does a real camera watch her? |
+| Perspective | How is the distance between her and the environment expressed? |
+| Focal character | Is the emphasis on spatial depth or on compressing the space? |
+| Focus | Where should the eye go first, and how does attention travel after that? |
+| Foreground | Can sleeve, hair, body or a space element create occlusion and layering? |
+| Camera movement | Why move now, and along what path? |
+| Cut | Why leave this image for the next one? |
+| Point of view | Objective, subjective, or shifting between them? |
+
+**Three transition systems are not the same thing.** A choreographic transition is how one movement develops into the next phrase (`dance-composition.json`). A shot / editorial transition is how the camera changes what is observed — framing, focus, visual information (this file). A segment handoff is how two independently generated videos keep body state and direction (`creative_decisions.json`). A cut that re-reveals the performer from her right hand, up the arm, to her shoulder and profile is an editorial design; it is not the same claim as "her hand is at the sternum in both segments".
+
+**E-chapter timing is causal, not simultaneous.** Real 1:1 synchronisation means the body and the camera share one time axis with an explicit cause: the camera may prepare early, respond in sync, follow late, or deliberately lock. For an accent at 6.0 s: reframe from 5.0 s, finish the pre-position by 5.7 s, let the movement peak at 6.0 s, then recover together. That is still one synchronised timeline — not a push-in added after the movement ends.
 
 ## 1. NO DEGREE LAW — relations, not numbers
 
@@ -133,8 +154,9 @@ When a technique, landing, face reveal or line must read clearly, the camera loc
 
 ## 9. Design self-check
 
-Read the shot back and answer six design questions:
+Read the shot back and answer these design questions:
 
+0. **Why does this shot exist?** Could the previous shot have continued? Why a close-up here, why this viewpoint, why lock the camera here, why must this image wait until the movement releases before cutting? If the only answer is "more variety" or "more cinematic", the directing is not finished yet. A shot that continues the previous one across a generation boundary (`continued_from`) must carry the same camera design as that earlier shot.
 1. What was this shot for — did the readable event land?
 2. Does every movement have a trigger from her body or the beat?
 3. Does the placement match what had to be readable? **Camera Feasibility (P1)**: check the geometric triangle of subject path, camera position, camera facing and framing. A camera "behind her right shoulder" cannot also show her face finding the lens at the same moment - if the action requires front-facing eyes, the camera must be in front (slightly off-axis) or the shot must cut. `tools/final_format.py` reports `E_CAMERA_VIEWPOINT_CONFLICT` for the decidable subset (behind-shoulder + lens-eye); off-axis geometry that still works is an AI review decision. Resolve contradictions before delivery, never by adding more description on top.

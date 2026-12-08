@@ -293,6 +293,196 @@
         }
       }
     },
+    "series_context": {
+      "type": "object",
+      "description": "系列故事引擎（多集项目才写，单集短篇不强制）。整部剧的主线、人物弧与线索账本；单集只引用，不复制。",
+      "required": [
+        "premise",
+        "protagonist_drive",
+        "antagonist_mechanism"
+      ],
+      "properties": {
+        "premise": {
+          "type": "string",
+          "minLength": 10,
+          "description": "作品最独特的戏剧前提"
+        },
+        "protagonist_drive": {
+          "type": "string",
+          "minLength": 10,
+          "description": "主角长期追求什么、害怕失去什么"
+        },
+        "antagonist_mechanism": {
+          "type": "string",
+          "minLength": 10,
+          "description": "什么力量持续阻碍主角"
+        },
+        "character_arcs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "character_id",
+              "from",
+              "to"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "人物从什么状态走到什么状态"
+        },
+        "long_term_questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "观众尚未得到答案的长期悬念"
+        },
+        "thread_ledger": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "thread",
+              "episodes"
+            ],
+            "properties": {
+              "thread": {
+                "type": "string"
+              },
+              "episodes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "description": "每集建立、推进、回收哪些信息"
+        },
+        "relation_changes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "信任、权力、亲密、敌对如何改变"
+        }
+      }
+    },
+    "episode_engine": {
+      "type": "object",
+      "description": "单集故事引擎。画幅、单集时长、集数、叙事节奏、单 Job 容量是五个不同参数。",
+      "required": [
+        "format",
+        "opening_strategy",
+        "core_conflict",
+        "hook_type",
+        "expectation_ledger"
+      ],
+      "properties": {
+        "format": {
+          "enum": [
+            "vertical",
+            "horizontal"
+          ],
+          "description": "决定镜头层用竖屏还是横屏的摄影语法"
+        },
+        "work_form": {
+          "enum": [
+            "vertical_series",
+            "horizontal_series",
+            "single_episode_story",
+            "multi_episode",
+            "adaptation",
+            "original"
+          ],
+          "description": "作品形态"
+        },
+        "opening_strategy": {
+          "type": "string",
+          "minLength": 10,
+          "description": "开场如何建立期待及信息揭示顺序"
+        },
+        "core_conflict": {
+          "type": "string",
+          "minLength": 10,
+          "description": "本集核心矛盾与观众的核心问题"
+        },
+        "hook_type": {
+          "enum": [
+            "information",
+            "action",
+            "emotional",
+            "none"
+          ],
+          "description": "集尾钩子类型；none 表示本集自我完成"
+        },
+        "expectation_ledger": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "promise",
+              "status"
+            ],
+            "properties": {
+              "promise": {
+                "type": "string"
+              },
+              "set_in_scene": {
+                "type": "string"
+              },
+              "paid_in_scene": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "set",
+                  "paid",
+                  "carried_over",
+                  "unpaid"
+                ]
+              }
+            }
+          },
+          "description": "期待兑现追踪：承诺过的情绪与剧情有没有回收"
+        },
+        "ending_hook": {
+          "type": "string",
+          "description": "本集结尾如何改变下一步的期待"
+        }
+      }
+    },
+    "release_compliance": {
+      "type": "object",
+      "description": "可选的发行合规记录；不反过来限制摄影或表演。",
+      "properties": {
+        "territory": {
+          "type": "string"
+        },
+        "category_and_filing": {
+          "type": "string",
+          "description": "作品类别与备案 / 许可状态"
+        },
+        "rights_status": {
+          "type": "string",
+          "description": "原著、改编与素材版权状态"
+        },
+        "ai_label_required": {
+          "type": "boolean",
+          "description": "是否要求 AI 生成内容提示标识"
+        }
+      }
+    },
     "decision_refs": {
       "type": "array",
       "items": {
@@ -913,6 +1103,37 @@
             "pattern": "^REF-"
           }
         },
+        "edit_relation": {
+          "type": "object",
+          "description": "本镜与上一镜的剪辑关系。切点发生在 Shot 与 Shot 之间，Job 边界不是剪辑边界。",
+          "required": [
+            "type",
+            "viewer_gains"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "action_match",
+                "eyeline_match",
+                "shot_reverse_shot",
+                "reaction",
+                "prop_insert",
+                "sound_bridge",
+                "information_reveal",
+                "psychological_break",
+                "time_jump",
+                "parallel",
+                "montage",
+                "continuous"
+              ]
+            },
+            "viewer_gains": {
+              "type": "string",
+              "minLength": 8,
+              "description": "切之前观众看到什么，切之后又多知道了什么；continuous 写为何不切"
+            }
+          }
+        },
         "technique_refs": {
           "type": "array",
           "items": {
@@ -1100,6 +1321,16 @@
         },
         "handoff_out": {
           "$ref": "#/definitions/handoff"
+        },
+        "continuity_mode": {
+          "enum": [
+            "same_shot_continuation",
+            "same_scene_new_angle",
+            "time_jump",
+            "location_change",
+            "reaction_shot"
+          ],
+          "description": "本 Job 相对上一 Job 的连续性类型。same_shot_continuation：继承姿态、动量、机位、构图、人物位置与道具，用上一 Job 真实尾帧作首帧；same_scene_new_angle：只继承空间位置、朝向、眼神、道具与表演状态，景别与构图按剪辑意图变化；其余按 skills/drama-director/references/short-drama-directing.md 的连续性表。"
         },
         "reference_ids": {
           "type": "array",
