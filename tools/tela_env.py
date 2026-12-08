@@ -6,10 +6,11 @@
 装完再跑一次本探针。权重清单的唯一事实来源是 templates/tela/profiles.json。
 
 用法:
-  python tools/tela_env.py check [--profile nvfp4|int4] [--template <模板文件名>]...
+  python tools/tela_env.py check [--profile int8|w6a8|int4|nvfp4] [--template <模板文件名>]...
                                  [--project <project.json>] [--tela-bin <路径>] [--models <目录>] [--json]
 
-  不给 --project：按权重方案核对。--profile 缺省由显卡决定（sm_120/121 → nvfp4，否则 int4）；
+  不给 --project：按权重方案核对。--profile 缺省 int8 混合主干（8 GB 显存档由 vram_guidance 指到 w6a8）；
+  nvfp4 是备选（仅 Blackwell sm_120 / sm_121，必须显式指定，默认不使用）；
   --template 缺省只核对 templates/tela/tela-video-ref2va.json 需要的那份权重，可重复给出。
   给了 --project：按构建出的 project.json 里实际用到的 Tela 模板核对（最准）。
 
@@ -196,17 +197,29 @@ def load_inventory(profiles: dict) -> dict[str, dict]:
     return inv
 
 
-def quant_format(profiles: dict, quant: str | None) -> str | None:
-    """请求量化串 → 它所属的格式（runtime_compatibility 反查）。查不到返回 None。"""
+def quant_formats(profiles: dict, quant: str | None) -> set[str]:
+    """请求量化串 → 它可能属于的格式集合（runtime_compatibility 反查）。
+
+    同一套量化配方可以被多个权重格式共用：w6a8 这类 6bit 权重在 Tela 里没有独立量化项，
+    只能请求 dit=int8，所以 INT8 与 W6A8 会共用同一个配方串。返回集合而不是单个格式，
+    免得把这种「共享配方」误判成 checkpoint 与 quant 不成对。
+    """
     q = str(quant or "").strip()
     if not q:
-        return None
+        return set()
+    out: set[str] = set()
     for fmt, rule in (profiles.get("runtime_compatibility") or {}).items():
         if str(fmt).startswith("_") or not isinstance(rule, dict):
             continue
         if str(rule.get("quant") or "").strip() == q:
-            return normalize_format(fmt)
-    return None
+            out.add(normalize_format(fmt))
+    return out
+
+
+def quant_format(profiles: dict, quant: str | None) -> str | None:
+    """请求量化串 → 它所属的格式（查不到返回 None；多义时按登记顺序取第一个）。"""
+    fmts = quant_formats(profiles, quant)
+    return sorted(fmts)[0] if fmts else None
 
 
 def resolve_ref2va(a: argparse.Namespace) -> int:
@@ -285,8 +298,13 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
                       "capabilities": caps, "origin": entry.get("_origin"),
                       "order": priority.index(fmt) if fmt in priority else len(priority)})
 
-    # 排序显式来自 profiles.resolver.priority，同格式内按文件名，保证每次启动稳定。
-    cands.sort(key=lambda x: (x["order"], x["name"]))
+    # 排序：先看当前显存档位有没有指定格式（8GB → W6A8），再按 profiles.resolver.priority，
+    # 同格式内按文件名。显存档位只用来提前某个格式，不改变候选是否合格——缺了就回落。
+    rec = recommend_vram(profiles, gpu.get("vram_total_mb"))
+    tier_raw = (res.get("format_by_vram_tier") or {}).get(rec.get("tier"))
+    tier_pref = normalize_format(tier_raw) if tier_raw else None
+    cands.sort(key=lambda x: (0 if tier_pref and x["format"] == tier_pref else 1,
+                              x["order"], x["name"]))
     models_dir = str(models.get("dir") or "")
     if not cands:
         out = {"ok": False, "error": "no compatible Ref2VA checkpoint",
@@ -307,10 +325,10 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
         return 1
 
     best = cands[0]
-    rec = recommend_vram(profiles, gpu.get("vram_total_mb"))
     out = {"ok": True, "checkpoint": best["name"], "quant": best["quant"],
            "format": best["format"], "capabilities": best["capabilities"],
            "vram_budget": rec.get("vram_budget"), "vram_tier": rec.get("tier"),
+           "vram_preferred_format": tier_pref or None,
            "tela_text_quant": rec.get("tela_text_quant"),
            "vram_detected": bool(gpu.get("vram_total_mb") and float(gpu["vram_total_mb"]) > 0),
            "models_dir": models_dir, "source": "tela doctor",
@@ -458,7 +476,7 @@ def check(a: argparse.Namespace) -> int:
             ckpts = [str(a.checkpoint)]
             label += f"；checkpoint 显式覆盖为 {a.checkpoint}"
     else:
-        pname = a.profile or ("nvfp4" if cc in BLACKWELL else "int4")
+        pname = a.profile or "int8"
         prof = (profiles.get("profiles") or {}).get(pname)
         if not prof:
             raise ProbeError(f"profiles.json 里没有权重方案 {pname!r}")
@@ -481,17 +499,19 @@ def check(a: argparse.Namespace) -> int:
     if needs_blackwell and cc not in BLACKWELL:
         issues.append(f"需要 Blackwell（sm_120 / sm_121，RTX 50 系），本机是 sm_{cc}"
                       f"（{gpu.get('name')}）——改用 INT4 方案与 INT4 模板")
-    # checkpoint 与请求量化必须成对：INT8 权重配 NVFP4 量化这类错配在提交前拦下。
+    # checkpoint 与请求量化必须成对：INT8 权重配 INT4 量化这类错配在提交前拦下。
+    # 配方可以共享（6bit 权重与 INT8 都请求 dit=int8），所以按集合比对而不是单值。
     if getattr(a, "quant", None):
-        want_fmt = quant_format(profiles, a.quant)
-        if want_fmt is None:
+        want_fmts = quant_formats(profiles, a.quant)
+        if not want_fmts:
             issues.append(f"请求量化 {a.quant} 不在 runtime_compatibility 里，无法确认与权重自洽")
         for name in ckpts:
             declared = normalize_format((ckpt_items.get(name) or {}).get("format")) \
                 if (ckpt_items.get(name) or {}).get("format") else None
-            if want_fmt and declared and declared != want_fmt:
+            if want_fmts and declared and declared not in want_fmts:
                 issues.append(f"量化与权重格式不一致：{name} 是 {declared}，"
-                              f"但请求量化 {a.quant} 属于 {want_fmt}；checkpoint 与 quant 必须成对统一")
+                              f"但请求量化 {a.quant} 属于 {'/'.join(sorted(want_fmts))}；"
+                              f"checkpoint 与 quant 必须成对统一")
 
     # ---- 文件在场核对（按子目录分开，防放错目录被当成已安装） ----
     roots = model_roots(models)
@@ -599,8 +619,9 @@ def main() -> int:
                     help="resolve-ref2va：候选必须具备 audio 能力（模板 audio=generate，默认开）")
     ap.add_argument("--no-audio", dest="need_audio", action="store_false",
                     help="resolve-ref2va：不要求 audio 能力（模板 audio=none 时用）")
-    ap.add_argument("--profile", choices=["nvfp4", "int4"],
-                    help="权重方案；缺省按显卡决定（sm_120/121 → nvfp4，否则 int4）")
+    ap.add_argument("--profile", choices=["int8", "w6a8", "int4", "nvfp4"],
+                    help="权重方案；缺省 int8 混合主干（8GB 显存档由 vram_guidance 指到 w6a8）；"
+                         "nvfp4 是备选，仅 Blackwell sm_120/sm_121 且需显式指定，默认不使用")
     ap.add_argument("--template", action="append", default=None,
                     help="要核对的包内 Tela 模板文件名，可重复；缺省只核对视频主模板")
     ap.add_argument("--project", help="构建出的 project.json：按它实际用到的模板核对（最准）")
@@ -632,3 +653,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

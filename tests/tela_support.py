@@ -33,7 +33,7 @@ TELA_DIR = REPO / "templates" / "tela"
 FFMPEG = shutil.which("ffmpeg")
 FFPROBE = shutil.which("ffprobe")
 
-CHECKPOINT = "minimax-h3-ref2va-nvfp4.safetensors"
+CHECKPOINT = "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors"
 LORA = "pika_h3_flex_ref2va_v1_bf16.safetensors"
 
 FAKE_TELA = r'''#!/usr/bin/env python3
@@ -66,7 +66,7 @@ if args[:2] == ["doctor", "--json"]:
                        "support": "supported", "vram_free_mb": 30000, "vram_total_mb": 32000},
                "media": {"ffmpeg": "/mock/ffmpeg", "ffprobe": "/mock/ffprobe"},
                "models": {"dir": models or os.path.join(os.path.expanduser("~"), "ComfyUI", "models"),
-                          "checkpoints": [{"name": n, "format": "NVFP4", "bytes": 1} for n in names]}}
+                          "checkpoints": [{"name": n, "format": "INT8", "bytes": 1} for n in names]}}
     print("tela 0.4.26-mock  (mock doctor)")
     print(json.dumps(doc))
     sys.exit(0)
@@ -417,3 +417,5 @@ def project(scenes, server: str, **extra) -> dict:
         if isinstance(p.get(key), (dict, list)):
             p[key] = copy.deepcopy(p[key])
     return p
+
+

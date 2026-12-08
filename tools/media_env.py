@@ -26,7 +26,7 @@ import urllib.request
 
 IMAGE_STACK = ("qwen_image_2.1_turbo_int8_convrot",)
 IMAGE_AUX = ("qwen3vl_8b_int8_convrot", "qwen_image_2.1_vae_bf16", "一致性无偏移")
-VIDEO_STACK = ("minimax-h3-ref2va-nvfp4", "minimax_h3_video_vae_int8_convrot", "qwen3vl_32b_minimax_h3")
+VIDEO_STACK = ("minimax_h3_hybrid_fl2va_ref2va", "minimax_h3_video_vae_int8_convrot", "qwen3vl_32b_minimax_h3")
 
 
 def port_open(host: str, port: int) -> bool:
@@ -95,7 +95,7 @@ def find_tela(explicit: str | None) -> dict:
         info["doctor_ok"] = False
         info["reason"] = f"doctor 失败：{exc}"
     info["api_8765"] = port_open("127.0.0.1", 8765)
-    info["service_cmd"] = f'{exe} serve --models "%TELA_MODELS%" --checkpoint minimax-h3-ref2va-nvfp4.safetensors --port 8765 --listen 127.0.0.1:8765'
+    info["service_cmd"] = f'{exe} serve --models "%TELA_MODELS%" --checkpoint minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors --quant "dit=int8,vae-video-dec=int8" --port 8765 --listen 127.0.0.1:8765'
     return info
 
 
@@ -130,7 +130,7 @@ def serve(comfy: dict, tela: dict) -> int:
     if tela.get("present") and tela.get("doctor_ok"):
         models = os.environ.get("TELA_MODELS") or ""
         args = [tela["bin"], "serve", "--port", "8765", "--listen", "127.0.0.1:8765",
-                "--checkpoint", "minimax-h3-ref2va-nvfp4.safetensors"]
+                "--checkpoint", "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "--quant", "dit=int8,vae-video-dec=int8"]
         if models:
             args += ["--models", models]
         procs.append(("video", subprocess.Popen(args)))
@@ -225,3 +225,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

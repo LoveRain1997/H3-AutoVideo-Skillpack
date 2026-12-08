@@ -521,7 +521,7 @@ class TelaBuildTests(unittest.TestCase):
         spec = json.loads((self.task.root / "video-job-spec.json").read_text(encoding="utf-8"))
         self.assertEqual(spec["engine"]["preference"], "tela")
         self.assertEqual(spec["engines"]["tela"]["config"], "project.json")   # 原生 Tela 工程指自己
-        self.assertIn("nvfp4", spec["engines"]["tela"]["checkpoint"])
+        self.assertIn("int8", spec["engines"]["tela"]["checkpoint"])
 
     def test_drama_example_builds_from_the_pack_template(self):
         code, out = self.build()
@@ -550,14 +550,14 @@ class TelaBuildTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         proj = self.task.project()
         self.assertEqual(proj["tela_checkpoint"], CHECKPOINT)
-        self.assertEqual(proj["tela_quant"], "dit=nvfp4a8,vae-video-dec=int8")
+        self.assertEqual(proj["tela_quant"], "dit=int8,vae-video-dec=int8")
 
     def test_same_checkpoint_with_two_quants_fails_build(self):
         """同一工程两个 quant 必须构建失败：只比 checkpoint 会让服务端与请求分叉。"""
         w = dict(self.cfg["workflows"][0])
         w["file"] = "workflow_second.api.json"
         w["aliases"] = []
-        w["set_inputs"] = {"1": {"quant": "dit=int8,vae-video-dec=int8"}}
+        w["set_inputs"] = {"1": {"quant": "dit=w4a8,vae-video-dec=int8"}}
         self.cfg["workflows"].append(w)
         out = self.assertFails("量化")
         self.assertIn("成对统一", out)

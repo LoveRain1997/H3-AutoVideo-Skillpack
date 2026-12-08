@@ -1968,7 +1968,7 @@
       "name": "tela+h3-ref2va",
       "entry": "templates/tela/tela-video-ref2va.json",
       "required_models": [
-        "minimax-h3-ref2va-nvfp4",
+        "minimax_h3_hybrid_fl2va_ref2va",
         "minimax_h3_video_vae_int8_convrot",
         "qwen3vl_32b_minimax_h3_int8_convrot"
       ]
@@ -1981,3 +1981,4 @@
     "note": "16GB 显存一次只驻留一个引擎；图侧约 26GB 权重、视侧约 12GB 权重"
   }
 }
+

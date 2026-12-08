@@ -2,8 +2,8 @@
   "1": {
     "class_type": "TelaVideo",
     "inputs": {
-      "checkpoint": "minimax-h3-fl2va-nvfp4.safetensors",
-      "quant": "dit=nvfp4a8,vae-video-dec=int8",
+      "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+      "quant": "dit=int8,vae-video-dec=int8",
       "lora": ["minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors:1.0:branch"],
       "spark": "on",
       "sampler": "euler",

@@ -25,10 +25,11 @@ Tela 的 DiT 主干有权重方案两种，**按显卡架构选**（官方）：
 
 | 显卡 | 架构 | 可用方案 | 本包模板的缺省写法 |
 |---|---|---|---|
-| RTX 50 系、RTX PRO 6000、DGX Spark | `sm_120` / `sm_121`（Blackwell） | NVFP4 或 INT4 | NVFP4（`dit=nvfp4a8`） |
+| RTX 50 系、RTX PRO 6000、DGX Spark | `sm_120` / `sm_121`（Blackwell） | INT8 混合主干（默认）/ INT4（备用） | INT8 混合主干（`minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` + `dit=int8`） |
 | RTX 30 / 40 系 | `sm_86` / `sm_89` | 只有 INT4 | 需把模板改成 INT4（见 §6） |
 
-- NVFP4 与 `nvfp4a8` 量化**只能在 `sm_120` / `sm_121` 上跑**（官方）；在别的显卡上用会在渲染时被拒绝。
+- `dit` 量化只有 `bf16` / `int8` / `w4a4` / `w4a8` / `nvfp4` / `nvfp4a8` 这几档可选；INT8 混合主干对 `sm_86` / `sm_89` / `sm_120` / `sm_121` 都适用。
+- **NVFP4 是备选，不是默认**：只有 Blackwell（`sm_120` / `sm_121`）能跑，要显式 `--profile nvfp4`（模板 `checkpoint` 同时改 `minimax-h3-ref2va-nvfp4.safetensors`、`quant` 改 `dit=nvfp4a8,vae-video-dec=int8`）。`resolver.priority` 里没有 NVFP4，所以自动解析永远不会选它。本包 2026-12-08 已按用户要求把 NVFP4 作为可选方案保留，但默认一律走 INT8 混合主干（8 GB 显存档走 W6A8）。
 - 官方说明 `tela doctor` 会给出 6–24 GB 显存的驻留方案；显存紧张时可用 `--vram-budget`（如 `6gb`）设上限。显存具体能跑多长、多大的段以 `tela doctor` 的报告和实测为准，本包不替它下结论。
 - 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来，本包探针会据此自动选方案。
 
@@ -36,11 +37,11 @@ Tela 的 DiT 主干有权重方案两种，**按显卡架构选**（官方）：
 
 | 物理显存 | 建议预算 | 方案 | 首轮试片 |
 |---|---|---|---|
-| 8 GB | `6gb` | INT4 | 0.3–0.5MP / 73 帧 |
-| 12 GB | `8gb` | INT4 | 0.4–0.6MP / 73 帧 |
-| 16 GB | `12gb` | NVFP4（Blackwell）/ INT4 | 0.5–0.8MP / 73 帧 |
-| 24 GB | `16gb` | INT4 | 0.6–1.0MP / 73–124 帧 |
-| 32 GB+ | `auto` | 按 `doctor` 报告 | 0.8–1.3MP / 124 帧 |
+| 8 GB | `6gb` | W6A8 混合主干（`dit=int8` 激活） | 0.3–0.5MP / 73 帧 |
+| 12 GB | `8gb` | INT8 混合主干；告急降 INT4 | 0.4–0.6MP / 73 帧 |
+| 16 GB | `12gb` | INT8 混合主干（默认） | 0.5–0.8MP / 73 帧 |
+| 24 GB | `16gb` | INT8 混合主干（默认） | 0.6–1.0MP / 73–124 帧 |
+| 32 GB+ | `auto` | INT8 混合主干（默认） | 0.8–1.3MP / 124 帧 |
 
 表中是起跑线：首段跑完看日志里的 peak VRAM 与是否自动开窗（auto-windowing），再决定加一档还是减一档。**低显存档不能靠“权重装得下”推断，必须靠预算 + streaming。**
 
@@ -50,9 +51,9 @@ Tela 的 DiT 主干有权重方案两种，**按显卡架构选**（官方）：
 
 | 模板 | 用途 | DiT 权重 | LoRA |
 |---|---|---|---|
-| `tela-video-ref2va.json` | 多参考图视频（Ref2VA）、动作引导、末帧续接、首帧图生视频 | `minimax-h3-{ref2va}-nvfp4`（INT4 方案为 `-int4`） | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
-| `tela-video-fl2va.json` | 首帧 / 首尾帧视频（FL2VA） | `minimax-h3-{fl2va}-nvfp4` | `minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors` |
-| `tela-image.json` | 静态图（`frames=1`，走 Ref2VA 权重） | `minimax-h3-{ref2va}-nvfp4` | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
+| `tela-video-ref2va.json` | 多参考图视频（Ref2VA）、动作引导、末帧续接、首帧图生视频 | 默认 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`（8 GB 显存改 `…_w6a8`；INT4 需改模板） | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
+| `tela-video-fl2va.json` | 首帧 / 首尾帧视频（FL2VA） | 同一份混合主干 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` | `minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors` |
+| `tela-image.json` | 静态图（`frames=1`，走 Ref2VA 权重） | 同一份混合主干（图片能力由条目声明） | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
 
 只跑舞蹈 / 短剧 / 动作迁移三条路线，**一份 Ref2VA 权重 + 基础组件 + 一个 LoRA** 就够；FL2VA 那份只在要用首尾帧模板时才下。
 
@@ -127,13 +128,11 @@ huggingface-cli download Comfy-Org/MiniMax-H3 \
 **DiT 主干**——按 §1 选一套。注意官方把 DiT 放在仓库的 `dit/` 下，要先下到临时目录再移进 `diffusion_models/`：
 
 ```bash
-# NVFP4（仅 Blackwell）。本包只需要 ref2va 这一份，约 12.83 GB；fl2va / image 各约 12.83 / 12.84 GB，按需再下
-huggingface-cli download sfumato-ai/MiniMax-H3-NVFP4 \
-  dit/minimax-h3-ref2va-nvfp4.safetensors \
-  --local-dir /tmp/h3-nvfp4
-mv /tmp/h3-nvfp4/dit/minimax-h3-*.safetensors "$TELA_MODELS/diffusion_models/"
+# 默认：INT8 混合主干（一份权重同时覆盖 Ref2VA / FL2VA，约 20.9 GB）。本机来源是本地已有文件，
+# 官方仓库没有单独发布这份混合主干时，直接从自己已有的 diffusion_models/ 复用，不必再下
+# 8 GB 显存档改 w6a8：minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors（约 16 GB）
 
-# INT4（通用）。同样只需要 ref2va 这一份，约 11.77 GB；fl2va / image 各约 11.78 / 11.79 GB
+# INT4（通用备用）。同样只需要 ref2va 这一份，约 11.77 GB；fl2va / image 各约 11.78 / 11.79 GB
 huggingface-cli download sfumato-ai/MiniMax-H3-INT4 \
   dit/minimax-h3-ref2va-int4.safetensors \
   --local-dir /tmp/h3-dl
@@ -180,7 +179,7 @@ python tools/tela_env.py check --project <任务目录>/project.json            
 python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：返回 checkpoint + 配套 quant，或逐条列出拒绝原因
 ```
 
-`resolve-ref2va` 是启动器的自动选项来源：只在 `tela doctor` 认到的权重里挑，名称按完整文件名精确对应，格式必须在 `profiles.json` 的兼容表内，能力要满足视频（模板带 `audio=generate` 时还要音频），NVFP4 还要 `sm_120 / sm_121`。没有合格候选时退出码 `1`，不起来服务。
+`resolve-ref2va` 是启动器的自动选项来源：只在 `tela doctor` 认到的权重里挑，名称按完整文件名精确对应，格式必须在 `profiles.json` 的兼容表内，能力要满足视频（模板带 `audio=generate` 时还要音频）。没有合格候选时退出码 `1`，不起来服务。
 
 退出码：`0` 环境就绪；`1` 有缺失或不满足，逐条列出，每项附带下载命令与落位说明；`2` 探针自身跑不起来（找不到 tela、`doctor` 失败）。
 探针**不能**确认的事：LoRA 是否在 Tela 支持的格式内、显存是否够跑目标段长——这两项只有真跑一段才知道。
@@ -285,7 +284,7 @@ Tela 还支持 `TELA_CACHE`、`TELA_VRAM_BUDGET`、`TELA_CRF` 等运行期变量
 
 显式 `--checkpoint` 与工程记录不一致时直接报错——不允许 server 加载 A、Runner 请求 B。`tela_autostart=false`（连外部已起的服务）时跳过本地解析，权重由外部服务负责。
 
-`checkpoint` 与 `quant` 必须成对：INT8 权重配 NVFP4 量化这类错配，`tools/tela_env.py check --quant` 与 Runner 的 `check_models()` 都会在提交前拦下。
+`checkpoint` 与 `quant` 必须成对：INT8 权重配 INT4 量化这类错配，`tools/tela_env.py check --quant` 与 Runner 的 `check_models()` 都会在提交前拦下。
 
 ### 三个状态不能混为一谈
 
@@ -336,12 +335,12 @@ Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、
 |---|---|---|
 | 探针退出码 `2`，提示找不到 tela | 没装、不在 `PATH`、或 `TELA_BIN` 没设 | 回到第 2 步；或把 `tela.exe` 完整路径写进 `execution_policy.tela_bin` |
 | `tela doctor` 报 CUDA 不可用 | 驱动不支持 CUDA 12.8+，或没有 NVIDIA 显卡 | 升级驱动；Tela 只支持 NVIDIA |
-| 探针提示"需要 Blackwell（sm_120 / sm_121）" | 显卡不是 RTX 50 系，模板却是 NVFP4 | 改用 INT4 权重，并按 §6 改模板的 `checkpoint` 与 `quant` |
+| 探针提示"需要 Blackwell（sm_120 / sm_121）" | 模板被改成了只支持 Blackwell 的量化 | 改回 INT8 混合主干，或按 §6 改模板的 `checkpoint` 与 `quant` |
 | `tela serve` 启动即退出，日志报 `checkpoint not found: …Singularity…` | 发行包自带的 `presets/default.txt` 把缺省 checkpoint 写成了一份社区权重；preset 在 `--preset` 与 `--checkpoint` **都省略**时自动解析，缺文件就拒启 | 正常情况启动器会显式注入 checkpoint，缺工程记录时自动解析；若仍出现，说明解析也没找到合格候选——看控制台列出的 `rejected_checkpoints` 原因，或重新构建工程 |
 | serve 日志报 `bind(…:8791) failed: WSA error 10013` | 该端口落在 Windows/Hyper-V 的保留端口段（实机见过 8686–8785 整段保留） | 启动器已自动处理：查 `netsh interface ipv4 show excludedportrange protocol=tcp`，遇保留段向上换一个空闲端口并写回配置；手动排查时同样换段外端口写进 `tela_base_url` |
 | 启动器报 `Tela 服务启动失败` | 端口被占用、缺权重、显卡架构不符 | 控制台已打印日志首行与占用 PID/进程名；按提示换端口或补权重，不必再猜 |
-| 解析时某个权重被跳过 | 该权重的格式或能力没通过 `profiles.json` 的兼容规则 | 看 `rejected_checkpoints` 的 `reason`；W6A8 在未做运行时验证前不会自动选用，image-only 权重不进入视频候选 |
-| 报“量化与权重格式不一致” | checkpoint 是 INT8 / INT4，但 quant 还是 NVFP4 模板的 `dit=nvfp4a8` | 按 `profiles.json` 的 `runtime_compatibility` 把两者改成同一套，不能只改一个 |
+| 解析时某个权重被跳过 | 该权重的格式或能力没通过 `profiles.json` 的兼容规则 | 看 `rejected_checkpoints` 的 `reason`；未登记或能力不符的权重不会自动选用，image-only 权重不进入视频候选 |
+| 报“量化与权重格式不一致” | checkpoint 是 INT8，但 quant 还是别的档位（如 `dit=w4a8`） | 按 `profiles.json` 的 `runtime_compatibility` 把两者改成同一套，不能只改一个 |
 | Runner 报"tela serve 不可达" | 服务没起，且启动器没有代为拉起（`tela_autostart: false` 或直接运行 Runner） | 用 `一键启动.bat` 启动；或把 `tela_transport` 设成 `cli` |
 | Runner 报"tela serve 没有安装模板需要的权重" | 模型目录缺模板点名的那份 DiT | 按报错里的文件名补下（§4），或把 `tela_models` 指向正确的目录 |
 | 中文文件名的参考图报错 | Tela 是窄字符入口 | Runner 会自动把非 ASCII 路径暂存到纯 ASCII 目录；若任务目录与临时目录都含中文，设 `tela_workdir` |
@@ -366,3 +365,4 @@ Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、
 | 模板里的采样配方（checkpoint / 量化 / LoRA / 步数） | 取自 Tela 官方文档的配方，**已经真机渲染验证**（见下） |
 | 真机冒烟（静态图、单图视频、带音频、续接） | **已完成（2026-12-06，RTX 5080 16GB · tela v0.4.27）**：0.29MP / 39 帧四项全过——静态图（TelaImage 0.96MP PNG）、单图视频、外部音频（`ref_audio_0` + `audio=generate`，产物含 aac 音轨）、续接（上一段末帧进 `<Picture 2>`）；产物 ffprobe 复核 416×736 @24fps、帧数落在 17k+5 网格。实测：nvfp4 权重装载 2.9 s（50/50 层驻留 11.4 GB）、文本编码器 25.6 GB mmap 流式、每段渲染约 19 s（DiT ~10 s）。中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测 |
 | 经 ComfyUI 的旁路（Tela 仓库 `comfyui/` 下的轻量节点 `TelaVideoRender` / `TelaImageRender`） | 存在，但不是本包的 Tela 路线，**未经本包测试**。它们只是替一个已在运行的 `tela serve` 转发请求，输出是 `video_path` 而不是 `VIDEO`；要用的话按 ComfyUI 路线的"用户自带工作流"处理 |
+

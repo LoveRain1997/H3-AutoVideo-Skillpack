@@ -15,8 +15,8 @@ scenes 里的 prompt 字段原样复制，本工具不解析、不打印、不�
 
 用法：
   python tools/make_tela_view.py <任务目录>
-  python tools/make_tela_view.py <任务目录> --checkpoint minimax-h3-ref2va-nvfp4.safetensors \
-      --quant "dit=nvfp4a8,vae-video-dec=int8"
+  python tools/make_tela_view.py <任务目录> --checkpoint minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors \
+      --quant "dit=int8,vae-video-dec=int8"
   python tools/make_tela_view.py <任务目录> --force      # 覆盖已有的 Tela 视图
 
 不给 --checkpoint 时调 tools/tela_env.py resolve-ref2va，从本机 doctor 扫描结果里选
@@ -72,7 +72,7 @@ def main(argv=None) -> int:
                     help="要迁移的工程文件（变体工程写 project_xxx.json；视图名随之变 <stem>.tela.json）")
     ap.add_argument("--skillpack-root", default="", help="skill 仓库根（缺省=本工具所在仓库）")
     ap.add_argument("--checkpoint", default="", help="显式权重文件名（须与 --quant 一起给）")
-    ap.add_argument("--quant", default="", help='例如 "dit=nvfp4a8,vae-video-dec=int8"')
+    ap.add_argument("--quant", default="", help='例如 "dit=int8,vae-video-dec=int8"')
     ap.add_argument("--force", action="store_true", help="覆盖已存在的 Tela 视图")
     args = ap.parse_args(argv)
 
@@ -162,3 +162,5 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+

@@ -85,7 +85,7 @@ class TelaBuildTests(UnitBase):
         self.assertEqual((body["cfg"], body["sampler"], body["crf"]), (1.0, "lcm", 16))
         self.assertEqual(body["pix_fmt"], "yuv420p")
         self.assertEqual(body["model"], CHECKPOINT)        # 两个接口都用 model 选权重
-        self.assertEqual(body["quant"], "dit=nvfp4a8,vae-video-dec=int8")
+        self.assertEqual(body["quant"], "dit=int8,vae-video-dec=int8")
         self.assertEqual(body["audio"], "generate")
         self.assertNotIn("checkpoint", body)
         self.assertNotIn("prompt_neg", body)
@@ -99,7 +99,7 @@ class TelaBuildTests(UnitBase):
         for late in ("--prompt", "--ref", "--audio", "-o", "render", "--prompt-neg"):
             self.assertNotIn(late, argv)
         for flag, value in (("--checkpoint", CHECKPOINT), ("--lora", LORA + ":1.0:branch"),
-                            ("--quant", "dit=nvfp4a8"), ("--quant", "vae-video-dec=int8"),
+                            ("--quant", "dit=int8"), ("--quant", "vae-video-dec=int8"),
                             ("--spark", "on"), ("--shift", "12/3"), ("--seed", "0"),
                             ("--frames", "73"), ("--width", "672"), ("--height", "1184"),
                             ("--crf", "16"), ("--pix-fmt", "yuv420p"),   # 下划线键 → 连字符旗标
@@ -200,10 +200,10 @@ class TelaBuildTests(UnitBase):
     def test_needs_lists_checkpoint_lora_and_quant(self):
         ckpts, loras, quant = run_all.tela_needs([video_graph(lora=[LORA + ":1.0:branch"]),
                                                   tela_template("tela-video-fl2va.json"), None])
-        self.assertEqual(ckpts, [CHECKPOINT, "minimax-h3-fl2va-nvfp4.safetensors"])
+        self.assertEqual(ckpts, [CHECKPOINT])            # 两个模板共用同一份混合主干
         self.assertEqual(len(loras), 2)
         self.assertNotIn(":1.0", " ".join(loras))
-        self.assertIn("nvfp4a8", quant)
+        self.assertIn("int8", quant)
 
     def test_workdir_needs_an_ascii_path(self):
         self.assertEqual(run_all.tela_workdir({"tela_workdir": str(self.tmp / "tela_work")}),
@@ -445,8 +445,7 @@ class TelaCliClientTests(UnitBase):
         tpl = tela_template()
         with unittest.mock.patch.dict(os.environ, self.env(), clear=False):
             self.client.check_models([tpl])                  # 全都在：通过
-            for bad, needle in ((self.env(FAKE_TELA_CC="89"), "sm_120"),
-                                (self.env(FAKE_TELA_NO_CUDA="1"), "CUDA 不可用")):
+            for bad, needle in ((self.env(FAKE_TELA_NO_CUDA="1"), "CUDA 不可用"),):
                 with unittest.mock.patch.dict(os.environ, bad, clear=False):
                     with self.assertRaisesRegex(RuntimeError, needle):
                         self.client.check_models([tpl])
@@ -471,10 +470,10 @@ class TelaCliClientTests(UnitBase):
                 self.client.check_models([tpl])
 
     def test_check_models_blocks_checkpoint_quant_mismatch(self):
-        """INT8 权重配 NVFP4 量化：提交前拦下，不等服务端报错。"""
+        """INT8 权重配 INT4 量化：提交前拦下，不等服务端报错。"""
         tpl = tela_template()
         name = "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors"
-        tpl["1"]["inputs"]["checkpoint"] = name
+        tpl["1"]["inputs"]["quant"] = "dit=w4a8,vae-video-dec=int8"
         (self.models / "diffusion_models" / name).write_bytes(b"weights")
         with unittest.mock.patch.dict(os.environ, self.env(), clear=False):
             with self.assertRaisesRegex(RuntimeError, "成对统一"):
@@ -508,7 +507,7 @@ class TelaCliClientTests(UnitBase):
         self.assertTrue(staged_song.isascii(), staged_song)
         self.assertEqual(Path(staged_song).parent, (self.work / "in").resolve())   # 外部音频走 --audio 文件
         for flag, value in (("--checkpoint", CHECKPOINT), ("--lora", LORA + ":1.0:branch"),
-                            ("--frames", "73"), ("--quant", "dit=nvfp4a8")):
+                            ("--frames", "73"), ("--quant", "dit=int8")):
             self.assertTrue(has_pair(argv, flag, value), f"{flag} {value} 不在 {argv}")
         i = argv.index("--prompt")
         self.assertTrue(argv[i + 1].startswith("@"))
@@ -884,7 +883,7 @@ class EndToEndServer(_E2E):
     def test_missing_checkpoint_stops_before_any_submit(self):
         task = self.task()
         self.policy(task)
-        self.mock.models = ["minimax-h3-fl2va-nvfp4.safetensors"]
+        self.mock.models = ["minimax-h3-ref2va-nvfp4.safetensors"]
         write_json(task / "project.json", project([scene("S01")], self.mock.url))
         code, out = run_runner(task)
         self.assertEqual(code, 1)
