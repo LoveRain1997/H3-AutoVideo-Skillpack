@@ -102,18 +102,28 @@ class ProtocolSchemaTests(unittest.TestCase):
 
 
 class QualityBarTests(unittest.TestCase):
-    def test_every_route_has_a_threshold_and_rubric_version(self):
+    def test_every_route_declares_its_review_policy(self):
         bar = load(QUALITY / "quality-bar.json")
         self.assertEqual(bar["schema"], "quality-bar/v1")
         for route, item in bar["routes"].items():
             with self.subTest(route=route):
-                self.assertGreater(item["delivery_threshold"], 0)
-                self.assertLessEqual(item["delivery_threshold"], item["scale"])
-                self.assertTrue(item["rubric_version"])
+                self.assertTrue(item["blocker_policy"])
+                self.assertTrue(item["rubric_path"])
+                if item["delivery_threshold"] is None:
+                    # unscored route: no numeric gate anywhere, the review's go/no-go stands alone
+                    self.assertIsNone(item["scale"])
+                else:
+                    self.assertGreater(item["delivery_threshold"], 0)
+                    self.assertLessEqual(item["delivery_threshold"], item["scale"])
+                    self.assertTrue(item["rubric_version"])
 
-    def test_dance_threshold_is_80_not_hidden_in_a_script(self):
+    def test_dance_is_unscored_and_blocker_only(self):
         bar = load(QUALITY / "quality-bar.json")
-        self.assertEqual(bar["routes"]["dance"]["delivery_threshold"], 80)
+        dance = bar["routes"]["dance"]
+        self.assertIsNone(dance["delivery_threshold"])
+        self.assertIsNone(dance["scale"])
+        self.assertIn("不能往下走", dance["blocker_policy"])
+        self.assertEqual(dance["art_review_output"], "task/art-review.md")
 
     def test_protocol_documents_exist(self):
         for name in ("README.md", "contract-protocol.md", "review-protocol.md", "final-acceptance.md"):

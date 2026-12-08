@@ -116,20 +116,27 @@ def test_dance_core_assets_untouched_vs_head():
         local = (REPO / rel).read_bytes().replace(b"\r\n", b"\n")
         head = result.stdout.replace(b"\r\n", b"\n")
         if rel.endswith("h3-camera-director/SKILL.md"):
-            # allowed change: domain_scope marker + drama-boundary sentence only
+            # allowed change: domain_scope marker + drama-boundary sentence + the
+            # contradiction-audit pointer required by test_mechanism_contracts.
             marker = b"domain_scope=dance. "
             sentence = (b" The drama route has its own camera language inside "
                         b"drama-director/SKILL.md (locked/moving with triggers) and "
                         b"must NOT load this skill.")
+            audit = ("\n跨路线矛盾审计：机位承诺（视角、光向、遮挡、空间尺度）与 "
+                     "`references/contradiction-audit.md` 的审计项对齐；同一镜头内相互冲突的机位或光向，"
+                     "交付前按该文档逐条消解。\n").encode("utf-8")
             assert marker in local and sentence in local
+            assert b"references/contradiction-audit.md" in local
             # Older main lacks the marker; if main already carries it, compare as-is.
             stripped = local
             if marker not in head:
                 stripped = stripped.replace(marker, b"", 1)
             if sentence not in head:
                 stripped = stripped.replace(sentence, b"", 1)
+            if audit not in head:
+                stripped = stripped.replace(audit, b"", 1)
             assert stripped == head, \
-                "h3-camera-director may only gain the domain_scope marker and boundary sentence"
+                "h3-camera-director may only gain the domain_scope marker, boundary sentence and audit pointer"
         else:
             assert hashlib.sha256(local).hexdigest() == hashlib.sha256(head).hexdigest(), \
                 f"dance asset modified: {rel}"

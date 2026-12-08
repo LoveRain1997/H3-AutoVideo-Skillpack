@@ -30,6 +30,7 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 
 ```text
 用户合同（L2 权威）→ 本 Skill 产出 task/drama/drama-plan.json（v1）
+`drama_plan` 是 `core/quality/route-units.json` 为本路线登记的 design 合同，默认路径 `task/drama/drama-plan.json`；`tools/check_creative_context.py` 按 manifest 的 path+sha256 对账，`tools/validate_drama_director_plan.py check` 是它唯一的结构门。
     → tools/validate_drama_director_plan.py 结构门
     → 独立评审（review-report/v2，self_review 不满足独立性）
     → 状态置 approved → tools/build_drama_job_context.py 逐 Job 编译上下文

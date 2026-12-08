@@ -141,3 +141,5 @@ Read the shot back and answer six design questions:
 6. Is the whole block written in relations, with no measurements?
 
 A "no" is a design revision, not a score deduction.
+
+跨路线矛盾审计：机位承诺（视角、光向、遮挡、空间尺度）与 `references/contradiction-audit.md` 的审计项对齐；同一镜头内相互冲突的机位或光向，交付前按该文档逐条消解。

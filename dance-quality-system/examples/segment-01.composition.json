@@ -54,7 +54,7 @@
      "role": "main",
      "source": {
       "read_status": "full_entry",
-      "heading_line": 312,
+      "heading_line": 314,
       "entry_quote": "拍1-2(沉)含胸低头、呼气;拍3-4(提)节节抬头挺腰、吸气",
       "candidates": ["A1", "C9"],
       "reason": "C1 是所有古风的呼吸引擎，标题 4-8 拍，取最短的 4 拍做建立；A1 是宅舞底链不合舞种，C9 是地面慢板、本段全程站立"
@@ -91,7 +91,7 @@
      "role": "main",
      "source": {
       "read_status": "full_entry",
-      "heading_line": 318,
+      "heading_line": 320,
       "entry_quote": "拍1-2 左臂上撩右臂下落;拍3-4 交替,双臂在胸前连成横八字;重心随环左右移",
       "candidates": ["C3", "C16"],
       "reason": "拼舞模板把发展节定为手部组合链；C2 是 4 拍的平圆手臂链，出态「双臂一上一下」正好接下一链的一手斜上指。C3 立圆托月要下胸腰、C16 长达 10 拍，都不适合这里的 2.5 秒窗口"
@@ -128,7 +128,7 @@
      "role": "main",
      "source": {
       "read_status": "full_entry",
-      "heading_line": 335,
+      "heading_line": 337,
       "entry_quote": "拍1-2 拧腰 45°、出胯、一手斜上指或叉腰;拍3-4 定住亮相,头随拧方向",
       "candidates": ["C4", "C6"],
       "reason": "拼舞模板把 C5 点名为扩展节；2-4 拍，这里用满 4 拍（前 2 拍拧倾出胯、后 2 拍定住亮相），出态的拧身正好给后面的平转当蓄力。C4 需要扇子道具，C6 是行进链会把人带离定点"
@@ -165,7 +165,7 @@
      "role": "hero",
      "source": {
       "read_status": "full_entry",
-      "heading_line": 350,
+      "heading_line": 352,
       "entry_quote": "拍1-2 起转;拍3-6 连续 3-4 个快平转走小弧线,双臂一开一合驱动;拍7-8 急停面向镜头、双臂胸前交叉猛然打开、亮相定住",
       "candidates": ["C7", "C35"],
       "reason": "C8 是库里标明「全片唯一高潮」的 8 拍链，正好填满最后一个乐句；C7 只有两拍、是单发转，撑不起高光；C35 是 C8 强化版、8.5 拍且要行进，超出这段的定点空间"
