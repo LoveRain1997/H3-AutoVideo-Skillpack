@@ -1,0 +1,118 @@
+# 实际产出边界（四条业务线通用）
+
+本文件是「AI 在项目里到底该写哪些文件」的唯一权威。各路线 SKILL 的交付清单与本文件冲突时，以本文件为准。
+
+## 0. 三条规则
+
+1. **一份事实只有一个家。** 切段时间只在 `cuts_manifest.json`，动作链只在 `dance-composition.json`，剧情与分支只在 `story-master.json`，能力状态只在 `capability-registry.json`。别处一律引用，不复制。
+2. **写出来的文件只有三种归宿：下游要读（AI 写）／机器生成（AI 不写、不改）／不产出。** 没有消费者的文件不写。
+3. **报告类全项目只留两份**：`task/gate-report.md`（测试脚本落盘）和 `task/art-review.md`（独立评审回执）。AI 不写自评、进度、分析、总结类 Markdown。
+
+「想过」的证据只记选择，一句话理由，不写论述。下游不读的内容，留在对话里，不落盘。
+
+---
+
+## 1. 舞蹈（dance）
+
+### AI 必写（下游真实消费）
+
+| 产物 | 谁在读 |
+|---|---|
+| `task/creative_context.json` | 测试脚本 input-context；测试脚本回写哈希与门禁状态 |
+| `task/build-config.json` | `templates/build.py` |
+| `task/reference-map.json` | reference-mapper；评审投喂包 |
+| `task/music-analysis.json`（有音频才写；没有就不建文件） | 评审投喂包 |
+| `task/dance-composition.json`（编排唯一源） | 合同校验器；评审投喂包 |
+| `task/storyboard.json`（分镜唯一源） | storyboard 校验器；评审投喂包 |
+| `task/creative_decisions.json`（只记 use / not_use / unsupported / needs_user_confirmation + 一句理由） | 提示词校验器 |
+| `task/knowledge_trace.json`（只登记「动链编号 → 动作库行号」，不写说明） | 来源校验器 |
+| `task/segment-plan.json`（由 composition 适配，只补 handoff、机位摘要、prompt_file） | `templates/build.py` |
+| `task/master-prompt.md` + `prompts/segNN.md` | 母稿校验、批次校验、H3 审计、runner |
+| `task/art-review.md`（评审会话写，导演不写） | 导演按回执修改 |
+
+### 机器生成（AI 不写、不改）
+
+`task/cuts_manifest.json`（audio-lyric-splitter）、`project.json` / `workflow*.api.json` / `execution-policy.json` / `全部提示词合并.md`（build.py）、`task/review-request.md`（生成器）、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`（测试脚本）、`task/lora_decision.json`（LoRA 决策流程）。
+
+### 不产出
+
+`prompt_audit.json`、`art-review-upgrade.json`（经验上收写进 `art-review.md` 末节「经验上收」，没有就写一句「本轮无」）、`time_contract.json`、`compile_status.json`（测试脚本不要求）、`h3-segments.json`、`workflow-analysis.json`、`choreography.json`（已退役）、任何自评／进度／分析类 Markdown。
+
+---
+
+## 2. 短剧（drama）
+
+### AI 必写
+
+| 产物 | 谁在读 |
+|---|---|
+| `task/creative_context.json` | 测试脚本 |
+| `task/drama/drama-plan.json`（导演计划，`status=approved`） | 计划校验器、能力门、Context 编译器 |
+| `task/episode-master.md`（整集母稿） | 母稿校验、批次校验、评审投喂包 |
+| `prompts/jobNN.md` | 批次校验、H3 审计、runner |
+| `task/common/capability-registry.json`（只在声称 `verified` 时改；没真实证据就保持 `unverified`） | 能力门 |
+| `task/common/canon.json` / `reference-registry.json` / `asset-registry.json`（用了共享 Core 才写） | 上下文检查、评审投喂包 |
+| `task/reviews/`（独立评审报告，评审会话写） | 计划校验器核对 `review_refs` |
+| `task/art-review.md`（评审会话写） | 导演按回执修改 |
+
+`task/common/decisions.jsonl` 不是必写：只有重大取舍追加一行。
+
+### 机器生成
+
+`task/generation/contexts/<JOB>.json`（测试脚本编译）、`task/review-request.md`、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`。
+
+### 不产出
+
+逐镜分镜 Markdown、镜头表、人物小传、情节分析、任何自评／进度类文件。镜头设计只存在于 `drama-plan.json` 和 `prompts/jobNN.md`。
+
+---
+
+## 3. 动作迁移（motion_transfer）
+
+### AI 必写
+
+| 产物 | 谁在读 |
+|---|---|
+| `task/creative_context.json` | 测试脚本 |
+| `task/build-config.json` | `templates/build.py` |
+| `reverse-engineering/` 下每个参考来源一份证据（看到了什么、证据帧、哪些是推测） | 上下文检查、母稿评审 |
+| `task/reference-map.json`（目标人物映射，左右身份全片锁定） | 评审投喂包、提示词引用 |
+| `master/motion-sequence.json`（动作序列唯一源） | 迁移校验器、`master/transfer-plan.json` 引用 |
+| `master/transfer-plan.json`（模式与分段计划，`segments` 在这里） | 迁移校验器 |
+| `task/transfer-master.md`（统一迁移母稿） | 母稿校验、批次校验 |
+| `prompts/segNN.md` | 批次校验、H3 审计、runner |
+| `task/art-review.md`（评审会话写） | 导演按回执修改 |
+
+### 机器生成
+
+`task/review-request.md`、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`、`project.json` / `workflow*.api.json`（build.py）。
+
+### 不产出
+
+`task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json`、反推中文报告、onset 表单独落盘。这些内容分别归入 `reverse-engineering/`（证据）、`master/motion-sequence.json`（动作）、`master/transfer-plan.json`（分段与段末交接）。
+
+---
+
+## 4. 视觉小说（galgame）
+
+### AI 必写
+
+| 产物 | 谁在读 |
+|---|---|
+| `task/creative_context.json` | 测试脚本 |
+| `task/galgame/story-master.json`（唯一设计源：剧情弧、角色 `identity_anchor`、场景 `scene_anchor`、分支图 `route_graph`、资产计划 `asset_plan` 全在这一份） | 结构校验器、评审投喂包、母稿编译依据 |
+| 原文事实账本一份（`story-master.json` 的 `source.canon_ledger` 指向它；用共享 Core 的项目就是 `task/common/canon.json`） | 结构校验器、评审投喂包 |
+| `task/story-master.md`（JSON 的直译母稿：场景顺序与分支，不新增设定） | 母稿校验、批次校验、评审投喂包 |
+| `galgame.json`（运行数据） | galgame-runtime / launcher |
+| `prompts/sceneNN.md` | 批次校验、runner |
+| `task/art-review.md`（评审会话写） | 导演按回执修改 |
+
+启用 CF 时：`workflows/image.api.json`、`workflows/image_map.json`。
+
+### 机器生成
+
+`task/review-request.md`、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`、`assets/` 下已生成的图片。
+
+### 不产出
+
+`character_bible.md`、`world_scene_bible.md`、`route_graph.md` / `route_graph.json`、`visual_asset_plan.md`、`task/knowledge_trace.json`（galgame 的知识证据就是 `story-master.json`）。角色与场景锚点、分支图、资产计划只存在于 `story-master.json`，不另立平行文档。

@@ -73,8 +73,8 @@ ComfyUI 的 `input/` 是**运行时交接目录**，不是项目存储：
 
 | 模式 | 设计期必产 | 出片时 |
 |---|---|---|
-| dance | task/reference-map、knowledge_trace、choreography、camera-plan、segment-plan、prompt_audit、prompts/ | 追加 PROJECT_SCAFFOLD §2 视频工程骨架 |
-| drama | 原文账本、task/director_plan、drama_score、prompts/ | 同上 |
-| motion_transfer | task/video_forensics、choreography_breakdown、reference-map、segment_plan、prompts/ | 同上 |
+| dance | task/reference-map、knowledge_trace、dance-composition、storyboard、segment-plan、creative-decisions、prompts/ | 追加 PROJECT_SCAFFOLD §2 视频工程骨架 |
+| drama | 原文账本、task/drama/drama-plan、prompts/ | 同上 |
+| motion_transfer | reverse-engineering/、task/reference-map、master/motion-sequence、master/transfer-plan、prompts/ | 同上 |
 | galgame | galgame.json、launcher、assets/、saves/ | 绝不生成 Runner project.json |
 | image_only | 图片分析 + 可选 reference map | 不建视频/Galgame 文件 |

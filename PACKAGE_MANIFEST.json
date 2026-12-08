@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 378,
+  "file_count": 379,
   "files": [
     {
       "path": ".gitignore",
@@ -12,8 +12,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 20469,
-      "sha256": "474b5d1dce3f1f0fcbaef8c6d81ab5218610e1e486a31f32302e630212e55a08"
+      "bytes": 20478,
+      "sha256": "14334108de7c40279ae9242ab877d22f7adf7d0b87afad769b4a50cbf0e2148b"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -32,8 +32,8 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 22299,
-      "sha256": "a36d36d380e8a976ad3acf7fae59223586d7275d5f75b656a4c5c90efb7d04c1"
+      "bytes": 22143,
+      "sha256": "3da14f13947690e8c959c5e8504f6c83ed02116c740aab0f0e5044d94ca0ddbd"
     },
     {
       "path": "FIXED_PIPELINE.md",
@@ -72,8 +72,8 @@
     },
     {
       "path": "PROJECT_WORKSPACE.md",
-      "bytes": 4919,
-      "sha256": "bdbcadc8cc4573b941676337ac3e5a38f6847a447e763829fc39444c1f05ddb0"
+      "bytes": 4851,
+      "sha256": "4246a90cb32e9696852a632d97236fa0d88d6fba710f6e9902c31d197f1207b7"
     },
     {
       "path": "README.md",
@@ -154,6 +154,11 @@
       "path": "core/README.md",
       "bytes": 4354,
       "sha256": "145d6ab8d29f3af34fea99122e70c70d6a9cc87a4c11531e70fa55378f0e1014"
+    },
+    {
+      "path": "core/quality/deliverables.md",
+      "bytes": 7026,
+      "sha256": "b6ba1cea35237552f058415a618c53b3fed40ebe215c2195a830ee6bad841dad"
     },
     {
       "path": "core/quality/reference-authority.md",
@@ -732,13 +737,13 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 19752,
-      "sha256": "d94ad72ed1f01d2db40b8d723f47860eed762465c21adfdb02179c20f9690062"
+      "bytes": 20206,
+      "sha256": "136d0f786f78c23ba66409ad5eb9024a0fcf1c58665f8c57663429b1e19d1b86"
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 16358,
-      "sha256": "8422b51eaa8580232862285e4167c59fef3f9fa72a3fbbfced5ee511a60bb467"
+      "bytes": 16688,
+      "sha256": "ee517376d69bc28fae31d03089137a9b622c03dc4ba4539de6d676e03ece484e"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -747,8 +752,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 19552,
-      "sha256": "23333fb2109e27d0e9d86566177dbef21ff48f5c6d3b4361dbd6cffcac23b471"
+      "bytes": 20059,
+      "sha256": "90526f06be05a7739cf32b551328641c1baad6f31fc689166be812c54f900df6"
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
@@ -837,8 +842,8 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 21365,
-      "sha256": "c699cdbf20901d75bbbc8225b34eb62f2a56726919eed768d8134dd3f7d63609"
+      "bytes": 25375,
+      "sha256": "1a9773234aef336812c761e7019f6d7028553f26abf48796252d28484cd23010"
     },
     {
       "path": "skills/video-segment-planner/SKILL.md",

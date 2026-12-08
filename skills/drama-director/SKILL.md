@@ -139,4 +139,6 @@ python tools/gate.py . --report task/gate-report.md
 | 整集母稿 | `task/episode-master.md` | 先于任何分段提示词存在并通过评审 |
 | H3 提示词 | `prompts/jobNN.md`，由 h3-multimodal-prompt 按上下文产出 | 测试脚本全绿 + 艺术自检通过 |
 
+**清单之外不建文件**：逐镜分镜 Markdown、镜头表、人物小传、情节分析、自评与进度记录都不写——镜头设计只存在于 `drama-plan.json` 和 `prompts/jobNN.md`，取舍理由只有重大项才追加 `task/common/decisions.jsonl`。每个产物谁在读见 `core/quality/deliverables.md`。
+
 **禁止**：没有过结构门的计划写最终提示词；一个 Job 塞多个真实镜头（无固定时长豁免流程不成立）；把“电影感”“专业运镜”当要求写进提示词；把规则编号或中文规划注记写进 H3 正文；在写作过程中逐个运行校验脚本。

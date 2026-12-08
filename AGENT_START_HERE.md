@@ -77,7 +77,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 | 合同检查（硬门） | `dance-quality-system/check_composition.py` | 三态 `CONTRACT_PASS / BLOCKED / NOT_RUN`；ERROR 阻断，INFO 是事实交艺术审核；**没有 WARN 层**；不通过不得写提示词 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | `prompts/segNN.md`（编号不进正文） |
 | 艺术审核（硬门） | `core/quality/director-stand.md` 的舞蹈导演台 + `prompts/` 全部段落提示词 | `task/art-review.md`：五问答案 + 一张待改清单 |
-| 格式审计 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md`（合同 5 项） | `task/prompt_audit.json` + final prompt（只在这最后一步定稿） |
+| 格式审计 | 测试脚本 `tools/gate.py` 一次跑完（含合同 5 项） | `task/gate-report.md`（脚本落盘）；不手写 `prompt_audit.json` |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
 
 **评分不进流程**：艺术审核只给判断与待改清单，不给分数；旧的打分文档与 schema 已删除，不留历史分数。

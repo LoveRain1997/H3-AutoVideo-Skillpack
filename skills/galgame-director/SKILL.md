@@ -157,12 +157,12 @@ python tools/gate.py .      # 母版结构门等全部校验，一次报全
 
 优先复用同一场景背景和角色基础立绘，避免每个对话节点都生成一张新图。只有情绪、姿势、服装或剧情状态发生明显变化时，才新增角色立绘变体。CG 只分配给重要剧情节点。
 
-资产 prompt 必须包含可执行的构图、角色外观、场景、画风、画幅建议；同一角色的外观设定应引用同一份 character bible。不能凭空添加人物、服装、道具或场景事实。
+资产 prompt 必须包含可执行的构图、角色外观、场景、画风、画幅建议；同一角色的外观设定应引用 `story-master.json` 里同一个 `characters[].id` 的锚点。不能凭空添加人物、服装、道具或场景事实。
 
 **图片一致性硬约束（2026-12-03 定案，生成图片时必须逐条满足）**：
 
-1. **单一事实源**：`character_bible.md` / `world_scene_bible.md` 是角色与场景的唯一权威；
-   每个资产 prompt 都必须能追溯到这两份文档的条目，禁止凭印象另写外貌/场景描述。
+1. **单一事实源**：`story-master.json` 的 `characters[].identity_anchor` 与 `locations[].scene_anchor` 是角色与场景的唯一权威；
+   每个资产 prompt 都必须能追溯到这两处条目，禁止凭印象另写外貌/场景描述。
 2. **角色锚点链**：同一角色的所有立绘/CG 共享固定锚点描述（发色瞳色脸型体型、标志性服饰与配饰、
    画风），逐字复用同一段 `identity_anchor`；情绪/姿势变体只改姿势、表情、机位，不改身份与服装。
    有参考图时把该图作为该角色的 `refs[0]`（身份锚点图），全流程一致。
@@ -215,17 +215,17 @@ python tools/gate.py .      # 母版结构门等全部校验，一次报全
 
 ### 7. 最终交付
 
-输出：
-- `task/galgame/story-master.json`（galgame-story-master/v1，先过 G11 结构门；这是设计合同，分支图在 `route_graph`）
-- `task/story-master.md`（由上面的 JSON 编译出的母稿；两者不是同一份东西，母稿不另起剧情）
-- `canon_ledger.md`
-- `character_bible.md`
-- `route_graph.md` 或 `route_graph.json`
-- `visual_asset_plan.md`
+你写的只有这些：
+- `task/galgame/story-master.json`（galgame-story-master/v1，先过 G11 结构门；这是唯一设计源——角色 `identity_anchor`、场景 `scene_anchor`、分支图 `route_graph`、资产计划 `asset_plan` 全在这一份）
+- `task/story-master.md`（上面 JSON 的直译母稿，只写场景顺序与分支，不新增设定；两者不是同一份东西）
+- 原文事实账本一份（`story-master.json` 的 `source.canon_ledger` 指向它；用共享 Core 的项目就是 `task/common/canon.json`，不另立第二份）
 - `galgame.json`
-- `task/knowledge_trace.json`（可参考 `templates/galgame-knowledge-trace.template.json`）
+- `prompts/sceneNN.md`
+- 评审会话写 `task/art-review.md`
 - 若启用 CF：`workflows/image.api.json`、`workflows/image_map.json`
 - `assets/` 目标目录（未生成的图片如实标记 pending）
+
+**不再另写**：`character_bible.md`、`world_scene_bible.md`、`route_graph.md` / `route_graph.json`、`visual_asset_plan.md`、`task/knowledge_trace.json`（galgame 的知识证据就是 `story-master.json`）。这些内容各有唯一的家，复制一份只会让两份打架。
 - 根目录 `galgame_launcher.py`
 
 必须先验证 JSON 和所有节点/分支/资产引用，再交付。未经实际启动测试，不要声称 UI 已在用户电脑运行。
