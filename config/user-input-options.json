@@ -65,12 +65,13 @@
   "adaptation_fidelity": {
    "label": "小说改编希望多忠于原文？",
    "options": [
-    {"key": "strict", "label": "A. 严格忠于原文（默认）：事件/关系/台词不擅改"},
-    {"key": "light", "label": "B. 轻度短剧化（推荐）：保留事件动机，轻微口语化", "recommended": true},
-    {"key": "fast", "label": "C. 强节奏改编：可重排/合并/压缩，核心设定不变"},
-    {"key": "visual_only", "label": "D. 只做视觉化，不改文字"}
+    {"key": "strict", "label": "A. 严格忠于原文：事件/关系/台词/结局都不改，只换媒介"},
+    {"key": "light", "label": "B. 轻度短剧化（默认）：保留事件关系结局，轻微口语化，可增删过场", "recommended": true},
+    {"key": "fast", "label": "C. 强节奏改编：可重排/合并/压缩，可新增原创过场与视觉元素，核心设定不变"},
+    {"key": "free", "label": "E. 自由再创作：保留人物内核与世界观，结构/关系/结局可重新设计"},
+    {"key": "visual_only", "label": "D. 只做视觉化，不改文字（工作范围，可与上面任一档并列）"}
    ],
-   "default": "light", "source": "用户选择；strict/visual_only 禁止自动润色台词", "group": "简易", "mode": "drama"
+   "default": "light", "source": "用户选择；未明确时按 light 并告知用户；strict 逐字不改，含 visual_only 时不改台词", "group": "简易", "mode": "drama"
   },
   "rhythm_preference": {
    "label": "这条短剧的节奏偏向？会影响拍数、镜头长度和停顿配比。",

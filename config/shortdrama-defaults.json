@@ -19,7 +19,7 @@
       "scene",
       "prop"
     ],
-    "adaptation": "导演台 novel-script P1-P5（拆爽点/视觉化/合并/分集卡点/台词口语化）；节段只定戏剧内容，镜头设计交给 skills/drama-director",
+    "adaptation": "novel-to-assets 的 P1-P5（拆爽点/按内容选媒介/合并/分集卡点/台词口语化，执行方法写在 skills/novel-to-assets/SKILL.md）；节段只定戏剧内容，镜头设计交给 skills/drama-director",
     "workflows": "用户提供 API 格式；界面格式由 run_all.py 内嵌转换器自动纠正",
     "honest_failure": [
       "映射节点不存在",
