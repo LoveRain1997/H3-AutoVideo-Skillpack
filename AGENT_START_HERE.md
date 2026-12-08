@@ -61,8 +61,10 @@ AGENT_START_HERE → intent-router 判定任务类型
 ### 舞蹈路线总流程（不可跳过、不可乱序）
 
 ```
-完整导入（需求/参考图/音频/动作库完整原文同时在场）→ 整体理解并直接编成一支完整的舞（不设预选清单）→ 写分镜 → 合同检查 → 最后分段写成 H3 提示词 → 艺术审核
+完整导入（需求/参考图/音频/动作库完整原文/镜头知识同时在场）→ 导演构思（整支 MV 的视觉命题与镜头语法）→ 动作与镜头共同设计成一支完整的舞（不设预选清单）→ 全片镜头时间轴 → 剪辑与转场 → 合同检查 → 按生成段编译成 H3 提示词 → 导演审片
 ```
+
+> **Segment 是生成窗口，Shot 是导演镜头，两者没有一一对应关系。** 一个生成段可以只有一个长镜头，也可以有多个镜头；一个镜头也可以跨过生成边界。是否切镜由导演决定，镜头数量与运动次数不是质量指标。舞蹈路线是 MV 导演系统：先想作品和观众，再想画面和镜头关系，最后才想摄影机怎么动（见 `skills/dance-director/SKILL.md` §2）。
 
 舞蹈路线对应产物（全部落盘到 `task/`，缺一不可进入 H3 提示词）：
 
@@ -72,13 +74,14 @@ AGENT_START_HERE → intent-router 判定任务类型
 |---|---|---|
 | 读需求与授权 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单、角色/服装/空间约束、创作边界；仅实际生成时才验工作流 API |
 | 听歌取拍点 | `skills/music-analysis/SKILL.md` | BPM/置信度/onset/乐句/歌词；无音频标 `music.status=unavailable`，禁止编造 |
-| 导入与整体创作 | Rev.1.14 完整原文（全库在场）+ 音乐 + 人物/场景/服装 + 镜头知识 | 直接形成一支完整舞蹈的动作发展、舞句与镜头；声明用库的条目记入 `knowledge_trace.json`（**不设预选清单**，编号覆盖率不是质量指标） |
+| 导演构思 | `skills/dance-director/SKILL.md` §2 + Rev1.14 E/H/I/J 章 + 01 拍摄技巧总纲（按意图取用） | `task/art-direction.json`：视觉命题、观众体验、视觉母题、音乐戏剧结构、空间设计、镜头语法、剪辑语法、参考权责 |
+| 导入与共同创作 | Rev.1.14 完整原文（全库在场）+ 音乐 + 人物/场景/服装 + 镜头知识 | 动作与镜头在同一次判断里互相推演，直接形成一支完整舞蹈的动作发展、舞句与镜头；声明用库的条目记入 `knowledge_trace.json`（**不设预选清单**，编号覆盖率不是质量指标） |
 | 综合编舞 | `skills/dance-choreography/SKILL.md` | `task/dance-composition.json`（一支完整舞蹈的真实结果，编排唯一权威源；不是编号清单） |
-| 写分镜 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（动作与相机共用段内绝对时间线；每镜 `motion_refs` + `visible_action_focus`） |
+| 全片镜头时间轴 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（Shot Timeline；每镜有观看目的、摄影设计与切镜理由，可与生成段多对一或跨段延续） |
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
 | 合同检查（硬门） | `dance-quality-system/check_composition.py` | 三态 `CONTRACT_PASS / BLOCKED / NOT_RUN`；ERROR 阻断，INFO 是事实交艺术审核；**没有 WARN 层**；不通过不得写提示词 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | `prompts/segNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
-| 艺术审核（硬门） | `core/quality/director-stand.md` 的舞蹈导演台 + `prompts/` 全部段落提示词 | `task/art-review.md`：五问答案 + 一张待改清单 |
+| 导演审片（硬门） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单 |
 | 格式审计 | 测试脚本 `tools/gate.py` 一次跑完（含合同 5 项） | `task/gate-report.md`（脚本落盘）；不手写 `prompt_audit.json` |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
 
@@ -99,6 +102,8 @@ AGENT_START_HERE → intent-router 判定任务类型
 ```
 
 四条业务线（舞蹈 / 短剧 / 动作迁移 / galgame）相同：AI 按 Skill 写完全部产物后，**只运行一次** `python tools/gate.py <项目根>`，它按路线把全部校验一次跑完、一次报全；不要在写作过程中逐个调用 `tools/` 下的脚本。环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前执行。
+
+> **短剧导演系统（2026-12-09）**：先判作品形态，画幅决定摄影语法（`episode_engine.format`）；多集项目先立系列故事引擎，单集按「开场建立期待 → 行动 → 升级 → 兑现 → 集尾」设计并追踪期待兑现；关键事件按 刺激→意图→策略→可见行为→对手反应→关系变化→观众认知 推导。**剪辑关系写在 Shot 之间（`edit_relation`），Job 边界不等于剪辑边界**——每个 Job 声明 `continuity_mode`，决定从上一 Job 继承什么、允许变什么。方法见 `skills/drama-director/references/short-drama-directing.md`。
 
 | 阶段 | 必读文件 | 必交产物 |
 |---|---|---|
@@ -136,7 +141,8 @@ AGENT_START_HERE → intent-router 判定任务类型
 4. **L0/L1/L2 不是许可门**：它们只描述"沿用 / 改编 / 原创"的来源事实。普通原创衔接、动作变奏与组合是正常编舞，不需要额外授权；用户当前的创作要求和明确边界才是授权依据。
 5. **只有声明用库的条目需要真实溯源**：声明 `chain` 的动作，编号、原文行号与引句必须与库一致（`CHAIN-UNKNOWN` / `SOURCE-LINE` / `SOURCE-QUOTE` / `E_CHAIN_*` 阻断伪造）。不要求每一段、每个动作或每句 H3 动作短语都映射到库条目；原创与综合编排的动作直接写清身体机制并标 original / adapted。
 6. **提示词由 AI 整合写作**：不是把库条目原文机械拼贴。`dance-composition.json`、`storyboard.json`、`knowledge_trace.json` 是支撑创作和追溯的中间产物，不得退化成动作编号台账；主要交付是完整舞蹈设计与可直接生成的完整 H3 prompts。
-7. **段间交接**：上段结尾动作与下段开头构成身体/道具/局部细节的 hand-off；运镜"1:1 同步"指相机响应**一个主体主峰**时共享时间码，不是逐动作触发相机。
+7. **段间交接**：分清三件事——舞蹈衔接（一个动作如何发展到下一舞句）、镜头与剪辑转场（摄影机如何改变观察对象、构图、焦点与信息）、生成交接（两个独立生成的视频如何保持身体状态与运动方向）。运镜「1:1 同步」指身体与摄影机共用一条时间轴并建立明确因果：摄影机可以提前准备、同步响应、延迟追随或有意锁定，不是「舞者动、摄像机同时动」，也不是逐动作触发相机。
+   每段的四种权威分开：人物身份与服装、场景与视觉世界、当前动作起点（上一段真实尾帧或指定姿势图）、镜头与构图（只属于导演设计）。身份图不规定开场姿态，姿势图不规定身份；没有真实尾帧时不得仅凭文字声称已连续续接。
 8. **诚实降级**：某风格知识缺失时，按通用编舞或原创衔接处理，在 trace 里标 `downgrade`，不得假称来自动作库。
 
 ## 四、缺知识即降级、门禁可退回
@@ -149,7 +155,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 - [ ] 我读过本文件了吗？（舞蹈 / 动作迁移 / 短剧路线还要读 `references/agent-knowledge-use-protocol.md`；其他路线不必读）
 - [ ] 我能列出本次用到的每一条动作链的编号与来源曲吗？
 - [ ] 我的 `used_chains` 台账里有没有重复编号？
-- [ ] 每段是否只有一个主运镜、且与动作主峰共享绝对时间码？
+- [ ] 每个镜头都答得出「为什么此刻要看这个」吗？段内切镜各有理由，跨生成边界的同一镜头两边机位一致吗？（**不以「每段一个运镜」为标准**：Segment 是生成窗口，Shot 是导演镜头，一段可以一镜到底也可以多个镜头）
 - [ ] 我的 H3 提示词里有没有来源不明的自创动作词？
 - [ ] 短剧：`task/drama/drama-plan.json` 过了 `tools/gate.py check` 且已 approved 吗？每个 Job 是否只承载一个真实镜头？
 - [ ] 每个镜头都答得出「删掉它，观众会失去什么」吗？装不下的内容是拆段或推迟了，还是被压缩塞进去了？

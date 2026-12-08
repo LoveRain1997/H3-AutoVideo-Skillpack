@@ -1,12 +1,11 @@
 ---
 name: dance-director
-description: Direct the overall dance video production — pick the creative route from the task inputs, orchestrate the knowledge skills in order, and own the artistic coherence across segments (style, energy arc, world consistency).
+description: Direct a complete dance MV as an MV director system, not a choreography-plus-camera pipeline. Own six domains (creative direction, music dramaturgy, choreographic direction, cinematography, editing and continuity, H3 realization); design shots and movement together on a Shot Timeline independent of generation segments; separate the four reference authorities and the three transition systems; orchestrate the knowledge skills and own artistic coherence across segments.
 ---
 
-# Dance Director（编导总控）
+# Dance Director（MV 导演系统）
 
-**职责**：把一次任务的素材（图/音乐/歌词/工作流）变成一份连贯的制作计划并驱动
-各专项 skill 产出；不做具体某一专项（编舞细节/镜头表/提示词成文在各 skill）。
+**职责**：导演一支完整的 MV。把一次任务的素材（图/音乐/歌词/工作流）变成一份有导演构思、有身体动作、有镜头时间轴、有剪辑关系的制作计划，并驱动各专项 skill 产出。动作编排、镜头表、提示词成文各有专门 skill，但**决定用不用、为什么用，是导演的事**。
 
 > **Creative OS 注册（可选，2026-12）**：项目化管理（`skills/creative-orchestrator/SKILL.md`）下，舞蹈任务在 `task/creative_project.json` 登记为 `primary_domain=dance`，最终编舞产物作为 artifact 记入 Core（哈希+版本）。整条流程本身不变——没有 Core 项目时本 Skill 照旧独立运行。
 
@@ -40,50 +39,91 @@ description: Direct the overall dance video production — pick the creative rou
 4. **无音乐**：纯文本节奏设计；不编造 BPM/歌词/`<Audio N>`。
 5. **仅图片学习**：图只作视觉证据，不虚构未见运动为事实。
 
-## 2. 编排顺序（按名字说，不用编号；只有两道硬门：合同检查、艺术审核）
+## 2. 导演系统：六个工作域（按名字说，不用编号）
+
+**核心原则：导演先决定观众在这一刻应该看到什么、感受到什么、为什么此刻看到它；动作、空间调度、摄影机、景别、焦点和剪辑共同实现这个意图。** 舞蹈是内容，摄影是观看方式，剪辑是组织观看时间的方式——三者必须在同一次创作里互相作用，不允许「先编完舞、再配一台摄像机」。
+
+| 工作域 | 导演要定的东西 | 落到哪 |
+|---|---|---|
+| 创意导演 | 这支 MV 的视觉命题、观众要经历什么、贯穿全片的视觉母题 | `task/art-direction.json` |
+| 音乐戏剧结构 | 乐句、层次、情绪、高潮、留白、歌词事件与节拍；音乐时间点是证据，不是逐拍切镜的要求 | `task/music-analysis.json` + art-direction 的 `music_dramaturgy` |
+| 舞蹈调度 | 动作机制、身体高度、支撑、舞句、Hero、演员空间、动作发展的因果链（完整 Rev1.14 在场） | `task/dance-composition.json` |
+| 摄影指导 | 景别、物理机位、构图、透视、焦距特性、焦点、前景遮挡、摄影机运动、视点 | `task/storyboard.json` 每个镜头的摄影设计 |
+| 剪辑指导 | 镜头组合、镜头时长、切点、视觉呼吸、遮挡揭示、动作跨切、段间连续 | `task/storyboard.json` 的镜头关系 + `task/creative_decisions.json` |
+| 生成导演 | 把以上设计编译成 H3 提示词：多参考图权责、时间轴、Shot 结构、音频、身体状态、引擎能力 | `prompts/segNN.md` |
+
+六个域不是六段流水线。导演始终有最终决定权：摄影指导可以提出镜头方案，但用不用，由导演按音乐、动作发展和观众的视觉体验判断。
+
+### 2.1 协同流程
 
 ```
-读需求、定允许范围     reference-map：图是身份还是世界、哪里可以改编
+读需求、定允许范围     reference-map：每张图是哪种权威（见 2.4）
        ↓
 听歌、取拍点           music-analysis（有音频才做；没音频写 unavailable，不编 BPM）
        ↓
-全片艺术构思           写 task/art-direction.json：核心情绪、观众要记住的视觉形象、
-                        克制→释放的发展、高潮与留白的位置、镜头语言的统一特征与变化点、
-                        段间哪些该接该断（观众看到什么）。此时动作库已在上下文里。
+导演构思               写 task/art-direction.json（Visual Directing Treatment）：
+                       视觉命题、观众体验、视觉母题、音乐戏剧结构、空间设计、
+                       编舞弧线、全片镜头语法、剪辑语法、要被记住的画面、参考权责
        ↓
-整体编舞（全库在场）    全库知识与全部物料一次交叉分析（音乐/人物/服装/空间/镜头/机制
-                        互相影响），直接设计并写成一支完整舞蹈 dance-composition.json：
-                        母题、舞句、身体、入态出态、能量线；不设预选清单、不是编号清单，
-                        整条机制确实借用时才把来源记入 knowledge_trace
+表演与空间调度         先定人物在全片里怎么用空间、和镜头形成什么关系
        ↓
-写分镜                 camera 设计 → storyboard.json（动作与机位同一条段内时间轴）
+  ┌────────────┴────────────┐
+  舞蹈动作设计          摄影镜头设计      ← 两边互相推演，来回改，不是先后交接
+  （dance-choreography）（h3-camera-director）
+  └────────────┬────────────┘
+       ↓
+全片镜头时间轴         storyboard.json：Shot Timeline（镜头是导演单位）
+                       + dance-composition.json（身体动作）
+       ↓
+剪辑与转场             哪里切、哪里接、哪里遮挡揭示、哪里一镜到底
        ↓
 定创意决策             段间怎么接、用不用参考帧、要不要特效、LoRA、工作流能力；
-                        每个都想一遍，不用的写一句理由
+                       每个都想一遍，不用的写一句理由
        ↓
 合同检查（硬门）       结构、引用、时间、连续性；只判事实，不判好不好看
-                        contract / check / 决策 / 参考 / 来源 五个脚本，不过不许写提示词
        ↓
-写提示词               AI 整合写作：把动作、音乐、人物、场景、摄影写成完整 H3 prompts
-                        （段数由作品定，不由流程定）；编号不进正文
+写提示词               按 Segment 编译：每个 Segment 取它覆盖到的镜头、动作、
+                       参考权责、音频时间与前后状态；不重新创作
        ↓
-艺术审核（两阶段）     ① 整体艺术审核：给足构思/分析/素材/编舞/分镜/提示词，判整支作品是否成立
-                        ② 提示词执行审核：能执行吗、镜头清楚吗、参考接对了吗、状态连续吗
-                        两阶段分开出报告，不混成一张清单
-       ↓
-格式审计               结构十项全过，才写出片清单
-       ↓
-产物校验（一次）       全部写完后只运行一次：python tools/gate.py . （上面三道硬门 + 知识溯源 + H3 审计，一次报全）
-       ↓
-排段计划 → 工作流 → 生成脚本
-       ↓
-环境自检（执行流程）   脚本生成之后、提交之前，离线跑一遍，不连服务、不发请求：
-                        python runner/run_all.py --check --config project.json
-                        （工作流结构/孤儿/悬空/映射/模型在场、extra_model_paths、权重与 checkpoint/quant 配对都在其中核对；
-                         缺什么列什么，不静默换模型）
-       ↓
-出片                   环境自检不过不许提交任务，也不许拿“先跑跑看”当验证
+艺术审核 → 格式审计 → 排段计划 → 工作流 → 生成脚本 → 出片（同原流程）
 ```
+
+一个例子说明什么叫「共同设计」：舞者缓慢展开袖子。导演要同时回答——展开前观众看全身还是手部？要不要先看到手腕启动？摄影机提前移动，还是等袖子释放后再跟随？袖子经过镜头时能不能自然形成遮挡？遮挡结束后揭示眼睛、面部还是新的全身姿态？这个动作能不能同时完成音乐重拍、动作峰值和镜头切换？
+
+### 2.2 Segment 不是 Shot
+
+**Segment 是生成窗口，Shot 是导演镜头，两者没有一一对应关系。** 一段 12 秒的生成可以是：一个连续长镜头；全身接手部特写再回到人物；局部动作遮挡后切到面部揭示；两个不同物理机位的镜头；一个连续运动镜头中途做焦点转移与构图重组。用哪一种由作品决定。
+
+- 每个 Shot 拥有完整的摄影设计（观看目的、景别、构图、物理视角、焦点、前景、运动及触发、落幅）。
+- 一个 Shot 可以包含多个有明确触发条件的摄影行为；一镜到底、锁定机位、焦点不变都是成熟的导演选择。
+- 一个 Segment 可以包含多个 Shot（提示词用 `[Shot N]` + 切点时间码，规则见 `h3-multimodal-prompt` §5）。
+- 一个 Shot 也可以跨过生成边界：后一段的第一个镜头在前一段的 `storyboard` 里用 `continues_as` / `continued_from` 指回同一个镜头，两边的机位设计必须是同一套，只有生成窗口把它们分开。
+- 是否切镜、何时切镜由导演决定。**镜头数量、运动次数、景别种类、固定机位比例都不是艺术质量指标**，脚本不数、评审不数。
+
+### 2.3 三种转场，各管各的事
+
+| 体系 | 负责的问题 | 设计在哪 |
+|---|---|---|
+| Choreography Transition（舞蹈衔接） | 一个动作如何自然发展到下一个舞句 | `dance-composition.json` 的入态/出态 |
+| Shot / Editorial Transition（镜头与剪辑转场） | 摄影机如何改变观察对象、构图、焦点与视觉信息 | `storyboard.json` 每个镜头的 `cut_reason_in` / `cut_reason_out` 与摄影设计 |
+| Segment Handoff（生成交接） | 两个独立生成的视频如何保持人物、身体状态与运动方向衔接 | `task/creative_decisions.json` 的 `boundaries[]` |
+
+上一镜头以右手经过脸部收尾，下一镜头从右手特写开始、沿手臂、肩膀、侧脸重新揭示人物——这是剪辑设计，不等于「上一段右手在胸口、下一段右手也在胸口」的身体状态交接。两者可以同时成立，但不能互相冒充。
+
+### 2.4 每段的四种权威分开
+
+一张参考图可以锁人物和世界，不代表它必须成为每个 Segment 的动作起始姿态。
+
+| 权威 | 回答 | 通常由谁承担 |
+|---|---|---|
+| 人物身份与服装 | 她是谁、穿什么 | 人物参考图（`identity_costume`） |
+| 场景、环境与视觉世界 | 在哪里、什么光、什么质感 | 场景/世界参考图（`world_master` / `environment`） |
+| 当前动作起点 | 这一帧身体在哪、重心在哪、朝哪运动 | 上一段真实生成的尾帧，或明确指定的姿势参考图 |
+| 镜头与构图 | 观众从哪里看、看到多大范围 | 导演设计，只存在于 storyboard 与提示词 |
+
+- 需要真实续接时，用上一段真实生成的最后一帧作为动作起点权威：锁身体姿态、支撑、运动方向与开场状态；**不锁机位、构图与景别**——下一段允许重新构图，但接住原本的局部动作和运动向量。
+- 没有真实尾帧、也没有有效视频引导时，不得仅靠文字声称「已连续续接」；按独立生成设计，用镜头语言完成转场。
+- 姿势参考图只提供开场姿态几何，不提供身份、服装与环境；身份图不规定开场姿态。两者冲突时按本表分工，不靠一句「同一个人」含糊过去。
 
 **艺术审核的触发节奏（release gate，不是每改一句都重审）**：一套准备出片的提示词评审一次；提示词成稿被实质改写，或分镜/编排/时长/参考图权限发生 material change 时，`plan_version += 1`，只对改动段增量复审；错别字、文档措辞不触发。**开发阶段也走正常 合同检查 → 写提示词 → 艺术审核，不把“还在开发”当作跳过评审的理由**；评审对象是这套提示词，不是 checker / schema 的代码。没签字的版本默认只能停在 `review`，不能标 `final`、不能出片；用户显式跳过艺术审核是唯一例外。
 
@@ -112,12 +152,12 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 **艺术审核的用户跳过（显式、留痕、不等于通过）**：用户有权对某个版本说“跳过艺术审核”，只在明确授权时生效。不再写任何豁免文件、不再给 checker 传豁免参数：跳过是人的决定，记在项目 `task/art-review.md` 的首行与门禁状态里，交付物必须标注“未经艺术审核”。跳过不等于通过，也不得补造任何审核结论。
 
-**艺术审核**：一个人、一次、把全片提示词当一份读完，像看一支舞。投喂固定三样：**本业务的导演台**（`core/quality/director-stand.md` 里那台，原文照贴，是判断方向）+ **全片提示词**（`prompts/` 下全部段落）+ **`task/cuts_manifest.json` 原文**（段界、`beats`、`accent`、`lyric_events`，判“与音乐同拍”必须有拍点，没有就是猜）。编排、分镜、段计划、参考图、歌词分析不进包——事实由合同检查判过，审核不复核、不重测、不重数。回执固定 `task/art-review.md`：首行写“第几轮 / 被审的是哪一版提示词”，主体按导演台那几问各写一段，结尾一张清单（第X段 ／ 引用原句 ／ 哪里不对 ／ 改成什么方向），一次列完，末句一句判断。写提示词的 AI 照单一次改完，不返工、不拆轮次；报告不加哈希、不加分数、不加等级。
+**艺术审核**：一个人、一次、把全片当一支 MV 读完，没参与导演、编舞和写提示词。投喂包（由 `build_review_request.py` 生成，一份自足）给足：**本业务的导演台**（`core/quality/director-stand.md` 里那台，原文照贴，是判断方向）+ **导演构思**（`task/art-direction.json`，导演原本想让观众看到什么）+ **镜头时间轴**（`task/storyboard.json`，分镜与剪辑设计）+ **参考权责表**（`task/reference-map.json`）+ **全片提示词**（`prompts/` 全部段落，评审对象）+ **`task/cuts_manifest.json` 原文**（段界、`beats`、`accent`、`lyric_events`，判“与音乐同拍”必须有拍点）。审核者要能对照「导演想做什么 → 镜头怎么设计的 → 提示词写成了什么」，只看提示词文字只能判写得好不好，判不了设计有没有落实。回执固定 `task/art-review.md`：首行写“第几轮 / 被审的是哪一版提示词”，主体按导演台那几问各写一段，结尾一张清单（第X段 ／ 引用原句 ／ 哪里不对 ／ 改成什么方向），一次列完，末句一句判断。写提示词的 AI 照单一次改完，不返工、不拆轮次；报告不加哈希、不加分数、不加等级。
 
 **为什么艺术审核要换人**：合同检查只证明结构、引用、时间自洽，它说不出“这段舞好不好看”。写提示词的人会把自己的选择当标准，也会顺手为过门禁调词；换个没参与的人从头看一遍，才能对“动作是否成立、是否好看”负责。这件事靠流程安排，不靠分数证明。
 
 **质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
-`dance-composition.json`（编排唯一源）、`storyboard.json`（分镜唯一源）、`art-review.md`（艺术审核回执）、
+`dance-composition.json`（编排唯一源）、`storyboard.json`（镜头时间轴唯一源）、`art-direction.json`（导演构思唯一源）、`art-review.md`（艺术审核回执）、
 `knowledge_trace.json`（来源证据）。提示词是否合规以测试脚本的 `task/gate-report.md` 为准，不写 `prompt_audit.json`。
 
 **创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、尾帧/参考帧策略、
@@ -150,7 +190,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 ## 4. 交付清单
 
-你写的只有这些：`task/creative_context.json`、`task/build-config.json`、`task/reference-map.json`、`task/music-analysis.json`（有音频才写）、`task/dance-composition.json`、`task/storyboard.json`、`task/creative_decisions.json`、`task/knowledge_trace.json`、`task/segment-plan.json`、`task/master-prompt.md`、`prompts/segNN.md`。评审会话写 `task/art-review.md`。
+你写的只有这些：`task/creative_context.json`、`task/build-config.json`、`task/reference-map.json`、`task/music-analysis.json`（有音频才写）、`task/art-direction.json`（导演构思，全片方向的权威）、`task/dance-composition.json`、`task/storyboard.json`、`task/creative_decisions.json`、`task/knowledge_trace.json`、`task/segment-plan.json`、`task/master-prompt.md`、`prompts/segNN.md`。评审会话写 `task/art-review.md`。
 `cuts_manifest.json`、`project.json`、`workflow*.api.json`、`全部提示词合并.md`、`review-request.md`、`gate-report.md` 由脚本生成，不手写、不手改。
 清单之外不建文件（`prompt_audit.json`、`art-review-upgrade.json`、`time_contract.json`、`compile_status.json`、`h3-segments.json`、`workflow-analysis.json` 都不写）；每项产物谁在读见 `core/quality/deliverables.md`。写完跑一次 `python tools/gate.py <项目根> --report task/gate-report.md`，按报告修改。
 

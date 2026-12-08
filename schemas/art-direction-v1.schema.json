@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "art-direction-v1.schema.json",
-  "title": "Art Direction (whole dance work, BEFORE library retrieval)",
-  "description": "The director's artistic conception of the whole dance work. Written BEFORE querying the motion library or camera library. Factual constraints (identity, audio slices, workflow capabilities) live in their own registries; this document holds artistic intent for review.",
+  "title": "Art Direction (Visual Directing Treatment for the whole dance work)",
+  "description": "The director's conception of the whole MV, written before movement and camera design. It defines direction for the whole work; dance-composition.json holds the body, storyboard.json holds the shot timeline. Factual constraints (identity, audio slices, workflow capabilities) live in their own registries. Existing fields stay valid; the optional fields below make this a full directing treatment and are expected on new work.",
   "type": "object",
   "required": ["schema", "unit", "core_emotion", "remembered_image", "development", "high_points", "breathing_points", "camera_language", "boundary_intent"],
   "properties": {
@@ -53,6 +53,32 @@
           "audience_sees": {"type": "string", "minLength": 8,
                             "description": "what the director wants the viewer to see across this boundary"},
           "continuity_kind": {"enum": ["full_body", "local_detail", "independent"]}
+        }
+      }
+    },
+    "visual_thesis": {"type": "string", "minLength": 10, "description": "这支 MV 最重要的视觉表达，一句话"},
+    "audience_experience": {"type": "string", "minLength": 10, "description": "观众观看全片时应该经历怎样的感受"},
+    "visual_motif": {"type": "string", "minLength": 10, "description": "哪些人物动作、构图或视觉元素贯穿全片"},
+    "music_dramaturgy": {"type": "string", "minLength": 10, "description": "音乐段落与视觉发展的对应；音乐时间点是证据，不是逐拍切镜的要求"},
+    "spatial_design": {"type": "string", "minLength": 10, "description": "人物位置、空间层次、人物与环境及摄影机的关系"},
+    "choreographic_arc": {"type": "string", "minLength": 10, "description": "身体动作如何从开场发展到高潮及收束"},
+    "cinematic_grammar": {"type": "string", "minLength": 10, "description": "全片的景别、视角、焦点、焦距特性、前景与构图语言"},
+    "editing_grammar": {"type": "string", "minLength": 10, "description": "镜头变化的逻辑、切点理由、视觉呼吸、遮挡揭示与段间连续"},
+    "hero_visuals": {
+      "type": "array",
+      "description": "应该被观众记住的画面",
+      "items": {"type": "object", "required": ["moment", "why"], "properties": {"moment": {"type": "string"}, "why": {"type": "string", "minLength": 8}}}
+    },
+    "reference_authority": {
+      "type": "array",
+      "description": "四类权威各由谁承担：identity_costume / world / motion_start / camera。一张图可以锁人物和世界，但不因此成为每段的开场姿态",
+      "items": {
+        "type": "object",
+        "required": ["authority", "source"],
+        "properties": {
+          "authority": {"enum": ["identity_costume", "world", "motion_start", "camera"]},
+          "source": {"type": "string", "description": "参考图、上一段真实尾帧，或 director（仅 camera 可由导演设计承担）"},
+          "segments": {"type": "array", "items": {"type": "string"}}
         }
       }
     },

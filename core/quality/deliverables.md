@@ -22,8 +22,9 @@
 | `task/build-config.json` | `templates/build.py` |
 | `task/reference-map.json` | reference-mapper；评审投喂包 |
 | `task/music-analysis.json`（有音频才写；没有就不建文件） | 评审投喂包 |
+| `task/art-direction.json`（导演构思：视觉命题、视觉母题、音乐戏剧结构、镜头语法、剪辑语法、参考权责；全片方向的权威） | 评审投喂包（审核对照「设计想做什么 / 提示词做成了什么」） |
 | `task/dance-composition.json`（编排唯一源） | 合同校验器；评审投喂包 |
-| `task/storyboard.json`（分镜唯一源） | storyboard 校验器；评审投喂包 |
+| `task/storyboard.json`（镜头时间轴唯一源；Segment 是生成窗口，Shot 是导演镜头） | storyboard 校验器；评审投喂包 |
 | `task/creative_decisions.json`（只记 use / not_use / unsupported / needs_user_confirmation + 一句理由） | 提示词校验器 |
 | `task/knowledge_trace.json`（只登记「动链编号 → 动作库行号」，不写说明） | 来源校验器 |
 | `task/segment-plan.json`（由 composition 适配，只补 handoff、机位摘要、prompt_file） | `templates/build.py` |

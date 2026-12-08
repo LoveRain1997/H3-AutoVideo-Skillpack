@@ -6,12 +6,20 @@
 
 这份文档定义「强制考虑、按需执行」的落地合同：一份 `task/creative_decisions.json`，由导演在 写完分镜 之后、合同检查 之前填写，机器检查器 `tools/final_format.py` 负责判它有没有真的想过。
 
-## 1. 两个层次，不要混
+## 1. 三个层次，不要混
 
 | 层次 | 问题 | 产物 |
 |---|---|---|
 | 强制考虑 | 导演是否评估过：这段需不需要？适不适合当前素材？ | `task/creative_decisions.json` 的一条记录（含 `not_use`） |
 | 按需执行 | 有明确艺术/技术收益才落地：改工作流、加参考帧、写特效词、加载 LoRA | 工作流 / 参考图 / 提示词 / `task/lora_decision.json` |
+
+**本文件只管「生成交接」与「执行能力」，不替代另外两样设计：**
+
+- **创意取舍**（这支作品要什么、不要什么、为什么）写在 `task/art-direction.json`。
+- **镜头设计**（景别、机位、焦点、切点、为什么此刻看这个）写在 `task/storyboard.json` 的每个镜头里。一个生成段里的镜头切换是剪辑设计，不是这里的 `boundaries[]`；这里只记两个**独立生成的视频**之间怎么接。
+- **执行能力**（工作流有没有 guide 槽、LoRA 能不能用）才登记在本文件的 `workflow_capability[]` / `lora[]`。
+
+三者互相引用，不互相复制。
 
 **没有任何一项是「每次必做」；唯一必做的是留下判断。** 缺一条记录 = 没考虑过，检查器直接报错。
 
@@ -28,7 +36,11 @@
 
 `camera_relation` 说明机位是否延续；`continuity_reference` 说明到底拿什么过去。
 
-### B. 参考帧（`reference_frames[]`）
+`full_body_handoff` 与 `local_detail_match` 是**生成交接**的两种承诺，和镜头设计是两回事：上一段右手在胸前、下一段右手也在胸前，是身体状态交接；下一段从右手特写开始、沿手臂重新揭示人物，是剪辑设计（写在 `storyboard.json` 的 `cut_reason_in`）。两者可以同时成立：身体接得住，同时重新构图。段内切镜不记在这里。
+
+### B. 参考帧与动作起点（`reference_frames[]`）
+
+**每段的四种权威分开：人物身份与服装、场景与视觉世界、当前动作起点、镜头与构图。** 一张图锁了人物和世界，不等于它必须是每段的开场姿态；镜头与构图只属于导演设计，不从任何参考图继承。
 
 **尾帧参考与尾帧续接不是同一件事**，四种用途分开记：
 
@@ -36,12 +48,14 @@
 |---|---|---|
 | `full_body_continuation` | 动作真正延续 | 姿态、支撑脚、动量、方向 |
 | `local_detail_relay` | 用手/发丝/衣角连接两段 | 局部位置与运动方向 |
+| `motion_start_anchor` | 下一生成段的开场身体状态 | 支撑、重心、姿态、运动方向与局部动量；**不继承机位、景别、构图** |
 | `visual_consistency` | 防止人物/服装/环境漂移 | 人物与世界的视觉特征 |
 | `addguide_guide` | 工作流真实引导帧（`MiniMaxH3AddGuide`） | 由工作流与引导方式决定 |
 
 `source` 取值：`previous_tail_frame` / `previous_near_tail_frame` / `adjacent_keyframes_composite` / `reference_map_image` / `workflow_guide_video` / `none`。
 
 > 独立生成时拿上一段尾帧当 Ref2VA 参考图，**不能**写成完整身体续接；AddGuide 段也不要再挂尾帧图（引导帧已带）。
+> `motion_start_anchor` 只能用**上一段真实生成的最后一帧**（`previous_tail_frame`）。没有真实尾帧、也没有有效视频引导时，不得只凭文字声称已连续续接——按独立生成设计，用镜头语言完成转场。
 
 ### C. 视觉效果（`visual_effects[]`）
 

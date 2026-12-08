@@ -1,6 +1,6 @@
 ---
 name: drama-director
-description: AI-native drama director. States a verifiable directorial thesis, models story causality and audience cognition, co-designs performance/blocking/camera/focus/edit/sound per beat, compiles scenes into Jobs with a six-track overlapping timeline, and passes structure validation plus independent review before any H3 prompt. Produces task/drama/drama-plan.json (drama-director-plan/v1), task/episode-master.md and per-Job contexts. The model writes everything first, then runs one script (tools/gate.py) that verifies the output and releases the execution flow. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
+description: AI-native short-drama director. States a verifiable directorial thesis, recognises the work format, builds the series and episode story engines (optional series layer, hook types, expectation tracking), models scene events and audience cognition, co-designs performance/blocking/camera/focus/edit/sound per beat with vertical and horizontal grammars, and compiles scenes into Jobs with a six-track overlapping timeline and an explicit continuity_mode per Job. Editing relations live between shots; a Job boundary is not a cut. Passes structure validation plus independent review before any H3 prompt. Produces task/drama/drama-plan.json (drama-director-plan/v1), task/episode-master.md and per-Job contexts. The model writes everything first, then runs one script (tools/gate.py) that verifies the output and releases the execution flow. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
 ---
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
@@ -62,6 +62,9 @@ python tools/gate.py . --report task/gate-report.md
 - 三个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成任务（Job）**。一个 Job 通常承载一个真实镜头；时长上限来自工作流真实能力（默认 15s 是容量不是艺术规则）。
 - **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
 - **六轨时间轴**（actor/performance/dialogue/reaction/camera/composition）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。
+- **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。
+- **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`），每个 Job 声明 `continuity_mode`：`same_shot_continuation` 继承姿态、动量、机位、构图、位置与道具；`same_scene_new_angle` 只继承空间位置、朝向、眼神、道具与表演状态，景别与构图按剪辑意图变化；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表继承。上一段画面进入 `reference_ids` 时要写明各维度继承权限。
+- **画幅有各自的摄影语法。** `episode_engine.format` 为 `vertical` 或 `horizontal`：竖屏用上下纵深组织人物、近景与局部保证手机可读；横屏用横向空间、双人同框、过肩与正反打。不设景别配额，不规定切镜频率。
 
 ## 5. 导演计划：你要回答的问题
 
@@ -72,6 +75,10 @@ python tools/gate.py . --report task/gate-report.md
 **观众认知建模**（写入每场 `audience_state`）：观众此刻知道什么/怀疑什么/不该知道什么/注意力应落点；`reveal_plan` 记录每条关键信息的计划揭示点与**不得提前暴露**的边界。完成条件：揭示次序有依据。
 
 **导演命题**：每场先写一句可验证的命题（`directorial_thesis`）：观众先注意到什么、何时意识到什么、最终如何重新理解人物。允许朴素方案——**固定机位、静默、慢节奏不是缺陷**；不为“有创意”强行加运动、前景、光效。
+
+**作品形态与故事引擎**（写入 `episode_engine`，多集项目另写 `series_context`）：先判作品形态（竖屏连续 / 横屏 / 单集短篇 / 多集 / 改编 / 原创），画幅、单集时长、集数、叙事节奏、单 Job 容量是五个不同参数。单集按 开场建立期待 → 人物行动 → 升级改变观众理解 → 情绪兑现 → 集尾改变下一步期待 来设计；分清信息悬念、行动悬念、情绪悬念三种钩子；用 `expectation_ledger` 追踪承诺过的期待有没有回收，不要求每集一次反转。系列层只管整部剧的故事引擎（戏剧前提、主角驱动力、对抗机制、人物弧、长期悬念、线索账本、关系变化），单集只引用。
+
+**场景事件链**：关键转折按 刺激 → 意图 → 策略 → 可见行为 → 对手反应 → 关系变化 → 观众认知 推导。人物可以通过沉默、回避、微小反应和行动策略产生强烈戏剧效果，不靠一直大喊或快速动作。
 
 **协同设计**：每个 Shot 回答——观众看谁、哪些事实必须可见/必须暂不暴露、演员的可见动作与状态变化、摄影机立场（objective/subjective/hybrid 及理由）、是否移动/为何此刻移动、构图与信息关系、切点带来什么新信息、声音提供什么。结构字段见 `schemas/drama-director-plan-v1.schema.json`。
 
@@ -94,6 +101,9 @@ python tools/gate.py . --report task/gate-report.md
 - `moving`：必须有 start_position / trigger / path / speed_profile / end_position / final_composition / motivation；`trigger` 引用真实事件或 Beat，**“镜头慢慢推进”本身不是动机**。
 - 普通运动的开始不早于触发事件；预判运动显式标 `trigger_relation=anticipatory` 并写明观众目的。
 - 焦点交接（`focus_design`）、声音关系（`sound_relation`）按需写，写就要能执行。
+- **剪辑关系写在镜头之间**（`edit_relation`）：动作匹配、视线匹配、正反打、反应镜头、道具插入、声音先行、信息揭示、心理性跳切、时间跳跃或平行剪辑。每次切换回答：切之前观众看到什么，切之后又多知道了什么。一个反应镜头可能比连续三个推进镜头更有价值。
+- **制作可行性**：同场景共用视觉资产，同一人物跨场景保持身份与造型，道具的出现、交接、损坏、消失有事件依据，多人戏提前规划位置与出入场；计划要能看出重复建景与不必要的素材生成。
+- **发行合规**（可选 `release_compliance`）：目标地区、作品类别与备案 / 许可状态、版权状态、AI 生成内容标识。面向中国大陆公众播出适用《微短剧发展管理办法》（2026-09-01 施行，AI 生成内容须在每集明显位置添加提示标识）；它不反过来限制摄影或表演。
 - **成片反馈**：有真实视频才做成片评估；无视频必须写 `NOT_RUN`，`NOT_RUN` 永不解释为 PASS。
 
 ## 8. 与共享 Core 的关系
@@ -125,7 +135,7 @@ python tools/gate.py . --report task/gate-report.md
 
 > **交接可执行**：每个 Job 的 `handoff_in` / `handoff_out` 必须带英文 `prompt_anchor`，相邻 Job 的 `out` 与下一个 `in` 必须是同一句；正文开头与 `SEGMENT ENDING` 逐字复述它。
 
-> **艺术自检（成稿通过测试脚本之后、提交之前）**：投喂只有两样——本业务导演台（`core/quality/director-stand.md` 的 `## 短剧导演台`）+ 全部 `prompts/jobNN.md`；用 §1 的生成器落成 `task/review-request.md`，单份自足、提示词全文内嵌，**不带** plan、Context、哈希、参考图、编排。交给另一个 AI 会话（不是写提示词的人），一次读完全片、一次把待改点列全，回执固定 `task/art-review.md`、首行为第几轮：只做艺术判断——不评分、不编号、不建字段、不写条数；一行一条「哪一镜／原句／哪里不对／改成什么方向」；末句明写能不能往下走。写提示词的一方按回执一次改完，下一轮只核验收。**结构门全绿不等于艺术通过，艺术自检不过不进生成。**
+> **艺术自检（成稿通过测试脚本之后、提交之前）**：投喂包里有——本业务导演台（`core/quality/director-stand.md` 的 `## 短剧导演台`）、导演计划与整集母稿（设计依据，用来核对设计有没有被真正执行）、全部 `prompts/jobNN.md`（评审对象）；用 §1 的生成器落成 `task/review-request.md`，单份自足、原文内嵌，**不带** Context、哈希、参考图。交给另一个 AI 会话（不是写提示词的人），一次读完全片、一次把待改点列全，回执固定 `task/art-review.md`、首行为第几轮：只做艺术判断——不评分、不编号、不建字段、不写条数；一行一条「哪一镜／原句／哪里不对／改成什么方向」；末句明写能不能往下走。写提示词的一方按回执一次改完，下一轮只核验收。**结构门全绿不等于艺术通过，艺术自检不过不进生成。**
 
 ## 12. 交付物清单（缺一不可进入 H3 提示词）
 

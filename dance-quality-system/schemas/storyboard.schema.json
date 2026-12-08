@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "storyboard.schema.json",
   "title": "Dance storyboard (dance quality system, design draft v0.1)",
-  "description": "分镜计划：每段由哪些镜头连续覆盖。每个镜头必须写全交付契约——起止时间与音乐事件、动作链编号及执行细节、构图编号与画面主体 / 视觉目标、运镜编号及物理运动路径、转场编号与衔接关系、结束状态与下一镜交接点。",
+  "description": "镜头时间轴（Shot Timeline）：Segment 是生成窗口，Shot 是导演镜头，两者没有一一对应关系。每段的 shots 可以有一个或多个镜头；一个镜头可以跨过生成边界（后一段首镜头用 continued_from 指回前一段末镜头，两边机位设计相同）。每个镜头写全摄影设计与切镜理由——起止时间与音乐事件、动作及执行细节、观看目的与存在理由、景别构图与主体、物理机位与运动路径、入点切镜理由与衔接、结束状态与下一镜交接点。镜头数量与运动次数不是质量指标。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -155,6 +155,41 @@
           "type": "string",
           "minLength": 4,
           "description": "这个镜头要让观众看到什么。"
+        },
+        "necessity": {
+          "type": "string",
+          "minLength": 8,
+          "description": "这个镜头为什么存在：为什么此刻要看这个、为什么上一镜不能继续。只写「让画面更丰富」不算理由。由导演审片核对，脚本不判内容。"
+        },
+        "composition": {
+          "type": ["string", "null"],
+          "description": "人物在画面里的位置及其与空间、前景背景的关系。"
+        },
+        "focus": {
+          "type": ["string", "null"],
+          "description": "观众先看哪里、之后注意力如何转移；不变则写 null。"
+        },
+        "foreground": {
+          "type": ["string", "null"],
+          "description": "是否用袖、发、身体或空间元素制造遮挡与层次，及遮挡之后揭示什么。"
+        },
+        "cut_reason_in": {
+          "type": ["string", "null"],
+          "description": "为什么从上一镜切到这一镜：切之后观众多看到什么。一段的第一个镜头写它如何从上一生成段进入。"
+        },
+        "cut_reason_out": {
+          "type": ["string", "null"],
+          "description": "为什么在此离开这一镜；一镜到底或延续到下一生成段的镜头写 null。"
+        },
+        "continued_from": {
+          "type": ["string", "null"],
+          "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
+          "description": "本镜是上一生成段某个镜头的延续（同一导演镜头被生成窗口分开）。填了就必须与那一镜的 camera 设计一致。"
+        },
+        "continues_as": {
+          "type": ["string", "null"],
+          "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
+          "description": "本镜延续到下一生成段的哪个镜头。与那一镜的 continued_from 互指。"
         },
         "concept_shot": {
           "type": "boolean",
