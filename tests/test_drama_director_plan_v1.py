@@ -229,7 +229,7 @@ def test_job_citing_foreign_scene_shot_rejected(project):
 def test_job_context_compiles_minimal_sufficient(project):
     root, path, _ = project
     out = root / "task" / "generation" / "contexts" / "S01.json"
-    code, out_text, _ = _run(BJC, str(path), "--job", "S01", "--out", str(out))
+    code, out_text, _ = _run(BJC, str(path), "--no-capability-gate", "--job", "S01", "--out", str(out))
     assert code == 0
     ctx = json.loads(out.read_text(encoding="utf-8"))
     assert ctx["job_id"] == "S01" and ctx["scene_id"] == "SC01"
@@ -244,7 +244,7 @@ def test_job_context_compiles_minimal_sufficient(project):
 
 def test_job_context_unknown_job_fails(project):
     root, path, _ = project
-    code, _, err = _run(BJC, str(path), "--job", "NOPE")
+    code, _, err = _run(BJC, str(path), "--no-capability-gate", "--job", "NOPE")
     assert code == 1 and "not found" in err
 
 
@@ -290,13 +290,14 @@ def test_migrate_v3_full(tmp_path):
 def test_consistency_report_marks_context_stale_after_plan_edit(project, tmp_path):
     root, path, plan = project
     ctx_dir = root / "task" / "drama" / "contexts"
-    code, _, err = _run(BJC, str(path), "--job", "S01", "--out", str(ctx_dir / "S01.json"))
+    # draft plan + bypass: the context compiles but is flagged, not FRESH
+    code, _, err = _run(BJC, str(path), "--no-capability-gate", "--job", "S01", "--out", str(ctx_dir / "S01.json"))
     assert code == 0, err
     args = ("--root", str(root), "--plan", "task/drama/drama-plan.json",
             "--context-dir", "task/drama/contexts", "--json")
     code, out, err = _run(CONS, *args)
-    assert code == 0, err
-    assert json.loads(out)["counts"]["FRESH"] == 1
+    assert code == 1, err
+    assert json.loads(out)["counts"]["CAPABILITY_BYPASSED"] == 1
 
     plan["plan_version"] = 2
     path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -334,12 +335,12 @@ def test_scene_time_range_overlap_is_an_error(project):
 
 def test_context_selects_beats_on_the_scene_clock(project):
     root, path, plan = project
-    code, out, err = _run(BJC, str(path), "--job", "S02")
+    code, out, err = _run(BJC, str(path), "--no-capability-gate", "--job", "S02")
     assert code == 0, err
     ctx = json.loads(out)
     assert ctx["job_scene_time_range"] == {"start": 12.4, "end": 18.4, "source": "declared"}
     assert ctx["beats"] == [], "SC01-BEAT-01 ends at 3.8s; a late job must not inherit it"
-    code, out, err = _run(BJC, str(path), "--job", "S01")
+    code, out, err = _run(BJC, str(path), "--no-capability-gate", "--job", "S01")
     ctx = json.loads(out)
     assert [b["beat_id"] for b in ctx["beats"]] == ["SC01-BEAT-01"]
 
@@ -350,7 +351,7 @@ def test_context_marks_legacy_timebase_and_still_skips_early_beats(project):
         job.pop("scene_time_range", None)
         job.pop("beat_refs", None)
     path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
-    code, out, err = _run(BJC, str(path), "--job", "S02")
+    code, out, err = _run(BJC, str(path), "--no-capability-gate", "--job", "S02")
     assert code == 0, err
     ctx = json.loads(out)
     assert ctx["job_scene_time_range"] == {"start": 12.4, "end": 18.4, "source": "legacy_derived"}

@@ -2,7 +2,7 @@
 """Compile the minimal sufficient generation context for one drama Job.
 
   python tools/build_drama_job_context.py <drama-plan.json> --job S01 \
-      [--project <creative_project.json>] [--out <path>] [--capability-gate] [--json]
+      [--project <creative_project.json>] [--out <path>] [--no-capability-gate] [--json]
 
 The context carries ONLY what the current shot needs plus the cross-shot
 continuity state - never the whole project's characters or research material:
@@ -18,7 +18,8 @@ continuity state - never the whole project's characters or research material:
   - sha256 of plan / contract / canon / reference registry / asset registry
 
 Exit codes: 0 = compiled, 1 = job not found or plan invalid, 2 = usage,
-3 = Capability Readiness Gate failed (only with --capability-gate).
+3 = Capability Readiness Gate failed (on by default; --no-capability-gate bypasses it
+    for migration/debug only and marks the context capability.gate=bypassed).
 """
 
 from __future__ import annotations
@@ -68,9 +69,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--job", required=True, help="job_id to compile, e.g. S01")
     parser.add_argument("--project", default=None, help="creative_project.json for extra registration")
     parser.add_argument("--out", default=None, help="output path (default: stdout)")
-    parser.add_argument("--capability-gate", action="store_true",
-                        help="fail (exit 3) unless the job's video.h3.<mode> capability is a "
-                             "verified registry record for the execution engine (Capability Readiness Gate)")
+    parser.add_argument("--capability-gate", dest="capability_gate", action="store_true", default=True,
+                        help="(default) fail (exit 3) unless the plan is approved and the job's "
+                             "video.h3.<mode> capability is an evidence-backed verified registry "
+                             "record for the execution engine (Capability Readiness Gate)")
+    parser.add_argument("--no-capability-gate", dest="capability_gate", action="store_false",
+                        help="explicit bypass for migration/debug only; the context is not "
+                             "prompt-compile eligible and must not be used for H3 prompts")
     args = parser.parse_args(argv)
 
     plan_path = Path(args.plan).resolve()
@@ -124,39 +129,41 @@ def main(argv: list[str] | None = None) -> int:
 
     # H3 capability: job mode/limit. The required capability id is derived from the
     # STRUCTURED h3_mode only (video.h3.<mode>); prompt vocabulary never selects a
-    # capability. Without --capability-gate this stays a permissive lookup that only
-    # refines max_duration from a verified record for the same provider.
+    # capability. max_duration is refined only from an evidence-backed verified record
+    # for the same provider.
     mode = job.get("h3_mode")
     gate = _load_gate()
-    cap_doc = None
-    for rel in ("task/common/capability-registry.json",):
-        p = root / rel
-        if p.is_file():
-            try:
-                cap_doc = json.loads(p.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                cap_doc = None
+    cap_doc = _read_json_or_none(root / "task/common/capability-registry.json")
     context_doc = _read_json_or_none(root / "task/creative_context.json")
     project_doc = _read_json_or_none(root / "project.json")
-    engine = gate.resolve_engine(context_doc, project_doc) if gate else None
-    cap_id = gate.required_capability_id(mode) if gate else f"video.h3.{str(mode).lower()}"
+    engine = gate.resolve_engine(context_doc, project_doc)
+    cap_id = gate.required_capability_id(mode)
+    schema = _read_json_or_none(gate.SCHEMA_PATH)
     max_duration = None
     for cap in (cap_doc or {}).get("capabilities", []):
         if (cap.get("status") == "verified" and cap.get("capability_id") == cap_id
                 and str(cap.get("provider", "")).lower() == (engine or "").lower()):
             max_duration = cap.get("limits", {}).get("max_duration_seconds")
             break
+    gate_status = "bypassed"
     if args.capability_gate:
         findings = gate.evaluate([{"job_id": args.job, "h3_mode": mode,
-                                   "duration_seconds": job.get("duration_seconds")}], engine, cap_doc)
+                                   "duration_seconds": job.get("duration_seconds")}],
+                                 engine, cap_doc, plan.get("status"), root, schema)
         errors = [f for f in findings if f[1].startswith("E_")]
         for sev, code, msg in findings:
             print(f"CAPABILITY-GATE {'FAIL' if sev == 'E' else 'WARN'} {code}: {msg}", file=sys.stderr)
         if errors:
             print(f"CAPABILITY-GATE FAIL {args.job}: {len(errors)} blocking finding(s); "
-                  "fix the execution plan or registry evidence, do not compile", file=sys.stderr)
+                  "fix the execution plan or registry evidence, do not compile "
+                  "(--no-capability-gate is a migration/debug bypass, not a fix)", file=sys.stderr)
             return 3
-        print(f"CAPABILITY-GATE OK {args.job}: {cap_id} verified for provider={engine}", file=sys.stderr)
+        print(f"CAPABILITY-GATE OK {args.job}: {cap_id} evidence-backed verified for provider={engine}",
+              file=sys.stderr)
+        gate_status = "passed"
+    else:
+        print("CAPABILITY-GATE BYPASSED (--no-capability-gate): this context is NOT "
+              "prompt-compile eligible; use for migration/debug only", file=sys.stderr)
 
     # beats overlapping this job's window on the SCENE clock. Beat time_hint is
     # scene-local, so a job-local [0, dur] comparison silently picks the wrong beat
@@ -209,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         "beat_refs": beat_refs if isinstance(beat_refs, list) else [],
         "h3_mode": mode,
         "h3_limits": {"max_duration_seconds": max_duration},
+        "capability": {"required_capability_id": cap_id, "provider": engine, "gate": gate_status},
         "user_contract": {
             "hard_constraints": [c for c in contract.get("constraints", [])
                                  if c.get("kind") == "hard"],
