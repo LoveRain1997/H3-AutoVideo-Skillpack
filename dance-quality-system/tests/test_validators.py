@@ -133,6 +133,18 @@ class KnowledgeTraceTests(unittest.TestCase):
         errors = trace_tool.check(doc, comp, LINES, REG)
         self.assertTrue(any(e.startswith("READ-PARTIAL") for e in errors))
 
+    def test_all_original_dance_needs_no_trace_entry(self):
+        # how many library entries a dance uses is not a quality score: a fully
+        # original / connective composition declares no chain and has nothing to trace.
+        comp = example("composition")
+        for seg in comp["segments"]:
+            for motion in seg["motions"]:
+                motion["chain"] = None
+                motion["source"] = None
+                motion["description"] = "重心从左脚推到右脚，躯干顺势折叠后回收"
+        doc = {"task_id": "T-1", "entries": [], "used_chains_global": []}
+        self.assertEqual(trace_tool.check(doc, comp, LINES, REG), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,8 +12,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 21884,
-      "sha256": "6251c71cd5ec9741841e72c8cd0ba4ad6da6b38cbd5585865527e37039354914"
+      "bytes": 22554,
+      "sha256": "b21c4aed269a4f8233f25e696a226b0080448a46f17de2ff7a4679befb657806"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -22,8 +22,8 @@
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
-      "bytes": 5778,
-      "sha256": "fb21093e65b6b83eb88245348975dfd51ad2d9a1ddeae8d4c917fc87081a73f8"
+      "bytes": 6111,
+      "sha256": "60a2f6de77c602e3c26a75286c6350d56d4b9e4dc2a5f42abd0c6c59969c3f95"
     },
     {
       "path": "DSH_PLUGIN_ASSESSMENT.md",
@@ -542,8 +542,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 4757,
-      "sha256": "1c172ba9ce9117ff88f46515795a5bf143254b94ba9cd2107b27cc453edd9560"
+      "bytes": 5164,
+      "sha256": "52e507b8ea03e27b5162119f359eaf01cebc54d9222af371aa45b646f36e1f9c"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -747,13 +747,13 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 9998,
-      "sha256": "b545c15f2c00477bb12c2af4c55dad82918a766df7aba1a564ec41bb6dd97b8f"
+      "bytes": 11980,
+      "sha256": "7c18ec5449975f77359e4760c172d7a8ec2d4b1f4c30b018831ead1fbccf405e"
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 21010,
-      "sha256": "91e472521e6c076efe80d3f33e48ab5ed001faecc472b0debc087639d85f0fdf"
+      "bytes": 21263,
+      "sha256": "f9678bca78348ed7f9012d598671341e0ba1913ad2c5671f2d0ea78652fe3c87"
     },
     {
       "path": "skills/drama-director/SKILL.md",
@@ -852,8 +852,8 @@
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
-      "bytes": 14808,
-      "sha256": "4576c31ce851578334c0559af2af6b66f519b09dc7f3f623d9708baa133a30bb"
+      "bytes": 17325,
+      "sha256": "951b02368d904bdc4319acd396e3f024bd6b0df6f5b82a9a20d8ceea3d9b3e7f"
     },
     {
       "path": "skills/video-reverse/SKILL.md",
@@ -1922,8 +1922,8 @@
     },
     {
       "path": "tools/validate_prompts.py",
-      "bytes": 17764,
-      "sha256": "8dbb21baf7796040ba74fec42cc686e23709e412623a96d63851221f8986e194"
+      "bytes": 17100,
+      "sha256": "7cf11aada94bdab53257e073b90b966266d157bddd629047bd33eacdc6e3f776"
     },
     {
       "path": "tools/verify_task_scaffold.py",

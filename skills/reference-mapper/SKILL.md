@@ -61,7 +61,7 @@ description: Assign an explicit authority scope to every user-supplied reference
 ## 3. 硬规则
 
 - 只有一张人物图且不含环境时：**不得**在提示词里用文字反复描述环境并声称"图片锁定"——这是文字重建，必须在 trace 里标 `environment_reconstructed_by_text: true`。
-- 用户指定 Picture 1 为 WHO+WHERE+world 权威时：正文写一次 `Respect and preserve the original environment, background appearance, costume colors and visual character of <Picture 1>` 即可。**不要每段重新定义天气、光线颜色、天空明暗或背景亮度**——雨/冷光/残旗属于原图事实，反复文字重写会让模型重新生成世界而非保留它。`tools/audit_h3_prompt_craft.py` 把高频环境词重写报为 `W_AUTHORITY_REDESCRIBE` / `W_AUTHORITY_REPETITION` 供评审核对；用户明确要求换景时按用户意图走（见本文件末尾创作放开条款）。
+- 用户指定 Picture 1 为 WHO+WHERE+world 权威时：正文写一次 `Respect and preserve the original environment, background appearance, costume colors and visual character of <Picture 1>` 即可。**不要每段重新定义天气、光线颜色、天空明暗或背景亮度**——雨/冷光/残旗属于原图事实，反复文字重写会让模型重新生成世界而非保留它。`tools/audit_h3_prompt_craft.py` 在声明完全保留却又重写世界时报 `W_AUTHORITY_REDESCRIBE` 供评审核对（不统计环境词出现次数，重复描述同一个世界不是错误）；用户明确要求换景时按用户意图走（见本文件末尾创作放开条款）。
 - 服装/道具因动作产生形变（袖摆、裙摆、流苏运动）不等于允许重新设计服装颜色或材质；这些动态维度在 `mutable_dimensions` 声明，身份/颜色/材质保持权威。
 - **Segment Reference Manifest（多模态引用合同，P1）**：同一个 `<Picture N>` 标签在不同段可以绑定不同真实图片（SEG01 的 Picture2 是跪姿参考，SEG19 的 Picture2 是背部服饰细节），但必须在 `task/reference-manifest.json` 逐段记录 `picture_id → 真实资产路径 + 职责`，不能仅凭编号推断身份。审计器 `W_PICTURE_BINDING_DYNAMIC` 提示核对，绑定错误由独立评审确认。
 - **Audio Design 三层分离**：`overall_soundscape` 只写全局环境底噪（雨、风）并声明持续继承；`non_diegetic_music` 只绑定 `<Audio 1>` 与源时间窗；局部动作音效（袖子拖地、脚步落地）只在该段确实发生该动作时写。`W_SFX_UNMOTIVATED` 提示"每段重复同一局部音效但该段没有对应动作"——全局声与局部声各归其位，不复制粘贴。
