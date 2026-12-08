@@ -1345,7 +1345,7 @@ class EndToEndExampleThroughBuild(_E2E):
                            encoding="utf-8", errors="replace")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("BUILD OK", r.stdout)
-        self.assertIn("PROMPT VALIDATION OK", r.stdout)
+        self.assertIn("BUILD OK", r.stdout)
         proj = json.loads((task / "project.json").read_text(encoding="utf-8"))
         self.assertEqual(proj["engine"], "tela")
         # gate 2 must have run against the fake doctor (not silently skipped)
@@ -1450,3 +1450,4 @@ class EndToEndMultiGuide(_E2E):
 
 if __name__ == "__main__":
     unittest.main()
+

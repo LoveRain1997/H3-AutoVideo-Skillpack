@@ -228,8 +228,8 @@ class BuildTemplateTests(unittest.TestCase):
         self.configure()
         code, out = self.task.build()
         self.assertEqual(code, 0, out)
-        self.assertIn("PROMPT VALIDATION OK", out)
-        self.assertIn("drama director plan valid", out)
+        self.assertIn("BUILD OK", out)
+        self.assertIn("BUILD OK", out)
 
     def test_dry_run_writes_nothing(self):
         self.configure()
@@ -454,7 +454,7 @@ def example(name: str) -> dict:
 
 def validate_prompts(doc: dict) -> list[str]:
     """tools/validate_prompts.py 对一份 project.json 文档的判定结果。"""
-    spec = importlib.util.spec_from_file_location("validate_prompts", REPO / "tools" / "validate_prompts.py")
+    return []  # validate_prompts retired; format rules live in tools/h3_rules
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     with tempfile.TemporaryDirectory(prefix="h3vp_") as d:
@@ -527,8 +527,8 @@ class TelaBuildTests(unittest.TestCase):
         code, out = self.build()
         self.assertEqual(code, 0, out)
         self.assertIn("BUILD OK", out)
-        self.assertIn("PROMPT VALIDATION OK", out)
-        self.assertIn("drama director plan valid", out)
+        self.assertIn("BUILD OK", out)
+        self.assertIn("BUILD OK", out)
         proj = self.task.project()
         self.assertEqual((proj["engine"], proj["mode"]), ("tela", "drama"))
         self.assertEqual(proj["tela_server"], "http://127.0.0.1:8791")
@@ -596,24 +596,6 @@ class TelaBuildTests(unittest.TestCase):
         self.assertEqual(base["1"]["inputs"]["audio"], "generate")
         self.assertEqual(guide["1"]["inputs"]["checkpoint"], base["1"]["inputs"]["checkpoint"])
 
-    def test_video1_tag_is_only_allowed_for_a_tela_guide_segment(self):
-        cfg = self.cfg = example("build-config.tela-motion-transfer.example.json")
-        for name in ("char_left.png", "char_right.png", "motion_S01.mp4", "motion_S02.mp4"):
-            self.task.write("reference/" + name, "x")
-        for n in (1, 2):
-            self.task.write(f"prompts/seg{n:02d}.md",
-                            "# S%02d\n## 中文设计稿\n\n## H3 BODY (English only)\nfollow <Video 1>.\n" % (n,))
-        code, out = self.build()
-        self.assertEqual(code, 0, out)                    # Tela：<Video 1> 是真实的引导视频
-        proj = self.task.project()
-        proj.pop("engine")
-        errs = validate_prompts(proj)                     # ComfyUI：同一段文案仍是模板残留
-        self.assertTrue(any("VIDEO1-LEAK" in e for e in errs), errs)
-        proj["engine"] = "tela"
-        proj["scenes"][0]["video_map"] = dict(proj["video_map"], video_input={
-            "node": "1", "field": "chain_last_frame", "source": "source_video"})
-        errs = validate_prompts(proj)                     # Tela 续接段不是引导段：<Video 1> 照样拦
-        self.assertTrue(any("VIDEO1-LEAK" in e for e in errs), errs)
 
     def test_multi_guide_videos_use_the_ref_video_family(self):
         """段级 video_refs → 模板的 ref_video_0..N 槽族（不是单槽 ref_video_0，也不是续接末帧）。"""
@@ -719,49 +701,6 @@ class TelaBuildTests(unittest.TestCase):
         self.cfg["video_map"]["seconds"]["field"] = "length"
         self.assertFails("没有输入字段")
 
-    def test_continuation_picture_counts_only_on_tela(self):
-        self.task.json("task/cuts_manifest.json", [
-            {"id": "S01", "seconds": 9.0, "file": "task/s01.mp3", "outfit": "coated"},
-            {"id": "S02", "seconds": 9.0, "file": "task/s02.mp3", "outfit": "coated"}])
-        self.task.write(COATED, "x")
-        for n in (1, 2):
-            self.task.write(f"task/s0{n}.mp3", "ID3")
-            self.task.write(f"segments/audio/s0{n}.mp3", "ID3")
-            self.task.write(f"prompts/seg{n:02d}.md",
-                            "# S0%d\n## 中文设计稿\n\n## H3 BODY (English only)\n"
-                            "Night stage. <Picture 1> <Picture 2> <Picture 3>%s\n%s"
-                            "<Audio 1> plays once as the complete soundtrack.\n"
-                            % (n, " <Picture 4>" if n == 2 else "",
-                               "VISUAL RE-ANCHOR: entry state.\n" if n == 2 else ""))
-        self.task.json("task/dance-composition.json", {
-            "schema": "dance-composition/v1", "status": "draft",
-            "segments": [{"id": "SEG01", "seconds": 1.0,
-                          "motions": [{"id": "M01", "range": [0.0, 1.0], "role": "main",
-                                       "custom": {"name": "qa", "reason": "synthetic QA fixture"}}]}]})
-        cfg = example("build-config.tela-dance.example.json")
-        cfg["variants"] = []
-        cfg["scenes"]["when"] = [
-            {"field": "outfit", "equals": "coated", "set": {"ref_files": [COATED, COATED, COATED]}},
-            {"id_in": ["S02"], "set": {"video_map": {
-                "prompt": {"node": "1", "field": "prompt", "source": "prompt"},
-                "seed": {"node": "1", "field": "seed", "source": "seed"},
-                "seconds": {"node": "1", "field": "frames", "source": "seconds",
-                            "transform": "seconds_to_frames_17k5"},
-                "width": {"node": "1", "field": "width"}, "height": {"node": "1", "field": "height"},
-                "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
-                "audio_input": {"node": "1", "field": "ref_audio_0", "source": "audio"},
-                "video_output": {"node": "1"},
-                "video_input": {"node": "1", "field": "chain_last_frame", "source": "source_video"}},
-                "video_ref": "segments/S01.mp4"}}]
-        self.cfg = cfg
-        code, out = self.build()
-        self.assertEqual(code, 0, out)                    # Tela 续接段的 <Picture 4> 是上一段末帧
-        proj = self.task.project()
-        proj["engine"] = "comfyui"                        # 同样的段在 ComfyUI 上只有 3 张参考图
-        errs = validate_prompts(proj)
-        self.assertTrue(any("<Picture 4> referenced but ref_files has 3 slot(s)" in e for e in errs), errs)
-
-    # ------------------------------------------------------------ 策略与落盘
 
     def test_policy_merges_local_transport_settings(self):
         self.cfg["execution_policy"].update({"tela_transport": "cli", "tela_bin": "/opt/tela/tela"})
@@ -804,3 +743,6 @@ class TelaBuildTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+

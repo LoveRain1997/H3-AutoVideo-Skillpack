@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parents[1]
 # without a personal absolute path. Set H3_AUDIT_CASE_DIR to enable it.
 CASE = Path(os.environ["H3_AUDIT_CASE_DIR"]) if os.getenv("H3_AUDIT_CASE_DIR") else None
 
-spec = importlib.util.spec_from_file_location("audit_h3_craft", REPO / "tools" / "audit_h3_prompt_craft.py")
+spec = importlib.util.spec_from_file_location("audit_h3_craft", REPO / "tools" / "h3_rules" / "craft.py")
 AUDIT = importlib.util.module_from_spec(spec)
 sys.modules["audit_h3_craft"] = AUDIT
 spec.loader.exec_module(AUDIT)
@@ -146,3 +146,4 @@ def test_real_case_is_detected_as_audit_sample():
         assert w["code"].startswith(("W_HANDOFF", "W_AUTHORITY", "W_FIELD"))
     # frozen facts about the case that must hold regardless of prompt edits
     assert isinstance(facts["chain_ids"], list)
+

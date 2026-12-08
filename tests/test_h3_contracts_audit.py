@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parents[1]
 CASE = Path(os.environ["H3_AUDIT_CASE_DIR"]) if os.getenv("H3_AUDIT_CASE_DIR") else None
 MERGED = CASE / "全部提示词合并.md" if CASE else None
 
-spec = importlib.util.spec_from_file_location("audit_h3_contracts", REPO / "tools" / "audit_h3_contracts.py")
+spec = importlib.util.spec_from_file_location("audit_h3_contracts", REPO / "tools" / "h3_rules" / "contracts.py")
 A = importlib.util.module_from_spec(spec)
 sys.modules["audit_h3_contracts"] = A
 spec.loader.exec_module(A)
@@ -147,3 +147,4 @@ def test_real_case_report_is_self_consistent():
     assert facts["library_version"] == "Rev.1.14"
     for e in rep.errors:
         assert e["path"].startswith("SEG")
+
