@@ -76,9 +76,11 @@ def test_same_identity_second_subject_detected(tmp_path):
     assert codes(r["errors"], "E_SUBJECT_SAME_IDENTITY")
 
 
-def test_audio_slice_missing_detected(tmp_path):
+def test_audio_is_not_checked_for_source_windows_here(tmp_path):
+    # Audio contract belongs to audit_h3_contracts.py. This craft auditor only
+    # checks timecode/labels/mechanics; a pre-cut <Audio 1> needs no source window.
     r = audit_dir(tmp_path)
-    assert codes(r["errors"], "E_AUDIO_SLICE_MISSING")
+    assert not codes(r["errors"], "E_AUDIO")
 
 
 def test_chain_id_and_hero_warnings_are_non_blocking(tmp_path):

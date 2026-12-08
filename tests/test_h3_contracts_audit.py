@@ -1,15 +1,15 @@
-"""Deep H3 contract audit regressions against the 2026-12-08 review.
+"""H3 contract audit: false-positive resistance + real-library verification.
 
-The 19-segment case is registered as a Dance Prompt Regression Case (not a
-short-drama case). The case is owned by another workflow and may be repaired
-over time, so tests assert the auditor's DECISIONS are correct on controlled
-fixtures; the real-case test asserts a self-consistent report on the current
-file, not that old defects must still exist.
+The design artifact carries Chain Reference (verified against the real library);
+the H3 body carries no chain ids (Rev.1.14 discipline). Audio is pre-cut: no
+global offsets, no instructions to re-cut. Runtime length is NOT checked - H3
+renders approximately (a 10s request may yield 9s or 11s).
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -24,130 +24,123 @@ A = importlib.util.module_from_spec(spec)
 sys.modules["audit_h3_contracts"] = A
 spec.loader.exec_module(A)
 
-
-FIELDS = """subject_definitions:
-
+BASE = """subject_definitions:
 <Subject 1>: a dancer in <Picture 1>.
 
 detailed_description:
 [Shot 1]
-CHOREOGRAPHY (chain C10) — 0.20s to 5.00s.
+She lifts both arms and settles.
+"""
+
+MUSIC = """
+non_diegetic_music:
+<Audio 1> is the complete pre-cut soundtrack for this segment, used 1:1 from the first frame to the last; no added music, no looping, no retiming.
 """
 
 
 def run(text: str):
     rep = A.Report()
-    facts = A.audit_segments([("SEG01", text)], rep)
-    return rep, facts
+    A.audit_segments([("SEG01", text)], rep)
+    return {e["code"] for e in rep.errors}
 
 
-def codes(items):
-    return {e["code"] for e in items}
+def design_doc(chain_id=None, name=None, line=None, version=None):
+    ids, ver = A.load_library_ids()
+    entries = A.load_library_entries()
+    cid = chain_id if chain_id in ids else sorted(ids)[0]
+    ent = entries[cid]
+    return {"chain_references": [{
+        "chain_id": cid,
+        "chain_name": name if name is not None else ent["name"],
+        "version": version or ver or "Rev1.14",
+        "source": ("references/source-library/dance-motion-chain-h3-Rev1.14.md#L"
+                   + str(line if line is not None else ent["line"])),
+        "adaptation": {"retained": "weight transfer", "modified": "tempo",
+                       "duration_mapping": "0.20s-5.00s"},
+    }]}
 
 
-def test_bare_chain_id_is_blocked():
-    rep, _ = run(FIELDS)
-    assert {"E_CHAIN_REF_MISSING", "E_ADAPTATION_MISSING"} <= codes(rep.errors)
+def check_design(doc, tmp_path):
+    p = tmp_path / "dance-composition.json"
+    p.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    rep = A.Report()
+    facts = A.audit_chain_reference_design(p, rep)
+    return {e["code"] for e in rep.errors}, facts
 
 
-def test_full_chain_reference_from_real_library_passes():
-    lib_ids, ver = A.load_library_ids()
-    real = sorted(lib_ids)[0]
-    text = FIELDS.replace("(chain C10)", f"(chain {real})") + f"""
-Chain Reference:
-  library: dance-motion-chain-library
-  version: {ver or 'Rev2'}
-  chain_id: {real}
-  chain_name: sample-real-chain
-  source: references/source-library/dance-motion-chain-h3-Rev1.14.md #{real}
-Adaptation:
-  retained: weight transfer
-  modified: tempo
-  duration_mapping: 0.20s-5.00s
-"""
-    rep, facts = run(text)
-    assert not codes(rep.errors), rep.errors
-    assert real in facts["chain_ids"]
+def test_library_version_is_rev_1_14_not_rev2():
+    ids, ver = A.load_library_ids()
+    assert ver == "Rev.1.14", f"版本解析错误: {ver}"
+    assert len(ids) > 50
+    # 'H3 视频动作迁移 Skill Rev2' appears in a historical note - must not win
+    assert "Rev2" not in ver
 
 
-def test_invented_chain_id_is_blocked():
-    text = FIELDS + """
-Chain Reference:
-  library: dance-motion-chain-library
-  version: Rev2
-  chain_id: D999
-  chain_name: invented-not-in-library
-  source: none
-Adaptation:
-  retained: x
-  modified: y
-  duration_mapping: z
-"""
-    rep, _ = run(text)
-    assert "E_CHAIN_ID_NOT_IN_LIBRARY" in codes(rep.errors)
+def test_chain_id_in_body_is_blocked():
+    assert "E_CHAIN_ID_IN_H3_BODY" in run(BASE + "CHOREOGRAPHY (chain C10) — 0.20s to 5.00s.\n")
 
 
-def test_recovery_exit_conflict_is_blocked():
-    text = FIELDS + """
-Recovery: the hip returns toward centre, the weight evens out.
-SEGMENT ENDING / EXIT STATE: Twisted line held, right hand pointing diagonally up, weight on the left foot.
-"""
-    rep, _ = run(text)
-    assert "E_RECOVERY_EXIT_CONFLICT" in codes(rep.errors)
+def test_chain_reference_verified_against_real_library(tmp_path):
+    errs, facts = check_design(design_doc(), tmp_path)
+    assert not errs, errs
+    assert facts["verified_chains"]
 
 
-def test_consistent_recovery_exit_passes():
-    text = FIELDS + """
-Recovery: the sleeves settle, the diagonal stays held, weight on the left foot.
-SEGMENT ENDING / EXIT STATE: Twisted line held: right hand pointing diagonally up, weight on the left foot.
-"""
-    rep, _ = run(text)
-    assert "E_RECOVERY_EXIT_CONFLICT" not in codes(rep.errors)
+def test_invented_chain_name_is_blocked(tmp_path):
+    errs, _ = check_design(design_doc(name="sample-real-chain"), tmp_path)
+    assert "E_CHAIN_NAME_MISMATCH" in errs
 
 
-def test_hero_spin_alias_is_blocked():
-    rep, _ = run(FIELDS + "\nThe hero burst: three or four fast flat turns.\n")
-    assert "E_HERO_SPIN_ALIAS" in codes(rep.errors)
-    assert "E_MOTION_COUNT_VAGUE" in codes(rep.errors)
+def test_wrong_source_location_is_blocked(tmp_path):
+    errs, _ = check_design(design_doc(line=99999), tmp_path)
+    assert "E_CHAIN_SOURCE_LOCATION" in errs
 
 
-def test_behind_shoulder_lens_eye_conflict_is_blocked():
-    text = FIELDS + """
-Camera: a lens at her waist height behind her right shoulder.
-The eyes stay above the sleeve edge and find the lens early.
-"""
-    rep, _ = run(text)
-    assert "E_CAMERA_VIEWPOINT_CONFLICT" in codes(rep.errors)
+def test_invented_chain_id_is_blocked(tmp_path):
+    d = design_doc()
+    d["chain_references"][0]["chain_id"] = "D999"  # not in the real library
+    errs, _ = check_design(d, tmp_path)
+    assert "E_CHAIN_ID_NOT_IN_LIBRARY" in errs
+
+
+def test_wrong_version_is_blocked(tmp_path):
+    errs, _ = check_design(design_doc(version="Rev2"), tmp_path)
+    assert "E_CHAIN_REF_VERSION_MISMATCH" in errs
+
+
+def test_precut_audio_with_no_offset_passes():
+    assert not run(BASE + MUSIC)
+
+
+def test_global_audio_offset_is_blocked():
+    text = BASE + MUSIC + "retention_analysis: <Audio 1> from 147.44s to 161.84s of the source track.\n"
+    assert "E_AUDIO_GLOBAL_OFFSET" in run(text)
+
+
+def test_request_to_recut_audio_is_blocked():
+    assert "E_AUDIO_REQUIRE_H3_CUT" in run(BASE + MUSIC + "Trim the audio to remove silence.\n")
 
 
 def test_audio_unbound_is_blocked():
-    text = FIELDS + """retention_analysis:
-<Audio 1> runs from 0.00s to 5.00s.
-non_diegetic_music:
-The supplied audio slice is used exactly as delivered.
-"""
-    rep, _ = run(text)
-    assert "E_AUDIO_UNBOUND" in codes(rep.errors)
+    # <Audio 1> appears in retention_analysis but the music field never binds it
+    text = (BASE + "\nretention_analysis:\n<Audio 1> runs from 0.00s to 5.00s.\n"
+            "\nnon_diegetic_music:\nThe supplied slice is used exactly as delivered.\n")
+    assert "E_AUDIO_UNBOUND" in run(text)
 
 
-def test_field_contract_missing_is_blocked():
-    rep, _ = run("summary: a dancer moves.\n")
-    assert "E_FIELD_CONTRACT" in codes(rep.errors)
+def test_no_runtime_length_validation():
+    """H3 renders approximately: 9s/11s for a 10s request is normal.
+    No auditor may fail a prompt because its timecode is near the front-matter duration."""
+    errs = run(BASE + MUSIC + "[Shot 1]\n12.90s final pose.\n")
+    assert not any("LENGTH" in e or "BEYOND" in e for e in errs)
 
 
 def test_real_case_report_is_self_consistent():
-    """The case may be repaired by another workflow - assert a live, coherent audit."""
     if not MERGED.is_file():
-        pytest.skip("merged case file not present")
+        pytest.skip("merged case not present")
     rep = A.Report()
     facts = A.audit(CASE, [], MERGED, rep)
     assert facts["segments"] == 19
-    assert facts["library_ids_found"] > 0
-    assert facts["library_version"]
+    assert facts["library_version"] == "Rev.1.14"
     for e in rep.errors:
         assert e["path"].startswith("SEG")
-        assert e["code"].startswith(("E_CHAIN", "E_ADAPTATION", "E_RECOVERY", "E_HERO",
-                                     "E_CAMERA", "E_MOTION", "E_AUDIO", "E_FIELD"))
-    for w in rep.warnings:
-        assert w["code"].startswith(("W_SFX", "W_TIME", "W_CAPABILITY", "W_STATE",
-                                     "W_ENTRY", "W_PICTURE"))

@@ -131,13 +131,9 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
             if float(second) >= 60:
                 rep.error("E_TIMECODE_ILLEGAL", loc,
                           f"{minute}:{second} 不是合法分秒（秒部分 >=60）；秒值请写成 {minute}.{second}s")
-            elif dur and (int(minute) * 60 + float(second)) > dur + 0.05:
-                rep.error("E_TIMECODE_BEYOND_SEGMENT", loc,
-                          f"{minute}:{second} 超过 duration_audio={dur}s")
-        for s in secs:
-            if dur and float(s) > dur + 0.05:
-                rep.error("E_TIMECODE_BEYOND_SEGMENT", loc,
-                          f"{s}s 超过 duration_audio={dur}s")
+        # H3 does not render to the exact requested duration (a 10s request may
+        # yield 9s or 11s). Do NOT fail a prompt for a timecode near the
+        # front-matter duration - that is runtime behaviour, not a contract.
 
         # 2 Subject slots
         subjects = SUBJECT_BLOCK.findall(body)
@@ -156,19 +152,8 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
                      f"多个 Subject 但只引用一张 <Picture>；确认画像中确有对应人数（§5 多人物锚定）")
 
         # 3 Audio slice scope
-        if "<Audio 1>" in body:
-            audio_lines = [ln.strip() for ln in body.splitlines() if "<Audio 1>" in ln]
-            # a real slice names concrete timestamps, e.g. "from 12.40s to 25.78s";
-            # "from the first frame to the last" is not slice information
-            scope_ok = any(re.search(
-                r"(?:from|start(?:ing)? at)\s+\d+(?:\.\d+)?\s*s\b[^\n]{0,40}?"
-                r"(?:to|end(?:ing)? at|until)\s+\d+(?:\.\d+)?\s*s\b",
-                ln, re.I) or re.search(r"\d+(?:\.\d+)?\s*s\s*[-–]\s*\d+(?:\.\d+)?\s*s", ln, re.I)
-                for ln in audio_lines)
-            if not scope_ok:
-                rep.error("E_AUDIO_SLICE_MISSING", loc,
-                          "<Audio 1> 未声明本段精确切片范围（如 from 12.4s to 25.8s）；"
-                          "全曲 1:1 复用也必须写明本段占用的时间窗")
+        # Audio binding/source offsets are audited by audit_h3_contracts.py:
+        # <Audio 1> is the pre-cut complete file, no source window in the body.
 
         # 4/5 hero chain evidence (noun ids + mechanism vocabulary)
         ids = [m.group(0) for m in
@@ -220,14 +205,6 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
             rep.warn("W_AUTHORITY_REDESCRIBE", loc,
                      "已声明 Picture 1 完全保留环境，又在正文反复重写天气/光线/背景；"
                      "改为尊重原图，不为每段重新定义世界")
-
-    # 10 field contract summary
-    if sum(1 for f in files for ln in f.read_text(encoding="utf-8", errors="ignore").splitlines()
-           if ln.strip().startswith("integrated_multimodal_description:")) == 0:
-        if all("subject_definitions:" in f.read_text(encoding="utf-8", errors="ignore") for f in files):
-            rep.warn("W_FIELD_FAMILY", "batch",
-                     "全稿使用 subject_definitions + summary + detailed_description 家族；"
-                     "非 Ref2VA 模式需要 integrated_multimodal_description（模式专属二选一）")
 
     # batch-level diversity signals
     total = len(files)

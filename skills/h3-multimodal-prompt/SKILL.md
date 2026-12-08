@@ -68,7 +68,7 @@ overall_soundscape: ...
 non_diegetic_music: ...
 ```
 
-**Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly (`<Audio 1>` — `fully_copy` / `partially_copy` / `reference` / `weak_reference`) and bind the exact source window there. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. `tools/audit_h3_contracts.py` reports `E_AUDIO_UNBOUND` when the tag is absent from the music section and `E_AUDIO_SOURCE_WINDOW` when no source window is declared.
+**Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly. **`<Audio 1>` is the pre-cut, complete soundtrack supplied for THIS segment** — the upstream切割 has already split the source track into SEG01.mp3, SEG02.mp3, … . Use the entire file continuously and unchanged from the first video frame to the last; no added music, no looping, no re-timing. Never write original full-track offsets (`from 147.44s to 161.84s of the source track`) into the prompt: H3 never sees the full track and would be asked to re-cut audio it cannot access. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. `tools/audit_h3_contracts.py` reports `E_AUDIO_UNBOUND` (tag absent from music field), `E_AUDIO_GLOBAL_OFFSET` (original-track offsets) and `E_AUDIO_REQUIRE_H3_CUT` (asks H3 to cut audio). Segment-local time facts live in the upstream切割清单, not in the H3 body.
 
 ### Ref2VA
 
