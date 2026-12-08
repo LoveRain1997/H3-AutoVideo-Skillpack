@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 379,
+  "file_count": 384,
   "files": [
     {
       "path": ".gitignore",
@@ -157,8 +157,8 @@
     },
     {
       "path": "core/quality/deliverables.md",
-      "bytes": 7026,
-      "sha256": "b6ba1cea35237552f058415a618c53b3fed40ebe215c2195a830ee6bad841dad"
+      "bytes": 7222,
+      "sha256": "8f97fbb10086d68ef2205b58e053ad6031b9c246ad2911e275d7135a170d214f"
     },
     {
       "path": "core/quality/reference-authority.md",
@@ -231,6 +231,11 @@
       "sha256": "8af84dc63c97b9398d466ad24211d05bc1a07d0ad99854267c01559de4ce1fd0"
     },
     {
+      "path": "dance-quality-system/build_review_request.py",
+      "bytes": 7806,
+      "sha256": "f830066ea1aa39cc1cee2e34ee75f6d41766e1addff6ebcebf9a499d1c6cd6b7"
+    },
+    {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
       "bytes": 10861,
       "sha256": "82c0d92cf1c15e2dec213427a1365c74998a86ca885cbdd3f771a75da28ce0a2"
@@ -289,6 +294,11 @@
       "path": "dance-quality-system/examples/segment-01.storyboard.json",
       "bytes": 10412,
       "sha256": "816c1ce8ab3e8804d2ccdb81904a0b537f82785665ca6982ffec2b0cee788c8b"
+    },
+    {
+      "path": "dance-quality-system/review_io_contract.py",
+      "bytes": 9003,
+      "sha256": "3dba0f7194f23a8597260a38f9a49e701127739a2c31d3a8e0d5cb4d3c9c20bc"
     },
     {
       "path": "dance-quality-system/schemas/dance-composition.schema.json",
@@ -752,8 +762,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 20059,
-      "sha256": "90526f06be05a7739cf32b551328641c1baad6f31fc689166be812c54f900df6"
+      "bytes": 20381,
+      "sha256": "f586e35f7419d7a91bde92b123b25961465a6b83bb8e30a5f0bd27a3d1710bf3"
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
@@ -1152,8 +1162,8 @@
     },
     {
       "path": "tests/test_creative_project_state.py",
-      "bytes": 5317,
-      "sha256": "af29b367a33df495d71bb29bd737d558dc3d50c4405957bb20149faf28a8ec32"
+      "bytes": 6201,
+      "sha256": "176d4d349439ab7d70140e77d6e0a5557143068ed7f641e61aef9564e974b84c"
     },
     {
       "path": "tests/test_drama_director_plan_v1.py",
@@ -1236,6 +1246,11 @@
       "sha256": "74f4ce7a73ceef5bf677cbdb2e2c7fb8379f3469ace360178479981722a42b83"
     },
     {
+      "path": "tests/test_review_io_contract.py",
+      "bytes": 9696,
+      "sha256": "d8e1f99f712a904b691975f47b914721c50258c7cc0e4291ac8fb9b65ccbb20b"
+    },
+    {
       "path": "tests/test_route_standard.py",
       "bytes": 1037,
       "sha256": "2e207fb09e16a2cb0a484817068b2331be31a553843d8f6f5bb65564989520ef"
@@ -1274,6 +1289,11 @@
       "path": "tests/test_skill_source_hardening.py",
       "bytes": 3701,
       "sha256": "36cafea4c33d61ad5268019a8817a17c8fd0ab5832242db3ea2c7a6128109c27"
+    },
+    {
+      "path": "tests/test_story_master_contract.py",
+      "bytes": 8768,
+      "sha256": "68f282393631d29666ae3d08f98c503e435610dcd372ffd4adaf0d2520f7fb7e"
     },
     {
       "path": "tests/test_tela_env.py",
@@ -1876,9 +1896,14 @@
       "sha256": "2d701dbd81f242d687d770b526cd229d6fc9c7bdbdc0f7cca7b66409343949b3"
     },
     {
+      "path": "tools/validate_galgame_story_master.py",
+      "bytes": 15205,
+      "sha256": "4ecf642bbf779ead6263de595182f6e4534c294520fbaca25c86aa6221a3edc7"
+    },
+    {
       "path": "tools/validate_project_state.py",
-      "bytes": 15958,
-      "sha256": "fb291a0ed4615c328aacdcc149d0b7ed54f03ec2a79671a4b01795ebe52ab5d2"
+      "bytes": 17177,
+      "sha256": "9bf7c252d5e44b79728011fb462e23a8e08e80862292f4d941fb48e094677b93"
     },
     {
       "path": "tools/validate_prompts.py",

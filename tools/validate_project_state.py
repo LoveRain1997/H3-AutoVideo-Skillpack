@@ -202,6 +202,33 @@ def check_user_contract(data, report: Report, where: str) -> None:
         report.error("E_SCHEMA_VERSION", f"{where}.contract_version", "contract_version must be an integer >= 1")
 
 
+def check_canon_agreement(base: Path, authority_rel, report: Report) -> None:
+    """creative_project 的 authorities.canon 必须与 story-master 的 source.canon_ledger 指同一份文件。
+
+    story-master 是 galgame 账本的定位权威；这里不替它做定位，只核两个索引有没有分叉。
+    分叉意味着导演与评审各读一版事实，比任何缺文件都危险，所以直接阻断。
+    """
+    master = base / "task" / "galgame" / "story-master.json"
+    if not master.is_file() or not isinstance(authority_rel, str) or not authority_rel.strip():
+        return
+    try:
+        doc = json.loads(master.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return  # story-master 读不出由 validate_galgame_story_master 报
+    ledger = ((doc.get("source") or {}).get("canon_ledger") if isinstance(doc, dict) else None)
+    if not isinstance(ledger, str) or not ledger.strip():
+        return
+    try:
+        a = (base / authority_rel).resolve()
+        b = (base / ledger).resolve()
+    except (OSError, ValueError):
+        return
+    if a != b:
+        report.error("E_CANON_AUTHORITY_DIVERGES", "authorities.canon",
+                     f"creative_project 登记 {authority_rel!r}，story-master 登记 {ledger!r}："
+                     "两个索引指向不同账本，必须合成一份")
+
+
 def check_index(data, report: Report, base: Path) -> None:
     if data.get("schema_version") != SCHEMA_VERSION:
         report.error("E_SCHEMA_VERSION", "schema_version",
@@ -264,6 +291,8 @@ def check_index(data, report: Report, base: Path) -> None:
         doc = load_json(base / canon_rel, report, "authorities.canon")
         if isinstance(doc, dict):
             check_canon(doc, report, "authorities.canon", source_ids)
+    # 同一份事实只许有一个家：creative_project 与 story-master 若都登记账本，必须指同一文件
+    check_canon_agreement(base, canon_rel, report)
     refs_rel = authorities.get("reference_registry")
     if isinstance(refs_rel, str):
         doc = load_json(base / refs_rel, report, "authorities.reference_registry")

@@ -127,6 +127,26 @@ def test_domain_plan_registered_without_canon_warns(tmp_path):
     assert any(n["code"] == "N_PLAN_WITHOUT_CANON" for n in result["report"]["notes"])
 
 
+def test_story_master_canon_must_match_registered_authority(tmp_path):
+    """story-master 与 creative_project 都登记账本时，必须指同一份文件。"""
+    task = scaffold_project(tmp_path, with_samples=False)
+    (task / "galgame").mkdir()
+    (task / "galgame" / "ledger.json").write_text(
+        json.dumps({"schema_version": "canon/v1", "entries": []}), encoding="utf-8")
+    (task / "galgame" / "story-master.json").write_text(json.dumps({
+        "schema_version": "galgame-story-master/v1",
+        "source": {"title": "原文", "canon_ledger": "task/galgame/ledger.json",
+                   "adaptation_policy": "strict"},
+    }, ensure_ascii=False), encoding="utf-8")
+    result = check_index(tmp_path, sample_project_index())
+    assert codes(result["report"], "E_CANON_AUTHORITY_DIVERGES"), result["report"]
+
+    # 指同一份文件就放行
+    index = sample_project_index()
+    index["authorities"]["canon"] = "task/galgame/ledger.json"
+    assert check_index(tmp_path, index)["code"] == 0
+
+
 def test_text_report_and_exit_codes(tmp_path):
     task = scaffold_project(tmp_path, with_samples=False)
     code, out, _ = run_tool(VPS, "check", str(task / "creative_project.json"))
