@@ -8,6 +8,12 @@ description: Measure a real audio file into a trustworthy music timeline (BPM, d
 ## Goal
 Turn an actual source audio file into a trustworthy music timeline and, when required, legal audio segments for H3 generation. Separate measured evidence from estimates and preserve lyric integrity.
 
+## 0. 与全片先行的关系
+
+- `cuts_manifest.json` 只给**时间事实**（段界、拍点、切片），不给音乐理解；编舞依据必须是本 Skill 从真实音频得出的乐句、情绪曲线、高潮、留白与切点判断。
+- 歌词与歌词分析是独立权威：人物走位与情绪走向以歌词为准，`lyric_events` 未被对齐时如实写明，不许拿"纯舞蹈"掩盖没分析过歌词。
+- 本 Skill 的产出（音乐结构表）写进 `task/`，并登记到 `task/creative_context.json`。
+
 ## 1. Decide the audio task
 
 - **Music supplied for dance creation**: analyze tempo/onsets/phrases/lyrics and construct rhythm data.

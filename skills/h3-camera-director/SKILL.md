@@ -7,6 +7,11 @@ description: domain_scope=dance. Design physically plausible camera trajectories
 
 ## 0. What this skill produces, and how it is organised
 
+- 前置：编舞合同已 `CONTRACT_PASS`；机位视角一律以动作库 **I 章 25 类视角的物理定义**为准，E 章是纪律与映射，不是视角本体。
+- 产物是 `storyboard.json`，与 `dance-composition.json` 共用同一条段内时间轴：每个动作点的北京时间 = 机位响应的同一时间；每次运动必须有触发动作与落幅。
+- 场景要素（天体、天气、地面、光向）只许来自参考图或歌词/歌词分析；文件名、项目标题、上一轮摘要都不算依据。
+- 写完 `storyboard.json` 才允许编译提示词；缺这份产物，`check_creative_context.py` 直接判 `CONTEXT_INCOMPLETE`。
+
 One **camera design per shot**: a single continuous trajectory that runs on the same clock as the dancer. Placement and movement are not two settings to reconcile afterwards — they are the same design, written once, then compiled verbatim into the prompt.
 
 The design system has four layers, and each layer answers one question:

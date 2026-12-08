@@ -51,7 +51,15 @@
 3. `UNSCORED` 不得升级为 `REVIEW_APPROVED`；缺分就是缺分。
 4. `FINAL_ACCEPTED` 只在前两级满足且用户确认后产生；前两级任一不满足都不产生。
 
-细则：[合同协议](contract-protocol.md) · [评审协议](review-protocol.md) · [最终验收](final-acceptance.md) · [路线质量线](quality-bar.json)。
+细则：[合同协议](contract-protocol.md) · [评审协议](review-protocol.md) · [最终验收](final-acceptance.md) · [路线质量线](quality-bar.json) · **[完整作品优先](whole-work-first.md)** · **[参考权威](reference-authority.md)**。
+
+## 创作前置的三道门（全路线适用）
+
+| 门 | 脚本 | 卡什么 |
+|---|---|---|
+| `CONTEXT_INCOMPLETE` | `tools/check_creative_context.py` | Skill 是否全文读过、图是否真看过、音频是否真听过、约束与引擎能力是否在案；全靠 `task/creative_context.json` 的哈希与行数对账 |
+| `CONTRACT_BLOCKED` / `NOT_RUN` | 路线合同脚本 | 编舞/分镜/剧本/资产契约；非 PASS 不出母稿 |
+| `PROMPT-BATCH FAIL` | `tools/check_prompt_batch.py` | 段数、段号、时长、版本与母稿一致；新旧混版、漏写一律整批失败 |
 
 ## 路线分工
 

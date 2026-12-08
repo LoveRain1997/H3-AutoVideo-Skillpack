@@ -8,6 +8,16 @@ description: Compile an approved dance or drama plan (camera/reference/audio, or
 ## Goal
 Compile the approved dance, camera, reference and audio plan — or, for `mode=drama`, one Job of the approved director plan — into a complete H3 prompt using the correct official video-generation mode.
 
+## 0. 编译前置（三关，缺一不许写一个字的提示词）
+
+| 门 | 命令 | 不过的后果 |
+|---|---|---|
+| 输入完整性 | `tools\check_creative_context.py <项目根>` | `CONTEXT_INCOMPLETE`：Skill 未全文读、图未看、音频未听、约束未记录 |
+| 全片母稿 | `tools\check_whole_work_first.py <项目根>` | 母稿缺失或没覆盖全时间轴 |
+| 编舞合同 | `check_composition.py contract` | 非 `CONTRACT_PASS`（`BLOCKED` / `NOT_RUN` 都停） |
+
+写完之后再跑 `tools\check_prompt_batch.py <项目根>`：段数、段号、时长、版本必须与母稿一致；母稿与每段都带同一个 `version:`，混版即失败。提示词是编译产物，不是第二次创作——不许在编译时新增动作、换机位、改光向、添道具。
+
 ## Design model — six layers, one document
 
 An H3 prompt is a design document a model has to read, not a form to fill in. It answers six questions in a fixed order, and each answer has one authority source:
@@ -207,7 +217,9 @@ Compile the plan's approved performance actions and technique decisions into vis
 
 One Job at a time, check against the director plan's `lines[]` and hand-off state. Any failed check means rework the prompt; do not ship on a generic pass.
 
-**Machine gate:** the file-decidable items below are implemented — `python tools/audit_drama_prompts.py --root <任务目录>` (report with `--report task/reviews/prompt-art-audit.md`), and the same checks run inside `run_all.py` before every `--check` or render, which **stops the run** on any error. A prompt that invents a line, drops a handoff anchor, or has no visible evidence for a scene's art channels never reaches the GPU.
+**Machine gate:** the file-decidable items below are implemented — `python tools/audit_drama_prompts.py --root <任务目录>` (report with `--report task/reviews/prompt-art-audit.md`), and the same checks run inside `run_all.py` before every `--check` or render, which **stops the run** on any error. A prompt that invents a line, drops a handoff anchor, has no visible evidence for a scene's art channels, or uses the wrong field family never reaches the GPU.
+
+0. **Mode & field family**: the Job declares `h3_mode`; Ref2VA prompts carry exactly the six sections in §2 order and per-reference retention markers; every other mode carries `integrated_multimodal_description` and no Ref2VA-only fields. Missing mode or a mixed family is a blocking error, not a warning.
 
 1. **Speaker ownership**: every spoken line in the body maps to a `lines[]` entry with the same speaker, language and verbatim text; no invented words, no trimmed lines.
 2. **Visible speaker**: a speaking role's face is readable when the line is spoken (`face_visible: true`); an off-screen speaker is tagged `off-screen` and gets no `<Subject N>` unless an asset defines them.

@@ -10,7 +10,15 @@ description: Direct the overall dance video production — pick the creative rou
 
 > **Creative OS 注册（可选，2026-12）**：项目化管理（`skills/creative-orchestrator/SKILL.md`）下，舞蹈任务在 `task/creative_project.json` 登记为 `primary_domain=dance`，最终编舞产物作为 artifact 记入 Core（哈希+版本）。整条流程本身不变——没有 Core 项目时本 Skill 照旧独立运行。
 
-## 0. 全片先行（最高优先级，先于任何分段动作）
+## 0. 全片先行（Whole-Work-First，最高优先级，先于任何分段动作）
+
+规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。三道硬门按顺序卡：
+
+1. `tools\check_creative_context.py` —— 六个 Skill 全文、动作库 A/B/C/D、E/I 章、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力，全部有证据；不过不出编舞。
+2. `check_composition.py contract` —— 编舞与分镜合同；非 `CONTRACT_PASS` 不出母稿、不出分段。
+3. `tools\check_prompt_batch.py` —— 段数/段号/时长/版本与母稿一致；混版或漏写即整批 `INCOMPLETE`。
+
+素材依据只认图片本身、歌词、歌词分析、Skill 与知识库条目；文件名、README 标题、上一轮摘要一律不算依据（详见 `core/quality/reference-authority.md`）。
 
 **Full-Work-First**：所有参考物料（人物/场景图、参考视频、完整音频、动作库、摄影库、引擎能力、用户约束）在任何创作动作发生前一次性进入上下文，先理解它们之间的关系，再**一次性完成整支作品**——全片动作发展、Hero Chain 分布、乐句对应动作、动力与状态衔接、镜头与转场、空间调度、完整时间轴——写成**全片提示词母稿**（从第一帧到最后一帧的连续创作稿）。
 
