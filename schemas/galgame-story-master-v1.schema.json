@@ -172,6 +172,11 @@
           "prompt_brief": {"type": "string", "minLength": 6}
         }
       }
+    },
+    "import_notes": {
+      "type": "array",
+      "description": "导入来源与未导入内容的如实声明；原创项目可省略。",
+      "items": {"type": "string", "minLength": 2}
     }
   }
 }

@@ -78,6 +78,17 @@ Launcher 只消费已确认资产，**不在游戏运行时重新设计人物/�
 无 `image_input` 但存在变体时报错；④ `--check` / `--check-filled` 校验背景只引背景、立绘只引角色、
 同角色同 owner_id、变体有母版引用；⑤ 锚点审核需人工确认，禁止只凭文件存在就定稿。
 
+### 0B. 已有 Ren'Py 项目：先导入再补设计（标准格式入口）
+
+Ren'Py 是开源视觉小说的通用格式。已有现成项目（`game/script.rpy`）时，不要手工抄剧情，先导入成设计合同：
+
+```bash
+python tools/import_renpy_story.py <项目目录或 script.rpy> --out task/galgame/story-master.json --title "<作品名>"
+python tools/validate_galgame_story_master.py check task/galgame/story-master.json
+```
+
+导入只搬结构：`define … Character` → 人物，`scene` 标签 → 地点，label → 场景与节点，menu + jump → 选择与路线，`return` → 结局，`default` → flag；**不导入**身份锚点、场景锚点、画风、资产 prompt、canon ledger（输出里 `import_notes` 如实声明）。导入后必须补齐这些设计字段再过 G11；导入通过只证明结构可映射，不证明故事成立。导入器不解析 `image` 定义与 screens 文本，遇到 `<speaker> "…"` 之外的写法按缺口记录。
+
 ### 0. 模板起步（强制，2026-12-03 用户定案）
 
 `examples/galgame/galgame.json` 是**唯一的模板项目**——所有文本值都是 `【模板占位：…】`，
