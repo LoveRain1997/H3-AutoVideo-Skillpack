@@ -111,9 +111,10 @@ def check(root: Path) -> tuple[bool, list[str]]:
             errs.append(f"image {rel}: what_i_saw 太短，等于没看（要写清图里实际有什么）")
 
     audio = assets.get("audio") or {}
-    if not audio:
+    if "audio" in (spec.get("materials") or []):
+      if not audio:
         errs.append("assets.audio: 未记录")
-    else:
+      else:
         _check_hash(root, audio.get("path"), audio.get("sha256"), "audio", errs) if audio.get("path") else errs.append("audio: 缺 path")
         if audio.get("listened") is not True:
             errs.append("audio: listened != true")
@@ -168,7 +169,7 @@ def main(argv: list[str]) -> int:
     root = Path(argv[1]).expanduser().resolve()
     ok, errs = check(root)
     if ok:
-        print("CREATIVE-CONTEXT OK 输入完整，可以进入编舞设计")
+        print("CREATIVE-CONTEXT OK 本单元输入完整，可以进入整体设计")
         return 0
     print("CREATIVE-CONTEXT INCOMPLETE")
     for e in errs:
