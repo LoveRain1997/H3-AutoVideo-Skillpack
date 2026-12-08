@@ -51,14 +51,14 @@
 3. `UNSCORED` 不得升级为 `REVIEW_APPROVED`；缺分就是缺分。
 4. `FINAL_ACCEPTED` 只在前两级满足且用户确认后产生；前两级任一不满足都不产生。
 
-细则：[合同协议](contract-protocol.md) · [评审协议](review-protocol.md) · [最终验收](final-acceptance.md) · [路线质量线](quality-bar.json) · **[完整上下文注入与整体创作](whole-work-first.md)** · **[路线创作单位表](route-units.json)** · **[参考权威](reference-authority.md)**。
+细则：[合同协议](contract-protocol.md) · [评审协议](review-protocol.md) · [最终验收](final-acceptance.md) · [路线质量线](quality-bar.json) · **[完整上下文注入与整体创作](whole-work-first.md)** · **[路线创作单位表](route-units.json)**（含各路线设计产物的默认路径与校验器 `plan_contracts`） · **[参考权威](reference-authority.md)**。
 
 ## 创作前置的三道门（全路线适用）
 
 | 门 | 脚本 | 卡什么 |
 |---|---|---|
 | `CONTEXT_INCOMPLETE` | `tools/check_creative_context.py` | 按 `route-units.json` 的本路线必备 Skill 是否全文读过（行数+哈希）、物料是否真看真听、设计产物与合同是否在案；全靠 `task/creative_context.json` 对账 |
-| `CONTRACT_BLOCKED` / `NOT_RUN` | 路线合同脚本 | 编舞/分镜/剧本/资产契约；非 PASS 不出母稿 |
+| `CONTRACT_BLOCKED` / `NOT_RUN` | 路线合同脚本：`dance-quality-system/check_composition.py contract` / `tools/validate_drama_director_plan.py check` / `tools/validate_galgame_story_master.py check` | 编舞与分镜 / 短剧计划 / 故事母版的结构契约；非 PASS 不出母稿 |
 | `PROMPT-BATCH FAIL` | `tools/check_prompt_batch.py` | 段数、段号、时长、版本与母稿一致；新旧混版、漏写一律整批失败 |
 
 ## 路线分工

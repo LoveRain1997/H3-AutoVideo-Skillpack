@@ -22,7 +22,7 @@
 | 舞蹈 | 整支音乐作品 | 六大专业 Skill、动作库、摄影库、全部图/视频/音频 | 全片母稿 → N 段 H3 提示词 |
 | 短剧 | 完整一集 | 导演/剧本/角色/场景/摄影/连续性/提示词 Skill；全集剧本与全部资产 | 全集母稿 → N 个约 15 秒任务（按实际镜头长度定） |
 | 动作迁移 | N 个源视频组成的完整动作序列 | 反推/动作机制/迁移/摄影 Skill；全部 N 个源视频与目标素材 | N 份反推 → 完整迁移方案 → N 个迁移任务 |
-| Galgame | 合理长度的完整剧情单元（章/弧） | 导演/剧本/资产/分支/视觉一致性/引擎 Skill；完整故事上下文与资产 | 剧情与资源设计 → Scene / CG / 对白 / 分支任务 |
+| Galgame | 合理长度的完整剧情单元（章/弧） | 导演/剧本/资产/分支/视觉一致性/引擎 Skill；完整故事上下文与资产 | 剧情与资源设计（`story-master.json`，分支图内嵌）→ Scene / CG / 对白 / 分支任务 |
 
 机器可读版本：`core/quality/route-units.json`（每条路线的 unit、必备 Skill、必备物料、必备设计产物、母稿路径、交付目录）。
 
@@ -90,7 +90,11 @@ creative_context_manifest:
 
 1. 注入（第二节 + 第三节）。
 2. 本单元证据分析：舞蹈=音乐与歌词；短剧=剧情与人物弧；迁移=N 份反推；Galgame=故事与分支。
-3. 本单元设计产物：舞蹈 `dance-composition.json` + `storyboard.json`；短剧 `drama-plan.json`；迁移 `master/` 三件；Galgame `story-master.md` + 分支图。
+3. 本单元设计产物（每份都有 schema 与合同脚本，见 `route-units.json` 的 `plan_contracts`）：
+   - 舞蹈 `task/dance-composition.json` + `task/storyboard.json`；
+   - 短剧 `task/drama/drama-plan.json`（drama-director-plan/v1）；
+   - 迁移 `master/motion-sequence.json` + `master/transfer-plan.json`；
+   - Galgame `task/galgame/story-master.json`（galgame-story-master/v1，分支图内嵌在 `route_graph`，不另立第二份分支表）。
 4. 合同检查：`CONTRACT_PASS` 才继续；`BLOCKED` / `NOT_RUN` 一律停。
 5. 母稿：在已通过的设计上一次性编译，不重新创作。
 6. 拆分执行任务：只做时间与格式适配，继承上一段出口、下一段入口。
@@ -106,5 +110,5 @@ creative_context_manifest:
 | 门 | 脚本 | 卡什么 |
 |---|---|---|
 | `CONTEXT_INCOMPLETE` | `tools/check_creative_context.py` | 本路线 Skill 是否全文读过、物料是否真看真听、设计产物与合同是否在案 |
-| `CONTRACT_BLOCKED` / `NOT_RUN` | 路线合同脚本 | 编舞/分镜/剧本/资产契约 |
+| `CONTRACT_BLOCKED` / `NOT_RUN` | `dance-quality-system/check_composition.py contract` / `tools/validate_drama_director_plan.py check` / `tools/validate_galgame_story_master.py check` | 编舞与分镜 / 短剧计划 / 故事母版；只判结构，不判艺术 |
 | `PROMPT-BATCH FAIL` | `tools/check_prompt_batch.py` | 段数、段号、时长、版本一致；不许混版 |

@@ -27,7 +27,7 @@ def load_registry(root: Path) -> dict:
     candidates = [Path(__file__).resolve().parent.parent / REGISTRY_REL, root / REGISTRY_REL]
     for path in candidates:
         if path.is_file():
-            return _json.loads(path.read_text(encoding="utf-8"))["routes"]
+            return _json.loads(path.read_text(encoding="utf-8"))
     raise SystemExit(f"缺 {REGISTRY_REL}：路线单位表不在，无法判定必备项")
 
 
@@ -71,9 +71,10 @@ def check(root: Path) -> tuple[bool, list[str]]:
     skills = ctx.get("skills") or {}
     route = ctx.get("route")
     try:
-        registry = load_registry(root)
+        registry_meta = load_registry(root)
     except SystemExit as exc:
         return False, [str(exc)]
+    registry = registry_meta.get("routes") or {}
     if route not in registry:
         return False, [f"route={route!r} 不在 route-units.json（dance/drama/motion_transfer/galgame）"]
     spec = registry[route]
@@ -149,16 +150,46 @@ def check(root: Path) -> tuple[bool, list[str]]:
         errs.append("user_constraints: 未记录用户明确约束")
 
     design = ctx.get("design") or {}
+    plans = registry_meta.get("plan_contracts") or {}
     for key in spec.get("design") or []:
         entry = design.get(key) or {}
-        if not entry.get("path"):
-            errs.append(f"design.{key}: 未生成")
-        else:
-            _check_hash(root, entry.get("path"), entry.get("sha256"), f"design.{key}", errs)
+        default = (plans.get(key) or {}).get("path")
+        rel = entry.get("path") or default
+        if not rel:
+            errs.append(f"design.{key}: 未生成（也没有默认路径）")
+            continue
+        if entry.get("path") and default:
+            declared = Path(entry["path"])
+            if not declared.is_absolute():
+                declared = root / declared
+            if declared.resolve() != (root / default).resolve():
+                errs.append(f"design.{key}: 路径 {entry['path']!r} 与路线表默认 {default!r} 不一致")
+        path = _check_hash(root, rel, entry.get("sha256"), f"design.{key}", errs)
+        if path is not None and entry.get("path") is None:
+            errs.append(f"design.{key}: 只找到默认路径文件，manifest 里未记录（请补 path 与 sha256）")
+        contract = plans.get(key) or {}
+        if contract.get("validator") and not (Path(__file__).resolve().parent.parent / contract["validator"].split()[0]).exists():
+            errs.append(f"design.{key}: 路线表登记的校验器 {contract['validator'].split()[0]} 不存在")
 
     gate = (ctx.get("gate") or {}).get("contract") or {}
     if gate.get("status") != "CONTRACT_PASS":
         errs.append(f"gate.contract: status={gate.get('status')!r}，必须是 CONTRACT_PASS")
+    gate_file = gate.get("file")
+    if gate_file:
+        gp = root / gate_file
+        if not gp.is_file():
+            errs.append(f"gate.contract.file: {gate_file} 不存在")
+        else:
+            try:
+                payload = json.loads(gp.read_text(encoding="utf-8")) or {}
+            except Exception as exc:  # noqa: BLE001
+                payload = {}
+                errs.append(f"gate.contract.file: 读不出（{exc}）")
+            state = payload.get("state") or (payload.get("contract") or {}).get("state")
+            if state is None:
+                errs.append(f"gate.contract.file: {gate_file} 里没有 state/contract.state，不能当合同通过证据")
+            elif state != "CONTRACT_PASS":
+                errs.append(f"gate.contract.file: state={state!r}，与 manifest 声明的 CONTRACT_PASS 不符")
 
     return (not errs), errs
 

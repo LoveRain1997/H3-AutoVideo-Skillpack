@@ -5,34 +5,129 @@
     "dance": {
       "unit": "whole_music_work",
       "master": "task/master-prompt.md",
-      "skills": ["dance-director", "dance-choreography", "music-analysis", "h3-camera-director", "reference-mapper", "h3-multimodal-prompt"],
-      "materials": ["images", "audio", "lyrics", "lyric_analysis", "cuts_manifest", "user_constraints"],
-      "design": ["dance_composition", "storyboard"],
+      "skills": [
+        "dance-director",
+        "dance-choreography",
+        "music-analysis",
+        "h3-camera-director",
+        "reference-mapper",
+        "h3-multimodal-prompt"
+      ],
+      "materials": [
+        "images",
+        "audio",
+        "lyrics",
+        "lyric_analysis",
+        "cuts_manifest",
+        "user_constraints"
+      ],
+      "design": [
+        "dance_composition",
+        "storyboard"
+      ],
       "delivery": "prompts/seg*.md"
     },
     "drama": {
       "unit": "episode",
       "master": "task/episode-master.md",
-      "skills": ["drama-director", "novel-to-assets", "reference-mapper", "h3-multimodal-prompt"],
-      "materials": ["script", "characters", "locations", "images", "user_constraints"],
-      "design": ["drama_plan"],
+      "skills": [
+        "drama-director",
+        "novel-to-assets",
+        "reference-mapper",
+        "h3-multimodal-prompt"
+      ],
+      "materials": [
+        "script",
+        "characters",
+        "locations",
+        "images",
+        "user_constraints"
+      ],
+      "design": [
+        "drama_plan"
+      ],
       "delivery": "prompts/job*.md"
     },
     "motion_transfer": {
       "unit": "full_source_motion_sequence",
       "master": "task/transfer-master.md",
-      "skills": ["video-reverse", "dance-choreography", "reference-mapper", "h3-multimodal-prompt"],
-      "materials": ["source_videos", "images", "user_constraints", "execution"],
-      "design": ["reverse_reports", "motion_sequence", "transfer_plan"],
+      "skills": [
+        "video-reverse",
+        "dance-choreography",
+        "reference-mapper",
+        "h3-multimodal-prompt"
+      ],
+      "materials": [
+        "source_videos",
+        "images",
+        "user_constraints",
+        "execution"
+      ],
+      "design": [
+        "reverse_reports",
+        "motion_sequence",
+        "transfer_plan"
+      ],
       "delivery": "prompts/seg*.md"
     },
     "galgame": {
       "unit": "story_arc",
       "master": "task/story-master.md",
-      "skills": ["galgame-director", "galgame-runtime", "novel-to-assets", "reference-mapper"],
-      "materials": ["story", "characters", "locations", "images", "user_constraints"],
-      "design": ["story_master", "branch_map"],
-      "delivery": "prompts/scene*.md"
+      "skills": [
+        "galgame-director",
+        "galgame-runtime",
+        "novel-to-assets",
+        "reference-mapper"
+      ],
+      "materials": [
+        "story",
+        "characters",
+        "locations",
+        "images",
+        "user_constraints"
+      ],
+      "design": [
+        "story_master"
+      ],
+      "delivery": "prompts/scene*.md",
+      "note": "design=story_master 指 task/galgame/story-master.json（设计合同，分支图内嵌 route_graph，机器校验）；master=task/story-master.md 是由它编译的母稿，两者不是同一份东西"
+    }
+  },
+  "plan_contracts": {
+    "dance_composition": {
+      "path": "task/dance-composition.json",
+      "validator": "dance-quality-system/check_composition.py contract",
+      "schema": "dance-quality-system/schemas/dance-composition.schema.json"
+    },
+    "storyboard": {
+      "path": "task/storyboard.json",
+      "validator": "dance-quality-system/check_composition.py contract --storyboard",
+      "schema": "dance-quality-system/schemas/storyboard.schema.json"
+    },
+    "drama_plan": {
+      "path": "task/drama/drama-plan.json",
+      "validator": "tools/validate_drama_director_plan.py check",
+      "schema": "schemas/drama-director-plan-v1.schema.json"
+    },
+    "reverse_reports": {
+      "path": "reverse-engineering/",
+      "validator": null,
+      "schema": null
+    },
+    "motion_sequence": {
+      "path": "master/motion-sequence.json",
+      "validator": null,
+      "schema": null
+    },
+    "transfer_plan": {
+      "path": "master/transfer-plan.json",
+      "validator": null,
+      "schema": null
+    },
+    "story_master": {
+      "path": "task/galgame/story-master.json",
+      "validator": "tools/validate_galgame_story_master.py check",
+      "schema": "schemas/galgame-story-master-v1.schema.json"
     }
   }
 }

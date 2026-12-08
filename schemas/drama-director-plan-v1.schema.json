@@ -338,6 +338,7 @@
         "dramatic_change",
         "starting_state",
         "ending_state",
+        "art_direction",
         "audience_state",
         "beats",
         "blocking",
@@ -371,6 +372,40 @@
         },
         "ending_state": {
           "type": "object"
+        },
+        "art_direction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lighting",
+            "color",
+            "depth",
+            "texture",
+            "mood"
+          ],
+          "description": "Scene-level art basis; jobs inherit it and must not invent a second lighting scheme.",
+          "properties": {
+            "lighting": {
+              "type": "string",
+              "minLength": 1
+            },
+            "color": {
+              "type": "string",
+              "minLength": 1
+            },
+            "depth": {
+              "type": "string",
+              "minLength": 1
+            },
+            "texture": {
+              "type": "string",
+              "minLength": 1
+            },
+            "mood": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         },
         "audience_state": {
           "$ref": "#/definitions/audienceState"
@@ -1324,6 +1359,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "prompt_anchor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "English continuity sentence; the next job repeats it verbatim in its body."
+        },
         "characters": {
           "type": "array",
           "items": {

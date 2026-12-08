@@ -9,7 +9,7 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 
 规范原文：`core/quality/whole-work-first.md`；硬门：`tools/check_whole_work_first.py`。
 
-创作单位是**完整剧情单元（章/弧）**，不是单个场景或单张 CG。开工前写 `task/creative_context.json`（`route: galgame`、`unit: chapter NN`），必备项按 `core/quality/route-units.json` 的 galgame 行配置，由 `tools/check_creative_context.py` 对账。一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、引擎能力；一次性完成 `task/story-master.md`（全故事线、角色关系、分支与结局、场景与 CG 需求、对白基调），评审通过后才拆成 `prompts/sceneNN.md` 与节点资源。拆分只做继承与适配，不许改剧情、改角色动机、改分支走向。
+创作单位是**完整剧情单元（章/弧）**，不是单个场景或单张 CG。开工前写 `task/creative_context.json`（`route: galgame`、`unit: chapter NN`），必备项按 `core/quality/route-units.json` 的 galgame 行配置，由 `tools/check_creative_context.py` 对账。一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、引擎能力；一次性完成 `task/galgame/story-master.json`（galgame-story-master/v1：人物、地点、场景与节拍、路线图与分支/结局、资产计划；分支图内嵌在 `route_graph`，不另写第二份），先过结构门 `python tools/validate_galgame_story_master.py check task/galgame/story-master.json`，评审通过后才拆成 `prompts/sceneNN.md` 与节点资源。拆分只做继承与适配，不许改剧情、改角色动机、改分支走向。
 
 ## 评审分工（先读 `reviews/README.md`）
 
@@ -205,6 +205,8 @@ Launcher 只消费已确认资产，**不在游戏运行时重新设计人物/�
 ### 7. 最终交付
 
 输出：
+- `task/galgame/story-master.json`（galgame-story-master/v1，先过 G11 结构门；这是设计合同，分支图在 `route_graph`）
+- `task/story-master.md`（由上面的 JSON 编译出的母稿；两者不是同一份东西，母稿不另起剧情）
 - `canon_ledger.md`
 - `character_bible.md`
 - `route_graph.md` 或 `route_graph.json`
@@ -230,3 +232,4 @@ Launcher 只消费已确认资产，**不在游戏运行时重新设计人物/�
 - G8 CF 图片工作流（如启用）映射真实且输出为图片节点；
 - G9 导出质量门（2026-12-03）：导出 Ren'Py `script.rpy`（UI「导出 .rpy」按钮 / `GET /api/export`）必须通过 `renpy_export_selfcheck()`——label start 唯一、jump 无悬空、image 全部有 define、menu/return 数量与节点结构一致、无孤立 label；不通过返回 422 并列明问题，绝不交付半残脚本。
 - G10 艺术自检（提示词成稿之后、提交之前）：投喂只有两样——`core/quality/director-stand.md` 的 `## 视觉小说导演台` + `prompts/sceneNN.md` 全部提示词，由 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route galgame --project <项目目录> --write` 落成 `task/review-request.md`（单份自足、全文内嵌，不带 JSON、背景设定、资产清单）。交另一个 AI 会话一次读完、一次列全，回执固定 `task/art-review.md`，首行第几轮：只做艺术判断，不评分不编号不建字段；一行一条「哪个场景／原句／哪里不对／改成什么方向」；末句写能不能往下走。结构门（G7）全绿不等于艺术通过。
+- G11 故事母版结构门（先于任何 scene 提示词）：`python tools/validate_galgame_story_master.py check task/galgame/story-master.json` 必须 `CONTRACT_PASS`；`BLOCKED` / `NOT_RUN` 一律停。它只核 schema、ID 唯一、引用完整、路线可达且有结局、场景有背景与立绘资产、flag 已声明；故事是否成立、选择是否有意义仍归独立评审。
