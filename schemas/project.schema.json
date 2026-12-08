@@ -269,7 +269,7 @@
    "properties": {
     "release_profile": {"type": "string"},
     "quality_profile": {"type": "string"},
-    "adaptation_fidelity": {"enum": ["strict", "light", "fast", "visual_only"]},
+    "adaptation_fidelity": {"enum": ["strict", "light", "fast", "free", "visual_only"]},
     "duration_target": {"type": "string"},
     "dialogue_policy": {"type": "string"},
     "lipsync_policy": {"type": "string"},

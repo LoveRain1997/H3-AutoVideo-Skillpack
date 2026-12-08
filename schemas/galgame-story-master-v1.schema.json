@@ -16,7 +16,22 @@
       "properties": {
         "title": {"type": "string", "minLength": 1},
         "canon_ledger": {"type": "string", "minLength": 6, "description": "原文事实账本路径（source_fact / safe_inference / adaptation_proposal 三分类）"},
-        "adaptation_policy": {"enum": ["strict", "light_vn", "branching_routes", "demo_slice"]}
+        "adaptation_policy": {"enum": ["strict", "light_vn", "branching_routes", "demo_slice"], "description": "改编策略（作品形态）。没写的权限项按策略默认值：strict/light_vn 不改关系、动机、关键事件与结局；branching_routes 可改，人物内核保留"},
+        "adaptation_rights": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "可选：逐项写明用户的改编授权。true=允许；省略=按策略默认值。超出策略的改动须先征得用户同意再写在这里。",
+          "properties": {
+            "relationships": {"type": "boolean", "description": "允许改变人物关系"},
+            "motivations": {"type": "boolean", "description": "允许改写人物动机（人物内核保留）"},
+            "key_event_outcomes": {"type": "boolean", "description": "允许改变关键事件结果"},
+            "new_endings": {"type": "boolean", "description": "允许设计原著没有的结局"},
+            "character_fates": {"type": "boolean", "description": "允许改写人物命运"},
+            "new_core_events": {"type": "boolean", "description": "允许新增核心事件"},
+            "restructure": {"type": "boolean", "description": "允许保留人物内核、重构故事"},
+            "dialogue": {"type": "boolean", "description": "允许改写对白含义"}
+          }
+        }
       }
     },
     "constraints": {
@@ -24,8 +39,22 @@
       "additionalProperties": false,
       "required": ["visual_style", "aspect"],
       "properties": {
-        "visual_style": {"type": "string", "minLength": 2, "description": "全项目唯一画风声明；所有资产 prompt 复用同一句"},
-        "palette": {"type": "string", "minLength": 2},
+        "visual_style": {"type": "string", "minLength": 2, "description": "全项目默认画风；常规资产复用同一句。梦境/回忆/主观画面可用登记过的 style_variants"},
+        "style_variants": {
+          "type": "array",
+          "description": "可选：有导演目的的画风变体（梦境、回忆、主观意识、插图式 CG）。场景用 style_variant 引用 id",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "style", "purpose"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^STY[0-9]{2,}$"},
+              "style": {"type": "string", "minLength": 2},
+              "purpose": {"type": "string", "minLength": 4, "description": "为什么这里换画风"}
+            }
+          }
+        },
+        "palette": {"type": "string", "minLength": 2, "description": "常规资产的主色关系；剧情需要时可在场景 lighting 里另设"},
         "aspect": {"enum": ["16:9", "4:3"]}
       }
     },
@@ -40,7 +69,8 @@
           "id": {"type": "string", "pattern": "^CH[0-9]{2,}$"},
           "name": {"type": "string", "minLength": 1},
           "role": {"type": "string"},
-          "identity_anchor": {"type": "string", "minLength": 8, "description": "脸/发型/发色/体型/标志服饰锚点，逐字复用到所有立绘与 CG"},
+          "identity_anchor": {"type": "string", "minLength": 8, "description": "脸型/发色瞳色/体型/标志性特征——身份部分逐字复用到所有立绘与 CG，保证是同一个人"},
+          "costume_variants": {"type": "array", "items": {"type": "string", "minLength": 4}, "description": "可选：随剧情变化的服装/发型/妆造，各自引用同一身份锚点出图"},
           "refs": {"type": "array", "items": {"type": "string"}}
         }
       }
@@ -55,8 +85,8 @@
         "properties": {
           "id": {"type": "string", "pattern": "^LOC[0-9]{2,}$"},
           "name": {"type": "string", "minLength": 1},
-          "scene_anchor": {"type": "string", "minLength": 8, "description": "空间结构/材质/主光向/色温；变体只改天气与时间"},
-          "time_variants": {"type": "array", "items": {"type": "string"}}
+          "scene_anchor": {"type": "string", "minLength": 8, "description": "空间结构/陈设位置/材质——保证是同一个地方；时间、天气、光线由变体与场景 lighting 决定"},
+          "time_variants": {"type": "array", "items": {"type": "string"}, "description": "可选：昼夜/天气/剧情光线变体（雨夜、黄昏、停电），引用锚点出图"}
         }
       }
     },
@@ -71,6 +101,8 @@
           "id": {"type": "string", "pattern": "^SC[0-9]{2,}$"},
           "title": {"type": "string", "minLength": 1},
           "location": {"type": "string", "pattern": "^LOC[0-9]{2,}$"},
+          "lighting": {"type": "string", "minLength": 4, "description": "可选：本场景的光线、时间、天气与色调设计（导演按剧情决定，不需要 Canon 账本记载）"},
+          "style_variant": {"type": "string", "pattern": "^STY[0-9]{2,}$", "description": "可选：引用 constraints.style_variants 的 id（梦境/回忆/主观画面）"},
           "characters": {"type": "array", "items": {"type": "string", "pattern": "^CH[0-9]{2,}$"}},
           "assets": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^A[0-9]{3,}$"}},
           "beats": {

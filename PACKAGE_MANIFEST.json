@@ -42,8 +42,8 @@
     },
     {
       "path": "GALGAME_MODE.md",
-      "bytes": 14507,
-      "sha256": "60836100389f1e49efebba5b7dcbf5ab4e794bf9014df833059a81628f18b2cf"
+      "bytes": 14384,
+      "sha256": "6dd22de605c8e0e1d38adcb8a3ecbdf03f59634bb7c7cf60ad64cc9e66fa1a34"
     },
     {
       "path": "IMAGE_GEN.md",
@@ -142,13 +142,13 @@
     },
     {
       "path": "config/shortdrama-defaults.json",
-      "bytes": 1615,
-      "sha256": "2797b6dceb6ae7a7100e52426dda94f0b0acacd51be3dc9f2014ec3d4ee1aa1b"
+      "bytes": 1636,
+      "sha256": "14134e3c1c11f792dbe7dc676377fc7f9d4dd27baa1dc275e71e6c6574c1813e"
     },
     {
       "path": "config/user-input-options.json",
-      "bytes": 8064,
-      "sha256": "234de17f8fe9c42cf19513b6daaf435c861f47bb5f8c2b716c0808b5fa628c86"
+      "bytes": 8358,
+      "sha256": "681d7fbc507bd9184901fd411a8bc3bce91efd218e84fe1deb37e36a76f1fd5d"
     },
     {
       "path": "core/README.md",
@@ -682,8 +682,8 @@
     },
     {
       "path": "schemas/project.schema.json",
-      "bytes": 15494,
-      "sha256": "6f658c99b011bf96912056784d96eee42e0d5d4a72b8100b291eda1173ac5693"
+      "bytes": 14998,
+      "sha256": "92188cd383cabedfb0b5af463d813c37513680cdd0f3c1724726629188033c13"
     },
     {
       "path": "schemas/reference-map.schema.json",
@@ -757,8 +757,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 16688,
-      "sha256": "ee517376d69bc28fae31d03089137a9b622c03dc4ba4539de6d676e03ece484e"
+      "bytes": 17158,
+      "sha256": "13dc1227dcf8201bc0598bbbccde053fa00f65e045932b2ec3ed9bfbd135a8b0"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -767,8 +767,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 20606,
-      "sha256": "3ff68b7721ef90737a2a3a4092881d7978ce91a238705f47035f83a864e405cb"
+      "bytes": 24646,
+      "sha256": "356dcb10894722af77aa7e04636fefd75dd62ff87d3c5cc84501ac40dd387f26"
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
@@ -797,8 +797,8 @@
     },
     {
       "path": "skills/novel-to-assets/SKILL.md",
-      "bytes": 5533,
-      "sha256": "8c40694c73179ddf24bed72bd81119b9d59bc2fedf8f322fc398ccf2093eb870"
+      "bytes": 6813,
+      "sha256": "b3eeca00e006e37d5154d544a1668239061db04f9c772084fcc97aa6f2624206"
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
