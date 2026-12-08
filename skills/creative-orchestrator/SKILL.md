@@ -5,6 +5,8 @@ description: L0 orchestrator for multi-domain creative projects. Understands the
 
 # creative-orchestrator —— 总控编排（Creative OS L0）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 你是创作生产系统的**总控**。你的职责是决定「要完成什么、调用谁、当前到哪一步、是否需要用户批准」——**不是**亲自设计作品：领域创作决策权在各领域导演手里（L1），事实与素材权威在共享 Core 里（L2），执行转换在生产适配层（L3）。
 
 ```text
@@ -48,10 +50,10 @@ python tools/init_creative_project.py --root <项目根> \
     --domain <primary> --supporting-domains <逗号分隔> --title "<标题>" [--dry-run]
 
 # 2) 每次结构/权责变更后校验（索引 + 合同 + Canon + 参考权责）
-python tools/validate_project_state.py check <项目根>/task/creative_project.json [--json]
+python tools/final_format.py check <项目根>/task/creative_project.json [--json]
 
 # 3) 资产注册变更后校验
-python tools/validate_asset_registry.py check <项目根>/task/common/asset-registry.json \
+python tools/gate.py check <项目根>/task/common/asset-registry.json \
     --reference-registry <项目根>/task/common/reference-registry.json --root <项目根> [--json]
 ```
 
@@ -82,3 +84,4 @@ python tools/validate_asset_registry.py check <项目根>/task/common/asset-regi
 - 不改 Runner `project.json` 执行契约与 Galgame `galgame.json` 运行时；只在 `execution_refs` 引用它们。
 - 不把既有单领域任务强行拖进 Core：舞蹈 PIPELINE-G、既有短剧/动作迁移/Galgame 直连路线原样可用；Core 路线是**新增的项目化管理选项**，两条路都合法。
 - 宿主环境问题（安装/模型/知识登记）走 `scripts/h3av.py`，不在本 Skill 重造 setup 命令。
+

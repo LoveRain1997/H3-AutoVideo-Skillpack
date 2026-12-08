@@ -1,5 +1,7 @@
 # FIXED_PIPELINE —— 固定执行流水线（防发散、省 token，强制）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > 本文件规定 H3 视频/短剧任务从开场到收尾的**固定步骤**。每阶段只做该阶段的事、只读列出的文件；不确定就问用户。与 `AGENT_START_HERE.md` 冲突时以更严格的为准。目录结构与文件命名以 `PROJECT_SCAFFOLD.md` 为唯一来源。
 
 ## 总原则
@@ -35,7 +37,7 @@
 
 ## P2 工作流分析 → 定制 API
 
-按 `skills/python-script-generator/references/workflow-to-api.md` 执行。产物：`task/api-analysis.md` + 定制 `.api.json`（首段/续接/变体，落任务根目录）+ 模型清单（UNET/LoRA/CLIP/VAE）。构建配置一律写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`，三种模式各有 ComfyUI 与 Tela 两份示例在 `examples/build-config.*.example.json`）；`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改、禁止自造。API/project.json/execution-policy.json 全部由它生成，禁止手编。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘，构建只做复制、删节点、改输入值与静态校验。映射与 project.json 的写法先对照 `skills/workflow-adapter/SKILL.md` 的「Runner 行为契约」（assets 何时会触发生图、单槽与多槽映射、秒与帧、能力清单取值），不要靠读 Runner 源码临时确认。`build.py` 末尾必须调用 `tools/validate_prompts.py`——违规即构建失败；`mode=drama` 时它会连带校验 `task/drama/drama-plan.json`（见 P3）。
+按 `skills/python-script-generator/references/workflow-to-api.md` 执行。产物：`task/api-analysis.md` + 定制 `.api.json`（首段/续接/变体，落任务根目录）+ 模型清单（UNET/LoRA/CLIP/VAE）。构建配置一律写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`，三种模式各有 ComfyUI 与 Tela 两份示例在 `examples/build-config.*.example.json`）；`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改、禁止自造。API/project.json/execution-policy.json 全部由它生成，禁止手编。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘，构建只做复制、删节点、改输入值与静态校验。映射与 project.json 的写法先对照 `skills/workflow-adapter/SKILL.md` 的「Runner 行为契约」（assets 何时会触发生图、单槽与多槽映射、秒与帧、能力清单取值），不要靠读 Runner 源码临时确认。`build.py` 末尾必须调用 `tools/final_format.py`——违规即构建失败；`mode=drama` 时它会连带校验 `task/drama/drama-plan.json`（见 P3）。
 
 **Tela 路线（`engine: "tela"`）没有工作流可分析，本阶段换成「选模板 + 写映射」**，规则见 `skills/python-script-generator/references/tela-engine.md`：舞蹈 / 短剧 / 动作迁移都用包内 `templates/tela/tela-video-ref2va.json`，`workflows[].source` 写 `skillpack://templates/tela/…`（配置里不带任何机器路径），参数差异用 `set_inputs`（例如显卡不是 RTX 50 系时把 `checkpoint` 换成 INT4、`quant` 换成 `dit=w4a8,vae-video-dec=int8`），映射照该文件第 3 节的表写，`output.align` 写 32。不产出 `task/api-analysis.md`。照抄对应的 `examples/build-config.tela-*.example.json` 起手，不要凭记忆拼。
 
@@ -45,7 +47,7 @@
 
 - 按 `AGENT_START_HERE.md` 一~四章（听歌取拍点→格式审计）执行，产物落 `task/` 与 `prompts/`。
 - **图槽语义自检**：提示词里每句 `<Picture N> …` 必须与 reference-map 中该槽**实际文件**一致（教训：S01–S05 把清凉版图槽写成 `adds the target look: outerwear`，图与文矛盾）。Tela 的续接段多一张图：上一段末帧是最后一张 `<Picture N>`（N = 参考图数 + 1），提交时以 `run.log` 里的 `Tela 输入：` 一行为准。
-- **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，必须走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v1），**计划落盘后立即跑 `python tools/validate_drama_director_plan.py check task/drama/drama-plan.json`**，独立评审批准（`status=approved`）之后才进入逐 Job 提示词。教训：计划手写漏了一个花括号，13 段提示词全部写完跑构建时才发现。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 只承载一个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]`；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
+- **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，必须走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v1），**计划落盘后立即跑 `python tools/gate.py check task/drama/drama-plan.json`**，独立评审批准（`status=approved`）之后才进入逐 Job 提示词。教训：计划手写漏了一个花括号，13 段提示词全部写完跑构建时才发现。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 只承载一个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]`；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
 
 ## P4 确认门（停下等用户）
 
@@ -85,3 +87,4 @@
 1. 每轮回复带上当前 API 工作流名与模型文件名（用户实锤要求）；Tela 路线带 Tela 模板名与 checkpoint / 量化 / LoRA 文件名。
 2. 已确认过的产物不重复校验。
 3. 找不到的信息先问，不发散搜索；每次工具调用前自问「这一步的产出会被哪个阶段消费」，没有答案就不调用。
+

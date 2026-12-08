@@ -5,6 +5,8 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 
 # H3 AutoVideo Skillpack（舞蹈 + 短剧 + Galgame 统一包）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再由 `skills/intent-router/SKILL.md` 分流到对应任务路线（G0–G8 仅适用于舞蹈创作）。**本文件只是能力与边界的索引，各专题正文只存在于对应文件里，本文件不重复抄写。** 违反首读顺序 = 本次任务不合格。
 
 ## 用户环境门（跨 Agent，普通 Skill 独立可用）
@@ -31,7 +33,7 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 1. **本会话工作区**若就是源仓库（存在 `AGENT_START_HERE.md` + `runner/run_all.py`）→ 直接用工作区根，不需标记文件。
 2. 否则读取 `<DSH skills 根>/h3-autovideo-skillpack/SKILLPACK_ROOT`（安装脚本写入的一行绝对路径）= 仓库根 `ROOT`。
-3. 所有相对引用按 `ROOT/<path>` 解析，例如 `ROOT/references/source-library/...`、`ROOT/tools/validate_prompts.py`、`ROOT/skills/<name>/SKILL.md`。
+3. 所有相对引用按 `ROOT/<path>` 解析，例如 `ROOT/references/source-library/...`、`ROOT/tools/final_format.py`、`ROOT/skills/<name>/SKILL.md`。
 4. 标记文件缺失或路径失效 → 明确告知用户"知识库不可达，请重新运行安装脚本或提供仓库路径"，**不得凭记忆补写知识内容**。
 
 **核心分工**：AI 负责理解与生成；执行引擎（ComfyUI 或 Tela）负责执行；Runner 负责可靠调用与取回结果。ComfyUI 路线下工作流永远是**用户自带的 API 参数模板**；Tela 路线下用包内单节点参数模板（`templates/tela/`）。两条路线本包都不实现执行引擎、不独立运行工作流。
@@ -155,3 +157,5 @@ python run_all.py --shutdown                          # 全部目标段完成且
 - **生成前必须停一次**：提交任何脚本/ComfyUI/Tela 任务之前，必须向用户输出本次配置摘要——使用的 API 工作流文件名与工作流/模型名称（至少 UNET/LoRA/CLIP 文件名；Tela 引擎则是 Tela 模板名与 checkpoint / 量化 / LoRA 文件名、通道）、参考图路径、音频路径、分段计划、提示词产物路径——并等待用户明确确认。**用户没有明确要求运行，就不得启动脚本或提交任务。**
 - **当前 API 必须显式告知**：每轮准备阶段都要说清「当前用哪份 API / 哪个工作流 / 哪些模型文件」，不能只在 project.json 里记着。
 - 用户要求停止时，除了终止本地 Runner，还要调用 ComfyUI `/interrupt` 并清空队列（清队列用 `POST /queue` 且 body 为 `{"clear": true}`，`DELETE /queue` 在 ComfyUI 0.46 返回 405，不要使用）。Tela 引擎的停止契约不同：停 Runner → 删除还在排队的任务（`DELETE /v1/videos/{id}`，执行中的删不掉）→ 关启动窗口；详见 `FIXED_PIPELINE.md` P7。
+
+

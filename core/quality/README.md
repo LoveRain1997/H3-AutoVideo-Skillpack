@@ -1,5 +1,7 @@
 # creative-quality-core（公共创作质量协议）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > v1.0 · 2026-12-08 · 适用四条路线：dance / drama / action_transfer / galgame
 >
 > 这个目录不定义"什么好看"。它定义**谁有资格说什么**：脚本能断言什么，评审必须证明什么，用户最终拍什么板。路线只提供自己的专业标准，不重造质量系统。
@@ -57,17 +59,18 @@
 
 | 门 | 脚本 | 卡什么 |
 |---|---|---|
-| `CONTEXT-READY` / `DESIGN-CONTRACT-PASS` | `tools/check_creative_context.py <项目根> --phase context\|design` | 两阶段：`context` 在设计前只查 Skill 全文（行数+哈希）、物料真看真听、用户约束与执行能力，**不要求设计产物**；`design` 在设计后加查设计产物 path/sha256 与 `gate.contract=CONTRACT_PASS`。按 `task/creative_context.json` + `route-units.json` 对账；skills 只接受规范列表形态，route 必须由 context/build-config 声明（不从文件名猜） |
-| `CONTRACT_BLOCKED` / `NOT_RUN` | 路线合同脚本：`dance-quality-system/check_composition.py contract` / `tools/validate_drama_director_plan.py check` / `tools/validate_galgame_story_master.py check` / `tools/validate_motion_transfer.py check --plan` | 编舞与分镜 / 短剧计划 / 故事母版 / 动作序列与迁移方案的结构契约；非 PASS 不出母稿 |
-| `PROMPT-BATCH FAIL` | `tools/check_prompt_batch.py` | 段数、段号、时长、版本与母稿一致；新旧混版、漏写一律整批失败 |
+| `CONTEXT-READY` / `DESIGN-CONTRACT-PASS` | `tools/gate.py <项目根> --phase context\|design` | 两阶段：`context` 在设计前只查 Skill 全文（行数+哈希）、物料真看真听、用户约束与执行能力，**不要求设计产物**；`design` 在设计后加查设计产物 path/sha256 与 `gate.contract=CONTRACT_PASS`。按 `task/creative_context.json` + `route-units.json` 对账；skills 只接受规范列表形态，route 必须由 context/build-config 声明（不从文件名猜） |
+| `CONTRACT_BLOCKED` / `NOT_RUN` | 路线合同脚本：`dance-quality-system/check_composition.py contract` / `tools/gate.py check` / `tools/final_format.py check` / `tools/final_format.py check --plan` | 编舞与分镜 / 短剧计划 / 故事母版 / 动作序列与迁移方案的结构契约；非 PASS 不出母稿 |
+| `PROMPT-BATCH FAIL` | `tools/final_format.py` | 段数、段号、时长、版本与母稿一致；新旧混版、漏写一律整批失败 |
 
 ## 路线分工
 
 | 路线 | 合同脚本 | 专业标准（评审侧） |
 |---|---|---|
 | dance | `dance-quality-system/check_composition.py` | `skills/dance-director/reviews/` |
-| drama | `tools/validate_prompts.py`、`tools/validate_drama_director_plan.py`、`tools/check_drama_consistency.py` | `skills/drama-director/reviews/`（迁移中） |
-| action_transfer | `tools/validate_prompts.py`（motion_transfer 分支） | `skills/video-reverse/reviews/`（迁移中） |
-| galgame | `tools/validate_prompts.py`、`tools/validate_project_state.py`、`tools/validate_asset_registry.py` | `skills/galgame-director/reviews/`（迁移中） |
+| drama | `tools/final_format.py`、`tools/gate.py`、`tools/gate.py` | `skills/drama-director/reviews/`（迁移中） |
+| action_transfer | `tools/final_format.py`（motion_transfer 分支） | `skills/video-reverse/reviews/`（迁移中） |
+| galgame | `tools/final_format.py`、`tools/final_format.py`、`tools/gate.py` | `skills/galgame-director/reviews/`（迁移中） |
 
 **脚本白名单原则**：每条路线只保留可枚举、可定位、可反证、不依赖语义理解的规则。清单里没有的判断，一律不得由脚本输出 ERROR。
+

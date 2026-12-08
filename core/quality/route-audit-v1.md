@@ -1,5 +1,7 @@
 # 三条路线机械规则只读审计（v1）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 本轮只读，不改任何代码。方法：对每条路线的合同工具抽取全部断言码（`error()` / `warn()` / `note()` 的字符串码），逐条判断它断言的是"结构、引用、时间、确定性矛盾"（允许留脚本），还是"用计数/标签/字数代理艺术判断"（越权，须移出）。
 
 分类口径：
@@ -9,7 +11,7 @@
 - **C｜越权**：以字数、计数、标签、丰富度判断作品好坏。删除，迁到该路线 `reviews/` 的 rubric。
 - **D｜缺口**：路线缺少应有的合同检查（不是越权，是没查）。
 
-## 1. 短剧（`tools/validate_drama_director_plan.py`，29 码）
+## 1. 短剧（`tools/gate.py`，29 码）
 
 | 码 | 现在断言什么 | 类 | 处理 |
 |---|---|---|---|
@@ -29,7 +31,7 @@
 
 结论：短剧唯一明确越权是 `W_DIALOGUE_TIGHT`（字数代理演技/节奏）。`W_HANDOFF_MISMATCH` 属"检测保留、结论交出"。
 
-## 2. 动作迁移（`tools/validate_asset_registry.py` 20 码；`validate_dance_references.py`、`validate_knowledge_trace.py` 无断言码）
+## 2. 动作迁移（`tools/gate.py` 20 码；`final_format.py`、`final_format.py` 无断言码）
 
 | 码 | 断言 | 类 | 处理 |
 |---|---|---|---|
@@ -38,9 +40,9 @@
 | `E_CYCLE_NO_ROOT` / `E_CYCLE_VARIANT` / `E_SCHEMA_CANONICAL` / `E_SCHEMA_DIMENSIONS` | 变体树有根、canonical 唯一、维度不重叠 | A | 保留 |
 | `W_STALE_ASSET` | 资产标记 stale 仍被引用 | B | 事实（"被引用的资产已过期"），保留检测 |
 
-结论：动作迁移路线本身**没有一条越权码**，但也没有迁移质量合同——`validate_dance_references.py` 与 `validate_knowledge_trace.py` 全文不产出任何码，等于"引用了库但没验引用完整性"。这是 **D 类缺口**：源视频动作事件 ID、时间码、片段覆盖、派生哈希目前无人检查。这条路线的问题不是脚本越权，而是脚本缺位。
+结论：动作迁移路线本身**没有一条越权码**，但也没有迁移质量合同——`final_format.py` 与 `final_format.py` 全文不产出任何码，等于"引用了库但没验引用完整性"。这是 **D 类缺口**：源视频动作事件 ID、时间码、片段覆盖、派生哈希目前无人检查。这条路线的问题不是脚本越权，而是脚本缺位。
 
-## 3. Galgame（`tools/validate_project_state.py`，21 码）
+## 3. Galgame（`tools/final_format.py`，21 码）
 
 | 码 | 断言 | 类 | 处理 |
 |---|---|---|---|
@@ -72,3 +74,4 @@
 - Galgame：`confidence` 字段（`W_INFERENCE_UNBACKED` 用它）是标签，只能触发"要不要来源"的检查，不能当可信度评分。
 
 审计到此为止；本轮未改这三条路线的任何代码。
+

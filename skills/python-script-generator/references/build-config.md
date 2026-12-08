@@ -1,5 +1,7 @@
 # build-config —— 构建配置契约
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > `task/build.py` 是模板：从 `templates/build.py` 原样复制到任务目录，禁止手改。
 > AI 只写 `task/build-config.json`（schema：`schemas/build-config.schema.json`），然后运行
 > `python task/build.py`，得到 `workflow*.api.json`、`project.json`、`execution-policy.json`、
@@ -183,8 +185,8 @@ Tela 不经 ComfyUI 的 input 目录，`comfy_input_dir` 不需要。
   帧数不在 17k+5 网格、宽高不是 32 的倍数；参考图超过模板槽数；续接依赖排在后面的段；
   首尾帧与参考图 / 引导视频同用；音频模式与输入不符；预量化权重上的 LoRA 没带 `:branch` / `:ref`（完整清单见 `tela-engine.md` 第 9 节）
 
-全部通过并写完文件后，模板调用 `tools/validate_prompts.py`；`drama` 模式再调用
-`tools/validate_drama_director_plan.py check <计划>`。校验器报告违规即构建失败；旧版 `task/director_plan.json` 会被构建直接拒绝并提示先迁移。
+全部通过并写完文件后，模板调用 `tools/final_format.py`；`drama` 模式再调用
+`tools/gate.py check <计划>`。校验器报告违规即构建失败；旧版 `task/director_plan.json` 会被构建直接拒绝并提示先迁移。
 
 ## 找不到校验器时
 
@@ -200,3 +202,4 @@ DSH skill 目录下 `h3-autovideo-skillpack/SKILLPACK_ROOT` 标记文件。都�
 - 需要走资产生图的配置（`assets` 非空）只有测试覆盖，未经完整实跑。
 - Tela 引擎：三份 `examples/build-config.tela-*.example.json` 经「模板加配置」落盘、Tela 静态预检、`skillpack://` 引用都有测试覆盖
   （`tests/test_build_template.py`、`tests/test_runner_tela.py`、`tests/test_launcher_tela.py`）；**未经真机实跑**，模板里的采样配方取自 Tela 官方文档。
+

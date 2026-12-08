@@ -1,5 +1,7 @@
 # 排障手册：本包执行链路的真实踩坑与固化对策
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > 来源：2026-12-04 h3_dance_duo_v3 从零到启动的完整排障过程。每一条都是真实失败→定位→修复的闭环，按"现象 / 根因 / 固化对策"记录。遇到同类症状先查这里，**禁止翻历史会话找命令**。
 
 ## 一、启动脚本类
@@ -57,7 +59,7 @@
 
 ## 四、提示词与素材类（已从"记忆自检"升级为"构建期硬校验"）
 
-以下违规模式已写进 `tools/validate_prompts.py`，并在 `task/build.py` 末尾自动调用——**违规即构建失败**，不再靠人记住逐项检查：
+以下违规模式已写进 `tools/final_format.py`，并在 `task/build.py` 末尾自动调用——**违规即构建失败**，不再靠人记住逐项检查：
 
 - `LEFT performer` / `Identity never swaps` → LEFT/RIGHT 身份锁（转身后互换）
 - `Face close-up only` → 与全身主镜头冲突
@@ -68,19 +70,19 @@
 - H3 BODY 正文 CJK（`<d>...</d>` 歌词标签豁免）→ 正文必须纯英文
 - `<Picture N>` 引用超出 `ref_files` 槽数 → 图槽错位
 - 缺 `<Audio 1>` 绑定 → 无音频权威
-- `DRAMA-PLAN-MISSING` / `DRAMA-MULTI-SHOT`（仅 `mode=drama`）→ 没有 approved 的 `task/drama/drama-plan.json` 就写最终提示词，或一个 Job 里塞了 `[Shot 2+]`（`tools/validate_drama_director_plan.py` 另查时间窗、引用完整性、运镜触发、handoff 与批准门；`DRAMA-PLAN-LEGACY` = 检测到旧 v1-v3 计划，先跑 `tools/migrate_legacy_plans.py`）
+- `DRAMA-PLAN-MISSING` / `DRAMA-MULTI-SHOT`（仅 `mode=drama`）→ 没有 approved 的 `task/drama/drama-plan.json` 就写最终提示词，或一个 Job 里塞了 `[Shot 2+]`（`tools/gate.py` 另查时间窗、引用完整性、运镜触发、handoff 与批准门；`DRAMA-PLAN-LEGACY` = 检测到旧 v1-v3 计划，先跑 `tools/migrate_legacy_plans.py`）
 
 仍需在创作阶段做对（校验器查不出的语义项）：异步加入点写成动作事件而非备注、跨段拥抱/收势给足时间窗、剪影只留轮廓+头饰+图1定义特征且服装全消。详见 `skills/video-reverse/SKILL.md §4C` 与 `DANCE_PROMPT_COMPLIANCE_AUDIT.md`。
 
 ### 短剧片段看起来很赶、没有电影感
 - **现象**：≤15s 的一段里挤了五六个镜头和好几件剧情，每个镜头刚起就被切走；或者每段都被写成一个小高潮。
 - **根因**：跳过了导演规划——资产和剧情节段出来就直接写 H3，「一句台词一个镜头、一个动作一个镜头」，镜头数跟着剧本字数走而不是跟着戏剧事件走；停顿被当成「没内容」。
-- **对策**：`mode=drama` 必须先走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`：先定这场戏怎么拍（导演命题、调度），再定要几个镜头（每个镜头答得出「删掉它会失去什么」），最后才排 Job。一个 Job 只承载一个真实镜头；15 秒是生成容量不是剪辑指标，装不下就在戏剧节点拆段或把次要信息推迟到下一段，不加速、不缩短镜头、不加切点。没有计划时 `tools/validate_prompts.py` 直接报 `DRAMA-PLAN-MISSING`。
+- **对策**：`mode=drama` 必须先走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`：先定这场戏怎么拍（导演命题、调度），再定要几个镜头（每个镜头答得出「删掉它会失去什么」），最后才排 Job。一个 Job 只承载一个真实镜头；15 秒是生成容量不是剪辑指标，装不下就在戏剧节点拆段或把次要信息推迟到下一段，不加速、不缩短镜头、不加切点。没有计划时 `tools/final_format.py` 直接报 `DRAMA-PLAN-MISSING`。
 
 ### 短剧节奏塌：画面在演却不出信息，台词碎（2026-12-05 实锤）
 - **现象**：一份 62 分钟的成片字幕（790 条）量出来：对白覆盖率 24%，无对白占 65%，不短于 30 秒的无对白段 22 段、不短于 60 秒的 8 段，最长 2 分 43 秒；台词中位 5 字，不超过 4 字的碎句占 38%，最长连续 17 条；利害与钩子台词每分钟 0.6 条；9% 的台词在替画面交代地点时间。画面一直在演动作，却没有任何状态改变。评分门禁没拦住：停顿配比只看镜头被标成什么类型，台词检查只看容量。
 - **根因**：剧本与台词这一层既没有规则也没有度量。「赶」是每 15 秒硬塞一个小高潮，这里是反面：没有冲突的段落被写成长时间的动作空转，台词退化为碎句和画面说明。
-- **对策**：无对白长段是否成立由戏剧事件决定——更长的静默必须是改变状态的可见事件；台词一句一事，地点时间交给画面。落到计划后 `validate_drama_director_plan.py` 给 `W_DIALOGUE_TIGHT`（台词窗过紧）等软警告，静默是否值得由独立评审判断，不是秒表。固定呼吸秒数与片型公式已废除（旧 script-craft/决策卡退役）。
+- **对策**：无对白长段是否成立由戏剧事件决定——更长的静默必须是改变状态的可见事件；台词一句一事，地点时间交给画面。落到计划后 `gate.py` 给 `W_DIALOGUE_TIGHT`（台词窗过紧）等软警告，静默是否值得由独立评审判断，不是秒表。固定呼吸秒数与片型公式已废除（旧 script-craft/决策卡退役）。
 
 ### 换装图没实际看图 → 变装失败（2026-12-04 实锤）
 - **现象**：用户要求"图1 猫耳刻晴 → 图2 换装"，成片里刻晴全程旧服装，甘雨却换装成功。
@@ -146,7 +148,7 @@
 ### 21. 提示词里的 `<Picture N>` 与实际输入对不上
 - **现象**：续接段的人物形象串了，或提示词指向的图不是想引用的那张。
 - **根因**：Tela 的续接段多一张图——上一段末帧排在角色参考图之后，是最后一张 `<Picture N>`。
-- **对策**：以 `run.log` 每段提交前的 `Tela 输入：<Picture 1>=a.png，…` 一行为准改提示词编号；`tools/validate_prompts.py` 已按 `engine` 把续接末帧算进图槽数。
+- **对策**：以 `run.log` 每段提交前的 `Tela 输入：<Picture 1>=a.png，…` 一行为准改提示词编号；`tools/final_format.py` 已按 `engine` 把续接末帧算进图槽数。
 
 ### 22. Runner：`ERROR tela 队列里找不到 vid_…（tela serve 重启过或任务已被清理）`
 - **对策**：不用处理，直接重跑——产物从未落盘，状态机会自动重新提交，不会重复出片。
@@ -228,4 +230,5 @@
 ### 38. 图片与视频用了不同引擎，成片质感回不去
 - **现象**：图是一个模型出的、视频是另一个引擎跑的，动起来风格突变。
 - **根因**：`IMAGE_GEN.md` 与 `templates/tela/tela-image.json` 两套出图路径并存，没有互斥声明。
-- **对策**：按 `IMAGE_GEN.md §0` 执行；确需同源时把 `project.json.engine` 与 `engine_policy.image` 一起改成 tela 并在计划里声明，禁止静默混用。`tools/image_engine_guard.py` 已挂进 gate（`image-engine` 步骤）。
+- **对策**：按 `IMAGE_GEN.md §0` 执行；确需同源时把 `project.json.engine` 与 `engine_policy.image` 一起改成 tela 并在计划里声明，禁止静默混用。`tools/final_format.py` 已挂进 gate（`image-engine` 步骤）。
+

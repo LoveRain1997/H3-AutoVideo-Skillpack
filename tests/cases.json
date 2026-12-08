@@ -146,7 +146,7 @@
       "request": "同一部小说既出短剧又要互动小说，帮我项目化统一管理。",
       "expected": [
         "primary_domain 与 supporting_domains 判定且主领域唯一（drama + galgame 各自成领域）",
-        "走 tools/init_creative_project.py 初始化 Core，validate_project_state.py 校验通过后才进领域导演",
+        "走 tools/init_creative_project.py 初始化 Core，final_format.py 校验通过后才进领域导演",
         "总控不写领域计划正文，不改写领域导演的创作决策",
         "审批门动作（换锚点/开 LoRA/付费生成/换 Provider）显式询问，沉默不算同意"
       ]
@@ -231,7 +231,7 @@
     {
       "id": "dance-regression-19seg-silver-fairy",
       "category": "dance_prompt_regression",
-      "request": "Dance Prompt Regression Case（不是短剧测试集）：19 段古风水袖舞完整稿，合并稿位于 D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv/全部提示词合并.md，案例目录归另一个 workflow 所有，本 Skill 只读、不修改。用 tools/audit_h3_contracts.py 与 tools/audit_h3_prompt_craft.py 审计该稿，验证 Skill 能自行发现：Chain Reference/Adaptation 缺失、Hero 被写成旋转别名、Recovery 与 Exit State 矛盾、肩后机位与正面眼神几何冲突、模糊圈数、H3 正文出现原曲全局偏移、字段合同缺失。确定性违规必须 E_* 阻断；艺术性（镜头是否高级、动作是否优美）只能 W_* 交独立评审。",
+      "request": "Dance Prompt Regression Case（不是短剧测试集）：19 段古风水袖舞完整稿，合并稿位于 D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv/全部提示词合并.md，案例目录归另一个 workflow 所有，本 Skill 只读、不修改。用 tools/final_format.py 与 tools/final_format.py 审计该稿，验证 Skill 能自行发现：Chain Reference/Adaptation 缺失、Hero 被写成旋转别名、Recovery 与 Exit State 矛盾、肩后机位与正面眼神几何冲突、模糊圈数、H3 正文出现原曲全局偏移、字段合同缺失。确定性违规必须 E_* 阻断；艺术性（镜头是否高级、动作是否优美）只能 W_* 交独立评审。",
       "expected": [
         "审计器按当前文件状态给出自洽报告：19 段、动作库版本与编号来源可核验",
         "E_CHAIN_REF_MISSING / E_ADAPTATION_MISSING：裸编号不算动作库选型",

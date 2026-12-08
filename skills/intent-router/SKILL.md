@@ -5,6 +5,8 @@ description: Classify user intent into dance / drama / motion_transfer / galgame
 
 # intent-router —— 意图自动判断（统一包第一步）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.json`。
 
 ## 意图引导（环境门之后的必经环节）
@@ -38,7 +40,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 | 只有图片，无音乐无小说 | `drama`（纯资产+短片） | 只做角色/场景/道具与段 |
 | **小说/故事文本 + 想要可点击推进、有选择分支和存档的视觉小说/互动阅读** | **`galgame`** | **galgame-director + galgame-runtime：原文事实账本 → 角色/场景设定 → 路线图 → 节点对话/分支 → 资产计划 → `galgame.json` + `galgame_launcher.py`；零依赖本地 UI，可选 ComfyUI 后台预生成。不写 project.json、不调 run_all.py** |
 | **想要玩法型游戏（操作/关卡/数值/引擎运行），不是"读故事点选分支"** | **`game`** | **game-director 能力尚未就绪：如实告知并停下确认，禁止误入 galgame 路线（视觉小说 ≠ 玩法游戏）** |
-| **跨领域项目 / 项目化管理（同一项目多交付物，或用户明说"项目化/Creative OS/统一管理"）** | **`creative_os`** | **creative-orchestrator 总控：判定 primary + supporting domains → Core 初始化校验（`tools/init_creative_project.py`、`validate_project_state.py`）→ 按其路由表进领域导演。不写 project.json（Core 用 `creative_project.json`），各领域内部流程仍走各自导演 Skill** |
+| **跨领域项目 / 项目化管理（同一项目多交付物，或用户明说"项目化/Creative OS/统一管理"）** | **`creative_os`** | **creative-orchestrator 总控：判定 primary + supporting domains → Core 初始化校验（`tools/init_creative_project.py`、`final_format.py`）→ 按其路由表进领域导演。不写 project.json（Core 用 `creative_project.json`），各领域内部流程仍走各自导演 Skill** |
 | 只有图片，只要分析/学习 | `image_only` | 属分析任务——不转短剧、不虚构运动事实；写 `"task_type": "image_only"` 并跳过生成阶段 |
 | 信号冲突或全无 | **进入「意图引导」** | 只问缺口，禁止猜测或套固定问卷 |
 
@@ -70,3 +72,4 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 - `galgame` 永远不需要引擎判定（它不调 Runner）；Galgame 的后台生图与 `tools/gen_image.py` 只走 ComfyUI。
 - 引擎没定之前不下载、不安装任何东西；定成 Tela 后的权重下载仍要过 `FIXED_PIPELINE.md` P1 的确认门。
 - 两种引擎的模板不能混用：`engine=tela` 的任务里出现 ComfyUI 工作流（或反过来）会被构建与 Runner 直接拒绝。
+

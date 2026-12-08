@@ -1,5 +1,7 @@
 # PROJECT_SCAFFOLD —— 项目骨架与文件命名（固化，禁止即兴发挥）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > 每个任务的标准目录结构、文件名、脚本模板全部在此固化。P1 建目录时**一次性**按本骨架建全；此后任何阶段不得发明新文件名/新目录。教训：`_boot_server.py` 事件、构建脚本叫 `build_v3.py` 还是 `build.py` 摇摆、日志名随口起——全是随机性浪费。
 
 ## 0. 只要提示词时的最小骨架（不进入执行路线也用固定命名）
@@ -118,6 +120,7 @@
 
 - `task/build.py` 是模板（`templates/build.py` 原样复制，禁止手改，禁止自造构建脚本）；AI 只写 `task/build-config.json`，然后运行 `python task/build.py`（加 `--dry-run` 只校验不落盘）。
 - 契约与字段说明：`skills/python-script-generator/references/build-config.md`；schema：`schemas/build-config.schema.json`；三种模式各有 ComfyUI 与 Tela 两份示例：`examples/build-config.{dance,drama,motion-transfer}.example.json`、`examples/build-config.tela-{dance,drama,motion-transfer}.example.json`（Tela 版用 `skillpack://` 引用包内模板，配置里不带机器路径；规则见 `skills/python-script-generator/references/tela-engine.md`）。
-- 模板产出 `workflow*.api.json`、`project.json`、`execution-policy.json`、`全部提示词合并.md` 与 `variants` 声明的 `project_<name>.json`；把 Runner 的提交前预检提前到构建期，末尾调用 `tools/validate_prompts.py` 与（drama）`tools/validate_drama_director_plan.py check`。
+- 模板产出 `workflow*.api.json`、`project.json`、`execution-policy.json`、`全部提示词合并.md` 与 `variants` 声明的 `project_<name>.json`；把 Runner 的提交前预检提前到构建期，末尾调用 `tools/final_format.py` 与（drama）`tools/gate.py check`。
 - 模板不做工作流拓扑编辑、不改提示词、不碰 `run_all.py`。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘。
 - 只跑某几段：配置里写 `variants`，启动时 `一键启动.bat --config project_<name>.json`；或直接给运行参数 `--segments S01,S05` / `--from-seg S01 --to-seg S05`。Runner 不询问运行选项。
+

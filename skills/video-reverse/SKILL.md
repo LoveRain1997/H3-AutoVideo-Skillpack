@@ -5,6 +5,8 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 # video-reverse —— 视频动作迁移反推（强制协议）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > 来源：吸收 `video-to-h3-prompt`（七铁律/五通道/能力门控/片型分流/事实三态/复述确认门）、
 > `video-prompt-analyzer-agent`（6 维画面分析）、用户提供的
 > `H3视频动作迁移SkillSKILL.md`（保真规则/双人映射/≤15s 分段）与
@@ -16,7 +18,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 ## 源序列先行（Whole-Work-First，最高优先级）
 
-规范原文：`core/quality/whole-work-first.md`；硬门：`tools/check_whole_work_first.py`。
+规范原文：`core/quality/whole-work-first.md`；硬门：`tools/gate.py`。
 
 分析单位是**完整源动作序列与整份迁移方案**，不是先切 15 秒再看。先通读整条源视频（动作分段、时间码、机位行为、剪辑点），一次性写出 `task/transfer-master.md`：源动作全表（每个动作的起点、峰值、落点、左右不对称）、目标人物与环境映射、被授权可迁移的镜头行为、不可迁移项与损失声明；评审通过后才按模型时长与帧数切成 `prompts/segNN.md`。切分只做时间窗截取与状态补全，不许补拍源视频里没有的动作或镜头。
 
@@ -25,7 +27,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 - `master/motion-sequence.json`（motion-sequence/v1）：全部源视频反推后的联合时间线、交接、身份映射、不可迁移项、引擎能力。**完整性硬门**：每个源的 status 必须 COMPLETE，时间窗按源排序不重叠，且并集盖住整条源（容差 0.25s）；连续模式下相邻条目必须有 handoff 且 `exit_state` 与下一段 `entry_state` 逐字相同；CF 不得声明 `video_slot=true`。
 - `master/transfer-plan.json`（transfer-plan/v1）：执行切分。每段 ≤15s、`end-start` 与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；引擎没有视频槽时禁止 `claim=lossless_guide`。
 
-门命令：`python tools/validate_motion_transfer.py check master/motion-sequence.json --plan master/transfer-plan.json --gate-status task/gate-status.json`，三态 `CONTRACT_PASS / BLOCKED / NOT_RUN`，只判结构，源动作忠实度归评审。
+门命令：`python tools/final_format.py check master/motion-sequence.json --plan master/transfer-plan.json --gate-status task/gate-status.json`，三态 `CONTRACT_PASS / BLOCKED / NOT_RUN`，只判结构，源动作忠实度归评审。
 
 **N 个源视频时：全部反推完成前，不许开始任何一个迁移。** 顺序固定为「N 份反推 → 联合分析（跨片连续动作、重复与变化、段间出口入口、统一动作链与摄影关系）→ 统一迁移方案 → N 个迁移提示词 → 批量执行与序列验收」。反推、迁移方案、执行提示词是三层产物，不得互相充当权威源。源视频之间没有连续关系时按各自独立边界处理，不强行拼成一支舞。
 
@@ -33,7 +35,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 ## 评审分工（先读 `reviews/README.md`）
 
-脚本 `tools/validate_asset_registry.py` / `validate_dance_references.py` 只查合同：资产批准、文件存在、哈希、引用完整性。原动作是否忠实、身体机制是否成立、换人后是否自然、镜头是否服务动作，归独立评审，维度见 `reviews/`（`source-fidelity` / `motion-mechanics` / `transfer-quality`）。评分产物用 `review-report/v2`，交付线 80。
+脚本 `tools/gate.py` / `final_format.py` 只查合同：资产批准、文件存在、哈希、引用完整性。原动作是否忠实、身体机制是否成立、换人后是否自然、镜头是否服务动作，归独立评审，维度见 `reviews/`（`source-fidelity` / `motion-mechanics` / `transfer-quality`）。评分产物用 `review-report/v2`，交付线 80。
 
 ## 1. 反推不是创作：七条铁律（每次先过）
 
@@ -266,3 +268,4 @@ non_diegetic_music: [配乐或 explicit silence]
 3. 换角色任务附「替换对照表」；≤15s 分段表（源时间范围 + 每段时长）。
 
 默认直接打印英文块；只有明确要求落盘才存 `<video-stem>_h3_prompt.md`。
+

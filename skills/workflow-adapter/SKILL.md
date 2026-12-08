@@ -5,6 +5,8 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 
 # workflow-adapter —— 用户自带图/视频工作流 → 映射契约
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 分析**用户提供的** API 格式工作流 JSON，产出 `project.json` 的 `image_map` / `video_map`。与 H3-Dance 的 cf-workflow-analyzer 同源经验，但只需映射，不生成独立执行脚本（执行脚本只有一个固定的 run_all.py）。
 
 ## 必做
@@ -29,7 +31,7 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 | `field` 必须是该节点 `inputs` 里真实存在的键（含 `ref_images.` 这类前缀） | 写错键名 `--check` 当场报错并列出现有键 |
 | `seconds` 映射默认原值写入；只有 `transform: seconds_to_frames_17k5` 才换算 | 时长节点单位是秒、且下游表达式自己做了 17k+5 对齐时，不加 transform；单位是帧数才加 |
 | `check_capabilities`：`capabilities.*.values` 非空时，`output` 里的画幅、MP、fps 必须与其中某一项完全相等 | values 只写从工作流确认过的值，combo 写完整字符串；有段配了 `audio_file` 而 `audio_input=unsupported` 会报错 |
-| `validate_prompts.py` 只检查 `## H3 BODY` 之后的正文：`<d>…</d>` 之内允许中文，之外不允许；`[Shot N]` 不得大于该段声明的镜头数 | 中文台词只放在 `<d>` 内；一个 Job 的正文只写 `[Shot 1]` |
+| `final_format.py` 只检查 `## H3 BODY` 之后的正文：`<d>…</d>` 之内允许中文，之外不允许；`[Shot N]` 不得大于该段声明的镜头数 | 中文台词只放在 `<d>` 内；一个 Job 的正文只写 `[Shot 1]` |
 | 启动脚本设 `H3AV_BOOTSTRAP_DONE=1` 跳过建虚拟环境；直接 `python run_all.py` 会在任务目录建 `.venv`；`requirements-runner.txt` 缺省即跳过 | AI 自己跑 `--check` 时带上该环境变量，避免在任务目录里建出 `.venv` |
 | `run_all.py --check` 不连服务、不提交，只做预检并生成 `workflow-capability.md` | 写完 project.json 先跑 `--check`，通过后再给用户确认摘要 |
 | `run_all.py --config <file>` 指定工程文件（缺省 project.json）；状态文件 `.run_state.json` 仍是任务目录级共用 | 只跑某几段可直接给 `--segments S01,S05`（或 `--from-seg` / `--to-seg`），也可另存一份只含这些段的工程文件；构建配置的 `variants` 会生成它 |
@@ -47,3 +49,4 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 - **提交前预检（写 project.json 之前该跑的）**：`tools/verify_workflow_inputs.py` 按 `references/workflow-preflight-contract.md` 出错误码与退出码——结构/孤儿/悬空/映射 + 活跃度分级 + COMBO 合法值（只给建议不改值）+ 节点注册性与模型文件存在性（`--server` / `--models-root` / `--ui`，缺事实源时只记 `NOTE:` 不算 problem）。手上只有一张 ComfyUI 出图时，先用 `tools/read_comfy_png.py` 把 `prompt`（API）与 `workflow`（界面）分别取出来，再走预检；对外发布前用 `tools/sanitize_workflow.py` 擦路径、剔私有 LoRA，并把需人工确认项过一遍。
 
 （历史：本节原先引用某台开发机上旧 ComfyUI 工作台目录里的一份 WORKFLOW-ADAPT-PLAYBOOK.md §6——该目录随安装清理已散佚，经验要点已并入上述仓库机制，2026-12-06 改为仓库内引用。分发件禁止引用任何机器特定路径。）
+

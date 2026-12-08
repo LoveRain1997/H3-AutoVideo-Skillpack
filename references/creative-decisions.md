@@ -1,8 +1,10 @@
 # 导演创意决策层（Creative Decisions）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > 用户定稿（2026-12-07）：**这些能力不必每次使用，但必须进入导演的创意决策过程。可以判断不使用，但不能完全没有考虑。**
 
-这份文档定义「强制考虑、按需执行」的落地合同：一份 `task/creative_decisions.json`，由导演在 写完分镜 之后、合同检查 之前填写，机器检查器 `tools/check_creative_decisions.py` 负责判它有没有真的想过。
+这份文档定义「强制考虑、按需执行」的落地合同：一份 `task/creative_decisions.json`，由导演在 写完分镜 之后、合同检查 之前填写，机器检查器 `tools/final_format.py` 负责判它有没有真的想过。
 
 ## 1. 两个层次，不要混
 
@@ -111,10 +113,10 @@
 }
 ```
 
-## 4. 机器检查（`tools/check_creative_decisions.py`）
+## 4. 机器检查（`tools/final_format.py`）
 
 ```powershell
-python tools/check_creative_decisions.py --decisions task/creative_decisions.json --project project.json
+python tools/final_format.py --decisions task/creative_decisions.json --project project.json
 ```
 
 会报的错：
@@ -147,3 +149,4 @@ python tools/check_creative_decisions.py --decisions task/creative_decisions.jso
 - 用 AddGuide 掩盖机位设计缺失，或连续超过 3 段还在续接。
 - 把「尾帧图片参考」写成「完整身体续接」，导致动作在段首被重置。
 - LoRA 先加载再补理由；或把强度写进 `creative_decisions.json` 当授权（授权只在 `lora_decision.json`）。
+

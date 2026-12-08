@@ -1,5 +1,7 @@
 # 用开源 Ren'Py 项目验证 galgame 合同
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 Ren'Py 是开源视觉小说的通用格式（`.rpy` 脚本 + `game/` 目录），大量开源 VN 都以它发布。本目录的 `galgame-story-master/v1` 不另造一套“只能自己用”的格式：先用导入器把标准项目映射成设计合同，再用同一个门检查。
 
 ## 实测：Ren'Py 官方示例 `the_question`
@@ -15,7 +17,7 @@ Path("the_question/script.rpy").write_bytes(urllib.request.urlopen(url, timeout=
 PY
 
 python tools/import_renpy_story.py the_question --out the_question/story-master.json --title "The Question"
-python tools/validate_galgame_story_master.py check the_question/story-master.json
+python tools/final_format.py check the_question/story-master.json
 ```
 
 结果：
@@ -43,3 +45,4 @@ No artistic judgement was performed.
 | `default x = …` → route_graph.flags | CG 与演出设计 |
 
 因此导入稿先过 G11 只说明**结构合法**；补完设计字段、过独立评审之后才算能往下走。第三方示例仅用于本地验证，不转存进仓库。
+

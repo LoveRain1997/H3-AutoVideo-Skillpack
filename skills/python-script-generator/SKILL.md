@@ -5,6 +5,8 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 
 # Python Script Generator（统一包 · Rev0.2 契约对齐）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 ## 铁律（2026-12-02 审核修订）
 
 1. **唯一执行入口 = `runner/run_all.py`**（固定、配置驱动、标准库）。
@@ -96,8 +98,10 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 ## 构建模板（2026-12-05 定案）
 
 - `task/build.py` 从 `templates/build.py` 原样复制，禁止手改；AI 只写 `task/build-config.json`。字段、段来源、规则与占位符见 `references/build-config.md`。
-- 构建把 Runner 的提交前预检提前到构建期（映射、参考图槽、文件存在性、时长、能力取值），并补上 Runner 会静默放过的情况（不存在的参考图槽）；全部通过才写文件，末尾调用 `tools/validate_prompts.py` 与（drama）`tools/validate_drama_director_plan.py check`。
+- 构建把 Runner 的提交前预检提前到构建期（映射、参考图槽、文件存在性、时长、能力取值），并补上 Runner 会静默放过的情况（不存在的参考图槽）；全部通过才写文件，末尾调用 `tools/final_format.py` 与（drama）`tools/gate.py check`。
 - 加节点、补连线一类的工作流定制不进构建：由 AI 直接编辑 API 文件后落盘，配置里只声明 `file` 与 `expect_output`；构建只做复制、`remove_nodes`、`set_inputs`。
 - 只跑某几段用 `variants` 另存工程文件，运行 `python run_all.py --config <file>`；启动入口会把参数透传给 Runner。
 - `workflows[].source` 支持 `skillpack://<仓库相对路径>`（如 `skillpack://templates/tela/tela-video-ref2va.json`），直接引用包内模板，配置里因此不带任何机器路径；解析不到就构建失败。Tela 路线一律用它。
 - 实测：13 段短剧与 11 段舞蹈（首段加续接）两个真实任务的 `project.json` 均已用「模板加配置」逐键复现；动作迁移与资产生图路径有测试覆盖、未经完整实跑。Tela 路线（三份示例经构建模板落盘）有测试覆盖，**未经真机实跑**。
+
+

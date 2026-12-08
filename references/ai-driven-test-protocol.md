@@ -1,5 +1,7 @@
 # AI-Driven Test Protocol（AI 驱动测试协议 · 固化）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > 本协议定义「AI 按 skill 流程走完测试」的标准做法。与 `tools/e2e_flow.py`（结构冒烟脚本）
 > 互补：脚本验证结构契约，本协议验证 **AI 按 skill 文档驱动时每一步的真实决策与产物质量**。
 > 每次执行产出 `reports/qa/ai-driven-<date>/`，含 RUN_LOG（逐步决策记录）与全部产物。
@@ -12,7 +14,7 @@
 | 测试歌词 | 5 句 ×4s（8 拍/句）SRT，与节拍对齐 | 切句边界落在气口 |
 | 测试图片 | 角色参考（红调 320×568）+ 场景参考（蓝调 320×568） | reference-mapper 能区分 identity/environment |
 | 动作迁移源 | 32s、每 8s 硬切色块（切点可机检：8/16/24） | 场景检测切点 = 预期值 |
-| 测试故事（drama） | 原创微型故事，1 场 2 拍 2 镜 1 Job | validate_drama_director_plan check → 独立评审 → approved |
+| 测试故事（drama） | 原创微型故事，1 场 2 拍 2 镜 1 Job | final_format check → 独立评审 → approved |
 | 测试故事（galgame） | 原创微分支，7 节点 1 选择 2 结局 | launcher --check + --check-filled |
 
 ## AI 驱动流程（每路线）
@@ -32,7 +34,7 @@
 | BPM | analyze_audio.py | 与真值误差 ≤3% |
 | MT 切点 | 场景检测 + 对照 | 合成源切点 = 预期位置 |
 | MT 段长 | segment_plan.json | 全部 ≤15.05s |
-| Drama 计划 | validate_drama_director_plan.py check | 0 error（W_* 交评审） |
+| Drama 计划 | gate.py check | 0 error（W_* 交评审） |
 | MT/Dance 映射 | verify_workflow_inputs.py --map | 无孤儿/悬空/错位 |
 | 提交前全量预检 | verify_workflow_inputs.py（可加 --ui/--server/--models-root） | 0 error（契约见 workflow-preflight-contract.md） |
 | 发布门（不接受降级） | verify_workflow_inputs.py --require-live --require-models | 0 error；缺实例/模型目录时必须报 LIVE_REQUIRED / MODELS_REQUIRED 而非 note |
@@ -49,3 +51,5 @@
 - 合成音乐/图片/视频不含真实人物与舞蹈 → 动作库定位、动作反推覆盖如实记 FIXTURE_GAP/PARTIAL。
 - H3 出片长度不精确（用户确认的已知行为），产物长度不做机检。
 - 真实 ComfyUI 生成属于生产授权阶段（参考：舞蹈 v4 六段生产运行为单独授权）。
+
+

@@ -1,5 +1,7 @@
 # EXPECTED_OUTPUT —— 强制交付契约（统一包）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > AI 负责理解与生成；执行引擎（ComfyUI 或 Tela）负责执行；Runner 负责可靠调用与取回结果。
 > 工作流 = API 参数模板；不把工作流分析做成独立执行引擎。本文件是交付契约的唯一来源；目录与命名的唯一权威是 `PROJECT_SCAFFOLD.md`，项目工作区生命周期见 `PROJECT_WORKSPACE.md`。
 > **执行引擎二选一**：ComfyUI（用户自带 API 工作流，本文件各节默认指它）或 Tela（`project.json.engine: "tela"`，用包内单节点模板，Runner 直连引擎）。Tela 路线下本文的差别集中写在「Tela 引擎的交付差异」一节，规则全文见 `skills/python-script-generator/references/tela-engine.md`。
@@ -40,7 +42,7 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 | 意图判断 + 工作流检查（Tela：模板选择 + `tools/tela_env.py check`） | `project.json.mode`、`features`、`capabilities`、`workflow-capability.md`（输出不可用即停） |
 | 素材分析（图/音乐/可选歌词） | 素材分析记录（留在会话工作区/任务侧报告，仓库不固化文件名）；ASR 草稿标「未校对」 |
 | 工作流接口分析（Tela：不做分析，照 `tela-engine.md` 的表写映射） | `project.json` 的 `image_map` / `video_map`（沿连线验证；不确定的留空让脚本报错） |
-| 设计与分段 | dance：`task/segment-plan.json`（带 beats/字位）；motion_transfer：`master/transfer-plan.json`（模式与分段，含源时间范围 + 每段开场/结尾状态）；drama 另有 `task/drama/drama-plan.json`（导演命题/故事模型/六轨时间轴，一镜一 Job；`tools/validate_drama_director_plan.py` 硬校验 + 独立评审批准） |
+| 设计与分段 | dance：`task/segment-plan.json`（带 beats/字位）；motion_transfer：`master/transfer-plan.json`（模式与分段，含源时间范围 + 每段开场/结尾状态）；drama 另有 `task/drama/drama-plan.json`（导演命题/故事模型/六轨时间轴，一镜一 Job；`tools/gate.py` 硬校验 + 独立评审批准） |
 | 反推取证（motion_transfer） | `reverse-engineering/<来源>.md` 每来源一份（ffprobe 档案、证据帧、因果事件链、事实三态、推测标注）、`task/reference-map.json`、复述确认记录；未确认不得编译提示词 |
 | 提示词与执行 | `prompts/segNN.md`（同内容写入 project.json.scenes[].prompt）（写入 `scenes[].prompt`）、唯一 `run_all.py`；drama 的每个 Job 只含一个镜头，正文不写 `[Shot 2+]` |
 | 环境准备 + 服务发现 + 执行验收 | `segments/Sxx.mp4`、`.run_state.json`、可选 `output/merged.mp4` |
@@ -134,3 +136,4 @@ director_plan 等）+ `segments/` + `output/merged.mp4` + `.venv/` + `.run_state
 - **用项目虚拟环境的解释器执行**：优先直接调用项目 `.venv` 里的 Python 并设好跳过自举的环境标记，避免在 shell 层触发解释器中替带来的兼容问题。
 - **lipsync_policy 只用约定值**：`none`/`off`/`false` 才会被判为「不要求口型」；自然语言值会被能力检查误判为要求口型而阻断。
 - **帧网格以工作流表达式为准**：若工作流用表达式换算帧数（如 `n % 17 == 5`），分段秒数必须等于 `frames/24`，秒数注入用 `transform: none`，让表达式自己算帧，不要在 Runner 侧重复换算。
+

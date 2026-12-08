@@ -1,5 +1,7 @@
 # tela-engine —— Runner 的 Tela 引擎胶水层
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > **什么时候读**：任务的执行引擎是 Tela（`task/build-config.json` 的 `engine: "tela"`），要写构建配置、改 Tela 模板参数、排查 Tela 路线的报错时。
 > **不用读**：只用 ComfyUI 的任务；只做提示词 / 设计、不出片的任务。
 > **配套**：安装、权重、环境探针见 `TELA_SETUP_GUIDE.md`；构建配置的通用契约见 `build-config.md`（本文只写 Tela 特有的部分）。
@@ -111,7 +113,7 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 - 续接段用不了 `pins`：Tela 要求每张参考图一个帧号，末帧也算一张参考图。
 - `first_frame` / `last_frame`（FL2VA 模板）不能与参考图、引导视频、`pins` 同用；来源可以是图片，也可以是上一段视频（同样取末帧）。
 
-`tools/validate_prompts.py` 按 `project.json` 的 `engine` 切换规则：Tela 的续接段算图槽时多算一张末帧；`<Video 1>` 只允许出现在 Tela 的动作引导段；动作引导段的 `video_ref` 不占"续接段比例"的预算。ComfyUI 任务的校验规则一字未改。
+`tools/final_format.py` 按 `project.json` 的 `engine` 切换规则：Tela 的续接段算图槽时多算一张末帧；`<Video 1>` 只允许出现在 Tela 的动作引导段；动作引导段的 `video_ref` 不占"续接段比例"的预算。ComfyUI 任务的校验规则一字未改。
 
 ## 5. 三条路线的写法
 
@@ -213,7 +215,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 - 差异量级由网格决定：24 fps 下一格是 1 帧 ≈ 0.0417 s，段末最多差半格到一格，常见 0.2–0.5 s；段越长绝对差越大。这是 Tela/H3 的运行时行为，不是提示词写错、不是音频切错、也不是构建失败。
 - **不做任何对齐动作**：不裁剪视频到音频长度、不拉伸音频、不为了“刚好等于段长”改秒数或改帧数、不在提示词里写“exactly N seconds”去逼引擎（写了也不会照做）。音频原样复制，视频按引擎输出帧数交付。
-- **不设校验脚本**：没有“视频时长 = 音频时长”这类断言，`validate_prompts.py` / Runner 预检 / 构建门禁都不检查这一项；`tools/audit_h3_prompt_craft.py` 只把 `duration_audio` 当合同读取，不当运行时断言。
+- **不设校验脚本**：没有“视频时长 = 音频时长”这类断言，`final_format.py` / Runner 预检 / 构建门禁都不检查这一项；`tools/final_format.py` 只把 `duration_audio` 当合同读取，不当运行时断言。
 - 交付与说明里**不要**把这个差异写成“已知问题”或“限制”；它就是口径的一部分（用户 2026-12-08 定稿：合理差异，已接受）。
 
 ## 9.5 参考工作流库（参数吸收）
@@ -302,6 +304,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | 真机冒烟（静态图、单图视频、带音频、续接、中文路径暂存、当时 `nvfp4` 与 `nvfp4a8` 对比） | **静态图 / 单图视频 / 带音频 / 续接已通过**（0.29MP / 39 帧：三段 416×736 @24fps 全含 aac 音轨、续接末帧进 `<Picture 2>`、TelaImage 出 0.96MP PNG；实测 nvfp4 装载 2.9 s、50/50 层驻留 11.4 GB、文本编码器 mmap 流式、每段 ~19 s）。**中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测**。另见 `TELA_SETUP_GUIDE.md` §10 两条实机新坑：serve 缺省 checkpoint 指向社区权重需 `--checkpoint` 覆盖；原缺省端口 8765 会落在 Hyper-V 保留端口段（WSA 10013），现缺省改为 8791，且启动器遇占用/保留段会自动换端口 |
 | 动作迁移（多段参考 → `prepare_guide` 归一 → 单 guide 出片） | **已通过**（2026-12-08，0.4.31 + RTX 5080 16GB + `dit=nvfp4a8 / vae-video-dec=int8 / text=int4`，当时配置；现默认 `dit=int8`）：两段各 3 s 带音轨参考 → `S01_guide.mp4` 672×1184 / 73 帧 / 音轨完整 → 出片 672×1184 / 3.04 s / 带音轨（DiT 59 s）。`--quant` 必须拆成多个参数，逗号串会被 Tela 拒 |
 | 0.5.4 升级 + 多 guide 直送 + 图片生成 | **已通过**（2026-12-08，tela 0.5.4 `abi v4`，RTX 5080 / 16GB，0.1 MP·224×416·22 帧·2 步）：`serve` 8 s ready；同一工程 3 个图片任务（文生图 / 单图改 / 双图改，224×416 PNG 全部落盘）+ 8 个视频组合（单图、双图、1/2/3 条 guide、2 guide + 独立音频、续接末帧、generate 音轨）全部出片；2 条与 3 条 guide 单请求直送 `/v1/videos` 成功（4.3 s / 5.6 s）。**多 guide + `audio=forced` 不给独立音频会被服务端拒**，Runner 现在提交前就拦 |
+
 
 
 
