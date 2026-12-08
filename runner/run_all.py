@@ -2166,6 +2166,23 @@ class TelaCliClient(TelaClient):
                 fail(f"tela doctor 报告没有找到 {tool}；Tela 写出视频需要它在 PATH 上")
 
 
+def tela_nvfp4_task_mismatch(ins, ckpt):
+    """NVFP4 专用权重与任务类型不匹配时返回原因（None = 合法）。
+
+    ref2va-nvfp4 只覆盖 Ref2VA；fl2va-nvfp4 只覆盖 FL2VA。两者不可互换，
+    也不像 int8 混合主干那样一份通吃。"""
+    lowck = str(ckpt or "").lower()
+    is_fl2va = ("first_frame" in (ins or {}) or "last_frame" in (ins or {}))
+    is_ref2va = ("ref_image_0" in (ins or {}) or "chain_last_frame" in (ins or {}))
+    if is_fl2va and lowck.endswith("ref2va-nvfp4.safetensors"):
+        return (f"{ckpt} 只支持 Ref2VA，不能跑首帧/首尾帧（FL2VA）；"
+                f"改成 minimax-h3-fl2va-nvfp4.safetensors，或改用 int8 混合主干（一份覆盖两种）")
+    if is_ref2va and lowck.endswith("fl2va-nvfp4.safetensors"):
+        return (f"{ckpt} 只支持 FL2VA，不能跑多参考图 Ref2VA；"
+                f"改成 minimax-h3-ref2va-nvfp4.safetensors，或改用 int8 混合主干")
+    return None
+
+
 def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_audio,
                    has_video, later_ids, defaults, pre, video_ref=None):
     """Tela 静态预检：用占位输入把模板渲染一遍，核对 Tela 的硬约束——宽高 32 对齐、
@@ -2259,6 +2276,11 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
     ckpt = str(ins.get("checkpoint") or "")
     if not ckpt:
         pre.append(f"{label}：Tela 模板缺 checkpoint")
+    # NVFP4 是「一任务一份」的专用权重：ref2va-nvfp4 只跑 Ref2VA，fl2va-nvfp4 只跑 FL2VA，
+    # 两者不可互换（int8 混合主干才是两份能力都覆盖的那一款）。
+    mismatch = tela_nvfp4_task_mismatch(ins, ckpt)
+    if mismatch:
+        pre.append(f"{label}：{mismatch}")
     prequant = any(t in (ckpt + str(ins.get("quant") or "")).lower()
             for t in ("nvfp4", "int8", "int4", "w4a8", "w4a4"))
     specs = ins.get("lora") or []
@@ -3513,6 +3535,22 @@ def main():
                            f"先分段，不要靠引擎切窗假装跑完")
         for k in sorted(x for x in cfg if str(x).startswith("window_")):
             pre.append(f"工程根上写了 {k}：窗口参数只认 execution-policy.json 的 tela_serve_args，删掉这里")
+        # 一个 tela serve 只装载一份 checkpoint：多份 NVFP4（ref2va + fl2va）混在一个工程里必然有一边跑错
+        ck_used = set()
+        for g in [img_graph] + list((vid_graphs or {}).values()):
+            if not g:
+                continue
+            try:
+                _, node = tela_graph_node(g, "Tela 模板")
+            except Exception:
+                continue
+            c = str((node.get("inputs") or {}).get("checkpoint") or "")
+            if c:
+                ck_used.add(c)
+        if len(ck_used) > 1:
+            pre.append("工程里用了多份 Tela checkpoint（" + "、".join(sorted(ck_used)) + "）："
+                       "一个 tela serve 只装载一份权重。NVFP4 的 ref2va 与 fl2va 是两份互不通用的权重，"
+                       "混合工程请改用 int8 混合主干（一份覆盖两种），或按任务拆成不同工程分别跑")
         if not args.only_assets:
             pol = {}
             if POLICY_FILE.is_file():
