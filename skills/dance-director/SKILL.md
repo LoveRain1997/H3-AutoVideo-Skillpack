@@ -18,7 +18,7 @@ description: Direct the overall dance video production — pick the creative rou
 2. `check_composition.py contract` —— 编舞与分镜合同；非 `CONTRACT_PASS` 不出母稿、不出分段。
 3. `tools\check_prompt_batch.py` —— 段数/段号/时长/版本与母稿一致；混版或漏写即整批 `INCOMPLETE`。
 
-素材依据只认图片本身、歌词、歌词分析、Skill 与知识库条目；文件名、README 标题、上一轮摘要一律不算依据（详见 `core/quality/reference-authority.md`）。
+来源只用来防"冒充"：文件名、README 标题、上一轮摘要不算图片事实；但**用户明确要求优先**，说要放开创作（换景、加道具、加天体、改光、加特效）就按用户意图执行，不许拿参考图卡创作，也不把 `no moon` 这类否定清单写进提示词。详见 `core/quality/reference-authority.md`。
 
 **Full-Work-First**：所有参考物料（人物/场景图、参考视频、完整音频、动作库、摄影库、引擎能力、用户约束）在任何创作动作发生前一次性进入上下文，先理解它们之间的关系，再**一次性完成整支作品**——全片动作发展、Hero Chain 分布、乐句对应动作、动力与状态衔接、镜头与转场、空间调度、完整时间轴——写成**全片提示词母稿**（从第一帧到最后一帧的连续创作稿）。
 
