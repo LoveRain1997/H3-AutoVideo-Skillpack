@@ -9,7 +9,7 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 
 规范原文：`core/quality/whole-work-first.md`；硬门：`tools/check_whole_work_first.py`。
 
-创作单位是**完整故事与分支结构**，不是单个场景或单张 CG。开工前一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、引擎能力；一次性完成 `task/story-master.md`（全故事线、角色关系、分支与结局、场景与 CG 需求、对白基调），评审通过后才拆成 `prompts/sceneNN.md` 与节点资源。拆分只做继承与适配，不许改剧情、改角色动机、改分支走向。
+创作单位是**完整剧情单元（章/弧）**，不是单个场景或单张 CG。开工前写 `task/creative_context.json`（`route: galgame`、`unit: chapter NN`），必备项按 `core/quality/route-units.json` 的 galgame 行配置，由 `tools/check_creative_context.py` 对账。一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、引擎能力；一次性完成 `task/story-master.md`（全故事线、角色关系、分支与结局、场景与 CG 需求、对白基调），评审通过后才拆成 `prompts/sceneNN.md` 与节点资源。拆分只做继承与适配，不许改剧情、改角色动机、改分支走向。
 
 ## 评审分工（先读 `reviews/README.md`）
 

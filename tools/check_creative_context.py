@@ -18,15 +18,16 @@ import json
 import sys
 from pathlib import Path
 
-REQUIRED_SKILLS = (
-    "dance-director",
-    "dance-choreography",
-    "music-analysis",
-    "h3-camera-director",
-    "reference-mapper",
-    "h3-multimodal-prompt",
-)
+REGISTRY_REL = "core/quality/route-units.json"
 MIN_NOTE = 30
+
+
+def load_registry(root: Path) -> dict:
+    path = root / REGISTRY_REL
+    if not path.is_file():
+        raise SystemExit(f"缺 {REGISTRY_REL}：路线单位表不在，无法判定必备项")
+    import json as _json
+    return _json.loads(path.read_text(encoding="utf-8"))["routes"]
 
 
 def sha256(path: Path) -> str:
@@ -67,7 +68,16 @@ def check(root: Path) -> tuple[bool, list[str]]:
         return False, [f"creative_context.json 不是合法 JSON: {exc}"]
 
     skills = ctx.get("skills") or {}
-    for name in REQUIRED_SKILLS:
+    route = ctx.get("route")
+    try:
+        registry = load_registry(root)
+    except SystemExit as exc:
+        return False, [str(exc)]
+    if route not in registry:
+        return False, [f"route={route!r} 不在 route-units.json（dance/drama/motion_transfer/galgame）"]
+    spec = registry[route]
+    required_skills = spec.get("skills") or []
+    for name in required_skills:
         entry = skills.get(name)
         if not isinstance(entry, dict):
             errs.append(f"skill {name}: 未记录")
@@ -85,7 +95,7 @@ def check(root: Path) -> tuple[bool, list[str]]:
         if not isinstance(want_lines, int) or lines(path) != want_lines:
             errs.append(f"skill {name}: total_lines 与磁盘行数不符（{want_lines} vs {lines(path)}）")
 
-    assets = ctx.get("assets") or {}
+    assets = ctx.get("materials") or ctx.get("assets") or {}
     images = assets.get("images") or []
     if not images:
         errs.append("assets.images: 一张图都没记录")
@@ -110,14 +120,25 @@ def check(root: Path) -> tuple[bool, list[str]]:
         if len(str(audio.get("what_i_heard") or "").strip()) < MIN_NOTE:
             errs.append("audio: what_i_heard 太短，等于没听")
 
-    for key in ("cuts_manifest", "lyrics", "lyric_analysis"):
-        entry = assets.get(key) or {}
+    for key in spec.get("materials") or []:
+        if key in ("images", "audio", "user_constraints"):
+            continue
+        entry = assets.get(key)
+        if isinstance(entry, list):
+            if not entry:
+                errs.append(f"materials.{key}: 未记录")
+            for j, item in enumerate(entry, 1):
+                if not isinstance(item, dict) or not item.get("path"):
+                    errs.append(f"materials.{key}[{j}]: 缺 path")
+                else:
+                    _check_hash(root, item.get("path"), item.get("sha256"), f"{key}[{j}]", errs)
+            continue
         if not entry:
-            errs.append(f"assets.{key}: 未记录")
-        elif entry.get("path"):
-            _check_hash(root, entry.get("path"), entry.get("sha256"), key, errs)
+            errs.append(f"materials.{key}: 未记录")
+        elif not entry.get("path"):
+            errs.append(f"materials.{key}: 缺 path")
         else:
-            errs.append(f"assets.{key}: 缺 path")
+            _check_hash(root, entry.get("path"), entry.get("sha256"), key, errs)
 
     for item in assets.get("user_constraints") or []:
         if not item.get("text"):
@@ -126,7 +147,7 @@ def check(root: Path) -> tuple[bool, list[str]]:
         errs.append("user_constraints: 未记录用户明确约束")
 
     design = ctx.get("design") or {}
-    for key in ("dance_composition", "storyboard"):
+    for key in spec.get("design") or []:
         entry = design.get(key) or {}
         if not entry.get("path"):
             errs.append(f"design.{key}: 未生成")
