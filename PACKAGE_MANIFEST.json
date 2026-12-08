@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 376,
+  "file_count": 378,
   "files": [
     {
       "path": ".gitignore",
@@ -12,8 +12,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 19271,
-      "sha256": "a3421a4aba9a48210ede21a7d0b7fe8ad371cb56aa7450b4cf6ead2762373032"
+      "bytes": 20469,
+      "sha256": "474b5d1dce3f1f0fcbaef8c6d81ab5218610e1e486a31f32302e630212e55a08"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 28380,
-      "sha256": "316b74da78ab46e9af7bdb74bc380d9d5db83dccf939bc0c1c1629edce474465"
+      "bytes": 28565,
+      "sha256": "251de7547e04fa571167bb250c6c111b0e869d519361b8d78e7dc577cf608fea"
     },
     {
       "path": "SKILL.md",
@@ -97,8 +97,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 25743,
-      "sha256": "99c2782781d274a5eda8e65ee1e852278db57fc06c474067c740493649df6855"
+      "bytes": 25367,
+      "sha256": "1f6003b4a2d8993467c36e3ce54f82cd931a8c0d73f3c628114d1a451fc97dbe"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -732,13 +732,13 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 15984,
-      "sha256": "9129154dff542e4df3758923b74135632a1944dd70331313fad6b873931f2292"
+      "bytes": 19752,
+      "sha256": "d94ad72ed1f01d2db40b8d723f47860eed762465c21adfdb02179c20f9690062"
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 18379,
-      "sha256": "824ebb54e563a145f91e1d38b867b79b76b5375cf83dd6c52f6012751e75c039"
+      "bytes": 16358,
+      "sha256": "8422b51eaa8580232862285e4167c59fef3f9fa72a3fbbfced5ee511a60bb467"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -747,8 +747,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 16187,
-      "sha256": "9b56fb563f38b51cac8c06741dd6ebc7214546a4ada991bf795133cf901e796b"
+      "bytes": 19552,
+      "sha256": "23333fb2109e27d0e9d86566177dbef21ff48f5c6d3b4361dbd6cffcac23b471"
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
@@ -762,8 +762,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 24465,
-      "sha256": "8599f6d9b1242644a0af85c835cc51f0a21e17a5100385eeb6b95de75904ae51"
+      "bytes": 29181,
+      "sha256": "1208bf2e1e75d6d6dc579ee953417b740ce56dc8ee9952dbe1aec0a2ec12a392"
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -1186,6 +1186,11 @@
       "sha256": "c3bedbc9677d3d0128c32e99f6e7678ebe875c355f03f81534a198a1347eb484"
     },
     {
+      "path": "tests/test_gate.py",
+      "bytes": 6384,
+      "sha256": "f339adc3ad71a2dd97b44a02d2a0d9aeb545395bc5ce270b3162f3f48144f8b4"
+    },
+    {
       "path": "tests/test_launcher_tela.py",
       "bytes": 33832,
       "sha256": "c08d21127397a8149de6e43556ea71b0ea32e5cebd6d5e1c13897c0f7289965f"
@@ -1402,8 +1407,8 @@
     },
     {
       "path": "tools/build_drama_job_context.py",
-      "bytes": 12666,
-      "sha256": "d878017b081af0da898f80ac431c18c0a7574d646663a9eea66fca8f5e5bc5d9"
+      "bytes": 14615,
+      "sha256": "b0d48845c72fe765adce7207c10187aa2e72ab5619f348a0471f66a412a70ff4"
     },
     {
       "path": "tools/check_capability_readiness.py",
@@ -1434,6 +1439,11 @@
       "path": "tools/expand_workflow_image_slots.py",
       "bytes": 4044,
       "sha256": "09c0778b33b86b78a57979d704cd24a91715d7a96293554af2a4fda83d2da6a7"
+    },
+    {
+      "path": "tools/gate.py",
+      "bytes": 15511,
+      "sha256": "177b5347ed61f837c2923dc51bcb3440e7de8e37e696da68186ba82176701b7c"
     },
     {
       "path": "tools/gen_image.py",

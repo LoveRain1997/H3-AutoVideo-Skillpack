@@ -93,17 +93,18 @@ AGENT_START_HERE → intent-router 判定任务类型
 ```
 用户合同 → 导演命题 → 故事/观众建模 → 表演/调度/摄影/剪辑协同设计
         → Scene→Shot→Job 编译（六轨可重叠时间轴）
-        → validate_drama_director_plan.py 结构门 → 独立评审 → approved
-        → build_drama_job_context.py 逐 Job 上下文 → 逐 Job H3
+        → 独立评审 → approved → tools/gate.py . （写完后只跑一次：结构门/能力就绪/全部 Job 上下文/审计）→ 逐 Job H3
 ```
+
+四条业务线（舞蹈 / 短剧 / 动作迁移 / galgame）相同：AI 按 Skill 写完全部产物后，**只运行一次** `python tools/gate.py <项目根>`，它按路线把全部校验一次跑完、一次报全；不要在写作过程中逐个调用 `tools/` 下的脚本。环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前执行。
 
 | 阶段 | 必读文件 | 必交产物 |
 |---|---|---|
 | 事实与权责 | `core/README.md` + `task/common/`（user-contract / canon / reference-registry） | 硬约束、Canon 事实、逐维参考权威 |
 | 导演规划 | `skills/drama-director/SKILL.md`（全文）+ `schemas/drama-director-plan-v1.schema.json` | `task/drama/drama-plan.json`（v1） |
-| 结构门 | `python tools/validate_drama_director_plan.py check` | 全绿（E_* 阻断 / W_* 交评审） |
+| 结构门 | `python tools/gate.py .`（写完后一次） | 全绿（E_* 阻断 / W_* 交评审） |
 | 独立评审 | `core/schemas/review-report.schema.json` | review-report/v1，self_review 不满足批准门 |
-| 上下文编译 | `python tools/build_drama_job_context.py --job <JOB>` | `task/generation/contexts/<JOB>.json` |
+| 上下文编译 | 由 `python tools/gate.py .` 自动完成 | `task/generation/contexts/<JOB>.json`（全部 Job） |
 | H3 编译 | `skills/h3-multimodal-prompt/SKILL.md` §9（只消费 approved 计划 + 上下文） | 逐 Job H3 提示词 |
 
 **旧计划（`task/director_plan.json` v1–v3、D0–D6、决策卡、拉片候选检索）全部为 migration-only**：`python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>`；输入只读、迁出即 `needs_review`、旧 approve 不自动继承。拉片研究原文在 `research-archive/drama-lapian-research/`（非规范性参考，按需读取，不是流程步骤）。
