@@ -4,6 +4,15 @@
 > 但**没有提供图片**时，主动提议用随包 Qwen2.1 工作流补图（先问，用户同意才生成）。
 > 底料：`templates/qwen21-image/`（**UI 版唯一权威**，API 按任务用 `ui_to_api`/`gen_image.py` 现场生成，不维护副本），LoRA 只保留一致性无偏移（0.7）。
 
+## 0. 引擎归属（先裁决，再出图）
+
+- **图片 = ComfyUI + Qwen2.1**（本文件唯一权威）。视频 = Tela + H3 Ref2VA，两者不是同一个引擎，**不要用同一个引擎同时出图和出视频**。
+- `templates/tela/tela-image.json`（TelaImage 出单帧）属于**可选同源模式**：仅当用户明确要求“图与视频同源”时才用，且必须把 `project.json.engine` 写成 `tela` 并在 `reference-registry.json` 记 `engine_policy.image="tela+h3-ref2va"`。
+- 同一工程禁止混入第二个图引擎；确需混用时必须在 `engine_policy` 显式声明，否则 `tools/image_engine_guard.py` 报 `W_IMAGE_MIXED_ENGINE`。
+- **出图前先跑 `python tools/media_env.py doctor`**：`BLOCKED` 时不得提交生成，先把 `reason` 对应的修复命令跑完。分发到新机器时这一步是强制的，禁止凭“目录里有文件”判断可用。
+- 每张图落盘后必须回填 `engine{name,version,checkpoint,lora,seed,size,steps}` 与 `provenance`；缺字段即 `E_IMAGE_ENGINE_UNSPECIFIED`。
+- 引擎归属与显存/权重要求：图侧约 26GB 权重、视侧约 12GB 权重；16GB 显存档一次只驻留一个引擎，出图与出视频要分批，不要指望同时常驻。
+
 ## 两种模式的判定（用户规则 2026-12-05）
 
 | 模式 | 判定 | 提示词写法 |

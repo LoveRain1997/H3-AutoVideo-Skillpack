@@ -199,6 +199,10 @@ def plan(root: Path, route: str, spec: dict, contracts: dict) -> list[dict]:
              "optional_files": [root / "task/creative_project.json"]},
         ]
 
+    if route in ("drama", "dance", "galgame"):
+        steps.append({"check": "image-engine",
+                      "argv": [*py, rel("tools/image_engine_guard.py"), str(root)],
+                      "optional_files": [root / "task" / "common" / "reference-registry.json"]})
     steps.append({"check": "whole-work-first", "argv": [*py, rel("tools/check_whole_work_first.py"), str(root)]})
     steps.append({"check": "delivery-files", "kind": "delivery", "glob": spec.get("delivery") or ""})
     if route != "galgame":  # galgame prompts are image prompts, not H3 video prompts
