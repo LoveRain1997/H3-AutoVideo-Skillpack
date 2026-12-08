@@ -146,6 +146,7 @@ python run_all.py --shutdown                          # 全部目标段完成且
 - `completed` / `submitted` / `intent` / `unknown` / `failed` 状态分明；提交前写意图、拿到 id 后写回；不确定就不重投。
 - 执行完成但 outputs 空 = 诚实失败；`node_errors` 原样透出。
 - **任务资料不进仓库，skill 只吸收写作经验**：临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，一律放会话工作区；仓库内只放有测试、有文档接入、已登记 `PACKAGE_MANIFEST.json` 的正式文件；提交前逐项核对 `git status`，按显式路径添加。
+- **TELA_SINGLE_PASS_POLICY：单窗是硬执行合同，不是可选项**：所有业务段 ≤15 秒（24 fps → 360 帧），一个窗口装得下整段，所以整条 H3 流水线（舞蹈 / 短剧 / 动作迁移 / Galgame 视频）**永久禁止分窗**。窗口参数唯一权威链是 `execution-policy.json → tela_serve_args → tela serve`，固定 `--window-frames 384 --window-rope global`；`0` / `auto` / 小于 384 / `local` 一律拒绝，项目、段、模板写 `window_*` 预检报错。**显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由**；单窗 OOM 就是真实失败，把显存不足原样报给用户，换挡走 w6a8 → int4 → NVFP4（备选），降 MP 仅在用户确认后。Runner 运行期读 serve 日志复核窗口数：`windows>1` 立即中止、产物改名 `*.multiwindow.mp4` 禁止进合成；无法确认即判未验证，不静默放行。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
 - **三个秒数不同是正常口径**：提示词写的段长、预切音频长度、H3 实际出片长度（`frames/24`，帧数只能落在 17k+5 网格）天然会有 0.2–0.5 s 量级的差异。这是引擎运行时行为，**不是错误**：不裁剪视频到音频长度、不拉伸音频、不为对齐改秒数或帧数、不加“时长 = 音频”类校验脚本，也不要在交付里把它写成“已知问题/限制”。细则见 `skills/python-script-generator/references/tela-engine.md` §9.4.1。
 
 ## 用户确认门（强制）

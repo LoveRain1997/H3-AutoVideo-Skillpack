@@ -129,7 +129,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 |---|---|---|
 | `prompt` | `prompt`（正文原样） | `--prompt @<工作目录>/prompts/<标签>.txt`（不受命令行长度与编码影响） |
 | `prompt_neg`、`cfg`、`sampler`、`steps`、`seed`、`size`、`width`、`height`、`frames`、`crf`、`pix_fmt`、`preset`、`first_frame`、`last_frame`、`image_vae`、`ref_mask`、`ref_cache`、`remake`、`pins`、`keyframe_until`、`vram_budget` | 同名 JSON 字段 | `--<键名，下划线换连字符> <值>` |
-| `window_frames` / `window_overlap` / `window_rope` / `window_blend` | **不生效**：serve 只认自己的启动参数，请求级传了会被静默忽略 | `render` 认这些命令行参数，但本包走 serve 通道，所以一律写 `execution-policy.json` 的 `tela_serve_args` |
+| `window_frames` / `window_overlap` / `window_rope` / `window_blend` | **不许出现**：serve 只认自己的启动参数，请求级传了会被静默忽略（工程写 328，日志仍是 `windows=6`）；工程/段/模板里出现即预检报错 | 本包禁止用 `render` 的参数绕开单窗合同；窗口只能由 `execution-policy.json` 的 `tela_serve_args` 在 serve 启动层给定 |
 | 其余标量键（`shift`、`knots`、`spark`…）与任何列表值 | `options` 数组里的 `键=值` | 同上，列表逐项重复 |
 | `audio` | `audio`：**只收模式词** `forced` / `generate` / `none` | `--audio <模式词或音频文件>` |
 | `lora`（列表） | `options` 里的 `lora=<spec>`，逐条 | `--lora <spec>`，逐条 |
@@ -196,6 +196,8 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - 预量化权重（INT8 / INT4）上的 LoRA 必须带 `:branch` 或 `:ref`；`lcm` 采样必须配 LoRA。
 - 参考输入的扩展名在 Tela 认的清单里。
 - 引导视频恰好 24 fps（不满足报错）；比本段长只告警（Tela 只按开头的帧做动作）；`audio=forced` 时引导视频必须带音轨。
+- **单窗合同**：`execution-policy.json` 的 `tela_serve_args` 必须含 `--window-frames`（≥384，且不小于最长段帧数）和 `--window-rope global`；`0` / `auto` / 偏小 / `local` 直接报错。项目根、段级、模板里出现 `window_*` 一律报错（`TELA_SINGLE_PASS_POLICY`）。
+- **段长上限**：单段 `seconds` > 15 直接报错——先分段，不许靠切窗凑时长。
 
 预检**不覆盖**的：权重是否已安装、显卡架构是否匹配（这两项在 Runner 启动时核对，见 §8）；LoRA 是否在 Tela 支持的格式内、显存是否够——只有真跑一段才知道。
 
@@ -277,8 +279,11 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - 舞蹈/动作迁移两个引擎都支持，**默认都只送 1 条参考视频**（多条直接报错；显式 concat 才拼、且合计 ≤12 秒；多条 guide 各自进 conditioning + VAE，实测容易爆显存）。ComfyUI 的 `ref_videos` 节点上限 3 条、Tela 0.4.36+ 可 4 条，只有显式 `guide_mode: "slots"` 才用多槽。判断某份 CF 工作流能不能做，看 `workflow-capability.md` 的「动作/舞蹈引导视频」=「已接 N / 3 条」，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。CF 的空 guide 槽必须摘链，否则 `video=""` 会报 `could not be loaded with cv`。
 - 舞蹈分两类：**音乐驱动 MV**（图 + 提示词 + 每段音频 + 续接）与 ComfyUI 同规则可用；**动作迁移 / 编舞复刻**在 CF 侧走 `video_input_slots`（每槽一个 `VHS_LoadVideo`）→ `ref_videos.ref_video_k`，在 Tela 侧走段级 `video_input` 映射到 `ref_video_0`（多段由版本决定直送/拼接）。视图生成只按字段语义归一（`ref_video*` → `ref_video_0`、`chain_last_frame` → 续接），节点号一律归到模板的 `1`，不照搬 ComfyUI 的 193/265/301。
 - Tela 没有 ComfyUI 的多节点特效链（多 LoRA 串联、任意后处理、字幕烧录）：换引擎时按能力清单降级，别硬套。
-- **长段会自动开窗，且每个窗口都重读整段描述**：`tela serve` 在单次过不去（`single-pass` 超过 VRAM 预算）时把整段切成若干 90 帧窗口流式渲染，日志里能看到 `total_t=… W=27 (90f) S=15 O=12 windows=N blend=pin`。prompt 只有一份，所以每个窗口都从段首开始重读——**晚了才该出的动作会在窗口边界被拉回开头**（实测 13.4 s 的段 6 个窗口，9 s 之后又回到开场跪姿）。这不是提示词写错。处置口径：**不改段长、不拆段、不切 prompt、不裁视频**——用户给的秒数原样交付，测量单位就是秒，开窗只是引擎内部怎么渲染，不影响交付时长。日志的 `windows=` 是唯一可信信号，`cards` 之类的估算不算。
-- **要单窗就改 serve 启动参数，别改工程**（2026-12-09 实测）：窗口参数只认 `tela serve` 的同名启动参数，请求级传 `window_frames` 会被**静默忽略**（工程里写 328，日志照样 `windows=6`）。写死在 `execution-policy.json` 的 `tela_serve_args`，如 `"--window-frames 328 --window-rope global"`；`--window-frames 0` 是 **auto** 不是关闭。Runner 静态预检现在会对段级/模板级 `window_*` 直接报错，避免“以为单窗、实际 6 窗”。单窗也不是放不进：16 GB 的 RTX 5080 在 INT8 混合主干、1.0MP / 736×1344 / 328 帧下跑通了，峰值 14.99 GB、单段 5 分 03 秒（比 6 窗的 6 分 08 秒更快）。预算档位给低了（`12gb`）才会被切窗——所以先给足预算、再谈开窗。
+- **单窗是硬执行合同（`TELA_SINGLE_PASS_POLICY`，2026-12-09 定稿），不是可调项**：业务侧所有段都 ≤15 s（24 fps → 360 帧），一个窗口装得下整段，所以整条流水线永久禁止分窗。唯一权威链是 `execution-policy.json → tela_serve_args → tela serve`，固定 `--window-frames 384 --window-rope global`；`0` / `auto` / 小于 384 / `window-rope local` 由启动器与 Runner 预检双重拒绝，项目、段、模板写 `window_*` 直接报错（请求级会被 serve 静默忽略：工程里写 328，日志照样 `windows=6`）。`--window-frames 0` 是 auto，不是关闭。
+  为什么必须硬：`tela serve` 分窗时每个窗口都重读整段描述、时间从 0 起算（`rope=local`），晚窗口会把“Open on the kneeling…”当成自己的开场——实测 13.4 s 段 6 窗，9 s 后又回到开场跪姿、12.9 s 回跪再起。提示词里写“全段只有两次垂直位移”也压不住窗口重读。处置口径不变：不改段长、不拆段、不切 prompt、不裁视频。
+  实测：16 GB RTX 5080 / INT8 混合主干 / 1.0MP / 736×1344 / 328 帧单窗跑通，峰值 14.99 GB、单段 5 分 03 秒（6 窗 6 分 08 秒，更慢）。384 帧尚未实测；放不进就明确失败，不许退回分窗。
+- **显存预算只决定用哪套工作流 / 权重档**（w6a8 → int4 → NVFP4 备选），永远不作为切窗、缩时长、降分辨率的理由。单窗 OOM 是真实失败：Runner 打印【显存不足 · 真实失败】与换挡顺序，降 MP 仅在用户确认后执行；禁止把 OOM 说成“参数问题”或用切窗绕过。
+- **运行期验证只信日志，不信配置**：Runner 读 `tela serve` 本次新增行——`windows=1` 通过；`windows>1` 立即中止，并把该段产物改名 `*.multiwindow.mp4`（禁止进入合成）；没有窗口记录按 v0.4.31 单次采样通过；日志缺失、或 `context_window` 读不到窗口数 → 判“未验证”失败，不静默放行。cli 通道同样扫 `tela render` 的 stderr 判定。
 - 仓库里**不出现任何本机路径**：`tela_bin`、`tela_models` 这类值只存在于任务目录的 `execution-policy.json`。
 - Tela 仓库 `comfyui/` 下有一组替 `tela serve` 转发请求的轻量 ComfyUI 节点（`TelaVideoRender` / `TelaImageRender`，输出 `video_path`）。它不是本包的 Tela 路线，未经本包测试；要用的话按 ComfyUI 路线的"用户自带工作流"处理。
 

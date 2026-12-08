@@ -1436,6 +1436,9 @@ def main() -> int:
             policy = {"tela_base_url": "http://127.0.0.1:8791", "base_url": "",
                       "interactive_fallback": False,
                       "tela_transport": "server", "tela_bin": "", "tela_workdir": "",
+                      # TELA_SINGLE_PASS_POLICY：每段 ≤15 s → 一窗装整段。
+                      # 窗口参数只认 serve 启动层；固定 384 帧 / global，禁止 0=auto。
+                      "tela_serve_args": "--window-frames 384 --window-rope global",
                       "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
                       "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",
                       "tela_vram_detected": bool((tela_view or {}).get("vram_detected")),
@@ -1448,6 +1451,7 @@ def main() -> int:
                 # Tela 地址与 ComfyUI base_url 分开：切引擎不能继承 8188。
                 policy.update({"tela_base_url": "http://127.0.0.1:8791",
                                "tela_transport": "server", "tela_bin": "",
+                               "tela_serve_args": "--window-frames 384 --window-rope global",
                                "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
                                "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",
                                "tela_models": tela_view.get("models_dir") or "",

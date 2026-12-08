@@ -560,6 +560,8 @@ def check(a: argparse.Namespace) -> int:
         "recommended_profile": recommend_vram(profiles, gpu.get("vram_total_mb")),
         "policy_hint": {"tela_bin": str(tela), "tela_models": models_dir,
                         "tela_transport": "server",
+                        # TELA_SINGLE_PASS_POLICY：单窗是硬合同，不随显存档位变化
+                        "tela_serve_args": "--window-frames 384 --window-rope global",
                         "tela_vram_budget": recommend_vram(profiles, gpu.get("vram_total_mb")).get("vram_budget"),
                         "tela_text_quant": recommend_vram(profiles, gpu.get("vram_total_mb")).get("tela_text_quant")},
     }

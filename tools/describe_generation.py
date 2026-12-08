@@ -145,6 +145,7 @@ def collect(root: Path) -> dict:
         profile["execution"]["quant"] = project.get("quant") or project.get("tela_quant")
         profile["execution"]["vram_budget"] = policy.get("tela_vram_budget")
         profile["execution"]["text_quant"] = policy.get("tela_text_quant")
+        profile["execution"]["single_pass"] = policy.get("tela_serve_args") or ""
         profile["environment"]["vram_detected"] = bool(policy.get("tela_vram_detected"))
 
     scenes = project.get("scenes") or []

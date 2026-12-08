@@ -37,18 +37,22 @@ Tela 的 DiT 主干有权重方案两种，**按显卡架构选**（官方）：
 
 | 物理显存 | 建议预算 | 方案 | 首轮试片 |
 |---|---|---|---|
-| 8 GB | `6gb` | W6A8 混合主干（`dit=int8` 激活） | 0.3–0.5MP / 73 帧 |
-| 12 GB | `8gb` | INT8 混合主干；告急降 INT4 | 0.4–0.6MP / 73 帧 |
-| 16 GB | `16gb` | INT8 混合主干（默认）；1.0MP / 328 帧可单窗直跑（实测峰值 14.99 GB） | 1.0MP / 328 帧 |
-| 24 GB | `16gb` | INT8 混合主干（默认） | 0.6–1.0MP / 73–124 帧 |
-| 32 GB+ | `auto` | INT8 混合主干（默认） | 0.8–1.3MP / 124 帧 |
+| 8 GB | `6gb` | W6A8 混合主干（`dit=int8` 激活） | 0.3–0.5MP / 384 帧单窗 |
+| 12 GB | `8gb` | INT8 混合主干；告急降 INT4 | 0.4–0.6MP / 384 帧单窗 |
+| 16 GB | `16gb` | INT8 混合主干（默认）；1.0MP / 328 帧已实测单窗（峰值 14.99 GB） | 1.0MP / 384 帧单窗 |
+| 24 GB | `16gb` | INT8 混合主干（默认） | 0.6–1.0MP / 384 帧单窗 |
+| 32 GB+ | `auto` | INT8 混合主干（默认） | 0.8–1.3MP / 384 帧单窗 |
 
-表中是起跑线：首段跑完看日志里的 peak VRAM 与是否自动开窗（auto-windowing），再决定加一档还是减一档。**低显存档不能靠“权重装得下”推断，必须靠预算 + streaming。**
+**单窗是整个 H3 流水线的硬执行合同（`TELA_SINGLE_PASS_POLICY`，2026-12-09 定稿），不是 Tela 的可选项**：
 
-**单窗 vs 分窗（2026-12-09 实测，别再靠预算数字猜）**：RTX 5080 16 GB、INT8 混合主干、1.0MP / 736×1344 / 328 帧（13.38 秒段）——`--window-frames 328` 单窗直跑成功，峰值 14.99 GB，单段 5 分 03 秒；默认预算 `12gb` 时同一段被切成 6 窗（90 帧/窗，重叠 12 帧，`blend=pin`），耗时反而更长（6 分 08 秒），且每个窗口重读整段提示词，段内姿态会跳（见 `TROUBLESHOOTING.md` §32）。
+- 所有业务段都 ≤15 秒（24 fps → 360 帧），所以一个窗口足以装下整段；窗口上限统一 **384 帧**（留帧网格与时间码余量），`rope=global`。
+- 参数只有一条权威链：`execution-policy.json` 的 `tela_serve_args` → `tela serve`：
+  `"--window-frames 384 --window-rope global"`。`project.json`、段级 JSON、模板、Runner 请求字段一律不许写 `window_*`（预检直接报错）。
+- `--window-frames 0` 是 **auto**（自动分窗），不是关闭；`auto`、小于 384、`--window-rope local` 全部拒绝启动。
+- **显存预算只决定用哪套工作流 / 权重档**，永远不作为切窗、缩时长、降分辨率的理由。单窗真放不进显存就让任务明确失败，把 OOM 报给用户；换挡顺序 w6a8 → int4 → NVFP4（备选），降 MP 要用户确认。
+- **运行期还要验日志**：Runner 读 `tela serve` 日志的新增行——`windows=1` 通过；`windows>1` 立即中止，并把该段产物改名为 `*.multiwindow.mp4`，禁止进入合成；没有窗口记录按 v0.4.31 的单次采样通过；日志缺失 / `context_window` 读不到数目，一律判“未验证”，不静默放行。外接服务请把 `execution-policy.json` 的 `tela_server_log` 指到它的日志。
+- 实测依据：RTX 5080 16 GB、INT8 混合主干、1.0MP / 736×1344 / 328 帧（13.38 秒）——单窗峰值 14.99 GB、单段 5 分 03 秒；默认预算 `12gb` 时同一段被切成 6 窗（90 帧/窗、重叠 12 帧、`blend=pin`），耗时反而更长（6 分 08 秒），且每个窗口重读整段提示词，段内姿态会跳（见 `TROUBLESHOOTING.md` §32）。384 帧尚未实测；过不去就报 OOM，不许退回分窗。
 
-- 窗口参数**只认 `tela serve` 启动参数**：写进 `execution-policy.json` 的 `tela_serve_args`，例如 `"--window-frames 328 --window-rope global"`。写进 `project.json` / 段上会被 serve 静默忽略（Runner 的静态预检现在直接报错，不装成生效）。
-- `--window-frames 0` 是 **auto**，不是关闭；要单窗就给总帧数（≤15 秒段最多 328 帧）。
 
 文本编码器（Qwen3-VL）另外吃主机内存：官方说明 `text=int8` 约 36 GB、`text=int4` 约 14 GB 走 mmap。`tools/tela_env.py check` 会探测物理内存，**主机内存不足 48 GB 时一律把推荐降到 `text=int4`**，并在 `policy_hint` 与文本输出里写明理由；显存档位表本身不受影响。
 

@@ -192,7 +192,16 @@
 ### 32. 段内高度来回跳：9 秒后又回跪、末尾一帧站一帧跪
 - **现象**：13 秒的段里，入场跪→高跪→站立之后又在 12.9 秒跪回去，13.5 秒再站，像跳帧；或本该 2.76 秒才抬髋，2 秒就起来了。
 - **根因**：`tela serve` 单次过不去时把整段切成 6 个 90 帧窗口（`W=27 S=15 O=12 blend=pin`），每个窗口都重读**同一份整段提示词**，且 `rope=local` 让窗口内部时间从 0 起算——晚窗口把“Open on the exact kneeling arrangement”当成自己的开场，于是回读开头姿态；窗口内 3.75 秒又要演完全段文字，动作被压快。文字约束（“只有两次垂直位移”）是自然语言，模型没有跨窗口计数器，压不住重读。
-- **对策**：给足预算并单窗直跑——`execution-policy.json` 的 `tela_serve_args` 写 `"--window-frames 328 --window-rope global"`，`tela_vram_budget` 给 `16gb`。**别把窗口参数写在 project.json 或段上**：serve 会静默忽略（Runner 静态预检现已直接报错），`--window-frames 0` 是 auto 不是关闭。16 GB 实测：1.0MP / 736×1344 / 328 帧单窗峰值 14.99 GB、5 分 03 秒，比 6 窗更快且段内高度连续（2026-12-09）。
+- **对策（已升级为硬合同）**：`TELA_SINGLE_PASS_POLICY` —— 所有段 ≤15 秒，一窗装得下，**永久禁止分窗**。`execution-policy.json` 的 `tela_serve_args` 固定 `"--window-frames 384 --window-rope global"`，`tela_vram_budget` 给 `16gb`。项目、段、模板里写 `window_*` 预检直接报错；`--window-frames 0` 是 auto 不是关闭，0/auto/小于 384/`local` 一律拒绝启动。Runner 还会读 serve 日志复核：`windows>1` 立即中止并把产物改名 `*.multiwindow.mp4`，禁止进合成。16 GB 实测：1.0MP / 736×1344 / 328 帧单窗峰值 14.99 GB、5 分 03 秒，比 6 窗更快且段内高度连续（2026-12-09）。
+
+### 33. 单窗爆显存（CUDA out of memory / 17.1 GiB > 预算）
+- **现象**：日志出现 `out of memory`、`allocation failed`、或 `single-pass needs ~X GiB > Y GiB VRAM budget`；任务失败。
+- **口径**：这是**真实失败**，不是提示词或参数写错。**不许**用切窗、缩时长、降分辨率去“绕过”——单窗是硬合同，预算只决定用哪套工作流 / 权重档。
+- **对策**：Runner 会打印【显存不足 · 真实失败】和处理顺序：① 换更省的权重档（w6a8 → int4 → NVFP4 备选，显式 `--profile`）；② 经用户确认后才降 MP；③ 换卡 / 释放显存后 `--retry-failed` 重跑。查峰值用直播日志里的 `peak` 行，不要用 `cards` 估算。
+
+### 34. 日志里没有窗口记录，凭什么说是单窗
+- **现象**：`tela serve` 日志没有 `windows=` 行，无法直接数窗口。
+- **口径**：v0.4.31 单次采样不打印窗口规划行，Runner 以“本次新增日志无分窗记录”判单窗；一旦出现 `context_window` 却读不到窗口数、或找不到 serve 日志，就判**未验证并失败**，不静默放行。外接服务（`tela_autostart=false`）必须把 `execution-policy.json` 的 `tela_server_log` 指到它的日志，否则不给过。
 
 ## 图片引擎与环境约束（2026-12-08 实锤）
 

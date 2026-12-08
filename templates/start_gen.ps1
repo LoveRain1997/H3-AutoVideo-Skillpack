@@ -566,12 +566,72 @@ if ($engine -eq 'tela') {
       }
     }
     if ($telaModels -and $serveArgs -notmatch '--models') { $serveArgs = "$serveArgs --models `"$telaModels`"" }
+
+    # ---- TELA_SINGLE_PASS_POLICY：单窗合同（用户 2026-12-09 定稿）----
+    # 业务侧每段 ≤15 s（24 fps → 360 帧），一个窗口装得下整段，永远不需要分窗。
+    # 窗口参数只认 serve 启动层（请求级 window_* 会被静默忽略，已实测），所以在这里定死。
+    $singlePassFrames = 384
+    $wfAdded = $false
+    $wrAdded = $false
+    $maxSec = 0.0
+    if ($telaProj -and $telaProj.scenes) {
+      foreach ($sc in @($telaProj.scenes)) {
+        if ($sc -and $sc.seconds) {
+          $s = [double]$sc.seconds
+          if ($s -gt $maxSec) { $maxSec = $s }
+        }
+      }
+    }
+    if ($maxSec -gt 15.0001) {
+      Write-Host ("单窗合同：工程里有 {0:g} 秒的段，超过 H3 单段 15 秒上限——先分段，不能靠切窗硬跑。" -f $maxSec)
+      exit 1
+    }
+    $wfMatch = [regex]::Match($serveArgs, '--window-frames(?:=|\s+)"?([^\s"]+)"?')
+    $wrMatch = [regex]::Match($serveArgs, '--window-rope(?:=|\s+)"?([^\s"]+)"?')
+    $wfVal = if ($wfMatch.Success) { $wfMatch.Groups[1].Value.Trim().ToLower() } else { $null }
+    if ($wfVal -eq '0' -or $wfVal -eq 'auto') {
+      Write-Host '单窗合同：--window-frames 0 / auto 是“自动分窗”，不是关闭分窗——拒绝启动。'
+      Write-Host "改成 --window-frames $singlePassFrames --window-rope global（写 execution-policy.json 的 tela_serve_args）。"
+      exit 1
+    }
+    if ($wfVal) {
+      $wfNum = 0
+      if (-not [int]::TryParse($wfVal, [ref]$wfNum) -or $wfNum -lt $singlePassFrames) {
+        Write-Host "单窗合同：--window-frames=$wfVal 小于 $singlePassFrames 帧（15 s × 24 fps 的余量上限），会把整段切成多窗口。"
+        Write-Host "改成 --window-frames $singlePassFrames --window-rope global 后重试。"
+        exit 1
+      }
+    } else {
+      $serveArgs = "$serveArgs --window-frames $singlePassFrames"
+      $wfAdded = $true
+    }
+    if ($wrMatch.Success) {
+      if ($wrMatch.Groups[1].Value.Trim().ToLower() -ne 'global') {
+        Write-Host "单窗合同：--window-rope=$($wrMatch.Groups[1].Value) 不允许——local 会让每个窗口从 0 重新计时、晚窗口把开场动作拉回来。只能写 global。"
+        exit 1
+      }
+    } else {
+      $serveArgs = "$serveArgs --window-rope global"
+      $wrAdded = $true
+    }
+    if ($wfAdded -or $wrAdded) {
+      $serveArgs = ($serveArgs -replace '\s+', ' ').Trim()
+      if ($policyPath -and (Set-JsonField $policyPath 'tela_serve_args' $serveArgs)) {
+        Write-Host "单窗合同：已把 `"$serveArgs`" 写回 execution-policy.json 的 tela_serve_args（下次沿用）"
+      } else {
+        Write-Host "单窗合同：本次按 `"$serveArgs`" 起服，但写回配置文件失败——请手动写进 execution-policy.json"
+      }
+    }
+    Write-Host "单窗合同：--window-frames $singlePassFrames / --window-rope global（每段 ≤15 s，一窗装整段；不存在“预算不够就切窗”）"
+    if (-not $autostart) {
+      Write-Host '  外接服务（tela_autostart=false）：上面的参数只是写进策略；实际窗口数由 Runner 读 serve 日志验证，分窗即中止。'
+    }
     Write-Host "Tela checkpoint：$effCkpt（来源：$ckptSource）"
     if ($effQuant) { Write-Host "Tela quant     ：$effQuant" }
-    # 显存预算：Tela 0.4.x 的 render/serve 都读 TELA_VRAM_BUDGET；低显存档靠它做 streaming。
+    # 显存预算：只决定“用哪套工作流/权重档”，永远不作为切窗、缩时长、降分辨率的理由。
     if ($vramBudget) {
       $env:TELA_VRAM_BUDGET = $vramBudget
-      Write-Host "Tela 显存预算：$vramBudget（TELA_VRAM_BUDGET）"
+      Write-Host "Tela 显存预算：$vramBudget（TELA_VRAM_BUDGET；只选工作流/权重档，不触发切窗）"
     }
     # 文本编码器量化（Tela 只支持 text=int8 / int4）：低显存档用 int4 把 Qwen3-VL 压下来
     if ($textQuant -and $serveArgs -notmatch 'text=') {
