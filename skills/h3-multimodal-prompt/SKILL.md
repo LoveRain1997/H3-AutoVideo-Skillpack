@@ -97,6 +97,7 @@ Labels are the vocabulary the body uses to point at material. Each one is define
 - Labels exist for the assets the user actually provided; a role the user did not supply stays in words.
 - An identity/costume image carries identity and costume. Environment, lighting, props, camera and starting pose come from whichever reference was assigned those roles.
 - When the user designated Picture 1 as WHO+WHERE+world authority, it keeps the full visual world role; identity is one part of it, not its whole scope.
+- **同一人物只有一个 `<Subject N>`**：新增服饰、妆面、局部特写参考图时，把该图的职责并入已有 Subject 的锚定说明（如 "<Picture 2> supplies only the close costume detail"），**不再新建第二个 Subject**——即使写了 "same identity"，模型仍可能按两个人物实体解析。机器检查器 `tools/audit_h3_prompt_craft.py` 把这类声明报为 `E_SUBJECT_SAME_IDENTITY`（阻断）；只有画面里确有第二个人物时才增加 `<Subject N>`，并遵守 §5 的多人锚定。
 - **Multi-person `<Picture 1>`**: every person in the image gets a separate `<Subject N>` with independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and stay fixed while screen position changes. State the person count, write each Picture→Subject mapping, and bind identities with their spatial relations in `subject_definitions` + `detailed_description` for Ref2VA, or in `integrated_multimodal_description` for the other modes (the two field families are mode-specific — one prompt uses one family).
 - **Asynchronous duet**: each `<Subject N>` gets its own action paragraph. The non-leading performer has a concrete, renderable still state (folded arms, weight on one leg, head turned toward the partner) rather than a bare "stays still", and the body names the exact second when the observing performer joins. A non-symmetrical ending describes each performer's final pose independently.
 - When Video 1 serves as motion/camera reference only, the body states that the target takes its visual world from Picture 1 and that the scene itself comes from Picture 1.
@@ -118,13 +119,16 @@ Audio relation:
 
 When audio is only a timing guide, state `partially_copy` and note that it supplies rhythm only.
 
+**Audio slice contract**: when `<Audio 1>` is a slice of a longer source track (the normal case for a multi-segment MV), declare the segment-local window explicitly — e.g. `from 12.40s to 25.78s of <Audio 1>` — and keep it inside the segment's `duration_audio`. `used 1:1 from the first frame to the last` alone is not slice information: it does not say which part of the source track this segment owns. The audit tool reports `E_AUDIO_SLICE_MISSING` when a concrete time window is absent (blocking, decidable from text); whether the slice lands on a real phrase accent is an AI review question.
+
 ## 5. Shot and time syntax
 
 The segment has one clock. Cuts and camera moves both live on it.
 
 - `[Shot 1]` has no timestamp.
 - Later `[Shot N]` entries begin with strictly increasing local cut timestamps inside the segment duration.
-- Local timestamps use the segment's own clock; global source timestamps stay out of the segment body.
+- The segment has one clock. **Pick exactly one timecode format for the whole batch** — either `00:00.00` (minutes:seconds.hundredths) or `0.00s` (segment-local seconds) — and keep every action marker in that family. Never mix `0:00.0` with `2:50`, and never write `6:70` (seconds part ≥60 is not legal timecode; write `6.70s`). Machine-checkable violations are reported by `tools/audit_h3_prompt_craft.py` (`E_TIMECODE_MIXED` / `E_TIMECODE_ILLEGAL` / `E_TIMECODE_BEYOND_SEGMENT`); the rule is about unambiguous parsing, not style.
+- Local timestamps use the segment's own clock; global source timestamps stay out of the segment body (the exact `<Audio 1>` source window is declared in §4, not in the action timeline).
 - The action and its camera response share one timeline and, where the design allows, one Shot description.
 - A cut earns its place by adding new visual information; a framing change inside the same setup reads better as camera movement than as a new Shot.
 - How a segment enters, and whether its boundary needs a camera change, is designed once in §6.1 and not restated per Shot.

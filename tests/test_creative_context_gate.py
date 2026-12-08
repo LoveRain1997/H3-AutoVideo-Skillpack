@@ -53,8 +53,14 @@ def project(tmp_path):
     chars = write(tmp_path, "reference/characters.json", {"CHAR-A": "人物"})
     locs = write(tmp_path, "reference/locations.json", {"LOC-1": "场景"})
     workflow = write(tmp_path, "workflow.api.json", {"nodes": {}})
+    write(tmp_path, "task/common/canon.json", {
+        "schema_version": "canon/v1",
+        "entries": [{"canon_id": "CAN-001", "entity_type": "character",
+                     "entity_id": "CHAR-A", "claim": "角色在雨夜持有一份文件",
+                     "epistemic_status": "source_fact", "confidence": "high",
+                     "source_refs": [{"source_id": "SRC-001"}], "status": "active"}]})
     ctx = {
-        "route": "drama", "unit": "episode-01",
+        "route": "drama", "unit": "episode-01", "task_type": "episode",
         "skills": skills,  # documented list form
         "materials": {
             "script": {"path": "input/story.txt", "sha256": h(script)},
@@ -130,3 +136,18 @@ def test_top_level_execution_location_is_documented(project):
     assert "execution" in ctx  # top level is the normative location
     ok, errs = run(root, "context")
     assert ok, errs
+
+
+def test_unknown_task_type_rejected(project):
+    root, ctx = project
+    ctx["task_type"] = "opera"  # not in the drama task_types table
+    write(root, "task/creative_context.json", ctx)
+    ok, errs = run(root, "context")
+    assert not ok and any("task_type" in e for e in errs)
+
+
+def test_knowledge_evidence_must_exist(project):
+    root, ctx = project
+    (root / "task" / "common" / "canon.json").unlink()
+    ok, errs = run(root, "context")
+    assert not ok and any("knowledge.drama" in e for e in errs)

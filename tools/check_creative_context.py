@@ -98,7 +98,7 @@ def _normalize_skills(raw, errs: list[str]) -> dict:
     return {}
 
 
-def _check_context(ctx: dict, spec: dict, registry_meta: dict, root: Path, errs: list[str]) -> None:
+def _check_context(ctx: dict, route: str, spec: dict, registry_meta: dict, root: Path, errs: list[str]) -> None:
     skills = _normalize_skills(ctx.get("skills"), errs)
     for name in spec.get("skills") or []:
         entry = skills.get(name)
@@ -129,7 +129,23 @@ def _check_context(ctx: dict, spec: dict, registry_meta: dict, root: Path, errs:
         if len(str(img.get("what_i_saw") or "").strip()) < MIN_NOTE:
             errs.append(f"image {rel}: what_i_saw 太短，等于没看（要写清图里实际有什么）")
 
-    specs = spec.get("materials") or []
+    # route-units/v2: always-required materials + task_type-conditional ones.
+    # A silent choreography is a legal task; requiring audio/lyrics for it would
+    # block a lawful design before it starts.
+    material_spec = spec.get("materials_v2")
+    task_type = ctx.get("task_type")
+    known_types = (registry_meta.get("task_types") or {}).get(route) or []
+    if task_type and known_types and task_type not in known_types:
+        errs.append(f"task_type={task_type!r} 不在 route {route!r} 的类型表 {known_types}")
+    if isinstance(material_spec, dict):
+        conditional = (material_spec.get("conditional") or {}).get(task_type)
+        if task_type and conditional is None:
+            errs.append(f"task_type={task_type!r} 在 route-units.json 中没有对应的 conditional 物料表")
+            conditional = []
+        specs = list(material_spec.get("always") or []) + list(conditional or [])
+    else:
+        specs = spec.get("materials") or []
+
     audio = assets.get("audio") or {}
     if "audio" in specs:
         if not audio:
@@ -164,6 +180,44 @@ def _check_context(ctx: dict, spec: dict, registry_meta: dict, root: Path, errs:
             errs.append(f"materials.{key}: 缺 path")
         else:
             _check_hash(root, entry["path"], entry.get("sha256"), key, errs)
+
+    # P1: knowledge injection must leave evidence, not just a registered file.
+    # Scripts check presence/non-emptiness/validator existence; whether the
+    # library entry was understood is an AI review question.
+    knowledge = registry_meta.get("knowledge_evidence") or {}
+    evidence = knowledge.get(route)
+    if evidence:
+        ev_rel = evidence.get("trace")
+        ev_paths = []
+        if ev_rel:
+            base = Path(ev_rel)
+            p = base if base.is_absolute() else root / base
+            if p.is_dir():
+                ev_paths = [f for f in p.iterdir() if f.is_file()]
+                if not ev_paths:
+                    errs.append(f"knowledge.{route}: {ev_rel} 目录为空，没有逐项证据")
+            elif p.is_file():
+                ev_paths = [p]
+            else:
+                errs.append(f"knowledge.{route}: 缺 {ev_rel}（专业知识注入证据）")
+        for f in ev_paths[:1]:
+            try:
+                if len(f.read_text(encoding="utf-8", errors="ignore").strip()) < MIN_NOTE:
+                    errs.append(f"knowledge.{route}: {f.name} 内容过短，等于没注入")
+            except OSError:
+                errs.append(f"knowledge.{route}: {f.name} 读不出")
+        validator = evidence.get("validator")
+        if validator and not (Path(__file__).resolve().parent.parent / validator).exists():
+            errs.append(f"knowledge.{route}: 登记的校验器 {validator} 不存在")
+        # declared knowledge entries in the manifest must point at real files
+        declared = ctx.get("knowledge") or assets.get("knowledge") or []
+        if isinstance(declared, dict):
+            declared = list(declared.values())
+        for i, item in enumerate(declared, 1):
+            if isinstance(item, dict) and item.get("path"):
+                _check_hash(root, item["path"], item.get("sha256"), f"knowledge[{i}]", errs)
+            elif not isinstance(item, dict) or not item.get("text"):
+                errs.append(f"knowledge[{i}]: 既无 path 也无 text")
 
     constraints = assets.get("user_constraints") or []
     if not constraints:
@@ -260,7 +314,7 @@ def check(root: Path, phase: str = "context") -> tuple[bool, list[str]]:
         return False, [f"route={route!r} 不在 route-units.json（dance/drama/motion_transfer/galgame）"]
     spec = registry[route]
 
-    _check_context(ctx, spec, registry_meta, root, errs)
+    _check_context(ctx, route, spec, registry_meta, root, errs)
     if phase == "design":
         _check_design(ctx, spec, registry_meta, root, errs)
     return (not errs), errs

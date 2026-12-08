@@ -135,10 +135,11 @@ Read the shot back and answer six design questions:
 
 1. What was this shot for — did the readable event land?
 2. Does every movement have a trigger from her body or the beat?
-3. Does the placement match what had to be readable?
+3. Does the placement match what had to be readable? **Check viewpoint geometry**: a camera "behind her right shoulder" cannot also show her face looking into the lens at the same moment — if the action requires the face reveal, the camera must be in front of her or the shot must cut. Resolve viewpoint/action contradictions before delivery, never by adding more description on top.
 4. Does the end framing settle before the hand-off?
 5. Is anything unreadable because of foreshortening, occlusion or an extreme angle?
 6. Is the whole block written in relations, with no measurements?
+7. Is the locked-off choice a deliberate observation position (stated reason) rather than the default for every segment? A batch in which most segments are `fully locked` is a **review signal**, not a scoring penalty — `tools/audit_h3_prompt_craft.py` reports `W_CAMERA_LOCKED_RATIO`, and the independent reviewer decides whether the camera design serves the work. Camera description must state an observation stance or a motivated move, not only a placement (`W_CAMERA_NO_MOTIVE`).
 
 A "no" is a design revision, not a score deduction.
 
