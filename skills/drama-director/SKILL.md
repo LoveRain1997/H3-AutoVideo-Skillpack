@@ -33,7 +33,8 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 `drama_plan` 是 `core/quality/route-units.json` 为本路线登记的 design 合同，默认路径 `task/drama/drama-plan.json`；`tools/check_creative_context.py` 按 manifest 的 path+sha256 对账，`tools/validate_drama_director_plan.py check` 是它唯一的结构门。
     → tools/validate_drama_director_plan.py 结构门
     → 独立评审（review-report/v2，self_review 不满足独立性）
-    → 状态置 approved → tools/build_drama_job_context.py 逐 Job 编译上下文
+    → 状态置 approved → tools/check_capability_readiness.py 能力就绪门（CAPABILITY-READY）
+    → tools/build_drama_job_context.py --capability-gate 逐 Job 编译上下文
     → h3-multimodal-prompt 写 H3 提示词（只消费已批准计划 + 编译上下文）
 ```
 
@@ -61,7 +62,9 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 
 **H. 独立评审 → 修订 → 批准**：评审产出 `review-report/v2`（severity/dimension/evidence_location/impact/repair_scope）；`reviewer_type=self_review` 不得称为独立评审、不满足批准门。修订后 `plan_version += 1`；批准要求：无未解 critical、`review_refs` 非空、`input_hashes.contract` 与现行合同一致（用户改了合同就必须重新过审）。
 
-**I. Job 上下文编译**：`python tools/build_drama_job_context.py task/drama/drama-plan.json --job S01 --out task/generation/contexts/S01.json`——只编译当前镜头必要信息 + 跨镜头连续性状态（硬约束/在画角色与资产/六轨事件/交接/验收/输入哈希），不把全项目塞进每个 Job。
+**I0. 能力就绪门（Capability Readiness Gate，批准之后、任何 Context 编译之前）**：`python tools/check_capability_readiness.py .` 读 `task/drama/drama-plan.json` 各 Job 的 `h3_mode`、`task/creative_context.json` 的 `execution.engine` 与 `task/common/capability-registry.json`，输出 `CAPABILITY-READY OK/FAIL`。能力引用只来自这三处结构化字段：`h3_mode` → 能力 ID `video.h3.<mode>`（如 Ref2VA → `video.h3.ref2va`），`execution.engine` → registry 的 `provider`，同 provider 记录必须 `status=verified`。**提示词或计划正文里的“低机位/环绕/甩镜/复杂动作”等词永远不触发能力需求，也不构成能力证据**——它们是艺术实现质量，由成片评估（J）判定。错误码族 `E_REGISTRY_SCHEMA/E_CAPABILITY_ENGINE_UNKNOWN/E_CAPABILITY_MISSING/E_CAPABILITY_PROVIDER_MISMATCH/E_CAPABILITY_UNVERIFIED/E_CAPABILITY_DURATION_EXCEEDED` 任一出现即阻断编译，退回执行方案（换 provider / 换模式）或先补真实验证；`W_CAPABILITY_KNOWN_LIMIT/W_CAPABILITY_DECLARED_UNREGISTERED` 交评审。Registry 由 `examples/drama/capability-registry.json` 复制到项目后填写；**AI 不得根据提示词、模型名或理论规格写入或升级 `status`，C1–C4 等级不进 `status` 字段**——`verified` 只能由真实生成记录（视频文件 + 运行日志 + 评估证据写入 `evidence`）升级，且只证明记录声明的 provider + 模式范围。
+
+**I. Job 上下文编译**：`python tools/build_drama_job_context.py task/drama/drama-plan.json --job S01 --capability-gate --out task/generation/contexts/S01.json`——只编译当前镜头必要信息 + 跨镜头连续性状态（硬约束/在画角色与资产/六轨事件/交接/验收/输入哈希），不把全项目塞进每个 Job。`--capability-gate` 对本 Job 复核 I0（退出码 3 = 能力未就绪，不得编译）；不带该参数时仅为兼容读取，不构成门禁。
 
 **J. 成片反馈**：有真实视频才做成片评估；无视频必须写 `NOT_RUN`，`NOT_RUN` 永不解释为 PASS。
 
@@ -120,7 +123,8 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 | 导演计划 | `task/drama/drama-plan.json`（v1） | 结构门全绿 |
 | 评审报告 | `task/reviews/`（review-report/v2） | 独立评审，无未解 critical |
 | 批准状态 | 计划 `status=approved` | review_refs + input_hashes 一致 |
-| Job 上下文 | `task/generation/contexts/<JOB>.json` | 每个 Job 一份 |
+| 能力登记 | `task/common/capability-registry.json`（capability-registry/v1） | 所需 `video.h3.<mode>` 在当前 provider 下 `status=verified`，`CAPABILITY-READY OK` |
+| Job 上下文 | `task/generation/contexts/<JOB>.json` | 每个 Job 一份，经 `--capability-gate` |
 | H3 提示词 | 由 h3-multimodal-prompt 按上下文产出 | 只消费已批准计划 |
 
 **禁止**：没有过结构门的计划写最终提示词；一个 Job 塞多个真实镜头（无固定时长豁免流程不成立）；把"电影感""专业运镜"当要求写进提示词；把规则编号或中文规划注记写进 H3 正文。

@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 378,
+  "file_count": 375,
   "files": [
     {
       "path": ".gitignore",
@@ -339,6 +339,11 @@
       "path": "examples/build-config.tela-motion-transfer.example.json",
       "bytes": 4215,
       "sha256": "af0314e92850b40b681b456c3d4162917161d120b3350896919c5a2522b7ff03"
+    },
+    {
+      "path": "examples/drama/capability-registry.json",
+      "bytes": 886,
+      "sha256": "4507f677831a1ba630716e6d7c6eeae0896b79555f3af6a1463793ea2c2ee846"
     },
     {
       "path": "examples/drama/director-plan-v1.example.json",
@@ -732,8 +737,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 12455,
-      "sha256": "fcd5f1f994a6151230ab9e66cc54724dc842f10a6e32712fa8cf7123f59fed58"
+      "bytes": 17647,
+      "sha256": "20f9593e0df3b59a9f4f82375e9f242a6da1b5ca053a8baa059afece03ef7f4e"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -1131,6 +1136,11 @@
       "sha256": "bfe99e4b17dc3de8f8b57b10b8bc6a26e0557548e59eb7d60077c6349ab53784"
     },
     {
+      "path": "tests/test_capability_readiness.py",
+      "bytes": 6039,
+      "sha256": "2951db0dbdd936da17ab7ea04c0a7cc3c762c48cf7e59240782222e2966cb212"
+    },
+    {
       "path": "tests/test_core_schemas.py",
       "bytes": 6862,
       "sha256": "428caccbcf1c1f5ad379b0a6377ccbb3c1b41b72bcde26c2f0d281125e362f9f"
@@ -1392,8 +1402,13 @@
     },
     {
       "path": "tools/build_drama_job_context.py",
-      "bytes": 9869,
-      "sha256": "93b8f1f6dc883ba62ac99c355bffc171574c26c2b11c36ca286670ed76752a22"
+      "bytes": 11910,
+      "sha256": "aea0668da128bc73106a6a9a70cfe1bd111bef671de2687bf746a2b520a5ebcb"
+    },
+    {
+      "path": "tools/check_capability_readiness.py",
+      "bytes": 7978,
+      "sha256": "5685cbf6673c405bd8c8ce1a66574fc4359cdd9acf3d03e867cd2c165ee695bf"
     },
     {
       "path": "tools/e2e_flow.py",
