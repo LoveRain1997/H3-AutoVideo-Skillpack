@@ -249,8 +249,11 @@ def main(argv: list[str] | None = None) -> int:
         "h3_limits": {"max_duration_seconds": max_duration},
         "capability": {"required_capability_id": cap_id, "provider": engine, "gate": gate_status},
         "user_contract": {
-            "hard_constraints": [c for c in contract.get("constraints", [])
-                                 if c.get("kind") == "hard"],
+            "hard_constraints": [
+                c if isinstance(c, dict) else {"kind": "hard", "text": str(c)}
+                for c in contract.get("constraints", [])
+                if not isinstance(c, dict) or c.get("kind") == "hard"
+            ],
             "creative_freedom": contract.get("creative_freedom", []),
         },
         "directorial_thesis": plan.get("directorial_thesis", {}),
@@ -313,3 +316,4 @@ def _contract(root: Path, plan: dict) -> dict:
 
 if __name__ == "__main__":
     sys.exit(main())
+
