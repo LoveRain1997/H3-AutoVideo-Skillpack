@@ -2,7 +2,7 @@
 """Contract checker for the galgame story master (galgame-story-master/v1).
 
   python tools/validate_galgame_story_master.py check <task/galgame/story-master.json> \
-      [--json] [--gate-status task/galgame/gate-status.json]
+      [--json] [--gate-status task/galgame/gate-status.json] [--root <项目根>]
 
 What it checks (deterministic only; story quality belongs to the independent review):
   1. schema conformance;
@@ -13,7 +13,10 @@ What it checks (deterministic only; story quality belongs to the independent rev
      reach an end, every ending node really is type=end, flags used are declared;
   5. scene coverage: every scene is used by at least one node, every scene has a background
      asset for its own location, and every speaking character has a sprite asset in that scene;
-  6. asset plan: ids are unique, character assets name an owner, prompts are non-empty.
+  6. asset plan: ids are unique, character assets name an owner, prompts are non-empty;
+  7. 原文事实账本：source.canon_ledger 必须是项目内相对路径、文件真实存在、可解析、
+     且符合 canon/v1；若 task/creative_project.json 也登记了 authorities.canon，
+     两个引用必须指向同一份文件（引用分叉时阻断，不让各方各读一版）。
 
 Exit codes: 0 = CONTRACT_PASS, 1 = CONTRACT_BLOCKED, 2 = usage/unreadable, 3 = CONTRACT_NOT_RUN.
 """
@@ -26,6 +29,81 @@ import sys
 from pathlib import Path
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schemas" / "galgame-story-master-v1.schema.json"
+CANON_SCHEMA_PATH = Path(__file__).resolve().parent.parent / "core" / "schemas" / "canon.schema.json"
+CANON_SCHEMA_VERSION = "canon/v1"
+CREATIVE_PROJECT = "task/creative_project.json"
+
+
+def _infer_root(master_file: Path) -> Path:
+    """story-master 固定在 <root>/task/galgame/ 下时据此还原项目根；否则用当前目录。"""
+    parent = master_file.parent
+    if parent.name == "galgame" and parent.parent.name == "task":
+        return parent.parent.parent
+    return Path(".").resolve()
+
+
+def _rel_under_root(root: Path, value: object, where: str) -> Path:
+    """把项目内相对路径解析成绝对路径；拒绝绝对路径与 `..` 越界。"""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{where} 必须是非空的项目内相对路径")
+    raw = value.strip()
+    rel = Path(raw)
+    if rel.is_absolute() or (rel.drive and rel.drive != ""):
+        raise ValueError(f"{where} 不接受绝对路径：{raw}")
+    if ".." in rel.parts:
+        raise ValueError(f"{where} 不允许越界（含 ..）：{raw}")
+    resolved = (root / rel).resolve()
+    if resolved != root.resolve() and root.resolve() not in resolved.parents:
+        raise ValueError(f"{where} 指到项目外：{raw}")
+    return resolved
+
+
+def check_canon_ledger(doc: dict, root: Path) -> list[str]:
+    """原文账本必须真的可读、可解析、合规，且与 creative_project 的登记一致。"""
+    errs: list[str] = []
+    source = doc.get("source") or {}
+    raw = source.get("canon_ledger")
+    try:
+        ledger = _rel_under_root(root, raw, "source.canon_ledger")
+    except ValueError as exc:
+        return [f"CANON-PATH: {exc}"]
+    if not ledger.is_file():
+        return [f"CANON-MISSING: source.canon_ledger 指向的账本不存在：{raw}"]
+    try:
+        ledger_doc = json.loads(ledger.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        return [f"CANON-JSON: 账本读不出或不是合法 JSON：{raw}（{exc}）"]
+    if not isinstance(ledger_doc, dict) or ledger_doc.get("schema_version") != CANON_SCHEMA_VERSION:
+        return [f"CANON-SCHEMA: 账本必须是 {CANON_SCHEMA_VERSION}：{raw}"]
+
+    try:
+        import jsonschema as _js
+    except ImportError:
+        return ["CANON-SCHEMA: jsonschema 未安装：账本合同不能跳过"]
+    canon_schema = json.loads(CANON_SCHEMA_PATH.read_text(encoding="utf-8"))
+    try:
+        _js.Draft7Validator(canon_schema).validate(ledger_doc)
+    except _js.ValidationError as exc:
+        errs.append(f"CANON-SCHEMA: {exc.message} at {list(exc.absolute_path)}（{raw}）")
+
+    # 同一份事实不许被两个索引指到不同文件
+    index_file = root / CREATIVE_PROJECT
+    if index_file.is_file():
+        try:
+            index = json.loads(index_file.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            index = None
+        authority = ((index or {}).get("authorities") or {}).get("canon") if isinstance(index, dict) else None
+        if isinstance(authority, str) and authority.strip():
+            try:
+                other = _rel_under_root(root, authority, "creative_project.authorities.canon")
+            except ValueError as exc:
+                errs.append(f"CANON-CONFLICT: {exc}")
+            else:
+                if other != ledger:
+                    errs.append("CANON-CONFLICT: 两个权威索引指向不同账本："
+                                f"story-master={raw} / creative_project={authority}")
+    return errs
 
 
 def _ids(items, key="id"):
@@ -219,6 +297,7 @@ def main(argv: list[str]) -> int:
     c.add_argument("file")
     c.add_argument("--json", action="store_true")
     c.add_argument("--gate-status", default=None)
+    c.add_argument("--root", default=None, help="项目根目录；默认从 <root>/task/galgame/ 推断，否则用当前目录")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
@@ -231,7 +310,13 @@ def main(argv: list[str]) -> int:
         print(f"invalid JSON: {exc}")
         return 2
 
+    root = Path(args.root).resolve() if args.root else _infer_root(path.resolve())
     ok, errs, facts = check(doc)
+    canon_errs = check_canon_ledger(doc, root)
+    if canon_errs:
+        ok = False
+        errs.extend(canon_errs)
+    facts.append(f"canon={((doc.get('source') or {}).get('canon_ledger'))}")
     state = "CONTRACT_PASS" if ok else ("CONTRACT_NOT_RUN" if any("jsonschema" in e for e in errs) else "CONTRACT_BLOCKED")
     payload = {"schema_version": "gate-status/v2", "route": "galgame", "state": state,
                "checked_at": _dt.datetime.now().isoformat(timespec="seconds"),

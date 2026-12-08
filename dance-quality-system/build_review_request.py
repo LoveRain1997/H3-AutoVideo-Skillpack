@@ -41,15 +41,28 @@ def director_stand_block(route: str) -> str:
     return body[opened:closed].strip("\r\n")
 
 
-def attachments(project: Path, route: str) -> list[tuple[str, Path, bool]]:
-    rows: list[tuple[str, Path, bool]] = []
+def attachments(project: Path, route: str) -> tuple[list[tuple[str, Path, bool, str]], list[str]]:
+    """按业务的输入表逐项定位；返回 ([(标签, 路径, 是否存在, 缺因)], [定位失败原因])。
+
+    galgame 的原文账本不硬编码路径：只按 story-master.json 的 source.canon_ledger 定位。
+    定位失败就是失败——不回退默认路径，也不静默跳过，原因随行显示给读包的人。
+    """
+    rows: list[tuple[str, Path, bool, str]] = []
+    problems: list[str] = []
     for label, pattern in contract.required_inputs(route).items():
+        if pattern == contract.CANON_FROM_STORY_MASTER:
+            try:
+                rows.append((label, contract.canon_ledger_path(project), True, ""))
+            except contract.ReviewInputError as exc:
+                problems.append(str(exc))
+                rows.append((label, project / contract.STORY_MASTER, False, str(exc)))
+            continue
         found = sorted(project.glob(pattern.replace("{index:02d}", "*")))
         if found:
-            rows.extend((label, path, path.exists()) for path in found)
+            rows.extend((label, path, path.exists(), "") for path in found)
         else:
-            rows.append((label, project / pattern, False))
-    return rows
+            rows.append((label, project / pattern, False, ""))
+    return rows, problems
 
 
 def round_number(project: Path) -> int:
@@ -69,9 +82,9 @@ def compose(project: Path, route: str) -> str:
     """
     numerals = ["一", "二", "三", "四", "五", "六"]
     out = project / contract.REVIEW_OUTPUT
-    rows = attachments(project, route)
-    present = [(label, path) for label, path, exists in rows if exists]
-    missing = [(label, path) for label, path, exists in rows if not exists]
+    rows, problems = attachments(project, route)
+    present = [(label, path) for label, path, exists, _ in rows if exists]
+    missing = [(label, path, note) for label, path, exists, note in rows if not exists]
 
     lines = [
         f"# 艺术审核投喂包 · {route} · 第 {round_number(project)} 轮",
@@ -104,8 +117,8 @@ def compose(project: Path, route: str) -> str:
 
     lines += [f"## {numerals[idx]}、要审的提示词（{len(present)} 段，全文内嵌）", ""]
     idx += 1
-    for label, path in missing:
-        lines.append(f"- [缺] {label}：{path}")
+    for label, path, note in missing:
+        lines.append(f"- [缺] {label}：{path}" + (f"（{note}）" if note else ""))
     if missing:
         lines.append("")
     for label, path in present:
@@ -147,8 +160,11 @@ def main() -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
     print(text)
-    print(f"（提示词 {len(attachments(project, args.route))} 项，缺 {len(missing)} 项）", file=sys.stderr)
-    return 0 if not missing else 1
+    rows, problems = attachments(project, args.route)
+    for p in problems:
+        print(f"定位失败：{p}", file=sys.stderr)
+    print(f"（提示词 {len(rows)} 项，缺 {len(missing)} 项）", file=sys.stderr)
+    return 0 if not missing and not problems else 1
 
 
 if __name__ == "__main__":

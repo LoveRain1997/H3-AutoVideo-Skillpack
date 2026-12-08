@@ -5,6 +5,10 @@
 名字写死在这里，测试、文档、干跑脚本都从这里取；要改名，先改这里与测试。
 """
 
+from pathlib import Path
+
+import json
+
 # ---- 三种角色，三件事分开 -------------------------------------------------
 ROLES = {
     "director": "写：编舞、分镜、提示词；按清单改。不给自己的作品下结论。",
@@ -22,6 +26,16 @@ REVIEW_UPGRADE = "task/art-review-upgrade.json"    # 经验升级：改动建议
 # 提示词是评审对象，不是评审者唯一的信息来源。看不到设计意图的评审只能检查
 # 文字表面有没有写动作、机位和情绪，无法判断艺术选择是否成立。
 DIRECTOR_STAND = "director-stand.md"                # 仓库 core/quality/ 下
+
+# ---- 原文事实账本：位置项目自定，定位只认一个引用 ------------------------
+# 账本物理位置允许自定（用共享 Core 的项目是 task/common/canon.json，不用共享 Core 的
+# 项目放在项目内任意合法路径），但**定位只认 story-master.json 的 source.canon_ledger**。
+# 消费者不许硬编码账本路径；指向的文件缺失时不许回退到别的账本——静默回退会让评审拿到
+# 旧账本而导演已经换了新账本，这比直接报错更危险。
+STORY_MASTER = "task/galgame/story-master.json"
+CANON_FROM_STORY_MASTER = "@story-master:source.canon_ledger"
+CREATIVE_PROJECT = "task/creative_project.json"
+CANON_SCHEMA_VERSION = "canon/v1"
 
 ROUTE_INPUTS = {
     "dance": {
@@ -48,7 +62,7 @@ ROUTE_INPUTS = {
     "galgame": {
         "prompts": "prompts/scene{index:02d}.md",
         "story_master": "task/galgame/story-master.json",
-        "canon": "task/common/canon.json",           # 原文事实账本
+        "canon": CANON_FROM_STORY_MASTER,            # 由 story-master 的 source.canon_ledger 定位，不硬编码
         "assets": "task/galgame/assets.json",
     },
 }
@@ -112,6 +126,52 @@ def required_inputs(route: str) -> dict[str, str]:
     if route not in ROUTE_INPUTS:
         raise KeyError(f"未知业务路线：{route}")
     return dict(ROUTE_INPUTS[route])
+
+
+class ReviewInputError(Exception):
+    """输入定位失败。消息本身就是要给用户看的原因，调用方不得吞掉或替换成默认值。"""
+
+
+def project_rel_path(project: Path, value: object, where: str) -> Path:
+    """把项目内相对路径解析成绝对路径。
+
+    只接受相对项目根的路径：绝对路径与 `..` 越界一律拒绝，防止账本被指到项目外，
+    也防止两个项目互相读到对方的账本。
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ReviewInputError(f"{where} 必须是非空的项目内相对路径")
+    raw = value.strip()
+    rel = Path(raw)
+    if rel.is_absolute() or (rel.drive and rel.drive != ""):
+        raise ReviewInputError(f"{where} 不接受绝对路径：{raw}")
+    if ".." in rel.parts:
+        raise ReviewInputError(f"{where} 不允许越界（含 ..）：{raw}")
+    resolved = (project / rel).resolve()
+    if resolved != project.resolve() and project.resolve() not in resolved.parents:
+        raise ReviewInputError(f"{where} 指到项目外：{raw}")
+    return resolved
+
+
+def canon_ledger_path(project: Path) -> Path:
+    """galgame 原文账本的唯一权威：story-master.json 的 source.canon_ledger。
+
+    找不到引用、引用不是合法项目内路径、或指向的文件不存在，都直接报错；
+    绝不回退到任务常见的默认位置——那会让评审读到一份导演已经不再使用的旧账本。
+    """
+    master_file = project / STORY_MASTER
+    if not master_file.is_file():
+        raise ReviewInputError(f"缺 {STORY_MASTER}，无法定位原文账本")
+    try:
+        master = json.loads(master_file.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        raise ReviewInputError(f"{STORY_MASTER} 读不出：{exc}") from exc
+    if not isinstance(master, dict):
+        raise ReviewInputError(f"{STORY_MASTER} 不是对象")
+    source = master.get("source") or {}
+    ledger = project_rel_path(project, source.get("canon_ledger"), f"{STORY_MASTER} source.canon_ledger")
+    if not ledger.is_file():
+        raise ReviewInputError(f"source.canon_ledger 指向的账本不存在：{source.get('canon_ledger')}")
+    return ledger
 
 
 def director_stand(route: str) -> str:

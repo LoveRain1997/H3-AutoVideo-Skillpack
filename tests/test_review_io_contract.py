@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """审核流程的输入输出名字必须固定；改名先改这组测试。"""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -128,6 +129,65 @@ class TestPackageIsSelfContained(unittest.TestCase):
             # 不回退成“给路径让他自己开”：正文里不出现逐条文件路径清单。
             self.assertNotIn("- [有]", text)
             self.assertIn("这份文件自足", text)
+
+
+class TestGalgameCanonFollowsStoryMaster(unittest.TestCase):
+    """galgame 的原文账本不许硬编码：只按 story-master 的 source.canon_ledger 定位。"""
+
+    CANON = '{"schema_version": "canon/v1", "entries": [{"claim": "NEW LEDGER FACT"}]}'
+
+    def _project(self, tmp, ledger_rel, ledger_text=None, pointer=None):
+        project = Path(tmp) / "proj"
+        project.mkdir()
+        (project / "prompts").mkdir()
+        (project / "task" / "galgame").mkdir(parents=True)
+        master = {"schema_version": "galgame-story-master/v1",
+                  "source": {"title": "测试原文",
+                             "canon_ledger": pointer or ledger_rel,
+                             "adaptation_policy": "light_vn"}}
+        (project / "task" / "galgame" / "story-master.json").write_text(
+            json.dumps(master, ensure_ascii=False), encoding="utf-8")
+        if ledger_rel:
+            path = project / ledger_rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(ledger_text or self.CANON, encoding="utf-8")
+        return project
+
+    def test_package_embeds_ledger_at_either_legal_path(self):
+        import tempfile
+        import build_review_request as pkg
+
+        for rel in ("task/common/canon.json", "task/galgame/source-canon.json"):
+            with tempfile.TemporaryDirectory() as tmp:
+                project = self._project(tmp, rel)
+                text = pkg.compose(project, "galgame")
+                self.assertIn("NEW LEDGER FACT", text, rel)
+                self.assertNotIn("- [缺] canon", text, rel)
+
+    def test_missing_pointer_target_fails_without_fallback(self):
+        import tempfile
+        import build_review_request as pkg
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 默认位置放一份旧账本，story-master 却指向别处且文件不存在
+            project = self._project(tmp, "task/common/canon.json",
+                                    ledger_text='{"schema_version": "canon/v1", "entries": [{"claim": "OLD LEDGER"}]}',
+                                    pointer="task/galgame/new-canon.json")
+            text = pkg.compose(project, "galgame")
+            self.assertIn("- [缺] canon", text)
+            self.assertIn("不存在", text)
+            # 关键：不许静默回退到旧账本，否则评审判的是已经作废的事实
+            self.assertNotIn("OLD LEDGER", text)
+
+    def test_bad_pointer_is_reported(self):
+        import tempfile
+        import build_review_request as pkg
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = self._project(tmp, "task/common/canon.json", pointer="../canon.json")
+            text = pkg.compose(project, "galgame")
+            self.assertIn("- [缺] canon", text)
+            self.assertIn("越界", text)
 
 
 class TestNoRetiredArtifactsInDocs(unittest.TestCase):
