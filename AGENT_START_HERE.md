@@ -59,7 +59,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 ### 舞蹈路线总流程（不可跳过、不可乱序）
 
 ```
-读取来源 → 定位原文 → 比较候选 → 选择方案 → 展开执行细节 → 通过质量门 → 编译最终提示词
+完整导入（需求/参考图/音频/动作库全文）→ 理解后选材 → 综合编舞 → 写分镜 → 合同检查 → 整合写完整 H3 提示词 → 艺术审核
 ```
 
 舞蹈路线对应产物（全部落盘到 `task/`，缺一不可进入 H3 提示词）：
@@ -68,21 +68,21 @@ AGENT_START_HERE → intent-router 判定任务类型
 > 阶段只按名字说，不用代号。动作库自带的 G0–G5、`HERO-01…08` 是**库的原编号**，跟本流程没关系，别混着用。
 | 阶段 | 必读文件 | 必交产物 |
 |---|---|---|
-| 读需求与授权 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单、角色/服装/空间约束、改编权限；仅实际生成时才验工作流 API |
+| 读需求与授权 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单、角色/服装/空间约束、创作边界；仅实际生成时才验工作流 API |
 | 听歌取拍点 | `skills/music-analysis/SKILL.md` | BPM/置信度/onset/乐句/歌词；无音频标 `music.status=unavailable`，禁止编造 |
-| 查动作记来源 | Rev.1.14 原文 + `dance-quality-system/catalogs/` | 目录定位→完整原文条目→记编号与理由→`knowledge_trace.json`（候选个数由导演判断，不设配额） |
-| 编舞 | `skills/dance-choreography/SKILL.md` 身体机制清单（合同以 Schema 为准） | `task/dance-composition.json`（编排唯一权威源） |
+| 读动作库、选材 | Rev.1.14 完整原文 + `dance-quality-system/catalogs/` | 理解后选用/组合/改编/原创；声明用库的条目记入 `knowledge_trace.json`（比较按需要发生，不设候选配额） |
+| 综合编舞 | `skills/dance-choreography/SKILL.md` | `task/dance-composition.json`（一支完整舞蹈的真实结果，编排唯一权威源；不是编号清单） |
 | 写分镜 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（动作与相机共用段内绝对时间线；每镜 `motion_refs` + `visible_action_focus`） |
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
 | 合同检查（硬门） | `dance-quality-system/check_composition.py` | 三态 `CONTRACT_PASS / BLOCKED / NOT_RUN`；ERROR 阻断，INFO 是事实交艺术审核；**没有 WARN 层**；不通过不得写提示词 |
-| 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | `prompts/segNN.md`（编号不进正文） |
+| 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | `prompts/segNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
 | 艺术审核（硬门） | `core/quality/director-stand.md` 的舞蹈导演台 + `prompts/` 全部段落提示词 | `task/art-review.md`：五问答案 + 一张待改清单 |
 | 格式审计 | 测试脚本 `tools/gate.py` 一次跑完（含合同 5 项） | `task/gate-report.md`（脚本落盘）；不手写 `prompt_audit.json` |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
 
 **评分不进流程**：艺术审核只给判断与待改清单，不给分数；旧的打分文档与 schema 已删除，不留历史分数。
 
-**禁止**：跳过 听歌取拍点→艺术审核 直接写 H3 PROMPT；用摘要冒充原文；声称"参考了动作库"却给不出条目编号。
+**禁止**：跳过 听歌取拍点→艺术审核 直接写 H3 PROMPT；用摘要冒充原文；声明"参考了动作库"却给不出真实条目编号。
 
 ### 短剧路线总流程（AI 原生导演，2026-12 重构后）
 
@@ -113,26 +113,29 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 ## 二、知识使用的四条铁律
 
-（舞蹈 / 动作迁移 / 短剧路线适用；三层证据模型、trace 字段、降级与自我发挥信号的完整口径见 `references/agent-knowledge-use-protocol.md`。）
+（舞蹈 / 动作迁移 / 短剧路线适用；三层证据模型、trace 字段、降级与原创动作的完整口径见 `references/agent-knowledge-use-protocol.md`。）
 
-1. **按任务读取**：先读索引，再按舞种/片型/镜头需求定位原文条目，不要求一次读完所有大文件。
-2. **完整条目**：不能只看目录、编号、摘要或搜索片段——必须读取该条目的「入态/分解/H3/来源」全文；**只有 L3 原文才算「使用了知识」**。
-3. **候选比较**：至少比较两个真实候选；只有一个适用项时必须写明原因。
-4. **知识溯源**：所有引用写入 `task/knowledge_trace.json`（模板见 `templates/knowledge-trace.template.json`）。
+1. **按任务读取**：动作库全文进入上下文，再按舞种/片型/镜头需求定位并精读原文条目，不要求一次精读所有大文件。
+2. **完整条目**：声明沿用库条目时，不能只看目录、编号、摘要或搜索片段——必须读取该条目的「入态/分解/H3/来源」全文；**只有 L3 原文才算「使用了库知识」**。原创连接、动作变奏与综合编排不需要冒充库条目。
+3. **候选比较按需要发生**：确有多个合适方案、比较能帮导演决策时才比较；一个最合适的来源可以直接选用。
+4. **知识溯源**：声明采用的库条目写入 `task/knowledge_trace.json`（模板见 `templates/knowledge-trace.template.json`）。
 
 短剧路线（2026-12 重构后）不再有强制知识检索步骤：拉片原文归档在 `research-archive/drama-lapian-research/`，仅当导演存在明确未知问题时按需读取；采用时在 `technique_refs` 或 Decision 里留痕，规则原文与编号不进 H3 正文。
 
-## 三、动作零重复 + 有据（2026-12-03 强化，用户实锤问题）
+## 三、动作库是知识来源，创作由导演决定
 
-**问题背景**：用户指出已产出的琥珀矿洞提示词中，SEG01 与 SEG02 都用了 A7 侧平指顶胯、A6 V 字踮脚——"两段重复写动作"。这是只复述动作名、不做全局台账的必然后果。
+**动作库（Rev1.14）的定位**：供 AI 阅读、理解、检索、选择、组合、改编和创作的知识来源。它不是动作白名单、固定套路、配额表或禁止清单。Dance MV 的正确工作方式是：完整导入动作库 → AI 阅读并理解动作知识 → 根据本次全部素材选择合适的舞蹈素材 → AI 综合编成一支完整舞蹈 → 融合摄影、分镜、音乐与参考图 → 直接写出完整 H3 分段提示词。
 
-**强制规则**：
+**规则**：
 
-1. **建立全局动作台账**：在 `task/dance-composition.json` 的 `segments[].motions[].chain` 逐段登记已用条目，下一段选链前先读它；声明 `reprise_of` 的复用是显式例外，不算重复。
-2. **动链层零重复**：同一作品的所有段之间，**动链条目不得复用**。持续层（A1 内八弹跳等待机律动）是贯穿全片的连续物理状态，单独声明为 `floor_layer`，不计入动链去重，但同一段内不得把 A1 当作一条"表演动作"重复描述。
-3. **每条有据**：每个动链必须在 `knowledge_trace.json` 里记录条目编号（如 `A13`）、原文「来源」行（如 `《宅舞vs抖舞》左屏 10-12s`）与选择理由；字段口径见 `references/agent-knowledge-use-protocol.md §3`。
-4. **禁止自我发挥**：写不出来源的动作词（如自创的 "side-step groove"、"shoulder-shimmy"）不得进入 H3 正文。若某风格知识缺失，诚实降级为通用编舞并在 trace 里标 `downgrade`，不得假称来自动作库。
-5. **段间动作与钩子**：上段结尾动作与下段开头必须构成身体/道具/局部细节的 hand-off，各自使用不同条目；运镜"1:1 同步"指相机响应**一个主体主峰**时共享时间码，不是逐动作触发相机。
+1. **没有动作黑名单、次数上限或必用配方**：转圈、大跳、一字马、地板动作、定格、拉远等任何动作类别都可以用，也都可以不用；开场、副歌、高潮、收尾不强制或禁止某类动作。用户点名要的动作照做。
+2. **没有数量预算**：旋转次数、Hero 数量、每段/每乐句动作数量都不设配额；"连续两段出现某类动作就必须换掉"不是规则。经验统计（如每 8 拍条数、转转负荷）只能作非强制参考，不进 PASS/FAIL、WARNING 或默认审美。
+3. **动作可以重复、变奏、回归或保持原样**：脚本不要求跨段零重复，也不要求重复必须声明 `reprise_of`。`reprise_of` / `variation` / `reprise_reason` 是可选追溯字段；重复是否有效由独立 AI 艺术评审结合音乐和全片判断。
+4. **L0/L1/L2 不是许可门**：它们只描述"沿用 / 改编 / 原创"的来源事实。普通原创衔接、动作变奏与组合是正常编舞，不需要额外授权；用户当前的创作要求和明确边界才是授权依据。
+5. **只有声明用库的条目需要真实溯源**：声明 `chain` 的动作，编号、原文行号与引句必须与库一致（`CHAIN-UNKNOWN` / `SOURCE-LINE` / `SOURCE-QUOTE` / `E_CHAIN_*` 阻断伪造）。不要求每一段、每个动作或每句 H3 动作短语都映射到库条目；原创与综合编排的动作直接写清身体机制并标 original / adapted。
+6. **提示词由 AI 整合写作**：不是把库条目原文机械拼贴。`dance-composition.json`、`storyboard.json`、`knowledge_trace.json` 是支撑创作和追溯的中间产物，不得退化成动作编号台账；主要交付是完整舞蹈设计与可直接生成的完整 H3 prompts。
+7. **段间交接**：上段结尾动作与下段开头构成身体/道具/局部细节的 hand-off；运镜"1:1 同步"指相机响应**一个主体主峰**时共享时间码，不是逐动作触发相机。
+8. **诚实降级**：某风格知识缺失时，按通用编舞或原创衔接处理，在 trace 里标 `downgrade`，不得假称来自动作库。
 
 ## 四、缺知识即降级、门禁可退回
 

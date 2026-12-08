@@ -86,10 +86,44 @@ def test_audio_is_not_checked_for_source_windows_here(tmp_path):
     assert not codes(r["errors"], "E_AUDIO")
 
 
-def test_warnings_do_not_create_chain_id_errors(tmp_path):
+def test_a_segment_without_chain_ids_produces_no_warning(tmp_path):
+    # A dance segment may be entirely original / integrated choreography. The
+    # auditor records ids as facts and never asks for one.
     r = audit_dir(tmp_path)
-    assert codes(r["warnings"], "W_CHAIN_ID_MISSING")
+    assert not codes(r["warnings"], "W_CHAIN_ID_MISSING")
+    assert r["facts"]["chain_ids"] == []
     assert not codes(r["errors"], "E_CHAIN_ID_IN_H3_BODY"), r["errors"]
+
+
+def test_consecutive_rotation_heavy_segments_produce_no_diversity_warning(tmp_path):
+    d = tmp_path / "prompts"
+    d.mkdir(exist_ok=True)
+    text = "She spins, rotates, pivots and turns, then spins again into a turn."
+    for i in (1, 2, 3, 4):
+        (d / f"seg{i:02d}.md").write_text(prompt_file(text), encoding="utf-8")
+    rep = AUDIT.Report()
+    facts = AUDIT.audit(tmp_path, d, rep)
+    assert all(facts["rotation_counts"][f"seg{i:02d}.md"] >= 2 for i in (1, 2, 3, 4))
+    assert not codes(rep.warnings, "W_DIVERSITY"), rep.warnings
+
+
+def test_locked_camera_ratio_is_not_a_warning(tmp_path):
+    d = tmp_path / "prompts"
+    d.mkdir(exist_ok=True)
+    for i in (1, 2, 3):
+        (d / f"seg{i:02d}.md").write_text(prompt_file("A woman. Camera: fully locked off, 50mm.")
+                                          .replace(AUDIO, "the complete pre-cut soundtrack"), encoding="utf-8")
+    rep = AUDIT.Report()
+    AUDIT.audit(tmp_path, d, rep)
+    assert not codes(rep.warnings, "W_CAMERA"), rep.warnings
+
+
+def test_no_aesthetic_warning_families_remain(tmp_path):
+    # The craft auditor is mechanical. These families were removed because they
+    # turned art choices (ids, rotation, camera) into reviewer-facing signals.
+    r = audit_dir(tmp_path)
+    for w in r["warnings"]:
+        assert not w["code"].startswith(("W_CHAIN", "W_HERO", "W_DIVERSITY", "W_CAMERA")), w
 
 
 def test_real_case_is_detected_as_audit_sample():
@@ -109,8 +143,6 @@ def test_real_case_is_detected_as_audit_sample():
         assert e["path"].startswith("seg")
         assert e["code"].startswith(("E_TIMECODE", "E_SUBJECT", "E_AUDIO", "E_FIELD"))
     for w in rep.warnings:
-        assert w["code"].startswith(("W_CHAIN", "W_HERO", "W_DIVERSITY",
-                                     "W_CAMERA", "W_HANDOFF", "W_AUTHORITY", "W_FIELD"))
+        assert w["code"].startswith(("W_HANDOFF", "W_AUTHORITY", "W_FIELD"))
     # frozen facts about the case that must hold regardless of prompt edits
-    assert "W_CHAIN_ID_MISSING" in {w["code"] for w in rep.warnings} or \
-           facts["chain_ids"], "either chain ids are present or their absence is reported"
+    assert isinstance(facts["chain_ids"], list)

@@ -149,10 +149,11 @@ def _dance_gate(project_path: Path, data: dict) -> list[str]:
     source. `choreography.json` is a read-only export of one release cycle and is
     only consulted when the composition file is absent, with a deprecation error.
 
-    This gate only proves the step happened: the composition exists, every dance
-    segment carries motions with a chain (or an authorized custom motion), and a
-    chain is not silently reused. Provenance (library line, verbatim quote) is
-    checked by dance-quality-system/check_composition.py, not here.
+    This gate only proves the step happened: the composition exists and every dance
+    segment carries motions that are either a library chain or a described original
+    motion. Reusing a chain is a choreographic choice and needs no declaration here.
+    Provenance (library line, verbatim quote) is checked by
+    dance-quality-system/check_composition.py, not here.
     """
     errs: list[str] = []
     root = project_path.parent
@@ -167,8 +168,7 @@ def _dance_gate(project_path: Path, data: dict) -> list[str]:
                         "source is dance-composition.json (skills/dance-choreography), which is missing")
         else:
             errs.append(f"DANCE-CHOREO-MISSING: mode=dance needs task/dance-composition.json "
-                        "(skills/dance-choreography: select chains from the source library "
-                        "before writing prompts)")
+                        "(skills/dance-choreography: compose the full dance before writing prompts)")
         return errs
     try:
         doc = json.loads(composition.read_text(encoding="utf-8"))
@@ -181,7 +181,6 @@ def _dance_gate(project_path: Path, data: dict) -> list[str]:
     if not isinstance(segments, list) or not segments:
         errs.append(f"DANCE-CHOREO-EMPTY: {composition}.segments is missing or empty")
         return errs
-    ids: list[str] = []
     for seg in segments:
         if not isinstance(seg, dict):
             continue
@@ -196,18 +195,12 @@ def _dance_gate(project_path: Path, data: dict) -> list[str]:
                 errs.append(f"DANCE-CHOREO-BAD-ENTRY: {sid} contains a motion that is not an object")
                 continue
             chain = motion.get("chain")
-            if motion.get("custom") is not None:
+            described = isinstance(motion.get("description"), str) and motion["description"].strip()
+            if motion.get("custom") is not None or described:
                 continue
             if not isinstance(chain, str) or not chain:
-                errs.append(f"DANCE-CHOREO-BAD-ENTRY: {sid}/{motion.get('id', '?')} has no chain")
-                continue
-            if motion.get("reprise_of"):
-                continue
-            ids.append(chain)
-    dupes = sorted({x for x in ids if ids.count(x) > 1})
-    if dupes:
-        errs.append(f"DANCE-CHOREO-REUSE: chain id(s) {dupes} reused without reprise_of - "
-                    "a repeated theme must declare reprise_of + variation + reason")
+                errs.append(f"DANCE-CHOREO-BAD-ENTRY: {sid}/{motion.get('id', '?')} has neither a "
+                            "chain id nor a described motion")
     return errs
 
 

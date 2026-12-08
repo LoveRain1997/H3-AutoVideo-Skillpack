@@ -21,16 +21,16 @@ description: Direct the overall dance video production — pick the creative rou
 一次性注入的清单（缺一项就不算完成前置）：
 
 - **Skill 全文**：dance-director、dance-choreography、h3-camera-director、music-analysis、h3-multimodal-prompt、dance-quality-system 的有效指令，读原文，不读摘要、不读目录。
-- **知识库真实条目**：动作库 Rev.1.14 的 C 章逐条动作机制（H3 英文句、发力/峰值/收势），摄影库 E 章的机位与运镜规则；不许只看标题就让模型自己猜动作。
+- **知识库真实条目**：动作库 Rev.1.14 的完整原文与目录（A/B/C/D 章、E/I 章），按本次舞种与创作目标定位并精读适用条目的动作机制（H3 英文句、发力/峰值/收势）；不许只看标题就让模型自己猜动作。摄影库 E 章的机位与运镜规则。
 - **参考物料**：全部人物/服装/场景图、参考视频（若有）、完整原始音频、`cuts_manifest.json`。
 - **约束**：用户创作要求、目标引擎与实际工作流能力（例如 Tela Ref2VA 只吃图像参考，就不能在母稿里假设有视频 guide）。
-- **区分两层**：Skill 是创作指导，动作库是可选知识，图/视频/音频是本次真实依据；都进上下文，但**都不许复制进最终提示词**。
+- **区分两层**：Skill 是创作指导，动作库是供 AI 阅读、理解、检索、选择、组合、改编的知识来源，图/视频/音频是本次真实依据；都进上下文，但**都不许复制进最终提示词**（库编号不进正文）。
 
-分段是交付格式，不是第二次创作。按 `cuts_manifest.json` 的音频边界、引擎时长/帧数与切片规则把母稿切成 SEG01…SEGN，只做切分、补全前后状态与参考继承，**不许重新编舞、不许换镜头、不许新增转场**。
+分段提示词由 AI 做**整合写作**，不是机械拼接，也不是脱离母稿的另起炉灶。按 `cuts_manifest.json` 的音频边界、引擎时长/帧数与切片规则把母稿分成 SEG01…SEGN，每段由 AI 把本段的动作执行、音乐时间轴、人物/服装/场景、镜头构图与段间衔接整合成一段完整连贯的 H3 prompt；为动作清晰、H3 可执行性和段间衔接做合理的局部适配是允许的。整支舞必须是同一套构思。
 
 每一段派生时必须同时拿到：母稿对应时间段、上一段的出口状态（位置/支撑/朝向/手脚/服装余动）、本段原定动作与摄影、下一段的入口状态。禁止为了让单段跑通而把人拉回标准站姿、正面机位或固定初始位。
 
-母稿是创作权威，分段是执行派生产物。没有母稿就直接写分段提示词，视为流程错误。
+母稿是整支舞的创作权威，分段提示词是它的完整表达。没有母稿就直接写分段提示词，视为流程错误。
 
 ## 1. 任务路由（先分类再动手）
 
@@ -47,14 +47,15 @@ description: Direct the overall dance video production — pick the creative rou
        ↓
 听歌、取拍点           music-analysis（有音频才做；没音频写 unavailable，不编 BPM）
        ↓
-全片艺术构思（先于检索） 写 task/art-direction.json：核心情绪、观众要记住的视觉形象、
+全片艺术构思           写 task/art-direction.json：核心情绪、观众要记住的视觉形象、
                         克制→释放的发展、高潮与留白的位置、镜头语言的统一特征与变化点、
-                        段间哪些该接该断（观众看到什么）。此时不查动作库、不查镜头库。
+                        段间哪些该接该断（观众看到什么）。此时动作库已在上下文里。
        ↓
-查动作、记来源         带着构思去读动作库原文 → 至少两个真实候选比较 → knowledge_trace
-                        库提供身体机制知识，不替导演决定作品形态；找不到的动作用原创衔接
+读库、选材             带着构思精读动作库相关条目 → 理解机制后选用/组合/改编/原创 →
+                        knowledge_trace 只记声明用库的条目；比较按需要发生，不设候选数量
        ↓
-编舞                   dance-choreography → dance-composition.json（身体、入态出态、能量线）
+综合编舞               dance-choreography → dance-composition.json（一支完整的舞：母题、
+                        舞句、身体、入态出态、能量线；不是编号清单）
        ↓
 写分镜                 camera 设计 → storyboard.json（动作与机位同一条段内时间轴）
        ↓
@@ -64,7 +65,8 @@ description: Direct the overall dance video production — pick the creative rou
 合同检查（硬门）       结构、引用、时间、连续性；只判事实，不判好不好看
                         contract / check / 决策 / 参考 / 来源 五个脚本，不过不许写提示词
        ↓
-写提示词               按艺术要求把全片提示词写完（段数由作品定，不由流程定）；编号不进正文
+写提示词               AI 整合写作：把动作、音乐、人物、场景、摄影写成完整 H3 prompts
+                        （段数由作品定，不由流程定）；编号不进正文
        ↓
 艺术审核（两阶段）     ① 整体艺术审核：给足构思/分析/素材/编舞/分镜/提示词，判整支作品是否成立
                         ② 提示词执行审核：能执行吗、镜头清楚吗、参考接对了吗、状态连续吗
@@ -130,9 +132,9 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 动作链的合同是「身体机制写清楚」，以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一权威；十要素是思考清单，不是必填十栏，合同不查配额；
 `Dxxx-Ayy` / Hero / Camera / Shot / Transition 编号一律不得混入 `motion.chain`。
 
-**段落类型先于动作评价。** `segment.kind=dance/insert/establishing`：只有 dance 段必须给动作链并参与动作来源、动作丰富度与音乐契合评价；insert / establishing 段允许 `motions=[]`，但必须写视觉主体、视觉事件与镜头目的，分镜用 `shot_type` 对应。**合同检查不按动作条数或每 8 拍密度评判；密度由写提示词时按当前作品的音乐、歌词与导演设计判断。** 不得为了过合同检查把空镜硬改成舞蹈段——那是门禁替导演做艺术决定。
+**段落类型先于动作评价。** `segment.kind=dance/insert/establishing`：只有 dance 段必须有动作；insert / establishing 段允许 `motions=[]`，但必须写视觉主体、视觉事件与镜头目的，分镜用 `shot_type` 对应。**合同检查不按动作条数、每 8 拍密度、旋转次数或镜头比例评判；这些由写提示词时按当前作品的音乐、歌词与导演设计判断。** 不得为了过合同检查把空镜硬改成舞蹈段。
 
-**主题再现用 `reprise_of`，不是换一条链。** 首尾呼应、动机回返必须写 `reprise_of` + 至少两个 `variation` 维度 + `reprise_reason`；同一主题最多再现两次。`floor_layer` 只解决底层重复，不与 reprise 合并。
+**动作可以重复、回归、变奏，由作品决定。** 首尾呼应、动机回返时，想留下追溯就写 `reprise_of`（指向早先的动作编号）与可选的 `variation` / `reprise_reason`；不写同样合法，没有次数上限。`floor_layer` 只是说明全片垫底的持续律动。`dance-composition.json`、`storyboard.json`、`knowledge_trace.json` 是支撑创作和追溯的中间产物，不得退化成动作编号台账再由下游机械拼贴成提示词；用户要的主要交付是完整舞蹈设计与可直接生成的完整 H3 prompts。
 
 > **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作时间窗 / 运镜触发 / 参考图权限 / 段间承接 / 声音内容的冲突。
 机器可判项交 checker，语义项交独立评审；任一 FAIL 未解决不得编译 final。

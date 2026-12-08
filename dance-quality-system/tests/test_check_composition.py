@@ -203,14 +203,32 @@ class IdTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
-    def test_chain_is_required_and_must_exist(self):
-        def missing(c):
-            motion(c)["chain"] = None
-        self.assertIn("CHAIN-MISSING", errors_of(missing))
-
+    def test_a_declared_chain_must_exist(self):
         def unknown(c):
             motion(c)["chain"] = "C999"
         self.assertIn("CHAIN-UNKNOWN", errors_of(unknown))
+
+    def test_original_motion_without_chain_needs_only_a_body_description(self):
+        # A motion with no library id is an original / integrated motion. It is
+        # allowed at any level and needs no authorisation record; it still must
+        # describe a body (that contract is tested in MotionDescriptionTests).
+        def original(c):
+            m = motion(c)
+            m["chain"] = None
+            m["source"] = None
+            m["description"] = "吸气提沉，重心移到左脚后松肩落回，右臂顺势划到侧后方"
+        issues = mutated(original)[0]
+        self.assertEqual(codes(issues, "ERROR"), set(), issues)
+        self.assertNotIn("CHAIN-MISSING", codes(issues))
+
+    def test_undescribed_motion_without_chain_is_still_an_error(self):
+        def hollow(c):
+            m = motion(c)
+            m["chain"] = None
+            m["source"] = None
+            m["description"] = ""
+            m.pop("expansion", None)
+        self.assertTrue(codes(mutated(hollow)[0], "ERROR"))
 
     def test_heading_line_must_match_the_library(self):
         def change(c):
@@ -222,15 +240,29 @@ class SourceTests(unittest.TestCase):
             motion(c)["source"]["entry_quote"] = "这不是库里的句子"
         self.assertIn("SOURCE-QUOTE", errors_of(change))
 
-    def test_custom_motion_needs_permission_and_form(self):
+    def test_custom_motion_needs_a_name_but_no_permission(self):
         def change(c):
-            motion(c)["custom"] = {"name": "自创转身", "reason": "库里没有"}
-        self.assertIn("CUSTOM-NOT-ALLOWED", errors_of(change))
+            m = motion(c)
+            m["chain"] = None
+            m["source"] = None
+            m["custom"] = {"name": "自创转身"}
+            m["description"] = "拧身带臂起转，两圈后落脚跟收住"
+        issues = mutated(change)[0]
+        self.assertEqual(codes(issues, "ERROR"), set(), issues)
+        self.assertNotIn("CUSTOM-NOT-ALLOWED", codes(issues))
 
         def form(c):
-            c["permission"] = {"level": "L2", "authorization": {"granted": True, "by": "user", "note": "授权"}}
-            motion(c)["custom"] = {"name": "", "reason": ""}
+            m = motion(c)
+            m["chain"] = None
+            m["source"] = None
+            m["custom"] = {"name": "", "reason": "x"}
+            m["description"] = "拧身带臂起转，两圈后落脚跟收住"
         self.assertIn("CUSTOM-FORM", errors_of(form))
+
+    def test_custom_motion_may_not_also_claim_a_chain(self):
+        def both(c):
+            motion(c)["custom"] = {"name": "自创转身"}
+        self.assertIn("CUSTOM-CHAIN", errors_of(both))
 
 
 # ---------------------------------------------------------------- 4. body description
@@ -334,29 +366,93 @@ class ContinuityTests(unittest.TestCase):
         self.assertEqual(codes(issues, "ERROR"), set())
 
 
-# ---------------------------------------------------------------- 7. permission
+# ---------------------------------------------------------------- 7. provenance, not permission
+#
+# L0 / L1 / L2 describe how much of a motion is library / adapted / original.
+# They are metadata. None of the tests below may produce an ERROR or an INFO
+# that tells the director a movement, an adaptation or a repeat is not allowed.
 
-class PermissionTests(unittest.TestCase):
+class ProvenanceTests(unittest.TestCase):
     def test_level_must_be_known(self):
         def change(c):
             c["permission"]["level"] = "L9"
         self.assertIn("PERM-LEVEL", errors_of(change))
 
-    def test_l2_needs_a_user_authorization_record(self):
+    def test_l2_needs_no_authorization_record(self):
         def change(c):
             c["permission"] = {"level": "L2", "authorization": None}
-        self.assertIn("L2-NO-AUTH", errors_of(change))
+        issues = mutated(change)[0]
+        self.assertNotIn("L2-NO-AUTH", codes(issues))
+        self.assertEqual(codes(issues, "ERROR"), set(), issues)
 
-    def test_l0_may_not_adapt(self):
-        def change(c):
-            motion(c)["adaptations"] = [{"field": "technical_peak", "why": "想改"}]
-        self.assertIn("L0-ADAPTATION", errors_of(change))
+    def test_adapting_the_core_mechanism_is_allowed_at_l0_and_l1(self):
+        def l0(c):
+            motion(c)["adaptations"] = [{"field": "technical_peak", "from": "单脚立", "to": "双脚立", "reason": "适合初学者"}]
+        issues = mutated(l0)[0]
+        self.assertEqual(codes(issues, "ERROR"), set(), issues)
 
-    def test_l1_may_not_touch_the_core_mechanism(self):
-        def change(c):
+        def l1(c):
             c["permission"] = {"level": "L1", "authorization": None}
-            motion(c)["adaptations"] = [{"field": "force_source", "why": "换个发力"}]
-        self.assertIn("L1-CORE", errors_of(change))
+            motion(c)["adaptations"] = [{"field": "force_source", "from": "胯", "to": "肩", "reason": "换发力"}]
+        issues = mutated(l1)[0]
+        self.assertNotIn("L1-CORE", codes(issues))
+        self.assertEqual(codes(issues, "ERROR"), set(), issues)
+
+    def test_malformed_adaptation_is_still_a_form_error(self):
+        def bad(c):
+            motion(c)["adaptations"] = [{"field": "technical_peak", "why": "想改"}]
+        self.assertIn("ADAPTATION-FORM", errors_of(bad))
+
+    def _second_motion_reuses_the_first_chain(self, c, reprise_of=None):
+        first = motion(c)
+        second = seg(c)["motions"][1]
+        second["chain"] = first["chain"]
+        second["source"] = dict(first["source"])
+        second.pop("custom", None)
+        if reprise_of is not None:
+            second["reprise_of"] = reprise_of
+        else:
+            second.pop("reprise_of", None)
+
+    def test_repeating_a_chain_needs_no_reprise_declaration(self):
+        issues = mutated(self._second_motion_reuses_the_first_chain, sb=None)[0]
+        self.assertEqual(codes(issues, "ERROR"), set(), issues)
+        self.assertFalse(codes(issues) & {"CHAIN-REPEAT", "REPRISE-NOTE", "REPRISE-CHAIN"}, issues)
+
+    def test_reprise_of_is_optional_but_must_point_at_a_real_motion(self):
+        def good(c):
+            self._second_motion_reuses_the_first_chain(c, motion(c)["id"])
+        issues = mutated(good, sb=None)[0]
+        self.assertNotIn("REPRISE-REF", codes(issues))
+
+        def bad(c):
+            self._second_motion_reuses_the_first_chain(c, "M00")
+        self.assertIn("REPRISE-REF", errors_of(bad, sb=None))
+
+    def test_floor_role_needs_no_floor_layer_registration(self):
+        def floor(c):
+            motion(c)["role"] = "floor"
+            c.pop("floor_layer", None)
+        issues = mutated(floor)[0]
+        self.assertNotIn("FLOOR-UNDECLARED", codes(issues))
+        self.assertEqual(codes(issues, "ERROR"), set(), issues)
+
+    def test_rotation_count_is_never_a_load_signal(self):
+        def many(c):
+            m = motion(c)
+            m["rotation"] = {"full_turns": 9}
+        self.assertNotIn("ROTATION-LOAD", notes_of(many))
+
+    def test_named_moves_are_never_blocked(self):
+        # A user brief that asks for a leap, a split, a turn and a pull-back is
+        # ordinary choreography. The checker must not react to the words.
+        def named(c):
+            m = motion(c)
+            m["chain"] = None
+            m["source"] = None
+            m["description"] = "大跳落地接一字马，起身连续旋转两圈，收尾定格拉远"
+        issues = mutated(named)[0]
+        self.assertEqual(codes(issues, "ERROR"), set(), issues)
 
 
 # ---------------------------------------------------------------- 8. hero

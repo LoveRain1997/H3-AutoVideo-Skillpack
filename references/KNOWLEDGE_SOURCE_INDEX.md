@@ -15,7 +15,7 @@ The rules in this Skillpack are organized from the following source materials. T
 **URL:**
 https://github.com/LoveRain1997/h3-prompt-journal/blob/3b490b876e1bfac328fb086e6a58e9b8c70482a1/case-studies/2026-10-dance-motion-chain-library/dance-motion-chain-h3.md
 
-Role: canonical action-chain catalog, action numbering, genre vocabularies, chain entry/exit, motion-chain mechanics, time-window integrity, choreography density, rotation budget, dance-camera synchronization, action archive format and finished references.
+Role: knowledge source for the composing AI (not a permission list): canonical action-chain catalog, action numbering, genre vocabularies, chain entry/exit, motion-chain mechanics, time-window integrity, choreography-density and rotation-count history (empirical data, non-binding), dance-camera synchronization, action archive format and finished references.
 
 Status in this Draft: version notes, structure, core rules and selected chain examples were inspected. The complete large action file and every report were not fully reproduced inside this archive. Import the original file unchanged as required by `SOURCE_IMPORT_REQUIRED.md`.
 

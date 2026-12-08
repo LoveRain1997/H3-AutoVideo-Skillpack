@@ -1,12 +1,12 @@
 ---
 name: h3-multimodal-prompt
-description: Compile an approved dance or drama plan (camera/reference/audio, or the drama director plan) into a complete H3 prompt in the correct official generation mode (T2VA/I2VA/Ref2VA). Use as the final prompt-writing step - after the DANCE_PROMPT_COMPLIANCE_AUDIT gate for dance, after the director-plan review for drama.
+description: Write a complete H3 prompt in the correct official generation mode (T2VA/I2VA/Ref2VA) from the integrated dance composition, storyboard, music and references, or, for mode=drama, compile one Job of the approved director plan. Use as the final prompt-writing step - after the DANCE_PROMPT_COMPLIANCE_AUDIT gate for dance, after the director-plan review for drama.
 ---
 
-# Skill: H3 Multimodal Dance Prompt Assembly
+# Skill: H3 Multimodal Prompt Writing (Dance) and Compilation (Drama)
 
 ## Goal
-Compile the approved dance, camera, reference and audio plan — or, for `mode=drama`, one Job of the approved director plan — into a complete H3 prompt using the correct official video-generation mode.
+For dance: write each segment as one complete H3 prompt from the integrated choreography, camera, reference and audio design. For `mode=drama`: compile one Job of the approved director plan. Both use the correct official video-generation mode.
 
 ## 0. 编译前置（三关，缺一不许写一个字的提示词）
 
@@ -16,7 +16,12 @@ Compile the approved dance, camera, reference and audio plan — or, for `mode=d
 | 全片母稿 | `tools\check_whole_work_first.py <项目根>` | 母稿缺失或没覆盖全时间轴 |
 | 编舞合同 | `check_composition.py contract` | 非 `CONTRACT_PASS`（`BLOCKED` / `NOT_RUN` 都停） |
 
-写完之后再跑 `tools\check_prompt_batch.py <项目根>`：段数、段号、时长、版本必须与母稿一致；母稿与每段都带同一个 `version:`，混版即失败。提示词是编译产物，不是第二次创作——不许在编译时新增动作、换机位、改光向、添道具。
+写完之后再跑 `tools\check_prompt_batch.py <项目根>`：段数、段号、时长、版本必须与母稿一致；母稿与每段都带同一个 `version:`，混版即失败。提示词与母稿属于同一支舞、同一套镜头与光线设计。
+
+两条路线的写作方式不同：
+
+- **Dance 路线——导演整合写作。** 每段 prompt 由 AI 从整合编舞（`dance-composition.json`）、`storyboard.json`、音乐时间轴与参考图出发写成一段完整连贯的 H3 prompt：本段在全片中的作用与情绪、动作的实际执行过程与姿态传递、重拍与歌词事件、人物/服装/场景与参考图权责、镜头构图与物理机位、运镜触发、剪辑与段间衔接，以及当前 H3 模式要求的字段与多模态标签。动作库机制、音乐、人物、环境与摄影在正文里融合成流畅的舞蹈表达；为动作清晰、H3 可执行性和段间衔接做合理的表达与局部适配是允许的。不是把 chain description 原样拼进 prompt，也不要求正文出现动作库编号。整支舞的构思与母稿一致；不为单段跑通而重置人物、机位或光线。
+- **Drama 路线——按批准计划编译。** `mode=drama` 的提示词只依据 approved `task/drama/drama-plan.json` 编译（§9），不在编译时新增动作、换机位、改光向、添道具。
 
 ## Design model — six layers, one document
 
@@ -27,7 +32,7 @@ An H3 prompt is a design document a model has to read, not a form to fill in. It
 | Identity | who is on screen | `subject_definitions` / integrated description | anchors: registry slots, `<Picture N>` assigned that role |
 | World | where this happens | reference-authority line + description | Picture 1's world, the scene's art direction |
 | Clock | when each thing happens | local cut timestamps, `[Shot N]` | the approved segment plan and its beats |
-| Body | what she physically does | `detailed_description` | the expanded mechanics of the chosen chains |
+| Body | what she physically does | `detailed_description` | the integrated choreography (library mechanics, adaptations and original movement), written as one continuous dance |
 | Camera | how it is seen | one trajectory carried through the Shots | the storyboard camera block, compiled verbatim |
 | Sound | what is heard | `overall_soundscape` / `non_diegetic_music` / timeline events | §7 sound field |
 
@@ -175,7 +180,7 @@ Read the segment as a design, section by section:
 
 - **Authority first**: open with reference authority and the target visual mode.
 - **Engine and in-state**: state the persistent dance engine and the segment's in-state.
-- **Body before labels**: expand each selected motion chain into executable body mechanics — where the weight is, what the hands do, how the spine travels — and keep the chain ID in the composition for traceability. The body writes the expanded movement; the ID remains a trace, not a caption.
+- **Body before labels**: write the segment's movement as executable, continuous body mechanics — where the weight is, what the hands do, how the spine travels, how one motion hands over to the next — fusing library mechanics, adaptations and original movement into the dance this segment performs. Library chain IDs stay in the composition for traceability; the body never needs one.
 - **One clock**: body movement and camera trajectory share one absolute local timeline, so a camera change lands on the beat that caused it.
 - **Peak and recovery**: name the segment's main peak and its recovery explicitly; a window that ends mid-action ends there because that is the intended hand-off state.
 - **Outgoing state**: close with the exact outgoing physical state, except for the final segment.
