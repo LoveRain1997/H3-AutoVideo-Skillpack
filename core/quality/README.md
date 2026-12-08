@@ -57,7 +57,7 @@
 
 | 门 | 脚本 | 卡什么 |
 |---|---|---|
-| `CONTEXT-READY` / `DESIGN-CONTRACT-PASS` | `tools/check_creative_context.py <项目根> --phase context\|design` | 两阶段：`context` 在设计前只查 Skill 全文（行数+哈希）、物料真看真听、用户约束与执行能力，**不要求设计产物**；`design` 在设计后加查设计产物 path/sha256 与 `gate.contract=CONTRACT_PASS`。按 `task/creative_context.json` + `route-units.json` 对账，两种 manifest 形态（列表/字典）都接受 |
+| `CONTEXT-READY` / `DESIGN-CONTRACT-PASS` | `tools/check_creative_context.py <项目根> --phase context\|design` | 两阶段：`context` 在设计前只查 Skill 全文（行数+哈希）、物料真看真听、用户约束与执行能力，**不要求设计产物**；`design` 在设计后加查设计产物 path/sha256 与 `gate.contract=CONTRACT_PASS`。按 `task/creative_context.json` + `route-units.json` 对账；skills 只接受规范列表形态，route 必须由 context/build-config 声明（不从文件名猜） |
 | `CONTRACT_BLOCKED` / `NOT_RUN` | 路线合同脚本：`dance-quality-system/check_composition.py contract` / `tools/validate_drama_director_plan.py check` / `tools/validate_galgame_story_master.py check` / `tools/validate_motion_transfer.py check --plan` | 编舞与分镜 / 短剧计划 / 故事母版 / 动作序列与迁移方案的结构契约；非 PASS 不出母稿 |
 | `PROMPT-BATCH FAIL` | `tools/check_prompt_batch.py` | 段数、段号、时长、版本与母稿一致；新旧混版、漏写一律整批失败 |
 

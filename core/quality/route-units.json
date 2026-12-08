@@ -1,6 +1,6 @@
 {
-  "schema": "route-units/v2",
-  "note": "四条路线的完整创作单位、必备 Skill、必备物料与必备设计产物。tools/check_creative_context.py 按本表校验 task/creative_context.json。materials.always 无条件必需；materials.conditional[task_type] 只在该任务类型下必需——无音乐的原创舞蹈与有音乐的 MV 不共用一套输入门。",
+  "schema": "route-units/v3",
+  "note": "四条路线的完整创作单位、必备 Skill、必备物料与必备设计产物。tools/check_creative_context.py 按本表校验 task/creative_context.json。materials 只有一种形态：always 无条件必需 + conditional[task_type] 按任务类型必需。v1/v2 的旧形态已删除。",
   "routes": {
     "dance": {
       "unit": "whole_music_work",
@@ -13,20 +13,7 @@
         "reference-mapper",
         "h3-multimodal-prompt"
       ],
-      "materials": [
-        "images",
-        "audio",
-        "lyrics",
-        "lyric_analysis",
-        "cuts_manifest",
-        "user_constraints"
-      ],
-      "design": [
-        "dance_composition",
-        "storyboard"
-      ],
-      "delivery": "prompts/seg*.md",
-      "materials_v2": {
+      "materials": {
         "always": [
           "images",
           "user_constraints"
@@ -44,7 +31,12 @@
           ],
           "silent_choreography": []
         }
-      }
+      },
+      "design": [
+        "dance_composition",
+        "storyboard"
+      ],
+      "delivery": "prompts/seg*.md"
     },
     "drama": {
       "unit": "episode",
@@ -55,17 +47,20 @@
         "reference-mapper",
         "h3-multimodal-prompt"
       ],
-      "materials": [
-        "script",
-        "characters",
-        "locations",
-        "images",
-        "user_constraints"
-      ],
       "design": [
         "drama_plan"
       ],
-      "delivery": "prompts/job*.md"
+      "delivery": "prompts/job*.md",
+      "materials": {
+        "always": [
+          "script",
+          "characters",
+          "locations",
+          "images",
+          "user_constraints"
+        ],
+        "conditional": {}
+      }
     },
     "motion_transfer": {
       "unit": "full_source_motion_sequence",
@@ -76,18 +71,21 @@
         "reference-mapper",
         "h3-multimodal-prompt"
       ],
-      "materials": [
-        "source_videos",
-        "images",
-        "user_constraints",
-        "execution"
-      ],
       "design": [
         "reverse_reports",
         "motion_sequence",
         "transfer_plan"
       ],
-      "delivery": "prompts/seg*.md"
+      "delivery": "prompts/seg*.md",
+      "materials": {
+        "always": [
+          "source_videos",
+          "images",
+          "user_constraints",
+          "execution"
+        ],
+        "conditional": {}
+      }
     },
     "galgame": {
       "unit": "story_arc",
@@ -98,18 +96,21 @@
         "novel-to-assets",
         "reference-mapper"
       ],
-      "materials": [
-        "story",
-        "characters",
-        "locations",
-        "images",
-        "user_constraints"
-      ],
       "design": [
         "story_master"
       ],
       "delivery": "prompts/scene*.md",
-      "note": "design=story_master 指 task/galgame/story-master.json（设计合同，分支图内嵌 route_graph，机器校验）；master=task/story-master.md 是由它编译的母稿，两者不是同一份东西"
+      "note": "design=story_master 指 task/galgame/story-master.json（设计合同，分支图内嵌 route_graph，机器校验）；master=task/story-master.md 是由它编译的母稿，两者不是同一份东西",
+      "materials": {
+        "always": [
+          "story",
+          "characters",
+          "locations",
+          "images",
+          "user_constraints"
+        ],
+        "conditional": {}
+      }
     }
   },
   "plan_contracts": {
