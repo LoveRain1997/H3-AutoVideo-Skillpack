@@ -13,6 +13,7 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 规范原文：`core/quality/whole-work-first.md`；硬门：`tools/check_whole_work_first.py`。
 
 - **创作单位是整集**，不是 15 秒片段。15 秒只是执行上限，按实际镜头长度切。
+- 开工前写 `task/creative_context.json`（`route: drama`、`unit: episode NN`），必备 Skill / 物料 / 设计产物按 `core/quality/route-units.json` 的 drama 行配置，由 `tools/check_creative_context.py` 对账。
 - 开工前一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
 - 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写成 `task/episode-master.md`（从本集第一帧到最后一帧的连续母稿）。
 - 母稿评审通过后，才按镜头完整性与 H3 时长切成 `prompts/jobNN.md`。切分只能继承：上一段出口状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口；**不许重新编剧、改人物行为、重排镜头**。

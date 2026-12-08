@@ -20,6 +20,10 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 分析单位是**完整源动作序列与整份迁移方案**，不是先切 15 秒再看。先通读整条源视频（动作分段、时间码、机位行为、剪辑点），一次性写出 `task/transfer-master.md`：源动作全表（每个动作的起点、峰值、落点、左右不对称）、目标人物与环境映射、被授权可迁移的镜头行为、不可迁移项与损失声明；评审通过后才按模型时长与帧数切成 `prompts/segNN.md`。切分只做时间窗截取与状态补全，不许补拍源视频里没有的动作或镜头。
 
+**N 个源视频时：全部反推完成前，不许开始任何一个迁移。** 顺序固定为「N 份反推 → 联合分析（跨片连续动作、重复与变化、段间出口入口、统一动作链与摄影关系）→ 统一迁移方案 → N 个迁移提示词 → 批量执行与序列验收」。反推、迁移方案、执行提示词是三层产物，不得互相充当权威源。源视频之间没有连续关系时按各自独立边界处理，不强行拼成一支舞。
+
+引擎能力必须在设计之前确定：CF 的 `MiniMaxH3ReferenceToVideo` 没有视频输入槽，只能外部反推 + 关键帧 + 文字重构，**不得宣称无损 guide 迁移**；Tela 有 guide 槽，一条 guide/任务，N 个任务逐个换 guide 即可。
+
 ## 评审分工（先读 `reviews/README.md`）
 
 脚本 `tools/validate_asset_registry.py` / `validate_dance_references.py` 只查合同：资产批准、文件存在、哈希、引用完整性。原动作是否忠实、身体机制是否成立、换人后是否自然、镜头是否服务动作，归独立评审，维度见 `reviews/`（`source-fidelity` / `motion-mechanics` / `transfer-quality`）。评分产物用 `review-report/v2`，交付线 80。

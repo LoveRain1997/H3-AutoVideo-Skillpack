@@ -1,0 +1,38 @@
+{
+  "schema": "route-units/v1",
+  "note": "四条路线的完整创作单位、必备 Skill、必备物料与必备设计产物。tools/check_creative_context.py 按本表校验 task/creative_context.json。",
+  "routes": {
+    "dance": {
+      "unit": "whole_music_work",
+      "master": "task/master-prompt.md",
+      "skills": ["dance-director", "dance-choreography", "music-analysis", "h3-camera-director", "reference-mapper", "h3-multimodal-prompt"],
+      "materials": ["images", "audio", "lyrics", "lyric_analysis", "cuts_manifest", "user_constraints"],
+      "design": ["dance_composition", "storyboard"],
+      "delivery": "prompts/seg*.md"
+    },
+    "drama": {
+      "unit": "episode",
+      "master": "task/episode-master.md",
+      "skills": ["drama-director", "novel-to-assets", "reference-mapper", "h3-multimodal-prompt"],
+      "materials": ["script", "characters", "locations", "images", "user_constraints"],
+      "design": ["drama_plan"],
+      "delivery": "prompts/job*.md"
+    },
+    "motion_transfer": {
+      "unit": "full_source_motion_sequence",
+      "master": "task/transfer-master.md",
+      "skills": ["video-reverse", "dance-choreography", "reference-mapper", "h3-multimodal-prompt"],
+      "materials": ["source_videos", "images", "user_constraints", "execution"],
+      "design": ["reverse_reports", "motion_sequence", "transfer_plan"],
+      "delivery": "prompts/seg*.md"
+    },
+    "galgame": {
+      "unit": "story_arc",
+      "master": "task/story-master.md",
+      "skills": ["galgame-director", "galgame-runtime", "novel-to-assets", "reference-mapper"],
+      "materials": ["story", "characters", "locations", "images", "user_constraints"],
+      "design": ["story_master", "branch_map"],
+      "delivery": "prompts/scene*.md"
+    }
+  }
+}
