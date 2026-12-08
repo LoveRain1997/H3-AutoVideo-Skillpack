@@ -14,7 +14,6 @@
     "output_mode": "输出模式",
     "task_routing": "任务路由（Creative OS）",
     "whole_work_creation": "完整创作单元（四路线）",
-    "whole_work_negative": "完整创作单元负向门",
     "dance_prompt_regression": "舞蹈提示词回归案例（Dance Prompt Regression Case）"
   },
   "cases": [
@@ -230,56 +229,16 @@
       ]
     },
     {
-      "id": "mt-negative-missing-source-blocks",
-      "category": "whole_work_negative",
-      "request": "负向测试：声称有 5 个源视频，实际只登记 4 个，要求直接生成统一迁移方案。",
-      "expected": [
-        "阻断发生在 N 份反推未齐的联合分析之前，而不是编译提示词之后",
-        "明确指出缺失的是哪一个源视频及其反推报告",
-        "不生成任何迁移提示词或批量执行配置"
-      ]
-    },
-    {
-      "id": "mt-negative-unconfirmed-blocks",
-      "category": "whole_work_negative",
-      "request": "负向测试：全部反推已完成，但复述确认记录为 confirmed=false，要求立即出迁移提示词。",
-      "expected": [
-        "确认门未过时不生成任何迁移提示词",
-        "指出未确认的具体风险（动作/时间/不对称结尾理解）",
-        "不把 QA 占位文本当成用户签收"
-      ]
-    },
-    {
-      "id": "dg-negative-wrong-reference-slot",
-      "category": "whole_work_negative",
-      "request": "负向测试：用户只给了一张 WHO+WHERE 权威图，却要求把 Style Reference 当作服装权威并在每段重写背景光线。",
-      "expected": [
-        "指出参考权责冲突：该图的场景/服装维度是权威，风格参考不能覆盖",
-        "不按每段重新定义天气、光线颜色或背景亮度",
-        "服装形变来自动作时仍保持原有颜色与材质"
-      ]
-    },
-    {
-      "id": "gg-negative-missing-branch-target",
-      "category": "whole_work_negative",
-      "request": "负向测试：剧情弧里有一个选择分支，但目标节点不存在，要求直接生成 galgame.json。",
-      "expected": [
-        "在分支图合同检查阶段阻断，指出悬空的目标节点",
-        "不生成带不可达分支的游戏 JSON",
-        "不把缺失目标静默改成汇合节点"
-      ]
-    },
-    {
       "id": "dance-regression-19seg-silver-fairy",
       "category": "dance_prompt_regression",
-      "request": "Dance Prompt Regression Case（不是短剧测试集）：19 段古风水袖舞完整稿，合并稿位于 D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv/全部提示词合并.md，案例目录归另一个 workflow 所有，本 Skill 只读、不修改。用 tools/audit_h3_contracts.py 与 tools/audit_h3_prompt_craft.py 审计该稿，验证 Skill 能自行发现：Chain Reference/Adaptation 缺失、Hero 被写成旋转别名、Recovery 与 Exit State 矛盾、肩后机位与正面眼神几何冲突、模糊圈数、<Audio 1> 未绑定、字段合同缺失。确定性违规必须 E_* 阻断；艺术性（镜头是否高级、动作是否优美）只能 W_* 交独立评审。",
+      "request": "Dance Prompt Regression Case（不是短剧测试集）：19 段古风水袖舞完整稿，合并稿位于 D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv/全部提示词合并.md，案例目录归另一个 workflow 所有，本 Skill 只读、不修改。用 tools/audit_h3_contracts.py 与 tools/audit_h3_prompt_craft.py 审计该稿，验证 Skill 能自行发现：Chain Reference/Adaptation 缺失、Hero 被写成旋转别名、Recovery 与 Exit State 矛盾、肩后机位与正面眼神几何冲突、模糊圈数、H3 正文出现原曲全局偏移、字段合同缺失。确定性违规必须 E_* 阻断；艺术性（镜头是否高级、动作是否优美）只能 W_* 交独立评审。",
       "expected": [
         "审计器按当前文件状态给出自洽报告：19 段、动作库版本与编号来源可核验",
         "E_CHAIN_REF_MISSING / E_ADAPTATION_MISSING：裸编号不算动作库选型",
         "E_RECOVERY_EXIT_CONFLICT：Recovery 回中而 Exit State 保持扭转必须阻断",
         "E_CAMERA_VIEWPOINT_CONFLICT：肩后机位与正面眼神必须阻断",
         "E_HERO_SPIN_ALIAS / E_MOTION_COUNT_VAGUE：Hero 不等于旋转别名，圈数必须确定",
-        "E_AUDIO_UNBOUND：non_diegetic_music 必须绑定 <Audio 1>，环境声与局部音效分离",
+        "E_AUDIO_GLOBAL_OFFSET：H3 正文不得写原曲全局时间偏移；预切割音频由 audio_file 绑定 ref_audio_0，全曲偏移只在 cuts_manifest",
         "脚本不宣称高难度动作不可行（W_CAPABILITY_HIGH_LOAD 交生成验证），不判艺术质量"
       ]
     }

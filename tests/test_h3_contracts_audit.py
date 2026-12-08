@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-CASE = Path("D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv")
-MERGED = CASE / "全部提示词合并.md"
+# External user project is opt-in via H3_AUDIT_CASE_DIR; never a default dependency.
+CASE = Path(os.environ["H3_AUDIT_CASE_DIR"]) if os.getenv("H3_AUDIT_CASE_DIR") else None
+MERGED = CASE / "全部提示词合并.md" if CASE else None
 
 spec = importlib.util.spec_from_file_location("audit_h3_contracts", REPO / "tools" / "audit_h3_contracts.py")
 A = importlib.util.module_from_spec(spec)
@@ -137,8 +139,8 @@ def test_no_runtime_length_validation():
 
 
 def test_real_case_report_is_self_consistent():
-    if not MERGED.is_file():
-        pytest.skip("merged case not present")
+    if MERGED is None or not MERGED.is_file():
+        pytest.skip("set H3_AUDIT_CASE_DIR to run the external read-only case")
     rep = A.Report()
     facts = A.audit(CASE, [], MERGED, rep)
     assert facts["segments"] == 19

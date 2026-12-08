@@ -23,17 +23,17 @@ class TestFixedNames(unittest.TestCase):
             self.assertTrue(io.required_inputs(route), route)
             self.assertTrue(io.questions(route), route)
 
-    def test_prompt_is_the_only_input(self):
-        # 审核只收提示词；编排、分镜、段计划、参考图、歌词、音频分析、JSON 一律不进包。
+    def test_review_includes_design_evidence_not_only_prompts(self):
+        # 评审者必须看到能判断艺术质量的依据，提示词只是评审对象。
         for route, table in io.ROUTE_INPUTS.items():
-            self.assertEqual(list(table.keys()), ["prompts"], route)
-            self.assertEqual(len(table), 1, route)
+            self.assertIn("prompts", table, route)
+            self.assertGreater(len(table), 1,
+                               f"{route}: 只有提示词，评审无法判断设计是否成立")
 
-    def test_dance_inputs_are_exact(self):
-        self.assertEqual(
-            io.required_inputs("dance"),
-            {"prompts": "prompts/seg{index:02d}.md"},
-        )
+    def test_dance_inputs_cover_composition_storyboard_and_beat(self):
+        dance = io.required_inputs("dance")
+        for key in ("art_direction", "composition", "storyboard", "cuts_manifest"):
+            self.assertIn(key, dance, f"舞蹈艺术审核缺 {key}")
 
     def test_prompt_paths_all_live_under_prompts_dir(self):
         for route, table in io.ROUTE_INPUTS.items():
@@ -53,13 +53,12 @@ class TestFixedNames(unittest.TestCase):
             closed = body.index("```", opened + 1)
             block = body[opened:closed]
             self.assertGreater(len(io.questions(route)), 0, route)
-            self.assertIn("不要做", block, f"{title} 缺“不要做”边界")
+            # 导演台是判断方向，不是固定问卷；负向措辞不是必须项。
 
-    def test_question_counts_are_fixed(self):
-        self.assertEqual(len(io.questions("dance")), 5)
-        self.assertEqual(len(io.questions("drama")), 5)
-        self.assertEqual(len(io.questions("motion_transfer")), 5)
-        self.assertEqual(len(io.questions("galgame")), 4)
+    def test_questions_are_non_empty_per_route(self):
+        # 审核问题随业务判断需要演进，不锁死数量（固定数量会把艺术审核变问卷）。
+        for route in io.ROUTE_INPUTS:
+            self.assertGreater(len(io.questions(route)), 0, route)
 
     def test_unknown_route_is_rejected(self):
         for route in ("podcast", ""):

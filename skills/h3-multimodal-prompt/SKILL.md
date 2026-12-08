@@ -123,7 +123,7 @@ Audio relation:
 
 When audio is only a timing guide, state `partially_copy` and note that it supplies rhythm only.
 
-**Audio slice contract**: when `<Audio 1>` is a slice of a longer source track (the normal case for a multi-segment MV), declare the segment-local window explicitly — e.g. `from 12.40s to 25.78s of <Audio 1>` — and keep it inside the segment's `duration_audio`. `used 1:1 from the first frame to the last` alone is not slice information: it does not say which part of the source track this segment owns. The audit tool reports `E_AUDIO_SLICE_MISSING` when a concrete time window is absent (blocking, decidable from text); whether the slice lands on a real phrase accent is an AI review question.
+**Audio input contract**: the audio file delivered to a segment is already the complete, pre-cut soundtrack for that segment (`audio_file` → `ref_audio_0`). Use it in full, from the first frame to the last. The relationship word is `fully_copy` for this case. Original-track offsets belong in `cuts_manifest.json`, which records how the full song was split; never repeat that metadata in the H3 body. A segment without its own `audio_file` has no `<Audio 1>` to inject - write the soundscape in words instead.
 
 ## 5. Shot and time syntax
 
@@ -179,7 +179,7 @@ Read the segment as a design, section by section:
 - **One clock**: body movement and camera trajectory share one absolute local timeline, so a camera change lands on the beat that caused it.
 - **Peak and recovery**: name the segment's main peak and its recovery explicitly; a window that ends mid-action ends there because that is the intended hand-off state.
 - **Outgoing state**: close with the exact outgoing physical state, except for the final segment.
-- **Audio scope**: when `<Audio 1>` is the original audio slice, state its actual relationship and its exact segment-local scope; the track plays the slice the segment owns.
+- **Audio use**: when the segment has an `audio_file`, `<Audio 1>` is that complete pre-cut file, bound to `ref_audio_0`, used in full with no re-cut. When no `audio_file` is supplied, no `<Audio 1>` tag is emitted.
 - **Vocal performance**: ordinary dance keeps mouth and voice out of the performance; `(S1)` and `<d>[Language]...` appear only for a requested vocal performance with verified lyric timing.
 - **Lyrics as structure**: lyrics supply emotion and phrase structure; objects, scenery and props come from the reference authority.
 - **Final check**: before a segment prompt is final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (10 checks). Write library chains as concrete visible behavior; keep camera moves on the body's timeline; claim audio/frame alignment only where the H3 17k+5 frame grid supports it. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded rather than claiming library-level choreography.
