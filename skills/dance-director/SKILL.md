@@ -12,7 +12,7 @@ description: Direct the overall dance video production — pick the creative rou
 
 ## 0. 全片先行（Whole-Work-First，最高优先级，先于任何分段动作）
 
-规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。三道硬门——输入完整性（六个 Skill 全文、动作库 A/B/C/D、E/I 章、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力全部有证据）、编舞与分镜合同（非 `CONTRACT_PASS` 不出母稿、不出分段）、段批一致性（段数/段号/时长/版本与母稿一致，混版或漏写即整批 `INCOMPLETE`）——**不逐个调用脚本**：你把编舞、分镜、母稿、分段提示词写完后，只运行一次 `python tools/gate.py .`，它按顺序跑完全部校验并一次报全问题（含知识溯源与 H3 审计）；`task/creative_context.json` 里的设计文件哈希与合同状态由它回写，不要手算、不要手抄门状态。报告里的问题按错误码修对应文件，再跑一次。
+规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。三道硬门——输入完整性（六个 Skill 全文、**动作库完整原文全部章节**（A/B/C/D 基础链、K 反推扩展链、E/I 摄影机位、J 成品范例，不以目录或摘要替代）、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力全部有证据）、编舞与分镜合同（非 `CONTRACT_PASS` 不出母稿、不出分段）、段批一致性（段数/段号/时长/版本与母稿一致，混版或漏写即整批 `INCOMPLETE`）——**不逐个调用脚本**：你把编舞、分镜、母稿、分段提示词写完后，只运行一次 `python tools/gate.py .`，它按顺序跑完全部校验并一次报全问题（含知识溯源与 H3 审计）；`task/creative_context.json` 里的设计文件哈希与合同状态由它回写，不要手算、不要手抄门状态。报告里的问题按错误码修对应文件，再跑一次。
 
 来源只用来防"冒充"：文件名、README 标题、上一轮摘要不算图片事实；但**用户明确要求优先**，说要放开创作（换景、加道具、加天体、改光、加特效）就按用户意图执行，不许拿参考图卡创作，也不把 `no <某物>` 这类否定清单写进提示词。详见 `core/quality/reference-authority.md`。
 
@@ -21,7 +21,7 @@ description: Direct the overall dance video production — pick the creative rou
 一次性注入的清单（缺一项就不算完成前置）：
 
 - **Skill 全文**：dance-director、dance-choreography、h3-camera-director、music-analysis、h3-multimodal-prompt、dance-quality-system 的有效指令，读原文，不读摘要、不读目录。
-- **知识库真实条目**：动作库 Rev.1.14 的完整原文与目录（A/B/C/D 章、E/I 章），按本次舞种与创作目标定位并精读适用条目的动作机制（H3 英文句、发力/峰值/收势）；不许只看标题就让模型自己猜动作。摄影库 E 章的机位与运镜规则。
+- **知识库真实条目**：动作库 Rev.1.14 的**完整原文与目录**（A/B/C/D/K 章、E/I/J 章全部在场），作为整支舞创作的全局知识来源；不得先按章节、动作名称或歌词关键词缩小范围再当全部知识。上下文装不下时分章分批读全库、按需回查，AI 必须对完整原文有访问能力；不许只看标题就让模型自己猜动作。摄影库 E 章的机位与运镜规则。
 - **参考物料**：全部人物/服装/场景图、参考视频（若有）、完整原始音频、`cuts_manifest.json`。
 - **约束**：用户创作要求、目标引擎与实际工作流能力（例如 Tela Ref2VA 只吃图像参考，就不能在母稿里假设有视频 guide）。
 - **区分两层**：Skill 是创作指导，动作库是供 AI 阅读、理解、检索、选择、组合、改编的知识来源，图/视频/音频是本次真实依据；都进上下文，但**都不许复制进最终提示词**（库编号不进正文）。
@@ -51,11 +51,10 @@ description: Direct the overall dance video production — pick the creative rou
                         克制→释放的发展、高潮与留白的位置、镜头语言的统一特征与变化点、
                         段间哪些该接该断（观众看到什么）。此时动作库已在上下文里。
        ↓
-读库、选材             带着构思精读动作库相关条目 → 理解机制后选用/组合/改编/原创 →
-                        knowledge_trace 只记声明用库的条目；比较按需要发生，不设候选数量
-       ↓
-综合编舞               dance-choreography → dance-composition.json（一支完整的舞：母题、
-                        舞句、身体、入态出态、能量线；不是编号清单）
+整体编舞（全库在场）    全库知识与全部物料一次交叉分析（音乐/人物/服装/空间/镜头/机制
+                        互相影响），直接设计并写成一支完整舞蹈 dance-composition.json：
+                        母题、舞句、身体、入态出态、能量线；不设预选清单、不是编号清单，
+                        整条机制确实借用时才把来源记入 knowledge_trace
        ↓
 写分镜                 camera 设计 → storyboard.json（动作与机位同一条段内时间轴）
        ↓

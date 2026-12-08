@@ -67,9 +67,6 @@ def check(trace: dict, composition: dict, lines: list[str], registry: dict) -> l
     heads = heading_texts(lines)
     library_text = "\n".join(lines)
 
-    entries = trace.get("entries")
-    if not isinstance(entries, list) or not entries:
-        return ["TRACE: entries must be a non-empty list"]
     if not str(trace.get("task_id") or "").strip():
         errs.append("TRACE: task_id is empty")
 
@@ -77,7 +74,19 @@ def check(trace: dict, composition: dict, lines: list[str], registry: dict) -> l
     for seg in composition.get("segments") or []:
         for motion in seg.get("motions") or []:
             comp_motions.append({**motion, "segment": seg.get("id")})
-    comp_chains = [str(m.get("chain")) for m in comp_motions]
+    # only real chain ids count: original and connective motions legitimately carry no chain,
+    # and how many library entries a dance uses is not a quality score.
+    comp_chains = [str(m.get("chain")) for m in comp_motions
+                   if str(m.get("chain") or "").strip().lower() not in ("", "none", "null")]
+
+    entries = trace.get("entries")
+    if not isinstance(entries, list):
+        return ["TRACE: entries must be a list"]
+    if not entries and comp_chains:
+        return [f"TRACE-MISSING: composition uses {sorted(set(comp_chains))} with no trace entry"]
+    if not entries:
+        # an all-original dance declares no chain, so there is nothing to trace
+        return errs
 
     decisions: list[str] = []
     for index, entry in enumerate(entries):

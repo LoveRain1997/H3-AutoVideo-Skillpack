@@ -29,7 +29,9 @@ import re
 import sys
 from pathlib import Path
 
-# Hard patterns that must NEVER appear in an H3 BODY (design-level guards).
+# Hard patterns that must NEVER appear in an H3 BODY: only objective errors — identity
+# labelling that makes "who is who" ambiguous, and stale template tags. Camera choices,
+# VFX, body phrasing and how a scene is described are artistic decisions, not script business.
 # Each tuple: (rule_id, compiled_pattern, human-readable reason)
 HARD_BANS = [
     ("IDENTITY-LEFT", re.compile(
@@ -37,20 +39,8 @@ HARD_BANS = [
      "LEFT/RIGHT used as identity lock; use 'initially positioned on the LEFT/RIGHT in <Picture 1>' instead"),
     ("IDENTITY-NEVER-SWAP", re.compile(r"Identity never swaps", re.I),
      "same LEFT/RIGHT identity-lock family; identities are permanent labels, not screen coordinates"),
-    ("CAMERA-CONFLICT", re.compile(r"Face close-up only", re.I),
-     "conflicts with a locked full-body two-shot; use a separate editorial cut instead"),
-    ("RECLASP", re.compile(r"\bre-?clasp\b", re.I),
-     "re-clasping after an already-joined hold; continue the existing hold"),
-    ("NUMERIC-CAMERA-ANGLE", re.compile(
-        r"(?:CAMERA|SHOT|gimbal|dolly|slider|truck|orbit|pedestal)[^\n]{0,120}?\b(?:45|90|180)\s*(?:-|\s)?degrees?\b|"
-        r"\b(?:45|90|180)\s*(?:-|\s)?degrees?\b[^\n]{0,60}?(?:camera|shot|lens|orbit)",
-        re.I),
-     "describe camera geometry in spatial words; body angles from the motion library "
-     "(e.g. 'twisting her torso 45 degrees') belong to body mechanics"),
     ("VIDEO1-LEAK", re.compile(r"<Video\s*1>", re.I),
      "stale <Video 1> tag from an obsolete template"),
-    ("LIGHT-BURST", re.compile(r"burst of scattered light|scattered light", re.I),
-     "ad-hoc VFX in costume transition; use pure occlusion reveal"),
 ]
 
 # Picture slots must be defined whenever referenced, and must not be

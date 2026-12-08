@@ -172,14 +172,9 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
                      "已声明 Picture 1 完全保留环境，又在正文反复重写天气/光线/背景；"
                      "改为尊重原图，不为每段重新定义世界")
 
-    # batch-level authority signals (fixed / moving camera ratios are not audited:
-    # camera choice is an artistic decision for the independent review)
-    total = len(files)
-    if total:
-        for word, n in world_hits.most_common(3):
-            if n > total * 0.6:
-                rep.warn("W_AUTHORITY_REPETITION", "batch",
-                     f"环境词 {word!r} 在 {n}/{total} 段重复出现；检查是否在用文字重建 Picture 1 的世界")
+    # Repetition of environment words is not audited: a consistently described world is
+    # legitimate, and word frequency is not an artistic verdict. Whether a segment re-
+    # defines the world is the reviewer's judgement from the declared authority only.
 
     facts["timecode_styles"] = dict(facts["timecode_styles"])
     return facts

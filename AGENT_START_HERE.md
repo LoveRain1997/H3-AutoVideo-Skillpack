@@ -59,7 +59,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 ### 舞蹈路线总流程（不可跳过、不可乱序）
 
 ```
-完整导入（需求/参考图/音频/动作库全文）→ 理解后选材 → 综合编舞 → 写分镜 → 合同检查 → 整合写完整 H3 提示词 → 艺术审核
+完整导入（需求/参考图/音频/动作库完整原文同时在场）→ 整体理解并直接编成一支完整的舞（不设预选清单）→ 写分镜 → 合同检查 → 最后分段写成 H3 提示词 → 艺术审核
 ```
 
 舞蹈路线对应产物（全部落盘到 `task/`，缺一不可进入 H3 提示词）：
@@ -70,7 +70,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 |---|---|---|
 | 读需求与授权 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单、角色/服装/空间约束、创作边界；仅实际生成时才验工作流 API |
 | 听歌取拍点 | `skills/music-analysis/SKILL.md` | BPM/置信度/onset/乐句/歌词；无音频标 `music.status=unavailable`，禁止编造 |
-| 读动作库、选材 | Rev.1.14 完整原文 + `dance-quality-system/catalogs/` | 理解后选用/组合/改编/原创；声明用库的条目记入 `knowledge_trace.json`（比较按需要发生，不设候选配额） |
+| 导入与整体创作 | Rev.1.14 完整原文（全库在场）+ 音乐 + 人物/场景/服装 + 镜头知识 | 直接形成一支完整舞蹈的动作发展、舞句与镜头；声明用库的条目记入 `knowledge_trace.json`（**不设预选清单**，编号覆盖率不是质量指标） |
 | 综合编舞 | `skills/dance-choreography/SKILL.md` | `task/dance-composition.json`（一支完整舞蹈的真实结果，编排唯一权威源；不是编号清单） |
 | 写分镜 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（动作与相机共用段内绝对时间线；每镜 `motion_refs` + `visible_action_focus`） |
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
@@ -115,10 +115,10 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 （舞蹈 / 动作迁移 / 短剧路线适用；三层证据模型、trace 字段、降级与原创动作的完整口径见 `references/agent-knowledge-use-protocol.md`。）
 
-1. **按任务读取**：动作库全文进入上下文，再按舞种/片型/镜头需求定位并精读原文条目，不要求一次精读所有大文件。
+1. **完整导入**：完整动作库原文（全部章节与条目）、音乐时间轴、歌词、人物与参考图、服装、场景、镜头知识、用户约束，一起进入整支舞的创作上下文。不得以目录、摘要、关键词结果或少数候选章节替代完整库，也不得先按章节/动作名/歌词关键词缩小范围再把局部当全部。上下文装不下可分章分批读全库并回查，但必须真正覆盖全库；只读目录或摘要不能宣称完成全库理解。这与"不把 636 KB 粘进每段最终提示词"是两回事。
 2. **完整条目**：声明沿用库条目时，不能只看目录、编号、摘要或搜索片段——必须读取该条目的「入态/分解/H3/来源」全文；**只有 L3 原文才算「使用了库知识」**。原创连接、动作变奏与综合编排不需要冒充库条目。
-3. **候选比较按需要发生**：确有多个合适方案、比较能帮导演决策时才比较；一个最合适的来源可以直接选用。
-4. **知识溯源**：声明采用的库条目写入 `task/knowledge_trace.json`（模板见 `templates/knowledge-trace.template.json`）。
+3. **不设预选清单**：动作选用与编舞是同一次迭代创作，不先列候选表再往段落里拼。比较按需要发生；一个最合适的来源可以直接选用。
+4. **知识溯源**：声明采用的库条目写入 `task/knowledge_trace.json`（模板见 `templates/knowledge-trace.template.json`）。溯源只核验实际声明引用的条目，编号覆盖率不是创作质量指标。
 
 短剧路线（2026-12 重构后）不再有强制知识检索步骤：拉片原文归档在 `research-archive/drama-lapian-research/`，仅当导演存在明确未知问题时按需读取；采用时在 `technique_refs` 或 Decision 里留痕，规则原文与编号不进 H3 正文。
 
