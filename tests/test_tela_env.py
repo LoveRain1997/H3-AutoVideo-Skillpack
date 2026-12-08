@@ -171,25 +171,53 @@ class TelaEnvTests(unittest.TestCase):
         self.assertEqual(res["error"], "no compatible Ref2VA checkpoint")
         self.assertIn("未登记", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
 
-    def test_resolve_does_not_auto_select_nvfp4_even_when_present(self):
-        # 用户 2026-12-08：NVFP4 做出备选提供，但默认不使用。它已登记，仍不得被自动选用。
-        self.report(gpu={"cc": 120, "name": "Mock RTX 5080"},
+    def test_resolve_selects_nvfp4_on_16gb_blackwell(self):
+        # 用户 2026-12-09：RTX 50 系 16GB 档默认 NVFP4
+        self.report(gpu={"cc": 120, "name": "Mock RTX 5080", "vram_total_mb": 16303},
+                    models={"checkpoints": [
+                        {"name": "minimax-h3-ref2va-nvfp4.safetensors",
+                         "format": "NVFP4", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["checkpoint"], "minimax-h3-ref2va-nvfp4.safetensors")
+        self.assertEqual(res["format"], "NVFP4")
+        self.assertEqual(res["quant"], "dit=nvfp4a8,vae-video-dec=int8")
+        self.assertEqual(res["vram_tier"], "16gb")
+        self.assertEqual(res["origin"], "profiles.nvfp4.ref2va")
+
+    def test_resolve_keeps_int8_on_24gb_blackwell(self):
+        # 24GB 档不提前 NVFP4：NVFP4 只从显式 --profile 或 16GB 档进入
+        self.report(gpu={"cc": 120, "name": "Mock RTX 5090", "vram_total_mb": 24576},
+                    models={"checkpoints": [
+                        {"name": "minimax-h3-ref2va-nvfp4.safetensors",
+                         "format": "NVFP4", "bytes": 10},
+                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                         "format": "INT8", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["format"], "INT8", res)
+
+    def test_resolve_rejects_nvfp4_on_non_blackwell(self):
+        self.report(gpu={"cc": 89, "name": "Mock RTX 4080", "vram_total_mb": 16303},
                     models={"checkpoints": [
                         {"name": "minimax-h3-ref2va-nvfp4.safetensors",
                          "format": "NVFP4", "bytes": 10}]})
         code, res = self.run_resolve()
         self.assertEqual(code, 1, res)
         reasons = json.dumps(res["rejected_checkpoints"], ensure_ascii=False)
-        self.assertIn("auto_select=false", reasons)
+        self.assertIn("compute capability", reasons)
 
-    def test_nvfp4_stays_registered_as_optional_backup(self):
-        # 方案本体保留（用户仍可显式 --profile nvfp4 使用），但所有开关都关：不自动、不进 priority
+    def test_nvfp4_registered_as_16gb_default(self):
+        # 方案本体是 50 系 16GB 档默认；image 权重仍不自动选
         prof = PROFILES["profiles"]["nvfp4"]
-        self.assertIn("备选", prof["label"])
+        self.assertIn("16GB", prof["label"])
+        self.assertTrue(prof["checkpoints"]["ref2va"]["auto_select"])
+        self.assertTrue(prof["checkpoints"]["fl2va"]["auto_select"])
+        self.assertFalse(prof["checkpoints"]["image"]["auto_select"])
         for key, ck in prof["checkpoints"].items():
-            self.assertFalse(ck["auto_select"], f"nvfp4.{key} 不得自动选用")
             self.assertEqual(ck["format"], "NVFP4")
-        self.assertFalse(PROFILES["runtime_compatibility"]["NVFP4"]["auto_select"])
+        self.assertTrue(PROFILES["runtime_compatibility"]["NVFP4"]["auto_select"])
+        self.assertEqual(PROFILES["resolver"]["format_by_vram_tier"].get("16gb"), "NVFP4")
         self.assertNotIn("NVFP4", [str(x).upper() for x in PROFILES["resolver"]["priority"]])
 
     def test_check_accepts_explicit_nvfp4_profile(self):

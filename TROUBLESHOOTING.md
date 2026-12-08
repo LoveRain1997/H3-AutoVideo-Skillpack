@@ -134,7 +134,7 @@
 
 ### 18. Runner：`模板被改成了只支持 Blackwell 的量化，只能在 sm_120 / sm_121`
 - **根因**：模板的 `quant` 被写成只支持 Blackwell 的档位（例如 `dit=nvfp4a8`），本机显卡不是 RTX 50 系。
-- **对策**：把模板改回默认——`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`；或在非 Blackwell 机器上用 INT4：`checkpoint` = `minimax-h3-ref2va-int4.safetensors`、`quant` = `dit=w4a8,vae-video-dec=int8`，重跑 `task/build.py`。
+- **对策**：非 Blackwell 机器别用 NVFP4——把模板改回通用缺省（`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`），或 INT4：`checkpoint` = `minimax-h3-ref2va-int4.safetensors`、`quant` = `dit=w4a8,vae-video-dec=int8`，重跑 `task/build.py`。注意 16GB 的 50 系卡默认就是 NVFP4（`profiles.json` 的 `format_by_vram_tier`），这不是错配；只有 `requires_cc` 不命中（sm_86 / sm_89）才需要换。
 
 ### 19. 构建失败：`视频帧数必须是 17k+5 网格值` / `width=… 必须是 32 的正倍数`
 - **对策**：`seconds` 映射必须带 `"transform": "seconds_to_frames_17k5"`；`output.align` 写 `32`（照抄 Tela 示例配置就不会漏）。
@@ -197,7 +197,7 @@
 ### 33. 单窗爆显存（CUDA out of memory / 17.1 GiB > 预算）
 - **现象**：日志出现 `out of memory`、`allocation failed`、或 `single-pass needs ~X GiB > Y GiB VRAM budget`；任务失败。
 - **口径**：这是**真实失败**，不是提示词或参数写错。**不许**用切窗、缩时长、降分辨率去“绕过”——单窗是硬合同，预算只决定用哪套工作流 / 权重档。
-- **对策**：Runner 会打印【显存不足 · 真实失败】和处理顺序：① 换更省的权重档（w6a8 → int4 → NVFP4 备选，显式 `--profile`）；② 经用户确认后才降 MP；③ 换卡 / 释放显存后 `--retry-failed` 重跑。查峰值用直播日志里的 `peak` 行，不要用 `cards` 估算。
+- **对策**：Runner 会打印【显存不足 · 真实失败】和处理顺序：① 换更省的权重档（int4 / w6a8；50 系 16GB 默认已是 NVFP4，再 OOM 就先换 int4）；② 经用户确认后才降 MP；③ 换卡 / 释放显存后 `--retry-failed` 重跑。查峰值用直播日志里的 `peak` 行，不要用 `cards` 估算。
 
 ### 34. 日志里没有窗口记录，凭什么说是单窗
 - **现象**：`tela serve` 日志没有 `windows=` 行，无法直接数窗口。

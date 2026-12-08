@@ -55,9 +55,9 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 显卡不是 Blackwell 时把权重与量化一起改掉：`"set_inputs": {"1": {"checkpoint": "minimax-h3-ref2va-int4.safetensors", "quant": "dit=w4a8,vae-video-dec=int8"}}`。
 
-**默认权重（用户 2026-12-08 定）**：模板已经默认指向混合主干 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` + `dit=int8,vae-video-dec=int8`，一份权重同时覆盖 Ref2VA 与 FL2VA，`ref2va` / `fl2va` / `image` 三个模板共用。8 GB 显存档改 `minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors`（6bit 权重，Tela 没有 `w6a8` 这个量化项，服务请求仍是 `dit=int8`）；`profiles.json` 的 `resolver.format_by_vram_tier` 会在 8 GB 档自动把 W6A8 提到候选最前，候选里没有它就按 INT8 回落。模板里**只改 checkpoint 不改 quant** 会在提交前被成对校验拦下。
+**默认权重**：模板缺省指向混合主干 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` + `dit=int8,vae-video-dec=int8`，一份权重同时覆盖 Ref2VA 与 FL2VA；但它只是通用缺省。**实际默认由 `tools/tela_env.py resolve-ref2va` 按显存档与架构选**：RTX 50 系 16GB 档选 NVFP4（`minimax-h3-ref2va-nvfp4.safetensors` + `dit=nvfp4a8,vae-video-dec=int8`，12.83GB），非 Blackwell 16GB 卡因 `requires_cc` 不命中回落 INT8；24GB / 32GB 档仍选 INT8。8 GB 显存档走 W6A8（`minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors`，6bit 权重，Tela 没有 `w6a8` 量化项，服务请求仍是 `dit=int8`）。这套规则写在 `profiles.json`：`resolver.format_by_vram_tier` 的 `8gb → W6A8`、`16gb → NVFP4`，候选里没有首选格式时按 `priority` 回落。模板里**只改 checkpoint 不改 quant** 会在提交前被成对校验拦下。
 
-**NVFP4 是备选（用户 2026-12-08 补充要求：做出备选提供，但默认不使用）**：`profiles.json` 保留了 `nvfp4` 方案与 `NVFP4` 兼容规则，但两条路径都不自动生效——`resolver.priority` 里没有 NVFP4，`auto_select` 全为 false；只有在 Blackwell（`sm_120` / `sm_121`）上显式 `check --profile nvfp4` 才会核对它，模板要同时把 `checkpoint` 换成 `minimax-h3-ref2va-nvfp4.safetensors`（FL2VA 用 `minimax-h3-fl2va-nvfp4.safetensors`）、`quant` 换成 `dit=nvfp4a8,vae-video-dec=int8`。非 Blackwell 机器上显式指定会被探针直接拦下。
+**NVFP4（RTX 50 系 16GB 默认，用户 2026-12-09 定）**：`profiles.nvfp4` 的 ref2va / fl2va 两条 `auto_select=true`，`runtime_compatibility.NVFP4` 也放行，但仍受 `requires_cc: [120, 121]` 约束；16GB 档由 `format_by_vram_tier` 提前到候选最前，所以 5080/5070Ti 这类 16GB 50 系卡自动走 NVFP4。非 Blackwell 机器若显式 `check --profile nvfp4` 会被探针直接拦下。24GB / 32GB 的 Blackwell 卡默认仍是 INT8，要 NVFP4 就显式 `--profile nvfp4`，模板同时把 `checkpoint` 换成 `minimax-h3-ref2va-nvfp4.safetensors`（FL2VA 用 `minimax-h3-fl2va-nvfp4.safetensors`）、`quant` 换成 `dit=nvfp4a8,vae-video-dec=int8`。
 
 **映射**（`video_map`；`node` 一律是模板的节点号）：
 
@@ -282,7 +282,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - **单窗是硬执行合同（`TELA_SINGLE_PASS_POLICY`，2026-12-09 定稿），不是可调项**：业务侧所有段都 ≤15 s（24 fps → 360 帧），一个窗口装得下整段，所以整条流水线永久禁止分窗。唯一权威链是 `execution-policy.json → tela_serve_args → tela serve`，固定 `--window-frames 384 --window-rope global`；`0` / `auto` / 小于 384 / `window-rope local` 由启动器与 Runner 预检双重拒绝，项目、段、模板写 `window_*` 直接报错（请求级会被 serve 静默忽略：工程里写 328，日志照样 `windows=6`）。`--window-frames 0` 是 auto，不是关闭。
   为什么必须硬：`tela serve` 分窗时每个窗口都重读整段描述、时间从 0 起算（`rope=local`），晚窗口会把“Open on the kneeling…”当成自己的开场——实测 13.4 s 段 6 窗，9 s 后又回到开场跪姿、12.9 s 回跪再起。提示词里写“全段只有两次垂直位移”也压不住窗口重读。处置口径不变：不改段长、不拆段、不切 prompt、不裁视频。
   实测：16 GB RTX 5080 / INT8 混合主干 / 1.0MP / 736×1344 / 328 帧单窗跑通，峰值 14.99 GB、单段 5 分 03 秒（6 窗 6 分 08 秒，更慢）。384 帧尚未实测；放不进就明确失败，不许退回分窗。
-- **显存预算只决定用哪套工作流 / 权重档**（w6a8 → int4 → NVFP4 备选），永远不作为切窗、缩时长、降分辨率的理由。单窗 OOM 是真实失败：Runner 打印【显存不足 · 真实失败】与换挡顺序，降 MP 仅在用户确认后执行；禁止把 OOM 说成“参数问题”或用切窗绕过。
+- **显存预算只决定用哪套工作流 / 权重档**（int4 / w6a8 / NVFP4），永远不作为切窗、缩时长、降分辨率的理由。单窗 OOM 是真实失败：Runner 打印【显存不足 · 真实失败】与换挡顺序，降 MP 仅在用户确认后执行；禁止把 OOM 说成“参数问题”或用切窗绕过。
 - **运行期验证只信日志，不信配置**：Runner 读 `tela serve` 本次新增行——`windows=1` 通过；`windows>1` 立即中止，并把该段产物改名 `*.multiwindow.mp4`（禁止进入合成）；没有窗口记录按 v0.4.31 单次采样通过；日志缺失、或 `context_window` 读不到窗口数 → 判“未验证”失败，不静默放行。cli 通道同样扫 `tela render` 的 stderr 判定。
 - 仓库里**不出现任何本机路径**：`tela_bin`、`tela_models` 这类值只存在于任务目录的 `execution-policy.json`。
 - Tela 仓库 `comfyui/` 下有一组替 `tela serve` 转发请求的轻量 ComfyUI 节点（`TelaVideoRender` / `TelaImageRender`，输出 `video_path`）。它不是本包的 Tela 路线，未经本包测试；要用的话按 ComfyUI 路线的"用户自带工作流"处理。
