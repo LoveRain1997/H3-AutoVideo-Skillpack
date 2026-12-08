@@ -68,6 +68,8 @@ overall_soundscape: ...
 non_diegetic_music: ...
 ```
 
+**Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly (`<Audio 1>` — `fully_copy` / `partially_copy` / `reference` / `weak_reference`) and bind the exact source window there. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. `tools/audit_h3_contracts.py` reports `E_AUDIO_UNBOUND` when the tag is absent from the music section and `E_AUDIO_SOURCE_WINDOW` when no source window is declared.
+
 ### Ref2VA
 
 Use exactly these six sections, in order:
@@ -86,6 +88,8 @@ overall_soundscape:
 non_diegetic_music:
 ...
 ```
+
+**The six-section family is only for Ref2VA** (when a real guide video is injected). Every other mode uses `integrated_multimodal_description` — shipping a Ref2VA-shaped prompt to a non-Ref2VA workflow is a field-contract failure (`E_FIELD_CONTRACT`), not a naming difference. The compile gate reads the workflow's actual input slots before choosing the family.
 
 ## 3. Reference-label discipline
 

@@ -32,10 +32,13 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 
 1. **选链前先读 `task/dance-composition.json` 里已有 `motions[].chain`**，已用过的条目编号（A3/A6/A7…）不得再选；主题再现必须写 `reprise_of` + `variation`（≥2 维）+ `reprise_reason`。
 2. **每条链必须来自 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 的完整条目**（编号 + 来源曲 + 分解），禁止用摘要或自创动作词。**提示词审计器 `tools/audit_h3_prompt_craft.py` 会扫全稿：一段没有任何可追溯链编号就报 `W_CHAIN_ID_MISSING`**——这是来源事实检查，不是艺术打分。
-3. `floor_layer`（A1 类持续膝弹）是贯穿全片的物理律动，单独声明，不计入动链去重；但不得当作表演动作反复描述。
-4. 段间 hand-off 用不同条目 + 局部细节钩子，不用"站好重新跳"。**每段在正文声明入口与出口姿态**（`entry state` / `exit state`），下一段从该出口进入；跨段姿态断裂由审计器 `W_HANDOFF_MISSING` 报告，语义是否合理由独立评审判断。
-5. 若某风格条目不足，诚实标 `downgrade` 并说明，不得假称来自动作库。
-6. **连续两段都以多次旋转为主时是多样性风险信号**（`W_DIVERSITY_ROTATION`）：高潮由不同类型的链组合构成——脚步驱动、躯干波浪、手臂展开、旋转制动、低位地面动作相互衔接；"提高旋转次数"不是高潮设计。机器只统计旋转词频，是否成立交独立评审。
+   **Chain Reference 合同（`tools/audit_h3_contracts.py`，E_* 阻断）**：每条引用必须同时给出 `library` / `version`（与磁盘库版本一致）/ `chain_id` / `chain_name`（库中真实名称）/ `source`（文件与位置），以及 `Adaptation: retained / modified / duration_mapping`。一个裸编号（如 `chain C10`）不证明选型；AI 自己起的 C 编号不算来源。`E_CHAIN_ID_NOT_IN_LIBRARY` 会把库中不存在的编号拦下。
+3. **Hero 是链的地位，不是动作类别**：Hero = 一段承担核心视觉/表演/叙事作用的**完整动作链**（Preparation → Drive → Peak → Recovery → Exit）；Spin 是动作机制，Peak 是链内重点节点，Final Pose 是结束状态。"hero burst = three fast turns" 把 Hero 降格成旋转别名，由 `E_HERO_SPIN_ALIAS` 阻断。G5 不设 Hero 配额，但凡标为 Hero 的段必须是一条完整链。
+4. `floor_layer`（A1 类持续膝弹）是贯穿全片的物理律动，单独声明，不计入动链去重；但不得当作表演动作反复描述。
+5. 段间 hand-off 用不同条目 + 局部细节钩子，不用"站好重新跳"。**每段在正文声明入口与出口姿态**（`entry state` / `exit state`），下一段从该出口进入；跨段姿态断裂由审计器 `W_HANDOFF_MISSING` 报告，语义是否合理由独立评审判断。
+   **Continuity Engine（P0）**：Recovery 与 Exit State 必须描述同一最终状态——Recovery 若让重心回中、手臂收胸，Exit State 就不能仍保有扭转造型让下一段接续（`E_RECOVERY_EXIT_CONFLICT` 阻断）。Exit State 是"这一段的最终可承接状态"，不是 Recovery 之前的中间画面；要保留造型就只让袖摆/布料自然回落，身体不回中。确定性的是字段一致性，姿态语义由评审判断。
+6. 若某风格条目不足，诚实标 `downgrade` 并说明，不得假称来自动作库。
+7. **连续两段都以多次旋转为主时是多样性风险信号**（`W_DIVERSITY_ROTATION`）：高潮由不同类型的链组合构成——脚步驱动、躯干波浪、手臂展开、旋转制动、低位地面动作相互衔接；"提高旋转次数"不是高潮设计。机器只统计旋转词频，是否成立交独立评审。
 
 ## 身体机制清单（思考清单，不是必填十栏）
 
@@ -67,6 +70,8 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 - 转转按作品需要安排，不设全片次数上限；写清转转的叙事/情绪作用、轴向、支撑与恢复。
   G5 合同只校验转转字段、时间、圈数与轴向是否合法；转转数量与位置由 G6 按这首歌判断。
   区分转转机制（转体/腾空交换/线平衡/地面轴转/揭示），不要只变圈数。
+  **圈数必须是确定值**：上游已有 Audio1 节拍数据时，`two to three turns` / `three or four fast flat turns` 这类模糊表达把精确落点重新模糊化，`E_MOTION_COUNT_VAGUE` 阻断。起转、制动、支撑脚、方向、裙摆分层要在机制里写清。
+- **Capability Registry（P0 可执行性门）**：复合高负荷动作（多次旋转＋外围运镜、后弯＋抬腿、桥式＋头发触地、双膝落地滑行再起身、地面后弯起身接连续手臂动作）标 `W_CAPABILITY_HIGH_LOAD` 并送 Capability Registry 与实际生成验证，脚本不宣称"不可行"也不放行"文字完整即能执行"。有节拍数据时时间窗用确定秒数，`around/about` 由 `W_TIME_VAGUE` 提示。
 - 动作容量：0.3–0.6s=一个 crisp accent；0.6–1.2s=一个短链；1.2–2.5s=复合乐句
   （起手/峰值/回收）；更长=多阶段乐句或 Hero 动作。
 - 时间线：有音频时按实测歌时（manifest beats）落秒；无音频时按动作容量定时长，
@@ -82,3 +87,4 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 - [ ] 转转字段、轴向、时间与恢复写清；没有全片次数配额；连续高潮段不是只靠堆旋转次数
 - [ ] 无音频时不出现 BPM/歌词/`<Audio N>`
 - [ ] 成稿过 `python tools/audit_h3_prompt_craft.py <项目根>`：E_* 为零，W_* 逐条给出评审结论
+- [ ] 成稿过 `python tools/audit_h3_contracts.py <项目根> --merged-file <合并稿>`：Chain Reference / Adaptation / Recovery↔Exit / Hero / 镜头几何 / 圈数 / Audio 绑定全部 E_* 为零（P0 合同门，不交 AI 自评）
