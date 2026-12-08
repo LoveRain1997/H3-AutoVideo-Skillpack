@@ -167,7 +167,7 @@
     "8gb": {"budget": "6gb", "profile": "int4", "text_quant": "int4", "first_run": "0.3-0.5MP / 73 frames", "host_ram": "32GB+ 推荐"},
     "12gb": {"budget": "8gb", "profile": "int4", "text_quant": "int4", "first_run": "0.4-0.6MP / 73 frames", "host_ram": "32GB+"},
     "16gb": {"budget": "12gb", "profile": "nvfp4（Blackwell）/ int4（其它）", "text_quant": "int8", "first_run": "0.5-0.8MP / 73 frames", "host_ram": "32GB+"},
-    "24gb": {"budget": "16gb", "profile": "int4", "text_quant": "int8", "first_run": "0.6-1.0MP / 73-124 frames", "host_ram": "32-64GB"},
+    "24gb": {"budget": "16gb", "profile": "resolver 按硬件优先级选 NVFP4 → INT4 → INT8（支持 NVFP4 的 Blackwell 优先 NVFP4，显存档位不覆盖硬件能力）", "text_quant": "int8", "first_run": "0.6-1.0MP / 73-124 frames", "host_ram": "32-64GB"},
     "32gb+": {"budget": "auto", "profile": "int4；INT8 需登记兼容", "text_quant": "int8", "first_run": "0.8-1.3MP / 124 frames", "host_ram": "64GB+"}
   },
   "resolver": {

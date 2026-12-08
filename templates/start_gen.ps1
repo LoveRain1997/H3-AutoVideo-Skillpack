@@ -39,6 +39,22 @@ if (-not $inDir)  { $inDir  = Join-Path $root 'input' }
 if (-not $outDir) { $outDir = Join-Path $root 'output' }
 Write-Host "输入目录：$inDir"
 
+# ---- 本次生效的生成方案：从实际工程配置重新生成，不读 AI 事前的说明 ----
+$describeTool = Join-Path $root 'tools\describe_generation.py'
+if ($env:H3_SKILLPACK_ROOT -and -not (Test-Path $describeTool)) {
+  $describeTool = Join-Path $env:H3_SKILLPACK_ROOT 'tools\describe_generation.py'
+}
+if (Test-Path $describeTool) {
+  & python $describeTool $root 2>&1 | Out-Null
+  $profilePath = Join-Path $root 'generation-profile.json'
+  $planPath = Join-Path $root '生成方案说明.md'
+  if (Test-Path $planPath) {
+    Write-Host '--- 本次生成方案（读取当前工程配置）---'
+    Get-Content -Encoding UTF8 $planPath | Select-Object -First 16 | ForEach-Object { Write-Host $_ }
+    if ((Get-Content -Encoding UTF8 $planPath).Count -gt 16) { Write-Host '  ...（完整内容见 生成方案说明.md）' }
+  }
+}
+
 # ---- engine: ComfyUI (default) or Tela ----
 # Source order: --engine (CLI) > project.json engine > interactive choice (default ComfyUI).
 # --silent / --no-interactive never asks: project.json engine, else ComfyUI.
@@ -760,6 +776,16 @@ for ($i = 1; $i -le 120; $i++) {
 if (-not $ready) {
   Write-Host '服务启动失败。请查看 cf-server.log'
   exit 1
+}
+
+# Tela 预算与文本量化必须在 server / cli 两种通道下一致：Runner 会带着这些
+# 环境变量调用 tela render。cli 分支不启动 tela serve，之前没同步这里。
+if ($engine -eq 'tela') {
+  if ($vramBudget) { $env:TELA_VRAM_BUDGET = $vramBudget }
+  if ($textQuant)  { $env:TELA_TEXT_QUANT  = $textQuant }
+  $shownBudget = if ($vramBudget) { $vramBudget } else { 'auto' }
+  $shownText = if ($textQuant) { $textQuant } else { 'default' }
+  Write-Host "Tela 生效配置：transport=$transport / budget=$shownBudget / text=$shownText"
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.

@@ -311,6 +311,8 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
     out = {"ok": True, "checkpoint": best["name"], "quant": best["quant"],
            "format": best["format"], "capabilities": best["capabilities"],
            "vram_budget": rec.get("vram_budget"), "vram_tier": rec.get("tier"),
+           "tela_text_quant": rec.get("tela_text_quant"),
+           "vram_detected": bool(gpu.get("vram_total_mb") and float(gpu["vram_total_mb"]) > 0),
            "models_dir": models_dir, "source": "tela doctor",
            "origin": best["origin"], "gpu": {"name": gpu.get("name"), "cc": cc},
            "rejected_checkpoints": rejected}
@@ -369,7 +371,11 @@ def recommend_vram(profiles: dict, vram_total_mb, ram_gb=None) -> dict:
     except (TypeError, ValueError):
         mb = 0.0
     if mb <= 0:
-        tier = "16gb"
+        # No reliable VRAM reading: report unknown rather than guessing a tier.
+        # The launcher must show "显存未知" and let the user choose a budget.
+        out = {"tier": "unknown", "vram_detected": False,
+               "note": "未检测到可靠显存，需用户显式指定预算；不按 16GB 猜测"}
+        return out
     elif mb < 11000:
         tier = "8gb"
     elif mb < 15000:
