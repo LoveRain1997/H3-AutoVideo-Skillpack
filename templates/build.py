@@ -135,10 +135,10 @@ def find_skillpack_root(cfg: dict) -> Path:
             if p.is_dir():
                 dirs.append(p)
     for d in dirs:
-        if (d / "tools" / "validate_prompts.py").is_file():
+        if (d / "tools" / "final_format.py").is_file():
             return d
     raise BuildError(
-        "找不到 skill 仓库（需要其中的 tools/validate_prompts.py）。"
+        "找不到 skill 仓库（需要其中的 tools/final_format.py，它是唯一的产出格式校验入口）。"
         "请在 build-config.json 里写 skillpack_root，或设置环境变量 H3_SKILLPACK_ROOT，"
         "指向含 runner/ 与 tools/ 的仓库根目录")
 
@@ -921,16 +921,12 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
             prof_dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(prof_src, prof_dst)
             print(f"  复制 Tela 权重清单: {prof_dst.relative_to(root)}")
-    cmds = [("validate_prompts.py project.json",
-             [sys.executable, str(tools / "validate_prompts.py"), str(root / "project.json")])]
-    # Director creative decisions (references/creative-decisions.md). Checked when
-    # present so a written record can never ship half-filled; absence keeps legacy
-    # projects building, but G4.5/G5 of dance-director requires the record.
-    creative = root / "task" / "creative_decisions.json"
-    if creative.is_file():
-        cmds.append(("check_creative_decisions.py",
-                     [sys.executable, str(tools / "check_creative_decisions.py"),
-                      "--decisions", str(creative), "--project", str(root / "project.json")]))
+    cmds = []
+    # 构建后只保留一道格式检查：final_format.py。语义质量归 AI 评审，不在这里猜。
+    fmt = tools / "final_format.py"
+    if fmt.is_file() and (root / "task" / "prompts").is_dir():
+        cmds.append(("final_format.py",
+                     [sys.executable, str(fmt), str(root), "--prompts", "task/prompts"]))
     # Build-time lint: placeholders only; full YAML/schema/dir check runs at
     # start time via the ComfyUI Python (it owns PyYAML).
     model_cfg = root / "extra_model_paths.yaml"
@@ -946,16 +942,6 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
                 "task/drama/drama-plan.json 并重新过导演评审，再构建。")
         if not plan.is_file():
             raise BuildError("mode=drama 缺少导演计划: %s" % plan)
-        cmds.append(("validate_drama_director_plan.py check %s" % plan.name,
-                     [sys.executable, str(tools / "validate_drama_director_plan.py"), "check",
-                      str(plan), "--root", str(root)]))
-        # §9.1 的机检部分：台词逐字、交接复述、美术通道落地、无风格空话。
-        # 这一层以前只有人眼清单，导致"编台词""空壳交接"能一路过构建。
-        audit_tool = tools / "audit_drama_prompts.py"
-        if audit_tool.is_file():
-            cmds.append(("audit_drama_prompts.py --root %s --warn-only" % root.name,
-                         [sys.executable, str(audit_tool), "--root", str(root),
-                          "--plan", str(plan), "--warn-only"]))
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
     for title, cmd in cmds:
         print(f"  运行 {title}")

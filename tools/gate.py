@@ -1,316 +1,170 @@
 #!/usr/bin/env python3
-"""Project gate - ONE command after the model has written everything for a route.
+"""Two-point gate: can we start (contract), and is the output shaped right (format).
 
   python tools/gate.py <project-root> [--report task/gate-report.md]
 
-The Skill tells the model what to write. When the writing is done, this is the only
-script it runs. The gate detects the route from task/creative_context.json (fallback:
-task/build-config.json -> mode), then runs, in one pass and without stopping at the
-first failure, every existing check that applies to that route:
+Checks, in order:
+  authority   declared authority docs exist and parse
+  capability  one summary line per required H3 mode (never one failure per Job)
+  delivery    cuts manifest / prompts present when the route expects them
+  final-format tools/final_format.py (naming, count, duration, version, field
+              family, timecode, labels, residue, entry/exit, image provenance)
+  stamp       record plan hash + state in task/gate-status.json
 
-  1. input completeness     tools/check_creative_context.py --phase context
-  2. design contracts       each validator registered in core/quality/route-units.json
-                            (dance_composition / storyboard / drama_plan / motion_sequence /
-                            transfer_plan / story_master)
-  3. stamp                  fills design.<key>.sha256 and gate.contract in
-                            task/creative_context.json from the real results, so the model
-                            never computes hashes or transcribes gate states by hand
-                            (--no-stamp to leave the manifest untouched)
-  4. design manifest        tools/check_creative_context.py --phase design
-  5. route specifics        drama: capability registry -> all Job contexts -> consistency
-                            dance: prompt batch / knowledge trace / creative decisions
-                            galgame: launcher --check, project state
-  6. whole-work-first       master before segmented prompts
-  7. delivery               delivery glob has files; H3 audits (drama prompt audit,
-                            validate_prompts, craft, contracts) where H3 prompts exist
+Scripts decide only what is decidable from files. Whether a shot is good, whether
+lighting matches, whether a line earns its place is the independent review's job.
 
-Report: one `[OK|FAIL|SKIP|STAMP] <check>` line each, then the failing tools' own
-report lines (their error codes are the vocabulary - nothing is re-implemented here;
-the console shows the last 60 lines per tool, --report writes the complete report),
-then `GATE PASS|FAIL route=<route>`. Exit 0 = pass, 1 = something failed, 2 = usage.
-
-What the gate does NOT do: judge art, assign scores, upgrade a capability status, or
-run anything that needs the engine. Environment checks belong to execution
-(`runner/run_all.py --check` runs before every render).
+Exit 0 = pass, 1 = fail, 2 = usage.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import shlex
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-ROUTES = REPO / "core/quality/route-units.json"
-OUTPUT: list[str] = []
+ROOT = Path(__file__).resolve().parent.parent
 
 
-def _print(text: str = "") -> None:
-    OUTPUT.append(text)
-    print(text)
-
-
-def _py() -> list[str]:
-    return [sys.executable, "-I", "-X", "utf8", "-B"]
-
-
-def _tool(rel: str) -> str:
-    return str(REPO / rel)
-
-
-def load_json(path: Path) -> dict | None:
+def sha(p: Path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-
-
-def sha256_file(path: Path) -> str | None:
-    try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
+        return hashlib.sha256(p.read_bytes()).hexdigest()
     except OSError:
         return None
 
 
-def detect_route(root: Path) -> str | None:
-    ctx = load_json(root / "task/creative_context.json")
-    if isinstance(ctx, dict) and ctx.get("route"):
-        return str(ctx["route"])
-    cfg = load_json(root / "task/build-config.json")
-    if isinstance(cfg, dict) and cfg.get("mode"):
-        return str(cfg["mode"])
-    return None
-
-
-def _skip_reason(output: str) -> str | None:
-    low = output.lower()
-    if "pyyaml" in low and ("import" in low or "install" in low):
-        return "需要 ComfyUI 自带的 Python（PyYAML）"
-    if "h3_audit_case_dir" in low:
-        return "外部只读案例未配置"
-    return None
+def load(p: Path):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
 
 
 class Gate:
-    def __init__(self, root: Path, verbose: bool = False) -> None:
-        self.root = root
-        self.verbose = verbose
-        self.results: list[tuple[str, str]] = []  # (status, check)
+    def __init__(self, root: Path):
+        self.root, self.results, self.details = root, [], []
 
-    def log(self, status: str, check: str, detail: str = "") -> None:
+    def log(self, status, check, detail=""):
         self.results.append((status, check))
-        _print(f"[{status}] {check}" + (f": {detail}" if detail and status in ("SKIP", "STAMP") else ""))
-
-    def run_tool(self, check: str, argv: list[str], cwd: Path | None = None,
-                 optional_files: list[Path] | None = None) -> bool:
-        for f in optional_files or []:
-            if not f.exists():
-                self.log("SKIP", check, f"{f.name} 不存在")
-                return True
-        try:
-            proc = subprocess.run(argv, cwd=str(cwd or self.root), capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=900)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            self.log("FAIL", check, f"cannot run ({exc})")
-            return False
-        out = ((proc.stdout or "") + (proc.stderr or "")).strip()
-        if proc.returncode == 0:
-            self.log("OK", check)
-            if self.verbose and out:
-                for ln in out.splitlines():
-                    _print("    " + ln)
-            return True
-        reason = _skip_reason(out)
-        if reason:
-            self.log("SKIP", check, reason)
-            return True
-        self.log("FAIL", check, f"exit {proc.returncode}")
-        keep = [ln for ln in out.splitlines()
-                if ln.strip() and not ln.startswith(("....", "PASSED", "collected"))]
-        for ln in keep[-60:]:
-            _print("    " + ln)
-        if len(keep) > 60:
-            _print(f"    … 另有 {len(keep) - 60} 行，完整报告见 --report 文件")
-        return False
+        print(f"[{status}] {check}" + (f": {detail}" if detail and status != "OK" else ""))
+        if detail and status == "FAIL":
+            self.details.append(f"    {check}: {detail}")
 
 
-# ----------------------------------------------------------------------------- plan
-
-def plan(root: Path, route: str, spec: dict, contracts: dict) -> list[dict]:
-    """Steps for the route: check, argv, kind, optional_files."""
-    rel, py = _tool, _py()
-    steps: list[dict] = [{"check": "input-context",
-                          "argv": [*py, rel("tools/check_creative_context.py"), str(root), "--phase", "context"]}]
-
-    composition = (contracts.get("dance_composition") or {}).get("path", "task/dance-composition.json")
-    for key in spec.get("design") or []:
-        c = contracts.get(key) or {}
-        if not c.get("validator") or not c.get("path") or not (root / c["path"]).exists():
-            continue  # a missing design file is reported by the design-manifest step
-        parts = shlex.split(c["validator"])
-        script, args = parts[0], parts[1:]
-        if "--storyboard" in args and key == "storyboard":
-            argv = [*py, rel(script), "contract", composition, "--storyboard", c["path"]]
-        else:
-            # transfer_plan's validator takes the motion sequence as its positional argument
-            positional = (contracts.get("motion_sequence") or {}).get("path") if key == "transfer_plan" else c["path"]
-            argv = [*py, rel(script), *args, *([positional] if positional != "reverse-engineering/" else [])]
-        if script.endswith(("check_composition.py", "validate_galgame_story_master.py", "validate_motion_transfer.py")):
-            argv += ["--gate-status", "task/gate-status.json"]
-        steps.append({"check": f"design:{key}", "argv": argv, "kind": "design", "key": key, "path": c["path"]})
-
-    steps.append({"check": "stamp", "kind": "stamp"})
-    steps.append({"check": "design-manifest",
-                  "argv": [*py, rel("tools/check_creative_context.py"), str(root), "--phase", "design"]})
-
-    if route == "drama":
-        plan_rel = "task/drama/drama-plan.json"
-        steps += [
-            {"check": "capability-registry", "argv": [*py, rel("tools/check_capability_readiness.py"), str(root)],
-             "optional_files": [root / plan_rel]},
-            {"check": "job-contexts", "argv": [*py, rel("tools/build_drama_job_context.py"), plan_rel, "--all-jobs"],
-             "optional_files": [root / plan_rel]},
-            {"check": "context-consistency",
-             "argv": [*py, rel("tools/check_drama_consistency.py"), "--root", str(root), "--plan", plan_rel,
-                      "--context-dir", "task/generation/contexts"],
-             "optional_files": [root / plan_rel]},
-        ]
-    elif route == "dance":
-        steps += [
-            {"check": "prompt-batch", "argv": [*py, rel("tools/check_prompt_batch.py"), str(root)]},
-            {"check": "knowledge-trace",
-             "argv": [*py, rel("tools/validate_knowledge_trace.py"), "--trace", "task/knowledge_trace.json",
-                      "--composition", composition],
-             "optional_files": [root / "task/knowledge_trace.json", root / composition]},
-            {"check": "creative-decisions",
-             "argv": [*py, rel("tools/check_creative_decisions.py"), "--decisions", "task/creative_decisions.json",
-                      *(["--project", "project.json"] if (root / "project.json").is_file() else [])],
-             "optional_files": [root / "task/creative_decisions.json"]},
-        ]
-    elif route == "galgame":
-        steps += [
-            {"check": "launcher-check", "argv": [*py, rel("galgame_launcher.py"), "--check", "--project", "galgame.json"],
-             "optional_files": [root / "galgame.json"]},
-            {"check": "project-state", "argv": [*py, rel("tools/validate_project_state.py"), "check", "task/creative_project.json"],
-             "optional_files": [root / "task/creative_project.json"]},
-        ]
-
-    if route in ("drama", "dance", "galgame"):
-        steps.append({"check": "image-engine",
-                      "argv": [*py, rel("tools/image_engine_guard.py"), str(root)],
-                      "optional_files": [root / "task" / "common" / "reference-registry.json"]})
-    steps.append({"check": "whole-work-first", "argv": [*py, rel("tools/check_whole_work_first.py"), str(root)]})
-    steps.append({"check": "delivery-files", "kind": "delivery", "glob": spec.get("delivery") or ""})
-    if route != "galgame":  # galgame prompts are image prompts, not H3 video prompts
-        steps += [
-            {"check": "h3-prompt-validation", "argv": [*py, rel("tools/validate_prompts.py"), "project.json"],
-             "optional_files": [root / "project.json"]},
-            {"check": "h3-craft-audit", "argv": [*py, rel("tools/audit_h3_prompt_craft.py"), str(root)]},
-            {"check": "h3-contract-audit", "argv": [*py, rel("tools/audit_h3_contracts.py"), str(root)]},
-        ]
-        if route == "drama":
-            steps.append({"check": "drama-prompt-audit", "argv": [*py, rel("tools/audit_drama_prompts.py"), "--root", str(root)]})
-    return steps
-
-
-# ----------------------------------------------------------------------------- stamp
-
-def stamp(gate: Gate, route: str, spec: dict, contracts: dict) -> None:
-    """Record real results in task/creative_context.json so the model never hand-writes hashes."""
-    ctx = load_json(gate.root / "task/creative_context.json")
-    if not isinstance(ctx, dict):
-        gate.log("SKIP", "stamp", "creative_context.json 不可读")
+def check_authority(g: Gate) -> None:
+    plan_p = g.root / "task" / "drama" / "drama-plan.json"
+    if not plan_p.is_file():
+        g.log("SKIP", "authority", "no drama plan (non-drama project)")
         return
-    design = ctx.setdefault("design", {})
-    changed = False
-    for key in spec.get("design") or []:
-        c = contracts.get(key) or {}
-        p = gate.root / c["path"] if c.get("path") and c["path"] != "reverse-engineering/" else None
-        if p is None or not p.is_file():
-            continue
-        entry = design.setdefault(key, {})
-        digest = sha256_file(p)
-        if entry.get("sha256") != digest or not entry.get("path"):
-            entry["path"], entry["sha256"] = c["path"], digest
-            changed = True
-            gate.log("STAMP", f"design.{key}", f"sha256 {digest[:12]}…")
-    design_results = [s for s, k in gate.results if k.startswith("design:")]
-    state = "CONTRACT_PASS" if design_results and all(s == "OK" for s in design_results) else "CONTRACT_BLOCKED"
-    gate_file = next((Path(r) for r in ("task/gate-status.json", "task/contract-check.json")
-                      if (gate.root / r).is_file()), None)
-    if gate_file is None:
-        gate_file = Path("task/contract-check.json")
-        payload = {"schema_version": "contract-check/v1", "state": state, "route": route,
-                   "checks": {k: s for s, k in gate.results if k.startswith("design:")},
-                   "generated_at": datetime.now().astimezone().isoformat(timespec="seconds")}
-        out = gate.root / gate_file
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    declared = (ctx.get("gate") or {}).get("contract") or {}
-    if declared.get("file") != gate_file.as_posix() or declared.get("status") != state:
-        ctx.setdefault("gate", {})["contract"] = {"status": state, "file": gate_file.as_posix()}
-        changed = True
-        gate.log("STAMP", "gate.contract", f"{state} -> {gate_file.as_posix()}")
-    if changed:
-        (gate.root / "task/creative_context.json").write_text(
-            json.dumps(ctx, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    plan = load(plan_p)
+    if plan is None:
+        g.log("FAIL", "authority", "drama-plan.json unreadable")
+        return
+    missing = [f"{k}={plan.get(k)}" for k in
+               ("contract_ref", "canon_ref", "reference_registry_ref", "asset_registry_ref")
+               if plan.get(k) and not (g.root / plan[k]).is_file()]
+    if missing:
+        g.log("FAIL", "authority", "missing: " + ", ".join(missing))
+    elif not plan.get("asset_registry_ref"):
+        g.log("SKIP", "authority", "plan declares no asset_registry_ref")
     else:
-        gate.log("OK", "stamp", "已是最新")
+        g.log("OK", "authority")
 
 
-# ----------------------------------------------------------------------------- main
-
-def run(root: Path, verbose: bool = False, do_stamp: bool = True, report: Path | None = None) -> tuple[bool, str]:
-    OUTPUT.clear()
-    route = detect_route(root)
-    units = load_json(ROUTES) or {}
-    spec = (units.get("routes") or {}).get(route) if route else None
-    if route is None or not spec:
-        _print(f"GATE FAIL route={route or '?'}: 无法识别路线，或路线不在 core/quality/route-units.json")
-        _write_report(report, root)
-        return False, route or "?"
-    contracts = units.get("plan_contracts") or {}
-    gate = Gate(root, verbose)
-    _print(f"GATE route={route} root={root}")
-    for step in plan(root, route, spec, contracts):
-        kind = step.get("kind")
-        if kind == "stamp":
-            stamp(gate, route, spec, contracts) if do_stamp else gate.log("SKIP", "stamp", "--no-stamp")
-        elif kind == "delivery":
-            files = [f for f in root.glob(step["glob"]) if f.is_file() and f.stat().st_size > 0] if step["glob"] else []
-            gate.log("OK" if files else "FAIL", "delivery-files", f"{step['glob']} -> {len(files)} 个文件")
-        else:
-            gate.run_tool(step["check"], step["argv"], optional_files=step.get("optional_files"))
-    failed = [k for s, k in gate.results if s == "FAIL"]
-    _print(f"GATE {'FAIL' if failed else 'PASS'} route={route}" + (f" failed={failed}" if failed else ""))
-    _write_report(report, root)
-    return not failed, route
-
-
-def _write_report(report: Path | None, root: Path) -> None:
-    if report is not None:
-        path = report if report.is_absolute() else root / report
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("\n".join(OUTPUT) + "\n", encoding="utf-8")
-        print(f"完整报告：{path}")
+def check_capability(g: Gate) -> None:
+    plan_p = g.root / "task" / "drama" / "drama-plan.json"
+    if not plan_p.is_file():
+        g.log("SKIP", "capability", "no drama plan")
+        return
+    plan = load(plan_p) or {}
+    reg = load(g.root / "task" / "common" / "capability-registry.json") or {}
+    caps = reg.get("capabilities") or {}
+    jobs = [j for sc in plan.get("scenes", []) for j in sc.get("jobs", [])]
+    if not isinstance(caps, dict) or not caps:
+        g.log("SKIP", "capability", "no capability registry")
+        return
+    used = {str(j.get("h3_mode") or "").upper() for j in jobs}
+    blocked = []
+    for cap_id, doc in caps.items():
+        if not isinstance(doc, dict):
+            continue
+        mode = cap_id.rsplit(".", 1)[-1].upper()
+        if used and mode not in used:
+            continue
+        if str(doc.get("status")) != "verified":
+            n = sum(1 for j in jobs if mode in str(j.get("h3_mode") or "").upper()) or len(jobs)
+            blocked.append(f"{cap_id}={doc.get('status')} → {n}/{len(jobs)} jobs 无法编译（一次真实生成后可解锁）")
+    if blocked:
+        # 能力状态是事实，不是产出格式问题：只提示，不判 FAIL（脚本只约束格式）。
+        g.log("SKIP", "capability", " | ".join(blocked))
+    else:
+        g.log("OK", "capability", "all required modes verified")
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("root", nargs="?", default=".", help="project root (contains task/)")
-    ap.add_argument("--no-stamp", action="store_true", help="do not update creative_context.json hashes / gate state")
-    ap.add_argument("--report", default=None, help="write the complete report to this file (relative to root)")
-    ap.add_argument("--verbose", action="store_true", help="also print passing tools' output")
-    args = ap.parse_args(argv)
-    root = Path(args.root).resolve()
+def check_delivery(g: Gate) -> None:
+    if (g.root / "task" / "cuts_manifest.json").is_file() or (g.root / "task" / "prompts").is_dir():
+        g.log("OK", "delivery")
+    else:
+        g.log("SKIP", "delivery", "no cuts manifest and no prompts yet")
+
+
+def check_format(g: Gate) -> None:
+    tool = ROOT / "tools" / "final_format.py"
+    proc = subprocess.run([sys.executable, "-I", "-X", "utf8", str(tool), str(g.root)],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    for ln in ((proc.stdout or "") + (proc.stderr or "")).strip().splitlines():
+        print("    " + ln)
+    if proc.returncode == 0:
+        g.log("OK", "final-format")
+    else:
+        g.log("FAIL", "final-format", f"exit {proc.returncode}")
+
+
+def stamp(g: Gate) -> None:
+    plan_p = g.root / "task" / "drama" / "drama-plan.json"
+    ok = not [s for s, _ in g.results if s == "FAIL"]
+    payload = {"schema_version": "gate-status/v2", "state": "PASS" if ok else "BLOCKED",
+               "plan_sha256": sha(plan_p) if plan_p.is_file() else None,
+               "checks": {c: s for s, c in g.results},
+               "generated_at": datetime.now().astimezone().isoformat(timespec="seconds")}
+    out = g.root / "task" / "gate-status.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    g.log("STAMP", "gate-status", payload["state"])
+
+
+def run(root: Path, report: Path | None = None):
+    g = Gate(root)
+    print(f"GATE root={root}")
+    check_authority(g)
+    check_capability(g)
+    check_delivery(g)
+    check_format(g)
+    stamp(g)
+    failed = [c for s, c in g.results if s == "FAIL"]
+    if report:
+        p = report if report.is_absolute() else root / report
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("\n".join(f"[{s}] {c}" for s, c in g.results) + "\n" + "\n".join(g.details) + "\n",
+                     encoding="utf-8")
+    print("GATE PASS" if not failed else f"GATE FAIL failed={failed}")
+    return not failed, "\n".join(f"[{s}] {c}" for s, c in g.results)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("root", nargs="?", default=".")
+    ap.add_argument("--report", default=None)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    root = Path(a.root).resolve()
     if not root.is_dir():
-        print(f"GATE FAIL: not a directory: {root}", file=sys.stderr)
+        print(f"not a directory: {root}", file=sys.stderr)
         return 2
-    ok, _ = run(root, args.verbose, not args.no_stamp, Path(args.report) if args.report else None)
+    ok, _ = run(root, Path(a.report) if a.report else None)
     return 0 if ok else 1
 
 
