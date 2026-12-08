@@ -222,7 +222,7 @@
     },
     "16gb": {
       "budget": "16gb",
-      "profile": "nvfp4（RTX 50 系默认，12.83GB 权重；非 Blackwell 自动回落 int8 混合主干）",
+      "profile": "nvfp4 ref2va（仅 Ref2VA，12.83GB；FL2VA 用 minimax-h3-fl2va-nvfp4；混合工程用 int8 混合主干）",
       "text_quant": "int8",
       "first_run": "1.0MP / 384 帧单窗（384 帧显存占用待实测；328 帧 int8 实测峰值 14.99GB）",
       "host_ram": "32GB+"
@@ -273,13 +273,13 @@
   },
   "profiles": {
     "nvfp4": {
-      "label": "NVFP4（Blackwell 专用 sm_120 / sm_121；RTX 50 系 16GB 档默认）",
+      "label": "NVFP4（两份专用权重：ref2va 只跑 Ref2VA，fl2va 只跑 FL2VA；RTX 50 系 16GB 的 Ref2VA 默认）",
       "requires_cc": [
         120,
         121
       ],
       "quant": "dit=nvfp4a8,vae-video-dec=int8",
-      "quant_note": "用户 2026-12-09 定：50 系 16GB 默认。dit=nvfp4 最快；dit=nvfp4a8 同一份权重、同显存，官方实测保真度更高，默认取 nvfp4a8；非 Blackwell 回落 int8 混合主干",
+      "quant_note": "用户 2026-12-09 定：50 系 16GB 的 Ref2VA 默认。ref2va-nvfp4 与 fl2va-nvfp4 是两份互不通用的权重，不可互换；混合 Ref2VA + FL2VA 的工程必须用 int8 混合主干。dit=nvfp4a8 官方实测保真度高于 dit=nvfp4，同显存",
       "lora_mode": "branch",
       "checkpoints": {
         "ref2va": {

@@ -203,6 +203,11 @@
 - **现象**：`tela serve` 日志没有 `windows=` 行，无法直接数窗口。
 - **口径**：v0.4.31 单次采样不打印窗口规划行，Runner 以“本次新增日志无分窗记录”判单窗；一旦出现 `context_window` 却读不到窗口数、或找不到 serve 日志，就判**未验证并失败**，不静默放行。外接服务（`tela_autostart=false`）必须把 `execution-policy.json` 的 `tela_server_log` 指到它的日志，否则不给过。
 
+### 35. NVFP4 权重跑错任务：首尾帧段不动 / 报 checkpoint 不支持
+- **现象**：16GB 的 50 系卡默认选了 `minimax-h3-ref2va-nvfp4.safetensors`，first_frame / last_frame 段却跑出空镜或直接失败。
+- **根因**：NVFP4 不是混合主干，是两份专用权重——`ref2va-nvfp4` 只覆盖 Ref2VA，`fl2va-nvfp4` 只覆盖 FL2VA，不能互换；而且一个 `tela serve` 只装载一份 checkpoint。
+- **对策**：FL2VA 段改用 `minimax-h3-fl2va-nvfp4.safetensors`（quant 仍是 `dit=nvfp4a8,vae-video-dec=int8`）；同一工程里既有 Ref2VA 又有 FL2VA，直接换 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` + `dit=int8`（一份覆盖两种），或按任务拆工程分别跑。Runner 预检会拦这两种误用，不用等出片才发现。
+
 ## 图片引擎与环境约束（2026-12-08 实锤）
 
 ### 35. `ModuleNotFoundError: No module named 'torch'`
