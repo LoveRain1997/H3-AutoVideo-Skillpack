@@ -63,6 +63,43 @@ def load(path: Path, report: Report, where: str):
     return None
 
 
+
+ID_LIKE = re.compile(r"^(AST|LOC|PROP|CHR)-")
+
+
+def collect_asset_ids(reg: dict, report: "Report") -> tuple[set[str], dict[str, str]]:
+    """Read both registry shapes: canonical assets[] and grouped characters/locations/props.
+
+    Returns (all_ids, {location_id: location_id}). A registry that yields no ids is a
+    blocking error: silently skipping every asset check is how LOC-A-YARD used to pass.
+    """
+    ids: set[str] = set()
+    locs: dict[str, str] = {}
+    if isinstance(reg.get("assets"), list):
+        for a in reg["assets"]:
+            aid = a.get("asset_id")
+            if not isinstance(aid, str) or not aid:
+                continue
+            ids.add(aid)
+            if a.get("kind") in ("location", "scene", "place"):
+                locs[aid] = aid
+        return ids, locs
+    for group, kind in (("characters", "character"), ("locations", "location"), ("props", "prop")):
+        for a in reg.get(group) or []:
+            if not isinstance(a, dict):
+                continue
+            aid = a.get("asset_id")
+            if not isinstance(aid, str) or not aid:
+                continue
+            ids.add(aid)
+            if kind == "location" or a.get("kind") in ("location", "scene", "place"):
+                locs[aid] = aid
+    if not ids:
+        report.error("E_ASSET_REGISTRY_SHAPE", "asset_registry_ref",
+                     "registry parsed to zero asset ids; expected assets[] or "
+                     "characters/locations/props arrays (asset checks cannot be skipped)")
+    return ids, locs
+
 def collect_events(job: dict) -> list[dict]:
     out = []
     for track in TRACKS:
@@ -122,8 +159,11 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
     if isinstance(refs, dict):
         ref_ids = {r.get("reference_id") for r in refs.get("references", []) if r.get("reference_id")}
     assets = authority_doc("asset_registry_ref")
+    location_ids: dict[str, str] = {}
     if isinstance(assets, dict):
-        asset_ids = {a.get("asset_id") for a in assets.get("assets", []) if a.get("asset_id")}
+        asset_ids, location_ids = collect_asset_ids(assets, report)
+        if not asset_ids:
+            asset_ids = set()
 
     def need_canon(ids: list | None, loc: str, kind: str) -> None:
         for j, cid in enumerate(ids or []):
@@ -135,9 +175,55 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
             if ref_ids and rid not in ref_ids:
                 report.error("E_REF_UNRESOLVED", f"{loc}[{j}]", f"unknown reference_id {rid!r}")
 
+    def resolve_id(aid: str) -> str | None:
+        """Exact match first; then suffix alias so PROP-A-BREAD resolves to AST-A-BREAD and
+        gets a warning instead of a fake pass. Returns the canonical id or None."""
+        if aid in asset_ids:
+            return aid
+        token = aid.split("-", 1)[1] if "-" in aid else aid
+        for known in asset_ids:
+            if known.split("-", 1)[1:] and known.split("-", 1)[1] == token:
+                return known
+        return None
+
     def need_asset(aid, loc: str) -> None:
-        if asset_ids and aid not in asset_ids:
+        if isinstance(aid, dict):
+            aid = aid.get("asset_id") or aid.get("prop_id") or aid.get("id")
+        if not isinstance(aid, str) or not aid.strip():
+            report.error("E_SCHEMA_REQUIRED", loc,
+                         "asset reference must carry asset_id / prop_id (got "
+                         f"{type(aid).__name__}: {aid!r})")
+            return
+        hit = resolve_id(aid)
+        if hit is None and asset_ids:
             report.error("E_REF_UNRESOLVED", loc, f"unknown asset_id {aid!r}")
+        elif hit and hit != aid:
+            report.warn("W_ASSET_ID_ALIAS", loc,
+                        f"{aid!r} resolves only by suffix to registry id {hit!r}; "
+                        "the plan should cite the registry id verbatim")
+
+    def need_space(space, scene_aid, loc: str) -> None:
+        """blocking.space_id used to be unvalidated: LOC-A-YARD passed while the registry
+        only knows AST-A-*. Any id-shaped value must resolve; free-form names are notes."""
+        if not isinstance(space, str) or not space.strip():
+            return
+        if not ID_LIKE.match(space):
+            report.note("N_SPACE_FREEFORM", loc,
+                        f"space_id {space!r} is not id-shaped; register it as a location asset to make it checkable")
+            return
+        hit = resolve_id(space)
+        if location_ids and hit is None:
+            report.error("E_SPACE_NOT_REGISTERED", loc,
+                         f"space_id {space!r} is not a registered location asset "
+                         f"(known: {', '.join(sorted(location_ids)) or 'none'})")
+        elif hit != space:
+            report.warn("W_SPACE_ID_ALIAS", loc,
+                        f"space_id {space!r} resolves only by suffix to {hit!r}; cite the registry id")
+        canonical_scene = resolve_id(scene_aid) if isinstance(scene_aid, str) else None
+        if hit and canonical_scene and hit != canonical_scene:
+            report.warn("W_SPACE_SCENE_MISMATCH", loc,
+                        f"blocking space {space} differs from scene location {scene_aid}; "
+                        "state why in axis_definition")
 
     for i, scene in enumerate(plan.get("scenes", [])):
         loc = f"scenes[{i}]"
@@ -149,6 +235,8 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
             report.error("E_SCHEMA_REQUIRED", f"{loc}.dramatic_change",
                          "a scene must state the concrete change it completes")
         need_asset(scene.get("location_asset_id"), f"{loc}.location_asset_id")
+        need_space((scene.get("blocking") or {}).get("space_id"),
+                   scene.get("location_asset_id"), f"{loc}.blocking.space_id")
 
         aud = scene.get("audience_state", {})
         if not aud.get("attention_target"):
