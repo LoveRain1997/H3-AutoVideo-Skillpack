@@ -57,8 +57,8 @@
 
 | 门 | 脚本 | 卡什么 |
 |---|---|---|
-| `CONTEXT_INCOMPLETE` | `tools/check_creative_context.py` | 按 `route-units.json` 的本路线必备 Skill 是否全文读过（行数+哈希）、物料是否真看真听、设计产物与合同是否在案；全靠 `task/creative_context.json` 对账 |
-| `CONTRACT_BLOCKED` / `NOT_RUN` | 路线合同脚本：`dance-quality-system/check_composition.py contract` / `tools/validate_drama_director_plan.py check` / `tools/validate_galgame_story_master.py check` | 编舞与分镜 / 短剧计划 / 故事母版的结构契约；非 PASS 不出母稿 |
+| `CONTEXT-READY` / `DESIGN-CONTRACT-PASS` | `tools/check_creative_context.py <项目根> --phase context\|design` | 两阶段：`context` 在设计前只查 Skill 全文（行数+哈希）、物料真看真听、用户约束与执行能力，**不要求设计产物**；`design` 在设计后加查设计产物 path/sha256 与 `gate.contract=CONTRACT_PASS`。按 `task/creative_context.json` + `route-units.json` 对账，两种 manifest 形态（列表/字典）都接受 |
+| `CONTRACT_BLOCKED` / `NOT_RUN` | 路线合同脚本：`dance-quality-system/check_composition.py contract` / `tools/validate_drama_director_plan.py check` / `tools/validate_galgame_story_master.py check` / `tools/validate_motion_transfer.py check --plan` | 编舞与分镜 / 短剧计划 / 故事母版 / 动作序列与迁移方案的结构契约；非 PASS 不出母稿 |
 | `PROMPT-BATCH FAIL` | `tools/check_prompt_batch.py` | 段数、段号、时长、版本与母稿一致；新旧混版、漏写一律整批失败 |
 
 ## 路线分工

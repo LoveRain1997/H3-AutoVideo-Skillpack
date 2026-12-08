@@ -35,7 +35,7 @@ creative_context_manifest:
   route: dance | drama | motion_transfer | galgame
   unit: 本单元标识（整支曲 / 第几集 / 哪组源视频 / 哪一章）
 
-  skills:      # 每条都要 read: full，并给 path + sha256 + total_lines
+  skills:      # 规范示例用列表；check_creative_context.py 也接受以 skill_id 为键的字典。每条都要 read: full，并给 path + sha256 + total_lines
     - skill_id: dance-director
       path: skills/dance-director/SKILL.md
       sha256: ...
@@ -54,7 +54,7 @@ creative_context_manifest:
     lyric_analysis: {path, sha256}
     user_constraints: [{text, source: user_message}]
 
-  execution:
+  execution:   # 顶层为规范位置；也接受 materials.execution。engine / workflow(path+sha256) / capabilities 必须可核验
     engine: VERIFIED
     workflow: {path, sha256}
     capabilities: []
@@ -105,10 +105,13 @@ creative_context_manifest:
 
 母稿与每份执行产物都带同一个 `version:`；段数、段号、时长必须与切片/镜头表一致；任一缺失或漏写，整批 `INCOMPLETE`，不许验收。`tools/check_prompt_batch.py` 负责这道门。
 
-## 七、三道门
+## 七、四道门（两条创作阶段门 + 合同门 + 批次门）
 
-| 门 | 脚本 | 卡什么 |
-|---|---|---|
-| `CONTEXT_INCOMPLETE` | `tools/check_creative_context.py` | 本路线 Skill 是否全文读过、物料是否真看真听、设计产物与合同是否在案 |
-| `CONTRACT_BLOCKED` / `NOT_RUN` | `dance-quality-system/check_composition.py contract` / `tools/validate_drama_director_plan.py check` / `tools/validate_galgame_story_master.py check` | 编舞与分镜 / 短剧计划 / 故事母版；只判结构，不判艺术 |
-| `PROMPT-BATCH FAIL` | `tools/check_prompt_batch.py` | 段数、段号、时长、版本一致；不许混版 |
+**门禁顺序不可颠倒**：输入门在设计之前跑，**不得要求设计产物存在**；设计门在整体设计之后跑。拆成两阶段是为了消除"先过输入门才能设计、输入门却要求设计已存在"的循环依赖。
+
+| 门 | 命令 | 什么时候跑 | 卡什么 |
+|---|---|---|---|
+| `CONTEXT-READY` | `python tools/check_creative_context.py <项目根> --phase context` | **设计之前** | 本路线 Skill 是否全文读过（行数+哈希）、物料是否真看真听、用户约束与执行能力是否在案；**不检查设计产物与合同** |
+| `DESIGN-CONTRACT-PASS` | `python tools/check_creative_context.py <项目根> --phase design` | 整体设计完成后 | 上述全部证据 + 设计产物 path/sha256 + `gate.contract=CONTRACT_PASS`；非 PASS 不出母稿 |
+| `CONTRACT_BLOCKED` / `NOT_RUN` | `dance-quality-system/check_composition.py contract` / `tools/validate_drama_director_plan.py check` / `tools/validate_galgame_story_master.py check` / `tools/validate_motion_transfer.py check --plan` | 设计门后、母稿前 | 编舞与分镜 / 短剧计划 / 故事母版 / 动作序列与迁移方案的结构契约；只判结构，不判艺术 |
+| `PROMPT-BATCH FAIL` | `tools/check_prompt_batch.py` | 全部执行产物写出后 | 段数、段号、时长、版本一致；不许混版 |
