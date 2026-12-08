@@ -462,27 +462,6 @@
         }
       }
     },
-    "release_compliance": {
-      "type": "object",
-      "description": "可选的发行合规记录；不反过来限制摄影或表演。",
-      "properties": {
-        "territory": {
-          "type": "string"
-        },
-        "category_and_filing": {
-          "type": "string",
-          "description": "作品类别与备案 / 许可状态"
-        },
-        "rights_status": {
-          "type": "string",
-          "description": "原著、改编与素材版权状态"
-        },
-        "ai_label_required": {
-          "type": "boolean",
-          "description": "是否要求 AI 生成内容提示标识"
-        }
-      }
-    },
     "decision_refs": {
       "type": "array",
       "items": {

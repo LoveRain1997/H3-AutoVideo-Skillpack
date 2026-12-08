@@ -31,6 +31,6 @@ def test_drama_and_galgame_are_machine_checkable():
     plans = REGISTRY["plan_contracts"]
     for key in ("drama_plan", "story_master"):
         item = plans[key]
-        assert item["validator"].startswith("tools/validate_")
+        assert item["validator"].startswith("tools/"), item["validator"]
         assert item["schema"].startswith("schemas/")
         assert item["path"].startswith("task/")

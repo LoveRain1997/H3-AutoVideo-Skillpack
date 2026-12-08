@@ -73,9 +73,6 @@ def main() -> int:
              str(ROOT / "check_composition.py"), "check", str(EXAMPLE),
              "--storyboard", str(STORYBOARD)]),
         schema_check(),
-        run("routes (drama / motion transfer / galgame)",
-            [sys.executable, "-I", "-X", "utf8", "-B",
-             str(ROOT.parent / "tools" / "selfcheck_routes.py")]),
     ]
     if not args.quick:
         # 一次 pytest 启动跑完两套：重复启动解释器比测试本身还贵

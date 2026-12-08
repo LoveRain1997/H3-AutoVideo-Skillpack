@@ -37,7 +37,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 LIBRARY_REL = "references/source-library/dance-motion-chain-h3-Rev1.14.md"
 
 SEG_HEAD = re.compile(r"^##\s+SEG(\d{2})\b[^\n]*$", re.M)
