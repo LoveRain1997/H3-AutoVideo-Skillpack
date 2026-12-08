@@ -1263,6 +1263,163 @@ TELA_JSON_FIELDS = frozenset((
     "crf", "pix_fmt", "preset", "first_frame", "last_frame", "image_vae", "ref_mask",
     "ref_cache", "remake", "pins", "keyframe_until", "vram_budget", "dwd_adapter"))
 
+# ---- TELA_SINGLE_PASS_POLICY：单窗是硬合同，不是可选优化 ----
+# 业务侧所有段都 ≤15 s（24 fps → 360 帧），一个窗口就能装下整段，所以永远不需要分窗。
+# 窗口上限固定 384 帧（留帧网格与时间码余量），只允许写在 tela serve 启动参数里。
+# 显存预算只决定「用哪套工作流 / 权重档」，永远不构成切窗、缩时长或降分辨率的理由；
+# 真爆显存就让任务明确失败，并把 OOM 原样报给用户。
+TELA_MAX_SEGMENT_SECONDS = 15
+TELA_SINGLE_PASS_FRAMES = 384
+OOM_PATTERNS = ("out of memory", "outofmemory", "allocation failed", "failed to allocate",
+                "vram budget", "not enough memory", "显存不足", "内存不足", "cuda error")
+
+
+def tela_serve_args(policy):
+    return str((policy or {}).get("tela_serve_args") or "")
+
+
+def _serve_arg(args, flag):
+    """从 tela_serve_args 里取一个启动参数值（支持 --flag value 与 --flag=value）。"""
+    m = re.search(rf"{re.escape(flag)}(?:=|\s+)\"?([^\s\"]+)\"?", str(args or ""))
+    return m.group(1) if m else None
+
+
+def tela_window_args(args):
+    """返回 (window_frames, window_rope)：int（缺省/非法时是原字符串或 None）。"""
+    raw = _serve_arg(args, "--window-frames")
+    frames = None
+    if raw is not None:
+        if raw.strip().lower() in ("0", "auto"):
+            frames = raw.strip().lower()          # 交给门禁判错，不在这里吞掉
+        else:
+            try:
+                frames = int(raw)
+            except ValueError:
+                frames = raw
+    return frames, _serve_arg(args, "--window-rope")
+
+
+def tela_required_window_frames(scenes, fps=24):
+    """本工程单窗需要的最小帧数：固定 384，且不小于最长一段的帧数。"""
+    need = TELA_SINGLE_PASS_FRAMES
+    for sc in scenes or []:
+        try:
+            n = frames_from_seconds(sc.get("seconds", 0), fps)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        need = max(need, int(n))
+    return need
+
+
+def tela_single_pass_problems(policy, scenes, fps=24):
+    """TELA_SINGLE_PASS_POLICY 的静态门禁：空列表 = 单窗合同成立。"""
+    out, args = [], tela_serve_args(policy)
+    need = tela_required_window_frames(scenes, fps)
+    frames, rope = tela_window_args(args)
+    if not args:
+        out.append(f"execution-policy.json 缺 tela_serve_args：单窗合同要求 serve 启动参数里写 "
+                   f"\"--window-frames {need} --window-rope global\""
+                   f"（请求级 window_* 会被 tela serve 静默忽略）")
+    elif frames is None:
+        out.append(f"tela_serve_args 缺 --window-frames：本工程最长段需要 {need} 帧，"
+                   f"补上 \"--window-frames {need}\"")
+    elif isinstance(frames, str):
+        out.append(f"tela_serve_args 的 --window-frames={frames!r} 不是正整数："
+                   f"0 是 auto（会自动分窗）、auto 同义，单窗合同一律禁止；本工程写 {need}")
+    elif frames < need:
+        out.append(f"tela_serve_args 的 --window-frames={frames} 小于本工程所需 {need} 帧，"
+                   f"tela serve 会把整段切成多窗口；改成 {need}")
+    if rope is None:
+        out.append("tela_serve_args 缺 --window-rope：必须写 global——local 会让每个窗口"
+                   "从 0 重新计时，晚窗口会把开场动作拉回来")
+    elif rope.strip().lower() != "global":
+        out.append(f"tela_serve_args 的 --window-rope={rope} 不允许；单窗合同要求 global")
+    return out
+
+
+def tela_window_log_verdict(text):
+    """读 tela serve 新增日志，判实际是否单窗。返回 (ok, detail)。
+
+    有 windows=N：N>1 直接否；N==1 通过。没有窗口记录 = v0.4.31 单次采样，通过。
+    出现 context_window 但读不到窗口数 = 无法确认，按失败处理（绝不静默放行）。"""
+    counts = [int(m.group(1)) for m in re.finditer(r"\bwindows\s*=\s*(\d+)", text or "", re.I)]
+    if counts:
+        bad = [c for c in counts if c > 1]
+        if bad:
+            return False, f"日志出现 windows={max(bad)}（单窗合同要求 1）"
+        return True, "日志 windows=1"
+    if re.search(r"context_window", text or "", re.I):
+        return False, "日志出现 context_window 但读不到窗口数，无法确认单窗"
+    return True, "无分窗记录（v0.4.31 单次采样）"
+
+
+def tela_oom_hint(err):
+    """爆显存 = 真实失败：把处理顺序写给用户，绝不用切窗/缩规格掩盖。"""
+    if not any(p in str(err or "").lower() for p in OOM_PATTERNS):
+        return ""
+    return ("\n【显存不足 · 真实失败】不是提示词或参数写错，是单窗整段放不进显存。"
+            "\n  处理顺序（秒数、画幅、帧率保持原样）："
+            "\n   1) 换更省的工作流 / 权重档（w6a8、int4、NVFP4 备选）——预算只决定用哪档，不切窗"
+            "\n   2) 经你确认后才降清晰度 MP"
+            "\n   3) 换卡或释放显存后重跑"
+            "\n  本 Runner 不会为了过显存自动分窗、缩时长或降分辨率。")
+
+
+def tela_log_path(server_url, policy=None):
+    """tela serve 日志路径：policy.tela_server_log > 按端口推导（与启动器同名规则）。"""
+    explicit = (policy or {}).get("tela_server_log")
+    if explicit:
+        return Path(str(explicit))
+    try:
+        port = urllib.parse.urlparse(str(server_url or "")).port or 8791
+    except ValueError:
+        port = 8791
+    return BASE / ("tela-server.log" if port == 8791 else f"tela-server-{port}.log")
+
+
+class TelaWindowMonitor:
+    """单窗运行期验证：只读 tela serve 日志的新增行，不信任配置文件。
+
+    日志里出现 windows>1、或窗口记录无法确认 → 判失败，并把该段刚产出的 mp4
+    移成 *.multiwindow.mp4（禁止进入合成）。"""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.offset = self.path.stat().st_size if self.path.is_file() else None
+
+    def check(self, label, target=None):
+        if self.offset is None:
+            fail(f"无法验证单窗：找不到 tela serve 日志 {self.path}。"
+                 f"单窗合同不允许未经日志验证就产出；外接服务请把 execution-policy.json 的 "
+                 f"tela_server_log 指到它的日志")
+        try:
+            size = self.path.stat().st_size
+        except OSError as e:
+            fail(f"无法验证单窗：读不到 {self.path}（{e}）")
+        if size < self.offset:                 # 日志被轮转/重建：从头再读
+            self.offset = 0
+        with self.path.open("rb") as f:
+            f.seek(self.offset)
+            chunk = f.read(size - self.offset).decode("utf-8", "replace")
+        self.offset = size
+        ok, detail = tela_window_log_verdict(chunk)
+        if not ok:
+            moved = ""
+            tp = Path(target) if target else None
+            if tp and tp.is_file():
+                bad = tp.with_name(tp.stem + ".multiwindow" + tp.suffix)
+                try:
+                    os.replace(str(tp), str(bad))
+                    moved = f"；该产物已移出正式路径（{bad.name}），禁止进入合成"
+                except OSError:
+                    moved = "；该产物仍在正式路径，请手工删除后再跑"
+            fail(f"单窗合同被破坏：{label} {detail}。整段被 tela serve 分成多个窗口，"
+                 f"段内时间会在窗口边界被重读（开头动作被拉回）；该段不判完成{moved}。"
+                 f"确认 execution-policy.json 的 tela_serve_args 含 "
+                 f"\"--window-frames {TELA_SINGLE_PASS_FRAMES} --window-rope global\"，"
+                 f"重启 tela serve 后加 --retry-failed 重跑")
+        log(f"  单窗已验证：{label}（{detail}）")
+
 
 def is_tela_template(graph):
     return (isinstance(graph, dict) and len(graph) == 1
@@ -1785,7 +1942,7 @@ class TelaClient(ComfyClient):
                 return self._outputs(job)
             if status == "failed":
                 err = (st.get("error") or {}).get("message") or json.dumps(st, ensure_ascii=False)[:600]
-                fail(f"tela 执行出错（{sid}）：{err}")
+                fail(f"tela 执行出错（{sid}）：{err}{tela_oom_hint(err)}")
             if time.time() - t0 > self.timeout_s:
                 fail(f"等待 tela 超时（{sid}，{self.timeout_s:g}s）{self._cancel(sid)}")
             time.sleep(self.poll_s)
@@ -1928,8 +2085,16 @@ class TelaCliClient(TelaClient):
         jid = f"{req['nid']}~cli-{req['tag']}"
         rc, _, lines = self._run(args, timeout=self.timeout_s)
         out = req["out"]
-        if rc != 0:
-            req["error"] = f"tela render 退出码 {rc}：{(lines[-1] if lines else '（无输出）')[:600]}"
+        # cli 通道也做单窗验证：tela render 的窗口记录同样会打到 stderr
+        ok, detail = tela_window_log_verdict("\n".join(lines))
+        if not ok:
+            req["error"] = (f"单窗合同被破坏（cli 通道）：{detail}——tela render 也把整段切成了窗口，"
+                            f"该段不判完成；cli 不支持写窗口启动参数，改用 server 通道并在 "
+                            f"execution-policy.json 写 \"--window-frames {TELA_SINGLE_PASS_FRAMES} "
+                            f"--window-rope global\"")
+        elif rc != 0:
+            last = (lines[-1] if lines else '（无输出）')[:600]
+            req["error"] = f"tela render 退出码 {rc}：{last}{tela_oom_hint(last)}"
         elif not out.is_file() or out.stat().st_size < 512:
             req["error"] = f"tela render 没有产出有效文件（退出码 0，产物 {out.name} 缺失或过小）"
         else:
@@ -2028,6 +2193,11 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
         pre.append(f"{label}：Tela 模板渲染失败：{ex}")
         return
     ins = node.get("inputs") or {}
+    # 模板层写 window_* 也是无效的：tela serve 只认自己的启动参数，请求里传了会被静默忽略
+    for k in sorted(x for x in ins if str(x).startswith("window_")):
+        pre.append(f"{label}：模板里写了 {k}——窗口参数只认 tela serve 启动参数，"
+                   f"请求级 window_* 会被静默忽略；从模板删掉，"
+                   f"统一写 execution-policy.json 的 tela_serve_args")
     is_image = node["class_type"] == TELA_IMAGE_CLASS
     fr = ins.get("frames")
     if is_image:
@@ -3317,7 +3487,7 @@ def main():
                 pre.append(f"视频段 {sc['id']}：{'/'.join(bad)} 是 serve 启动参数，"
                            f"写在工程里无效（tela serve 忽略请求级 window_*，画面仍按窗口切），"
                            f"请移进 execution-policy.json 的 tela_serve_args，"
-                           f"例如 \"--window-frames 328 --window-rope global\"")
+                           f"例如 \"--window-frames {TELA_SINGLE_PASS_FRAMES} --window-rope global\"")
             tela_preflight(f"视频段 {sc['id']}", vid_graphs[scene_wf_path(sc)], scene_map(sc),
                            prompt=sc.get("prompt", ""),
                            seed=sc.get("seed", cfg_defaults.get("seed")),
@@ -3328,6 +3498,28 @@ def main():
                                      + len(sc.get("video_refs") or []),
                            later_ids=ids[idx + 1:], defaults=cfg_defaults, pre=pre,
                            video_ref=sc.get("video_ref") or cfg.get("source_video"))
+
+        # ---- TELA_SINGLE_PASS_POLICY 静态门禁（用户 2026-12-09 定稿）----
+        # 所有段 ≤15 s → 一窗装得下；分窗一律禁止。窗口参数唯一权威在
+        # execution-policy.json 的 tela_serve_args，0/auto/偏小/local 全部判错。
+        for sc in scenes:
+            try:
+                sec = float(sc.get("seconds", 0))
+            except (TypeError, ValueError):
+                continue
+            if sec > TELA_MAX_SEGMENT_SECONDS + 1e-6:
+                pre.append(f"视频段 {sc['id']}：{sec:g}s 超过 H3 单段 {TELA_MAX_SEGMENT_SECONDS}s 上限——"
+                           f"先分段，不要靠引擎切窗假装跑完")
+        for k in sorted(x for x in cfg if str(x).startswith("window_")):
+            pre.append(f"工程根上写了 {k}：窗口参数只认 execution-policy.json 的 tela_serve_args，删掉这里")
+        if not args.only_assets:
+            pol = {}
+            if POLICY_FILE.is_file():
+                try:
+                    pol = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
+                except Exception:
+                    pol = {}
+            pre.extend(tela_single_pass_problems(pol, scenes, cfg_defaults.get("fps", 24)))
 
     size = resolve_size(cfg_defaults, cfg_defaults.get("align", 16))
     # 参考视频归一用的画布：优先本段最终宽高，避免把 224×416 的参考放大到 672×1184 再缩回去
@@ -3360,6 +3552,7 @@ def main():
     noninteractive = args.silent or args.no_interactive
     global INTERACTIVE_RUN
     INTERACTIVE_RUN = not noninteractive
+    monitor = None
     if engine == "tela":
         policy = {}
         if POLICY_FILE.is_file():
@@ -3370,6 +3563,10 @@ def main():
         server, client = discover_tela(args.base_url, cfg, policy,
                                        timeout_s=cfg.get("timeout_s"), poll_s=cfg.get("poll_s"))
         client.check_models([img_graph] + list(vid_graphs.values()))   # 权重在场，缺什么列什么
+        # 运行期单窗验证：只信 tela serve 日志，不信配置。cli 通道在 TelaCliClient 内部验证。
+        if not isinstance(client, TelaCliClient):
+            monitor = TelaWindowMonitor(tela_log_path(server, policy))
+            log(f"单窗验证器就位：{monitor.path}")
     else:
         server, client = discover_base_url(args.base_url, interactive=not noninteractive,
                                            project_server=cfg.get("server"))
@@ -3702,6 +3899,8 @@ def main():
                         source_video=video_name, video_refs=tela_vids or None,
                         chain_image=chain_image, guide_has_audio=guide_has_audio,
                         kinds=kinds, node_key="video_output", retry_failed=args.retry_failed)
+            if monitor and not LAST_RUN_SKIPPED:
+                monitor.check(f"视频段 {sid}", p)
             outputs.append(p)
             # R3：段间休息——只数本次真正提交并等待的段。跳过已完成段不推进计数：
             # 重启续跑时若把跳过段也算进去，第一段刚跳过就会触发休息（2026-12-06 实测）。

@@ -598,8 +598,15 @@ class _E2E(unittest.TestCase):
         return task
 
     def policy(self, task, **extra):
+        # TELA_SINGLE_PASS_POLICY：每个工程都必须带单窗启动参数；假 serve 不写日志，
+        # 因此显式指出日志路径（内容为空 = v0.4.31 那种「无分窗记录」的通过口径）。
+        log = task / "tela-server.log"
+        if not log.exists():
+            log.write_text("", encoding="utf-8")
         write_json(task / "execution-policy.json",
-                   dict({"tela_transport": "server", "tela_workdir": str(self.workdir)}, **extra))
+                   dict({"tela_transport": "server", "tela_workdir": str(self.workdir),
+                         "tela_serve_args": "--window-frames 384 --window-rope global",
+                         "tela_server_log": str(log)}, **extra))
 
     def start(self, task, env=None):
         return subprocess.Popen(
@@ -1351,6 +1358,12 @@ class EndToEndExampleThroughBuild(_E2E):
         policy = json.loads((task / "execution-policy.json").read_text(encoding="utf-8"))
         self.assertEqual((policy["tela_base_url"], policy["tela_transport"]),
                          ("http://127.0.0.1:8791", "server"))
+        # 构建期就必须带单窗合同（不靠启动器临时补）
+        self.assertEqual(policy["tela_serve_args"], "--window-frames 384 --window-rope global")
+        # 假 serve 不写日志：显式给日志路径，内容为空 = 无分窗记录（单次采样口径）
+        (task / "tela-server.log").write_text("", encoding="utf-8")
+        policy["tela_server_log"] = str(task / "tela-server.log")
+        write_json(task / "execution-policy.json", policy)
         # Runner：project.server 是示例里的 8791，用 --base-url 指到假服务
         code, out = run_runner(task, "--base-url", self.mock.url)
         self.assertEqual(code, 0, out)

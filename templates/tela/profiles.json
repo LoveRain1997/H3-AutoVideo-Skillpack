@@ -187,8 +187,20 @@
     }
   },
   "vram_guidance": {
-    "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。这是起点，不是保证值：实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
+    "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。预算只决定「用哪套工作流 / 权重档」，不决定切窗、不缩短时长、不降分辨率；真爆显存就让任务明确失败并报给用户（见 single_pass_policy）。实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
     "_nvfp4_optional": "NVFP4 是备选，不是默认：只有 Blackwell（sm_120 / sm_121）能用，必须显式 --profile nvfp4；各显存档默认仍是 w6a8（8GB）/ int8（12GB 及以上）",
+    "single_pass_policy": {
+      "_note": "TELA_SINGLE_PASS_POLICY（用户 2026-12-09 定稿）：单窗是整个 H3 流水线的硬执行合同，不是 Tela 的可选配置。",
+      "windowing": "forbidden",
+      "max_segment_seconds": 15,
+      "window_frames": 384,
+      "window_rope": "global",
+      "serving_args": "--window-frames 384 --window-rope global",
+      "authority": "execution-policy.json → tela_serve_args → tela serve（请求级 window_* 被静默忽略，项目/段/模板一律不许写）",
+      "banned_values": ["0", "auto", "<384", "window-rope != global"],
+      "on_oom": "任务明确失败并把显存不足报给用户；禁止自动分窗、缩时长、降分辨率；换挡顺序 = w6a8 → int4 → NVFP4（备选），降 MP 仅在用户确认后",
+      "runtime_check": "Runner 读 tela serve 日志新增行：windows=1 通过；windows>1 中止且产物改名 *.multiwindow.mp4；无窗口记录按 v0.4.31 单次采样通过；无法确认即判失败，不静默放行"
+    },
     "8gb": {
       "budget": "6gb",
       "profile": "w6a8（6bit 主干 / dit=int8 激活）",
@@ -207,24 +219,24 @@
       "budget": "16gb",
       "profile": "int8（混合主干，默认；1.0MP/328 帧可单窗直跑）",
       "text_quant": "int8",
-      "first_run": "1.0MP / 328 帧单窗（实测峰值 14.99GB）",
+      "first_run": "1.0MP / 328 帧单窗（实测峰值 14.99GB；384 帧未实测）",
       "host_ram": "32GB+"
     },
     "24gb": {
       "budget": "16gb",
       "profile": "int8（混合主干，默认）",
       "text_quant": "int8",
-      "first_run": "0.6-1.0MP / 73-124 frames",
+      "first_run": "0.6-1.0MP / 328-384 帧单窗",
       "host_ram": "32-64GB"
     },
     "32gb+": {
-      "budget": "auto",
+      "budget": "auto（不设人工上限）",
       "profile": "int8（混合主干，默认）",
       "text_quant": "int8",
-      "first_run": "0.8-1.3MP / 124 frames",
+      "first_run": "0.8-1.3MP / 384 帧单窗",
       "host_ram": "64GB+"
     },
-    "_single_pass_note": "单窗实测（2026-12-09）：RTX 5080 16GB / 1.0MP / 736x1344 / 328 帧 / int8 混合主干，用 serve 参数 --window-frames 328 跑通，峰值占用 14.99GB，单段 13.38 秒视频 5 分 03 秒；窗口参数只认 serve 启动参数，写进 project.json 会被静默忽略"
+    "_single_pass_note": "单窗实测（2026-12-09）：RTX 5080 16GB / 1.0MP / 736x1344 / 328 帧 / int8 混合主干，用 serve 参数 --window-frames 328 跑通，峰值 14.99GB，13.38 秒段 5 分 03 秒（比 6 窗的 6 分 08 秒更快）。合同上限已统一到 384 帧；384 帧是否在这张卡上通过要实测，过不去就报 OOM，不允许退回分窗。窗口参数只认 serve 启动参数。"
   },
   "resolver": {
     "_note": "resolve-ref2va 的候选规则。priority 是显式排序，保证每次启动选择稳定，不依赖目录枚举顺序。",
