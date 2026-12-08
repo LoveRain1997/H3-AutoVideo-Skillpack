@@ -8,6 +8,7 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 ## 0. 前置与产物（全片先行）
 
 - 前置：`core/quality/whole-work-first.md` 的两阶段门已过——**设计前** `check_creative_context.py --phase context` 拿到 `CONTEXT-READY`（不要求设计产物），**整体设计后** `--phase design` 拿到 `DESIGN-CONTRACT-PASS`；六个 Skill 全文、动作库 A/B/C/D、E/I 章、图片实看、音频实听、歌词与歌词分析在案。
+- **创作先于检索**：先完成 `task/art-direction.json`（`schemas/art-direction-v1.schema.json`）的全片艺术构思——核心情绪、观众要记住的形象、克制到释放的发展、高潮与留白位置、镜头语言的变化点。动作库只提供身体机制知识，不替导演决定作品形态；找不到的动作用原创衔接，标注为原创或改编。
 - 动作来源必须做**跨章比较**（A/B/C/D 至少两章各一条候选再定），每条链写真实 `source_id` 与库原文引句，不许只凭标题想象机制。
 - 产物是 `dance-composition.json`：每段写入口状态、Hero 或非 Hero 结构、身体机制（发力根→峰值→收势）、空间路径、出口状态；**不设 Hero 配额**，过渡、细节、留白段允许没有 Hero，禁止为填满段数硬造。
 - 音乐依据来自真实音频分析，`cuts_manifest.json` 只提供时间事实，不能代替乐句与情绪判断。
@@ -30,7 +31,8 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 
 ## 全局动作台账（强制，2026-12-03 用户实锤：跨段重复动作）
 
-1. **选链前先读 `task/dance-composition.json` 里已有 `motions[].chain`**，已用过的条目编号（A3/A6/A7…）不得再选；主题再现必须写 `reprise_of` + `variation`（≥2 维）+ `reprise_reason`。
+1. **主题动作再现是艺术手段**：主动作链、标志性手势、反复出现的身体动机可以在副歌、高潮或结尾自然回归。再现必须写 `reprise_of` + `variation`（变了什么）+ `reprise_reason`（为什么在这里回来），由艺术评审判断变化是否有情绪意义；脚本不因编号重复而报错。避免的是无意义的机械重复，不是重复本身。
+2. **主动作链引用库，过渡与变奏允许原创**：承担叙事重量的主动作按下方 Chain Reference 合同溯源；连接动作、局部微动作、为当前段落设计的原创衔接按身体机制写清楚并标 `origin: original` / `adapted`，不要求每个过渡都对应一个完整库条目。库是知识来源和校验依据，不是动作许可清单。
 2. **每条链必须来自 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 的完整条目**（编号 + 来源曲 + 分解），禁止用摘要或自创动作词。**提示词审计器 `tools/audit_h3_prompt_craft.py` 会扫全稿：一段没有任何可追溯链编号就报 `W_CHAIN_ID_MISSING`**——这是来源事实检查，不是艺术打分。
    **Chain Reference 合同（`tools/audit_h3_contracts.py --design-file task/dance-composition.json`，E_* 阻断）**：选型记录写在**设计文件** `chain_references[]`，每条含 `library` / `version` / `chain_id` / `chain_name` / `source`（真实条目行号）+ `adaptation.retained / modified / duration_mapping`。审计器逐条对磁盘动作库核验名称与位置——虚构的 `sample-real-chain`、写错的行号、自造编号都会被拦（`E_CHAIN_NAME_MISMATCH` / `E_CHAIN_SOURCE_LOCATION` / `E_CHAIN_ID_NOT_IN_LIBRARY`）。
    **H3 正文纪律（Rev.1.14）**：编号不进提示词正文，必须展开为可执行的身体描述；正文出现 `chain C10` 之类标记由 `E_CHAIN_ID_IN_H3_BODY` 阻断。审计是设计文件对库、正文对纪律两条独立检查，不在正文里塞内部元数据。

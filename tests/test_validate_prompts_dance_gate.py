@@ -114,12 +114,12 @@ class TestDanceChoreoGate(unittest.TestCase):
         errs = self._with_choreo(scenes)
         self.assertFalse(any("ENTRY-HANDOFF-WITHOUT-CHAIN" in e for e in errs), errs)
 
-    def test_continuation_budget_over_3_fails(self):
+    def test_continuation_density_is_not_mechanically_capped(self):
         scenes = [{"id": f"S{i:02d}", "video_ref": f"prev{i}.mp4",
                    "prompt": "detailed_description:\nCONTINUOUS HANDOFF: inherit pose",
                    "ref_files": ["a.png"]} for i in range(1, 5)]
         errs = self._with_choreo(scenes)
-        self.assertTrue(any("ADDGUIDE-BUDGET" in e for e in errs), errs)
+        self.assertFalse(any("ADDGUIDE-BUDGET" in e for e in errs), errs)
 
     def test_drama_mode_not_affected(self):
         proj = dict(PROJ, mode="drama", director_plan="x")

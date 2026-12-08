@@ -124,7 +124,7 @@ python tools/check_creative_decisions.py --decisions task/creative_decisions.jso
 | `FAMILY-MISSING` | 五个决策族有一个整族缺失（等于没想过） |
 | `POLICY` | 没声明「考虑强制、执行按需」 |
 | `COVERAGE` | 有相邻段没有边界记录 |
-| `ADDGUIDE-BUDGET` | 连续 AddGuide 超过 3 段 |
+| `ADDGUIDE-CONSECUTIVE` | 连续使用 AddGuide 的边界较多——记录给艺术评审判断是否各有必要，脚本不阻断 |
 | `SUMMARY` | 汇总计数与正文不一致 |
 
 以及逐条：结果值非法、`reason` 缺失或占位、`use` 无参考/无能力依据、`full_body_handoff` 没有对应参考帧记录、`local_detail_relay` 没写 `detail_target`、LoRA `use` 未经确认。

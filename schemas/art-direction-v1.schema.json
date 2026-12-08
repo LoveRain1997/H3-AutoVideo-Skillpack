@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "art-direction-v1.schema.json",
+  "title": "Art Direction (whole dance work, BEFORE library retrieval)",
+  "description": "The director's artistic conception of the whole dance work. Written BEFORE querying the motion library or camera library. Factual constraints (identity, audio slices, workflow capabilities) live in their own registries; this document holds artistic intent for review.",
+  "type": "object",
+  "required": ["schema", "unit", "core_emotion", "remembered_image", "development", "high_points", "breathing_points", "camera_language", "boundary_intent"],
+  "properties": {
+    "schema": {"const": "art-direction/v1"},
+    "unit": {"type": "string", "description": "whole music work identifier"},
+    "core_emotion": {"type": "string", "minLength": 10, "description": "what this song/work is emotionally about"},
+    "remembered_image": {"type": "string", "minLength": 10, "description": "the visual image the audience should remember"},
+    "development": {"type": "string", "minLength": 10, "description": "how the work moves from restraint to release"},
+    "high_points": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["segment", "reason"],
+        "properties": {
+          "segment": {"type": "string"},
+          "reason": {"type": "string", "minLength": 8, "description": "why this position earns a high point"}
+        }
+      }
+    },
+    "breathing_points": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["segment", "purpose"],
+        "properties": {
+          "segment": {"type": "string"},
+          "purpose": {"type": "string", "minLength": 8,
+                      "description": "afterglow / breath / spatial setup / stillness that builds expectation - NOT a required memory point"}
+        }
+      }
+    },
+    "camera_language": {
+      "type": "object",
+      "required": ["unifying_trait", "intentional_change"],
+      "properties": {
+        "unifying_trait": {"type": "string", "minLength": 8},
+        "intentional_change": {"type": "string", "minLength": 8}
+      }
+    },
+    "boundary_intent": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "audience_sees", "continuity_kind"],
+        "properties": {
+          "from": {"type": "string"},
+          "to": {"type": "string"},
+          "audience_sees": {"type": "string", "minLength": 8,
+                            "description": "what the director wants the viewer to see across this boundary"},
+          "continuity_kind": {"enum": ["full_body", "local_detail", "independent"]}
+        }
+      }
+    },
+    "motifs": {
+      "type": "array",
+      "description": "recurring movement/visual themes - repetition is an artistic device, not a defect",
+      "items": {
+        "type": "object",
+        "required": ["name", "returns_at", "variation"],
+        "properties": {
+          "name": {"type": "string"},
+          "returns_at": {"type": "array", "items": {"type": "string"}},
+          "variation": {"type": "string", "minLength": 8}
+        }
+      }
+    }
+  }
+}

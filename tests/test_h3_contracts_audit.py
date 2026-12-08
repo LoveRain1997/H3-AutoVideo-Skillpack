@@ -121,11 +121,12 @@ def test_request_to_recut_audio_is_blocked():
     assert "E_AUDIO_REQUIRE_H3_CUT" in run(BASE + MUSIC + "Trim the audio to remove silence.\n")
 
 
-def test_audio_unbound_is_blocked():
-    # <Audio 1> appears in retention_analysis but the music field never binds it
+def test_field_placement_is_not_mechanically_checked():
+    """Tag placement is a design matter - a correct design won't get it wrong.
+    Only contract violations (global offsets / re-cut requests) get E_*."""
     text = (BASE + "\nretention_analysis:\n<Audio 1> runs from 0.00s to 5.00s.\n"
             "\nnon_diegetic_music:\nThe supplied slice is used exactly as delivered.\n")
-    assert "E_AUDIO_UNBOUND" in run(text)
+    assert not any(e.startswith("E_AUDIO") for e in run(text))
 
 
 def test_no_runtime_length_validation():

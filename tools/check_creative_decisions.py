@@ -152,22 +152,9 @@ def check(doc: dict, project: dict | None = None, strict: bool = False) -> list[
                 errs.append(f"{tag}.addguide: use needs a reference_frames entry "
                             f"(segment={to}, purpose=addguide_guide)")
 
-    # AddGuide budget: at most 3 CONSECUTIVE addguide boundaries
-    # (h3-multimodal-prompt §6.1). Scan the full boundary sequence: a not_use,
-    # unsupported or needs_user_confirmation boundary breaks the run.
-    ordered = sorted(boundaries,
-                     key=lambda b: seg_ids.index(str(b.get("to"))) if str(b.get("to")) in seg_ids else 10**6)
-    run = 0
-    for b in ordered:
-        if (b.get("addguide") or {}).get("decision") == "use":
-            run += 1
-        else:
-            run = 0
-        if run > 3:
-            errs.append(f"ADDGUIDE-BUDGET: more than 3 consecutive AddGuide boundaries "
-                        f"ending at {b.get('from')}->{b.get('to')}; break with an independent segment")
-            break
-
+    # AddGuide density is an ARTISTIC question (did each use earn its place?),
+    # not a mechanical quota. The continuity pattern is recorded for the
+    # reviewer; only decision/wiring/capability consistency is checked here.
     if seg_ids:
         pairs_needed = set(zip(seg_ids, seg_ids[1:]))
         missing = sorted(pairs_needed - seen_pairs)

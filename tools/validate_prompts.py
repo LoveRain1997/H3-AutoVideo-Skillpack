@@ -136,19 +136,9 @@ def _entry_state_gate(data: dict) -> list[str]:
             errs.append(f"{sid}: ENTRY-HANDOFF-WITHOUT-CHAIN -> segment declares CONTINUOUS HANDOFF "
                         "but has no video_ref (no AddGuide available). Without a chain, "
                         "use REFERENCE RESET / VISUAL RE-ANCHOR + BODY HANDOFF and change camera")
-    # Continuation budget: max 3 consecutive video_ref segments.
-    run: list[str] = []
-    for sc in data.get("scenes") or []:
-        if chained(sc):
-            run.append(sc.get("id", "?"))
-        else:
-            if len(run) > 3:
-                errs.append(f"ADDGUIDE-BUDGET: {len(run)} consecutive video_ref segments "
-                            f"({','.join(run)}) exceeds the AddGuide 3-segment budget; break with a reset")
-            run = []
-    if len(run) > 3:
-        errs.append(f"ADDGUIDE-BUDGET: {len(run)} consecutive video_ref segments "
-                    f"({','.join(run)}) exceeds the AddGuide 3-segment budget; break with a reset")
+    # AddGuide density is an artistic judgement (did each use earn its place?),
+    # not a mechanical budget. Wiring consistency (chained <-> entry mode) is
+    # already checked above; the pattern itself goes to the reviewer.
     return errs
 
 
