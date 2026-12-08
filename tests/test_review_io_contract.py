@@ -15,7 +15,10 @@ class TestFixedNames(unittest.TestCase):
     def test_three_shared_names_are_locked(self):
         self.assertEqual(io.REVIEW_PROMPT, "review-prompt.md")
         self.assertEqual(io.REVIEW_OUTPUT, "task/art-review.md")
-        self.assertEqual(io.REVIEW_UPGRADE, "task/art-review-upgrade.json")
+        # 经验上收并进回执末节；独立的升级 JSON 已退役，不许再复活
+        self.assertFalse(hasattr(io, "REVIEW_UPGRADE"))
+        self.assertFalse((ROOT / "dance-quality-system" / "templates"
+                          / "art-review-upgrade.template.json").exists())
 
     def test_every_route_has_same_output_inputs_and_questions(self):
         # 四条业务不许各写各的回执名，否则没法锁、也没法互相对照。

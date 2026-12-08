@@ -113,7 +113,7 @@ def render(rows: list[dict], dance_root: Path | None) -> str:
         out.append("")
         out.append(f"**回执**：`{io.REVIEW_OUTPUT}` —— 首行写“第几轮 / 被审的是哪一版提示词”，主体是上面几问的答案，结尾一张清单（第X段 ／ 引用原句 ／ 哪里不对 ／ 改成什么方向），末句一句判断。不写哈希、不写分数")
         out.append("")
-        out.append(f"**经验升级**：`{io.REVIEW_UPGRADE}` —— 一条写三样：问题、动哪个文件、怎么改")
+        out.append(f"**经验上收**：写进 `{io.REVIEW_OUTPUT}` 末节，一条写三样：问题、动哪个文件、怎么改（不另建 JSON）")
         out.append("")
         out.append("---")
         out.append("")
