@@ -33,6 +33,7 @@ from pathlib import Path
 SCHEMA_VERSION = "drama-director-plan/v1"
 TRACKS = ["actor_events", "performance_events", "dialogue_events",
           "reaction_events", "camera_events", "composition_events"]
+H3_MODES = ("T2VA", "I2VA", "FL2VA", "L2VA", "Ref2VA")
 
 
 class Report:
@@ -235,6 +236,15 @@ def check_plan(plan: dict, report: Report, root: Path) -> None:
             if not job.get("acceptance"):
                 report.error("E_SCHEMA_REQUIRED", f"{jloc}.acceptance",
                              f"job {jid} needs verifiable acceptance criteria")
+
+            # 模式必须显式声明：它决定提示词字段族，缺省时下游只能猜
+            mode = str(job.get("h3_mode") or "").strip()
+            if not mode:
+                report.error("E_H3_MODE_MISSING", f"{jloc}.h3_mode",
+                             f"job {jid} must declare h3_mode ({' / '.join(H3_MODES)})")
+            elif mode not in H3_MODES:
+                report.error("E_H3_MODE_UNKNOWN", f"{jloc}.h3_mode",
+                             f"job {jid} h3_mode {mode!r} is not one of {' / '.join(H3_MODES)}")
 
             # 交接不能是空壳：四个语义键全空等于没有交接，提示词只能自己编开头结尾
             for key in ("handoff_in", "handoff_out"):

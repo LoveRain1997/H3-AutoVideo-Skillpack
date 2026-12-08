@@ -100,7 +100,17 @@ def audit_drama_content(cfg: dict, scenes: list) -> list[str]:
         for ch, rx in channels.items():
             if not re.search(rx, body, re.I):
                 errs.append(f"{jid}: 正文没有 {ch} 通道的可见落点")
-        if str(job.get("h3_mode") or "") == "Ref2VA":
+        mode = str(job.get("h3_mode") or "").strip()
+        if not mode:
+            errs.append(f"{jid}: 计划未声明 h3_mode，字段族无从判定")
+        elif mode not in ("T2VA", "I2VA", "FL2VA", "L2VA", "Ref2VA"):
+            errs.append(f"{jid}: 未知 h3_mode {mode!r}")
+        elif mode != "Ref2VA":
+            if "subject_definitions" in body or "retention_analysis" in body:
+                errs.append(f"{jid}: {mode} 不得使用 Ref2VA 六段字段")
+            if "integrated_multimodal_description" not in body:
+                errs.append(f"{jid}: {mode} 缺少 integrated_multimodal_description 字段族")
+        else:
             sections = ["subject_definitions:", "summary:", "retention_analysis:",
                         "detailed_description:", "overall_soundscape:", "non_diegetic_music:"]
             pos = []

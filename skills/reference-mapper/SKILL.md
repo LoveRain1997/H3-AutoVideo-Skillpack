@@ -147,7 +147,7 @@ description: Assign an explicit authority scope to every user-supplied reference
 
 先看模式：**Ref2VA 用六段字段族**（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`，见 h3-multimodal-prompt §2/§4）；`integrated_multimodal_description` 只属于 T2VA/I2VA/FL2VA/L2VA，**不要在 Ref2VA 里用它**，两种字段族不能混。
 
-Ref2VA 的多人锚定写法：`subject_definitions` 里写死 `<Picture N> → <Subject M>`，`retention_analysis` 逐图给关系词（`fully_preserved` 等），身份与场景的绑定落到 `detailed_description`。下面这段只适用于非 Ref2VA 模式：
+Ref2VA 的多人锚定写法：`subject_definitions` 里写死 `<Picture N> → <Subject M>`，`retention_analysis` 逐图给关系词（`fully_preserved` 等），身份与场景的绑定落到 `detailed_description`。可直接照下面这段：
 
 ```text
 subject_definitions:
@@ -162,8 +162,15 @@ The person initially positioned on the right side of <Picture 1>.
 Maintain this subject's own facial identity, hairstyle, hair color,
 clothing, body proportions and distinctive visual appearance.
 
-integrated_multimodal_description:
+summary:
+Two distinct people from <Picture 1> carry their own identities through the described actions.
 
+retention_analysis:
+<Picture 1> — fully_preserved: identities, hairstyles, clothing, body proportions and the original composition.
+<Picture 2> — partially_preserved: [只补第二角色的外观，不覆盖图1构图；没有则删掉本行]
+
+detailed_description:
+[Shot 1]
 <Picture 1> is the authoritative visual reference for the original
 multi-person composition, character identities, environment and scene.
 
@@ -176,6 +183,10 @@ positions, poses, body orientations or interactions change.
 Preserve each person's original visual identity independently.
 Maintain the intended spatial relationships and interactions
 between the subjects according to the described actions.
+
+overall_soundscape: [环境声；无则 explicit silence]
+
+non_diegetic_music: [配乐；无则 explicit silence]
 ```
 
 人数必须显式锁定（`<Picture 1>` 有 N 人就定义 N 个 Subject，不增不减）。
