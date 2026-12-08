@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "motion-sequence-v1.schema.json",
+  "title": "Motion sequence: the joint design across N source videos",
+  "description": "动作迁移的设计层。先完成全部源视频反推，再把反推结果合成一条完整动作序列（时间线、交接、身份映射、不可迁移项）。它是 transfer-plan 与逐段提示词的上游，不能由逐段提示词反推出来。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "unit", "mode", "sources", "authority", "identity_map", "timeline", "handoffs", "engine"],
+  "properties": {
+    "schema_version": {"const": "motion-sequence/v1"},
+    "unit": {"type": "string", "minLength": 2, "description": "完整动作序列标识，如 3 条源视频联合迁移"},
+    "mode": {"enum": ["single_source", "multi_continuous", "multi_independent"], "description": "源视频之间是否真有连续关系；没有就写 multi_independent，不强行拼接。"},
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "file", "sha256", "duration_seconds", "fps", "reverse_report", "status"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^V[0-9]{2,}$"},
+          "file": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "duration_seconds": {"type": "number", "exclusiveMinimum": 0},
+          "fps": {"type": "number", "exclusiveMinimum": 0},
+          "reverse_report": {"type": "string", "minLength": 6, "description": "reverse-engineering/ 下的逐视频反推报告；该文件是源动作事实的唯一权威"},
+          "status": {"enum": ["COMPLETE", "PARTIAL", "BLOCKED"]},
+          "notes": {"type": "string"}
+        }
+      }
+    },
+    "authority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identity", "motion", "audio"],
+      "properties": {
+        "identity": {"type": "string", "minLength": 6},
+        "motion": {"type": "string", "minLength": 6},
+        "audio": {"type": "string", "minLength": 6}
+      }
+    },
+    "identity_map": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["never_swap", "performers"],
+      "properties": {
+        "never_swap": {"const": true},
+        "performers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source_performer", "subject"],
+            "properties": {
+              "source_performer": {"type": "string", "minLength": 1},
+              "subject": {"type": "string", "pattern": "^Subject [0-9]+$"},
+              "note": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "timeline": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "source", "start", "end", "action", "initiation", "peak", "recovery", "entry_state", "exit_state"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^MS[0-9]{2,}$"},
+          "source": {"type": "string", "pattern": "^V[0-9]{2,}$"},
+          "start": {"type": "number", "minimum": 0},
+          "end": {"type": "number", "exclusiveMinimum": 0},
+          "action": {"type": "string", "minLength": 3},
+          "initiation": {"type": "string", "minLength": 3, "description": "谁/什么发起"},
+          "peak": {"type": "string", "minLength": 3},
+          "recovery": {"type": "string", "minLength": 3},
+          "asymmetry": {"type": "string", "description": "左右差异、延迟、收势差异"},
+          "camera": {"type": "string", "minLength": 2, "description": "只写源片支持的机位与运镜"},
+          "entry_state": {"type": "string", "minLength": 3},
+          "exit_state": {"type": "string", "minLength": 3}
+        }
+      }
+    },
+    "handoffs": {
+      "type": "array",
+      "description": "段间交接；multi_independent 时允许为空数组。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "to", "anchor"],
+        "properties": {
+          "from": {"type": "string", "pattern": "^MS[0-9]{2,}$"},
+          "to": {"type": "string", "pattern": "^MS[0-9]{2,}$"},
+          "anchor": {"type": "string", "minLength": 6, "description": "局部动作锚点（抬手/转肩/踏脚/袖摆）"}
+        }
+      }
+    },
+    "losses": {
+      "type": "array",
+      "description": "不可迁移项与损失声明：引擎槽位、遮挡、剪辑特效、音频缺失等。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item", "why", "acceptable"],
+        "properties": {
+          "item": {"type": "string", "minLength": 2},
+          "why": {"type": "string", "minLength": 4},
+          "acceptable": {"type": "boolean"}
+        }
+      }
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "video_slot", "note"],
+      "properties": {
+        "name": {"enum": ["cf", "tela"]},
+        "video_slot": {"type": "boolean", "description": "CF 的 MiniMaxH3ReferenceToVideo 无视频槽=false；Tela 有 guide 槽=true"},
+        "note": {"type": "string", "minLength": 4}
+      }
+    }
+  }
+}

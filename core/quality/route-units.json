@@ -116,13 +116,13 @@
     },
     "motion_sequence": {
       "path": "master/motion-sequence.json",
-      "validator": null,
-      "schema": null
+      "validator": "tools/validate_motion_transfer.py check",
+      "schema": "schemas/motion-sequence-v1.schema.json"
     },
     "transfer_plan": {
       "path": "master/transfer-plan.json",
-      "validator": null,
-      "schema": null
+      "validator": "tools/validate_motion_transfer.py check --plan master/transfer-plan.json",
+      "schema": "schemas/transfer-plan-v1.schema.json"
     },
     "story_master": {
       "path": "task/galgame/story-master.json",
