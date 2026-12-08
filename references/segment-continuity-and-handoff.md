@@ -1,5 +1,7 @@
 # Segment Continuity and Hand-Off
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 本文档按生成模式分两段：**drama（短剧）** 见下；**dance（舞蹈 MV）** 见末尾。两段的交接对象不同，不要互相套用对方的身体假设。
 
 ---
@@ -30,7 +32,7 @@
 
 ### 与导演计划的对应
 
-- 规划层：`task/drama/drama-plan.json` 每个 Job 写 `handoff_in` / `handoff_out`；跨 Job 缺失由 `validate_drama_director_plan.py` 报 `E_HANDOFF_MISSING`，实体/位置/持物/机位状态语义漂移报 `W_HANDOFF_MISMATCH`（交独立评审确认）。
+- 规划层：`task/drama/drama-plan.json` 每个 Job 写 `handoff_in` / `handoff_out`；跨 Job 缺失由 `gate.py` 报 `E_HANDOFF_MISSING`，实体/位置/持物/机位状态语义漂移报 `W_HANDOFF_MISMATCH`（交独立评审确认）。
 - 提示词层：组装时先写 `handoff_in` 作为可见开场状态，收尾严格落到 `handoff_out`；不依赖模型记住上一条提示词。
 
 ---
@@ -84,3 +86,4 @@ Every segment repeats all rules required for independent generation: reference a
 ### Native output policy
 
 If H3 output is slightly longer than nominal duration, do not trim it automatically. Preserve native generated audio and follow the agreed concatenation procedure. Any exception must be explicit and documented.
+

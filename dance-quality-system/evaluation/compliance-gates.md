@@ -1,5 +1,7 @@
 # 合同与配置门禁（Contract & Configuration Gates）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 > v2.1（2026-12-08）· 执行者：`check_composition.py` · **本文件是说明，代码是权威**
 >
 > 门禁是**第一层**：只回答「这份编排方案在结构、引用、时间上是否合法」，不回答「好不好」。**代码为准**：规则集合、编号与严重度以 `check_composition.py` 为准，本文件若与代码不一致，以代码为准并回改本文件。
@@ -25,7 +27,7 @@
 - **创作许可**：`CUSTOM-NOT-ALLOWED`、`L2-NO-AUTH`、`L0-ADAPTATION`、`L1-CORE` 已删。L0/L1/L2 只是来源标记。
 - **结构偏好**：`SECTION-ORDER`、`SECTION-HIGHLIGHT`、`SECTION-ROLE`、`ROUTINE-MISSING`、`LAYER-MISSING`、`SB-SINGLE-TAKE-REASON`、`HERO-LOCK-WINDOW`、`HERO-HIGH-RISK`、`SHOT-DENSE`、`SHOT-SHORT`、`WINDOW-TOO-SHORT`、`WINDOW-STRETCHED`、`EXPANSION-THIN` 已删。
 - **单调 / 丰富度**：`MONOTONY-*`、`FOCUS-FLAT`、`RICHNESS`、`TOP-DOWN` 的审美部分、`ORBIT-NO-ROTATION`、`ANGLE-ADJECTIVE`、`CUT-OFF-BEAT/PHRASE` 已删或降为 INFO。
-- **提示词层**：`tools/audit_h3_prompt_craft.py` 的 `W_CHAIN_ID_MISSING`、`W_HERO_MECHANICS`、`W_DIVERSITY_ROTATION`、`W_CAMERA_NO_MOTIVE`、`W_CAMERA_LOCKED_RATIO` 已删；`tools/validate_prompts.py` 的 `DANCE-CHOREO-REUSE` 已删。
+- **提示词层**：`tools/final_format.py` 的 `W_CHAIN_ID_MISSING`、`W_HERO_MECHANICS`、`W_DIVERSITY_ROTATION`、`W_CAMERA_NO_MOTIVE`、`W_CAMERA_LOCKED_RATIO` 已删；`tools/final_format.py` 的 `DANCE-CHOREO-REUSE` 已删。
 
 ## 2. 三条不可协商的原则
 
@@ -168,3 +170,4 @@ python dance-quality-system/check_composition.py check task/dance-composition.js
 ```
 
 退出码：`0` 合同 PASS；`1` 合同 BLOCKED；`2` 用法错误或输入读不了；`3` NOT_RUN（例如缺 `jsonschema`）。加 `--json` 得到机器可读结果。**状态文件由工具生成，不得手写。**
+

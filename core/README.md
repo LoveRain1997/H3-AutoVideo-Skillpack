@@ -1,5 +1,7 @@
 # Creative OS Core（共享项目与证据核心）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 共享 Core 是所有领域（舞蹈 / 短剧 / Galgame / 游戏 / 资产 / 音频 / 剪辑）共同的项目状态与证据层。它**只做索引与权威管理，不替代任何领域计划正文，也不改变 Runner / Galgame 的运行合同**。
 
 ## 目录
@@ -39,10 +41,10 @@ python tools/init_creative_project.py --root task/my-project \
     --domain drama --supporting-domains asset,audio --title "Episode 01" [--dry-run]
 
 # 校验项目索引 + 四个权威文档（合同/来源/Canon/参考权责）
-python tools/validate_project_state.py check task/my-project/task/creative_project.json [--json]
+python tools/final_format.py check task/my-project/task/creative_project.json [--json]
 
 # 校验资产注册（canonical/variant/审批/文件/哈希/引用）
-python tools/validate_asset_registry.py check task/my-project/task/common/asset-registry.json \
+python tools/gate.py check task/my-project/task/common/asset-registry.json \
     --reference-registry task/my-project/task/common/reference-registry.json \
     --root task/my-project [--json]
 ```
@@ -55,3 +57,4 @@ python tools/validate_asset_registry.py check task/my-project/task/common/asset-
 - Core 不引入数据库、向量库、Embedding、Reranker；第一版就是项目工作区里的 JSON/JSONL 文件。
 - Core 不替代 `project.json`（Runner）、`galgame.json`（VN）、舞蹈现有产物；只通过 `execution_refs` 引用它们。
 - Python 校验器只做确定性检查，不做审美裁判。
+

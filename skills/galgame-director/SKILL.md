@@ -5,15 +5,17 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 
 # Galgame Director｜小说/剧本 → 可游玩的视觉小说
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 ## 故事先行（Whole-Work-First，最高优先级）
 
-规范原文：`core/quality/whole-work-first.md`；硬门：`tools/check_whole_work_first.py`。
+规范原文：`core/quality/whole-work-first.md`；硬门：`tools/gate.py`。
 
-创作单位是**完整剧情单元（章/弧）**，不是单个场景或单张 CG。开工前写 `task/creative_context.json`（`route: galgame`、`unit: chapter NN`），必备项按 `core/quality/route-units.json` 的 galgame 行配置，由 `tools/check_creative_context.py` 对账。一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、用户的改编授权、引擎能力；然后按下面「转换流程」做整体构思与联合修订，形成 `task/galgame/story-master.json`（galgame-story-master/v1：人物、地点、场景与节拍、路线图与分支/结局、资产计划；分支图内嵌在 `route_graph`，不另写第二份），冻结版本后先过结构门（写完后运行一次 `python tools/gate.py .`，母版结构门包含在内），评审通过后才拆成 `prompts/sceneNN.md` 与节点资源。
+创作单位是**完整剧情单元（章/弧）**，不是单个场景或单张 CG。开工前写 `task/creative_context.json`（`route: galgame`、`unit: chapter NN`），必备项按 `core/quality/route-units.json` 的 galgame 行配置，由 `tools/gate.py` 对账。一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、用户的改编授权、引擎能力；然后按下面「转换流程」做整体构思与联合修订，形成 `task/galgame/story-master.json`（galgame-story-master/v1：人物、地点、场景与节拍、路线图与分支/结局、资产计划；分支图内嵌在 `route_graph`，不另写第二份），冻结版本后先过结构门（写完后运行一次 `python tools/gate.py .`，母版结构门包含在内），评审通过后才拆成 `prompts/sceneNN.md` 与节点资源。
 
 ## 评审分工（先读 `reviews/README.md`）
 
-脚本 `tools/validate_project_state.py` 只查合同：节点 ID / 引用 / 分支可达 / 变量 / 结局 / 文件。故事是否成立、选择是否有意义、人物与台词是否一致、CG 与场景是否统一，归独立评审，维度见 `reviews/`（`narrative` / `branching` / `character` / `visual-consistency`）。评分产物用 `review-report/v2`，交付线 80；分支可达 ≠ 选择有意义，这一条尤其不能交给脚本。
+脚本 `tools/final_format.py` 只查合同：节点 ID / 引用 / 分支可达 / 变量 / 结局 / 文件。故事是否成立、选择是否有意义、人物与台词是否一致、CG 与场景是否统一，归独立评审，维度见 `reviews/`（`narrative` / `branching` / `character` / `visual-consistency`）。评分产物用 `review-report/v2`，交付线 80；分支可达 ≠ 选择有意义，这一条尤其不能交给脚本。
 
 ## 目标边界
 
@@ -267,3 +269,4 @@ python tools/gate.py .      # 母版结构门等全部校验，一次报全
 - G8 CF 图片工作流（如启用）映射真实且输出为图片节点；
 - G9 导出质量门（2026-12-03）：导出 Ren'Py `script.rpy`（UI「导出 .rpy」按钮 / `GET /api/export`）必须通过 `renpy_export_selfcheck()`——label start 唯一、jump 无悬空、image 全部有 define、menu/return 数量与节点结构一致、无孤立 label；不通过返回 422 并列明问题，绝不交付半残脚本。
 - G10 艺术自检（提示词成稿之后、提交之前）：投喂只有两样——`core/quality/director-stand.md` 的 `## 视觉小说导演台` + `prompts/sceneNN.md` 全部提示词，由 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route galgame --project <项目目录> --write` 落成 `task/review-request.md`（单份自足、全文内嵌，不带 JSON、背景设定、资产清单）。交另一个 AI 会话一次读完、一次列全，回执固定 `task/art-review.md`，首行第几轮：只做艺术判断，不评分不编号不建字段；一行一条「哪个场景／原句／哪里不对／改成什么方向」；末句写能不能往下走。结构门（G7/G11）全绿不等于艺术通过。
+

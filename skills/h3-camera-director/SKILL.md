@@ -5,12 +5,14 @@ description: domain_scope=dance. Design physically plausible camera trajectories
 
 # Skill: Camera Design as a Second Dancer
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 ## 0. What this skill produces, and how it is organised
 
 - 前置：编舞合同已 `CONTRACT_PASS`；机位视角一律以动作库 **I 章 25 类视角的物理定义**为准，E 章是纪律与映射，不是视角本体。
 - 产物是 `storyboard.json`，与 `dance-composition.json` 共用同一条段内时间轴：每个动作点的北京时间 = 机位响应的同一时间；每次运动必须有触发动作与落幅。
 - 场景要素（天体、天气、地面、光向）默认随参考图风格与歌词/歌词分析；用户要求放开创作时按用户意图执行，只须在 `source` 里注明依据类型。文件名、项目标题、上一轮摘要不算依据，但也不构成创作限制。
-- 写完 `storyboard.json` 才允许编译提示词；缺这份产物，`check_creative_context.py` 直接判 `CONTEXT_INCOMPLETE`。
+- 写完 `storyboard.json` 才允许编译提示词；缺这份产物，`gate.py` 直接判 `CONTEXT_INCOMPLETE`。
 
 One **camera design per shot**: a single continuous trajectory that runs on the same clock as the dancer. Placement and movement are not two settings to reconcile afterwards — they are the same design, written once, then compiled verbatim into the prompt.
 
@@ -135,12 +137,13 @@ Read the shot back and answer six design questions:
 
 1. What was this shot for — did the readable event land?
 2. Does every movement have a trigger from her body or the beat?
-3. Does the placement match what had to be readable? **Camera Feasibility (P1)**: check the geometric triangle of subject path, camera position, camera facing and framing. A camera "behind her right shoulder" cannot also show her face finding the lens at the same moment - if the action requires front-facing eyes, the camera must be in front (slightly off-axis) or the shot must cut. `tools/audit_h3_contracts.py` reports `E_CAMERA_VIEWPOINT_CONFLICT` for the decidable subset (behind-shoulder + lens-eye); off-axis geometry that still works is an AI review decision. Resolve contradictions before delivery, never by adding more description on top.
+3. Does the placement match what had to be readable? **Camera Feasibility (P1)**: check the geometric triangle of subject path, camera position, camera facing and framing. A camera "behind her right shoulder" cannot also show her face finding the lens at the same moment - if the action requires front-facing eyes, the camera must be in front (slightly off-axis) or the shot must cut. `tools/final_format.py` reports `E_CAMERA_VIEWPOINT_CONFLICT` for the decidable subset (behind-shoulder + lens-eye); off-axis geometry that still works is an AI review decision. Resolve contradictions before delivery, never by adding more description on top.
 4. Does the end framing settle before the hand-off?
 5. Is anything unreadable because of foreshortening, occlusion or an extreme angle?
 6. Is the whole block written in relations, with no measurements?
-7. Is the locked-off choice a deliberate observation position (stated reason) rather than the default for every segment? A batch in which most segments are `fully locked` is a **review signal**, not a scoring penalty — `tools/audit_h3_prompt_craft.py` reports `W_CAMERA_LOCKED_RATIO`, and the independent reviewer decides whether the camera design serves the work. Camera description must state an observation stance or a motivated move, not only a placement (`W_CAMERA_NO_MOTIVE`).
+7. Is the locked-off choice a deliberate observation position (stated reason) rather than the default for every segment? A batch in which most segments are `fully locked` is a **review signal**, not a scoring penalty — `tools/final_format.py` reports `W_CAMERA_LOCKED_RATIO`, and the independent reviewer decides whether the camera design serves the work. Camera description must state an observation stance or a motivated move, not only a placement (`W_CAMERA_NO_MOTIVE`).
 
 A "no" is a design revision, not a score deduction.
 
 跨路线矛盾审计：机位承诺（视角、光向、遮挡、空间尺度）与 `references/contradiction-audit.md` 的审计项对齐；同一镜头内相互冲突的机位或光向，交付前按该文档逐条消解。
+

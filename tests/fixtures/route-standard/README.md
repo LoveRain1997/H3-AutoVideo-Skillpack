@@ -1,11 +1,13 @@
 # 三条路线标准测试文案（route-standard）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 这是一套**合同测试**，不是作品评分。每个用例只问一件事：脚本该拦的有没有拦、该当事实的有没有当成错误、该放行的有没有被艺术判断卡住。
 
 运行：
 
 ```bash
-python tools/selfcheck_routes.py
+python tools/gate.py
 python dance-quality-system/selfcheck.py --quick   # 已包含上面这一项
 ```
 
@@ -23,7 +25,7 @@ python dance-quality-system/selfcheck.py --quick   # 已包含上面这一项
 
 ## 标准工程 `pilot/`
 
-结构按 `validate_project_state.py` 的真实读取路径摆，不要改目录层级：
+结构按 `final_format.py` 的真实读取路径摆，不要改目录层级：
 
 ```text
 pilot/
@@ -50,3 +52,4 @@ pilot/
 3. **不要把艺术判断塞进来**。节奏紧不紧、动作好不好看，属于 `reviews/`，不属于这里。
 4. **资产文件用仓库内已有 fixture**，不要新增大二进制；哈希由 `sha256` 现算后写入。
 5. 改动校验器后，R1–R7 与 `tests/` 必须同时绿；只绿一边说明协议和实现已经分叉。
+

@@ -1,5 +1,7 @@
 # AGENT START HERE —— 每次任务的首读入口（强制）
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 **本文件是整个 Skillpack 的唯一入口。任何舞蹈/短剧/动作迁移/Galgame 任务，AI 必须先读完本文件再动手。**
 
 根 `SKILL.md` 的职责是能力总览；本文件负责规定「AI 如何读、如何引用、如何证明自己真的用了知识」。两者冲突时以本文件为准。
@@ -14,7 +16,7 @@
 |---|---|---|
 | 任何任务（第一步） | 判定 `mode`；判不出就停下问用户，**不许猜** | `skills/intent-router/SKILL.md` |
 | 用户明确要求项目化管理 / 跨领域项目（如"小说同时出短剧和互动小说"） | 走 Creative OS 路线：总控判定 primary + supporting domains，初始化共享 Core（合同/Canon/参考权责/资产注册），再按路由表进领域导演；审批门命中时必须显式问用户 | `skills/creative-orchestrator/SKILL.md`、`core/README.md` |
-| 任何创作任务，**动手写设计之前** | 先写 `task/creative_context.json`（本路线完整 Skill 全文、本单元全部物料、引擎能力），跑 `python tools/check_creative_context.py <项目根> --phase context` 拿 `CONTEXT-READY`；**此门不得要求任何设计产物存在**。整体设计完成后再跑 `--phase design` 拿 `DESIGN-CONTRACT-PASS`；路线单位与必备项见 `core/quality/route-units.json`，规则见 `core/quality/whole-work-first.md` | `core/quality/whole-work-first.md`、`core/quality/route-units.json` |
+| 任何创作任务，**动手写设计之前** | 先写 `task/creative_context.json`（本路线完整 Skill 全文、本单元全部物料、引擎能力），跑 `python tools/gate.py <项目根> --phase context` 拿 `CONTEXT-READY`；**此门不得要求任何设计产物存在**。整体设计完成后再跑 `--phase design` 拿 `DESIGN-CONTRACT-PASS`；路线单位与必备项见 `core/quality/route-units.json`，规则见 `core/quality/whole-work-first.md` | `core/quality/whole-work-first.md`、`core/quality/route-units.json` |
 | 判完意图、**任何素材分析之前** | 走工作区识别/新建/沿用（W0–W3）；`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本；禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区 | `PROJECT_WORKSPACE.md`、`tools/project_workspace.py` |
 | 任务涉及 LoRA（剧本分析阶段，提示词之前） | 从 `loras/` 下的**同名 json** 读用途/触发词/建议强度（不凭文件名猜），出候选清单交用户确认；确认前不得使用任何 LoRA 效果 | `LORA_DECISION.md` |
 | 开场必问；用户给了本地路径或粘贴内容 | 问是否启用私有资料层，说"没有/不用"就跳过不追问；给了路径/内容先分类——只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill（走既有确认门），拿不准就问一句 | `PRIVATE_LAYER.md`（§6） |
@@ -52,9 +54,9 @@ AGENT_START_HERE → intent-router 判定任务类型
 共享交付层：工作流分析或 Tela 模板选择（按需）→ 引擎服务启动（按需）→ Runner 执行（按需）→ 成片/交付
 ```
 
-**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 `skills/video-reverse/SKILL.md` 的七条铁律 + 复述确认门；drama 用 `task/drama/drama-plan.json`（v1）+ `tools/validate_drama_director_plan.py check` 结构校验 + 独立评审批准（**计划落盘后立即校验，approved 前不得写最终提示词**；无成片时成片评估必须 `NOT_RUN`）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用舞蹈流程的产物清单**。
+**每条路线有独立质量门**：dance 用质量门+合规审核；motion_transfer 用 `skills/video-reverse/SKILL.md` 的七条铁律 + 复述确认门；drama 用 `task/drama/drama-plan.json`（v1）+ `tools/gate.py check` 结构校验 + 独立评审批准（**计划落盘后立即校验，approved 前不得写最终提示词**；无成片时成片评估必须 `NOT_RUN`）；image_only 只做分析不审核编舞；galgame 用 GALGAME_MODE 的门禁。**禁止跨路线套用舞蹈流程的产物清单**。
 
-**跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`（10 类约束，`python tools/validate_behavior_cases.py` 校验格式）——它是行为回归契约，不证明生成结果。
+**跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`（10 类约束，`python tools/final_format.py` 校验格式）——它是行为回归契约，不证明生成结果。
 
 ### 舞蹈路线总流程（不可跳过、不可乱序）
 
@@ -149,9 +151,11 @@ AGENT_START_HERE → intent-router 判定任务类型
 - [ ] 我的 `used_chains` 台账里有没有重复编号？
 - [ ] 每段是否只有一个主运镜、且与动作主峰共享绝对时间码？
 - [ ] 我的 H3 提示词里有没有来源不明的自创动作词？
-- [ ] 短剧：`task/drama/drama-plan.json` 过了 `tools/validate_drama_director_plan.py check` 且已 approved 吗？每个 Job 是否只承载一个真实镜头？
+- [ ] 短剧：`task/drama/drama-plan.json` 过了 `tools/gate.py check` 且已 approved 吗？每个 Job 是否只承载一个真实镜头？
 - [ ] 每个镜头都答得出「删掉它，观众会失去什么」吗？装不下的内容是拆段或推迟了，还是被压缩塞进去了？
 - [ ] 这次交付的末尾写清「进入下一阶段还缺什么」了吗？每一项都写成了明确的问题、而不是「待确认」清单吗？
 - [ ] 进了执行路线的话：构建是不是只写了 `task/build-config.json`，没有手改 `task/build.py`、`run_all.py` 或 `project.json`？
 - [ ] 要实际出片的话：执行引擎问过了吗？引擎是 Tela 时，`python tools/tela_env.py check` 的缺失清单给用户看过并得到明确同意了吗（没同意就不下载）？P4 摘要里写了引擎、Tela 模板名、checkpoint / 量化 / LoRA 文件名与通道吗？
 - [ ] 仓库目录里有没有留下临时脚本、补丁、报告，或用户的原始剧本与字幕？它们应在会话工作区；提交前是否逐项核对过 `git status`？
+
+

@@ -5,6 +5,8 @@ description: Write a complete H3 prompt in the correct official generation mode 
 
 # Skill: H3 Multimodal Prompt Writing (Dance) and Compilation (Drama)
 
+> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+
 ## Goal
 For dance: write each segment as one complete H3 prompt from the integrated choreography, camera, reference and audio design. For `mode=drama`: compile one Job of the approved director plan. Both use the correct official video-generation mode.
 
@@ -12,11 +14,11 @@ For dance: write each segment as one complete H3 prompt from the integrated chor
 
 | 门 | 命令 | 不过的后果 |
 |---|---|---|
-| 输入完整性 | `tools\check_creative_context.py <项目根>` | `CONTEXT_INCOMPLETE`：Skill 未全文读、图未看、音频未听、约束未记录 |
-| 全片母稿 | `tools\check_whole_work_first.py <项目根>` | 母稿缺失或没覆盖全时间轴 |
+| 输入完整性 | `tools\gate.py <项目根>` | `CONTEXT_INCOMPLETE`：Skill 未全文读、图未看、音频未听、约束未记录 |
+| 全片母稿 | `tools\gate.py <项目根>` | 母稿缺失或没覆盖全时间轴 |
 | 编舞合同 | `check_composition.py contract` | 非 `CONTRACT_PASS`（`BLOCKED` / `NOT_RUN` 都停） |
 
-写完之后再跑 `tools\check_prompt_batch.py <项目根>`：段数、段号、时长、版本必须与母稿一致；母稿与每段都带同一个 `version:`，混版即失败。提示词与母稿属于同一支舞、同一套镜头与光线设计。
+写完之后再跑 `tools\final_format.py <项目根>`：段数、段号、时长、版本必须与母稿一致；母稿与每段都带同一个 `version:`，混版即失败。提示词与母稿属于同一支舞、同一套镜头与光线设计。
 
 两条路线的写作方式不同：
 
@@ -73,7 +75,7 @@ overall_soundscape: ...
 non_diegetic_music: ...
 ```
 
-**Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly. **`<Audio 1>` is the pre-cut, complete soundtrack supplied for THIS segment** — the upstream切割 has already split the source track into SEG01.mp3, SEG02.mp3, … . Use the entire file continuously and unchanged from the first video frame to the last; no added music, no looping, no re-timing. Never write original full-track offsets (`from 147.44s to 161.84s of the source track`) into the prompt: H3 never sees the full track and would be asked to re-cut audio it cannot access. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. `tools/audit_h3_contracts.py` reports `E_AUDIO_GLOBAL_OFFSET` (original-track offsets) and `E_AUDIO_REQUIRE_H3_CUT` (asks H3 to cut audio) - these check that the pre-cut contract is not contradicted. Field placement itself is a design matter and is not mechanically checked. Segment-local time facts live in the upstream切割清单, not in the H3 body.
+**Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly. **`<Audio 1>` is the pre-cut, complete soundtrack supplied for THIS segment** — the upstream切割 has already split the source track into SEG01.mp3, SEG02.mp3, … . Use the entire file continuously and unchanged from the first video frame to the last; no added music, no looping, no re-timing. Never write original full-track offsets (`from 147.44s to 161.84s of the source track`) into the prompt: H3 never sees the full track and would be asked to re-cut audio it cannot access. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. `tools/final_format.py` reports `E_AUDIO_GLOBAL_OFFSET` (original-track offsets) and `E_AUDIO_REQUIRE_H3_CUT` (asks H3 to cut audio) - these check that the pre-cut contract is not contradicted. Field placement itself is a design matter and is not mechanically checked. Segment-local time facts live in the upstream切割清单, not in the H3 body.
 
 ### Ref2VA
 
@@ -106,7 +108,7 @@ Labels are the vocabulary the body uses to point at material. Each one is define
 - Labels exist for the assets the user actually provided; a role the user did not supply stays in words.
 - An identity/costume image carries identity and costume. Environment, lighting, props, camera and starting pose come from whichever reference was assigned those roles.
 - When the user designated Picture 1 as WHO+WHERE+world authority, it keeps the full visual world role; identity is one part of it, not its whole scope.
-- **同一人物只有一个 `<Subject N>`**：新增服饰、妆面、局部特写参考图时，把该图的职责并入已有 Subject 的锚定说明（如 "<Picture 2> supplies only the close costume detail"），**不再新建第二个 Subject**——即使写了 "same identity"，模型仍可能按两个人物实体解析。机器检查器 `tools/audit_h3_prompt_craft.py` 把这类声明报为 `E_SUBJECT_SAME_IDENTITY`（阻断）；只有画面里确有第二个人物时才增加 `<Subject N>`，并遵守 §5 的多人锚定。
+- **同一人物只有一个 `<Subject N>`**：新增服饰、妆面、局部特写参考图时，把该图的职责并入已有 Subject 的锚定说明（如 "<Picture 2> supplies only the close costume detail"），**不再新建第二个 Subject**——即使写了 "same identity"，模型仍可能按两个人物实体解析。机器检查器 `tools/final_format.py` 把这类声明报为 `E_SUBJECT_SAME_IDENTITY`（阻断）；只有画面里确有第二个人物时才增加 `<Subject N>`，并遵守 §5 的多人锚定。
 - **Multi-person `<Picture 1>`**: every person in the image gets a separate `<Subject N>` with independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and stay fixed while screen position changes. State the person count, write each Picture→Subject mapping, and bind identities with their spatial relations in `subject_definitions` + `detailed_description` for Ref2VA, or in `integrated_multimodal_description` for the other modes (the two field families are mode-specific — one prompt uses one family).
 - **Asynchronous duet**: each `<Subject N>` gets its own action paragraph. The non-leading performer has a concrete, renderable still state (folded arms, weight on one leg, head turned toward the partner) rather than a bare "stays still", and the body names the exact second when the observing performer joins. A non-symmetrical ending describes each performer's final pose independently.
 - When Video 1 serves as motion/camera reference only, the body states that the target takes its visual world from Picture 1 and that the scene itself comes from Picture 1.
@@ -136,7 +138,7 @@ The segment has one clock. Cuts and camera moves both live on it.
 
 - `[Shot 1]` has no timestamp.
 - Later `[Shot N]` entries begin with strictly increasing local cut timestamps inside the segment duration.
-- The segment has one clock. **Pick exactly one timecode format for the whole batch** — either `00:00.00` (minutes:seconds.hundredths) or `0.00s` (segment-local seconds) — and keep every action marker in that family. Never mix `0:00.0` with `2:50`, and never write `6:70` (seconds part ≥60 is not legal timecode; write `6.70s`). Machine-checkable violations are reported by `tools/audit_h3_prompt_craft.py` (`E_TIMECODE_MIXED` / `E_TIMECODE_ILLEGAL` / `E_TIMECODE_BEYOND_SEGMENT`); the rule is about unambiguous parsing, not style.
+- The segment has one clock. **Pick exactly one timecode format for the whole batch** — either `00:00.00` (minutes:seconds.hundredths) or `0.00s` (segment-local seconds) — and keep every action marker in that family. Never mix `0:00.0` with `2:50`, and never write `6:70` (seconds part ≥60 is not legal timecode; write `6.70s`). Machine-checkable violations are reported by `tools/final_format.py` (`E_TIMECODE_MIXED` / `E_TIMECODE_ILLEGAL` / `E_TIMECODE_BEYOND_SEGMENT`); the rule is about unambiguous parsing, not style.
 - Local timestamps use the segment's own clock; global source timestamps stay out of the segment body (the exact `<Audio 1>` source window is declared in §4, not in the action timeline).
 - The action and its camera response share one timeline and, where the design allows, one Shot description.
 - A cut earns its place by adding new visual information; a framing change inside the same setup reads better as camera movement than as a new Shot.
@@ -151,11 +153,11 @@ A boundary is a **director's decision about what the audience should see**, not 
 1. **Should the image be continuous?** Does the audience need to watch the same body state carry across the cut? Music continuity alone does not answer this — a line may still be singing while the director deliberately cuts to a low-angle close-up of a sleeve crossing the lens, revealing a new pose.
 2. **What exactly continues?** Full-body weight/support/momentum, or only a local detail (wrist, sleeve edge, gaze)? State the carried element concretely.
 3. **Which technique realizes it?** Full-body continuation → **AddGuide** (the workflow's `MiniMaxH3AddGuide` feeding previous frames). Local detail → Match Cut / a frame reference. A deliberate change of framing, viewpoint or mood → independent generation.
-4. **Is it actually wired?** AddGuide exists only when the real workflow exposes the guide input, `task/creative_decisions.json` records `addguide.use`, and `project.json` `video_ref` hands the previous segment's video to the guide node. A prompt saying `continue directly` cannot replace that connection. `tools/validate_prompts.py` blocks the decision/wiring mismatch.
+4. **Is it actually wired?** AddGuide exists only when the real workflow exposes the guide input, `task/creative_decisions.json` records `addguide.use`, and `project.json` `video_ref` hands the previous segment's video to the guide node. A prompt saying `continue directly` cannot replace that connection. `tools/final_format.py` blocks the decision/wiring mismatch.
 
 **Music continuity is a reference signal, never a use condition.** A continuing lyric or phrase is material for the *artistic* choice; it does not by itself select AddGuide. **Choreographic theme continuity is not body-state continuity either** — a recurring figure-eight may legitimately return from a fresh setup.
 
-AddGuide is a generation-control technique, not a transition design. Its single authoritative contract is `references/creative-decisions.md` §A/§B and `tools/check_creative_decisions.py`; this section merely says how the decision reaches the prompt. Do not duplicate that contract here, and do not treat its budget as a quota: consecutive-use limits record a continuity pattern, not a target to fill.
+AddGuide is a generation-control technique, not a transition design. Its single authoritative contract is `references/creative-decisions.md` §A/§B and `tools/final_format.py`; this section merely says how the decision reaches the prompt. Do not duplicate that contract here, and do not treat its budget as a quota: consecutive-use limits record a continuity pattern, not a target to fill.
 
 **Workflow capability:** when the supplied workflow has no guide-frame input, every boundary is an independent generation and the opening Shot carries the transition through camera design (new observation side, lateral slide, short arc, level change or occlusion). Record it as `unsupported` in the decision file, not as a wordy prompt workaround.
 
@@ -207,7 +209,7 @@ H3 prompt body is English by default. The user's language is used for analysis a
 
 **Current path (drama-director-plan/v1)**: a drama prompt is compiled only from a **user-confirmed** `task/drama/drama-plan.json` — (a) the plan is structurally complete (file presence, ids resolvable, contract hash current; `python tools/gate.py <项目根>`), (b) an **independent** review has run **one round** and its findings are recorded as improvement notes (`task/reviews/…`, `reviewer_type != self_review`), and (c) the user has confirmed the plan in `task/approval.json` (`{artifact, sha256, confirmed_by, at}`). The review is advice, not a gate: a `REVISE` verdict neither blocks compilation nor triggers another review round — the user decides. The generation model receives the per-Job compiled context (`python tools/build_drama_job_context.py <plan> --job <JOB>`); the context carries the user's hard constraints and creative freedom, the directorial thesis, characters/assets in frame, the six-track timeline, handoffs, acceptance criteria and input hashes — "the plan was on disk" is not "the model knew".
 
-**Legacy plans (migration-only)**: the old `task/director_plan.json` (v1–v3) contract and its tools (`validate_drama_plan.py`, `build_drama_generation_context.py`, decision cards, scorecard) were retired on 2026-12-07. A legacy plan must be migrated first — `python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>` — and then pass the full new gate (input is read-only, migrated status is `needs_review`, the old `approve` is NOT carried over); `validate_prompts.py` fails closed with `DRAMA-PLAN-LEGACY` on any legacy plan. The independence rule is identical on both paths: the plan author's own review is `self_review` and cannot satisfy the gate; there is no finished-film verdict until actual frames are reviewed.
+**Legacy plans (migration-only)**: the old `task/director_plan.json` (v1–v3) contract and its tools (`validate_drama_plan.py`, `build_drama_generation_context.py`, decision cards, scorecard) were retired on 2026-12-07. A legacy plan must be migrated first — `python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>` — and then pass the full new gate (input is read-only, migrated status is `needs_review`, the old `approve` is NOT carried over); `final_format.py` fails closed with `DRAMA-PLAN-LEGACY` on any legacy plan. The independence rule is identical on both paths: the plan author's own review is `self_review` and cannot satisfy the gate; there is no finished-film verdict until actual frames are reviewed.
 
 > Before composing the H3 prompt, read the complete generation context, source authority, approved directing decisions, synchronized performance and camera timeline, and acceptance criteria. The prompt must realize these decisions as visible and executable screen behavior. Fill missing details through concrete blocking and camera position rather than generic cinematic language. Preserve user constraints and source facts above optional creative conventions.
 
@@ -223,13 +225,14 @@ Compile the plan's approved performance actions and technique decisions into vis
 - The body writes current-scene blocking and camera position; rule ids and decision-card names stay in the context, angles stay out, and style words are replaced by visible picture results.
 - A shot longer than the generation limit is split at a dramatic node into consecutive Jobs that share one shot id; the later Job repeats the earlier `handoff_out` as its opening state.
 - **Job length follows the content, not the ceiling.** 15s is the one-shot generation upper bound, not a target: write the length the performance, action, dialogue, camera move and reaction actually need (a beat or reaction shot may run 3–6s, an exchange 8–12s). Do not top every Job up to 15s, and do not pad a segment with extra events, lines or empty shots just to fill the time.
+- **15s is a hard cap, not a preference.** A single generation never exceeds 15s, whatever the user asks for ("a 40s uncut take", "one continuous shot of the whole room"). Those requests are answered by a **chain**, not by one long Job: split into consecutive clips of ≤15s, and join them by first-frame/last-frame — clip N's rendered last frame becomes clip N+1's first frame (FL2VA), camera position, lens, light direction and blocking declared identical across the seam. `final_format.py` fails any clip over 15s (`E_H3_OVER_15S`); a one-take claim inside an over-long clip is reported by name, because the only legal one-take is a chain.
 - **Silence is a design, not a defect.** A Job with no `lines[]` still needs something visibly *happening* or *held* on screen - a state change, a prop moving, someone entering or leaving, or an intentional hold whose dramatic value the generation context justifies. Silence length is not a rule: a long wordless confrontation is legitimate when the context's dramatic purpose calls for it; a wordless hold that only fills time is not. Whether the silence is worth it is judged by the independent review, not by a stopwatch.
 
 ### 9.1 Drama pre-final audit (run before marking a Job prompt final)
 
 One Job at a time, check against the director plan's `lines[]` and hand-off state. Any failed check means rework the prompt; do not ship on a generic pass.
 
-**Machine gate:** the file-decidable items below are implemented — `python tools/audit_drama_prompts.py --root <任务目录>` (report with `--report task/reviews/prompt-art-audit.md`), and the same checks run inside `run_all.py` before every `--check` or render, which **stops the run** on any error. A prompt that invents a line, drops a handoff anchor, has no visible evidence for a scene's art channels, or uses the wrong field family never reaches the GPU.
+**Machine gate:** the file-decidable items below are implemented — `python tools/final_format.py --root <任务目录>` (report with `--report task/reviews/prompt-art-audit.md`), and the same checks run inside `run_all.py` before every `--check` or render, which **stops the run** on any error. A prompt that invents a line, drops a handoff anchor, has no visible evidence for a scene's art channels, or uses the wrong field family never reaches the GPU.
 
 0. **Mode & field family**: the Job declares `h3_mode`; Ref2VA prompts carry exactly the six sections in §2 order and per-reference retention markers; every other mode carries `integrated_multimodal_description` and no Ref2VA-only fields. Missing mode or a mixed family is a blocking error, not a warning.
 
@@ -251,3 +254,4 @@ Failures become `review-report/v1` findings (dimension + severity + evidence loc
 - **Speaker IDs are per Job.** `(S1)` is the first voice that actually sounds inside that Job's own timeline; IDs do not carry across Jobs. In a 13-Job drama the same character may be `(S1)` in S01 and `(S2)` in S05. Do not renumber to keep one character's ID "stable across the film", and state the convention in the delivery notes so the reader is not surprised.
 - **A voice from behind a subjective camera**: `the man whose eyes the camera is (S1) says, off-screen, <d>...</d>`. The speaker gets no `<Subject N>` unless a reference asset defines him.
 - **Ambiguous constraints are settled at the confirmation gate, not by default.** When a user constraint can be read more than one way (`the man does not appear`: may his hands enter a first-person frame?), write the reading you used into the plan and list it as an explicit question in the confirmation summary.
+
