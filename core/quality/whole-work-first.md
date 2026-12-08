@@ -35,7 +35,7 @@ creative_context_manifest:
   route: dance | drama | motion_transfer | galgame
   unit: 本单元标识（整支曲 / 第几集 / 哪组源视频 / 哪一章）
 
-  skills:      # 规范示例用列表；check_creative_context.py 也接受以 skill_id 为键的字典。每条都要 read: full，并给 path + sha256 + total_lines
+  skills:      # 唯一形态：列表。每条都要 read: full，并给 skill_id + path + sha256 + total_lines
     - skill_id: dance-director
       path: skills/dance-director/SKILL.md
       sha256: ...
@@ -54,7 +54,7 @@ creative_context_manifest:
     lyric_analysis: {path, sha256}
     user_constraints: [{text, source: user_message}]
 
-  execution:   # 顶层为规范位置；也接受 materials.execution。engine / workflow(path+sha256) / capabilities 必须可核验
+  execution:   # 唯一位置：顶层。engine / workflow(path+sha256) / capabilities 必须可核验
     engine: VERIFIED
     workflow: {path, sha256}
     capabilities: []

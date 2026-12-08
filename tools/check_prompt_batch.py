@@ -2,10 +2,11 @@
 
 Usage: python -I -X utf8 -B tools/check_prompt_batch.py <project-root>
 
-Route detection: task/creative_context.json.route -> task/build-config.json.mode
--> legacy filename fallback. Dance/motion_transfer use SEG files, drama uses JOB
-files, galgame uses SCENE files. Expected counts come from the route's plan:
-  - dance / motion_transfer: cuts_manifest.json or project.json (legacy)
+Route detection: task/creative_context.json.route -> task/build-config.json.mode.
+Declared route is REQUIRED - file-name guessing is gone (seg*.md is ambiguous
+between dance and motion_transfer). Dance/motion_transfer use SEG files, drama
+uses JOB files, galgame uses SCENE files. Expected counts come from the route's plan:
+  - dance / motion_transfer: cuts_manifest.json or project.json
   - drama: task/drama/drama-plan.json jobs[]
   - galgame: task/galgame/story-master.json scene_count / route_graph nodes
 
@@ -15,6 +16,7 @@ duration within tolerance (video routes only), prompts newer than the master,
 """
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -55,12 +57,6 @@ def _route(root: Path) -> str | None:
             m = None
         if m in MASTER_BY_ROUTE:
             return m
-    prompts = root / "prompts"
-    if prompts.is_dir():
-        for route, patterns in PATTERN_BY_ROUTE.items():
-            for pattern in patterns:
-                if any(prompts.glob(pattern)):
-                    return route
     return None
 
 
@@ -92,13 +88,16 @@ def _expected_segments(root: Path, route: str | None) -> list[tuple[str, float]]
 def check(root: Path, prompts_dir: Path) -> tuple[bool, list[str]]:
     errs: list[str] = []
     route = _route(root)
+    if route is None:
+        return False, ["缺 route 声明：task/creative_context.json.route 或 "
+                       "task/build-config.json.mode 必须存在；不再从文件名猜路线"]
     expected = _expected_segments(root, route)
-    patterns = PATTERN_BY_ROUTE.get(route or "dance", ("seg*.md",))
+    patterns = PATTERN_BY_ROUTE[route]
     files = sorted({f for pattern in patterns for f in prompts_dir.glob(pattern)})
     if len(files) != len(expected):
         errs.append(f"段数不符：应为 {len(expected)}，实际 {len(files)}（route={route}）")
 
-    master_rel = MASTER_BY_ROUTE.get(route or "dance", "task/master-prompt.md")
+    master_rel = MASTER_BY_ROUTE[route]
     master = root / master_rel
     if not master.is_file():
         return False, [f"缺母稿：{master_rel} 是分段提示词的唯一版本源"]

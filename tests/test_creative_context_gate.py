@@ -1,7 +1,8 @@
 """Two-phase creative context gate regression: no circular dependency.
 
 P0-1: --phase context must pass WITHOUT design artifacts or CONTRACT_PASS.
-P0-2: the documented skills LIST form and the legacy dict form both work;
+P0-2: skills use ONE form (the documented list); the legacy dict form and
+      other legacy aliases are rejected, never silently accepted.
       execution engine/workflow/capabilities are actually verified.
 """
 
@@ -108,11 +109,13 @@ def test_design_phase_passes_when_contract_ready(project):
     assert ok, errs
 
 
-def test_skills_dict_form_also_works(project):
+def test_legacy_skills_dict_form_rejected(project):
     root, ctx = project
     ctx["skills"] = {e["skill_id"]: e for e in ctx["skills"]}
     write(root, "task/creative_context.json", ctx)
-    assert run(root, "context")[0]
+    ok, errs = run(root, "context")
+    assert not ok
+    assert any("字典是旧校验器形态" in e for e in errs)
 
 
 def test_skill_hash_tamper_detected(project):

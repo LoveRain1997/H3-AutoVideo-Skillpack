@@ -73,33 +73,32 @@ def _check_hash(root: Path, rel: str | None, want: str | None, label: str, errs:
     return path
 
 
-def _normalize_skills(raw, errs: list[str]) -> dict:
-    """Accept BOTH the documented YAML list form and the dict form used by the
-    original checker - they used to disagree and could crash on list.get()."""
+def _index_skills(raw, errs: list[str]) -> dict:
+    """The ONE accepted form is the documented YAML list of skill entries.
+    The old checker's dict form is gone; a dict here is a stale manifest."""
     if raw is None:
         return {}
-    if isinstance(raw, dict):
-        return {str(k): v for k, v in raw.items()}
-    if isinstance(raw, list):
-        out: dict = {}
-        for i, entry in enumerate(raw):
-            if not isinstance(entry, dict):
-                errs.append(f"skills[{i}]: 不是对象")
-                continue
-            key = entry.get("skill_id") or entry.get("name") or entry.get("id")
-            if not key:
-                errs.append(f"skills[{i}]: 缺 skill_id")
-                continue
-            if key in out:
-                errs.append(f"skills[{i}]: 重复 skill_id {key!r}")
-            out[str(key)] = entry
-        return out
-    errs.append("skills: 必须是列表或字典")
-    return {}
+    if not isinstance(raw, list):
+        errs.append("skills: 必须是列表（每项含 skill_id/path/sha256/total_lines/read）；"
+                    "字典是旧校验器形态，已退役")
+        return {}
+    out: dict = {}
+    for i, entry in enumerate(raw):
+        if not isinstance(entry, dict):
+            errs.append(f"skills[{i}]: 不是对象")
+            continue
+        key = entry.get("skill_id")
+        if not key:
+            errs.append(f"skills[{i}]: 缺 skill_id（name/id 是旧字段名，已退役）")
+            continue
+        if key in out:
+            errs.append(f"skills[{i}]: 重复 skill_id {key!r}")
+        out[str(key)] = entry
+    return out
 
 
 def _check_context(ctx: dict, route: str, spec: dict, registry_meta: dict, root: Path, errs: list[str]) -> None:
-    skills = _normalize_skills(ctx.get("skills"), errs)
+    skills = _index_skills(ctx.get("skills"), errs)
     for name in spec.get("skills") or []:
         entry = skills.get(name)
         if not isinstance(entry, dict):
@@ -114,7 +113,7 @@ def _check_context(ctx: dict, route: str, spec: dict, registry_meta: dict, root:
         if not isinstance(want_lines, int) or lines(path) != want_lines:
             errs.append(f"skill {name}: total_lines 与磁盘行数不符（{want_lines} vs {lines(path)}）")
 
-    assets = ctx.get("materials") or ctx.get("assets") or {}
+    assets = ctx.get("materials") or {}
     images = assets.get("images") or []
     if not images:
         errs.append("assets.images: 一张图都没记录")
@@ -132,19 +131,22 @@ def _check_context(ctx: dict, route: str, spec: dict, registry_meta: dict, root:
     # route-units/v2: always-required materials + task_type-conditional ones.
     # A silent choreography is a legal task; requiring audio/lyrics for it would
     # block a lawful design before it starts.
-    material_spec = spec.get("materials_v2")
+    material_spec = spec.get("materials") or {}
+    if not isinstance(material_spec, dict):
+        errs.append(f"materials: route {route!r} 的路线表缺 always/conditional 结构")
+        material_spec = {}
     task_type = ctx.get("task_type")
     known_types = (registry_meta.get("task_types") or {}).get(route) or []
     if task_type and known_types and task_type not in known_types:
         errs.append(f"task_type={task_type!r} 不在 route {route!r} 的类型表 {known_types}")
-    if isinstance(material_spec, dict):
-        conditional = (material_spec.get("conditional") or {}).get(task_type)
-        if task_type and conditional is None:
-            errs.append(f"task_type={task_type!r} 在 route-units.json 中没有对应的 conditional 物料表")
-            conditional = []
-        specs = list(material_spec.get("always") or []) + list(conditional or [])
-    else:
-        specs = spec.get("materials") or []
+    conditional_table = material_spec.get("conditional") or {}
+    conditional = conditional_table.get(task_type)
+    # An empty conditional table means this route has no task-type-specific
+    # materials; only always-applies materials are required.
+    if task_type and conditional_table and conditional is None:
+        errs.append(f"task_type={task_type!r} 在 route-units.json 中没有对应的 conditional 物料表")
+        conditional = []
+    specs = list(material_spec.get("always") or []) + list(conditional or [])
 
     audio = assets.get("audio") or {}
     if "audio" in specs:
@@ -210,7 +212,7 @@ def _check_context(ctx: dict, route: str, spec: dict, registry_meta: dict, root:
         if validator and not (Path(__file__).resolve().parent.parent / validator).exists():
             errs.append(f"knowledge.{route}: 登记的校验器 {validator} 不存在")
         # declared knowledge entries in the manifest must point at real files
-        declared = ctx.get("knowledge") or assets.get("knowledge") or []
+        declared = assets.get("knowledge") or []
         if isinstance(declared, dict):
             declared = list(declared.values())
         for i, item in enumerate(declared, 1):
@@ -226,10 +228,11 @@ def _check_context(ctx: dict, route: str, spec: dict, registry_meta: dict, root:
         if not isinstance(item, dict) or not item.get("text"):
             errs.append("user_constraints: 有空条目")
 
-    # execution: documented at top level, older manifests put it in materials.
-    # Accept both locations, but verify the real engine/workflow/capability claims.
-    execution = ctx.get("execution") or assets.get("execution") or {}
-    if "execution" in specs or execution:
+    # execution has ONE location: top level. It is listed in route materials
+    # only to mark it required for that task type.
+    execution = ctx.get("execution") or {}
+    needs_execution = "execution" in specs
+    if needs_execution or execution:
         if not isinstance(execution, dict) or not execution.get("engine"):
             errs.append("execution: 缺 engine（真实执行引擎必须在设计前确定）")
         else:

@@ -65,6 +65,15 @@ def test_declared_motion_transfer_not_mistaken_for_dance(tmp_path):
     assert "motion_transfer" in msg and "文件名兜底" not in msg
 
 
+def test_undeclared_route_fails_instead_of_filename_guess(tmp_path):
+    write(tmp_path, "task/transfer-master.md", master())
+    write(tmp_path, "prompts/SEG01.md", prompt("v1", "SEG01", 10.0))
+    ok, msg = WWF.check(tmp_path)
+    assert not ok and "route 声明" in msg
+    ok, errs = BATCH.check(tmp_path, tmp_path / "prompts")
+    assert not ok and any("route 声明" in e for e in errs)
+
+
 def test_galgame_story_arc_not_subjected_to_video_duration(tmp_path):
     declare(tmp_path, "galgame")
     write(tmp_path, "task/story-master.md", "# 剧情弧\n\nversion: v1\n\n01 → 02 → 03\n")

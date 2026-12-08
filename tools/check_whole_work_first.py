@@ -6,7 +6,7 @@ Usage:
 Route detection order (never guess from file names when a route is declared):
   1. task/creative_context.json -> route
   2. task/build-config.json -> mode
-  3. legacy fallback: prompt file-name patterns (reported as such)
+  3. no declaration + no prompts -> skip (no guessing: seg*.md is ambiguous)
 
 Checks:
   - dance / drama / motion_transfer: master exists, has >=3 timecodes and covers
@@ -16,6 +16,7 @@ Checks:
 """
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -26,12 +27,6 @@ MASTER_BY_ROUTE = {
     "drama": "task/episode-master.md",
     "motion_transfer": "task/transfer-master.md",
     "galgame": "task/story-master.md",
-}
-LEGACY_PROMPT_GLOBS = {
-    "dance": ("seg*.md",),
-    "motion_transfer": ("seg*.md",),
-    "drama": ("job*.md",),
-    "galgame": ("scene*.md",),
 }
 TIME_RE = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?:[.:](\d{1,2}))?")
 TOLERANCE = 1.5
@@ -67,17 +62,11 @@ def _declared_route(root: Path) -> str | None:
     return None
 
 
-def detect_route(root: Path) -> tuple[str | None, str]:
-    declared = _declared_route(root)
-    if declared:
-        return declared, "declared"
-    prompts = root / "prompts"
-    if prompts.is_dir():
-        for route, globs in LEGACY_PROMPT_GLOBS.items():
-            for pattern in globs:
-                if any(prompts.glob(pattern)):
-                    return route, "legacy-filename-fallback"
-    return None, "none"
+def detect_route(root: Path) -> str | None:
+    """Route MUST be declared in creative_context.json. File-name guessing is
+    gone: a seg*.md could be dance or motion_transfer, and guessing used to
+    route it to the wrong master."""
+    return _declared_route(root)
 
 
 def _total_seconds(root: Path) -> float | None:
@@ -124,9 +113,9 @@ def _check_galgame(root: Path) -> tuple[bool, str]:
 
 
 def check(root: Path) -> tuple[bool, str]:
-    route, source = detect_route(root)
+    route = detect_route(root)
     if route is None:
-        return True, "没有分段提示词，无需母稿"
+        return False, "缺 route 声明：creative_context.json / build-config.json 必须声明；不再从文件名猜路线"
     if route == "galgame":
         return _check_galgame(root)
     rel_master = MASTER_BY_ROUTE[route]
@@ -145,8 +134,7 @@ def check(root: Path) -> tuple[bool, str]:
         return False, f"{rel_master}: 时间轴起点 {start:.2f}s，未从 0 开始"
     if end < total - TOLERANCE:
         return False, f"{rel_master}: 时间轴只到 {end:.2f}s，作品总长 {total:.2f}s，未覆盖全片"
-    detail = " (route 来源: 文件名兜底)" if source == "legacy-filename-fallback" else ""
-    return True, f"{route}: 母稿覆盖 0–{end:.2f}s / 总长 {total:.2f}s，OK{detail}"
+    return True, f"{route}: 母稿覆盖 0–{end:.2f}s / 总长 {total:.2f}s，OK"
 
 
 def main(argv: list[str] | None = None) -> int:
