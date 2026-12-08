@@ -638,7 +638,11 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
             return None
         return g if engine_ok(name, g) else None
 
-    def must_exist(rel, where):
+    def must_exist(rel, where, allow=None):
+        # allow=produced：这些路径在 precheck 阶段还没落地，但 copy 段会在下面写出，
+        # 不能因为「现在不在盘上」就把新工程判死。
+        if allow and str(rel) in allow:
+            return
         p = Path(rel)
         if not (p if p.is_absolute() else root / p).is_file():
             errs.append(f"{label}: {where} 文件不存在：{rel}")
@@ -696,10 +700,10 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
                 errs.append(f"{w}: 引用了未定义的资产 {r}")
         files = list(sc.get("ref_files") or [])
         for f in files:
-            must_exist(f, f"段 {sid}.ref_files")
+            must_exist(f, f"段 {sid}.ref_files", allow=produced)
         for key in ("audio_file", "lyrics_file"):
             if sc.get(key):
-                must_exist(sc[key], f"段 {sid}.{key}")
+                must_exist(sc[key], f"段 {sid}.{key}", allow=produced)
         ref = sc.get("video_ref")
         if ref and not (root / ref).is_file() and ref not in produced:
             errs.append(f"{w}: video_ref 文件不存在，也不是本工程内其他段的产物：{ref}")
@@ -766,7 +770,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
     return errs
 
 
-def build_variants(cfg: dict, project: dict, graphs: dict, root: Path):
+def build_variants(cfg: dict, project: dict, graphs: dict, root: Path, extra_produced=None):
     """试片：只含指定段的工程文件，配合 run_all.py --config <file> 使用。"""
     out = []
     for v in cfg.get("variants") or []:
@@ -791,6 +795,9 @@ def build_variants(cfg: dict, project: dict, graphs: dict, root: Path):
         if v.get("merged_file"):
             vp["merged_file"] = v["merged_file"]
         produced = {f"segments/{x['id']}.mp4" for x in project["scenes"]}
+        # copy 段会在主流程下面把音频等文件推到位：变体只跑其中几段，同样不能把这些文件
+        # 当成缺失。extra_produced 就是主流程算出的 copy 目标集合。
+        produced |= set(extra_produced or ())
         inside = {f"segments/{x['id']}.mp4" for x in vp["scenes"]}
         deps = [f"段 {s['id']} 的 video_ref 依赖变体之外的段产物 {s['video_ref']}；"
                 f"把它依赖的段也加进 only，或等主工程跑出该段后再跑变体"
@@ -1381,9 +1388,9 @@ def main() -> int:
                 project["tela_checkpoint"] = sorted(cps)[0]
             if quantifiers:
                 project["tela_quant"] = sorted(quantifiers)[0]
-        fail_list("预检失败：", precheck(project, graphs, root, "project"))
-        variants = build_variants(cfg, project, graphs, root)
-
+        # copy 必须先算出来：它写的目标文件在 precheck 眼里是「本工程会产出」的路径。
+        # 反过来（先 precheck 后 copy）会让任何「音频放 task/、靠 copy 落进 segments/audio」
+        # 的新工程首建就报 audio_file 文件不存在。
         copies = []
         for c in cfg.get("copy") or []:
             try:
@@ -1393,6 +1400,15 @@ def main() -> int:
             if not found:
                 raise BuildError(f"copy 没有匹配到文件：{c['from']}")
             copies += [(p, root / c["to"] / p.name) for p in found]
+
+        produced = {f"segments/{x.get('id')}.mp4" for x in project.get("scenes") or []}
+        for _, dst in copies:
+            try:
+                produced.add(dst.relative_to(root).as_posix())
+            except ValueError:
+                produced.add(dst.as_posix())
+        fail_list("预检失败：", precheck(project, graphs, root, "project", produced=produced))
+        variants = build_variants(cfg, project, graphs, root, extra_produced=produced)
 
         # ComfyUI 工程：本机装了 Tela 就顺带把 Tela 方案补齐，产出同时兼容两种引擎。
         tela_view = None

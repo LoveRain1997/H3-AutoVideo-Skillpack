@@ -1533,6 +1533,9 @@ def tela_format_tag(text):
     """从权重名/量化串取格式标签，用于 checkpoint 与 quant 的自洽核对。
     只认明确 token；取不到返回空串（不判、不猜）。"""
     t = str(text or "").lower()
+    m = re.search(r"dit=([a-z0-9]+)", t)   # 只认 dit 段：vae-video-dec=int8 不参与 DiT 格式判定
+    if m:
+        t = m.group(1)
     for tag, pats in (("NVFP4", ("nvfp4", "fp4")),
                       ("W6A8", ("w6a8",)),
                       ("INT8", ("int8", "w8a")),
@@ -2084,7 +2087,7 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
     if not ckpt:
         pre.append(f"{label}：Tela 模板缺 checkpoint")
     prequant = any(t in (ckpt + str(ins.get("quant") or "")).lower()
-                   for t in ("nvfp4", "int4", "w4a8", "w4a4"))
+            for t in ("nvfp4", "int8", "int4", "w4a8", "w4a4"))
     specs = ins.get("lora") or []
     for spec in (specs if isinstance(specs, list) else [specs]):
         if not spec:

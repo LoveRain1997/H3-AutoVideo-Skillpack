@@ -27,9 +27,9 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 | 模板 | class | 用途 | 默认配方 |
 |---|---|---|---|
-| `templates/tela/tela-video-ref2va.json` | `TelaVideo` | 多参考图视频（Ref2VA）、动作引导、末帧续接、首帧图生视频 | NVFP4 ref2va + `dit=nvfp4a8,vae-video-dec=int8` + Pika 6 步 LoRA（`:branch`）+ `lcm` + `spark on` + `audio generate`，8 个图片槽 |
-| `templates/tela/tela-video-fl2va.json` | `TelaVideo` | 首帧 / 首尾帧视频（FL2VA） | NVFP4 fl2va + LightX2V 8 步 LoRA（`:branch`）+ `euler` + `shift 6/3` + knots，`first_frame` / `last_frame` |
-| `templates/tela/tela-image.json` | `TelaImage` | 静态图（`frames=1`，走 Ref2VA 权重） | NVFP4 ref2va + Pika LoRA + `image_vae auto`，4 个图片槽 |
+| `templates/tela/tela-video-ref2va.json` | `TelaVideo` | 多参考图视频（Ref2VA）、动作引导、末帧续接、首帧图生视频 | INT8 混合主干 ref2va + `dit=int8,vae-video-dec=int8` + Pika 6 步 LoRA（`:branch`）+ `lcm` + `spark on` + `audio generate`，8 个图片槽 |
+| `templates/tela/tela-video-fl2va.json` | `TelaVideo` | 首帧 / 首尾帧视频（FL2VA） | INT8 混合主干 fl2va（同一份权重）+ LightX2V 8 步 LoRA（`:branch`）+ `euler` + `shift 6/3` + knots，`first_frame` / `last_frame` |
+| `templates/tela/tela-image.json` | `TelaImage` | 静态图（`frames=1`，走 Ref2VA 权重） | INT8 混合主干 ref2va + Pika LoRA + `image_vae auto`，4 个图片槽 |
 
 权重清单（哪个方案要哪些文件、放哪个子目录、官方下载命令）只在 `templates/tela/profiles.json` 一处维护。
 
@@ -54,6 +54,10 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 ```
 
 显卡不是 Blackwell 时把权重与量化一起改掉：`"set_inputs": {"1": {"checkpoint": "minimax-h3-ref2va-int4.safetensors", "quant": "dit=w4a8,vae-video-dec=int8"}}`。
+
+**默认权重（用户 2026-12-08 定）**：模板已经默认指向混合主干 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` + `dit=int8,vae-video-dec=int8`，一份权重同时覆盖 Ref2VA 与 FL2VA，`ref2va` / `fl2va` / `image` 三个模板共用。8 GB 显存档改 `minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors`（6bit 权重，Tela 没有 `w6a8` 这个量化项，服务请求仍是 `dit=int8`）；`profiles.json` 的 `resolver.format_by_vram_tier` 会在 8 GB 档自动把 W6A8 提到候选最前，候选里没有它就按 INT8 回落。模板里**只改 checkpoint 不改 quant** 会在提交前被成对校验拦下。
+
+**NVFP4 是备选（用户 2026-12-08 补充要求：做出备选提供，但默认不使用）**：`profiles.json` 保留了 `nvfp4` 方案与 `NVFP4` 兼容规则，但两条路径都不自动生效——`resolver.priority` 里没有 NVFP4，`auto_select` 全为 false；只有在 Blackwell（`sm_120` / `sm_121`）上显式 `check --profile nvfp4` 才会核对它，模板要同时把 `checkpoint` 换成 `minimax-h3-ref2va-nvfp4.safetensors`（FL2VA 用 `minimax-h3-fl2va-nvfp4.safetensors`）、`quant` 换成 `dit=nvfp4a8,vae-video-dec=int8`。非 Blackwell 机器上显式指定会被探针直接拦下。
 
 **映射**（`video_map`；`node` 一律是模板的节点号）：
 
@@ -157,9 +161,9 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 ## 8. 失败、续跑与停止
 
-**启动时先核对权重**（不静默换模型）：`server` 通道查 `GET /v1/models` 里有没有模板点名的 checkpoint（LoRA 无法经 HTTP 核对，只提示）；`cli` 通道读 `tela doctor --json`，核对 CUDA、显卡架构（NVFP4 要 `sm_120` / `sm_121`）、模型目录、checkpoint 与 LoRA 文件、ffmpeg / ffprobe。缺什么列什么，并指向 `TELA_SETUP_GUIDE.md`。
+**启动时先核对权重**（不静默换模型）：`server` 通道查 `GET /v1/models` 里有没有模板点名的 checkpoint（LoRA 无法经 HTTP 核对，只提示）；`cli` 通道读 `tela doctor --json`，核对 CUDA、显卡架构、模型目录、checkpoint 与 LoRA 文件、ffmpeg / ffprobe。缺什么列什么，并指向 `TELA_SETUP_GUIDE.md`。
 
-两条通道都额外做两件事：**checkpoint 与 quant 必须成对**（INT8 权重配 NVFP4 量化这类错配在提交前拦下）；**文件按子目录精确核对**——`diffusion_models/`、`loras/`、`text_encoders/`、`vae/` 分开查，放错目录不算已安装；`doctor` 给出多个 `models.roots` 时按全部生效根查找。
+两条通道都额外做两件事：**checkpoint 与 quant 必须成对**（INT8 权重配 INT4 量化这类错配在提交前拦下）；**文件按子目录精确核对**——`diffusion_models/`、`loras/`、`text_encoders/`、`vae/` 分开查，放错目录不算已安装；`doctor` 给出多个 `models.roots` 时按全部生效根查找。
 
 **失败语义**（诚实失败，不重复烧显卡）：
 
@@ -188,7 +192,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - `video_input` 指向 `ref_video_0` 或 `chain_last_frame`，且与本段有没有 `video_ref` 一致；续接依赖的段排在前面。
 - 首尾帧不与参考图 / 引导视频 / `pins` 同用；`pins` 的帧号数等于参考图数（含续接末帧）。
 - 模板有 `checkpoint`；`audio` 是 `forced` / `generate` / `none`；配了音频文件就不能是 `none`；`forced` 必须有引导视频或外部音频。
-- 预量化权重（NVFP4 / INT4）上的 LoRA 必须带 `:branch` 或 `:ref`；`lcm` 采样必须配 LoRA。
+- 预量化权重（INT8 / INT4）上的 LoRA 必须带 `:branch` 或 `:ref`；`lcm` 采样必须配 LoRA。
 - 参考输入的扩展名在 Tela 认的清单里。
 - 引导视频恰好 24 fps（不满足报错）；比本段长只告警（Tela 只按开头的帧做动作）；`audio=forced` 时引导视频必须带音轨。
 
@@ -224,7 +228,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | `ref_videos.ref_video_0..2` 多槽 | 段级 `video_refs` 默认拒绝多段；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼成一条 guide（`slots` 才分槽） |
 
 注意参考库里 H3 一族普遍是 **8 步 + `pika_h3_flex_turbo_8step_hd_ref2va`**，Tela 实测走 6 步
-（`steps=6 shift=12/3`）且是 nvfp4 权重；步数与权重族不同，动作跟随效果不能直接按参考库的数字推断。
+（`steps=6 shift=12/3`）且是 INT8 混合主干；步数与权重族不同，动作跟随效果不能直接按参考库的数字推断。
 
 ## 10. 与 ComfyUI 路线的差异
 
@@ -257,6 +261,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - 舞蹈/动作迁移两个引擎都支持，**默认都只送 1 条参考视频**（多条直接报错；显式 concat 才拼、且合计 ≤12 秒；多条 guide 各自进 conditioning + VAE，实测容易爆显存）。ComfyUI 的 `ref_videos` 节点上限 3 条、Tela 0.4.36+ 可 4 条，只有显式 `guide_mode: "slots"` 才用多槽。判断某份 CF 工作流能不能做，看 `workflow-capability.md` 的「动作/舞蹈引导视频」=「已接 N / 3 条」，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。CF 的空 guide 槽必须摘链，否则 `video=""` 会报 `could not be loaded with cv`。
 - 舞蹈分两类：**音乐驱动 MV**（图 + 提示词 + 每段音频 + 续接）与 ComfyUI 同规则可用；**动作迁移 / 编舞复刻**在 CF 侧走 `video_input_slots`（每槽一个 `VHS_LoadVideo`）→ `ref_videos.ref_video_k`，在 Tela 侧走段级 `video_input` 映射到 `ref_video_0`（多段由版本决定直送/拼接）。视图生成只按字段语义归一（`ref_video*` → `ref_video_0`、`chain_last_frame` → 续接），节点号一律归到模板的 `1`，不照搬 ComfyUI 的 193/265/301。
 - Tela 没有 ComfyUI 的多节点特效链（多 LoRA 串联、任意后处理、字幕烧录）：换引擎时按能力清单降级，别硬套。
+- **长段会自动开窗，且每个窗口都重读整段描述**：`tela serve` 在单次过不去（`single-pass` 超过 VRAM 预算）时把整段切成若干 90 帧窗口流式渲染，日志里能看到 `total_t=… W=27 (90f) S=15 O=12 windows=N blend=pin`。prompt 只有一份，所以每个窗口都从段首开始重读——**晚了才该出的动作会在窗口边界被拉回开头**（实测 13.4 s 的段 6 个窗口，9 s 之后又回到开场跪姿）。这不是提示词写错。处置口径：**不改段长、不拆段、不切 prompt、不裁视频**——用户给的秒数原样交付，测量单位就是秒，开窗只是引擎内部怎么渲染，不影响交付时长。日志的 `windows=` 是唯一可信信号，`cards` 之类的估算不算。
 - 仓库里**不出现任何本机路径**：`tela_bin`、`tela_models` 这类值只存在于任务目录的 `execution-policy.json`。
 - Tela 仓库 `comfyui/` 下有一组替 `tela serve` 转发请求的轻量 ComfyUI 节点（`TelaVideoRender` / `TelaImageRender`，输出 `video_path`）。它不是本包的 Tela 路线，未经本包测试；要用的话按 ComfyUI 路线的"用户自带工作流"处理。
 
@@ -269,9 +274,12 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | 请求构造（两种通道、参考顺序、空槽剔除、量化串、LoRA、checkpoint→model）、假 `tela serve` 与假 `tela` 命令行下的端到端（提交、轮询、进度、续跑不重复提交、失败与 `--retry-failed`、任务丢失重投、超时取回与取消、静态图）、静态预检、三份示例经构建模板落盘 | 自动化测试覆盖：`tests/test_runner_tela.py`、`tests/test_build_template.py`、`tests/tela_support.py` |
 | 启动器 Tela 分支（真跑 PowerShell：地址优先级、参数引号、透传、退出码、收进程、cli 通道、`tela_autostart`、服务秒退、找不到 tela、引擎选择与中文 JSON 读取） | `tests/test_launcher_tela.py`（仅 Windows） |
 | 启动链硬约束（2026-12-07 新增）：ComfyUI 工程切 Tela 必须显式带 checkpoint+quant；8188 不被继承；`tela_serve_args` 与工程 checkpoint 冲突即停；无合格候选不起服；端口占用先报占用者 | `tests/test_launcher_tela.py` |
-| 环境探针 `tools/tela_env.py`（含 `resolve-ref2va`：NVFP4/INT4/INT8 选择、W6A8 排除、image-only 排除、非 Blackwell 拒绝、失败 JSON 结构；目录按类型精确核对） | `tests/test_tela_env.py` |
+| 环境探针 `tools/tela_env.py`（含 `resolve-ref2va`：INT8 默认、W6A8 按显存档提前、INT4 回落、image-only 排除、失败 JSON 结构；目录按类型精确核对） | `tests/test_tela_env.py` |
 | 构建期 `tela_checkpoint` + `tela_quant` 落盘、多 quant 冲突、门禁优先用本次 policy 的 `tela_models`、双引擎视图 | `tests/test_build_template.py`；双引擎产物结构另经独立脚本核对 |
-| 模板里的采样配方 | 取自 Tela 官方文档，**已经真机渲染验证**（2026-12-06，RTX 5080 16GB · tela v0.4.27）：NVFP4 ref2va 模板缺省配方直跑通过 |
-| 真机冒烟（静态图、单图视频、带音频、续接、中文路径暂存、`nvfp4` 与 `nvfp4a8` 对比） | **静态图 / 单图视频 / 带音频 / 续接已通过**（0.29MP / 39 帧：三段 416×736 @24fps 全含 aac 音轨、续接末帧进 `<Picture 2>`、TelaImage 出 0.96MP PNG；实测 nvfp4 装载 2.9 s、50/50 层驻留 11.4 GB、文本编码器 mmap 流式、每段 ~19 s）。**中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测**。另见 `TELA_SETUP_GUIDE.md` §10 两条实机新坑：serve 缺省 checkpoint 指向社区权重需 `--checkpoint` 覆盖；原缺省端口 8765 会落在 Hyper-V 保留端口段（WSA 10013），现缺省改为 8791，且启动器遇占用/保留段会自动换端口 |
-| 动作迁移（多段参考 → `prepare_guide` 归一 → 单 guide 出片） | **已通过**（2026-12-08，0.4.31 + RTX 5080 16GB + `dit=nvfp4a8 / vae-video-dec=int8 / text=int4`）：两段各 3 s 带音轨参考 → `S01_guide.mp4` 672×1184 / 73 帧 / 音轨完整 → 出片 672×1184 / 3.04 s / 带音轨（DiT 59 s）。`--quant` 必须拆成多个参数，逗号串会被 Tela 拒 |
+| 模板里的采样配方 | 取自 Tela 官方文档，**已经真机渲染验证**（2026-12-06，RTX 5080 16GB · tela v0.4.27）：当时的 NVFP4 ref2va 模板缺省配方直跑通过（该缺省已于 2026-12-08 改为 INT8 混合主干） |
+| 真机冒烟（静态图、单图视频、带音频、续接、中文路径暂存、当时 `nvfp4` 与 `nvfp4a8` 对比） | **静态图 / 单图视频 / 带音频 / 续接已通过**（0.29MP / 39 帧：三段 416×736 @24fps 全含 aac 音轨、续接末帧进 `<Picture 2>`、TelaImage 出 0.96MP PNG；实测 nvfp4 装载 2.9 s、50/50 层驻留 11.4 GB、文本编码器 mmap 流式、每段 ~19 s）。**中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测**。另见 `TELA_SETUP_GUIDE.md` §10 两条实机新坑：serve 缺省 checkpoint 指向社区权重需 `--checkpoint` 覆盖；原缺省端口 8765 会落在 Hyper-V 保留端口段（WSA 10013），现缺省改为 8791，且启动器遇占用/保留段会自动换端口 |
+| 动作迁移（多段参考 → `prepare_guide` 归一 → 单 guide 出片） | **已通过**（2026-12-08，0.4.31 + RTX 5080 16GB + `dit=nvfp4a8 / vae-video-dec=int8 / text=int4`，当时配置；现默认 `dit=int8`）：两段各 3 s 带音轨参考 → `S01_guide.mp4` 672×1184 / 73 帧 / 音轨完整 → 出片 672×1184 / 3.04 s / 带音轨（DiT 59 s）。`--quant` 必须拆成多个参数，逗号串会被 Tela 拒 |
 | 0.5.4 升级 + 多 guide 直送 + 图片生成 | **已通过**（2026-12-08，tela 0.5.4 `abi v4`，RTX 5080 / 16GB，0.1 MP·224×416·22 帧·2 步）：`serve` 8 s ready；同一工程 3 个图片任务（文生图 / 单图改 / 双图改，224×416 PNG 全部落盘）+ 8 个视频组合（单图、双图、1/2/3 条 guide、2 guide + 独立音频、续接末帧、generate 音轨）全部出片；2 条与 3 条 guide 单请求直送 `/v1/videos` 成功（4.3 s / 5.6 s）。**多 guide + `audio=forced` 不给独立音频会被服务端拒**，Runner 现在提交前就拦 |
+
+
+

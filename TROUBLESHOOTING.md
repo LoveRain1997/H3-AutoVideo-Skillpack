@@ -132,9 +132,9 @@
 ### 17. Runner：`tela serve 没有安装模板需要的权重：[…]`
 - **对策**：`python tools/tela_env.py check --project <任务目录>/project.json` 出缺失清单与下载命令，经用户确认后下载，再 `check` 一次。模型目录不在 `~/.tela/models` 时把 `tela_models` 写进 `execution-policy.json`。
 
-### 18. Runner：`模板用的是 NVFP4 权重/量化，只能在 sm_120 / sm_121`
-- **根因**：显卡不是 RTX 50 系，模板缺省却是 NVFP4。
-- **对策**：下 INT4 权重，并在 `workflows[].set_inputs` 里把 `checkpoint` 换成 `minimax-h3-ref2va-int4.safetensors`、`quant` 换成 `dit=w4a8,vae-video-dec=int8`，重跑 `task/build.py`。
+### 18. Runner：`模板被改成了只支持 Blackwell 的量化，只能在 sm_120 / sm_121`
+- **根因**：模板的 `quant` 被写成只支持 Blackwell 的档位（例如 `dit=nvfp4a8`），本机显卡不是 RTX 50 系。
+- **对策**：把模板改回默认——`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`；或在非 Blackwell 机器上用 INT4：`checkpoint` = `minimax-h3-ref2va-int4.safetensors`、`quant` = `dit=w4a8,vae-video-dec=int8`，重跑 `task/build.py`。
 
 ### 19. 构建失败：`视频帧数必须是 17k+5 网格值` / `width=… 必须是 32 的正倍数`
 - **对策**：`seconds` 映射必须带 `"transform": "seconds_to_frames_17k5"`；`output.align` 写 `32`（照抄 Tela 示例配置就不会漏）。
@@ -163,8 +163,8 @@
 - **对策**：更新到新模板（`python tools/verify_task_scaffold.py <任务目录> --fix`）。新启动器按「`tela_serve_args` 显式 > 工程记录 > `resolve-ref2va` 自动选 > 停止」解析，不再空手起服；若仍报此错，说明解析也没找到合格候选，控制台会列出每份权重的拒绝原因（缺能力 / 格式未验证 / 架构不符）。别把别的权重改名冒充。
 
 ### 26. 启动器：`量化与权重格式不一致`
-- **根因**：checkpoint 是 INT8 / INT4，`quant` 还是模板缺省的 NVFP4（`dit=nvfp4a8`），或反过来。Tela 按权重格式解码，两者必须成对。
-- **对策**：按 `templates/tela/profiles.json` 的 `runtime_compatibility` 改成同一套：NVFP4 → `dit=nvfp4a8,vae-video-dec=int8`、INT4 → `dit=w4a8,vae-video-dec=int8`、INT8 → `dit=int8,vae-video-dec=int8`。改模板的 `set_inputs` 后重跑 `task/build.py`，让 `tela_quant` 一起更新。
+- **根因**：checkpoint 是 INT8 / INT4，`quant` 还是别的档位（如 `dit=w4a8` 或旧的 `dit=nvfp4a8`），或反过来。Tela 按权重格式解码，两者必须成对。
+- **对策**：按 `templates/tela/profiles.json` 的 `runtime_compatibility` 改成同一套：默认 INT8 → `dit=int8,vae-video-dec=int8`、INT4 → `dit=w4a8,vae-video-dec=int8`、W6A8 → 同样请求 `dit=int8`。改模板的 `set_inputs` 后重跑 `task/build.py`，让 `tela_quant` 一起更新。
 
 ### 27. 启动器：预检输出中文乱码，把 READY 当成「预检无法运行」
 - **现象**：探针明明给出 `"ok": true, "state": "READY"`，启动器却把整段 JSON 打出来当失败，中文是乱码，引号像被吞掉（典型如 `"state_guidance": "鐜灏辩华…`）。
