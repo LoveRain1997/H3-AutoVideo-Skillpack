@@ -1422,6 +1422,7 @@ def main() -> int:
                       "tela_transport": "server", "tela_bin": "", "tela_workdir": "",
                       "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
                       "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",
+                      "tela_vram_detected": bool((tela_view or {}).get("vram_detected")),
                       "tela_models": ""}
         else:
             policy = {"base_url": "http://127.0.0.1:8188", "auto_discovery": True,
@@ -1472,6 +1473,18 @@ def main() -> int:
                     f.write(text)
             check_workflow_inputs(cfg, root, scenes)
             run_validators(cfg, find_skillpack_root(cfg), root)
+            # Derive the one-page generation plan from what was JUST written.
+            # No LLM, no re-analysis: both the AI's delivery note and the launcher
+            # read the SAME files. On failure, keep BUILD OK - this is a summary,
+            # not a contract gate.
+            try:
+                describe = find_skillpack_root(cfg) / "tools" / "describe_generation.py"
+                if describe.is_file():
+                    subprocess.run([sys.executable, str(describe), str(root)],
+                                   capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", timeout=60)
+            except Exception as e:  # noqa: BLE001
+                notes.append(f"生成方案说明未生成（不影响构建）：{e}")
         except BaseException:
             for path, old in backup.items():
                 if old is None:
