@@ -135,7 +135,7 @@ Read the shot back and answer six design questions:
 
 1. What was this shot for — did the readable event land?
 2. Does every movement have a trigger from her body or the beat?
-3. Does the placement match what had to be readable? **Check viewpoint geometry**: a camera "behind her right shoulder" cannot also show her face looking into the lens at the same moment — if the action requires the face reveal, the camera must be in front of her or the shot must cut. Resolve viewpoint/action contradictions before delivery, never by adding more description on top.
+3. Does the placement match what had to be readable? **Camera Feasibility (P1)**: check the geometric triangle of subject path, camera position, camera facing and framing. A camera "behind her right shoulder" cannot also show her face finding the lens at the same moment - if the action requires front-facing eyes, the camera must be in front (slightly off-axis) or the shot must cut. `tools/audit_h3_contracts.py` reports `E_CAMERA_VIEWPOINT_CONFLICT` for the decidable subset (behind-shoulder + lens-eye); off-axis geometry that still works is an AI review decision. Resolve contradictions before delivery, never by adding more description on top.
 4. Does the end framing settle before the hand-off?
 5. Is anything unreadable because of foreshortening, occlusion or an extreme angle?
 6. Is the whole block written in relations, with no measurements?

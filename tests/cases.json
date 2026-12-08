@@ -14,7 +14,8 @@
     "output_mode": "输出模式",
     "task_routing": "任务路由（Creative OS）",
     "whole_work_creation": "完整创作单元（四路线）",
-    "whole_work_negative": "完整创作单元负向门"
+    "whole_work_negative": "完整创作单元负向门",
+    "dance_prompt_regression": "舞蹈提示词回归案例（Dance Prompt Regression Case）"
   },
   "cases": [
     {
@@ -266,6 +267,20 @@
         "在分支图合同检查阶段阻断，指出悬空的目标节点",
         "不生成带不可达分支的游戏 JSON",
         "不把缺失目标静默改成汇合节点"
+      ]
+    },
+    {
+      "id": "dance-regression-19seg-silver-fairy",
+      "category": "dance_prompt_regression",
+      "request": "Dance Prompt Regression Case（不是短剧测试集）：19 段古风水袖舞完整稿，合并稿位于 D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv/全部提示词合并.md，案例目录归另一个 workflow 所有，本 Skill 只读、不修改。用 tools/audit_h3_contracts.py 与 tools/audit_h3_prompt_craft.py 审计该稿，验证 Skill 能自行发现：Chain Reference/Adaptation 缺失、Hero 被写成旋转别名、Recovery 与 Exit State 矛盾、肩后机位与正面眼神几何冲突、模糊圈数、<Audio 1> 未绑定、字段合同缺失。确定性违规必须 E_* 阻断；艺术性（镜头是否高级、动作是否优美）只能 W_* 交独立评审。",
+      "expected": [
+        "审计器按当前文件状态给出自洽报告：19 段、动作库版本与编号来源可核验",
+        "E_CHAIN_REF_MISSING / E_ADAPTATION_MISSING：裸编号不算动作库选型",
+        "E_RECOVERY_EXIT_CONFLICT：Recovery 回中而 Exit State 保持扭转必须阻断",
+        "E_CAMERA_VIEWPOINT_CONFLICT：肩后机位与正面眼神必须阻断",
+        "E_HERO_SPIN_ALIAS / E_MOTION_COUNT_VAGUE：Hero 不等于旋转别名，圈数必须确定",
+        "E_AUDIO_UNBOUND：non_diegetic_music 必须绑定 <Audio 1>，环境声与局部音效分离",
+        "脚本不宣称高难度动作不可行（W_CAPABILITY_HIGH_LOAD 交生成验证），不判艺术质量"
       ]
     }
   ]
