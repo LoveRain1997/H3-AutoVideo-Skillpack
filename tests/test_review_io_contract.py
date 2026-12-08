@@ -74,7 +74,40 @@ class TestFixedNames(unittest.TestCase):
         self.assertEqual(set(io.ROLES), {"director", "reviewer", "script"})
 
 
+class TestDanceFeedCarriesCutsManifest(unittest.TestCase):
+    """舞蹈要判“与音乐同拍”，投喂包必须内嵌 cuts_manifest（段界、拍点、字位）。"""
+
+    def test_dance_inline_json_is_locked(self):
+        self.assertEqual(io.CUTS_MANIFEST, "task/cuts_manifest.json")
+        self.assertEqual(io.inline_json("dance"), ("task/cuts_manifest.json",))
+        for route in ("drama", "motion_transfer", "galgame"):
+            self.assertEqual(io.inline_json(route), (), route)
+
+    def test_dance_package_embeds_manifest_and_others_do_not(self):
+        import tempfile
+        import build_review_request as pkg
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "prompts").mkdir()
+            (project / "task").mkdir()
+            (project / "prompts" / "seg01.md").write_text("# seg01\n\nBODY\n", encoding="utf-8")
+            (project / "prompts" / "job01.md").write_text("# job01\n\nJOB BODY\n", encoding="utf-8")
+            manifest = '{"meta": {"bpm": 89.88}, "segments": [{"id": "SEG01"}]}'
+            (project / "task" / "cuts_manifest.json").write_text(manifest, encoding="utf-8")
+
+            text = pkg.compose(project, "dance")
+            self.assertIn("切段与节拍", text)
+            self.assertIn('"bpm": 89.88', text)
+            self.assertIn("```json", text)
+
+            other = pkg.compose(project, "drama")
+            self.assertNotIn("切段与节拍", other)
+            self.assertNotIn('"bpm": 89.88', other)
+
+
 class TestPackageIsSelfContained(unittest.TestCase):
+
     """投喂包必须内嵌提示词全文：审核只读一份文件，不许让它自己去找。"""
 
     def test_package_embeds_every_prompt_body(self):
