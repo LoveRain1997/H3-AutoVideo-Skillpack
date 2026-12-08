@@ -6,10 +6,11 @@
 
 A Context compiled from an older plan is not "probably fine": it carries the old
 beats, dialogue and hashes. This tool writes a manifest of the current authority
-hashes and marks every Context FRESH / STALE / MISSING so the Runner and reviewers
-can refuse to submit a stale prompt.
+hashes and marks every Context FRESH / STALE / MISSING_HASH / UNREADABLE, and
+CAPABILITY_BYPASSED when it was compiled with --no-capability-gate, so the Runner
+and reviewers can refuse to submit a stale or gate-bypassed prompt.
 
-Exit codes: 0 = all fresh (or no contexts yet), 1 = stale contexts, 2 = usage/read error.
+Exit codes: 0 = all fresh, 1 = stale / bypassed contexts, 2 = usage/read error.
 """
 
 from __future__ import annotations
@@ -64,12 +65,15 @@ def build(root: Path, plan_path: Path, context_dir: Path | None) -> dict:
                 status = "MISSING_HASH"
             else:
                 status = "FRESH"
+            if status == "FRESH" and (doc.get("capability") or {}).get("gate") == "bypassed":
+                # compiled with --no-capability-gate: current, but not prompt-compile eligible
+                status = "CAPABILITY_BYPASSED"
             contexts.append({"path": path.as_posix(), "job_id": doc.get("job_id"),
                              "status": status, "mismatch": mismatch, "missing": missing,
                              "file_sha256": sha256_file(path)})
 
     counts = {s: sum(1 for c in contexts if c["status"] == s)
-              for s in ("FRESH", "STALE", "MISSING_HASH", "UNREADABLE")}
+              for s in ("FRESH", "STALE", "MISSING_HASH", "CAPABILITY_BYPASSED", "UNREADABLE")}
     return {
         "schema_version": "drama-consistency-report/v1",
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -79,7 +83,8 @@ def build(root: Path, plan_path: Path, context_dir: Path | None) -> dict:
         "authority_hashes": inputs,
         "contexts": contexts,
         "counts": counts,
-        "ok": counts["STALE"] == 0 and counts["MISSING_HASH"] == 0 and counts["UNREADABLE"] == 0,
+        "ok": counts["STALE"] == 0 and counts["MISSING_HASH"] == 0 and counts["UNREADABLE"] == 0
+               and counts["CAPABILITY_BYPASSED"] == 0,
     }
 
 
@@ -124,7 +129,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  [{c['status']}] {c['path']}" + (f" job={c.get('job_id')}" if c.get("job_id") else ""))
         print("contexts: " + ", ".join(f"{k}={v}" for k, v in report["counts"].items()))
     if not report["ok"]:
-        print("DRAMA CONSISTENCY FAILED: stale or unverifiable contexts", file=sys.stderr)
+        print("DRAMA CONSISTENCY FAILED: stale, unverifiable or capability-bypassed contexts",
+              file=sys.stderr)
         return 1
     if not args.json:
         print("DRAMA CONSISTENCY OK")
