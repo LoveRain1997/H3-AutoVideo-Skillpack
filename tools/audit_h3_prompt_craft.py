@@ -6,29 +6,25 @@ Usage:
 
 Role (spec: AI does AI work, scripts do script work):
   Scripts decide ONLY what is decidable from text: timecode format, label
-  uniqueness, declared audio slices, chain-id presence, structural diversity
-  signals (rotation / locked-camera counts), continuity declarations and
-  reference-authority wording. Whether a move is beautiful, whether a camera
-  move is inspired, whether a figure-eight has the right body mechanics - those
-  go to the independent AI review (tests/cases.json craft cases), NOT here.
+  uniqueness, subject slots, continuity declarations and reference-authority
+  wording. Whether a move is beautiful, whether a chain id appears in a segment,
+  whether rotation is too dense, whether the camera should move - those go to
+  the independent AI review, NOT here. No count, ratio or word frequency in
+  this file produces a warning.
 
 Checks (mapping from the 19-segment audit):
   1  timecode format: one consistent local format, legal seconds (<60)
   2  subject slots: no second Subject declared as "same identity", no duplicate
      picture-slot anchors for one identity
   3  <Audio 1> slice: exact segment-local scope declared when a slice is used
-  4  chain ids: declared origin id per Hero Chain (when a composition is present)
-  5  hero-chain mechanics: preparation / drive / recovery words present
-  6  rotation repetition: consecutive high-rotation segments flagged
-  7  locked-camera ratio: reported as a review signal, never a hard gate
-  8  cross-segment handoff: exit/entry state declared between consecutive segments
-  9  environment authority: excessive re-description of picture-owned world
- 10  field contract: subject_definitions + integrated_multimodal_description
+  4  chain ids / rotation counts: recorded as facts only, never judged
+  5  cross-segment handoff: exit/entry state declared between consecutive segments
+  6  environment authority: excessive re-description of picture-owned world
+  7  field contract: subject_definitions + integrated_multimodal_description
      (or mode-specific detailed_description family) present per segment
 
 Error families (blocking): E_TIMECODE_* / E_SUBJECT_* / E_AUDIO_* / E_FIELD_*
-Warnings (reviewer input): W_CHAIN_* / W_HERO_* / W_DIVERSITY_* / W_CAMERA_* /
-W_HANDOFF_* / W_AUTHORITY_*
+Warnings (reviewer input): W_HANDOFF_* / W_AUTHORITY_*
 """
 
 from __future__ import annotations
@@ -51,14 +47,7 @@ SAME_IDENTITY = re.compile(r"same identity (?:as|of) <Subject\s*\d+>", re.I)
 PICTURE_REF = re.compile(r"<Picture\s*(\d+)>", re.I)
 DURATION = re.compile(r"(?m)^duration_audio:\s*([0-9.]+)\s*$")
 ROTATION = re.compile(r"\b(?:spin|spins|spinning|rotate|rotates|rotation|pivot|turn)\w*\b", re.I)
-LOCKED = re.compile(r"\bfully locked\b|\bstatic(?:ally)? locked\b|\blocked off\b", re.I)
-HERO_PARTS = {
-    "preparation": re.compile(r"\b(?:prepare|preparation|shift (?:weight|onto)|gather|wind up)\b", re.I),
-    "drive": re.compile(r"\b(?:drive|expand|extend|sweep|project|release|accelerate)\b", re.I),
-    "recovery": re.compile(r"\b(?:recover|settle|decelerate|brake|absorb|return)\b", re.I),
-}
 WORLD_WORDS = re.compile(r"\b(?:wet ruins?|cold light|dark sky|dark ground|rain|ruined banners?)\b", re.I)
-COMPOSITION_SCHEMA = re.compile(r"^(?:A|B|C|D)[-\d]")
 
 
 class Report:
@@ -94,7 +83,7 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
                     if re.fullmatch(r"seg\d{2}\.md", p.name, re.I)])
     facts = {"segments": len(files), "total_seconds": 0.0,
              "locked_segments": 0, "rotation_counts": {}, "timecode_styles": Counter(),
-             "chain_ids": [], "missing_chain_segments": []}
+             "chain_ids": []}
     if not files:
         rep.error("E_FIELD_NO_SEGMENTS", str(prompts_dir), "没有 segNN.md，无法做工艺审查")
         return facts
@@ -155,40 +144,17 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
         # Audio binding/source offsets are audited by audit_h3_contracts.py:
         # <Audio 1> is the pre-cut complete file, no source window in the body.
 
-        # 4/5 hero chain evidence (noun ids + mechanism vocabulary)
+        # 4 library ids are recorded as a fact when present; a dance segment never
+        # needs one. Original movement and integrated choreography are written in
+        # prose and judged by the independent art review.
         ids = [m.group(0) for m in
                re.finditer(r"\b(?:A|B|C|D)[-\d]{1,4}\b", body)]
         facts["chain_ids"].extend(ids)
-        if not ids and not COMPOSITION_SCHEMA.search(text):
-            facts["missing_chain_segments"].append(f.name)
-            rep.warn("W_CHAIN_ID_MISSING", loc,
-                     "本段没有可追溯的动作链编号；从 Rev.1.14 选取对应 Hero Chain 并记录来源")
-        if ids:
-            missing_parts = [name for name, pat in HERO_PARTS.items()
-                             if not pat.search(body)]
-            if len(missing_parts) >= 2:
-                rep.warn("W_HERO_MECHANICS", loc,
-                         f"Hero Chain 缺少机制环节：{', '.join(missing_parts)}"
-                         "（准备/发力/恢复要可见，不能只写结果姿势）")
 
-        # 6 rotation repetition
-        n_rot = len(ROTATION.findall(body))
-        facts["rotation_counts"][f.name] = n_rot
-        if idx > 1 and n_rot >= 2 and facts["rotation_counts"].get(files[idx - 2].name, 0) >= 2:
-            rep.warn("W_DIVERSITY_ROTATION", loc,
-                     "连续两段都以多次旋转为主；改用脚步驱动/躯干波浪/低位地面动作的组合")
+        # 5 rotation count is an objective fact for the reviewer, never a signal
+        facts["rotation_counts"][f.name] = len(ROTATION.findall(body))
 
-        # 7 camera richness signal (never blocking)
-        is_locked = bool(LOCKED.search(body))
-        if is_locked:
-            facts["locked_segments"] += 1
-        camera_blocks = [ln for ln in body.splitlines() if ln.strip().startswith("Camera:")]
-        if camera_blocks and not re.search(r"\b(?:track|dolly|slide|push|pull|arc|crane|rise|descen|follow|reveal|shift)\w*",
-                                           camera_blocks[0], re.I):
-            rep.warn("W_CAMERA_NO_MOTIVE", loc,
-                     "Camera 描述只有机位没有运动/动机；如叙事需要请写明观察立场与运动触发")
-
-        # 8 cross-segment handoff declaration
+        # 6 cross-segment handoff declaration
         has_exit = bool(re.search(r"\b(?:exit state|ending state|handoff_out|end position|final pose)\b", body, re.I))
         if idx > 1 and not has_exit:
             rep.warn("W_HANDOFF_MISSING", loc,
@@ -198,7 +164,7 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
         if has_exit:
             prev_exit = f"declared@{f.name}"
 
-        # 9 environment authority
+        # 7 environment authority
         world_hits.update(w.lower() for w in WORLD_WORDS.findall(body))
         authority = re.search(r"fully_preserved:[^\n]*", body, re.I)
         if authority and len(WORLD_WORDS.findall(body)) > 3:
@@ -206,17 +172,13 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
                      "已声明 Picture 1 完全保留环境，又在正文反复重写天气/光线/背景；"
                      "改为尊重原图，不为每段重新定义世界")
 
-    # batch-level diversity signals
+    # batch-level authority signals (fixed / moving camera ratios are not audited:
+    # camera choice is an artistic decision for the independent review)
     total = len(files)
     if total:
-        ratio = facts["locked_segments"] / total
-        if ratio > 0.5:
-            rep.warn("W_CAMERA_LOCKED_RATIO", "batch",
-                     f"{facts['locked_segments']}/{total} 段为锁定镜头；"
-                     "镜头丰富度交独立评审判断，不凭锁机位数量自动扣分")
-    for word, n in world_hits.most_common(3):
-        if n > total * 0.6:
-            rep.warn("W_AUTHORITY_REPETITION", "batch",
+        for word, n in world_hits.most_common(3):
+            if n > total * 0.6:
+                rep.warn("W_AUTHORITY_REPETITION", "batch",
                      f"环境词 {word!r} 在 {n}/{total} 段重复出现；检查是否在用文字重建 Picture 1 的世界")
 
     facts["timecode_styles"] = dict(facts["timecode_styles"])

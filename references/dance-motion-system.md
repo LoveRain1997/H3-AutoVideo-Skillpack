@@ -37,11 +37,13 @@ Library empirical starting points:
 - fast classical: 4–6 actions per 8 beats;
 - slow classical: 1–2 actions per 8 beats, with breath, gaze and costume follow-through.
 
-Use these only as initial estimates, accounting for the actual tempo, movement difficulty, camera workload and visual readability.
+Use these only as non-binding estimates, accounting for the actual tempo, movement difficulty, camera workload and visual readability. They never become a PASS/FAIL, a WARNING or a default taste.
 
-## Rotation and Hero budget
+## Rotation, Hero and repetition are creative choices
 
-Default complete-work rotation budget is ≤2 full rotations unless user explicitly specifies otherwise. Hero actions should be distributed as a rising/falling architecture rather than repeated in every segment. Distinguish different mechanisms (turn, airborne exchange, line/balance, ground-axis rotation, reveal, etc.); do not merely vary the number of spins.
+Every action category — turns, leaps, splits, floor work, freezes, pull-backs — is optional source material. There is no action blacklist, no whole-work turn limit, no required or forbidden recipe for the opening, chorus, climax or ending, and no Hero count quota. Hero means a complete motion chain carrying an important visual / performance / narrative role; it is not a synonym for a spin, a jump or a single result pose. A Hero placed anywhere in the work is the director's call.
+
+Repetition, return and variation are decided by the work: a chain, a gesture or a motif may repeat, come back transformed or stay exactly as it was. Whether it works is judged by the independent AI art review with the music and the whole piece in view, not by a script counting turns or repeats. Distinguishing mechanisms (turn, airborne exchange, line/balance, ground-axis rotation, reveal) helps the dancer and the model read the movement; it is not a rule to vary for its own sake.
 
 ## Action capacity and failure diagnosis
 

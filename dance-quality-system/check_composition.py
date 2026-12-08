@@ -70,7 +70,7 @@ TEN = {"state": "动作状态", "force_source": "受力来源", "entry_path": "�
        "beat_dynamics": "逐拍动力变化", "technical_peak": "技术峰值", "inertia": "惯性延续",
        "recovery_order": "回收顺序", "body_costume_physics": "身体/服装物理",
        "camera_geometry": "镜头几何", "music_trigger": "音乐触发"}
-CORE_FIELDS = ("force_source", "entry_path", "technical_peak")  # L1 不得改动：这是链的核心机制
+CORE_FIELDS = ("force_source", "entry_path", "technical_peak")  # 改编时最有辨识度的三个机制要素（描述用，不是禁改清单）
 SCALAR_FIELDS = ("range", "speed", "amplitude", "direction", "facing")
 ADAPT_FIELDS = tuple(TEN) + ("state.in", "state.out") + SCALAR_FIELDS
 PERMISSIONS = ("L0", "L1", "L2")
@@ -392,8 +392,7 @@ class Checked:
         self.gaps: set[str] = set()
         self.heroes: list[str] = []
         self.rotations: list[str] = []
-        self.rotation_turns: float = 0.0
-        self.rotation_events: list[tuple[float, float, str]] = []
+        self.rotation_turns: float = 0.0   # 事实计数，供 facts 输出；不参与任何判定
         self.segment_offset: dict[str, float] = {}
         self.storyboarded: set[str] = set()
         self.shots: dict[str, list[dict]] = {}
@@ -466,17 +465,13 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict])
     if perm.get("level") in PERMISSIONS:
         ctx.level = perm["level"]
     else:
-        issues.append(error("PERM-LEVEL", "permission.level", "权限级别必须是 L0 / L1 / L2；缺省按最严的 L0 处理"))
-    auth = as_dict(perm.get("authorization"))
-    if ctx.level == "L2" and not (auth.get("granted") is True and auth.get("by") == "user" and filled(auth.get("note"), 4)):
-        issues.append(error("L2-NO-AUTH", "permission", "L2 自由创作必须有用户的明确授权记录：authorization{granted: true, by: 'user', note}"))
-
+        issues.append(error("PERM-LEVEL", "permission.level", "permission.level 若填写，必须是 L0 / L1 / L2（来源方式的历史标记，不限制创作）"))
+    # L0/L1/L2 are provenance metadata only (how much of a motion is library /
+    # adapted / original). They never gate whether a motion, an adaptation or an
+    # original link may be written: the user's brief is the authorisation.
     floor = as_dict(comp.get("floor_layer"))
-    floor_chains: set[str] = set()
-    if floor:
-        if not filled(floor.get("reason")):
-            issues.append(error("FLOOR-REASON", "floor_layer", "声明底层重复层必须写 reason（为什么这条链可以垫底重复）"))
-        floor_chains = {c for c in as_list(floor.get("chains")) if isinstance(c, str)}
+    if floor and not filled(floor.get("reason")):
+        issues.append(note("FLOOR-REASON", "floor_layer", "声明了底层持续层但没写 reason；这是可选设计层，写一句它垫的是什么即可"))
 
     routines = as_list(comp.get("routines"))
     for raw in routines:
@@ -500,7 +495,6 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict])
             ctx.gaps.add(gap["layer"])
 
     seen_chains: dict[str, str] = {}
-    reprise_used: dict[str, int] = {}
     ordered: list[dict] = []
     total_seconds = 0.0
     state_id_missing: list[str] = []
@@ -559,56 +553,38 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict])
                 issues.append(error("MOTION-ROLE", where, f"role 必须是 main / link / floor / hero，实际 {role!r}"))
                 role = "main"
 
-            # ---- id: every motion is a library chain, never an invented number
+            # ---- origin: a motion is either a library chain (must be real) or an
+            # original / adapted motion described in prose. A library id is never
+            # required: the director's brief authorises original movement.
             custom = motion.get("custom")
             chain = motion.get("chain")
             entry = None
             if custom is not None:
                 custom = as_dict(custom)
-                if ctx.level != "L2":
-                    issues.append(error("CUSTOM-NOT-ALLOWED", where, f"L{ctx.level} 不允许自创动作；L2 需用户明确授权"))
-                if not filled(custom.get("name"), 2) or not filled(custom.get("reason"), 6):
-                    issues.append(error("CUSTOM-FORM", where, "自创动作必须写 custom.name 与 custom.reason"))
+                if not filled(custom.get("name"), 2):
+                    issues.append(error("CUSTOM-FORM", where, "原创动作写 custom.name（叫什么）；reason 可选，只作追溯说明"))
                 if chain:
                     issues.append(error("CUSTOM-CHAIN", where, "自创动作不得再填 chain 编号"))
-            elif not isinstance(chain, str) or not chain:
-                issues.append(error("CHAIN-MISSING", where, "每个动作必须有动链编号 chain"))
-            elif ARCHIVE_ID.match(chain):
-                issues.append(error("CHAIN-ARCHIVE-ID", where, f"{chain} 是整片档案内的动作号，包内不可检索（0 章规则 10）；请改用 motion-catalog 的动链编号"))
-            else:
-                entry = reg.get(chain)
-                if entry is None:
-                    issues.append(error("CHAIN-UNKNOWN", where, f"动链编号 {chain!r} 不在 motion-catalog——不得发明编号，库里没有的写入 gaps[]"))
-                elif entry["catalog"] != "motion-catalog.md" or entry["kind"] != ORIGINAL:
-                    issues.append(error("CHAIN-NOT-ORIGINAL", where,
-                                        f"{chain} 是{entry['catalog']}里的{entry['kind']}，不是可展开的动链；动链必须用库的原编号，如 C8"))
-                    entry = None
-            if role == "floor":
-                if entry is None or chain not in floor_chains:
-                    issues.append(error("FLOOR-UNDECLARED", where, "role=floor 的底层重复动作必须在 floor_layer.chains 里声明并写 reason"))
-            elif entry is not None:
-                if chain in seen_chains:
-                    # Repeating a chain is an artistic choice. The script only records the fact
-                    # and checks that a declared reference points at a real earlier motion.
-                    reprise_of = motion.get("reprise_of")
-                    variation = as_dict(motion.get("variation"))
-                    dims = {k: v for k, v in variation.items() if isinstance(v, str) and v.strip()}
-                    target = ctx.motions.get(reprise_of) if isinstance(reprise_of, str) else None
-                    if not reprise_of:
-                        issues.append(note("CHAIN-REPEAT", where,
-                                           f"动链 {chain} 第 {len([1 for v in seen_chains.values() if v == chain]) + 1} 次使用（首次 {seen_chains[chain]}），未声明再现——事实，交评审判断"))
-                    elif target is None:
-                        issues.append(error("REPRISE-REF", where, f"reprise_of {reprise_of!r} 指不到任何已登记动作"))
-                    elif target.get("chain") != chain:
-                        issues.append(error("REPRISE-CHAIN", where,
-                                            f"reprise_of {reprise_of} 是 {target.get('chain')}，与本动作 {chain} 不是同一主题"))
-                    else:
-                        if len(dims) < 2 or not filled(motion.get("reprise_reason"), 6):
-                            issues.append(note("REPRISE-NOTE", where,
-                                               "再现已指向首次动作，但变化维度或理由写得少——事实，交评审判断"))
-                        reprise_used[reprise_of] = reprise_used.get(reprise_of, 0) + 1
+            elif chain:
+                if ARCHIVE_ID.match(chain):
+                    issues.append(error("CHAIN-ARCHIVE-ID", where, f"{chain} 是整片档案内的动作号，包内不可检索（0 章规则 10）；请改用 motion-catalog 的动链编号"))
                 else:
-                    seen_chains[chain] = where
+                    entry = reg.get(chain)
+                    if entry is None:
+                        issues.append(error("CHAIN-UNKNOWN", where, f"动链编号 {chain!r} 不在 motion-catalog——不得发明编号"))
+                    elif entry["catalog"] != "motion-catalog.md" or entry["kind"] != ORIGINAL:
+                        issues.append(error("CHAIN-NOT-ORIGINAL", where,
+                                            f"{chain} 是{entry['catalog']}里的{entry['kind']}，不是可展开的动链；动链必须用库的原编号，如 C8"))
+                        entry = None
+            # reprise_of is optional provenance: when written it must point at a
+            # real earlier motion. Repetition itself is a legitimate choreographic
+            # choice and is never counted, capped or flagged.
+            reprise_of = motion.get("reprise_of")
+            if isinstance(reprise_of, str) and reprise_of:
+                if reprise_of not in ctx.motions:
+                    issues.append(error("REPRISE-REF", where, f"reprise_of {reprise_of!r} 指不到任何已登记动作"))
+            if entry is not None:
+                seen_chains[chain] = where
 
             # ---- proof of reading the full entry
             source = as_dict(motion.get("source"))
@@ -647,32 +623,18 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict])
                     issues.append(error("ROTATION-FORM", where, "rotation.full_turns 必须是非负整数（完整旋转圈数）"))
                 else:
                     ctx.rotation_turns += turns
-                    span = as_list(motion.get("range"))
-                    offset = ctx.segment_offset.get(sid, 0.0)
-                    if len(span) == 2 and all(isinstance(v, (int, float)) for v in span):
-                        ctx.rotation_events.append((offset + (float(span[0]) + float(span[1])) / 2, float(turns), where))
-                    else:
-                        ctx.rotation_events.append((offset, float(turns), where))
                 partial = rot.get("partial_turns")
                 if partial is not None and (isinstance(partial, bool) or not isinstance(partial, int) or partial < 0):
                     issues.append(error("ROTATION-FORM", where, "rotation.partial_turns 必须是非负整数"))
-                elif isinstance(partial, int) and partial:
-                    span = as_list(motion.get("range"))
-                    offset = ctx.segment_offset.get(sid, 0.0)
-                    if len(span) == 2 and all(isinstance(v, (int, float)) for v in span):
-                        ctx.rotation_events.append((offset + (float(span[0]) + float(span[1])) / 2, partial * 0.5, where))
 
-            # ---- permission level
+            # ---- adaptations are optional provenance (what was changed from the
+            # library entry and why). Any field may be adapted, at any level.
             for raw_adaptation in as_list(motion.get("adaptations")):
                 adaptation = as_dict(raw_adaptation)
                 field = adaptation.get("field")
                 if field not in ADAPT_FIELDS or any(not filled(adaptation.get(k)) for k in ("from", "to", "reason")):
                     issues.append(error("ADAPTATION-FORM", f"{where}/adaptations[]",
                                         "每项改编必须写 field（十要素或 range/speed/amplitude/direction/facing）、from、to、reason"))
-                if ctx.level == "L0":
-                    issues.append(error("L0-ADAPTATION", where, "L0 严格组合不允许任何改编；确需改编先取得用户授权升到 L1"))
-                elif ctx.level == "L1" and field in CORE_FIELDS:
-                    issues.append(error("L1-CORE", f"{where}/adaptations[{field!r}]", "L1 受控改编不得改动核心机制：受力来源 / 进入路径 / 技术峰值"))
 
             if entry is not None and motion.get("rotation") is not None:
                 ctx.rotations.append(where)
@@ -813,20 +775,8 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict])
         elif covered.count(sid) > 1:
             issues.append(error("SECTION-COVERAGE", sid, "这一段被归入了多个 section"))
 
-    if ctx.rotation_turns:
-        # Concentration is a load fact for the reviewer, not an art quota: report it
-        # as INFO and let the independent review decide whether it needs recovery.
-        events = sorted(ctx.rotation_events)
-        peak = 0.0
-        peak_at = 0.0
-        for start, _turns, _where in events:
-            window = sum(t for at, t, _w in events if start <= at < start + 30)
-            if window > peak:
-                peak, peak_at = window, start
-        if peak > 4:
-            issues.append(note("ROTATION-LOAD", "work",
-                               f"{peak_at:.1f}s 起 30 秒内安排了 {peak:g} 圈旋转；"
-                               "这是负荷提示，不是艺术上限；请交 G6 判断是否需要恢复与呼吸"))
+    # Rotation is a movement choice, not a load to budget. The checker records
+    # nothing about how many turns a work contains; the art review reads it.
 
     # Aggregated facts, one line each instead of per-item noise.
     if state_id_missing:
@@ -1147,7 +1097,7 @@ CHECK_GROUPS = (
     ("source_references", ("CHAIN-", "SOURCE-", "CUSTOM-")),
     ("storyboard_references", ("SB-MOTION", "SB-SEGMENT", "SB-VIEWPOINT", "SB-CAMERA", "SB-SHOT", "SB-TRANSITION", "TOP-DOWN", "CAM-FIXED-TRIGGER", "MOTION-UNCOVERED")),
     ("time_ranges", ("MOTION-RANGE", "MOTION-OVERLAP", "HOLD-", "SB-COVERAGE", "SB-SHOT-RANGE", "SB-SECONDS", "WORK-DURATION", "SEG-SECONDS", "CAM-TRIGGER", "CAMERA-TRIGGER", "WINDOW-OVERLOAD")),
-    ("permission_and_continuity", ("PERM-", "L2-NO-AUTH", "L0-ADAPTATION", "L1-CORE", "STATE-BREAK", "FLOOR-")),
+    ("continuity", ("STATE-BREAK", "FLOOR-", "PERM-", "ADAPTATION-", "REPRISE-REF")),
 )
 
 

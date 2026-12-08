@@ -1,5 +1,5 @@
 {
-  "_comment": "复制本模板到 task/knowledge_trace.json；每个引用一条知识填一条 entry。read_status 必须是 full_entry/summary_only/unavailable，非 full_entry 不得作为最终稿依据。",
+  "_comment": "复制本模板到 task/knowledge_trace.json；每个声明采用的库条目填一条 entry（原创/改编动作不需要条目）。read_status 必须是 full_entry/summary_only/unavailable，非 full_entry 不得作为最终稿依据。candidates_considered 可选：确有比较才填。duplicate_check 可省略：动作重复是合法事实。",
   "task_id": "",
   "audited_at": "",
   "knowledge_sources": [

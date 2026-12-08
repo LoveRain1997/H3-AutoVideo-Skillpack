@@ -22,12 +22,14 @@ def composition(motions, schema="dance-composition/v1"):
             "segments": [{"id": "SEG01", "seconds": 8.0, "motions": motions}]}
 
 
-def motion(mid, chain=None, custom=None):
+def motion(mid, chain=None, custom=None, description=None):
     m = {"id": mid, "range": [0.0, 2.0], "role": "main"}
     if chain is not None:
         m["chain"] = chain
     if custom is not None:
         m["custom"] = custom
+    if description is not None:
+        m["description"] = description
     return m
 
 
@@ -66,25 +68,32 @@ class TestDanceChoreoGate(unittest.TestCase):
         errs = self.run_gate()
         self.assertTrue(any("DANCE-CHOREO-EMPTY" in e for e in errs), errs)
 
-    def test_missing_chain_fails(self):
+    def test_undescribed_motion_without_chain_fails(self):
         self.write(composition([motion("M01")]))
         errs = self.run_gate()
         self.assertTrue(any("DANCE-CHOREO-BAD-ENTRY" in e for e in errs), errs)
 
-    def test_duplicate_chain_fails(self):
-        self.write(composition([motion("M01", "C1"), motion("M02", "C1")]))
+    def test_described_original_motion_needs_no_chain(self):
+        # Original / integrated movement is written in prose. No library id, no
+        # custom block, no authorisation is needed for it to pass the gate.
+        self.write(composition([motion("M01", description="吸气提沉，重心移到左脚，右臂顺势划开")]))
         errs = self.run_gate()
-        self.assertTrue(any("DANCE-CHOREO-REUSE" in e for e in errs), errs)
+        self.assertFalse(any("DANCE-CHOREO" in e for e in errs), errs)
 
-    def test_declared_reprise_may_reuse_the_chain(self):
+    def test_reusing_a_chain_needs_no_reprise_declaration(self):
+        self.write(composition([motion("M01", "C1"), motion("M02", "C1"), motion("M03", "C1")]))
+        errs = self.run_gate()
+        self.assertFalse(any("DANCE-CHOREO" in e for e in errs), errs)
+
+    def test_declared_reprise_is_accepted_as_provenance(self):
         second = motion("M02", "C1")
         second["reprise_of"] = "M01"
         self.write(composition([motion("M01", "C1"), second]))
         errs = self.run_gate()
-        self.assertFalse(any("DANCE-CHOREO-REUSE" in e for e in errs), errs)
+        self.assertFalse(any("DANCE-CHOREO" in e for e in errs), errs)
 
     def test_custom_motion_counts_as_declared(self):
-        self.write(composition([motion("M01", custom={"name": "qa", "reason": "fixture"})]))
+        self.write(composition([motion("M01", custom={"name": "qa"})]))
         errs = self.run_gate()
         self.assertFalse(any("DANCE-CHOREO" in e for e in errs), errs)
 

@@ -96,8 +96,8 @@ creative_context_manifest:
    - 迁移 `master/motion-sequence.json` + `master/transfer-plan.json`；
    - Galgame `task/galgame/story-master.json`（galgame-story-master/v1，分支图内嵌在 `route_graph`，不另立第二份分支表）。
 4. 合同检查：`CONTRACT_PASS` 才继续；`BLOCKED` / `NOT_RUN` 一律停。
-5. 母稿：在已通过的设计上一次性编译，不重新创作。
-6. 拆分执行任务：只做时间与格式适配，继承上一段出口、下一段入口。
+5. 母稿：在已通过的设计上一次性写完，属于同一支作品、同一套构思，不另起炉灶。舞蹈路线的母稿与分段提示词由 AI 做**整合写作**（把动作、音乐、人物、环境、摄影融合成连贯表达），不是把 `dance-composition.json` 的条目原文机械拼接；短剧路线的母稿仍按 approved `drama-plan.json` 编译。
+6. 拆分执行任务：以时间与格式适配为主，继承上一段出口、下一段入口；舞蹈分段允许为动作清晰、H3 可执行性和段间衔接做合理的表达与局部适配，整支舞的构思不变。
 7. 双验收：结构（`validate_prompts.py`）+ 独立评审（艺术、机制、连续性、参考保真）。
 8. 执行；执行失败单独记录，不许拿 `BUILD OK` 反证内容质量。
 

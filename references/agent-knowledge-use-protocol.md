@@ -4,25 +4,27 @@
 
 **读本文件的时机**：只有**舞蹈 / 动作迁移 / 短剧**这三条需要引用知识原文的路线要读；`image_only`、Galgame 纯文本、只出提示词不出引用任务的任务不必读。
 
+**动作库的定位**：`source-library/dance-motion-chain-h3-Rev1.14.md` 是供 AI 阅读、理解、检索、选择、组合、改编和创作的**知识来源**，不是动作白名单或许可清单。它提供身体机制知识，不拥有否决用户创作意图的权限：**用户当前的创作要求和明确边界优先于动作库条目**。
+
 ## 1. 三层证据模型
 
 | 层 | 含义 | 允许做什么 | 禁止做什么 |
 |---|---|---|---|
 | L1 索引 | `KNOWLEDGE_SOURCE_INDEX.md`、目录、章节标题 | 决定下一步读哪个文件 | 据此声称"已参考该知识" |
-| L2 摘要 | `dance-motion-system.md`、`references/*.md` 摘要 | 定位原文条目编号 | 据此直接写 H3 动作词 |
+| L2 摘要 | `dance-motion-system.md`、`references/*.md` 摘要 | 定位原文条目编号 | 据此声称"已读过该条目" |
 | L3 原文 | `source-library/dance-motion-chain-h3-Rev1.14.md` 里条目的完整「入态/分解/H3/来源」 | 引用、比较、改编 | 只看标题/编号就当读过 |
 
-**只有 L3 才算"使用了知识"。** 最终稿里出现的每个动作链都必须有 L3 证据。
+**L3 证据只适用于声明采用的库条目。** 写了 `chain` 编号的动作必须有 L3 证据。原创连接、动作变奏、综合编排不要求冒充库条目：它们在 `dance-composition.json` 里用 `description` 写清身体机制，来源标 original / adapted 即可。
 
 ## 2. 决策链（在哪一步用）
 
-舞蹈路线的七步决策链——读来源（L1 索引）→ 定位原文（编号与「来源」行）→ 比较候选（≥2 个真实条目）→ 选择方案（记录理由与适配度：BPM / 体态 / 服装 / 场地 / 镜头）→ 展开细节（按十要素）→ 通过质量门（G0–G8 + 10 项审核；失败退回指定阶段）→ 编译提示词（只在最后一步，由 h3-multimodal-prompt 执行）——的**阶段与产物**见 `AGENT_START_HERE.md §一`；短剧路线的对应链见 `skills/drama-director/SKILL.md` 的 SD1–SD6。
+舞蹈路线：完整导入（需求、参考图、音频、动作库全文进入上下文）→ 理解后选材（定位原文、读懂机制）→ 综合编舞（选用 / 组合 / 改编 / 原创写成一支完整的舞）→ 写分镜 → 合同检查 → 由 AI 整合写出完整 H3 提示词（`skills/h3-multimodal-prompt/SKILL.md`）。阶段与产物见 `AGENT_START_HERE.md §一`；短剧路线的对应链见 `skills/drama-director/SKILL.md`。
 
-本文件只规定每一步的**证据要求**（§1）与**记录字段**（§3），不重复流程本身。
+本文件只规定证据要求（§1）与记录字段（§3），不重复流程本身。
 
 ## 3. 知识溯源记录（task/knowledge_trace.json）
 
-每引用一条知识必须记录：
+每声明采用一条库条目，记录：
 
 ```json
 {
@@ -38,22 +40,25 @@
 }
 ```
 
-`read_status` 只能是 `full_entry` / `summary_only` / `unavailable`。非 `full_entry` 的条目不得作为最终稿依据。
+- `read_status` 只能是 `full_entry` / `summary_only` / `unavailable`。非 `full_entry` 的条目不得作为最终稿依据。
+- `candidates_considered` 可选：确有多个合适方案、比较能帮导演决策时才记录真实比较；一个最合适的来源可以直接选用，不设数量下限，也不要求跨章节各选一条。
+- `decision` 必须是库里真实存在的原编号，`source_line` 必须逐字出现在库原文中；`tools/validate_knowledge_trace.py` 对伪造编号、错行号、假引句阻断。
+- 不要求每一段、每个动作都有一条 trace 记录；只有 `dance-composition.json` 里声明了 `chain` 的动作需要对应条目。
 
 ## 4. 降级规则（诚实优先）
 
 | 情况 | 处理方式 |
 |---|---|
-| 原文库缺失 | 输出 `unverified_draft`，禁止标 final；在 trace 标 `unavailable` |
+| 原文库缺失 | 输出 `unverified_draft`，禁止标 final；在 trace 标 `unavailable`；原创编排仍可进行 |
 | 某舞种动作库未随包 | 明确降级为通用编舞，标 `downgrade`，不得假称来自 Rev.1.14 |
-| 只有一个候选适用 | 写明为何其他条目不适用，允许单选 |
-| 用户案例与原文冲突 | 以原文为准，在 trace 记录冲突与取舍 |
+| 只有一个候选适用 | 直接选用，无需解释 |
+| 用户当前创作要求与库条目冲突 | 以用户要求为准，按原创或改编处理，在 trace 记录取舍 |
 
-## 5. 常见自我发挥信号（出现即退回）
+## 5. 诚实信号（出现即退回）
 
-- H3 正文里出现无法定位到条目的动作词：`side-step groove` / `shoulder-shimmy` / `toe-tap` / `hand-frame` 等泛化描述。
-- 说"已参考 Rev.1.14"但 trace 里没有条目编号与来源曲。
+- 说"已参考 Rev.1.14"但声明了 `chain` 的动作在 trace 里没有条目编号与来源曲，或编号、行号、引句与库对不上。
+- H3 正文出现库编号（`chain C10` 之类）；编号只留在设计文件与追溯记录里。
 - 相机写多个行为堆叠（lateral slide + backward drift + close approach + arc）却无单一主路径与触发时间。
-- 时间窗超过 8 拍还只写一条链。
-- 两段用了同一条链（如 A6/A7 同时出现在 SEG01 与 SEG02）。
 - 把案例里的 BPM、画幅、镜头、姿势、场景当成当前项目默认值。
+
+以下**不是**问题，不触发退回：原创或综合编排的动作词；同一动作链在多段重复；连续多段都有旋转；固定机位或长停留；用户点名的大跳、一字马、转圈、拉远。这些由独立 AI 艺术评审结合完整作品判断。

@@ -6,16 +6,18 @@ heading line, read_status). It cannot prove that the *trace file* - the human
 audit record of which chains were considered and why one won - is consistent
 with the composition. That is this validator's job:
 
-  * every decision is a real original chain in the motion catalog;
+  * every chain the composition declares is a real original chain in the motion
+    catalog (original movements without a chain need no trace entry);
   * the locator resolves to exactly one library heading, on the line the
     catalog claims;
   * source_line and the composition's entry_quote appear verbatim in the library;
-  * every candidate considered exists (no invented alternatives);
+  * every candidate considered exists (no invented alternatives); listing
+    candidates is optional;
   * a full_entry read is the only status allowed to back a final decision;
   * the trace's decisions and the composition's chains agree one-to-one, and
     used_chains_global is exactly that set;
   * duplicate_check must be honest: if the composition repeats a chain without
-    reprise_of, the trace may not claim `passed`.
+    reprise_of, the trace may not claim `passed` (repeats themselves are legal).
 
 Usage:
   python tools/validate_knowledge_trace.py --trace task/knowledge_trace.json \
@@ -115,10 +117,11 @@ def check(trace: dict, composition: dict, lines: list[str], registry: dict) -> l
             errs.append(f"SOURCE-LINE: {where}.source_line is empty")
         elif norm(source_line) not in norm(library_text):
             errs.append(f"SOURCE-LINE-MISS: {where}.source_line is not verbatim in the library")
+        # candidates_considered is optional: one right source may be chosen
+        # directly. When alternatives are listed they must be real, and the
+        # decision must be among them.
         candidates = entry.get("candidates_considered")
-        if not isinstance(candidates, list) or not candidates:
-            errs.append(f"CANDIDATES: {where}.candidates_considered must be a non-empty list")
-        else:
+        if candidates:
             for candidate in candidates:
                 if str(candidate) not in registry:
                     errs.append(f"CANDIDATE-UNKNOWN: {where} considered {candidate!r}, "
