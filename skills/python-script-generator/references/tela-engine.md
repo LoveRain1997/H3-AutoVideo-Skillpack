@@ -128,7 +128,8 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 | 模板键 | HTTP（`tela serve`） | 命令行（`tela render`） |
 |---|---|---|
 | `prompt` | `prompt`（正文原样） | `--prompt @<工作目录>/prompts/<标签>.txt`（不受命令行长度与编码影响） |
-| `prompt_neg`、`cfg`、`sampler`、`steps`、`seed`、`size`、`width`、`height`、`frames`、`crf`、`pix_fmt`、`preset`、`first_frame`、`last_frame`、`image_vae`、`ref_mask`、`ref_cache`、`remake`、`pins`、`keyframe_until`、`vram_budget`、`window_*` | 同名 JSON 字段 | `--<键名，下划线换连字符> <值>` |
+| `prompt_neg`、`cfg`、`sampler`、`steps`、`seed`、`size`、`width`、`height`、`frames`、`crf`、`pix_fmt`、`preset`、`first_frame`、`last_frame`、`image_vae`、`ref_mask`、`ref_cache`、`remake`、`pins`、`keyframe_until`、`vram_budget` | 同名 JSON 字段 | `--<键名，下划线换连字符> <值>` |
+| `window_frames` / `window_overlap` / `window_rope` / `window_blend` | **不生效**：serve 只认自己的启动参数，请求级传了会被静默忽略 | `render` 认这些命令行参数，但本包走 serve 通道，所以一律写 `execution-policy.json` 的 `tela_serve_args` |
 | 其余标量键（`shift`、`knots`、`spark`…）与任何列表值 | `options` 数组里的 `键=值` | 同上，列表逐项重复 |
 | `audio` | `audio`：**只收模式词** `forced` / `generate` / `none` | `--audio <模式词或音频文件>` |
 | `lora`（列表） | `options` 里的 `lora=<spec>`，逐条 | `--lora <spec>`，逐条 |
@@ -277,6 +278,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - 舞蹈分两类：**音乐驱动 MV**（图 + 提示词 + 每段音频 + 续接）与 ComfyUI 同规则可用；**动作迁移 / 编舞复刻**在 CF 侧走 `video_input_slots`（每槽一个 `VHS_LoadVideo`）→ `ref_videos.ref_video_k`，在 Tela 侧走段级 `video_input` 映射到 `ref_video_0`（多段由版本决定直送/拼接）。视图生成只按字段语义归一（`ref_video*` → `ref_video_0`、`chain_last_frame` → 续接），节点号一律归到模板的 `1`，不照搬 ComfyUI 的 193/265/301。
 - Tela 没有 ComfyUI 的多节点特效链（多 LoRA 串联、任意后处理、字幕烧录）：换引擎时按能力清单降级，别硬套。
 - **长段会自动开窗，且每个窗口都重读整段描述**：`tela serve` 在单次过不去（`single-pass` 超过 VRAM 预算）时把整段切成若干 90 帧窗口流式渲染，日志里能看到 `total_t=… W=27 (90f) S=15 O=12 windows=N blend=pin`。prompt 只有一份，所以每个窗口都从段首开始重读——**晚了才该出的动作会在窗口边界被拉回开头**（实测 13.4 s 的段 6 个窗口，9 s 之后又回到开场跪姿）。这不是提示词写错。处置口径：**不改段长、不拆段、不切 prompt、不裁视频**——用户给的秒数原样交付，测量单位就是秒，开窗只是引擎内部怎么渲染，不影响交付时长。日志的 `windows=` 是唯一可信信号，`cards` 之类的估算不算。
+- **要单窗就改 serve 启动参数，别改工程**（2026-12-09 实测）：窗口参数只认 `tela serve` 的同名启动参数，请求级传 `window_frames` 会被**静默忽略**（工程里写 328，日志照样 `windows=6`）。写死在 `execution-policy.json` 的 `tela_serve_args`，如 `"--window-frames 328 --window-rope global"`；`--window-frames 0` 是 **auto** 不是关闭。Runner 静态预检现在会对段级/模板级 `window_*` 直接报错，避免“以为单窗、实际 6 窗”。单窗也不是放不进：16 GB 的 RTX 5080 在 INT8 混合主干、1.0MP / 736×1344 / 328 帧下跑通了，峰值 14.99 GB、单段 5 分 03 秒（比 6 窗的 6 分 08 秒更快）。预算档位给低了（`12gb`）才会被切窗——所以先给足预算、再谈开窗。
 - 仓库里**不出现任何本机路径**：`tela_bin`、`tela_models` 这类值只存在于任务目录的 `execution-policy.json`。
 - Tela 仓库 `comfyui/` 下有一组替 `tela serve` 转发请求的轻量 ComfyUI 节点（`TelaVideoRender` / `TelaImageRender`，输出 `video_path`）。它不是本包的 Tela 路线，未经本包测试；要用的话按 ComfyUI 路线的"用户自带工作流"处理。
 
