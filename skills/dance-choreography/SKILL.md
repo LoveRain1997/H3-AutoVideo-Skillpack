@@ -32,7 +32,8 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 
 1. **选链前先读 `task/dance-composition.json` 里已有 `motions[].chain`**，已用过的条目编号（A3/A6/A7…）不得再选；主题再现必须写 `reprise_of` + `variation`（≥2 维）+ `reprise_reason`。
 2. **每条链必须来自 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 的完整条目**（编号 + 来源曲 + 分解），禁止用摘要或自创动作词。**提示词审计器 `tools/audit_h3_prompt_craft.py` 会扫全稿：一段没有任何可追溯链编号就报 `W_CHAIN_ID_MISSING`**——这是来源事实检查，不是艺术打分。
-   **Chain Reference 合同（`tools/audit_h3_contracts.py`，E_* 阻断）**：每条引用必须同时给出 `library` / `version`（与磁盘库版本一致）/ `chain_id` / `chain_name`（库中真实名称）/ `source`（文件与位置），以及 `Adaptation: retained / modified / duration_mapping`。一个裸编号（如 `chain C10`）不证明选型；AI 自己起的 C 编号不算来源。`E_CHAIN_ID_NOT_IN_LIBRARY` 会把库中不存在的编号拦下。
+   **Chain Reference 合同（`tools/audit_h3_contracts.py --design-file task/dance-composition.json`，E_* 阻断）**：选型记录写在**设计文件** `chain_references[]`，每条含 `library` / `version` / `chain_id` / `chain_name` / `source`（真实条目行号）+ `adaptation.retained / modified / duration_mapping`。审计器逐条对磁盘动作库核验名称与位置——虚构的 `sample-real-chain`、写错的行号、自造编号都会被拦（`E_CHAIN_NAME_MISMATCH` / `E_CHAIN_SOURCE_LOCATION` / `E_CHAIN_ID_NOT_IN_LIBRARY`）。
+   **H3 正文纪律（Rev.1.14）**：编号不进提示词正文，必须展开为可执行的身体描述；正文出现 `chain C10` 之类标记由 `E_CHAIN_ID_IN_H3_BODY` 阻断。审计是设计文件对库、正文对纪律两条独立检查，不在正文里塞内部元数据。
 3. **Hero 是链的地位，不是动作类别**：Hero = 一段承担核心视觉/表演/叙事作用的**完整动作链**（Preparation → Drive → Peak → Recovery → Exit）；Spin 是动作机制，Peak 是链内重点节点，Final Pose 是结束状态。"hero burst = three fast turns" 把 Hero 降格成旋转别名，由 `E_HERO_SPIN_ALIAS` 阻断。G5 不设 Hero 配额，但凡标为 Hero 的段必须是一条完整链。
 4. `floor_layer`（A1 类持续膝弹）是贯穿全片的物理律动，单独声明，不计入动链去重；但不得当作表演动作反复描述。
 5. 段间 hand-off 用不同条目 + 局部细节钩子，不用"站好重新跳"。**每段在正文声明入口与出口姿态**（`entry state` / `exit state`），下一段从该出口进入；跨段姿态断裂由审计器 `W_HANDOFF_MISSING` 报告，语义是否合理由独立评审判断。
@@ -87,4 +88,4 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 - [ ] 转转字段、轴向、时间与恢复写清；没有全片次数配额；连续高潮段不是只靠堆旋转次数
 - [ ] 无音频时不出现 BPM/歌词/`<Audio N>`
 - [ ] 成稿过 `python tools/audit_h3_prompt_craft.py <项目根>`：E_* 为零，W_* 逐条给出评审结论
-- [ ] 成稿过 `python tools/audit_h3_contracts.py <项目根> --merged-file <合并稿>`：Chain Reference / Adaptation / Recovery↔Exit / Hero / 镜头几何 / 圈数 / Audio 绑定全部 E_* 为零（P0 合同门，不交 AI 自评）
+- [ ] 成稿过 `python tools/audit_h3_contracts.py <项目根> --merged-file <合并稿> --design-file task/dance-composition.json`：设计文件 Chain Reference 对真实库核验；正文无编号泄漏；Recovery↔Exit / Hero / 镜头几何 / 圈数 / Audio 绑定全部 E_* 为零（P0 合同门，不交 AI 自评）
