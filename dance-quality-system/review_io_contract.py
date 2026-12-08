@@ -18,9 +18,11 @@ REVIEW_OUTPUT = "task/art-review.md"               # 审核回执（四业务同
 REVIEW_REQUEST = "task/review-request.md"          # 投喂包（固定题 + 固定附件）
 REVIEW_UPGRADE = "task/art-review-upgrade.json"    # 经验升级：改动建议
 
-# ---- 投喂只有两样：本业务的导演台 + 提示词 ------------------------------
+# ---- 投喂：本业务的导演台 + 提示词（舞蹈另加切段与节拍） -------------------
 # 导演台是固定的判断方向，一台业务一台；提示词是该业务 prompts/ 下的全部段落。
-# 编排、分镜、段计划、参考图、歌词、音频分析、任何 JSON 都不进投喂包。
+# 编排、分镜、段计划、参考图、歌词分析不进投喂包。
+# 例外只有一处：舞蹈要判“与音乐同拍”，必须看到段界、拍点与字位，
+# 所以 dance 的内嵌 JSON 固定为 task/cuts_manifest.json（切段与节拍的唯一依据）。
 DIRECTOR_STAND = "director-stand.md"                # 仓库 core/quality/ 下
 
 ROUTE_INPUTS = {
@@ -29,6 +31,10 @@ ROUTE_INPUTS = {
     "motion_transfer": {"prompts": "prompts/seg{index:02d}.md"},
     "galgame": {"prompts": "prompts/scene{index:02d}.md"},
 }
+
+CUTS_MANIFEST = "task/cuts_manifest.json"
+ROUTE_INLINE_JSON = {"dance": (CUTS_MANIFEST,)}
+
 
 # ---- 每条业务对应哪一台导演台（标题原文） --------------------------------
 DIRECTOR_STAND_TITLES = {
@@ -93,6 +99,14 @@ def director_stand(route: str) -> str:
     if route not in DIRECTOR_STAND_TITLES:
         raise KeyError(f"未知业务路线：{route}")
     return DIRECTOR_STAND_TITLES[route]
+
+
+def inline_json(route: str) -> tuple[str, ...]:
+    """该业务除了提示词，还要内嵌哪些 JSON（目前只有舞蹈要 cuts_manifest）。"""
+    if route not in ROUTE_INPUTS:
+        raise KeyError(f"未知业务路线：{route}")
+    return tuple(ROUTE_INLINE_JSON.get(route, ()))
+
 
 
 def questions(route: str) -> list[str]:

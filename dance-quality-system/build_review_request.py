@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把导演台、提示词、回执拼成一份可以直接发给审核 AI 的投喂包。
+"""把导演台、切段与节拍、提示词、回执拼成一份可以直接发给审核 AI 的投喂包。
 
-只发两样：本业务的导演台（core/quality/director-stand.md 原文）+ 提示词清单
-（review_io_contract.ROUTE_INPUTS）。编排、分镜、段计划、参考图、歌词、音频分析、
-任何 JSON 都不进包。回执名只从 review_io_contract.REVIEW_OUTPUT 取。
+发的东西按业务定：本业务的导演台（core/quality/director-stand.md 原文）+ 提示词清单
+（review_io_contract.ROUTE_INPUTS）；舞蹈另加 task/cuts_manifest.json 原文——判
+“与音乐同拍”必须有段界、拍点与字位，让审核自己去算就是把判断变成猜。
+编排、分镜、段计划、参考图、歌词分析仍不进包。回执名只从 REVIEW_OUTPUT 取。
 
     python build_review_request.py --route dance --project "D:\\...\\2026-12-silver-fairy-moonlit-dance-mv"
     python build_review_request.py --route dance --project "..." --write
@@ -61,27 +62,48 @@ def round_number(project: Path) -> int:
 
 
 def compose(project: Path, route: str) -> str:
-    """一份文件自足：导演台 + 全部提示词原文 + 回执要求。
+    """一份文件自足：导演台 + 切段与节拍（舞蹈）+ 全部提示词原文 + 回执要求。
 
-    提示词内嵌在包里，不是给路径让审核者自己去开——每多开一个文件就多一轮，
-    19 段散读就是 19 轮，慢的是这个。
+    提示词与 cuts_manifest 都内嵌在包里，不是给路径让审核者自己去开——每多开一个
+    文件就多一轮，19 段散读就是 19 轮，慢的是这个。
     """
+    numerals = ["一", "二", "三", "四", "五", "六"]
     out = project / contract.REVIEW_OUTPUT
     rows = attachments(project, route)
     present = [(label, path) for label, path, exists in rows if exists]
+    missing = [(label, path) for label, path, exists in rows if not exists]
+
     lines = [
         f"# 艺术审核投喂包 · {route} · 第 {round_number(project)} 轮",
         "",
-        "这份文件自足：导演台、全部提示词、回执要求都在这里。读完这一份就能作答，不需要再打开任何别的文件，也不许引用别的文件。",
+        ("这份文件自足：导演台、切段与节拍、全部提示词、回执要求都在这里。读完这一份就能作答，不需要再打开任何别的文件，也不许引用别的文件。"
+         if contract.inline_json(route) else
+         "这份文件自足：导演台、全部提示词、回执要求都在这里。读完这一份就能作答，不需要再打开任何别的文件，也不许引用别的文件。"),
         "",
-        "## 一、本业务的导演台（原文，不改）",
+        f"## {numerals[0]}、本业务的导演台（原文，不改）",
         "",
         director_stand_block(route),
         "",
-        f"## 二、要审的提示词（{len(present)} 段，全文内嵌；编排、分镜、段计划、参考图、歌词、音频分析、JSON 一律不在包里）",
-        "",
     ]
-    missing = [(label, path) for label, path, exists in rows if not exists]
+    idx = 1
+    for rel in contract.inline_json(route):
+        path = project / rel
+        if not path.exists():
+            lines += [f"## {numerals[idx]}、切段与节拍（{rel}）", "", f"- [缺] {rel}：{path}", ""]
+        else:
+            body = path.read_text(encoding="utf-8").replace("\r\n", "\n").strip("\n")
+            lines += [
+                f"## {numerals[idx]}、切段与节拍（{rel} 原文，判“与音乐同拍”只看这里，不许自己重算时间）",
+                "",
+                "```json",
+                body,
+                "```",
+                "",
+            ]
+        idx += 1
+
+    lines += [f"## {numerals[idx]}、要审的提示词（{len(present)} 段，全文内嵌）", ""]
+    idx += 1
     for label, path in missing:
         lines.append(f"- [缺] {label}：{path}")
     if missing:
@@ -89,10 +111,13 @@ def compose(project: Path, route: str) -> str:
     for label, path in present:
         body = path.read_text(encoding="utf-8").replace("\r\n", "\n").strip("\n")
         lines += [f"### {path.stem}", "", body, ""]
+    if contract.inline_json(route):
+        lines.append("事实（引用、时间、结构）由门禁脚本验；拍点与段界以上面的 cuts_manifest 为准，审核不复核、不重测、不重数。")
+    else:
+        lines.append("事实（引用、时间、拍点数值、结构）由门禁脚本验，审核不复核、不重测、不重数。")
     lines += [
-        "事实（引用、时间、拍点数值、结构）由门禁脚本验，审核不复核、不重测、不重数。",
         "",
-        "## 三、回执（固定名字，只写这一个文件）",
+        f"## {numerals[idx]}、回执（固定名字，只写这一个文件）",
         "",
         f"{out}",
         "",
