@@ -5,6 +5,12 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 
 # Galgame Director｜小说/剧本 → 可游玩的视觉小说
 
+## 故事先行（Whole-Work-First，最高优先级）
+
+规范原文：`core/quality/whole-work-first.md`；硬门：`tools/check_whole_work_first.py`。
+
+创作单位是**完整故事与分支结构**，不是单个场景或单张 CG。开工前一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、引擎能力；一次性完成 `task/story-master.md`（全故事线、角色关系、分支与结局、场景与 CG 需求、对白基调），评审通过后才拆成 `prompts/sceneNN.md` 与节点资源。拆分只做继承与适配，不许改剧情、改角色动机、改分支走向。
+
 ## 评审分工（先读 `reviews/README.md`）
 
 脚本 `tools/validate_project_state.py` 只查合同：节点 ID / 引用 / 分支可达 / 变量 / 结局 / 文件。故事是否成立、选择是否有意义、人物与台词是否一致、CG 与场景是否统一，归独立评审，维度见 `reviews/`（`narrative` / `branching` / `character` / `visual-consistency`）。评分产物用 `review-report/v2`，交付线 80；分支可达 ≠ 选择有意义，这一条尤其不能交给脚本。

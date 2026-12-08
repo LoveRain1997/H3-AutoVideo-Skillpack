@@ -8,6 +8,17 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 > **核心原则：先理解再设计——导演命题 → 故事与观众模型 → 表演/摄影/剪辑协同设计 → 模拟与独立评审 → 编译执行。**
 > 拉片知识、决策卡、固定片型、100 分评分卡**不再是活动流程**：它们退为可按问题读取的研究证据（见 §5），不决定镜头怎么拍。
 
+## 全集先行（Whole-Work-First，最高优先级）
+
+规范原文：`core/quality/whole-work-first.md`；硬门：`tools/check_whole_work_first.py`。
+
+- **创作单位是整集**，不是 15 秒片段。15 秒只是执行上限，按实际镜头长度切。
+- 开工前一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
+- 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写成 `task/episode-master.md`（从本集第一帧到最后一帧的连续母稿）。
+- 母稿评审通过后，才按镜头完整性与 H3 时长切成 `prompts/jobNN.md`。切分只能继承：上一段出口状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口；**不许重新编剧、改人物行为、重排镜头**。
+- 上一段实际生成帧可提 2–3 张作为下一段参考，必须标注为"上一段生成帧"，不得当作新的人物或场景参考图。
+- 引擎装不下母稿设计时（例如工作流只吃图参考），在母稿阶段就改写并写明损失，不在切分时谎称无损。
+
 ## 评审分工（先读 `reviews/README.md`）
 
 脚本 `tools/validate_drama_director_plan.py` 只查合同：schema / 引用 / 时间轴 / handoff 声明 / 授权哈希。剧情、人物、分镜叙事、连续性归独立评审，维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评分产物用 `review-report/v2`，交付线 80 见 `core/quality/quality-bar.json`；没有评分就是 `UNSCORED`，不是通过。
@@ -95,6 +106,8 @@ description: AI-native drama director. States a verifiable directorial thesis, m
 ## 7. 交付物清单（缺一不可进入 H3 提示词）
 
 > **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作与时间窗 / 运镜与动作 / 参考图权限 / 段间承接 / 声音与内容六类冲突。机器可判项交校验器，语义项交独立评审；任一 FAIL 未解决不得编译 final。
+
+> **模式先定（写正文前第一步）**：按 `h3-multimodal-prompt` §1 用参考实际供给判模式（多图/多参考 = Ref2VA），Job 的 `h3_mode` 必须与正文字段族一致：Ref2VA 只能写六段（`subject_definitions → summary → retention_analysis → detailed_description → overall_soundscape → non_diegetic_music`），其余模式只能写 `integrated_multimodal_description` 三段族。模式缺失或混用由 `tools/audit_drama_prompts.py` 与 Runner 直接判失败，不靠写作者记忆。
 
 > **画面美术**：每一镜的画面基调（光向、软硬、光比、色温、色彩、景深、质感）按 `references/visual-art-direction.md` 的六个美术通道定；Scene 先定基调，Job 只承接、不另起一套。**每个 Scene 的 `art_direction` 五键（lighting/color/depth/texture/mood）必填**，`tools/validate_drama_director_plan.py` 直接拦缺项；示例计划与测试夹具同样按此填，空着不算“可选”。
 

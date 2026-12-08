@@ -5,6 +5,14 @@ description: Design H3 dance motion chains as body mechanics (source, entry, pea
 
 # dance-choreography —— 动作链编排（身体机制合同）
 
+## 0. 前置与产物（全片先行）
+
+- 前置：`core/quality/whole-work-first.md` 的输入完整性门已过（六个 Skill 全文、动作库 A/B/C/D、E/I 章、图片实看、音频实听、歌词与歌词分析在案）。
+- 动作来源必须做**跨章比较**（A/B/C/D 至少两章各一条候选再定），每条链写真实 `source_id` 与库原文引句，不许只凭标题想象机制。
+- 产物是 `dance-composition.json`：每段写入口状态、Hero 或非 Hero 结构、身体机制（发力根→峰值→收势）、空间路径、出口状态；**不设 Hero 配额**，过渡、细节、留白段允许没有 Hero，禁止为填满段数硬造。
+- 音乐依据来自真实音频分析，`cuts_manifest.json` 只提供时间事实，不能代替乐句与情绪判断。
+- 未经 `check_composition.py contract` 的 `CONTRACT_PASS`，不许写提示词。
+
 > **知识完整性声明（2026-12-04 更正）**：完整动作库
 > `references/source-library/dance-motion-chain-h3-Rev1.14.md`（约 636 KB）**已随包导入**。
 > 本 skill 提供**使用合同**；具体动作链须从该原文检索真实条目（入态/分解/H3/来源齐全）

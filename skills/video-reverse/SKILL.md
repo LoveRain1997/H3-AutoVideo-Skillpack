@@ -14,6 +14,12 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 > **该工作流仅作提示词学习素材，不是要运行/转换/修复的对象**——其中含 GetNode/SetNode 虚拟节点，
 > 不可直接用于执行；用它只学提示词写法。
 
+## 源序列先行（Whole-Work-First，最高优先级）
+
+规范原文：`core/quality/whole-work-first.md`；硬门：`tools/check_whole_work_first.py`。
+
+分析单位是**完整源动作序列与整份迁移方案**，不是先切 15 秒再看。先通读整条源视频（动作分段、时间码、机位行为、剪辑点），一次性写出 `task/transfer-master.md`：源动作全表（每个动作的起点、峰值、落点、左右不对称）、目标人物与环境映射、被授权可迁移的镜头行为、不可迁移项与损失声明；评审通过后才按模型时长与帧数切成 `prompts/segNN.md`。切分只做时间窗截取与状态补全，不许补拍源视频里没有的动作或镜头。
+
 ## 评审分工（先读 `reviews/README.md`）
 
 脚本 `tools/validate_asset_registry.py` / `validate_dance_references.py` 只查合同：资产批准、文件存在、哈希、引用完整性。原动作是否忠实、身体机制是否成立、换人后是否自然、镜头是否服务动作，归独立评审，维度见 `reviews/`（`source-fidelity` / `motion-mechanics` / `transfer-quality`）。评分产物用 `review-report/v2`，交付线 80。
@@ -202,7 +208,17 @@ subject_definitions:
 <Subject 1>: [参考图 1 锁定的目标角色身份/五官/服装/体态；参考图仅身份锚点，不作视频首帧]
 <Subject 2>: [第二角色；单人任务删除]
 
-integrated_multimodal_description:
+summary:
+[动作迁移 + 参考生成] map <Video 1>'s first-N-seconds motion onto <Subject 1>, unify style per STYLE; 100% reproduce all source motion and camera, no additions/deletions/advances/delays.
+
+retention_analysis:
+<Picture 1> — fully_preserved: identity, face, hairstyle, costume, body proportions; identity anchor only, NOT the video's first frame.
+<Video 1> — transferred: posture, footwork, body turns, rhythm, pauses, camera moves, cuts, zoom and composition only; source performers, costume and original set are not inherited.
+<Audio 1> — partially_preserved: audio content and timing [when supplied；无音频删掉本行]
+
+detailed_description:
+[Shot 1]
+
 REFERENCE AUTHORITY:
 <Picture 1> controls character identity, appearance and clothing ONLY (identity anchor, NOT the video's first frame).
 <Video 1> is the SOLE authority for motion in the first N seconds ONLY: posture, footwork, body turns, rhythm, pauses, camera moves, cuts, zoom and composition. No motion may be added, removed, advanced or delayed.
@@ -216,8 +232,6 @@ STYLE: [画面风格，如 2D Unity-style render，单独声明]
 
 CHARACTER MAPPING: [源 performer → Subject 映射，转身/交叉/换屏位身份不交换]
 
-SUMMARY: [动作迁移 + 参考生成] map <Video 1>'s first-N-seconds motion onto <Subject 1>, unify style per STYLE; 100% reproduce all source motion and camera, no additions/deletions/advances/delays.
-
 CHOREOGRAPHY — SOURCE TIMING [START–END]: [带时间戳、分 performer 的动作链 + mechanics]
 
 CAMERA / CUTS: [仅写源支持的机位、镜头运动、切镜、变焦、构图；NO DEGREE LAW]
@@ -226,6 +240,10 @@ CLEAN FRAME (画面噪声擦除):
 No subtitles, titles, captions, logos, watermarks, UI, progress bars, side buttons, readable or pseudo text anywhere in frame. Any player UI / platform logo / watermark from <Video 1> is visual noise: erase it and repaint the background; never reproduce or preserve it. Output is a clean animation render with no screen-recording look. If any text/watermark/UI is detected, repaint that region with matching background material, leaving no trace.
 
 SEGMENT ENDING / TRANSITION: [具体结束状态与 handoff]
+
+overall_soundscape: [环境声/脚步/衣料/呼吸；标明哪些来自 <Audio 1>]
+
+non_diegetic_music: [配乐或 explicit silence]
 ```
 
 ## 7. 交付三件套
