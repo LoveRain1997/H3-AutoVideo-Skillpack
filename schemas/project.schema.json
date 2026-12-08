@@ -344,6 +344,55 @@
      "file": {
       "type": "string"
      },
+     "sha256": {
+      "type": "string"
+     },
+     "size": {
+      "type": "string"
+     },
+     "engine": {
+      "type": "object",
+      "required": [
+       "name",
+       "checkpoint"
+      ],
+      "properties": {
+       "name": {
+        "enum": [
+         "comfyui",
+         "comfyui+qwen2.1",
+         "tela+h3-ref2va"
+        ]
+       },
+       "version": {
+        "type": "string"
+       },
+       "pipeline": {
+        "type": "string"
+       },
+       "checkpoint": {
+        "type": "string"
+       },
+       "lora": {
+        "type": "string"
+       },
+       "seed": {
+        "type": "integer"
+       },
+       "size": {
+        "type": "string"
+       },
+       "steps": {
+        "type": "integer"
+       },
+       "endpoint": {
+        "type": "string"
+       }
+      }
+     },
+     "provenance": {
+      "type": "string"
+     },
      "seed": {
       "type": "integer"
      },

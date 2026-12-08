@@ -183,3 +183,25 @@
 - **支持**：音乐驱动型舞蹈 MV（参考图 + 提示词 + 每段音频 + 上一段末帧续接），与 ComfyUI 的 dance 示例同规则同素材；`ref_audio_0` 与 `audio=generate` 都在，音频能力为 `supported`。
 - **支持但需显式声明**：动作迁移 / 编舞复刻。模板有 `ref_video_0`，把段级（或顶层 `source_video`）映射到 `ref_video_0` 即可；引导视频必须**恰好 24 fps**、且不超过本段时长。视图生成只认字段语义（`ref_video*` → `ref_video_0`，`chain_last_frame` → 续接），不会照搬 ComfyUI 的节点号与字段名。
 - **不支持**：Tela 侧没有 ComfyUI 那套多节点特效链（多个 LoRA 串联、任意后处理节点、字幕烧录）。这些不是模板参数，换引擎时按能力清单降级，别硬套。
+
+## 图片引擎与环境约束（2026-12-08 实锤）
+
+### 35. `ModuleNotFoundError: No module named 'torch'`
+- **现象**：用 ComfyUI 根目录下的 `standalone-env\python.exe` 起 `main.py`，直接报缺 torch。
+- **根因**：`standalone-env` 与真正的运行环境 `.venv` 不是同一个；torch 只装在 `.venv` 里。
+- **对策**：用 `python tools/media_env.py doctor` 拿到 `venv_python` 再起服；“缺 torch”会被列为 `reason`，不用再靠猜。
+
+### 36. `tela serve` 起来后 `/system_stats` 返回 404
+- **现象**：按 ComfyUI 的习惯探活，一直 404，误判服务没起。
+- **根因**：tela serve 是 OpenAI 风格 API（`/health`、`/v1/models`、`/v1/images/generations`、`/v1/images/edits`），不是 ComfyUI API。
+- **对策**：用 `tools/media_env.py doctor` 的 `api_8765` 判断；探活用 `/health`。
+
+### 37. 检查脚本说“权重全在场”，生成却找不到模型
+- **现象**：`extra_model_paths.yaml` 里写的目录已不存在，检查仍报全部在场。
+- **根因**：指向不存在目录会被静默吞掉，文件存在性不代表运行时可见。
+- **对策**：以运行实例的 `object_info`（或 `doctor` 的模型清单）为准，不以目录里“看起来有文件”为准。
+
+### 38. 图片与视频用了不同引擎，成片质感回不去
+- **现象**：图是一个模型出的、视频是另一个引擎跑的，动起来风格突变。
+- **根因**：`IMAGE_GEN.md` 与 `templates/tela/tela-image.json` 两套出图路径并存，没有互斥声明。
+- **对策**：按 `IMAGE_GEN.md §0` 执行；确需同源时把 `project.json.engine` 与 `engine_policy.image` 一起改成 tela 并在计划里声明，禁止静默混用。`tools/image_engine_guard.py` 已挂进 gate（`image-engine` 步骤）。

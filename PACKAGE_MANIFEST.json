@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 387,
+  "file_count": 389,
   "files": [
     {
       "path": ".gitignore",
@@ -47,8 +47,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 8447,
-      "sha256": "ab250f5d23af1361da2aa7b1564b26a4b92b7bf7a352440219d7d5ca0b50d87d"
+      "bytes": 9791,
+      "sha256": "c1925e8a87eeade296bad8fd77fbf6d317eae00b96cd31834595186cdd9444b8"
     },
     {
       "path": "LORA_DECISION.md",
@@ -92,8 +92,8 @@
     },
     {
       "path": "TROUBLESHOOTING.md",
-      "bytes": 25835,
-      "sha256": "d4a384d3d2e0d8c7df825edb233d0b491f7b36ee2bd35904f279c6050f047fd0"
+      "bytes": 27664,
+      "sha256": "b9049fe2bd0bf51324e5b85ed596b4a677726f59413363ca633c8cf03179f6f8"
     },
     {
       "path": "USAGE.md",
@@ -682,8 +682,8 @@
     },
     {
       "path": "schemas/project.schema.json",
-      "bytes": 14998,
-      "sha256": "92188cd383cabedfb0b5af463d813c37513680cdd0f3c1724726629188033c13"
+      "bytes": 16404,
+      "sha256": "5c07af7464224fbc77ea97b076396e62bdd3985a3a1f7546a8a574ced436940f"
     },
     {
       "path": "schemas/reference-map.schema.json",
@@ -947,8 +947,8 @@
     },
     {
       "path": "start_windows.bat",
-      "bytes": 436,
-      "sha256": "a3479f1dfb7620570344c0a3d0472ae8e8f00eaa10b252a6e17f0ee88138397b"
+      "bytes": 671,
+      "sha256": "22c9dd32a0d4854d851365624a41bc47d8acb3ec3638906c6b6e37fb5551d937"
     },
     {
       "path": "templates/build.py",
@@ -1477,13 +1477,18 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 15511,
-      "sha256": "177b5347ed61f837c2923dc51bcb3440e7de8e37e696da68186ba82176701b7c"
+      "bytes": 15786,
+      "sha256": "27c10bdcaf8139663c411b1b139f3fee63cc689b94916a0412f72a9a04d69951"
     },
     {
       "path": "tools/gen_image.py",
       "bytes": 10023,
       "sha256": "584891eac9a14c0d2fdbbb3b4d6b673d189e227d77e8d84bfb92cd4b8d538aa8"
+    },
+    {
+      "path": "tools/image_engine_guard.py",
+      "bytes": 3569,
+      "sha256": "b4ef3f9c5a18ca4ed3eb88bad5436b89f1ca53aff048f815d59c1fa096c6c1a3"
     },
     {
       "path": "tools/import_renpy_story.py",
@@ -1856,6 +1861,11 @@
       "sha256": "5b940604d3b58529f50db8a6d9fa59a22ee17aa277334626b350c6f842653b9d"
     },
     {
+      "path": "tools/media_env.py",
+      "bytes": 9849,
+      "sha256": "0289d2048b610c045c45af095035f4f079bd51f94b7b04c62a56e7b8389df029"
+    },
+    {
       "path": "tools/migrate_legacy_plans.py",
       "bytes": 18024,
       "sha256": "6a3549f27b991d1966fb43543a39e7d0e4e763a082d9fa0d0883424cb4adbb3e"
@@ -1942,5 +1952,32 @@
     }
   ],
   "generated_at": "2026-12-08T06:40:35",
-  "version_note": "版本以 VERSION.json 为唯一权威；本文件只镜像同值并记录文件指纹。"
+  "version_note": "版本以 VERSION.json 为唯一权威；本文件只镜像同值并记录文件指纹。",
+  "engines": {
+    "image": {
+      "name": "comfyui+qwen2.1",
+      "entry": "tools/gen_image.py",
+      "required_models": [
+        "qwen_image_2.1_turbo_int8_convrot",
+        "qwen3vl_8b_int8_convrot",
+        "qwen_image_2.1_vae_bf16",
+        "Qwen2.1 一致性无偏移_GH_V1.0"
+      ]
+    },
+    "video": {
+      "name": "tela+h3-ref2va",
+      "entry": "templates/tela/tela-video-ref2va.json",
+      "required_models": [
+        "minimax-h3-ref2va-nvfp4",
+        "minimax_h3_video_vae_int8_convrot",
+        "qwen3vl_32b_minimax_h3_int8_convrot"
+      ]
+    },
+    "rule": "image 与 video 必须分开裁决；同集不得静默混用两个图引擎（image_engine_guard.py 校验）",
+    "probe": "python tools/media_env.py doctor（分发到新机器后必须先跑）"
+  },
+  "min_resources": {
+    "vram_gb": 16,
+    "note": "16GB 显存一次只驻留一个引擎；图侧约 26GB 权重、视侧约 12GB 权重"
+  }
 }
