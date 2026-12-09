@@ -61,6 +61,10 @@
   工作流接收多张 `ref_files`——构建期直接判失败。
 - 多槽形式对 `_input_slots`（image / video / audio）通用；单槽 `image_input` 加 `placeholder_field`
   的逐位注入形式只在 Tela 单节点模板里使用。
+- **COMBO 枚举适配**：映射与输出配置声明的是内部语义码（如 `9:16`、`0.8`）；提交时 Runner 按
+  `/object_info` 读取目标字段的 COMBO 选项，把语义码适配成唯一前缀匹配的完整标签
+  （`9:16` → `9:16 (Portrait Widescreen)`）。无唯一匹配时提前报错并列出可选项。
+  固定不随段变的 COMBO 值（如画幅）也可以直接用 `workflows[].set_inputs` 写完整标签。
 
 ## 顶层直通块
 
