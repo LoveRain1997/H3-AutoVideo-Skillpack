@@ -124,3 +124,11 @@
 - Tests: `tests/test_launcher_tela.py` 增补引擎选择用例（答 2 把 ComfyUI 工程切到 Tela 通道、答 1 把 Tela 工程切到 ComfyUI 通道、回车保留工程声明的引擎、`--silent` 不问、无声明时默认 ComfyUI、非法引擎被拒、中文 JSON 能被读出来），Runner 的 argv 断言补上 `--engine` 这一对参数；新增 `tests/test_runner_bootstrap.py`（临时目录里真跑一次 venv 切换，确认不崩且退出码透传）。全量：**308 passed**。
 - Verification status: 启动器在临时任务目录里对假 `tela` 服务与桩 Runner 真跑通过（无真实 GPU 运行）。ComfyUI 通道的 `--engine` 交接在脚本里断言过，但没有进测试执行流——该通道固定占用 8188 端口，不适合放进单测。
 
+
+## Rev0.4-p0.16 — 连续性两档政策 (2026-12-09)
+
+- 新增唯一权威 `references/generation-continuity-policy.md`：普通连续性默认取上一段前部最多 2 张普通参考图（建议 10% / 30%，禁止尾帧），不指定首帧/尾帧、不继承机位/景别/姿态；只有导演明确设计同一个不中断镜头且总时长 >15 秒，才拆 Job 并显式使用 `MiniMaxH3AddGuide`。
+- 舞蹈 / 短剧 / H3 提示词 / reference-mapper / build-config / reference-strategy / tela-engine / examples 同步改写，删除把“段间动作承接”默认解释成尾帧续接的旧口径。
+- 执行层：`templates/build.py` 不再把 `segments/*.mp4` 自动映射为 `chain_last_frame`，新增 `addguide` 字段与 AddGuide 真实接线校验（未 bypass、CONDITIONING 到 BasicGuider、再进采样器、image 上游为 VHS_LoadVideo）；`runner/run_all.py` 删除自动抽末帧注入，旧 `chain_input` 明确报废弃；`tools/tela_migrate.py` 不再推荐 `chain_last_frame`；`tools/enable_continue_chain.py` 写出前校验 AddGuide 真接通；`tools/engine_smoke_matrix.py` 移除旧 chain 用例，改为前部普通参考。
+- Schema：`creative-decisions`、`drama-plan-v2`、`drama-director-plan-v1`、`project`、`build-config` 更新；`seam_method` 不再必填，旧枚举值迁移。
+- Tests：新增 `tests/test_continuity_policy.py`；更新 build / Tela view / drama example。构建、计划合同、Runner runtime、mock integration、workflow preflight 通过；完整 Tela E2E 受本机 fake media 路径影响未全跑。

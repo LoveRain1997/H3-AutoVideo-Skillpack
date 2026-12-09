@@ -453,7 +453,7 @@
             "CHAR-B 目光不离文件"
           ],
           "continuity_mode": "same_shot_continuation",
-          "seam_method": "keyframe_reconstruction",
+          "seam_method": "normal_reference",
           "scene_time_range": [
             18.0,
             24.0

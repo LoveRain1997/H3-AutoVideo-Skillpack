@@ -96,7 +96,7 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 13. **CF 的模型路径和 Tela 不共享**。`extra_model_paths.yaml` 只指了 `D:/ComfyExe/workbench/models` 时，Tela 用的 `E:/.../ComfyUI/models` 权重对 CF 不可见，`/prompt` 会报 `value_not_in_list`；加一段 `base_path` 再重启即可。
 14. **动作迁移只有一个 guide 槽在跑**。只有显式 `guide_mode=concat`（合计 ≤12 s）才会把多段拼成一条接第 1 个 `ref_video_0`；默认多条直接报错；`guide_link` 会把 2/3 槽摘掉。判断有没有动作参考，看第 1 槽的 `VHS_LoadVideo.video`，不要看 `video_refs` 的长度。
 15. **参考视频超过 12 秒直接拒绝**。12 s@24 fps = 288 帧落不到 5+17k 网格，实际封顶 277 帧；Runner 不做自动截断（被截掉的动作不会生效，用户却以为迁移成功），预检和 `prepare_guide` 都会报错要求先剪。
-16. **`chain_input` 与 `video_input` 互斥**：续接段用 `chain_input`（末帧给 AddGuide），动作迁移段用 `video_input`（整段视频给 VHS）；两者都写会让同一段既续接又迁移，语义冲突。
+16. **`chain_input` 已废弃，`video_input` 分两种语义**：普通动作迁移用 `video_input` 把整段视频给 VHS/Ref2VA；段间真正连续长镜头必须显式 `addguide: true` + `video_input` 把前一段视频送进 AddGuide 链。不要再写 `chain_input`（上一段末帧图片），Runner 会拒绝并提示迁移。
 17. **工程里的 `run_all.py` 是副本**：与仓库源不一致时启动会打 WARN（源路径可用 `H3_RUNNER_SOURCE` 覆盖）。旧副本会让预检规则、能力口径全是旧的——本轮就出现过「旧副本把两条参考悄悄拼成一条、测试误判通过」。改完 Runner 必须重新同步各工程副本。
 18. **矩阵工具带反例才算过**：`tools/engine_smoke_matrix.py --run` 除主矩阵外还跑 N1（多条参考默认被拦）、N2（参考 >12 s 被拦）；反例的判定是「非 0 退出 + 命中预期报错」，主矩阵全绿不代表规则还在。
 
@@ -109,7 +109,7 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 | 参考图 | 母板 `ref_images` 9 槽（节点上限） | 模板 `ref_image_0..7` 8 槽 | 语义对齐，数量差 1 |
 | 动作/舞蹈引导视频 | 3 槽（`VHS_LoadVideo` → `ref_videos`，Runner 自动接/摘链） | 4 槽（0.4.36+ 单请求多条） | 语义对齐，数量不同 |
 | 引导视频加载参数 | 节点参数（`force_rate` / `custom_*` / `frame_load_cap` / `skip_first_frames` / `select_every_nth`），`video_input_slots` 可代写 | Runner `prepare_guide` 预归一 | 对齐（同帧数/画布/帧率） |
-| 续接 | `MiniMaxH3AddGuide`（VHS 末帧 → AddGuide） | 上一段末帧当最后一张 `<Picture N>` | 语义对齐，2026-12 实测通过 |
+| 续接 | `MiniMaxH3AddGuide`（VHS 视频 → 抽帧 → AddGuide，必须真实接通） | 不支持 AddGuide；普通段用前部最多 2 张普通参考图 | 能力不同：Tela 不做真正连续长镜头 |
 | 音频 | `LoadAudio` → `ref_audios.ref_audio_0`；guide 音轨 → `ref_video_audios.ref_video_audio_0`（Runner 按本段有无音频动态接/摘） | 1 个独立音频槽 + `forced/generate/none` | 对齐（2026-12 实测独立音频与 guide 音轨都出片带 aac） |
 | 画幅 / 清晰度 / FPS / 时长 | 节点参数决定；24 fps；17k+5；≤15 s | 模板参数；同样的网格与 24 fps | 对齐 |
 | 种子 | 有 | 有 | 对齐 |
@@ -125,7 +125,7 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 
 - **仍然必需（别动）**
   - `ComfyClient` / `TelaClient` / `TelaCliClient` 同一方法面：`run_one` 不需要知道引擎，指纹、状态、续跑、合并全共用。
-  - 映射词汇 `image_input` / `video_input` / `chain_last_frame`：CF 与 Tela 用同一份 `project.json` 语义，换引擎只换 `video_workflow`。
+  - 映射词汇 `image_input` / `video_input` / `addguide`：CF 与 Tela 用同一份 `project.json` 语义，换引擎只换 `video_workflow`。`chain_last_frame` 已废弃。
   - `prepare_guide` 的**归一**部分：Tela 没有 `VHS_LoadVideo` 的加载参数，画布 / fps / 裁帧 / `skip_s` / `nth` 只能在这里补——每条 guide 都要过，不能省。
   - 能力清单 + 预检：把「模板槽数」「服务端版本」「CF 接线数」变成用户可见的一行。
 - **退成回退（0.4.36+ 默认不走）**

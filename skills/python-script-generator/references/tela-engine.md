@@ -29,7 +29,7 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 | 模板 | class | 用途 | 默认配方 |
 |---|---|---|---|
-| `templates/tela/tela-video-ref2va.json` | `TelaVideo` | 多参考图视频（Ref2VA）、动作引导、末帧续接、首帧图生视频 | INT8 混合主干 ref2va + `dit=int8,vae-video-dec=int8` + Pika 6 步 LoRA（`:branch`）+ `lcm` + `spark on` + `audio generate`，8 个图片槽 |
+| `templates/tela/tela-video-ref2va.json` | `TelaVideo` | 多参考图视频（Ref2VA）、动作引导、普通连续性参考 | INT8 混合主干 ref2va + `dit=int8,vae-video-dec=int8` + Pika 6 步 LoRA（`:branch`）+ `lcm` + `spark on` + `audio generate`，8 个图片槽 |
 | `templates/tela/tela-video-fl2va.json` | `TelaVideo` | 首帧 / 首尾帧视频（FL2VA） | INT8 混合主干 fl2va（同一份权重）+ LightX2V 8 步 LoRA（`:branch`）+ `euler` + `shift 6/3` + knots，`first_frame` / `last_frame` |
 | `templates/tela/tela-image.json` | `TelaImage` | 静态图（`frames=1`，走 Ref2VA 权重） | INT8 混合主干 ref2va + Pika LoRA + `image_vae auto`，4 个图片槽 |
 
@@ -85,8 +85,8 @@ Runner 的 `tela_preflight()` 仍禁止 `first_frame` / `last_frame` 与参考�
 | `width` / `height` | `{"node": "1", "field": "width"}` / `height` | `width` / `height`，由 `output` 的画幅、清晰度与 `align` 算出 |
 | `image_input` | `{"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"}` | `ref_image_0`、`ref_image_1`… 多槽逐位注入 |
 | `audio_input` | `{"node": "1", "field": "ref_audio_0", "source": "audio"}` | 外部音频 → `ref_audio_0`（提示词里是 `<Audio 1>`） |
-| `video_input`（动作引导） | `{"node": "1", "field": "ref_video_0", "source": "source_video"}` | 引导视频 → `ref_video_0`（提示词里是 `<Video 1>`） |
-| `video_input`（续接） | `{"node": "1", "field": "chain_last_frame", "source": "source_video"}` | 上一段产物 → 取末帧，作为最后一张 `<Picture N>` |
+| `video_input`（动作引导 / 普通参考视频） | `{"node": "1", "field": "ref_video_0", "source": "source_video"}` | 引导视频 → `ref_video_0`（提示词里是 `<Video 1>`）；普通连续性不要用它接上一段产物 |
+| `video_input`（旧版续接） | `chain_last_frame` **已废弃** | 旧工程取上一段末帧作最后一张 `<Picture N>`；新工程改用前部最多 2 张普通参考图，真正连续长镜头改用 ComfyUI AddGuide |
 | `video_output` | `{"node": "1"}` | 产物挂在这个节点下 |
 
 **`output`**：`align` 写 `32`（Tela 的宽高必须是 32 的倍数；ComfyUI 模板是 16）。`fps` 固定 24。
@@ -101,11 +101,11 @@ Runner 的 `tela_preflight()` 仍禁止 `first_frame` / `last_frame` 与参考�
 
 **把既有工程迁到 Tela（不重建）**：`python tools/make_tela_view.py <任务目录>`。它只做结构搬运——读 `project.json` 的映射与段结构，生成 `project.tela.json` 与模板副本，**不读、不写、不打印任何提示词**，也不碰 `全部提示词合并.md`。权重不给 `--checkpoint/--quant` 时调 `resolve-ref2va` 自动选；已存在的视图要重建得加 `--force`。
 
-迁移要处理两类老结构：旧工程的 `video_map` 往往只有 `prompt / seed / seconds / video_output`（参考图靠 LoadImage 遍历序灌槽），Tela 的槽位是模板固定的，所以工具按模板补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有 `source_video` 时，`video_input` 映射到 `chain_last_frame`（续接取上一段末帧），不是 `ref_video_0`（外部引导视频）。
+迁移要处理两类老结构：旧工程的 `video_map` 往往只有 `prompt / seed / seconds / video_output`（参考图靠 LoadImage 遍历序灌槽），Tela 的槽位是模板固定的，所以工具按模板补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有 `source_video` 时，**不再自动映射到 `chain_last_frame`**——那会被构建拦下并要求迁移。普通连续性请把上一段前部最多 2 张图放进 `ref_files`；真正连续长镜头改用 ComfyUI AddGuide。
 
 **引擎策略 `engine_policy`**：`build.py` 每次构建都写进 `project.json`，五个键——`preference`（`tela` / `comfyui`）、`fallback`（`comfyui` / `none`）、`allow_automatic_fallback`、`allow_hybrid_pipeline`、`preserve_legacy_engine`。规则：显式声明过 `engine` 的工程 preference 跟随声明（旧工程不动）；新建工程且本机探测到 Tela 时 preference=tela；没装 Tela 时 preference=comfyui。启动器解析顺序为 `--engine` > `engine` > `engine_policy.preference` > 缺省 comfyui；`allow_automatic_fallback=true` 只覆盖**Tela 二进制缺失**这一种情况并打印回退原因，**权重缺失一律报错**，不允许少一个 safetensors 就静默换引擎出片。
 
-**`video-job-spec.json`（引擎中立任务规格）**：与 `project.json` 同批产出，描述"要什么"而不是"哪个节点"——输出规格、`requires`（`ref_image` / `ref_video` / `chain_last_frame` / `audio`）、每段 id/秒数/参考图/种子/产出路径、以及两个引擎各自的 config 与 workflow 指针。**不含提示词正文**，只有 `prompt_chars`，规格文件可以外发而不泄内容。
+**`video-job-spec.json`（引擎中立任务规格）**：与 `project.json` 同批产出，描述"要什么"而不是"哪个节点"——输出规格、`requires`（`ref_image` / `ref_video` / `addguide` / `audio`）、每段 id/秒数/参考图/种子/产出路径、以及两个引擎各自的 config 与 workflow 指针。**不含提示词正文**，只有 `prompt_chars`，规格文件可以外发而不泄内容。
 
 **迁移分级 `tools/tela_migrate.py`**：读一份工作流（API 或 UI 格式都行）判 M0–M4——M1 单 H3 节点直接迁、M2 多 H3 节点拆段、M3 H3+插帧/控姿/超分走 Hybrid、M4 核心非 H3 留 ComfyUI。判定只看 `class_type` 与权重文件名：说明文字里提到 MOSS 不算混用，`VAELoader`/`CLIPLoader` 借别家包不算混用，`CheckpointLoaderSimple` 里的 `MOSS_8G.safetensors` 才算。`--project <目录>` 直接读工程的 `video_workflow`。
 

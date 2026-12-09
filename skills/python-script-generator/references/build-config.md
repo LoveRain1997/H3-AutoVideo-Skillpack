@@ -97,7 +97,7 @@
 6. `scenes.overrides[段 id]`
 
 `id`、`prompt`、`seconds`、`file` 由模板决定，不允许在这些地方改。可写的是 Runner 认可的段字段：
-`shots`、`ref_assets`、`ref_files`、`audio_file`、`lyrics_file`、`lyrics_reviewed`、`video_ref`、
+`shots`、`ref_assets`、`ref_files`、`audio_file`、`lyrics_file`、`lyrics_reviewed`、`video_ref`、`addguide`、
 `source_start`、`source_range`、`video_workflow`、`video_map`、`seed`。写别的键会失败，因为 Runner 不会读它。
 
 ### when 规则
@@ -117,13 +117,37 @@
 用 `not_equals` 表达「除某值之外」，不要去枚举其余取值。实测教训：舞蹈任务变装后的服装属性叫 `reveal`，
 凭设计稿里的措辞写成 `revealing` 就一条都不命中，变成「引用了三张图却一张都没分配」。
 
-舞蹈续接的实测写法（每段的上一段是谁不必逐段写）：
+### 普通连续性（默认）：不写 `video_ref`
+
+先从前段视频前部落盘最多 2 张普通参考图，再放进 `ref_files`：
 
 ```json
-{"id_in": ["S02", "S03", "S06", "S07", "S10", "S11"],
- "set": {"video_workflow": "workflow_cont.api.json", "video_map": {"..."},
+{"id_in": ["S02", "S03"],
+ "set": {"ref_files": ["reference/duo.png", "reference/scene.png",
+                        "reference/continuity/s01_early01.png",
+                        "reference/continuity/s01_early02.png"]}}
+```
+
+这些图只提供空间、陈设、光线、颜色、人物位置；提示词必须声明不继承机位、景别、构图、姿态。不要自动生成 `chain_last_frame`，也不要把 `segments/{prev_id}.mp4` 当成普通参考。
+
+### 真正连续长镜头（例外）：显式 `addguide`
+
+只有同一个不中断镜头、总时长 >15 秒，才允许：
+
+```json
+{"id_in": ["S02"],
+ "set": {"addguide": true,
+         "video_workflow": "workflow_addguide.api.json",
+         "video_map": {"video_input": {"node": "193", "field": "video", "source": "source_video"}},
          "video_ref": "segments/{prev_id}.mp4"}}
 ```
+
+要求：
+
+- 工作流里 `MiniMaxH3AddGuide` 必须存在且未 bypass；
+- AddGuide 的 `CONDITIONING` 输出必须接到实际 `BasicGuider`，再接到采样器；
+- `video_map.video_input` 指向 AddGuide 链上的视频加载节点，不是 `chain_last_frame` 图片槽；
+- 构建会校验；没接通就报 `AddGuide 未接通`，不生成可运行工程。
 
 ## copy[]
 

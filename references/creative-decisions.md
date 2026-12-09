@@ -27,35 +27,34 @@
 
 ### A. 段间连续性（`boundaries[]`）
 
-每个相邻段边界一条，`transition` 与 `addguide` 各一个决策：
+每个相邻段边界一条，`transition` 与 `addguide` 各一个决策。**只允许两档生成路线，外加硬切**：
 
-- `full_body_handoff`：完整身体续接，保姿态、支撑脚、动量、方向。
-- `local_detail_match`：局部细节接力（手/腕/发丝/衣摆），必须写 `detail_target`。
-- `camera_reset` / `occlusion` / `hard_cut`：明确换观察方式，不假装连续。
+- `normal_reference`（默认）：从上一段**前部**取最多 2 张画面，与人物图、场景图一起作为普通 `<Picture N>`；不取尾帧，不指定首帧/尾帧，不要求精确姿态、支撑、机位或构图连续。段间关系由 `handoff_in/out` 与 `edit_relation` 承担。
+- `addguide`（例外）：只有导演明确设计“同一个不中断镜头”且总时长 >15 秒才使用；拆 Job 后把前一段视频送入真实接通的 `MiniMaxH3AddGuide` 引导链。工作流未接通就写 `unsupported`，不能伪称连续。
+- `hard_cut` / `camera_reset` / `occlusion`：明确换观察方式；`hard_cut` 不用上一段任何画面，`camera_reset` / `occlusion` 仍可用前部普通参考图。
 - `none`：不做转场设计（通常配 `not_use`）。
 
-`camera_relation` 说明机位是否延续；`continuity_reference` 说明到底拿什么过去。
+`camera_relation` 说明机位是否延续；`continuity_reference` 只取 `previous_early_frames` / `workflow_guide_video` / `none`。
 
-`full_body_handoff` 与 `local_detail_match` 是**生成交接**的两种承诺，和镜头设计是两回事：上一段右手在胸前、下一段右手也在胸前，是身体状态交接；下一段从右手特写开始、沿手臂重新揭示人物，是剪辑设计（写在 `storyboard.json` 的 `cut_reason_in`）。两者可以同时成立：身体接得住，同时重新构图。段内切镜不记在这里。
+**动作连续不等于摄影机连续。** 上一段右手在胸前、下一段右手也在胸前，可以是身体状态交接；下一段从右手特写开始、沿手臂重新揭示人物，是剪辑设计（写在 `storyboard.json` 的 `cut_reason_in`）。两者可以同时成立：动作接得住，同时换机位重新构图。段内切镜不记在这里。`full_body_handoff` / `local_detail_match` 不再作为新项目的生成路线；如果只是剪辑设计，写进 `storyboard.json`，不要写成“必须尾帧续接”。
 
 ### B. 参考帧与动作起点（`reference_frames[]`）
 
 **每段的四种权威分开：人物身份与服装、场景与视觉世界、当前动作起点、镜头与构图。** 一张图锁了人物和世界，不等于它必须是每段的开场姿态；镜头与构图只属于导演设计，不从任何参考图继承。
 
-**尾帧参考与尾帧续接不是同一件事**，四种用途分开记：
+普通连续性只记三种用途：
 
 | purpose | 目的 | 保留什么 |
 |---|---|---|
-| `full_body_continuation` | 动作真正延续 | 姿态、支撑脚、动量、方向 |
-| `local_detail_relay` | 用手/发丝/衣角连接两段 | 局部位置与运动方向 |
-| `motion_start_anchor` | 下一生成段的开场身体状态 | 支撑、重心、姿态、运动方向与局部动量；**不继承机位、景别、构图** |
+| `continuity_visual_reference` | 上一段前部画面提供空间/陈设/光线/颜色/人物位置 | 只保留这些视觉关系；**不继承机位、景别、构图、姿态、支撑与动量** |
 | `visual_consistency` | 防止人物/服装/环境漂移 | 人物与世界的视觉特征 |
-| `addguide_guide` | 工作流真实引导帧（`MiniMaxH3AddGuide`） | 由工作流与引导方式决定 |
+| `addguide_guide` | 工作流真实引导视频（`MiniMaxH3AddGuide`） | 由工作流与引导方式决定 |
 
-`source` 取值：`previous_tail_frame` / `previous_near_tail_frame` / `adjacent_keyframes_composite` / `reference_map_image` / `workflow_guide_video` / `none`。
+`source` 取值：`previous_segment_early_frame` / `reference_map_image` / `workflow_guide_video` / `none`。
 
-> 独立生成时拿上一段尾帧当 Ref2VA 参考图，**不能**写成完整身体续接；AddGuide 段也不要再挂尾帧图（引导帧已带）。
-> `motion_start_anchor` 只能用**上一段真实生成的最后一帧**（`previous_tail_frame`）。没有真实尾帧、也没有有效视频引导时，不得只凭文字声称已连续续接——按独立生成设计，用镜头语言完成转场。
+> 普通连续性最多取上一段前部 2 张，**不取尾帧**；不要写成“完整身体续接”或“精确姿态承接”。
+> `addguide` 段不要再挂同一张尾帧图（引导视频已带）；AddGuide 没接通就不能声称连续续接，按独立生成设计，用镜头语言完成转场。
+> `tail_frame_chain` / `chain_last_frame` / `keyframe_reconstruction` / `previous_tail_frame` / `previous_near_tail_frame` / `motion_start_anchor` / `seam_method` 是旧字段，按 `generation-continuity-policy.md` 迁移，不进入新项目。
 
 ### C. 视觉效果（`visual_effects[]`）
 
@@ -87,23 +86,22 @@
       "from": "S01", "to": "S02",
       "transition": {
         "decision": "use",
-        "type": "local_detail_match",
-        "reason": "上一段以手腕收在胸前收尾，下一段从同一手腕方向展开",
+        "type": "normal_reference",
+        "reason": "上一段换观察侧；取前部两张做空间和陈设参考，不接尾帧",
         "camera_relation": "new_angle",
-        "continuity_reference": ["previous_near_tail_frame", "visual_consistency_ref"]
+        "continuity_reference": ["previous_early_frames"]
       },
       "addguide": {
         "decision": "not_use",
-        "reason": "下一段换观察侧和景别，独立生成更干净"
+        "reason": "不是同一个不中断镜头，独立生成更干净"
       }
     }
   ],
   "reference_frames": [
     {
-      "segment": "S02", "purpose": "local_detail_relay",
-      "source": "previous_near_tail_frame", "decision": "use",
-      "reason": "手腕动量需要接住，但身体姿态要重新建立",
-      "detail_target": "right wrist and sleeve hem"
+      "segment": "S02", "purpose": "continuity_visual_reference",
+      "source": "previous_segment_early_frame", "decision": "use",
+      "reason": "只继承空间、陈设、光线和人物位置；机位、景别、姿态重新设计"
     }
   ],
   "visual_effects": [
@@ -143,7 +141,7 @@ python tools/final_format.py --decisions task/creative_decisions.json --project 
 | `ADDGUIDE-CONSECUTIVE` | 连续使用 AddGuide 的边界较多——记录给艺术评审判断是否各有必要，脚本不阻断 |
 | `SUMMARY` | 汇总计数与正文不一致 |
 
-以及逐条：结果值非法、`reason` 缺失或占位、`use` 无参考/无能力依据、`full_body_handoff` 没有对应参考帧记录、`local_detail_relay` 没写 `detail_target`、LoRA `use` 未经确认。
+以及逐条：结果值非法、`reason` 缺失或占位、`use` 无参考/无能力依据、`normal_reference` 没有对应前部参考帧记录、`addguide` 没有对应 `workflow_guide_video` 记录或能力证据、LoRA `use` 未经确认。旧字段 `full_body_handoff` / `local_detail_match` / `motion_start_anchor` / `previous_tail_frame` / `seam_method` 会报 `LEGACY-CONTINUITY`，要求迁移。
 
 ## 5. 在流程里的位置
 
@@ -154,13 +152,14 @@ python tools/final_format.py --decisions task/creative_decisions.json --project 
 
 - **定创意决策是设计动作，不是填表**：先看素材与能量弧线，再决定哪些边界值得接、哪些必须断。
 - 合同检查通过后才允许写提示词；`needs_user_confirmation` 项未闭环时，艺术审核不得给放行。
-- 写提示词时，`addguide` 决策落实到 `project.json` 的 `video_ref`；`visual_effects` 只写成镜头语言，不写节点名。
+- 写提示词时，`addguide` 决策落实到 `project.json` 的 `addguide: true` + `video_ref`，并确认 AddGuide 工作流真实接通；`visual_effects` 只写成镜头语言，不写节点名。
 
 ## 6. 反模式
 
 - 每段都套同一个转场 / 同一组特效，只为「显得有设计」。
 - 全部 `not_use` 且理由都写「不需要」——检查器能过，但艺术审核应判为未完成设计。
 - 用 AddGuide 掩盖机位设计缺失，或连续超过 3 段还在续接。
-- 把「尾帧图片参考」写成「完整身体续接」，导致动作在段首被重置。
+- 把「前部普通参考图」写成「完整身体续接」，导致动作在段首被重置。
+- 把「AddGuide 节点存在」当成「AddGuide 已接通」。
 - LoRA 先加载再补理由；或把强度写进 `creative_decisions.json` 当授权（授权只在 `lora_decision.json`）。
 

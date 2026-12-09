@@ -27,14 +27,14 @@
             "properties": {
               "decision": {"enum": ["use", "not_use", "unsupported", "needs_user_confirmation"]},
               "type": {
-                "enum": ["full_body_handoff", "local_detail_match", "camera_reset", "occlusion", "hard_cut", "none"]
+                "enum": ["normal_reference", "addguide", "camera_reset", "occlusion", "hard_cut", "none"]
               },
               "reason": {"type": "string", "minLength": 4},
               "camera_relation": {"enum": ["continue", "new_angle", "new_distance", "reset", "n/a"]},
               "continuity_reference": {
                 "type": "array",
                 "items": {
-                  "enum": ["previous_tail_frame", "previous_near_tail_frame", "adjacent_keyframes_composite", "visual_consistency_ref", "none"]
+                  "enum": ["previous_early_frames", "workflow_guide_video", "visual_consistency_ref", "none"]
                 }
               }
             },
@@ -63,14 +63,13 @@
         "properties": {
           "segment": {"type": "string"},
           "purpose": {
-            "enum": ["full_body_continuation", "local_detail_relay", "motion_start_anchor", "visual_consistency", "addguide_guide"]
+            "enum": ["continuity_visual_reference", "visual_consistency", "addguide_guide"]
           },
           "source": {
-            "enum": ["previous_tail_frame", "previous_near_tail_frame", "adjacent_keyframes_composite", "reference_map_image", "workflow_guide_video", "none"]
+            "enum": ["previous_segment_early_frame", "reference_map_image", "workflow_guide_video", "none"]
           },
           "decision": {"enum": ["use", "not_use", "unsupported", "needs_user_confirmation"]},
-          "reason": {"type": "string", "minLength": 4},
-          "detail_target": {"type": "string"}
+          "reason": {"type": "string", "minLength": 4}
         },
         "additionalProperties": true
       }

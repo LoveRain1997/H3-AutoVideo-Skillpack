@@ -1228,7 +1228,6 @@
         "handoff_in",
         "handoff_out",
         "continuity_mode",
-        "seam_method",
         "acceptance"
       ],
       "properties": {
@@ -1337,11 +1336,11 @@
         },
         "seam_method": {
           "enum": [
-            "hard_cut",
-            "tail_frame_chain",
-            "keyframe_reconstruction"
+            "normal_reference",
+            "addguide",
+            "hard_cut"
           ],
-          "description": "这个 Job 与上一个 Job 之间的画面用什么手段接（导演逐个接缝评估后填写，没有默认值，也可以不用任何续接）。hard_cut：直接硬切，不使用上一段的任何生成帧，连续性只靠 handoff 文字与常规参考图。tail_frame_chain：尾帧续接，把上一 Job 真实渲染的尾帧作为本 Job 的首帧（尾帧续接模板只接首帧），机位、光向、走位在接缝两侧写成同一套；按引擎说明，这样的段落不能再同时带参考图、引导视频或固定参考。keyframe_reconstruction：把上一 Job 的尾帧当作一张参考图重建场景，保留其他参考图，可以重新构图，但姿态和位置是重建出来的，不保证与上一段严格连续。scene_opening 的 Job 填 hard_cut。"
+          "description": "可选。普通接缝不填或填 normal_reference：用上一段前部最多 2 张普通参考图 + handoff/剪辑设计，不取尾帧。只有同一个不中断镜头且总时长 >15 秒才填 addguide，并要求工作流真实接通 MiniMaxH3AddGuide。hard_cut 不使用上一段任何画面。旧值 tail_frame_chain / keyframe_reconstruction 已废弃，按 references/generation-continuity-policy.md 迁移。"
         },
         "reference_ids": {
           "type": "array",

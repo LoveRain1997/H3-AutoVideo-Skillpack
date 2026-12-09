@@ -52,6 +52,7 @@ python scripts/h3av.py status || python scripts/h3av.py init
 | 知识引用与溯源（三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + `AGENT_START_HERE.md` §二/§三 | 协议 / 铁律 |
 | 环境缺失（没装 ComfyUI、缺插件、缺模型、缺 Tela） | `COMFYUI_SETUP_GUIDE.md` / `TELA_SETUP_GUIDE.md` | 安装引导 |
 | 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
+| 段间连续性（普通参考 / AddGuide 二选一） | `references/generation-continuity-policy.md` | 前部最多 2 张普通参考图；仅 >15s 同一不中断镜头才显式 AddGuide 且必须真实接通 |
 | 短剧镜头规划（SD1–SD6） | `skills/drama-director/SKILL.md` | 导演规划层 |
 | 参考视频反推 / 动作迁移 | `skills/video-reverse/SKILL.md` | 反推协议 |
 | 舞蹈提示词定稿前审核 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | 10 项审核 |

@@ -126,6 +126,13 @@ def main() -> int:
     if not any(v.get("class_type") in runner.OUTPUT_CLASSES for v in api.values()):
         print("converted graph has no output node - aborting")
         return 2
+    # AddGuide 不能只是“节点存在”：必须接到实际 guider/sampler，且 image 来自视频。
+    guide_errs = runner.addguide_wiring_errors(api, "续接链")
+    if guide_errs:
+        print("AddGuide 未真正接通，拒绝写出可运行工作流：")
+        for e in guide_errs:
+            print("  -", e)
+        return 3
     # SaveVideo 契约加固（2026-12-06）：
     # 1) 启用的 VHS_LoadVideo 统一 format=None（AnimateDiff 默认是隐患）
     # 2) 链上残留的 VHS_VideoCombine（gifs 键，Runner 不接受）整体替换为

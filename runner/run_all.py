@@ -1139,7 +1139,7 @@ def discover_base_url(cli_url, interactive=True, project_server=None):
 # inputs 的键就是 Tela 自己的请求字段 / 引擎选项，原样交出去；只有下面四族由现有映射填充：
 #     ref_image_{i}      参考图槽（<Picture i+1>）          image_input + placeholder_field
 #     ref_video_0        引导视频（<Video 1>）                video_input → field=ref_video_0
-#     chain_last_frame   续接源视频：取末帧当最后一张参考图    video_input → field=chain_last_frame
+#     chain_last_frame   【旧版】续接源视频取末帧作最后一张参考图；已废弃，构建期拒绝新工程使用
 #     ref_audio_0        外部音频文件                        audio_input
 # 所以 load_workflow / resolve_node / render / 指纹 / 状态机 / 段级覆盖全部复用。
 # 两条通道：tela serve（HTTP /v1/*，缺省）与 tela render（一次性子进程）。
@@ -2559,6 +2559,62 @@ def ref2va_guide_capacity(graph):
     return None, None
 
 
+def _api_link_node(value):
+    if isinstance(value, (list, tuple)) and value and isinstance(value[0], (str, int)):
+        return str(value[0])
+    return None
+
+
+def _api_upstream_classes(graph, node_id, seen=None):
+    seen = seen or set()
+    if node_id in seen or node_id not in graph:
+        return set()
+    seen.add(node_id)
+    node = graph.get(node_id) or {}
+    out = {str(node.get("class_type") or "")}
+    for v in (node.get("inputs") or {}).values():
+        up = _api_link_node(v)
+        if up:
+            out |= _api_upstream_classes(graph, up, seen)
+    return out
+
+
+def addguide_wiring_errors(graph, label):
+    """确认 AddGuide 不是旁路节点：conditioning 进实际 guider/sampler，image 上游来自视频。"""
+    if not isinstance(graph, dict) or not graph:
+        return [f"{label}: 读不到工作流 API 图，无法确认 AddGuide 是否接通"]
+    errs = []
+    guides = [nid for nid, n in graph.items()
+              if "MiniMaxH3AddGuide" in str((n or {}).get("class_type") or "")]
+    if not guides:
+        return [f"{label}: 工作流没有 MiniMaxH3AddGuide（或节点被 bypass 未导出）；"
+                "当前工作流不支持真正的连续镜头引导，不能写 addguide: true"]
+    for aid in guides:
+        bg = [nid for nid, n in graph.items()
+              if _api_link_node((((n or {}).get("inputs") or {}).get("conditioning"))) == aid
+              and "BasicGuider" in str((n or {}).get("class_type") or "")]
+        if not bg:
+            errs.append(f"{label}: MiniMaxH3AddGuide#{aid} 的 CONDITIONING 没有接到 BasicGuider，"
+                        "当前是旁路/孤立节点")
+            continue
+        for bid in bg:
+            sampler = [nid for nid, n in graph.items()
+                       if _api_link_node((((n or {}).get("inputs") or {}).get("guider"))) == bid
+                       and ("Sampler" in str((n or {}).get("class_type") or "")
+                            or "Guider" in str((n or {}).get("class_type") or ""))]
+            if not sampler:
+                errs.append(f"{label}: BasicGuider#{bid} 没有接到采样器，AddGuide 不会进入成片")
+        image_link = _api_link_node(((graph.get(aid) or {}).get("inputs") or {}).get("image"))
+        if not image_link:
+            errs.append(f"{label}: MiniMaxH3AddGuide#{aid} 的 image 没有接线")
+        else:
+            up = _api_upstream_classes(graph, image_link)
+            if not any("VHS_LoadVideo" in c for c in up):
+                errs.append(f"{label}: AddGuide#{aid} 的 image 上游没有 VHS_LoadVideo；"
+                            "这看起来是末帧图片输入，不是真正的视频引导")
+    return errs
+
+
 def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
     """生成用户能看懂的能力清单（可调/固定/不明/不支持）。来源是 project.json.capabilities：
     ComfyUI 写的是工作流真实约束，Tela 写的是模板（引擎）约束。
@@ -2592,18 +2648,19 @@ def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
     vm = cfg.get("video_map") or {}
     has_audio = bool(vm.get("audio_input") or vm.get("audio_input_slots")
                      or vm.get("guide_audio_link"))
-    has_chain = bool(vm.get("video_input") or vm.get("video_input_slots")
+    has_chain = any(sc.get("addguide") for sc in (cfg.get("scenes") or []))
+    has_guide = bool(vm.get("video_input") or vm.get("video_input_slots")
                      or vm.get("guide_link"))
     feat = cfg.get("features") or {}
     summary = []
     if isinstance(slots, int) and slots > 0:
         summary.append(f"{slots} 路参考图")
-    if isinstance(guides_cap, int) and guides_cap > 0:
+    if isinstance(guides_cap, int) and guides_cap > 0 and has_guide:
         summary.append("动作/舞蹈指导（单条，≤12 秒）")
     if has_audio:
         summary.append("可注入音乐/原音")
     if has_chain:
-        summary.append("段间续接")
+        summary.append("AddGuide 连续镜头（需已接线）")
     summary_txt = "、".join(summary) or "以工作流实际接线为准"
 
     lines = [
@@ -3159,8 +3216,7 @@ def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
     """
     for slot, value, what in (("image_input", has_refs, "参考图"),
                               ("audio_input", has_audio, "音频"),
-                              ("video_input", has_video, "续接/参考视频"),
-                              ("chain_input", has_video, "续接末帧")):
+                              ("video_input", has_video, "参考/引导视频")):
         spec = mapping.get(slot)
         if not (isinstance(spec, dict) and spec.get("node")):
             continue
@@ -3603,12 +3659,19 @@ def main():
             if engine == "comfyui":
                 check_slots(sid, smap, has_refs=bool(ref_paths),
                             has_audio=af is not None, has_video=vf is not None)
-            if sc.get("video_ref") and not ((smap.get("video_input") or {}).get("node")
-                                            or (smap.get("chain_input") or {}).get("node")):
-                fail(f"视频段 {sid} 启用了续接（video_ref={sc['video_ref']}），"
-                     f"但 video_map 既没有 video_input 也没有 chain_input 映射——续接参考不会注入，"
-                     f"提交出去的是空参考。请在 video_map 里补 video_input（Tela / 首帧参考）"
-                     f"或 chain_input（CF 的 AddGuide 末帧槽）")
+            if sc.get("video_ref") and not (smap.get("video_input") or {}).get("node"):
+                fail(f"视频段 {sid} 有 video_ref={sc['video_ref']}，但 video_map 没有 video_input 映射——"
+                     f"参考视频不会注入，提交出去是空参考。普通动作引导请补 video_input；"
+                     f"段间连续请显式 addguide: true 并把前一段视频接到 AddGuide 链。"
+                     f"chain_input（上一段末帧图片）已废弃。")
+            if sc.get("addguide"):
+                if engine != "comfyui":
+                    fail(f"视频段 {sid} 写了 addguide: true，但当前引擎是 {engine}；"
+                         f"Tela 没有 MiniMaxH3AddGuide，请改用 ComfyUI 或改普通参考图。")
+                addguide_errs = addguide_wiring_errors(vid_graphs[scene_wf_path(sc)],
+                                                       f"视频段 {sid}")
+                if addguide_errs:
+                    fail("；".join(addguide_errs))
             refs = [client.upload(p) for p in ref_paths]
             audio_name = None
             if af is not None:
@@ -3654,25 +3717,27 @@ def main():
                 else:
                     dep = dep_segment_id(sc.get("video_ref"))
                     cim = (scene_map(sc) or {}).get("chain_input")
-                    if dep and isinstance(cim, dict) and cim.get("node"):
-                        # CF 的续接：AddGuide 收的是上一段末帧（IMAGE），不是视频本身
-                        if not input_dir or not input_dir.is_dir():
-                            fail(f"视频段 {sid} 续接，但 execution-policy.json 未配置有效的 "
-                                 f"comfy_input_dir（CF 的 input 目录），无法注入末帧")
-                        chain_image = extract_last_frame(vf, input_dir / f"{sid}_chain.png")
-                        log(f"  续接走 AddGuide：{vf.name} 末帧 → {chain_image}"
-                            f"（段 {dep} 的产物）")
-                    else:
-                        if not input_dir or not input_dir.is_dir():
-                            fail(f"视频段 {sid} 有动作参考视频，但 execution-policy.json 未配置有效的 "
-                                 f"comfy_input_dir（CF 的 input 目录），无法注入 ref_videos")
-                        shutil.copy2(vf, input_dir / vf.name)
-                        video_name = vf.name
-                        # R6：同音频，探实例的 input 目录里看不看得见这个视频
-                        if client.input_has_file(video_name) is False:
-                            fail(f"视频段 {sid} 的动作参考视频 {video_name} 已复制进 {input_dir}，"
-                                 f"但运行实例的 input 目录里没有它——comfy_input_dir 不是该实例真实读取的 "
-                                 f"input 目录")
+                    if isinstance(cim, dict) and cim.get("node"):
+                        if sc.get("addguide") and dep:
+                            fail(f"视频段 {sid} 写了 addguide: true，但 video_map 还在用 chain_input "
+                                 f"（上一段末帧图片）。AddGuide 必须把前一段视频送进 video_input 的 "
+                                 f"VHS_LoadVideo 链，不再抽末帧；旧 chain_last_frame / chain_input 需要迁移。")
+                        fail(f"视频段 {sid} 的 chain_input（上一段末帧图片）已废弃：普通连续性请取前段前部"
+                             f"最多 2 张普通参考图；真正连续长镜头请用 addguide + video_input 视频引导。"
+                             f"旧工程按 references/generation-continuity-policy.md 迁移。")
+                    if sc.get("addguide") and not dep:
+                        fail(f"视频段 {sid} 写了 addguide: true，但 video_ref 不是本工程上一段产物"
+                             f"（实际 {sc.get('video_ref')!r}）；AddGuide 只能接同一不中断镜头的前一段。")
+                    if not input_dir or not input_dir.is_dir():
+                        fail(f"视频段 {sid} 有动作参考视频，但 execution-policy.json 未配置有效的 "
+                             f"comfy_input_dir（CF 的 input 目录），无法注入 ref_videos")
+                    shutil.copy2(vf, input_dir / vf.name)
+                    video_name = vf.name
+                    # R6：同音频，探实例的 input 目录里看不看得见这个视频
+                    if client.input_has_file(video_name) is False:
+                        fail(f"视频段 {sid} 的动作参考视频 {video_name} 已复制进 {input_dir}，"
+                             f"但运行实例的 input 目录里没有它——comfy_input_dir 不是该实例真实读取的 "
+                             f"input 目录")
             if engine == "tela":
                 # 动作参考（单条 video_ref 指向 ref_video / 或多条 video_refs）先归一再送：
                 # Tela 没有 VHS_LoadVideo 那套加载参数，画布/帧率/裁切只能在这里补。

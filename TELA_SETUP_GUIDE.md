@@ -65,7 +65,7 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 
 | 模板 | 用途 | DiT 权重 | LoRA |
 |---|---|---|---|
-| `tela-video-ref2va.json` | 多参考图视频（Ref2VA）、动作引导、末帧续接、首帧图生视频 | 模板底料 `…-int8`（通用）；50 系 16GB 构建时由 resolver 覆盖为 `minimax-h3-ref2va-nvfp4`；8 GB 显存改 `…_w6a8`；模式专用 INT4 需改模板 | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
+| `tela-video-ref2va.json` | 多参考图视频（Ref2VA）、动作引导、普通连续性参考 | 模板底料 `…-int8`（通用）；50 系 16GB 构建时由 resolver 覆盖为 `minimax-h3-ref2va-nvfp4`；8 GB 显存改 `…_w6a8`；模式专用 INT4 需改模板 | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
 | `tela-video-fl2va.json` | 首帧 / 首尾帧视频（FL2VA） | 模板底料 `…-int8`；50 系要用 NVFP4 必须显式换 `minimax-h3-fl2va-nvfp4`（不自动选） | `minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors` |
 | `tela-image.json` | 静态图（`frames=1`，走 Ref2VA 权重） | 模板底料 `…-int8`（图片能力由条目声明）；16GB 档可用 `minimax-h3-ref2va-nvfp4` | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
 

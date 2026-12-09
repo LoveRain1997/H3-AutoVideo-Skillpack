@@ -1,5 +1,5 @@
 {
-  "_note": "舞蹈示例（来自一次 11 段双人舞的实测配置：首段加续接两份工作流，每 3 段一组、组间重置）。需要新增节点的续接链由 AI 直接编辑 API 文件落盘，这里只声明文件、输出节点和每段的分配规则。换任务时改 when 里的段 id、参考图文件名、capabilities 与 execution_policy。",
+  "_note": "舞蹈示例：默认普通连续性——上一段前部最多 2 张普通参考图，不取尾帧；只有 >15 秒同一个不中断镜头才写 addguide: true 并用真实接通的 MiniMaxH3AddGuide。下面的 addguide 规则只演示接线，且仅对 S06 生效；S06 实际不是 >15 秒同一镜头时必须删除该规则，不要照抄成段间续接。换任务时改 when 里的段 id、参考图文件名、capabilities 与 execution_policy。",
   "schema": "build-config/v1",
   "mode": "dance",
   "server": "http://127.0.0.1:8188",
@@ -105,7 +105,7 @@
     "dialogue_policy": "keep_original",
     "lipsync_policy": "none",
     "lipsync_note": "仅 S02/S03/S05/S06/S09/S10 的特写句按 SRT 对口；其余纯舞蹈",
-    "continuation": "native AddGuide guide-frame chain, max 3 consecutive segments",
+    "continuation": "普通接缝用前部最多 2 张普通参考图；只有 >15s 同一不中断镜头才显式 AddGuide，且需真实接通",
     "confirmed": true
   },
   "assets": [],
@@ -148,12 +148,7 @@
       },
       {
         "id_in": [
-          "S02",
-          "S03",
-          "S06",
-          "S07",
-          "S10",
-          "S11"
+          "S06"
         ],
         "set": {
           "video_workflow": "workflow_cont.api.json",
@@ -183,7 +178,8 @@
               "source": "source_video"
             }
           },
-          "video_ref": "segments/{prev_id}.mp4"
+          "video_ref": "segments/{prev_id}.mp4",
+          "addguide": true
         }
       }
     ]
