@@ -232,6 +232,20 @@ def check_map_against_graph(mp, graph: dict, label: str, errs: list[str]) -> Non
         errs.append(f"{label} 应为对象")
         return
     for key, spec in mp.items():
+        if key.endswith("_input_slots"):
+            # Runner 的多槽形式：每槽一个独立加载节点（[{node, field, match?}, ...]），
+            # 按语义 match 取图而不是按顺序。逐槽校验节点存在即可。
+            if not isinstance(spec, list) or not spec:
+                errs.append(f"{label}.{key} 应为非空数组")
+                continue
+            for i, slot in enumerate(spec):
+                if not isinstance(slot, dict) or slot.get("node") is None:
+                    errs.append(f"{label}.{key}[{i}] 缺少 node")
+                    continue
+                node = str(slot["node"])
+                if node not in graph:
+                    errs.append(f"{label}.{key}[{i}]: 节点 {node} 不在对应的工作流里")
+            continue
         if not isinstance(spec, dict):
             errs.append(f"{label}.{key} 应为对象")
             continue
