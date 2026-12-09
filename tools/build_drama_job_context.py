@@ -15,13 +15,15 @@ continuity state - never the whole project's characters or research material:
   - all six-track events of the job
   - handoff in/out
   - H3 mode allowance: mode + duration limit read from the plan/job
-    (capability-registry overrides when found)
+    (max_duration comes only from a verified registry record, when found)
   - the job's acceptance criteria
   - sha256 of plan / contract / canon / reference registry / asset registry
 
-Exit codes: 0 = compiled, 1 = job not found or plan invalid, 2 = usage,
-3 = Capability Readiness Gate failed (on by default; --no-capability-gate bypasses it
-    for migration/debug only and marks the context capability.gate=bypassed).
+Capability status and user approval are recorded as facts in the context and
+printed once; this tool never blocks on them (REVIEW_POLICY.md: the user's
+confirmation is the only gate).
+
+Exit codes: 0 = compiled, 1 = job not found or plan unreadable, 2 = usage.
 """
 
 from __future__ import annotations
@@ -55,14 +57,38 @@ def _read_json_or_none(path: Path) -> dict | None:
         return None
 
 
-def _load_gate():
-    """Import tools/check_capability_readiness.py (single source for the capability rules)."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "h3_capability_gate", Path(__file__).resolve().parent / "check_capability_readiness.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+def _capability(root: Path, mode, engine) -> dict:
+    """Look up video.h3.<mode> in the capability registry. Returns a factual record:
+    status is verified / <declared status> / unregistered. Never a gate."""
+    cap_id = f"video.h3.{str(mode).lower()}" if mode else None
+    caps = (_read_json_or_none(root / "task/common/capability-registry.json") or {}).get("capabilities")
+    records = ([dict(v, capability_id=k) for k, v in caps.items() if isinstance(v, dict)]
+               if isinstance(caps, dict) else [c for c in (caps or []) if isinstance(c, dict)])
+    hit = None
+    for rec in records:
+        if cap_id and rec.get("capability_id") == cap_id:
+            provider = str(rec.get("provider", "")).lower()
+            if not engine or not provider or provider == str(engine).lower():
+                hit = rec
+                break
+    if hit is None:
+        return {"required_capability_id": cap_id, "provider": engine, "status": "unregistered",
+                "max_duration_seconds": None}
+    verified = hit.get("status") == "verified"
+    return {"required_capability_id": cap_id, "provider": engine,
+            "status": str(hit.get("status") or "unregistered"),
+            "max_duration_seconds": hit.get("limits", {}).get("max_duration_seconds") if verified else None}
+
+
+def _approval(root: Path, plan_path: Path) -> str:
+    """confirmed / stale / none, from task/approval.json {artifact, sha256}."""
+    doc = _read_json_or_none(root / "task/approval.json")
+    if not isinstance(doc, dict):
+        return "none"
+    artifact = Path(str(doc.get("artifact") or "").replace("\\", "/")).name
+    if artifact == plan_path.name and doc.get("sha256") == sha256_file(plan_path):
+        return "confirmed"
+    return "stale"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -70,18 +96,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("plan", help="path to drama-plan.json")
     parser.add_argument("--job", default=None, help="job_id to compile, e.g. S01")
     parser.add_argument("--all-jobs", action="store_true",
-                        help="compile every Job in one call into task/generation/contexts/<JOB>.json "
-                             "(default output path per job; exit 3 if any job fails the capability gate)")
+                        help="compile every Job in one call into task/generation/contexts/<JOB>.json")
     parser.add_argument("--project", default=None, help="creative_project.json for extra registration")
     parser.add_argument("--out", default=None, help="output path (default: stdout; with --all-jobs: "
                                                     "task/generation/contexts/<JOB>.json)")
-    parser.add_argument("--capability-gate", dest="capability_gate", action="store_true", default=True,
-                        help="(default) fail (exit 3) unless the plan is approved and the job's "
-                             "video.h3.<mode> capability is an evidence-backed verified registry "
-                             "record for the execution engine (Capability Readiness Gate)")
-    parser.add_argument("--no-capability-gate", dest="capability_gate", action="store_false",
-                        help="explicit bypass for migration/debug only; the context is not "
-                             "prompt-compile eligible and must not be used for H3 prompts")
     args = parser.parse_args(argv)
     if not args.job and not args.all_jobs:
         parser.error("pass --job <JOB> or --all-jobs")
@@ -100,14 +118,13 @@ def main(argv: list[str] | None = None) -> int:
             print("ERROR: plan has no jobs", file=sys.stderr)
             return 1
         ctx_dir = plan_path.parent.parent.parent / "task/generation/contexts"
-        gate_flag = [] if args.capability_gate else ["--no-capability-gate"]
         extra = ["--project", args.project] if args.project else []
-        results = {jid: main([str(plan_path), "--job", jid, "--out", str(ctx_dir / f"{jid}.json"),
-                              *gate_flag, *extra]) for jid in job_ids}
+        results = {jid: main([str(plan_path), "--job", jid, "--out", str(ctx_dir / f"{jid}.json"), *extra])
+                   for jid in job_ids}
         failed = {j: rc for j, rc in results.items() if rc != 0}
         print(f"COMPILE-JOBS {'FAIL' if failed else 'OK'}: {len(results) - len(failed)}/{len(results)} "
               f"contexts -> {ctx_dir}" + (f"; failed: {failed}" if failed else ""))
-        return 3 if any(rc == 3 for rc in failed.values()) else (1 if failed else 0)
+        return 1 if failed else 0
 
     plan_path = Path(args.plan).resolve()
     root = plan_path.parent.parent.parent  # <root>/task/drama/plan.json -> <root>
@@ -158,43 +175,19 @@ def main(argv: list[str] | None = None) -> int:
     line_ids = {e.get("line_id") for e in job.get("timeline", {}).get("dialogue_events", [])}
     lines = [ln for ln in plan.get("dialogue_lines", []) if ln.get("line_id") in line_ids]
 
-    # H3 capability: job mode/limit. The required capability id is derived from the
-    # STRUCTURED h3_mode only (video.h3.<mode>); prompt vocabulary never selects a
-    # capability. max_duration is refined only from an evidence-backed verified record
-    # for the same provider.
+    # H3 capability: derived from the STRUCTURED h3_mode only (video.h3.<mode>).
+    # Status and duration limit are facts copied from the registry; nothing here decides
+    # whether the Job may be generated.
     mode = job.get("h3_mode")
-    gate = _load_gate()
-    cap_doc = _read_json_or_none(root / "task/common/capability-registry.json")
-    context_doc = _read_json_or_none(root / "task/creative_context.json")
-    project_doc = _read_json_or_none(root / "project.json")
-    engine = gate.resolve_engine(context_doc, project_doc)
-    cap_id = gate.required_capability_id(mode)
-    schema = _read_json_or_none(gate.SCHEMA_PATH)
-    max_duration = None
-    for cap in (cap_doc or {}).get("capabilities", []):
-        if (cap.get("status") == "verified" and cap.get("capability_id") == cap_id
-                and str(cap.get("provider", "")).lower() == (engine or "").lower()):
-            max_duration = cap.get("limits", {}).get("max_duration_seconds")
-            break
-    gate_status = "bypassed"
-    if args.capability_gate:
-        findings = gate.evaluate([{"job_id": args.job, "h3_mode": mode,
-                                   "duration_seconds": job.get("duration_seconds")}],
-                                 engine, cap_doc, plan.get("status"), root, schema)
-        errors = [f for f in findings if f[1].startswith("E_")]
-        for sev, code, msg in findings:
-            print(f"CAPABILITY-GATE {'FAIL' if sev == 'E' else 'WARN'} {code}: {msg}", file=sys.stderr)
-        if errors:
-            print(f"CAPABILITY-GATE FAIL {args.job}: {len(errors)} blocking finding(s); "
-                  "fix the execution plan or registry evidence, do not compile "
-                  "(--no-capability-gate is a migration/debug bypass, not a fix)", file=sys.stderr)
-            return 3
-        print(f"CAPABILITY-GATE OK {args.job}: {cap_id} evidence-backed verified for provider={engine}",
-              file=sys.stderr)
-        gate_status = "passed"
-    else:
-        print("CAPABILITY-GATE BYPASSED (--no-capability-gate): this context is NOT "
-              "prompt-compile eligible; use for migration/debug only", file=sys.stderr)
+    context_doc = _read_json_or_none(root / "task/creative_context.json") or {}
+    project_doc = _read_json_or_none(root / "project.json") or {}
+    engine = ((context_doc.get("execution") or {}).get("engine") or project_doc.get("engine")
+              or (args.project and (_read_json_or_none(Path(args.project)) or {}).get("engine")))
+    capability = _capability(root, mode, engine)
+    approval = _approval(root, plan_path)
+    print(f"NOTE {args.job}: capability {capability['required_capability_id']} "
+          f"status={capability['status']} provider={engine}; plan approval={approval} "
+          "(facts for the director and the user, not a gate)", file=sys.stderr)
 
     # beats overlapping this job's window on the SCENE clock. Beat time_hint is
     # scene-local, so a job-local [0, dur] comparison silently picks the wrong beat
@@ -246,8 +239,9 @@ def main(argv: list[str] | None = None) -> int:
         "job_scene_time_range": {"start": start, "end": end, "source": timebase},
         "beat_refs": beat_refs if isinstance(beat_refs, list) else [],
         "h3_mode": mode,
-        "h3_limits": {"max_duration_seconds": max_duration},
-        "capability": {"required_capability_id": cap_id, "provider": engine, "gate": gate_status},
+        "h3_limits": {"max_duration_seconds": capability["max_duration_seconds"]},
+        "capability": capability,
+        "plan_approval": approval,
         "user_contract": {
             "hard_constraints": [
                 c if isinstance(c, dict) else {"kind": "hard", "text": str(c)}

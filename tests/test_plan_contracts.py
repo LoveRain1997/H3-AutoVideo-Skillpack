@@ -34,3 +34,20 @@ def test_drama_and_galgame_are_machine_checkable():
         assert item["validator"].startswith("tools/"), item["validator"]
         assert item["schema"].startswith("schemas/")
         assert item["path"].startswith("task/")
+
+
+def test_validator_commands_use_real_arguments():
+    """The registered command must be one the tool actually accepts. A word the tool
+    would treat as a path (e.g. `gate.py check`) is a broken registration."""
+    real_subcommands = {"dance-quality-system/check_composition.py": {"contract"}}
+    for key, item in REGISTRY["plan_contracts"].items():
+        cmd = item.get("validator")
+        if not cmd:
+            continue
+        tokens = cmd.split()
+        allowed = real_subcommands.get(tokens[0], set())
+        for tok in tokens[1:]:
+            if tok.startswith("-"):
+                continue
+            assert tok in allowed or (tok.startswith("<") and tok.endswith(">")), \
+                f"{key}: {tok!r} is not an argument {tokens[0]} accepts"

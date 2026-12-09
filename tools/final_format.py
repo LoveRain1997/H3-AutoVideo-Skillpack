@@ -57,11 +57,35 @@ def header_value(text: str, key: str) -> str | None:
     return m.group(1).strip() if m else None
 
 
+def collect_prompts(root: Path, given: Path) -> tuple[Path, list[Path], str]:
+    """Delivery set for either route: segNN.md (dance / motion) or jobNN.md (drama).
+
+    The directory is the first that actually holds prompt files, so a drama
+    project that writes prompts/job01.md is checked instead of silently skipped.
+    """
+    dirs = [given, root / "prompts", root / "task" / "prompts"]
+    seen = set()
+    for d in dirs:
+        if str(d) in seen or not d.is_dir():
+            continue
+        seen.add(str(d))
+        for pat in ("seg*.md", "job*.md"):
+            files = sorted(d.glob(pat))
+            if files:
+                return d, files, pat
+    return given, [], ""
+
+
 def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
-    files = sorted(prompts.glob("seg*.md"))
-    if not prompts.is_dir() or not files:
-        r.skip("file-set", f"no segNN.md under {prompts}")
+    prompts, files, pat = collect_prompts(root, prompts)
+    if not files:
+        if plan is not None and plan.is_file():
+            r.fail("file-set", f"plan exists but no segNN.md / jobNN.md under {prompts}",
+                   "E_DELIVERY_MISSING")
+        else:
+            r.skip("file-set", f"no segNN.md / jobNN.md under {prompts}")
         return
+    job_mode = pat == "job*.md"
     plan_doc, jobs = None, []
     if plan and plan.is_file():
         plan_doc = json.loads(plan.read_text(encoding="utf-8"))
@@ -69,12 +93,14 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
 
     # 1 naming & count
     names = [f.stem for f in files]
-    if names != [f"seg{i:02d}" for i in range(1, len(files) + 1)]:
-        r.fail("file-set", f"naming not seg01..segNN sequential: {names[:6]}…", "E_NAME_SEQUENCE")
-    elif jobs and plan_doc.get("status") == "approved" and len(files) != len(jobs):
+    prefix = "job" if job_mode else "seg"
+    width = len(re.sub(r"[^0-9]", "", names[0])) if names else 3
+    if names != [f"{prefix}{i:0{width}d}" for i in range(1, len(files) + 1)]:
+        r.fail("file-set", f"naming not {prefix}001..{prefix}NNN sequential: {names[:6]}…", "E_NAME_SEQUENCE")
+    elif jobs and len(files) != len(jobs):
         r.fail("file-set", f"{len(files)} prompts vs {len(jobs)} jobs", "E_COUNT_MISMATCH")
     else:
-        r.ok("file-set", f"{len(files)} prompt(s)")
+        r.ok("file-set", f"{len(files)} {prefix} prompt(s)")
 
     bodies = {f: body_of(f.read_text(encoding="utf-8")) for f in files}
     versions = {header_value(bodies[f] if False else f.read_text(encoding="utf-8"), "version") for f in files}
@@ -194,10 +220,17 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
 
     # 10 H3 format rules — ported, not dropped: field contract, labels, timecode,
     # audio contract, retention markers, chain reference, dialogue/handoff.
-    run_rule("h3-craft", ROOT / "tools" / "h3_rules" / "craft.py",
-             [str(root), "--prompts", _rel(root, prompts)], r)
-    run_rule("h3-contracts", ROOT / "tools" / "h3_rules" / "contracts.py",
-             [str(root), "--prompts-dir", _rel(root, prompts)], r)
+    if job_mode:
+        # Drama bodies are audited against the plan by h3_rules/drama.py (below),
+        # which reads the assembled project.json. The dance modules glob
+        # segNN.md and would report "no segments" on a drama delivery.
+        r.skip("h3-craft", "drama job prompts: dance craft module not applicable")
+        r.skip("h3-contracts", "drama job prompts: dance contract module not applicable")
+    else:
+        run_rule("h3-craft", ROOT / "tools" / "h3_rules" / "craft.py",
+                 [str(root), "--prompts", _rel(root, prompts)], r)
+        run_rule("h3-contracts", ROOT / "tools" / "h3_rules" / "contracts.py",
+                 [str(root), "--prompts-dir", _rel(root, prompts)], r)
     if (root / "project.json").is_file() and plan and plan.is_file():
         run_rule("h3-drama", ROOT / "tools" / "h3_rules" / "drama.py",
                  ["--root", str(root), "--plan", str(plan)], r)
@@ -245,7 +278,8 @@ def main(argv=None) -> int:
         print(f"FINAL-FORMAT-INVALID: {exc}", file=sys.stderr)
         return 2
     for name, status, detail in r.checks:
-        print(f"[{status}] {name}" + (f": {detail}" if detail and status != "OK" else ""))
+        code = next((e["code"] for e in r.errors if e["check"] == name), "")
+        print(f"[{status}] {name}" + (f" ({code})" if code else "") + (f": {detail}" if detail and status != "OK" else ""))
     if a.json:
         print(json.dumps({"checks": [{"check": n, "status": s, "detail": d} for n, s, d in r.checks],
                           "errors": r.errors}, ensure_ascii=False, indent=2))

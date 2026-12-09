@@ -171,19 +171,30 @@ class TelaEnvTests(unittest.TestCase):
         self.assertEqual(res["error"], "no compatible Ref2VA checkpoint")
         self.assertIn("未登记", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
 
-    def test_resolve_selects_nvfp4_on_16gb_blackwell(self):
-        # 用户 2026-12-09：RTX 50 系 16GB 档默认 NVFP4
+    def test_resolve_keeps_hybrid_int8_on_16gb_blackwell(self):
+        # 用户 2026-12-09：默认改用融合主干（覆盖五个模式），16GB 档不再自动切 NVFP4
+        self.report(gpu={"cc": 120, "name": "Mock RTX 5080", "vram_total_mb": 16303},
+                    models={"checkpoints": [
+                        {"name": "minimax-h3-ref2va-nvfp4.safetensors",
+                         "format": "NVFP4", "bytes": 10},
+                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                         "format": "INT8", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
+        self.assertEqual(res["format"], "INT8")
+        self.assertEqual(res["quant"], "dit=int8,vae-video-dec=int8")
+        self.assertEqual(res["vram_tier"], "16gb")
+
+    def test_resolve_never_auto_picks_nvfp4_for_any_tier(self):
+        # NVFP4 只在显式 --profile nvfp4 时用：解析器里没有任何按档位提前 NVFP4 的规则
         self.report(gpu={"cc": 120, "name": "Mock RTX 5080", "vram_total_mb": 16303},
                     models={"checkpoints": [
                         {"name": "minimax-h3-ref2va-nvfp4.safetensors",
                          "format": "NVFP4", "bytes": 10}]})
         code, res = self.run_resolve()
-        self.assertEqual(code, 0, res)
-        self.assertEqual(res["checkpoint"], "minimax-h3-ref2va-nvfp4.safetensors")
-        self.assertEqual(res["format"], "NVFP4")
-        self.assertEqual(res["quant"], "dit=nvfp4a8,vae-video-dec=int8")
-        self.assertEqual(res["vram_tier"], "16gb")
-        self.assertEqual(res["origin"], "profiles.nvfp4.ref2va")
+        self.assertEqual(code, 1, res)          # 只有 NVFP4 时不自动启用，报缺少融合主干
+        self.assertIn("NVFP4", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
 
     def test_resolve_keeps_int8_on_24gb_blackwell(self):
         # 24GB 档不提前 NVFP4：NVFP4 只从显式 --profile 或 16GB 档进入
@@ -207,17 +218,18 @@ class TelaEnvTests(unittest.TestCase):
         reasons = json.dumps(res["rejected_checkpoints"], ensure_ascii=False)
         self.assertIn("compute capability", reasons)
 
-    def test_nvfp4_registered_as_16gb_default(self):
-        # 方案本体是 50 系 16GB 档默认；image 权重仍不自动选
+    def test_nvfp4_is_optional_not_a_vram_default(self):
+        # NVFP4 仍是可显式启用的备选，但没有任何档位默认切它
         prof = PROFILES["profiles"]["nvfp4"]
-        self.assertIn("16GB", prof["label"])
+        self.assertIn("可选", prof["label"])
         self.assertTrue(prof["checkpoints"]["ref2va"]["auto_select"])
         self.assertTrue(prof["checkpoints"]["fl2va"]["auto_select"])
         self.assertFalse(prof["checkpoints"]["image"]["auto_select"])
         for key, ck in prof["checkpoints"].items():
             self.assertEqual(ck["format"], "NVFP4")
         self.assertTrue(PROFILES["runtime_compatibility"]["NVFP4"]["auto_select"])
-        self.assertEqual(PROFILES["resolver"]["format_by_vram_tier"].get("16gb"), "NVFP4")
+        self.assertNotIn("16gb", PROFILES["resolver"]["format_by_vram_tier"])
+        self.assertIn("NVFP4", PROFILES["resolver"]["never_auto_select"])
         self.assertNotIn("NVFP4", [str(x).upper() for x in PROFILES["resolver"]["priority"]])
 
     def test_check_accepts_explicit_nvfp4_profile(self):

@@ -241,6 +241,7 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
     compat = profiles.get("runtime_compatibility") or {}
     res = profiles.get("resolver") or {}
     priority = [normalize_format(x) for x in (res.get("priority") or [])]
+    never_auto = {normalize_format(x) for x in (res.get("never_auto_select") or [])}
     require = res.get("require") or {"video": True}
     need_audio = bool(getattr(a, "need_audio", True))
 
@@ -289,6 +290,9 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
         req_cc = entry.get("requires_cc") or rule.get("requires_cc")
         if req_cc and cc not in req_cc:
             reject(name, f"需要 compute capability {req_cc}，本机是 sm_{cc}")
+            continue
+        if fmt in never_auto:
+            reject(name, f"格式 {fmt} 不在自动选用范围（按模式拆分权重，默认只用融合主干；要跑请显式 --profile nvfp4）")
             continue
         quant = entry.get("quant") or rule.get("quant")
         if not quant:

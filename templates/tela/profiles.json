@@ -91,7 +91,7 @@
         120,
         121
       ],
-      "note": "RTX 50 系（sm_120 / sm_121）16GB 显存档的默认方案（用户 2026-12-09 定：50 系 16G 默认 NVFP4）。只在 16GB 档由 format_by_vram_tier 提前；24GB 及以上仍按 priority 先选 INT8；非 Blackwell 因 requires_cc 不命中而回落 INT8。显式 --profile nvfp4 仍可在任意 Blackwell 档强制启用"
+      "note": "可选加速档（显式 --profile nvfp4），不是默认。只在两模式用途下省显存；跨模式或需要 T2VA/L2VA 时用 int8 融合主干，避免按模式分别下载权重"
     },
     "INT4": {
       "quant": "dit=w4a8,vae-video-dec=int8",
@@ -143,7 +143,7 @@
       "source": "local",
       "download": null,
       "auto_select": true,
-      "note": "混合主干，一份权重同时覆盖 Ref2VA 与 FL2VA；量化必须用 INT8 配方 dit=int8,vae-video-dec=int8"
+      "note": "融合主干（默认），用户 2026-12-09 指定一份权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA；本机已实测的是 Ref2VA / FL2VA / 单图视频，T2VA 与 L2VA 用这份权重出片尚未实测，首次跑要按实测记峰值与是否可用。量化必须用 INT8 配方 dit=int8,vae-video-dec=int8"
     },
     "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors": {
       "dir": "diffusion_models",
@@ -188,7 +188,7 @@
   },
   "vram_guidance": {
     "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。预算只决定「用哪套工作流 / 权重档」，不决定切窗、不缩短时长、不降分辨率；真爆显存就让任务明确失败并报给用户（见 single_pass_policy）。实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
-    "_nvfp4_optional": "RTX 50 系 16GB 显存档默认 NVFP4（用户 2026-12-09 定）；其余档位仍走 w6a8（8GB）/ int8（12GB 及以上）。NVFP4 受 requires_cc 120/121 约束，非 Blackwell 自动回落 INT8；仍可显式 --profile nvfp4 强制",
+    "_nvfp4_optional": "NVFP4 是可选的显式加速档（--profile nvfp4），不是任何显存档的默认：它按模式拆成互不通用的专用权重，跨模式就要再下载。默认一律 int8 融合主干（8GB 档 w6a8 融合主干）。NVFP4 受 requires_cc 120/121 约束",
     "single_pass_policy": {
       "_note": "TELA_SINGLE_PASS_POLICY（用户 2026-12-09 定稿）：单窗是整个 H3 流水线的硬执行合同，不是 Tela 的可选配置。",
       "windowing": "forbidden",
@@ -222,7 +222,7 @@
     },
     "16gb": {
       "budget": "16gb",
-      "profile": "nvfp4 ref2va（仅 Ref2VA，12.83GB；FL2VA 用 minimax-h3-fl2va-nvfp4；混合工程用 int8 混合主干）",
+      "profile": "int8 融合主干（默认，一份权重覆盖 T2VA/I2VA/FL2VA/L2VA/Ref2VA；328 帧实测峰值 14.99GB。NVFP4 仅显式 --profile nvfp4，且按模式分权重）",
       "text_quant": "int8",
       "first_run": "1.0MP / 384 帧单窗（384 帧显存占用待实测；328 帧 int8 实测峰值 14.99GB）",
       "host_ram": "32GB+"
@@ -258,10 +258,13 @@
       "BF16"
     ],
     "format_by_vram_tier": {
-      "8gb": "W6A8",
-      "16gb": "NVFP4"
+      "8gb": "W6A8"
     },
-    "priority_note": "默认 INT8（混合主干一份权重覆盖 Ref2VA/FL2VA）；8GB 档由 format_by_vram_tier 提前 W6A8，16GB 档提前 NVFP4（仅 Blackwell 有效，非 Blackwell 由 requires_cc 拒绝后回落 INT8）。24GB 及以上不提前 NVFP4，要跑就显式 --profile nvfp4。缺首选格式时候选仍按 priority 回落，不因档位而失败",
+    "never_auto_select": [
+      "NVFP4"
+    ],
+    "never_auto_note": "NVFP4 是按模式拆开的专用权重（ref2va 版只跑 Ref2VA、fl2va 版只跑 FL2VA），默认策略是「一份融合主干覆盖五个模式」。解析器即便只看到 NVFP4 也拒绝自动选用，避免用户被迫为每个模式再下一份权重；确需 NVFP4 时显式 --profile nvfp4",
+    "priority_note": "默认 INT8 融合主干：一份权重同时覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA，换模式不必换权重、不必单独下载各模式模型（用户 2026-12-09 定）。只有 8GB 显存档由 format_by_vram_tier 提前 W6A8（同样是融合主干）；16GB 及以上的 50 系卡也不再自动切 NVFP4——NVFP4 按模式分成互不通用的专用权重，只在显式 --profile nvfp4 时使用。缺首选格式时候选仍按 priority 回落，不因档位而失败",
     "notes": [
       "只从 tela doctor --json 的 models.checkpoints[] 取候选，文件名必须与条目完整文件名精确相等，不做模糊匹配",
       "候选必须在本文件（profiles.profiles 或 local_inventory）有登记条目，未登记一律拒绝",
@@ -273,13 +276,13 @@
   },
   "profiles": {
     "nvfp4": {
-      "label": "NVFP4（两份专用权重：ref2va 只跑 Ref2VA，fl2va 只跑 FL2VA；RTX 50 系 16GB 的 Ref2VA 默认）",
+      "label": "NVFP4（可选加速：两份专用权重，ref2va 只跑 Ref2VA、fl2va 只跑 FL2VA；只在显式 --profile nvfp4 时使用）",
       "requires_cc": [
         120,
         121
       ],
       "quant": "dit=nvfp4a8,vae-video-dec=int8",
-      "quant_note": "用户 2026-12-09 定：50 系 16GB 的 Ref2VA 默认。ref2va-nvfp4 与 fl2va-nvfp4 是两份互不通用的权重，不可互换；混合 Ref2VA + FL2VA 的工程必须用 int8 混合主干。dit=nvfp4a8 官方实测保真度高于 dit=nvfp4，同显存",
+      "quant_note": "可选加速方案，不是默认（用户 2026-12-09 定：默认改用融合主干，避免按模式单独下载权重）。ref2va-nvfp4 与 fl2va-nvfp4 是两份互不通用的权重，不可互换，也不覆盖 T2VA/L2VA；需要跨模式时一律用 int8 融合主干。dit=nvfp4a8 官方实测保真度高于 dit=nvfp4，同显存",
       "lora_mode": "branch",
       "checkpoints": {
         "ref2va": {
@@ -399,10 +402,10 @@
       }
     },
     "int8": {
-      "label": "INT8 混合主干（Ref2VA + FL2VA 同一份权重；默认方案）",
+      "label": "INT8 融合主干（一份权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA；默认方案）",
       "requires_cc": null,
       "quant": "dit=int8,vae-video-dec=int8",
-      "quant_note": "用户 2026-12-08 指定为默认。doctor 把它标为 INT8（20.9 GB）；Ref2VA 与 FL2VA 共用一份主干，换任务不必换权重",
+      "quant_note": "用户 2026-12-09 定为唯一默认。doctor 把它标为 INT8（20.9 GB）；五个 H3 模式共用这一份主干，换模式只换输入槽、不换权重，不需要按模式单独下载 checkpoint",
       "lora_mode": "branch",
       "checkpoints": {
         "ref2va": {
@@ -418,7 +421,7 @@
             "audio": true
           },
           "requires_cc": null,
-          "covers": "Ref2VA 多参考视频、I2V、FL2VA、--frames 1 静态图",
+          "covers": "T2VA / I2VA / FL2VA / L2VA / Ref2VA 五个模式；多参考视频、首帧图生视频、首尾帧、纯文本生成、--frames 1 静态图",
           "source": "local",
           "auto_select": true
         },
@@ -461,7 +464,7 @@
             "audio": true
           },
           "requires_cc": null,
-          "covers": "Ref2VA 多参考视频、I2V、FL2VA",
+          "covers": "T2VA / I2VA / FL2VA / L2VA / Ref2VA（8GB 档的融合主干）",
           "source": "local",
           "default_for_vram_tier": "8gb",
           "auto_select": true

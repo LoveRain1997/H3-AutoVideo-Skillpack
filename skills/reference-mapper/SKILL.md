@@ -9,6 +9,29 @@ description: Assign an explicit authority scope to every user-supplied reference
 
 用户上传的每张图片必须先确定「它能证明什么、不能证明什么」，再写进 `task/reference-map.json`。禁止把所有图片默认当成同一种参考。
 
+## 0. 图片即事实：参考图是外观权威（默认规则，先于一切）
+
+**用户指定为主参考的那张图，在其授权维度内就是视觉事实。** 提示词只声明「这张图对应谁、保留哪些维度」，**不再用文字重复描述图中人物的外观**——不写脸型、发型、发色、体型、身高、肤色、年龄感、服装细节。文字二次描述会与图片冲突，是生成结果偏离参考图的主要原因。
+
+```text
+subject_definitions:
+<Picture 1> is the visual identity authority for LIU.
+Preserve LIU's depicted appearance as shown.
+Do not reinterpret or restate her visual features.
+
+<Picture 2> is the visual identity authority for XIN.
+Preserve XIN's depicted appearance as shown.
+Do not reinterpret or restate the character's visual features.
+
+<Picture 3> is the environment authority for this scene.
+Preserve the depicted room and its spatial arrangement.
+```
+
+- **不取消角色锚定。** `Picture → character_id → Subject` 的映射仍必须准确、逐条写死；取消的只是没有必要的二次外观描写，以及可能与图片冲突的文字设定。
+- **只在用户明确要求改动时描述改动**：要求换发型/换装/加装饰，就只写改动的那一项，并注明是基于哪张图改的；要求把 A 图人物的风格转到 B 图，就写清哪些维度转移、哪些仍归原图。
+- **不许用文字改写图片的实际呈现**：图片里的人物如果存在未成年或幼态歧义，不能用 `child's build` 之类描述「改小」，也不能借此进入性化提示词——这类问题在角色资料与编译前检查里处理，处理不了就不编译。
+- 机器只提示不复述：`tools/h3_rules/contracts.py` 在声明了身份权威之后又出现外观重述时报 `W_APPEARANCE_RESTATED` 供评审核对；用户明确要求外观变化时，在提示词里写一行 `APPEARANCE CHANGE` 声明即可解除该提示。
+
 ## 1. 角色枚举（对齐 schemas/reference-map.schema.json）
 
 | 用户可见说法 | 内部角色 | 能约束 | 不能越权 |
@@ -63,7 +86,7 @@ description: Assign an explicit authority scope to every user-supplied reference
 ## 3. 硬规则
 
 - 只有一张人物图且不含环境时：**不得**在提示词里用文字反复描述环境并声称"图片锁定"——这是文字重建，必须在 trace 里标 `environment_reconstructed_by_text: true`。
-- 用户指定 Picture 1 为 WHO+WHERE+world 权威时：正文写一次 `Respect and preserve the original environment, background appearance, costume colors and visual character of <Picture 1>` 即可。**不要每段重新定义天气、光线颜色、天空明暗或背景亮度**——雨/冷光/残旗属于原图事实，反复文字重写会让模型重新生成世界而非保留它。`tools/final_format.py` 在声明完全保留却又重写世界时报 `W_AUTHORITY_REDESCRIBE` 供评审核对（不统计环境词出现次数，重复描述同一个世界不是错误）；用户明确要求换景时按用户意图走（见本文件末尾创作放开条款）。
+- 用户指定 Picture 1 为 WHO+WHERE+world 权威时：正文写一次 `Respect and preserve the original environment, background appearance, costume colors and visual character of <Picture 1>` 即可。**不要每段重新定义天气、光线颜色、天空明暗或背景亮度**——雨/冷光/残旗属于原图事实，反复文字重写会让模型重新生成世界而非保留它。`tools/h3_rules/contracts.py` 在声明了身份权威之后又判断正文出现外观重述时报 `W_APPEARANCE_RESTATED` 供评审核对（只提示、不统计环境词、不阻断）；用户明确要求换景时按用户意图走（见本文件末尾创作放开条款）。
 - 服装/道具因动作产生形变（袖摆、裙摆、流苏运动）不等于允许重新设计服装颜色或材质；这些动态维度在 `mutable_dimensions` 声明，身份/颜色/材质保持权威。
 - **Segment Reference Manifest（多模态引用合同，P1）**：同一个 `<Picture N>` 标签在不同段可以绑定不同真实图片（SEG01 的 Picture2 是跪姿参考，SEG19 的 Picture2 是背部服饰细节），但必须在 `task/reference-manifest.json` 逐段记录 `picture_id → 真实资产路径 + 职责`，不能仅凭编号推断身份。审计器 `W_PICTURE_BINDING_DYNAMIC` 提示核对，绑定错误由独立评审确认。
 - **Audio Design 三层分离**：`overall_soundscape` 只写全局环境底噪（雨、风）并声明持续继承；`non_diegetic_music` 只绑定 `<Audio 1>` 与源时间窗；局部动作音效（袖子拖地、脚步落地）只在该段确实发生该动作时写。`W_SFX_UNMOTIVATED` 提示"每段重复同一局部音效但该段没有对应动作"——全局声与局部声各归其位，不复制粘贴。

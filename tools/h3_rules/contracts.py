@@ -22,6 +22,9 @@ need cross-segment state or upstream artifact comparison:
      is global, per-segment action SFX only when the action occurs.
   R8 Field contract: integrated_multimodal_description (non-Ref2VA) or
      subject_definitions + detailed_description family (Ref2VA) present.
+  R9 Appearance re-statement: a Picture declared as the visual identity
+     authority must not be re-described in words (W_APPEARANCE_RESTATED);
+     only an explicit APPEARANCE CHANGE declaration lifts the rule.
 
 Usage:
   python tools/audit_h3_contracts.py <project-root> [--prompts-dir prompts] \
@@ -101,6 +104,22 @@ FIELD_SUBJ = re.compile(r"(?m)^subject_definitions\s*:")
 FIELD_DETAIL = re.compile(r"(?m)^detailed_description\s*:")
 MUSIC_SECTION = re.compile(r"(?is)^non_diegetic_music\s*:\s*(.{0,400}?)(?=\n---|\n##\s+SEG|\Z)", re.M)
 PIC_BINDING = re.compile(r"(?i)<Picture\s*(\d+)>[^\n]{0,160}(?:owns|supplies|provides|reserved for)")
+
+# Reference authority vs re-description (2026-12-09 default rule): when a
+# Picture is declared the visual identity authority for a character, a
+# second, textual appearance description of that character is forbidden —
+# the image is the fact, the text only declares the mapping and retention.
+APPEARANCE_AUTH = re.compile(
+    r"(?i)(<Picture\s*\d+>)[^\n]{0,140}?(?:visual (?:identity|appearance) authorit|identity authorit)")
+APPEARANCE_DESC = re.compile(
+    r"(?i)\b(?:long|short|straight|curly|wavy|braided|tied)\s+(?:black|brown|blonde|red|"
+    r"white|grey|gray|dark|silver)\s+hair\b|"
+    r"\b(?:her|his|their|the character's|the person's)\s+(?:hair|hairstyle|eyes|skin|face|"
+    r"facial features|body|figure|build|height|jawline|cheekbones)\b|"
+    r"\b(?:pale|fair|olive|tan|dark|light)\s+skin\b|"
+    r"\b(?:slender|curvy|petite|tall|short|muscular|thin|slim)\s+(?:build|figure|body|frame)\b|"
+    r"\bchild's build\b")
+APPEARANCE_CHANGE_DECL = re.compile(r"(?i)\b(?:APPEARANCE CHANGE|外观变更声明|requested change to appearance)\b")
 
 
 class Report:
@@ -311,6 +330,17 @@ def audit_segments(segments: list[tuple[str, str]], rep: Report) -> dict:
             rep.warn("W_SFX_UNMOTIVATED", loc,
                      "每段重复袖子拖地音效，但该段动作没有对应的布料接触")
 
+        # R9 Reference authority: a declared visual-identity-authority Picture
+        # must not be re-described in words. Declaring the mapping is required;
+        # restating face / hair / skin / body invents a second, conflicting fact.
+        auth_lines = [ln for ln in text.splitlines() if APPEARANCE_AUTH.search(ln)]
+        if auth_lines and not APPEARANCE_CHANGE_DECL.search(text):
+            desc = [d for d in APPEARANCE_DESC.findall(text)]
+            if desc:
+                rep.warn("W_APPEARANCE_RESTATED", loc,
+                         f"身份权威声明 {len(auth_lines)} 条，正文另有 {len(desc)} 处外观重述；"
+                         "图片是事实，文字只声明映射与保留维度，不重述外观")
+
         # R8 Field contract
         if not FIELD_IM.search(text) and not (FIELD_SUBJ.search(text) and FIELD_DETAIL.search(text)):
             rep.error("E_FIELD_CONTRACT", loc,
@@ -368,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.root).expanduser().resolve()
     pdir = Path(args.prompts_dir)
     pdir = pdir if pdir.is_absolute() else root / pdir
-    files = sorted(p for p in pdir.glob("seg*.md") if re.fullmatch(r"seg\d{2}\.md", p.name, re.I))
+    files = sorted(p for p in pdir.glob("seg*.md") if re.fullmatch(r"seg\d{2,3}\.md", p.name, re.I))
     merged = Path(args.merged_file) if args.merged_file else None
     if merged and not merged.is_absolute():
         merged = root / merged
