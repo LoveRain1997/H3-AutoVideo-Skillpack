@@ -2184,11 +2184,12 @@ def tela_nvfp4_task_mismatch(ins, ckpt):
 
 
 def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_audio,
-                   has_video, later_ids, defaults, pre, video_ref=None):
+                   has_video, later_ids, defaults, pre, video_ref=None, warn=None):
     """Tela 静态预检：用占位输入把模板渲染一遍，核对 Tela 的硬约束——宽高 32 对齐、
     帧在 17k+5 网格上、参考图不超槽、首尾帧与参考图互斥、音频模式与输入相符、
-    预量化权重上的 LoRA 必须 :branch。只收集错误，不发请求。
-    video_ref 是本段真实的参考视频路径（续接依赖从它读，占位输入里没有段号）。"""
+    预量化权重上的 LoRA 必须 :branch。只收集错误，不发请求。video_ref 是本段真实的
+    参考视频路径（续接依赖从它读，占位输入里没有段号）。
+    warn 是提醒通道：NVFP4 专用权重与任务类型不匹配只提醒，不阻断（用户 2026-12-09 定）。"""
     # 模板的槽位容量要在注入前数：注入会把多余的槽位摘掉，之后数就只剩“用到的”槽
     try:
         _, raw = tela_graph_node(graph, label)
@@ -2277,10 +2278,11 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
     if not ckpt:
         pre.append(f"{label}：Tela 模板缺 checkpoint")
     # NVFP4 是「一任务一份」的专用权重：ref2va-nvfp4 只跑 Ref2VA，fl2va-nvfp4 只跑 FL2VA，
-    # 两者不可互换（int8 混合主干才是两份能力都覆盖的那一款）。
+    # 两者不可互换（int8 混合主干才是两份能力都覆盖的那一款）。这里只提醒，不阻断任务。
     mismatch = tela_nvfp4_task_mismatch(ins, ckpt)
     if mismatch:
-        pre.append(f"{label}：{mismatch}")
+        msg = f"{label}：{mismatch}"
+        (warn if warn is not None else pre).append(msg)
     prequant = any(t in (ckpt + str(ins.get("quant") or "")).lower()
             for t in ("nvfp4", "int8", "int4", "w4a8", "w4a4"))
     specs = ins.get("lora") or []
@@ -3406,6 +3408,7 @@ def main():
 
     # ---------- 提交前全量预检（P1-03）：一次收集所有错误，不跑到中途才报 ----------
     pre = []
+    warns = []
     defined_assets = {a["id"] for a in assets}
     for a in assets:
         if not (a.get("prompt") or "").strip():
@@ -3498,7 +3501,7 @@ def main():
             tela_preflight(f"资产 {a['id']}", img_graph, img_map, prompt=a.get("prompt", ""),
                            seed=a.get("seed", cfg_defaults.get("seed")), seconds=None,
                            n_refs=len(a.get("refs") or []), has_audio=False, has_video=False,
-                           later_ids=(), defaults=cfg_defaults, pre=pre)
+                           later_ids=(), defaults=cfg_defaults, pre=pre, warn=warns)
         ids = [sc["id"] for sc in scenes]
         for idx, sc in enumerate(scenes):
             if args.only_assets:
@@ -3520,7 +3523,8 @@ def main():
                            has_video=(1 if (sc.get("video_ref") or cfg.get("source_video")) else 0)
                                      + len(sc.get("video_refs") or []),
                            later_ids=ids[idx + 1:], defaults=cfg_defaults, pre=pre,
-                           video_ref=sc.get("video_ref") or cfg.get("source_video"))
+                           video_ref=sc.get("video_ref") or cfg.get("source_video"),
+                           warn=warns)
 
         # ---- TELA_SINGLE_PASS_POLICY 静态门禁（用户 2026-12-09 定稿）----
         # 所有段 ≤15 s → 一窗装得下；分窗一律禁止。窗口参数唯一权威在
@@ -3569,6 +3573,9 @@ def main():
         f" / MP={cfg_defaults.get('megapixels') or '固定宽高'}"
         f" / 最终宽高={f'{size[0]}×{size[1]}' if size else '无法推导'}"
         f" / FPS={cfg_defaults.get('fps', 24)}")
+    if warns:
+        for w in warns:
+            log("提醒（不阻断）：" + w)
     if pre:
         fail("预检失败（" + str(len(pre)) + " 项）：\n  - " + "\n  - ".join(pre[:12]))
 

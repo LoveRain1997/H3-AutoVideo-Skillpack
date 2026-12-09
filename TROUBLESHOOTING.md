@@ -208,7 +208,7 @@
 ### 35. 显式启用了模式专用 NVFP4，首尾帧段不动 / 报 checkpoint 不支持
 - **现象**：手动 `--profile nvfp4`（或把模板 checkpoint 改成 `minimax-h3-ref2va-nvfp4.safetensors`）后，first_frame / last_frame 段跑出空镜或直接失败。
 - **根因**：那份是按模式拆开的专用权重——`ref2va-nvfp4` 只覆盖 Ref2VA，`fl2va-nvfp4` 只覆盖 FL2VA，不能互换，也都不覆盖 T2VA/L2VA；一个 `tela serve` 只装载一份 checkpoint。
-- **对策**：首尾帧段改用 FL2VA 专用 `minimax-h3-fl2va-nvfp4`（显式指定）或回落 INT8 融合主干 `…-int8` + `dit=int8`；要用同一份权重覆盖首尾帧与多参考，只能用 INT8 融合主干。ComfyUI 打包的 b25-49 NVFP4 融合权重 Tela 加载不了，不能拿来顶。确实要按模式拆工程时，按段换 checkpoint。Runner 预检会拦这两种误用，不用等出片才发现。
+- **对策**：首尾帧段改用 FL2VA 专用 `minimax-h3-fl2va-nvfp4`（显式指定）或回落 INT8 融合主干 `…-int8` + `dit=int8`；要用同一份权重覆盖首尾帧与多参考，只能用 INT8 融合主干。ComfyUI 打包的 b25-49 NVFP4 融合权重 Tela 加载不了，不能拿来顶。确实要按模式拆工程时，按段换 checkpoint。Runner 只在日志里“提醒（不阻断）”，不会因这一条停任务；同一工程同时装两份模式专用 NVFP4 仍会拦（一个 serve 只装一份权重）。
 
 ## 图片引擎与环境约束（2026-12-08 实锤）
 

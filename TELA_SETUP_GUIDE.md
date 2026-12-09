@@ -33,7 +33,7 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 - **16GB 档的 NVFP4 默认是 Tela 原生的 `minimax-h3-ref2va-nvfp4.safetensors`（12.83GB，`sfumato-ai/MiniMax-H3-NVFP4`）**。它是 Ref2VA 专用权重：覆盖 Ref2VA 多参考视频、I2V、`--frames 1` 静态图，**不覆盖 FL2VA**；要跑首帧 / 首尾帧，必须显式换 `minimax-h3-fl2va-nvfp4` 或回落 INT8 融合主干。
 - **ComfyUI 打包的 b25-49 融合 NVFP4 已退出 Tela 自动选模**：`minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 的 `comfy_quant` 标记是 `nvfp4`，`weight_scale` 为 CUTLASS 128x4 swizzled 布局；Tela 的 H3 loader 只接受线性 ModelOpt scale，会在加载时直接报 `unsupported ComfyUI NVFP4 checkpoint`。它仍在 `profiles.nvfp4_hybrid` 里保留来源信息，但 `auto_select=false`。
 - **INT8 融合主干仍是一份权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA 的通用主力**（非 50 系 16GB 档默认）；50 系 16GB 档只有在没装 `minimax-h3-ref2va-nvfp4` 时才回落到它。同一份权重不等于同一种生成方式：输入语义、模板 / LoRA、采样配方与槽位仍按模式区分（见 §3 两张模板表与 `tela-engine.md` 的模式语义表）。
-- `resolver.format_by_vram_tier` 现在是 `8gb → W6A8`、`16gb → NVFP4`；`never_auto_files` 仍排除 `fl2va-nvfp4` 与两份 INT4，`ref2va-nvfp4` 只作为 16GB 档的 Ref2VA 默认。Runner 预检会拦“拿 ref2va-nvfp4 跑 first_frame/last_frame”和“工程里出现两份 NVFP4”。
+- `resolver.format_by_vram_tier` 现在是 `8gb → W6A8`、`16gb → NVFP4`；`never_auto_files` 仍排除 `fl2va-nvfp4` 与两份 INT4，`ref2va-nvfp4` 只作为 16GB 档的 Ref2VA 默认。Runner 遇到“拿 ref2va-nvfp4 跑 first_frame/last_frame”只在日志里提醒，不阻断任务（用户 2026-12-09 定）；“工程里同时出现两份 NVFP4”仍会拦，因为一个 `tela serve` 只能装一份权重。
 - 官方说明 `tela doctor` 会给出 6–24 GB 显存的驻留方案；显存紧张时可用 `--vram-budget`（如 `6gb`）设上限。显存具体能跑多长、多大的段以 `tela doctor` 的报告和实测为准，本包不替它下结论。
 - 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来，本包探针会据此自动选方案。
 
