@@ -143,7 +143,7 @@
       "source": "local",
       "download": null,
       "auto_select": true,
-      "note": "融合主干（默认），用户 2026-12-09 指定一份权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA；本机已实测的是 Ref2VA / FL2VA / 单图视频，T2VA 与 L2VA 用这份权重出片尚未实测，首次跑要按实测记峰值与是否可用。量化必须用 INT8 配方 dit=int8,vae-video-dec=int8"
+      "note": "融合主干（默认）。依据官方模型卡（MiniMax/MiniMax-H3，ModelScope 2026-11-21）：FL2VA 分区本身覆盖 t2va 与 0/1/2 张关键帧（即 T2VA / I2VA / FL2VA / L2VA），Ref2VA 分区覆盖 ref2va；本权重是两个分区合并，所以五个模式共用一份，换模式只换输入槽。本机实测过 Ref2VA / FL2VA / 单图视频，T2VA 与 L2VA 的峰值与质量尚未在本机记录。量化必须用 INT8 配方 dit=int8,vae-video-dec=int8"
     },
     "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors": {
       "dir": "diffusion_models",

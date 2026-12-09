@@ -151,5 +151,21 @@ Role: the engine facts behind the Tela lane — the four subcommands, model dire
 
 Consumed by: `TELA_SETUP_GUIDE.md`, `skills/python-script-generator/references/tela-engine.md`, `templates/tela/profiles.json` (the single list of weight files, read by `tools/tela_env.py`).
 
-Status: the facts above were read from the pinned revision. The sampling recipes in `templates/tela/*.json` are taken from the official documentation and have **not** been verified on a real GPU. Tela changes quickly: when a weight file name, flag or endpoint changes, update `templates/tela/profiles.json` and `tela-engine.md` together and record the new pinned revision here. Tela itself is never modified or vendored by this package.
+Status: the facts above were read from the pinned revision. The sampling recipes in `templates/tela/*.json` come from the official documentation; the Ref2VA / FL2VA / 单图视频 / 续接 paths were smoke-tested on a real RTX 5080 (see `tela-engine.md` 末节实测表), the 384-frame single-window ceiling is still unmeasured. Tela changes quickly: when a weight file name, flag or endpoint changes, update `templates/tela/profiles.json` and `tela-engine.md` together and record the new pinned revision here. Tela itself is never modified or vendored by this package.
+
+## 11. Weight-mode coverage and NVFP4 hardware boundary
+
+**Source 1:** `MiniMax/MiniMax-H3` model card — https://www.modelscope.ai/models/MiniMax/MiniMax-H3 （2026-11-21 读取）
+
+Read: the checkpoint table and input-mode table. Facts used: `H3-Base-FL2VA` covers `t2va` plus first-frame / last-frame / both-frame generation (0, 1 or 2 input images), i.e. T2VA / I2VA / L2VA / FL2VA; `H3-Base-Ref2VA` covers `ref2va` (≤9 images, ≤3 video clips, ≤3 audio clips, 12 files total). A fused `fl2va + ref2va` trunk therefore serves all five modes with one checkpoint.
+
+Consumed by: `templates/tela/profiles.json` (`local_inventory` note, `profiles.int8` label/quant_note), `skills/python-script-generator/references/tela-engine.md` §默认权重.
+
+Boundary: this proves the two partitions' task coverage and that a merged trunk carries both; it does **not** prove per-mode quality or VRAM on this machine. Report measured figures only from local runs.
+
+**Source 2:** NVIDIA — "Introducing NVFP4 for Efficient and Accurate Low-Precision Inference" — https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference/ ；platform table in TensorRT Edge-LLM docs — https://nvidia.github.io/TensorRT-Edge-LLM/0.6.0/developer_guide/getting-started/supported-models.html （2026-12-09 读取）
+
+Facts used: NVFP4 is introduced with the Blackwell architecture and its real kernels require Blackwell-class FP4 tensor cores; the platform table marks NVFP4 as `SM100+ (Blackwell and newer)` while FP16/INT4 work on all CUDA platforms and FP8 needs `SM89+`. So RTX 40 series (`sm_89`) and AMD (no CUDA compute capability) cannot run NVFP4 and use plain INT8 instead.
+
+Consumed by: `templates/tela/profiles.json` (`runtime_compatibility.NVFP4`, `resolver.never_auto_note`, `vram_guidance._nvfp4_optional`), `TELA_SETUP_GUIDE.md` 权重表, `tools/tela_env.py` 的 `requires_cc` 判定与 `tests/test_tela_env.py` 的 16GB / 40 系 / AMD 用例.
 
