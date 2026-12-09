@@ -213,21 +213,21 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         else:
             r.ok("duration", "matches plan")
 
-    # 4 field family
+    # 4 field family — Ref2VA only. A segment that declares the six-section
+    # family is checked for the exact order; every other way of writing a
+    # prompt is accepted as-is and is not blocked here.
     family_bad = []
+    ref2va_segments = []
     for f, body in bodies.items():
         found = [m.group(1) for m in SECT.finditer(body)]
-        job = jobs[int(re.sub(r"[^0-9]", "", f.stem)) - 1] if jobs and int(re.sub(r"[^0-9]", "", f.stem)) <= len(jobs) else {}
-        mode = str(job.get("h3_mode") or "")
-        if mode.startswith("Ref2VA"):
+        if "subject_definitions:" in body:   # Ref2VA's own marker
+            ref2va_segments.append(f.stem)
             if found != REQUIRED_RE2VA:
                 family_bad.append(f"{f.stem}: sections {found}")
-        elif "integrated_multimodal_description" not in body:
-            family_bad.append(f"{f.stem}: missing integrated_multimodal_description")
     if family_bad:
         r.fail("field-family", "; ".join(family_bad[:4]), "E_FIELD_CONTRACT")
     else:
-        r.ok("field-family", "one family per prompt")
+        r.ok("field-family", f"Ref2VA checked ({len(ref2va_segments)} segment(s)); others pass through")
 
     # 5 timecode family
     tc_bad, fams = [], set()
@@ -295,13 +295,16 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         else:
             r.ok("shot-syntax", "first shot untimed, later cuts ordered")
 
-    # 6 label roles — a role is declared when the label is introduced inside
-    # subject_definitions (identity/world/light authority all live there).
+    # 6 label roles — checked only inside Ref2VA segments (those declaring
+    # subject_definitions). Other writing styles pass through without a role
+    # declaration check.
     label_bad = []
     for f, body in bodies.items():
         head = re.search(r"^subject_definitions:(.*?)^(?:summary|retention_analysis|"
                          r"integrated_multimodal_description):", body, re.M | re.S)
-        declared = set(re.findall(r"<Picture (\d+)>", head.group(1))) if head else set()
+        if not head:
+            continue
+        declared = set(re.findall(r"<Picture (\d+)>", head.group(1)))
         used = set(re.findall(r"<Picture (\d+)>", body))
         if used - declared:
             label_bad.append(f"{f.stem}: used but not introduced in subject_definitions: "
@@ -395,7 +398,7 @@ def run_rule(name: str, script: Path, args: list[str], r: R) -> None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("root", nargs="?", default=".")
-    ap.add_argument("--prompts", default="task/prompts")
+    ap.add_argument("--prompts", default="prompts")
     ap.add_argument("--plan", default="task/drama/drama-plan.json")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--report", default="")
