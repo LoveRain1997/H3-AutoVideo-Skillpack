@@ -177,3 +177,9 @@ Consumed by: `templates/tela/profiles.json` (`profiles.nvfp4_hybrid`，仅留作
 
 Boundary: community experimental tensor-selection merge, not an official MiniMax release; validation is four cases at fixed seeds, so it does **not** establish that NVFP4 quality beats INT8. It was validated in **ComfyUI**, not in Tela. 2026-12-09 实测 Tela 0.5.4 拒绝加载：`comfy_quant` 为 `{"format":"nvfp4"}`、`weight_scale` 是 CUTLASS 128x4 swizzled 布局，Tela 只接受线性 ModelOpt scale，报 `unsupported ComfyUI NVFP4 checkpoint`。因此它只能作 ComfyUI 用途与历史来源，不能作为 Tela 默认；Tela 侧 NVFP4 默认改用原生 `minimax-h3-ref2va-nvfp4`。
 
+
+## Human performance and micro-expression library
+
+**Source:** B站艾橘溪《AI微表情控制+MinimaxH3》workflow JSON, supplied by the user 2026-12-10.
+**Local file:** `references/human-performance-expression-library.md`
+**Role:** shared performance language for dance choreography and drama directing. The 15 original micro-expression entries are preserved verbatim from the workflow's `PrimitiveStringMultiline` nodes 54–74; director translations and cases are additions that never replace the source text. Consumed on demand when a task involves facial close-ups, emotional performance, subtext or dancer expression; never a machine keyword gate.
