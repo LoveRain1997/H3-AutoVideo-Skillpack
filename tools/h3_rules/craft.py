@@ -80,7 +80,7 @@ def parse_front(text: str) -> dict:
 
 def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
     files = sorted([p for p in prompts_dir.glob("seg*.md")
-                    if re.fullmatch(r"seg\d{2}\.md", p.name, re.I)])
+                    if re.fullmatch(r"seg\d{2,3}\.md", p.name, re.I)])
     facts = {"segments": len(files), "total_seconds": 0.0,
              "locked_segments": 0, "rotation_counts": {}, "timecode_styles": Counter(),
              "chain_ids": []}

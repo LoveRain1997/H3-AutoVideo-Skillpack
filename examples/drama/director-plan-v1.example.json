@@ -211,7 +211,11 @@
             "max": 5.3
           },
           "reference_ids": [],
-          "technique_refs": []
+          "technique_refs": [],
+          "edit_relation": {
+            "type": "scene_opening",
+            "viewer_gains": "场景开场先让观众同时看清 CHAR-A 的手和 CHAR-B 的反应，先注意到异常，还不知道原因"
+          }
         },
         {
           "shot_id": "SC01-SH02",
@@ -248,7 +252,11 @@
             "max": 4.0
           },
           "reference_ids": [],
-          "technique_refs": []
+          "technique_refs": [],
+          "edit_relation": {
+            "type": "information_reveal",
+            "viewer_gains": "切到近景后，观众多知道了 CHAR-A 的沉默是失语，文件确实有问题"
+          }
         }
       ],
       "jobs": [
@@ -351,7 +359,9 @@
             "对白完整",
             "机位保持固定",
             "文件未被替换"
-          ]
+          ],
+          "continuity_mode": "scene_opening",
+          "seam_method": "hard_cut"
         },
         {
           "job_id": "S02",
@@ -428,7 +438,9 @@
           "acceptance": [
             "静默不被配乐填充",
             "CHAR-A 失语可见"
-          ]
+          ],
+          "continuity_mode": "same_scene_new_angle",
+          "seam_method": "hard_cut"
         },
         {
           "job_id": "S03",
@@ -509,7 +521,9 @@
           "acceptance": [
             "对白完整",
             "CHAR-B 目光不离文件"
-          ]
+          ],
+          "continuity_mode": "same_shot_continuation",
+          "seam_method": "keyframe_reconstruction"
         }
       ],
       "art_direction": {
@@ -543,5 +557,20 @@
     "contract": "example-only-not-a-real-hash"
   },
   "created_at": "2026-12-07T10:00:00+08:00",
-  "updated_at": "2026-12-07T10:00:00+08:00"
+  "updated_at": "2026-12-07T10:00:00+08:00",
+  "episode_engine": {
+    "format": "horizontal",
+    "work_form": "single_episode_story",
+    "opening_strategy": "开场让观众同时看到 CHAR-A 的手和桌上的文件夹，再看到 CHAR-B 进门，先注意到动作异常，之后才获得解释",
+    "core_conflict": "CHAR-B 要确认文件内容，CHAR-A 要掩盖文件已被替换；观众的问题是 CHAR-A 能否瞒住",
+    "hook_type": "information",
+    "expectation_ledger": [
+      {
+        "promise": "观众会知道文件里到底写了什么",
+        "set_in_scene": "SC01",
+        "status": "carried_over"
+      }
+    ],
+    "ending_hook": "场景结束时 CHAR-B 已经确认 CHAR-A 在隐瞒，但文件内容仍未向观众揭示"
+  }
 }

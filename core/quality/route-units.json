@@ -133,8 +133,9 @@
     },
     "drama_plan": {
       "path": "task/drama/drama-plan.json",
-      "validator": "tools/gate.py check",
-      "schema": "schemas/drama-director-plan-v1.schema.json"
+      "validator": "tools/gate.py <项目根>",
+      "schema": "schemas/drama-director-plan-v1.schema.json",
+      "note": "gate 只查计划引用的权威文件是否存在、能力登记状态（仅提示）和提示词格式；它不按 schema 校验计划内容，计划按 schema 写全由导演负责、由一轮评审核对"
     },
     "reverse_reports": {
       "path": "reverse-engineering/",
@@ -143,17 +144,17 @@
     },
     "motion_sequence": {
       "path": "master/motion-sequence.json",
-      "validator": "tools/final_format.py check",
+      "validator": "tools/final_format.py <项目根>",
       "schema": "schemas/motion-sequence-v1.schema.json"
     },
     "transfer_plan": {
       "path": "master/transfer-plan.json",
-      "validator": "tools/final_format.py check --plan master/transfer-plan.json",
+      "validator": "tools/final_format.py <项目根>",
       "schema": "schemas/transfer-plan-v1.schema.json"
     },
     "story_master": {
       "path": "task/galgame/story-master.json",
-      "validator": "tools/final_format.py check",
+      "validator": "tools/final_format.py <项目根>",
       "schema": "schemas/galgame-story-master-v1.schema.json"
     }
   },

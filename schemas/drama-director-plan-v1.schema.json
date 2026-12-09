@@ -17,6 +17,7 @@
     "reference_registry_ref",
     "asset_registry_ref",
     "directorial_thesis",
+    "episode_engine",
     "story_model",
     "scenes",
     "dialogue_lines",
@@ -290,6 +291,24 @@
             "type": "boolean",
             "description": "True when the speaker's face reads on screen at the line; §9.1 #2."
           }
+        }
+      }
+    },
+    "series_context_ref": {
+      "type": "object",
+      "description": "多集项目：整部剧的系列故事只维护一份独立文件，每集计划只保存引用和哈希，不复制正文。",
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "相对项目根的路径，例如 task/common/series-bible.json"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         }
       }
     },
@@ -951,7 +970,8 @@
         "camera_design",
         "cut_in_reason",
         "cut_out_reason",
-        "duration_estimate"
+        "duration_estimate",
+        "edit_relation"
       ],
       "properties": {
         "shot_id": {
@@ -1084,7 +1104,7 @@
         },
         "edit_relation": {
           "type": "object",
-          "description": "本镜与上一镜的剪辑关系。切点发生在 Shot 与 Shot 之间，Job 边界不是剪辑边界。",
+          "description": "本镜与上一镜的剪辑关系（导演决定，没有默认值）。切点发生在 Shot 与 Shot 之间，Job 边界不是剪辑边界。场景的第一个镜头写 scene_opening，并在 viewer_gains 写这一镜开场要让观众先看到什么。",
           "required": [
             "type",
             "viewer_gains"
@@ -1092,6 +1112,7 @@
           "properties": {
             "type": {
               "enum": [
+                "scene_opening",
                 "action_match",
                 "eyeline_match",
                 "shot_reverse_shot",
@@ -1109,7 +1130,7 @@
             "viewer_gains": {
               "type": "string",
               "minLength": 8,
-              "description": "切之前观众看到什么，切之后又多知道了什么；continuous 写为何不切"
+              "description": "切之前观众看到什么，切之后又多知道了什么；continuous 写为何不切；scene_opening 写开场先给观众什么"
             }
           }
         },
@@ -1206,6 +1227,8 @@
         "timeline",
         "handoff_in",
         "handoff_out",
+        "continuity_mode",
+        "seam_method",
         "acceptance"
       ],
       "properties": {
@@ -1303,13 +1326,22 @@
         },
         "continuity_mode": {
           "enum": [
+            "scene_opening",
             "same_shot_continuation",
             "same_scene_new_angle",
             "time_jump",
             "location_change",
             "reaction_shot"
           ],
-          "description": "本 Job 相对上一 Job 的连续性类型。same_shot_continuation：继承姿态、动量、机位、构图、人物位置与道具，用上一 Job 真实尾帧作首帧；same_scene_new_angle：只继承空间位置、朝向、眼神、道具与表演状态，景别与构图按剪辑意图变化；其余按 skills/drama-director/references/short-drama-directing.md 的连续性表。"
+          "description": "本 Job 相对上一 Job 必须承接什么（导演决定）。scene_opening：场景第一个 Job，没有前序状态，开场状态由 handoff_in 自己定义。same_shot_continuation：同一镜头被生成上限拆开，姿态、动量、机位、构图、人物位置与道具都要接上。same_scene_new_angle：只承接空间位置、朝向、眼神、道具与表演状态，景别与构图按剪辑意图变化。其余按 skills/drama-director/references/short-drama-directing.md 的连续性表。"
+        },
+        "seam_method": {
+          "enum": [
+            "hard_cut",
+            "tail_frame_chain",
+            "keyframe_reconstruction"
+          ],
+          "description": "这个 Job 与上一个 Job 之间的画面用什么手段接（导演逐个接缝评估后填写，没有默认值，也可以不用任何续接）。hard_cut：直接硬切，不使用上一段的任何生成帧，连续性只靠 handoff 文字与常规参考图。tail_frame_chain：尾帧续接，把上一 Job 真实渲染的尾帧作为本 Job 的首帧（尾帧续接模板只接首帧），机位、光向、走位在接缝两侧写成同一套；按引擎说明，这样的段落不能再同时带参考图、引导视频或固定参考。keyframe_reconstruction：把上一 Job 的尾帧当作一张参考图重建场景，保留其他参考图，可以重新构图，但姿态和位置是重建出来的，不保证与上一段严格连续。scene_opening 的 Job 填 hard_cut。"
         },
         "reference_ids": {
           "type": "array",

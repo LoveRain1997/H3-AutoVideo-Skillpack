@@ -12,11 +12,11 @@
       "art_review_output": "task/art-review.md"
     },
     "drama": {
-      "scale": 100,
-      "delivery_threshold": 80,
-      "rubric_version": "drama-review/v1",
+      "scale": null,
+      "delivery_threshold": null,
+      "rubric_version": null,
       "rubric_path": "skills/drama-director/reviews/",
-      "blocker_policy": "评审 findings 中任何 critical 都阻断交付",
+      "blocker_policy": "评审只跑一轮、只提改进建议，critical 表示最该先改，不阻断交付；是否采纳、能否进入生成由用户确认（task/approval.json）。评审给出的分数只作记录，不作门槛",
       "review_schema": "review-report/v2"
     },
     "action_transfer": {

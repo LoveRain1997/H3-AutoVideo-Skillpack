@@ -136,7 +136,7 @@
 
 ### 18. Runner：`模板被改成了只支持 Blackwell 的量化，只能在 sm_120 / sm_121`
 - **根因**：模板的 `quant` 被写成只支持 Blackwell 的档位（例如 `dit=nvfp4a8`），本机显卡不是 RTX 50 系。
-- **对策**：非 Blackwell 机器别用 NVFP4——把模板改回通用缺省（`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`），或 INT4：`checkpoint` = `minimax-h3-ref2va-int4.safetensors`、`quant` = `dit=w4a8,vae-video-dec=int8`，重跑 `task/build.py`。注意 16GB 的 50 系卡默认就是 NVFP4（`profiles.json` 的 `format_by_vram_tier`），这不是错配；只有 `requires_cc` 不命中（sm_86 / sm_89）才需要换。
+- **对策**：非 Blackwell 机器别用 NVFP4——把模板改回通用缺省（`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`），或 INT4：`checkpoint` = `minimax-h3-ref2va-int4.safetensors`、`quant` = `dit=w4a8,vae-video-dec=int8`，重跑 `task/build.py`。通用缺省本身就是融合主干，覆盖五个模式；NVFP4 不是任何档位的默认（`resolver.format_by_vram_tier` 只有 `8gb → W6A8`），出现 NVFP4 量化只可能是显式 `--profile nvfp4` 带进来的。
 
 ### 19. 构建失败：`视频帧数必须是 17k+5 网格值` / `width=… 必须是 32 的正倍数`
 - **对策**：`seconds` 映射必须带 `"transform": "seconds_to_frames_17k5"`；`output.align` 写 `32`（照抄 Tela 示例配置就不会漏）。
@@ -199,16 +199,16 @@
 ### 33. 单窗爆显存（CUDA out of memory / 17.1 GiB > 预算）
 - **现象**：日志出现 `out of memory`、`allocation failed`、或 `single-pass needs ~X GiB > Y GiB VRAM budget`；任务失败。
 - **口径**：这是**真实失败**，不是提示词或参数写错。**不许**用切窗、缩时长、降分辨率去“绕过”——单窗是硬合同，预算只决定用哪套工作流 / 权重档。
-- **对策**：Runner 会打印【显存不足 · 真实失败】和处理顺序：① 换更省的权重档（int4 / w6a8；50 系 16GB 默认已是 NVFP4，再 OOM 就先换 int4）；② 经用户确认后才降 MP；③ 换卡 / 释放显存后 `--retry-failed` 重跑。查峰值用直播日志里的 `peak` 行，不要用 `cards` 估算。
+- **对策**：Runner 会打印【显存不足 · 真实失败】和处理顺序：① 换更省的权重档（int4 / w6a8；默认是 int8 融合主干，NVFP4 只在显式 `--profile nvfp4` 时才会在场）；② 经用户确认后才降 MP；③ 换卡 / 释放显存后 `--retry-failed` 重跑。查峰值用直播日志里的 `peak` 行，不要用 `cards` 估算。
 
 ### 34. 日志里没有窗口记录，凭什么说是单窗
 - **现象**：`tela serve` 日志没有 `windows=` 行，无法直接数窗口。
 - **口径**：v0.4.31 单次采样不打印窗口规划行，Runner 以“本次新增日志无分窗记录”判单窗；一旦出现 `context_window` 却读不到窗口数、或找不到 serve 日志，就判**未验证并失败**，不静默放行。外接服务（`tela_autostart=false`）必须把 `execution-policy.json` 的 `tela_server_log` 指到它的日志，否则不给过。
 
-### 35. NVFP4 权重跑错任务：首尾帧段不动 / 报 checkpoint 不支持
-- **现象**：16GB 的 50 系卡默认选了 `minimax-h3-ref2va-nvfp4.safetensors`，first_frame / last_frame 段却跑出空镜或直接失败。
-- **根因**：NVFP4 不是混合主干，是两份专用权重——`ref2va-nvfp4` 只覆盖 Ref2VA，`fl2va-nvfp4` 只覆盖 FL2VA，不能互换；而且一个 `tela serve` 只装载一份 checkpoint。
-- **对策**：FL2VA 段改用 `minimax-h3-fl2va-nvfp4.safetensors`（quant 仍是 `dit=nvfp4a8,vae-video-dec=int8`）；同一工程里既有 Ref2VA 又有 FL2VA，直接换 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` + `dit=int8`（一份覆盖两种），或按任务拆工程分别跑。Runner 预检会拦这两种误用，不用等出片才发现。
+### 35. 显式启用了 NVFP4，首尾帧段不动 / 报 checkpoint 不支持
+- **现象**：手动 `--profile nvfp4`（或把模板 checkpoint 改成 `minimax-h3-ref2va-nvfp4.safetensors`）后，first_frame / last_frame 段跑出空镜或直接失败。
+- **根因**：NVFP4 不是融合主干，是两份专用权重——`ref2va-nvfp4` 只覆盖 Ref2VA，`fl2va-nvfp4` 只覆盖 FL2VA，不能互换，也都不覆盖 T2VA/L2VA；一个 `tela serve` 只装载一份 checkpoint。默认方案是 int8 融合主干，本来不会遇到这个问题。
+- **对策**：回默认融合主干（`minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` + `dit=int8`，一份覆盖五个模式）；确实要用 NVFP4 就按段拆工程，Ref2VA 段配 `minimax-h3-ref2va-nvfp4.safetensors`、FL2VA 段配 `minimax-h3-fl2va-nvfp4.safetensors`（quant 仍是 `dit=nvfp4a8,vae-video-dec=int8`）。Runner 预检会拦这两种误用，不用等出片才发现。
 
 ## 图片引擎与环境约束（2026-12-08 实锤）
 

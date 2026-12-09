@@ -62,9 +62,10 @@ class ProfilesSplit(unittest.TestCase):
         self.assertNotIn("FL2VA", ck["ref2va"]["covers"])
         self.assertIn("Ref2VA", ck["ref2va"]["covers"])
 
-    def test_16gb_default_still_ref2va_target(self):
-        # 16GB 档默认只对 Ref2VA 生效；resolver 目标仍是 resolve-ref2va
-        self.assertEqual(PROFILES["resolver"]["format_by_vram_tier"].get("16gb"), "NVFP4")
+    def test_no_vram_tier_forces_nvfp4(self):
+        # 用户 2026-12-09：默认一律融合主干，NVFP4 仅显式 --profile；resolver 目标仍是 resolve-ref2va
+        self.assertNotIn("16gb", PROFILES["resolver"]["format_by_vram_tier"])
+        self.assertEqual(PROFILES["resolver"]["format_by_vram_tier"].get("8gb"), "W6A8")
         self.assertEqual(PROFILES["resolver"]["target"][:6], "Ref2VA")
 
 
