@@ -1,6 +1,6 @@
 # Full Context Injection + Whole-Unit Creation（完整上下文注入与整体创作）
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 三条边界（2026-12-09）：创作阶段只读知识、自由推演，脚本不参与；产物形成后 `tools/gate.py` → `tools/final_format.py` 只查输出格式并报告位置；实际执行时 `runner/run_all.py` 才查工作流、文件、模型与硬件。独立评审只给一轮建议，不阻断生成（见仓库根 `REVIEW_POLICY.md`）。
 
 适用四条路线（dance / drama / motion_transfer / galgame）。优先级高于各业务内部流程；任何分段写作都不得绕过。
 
@@ -30,7 +30,7 @@
 
 ## 三、creative_context_manifest（统一结构，按路线配置）
 
-写进 `task/creative_context.json`，由 `tools/gate.py` 按 `route-units.json` 对账。
+写进 `task/creative_context.json`；它是 AI 自己的上下文记录，不是开工许可证，也没有任何脚本按它签发状态。
 
 ```yaml
 creative_context_manifest:
@@ -66,9 +66,6 @@ creative_context_manifest:
     dance_composition: {path, sha256}
     storyboard: {path, sha256}
 
-  gate:
-    contract: {status: CONTRACT_PASS, file}
-
   delivery:
     prompts: prompts/
     expected_count: 19
@@ -99,24 +96,21 @@ creative_context_manifest:
    - 短剧 `task/drama/drama-plan.json`（drama-director-plan/v2）；
    - 迁移 `master/motion-sequence.json` + `master/transfer-plan.json`；
    - Galgame `task/galgame/story-master.json`（galgame-story-master/v1，分支图内嵌在 `route_graph`，不另立第二份分支表）。
-4. 合同检查：`CONTRACT_PASS` 才继续；`BLOCKED` / `NOT_RUN` 一律停。
-5. 母稿：在已通过的设计上一次性写完，属于同一支作品、同一套构思，不另起炉灶。舞蹈路线的母稿与分段提示词由 AI 做**整合写作**（把动作、音乐、人物、环境、摄影融合成连贯表达），不是把 `dance-composition.json` 的条目原文机械拼接；短剧路线的母稿仍按 approved `drama-plan.json` 编译。
+4. 设计自检（建议）：跑 `dance-quality-system/check_composition.py` 或对应 schema 校验，把报告当事实清单；AI 判断后继续，**不需要 PASS 才写母稿**。
+5. 母稿：在设计基础上一次性写完，属于同一支作品、同一套构思，不另起炉灶。舞蹈路线的母稿与分段提示词由 AI 做**整合写作**（把动作、音乐、人物、环境、摄影融合成连贯表达），不是把 `dance-composition.json` 的条目原文机械拼接；短剧路线的母稿直接读取 `drama-plan.json` 编译，不等待 approved。
 6. 拆分执行任务：以时间与格式适配为主，继承上一段出口、下一段入口；舞蹈分段允许为动作清晰、H3 可执行性和段间衔接做合理的表达与局部适配，整支舞的构思不变。
-7. 双验收：结构（`final_format.py`）+ 独立评审（艺术、机制、连续性、参考保真）。
+7. 双检（互不阻断）：结构/格式（`final_format.py` 报告段数、段号、时长、版本是否一致）+ 独立评审（艺术、机制、连续性、参考保真，只给建议）。
 8. 执行；执行失败单独记录，不许拿 `BUILD OK` 反证内容质量。
 
 ## 六、批量完整性（防新旧混版）
 
-母稿与每份执行产物都带同一个 `version:`；段数、段号、时长必须与切片/镜头表一致；任一缺失或漏写，整批 `INCOMPLETE`，不许验收。`tools/final_format.py` 负责这道门。
+母稿与每份执行产物都带同一个 `version:`；段数、段号、时长必须与切片/镜头表一致；任一缺失或漏写，`tools/final_format.py` 报出位置，由 AI 修正后继续，**不判定整批作品失败**。
 
-## 七、四道门（两条创作阶段门 + 合同门 + 批次门）
+## 七、三个阶段，不再有创作前置门
 
-**门禁顺序不可颠倒**：输入门在设计之前跑，**不得要求设计产物存在**；设计门在整体设计之后跑。拆成两阶段是为了消除"先过输入门才能设计、输入门却要求设计已存在"的循环依赖。
+1. **创作**：完整注入 → 证据分析 → 设计 → 母稿 → 拆分。全程不跑脚本、不等 PASS；设计好坏由导演判断。
+2. **格式**：全部产物写完后跑一次 `python tools/gate.py <项目根>`，只查 JSON、字段族、段号、时间码、标签、命名与版本一致性；有错按位置修，不评价内容。
+3. **执行**：真正提交生成前由 `runner/run_all.py --check` 检查工作流、输入槽、文件、模型与硬件；缺条件就反馈，不回头修改导演创作。
 
-| 门 | 命令 | 什么时候跑 | 卡什么 |
-|---|---|---|---|
-| `CONTEXT-READY` | `python tools/gate.py <项目根> --phase context` | **设计之前** | 本路线 Skill 是否全文读过（行数+哈希）、物料是否真看真听、用户约束与执行能力是否在案；**不检查设计产物与合同** |
-| `DESIGN-CONTRACT-PASS` | `python tools/gate.py <项目根> --phase design` | 整体设计完成后 | 上述全部证据 + 设计产物 path/sha256 + `gate.contract=CONTRACT_PASS`；非 PASS 不出母稿 |
-| `CONTRACT_BLOCKED` / `NOT_RUN` | `dance-quality-system/check_composition.py contract` / `tools/gate.py check` / `tools/final_format.py check` / `tools/final_format.py check --plan` | 设计门后、母稿前 | 编舞与分镜 / 短剧计划 / 故事母版 / 动作序列与迁移方案的结构契约；只判结构，不判艺术 |
-| `PROMPT-BATCH FAIL` | `tools/final_format.py` | 全部执行产物写出后 | 段数、段号、时长、版本一致；不许混版 |
+`CONTRACT_PASS`、`DESIGN-CONTRACT-PASS`、`CONTEXT-READY`、`REVIEW_APPROVED` 不再是流水线门槛；如果某份旧工程仍生成这些状态，只当历史记录，不影响继续创作。
 

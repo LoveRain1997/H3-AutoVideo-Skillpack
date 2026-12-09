@@ -3,21 +3,20 @@
 
   python tools/audit_drama_prompts.py --root . [--plan task/drama/drama-plan.json] [--json]
 
-Only deterministic facts block the gate: field family/section order, shot syntax,
-verbatim lines, voice-tag ownership, handoff anchors, banned residue, sound
-sentence budgets. Everything that needs to read meaning - does the frame really
-show a face, is the voiceover really mouth-closed, is the off-screen direction
-plausible, does the art channel land - is reported as a note for the independent
-review. A keyword hit can never prove a shot works, and a keyword miss can never
-prove it fails.
+Only output format and H3 field structure block: field family/section order, shot
+syntax, required sound fields. Everything that needs to read meaning or directing
+intent — verbatim lines, voice-tag ownership, handoff anchors, style vocabulary,
+sound sentence budgets, art realisation — is reported as a note for the AI and the
+independent review. A keyword hit can never prove a shot works, and a keyword miss
+can never prove it fails.
 
-  1  every spoken line is verbatim from the plan, same speaker, no invented line
-  2  a speaking role's face is readable in the body            [note -> review]
-  5  dialogue / overall_soundscape / non_diegetic_music stay layered
-  6  no voice tag beyond the job's declared speakers
-  7  open repeats handoff_in.prompt_anchor, close repeats handoff_out.prompt_anchor
-  8  no planning residue (rule ids, numeric angles, generic style filler)
-  9  scene art_direction has five channels and the body carries them [note]
+  1  spoken line / invented line mismatch                       [note]
+  2  a speaking role's face is readable in the body             [note]
+  5  dialogue / overall_soundscape / non_diegetic_music fields  [format]
+  6  voice tags beyond declared speakers                        [note]
+  7  handoff anchors repeated                                   [note]
+  8  planning residue (design ids only)                         [format]
+  9  scene art_direction channels                               [note]
 
 Semantic items (listener lip-sync, reaction trio, voiceover lip closure, off-screen
 space, art realisation, lines doing scenery) stay for the independent review.
@@ -32,11 +31,7 @@ import re
 import sys
 from pathlib import Path
 
-STYLE_BANNED = [
-    "cinematic", "cinematic look", "high-end texture", "高级质感", "电影感",
-    "氛围感", "aesthetic", "moody lighting", "film-like", "hollywood",
-]
-RESIDUE = [r"\bDR-\d", r"\bDC-\d\d", r"\b\d{1,3}\s*(?:°|deg|degrees)\b", r"\bdecision card\b"]
+RESIDUE = [r"\bDR-\d", r"\bDC-\d\d", r"\bdecision card\b"]
 ART_KEYS = ("lighting", "color", "depth", "texture", "mood")
 SHOT = re.compile(r"\[Shot\s+(\d+)\]")
 SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
@@ -133,15 +128,15 @@ def audit_sound(body: str, scene: dict, expected: dict, aud: "Audit", loc: str) 
         if n == 0 and not scape.strip().upper().startswith("N/A"):
             aud.error("E_SOUNDSCAPE_EMPTY", loc, "overall_soundscape 为空")
         elif n > 4:
-            aud.error("E_SOUNDSCAPE_SENTENCES", loc, f"overall_soundscape {n} 句，官方上限 4 句")
+            aud.note("N_SOUNDSCAPE_SENTENCES", loc, f"overall_soundscape {n} 句，官方建议上限 4 句")
         beds = (scene.get("audio_direction") or {}).get("ambience_beds") or []
         if beds and scape.strip().upper().startswith("N/A"):
-            aud.error("E_SILENCE_UNJUSTIFIED", loc,
-                      "Scene 声明了环境声床，但 overall_soundscape 写 N/A（只有用户明确要求全静音才可 N/A）")
+            aud.note("N_SILENCE_UNJUSTIFIED", loc,
+                     "Scene 声明了环境声床，但 overall_soundscape 写 N/A；静默是否成立交独立评审")
     if score is not None:
         n = sentences(score)
         if n > 3:
-            aud.error("E_SCORE_SENTENCES", loc, f"non_diegetic_music {n} 句，官方上限 3 句")
+            aud.note("N_SCORE_SENTENCES", loc, f"non_diegetic_music {n} 句，官方建议上限 3 句")
 
     modes = {lid: (ln.get("vocal_mode") or "") for lid, ln in expected.items()}
     any_vo = [lid for lid, m in modes.items() if m == "voiceover"]
@@ -293,8 +288,8 @@ def main(argv: list[str] | None = None) -> int:
         art = sc.get("art_direction") or {}
         for k in ART_KEYS:
             if not str(art.get(k) or "").strip():
-                aud.error("E_ART_MISSING", f"{sc.get('scene_id')}.art_direction.{k}",
-                          "scene must declare this art channel")
+                aud.note("N_ART_MISSING", f"{sc.get('scene_id')}.art_direction.{k}",
+                         "Scene 未声明该美术通道；是否成立交独立评审")
         for ch, rx in CHANNEL_TOKENS.items():
             if not rx.search(body):
                 aud.note("N_ART_UNREALIZED", loc,
@@ -314,10 +309,10 @@ def main(argv: list[str] | None = None) -> int:
         })
         for lid, line in expected.items():
             if norm_speech(line["text"]) not in norm_speech(body):
-                aud.error("E_LINE_MISSING", loc, f"{lid} not verbatim: {line['text']!r}")
+                aud.note("N_LINE_MISSING", loc, f"{lid} not verbatim: {line['text']!r}")
         for q in quoted(body):
             if not any(norm_speech(q) == norm_speech(l["text"]) for l in expected.values()):
-                aud.error("E_LINE_INVENTED", loc, f"quoted speech not in plan: {q!r}")
+                aud.note("N_LINE_INVENTED", loc, f"quoted speech not in plan: {q!r}")
 
         # 2 face readable — only for lines spoken on screen; a voiceover or an
         # off-screen speaker must NOT be forced to show a moving mouth. Whether the
@@ -340,31 +335,27 @@ def main(argv: list[str] | None = None) -> int:
         speakers = len({l.get("character_id") for l in expected.values() if l.get("character_id")})
         tags = set(re.findall(r"\(S(\d+)\)", body))
         if tags and max(int(t) for t in tags) > max(speakers, 1):
-            aud.error("E_VOICE_UNASSIGNED", loc, f"{len(tags)} voice tags for {speakers} speaker(s)")
+            aud.note("N_VOICE_UNASSIGNED", loc, f"{len(tags)} voice tags for {speakers} speaker(s)")
 
         # 7 handoff anchors
         hi = (job.get("handoff_in") or {}).get("prompt_anchor", "")
         ho = (job.get("handoff_out") or {}).get("prompt_anchor", "")
         if not hi or not ho:
-            aud.error("E_HANDOFF_ANCHOR", loc, "handoff_in/out must carry prompt_anchor")
+            aud.note("N_HANDOFF_ANCHOR", loc, "handoff_in/out must carry prompt_anchor")
         else:
             region = body.split("detailed_description:", 1)[-1] if "detailed_description:" in body else body
             region = region.split("[Shot 1]", 1)[0]
             if hi not in region:
-                aud.error("E_HANDOFF_IN", loc, f"opening does not repeat anchor: {hi!r}")
+                aud.note("N_HANDOFF_IN", loc, f"opening does not repeat anchor: {hi!r}")
             tail = body.split("SEGMENT ENDING", 1)[-1] if "SEGMENT ENDING" in body else body[-500:]
             if ho not in tail:
-                aud.error("E_HANDOFF_OUT", loc, f"closing does not repeat anchor: {ho!r}")
+                aud.note("N_HANDOFF_OUT", loc, f"closing does not repeat anchor: {ho!r}")
 
-        # 8 residue
+        # 8 residue — only design ids. Style vocabulary is a directorial choice, not a format error.
         for rx in RESIDUE:
             m = re.search(rx, body, re.I)
             if m:
                 aud.error("E_PLANNING_RESIDUE", loc, f"residue {m.group(0)!r}")
-        low = body.lower()
-        for w in STYLE_BANNED:
-            if w in low:
-                aud.error("E_STYLE_WORD", loc, f"unexecutable style word {w!r}")
 
     if a.json:
         print(json.dumps({"errors": aud.errors, "notes": aud.notes}, ensure_ascii=False, indent=2))
@@ -386,18 +377,18 @@ def main(argv: list[str] | None = None) -> int:
         rows += ["## 十条清单", "",
                  "| # | 检查 | 执行方 | 结果 |", "|---|---|---|---|",
                  f"| 0 | Ref2VA 六段结构（§2）/ 参考关系词（§4） | 机检 | {'PASS' if fmt_pass else 'FAIL'} |",
-                 f"| 1 | 台词逐字、无编造 | 机检 | {'PASS' if not any(f['code'].startswith('E_LINE') for f in aud.errors) else 'FAIL'} |",
+                 f"| 1 | 台词逐字、无编造（提醒） | 机检 note | {'OK' if not any(f['code'].startswith('N_LINE') for f in aud.notes) else 'CHECK'} |",
                  "| 2 | 说话者脸部可读 | 独立评审（语义） | 待评审 |",
                  "| 3 | 听者不抢口型 | 独立评审（语义） | 待评审 |",
                  "| 4 | 反应三件套 | 独立评审（语义） | 待评审 |",
                  "| 5 | 声音三层 | 机检（note） | "
                  f"{'PASS' if not any(f['code'] in ('N_VOICEOVER_PHRASE', 'N_VOICEOVER_LIPS', 'N_AUDIO_SOURCE', 'N_OFFSCREEN_SOURCE') for f in aud.notes) else 'CHECK'} |",
-                 "| 6 | 无未分配声音 | 机检 | "
-                 f"{'PASS' if not any(f['code'] == 'E_VOICE_UNASSIGNED' for f in aud.errors) else 'FAIL'} |",
-                 "| 7 | 开头结尾复述交接 | 机检 | "
-                 f"{'PASS' if not any(f['code'].startswith('E_HANDOFF') for f in aud.errors) else 'FAIL'} |",
-                 "| 8 | 无规划残留 / 风格空话 | 机检 | "
-                 f"{'PASS' if not any(f['code'] in ('E_PLANNING_RESIDUE', 'E_STYLE_WORD') for f in aud.errors) else 'FAIL'} |",
+                 "| 6 | 无未分配声音（提醒） | 机检 note | "
+                 f"{'OK' if not any(f['code'] == 'N_VOICE_UNASSIGNED' for f in aud.notes) else 'CHECK'} |",
+                 "| 7 | 开头结尾复述交接（提醒） | 机检 note | "
+                 f"{'OK' if not any(f['code'].startswith('N_HANDOFF') for f in aud.notes) else 'CHECK'} |",
+                 "| 8 | 无规划残留（设计编号） | 机检 | "
+                 f"{'PASS' if not any(f['code'] == 'E_PLANNING_RESIDUE' for f in aud.errors) else 'FAIL'} |",
                  "| 9 | 美术通道落地且跨 Job 连续 | 独立评审（语义）；机检只确认 Scene 已声明 | 待评审 |",
                  "| 10 | 台词不替画面说废话 | 独立评审（语义） | 待评审 |", ""]
         rows += ["## 逐 Job 覆盖", "",

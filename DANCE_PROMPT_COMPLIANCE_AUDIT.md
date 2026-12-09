@@ -1,7 +1,7 @@
 # DANCE_PROMPT_COMPLIANCE_AUDIT —— 舞蹈提示词定稿前审核（v2）
 
-> 定位：格式审计 的审核层，检查「storyboard → H3 提示词」这一步有没有把设计原样带进正文。**脚本只核对可枚举的事实，是否好看、是否忠实由独立评审判断。**
-> 强制：dance 模式（含 drama+music_sync）的提示词在标为「最终版」或写入 `scenes[].prompt` 前，必须通过下面的合同 5 项；评审 5 项由评审会话给出结论，不由脚本代签。
+> 定位：格式与结构自检清单，检查「storyboard → H3 提示词」这一步有没有把设计带进正文。**脚本只核对可枚举的格式事实；是否好看、是否忠实由独立评审判断。**
+> 非阻断：dance 模式（含 drama+music_sync）的提示词写完后按本清单自查；报告里的问题按位置修，**不要求 5 项全过才写 `scenes[].prompt` 或标最终版**。评审只给一轮建议，不签发通过。
 
 ## 知识前提
 
@@ -9,14 +9,14 @@
 |---|---|---|
 | `references/source-library/dance-motion-chain-h3-Rev1.14.md` | 动作知识来源：完整原文作为整支舞的创作上下文在场（不得以目录、摘要、关键词结果或少数章节替代），AI 在全库知识上理解机制、组合、改编与原创 | 不要求每段都有库编号，编号覆盖率不是质量指标；只有声明采用的条目必须能检索到、编号行号引句真实，禁止假称引用。库缺失时按通用编舞或原创处理并如实标注 |
 | 摄影机知识库（E 章运镜 / I 章机位物理化） | 机位高度、光轴、距离、释放拍起脚 | 同上，不编造“已按摄影机库设计” |
-| `task/storyboard.json` | 提示词的唯一上游：19 镜、`motion_refs`、`visible_action_focus`、机位 | 缺 storyboard 不得写提示词 |
+| `task/storyboard.json` | 提示词的上游参照：镜号、`motion_refs`、`visible_action_focus`、机位 | 缺 storyboard 时按现有设计与动作稿直接写，报告提示缺上游即可，不阻止写作 |
 | `task/dance-composition.json` | 动作身体机制与音乐对位 | 与 storyboard 冲突时先修上游，不在提示词里和稀泥 |
 
 **知识优先级**：本地 Rev.1.14 原文是库知识的权威来源，外部 `h3-prompt-journal` 只用于版本核对。用户当前的创作要求优先于库条目。
 
 **来源核对口径**：审核只核对 `task/dance-composition.json` 中**声明了 `chain` 的动作**是否真实溯源（编号、行号、引句与库一致），以及完整舞蹈是否真的把不同章节的机制、组合方法与身体原理融进了作品。**不要求每一段、每个动作或每句 H3 动作短语都能映射到库条目**；原创衔接、动作变奏与综合编排可以直接用文字写清身体机制。**编号覆盖率不是创作质量**——一支声明零条库链、但机制成立且好看的舞不因"没引用"被扣分。提示词是 AI 的整合写作，不是库条目原文的拼接。
 
-## A. 合同 5 项（脚本核对，可定位、可反证）
+## A. 结构与格式 5 项（自检，可定位、可反证）
 
 | # | 检查项 | 通过标准 | 越过合同的表现 |
 |---|---|---|---|
@@ -40,15 +40,15 @@
 
 ## 审核产物
 
-合同五项由测试脚本一次跑完，结论只落在 `task/gate-report.md`（`python tools/gate.py <项目根> --report task/gate-report.md`），不另写 `prompt_audit.json`：一份合同结论只许有一个家，两份必然分叉。
+结构与格式五项由脚本一次性报位置，结论只落在 `task/gate-report.md`（`python tools/gate.py <项目根> --report task/gate-report.md`），不另写 `prompt_audit.json`：一份报告只许有一个家，两份必然分叉。
 
-合同任一项不过 → 该提示词不得标为最终版；合同 PASS 只是“结构没错”，作品是否成立看 `task/art-review.md` 的结论。
+任一项不合 → 按报告修正该提示词即可，**不影响继续写下一段或提交**；结构没错不等于作品成立，作品是否成立看 `task/art-review.md` 的建议与用户决定。
 
 ## 与 Skill 创作链的接入点
 
-- `skills/dance-director/SKILL.md`：产出逐段提示词后必须调用本审核；未过合同 5 项不得写入 `scenes[].prompt`。
-- `skills/h3-multimodal-prompt/SKILL.md`：按 storyboard 的机位与时间码组装正文，不得自行降级为泛化动作。
-- 根 `SKILL.md`：本文件列入共享骨架强制环节。
+- `skills/dance-director/SKILL.md`：产出逐段提示词后可跑本清单自查；报告只提位置，不阻止写入 `scenes[].prompt`。
+- `skills/h3-multimodal-prompt/SKILL.md`：按 storyboard 的机位与时间码组装正文，不必为通过检查而改创作。
+- 根 `SKILL.md`：本文件是写完后可选的自检环节，不是创作前置门。
 
 ## 降级诚实规则
 

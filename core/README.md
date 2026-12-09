@@ -39,17 +39,11 @@ core/
 # 初始化项目骨架（--dry-run 只报告；已存在 task/ 则拒绝）
 python tools/init_creative_project.py --root task/my-project \
     --domain drama --supporting-domains asset,audio --title "Episode 01" [--dry-run]
-
-# 校验项目索引 + 四个权威文档（合同/来源/Canon/参考权责）
-python tools/final_format.py check task/my-project/task/creative_project.json [--json]
-
-# 校验资产注册（canonical/variant/审批/文件/哈希/引用）
-python tools/gate.py check task/my-project/task/common/asset-registry.json \
-    --reference-registry task/my-project/task/common/reference-registry.json \
-    --root task/my-project [--json]
 ```
 
-错误码族：`E_SCHEMA_*`（结构）、`E_ID_*`（重复 ID）、`E_REF_*`（路径/引用不存在）、`E_HASH_*`（哈希不符）、`E_AUTH_*`（权责/证据违规）、`E_TIME_*`（时间字段）、`E_APPROVAL_*`（未批准）、`E_FILE_*`/`E_CYCLE_*`（资产文件/变体环）；`W_*` 为不阻断的警告。退出码：0 通过、1 有错、2 用法错误。
+`creative_project.json` 与资产注册按对应 schema 直接写；当前没有独立的 CLI 校验入口，不要调用不存在的 `final_format.py check` 或 `gate.py check`。产物写完后如需查 H3 输出格式，运行 `python tools/gate.py <项目根>`（只查格式，不查权责与批准）。
+
+错误码族：`E_SCHEMA_*`（结构）、`E_ID_*`（重复 ID）、`E_REF_*`（路径/引用不存在）、`E_HASH_*`（哈希不符）、`E_TIME_*`（时间字段）、`E_FILE_*`/`E_CYCLE_*`（资产文件/变体环）；`N_*` 与 `W_*` 为不阻断的提示。
 
 ## 边界（不允许发生的事）
 

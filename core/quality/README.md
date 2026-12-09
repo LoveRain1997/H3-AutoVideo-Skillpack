@@ -28,49 +28,44 @@
 | **L0 用户意图与授权** | 用户 | 创作目标、素材权责、改编授权、人物身份、最终取舍 | — |
 | **L1 证据与知识** | 制作 AI | 参考素材、原文、音视频、知识库、模型与工作流能力 | 编造库外编号、假称已读 |
 | **L2 AI 创作** | 创作者 AI | 内容、结构、动作、镜头、场景、提示词 | 自评代替评审 |
-| **L3 脚本合同** | 检查器 | schema、id、引用、文件、时间、哈希、槽位、依赖、能力、运行协议 | 判断艺术质量、按数量给结论 |
+| **L3 输出格式** | 检查器 | JSON、字段族、编号、时间码、标签、命名、版本一致性 | 判断艺术质量、按数量给结论、签发创作许可 |
 | **L4 独立评审** | 评审 AI | 表达、正确性、逻辑、物理、连续性、可执行性、素材忠实度 | 替用户决定创作方向；无证据下结论 |
-| **L5 最终验收** | 验收流程 | 合同状态 + 评审结论 + 路线质量标准 + 必要授权 | 把 NOT_RUN / UNSCORED / WAIVED 写成通过 |
+| **L5 执行与交付** | 执行/验收 | Runner 检查工作流、文件、输入槽、模型与硬件；用户决定是否采纳建议 | 把 NOT_RUN / UNSCORED / WAIVED 写成通过 |
 
-## 九态状态协议
+## 三种结果，不再有九态流水线
 
-| 状态 | 谁产生 | 含义 |
+| 结果 | 谁产生 | 含义 |
 |---|---|---|
-| `CONTRACT_PASS` | 脚本 | 合同与配置合法 |
-| `CONTRACT_BLOCKED` | 脚本 | 存在确定性错误 |
-| `CONTRACT_NOT_RUN` | 脚本 | 检查未跑完，不能冒充通过 |
-| `REVIEW_APPROVED` | 评审 | 无阻断问题且评分达标 |
-| `REVIEW_REPAIR` | 评审 | 需要修复 |
-| `REVIEW_WAIVED` | 用户授权 | 用户明确接受未评审风险，不等于通过 |
-| `UNSCORED` | 流程 | 尚未正式评分 |
-| `REVIEW_REQUIRED` | 流程 | 尚不能正式验收 |
-| `FINAL_ACCEPTED` | 验收 | 正式接受交付 |
+| `FORMAT_OK` / `FORMAT_ISSUES` | `tools/gate.py` | 输出格式无误 / 有格式错误，按文件与字段位置修正 |
+| `N_*` / `NOTE` | `final_format.py`、`h3_rules/*` | 语义与来源事实提醒，交 AI 判断，不阻断 |
+| `REVIEW_ADVICE` | 独立评审 | 一轮改进建议；用户决定是否采纳；不是 approved 门 |
+| `EXEC_READY` / `EXEC_BLOCKED` | `runner/run_all.py --check` | 实际执行条件是否具备（工作流、文件、模型、硬件） |
 
-合成规则（不得各路线自定）：
+规则：
 
-1. `CONTRACT_NOT_RUN` 不得升级为 `CONTRACT_PASS`；缺依赖就如实 NOT_RUN。
-2. `REVIEW_WAIVED` 不得升级为 `REVIEW_APPROVED`；交付物必须标注"未经独立评审"。
-3. `UNSCORED` 不得升级为 `REVIEW_APPROVED`；缺分就是缺分。
-4. `FINAL_ACCEPTED` 只在前两级满足且用户确认后产生；前两级任一不满足都不产生。
+1. 格式错误只说明文件不合法，不说明作品不好；修格式不等于改创作。
+2. 语义提醒不是失败；脚本不得把 `N_*` 升级成阻断。
+3. 评审建议不是批准；用户不采纳也能继续生成。
+4. 执行阻断只在真正提交时出现，不回头修改导演创作。
 
-细则：[合同协议](contract-protocol.md) · [评审协议](review-protocol.md) · [最终验收](final-acceptance.md) · [路线质量线](quality-bar.json) · **[完整上下文注入与整体创作](whole-work-first.md)** · **[路线创作单位表](route-units.json)**（含各路线设计产物的默认路径与校验器 `plan_contracts`） · **[参考权威](reference-authority.md)**。
+细则：[合同协议（历史）](contract-protocol.md) · [评审协议](review-protocol.md) · **[完整上下文注入与整体创作](whole-work-first.md)** · **[参考权威](reference-authority.md)**。
 
-## 创作前置的三道门（全路线适用）
+## 创作 → 格式 → 执行
 
-| 门 | 脚本 | 卡什么 |
+| 阶段 | 做什么 | 不做什么 |
 |---|---|---|
-| `CONTEXT-READY` / `DESIGN-CONTRACT-PASS` | `tools/gate.py <项目根> --phase context\|design` | 两阶段：`context` 在设计前只查 Skill 全文（行数+哈希）、物料真看真听、用户约束与执行能力，**不要求设计产物**；`design` 在设计后加查设计产物 path/sha256 与 `gate.contract=CONTRACT_PASS`。按 `task/creative_context.json` + `route-units.json` 对账；skills 只接受规范列表形态，route 必须由 context/build-config 声明（不从文件名猜） |
-| `CONTRACT_BLOCKED` / `NOT_RUN` | 路线合同脚本：`dance-quality-system/check_composition.py contract` / `tools/gate.py check` / `tools/final_format.py check` / `tools/final_format.py check --plan` | 编舞与分镜 / 短剧计划 / 故事母版 / 动作序列与迁移方案的结构契约；非 PASS 不出母稿 |
-| `PROMPT-BATCH FAIL` | `tools/final_format.py` | 段数、段号、时长、版本与母稿一致；新旧混版、漏写一律整批失败 |
+| **创作** | 完整读 Skill 与知识、构思、设计、写母稿与提示词 | 不跑准入脚本，不等 `CONTEXT-READY` / `CONTRACT_PASS` |
+| **格式** | 写完后跑一次 `python tools/gate.py <项目根>`，只修 JSON/字段/编号/时间码/标签/版本 | 不判合同、能力、批准、成片，不写 gate-status |
+| **执行** | 提交前 `runner/run_all.py --check` 查工作流、输入槽、文件、模型与硬件 | 不重写导演创作，不评价作品好坏 |
 
 ## 路线分工
 
-| 路线 | 合同脚本 | 专业标准（评审侧） |
+| 路线 | 格式检查 | 专业标准（评审侧） |
 |---|---|---|
-| dance | `dance-quality-system/check_composition.py` | `skills/dance-director/reviews/` |
-| drama | `tools/final_format.py`、`tools/gate.py`、`tools/gate.py` | `skills/drama-director/reviews/`（迁移中） |
+| dance | `dance-quality-system/check_composition.py`、`tools/final_format.py` | `skills/dance-director/reviews/` |
+| drama | `tools/final_format.py`、`tools/gate.py` | `skills/drama-director/reviews/`（迁移中） |
 | action_transfer | `tools/final_format.py`（motion_transfer 分支） | `skills/video-reverse/reviews/`（迁移中） |
-| galgame | `tools/final_format.py`、`tools/final_format.py`、`tools/gate.py` | `skills/galgame-director/reviews/`（迁移中） |
+| galgame | `tools/final_format.py`、`tools/gate.py`、launcher `--check` | `skills/galgame-director/reviews/`（迁移中） |
 
 **脚本白名单原则**：每条路线只保留可枚举、可定位、可反证、不依赖语义理解的规则。清单里没有的判断，一律不得由脚本输出 ERROR。
 

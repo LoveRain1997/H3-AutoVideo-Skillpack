@@ -5,7 +5,7 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 
 # H3 AutoVideo Skillpack（舞蹈 + 短剧 + Galgame 统一包）
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 三条边界（2026-12-09）：创作阶段 AI 自主分析、导入知识、构思与写作，脚本不参与；产物形成后 `tools/gate.py` → `tools/final_format.py` 只查输出格式并报告位置；实际执行才由 Runner 检查工作流、文件、模型与硬件。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 > **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再由 `skills/intent-router/SKILL.md` 分流到对应任务路线（G0–G8 仅适用于舞蹈创作）。**本文件只是能力与边界的索引，各专题正文只存在于对应文件里，本文件不重复抄写。** 违反首读顺序 = 本次任务不合格。
 
@@ -119,9 +119,9 @@ python scripts/h3av.py status || python scripts/h3av.py init
 - `runner/run_all.py`：**唯一 Python 文件**，内置 UI→API 转换器 + ComfyClient + TelaClient（`tela serve` 的 HTTP 通道与 `tela render` 的命令行通道）+ 渲染 + 状态机 + 服务发现 + 环境自举 + ffmpeg 合成。
 - `skills/cf-workflow-analyzer` / `skills/workflow-adapter`：分析用户导出的 API 工作流（界面格式先纠正），沿连线验证输入/输出/参数，写映射；确认不了就留空报错，不编造。
 - `EXPECTED_OUTPUT.md`：**强制交付契约**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
-- `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：舞蹈提示词定稿前强制审核，10 项全过才可定稿；缺动作库诚实降级。
+- `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：舞蹈提示词定稿前的自检清单；10 项只给建议，不阻断定稿；缺动作库诚实降级。
 - `skills/video-reverse/SKILL.md`：动作迁移反推强制协议；参考视频复刻或换人必须先反推再写提示词，禁止凭空创作动作。
-- `skills/drama-director/SKILL.md`：短剧导演规划强制层（AI 原生导演）；没有过结构门且 approved 的 `task/drama/drama-plan.json`，不得写最终提示词；一个 Job 只承载一个真实镜头，装不下就拆段，不压缩。
+- `skills/drama-director/SKILL.md`：短剧导演规划层（AI 原生导演）；计划写完后直接读用，**不需要结构门或 approved**；一个 Job 可承载一个或多个真实镜头，装不下就拆段，不压缩。
 - `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、契约与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
 - `--check` 输出 `workflow-capability.md`（比例/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调-固定-不明状态）与输出配置摘要，供用户核对。
 
@@ -148,7 +148,7 @@ python run_all.py --shutdown                          # 全部目标段完成且
 - `completed` / `submitted` / `intent` / `unknown` / `failed` 状态分明；提交前写意图、拿到 id 后写回；不确定就不重投。
 - 执行完成但 outputs 空 = 诚实失败；`node_errors` 原样透出。
 - **任务资料不进仓库，skill 只吸收写作经验**：临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，一律放会话工作区；仓库内只放有测试、有文档接入、已登记 `PACKAGE_MANIFEST.json` 的正式文件；提交前逐项核对 `git status`，按显式路径添加。
-- **TELA_SINGLE_PASS_POLICY：单窗是硬执行合同，不是可选项**：所有业务段 ≤15 秒（24 fps → 360 帧），一个窗口装得下整段，所以整条 H3 流水线（舞蹈 / 短剧 / 动作迁移 / Galgame 视频）**永久禁止分窗**。窗口参数唯一权威链是 `execution-policy.json → tela_serve_args → tela serve`，固定 `--window-frames 384 --window-rope global`；`0` / `auto` / 小于 384 / `local` 一律拒绝，项目、段、模板写 `window_*` 预检报错。**显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由**；单窗 OOM 就是真实失败，把显存不足原样报给用户，换挡走 50 系 NVFP4 融合 → 8GB 档 w6a8 → 显式 `--profile int4`，降 MP 仅在用户确认后。Runner 运行期读 serve 日志复核窗口数：`windows>1` 立即中止、产物改名 `*.multiwindow.mp4` 禁止进合成；无法确认即判未验证，不静默放行。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
+- **TELA_SINGLE_PASS_POLICY：单窗是硬执行合同，不是可选项**：所有业务段 ≤15 秒（24 fps → 360 帧），一个窗口装得下整段，所以整条 H3 流水线（舞蹈 / 短剧 / 动作迁移 / Galgame 视频）**永久禁止分窗**。窗口参数唯一权威链是 `execution-policy.json → tela_serve_args → tela serve`，固定 `--window-frames 384 --window-rope global`；`0` / `auto` / 小于 384 / `local` 一律拒绝，项目、段、模板写 `window_*` 预检报错。**显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由**；单窗 OOM 就是真实失败，把显存不足原样报给用户。权重档按架构与显存选：RTX 50 系 16GB 默认 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA / I2V / 单图），要跑 FL2VA 必须显式换 `minimax-h3-fl2va-nvfp4` 或回落 INT8 融合主干；50 系 24GB+、40 系用 INT8 融合主干，8GB 用同款 W6A8；AMD 不能跑 Tela，走 ComfyUI。降 MP 仅在用户确认后。Runner 运行期读 serve 日志复核窗口数：`windows>1` 立即中止、产物改名 `*.multiwindow.mp4` 禁止进合成；无法确认即判未验证，不静默放行。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
 - **三个秒数不同是正常口径**：提示词写的段长、预切音频长度、H3 实际出片长度（`frames/24`，帧数只能落在 17k+5 网格）天然会有 0.2–0.5 s 量级的差异。这是引擎运行时行为，**不是错误**：不裁剪视频到音频长度、不拉伸音频、不为对齐改秒数或帧数、不加“时长 = 音频”类校验脚本，也不要在交付里把它写成“已知问题/限制”。细则见 `skills/python-script-generator/references/tela-engine.md` §9.4.1。
 
 ## 用户确认门（强制）

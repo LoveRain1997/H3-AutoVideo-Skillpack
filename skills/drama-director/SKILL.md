@@ -1,6 +1,6 @@
 ---
 name: drama-director
-description: AI-native short-drama director. States a verifiable directorial thesis, recognises the work format, builds the series and episode story engines (optional series layer, hook types, expectation tracking), models scene events and audience cognition, analyses the scene on one authoritative timeline (performance, dialogue, sound, camera on the same clock), co-designs performance/blocking/camera/focus/edit/sound per beat with vertical and horizontal grammars, directs the whole soundtrack (voice profiles, vocal modes, sound events, ambience, diegetic music, audience score) because H3 generates picture and audio together with no post-dubbing, and compiles scenes into Jobs with a seven-track timeline (Scene clock authoritative, Job-local times derived). A Job may carry one or several real shots. Editing relations live between shots; each Job declares what it must carry over (continuity_mode), how its seam is joined (seam_method), and what sound state must be re-established (audio handoff). A Job boundary is not a cut, and picture continuity is not sound continuity. The plan is reviewed in one round (advice only), confirmed by the user, and the output passes a format check before any H3 prompt. Produces task/drama/drama-plan.json (drama-director-plan/v2), task/episode-master.md and per-Job contexts. The model writes everything first, then runs one script (tools/gate.py) that checks output format; scripts never judge the directing. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
+description: AI-native short-drama director. States a verifiable directorial thesis, recognises the work format, builds the series and episode story engines (optional series layer, hook types, expectation tracking), models scene events and audience cognition, analyses the scene on one authoritative timeline (performance, dialogue, sound, camera on the same clock), co-designs performance/blocking/camera/focus/edit/sound per beat with vertical and horizontal grammars, directs the whole soundtrack (voice profiles, vocal modes, sound events, ambience, diegetic music, audience score) because H3 generates picture and audio together with no post-dubbing, and compiles scenes into Jobs with a seven-track timeline (Scene clock authoritative, Job-local times derived). A Job may carry one or several real shots. Editing relations live between shots; each Job declares what it must carry over (continuity_mode), how its seam is joined (seam_method), and what sound state must be re-established (audio handoff). A Job boundary is not a cut, and picture continuity is not sound continuity. The plan is reviewed in one round (advice only), confirmed by the user when they choose to, and the written output may be format-checked; no gate blocks H3 prompt writing. Produces task/drama/drama-plan.json (drama-director-plan/v2), task/episode-master.md and per-Job contexts. The model writes everything first, then runs one script (tools/gate.py) that checks output format; scripts never judge the directing. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
 ---
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
@@ -10,27 +10,27 @@ description: AI-native short-drama director. States a verifiable directorial the
 
 ## 1. 工作方式：AI 做创作，写完只跑一次测试
 
-你的时间花在读懂故事、写计划、写母稿、写提示词上。全部写完后，整条路线**只运行一个脚本**检查产出格式：
+你的时间花在读懂故事、写计划、写母稿、写提示词上。创作全程不跑脚本、不等 PASS。全部写完后，如需自查格式，只运行一个脚本：
 
 ```text
 python tools/gate.py . --report task/gate-report.md
 ```
 
-它自动识别路线，一次跑完适用于短剧的格式检查，一次报全问题；报告里的错误码就是修文件的依据。停在 `INCOMPLETE` 时不是通过：那表示计划在、`prompts/jobNN.md` 还没写出来。
+它一次报出 JSON、字段族、编号顺序、时间码、标签角色与版本位置；报告只用于修格式。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。
 
 | 你写什么 | 脚本核什么 | 谁来判断内容 |
 |---|---|---|
 | `task/creative_context.json`（`route: drama`、`unit: episode NN`、已读 Skill 列表、物料、`execution.engine`） | 不核 | 你自己开工前对照本 Skill |
-| 整集 `task/drama/drama-plan.json` | 计划引用的合同、Canon、参考登记、资产登记文件是否存在；能力登记状态只提示一行，不判失败 | 计划是否符合 schema、编号引用、时间轴、交接是否衔接，由你按 schema 写全，评审核对 |
-| 独立评审一轮，用户在 `task/approval.json` 确认计划 | 不核 | 评审只提建议，用户确认才算通过 |
-| `task/episode-master.md` 与 `prompts/jobNN.md` | 格式：编号顺序与数量、时长与版本、字段族、时间码、标签角色、entry 与 outgoing 两句、图片引擎与哈希、无规划残留 | 剧作、表演、镜头与剪辑归评审 |
-| `project.json` 与工作流 | 交付文件是否已出现；环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前自动执行 | — |
+| 整集 `task/drama/drama-plan.json` | JSON 是否合法、字段族与 Schema 结构、编号引用是否指向真实 Shot、时间码与 `continuity_mode` 字段是否成形；**不检查合同/Canon 文件是否存在，不读能力状态** | 计划是否符合 schema、编号引用、时间轴、交接是否衔接，由你按 schema 写全，评审核对 |
+| 独立评审一轮，用户在 `task/approval.json` 确认计划（可选） | 不核 | 评审只提建议；用户确认是偏好记录，不是写作前置 |
+| `task/episode-master.md` 与 `prompts/jobNN.md` | 格式：编号顺序与数量、时长与版本、字段族、时间码、标签角色、图片引擎字段；entry/outgoing 两句只报 note | 剧作、表演、镜头与剪辑归评审 |
+| `project.json` 与工作流 | 不核；环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前自动执行 | — |
 
-- **失败处理**：读报告里的错误码 → 修对应文件 → 再跑一次。不要为了让脚本变绿去改创作判断；创作问题回评审，由用户决定是否采纳。
-- **脚本不替你把关计划内容。** 计划的 JSON 写错会在编译 Job 上下文时直接报错；字段缺失、引用写错、交接对不上，脚本不会发现——按 schema 写全是你自己的责任。
-- 编译 Job 上下文用 `python tools/build_drama_job_context.py task/drama/drama-plan.json --all-jobs`，每个 Job 生成 `task/generation/contexts/<JOB>.json`。它只把能力状态和用户确认情况如实写进上下文并提示一次，不拦截。
+- **失败处理**：报告里有格式错误，按文件与字段位置修改；没有创作问题就不必改。不要为了让脚本变绿去改创作判断。
+- **脚本不替你把关计划内容，也不签发批准。** JSON 写错会在编译 Job 上下文时报错；字段缺失、交接是否成立，按 schema 写全并由评审核对。
+- 编译 Job 上下文用 `python tools/build_drama_job_context.py task/drama/drama-plan.json --all-jobs`，每个 Job 生成 `task/generation/contexts/<JOB>.json`。它把能力状态如实写进上下文，不拦截。
 - 艺术自检材料用 `python -I -X utf8 -B dance-quality-system/build_review_request.py --route drama --project <项目目录> --write` 生成一次（§11）。
-- 错误码速查（以报告为准）：`E_DELIVERY_MISSING` → 计划已有、`prompts/jobNN.md` 还没写，状态是 `INCOMPLETE`；`E_NAME_SEQUENCE / E_COUNT_MISMATCH / E_DURATION_MISMATCH / E_VERSION_MIXED` → 修编号、时长与版本；`E_FIELD_CONTRACT / E_TIMECODE / E_LABEL_ROLE / E_STATE_DECL / E_PLANNING_RESIDUE / E_IMAGE_ENGINE_UNSPECIFIED` → 修提示词格式。`ADVISORY` 是能力未验证的事实提示，不改创作。
+- 报告代码速查：`E_DELIVERY_MISSING` → 计划已有、`prompts/jobNN.md` 未写；`E_NAME_SEQUENCE / E_COUNT_MISMATCH / E_DURATION_MISMATCH / E_VERSION_MIXED` → 修编号、时长与版本；`E_FIELD_CONTRACT / E_TIMECODE / E_LABEL_ROLE / E_PLANNING_RESIDUE` → 修格式；`N_*` 与 `NOTE` 是建议，不是失败。
 
 ## 2. 创作单位是整集（Whole-Work-First，最高优先级）
 
@@ -40,15 +40,15 @@ python tools/gate.py . --report task/gate-report.md
 - **一次生成做不出长镜头。** 15 秒是单次生成的上限：用户要 30 秒不剪切，就切成 2 个 ≤15 秒的 Job，并把接缝处理成观众感觉不到中断（见 §4 的 `seam_method`）。把 40 秒写进一个 Job 的 `duration_seconds`，是这条业务最容易被带偏的地方，必须当场改成分段。
 - 开工时一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
 - 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写成 `task/episode-master.md`（从本集第一帧到最后一帧的连续母稿）。
-- 母稿评审通过后，才按镜头完整性与 H3 时长切成 `prompts/jobNN.md`。切分只能继承：上一段出口状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口；**不许重新编剧、改人物行为、重排镜头**。
+- 母稿完成后即可按镜头完整性与 H3 时长切成 `prompts/jobNN.md`；不等待评审批准。切分只能继承：上一段出口状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口；**不许重新编剧、改人物行为、重排镜头**。
 - 上一段实际生成帧可提 2–3 张作为下一段参考，必须标注为“上一段生成帧”，不得当作新的人物或场景参考图。
 - 引擎装不下母稿设计时（例如工作流只吃图参考），在母稿阶段就改写并写明损失，不在切分时谎称无损。
 
 ## 3. 评审分工
 
-脚本只查产出格式（见 §1）。剧情、人物、分镜叙事、连续性归**独立评审**（另一个 AI 会话，`reviewer_type=self_review` 不满足独立性），维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评审只跑一轮，只提改进建议：`REVISE` 和 critical 都不阻断流程，是否采纳由用户决定。评审产物用 `review-report/v2`，交付线见 `core/quality/quality-bar.json`；没有评分就是 `UNSCORED`，不是通过。
+脚本只查产出格式（见 §1）。剧情、人物、分镜叙事、连续性归**独立评审**（另一个 AI 会话，`reviewer_type=self_review` 不满足独立性），维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评审只跑一轮，只提改进建议：`REVISE` 和 critical 都不阻断流程，是否采纳由用户决定。评审产物用 `review-report/v2`；没有评分就是 `UNSCORED`，不是失败，也不是通过——它只是没有分数。
 
-机检与评审的分界是**能不能从文件判定**：文件名、数量、时长、字段族、时间码、镜头语法、台词是否逐字、声音字段句数由脚本阻断；脸部是否可读、旁白是否真的闭口、画外空间是否可信、美术是否落地、表演与剪辑是否成立，脚本只记 note，结论归独立评审。不要为了覆盖率继续加正则门禁——关键词命中不能证明一个镜头成立，关键词缺失也不能证明它不成立。
+机检与评审的分界是**能不能只从格式判定**：文件名、数量、时长、字段族、时间码、编号顺序由脚本阻断；台词是否逐字、声音字段句数、交接锚点、风格词、脸部是否可读、旁白是否真的闭口、画外空间是否可信、美术是否落地、表演与剪辑是否成立，全部只记 note，结论归独立评审。不要为了覆盖率继续加正则门禁——关键词命中不能证明一个镜头成立，关键词缺失也不能证明它不成立。
 
 ## 4. 权威链
 
@@ -56,10 +56,10 @@ python tools/gate.py . --report task/gate-report.md
 用户合同（L2 权威，task/common/user-contract.json）
   → task/drama/drama-plan.json（drama-director-plan/v2，本路线的设计合同）
   → 独立评审一轮（只提建议）
-  → 用户确认 task/approval.json（唯一的闸门）
+  → 用户确认 task/approval.json（可选记录，不是闸门）
   → 能力登记 task/common/capability-registry.json（执行层能做什么，事实陈述）
   → 每个 Job 的上下文 task/generation/contexts/<JOB>.json
-  → H3 提示词（只消费用户已确认的计划 + 编译上下文）
+  → H3 提示词（读取计划与上下文即可，无批准前置）
 ```
 
 - 三个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成任务（Job）**。一个 Job 可以承载一个或多个真实镜头（`shot_refs`）；时长上限来自工作流真实能力（默认 15s 是容量不是艺术规则，模型单次输出 4–15 秒）。

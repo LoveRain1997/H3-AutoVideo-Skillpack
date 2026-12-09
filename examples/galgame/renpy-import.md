@@ -17,14 +17,14 @@ Path("the_question/script.rpy").write_bytes(urllib.request.urlopen(url, timeout=
 PY
 
 python tools/import_renpy_story.py the_question --out the_question/story-master.json --title "The Question"
-python tools/final_format.py check the_question/story-master.json
+python tools/gate.py the_question
 ```
 
 结果：
 
 ```text
 imported 6 scenes / 6 nodes / 2 endings -> the_question/story-master.json
-CONTRACT_PASS
+FORMAT_OK
   fact: scenes=6 nodes=6 endings=2 assets=7
 No artistic judgement was performed.
 ```

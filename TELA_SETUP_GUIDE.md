@@ -27,9 +27,10 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 |---|---|---|---|
 | RTX 50 系 16GB 档（5080 / 5070 Ti 等） | `sm_120` / `sm_121`（Blackwell） | **Tela 原生 NVFP4 Ref2VA（12.83GiB）**；未装则回落 INT8 融合主干 | `minimax-h3-ref2va-nvfp4` + `dit=nvfp4a8,vae-video-dec=int8` |
 | RTX 50 系 24GB+ 档、RTX 30 / 40 系 | `sm_86` / `sm_89` / `sm_120` / `sm_121` | INT8 融合主干（默认） | `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` + `dit=int8` |
-| AMD / 非 NVIDIA | 无 CUDA compute capability | 不支持 NVFP4，用普通 INT8 融合主干（Tela 官方 fatbin 只覆盖 NVIDIA sm_86 / sm_89 / sm_120，AMD 上 Tela 跑不起来；AMD 出片走 ComfyUI 时权重同样用 int8） | `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` + `dit=int8` |
 
-- `dit` 量化只有 `bf16` / `int8` / `w4a4` / `w4a8` / `nvfp4` / `nvfp4a8` 几档；INT8 融合主干对 `sm_86` / `sm_89` / `sm_120` / `sm_121` 都适用。**NVFP4 只有 RTX 50 系（sm_120 / sm_121）支持**；RTX 40 系、更老的 NVIDIA 卡与 AMD 一律用普通 INT8。
+**AMD / 非 NVIDIA 不属于 Tela 适用范围**：Tela 的官方 fatbin 只覆盖 NVIDIA `sm_86` / `sm_89` / `sm_120` / `sm_121`，AMD 上 `tela serve` 跑不起来。AMD 机器出片走 ComfyUI，权重同样选 INT8；不要照本表给 AMD 配 Tela 权重。
+
+- `dit` 量化只有 `bf16` / `int8` / `w4a4` / `w4a8` / `nvfp4` / `nvfp4a8` 几档；INT8 融合主干对 `sm_86` / `sm_89` / `sm_120` / `sm_121` 都适用。**NVFP4 只有 RTX 50 系（sm_120 / sm_121）支持**；RTX 40 系与更老的 NVIDIA 卡用普通 INT8。
 - **16GB 档的 NVFP4 默认是 Tela 原生的 `minimax-h3-ref2va-nvfp4.safetensors`（12.83GB，`sfumato-ai/MiniMax-H3-NVFP4`）**。它是 Ref2VA 专用权重：覆盖 Ref2VA 多参考视频、I2V、`--frames 1` 静态图，**不覆盖 FL2VA**；要跑首帧 / 首尾帧，必须显式换 `minimax-h3-fl2va-nvfp4` 或回落 INT8 融合主干。
 - **ComfyUI 打包的 b25-49 融合 NVFP4 已退出 Tela 自动选模**：`minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 的 `comfy_quant` 标记是 `nvfp4`，`weight_scale` 为 CUTLASS 128x4 swizzled 布局；Tela 的 H3 loader 只接受线性 ModelOpt scale，会在加载时直接报 `unsupported ComfyUI NVFP4 checkpoint`。它仍在 `profiles.nvfp4_hybrid` 里保留来源信息，但 `auto_select=false`。
 - **INT8 融合主干仍是一份权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA 的通用主力**（非 50 系 16GB 档默认）；50 系 16GB 档只有在没装 `minimax-h3-ref2va-nvfp4` 时才回落到它。同一份权重不等于同一种生成方式：输入语义、模板 / LoRA、采样配方与槽位仍按模式区分（见 §3 两张模板表与 `tela-engine.md` 的模式语义表）。
@@ -76,7 +77,7 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 |---|---|---|
 | `minimax-h3-ref2va-nvfp4.safetensors` | Tela 原生 NVFP4（12.83GB） | 能：50 系 16GB 档默认，配 `dit=nvfp4a8,vae-video-dec=int8`；只覆盖 Ref2VA / I2V / 单图 |
 | `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` | ComfyUI NVFP4 融合主干（jfar-z，12.53GB） | **不能**：`comfy_quant` 为 nvfp4、scale 是 CUTLASS 128x4 swizzled；Tela 只接受线性 ModelOpt scale，加载直接报错 |
-| `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` | INT8 融合主干 | 能：40 系 / AMD / 24GB+ 档的通用默认；50 系 16GB 未装 ref2va-nvfp4 时回落 |
+| `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` | INT8 融合主干 | 能：40 系 / 24GB+ 档的通用默认；50 系 16GB 未装 ref2va-nvfp4 时回落（AMD 不走 Tela） |
 | `minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors` | W6A8（6bit 融合主干） | 能：8GB 显存档默认，`doctor` 标成 `BF16` 只是文件名回落，登记格式优先 |
 | `minimax-h3-fl2va-nvfp4.safetensors` | Tela 原生 NVFP4，仅 FL2VA | **不能自动选**：只跑首帧 / 首尾帧，需显式指定 |
 | `minimax_h3_image_pruned_bf16.safetensors` | 仅静态图 | **不能**：缺 `video` 能力 |

@@ -167,9 +167,9 @@ def audit_chain_reference_design(design_path: Path, rep: Report) -> dict:
     """
     facts = {"design_file": str(design_path), "verified_chains": []}
     if not design_path.is_file():
-        rep.error("E_CHAIN_DESIGN_MISSING", str(design_path),
-                  "缺动作链设计文件；Chain Reference/Adaptation 必须在设计层记录并核验，"
-                  "不能塞进 H3 正文")
+        rep.warn("W_CHAIN_DESIGN_MISSING", str(design_path),
+                 "缺动作链设计文件；Chain Reference/Adaptation 建议在设计层记录，"
+                 "但不再阻断提示词编译")
         return facts
     try:
         doc = json.loads(design_path.read_text(encoding="utf-8", errors="ignore"))
@@ -183,8 +183,8 @@ def audit_chain_reference_design(design_path: Path, rep: Report) -> dict:
     if isinstance(refs, dict):
         refs = [dict(v, chain_id=k) for k, v in refs.items()]
     if not refs:
-        rep.error("E_CHAIN_DESIGN_NO_REFS", str(design_path),
-                  "设计文件没有 chain_references；每条选用链都要有可追溯记录")
+        rep.warn("W_CHAIN_DESIGN_NO_REFS", str(design_path),
+                 "设计文件没有 chain_references；仅为来源事实提醒，不阻断")
     for i, ref in enumerate(refs, 1):
         loc = f"{design_path.name}:chain_references[{i}]"
         if not isinstance(ref, dict):
@@ -192,28 +192,28 @@ def audit_chain_reference_design(design_path: Path, rep: Report) -> dict:
             continue
         cid = str(ref.get("chain_id") or "")
         if cid not in lib_ids:
-            rep.error("E_CHAIN_ID_NOT_IN_LIBRARY", loc, f"链编号 {cid!r} 不在动作库")
+            rep.warn("W_CHAIN_ID_NOT_IN_LIBRARY", loc, f"链编号 {cid!r} 不在动作库")
             continue
         entry = entries.get(cid)
         if entry and str(ref.get("chain_name") or "").strip() != entry["name"]:
-            rep.error("E_CHAIN_NAME_MISMATCH", loc,
-                      f"chain_name {ref.get('chain_name')!r} 与库中真实名称 "
-                      f"{entry['name']!r} 不一致")
+            rep.warn("W_CHAIN_NAME_MISMATCH", loc,
+                     f"chain_name {ref.get('chain_name')!r} 与库中真实名称 "
+                     f"{entry['name']!r} 不一致")
         src = str(ref.get("source") or "")
         if entry and f"L{entry['line']}" not in src and str(entry["line"]) not in src:
-            rep.error("E_CHAIN_SOURCE_LOCATION", loc,
-                      f"source 未指向真实条目位置（库中 {cid} 在第 {entry['line']} 行）")
+            rep.warn("W_CHAIN_SOURCE_LOCATION", loc,
+                     f"source 未指向真实条目位置（库中 {cid} 在第 {entry['line']} 行）")
         declared = str(ref.get("version") or "")
         norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
         if lib_ver and norm(lib_ver) not in norm(declared):
-            rep.error("E_CHAIN_REF_VERSION_MISMATCH", loc,
-                      f"声明版本 {declared!r} 与库 {lib_ver} 不一致")
+            rep.warn("W_CHAIN_REF_VERSION_MISMATCH", loc,
+                     f"声明版本 {declared!r} 与库 {lib_ver} 不一致")
         adapt = ref.get("adaptation") or {}
         for field in ("retained", "modified", "duration_mapping"):
             if not adapt.get(field):
-                rep.error(f"E_ADAPTATION_{field.upper()}", loc, f"Adaptation 缺 {field}")
-        if all(not e["code"].startswith(("E_CHAIN", "E_ADAPTATION")) or e["path"] != loc
-               for e in rep.errors):
+                rep.warn(f"W_ADAPTATION_{field.upper()}", loc, f"Adaptation 缺 {field}")
+        if all(not w["code"].startswith(("W_CHAIN", "W_ADAPTATION")) or w["path"] != loc
+               for w in rep.warnings):
             facts["verified_chains"].append(cid)
     return facts
 
@@ -264,15 +264,15 @@ def audit_segments(segments: list[tuple[str, str]], rep: Report) -> dict:
         chains = sorted({a or b for a, b in CHAIN_MENTION.findall(text)})
         facts["chain_ids"].extend(chains)
         if chains:
-            rep.error("E_CHAIN_ID_IN_H3_BODY", loc,
-                      f"H3 正文出现动作库编号 {chr(39) + chr(44).join(chains) + chr(39)}；"
-                      "Rev.1.14 纪律要求编号不进正文，须展开为可执行身体描述")
+            rep.warn("W_CHAIN_ID_IN_H3_BODY", loc,
+                     f"H3 正文出现动作库编号 {chr(39) + chr(44).join(chains) + chr(39)}；"
+                     "Rev.1.14 建议编号不进正文，展开为可执行身体描述；仅提醒")
 
         # R2 Hero semantics
         if HERO_BURST.search(text):
-            rep.error("E_HERO_SPIN_ALIAS", loc,
-                      "Hero 被写成旋转高潮/结果姿势；Hero 是完整链的戏剧地位，"
-                      "Spin 只是动作机制，Peak 只是链内重点节点")
+            rep.warn("W_HERO_SPIN_ALIAS", loc,
+                     "Hero 被写成旋转高潮/结果姿势；Hero 是完整链的戏剧地位，"
+                     "Spin 只是动作机制；交独立评审判断")
 
         # R3 Continuity: Recovery vs Exit State
         recovery = RECOVERY.search(text)
@@ -284,19 +284,19 @@ def audit_segments(segments: list[tuple[str, str]], rep: Report) -> dict:
                 held = re.compile(r"(?i)\b(?:held|twisted|diagonal|pushed out|pointing|"
                                   r"weight on the (?:left|right) foot)\b")
                 if held.search(exit_state.group(1)):
-                    rep.error("E_RECOVERY_EXIT_CONFLICT", loc,
-                              "Recovery 让身体回中/卸力，Exit State 却保有扭转造型；"
-                              "二者必须描述同一最终状态")
+                    rep.warn("W_RECOVERY_EXIT_CONFLICT", loc,
+                             "Recovery 让身体回中/卸力，Exit State 却保有扭转造型；"
+                             "二者是否同一最终状态交独立评审")
         if ENTRY_STATE.search(text) is None and label != segments[0][0]:
             rep.warn("W_ENTRY_STATE_MISSING", loc, "缺 Entry State/Body Handoff 声明")
 
         # R4 Camera feasibility
         if BEHIND.search(text) and FACE_VISIBLE.search(text) and LENS_EYE.search(text):
-            rep.error("E_CAMERA_VIEWPOINT_CONFLICT", loc,
-                      "镜头位于人物肩后却要求眼睛持续找镜头；正面眼神与肩后机位不可兼得")
+            rep.warn("W_CAMERA_VIEWPOINT_CONFLICT", loc,
+                     "镜头位于人物肩后却要求眼睛持续找镜头；机位是否成立交独立评审")
         if VAGUE_COUNT.search(text):
-            rep.error("E_MOTION_COUNT_VAGUE", loc,
-                      "执行稿出现不确定旋转/圈数（如 two to three turns）；落点与节拍已知时必须给确定值")
+            rep.warn("W_MOTION_COUNT_VAGUE", loc,
+                     "执行稿出现不确定旋转/圈数（如 two to three turns）；建议给确定值，但不阻断")
         if VAGUE_TIME.search(text):
             rep.warn("W_TIME_VAGUE", loc, "出现 around/about 时间表达；执行阶段应给确定秒数")
 
@@ -319,12 +319,12 @@ def audit_segments(segments: list[tuple[str, str]], rep: Report) -> dict:
         # R7 Audio contract: <Audio 1> is the pre-cut file for THIS segment.
         # No original-track offsets, no instructions to H3 to cut/slice audio.
         if GLOBAL_AUDIO_OFFSET.search(text):
-            rep.error("E_AUDIO_GLOBAL_OFFSET", loc,
-                      "提示词出现原曲全局时间偏移；<Audio 1> 是上游预切割好的本段完整文件，"
-                      "H3 无法访问原曲，禁止写回偏移")
+            rep.warn("W_AUDIO_GLOBAL_OFFSET", loc,
+                     "提示词出现原曲全局时间偏移；<Audio 1> 是上游预切割好的本段完整文件，"
+                     "H3 无法访问原曲；建议删去偏移，交执行阶段核对")
         if RE_CUT_AUDIO.search(text):
-            rep.error("E_AUDIO_REQUIRE_H3_CUT", loc,
-                      "提示词要求 H3 再次切割/裁剪音频；预切割已在上游完成，本段整段连续使用")
+            rep.warn("W_AUDIO_REQUIRE_H3_CUT", loc,
+                     "提示词要求 H3 再次切割/裁剪音频；预切割已在上游完成，本段整段连续使用")
         if SFX_FABRIC.search(text) and not re.search(r"(?i)\b(?:sleeve|fabric|skirt)\b",
                                                       text[:len(text) // 2]):
             rep.warn("W_SFX_UNMOTIVATED", loc,

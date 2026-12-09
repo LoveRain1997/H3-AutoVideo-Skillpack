@@ -5,17 +5,17 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 
 # Galgame Director｜小说/剧本 → 可游玩的视觉小说
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 三条边界（2026-12-09）：创作阶段只读知识、自由改编，脚本不参与；产物形成后 `tools/gate.py` → `tools/final_format.py` 只查 JSON/节点/引用/字段格式；实际执行（含 Ren'Py 导出）才查运行条件。独立评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 ## 故事先行（Whole-Work-First，最高优先级）
 
-规范原文：`core/quality/whole-work-first.md`；硬门：`tools/gate.py`。
+规范原文：`core/quality/whole-work-first.md`；产出后格式检查：`tools/gate.py`。
 
-创作单位是**完整剧情单元（章/弧）**，不是单个场景或单张 CG。开工前写 `task/creative_context.json`（`route: galgame`、`unit: chapter NN`），必备项按 `core/quality/route-units.json` 的 galgame 行配置，由 `tools/gate.py` 对账。一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、用户的改编授权、引擎能力；然后按下面「转换流程」做整体构思与联合修订，形成 `task/galgame/story-master.json`（galgame-story-master/v1：人物、地点、场景与节拍、路线图与分支/结局、资产计划；分支图内嵌在 `route_graph`，不另写第二份），冻结版本后先过结构门（写完后运行一次 `python tools/gate.py .`，母版结构门包含在内），评审通过后才拆成 `prompts/sceneNN.md` 与节点资源。
+创作单位是**完整剧情单元（章/弧）**，不是单个场景或单张 CG。开工前可直接写 `task/creative_context.json`（`route: galgame`、`unit: chapter NN`）作为上下文记录，不跑准入校验。一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、用户的改编授权、引擎能力；然后按下面「转换流程」做整体构思与联合修订，形成 `task/galgame/story-master.json`（galgame-story-master/v1：人物、地点、场景与节拍、路线图与分支/结局、资产计划；分支图内嵌在 `route_graph`，不另写第二份）。母版写齐即可继续拆 `prompts/sceneNN.md` 与节点资源，**不需要 CONTRACT_PASS，也不需要评审通过**；结构问题按格式报告修正。
 
 ## 评审分工（先读 `reviews/README.md`）
 
-脚本 `tools/final_format.py` 只查合同：节点 ID / 引用 / 分支可达 / 变量 / 结局 / 文件。故事是否成立、选择是否有意义、人物与台词是否一致、CG 与场景是否统一，归独立评审，维度见 `reviews/`（`narrative` / `branching` / `character` / `visual-consistency`）。评分产物用 `review-report/v2`，交付线 80；分支可达 ≠ 选择有意义，这一条尤其不能交给脚本。
+脚本 `tools/final_format.py` 只查格式：节点 ID 命名、引用字段、分支图结构、变量字段、结局字段、文件命名。故事是否成立、选择是否有意义、人物与台词是否一致、CG 与场景是否统一，归独立评审，维度见 `reviews/`（`narrative` / `branching` / `character` / `visual-consistency`）。评审只给建议，不打 80 分交付线；分支可达 ≠ 选择有意义，这一条尤其不能交给脚本。
 
 ## 目标边界
 
@@ -242,9 +242,9 @@ python tools/gate.py .      # 母版结构门等全部校验，一次报全
 ### 7. 最终交付
 
 你写的只有这些：
-- `task/galgame/story-master.json`（galgame-story-master/v1，先过 G11 结构门；这是唯一设计源——角色 `identity_anchor`、场景 `scene_anchor`、分支图 `route_graph`、资产计划 `asset_plan` 全在这一份）
+- `task/galgame/story-master.json`（galgame-story-master/v1；这是唯一设计源——角色 `identity_anchor`、场景 `scene_anchor`、分支图 `route_graph`、资产计划 `asset_plan` 全在这一份）
 - `task/story-master.md`（上面 JSON 的直译母稿，只写场景顺序与分支，不新增设定；两者不是同一份东西）
-- 原文事实账本一份（`canon/v1`，`entries` 不得为空——空账本合规但什么都没证明，门禁会以 `CANON-EMPTY` 拦下。用共享 Core 的项目放 `task/common/canon.json`，也可以放项目内其他路径，由 `story-master.json` 的 `source.canon_ledger` 指向。路径必须相对项目根，不许绝对路径、不许 `..` 越界；结构校验器与评审投喂包都只按这个引用定位，指向的文件不存在就报错，不回退默认位置。若 `task/creative_project.json` 也登记了 `authorities.canon`，两处必须指同一份文件。**Ren'Py 导入只搬结构、不代写账本：导入后必须把真实原文事实写进账本，门禁才会放行**）
+- 原文事实账本一份（`canon/v1`，`entries` 不得为空——空账本合规但什么都没证明，格式报告会以 `N_CANON_EMPTY` 提醒。用共享 Core 的项目放 `task/common/canon.json`，也可以放项目内其他路径，由 `story-master.json` 的 `source.canon_ledger` 指向。路径必须相对项目根，不许绝对路径、不许 `..` 越界；结构校验器与评审投喂包都只按这个引用定位，指向的文件不存在就报错，不回退默认位置。若 `task/creative_project.json` 也登记了 `authorities.canon`，两处必须指同一份文件。**Ren'Py 导入只搬结构、不代写账本：导入后建议把真实原文事实写进账本，报告才不会提醒**）
 - `galgame.json`
 - `prompts/sceneNN.md`
 - 评审会话写 `task/art-review.md`
@@ -265,8 +265,8 @@ python tools/gate.py .      # 母版结构门等全部校验，一次报全
 - G4 选择语义清楚且对后续有合理影响；
 - G5 节点文字可读、不碎片化；
 - G6 资产复用合理、每个 ID 都有定义；
-- G7 / G11 结构门：Galgame JSON 通过 schema、launcher `--check`，故事母版 `task/galgame/story-master.json` 必须 `CONTRACT_PASS`（schema、ID 唯一、引用完整、路线可达且有结局、场景有背景与立绘资产、flag 已声明）。**不逐个调用脚本**：故事母版与 `prompts/sceneNN.md` 写完后只运行一次 `python tools/gate.py .`，它按顺序跑完母版结构门、launcher 检查、项目状态、母稿先行与交付文件检查并一次报全问题；`BLOCKED` / `NOT_RUN` 一律停。故事是否成立、选择是否有意义仍归独立评审。生成前另跑 launcher `--check --check-filled` 拦占位残留/缺 speaker/缺 prompt。
+- G7 / G11 格式检查：Galgame JSON 结构、launcher `--check` 的路径与引用、故事母版 `story-master.json` 的 schema、ID 命名唯一性、引用字段、路线图结构、场景资产字段、flag 字段。**不逐个调用脚本**：故事母版与 `prompts/sceneNN.md` 写完后如需自查，只运行一次 `python tools/gate.py .`，按报出的文件与字段位置修正；**报告不签发 CONTRACT_PASS，不是写作或拆分的许可证**。生成前另跑 launcher `--check --check-filled`，报告占位残留/缺 speaker/缺 prompt，按位置修。
 - G8 CF 图片工作流（如启用）映射真实且输出为图片节点；
 - G9 导出质量门（2026-12-03）：导出 Ren'Py `script.rpy`（UI「导出 .rpy」按钮 / `GET /api/export`）必须通过 `renpy_export_selfcheck()`——label start 唯一、jump 无悬空、image 全部有 define、menu/return 数量与节点结构一致、无孤立 label；不通过返回 422 并列明问题，绝不交付半残脚本。
-- G10 艺术自检（提示词成稿之后、提交之前）：投喂只有两样——`core/quality/director-stand.md` 的 `## 视觉小说导演台` + `prompts/sceneNN.md` 全部提示词，由 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route galgame --project <项目目录> --write` 落成 `task/review-request.md`（单份自足、全文内嵌，不带 JSON、背景设定、资产清单）。交另一个 AI 会话一次读完、一次列全，回执固定 `task/art-review.md`，首行第几轮：只做艺术判断，不评分不编号不建字段；一行一条「哪个场景／原句／哪里不对／改成什么方向」；末句写能不能往下走。结构门（G7/G11）全绿不等于艺术通过。
+- G10 艺术自检（提示词成稿之后、提交之前）：投喂只有两样——`core/quality/director-stand.md` 的 `## 视觉小说导演台` + `prompts/sceneNN.md` 全部提示词，由 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route galgame --project <项目目录> --write` 落成 `task/review-request.md`（单份自足、全文内嵌，不带 JSON、背景设定、资产清单）。交另一个 AI 会话一次读完、一次列全，回执固定 `task/art-review.md`，首行第几轮：只做艺术判断，不评分不编号不建字段；一行一条「哪个场景／原句／哪里不对／改成什么方向」；末句写能不能往下走。结构格式（G7/G11）无错不等于艺术通过。
 
