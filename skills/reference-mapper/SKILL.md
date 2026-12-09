@@ -174,7 +174,7 @@ Preserve the depicted room and its spatial arrangement.
 
 ### 5.5 提示词组织（交给 h3-multimodal-prompt 落地）
 
-先看模式：**Ref2VA 用六段字段族**（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`，见 h3-multimodal-prompt §2/§4）；`integrated_multimodal_description` 只属于 T2VA/I2VA/FL2VA/L2VA，**不要在 Ref2VA 里用它**，两种字段族不能混。
+本 Skill 只产出 Ref2VA 六段字段族（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`，见 h3-multimodal-prompt §2/§4）。每张参考图的权责在 `retention_analysis` 里逐条声明，正文按 `subject_definitions` 定义的角色使用标签。
 
 Ref2VA 的多人锚定写法：`subject_definitions` 里写死 `<Picture N> → <Subject M>`，`retention_analysis` 逐图给关系词（`fully_preserved` 等），身份与场景的绑定落到 `detailed_description`。可直接照下面这段：
 

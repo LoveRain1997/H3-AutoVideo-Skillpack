@@ -1265,7 +1265,9 @@
         "h3_mode": {
           "type": "string",
           "minLength": 1,
-          "enum": ["T2VA", "I2VA", "FL2VA", "L2VA", "Ref2VA"]
+          "enum": [
+            "Ref2VA"
+          ]
         },
         "timeline": {
           "type": "object",

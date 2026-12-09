@@ -289,8 +289,8 @@ class TelaEnvTests(unittest.TestCase):
         self.assertIn("INT4", PROFILES["resolver"]["never_auto_select"])
         self.assertNotIn("minimax-h3-ref2va-nvfp4.safetensors",
                          PROFILES["resolver"]["never_auto_files"])
-        self.assertIn("minimax-h3-fl2va-nvfp4.safetensors",
-                      PROFILES["resolver"]["never_auto_files"])
+        self.assertTrue(all("fl2va" not in str(x).lower()
+                        for x in PROFILES["resolver"]["never_auto_files"]))
         hybrid = PROFILES["profiles"]["nvfp4_hybrid"]["checkpoints"]
         self.assertEqual({ck["file"] for ck in hybrid.values()},
                          {"minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors"})
@@ -449,11 +449,10 @@ class TelaEnvTests(unittest.TestCase):
     def test_templates_decide_what_is_checked(self):
         self.models.mkdir()
         self.report()
-        _, _, res = self.run_check("--json", "--template", "tela-video-fl2va.json",
+        _, _, res = self.run_check("--json", "--template", "tela-video-ref2va.json",
                                    "--template", "tela-image.json")
         files = {m["file"] for m in res["missing"]}
-        self.assertIn(CHECKPOINT, files)   # FL2VA 与 image 模板共用同一份 INT8 混合主干
-        self.assertIn(PROFILES["loras"]["lightx2v_fl2va_8step"]["file"], files)     # FL2VA 模板的 LoRA
+        self.assertIn(CHECKPOINT, files)   # ref2va 与 image 模板共用同一份 INT8 混合主干
         self.assertIn(CHECKPOINT, files)                                           # 图片模板用的权重
         self.assertIn(LORA, files)
         code, out, res = self.run_check("--json", "--template", "no-such-template.json")

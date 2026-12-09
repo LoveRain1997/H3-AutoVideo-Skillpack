@@ -22,7 +22,7 @@
 |---|---|---|---|
 | 1 | **一镜对得上 storyboard** | 每条提示词声明它对应的 `shot.id`，`motion_refs` 全部可解析到 composition 里存在的 motion，时间码与 shot 的 `[start,end]` 一致 | 提示词写了一个 storyboard 里没有的镜头 |
 | 2 | **机位不另起一套** | 景别、机位高度/距离、`movement`、焦点变化与 `storyboard.camera` 一致；固定机位就写全程不动 | storyboard 是 `movement: None`，提示词却写 `extremely slow push-in` |
-| 3 | **参考图与工作流字段一致** | 模式（T2VA/I2VA/FL2VA/Ref2VA）、参考图槽位数、`LoadImage`/`LoadAudio` 节点与 `reference-map.json` 和工作流实际字段一致 | 用参考图数量猜模式，槽位对不上 |
+| 3 | **参考图与工作流字段一致** | Ref2VA 六段字段族、参考图槽位数、`LoadImage`/`LoadAudio` 节点与 `reference-map.json` 和工作流实际字段一致 | 用参考图数量猜模式，槽位对不上 |
 | 4 | **时间与音乐诚实** | 拍点按实测 BPM 网格（注明首拍相位）；时长、H3 原生帧数（17k+5）、实际视频时长三者差异如实标注；不裁音频凑帧 | 写 “exact 14.719-second” 却注入 362 帧@24fps（=15.083s） |
 | 5 | **编号与切片干净** | `C1`、`seg07`、`SHOT-*` 等工程编号不进 H3 正文；`<Audio N>` 与 `audio/segments/cuts_manifest.json` 的段序一致 | 正文出现“参考 C10 的动作” |
 

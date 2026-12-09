@@ -1,10 +1,6 @@
 {
  "spec_source": "official h3-prompt-writing (frozen) + 本仓 h3-prompt-journal 内化",
  "modes": [
-  "T2VA",
-  "I2VA",
-  "FL2VA",
-  "L2VA",
   "Ref2VA"
  ],
  "ref2va_six_fields": [
@@ -12,11 +8,6 @@
   "summary",
   "retention_analysis",
   "detailed_description",
-  "overall_soundscape",
-  "non_diegetic_music"
- ],
- "base_three_fields": [
-  "integrated_multimodal_description",
   "overall_soundscape",
   "non_diegetic_music"
  ],
@@ -39,5 +30,6 @@
   "CONTINUITY FROM THE PRECEDING SEGMENT（段首承接）",
   "TRANSITION OUT（段尾交接）",
   "局部视觉接力（末端实物=下镜特写主体）"
- ]
+ ],
+ "_mode_note": "本 Skill 只产出 Ref2VA 六字段族；一张图、多张图、引导视频、预切音频都走同一套六段结构"
 }

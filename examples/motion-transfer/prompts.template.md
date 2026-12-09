@@ -5,7 +5,7 @@
 > 规则：中文分析 + 英文 H3；每段自包含（重复参考层级/角色定义/外观环境锁/相机规则）；
 > 段内时钟从 00:00 重新计时；≤15s；K/D 编号不进 H3 正文；动作写 mechanics 不写标签。
 >
-> **字段族**：动作迁移走 **Ref2VA**，正文只能是六段（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`）。`integrated_multimodal_description` 属于 T2VA/I2VA/FL2VA/L2VA，**本模板不使用**；混用会被 `tools/final_format.py` 与 Runner 直接判失败。
+> **字段族**：动作迁移走 **Ref2VA**，正文只能是六段（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`）。这是本 Skill 唯一字段族；`tools/final_format.py` 只校验 Ref2VA。
 
 ## SEG01｜源 00:00–00:0X｜中文小标题
 

@@ -70,7 +70,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 | 6 片型分流 | A 一镜到底 / B 编辑式快照（HARD LOCK↔INSTANT BURST）/ C 多镜头快剪（命名机位） | 状态机选择 |
 | 7 剪辑特效层 | 定格四要素（入点/时长/叠加/回实拍）、白闪/漫画/RGB/变速，对齐 onset | 特效层清单 |
 | 8 主体与映射 | 逐角色登记外貌/服装/道具；画外行动者；多 performers 独立记录；左右身份映射全片锁定 | `task/reference-map.json` |
-| 9 选模式分段 | T2VA/I2VA/FL2VA/L2VA/Ref2VA；**>15s 必须分段**；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `master/transfer-plan.json` 的 `segments` |
+| 9 分段 | 统一 Ref2VA（源视频作为引导输入）；**>15s 必须分段**；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `master/transfer-plan.json` 的 `segments` |
 | 10 自检交付 | 事实三态核对、缺口表、五层自检（时间轴/动作/机位/转场/H3 语法） | 每段英文 H3（`prompts/segNN.md`）；缺口表记入母稿，不另出报告 |
 
 **产物边界**：一个参考来源只留一份 `reverse-engineering/<来源>.md`（档案、证据帧、裁决、推测标注都在里面），不拆成 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json` 三份平行文件；自检结论进 `task/transfer-master.md`，不写反推中文报告。完整清单见 `core/quality/deliverables.md`。
@@ -188,7 +188,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 ## 6. H3 提示词结构（官方字段）
 
-动作迁移（换角色/多人）属于 **Ref2VA**，字段族必须用六段（h3-multimodal-prompt §2），`integrated_multimodal_description` 只用于 T2VA/I2VA/FL2VA/L2VA，在 Ref2VA 里属违规字段：
+动作迁移（换角色/多人）走 **Ref2VA**，用六段字段族（h3-multimodal-prompt §2）：
 ```text
 subject_definitions:
 <Subject 1>: [从 <Picture 1> 来的精确身份与外观]

@@ -1,6 +1,6 @@
 ---
 name: h3-multimodal-prompt
-description: Write a complete H3 prompt in the correct official generation mode (T2VA/I2VA/Ref2VA) from the integrated dance composition, storyboard, music and references, or, for mode=drama, compile one Job of the director plan. Use as the final prompt-writing step; no gate precedes writing, and only output format is checked afterwards.
+description: Write a complete H3 Ref2VA prompt from the integrated dance composition, storyboard, music and references, or, for mode=drama, compile one Job of the director plan. Use as the final prompt-writing step; no gate precedes writing, and only output format is checked afterwards.
 ---
 
 # Skill: H3 Multimodal Prompt Writing (Dance) and Compilation (Drama)
@@ -42,38 +42,14 @@ Two rules hold across all six layers: identity and looks are delegated to anchor
 The prompt body is written from these three facts, so check them before the first sentence:
 1. **Private layer**: was it offered in P0? If the user enabled it, were the route's entries loaded (see `PRIVATE_LAYER.md`)?
 2. **LoRA decision**: if LoRA/private rules apply, the user must have explicitly agreed (`user_confirmed=true`); this is a purchase/permission decision, not a quality gate. If missing, **ask the user — do not enable the LoRA**. Trigger words or style rules decided after prompts exist force a full rewrite.
-3. **Consistency registry & anchors**: prompts reach reference images only through the task's consistency registry — the art bible (visual bible + character/scene/prop visual entries), the slot registry (characters/scenes/props/address table), and the image batch plan the user confirmed (batch 0 = leads + this episode's scenes; tell the user the recommended scale before generating). Every character/scene/prop in the body resolves to a registry slot; identity and looks are delegated to anchors. If the user provides no image workflow at all, the first segment runs T2VA with the characters fully locked in words, and its last frame becomes the character reference for the rest of the episode. Contract: `skills/python-script-generator/references/reference-strategy.md`.
+3. **Consistency registry & anchors**: prompts reach reference images only through the task's consistency registry — the art bible (visual bible + character/scene/prop visual entries), the slot registry (characters/scenes/props/address table), and the image batch plan the user confirmed (batch 0 = leads + this episode's scenes; tell the user the recommended scale before generating). Every character/scene/prop in the body resolves to a registry slot; identity and looks are delegated to anchors. If no reference images are supplied, generate them first through the image workflow (IMAGE_GEN.md) — this Skill never writes a text-only H3 prompt. Contract: `skills/python-script-generator/references/reference-strategy.md`.
 These are facts to establish while writing, not a script gate; the real environment check belongs to the execution step.
 
-## 1. Select the mode
+## 1. One path: Ref2VA
 
-The mode is decided by what the references actually supply, not by preference:
-
-| References on hand | Mode | What the body designs |
-|---|---|---|
-| text only | T2VA | the whole visual and audio timeline from words |
-| one first frame | I2VA | the development that follows from that frame |
-| first + last frame | FL2VA | the continuous path from first to last |
-| final frame only | L2VA | a plausible path that lands on that frame |
-| multiple / full references | Ref2VA | the six-section format with a stated relationship per reference |
-
-Each prompt uses one of these formats exactly; a partial mix produces a hybrid no workflow accepts.
+This Skill writes **one H3 prompt format: Ref2VA**. Every reference — one image, several images, a guide video, a pre-cut audio slice — is carried through the same six-section structure with an explicit relationship per reference. There is no mode to select and no alternative field family.
 
 ## 2. Required field structures
-
-### T2VA / I2VA / FL2VA / L2VA
-
-Use the exact alignment instruction for the chosen mode when applicable, followed by:
-
-```text
-integrated_multimodal_description: ...
-overall_soundscape: ...
-non_diegetic_music: ...
-```
-
-**Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly. **`<Audio 1>` is the pre-cut, complete soundtrack supplied for THIS segment** — the upstream切割 has already split the source track into SEG01.mp3, SEG02.mp3, … . Use the entire file continuously and unchanged from the first video frame to the last; no added music, no looping, no re-timing. Never write original full-track offsets (`from 147.44s to 161.84s of the source track`) into the prompt: H3 never sees the full track and would be asked to re-cut audio it cannot access. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. `tools/final_format.py` reports `E_AUDIO_GLOBAL_OFFSET` (original-track offsets) and `E_AUDIO_REQUIRE_H3_CUT` (asks H3 to cut audio) - these check that the pre-cut contract is not contradicted. Field placement itself is a design matter and is not mechanically checked. Segment-local time facts live in the upstream切割清单, not in the H3 body.
-
-### Ref2VA
 
 Use exactly these six sections, in order:
 
@@ -92,7 +68,9 @@ non_diegetic_music:
 ...
 ```
 
-**The six-section family is only for Ref2VA** — that is, whenever the request actually uses reference conditioning: reference images (including multi-image references with no video at all), reference video, or reference audio. A `<Video 1>` guide video is one possible reference input, not a precondition for Ref2VA. Every other mode uses `integrated_multimodal_description` — shipping a Ref2VA-shaped prompt to a non-Ref2VA workflow is a field-contract failure (`E_FIELD_CONTRACT`), not a naming difference. The compile gate reads the workflow's actual input slots before choosing the family; it does not infer the mode from whether a video file happens to exist.
+**Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly. **`<Audio 1>` is the pre-cut, complete soundtrack supplied for THIS segment** — the upstream切割 has already split the source track into SEG01.mp3, SEG02.mp3, … . Use the entire file continuously and unchanged from the first video frame to the last; no added music, no looping, no re-timing. Never write original full-track offsets (`from 147.44s to 161.84s of the source track`) into the prompt: H3 never sees the full track and would be asked to re-cut audio it cannot access. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. `tools/final_format.py` reports `E_AUDIO_GLOBAL_OFFSET` (original-track offsets) and `E_AUDIO_REQUIRE_H3_CUT` (asks H3 to cut audio) - these check that the pre-cut contract is not contradicted. Field placement itself is a design matter and is not mechanically checked. Segment-local time facts live in the upstream切割清单, not in the H3 body.
+
+**Reference inputs** — one image, several images, a `<Video 1>` guide, a pre-cut `<Audio 1>` — all travel through these six sections with a stated relationship in `retention_analysis`. `subject_definitions` maps every label to its role; the body never re-describes what an image already shows.
 
 ## 3. Reference-label discipline
 
@@ -238,7 +216,7 @@ H3 prompt body is English by default. The user's language is used for analysis a
 
 Compile the plan's performance actions and technique decisions into visible, executable description: a Beat's `visible_action` / `opponent_response` become actor behaviour in the body; a Shot's `performance_direction` and visual evidence become picture description. Keep the plan's identity map (character → Subject → reference slot) and prop states authoritative. A technique is expressed only through its `execution_target` Shot, in current-scene terms - never by quoting the source case's blocking, props, light or style. A Shot with empty `technique_refs` is a valid baseline and needs no special treatment.
 
-- Compile **one Job at a time**. A Job is one H3 generation and may carry **one or several real shots** (`shot_refs`): the body writes `[Shot 1] … [Shot 2] At 00:03.500 …` one to one with the plan's list. Use a second shot only when the cut brings new information (reaction, shot/reverse shot, insert, reveal, time jump); a framing change inside one setup is camera movement, not a new shot. FL2VA still favours one continuous shot unless the user explicitly asks for cuts.
+- Compile **one Job at a time**. A Job is one H3 generation and may carry **one or several real shots** (`shot_refs`): the body writes `[Shot 1] … [Shot 2] At 00:03.500 …` one to one with the plan's list. Use a second shot only when the cut brings new information (reaction, shot/reverse shot, insert, reveal, time jump); a framing change inside one setup is camera movement, not a new shot.
 - Open with the Job's `handoff_in` as the visible starting state (character position, gaze, camera position) unless it is the first Job of a scene; close with the exact `handoff_out`.
 - Write blocking as positions and framing relations in words (in front / behind the shoulder / close / full body) — never metres. The movement's meaning stays in the plan; the prompt writes the visible blocking only.
 - One Job follows one continuous camera trajectory per shot: write the opening position, how it travels with the action, and the end framing; a second behavior arrives on a new trigger. `The camera is absolutely locked off` is one valid trajectory.
