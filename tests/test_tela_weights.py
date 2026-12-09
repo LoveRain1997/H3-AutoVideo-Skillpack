@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -46,6 +47,25 @@ class TaskMismatch(unittest.TestCase):
         # int8 混合主干一份覆盖 Ref2VA 与 FL2VA，两种图都不拦
         self.assertIsNone(self.check(REF2VA_INS, HYBRID))
         self.assertIsNone(self.check(FL2VA_INS, HYBRID))
+
+
+class PreflightMismatchWarns(unittest.TestCase):
+    def test_mismatch_goes_to_warn_not_pre(self):
+        """ref2va-nvfp4 + first_frame：只提醒，不阻断（用户 2026-12-09 定）。"""
+        ins = {"checkpoint": REF, "quant": "dit=nvfp4a8,vae-video-dec=int8",
+               "first_frame": "start.png", "frames": 73, "width": 672, "height": 1184,
+               "sampler": "euler"}
+        graph = {"1": {"class_type": "TelaVideo", "inputs": ins}}
+        node = ("TelaVideo", {"class_type": "TelaVideo", "inputs": ins})
+        pre, warn = [], []
+        with mock.patch.object(run_all, "render", return_value=graph), \
+             mock.patch.object(run_all, "tela_graph_node", return_value=node):
+            run_all.tela_preflight("视频段 S01", graph, {}, prompt="x", seed=1, seconds=10,
+                                   n_refs=0, has_audio=False, has_video=0, later_ids=(),
+                                   defaults={}, pre=pre, warn=warn)
+        self.assertEqual(pre, [])
+        self.assertEqual(len(warn), 1)
+        self.assertIn("只支持 Ref2VA", warn[0])
 
 
 class ProfilesSplit(unittest.TestCase):
