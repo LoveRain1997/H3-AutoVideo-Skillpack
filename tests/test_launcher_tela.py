@@ -350,6 +350,17 @@ class LauncherTelaTests(unittest.TestCase):
         self.assertIn("text=int8", serve)
         self.assertIn("文本量化", out)
 
+    def test_text_encoder_is_appended_to_serve_args(self):
+        """tela_text_encoder=… → serve 多一个 --text-encoder（Tela 不会自动选 skill 默认的 heretic 编码器）。"""
+        self.project(engine="tela", server=addr(self.port))
+        self.policy(tela_text_encoder="qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors")
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 0, out[-600:])
+        serve = " ".join(self.serve_calls()[0])
+        self.assertIn("--text-encoder", serve)
+        self.assertIn("ultra_uncensored_heretic", serve)
+        self.assertIn("文本编码器", out)
+
     def test_invalid_text_quant_is_ignored_with_a_warning(self):
         self.project(engine="tela", server=addr(self.port))
         self.policy(tela_text_quant="nvfp4")

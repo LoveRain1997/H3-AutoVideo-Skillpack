@@ -1329,7 +1329,7 @@ class EndToEndExampleThroughBuild(_E2E):
         fake_exe = fake_tela_cli(self.root / "bin")
         models = self.root / "models"
         for rel in ("diffusion_models/" + CHECKPOINT, "loras/" + LORA,
-                    "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+                    "text_encoders/qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors",
                     "vae/minimax_h3_video_vae_int8_convrot.safetensors",
                     "vae/minimax_h3_audio_vae_fp32.safetensors"):
             p = models / rel

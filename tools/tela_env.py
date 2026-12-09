@@ -10,8 +10,8 @@
                                  [--project <project.json>] [--tela-bin <路径>] [--models <目录>] [--json]
 
   不给 --project：按权重方案核对。--profile 缺省 int8 融合主干（8 GB 显存档由 vram_guidance 指到 w6a8）；
-  50 系默认由 resolve-ref2va 选 nvfp4_hybrid 的 b25-49 融合权重；按模式拆开的 nvfp4 / int4 专用权重
-  不参与自动选模，必须显式指定；
+  16GB 档由 resolve-ref2va 选 Tela 原生的 minimax-h3-ref2va-nvfp4；ComfyUI 打包的 b25-49 NVFP4
+  不被 Tela 接受，不参与自动选模；INT4 专用权重必须显式指定；
   --template 缺省只核对 templates/tela/tela-video-ref2va.json 需要的那份权重，可重复给出。
   给了 --project：按构建出的 project.json 里实际用到的 Tela 模板核对（最准）。
 
@@ -309,7 +309,7 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
                       "prefer": 1 if (entry.get("prefer_for_cc") and cc in entry["prefer_for_cc"]) else 0,
                       "order": priority.index(fmt) if fmt in priority else len(priority)})
 
-    # 排序：先看条目是否声明 preference_for_cc（RTX 50 系优先选 NVFP4 融合主干），
+    # 排序：先按 format_by_vram_tier 给当前显存档的首选格式（8gb→W6A8、16gb→NVFP4），
     # 再看当前显存档位有没有指定格式（8GB → W6A8），再按 profiles.resolver.priority，
     # 同格式内按文件名。显存档位只用来提前某个格式，不改变候选是否合格——缺了就回落。
     rec = recommend_vram(profiles, gpu.get("vram_total_mb"))
@@ -393,9 +393,11 @@ def recommend_vram(profiles: dict, vram_total_mb, ram_gb=None) -> dict:
     这是**起点**，不是保证值：真机以 tela doctor 的 streaming plan 与首段实测 peak VRAM
     为准；低显存档要靠预算 + streaming，不能只看权重文件大小。
 
-    text_quant 还要看主机内存：官方说明 `text=int8` 约 36 GB、`text=int4` 约 14 GB 权重
-    走 mmap，主机内存不足 48 GB 时按 int8 排会先撞内存墙，所以一律降到 int4（省 6 GB
-    显存与约 10 GB 内存，提示词理解几乎无损）。"""
+    text_quant 由 base_stack 里实际安装的文本编码器格式决定：当前默认
+    `qwen3vl_32b_..._heretic_int8_convrot` 是 int8 权重，必须请求 text=int8。
+    不再按主机内存自动降 int4——int4 需要与 int8 不同的 w4 权重文件，目录里没有时
+    降级只会在加载阶段失败。主机内存不足 48 GB 是真实的 int8 风险，如出现应显式
+    更换为匹配的 int4 编码器，而不是把 int8 文件当 int4 读。"""
     g = profiles.get("vram_guidance") or {}
     try:
         mb = float(vram_total_mb or 0)
@@ -426,9 +428,6 @@ def recommend_vram(profiles: dict, vram_total_mb, ram_gb=None) -> dict:
     ram = host_ram_gb() if ram_gb is None else float(ram_gb or 0)
     if ram:
         out["host_ram_gb"] = ram
-        if ram < 48 and out.get("tela_text_quant") == "int8":
-            out["tela_text_quant"] = "int4"
-            out["text_quant_note"] = f"主机内存 {ram:g}GB < 48GB，text=int8 会撞内存墙，已降为 int4"
     return out
 
 

@@ -136,7 +136,7 @@
 
 ### 18. Runner：`模板被改成了只支持 Blackwell 的量化，只能在 sm_120 / sm_121`
 - **根因**：模板的 `quant` 被写成只支持 Blackwell 的档位（例如 `dit=nvfp4a8`），本机显卡不是 RTX 50 系。
-- **对策**：非 Blackwell 机器别用 NVFP4——把模板改回 INT8 融合主干（`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`），或显式 `--profile int4`（INT4 是两份按模式拆的权重，解析器不会自动回落），重跑 `task/build.py`。默认按架构选融合主干：50 系用 `nvfp4_hybrid` 的 b25-49 融合权重，其余用 INT8；按模式拆开的 NVFP4 / INT4 都不在自动选模范围。
+- **对策**：非 Blackwell 机器别用 NVFP4——把模板改回 INT8 融合主干（`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`），或显式 `--profile int4`（INT4 是两份按模式拆的权重，解析器不会自动回落），重跑 `task/build.py`。默认按架构选：RTX 50 系 16GB 档用 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA），50 系 24GB+、40 系、AMD 用 INT8 融合主干；`fl2va-nvfp4` 与两份 INT4 都不在自动选模范围，ComfyUI 打包的 b25-49 NVFP4 已被禁用。
 
 ### 19. 构建失败：`视频帧数必须是 17k+5 网格值` / `width=… 必须是 32 的正倍数`
 - **对策**：`seconds` 映射必须带 `"transform": "seconds_to_frames_17k5"`；`output.align` 写 `32`（照抄 Tela 示例配置就不会漏）。
@@ -207,8 +207,8 @@
 
 ### 35. 显式启用了模式专用 NVFP4，首尾帧段不动 / 报 checkpoint 不支持
 - **现象**：手动 `--profile nvfp4`（或把模板 checkpoint 改成 `minimax-h3-ref2va-nvfp4.safetensors`）后，first_frame / last_frame 段跑出空镜或直接失败。
-- **根因**：那份是按模式拆开的专用权重——`ref2va-nvfp4` 只覆盖 Ref2VA，`fl2va-nvfp4` 只覆盖 FL2VA，不能互换，也都不覆盖 T2VA/L2VA；一个 `tela serve` 只装载一份 checkpoint。50 系默认的 b25-49 NVFP4 融合权重不会遇到这个问题。
-- **对策**：回融合主干（50 系用 `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` + `dit=nvfp4a8`，其余卡用 `…-int8` + `dit=int8`）；确实要用模式专用 NVFP4 就按段拆工程。Runner 预检会拦这两种误用，不用等出片才发现。
+- **根因**：那份是按模式拆开的专用权重——`ref2va-nvfp4` 只覆盖 Ref2VA，`fl2va-nvfp4` 只覆盖 FL2VA，不能互换，也都不覆盖 T2VA/L2VA；一个 `tela serve` 只装载一份 checkpoint。
+- **对策**：首尾帧段改用 FL2VA 专用 `minimax-h3-fl2va-nvfp4`（显式指定）或回落 INT8 融合主干 `…-int8` + `dit=int8`；要用同一份权重覆盖首尾帧与多参考，只能用 INT8 融合主干。ComfyUI 打包的 b25-49 NVFP4 融合权重 Tela 加载不了，不能拿来顶。确实要按模式拆工程时，按段换 checkpoint。Runner 预检会拦这两种误用，不用等出片才发现。
 
 ## 图片引擎与环境约束（2026-12-08 实锤）
 
