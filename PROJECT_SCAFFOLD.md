@@ -68,7 +68,7 @@
 ├── run.log                    # Runner 追加日志（固定名，禁止新造日志名）
 ├── cf-server.log              # ComfyUI 服务日志（固定名）
 ├── tela-server.log            # Tela 服务日志（engine=tela 且 tela_transport=server 时由启动器写，固定名）
-├── .tela-work/                # Tela 工作目录：输入暂存、续接末帧、提示词文件、产物落地（Runner 自动建，全是缓存，可随时删）
+├── .tela-work/                # Tela 工作目录：输入暂存、提示词文件、产物落地（Runner 自动建，全是缓存，可随时删）
 ├── .run_state.json            # Runner 状态机（自动生成，清理时删除即可重跑）
 └── 全部提示词合并.md          # 交付用合并文件（固定名，段间 --- 分隔）
 ```
@@ -87,7 +87,7 @@
 | 服务日志 | `cf-server.log`（ComfyUI，覆盖）/ `tela-server.log`（Tela，覆盖） | — |
 | Runner 状态 | `.run_state.json` | — |
 
-- **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。Tela 模板下 `video_input` 指向 `ref_video_0`（动作引导）或 `chain_last_frame`（末帧续接），见 `skills/python-script-generator/references/tela-engine.md`。
+- **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。Tela 模板下 `video_input` 只指向 `ref_video_0`（动作引导 / 普通参考视频）；`chain_last_frame`（末帧续接）已废弃。普通连续性取上一段前部最多 2 张普通参考图；真正连续长镜头改用 ComfyUI AddGuide。见 `skills/python-script-generator/references/tela-engine.md`。
 
 - **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。
 - **project.json 铁律**：它是产物不是源文件。改提示词→改 `prompts/segNN.md`；改分段→改 `cuts_manifest.json`；改图槽/音频→改 `task/build-config.json`；然后重跑 `python task/build.py`。禁止直接编辑 project.json。

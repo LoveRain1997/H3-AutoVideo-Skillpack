@@ -1,7 +1,7 @@
 # 分段生成一致性体系：美术层、槽位注册表、账本与参考
 
 > **定位**：从脚本到提示词的全链一致性约束。五层单向依赖——美术层定义「长什么样」，槽位注册表定义「有什么」，逻辑账本定义「每段谁在场、什么状态」，提示词层只允许引用前两层。**改设定 = 改注册表 + 重算受影响段，禁止只改单个提示词。**
-> **权威边界**：引导帧 AddGuide 的判定权在 `h3-multimodal-prompt/SKILL.md` §6.1（dance 信号表）与 `drama-director` SD5（拆段规则），本文件不设第二套判定；参考权责分配见 `skills/reference-mapper/`；美术层的数据来源是 `novel-to-assets` 的美术产出（本文件定义其必须包含的契约字段）；一段一 API 见 `per-segment-api.md`；工作流定制变体见 `workflow-to-api.md`；`video_ref` 构建语义见 `build-config.md`。
+> **权威边界**：普通连续性 / AddGuide 的两档判定权在 `references/generation-continuity-policy.md`，`h3-multimodal-prompt/SKILL.md` §6.1 与 `drama-director` SD5 只负责把决定落到提示词；本文件不设第二套判定；参考权责分配见 `skills/reference-mapper/`；美术层的数据来源是 `novel-to-assets` 的美术产出（本文件定义其必须包含的契约字段）；一段一 API 见 `per-segment-api.md`；工作流定制变体见 `workflow-to-api.md`；`video_ref` 构建语义见 `build-config.md`。
 
 ## 一、五层总览（依赖单向，禁止跨层引用）
 
@@ -78,28 +78,31 @@
 | 批次 0 | 男女主锚 + 本集场景锚（能开始生成的最小集） | 本集进入执行路线前 |
 | 批次 1 | 本集其余出场角色（出场 ≥2 次才画；单次出现用文字描述） | 本集收尾前 |
 | 批次 2 | 下一集要复现的角色/场景 | 该集进入执行路线前 |
-| 不预生成 | 关键帧、段尾帧 | Runner 产物后由抽取伪场景落盘（§七） |
+| 不预生成 | 关键帧、段尾帧、上一段末帧 | 普通连续性改用上一段前部最多 2 张普通参考图（§七）；只有显式 AddGuide 才准备视频引导 |
 
 **规模推荐公式**（生成前告知用户）：角色锚 = 出场 ≥3 次的角色数；场景锚 = 本集场景数 × 光线档数；道具锚 = 仅被争夺/被特写的道具。示例：60 集、27 角色、15 场景的项目理论满配 42 张，按频次收敛后核心约 10 角色 + 15 场景 ≈ 25 张封顶；单集首批通常 4 张（2 角色 + 2 场景）± 道具。
 
-## 七、关键帧与引导帧
+## 七、普通连续性参考与 AddGuide 引导
 
-- **判定权**：某边界是否用引导帧 AddGuide，由 §6.1（dance 信号表）/ SD5（drama 拆段）判定；本文件不设第二套判定。
-- **关键帧 = 最近一个包含当前 shot 主角的段尾帧**；主角不在帧内时回退到更早的、包含主角的段尾帧；全都不含则不挂。
-- **实现首选图内末帧链（R-004）**：`VHS_LoadVideo(video_ref) → GetImageRangeFromBatch(-1,1) → ref 槽`，关键帧不落盘、不需要命名；**抽取伪场景（落盘 keyframes/*.png）仅在 Runner 无法接 video_ref 的场景作后备**。硬切与 AddGuide 链段不挂（见下）。
-- **互斥**：AddGuide 链上的段不挂关键帧（引导帧已含尾帧信息）；硬切（跨场/时间跳/大越轴）不挂关键帧。
-- **防首尾帧误读三重保险**：模式权威（只走 Ref2VA，绝不声明 FL2VA/L2VA）+ retention 逐类弃权（丢弃 camera/framing/pose/composition，只留 identity/wardrobe/hair/lighting）+ 正文首句否认边界帧身份。
+- **判定权**：某个接缝走普通参考还是 AddGuide，只有 `references/generation-continuity-policy.md` 一套判定；本文件只负责执行与命名，不设第二套。
+- **普通连续性（默认）**：从上一段视频**前部**取最多 2 张画面（建议 10% / 30% 处，禁止取最后一帧），与人物图、场景图一起作为普通 `<Picture N>`。它们只提供空间、陈设、光线、颜色、人物位置；不提供机位、景别、构图、姿态、支撑、动量。提示词必须逐张声明弃权。
+- **实现方式**：`ffmpeg -ss <early_time> -frames:v 1` 落盘到 `reference/continuity/{上一段}_early01.png` / `_early02.png`，构建配置把它们放进 `ref_files`。不需要 `chain_last_frame`，不需要 `keyframes/*_last.png`。
+- **AddGuide（例外）**：只有同一个不中断镜头、总时长 >15 秒才使用。`video_ref` 指上一段 `segments/{JOB_ID}.mp4`，`project.json` 写 `addguide: true`，`video_map.video_input` 指向 AddGuide 链上的视频加载节点；构建/预检必须确认 AddGuide 未 bypass，且输出 `CONDITIONING` 接到实际 `BasicGuider` / 采样器。没接通就报 `unsupported`，不能伪称连续。
+- **互斥**：AddGuide 段不再挂同一张尾帧图；普通参考段不声明首帧/尾帧。硬切（跨场/时间跳/大越轴）不用上一段任何画面。
+- **防误读三重保险**：模式权威（普通段只走 Ref2VA，不声明 FL2VA/L2VA）+ retention 逐类弃权（丢弃 camera/framing/pose/support/composition，只留 space/set/light/colour/blocking）+ 正文首句否认边界帧身份。
+- **旧字段**：`tail_frame_chain` / `chain_last_frame` / `keyframe_reconstruction` / `previous_tail_frame` / `previous_near_tail_frame` / `motion_start_anchor` 不再进入新工程；旧工程迁移按 policy 执行。
 
 ### 命名契约（先于一切提示词固定）
 
 ```text
-segments/{JOB_ID}.mp4            # 段视频，Runner 产物（AddGuide 的 video_ref 与关键帧的抽取源）
-keyframes/{JOB_ID}_last.png      # 段尾关键帧，抽取伪场景落盘：
-                                 # VHS_LoadVideo(video_ref) → GetImageRangeFromBatch(-1,1) → SaveImage
-refs/chars/{CHAR_ID}_anchor.png  # 角色锚定图（按角色视觉条目编译生图提示词）
-> **适用边界（2026-12-06 冲突矩阵 C-7）**：本节 refs/ 与 keyframes/ 路径约定仅适用于长篇 drama 的角色注册表/关键帧工作流（五层体系）；常规任务的参考图一律放 `reference/` 用原文件名，见 `PROJECT_SCAFFOLD.md` §3——两套体系不得在同一任务混用。
-refs/scenes/{SCENE_ID}{_variant}_anchor.png  # 场景锚定图（按场景视觉条目）
+segments/{JOB_ID}.mp4                    # 段视频；AddGuide 的 video_ref
+reference/continuity/{PREV}_early01.png  # 上一段前部普通参考（最多 2 张）
+reference/continuity/{PREV}_early02.png
+refs/chars/{CHAR_ID}_anchor.png          # 角色锚定图（长篇 drama 注册表）
+refs/scenes/{SCENE_ID}{_variant}_anchor.png
 ```
+
+> **适用边界（2026-12-06 冲突矩阵 C-7）**：本节 `refs/` 路径约定仅适用于长篇 drama 的角色注册表/关键帧工作流（五层体系）；常规任务的参考图一律放 `reference/` 用原文件名，见 `PROJECT_SCAFFOLD.md` §3——两套体系不得在同一任务混用。`keyframes/*_last.png` 是旧版关键帧工作流的产物，不再是舞蹈/短剧默认路径。
 
 ### 变体导出的开关纪律（`workflow-to-api.md` §5 对称规则）
 

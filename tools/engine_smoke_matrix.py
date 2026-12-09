@@ -185,7 +185,6 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
         "audio_input": {"node": "1", "field": "ref_audio_0", "source": "audio"},
         "video_output": {"node": "1"},
     }
-    chain_map = dict(vmap, video_input={"node": "1", "field": "chain_last_frame", "source": "source_video"})
     imap = {"prompt": {"node": "1", "field": "prompt", "source": "prompt"},
             "seed": {"node": "1", "field": "seed", "source": "seed"},
             "width": {"node": "1", "field": "width"},
@@ -193,10 +192,8 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
             "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
             "image_output": {"node": "1"}}
 
-    def prompt(tag, npic=1, nvid=0, chain=False):
+    def prompt(tag, npic=1, nvid=0):
         ret = [f"<Subject 1> identity from <Picture 1>."]
-        if chain:
-            ret.append(f"<Picture {npic + 1}> first frame continuity from the previous segment.")
         ret += [f"<Video {i}> body motion from <Video {i}>." for i in range(1, nvid + 1)]
         return (f"subject_definitions:\n<Subject 1> the person in <Picture 1>.\n\nsummary:\n{tag}\n\n"
                 "retention_analysis:\n" + "\n".join(ret) + "\n\ndetailed_description:\n"
@@ -204,17 +201,14 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
                 "non_diegetic_music: none.")
 
     def scene(sid, tag, npic=1, nvid=0, wf="wf_none.api.json", refs=("reference/a.png",),
-              guides=None, audio=None, chain=None, video_map=None, gmode=None):
-        sc = {"id": sid, "prompt": prompt(tag, npic=npic, nvid=nvid, chain=bool(chain)),
+              guides=None, audio=None, video_map=None, gmode=None):
+        sc = {"id": sid, "prompt": prompt(tag, npic=npic, nvid=nvid),
               "seconds": SECONDS, "ref_files": list(refs), "video_workflow": wf,
               "file": f"segments/{sid}.mp4"}
         if guides:
             sc["video_refs"] = guides
         if audio:
             sc["audio_file"] = audio
-        if chain:
-            sc["video_ref"] = chain
-            sc["video_map"] = chain_map
         if gmode:
             sc["guide_mode"] = gmode
         return sc
@@ -237,8 +231,8 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
               refs=("reference/a.png", "reference/b.png", "reference/a.png")),
         scene("V6", "one guide plus standalone audio", nvid=1,
               guides=["reference/motion_a.mp4"], audio="reference/tone.wav", wf="wf_forced.api.json"),
-        scene("V7", "continuation from previous segment", npic=1, chain="segments/V1.mp4",
-              refs=("reference/b.png",)),
+        scene("V7", "ordinary continuity from early frames", npic=3,
+              refs=("reference/a.png", "reference/b.png", "reference/c.png")),
         scene("V8", "one guide with generated audio", nvid=1,
               guides=["reference/motion_a.mp4"], wf="wf_gen.api.json"),
     ]

@@ -43,7 +43,7 @@ Preserve the depicted room and its spatial arrangement.
 | 镜头构图参考 | `camera_composition` | 画面构图、机位关系 | 不改世界内容 |
 | 画风参考 | `style` | 视觉风格 | 不挪用角色或环境内容 |
 | 道具参考 | `prop` | 指定道具外观与持物关系 | — |
-| 上一段结尾帧 | `previous_segment_frame` | 段间承接 | 不覆盖本段主参考 |
+| 上一段前部画面（最多 2 张） | `previous_segment_early_frame` | 普通空间/陈设/光线/颜色/人物位置视觉参考 | 不覆盖本段主参考；不提供精确姿态、机位或构图权威 |
 
 > 素材职责表回答「这张图控制什么」；「参考某个案例继承什么」另见
 > `references/reference-inheritance-contract.md`，两者必须同时写。
@@ -63,7 +63,7 @@ Preserve the depicted room and its spatial arrangement.
 | `<Picture N>` prop | 用户图 | 指定道具外观 | 道具形状、材质、持物关系 | 不把道具图的人物/环境带入 | 出现的段 |
 | `<Video N>` | 用户视频 | 动作、运镜、节奏、原始动作视频 | 声明继承的那个维度（见继承契约） | 未声明继承的身份、材质、环境、服装 | 指定段 |
 | `<Audio N>` | 用户音频 | 音色、对白、BGM、节奏 | 声明继承的声音特征 | 噪声、未授权的说话人、未声明的 BGM | 指定段 |
-| `previous_segment_frame` | 上一段产物 | 末态视觉承接 | 人物姿态、服装、场景、道具状态 | 不覆盖本段 world_master | 紧接的下一段 |
+| `previous_segment_early_frame` | 上一段产物（前部，最多 2 张） | 空间、陈设、光线、颜色、人物位置 | 这些视觉关系 | 不继承精确姿态、支撑、机位、构图、动量 | 紧接的下一段，仅普通参考 |
 
 **多职责同一张图**：分别写多行，逐行标明控制对象与权重边界；两行不得互相矛盾（例如既授权改服装又要求服装逐项一致）。出现冲突时按 §5 矛盾诊断处理，不自行选一个。
 
@@ -93,7 +93,7 @@ Preserve the depicted room and its spatial arrangement.
 - 多图时：主参考图放 `<Picture 1>`，辅助图放 `<Picture 2>`；辅助图若只给比例，必须显式写"不得覆盖主参考的世界"。
 - 同一段内不得让两张图同时声称 `world_master`。
 - **无脸的服装参考图**：提示词必须写成"脸/头饰/身份由 `<Picture 1>` 唯一提供，`<Picture N>` ONLY supplies the clothing（明确列出服装：上衣/下装/袜子），do NOT adopt its face/hairstyle/background"；禁止用笼统的 `transition appearance to <Picture N>`（会被模型理解成连脸一起换，或与"脸锁图1"冲突后整体放弃变装）。
-- 段间 hand-off 用 `previous_segment_frame` 或局部细节钩子，不用"站好重新跳"。
+- 段间 hand-off 默认用上一段**前部最多 2 张**普通参考图（`previous_segment_early_frame`）+ 剪辑设计，不用尾帧、不要求“站好重新跳”。只有 >15 秒同一不中断镜头才显式走 `MiniMaxH3AddGuide`，且节点必须真实接通。
 
 ## 4. 交付
 

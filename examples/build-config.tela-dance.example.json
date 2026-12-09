@@ -1,5 +1,5 @@
 {
-  "_note": "舞蹈示例 · Tela 引擎。段规则、素材与 build-config.dance.example.json 相同，只有引擎不同：工作流是包内的 Tela 单节点参数模板（source 用 skillpack:// 直接引用，配置里不带任何机器路径，改参数用 set_inputs）；续接由 ComfyUI 的 AddGuide 引导链换成「上一段末帧作为最后一张参考图」，提示词里用 <Picture N> 指它（N = 角色参考图数 + 1）。模板里的 checkpoint / 量化 / LoRA / 采样配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。换任务时改 when 里的段 id、参考图文件名、capabilities；execution_policy 的 tela_bin、tela_models 按 tools/tela_env.py check 的输出填写。",
+  "_note": "舞蹈示例 · Tela 引擎。段规则、素材与 build-config.dance.example.json 相同，只有引擎不同：工作流是包内的 Tela 单节点参数模板（source 用 skillpack:// 直接引用，配置里不带任何机器路径，改参数用 set_inputs）。普通连续性从上一段前部取最多 2 张普通参考图放进 ref_files；Tela 不支持 MiniMaxH3AddGuide，真正连续长镜头请改用 ComfyUI。模板里的 checkpoint / 量化 / LoRA / 采样配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。",
   "schema": "build-config/v1",
   "mode": "dance",
   "engine": "tela",
@@ -79,7 +79,7 @@
     "duration_target": "整首，11 段",
     "dialogue_policy": "keep_original",
     "lipsync_policy": "none",
-    "continuation": "Tela：上一段末帧作为最后一张参考图续接，每 3 段一组、组间重置",
+    "continuation": "普通接缝用前部最多 2 张普通参考图；Tela 不支持 AddGuide，真正连续长镜头改用 ComfyUI",
     "confirmed": false
   },
   "assets": [],
@@ -118,23 +118,6 @@
             "reference/薰衣草卧室里的双马尾少女4.png",
             "reference/甘雨主题的梦幻卧室写真3.png"
           ]
-        }
-      },
-      {
-        "id_in": ["S02", "S03", "S06", "S07", "S10", "S11"],
-        "set": {
-          "video_map": {
-            "prompt": {"node": "1", "field": "prompt", "source": "prompt"},
-            "seed": {"node": "1", "field": "seed", "source": "seed"},
-            "seconds": {"node": "1", "field": "frames", "source": "seconds", "transform": "seconds_to_frames_17k5"},
-            "width": {"node": "1", "field": "width"},
-            "height": {"node": "1", "field": "height"},
-            "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
-            "audio_input": {"node": "1", "field": "ref_audio_0", "source": "audio"},
-            "video_output": {"node": "1"},
-            "video_input": {"node": "1", "field": "chain_last_frame", "source": "source_video"}
-          },
-          "video_ref": "segments/{prev_id}.mp4"
         }
       }
     ]

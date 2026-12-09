@@ -1,6 +1,6 @@
 ---
 name: drama-director
-description: AI-native short-drama director. States a verifiable directorial thesis, recognises the work format, builds the series and episode story engines (optional series layer, hook types, expectation tracking), models scene events and audience cognition, analyses the scene on one authoritative timeline (performance, dialogue, sound, camera on the same clock), co-designs performance/blocking/camera/focus/edit/sound per beat with vertical and horizontal grammars, directs the whole soundtrack (voice profiles, vocal modes, sound events, ambience, diegetic music, audience score) because H3 generates picture and audio together with no post-dubbing, and compiles scenes into Jobs with a seven-track timeline (Scene clock authoritative, Job-local times derived). A Job may carry one or several real shots. Editing relations live between shots; each Job declares what it must carry over (continuity_mode), how its seam is joined (seam_method), and what sound state must be re-established (audio handoff). A Job boundary is not a cut, and picture continuity is not sound continuity. The plan is reviewed in one round (advice only), confirmed by the user when they choose to, and the written output may be format-checked; no gate blocks H3 prompt writing. Produces task/drama/drama-plan.json (drama-director-plan/v2), task/episode-master.md and per-Job contexts. The model writes everything first, then runs one script (tools/gate.py) that checks output format; scripts never judge the directing. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
+description: AI-native short-drama director. States a verifiable directorial thesis, recognises the work format, builds the series and episode story engines (optional series layer, hook types, expectation tracking), models scene events and audience cognition, analyses the scene on one authoritative timeline (performance, dialogue, sound, camera on the same clock), co-designs performance/blocking/camera/focus/edit/sound per beat with vertical and horizontal grammars, directs the whole soundtrack (voice profiles, vocal modes, sound events, ambience, diegetic music, audience score) because H3 generates picture and audio together with no post-dubbing, and compiles scenes into Jobs with a seven-track timeline (Scene clock authoritative, Job-local times derived). A Job may carry one or several real shots. Editing relations live between shots; each Job declares what it must carry over (continuity_mode), how its seam is realized (normal reference by default; explicit AddGuide only for an uninterrupted shot over 15s), and what sound state must be re-established (audio handoff). A Job boundary is not a cut, and picture continuity is not sound continuity. The plan is reviewed in one round (advice only), confirmed by the user when they choose to, and the written output may be format-checked; no gate blocks H3 prompt writing. Produces task/drama/drama-plan.json (drama-director-plan/v2), task/episode-master.md and per-Job contexts. The model writes everything first, then runs one script (tools/gate.py) that checks output format; scripts never judge the directing. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
 ---
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
@@ -37,11 +37,11 @@ python tools/gate.py . --report task/gate-report.md
 规范原文：`core/quality/whole-work-first.md`。
 
 - **创作单位是整集**，不是 15 秒片段。15 秒是单次生成的**硬上限**，不是可谈的偏好：某个 Job 超过 15 秒就是错，无论用户怎么说。
-- **一次生成做不出长镜头。** 15 秒是单次生成的上限：用户要 30 秒不剪切，就切成 2 个 ≤15 秒的 Job，并把接缝处理成观众感觉不到中断（见 §4 的 `seam_method`）。把 40 秒写进一个 Job 的 `duration_seconds`，是这条业务最容易被带偏的地方，必须当场改成分段。
+- **一次生成做不出长镜头。** 15 秒是单次生成的上限：用户要 30 秒不剪切，就切成 2 个 ≤15 秒的 Job。只有导演明确要求“同一不中断镜头”时，后段才显式走 `MiniMaxH3AddGuide` 视频引导；普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。判定见 `references/generation-continuity-policy.md`。把 40 秒写进一个 Job 的 `duration_seconds`，是这条业务最容易被带偏的地方，必须当场改成分段。
 - 开工时一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
 - 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写成 `task/episode-master.md`（从本集第一帧到最后一帧的连续母稿）。
 - 母稿完成后即可按镜头完整性与 H3 时长切成 `prompts/jobNN.md`；不等待评审批准。切分只能继承：上一段出口状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口；**不许重新编剧、改人物行为、重排镜头**。
-- 上一段实际生成帧可提 2–3 张作为下一段参考，必须标注为“上一段生成帧”，不得当作新的人物或场景参考图。
+- 上一段实际生成帧可以取**前部最多 2 张**作为下一段普通参考，必须标注为“上一段生成帧”，不得当作新的人物或场景参考图；不得取尾帧当首帧。每一张图都要写明它只提供什么（空间、陈设、光线、颜色、人物位置），不继承机位、构图与精确姿态。
 - 引擎装不下母稿设计时（例如工作流只吃图参考），在母稿阶段就改写并写明损失，不在切分时谎称无损。
 
 ## 3. 评审分工
@@ -66,7 +66,7 @@ python tools/gate.py . --report task/gate-report.md
 - **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
 - **七轨时间轴**（actor/performance/dialogue/reaction/camera/composition/sound）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。**时钟只有一个权威源：`scene_timeline`（Scene 时钟）。** `job.timeline` 是编译器按 Job 窗口裁切换算出来的局部视图（`t_Job = t_Scene − t_JobStart`），导演不再手写第二套时间轴。
 - **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。
-- **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`，场景的第一个镜头写 `scene_opening`）。每个 Job 写两件事：`continuity_mode` 说明它必须承接什么——`scene_opening` 没有前序状态；`same_shot_continuation` 要接上姿态、动量、机位、构图、位置与道具；`same_scene_new_angle` 只承接空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。`seam_method` 说明画面上用什么手段接：`tail_frame_chain`（尾帧续接，上一 Job 的真实尾帧作首帧，机位与走位严格连续，但该段不能再带参考图）、`keyframe_reconstruction`（上一 Job 的尾帧作参考图重建场景，可以重新构图，姿态不保证严格连续）或 `hard_cut`（硬切，不用上一段的任何生成帧）。**三种手段没有默认值，由你逐个接缝评估后决定，也可以决定不用任何续接**；评估方法见方法文件 §6。上一段画面进入 `reference_ids` 时要写明各维度继承权限。
+- **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`，场景的第一个镜头写 `scene_opening`）。每个 Job 写 `continuity_mode`，说明它必须承接什么——`scene_opening` 没有前序状态；`same_shot_continuation` 要接上姿态、动量、机位、构图、位置与道具；`same_scene_new_angle` 只承接空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。**视觉上怎么接是另一个决策**：普通连续性（默认）用上一段前部最多 2 张普通参考图 + 剪辑设计，不取尾帧、不指定首尾帧；只有超过 15 秒且明确要求同一不中断镜头时，后段才显式启用 `MiniMaxH3AddGuide`，并确认节点真实接通。完整规则见 `references/generation-continuity-policy.md`。`seam_method` / `tail_frame_chain` / `keyframe_reconstruction` 不再作为新项目的必填字段。
 - **画幅有各自的摄影语法。** `episode_engine.format` 为 `vertical` 或 `horizontal`：竖屏用上下纵深组织人物、近景与局部保证手机可读；横屏用横向空间、双人同框、过肩与正反打。不设景别配额，不规定切镜频率。
 
 ## 5. 导演计划：你要回答的问题
@@ -89,7 +89,7 @@ python tools/gate.py . --report task/gate-report.md
 
 **声音设计是导演的一等信息（没有后期配音）**：对白、旁白、画外音、呼吸、环境声、动作音效、画内音乐与观众配乐全部由 H3 在生成时完成，不安排后期配音。每个发声角色建一份 `voice_profiles`（声线跨 Job 稳定）；每条台词声明 `vocal_mode`（on_screen_dialogue / off_screen_dialogue / voiceover / device_playback / singing / group_vocal）与 `delivery`（情绪、强度、语速、呼吸）；每个声音事件写进 `scene_timeline.sound_events`（来源、触发、方位、距离、声学质感、同步要求）；每场写 `audio_direction`（声床、画内音乐、观众配乐、空间声学、混音层次、静默策略）。旁白用官方句式并写明画面人物闭嘴；画外对白与旁白不能混用；画内音乐不能写进 `non_diegetic_music`。方法见 `references/audio-direction.md`。
 
-**编译 Scene → Shot → Job**：`scene_timeline` 七轨全部用 Scene 本地秒 `[start, end)`，这是唯一权威事件源；Job 只写 `scene_time_range: [start, end)`（相邻不重叠、不留未声明空隙）与 `duration_seconds`（4–15 秒整数），编译器负责减去起点、裁切窗口并生成 Job 本地时间轴。Shot 用 `scene_start` / `scene_end` 标出自己在场景里的位置。Beat 的 `time_hint` 也是 Scene 时钟。对白文本唯一权威在 `dialogue_lines`；事件的 `character_id` 必须等于该 `line_id` 的说话人。相邻 Job 的 `handoff_out → handoff_in` 必须衔接人物 position/orientation/pose/gaze/motion、持物 state/holder/location、机位与 world，**并且 `audio` 必须逐字一致**——尾帧续接只续画面，不续声音。
+**编译 Scene → Shot → Job**：`scene_timeline` 七轨全部用 Scene 本地秒 `[start, end)`，这是唯一权威事件源；Job 只写 `scene_time_range: [start, end)`（相邻不重叠、不留未声明空隙）与 `duration_seconds`（4–15 秒整数），编译器负责减去起点、裁切窗口并生成 Job 本地时间轴。Shot 用 `scene_start` / `scene_end` 标出自己在场景里的位置。Beat 的 `time_hint` 也是 Scene 时钟。对白文本唯一权威在 `dialogue_lines`；事件的 `character_id` 必须等于该 `line_id` 的说话人。相邻 Job 的 `handoff_out → handoff_in` 必须衔接人物 position/orientation/pose/gaze/motion、持物 state/holder/location、机位与 world，**并且 `audio` 必须逐字一致**——视频续接只续画面，不续声音。
 
 **确认**：修订后 `plan_version += 1`。评审一轮的意见由用户决定是否采纳；用户确认记录写在 `task/approval.json`（`{artifact, sha256, confirmed_by, at}`）。计划一旦改动，哈希就变，原确认自然失效，需要重新确认——不写 `status=approved`，也不靠脚本拦截。
 
@@ -149,7 +149,7 @@ python tools/gate.py . --report task/gate-report.md
 | 产物 | 路径 | 完成条件 |
 |---|---|---|
 | 创作上下文 | `task/creative_context.json` | 开工前自查：已读 Skill、物料、`execution.engine` 写全 |
-| 导演计划 | `task/drama/drama-plan.json`（v2） | 按 schema 写全（含 `scene_timeline` 七轨、`voice_profiles`、每场 `audio_direction`、每个 Shot 的 `edit_relation`、每个 Job 的 `shot_refs` / `continuity_mode` / `seam_method` / `handoff.audio`） |
+| 导演计划 | `task/drama/drama-plan.json`（v2） | 按 schema 写全（含 `scene_timeline` 七轨、`voice_profiles`、每场 `audio_direction`、每个 Shot 的 `edit_relation`、每个 Job 的 `shot_refs` / `continuity_mode` / `handoff.audio`；不再要求 `seam_method`） |
 | 评审报告 | `task/reviews/`（review-report/v2） | 独立评审一轮，意见已记录 |
 | 用户确认 | `task/approval.json` | `sha256` 与当前计划一致 |
 | 能力登记 | `task/common/capability-registry.json`（capability-registry/v1） | 如实登记：`verified` 的记录带真实证据 |

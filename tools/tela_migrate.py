@@ -29,8 +29,9 @@ if hasattr(sys.stdout, "reconfigure"):
 
 SCHEMA = "tela-migration/1"
 
-# 槽位上限来自 templates/tela/tela-video-ref2va.json
-TELA_SLOTS = {"ref_image": 8, "ref_video": 1, "ref_audio": 1, "chain_last_frame": 1}
+# 槽位上限来自 templates/tela/tela-video-ref2va.json。chain_last_frame 是旧版末期字段，
+# 不再计入 Tela 新工程；旧工程按 generation-continuity-policy.md 迁移。
+TELA_SLOTS = {"ref_image": 8, "ref_video": 1, "ref_audio": 1}
 
 # class_type 关键词 → 归类。全部小写匹配。
 # H3 生成节点必须同时满足「含 h3 系族名」与「含生成语义」，避免把 UNETLoader / MarkdownNote 这类算进去。
@@ -106,8 +107,8 @@ def classify(nodes: list[tuple[str, str, str]]) -> dict:
     if len(h3) > 1:
         reasons.append(f"检测到 {len(h3)} 个 H3 生成节点（多段/多镜头串联）")
         return result("M2", reasons, True, h3, prepost, other, unknown,
-                      ["按节点顺序拆成多段，一段一个 Tela 任务；后段用 chain_last_frame 接前段末帧。",
-                       "拆段后每段自成一条 job，提示词与参考图按段裁剪。"])
+                      ["按节点顺序拆成多段，一段一个 Tela 任务；普通连续性取前段前部最多 2 张普通参考图，不要用 chain_last_frame。",
+                       "拆段后每段自成一条 job，提示词与参考图按段裁剪；真正连续长镜头请改用 ComfyUI AddGuide。"])
 
     if prepost:
         reasons.append("H3 + 非 H3 前后处理：" + "、".join(sorted({p[2] for p in prepost})))

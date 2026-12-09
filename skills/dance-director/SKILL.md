@@ -118,11 +118,12 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 |---|---|---|
 | 人物身份与服装 | 她是谁、穿什么 | 人物参考图（`identity_costume`） |
 | 场景、环境与视觉世界 | 在哪里、什么光、什么质感 | 场景/世界参考图（`world_master` / `environment`） |
-| 当前动作起点 | 这一帧身体在哪、重心在哪、朝哪运动 | 上一段真实生成的尾帧，或明确指定的姿势参考图 |
+| 当前动作起点 | 这一帧身体在哪、重心在哪、朝哪运动 | 明确指定的姿势参考图；只有真正连续长镜头才由 AddGuide 引导链承担 |
 | 镜头与构图 | 观众从哪里看、看到多大范围 | 导演设计，只存在于 storyboard 与提示词 |
 
-- 需要真实续接时，用上一段真实生成的最后一帧作为动作起点权威：锁身体姿态、支撑、运动方向与开场状态；**不锁机位、构图与景别**——下一段允许重新构图，但接住原本的局部动作和运动向量。
-- 没有真实尾帧、也没有有效视频引导时，不得仅靠文字声称「已连续续接」；按独立生成设计，用镜头语言完成转场。
+- **普通舞蹈段落（默认）**：动作链可以在 Segment 之间延续，但摄影机可以换机位、换景别、换观察侧。段间视觉一致性用上一段**前部最多 2 张**普通参考图完成；不取尾帧、不指定首帧、不要求精确身体姿态或机位连续。
+- **只有超过 15 秒、且导演明确要求同一不中断镜头时**，才拆 Job 并用 `MiniMaxH3AddGuide` 把前一段视频送入后一段的引导链；工作流必须真实接通，不能只在文档里写节点名。判定与验收见 `references/generation-continuity-policy.md`。
+- 没有有效 AddGuide、也没有真实连续镜头设计时，不得仅靠文字声称「已连续续接」；按独立生成设计，用镜头语言完成转场。
 - 姿势参考图只提供开场姿态几何，不提供身份、服装与环境；身份图不规定开场姿态。两者冲突时按本表分工，不靠一句「同一个人」含糊过去。
 
 **艺术审阅的触发节奏（一轮建议，不是 release gate）**：一套准备出片的提示词可以读一轮；提示词被实质改写，或分镜/编排/时长/参考图权限发生 material change 时，`plan_version += 1`，可只对改动段补读；错别字、文档措辞不触发。开发阶段也可以随时读一轮，不必等合同检查或“签字”。**评审没有通过状态，不签发质量许可证，不控制能否继续编译或生成**；`review` / `final` 只是作者自己的版本标记，用户决定是否采纳建议、是否出片。
@@ -160,10 +161,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 `dance-composition.json`（编排唯一源）、`storyboard.json`（镜头时间轴唯一源）、`art-direction.json`（导演构思唯一源）、`art-review.md`（艺术审核回执）、
 `knowledge_trace.json`（来源证据）。提示词的格式问题看 `task/gate-report.md`；作品是否成立看 `task/art-review.md`，不写 `prompt_audit.json`。
 
-**创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、尾帧/参考帧策略、
-视觉特效、LoRA 与工作流能力匹配，逐项记录 `use / not_use / unsupported / needs_user_confirmation` 与理由；
-`not_use` 与 `use` 同样必须写理由（合同见 `references/creative-decisions.md`）。
-没有这份记录只说明导演没有留下「想过」的证据，评审可以据此提问；它不影响写提示词。
+**创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、普通参考图 / AddGuide 的路线选择、视觉特效、LoRA 与工作流能力匹配，逐项记录 `use / not_use / unsupported / needs_user_confirmation` 与理由；`not_use` 与 `use` 同样必须写理由（合同见 `references/creative-decisions.md`）。没有这份记录只说明导演没有留下「想过」的证据，评审可以据此提问；它不影响写提示词。
 其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。
 下游 `segment-plan.json` 必须由 `dance-composition.json` 适配生成，不得让 AI 手工维护第二套编舞真相；`choreography.json` 已退役，不得再写、不得再读——只允许它不存在。
 

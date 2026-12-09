@@ -146,9 +146,10 @@
 - **对策**：先按每段的 `source_range` 剪出引导片段并转成 24 fps（`ffmpeg -i src.mp4 -r 24 -ss <start> -t <dur> reference/motion_S01.mp4`），每段的 `video_ref` 指向剪好的那一段。模板 `audio=forced` 时它还必须带音轨。
 
 ### 21. 提示词里的 `<Picture N>` 与实际输入对不上
-- **现象**：续接段的人物形象串了，或提示词指向的图不是想引用的那张。
-- **根因**：Tela 的续接段多一张图——上一段末帧排在角色参考图之后，是最后一张 `<Picture N>`。
-- **对策**：以 `run.log` 每段提交前的 `Tela 输入：<Picture 1>=a.png，…` 一行为准改提示词编号；`tools/final_format.py` 已按 `engine` 把续接末帧算进图槽数。
+- **现象**：段首人物形象被上一段末帧带偏，或提示词指向的图不是想引用的那张。
+- **根因（旧版）**：Tela 的续接段多一张图——上一段末帧排在角色参考图之后，是最后一张 `<Picture N>`。
+- **新规则**：普通连续性不再挂末帧。取上一段前部最多 2 张普通参考图放进 `ref_files`，提示词逐张声明“只提供空间/陈设/光线/颜色/人物位置，不继承机位、景别、姿态”。如果工程里还有 `chain_last_frame`，构建会报 `LEGACY_CONTINUITY_FIELD`，按 `references/generation-continuity-policy.md` 迁移；不要用调整 `<Picture N>` 编号的方式继续维持旧续接。
+- **真正连续长镜头**：改用 ComfyUI `addguide: true` + `video_input` 的 VHS_LoadVideo 链，构建/预检会核对 AddGuide 是否真实接通。
 
 ### 22. Runner：`ERROR tela 队列里找不到 vid_…（tela serve 重启过或任务已被清理）`
 - **对策**：不用处理，直接重跑——产物从未落盘，状态机会自动重新提交，不会重复出片。
@@ -182,9 +183,9 @@
 - **注意**：复用的是那个进程已装载的 checkpoint / 量化。若它与你本次要跑的不是同一套，先关掉它再启动；想一直用外部服务就把 `tela_autostart` 设成 `false`。
 
 ### 30. Tela 的「舞蹈」到底能跑到哪一步
-- **支持**：音乐驱动型舞蹈 MV（参考图 + 提示词 + 每段音频 + 上一段末帧续接），与 ComfyUI 的 dance 示例同规则同素材；`ref_audio_0` 与 `audio=generate` 都在，音频能力为 `supported`。
-- **支持但需显式声明**：动作迁移 / 编舞复刻。模板有 `ref_video_0`，把段级（或顶层 `source_video`）映射到 `ref_video_0` 即可；引导视频必须**恰好 24 fps**、且不超过本段时长。视图生成只认字段语义（`ref_video*` → `ref_video_0`，`chain_last_frame` → 续接），不会照搬 ComfyUI 的节点号与字段名。
-- **不支持**：Tela 侧没有 ComfyUI 那套多节点特效链（多个 LoRA 串联、任意后处理节点、字幕烧录）。这些不是模板参数，换引擎时按能力清单降级，别硬套。
+- **支持**：音乐驱动型舞蹈 MV（参考图 + 提示词 + 每段音频）；普通段间连续性用上一段前部最多 2 张普通参考图，不取末帧。
+- **支持但需显式声明**：动作迁移 / 编舞复刻。模板有 `ref_video_0`，把段级（或顶层 `source_video`）映射到 `ref_video_0` 即可；引导视频必须**恰好 24 fps**、且不超过本段时长。视图生成只认字段语义（`ref_video*` → `ref_video_0`），不会再把 `segments/*.mp4` 自动解释成 `chain_last_frame`。
+- **不支持**：Tela 侧没有 `MiniMaxH3AddGuide`，因此 >15 秒真正连续长镜头不能在 Tela 上做；请改 ComfyUI，或接受换机位独立生成。
 
 ### 31. 成片比音频长/短 0.2–0.5 秒（提示词写的秒数 / 音频长度 / H3 出片长度不一致）
 - **现象**：提示词写 13.38 秒、音频切片 13.38 秒，Tela 出片 328 帧 = 13.6667 秒；或反过来短一点。用户看到三个秒数不一样。

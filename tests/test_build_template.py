@@ -334,9 +334,6 @@ class BuildTemplateTests(unittest.TestCase):
                      "set": {"ref_files": ["reference/duo.png", "reference/single.png"]}},
                     {"field": "id", "not_in": ["S01"],
                      "set": {"source_start": 1.5}},
-                    {"field": "continue_from",
-                     "set": {"video_workflow": "workflow_cont.api.json", "video_map": VIDEO_MAP,
-                             "video_ref": "segments/{continue_from}.mp4"}},
                 ],
             },
         })
@@ -359,10 +356,9 @@ class BuildTemplateTests(unittest.TestCase):
         self.assertEqual([s["seed"] for s in proj["scenes"]], [336, 337, 338, 339])
         self.assertEqual(s2["audio_file"], "segments/audio/s02.mp3")
         self.assertTrue(all(s["lyrics_reviewed"] for s in proj["scenes"]))
-        self.assertEqual(s2["video_ref"], "segments/S01.mp4")
-        self.assertEqual(s4["video_ref"], "segments/S03.mp4")
-        self.assertEqual(s2["video_workflow"], "workflow_cont.api.json")
         self.assertNotIn("video_ref", s1)
+        self.assertNotIn("video_ref", s2)
+        self.assertNotIn("video_ref", s4)
         self.assertNotIn("shots", s1, "shots is a drama-only key")
         for s in proj["scenes"]:
             self.assertNotIn("outfit", s, "source-only fields must not leak into the scene")
@@ -437,7 +433,7 @@ class BuildTemplateTests(unittest.TestCase):
     def test_variant_video_ref_outside_variant_fails(self):
         self.cfg["variants"] = [{"name": "s02", "only": ["S02"]}]
         self.cfg["scenes"]["overrides"] = {"S02": {"video_ref": "segments/S01.mp4"}}
-        self.assertFails("变体之外")
+        self.assertFails("上一段产物")
 
 
 # ---------------------------------------------------------------- engine=tela
@@ -609,7 +605,7 @@ class TelaBuildTests(unittest.TestCase):
         self.assertEqual(vi["source"], "video_refs")
         self.assertEqual(vi["node"], "1")
 
-    def test_dance_example_builds_with_last_frame_continuation(self):
+    def test_dance_example_builds_with_normal_continuity(self):
         cfg = self.cfg = example("build-config.tela-dance.example.json")
         cuts = [{"id": f"S0{n}", "seconds": 9.0 + n, "file": f"task/s0{n}.mp3", "outfit": "coated"}
                 for n in (1, 2, 3, 4)]
@@ -619,13 +615,10 @@ class TelaBuildTests(unittest.TestCase):
             self.task.write(c["file"], "ID3")
             self.task.write(f"segments/audio/{c['id'].lower()}.mp3", "ID3")
         for n in (1, 2, 3, 4):
-            entry = ("VISUAL RE-ANCHOR: entry state carried over from the previous segment's final frame.\n"
-                     if n in (2, 3) else "")
-            extra_pic = "<Picture 4>" if n in (2, 3) else ""     # 续接段：<Picture 4> 是上一段末帧
             self.task.write(f"prompts/seg{n:02d}.md",
                             "# S0%d\n## 中文设计稿\n- 说明\n\n## H3 BODY (English only)\n"
-                            "Night stage. <Picture 1> <Picture 2> <Picture 3> %s\n%s"
-                            "<Audio 1> plays once as the complete soundtrack.\n" % (n, extra_pic, entry))
+                            "Night stage. <Picture 1> <Picture 2> <Picture 3>\n"
+                            "<Audio 1> plays once as the complete soundtrack.\n" % n)
         self.task.json("task/dance-composition.json", {
             "schema": "dance-composition/v1", "status": "draft",
             "segments": [{"id": "SEG01", "seconds": 1.0,
@@ -637,9 +630,7 @@ class TelaBuildTests(unittest.TestCase):
         proj = self.task.project()
         s1, s2, s3, s4 = proj["scenes"]
         self.assertEqual([s["seed"] for s in proj["scenes"]], [336, 337, 338, 339])
-        self.assertEqual(s2["video_ref"], "segments/S01.mp4")
-        self.assertEqual(s2["video_map"]["video_input"], {"node": "1", "field": "chain_last_frame",
-                                                          "source": "source_video"})
+        self.assertNotIn("video_ref", s2)
         self.assertNotIn("video_ref", s1)
         self.assertNotIn("video_ref", s4)
         self.assertEqual(s2["audio_file"], "segments/audio/s02.mp3")

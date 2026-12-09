@@ -114,8 +114,8 @@ class MakeTelaViewTests(unittest.TestCase):
         self.assertTrue(maps)
         for m in maps:
             self.assertEqual(m["node"], "1", "Tela 模板只有一个节点，不能沿用 CF 的 193/265")
-        # 无顶层 source_video 的 CF 续接 → chain_last_frame
-        self.assertEqual(maps[0]["field"], "chain_last_frame")
+        # CF 的 AddGuide 字段不再迁成 chain_last_frame；Tela 只保留 ref_video_0
+        self.assertEqual(maps[0]["field"], "ref_video_0")
         # CF 的 ref_videos.ref_video_0 → Tela 的 ref_video_0
         self.assertEqual(maps[1]["field"], "ref_video_0")
 
@@ -129,8 +129,8 @@ class MakeTelaViewTests(unittest.TestCase):
         for key in ("prompt", "seed", "seconds", "width", "height", "image_input", "video_output"):
             self.assertIn(key, tela["video_map"], key)
         self.assertEqual(tela["video_map"]["image_input"]["field"], "ref_image_{i}")
-        # 没有外部动作视频 → video_ref 是续接：走 chain_last_frame
-        self.assertEqual(tela["video_map"]["video_input"]["field"], "chain_last_frame")
+        # 没有外部动作视频时也不再把 video_ref 自动判成 chain_last_frame
+        self.assertEqual(tela["video_map"]["video_input"]["field"], "ref_video_0")
         # 模板副本带上同一份权重
         tpl = json.loads((self.task / "tela" / "workflow_tela_ref2va.api.json").read_text(encoding="utf-8"))
         self.assertEqual(tpl["1"]["inputs"]["checkpoint"], CKPT)

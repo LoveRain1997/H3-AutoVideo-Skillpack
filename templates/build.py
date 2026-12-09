@@ -46,7 +46,7 @@ DEFAULT_SOURCE_FILES = {
 }
 # project.json.scenes[] 里 Runner 认可的键；其余键写进去 Runner 也不会读，直接拒绝
 SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "ref_assets", "ref_files", "audio_file",
-                   "lyrics_file", "lyrics_reviewed", "video_ref", "video_refs",
+                   "lyrics_file", "lyrics_reviewed", "video_ref", "addguide", "video_refs",
                    "source_start", "source_range",
                    "video_workflow", "video_map", "seed", "file")
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file"))      # 只由装配逻辑决定
@@ -586,6 +586,68 @@ def build_project(cfg: dict, scenes: list[dict]) -> dict:
     return project
 
 
+def _link_node(value):
+    """API 图里的连线统一成节点 id；不是连线就返回 None。"""
+    if isinstance(value, (list, tuple)) and value and isinstance(value[0], (str, int)):
+        return str(value[0])
+    return None
+
+
+def _upstream_classes(graph: dict, node_id: str, seen=None) -> set[str]:
+    """向上游遍历，收集会碰到的节点 class_type；用于判断引导帧来自视频还是静态图。"""
+    seen = seen or set()
+    if node_id in seen or node_id not in graph:
+        return set()
+    seen.add(node_id)
+    node = graph[node_id] or {}
+    out = {str(node.get("class_type") or "")}
+    for v in (node.get("inputs") or {}).values():
+        up = _link_node(v)
+        if up:
+            out |= _upstream_classes(graph, up, seen)
+    return out
+
+
+def addguide_wiring_errors(graph: dict | None, label: str) -> list[str]:
+    """AddGuide 不是「节点存在」就算数：必须未旁路、conditioning 接到实际 guider，且 image 来自视频。"""
+    if not isinstance(graph, dict) or not graph:
+        return [f"{label}: 读不到工作流 API 图，无法确认 AddGuide 是否接通"]
+    errs: list[str] = []
+    guides = [nid for nid, n in graph.items()
+              if "MiniMaxH3AddGuide" in str((n or {}).get("class_type") or "")]
+    if not guides:
+        return [f"{label}: 工作流没有 MiniMaxH3AddGuide（或该节点被 bypass 未导出）；"
+                "当前工作流不支持真正的连续镜头引导，不能写 addguide: true"]
+    for aid in guides:
+        in_use = [nid for nid, n in graph.items()
+                  if _link_node(((n or {}).get("inputs") or {}).get("conditioning")) == aid
+                  and "BasicGuider" in str((n or {}).get("class_type") or "")]
+        if not in_use:
+            errs.append(f"{label}: MiniMaxH3AddGuide#{aid} 的 CONDITIONING 没有接到任何 BasicGuider，"
+                        "当前只是旁路/孤立节点，不能算连续引导")
+            continue
+        for bid in in_use:
+            sampler = [nid for nid, n in graph.items()
+                       if _link_node(((n or {}).get("inputs") or {}).get("guider")) == bid
+                       and ("Sampler" in str((n or {}).get("class_type") or "")
+                            or "Guider" in str((n or {}).get("class_type") or ""))]
+            if not sampler:
+                errs.append(f"{label}: BasicGuider#{bid} 没有接到实际采样器，AddGuide 不会进入成片")
+        image_link = _link_node(((graph.get(aid) or {}).get("inputs") or {}).get("image"))
+        if not image_link:
+            errs.append(f"{label}: MiniMaxH3AddGuide#{aid} 的 image 没有接线")
+        else:
+            up = _upstream_classes(graph, image_link)
+            if not any("VHS_LoadVideo" in c for c in up):
+                errs.append(f"{label}: MiniMaxH3AddGuide#{aid} 的 image 上游没有 VHS_LoadVideo "
+                            f"（实际上游：{sorted(c for c in up if c)}）；这看起来是末帧图片输入，"
+                            "不是真正接通的视频引导")
+    if not any("MiniMaxH3ReferenceToVideo" in str((n or {}).get("class_type") or "")
+               for n in graph.values()):
+        errs.append(f"{label}: 工作流缺少 MiniMaxH3ReferenceToVideo，AddGuide 无法形成 H3 引导条件")
+    return errs
+
+
 def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None) -> list[str]:
     """Runner 提交前预检的同款规则，提前到构建期；另加 Runner 会静默放过的情况。
 
@@ -707,10 +769,23 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         ref = sc.get("video_ref")
         if ref and not (root / ref).is_file() and ref not in produced:
             errs.append(f"{w}: video_ref 文件不存在，也不是本工程内其他段的产物：{ref}")
+        is_prev_product = bool(ref) and str(ref).replace("\\", "/").startswith("segments/")
+        if is_prev_product and not sc.get("addguide"):
+            errs.append(f"{w}: video_ref 指向上一段产物（{ref}），但本段没有写 addguide: true。"
+                        "普通连续性不接上一段视频：请取上一段前部最多 2 张普通参考图放进 ref_files；"
+                        "只有 >15 秒同一不中断镜头才允许显式 AddGuide。旧 chain_last_frame / 尾帧续接字段需要迁移。")
+        if sc.get("addguide") and not ref:
+            errs.append(f"{w}: 写了 addguide: true 但没有 video_ref（要接哪一段的视频？）")
+        if sc.get("addguide") and engine == "tela":
+            errs.append(f"{w}: Tela 不支持 MiniMaxH3AddGuide。真正连续长镜头请改用 ComfyUI 工作流；"
+                        "普通连续性改用前部普通参考图。")
         for k, vref in enumerate(sc.get("video_refs") or []):
             must_exist(vref, f"段 {sid}.video_refs[{k}]")
         if sc.get("audio_file") and caps.get("audio_input") == "unsupported":
             errs.append(f"{w}: 配置了 audio_file，但 capabilities.audio_input 是 unsupported")
+        scene_graph = graph_for(sc.get("video_workflow") or project.get("video_workflow"), f"段 {sid}")
+        if sc.get("addguide") and scene_graph is not None:
+            errs.extend(addguide_wiring_errors(scene_graph, f"{label} 段 {sid}"))
         if sc.get("video_workflow"):
             g = graph_for(sc["video_workflow"], f"段 {sid}.video_workflow")
             mp = sc.get("video_map") or vm
@@ -724,9 +799,9 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
             check_res_wiring(f"段 {sid}.video_map", sc["video_map"], top_graph)
         n_pics = len(files) + len(refs)
         vi = (sc.get("video_map") or vm).get("video_input")
-        if engine == "tela" and (sc.get("video_ref") or project.get("source_video")) \
-                and isinstance(vi, dict) and vi.get("field") == "chain_last_frame":
-            n_pics += 1      # Tela 续接段：上一段末帧是最后一张 <Picture N>（与 validate_prompts 同口径）
+        if isinstance(vi, dict) and vi.get("field") == "chain_last_frame":
+            errs.append(f"{w}: video_map.video_input 还是 chain_last_frame（上一段末帧图片），该字段已废弃；"
+                        "普通连续性请取前部最多 2 张普通参考图，真正连续长镜头请显式 addguide + 视频引导。")
         used = [int(n) for n in PIC_REF.findall(sc.get("prompt") or "")]
         if used and max(used) > n_pics:
             errs.append(f"{w}: 提示词引用了 <Picture {max(used)}>，但参考图只有 {len(files) + len(refs)} 张")
@@ -1001,7 +1076,7 @@ def _tela_needs_audio(project: dict) -> bool:
 
 
 def _tela_needs_video_input(project: dict) -> bool:
-    """工程是否要用引导视频 / 续接末帧（模板有 ref_video_0..N 与 chain_last_frame）。"""
+    """工程是否要用引导视频（模板只有 ref_video_0..N；chain_last_frame 已废弃）。"""
     if project.get("source_video"):
         return True
     for sc in project.get("scenes") or []:
@@ -1036,18 +1111,18 @@ def tela_video_map_for(project: dict, source_map: dict | None = None) -> dict:
             vi.update({"field": "ref_video_0", "placeholder_field": "ref_video_{i}",
                        "source": (explicit or {}).get("source") or "video_refs"})
         elif "chain_last_frame" in asked:
-            vi["field"] = "chain_last_frame"
-            vi["source"] = (explicit or {}).get("source") or "source_video"
+            raise BuildError("Tela 的 chain_last_frame（上一段末帧图片）已废弃：普通连续性请取上一段前部"
+                             "最多 2 张普通参考图放进 ref_files；真正连续长镜头请改用 ComfyUI 的 "
+                             "MiniMaxH3AddGuide。旧工程按 references/generation-continuity-policy.md 迁移。")
         elif "ref_video" in asked:
-            # 动作迁移/编舞复刻：引导视频必须进 ref_video_0，不能因为顶层没写
-            # source_video 就被改判成续接末帧。ComfyUI 的节点号与字段名（video /
-            # ref_videos.ref_video_0）一律不照搬——Tela 模板只有一个节点。
+            # 动作迁移/编舞复刻：引导视频必须进 ref_video_0。
+            # 不能因为顶层没写 source_video 就把 segments/*.mp4 改判成续接末帧。
             vi["field"] = "ref_video_0"
             vi["source"] = (explicit or {}).get("source") or "source_video"
-        elif not project.get("source_video"):
-            # 没有外部动作视频、也没显式指定时，video_ref 只可能是“上一段产物”的续接：
-            # Tela 的对应槽是 chain_last_frame（取末帧），不是 ref_video_0（引导视频）。
-            vi["field"] = "chain_last_frame"
+        else:
+            # 没有显式 video_input：video_ref 只能是外部引导视频。Tela 没有 AddGuide，
+            # 不再把“上一段产物”自动解释成末帧续接；普通连续性改用前部普通参考图。
+            vi["field"] = "ref_video_0"
             vi["source"] = "source_video"
         out["video_input"] = vi
     return out
@@ -1130,8 +1205,10 @@ def video_job_spec(project: dict, tela_view: dict | None) -> dict:
         if job["ref_images"]:
             req.add("ref_image")
         if video_ref:
-            chained = str(video_ref).replace("\\", "/").startswith("segments/")
-            req.add("chain_last_frame" if chained else "ref_video")
+            if s.get("addguide"):
+                req.add("addguide")
+            else:
+                req.add("ref_video")
         if audio:
             req.add("audio")
     if features.get("music_sync") or features.get("dialogue_lipsync"):
