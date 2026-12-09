@@ -7,7 +7,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 > 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
-> 来源：吸收 `video-to-h3-prompt`（七铁律/五通道/能力门控/片型分流/事实三态/复述确认门）、
+> 来源：吸收 `video-to-h3-prompt`（七铁律/五通道/能力门控/片型分流/事实三态/条件触发的歧义确认）、
 > `video-prompt-analyzer-agent`（6 维画面分析）、用户提供的
 > `H3视频动作迁移SkillSKILL.md`（保真规则/双人映射/≤15s 分段）与
 > `天下第一好动作迁移.md`（双人异步→同步的实操范本）。
@@ -18,9 +18,9 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 ## 源序列先行（Whole-Work-First，最高优先级）
 
-规范原文：`core/quality/whole-work-first.md`；硬门：`tools/gate.py`。
+规范原文：`core/quality/whole-work-first.md`；格式自查：`tools/gate.py`（只报 JSON/字段/时间码/引用位置）。
 
-分析单位是**完整源动作序列与整份迁移方案**，不是先切 15 秒再看。先通读整条源视频（动作分段、时间码、机位行为、剪辑点），一次性写出 `task/transfer-master.md`：源动作全表（每个动作的起点、峰值、落点、左右不对称）、目标人物与环境映射、被授权可迁移的镜头行为、不可迁移项与损失声明；评审通过后才按模型时长与帧数切成 `prompts/segNN.md`。切分只做时间窗截取与状态补全，不许补拍源视频里没有的动作或镜头。
+分析单位是**完整源动作序列与整份迁移方案**，不是先切 15 秒再看。先通读整条源视频（动作分段、时间码、机位行为、剪辑点），一次性写出 `task/transfer-master.md`：源动作全表（每个动作的起点、峰值、落点、左右不对称）、目标人物与环境映射、被授权可迁移的镜头行为、不可迁移项与损失声明；**方案写完即可按模型时长与帧数切成 `prompts/segNN.md`，独立评审建议不阻断切分**。切分只做时间窗截取与状态补全，不许补拍源视频里没有的动作或镜头。
 
 设计层有两份机器可校验的合同（`core/quality/route-units.json` 的 `plan_contracts`）：
 
@@ -31,11 +31,11 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 **N 个源视频时：全部反推完成前，不许开始任何一个迁移。** 顺序固定为「N 份反推 → 联合分析（跨片连续动作、重复与变化、段间出口入口、统一动作链与摄影关系）→ 统一迁移方案 → N 个迁移提示词 → 批量执行与序列验收」。反推、迁移方案、执行提示词是三层产物，不得互相充当权威源。源视频之间没有连续关系时按各自独立边界处理，不强行拼成一支舞。
 
-引擎能力必须在设计之前确定：CF 的 `MiniMaxH3ReferenceToVideo` 没有视频输入槽，只能外部反推 + 关键帧 + 文字重构，**不得宣称无损 guide 迁移**；Tela 有 guide 槽，一条 guide/任务，N 个任务逐个换 guide 即可。
+执行引擎与能力在**写迁移提示词前**确认：CF 的 `MiniMaxH3ReferenceToVideo` 没有视频输入槽，只能外部反推 + 关键帧 + 文字重构，**不得宣称无损 guide 迁移**；Tela 有 guide 槽，一条 guide/任务，N 个任务逐个换 guide 即可。素材分析与反推阶段不要求先定引擎。
 
 ## 评审分工（先读 `reviews/README.md`）
 
-脚本 `tools/gate.py` / `final_format.py` 只查合同：资产批准、文件存在、哈希、引用完整性。原动作是否忠实、身体机制是否成立、换人后是否自然、镜头是否服务动作，归独立评审，维度见 `reviews/`（`source-fidelity` / `motion-mechanics` / `transfer-quality`）。评分产物用 `review-report/v2`，交付线 80。
+脚本 `tools/gate.py` / `final_format.py` **只查输出格式**：JSON 合法性、字段族、文件与引用路径、时间码、编号；不查资产批准、不查能力状态、不签发通过。原动作是否忠实、身体机制是否成立、换人后是否自然、镜头是否服务动作，归独立评审，维度见 `reviews/`（`source-fidelity` / `motion-mechanics` / `transfer-quality`）。评审只跑一轮、只给建议，不打分、不设交付线、不阻断生成。
 
 ## 1. 反推不是创作：七条铁律（每次先过）
 
@@ -45,7 +45,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 4. **静态与爆发写成互斥状态**：静态段在时间轴、相机段、negative 三处写死「不许慢动作/漂移/继续运动」。
 5. **横置先怀疑相机 Roll**：看地平线与身体关系，别轻易判人物躺/转。
 6. **冲击要可数不可糊**：逐个可读（位移/前推/旋转），明确「不是连续震动」，只动相机不变形人物。
-7. **画面事实三态 + 先复述后确认**：每条事实标 `observed / uncertain / user_requested`；动笔前中文复述 150–300 字并确认，沉默/超时不算答复。
+7. **画面事实三态 + 先反推后判断歧义**：每条事实标 `observed / uncertain / user_requested`；先完成反推与联合分析，只有存在会实质改变迁移结果的歧义时才中文复述并提问，不在无歧义时走固定复述仪式。
 
 ## 2. 五通道取证（细颗粒度的来源）
 
@@ -66,7 +66,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 | 3 音频取证 | wav→频谱→RMS→onset；判固定节拍/自由散板；每个 onset 对账画面 | onset 表 |
 | 4 密帧判别 | 每个歧义点/能量峰 4–8fps 逐格读：发起物/受力/道具轨迹/入画手/身体关系 | 裁决记录 |
 | 5 因果链 | 逐事件 `触发→发起→扩张→重音→回收`；主体/镜头/环境三轨分记 | 记入 `reverse-engineering/<来源>.md` 的因果链节 |
-| 5B 复述确认门 | 中文复述 150–300 字 + 1–2 个关键歧义提问；`WAITING_FOR_CONFIRMATION`，不得先出 Prompt | 用户确认记录 |
+| 5B 歧义确认（条件触发） | 反推完成 + 联合分析后，仅当存在实质歧义时中文复述 + 1–2 个关键提问；无歧义直接进入编译 | 用户答复记录（如有） |
 | 6 片型分流 | A 一镜到底 / B 编辑式快照（HARD LOCK↔INSTANT BURST）/ C 多镜头快剪（命名机位） | 状态机选择 |
 | 7 剪辑特效层 | 定格四要素（入点/时长/叠加/回实拍）、白闪/漫画/RGB/变速，对齐 onset | 特效层清单 |
 | 8 主体与映射 | 逐角色登记外貌/服装/道具；画外行动者；多 performers 独立记录；左右身份映射全片锁定 | `task/reference-map.json` |

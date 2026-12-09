@@ -23,8 +23,8 @@ Checks (mapping from the 19-segment audit):
   7  field contract: subject_definitions + integrated_multimodal_description
      (or mode-specific detailed_description family) present per segment
 
-Error families (blocking): E_TIMECODE_* / E_SUBJECT_* / E_AUDIO_* / E_FIELD_*
-Warnings (reviewer input): W_HANDOFF_* / W_AUTHORITY_*
+Error families (blocking): E_TIMECODE_* / E_SUBJECT_DUPLICATE_SLOT / E_AUDIO_* / E_FIELD_*
+Warnings (reviewer input): W_HANDOFF_* / W_AUTHORITY_* / W_SUBJECT_SAME_IDENTITY
 """
 
 from __future__ import annotations
@@ -132,9 +132,9 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
                 rep.error("E_SUBJECT_DUPLICATE_SLOT", loc, f"<Subject {sid}> 在同一段定义两次")
             seen_ids.add(sid)
             if SAME_IDENTITY.search(chunk):
-                rep.error("E_SUBJECT_SAME_IDENTITY", loc,
-                          f"<Subject {sid}> 声明与另一个 Subject 同一身份；"
-                          "同一人物不得因新增服饰参考图而增加 Subject 槽位")
+                rep.warn("W_SUBJECT_SAME_IDENTITY", loc,
+                         f"<Subject {sid}> 声明与另一个 Subject 同一身份；"
+                         "同一人物因新增服饰参考图而增加 Subject 槽位可能有问题，交评审判断")
         pics = set(PICTURE_REF.findall(body))
         if len(subjects) > 1 and len(pics) == 1 and len(subjects) > 1:
             rep.warn("W_AUTHORITY_MULTI_SUBJECT", loc,

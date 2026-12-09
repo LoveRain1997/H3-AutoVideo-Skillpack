@@ -28,7 +28,7 @@
 
 ## 意图路由产物
 
-AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频意图写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径产角色/场景/道具、剧情节段与**文字版导演镜头设计**（`task/drama/drama-plan.json`：导演命题 / 故事与观众模型 / Scene 权威七轨时间轴（含声音事件），Job 可承载一镜或多镜；不出图像分镜）；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词；**motion_transfer 路径先反推视频（五通道取证+复述确认门）再写每段定制 H3，动作/时间/不对称结尾全部忠于源片，≤15s 分段**。显式 mode 不被素材中的音乐覆盖。
+AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频意图写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径产角色/场景/道具、剧情节段与**文字版导演镜头设计**（`task/drama/drama-plan.json`：导演命题 / 故事与观众模型 / Scene 权威七轨时间轴（含声音事件），Job 可承载一镜或多镜；不出图像分镜）；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词；**motion_transfer 路径先反推视频（五通道取证）再写每段定制 H3，动作/时间/不对称结尾全部忠于源片，≤15s 分段；只有存在会实质改变迁移结果的歧义时才请用户确认**。显式 mode 不被素材中的音乐覆盖。
 
 **Galgame 意图是独立产物链**：不写 `project.json`、不调 `run_all.py`、不出视频分段。产物为 `galgame.json`（故事节点/分支/flags/资产）+ `galgame_launcher.py`（零依赖本地服务）+ 可选 `workflows/image_map.json`。默认最小体验：下一步、分支、route flags、3 存档槽、自动存档；图片走 ComfyUI 后台按进度预生成，缺图占位不阻塞阅读。**UI 测试用 `--mock-images`**：标准库手写占位 PNG，无需 ComfyUI 即可显示背景/立绘并跑通全流程，菜单标注模拟模式，占位图不是交付美术。详情见 `GALGAME_MODE.md`。
 
@@ -43,8 +43,8 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 | 素材分析（图/音乐/可选歌词） | 素材分析记录（留在会话工作区/任务侧报告，仓库不固化文件名）；ASR 草稿标「未校对」 |
 | 工作流接口分析（Tela：不做分析，照 `tela-engine.md` 的表写映射） | `project.json` 的 `image_map` / `video_map`（沿连线验证；不确定的留空让脚本报错） |
 | 设计与分段 | dance：`task/segment-plan.json`（带 beats/字位）；motion_transfer：`master/transfer-plan.json`（模式与分段，含源时间范围 + 每段开场/结尾状态）；drama 另有 `task/drama/drama-plan.json`（导演命题/故事模型/Scene 权威七轨时间轴，Job 可承载一镜或多镜；`tools/gate.py` 只查 JSON/字段/时间码格式，独立评审只给建议） |
-| 反推取证（motion_transfer） | `reverse-engineering/<来源>.md` 每来源一份（ffprobe 档案、证据帧、因果事件链、事实三态、推测标注）、`task/reference-map.json`、复述确认记录；未确认不得编译提示词 |
-| 提示词与执行 | `prompts/segNN.md`（同内容写入 project.json.scenes[].prompt）（写入 `scenes[].prompt`）、唯一 `run_all.py`；drama 的每个 Job 只含一个镜头，正文不写 `[Shot 2+]` |
+| 反推取证（motion_transfer） | `reverse-engineering/<来源>.md` 每来源一份（ffprobe 档案、证据帧、因果事件链、事实三态、推测标注）、`task/reference-map.json`、歧义确认记录（仅存在实质歧义时需要）；无歧义可直接编译提示词 |
+| 提示词与执行 | `prompts/segNN.md`（同内容写入 project.json.scenes[].prompt）（写入 `scenes[].prompt`）、唯一 `run_all.py`；drama 的每个 Job 可承载一镜或多镜，正文按真实切点写 `[Shot n]`，不得伪造 `[Shot 2+]` |
 | 环境准备 + 服务发现 + 执行验收 | `segments/Sxx.mp4`、`.run_state.json`、可选 `output/merged.mp4` |
 
 ## 输出分级

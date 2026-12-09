@@ -42,7 +42,7 @@
 ```
 AGENT_START_HERE → intent-router 判定任务类型
    ├─ dance          → 舞蹈创作全流程（见下方总流程）
-   ├─ motion_transfer→ **N 个源视频全部反推 → 联合分析 → 统一迁移方案 → N 个迁移提示词** → 复述确认门 → 批量执行（CF 无视频引导槽，Tela 有一条 guide；禁止逐视频"反推一个就迁移一个"）
+   ├─ motion_transfer→ **N 个源视频全部反推 → 联合分析 → 统一迁移方案 →（仅存在实质歧义时）用户确认 → N 个迁移提示词 → 批量执行**（CF 无视频引导槽，Tela 有一条 guide；禁止逐视频"反推一个就迁移一个"）
    ├─ drama          → novel-to-assets（角色/场景/道具 + 剧情节段）→ drama-director（AI 原生导演规划，见下方短剧路线）→ 逐 Job H3
    ├─ image_only     → 图片视觉分析 → 按需调用 reference-mapper；不编舞、不出 H3、不生成
    ├─ galgame        → GALGAME_MODE.md + galgame-director/runtime → galgame.json + launcher

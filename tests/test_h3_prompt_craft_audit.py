@@ -73,10 +73,11 @@ def test_mixed_timecode_detected(tmp_path):
     assert codes(r["errors"], "E_TIMECODE_MIXED") or codes(r["errors"], "E_TIMECODE_ILLEGAL")
 
 
-def test_same_identity_second_subject_detected(tmp_path):
+def test_same_identity_second_subject_is_a_warning(tmp_path):
     r = audit_dir(tmp_path, "A woman.\n\n<Subject 2>:\nSame identity as <Subject 1>; "
                              "<Picture 2> only supplies the close costume detail.")
-    assert codes(r["errors"], "E_SUBJECT_SAME_IDENTITY")
+    assert not codes(r["errors"], "E_SUBJECT_SAME_IDENTITY")
+    assert codes(r["warnings"], "W_SUBJECT_SAME_IDENTITY")
 
 
 def test_audio_is_not_checked_for_source_windows_here(tmp_path):

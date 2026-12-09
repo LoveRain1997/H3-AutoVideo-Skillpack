@@ -80,7 +80,7 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 定创意决策             段间怎么接、用不用参考帧、要不要特效、LoRA、工作流能力；
                        每个都想一遍，不用的写一句理由
        ↓
-合同检查（硬门）       结构、引用、时间、连续性；只判事实，不判好不好看
+结构自检（建议）       结构、引用、时间、连续性；只报事实，不判好不好看，不阻止写提示词
        ↓
 写提示词               按 Segment 编译：每个 Segment 取它覆盖到的镜头、动作、
                        参考权责、音频时间与前后状态；不重新创作
@@ -125,7 +125,7 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 - 没有真实尾帧、也没有有效视频引导时，不得仅靠文字声称「已连续续接」；按独立生成设计，用镜头语言完成转场。
 - 姿势参考图只提供开场姿态几何，不提供身份、服装与环境；身份图不规定开场姿态。两者冲突时按本表分工，不靠一句「同一个人」含糊过去。
 
-**艺术审核的触发节奏（release gate，不是每改一句都重审）**：一套准备出片的提示词评审一次；提示词成稿被实质改写，或分镜/编排/时长/参考图权限发生 material change 时，`plan_version += 1`，只对改动段增量复审；错别字、文档措辞不触发。**开发阶段也走正常 合同检查 → 写提示词 → 艺术审核，不把“还在开发”当作跳过评审的理由**；评审对象是这套提示词，不是 checker / schema 的代码。没签字的版本默认只能停在 `review`，不能标 `final`、不能出片；用户显式跳过艺术审核是唯一例外。
+**艺术审阅的触发节奏（一轮建议，不是 release gate）**：一套准备出片的提示词可以读一轮；提示词被实质改写，或分镜/编排/时长/参考图权限发生 material change 时，`plan_version += 1`，可只对改动段补读；错别字、文档措辞不触发。开发阶段也可以随时读一轮，不必等合同检查或“签字”。**评审没有通过状态，不签发质量许可证，不控制能否继续编译或生成**；`review` / `final` 只是作者自己的版本标记，用户决定是否采纳建议、是否出片。
 
 **机位单一权威（Single Authority）**：一个镜头的机位只有一个权威版本，**默认在 storyboard 层手写**——艺术决定在这里发生；提示词层写与分镜同一套机位描述（位置 / 高度 / 距离 / 光轴 / 朝向 / 轨迹）。若导演确实要在提示词层重写机位，允许，但必须在 storyboard 的 `camera` 里显式登记 `delegated_to_prompt: true` 并写一句理由；此时 storyboard 的机位视为作废，评审只以提示词为权威。校验只查一件事：两层是否指向同一权威（要么一致，要么显式委托）——不比较"哪个更艺术"，不判断编号是否合规。手写机位、固定机位、移动机位同权，无编号也合法。
 
@@ -140,7 +140,7 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 
 经验上收写在 `art-review.md` 末节「经验上收」：一条写三样——发现的问题、动哪个文件、怎么改；至少有一条真的能改 skill，确实没有就写一句「本轮没有可上收的经验」。**评审负责发现“这一版哪里不对”，经验升级负责让同类错误下一次被机器先拦住。** 不另建 `art-review-upgrade.json`。
 
-**前置自检（不是绕过艺术审核）**：改 checker / schema / rules / 模板时先跑确定性自检，失败不进入合同检查；自检通过后仍按正常 合同检查 → 写提示词 走，不能用自检代替评审：
+**工具自检（只给改 checker / schema / rules / 模板时用）**：改这些工具文件时先跑确定性自检，失败就修工具；它与创作流程无关，不进入合同检查，也不阻止写提示词或艺术审阅：
 
 ```bash
 # 快速：目录溯源 + 示例三件套 + schema
@@ -150,7 +150,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py --quick
 python -I -X utf8 -B dance-quality-system/selfcheck.py
 ```
 
-**艺术审核的用户跳过（显式、留痕、不等于通过）**：用户有权对某个版本说“跳过艺术审核”，只在明确授权时生效。不再写任何豁免文件、不再给 checker 传豁免参数：跳过是人的决定，记在项目 `task/art-review.md` 的首行与门禁状态里，交付物必须标注“未经艺术审核”。跳过不等于通过，也不得补造任何审核结论。
+**艺术审阅的用户选择（可跳过，留痕即可）**：用户可以对某个版本说“这轮不用读”，只在明确表达时生效。不写豁免文件、不给 checker 传豁免参数；跳过与不跳过都只是记录，记在项目 `task/art-review.md` 的首行即可。跳过不等于通过，也不得补造任何审核结论。
 
 **艺术审核**：一个人、一次、把全片当一支 MV 读完，没参与导演、编舞和写提示词。投喂包（由 `build_review_request.py` 生成，一份自足）给足：**本业务的导演台**（`core/quality/director-stand.md` 里那台，原文照贴，是判断方向）+ **导演构思**（`task/art-direction.json`，导演原本想让观众看到什么）+ **镜头时间轴**（`task/storyboard.json`，分镜与剪辑设计）+ **参考权责表**（`task/reference-map.json`）+ **全片提示词**（`prompts/` 全部段落，评审对象）+ **`task/cuts_manifest.json` 原文**（段界、`beats`、`accent`、`lyric_events`，判“与音乐同拍”必须有拍点）。审核者要能对照「导演想做什么 → 镜头怎么设计的 → 提示词写成了什么」，只看提示词文字只能判写得好不好，判不了设计有没有落实。回执固定 `task/art-review.md`：首行写“第几轮 / 被审的是哪一版提示词”，主体按导演台那几问各写一段，结尾一张清单（第X段 ／ 引用原句 ／ 哪里不对 ／ 改成什么方向），一次列完，末句一句判断。写提示词的 AI 照单一次改完，不返工、不拆轮次；报告不加哈希、不加分数、不加等级。
 
@@ -158,12 +158,12 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 **质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
 `dance-composition.json`（编排唯一源）、`storyboard.json`（镜头时间轴唯一源）、`art-direction.json`（导演构思唯一源）、`art-review.md`（艺术审核回执）、
-`knowledge_trace.json`（来源证据）。提示词是否合规以测试脚本的 `task/gate-report.md` 为准，不写 `prompt_audit.json`。
+`knowledge_trace.json`（来源证据）。提示词的格式问题看 `task/gate-report.md`；作品是否成立看 `task/art-review.md`，不写 `prompt_audit.json`。
 
 **创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、尾帧/参考帧策略、
 视觉特效、LoRA 与工作流能力匹配，逐项记录 `use / not_use / unsupported / needs_user_confirmation` 与理由；
 `not_use` 与 `use` 同样必须写理由（合同见 `references/creative-decisions.md`）。
-没有这份记录，合同检查视为未过——不是因为必须用某个能力，而是因为导演没有留下「想过」的证据。
+没有这份记录只说明导演没有留下「想过」的证据，评审可以据此提问；它不影响写提示词。
 其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。
 下游 `segment-plan.json` 必须由 `dance-composition.json` 适配生成，不得让 AI 手工维护第二套编舞真相；`choreography.json` 已退役，不得再写、不得再读——只允许它不存在。
 
@@ -175,8 +175,8 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 **动作可以重复、回归、变奏，由作品决定。** 首尾呼应、动机回返时，想留下追溯就写 `reprise_of`（指向早先的动作编号）与可选的 `variation` / `reprise_reason`；不写同样合法，没有次数上限。`floor_layer` 只是说明全片垫底的持续律动。`dance-composition.json`、`storyboard.json`、`knowledge_trace.json` 是支撑创作和追溯的中间产物，不得退化成动作编号台账再由下游机械拼贴成提示词；用户要的主要交付是完整舞蹈设计与可直接生成的完整 H3 prompts。
 
-> **矛盾诊断（编译前硬前置）**：写 H3 提示词前按 `references/contradiction-audit.md` 检查镜头语法 / 动作时间窗 / 运镜触发 / 参考图权限 / 段间承接 / 声音内容的冲突。
-机器可判项交 checker，语义项交独立评审；任一 FAIL 未解决不得编译 final。
+> **矛盾诊断（建议检查）**：写 H3 提示词前可按 `references/contradiction-audit.md` 检查镜头语法 / 动作时间窗 / 运镜触发 / 参考图权限 / 段间承接 / 声音内容的冲突。
+格式项按报告修；语义冲突交独立评审判断，发现冲突就先解决，但不阻止写草稿或继续生成。
 
 ## 3. 全程一致性（导演红线）
 

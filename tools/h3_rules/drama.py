@@ -276,9 +276,9 @@ def main(argv: list[str] | None = None) -> int:
             for r in refs:
                 line = next((l for l in block.splitlines() if r in l), "")
                 if not line:
-                    aud.error("E_RETENTION_MISSING", loc, f"{r} 没有在 retention_analysis 里给出关系")
+                    aud.note("N_RETENTION_MISSING", loc, f"{r} 没有在 retention_analysis 里给出关系")
                 elif not re.search(r"(fully_preserved|partially_preserved|transferred|weak_reference)", line):
-                    aud.error("E_RETENTION_LABEL", loc, f"{r} 的关系行没有关系词")
+                    aud.note("N_RETENTION_LABEL", loc, f"{r} 的关系行没有关系词")
         # 0b shot syntax: a Job may hold several real shots, but the cut times and
         # the shot count must match the plan
         audit_shot_syntax(body, job, float(job.get("duration_seconds") or 0), aud, loc)
@@ -371,12 +371,13 @@ def main(argv: list[str] | None = None) -> int:
         rows = ["# 提示词艺术自检（§9.1 机检）", "",
                 f"- 工程：`{root}`", f"- 计划：`{plan_p}`", f"- 覆盖：{len(jobs)} 个 Job", ""]
         fmt_codes = ("E_SECTION_MISSING", "E_SECTION_ORDER", "E_MODE_FIELD_MIX",
-                     "E_SHOT_SYNTAX", "E_SHOT_SEQUENCE", "E_SHOT_COUNT",
-                     "E_RETENTION_MISSING", "E_RETENTION_LABEL")
+                     "E_SHOT_SYNTAX", "E_SHOT_SEQUENCE", "E_SHOT_COUNT")
         fmt_pass = not any(f["code"] in fmt_codes for f in aud.errors)
         rows += ["## 十条清单", "",
                  "| # | 检查 | 执行方 | 结果 |", "|---|---|---|---|",
-                 f"| 0 | Ref2VA 六段结构（§2）/ 参考关系词（§4） | 机检 | {'PASS' if fmt_pass else 'FAIL'} |",
+                 f"| 0 | Ref2VA 六段结构（§2） | 机检 | {'PASS' if fmt_pass else 'FAIL'} |",
+                 "| 0b | 参考关系词（§4） | 机检 note | "
+                 f"{'OK' if not any(f['code'].startswith('N_RETENTION') for f in aud.notes) else 'CHECK'} |",
                  f"| 1 | 台词逐字、无编造（提醒） | 机检 note | {'OK' if not any(f['code'].startswith('N_LINE') for f in aud.notes) else 'CHECK'} |",
                  "| 2 | 说话者脸部可读 | 独立评审（语义） | 待评审 |",
                  "| 3 | 听者不抢口型 | 独立评审（语义） | 待评审 |",
