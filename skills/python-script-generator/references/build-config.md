@@ -47,6 +47,21 @@
 
 `python task/build.py --dry-run` 只校验并打印将写入的文件，不落盘。
 
+## 参考图槽绑定
+
+`ref_files` 数量决定绑定方式，两种形式都由构建期 `check_map_against_graph` 与 Runner 同一套语义校验：
+
+- **单参考**：`video_map.image_input = {node, field, source: "reference_image"}`，该槽吃 `ref_files[0]`。
+- **多参考**：`video_map.image_input_slots = [{node, field, match?}, ...]`，每槽一个独立加载节点
+  （CF 里即每槽一个 `LoadImage`，各接到工作流的 `ref_images.ref_image_0/1/...` 链接）。
+  槽带 `match` 时按参考图路径的稳定片段（或精确文件名）语义取图，不按 `ref_files` 顺序灌槽——
+  段的 `ref_files` 顺序会随镜头变化，按序灌槽会把人物锚点灌进场景槽。
+- **段级差异**：同批段参考图数量不同时，在 `scenes.overrides[sid]` 里写 `video_workflow` + 完整 `video_map`
+  （覆盖不是合并）：双参考段用带第二槽的工作流，单参考段用单槽工作流。两种段数并存时不要让单槽
+  工作流接收多张 `ref_files`——构建期直接判失败。
+- 多槽形式对 `_input_slots`（image / video / audio）通用；单槽 `image_input` 加 `placeholder_field`
+  的逐位注入形式只在 Tela 单节点模板里使用。
+
 ## 顶层直通块
 
 `server`、`timeout_s`、`poll_s`、`source_video`、`image_workflow`、`video_workflow`、`image_map`、`video_map`、
