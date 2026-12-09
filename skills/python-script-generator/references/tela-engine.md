@@ -59,17 +59,17 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 **默认权重**：**RTX 50 系 16GB 档默认 Tela 原生 NVFP4 `minimax-h3-ref2va-nvfp4.safetensors`**（12.83 GB，Tela `tela quantize --format nvfp4` 导出的线性 ModelOpt scale，`dit=nvfp4a8,vae-video-dec=int8`），它**只覆盖 Ref2VA / I2V / 单张图**，不覆盖 FL2VA；要跑首帧 / 首尾帧必须显式换 `minimax-h3-fl2va-nvfp4` 或回落 INT8。**其余显卡（RTX 50 系 24GB+、40 系、老 NVIDIA、AMD）默认 INT8 融合主干** `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` + `dit=int8,vae-video-dec=int8`，一份权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA。**ComfyUI 打包的 b25-49 融合 NVFP4 已退出自动选模**：`minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 的 `comfy_quant` 标记为 `nvfp4`、scale 是 CUTLASS 128x4 swizzled 布局，Tela 的 H3 loader 只接受线性 ModelOpt scale，加载时报 `unsupported ComfyUI NVFP4 checkpoint`；它只作为历史来源留在 `profiles.nvfp4_hybrid`，`auto_select=false`。**实际默认由 `tools/tela_env.py resolve-ref2va` 按架构与显存档选**：8GB 档选 INT8 融合主干的 W6A8 版（`minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors`，6bit 权重，Tela 没有 `w6a8` 量化项，服务请求仍是 `dit=int8`）；16GB 档且为 50 系（sm_120 / sm_121）选 `minimax-h3-ref2va-nvfp4`；其余选 INT8 融合主干。RTX 50 系 16GB 用 INT8 融合主干跑 328 帧的单窗已实测峰值 14.99GB；Tela 原生 NVFP4 的峰值尚未实测。这套规则写在 `profiles.json`：`resolver.format_by_vram_tier` 是 `8gb → W6A8`、`16gb → NVFP4`，`never_auto_files` 排除 `fl2va-nvfp4` 和两份 INT4；`ref2va-nvfp4` 不在排除表，但只按 16GB 档和 Ref2VA 能力选。模板里**只改 checkpoint 不改 quant** 会在提交前被成对校验拦下。
 
-**模式语义 → 执行适配（谁负责选什么）**：导演只声明「要生成什么」，适配层负责把意图翻成当前融合模型接受的输入字段、模板与采样配方。权重相同不代表这些相同：
+**输入语义 → 执行适配（唯一入口）**：所有带画面输入的段统一走 `tela-video-ref2va` 模板。提示词里的 `<Picture N>` / `<Video N>` / `<Audio N>` 标签决定注入哪些槽，槽位由 `video_map.image_input → ref_image_{i}` 定位：
 
-| 导演意图 | 输入语义 | 执行适配（模板 / 槽位 / 采样） |
+| 提示词里的引用 | 注入槽位 | 模板 |
 |---|---|---|
-| T2VA | 纯文本，没有画面锚点 | `tela-video-ref2va` 模板；不注入 `ref_image_*` / `ref_video_0` |
-| I2VA | 一张起始画面 | `ref_image_0` 作首帧条件；FL2VA 模板（LightX2V LoRA、Euler / knots） |
-| FL2VA | 起始 + 结束画面 | `ref_image_0` / `ref_image_1` 首尾帧；同一 FL2VA 模板 |
-| L2VA | 只有结束画面 | 末帧条件，对齐段尾时间；同一 FL2VA 模板 |
-| Ref2VA | 多维参考素材（图 / 视频 / 音频） | `ref_image_N` / `ref_video_0` / `ref_audio_0`；`tela-video-ref2va` 模板（Pika Ref2VA LoRA、LCM） |
+| 一张起始画面（无论作者标 I2VA / 单图开局） | `ref_image_0` | `tela-video-ref2va`（Pika Ref2VA LoRA、LCM） |
+| 两张参考图（如背面起始 + 正面身份） | `ref_image_0`、`ref_image_1` | 同上 |
+| 引导视频 | `ref_video_0..K` | 同上 |
+| 独立音频 | `ref_audio_0` | 同上 |
+| 只有文字、无画面标签 | 不注入 `ref_image_*` | 同上 |
 
-Runner 的 `tela_preflight()` 仍禁止 `first_frame` / `last_frame` 与参考图、引导视频或 `pins` 同时使用——这是当前运行层的输入约束，不是提示词层可以绕过的。五种模式保留，是因为它们决定模型怎样理解素材、怎样生成运动，而不是决定下载哪份权重。
+`templates/tela/tela-video-fl2va.json` 是**另一条独立路线**：它只有 `first_frame` / `last_frame` 字段，没有 `ref_image_*` 槽，用于提示词不含 `<Picture>` 标签的首帧/首尾帧任务（作者明确要 FL2VA 写法时选它）。`video_map.first_frame → first_frame` 与参考图槽是两条互斥的输入族：一段提示词含 `<Picture N>` 就走 ref2va 模板的 `ref_image_*`，一段提示词只有首帧意图才走 fl2va 模板的 `first_frame`。融合主干是同一份权重，模板不同意味着 LoRA 与采样配方不同，按提示词实际写法选模板，不按作者口头标的模式名选。
 
 **NVFP4 条目分两类，别混**：`profiles.nvfp4` 的 `minimax-h3-ref2va-nvfp4`（Tela 原生，16GB 档自动选中，仅 Ref2VA）与 `minimax-h3-fl2va-nvfp4`（Tela 原生，仅 FL2VA，`never_auto_files` 排除，需显式指定）是**按模式拆开的 Tela 原生权重**；`profiles.nvfp4_hybrid` 的 `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 是 ComfyUI 打包融合权重，**Tela 不能加载，`auto_select=false`，仅留作来源记录**。INT4 同理：ref2va / fl2va 两份互不通用，`never_auto_select` 排除，只能显式 `--profile int4`。只装了 `fl2va-nvfp4` 或 INT4 时，`resolve-ref2va` 直接报无兼容 Ref2VA checkpoint，不会悄悄按模式拼权重。Runner 对“拿 ref2va-nvfp4 跑 first_frame/last_frame”或反向误配只在日志里“提醒（不阻断）”，任务照跑（用户 2026-12-09 定）；“工程里同时出现两份模式专用 NVFP4”仍会拦，因为一个 serve 只装一份权重。**硬件边界**：NVFP4 只有 RTX 50 系（sm_120 / sm_121）能跑——NVFP4 是 Blackwell 引入的格式，真 kernel 需要 Blackwell 的 FP4 tensor core（NVIDIA 技术博客 https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference/ ；平台表把 NVFP4 标为 `SM100+`，https://nvidia.github.io/TensorRT-Edge-LLM/0.6.0/developer_guide/getting-started/supported-models.html ）；RTX 40 系（sm_89，Ada 只有 FP8 tensor core）、更老的 NVIDIA 卡和 AMD（无 CUDA compute capability）一律用普通 INT8 融合主干。AMD 上 `tela doctor` 给不出 cc，NVFP4 候选直接被 `requires_cc` 拒绝；Tela 官方 fatbin 也只覆盖 NVIDIA sm_86 / sm_89 / sm_120。非 Blackwell 机器显式 `check --profile nvfp4` 会被探针直接拦下。
 
@@ -125,7 +125,7 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 - 一段的 `video_input` 只能指向 `ref_video_0` 或 `chain_last_frame` 之一；段上有 `video_ref` 而模板没接住、或反过来，都报错。
 - 续接段只能接在**排在它前面**的段上。
 - 续接段用不了 `pins`：Tela 要求每张参考图一个帧号，末帧也算一张参考图。
-- `first_frame` / `last_frame`（FL2VA 模板）不能与参考图、引导视频、`pins` 同用；来源可以是图片，也可以是上一段视频（同样取末帧）。
+- 提示词含 `<Picture N>` 的段走 ref2va 模板的 `ref_image_*` 槽；提示词只有首帧意图的段走 fl2va 模板的 `first_frame` / `last_frame` 字段。两条输入族各自独立，来源可以是图片，也可以是上一段视频（同样取末帧）。
 
 `tools/final_format.py` 按 `project.json` 的 `engine` 切换规则：Tela 的续接段算图槽时多算一张末帧；`<Video 1>` 只允许出现在 Tela 的动作引导段；动作引导段的 `video_ref` 不占"续接段比例"的预算。ComfyUI 任务的校验规则一字未改。
 
