@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 3388,
-      "sha256": "7281fd1c47e639cd3f37e19d96f8359f55d463c836e06c023f66c7a392f6034a"
+      "bytes": 3925,
+      "sha256": "d6f7d3cbff2bdcae016c34bb6733c427ebf3fb51ae7a8a601823cf9ca7de1218"
     },
     {
       "path": "config/execution-policy.json",
@@ -782,13 +782,13 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 25656,
-      "sha256": "f2cb9ae4b328a6be52315ecb0fffb4db75928fc614e3f0e9ff998d1551f63906"
+      "bytes": 26155,
+      "sha256": "7b578d3dfff8aae7c2a6e4c9840919003ea2db595a3fa7fcadcfb1f899bbce04"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
-      "bytes": 11755,
-      "sha256": "389cf7c25113cf6bd715315860edc58186ab374bdcaf5ccaf652171a2092c5e9"
+      "bytes": 12321,
+      "sha256": "07e3ed1e0ea4561d37b2dc0c0d55c501690ca30f48d33c4d9f6476adee69ecc1"
     },
     {
       "path": "skills/drama-director/references/public-source-index.md",
@@ -872,8 +872,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 38729,
-      "sha256": "23018c4ab660c76a302a1a3095d0e1e531f1da1ae336b6b9828090556d75c92a"
+      "bytes": 39191,
+      "sha256": "21e35070f8aa17f02bc67ba38e38e175ad5b35920a547dd7e8dcf905a12944c7"
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -1187,8 +1187,8 @@
     },
     {
       "path": "tests/test_drama_timeline_audio.py",
-      "bytes": 12635,
-      "sha256": "d59a716ed944fcdb5b34026be337e4922785b4b40ffc5a472ed10e1ebaaf26e4"
+      "bytes": 14502,
+      "sha256": "57c58504ad43adc9d55d75c9ff3043d41f722d12e3c6de29fd6e08c1b9dcf583"
     },
     {
       "path": "tests/test_e2e_flow.py",
@@ -1347,8 +1347,8 @@
     },
     {
       "path": "tools/build_drama_job_context.py",
-      "bytes": 19275,
-      "sha256": "5de4633f7f84a30b32a7e3dd934fe45e95c6644891e5857da8859797d69e0072"
+      "bytes": 21247,
+      "sha256": "85464d953eb5c9bfeb1c38eec9313ab9cbea496afe5583d6eb364d1fb66839cd"
     },
     {
       "path": "tools/e2e_flow.py",
@@ -1402,8 +1402,8 @@
     },
     {
       "path": "tools/h3_rules/drama.py",
-      "bytes": 20665,
-      "sha256": "82056733dd99cf3f4d3be7089ef1faadc605fa8ef26cdd944d5ed565052a7e00"
+      "bytes": 22948,
+      "sha256": "9d38b7dd0b4915a4ba4170ebbde9d244e7fa38a116f96b243a4c0360fa42b90c"
     },
     {
       "path": "tools/import_renpy_story.py",

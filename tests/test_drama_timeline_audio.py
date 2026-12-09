@@ -90,6 +90,39 @@ class SceneClockTests(unittest.TestCase):
         self.assertTrue(conflicts)
         self.assertTrue(any("SND-04.start" in c for c in conflicts))
 
+    def test_shot_order_follows_shot_refs_not_scene_list_order(self):
+        scene = {"shots": [{"shot_id": "SH-01"}, {"shot_id": "SH-02"}, {"shot_id": "SH-03"}]}
+        got = [sh["shot_id"] for sh in ctx._job_shots(scene, ["SH-03", "SH-01", "SH-02"])]
+        self.assertEqual(got, ["SH-03", "SH-01", "SH-02"])
+
+    def test_slice_marks_events_that_enter_mid_flight(self):
+        ev = ctx._slice_events([{"event_id": "D1", "start": 9.0, "end": 12.0},
+                                {"event_id": "D2", "start": 13.0, "end": 14.0}], 10.0, 20.0)
+        first, second = ev
+        self.assertTrue(first["enters_mid_event"])
+        self.assertTrue(first["carries_across_cut"])
+        self.assertEqual((first["start"], first["end"]), (0.0, 2.0))
+        self.assertFalse(second["enters_mid_event"])
+        self.assertFalse(second["carries_across_cut"])
+
+    def test_dialogue_events_come_from_the_scene_clock(self):
+        scene = {"jobs": [{"job_id": "A", "duration_seconds": 10},
+                          {"job_id": "B", "duration_seconds": 10}],
+                 "scene_timeline": {"dialogue_events": [
+                     {"line_id": "L1", "start": 3.0, "end": 5.0},
+                     {"line_id": "L2", "start": 10.5, "end": 12.0},
+                     {"line_id": "L3", "start": 9.5, "end": 11.0},
+                 ]}}
+        lines = {f"L{i}": {"line_id": f"L{i}", "text": f"t{i}"} for i in (1, 2, 3)}
+        got = drama.expected_lines(scene, scene["jobs"][1], lines)
+        self.assertEqual(list(got), ["L2"], "a line that began earlier must not be re-spoken")
+
+    def test_legacy_plan_without_scene_timeline_still_reads_its_own_timeline(self):
+        scene = {"jobs": [{"job_id": "A", "duration_seconds": 10,
+                           "timeline": {"dialogue_events": [{"line_id": "L1", "start": 1}]}}]}
+        lines = {"L1": {"line_id": "L1", "text": "x"}}
+        self.assertEqual(list(drama.expected_lines(scene, scene["jobs"][0], lines)), ["L1"])
+
     def test_legacy_job_without_window_is_declared_as_derived(self):
         sc = {"jobs": [{"job_id": "A", "duration_seconds": 10, "shot_id": "S1"},
                        {"job_id": "B", "duration_seconds": 6, "shot_id": "S2"}]}
@@ -187,7 +220,7 @@ class SoundContractTests(unittest.TestCase):
         scene = {"audio_direction": {"ambience_beds": beds or []}}
         expected = {lid: {"vocal_mode": m} for lid, m in modes.items()}
         drama.audit_sound(body, scene, expected, a, "seg01.md")
-        return [e["code"] for e in a.errors]
+        return [e["code"] for e in a.errors], [n["code"] for n in a.notes]
 
     BODY = (
         "integrated_multimodal_description: [Shot 1] A quiet room.\n"
@@ -196,47 +229,47 @@ class SoundContractTests(unittest.TestCase):
     )
 
     def test_example_body_passes(self):
-        self.assertEqual(self.audit(self.BODY, {"L1": "on_screen_dialogue"}), [])
+        self.assertEqual(self.audit(self.BODY, {"L1": "on_screen_dialogue"}), ([], []))
 
-    def test_voiceover_requires_the_official_phrase(self):
-        self.assertIn("E_VOICEOVER_PHRASE",
-                      self.audit(self.BODY + "She speaks about the letter.\n", {"L1": "voiceover"}))
+    def test_voiceover_phrase_and_lips_are_review_notes_not_errors(self):
+        errors, notes = self.audit(self.BODY + "She speaks about the letter.\n",
+                                   {"L1": "voiceover"})
+        self.assertEqual(errors, [])
+        self.assertIn("N_VOICEOVER_PHRASE", notes)
+        self.assertIn("N_VOICEOVER_LIPS", notes)
 
-    def test_voiceover_requires_closed_lips(self):
-        body = self.BODY + ("She says in an off-screen voiceover: I knew he would come back.\n")
-        self.assertIn("E_VOICEOVER_LIPS", self.audit(body, {"L1": "voiceover"}))
-        body += "while her lips remain completely closed.\n"
-        self.assertEqual(self.audit(body, {"L1": "voiceover"}), [])
+    def test_voiceover_with_official_phrase_passes_without_notes(self):
+        body = self.BODY + ("She says in an off-screen voiceover: I knew he would come back.\n"
+                            "while her lips remain completely closed.\n")
+        self.assertEqual(self.audit(body, {"L1": "voiceover"}), ([], []))
 
-    def test_off_screen_dialogue_must_say_where_it_comes_from(self):
-        body = self.BODY + "A man (S2) says the line.\n"
-        self.assertIn("E_OFFSCREEN_SOURCE", self.audit(body, {"L2": "off_screen_dialogue"}))
-        body = self.BODY + "A man (S2) calls from the corridor beyond the door.\n"
-        self.assertNotIn("E_OFFSCREEN_SOURCE", self.audit(body, {"L2": "off_screen_dialogue"}))
-
-    def test_device_playback_needs_a_named_device(self):
-        self.assertIn("E_AUDIO_SOURCE", self.audit(self.BODY, {"L1": "device_playback"}))
-        body = self.BODY + "The answering machine plays her recorded line.\n"
-        self.assertNotIn("E_AUDIO_SOURCE", self.audit(body, {"L1": "device_playback"}))
+    def test_off_screen_and_device_evidence_are_review_notes(self):
+        errors, notes = self.audit(self.BODY + "A man (S2) says the line.\n",
+                                   {"L2": "off_screen_dialogue"})
+        self.assertEqual(errors, [])
+        self.assertIn("N_OFFSCREEN_SOURCE", notes)
+        errors, notes = self.audit(self.BODY, {"L1": "device_playback"})
+        self.assertEqual(errors, [])
+        self.assertIn("N_AUDIO_SOURCE", notes)
 
     def test_soundscape_is_capped_at_four_sentences(self):
         body = (self.BODY.replace("Room tone continues under the exchange.",
                                   "Room tone continues. The lamp hums. A chair creaks. "
                                   "Paper slides. A breath catches.")
                 )
-        self.assertIn("E_SOUNDSCAPE_SENTENCES", self.audit(body, {}))
+        self.assertIn("E_SOUNDSCAPE_SENTENCES", self.audit(body, {})[0])
 
     def test_score_is_capped_at_three_sentences(self):
         body = self.BODY.replace(
             "A single low piano note enters and stays.",
             "A low piano note enters. Strings swell. A cello answers. Percussion ticks.")
-        self.assertIn("E_SCORE_SENTENCES", self.audit(body, {}))
+        self.assertIn("E_SCORE_SENTENCES", self.audit(body, {})[0])
 
     def test_silence_is_only_justified_when_no_ambience_is_designed(self):
         body = self.BODY.replace("Room tone continues under the exchange.", "N/A.")
-        self.assertNotIn("E_SILENCE_UNJUSTIFIED", self.audit(body, {}))
-        self.assertIn("E_SILENCE_UNJUSTIFIED",
-                      self.audit(body, {}, beds=[{"bed_id": "AMB-01"}]))
+        self.assertNotIn("E_SILENCE_UNJUSTIFIED", self.audit(body, {})[0])
+        beds = [{"bed_id": "AMB-01"}]
+        self.assertIn("E_SILENCE_UNJUSTIFIED", self.audit(body, {}, beds=beds)[0])
 
 
 class SchemaTests(unittest.TestCase):

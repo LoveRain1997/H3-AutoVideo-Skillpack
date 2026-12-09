@@ -3,18 +3,24 @@
 
   python tools/audit_drama_prompts.py --root . [--plan task/drama/drama-plan.json] [--json]
 
-Checks the parts of §9.1 that can be decided from files:
+Only deterministic facts block the gate: field family/section order, shot syntax,
+verbatim lines, voice-tag ownership, handoff anchors, banned residue, sound
+sentence budgets. Everything that needs to read meaning - does the frame really
+show a face, is the voiceover really mouth-closed, is the off-screen direction
+plausible, does the art channel land - is reported as a note for the independent
+review. A keyword hit can never prove a shot works, and a keyword miss can never
+prove it fails.
 
   1  every spoken line is verbatim from the plan, same speaker, no invented line
-  2  a speaking role's face is readable in the body
+  2  a speaking role's face is readable in the body            [note -> review]
   5  dialogue / overall_soundscape / non_diegetic_music stay layered
   6  no voice tag beyond the job's declared speakers
   7  open repeats handoff_in.prompt_anchor, close repeats handoff_out.prompt_anchor
   8  no planning residue (rule ids, numeric angles, generic style filler)
-  9  scene art_direction has five channels and the body carries them
+  9  scene art_direction has five channels and the body carries them [note]
 
-Semantic items (listener lip-sync, reaction trio, lines doing scenery) stay for
-the independent review; they are reported as notes, not hard errors.
+Semantic items (listener lip-sync, reaction trio, voiceover lip closure, off-screen
+space, art realisation, lines doing scenery) stay for the independent review.
 
 Exit 0 = pass, 1 = errors, 2 = usage/data error.
 """
@@ -143,15 +149,18 @@ def audit_sound(body: str, scene: dict, expected: dict, aud: "Audit", loc: str) 
     any_offscreen = [lid for lid, m in modes.items() if m == "off_screen_dialogue"]
     if any_vo:
         if not OFFSCREEN_VO.search(body):
-            aud.error("E_VOICEOVER_PHRASE", loc,
-                      f"{any_vo}: 旁白必须使用官方句式 'says in an off-screen voiceover'")
+            aud.note("N_VOICEOVER_PHRASE", loc,
+                     f"{any_vo}: 正文没有官方句式 'says in an off-screen voiceover'；"
+                     "是否真的按旁白处理交独立评审")
         if not LIPS_CLOSED.search(body):
-            aud.error("E_VOICEOVER_LIPS", loc,
-                      f"{any_vo}: 旁白必须写明画面人物嘴唇保持闭合")
+            aud.note("N_VOICEOVER_LIPS", loc,
+                     f"{any_vo}: 正文没有写明画面人物嘴唇闭合；是否真的闭口交独立评审")
     if any_device and not DEVICE.search(body):
-        aud.error("E_AUDIO_SOURCE", loc, f"{any_device}: 设备播放台词必须写明声源设备")
+        aud.note("N_AUDIO_SOURCE", loc,
+                 f"{any_device}: 正文没有点名播放设备；声源是否可辨交独立评审")
     if any_offscreen and not OFFSCREEN_SOURCE.search(body):
-        aud.error("E_OFFSCREEN_SOURCE", loc, f"{any_offscreen}: 画外对白必须写明声音来自画外何处")
+        aud.note("N_OFFSCREEN_SOURCE", loc,
+                 f"{any_offscreen}: 正文没有写明画外方向；空间关系是否成立交独立评审")
 
 
 def norm_speech(s: str) -> str:
@@ -161,6 +170,37 @@ def norm_speech(s: str) -> str:
 
 def quoted(text: str) -> list[str]:
     return re.findall(r'"([^"\n]{2,})"', text)
+
+
+def _job_window(scene: dict, job: dict) -> tuple[float, float]:
+    """Job's [start, end) on the Scene clock; mirrors the compiler's fallback."""
+    rng = job.get("scene_time_range")
+    if (isinstance(rng, list) and len(rng) == 2
+            and all(isinstance(v, (int, float)) for v in rng) and rng[0] < rng[1]):
+        return float(rng[0]), float(rng[1])
+    offset = 0.0
+    for other in scene.get("jobs", []):
+        if other is job:
+            break
+        offset += float(other.get("duration_seconds") or 0)
+    return offset, offset + float(job.get("duration_seconds") or 0)
+
+
+def expected_lines(scene: dict, job: dict, lines: dict) -> dict:
+    """Lines that START inside this Job, read from the authoritative Scene clock.
+
+    A line that began in an earlier Job is not re-emitted here: two independent
+    generations must not both speak the same sentence in full. The director fixes
+    that at the seam (one sentence stays in one Job; split only at a natural pause).
+    """
+    st = scene.get("scene_timeline")
+    if isinstance(st, dict) and isinstance(st.get("dialogue_events"), list):
+        start, end = _job_window(scene, job)
+        ids = [e.get("line_id") for e in st["dialogue_events"]
+               if isinstance(e.get("start"), (int, float)) and start <= float(e["start"]) < end]
+    else:
+        ids = [e.get("line_id") for e in (job.get("timeline") or {}).get("dialogue_events", [])]
+    return {lid: lines[lid] for lid in ids if lid in lines}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -248,7 +288,8 @@ def main(argv: list[str] | None = None) -> int:
         # the shot count must match the plan
         audit_shot_syntax(body, job, float(job.get("duration_seconds") or 0), aud, loc)
 
-        # 9 scene art
+        # 9 scene art: the scene must declare its channels (data). Whether the body
+        # realises them is a review judgement, so a keyword miss is only a note.
         art = sc.get("art_direction") or {}
         for k in ART_KEYS:
             if not str(art.get(k) or "").strip():
@@ -256,11 +297,11 @@ def main(argv: list[str] | None = None) -> int:
                           "scene must declare this art channel")
         for ch, rx in CHANNEL_TOKENS.items():
             if not rx.search(body):
-                aud.error("E_ART_UNREALIZED", loc, f"body has no visible evidence for channel {ch}")
+                aud.note("N_ART_UNREALIZED", loc,
+                         f"正文没有出现 {ch} 通道的任何词；是否落地交独立评审")
 
-        # 1 dialogue verbatim
-        expected = {e["line_id"]: lines[e["line_id"]] for e in job.get("timeline", {}).get("dialogue_events", [])
-                    if e.get("line_id") in lines}
+        # 1 dialogue verbatim, read from the authoritative Scene clock
+        expected = expected_lines(sc, job, lines)
         stats.append({
             "job": jid,
             "scene": sc.get("scene_id"),
@@ -279,12 +320,14 @@ def main(argv: list[str] | None = None) -> int:
                 aud.error("E_LINE_INVENTED", loc, f"quoted speech not in plan: {q!r}")
 
         # 2 face readable — only for lines spoken on screen; a voiceover or an
-        # off-screen speaker must NOT be forced to show a moving mouth
+        # off-screen speaker must NOT be forced to show a moving mouth. Whether the
+        # frame really reads is a review judgement; a keyword miss is only a note.
         onscreen = [l for l in expected.values()
                     if (l.get("vocal_mode") or ("on_screen_dialogue" if l.get("face_visible", True)
                                                  else "off_screen_dialogue")) == "on_screen_dialogue"]
         if onscreen and not re.search(r"\b(face|eyes|jaw|cheek|mouth)\b", body, re.I):
-            aud.error("E_FACE_NOT_READABLE", loc, "speaking job never shows a readable face")
+            aud.note("N_FACE_NOT_READABLE", loc,
+                     "有画内台词但正文没有出现脸/眼/嘴等词；是否可读交独立评审")
 
         # 5 sound layering: the two sound fields are required, and the sound
         # contract (voiceover / device / off-screen / sentence budgets) is checked
@@ -294,8 +337,7 @@ def main(argv: list[str] | None = None) -> int:
         audit_sound(body, sc, expected, aud, loc)
 
         # 6 voice tags: count distinct sounding characters, not line count
-        speakers = len({e.get("character_id") for e in job.get("timeline", {}).get("dialogue_events", [])
-                        if e.get("character_id")}) or len({l.get("character_id") for l in expected.values()})
+        speakers = len({l.get("character_id") for l in expected.values() if l.get("character_id")})
         tags = set(re.findall(r"\(S(\d+)\)", body))
         if tags and max(int(t) for t in tags) > max(speakers, 1):
             aud.error("E_VOICE_UNASSIGNED", loc, f"{len(tags)} voice tags for {speakers} speaker(s)")
@@ -338,26 +380,25 @@ def main(argv: list[str] | None = None) -> int:
         rows = ["# 提示词艺术自检（§9.1 机检）", "",
                 f"- 工程：`{root}`", f"- 计划：`{plan_p}`", f"- 覆盖：{len(jobs)} 个 Job", ""]
         fmt_codes = ("E_SECTION_MISSING", "E_SECTION_ORDER", "E_MODE_FIELD_MIX",
-                     "E_SHOT_SYNTAX", "E_SHOT_MULTI", "E_RETENTION_MISSING", "E_RETENTION_LABEL")
+                     "E_SHOT_SYNTAX", "E_SHOT_SEQUENCE", "E_SHOT_COUNT",
+                     "E_RETENTION_MISSING", "E_RETENTION_LABEL")
         fmt_pass = not any(f["code"] in fmt_codes for f in aud.errors)
         rows += ["## 十条清单", "",
                  "| # | 检查 | 执行方 | 结果 |", "|---|---|---|---|",
                  f"| 0 | Ref2VA 六段结构（§2）/ 参考关系词（§4） | 机检 | {'PASS' if fmt_pass else 'FAIL'} |",
                  f"| 1 | 台词逐字、无编造 | 机检 | {'PASS' if not any(f['code'].startswith('E_LINE') for f in aud.errors) else 'FAIL'} |",
-                 "| 2 | 说话者脸部可读 | 机检 | "
-                 f"{'PASS' if not any(f['code'] == 'E_FACE_NOT_READABLE' for f in aud.errors) else 'FAIL'} |",
+                 "| 2 | 说话者脸部可读 | 独立评审（语义） | 待评审 |",
                  "| 3 | 听者不抢口型 | 独立评审（语义） | 待评审 |",
                  "| 4 | 反应三件套 | 独立评审（语义） | 待评审 |",
                  "| 5 | 声音三层 | 机检（note） | "
-                 f"{'PASS' if not any(f['code'] == 'N_SOUND_LAYER' for f in aud.notes) else 'CHECK'} |",
+                 f"{'PASS' if not any(f['code'] in ('N_VOICEOVER_PHRASE', 'N_VOICEOVER_LIPS', 'N_AUDIO_SOURCE', 'N_OFFSCREEN_SOURCE') for f in aud.notes) else 'CHECK'} |",
                  "| 6 | 无未分配声音 | 机检 | "
                  f"{'PASS' if not any(f['code'] == 'E_VOICE_UNASSIGNED' for f in aud.errors) else 'FAIL'} |",
                  "| 7 | 开头结尾复述交接 | 机检 | "
                  f"{'PASS' if not any(f['code'].startswith('E_HANDOFF') for f in aud.errors) else 'FAIL'} |",
                  "| 8 | 无规划残留 / 风格空话 | 机检 | "
                  f"{'PASS' if not any(f['code'] in ('E_PLANNING_RESIDUE', 'E_STYLE_WORD') for f in aud.errors) else 'FAIL'} |",
-                 "| 9 | 美术通道落地且跨 Job 连续 | 机检 | "
-                 f"{'PASS' if not any(f['code'].startswith('E_ART') for f in aud.errors) else 'FAIL'} |",
+                 "| 9 | 美术通道落地且跨 Job 连续 | 独立评审（语义）；机检只确认 Scene 已声明 | 待评审 |",
                  "| 10 | 台词不替画面说废话 | 独立评审（语义） | 待评审 |", ""]
         rows += ["## 逐 Job 覆盖", "",
                  "| Job | Scene | 台词 | line_id | 美术通道命中/6 | Scene 基调键/5 | 交接锚点 |",
