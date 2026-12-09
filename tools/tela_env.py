@@ -6,11 +6,12 @@
 装完再跑一次本探针。权重清单的唯一事实来源是 templates/tela/profiles.json。
 
 用法:
-  python tools/tela_env.py check [--profile int8|w6a8|int4|nvfp4] [--template <模板文件名>]...
+  python tools/tela_env.py check [--profile int8|w6a8|int4|nvfp4|nvfp4_hybrid] [--template <模板文件名>]...
                                  [--project <project.json>] [--tela-bin <路径>] [--models <目录>] [--json]
 
-  不给 --project：按权重方案核对。--profile 缺省 int8 混合主干（8 GB 显存档由 vram_guidance 指到 w6a8）；
-  nvfp4 是备选（仅 Blackwell sm_120 / sm_121，必须显式指定，默认不使用）；
+  不给 --project：按权重方案核对。--profile 缺省 int8 融合主干（8 GB 显存档由 vram_guidance 指到 w6a8）；
+  50 系默认由 resolve-ref2va 选 nvfp4_hybrid 的 b25-49 融合权重；按模式拆开的 nvfp4 / int4 专用权重
+  不参与自动选模，必须显式指定；
   --template 缺省只核对 templates/tela/tela-video-ref2va.json 需要的那份权重，可重复给出。
   给了 --project：按构建出的 project.json 里实际用到的 Tela 模板核对（最准）。
 
@@ -185,6 +186,7 @@ def load_inventory(profiles: dict) -> dict[str, dict]:
             entry.setdefault("capabilities", {})
             entry.setdefault("requires_cc", prof.get("requires_cc"))
             entry.setdefault("auto_select", True)
+            entry.setdefault("prefer_for_cc", prof.get("prefer_for_cc"))
             entry["_origin"] = f"profiles.{prof_name}.{key}"
             inv[ck["file"]] = entry
     for name, ck in (profiles.get("local_inventory") or {}).items():
@@ -242,6 +244,7 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
     res = profiles.get("resolver") or {}
     priority = [normalize_format(x) for x in (res.get("priority") or [])]
     never_auto = {normalize_format(x) for x in (res.get("never_auto_select") or [])}
+    never_auto_files = {str(x) for x in (res.get("never_auto_files") or [])}
     require = res.get("require") or {"video": True}
     need_audio = bool(getattr(a, "need_audio", True))
 
@@ -292,7 +295,10 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
             reject(name, f"需要 compute capability {req_cc}，本机是 sm_{cc}")
             continue
         if fmt in never_auto:
-            reject(name, f"格式 {fmt} 不在自动选用范围（按模式拆分权重，默认只用融合主干；要跑请显式 --profile nvfp4）")
+            reject(name, f"格式 {fmt} 不在自动选用范围（按模式拆分权重，默认只用融合主干；要跑请显式 --profile int4）")
+            continue
+        if name in never_auto_files:
+            reject(name, f"权重 {name} 是按模式拆分的专用模型，不在自动选用范围（默认只用融合主干；要跑请显式 --profile nvfp4 / --profile int4）")
             continue
         quant = entry.get("quant") or rule.get("quant")
         if not quant:
@@ -300,14 +306,17 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
             continue
         cands.append({"name": name, "format": fmt, "quant": quant,
                       "capabilities": caps, "origin": entry.get("_origin"),
+                      "prefer": 1 if (entry.get("prefer_for_cc") and cc in entry["prefer_for_cc"]) else 0,
                       "order": priority.index(fmt) if fmt in priority else len(priority)})
 
-    # 排序：先看当前显存档位有没有指定格式（8GB → W6A8），再按 profiles.resolver.priority，
+    # 排序：先看条目是否声明 preference_for_cc（RTX 50 系优先选 NVFP4 融合主干），
+    # 再看当前显存档位有没有指定格式（8GB → W6A8），再按 profiles.resolver.priority，
     # 同格式内按文件名。显存档位只用来提前某个格式，不改变候选是否合格——缺了就回落。
     rec = recommend_vram(profiles, gpu.get("vram_total_mb"))
     tier_raw = (res.get("format_by_vram_tier") or {}).get(rec.get("tier"))
     tier_pref = normalize_format(tier_raw) if tier_raw else None
-    cands.sort(key=lambda x: (0 if tier_pref and x["format"] == tier_pref else 1,
+    cands.sort(key=lambda x: (0 if x.get("prefer") else 1,
+                              0 if tier_pref and x["format"] == tier_pref else 1,
                               x["order"], x["name"]))
     models_dir = str(models.get("dir") or "")
     if not cands:
@@ -625,8 +634,8 @@ def main() -> int:
                     help="resolve-ref2va：候选必须具备 audio 能力（模板 audio=generate，默认开）")
     ap.add_argument("--no-audio", dest="need_audio", action="store_false",
                     help="resolve-ref2va：不要求 audio 能力（模板 audio=none 时用）")
-    ap.add_argument("--profile", choices=["int8", "w6a8", "int4", "nvfp4"],
-                    help="权重方案；缺省 int8 混合主干（8GB 显存档由 vram_guidance 指到 w6a8）；"
+    ap.add_argument("--profile", choices=["int8", "w6a8", "int4", "nvfp4", "nvfp4_hybrid"],
+                    help="权重方案；缺省 int8 融合主干（8GB 显存档由 vram_guidance 指到 w6a8）；"
                          "nvfp4 是备选，仅 Blackwell sm_120/sm_121 且需显式指定，默认不使用")
     ap.add_argument("--template", action="append", default=None,
                     help="要核对的包内 Tela 模板文件名，可重复；缺省只核对视频主模板")

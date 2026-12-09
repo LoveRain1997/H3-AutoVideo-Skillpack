@@ -91,7 +91,7 @@
         120,
         121
       ],
-      "note": "可选加速档（显式 --profile nvfp4），不是默认。只在 RTX 50 系（sm_120 / 121）可用；RTX 40 系（sm_89）、老 NVIDIA 卡与 AMD 没有 NVFP4 支持，统一用普通 INT8 融合主干。跨模式或需要 T2VA/L2VA 时也用 int8 融合主干，避免按模式分别下载权重"
+      "note": "RTX 50 系（sm_120 / sm_121）专用格式；RTX 40 系（sm_89）、老 NVIDIA 卡与 AMD 没有 NVFP4 支持，统一用普通 INT8 融合主干。默认的 NVFP4 条目是 nvfp4_hybrid 的 b25-49 融合权重；本档这两份按模式拆开的 ref2va / fl2va 专用权重不参与自动选模，只在明确单模式时显式指定"
     },
     "INT4": {
       "quant": "dit=w4a8,vae-video-dec=int8",
@@ -124,7 +124,7 @@
     }
   },
   "local_inventory": {
-    "_note": "已在本机模型目录发现、但没有可核实的官方下载来源的权重。只登记能力与格式，不杜撰 repo/path；source=local 表示本地发现。auto_select 是 resolve-ref2va 的唯一放行开关。",
+    "_note": "已在本机模型目录发现、但没有可核实的官方下载来源的权重。只登记能力与格式，不杜撰 repo/path；source=local 表示本地发现。auto_select 是 resolve-ref2va 的唯一放行开关。注意 capabilities.image 表示「静态图生成能力」，不是「视频任务的图片参考输入能力」——W6A8 的 image=false 不妨碍它跑 I2VA；后续适配层若需要区分，再拆成 image_generation / image_reference_input。",
     "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors": {
       "dir": "diffusion_models",
       "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
@@ -188,7 +188,7 @@
   },
   "vram_guidance": {
     "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。预算只决定「用哪套工作流 / 权重档」，不决定切窗、不缩短时长、不降分辨率；真爆显存就让任务明确失败并报给用户（见 single_pass_policy）。实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
-    "_nvfp4_optional": "NVFP4 只在 RTX 50 系（sm_120 / sm_121）可用，且是可选显式加速档（--profile nvfp4），不是任何显存档的默认：它按模式拆成互不通用的专用权重，跨模式就要再下载。RTX 40 系（sm_89）、更老的 NVIDIA 卡和 AMD 一律用普通 INT8 融合主干（8GB 档用同款主干的 w6a8）。NVFP4 受 requires_cc 120/121 约束，cc 为空的非 NVIDIA 设备直接拒绝",
+    "_nvfp4_optional": "NVFP4 只在 RTX 50 系（sm_120 / sm_121）可用。默认融合权重是 nvfp4_hybrid 的 b25-49（jfar-z 发布，12.53GB，一份覆盖五个模式，50 系优先选中）；按模式拆开的 ref2va / fl2va 专用 NVFP4 权重不参与自动选模。RTX 40 系（sm_89）、更老的 NVIDIA 卡和 AMD 一律用普通 INT8 融合主干（8GB 档用同款主干的 w6a8）。NVFP4 受 requires_cc 120/121 约束，cc 为空的非 NVIDIA 设备直接拒绝",
     "single_pass_policy": {
       "_note": "TELA_SINGLE_PASS_POLICY（用户 2026-12-09 定稿）：单窗是整个 H3 流水线的硬执行合同，不是 Tela 的可选配置。",
       "windowing": "forbidden",
@@ -203,7 +203,7 @@
         "<384",
         "window-rope != global"
       ],
-      "on_oom": "任务明确失败并把显存不足报给用户；禁止自动分窗、缩时长、降分辨率；换挡顺序 = w6a8 → int4 → NVFP4（备选），降 MP 仅在用户确认后",
+      "on_oom": "任务明确失败并把显存不足报给用户；禁止自动分窗、缩时长、降分辨率；换挡顺序 = w6a8 → int4（显式 --profile int4）→ NVFP4（显式 --profile nvfp4），降 MP 仅在用户确认后",
       "runtime_check": "Runner 读 tela serve 日志新增行：windows=1 通过；windows>1 中止且产物改名 *.multiwindow.mp4；无窗口记录按 v0.4.31 单次采样通过；无法确认即判失败，不静默放行"
     },
     "8gb": {
@@ -215,14 +215,14 @@
     },
     "12gb": {
       "budget": "8gb",
-      "profile": "int8（显存告急再降 int4）",
+      "profile": "int8 融合主干（默认）；显存告急时显式 --profile int4（INT4 为模式专用权重，不自动回落）",
       "text_quant": "int4",
       "first_run": "0.4-0.6MP / 73 frames",
       "host_ram": "32GB+"
     },
     "16gb": {
       "budget": "16gb",
-      "profile": "int8 融合主干（默认，一份权重覆盖 T2VA/I2VA/FL2VA/L2VA/Ref2VA；328 帧实测峰值 14.99GB。NVFP4 仅显式 --profile nvfp4，且按模式分权重）",
+      "profile": "nvfp4_hybrid b25-49 融合主干（RTX 50 系优先，11.67GiB；未装则回落 int8 融合主干）",
       "text_quant": "int8",
       "first_run": "1.0MP / 384 帧单窗（384 帧显存占用待实测；328 帧 int8 实测峰值 14.99GB）",
       "host_ram": "32GB+"
@@ -261,10 +261,16 @@
       "8gb": "W6A8"
     },
     "never_auto_select": [
-      "NVFP4"
+      "INT4"
     ],
-    "never_auto_note": "NVFP4 是按模式拆开的专用权重（ref2va 版只跑 Ref2VA、fl2va 版只跑 FL2VA），默认策略是「一份融合主干覆盖五个模式」。解析器即便只看到 NVFP4 也拒绝自动选用，避免用户被迫为每个模式再下一份权重；确需 NVFP4 时显式 --profile nvfp4",
-    "priority_note": "默认 INT8 融合主干：一份权重同时覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA，换模式不必换权重、不必单独下载各模式模型（用户 2026-12-09 定）。只有 8GB 显存档由 format_by_vram_tier 提前 W6A8（同样是融合主干）；16GB 及以上的 50 系卡也不再自动切 NVFP4——NVFP4 按模式分成互不通用的专用权重，只在显式 --profile nvfp4 时使用。缺首选格式时候选仍按 priority 回落，不因档位而失败",
+    "never_auto_files": [
+      "minimax-h3-ref2va-nvfp4.safetensors",
+      "minimax-h3-fl2va-nvfp4.safetensors",
+      "minimax-h3-ref2va-int4.safetensors",
+      "minimax-h3-fl2va-int4.safetensors"
+    ],
+    "never_auto_note": "按模式拆分的专用权重不参与自动选模：NVFP4 的 ref2va / fl2va 两份互不通用，INT4 同样是按模式拆的两份，自动回落会把「模式选择错误」重新带回来。默认只用融合主干（INT8 主力、8GB 档 W6A8、50 系可选 NVFP4 融合版）；需要专用权重时显式 --profile nvfp4 / --profile int4",
+    "priority_note": "默认按架构选融合主干：RTX 50 系（sm_120/121）优先 nvfp4_hybrid 的 b25-49 融合权重（一份覆盖 T2VA/I2VA/FL2VA/L2VA/Ref2VA，11.67GiB）；其余显卡用 INT8 融合主干，8GB 档由 format_by_vram_tier 提前 W6A8（同样是融合主干）。按模式拆分的专用权重（ref2va/fl2va 的 NVFP4 与 INT4）不参与自动选模（never_auto_files / never_auto_select），只能显式 --profile 指定；只装专用权重时解析器直接失败并提示缺融合主干。缺首选格式时按 priority 回落，但只在融合主干之间回落",
     "notes": [
       "只从 tela doctor --json 的 models.checkpoints[] 取候选，文件名必须与条目完整文件名精确相等，不做模糊匹配",
       "候选必须在本文件（profiles.profiles 或 local_inventory）有登记条目，未登记一律拒绝",
@@ -275,14 +281,84 @@
     ]
   },
   "profiles": {
-    "nvfp4": {
-      "label": "NVFP4（可选加速：两份专用权重，ref2va 只跑 Ref2VA、fl2va 只跑 FL2VA；只在显式 --profile nvfp4 时使用）",
+    "nvfp4_hybrid": {
+      "label": "NVFP4 融合主干（RTX 50 系默认；FL2VA + Ref2VA 双模式，一份权重覆盖五个模式）",
       "requires_cc": [
         120,
         121
       ],
       "quant": "dit=nvfp4a8,vae-video-dec=int8",
-      "quant_note": "可选加速方案，不是默认（用户 2026-12-09 定：默认改用融合主干，避免按模式单独下载权重）。ref2va-nvfp4 与 fl2va-nvfp4 是两份互不通用的权重，不可互换，也不覆盖 T2VA/L2VA；需要跨模式时一律用 int8 融合主干。dit=nvfp4a8 官方实测保真度高于 dit=nvfp4，同显存",
+      "quant_note": "jfar-z/MiniMax-H3-FL2VA-Ref2VA-Hybrid-NVFP4 的 b25-49 版本：FL2VA NVFP4 主体 + 第 25–49 层 AdaLN 投影换成 Ref2VA。ComfyUI 侧发布者已实测两条路径（Ref2VA 多参考、FL2VA 首帧/首尾帧，均有视频+音频）；Tela 加载这份 ComfyUI NVFP4 打包格式尚未实测，首次在 Tela 上跑要如实记录结果，失败就回退 INT8 融合主干",
+      "lora_mode": "branch",
+      "prefer_for_cc": [
+        120,
+        121
+      ],
+      "checkpoints": {
+        "ref2va": {
+          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
+          "repo": "jfar-z/MiniMax-H3-FL2VA-Ref2VA-Hybrid-NVFP4",
+          "path_in_repo": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
+          "approx_gb": 11.67,
+          "bytes": 12528636800,
+          "sha256": "ddd194e1675d53e51f96c3e0c9cda75b0108ad2b62a035eab9be06214236e7d7",
+          "format": "NVFP4",
+          "quant": "dit=nvfp4a8,vae-video-dec=int8",
+          "capabilities": {
+            "image": true,
+            "video": true,
+            "audio": true
+          },
+          "requires_cc": [
+            120,
+            121
+          ],
+          "covers": "T2VA / I2VA / FL2VA / L2VA / Ref2VA（FL2VA 基座 + Ref2VA 25–49 层 AdaLN 融合）",
+          "source": "huggingface",
+          "prefer_for_cc": [
+            120,
+            121
+          ],
+          "auto_select": true,
+          "note": "社区实验性融合权重，非 MiniMax 官方发布；发布者验证范围是 4 个案例、固定种子，不能据此断言画质优于 INT8"
+        },
+        "fl2va": {
+          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
+          "repo": "jfar-z/MiniMax-H3-FL2VA-Ref2VA-Hybrid-NVFP4",
+          "path_in_repo": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
+          "approx_gb": 11.67,
+          "bytes": 12528636800,
+          "sha256": "ddd194e1675d53e51f96c3e0c9cda75b0108ad2b62a035eab9be06214236e7d7",
+          "format": "NVFP4",
+          "quant": "dit=nvfp4a8,vae-video-dec=int8",
+          "capabilities": {
+            "image": true,
+            "video": true,
+            "audio": true
+          },
+          "requires_cc": [
+            120,
+            121
+          ],
+          "covers": "T2VA / I2VA / FL2VA / L2VA / Ref2VA（同一份权重服务两条入口）",
+          "source": "huggingface",
+          "prefer_for_cc": [
+            120,
+            121
+          ],
+          "auto_select": true,
+          "note": "与 ref2va 入口是同一个文件：融合权重两条入口共用一份，不按模式分权重"
+        }
+      }
+    },
+    "nvfp4": {
+      "label": "NVFP4 模式专用权重（ref2va 只跑 Ref2VA、fl2va 只跑 FL2VA；默认改用 nvfp4_hybrid，本档仅在需要单模式时显式使用）",
+      "requires_cc": [
+        120,
+        121
+      ],
+      "quant": "dit=nvfp4a8,vae-video-dec=int8",
+      "quant_note": "默认已改为 nvfp4_hybrid 的 b25-49 融合权重（一份覆盖五个模式）；这两份按模式拆开的专用权重只在显式 --profile nvfp4 且明确单模式时使用，不参与自动选模。ref2va-nvfp4 与 fl2va-nvfp4 互不通用，也不覆盖 T2VA/L2VA",
       "lora_mode": "branch",
       "checkpoints": {
         "ref2va": {
@@ -348,7 +424,7 @@
       "label": "INT4 / W4A8（通用：sm_86 / sm_89 / sm_120 / sm_121）",
       "requires_cc": null,
       "quant": "dit=w4a8,vae-video-dec=int8",
-      "quant_note": "没有 RTX 50 系时用这一套",
+      "quant_note": "通用备用档，只能显式 --profile int4 或手动改模板使用，不参与自动选模：ref2va 与 fl2va 是两份互不通用的 INT4 权重，自动回落到它等于把模式依赖带回来",
       "lora_mode": "branch",
       "checkpoints": {
         "ref2va": {
