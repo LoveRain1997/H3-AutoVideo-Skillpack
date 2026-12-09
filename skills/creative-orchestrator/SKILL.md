@@ -36,7 +36,7 @@ L3 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime
 | 角色定妆照/场景设定图 | `asset` | asset-art-director（规划中） | reference-mapper、Image Gen | dance/drama director |
 | 音频测量/配乐分析 | `audio` | music-analysis（分析向） | — | 音频创作导演 |
 | 剪辑已有素材 | `editing` | edit-director（规划中） | 视频检查、FFmpeg | 重写原剧本的 drama-director |
-| 动作迁移/反推 | `motion_transfer` | `video-reverse`（七铁律 + 复述确认门） | video-segment-planner、H3 Compiler | 舞蹈 D4 类知识流程 |
+| 动作迁移/反推 | `motion_transfer` | `video-reverse`（七铁律 + 条件触发的歧义确认） | video-segment-planner、H3 Compiler | 舞蹈 D4 类知识流程 |
 
 **宿主能力约定**（不强制多模型/多 Agent 并行）：宿主支持子 Agent 时可调用独立 Specialist / Critic；不支持时同一模型按角色重新载入受限上下文执行——**Critic 必须重新读取原始 Brief、证据与被审方案本身，不可只读导演自评**；连上下文隔离都没有时，评审只能标 `reviewer_type=self_review`，且**不得称为 independent review**、不得满足任何独立评审门。
 
@@ -62,7 +62,7 @@ python tools/init_creative_project.py --root <项目根> \
 
 **审批门（沉默不算同意）**：`canonical_anchor_change`（更换 canonical 锚点）、`lora_enable`、`paid_generation`、`provider_fallback`（静默换 Provider）。命中门控的动作必须显式问、明确答复后才执行。
 
-**执行前三查**（提交任何生成请求前）：领域计划 `status=approved`；所用能力在 capability-registry 中 `status=verified`（营销页/模型名不算证据）；该动作不在 `approval_gates` 内或已获用户批准。
+**执行前检查**（提交任何生成请求前）：用户是否明确授权本次生成（不是 `status=approved`）；引擎与能力是否满足本次实际运行（输入槽、权重、参数、硬件，按执行层事实核对，不依赖能力登记许可证）；该动作不在 `approval_gates` 内或已获用户批准。
 
 **产物新鲜度**：合同 `contract_version` 递增或上游输入哈希变化 → 下游产物置 `stale`；stale 产物不得继续编译，不得静默使用。
 
