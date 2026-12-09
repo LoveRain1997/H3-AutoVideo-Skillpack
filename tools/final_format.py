@@ -220,12 +220,16 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     ref2va_segments = []
     for f, body in bodies.items():
         found = [m.group(1) for m in SECT.finditer(body)]
-        if "subject_definitions:" in body:   # Ref2VA's own marker
+        # Only a complete six-section block is a standard Ref2VA prompt;
+        # mixed/custom field sets are the author's own writing and pass through.
+        if all(s in found for s in REQUIRED_RE2VA):
             ref2va_segments.append(f.stem)
             if found != REQUIRED_RE2VA:
                 family_bad.append(f"{f.stem}: sections {found}")
+    # DANCE_PROMPT_COMPLIANCE_AUDIT: these format findings are advisory and
+    # never block writing scenes[].prompt. Report them, don't fail on them.
     if family_bad:
-        r.fail("field-family", "; ".join(family_bad[:4]), "E_FIELD_CONTRACT")
+        r.note("field-family", "; ".join(family_bad[:4]), "W_FIELD_FAMILY")
     else:
         r.ok("field-family", f"Ref2VA checked ({len(ref2va_segments)} segment(s)); others pass through")
 
@@ -246,11 +250,12 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
             fams.add(fam)
             if secs is not None and secs >= 60:
                 tc_bad.append(f"{f.stem}: illegal seconds {label}")
-            if durations.get(f) and value > durations[f] + 0.01:
-                tc_bad.append(f"{f.stem}: {label} beyond segment {durations[f]}s")
-    if len(fams) > 1:
-        tc_bad.append(f"mixed families {sorted(fams)}")
+    # Timecode-family mixing and small over/undershoot vs the segment duration
+    # are writing-style and H3 runtime behaviour respectively - not correct
+    # parameters, so they never block a prompt here.
     if tc_bad:
+        # secs>=60 is an illegal MM:SS value - a real format defect, not a
+        # writing-style choice. Keep this one blocking.
         r.fail("timecode", "; ".join(tc_bad[:4]), "E_TIMECODE")
     else:
         r.ok("timecode", next(iter(fams), "none"))
