@@ -97,6 +97,8 @@ python tools/gate.py . --report task/gate-report.md
 
 ## 6. 表演设计
 
+**表演素材库**：涉及人物情绪、面部特写、微表情或潜台词时，读取 `references/human-performance-expression-library.md` 原文。素材库提供的是表演语言，不是统一答案——先根据人物动机与戏剧情境作出表演判断，再从库里挑具体面部与身体行为：同样委屈，可以低头忍泪、强撑微笑，也可以眼神转冷。把选中的细节写进现有字段即可：`beats.stimulus`（为什么变）、`character_intentions`（想要什么）、`tactics`（隐藏还是表达）、`visible_actions`（可见表演）、`performance_events.visible_behavior`（眉眼、唇颌、呼吸、生理反应）、`reaction_events.behavior`（对手反应）、`state_change`（关系变化）。跨 Job 用 `handoff.characters[].prompt_anchor` 保住可见表情状态，不让上一段强忍泪水下一段突然灿烂微笑。不新增 `facial_expression` 字段，不把九阶段情绪链当成所有人物必走的公式。
+
 - Beat 是“戏剧状态发生变化的最小有意义单位”——不是每句台词一个 Beat，也不要求每个 Beat 切镜。
 - 关键转折的 Beat 必须成立：`stimulus → visible_action → opponent_response → state_change`；微小 Beat 可简化，但**不得只有“紧张”“愤怒”这类抽象情绪**——要写可见的身体行为。
 - 每个位移写当下动机（`blocking.movements[].purpose`），“靠近=亲密”“后退=恐惧”一类的全局映射不存在。

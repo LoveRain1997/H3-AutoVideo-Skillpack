@@ -20,7 +20,7 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 一次性注入的清单（缺一项就不算完成前置）：
 
 - **Skill 全文**：dance-director、dance-choreography、h3-camera-director、music-analysis、h3-multimodal-prompt、dance-quality-system 的有效指令，读原文，不读摘要、不读目录。
-- **知识库真实条目**：动作库 Rev.1.14 的**完整原文与目录**（A/B/C/D/K 章、E/I/J 章全部在场），作为整支舞创作的全局知识来源；不得先按章节、动作名称或歌词关键词缩小范围再当全部知识。上下文装不下时分章分批读全库、按需回查，AI 必须对完整原文有访问能力；不许只看标题就让模型自己猜动作。摄影库 E 章的机位与运镜规则。
+- **知识库真实条目**：动作库 Rev.1.14 的**完整原文与目录**（A/B/C/D/K 章、E/I/J 章全部在场），作为整支舞创作的全局知识来源；不得先按章节、动作名称或歌词关键词缩小范围再当全部知识。上下文装不下时分章分批读全库、按需回查，AI 必须对完整原文有访问能力；不许只看标题就让模型自己猜动作。摄影库 E 章的机位与运镜规则。涉及舞者神态、面部特写或情绪表演时，一并读取 `references/human-performance-expression-library.md` 原文，按音乐与表演目的挑选素材，不套用短剧情绪阶段公式。
 - **参考物料**：全部人物/服装/场景图、参考视频（若有）、完整原始音频、`cuts_manifest.json`。
 - **约束**：用户创作要求、目标引擎与实际工作流能力（例如 Tela Ref2VA 只吃图像参考，就不能在母稿里假设有视频 guide）。
 - **区分两层**：Skill 是创作指导，动作库是供 AI 阅读、理解、检索、选择、组合、改编的知识来源，图/视频/音频是本次真实依据；都进上下文，但**都不许复制进最终提示词**（库编号不进正文）。

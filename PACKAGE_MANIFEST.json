@@ -3,7 +3,7 @@
   "version": "0.8.1",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 364,
+  "file_count": 365,
   "files": [
     {
       "path": ".gitignore",
@@ -594,6 +594,11 @@
       "path": "references/film-type-state-machine.md",
       "bytes": 2139,
       "sha256": "54b12ff8564d4eda093562243ad0b295949389c28a92aec5ca621793c73f028a"
+    },
+    {
+      "path": "references/human-performance-expression-library.md",
+      "bytes": 9581,
+      "sha256": "02d1dc3a18336b943c37b2483fd49fcfbcacfc7e67c50b917c2a4e04cad05864"
     },
     {
       "path": "references/music-evidence-and-onset.md",
