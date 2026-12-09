@@ -171,8 +171,8 @@ class TelaEnvTests(unittest.TestCase):
         self.assertEqual(res["error"], "no compatible Ref2VA checkpoint")
         self.assertIn("未登记", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
 
-    def test_resolve_keeps_hybrid_int8_on_16gb_blackwell(self):
-        # 用户 2026-12-09：默认改用融合主干（覆盖五个模式），16GB 档不再自动切 NVFP4
+    def test_resolve_prefers_tela_native_nvfp4_on_16gb_blackwell(self):
+        # 2026-12-09: Tela 不支持 ComfyUI 打包的 b25-49 NVFP4；16GB 档默认改用 Tela 原生 ref2va-nvfp4
         self.report(gpu={"cc": 120, "name": "Mock RTX 5080", "vram_total_mb": 16303},
                     models={"checkpoints": [
                         {"name": "minimax-h3-ref2va-nvfp4.safetensors",
@@ -181,13 +181,14 @@ class TelaEnvTests(unittest.TestCase):
                          "format": "INT8", "bytes": 10}]})
         code, res = self.run_resolve()
         self.assertEqual(code, 0, res)
-        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
-        self.assertEqual(res["format"], "INT8")
-        self.assertEqual(res["quant"], "dit=int8,vae-video-dec=int8")
+        self.assertEqual(res["checkpoint"], "minimax-h3-ref2va-nvfp4.safetensors")
+        self.assertEqual(res["format"], "NVFP4")
+        self.assertEqual(res["quant"], "dit=nvfp4a8,vae-video-dec=int8")
         self.assertEqual(res["vram_tier"], "16gb")
+        self.assertEqual(res["tela_text_quant"], "int8")
 
-    def test_resolve_prefers_nvfp4_hybrid_on_50_series(self):
-        # 用户 2026-12-09：50 系默认用 b25-49 NVFP4 融合主干（一份权重覆盖五个模式）
+    def test_comfy_packaged_nvfp4_hybrid_is_not_auto_selected(self):
+        # ComfyUI NVFP4 打包（CUTLASS 128x4 swizzled scale）Tela 加载不了；只装它时必须回落/失败
         self.report(gpu={"cc": 120, "name": "Mock RTX 5080", "vram_total_mb": 16303},
                     models={"checkpoints": [
                         {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
@@ -196,10 +197,10 @@ class TelaEnvTests(unittest.TestCase):
                          "format": "NVFP4", "bytes": 10}]})
         code, res = self.run_resolve()
         self.assertEqual(code, 0, res)
-        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors")
-        self.assertEqual(res["format"], "NVFP4")
-        self.assertEqual(res["quant"], "dit=nvfp4a8,vae-video-dec=int8")
-        self.assertEqual(res["origin"], "profiles.nvfp4_hybrid.fl2va")
+        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
+        self.assertEqual(res["format"], "INT8")
+        reasons = json.dumps(res["rejected_checkpoints"], ensure_ascii=False)
+        self.assertIn("auto_select=false", reasons)
 
     def test_resolve_keeps_int8_on_40_series_with_nvfp4_hybrid_present(self):
         # 40 系没有 FP4 tensor core：即使装了 NVFP4 融合权重，也走 INT8
@@ -213,15 +214,16 @@ class TelaEnvTests(unittest.TestCase):
         self.assertEqual(code, 0, res)
         self.assertEqual(res["format"], "INT8", res)
 
-    def test_resolve_never_auto_picks_per_mode_nvfp4(self):
-        # 按模式拆分的 ref2va-nvfp4 不参与默认：只装它时必须失败
+    def test_resolve_auto_picks_tela_native_ref2va_nvfp4(self):
+        # 2026-12-09: Tela 原生 ref2va-nvfp4 是 16GB 档默认；只装它时解析成功
         self.report(gpu={"cc": 120, "name": "Mock RTX 5080", "vram_total_mb": 16303},
                     models={"checkpoints": [
                         {"name": "minimax-h3-ref2va-nvfp4.safetensors",
                          "format": "NVFP4", "bytes": 10}]})
         code, res = self.run_resolve()
-        self.assertEqual(code, 1, res)
-        self.assertIn("专用", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["checkpoint"], "minimax-h3-ref2va-nvfp4.safetensors")
+        self.assertEqual(res["origin"], "profiles.nvfp4.ref2va")
 
     def test_resolve_keeps_int8_on_24gb_blackwell(self):
         # 24GB 档不提前 NVFP4：NVFP4 只从显式 --profile 或 16GB 档进入
@@ -275,24 +277,26 @@ class TelaEnvTests(unittest.TestCase):
         self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
         self.assertIn("compute capability", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
 
-    def test_nvfp4_is_optional_not_a_vram_default(self):
-        # NVFP4 融合主干在 50 系优先；按模式拆开的 ref2va/fl2va 与 INT4 不参与自动选模
+    def test_tela_native_nvfp4_is_16gb_default_comfy_pack_disabled(self):
+        # 2026-12-09: 16GB 档自动选 Tela 原生 ref2va-nvfp4；ComfyUI b25-49 NVFP4 打包 auto_select=false
         prof = PROFILES["profiles"]["nvfp4"]
-        self.assertIn("专用", prof["label"])
+        self.assertIn("NVFP4", prof["label"])
         self.assertTrue(prof["checkpoints"]["ref2va"]["auto_select"])
-        self.assertTrue(prof["checkpoints"]["fl2va"]["auto_select"])
-        self.assertFalse(prof["checkpoints"]["image"]["auto_select"])
         for key, ck in prof["checkpoints"].items():
             self.assertEqual(ck["format"], "NVFP4")
         self.assertTrue(PROFILES["runtime_compatibility"]["NVFP4"]["auto_select"])
-        self.assertNotIn("16gb", PROFILES["resolver"]["format_by_vram_tier"])
+        self.assertEqual(PROFILES["resolver"]["format_by_vram_tier"].get("16gb"), "NVFP4")
         self.assertIn("INT4", PROFILES["resolver"]["never_auto_select"])
-        self.assertIn("minimax-h3-ref2va-nvfp4.safetensors",
+        self.assertNotIn("minimax-h3-ref2va-nvfp4.safetensors",
+                         PROFILES["resolver"]["never_auto_files"])
+        self.assertIn("minimax-h3-fl2va-nvfp4.safetensors",
                       PROFILES["resolver"]["never_auto_files"])
-        self.assertIn("minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
-                      {ck["file"] for ck in PROFILES["profiles"]["nvfp4_hybrid"]["checkpoints"].values()})
-        self.assertEqual(PROFILES["profiles"]["nvfp4_hybrid"]["checkpoints"]["ref2va"]["bytes"],
-                         12528636800)
+        hybrid = PROFILES["profiles"]["nvfp4_hybrid"]["checkpoints"]
+        self.assertEqual({ck["file"] for ck in hybrid.values()},
+                         {"minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors"})
+        self.assertFalse(any(ck["auto_select"] for ck in hybrid.values()))
+        self.assertEqual(PROFILES["base_stack"][0]["file"],
+                         "qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors")
         self.assertNotIn("NVFP4", [str(x).upper() for x in PROFILES["resolver"]["priority"]])
 
     def test_check_accepts_explicit_int4_profile(self):
@@ -403,8 +407,9 @@ class TelaEnvTests(unittest.TestCase):
         # 基础组件在仓库里的目录就是模型目录的子目录：直接落到位
         te = missing[PROFILES["base_stack"][0]["file"]]
         self.assertEqual(te["dir"], "text_encoders")
-        self.assertEqual(te["command"], 'huggingface-cli download Comfy-Org/MiniMax-H3 '
-                         'text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors '
+        self.assertEqual(te["command"], 'huggingface-cli download '
+                         'OTMFLY/Qwen3-VL-32B-Ultra-Heretic-MiniMax-H3-ComfyUI-INT8-ConvRot '
+                         'text_encoders/qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors '
                          f'--local-dir "{self.models}"')
         self.assertIn("直接落到位", te["where"])
         # DiT 在仓库里放在 dit/：先下到别处，再移进 diffusion_models/

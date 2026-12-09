@@ -173,7 +173,7 @@ Consumed by: `templates/tela/profiles.json` (`runtime_compatibility.NVFP4`, `res
 
 Read: model card, file table, merge method, validation status. Facts used: `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` is 12,528,636,800 bytes, sha256 `ddd194e1675d53e51f96c3e0c9cda75b0108ad2b62a035eab9be06214236e7d7`; it keeps the FL2VA NVFP4 base and replaces the AdaLN projection weight/bias of blocks 25–49 with the Ref2VA tensors (50 replaced tensors, 1,082 FL2VA tensors retained, all 200 NVFP4 layers untouched); the publisher validated both Ref2VA reference-conditioning and FL2VA first/last-frame paths in ComfyUI with video+audio output.
 
-Consumed by: `templates/tela/profiles.json` (`profiles.nvfp4_hybrid`), `TELA_SETUP_GUIDE.md` §1 下载条目, `skills/python-script-generator/references/tela-engine.md` §默认权重.
+Consumed by: `templates/tela/profiles.json` (`profiles.nvfp4_hybrid`，仅留作历史来源，`auto_select=false`)、`TELA_SETUP_GUIDE.md` §1 的“不可用”条目、`skills/python-script-generator/references/tela-engine.md` §ComfyUI 打包 NVFP4 验证状态.
 
-Boundary: community experimental tensor-selection merge, not an official MiniMax release; validation is four cases at fixed seeds, so it does **not** establish that NVFP4 quality beats INT8. It was validated in **ComfyUI**, not in Tela: loading this ComfyUI NVFP4 packing in Tela is still unmeasured, and a ComfyUI success must not be reported as a Tela success.
+Boundary: community experimental tensor-selection merge, not an official MiniMax release; validation is four cases at fixed seeds, so it does **not** establish that NVFP4 quality beats INT8. It was validated in **ComfyUI**, not in Tela. 2026-12-09 实测 Tela 0.5.4 拒绝加载：`comfy_quant` 为 `{"format":"nvfp4"}`、`weight_scale` 是 CUTLASS 128x4 swizzled 布局，Tela 只接受线性 ModelOpt scale，报 `unsupported ComfyUI NVFP4 checkpoint`。因此它只能作 ComfyUI 用途与历史来源，不能作为 Tela 默认；Tela 侧 NVFP4 默认改用原生 `minimax-h3-ref2va-nvfp4`。
 

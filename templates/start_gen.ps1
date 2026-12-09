@@ -314,11 +314,13 @@ if ($engine -eq 'tela') {
   $telaBin   = $env:TELA_BIN
   $vramBudget = [string]$env:TELA_VRAM_BUDGET
   $textQuant  = [string]$env:TELA_TEXT_QUANT
+  $textEncoder = [string]$env:TELA_TEXT_ENCODER
   if ($policy) {
     if ($policy.tela_transport) { $transport = $policy.tela_transport }
     if ($policy.tela_bin)        { $telaBin   = $policy.tela_bin }
     if ($policy.tela_vram_budget) { $vramBudget = [string]$policy.tela_vram_budget }
     if ($policy.tela_text_quant)  { $textQuant  = [string]$policy.tela_text_quant }
+    if ($policy.tela_text_encoder) { $textEncoder = [string]$policy.tela_text_encoder }
     if ($policy.tela_autostart -eq $false) { $autostart = $false }   # user runs / reaches tela serve elsewhere
   }
   if (-not $telaBin) { $telaBin = (Get-Command tela -ErrorAction SilentlyContinue).Source }
@@ -345,6 +347,18 @@ if ($engine -eq 'tela') {
   $telaModels = ''
   if ($policy -and $policy.tela_models) { $telaModels = [string]$policy.tela_models }
   if (-not $telaModels -and $env:TELA_MODELS) { $telaModels = [string]$env:TELA_MODELS }
+  # 默认文本编码器：skill 口径是 heretic INT8-ConvRot；没有显式指定时只在文件确实存在才用，
+  # 否则交回 Tela 的 text=auto（它会自己选目录里能读的编码器，可能与 skill 默认不同，必须提示）。
+  $defaultTextEncoder = 'qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors'
+  if (-not $textEncoder) {
+    $cand = ''
+    if ($telaModels) { $cand = Join-Path (Join-Path $telaModels 'text_encoders') $defaultTextEncoder }
+    if ($cand -and (Test-Path -LiteralPath $cand)) {
+      $textEncoder = $defaultTextEncoder
+    } else {
+      Write-Host "note: 未找到默认文本编码器 $defaultTextEncoder，本次交给 Tela 的 text=auto 选择（可能与 skill 默认不同）。"
+    }
+  }
   $probe = Join-Path $root 'tools\tela_env.py'
   if (-not (Test-Path $probe)) { $probe = Join-Path (Split-Path $root -Parent) 'tools\tela_env.py' }
   if (-not (Test-Path $probe) -and $env:H3_SKILLPACK_ROOT) {
@@ -643,6 +657,10 @@ if ($engine -eq 'tela') {
         if ($effQuant) { $effQuant = "$effQuant,text=$textQuant" }
         Write-Host "Tela 文本量化：text=$textQuant"
       }
+    }
+    if ($textEncoder -and $serveArgs -notmatch '--text-encoder') {
+      $serveArgs = "$serveArgs --text-encoder `"$textEncoder`""
+      Write-Host "Tela 文本编码器：$textEncoder"
     }
 
     if (-not $reuseServe) {

@@ -190,7 +190,7 @@ bash install_dsh_skill.sh
 | | ComfyUI | Tela |
 |---|---|---|
 | 是什么 | 节点式生成平台 | MiniMax-H3 的原生推理引擎，一个可执行文件，不经过 ComfyUI |
-| 用户要准备 | 程序 + 插件 + 模型 + 自己的 API 工作流 | `tela` 可执行文件 + 量化权重（50 系默认 NVFP4 融合主干 `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4`，40 系 / AMD 用 INT8 融合主干 `…_b25-49-int8`，8 GB 显存用 `…_w6a8`）；不需要工作流 |
+| 用户要准备 | 程序 + 插件 + 模型 + 自己的 API 工作流 | `tela` 可执行文件 + 量化权重（50 系 16GB 默认 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA），其余显卡用 INT8 融合主干 `…_b25-49-int8`，8 GB 显存用 `…_w6a8`；文本编码器默认 `qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot`，必须 `text=int8`）；不需要工作流 |
 | 安装引导 | [ComfyUI 新手安装指南](COMFYUI_SETUP_GUIDE.md) | [Tela 安装与权重引导](TELA_SETUP_GUIDE.md) |
 | 覆盖 | 视频、资产生图、Qwen2.1 生图 | 仅舞蹈 / 短剧 / 动作迁移三条视频路线 |
 

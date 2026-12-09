@@ -1850,7 +1850,7 @@
       "required_models": [
         "minimax_h3_hybrid_fl2va_ref2va",
         "minimax_h3_video_vae_int8_convrot",
-        "qwen3vl_32b_minimax_h3_int8_convrot"
+        "qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot"
       ]
     },
     "rule": "image 与 video 必须分开裁决；同集不得静默混用两个图引擎（final_format.py 校验）",

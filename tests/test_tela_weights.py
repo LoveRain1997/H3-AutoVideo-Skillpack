@@ -49,24 +49,22 @@ class TaskMismatch(unittest.TestCase):
 
 
 class ProfilesSplit(unittest.TestCase):
-    def test_two_distinct_nvfp4_files(self):
+    def test_tela_native_nvfp4_is_default_for_16gb(self):
         ck = PROFILES["profiles"]["nvfp4"]["checkpoints"]
-        self.assertNotEqual(ck["ref2va"]["file"], ck["fl2va"]["file"])
-        self.assertIn("ref2va", ck["ref2va"]["file"])
-        self.assertIn("fl2va", ck["fl2va"]["file"])
-        self.assertEqual(ck["ref2va"]["quant"], "dit=nvfp4a8,vae-video-dec=int8")
-        self.assertEqual(ck["fl2va"]["quant"], "dit=nvfp4a8,vae-video-dec=int8")
+        self.assertEqual(ck["ref2va"]["file"], "minimax-h3-ref2va-nvfp4.safetensors")
+        self.assertTrue(ck["ref2va"]["auto_select"])
+        self.assertEqual(PROFILES["resolver"]["format_by_vram_tier"].get("16gb"), "NVFP4")
+        self.assertNotIn("minimax-h3-ref2va-nvfp4.safetensors",
+                         PROFILES["resolver"]["never_auto_files"])
 
-    def test_ref2va_entry_does_not_cover_fl2va(self):
-        ck = PROFILES["profiles"]["nvfp4"]["checkpoints"]
-        self.assertNotIn("FL2VA", ck["ref2va"]["covers"])
-        self.assertIn("Ref2VA", ck["ref2va"]["covers"])
-
-    def test_no_vram_tier_forces_nvfp4(self):
-        # 用户 2026-12-09：默认一律融合主干，NVFP4 仅显式 --profile；resolver 目标仍是 resolve-ref2va
-        self.assertNotIn("16gb", PROFILES["resolver"]["format_by_vram_tier"])
-        self.assertEqual(PROFILES["resolver"]["format_by_vram_tier"].get("8gb"), "W6A8")
-        self.assertEqual(PROFILES["resolver"]["target"][:6], "Ref2VA")
+    def test_comfy_packaged_nvfp4_hybrid_is_disabled(self):
+        # ComfyUI NVFP4 打包不被 Tela 接受；保留条目但不得自动选用
+        ck = PROFILES["profiles"]["nvfp4_hybrid"]["checkpoints"]
+        self.assertEqual({x["file"] for x in ck.values()},
+                         {"minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors"})
+        self.assertFalse(any(x["auto_select"] for x in ck.values()))
+        self.assertEqual(PROFILES["base_stack"][0]["file"],
+                         "qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors")
 
 
 if __name__ == "__main__":

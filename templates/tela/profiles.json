@@ -19,11 +19,12 @@
     {
       "id": "text_encoder",
       "dir": "text_encoders",
-      "file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
-      "repo": "Comfy-Org/MiniMax-H3",
-      "path_in_repo": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
-      "approx_gb": null,
-      "required": true
+      "file": "qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors",
+      "repo": "OTMFLY/Qwen3-VL-32B-Ultra-Heretic-MiniMax-H3-ComfyUI-INT8-ConvRot",
+      "path_in_repo": "text_encoders/qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors",
+      "approx_gb": 24.56,
+      "required": true,
+      "note": "Tela 的 Qwen3-VL 加载器只支持 int8 / int4；本文件是 ComfyUI INT8-ConvRot 打包，marker 为 int8_tensorwise + convrot_groupsize=256，因此请求必须写 text=int8，不能写 text=int4。"
     },
     {
       "id": "video_vae",
@@ -91,7 +92,7 @@
         120,
         121
       ],
-      "note": "RTX 50 系（sm_120 / sm_121）专用格式；RTX 40 系（sm_89）、老 NVIDIA 卡与 AMD 没有 NVFP4 支持，统一用普通 INT8 融合主干。默认的 NVFP4 条目是 nvfp4_hybrid 的 b25-49 融合权重；本档这两份按模式拆开的 ref2va / fl2va 专用权重不参与自动选模，只在明确单模式时显式指定"
+      "note": "Tela 原生 NVFP4（minimax-h3-ref2va-nvfp4）在 16GB 档对 Ref2VA 自动选用；ComfyUI 打包的 b25-49 融合 NVFP4 因 CUTLASS 128x4 swizzled scale 不被 Tela 接受，auto_select=false。40 系 / AMD 没有 NVFP4，走 INT8 融合主干。"
     },
     "INT4": {
       "quant": "dit=w4a8,vae-video-dec=int8",
@@ -188,7 +189,7 @@
   },
   "vram_guidance": {
     "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。预算只决定「用哪套工作流 / 权重档」，不决定切窗、不缩短时长、不降分辨率；真爆显存就让任务明确失败并报给用户（见 single_pass_policy）。实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
-    "_nvfp4_optional": "NVFP4 只在 RTX 50 系（sm_120 / sm_121）可用。默认融合权重是 nvfp4_hybrid 的 b25-49（jfar-z 发布，12.53GB，一份覆盖五个模式，50 系优先选中）；按模式拆开的 ref2va / fl2va 专用 NVFP4 权重不参与自动选模。RTX 40 系（sm_89）、更老的 NVIDIA 卡和 AMD 一律用普通 INT8 融合主干（8GB 档用同款主干的 w6a8）。NVFP4 受 requires_cc 120/121 约束，cc 为空的非 NVIDIA 设备直接拒绝",
+    "_nvfp4_optional": "NVFP4 只在 RTX 50 系（sm_120 / sm_121）可用。16GB 物理显存档的 50 系默认选 Tela 原生 minimax-h3-ref2va-nvfp4（12.83GB，仅 Ref2VA / I2V / 单图；不覆盖 FL2VA）；其余显存档与 RTX 40 系、更老的 NVIDIA 卡、AMD 一律用普通 INT8 融合主干（8GB 档用同款主干的 w6a8）。ComfyUI 打包的 b25-49 融合 NVFP4 因 scale 布局不被 Tela 接受，auto_select=false，仅留作历史来源。NVFP4 受 requires_cc 120/121 约束，cc 为空的非 NVIDIA 设备直接拒绝",
     "single_pass_policy": {
       "_note": "TELA_SINGLE_PASS_POLICY（用户 2026-12-09 定稿）：单窗是整个 H3 流水线的硬执行合同，不是 Tela 的可选配置。",
       "windowing": "forbidden",
@@ -209,20 +210,22 @@
     "8gb": {
       "budget": "6gb",
       "profile": "w6a8（6bit 主干 / dit=int8 激活）",
-      "text_quant": "int4",
+      "text_quant": "int8",
       "first_run": "0.3-0.5MP / 73 frames",
-      "host_ram": "32GB+ 推荐"
+      "host_ram": "32GB+ 推荐",
+      "text_note": "默认文本编码器是 int8 文件；无匹配 int4 版本，不自动降 text=int4"
     },
     "12gb": {
       "budget": "8gb",
       "profile": "int8 融合主干（默认）；显存告急时显式 --profile int4（INT4 为模式专用权重，不自动回落）",
-      "text_quant": "int4",
+      "text_quant": "int8",
       "first_run": "0.4-0.6MP / 73 frames",
-      "host_ram": "32GB+"
+      "host_ram": "32GB+",
+      "text_note": "同上：int8 文本编码器，text=int8"
     },
     "16gb": {
       "budget": "16gb",
-      "profile": "nvfp4_hybrid b25-49 融合主干（RTX 50 系优先，11.67GiB；未装则回落 int8 融合主干）",
+      "profile": "nvfp4 ref2va（RTX 50 系优先，12.83GiB，仅 Ref2VA；未装则回落 int8 融合主干）",
       "text_quant": "int8",
       "first_run": "1.0MP / 384 帧单窗（384 帧显存占用待实测；328 帧 int8 实测峰值 14.99GB）",
       "host_ram": "32GB+"
@@ -258,19 +261,19 @@
       "BF16"
     ],
     "format_by_vram_tier": {
-      "8gb": "W6A8"
+      "8gb": "W6A8",
+      "16gb": "NVFP4"
     },
     "never_auto_select": [
       "INT4"
     ],
     "never_auto_files": [
-      "minimax-h3-ref2va-nvfp4.safetensors",
       "minimax-h3-fl2va-nvfp4.safetensors",
       "minimax-h3-ref2va-int4.safetensors",
       "minimax-h3-fl2va-int4.safetensors"
     ],
-    "never_auto_note": "按模式拆分的专用权重不参与自动选模：NVFP4 的 ref2va / fl2va 两份互不通用，INT4 同样是按模式拆的两份，自动回落会把「模式选择错误」重新带回来。默认只用融合主干（INT8 主力、8GB 档 W6A8、50 系可选 NVFP4 融合版）；需要专用权重时显式 --profile nvfp4 / --profile int4",
-    "priority_note": "默认按架构选融合主干：RTX 50 系（sm_120/121）优先 nvfp4_hybrid 的 b25-49 融合权重（一份覆盖 T2VA/I2VA/FL2VA/L2VA/Ref2VA，11.67GiB）；其余显卡用 INT8 融合主干，8GB 档由 format_by_vram_tier 提前 W6A8（同样是融合主干）。按模式拆分的专用权重（ref2va/fl2va 的 NVFP4 与 INT4）不参与自动选模（never_auto_files / never_auto_select），只能显式 --profile 指定；只装专用权重时解析器直接失败并提示缺融合主干。缺首选格式时按 priority 回落，但只在融合主干之间回落",
+    "never_auto_note": "按模式拆分的 INT4 仍不参与自动选模；NVFP4 只放行 Tela 原生的 ref2va 专用权重（minimax-h3-ref2va-nvfp4），ComfyUI 打包的 b25-49 融合 NVFP4 因 scale 布局不被 Tela 接受，已退出自动选模。FL2VA 需要显式 fl2va-nvfp4 或走 INT8 融合主干。",
+    "priority_note": "16GB 档（RTX 50 系）自动选 Tela 原生 minimax-h3-ref2va-nvfp4，覆盖 Ref2VA / I2V / 单图；其余显存档与 40 系 / AMD 继续 INT8 融合主干，8GB 档提前 W6A8。ComfyUI 打包的 minimax_h3_hybrid_*_nvfp4 不支持 Tela（CUTLASS 128x4 swizzled scale），不再自动选用；FL2VA 专用 NVFP4 仍需显式 --profile nvfp4。",
     "notes": [
       "只从 tela doctor --json 的 models.checkpoints[] 取候选，文件名必须与条目完整文件名精确相等，不做模糊匹配",
       "候选必须在本文件（profiles.profiles 或 local_inventory）有登记条目，未登记一律拒绝",
@@ -282,18 +285,14 @@
   },
   "profiles": {
     "nvfp4_hybrid": {
-      "label": "NVFP4 融合主干（RTX 50 系默认；FL2VA + Ref2VA 双模式，一份权重覆盖五个模式）",
+      "label": "历史 NVFP4 融合主干（ComfyUI 打包；Tela 不兼容，已禁用自动选模）",
       "requires_cc": [
         120,
         121
       ],
       "quant": "dit=nvfp4a8,vae-video-dec=int8",
-      "quant_note": "jfar-z/MiniMax-H3-FL2VA-Ref2VA-Hybrid-NVFP4 的 b25-49 版本：FL2VA NVFP4 主体 + 第 25–49 层 AdaLN 投影换成 Ref2VA。ComfyUI 侧发布者已实测两条路径（Ref2VA 多参考、FL2VA 首帧/首尾帧，均有视频+音频）；Tela 加载这份 ComfyUI NVFP4 打包格式尚未实测，首次在 Tela 上跑要如实记录结果，失败就回退 INT8 融合主干",
+      "quant_note": "该文件是 ComfyUI NVFP4 打包：comfy_quant 标记 nvfp4，weight_scale 为 CUTLASS 128x4 swizzled 布局；Tela H3 loader 只接受线性 ModelOpt scale，加载会直接报 unsupported ComfyUI NVFP4 checkpoint。保留条目仅用于记录来源，不得自动选用。",
       "lora_mode": "branch",
-      "prefer_for_cc": [
-        120,
-        121
-      ],
       "checkpoints": {
         "ref2va": {
           "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
@@ -315,11 +314,7 @@
           ],
           "covers": "T2VA / I2VA / FL2VA / L2VA / Ref2VA（FL2VA 基座 + Ref2VA 25–49 层 AdaLN 融合）",
           "source": "huggingface",
-          "prefer_for_cc": [
-            120,
-            121
-          ],
-          "auto_select": true,
+          "auto_select": false,
           "note": "社区实验性融合权重，非 MiniMax 官方发布；发布者验证范围是 4 个案例、固定种子，不能据此断言画质优于 INT8"
         },
         "fl2va": {
@@ -342,23 +337,19 @@
           ],
           "covers": "T2VA / I2VA / FL2VA / L2VA / Ref2VA（同一份权重服务两条入口）",
           "source": "huggingface",
-          "prefer_for_cc": [
-            120,
-            121
-          ],
-          "auto_select": true,
+          "auto_select": false,
           "note": "与 ref2va 入口是同一个文件：融合权重两条入口共用一份，不按模式分权重"
         }
       }
     },
     "nvfp4": {
-      "label": "NVFP4 模式专用权重（ref2va 只跑 Ref2VA、fl2va 只跑 FL2VA；默认改用 nvfp4_hybrid，本档仅在需要单模式时显式使用）",
+      "label": "NVFP4 模式专用权重（Tela 原生；ref2va 为 50 系 16GB 默认，fl2va 仅显式）",
       "requires_cc": [
         120,
         121
       ],
       "quant": "dit=nvfp4a8,vae-video-dec=int8",
-      "quant_note": "默认已改为 nvfp4_hybrid 的 b25-49 融合权重（一份覆盖五个模式）；这两份按模式拆开的专用权重只在显式 --profile nvfp4 且明确单模式时使用，不参与自动选模。ref2va-nvfp4 与 fl2va-nvfp4 互不通用，也不覆盖 T2VA/L2VA",
+      "quant_note": "minimax-h3-ref2va-nvfp4 是 Tela 原生格式（linear weight_scale + weight_scale_2），16GB 档自动选用，覆盖 Ref2VA / I2V / --frames 1 静态图；minimax-h3-fl2va-nvfp4 只跑 FL2VA，不参与自动选模。两份互不通用。",
       "lora_mode": "branch",
       "checkpoints": {
         "ref2va": {
