@@ -48,7 +48,7 @@
 | 产物 | 谁在读 |
 |---|---|
 | `task/creative_context.json` | 测试脚本 |
-| `task/drama/drama-plan.json`（导演计划，`status=approved`） | 计划校验器、能力门、Context 编译器 |
+| `task/drama/drama-plan.json`（导演计划；不需要 approved 才能读） | 格式检查、Job 编译器、评审投喂包 |
 | `task/episode-master.md`（整集母稿） | 母稿校验、批次校验、评审投喂包 |
 | `prompts/jobNN.md` | 批次校验、H3 审计、runner |
 | `task/common/capability-registry.json`（只在声称 `verified` 时改；没真实证据就保持 `unverified`） | 能力门 |

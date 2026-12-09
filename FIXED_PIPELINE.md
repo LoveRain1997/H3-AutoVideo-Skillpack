@@ -18,7 +18,7 @@
 3. 成片意图一句话：这次要不要实际出片。
 4. **结构参数（写第一个镜头、第一段提示词之前必须钉死）**：视点（客观 / 主观 / 混合）、每张参考图的角色、出场人物及各自是否入画、单段时长上限。任一项改动都意味着导演计划与全部提示词返工。用户给的约束词有歧义时，把自己的解读列成明确问题让用户裁决，不要默认。教训：先按「客观视点」写完 13 段提示词，用户改为「全程 POV、男主不出现」后全部重做。
 5. **私有资料层（每次必问，不默认启用）**："是否启用本地私有资料层（你的 LoRA 触发器 / 私有提示词写法 / 私人锚点图）？"用户说不用 → 跳过、不追问；用户给路径 → 按 `PRIVATE_LAYER.md` 校验 manifest 并按方向加载。**禁止擅自扫描磁盘找私有资料、禁止把私有内容写进仓库文件**。详见 `PRIVATE_LAYER.md`。
-6. **执行引擎（只要实际出片就必问）**：ComfyUI 还是 Tela。用户指定 → 照办；没指定 → 先只读探测本机：ComfyUI 按 `cf-server-bootstrap.md` 第三节的目录扫描，Tela 跑 `python tools/tela_env.py check`。只装了一种 → 用那种，并把探测结果复述给用户确认；两种都装了或都没装 → 把两种的准备成本列出来让用户选（ComfyUI：程序 + 插件 + 工作流导出，见 `COMFYUI_SETUP_GUIDE.md`；Tela：一个可执行文件 + 量化权重，默认按架构与显存档选（RTX 50 系 16GB 用 Tela 原生 `minimax-h3-ref2va-nvfp4`，仅 Ref2VA / I2V / 单图；50 系 24GB+、40 系 / AMD 用 INT8 融合主干，8GB 卡用同款主干的 W6A8 版），FL2VA 需显式 `fl2va-nvfp4` 或 INT8，见 `TELA_SETUP_GUIDE.md`）。**引擎没定之前不下载、不安装任何东西。**探测命令失败（探针退出码 2）不是换引擎的理由，如实报告后由用户决定。
+6. **执行引擎（只要实际出片就必问）**：ComfyUI 还是 Tela。用户指定 → 照办；没指定 → 先只读探测本机：ComfyUI 按 `cf-server-bootstrap.md` 第三节的目录扫描，Tela 跑 `python tools/tela_env.py check`。只装了一种 → 用那种，并把探测结果复述给用户确认；两种都装了或都没装 → 把两种的准备成本列出来让用户选（ComfyUI：程序 + 插件 + 工作流导出，见 `COMFYUI_SETUP_GUIDE.md`；Tela：一个可执行文件 + 量化权重，默认按架构与显存档选（RTX 50 系 16GB 用 Tela 原生 `minimax-h3-ref2va-nvfp4`，仅 Ref2VA / I2V / 单图；50 系 24GB+、40 系用 INT8 融合主干，8GB 卡用同款主干的 W6A8 版；AMD 不能跑 Tela，走 ComfyUI），FL2VA 需显式 `fl2va-nvfp4` 或 INT8，见 `TELA_SETUP_GUIDE.md`）。**引擎没定之前不下载、不安装任何东西。**探测命令失败（探针退出码 2）不是换引擎的理由，如实报告后由用户决定。
 
 **禁止**：P0 阶段开始任何分析、读库、找图、起服务。
 
@@ -47,7 +47,7 @@
 
 - 按 `AGENT_START_HERE.md` 一~四章（听歌取拍点→格式审计）执行，产物落 `task/` 与 `prompts/`。
 - **图槽语义自检**：提示词里每句 `<Picture N> …` 必须与 reference-map 中该槽**实际文件**一致（教训：S01–S05 把清凉版图槽写成 `adds the target look: outerwear`，图与文矛盾）。Tela 的续接段多一张图：上一段末帧是最后一张 `<Picture N>`（N = 参考图数 + 1），提交时以 `run.log` 里的 `Tela 输入：` 一行为准。
-- **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，必须走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v1），**计划落盘后立即跑 `python tools/gate.py check task/drama/drama-plan.json`**，独立评审批准（`status=approved`）之后才进入逐 Job 提示词。教训：计划手写漏了一个花括号，13 段提示词全部写完跑构建时才发现。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 只承载一个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]`；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
+- **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v2），**写完后可选跑一次 `python tools/gate.py .` 只查 JSON/字段/时间码格式**；不需要独立评审批准，也不需要 `status=approved` 才写提示词。教训：计划手写漏了花括号，13 段提示词全部写完跑格式检查才发现——所以建议先写计划、先查一次格式。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 可承载一个或多个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]` 这种伪切点；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
 
 ## P4 确认门（停下等用户）
 

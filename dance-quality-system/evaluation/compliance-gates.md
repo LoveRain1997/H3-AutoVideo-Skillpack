@@ -164,10 +164,10 @@ python dance-quality-system/check_composition.py catalogs
 # 2. 查编号与库内行号
 python dance-quality-system/check_composition.py find 平转 --catalog motion
 
-# 3. 合同门禁 + 事实，写出机器生成的门禁状态
+# 3. 结构自检 + 事实，写出报告（不阻断写作）
 python dance-quality-system/check_composition.py check task/dance-composition.json \
     --storyboard task/storyboard.json --gate-status task/gate_status.json
 ```
 
-退出码：`0` 合同 PASS；`1` 合同 BLOCKED；`2` 用法错误或输入读不了；`3` NOT_RUN（例如缺 `jsonschema`）。加 `--json` 得到机器可读结果。**状态文件由工具生成，不得手写。**
+退出码：`0` 无结构错误；`1` 有结构错误；`2` 用法错误或输入读不了；`3` NOT_RUN（例如缺 `jsonschema`）。加 `--json` 得到机器可读结果。**状态文件只是报告，不是写作许可证，不得手写。**
 

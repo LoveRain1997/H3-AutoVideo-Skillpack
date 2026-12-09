@@ -117,29 +117,31 @@ class GateStateTests(unittest.TestCase):
             state, _ = gate.run(self.tmp)
         return state, buf.getvalue()
 
-    def test_plan_without_prompts_is_incomplete_never_pass(self):
+    def test_plan_without_prompts_reports_format_issue_not_gate_state(self):
         state, out = self._run()
-        self.assertEqual(state, "INCOMPLETE")
+        self.assertEqual(state, "FORMAT_ISSUES")
+        self.assertIn("E_DELIVERY_MISSING", out)
+        self.assertIn("FORMAT", out)
         self.assertNotIn("GATE PASS", out)
-        stamped = json.loads((self.tmp / "task" / "gate-status.json").read_text(encoding="utf-8"))
-        self.assertEqual(stamped["state"], "INCOMPLETE")
+        self.assertFalse((self.tmp / "task" / "gate-status.json").exists())
         self.assertNotEqual(gate.main([str(self.tmp)]), 0)
 
-    def test_capability_registry_list_shape_is_advisory_not_skipped(self):
+    def test_capability_registry_is_not_read_by_format_gate(self):
         write(self.tmp, "task/common/capability-registry.json", json.dumps({
             "schema_version": "capability-registry/v1",
             "capabilities": [{"capability_id": "video.h3.ref2va", "provider": "tela",
                               "status": "unverified"}]}, ensure_ascii=False))
         _, out = self._run()
-        self.assertIn("[ADVISORY] capability", out)
-        self.assertIn("video.h3.ref2va=unverified", out)
+        self.assertNotIn("ADVISORY", out)
+        self.assertNotIn("capability", out)
+        self.assertIn("FORMAT", out)
 
-    def test_non_drama_project_still_passes_with_skips(self):
+    def test_non_drama_project_is_format_ok(self):
         other = Path(tempfile.mkdtemp(prefix="h3gate_plain_"))
         buf = io.StringIO()
         with redirect_stdout(buf):
             state, _ = gate.run(other)
-        self.assertEqual(state, "PASS")
+        self.assertEqual(state, "FORMAT_OK")
 
 
 class AppearanceAuthorityTests(unittest.TestCase):

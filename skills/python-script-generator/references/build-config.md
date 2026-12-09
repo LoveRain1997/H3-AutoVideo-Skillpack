@@ -186,7 +186,7 @@ Tela 不经 ComfyUI 的 input 目录，`comfy_input_dir` 不需要。
   首尾帧与参考图 / 引导视频同用；音频模式与输入不符；预量化权重上的 LoRA 没带 `:branch` / `:ref`（完整清单见 `tela-engine.md` 第 9 节）
 
 全部通过并写完文件后，模板调用 `tools/final_format.py`；`drama` 模式再调用
-`tools/gate.py check <计划>`。校验器报告违规即构建失败；旧版 `task/director_plan.json` 会被构建直接拒绝并提示先迁移。
+构建末尾调用 `tools/final_format.py` 做输出格式检查；报告有格式错就修，构建不再调用 `tools/gate.py check`（该入口不存在）。旧版 `task/director_plan.json` 会被构建拒绝并提示先迁移。
 
 ## 找不到校验器时
 

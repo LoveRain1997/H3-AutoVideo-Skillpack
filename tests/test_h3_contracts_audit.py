@@ -46,6 +46,12 @@ def run(text: str):
     return {e["code"] for e in rep.errors}
 
 
+def warns(text: str):
+    rep = A.Report()
+    A.audit_segments([("SEG01", text)], rep)
+    return {w["code"] for w in rep.warnings}
+
+
 def design_doc(chain_id=None, name=None, line=None, version=None):
     ids, ver = A.load_library_ids()
     entries = A.load_library_entries()
@@ -67,7 +73,8 @@ def check_design(doc, tmp_path):
     p.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     rep = A.Report()
     facts = A.audit_chain_reference_design(p, rep)
-    return {e["code"] for e in rep.errors}, facts
+    return ({e["code"] for e in rep.errors},
+            {w["code"] for w in rep.warnings}, facts)
 
 
 def test_library_version_is_rev_1_14_not_rev2():
@@ -78,49 +85,56 @@ def test_library_version_is_rev_1_14_not_rev2():
     assert "Rev2" not in ver
 
 
-def test_chain_id_in_body_is_blocked():
-    assert "E_CHAIN_ID_IN_H3_BODY" in run(BASE + "CHOREOGRAPHY (chain C10) — 0.20s to 5.00s.\n")
+def test_chain_id_in_body_is_reported_not_blocked():
+    assert "W_CHAIN_ID_IN_H3_BODY" in warns(BASE + "CHOREOGRAPHY (chain C10) — 0.20s to 5.00s.\n")
+    assert not run(BASE + "CHOREOGRAPHY (chain C10) — 0.20s to 5.00s.\n")
 
 
 def test_chain_reference_verified_against_real_library(tmp_path):
-    errs, facts = check_design(design_doc(), tmp_path)
-    assert not errs, errs
+    errs, ws, facts = check_design(design_doc(), tmp_path)
+    assert not errs and not ws, (errs, ws)
     assert facts["verified_chains"]
 
 
-def test_invented_chain_name_is_blocked(tmp_path):
-    errs, _ = check_design(design_doc(name="sample-real-chain"), tmp_path)
-    assert "E_CHAIN_NAME_MISMATCH" in errs
+def test_invented_chain_name_is_reported(tmp_path):
+    errs, ws, _ = check_design(design_doc(name="sample-real-chain"), tmp_path)
+    assert "W_CHAIN_NAME_MISMATCH" in ws
+    assert not errs
 
 
-def test_wrong_source_location_is_blocked(tmp_path):
-    errs, _ = check_design(design_doc(line=99999), tmp_path)
-    assert "E_CHAIN_SOURCE_LOCATION" in errs
+def test_wrong_source_location_is_reported(tmp_path):
+    errs, ws, _ = check_design(design_doc(line=99999), tmp_path)
+    assert "W_CHAIN_SOURCE_LOCATION" in ws
+    assert not errs
 
 
-def test_invented_chain_id_is_blocked(tmp_path):
+def test_invented_chain_id_is_reported(tmp_path):
     d = design_doc()
     d["chain_references"][0]["chain_id"] = "D999"  # not in the real library
-    errs, _ = check_design(d, tmp_path)
-    assert "E_CHAIN_ID_NOT_IN_LIBRARY" in errs
+    errs, ws, _ = check_design(d, tmp_path)
+    assert "W_CHAIN_ID_NOT_IN_LIBRARY" in ws
+    assert not errs
 
 
-def test_wrong_version_is_blocked(tmp_path):
-    errs, _ = check_design(design_doc(version="Rev2"), tmp_path)
-    assert "E_CHAIN_REF_VERSION_MISMATCH" in errs
+def test_wrong_version_is_reported(tmp_path):
+    errs, ws, _ = check_design(design_doc(version="Rev2"), tmp_path)
+    assert "W_CHAIN_REF_VERSION_MISMATCH" in ws
+    assert not errs
 
 
 def test_precut_audio_with_no_offset_passes():
     assert not run(BASE + MUSIC)
 
 
-def test_global_audio_offset_is_blocked():
+def test_global_audio_offset_is_reported():
     text = BASE + MUSIC + "retention_analysis: <Audio 1> from 147.44s to 161.84s of the source track.\n"
-    assert "E_AUDIO_GLOBAL_OFFSET" in run(text)
+    assert "W_AUDIO_GLOBAL_OFFSET" in warns(text)
+    assert not any(e.startswith("E_AUDIO") for e in run(text))
 
 
-def test_request_to_recut_audio_is_blocked():
-    assert "E_AUDIO_REQUIRE_H3_CUT" in run(BASE + MUSIC + "Trim the audio to remove silence.\n")
+def test_request_to_recut_audio_is_reported():
+    assert "W_AUDIO_REQUIRE_H3_CUT" in warns(BASE + MUSIC + "Trim the audio to remove silence.\n")
+    assert not any(e.startswith("E_AUDIO") for e in run(BASE + MUSIC + "Trim the audio to remove silence.\n"))
 
 
 def test_field_placement_is_not_mechanically_checked():

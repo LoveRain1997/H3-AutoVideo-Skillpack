@@ -4,10 +4,13 @@
   python tools/final_format.py <project-root> [--prompts task/prompts] [--plan task/drama/drama-plan.json] [--json]
 
 Scripts decide formats, not quality: naming, counts, durations, version, field
-family, timecode family, label roles, planning residue, entry/outgoing states,
-image-engine provenance. "Is the shot beautiful" is the independent review's job.
+family, timecode family, label roles, planning residue, image-engine provenance.
+Duration windows, scene tiling, shot refs, audio handoff, sound events,
+entry/outgoing states and provenance completeness are reported as notes for the
+AI and the independent review, not errors. "Is the shot beautiful" is never a
+script question.
 
-Exit 0 = all checks OK or SKIP; 1 = at least one error; 2 = usage.
+Exit 0 = no format errors (notes may exist); 1 = at least one format error; 2 = usage.
 """
 
 from __future__ import annotations
@@ -21,8 +24,7 @@ from pathlib import Path
 
 REQUIRED_RE2VA = ["subject_definitions", "summary", "retention_analysis",
                   "detailed_description", "overall_soundscape", "non_diegetic_music"]
-FILLER = ["cinematic", "cinematic look", "film-like", "hollywood", "氛围感", "电影感", "高级质感"]
-RESIDUE = [r"\bDR-\d", r"\bDC-\d\d", r"\b\d{1,3}\s*(?:°|deg|degrees)\b", r"\bdecision card\b"]
+RESIDUE = [r"\bDR-\d", r"\bDC-\d\d", r"\bdecision card\b"]
 ENTRY = re.compile(r"\b(INITIAL REFERENCE|CONTINUOUS HANDOFF|REFERENCE RESET|VISUAL RE-ANCHOR)\b", re.I)
 # Official H3 cut time is MM:SS.mmm ("[Shot 2] At 00:03.500,"). Older segments used
 # MM:SS.hh or N.NNs; those stay readable but a batch may not mix families.
@@ -47,6 +49,10 @@ class R:
     def fail(self, name, detail, code):
         self.checks.append((name, "FAIL", detail))
         self.errors.append({"check": name, "code": code, "detail": detail})
+
+    def note(self, name, detail, code=""):
+        self.checks.append((name, "NOTE", detail))
+        self.notes.append({"check": name, "code": code, "detail": detail})
 
     def skip(self, name, detail):
         self.checks.append((name, "SKIP", detail))
@@ -95,7 +101,7 @@ def plan_checks(plan: dict, r: R) -> None:
                if isinstance(d, (int, float)) and not isinstance(d, bool)]
     bad = [f"{jid}:{d}" for jid, d in numeric if not 4 <= d <= 15]
     if bad:
-        r.fail("job-duration", f"outside H3's 4-15s single generation: {bad[:6]}", "E_DURATION_RANGE")
+        r.note("job-duration", f"outside H3's 4-15s single generation: {bad[:6]}", "N_DURATION_RANGE")
     else:
         r.ok("job-duration", f"{len(numeric)} job(s) inside 4-15s")
 
@@ -137,19 +143,19 @@ def plan_checks(plan: dict, r: R) -> None:
                 elif ev.get("category") not in SOUND_CATEGORIES:
                     sound_bad.append(f"{ev.get('event_id')}: unknown category {ev.get('category')!r}")
     if window_bad:
-        r.fail("scene-window", "; ".join(window_bad[:4]), "E_SCENE_WINDOW")
+        r.note("scene-window", "; ".join(window_bad[:4]), "N_SCENE_WINDOW")
     else:
         r.ok("scene-window", "Job windows contiguous and match durations")
     if ref_bad:
-        r.fail("shot-refs", "; ".join(ref_bad[:4]), "E_SHOT_REF")
+        r.note("shot-refs", "; ".join(ref_bad[:4]), "N_SHOT_REF")
     else:
         r.ok("shot-refs", "every Job names real shots")
     if handoff_bad:
-        r.fail("audio-handoff", "; ".join(handoff_bad[:4]), "E_AUDIO_HANDOFF")
+        r.note("audio-handoff", "; ".join(handoff_bad[:4]), "N_AUDIO_HANDOFF")
     else:
         r.ok("audio-handoff", "picture continuity is not mistaken for sound continuity")
     if sound_bad:
-        r.fail("sound-events", "; ".join(sound_bad[:4]), "E_SOUND_EVENT_CONTRACT")
+        r.note("sound-events", "; ".join(sound_bad[:4]), "N_SOUND_EVENT_CONTRACT")
     else:
         r.ok("sound-events", "each sound event has a source and a trigger")
 
@@ -308,26 +314,23 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     else:
         r.ok("labels", "roles defined once")
 
-    # 7 planning residue & filler
+    # 7 planning residue — only design-file ids that must never leak into H3 prose.
+    # Style vocabulary (cinematic / film-like / 电影感) is a directorial choice, not a format error.
     residue = []
     for f, body in bodies.items():
         for pat in RESIDUE:
             if re.search(pat, body):
                 residue.append(f"{f.stem}: {pat}")
-        low = body.lower()
-        for word in FILLER:
-            if word in low:
-                residue.append(f"{f.stem}: filler {word!r}")
     if residue:
         r.fail("residue", "; ".join(residue[:5]), "E_PLANNING_RESIDUE")
     else:
         r.ok("residue", "clean")
 
-    # 8 entry / outgoing state
+    # 8 entry / outgoing state — a directing declaration, reported as a note only.
     state_bad = [f.stem for f, body in bodies.items()
                  if not ENTRY.search(body) or not re.search(r"\b(close|closes|settles|ends)\b", body[-1200:], re.I)]
     if state_bad:
-        r.fail("entry-exit", f"missing entry declaration or outgoing state: {state_bad[:5]}", "E_STATE_DECL")
+        r.note("entry-exit", f"missing entry declaration or outgoing state: {state_bad[:5]}", "N_STATE_DECL")
     else:
         r.ok("entry-exit", "entry + outgoing present")
 
@@ -341,7 +344,7 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
                or x["engine"].get("name") not in ENGINES
                or not x.get("sha256")]
         if bad:
-            r.fail("image-engine", f"missing/invalid engine or sha256: {bad[:6]}", "E_IMAGE_ENGINE_UNSPECIFIED")
+            r.note("image-engine", f"missing/invalid engine or sha256: {bad[:6]}", "N_IMAGE_ENGINE")
         else:
             r.ok("image-engine", f"{len(recs)} image record(s)")
     else:
@@ -411,7 +414,7 @@ def main(argv=None) -> int:
         print(f"[{status}] {name}" + (f" ({code})" if code else "") + (f": {detail}" if detail and status != "OK" else ""))
     if a.json:
         print(json.dumps({"checks": [{"check": n, "status": s, "detail": d} for n, s, d in r.checks],
-                          "errors": r.errors}, ensure_ascii=False, indent=2))
+                          "errors": r.errors, "notes": r.notes}, ensure_ascii=False, indent=2))
     if a.report:
         out = Path(a.report) if Path(a.report).is_absolute() else root / a.report
         out.parent.mkdir(parents=True, exist_ok=True)

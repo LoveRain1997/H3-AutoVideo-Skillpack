@@ -70,14 +70,14 @@
 - H3 BODY 正文 CJK（`<d>...</d>` 歌词标签豁免）→ 正文必须纯英文
 - `<Picture N>` 引用超出 `ref_files` 槽数 → 图槽错位
 - 缺 `<Audio 1>` 绑定 → 无音频权威
-- `DRAMA-PLAN-MISSING` / `DRAMA-MULTI-SHOT`（仅 `mode=drama`）→ 没有 approved 的 `task/drama/drama-plan.json` 就写最终提示词，或一个 Job 里塞了 `[Shot 2+]`（`tools/gate.py` 另查时间窗、引用完整性、运镜触发、handoff 与批准门；`DRAMA-PLAN-LEGACY` = 检测到旧 v1-v3 计划，先跑 `tools/migrate_legacy_plans.py`）
+- `DRAMA-PLAN-MISSING` / `DRAMA-MULTI-SHOT`（仅 `mode=drama`）→ 没有 `task/drama/drama-plan.json` 就写最终提示词，或一个 Job 里塞了不存在的 `[Shot 2+]`（`tools/final_format.py` 另报时间窗、引用完整性、运镜触发、handoff 位置；**这些现在都是 N_* 提醒，不阻断**；`DRAMA-PLAN-LEGACY` = 检测到旧 v1-v3 计划，先跑 `tools/migrate_legacy_plans.py`）
 
 仍需在创作阶段做对（校验器查不出的语义项）：异步加入点写成动作事件而非备注、跨段拥抱/收势给足时间窗、剪影只留轮廓+头饰+图1定义特征且服装全消。详见 `skills/video-reverse/SKILL.md §4C` 与 `DANCE_PROMPT_COMPLIANCE_AUDIT.md`。
 
 ### 短剧片段看起来很赶、没有电影感
 - **现象**：≤15s 的一段里挤了五六个镜头和好几件剧情，每个镜头刚起就被切走；或者每段都被写成一个小高潮。
 - **根因**：跳过了导演规划——资产和剧情节段出来就直接写 H3，「一句台词一个镜头、一个动作一个镜头」，镜头数跟着剧本字数走而不是跟着戏剧事件走；停顿被当成「没内容」。
-- **对策**：`mode=drama` 必须先走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`：先定这场戏怎么拍（导演命题、调度），再定要几个镜头（每个镜头答得出「删掉它会失去什么」），最后才排 Job。一个 Job 只承载一个真实镜头；15 秒是生成容量不是剪辑指标，装不下就在戏剧节点拆段或把次要信息推迟到下一段，不加速、不缩短镜头、不加切点。没有计划时 `tools/final_format.py` 直接报 `DRAMA-PLAN-MISSING`。
+- **对策**：`mode=drama` 先走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`：先定这场戏怎么拍（导演命题、调度），再定要几个镜头（每个镜头答得出「删掉它会失去什么」），最后才排 Job。一个 Job 可承载一个或多个真实镜头；15 秒是生成容量不是剪辑指标，装不下就在戏剧节点拆段或把次要信息推迟到下一段，不加速、不缩短镜头、不加切点。没有计划时 `tools/final_format.py` 直接报 `DRAMA-PLAN-MISSING`。
 
 ### 短剧节奏塌：画面在演却不出信息，台词碎（2026-12-05 实锤）
 - **现象**：一份 62 分钟的成片字幕（790 条）量出来：对白覆盖率 24%，无对白占 65%，不短于 30 秒的无对白段 22 段、不短于 60 秒的 8 段，最长 2 分 43 秒；台词中位 5 字，不超过 4 字的碎句占 38%，最长连续 17 条；利害与钩子台词每分钟 0.6 条；9% 的台词在替画面交代地点时间。画面一直在演动作，却没有任何状态改变。评分门禁没拦住：停顿配比只看镜头被标成什么类型，台词检查只看容量。
@@ -136,7 +136,7 @@
 
 ### 18. Runner：`模板被改成了只支持 Blackwell 的量化，只能在 sm_120 / sm_121`
 - **根因**：模板的 `quant` 被写成只支持 Blackwell 的档位（例如 `dit=nvfp4a8`），本机显卡不是 RTX 50 系。
-- **对策**：非 Blackwell 机器别用 NVFP4——把模板改回 INT8 融合主干（`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`），或显式 `--profile int4`（INT4 是两份按模式拆的权重，解析器不会自动回落），重跑 `task/build.py`。默认按架构选：RTX 50 系 16GB 档用 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA），50 系 24GB+、40 系、AMD 用 INT8 融合主干；`fl2va-nvfp4` 与两份 INT4 都不在自动选模范围，ComfyUI 打包的 b25-49 NVFP4 已被禁用。
+- **对策**：非 Blackwell 机器别用 NVFP4——把模板改回 INT8 融合主干（`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`），或显式 `--profile int4`（INT4 是两份按模式拆的权重，解析器不会自动回落），重跑 `task/build.py`。默认按架构选：RTX 50 系 16GB 档用 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA），50 系 24GB+、40 系用 INT8 融合主干；AMD 不能跑 Tela，走 ComfyUI；`fl2va-nvfp4` 与两份 INT4 都不在自动选模范围，ComfyUI 打包的 b25-49 NVFP4 已被禁用。
 
 ### 19. 构建失败：`视频帧数必须是 17k+5 网格值` / `width=… 必须是 32 的正倍数`
 - **对策**：`seconds` 映射必须带 `"transform": "seconds_to_frames_17k5"`；`output.align` 写 `32`（照抄 Tela 示例配置就不会漏）。

@@ -1,29 +1,25 @@
 ---
 name: h3-multimodal-prompt
-description: Write a complete H3 prompt in the correct official generation mode (T2VA/I2VA/Ref2VA) from the integrated dance composition, storyboard, music and references, or, for mode=drama, compile one Job of the approved director plan. Use as the final prompt-writing step - after the DANCE_PROMPT_COMPLIANCE_AUDIT gate for dance, after the director-plan review for drama.
+description: Write a complete H3 prompt in the correct official generation mode (T2VA/I2VA/Ref2VA) from the integrated dance composition, storyboard, music and references, or, for mode=drama, compile one Job of the director plan. Use as the final prompt-writing step; no gate precedes writing, and only output format is checked afterwards.
 ---
 
 # Skill: H3 Multimodal Prompt Writing (Dance) and Compilation (Drama)
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 三条边界（2026-12-09）：写提示词前不跑准入脚本、不等 PASS；写完只查输出格式（`tools/gate.py` → `tools/final_format.py`）；实际生成时才查工作流、模型与硬件。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 ## Goal
-For dance: write each segment as one complete H3 prompt from the integrated choreography, camera, reference and audio design. For `mode=drama`: compile one Job of the approved director plan. Both use the correct official video-generation mode.
+For dance: write each segment as one complete H3 prompt from the integrated choreography, camera, reference and audio design. For `mode=drama`: compile one Job of the director plan. Both use the correct official video-generation mode.
 
-## 0. 编译前置（三关，缺一不许写一个字的提示词）
+## 0. 写作前置：素材在场，不是门
 
-| 门 | 命令 | 不过的后果 |
-|---|---|---|
-| 输入完整性 | `tools\gate.py <项目根>` | `CONTEXT_INCOMPLETE`：Skill 未全文读、图未看、音频未听、约束未记录 |
-| 全片母稿 | `tools\gate.py <项目根>` | 母稿缺失或没覆盖全时间轴 |
-| 编舞合同 | `check_composition.py contract` | 非 `CONTRACT_PASS`（`BLOCKED` / `NOT_RUN` 都停） |
+没有脚本门。开始写之前只需确认三件事在上下文里：本路线 Skill 与知识已读、母稿/设计产物已形成、用户约束与引擎能力已知。缺哪样就去补哪样，**不跑 `gate.py` 换 PASS，也不因 `CONTRACT_PASS` / `CONTEXT-READY` 缺失停笔**。
 
-写完之后再跑 `tools\final_format.py <项目根>`：段数、段号、时长、版本必须与母稿一致；母稿与每段都带同一个 `version:`，混版即失败。提示词与母稿属于同一支舞、同一套镜头与光线设计。
+写完之后如需自查格式：`python tools/gate.py <项目根>`，只报段数、段号、时长、版本、字段族、时间码与标签位置。母稿与每段应带同一个 `version:`；混版按报告修改，不判定作品失败。
 
 两条路线的写作方式不同：
 
 - **Dance 路线——导演整合写作。** 每段 prompt 由 AI 从整合编舞（`dance-composition.json`）、`storyboard.json`、音乐时间轴与参考图出发写成一段完整连贯的 H3 prompt：本段在全片中的作用与情绪、动作的实际执行过程与姿态传递、重拍与歌词事件、人物/服装/场景与参考图权责、镜头构图与物理机位、运镜触发、剪辑与段间衔接，以及当前 H3 模式要求的字段与多模态标签。动作库机制、音乐、人物、环境与摄影在正文里融合成流畅的舞蹈表达；为动作清晰、H3 可执行性和段间衔接做合理的表达与局部适配是允许的。不是把 chain description 原样拼进 prompt，也不要求正文出现动作库编号。整支舞的构思与母稿一致；不为单段跑通而重置人物、机位或光线。
-- **Drama 路线——按批准计划编译。** `mode=drama` 的提示词只依据 approved `task/drama/drama-plan.json` 编译（§9），不在编译时新增动作、换机位、改光向、添道具。
+- **Drama 路线——读计划编译。** `mode=drama` 的提示词依据 `task/drama/drama-plan.json` 编译（§9），不在编译时新增动作、换机位、改光向、添道具；计划不需要 approved 才能读取。
 
 ## Design model — six layers, one document
 
@@ -33,7 +29,7 @@ An H3 prompt is a design document a model has to read, not a form to fill in. It
 |---|---|---|---|
 | Identity | who is on screen | `subject_definitions` / integrated description | anchors: registry slots, `<Picture N>` assigned that role |
 | World | where this happens | reference-authority line + description | Picture 1's world, the scene's art direction |
-| Clock | when each thing happens | local cut timestamps, `[Shot N]` | the approved segment plan and its beats |
+| Clock | when each thing happens | local cut timestamps, `[Shot N]` | the segment plan and its beats |
 | Body | what she physically does | `detailed_description` | the integrated choreography (library mechanics, adaptations and original movement), written as one continuous dance |
 | Camera | how it is seen | one trajectory carried through the Shots | the storyboard camera block, compiled verbatim |
 | Sound | what is heard | `overall_soundscape` / `non_diegetic_music` / timeline events | §7 sound field |
@@ -42,12 +38,12 @@ Design order is identity → world → clock → body → camera → sound; comp
 
 Two rules hold across all six layers: identity and looks are delegated to anchors and never restated in words; camera and world relations are written as relations, never as measurements (`h3-camera-director` §1).
 
-## 0. Pre-write gate (mandatory, before ANY `segNN.md`)
-The prompt body is compiled from these three decisions, so all three exist before the first sentence is written:
+## 0. 写作前要确认的事实（不是门）
+The prompt body is written from these three facts, so check them before the first sentence:
 1. **Private layer**: was it offered in P0? If the user enabled it, were the route's entries loaded (see `PRIVATE_LAYER.md`)?
-2. **LoRA decision**: does `task/lora_decision.json` exist with `status=approved` and every enabled LoRA `user_confirmed=true` (see `LORA_DECISION.md`)? If LoRA/private rules apply and the file is missing or `pending_review`, **stop and ask the user — do NOT write prompts**. Trigger words or style rules decided after prompts exist force a full rewrite.
+2. **LoRA decision**: if LoRA/private rules apply, the user must have explicitly agreed (`user_confirmed=true`); this is a purchase/permission decision, not a quality gate. If missing, **ask the user — do not enable the LoRA**. Trigger words or style rules decided after prompts exist force a full rewrite.
 3. **Consistency registry & anchors**: prompts reach reference images only through the task's consistency registry — the art bible (visual bible + character/scene/prop visual entries), the slot registry (characters/scenes/props/address table), and the image batch plan the user confirmed (batch 0 = leads + this episode's scenes; tell the user the recommended scale before generating). Every character/scene/prop in the body resolves to a registry slot; identity and looks are delegated to anchors. If the user provides no image workflow at all, the first segment runs T2VA with the characters fully locked in words, and its last frame becomes the character reference for the rest of the episode. Contract: `skills/python-script-generator/references/reference-strategy.md`.
-The gate runs at the point of execution, not only in the entry documents.
+These are facts to establish while writing, not a script gate; the real environment check belongs to the execution step.
 
 ## 1. Select the mode
 

@@ -1,32 +1,23 @@
-# 最终验收（Final Acceptance）
+# 最终交付：三种问题分开，不再有三把锁
 
-> 最终验收不是一个分数，也不是一个 PASS，而是三把锁同时成立，且用户确认创作方向。
+> 2026-12-09 收敛。旧版“合同通过 + 评审批准 + 用户验收”三把锁已退役：它把格式、创作满意度和执行条件混成了一个门。
 
-## 1. 三把锁
+## 交付时只看三件事
 
-| 锁 | 由谁 | 条件 |
+| 检查 | 谁做 | 结论 |
 |---|---|---|
-| `contract_pass` | 合同脚本 | `CONTRACT_PASS`（不是 NOT_RUN，不是 BLOCKED） |
-| `no_blocker` | 独立评审 | `REVIEW_APPROVED`（不是 WAIVED、不是 UNSCORED、不是 REPAIR） |
-| `score_at_or_above_threshold` | 独立评审 | `score.value / score.scale * 100 ≥` 路线交付线（dance = 80） |
+| **格式** | `tools/gate.py` → `tools/final_format.py` | `FORMAT_OK` / `FORMAT_ISSUES`；有错按文件与字段位置修 |
+| **执行条件** | `runner/run_all.py --check` | `EXEC_READY` / `EXEC_BLOCKED`；缺工作流、文件、模型或硬件时如实报告 |
+| **用户是否接受** | 用户 | 采纳评审建议、修改或按现状交付，由用户决定 |
 
-三把锁全绿 → `FINAL_ACCEPTED`。任一不绿 → `NOT_ACCEPTED`，并写明缺哪把锁。
+## 明确退役
 
-## 2. 用户确认
+- `CONTRACT_PASS` / `REVIEW_APPROVED` 不再是交付前置；某份旧工程里仍有这些字段，只当历史记录。
+- 80 分交付线、`quality-bar.json` 的 critical 阻断、`REVIEW_WAIVED` / `FINAL_ACCEPTED` 状态机都不再参与流程。
+- 评审只跑一轮建议；没有“评审通过”这一状态。
 
-- `FINAL_ACCEPTED` 只在**创作冻结 / 最终交付**节点成立，`requires_user_confirmation: true`。
-- 中间迭代可以随时 `CONTRACT_PASS` + `REVIEW_REPAIR`，这是正常工作状态，不是失败。
-- 用户可显式 waiver 评审：结果是 `REVIEW_WAIVED` → `NOT_ACCEPTED`，交付物标注"未经独立评审"。**用户跳过的是评审，不是验收。**
+## 不要混淆
 
-## 3. 不许出现的四种偷换
-
-| 偷换 | 为什么错 |
-|---|---|
-| `CONTRACT_PASS` = 作品通过 | 合同只说结构合法 |
-| `NOT_RUN` = 没问题 | 没查过不等于没问题 |
-| `UNSCORED` = 默认及格 | 缺分就是缺分 |
-| `WAIVED` = 用户认可质量 | 用户认可的是风险 |
-
-## 4. 路线交付线
-
-见 `core/quality/quality-bar.json`。改交付线必须改 rubric 版本并声明旧分不可比。
+- 格式不合法 ≠ 作品不好：前者修文件，后者由用户判断是否采纳建议。
+- 执行条件不足 ≠ 导演创作错误：前者补环境或换条件，不改分镜与台词。
+- 创作不满意 ≠ 格式错误：前者回评审建议或重写，不由脚本拦。

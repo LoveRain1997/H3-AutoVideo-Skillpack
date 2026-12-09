@@ -43,6 +43,10 @@ def codes(r) -> list[str]:
     return [e["code"] for e in r.errors]
 
 
+def notes(r) -> list[str]:
+    return [e["code"] for e in r.notes]
+
+
 def scene_of(p: dict) -> dict:
     return p["scenes"][0]
 
@@ -143,26 +147,30 @@ class PlanCheckTests(unittest.TestCase):
     def test_generation_window_is_4_to_15_seconds(self):
         p = plan()
         scene_of(p)["jobs"][0]["duration_seconds"] = 16
-        self.assertIn("E_DURATION_RANGE", codes(self.run_checks(p)))
+        self.assertEqual(codes(self.run_checks(p)), [])
+        self.assertIn("N_DURATION_RANGE", notes(self.run_checks(p)))
         scene_of(p)["jobs"][0]["duration_seconds"] = 3
-        self.assertIn("E_DURATION_RANGE", codes(self.run_checks(p)))
+        self.assertIn("N_DURATION_RANGE", notes(self.run_checks(p)))
 
     def test_scene_windows_must_tile_the_scene(self):
         p = plan()
         job = scene_of(p)["jobs"][1]
         job["scene_time_range"] = [13.0, 19.0]
-        self.assertIn("E_SCENE_WINDOW", codes(self.run_checks(p)))
+        self.assertEqual(codes(self.run_checks(p)), [])
+        self.assertIn("N_SCENE_WINDOW", notes(self.run_checks(p)))
 
     def test_audio_handoff_must_match_across_the_seam(self):
         p = plan()
         scene_of(p)["jobs"][1]["handoff_in"]["audio"] = {"voice_state": "different"}
-        self.assertIn("E_AUDIO_HANDOFF", codes(self.run_checks(p)))
+        self.assertEqual(codes(self.run_checks(p)), [])
+        self.assertIn("N_AUDIO_HANDOFF", notes(self.run_checks(p)))
 
     def test_v2_job_must_name_its_shots(self):
         p = plan()
         scene_of(p)["jobs"][1]["shot_refs"] = []
         scene_of(p)["jobs"][1].pop("shot_id", None)
-        self.assertIn("E_SHOT_REF", codes(self.run_checks(p)))
+        self.assertEqual(codes(self.run_checks(p)), [])
+        self.assertIn("N_SHOT_REF", notes(self.run_checks(p)))
 
     def test_v1_plan_without_shot_fields_is_not_treated_as_v2(self):
         p = plan()
@@ -176,7 +184,8 @@ class PlanCheckTests(unittest.TestCase):
         p = plan()
         ev = scene_of(p)["scene_timeline"]["sound_events"][0]
         del ev["source"]
-        self.assertIn("E_SOUND_EVENT_CONTRACT", codes(self.run_checks(p)))
+        self.assertEqual(codes(self.run_checks(p)), [])
+        self.assertIn("N_SOUND_EVENT_CONTRACT", notes(self.run_checks(p)))
 
 
 class ShotSyntaxTests(unittest.TestCase):
@@ -257,19 +266,27 @@ class SoundContractTests(unittest.TestCase):
                                   "Room tone continues. The lamp hums. A chair creaks. "
                                   "Paper slides. A breath catches.")
                 )
-        self.assertIn("E_SOUNDSCAPE_SENTENCES", self.audit(body, {})[0])
+        errors, notes = self.audit(body, {})
+        self.assertEqual(errors, [])
+        self.assertIn("N_SOUNDSCAPE_SENTENCES", notes)
 
     def test_score_is_capped_at_three_sentences(self):
         body = self.BODY.replace(
             "A single low piano note enters and stays.",
             "A low piano note enters. Strings swell. A cello answers. Percussion ticks.")
-        self.assertIn("E_SCORE_SENTENCES", self.audit(body, {})[0])
+        errors, notes = self.audit(body, {})
+        self.assertEqual(errors, [])
+        self.assertIn("N_SCORE_SENTENCES", notes)
 
     def test_silence_is_only_justified_when_no_ambience_is_designed(self):
         body = self.BODY.replace("Room tone continues under the exchange.", "N/A.")
-        self.assertNotIn("E_SILENCE_UNJUSTIFIED", self.audit(body, {})[0])
+        errors, notes = self.audit(body, {})
+        self.assertEqual(errors, [])
+        self.assertNotIn("N_SILENCE_UNJUSTIFIED", notes)
         beds = [{"bed_id": "AMB-01"}]
-        self.assertIn("E_SILENCE_UNJUSTIFIED", self.audit(body, {}, beds=beds)[0])
+        errors, notes = self.audit(body, {}, beds=beds)
+        self.assertEqual(errors, [])
+        self.assertIn("N_SILENCE_UNJUSTIFIED", notes)
 
 
 class SchemaTests(unittest.TestCase):

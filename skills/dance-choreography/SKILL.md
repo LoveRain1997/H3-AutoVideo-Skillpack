@@ -5,7 +5,7 @@ description: Compose a complete H3 dance from the full motion library, the music
 
 # dance-choreography —— 综合编舞（动作库是完整创作知识，不是白名单或预选菜单）
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 三条边界（2026-12-09）：创作阶段只读知识、自由推演，脚本不参与；产物形成后 `tools/gate.py` → `tools/final_format.py` 只查输出格式；实际执行才查环境。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 ## 顶层原则
 
@@ -26,12 +26,12 @@ description: Compose a complete H3 dance from the full motion library, the music
 舞句按歌词句与音乐段落写，不按每拍挂一条编号；整条机制确实借用库条目时才登记来源，其余 `chain: null` 写清身体机制。可以组合、重排、适配、变奏、重复，也可以创造库里没有的动作——不必为溯源强行套某条链。Hero 是承担重要视觉/表演/叙事作用的完整动作链，不等于旋转、跳跃或某个结果姿势；不套固定的"建立—发展—扩展—高潮—呼吸—收尾"。镜头数量、固定机位比例、旋转次数都不是质量指标。
 
 **第三阶段：形成完整母稿 —— 完整的 `dance-composition.json` + 全片镜头时间轴 + 真实动作溯源。**
-`dance-composition.json`（整支舞的动作发展）、`storyboard.json`（Shot Timeline：镜头是导演单位，一个生成段里可以有一个或多个镜头，一个镜头也可以跨过生成边界）、`knowledge_trace.json`（只登记实际声明借用的条目）。它们表达的是"这支完整的舞已经成立"，不是候选清单、不是待拼接素材表。过了 `check_composition.py contract` 的 `CONTRACT_PASS` 才算母稿成立。
+`dance-composition.json`（整支舞的动作发展）、`storyboard.json`（Shot Timeline：镜头是导演单位，一个生成段里可以有一个或多个镜头，一个镜头也可以跨过生成边界）、`knowledge_trace.json`（只登记实际声明借用的条目）。它们表达的是"这支完整的舞已经成立"，不是候选清单、不是待拼接素材表。三个文件写齐即为母稿成立；`check_composition.py` 报告只作事实参考，不签发写作许可。
 
 **第四阶段：按生成段编译 H3 提示词 —— 从已经完成的完整作品派生各段提示词，不再逐段选动作、重新编舞、重新设计镜头。**
 每段只取它覆盖到的镜头、该段实际发生的动作、身体状态、音乐时间与必要的连续性信息，**不再独立筛选动作库、不再局部重新编舞、不再重设整支舞、不再重新发明摄影方案**。完整动作库只在整舞创作上下文中在场，**不需要也不应该重复粘进每段最终提示词**——这里的"不复制"指的是分段提示词这一层，不是"只读少数条目"；动作库编号清单更不得充当提示词正文。
 
-前置门仍是 `core/quality/whole-work-first.md` 的两阶段门（`gate.py --phase context` → `CONTEXT-READY`；整体设计后 `--phase design` → `DESIGN-CONTRACT-PASS`），写编排前按 `FIXED_PIPELINE.md` P0 第 5 问确认私有资料层，LoRA 按 `LORA_DECISION.md` 取得 `task/lora_decision.json` 的 `status=approved`。未经 `check_composition.py contract` 的 `CONTRACT_PASS` 不写提示词。
+前置条件只是知识与素材完整在场：`core/quality/whole-work-first.md` 的完整注入要求，以及写编排前按 `FIXED_PIPELINE.md` P0 第 5 问确认私有资料层。LoRA、付费模型、替换权威锚点等仍按 `LORA_DECISION.md` 取得用户明确同意（这是用户授权，不是创作质量门）。**不跑 `gate.py --phase`，不等 `CONTEXT-READY` / `DESIGN-CONTRACT-PASS` / `CONTRACT_PASS`。**
 
 > **知识完整性声明**：D 系案例报告库仅首批约 30/57 份入库，**不可假定全部报告可检索**；条目缺失时如实告知用户，不得假称完整引用。
 
@@ -51,9 +51,9 @@ description: Compose a complete H3 dance from the full motion library, the music
 
 - **不是每一段、每个动作或每句 H3 动作短语都要映射到库条目。** 连接动作、动作衔接、变奏、组合与适配是正常编舞工作，不需要额外授权。用户当前的创作要求就是授权依据。
 - **`permission.level`（L0/L1/L2）只是来源方式的历史标记**，不决定能不能改编、能不能原创、要不要授权。`authorization` 字段保留作可选追溯。
-- **声明用了库条目，就必须是真的**：`Chain Reference 合同`（`tools/final_format.py --design-file task/dance-composition.json`，E_* 阻断）要求选型记录写在 `chain_references[]`（`library` / `version` / `chain_id` / `chain_name` / `source` 真实行号 + `adaptation.retained / modified / duration_mapping`），虚构编号、写错行号都会被拦（`E_CHAIN_NAME_MISMATCH` / `E_CHAIN_SOURCE_LOCATION` / `E_CHAIN_ID_NOT_IN_LIBRARY`）；`check_composition.py` 对 `CHAIN-UNKNOWN` / `SOURCE-LINE` / `SOURCE-QUOTE` 同样阻断。不得伪造库编号或来源行号。
+- **声明用了库条目，就要尽量真**：`Chain Reference` 记录写在 `chain_references[]`（`library` / `version` / `chain_id` / `chain_name` / `source` 真实行号 + `adaptation.retained / modified / duration_mapping`）。编号、名称、行号与版本不一致时，`final_format.py` 输出 `W_CHAIN_*` 事实报告，**不阻断**；AI 按报告修正或说明。`check_composition.py` 的 `CHAIN-UNKNOWN` / `SOURCE-LINE` / `SOURCE-QUOTE` 同样只报告。不得故意伪造库编号或来源行号。
 - **候选比较按实际需要发生**。确有多个合适方案、比较能帮导演决策时，在 `source.candidates` 与 `task/knowledge_trace.json` 记录真实比较；一个最合适的来源可以直接选用，不设数量下限。
-- **编号不进提示词正文**：正文出现 `chain C10` 之类标记由 `E_CHAIN_ID_IN_H3_BODY` 阻断。编号留在设计文件与追溯记录里。
+- **编号不进提示词正文**：正文出现 `chain C10` 之类标记时，`W_CHAIN_ID_IN_H3_BODY` 报出位置并建议展开为身体描述，**不阻断**。编号留在设计文件与追溯记录里。
 - 若某风格条目不足，诚实说明并按通用编舞或原创衔接处理，不得假称来自动作库。
 
 ## 重复、变奏与回归：由作品决定
@@ -79,21 +79,20 @@ description: Compose a complete H3 dance from the full motion library, the music
 
 写进提示词的动作不能只有结果姿势：准备（重心/支撑脚先发生什么）→ 发力路径 → 恢复（如何进入下一姿态）要能被 H3 执行。这是可执行性要求，由独立 AI 评审判断是否写清，不是脚本按关键词打分。
 
-## 仍然成立的确定性合同
+## 仍然成立的设计合同（报告为事实，不阻断）
 
 - **Hero**：`role=hero` 的动作带 `hero` 块（`hero_id / family / music_peak / visual_purpose / feasibility / lock`），峰值与锁定落在本动作 `range` 内。Hero 不设数量配额。
-- **Continuity Engine（P0）**：Recovery 与 Exit State 必须描述同一最终状态（`E_RECOVERY_EXIT_CONFLICT`）；每段正文声明入口与出口姿态，缺失由 `W_HANDOFF_MISSING` 报告，语义由评审判断。
-- **圈数必须是确定值**：有节拍数据时 `two to three turns` 这类模糊表达由 `E_MOTION_COUNT_VAGUE` 阻断；旋转字段、圈数、轴向、时间窗合法（`ROTATION-FORM`）。旋转的数量与位置不设上限，不由脚本评价。
-- **Capability Registry（可执行性门）**：复合高负荷动作标 `W_CAPABILITY_HIGH_LOAD` 并送 Capability Registry 与实际生成验证；`around/about` 时间由 `W_TIME_VAGUE` 提示。这是物理可执行性，不是动作禁令。
+- **Continuity Engine（P0）**：Recovery 与 Exit State 应描述同一最终状态；不一致时 `W_RECOVERY_EXIT_CONFLICT` 提醒，交独立评审判断。每段正文声明入口与出口姿态，缺失由 `W_HANDOFF_MISSING` 报告。
+- **圈数尽量确定**：有节拍数据时，`two to three turns` 这类模糊表达由 `W_MOTION_COUNT_VAGUE` 提醒；旋转字段、圈数、轴向、时间窗的格式合法性（`ROTATION-FORM`）仍检查。旋转的数量与位置不设上限，不由脚本评价。
+- **Capability Registry（执行事实）**：复合高负荷动作标 `W_CAPABILITY_HIGH_LOAD` 并送实际生成验证；`around/about` 时间由 `W_TIME_VAGUE` 提示。这是物理可执行性，不是动作禁令。
 - **时间线**：有音频时按实测拍点（manifest beats）落秒；无音频不编 BPM。动作容量参考（0.3–0.6s 一个 crisp accent，0.6–1.2s 一个短链，1.2–2.5s 一个复合乐句）只是经验，不是配额。
 - **段落类型**：`segment.kind=dance/insert/establishing`；只有 dance 段必须有动作。
 
-## 质量门（自检后再写提示词）
+## 写完后自检（建议，不是门）
 
 - [ ] 每个动作有身体描述，不是只有编号；Hero 动作是完整链
-- [ ] 声明用库的动作：编号真实、行号与引句与库一致；原创/改编动作标清来源方式
+- [ ] 声明用库的动作：编号真实、行号与引句尽量与库一致；原创/改编动作标清来源方式
 - [ ] 链间 `state.out_id` == 下一条 `state.in_id`（有 id 时）；跨段入口/出口姿态已声明
-- [ ] 圈数、轴向、时间窗确定；无音频时不出现 BPM/歌词/`<Audio N>`
-- [ ] 成稿过 `python tools/final_format.py <项目根> --merged-file <合并稿> --design-file task/dance-composition.json`：Chain Reference 对库核验、正文无编号泄漏、Recovery↔Exit / Hero / 镜头几何 / 圈数 / Audio 绑定全部 E_* 为零
-- [ ] 全部写完只运行一次 `python tools/gate.py <项目根>`，按报告修改
+- [ ] 圈数、轴向、时间窗清楚；无音频时不出现 BPM/歌词/`<Audio N>`
+- [ ] 全部写完后如需查格式，只运行一次 `python tools/gate.py <项目根>`，按报出的文件与字段位置修改
 

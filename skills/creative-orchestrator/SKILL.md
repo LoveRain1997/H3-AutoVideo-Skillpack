@@ -48,14 +48,9 @@ L3 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime
 # 1) 初始化骨架（--dry-run 先看计划；task/ 已有文件会拒绝，不覆盖）
 python tools/init_creative_project.py --root <项目根> \
     --domain <primary> --supporting-domains <逗号分隔> --title "<标题>" [--dry-run]
-
-# 2) 每次结构/权责变更后校验（索引 + 合同 + Canon + 参考权责）
-python tools/final_format.py check <项目根>/task/creative_project.json [--json]
-
-# 3) 资产注册变更后校验
-python tools/gate.py check <项目根>/task/common/asset-registry.json \
-    --reference-registry <项目根>/task/common/reference-registry.json --root <项目根> [--json]
 ```
+
+`creative_project.json`、合同、Canon 与参考权责按各自 schema 直接写；当前没有独立的 CLI 校验入口。写完后如需查 H3 输出格式，运行 `python tools/gate.py <项目根>`（只查格式，不查批准与权责）。
 
 **状态机**：`intake → planning → awaiting_approval → approved → executing → reviewing → completed`；异常出口 `blocked` / `cancelled`。`awaiting_approval` 与 `blocked` 状态下**不得提交任何生成请求**。
 

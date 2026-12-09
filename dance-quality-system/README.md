@@ -106,11 +106,11 @@ python dance-quality-system/build_catalogs.py && python dance-quality-system/bui
 # 查编号与库内行号
 python dance-quality-system/check_composition.py find 平转 --catalog motion
 
-# 合同门禁：schema + 编号 + 引用 + 时间 + 连续性
+# 结构自检：schema + 编号 + 引用 + 时间 + 连续性
 python dance-quality-system/check_composition.py contract dance-quality-system/examples/segment-01.composition.json \
     --storyboard dance-quality-system/examples/segment-01.storyboard.json
 
-# 合同 + 事实，并写出机器生成的门禁状态
+# 结构 + 事实，并写出机器生成的报告
 python dance-quality-system/check_composition.py check dance-quality-system/examples/segment-01.composition.json \
     --storyboard dance-quality-system/examples/segment-01.storyboard.json \
     --gate-status task/gate_status.json
@@ -119,7 +119,7 @@ python dance-quality-system/check_composition.py check dance-quality-system/exam
 python -m pytest dance-quality-system/tests -q
 ```
 
-除 `jsonschema` 外只用标准库；`contract` 与 `check` 的合同门禁必须安装 `jsonschema`，缺失时返回 `CONTRACT_NOT_RUN`（fail closed，不冒充通过）。退出码：`0` 合同 PASS；`1` 合同 BLOCKED；`2` 用法错误；`3` NOT_RUN。加 `--json` 得到机器可读结果。
+除 `jsonschema` 外只用标准库；`contract` 与 `check` 的结构检查在缺 `jsonschema` 时返回 `CONTRACT_NOT_RUN`（fail closed，不冒充通过）。退出码：`0` 无结构错误；`1` 有结构错误；`2` 用法错误；`3` NOT_RUN。加 `--json` 得到机器可读结果。**这些状态只用于报告，不阻断提示词写作。**
 
 示例是一段 15 秒的古风慢板：C1 提沉起势 → C2 云手 → C5 拧倾亮相 → 静止一小节 → C8 连环平转 Hero，四个镜头。
 

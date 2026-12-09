@@ -24,10 +24,10 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 设计层有两份机器可校验的合同（`core/quality/route-units.json` 的 `plan_contracts`）：
 
-- `master/motion-sequence.json`（motion-sequence/v1）：全部源视频反推后的联合时间线、交接、身份映射、不可迁移项、引擎能力。**完整性硬门**：每个源的 status 必须 COMPLETE，时间窗按源排序不重叠，且并集盖住整条源（容差 0.25s）；连续模式下相邻条目必须有 handoff 且 `exit_state` 与下一段 `entry_state` 逐字相同；CF 不得声明 `video_slot=true`。
+- `master/motion-sequence.json`（motion-sequence/v1）：全部源视频反推后的联合时间线、交接、身份映射、不可迁移项、引擎能力。**完整性检查**：每个源的 status 必须 COMPLETE，时间窗按源排序不重叠，且并集盖住整条源（容差 0.25s）；连续模式下相邻条目必须有 handoff 且 `exit_state` 与下一段 `entry_state` 逐字相同；CF 不得声明 `video_slot=true`。不满足时报告位置，由 AI 修正。
 - `master/transfer-plan.json`（transfer-plan/v1）：执行切分。每段 ≤15s、`end-start` 与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；引擎没有视频槽时禁止 `claim=lossless_guide`。
 
-门命令：`python tools/final_format.py check master/motion-sequence.json --plan master/transfer-plan.json --gate-status task/gate-status.json`，三态 `CONTRACT_PASS / BLOCKED / NOT_RUN`，只判结构，源动作忠实度归评审。
+格式检查：`python tools/final_format.py <项目根>`，只报 JSON/字段/时间窗/引用位置；不写 `gate-status`，不签发 `CONTRACT_PASS`。源动作忠实度归独立评审。
 
 **N 个源视频时：全部反推完成前，不许开始任何一个迁移。** 顺序固定为「N 份反推 → 联合分析（跨片连续动作、重复与变化、段间出口入口、统一动作链与摄影关系）→ 统一迁移方案 → N 个迁移提示词 → 批量执行与序列验收」。反推、迁移方案、执行提示词是三层产物，不得互相充当权威源。源视频之间没有连续关系时按各自独立边界处理，不强行拼成一支舞。
 
