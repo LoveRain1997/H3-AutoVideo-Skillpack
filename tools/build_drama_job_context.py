@@ -149,8 +149,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: job {args.job!r} not found in plan", file=sys.stderr)
         return 1
     # v2: a Job may carry several real shots (shot_refs); v1/migrated plans carry shot_id.
+    # Keep the director's shot_refs order - it is the playback order inside the Job.
     shot_ids = _job_shot_ids(job)
-    shots = [sh for sh in scene.get("shots", []) if sh.get("shot_id") in shot_ids]
+    shots = _job_shots(scene, shot_ids)
     shot = shots[0] if shots else None
 
     # One clock per Scene. The Job-local timeline is derived by slicing the Scene
@@ -186,12 +187,21 @@ def main(argv: list[str] | None = None) -> int:
     states = [cs for cs in plan.get("story_model", {}).get("character_states", [])
               if cs.get("character_id") in frame_chars]
 
-    # canonical dialogue lines used by this job; text stays in one place only
-    line_ids = {e.get("line_id") for e in timeline.get("dialogue_events", [])}
+    # canonical dialogue lines used by this job; text stays in one place only.
+    # A line that began before this Job's window is NOT re-sent in full: two
+    # independent H3 generations would both speak the same sentence.
+    dialogue_events = timeline.get("dialogue_events", [])
+    entering_ids = {e.get("line_id") for e in dialogue_events if e.get("enters_mid_event")}
+    line_ids = {e.get("line_id") for e in dialogue_events if e.get("line_id")} - entering_ids
     lines = [ln for ln in plan.get("dialogue_lines", []) if ln.get("line_id") in line_ids]
+    continuing = [{"line_id": ln.get("line_id"), "character_id": ln.get("character_id"),
+                   "voice_profile_id": ln.get("voice_profile_id"),
+                   "rule": "本句在上一 Job 已开始；不要在这里从头重说，按导演接缝处理"}
+                  for ln in plan.get("dialogue_lines", []) if ln.get("line_id") in entering_ids]
 
     # voice identity crosses Jobs; (S1)/(S2) are per-prompt speaker ids
     voice_ids = {ln.get("voice_profile_id") for ln in lines if ln.get("voice_profile_id")}
+    voice_ids |= {c.get("voice_profile_id") for c in continuing if c.get("voice_profile_id")}
     voice_profiles = [v for v in plan.get("voice_profiles", [])
                       if v.get("voice_id") in voice_ids
                       or (not voice_ids and v.get("character_id") in frame_chars)]
@@ -282,9 +292,17 @@ def main(argv: list[str] | None = None) -> int:
         "shot_design": shot,
         "shot_designs": shots,
         "timeline": timeline,
+        "timebase": {
+            "job_local_seconds": ["timeline", "sound_events", "dialogue_events"],
+            "scene_seconds": ["job_scene_time_range", "beats", "shot_designs",
+                              "shot_design.scene_start", "shot_design.scene_end", "audio_direction"],
+            "note": "timeline/声音事件是 Job 本地 [0, duration)；beats、shot_designs、"
+                    "job_scene_time_range、audio_direction 保持 Scene 时钟，不换算。",
+        },
         "sound_events": timeline.get("sound_events", []),
         "audio_direction": scene.get("audio_direction", {}),
         "dialogue_lines": lines,
+        "dialogue_lines_continuing": continuing,
         "voice_profiles": voice_profiles,
         "audio_handoff_in": (job.get("handoff_in") or {}).get("audio", {}),
         "audio_handoff_out": (job.get("handoff_out") or {}).get("audio", {}),
@@ -339,6 +357,10 @@ def _slice_events(events, start: float, end: float) -> list[dict]:
         item["scene_end"] = round(float(e), 3)
         item["start"] = round(max(float(s), start) - start, 3)
         item["end"] = round(min(float(e), end) - start, 3)
+        # The event exists on both sides of the cut. `enters_mid_event` says it began
+        # before this Job, so the Job must not speak/perform it again in full.
+        item["carries_across_cut"] = float(s) < start - 1e-6 or float(e) > end + 1e-6
+        item["enters_mid_event"] = float(s) < start - 1e-6
         if item["end"] <= 0:
             continue
         out.append(item)
@@ -377,6 +399,12 @@ def _job_timeline(scene: dict, job: dict, start: float, end: float) -> tuple[dic
         return sliced, "scene", _timeline_diff(sliced, job.get("timeline"), start)
     written = job.get("timeline") if isinstance(job.get("timeline"), dict) else {}
     return {t: list(written.get(t) or []) for t in TRACKS}, "job_local", []
+
+
+def _job_shots(scene: dict, shot_ids: list[str]) -> list[dict]:
+    """Shots in the director's playback order (shot_refs), not scene list order."""
+    by_id = {sh.get("shot_id"): sh for sh in scene.get("shots", [])}
+    return [by_id[sid] for sid in shot_ids if sid in by_id]
 
 
 def _job_scene_window(scene: dict, job: dict) -> tuple[float, float, str]:

@@ -48,6 +48,8 @@ python tools/gate.py . --report task/gate-report.md
 
 脚本只查产出格式（见 §1）。剧情、人物、分镜叙事、连续性归**独立评审**（另一个 AI 会话，`reviewer_type=self_review` 不满足独立性），维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评审只跑一轮，只提改进建议：`REVISE` 和 critical 都不阻断流程，是否采纳由用户决定。评审产物用 `review-report/v2`，交付线见 `core/quality/quality-bar.json`；没有评分就是 `UNSCORED`，不是通过。
 
+机检与评审的分界是**能不能从文件判定**：文件名、数量、时长、字段族、时间码、镜头语法、台词是否逐字、声音字段句数由脚本阻断；脸部是否可读、旁白是否真的闭口、画外空间是否可信、美术是否落地、表演与剪辑是否成立，脚本只记 note，结论归独立评审。不要为了覆盖率继续加正则门禁——关键词命中不能证明一个镜头成立，关键词缺失也不能证明它不成立。
+
 ## 4. 权威链
 
 ```text
