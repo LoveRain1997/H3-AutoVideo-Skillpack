@@ -1,0 +1,143 @@
+# 声音导演（对白 / 旁白 / 画外音 / 音效 / 环境声 / 音乐 / 跨 Job 连续性）
+
+> 适用：`drama-director` 的整集、场景与 Job 设计阶段。本文件是方法层，写进 `drama-plan.json` 的结构以 `schemas/drama-plan-v2.schema.json` 为准。
+> 前提：短剧没有后期配音。对白、旁白、画外音、呼吸、环境声、动作音效、现场音乐与观众配乐全部由 H3 在生成时完成。声音不是画面的备注，而是与表演、机位同等的一等设计对象。
+
+## 0. H3 原生音画的三处落点
+
+| 声音 | 写在哪里 | 官方约束 |
+|---|---|---|
+| 对白、旁白、画外对白、设备播放、歌唱、与动作严格同步的音效、画内音乐 | 主描述（`integrated_multimodal_description` / Ref2VA 的 `detailed_description`）的动作发生位置 | 说话人用 `(S1)(S2)`，实际台词只写在 `<d>[Language] …</d>` 内；说话人身份、声线、演绎写在 `<d>` 外 |
+| 持续环境声、物理动作声、非语言人声（呼吸、笑、喘） | `overall_soundscape` | 1–4 句，一段连续文字；不重复对白、唱词与画内音乐；只有用户明确要求全片静音才可写 `N/A` |
+| 角色听不到、只有观众听到的配乐 | `non_diegetic_music` | 1–3 句；写乐器、速度、节奏、强弱变化，不写抽象情绪词；无配乐写 `N/A` |
+
+官方规则原文（T2VA/I2VA/FL2VA/L2VA 与 Ref2VA 共用）：
+`https://github.com/MiniMax-AI/MiniMax-H3/blob/main/.agents/skills/h3-prompt-writing/references/base-en.txt`
+`https://github.com/MiniMax-AI/MiniMax-H3/blob/main/.agents/skills/h3-prompt-writing/references/ref-en.txt`
+
+**一条硬原则**：声音发生在哪个画面事件上，就写在那件事旁边；持续存在的声床才归 `overall_soundscape`。玻璃落地才响的破碎声，不能只在整个视频末尾写一句“有玻璃破碎声”。
+
+## 1. 全片声线注册（voice_profiles）
+
+每个会发声的角色，在第一次发声前建立一份声线档案，整集沿用，不因分段重新发明。
+
+| 字段 | 写什么 | 为什么 |
+|---|---|---|
+| `voice_id` | `VOICE-001` | 跨 Job 的声线身份 |
+| `character_id` | `CHAR-A` | 绑定人物 |
+| `language` | `Chinese` / `English` | 与 `<d>[Language]` 一致 |
+| `voice_description` | 年龄感、音区、音色、语速、口音，一句英文 | H3 据此稳定音色 |
+| `pitch` / `timbre` / `accent` | 低/中低/中/中高/高；清亮、沙哑、气声；普通话、带口音 | 防止同一角色每段换声 |
+| `speaking_rate` | slow / measured / fast / variable | 与对白时间预算互相校验 |
+| `delivery_range` | restrained、angry、whispering、shouting… | 本集允许的演绎范围 |
+| `reference_audio_id` | 用户确认过的音色参考，或 null | 有参考才引用，不凭空声称克隆 |
+
+**`VOICE-*` 与 `(S1)` 不是一回事。** `VOICE-*` 是跨 Job 的角色声线；`(S1)` 是某一条 H3 提示词内部“第几个真正发声的声音”，按该 Job 内实际发声顺序编号，不跨 Job 保持。交付说明里写清这条约定，避免读者误以为同一角色必须永远是 S1。
+
+## 2. 对白的六种发声方式
+
+`dialogue_lines[].vocal_mode` 必须逐条声明。它们决定画面该不该有口型，以及提示词用哪种句式。
+
+| `vocal_mode` | 含义 | H3 写法 | 画面要求 |
+|---|---|---|---|
+| `on_screen_dialogue` | 画面内人物直接说话 | `The woman (S1) says in a low, restrained voice: <d>[Chinese] …</d>` | 脸部可读，嘴部与台词同步 |
+| `off_screen_dialogue` | 当前空间里的人物在画外说话 | `A man (S2) calls from the corridor beyond the closed door, his voice approaching from outside the frame: <d>[Chinese] …</d>` | 写明声源方向；说话人不进画面，不给 `<Subject>`（除非有资产定义） |
+| `voiceover` | 旁白 / 内心独白 | `The woman (S1) says in an off-screen voiceover: <d>[Chinese] …</d> while her lips remain completely closed.` | 对应画面人物必须闭嘴；**不得**写成口型对白 |
+| `device_playback` | 电话、喇叭、录音、电视、对讲 | `The phone speaker (S1) crackles with a filtered voice: <d>[Chinese] …</d>` | 写明设备与滤波质感；画面人物不因此张嘴 |
+| `singing` | 人物歌唱 | 说话人 ID + `<d>[Language] 歌词</d>`，写明演唱方式 | 与表演、口型一致；歌词逐字保留 |
+| `group_vocal` | 多人同时发声 | `(S1,S2)` 复合 ID，写明是同步还是重叠 | 每个人的口型都要有依据 |
+
+**画外对白 ≠ 旁白。** 前者是剧中人物在当下空间说话、只是没进画面；后者是独立的叙述声音。两者混用会让 H3 给不该张嘴的人加口型，或让旁白变成现场台词。
+
+### 2.1 演绎（delivery）
+
+每条台词另写 `delivery`：`emotion` / `intensity`（low/medium/high）/ `pace`（slow/measured/fast）/ `breath`（controlled/audible/labored/held），需要时加 `volume`（whisper/low/conversational/raised/shout）与 `articulation`。
+
+同一句“我知道你一直在骗我”，四种导法必须是四条不同设计：
+
+| 设计 | vocal_mode | delivery | 画面 |
+|---|---|---|---|
+| 正面压低声线 | on_screen_dialogue | restrained anger / low / slow / controlled | 近景，嘴部同步 |
+| 背对镜头说 | on_screen_dialogue | 同上，但脸只给侧后方 | 肩部与侧脸可读，口型不完全可见也要写清 |
+| 她不说，由内心旁白说 | voiceover | 疲惫 / low / slow / held | 她闭嘴 |
+| 电话里传来她的录音 | device_playback | 电话滤波 / low / measured | 本人不在场或不发声 |
+
+## 3. 声音事件（sound_events）
+
+`scene_timeline.sound_events` 记录“某一刻发生了什么声音、由什么触发、从哪儿来”。它不是 `shot.sound_relation` 那句自由文本的替代品，而是可追踪的事件。
+
+| 字段 | 作用 |
+|---|---|
+| `event_id` | `SND-*`，可被表演、机位、反应事件引用 |
+| `start` / `end` | Scene 时钟秒；Job 内由编译自动换算 |
+| `category` | footstep / prop_foley / impact / environment_event / human_nonverbal / diegetic_music / device_sound / transition_sound |
+| `source` | 物理发声体：鞋底、门轴、玻璃、手机扬声器、喉部 |
+| `trigger_ref` | 与哪个动作 / Beat / 道具事件同步（`ACT-*`、`SC01-BEAT-01`、`BLK-*`） |
+| `spatial_position` | 画内、画外左/右/后、头顶、设备 |
+| `distance` | near / mid / far / off_screen |
+| `acoustic_character` | 干声、室内混响、隔门闷响、电话滤波 |
+| `sync_requirement` | action_sync（必须与动作同一刻）/ event_sync / ambient_only / continuity_only |
+| `continuity` | one_shot / sustained / fade_in / fade_out / carries_across_cut |
+| `level` / `purpose` | 前景/中景/背景；这条声音为什么存在 |
+
+判断标准：**没有触发源的声音不写。** 脚步声要对应脚掌落地，门轴声要对应门开始转动，玻璃破碎要对应撞击瞬间。声音可以先于画面出现（预示），但必须在计划里写明它对应哪个即将发生的事件，不能只是“加点气氛”。
+
+## 4. 场景声景（audio_direction）
+
+声音事件管瞬间，`audio_direction` 管整场结构。
+
+| 字段 | 内容 |
+|---|---|
+| `ambience_beds` | 持续声床：空调低频、雨声、室内底噪、街道远景；写起止与连续性 |
+| `diegetic_music` | 人物听得见的音乐：收音机、舞台、手机外放；写声源 |
+| `non_diegetic_score` | 观众配乐：进入点、退出点、发展弧（渐强、留白、骤停） |
+| `acoustic_space` | 空间声学：混响多少、门外的声音从哪个方向来 |
+| `mix_hierarchy` | 谁在最前：默认对白清晰优先，音乐与环境声不得盖过台词 |
+| `silence_policy` | 什么时候允许静下来，为什么 |
+
+一场地下室审讯可以这样定：空调低频持续、房间轻微混响、人声靠前清晰、道具碰撞短促、配乐缓慢推进、关键台词前后短暂降低配乐、门外声音始终来自人物背后。这些在场景阶段决定，不能等写提示词时临时发明。
+
+**画内音乐与观众配乐不能混写。** 收音机在响，属于 `diegetic_music`，写在主描述；只有观众听到的配乐才进 `non_diegetic_music`。把剧中音乐写进 `non_diegetic_music` 会让它从画面里消失。
+
+## 5. 与时间轴的关系
+
+声音事件写在 `scene_timeline.sound_events`（Scene 权威时钟），与 actor/performance/dialogue/reaction/camera/composition 六轨共用同一套秒数。Job 内的时间由代码换算：`t_Job = t_Scene − t_JobStart`，超出窗口的事件被裁掉，跨窗口的事件在两侧各保留一段并标 `carries_across_cut`。
+
+到 H3 正文时：
+
+- 切镜点、关键的音画同步点写 `MM:SS.mmm`（`[Shot 2] At 00:03.500, …`）。
+- 连续动作与声音用自然语言按顺序写，不必给每个音效都标时间码。
+- 声音的先后关系必须可读：先脚步停、再门后出声、再屏息；不能把三个声音并列成一句没有先后的清单。
+
+## 6. 跨 Job 的声音连续性
+
+**尾帧续接只续画面，不续声音。** 上一段真实生成的音频不会自动进入下一段；下一段是重新生成的。因此：
+
+1. 一句台词原则上不跨独立 Job 拆开；连续对白尽量安排在同一次生成内。
+2. 必须跨 Job 时，在自然停顿处切（句号、换气、反应结束），不让下一段接着猜上一段没说完的句子。
+3. 同一提示词内部跨镜头的对白用 `<scenetrans>`；视频结束截断对白用 `<cutoff>`。两者都不适用于两个独立 Job 之间。
+4. 相邻 Job 的 `handoff_out.audio` 与下一个 Job 的 `handoff_in.audio` 必须逐字一致，记录：谁还在说话/说完了、环境声床是否延续、音乐处于什么状态、画外声源方向、音量与音色层次。
+5. 需要沿用前一段音色时，用经过确认的音频参考（`<Audio N>` + `reference` 关系），不要假设画面连续会带来声音连续。
+
+机检会对比相邻 Job 的音频交接对象；不一致直接报 `E_AUDIO_HANDOFF`。
+
+## 7. 写作顺序（与画面同一条时间轴）
+
+1. 读剧本，标出每一处发声：谁、对谁、在画面内还是外、说完没有。
+2. 建 `voice_profiles`，确认每个角色只有一份声线。
+3. 逐条补 `vocal_mode` 与 `delivery`，把“说什么”与“怎么说”分开。
+4. 在 `scene_timeline` 上排对白与声音事件，标触发源；同步排表演与反应。
+5. 定 `audio_direction`：声床、画内音乐、配乐、空间、层次、静默策略。
+6. 分 Job 时检查：台词有没有被切在不自然的位置、声音事件是否落在窗口内、音频交接是否写成同一份状态。
+7. 写完提示词再自查一遍：每个声音都有来源，每个画外音都说明了方位，旁白没有口型，配乐没有替剧中音乐说话。
+
+## 8. 常见错误
+
+| 错误 | 后果 | 正确做法 |
+|---|---|---|
+| 只写“紧张的音乐”“沉重的脚步声” | 无来源、无触发、无空间，H3 只能自由发挥 | 写发声体、触发动作、方位与质感 |
+| 旁白写成普通对白 | 画面人物被加上口型 | `says in an off-screen voiceover` + 嘴唇闭合 |
+| 电话台词不写设备 | 声音变成画内人声 | 写明 phone speaker / filtered |
+| 对白、音乐、环境声三层混在一起 | 台词被盖住 | 对白在主描述最前；声景与配乐分字段 |
+| 跨 Job 假设声音自动延续 | 剪辑后音乐换调、环境声重置 | 写 `audio_handoff`，必要时用音频参考 |
+| 整段静音却没有设计 | 观众读到的是空白 | 要么写明静默的戏剧作用，要么给出真实声床 |

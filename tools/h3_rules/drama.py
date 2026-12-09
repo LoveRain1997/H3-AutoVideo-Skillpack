@@ -32,6 +32,18 @@ STYLE_BANNED = [
 ]
 RESIDUE = [r"\bDR-\d", r"\bDC-\d\d", r"\b\d{1,3}\s*(?:°|deg|degrees)\b", r"\bdecision card\b"]
 ART_KEYS = ("lighting", "color", "depth", "texture", "mood")
+SHOT = re.compile(r"\[Shot\s+(\d+)\]")
+SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
+SECTION_MARK = re.compile(r"(?m)^\s*(subject_definitions|summary|retention_analysis|"
+                          r"detailed_description|overall_soundscape|non_diegetic_music|"
+                          r"integrated_multimodal_description):")
+OFFSCREEN_VO = re.compile(r"off-screen voiceover|voice-?over", re.I)
+LIPS_CLOSED = re.compile(r"(?:lips?|mouth)\s+(?:remain|remains|stay|stays|are|is)\s+"
+                         r"(?:completely\s+|fully\s+)?(?:closed|shut)", re.I)
+OFFSCREEN_SOURCE = re.compile(r"off-screen|outside the frame|out of frame|beyond the door|"
+                              r"from the corridor|behind the (?:wall|door)", re.I)
+DEVICE = re.compile(r"\b(phone|speaker|radio|television|tv|recorder|intercom|headset|"
+                    r"voicemail|answering machine|microphone)\b", re.I)
 CHANNEL_TOKENS = {
     "lighting": re.compile(r"\b(lamp|window|drugstore|light|glow|flare|backlight)\b", re.I),
     "softness": re.compile(r"\b(hard|soft|diffused|direct|rim|silhouette)\b", re.I),
@@ -52,6 +64,94 @@ class Audit:
 
     def note(self, code: str, loc: str, msg: str) -> None:
         self.notes.append({"code": code, "loc": loc, "msg": msg})
+
+
+def section_text(body: str, name: str) -> str | None:
+    """Text of one field block, ending at the next top-level field marker."""
+    m = re.search(rf"(?m)^\s*{name}:\s*", body)
+    if not m:
+        return None
+    nxt = SECTION_MARK.search(body, m.end())
+    return body[m.end():(nxt.start() if nxt else len(body))].strip()
+
+
+def sentences(text: str) -> int:
+    if not text or text.strip().strip('."').upper().startswith("N/A"):
+        return 0
+    parts = [p for p in re.split(r"(?<=[.!?])\s+", text.strip()) if p.strip()]
+    return len(parts)
+
+
+def audit_shot_syntax(body: str, job: dict, dur: float, aud: "Audit", loc: str) -> None:
+    """[Shot 1] untimed; later shots At MM:SS.mmm, strictly increasing, inside the Job.
+
+    A Job may carry several real shots (H3 cuts natively). The count must match
+    shot_refs when the plan declares them.
+    """
+    hits = list(SHOT.finditer(body))
+    nums = [int(m.group(1)) for m in hits]
+    refs = job.get("shot_refs") or ([job["shot_id"]] if job.get("shot_id") else [])
+    if not nums:
+        aud.error("E_SHOT_SYNTAX", loc, "正文没有 [Shot 1]")
+        return
+    if nums != list(range(1, len(nums) + 1)):
+        aud.error("E_SHOT_SEQUENCE", loc, f"镜头编号不连续：{nums[:6]}")
+    if refs and len(nums) != len(refs):
+        aud.error("E_SHOT_COUNT", loc,
+                  f"{len(nums)} 个 [Shot] 与 {len(refs)} 个 shot_refs 不一致")
+    times: list[float] = []
+    for i, m in enumerate(hits):
+        stamp = SHOT_AT.search(body[m.end():m.end() + 40])
+        if i == 0:
+            if stamp:
+                aud.error("E_SHOT_FIRST_TS", loc, "[Shot 1] 不得带时间码")
+            continue
+        if not stamp:
+            aud.error("E_SHOT_SYNTAX", loc, f"[Shot {i + 1}] 缺少 'At MM:SS.mmm'")
+            continue
+        t = int(stamp.group(1)) * 60 + int(stamp.group(2)) + int(stamp.group(3)) / 1000
+        times.append(t)
+        if dur and t > dur + 0.01:
+            aud.error("E_SHOT_BEYOND", loc, f"切点 {stamp.group(0).strip()} 超出 Job {dur}s")
+    if times != sorted(times) or len(set(times)) != len(times):
+        aud.error("E_SHOT_ORDER", loc, f"切点时间必须严格递增：{times}")
+
+
+def audit_sound(body: str, scene: dict, expected: dict, aud: "Audit", loc: str) -> None:
+    """Sound contract decidable from the body: voiceover/off-screen/device modes,
+    soundscape and score sentence budgets, unjustified silence."""
+    scape = section_text(body, "overall_soundscape")
+    score = section_text(body, "non_diegetic_music")
+    if scape is not None:
+        n = sentences(scape)
+        if n == 0 and not scape.strip().upper().startswith("N/A"):
+            aud.error("E_SOUNDSCAPE_EMPTY", loc, "overall_soundscape 为空")
+        elif n > 4:
+            aud.error("E_SOUNDSCAPE_SENTENCES", loc, f"overall_soundscape {n} 句，官方上限 4 句")
+        beds = (scene.get("audio_direction") or {}).get("ambience_beds") or []
+        if beds and scape.strip().upper().startswith("N/A"):
+            aud.error("E_SILENCE_UNJUSTIFIED", loc,
+                      "Scene 声明了环境声床，但 overall_soundscape 写 N/A（只有用户明确要求全静音才可 N/A）")
+    if score is not None:
+        n = sentences(score)
+        if n > 3:
+            aud.error("E_SCORE_SENTENCES", loc, f"non_diegetic_music {n} 句，官方上限 3 句")
+
+    modes = {lid: (ln.get("vocal_mode") or "") for lid, ln in expected.items()}
+    any_vo = [lid for lid, m in modes.items() if m == "voiceover"]
+    any_device = [lid for lid, m in modes.items() if m == "device_playback"]
+    any_offscreen = [lid for lid, m in modes.items() if m == "off_screen_dialogue"]
+    if any_vo:
+        if not OFFSCREEN_VO.search(body):
+            aud.error("E_VOICEOVER_PHRASE", loc,
+                      f"{any_vo}: 旁白必须使用官方句式 'says in an off-screen voiceover'")
+        if not LIPS_CLOSED.search(body):
+            aud.error("E_VOICEOVER_LIPS", loc,
+                      f"{any_vo}: 旁白必须写明画面人物嘴唇保持闭合")
+    if any_device and not DEVICE.search(body):
+        aud.error("E_AUDIO_SOURCE", loc, f"{any_device}: 设备播放台词必须写明声源设备")
+    if any_offscreen and not OFFSCREEN_SOURCE.search(body):
+        aud.error("E_OFFSCREEN_SOURCE", loc, f"{any_offscreen}: 画外对白必须写明声音来自画外何处")
 
 
 def norm_speech(s: str) -> str:
@@ -132,10 +232,6 @@ def main(argv: list[str] | None = None) -> int:
             if "integrated_multimodal_description" in body:
                 aud.error("E_MODE_FIELD_MIX", loc,
                           "Ref2VA 不得用 integrated_multimodal_description（那是 T2VA/I2VA 字段族）")
-            if "[Shot 1]" not in body:
-                aud.error("E_SHOT_SYNTAX", loc, "正文没有 [Shot 1]（Job 内唯一镜头）")
-            if re.search(r"\[Shot\s*[2-9]\d*\]", body):
-                aud.error("E_SHOT_MULTI", loc, "一个 Job 只能有一个真实镜头，不得出现 [Shot 2+]")
             block = ""
             if "retention_analysis:" in body:
                 block = body.split("retention_analysis:", 1)[-1].split("detailed_description:", 1)[0]
@@ -148,6 +244,10 @@ def main(argv: list[str] | None = None) -> int:
                     aud.error("E_RETENTION_MISSING", loc, f"{r} 没有在 retention_analysis 里给出关系")
                 elif not re.search(r"(fully_preserved|partially_preserved|transferred|weak_reference)", line):
                     aud.error("E_RETENTION_LABEL", loc, f"{r} 的关系行没有关系词")
+        # 0b shot syntax: a Job may hold several real shots, but the cut times and
+        # the shot count must match the plan
+        audit_shot_syntax(body, job, float(job.get("duration_seconds") or 0), aud, loc)
+
         # 9 scene art
         art = sc.get("art_direction") or {}
         for k in ART_KEYS:
@@ -178,17 +278,24 @@ def main(argv: list[str] | None = None) -> int:
             if not any(norm_speech(q) == norm_speech(l["text"]) for l in expected.values()):
                 aud.error("E_LINE_INVENTED", loc, f"quoted speech not in plan: {q!r}")
 
-        # 2 face readable
-        if expected and not re.search(r"\b(face|eyes|jaw|cheek|mouth)\b", body, re.I):
+        # 2 face readable — only for lines spoken on screen; a voiceover or an
+        # off-screen speaker must NOT be forced to show a moving mouth
+        onscreen = [l for l in expected.values()
+                    if (l.get("vocal_mode") or ("on_screen_dialogue" if l.get("face_visible", True)
+                                                 else "off_screen_dialogue")) == "on_screen_dialogue"]
+        if onscreen and not re.search(r"\b(face|eyes|jaw|cheek|mouth)\b", body, re.I):
             aud.error("E_FACE_NOT_READABLE", loc, "speaking job never shows a readable face")
 
-        # 5 sound layering
+        # 5 sound layering: the two sound fields are required, and the sound
+        # contract (voiceover / device / off-screen / sentence budgets) is checked
         for sec in ("overall_soundscape:", "non_diegetic_music:"):
             if sec not in body:
-                aud.note("N_SOUND_LAYER", loc, f"missing {sec} block")
+                aud.error("E_SOUND_FIELD_MISSING", loc, f"missing {sec} block")
+        audit_sound(body, sc, expected, aud, loc)
 
-        # 6 voice tags
-        speakers = len(expected)
+        # 6 voice tags: count distinct sounding characters, not line count
+        speakers = len({e.get("character_id") for e in job.get("timeline", {}).get("dialogue_events", [])
+                        if e.get("character_id")}) or len({l.get("character_id") for l in expected.values()})
         tags = set(re.findall(r"\(S(\d+)\)", body))
         if tags and max(int(t) for t in tags) > max(speakers, 1):
             aud.error("E_VOICE_UNASSIGNED", loc, f"{len(tags)} voice tags for {speakers} speaker(s)")

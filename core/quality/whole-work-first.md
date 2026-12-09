@@ -96,7 +96,7 @@ creative_context_manifest:
 3. 本单元设计产物（每份都有 schema 与合同脚本，见 `route-units.json` 的 `plan_contracts`）：
    - 舞蹈 `task/art-direction.json`（导演构思：整支 MV 的视觉命题、镜头语法与剪辑语法）+ `task/dance-composition.json`（身体动作）+ `task/storyboard.json`（Shot Timeline）；
    - **舞蹈的动作与镜头是共同设计的**：编排与分镜在同一次推演里互相修改，不是「先编完舞再配摄像机」。**Shot Timeline 独立于 H3 Segment Timeline**：镜头是导演单位，一个生成段可以含一个或多个镜头，一个镜头可以跨过生成边界（`continued_from` / `continues_as`）；按生成段编译提示词时只做映射，不重新设计镜头。
-   - 短剧 `task/drama/drama-plan.json`（drama-director-plan/v1）；
+   - 短剧 `task/drama/drama-plan.json`（drama-director-plan/v2）；
    - 迁移 `master/motion-sequence.json` + `master/transfer-plan.json`；
    - Galgame `task/galgame/story-master.json`（galgame-story-master/v1，分支图内嵌在 `route_graph`，不另立第二份分支表）。
 4. 合同检查：`CONTRACT_PASS` 才继续；`BLOCKED` / `NOT_RUN` 一律停。

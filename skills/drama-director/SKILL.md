@@ -1,6 +1,6 @@
 ---
 name: drama-director
-description: AI-native short-drama director. States a verifiable directorial thesis, recognises the work format, builds the series and episode story engines (optional series layer, hook types, expectation tracking), models scene events and audience cognition, co-designs performance/blocking/camera/focus/edit/sound per beat with vertical and horizontal grammars, and compiles scenes into Jobs with a six-track overlapping timeline. Editing relations live between shots; each Job declares what it must carry over (continuity_mode) and how its seam is joined (seam_method - tail-frame chain, keyframe reconstruction or hard cut, decided by the director per seam, with no default). A Job boundary is not a cut. The plan is reviewed in one round (advice only), confirmed by the user, and the output passes a format check before any H3 prompt. Produces task/drama/drama-plan.json (drama-director-plan/v1), task/episode-master.md and per-Job contexts. The model writes everything first, then runs one script (tools/gate.py) that checks output format; scripts never judge the directing. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
+description: AI-native short-drama director. States a verifiable directorial thesis, recognises the work format, builds the series and episode story engines (optional series layer, hook types, expectation tracking), models scene events and audience cognition, analyses the scene on one authoritative timeline (performance, dialogue, sound, camera on the same clock), co-designs performance/blocking/camera/focus/edit/sound per beat with vertical and horizontal grammars, directs the whole soundtrack (voice profiles, vocal modes, sound events, ambience, diegetic music, audience score) because H3 generates picture and audio together with no post-dubbing, and compiles scenes into Jobs with a seven-track timeline (Scene clock authoritative, Job-local times derived). A Job may carry one or several real shots. Editing relations live between shots; each Job declares what it must carry over (continuity_mode), how its seam is joined (seam_method), and what sound state must be re-established (audio handoff). A Job boundary is not a cut, and picture continuity is not sound continuity. The plan is reviewed in one round (advice only), confirmed by the user, and the output passes a format check before any H3 prompt. Produces task/drama/drama-plan.json (drama-director-plan/v2), task/episode-master.md and per-Job contexts. The model writes everything first, then runs one script (tools/gate.py) that checks output format; scripts never judge the directing. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
 ---
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
@@ -52,7 +52,7 @@ python tools/gate.py . --report task/gate-report.md
 
 ```text
 用户合同（L2 权威，task/common/user-contract.json）
-  → task/drama/drama-plan.json（drama-director-plan/v1，本路线的设计合同）
+  → task/drama/drama-plan.json（drama-director-plan/v2，本路线的设计合同）
   → 独立评审一轮（只提建议）
   → 用户确认 task/approval.json（唯一的闸门）
   → 能力登记 task/common/capability-registry.json（执行层能做什么，事实陈述）
@@ -60,9 +60,9 @@ python tools/gate.py . --report task/gate-report.md
   → H3 提示词（只消费用户已确认的计划 + 编译上下文）
 ```
 
-- 三个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成任务（Job）**。一个 Job 通常承载一个真实镜头；时长上限来自工作流真实能力（默认 15s 是容量不是艺术规则）。
+- 三个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成任务（Job）**。一个 Job 可以承载一个或多个真实镜头（`shot_refs`）；时长上限来自工作流真实能力（默认 15s 是容量不是艺术规则，模型单次输出 4–15 秒）。
 - **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
-- **六轨时间轴**（actor/performance/dialogue/reaction/camera/composition）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。
+- **七轨时间轴**（actor/performance/dialogue/reaction/camera/composition/sound）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。**时钟只有一个权威源：`scene_timeline`（Scene 时钟）。** `job.timeline` 是编译器按 Job 窗口裁切换算出来的局部视图（`t_Job = t_Scene − t_JobStart`），导演不再手写第二套时间轴。
 - **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。
 - **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`，场景的第一个镜头写 `scene_opening`）。每个 Job 写两件事：`continuity_mode` 说明它必须承接什么——`scene_opening` 没有前序状态；`same_shot_continuation` 要接上姿态、动量、机位、构图、位置与道具；`same_scene_new_angle` 只承接空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。`seam_method` 说明画面上用什么手段接：`tail_frame_chain`（尾帧续接，上一 Job 的真实尾帧作首帧，机位与走位严格连续，但该段不能再带参考图）、`keyframe_reconstruction`（上一 Job 的尾帧作参考图重建场景，可以重新构图，姿态不保证严格连续）或 `hard_cut`（硬切，不用上一段的任何生成帧）。**三种手段没有默认值，由你逐个接缝评估后决定，也可以决定不用任何续接**；评估方法见方法文件 §6。上一段画面进入 `reference_ids` 时要写明各维度继承权限。
 - **画幅有各自的摄影语法。** `episode_engine.format` 为 `vertical` 或 `horizontal`：竖屏用上下纵深组织人物、近景与局部保证手机可读；横屏用横向空间、双人同框、过肩与正反打。不设景别配额，不规定切镜频率。
@@ -81,9 +81,13 @@ python tools/gate.py . --report task/gate-report.md
 
 **场景事件链**：关键转折按 刺激 → 意图 → 策略 → 可见行为 → 对手反应 → 关系变化 → 观众认知 推导。人物可以通过沉默、回避、微小反应和行动策略产生强烈戏剧效果，不靠一直大喊或快速动作。
 
-**协同设计**：每个 Shot 回答——观众看谁、哪些事实必须可见/必须暂不暴露、演员的可见动作与状态变化、摄影机立场（objective/subjective/hybrid 及理由）、是否移动/为何此刻移动、构图与信息关系、切点带来什么新信息、声音提供什么。结构字段见 `schemas/drama-director-plan-v1.schema.json`。
+**时间轴分析（写在 Shot 与 Job 之前，六步）**：① 剧情时间预算——每场起止、Beat 的触发/行动/反应/结果、动作与对白所需的真实时间、停顿与沉默；不按字数机械配秒。② 人物表演时间轴——每个人物每一刻在做什么、看哪里、是否在聆听，允许并行。③ 对白与声音时间轴——逐句标说话者、画面内外、声源方向、是否需要口型、是否重叠、是否在窗口末尾被截断。④ 摄影机时间轴——机位与运动挂在同一事件坐标上，写清触发点。⑤ 音画联合时间轴——每个声音绑定触发它的动作，声床、非语言人声、画内音乐、观众配乐各有进出。⑥ 冲突检查——台词是否被切碎、聆听时是否已切走、声画是否提前/滞后、环境声是否无故中断、动作是否做得完。方法原文与判据见 `references/short-drama-directing.md` §5.5。
 
-**编译 Scene → Shot → Job**：六轨事件全部用 Job 本地秒 `[start, end)`；每个 Job 必须写 `scene_time_range: [start, end)`（Scene 时钟，相邻 Job 不重叠、不留未声明空隙），并优先用 `beat_refs` 显式声明承载的 Beat。Beat 的 `time_hint` 也是 Scene 时钟——缺 `scene_time_range` 的旧计划只能按 Job 顺序推导，Context 会标 `legacy_derived` 并可能选错 Beat。对白文本唯一权威在 `dialogue_lines`；事件的 `character_id` 必须等于该 `line_id` 的说话人。相邻 Job 的 `handoff_out → handoff_in` 必须衔接人物 position/orientation/pose/gaze/motion、持物 state/holder/location、机位与 world。
+**协同设计**：每个 Shot 回答——观众看谁、哪些事实必须可见/必须暂不暴露、演员的可见动作与状态变化、摄影机立场（objective/subjective/hybrid 及理由）、是否移动/为何此刻移动、构图与信息关系、切点带来什么新信息、**这一镜的声音提供什么（对白方式、音效触发、声源方位、与上一镜的声音交接）**。结构字段见 `schemas/drama-plan-v2.schema.json`。
+
+**声音设计是导演的一等信息（没有后期配音）**：对白、旁白、画外音、呼吸、环境声、动作音效、画内音乐与观众配乐全部由 H3 在生成时完成，不安排后期配音。每个发声角色建一份 `voice_profiles`（声线跨 Job 稳定）；每条台词声明 `vocal_mode`（on_screen_dialogue / off_screen_dialogue / voiceover / device_playback / singing / group_vocal）与 `delivery`（情绪、强度、语速、呼吸）；每个声音事件写进 `scene_timeline.sound_events`（来源、触发、方位、距离、声学质感、同步要求）；每场写 `audio_direction`（声床、画内音乐、观众配乐、空间声学、混音层次、静默策略）。旁白用官方句式并写明画面人物闭嘴；画外对白与旁白不能混用；画内音乐不能写进 `non_diegetic_music`。方法见 `references/audio-direction.md`。
+
+**编译 Scene → Shot → Job**：`scene_timeline` 七轨全部用 Scene 本地秒 `[start, end)`，这是唯一权威事件源；Job 只写 `scene_time_range: [start, end)`（相邻不重叠、不留未声明空隙）与 `duration_seconds`（4–15 秒整数），编译器负责减去起点、裁切窗口并生成 Job 本地时间轴。Shot 用 `scene_start` / `scene_end` 标出自己在场景里的位置。Beat 的 `time_hint` 也是 Scene 时钟。对白文本唯一权威在 `dialogue_lines`；事件的 `character_id` 必须等于该 `line_id` 的说话人。相邻 Job 的 `handoff_out → handoff_in` 必须衔接人物 position/orientation/pose/gaze/motion、持物 state/holder/location、机位与 world，**并且 `audio` 必须逐字一致**——尾帧续接只续画面，不续声音。
 
 **确认**：修订后 `plan_version += 1`。评审一轮的意见由用户决定是否采纳；用户确认记录写在 `task/approval.json`（`{artifact, sha256, confirmed_by, at}`）。计划一旦改动，哈希就变，原确认自然失效，需要重新确认——不写 `status=approved`，也不靠脚本拦截。
 
@@ -143,7 +147,7 @@ python tools/gate.py . --report task/gate-report.md
 | 产物 | 路径 | 完成条件 |
 |---|---|---|
 | 创作上下文 | `task/creative_context.json` | 开工前自查：已读 Skill、物料、`execution.engine` 写全 |
-| 导演计划 | `task/drama/drama-plan.json`（v1） | 按 schema 写全（含 `episode_engine`、每个 Shot 的 `edit_relation`、每个 Job 的 `continuity_mode` 与 `seam_method`） |
+| 导演计划 | `task/drama/drama-plan.json`（v2） | 按 schema 写全（含 `scene_timeline` 七轨、`voice_profiles`、每场 `audio_direction`、每个 Shot 的 `edit_relation`、每个 Job 的 `shot_refs` / `continuity_mode` / `seam_method` / `handoff.audio`） |
 | 评审报告 | `task/reviews/`（review-report/v2） | 独立评审一轮，意见已记录 |
 | 用户确认 | `task/approval.json` | `sha256` 与当前计划一致 |
 | 能力登记 | `task/common/capability-registry.json`（capability-registry/v1） | 如实登记：`verified` 的记录带真实证据 |
@@ -153,4 +157,4 @@ python tools/gate.py . --report task/gate-report.md
 
 **清单之外不建文件**：逐镜分镜 Markdown、镜头表、人物小传、情节分析、自评与进度记录都不写——镜头设计只存在于 `drama-plan.json` 和 `prompts/jobNN.md`，取舍理由只有重大项才追加 `task/common/decisions.jsonl`。每个产物谁在读见 `core/quality/deliverables.md`。
 
-**禁止**：计划未经用户确认就写最终提示词；一个 Job 塞多个真实镜头（无固定时长豁免流程不成立）；把“电影感”“专业运镜”当要求写进提示词；把规则编号或中文规划注记写进 H3 正文；在写作过程中逐个运行校验脚本。
+**禁止**：计划未经用户确认就写最终提示词；一个 Job 的 `[Shot]` 数量与 `shot_refs` 对不上，或把互不相关的场景硬塞进一个 Job；把“电影感”“专业运镜”当要求写进提示词；把规则编号或中文规划注记写进 H3 正文；在写作过程中逐个运行校验脚本。

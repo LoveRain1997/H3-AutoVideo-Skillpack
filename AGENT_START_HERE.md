@@ -97,7 +97,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 ```
 用户合同 → 导演命题 → 故事/观众建模 → 表演/调度/摄影/剪辑协同设计
-        → Scene→Shot→Job 编译（六轨可重叠时间轴）
+        → Scene→Shot→Job 编译（Scene 权威七轨时间轴，含 sound_events 声音事件）
         → 独立评审 → approved → tools/gate.py . （写完后只跑一次：结构门/能力就绪/全部 Job 上下文/审计）→ 逐 Job H3
 ```
 
@@ -108,7 +108,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 | 阶段 | 必读文件 | 必交产物 |
 |---|---|---|
 | 事实与权责 | `core/README.md` + `task/common/`（user-contract / canon / reference-registry） | 硬约束、Canon 事实、逐维参考权威 |
-| 导演规划 | `skills/drama-director/SKILL.md`（全文）+ `schemas/drama-director-plan-v1.schema.json` | `task/drama/drama-plan.json`（v1） |
+| 导演规划 | `skills/drama-director/SKILL.md`（全文）+ `schemas/drama-plan-v2.schema.json` | `task/drama/drama-plan.json`（v2） |
 | 结构门 | `python tools/gate.py .`（写完后一次） | 全绿（E_* 阻断 / W_* 交评审） |
 | 独立评审 | `core/schemas/review-report.schema.json` | review-report/v1，self_review 不满足批准门 |
 | 上下文编译 | 由 `python tools/gate.py .` 自动完成 | `task/generation/contexts/<JOB>.json`（全部 Job） |

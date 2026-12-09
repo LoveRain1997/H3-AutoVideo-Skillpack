@@ -134,7 +134,7 @@
     "drama_plan": {
       "path": "task/drama/drama-plan.json",
       "validator": "tools/gate.py <项目根>",
-      "schema": "schemas/drama-director-plan-v1.schema.json",
+      "schema": "schemas/drama-plan-v2.schema.json",
       "note": "gate 只查计划引用的权威文件是否存在、能力登记状态（仅提示）和提示词格式；它不按 schema 校验计划内容，计划按 schema 写全由导演负责、由一轮评审核对"
     },
     "reverse_reports": {

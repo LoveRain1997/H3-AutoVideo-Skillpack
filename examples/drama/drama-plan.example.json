@@ -1,8 +1,8 @@
 {
-  "schema_version": "drama-director-plan/v1",
+  "schema_version": "drama-director-plan/v2",
   "plan_id": "DRP-EXAMPLE-001",
   "project_id": "PRJ-EXAMPLE-001",
-  "plan_version": 2,
+  "plan_version": 3,
   "status": "approved",
   "source_refs": [],
   "contract_ref": "task/common/user-contract.json",
@@ -215,7 +215,9 @@
           "edit_relation": {
             "type": "scene_opening",
             "viewer_gains": "场景开场先让观众同时看清 CHAR-A 的手和 CHAR-B 的反应，先注意到异常，还不知道原因"
-          }
+          },
+          "scene_start": 0.0,
+          "scene_end": 12.0
         },
         {
           "shot_id": "SC01-SH02",
@@ -256,73 +258,17 @@
           "edit_relation": {
             "type": "information_reveal",
             "viewer_gains": "切到近景后，观众多知道了 CHAR-A 的沉默是失语，文件确实有问题"
-          }
+          },
+          "scene_start": 12.0,
+          "scene_end": 24.0
         }
       ],
       "jobs": [
         {
           "job_id": "S01",
           "shot_id": "SC01-SH01",
-          "duration_seconds": 12.4,
+          "duration_seconds": 12,
           "h3_mode": "Ref2VA",
-          "timeline": {
-            "actor_events": [
-              {
-                "event_id": "ACT-01",
-                "start": 0.0,
-                "end": 3.1,
-                "character_id": "CHAR-B",
-                "action": "将文件推到桌面中央"
-              }
-            ],
-            "performance_events": [
-              {
-                "event_id": "PERF-01",
-                "start": 1.4,
-                "end": 4.0,
-                "character_id": "CHAR-A",
-                "stimulus_ref": "ACT-01",
-                "visible_behavior": "手指压住文件，眼睛先看手再抬向对方"
-              }
-            ],
-            "dialogue_events": [
-              {
-                "event_id": "DIA-01",
-                "start": 2.0,
-                "end": 4.8,
-                "line_id": "LINE-001",
-                "character_id": "CHAR-A"
-              }
-            ],
-            "reaction_events": [
-              {
-                "event_id": "REA-01",
-                "start": 4.1,
-                "end": 5.2,
-                "character_id": "CHAR-B",
-                "trigger_ref": "DIA-01",
-                "behavior": "没有立刻回答，目光停在文件上"
-              }
-            ],
-            "camera_events": [
-              {
-                "event_id": "CAM-01",
-                "mode": "locked",
-                "start": 0.0,
-                "end": 12.4,
-                "locked_rationale": "双人同框，观众自行在手部与面部之间分配注意力"
-              }
-            ],
-            "composition_events": [
-              {
-                "event_id": "CMP-01",
-                "start": 0.0,
-                "end": 12.4,
-                "shot_size": "medium_two_shot",
-                "focus": "两人空间关系"
-              }
-            ]
-          },
           "handoff_in": {
             "characters": [
               {
@@ -333,7 +279,14 @@
             "props": [],
             "camera": {},
             "world": {},
-            "prompt_anchor": "Opening: CHAR-A behind the table, CHAR-B entering the doorway, folder at centre."
+            "prompt_anchor": "Opening: CHAR-A behind the table, CHAR-B entering the doorway, folder at centre.",
+            "audio": {
+              "voice_state": "no one speaking; room tone only",
+              "ambience": "lamp hum and street noise already running",
+              "music": "score not yet entered",
+              "sound_position": "none; room only",
+              "dynamics": "quiet, paper foley will sit in front"
+            }
           },
           "handoff_out": {
             "characters": [
@@ -352,7 +305,14 @@
               "movement": "已停止"
             },
             "world": {},
-            "prompt_anchor": "CHAR-A's hand on the folder edge; CHAR-B leaning over the table."
+            "prompt_anchor": "CHAR-A's hand on the folder edge; CHAR-B leaning over the table.",
+            "audio": {
+              "voice_state": "CHAR-A's line finished, breath held",
+              "ambience": "lamp hum and street noise continue",
+              "music": "score has entered and is thinning",
+              "sound_position": "none; room only",
+              "dynamics": "quiet; folder settling is the last clear sound"
+            }
           },
           "reference_ids": [],
           "acceptance": [
@@ -361,45 +321,20 @@
             "文件未被替换"
           ],
           "continuity_mode": "scene_opening",
-          "seam_method": "hard_cut"
+          "seam_method": "hard_cut",
+          "scene_time_range": [
+            0.0,
+            12.0
+          ],
+          "shot_refs": [
+            "SC01-SH01"
+          ]
         },
         {
           "job_id": "S02",
           "shot_id": "SC01-SH02",
-          "duration_seconds": 6.0,
+          "duration_seconds": 6,
           "h3_mode": "Ref2VA",
-          "timeline": {
-            "actor_events": [],
-            "performance_events": [
-              {
-                "event_id": "PERF-02",
-                "start": 0.5,
-                "end": 4.0,
-                "character_id": "CHAR-A",
-                "visible_behavior": "失语，喉结动了一下，视线落回文件"
-              }
-            ],
-            "dialogue_events": [],
-            "reaction_events": [],
-            "camera_events": [
-              {
-                "event_id": "CAM-02",
-                "mode": "locked",
-                "start": 0.0,
-                "end": 6.0,
-                "locked_rationale": "静默瞬间固定近景"
-              }
-            ],
-            "composition_events": [
-              {
-                "event_id": "CMP-02",
-                "start": 0.0,
-                "end": 6.0,
-                "shot_size": "close_up",
-                "focus": "CHAR-A反应"
-              }
-            ]
-          },
           "handoff_in": {
             "characters": [
               {
@@ -417,7 +352,14 @@
               "movement": "已停止"
             },
             "world": {},
-            "prompt_anchor": "CHAR-A's hand on the folder edge; CHAR-B leaning over the table."
+            "prompt_anchor": "CHAR-A's hand on the folder edge; CHAR-B leaning over the table.",
+            "audio": {
+              "voice_state": "CHAR-A's line finished, breath held",
+              "ambience": "lamp hum and street noise continue",
+              "music": "score has entered and is thinning",
+              "sound_position": "none; room only",
+              "dynamics": "quiet; folder settling is the last clear sound"
+            }
           },
           "handoff_out": {
             "characters": [
@@ -432,7 +374,14 @@
               "movement": "已停止"
             },
             "world": {},
-            "prompt_anchor": "CHAR-A silent, folder still on the table, lamp on the right."
+            "prompt_anchor": "CHAR-A silent, folder still on the table, lamp on the right.",
+            "audio": {
+              "voice_state": "CHAR-A silent, breath held",
+              "ambience": "lamp hum continues",
+              "music": "score rests; no swell",
+              "sound_position": "none; room only",
+              "dynamics": "room tone only, no added foley"
+            }
           },
           "reference_ids": [],
           "acceptance": [
@@ -440,53 +389,20 @@
             "CHAR-A 失语可见"
           ],
           "continuity_mode": "same_scene_new_angle",
-          "seam_method": "hard_cut"
+          "seam_method": "hard_cut",
+          "scene_time_range": [
+            12.0,
+            18.0
+          ],
+          "shot_refs": [
+            "SC01-SH02"
+          ]
         },
         {
           "job_id": "S03",
           "shot_id": "SC01-SH02",
-          "duration_seconds": 6.0,
+          "duration_seconds": 6,
           "h3_mode": "Ref2VA",
-          "timeline": {
-            "actor_events": [],
-            "performance_events": [
-              {
-                "event_id": "PERF-02",
-                "start": 0.5,
-                "end": 4.0,
-                "character_id": "CHAR-A",
-                "visible_behavior": "失语，喉结动了一下，视线落回文件"
-              }
-            ],
-            "dialogue_events": [
-              {
-                "event_id": "DIA-02",
-                "start": 1.0,
-                "end": 5.0,
-                "line_id": "LINE-002",
-                "character_id": "CHAR-B"
-              }
-            ],
-            "reaction_events": [],
-            "camera_events": [
-              {
-                "event_id": "CAM-02",
-                "mode": "locked",
-                "start": 0.0,
-                "end": 6.0,
-                "locked_rationale": "静默瞬间固定近景"
-              }
-            ],
-            "composition_events": [
-              {
-                "event_id": "CMP-02",
-                "start": 0.0,
-                "end": 6.0,
-                "shot_size": "close_up",
-                "focus": "CHAR-A反应"
-              }
-            ]
-          },
           "handoff_in": {
             "characters": [
               {
@@ -500,7 +416,14 @@
               "movement": "已停止"
             },
             "world": {},
-            "prompt_anchor": "CHAR-A silent, folder still on the table, lamp on the right."
+            "prompt_anchor": "CHAR-A silent, folder still on the table, lamp on the right.",
+            "audio": {
+              "voice_state": "CHAR-A silent, breath held",
+              "ambience": "lamp hum continues",
+              "music": "score rests; no swell",
+              "sound_position": "none; room only",
+              "dynamics": "room tone only, no added foley"
+            }
           },
           "handoff_out": {
             "characters": [
@@ -515,7 +438,14 @@
               "movement": "已停止"
             },
             "world": {},
-            "prompt_anchor": "CHAR-B holds the folder open; CHAR-A turned away from the lamp."
+            "prompt_anchor": "CHAR-B holds the folder open; CHAR-A turned away from the lamp.",
+            "audio": {
+              "voice_state": "CHAR-B finished; CHAR-A still silent",
+              "ambience": "lamp hum continues to the last frame",
+              "music": "faint return under the final line, then out",
+              "sound_position": "none; room only",
+              "dynamics": "quiet close, no sting"
+            }
           },
           "reference_ids": [],
           "acceptance": [
@@ -523,7 +453,14 @@
             "CHAR-B 目光不离文件"
           ],
           "continuity_mode": "same_shot_continuation",
-          "seam_method": "keyframe_reconstruction"
+          "seam_method": "keyframe_reconstruction",
+          "scene_time_range": [
+            18.0,
+            24.0
+          ],
+          "shot_refs": [
+            "SC01-SH02"
+          ]
         }
       ],
       "art_direction": {
@@ -532,6 +469,196 @@
         "depth": "medium depth: both figures readable, background office softens",
         "texture": "matte paper, wet window reflection, fine low grain",
         "mood": "late-night office, air still, narrow gap between the two men"
+      },
+      "scene_timeline": {
+        "actor_events": [
+          {
+            "event_id": "ACT-01",
+            "start": 0.0,
+            "end": 3.1,
+            "character_id": "CHAR-B",
+            "action": "将文件推到桌面中央"
+          }
+        ],
+        "performance_events": [
+          {
+            "event_id": "PERF-01",
+            "start": 1.4,
+            "end": 4.0,
+            "character_id": "CHAR-A",
+            "stimulus_ref": "ACT-01",
+            "visible_behavior": "手指压住文件，眼睛先看手再抬向对方"
+          },
+          {
+            "event_id": "PERF-02",
+            "start": 12.5,
+            "end": 16.0,
+            "character_id": "CHAR-A",
+            "visible_behavior": "失语，喉结动了一下，视线落回文件"
+          },
+          {
+            "event_id": "PERF-02",
+            "start": 18.5,
+            "end": 22.0,
+            "character_id": "CHAR-A",
+            "visible_behavior": "失语，喉结动了一下，视线落回文件"
+          }
+        ],
+        "dialogue_events": [
+          {
+            "event_id": "DIA-01",
+            "start": 2.0,
+            "end": 4.8,
+            "line_id": "LINE-001",
+            "character_id": "CHAR-A"
+          },
+          {
+            "event_id": "DIA-02",
+            "start": 19.0,
+            "end": 23.0,
+            "line_id": "LINE-002",
+            "character_id": "CHAR-B"
+          }
+        ],
+        "reaction_events": [
+          {
+            "event_id": "REA-01",
+            "start": 4.1,
+            "end": 5.2,
+            "character_id": "CHAR-B",
+            "trigger_ref": "DIA-01",
+            "behavior": "没有立刻回答，目光停在文件上"
+          }
+        ],
+        "camera_events": [
+          {
+            "event_id": "CAM-01",
+            "mode": "locked",
+            "start": 0.0,
+            "end": 12.4,
+            "locked_rationale": "双人同框，观众自行在手部与面部之间分配注意力"
+          },
+          {
+            "event_id": "CAM-02",
+            "mode": "locked",
+            "start": 12.0,
+            "end": 18.0,
+            "locked_rationale": "静默瞬间固定近景"
+          },
+          {
+            "event_id": "CAM-02",
+            "mode": "locked",
+            "start": 18.0,
+            "end": 24.0,
+            "locked_rationale": "静默瞬间固定近景"
+          }
+        ],
+        "composition_events": [
+          {
+            "event_id": "CMP-01",
+            "start": 0.0,
+            "end": 12.4,
+            "shot_size": "medium_two_shot",
+            "focus": "两人空间关系"
+          },
+          {
+            "event_id": "CMP-02",
+            "start": 12.0,
+            "end": 18.0,
+            "shot_size": "close_up",
+            "focus": "CHAR-A反应"
+          },
+          {
+            "event_id": "CMP-02",
+            "start": 18.0,
+            "end": 24.0,
+            "shot_size": "close_up",
+            "focus": "CHAR-A反应"
+          }
+        ],
+        "sound_events": [
+          {
+            "event_id": "SND-01",
+            "start": 0.0,
+            "end": 1.6,
+            "category": "prop_foley",
+            "source": "folder edge dragging across the wooden desk",
+            "trigger_ref": "ACT-01",
+            "spatial_position": "on_screen",
+            "distance": "near",
+            "acoustic_character": "dry, close",
+            "sync_requirement": "action_sync",
+            "continuity": "one_shot",
+            "level": "midground",
+            "purpose": "prove the file is being pushed, not just named in dialogue"
+          },
+          {
+            "event_id": "SND-02",
+            "start": 1.4,
+            "end": 2.2,
+            "category": "prop_foley",
+            "source": "chair frame creaking under CHAR-B's weight",
+            "trigger_ref": "ACT-01",
+            "spatial_position": "on_screen",
+            "distance": "near",
+            "acoustic_character": "dry",
+            "sync_requirement": "event_sync",
+            "continuity": "one_shot",
+            "level": "background",
+            "purpose": "make the approach physical"
+          },
+          {
+            "event_id": "SND-03",
+            "start": 4.1,
+            "end": 5.2,
+            "category": "human_nonverbal",
+            "source": "CHAR-B's held breath releasing through the nose",
+            "trigger_ref": "REA-01",
+            "spatial_position": "on_screen",
+            "distance": "near",
+            "acoustic_character": "dry",
+            "sync_requirement": "action_sync",
+            "continuity": "one_shot",
+            "level": "foreground",
+            "purpose": "mark the pause before he answers"
+          },
+          {
+            "event_id": "SND-04",
+            "start": 12.0,
+            "end": 12.8,
+            "category": "prop_foley",
+            "source": "folder cover settling flat on the desk",
+            "trigger_ref": "PERF-02",
+            "spatial_position": "on_screen",
+            "distance": "near",
+            "acoustic_character": "dry",
+            "sync_requirement": "action_sync",
+            "continuity": "one_shot",
+            "level": "midground",
+            "purpose": "close the first shot on a physical full stop"
+          }
+        ]
+      },
+      "audio_direction": {
+        "ambience_beds": [
+          {
+            "bed_id": "AMB-01",
+            "description": "steady desk-lamp hum with distant street noise through the window",
+            "start": 0.0,
+            "end": 24.0,
+            "continuity": "sustained"
+          }
+        ],
+        "diegetic_music": [],
+        "non_diegetic_score": {
+          "description": "sparse low strings and a single repeated piano note",
+          "entry": 0.0,
+          "exit": 12.0,
+          "arc": "enters under the first exchange, thins out as CHAR-B leans in, rests through the silent close-up, returns faintly under the last line"
+        },
+        "acoustic_space": "small late-night office, short dry reverb; a voice outside would arrive from frame right",
+        "mix_hierarchy": "dialogue in front, paper and chair foley just under it, score lowest",
+        "silence_policy": "the close-up sits in room tone only; no score swell to fill the silence"
       }
     }
   ],
@@ -540,13 +667,33 @@
       "line_id": "LINE-001",
       "character_id": "CHAR-A",
       "text": "你从哪里拿到的？",
-      "source_ref": "测试剧本 第3场"
+      "source_ref": "测试剧本 第3场",
+      "voice_profile_id": "VOICE-001",
+      "vocal_mode": "on_screen_dialogue",
+      "face_visible": true,
+      "delivery": {
+        "emotion": "restrained suspicion",
+        "intensity": "low",
+        "pace": "slow",
+        "breath": "controlled",
+        "volume": "low"
+      }
     },
     {
       "line_id": "LINE-002",
       "character_id": "CHAR-B",
       "text": "你不打开，怎么知道我在瞒你？",
-      "source_ref": "测试剧本 第3场"
+      "source_ref": "测试剧本 第3场",
+      "voice_profile_id": "VOICE-002",
+      "vocal_mode": "on_screen_dialogue",
+      "face_visible": true,
+      "delivery": {
+        "emotion": "calm challenge",
+        "intensity": "medium",
+        "pace": "measured",
+        "breath": "controlled",
+        "volume": "conversational"
+      }
     }
   ],
   "decision_refs": [],
@@ -572,5 +719,39 @@
       }
     ],
     "ending_hook": "场景结束时 CHAR-B 已经确认 CHAR-A 在隐瞒，但文件内容仍未向观众揭示"
-  }
+  },
+  "voice_profiles": [
+    {
+      "voice_id": "VOICE-001",
+      "character_id": "CHAR-A",
+      "language": "Chinese",
+      "voice_description": "A clear, restrained feminine voice, slightly low register, smooth timbre, measured pace, standard Mandarin.",
+      "pitch": "medium-low",
+      "timbre": "clear and smooth",
+      "accent": "standard Mandarin",
+      "speaking_rate": "measured",
+      "delivery_range": [
+        "restrained",
+        "suspicious",
+        "quiet anger"
+      ],
+      "reference_audio_id": null
+    },
+    {
+      "voice_id": "VOICE-002",
+      "character_id": "CHAR-B",
+      "language": "Chinese",
+      "voice_description": "A calm mid-register masculine voice, dry timbre, unhurried pace, standard Mandarin.",
+      "pitch": "medium",
+      "timbre": "dry",
+      "accent": "standard Mandarin",
+      "speaking_rate": "measured",
+      "delivery_range": [
+        "calm",
+        "pressing",
+        "matter-of-fact"
+      ],
+      "reference_audio_id": null
+    }
+  ]
 }

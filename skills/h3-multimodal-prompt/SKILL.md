@@ -138,11 +138,12 @@ When audio is only a timing guide, state `partially_copy` and note that it suppl
 The segment has one clock. Cuts and camera moves both live on it.
 
 - `[Shot 1]` has no timestamp.
-- Later `[Shot N]` entries begin with strictly increasing local cut timestamps inside the segment duration.
-- The segment has one clock. **Pick exactly one timecode format for the whole batch** — either `00:00.00` (minutes:seconds.hundredths) or `0.00s` (segment-local seconds) — and keep every action marker in that family. Never mix `0:00.0` with `2:50`, and never write `6:70` (seconds part ≥60 is not legal timecode; write `6.70s`). Machine-checkable violations are reported by `tools/final_format.py` (`E_TIMECODE_MIXED` / `E_TIMECODE_ILLEGAL` / `E_TIMECODE_BEYOND_SEGMENT`); the rule is about unambiguous parsing, not style.
+- Later `[Shot N]` entries begin with a strictly increasing cut timestamp inside the Job duration: `[Shot 2] At 00:03.500, the camera cuts to...`.
+- **Official cut-time format is `MM:SS.mmm`** (`00:03.500`). New prompts use it everywhere. Older `MM:SS.hh` (`00:03.50`) and `N.NNs` (`3.50s`) bodies still parse, but one prompt batch may not mix families. `tools/final_format.py` reports `E_TIMECODE` / `E_SHOT_SYNTAX`; the rule is about the model being able to place the cut, not style.
+- `[Shot 1]` never carries a timestamp, and the shot count must equal the Job's `shot_refs`. A Job is one H3 generation, not necessarily one shot.
 - Local timestamps use the segment's own clock; global source timestamps stay out of the segment body (the exact `<Audio 1>` source window is declared in §4, not in the action timeline).
 - The action and its camera response share one timeline and, where the design allows, one Shot description.
-- A cut earns its place by adding new visual information; a framing change inside the same setup reads better as camera movement than as a new Shot.
+- A cut earns its place by adding new visual information (subject, space, state, viewpoint, time); a framing change inside the same setup reads better as camera movement than as a new Shot.
 - How a segment enters, and whether its boundary needs a camera change, is designed once in §6.1 and not restated per Shot.
 
 ## 6. Dance-specific prompt content
@@ -196,11 +197,25 @@ Read the segment as a design, section by section:
 
 Three fields, three sources:
 
-- Action-synchronous physical sound sits on the main timeline next to the action that makes it.
-- Environmental ambience and physical sound fill `overall_soundscape`.
-- Audience-only score fills `non_diegetic_music`.
-- Sound a character can hear (phone, speaker, TV, stage playback) stays on the diegetic timeline.
+- Action-synchronous physical sound sits on the main timeline next to the action that makes it. A sound that happens on a visible contact (foot landing, door hinge, glass hitting the floor) is written at that moment, not only in the summary.
+- Environmental ambience and physical sound fill `overall_soundscape`, 1–4 English sentences, one paragraph. Use `N/A` only when the user explicitly asked for complete silence.
+- Audience-only score fills `non_diegetic_music`, 1–3 sentences, instrumentation + tempo + dynamic development, no abstract mood words. Use `N/A` when there is no audience score.
+- Sound a character can hear (phone, speaker, TV, stage playback, radio) stays on the diegetic timeline in the main body. Only the audience hears the score.
 - Every sound has a source: a user request, the location, or a contact that physically produces it — which is why the design writes the source, not just the sound.
+- Dialogue stays foreground; ambience and score must not bury the line.
+
+**Vocal modes decide the picture.** The director plan's `dialogue_lines[].vocal_mode` is authoritative:
+
+| Mode | Body must say | Picture consequence |
+|---|---|---|
+| on-screen dialogue | `The woman (S1) says …: <d>[Chinese] …</d>` | face readable, mouth moves with the words |
+| off-screen dialogue | `A man (S2) calls from the corridor beyond the door, his voice approaching from outside the frame: …` | speaker not in frame; voice direction stated |
+| voiceover | `says in an off-screen voiceover: <d>…</d> while her lips remain completely closed` | the on-screen character's lips stay closed; never write it as lip-sync |
+| device playback | `The phone speaker (S1) crackles with a filtered voice: …` | device named; no mouth movement caused by the device |
+| singing | speaker ID + `<d>[Language] lyric</d>` + singing delivery | performance and mouth shape agree with the song |
+| group vocal | `(S1,S2)` with `simultaneous` or overlapping delivery stated | each mouth has a visible source |
+
+Official wording is fixed for voiceover (`says in an off-screen voiceover`) and for dialogue crossing a cut (`<scenetrans>` plus "continues seamlessly across the cut"); speech truncated by the video end uses `<cutoff>`. A `<scenetrans>` binds one prompt's shots; it never binds two independently generated Jobs.
 
 ## 8. Prompt language
 
@@ -208,7 +223,7 @@ H3 prompt body is English by default. The user's language is used for analysis a
 
 ## 9. Drama Job (mode=drama)
 
-**Current path (drama-director-plan/v1)**: a drama prompt is compiled only from a **user-confirmed** `task/drama/drama-plan.json` — (a) the user has confirmed the plan in `task/approval.json` (`{artifact, sha256, confirmed_by, at}`; the sha256 must match the current plan), (b) an **independent** review has run **one round** and its findings are recorded as improvement notes (`task/reviews/…`, `reviewer_type != self_review`). The review is advice, not a gate: a `REVISE` verdict neither blocks compilation nor triggers another review round — the user decides. `python tools/gate.py <项目根>` checks output format only; it does not validate the plan's content against its schema. When the plan exists but `prompts/jobNN.md` does not, it reports `INCOMPLETE`, which is not a pass. The generation model receives the per-Job compiled context (`python tools/build_drama_job_context.py <plan> --job <JOB>`); the context carries the user's hard constraints and creative freedom, the directorial thesis, characters/assets in frame, the six-track timeline, handoffs, acceptance criteria and input hashes — "the plan was on disk" is not "the model knew".
+**Current path (drama-director-plan/v2)**: a drama prompt is compiled only from a **user-confirmed** `task/drama/drama-plan.json` — (a) the user has confirmed the plan in `task/approval.json` (`{artifact, sha256, confirmed_by, at}`; the sha256 must match the current plan), (b) an **independent** review has run **one round** and its findings are recorded as improvement notes (`task/reviews/…`, `reviewer_type != self_review`). The review is advice, not a gate: a `REVISE` verdict neither blocks compilation nor triggers another review round — the user decides. `python tools/gate.py <项目根>` checks output format only; it does not validate the plan's content against its schema. When the plan exists but `prompts/jobNN.md` does not, it reports `INCOMPLETE`, which is not a pass. The generation model receives the per-Job compiled context (`python tools/build_drama_job_context.py <plan> --job <JOB>`); the context carries the user's hard constraints and creative freedom, the directorial thesis, characters/assets in frame, the six-track timeline, handoffs, acceptance criteria and input hashes — "the plan was on disk" is not "the model knew".
 
 **Legacy plans (migration-only)**: the old `task/director_plan.json` (v1–v3) contract and its tools (`validate_drama_plan.py`, `build_drama_generation_context.py`, decision cards, scorecard) were retired on 2026-12-07. A legacy plan must be migrated first — `python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>` — and then pass the full new gate (input is read-only, migrated status is `needs_review`, the old `approve` is NOT carried over); `final_format.py` fails closed with `DRAMA-PLAN-LEGACY` on any legacy plan. The independence rule is identical on both paths: the plan author's own review is `self_review` and cannot satisfy the gate; there is no finished-film verdict until actual frames are reviewed.
 
@@ -227,14 +242,15 @@ H3 prompt body is English by default. The user's language is used for analysis a
 
 Compile the plan's approved performance actions and technique decisions into visible, executable description: a Beat's `visible_action` / `opponent_response` become actor behaviour in the body; a Shot's `performance_direction` and visual evidence become picture description. Keep the plan's identity map (character → Subject → reference slot) and prop states authoritative. A technique is expressed only through its `execution_target` Shot, in current-scene terms - never by quoting the source case's blocking, props, light or style. A Shot with empty `technique_refs` is a valid baseline and needs no special treatment.
 
-- Compile **one Job at a time**, and a Job holds **one real Shot**: the body describes a single camera setup and never contains `[Shot 2]` or later. Cuts live in the assembly layer.
+- Compile **one Job at a time**. A Job is one H3 generation and may carry **one or several real shots** (`shot_refs`): the body writes `[Shot 1] … [Shot 2] At 00:03.500 …` one to one with the plan's list. Use a second shot only when the cut brings new information (reaction, shot/reverse shot, insert, reveal, time jump); a framing change inside one setup is camera movement, not a new shot. FL2VA still favours one continuous shot unless the user explicitly asks for cuts.
 - Open with the Job's `handoff_in` as the visible starting state (character position, gaze, camera position) unless it is the first Job of a scene; close with the exact `handoff_out`.
 - Write blocking as positions and framing relations in words (in front / behind the shoulder / close / full body) — never metres. The movement's meaning stays in the plan; the prompt writes the visible blocking only.
-- One Job follows one continuous camera trajectory: write the opening position, how it travels with the action, and the end framing; a second behavior arrives on a new trigger. `The camera is absolutely locked off` is one valid trajectory.
+- One Job follows one continuous camera trajectory per shot: write the opening position, how it travels with the action, and the end framing; a second behavior arrives on a new trigger. `The camera is absolutely locked off` is one valid trajectory.
 - An intentional axis cross happens between Jobs: place the next Job's camera on the other side of the axis and state the flipped screen direction with its motive (`intentional, not an error`).
 - The body writes current-scene blocking and camera position; rule ids and decision-card names stay in the context, angles stay out, and style words are replaced by visible picture results.
 - A shot longer than the generation limit is split at a dramatic node into consecutive Jobs that share one shot id; the later Job repeats the earlier `handoff_out` as its opening state.
-- **Job length follows the content, not the ceiling.** 15s is the one-shot generation upper bound, not a target: write the length the performance, action, dialogue, camera move and reaction actually need (a beat or reaction shot may run 3–6s, an exchange 8–12s). Do not top every Job up to 15s, and do not pad a segment with extra events, lines or empty shots just to fill the time.
+- **Job length follows the content, not the ceiling.** 15s is the one-shot generation upper bound, not a target: write the length the performance, action, dialogue, camera move and reaction actually need (H3 accepts whole seconds from 4 to 15; a beat or reaction shot may run 4–6s, an exchange 8–12s). Do not top every Job up to 15s, and do not pad a segment with extra events, lines or empty shots just to fill the time.
+- **Sound does not continue across a Job boundary by itself.** The previous Job's generated audio is not inherited by the next one. Keep one complete line inside one Job; split continuous dialogue only at a natural pause; repeat the plan's `handoff_in.audio` state in words so voice, ambience, music and off-screen direction are re-established. `<scenetrans>` is for shots inside one prompt, never for two Jobs.
 - **15s is a hard cap of the model, and this skill never argues with it.** A single generation never exceeds 15s, whatever the user asks for ("a 40s uncut take", "one continuous shot of the whole room"). Those requests are answered by splitting into consecutive clips of ≤15s, never by one long Job. How each seam is joined is the drama director's recorded decision (`seam_method`, see `drama-director/references/short-drama-directing.md` §6): an unbroken take is only possible as a tail-frame chain — clip N's rendered last frame becomes clip N+1's first frame (tail-frame template, first frame only), with camera position, lens, light direction and blocking declared identical across the seam; a seam may instead be reconstructed from the keyframe or simply hard-cut.
 - **Silence is a design, not a defect.** A Job with no `lines[]` still needs something visibly *happening* or *held* on screen - a state change, a prop moving, someone entering or leaving, or an intentional hold whose dramatic value the generation context justifies. Silence length is not a rule: a long wordless confrontation is legitimate when the context's dramatic purpose calls for it; a wordless hold that only fills time is not. Whether the silence is worth it is judged by the independent review, not by a stopwatch.
 
@@ -247,7 +263,7 @@ One Job at a time, check against the director plan's `lines[]` and hand-off stat
 0. **Mode & field family**: the Job declares `h3_mode`; Ref2VA prompts carry exactly the six sections in §2 order and per-reference retention markers; every other mode carries `integrated_multimodal_description` and no Ref2VA-only fields. Missing mode or a mixed family is a blocking error, not a warning.
 
 1. **Speaker ownership**: every spoken line in the body maps to a `lines[]` entry with the same speaker, language and verbatim text; no invented words, no trimmed lines.
-2. **Visible speaker**: a speaking role's face is readable when the line is spoken (`face_visible: true`); an off-screen speaker is tagged `off-screen` and gets no `<Subject N>` unless an asset defines them.
+2. **Visible speaker**: a line with `vocal_mode: on_screen_dialogue` shows a readable face and a mouth moving with the words; `off_screen_dialogue` states where the voice comes from and gets no `<Subject N>` unless an asset defines them; `voiceover` keeps the on-screen character's lips closed; `device_playback` names the device. `face_visible` alone does not decide the mode.
 3. **Listener does not steal the lip-sync**: the listener's reactions (gaze, breath, small gesture) are written as reaction beats, never over the speaker's mouth; keep the speaker's mouth authoritative during the line.
 4. **Reaction shot trio**: a beat that turns on a reaction carries (a) the speaker's line/action, (b) the listener's visible response, (c) the resulting state; do not cut to a reaction without the trigger being on record.
 5. **Sound layering follows §7**: dialogue sits on the main timeline; ambience/physical sounds go to `overall_soundscape`; score to `non_diegetic_music`. Dialogue stays foreground; ambience and score must not bury the line.
@@ -256,12 +272,16 @@ One Job at a time, check against the director plan's `lines[]` and hand-off stat
 8. **Planning residue out of the body**: `DR-*` ids, decision-card names, numeric angles and generic style filler stay in the context; intent is realised through blocking and camera position.
 9. **Visual art consistency**: lighting direction/softness, warm-cool tone, palette, depth of field and texture follow the Scene's `art_direction`; they hold across Jobs in the same space, and match the reference-asset color/lighting lock. No invented light, filter or color cast not grounded in the reference.
 10. **Lines do the work of speech, not of scenery**: no line exists only to name the place, the hour or the relationship; if the frame can show it, the line does not say it. Short fragmented lines are legitimate dialogue rhythm (interruption, stammering, rapid exchange) when the design calls for them - flag the pattern for review only when the fragments carry no intent.
+11. **Shot syntax**: `[Shot 1]` carries no timestamp; every later shot has `At MM:SS.mmm`; cut times strictly increase and stay inside the Job; the number of shots equals `shot_refs`.
+12. **Vocal mode realised**: voiceover uses the official phrase and a closed mouth; off-screen dialogue names its direction; device playback names the device; a listener never takes over the speaker's mouth.
+13. **Sound budgets**: `overall_soundscape` 1–4 sentences, `non_diegetic_music` 1–3 sentences; `N/A` only for explicit silence / no score; diegetic music stays in the body; every sound event has a visible or stated trigger, and dialogue stays in front of the mix.
 
 Failures become `review-report/v1` findings (dimension + severity + evidence location): speaker/face issues → `prompt_realization`; reaction/continuity gaps → `continuity`; art-direction drift or inconsistent lighting/color → `reference_authority`; lines doing the work of scenery, or a silent Job whose emptiness the context cannot justify, are reviewed under the independent prompt review, not by a stopwatch in the validator.
 
 ## 10. Speaker IDs and ambiguous user constraints
 
 - **Speaker IDs are per Job.** `(S1)` is the first voice that actually sounds inside that Job's own timeline; IDs do not carry across Jobs. In a 13-Job drama the same character may be `(S1)` in S01 and `(S2)` in S05. Do not renumber to keep one character's ID "stable across the film", and state the convention in the delivery notes so the reader is not surprised.
+- **Voice identity is not the speaker ID.** The plan's `voice_profiles[].voice_id` (VOICE-001) is the cross-Job character voice; `(S1)` is only this prompt's sounding order. Write the voice description from the profile once, then reuse it, so the same character does not change timbre between Jobs.
 - **A voice from behind a subjective camera**: `the man whose eyes the camera is (S1) says, off-screen, <d>...</d>`. The speaker gets no `<Subject N>` unless a reference asset defines him.
 - **Ambiguous constraints are settled at the confirmation gate, not by default.** When a user constraint can be read more than one way (`the man does not appear`: may his hands enter a first-person frame?), write the reading you used into the plan and list it as an explicit question in the confirmation summary.
 

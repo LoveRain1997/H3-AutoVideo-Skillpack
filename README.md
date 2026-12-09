@@ -240,7 +240,7 @@ Agent 会先判断任务类型，再按路线读取必要知识。素材路径�
 （粘贴正文 / 给出文件路径）
 
 Agent：按 drama 路线处理。先做四件事：锁定原文事实（Canon，逐条标 source_fact / inference / proposal）、
-抽角色与场景资产、写导演命题与六轨时间轴、编译 Scene→Shot→Job。
+抽角色与场景资产、写导演命题与七轨时间轴（含声音事件）、编译 Scene→Shot→Job。
 完成给你：改编边界说明 + 每场戏剧任务 + 镜头表 + 逐 Job 时长。
 这一轮只出设计，不动镜头以外的原文，也不提交生成。
 ```
@@ -447,7 +447,7 @@ python galgame_launcher.py --project galgame.json --no-prefetch
 - **ComfyUI 安装检测工具**：`tools/setup_comfyui.py` 可先生成缺失项计划，再由用户确认后安装插件与模型；安装前必须先 review 计划，不会默认静默下载。
 - **Tela 环境探针**：`tools/tela_env.py check` 只读地找到 `tela`、读 `tela doctor` 报告、按 `templates/tela/profiles.json` 核对权重并列出缺失项与官方下载命令；它不下载、不安装，下载由用户确认后按 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) 进行。
 - **工作流分析与转换工具**：`tools/analyze_workflow.py` 和 `tools/workflow-tools/` 用于检查 / 转换工作流结构；实际映射仍需按本次工作流验证。
-- **短剧导演**：`skills/drama-director/SKILL.md`（AI 原生导演）产出 `task/drama/drama-plan.json`（drama-director-plan/v1：导演命题、故事/观众模型、六轨可重叠时间轴），过结构门与独立评审后，能力就绪门与全部 Job 上下文编译由 `python tools/gate.py .` 自动完成。**四条业务线相同：AI 按 Skill 写完全部产物后只运行一次 `tools/gate.py <项目根>`**，它按路线（dance / drama / motion_transfer / galgame）把输入完整性、设计合同、能力登记、母稿先行、交付与 H3 审计一次跑完、一次报全，并回写 `creative_context.json` 的设计哈希与合同状态；写作过程中不逐个调用校验脚本。拉片研究原文归档在 `research-archive/drama-lapian-research/`，是非规范性参考，不是流程步骤。H3 字段与提示词契约以 `skills/h3-multimodal-prompt/SKILL.md` 为准。
+- **短剧导演**：`skills/drama-director/SKILL.md`（AI 原生导演）产出 `task/drama/drama-plan.json`（drama-director-plan/v2：导演命题、故事/观众模型、Scene 权威七轨时间轴、声线与声音设计、4–15 秒 Job 与音画交接），过结构门与独立评审后，能力就绪门与全部 Job 上下文编译由 `python tools/gate.py .` 自动完成。**四条业务线相同：AI 按 Skill 写完全部产物后只运行一次 `tools/gate.py <项目根>`**，它按路线（dance / drama / motion_transfer / galgame）把输入完整性、设计合同、能力登记、母稿先行、交付与 H3 审计一次跑完、一次报全，并回写 `creative_context.json` 的设计哈希与合同状态；写作过程中不逐个调用校验脚本。拉片研究原文归档在 `research-archive/drama-lapian-research/`，是非规范性参考，不是流程步骤。H3 字段与提示词契约以 `skills/h3-multimodal-prompt/SKILL.md` 为准。
 
 ---
 
