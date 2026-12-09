@@ -27,8 +27,9 @@ Tela 的 DiT 主干有几种权重方案，**默认只用融合主干**（用户
 |---|---|---|---|
 | RTX 50 系、RTX PRO 6000、DGX Spark（16GB 档） | `sm_120` / `sm_121`（Blackwell） | **INT8 融合主干（默认）**；NVFP4 是可选显式档 | `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` + `dit=int8` |
 | RTX 30 / 40 系，以及 50 系 24GB+ 档 | `sm_86` / `sm_89` / `sm_120` / `sm_121` | INT8 融合主干（默认）；只有 INT4 的机器改模板 | `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` + `dit=int8` |
+| AMD / 非 NVIDIA | 无 CUDA compute capability | 不支持 NVFP4，用普通 INT8 融合主干（Tela 官方 fatbin 只覆盖 NVIDIA sm_86 / sm_89 / sm_120，AMD 上 Tela 跑不起来；AMD 出片走 ComfyUI 时权重同样用 int8） | `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` + `dit=int8` |
 
-- `dit` 量化只有 `bf16` / `int8` / `w4a4` / `w4a8` / `nvfp4` / `nvfp4a8` 这几档可选；INT8 融合主干对 `sm_86` / `sm_89` / `sm_120` / `sm_121` 都适用。
+- `dit` 量化只有 `bf16` / `int8` / `w4a4` / `w4a8` / `nvfp4` / `nvfp4a8` 这几档可选；INT8 融合主干对 `sm_86` / `sm_89` / `sm_120` / `sm_121` 都适用。**NVFP4 只有 RTX 50 系（sm_120 / sm_121）支持；RTX 40 系（sm_89）、更老的 NVIDIA 卡与 AMD 一律用普通 INT8**（AMD 没有 CUDA，探针连 NVFP4 候选都不会给）。
 - **一份融合权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA 五个模式**（用户 2026-12-09 定）：换模式只换输入槽，不换 checkpoint，不需要按模式单独下载模型。`resolver.format_by_vram_tier` 只保留 `8gb → W6A8`（同样是融合主干），**没有任何档位自动选 NVFP4**；RTX 50 系 16GB 默认也是 INT8 融合主干（328 帧单窗实测峰值 14.99GB，384 帧待实测）。NVFP4 只在显式 `--profile nvfp4` 时进入候选：它是两份互不通用的专用权重，`ref2va-nvfp4` 只跑 Ref2VA、`fl2va-nvfp4` 只跑首尾帧（FL2VA），都不覆盖 T2VA/L2VA，跨模式就得再下载。Runner 预检会拦“拿 ref2va-nvfp4 跑 first_frame/last_frame”和“工程里出现两份 NVFP4”。
 - 官方说明 `tela doctor` 会给出 6–24 GB 显存的驻留方案；显存紧张时可用 `--vram-budget`（如 `6gb`）设上限。显存具体能跑多长、多大的段以 `tela doctor` 的报告和实测为准，本包不替它下结论。
 - 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来，本包探针会据此自动选方案。

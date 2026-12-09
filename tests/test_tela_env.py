@@ -218,6 +218,20 @@ class TelaEnvTests(unittest.TestCase):
         reasons = json.dumps(res["rejected_checkpoints"], ensure_ascii=False)
         self.assertIn("compute capability", reasons)
 
+    def test_amd_without_cuda_falls_back_to_int8(self):
+        # 用户 2026-12-09：NVFP4 只限 50 系；40 系 / AMD 用普通 INT8
+        self.report(gpu={"cc": None, "name": "Mock AMD Radeon", "vram_total_mb": 16303},
+                    models={"checkpoints": [
+                        {"name": "minimax-h3-ref2va-nvfp4.safetensors",
+                         "format": "NVFP4", "bytes": 10},
+                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                         "format": "INT8", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["format"], "INT8", res)
+        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
+        self.assertIn("compute capability", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
+
     def test_nvfp4_is_optional_not_a_vram_default(self):
         # NVFP4 仍是可显式启用的备选，但没有任何档位默认切它
         prof = PROFILES["profiles"]["nvfp4"]
