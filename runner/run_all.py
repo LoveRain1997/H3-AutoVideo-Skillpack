@@ -510,9 +510,45 @@ def resolve_size(defaults, align=16):
     return w, h
 
 
+def make_combo_lookup(object_info_fn, cache=None):
+    """COMBO 语义适配：Runner 内部声明码（如 9:16）→ 工作流里声明的完整枚举标签
+    （如 '9:16 (Portrait Widescreen)'）。object_info_fn(class_type) 返回
+    /object_info/<class> 的 JSON。无法判定或探测失败时原样放行，交给 CF 的
+    node_errors 兜底；声明值与所有选项都前缀不匹配时提前报错并列出可选项。"""
+    cache = {} if cache is None else cache
+
+    def lookup(class_type, field, v):
+        try:
+            info = cache.get(class_type)
+            if info is None:
+                info = cache[class_type] = object_info_fn(class_type)
+            spec = ((((info or {}).get(class_type) or {}).get("input") or {})
+                    .get("required", {}).get(field))
+            options = None
+            if isinstance(spec, (list, tuple)) and spec and isinstance(spec[0], (list, tuple)):
+                options = spec[0]
+            if not options:
+                return v
+            opts = [str(o) for o in options]
+            if v in opts:
+                return v
+            hits = [o for o in opts if o.startswith(v)]
+            if len(hits) == 1:
+                return hits[0]
+            raise ValueError(
+                f"{class_type}.{field}: 声明值 {v!r} 在该 COMBO 里无唯一前缀匹配"
+                f"（可选项：{opts}）")
+        except ValueError:
+            raise
+        except Exception:
+            return v
+    return lookup
+
+
 def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
            width=None, height=None, fps=24, refs=None, audio=None, source_video=None,
-           video_refs=None, chain_image=None, guide_has_audio=False, **output_cfg):
+           video_refs=None, chain_image=None, guide_has_audio=False,
+           combo_lookup=None, **output_cfg):
     g = copy.deepcopy(graph)
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
                 "width": width, "height": height, "fps": fps, "audio": audio,
@@ -576,6 +612,8 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             continue
         v = value_for(spec, key)
         if v is not None:
+            if combo_lookup is not None and isinstance(v, str):
+                v = combo_lookup(g[nid].get("class_type"), field, v)
             g[nid]["inputs"][field] = v
     # 音频：通过映射注入 CF input 目录里的文件名（需 execution-policy.comfy_input_dir）
     if audio and (mapping or {}).get("audio_input"):
@@ -2865,6 +2903,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                    refs=refs, audio=audio, source_video=source_video, video_refs=video_refs,
                    chain_image=chain_image, guide_has_audio=guide_has_audio,
+                   combo_lookup=make_combo_lookup(client.object_info),
                    width=(cfg_defaults.get("width")), height=(cfg_defaults.get("height")),
                    fps=cfg_defaults.get("fps", 24),
                    **{k: cfg_defaults[k] for k in
