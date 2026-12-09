@@ -96,7 +96,7 @@ non_diegetic_music:
 ...
 ```
 
-**The six-section family is only for Ref2VA** (when a real guide video is injected). Every other mode uses `integrated_multimodal_description` — shipping a Ref2VA-shaped prompt to a non-Ref2VA workflow is a field-contract failure (`E_FIELD_CONTRACT`), not a naming difference. The compile gate reads the workflow's actual input slots before choosing the family.
+**The six-section family is only for Ref2VA** — that is, whenever the request actually uses reference conditioning: reference images (including multi-image references with no video at all), reference video, or reference audio. A `<Video 1>` guide video is one possible reference input, not a precondition for Ref2VA. Every other mode uses `integrated_multimodal_description` — shipping a Ref2VA-shaped prompt to a non-Ref2VA workflow is a field-contract failure (`E_FIELD_CONTRACT`), not a naming difference. The compile gate reads the workflow's actual input slots before choosing the family; it does not infer the mode from whether a video file happens to exist.
 
 ## 3. Reference-label discipline
 

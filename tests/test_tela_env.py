@@ -186,15 +186,42 @@ class TelaEnvTests(unittest.TestCase):
         self.assertEqual(res["quant"], "dit=int8,vae-video-dec=int8")
         self.assertEqual(res["vram_tier"], "16gb")
 
-    def test_resolve_never_auto_picks_nvfp4_for_any_tier(self):
-        # NVFP4 只在显式 --profile nvfp4 时用：解析器里没有任何按档位提前 NVFP4 的规则
+    def test_resolve_prefers_nvfp4_hybrid_on_50_series(self):
+        # 用户 2026-12-09：50 系默认用 b25-49 NVFP4 融合主干（一份权重覆盖五个模式）
+        self.report(gpu={"cc": 120, "name": "Mock RTX 5080", "vram_total_mb": 16303},
+                    models={"checkpoints": [
+                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                         "format": "INT8", "bytes": 10},
+                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
+                         "format": "NVFP4", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors")
+        self.assertEqual(res["format"], "NVFP4")
+        self.assertEqual(res["quant"], "dit=nvfp4a8,vae-video-dec=int8")
+        self.assertEqual(res["origin"], "profiles.nvfp4_hybrid.fl2va")
+
+    def test_resolve_keeps_int8_on_40_series_with_nvfp4_hybrid_present(self):
+        # 40 系没有 FP4 tensor core：即使装了 NVFP4 融合权重，也走 INT8
+        self.report(gpu={"cc": 89, "name": "Mock RTX 4080", "vram_total_mb": 16303},
+                    models={"checkpoints": [
+                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
+                         "format": "NVFP4", "bytes": 10},
+                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                         "format": "INT8", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["format"], "INT8", res)
+
+    def test_resolve_never_auto_picks_per_mode_nvfp4(self):
+        # 按模式拆分的 ref2va-nvfp4 不参与默认：只装它时必须失败
         self.report(gpu={"cc": 120, "name": "Mock RTX 5080", "vram_total_mb": 16303},
                     models={"checkpoints": [
                         {"name": "minimax-h3-ref2va-nvfp4.safetensors",
                          "format": "NVFP4", "bytes": 10}]})
         code, res = self.run_resolve()
-        self.assertEqual(code, 1, res)          # 只有 NVFP4 时不自动启用，报缺少融合主干
-        self.assertIn("NVFP4", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
+        self.assertEqual(code, 1, res)
+        self.assertIn("专用", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
 
     def test_resolve_keeps_int8_on_24gb_blackwell(self):
         # 24GB 档不提前 NVFP4：NVFP4 只从显式 --profile 或 16GB 档进入
@@ -218,6 +245,22 @@ class TelaEnvTests(unittest.TestCase):
         reasons = json.dumps(res["rejected_checkpoints"], ensure_ascii=False)
         self.assertIn("compute capability", reasons)
 
+    def test_only_int4_specialised_weights_fails_instead_of_auto_pick(self):
+        # 用户 2026-12-09：INT4 是模式专用权重，默认解析不得自动回落；只装 INT4 时必须失败并提示缺融合主干
+        self.report(gpu={"cc": 89, "name": "Mock RTX 4080", "vram_total_mb": 16303},
+                    models={"checkpoints": [
+                        {"name": "minimax-h3-ref2va-int4.safetensors",
+                         "format": "INT4", "bytes": 10},
+                        {"name": "minimax-h3-fl2va-int4.safetensors",
+                         "format": "INT4", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 1, res)
+        self.assertEqual(res["error"], "no compatible Ref2VA checkpoint")
+        self.assertEqual(res["rejected_checkpoints"][0]["name"], "minimax-h3-ref2va-int4.safetensors")
+        reasons = json.dumps(res["rejected_checkpoints"], ensure_ascii=False)
+        self.assertIn("自动选用范围", reasons)
+        self.assertIn("融合主干", reasons)
+
     def test_amd_without_cuda_falls_back_to_int8(self):
         # 用户 2026-12-09：NVFP4 只限 50 系；40 系 / AMD 用普通 INT8
         self.report(gpu={"cc": None, "name": "Mock AMD Radeon", "vram_total_mb": 16303},
@@ -233,9 +276,9 @@ class TelaEnvTests(unittest.TestCase):
         self.assertIn("compute capability", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
 
     def test_nvfp4_is_optional_not_a_vram_default(self):
-        # NVFP4 仍是可显式启用的备选，但没有任何档位默认切它
+        # NVFP4 融合主干在 50 系优先；按模式拆开的 ref2va/fl2va 与 INT4 不参与自动选模
         prof = PROFILES["profiles"]["nvfp4"]
-        self.assertIn("可选", prof["label"])
+        self.assertIn("专用", prof["label"])
         self.assertTrue(prof["checkpoints"]["ref2va"]["auto_select"])
         self.assertTrue(prof["checkpoints"]["fl2va"]["auto_select"])
         self.assertFalse(prof["checkpoints"]["image"]["auto_select"])
@@ -243,8 +286,21 @@ class TelaEnvTests(unittest.TestCase):
             self.assertEqual(ck["format"], "NVFP4")
         self.assertTrue(PROFILES["runtime_compatibility"]["NVFP4"]["auto_select"])
         self.assertNotIn("16gb", PROFILES["resolver"]["format_by_vram_tier"])
-        self.assertIn("NVFP4", PROFILES["resolver"]["never_auto_select"])
+        self.assertIn("INT4", PROFILES["resolver"]["never_auto_select"])
+        self.assertIn("minimax-h3-ref2va-nvfp4.safetensors",
+                      PROFILES["resolver"]["never_auto_files"])
+        self.assertIn("minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
+                      {ck["file"] for ck in PROFILES["profiles"]["nvfp4_hybrid"]["checkpoints"].values()})
+        self.assertEqual(PROFILES["profiles"]["nvfp4_hybrid"]["checkpoints"]["ref2va"]["bytes"],
+                         12528636800)
         self.assertNotIn("NVFP4", [str(x).upper() for x in PROFILES["resolver"]["priority"]])
+
+    def test_check_accepts_explicit_int4_profile(self):
+        # INT4 不参与自动选模，但显式 --profile int4 仍然可用；没装文件时是 SETUP_REQUIRED
+        self.report(gpu={"cc": 89, "name": "Mock RTX 4080"})
+        code, out, res = self.run_check("--profile", "int4", "--json")
+        self.assertEqual(code, 1, out)
+        self.assertIn("int4", res["checked_against"])
 
     def test_check_accepts_explicit_nvfp4_profile(self):
         # 显式 --profile nvfp4 是允许的（备选可用），没装文件时是 SETUP_REQUIRED 而不是参数错误

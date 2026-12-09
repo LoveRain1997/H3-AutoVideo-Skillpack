@@ -25,12 +25,13 @@ Tela 的 DiT 主干有几种权重方案，**默认只用融合主干**（用户
 
 | 显卡 | 架构 | 可用方案 | 本包模板的缺省写法 |
 |---|---|---|---|
-| RTX 50 系、RTX PRO 6000、DGX Spark（16GB 档） | `sm_120` / `sm_121`（Blackwell） | **INT8 融合主干（默认）**；NVFP4 是可选显式档 | `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` + `dit=int8` |
+| RTX 50 系、RTX PRO 6000、DGX Spark（16GB 档） | `sm_120` / `sm_121`（Blackwell） | **NVFP4 融合主干（默认，11.67GiB）**；未装则回落 INT8 融合主干 | `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4` + `dit=nvfp4a8` |
 | RTX 30 / 40 系，以及 50 系 24GB+ 档 | `sm_86` / `sm_89` / `sm_120` / `sm_121` | INT8 融合主干（默认）；只有 INT4 的机器改模板 | `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` + `dit=int8` |
 | AMD / 非 NVIDIA | 无 CUDA compute capability | 不支持 NVFP4，用普通 INT8 融合主干（Tela 官方 fatbin 只覆盖 NVIDIA sm_86 / sm_89 / sm_120，AMD 上 Tela 跑不起来；AMD 出片走 ComfyUI 时权重同样用 int8） | `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` + `dit=int8` |
 
 - `dit` 量化只有 `bf16` / `int8` / `w4a4` / `w4a8` / `nvfp4` / `nvfp4a8` 这几档可选；INT8 融合主干对 `sm_86` / `sm_89` / `sm_120` / `sm_121` 都适用。**NVFP4 只有 RTX 50 系（sm_120 / sm_121）支持；RTX 40 系（sm_89）、更老的 NVIDIA 卡与 AMD 一律用普通 INT8**（AMD 没有 CUDA，探针连 NVFP4 候选都不会给）。
-- **一份融合权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA 五个模式**（用户 2026-12-09 定）：换模式只换输入槽，不换 checkpoint，不需要按模式单独下载模型。依据官方模型卡（https://www.modelscope.ai/models/MiniMax/MiniMax-H3 ）：FL2VA 分区覆盖 `t2va` 与 0/1/2 张关键帧（即 T2VA / I2VA / FL2VA / L2VA），Ref2VA 分区覆盖 `ref2va`，融合主干是两者合并。`resolver.format_by_vram_tier` 只保留 `8gb → W6A8`（同样是融合主干），**没有任何档位自动选 NVFP4**；RTX 50 系 16GB 默认也是 INT8 融合主干（328 帧单窗实测峰值 14.99GB，384 帧待实测）。NVFP4 只在显式 `--profile nvfp4` 时进入候选：它是两份互不通用的专用权重，`ref2va-nvfp4` 只跑 Ref2VA、`fl2va-nvfp4` 只跑首尾帧（FL2VA），都不覆盖 T2VA/L2VA，跨模式就得再下载。Runner 预检会拦“拿 ref2va-nvfp4 跑 first_frame/last_frame”和“工程里出现两份 NVFP4”。
+- **50 系默认用 NVFP4 融合主干**（用户 2026-12-09 定）：`minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors`，来源 `jfar-z/MiniMax-H3-FL2VA-Ref2VA-Hybrid-NVFP4`（12,528,636,800 bytes，sha256 `ddd194e1675d53e51f96c3e0c9cda75b0108ad2b62a035eab9be06214236e7d7`），放到 `ComfyUI/models/diffusion_models/`。它是 FL2VA NVFP4 基座 + 第 25–49 层 AdaLN 换成 Ref2VA 的**融合权重**，一份覆盖五个模式；`resolve-ref2va` 在 `sm_120/121` 上优先选它，没装才回落 INT8 融合主干。发布者已用 ComfyUI 实测 Ref2VA 多参考与 FL2VA 首帧/首尾帧（4 案例、固定种子）；**Tela 加载这个 ComfyUI NVFP4 打包格式尚未实测**，首次在 Tela 上跑要记录结果，失败就回退 INT8，不能把 ComfyUI 成功当成 Tela 成功，也不能据此断言画质优于 INT8。
+- **一份融合权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA 五个模式**（用户 2026-12-09 定）：默认不必换 checkpoint，也不需要按模式单独下载模型。依据官方模型卡（https://www.modelscope.ai/models/MiniMax/MiniMax-H3 ）：FL2VA 分区覆盖 `t2va` 与 0/1/2 张关键帧（即 T2VA / I2VA / FL2VA / L2VA），Ref2VA 分区覆盖 `ref2va`，融合主干是两者合并。**但同一份权重不等于同一种生成方式**：输入语义、模板 / LoRA、采样配方与槽位仍按模式区分（见 §3 两张模板表与 `tela-engine.md` 的模式语义表），导演只声明要生成什么，适配层负责选模板和注入字段。`resolver.format_by_vram_tier` 只保留 `8gb → W6A8`（同样是融合主干），`never_auto_select` 排除 NVFP4 与 INT4——**自动选模只在融合主干之间回落**，模式专用权重必须显式指定。RTX 50 系 16GB 默认也是 INT8 融合主干（328 帧单窗实测峰值 14.99GB，384 帧待实测）。NVFP4 只在显式 `--profile nvfp4` 时进入候选：它是两份互不通用的专用权重，`ref2va-nvfp4` 只跑 Ref2VA、`fl2va-nvfp4` 只跑首尾帧（FL2VA），都不覆盖 T2VA/L2VA，跨模式就得再下载。Runner 预检会拦“拿 ref2va-nvfp4 跑 first_frame/last_frame”和“工程里出现两份 NVFP4”。
 - 官方说明 `tela doctor` 会给出 6–24 GB 显存的驻留方案；显存紧张时可用 `--vram-budget`（如 `6gb`）设上限。显存具体能跑多长、多大的段以 `tela doctor` 的报告和实测为准，本包不替它下结论。
 - 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来，本包探针会据此自动选方案。
 
@@ -39,10 +40,10 @@ Tela 的 DiT 主干有几种权重方案，**默认只用融合主干**（用户
 | 物理显存 | 建议预算 | 方案 | 首轮试片 |
 |---|---|---|---|
 | 8 GB | `6gb` | W6A8 混合主干（`dit=int8` 激活） | 0.3–0.5MP / 384 帧单窗 |
-| 12 GB | `8gb` | INT8 混合主干；告急降 INT4 | 0.4–0.6MP / 384 帧单窗 |
-| 16 GB | `16gb` | INT8 融合主干（默认，五个模式共用一份权重；NVFP4 仅显式 `--profile nvfp4`） | 1.0MP / 384 帧单窗 |
-| 24 GB | `16gb` | INT8 混合主干（默认） | 0.6–1.0MP / 384 帧单窗 |
-| 32 GB+ | `auto` | INT8 混合主干（默认） | 0.8–1.3MP / 384 帧单窗 |
+| 12 GB | `8gb` | INT8 融合主干；显存告急时显式 `--profile int4`（不自动回落） | 0.4–0.6MP / 384 帧单窗 |
+| 16 GB | `16gb` | 50 系默认 NVFP4 融合主干 b25-49；未装或非 50 系用 INT8 融合主干（NVFP4 按模式拆的专用权重不自动选） | 1.0MP / 384 帧单窗 |
+| 24 GB | `16gb` | 50 系用 NVFP4 融合主干；其余用 INT8 融合主干 | 0.6–1.0MP / 384 帧单窗 |
+| 32 GB+ | `auto` | 50 系用 NVFP4 融合主干；其余用 INT8 融合主干 | 0.8–1.3MP / 384 帧单窗 |
 
 **单窗是整个 H3 流水线的硬执行合同（`TELA_SINGLE_PASS_POLICY`，2026-12-09 定稿），不是 Tela 的可选项**：
 
@@ -50,7 +51,7 @@ Tela 的 DiT 主干有几种权重方案，**默认只用融合主干**（用户
 - 参数只有一条权威链：`execution-policy.json` 的 `tela_serve_args` → `tela serve`：
   `"--window-frames 384 --window-rope global"`。`project.json`、段级 JSON、模板、Runner 请求字段一律不许写 `window_*`（预检直接报错）。
 - `--window-frames 0` 是 **auto**（自动分窗），不是关闭；`auto`、小于 384、`--window-rope local` 全部拒绝启动。
-- **显存预算只决定用哪套工作流 / 权重档**，永远不作为切窗、缩时长、降分辨率的理由。单窗真放不进显存就让任务明确失败，把 OOM 报给用户；换挡顺序 w6a8 → int4 → NVFP4（备选），降 MP 要用户确认。
+- **显存预算只决定用哪套工作流 / 权重档**，永远不作为切窗、缩时长、降分辨率的理由。单窗真放不进显存就让任务明确失败，把 OOM 报给用户；换挡顺序 w6a8 → int4（显式 `--profile int4`）→ NVFP4（显式 `--profile nvfp4`），降 MP 要用户确认。
 - **运行期还要验日志**：Runner 读 `tela serve` 日志的新增行——`windows=1` 通过；`windows>1` 立即中止，并把该段产物改名为 `*.multiwindow.mp4`，禁止进入合成；没有窗口记录按 v0.4.31 的单次采样通过；日志缺失 / `context_window` 读不到数目，一律判“未验证”，不静默放行。外接服务请把 `execution-policy.json` 的 `tela_server_log` 指到它的日志。
 - 实测依据：RTX 5080 16 GB、INT8 混合主干、1.0MP / 736×1344 / 328 帧（13.38 秒）——单窗峰值 14.99 GB、单段 5 分 03 秒；默认预算 `12gb` 时同一段被切成 6 窗（90 帧/窗、重叠 12 帧、`blend=pin`），耗时反而更长（6 分 08 秒），且每个窗口重读整段提示词，段内姿态会跳（见 `TROUBLESHOOTING.md` §32）。384 帧尚未实测；过不去就报 OOM，不许退回分窗。
 
@@ -61,8 +62,8 @@ Tela 的 DiT 主干有几种权重方案，**默认只用融合主干**（用户
 
 | 模板 | 用途 | DiT 权重 | LoRA |
 |---|---|---|---|
-| `tela-video-ref2va.json` | 多参考图视频（Ref2VA）、动作引导、末帧续接、首帧图生视频 | 默认 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`（8 GB 显存改 `…_w6a8`；INT4 需改模板） | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
-| `tela-video-fl2va.json` | 首帧 / 首尾帧视频（FL2VA） | 同一份混合主干 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` | `minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors` |
+| `tela-video-ref2va.json` | 多参考图视频（Ref2VA）、动作引导、末帧续接、首帧图生视频 | 50 系默认 `…_b25-49_nvfp4`（未装回落 `…-int8`；8 GB 显存改 `…_w6a8`；模式专用 INT4 需改模板） | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
+| `tela-video-fl2va.json` | 首帧 / 首尾帧视频（FL2VA） | 同一份融合主干（50 系 NVFP4 b25-49，其余 INT8） | `minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors` |
 | `tela-image.json` | 静态图（`frames=1`，走 Ref2VA 权重） | 同一份混合主干（图片能力由条目声明） | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
 
 只跑舞蹈 / 短剧 / 动作迁移三条路线，**一份 Ref2VA 权重 + 基础组件 + 一个 LoRA** 就够；FL2VA 那份只在要用首尾帧模板时才下。
@@ -71,11 +72,13 @@ Tela 的 DiT 主干有几种权重方案，**默认只用融合主干**（用户
 
 | 文件 | 实际能力 | 能否自动选作 Ref2VA 视频 |
 |---|---|---|
-| `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` | Ref2VA + FL2VA，INT8 | 能，配 `dit=int8,vae-video-dec=int8` |
-| `minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors` | W6A8 | **不能**：`tela doctor` 会把它标成 `BF16`（文件名规则回落），未经运行时验证 |
+| `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` | NVFP4 融合主干（jfar-z，12.53GB） | 能：50 系优先默认，配 `dit=nvfp4a8,vae-video-dec=int8`；Tela 加载尚未实测 |
+| `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` | INT8 融合主干 | 能：40 系 / AMD / 8GB 以上的通用默认（非 50 系） |
+| `minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors` | W6A8（6bit 融合主干） | 能：8GB 显存档默认，`doctor` 标成 `BF16` 只是文件名回落，登记格式优先 |
 | `minimax_h3_image_pruned_bf16.safetensors` | 仅静态图 | **不能**：缺 `video` 能力 |
+| `minimax-h3-ref2va-int4.safetensors` / `minimax-h3-fl2va-int4.safetensors` | INT4，按模式拆分 | **不能自动选**：两份互不通用，只能显式 `--profile int4` 或手动改模板 |
 
-要用 W6A8，得先在本机真跑通一次、把结论回填 `profiles.json`，否则解析器永远跳过它。
+自动选模只在融合主干（NVFP4 融合 / INT8 / W6A8）之间回落；按模式拆分的专用权重（`ref2va-nvfp4`、`fl2va-nvfp4`、两份 INT4）都被 `never_auto_files` / `never_auto_select` 排除，需要时显式指定。只装了专用权重时，解析器直接报“缺融合主干”，不会替用户猜模式。
 
 ## 2. 第 1 步：安装 tela
 

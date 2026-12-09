@@ -37,8 +37,8 @@
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 18014,
-      "sha256": "1d997b3559d4dd04a095f689276d14ac5be5a4af4c74461ad7c41f3b4f77870e"
+      "bytes": 18129,
+      "sha256": "b268bee70879eb421905eafa53b91b9e7c4add7586d5f0ebbb0cc5a443d8020a"
     },
     {
       "path": "GALGAME_MODE.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 32852,
-      "sha256": "13a00749a769e3f1d847cec719f0b4710601330fa70d124a2b82d8e29fb8cba8"
+      "bytes": 32895,
+      "sha256": "302a99bbcec9376b27330d54caadb5e34e6d29d8726eab7b1bb86268fbc4bd73"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -87,28 +87,28 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 22507,
-      "sha256": "f331faa4bbef6d06737029521fc189c6f963fa6c9ce65fe8e05bff1a2c91a589"
+      "bytes": 22536,
+      "sha256": "8fe70f3fc5cbc4557979cbcaa275da384007eeac43a565580ea0d49ce9ad1bd2"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 39077,
-      "sha256": "0563b13794ec76e6a55e0c953bec21ce48be0039be494c5ff266a133f87d1846"
+      "bytes": 41151,
+      "sha256": "7dc15ffc1e0e041a58ef38e15ae50257dbee712b1fea252c4f44717342a54e22"
     },
     {
       "path": "TROUBLESHOOTING.md",
-      "bytes": 33073,
-      "sha256": "834cb35880bc4c50aaeab1c087b210502c329dba7825189c729516a684b51fc5"
+      "bytes": 32941,
+      "sha256": "8c0ecc7f0dfdf5a42a4534aeee178d24716446c24af893299818d9e7a3b3b99b"
     },
     {
       "path": "USAGE.md",
-      "bytes": 25906,
-      "sha256": "aab675e4f30ce3a0665eae2d8a7a7c84a9974a0492ecafd883f8183ce8eb041a"
+      "bytes": 25955,
+      "sha256": "10940bd8b12a4beeeca79924a31784390390815447c49c86d3766c9f63edfdae"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 28204,
-      "sha256": "f7ae5325177849f3c2afafae38db46ceee182f55092173eb09ee315f2ce4bb93"
+      "bytes": 28265,
+      "sha256": "2b473646102898c3f82d8c3f8a29ba82560e1380a0cbf9bcec66046996689c02"
     },
     {
       "path": "VERSION.json",
@@ -552,8 +552,8 @@
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
-      "bytes": 15145,
-      "sha256": "9416b7ce446716f166bc3469c320a3b1169db353d7c8b7823bd361a53b29840a"
+      "bytes": 16425,
+      "sha256": "83b064d5e002e27f5df12dad0a2e59dae8306fe07b1a4dda7b247783b91bbe59"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -857,8 +857,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 34644,
-      "sha256": "6d75e81a459e9b522a0e14ce928586c88b2a5c49e4a76061e9db52857e47ed6b"
+      "bytes": 34949,
+      "sha256": "6522fce5e5867e4120fa1a38074f192f4c99180ae346dd9807dbfb4238289407"
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -912,8 +912,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 44041,
-      "sha256": "2b2d7cc4db02360383b44932c7a83b61cadc6a38654a0acd4d8309b250a6b71d"
+      "bytes": 46504,
+      "sha256": "5bbc0e2a07f9bec52f7503fb95dc58a2c9de97d715c6fc22a073be55a358b6fa"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -1017,8 +1017,8 @@
     },
     {
       "path": "templates/tela/profiles.json",
-      "bytes": 23730,
-      "sha256": "3824b467a048e2394b59be117881557a518ba59df9be7b5dcd48cf1a6000875e"
+      "bytes": 27580,
+      "sha256": "52dfa6b50c60ac5e75a8bc2f05595b24dc0ba13690ccb7f0f2ac8ad24ce23e09"
     },
     {
       "path": "templates/tela/tela-image.json",
@@ -1272,8 +1272,8 @@
     },
     {
       "path": "tests/test_tela_env.py",
-      "bytes": 30699,
-      "sha256": "b28a6f2398ee9ddf852ca77031c7024c72e51206fdc331e83706f4da7d1a99b5"
+      "bytes": 34274,
+      "sha256": "f5b68351989f8459b97cc38e2c7aa6e760cb3d8ae6ff9f9eed6e988ab94591f2"
     },
     {
       "path": "tests/test_tela_weights.py",
@@ -1787,8 +1787,8 @@
     },
     {
       "path": "tools/tela_env.py",
-      "bytes": 34485,
-      "sha256": "9dce9ea784040e1d1dfd4581eeca43bb2146a2a75837f11abcb66f98b730c4e1"
+      "bytes": 35251,
+      "sha256": "1bc56bc8e0ce9657db734d03646f896b007a7e47d079f8ef84bdf6f253b4a70b"
     },
     {
       "path": "tools/validate_extra_model_paths.py",

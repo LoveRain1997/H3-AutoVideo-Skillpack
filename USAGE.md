@@ -78,7 +78,7 @@ ffmpeg -version
 
 Tela 是 MiniMax-H3 的另一个执行引擎：一个可执行文件加量化权重，不经过 ComfyUI，**你不需要准备任何工作流**。适合不想搭工作流、或想用它的量化权重的人。只覆盖舞蹈 / 短剧 / 动作迁移三条视频路线；生图仍走 ComfyUI。
 
-1. **装引擎、下权重**：按 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) 操作。让 AI 代劳时，它先跑只读探针列出缺什么，**你同意后才开始下载**（默认 INT8 混合主干 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`，8 GB 显存用 `…_w6a8`，备用 INT4）。
+1. **装引擎、下权重**：按 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) 操作。让 AI 代劳时，它先跑只读探针列出缺什么，**你同意后才开始下载**（50 系默认 NVFP4 融合主干 `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4`，40 系 / AMD 用 INT8 融合主干 `…_b25-49-int8`，8 GB 显存用 `…_w6a8`）。
 2. **确认环境**：`python tools/tela_env.py check` 退出码为 0（在 Skillpack 仓库根目录运行）。
 3. **任务里怎么配**：构建配置写 `"engine": "tela"`，工作流用 `skillpack://templates/tela/…` 引用包内模板，把探针打印的 `tela_bin` / `tela_models` 填进 `execution_policy`。三份现成示例：`examples/build-config.tela-{dance,drama,motion-transfer}.example.json`。规则见 [tela-engine.md](skills/python-script-generator/references/tela-engine.md)。
 4. **启动方式不变**：双击任务目录的 `一键启动.bat`。启动器会问一次引擎（`[1] ComfyUI` / `[2] Tela`，回车 = 默认；工程写了 `engine: "tela"` 时默认就是 Tela），随后自动拉起 `tela serve`、等它就绪、跑 Runner、结束时收掉；日志在 `tela-server.log`。

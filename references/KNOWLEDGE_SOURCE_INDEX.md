@@ -169,3 +169,11 @@ Facts used: NVFP4 is introduced with the Blackwell architecture and its real ker
 
 Consumed by: `templates/tela/profiles.json` (`runtime_compatibility.NVFP4`, `resolver.never_auto_note`, `vram_guidance._nvfp4_optional`), `TELA_SETUP_GUIDE.md` 权重表, `tools/tela_env.py` 的 `requires_cc` 判定与 `tests/test_tela_env.py` 的 16GB / 40 系 / AMD 用例.
 
+**Source 3:** `jfar-z/MiniMax-H3-FL2VA-Ref2VA-Hybrid-NVFP4` — https://huggingface.co/jfar-z/MiniMax-H3-FL2VA-Ref2VA-Hybrid-NVFP4 （2026-12-09 读取）
+
+Read: model card, file table, merge method, validation status. Facts used: `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` is 12,528,636,800 bytes, sha256 `ddd194e1675d53e51f96c3e0c9cda75b0108ad2b62a035eab9be06214236e7d7`; it keeps the FL2VA NVFP4 base and replaces the AdaLN projection weight/bias of blocks 25–49 with the Ref2VA tensors (50 replaced tensors, 1,082 FL2VA tensors retained, all 200 NVFP4 layers untouched); the publisher validated both Ref2VA reference-conditioning and FL2VA first/last-frame paths in ComfyUI with video+audio output.
+
+Consumed by: `templates/tela/profiles.json` (`profiles.nvfp4_hybrid`), `TELA_SETUP_GUIDE.md` §1 下载条目, `skills/python-script-generator/references/tela-engine.md` §默认权重.
+
+Boundary: community experimental tensor-selection merge, not an official MiniMax release; validation is four cases at fixed seeds, so it does **not** establish that NVFP4 quality beats INT8. It was validated in **ComfyUI**, not in Tela: loading this ComfyUI NVFP4 packing in Tela is still unmeasured, and a ComfyUI success must not be reported as a Tela success.
+
