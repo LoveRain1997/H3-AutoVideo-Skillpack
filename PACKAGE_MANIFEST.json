@@ -92,8 +92,8 @@
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 38357,
-      "sha256": "f0204a278a1c8a309c14e950397a01f5b0e7955f498a2a63cce33fc257dcc517"
+      "bytes": 38847,
+      "sha256": "8a56ae0f7fbc1b47223b7bbd0165e378d2ce685b568f77721e7841c466be198b"
     },
     {
       "path": "TROUBLESHOOTING.md",
@@ -912,8 +912,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 43009,
-      "sha256": "5f41d140be700f02e8df3b726c6630486b9b0b1082f25257e69dd89ad6fb32e8"
+      "bytes": 43325,
+      "sha256": "c98a4dc54cba6838bf6cfff79d673d798ad3b8d5bbbe165d2d4260905740351d"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -1017,8 +1017,8 @@
     },
     {
       "path": "templates/tela/profiles.json",
-      "bytes": 23308,
-      "sha256": "5df1596a8dd987e91ae976249b3b984ef3c20f9d389aa80fa31d03f2bbd0de55"
+      "bytes": 23574,
+      "sha256": "13b5189643883e78b406efeddb717025b76a188bada49c938caeace62953a767"
     },
     {
       "path": "templates/tela/tela-image.json",
@@ -1272,8 +1272,8 @@
     },
     {
       "path": "tests/test_tela_env.py",
-      "bytes": 29796,
-      "sha256": "3180070b6324bee3b63794a1283876cfc097fbcb5cb18647cdf9b43ebd270944"
+      "bytes": 30699,
+      "sha256": "b28a6f2398ee9ddf852ca77031c7024c72e51206fdc331e83706f4da7d1a99b5"
     },
     {
       "path": "tests/test_tela_weights.py",

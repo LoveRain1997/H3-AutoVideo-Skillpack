@@ -91,7 +91,7 @@
         120,
         121
       ],
-      "note": "可选加速档（显式 --profile nvfp4），不是默认。只在两模式用途下省显存；跨模式或需要 T2VA/L2VA 时用 int8 融合主干，避免按模式分别下载权重"
+      "note": "可选加速档（显式 --profile nvfp4），不是默认。只在 RTX 50 系（sm_120 / 121）可用；RTX 40 系（sm_89）、老 NVIDIA 卡与 AMD 没有 NVFP4 支持，统一用普通 INT8 融合主干。跨模式或需要 T2VA/L2VA 时也用 int8 融合主干，避免按模式分别下载权重"
     },
     "INT4": {
       "quant": "dit=w4a8,vae-video-dec=int8",
@@ -188,7 +188,7 @@
   },
   "vram_guidance": {
     "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。预算只决定「用哪套工作流 / 权重档」，不决定切窗、不缩短时长、不降分辨率；真爆显存就让任务明确失败并报给用户（见 single_pass_policy）。实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
-    "_nvfp4_optional": "NVFP4 是可选的显式加速档（--profile nvfp4），不是任何显存档的默认：它按模式拆成互不通用的专用权重，跨模式就要再下载。默认一律 int8 融合主干（8GB 档 w6a8 融合主干）。NVFP4 受 requires_cc 120/121 约束",
+    "_nvfp4_optional": "NVFP4 只在 RTX 50 系（sm_120 / sm_121）可用，且是可选显式加速档（--profile nvfp4），不是任何显存档的默认：它按模式拆成互不通用的专用权重，跨模式就要再下载。RTX 40 系（sm_89）、更老的 NVIDIA 卡和 AMD 一律用普通 INT8 融合主干（8GB 档用同款主干的 w6a8）。NVFP4 受 requires_cc 120/121 约束，cc 为空的非 NVIDIA 设备直接拒绝",
     "single_pass_policy": {
       "_note": "TELA_SINGLE_PASS_POLICY（用户 2026-12-09 定稿）：单窗是整个 H3 流水线的硬执行合同，不是 Tela 的可选配置。",
       "windowing": "forbidden",
