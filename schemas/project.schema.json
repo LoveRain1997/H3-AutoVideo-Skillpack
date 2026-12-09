@@ -429,7 +429,7 @@
      "type": "integer",
      "minimum": 1,
      "maximum": 3,
-     "description": "drama：本 Job 承载的真实镜头数，默认 1（一镜一 Job）。仅当工作流时长固定时允许 >1（旧版豁免字段）；drama-director-plan/v1 的一镜一 Job 由计划结构保证，Runner 忽略此字段"
+     "description": "drama：本 Job 承载的真实镜头数，默认 1（一镜一 Job）。>1 表示该 Job 内有多镜切换；drama-director-plan/v2 用 job.shot_refs 声明镜头，Runner 忽略此字段"
     },
     "video_workflow": {
      "type": "string",

@@ -188,7 +188,7 @@ def flow_drama(root: Path) -> None:
     print("[drama] 完整一集计划 → 全集母稿 → 全部 Job 派生")
     d = init_workspace(root, "drama")
     (d / "task" / "drama").mkdir(parents=True, exist_ok=True)
-    plan = json.loads((REPO / "examples" / "drama" / "director-plan-v1.example.json")
+    plan = json.loads((REPO / "examples" / "drama" / "drama-plan.example.json")
                       .read_text(encoding="utf-8"))
     plan["synthetic_fixture"] = True
     write(d / "task" / "drama" / "drama-plan.json", plan)

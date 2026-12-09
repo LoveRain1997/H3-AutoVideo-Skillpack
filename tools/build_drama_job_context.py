@@ -12,7 +12,10 @@ continuity state - never the whole project's characters or research material:
   - user hard constraints and creative freedom (from the user contract)
   - the scene(s)/beats the job's shot draws on
   - characters/assets actually in frame, with their asset/reference ids
-  - all six-track events of the job
+  - the Job's event tracks, sliced from the Scene's authoritative scene_timeline
+    and shifted to Job-local seconds (seven tracks, sound_events included)
+  - the sound contract: voice profiles of everyone who speaks or is in frame,
+    the Scene's audio direction, and the audio handoff in/out
   - handoff in/out
   - H3 mode allowance: mode + duration limit read from the plan/job
     (max_duration comes only from a verified registry record, when found)
@@ -145,15 +148,27 @@ def main(argv: list[str] | None = None) -> int:
     if job is None:
         print(f"ERROR: job {args.job!r} not found in plan", file=sys.stderr)
         return 1
-    for sh in scene.get("shots", []):
-        if sh.get("shot_id") == job.get("shot_id"):
-            shot = sh
-            break
+    # v2: a Job may carry several real shots (shot_refs); v1/migrated plans carry shot_id.
+    shot_ids = _job_shot_ids(job)
+    shots = [sh for sh in scene.get("shots", []) if sh.get("shot_id") in shot_ids]
+    shot = shots[0] if shots else None
+
+    # One clock per Scene. The Job-local timeline is derived by slicing the Scene
+    # timeline, never maintained as a second hand-written axis.
+    start, end, window_source = _job_scene_window(scene, job)
+    dur = float(job.get("duration_seconds") or 0)
+    timeline, timeline_source, timeline_conflicts = _job_timeline(scene, job, start, end)
+    if timeline_source == "job_local" and _scene_timeline(scene):
+        print(f"NOTE {args.job}: scene_timeline exists but this Job still carries a hand-written "
+              "timeline; the Job copy is used (migrate to scene-only events)", file=sys.stderr)
+    if timeline_conflicts:
+        print(f"NOTE {args.job}: timeline split detected between scene_timeline and job.timeline: "
+              f"{', '.join(timeline_conflicts[:4])}", file=sys.stderr)
 
     # characters/assets actually in frame (union of shot composition, timeline, handoffs)
     frame_chars: list[str] = []
     for ev in [e for t in ("actor_events", "performance_events", "dialogue_events", "reaction_events")
-               for e in job.get("timeline", {}).get(t, [])]:
+               for e in timeline.get(t, [])]:
         cid = ev.get("character_id")
         if cid and cid not in frame_chars:
             frame_chars.append(cid)
@@ -162,8 +177,8 @@ def main(argv: list[str] | None = None) -> int:
         cid = c.get("character_id")
         if cid and cid not in frame_chars:
             frame_chars.append(cid)
-    if shot:
-        for cid in shot.get("composition", {}).get("frame_subjects", []):
+    for sh in shots:
+        for cid in (sh.get("composition") or {}).get("frame_subjects", []):
             if cid not in frame_chars:
                 frame_chars.append(cid)
 
@@ -171,9 +186,15 @@ def main(argv: list[str] | None = None) -> int:
     states = [cs for cs in plan.get("story_model", {}).get("character_states", [])
               if cs.get("character_id") in frame_chars]
 
-    # canonical dialogue lines used by this job
-    line_ids = {e.get("line_id") for e in job.get("timeline", {}).get("dialogue_events", [])}
+    # canonical dialogue lines used by this job; text stays in one place only
+    line_ids = {e.get("line_id") for e in timeline.get("dialogue_events", [])}
     lines = [ln for ln in plan.get("dialogue_lines", []) if ln.get("line_id") in line_ids]
+
+    # voice identity crosses Jobs; (S1)/(S2) are per-prompt speaker ids
+    voice_ids = {ln.get("voice_profile_id") for ln in lines if ln.get("voice_profile_id")}
+    voice_profiles = [v for v in plan.get("voice_profiles", [])
+                      if v.get("voice_id") in voice_ids
+                      or (not voice_ids and v.get("character_id") in frame_chars)]
 
     # H3 capability: derived from the STRUCTURED h3_mode only (video.h3.<mode>).
     # Status and duration limit are facts copied from the registry; nothing here decides
@@ -193,8 +214,6 @@ def main(argv: list[str] | None = None) -> int:
     # scene-local, so a job-local [0, dur] comparison silently picks the wrong beat
     # for every job after the first. Prefer an explicit job.scene_time_range; fall
     # back to the sum of previous job durations and mark the context as legacy.
-    dur = job.get("duration_seconds", 0)
-    start, end, timebase = _job_scene_window(scene, job)
     beat_refs = job.get("beat_refs")
     beats = []
     for b in scene.get("beats", []):
@@ -233,10 +252,13 @@ def main(argv: list[str] | None = None) -> int:
         "plan_status": plan.get("status"),
         "plan_version": plan.get("plan_version"),
         "job_id": job.get("job_id"),
-        "shot_id": job.get("shot_id"),
+        "shot_refs": shot_ids,
+        "shot_id": job.get("shot_id") or (shot_ids[0] if shot_ids else None),
         "scene_id": scene.get("scene_id"),
         "duration_seconds": dur,
-        "job_scene_time_range": {"start": start, "end": end, "source": timebase},
+        "job_scene_time_range": {"start": start, "end": end, "source": window_source},
+        "timeline_source": timeline_source,
+        "timeline_conflicts": timeline_conflicts,
         "beat_refs": beat_refs if isinstance(beat_refs, list) else [],
         "h3_mode": mode,
         "h3_limits": {"max_duration_seconds": capability["max_duration_seconds"]},
@@ -258,8 +280,14 @@ def main(argv: list[str] | None = None) -> int:
         "assets_in_frame": asset_refs,
         "beats": beats,
         "shot_design": shot,
-        "timeline": job.get("timeline", {}),
+        "shot_designs": shots,
+        "timeline": timeline,
+        "sound_events": timeline.get("sound_events", []),
+        "audio_direction": scene.get("audio_direction", {}),
         "dialogue_lines": lines,
+        "voice_profiles": voice_profiles,
+        "audio_handoff_in": (job.get("handoff_in") or {}).get("audio", {}),
+        "audio_handoff_out": (job.get("handoff_out") or {}).get("audio", {}),
         "handoff_in": job.get("handoff_in", {}),
         "handoff_out": job.get("handoff_out", {}),
         "acceptance": job.get("acceptance", []),
@@ -275,6 +303,80 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(payload, end="")
     return 0
+
+
+TRACKS = ("actor_events", "performance_events", "dialogue_events", "reaction_events",
+          "camera_events", "composition_events", "sound_events")
+
+
+def _job_shot_ids(job: dict) -> list[str]:
+    """Real shots carried by one generation. v2 writes shot_refs; v1 wrote shot_id."""
+    refs = job.get("shot_refs")
+    if isinstance(refs, list) and refs:
+        return [str(x) for x in refs]
+    sid = job.get("shot_id")
+    return [str(sid)] if sid else []
+
+
+def _scene_timeline(scene: dict) -> dict | None:
+    tl = scene.get("scene_timeline")
+    return tl if isinstance(tl, dict) else None
+
+
+def _slice_events(events, start: float, end: float) -> list[dict]:
+    """Events overlapping [start, end) on the Scene clock -> Job-local [0, dur)."""
+    out: list[dict] = []
+    for ev in events or []:
+        if not isinstance(ev, dict):
+            continue
+        s, e = ev.get("start"), ev.get("end")
+        if not isinstance(s, (int, float)) or not isinstance(e, (int, float)):
+            continue
+        if e <= start or s >= end:
+            continue
+        item = dict(ev)
+        item["scene_start"] = round(float(s), 3)
+        item["scene_end"] = round(float(e), 3)
+        item["start"] = round(max(float(s), start) - start, 3)
+        item["end"] = round(min(float(e), end) - start, 3)
+        if item["end"] <= 0:
+            continue
+        out.append(item)
+    out.sort(key=lambda x: (x["start"], x["end"], str(x.get("event_id", ""))))
+    return out
+
+
+def _timeline_diff(sliced: dict, job_timeline: dict | None, offset: float) -> list[str]:
+    """Compare the derived slice with a hand-written Job timeline (migration aid)."""
+    if not isinstance(job_timeline, dict):
+        return []
+    diffs: list[str] = []
+    for track in TRACKS:
+        written = {e.get("event_id"): e for e in (job_timeline.get(track) or [])
+                   if isinstance(e, dict) and e.get("event_id")}
+        for ev in sliced.get(track, []):
+            other = written.get(ev.get("event_id"))
+            if not other:
+                continue
+            for key in ("start", "end"):
+                a, b = float(ev[key]), float(other.get(key, 0)) + offset
+                if abs(a - b) > 0.05:
+                    diffs.append(f"{track}.{ev['event_id']}.{key} {a:.2f}!={b:.2f}")
+    return diffs
+
+
+def _job_timeline(scene: dict, job: dict, start: float, end: float) -> tuple[dict, str, list[str]]:
+    """Return (timeline, source, conflicts).
+
+    scene_timeline present -> slice it (the authoritative path). Otherwise the
+    hand-written Job timeline is used and the context says so honestly.
+    """
+    st = _scene_timeline(scene)
+    if st is not None:
+        sliced = {t: _slice_events(st.get(t), start, end) for t in TRACKS}
+        return sliced, "scene", _timeline_diff(sliced, job.get("timeline"), start)
+    written = job.get("timeline") if isinstance(job.get("timeline"), dict) else {}
+    return {t: list(written.get(t) or []) for t in TRACKS}, "job_local", []
 
 
 def _job_scene_window(scene: dict, job: dict) -> tuple[float, float, str]:

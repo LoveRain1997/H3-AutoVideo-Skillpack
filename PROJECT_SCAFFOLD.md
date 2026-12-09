@@ -54,7 +54,7 @@
 │   ├── api-analysis.md        # 工作流分析（P2 产物；engine=tela 时没有这一步，不建）
 │   ├── reference-map.json     # 参考图权责（reference-mapper 产物；设计源文件）
 │   ├── knowledge_trace.json   # 知识溯源（舞蹈 G1–G4 产物）
-│   └── drama/drama-plan.json  # 短剧导演规划（drama 必交：导演命题/故事模型/六轨时间轴，一镜一 Job；设计源文件，不是 build.py 产物）
+│   └── drama/drama-plan.json  # 短剧导演规划（drama 必交：导演命题/故事模型/Scene 权威七轨时间轴（含声音事件），Job 默认一镜、可承载多镜；设计源文件，不是 build.py 产物）
 ├── workflow_first.api.json    # 首段 API（build.py 产物，禁止手编）
 ├── workflow_cont.api.json     # 续接 API（单链任务可省）
 ├── workflow.api.json          # = first 的兼容别名（build.py 产物）

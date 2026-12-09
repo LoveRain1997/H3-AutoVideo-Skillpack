@@ -13,7 +13,7 @@
 - 提示词的产出格式（`final_format.py`）：编号顺序与数量、时长与版本、字段族、时间码、标签角色、entry 与 outgoing 两句、图片引擎与哈希、无规划残留；
 - 能力登记的状态——只提示一行，不判失败。
 
-**不在机器检查范围内**：计划是否符合 schema、编号与引用能否解析、时间轴、`handoff_out → handoff_in` 是否衔接、剪辑关系与接缝手段是否成立。这些由导演按 `schemas/drama-director-plan-v1.schema.json` 写全，由本轮评审核对。
+**不在机器检查范围内**：计划是否符合 schema、编号与引用能否解析、时间轴、`handoff_out → handoff_in` 是否衔接、剪辑关系与接缝手段是否成立。这些由导演按 `schemas/drama-plan-v2.schema.json` 写全，由本轮评审核对。
 
 格式检查通过只说明文件能被下游读懂。下面所有维度都**不能**用数量、字数、镜头条数、分支条数直接下结论。
 

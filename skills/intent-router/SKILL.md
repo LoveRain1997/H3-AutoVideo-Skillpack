@@ -46,7 +46,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 
 ## 硬规则
 
-- 无论哪种意图，**都不生成图像分镜**（宫格、关键帧图、视觉分镜图）。唯一的文字镜头设计在 drama：`mode=drama` 必须先经 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（导演命题 / 故事模型 / 六轨时间轴，一镜一 Job）过结构门并通过独立评审，才写 H3 提示词；dance 仍只做段计划。
+- 无论哪种意图，**都不生成图像分镜**（宫格、关键帧图、视觉分镜图）。唯一的文字镜头设计在 drama：`mode=drama` 必须先经 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（导演命题 / 故事模型 / Scene 权威七轨时间轴，Job 默认一镜、可承载多镜）过结构门并通过独立评审，才写 H3 提示词；dance 仍只做段计划。
 - drama 的资产必须落三类：`character` / `scene` / `prop`；每类独立自包含 prompt。
 - dance 的歌词可有可无：无歌词不编造，无音乐不编造 BPM。
 - **motion_transfer 的反推必须先过复述确认门**：源视频动作/时间/不对称结尾理解错会全片错；**N 个源视频全部反推 + 联合分析 + 用户确认之前，不得编译任何迁移提示词**。

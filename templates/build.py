@@ -334,7 +334,7 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
         items = []
         for scene in doc.get("scenes") or []:
             for jb in scene.get("jobs") or []:
-                # drama-director-plan/v1 uses job_id/duration_seconds; legacy
+                # drama-director-plan/v1 and v2 use job_id/duration_seconds; legacy
                 # v1-v3 plans used id/seconds - both shapes are read here.
                 items.append({"id": jb.get("job_id") or jb.get("id"),
                               "seconds": jb.get("duration_seconds", jb.get("seconds")),

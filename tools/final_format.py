@@ -24,7 +24,13 @@ REQUIRED_RE2VA = ["subject_definitions", "summary", "retention_analysis",
 FILLER = ["cinematic", "cinematic look", "film-like", "hollywood", "氛围感", "电影感", "高级质感"]
 RESIDUE = [r"\bDR-\d", r"\bDC-\d\d", r"\b\d{1,3}\s*(?:°|deg|degrees)\b", r"\bdecision card\b"]
 ENTRY = re.compile(r"\b(INITIAL REFERENCE|CONTINUOUS HANDOFF|REFERENCE RESET|VISUAL RE-ANCHOR)\b", re.I)
-TC = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})\.(\d{2})|(?<![\d.])(\d{1,3})\.(\d{2})s")
+# Official H3 cut time is MM:SS.mmm ("[Shot 2] At 00:03.500,"). Older segments used
+# MM:SS.hh or N.NNs; those stay readable but a batch may not mix families.
+TC = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})\.(\d{2,3})(?!\d)|(?<![\d.])(\d{1,3})\.(\d{2})s")
+SHOT = re.compile(r"\[Shot\s+(\d+)\]")
+SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
+SOUND_CATEGORIES = {"footstep", "prop_foley", "impact", "environment_event", "human_nonverbal",
+                    "diegetic_music", "device_sound", "transition_sound"}
 SECT = re.compile(r"^(subject_definitions|summary|retention_analysis|detailed_description|"
                   r"overall_soundscape|non_diegetic_music|integrated_multimodal_description):", re.M)
 ENGINES = {"comfyui", "comfyui+qwen2.1", "qwen2.1"}
@@ -76,20 +82,93 @@ def collect_prompts(root: Path, given: Path) -> tuple[Path, list[Path], str]:
     return given, [], ""
 
 
+def plan_checks(plan: dict, r: R) -> None:
+    """Checks that belong to the plan itself, decidable without any prompt.
+
+    One clock (no two hand-maintained axes), H3's 4-15s generation window, a
+    contiguous Job sequence, sound events bound to a visible trigger, audio
+    handoff that actually matches across a Job seam.
+    """
+    jobs = [(sc, j) for sc in plan.get("scenes", []) for j in sc.get("jobs", [])]
+    durations = [(j.get("job_id"), j.get("duration_seconds")) for _, j in jobs]
+    numeric = [(jid, float(d)) for jid, d in durations
+               if isinstance(d, (int, float)) and not isinstance(d, bool)]
+    bad = [f"{jid}:{d}" for jid, d in numeric if not 4 <= d <= 15]
+    if bad:
+        r.fail("job-duration", f"outside H3's 4-15s single generation: {bad[:6]}", "E_DURATION_RANGE")
+    else:
+        r.ok("job-duration", f"{len(numeric)} job(s) inside 4-15s")
+
+    window_bad, handoff_bad, ref_bad, sound_bad = [], [], [], []
+    v2 = str(plan.get("schema_version") or "").endswith("/v2")
+    for sc in plan.get("scenes", []):
+        prev_end = None
+        prev_job = None
+        prev_audio_out = None
+        shots = {sh.get("shot_id") for sh in sc.get("shots", [])}
+        for j in sc.get("jobs", []):
+            jid, dur, rng = j.get("job_id"), j.get("duration_seconds"), j.get("scene_time_range")
+            if isinstance(rng, list) and len(rng) == 2:
+                if prev_end is not None and abs(float(rng[0]) - prev_end) > 0.05:
+                    window_bad.append(f"{jid}: starts {rng[0]} after previous end {prev_end}")
+                if isinstance(dur, (int, float)) and abs((float(rng[1]) - float(rng[0])) - float(dur)) > 0.05:
+                    window_bad.append(f"{jid}: window {rng} vs duration {dur}")
+                prev_end = float(rng[1])
+            refs = j.get("shot_refs") or ([j["shot_id"]] if j.get("shot_id") else [])
+            if not refs and v2:
+                ref_bad.append(f"{jid}: no shot_refs")
+            for sid in refs:
+                if shots and sid not in shots:
+                    ref_bad.append(f"{jid}: unknown shot {sid}")
+            audio_out = (j.get("handoff_out") or {}).get("audio")
+            if prev_job is not None and isinstance(prev_audio_out, dict) and prev_audio_out:
+                audio_in = (j.get("handoff_in") or {}).get("audio")
+                if audio_in != prev_audio_out:
+                    handoff_bad.append(f"{prev_job}->{jid}: audio handoff differs")
+            prev_audio_out = audio_out
+            prev_job = jid
+        st = sc.get("scene_timeline") or {}
+        for track in ("sound_events",):
+            for ev in st.get(track, []) or []:
+                missing = [k for k in ("event_id", "source", "trigger_ref", "category")
+                           if not str(ev.get(k) or "").strip()]
+                if missing:
+                    sound_bad.append(f"{sc.get('scene_id')}.{track}: {ev.get('event_id', '?')} missing {missing}")
+                elif ev.get("category") not in SOUND_CATEGORIES:
+                    sound_bad.append(f"{ev.get('event_id')}: unknown category {ev.get('category')!r}")
+    if window_bad:
+        r.fail("scene-window", "; ".join(window_bad[:4]), "E_SCENE_WINDOW")
+    else:
+        r.ok("scene-window", "Job windows contiguous and match durations")
+    if ref_bad:
+        r.fail("shot-refs", "; ".join(ref_bad[:4]), "E_SHOT_REF")
+    else:
+        r.ok("shot-refs", "every Job names real shots")
+    if handoff_bad:
+        r.fail("audio-handoff", "; ".join(handoff_bad[:4]), "E_AUDIO_HANDOFF")
+    else:
+        r.ok("audio-handoff", "picture continuity is not mistaken for sound continuity")
+    if sound_bad:
+        r.fail("sound-events", "; ".join(sound_bad[:4]), "E_SOUND_EVENT_CONTRACT")
+    else:
+        r.ok("sound-events", "each sound event has a source and a trigger")
+
+
 def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
+    plan_doc, jobs = None, []
+    if plan is not None and plan.is_file():
+        plan_doc = json.loads(plan.read_text(encoding="utf-8"))
+        jobs = [j for sc in plan_doc.get("scenes", []) for j in sc.get("jobs", [])]
+        plan_checks(plan_doc, r)
     prompts, files, pat = collect_prompts(root, prompts)
     if not files:
-        if plan is not None and plan.is_file():
+        if plan_doc is not None:
             r.fail("file-set", f"plan exists but no segNN.md / jobNN.md under {prompts}",
                    "E_DELIVERY_MISSING")
         else:
             r.skip("file-set", f"no segNN.md / jobNN.md under {prompts}")
         return
     job_mode = pat == "job*.md"
-    plan_doc, jobs = None, []
-    if plan and plan.is_file():
-        plan_doc = json.loads(plan.read_text(encoding="utf-8"))
-        jobs = [j for sc in plan_doc.get("scenes", []) for j in sc.get("jobs", [])]
 
     # 1 naming & count
     names = [f.stem for f in files]
@@ -103,7 +182,7 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         r.ok("file-set", f"{len(files)} {prefix} prompt(s)")
 
     bodies = {f: body_of(f.read_text(encoding="utf-8")) for f in files}
-    versions = {header_value(bodies[f] if False else f.read_text(encoding="utf-8"), "version") for f in files}
+    versions = {header_value(f.read_text(encoding="utf-8"), "version") for f in files}
     # 2 version uniformity
     if len(versions - {None}) > 1:
         r.fail("version", f"mixed versions: {sorted(v for v in versions if v)}", "E_VERSION_MIXED")
@@ -148,17 +227,67 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     tc_bad, fams = [], set()
     for f, body in bodies.items():
         for mm in TC.finditer(body):
-            fams.add("mm:ss.hh" if mm.group(1) else "N.NNs")
-            if mm.group(1) and int(mm.group(2)) >= 60:
-                tc_bad.append(f"{f.stem}: illegal seconds {mm.group(0)}")
-            if mm.group(4) and durations.get(f) and float(mm.group(0)[:-1]) > durations[f] + 0.01:
-                tc_bad.append(f"{f.stem}: {mm.group(0)} beyond segment {durations[f]}s")
+            if mm.group(1):
+                fam = "mm:ss.mmm" if len(mm.group(3)) == 3 else "mm:ss.hh"
+                secs = int(mm.group(2))
+                value = int(mm.group(1)) * 60 + secs + int(mm.group(3)) / (10 ** len(mm.group(3)))
+                label = mm.group(0)
+            else:
+                fam = "N.NNs"
+                secs = None
+                value = float(mm.group(4))
+                label = mm.group(0)[:-1]
+            fams.add(fam)
+            if secs is not None and secs >= 60:
+                tc_bad.append(f"{f.stem}: illegal seconds {label}")
+            if durations.get(f) and value > durations[f] + 0.01:
+                tc_bad.append(f"{f.stem}: {label} beyond segment {durations[f]}s")
     if len(fams) > 1:
         tc_bad.append(f"mixed families {sorted(fams)}")
     if tc_bad:
         r.fail("timecode", "; ".join(tc_bad[:4]), "E_TIMECODE")
     else:
         r.ok("timecode", next(iter(fams), "none"))
+
+    # 5b shot syntax (drama only): [Shot 1] has no timestamp, later shots carry a
+    # strictly increasing MM:SS.mmm cut inside the Job, and the count matches shot_refs.
+    if job_mode:
+        shot_bad = []
+        for f, body in bodies.items():
+            idx = int(re.sub(r"[^0-9]", "", f.stem))
+            job = jobs[idx - 1] if jobs and 0 < idx <= len(jobs) else {}
+            dur = durations.get(f)
+            refs = job.get("shot_refs") or ([job["shot_id"]] if job.get("shot_id") else [])
+            hits = list(SHOT.finditer(body))
+            nums = [int(m.group(1)) for m in hits]
+            if not nums:
+                shot_bad.append(f"{f.stem}: no [Shot 1]")
+                continue
+            if nums != list(range(1, len(nums) + 1)):
+                shot_bad.append(f"{f.stem}: shot numbers {nums[:6]}")
+            if refs and len(nums) != len(refs):
+                shot_bad.append(f"{f.stem}: {len(nums)} [Shot] vs {len(refs)} shot_refs")
+            times = []
+            for i, m in enumerate(hits):
+                tail = body[m.end():m.end() + 40]
+                stamp = SHOT_AT.search(tail)
+                if i + 1 == 1:
+                    if stamp:
+                        shot_bad.append(f"{f.stem}: [Shot 1] must not carry a timestamp")
+                    continue
+                if not stamp:
+                    shot_bad.append(f"{f.stem}: [Shot {i + 1}] missing 'At MM:SS.mmm'")
+                    continue
+                t = int(stamp.group(1)) * 60 + int(stamp.group(2)) + int(stamp.group(3)) / 1000
+                times.append(t)
+                if dur and t > dur + 0.01:
+                    shot_bad.append(f"{f.stem}: cut {stamp.group(0).strip()} beyond {dur}s")
+            if times != sorted(times) or len(set(times)) != len(times):
+                shot_bad.append(f"{f.stem}: cut times not strictly increasing {times}")
+        if shot_bad:
+            r.fail("shot-syntax", "; ".join(shot_bad[:4]), "E_SHOT_SYNTAX")
+        else:
+            r.ok("shot-syntax", "first shot untimed, later cuts ordered")
 
     # 6 label roles — a role is declared when the label is introduced inside
     # subject_definitions (identity/world/light authority all live there).

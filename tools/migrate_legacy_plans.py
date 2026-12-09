@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""One-way migration tool: legacy director-plan v1/v2/v3 -> drama-director-plan/v1.
+"""One-way migration tool: legacy director-plan v1/v2/v3 -> drama-director-plan/v2.
 
   python tools/migrate_legacy_plans.py migrate <legacy-plan.json> \
       --out task/drama/drama-plan.json [--report migration-report.json] [--dry-run]
 
 Contract (spec section 18):
   - the input file is READ-ONLY, never written or moved;
-  - Scene/Shot/Job IDs are preserved when they already fit v1 patterns, otherwise
+  - Scene/Shot/Job IDs are preserved when they already fit the patterns, otherwise
     renamed to the pattern and the original recorded in legacy_unmapped;
   - legacy knowledge_decisions become legacy_decisions (history only, never
     auto-promoted to approved decisions);
   - legacy grammar / rhythm / budget rules stay in legacy_unmapped for human
-    judgement - they do not become v1 creative constraints;
-  - the six-track timeline maps directly to v1 tracks (no capacity sums);
-  - missing audience/story models become explicit needs_review placeholders,
-    never fabricated facts;
+    judgement - they do not become creative constraints;
+  - event times are lifted into one Scene clock (scene_timeline); Job-local
+    timelines become derived, not a second hand-written axis;
+  - missing audience/story/voice/audio models become explicit needs_review
+    placeholders, never fabricated facts;
   - migrated plan status is always needs_review;
   - the report lists mapped / unmapped / needs_review / dropped; dropped == 0.
 """
@@ -259,7 +260,7 @@ def migrate_plan(old: dict, mig: Migration) -> tuple[dict, dict]:
         mig.dropped.append("scenes: legacy plan has no scenes")
 
     plan_out = {
-        "schema_version": "drama-director-plan/v1",
+        "schema_version": "drama-director-plan/v2",
         "plan_id": "DRP-MIGRATED-" + datetime.now().strftime("%Y%m%d%H%M%S"),
         "project_id": "needs_review",
         "plan_version": 1,
@@ -287,6 +288,83 @@ def migrate_plan(old: dict, mig: Migration) -> tuple[dict, dict]:
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     return plan_out, {"source_version": version}
+
+
+def upgrade_to_v2(plan: dict, mig: Migration) -> dict:
+    """Lift the migrated v1 plan onto the v2 contract without inventing content.
+
+    Structural only: one Scene clock assembled from the old Job-local tracks,
+    shot_refs, integer 4-15s Jobs, one voice registry entry per speaker and a
+    placeholder audio direction the director must fill. Everything placed here
+    as `needs_review` is reported, not silently accepted.
+    """
+    plan["schema_version"] = "drama-director-plan/v2"
+    tracks = ("actor_events", "performance_events", "dialogue_events", "reaction_events",
+              "camera_events", "composition_events")
+
+    voices: dict[str, str] = {}
+    for line in plan.get("dialogue_lines", []):
+        cid = str(line.get("character_id") or "needs_review")
+        line.setdefault("vocal_mode", "on_screen_dialogue")
+        line.setdefault("face_visible", True)
+        line.setdefault("delivery", {"emotion": "needs_review", "intensity": "medium",
+                                     "pace": "measured", "breath": "controlled"})
+        if cid not in voices:
+            vid = f"VOICE-{len(voices) + 1:03d}"
+            voices[cid] = vid
+            plan.setdefault("voice_profiles", []).append({
+                "voice_id": vid, "character_id": cid, "language": line.get("language") or "Chinese",
+                "voice_description": "needs_review: voice identity, timbre and pace must be declared",
+                "pitch": "medium", "speaking_rate": "measured",
+            })
+        line["voice_profile_id"] = voices[cid]
+    plan.setdefault("voice_profiles", [])
+    if voices:
+        mig.add_review("dialogue_lines: vocal_mode/face_visible/delivery and voice_profiles are "
+                       "placeholders - the director must declare how each line is performed")
+
+    for scene in plan.get("scenes", []):
+        scene_tl = {t: [] for t in tracks}
+        scene_tl["sound_events"] = []
+        offset = 0.0
+        for job in scene.get("jobs", []):
+            raw = float(job.get("duration_seconds") or 0)
+            dur = max(4, min(15, int(round(raw)))) if raw else 4
+            if abs(dur - raw) > 0.01:
+                mig.add_review(f"{job.get('job_id')}: duration {raw} clamped to {dur}s "
+                               "(H3 accepts whole seconds from 4 to 15)")
+            job["duration_seconds"] = dur
+            job["scene_time_range"] = [round(offset, 3), round(offset + dur, 3)]
+            job["shot_refs"] = [job["shot_id"]] if job.get("shot_id") else []
+            for t in tracks:
+                for ev in (job.get("timeline") or {}).get(t) or []:
+                    e = dict(ev)
+                    e["start"] = round(float(ev.get("start", 0)) + offset, 3)
+                    e["end"] = round(float(ev.get("end", 0)) + offset, 3)
+                    scene_tl[t].append(e)
+            job.pop("timeline", None)
+            offset += dur
+        scene["scene_timeline"] = scene_tl
+        scene["audio_direction"] = {
+            "ambience_beds": [], "diegetic_music": [], "non_diegetic_score": {},
+            "acoustic_space": "needs_review: room acoustics and off-screen sound direction",
+            "mix_hierarchy": "needs_review: dialogue must sit in front of ambience and score",
+            "silence_policy": "needs_review",
+        }
+        mig.add_review(f"{scene.get('scene_id')}: audio_direction and sound_events are empty - "
+                       "sound design has to be written by the director")
+
+        starts: dict[str, tuple[float, float]] = {}
+        for job in scene.get("jobs", []):
+            for sid in job["shot_refs"]:
+                rng = job["scene_time_range"]
+                lo, hi = starts.get(sid, (rng[0], rng[1]))
+                starts[sid] = (min(lo, rng[0]), max(hi, rng[1]))
+        for shot in scene.get("shots", []):
+            rng = starts.get(shot.get("shot_id"))
+            if rng:
+                shot["scene_start"], shot["scene_end"] = rng
+    return plan
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -323,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
         "input_sha256": plan["input_hashes"]["legacy_plan"],
         "output": str(out_path),
         "source_version": info["source_version"],
-        "target_version": "drama-director-plan/v1",
+        "target_version": "drama-director-plan/v2",
         "counts": {"mapped": len(mig.mapped_list), "unmapped": len(mig.unmapped_list),
                     "needs_review": len(mig.review_list), "dropped": len(mig.dropped)},
         "mapped": mig.mapped_list, "unmapped": mig.unmapped_list,
@@ -350,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                                      encoding="utf-8")
     print(json.dumps(report["counts"], ensure_ascii=False))
-    print(f"migrated {info['source_version']} -> drama-director-plan/v1: {out_path}")
+    print(f"migrated {info['source_version']} -> drama-director-plan/v2: {out_path}")
     print("status=needs_review - a fresh director review is required before approval")
     return 0
 

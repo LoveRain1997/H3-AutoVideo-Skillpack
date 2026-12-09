@@ -1,0 +1,2197 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/schemas/drama-plan-v2.schema.json",
+  "title": "Drama director plan (drama-director-plan/v2)",
+  "description": "AI-native drama director plan, v2. Adds one authoritative Scene clock (scene_timeline: actor/performance/dialogue/reaction/camera/composition/sound, Scene-local seconds) from which every Job-local timeline is derived by code, plus a director-level sound contract: voice_profiles (one voice per character), dialogue vocal modes and delivery (on-screen / off-screen / voiceover / device / singing / group), scene audio_direction (ambience, diegetic music, audience score, acoustic space, mix hierarchy) and audio handoff between Jobs. Jobs may carry one or more real shots (shot_refs); a Job lasts 4-15 seconds. v1 remains migration-only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "plan_id",
+    "project_id",
+    "plan_version",
+    "status",
+    "source_refs",
+    "contract_ref",
+    "canon_ref",
+    "reference_registry_ref",
+    "asset_registry_ref",
+    "directorial_thesis",
+    "episode_engine",
+    "story_model",
+    "scenes",
+    "dialogue_lines",
+    "created_at",
+    "updated_at",
+    "voice_profiles"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "drama-director-plan/v2"
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^DRP-"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "plan_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "in_review",
+        "needs_review",
+        "approved",
+        "superseded"
+      ]
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^SRC-"
+      }
+    },
+    "contract_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "canon_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reference_registry_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "asset_registry_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "directorial_thesis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "audience_experience",
+        "dramatic_focus",
+        "visual_principle"
+      ],
+      "properties": {
+        "audience_experience": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the audience should notice first, realize when, and how they re-understand the characters."
+        },
+        "dramatic_focus": {
+          "type": "string",
+          "minLength": 1
+        },
+        "visual_principle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sound_principle": {
+          "type": "string"
+        }
+      }
+    },
+    "story_model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "central_conflict",
+        "causal_chain",
+        "character_states"
+      ],
+      "properties": {
+        "central_conflict": {
+          "type": "string",
+          "minLength": 1
+        },
+        "causal_chain": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "event_id",
+              "cause",
+              "action",
+              "consequence"
+            ],
+            "properties": {
+              "event_id": {
+                "type": "string",
+                "pattern": "^EV-"
+              },
+              "cause": {
+                "type": "string",
+                "minLength": 1
+              },
+              "action": {
+                "type": "string",
+                "minLength": 1
+              },
+              "consequence": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_refs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^CAN-"
+                }
+              }
+            }
+          }
+        },
+        "character_states": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "goal",
+              "need_or_fear",
+              "tactic"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "goal": {
+                "type": "string",
+                "minLength": 1
+              },
+              "need_or_fear": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tactic": {
+                "type": "string",
+                "minLength": 1
+              },
+              "boundary": {
+                "type": "string"
+              },
+              "knowledge": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "knows": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "believes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "hides": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unknown": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "relationship_states": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "other"
+                  ],
+                  "properties": {
+                    "other": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "trust": {
+                      "type": "string"
+                    },
+                    "power": {
+                      "type": "string"
+                    },
+                    "change": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/scene"
+      }
+    },
+    "dialogue_lines": {
+      "type": "array",
+      "description": "Single authority for spoken text. Dialogue events must cite line_id instead of re-writing text.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "line_id",
+          "character_id",
+          "text"
+        ],
+        "properties": {
+          "line_id": {
+            "type": "string",
+            "pattern": "^LINE-"
+          },
+          "character_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_ref": {
+            "type": "string",
+            "description": "Pointer into the script source / canon."
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^CAN-"
+            }
+          },
+          "language": {
+            "type": "string",
+            "description": "Spoken language tag (en/zh/...); §9.1 #1 checks it against the body."
+          },
+          "face_visible": {
+            "type": "boolean",
+            "description": "True only when the speaker's face is readable on screen during the line. A voiceover line with a visible character keeps face_visible true (the face is on screen) but vocal_mode voiceover — the lips must stay closed."
+          },
+          "voice_profile_id": {
+            "type": "string",
+            "pattern": "^VOICE-",
+            "description": "Voice identity this line is performed with (see voice_profiles)."
+          },
+          "vocal_mode": {
+            "enum": [
+              "on_screen_dialogue",
+              "off_screen_dialogue",
+              "voiceover",
+              "device_playback",
+              "singing",
+              "group_vocal"
+            ],
+            "description": "Where the voice comes from. on_screen_dialogue: the speaker's mouth is visible and moves with the words. off_screen_dialogue: a character in this space speaks outside frame (voice direction is written). voiceover: narration / inner voice, the on-screen character's lips stay closed. device_playback: phone, speaker, radio, TV, recorder. singing: performed song. group_vocal: several speakers sound together."
+          },
+          "device": {
+            "type": "string",
+            "description": "For device_playback: which object is playing (phone, speaker, radio, TV...)."
+          },
+          "delivery": {
+            "$ref": "#/definitions/vocalDelivery"
+          },
+          "overlap": {
+            "enum": [
+              "none",
+              "interrupt",
+              "overlap",
+              "simultaneous"
+            ],
+            "description": "How this line relates to the previous one in time."
+          }
+        }
+      }
+    },
+    "series_context_ref": {
+      "type": "object",
+      "description": "多集项目：整部剧的系列故事只维护一份独立文件，每集计划只保存引用和哈希，不复制正文。",
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "相对项目根的路径，例如 task/common/series-bible.json"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "series_context": {
+      "type": "object",
+      "description": "系列故事引擎（多集项目才写，单集短篇不强制）。整部剧的主线、人物弧与线索账本；单集只引用，不复制。",
+      "required": [
+        "premise",
+        "protagonist_drive",
+        "antagonist_mechanism"
+      ],
+      "properties": {
+        "premise": {
+          "type": "string",
+          "minLength": 10,
+          "description": "作品最独特的戏剧前提"
+        },
+        "protagonist_drive": {
+          "type": "string",
+          "minLength": 10,
+          "description": "主角长期追求什么、害怕失去什么"
+        },
+        "antagonist_mechanism": {
+          "type": "string",
+          "minLength": 10,
+          "description": "什么力量持续阻碍主角"
+        },
+        "character_arcs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "character_id",
+              "from",
+              "to"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "人物从什么状态走到什么状态"
+        },
+        "long_term_questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "观众尚未得到答案的长期悬念"
+        },
+        "thread_ledger": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "thread",
+              "episodes"
+            ],
+            "properties": {
+              "thread": {
+                "type": "string"
+              },
+              "episodes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "description": "每集建立、推进、回收哪些信息"
+        },
+        "relation_changes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "信任、权力、亲密、敌对如何改变"
+        }
+      }
+    },
+    "episode_engine": {
+      "type": "object",
+      "description": "单集故事引擎。画幅、单集时长、集数、叙事节奏、单 Job 容量是五个不同参数。",
+      "required": [
+        "format",
+        "opening_strategy",
+        "core_conflict",
+        "hook_type",
+        "expectation_ledger"
+      ],
+      "properties": {
+        "format": {
+          "enum": [
+            "vertical",
+            "horizontal"
+          ],
+          "description": "决定镜头层用竖屏还是横屏的摄影语法"
+        },
+        "work_form": {
+          "enum": [
+            "vertical_series",
+            "horizontal_series",
+            "single_episode_story",
+            "multi_episode",
+            "adaptation",
+            "original"
+          ],
+          "description": "作品形态"
+        },
+        "opening_strategy": {
+          "type": "string",
+          "minLength": 10,
+          "description": "开场如何建立期待及信息揭示顺序"
+        },
+        "core_conflict": {
+          "type": "string",
+          "minLength": 10,
+          "description": "本集核心矛盾与观众的核心问题"
+        },
+        "hook_type": {
+          "enum": [
+            "information",
+            "action",
+            "emotional",
+            "none"
+          ],
+          "description": "集尾钩子类型；none 表示本集自我完成"
+        },
+        "expectation_ledger": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "promise",
+              "status"
+            ],
+            "properties": {
+              "promise": {
+                "type": "string"
+              },
+              "set_in_scene": {
+                "type": "string"
+              },
+              "paid_in_scene": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "set",
+                  "paid",
+                  "carried_over",
+                  "unpaid"
+                ]
+              }
+            }
+          },
+          "description": "期待兑现追踪：承诺过的情绪与剧情有没有回收"
+        },
+        "ending_hook": {
+          "type": "string",
+          "description": "本集结尾如何改变下一步的期待"
+        }
+      }
+    },
+    "decision_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^DEC-"
+      }
+    },
+    "review_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "input_hashes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "legacy_unmapped": {
+      "type": "object",
+      "description": "Migration-only: legacy fields with no v1 counterpart, kept for human judgement."
+    },
+    "legacy_decisions": {
+      "type": "array",
+      "description": "Migration-only: old knowledge_decisions kept as history, never auto-promoted."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "voice_profiles": {
+      "type": "array",
+      "description": "One voice identity per speaking character, declared once and reused across the whole episode. (S1)/(S2) are per-prompt speaker ids; VOICE-* is the cross-Job voice identity and the two must not be conflated.",
+      "items": {
+        "$ref": "#/definitions/voiceProfile"
+      }
+    }
+  },
+  "definitions": {
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scene_id",
+        "dramatic_change",
+        "starting_state",
+        "ending_state",
+        "art_direction",
+        "audience_state",
+        "beats",
+        "blocking",
+        "shots",
+        "jobs",
+        "scene_timeline",
+        "audio_direction"
+      ],
+      "properties": {
+        "scene_id": {
+          "type": "string",
+          "pattern": "^SC\\d+"
+        },
+        "source_segment_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "location_asset_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dramatic_change": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The concrete change completed by the end of the scene."
+        },
+        "starting_state": {
+          "type": "object"
+        },
+        "ending_state": {
+          "type": "object"
+        },
+        "art_direction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lighting",
+            "color",
+            "depth",
+            "texture",
+            "mood"
+          ],
+          "description": "Scene-level art basis; jobs inherit it and must not invent a second lighting scheme.",
+          "properties": {
+            "lighting": {
+              "type": "string",
+              "minLength": 1
+            },
+            "color": {
+              "type": "string",
+              "minLength": 1
+            },
+            "depth": {
+              "type": "string",
+              "minLength": 1
+            },
+            "texture": {
+              "type": "string",
+              "minLength": 1
+            },
+            "mood": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "audience_state": {
+          "$ref": "#/definitions/audienceState"
+        },
+        "beats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/beat"
+          }
+        },
+        "blocking": {
+          "$ref": "#/definitions/blocking"
+        },
+        "shots": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/shot"
+          }
+        },
+        "jobs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/job"
+          }
+        },
+        "scene_timeline": {
+          "$ref": "#/definitions/sceneTimeline"
+        },
+        "audio_direction": {
+          "$ref": "#/definitions/audioDirection"
+        }
+      }
+    },
+    "audienceState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "knows",
+        "does_not_know",
+        "attention_target"
+      ],
+      "properties": {
+        "knows": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "suspects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "does_not_know": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "attention_target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "emotional_position": {
+          "type": "string"
+        },
+        "reveal_plan": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "information_id",
+              "planned_reveal",
+              "must_not_reveal_before"
+            ],
+            "properties": {
+              "information_id": {
+                "type": "string",
+                "pattern": "^INFO-"
+              },
+              "planned_reveal": {
+                "type": "string",
+                "minLength": 1
+              },
+              "must_not_reveal_before": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "beat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "beat_id"
+      ],
+      "properties": {
+        "beat_id": {
+          "type": "string",
+          "pattern": "^SC\\d+-BEAT-\\d+"
+        },
+        "time_hint": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "start": {
+              "type": "number",
+              "minimum": 0
+            },
+            "end": {
+              "type": "number"
+            }
+          }
+        },
+        "stimulus": {
+          "type": "string"
+        },
+        "character_intentions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "intention"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "intention": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "tactics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "tactic"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "tactic": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "visible_actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "action"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "dialogue_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^LINE-"
+          }
+        },
+        "opponent_responses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "response"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "response": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "audience_information": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "revealed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "withheld": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "misdirection": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "state_change": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "character": {
+              "type": "string"
+            },
+            "relationship": {
+              "type": "string"
+            },
+            "power": {
+              "type": "string"
+            }
+          }
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CAN-"
+          }
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        }
+      }
+    },
+    "blocking": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "space_id"
+      ],
+      "properties": {
+        "space_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "axis_definition": {
+          "type": "string"
+        },
+        "initial_positions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "zone"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "zone": {
+                "type": "string",
+                "minLength": 1
+              },
+              "orientation": {
+                "type": "string"
+              },
+              "gaze_target": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "movements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "movement_id",
+              "character_id",
+              "from",
+              "to",
+              "trigger_beat",
+              "purpose"
+            ],
+            "properties": {
+              "movement_id": {
+                "type": "string",
+                "pattern": "^BLK-"
+              },
+              "character_id": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "trigger_beat": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "prop_states": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "asset_id",
+              "state"
+            ],
+            "properties": {
+              "asset_id": {
+                "type": "string"
+              },
+              "holder": {
+                "type": "string"
+              },
+              "location": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "shot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shot_id",
+        "audience_purpose",
+        "pov",
+        "composition",
+        "camera_design",
+        "cut_in_reason",
+        "cut_out_reason",
+        "duration_estimate",
+        "edit_relation"
+      ],
+      "properties": {
+        "shot_id": {
+          "type": "string",
+          "pattern": "^SC\\d+-SH\\d+"
+        },
+        "audience_purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pov": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "objective",
+                "subjective",
+                "hybrid"
+              ]
+            },
+            "owner_character_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        },
+        "subject_relationships": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "composition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shot_size",
+            "frame_subjects"
+          ],
+          "properties": {
+            "shot_size": {
+              "type": "string",
+              "minLength": 1
+            },
+            "frame_subjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "foreground": {
+              "type": "string"
+            },
+            "background": {
+              "type": "string"
+            },
+            "visual_hierarchy": {
+              "type": "string"
+            }
+          }
+        },
+        "camera_design": {
+          "$ref": "#/definitions/cameraDesign"
+        },
+        "focus_design": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "start_target": {
+              "type": "string"
+            },
+            "pull_trigger": {
+              "type": "string"
+            },
+            "end_target": {
+              "type": "string"
+            }
+          }
+        },
+        "cut_in_reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cut_out_reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sound_relation": {
+          "type": "string"
+        },
+        "duration_estimate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "min",
+            "target",
+            "max"
+          ],
+          "properties": {
+            "min": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "target": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "max": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "reference_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^REF-"
+          }
+        },
+        "edit_relation": {
+          "type": "object",
+          "description": "本镜与上一镜的剪辑关系（导演决定，没有默认值）。切点发生在 Shot 与 Shot 之间，Job 边界不是剪辑边界。场景的第一个镜头写 scene_opening，并在 viewer_gains 写这一镜开场要让观众先看到什么。",
+          "required": [
+            "type",
+            "viewer_gains"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "scene_opening",
+                "action_match",
+                "eyeline_match",
+                "shot_reverse_shot",
+                "reaction",
+                "prop_insert",
+                "sound_bridge",
+                "information_reveal",
+                "psychological_break",
+                "time_jump",
+                "parallel",
+                "montage",
+                "continuous"
+              ]
+            },
+            "viewer_gains": {
+              "type": "string",
+              "minLength": 8,
+              "description": "切之前观众看到什么，切之后又多知道了什么；continuous 写为何不切；scene_opening 写开场先给观众什么"
+            }
+          }
+        },
+        "technique_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional research evidence ids; never a required quota, empty is legal."
+        },
+        "scene_start": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Shot start on the Scene clock (seconds)."
+        },
+        "scene_end": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Shot end on the Scene clock (seconds)."
+        }
+      }
+    },
+    "cameraDesign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "locked",
+            "moving"
+          ]
+        },
+        "locked_rationale": {
+          "type": "string"
+        },
+        "start_position": {
+          "type": "object"
+        },
+        "trigger": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "ref"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "actor_action",
+                "performance",
+                "dialogue",
+                "reaction",
+                "beat",
+                "elapsed_time"
+              ]
+            },
+            "ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "time": {
+              "type": "number",
+              "minimum": 0
+            },
+            "relation": {
+              "enum": [
+                "movement_begins_at_or_after_trigger",
+                "anticipatory"
+              ]
+            },
+            "anticipation_reason": {
+              "type": "string"
+            }
+          }
+        },
+        "path": {
+          "type": "string"
+        },
+        "speed_profile": {
+          "type": "string"
+        },
+        "end_position": {
+          "type": "object"
+        },
+        "final_composition": {
+          "type": "string"
+        },
+        "motivation": {
+          "type": "string"
+        }
+      }
+    },
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "shot_refs",
+        "duration_seconds",
+        "h3_mode",
+        "scene_time_range",
+        "handoff_in",
+        "handoff_out",
+        "continuity_mode",
+        "seam_method",
+        "acceptance"
+      ],
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Generation task id; one H3 call."
+        },
+        "shot_id": {
+          "type": "string",
+          "pattern": "^SC\\d+-SH\\d+",
+          "description": "Legacy single-shot alias (migration only). New plans write shot_refs."
+        },
+        "scene_time_range": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Required. [start, end) on the Scene clock; adjacent Jobs must not overlap or leave an undeclared gap. Job-local event times are derived from scene_timeline by subtracting start."
+        },
+        "beat_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^SC\\d+-BEAT-\\d+"
+          },
+          "description": "本 Job 承载的 Beat 编号；显式给出时 Context 不再按时间猜 Beat。"
+        },
+        "duration_seconds": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 15,
+          "description": "H3 single-generation length in whole seconds (official range 4-15)."
+        },
+        "h3_mode": {
+          "type": "string",
+          "minLength": 1,
+          "enum": [
+            "T2VA",
+            "I2VA",
+            "FL2VA",
+            "L2VA",
+            "Ref2VA"
+          ],
+          "description": "Generation mode. The mode describes input semantics, not which checkpoint to load."
+        },
+        "timeline": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Optional in v2. Prefer scene_timeline: the compiler slices it to this Job's window and shifts it to Job-local seconds. A hand-written timeline is accepted for migrated plans and cross-checked against scene_timeline (E_TIMELINE_SPLIT when they disagree).",
+          "required": [
+            "actor_events",
+            "performance_events",
+            "dialogue_events",
+            "reaction_events",
+            "camera_events",
+            "composition_events"
+          ],
+          "properties": {
+            "actor_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/actorEvent"
+              }
+            },
+            "performance_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/performanceEvent"
+              }
+            },
+            "dialogue_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/dialogueEvent"
+              }
+            },
+            "reaction_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/reactionEvent"
+              }
+            },
+            "camera_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/cameraEvent"
+              }
+            },
+            "composition_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/compositionEvent"
+              }
+            },
+            "sound_events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/soundEvent"
+              },
+              "description": "Derived slice of scene_timeline.sound_events (Job-local seconds)."
+            }
+          }
+        },
+        "handoff_in": {
+          "$ref": "#/definitions/handoff"
+        },
+        "handoff_out": {
+          "$ref": "#/definitions/handoff"
+        },
+        "continuity_mode": {
+          "enum": [
+            "scene_opening",
+            "same_shot_continuation",
+            "same_scene_new_angle",
+            "time_jump",
+            "location_change",
+            "reaction_shot"
+          ],
+          "description": "本 Job 相对上一 Job 必须承接什么（导演决定）。scene_opening：场景第一个 Job，没有前序状态，开场状态由 handoff_in 自己定义。same_shot_continuation：同一镜头被生成上限拆开，姿态、动量、机位、构图、人物位置与道具都要接上。same_scene_new_angle：只承接空间位置、朝向、眼神、道具与表演状态，景别与构图按剪辑意图变化。其余按 skills/drama-director/references/short-drama-directing.md 的连续性表。"
+        },
+        "seam_method": {
+          "enum": [
+            "hard_cut",
+            "tail_frame_chain",
+            "keyframe_reconstruction"
+          ],
+          "description": "这个 Job 与上一个 Job 之间的画面用什么手段接（导演逐个接缝评估后填写，没有默认值，也可以不用任何续接）。hard_cut：直接硬切，不使用上一段的任何生成帧，连续性只靠 handoff 文字与常规参考图。tail_frame_chain：尾帧续接，把上一 Job 真实渲染的尾帧作为本 Job 的首帧（尾帧续接模板只接首帧），机位、光向、走位在接缝两侧写成同一套；按引擎说明，这样的段落不能再同时带参考图、引导视频或固定参考。keyframe_reconstruction：把上一 Job 的尾帧当作一张参考图重建场景，保留其他参考图，可以重新构图，但姿态和位置是重建出来的，不保证与上一段严格连续。scene_opening 的 Job 填 hard_cut。"
+        },
+        "reference_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^REF-"
+          }
+        },
+        "acceptance": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "shot_refs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^SC\\d+-SH\\d+"
+          },
+          "description": "Real shots carried inside this one H3 generation, in playback order. One Job may hold several shots when the cut is native to the model (reaction, shot/reverse shot, insert); [Shot 1]..[Shot N] in the prompt must match this list one to one."
+        }
+      }
+    },
+    "actorEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "character_id",
+        "action"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "character_id": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "performanceEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "character_id",
+        "visible_behavior"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "character_id": {
+          "type": "string"
+        },
+        "stimulus_ref": {
+          "type": "string"
+        },
+        "visible_behavior": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "dialogueEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "line_id",
+        "character_id"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "line_id": {
+          "type": "string",
+          "pattern": "^LINE-"
+        },
+        "character_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "description": "Optional echo; line_id remains the single authority."
+        }
+      }
+    },
+    "reactionEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "character_id",
+        "behavior"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "character_id": {
+          "type": "string"
+        },
+        "trigger_ref": {
+          "type": "string"
+        },
+        "behavior": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "cameraEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "mode",
+        "start",
+        "end"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "locked",
+            "moving"
+          ]
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "trigger_ref": {
+          "type": "string"
+        },
+        "trigger_time": {
+          "type": "number",
+          "minimum": 0
+        },
+        "trigger_relation": {
+          "enum": [
+            "movement_begins_at_or_after_trigger",
+            "anticipatory"
+          ]
+        },
+        "anticipation_reason": {
+          "type": "string"
+        },
+        "start_position": {
+          "type": [
+            "string",
+            "object"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "speed_profile": {
+          "type": "string"
+        },
+        "end_position": {
+          "type": [
+            "string",
+            "object"
+          ]
+        },
+        "motivation": {
+          "type": "string"
+        },
+        "final_composition": {
+          "type": "string"
+        },
+        "locked_rationale": {
+          "type": "string"
+        }
+      }
+    },
+    "compositionEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "shot_size",
+        "focus"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "shot_size": {
+          "type": "string"
+        },
+        "focus": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prompt_anchor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "English continuity sentence; the next job repeats it verbatim in its body."
+        },
+        "characters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "position"
+            ],
+            "properties": {
+              "character_id": {
+                "type": "string"
+              },
+              "position": {
+                "type": "string"
+              },
+              "orientation": {
+                "type": "string"
+              },
+              "pose": {
+                "type": "string"
+              },
+              "gaze": {
+                "type": "string"
+              },
+              "motion": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "props": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "asset_id",
+              "state"
+            ],
+            "properties": {
+              "asset_id": {
+                "type": "string"
+              },
+              "holder": {
+                "type": "string"
+              },
+              "location": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "camera": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "position": {
+              "type": "string"
+            },
+            "orientation": {
+              "type": "string"
+            },
+            "movement": {
+              "type": "string"
+            }
+          }
+        },
+        "world": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "location_asset_id": {
+              "type": "string"
+            },
+            "preserve": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "audio": {
+          "$ref": "#/definitions/audioHandoff"
+        }
+      }
+    },
+    "voiceProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "voice_id",
+        "character_id",
+        "language",
+        "voice_description"
+      ],
+      "properties": {
+        "voice_id": {
+          "type": "string",
+          "pattern": "^VOICE-"
+        },
+        "character_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1
+        },
+        "voice_description": {
+          "type": "string",
+          "minLength": 10,
+          "description": "Stable English voice identity: age impression, register, timbre, pace, accent."
+        },
+        "pitch": {
+          "enum": [
+            "low",
+            "medium-low",
+            "medium",
+            "medium-high",
+            "high"
+          ]
+        },
+        "timbre": {
+          "type": "string"
+        },
+        "accent": {
+          "type": "string"
+        },
+        "speaking_rate": {
+          "enum": [
+            "slow",
+            "measured",
+            "fast",
+            "variable"
+          ]
+        },
+        "delivery_range": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reference_audio_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Confirmed audio-timbre reference, if the user supplied one."
+        }
+      }
+    },
+    "vocalDelivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "emotion",
+        "intensity",
+        "pace",
+        "breath"
+      ],
+      "properties": {
+        "emotion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "intensity": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "pace": {
+          "enum": [
+            "slow",
+            "measured",
+            "fast"
+          ]
+        },
+        "breath": {
+          "enum": [
+            "controlled",
+            "audible",
+            "labored",
+            "held"
+          ]
+        },
+        "articulation": {
+          "type": "string"
+        },
+        "volume": {
+          "enum": [
+            "whisper",
+            "low",
+            "conversational",
+            "raised",
+            "shout"
+          ]
+        }
+      }
+    },
+    "sceneTimeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor_events",
+        "performance_events",
+        "dialogue_events",
+        "reaction_events",
+        "camera_events",
+        "composition_events",
+        "sound_events"
+      ],
+      "description": "The Scene's single authoritative event clock (Scene-local seconds, [start, end)). Every Job timeline in this Scene is a slice of it. Directors do not hand-write a second clock per Job: write the Scene once, then assign Job windows.",
+      "properties": {
+        "actor_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/actorEvent"
+          }
+        },
+        "performance_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/performanceEvent"
+          }
+        },
+        "dialogue_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/dialogueEvent"
+          }
+        },
+        "reaction_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/reactionEvent"
+          }
+        },
+        "camera_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/cameraEvent"
+          }
+        },
+        "composition_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/compositionEvent"
+          }
+        },
+        "sound_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/soundEvent"
+          }
+        }
+      }
+    },
+    "soundEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "category",
+        "source",
+        "trigger_ref"
+      ],
+      "description": "One sound that happens at a known moment, bound to the visible event that causes it. Sustained beds belong in audio_direction; this track is for events.",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "pattern": "^SND-"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "category": {
+          "enum": [
+            "footstep",
+            "prop_foley",
+            "impact",
+            "environment_event",
+            "human_nonverbal",
+            "diegetic_music",
+            "device_sound",
+            "transition_sound"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What physically produces the sound (shoe sole, door hinge, phone speaker...)."
+        },
+        "trigger_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Event / beat / prop action id this sound synchronises with."
+        },
+        "spatial_position": {
+          "enum": [
+            "on_screen",
+            "off_screen_left",
+            "off_screen_right",
+            "off_screen_behind",
+            "overhead",
+            "device"
+          ]
+        },
+        "distance": {
+          "enum": [
+            "near",
+            "mid",
+            "far",
+            "off_screen"
+          ]
+        },
+        "acoustic_character": {
+          "type": "string",
+          "description": "dry / roomy / muffled-through-door / telephone-filtered..."
+        },
+        "sync_requirement": {
+          "enum": [
+            "action_sync",
+            "event_sync",
+            "ambient_only",
+            "continuity_only"
+          ]
+        },
+        "continuity": {
+          "enum": [
+            "one_shot",
+            "sustained",
+            "fade_in",
+            "fade_out",
+            "carries_across_cut"
+          ]
+        },
+        "level": {
+          "enum": [
+            "foreground",
+            "midground",
+            "background"
+          ]
+        },
+        "purpose": {
+          "type": "string",
+          "description": "Why this sound exists: proof of movement, off-screen threat, beat accent..."
+        }
+      }
+    },
+    "audioDirection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acoustic_space",
+        "mix_hierarchy"
+      ],
+      "description": "Scene-level sound structure. Sound events carry the moments; this carries what is continuous (room tone, music bed, space acoustics, what sits in front of what).",
+      "properties": {
+        "ambience_beds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "bed_id",
+              "description",
+              "continuity"
+            ],
+            "properties": {
+              "bed_id": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0
+              },
+              "end": {
+                "type": "number"
+              },
+              "continuity": {
+                "enum": [
+                  "sustained",
+                  "fade_in",
+                  "fade_out",
+                  "one_shot"
+                ]
+              }
+            }
+          }
+        },
+        "diegetic_music": {
+          "type": "array",
+          "description": "Music a character in this space can hear (radio, stage, phone).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "description",
+              "source"
+            ],
+            "properties": {
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0
+              },
+              "end": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "non_diegetic_score": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "entry": {
+              "type": "number",
+              "minimum": 0
+            },
+            "exit": {
+              "type": "number",
+              "minimum": 0
+            },
+            "arc": {
+              "type": "string",
+              "description": "how the score develops, rests and exits"
+            }
+          }
+        },
+        "acoustic_space": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Reverb / absorption of the room, and where off-screen sounds come from."
+        },
+        "mix_hierarchy": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What stays in front (dialogue by default), what sits under it."
+        },
+        "silence_policy": {
+          "type": "string",
+          "description": "When the scene may drop to silence, and why."
+        }
+      }
+    },
+    "audioHandoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the next Job must re-establish about sound. Pictures can continue through a tail frame; generated audio never does. Identical values on both sides of a seam.",
+      "properties": {
+        "voice_state": {
+          "type": "string",
+          "description": "finished / mid-sentence / breathing / silent / crying."
+        },
+        "ambience": {
+          "type": "string",
+          "description": "Which bed continues, at what level."
+        },
+        "music": {
+          "type": "string",
+          "description": "Entering / continuing / resting / exiting; instrumentation."
+        },
+        "sound_position": {
+          "type": "string",
+          "description": "Where the off-screen sound still comes from."
+        },
+        "dynamics": {
+          "type": "string",
+          "description": "Level and colour that must not reset at the cut."
+        }
+      }
+    }
+  }
+}
