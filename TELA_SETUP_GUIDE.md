@@ -200,7 +200,7 @@ tela doctor
 ```bash
 python tools/tela_env.py check                  # 按显卡自动选权重方案，核对视频主模板需要的那份权重
 python tools/tela_env.py check --profile int4   # 显卡不是 Blackwell 时
-python tools/tela_env.py check --template tela-video-fl2va.json --template tela-image.json   # 要用其它模板时逐个加上
+python tools/tela_env.py check --template tela-video-ref2va.json --template tela-image.json   # 按实际使用的模板逐个核对
 python tools/tela_env.py check --project <任务目录>/project.json                           # 构建之后：按实际用到的模板核对，最准
 python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：返回 checkpoint + 配套 quant，或逐条列出拒绝原因
 ```
