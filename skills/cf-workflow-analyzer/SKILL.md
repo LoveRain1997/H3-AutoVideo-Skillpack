@@ -30,7 +30,7 @@ description: Analyze any ComfyUI API-format workflow JSON to identify real input
    直接写脚本。**
 3. **识别输入**（每项必须做连接验证）：
    - 图片：LoadImage 类节点 → 其输出接到哪（Ref2VA 的 `ref_images.ref_image_N` /
-     I2VA 的 first_frame）。
+     多参考图的 ref_image 槽）。
    - 音频：LoadAudio → `ref_audios.ref_audio_N` 等。
    - 提示词：PrimitiveStringMultiline / CLIPTextEncode 的 text/value 字段。
    - 参数：RandomNoise 的 seed、PrimitiveFloat/Int 的时长（沿数学链确认 → 帧数

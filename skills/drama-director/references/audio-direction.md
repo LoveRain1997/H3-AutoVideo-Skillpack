@@ -11,7 +11,7 @@
 | 持续环境声、物理动作声、非语言人声（呼吸、笑、喘） | `overall_soundscape` | 1–4 句，一段连续文字；不重复对白、唱词与画内音乐；只有用户明确要求全片静音才可写 `N/A` |
 | 角色听不到、只有观众听到的配乐 | `non_diegetic_music` | 1–3 句；写乐器、速度、节奏、强弱变化，不写抽象情绪词；无配乐写 `N/A` |
 
-官方规则原文（T2VA/I2VA/FL2VA/L2VA 与 Ref2VA 共用）：
+官方声音规则（Ref2VA 同样适用）：
 `https://github.com/MiniMax-AI/MiniMax-H3/blob/main/.agents/skills/h3-prompt-writing/references/base-en.txt`
 `https://github.com/MiniMax-AI/MiniMax-H3/blob/main/.agents/skills/h3-prompt-writing/references/ref-en.txt`
 

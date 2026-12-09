@@ -74,13 +74,6 @@
       "path_in_repo": null,
       "approx_gb": null,
       "note": "Ref2VA 6 步 lcm 的蒸馏 LoRA；预量化权重上必须用 :branch。仓库内路径以仓库页面为准"
-    },
-    "lightx2v_fl2va_8step": {
-      "file": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
-      "repo": "Comfy-Org/MiniMax-H3",
-      "path_in_repo": "loras/minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
-      "approx_gb": null,
-      "note": "FL2VA 8 步 turbo；预量化权重上必须用 :branch"
     }
   },
   "runtime_compatibility": {
@@ -97,7 +90,8 @@
     "INT4": {
       "quant": "dit=w4a8,vae-video-dec=int8",
       "auto_select": true,
-      "requires_cc": null
+      "requires_cc": null,
+      "note": "Ref2VA 兼容档（W4A8）；本 Skill 只走 Ref2VA 输入族"
     },
     "INT8": {
       "quant": "dit=int8,vae-video-dec=int8",
@@ -144,7 +138,7 @@
       "source": "local",
       "download": null,
       "auto_select": true,
-      "note": "融合主干（默认）。依据官方模型卡（MiniMax/MiniMax-H3，ModelScope 2026-11-21）：FL2VA 分区本身覆盖 t2va 与 0/1/2 张关键帧（即 T2VA / I2VA / FL2VA / L2VA），Ref2VA 分区覆盖 ref2va；本权重是两个分区合并，所以五个模式共用一份，换模式只换输入槽。本机实测过 Ref2VA / FL2VA / 单图视频，T2VA 与 L2VA 的峰值与质量尚未在本机记录。量化必须用 INT8 配方 dit=int8,vae-video-dec=int8"
+      "note": "融合主干；本 Skill 只用其 Ref2VA 能力（六字段族 + ref_image_* / ref_video_* / ref_audio_0 槽）"
     },
     "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors": {
       "dir": "diffusion_models",
@@ -165,7 +159,7 @@
       "download": null,
       "auto_select": true,
       "default_for_vram_tier": "8gb",
-      "note": "6bit 权重 + 8bit 激活（Tela 无 w6a8 量化项，服务请求 dit=int8）；用户指定为 8GB 显存默认主干，更高显存档仍走 int8。doctor 只按文件名标成 BF16，不是 BF16 可用证明，格式以本条目为准"
+      "note": "融合主干；本 Skill 只用其 Ref2VA 能力（六字段族 + ref_image_* / ref_video_* / ref_audio_0 槽）"
     },
     "minimax_h3_image_pruned_bf16.safetensors": {
       "dir": "diffusion_models",
@@ -268,9 +262,7 @@
       "INT4"
     ],
     "never_auto_files": [
-      "minimax-h3-fl2va-nvfp4.safetensors",
-      "minimax-h3-ref2va-int4.safetensors",
-      "minimax-h3-fl2va-int4.safetensors"
+      "minimax-h3-ref2va-int4.safetensors"
     ],
     "never_auto_note": "按模式拆分的 INT4 仍不参与自动选模；NVFP4 只放行 Tela 原生的 ref2va 专用权重（minimax-h3-ref2va-nvfp4），ComfyUI 打包的 b25-49 融合 NVFP4 因 scale 布局不被 Tela 接受，已退出自动选模。FL2VA 需要显式 fl2va-nvfp4 或走 INT8 融合主干。",
     "priority_note": "16GB 档（RTX 50 系）自动选 Tela 原生 minimax-h3-ref2va-nvfp4，覆盖 Ref2VA / I2V / 单图；其余显存档与 40 系 / AMD 继续 INT8 融合主干，8GB 档提前 W6A8。ComfyUI 打包的 minimax_h3_hybrid_*_nvfp4 不支持 Tela（CUTLASS 128x4 swizzled scale），不再自动选用；FL2VA 专用 NVFP4 仍需显式 --profile nvfp4。",
@@ -316,29 +308,6 @@
           "source": "huggingface",
           "auto_select": false,
           "note": "社区实验性融合权重，非 MiniMax 官方发布；发布者验证范围是 4 个案例、固定种子，不能据此断言画质优于 INT8"
-        },
-        "fl2va": {
-          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
-          "repo": "jfar-z/MiniMax-H3-FL2VA-Ref2VA-Hybrid-NVFP4",
-          "path_in_repo": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
-          "approx_gb": 11.67,
-          "bytes": 12528636800,
-          "sha256": "ddd194e1675d53e51f96c3e0c9cda75b0108ad2b62a035eab9be06214236e7d7",
-          "format": "NVFP4",
-          "quant": "dit=nvfp4a8,vae-video-dec=int8",
-          "capabilities": {
-            "image": true,
-            "video": true,
-            "audio": true
-          },
-          "requires_cc": [
-            120,
-            121
-          ],
-          "covers": "T2VA / I2VA / FL2VA / L2VA / Ref2VA（同一份权重服务两条入口）",
-          "source": "huggingface",
-          "auto_select": false,
-          "note": "与 ref2va 入口是同一个文件：融合权重两条入口共用一份，不按模式分权重"
         }
       }
     },
@@ -369,25 +338,6 @@
             121
           ],
           "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图",
-          "auto_select": true
-        },
-        "fl2va": {
-          "file": "minimax-h3-fl2va-nvfp4.safetensors",
-          "repo": "sfumato-ai/MiniMax-H3-NVFP4",
-          "path_in_repo": "dit/minimax-h3-fl2va-nvfp4.safetensors",
-          "approx_gb": 12.83,
-          "format": "NVFP4",
-          "quant": "dit=nvfp4a8,vae-video-dec=int8",
-          "capabilities": {
-            "image": false,
-            "video": true,
-            "audio": true
-          },
-          "requires_cc": [
-            120,
-            121
-          ],
-          "covers": "T2V、首尾帧、语音",
           "auto_select": true
         },
         "image": {
@@ -434,22 +384,6 @@
           "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图",
           "auto_select": true
         },
-        "fl2va": {
-          "file": "minimax-h3-fl2va-int4.safetensors",
-          "repo": "sfumato-ai/MiniMax-H3-INT4",
-          "path_in_repo": "dit/minimax-h3-fl2va-int4.safetensors",
-          "approx_gb": 11.78,
-          "format": "INT4",
-          "quant": "dit=w4a8,vae-video-dec=int8",
-          "capabilities": {
-            "image": false,
-            "video": true,
-            "audio": true
-          },
-          "requires_cc": null,
-          "covers": "T2V、首尾帧、语音",
-          "auto_select": true
-        },
         "image": {
           "file": "minimax-h3-image-int4.safetensors",
           "repo": "sfumato-ai/MiniMax-H3-INT4",
@@ -491,23 +425,6 @@
           "covers": "T2VA / I2VA / FL2VA / L2VA / Ref2VA 五个模式；多参考视频、首帧图生视频、首尾帧、纯文本生成、--frames 1 静态图",
           "source": "local",
           "auto_select": true
-        },
-        "fl2va": {
-          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
-          "repo": null,
-          "path_in_repo": null,
-          "approx_gb": null,
-          "format": "INT8",
-          "quant": "dit=int8,vae-video-dec=int8",
-          "capabilities": {
-            "image": true,
-            "video": true,
-            "audio": true
-          },
-          "requires_cc": null,
-          "covers": "T2V、首尾帧、语音（与 Ref2VA 同主干）",
-          "source": "local",
-          "auto_select": true
         }
       }
     },
@@ -535,24 +452,6 @@
           "source": "local",
           "default_for_vram_tier": "8gb",
           "auto_select": true
-        },
-        "fl2va": {
-          "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors",
-          "repo": null,
-          "path_in_repo": null,
-          "approx_gb": null,
-          "format": "W6A8",
-          "quant": "dit=int8,vae-video-dec=int8",
-          "capabilities": {
-            "image": false,
-            "video": true,
-            "audio": true
-          },
-          "requires_cc": null,
-          "covers": "T2V、首尾帧、语音（与 Ref2VA 同主干）",
-          "source": "local",
-          "default_for_vram_tier": "8gb",
-          "auto_select": true
         }
       }
     }
@@ -562,12 +461,6 @@
       "checkpoint": "ref2va",
       "loras": [
         "pika_ref2va"
-      ]
-    },
-    "tela-video-fl2va.json": {
-      "checkpoint": "fl2va",
-      "loras": [
-        "lightx2v_fl2va_8step"
       ]
     },
     "tela-image.json": {

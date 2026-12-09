@@ -1327,10 +1327,6 @@
           "type": "string",
           "minLength": 1,
           "enum": [
-            "T2VA",
-            "I2VA",
-            "FL2VA",
-            "L2VA",
             "Ref2VA"
           ],
           "description": "Generation mode. The mode describes input semantics, not which checkpoint to load."

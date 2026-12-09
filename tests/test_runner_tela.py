@@ -154,7 +154,7 @@ class TelaBuildTests(UnitBase):
         self.assertNotIn("--audio", req["argv"])        # 音频模式词由 submit 单独追加
 
     def test_first_and_last_frame_take_staged_files_or_video_last_frame(self):
-        g = tela_template("tela-video-fl2va.json")
+        g = {"1": {"class_type": "TelaVideo", "inputs": {"checkpoint": CHECKPOINT, "quant": "dit=int8,vae-video-dec=int8", "ref_audio_0": "", "ref_image_0": "", "first_frame": "", "last_frame": ""}}}
         staged = []
         g["1"]["inputs"].update(prompt="x", first_frame="/t/segments/S01.mp4", last_frame="/w/end.png")
         req = run_all.tela_build(g, lambda p: staged.append(p) or p, lambda p: "/work/chain/f.png")
@@ -199,9 +199,9 @@ class TelaBuildTests(UnitBase):
 
     def test_needs_lists_checkpoint_lora_and_quant(self):
         ckpts, loras, quant = run_all.tela_needs([video_graph(lora=[LORA + ":1.0:branch"]),
-                                                  tela_template("tela-video-fl2va.json"), None])
+                                                  {"1": {"class_type": "TelaVideo", "inputs": {"checkpoint": CHECKPOINT, "quant": "dit=int8,vae-video-dec=int8", "lora": [LORA + ":1.0:branch"]}}}, None])
         self.assertEqual(ckpts, [CHECKPOINT])            # 两个模板共用同一份混合主干
-        self.assertEqual(len(loras), 2)
+        self.assertEqual(len(loras), 1)   # only the Ref2VA LoRA; fl2va template removed
         self.assertNotIn(":1.0", " ".join(loras))
         self.assertIn("int8", quant)
 

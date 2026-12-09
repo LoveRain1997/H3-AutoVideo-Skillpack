@@ -31,10 +31,10 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 **AMD / 非 NVIDIA 不属于 Tela 适用范围**：Tela 的官方 fatbin 只覆盖 NVIDIA `sm_86` / `sm_89` / `sm_120` / `sm_121`，AMD 上 `tela serve` 跑不起来。AMD 机器出片走 ComfyUI，权重同样选 INT8；不要照本表给 AMD 配 Tela 权重。
 
 - `dit` 量化只有 `bf16` / `int8` / `w4a4` / `w4a8` / `nvfp4` / `nvfp4a8` 几档；INT8 融合主干对 `sm_86` / `sm_89` / `sm_120` / `sm_121` 都适用。**NVFP4 只有 RTX 50 系（sm_120 / sm_121）支持**；RTX 40 系与更老的 NVIDIA 卡用普通 INT8。
-- **16GB 档的 NVFP4 默认是 Tela 原生的 `minimax-h3-ref2va-nvfp4.safetensors`（12.83GB，`sfumato-ai/MiniMax-H3-NVFP4`）**。它是 Ref2VA 专用权重：覆盖 Ref2VA 多参考视频、I2V、`--frames 1` 静态图，**不覆盖 FL2VA**；要跑首帧 / 首尾帧，必须显式换 `minimax-h3-fl2va-nvfp4` 或回落 INT8 融合主干。
+- **16GB 档的 NVFP4 默认是 Tela 原生的 `minimax-h3-ref2va-nvfp4.safetensors`（12.83GB，`sfumato-ai/MiniMax-H3-NVFP4`）**。它是 Ref2VA 专用权重：覆盖 Ref2VA 多参考视频、I2V、`--frames 1` 静态图；本 Skill 只走 Ref2VA 路径。
 - **ComfyUI 打包的 b25-49 融合 NVFP4 已退出 Tela 自动选模**：`minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 的 `comfy_quant` 标记是 `nvfp4`，`weight_scale` 为 CUTLASS 128x4 swizzled 布局；Tela 的 H3 loader 只接受线性 ModelOpt scale，会在加载时直接报 `unsupported ComfyUI NVFP4 checkpoint`。它仍在 `profiles.nvfp4_hybrid` 里保留来源信息，但 `auto_select=false`。
-- **INT8 融合主干仍是一份权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA 的通用主力**（非 50 系 16GB 档默认）；50 系 16GB 档只有在没装 `minimax-h3-ref2va-nvfp4` 时才回落到它。同一份权重不等于同一种生成方式：模板与采样配方按提示词里的输入引用选择——含 `<Picture>` / `<Video>` / `<Audio>` 标签的段走 `tela-video-ref2va` 的 `ref_image_*` / `ref_video_*` / `ref_audio_0`，只有首帧意图的段走 `tela-video-fl2va` 的 `first_frame`（见 §3 两张模板表与 `tela-engine.md` 的输入适配表）。
-- `resolver.format_by_vram_tier` 现在是 `8gb → W6A8`、`16gb → NVFP4`；`never_auto_files` 仍排除 `fl2va-nvfp4` 与两份 INT4，`ref2va-nvfp4` 只作为 16GB 档的 Ref2VA 默认。Runner 遇到“拿 ref2va-nvfp4 跑 first_frame/last_frame”只在日志里提醒，不阻断任务（用户 2026-12-09 定）；“工程里同时出现两份 NVFP4”仍会拦，因为一个 `tela serve` 只能装一份权重。
+- **INT8 融合主干是 Ref2VA 的主力权重**（非 50 系 16GB 档默认）；50 系 16GB 档只有在没装 `minimax-h3-ref2va-nvfp4` 时才回落到它。本 Skill 所有段统一走 `tela-video-ref2va` 模板：提示词的 `<Picture>` / `<Video>` / `<Audio>` 标签注入 `ref_image_*` / `ref_video_*` / `ref_audio_0` 槽（见 §3 模板表与 `tela-engine.md` 输入适配表）。
+- `resolver.format_by_vram_tier` 现在是 `8gb → W6A8`、`16gb → NVFP4`；`never_auto_files` 排除模式专用权重与 Ref2VA INT4，`ref2va-nvfp4` 只作为 16GB 档的 Ref2VA 默认。“工程里同时出现两份 NVFP4”会被拦，因为一个 `tela serve` 只能装一份权重。
 - 官方说明 `tela doctor` 会给出 6–24 GB 显存的驻留方案；显存紧张时可用 `--vram-budget`（如 `6gb`）设上限。显存具体能跑多长、多大的段以 `tela doctor` 的报告和实测为准，本包不替它下结论。
 - 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来，本包探针会据此自动选方案。
 
@@ -61,15 +61,14 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 
 文本编码器（Qwen3-VL）默认是 `qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors`（约 24.56GB，Tela int8 格式）。启动器按 `execution-policy.json` 的 `tela_text_encoder`（或环境变量 `TELA_TEXT_ENCODER`）显式传 `--text-encoder`；没有配置时，只有该文件确实在 `text_encoders/` 才用它，否则交回 Tela 的 `text=auto` 并提示“可能与 skill 默认不同”。Tela 的 Qwen3-VL 加载器只支持 `int8` / `int4`，**这份文件必须请求 `text=int8`**；`text=int4` 需要另一份 w4 格式的编码器，目录里没有时不要降级，否则会在加载阶段失败。`text=int8` 约 36GB 权重走 mmap，主机内存不足 48GB 会先撞内存墙；这是真实风险，应显式更换匹配的 int4 编码器，而不是把 int8 文件当 int4 读。显存档位表不再因主机内存自动改 `text_quant`。
 
-**本包三份模板各自要哪份权重**（清单的唯一事实来源：`templates/tela/profiles.json`）：
+**本包两份模板各自要哪份权重**（清单的唯一事实来源：`templates/tela/profiles.json`）：
 
 | 模板 | 用途 | DiT 权重 | LoRA |
 |---|---|---|---|
 | `tela-video-ref2va.json` | 多参考图视频（Ref2VA）、动作引导、普通连续性参考 | 模板底料 `…-int8`（通用）；50 系 16GB 构建时由 resolver 覆盖为 `minimax-h3-ref2va-nvfp4`；8 GB 显存改 `…_w6a8`；模式专用 INT4 需改模板 | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
-| `tela-video-fl2va.json` | 首帧 / 首尾帧视频（FL2VA） | 模板底料 `…-int8`；50 系要用 NVFP4 必须显式换 `minimax-h3-fl2va-nvfp4`（不自动选） | `minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors` |
 | `tela-image.json` | 静态图（`frames=1`，走 Ref2VA 权重） | 模板底料 `…-int8`（图片能力由条目声明）；16GB 档可用 `minimax-h3-ref2va-nvfp4` | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
 
-只跑舞蹈 / 短剧 / 动作迁移三条路线，**一份 Ref2VA 权重 + 基础组件 + 一个 LoRA** 就够；FL2VA 那份只在要用首尾帧模板时才下。
+所有路线统一走 Ref2VA，**一份 Ref2VA 权重 + 基础组件 + 一个 LoRA** 就够。
 
 **本机已有的权重不会被盲目采用。** 自动选择只看 `tela doctor` 的实际扫描结果，并要同时满足：格式在 `profiles.json` 的兼容表里、`capabilities.video`（模板 `audio=generate` 时还要 `audio`）为真、GPU 架构匹配。三个名字容易混：
 
@@ -79,11 +78,10 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 | `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` | ComfyUI NVFP4 融合主干（jfar-z，12.53GB） | **不能**：`comfy_quant` 为 nvfp4、scale 是 CUTLASS 128x4 swizzled；Tela 只接受线性 ModelOpt scale，加载直接报错 |
 | `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` | INT8 融合主干 | 能：40 系 / 24GB+ 档的通用默认；50 系 16GB 未装 ref2va-nvfp4 时回落（AMD 不走 Tela） |
 | `minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors` | W6A8（6bit 融合主干） | 能：8GB 显存档默认，`doctor` 标成 `BF16` 只是文件名回落，登记格式优先 |
-| `minimax-h3-fl2va-nvfp4.safetensors` | Tela 原生 NVFP4，仅 FL2VA | **不能自动选**：只跑首帧 / 首尾帧，需显式指定 |
 | `minimax_h3_image_pruned_bf16.safetensors` | 仅静态图 | **不能**：缺 `video` 能力 |
-| `minimax-h3-ref2va-int4.safetensors` / `minimax-h3-fl2va-int4.safetensors` | INT4，按模式拆分 | **不能自动选**：两份互不通用，只能显式 `--profile int4` 或手动改模板 |
+| `minimax-h3-ref2va-int4.safetensors` | INT4（Ref2VA 专用） | **不能自动选**：只能显式 `--profile int4` 或手动改模板 |
 
-自动选模只在“Tela 原生 ref2va-nvfp4（仅 16GB 档）”与 INT8 / W6A8 融合主干之间按档位选择；`fl2va-nvfp4` 与两份 INT4 都被 `never_auto_files` / `never_auto_select` 排除，需要时显式指定。只装了 `fl2va-nvfp4` 或 INT4 时，解析器直接报“无兼容 Ref2VA checkpoint”，不会替用户猜模式。
+自动选模只在“Tela 原生 ref2va-nvfp4（仅 16GB 档）”与 INT8 / W6A8 融合主干之间按档位选择；Ref2VA INT4 被 `never_auto_files` / `never_auto_select` 排除，需要时显式指定。只装了模式专用权重而没有兼容 Ref2VA 主干时，解析器直接报“无兼容 Ref2VA checkpoint”，不会替用户猜模式。
 
 ## 2. 第 1 步：安装 tela
 
@@ -156,16 +154,11 @@ huggingface-cli download sfumato-ai/MiniMax-H3-NVFP4 \
   --local-dir /tmp/h3-dl
 mv /tmp/h3-dl/dit/minimax-h3-ref2va-nvfp4.safetensors "$TELA_MODELS/diffusion_models/"
 
-# 通用默认：INT8 混合主干（一份权重同时覆盖 Ref2VA / FL2VA，约 20.9 GB）。本机来源是本地已有文件，
+# 通用默认：INT8 混合主干（本 Skill 只用 Ref2VA 能力，约 20.9 GB）。本机来源是本地已有文件，
 # 官方仓库没有单独发布这份混合主干时，直接从自己已有的 diffusion_models/ 复用，不必再下
 # 8 GB 显存档改 w6a8：minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors（约 16 GB）
 
-# FL2VA 专用 NVFP4（只有要用首帧 / 首尾帧且坚持 NVFP4 时才下；不自动选）
-huggingface-cli download sfumato-ai/MiniMax-H3-NVFP4 \
-  dit/minimax-h3-fl2va-nvfp4.safetensors \
-  --local-dir /tmp/h3-dl
-
-# INT4（通用备用）。同样只需要 ref2va 这一份，约 11.77 GB；fl2va / image 各约 11.78 / 11.79 GB
+# INT4（通用备用）。只需要 ref2va 这一份，约 11.77 GB
 huggingface-cli download sfumato-ai/MiniMax-H3-INT4 \
   dit/minimax-h3-ref2va-int4.safetensors \
   --local-dir /tmp/h3-dl
