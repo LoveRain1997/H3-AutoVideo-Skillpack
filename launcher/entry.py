@@ -102,8 +102,44 @@ def _env() -> dict:
     return env
 
 
-def _run(script: Path, args: list[str]) -> int:
-    cmd = [*_python(), str(script), *args]
+def _hide_console() -> None:
+    """GUI 模式下关掉启动壳自己的控制台黑框。
+
+    只在 Windows + 冻结后的 EXE 里做：源码运行（python launcher/entry.py）时不调用，
+    免得把自己终端关掉。CLI 模式也绝不调用——命令行的 stdout 要留给调用方读取。
+    """
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.FreeConsole()
+    except Exception:                                   # noqa: BLE001 - 隐藏失败不影响功能
+        pass
+
+
+def _gui_python() -> list[str]:
+    """GUI 模式用的解释器：优先同目录的 pythonw.exe（无窗口），找不到退回普通 python。
+
+    用户用 H3AV_PYTHON 显式指定的解释器同样按同目录换 pythonw；这样 GUI 不会
+    因为派生了一个 console 子进程又弹出第二个黑框。退回 python 时 GUI 仍可用，
+    只是可能见到一个控制台窗口——不假装成功，行为如实。
+    """
+    cmd = _python()
+    if os.name != "nt" or not cmd:
+        return cmd
+    exe = Path(cmd[0])
+    if exe.name.lower() in ("pythonw.exe", "pythonw"):
+        return cmd
+    w = exe.with_name("pythonw.exe")
+    if w.is_file():
+        return [str(w), *cmd[1:]]
+    return cmd
+
+
+def _run(script: Path, args: list[str], *, gui: bool = False) -> int:
+    cmd = [*( _gui_python() if gui else _python()), str(script), *args]
+    if gui:
+        _hide_console()
     return subprocess.call(cmd, env=_env())
 
 
@@ -135,9 +171,9 @@ def main(argv: list[str] | None = None) -> int:
     if args[:1] == ["__runtime"]:
         return _runtime_report()
     if not args:
-        return _run(ROOT / "scripts" / "h3av_ui.py", [])
+        return _run(ROOT / "scripts" / "h3av_ui.py", [], gui=True)
     if args[0] in ("--gui", "gui"):
-        return _run(ROOT / "scripts" / "h3av_ui.py", args[1:])
+        return _run(ROOT / "scripts" / "h3av_ui.py", args[1:], gui=True)
     return _run(ROOT / "scripts" / "h3av.py", args)
 
 
