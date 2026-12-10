@@ -66,6 +66,7 @@ import engine_views  # noqa: E402  （engine-views/v1：工程级引擎视图）
 import asset_manager  # noqa: E402  （asset-manifest/v1：工程素材库）
 import project_backup  # noqa: E402  （h3av-project-backup/v1：工程备份）
 import task_control  # noqa: E402  （task-state/v1：工程任务生命周期）
+import launcher_scripts  # noqa: E402  （启动脚本唯一权威：生成 + 自检）
 
 LAYERS = ("project", "target", "job", "run")
 TEMPLATES = ("dance", "drama")
@@ -307,26 +308,12 @@ def cmd_project_create(args) -> int:
     )
     (root / "NEXT_STEPS.md").write_text(steps, encoding="utf-8")
     created.append("NEXT_STEPS.md")
-    (root / "H3AutoVideo.bat").write_text(
-        "@echo off\r\nsetlocal\r\n"
-        "set \"HERE=%~dp0\"\r\n"
-        f"if not defined H3_SKILLPACK_ROOT set \"H3_SKILLPACK_ROOT={REPO}\"\r\n"
-        "if exist \"%H3_SKILLPACK_ROOT%\\H3AutoVideo.exe\" (\r\n"
-        "  if \"%~1\"==\"\" (\r\n"
-        "    \"%H3_SKILLPACK_ROOT%\\H3AutoVideo.exe\" project run \"%HERE%.\"\r\n"
-        "  ) else (\r\n"
-        "    \"%H3_SKILLPACK_ROOT%\\H3AutoVideo.exe\" %*\r\n"
-        "  )\r\n"
-        ") else (\r\n"
-        "  if not defined H3AV_PYTHON set \"H3AV_PYTHON=python\"\r\n"
-        "  if \"%~1\"==\"\" (\r\n"
-        "    \"%H3AV_PYTHON%\" \"%H3_SKILLPACK_ROOT%\\launcher\\entry.py\" project run \"%HERE%.\"\r\n"
-        "  ) else (\r\n"
-        "    \"%H3AV_PYTHON%\" \"%H3_SKILLPACK_ROOT%\\launcher\\entry.py\" %*\r\n"
-        "  )\r\n"
-        ")\r\n"
-        "exit /b %errorlevel%\r\n", encoding="utf-8")
+    # 启动脚本由 launcher_scripts 统一生成 + 自检（模板是真实 .bat，不再手拼字符串）。
+    # H3AutoVideo.bat：无参=构建+生成（skill 契约）；启动工程台.bat：无参=打开 UI 并选中本工程。
+    launcher_scripts.ensure_project_bat(root)
     created.append("H3AutoVideo.bat")
+    launcher_scripts.ensure_project_ui_bat(root)
+    created.append("启动工程台.bat")
 
     entry = None
     if not args.no_register:

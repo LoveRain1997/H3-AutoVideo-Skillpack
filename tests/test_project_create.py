@@ -73,14 +73,22 @@ class ProjectCreateTests(unittest.TestCase):
         self.assertIn("目录非空", out)
         self.assertFalse((target / "task" / "build.py").exists())
 
-    def test_project_bat_defaults_to_full_run_and_passes_args(self):
+    def test_project_bats_run_and_ui_entrypoints(self):
         target = self.projects / "dance_002"
         code, out = run_cli(self.home, "project", "create", str(target))
         self.assertEqual(code, 0, out)
-        bat = (target / "H3AutoVideo.bat").read_text(encoding="utf-8")
-        self.assertIn("project run", bat)              # 无参数 = 构建 + 生成
-        self.assertIn("launcher\\entry.py", bat)
-        self.assertIn("%*", bat)                       # 带参数原样转 CLI
+        # H3AutoVideo.bat：无参=构建+生成（skill 契约），带参=透传 CLI
+        run_bat = (target / "H3AutoVideo.bat").read_text(encoding="utf-8-sig")
+        self.assertIn("project run", run_bat)
+        self.assertIn("launcher\\entry.py", run_bat)
+        self.assertIn("%*", run_bat)
+        # 启动工程台.bat：无参=打开 UI 并选中本工程，pythonw 无黑框，路径相对
+        ui_bat = (target / "启动工程台.bat").read_text(encoding="utf-8-sig")
+        self.assertIn("--gui", ui_bat)
+        self.assertIn("--project", ui_bat)
+        self.assertIn("!PYW!", ui_bat)                 # pythonw（延迟展开）
+        self.assertIn("EnableDelayedExpansion", ui_bat)
+        self.assertIn("%~dp0", ui_bat)
 
 
 class LauncherEntryTests(unittest.TestCase):
