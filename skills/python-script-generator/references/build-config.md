@@ -211,6 +211,63 @@ Tela 不经 ComfyUI 的 input 目录，`comfy_input_dir` 不需要。
 - 本块只认 `segments` / `rest` / `shutdown` 三个键，写别的键构建期即报错（不新增 Runner 不读的键）。
 - 变体（`variants`）本身就是「只跑这些段」：构建时会把本块的段范围跟着收窄到变体包含的段，不会拿主工程的段 id 去变体里找。
 
+## parameters：全参数账本（四层覆盖）
+
+`build-config.json` 只是构建输入，不是完整的生成参数账本。要改模型 / LoRA / 采样 / 段级差异，
+写 `parameters` 块（`parameter-ledger/v1`），构建期解析出「本次实际生效参数」并写
+`parameter-snapshot.json`。优先级固定为 **Run > Job > Target > 项目默认 > 引擎默认**：
+
+```json
+{
+  "parameters": {
+    "schema_version": "parameter-ledger/v1",
+    "project": {
+      "model": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                "quant": "dit=int8,vae-video-dec=int8"},
+      "loras": [{"file": "pika_h3_flex_ref2va_v1_bf16.safetensors", "strength": 1.0, "mode": "branch"}]
+    },
+    "targets": {"tela": {"sampler.cfg": 1.1}},
+    "jobs": {"S09": {"loras": [{"file": "other_style.safetensors", "strength": 0.6, "mode": "branch"}]}},
+    "runs": {"try01": {"sampler.cfg": 1.25}}
+  }
+}
+```
+
+规则：
+
+- **模型与 LoRA 是对象**：模型带 checkpoint / quant / 各类 VAE 与文本编码器文件；LoRA 带
+  `file` / `strength` / `mode`（`fold` / `branch` / `ref`）/ `enabled`。显式写 `"loras": []`
+  表示清除预置 LoRA（写 `none`）。
+- **预量化权重上的 LoRA 必须带 `branch` 或 `ref`**；`lcm` 采样必须配 LoRA。两条都在构建期拦下
+  （规则同 `tela-engine.md` §9）。
+- **映射必须落在真实工作流上**：参数要么在 `definitions` 里写 `mapping`（节点号 + 字段），
+  要么由引擎规则给出映射（Tela 单节点模板槽位固定）。节点 / 字段不存在 → 构建失败，
+  不允许「写了但没生效」的隐藏参数。
+- **段级（Job 层）参数落到该段自己的工作流副本**：S09 换 LoRA 不会影响 S08；参数变了这一段的
+  段指纹就变 → 重新生成，旧产物归档进旧 Run 目录。
+- 不写 `parameters` 块时行为与从前完全一致。
+
+自己看一遍：
+
+```powershell
+python tools/parameter_ledger.py --config task/build-config.json --engine tela --job S09
+```
+
+## continuity：连续性能力请求
+
+```json
+{"continuity": {"request": ["image_keyframe", "audio_continuation"]}}
+```
+
+请求的是**引擎能力标识**（`image_keyframe` / `frame_reference_chain` / `window_latent_carry` /
+`native_av_latent_continuation` / `audio_continuation`），不是「接上一段」这种说法。
+
+- 当前引擎 / 工作流给不了 → **构建失败**，错误信息写明缺什么、哪些弱能力不能顶替
+  （`native_av_latent_continuation` 不能由末帧图片参考链 / 窗口携带 / 关键帧锚定代替）。
+- 构建期会把逐条能力事实写进 `project.json` 的 `continuity_capabilities`（可用性 / 是否允许 /
+  证据 / 原因），任何界面或报告都读它来回答「这段的连续性到底靠什么实现」。
+- 合同全文见 `references/engine-capability-contract.md`。
+
 ## 模板在构建期拦住的错误
 
  Runner 的提交前预检要等运行时才报，模板把这些提前到构建，并补上 Runner 会静默放过的情况：

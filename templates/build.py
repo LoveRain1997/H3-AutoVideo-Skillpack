@@ -27,6 +27,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -48,9 +49,11 @@ DEFAULT_SOURCE_FILES = {
 SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "ref_assets", "ref_files", "audio_file",
                    "lyrics_file", "lyrics_reviewed", "video_ref", "addguide", "video_refs",
                    "source_start", "source_range",
-                   "video_workflow", "video_map", "seed", "file")
+                   "video_workflow", "video_map", "seed", "file", "parameters")
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file"))      # 只由装配逻辑决定
-SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED         # defaults / when / derive / overrides 可写
+# parameters 是参数账本算出来的段级生效参数（带节点映射），不是配置里手写的字段，
+# 所以不放进 SCENE_SETTABLE：段级参数只能经 parameters.jobs.<段 id> 声明。
+SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED - frozenset(("parameters",))
 OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "SaveAnimatedWEBP", "SaveAnimatedPNG",
                   "SaveAUDIO", "VHS_VideoCombine")
 TELA_OUTPUT_CLASSES = ("TelaVideo", "TelaImage")   # Tela 单节点参数模板的节点类型（engine=tela）
@@ -157,6 +160,35 @@ def validate_graph(graph: dict, label: str) -> list[str]:
                 if v[0] not in graph:
                     errs.append(f"{label}: {nid}.{f} -> 不存在的节点 {v[0]}")
     return errs
+
+
+def load_repo_module(repo: Path, name: str):
+    """从 skill 仓库加载一个 tools/ 模块（连续性能力合同、参数账本）。
+
+    这两个模块属于 skill 的能力，不复制进工程：工程里只留产物（合同 + 生效快照）。
+    """
+    path = Path(repo) / "tools" / f"{name}.py"
+    if not path.is_file():
+        raise BuildError(f"skill 仓库里找不到 tools/{name}.py（{path}）")
+    spec = importlib.util.spec_from_file_location(f"_h3_{name}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def load_skill_module(cfg: dict, name: str):
+    return load_repo_module(find_skillpack_root(cfg), name)
+
+
+def scene_param_block(params: dict) -> dict:
+    """段级生效参数：只留有映射的（没映射的写了也不生效，不进工程）。"""
+    out = {}
+    for pid, e in (params or {}).items():
+        mp = e.get("mapping")
+        if not mp:
+            continue
+        out[pid] = {"value": e.get("value"), "mapping": mp, "source": e.get("source")}
+    return out
 
 
 def prepare_workflows(cfg: dict, root: Path):
@@ -1258,19 +1290,20 @@ def video_job_spec(project: dict, tela_view: dict | None) -> dict:
 def engine_policy_for(project: dict, tela_view: dict | None, cfg: dict) -> dict:
     """引擎策略：首选引擎、备用去处与自动回退的边界。
 
-    规则（来自 Tela 主引擎方案 §2）：
-    - 显式声明过 engine 的工程（旧工程 / 用户拍板）不被新默认改写，preference 跟随声明；
-    - 新建工程且本机 Tela 可用 → Tela 首选，ComfyUI 作备用；
-    - 本机没 Tela → ComfyUI 首选，无备用；
+    规则（ComfyUI 工作流为默认路线）：
+    - 显式声明过 engine 或 engine_policy.preference 的工程（旧工程 / 用户拍板）跟随声明；
+    - 其余新工程一律 ComfyUI（CF 工作流）首选——包内 dance/drama 默认工作流即 API 格式；
+    - Tela 只在用户点名时成为首选；此时 ComfyUI 作备用，且本机必须有 Tela 视图可用；
     - allow_automatic_fallback 只覆盖「Tela 二进制或视图缺失」，**权重缺失一律报错**，
       不允许因为少一个 safetensors 就静默换引擎出片。
     """
     declared = str(cfg.get("engine") or "").strip().lower()
     explicit = cfg.get("engine_policy") if isinstance(cfg.get("engine_policy"), dict) else {}
+    explicit_pref = str(explicit.get("preference") or "").strip().lower()
     if declared in ("comfyui", "tela"):
         pref = declared
-    elif tela_view:
-        pref = "tela"
+    elif explicit_pref in ("comfyui", "tela"):
+        pref = explicit_pref
     else:
         pref = "comfyui"
     policy = {
@@ -1285,7 +1318,7 @@ def engine_policy_for(project: dict, tela_view: dict | None, cfg: dict) -> dict:
 
 
 def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
-                           repo: Path, tela: dict) -> list[str]:
+                           repo: Path, tela: dict, ledger_cfg: dict | None = None) -> list[str]:
     """在 ComfyUI 工程里补一份完整自洽的 Tela 视图。
 
     主 project.json 保持 ComfyUI 语义不变，只记录指针与 checkpoint/quant；
@@ -1296,6 +1329,17 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
     vid = read_json(repo / "templates" / "tela" / "tela-video-ref2va.json", "Tela 视频模板")
     vid["1"]["inputs"]["checkpoint"] = tela["checkpoint"]
     vid["1"]["inputs"]["quant"] = tela["quant"]
+    # Tela 视图的参数账本按 Tela 解析（映射落到 Tela 单节点模板的槽位），
+    # 不能沿用 ComfyUI 的节点映射——两套引擎的节点号不是一回事。
+    tela_ledger = None
+    if isinstance(ledger_cfg, dict):
+        tela_ledger = load_repo_module(repo, "parameter_ledger")
+        r_tela = tela_ledger.resolve(ledger_cfg, "tela", graph=vid)
+        errs_t = [i for i in tela_ledger.verify(r_tela, vid, "tela") if i["level"] == "error"]
+        if errs_t:
+            raise BuildError("Tela 视图参数账本校验失败：\n"
+                             + "\n".join(f"  [{i['code']}] {i['message']}" for i in errs_t))
+        tela_ledger.apply_to_graph(r_tela, vid, "tela")
     vid_name = "tela/workflow_tela_ref2va.api.json"
     writes[root / vid_name] = dumps(vid)
 
@@ -1305,8 +1349,12 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
                                      "allow_automatic_fallback": True,
                                      "allow_hybrid_pipeline": False,
                                      "preserve_legacy_engine": False}
-    tela_project["tela_checkpoint"] = tela["checkpoint"]
-    tela_project["tela_quant"] = tela["quant"]
+    # 账本可能改过 Tela 模板的 checkpoint / quant（model 与 LoRA 是账本对象）。
+    # serve 装的权重必须与请求里用的完全一致：这里以**改完的模板**为准回填，
+    # 不然 serve 装 A、请求发 B，跑到一半才炸。
+    t_ins = (vid.get("1") or {}).get("inputs") or {}
+    tela_project["tela_checkpoint"] = t_ins.get("checkpoint") or tela["checkpoint"]
+    tela_project["tela_quant"] = t_ins.get("quant") or tela["quant"]
     tela_project["tela_server"] = "http://127.0.0.1:8791"
     tela_project.pop("server", None)
     tela_project["video_workflow"] = vid_name
@@ -1343,7 +1391,20 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
             sc["video_map"] = tela_video_map_for(project, sc.get("video_map") or {})
         if sc.get("image_workflow"):
             sc["image_workflow"] = img_name
+        # 段级参数：Tela 视图重新按 Tela 解析；ComfyUI 的节点映射在 Tela 模板里不存在，
+        # 直接带过去 Runner 会报「节点不存在」。
+        if tela_ledger is not None:
+            rj = tela_ledger.resolve(ledger_cfg, "tela", job_id=sc.get("id"), graph=vid)
+            sc_params = scene_param_block(rj.get("params") or {})
+            if sc_params:
+                sc["parameters"] = sc_params
+            else:
+                sc.pop("parameters", None)
 
+    if tela_project.get("tela_checkpoint") != tela["checkpoint"]:
+        # 账本指定了别的 checkpoint：按同一套权重门禁核对它真的在模型目录里。
+        # 不让「serve 装 A、请求发 B」这种错配溜到运行时才炸。
+        check_tela_models_before_writing(tela_project, repo, root, writes)
     writes[root / TELA_PROJECT_NAME] = dumps(tela_project)
     project["tela_enabled"] = True
     project["tela_project"] = TELA_PROJECT_NAME
@@ -1465,6 +1526,63 @@ def main() -> int:
                 project["tela_checkpoint"] = sorted(cps)[0]
             if quantifiers:
                 project["tela_quant"] = sorted(quantifiers)[0]
+        # ---- 连续性能力合同（规格 P0-1）--------------------------------------------
+        # 五个能力标识逐条给出「引擎是否具备 / 合同是否允许 / 证据 / 缺什么」。
+        # 工程声明了要哪种连续性却拿不到 → 构建失败，绝不静默换个弱能力顶替。
+        engine_name = str(project.get("engine") or "comfyui")
+        wf_name = str(project.get("video_workflow") or "")
+        wf_graph = graphs.get(wf_name) or {}
+        cont = load_skill_module(cfg, "continuity_capability")
+        t_inputs = ((wf_graph.get("1") or {}).get("inputs") or {}) if engine_name == "tela" else None
+        contract = cont.compute_capabilities(engine_name, graph=wf_graph,
+                                            template_inputs=t_inputs,
+                                            workflow_label=wf_name or None)
+        requested = list((cfg.get("continuity") or {}).get("request") or [])
+        notices = cont.check_request(requested, contract)
+        contract["notices"] = notices
+        bad = [n for n in notices if n["level"] == "error"]
+        if bad:
+            raise BuildError("连续性请求无法满足：\n"
+                             + "\n".join(f"  [{n['code']}] {n['message']}" for n in bad))
+        project["continuity_capabilities"] = contract
+        for n in notices:
+            if n["level"] == "info":
+                notes.append(f"连续性能力 {n.get('capability')}：{n['message']}")
+
+        # ---- 全参数账本（规格 P0-2）------------------------------------------------
+        # 四层覆盖（Run > Job > Target > 项目默认 > 引擎默认）解析成「本次实际生效参数」，
+        # 落到真实工作流上，并写出生效快照；映射对不上真实节点/字段 → 构建失败。
+        ledger_cfg = cfg.get("parameters")
+        if isinstance(ledger_cfg, dict):
+            pl = load_skill_module(cfg, "parameter_ledger")
+            resolved = pl.resolve(ledger_cfg, engine_name, graph=wf_graph)
+            issues = pl.verify(resolved, wf_graph, engine_name)
+            errs = [i for i in issues if i["level"] == "error"]
+            if errs:
+                raise BuildError("参数账本校验失败：\n"
+                                 + "\n".join(f"  [{i['code']}] {i['message']}" for i in errs))
+            changed = pl.apply_to_graph(resolved, wf_graph, engine_name)
+            if changed and wf_name:
+                writes[root / wf_name] = dumps(wf_graph)
+                for wf in cfg.get("workflows") or []:
+                    if wf.get("file") == wf_name:
+                        for alias in wf.get("aliases") or []:
+                            writes[root / alias] = dumps(wf_graph)
+            # 段级（Job 层）覆盖：每段一份生效参数，Runner 提交前落到该段工作流副本
+            for sc in project.get("scenes") or []:
+                rj = pl.resolve(ledger_cfg, engine_name, job_id=sc.get("id"), graph=wf_graph)
+                sc_params = scene_param_block(rj.get("params") or {})
+                if sc_params:
+                    sc["parameters"] = sc_params
+            snap = pl.snapshot(resolved, engine_name, issues=issues, changed=changed)
+            writes[root / "parameter-snapshot.json"] = dumps(snap)
+            project["parameter_snapshot"] = {
+                "file": "parameter-snapshot.json",
+                "effective_sha256": snap.get("effective_sha256"),
+                "params": {pid: {"value": e.get("value"), "source": e.get("source")}
+                           for pid, e in (snap.get("params") or {}).items()},
+            }
+
         # copy 必须先算出来：它写的目标文件在 precheck 眼里是「本工程会产出」的路径。
         # 反过来（先 precheck 后 copy）会让任何「音频放 task/、靠 copy 落进 segments/audio」
         # 的新工程首建就报 audio_file 文件不存在。
@@ -1493,7 +1611,8 @@ def main() -> int:
             pack = find_skillpack_root(cfg)
             tela_probe = probe_tela_available(pack)
             if tela_probe.get("ok"):
-                notes.extend(stage_tela_dual_engine(project, root, writes, pack, tela_probe))
+                notes.extend(stage_tela_dual_engine(project, root, writes, pack, tela_probe,
+                                                   ledger_cfg=cfg.get("parameters")))
                 tela_view = tela_probe
                 print(f"  检测到 Tela 可用：已同时生成 {TELA_PROJECT_NAME}"
                       f"（checkpoint={tela_probe['checkpoint']} / quant={tela_probe['quant']}）")

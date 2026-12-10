@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "parameter-ledger",
+  "description": "全参数账本（parameter-ledger/v1）。规格来源：《H3 生成工程系统改造方案》§二「建立完整的参数账本」。四层覆盖：project（项目默认）→ targets.<engine>（Target 覆盖）→ jobs.<段 id>（Job 覆盖）→ runs.<run id>（Run 覆盖），优先级 Run > Job > Target > 项目默认 > 引擎默认。模型与 LoRA 是独立管理对象（文件 / 强度 / 模式 / 启用状态），不是一行文件名。参数到引擎的映射必须写明节点号与字段，构建期逐条核对真实工作流里该节点与该输入确实存在——不猜节点、不猜槽位。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version"],
+  "properties": {
+    "schema_version": {"const": "parameter-ledger/v1"},
+    "definitions": {
+      "type": "object",
+      "description": "参数定义表：parameter_id → 定义（显示名 / 类型 / 值域 / 引擎映射 / 校验）。不写就只按值处理，但值必须能落到某个真实输入上，否则对生成无影响。",
+      "additionalProperties": {"$ref": "#/$defs/definition"}
+    },
+    "project": {"$ref": "#/$defs/layer"},
+    "targets": {
+      "type": "object",
+      "description": "Target 覆盖：按引擎名（comfyui / tela）分别写；Target = 某个引擎自己的模型、LoRA、工作流与专属能力",
+      "additionalProperties": {"$ref": "#/$defs/layer"}
+    },
+    "jobs": {
+      "type": "object",
+      "description": "Job 覆盖：按段 id 写；某一段单独换模型 / LoRA / 强度 / Seed / 采样设置",
+      "additionalProperties": {"$ref": "#/$defs/layer"}
+    },
+    "runs": {
+      "type": "object",
+      "description": "Run 覆盖：按 run id 写；本次试片的一次性改动",
+      "additionalProperties": {"$ref": "#/$defs/layer"}
+    }
+  },
+  "$defs": {
+    "layer": {
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {"type": ["string", "number", "integer", "boolean", "null"]},
+          {"$ref": "#/$defs/value"},
+          {"$ref": "#/$defs/model"},
+          {"type": "array", "items": {"$ref": "#/$defs/lora"}}
+        ]
+      }
+    },
+    "value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value"],
+      "properties": {
+        "value": {},
+        "mapping": {"$ref": "#/$defs/mapping"},
+        "note": {"type": "string"}
+      }
+    },
+    "mapping": {
+      "type": "object",
+      "description": "参数落到引擎的哪个输入：节点号 + 字段名（Tela 单节点模板写 node=1）。构建期会核对两者在工作流里真实存在。",
+      "additionalProperties": false,
+      "required": ["node", "field"],
+      "properties": {
+        "node": {"type": ["string", "integer"]},
+        "field": {"type": "string"},
+        "target": {
+          "type": "string",
+          "description": "语义目标（如 lora 列表）；与 node/field 二选一使用",
+          "enum": ["lora"]
+        },
+        "mode": {
+          "type": "string",
+          "description": "LoRA 运行模式：fold 融合 / branch 分支 / ref 参考行适配器",
+          "enum": ["fold", "branch", "ref"]
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "description": "主模型对象：主干 checkpoint + 量化 + 文本编码器 / 视频 VAE / 音频 VAE / 图片 VAE 的具体文件版本",
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint": {"type": "string"},
+        "quant": {"type": "string"},
+        "text_encoder": {"type": "string"},
+        "video_vae": {"type": "string"},
+        "audio_vae": {"type": "string"},
+        "image_vae": {"type": "string"}
+      }
+    },
+    "lora": {
+      "type": "object",
+      "description": "LoRA 对象：文件、强度、运行模式、是否启用。模式与基础模型量化必须相容（预量化权重上的 LoRA 必须带 branch 或 ref）。",
+      "additionalProperties": false,
+      "required": ["file"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "strength": {"type": "number", "minimum": 0},
+        "mode": {"type": "string", "enum": ["fold", "branch", "ref"]},
+        "enabled": {"type": "boolean", "default": true},
+        "note": {"type": "string"}
+      }
+    },
+    "definition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {"type": "string"},
+        "engine": {"type": "string", "enum": ["comfyui", "tela"]},
+        "scope": {
+          "type": "string",
+          "enum": ["project", "target", "job", "run"],
+          "description": "允许在哪些层被覆盖；缺省任意层"
+        },
+        "type": {"type": "string", "enum": ["string", "float", "int", "bool", "enum", "object"]},
+        "range": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min": {"type": "number"},
+            "max": {"type": "number"},
+            "step": {"type": "number"},
+            "values": {"type": "array"}
+          }
+        },
+        "options": {"type": "array"},
+        "mapping": {"$ref": "#/$defs/mapping"},
+        "validation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requires_compatible_checkpoint": {"type": "boolean"},
+            "requires_lora": {"type": "boolean"}
+          }
+        }
+      }
+    }
+  }
+}

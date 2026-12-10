@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "continuity-capability",
+  "description": "生成连续性能力合同（continuity-capability/v1）。把「图片关键帧 / 末帧图片参考链 / 窗口 latent 携带 / 原生 AV latent 续接 / 音频续接」定义成互相独立的引擎能力标识，逐条给出「引擎是否具备（available）」「本 Skill 的执行政策是否允许（allowed）」「证据（evidence）」「不可用原因（reason）」。native_av_latent_continuation 不得由 frame_reference_chain / window_latent_carry / image_keyframe 冒充替代；任何降级必须显式写进 notices，不得静默发生。能力事实只来自真实工作流节点、真实模板槽位与真实执行合同，不允许凭节点名猜测。",
+  "type": "object",
+  "required": ["schema_version", "engine", "capabilities"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "continuity-capability/v1"},
+    "engine": {"enum": ["comfyui", "tela"]},
+    "workflow": {
+      "type": ["string", "null"],
+      "description": "计算能力事实所用的那份工作流 / 模板路径（相对工程目录）；null 表示按引擎默认模板推断"
+    },
+    "capabilities": {
+      "type": "object",
+      "description": "五个能力标识逐条的状态；缺项视为合同不完整",
+      "required": [
+        "image_keyframe",
+        "frame_reference_chain",
+        "window_latent_carry",
+        "native_av_latent_continuation",
+        "audio_continuation"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "image_keyframe": {"$ref": "#/$defs/cap"},
+        "frame_reference_chain": {"$ref": "#/$defs/cap"},
+        "window_latent_carry": {"$ref": "#/$defs/cap"},
+        "native_av_latent_continuation": {"$ref": "#/$defs/cap"},
+        "audio_continuation": {"$ref": "#/$defs/cap"}
+      }
+    },
+    "notices": {
+      "type": "array",
+      "description": "本次构建产生的显式告知（降级 / 不可用 / 未接线的真实原因）；空数组表示没有任何能力被降级",
+      "items": {
+        "type": "object",
+        "required": ["code", "level", "message"],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "CONTINUITY_CAPABILITY_UNAVAILABLE",
+              "CONTINUITY_CAPABILITY_NOT_ALLOWED",
+              "CONTINUITY_CAPABILITY_UNKNOWN",
+              "CONTINUITY_CAPABILITY_DEGRADED",
+              "CONTINUITY_CAPABILITY_AVAILABLE"
+            ]
+          },
+          "level": {"enum": ["info", "warning", "error"]},
+          "capability": {"type": ["string", "null"]},
+          "requested": {"type": ["string", "null"]},
+          "message": {"type": "string"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "cap": {
+      "type": "object",
+      "required": ["available", "allowed", "provider"],
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean",
+          "description": "引擎 / 这份工作流是否真的具备该能力（事实，不看政策）"
+        },
+        "allowed": {
+          "type": "boolean",
+          "description": "本 Skill 的执行政策是否允许使用（available 为 true 也可能是 false：引擎能做但合同不让用）"
+        },
+        "provider": {
+          "type": "string",
+          "description": "谁提供这项能力（节点类名 / 模板槽位 / CLI 参数）；没有就写它不提供"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "可核对的证据（工作流节点号与输入键、模板槽位、执行合同条目）"
+        },
+        "reason": {
+          "type": ["string", "null"],
+          "description": "不可用 / 不允许的真实原因；写清楚「缺什么」，不写「不支持」这种空话"
+        }
+      }
+    }
+  }
+}

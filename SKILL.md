@@ -53,6 +53,7 @@ python scripts/h3av.py status || python scripts/h3av.py init
 | 环境缺失（没装 ComfyUI、缺插件、缺模型、缺 Tela） | `COMFYUI_SETUP_GUIDE.md` / `TELA_SETUP_GUIDE.md` | 安装引导 |
 | 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
 | 段间连续性（普通参考 / AddGuide 二选一） | `references/generation-continuity-policy.md` | 前部最多 2 张普通参考图；仅 >15s 同一不中断镜头才显式 AddGuide 且必须真实接通 |
+| 引擎到底能不能做到某种连续性 / 参数落在哪里 | `references/engine-capability-contract.md` | 五个连续性能力标识 + 四层参数账本；能力事实只从真实工作流算 |
 | 短剧镜头规划（SD1–SD6） | `skills/drama-director/SKILL.md` | 导演规划层 |
 | 参考视频反推 / 动作迁移 | `skills/video-reverse/SKILL.md` | 反推协议 |
 | 舞蹈提示词定稿前审核 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | 10 项审核 |
@@ -71,7 +72,7 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 怎么选：用户指定 > 本机只装了一种就用那种 > 都没有或都有时列出准备成本让用户选（判定表见 `skills/intent-router/SKILL.md`）。段计划、提示词、参考图权责、`task/build-config.json`、Runner、一键启动在两种引擎下相同；换引擎只改 `engine`、模板、映射三处。
 
-两个引擎同时可用时由 `project.json` 的 `engine_policy` 决定默认：新工程 Tela 首选（`preference=tela`），显式声明过 `engine` 的旧工程保持原引擎；`allow_automatic_fallback` 只在 Tela 二进制缺失时回退 ComfyUI，**权重缺失一律报错**。构建同时产出 `video-job-spec.json`（引擎中立任务规格，不含提示词正文），迁移前先跑 `python tools/tela_migrate.py --project <任务目录>` 判 M0–M4：M1 直接迁、M2 拆段、M3 走 Hybrid、M4 留 ComfyUI。
+两个引擎同时可用时的默认：**新工程 ComfyUI（CF 工作流）首选**——包内 dance/drama 默认工作流即 API 格式，开箱可构建；显式声明过 `engine` 或 `engine_policy.preference` 的工程跟随声明（旧工程保持原引擎）。用户点名 Tela 时 `preference=tela`、ComfyUI 作备用，`allow_automatic_fallback` 只在 Tela 二进制缺失时回退，**权重缺失一律报错**。构建同时产出 `video-job-spec.json`（引擎中立任务规格，不含提示词正文），迁移前先跑 `python tools/tela_migrate.py --project <任务目录>` 判 M0–M4：M1 直接迁、M2 拆段、M3 走 Hybrid、M4 留 ComfyUI。
 
 **动作/舞蹈引导视频两边都能做，槽位数不同**：Tela 0.4.36 起一次请求可带多条 guide（`<Video 1..K>`，模板 `ref_video_0..3` 共 **4 槽**；0.5.4 实测 2 条、3 条直接出片），Runner 先读 `/health` 版本：≥0.4.36 就逐条归一后分槽直送，0.4.31 及以下只能 1 条、多段会被 ffmpeg 归一拼成一条并把 `<Video 2..N>` 归一到 `<Video 1>`；条数超过槽数直接报错。**多 guide + `audio=forced` 必须另给独立音频**（`audio_input`/`ref_audio_0`），否则提交前就拦。ComfyUI 的 `MiniMaxH3ReferenceToVideo` 有 `ref_videos.ref_video_0..2`（**最多 3 条**，输入是 24 fps、2–15 s 的 IMAGE 帧序列，要靠 `VHS_LoadVideo` 之类的加载节点喂帧，不是文件名直给）。参考库里各工作流的底模/步数/LoRA/加载参数见 `skills/python-script-generator/references/reference-workflows.md`（由 `tools/absorb_reference_workflows.py` 自动提取，`VHS_LoadVideo` 的每个参数都能在 Tela 侧找到等价的预归一）。换引擎前先看 `workflow-capability.md` 的「动作/舞蹈引导视频」一行。
 

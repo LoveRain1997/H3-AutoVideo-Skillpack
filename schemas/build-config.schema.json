@@ -150,6 +150,29 @@
       "items": {
         "$ref": "#/$defs/variant"
       }
+    },
+    "parameters": {
+      "$ref": "parameter-ledger.schema.json",
+      "description": "全参数账本：项目默认 / Target 覆盖 / Job 覆盖 / Run 覆盖四层。模型与 LoRA 是独立对象（文件 / 强度 / 模式 / 启用状态）。构建期解析出本次实际生效参数、逐条核对映射落在真实工作流上，并写 parameter-snapshot.json；段级覆盖落到该段的工作流副本。不写这一块时行为与从前一致。"
+    },
+    "continuity": {
+      "type": "object",
+      "description": "本次工程声明需要的连续性能力（continuity-capability/v1 的五个标识）。声明了但当前引擎/工作流给不了 → 构建失败，不静默降级；能力事实由 tools/continuity_capability.py 从真实工作流算出并写进 project.json 的 continuity_capabilities。",
+      "additionalProperties": false,
+      "properties": {
+        "request": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "image_keyframe",
+              "frame_reference_chain",
+              "window_latent_carry",
+              "native_av_latent_continuation",
+              "audio_continuation"
+            ]
+          }
+        }
+      }
     }
   },
   "patternProperties": {
