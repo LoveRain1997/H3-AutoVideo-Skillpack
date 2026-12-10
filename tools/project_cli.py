@@ -308,12 +308,17 @@ def cmd_project_create(args) -> int:
     )
     (root / "NEXT_STEPS.md").write_text(steps, encoding="utf-8")
     created.append("NEXT_STEPS.md")
-    # 启动脚本由 launcher_scripts 统一生成 + 自检（模板是真实 .bat，不再手拼字符串）。
-    # H3AutoVideo.bat：无参=构建+生成（skill 契约）；启动工程台.bat：无参=打开 UI 并选中本工程。
+    # 启动脚本由 launcher_scripts 统一权威生成：先自检模板契约（坏模板直接 FAIL，
+    # 不产出能跑坏的 bat），再写工程双 bat + skillpack 根入口。
+    check = launcher_scripts.selfcheck()
+    if not check["ok"]:
+        print("FAIL 启动脚本模板自检未过：" + "；".join(check["issues"]), file=sys.stderr)
+        return 2
     launcher_scripts.ensure_project_bat(root)
     created.append("H3AutoVideo.bat")
     launcher_scripts.ensure_project_ui_bat(root)
     created.append("启动工程台.bat")
+    launcher_scripts.ensure_root_bat()
 
     entry = None
     if not args.no_register:

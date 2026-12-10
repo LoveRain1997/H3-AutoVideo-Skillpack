@@ -2,12 +2,12 @@
 setlocal EnableDelayedExpansion
 set "HERE=%~dp0"
 
-rem Skillpack 根目录：优先用环境变量；否则按常见同级目录找。
-rem 路径一律相对定位，不把本机安装绝对路径写进工程（工程拷到别的机器仍可用）。
-if not defined H3_SKILLPACK_ROOT set "H3_SKILLPACK_ROOT=%HERE%..\h3-autovideo-skillpack"
+rem Skillpack 根目录：生成时已注入安装位置；环境变量 H3_SKILLPACK_ROOT 可覆盖
+rem （安装目录移动过、或把工程拷到别的机器时设置它即可）。
+if not defined H3_SKILLPACK_ROOT set "H3_SKILLPACK_ROOT=@@H3_SKILLPACK_ROOT@@"
 if not exist "%H3_SKILLPACK_ROOT%\launcher\entry.py" (
   echo 找不到 Skillpack 根目录（需要 launcher\entry.py）。
-  echo 请设置 H3_SKILLPACK_ROOT 指向安装目录，例如：
+  echo 设置环境变量 H3_SKILLPACK_ROOT 指向安装目录，例如：
   echo   set H3_SKILLPACK_ROOT=D:\tools\H3-AutoVideo-Skillpack
   exit /b 2
 )
