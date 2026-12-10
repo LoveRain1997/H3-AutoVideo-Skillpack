@@ -42,8 +42,10 @@ def _render(text: str) -> str:
 
 
 def _write_bat(target: Path, text: str) -> Path:
-    # bat 用 CRLF + BOM：Windows cmd 对中文与换行最稳
-    target.write_bytes(b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode("utf-8"))
+    # 先归一到 LF 再转 CRLF：模板经 git checkout 可能已是 CRLF，直接替换会出 \r\r\n
+    text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+    # bat 用 UTF-8 BOM：Windows cmd 对中文与换行最稳
+    target.write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
     return target
 
 
