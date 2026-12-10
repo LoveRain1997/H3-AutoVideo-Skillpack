@@ -25,7 +25,19 @@ import sys
 from pathlib import Path
 from typing import Iterator
 
-REPO = Path(__file__).resolve().parents[2]
+def _repo_root() -> Path:
+    """`H3_SKILLPACK_ROOT`（校验过）优先；冻结后本文件在打包目录，不能代表仓库。"""
+    env = os.environ.get("H3_SKILLPACK_ROOT")
+    if env and (Path(env) / "scripts" / "h3av.py").is_file() \
+            and (Path(env) / "tools" / "final_format.py").is_file():
+        return Path(env).resolve()
+    return Path(__file__).resolve().parents[2]
+
+
+REPO = _repo_root()
+if str(REPO / "tools") not in sys.path:
+    sys.path.insert(0, str(REPO / "tools"))
+import runtime_paths  # noqa: E402  （冻结运行时协议：EXE 不能当 Python 用）
 
 
 def projects_home() -> Path:
@@ -49,9 +61,11 @@ class H3avService:
     def __init__(self, repo: Path | None = None, python: str | None = None,
                  timeout: int = 900):
         self.repo = Path(repo or REPO).resolve()
-        self.python = python or sys.executable
+        self.python = python          # None = 运行时解析真实 Python（冻结后不能用 EXE）
         self.timeout = timeout
         self.cli = self.repo / "scripts" / "h3av.py"
+        # 源码与冻结启动壳一致：[真实 python, h3av.py, ...]
+        self._prefix = runtime_paths.py_cmd(self.cli, python=self.python)[:-1]
 
     # ---------------------------------------------------------------- 底层
 
@@ -60,11 +74,12 @@ class H3avService:
         env.setdefault("PYTHONUTF8", "1")
         env.setdefault("PYTHONIOENCODING", "utf-8")
         env["H3AV_BOOTSTRAP_DONE"] = "1"
+        env["H3_SKILLPACK_ROOT"] = str(self.repo)
         return env
 
     def _run(self, args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [self.python, str(self.cli), *args], cwd=str(cwd) if cwd else None,
+            [*self._prefix, str(self.cli), *args], cwd=str(cwd) if cwd else None,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             env=self._env(), timeout=self.timeout)
 
@@ -84,7 +99,7 @@ class H3avService:
     def stream(self, args: list[str], cwd: Path | None = None) -> Iterator[tuple[str, str]]:
         """跑一条长命令，逐行吐 (stdout|stderr, 行)。"""
         proc = subprocess.Popen(
-            [self.python, *args], cwd=str(cwd) if cwd else None,
+            [*self._prefix, *args], cwd=str(cwd) if cwd else None,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             encoding="utf-8", errors="replace", env=self._env(), bufsize=1)
         try:

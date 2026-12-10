@@ -61,7 +61,22 @@ PREFS_FILE = PROFILE / "creative-preferences.md"
 PRIVACY_FILE = PROFILE / "privacy-policy.json"
 GH_CACHE = CACHE / "github-version.json"
 
-REPO = Path(__file__).resolve().parents[1]
+def _repo_root() -> Path:
+    """冻结壳与源码共用：`H3_SKILLPACK_ROOT`（校验过）优先，其次本文件位置。
+
+    冻结后 `__file__` 在打包目录里，不能代表 Skillpack；启动壳会把真实根写进
+    环境变量，这里必须读它，否则 VERSION / tools / 模板会指向错误位置。
+    """
+    env = os.environ.get("H3_SKILLPACK_ROOT")
+    if env and (Path(env) / "scripts" / "h3av.py").is_file() \
+            and (Path(env) / "tools" / "final_format.py").is_file():
+        return Path(env).resolve()
+    return Path(__file__).resolve().parents[1]
+
+
+REPO = _repo_root()
+if str(REPO / "tools") not in sys.path:
+    sys.path.insert(0, str(REPO / "tools"))
 VERSION_FILE = REPO / "VERSION.json"
 PACKAGE_MANIFEST = REPO / "PACKAGE_MANIFEST.json"
 UPDATE_INTERVAL_S = 24 * 3600
