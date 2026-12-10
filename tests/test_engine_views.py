@@ -135,6 +135,18 @@ class EngineViewsTests(unittest.TestCase):
             ev.derive(self.root, "comfyui", REPO)
         self.assertIn("ComfyUI 视图", str(ctx.exception))
 
+    def test_switch_back_to_comfyui_when_legacy_project_has_no_engine(self):
+        """旧工程 project.json 没有 engine 字段时，不能只能切走、切不回来。"""
+        make_cf_project(self.root, engine="")
+        ev.refresh(self.root)
+        add_tela_view(self.root)
+        self.assertEqual(ev.switch(self.root, "tela", REPO)["active_engine"], "tela")
+        record = ev.switch(self.root, "comfyui", REPO)
+        self.assertTrue(record["ok"])
+        self.assertEqual(record["active_engine"], "comfyui")
+        self.assertIn("ENGINE_DECLARED_EMPTY",
+                      [w["code"] for w in record["warnings"]])
+
     def test_engine_switch_rejects_config_engine_mismatch(self):
         make_cf_project(self.root)
         (self.root / "project.tela.json").write_text(json.dumps({

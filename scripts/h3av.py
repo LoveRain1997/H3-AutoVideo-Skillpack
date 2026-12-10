@@ -644,7 +644,7 @@ def ensure_dirs_ok() -> bool:
 
 # ---------------------------------------------------------------- 工程与配置
 
-PROJECT_CLI_CMDS = ("project", "config", "models", "params", "assets", "task")
+PROJECT_CLI_CMDS = ("project", "config", "models", "params", "assets", "task", "engines")
 
 
 def load_tool(name: str):

@@ -257,6 +257,17 @@ class ViewModelTests(unittest.TestCase):
         self.assertIn("当前 tela", summary)
         self.assertIn("comfyui=stale", summary)
 
+    def test_friendly_labels_for_home(self):
+        self.assertEqual(vm.friendly_engine("comfyui"), "ComfyUI")
+        self.assertEqual(vm.friendly_engine("tela"), "Tela")
+        self.assertEqual(vm.task_state_text("running"), "生成中")
+        latest = vm.latest_task([
+            {"task_id": "old", "created_at": "2026-12-10T10:00:00+08:00"},
+            {"task_id": "new", "created_at": "2026-12-10T12:00:00+08:00"},
+        ])
+        self.assertEqual(latest["task_id"], "new")
+        self.assertEqual(vm.latest_task([]), {})
+
     def test_layer_text_has_all_four_layers(self):
         text = vm.layer_text({"project": {"sampler.cfg": 1.2}, "targets": {"tela": {}},
                                "jobs": {"S09": {"sampler.cfg": 0.9}}, "runs": {}})

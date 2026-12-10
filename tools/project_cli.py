@@ -628,6 +628,28 @@ def project_job_ids(project_dir: Path) -> list[str] | None:
     return ids or None
 
 
+def _select_job_range(ids: list[str], from_seg: str, to_seg: str) -> list[str]:
+    """按段 id 里的数字取闭区间；不写 S 前缀也能用 3 / 7。"""
+    import re
+
+    def number(text: str):
+        found = re.search(r"\d+", str(text or ""))
+        return int(found.group()) if found else None
+
+    start, end = number(from_seg), number(to_seg)
+    out = []
+    for sid in ids:
+        value = number(sid)
+        if value is None:
+            continue
+        if start is not None and value < start:
+            continue
+        if end is not None and value > end:
+            continue
+        out.append(sid)
+    return out
+
+
 def _set_control(cfg: dict, pid: str, value, *, engine: str, layer: str,
                  job: str | None = None, project_dir: Path | None = None) -> dict:
     """把控制项写进它真正的归属块：工程级进顶层块，Job 级进 scenes.overrides。"""
@@ -823,6 +845,36 @@ def cmd_config_set(args) -> int:
                     "layer": args.layer, "changed": changed},
              [f"已写入 {path}（{args.layer} 层·工程策略控制项）"]
              + [f"  {k} = {v!r}" for k, v in changed.items()])
+        return 0
+
+    from_seg = getattr(args, "from_seg", "") or ""
+    to_seg = getattr(args, "to_seg", "") or ""
+    if from_seg or to_seg:
+        if args.layer != "job":
+            print("FAIL 批量段范围只能配合 --layer job 使用", file=sys.stderr)
+            return 2
+        if args.job:
+            print("FAIL 批量段范围和 --job 不能同时给", file=sys.stderr)
+            return 2
+        ids = project_job_ids(project) or []
+        selected = _select_job_range(ids, from_seg, to_seg)
+        if not selected:
+            print(f"FAIL 没有匹配的段：{from_seg or '开头'} ~ {to_seg or '结尾'}"
+                  f"（工程段：{', '.join(ids[:8])}{'…' if len(ids) > 8 else ''}）",
+                  file=sys.stderr)
+            return 2
+        changed = {}
+        for sid in selected:
+            if pid.startswith("lora."):
+                changed.update(_set_lora(project, cfg, engine, pid, value,
+                                         layer="job", job_id=sid))
+            else:
+                layer_bucket(cfg, "job", engine=engine, job_id=sid)[pid] = value
+        write_json_atomic(path, cfg)
+        emit(args, {"project": str(project), "config": str(path), "layer": "job",
+                    "segments": selected, "changed": changed},
+             [f"已写入 {path}（{len(selected)} 个段）"]
+             + [f"  段 {sid}：{pid} = {value!r}" for sid in selected])
         return 0
 
     if pid.startswith("lora."):
@@ -1033,6 +1085,24 @@ def cmd_project_engine_switch(args) -> int:
     for item in report.get("warnings") or []:
         lines.append(f"  [warn] {item['code']} {item['message']}")
     emit(args, report, lines)
+    return 0
+
+
+def cmd_engines(args) -> int:
+    """扫描本机出片工具；找不到也返回 JSON，不抛异常。"""
+    scan = load_sibling("engine_scan")
+    if getattr(args, "engines_cmd", "") == "set":
+        data = scan.save_config(comfyui_root=getattr(args, "comfyui_root", None),
+                                tela_bin=getattr(args, "tela_bin", None),
+                                tela_models=getattr(args, "tela_models", None))
+        lines = [f"已保存到 {scan.config_file()}"]
+        for key in ("comfyui_root", "tela_bin", "tela_models"):
+            lines.append(f"  {key} = {data.get(key) or '（未设置）'}")
+        emit(args, data, lines)
+        return 0
+    result = scan.scan(getattr(args, "project", None),
+                       probe_runtime=not getattr(args, "no_runtime", False))
+    emit(args, result, scan.summarize(result))
     return 0
 
 
@@ -1265,6 +1335,10 @@ def build_parser() -> argparse.ArgumentParser:
     cst.add_argument("--job", help="job 层要写段 id")
     cst.add_argument("--run", help="run 层要写 run id")
     cst.add_argument("--engine", choices=["comfyui", "tela"], help="target 层用哪个引擎")
+    cst.add_argument("--from", "--from-seg", dest="from_seg",
+                     help="job 层批量写：起始段，如 3 或 S03")
+    cst.add_argument("--to", "--to-seg", dest="to_seg",
+                     help="job 层批量写：结束段，如 7 或 S07")
     cst.add_argument("--config", help="配置相对路径（默认 task/build-config.json）")
     cst.add_argument("--force", action="store_true", help="目录里没有也强写")
     cu = add_json(csub.add_parser("unset", help="删一个参数"))
@@ -1358,6 +1432,16 @@ def build_parser() -> argparse.ArgumentParser:
                      help="结束段，如 7 或 S07")
     trr.add_argument("--purge", action="store_true", help="整片重跑时直接删除旧文件")
     trr.add_argument("--dry-run", action="store_true")
+
+    en = add_json(sub.add_parser("engines", help="扫描本机 ComfyUI / Tela 与模型"))
+    ensub = en.add_subparsers(dest="engines_cmd", required=True)
+    esc = add_json(ensub.add_parser("scan", help="自动扫描安装位置、模型与 LoRA"))
+    esc.add_argument("--project", help="工程目录（读它的 extra_model_paths.yaml）")
+    esc.add_argument("--no-runtime", action="store_true", help="不探测 8188 / 8791 服务")
+    ese = add_json(ensub.add_parser("set", help="保存用户选择的路径"))
+    ese.add_argument("--comfyui-root", help="ComfyUI 安装目录（含 models）")
+    ese.add_argument("--tela-bin", help="tela 可执行文件")
+    ese.add_argument("--tela-models", help="Tela 模型目录")
     return ap
 
 
@@ -1391,6 +1475,8 @@ def main(argv=None) -> int:
             return cmd_assets(args)
         if args.cmd == "task":
             return cmd_task(args)
+        if args.cmd == "engines":
+            return cmd_engines(args)
         return 2
     except (OSError, ValueError) as ex:
         print(f"FAIL {ex}", file=sys.stderr)

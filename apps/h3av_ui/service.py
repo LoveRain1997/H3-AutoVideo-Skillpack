@@ -221,6 +221,29 @@ class H3avService:
             args += ["--quant", str(quant)]
         return self.run_json(*args)
 
+    def engines_scan(self, project: str | None = None, *,
+                     probe_runtime: bool = True) -> dict:
+        """扫描本机 ComfyUI / Tela；找不到也返回结果，不抛异常。"""
+        args = ["engines", "scan"]
+        if project:
+            args += ["--project", str(project)]
+        if not probe_runtime:
+            args.append("--no-runtime")
+        return self.run_json(*args)
+
+    def engines_set_paths(self, *, comfyui_root: str | None = None,
+                          tela_bin: str | None = None,
+                          tela_models: str | None = None) -> dict:
+        """保存用户在文件浏览器里选中的路径；只写 H3AV_HOME 下的配置。"""
+        args = ["engines", "set"]
+        if comfyui_root is not None:
+            args += ["--comfyui-root", str(comfyui_root)]
+        if tela_bin is not None:
+            args += ["--tela-bin", str(tela_bin)]
+        if tela_models is not None:
+            args += ["--tela-models", str(tela_models)]
+        return self.run_json(*args)
+
     # ---------------------------------------------------------------- 配置
 
     def config_layers(self, project: str) -> dict:
@@ -235,6 +258,7 @@ class H3avService:
     def set_parameter(self, project: str, parameter: str, value: str, *,
                       layer: str = "project", job: str | None = None,
                       run: str | None = None, engine: str | None = None,
+                      from_seg: str = "", to_seg: str = "",
                       force: bool = False) -> dict:
         args = ["config", "set", str(project), parameter, str(value), "--layer", layer]
         if job:
@@ -243,6 +267,10 @@ class H3avService:
             args += ["--run", run]
         if engine:
             args += ["--engine", engine]
+        if from_seg:
+            args += ["--from", str(from_seg)]
+        if to_seg:
+            args += ["--to", str(to_seg)]
         if force:
             args += ["--force"]
         return self.run_json(*args)

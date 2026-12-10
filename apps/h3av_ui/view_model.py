@@ -15,8 +15,37 @@ MODEL_COLUMNS = ("类别", "文件", "格式 / 量化", "已装", "已登记", "
 ARTIFACT_COLUMNS = ("类别", "名称", "路径")
 CONTROL_COLUMNS = ("控制项", "显示名", "当前值", "可改层", "说明")
 RESOLUTION_COLUMNS = ("内容", "来源 / 槽位")
-TASK_COLUMNS = ("任务", "状态", "阶段", "创建", "更新")
+TASK_COLUMNS = ("编号", "状态", "正在做", "开始时间", "更新时间")
 ENGINE_COLUMNS = ("引擎", "当前", "状态", "配置", "工作流", "说明")
+ENGINE_SCAN_COLUMNS = ("工具", "状态", "位置", "模型 / LoRA", "服务")
+ENGINE_ASSET_COLUMNS = ("用途", "名字", "当前值", "状态")
+
+ENGINE_LABELS = {"comfyui": "ComfyUI", "tela": "Tela"}
+TASK_STATE_LABELS = {
+    "queued": "排队中", "running": "生成中", "pause_requested": "正在暂停",
+    "paused": "已暂停", "stop_requested": "正在停止", "stopping": "正在停止",
+    "completed": "已完成", "failed": "失败", "stopped": "已停止",
+}
+
+
+def friendly_engine(engine) -> str:
+    """给普通用户看的引擎名；不认识的原样返回。"""
+    key = str(engine or "").strip().lower()
+    return ENGINE_LABELS.get(key, str(engine or "-"))
+
+
+def task_state_text(state) -> str:
+    key = str(state or "").strip().lower()
+    return TASK_STATE_LABELS.get(key, key or "-")
+
+
+def latest_task(tasks: list[dict]) -> dict:
+    """最近创建的任务；时间戳是 ISO 字符串，可直接比较。"""
+    rows = [row for row in (tasks or []) if isinstance(row, dict)]
+    if not rows:
+        return {}
+    return max(rows, key=lambda row: str(row.get("created_at")
+                                         or row.get("updated_at") or ""))
 
 
 def _text(value) -> str:
@@ -258,6 +287,89 @@ def task_detail(task: dict) -> str:
     if log:
         lines.append("日志 " + str(log))
     return "\n".join(lines)
+
+
+def episode_groups(project_doc: dict) -> list[tuple[str, str, str]]:
+    """工程里明确标了集/场次时，返回 (集名, 起始段, 结束段)。
+
+    大多数工程没有集字段，这时返回空列表，界面只显示按段范围，不猜。
+    """
+    doc = project_doc or {}
+    groups: dict[str, list[str]] = {}
+    for scene in doc.get("scenes") or []:
+        sid = str(scene.get("id") or "")
+        ep = scene.get("episode") or scene.get("ep") or scene.get("episode_id")
+        if sid and ep not in (None, ""):
+            groups.setdefault(str(ep), []).append(sid)
+    for ep in doc.get("episodes") or []:
+        if not isinstance(ep, dict):
+            continue
+        name = str(ep.get("id") or ep.get("name") or "")
+        ids = [str(x) for x in (ep.get("segments") or ep.get("scene_ids") or []) if x]
+        if name and ids:
+            groups.setdefault(name, []).extend(ids)
+    out = []
+    for name, ids in groups.items():
+        ids = sorted(set(ids), key=lambda s: (len(s), s))
+        if ids:
+            out.append((name, ids[0], ids[-1]))
+    return out
+
+
+def engine_scan_rows(result: dict) -> list[list[str]]:
+    """扫描结果 → 普通用户能懂的五行以内。"""
+    rows: list[list[str]] = []
+    for key, label in (("comfyui", "ComfyUI"), ("tela", "Tela")):
+        data = (result or {}).get(key) or {}
+        counts = data.get("counts") or {}
+        if key == "comfyui":
+            count_text = (f"LoRA {counts.get('loras', 0)} 个 · "
+                          f"主干 {len(data.get('checkpoints') or [])} 个")
+            location = data.get("models_dir") or data.get("root") or "—"
+        else:
+            count_text = (f"LoRA {counts.get('loras', 0)} 个 · "
+                          f"主干 {counts.get('diffusion_models', 0)} 个")
+            location = data.get("binary") or "—"
+        runtime = data.get("runtime") or {}
+        if not runtime:
+            service = "没检查"
+        elif runtime.get("reachable"):
+            service = "已启动"
+        else:
+            service = "没启动（生成时会自动启动）"
+        rows.append([
+            label,
+            "已找到" if data.get("found") else "没找到",
+            str(location),
+            count_text,
+            service,
+        ])
+    return rows
+
+
+def engine_asset_rows(catalog: dict) -> list[list[str]]:
+    """这个项目实际会用到的 checkpoint / 量化 / LoRA。"""
+    rows: list[list[str]] = []
+    params = {str(p.get("ledger_id") or p.get("parameter_id") or ""): p
+              for p in (catalog or {}).get("parameters") or []}
+    labels = {"checkpoint": "主干权重", "quant": "量化", "lora.list": "LoRA 列表"}
+    for pid, label in labels.items():
+        entry = params.get(pid)
+        if not entry:
+            continue
+        value = entry.get("value")
+        rows.append([label, pid, _text(value), "已配置" if value not in (None, "", []) else "用默认"])
+    for lora in (catalog or {}).get("loras") or []:
+        strength = (lora.get("strength") or {}).get("value")
+        mode = (lora.get("mode") or {}).get("value")
+        rows.append([
+            "LoRA",
+            str(lora.get("file") or lora.get("parameter_id") or ""),
+            f"强度 {strength if strength is not None else '默认'}"
+            f"｜模式 {mode or lora.get('required_mode') or '默认'}",
+            "已装" if lora.get("installed") else "没装",
+        ])
+    return rows
 
 
 def engine_rows(index: dict) -> list[list[str]]:
