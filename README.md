@@ -213,6 +213,30 @@ python scripts/h3av.py project engine switch <工程> --to tela   # 派生 + 校
 - **不把 Tela 单节点 JSON 机械逆向成 ComfyUI 节点图**。Tela 原生工程没有登记 ComfyUI 工作流模板时，`switch --to comfyui` 直接报缺失。
 - 连续性请求与引擎能力不匹配时阻止切换，不静默丢参数；详细口径见 `references/engine-capability-contract.md`。
 
+#### 工程素材库（asset-manifest/v1）
+
+参考图、视频、音频、遮罩和文档统一进工程 `assets/`，不把模型权重复制进工程，也不把本机路径当参数手填：
+
+```bash
+python scripts/h3av.py assets add <工程> --file D:/refs/person.png --kind reference_image
+python scripts/h3av.py assets add <工程> --url https://example.com/ref.png
+python scripts/h3av.py assets list <工程>
+python scripts/h3av.py assets remove <工程> --id img_001
+```
+
+导入按 SHA256 去重，生成稳定 `asset_id`，来源写入 `assets/manifest.json`。URL 只允许 http/https，拒绝 localhost、私网、链路本地和带账号密码的地址；每一跳重定向重新校验，下载先到 `assets/.incoming/`，校验通过才移入正式目录。`remove` 默认只移除登记，删实体文件要显式 `--delete-file`。
+
+#### 工程备份与还原（h3av-project-backup/v1）
+
+```bash
+python scripts/h3av.py project backup <工程>
+python scripts/h3av.py project backup <工程> --out D:/backups/demo.h3backup.zip
+python scripts/h3av.py project inspect D:/backups/demo.h3backup.zip
+python scripts/h3av.py project restore D:/backups/demo.h3backup.zip --to D:/H3Projects/demo-restored
+```
+
+备份包含创作源、提示词、素材、配置、引擎视图、参考解析、Run、分段与成片；默认排除虚拟环境、引擎安装目录和模型权重，只在清单记录模型依赖。生成任务未结束时拒绝创建“完整”备份（要记录运行中快照必须显式 `--allow-running`）。还原只写新目录，校验清单、文件大小与 SHA256，并拒绝 ZIP 路径穿越与符号链接；还原后默认重新登记工程。
+
 | 任务 | 是否需要 ComfyUI |
 |---|---|
 | 图片分析、音乐分析、只设计动作/镜头、只生成 H3 提示词 | 不需要 |

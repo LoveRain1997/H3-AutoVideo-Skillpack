@@ -15,6 +15,8 @@
     project remove <dir>        从登记里去掉（不删工程文件）
     project show <dir>          工程状态：引擎 / 段 / 产物 / 参数快照
     project engine list/validate/derive/switch  工程级引擎视图与切换
+    project backup/restore/inspect  工程完整备份、还原与清单检查
+    assets add/list/remove      工程素材库（本地文件 / URL）
     config show <dir>           四层配置 + 本次生效参数
     config layers <dir>         每层原始声明
     config get <dir> <参数 id>   某个参数当前值与来源
@@ -60,6 +62,8 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runtime_paths  # noqa: E402  （tools/runtime_paths.py：冻结运行时协议）
 import engine_views  # noqa: E402  （engine-views/v1：工程级引擎视图）
+import asset_manager  # noqa: E402  （asset-manifest/v1：工程素材库）
+import project_backup  # noqa: E402  （h3av-project-backup/v1：工程备份）
 
 LAYERS = ("project", "target", "job", "run")
 TEMPLATES = ("dance", "drama")
@@ -260,7 +264,9 @@ def cmd_project_create(args) -> int:
         return 2
 
     created: list[str] = []
-    for d in ("task", "prompts", "reference", "segments", "output", "runs"):
+    for d in ("task", "prompts", "reference", "segments", "output", "runs",
+              "assets", "assets/images", "assets/videos", "assets/audio",
+              "assets/masks", "assets/documents"):
         (root / d).mkdir(parents=True, exist_ok=True)
         created.append(d + "/")
     for rel, (src_dir, src_name) in STARTUP_FILES.items():
@@ -1027,6 +1033,71 @@ def cmd_project_engine_switch(args) -> int:
     return 0
 
 
+def cmd_project_backup(args) -> int:
+    root = project_path(args.dir)
+    result = project_backup.backup(root, out=args.out,
+                                   include_cache=args.include_cache,
+                                   allow_running=args.allow_running)
+    lines = [f"OK 备份 {result['files']} 个文件 -> {result['backup']}"]
+    lines += ["  " + x for x in project_backup.summarize_manifest(result["manifest"])]
+    emit(args, result, lines)
+    return 0
+
+
+def cmd_project_restore(args) -> int:
+    result = project_backup.restore(Path(args.archive), Path(args.to),
+                                    force=args.force)
+    if not args.no_register:
+        register_project(Path(result["restored"]))
+    lines = [f"OK 还原 {result['files']} 个文件 -> {result['restored']}"]
+    if not args.no_register:
+        lines.append("  已重新登记工程")
+    emit(args, result, lines)
+    return 0
+
+
+def cmd_project_inspect(args) -> int:
+    result = project_backup.inspect(Path(args.archive))
+    lines = [f"备份 {result['files']} 个文件｜{result['backup']}"]
+    lines += ["  " + x for x in project_backup.summarize_manifest(result["manifest"])]
+    emit(args, result, lines)
+    return 0
+
+
+def cmd_assets(args) -> int:
+    project = project_path(args.dir)
+    if not (project / "project.json").is_file():
+        raise ValueError(f"不是工程目录（缺 project.json）：{project}")
+    if args.sub == "add":
+        if args.file:
+            result = asset_manager.import_file(
+                project, Path(args.file), kind=args.kind, asset_id=args.asset_id)
+        else:
+            result = asset_manager.import_url(
+                project, args.url, kind=args.kind, asset_id=args.asset_id,
+                max_bytes=max(1, args.max_mb) * 1024 * 1024)
+        asset = result["asset"]
+        suffix = "（已存在，复用）" if result.get("duplicate") else ""
+        emit(args, result,
+             [f"OK {asset['asset_id']} {asset['kind']} -> {asset['path']}{suffix}"])
+        return 0
+    if args.sub == "list":
+        assets = asset_manager.list_assets(project)
+        lines = [f"素材 {len(assets)} 个｜{project}"]
+        for item in assets:
+            lines.append(f"  {item['asset_id']}｜{item['kind']}｜{item['path']}"
+                         f"｜{item.get('size', 0)} B")
+        emit(args, {"schema_version": asset_manager.SCHEMA_VERSION,
+                    "assets": assets}, lines)
+        return 0
+    result = asset_manager.remove_asset(project, args.asset_id,
+                                        delete_file=args.delete_file)
+    emit(args, result,
+         [f"已移除 {args.asset_id}"
+          + ("，并删除实体文件" if result["deleted_file"] else "")])
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="H3 工程与配置管理（CLI 唯一执行入口）")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1079,6 +1150,19 @@ def build_parser() -> argparse.ArgumentParser:
     pes.add_argument("--force", action="store_true", help="强制重建 Tela 视图")
     pes.add_argument("--checkpoint", default="", help="显式 Tela 权重文件名")
     pes.add_argument("--quant", default="", help="与 checkpoint 成对的量化")
+    pb = add_json(psub.add_parser("backup", help="完整备份工程为 ZIP"))
+    pb.add_argument("dir")
+    pb.add_argument("--out", help="输出 ZIP（缺省写到工程同级的 backups 命名）")
+    pb.add_argument("--include-cache", action="store_true", help="同时备份预览缓存")
+    pb.add_argument("--allow-running", action="store_true",
+                    help="允许生成任务未结束时记录运行中快照")
+    pr = add_json(psub.add_parser("restore", help="从工程备份还原到新目录"))
+    pr.add_argument("archive")
+    pr.add_argument("--to", required=True, help="还原目标目录")
+    pr.add_argument("--force", action="store_true", help="目标非空时覆盖同名文件")
+    pr.add_argument("--no-register", action="store_true", help="还原后不登记工程")
+    pi = add_json(psub.add_parser("inspect", help="查看备份清单与完整性"))
+    pi.add_argument("archive")
 
     c = add_json(sub.add_parser("config", help="配置读写"))
     csub = c.add_subparsers(dest="sub", required=True)
@@ -1131,6 +1215,23 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("--engine", choices=["comfyui", "tela"])
     pc.add_argument("--job", help="按段检查")
     pc.add_argument("--config", help="配置相对路径（默认 task/build-config.json）")
+
+    ass = add_json(sub.add_parser("assets", help="工程素材库：导入 / 列出 / 移除"))
+    asub = ass.add_subparsers(dest="sub", required=True)
+    aa = add_json(asub.add_parser("add", help="导入本地文件或 URL"))
+    aa.add_argument("dir")
+    src = aa.add_mutually_exclusive_group(required=True)
+    src.add_argument("--file")
+    src.add_argument("--url")
+    aa.add_argument("--kind", default="", help="素材用途，如 reference_image")
+    aa.add_argument("--id", dest="asset_id", default="")
+    aa.add_argument("--max-mb", type=int, default=512)
+    al = add_json(asub.add_parser("list", help="列出素材"))
+    al.add_argument("dir")
+    ar = add_json(asub.add_parser("remove", help="从清单移除素材"))
+    ar.add_argument("dir")
+    ar.add_argument("--id", dest="asset_id", required=True)
+    ar.add_argument("--delete-file", action="store_true")
     return ap
 
 
@@ -1143,6 +1244,9 @@ def main(argv=None) -> int:
                     "create": cmd_project_create, "run": cmd_project_run,
                     "remove": cmd_project_remove, "show": cmd_project_show,
                     "resolution": cmd_project_resolution,
+                    "backup": cmd_project_backup,
+                    "restore": cmd_project_restore,
+                    "inspect": cmd_project_inspect,
                     "engine": lambda a: {
                         "list": cmd_project_engine_list,
                         "validate": cmd_project_engine_validate,
@@ -1157,6 +1261,8 @@ def main(argv=None) -> int:
             return cmd_models_list(args)
         if args.cmd == "params":
             return {"list": cmd_params_list, "check": cmd_params_check}[args.sub](args)
+        if args.cmd == "assets":
+            return cmd_assets(args)
         return 2
     except (OSError, ValueError) as ex:
         print(f"FAIL {ex}", file=sys.stderr)
