@@ -132,6 +132,59 @@ class TaskStateTests(unittest.TestCase):
         self.assertFalse((self.project / "segments" / "S01.mp4").exists())
         self.assertFalse((self.project / "run.log").exists())
 
+    def test_rerun_all_archives_then_starts_once(self):
+        self._make_outputs()
+        with mock.patch.object(tasks, "start_task", return_value={
+                "task_id": "task-new", "state": "queued", "command": []}) as start:
+            result = tasks.rerun_task(self.project)
+        self.assertEqual(result["mode"], "all")
+        self.assertEqual(result["task_id"], "task-new")
+        self.assertTrue(result["reset"]["archive"])
+        start.assert_called_once()
+        self.assertFalse((self.project / "segments" / "S01.mp4").exists())
+
+    def test_rerun_segments_keeps_other_products_and_forces_retry(self):
+        self._make_outputs()
+        with mock.patch.object(tasks, "start_task", return_value={
+                "task_id": "task-new", "state": "queued", "command": []}) as start:
+            result = tasks.rerun_task(self.project, segments="S01")
+        self.assertEqual(result["mode"], "segments")
+        kwargs = start.call_args.kwargs
+        self.assertEqual(kwargs["segments"], "S01")
+        self.assertIn("--force-rerun", kwargs["run_args"])
+        self.assertIn("--retry-failed", kwargs["run_args"])
+        self.assertTrue((self.project / "segments" / "S02.prev.mp4").exists())
+        self.assertTrue((self.project / "segments" / "S01.mp4").exists())
+
+    def test_segment_numbers_are_normalized(self):
+        self.assertEqual(tasks._seg_id("3"), "S03")
+        self.assertEqual(tasks._seg_id("s7"), "S07")
+        self.assertEqual(tasks._seg_id("S12"), "S12")
+        self.assertEqual(tasks._seg_list("1, 5"), "S01,S05")
+        with mock.patch.object(tasks, "_spawn_worker", return_value=12345):
+            result = tasks.start_task(self.project, task_id="task-range",
+                                      segments="1,5")
+        self.assertIn("--run-arg=--segments", result["command"])
+        self.assertIn("--run-arg=S01,S05", result["command"])
+
+    def test_segment_window_numbers_are_normalized(self):
+        with mock.patch.object(tasks, "_spawn_worker", return_value=12346):
+            result = tasks.start_task(self.project, task_id="task-window",
+                                      from_seg="3", to_seg="7")
+        self.assertIn("--run-arg=--from-seg", result["command"])
+        self.assertIn("--run-arg=S03", result["command"])
+        self.assertIn("--run-arg=--to-seg", result["command"])
+        self.assertIn("--run-arg=S07", result["command"])
+
+    def test_rerun_window_passes_range_to_start(self):
+        self._make_outputs()
+        with mock.patch.object(tasks, "start_task", return_value={
+                "task_id": "task-window", "state": "queued", "command": []}) as start:
+            result = tasks.rerun_task(self.project, from_seg="3", to_seg="7")
+        self.assertEqual(result["scope"], "第 3 到第 7 段")
+        kwargs = start.call_args.kwargs
+        self.assertEqual((kwargs["from_seg"], kwargs["to_seg"]), ("3", "7"))
+
 
 class RunnerControlTests(unittest.TestCase):
     def setUp(self):

@@ -1111,7 +1111,8 @@ def cmd_task(args) -> int:
             project, task_id=args.task_id,
             build_only=args.build_only, generate_only=args.generate_only,
             dry_run=args.dry_run, build_args=args.build_arg,
-            run_args=args.run_arg)
+            run_args=args.run_arg, segments=args.segments,
+            from_seg=args.from_seg, to_seg=args.to_seg)
         lines = [f"OK 任务已启动 {result['task_id']}",
                  f"  状态 {result['state']}｜日志 {result['log']}",
                  f"  查看 python scripts/h3av.py task status {project} --id {result['task_id']}"]
@@ -1137,6 +1138,23 @@ def cmd_task(args) -> int:
     if sub == "logs":
         lines = task_control.tail_log(project, args.task_id, args.lines)
         emit(args, {"lines": lines}, ["".join(lines).rstrip("\n")] if lines else ["（没有日志）"])
+        return 0
+    if sub == "rerun":
+        result = task_control.rerun_task(
+            project, segments=args.segments, from_seg=args.from_seg,
+            to_seg=args.to_seg, purge=args.purge, dry_run=args.dry_run)
+        if result.get("dry_run"):
+            lines = [result.get("message") or "将归档旧产物并启动整片重跑"]
+            reset = result.get("reset") or {}
+            if reset.get("would_remove"):
+                lines.append("  将移出：" + "、".join(reset["would_remove"]))
+        else:
+            lines = [f"OK 重跑已启动 {result['task_id']}（{result.get('scope', '全片')}）"]
+            reset = result.get("reset") or {}
+            if reset.get("archive"):
+                lines.append("  旧产物归档 " + reset["archive"])
+            lines.append(f"  查看 python scripts/h3av.py task status {project} --id {result['task_id']}")
+        emit(args, result, lines)
         return 0
     if sub == "reset":
         result = task_control.reset_task(
@@ -1305,6 +1323,11 @@ def build_parser() -> argparse.ArgumentParser:
     ts.add_argument("--dry-run", action="store_true")
     ts.add_argument("--build-arg", action="append", default=[])
     ts.add_argument("--run-arg", action="append", default=[])
+    ts.add_argument("--segments", help="只跑这些段，如 1,5 或 S01,S05")
+    ts.add_argument("--from", "--from-seg", dest="from_seg",
+                    help="起始段，如 3 或 S03")
+    ts.add_argument("--to", "--to-seg", dest="to_seg",
+                    help="结束段，如 7 或 S07")
     tl = add_json(tsub.add_parser("list", help="列出工程任务"))
     tl.add_argument("dir")
     tt = add_json(tsub.add_parser("status", help="查看任务状态"))
@@ -1326,6 +1349,15 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--keep-state", action="store_true", help="保留 .run_state.json")
     tr.add_argument("--keep-log", action="store_true", help="保留旧 run.log")
     tr.add_argument("--dry-run", action="store_true")
+    trr = add_json(tsub.add_parser("rerun", help="一键重跑：整片或指定段"))
+    trr.add_argument("dir")
+    trr.add_argument("--segments", help="只重跑这些段，如 1,5 或 S01,S05")
+    trr.add_argument("--from", "--from-seg", dest="from_seg",
+                     help="起始段，如 3 或 S03")
+    trr.add_argument("--to", "--to-seg", dest="to_seg",
+                     help="结束段，如 7 或 S07")
+    trr.add_argument("--purge", action="store_true", help="整片重跑时直接删除旧文件")
+    trr.add_argument("--dry-run", action="store_true")
     return ap
 
 

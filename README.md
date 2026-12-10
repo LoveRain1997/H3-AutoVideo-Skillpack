@@ -249,12 +249,22 @@ python scripts/h3av.py task logs <工程> --id task-20261210-231504-e321 --lines
 python scripts/h3av.py task pause <工程> --id task-20261210-231504-e321
 python scripts/h3av.py task resume <工程> --id task-20261210-231504-e321
 python scripts/h3av.py task stop <工程> --id task-20261210-231504-e321
-python scripts/h3av.py task reset <工程>
+python scripts/h3av.py task rerun <工程>
+python scripts/h3av.py task rerun <工程> --segments 1,5
+python scripts/h3av.py task rerun <工程> --from 3 --to 7
 ```
 
 `pause` / `stop` 不是挂起进程，而是写控制文件，Runner 在**当前段完成后**停在段边界；`stop` 超过宽限期才终止进程树。日志全量落 `runs/<task_id>/task.log`，状态机为 `queued → running → paused → running → completed/failed/cancelled`。同一工程同时只允许一个未结束任务；`task start` 默认给 Runner 加 `--silent`，不弹交互。
 
-`task reset` 是清跑入口：先拒绝未结束任务，再把 `segments/*.mp4`、`output/merged.mp4`、`run.log`、`.run_state.json` 移进 `runs/reset-<时间戳>/`，下一次 `task start` 从零生成；`--purge` 直接删除，`--keep-state` 只重跑缺失产物，`--dry-run` 只列将处理的文件。
+`task rerun` 是用户级重跑入口：
+
+- 不带段范围：归档旧产物、`run.log`、`.run_state.json`，然后构建 + 生成全片；
+- `--segments 1,5`：只强制重跑第 1、5 段；
+- `--from 3 --to 7`：只强制重跑第 3 到第 7 段，其他段保留；
+- `--purge`：整片重跑时直接删除旧文件，不归档；
+- `--dry-run`：只报告会做什么，不启动任务。
+
+`3` / `S3` / `S03` 都按 `S03` 处理。底层 `task reset` 仍保留给需要单独清跑、暂不启动的用户；默认归档到 `runs/reset-<时间戳>/`。
 
 | 任务 | 是否需要 ComfyUI |
 |---|---|

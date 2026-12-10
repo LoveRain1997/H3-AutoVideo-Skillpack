@@ -1,6 +1,6 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.13",
+  "version": "0.9.14",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
   "file_count": 402,
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 71233,
-      "sha256": "9dc42681761322742a4b5308e2548b9c4e4d07d0c014ffd03939d6eca69e8d66"
+      "bytes": 71234,
+      "sha256": "f64fb9e20a642cf96b7f3b20d0a2675a80f23490faa5a26053240286dc4266da"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 43701,
-      "sha256": "0c974b29ac956f3fb0d4198854a5569af6ff624c5bb77fe2cb45fad395ebef0a"
+      "bytes": 44067,
+      "sha256": "9e21b37969a439e0ee0ae353fee5b2636e2882c5c6f67b8894b1862f34259659"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -87,8 +87,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 30511,
-      "sha256": "856023d9115b660898f65ddd67703e92d7dbba2251a66b404d60a505f754ec23"
+      "bytes": 30785,
+      "sha256": "1b3d2e04f2f0c798a7c9dd1499e5f5545daa36640ed3339347c8a1bf4bac3143"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 18245,
-      "sha256": "58ffbe0a5d2c41441500c508eda5d6489a9ca58931eaeda222b0a1ee91fe8f54"
+      "bytes": 18872,
+      "sha256": "5a7e95b70890730bf374e329c167037b42aff48e81a566ed27f97a84097ea4e4"
     },
     {
       "path": "apps/__init__.py",
@@ -792,8 +792,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 34668,
-      "sha256": "b97380f8d1c2b5878608b08d682e3dbcdf13250f8f2e4f132999e653cb741d57"
+      "bytes": 34757,
+      "sha256": "444d09d32460817ea23c45e883785a153776d4d692317f922b2bd181de246f8b"
     },
     {
       "path": "scripts/h3av_ui.py",
@@ -1422,8 +1422,8 @@
     },
     {
       "path": "tests/test_task_control.py",
-      "bytes": 7731,
-      "sha256": "1d41b836f94d98f54e0c19b8104adad2de5c5c2903f7b90fd1d8106e1c1fdce6"
+      "bytes": 10644,
+      "sha256": "3adba498ededb7902abcf61b9da39608707f6c4d7822497631acca8a1ce2de89"
     },
     {
       "path": "tests/test_tela_env.py",
@@ -1952,8 +1952,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 62083,
-      "sha256": "1728df104b10d35f86b5a705d961e93823bfe2cab0671ff23d477d0989cf62c7"
+      "bytes": 63974,
+      "sha256": "c11071d41e482079116f65f45490c66cddf67aaf3ec1627f875e65d2bbcfa92e"
     },
     {
       "path": "tools/project_workspace.py",
@@ -1982,8 +1982,8 @@
     },
     {
       "path": "tools/task_control.py",
-      "bytes": 23943,
-      "sha256": "d3a4ca0005cfbfa1fd708d3decbfc9b3ca54d658ac095c9f43ee11f77218bdeb"
+      "bytes": 29359,
+      "sha256": "36e73d5d9fd420138d73a9ed34607f5eff3d55390acae2e35c50a15d41b0ff75"
     },
     {
       "path": "tools/tela_env.py",
