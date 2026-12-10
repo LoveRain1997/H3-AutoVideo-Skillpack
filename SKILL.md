@@ -27,6 +27,14 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 用户私人知识通过 `python scripts/h3av.py knowledge register <目录>` 只读登记、`knowledge search` 检索、`knowledge verify` 校验指纹；个人数据永不写入本仓库或公开清单。宿主的生命周期 Hook 只是可选自动化适配，不承载任何核心逻辑，参见 `references/HOST_ADAPTERS.md`。
 
+## 桌面工程台（tkinter，零依赖）
+
+```bash
+python scripts/h3av_ui.py
+```
+
+面向终端用户的本机窗口：只做三件事——**管工程**（新建/打开/删除）、**改参数**（project / target / job / run 四层覆盖、模型与 LoRA、枚举取值）、**看产物**（Run 目录、reference-resolution、成片）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。
+
 ## 仓库根解析协议（SKILLPACK_ROOT）
 
 安装到 DSH 的 skill 只有 `SKILL.md`，其引用的 `references/`、`schemas/`、`tools/`、`runner/` 仍在源仓库。解析顺序固定：
