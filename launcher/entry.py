@@ -102,18 +102,33 @@ def _env() -> dict:
     return env
 
 
-def _hide_console() -> None:
-    """GUI 模式下关掉启动壳自己的控制台黑框。
+def _ensure_cli_stdio() -> None:
+    """windowed（--noconsole）EXE 在 CLI 模式下重建 stdout/stderr。
 
-    只在 Windows + 冻结后的 EXE 里做：源码运行（python launcher/entry.py）时不调用，
-    免得把自己终端关掉。CLI 模式也绝不调用——命令行的 stdout 要留给调用方读取。
+    PyInstaller 用 --noconsole 打包后是 GUI 子系统：没有控制台黑框，但 Python 的
+    sys.stdout / sys.stderr 也是 None，print 会丢失。CLI 模式（__runtime / --version /
+    project list / AI 调用）必须能输出，所以这里从 Windows 标准句柄重建它们：
+    从终端调用时句柄指向继承的管道或控制台，capture_output 仍能读到。
     """
-    if os.name != "nt" or not getattr(sys, "frozen", False):
+    if os.name != "nt":
         return
     try:
         import ctypes
-        ctypes.windll.kernel32.FreeConsole()
-    except Exception:                                   # noqa: BLE001 - 隐藏失败不影响功能
+        import msvcrt
+        k32 = ctypes.windll.kernel32
+        k32.GetStdHandle.restype = ctypes.c_void_p
+        invalid = ctypes.c_void_p(-1).value
+        for name, which in (("stdout", -11), ("stderr", -12)):  # STD_OUTPUT/ERROR_HANDLE
+            cur = getattr(sys, name, None)
+            if cur is not None and hasattr(cur, "write"):
+                continue
+            h = k32.GetStdHandle(which)
+            if not h or h == invalid:
+                continue
+            fd = msvcrt.open_osfhandle(int(h), os.O_WRONLY)
+            setattr(sys, name, os.fdopen(fd, "w", encoding="utf-8",
+                                         errors="replace", buffering=1))
+    except Exception:                                   # noqa: BLE001 - 重建失败不阻断 CLI
         pass
 
 
@@ -137,10 +152,35 @@ def _gui_python() -> list[str]:
 
 
 def _run(script: Path, args: list[str], *, gui: bool = False) -> int:
+    # GUI 用 pythonw（无窗口子进程）。CLI 在 windowed EXE 里父进程的 fd 1/2 无效，
+    # 子进程无法继承 → 必须 PIPE 捕获后由父进程转发到 _ensure_cli_stdio 重建的 stdout。
     cmd = [*( _gui_python() if gui else _python()), str(script), *args]
-    if gui:
-        _hide_console()
-    return subprocess.call(cmd, env=_env())
+    if gui or os.name != "nt" or not getattr(sys, "frozen", False):
+        return subprocess.call(cmd, env=_env())
+    # 父进程是 windowed：fd 1/2 没有有效句柄，子进程继承不到。
+    # 改成 PIPE 捕获，再由本进程写到 _ensure_cli_stdio 重建的 sys.stdout/stderr。
+    proc = subprocess.run(cmd, env=_env(), stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE)
+    def _forward(stream, data: bytes):
+        if not data:
+            return
+        target = stream or getattr(sys, "__stdout__" if stream is sys.stdout else "__stderr__", None)
+        if target is None:
+            return
+        try:
+            buf = getattr(target, "buffer", None)
+            if buf is not None:                        # 二进制写，保留原字节（JSON 中文不乱码）
+                buf.write(data)
+                buf.flush()
+            else:
+                target.write(data.decode("utf-8", "replace"))
+                target.flush()
+        except Exception:                               # noqa: BLE001 - 转发失败不掩盖退出码
+            pass
+
+    _forward(getattr(sys, "stdout", None), proc.stdout)
+    _forward(getattr(sys, "stderr", None), proc.stderr)
+    return proc.returncode
 
 
 def _runtime_report() -> int:
@@ -169,11 +209,15 @@ def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     os.environ["H3_SKILLPACK_ROOT"] = str(ROOT)
     if args[:1] == ["__runtime"]:
+        _ensure_cli_stdio()
         return _runtime_report()
     if not args:
         return _run(ROOT / "scripts" / "h3av_ui.py", [], gui=True)
     if args[0] in ("--gui", "gui"):
         return _run(ROOT / "scripts" / "h3av_ui.py", args[1:], gui=True)
+    # 其余都是 CLI 模式：windowed EXE 没有 stdout，先重建再派生，
+    # 否则 --version / project list 等输出全丢（打包自检也读不到）。
+    _ensure_cli_stdio()
     return _run(ROOT / "scripts" / "h3av.py", args)
 
 

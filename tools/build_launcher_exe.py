@@ -4,7 +4,9 @@
 
     python tools/build_launcher_exe.py [--onefile|--onedir] [--out DIST] [--skip-selftest]
 
-生成物只是启动壳：无参数打开工程台，带参数转成 CLI（AI 可直接调用）。
+生成物只是启动壳：无参数打开工程台（windowed，无 cmd 黑框），带参数转成 CLI（AI 可直接调用）。
+CLI 模式在 windowed 程序里重建 stdout/stderr（launcher/entry.py 的 _ensure_cli_stdio），
+所以下面的自检能照常用 capture_output 读到输出。
 CLI、构建脚本、Runner 仍从磁盘上的 Skillpack 读，不内嵌成黑盒；EXE 解析
 `H3_SKILLPACK_ROOT` / 所在目录得到仓库根，再找真实 Python（`H3AV_PYTHON` > PATH）
 去执行 `scripts/h3av.py` / `scripts/h3av_ui.py`。EXE 本身不是 Python 解释器，
@@ -102,6 +104,7 @@ def main(argv=None) -> int:
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
            "--name", "H3AutoVideo", "--distpath", str(out),
            "--workpath", str(out / "build"), "--specpath", str(out),
+           "--noconsole",                       # GUI 子系统：双击不开 cmd 黑框
            "--onefile" if a.onefile else "--onedir",
            str(entry)]
     print("运行：", " ".join(cmd))
