@@ -191,6 +191,19 @@ def param_detail(row: list[str]) -> str:
             f"选项 {row[5]}｜映射 {row[6]}\n可改层 {row[7]}｜{row[8]}｜{row[9]}")
 
 
+def param_values(catalog: dict, pid: str) -> list[str]:
+    """参数可选值：枚举优先；布尔没有 enum 时给 true/false。"""
+    for entry in (catalog or {}).get("parameters") or []:
+        key = str(entry.get("ledger_id") or entry.get("parameter_id") or "")
+        if key != str(pid):
+            continue
+        values = [str(x) for x in (entry.get("enum") or [])]
+        if not values and str(entry.get("type") or "").lower() in ("bool", "boolean"):
+            values = ["true", "false"]
+        return values
+    return []
+
+
 def lora_stem(file_name: str) -> str:
     """LoRA 文件名 → 账本里的 stem（去掉 .safetensors 之类的尾巴）。"""
     return str(file_name).rsplit(".", 1)[0] if "." in str(file_name) else str(file_name)
