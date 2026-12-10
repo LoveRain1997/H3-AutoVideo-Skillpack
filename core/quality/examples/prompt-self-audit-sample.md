@@ -1,4 +1,4 @@
-# H3 PROMPT SELF-AUDIT — 样例实跑报告（G2 段内）
+# H3 PROMPT SELF-AUDIT — 样例实跑报告（G2 每批审计，本例为单批单段）
 
 审计对象：自造样例 `prompt-self-audit-sample-input.md`（非任何真实工程提示词）
 输入：§1 全片定义（样例内嵌）+ 当前段最终提示词 + 镜头计划

@@ -2,7 +2,7 @@
 
 > 先读 `core/quality/review-protocol.md`；导演台在 `core/quality/director-stand.md`，投喂规则在 `core/quality/review-prompt.md`。
 
-> 与 H3 Prompt Integrity Rev.1 的边界：本审核是**艺术判断**（动作与音乐是否同拍、镜头是否服务动作、有没有记忆点），一轮建议、不评分、不阻断。段内几何/时间矛盾（OTS 与可见人物、同一时刻两个位置、机位与动作冲突、服装/道具权威冲突）由独立 AI 在生成前用 G2/G3 审计，分级 BLOCK/FIX/REVIEW/PASS，规范 `core/quality/h3-prompt-integrity.md`、指令 `core/quality/prompt-self-audit.md`；艺术审核不代替它，也不被它代替。
+> 与导演主权制度 + H3 Prompt Integrity Rev.1 的边界：本审核是**艺术判断**（动作与音乐是否同拍、镜头是否服务动作、有没有记忆点），一轮建议、不评分、不阻断。批次代理不得压缩/简化/替换导演母稿（主权制度 `core/quality/director-sovereignty.md`）；几何/时间矛盾（OTS 与可见人物、同一时刻两个位置、机位与动作冲突、服装/道具权威冲突）由独立 AI 生成前用 G2/G3 审计，分级 BLOCK/FIX/REVIEW/PASS，规范 `core/quality/h3-prompt-integrity.md`、指令 `core/quality/prompt-self-audit.md`；艺术审核不代替它，也不被它代替。
 
 舞蹈只做一份审核，不分维度、不评分、不逐段打分。审核对象是 `prompts/seg01–19.md` 全片正本，事实核对读项目指定的音乐分析与编排、分镜、段计划。
 
