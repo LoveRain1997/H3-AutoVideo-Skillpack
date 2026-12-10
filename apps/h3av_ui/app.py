@@ -10,8 +10,11 @@
 """
 from __future__ import annotations
 
+import os
 import queue
 import re
+import subprocess
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -209,7 +212,12 @@ class H3avApp:
                   width=38).pack(side="left", padx=(4, 12))
         ttk.Label(edit, text="值").pack(side="left")
         self.value_var = tk.StringVar()
-        ttk.Entry(edit, textvariable=self.value_var, width=24).pack(side="left", padx=(4, 12))
+        value_holder = ttk.Frame(edit)
+        value_holder.pack(side="left", padx=(4, 12))
+        self.value_entry = ttk.Entry(value_holder, textvariable=self.value_var, width=24)
+        self.value_entry.pack()
+        self.value_combo = ttk.Combobox(value_holder, textvariable=self.value_var,
+                                        width=22, state="readonly")
         ttk.Button(edit, text="写入这一层", command=self.on_save_parameter).pack(side="left")
         ttk.Button(edit, text="删掉这一层的值", command=self.on_delete_parameter).pack(side="left")
 
@@ -278,6 +286,7 @@ class H3avApp:
         ttk.Entry(bar, textvariable=self.task_scope_var, width=18).pack(side="left", padx=(4, 6))
         ttk.Label(bar, text="留空=整片｜3-7｜1,5", foreground="#555").pack(side="left")
         ttk.Button(bar, text="刷新", width=6, command=self.on_task_refresh).pack(side="right")
+        ttk.Button(bar, text="日志", width=6, command=self.on_task_logs).pack(side="right", padx=(4, 0))
         ttk.Button(bar, text="停止", width=6, command=self.on_task_stop).pack(side="right", padx=(4, 0))
         ttk.Button(bar, text="继续", width=6, command=self.on_task_resume).pack(side="right", padx=(4, 0))
         ttk.Button(bar, text="暂停", width=6, command=self.on_task_pause).pack(side="right", padx=(4, 0))
@@ -303,6 +312,12 @@ class H3avApp:
         frame, self.artifact_tree = _tree(top, vm.ARTIFACT_COLUMNS,
                                           {"类别": 70, "名称": 200, "路径": 520})
         frame.pack(fill="both", expand=True)
+        actions = ttk.Frame(top)
+        actions.pack(fill="x", pady=(4, 0))
+        ttk.Button(actions, text="播放 / 打开", command=self.on_open_artifact).pack(side="left")
+        ttk.Button(actions, text="所在目录", command=self.on_open_artifact_dir).pack(side="left", padx=(4, 0))
+        ttk.Button(actions, text="复制路径", command=self.on_copy_artifact).pack(side="left", padx=(4, 0))
+        self.artifact_tree.bind("<Double-1>", lambda e: self.on_open_artifact())
 
         bottom = ttk.LabelFrame(page, text="参考解析（reference-resolution.json）")
         bottom.pack(fill="both", expand=True, pady=(6, 0))
@@ -604,6 +619,20 @@ class H3avApp:
     def on_task_stop(self):
         self._task_action("stop", "停止", confirm=True)
 
+    def on_task_logs(self):
+        if not self.project or not self._task_id:
+            self._say("先在任务表里选一个任务")
+            return
+        try:
+            lines = self.service.task_logs(self.project, self._task_id, lines=200)
+        except CliError as ex:
+            messagebox.showwarning("读日志失败", ex.message)
+            return
+        self._append_log(f"—— 任务日志 {self._task_id} ——")
+        text = "".join(lines).rstrip("\n")
+        self._append_log(text if text else "（没有日志）")
+        self.notebook.select(self.log_page)
+
     def refresh_projects(self):
         try:
             rows = self.service.list_projects()
@@ -683,6 +712,15 @@ class H3avApp:
         rows = vm.param_rows(self.catalog, self.filter_var.get())
         self._fill_tree(self.param_tree, rows)
 
+    def _set_value_widget(self, values: list[str]):
+        if values:
+            self.value_combo.configure(values=values)
+            self.value_entry.pack_forget()
+            self.value_combo.pack()
+        else:
+            self.value_combo.pack_forget()
+            self.value_entry.pack()
+
     def _on_param_pick(self, _event=None):
         sel = self.param_tree.selection()
         if not sel:
@@ -690,6 +728,7 @@ class H3avApp:
         row = list(self.param_tree.item(sel[0], "values"))
         self.param_name_var.set(row[0])
         self.value_var.set(row[3].strip('"'))
+        self._set_value_widget(vm.param_values(self.catalog, row[0]))
         self._set_text(self.detail, vm.param_detail(row))
 
     def _on_lora_pick(self, _event=None):
@@ -699,6 +738,7 @@ class H3avApp:
         row = list(self.lora_tree.item(sel[0], "values"))
         self.param_name_var.set(vm.lora_strength_param(row[0]))
         self.value_var.set(row[4])
+        self._set_value_widget([])
         self._set_text(self.detail, vm.lora_detail(row))
 
     def _on_control_pick(self, _event=None):
@@ -879,19 +919,57 @@ class H3avApp:
         self.refresh_projects()
         self._say("已移除登记")
 
+    def _open_path(self, path: str):
+        target = str(Path(path).expanduser())
+        if os.name == "nt":
+            os.startfile(target)       # noqa: S606
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", target])
+        else:
+            subprocess.Popen(["xdg-open", target])
+
     def on_open_dir(self):
         if not self.project:
             return
-        import os
-        import subprocess
-        path = os.path.abspath(self.project)
         try:
-            if os.name == "nt":
-                os.startfile(path)       # noqa: S606
-            else:
-                subprocess.Popen(["xdg-open", path])
+            self._open_path(os.path.abspath(self.project))
         except OSError as ex:
             self._say(f"打不开目录：{ex}")
+
+    def _artifact_path(self) -> str:
+        sel = self.artifact_tree.selection()
+        if not sel:
+            self._say("先在产物表里选一项")
+            return ""
+        row = list(self.artifact_tree.item(sel[0], "values"))
+        return str(row[2]) if len(row) > 2 else ""
+
+    def on_open_artifact(self):
+        path = self._artifact_path()
+        if not path:
+            return
+        try:
+            self._open_path(path)
+        except OSError as ex:
+            messagebox.showwarning("打不开", f"{path}\n{ex}")
+
+    def on_open_artifact_dir(self):
+        path = self._artifact_path()
+        if not path:
+            return
+        target = path if Path(path).is_dir() else str(Path(path).parent)
+        try:
+            self._open_path(target)
+        except OSError as ex:
+            messagebox.showwarning("打不开目录", f"{target}\n{ex}")
+
+    def on_copy_artifact(self):
+        path = self._artifact_path()
+        if not path:
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(path)
+        self._say("路径已复制")
 
     def on_save_parameter(self):
         if not self.project:

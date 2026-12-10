@@ -35,7 +35,7 @@ python scripts/h3av.py status || python scripts/h3av.py init
 python scripts/h3av_ui.py
 ```
 
-面向终端用户的本机窗口：只做五件事——**管工程**（新建/打开/删除）、**改参数**（project / target / job / run 四层覆盖、模型与 LoRA、工程策略控制项、枚举取值）、**切引擎**（当前 active_engine、ComfyUI/Tela 视图状态、派生/校验/切换）、**管任务**（启动、整片重跑、段区间重跑、暂停/继续/停止）、**看产物**（Run 目录、`reference-resolution.json` 的每段参考图/继承来源/裁剪记录/一镜到底状态、成片）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。任务页的段范围：留空=整片，`3-7`=第 3 到第 7 段，`1,5`=只第 1、5 段。
+面向终端用户的本机窗口：只做五件事——**管工程**（新建/打开/删除）、**改参数**（project / target / job / run 四层覆盖、模型与 LoRA、工程策略控制项、枚举/布尔下拉、其余值文本输入）、**切引擎**（当前 active_engine、ComfyUI/Tela 视图状态、派生/校验/切换）、**管任务**（启动、整片重跑、段区间重跑、暂停/继续/停止、看任务日志）、**看产物**（Run 目录、`reference-resolution.json` 的每段参考图/继承来源/裁剪记录/一镜到底状态、成片；分段/成片可直接调系统播放器打开、打开所在目录、复制路径）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。任务页的段范围：留空=整片，`3-7`=第 3 到第 7 段，`1,5`=只第 1、5 段。
 
 「引擎」页是只读视图中心：显示当前 `active_engine`、ComfyUI/Tela 的状态（`ready / stale / missing / invalid / mismatch`）、配置与工作流；派生、校验、切换全部走 `project engine ...`。ComfyUI 视图过期时拒绝用旧节点图继续生成；Tela 缺少已登记模板时直接报缺失，不做机械逆向。
 

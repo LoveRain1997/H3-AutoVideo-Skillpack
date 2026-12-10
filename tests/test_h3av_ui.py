@@ -190,6 +190,12 @@ class ViewModelTests(unittest.TestCase):
     def test_enum_shows_up_as_options(self):
         rows = vm.param_rows(self.catalog)
         self.assertIn("枚举 euler / dpmpp_2m", rows[1][5])
+        self.assertEqual(vm.param_values(self.catalog, "sampler.steps"), [])
+        self.assertEqual(vm.param_values(self.catalog, "cf.node.123.sampler_name"),
+                         ["euler", "dpmpp_2m"])
+        self.assertEqual(vm.param_values(
+            {"parameters": [{"ledger_id": "flag", "type": "bool"}]}, "flag"),
+            ["true", "false"])
 
     def test_lora_rows_and_param_names(self):
         rows = vm.lora_rows(self.catalog)
