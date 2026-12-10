@@ -27,6 +27,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -54,6 +55,9 @@ SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file"))      # 只由装配
 # parameters 是参数账本算出来的段级生效参数（带节点映射），不是配置里手写的字段，
 # 所以不放进 SCENE_SETTABLE：段级参数只能经 parameters.jobs.<段 id> 声明。
 SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED - frozenset(("parameters",))
+# 只给构建期读、不写进 project.json 的段级键（写进去 Runner 也不读）：
+# shot_execution 按 Job 决定，构建时读 scenes.overrides.<段 id>，然后转成提示词约束。
+SCENE_BUILD_ONLY = frozenset(("shot_execution",))
 OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "SaveAnimatedWEBP", "SaveAnimatedPNG",
                   "SaveAUDIO", "VHS_VideoCombine")
 TELA_OUTPUT_CLASSES = ("TelaVideo", "TelaImage")   # Tela 单节点参数模板的节点类型（engine=tela）
@@ -428,6 +432,8 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
             scene["prompt"] = ""
 
         def put(key, value, where):
+            if key in SCENE_BUILD_ONLY:
+                return                     # 构建期自己读，不落到 project.json
             if key not in SCENE_SETTABLE:
                 errs.append(f"{label}: {where} 不允许写键 {key}（可写：{sorted(SCENE_SETTABLE)}）")
                 return
@@ -895,6 +901,8 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
 
 REFERENCE_MAP_FILE = "task/reference-map.json"
 REFERENCE_RESOLUTION_FILE = "reference-resolution.json"
+CROPPED_DIR = "refs/cropped"      # 裁剪副本落盘位置；原图永不修改
+CROP_KEYS = ("left", "top", "width", "height")
 REF_MARK = "=== REFERENCE ASSIST (script-generated; do not edit by hand) ==="
 REF_MARK_END = "=== END REFERENCE ASSIST ==="
 TAKE_MARK = "=== SINGLE-TAKE CONSTRAINT (script-generated; do not edit by hand) ==="
@@ -973,12 +981,85 @@ def _entry_from_asset(a: dict) -> dict:
     return {
         "asset_id": str(a.get("label")),
         "file": str(a.get("source") or ""),
+        "source": str(a.get("source") or ""),
         "role": str(a.get("role") or "identity_costume"),
         "controls": list(a.get("controls") or []),
         "preserve": list(a.get("preserve") or []),
         "forbid": list(a.get("forbid") or []),
         "crop": a.get("crop"),
     }
+
+
+def _sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _crop_area(raw) -> tuple[dict | None, str]:
+    """校验 crop 声明：整数像素、以原图左上角为原点、宽高为正。"""
+    if raw is None:
+        return None, ""
+    if not isinstance(raw, dict):
+        return None, "crop 应为对象 {left, top, width, height}"
+    area = {}
+    for k in CROP_KEYS:
+        v = raw.get(k)
+        if isinstance(v, bool) or not isinstance(v, int):
+            return None, f"crop.{k} 必须是整数像素，收到 {v!r}"
+        if k in ("left", "top") and v < 0:
+            return None, f"crop.{k} 不能为负（原点在左上角），收到 {v}"
+        area[k] = v
+    if area["width"] <= 0 or area["height"] <= 0:
+        return None, f"crop.width / crop.height 必须为正，收到 {area['width']}×{area['height']}"
+    return area, ""
+
+
+def _materialize_crop(e: dict, root: Path) -> str:
+    """按声明裁出确定性副本；返回错误文本（空串=成功或未声明）。
+
+    规则：不裁剪的图完全不依赖 Pillow；声明了 crop 才要求 Pillow，缺了就失败，
+    绝不把原图冒充裁剪结果。缓存键 = 原图内容哈希 + 区域，重建不重复裁剪。
+    """
+    raw = e.get("crop")
+    if not raw:
+        return ""
+    src_rel = str(e.get("source") or e.get("file") or "")
+    src = Path(src_rel)
+    if not src.is_absolute():
+        src = root / src
+    if not src.is_file():
+        return f"素材 {e['asset_id']}: 要裁剪的原图不存在 {src_rel}"
+    area, why = _crop_area(raw)
+    if area is None:
+        return f"素材 {e['asset_id']}: {why}"
+    try:
+        from PIL import Image          # noqa: PLC0415  只有真裁时才需要
+    except Exception:                  # noqa: BLE001
+        return (f"素材 {e['asset_id']}: 声明了 crop，但本机没有 Pillow，无法确定性裁剪；"
+                f"pip install pillow，或改用已裁好的整图")
+    with Image.open(src) as im:
+        w, h = im.size
+        right, bottom = area["left"] + area["width"], area["top"] + area["height"]
+        if right > w or bottom > h:
+            return (f"素材 {e['asset_id']}: crop 越界——原图 {w}×{h}，"
+                    f"区域 left={area['left']} top={area['top']} "
+                    f"{area['width']}×{area['height']} 右下角到 ({right},{bottom})")
+        src_hash = _sha256_file(src)
+        out_dir = root / CROPPED_DIR
+        name = (f"{src.stem}_{src_hash[:8]}_"
+                f"{area['left']}_{area['top']}_{area['width']}x{area['height']}.png")
+        out = out_dir / name
+        if not out.is_file():                       # 幂等：同源同区域已有就不重裁
+            out_dir.mkdir(parents=True, exist_ok=True)
+            im.convert("RGBA").crop((area["left"], area["top"], right, bottom)).save(out, "PNG")
+    e["file"] = out.relative_to(root).as_posix()
+    e["crop"] = dict(area)
+    e["source_sha256"] = src_hash
+    e["file_sha256"] = _sha256_file(out)
+    return ""
 
 
 def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
@@ -1020,16 +1101,23 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             base = [dict(e) for e in prev_entries]      # 默认自动继承上一段
             chain = chain_of.get(order[idx - 1], []) + [order[idx - 1]] if base else []
 
-        # 项目基线：scope 命中全片/本段的素材，接在继承结果之后，不重复注入
-        have = {e["file"] for e in base}
+        # 项目基线：scope 命中全片/本段的素材，接在继承结果之后，不重复注入。
+        # 有 crop 的素材还没物化，file 仍是原图路径——这时只按素材标识去重，
+        # 否则同一原图的两个区域会被当成同一张图合并掉。
+        have_ids = {e["asset_id"] for e in base}
+        have_files = {e["file"] for e in base}
         baseline = []
         for lab, a in labels.items():
             if not _scope_hits(a.get("scope"), sid, idx + 1):
                 continue
             e = _entry_from_asset(a)
-            if e["file"] and e["file"] not in have:
-                baseline.append(e)
-                have.add(e["file"])
+            if not e["file"] or e["asset_id"] in have_ids:
+                continue
+            if not e.get("crop") and e["file"] in have_files:
+                continue
+            baseline.append(e)
+            have_ids.add(e["asset_id"])
+            have_files.add(e["file"])
         entries = base + baseline
 
         if isinstance(declared, dict):
@@ -1040,12 +1128,23 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                                 f"（可登记在 {REFERENCE_MAP_FILE} 的 assets）")
                     continue
                 e = _entry_from_asset(a)
-                if e["file"] and e["file"] not in {x["file"] for x in entries}:
+                if e["asset_id"] not in {x["asset_id"] for x in entries}:
                     entries.append(e)
             for lab in declared.get("remove") or []:
                 entries = [x for x in entries if x["asset_id"] != str(lab)]
 
-        # 去重（同一文件只注入一次），保序
+        # 裁剪物化：同一原图的两个区域 → 两个不同副本文件，因此不会被下面的文件去重合并
+        for e in entries:
+            if not e.get("crop"):
+                continue
+            cur = Path(e.get("file") or "")
+            if e.get("file_sha256") and (cur if cur.is_absolute() else root / cur).is_file():
+                continue                                   # 继承来的副本还在，直接用
+            why = _materialize_crop(e, root)
+            if why:
+                errs.append(why)
+
+        # 去重（同一最终文件只注入一次），保序
         seen, uniq = set(), []
         for e in entries:
             if not e["file"] or e["file"] in seen:
@@ -1068,9 +1167,6 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                         origin = src_sid
                         break
             e["inherited_from"] = origin
-            if e.get("crop"):
-                errs.append(f"段 {sid}: 素材 {e['asset_id']} 声明了 crop，本机没有 Pillow，"
-                            f"无法确定性裁剪；先 pip install pillow，或改用已裁好的整图")
 
         if slot_limit and len(uniq) > slot_limit:
             errs.append(f"段 {sid}: 最终参考图 {len(uniq)} 张，超过当前模板的 {slot_limit} 个参考槽"
@@ -1122,22 +1218,58 @@ def _single_take_block() -> str:
         TAKE_MARK_END])
 
 
+def _job_take_mode(cfg: dict, sid: str, default: str) -> tuple[str, str]:
+    """本段的一镜到底模式与来源：段覆盖 > 工程默认 > 缺省 normal。"""
+    ov = ((cfg.get("scenes") or {}).get("overrides") or {}).get(sid)
+    raw = ov.get("shot_execution") if isinstance(ov, dict) else None
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip().lower(), "job"
+    if isinstance(raw, dict) and raw.get("mode"):
+        return str(raw["mode"]).strip().lower(), "job"
+    return default, ("project" if default != "normal" else "default")
+
+
+def _reject_take_outside_overrides(cfg: dict) -> None:
+    """一镜到底是逐 Job 的设计决定：写在 defaults / derive / when 里没有段级语义。"""
+    sc = cfg.get("scenes") or {}
+    for where in ("defaults", "derive"):
+        if isinstance(sc.get(where), dict) and "shot_execution" in sc[where]:
+            raise BuildError(f"shot_execution 不能写在 scenes.{where}：一镜到底按 Job 决定，"
+                             f"请写到 scenes.overrides.<段 id>.shot_execution")
+    for i, rule in enumerate(sc.get("when") or []):
+        if isinstance(rule, dict) and "shot_execution" in (rule.get("set") or {}):
+            raise BuildError(f"shot_execution 不能写在 scenes.when[{i}].set：一镜到底按 Job 决定，"
+                             f"请写到 scenes.overrides.<段 id>.shot_execution")
+
+
 def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name: str,
                                wf_graph: dict, writes: dict) -> list[str]:
     """构建期：展开段级参考继承 → 写 reference-resolution.json → 按开关注入固定提示词。"""
     notes: list[str] = []
     assist = cfg.get("reference_assist") or {}
     assist_on = bool(isinstance(assist, dict) and assist.get("enabled"))
-    take_mode = str(((cfg.get("shot_execution") or {}).get("mode")) or "normal").lower()
+    default_mode = str(((cfg.get("shot_execution") or {}).get("mode")) or "normal").lower()
 
-    if take_mode == "single_take" and engine_name == "tela":
+    if default_mode not in ("normal", "single_take"):
+        raise BuildError(f"shot_execution.mode 只能是 normal / single_take，实际 {default_mode!r}")
+    _reject_take_outside_overrides(cfg)
+    if default_mode == "single_take" and engine_name == "tela":
         raise BuildError("shot_execution.mode=single_take 只支持 ComfyUI：Tela 不提供一镜到底能力，"
                          "也不插一镜到底约束。要么改用 ComfyUI，要么把 mode 改回 normal。")
-    if take_mode not in ("normal", "single_take"):
-        raise BuildError(f"shot_execution.mode 只能是 normal / single_take，实际 {take_mode!r}")
+
+    scenes = project.get("scenes") or []
+    take_of: dict[str, tuple[str, str]] = {}
+    for sc in scenes:
+        sid = str(sc.get("id"))
+        mode, src = _job_take_mode(cfg, sid, default_mode)
+        if mode not in ("normal", "single_take"):
+            raise BuildError(f"段 {sid}: shot_execution.mode 只能是 normal / single_take，实际 {mode!r}")
+        if mode == "single_take" and engine_name == "tela":
+            raise BuildError(f"段 {sid}: shot_execution.mode=single_take 只支持 ComfyUI；"
+                             f"Tela 只保留实际支持的关键帧参考。")
+        take_of[sid] = (mode, src)
 
     doc = load_reference_map(root)
-    scenes = project.get("scenes") or []
     entries_by_seg = {}
 
     if doc is not None:
@@ -1150,13 +1282,23 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
             "schema": "reference-resolution/v1",
             "engine": engine_name,
             "slot_limit": plan["slot_limit"] or None,
+            "reference_assist": {"enabled": assist_on},
             "segments": {
                 sid: {
                     "inherit_chain": plan["chains"].get(sid) or [],
+                    "shot_execution": {
+                        "mode": take_of.get(sid, ("normal", "default"))[0],
+                        "source": take_of.get(sid, ("normal", "default"))[1],
+                        "injected": take_of.get(sid, ("normal", "default"))[0] == "single_take",
+                    },
                     "references": [
                         {k: v for k, v in {
                             "asset_id": e["asset_id"],
                             "file": e["file"],
+                            "source": e.get("source") or e["file"],
+                            "crop": e.get("crop"),
+                            "source_sha256": e.get("source_sha256"),
+                            "file_sha256": e.get("file_sha256"),
                             "role": e["role"],
                             "picture_label": e["picture_label"],
                             "input_slot": e["input_slot"],
@@ -1177,6 +1319,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
     for sc in scenes:
         sid = str(sc.get("id"))
         entries = entries_by_seg.get(sid) or []
+        take_mode, _src = take_of.get(sid, ("normal", "default"))
         prompt = _strip_block(str(sc.get("prompt") or ""), REF_MARK, REF_MARK_END)
         prompt = _strip_block(prompt, TAKE_MARK, TAKE_MARK_END).rstrip("\n")
 

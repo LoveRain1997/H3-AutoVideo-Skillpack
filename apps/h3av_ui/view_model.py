@@ -13,6 +13,8 @@ PARAM_COLUMNS = ("参数", "显示名", "类型", "当前值", "来源", "选项
 LORA_COLUMNS = ("LoRA", "已装", "已登记", "模式要求", "当前强度", "当前模式")
 MODEL_COLUMNS = ("类别", "文件", "格式 / 量化", "已装", "已登记", "模式要求")
 ARTIFACT_COLUMNS = ("类别", "名称", "路径")
+CONTROL_COLUMNS = ("控制项", "显示名", "当前值", "可改层", "说明")
+RESOLUTION_COLUMNS = ("内容", "来源 / 槽位")
 
 
 def _text(value) -> str:
@@ -110,7 +112,56 @@ def artifact_rows(state: dict) -> list[list[str]]:
     merged = f"{base}/output/merged.mp4"
     if merged != "/output/merged.mp4":
         rows.append(["成片", "merged.mp4", merged])
+    ref = (state or {}).get("reference_resolution") or {}
+    if ref:
+        rows.append(["参考解析", str(ref.get("file") or "reference-resolution.json"),
+                     f"{base}/{ref.get('file') or 'reference-resolution.json'}"])
     return rows
+
+
+def control_rows(catalog: dict) -> list[list[str]]:
+    """工程策略控制项（工程级 / Job 级），不是引擎节点参数。"""
+    rows: list[list[str]] = []
+    for c in (catalog or {}).get("project_controls") or []:
+        rows.append([
+            str(c.get("control_id") or ""), str(c.get("label") or ""),
+            _text(c.get("value")), "、".join(str(x) for x in (c.get("scope") or [])),
+            "；".join((c.get("compatibility") or {}).get("notes") or []),
+        ])
+    return rows
+
+
+def resolution_tree(doc: dict) -> list[tuple[str, str, str, list[str]]]:
+    """参考解析 → 树行：(iid, parent, 显示文本, 右侧列)。
+
+    每段一棵树：段 → 参考图 → 裁剪记录。只读构建产物，不在界面里重新解析。
+    """
+    out: list[tuple[str, str, str, list[str]]] = []
+    for sid, body in ((doc or {}).get("segments") or {}).items():
+        take = body.get("shot_execution") or {}
+        chain = body.get("inherit_chain") or []
+        take_text = str(take.get("mode") or "normal")
+        if take.get("injected"):
+            take_text += "（已注入）"
+        head = f"{sid}｜镜头 {take_text}"
+        out.append((f"seg:{sid}", "", head,
+                    [("继承链 " + "→".join(chain)) if chain else "（独立声明）", ""]))
+        for ref in body.get("references") or []:
+            label = str(ref.get("picture_label") or "")
+            iid = f"ref:{sid}:{label}"
+            origin = ref.get("inherited_from") or "本段"
+            crop = ref.get("crop")
+            if crop:
+                origin = f"{origin} / 裁剪派生"
+            out.append((iid, f"seg:{sid}", f"{label} {ref.get('file') or ''}",
+                        [f"来源 {origin}", str(ref.get("input_slot") or "")]))
+            if crop:
+                out.append((f"crop:{sid}:{label}", iid,
+                            f"原图 {ref.get('source') or ''}",
+                            [f"{crop.get('width')}×{crop.get('height')} "
+                             f"@({crop.get('left')},{crop.get('top')})",
+                             str(ref.get("file_sha256") or "")[:12]]))
+    return out
 
 
 def layer_text(layers: dict) -> str:

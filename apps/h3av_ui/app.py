@@ -114,11 +114,42 @@ class H3avApp:
         self.notebook = ttk.Notebook(holder)
         self.notebook.pack(fill="both", expand=True)
         self.notebook.add(self._build_params_tab(), text="参数")
+        self.notebook.add(self._build_controls_tab(), text="策略")
         self.notebook.add(self._build_layers_tab(), text="四层")
         self.notebook.add(self._build_models_tab(), text="模型")
         self.notebook.add(self._build_artifacts_tab(), text="产物")
         self.notebook.add(self._build_log_tab(), text="日志")
         return holder
+
+    def _build_controls_tab(self) -> ttk.Frame:
+        """工程策略：参考图增强（工程级）、一镜到底（CF 的 Job 级）。"""
+        page = ttk.Frame(self.root, padding=6)
+        frame, self.control_tree = _tree(page, vm.CONTROL_COLUMNS,
+                                         {"控制项": 220, "显示名": 260, "当前值": 110,
+                                          "可改层": 110, "说明": 420})
+        frame.pack(fill="both", expand=True)
+        self.control_tree.bind("<<TreeviewSelect>>", self._on_control_pick)
+
+        edit = ttk.Frame(page)
+        edit.pack(fill="x", pady=(6, 0))
+        self.control_name_var = tk.StringVar()
+        ttk.Label(edit, text="控制项").pack(side="left")
+        ttk.Entry(edit, textvariable=self.control_name_var, width=30,
+                  state="readonly").pack(side="left", padx=(4, 12))
+        self.control_value_var = tk.StringVar()
+        self.control_value_box = ttk.Combobox(edit, textvariable=self.control_value_var, width=14,
+                                              values=["true", "false"], state="readonly")
+        self.control_value_box.pack(side="left", padx=(0, 12))
+        ttk.Label(edit, text="段 id").pack(side="left")
+        self.control_job_var = tk.StringVar()
+        ttk.Entry(edit, textvariable=self.control_job_var, width=8).pack(side="left", padx=(4, 12))
+        ttk.Button(edit, text="写入这一层", command=self.on_save_control).pack(side="left")
+
+        self.control_note = tk.Text(page, height=5, wrap="word", background="#f5f5f0",
+                                    foreground="#222", relief="flat")
+        self.control_note.pack(fill="x", pady=(6, 0))
+        self.control_note.configure(state="disabled")
+        return page
 
     def _build_params_tab(self) -> ttk.Frame:
         page = ttk.Frame(self.root, padding=6)
@@ -194,9 +225,35 @@ class H3avApp:
 
     def _build_artifacts_tab(self) -> ttk.Frame:
         page = ttk.Frame(self.root, padding=6)
-        frame, self.artifact_tree = _tree(page, vm.ARTIFACT_COLUMNS,
+        top = ttk.LabelFrame(page, text="产物")
+        top.pack(fill="both", expand=True)
+        frame, self.artifact_tree = _tree(top, vm.ARTIFACT_COLUMNS,
                                           {"类别": 70, "名称": 200, "路径": 520})
         frame.pack(fill="both", expand=True)
+
+        bottom = ttk.LabelFrame(page, text="参考解析（reference-resolution.json）")
+        bottom.pack(fill="both", expand=True, pady=(6, 0))
+        bar = ttk.Frame(bottom)
+        bar.pack(fill="x")
+        ttk.Button(bar, text="读参考解析", command=self.on_load_resolution).pack(side="left")
+        self.resolution_hint = tk.StringVar(value="构建后点这里看每段最终参考图、来源与裁剪记录")
+        ttk.Label(bar, textvariable=self.resolution_hint,
+                  foreground="#555").pack(side="left", padx=(8, 0))
+        holder = ttk.Frame(bottom)
+        holder.pack(fill="both", expand=True)
+        holder.rowconfigure(0, weight=1)
+        holder.columnconfigure(0, weight=1)
+        self.resolution_tree = ttk.Treeview(holder, columns=vm.RESOLUTION_COLUMNS,
+                                            show="tree headings", selectmode="browse")
+        self.resolution_tree.heading("#0", text="段 / 参考图")
+        self.resolution_tree.column("#0", width=380, anchor="w")
+        for name in vm.RESOLUTION_COLUMNS:
+            self.resolution_tree.heading(name, text=name)
+            self.resolution_tree.column(name, width=260, anchor="w", stretch=True)
+        vsb = ttk.Scrollbar(holder, orient="vertical", command=self.resolution_tree.yview)
+        self.resolution_tree.configure(yscrollcommand=vsb.set)
+        self.resolution_tree.grid(row=0, column=0, sticky="nsew")
+        vsb.grid(row=0, column=1, sticky="ns")
         return page
 
     def _build_log_tab(self) -> ttk.Frame:
@@ -275,6 +332,7 @@ class H3avApp:
             self.catalog = self.service.list_parameters(project=self.project)
             self._render_params()
             self._fill_tree(self.lora_tree, vm.lora_rows(self.catalog))
+            self._fill_tree(self.control_tree, vm.control_rows(self.catalog))
         except CliError as ex:
             self._say("读参数目录失败：" + ex.message)
         try:
@@ -287,6 +345,10 @@ class H3avApp:
             self._fill_tree(self.model_tree, vm.model_rows(models))
         except CliError as ex:
             self._say("读模型清单失败：" + ex.message)
+        try:
+            self._fill_resolution(self.service.read_resolution(self.project))
+        except CliError:
+            self.resolution_hint.set("这个工程还没构建出 reference-resolution.json")
         self._say("就绪")
 
     def _render_params(self):
@@ -310,6 +372,68 @@ class H3avApp:
         self.param_name_var.set(vm.lora_strength_param(row[0]))
         self.value_var.set(row[4])
         self._set_text(self.detail, vm.lora_detail(row))
+
+    def _on_control_pick(self, _event=None):
+        sel = self.control_tree.selection()
+        if not sel:
+            return
+        row = list(self.control_tree.item(sel[0], "values"))
+        cid = row[0]
+        self.control_name_var.set(cid)
+        values = ["true", "false"]
+        for c in (self.catalog or {}).get("project_controls") or []:
+            if c.get("control_id") == cid:
+                values = [str(x) for x in (c.get("enum") or ["true", "false"])]
+                break
+        self.control_value_box.configure(values=values)
+        self.control_value_var.set(str(row[2]).lower() if isinstance(row[2], bool) else str(row[2]))
+        self._set_text(self.control_note,
+                       f"{row[1]}\n可改层 {row[3]}｜当前值 {row[2]}\n{row[4]}\n"
+                       f"一镜到底只写 Job 层（段 id 必填）；Tela 工程不出现这一项。")
+
+    def _fill_resolution(self, doc: dict):
+        tree = self.resolution_tree
+        tree.delete(*tree.get_children())
+        for iid, parent, text, values in vm.resolution_tree(doc):
+            try:
+                tree.insert(parent, "end", iid=iid, text=text, values=values)
+            except tk.TclError:          # 父节点不存在时不整页崩掉
+                continue
+        segs = len((doc or {}).get("segments") or {})
+        assist = ((doc or {}).get("reference_assist") or {}).get("enabled")
+        self.resolution_hint.set(f"{segs} 段｜引擎 {(doc or {}).get('engine')}｜"
+                                 f"参考增强 {'开' if assist else '关'}")
+
+    def on_load_resolution(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            doc = self.service.read_resolution(self.project)
+        except CliError as ex:
+            messagebox.showwarning("没有参考解析清单", ex.message)
+            return
+        self._fill_resolution(doc)
+        self._say("已读参考解析")
+
+    def on_save_control(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        cid = self.control_name_var.get().strip()
+        if not cid:
+            self._say("先在表里选一个控制项")
+            return
+        value = self.control_value_var.get().strip()
+        job = self.control_job_var.get().strip() or None
+        layer = "job" if (job and cid == "shot_execution.mode") else "project"
+        try:
+            self.service.set_control(self.project, cid, value, layer=layer, job=job)
+        except CliError as ex:
+            messagebox.showwarning("写不进去", ex.message)
+            return
+        self._say(f"已写入 {cid} = {value}（{LAYER_LABELS[layer]} 层）")
+        self.reload_all()
 
     def _sync_layer_inputs(self):
         layer = self._layer_key()
@@ -424,7 +548,7 @@ class H3avApp:
         lines = [f"[{i.get('level')}] {i.get('code')}：{i.get('message')}" for i in issues]
         self._append_log("—— 参数检查 ——")
         self._append_log("\n".join(lines) if lines else "没有问题：账本与目录一致。")
-        self.notebook.select(4)
+        self.notebook.select(5)
         self._say(f"检查完成：{result.get('errors', 0)} 个错误，{result.get('warnings', 0)} 个警告")
 
     def on_refresh(self):
@@ -449,7 +573,7 @@ class H3avApp:
                 self._queue.put(("done", label))
 
         threading.Thread(target=worker, daemon=True).start()
-        self.notebook.select(4)
+        self.notebook.select(5)
 
     def _drain(self):
         try:

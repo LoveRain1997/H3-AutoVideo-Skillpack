@@ -33,7 +33,9 @@ python scripts/h3av.py status || python scripts/h3av.py init
 python scripts/h3av_ui.py
 ```
 
-面向终端用户的本机窗口：只做三件事——**管工程**（新建/打开/删除）、**改参数**（project / target / job / run 四层覆盖、模型与 LoRA、枚举取值）、**看产物**（Run 目录、reference-resolution、成片）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。
+面向终端用户的本机窗口：只做三件事——**管工程**（新建/打开/删除）、**改参数**（project / target / job / run 四层覆盖、模型与 LoRA、工程策略控制项、枚举取值）、**看产物**（Run 目录、`reference-resolution.json` 的每段参考图/继承来源/裁剪记录/一镜到底状态、成片）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。
+
+界面上的两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程显示**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，界面只显示、不重新解析。
 
 ## 仓库根解析协议（SKILLPACK_ROOT）
 
@@ -61,7 +63,7 @@ python scripts/h3av_ui.py
 | 环境缺失（没装 ComfyUI、缺插件、缺模型、缺 Tela） | `COMFYUI_SETUP_GUIDE.md` / `TELA_SETUP_GUIDE.md` | 安装引导 |
 | 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
 | 段间连续性（普通参考 / AddGuide 二选一） | `references/generation-continuity-policy.md` | 前部最多 2 张普通参考图；仅 >15s 同一不中断镜头才显式 AddGuide 且必须真实接通 |
-| 参考增强 / 段级参考继承 / 一镜到底 | `skills/reference-mapper/SKILL.md` §1.2 + `skills/python-script-generator/references/build-config.md` | `reference_assist` 开关 + `reference-map.json` 的 `per_segment`（默认继承上一段）+ `shot_execution.mode`（Tela 不支持 `single_take`） |
+| 参考增强 / 段级参考继承 / 一镜到底 | `skills/reference-mapper/SKILL.md` §1.2 + `skills/python-script-generator/references/build-config.md` | `reference_assist` 开关 + `reference-map.json` 的 `per_segment`（默认继承上一段，唯一继承权威）+ `shot_execution.mode`（工程默认 + Job 级覆盖，Tela 不支持）+ `assets[].crop`（导演指定区域，脚本不猜） |
 | 引擎到底能不能做到某种连续性 / 参数落在哪里 | `references/engine-capability-contract.md` | 五个连续性能力标识 + 四层参数账本；能力事实只从真实工作流算 |
 | 参数有哪些 / 装了哪些模型 / 怎么改工程配置 | `references/parameter-catalog.md` | 动态参数描述 + 模型清单 + `h3av.py` 的 project / config / models / params 命令 |
 | 短剧镜头规划（SD1–SD6） | `skills/drama-director/SKILL.md` | 导演规划层 |

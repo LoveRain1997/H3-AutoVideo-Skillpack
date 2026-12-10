@@ -394,10 +394,66 @@ def build_parameter_catalog(models: dict, *, engine: str = "tela",
         "schema_version": CATALOG_SCHEMA,
         "engine": engine,
         "parameters": params,
+        "project_controls": project_controls(engine),
         "loras": loras,
         "model": model_section,
         "compatibility_rules": COMPATIBILITY_RULES,
     }
+
+
+# 工程策略控制项：不是引擎节点参数，不该伪装成「某个节点的某个字段」。
+# 由 build-config.json 的顶层块承载；shot_execution 可以按 Job 覆盖。
+PROJECT_CONTROL_DEFS = (
+    {
+        "control_id": "reference_assist.enabled",
+        "label": "参考图增强（脚本注入固定参考说明）",
+        "type": "bool",
+        "default": False,
+        "scope": ["project"],
+        "config_path": "reference_assist.enabled",
+        "engines": ["comfyui", "tela"],
+        "note": "只影响脚本是否写固定参考说明，不改剧情/动作/运镜；本段无参考图时不注入。",
+        "doc": "skills/python-script-generator/references/build-config.md#reference_assist参考增强开关",
+    },
+    {
+        "control_id": "shot_execution.mode",
+        "label": "镜头执行（一镜到底只支持 ComfyUI）",
+        "type": "string",
+        "enum": ["normal", "single_take"],
+        "default": "normal",
+        "scope": ["project", "job"],
+        "config_path": "shot_execution.mode",
+        "job_path": "scenes.overrides.<段 id>.shot_execution.mode",
+        "engines": ["comfyui"],
+        "note": "工程默认 normal；只给选中的 Job 开 single_take 时写到 scenes.overrides。"
+                "Tela 没有一镜到底能力，目录里不出现这一项。",
+        "doc": "skills/python-script-generator/references/build-config.md#shot_execution镜头执行方式",
+    },
+)
+
+
+def project_controls(engine: str = "tela") -> list[dict]:
+    """本引擎可见的工程策略控制项（Tela 不显示一镜到底）。"""
+    out = []
+    for d in PROJECT_CONTROL_DEFS:
+        if engine not in d["engines"]:
+            continue
+        out.append({
+            "control_id": d["control_id"],
+            "label": d["label"],
+            "type": d["type"],
+            "enum": list(d.get("enum") or []),
+            "default": d["default"],
+            "value": d["default"],
+            "source": "default",
+            "scope": list(d["scope"]),
+            "config_path": d["config_path"],
+            "job_path": d.get("job_path"),
+            "engines": list(d["engines"]),
+            "compatibility": {"status": "ok", "notes": [d["note"]] if d.get("note") else []},
+            "verification": {"status": "verified", "source": d["doc"]},
+        })
+    return out
 
 
 # 兼容性规则：写清楚「凭什么」，出处全部指向仓内权威文档

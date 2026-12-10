@@ -67,6 +67,11 @@ Preserve the depicted room and its spatial arrangement.
 段与段之间默认**自动继承上一段的参考清单**（`per_segment` 里 `inherit_from` / `add` / `remove`）；
 继承是配置继承，不抽上一段视频、不依赖上一段产物。
 
+**裁剪只能导演指定**：需要从一张图里取局部（服装细节、道具、纹样）时，在 `assets[]` 里写
+`crop: {left, top, width, height}`（原图左上角为原点、像素、越界构建失败）。脚本只按声明的
+区域裁，**不许猜**「大概这里」；没声明 crop 的图不裁、不依赖 Pillow。同一张原图要两个区域就
+登记两个素材（两个 label），构建期会得到两个副本、两个 `<Picture N>`，不会被去重合并。
+
 ## 1.5 素材职责表（Asset Lock Table，强制）
 
 §1 只回答"这张图是什么角色"；本节回答"它到底授权控制什么、必须保留什么、禁止继承什么、在哪些段/镜头生效"。**每张进入工程的图片/视频/音频都要有一行**，写进 `reference-map.json.assets[]`。表中编号沿用 H3 官方标签 `<Picture N>` / `<Video N>` / `<Audio N>` / `<Subject N>`，**不使用其他模型的 `@Image N` 写法**。

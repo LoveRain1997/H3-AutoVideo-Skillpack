@@ -114,6 +114,10 @@ class H3avService:
     def show_project(self, path: str) -> dict:
         return self.run_json("project", "show", str(path))
 
+    def read_resolution(self, path: str) -> dict:
+        """构建期写下的 reference-resolution.json（只读产物，界面不重新解析）。"""
+        return self.run_json("project", "resolution", str(path))
+
     # ---------------------------------------------------------------- 配置
 
     def config_layers(self, project: str) -> dict:
@@ -139,6 +143,11 @@ class H3avService:
         if force:
             args += ["--force"]
         return self.run_json(*args)
+
+    def set_control(self, project: str, control: str, value: str, *,
+                    layer: str = "project", job: str | None = None) -> dict:
+        """工程策略控制项的正式写入接口（走 config set，不需要 --force）。"""
+        return self.set_parameter(project, control, value, layer=layer, job=job)
 
     def unset_parameter(self, project: str, parameter: str, *,
                         layer: str = "project", job: str | None = None,
