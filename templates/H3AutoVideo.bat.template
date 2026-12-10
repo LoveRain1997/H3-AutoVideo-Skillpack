@@ -1,0 +1,23 @@
+@echo off
+setlocal EnableDelayedExpansion
+set "HERE=%~dp0"
+
+rem Skillpack 根目录：优先用环境变量；否则按常见同级目录找。
+rem 路径一律相对定位，不把本机安装绝对路径写进工程（工程拷到别的机器仍可用）。
+if not defined H3_SKILLPACK_ROOT set "H3_SKILLPACK_ROOT=%HERE%..\h3-autovideo-skillpack"
+if not exist "%H3_SKILLPACK_ROOT%\launcher\entry.py" (
+  echo 找不到 Skillpack 根目录（需要 launcher\entry.py）。
+  echo 请设置 H3_SKILLPACK_ROOT 指向安装目录，例如：
+  echo   set H3_SKILLPACK_ROOT=D:\tools\H3-AutoVideo-Skillpack
+  exit /b 2
+)
+if not defined H3AV_PYTHON set "H3AV_PYTHON=python"
+
+if "%~1"=="" (
+  rem 无参数 = 构建 + 生成（skill 契约：本工程的完整执行入口）。
+  "%H3AV_PYTHON%" "%H3_SKILLPACK_ROOT%\launcher\entry.py" project run "%HERE%."
+) else (
+  rem 带参数 = CLI（AI / 脚本调用）：普通 python，保留 stdout。
+  "%H3AV_PYTHON%" "%H3_SKILLPACK_ROOT%\launcher\entry.py" %*
+)
+exit /b %errorlevel%
