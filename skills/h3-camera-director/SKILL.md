@@ -7,6 +7,8 @@ description: domain_scope=dance. Cinematography and editing direction for an H3 
 
 > 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
+> **提示词 Integrity Rev.1**：机位可见性与空间自洽的权威规范见 `core/quality/h3-prompt-integrity.md` §3.1–3.3（本文件是摄影设计权威，不复制规范正文）。本模块特有检查：每个 Shot 的机位物理位置、前景/背景主体、可见身体部位与构图是否相容；Camera Track 与 Character Track 分开——锁定机位可观察移动人物，角色移动不算机位移动；OTS 与正脸不是词面冲突，要靠实际主体身份判断。语义几何自洽由 G2/G3 独立 AI 审计（`core/quality/prompt-self-audit.md`），脚本不按关键词判可见性。
+
 ## 0. What this skill produces, and how it is organised
 
 **Camera work is not a list of movement verbs (PUSH / TRACK / ARC). It is the design of what the audience actually sees.** The director first decides what the viewer should see and feel at this moment and why now; framing, physical viewpoint, perspective, focal character, focus, foreground and camera movement are how that intent is realised. The choreography is designed in the same pass (`dance-choreography` §第二阶段): the movement can change so that the camera can read it, and the camera plan can change because of how the movement actually travels.

@@ -374,6 +374,36 @@ python scripts/h3av.py config get <工程> reference_assist.enabled --json
 - 构建期产出 `reference-resolution.json`（`<Picture N>` 编号 + `input_slot` + `inherited_from`），
   并把继承到的图写进该段 `ref_files`；Runner 只核对清单，不再二次推断。
 
+### runtime_refs：运行时参考帧（构建期预留槽位，运行期截图注入）
+
+普通 `add`/`inherit_from` 处理静态图（文件必须已存在）。需要引用"上一段生成视频的某一帧"时，
+在 `per_segment` 里用 `runtime_refs` 声明；图片此时还不存在，构建器只校验声明、不要求文件：
+
+```json
+{"per_segment": {
+  "S11": {"runtime_refs": [{
+    "slot": "runtime_S10_frame",
+    "picture_label": "<Picture 4>",
+    "source_job": "S10",
+    "source_type": "generated_video_frame",
+    "capture": {"mode": "end"},
+    "authority": ["character_identity", "costume", "body_pose", "prop_state"],
+    "inherit_camera": false,
+    "required": true
+  }]}
+}}
+```
+
+- `source_job` 必须是更前面的真实段；`capture.mode` 取 `start` / `end` / `seconds`
+  （`seconds` 需另给 `capture.seconds`）。`authority` 写清这张帧权威管哪些维度。
+- 构建期：分配 `<Picture N>` 与 `input_slot`，在 `reference-resolution.json` 标记
+  `type=generated_video_frame`、`status=pending`；静态图缺文件仍构建失败，pending 项不失败。
+- 运行期：Runner 等源 Job 完成 → 按 `capture` 用 ffmpeg 截图 → 校验 → 填入预留槽位。
+  截图文件名含源产物 sha256 前缀：**源段一重跑，旧截图自动过期失效**，下一段只用当前有效 Run 的帧。
+- 依赖只落在声明了 `runtime_refs` 的段；运行时参考帧不自动继承给下一段，其它 Job 不串成长链。
+- 它只是普通 `<Picture N>` 图片参考：不传上一段视频文件、不传 latent、不要求延续同一运镜，
+  与一镜到底（`shot_execution`）是三个独立功能。设计规则见 `core/quality/h3-prompt-integrity.md`。
+
 ## shot_execution：一镜到底（镜头设计，不是参考图模式）
 
 ```json

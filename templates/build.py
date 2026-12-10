@@ -1142,6 +1142,75 @@ def _materialize_crop(e: dict, root: Path) -> str:
     return ""
 
 
+RUNTIME_REF_DIR = "runtime_refs"     # 运行时截图落盘位置（相对工程根 / 当前 Run）
+RUNTIME_REF_TYPES = ("generated_video_frame",)
+
+
+def _static_only(entries: list[dict]) -> list[dict]:
+    """继承只带静态参考图：运行时参考帧只在声明它的段存在，不自动传给下一段，
+    否则未声明的段会被无故串到上一段的源 Job 依赖链上。"""
+    return [dict(e) for e in entries
+            if not (e.get("status") == "pending" and e.get("type") in RUNTIME_REF_TYPES)]
+
+
+def _runtime_ref_entries(declared, scenes: list, idx: int, sid: str,
+                         input_slot_fn) -> tuple[list[dict], list[str]]:
+    """把 per_segment[sid].runtime_refs 展开成"占位参考项"。
+
+    设计阶段只声明槽位和来源，图片还不存在：file 是运行期将生成的约定路径，
+    status=pending。构建器只验证槽位/依赖声明是否合法，不要求文件存在——
+    静态参考图缺文件仍然照常报错。Runner 按这里的声明在运行时截图注入。
+    """
+    errs: list[str] = []
+    out: list[dict] = []
+    raw = declared.get("runtime_refs") if isinstance(declared, dict) else None
+    if not raw:
+        return out, errs
+    if not isinstance(raw, list):
+        return out, [f"段 {sid}: runtime_refs 必须是数组"]
+    order = [str(s.get("id")) for s in scenes]
+    for n, spec in enumerate(raw):
+        if not isinstance(spec, dict):
+            errs.append(f"段 {sid}: runtime_refs[{n}] 必须是对象")
+            continue
+        src = str(spec.get("source_job") or "")
+        if src not in order or order.index(src) >= idx:
+            errs.append(f"段 {sid}: runtime_refs[{n}].source_job={src!r} 必须指向更前面的段")
+            continue
+        typ = str(spec.get("source_type") or "generated_video_frame")
+        if typ not in RUNTIME_REF_TYPES:
+            errs.append(f"段 {sid}: runtime_refs[{n}].source_type 只能是 "
+                        f"{' / '.join(RUNTIME_REF_TYPES)}，收到 {typ!r}")
+            continue
+        cap = spec.get("capture") if isinstance(spec.get("capture"), dict) else {}
+        mode = str(cap.get("mode") or "end")
+        if mode not in ("start", "end", "seconds"):
+            errs.append(f"段 {sid}: runtime_refs[{n}].capture.mode 只能是 start / end / seconds")
+            continue
+        at = cap.get("seconds")
+        if mode == "seconds" and (isinstance(at, bool) or not isinstance(at, (int, float)) or at < 0):
+            errs.append(f"段 {sid}: runtime_refs[{n}].capture.seconds 必须是非负秒数")
+            continue
+        label = str(spec.get("picture_label") or "").strip() or f"<Picture runtime_{src}_{n + 1}>"
+        out.append({
+            "asset_id": str(spec.get("slot") or f"runtime_{src}_{n + 1}"),
+            "file": f"{RUNTIME_REF_DIR}/{sid}_{src}_{n + 1}.png",
+            "source": f"runtime:{src}",
+            "role": "runtime_frame",
+            "picture_label": label,
+            "_declared_picture_label": label,   # 重排后校验用，写出清单前删掉
+            "type": typ,
+            "status": "pending",
+            "source_job": src,
+            "capture": {"mode": mode, **({"seconds": at} if mode == "seconds" else {})},
+            "authority": list(spec.get("authority") or []),
+            "inherit_camera": bool(spec.get("inherit_camera", False)),
+            "required": bool(spec.get("required", True)),
+            "_runtime_input_slot": input_slot_fn(len(out)),
+        })
+    return out, errs
+
+
 def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                            wf_graph: dict, root: Path) -> tuple[dict, list[str]]:
     """把 reference-map 的段级继承展开成每段的最终参考清单。
@@ -1173,12 +1242,12 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                     errs.append(f"段 {sid}: per_segment.inherit_from={src} 必须来自更前面的段")
                     base, chain = [], []
                 else:
-                    base = [dict(e) for e in plan[src]]
+                    base = _static_only(plan[src])
                     chain = chain_of[src] + [src]
         elif idx == 0:
             base, chain = [], []
         else:
-            base = [dict(e) for e in prev_entries]      # 默认自动继承上一段
+            base = _static_only(prev_entries)            # 默认自动继承上一段（只带静态图）
             chain = chain_of.get(order[idx - 1], []) + [order[idx - 1]] if base else []
 
         # 项目基线：scope 命中全片/本段的素材，接在继承结果之后，不重复注入。
@@ -1199,6 +1268,16 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             have_ids.add(e["asset_id"])
             have_files.add(e["file"])
         entries = base + baseline
+
+        # 运行时参考帧占位：与静态图一起排 Picture 编号 / 输入槽，但不要求图片现在存在。
+        # 依赖只落在显式声明的段上：其它段照旧独立，不串成一条长链。
+        runtime_entries, rt_errs = _runtime_ref_entries(
+            declared, scenes, idx, sid,
+            lambda i: (f"ref_image_{i}" if engine_name == "tela" else
+                       _comfy_slot_label((sc.get("video_map") or
+                                          (doc or {}).get("_video_map") or {}), i)))
+        errs.extend(rt_errs)
+        entries = entries + runtime_entries
 
         if isinstance(declared, dict):
             for lab in declared.get("add") or []:
@@ -1247,6 +1326,11 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                         origin = src_sid
                         break
             e["inherited_from"] = origin
+            declared = e.pop("_declared_picture_label", None)
+            if declared and e.get("status") == "pending" and declared != e["picture_label"]:
+                errs.append(f"段 {sid}: runtime_refs 声明的 {declared} 与实际槽位顺序 "
+                            f"{e['picture_label']} 不符——<Picture N> 必须按真实输入顺序编号，"
+                            f"请改声明或调整该段静态参考图数量")
 
         if slot_limit and len(uniq) > slot_limit:
             errs.append(f"段 {sid}: 最终参考图 {len(uniq)} 张，超过当前模板的 {slot_limit} 个参考槽"
@@ -1255,9 +1339,13 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
         chain_of[sid] = chain
         prev_entries = uniq
 
-    # 存在性检查：继承过来的图也要真实存在，缺图就地报出，不留给 Runner 才发现
+    # 存在性检查：继承过来的静态图要真实存在，缺图就地报出，不留给 Runner 才发现。
+    # runtime_generated_frame 是构建期预留的空槽：图片要等源 Job 跑完才截图生成，
+    # 此处只校验声明（来源段/槽位/capture），不要求文件存在——静态图缺文件仍然报错。
     for sid, entries in plan.items():
         for e in entries:
+            if e.get("status") == "pending" and e.get("type") in RUNTIME_REF_TYPES:
+                continue
             p = Path(e["file"])
             if not p.is_absolute():
                 p = root / p
@@ -1397,6 +1485,13 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                             "picture_label": e["picture_label"],
                             "input_slot": e["input_slot"],
                             "inherited_from": e["inherited_from"],
+                            "type": e.get("type"),
+                            "status": e.get("status"),
+                            "source_job": e.get("source_job"),
+                            "capture": e.get("capture"),
+                            "authority": e.get("authority"),
+                            "inherit_camera": e.get("inherit_camera"),
+                            "required": e.get("required"),
                         }.items() if v is not None}
                         for e in entries
                     ],
