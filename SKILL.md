@@ -35,13 +35,13 @@ python scripts/h3av.py status || python scripts/h3av.py init
 python scripts/h3av_ui.py
 ```
 
-面向终端用户的本机窗口：只做五件事——**管工程**（新建/打开/删除）、**改参数**（project / target / job / run 四层覆盖、模型与 LoRA、工程策略控制项、枚举/布尔下拉、其余值文本输入）、**切引擎**（当前 active_engine、ComfyUI/Tela 视图状态、派生/校验/切换）、**管任务**（启动、整片重跑、段区间重跑、暂停/继续/停止、看任务日志）、**看产物**（Run 目录、`reference-resolution.json` 的每段参考图/继承来源/裁剪记录/一镜到底状态、成片；分段/成片可直接调系统播放器打开、打开所在目录、复制路径）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。任务页的段范围：留空=整片，`3-7`=第 3 到第 7 段，`1,5`=只第 1、5 段；任务页只在有活动任务且页面可见时轮询，空闲时不产生额外 CLI 子进程。
+面向终端用户的本机窗口，默认只有四页：**开始**（当前项目 → 开始生成视频 → 看出片工具 → 看视频）、**设置**（自动扫描本机 ComfyUI / Tela，找不到时用文件浏览器选安装位置，带安装说明按钮）、**进度**（启动、整片重跑、段区间重跑、暂停/继续/停止、看运行记录）、**视频**（分段/成片/Run/参考解析，可调系统播放器、打开目录、复制路径）。参数、策略、引擎视图、层级、模型、日志收进右上角「显示高级功能」，改参数（project / target / job / run 四层覆盖、模型与 LoRA、工程策略控制项、枚举/布尔下拉）时再打开。现有工程用「导入现有项目…」通过文件浏览器选工程文件夹导入，不要求用户手填路径；新建工程选保存位置、工程名称、类型（舞蹈/短剧）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。设置页扫描走 `engines scan`，只返回事实（找到/没找到 + 候选路径），不因 Tela 未安装而抛异常；用户选择的位置写 `H3AV_HOME/engine-paths.json`。引擎页下半段显示项目实际使用的 checkpoint / 量化 / LoRA，并支持整部默认或按集/段范围写 LoRA 强度与模式。任务页的段范围：留空=整片，`3-7`=第 3 到第 7 段，`1,5`=只第 1、5 段；任务页或开始页可见且有活动任务时才轮询，空闲时不产生额外 CLI 子进程。
 
 「引擎」页是只读视图中心：显示当前 `active_engine`、ComfyUI/Tela 的状态（`ready / stale / missing / invalid / mismatch`）、配置与工作流；派生、校验、切换全部走 `project engine ...`。ComfyUI 视图过期时拒绝用旧节点图继续生成；Tela 缺少已登记模板时直接报缺失，不做机械逆向。
 
 菜单里的“构建 / 构建试跑 / 生成”也统一转成 `task start --build-only / --generate-only`，与任务页共用状态、日志和暂停/停止语义，不再直接跑 `task/build.py` / `run_all.py`。
 
-工程不放进 Skillpack 本体：新建时选父目录（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名 + `dance`/`drama` 模板，建完自动登记并选中。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
+工程不放进 Skillpack 本体：现有工程用「导入现有工程…」通过文件浏览器选工程文件夹导入；新建时选保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧），建完自动加入列表并打开。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
 
 ```bash
 python launcher/entry.py project create D:/H3Projects/demo --template dance
@@ -62,7 +62,7 @@ python scripts/h3av.py project engine derive <工程> --to tela
 python scripts/h3av.py project engine switch <工程> --to tela
 ```
 
-`switch` 只派生并校验目标视图，不改剧本、分镜、提示词；`project run` 按当前引擎自动传 `--config project.tela.json` 或 `project.json`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。
+`switch` 只派生并校验目标视图，不改剧本、分镜、提示词；`project run` 按当前引擎自动传 `--config project.tela.json` 或 `project.json`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。旧工程 `project.json` 没有 `engine` 字段时，切回 ComfyUI 按 ComfyUI 视图处理并给 `ENGINE_DECLARED_EMPTY` 警告，不会只能单向切走。
 
 工程素材库（`asset-manifest/v1`，清单 `assets/manifest.json`）：
 

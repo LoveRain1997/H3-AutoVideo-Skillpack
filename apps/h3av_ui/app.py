@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import tkinter as tk
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -77,17 +78,23 @@ class H3avApp:
     # ---------------------------------------------------------------- 界面
 
     def _build(self):
-        self.root.title(f"H3 AutoVideo 工程台 v{self.version} · 项目 / 配置 / 产物")
-        self.root.geometry("1320x800")
+        self.root.title(f"H3 AutoVideo v{self.version} · 项目 / 生成 / 视频")
+        self.root.geometry("1180x780")
+        style = ttk.Style(self.root)
+        try:
+            style.configure("Accent.TButton", font=("Microsoft YaHei UI", 11, "bold"),
+                            padding=(16, 7))
+        except tk.TclError:
+            pass
 
         menu = tk.Menu(self.root)
         run_menu = tk.Menu(menu, tearoff=0)
-        run_menu.add_command(label="构建（试跑，不写盘）", command=self.on_build_dry,
+        run_menu.add_command(label="准备提示词（只检查）", command=self.on_build_dry,
                              accelerator="Ctrl+B")
-        run_menu.add_command(label="构建", command=self.on_build, accelerator="Ctrl+Shift+B")
-        run_menu.add_command(label="生成", command=self.on_generate, accelerator="Ctrl+G")
+        run_menu.add_command(label="准备提示词", command=self.on_build, accelerator="Ctrl+Shift+B")
+        run_menu.add_command(label="开始生成视频", command=self.on_generate, accelerator="Ctrl+G")
         run_menu.add_separator()
-        run_menu.add_command(label="参数检查", command=self.on_check, accelerator="Ctrl+K")
+        run_menu.add_command(label="检查设置", command=self.on_check, accelerator="Ctrl+K")
         run_menu.add_command(label="刷新", command=self.on_refresh, accelerator="F5")
         menu.add_cascade(label="操作", menu=run_menu)
         self.root.config(menu=menu)
@@ -97,18 +104,32 @@ class H3avApp:
         self.root.bind("<Control-k>", lambda e: self.on_check())
         self.root.bind("<F5>", lambda e: self.on_refresh())
 
-        paned = ttk.PanedWindow(self.root, orient="horizontal")
-        paned.pack(fill="both", expand=True, padx=8, pady=8)
-        paned.add(self._build_side(), weight=1)
-        paned.add(self._build_tabs(), weight=4)
+        header = ttk.Frame(self.root, padding=(12, 8))
+        header.pack(fill="x")
+        ttk.Label(header, text="H3 AutoVideo",
+                  font=("Segoe UI", 14, "bold")).pack(side="left")
+        ttk.Label(header, text=f"v{self.version}", foreground="#666").pack(
+            side="left", padx=(6, 0))
+        self.advanced_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(header, text="显示高级功能", variable=self.advanced_var,
+                        command=self._apply_mode).pack(side="right")
+
+        body = ttk.Frame(self.root, padding=(8, 0, 8, 4))
+        body.pack(fill="both", expand=True)
+        body.columnconfigure(1, weight=1)
+        body.rowconfigure(0, weight=1)
+        self.side = self._build_side(body)
+        self.side.grid(row=0, column=0, sticky="ns", padx=(0, 8))
+        self.content = self._build_tabs(body)
+        self.content.grid(row=0, column=1, sticky="nsew")
         self.status = ttk.Label(self.root, text=f"就绪 · v{self.version}", anchor="w")
         self.status.pack(fill="x", side="bottom")
-        ttk.Label(self.root, text=f"工程台 v{self.version}", anchor="e",
+        ttk.Label(self.root, text=f"H3 AutoVideo · v{self.version}", anchor="e",
                   foreground="#666").pack(fill="x", side="bottom", padx=8)
 
-    def _build_side(self) -> ttk.Frame:
-        side = ttk.Frame(self.root, padding=4)
-        ttk.Label(side, text="已登记的工程").pack(anchor="w")
+    def _build_side(self, parent) -> ttk.Frame:
+        side = ttk.Frame(parent, padding=4)
+        ttk.Label(side, text="我的项目").pack(anchor="w")
         list_frame = ttk.Frame(side)
         list_frame.pack(fill="both", expand=True)
         self.project_list = tk.Listbox(list_frame, exportselection=False, width=34)
@@ -119,35 +140,183 @@ class H3avApp:
         self.project_list.bind("<<ListboxSelect>>", self._on_project_pick)
 
         self.path_var = tk.StringVar()
-        ttk.Entry(side, textvariable=self.path_var).pack(fill="x", pady=(6, 2))
+        ttk.Label(side, textvariable=self.path_var, foreground="#666",
+                  wraplength=240).pack(fill="x", pady=(6, 2))
         row = ttk.Frame(side)
         row.pack(fill="x")
         ttk.Button(row, text="新建…", width=8, command=self.on_new_project).pack(side="left")
-        ttk.Button(row, text="登记", width=8, command=self.on_add_project).pack(side="left")
-        ttk.Button(row, text="移除", width=8, command=self.on_remove_project).pack(side="left")
-        ttk.Button(row, text="打开目录", width=10, command=self.on_open_dir).pack(side="left")
+        ttk.Button(row, text="导入现有项目…", width=14,
+                   command=self.on_import_project).pack(side="left", padx=(4, 0))
+        row2 = ttk.Frame(side)
+        row2.pack(fill="x", pady=(4, 0))
+        ttk.Button(row2, text="打开文件夹", width=10, command=self.on_open_dir).pack(side="left")
+        ttk.Button(row2, text="从列表移除", width=12,
+                   command=self.on_remove_project).pack(side="left", padx=(4, 0))
         self.info_var = tk.StringVar(value="")
         ttk.Label(side, textvariable=self.info_var, justify="left", wraplength=240,
                   foreground="#555").pack(anchor="w", pady=(6, 0))
+        ttk.Label(side, text="这里是项目列表；日常用“开始”页即可。",
+                  foreground="#777", wraplength=240).pack(anchor="w", pady=(8, 0))
         return side
 
-    def _build_tabs(self) -> ttk.Frame:
-        holder = ttk.Frame(self.root)
+    def _apply_mode(self):
+        """默认只显示三页；高级页和项目列表按需出现。"""
+        advanced = bool(self.advanced_var.get())
+        for page in (self.params_page, self.controls_page, self.engine_page,
+                     self.layers_page, self.models_page, self.log_page):
+            self.notebook.tab(page, state="normal" if advanced else "hidden")
+        if advanced:
+            self.side.grid()
+        else:
+            self.side.grid_remove()
+            selected = self.notebook.select()
+            if selected and selected not in (str(self.home_page), str(self.settings_page),
+                                             str(self.task_page), str(self.artifacts_page)):
+                self.notebook.select(self.home_page)
+
+    def _build_tabs(self, parent) -> ttk.Frame:
+        holder = ttk.Frame(parent)
         self.notebook = ttk.Notebook(holder)
         self.notebook.pack(fill="both", expand=True)
-        self.notebook.add(self._build_params_tab(), text="参数")
-        self.notebook.add(self._build_controls_tab(), text="策略")
+        self.home_page = self._build_home_tab()
+        self.notebook.add(self.home_page, text="开始")
+        self.settings_page = self._build_settings_tab()
+        self.notebook.add(self.settings_page, text="设置")
+        self.params_page = self._build_params_tab()
+        self.notebook.add(self.params_page, text="参数")
+        self.controls_page = self._build_controls_tab()
+        self.notebook.add(self.controls_page, text="高级设置")
         self.engine_page = self._build_engines_tab()
-        self.notebook.add(self.engine_page, text="引擎")
-        self.notebook.add(self._build_layers_tab(), text="四层")
-        self.notebook.add(self._build_models_tab(), text="模型")
+        self.notebook.add(self.engine_page, text="出片方式")
+        self.layers_page = self._build_layers_tab()
+        self.notebook.add(self.layers_page, text="设置层级")
+        self.models_page = self._build_models_tab()
+        self.notebook.add(self.models_page, text="模型文件")
         self.task_page = self._build_tasks_tab()
-        self.notebook.add(self.task_page, text="任务")
-        self.notebook.add(self._build_artifacts_tab(), text="产物")
+        self.notebook.add(self.task_page, text="进度")
+        self.artifacts_page = self._build_artifacts_tab()
+        self.notebook.add(self.artifacts_page, text="视频")
         self.log_page = self._build_log_tab()
-        self.notebook.add(self.log_page, text="日志")
+        self.notebook.add(self.log_page, text="运行记录")
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+        self._apply_mode()
         return holder
+
+    def _build_home_tab(self) -> ttk.Frame:
+        """普通用户入口：一屏只做四件事，选项目、看工具、开始、看视频。"""
+        page = ttk.Frame(self.root, padding=(22, 16))
+        page.columnconfigure(0, weight=1)
+
+        head = ttk.Frame(page)
+        head.grid(row=0, column=0, sticky="ew")
+        ttk.Label(head, text="H3 AutoVideo",
+                  font=("Microsoft YaHei UI", 20, "bold")).pack(anchor="w")
+        ttk.Label(head, text="导入项目 → 开始生成视频 → 在这里看结果",
+                  font=("Microsoft YaHei UI", 10), foreground="#555").pack(
+            anchor="w", pady=(4, 0))
+
+        project = ttk.LabelFrame(page, text=" 1  当前项目 ", padding=(12, 10))
+        project.grid(row=1, column=0, sticky="ew", pady=(14, 0))
+        prow = ttk.Frame(project)
+        prow.pack(fill="x")
+        self.home_project_var = tk.StringVar()
+        self.home_project_box = ttk.Combobox(prow, textvariable=self.home_project_var,
+                                              state="readonly", width=54)
+        self.home_project_box.pack(side="left", fill="x", expand=True)
+        self.home_project_box.bind("<<ComboboxSelected>>", self._on_home_project_pick)
+        ttk.Button(prow, text="导入现有项目…", width=14,
+                   command=self.on_import_project).pack(side="left", padx=(6, 0))
+        ttk.Button(prow, text="新建项目…", width=10,
+                   command=self.on_new_project).pack(side="left", padx=(6, 0))
+        ttk.Button(prow, text="刷新", width=6,
+                   command=self.on_home_refresh_projects).pack(side="left", padx=(6, 0))
+        self.home_project_detail = tk.StringVar(value="还没有选择项目。先导入一个现有项目。")
+        ttk.Label(project, textvariable=self.home_project_detail, wraplength=1080,
+                  foreground="#333").pack(anchor="w", pady=(8, 0))
+
+        action = ttk.LabelFrame(page, text=" 2  生成视频 ", padding=(12, 10))
+        action.grid(row=2, column=0, sticky="ew", pady=(12, 0))
+        arow = ttk.Frame(action)
+        arow.pack(fill="x")
+        self.home_generate_button = ttk.Button(
+            arow, text="▶  开始生成视频", style="Accent.TButton",
+            command=self.on_home_generate)
+        self.home_generate_button.pack(side="left")
+        ttk.Button(arow, text="查看进度 / 暂停停止", width=18,
+                   command=lambda: self.notebook.select(self.task_page)).pack(
+            side="left", padx=(10, 0))
+        self.home_task_status = tk.StringVar(value="还没有开始生成")
+        ttk.Label(action, textvariable=self.home_task_status, wraplength=1080,
+                  foreground="#333").pack(anchor="w", pady=(8, 0))
+        ttk.Label(action, text="先生成提示词，再逐段出片；暂停和停止在当前段结束后生效。",
+                  foreground="#666").pack(anchor="w", pady=(2, 0))
+
+        engine = ttk.LabelFrame(page, text=" 3  出片工具 ", padding=(12, 10))
+        engine.grid(row=3, column=0, sticky="ew", pady=(12, 0))
+        erow = ttk.Frame(engine)
+        erow.pack(fill="x")
+        ttk.Label(erow, text="现在用").pack(side="left")
+        self.home_engine_var = tk.StringVar(value="ComfyUI（默认）")
+        self.home_engine_box = ttk.Combobox(
+            erow, textvariable=self.home_engine_var, state="readonly", width=22,
+            values=["ComfyUI（默认）", "Tela（需要安装）"])
+        self.home_engine_box.pack(side="left", padx=(6, 10))
+        ttk.Button(erow, text="检查本机工具", width=12,
+                   command=self.on_home_check_engine).pack(side="left")
+        ttk.Button(erow, text="切换方式", width=9,
+                   command=self.on_home_switch_engine).pack(side="left", padx=(6, 0))
+        ttk.Button(erow, text="设置安装位置", width=12,
+                   command=lambda: self.notebook.select(self.settings_page)).pack(
+            side="left", padx=(6, 0))
+        self.home_engine_status = tk.StringVar(
+            value="一般保持 ComfyUI；只有确认本机装了 Tela 再切换。")
+        ttk.Label(engine, textvariable=self.home_engine_status, wraplength=1080,
+                  foreground="#333").pack(anchor="w", pady=(8, 0))
+
+        output = ttk.LabelFrame(page, text=" 4  视频 ", padding=(12, 10))
+        output.grid(row=4, column=0, sticky="ew", pady=(12, 0))
+        orow = ttk.Frame(output)
+        orow.pack(fill="x")
+        ttk.Button(orow, text="播放视频", width=10,
+                   command=self.on_home_open_output).pack(side="left")
+        ttk.Button(orow, text="打开视频文件夹", width=14,
+                   command=self.on_home_open_output_dir).pack(side="left", padx=(6, 0))
+        self.home_output_status = tk.StringVar(value="还没有视频")
+        ttk.Label(output, textvariable=self.home_output_status, wraplength=1080,
+                  foreground="#333").pack(anchor="w", pady=(8, 0))
+        return page
+
+    def _build_settings_tab(self) -> ttk.Frame:
+        """普通用户设置：只放“这台电脑装在哪、找没找到、怎么装”。"""
+        page = ttk.Frame(self.root, padding=(16, 12))
+        ttk.Label(page, text="这台电脑上的出片工具",
+                  font=("Microsoft YaHei UI", 14, "bold")).pack(anchor="w")
+        ttk.Label(page, text="工具会自动扫描常见安装位置；找不到时，用下面的按钮选一下文件夹。",
+                  foreground="#555").pack(anchor="w", pady=(4, 8))
+
+        frame, self.scan_tree = _tree(
+            page, vm.ENGINE_SCAN_COLUMNS,
+            {"工具": 90, "状态": 80, "位置": 430, "模型 / LoRA": 220, "服务": 180})
+        frame.pack(fill="both", expand=True)
+
+        bar = ttk.Frame(page)
+        bar.pack(fill="x", pady=(8, 0))
+        ttk.Button(bar, text="重新扫描", command=self.on_scan_engines).pack(side="left")
+        ttk.Button(bar, text="选择 ComfyUI 文件夹…",
+                   command=self.on_pick_comfyui).pack(side="left", padx=(6, 0))
+        ttk.Button(bar, text="选择 Tela 程序…",
+                   command=self.on_pick_tela_bin).pack(side="left", padx=(6, 0))
+        ttk.Button(bar, text="选择 Tela 模型文件夹…",
+                   command=self.on_pick_tela_models).pack(side="left", padx=(6, 0))
+        ttk.Button(bar, text="打开安装说明",
+                   command=self.on_open_help).pack(side="right")
+
+        self.scan_status = tk.StringVar(value="点“重新扫描”查看本机情况")
+        ttk.Label(page, textvariable=self.scan_status, wraplength=1080,
+                  foreground="#333").pack(anchor="w", pady=(10, 0))
+        ttk.Label(page, text="ComfyUI 与 Tela 至少找到一个，才能真正开始生成视频。",
+                  foreground="#666").pack(anchor="w", pady=(4, 0))
+        return page
 
     def _build_controls_tab(self) -> ttk.Frame:
         """工程策略：参考图增强（工程级）、一镜到底（CF 的 Job 级）。"""
@@ -289,27 +458,73 @@ class H3avApp:
                                           foreground="#222", relief="flat")
         self.engine_detail_text.pack(fill="x", pady=(6, 0))
         self.engine_detail_text.configure(state="disabled")
+
+        assets = ttk.LabelFrame(page, text="这个项目实际会用到的模型和 LoRA", padding=(8, 6))
+        assets.pack(fill="both", expand=True, pady=(8, 0))
+        aframe, self.engine_asset_tree = _tree(
+            assets, vm.ENGINE_ASSET_COLUMNS,
+            {"用途": 100, "名字": 420, "当前值": 360, "状态": 100})
+        aframe.pack(fill="both", expand=True)
+
+        lora = ttk.Frame(assets)
+        lora.pack(fill="x", pady=(6, 0))
+        ttk.Label(lora, text="按集 / 按段改 LoRA").pack(side="left")
+        self.lora_pick_var = tk.StringVar()
+        self.lora_pick_box = ttk.Combobox(lora, textvariable=self.lora_pick_var,
+                                          state="readonly", width=38)
+        self.lora_pick_box.pack(side="left", padx=(6, 4))
+        ttk.Label(lora, text="强度").pack(side="left")
+        self.lora_strength_var = tk.StringVar(value="1.0")
+        ttk.Entry(lora, textvariable=self.lora_strength_var, width=6).pack(
+            side="left", padx=(4, 4))
+        ttk.Label(lora, text="模式").pack(side="left")
+        self.lora_mode_var = tk.StringVar(value="")
+        ttk.Combobox(lora, textvariable=self.lora_mode_var, values=["", "fold", "branch", "ref"],
+                     state="readonly", width=8).pack(side="left", padx=(4, 6))
+        ttk.Label(lora, text="集").pack(side="left")
+        self.lora_episode_var = tk.StringVar(value="按段范围")
+        self.lora_episode_box = ttk.Combobox(
+            lora, textvariable=self.lora_episode_var, state="readonly", width=14,
+            values=["按段范围"])
+        self.lora_episode_box.pack(side="left", padx=(4, 6))
+        self.lora_episode_box.bind("<<ComboboxSelected>>", self._on_episode_pick)
+        ttk.Label(lora, text="从").pack(side="left")
+        self.lora_from_var = tk.StringVar()
+        ttk.Entry(lora, textvariable=self.lora_from_var, width=6).pack(side="left", padx=(4, 2))
+        ttk.Label(lora, text="到").pack(side="left")
+        self.lora_to_var = tk.StringVar()
+        ttk.Entry(lora, textvariable=self.lora_to_var, width=6).pack(side="left", padx=(4, 6))
+        ttk.Button(lora, text="应用到这一段范围",
+                   command=self.on_engine_apply_lora).pack(side="left")
+        ttk.Button(lora, text="设为整部默认",
+                   command=self.on_engine_apply_lora_all).pack(side="left", padx=(4, 0))
+        self.lora_apply_status = tk.StringVar(value="留空“从/到”表示整部；段号可写 3 或 S03。")
+        ttk.Label(assets, textvariable=self.lora_apply_status,
+                  foreground="#555").pack(anchor="w", pady=(4, 0))
         return page
 
     def _build_tasks_tab(self) -> ttk.Frame:
         page = ttk.Frame(self.root, padding=6)
         bar = ttk.Frame(page)
         bar.pack(fill="x")
-        ttk.Label(bar, text="段范围").pack(side="left")
+        ttk.Label(bar, text="生成范围").pack(side="left")
         self.task_scope_var = tk.StringVar()
         ttk.Entry(bar, textvariable=self.task_scope_var, width=18).pack(side="left", padx=(4, 6))
-        ttk.Label(bar, text="留空=整片｜3-7｜1,5", foreground="#555").pack(side="left")
-        ttk.Button(bar, text="刷新", width=6, command=self.on_task_refresh).pack(side="right")
-        ttk.Button(bar, text="日志", width=6, command=self.on_task_logs).pack(side="right", padx=(4, 0))
-        ttk.Button(bar, text="停止", width=6, command=self.on_task_stop).pack(side="right", padx=(4, 0))
-        ttk.Button(bar, text="继续", width=6, command=self.on_task_resume).pack(side="right", padx=(4, 0))
-        ttk.Button(bar, text="暂停", width=6, command=self.on_task_pause).pack(side="right", padx=(4, 0))
-        ttk.Button(bar, text="重跑", width=6, command=self.on_task_rerun).pack(side="right", padx=(4, 0))
-        ttk.Button(bar, text="启动", width=6, command=self.on_task_start).pack(side="right", padx=(8, 0))
+        ttk.Label(bar, text="留空=全部；3-7=第3到7段；1,5=只生成第1和第5段",
+                  foreground="#555").pack(side="left")
+        actions = ttk.Frame(page)
+        actions.pack(fill="x", pady=(6, 0))
+        ttk.Button(actions, text="开始生成", width=9, command=self.on_task_start).pack(side="left")
+        ttk.Button(actions, text="重新生成", width=9, command=self.on_task_rerun).pack(side="left", padx=(6, 0))
+        ttk.Button(actions, text="暂停", width=6, command=self.on_task_pause).pack(side="left", padx=(12, 0))
+        ttk.Button(actions, text="继续", width=6, command=self.on_task_resume).pack(side="left", padx=(6, 0))
+        ttk.Button(actions, text="停止", width=6, command=self.on_task_stop).pack(side="left", padx=(6, 0))
+        ttk.Button(actions, text="运行记录", width=9, command=self.on_task_logs).pack(side="left", padx=(12, 0))
+        ttk.Button(actions, text="刷新", width=6, command=self.on_task_refresh).pack(side="right")
 
         frame, self.task_tree = _tree(
             page, vm.TASK_COLUMNS,
-            {"任务": 210, "状态": 100, "阶段": 110, "创建": 150, "更新": 150})
+            {"编号": 190, "状态": 90, "正在做": 110, "开始时间": 150, "更新时间": 150})
         frame.pack(fill="both", expand=True, pady=(6, 0))
         self.task_tree.bind("<<TreeviewSelect>>", self._on_task_pick)
 
@@ -321,24 +536,24 @@ class H3avApp:
 
     def _build_artifacts_tab(self) -> ttk.Frame:
         page = ttk.Frame(self.root, padding=6)
-        top = ttk.LabelFrame(page, text="产物")
+        top = ttk.LabelFrame(page, text="视频和文件")
         top.pack(fill="both", expand=True)
         frame, self.artifact_tree = _tree(top, vm.ARTIFACT_COLUMNS,
                                           {"类别": 70, "名称": 200, "路径": 520})
         frame.pack(fill="both", expand=True)
         actions = ttk.Frame(top)
         actions.pack(fill="x", pady=(4, 0))
-        ttk.Button(actions, text="播放 / 打开", command=self.on_open_artifact).pack(side="left")
-        ttk.Button(actions, text="所在目录", command=self.on_open_artifact_dir).pack(side="left", padx=(4, 0))
-        ttk.Button(actions, text="复制路径", command=self.on_copy_artifact).pack(side="left", padx=(4, 0))
+        ttk.Button(actions, text="打开", command=self.on_open_artifact).pack(side="left")
+        ttk.Button(actions, text="打开文件夹", command=self.on_open_artifact_dir).pack(side="left", padx=(4, 0))
+        ttk.Button(actions, text="复制位置", command=self.on_copy_artifact).pack(side="left", padx=(4, 0))
         self.artifact_tree.bind("<Double-1>", lambda e: self.on_open_artifact())
 
-        bottom = ttk.LabelFrame(page, text="参考解析（reference-resolution.json）")
+        bottom = ttk.LabelFrame(page, text="参考图记录（一般不用看）")
         bottom.pack(fill="both", expand=True, pady=(6, 0))
         bar = ttk.Frame(bottom)
         bar.pack(fill="x")
-        ttk.Button(bar, text="读参考解析", command=self.on_load_resolution).pack(side="left")
-        self.resolution_hint = tk.StringVar(value="构建后点这里看每段最终参考图、来源与裁剪记录")
+        ttk.Button(bar, text="读取参考图记录", command=self.on_load_resolution).pack(side="left")
+        self.resolution_hint = tk.StringVar(value="生成前准备完成后，可在这里核对每段用了哪些参考图")
         ttk.Label(bar, textvariable=self.resolution_hint,
                   foreground="#555").pack(side="left", padx=(8, 0))
         holder = ttk.Frame(bottom)
@@ -390,6 +605,117 @@ class H3avApp:
         if (self.project and self.notebook.select() == str(self.engine_page)
                 and self._engine_loaded_for != self.project):
             self._refresh_engines()
+        if (self.notebook.select() == str(self.settings_page)
+                and not getattr(self, "_scan_loaded", False)):
+            self._refresh_engine_scan()
+
+    # ---------------------------------------------------------------- 设置 / 扫描
+
+    def _refresh_engine_scan(self, tell: bool = True):
+        if not hasattr(self, "scan_tree"):
+            return
+        self.root.config(cursor="watch")
+        self.root.update_idletasks()
+        try:
+            result = self.service.engines_scan(self.project)
+        except CliError as ex:
+            self.scan_status.set("扫描失败：" + ex.message)
+            if tell:
+                messagebox.showwarning("扫描失败", ex.message)
+            return
+        finally:
+            self.root.config(cursor="")
+        self.engine_scan = result
+        self._scan_loaded = True
+        self._fill_tree(self.scan_tree, vm.engine_scan_rows(result))
+        parts = []
+        for key, label in (("comfyui", "ComfyUI"), ("tela", "Tela")):
+            data = (result or {}).get(key) or {}
+            parts.append(f"{label}{'已找到' if data.get('found') else '没找到'}")
+        self.scan_status.set("；".join(parts) + "。找不到就用下面的按钮选位置。")
+        if tell:
+            self._say("已重新扫描本机工具")
+
+    def on_scan_engines(self):
+        self._refresh_engine_scan()
+
+    def _after_path_saved(self, text: str):
+        self._say(text)
+        self._scan_loaded = False
+        self._refresh_engine_scan(tell=False)
+        self.scan_status.set(text)
+
+    def on_pick_comfyui(self):
+        start = str((getattr(self, "engine_scan", {}) or {}).get("comfyui", {})
+                    .get("models_dir") or projects_home())
+        path = filedialog.askdirectory(
+            parent=self.root, title="选择 ComfyUI 安装文件夹（里面有 models）",
+            initialdir=start, mustexist=True)
+        if not path:
+            return
+        root = Path(path)
+        if not (root / "models").is_dir() and root.name.lower() != "models":
+            if not messagebox.askyesno(
+                    "这个文件夹里没有 models",
+                    f"{root}\n\n这里没有 models 文件夹，仍然保存吗？\n"
+                    "通常要选 ComfyUI 安装目录（里面能看到 models）。"):
+                return
+        try:
+            self.service.engines_set_paths(comfyui_root=str(root))
+        except CliError as ex:
+            messagebox.showwarning("保存失败", ex.message)
+            return
+        self._after_path_saved(f"已记下 ComfyUI：{root}")
+
+    def on_pick_tela_bin(self):
+        start = str(Path((getattr(self, "engine_scan", {}) or {}).get("tela", {})
+                         .get("binary") or "").parent or projects_home())
+        path = filedialog.askopenfilename(
+            parent=self.root, title="选择 Tela 程序（tela.exe）",
+            initialdir=start,
+            filetypes=[("Tela 程序", "tela.exe"), ("程序", "*.exe"), ("所有文件", "*.*")])
+        if not path:
+            return
+        try:
+            self.service.engines_set_paths(tela_bin=str(Path(path)))
+        except CliError as ex:
+            messagebox.showwarning("保存失败", ex.message)
+            return
+        self._after_path_saved(f"已记下 Tela 程序：{path}")
+
+    def on_pick_tela_models(self):
+        start = str((getattr(self, "engine_scan", {}) or {}).get("tela", {})
+                    .get("models_dir") or projects_home())
+        path = filedialog.askdirectory(
+            parent=self.root, title="选择 Tela 模型文件夹",
+            initialdir=start, mustexist=True)
+        if not path:
+            return
+        try:
+            self.service.engines_set_paths(tela_models=str(Path(path)))
+        except CliError as ex:
+            messagebox.showwarning("保存失败", ex.message)
+            return
+        self._after_path_saved(f"已记下 Tela 模型目录：{path}")
+
+    def on_open_help(self):
+        """打开随包安装说明；先弹一句人话，再让用户决定是否打开文件。"""
+        guide = Path((getattr(self, "engine_scan", {}) or {}).get("comfyui", {})
+                     .get("help") or "")
+        if not guide.is_file():
+            guide = Path(__file__).resolve().parents[2] / "COMFYUI_SETUP_GUIDE.md"
+        if not guide.is_file():
+            messagebox.showinfo("安装说明", "没找到随包的安装说明文件。")
+            return
+        if messagebox.askyesno(
+                "安装说明",
+                "ComfyUI：解压后选它的安装文件夹（里面有 models）。\n"
+                "Tela：先装 Tela，再选 tela.exe 和模型文件夹。\n\n"
+                f"说明文件：\n{guide}\n\n现在打开吗？"):
+            try:
+                webbrowser.open(guide.as_uri())
+            except Exception:
+                self._open_path(str(guide))
 
     def _refresh_engines(self):
         if not self.project:
@@ -498,6 +824,80 @@ class H3avApp:
         self.refresh_projects()
         self._say(f"当前执行引擎：{report.get('active_engine') or engine}")
 
+    def _refresh_engine_assets(self):
+        """引擎页下半段：当前工程的真实 checkpoint / LoRA 与按集/段覆盖入口。"""
+        if not hasattr(self, "engine_asset_tree"):
+            return
+        self._fill_tree(self.engine_asset_tree, vm.engine_asset_rows(self.catalog))
+        loras = [str(item.get("file") or "")
+                 for item in (self.catalog or {}).get("loras") or []
+                 if item.get("installed") and item.get("file")]
+        self.lora_pick_box.configure(values=loras)
+        if loras and self.lora_pick_var.get() not in loras:
+            self.lora_pick_var.set(loras[0])
+
+        groups = []
+        if self.project:
+            try:
+                doc = json.loads((Path(self.project) / "project.json")
+                                 .read_text(encoding="utf-8"))
+                groups = vm.episode_groups(doc)
+            except (OSError, ValueError):
+                groups = []
+        self._episode_groups = groups
+        values = ["按段范围"] + [
+            f"第{name}集（{start}–{end}）" if not str(name).startswith("第")
+            else f"{name}（{start}–{end}）"
+            for name, start, end in groups]
+        self.lora_episode_box.configure(values=values)
+        self.lora_episode_var.set("按段范围")
+
+    def _on_episode_pick(self, _event=None):
+        text = self.lora_episode_var.get()
+        for name, start, end in getattr(self, "_episode_groups", []):
+            if start in text and end in text:
+                self.lora_from_var.set(start)
+                self.lora_to_var.set(end)
+                return
+
+    def _apply_lora(self, layer: str):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        file_name = self.lora_pick_var.get().strip()
+        if not file_name:
+            messagebox.showinfo("没有选 LoRA", "先在旁边选一个 LoRA。")
+            return
+        stem = vm.lora_stem(file_name)
+        strength = self.lora_strength_var.get().strip()
+        mode = self.lora_mode_var.get().strip()
+        from_seg = self.lora_from_var.get().strip() if layer == "job" else ""
+        to_seg = self.lora_to_var.get().strip() if layer == "job" else ""
+        try:
+            if strength:
+                self.service.set_parameter(
+                    self.project, f"lora.{stem}.strength", strength, layer=layer,
+                    from_seg=from_seg, to_seg=to_seg)
+            if mode:
+                self.service.set_parameter(
+                    self.project, f"lora.{stem}.mode", mode, layer=layer,
+                    from_seg=from_seg, to_seg=to_seg)
+        except CliError as ex:
+            messagebox.showwarning("写不进去", ex.message)
+            return
+        scope = "整部默认" if layer == "project" else (
+            f"{from_seg or '开头'}–{to_seg or '结尾'}")
+        self.lora_apply_status.set(f"已写入 {file_name}｜强度 {strength or '默认'}"
+                                   f"｜模式 {mode or '默认'}｜{scope}")
+        self.reload_all()
+        self._say("LoRA 设置已保存")
+
+    def on_engine_apply_lora(self):
+        self._apply_lora("job")
+
+    def on_engine_apply_lora_all(self):
+        self._apply_lora("project")
+
     # ---------------------------------------------------------------- 任务
 
     def _refresh_tasks(self):
@@ -508,7 +908,9 @@ class H3avApp:
             tree.delete(*tree.get_children())
             self._task_id = None
             self._task_watch = False
+            self._tasks = []
             self._set_text(self.task_detail_text, "")
+            self._update_home()
             return
         selected = self._task_id
         was_watch = self._task_watch
@@ -517,6 +919,7 @@ class H3avApp:
         except CliError as ex:
             self._say("读任务失败：" + ex.message)
             return
+        self._tasks = rows
         self._task_watch = any(str(row.get("state") or "") in TASK_ACTIVE_STATES
                                for row in rows)
         tree.delete(*tree.get_children())
@@ -539,11 +942,13 @@ class H3avApp:
             self._set_text(self.task_detail_text, "")
         if was_watch and not self._task_watch and self._task_id:
             self._on_task_pick()
+        self._update_home()
 
     def _tick_tasks(self):
-        """只在任务页可见且有活动任务时轮询，空闲时不产生 CLI 子进程。"""
+        """任务页或开始页可见且有活动任务时轮询；空闲时不产生 CLI 子进程。"""
+        page = self.notebook.select()
         if (self._task_watch and self.project
-                and self.notebook.select() == str(self.task_page)):
+                and page in (str(self.task_page), str(self.home_page))):
             self._refresh_tasks()
         self.root.after(1500, self._tick_tasks)
 
@@ -672,6 +1077,8 @@ class H3avApp:
         self._append_log(f"—— 任务日志 {self._task_id} ——")
         text = "".join(lines).rstrip("\n")
         self._append_log(text if text else "（没有日志）")
+        self.advanced_var.set(True)
+        self._apply_mode()
         self.notebook.select(self.log_page)
 
     def refresh_projects(self):
@@ -682,14 +1089,20 @@ class H3avApp:
             return
         self.project_list.delete(0, "end")
         self._projects = rows
+        self._home_projects = rows
+        values = []
         for row in rows:
             name = row.get("name") or row.get("path")
-            self.project_list.insert("end", f"{name}　引擎 {row.get('engine') or '-'}　段 {row.get('scenes', 0)}")
+            self.project_list.insert("end", f"{name}　{vm.friendly_engine(row.get('engine'))}　{row.get('scenes', 0)} 段")
+            values.append(f"{name}  ·  {row.get('path')}")
+        self.home_project_box.configure(values=values)
         if self.project:
             for i, row in enumerate(rows):
                 if row.get("path") == self.project:
                     self.project_list.selection_set(i)
+                    self.home_project_box.current(i)
                     break
+        self._update_home()
 
     def _on_project_pick(self, _event=None):
         sel = self.project_list.curselection()
@@ -701,13 +1114,177 @@ class H3avApp:
             return
         self.select_project(rows[index].get("path"))
 
+    def _on_home_project_pick(self, _event=None):
+        index = self.home_project_box.current()
+        rows = getattr(self, "_home_projects", [])
+        if 0 <= index < len(rows):
+            self.select_project(rows[index].get("path"))
+
+    def on_home_refresh_projects(self):
+        self.refresh_projects()
+        self._update_home()
+        self._say("工程列表已刷新")
+
     def select_project(self, path: str):
         self.project = path
         self.path_var.set(path)
+        self._scan_loaded = False
+        for i, row in enumerate(getattr(self, "_home_projects", [])):
+            if row.get("path") == path:
+                self.home_project_box.current(i)
+                break
         self.reload_all()
+
+    def _home_output(self) -> Path:
+        return Path(self.project or "") / "output" / "merged.mp4"
+
+    def _update_home(self):
+        if not hasattr(self, "home_project_detail"):
+            return
+        if not self.project:
+            self.home_project_detail.set("还没有选择项目")
+            self.home_task_status.set("还没有开始生成")
+            self.home_output_status.set("还没有视频")
+            return
+        state = getattr(self, "_state", {}) or {}
+        name = state.get("name") or Path(self.project).name
+        scenes = state.get("scenes", 0)
+        made = len(state.get("segments") or [])
+        merged = self._home_output()
+        self.home_project_detail.set(
+            f"{name}｜{scenes} 段｜已生成 {made} 段｜视频"
+            f"{'已生成' if merged.is_file() else '还没有'}")
+        engine = vm.friendly_engine(state.get("engine"))
+        self.home_engine_var.set(
+            "Tela（需要安装）" if str(state.get("engine")).lower() == "tela" else "ComfyUI（默认）")
+        self.home_engine_status.set(f"当前出片方式：{engine}。切换只改出片方式，不改剧本和提示词。")
+        latest = vm.latest_task(getattr(self, "_tasks", []))
+        if latest:
+            self.home_task_status.set(
+                f"最近一次：{vm.task_state_text(latest.get('state'))}"
+                f"｜{latest.get('phase') or '—'}")
+        else:
+            self.home_task_status.set("还没有开始生成")
+        self.home_output_status.set(
+            f"视频：{merged}" if merged.is_file()
+            else "还没有视频。生成完成后，这里会直接出现 merged.mp4。")
+
+    def on_home_check_engine(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        self.root.config(cursor="watch")
+        self.root.update_idletasks()
+        try:
+            index = self.service.engine_list(self.project)
+            scan = self.service.engines_scan(self.project)
+        except CliError as ex:
+            messagebox.showwarning("检查失败", ex.message)
+            return
+        finally:
+            self.root.config(cursor="")
+        self.engine_scan = scan
+        self._scan_loaded = True
+        labels = {"ready": "项目配置可用", "stale": "需要重建",
+                  "missing": "项目里没有配置", "invalid": "配置损坏",
+                  "mismatch": "配置对不上"}
+        parts = []
+        for engine in ("comfyui", "tela"):
+            data = (scan or {}).get(engine) or {}
+            view = (index.get("views") or {}).get(engine) or {}
+            found = "已找到" if data.get("found") else "本机没找到"
+            status = labels.get(str(view.get("status") or "missing"), "没配置")
+            parts.append(f"{vm.friendly_engine(engine)}：{found}｜{status}")
+        active = vm.friendly_engine(index.get("active_engine"))
+        self.home_engine_status.set("；".join(parts) + f"。当前用 {active}。"
+                                    "找不到就去“设置”里选安装位置。")
+        if hasattr(self, "scan_tree"):
+            self._fill_tree(self.scan_tree, vm.engine_scan_rows(scan))
+            self.scan_status.set("；".join(parts) + f"。当前用 {active}。")
+
+    def on_home_switch_engine(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        target = "tela" if "Tela" in self.home_engine_var.get() else "comfyui"
+        label = vm.friendly_engine(target)
+        scan = getattr(self, "engine_scan", {}) or {}
+        if (target == "tela" and getattr(self, "_scan_loaded", False)
+                and not ((scan.get("tela") or {}).get("found"))):
+            if not messagebox.askyesno(
+                    "本机没找到 Tela",
+                    "扫描没有找到 Tela 程序。\n\n"
+                    "可以先到“设置”里选择 tela.exe，再切换。\n"
+                    "现在仍然要把这个项目改成 Tela 吗？"):
+                return
+        if not messagebox.askyesno(
+                "切换出片方式",
+                f"切换到 {label}？\n\n只会改变用哪个工具执行，不会改剧本、分镜或提示词。\n"
+                "切换前会先校验；失败会保持原来的方式。"):
+            return
+        self.root.config(cursor="watch")
+        self.root.update_idletasks()
+        try:
+            report = self.service.engine_switch(self.project, target)
+        except CliError as ex:
+            self._update_home()
+            messagebox.showwarning("切换失败", ex.message)
+            return
+        finally:
+            self.root.config(cursor="")
+        self.home_engine_status.set(
+            f"已切换到 {vm.friendly_engine(report.get('active_engine') or target)}。")
+        self.reload_all()
+        self.home_engine_status.set(
+            f"已切换到 {vm.friendly_engine(report.get('active_engine') or target)}。")
+
+    def on_home_generate(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        if self._task_watch:
+            messagebox.showinfo("已经有任务在跑", "先到“进度”页看当前进度，或停止它再重新开始。")
+            self.notebook.select(self.task_page)
+            return
+        if not messagebox.askyesno(
+                "开始生成整片",
+                "按当前工程和引擎设置生成整片？\n\n"
+                "已有分段会保留，缺失的段会继续生成；暂停和停止在当前段结束后生效。"):
+            return
+        try:
+            result = self.service.task_start(self.project)
+        except CliError as ex:
+            messagebox.showwarning("启动不了", ex.message)
+            return
+        self._append_log(f"—— 任务启动 {result.get('task_id')} ——")
+        self._say(f"任务已启动 {result.get('task_id')}")
+        self.notebook.select(self.task_page)
+        self._refresh_tasks()
+
+    def on_home_open_output(self):
+        path = self._home_output()
+        if not path.is_file():
+            messagebox.showinfo("还没有成片", f"没有找到：\n{path}")
+            return
+        try:
+            self._open_path(str(path))
+        except OSError as ex:
+            messagebox.showwarning("打不开成片", f"{path}\n{ex}")
+
+    def on_home_open_output_dir(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        target = Path(self.project) / "output"
+        target.mkdir(parents=True, exist_ok=True)
+        try:
+            self._open_path(str(target))
+        except OSError as ex:
+            messagebox.showwarning("打不开文件夹", f"{target}\n{ex}")
 
     def reload_all(self):
         if not self.project:
+            self._update_home()
             return
         self._engine_loaded_for = None
         if hasattr(self, "engine_tree"):
@@ -720,16 +1297,19 @@ class H3avApp:
         except CliError as ex:
             self._say("读工程失败：" + ex.message)
             return
-        self.info_var.set(f"引擎 {state.get('engine') or '-'}\n"
-                          f"段 {state.get('scenes')}｜产物 {len(state.get('segments') or [])} 段"
-                          f"｜Run {len(state.get('runs') or [])}\n"
-                          f"参数快照 {'有' if state.get('has_parameter_snapshot') else '无'}")
+        self._state = state
+        merged = self._home_output()
+        self.info_var.set(f"{state.get('scenes')} 段｜已出 {len(state.get('segments') or [])} 段\n"
+                          f"成片 {'已生成' if merged.is_file() else '还没有'}\n"
+                          f"引擎 {vm.friendly_engine(state.get('engine'))}")
         self._fill_tree(self.artifact_tree, vm.artifact_rows(state))
+        self._update_home()
         try:
             self.catalog = self.service.list_parameters(project=self.project)
             self._render_params()
             self._fill_tree(self.lora_tree, vm.lora_rows(self.catalog))
             self._fill_tree(self.control_tree, vm.control_rows(self.catalog))
+            self._refresh_engine_assets()
         except CliError as ex:
             self._say("读参数目录失败：" + ex.message)
         try:
@@ -882,7 +1462,7 @@ class H3avApp:
 
         base_var = tk.StringVar(value=str(projects_home()))
         name_var = tk.StringVar(value="")
-        template_var = tk.StringVar(value="dance")
+        template_var = tk.StringVar(value="舞蹈")
         path_var = tk.StringVar(value="")
 
         def sync_path(*_):
@@ -892,22 +1472,22 @@ class H3avApp:
 
         body = ttk.Frame(dialog, padding=10)
         body.pack(fill="both", expand=True)
-        ttk.Label(body, text="父目录").grid(row=0, column=0, sticky="w")
+        ttk.Label(body, text="保存到").grid(row=0, column=0, sticky="w")
         ttk.Entry(body, textvariable=base_var, width=46).grid(row=0, column=1, padx=4)
-        ttk.Button(body, text="浏览…", width=8, command=lambda: (
+        ttk.Button(body, text="选择位置…", width=10, command=lambda: (
             base_var.set(filedialog.askdirectory(initialdir=base_var.get() or ".")
                          or base_var.get()), sync_path())).grid(row=0, column=2)
-        ttk.Label(body, text="工程名").grid(row=1, column=0, sticky="w", pady=(6, 0))
+        ttk.Label(body, text="工程名称").grid(row=1, column=0, sticky="w", pady=(6, 0))
         ttk.Entry(body, textvariable=name_var, width=46).grid(row=1, column=1, padx=4, pady=(6, 0))
-        ttk.Label(body, text="模板").grid(row=2, column=0, sticky="w", pady=(6, 0))
-        ttk.Combobox(body, textvariable=template_var, values=["dance", "drama"],
+        ttk.Label(body, text="类型").grid(row=2, column=0, sticky="w", pady=(6, 0))
+        ttk.Combobox(body, textvariable=template_var, values=["舞蹈", "短剧"],
                      state="readonly", width=12).grid(row=2, column=1, sticky="w",
                                                       padx=4, pady=(6, 0))
         ttk.Label(body, text="将创建").grid(row=3, column=0, sticky="w", pady=(6, 0))
         ttk.Label(body, textvariable=path_var, foreground="#555",
                   wraplength=380).grid(row=3, column=1, columnspan=2, sticky="w", padx=4,
                                        pady=(6, 0))
-        ttk.Label(body, text="工程不放进 Skillpack 本体；建完自动登记并选中。",
+        ttk.Label(body, text="工程不放进 Skillpack 本体；建完自动加入列表并打开。",
                   foreground="#555").grid(row=4, column=0, columnspan=3, sticky="w",
                                           pady=(8, 0))
         name_var.trace_add("write", sync_path)
@@ -919,8 +1499,9 @@ class H3avApp:
                 messagebox.showwarning("新建工程", "先填工程名", parent=dialog)
                 return
             try:
+                template = "drama" if template_var.get().strip() == "短剧" else "dance"
                 self.service.create_project(directory=path_var.get().strip(), name=nm,
-                                            template=template_var.get())
+                                            template=template)
             except CliError as ex:
                 messagebox.showwarning("新建失败", ex.message, parent=dialog)
                 return
@@ -934,18 +1515,33 @@ class H3avApp:
         ttk.Button(row, text="取消", command=dialog.destroy).pack(side="right")
         ttk.Button(row, text="创建", command=submit).pack(side="right", padx=(0, 6))
 
-    def on_add_project(self):
-        path = self.path_var.get().strip()
+    def on_import_project(self):
+        """用文件浏览器选一个现有工程目录，登记后直接打开。"""
+        start = Path(self.project).parent if self.project else projects_home()
+        path = filedialog.askdirectory(
+            parent=self.root, title="选择现有工程文件夹",
+            initialdir=str(start), mustexist=True)
         if not path:
-            self._say("先填工程目录")
+            return
+        root = Path(path)
+        if not (root / "project.json").is_file():
+            messagebox.showwarning(
+                "不是工程文件夹",
+                "选中的文件夹里没有 project.json。\n"
+                "请选到具体工程目录（里面有 project.json），不要选它的上级目录。")
             return
         try:
-            self.service.add_project(path)
+            self.service.add_project(str(root))
         except CliError as ex:
-            messagebox.showwarning("登记失败", ex.message)
+            messagebox.showwarning("导入失败", ex.message)
             return
         self.refresh_projects()
-        self._say(f"已登记 {path}")
+        self.select_project(str(root))
+        self._say(f"已导入 {root}")
+
+    def on_add_project(self):
+        """兼容旧入口：现在也只能通过文件浏览器导入。"""
+        self.on_import_project()
 
     def on_remove_project(self):
         if not self.project:

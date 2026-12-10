@@ -381,9 +381,17 @@ def validate(project: Path, engine: str) -> dict:
         return {"ok": False, "engine": engine, "view": view,
                 "issues": issues, "warnings": warnings}
     declared = str(config.get("engine") or "").strip().lower()
-    if declared != engine:
+    if declared and declared != engine:
         issue("ENGINE_MISMATCH",
-              f"{config_rel} 声明的引擎是 {declared or '（空）'}，不是 {engine}")
+              f"{config_rel} 声明的引擎是 {declared}，不是 {engine}")
+    elif not declared and engine == "comfyui":
+        # 旧工程的 project.json 没有 engine 字段，实际由 build-config / 默认值
+        # 推断为 ComfyUI。切回 ComfyUI 时必须允许，否则引擎只能单向切走。
+        warnings.append({
+            "code": "ENGINE_DECLARED_EMPTY",
+            "level": "warning",
+            "message": f"{config_rel} 没有声明 engine，按 ComfyUI 视图处理",
+        })
     if not str(config.get("video_workflow") or "").strip():
         issue("VIDEO_WORKFLOW_MISSING", f"{config_rel} 没有 video_workflow")
 
