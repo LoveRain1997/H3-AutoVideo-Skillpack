@@ -1031,6 +1031,20 @@ def _crop_area(raw) -> tuple[dict | None, str]:
     return area, ""
 
 
+def _crop_cache_ok(path: Path, width: int, height: int, image_mod) -> bool:
+    """缓存文件是否可用：能打开、结构完整、尺寸与声明区域一致。
+
+    只判断「文件存在」会让中断留下的半截 PNG 被当成有效缓存。
+    """
+    try:
+        with image_mod.open(path) as im:
+            im.verify()                       # 校验结构，不解码像素
+        with image_mod.open(path) as im:
+            return tuple(im.size) == (int(width), int(height))
+    except Exception:                         # noqa: BLE001  坏文件一律当未命中
+        return False
+
+
 def _materialize_crop(e: dict, root: Path) -> str:
     """按声明裁出确定性副本；返回错误文本（空串=成功或未声明）。
 
@@ -1066,7 +1080,12 @@ def _materialize_crop(e: dict, root: Path) -> str:
         name = (f"{src.stem}_{src_hash[:8]}_"
                 f"{area['left']}_{area['top']}_{area['width']}x{area['height']}.png")
         out = out_dir / name
-        if not out.is_file():                       # 幂等：同源同区域已有就不重裁
+        if not out.is_file() or not _crop_cache_ok(out, area["width"], area["height"], Image):
+            if out.is_file():                   # 损坏/尺寸不符的缓存不认，重裁覆盖
+                try:
+                    out.unlink()
+                except OSError:
+                    pass
             out_dir.mkdir(parents=True, exist_ok=True)
             im.convert("RGBA").crop((area["left"], area["top"], right, bottom)).save(out, "PNG")
     e["file"] = out.relative_to(root).as_posix()
@@ -1232,15 +1251,20 @@ def _single_take_block() -> str:
         TAKE_MARK_END])
 
 
-def _job_take_mode(cfg: dict, sid: str, default: str) -> tuple[str, str]:
-    """本段的一镜到底模式与来源：段覆盖 > 工程默认 > 缺省 normal。"""
+def _job_take_mode(cfg: dict, sid: str, default: str,
+                   default_source: str = "default") -> tuple[str, str]:
+    """本段的一镜到底模式与来源：段覆盖 > 工程默认 > 缺省 normal。
+
+    来源由「配置里到底有没有写」决定，不由值是否等于 normal 反推：
+    工程显式写 normal 也要记成 project。
+    """
     ov = ((cfg.get("scenes") or {}).get("overrides") or {}).get(sid)
     raw = ov.get("shot_execution") if isinstance(ov, dict) else None
     if isinstance(raw, str) and raw.strip():
         return raw.strip().lower(), "job"
     if isinstance(raw, dict) and raw.get("mode"):
         return str(raw["mode"]).strip().lower(), "job"
-    return default, ("project" if default != "normal" else "default")
+    return default, default_source
 
 
 def _reject_take_outside_overrides(cfg: dict) -> None:
@@ -1262,7 +1286,10 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
     notes: list[str] = []
     assist = cfg.get("reference_assist") or {}
     assist_on = bool(isinstance(assist, dict) and assist.get("enabled"))
-    default_mode = str(((cfg.get("shot_execution") or {}).get("mode")) or "normal").lower()
+    se = cfg.get("shot_execution") if isinstance(cfg.get("shot_execution"), dict) else {}
+    se_explicit = bool(str(se.get("mode") or "").strip())
+    default_mode = str(se.get("mode") or "normal").strip().lower()
+    default_source = "project" if se_explicit else "default"
 
     if default_mode not in ("normal", "single_take"):
         raise BuildError(f"shot_execution.mode 只能是 normal / single_take，实际 {default_mode!r}")
@@ -1275,13 +1302,19 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
     take_of: dict[str, tuple[str, str]] = {}
     for sc in scenes:
         sid = str(sc.get("id"))
-        mode, src = _job_take_mode(cfg, sid, default_mode)
+        mode, src = _job_take_mode(cfg, sid, default_mode, default_source)
         if mode not in ("normal", "single_take"):
             raise BuildError(f"段 {sid}: shot_execution.mode 只能是 normal / single_take，实际 {mode!r}")
         if mode == "single_take" and engine_name == "tela":
             raise BuildError(f"段 {sid}: shot_execution.mode=single_take 只支持 ComfyUI；"
                              f"Tela 只保留实际支持的关键帧参考。")
         take_of[sid] = (mode, src)
+
+    orphans = sorted(k for k in (((cfg.get("scenes") or {}).get("overrides") or {}))
+                     if k not in take_of)
+    if orphans:
+        notes.append("段级覆盖指向不存在的段，已忽略：" + ", ".join(orphans[:8])
+                     + ("…" if len(orphans) > 8 else ""))
 
     doc = load_reference_map(root)
     entries_by_seg = {}

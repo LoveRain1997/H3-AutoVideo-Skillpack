@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 378,
+  "file_count": 379,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 67354,
-      "sha256": "df59d500b56b4643a5b02ae6a03ed0277f3487c2bf4bffd97b5a65a38eb90963"
+      "bytes": 67522,
+      "sha256": "4e72618aeb262993eee932ecc67c445fed1cd6689ed747be20b263f14c5bb149"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 5653,
-      "sha256": "e57cfa300f7951c8dbf8522b803e65f1d59d6ed4210103979d6b6f222ea60e14"
+      "bytes": 6473,
+      "sha256": "5a41fc25dca2c38bef8ee6ce5b67485b1e6a0f47a32abbb22f67138d25e88e88"
     },
     {
       "path": "apps/__init__.py",
@@ -127,8 +127,8 @@
     },
     {
       "path": "apps/h3av_ui/app.py",
-      "bytes": 27343,
-      "sha256": "50842475877754bda0d5673e0ab406fa5299bb8837886560621b78355713a5e5"
+      "bytes": 27440,
+      "sha256": "e0539aad4ede4f8ffa5ee4784219b154740d8b49e723211ee17b073600f30de5"
     },
     {
       "path": "apps/h3av_ui/service.py",
@@ -937,8 +937,8 @@
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
-      "bytes": 28804,
-      "sha256": "34f35081e9f47e3b325615b490825edb327725aa38e006feeba255336101ce07"
+      "bytes": 29608,
+      "sha256": "199531e0c47a0311eb2259d5a8055770e7920f8c43d33a7dc08056a85f915811"
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
@@ -1032,8 +1032,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 116082,
-      "sha256": "238d271f6adbda9273c7654e8c61e5a9926d648a23905e3378ed6acfe5b10505"
+      "bytes": 117571,
+      "sha256": "f4f8dd334b19d80e6b753e7fd4acdb88ee4b931dd174803ab5b713ec2805b421"
     },
     {
       "path": "templates/extra_model_paths.yaml",
@@ -1292,8 +1292,8 @@
     },
     {
       "path": "tests/test_project_controls.py",
-      "bytes": 11122,
-      "sha256": "f8934648f94ce84b6c448f8e676f2fa993c9443c9027e647e74b78ee0cb3b46e"
+      "bytes": 12260,
+      "sha256": "05078ca0e2ad42debbbd90db608375a9336df4fb9673289626fadf10bdf0acee"
     },
     {
       "path": "tests/test_project_workspace.py",
@@ -1302,8 +1302,13 @@
     },
     {
       "path": "tests/test_reference_crop.py",
-      "bytes": 12491,
-      "sha256": "1bd9b1b4d4fd4e6ac05262c0287c3916236cb7352441a056fe7a9c6bbbbff644"
+      "bytes": 15339,
+      "sha256": "411be50f5d478f7d57c3434e3e57a201e12811bdae5117c18c9cb61e8014fa11"
+    },
+    {
+      "path": "tests/test_reference_crop_real.py",
+      "bytes": 4927,
+      "sha256": "30fb1b83a047884e0aa9f26dfd4171ec4212f2b3979d0ab9dcdba84a14c70e21"
     },
     {
       "path": "tests/test_reference_resolution.py",

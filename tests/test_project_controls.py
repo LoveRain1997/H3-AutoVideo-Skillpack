@@ -127,6 +127,19 @@ class ControlWriteTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("--job", err)
 
+    def test_nonexistent_job_is_rejected_before_writing(self):
+        """写不存在的段等于没写：保存前就要拦，别留孤立覆盖。"""
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / "home"
+            proj = with_scenes(make_project(Path(td) / "proj"))   # project.json 只有 S01/S02
+            code, _, err = run_cli(["config", "set", str(proj), "shot_execution.mode",
+                                    "single_take", "--layer", "job", "--job", "S099"], home)
+            self.assertEqual(code, 2)
+            self.assertIn("S099", err)
+            self.assertIn("不在 project.json", err)
+            overrides = (read_cfg(proj).get("scenes") or {}).get("overrides") or {}
+            self.assertEqual(overrides, {})
+
 
 class ResolutionCommandTests(unittest.TestCase):
     def _resolution(self) -> dict:
@@ -218,6 +231,13 @@ class UiViewModelTests(unittest.TestCase):
         import py_compile
         for name in ("app.py", "service.py", "view_model.py"):
             py_compile.compile(str(REPO / "apps" / "h3av_ui" / name), doraise=True)
+
+    def test_policy_help_matches_real_capability(self):
+        """提示文案不能把「工程默认」说成「只能写 Job 层」。"""
+        src = (REPO / "apps" / "h3av_ui" / "app.py").read_text(encoding="utf-8")
+        self.assertIn("段 id 留空", src)
+        self.assertIn("只覆盖该 Job", src)
+        self.assertNotIn("段 id 必填", src)
 
 
 if __name__ == "__main__":

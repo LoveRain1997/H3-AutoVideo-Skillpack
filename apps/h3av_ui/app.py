@@ -389,7 +389,8 @@ class H3avApp:
         self.control_value_var.set(str(row[2]).lower() if isinstance(row[2], bool) else str(row[2]))
         self._set_text(self.control_note,
                        f"{row[1]}\n可改层 {row[3]}｜当前值 {row[2]}\n{row[4]}\n"
-                       f"一镜到底只写 Job 层（段 id 必填）；Tela 工程不出现这一项。")
+                       f"一镜到底：段 id 留空 = 写工程默认值；填段 id = 只覆盖该 Job。\n"
+                       f"Tela 工程不显示一镜到底，也只保留关键帧参考。")
 
     def _fill_resolution(self, doc: dict):
         tree = self.resolution_tree
