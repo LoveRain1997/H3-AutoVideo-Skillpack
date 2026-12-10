@@ -237,6 +237,22 @@ python scripts/h3av.py project restore D:/backups/demo.h3backup.zip --to D:/H3Pr
 
 备份包含创作源、提示词、素材、配置、引擎视图、参考解析、Run、分段与成片；默认排除虚拟环境、引擎安装目录和模型权重，只在清单记录模型依赖。生成任务未结束时拒绝创建“完整”备份（要记录运行中快照必须显式 `--allow-running`）。还原只写新目录，校验清单、文件大小与 SHA256，并拒绝 ZIP 路径穿越与符号链接；还原后默认重新登记工程。
 
+#### 任务生命周期（task-state/v1）
+
+工程台启动生成时不再直接占住界面进程，而是派生后台 worker；状态只认 `runs/<task_id>/task-state.json`，控制只认同目录 `control.json`：
+
+```bash
+python scripts/h3av.py task start <工程>
+python scripts/h3av.py task list <工程>
+python scripts/h3av.py task status <工程> --id task-20261210-231504-e321
+python scripts/h3av.py task logs <工程> --id task-20261210-231504-e321 --lines 40
+python scripts/h3av.py task pause <工程> --id task-20261210-231504-e321
+python scripts/h3av.py task resume <工程> --id task-20261210-231504-e321
+python scripts/h3av.py task stop <工程> --id task-20261210-231504-e321
+```
+
+`pause` / `stop` 不是挂起进程，而是写控制文件，Runner 在**当前段完成后**停在段边界；`stop` 超过宽限期才终止进程树。日志全量落 `runs/<task_id>/task.log`，状态机为 `queued → running → paused → running → completed/failed/cancelled`。同一工程同时只允许一个未结束任务；`task start` 默认给 Runner 加 `--silent`，不弹交互。
+
 | 任务 | 是否需要 ComfyUI |
 |---|---|
 | 图片分析、音乐分析、只设计动作/镜头、只生成 H3 提示词 | 不需要 |

@@ -81,6 +81,19 @@ python scripts/h3av.py project restore <zip> --to <新目录>
 
 备份包含创作源、提示词、素材、配置、引擎视图、参考解析、runs 与成片，排除虚拟环境、引擎目录和模型权重（只记录依赖）。生成任务处于 `queued/running/pause_requested/stop_requested/stopping` 时拒绝生成“完整”备份，除非显式 `--allow-running`。还原只写新目录，校验清单、大小、SHA256，拒绝路径穿越与符号链接；还原后重新登记工程。
 
+工程任务生命周期（`task-state/v1` + `task-control/v1`，状态在 `runs/<task_id>/task-state.json`，控制在同目录 `control.json`）：
+
+```bash
+python scripts/h3av.py task start <工程>
+python scripts/h3av.py task list <工程>
+python scripts/h3av.py task status <工程> --id <task_id>
+python scripts/h3av.py task pause <工程> --id <task_id>
+python scripts/h3av.py task resume <工程> --id <task_id>
+python scripts/h3av.py task stop <工程> --id <task_id>
+```
+
+`task start` 派生后台 worker 调 `project run`，默认给 Runner 加 `--silent`；同一工程只允许一个未结束任务。`pause`/`stop` 写控制文件，Runner 在**当前段完成后**停在段边界，不是挂起进程；`stop` 超过宽限期才终止进程树。日志在 `runs/<task_id>/task.log`，状态机是 `queued → running → paused → running → completed/failed/cancelled`。
+
 ## 仓库根解析协议（SKILLPACK_ROOT）
 
 安装到 DSH 的 skill 只有 `SKILL.md`，其引用的 `references/`、`schemas/`、`tools/`、`runner/` 仍在源仓库。解析顺序固定：

@@ -17,6 +17,7 @@
     project engine list/validate/derive/switch  工程级引擎视图与切换
     project backup/restore/inspect  工程完整备份、还原与清单检查
     assets add/list/remove      工程素材库（本地文件 / URL）
+    task start/list/status/pause/resume/stop  工程任务生命周期
     config show <dir>           四层配置 + 本次生效参数
     config layers <dir>         每层原始声明
     config get <dir> <参数 id>   某个参数当前值与来源
@@ -64,6 +65,7 @@ import runtime_paths  # noqa: E402  （tools/runtime_paths.py：冻结运行时�
 import engine_views  # noqa: E402  （engine-views/v1：工程级引擎视图）
 import asset_manager  # noqa: E402  （asset-manifest/v1：工程素材库）
 import project_backup  # noqa: E402  （h3av-project-backup/v1：工程备份）
+import task_control  # noqa: E402  （task-state/v1：工程任务生命周期）
 
 LAYERS = ("project", "target", "job", "run")
 TEMPLATES = ("dance", "drama")
@@ -1098,6 +1100,51 @@ def cmd_assets(args) -> int:
     return 0
 
 
+def cmd_task(args) -> int:
+    project = project_path(args.dir)
+    if not (project / "project.json").is_file():
+        raise ValueError(f"不是工程目录（缺 project.json）：{project}")
+    sub = args.task_cmd
+    if sub == "start":
+        result = task_control.start_task(
+            project, task_id=args.task_id,
+            build_only=args.build_only, generate_only=args.generate_only,
+            dry_run=args.dry_run, build_args=args.build_arg,
+            run_args=args.run_arg)
+        lines = [f"OK 任务已启动 {result['task_id']}",
+                 f"  状态 {result['state']}｜日志 {result['log']}",
+                 f"  查看 python scripts/h3av.py task status {project} --id {result['task_id']}"]
+        emit(args, result, lines)
+        return 0
+    if sub == "list":
+        rows = task_control.list_tasks(project)
+        lines = [f"任务 {len(rows)} 个｜{project}"]
+        for row in rows:
+            lines.append(f"  {row.get('task_id')}｜{row.get('state')}｜"
+                         f"{row.get('phase')}｜pid={row.get('pid') or '-'}")
+        emit(args, {"tasks": rows}, lines)
+        return 0
+    if sub == "status":
+        result = task_control.status_payload(project, args.task_id)
+        lines = [f"{result['task_id']}｜{result['state']}｜{result['phase']}"
+                 f"｜pid={result.get('pid') or '-'}｜alive={result['alive']}"]
+        if result.get("attention"):
+            lines.append("  [注意] " + result["attention"])
+        lines.append(f"  日志 {result['log_path']}")
+        emit(args, result, lines)
+        return 0
+    if sub == "logs":
+        lines = task_control.tail_log(project, args.task_id, args.lines)
+        emit(args, {"lines": lines}, ["".join(lines).rstrip("\n")] if lines else ["（没有日志）"])
+        return 0
+    action = {"pause": "pause", "resume": "run", "stop": "stop"}[sub]
+    result = task_control.request_control(project, args.task_id, action)
+    emit(args, result,
+         [f"OK {sub} 已请求：{result['task_id']} -> {result['state']}",
+          "  暂停/停止都在当前段结束后生效，不是进程挂起"])
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="H3 工程与配置管理（CLI 唯一执行入口）")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1232,6 +1279,33 @@ def build_parser() -> argparse.ArgumentParser:
     ar.add_argument("dir")
     ar.add_argument("--id", dest="asset_id", required=True)
     ar.add_argument("--delete-file", action="store_true")
+
+    t = add_json(sub.add_parser("task", help="工程任务生命周期"))
+    tsub = t.add_subparsers(dest="task_cmd", required=True)
+    ts = add_json(tsub.add_parser("start", help="后台启动构建/生成任务"))
+    ts.add_argument("dir")
+    ts.add_argument("--id", dest="task_id")
+    tg = ts.add_mutually_exclusive_group()
+    tg.add_argument("--build-only", action="store_true")
+    tg.add_argument("--generate-only", action="store_true")
+    ts.add_argument("--dry-run", action="store_true")
+    ts.add_argument("--build-arg", action="append", default=[])
+    ts.add_argument("--run-arg", action="append", default=[])
+    tl = add_json(tsub.add_parser("list", help="列出工程任务"))
+    tl.add_argument("dir")
+    tt = add_json(tsub.add_parser("status", help="查看任务状态"))
+    tt.add_argument("dir")
+    tt.add_argument("--id", dest="task_id")
+    for name, help_text in (("pause", "请求在当前段结束后暂停"),
+                            ("resume", "继续运行"),
+                            ("stop", "请求在当前段结束后停止")):
+        tp = add_json(tsub.add_parser(name, help=help_text))
+        tp.add_argument("dir")
+        tp.add_argument("--id", dest="task_id")
+    tlog = add_json(tsub.add_parser("logs", help="查看任务日志尾部"))
+    tlog.add_argument("dir")
+    tlog.add_argument("--id", dest="task_id")
+    tlog.add_argument("--lines", type=int, default=30)
     return ap
 
 
@@ -1263,6 +1337,8 @@ def main(argv=None) -> int:
             return {"list": cmd_params_list, "check": cmd_params_check}[args.sub](args)
         if args.cmd == "assets":
             return cmd_assets(args)
+        if args.cmd == "task":
+            return cmd_task(args)
         return 2
     except (OSError, ValueError) as ex:
         print(f"FAIL {ex}", file=sys.stderr)

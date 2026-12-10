@@ -20,6 +20,7 @@ Commands (phase 2 — 工程与配置管理，规格 P1):
   project engine list/validate/derive/switch  工程级引擎视图与切换
   project backup/restore/inspect  工程完整备份、还原与清单检查
   assets add/list/remove         工程素材库（本地文件 / URL）
+  task start/status/pause/resume/stop  工程任务生命周期
   config show/layers/get/set/unset  四层参数配置读写
   models list                     模型 / LoRA 清单
   params list/check               参数描述目录与兼容性检查
@@ -642,7 +643,7 @@ def ensure_dirs_ok() -> bool:
 
 # ---------------------------------------------------------------- 工程与配置
 
-PROJECT_CLI_CMDS = ("project", "config", "models", "params", "assets")
+PROJECT_CLI_CMDS = ("project", "config", "models", "params", "assets", "task")
 
 
 def load_tool(name: str):

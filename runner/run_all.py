@@ -71,6 +71,78 @@ def fail(msg: str) -> None:
     raise RuntimeError(msg)
 
 
+class TaskStopped(Exception):
+    """TaskController 的 stop 请求：在段边界退出，不伪装成生成失败。"""
+
+
+def _task_state_file() -> Path | None:
+    raw = os.environ.get("H3AV_TASK_STATE")
+    return Path(raw) if raw else None
+
+
+def _task_update(**fields) -> None:
+    """只更新 TaskController 给的状态文件；没有 task 环境时是 no-op。"""
+    path = _task_state_file()
+    if not path or not path.is_file():
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    data.update(fields)
+    data["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                       encoding="utf-8", newline="\n")
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _control_action() -> str:
+    raw = os.environ.get("H3AV_CONTROL_FILE")
+    if not raw:
+        return "run"
+    try:
+        data = json.loads(Path(raw).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "run"
+    action = str(data.get("action") or "run")
+    return action if action in ("run", "pause", "stop") else "run"
+
+
+def _wait_for_control() -> None:
+    """段边界控制：pause 停在这里等 resume，stop 抛 TaskStopped。
+
+    只在段与段之间检查，不在一次提交中途挂起进程——暂停也要让当前段完整落盘，
+    否则会留下半截产物和无法解释的队列状态。
+    """
+    if not os.environ.get("H3AV_CONTROL_FILE"):
+        return
+    paused = False
+    while True:
+        action = _control_action()
+        if action == "stop":
+            _task_update(state="stopping", phase="stopping")
+            raise TaskStopped()
+        if action == "pause":
+            if not paused:
+                log("收到暂停请求：当前段完成后停在段边界，等待继续")
+                _task_update(state="paused", phase="paused")
+                paused = True
+            time.sleep(0.5)
+            continue
+        if paused:
+            log("收到继续请求：从段边界继续")
+            _task_update(state="running", phase="running")
+        return
+
+
+
 # ---- 环境自举（必须在任何第三方导入之前；本脚本自身只用标准库） ----
 def bootstrap_environment() -> None:
     if sys.version_info < (3, 9):
@@ -3575,6 +3647,7 @@ def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
 
 def main():
     global cfg_defaults
+    _task_update(phase="preflight")
     check_runner_drift()
     ap = argparse.ArgumentParser(
         description="H3 AutoVideo 单文件 Runner（舞蹈/短剧统一）",
@@ -3958,7 +4031,9 @@ def main():
         return sh, mh
 
     if not args.only_videos:
+        _task_update(phase="assets")
         for a in assets:
+            _wait_for_control()
             aid = a["id"]
             ref_files = [BASE / r for r in (a.get("refs") or [])]
             fp = _fp({"wf": wf_hash, "map": map_hash,
@@ -3981,6 +4056,7 @@ def main():
                     retry_failed=args.retry_failed, run_id=run_id)
 
     if not args.only_assets:
+        _task_update(phase="videos")
         asset_files = {}
         for a in assets:
             p = asset_paths[a["id"]]
@@ -4009,6 +4085,7 @@ def main():
         done_since_rest = 0
         rest_no = 0
         for sc_idx, sc in enumerate(scenes):
+            _wait_for_control()
             sid = sc["id"]
             smap = scene_map(sc)
             ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] \
@@ -4292,6 +4369,7 @@ def main():
     merged_ready = False
     merged_rel = None
     if outputs and not args.only_assets:
+        _task_update(phase="merge")
         if len(scenes) != total_scenes:
             log(f"注意：本次只跑了 {len(scenes)}/{total_scenes} 段，"
                 f"合并产物只含选中的这几段")
@@ -4301,6 +4379,7 @@ def main():
         merged_rel = _rel_to_base(merged_path).as_posix()
         merged_ready = True
     write_run_manifest(run_id, engine, cfg, run_segments, merged_rel)
+    _task_update(state="completed", phase="done")
     log(f"Run 清单：{RUNS_DIRNAME}/{run_id}/run.json")
     log("全部完成。")
     # R4：完成后关机——默认关；只在全部目标段成功 + 合并产物就绪后触发
@@ -4316,6 +4395,11 @@ if __name__ == "__main__":
     try:
         bootstrap_environment()
         main()
+    except TaskStopped:
+        log("收到停止请求：已在段边界退出，当前段产物保留")
+        _task_update(state="cancelled", phase="done")
+        sys.exit(130)
     except Exception as e:
         log(f"流水线中止：{type(e).__name__}: {e}")
+        _task_update(state="failed", phase="done", error=str(e))
         sys.exit(1)
