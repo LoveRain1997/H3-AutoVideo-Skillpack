@@ -17,6 +17,7 @@ Commands (phase 1):
 
 Commands (phase 2 — 工程与配置管理，规格 P1):
   project list/add/remove/show    工程登记与状态
+  project engine list/validate/derive/switch  工程级引擎视图与切换
   config show/layers/get/set/unset  四层参数配置读写
   models list                     模型 / LoRA 清单
   params list/check               参数描述目录与兼容性检查

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/engine-views.schema.json",
+  "title": "engine-views/v1",
+  "description": "工程级引擎视图登记：只记录当前引擎、视图配置/工作流与指纹，不复制创作内容。",
+  "type": "object",
+  "required": ["schema_version", "active_engine", "source_fingerprint", "views"],
+  "properties": {
+    "schema_version": {"const": "engine-views/v1"},
+    "active_engine": {"enum": ["comfyui", "tela"]},
+    "source_fingerprint": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "views": {
+      "type": "object",
+      "required": ["comfyui", "tela"],
+      "properties": {
+        "comfyui": {"$ref": "#/$defs/view"},
+        "tela": {"$ref": "#/$defs/view"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "view": {
+      "type": "object",
+      "required": ["engine", "config", "workflow", "status",
+                   "source_fingerprint", "projection_fingerprint", "checked_at"],
+      "properties": {
+        "engine": {"enum": ["comfyui", "tela"]},
+        "config": {"type": "string", "minLength": 1},
+        "workflow": {"type": "string"},
+        "status": {
+          "enum": ["ready", "stale", "missing", "invalid", "mismatch"]
+        },
+        "source_fingerprint": {"type": "string"},
+        "projection_fingerprint": {"type": ["string", "null"]},
+        "checked_at": {"type": "string"},
+        "reason": {"type": "string"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

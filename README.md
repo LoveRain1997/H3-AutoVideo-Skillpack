@@ -197,6 +197,22 @@ bash install_dsh_skill.sh
 
 用 Tela：Agent 先跑只读探针 `python tools/tela_env.py check`，把缺失的权重清单（体积、官方下载命令）给用户看，**用户明确同意后才下载**；不自动安装。Tela 路线不向用户索取工作流——Agent 选包内模板（`templates/tela/`）并写映射，规则见 [tela-engine.md](skills/python-script-generator/references/tela-engine.md)。
 
+#### 工程级引擎切换（engine-views/v1）
+
+创作源只有一份，ComfyUI 与 Tela 都是它的执行视图。`engine-views.json` 只记录当前引擎、视图路径、创作源指纹和投影指纹，不复制、不重生成剧本 / 分镜 / 提示词：
+
+```bash
+python scripts/h3av.py project engine list <工程>
+python scripts/h3av.py project engine validate <工程> --engine tela
+python scripts/h3av.py project engine derive <工程> --to tela   # 只生成，不切换
+python scripts/h3av.py project engine switch <工程> --to tela   # 派生 + 校验 + 切换
+```
+
+- 切换只改变 `active_engine`；`project run` 会按当前引擎自动把 `project.tela.json` 或 `project.json` 通过 `--config` 交给 Runner。
+- 创作源指纹变了，旧视图变 `stale`，`switch` 拒绝继续用旧节点图；Tela 视图可由 `make_tela_view.py` 重新派生，ComfyUI 视图必须重新构建。
+- **不把 Tela 单节点 JSON 机械逆向成 ComfyUI 节点图**。Tela 原生工程没有登记 ComfyUI 工作流模板时，`switch --to comfyui` 直接报缺失。
+- 连续性请求与引擎能力不匹配时阻止切换，不静默丢参数；详细口径见 `references/engine-capability-contract.md`。
+
 | 任务 | 是否需要 ComfyUI |
 |---|---|
 | 图片分析、音乐分析、只设计动作/镜头、只生成 H3 提示词 | 不需要 |
@@ -522,6 +538,7 @@ python launcher/entry.py                       # 无参数 = 开工程台
 python launcher/entry.py project create D:\H3Projects\demo --template dance
 python launcher/entry.py project run D:\H3Projects\demo          # 构建 + 生成
 python launcher/entry.py project run D:\H3Projects\demo --dry-run --build-only
+python launcher/entry.py project engine switch D:\H3Projects\demo --to tela
 ```
 
 每个新建工程里会带一个 `H3AutoVideo.bat`：不带参数就是「构建 + 生成」，带参数原样
