@@ -290,6 +290,24 @@
    "type": "object",
    "description": "本次实际生效参数的摘要（完整快照在 parameter-snapshot.json）：每个参数的值与来源层（project / target / job / run / engine_default）"
   },
+  "parameter_catalog": {
+   "type": "object",
+   "description": "动态参数描述的引用（完整目录在 parameter-catalog.json）：这个引擎真实存在的每个参数的取值选项、引擎映射与验证状态",
+   "properties": {
+    "file": {"type": "string"},
+    "engine": {"type": "string", "enum": ["comfyui", "tela"]},
+    "parameters": {"type": "integer"},
+    "loras": {"type": "integer"}
+   }
+  },
+  "model_catalog": {
+   "type": "object",
+   "description": "模型 / LoRA 清单的引用（完整清单在 model-catalog.json）：本机装了什么、权重清单登记了什么",
+   "properties": {
+    "file": {"type": "string"},
+    "engine": {"type": "string", "enum": ["comfyui", "tela"]}
+   }
+  },
   "runtime": {
    "type": "object",
    "description": "运行层参数：段范围 / 段间休息 / 完成后关机。生效优先级 = 启动参数 > 本块 > 包默认值；不参与段指纹",

@@ -1,0 +1,704 @@
+#!/usr/bin/env python3
+"""项目与配置管理 CLI（规格 P1 的「完整 CLI 项目和配置管理接口」）。
+
+规格第八条原则：**CLI 是唯一执行入口**——界面（Qt）只管理项目、配置与产物，
+真正的构建与生成仍然走 CLI 与构建脚本。所以这里提供的接口必须是：
+
+- 非交互：每条命令都能在无人值守下跑完，不问问题；
+- 可机器读：每条命令都有 `--json`，界面直接吃 JSON；
+- 只读优先：只有 `config set` / `config unset` / `project add` / `project remove`
+  会写文件，其余全是只读。
+
+命令：
+    project list                列出已登记的工程
+    project add <dir>           登记一个工程（读它的 project.json）
+    project remove <dir>        从登记里去掉（不删工程文件）
+    project show <dir>          工程状态：引擎 / 段 / 产物 / 参数快照
+    config show <dir>           四层配置 + 本次生效参数
+    config layers <dir>         每层原始声明
+    config get <dir> <参数 id>   某个参数当前值与来源
+    config set <dir> <参数 id> <值>  在某一层改一个参数
+    config unset <dir> <参数 id>    把某一层的某个参数删掉
+    models list                 模型 / LoRA 清单
+    params list                 参数描述目录
+    params check                账本 × 目录 的兼容性检查
+
+用法：
+    python scripts/h3av.py project list
+    python scripts/h3av.py config set E:/work/proj sampler.cfg 1.2 --layer project
+    python scripts/h3av.py config set E:/work/proj lora.pika_h3_flex_ref2va_v1_bf16.strength 0.75 --layer job --job S09
+    python scripts/h3av.py params check --project E:/work/proj --json
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+
+LAYERS = ("project", "target", "job", "run")
+
+
+def data_home() -> Path:
+    """用户数据目录（每次现读环境变量：测试与多实例要能各自隔离）。"""
+    return Path(os.environ.get("H3AV_HOME") or (Path.home() / ".h3-autovideo"))
+
+
+def registry_path() -> Path:
+    return data_home() / "projects" / "registry.json"
+
+
+# ---------------------------------------------------------------- 基础工具
+
+
+def load_sibling(name: str):
+    """加载同目录的 tools/ 模块（不靠 sys.path）。"""
+    path = Path(__file__).resolve().parent / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"_h3_{name}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def read_json(path: Path, default=None):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json_atomic(path: Path, obj) -> None:
+    """原子写：先写临时文件再替换，中途失败不会留下半截配置。"""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
+    tmp = path.with_name(path.name + ".h3av.tmp")
+    tmp.write_text(text, encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def parse_value(raw: str):
+    """命令行上的值：能当 JSON 就当 JSON（数字 / 布尔 / 数组），否则按字符串。"""
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return raw
+
+
+def emit(args, payload: dict, lines: list[str]) -> None:
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        for line in lines:
+            print(line)
+
+
+# ---------------------------------------------------------------- 工程登记
+
+
+def registry_load() -> dict:
+    data = read_json(registry_path(), {}) or {}
+    data.setdefault("schema", 1)
+    data.setdefault("projects", [])
+    return data
+
+
+def registry_save(data: dict) -> None:
+    write_json_atomic(registry_path(), data)
+
+
+def project_path(arg: str) -> Path:
+    return Path(arg).expanduser().resolve()
+
+
+def project_state(path: Path) -> dict:
+    """工程现状：只读工程目录里的产物文件，不改任何东西。"""
+    project = read_json(path / "project.json", {}) or {}
+    engine = project.get("engine")
+    if not engine:
+        cfg = read_json(path / "task" / "build-config.json", {}) or {}
+        engine = cfg.get("engine")
+    if not engine:
+        engine = (project.get("engine_policy") or {}).get("preference")
+    state = {
+        "path": str(path),
+        "name": project.get("name") or path.name,
+        "engine": engine,
+        "exists": (path / "project.json").is_file(),
+        "scenes": len(project.get("scenes") or []),
+        "segments": [],
+        "runs": [],
+        "has_parameter_snapshot": (path / "parameter-snapshot.json").is_file(),
+        "has_parameter_catalog": (path / "parameter-catalog.json").is_file(),
+        "has_model_catalog": (path / "model-catalog.json").is_file(),
+    }
+    seg_dir = path / "segments"
+    if seg_dir.is_dir():
+        state["segments"] = sorted(p.name for p in seg_dir.glob("*.mp4"))
+    run_dir = path / "runs"
+    if run_dir.is_dir():
+        state["runs"] = sorted(p.name for p in run_dir.iterdir() if p.is_dir())
+    return state
+
+
+def cmd_project_list(args) -> int:
+    reg = registry_load()
+    rows = []
+    lines = []
+    for item in reg.get("projects") or []:
+        p = Path(item.get("path") or "")
+        alive = p.is_dir()
+        rows.append({**item, "exists": alive})
+        lines.append(f"  [{'在' if alive else '失'}] {item.get('name') or p.name}"
+                     f"｜引擎 {item.get('engine') or '-'}"
+                     f"｜段 {item.get('scenes', 0)}"
+                     f"｜{p}")
+    if not rows:
+        lines.append("（还没有登记的工程）")
+    emit(args, {"projects": rows}, ["已登记工程："] + lines)
+    return 0
+
+
+def cmd_project_add(args) -> int:
+    path = project_path(args.dir)
+    if not path.is_dir():
+        print(f"FAIL 目录不存在: {path}", file=sys.stderr)
+        return 2
+    state = project_state(path)
+    reg = registry_load()
+    rows = reg.get("projects") or []
+    entry = None
+    for item in rows:
+        if Path(item.get("path") or "").resolve() == path:
+            entry = item
+            break
+    if entry is None:
+        entry = {"path": str(path), "added_at": now()}
+        rows.append(entry)
+    entry.update({
+        "name": state["name"],
+        "engine": state["engine"],
+        "scenes": state["scenes"],
+        "last_seen": now(),
+    })
+    reg["projects"] = rows
+    registry_save(reg)
+    emit(args, {"project": entry},
+         [f"已登记: {path}", f"  名称 {entry['name']}｜引擎 {entry['engine']}｜段 {entry['scenes']}"])
+    return 0
+
+
+def cmd_project_remove(args) -> int:
+    path = project_path(args.dir)
+    reg = registry_load()
+    rows = reg.get("projects") or []
+    keep = [i for i in rows if Path(i.get("path") or "").resolve() != path]
+    if len(keep) == len(rows):
+        print(f"FAIL 登记里没有这个工程: {path}", file=sys.stderr)
+        return 2
+    reg["projects"] = keep
+    registry_save(reg)
+    emit(args, {"removed": str(path)}, [f"已从登记里去掉（工程文件未动）: {path}"])
+    return 0
+
+
+def cmd_project_show(args) -> int:
+    path = project_path(args.dir)
+    state = project_state(path)
+    project = read_json(path / "project.json", {}) or {}
+    state["project"] = {
+        "engine": project.get("engine"),
+        "engine_policy": project.get("engine_policy"),
+        "continuity_capabilities": project.get("continuity_capabilities"),
+        "parameter_snapshot": project.get("parameter_snapshot"),
+    }
+    lines = [
+        f"工程 {state['name']}｜{path}",
+        f"  引擎 {state['engine'] or '-'}｜段 {state['scenes']}｜"
+        f"产物 {len(state['segments'])} 段｜run {len(state['runs'])} 个",
+        f"  参数快照 {'有' if state['has_parameter_snapshot'] else '无'}"
+        f"｜参数目录 {'有' if state['has_parameter_catalog'] else '无'}"
+        f"｜模型清单 {'有' if state['has_model_catalog'] else '无'}",
+    ]
+    if state["runs"]:
+        lines.append("  run：" + "、".join(state["runs"]))
+    emit(args, state, lines)
+    return 0
+
+
+# ---------------------------------------------------------------- 配置读写
+
+
+def config_path(project: Path, args) -> Path:
+    rel = getattr(args, "config", None) or "task/build-config.json"
+    return project / rel
+
+
+def load_config(project: Path, args) -> tuple[Path, dict]:
+    path = config_path(project, args)
+    cfg = read_json(path)
+    if not isinstance(cfg, dict):
+        raise FileNotFoundError(f"读不到工程配置: {path}")
+    return path, cfg
+
+
+def project_engine(project: Path, cfg: dict, args) -> str:
+    if getattr(args, "engine", None):
+        return str(args.engine)
+    project_json = read_json(project / "project.json", {}) or {}
+    if project_json.get("engine"):
+        return str(project_json["engine"])
+    if cfg.get("engine"):
+        return str(cfg["engine"])
+    return "comfyui"
+
+
+def project_graph(project: Path, cfg: dict) -> dict:
+    """工程的视频工作流（真实文件）：读不到就返回空 dict。"""
+    project_json = read_json(project / "project.json", {}) or {}
+    name = project_json.get("video_workflow") or cfg.get("video_workflow")
+    if not name:
+        return {}
+    doc = read_json(project / name, None)
+    return doc if isinstance(doc, dict) else {}
+
+
+def resolve_ledger(project: Path, cfg: dict, engine: str, *, job_id=None, run_id=None):
+    """按四层解析出本次生效参数（参数账本是唯一权威）。"""
+    led = load_sibling("parameter_ledger")
+    ledger = cfg.get("parameters")
+    if not isinstance(ledger, dict):
+        ledger = {"schema_version": "parameter-ledger/v1"}
+    graph = project_graph(project, cfg)
+    resolved = led.resolve(ledger, engine, job_id=job_id, run_id=run_id, graph=graph)
+    issues = led.verify(resolved, graph, engine)
+    return led, resolved, issues
+
+
+def catalog_for(project: Path, cfg: dict, engine: str) -> dict:
+    """工程的参数目录：有 parameter-catalog.json 就用它，否则现算一份。"""
+    doc = read_json(project / "parameter-catalog.json", None)
+    if isinstance(doc, dict) and doc.get("parameters"):
+        return doc
+    pc = load_sibling("parameter_catalog")
+    mc = load_sibling("model_catalog")
+    models = mc.build_catalog(engines=(engine,), project_dir=project)
+    graph = project_graph(project, cfg)
+    template_inputs = {}
+    if engine == "tela" and graph:
+        node = next(iter(graph.values()))
+        template_inputs = node.get("inputs") or {}
+    definitions = (cfg.get("parameters") or {}).get("definitions")
+    return pc.build_parameter_catalog(models, engine=engine,
+                                      template_inputs=template_inputs,
+                                      graph=graph if engine != "tela" else None,
+                                      definitions=definitions)
+
+
+def known_parameter(catalog: dict, pid: str) -> bool:
+    """参数 id 在目录里吗。
+
+    两种 id 都认：目录自己的 id（cf.node.167.steps）与账本里用的 id
+    （sampler.steps，目录条目上有 ledger_id 时才认）。
+    """
+    for e in catalog.get("parameters") or []:
+        if e.get("parameter_id") == pid:
+            return True
+        if e.get("ledger_id") == pid:
+            return True
+    stem = pid.split(".", 1)[1].rsplit(".", 1)[0] if pid.startswith("lora.") else None
+    if stem:
+        pool = catalog.get("loras") or []
+        if not pool:
+            return True          # 本机没探到 LoRA 目录 → 无法核对，放行（写的时候再问文件名）
+        return any(l.get("parameter_id") == f"lora.{stem}" for l in pool)
+    return False
+
+
+def layer_bucket(cfg: dict, layer: str, *, engine: str, job_id=None, run_id=None) -> dict:
+    """拿到（并按需创建）某一层的字典。"""
+    params = cfg.setdefault("parameters", {})
+    params.setdefault("schema_version", "parameter-ledger/v1")
+    if layer == "project":
+        return params.setdefault("project", {})
+    if layer == "target":
+        return params.setdefault("targets", {}).setdefault(engine, {})
+    if layer == "job":
+        if not job_id:
+            raise ValueError("写 job 层必须给 --job <段 id>")
+        return params.setdefault("jobs", {}).setdefault(job_id, {})
+    if layer == "run":
+        if not run_id:
+            raise ValueError("写 run 层必须给 --run <run id>")
+        return params.setdefault("runs", {}).setdefault(run_id, {})
+    raise ValueError(f"未知层: {layer}")
+
+
+def effective_lora_set(project: Path, cfg: dict, engine: str, *, job_id=None, run_id=None):
+    """当前这一层看到的 LoRA 集合（stem → 对象）。"""
+    led, resolved, _ = resolve_ledger(project, cfg, engine, job_id=job_id, run_id=run_id)
+    out = {}
+    for lora in resolved.get("loras") or []:
+        out[led._lora_stem(lora.get("file"))] = dict(lora)
+    return out
+
+
+def cmd_config_show(args) -> int:
+    project = project_path(args.dir)
+    path, cfg = load_config(project, args)
+    engine = project_engine(project, cfg, args)
+    led, resolved, issues = resolve_ledger(project, cfg, engine, job_id=args.job)
+    params = resolved.get("params") or {}
+    rows = []
+    lines = [f"工程 {project.name}｜引擎 {engine}｜配置 {path}"]
+    for pid, entry in sorted(params.items()):
+        if pid.endswith(".spec"):
+            continue
+        mp = entry.get("mapping") or {}
+        where = f"{mp.get('node')}.{mp.get('field')}" if mp else "无映射"
+        rows.append({"parameter_id": pid, "value": entry.get("value"),
+                     "source": entry.get("source"), "mapping": mp or None})
+        lines.append(f"  {pid} = {entry.get('value')!r}｜来源 {entry.get('source')}｜{where}")
+    payload = {"engine": engine, "config": str(path), "params": rows,
+               "layers": layers_of(cfg), "issues": issues}
+    emit(args, payload, lines)
+    return 1 if [i for i in issues if i.get("level") == "error"] else 0
+
+
+def layers_of(cfg: dict) -> dict:
+    params = cfg.get("parameters") or {}
+    return {
+        "project": params.get("project") or {},
+        "targets": params.get("targets") or {},
+        "jobs": params.get("jobs") or {},
+        "runs": params.get("runs") or {},
+    }
+
+
+def cmd_config_layers(args) -> int:
+    project = project_path(args.dir)
+    path, cfg = load_config(project, args)
+    layers = layers_of(cfg)
+    lines = [f"工程 {project.name}｜配置 {path}", "四层覆盖（Run > Job > Target > 项目默认 > 引擎默认）："]
+    for name in ("project", "targets", "jobs", "runs"):
+        body = layers[name]
+        if name == "targets":
+            for engine, sub in (body or {}).items():
+                lines.append(f"  target[{engine}]：{json.dumps(sub, ensure_ascii=False)}")
+            if not body:
+                lines.append("  target：（空）")
+        elif name in ("jobs", "runs"):
+            for key, sub in (body or {}).items():
+                lines.append(f"  {name[:-1]}[{key}]：{json.dumps(sub, ensure_ascii=False)}")
+            if not body:
+                lines.append(f"  {name[:-1]}：（空）")
+        else:
+            lines.append(f"  {name}：{json.dumps(body, ensure_ascii=False)}")
+    emit(args, {"layers": layers}, lines)
+    return 0
+
+
+def cmd_config_get(args) -> int:
+    project = project_path(args.dir)
+    path, cfg = load_config(project, args)
+    engine = project_engine(project, cfg, args)
+    led, resolved, _ = resolve_ledger(project, cfg, engine, job_id=args.job)
+    entry = (resolved.get("params") or {}).get(args.parameter)
+    if entry is None:
+        print(f"FAIL 参数不存在: {args.parameter}", file=sys.stderr)
+        return 2
+    payload = {"parameter_id": args.parameter, "value": entry.get("value"),
+               "source": entry.get("source"), "mapping": entry.get("mapping"),
+               "note": entry.get("note")}
+    emit(args, payload, [f"{args.parameter} = {entry.get('value')!r}"
+                         f"｜来源 {entry.get('source')}｜映射 {entry.get('mapping')}"])
+    return 0
+
+
+def cmd_config_set(args) -> int:
+    project = project_path(args.dir)
+    path, cfg = load_config(project, args)
+    engine = project_engine(project, cfg, args)
+    pid = args.parameter
+    value = parse_value(args.value)
+
+    if not getattr(args, "force", False):
+        catalog = catalog_for(project, cfg, engine)
+        if catalog.get("parameters") and not known_parameter(catalog, pid):
+            print(f"FAIL 参数 {pid} 不在 {engine} 的参数目录里；"
+                  f"用 params list 看可改的参数，或加 --force 强写。", file=sys.stderr)
+            return 2
+
+    if pid.startswith("lora."):
+        changed = _set_lora(project, cfg, engine, pid, value,
+                            layer=args.layer, job_id=args.job, run_id=args.run)
+    else:
+        bucket = layer_bucket(cfg, args.layer, engine=engine,
+                              job_id=args.job, run_id=args.run)
+        bucket[pid] = value
+        changed = {pid: value}
+    write_json_atomic(path, cfg)
+    emit(args, {"project": str(project), "config": str(path),
+                "layer": args.layer, "changed": changed},
+         [f"已写入 {path}（{args.layer} 层）"] + [f"  {k} = {v!r}" for k, v in changed.items()])
+    return 0
+
+
+def _set_lora(project: Path, cfg: dict, engine: str, pid: str, value,
+              *, layer: str, job_id=None, run_id=None) -> dict:
+    """改 LoRA 的字段：把该层看到的完整集合写回该层的 loras 列表。
+
+    写平铺键（lora.<stem>.strength）只在 LoRA 已经在集合里时生效；
+    不在集合里就把它加进去——否则改了等于没改。
+    """
+    pc = load_sibling("parameter_catalog")
+    parts = pid.split(".")
+    if len(parts) < 3:
+        raise ValueError(f"LoRA 参数要写成 lora.<文件 stem>.<字段>，收到 {pid}")
+    stem = ".".join(parts[1:-1])
+    field = parts[-1]
+    if field not in ("strength", "mode", "enabled", "file"):
+        raise ValueError(f"LoRA 只能改 strength / mode / enabled / file，收到 {field}")
+
+    current = effective_lora_set(project, cfg, engine, job_id=job_id, run_id=run_id)
+    catalog = catalog_for(project, cfg, engine)
+    files = {l.get("parameter_id"): l.get("file") for l in catalog.get("loras") or []}
+    entry = current.get(stem)
+    if entry is None:
+        file = files.get(f"lora.{stem}")
+        if not file:
+            raise ValueError(f"清单里没有 lora.{stem}：本机没探到这个名字的 LoRA。"
+                             f"先装权重（装完重跑一次目录），或用 params list 看有哪些。")
+        entry = {"file": file, "strength": None, "mode": None, "enabled": True}
+        current[stem] = entry
+    entry[field] = value
+    if field == "file":
+        entry["file"] = value
+
+    bucket = layer_bucket(cfg, layer, engine=engine, job_id=job_id, run_id=run_id)
+    loras = []
+    for key, item in current.items():
+        if not item.get("enabled", True):
+            continue
+        row = {"file": item.get("file")}
+        if item.get("strength") is not None:
+            row["strength"] = item["strength"]
+        if item.get("mode") is not None:
+            row["mode"] = item["mode"]
+        loras.append(row)
+    bucket["loras"] = loras
+    return {pid: value}
+
+
+def cmd_config_unset(args) -> int:
+    project = project_path(args.dir)
+    path, cfg = load_config(project, args)
+    engine = project_engine(project, cfg, args)
+    bucket = layer_bucket(cfg, args.layer, engine=engine,
+                          job_id=args.job, run_id=args.run)
+    removed = bucket.pop(args.parameter, None)
+    if removed is None and args.parameter.startswith("lora."):
+        loras = bucket.get("loras") or []
+        keep = [l for l in loras
+                if pc_stem(l.get("file")) != args.parameter.split(".")[1].rsplit(".", 1)[0]]
+        if len(keep) != len(loras):
+            removed = True
+            bucket["loras"] = keep
+    write_json_atomic(path, cfg)
+    emit(args, {"project": str(project), "removed": args.parameter},
+         [f"已从 {args.layer} 层删除 {args.parameter}"
+          + ("（本来就没有）" if removed is None else "")])
+    return 0
+
+
+def pc_stem(file: str) -> str:
+    return load_sibling("parameter_ledger")._lora_stem(file)
+
+
+# ---------------------------------------------------------------- 模型与参数
+
+
+def cmd_models_list(args) -> int:
+    project = project_path(args.project) if args.project else None
+    mc = load_sibling("model_catalog")
+    engines = (args.engine,) if args.engine else ("comfyui", "tela")
+    cat = mc.build_catalog(engines=engines, project_dir=project,
+                           models_dir=args.models)
+    emit(args, cat, mc.summarize(cat).splitlines())
+    return 0
+
+
+def cmd_params_list(args) -> int:
+    project = project_path(args.project) if args.project else None
+    engine = args.engine
+    if project and not engine:
+        _, cfg = load_config(project, args)
+        engine = project_engine(project, cfg, args)
+    engine = engine or "tela"
+    if project:
+        _, cfg = load_config(project, args)
+        cat = catalog_for(project, cfg, engine)
+    else:
+        pc = load_sibling("parameter_catalog")
+        mc = load_sibling("model_catalog")
+        models = mc.build_catalog(engines=(engine,))
+        cat = pc.build_parameter_catalog(models, engine=engine)
+    lines = [f"参数目录（{cat.get('schema_version')}）· 引擎 {cat.get('engine')}"
+             f"· {len(cat.get('parameters') or [])} 个参数"
+             f"· {len(cat.get('loras') or [])} 个 LoRA"]
+    for e in cat.get("parameters") or []:
+        mp = e.get("mapping") or {}
+        where = f"→ {mp.get('node')}.{mp.get('field')}" if mp else "→ 无映射"
+        extra = ""
+        if e.get("options"):
+            extra = f"｜可选 {len(e['options'])} 项"
+        if e.get("enum"):
+            extra = f"｜枚举 {'/'.join(e['enum'])}"
+        lines.append(f"  - {e['parameter_id']} = {e.get('value')!r}（{e.get('type')}）"
+                     f" 来源 {e.get('source')} {where}{extra}")
+    emit(args, cat, lines)
+    return 0
+
+
+def cmd_params_check(args) -> int:
+    project = project_path(args.project) if args.project else None
+    if not project:
+        print("FAIL params check 需要 --project <工程目录>", file=sys.stderr)
+        return 2
+    _, cfg = load_config(project, args)
+    engine = args.engine or project_engine(project, cfg, args)
+    led, resolved, issues = resolve_ledger(project, cfg, engine, job_id=args.job)
+    pc = load_sibling("parameter_catalog")
+    mc = load_sibling("model_catalog")
+    models = mc.build_catalog(engines=(engine,), project_dir=project)
+    catalog = catalog_for(project, cfg, engine)
+    pc.overlay_resolved(catalog, resolved)
+    issues = list(issues) + pc.validate_against_catalog(resolved.get("params") or {}, catalog)
+    model = resolved.get("model") or {}
+    issues += mc.check_compatibility(
+        model.get("checkpoint"), model.get("quant"),
+        resolved.get("loras") or [],
+        sampler=(resolved.get("params") or {}).get("sampler.name", {}).get("value"),
+        catalog=models)
+    errors = [i for i in issues if i.get("level") == "error"]
+    warns = [i for i in issues if i.get("level") == "warning"]
+    lines = [f"检查 {project.name}｜引擎 {engine}"]
+    for i in issues:
+        lines.append(f"  [{i.get('level')}] {i.get('code')}：{i.get('message')}")
+    lines.append(f"  结论：{len(errors)} 个错误，{len(warns)} 个警告")
+    emit(args, {"project": str(project), "engine": engine,
+                "issues": issues, "errors": len(errors), "warnings": len(warns)}, lines)
+    return 1 if errors else 0
+
+
+# ---------------------------------------------------------------- 入口
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description="H3 工程与配置管理（CLI 唯一执行入口）")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def add_json(p):
+        p.add_argument("--json", action="store_true", help="机器可读输出")
+        return p
+
+    p = add_json(sub.add_parser("project", help="工程登记与状态"))
+    psub = p.add_subparsers(dest="sub", required=True)
+    add_json(psub.add_parser("list", help="列出已登记工程"))
+    pa = add_json(psub.add_parser("add", help="登记工程"))
+    pa.add_argument("dir")
+    pr = add_json(psub.add_parser("remove", help="从登记里去掉"))
+    pr.add_argument("dir")
+    ps = add_json(psub.add_parser("show", help="工程状态"))
+    ps.add_argument("dir")
+
+    c = add_json(sub.add_parser("config", help="配置读写"))
+    csub = c.add_subparsers(dest="sub", required=True)
+    cs = add_json(csub.add_parser("show", help="四层配置 + 生效参数"))
+    cs.add_argument("dir")
+    cs.add_argument("--job", help="按段解析（写 job 层时必填）")
+    cs.add_argument("--config", help="配置相对路径（默认 task/build-config.json）")
+    cl = add_json(csub.add_parser("layers", help="每层原始声明"))
+    cl.add_argument("dir")
+    cl.add_argument("--config", help="配置相对路径（默认 task/build-config.json）")
+    cg = add_json(csub.add_parser("get", help="读一个参数"))
+    cg.add_argument("dir")
+    cg.add_argument("parameter")
+    cg.add_argument("--job", help="按段解析")
+    cg.add_argument("--config", help="配置相对路径（默认 task/build-config.json）")
+    cst = add_json(csub.add_parser("set", help="改一个参数"))
+    cst.add_argument("dir")
+    cst.add_argument("parameter")
+    cst.add_argument("value")
+    cst.add_argument("--layer", choices=list(LAYERS), default="project")
+    cst.add_argument("--job", help="job 层要写段 id")
+    cst.add_argument("--run", help="run 层要写 run id")
+    cst.add_argument("--engine", choices=["comfyui", "tela"], help="target 层用哪个引擎")
+    cst.add_argument("--config", help="配置相对路径（默认 task/build-config.json）")
+    cst.add_argument("--force", action="store_true", help="目录里没有也强写")
+    cu = add_json(csub.add_parser("unset", help="删一个参数"))
+    cu.add_argument("dir")
+    cu.add_argument("parameter")
+    cu.add_argument("--layer", choices=list(LAYERS), default="project")
+    cu.add_argument("--job")
+    cu.add_argument("--run")
+    cu.add_argument("--engine", choices=["comfyui", "tela"])
+    cu.add_argument("--config", help="配置相对路径（默认 task/build-config.json）")
+
+    m = add_json(sub.add_parser("models", help="模型 / LoRA 清单"))
+    msub = m.add_subparsers(dest="sub", required=True)
+    ml = add_json(msub.add_parser("list", help="列清单"))
+    ml.add_argument("--engine", choices=["comfyui", "tela"])
+    ml.add_argument("--project", help="工程目录（读 extra_model_paths.yaml）")
+    ml.add_argument("--models", help="Tela 模型目录")
+
+    pa = add_json(sub.add_parser("params", help="参数目录与检查"))
+    pasub = pa.add_subparsers(dest="sub", required=True)
+    pl = add_json(pasub.add_parser("list", help="列参数"))
+    pl.add_argument("--project", help="工程目录")
+    pl.add_argument("--engine", choices=["comfyui", "tela"])
+    pl.add_argument("--config", help="配置相对路径（默认 task/build-config.json）")
+    pc = add_json(pasub.add_parser("check", help="账本 × 目录 兼容性检查"))
+    pc.add_argument("--project", help="工程目录")
+    pc.add_argument("--engine", choices=["comfyui", "tela"])
+    pc.add_argument("--job", help="按段检查")
+    pc.add_argument("--config", help="配置相对路径（默认 task/build-config.json）")
+    return ap
+
+
+def main(argv=None) -> int:
+    ap = build_parser()
+    args = ap.parse_args(argv)
+    try:
+        if args.cmd == "project":
+            return {"list": cmd_project_list, "add": cmd_project_add,
+                    "remove": cmd_project_remove, "show": cmd_project_show}[args.sub](args)
+        if args.cmd == "config":
+            return {"show": cmd_config_show, "layers": cmd_config_layers,
+                    "get": cmd_config_get, "set": cmd_config_set,
+                    "unset": cmd_config_unset}[args.sub](args)
+        if args.cmd == "models":
+            return cmd_models_list(args)
+        if args.cmd == "params":
+            return {"list": cmd_params_list, "check": cmd_params_check}[args.sub](args)
+        return 2
+    except (FileNotFoundError, ValueError) as ex:
+        print(f"FAIL {ex}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+    raise SystemExit(main())

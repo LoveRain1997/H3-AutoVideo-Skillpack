@@ -246,3 +246,25 @@
 - **根因**：末帧图片参考、关键帧锚定、单次任务内窗口携带、原生 AV latent 续接被混成同一件事。
 - **对策（已改）**：五种连续性是互相独立的引擎能力（`image_keyframe` / `frame_reference_chain` / `window_latent_carry` / `native_av_latent_continuation` / `audio_continuation`）；能力事实只从真实工作流节点与真实模板槽位算出，没有证据就是不可用。工程声明了拿不到的能力 → 构建失败并点名「哪些弱能力不能顶替」，不静默降级。自检命令：
   `python tools/continuity_capability.py --project <工程目录>`
+## 十、参数目录与工程配置 CLI（2026-12-11 改造）
+
+### 41. 改了 `parameters`，模板预置的 LoRA 没了
+- **现象**：给工程加了 `parameters` 段（哪怕只改一个采样参数），再构建后模板里预置的 LoRA 消失，`lcm` 采样直接报「必须配 LoRA」。
+- **根因**：旧账本只从「各层写过的 LoRA 列表」合并，没写就等于空列表，于是把引擎默认（模板 `lora` 槽）里的预置 LoRA 一起清了。
+- **对策（已改）**：预置 LoRA 现在是基础集合——没有任何层写 `loras` 就原样保留；某一层写了 `loras` 列表则该层替换下面的集合（同 stem 的字段仍按层合并）；显式 `loras: []` 才清空；`enabled: false` 只停用那一个。合并规则见 `references/parameter-catalog.md` §五。
+
+### 42. 界面里把 LoRA 强度改了，引擎那边强度没变
+- **现象**：`config set lora.<stem>.strength 0.75` 写进去了，`parameter-snapshot.json` 里也是 0.75，但引擎槽 `lora` 里的强度还是旧值。
+- **根因**：层里平铺写的 `lora.<stem>.<字段>` 只更新了参数条目，引擎真正吃的 `lora` 槽是合并出来的 LoRA 对象，两边没打通。
+- **对策（已改）**：平铺覆盖现在会落到合并后的 LoRA 对象上，引擎槽与快照一致。命令行改 LoRA 走 `loras` 列表（`file` / `strength` / `mode`），效果相同。
+
+### 43. 构建失败：`参数 model.checkpoint 的值 'xxx.safetensors' 不在本机已装清单里`
+- **现象**：构建期直接失败，点名的值在磁盘上确实存在。
+- **根因**：目录里的「已装清单」来自本机模型目录的**实际扫描**；目录没扫到（ComfyUI 装在别处、`extra_model_paths.yaml` 没写对、权重在别的机器上）时，目录是空的或不全。
+- **对策**：核对 `model-catalog.json` 里的 `roots` / `type_paths` 与真实安装位置；ComfyUI 侧按 ComfyUI 原生格式写 `extra_model_paths.yaml`（每个模型类型各写一个路径，相对 `base_path`），或在命令行走 `--models-root` / 设 `COMFYUI_MODELS_DIR`。自检命令：
+  `python scripts/h3av.py models list --engine comfyui --project <工程目录>`
+
+### 44. `config set` 说「参数 xxx 不在参数目录里」
+- **现象**：想改一个参数被拒（退出码 2），但配置里明明写过这个参数。
+- **根因**：目录只登记**真实存在**的参数（Tela = 模板真实槽位，CF = 真实工作流节点）；目录里没有的参数在界面上不会出现，写进去也不生效，所以默认拒绝。
+- **对策**：先看目录里到底有什么（`python scripts/h3av.py params list --project <工程目录>`）；确认要用就加 `--force` 强写，或在 `parameters.definitions` 里补上真实节点号与字段（构建期会核对节点与字段确实存在，对不上直接失败）。

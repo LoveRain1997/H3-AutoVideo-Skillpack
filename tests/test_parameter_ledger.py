@@ -117,6 +117,39 @@ class ModelAndLoraTests(unittest.TestCase):
         self.assertEqual(r["loras"], [])
         self.assertEqual(r["params"]["lora.list"]["value"], ["none"])
 
+    def test_preset_lora_survives_when_no_layer_declares_loras(self):
+        """加一个 parameters 段不能把模板预置的 LoRA 抹掉（抹掉会让 lcm 直接不合法）。"""
+        ledger = {"schema_version": "parameter-ledger/v1", "project": {"sampler.cfg": 1.2}}
+        r = led.resolve(ledger, "tela", graph=tela_template())
+        self.assertEqual(len(r["loras"]), 1)
+        self.assertEqual(r["loras"][0]["file"], "pika_h3_flex_ref2va_v1_bf16.safetensors")
+        self.assertEqual(r["params"]["lora.list"]["value"],
+                         ["pika_h3_flex_ref2va_v1_bf16.safetensors:1:branch"])
+
+    def test_layer_lora_list_replaces_the_preset(self):
+        """层里写了 loras → 该层说了算（预置不在列表里就不下发）。"""
+        ledger = {"schema_version": "parameter-ledger/v1",
+                  "project": {"loras": [{"file": "a.safetensors", "strength": 1.0,
+                                         "mode": "branch"}]}}
+        r = led.resolve(ledger, "tela", graph=tela_template())
+        self.assertEqual([l["file"] for l in r["loras"]], ["a.safetensors"])
+
+    def test_flat_lora_field_override_reaches_the_engine_slot(self):
+        """层里平铺写 lora.<stem>.strength → 引擎槽里的强度必须跟着变。"""
+        ledger = {"schema_version": "parameter-ledger/v1",
+                  "project": {"lora.pika_h3_flex_ref2va_v1_bf16.strength": 0.75}}
+        r = led.resolve(ledger, "tela", graph=tela_template())
+        self.assertEqual(r["params"]["lora.pika_h3_flex_ref2va_v1_bf16.strength"]["value"], 0.75)
+        self.assertEqual(r["params"]["lora.list"]["value"],
+                         ["pika_h3_flex_ref2va_v1_bf16.safetensors:0.75:branch"])
+
+    def test_disabled_lora_is_not_sent_to_the_engine(self):
+        ledger = {"schema_version": "parameter-ledger/v1",
+                  "project": {"loras": [{"file": "pika_h3_flex_ref2va_v1_bf16.safetensors",
+                                         "enabled": False}]}}
+        r = led.resolve(ledger, "tela", graph=tela_template())
+        self.assertEqual(r["params"]["lora.list"]["value"], ["none"])
+
 
 class MappingVerificationTests(unittest.TestCase):
     def test_missing_node_is_an_error(self):
@@ -178,11 +211,20 @@ class LoraCompatibilityTests(unittest.TestCase):
 
     def test_lcm_sampler_requires_a_lora(self):
         ledger = {"schema_version": "parameter-ledger/v1",
-                  "project": {"sampler.name": "lcm"}}
+                  "project": {"sampler.name": "lcm", "loras": []}}
         r = led.resolve(ledger, "tela", graph=tela_template())
         issues = led.verify(r, tela_template(), "tela")
         codes = {i["code"] for i in issues}
         self.assertIn("PARAM_SAMPLER_REQUIRES_LORA", codes)
+
+    def test_lcm_sampler_is_fine_with_the_preset_lora(self):
+        """模板预置的 LoRA 还在 → lcm 合法（清空预置才不合法）。"""
+        ledger = {"schema_version": "parameter-ledger/v1",
+                  "project": {"sampler.name": "lcm"}}
+        r = led.resolve(ledger, "tela", graph=tela_template())
+        issues = led.verify(r, tela_template(), "tela")
+        codes = {i["code"] for i in issues}
+        self.assertNotIn("PARAM_SAMPLER_REQUIRES_LORA", codes)
 
 
 class ApplyAndSnapshotTests(unittest.TestCase):

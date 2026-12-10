@@ -238,6 +238,10 @@ Tela 不经 ComfyUI 的 input 目录，`comfy_input_dir` 不需要。
 - **模型与 LoRA 是对象**：模型带 checkpoint / quant / 各类 VAE 与文本编码器文件；LoRA 带
   `file` / `strength` / `mode`（`fold` / `branch` / `ref`）/ `enabled`。显式写 `"loras": []`
   表示清除预置 LoRA（写 `none`）。
+- **LoRA 的合并规则**：模板 `lora` 槽里的预置 LoRA 是基础集合——没有任何层写 `loras` 就原样
+  保留；某一层写了 `loras` 列表则该层替换下面的集合（同 stem 的字段仍按层合并，没写的字段
+  沿用下层）；`"loras": []` 才清空；`enabled: false` 只停用那一个。也可以在层里平铺写
+  `lora.<文件 stem>.strength` / `.mode`，效果与改 `loras` 列表一致。
 - **预量化权重上的 LoRA 必须带 `branch` 或 `ref`**；`lcm` 采样必须配 LoRA。两条都在构建期拦下
   （规则同 `tela-engine.md` §9）。
 - **映射必须落在真实工作流上**：参数要么在 `definitions` 里写 `mapping`（节点号 + 字段），
@@ -252,6 +256,35 @@ Tela 不经 ComfyUI 的 input 目录，`comfy_input_dir` 不需要。
 ```powershell
 python tools/parameter_ledger.py --config task/build-config.json --engine tela --job S09
 ```
+
+## 构建期会多写两个文件：参数目录与模型清单
+
+除 `parameter-snapshot.json` 外，构建还会写：
+
+- `parameter-catalog.json`（`parameter-catalog/v1`）：这个引擎**真实存在**的每个参数——
+  类型、显示名、当前值与来源、取值选项、引擎映射（节点号 + 字段）、可改层级、要不要重建
+  工作流 / 重载模型 / 重出片、兼容性与验证状态；外加 LoRA 候选池与兼容性规则。
+- `model-catalog.json`（`model-catalog/v1`）：本机装了什么、权重清单登记了什么、LoRA 要哪种
+  模式。
+
+来源只有真实模板槽位、真实工作流节点与本机模型目录；拿不到证据的取值域不猜。
+
+构建期用目录反查账本：参数不在目录里 → 警告；值不在已装清单 / 已核对枚举之外 → **构建失败**。
+
+```powershell
+python scripts/h3av.py params list --project <工程目录>
+python scripts/h3av.py params check --project <工程目录>
+python scripts/h3av.py models list --engine tela
+```
+
+改配置走 CLI（`config set` 只动 `parameters` 段，其余键原样保留）：
+
+```powershell
+python scripts/h3av.py config set <工程目录> sampler.cfg 1.2 --layer project
+python scripts/h3av.py config set <工程目录> sampler.cfg 0.9 --layer job --job S09
+```
+
+清单与 CLI 的完整说明见 `references/parameter-catalog.md`。
 
 ## continuity：连续性能力请求
 
