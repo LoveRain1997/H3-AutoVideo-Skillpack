@@ -190,7 +190,8 @@ def project_state(path: Path) -> dict:
         state["segments"] = sorted(p.name for p in seg_dir.glob("*.mp4"))
     run_dir = path / "runs"
     if run_dir.is_dir():
-        state["runs"] = sorted(p.name for p in run_dir.iterdir() if p.is_dir())
+        state["runs"] = sorted(p.name for p in run_dir.iterdir()
+                               if p.is_dir() and not p.name.startswith("reset-"))
     return state
 
 
@@ -1137,6 +1138,19 @@ def cmd_task(args) -> int:
         lines = task_control.tail_log(project, args.task_id, args.lines)
         emit(args, {"lines": lines}, ["".join(lines).rstrip("\n")] if lines else ["（没有日志）"])
         return 0
+    if sub == "reset":
+        result = task_control.reset_task(
+            project, purge=args.purge, keep_state=args.keep_state,
+            keep_log=args.keep_log, dry_run=args.dry_run)
+        if result.get("dry_run"):
+            lines = ["将移出：" + ("、".join(result["would_remove"]) or "无")]
+        elif result["removed"]:
+            lines = [f"已处理 {len(result['removed'])} 个旧文件",
+                     "  归档 " + (result.get("archive") or "（已直接删除）")]
+        else:
+            lines = [result.get("message") or "没有需要 reset 的旧产物"]
+        emit(args, result, lines)
+        return 0
     action = {"pause": "pause", "resume": "run", "stop": "stop"}[sub]
     result = task_control.request_control(project, args.task_id, action)
     emit(args, result,
@@ -1306,6 +1320,12 @@ def build_parser() -> argparse.ArgumentParser:
     tlog.add_argument("dir")
     tlog.add_argument("--id", dest="task_id")
     tlog.add_argument("--lines", type=int, default=30)
+    tr = add_json(tsub.add_parser("reset", help="归档或清除旧产物，准备从零重跑"))
+    tr.add_argument("dir")
+    tr.add_argument("--purge", action="store_true", help="直接删除，不归档")
+    tr.add_argument("--keep-state", action="store_true", help="保留 .run_state.json")
+    tr.add_argument("--keep-log", action="store_true", help="保留旧 run.log")
+    tr.add_argument("--dry-run", action="store_true")
     return ap
 
 
