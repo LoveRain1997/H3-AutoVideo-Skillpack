@@ -89,6 +89,7 @@
 - **实现方式**：`ffmpeg -ss <early_time> -frames:v 1` 落盘到 `reference/continuity/{上一段}_early01.png` / `_early02.png`，构建配置把它们放进 `ref_files`。不需要 `chain_last_frame`，不需要 `keyframes/*_last.png`。
 - **AddGuide（例外）**：只有同一个不中断镜头、总时长 >15 秒才使用。`video_ref` 指上一段 `segments/{JOB_ID}.mp4`，`project.json` 写 `addguide: true`，`video_map.video_input` 指向 AddGuide 链上的视频加载节点；构建/预检必须确认 AddGuide 未 bypass，且输出 `CONDITIONING` 接到实际 `BasicGuider` / 采样器。没接通就报 `unsupported`，不能伪称连续。
 - **互斥**：AddGuide 段不再挂同一张尾帧图；普通参考段不声明首帧/尾帧。硬切（跨场/时间跳/大越轴）不用上一段任何画面。
+- **不要抽帧续接**：人物/服装/场景跨段一致靠**参考图继承**——同一组图在每段重做全参考，`reference-map.json` 的 `per_segment` 默认自动继承上一段，构建期展开为 `reference-resolution.json`。继承是配置继承，不读上一段视频、不产生产物依赖；`previous_segment_frame` 角色已从 schema 移除。抽前部帧只用于「需要上一段真实布景/光位」的普通参考，不是续接手段。
 - **防误读三重保险**：模式权威（所有段走 Ref2VA）+ retention 逐类弃权（丢弃 camera/framing/pose/support/composition，只留 space/set/light/colour/blocking）+ 正文首句否认边界帧身份。
 - **旧字段**：`tail_frame_chain` / `chain_last_frame` / `keyframe_reconstruction` / `previous_tail_frame` / `previous_near_tail_frame` / `motion_start_anchor` 不再进入新工程；旧工程迁移按 policy 执行。
 

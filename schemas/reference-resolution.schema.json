@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "reference-resolution",
+  "description": "构建期由 task/build.py 从 reference-map.json + build-config.json 计算出的段级参考清单：提示词 <Picture N> 标签与实际图片输入槽的共同权威。构建门禁按它核对：文件存在、数量不超槽位、标签与输入顺序一致、同一素材不重复注入、继承来源正确；绝不包含上一段的视频或末帧。",
+  "type": "object",
+  "required": [
+    "schema",
+    "engine",
+    "segments"
+  ],
+  "properties": {
+    "schema": {
+      "const": "reference-resolution/v1"
+    },
+    "engine": {
+      "enum": [
+        "comfyui",
+        "tela"
+      ]
+    },
+    "slot_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "当前引擎工作流实际可用的图片输入槽总数"
+    },
+    "segments": {
+      "type": "object",
+      "description": "每段一个条目；继承链已在构建期展平，下游读这份展开结果即可，不需要再回溯",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "references"
+        ],
+        "properties": {
+          "inherit_chain": {
+            "type": "array",
+            "description": "继承链，如 [\"S01\",\"S02\"]；独立声明段为空数组",
+            "items": {
+              "type": "string"
+            }
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "asset_id",
+                "file",
+                "role",
+                "picture_label",
+                "input_slot",
+                "inherited_from"
+              ],
+              "properties": {
+                "asset_id": {
+                  "type": "string",
+                  "description": "素材标识，对应 reference-map assets 的 label 或 references 里的序号标识"
+                },
+                "file": {
+                  "type": "string",
+                  "description": "实际使用的图片文件（相对任务目录）；有 crop 时为脚本裁剪生成的副本路径"
+                },
+                "crop": {
+                  "type": "object",
+                  "description": "导演指定的裁剪区；存在时 file 指向裁剪副本"
+                },
+                "role": {
+                  "enum": [
+                    "identity_costume",
+                    "world_master",
+                    "environment",
+                    "pose_structure",
+                    "camera_composition",
+                    "style",
+                    "prop"
+                  ]
+                },
+                "picture_label": {
+                  "type": "string",
+                  "description": "提示词标签，如 <Picture 1>"
+                },
+                "input_slot": {
+                  "type": "string",
+                  "description": "引擎实际输入槽，如 ref_image_0 / 58.inputs.image"
+                },
+                "inherited_from": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "来源：\"project\"（全片默认）、段 id（继承自某段）或 null（本段新声明）"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -300,6 +300,51 @@ python scripts/h3av.py config set <工程目录> sampler.cfg 0.9 --layer job --j
 - 构建期会把逐条能力事实写进 `project.json` 的 `continuity_capabilities`（可用性 / 是否允许 /
   证据 / 原因），任何界面或报告都读它来回答「这段的连续性到底靠什么实现」。
 - 合同全文见 `references/engine-capability-contract.md`。
+- **`native_av_latent_continuation` 本包明确不做**（不是待办）：跨段一致靠参考图继承，
+  声明这项能力会直接构建失败，不要试图用末帧图或窗口 carry 顶替。
+
+## reference_assist：参考增强开关
+
+```json
+{"reference_assist": {"enabled": true}}
+```
+
+AI 对脚本的明确指令：`true` 时脚本按已解析的段级参考清单注入**固定参考说明**——只写
+「谁是谁的什么参考、保留什么、禁止迁移什么」，不改写剧情、动作、运镜，也不新造事件。
+`false` 或缺省时不动提示词，已显式声明的主参考照常使用。
+
+图片本身的用途、来源、范围、继承写在 `task/reference-map.json`（`assets` + `per_segment`），
+每段最终用哪几张图由构建期算出，写进 `reference-resolution.json`。
+
+## reference-map 的 per_segment：段级参考继承
+
+```json
+{"per_segment": {
+  "S02": {"inherit_from": "S01", "add": ["<Picture 3>"]},
+  "S03": {"inherit_from": null},
+  "S04": {"inherit_from": "S03", "add": ["<Picture 4>"], "remove": ["<Picture 3>"]}
+}}
+```
+
+- **没声明的段默认自动继承上一段**的参考清单；
+- `inherit_from: null` 解除继承（只用全片基线 + 本段 add）；
+- `inherit_from: "S0X"` 指定来源段，只能指向前面的段；
+- `add` / `remove` 用 `assets[].label`；`add` 里未登记的 label 直接构建失败。
+- 继承只发生在配置层：不读视频、不产生产物依赖，下游段可任意单独重跑。
+- 构建期产出 `reference-resolution.json`（`<Picture N>` 编号 + `input_slot` + `inherited_from`），
+  并把继承到的图写进该段 `ref_files`；Runner 只核对清单，不再二次推断。
+
+## shot_execution：一镜到底（镜头设计，不是参考图模式）
+
+```json
+{"shot_execution": {"mode": "single_take"}}
+```
+
+- `normal`（缺省）：正常分镜，可切镜。
+- `single_take`：脚本追加固定的一镜到底约束；**只支持 ComfyUI**，Tela 工程声明即构建失败
+  （Tela 不提供该能力，也不插这条约束）。
+- 只约束**单个 Job 内**不切镜；不把多个 ≤15 s 的独立 Job 宣称为一条连续长镜头。
+- 运镜轨迹、机位、动作仍由导演写进 `detailed_description`，脚本不代设计。
 
 ## 模板在构建期拦住的错误
 
@@ -314,6 +359,9 @@ python scripts/h3av.py config set <工程目录> sampler.cfg 0.9 --layer job --j
 - 清晰度档（`quality_profile`）与显式 `megapixels` 不一致；`custom` 档既没给 `megapixels` 也没给 `width` + `height`
 - `runtime` 里有 Runner 不读的键；`runtime.segments` 引用了不存在的段 id
 - 段上写了 Runner 不读的键；段 id 重复
+- `per_segment` 继承指向不存在的段 / 指向后面的段；`add` 引用未登记素材；继承来的图不存在；
+  最终参考图超过工作流槽数
+- `shot_execution.mode` 不是 `normal` / `single_take`；Tela 工程声明 `single_take`
 - **仅 Tela 引擎**：引擎与模板类型不符；`skillpack://` 解析不到；`set_inputs` 指向模板里不存在的节点；
   帧数不在 17k+5 网格、宽高不是 32 的倍数；参考图超过模板槽数；续接依赖排在后面的段；
   首尾帧与参考图 / 引导视频同用；音频模式与输入不符；预量化权重上的 LoRA 没带 `:branch` / `:ref`（完整清单见 `tela-engine.md` 第 9 节）
