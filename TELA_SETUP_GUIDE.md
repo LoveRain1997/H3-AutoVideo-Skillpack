@@ -4,7 +4,7 @@
 > **触发时机**：任务选定执行引擎为 Tela 之后、写任何提示词之前；或用户说"tela 怎么装 / 第一次用 Tela"时。AI 必须按本文引导，不要只丢一句"请自行安装"。
 > 用 ComfyUI 的用户看 `COMFYUI_SETUP_GUIDE.md`，与本文无关。
 >
-> **来源约定**：标「官方」的内容取自 Tela 仓库 `sfumato-ai/tela` 的 `README.md` 与 `docs/cli.md`（v0.4.26）；标「本包做法」的是本包自己的规定。
+> **来源约定**：标「官方」的内容取自 Tela 仓库 `sfumato-ai/tela` 的 `README.md` 与 `docs/cli.md`（v0.5.18；本包实机验证 0.5.4）；标「本包做法」的是本包自己的规定。
 > Tela 的安装、用法与权重下载是本包里的**知识**，由 AI 按用户各自的环境来设置——本文不包含任何一台机器的路径，也不提供自动安装工具。
 
 ## 0. Tela 是什么，本包怎么用它
@@ -28,7 +28,7 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 | RTX 50 系 16GB 档（5080 / 5070 Ti 等） | `sm_120` / `sm_121`（Blackwell） | **Tela 原生 NVFP4 Ref2VA（12.83GiB）**；未装则回落 INT8 融合主干 | `minimax-h3-ref2va-nvfp4` + `dit=nvfp4a8,vae-video-dec=int8` |
 | RTX 50 系 24GB+ 档、RTX 30 / 40 系 | `sm_86` / `sm_89` / `sm_120` / `sm_121` | INT8 融合主干（默认） | `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` + `dit=int8` |
 
-**AMD / 非 NVIDIA 不属于 Tela 适用范围**：Tela 的官方 fatbin 只覆盖 NVIDIA `sm_86` / `sm_89` / `sm_120` / `sm_121`，AMD 上 `tela serve` 跑不起来。AMD 机器出片走 ComfyUI，权重同样选 INT8；不要照本表给 AMD 配 Tela 权重。
+**AMD / 非 NVIDIA 不属于 Tela 适用范围**：Tela 的官方 fatbin 只覆盖 NVIDIA `sm_86` / `sm_89` / `sm_120` / `sm_121`；**`sm_75`（Turing / RTX 20）与 `sm_80`（A100/H100）被官方明确排除**，AMD 上 `tela serve` 跑不起来。AMD / sm_75 / sm_80 机器出片走 ComfyUI，权重同样选 INT8；不要照本表给这些机器配 Tela 权重。`tela doctor` 对非 `sm_86/89/120/121` 只会标 `untested`，本包探针与 Runner 会把它当作“不能作为默认可运行环境”（`untested` 不等同于 supported）。
 
 - `dit` 量化只有 `bf16` / `int8` / `w4a4` / `w4a8` / `nvfp4` / `nvfp4a8` 几档；INT8 融合主干对 `sm_86` / `sm_89` / `sm_120` / `sm_121` 都适用。**NVFP4 只有 RTX 50 系（sm_120 / sm_121）支持**；RTX 40 系与更老的 NVIDIA 卡用普通 INT8。
 - **16GB 档的 NVFP4 默认是 Tela 原生的 `minimax-h3-ref2va-nvfp4.safetensors`（12.83GB，`sfumato-ai/MiniMax-H3-NVFP4`）**。它是 Ref2VA 专用权重：覆盖 Ref2VA 多参考视频、I2V、`--frames 1` 静态图；本 Skill 只走 Ref2VA 路径。
@@ -36,7 +36,7 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 - **INT8 融合主干是 Ref2VA 的主力权重**（非 50 系 16GB 档默认）；50 系 16GB 档只有在没装 `minimax-h3-ref2va-nvfp4` 时才回落到它。本 Skill 所有段统一走 `tela-video-ref2va` 模板：提示词的 `<Picture>` / `<Video>` / `<Audio>` 标签注入 `ref_image_*` / `ref_video_*` / `ref_audio_0` 槽（见 §3 模板表与 `tela-engine.md` 输入适配表）。
 - `resolver.format_by_vram_tier` 现在是 `8gb → W6A8`、`16gb → NVFP4`；`never_auto_files` 排除模式专用权重与 Ref2VA INT4，`ref2va-nvfp4` 只作为 16GB 档的 Ref2VA 默认。“工程里同时出现两份 NVFP4”会被拦，因为一个 `tela serve` 只能装一份权重。
 - 官方说明 `tela doctor` 会给出 6–24 GB 显存的驻留方案；显存紧张时可用 `--vram-budget`（如 `6gb`）设上限。显存具体能跑多长、多大的段以 `tela doctor` 的报告和实测为准，本包不替它下结论。
-- 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来，本包探针会据此自动选方案。
+- 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来；**只有 `support=supported` 才自动选方案**，`untested` 会要求显式确认，`sm_75/80` 直接判为不支持。
 
 **按显存取预算（起点，不是保证）**：探针 `check` 会按 `tela doctor` 报的 `vram_total_mb` 给推荐档，写进 `execution-policy.json` 的 `tela_vram_budget`；启动器以 `TELA_VRAM_BUDGET` 传给 serve（环境变量可覆盖，`--vram-budget` 只在 render 时直接生效）。
 
@@ -51,9 +51,8 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 **单窗是整个 H3 流水线的硬执行合同（`TELA_SINGLE_PASS_POLICY`，2026-12-09 定稿），不是 Tela 的可选项**：
 
 - 所有业务段都 ≤15 秒（24 fps → 360 帧），所以一个窗口足以装下整段；窗口上限统一 **384 帧**（留帧网格与时间码余量），`rope=global`。
-- 参数只有一条权威链：`execution-policy.json` 的 `tela_serve_args` → `tela serve`：
-  `"--window-frames 384 --window-rope global"`。`project.json`、段级 JSON、模板、Runner 请求字段一律不许写 `window_*`（预检直接报错）。
-- `--window-frames 0` 是 **auto**（自动分窗），不是关闭；`auto`、小于 384、`--window-rope local` 全部拒绝启动。
+- 参数只有一条权威链：`execution-policy.json` 的 `tela_serve_args` 写 `"--window-frames 384 --window-rope global"`。`server` 通道把它交给 `tela serve` 的启动参数；`cli` 通道由 Runner 从同一字段取出这两项，追加到每次 `tela render` 命令。`project.json`、段级 JSON、模板、Runner 请求字段一律不许写 `window_*`（预检直接报错）。
+- `tela render` 本身也认 `--window-frames` / `--window-rope`；不要因为走 CLI 就以为窗口参数不可配。`--window-frames 0` 是 **auto**（自动分窗），不是关闭；`auto`、小于 384、`--window-rope local` 全部拒绝启动。
 - **显存预算只决定用哪套工作流 / 权重档**，永远不作为切窗、缩时长、降分辨率的理由。单窗真放不进显存就让任务明确失败，把 OOM 报给用户；换挡顺序 w6a8 → int4（显式 `--profile int4`）→ NVFP4（显式 `--profile nvfp4`），降 MP 要用户确认。
 - **运行期还要验日志**：Runner 读 `tela serve` 日志的新增行——`windows=1` 通过；`windows>1` 立即中止，并把该段产物改名为 `*.multiwindow.mp4`，禁止进入合成；没有窗口记录按 v0.4.31 的单次采样通过；日志缺失 / `context_window` 读不到数目，一律判“未验证”，不静默放行。外接服务请把 `execution-policy.json` 的 `tela_server_log` 指到它的日志。
 - 实测依据：RTX 5080 16 GB、INT8 混合主干、1.0MP / 736×1344 / 328 帧（13.38 秒）——单窗峰值 14.99 GB、单段 5 分 03 秒；默认预算 `12gb` 时同一段被切成 6 窗（90 帧/窗、重叠 12 帧、`blend=pin`），耗时反而更长（6 分 08 秒），且每个窗口重读整段提示词，段内姿态会跳（见 `TROUBLESHOOTING.md` §32）。384 帧尚未实测；过不去就报 OOM，不许退回分窗。

@@ -583,7 +583,8 @@ if ($engine -eq 'tela') {
 
     # ---- TELA_SINGLE_PASS_POLICY：单窗合同（用户 2026-12-09 定稿）----
     # 业务侧每段 ≤15 s（24 fps → 360 帧），一个窗口装得下整段，永远不需要分窗。
-    # 窗口参数只认 serve 启动层（请求级 window_* 会被静默忽略，已实测），所以在这里定死。
+    # 窗口参数以 tela_serve_args 为唯一来源：serve 启动层定死；cli 通道由 Runner 追加到
+    # tela render（请求级 HTTP window_* 仍会被 serve 静默忽略，已实测）。
     $singlePassFrames = 384
     $wfAdded = $false
     $wrAdded = $false

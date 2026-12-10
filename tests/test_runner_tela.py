@@ -1281,6 +1281,8 @@ class EndToEndCli(_E2E):
         self.assertEqual(len(self.renders()), 1)
         call = self.renders()[0]
         argv = call["argv"]
+        self.assertTrue(has_pair(argv, "--window-frames", "384"), argv)
+        self.assertTrue(has_pair(argv, "--window-rope", "global"), argv)
         self.assertEqual(argv.count("--ref"), 2)          # 两张参考图；外部音频走 --audio
         self.assertTrue(has_pair(argv, "--ref", posix(task / "reference" / "a.png")))
         self.assertTrue(has_pair(argv, "--audio", posix(task / "segments" / "audio" / "s01.mp3")))
