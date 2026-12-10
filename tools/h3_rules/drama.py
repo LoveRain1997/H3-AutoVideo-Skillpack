@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
 """Machine audit of the drama pre-final checklist (h3-multimodal-prompt §9.1).
 
-  python tools/audit_drama_prompts.py --root . [--plan task/drama/drama-plan.json] [--json]
+  python tools/h3_rules/drama.py --root . [--plan task/drama/drama-plan.json] [--json]
 
-Only output format and H3 field structure block: field family/section order, shot
-syntax, required sound fields. Everything that needs to read meaning or directing
-intent — verbatim lines, voice-tag ownership, handoff anchors, style vocabulary,
-sound sentence budgets, art realisation — is reported as a note for the AI and the
-independent review. A keyword hit can never prove a shot works, and a keyword miss
-can never prove it fails.
+How it runs: **build.py does not call this file directly.** The chain is
+build.py → tools/final_format.py → (drama plan present) → this module. A zero exit
+lets final_format record "h3-drama OK"; a non-zero exit is what can fail the gate.
+
+Authority split (do not blur it):
+  E_*  file-decidable facts only — field family / section order, shot syntax,
+       shot count vs shot_refs, required sound fields, planning residue. These gate.
+  N_*  audit hints — a keyword was not found, a line was not verbatim, an anchor
+       text was not repeated. They never gate, and **a note is not a repair order**:
+       the AI may explain why it does not adopt one. Clearing notes by mechanically
+       copying anchor text or padding keywords damages the prompt more than the note.
+
+A keyword hit can never prove a shot works, and a keyword miss can never prove it
+fails. Art realisation, listener lip-sync, reaction trio, voiceover lip closure,
+off-screen space and "lines doing scenery" stay with the independent review.
 
   1  spoken line / invented line mismatch                       [note]
   2  a speaking role's face is readable in the body             [note]
   5  dialogue / overall_soundscape / non_diegetic_music fields  [format]
   6  voice tags beyond declared speakers                        [note]
-  7  handoff anchors repeated                                   [note]
+  7  handoff anchor text not found in opening/closing           [note]
   8  planning residue (design ids only)                         [format]
-  9  scene art_direction channels                               [note]
-
-Semantic items (listener lip-sync, reaction trio, voiceover lip closure, off-screen
-space, art realisation, lines doing scenery) stay for the independent review.
+  9  declared art channel keywords absent from the body         [note]
 
 Exit 0 = pass, 1 = errors, 2 = usage/data error.
 """
@@ -250,11 +256,39 @@ def main(argv: list[str] | None = None) -> int:
     if len(scenes) != len(jobs):
         aud.error("E_JOB_COUNT", "project.json",
                   f"{len(scenes)} generated segments vs {len(jobs)} plan jobs")
+
+    # 按段 id 配对，不靠数组下标：两个文件顺序不同也不会把提示词对到错 Job。
+    by_id: dict[str, dict] = {}
+    dup_ids: list[str] = []
+    for s in scenes:
+        sid = str(s.get("id") or "")
+        if not sid:
+            continue
+        if sid in by_id:
+            dup_ids.append(sid)
+        by_id[sid] = s
+    if dup_ids:
+        aud.error("E_SEGMENT_ID_DUPLICATE", "project.json",
+                  f"重复的段 id：{', '.join(sorted(set(dup_ids))[:6])}")
+    plan_ids = [str(jb.get("job_id")) for _, jb in jobs]
+    missing = [j for j in plan_ids if j not in by_id]
+    if missing:
+        aud.error("E_SEGMENT_ID_MISSING", "project.json",
+                  f"project.json 缺少这些段：{', '.join(missing[:6])}"
+                  f"{'…' if len(missing) > 6 else ''}；按位置配对会审计错位")
+    no_id = [s for s in scenes if not str(s.get("id") or "")]
+    if no_id:
+        aud.note("N_SEGMENT_ID_ABSENT", "project.json",
+                 f"{len(no_id)} 个段没有 id，只能按数组顺序配对；顺序不同就会错位")
+
     for idx, (sc, job) in enumerate(jobs):
-        jid = job.get("job_id")
-        body = scenes[idx].get("prompt", "") if idx < len(scenes) else ""
-        loc = f"prompts[{idx}] {jid}"
-        seg = scenes[idx] if idx < len(scenes) else {}
+        jid = str(job.get("job_id"))
+        seg = by_id.get(jid)
+        mapped = seg is not None
+        if seg is None:
+            seg = scenes[idx] if idx < len(scenes) else {}
+        body = seg.get("prompt", "") if seg else ""
+        loc = f"segments[{jid}]" if mapped else f"prompts[{idx}] {jid}"
         scene_refs = seg.get("ref_files") or seg.get("ref_assets") or []
         if not body:
             aud.error("E_BODY_MISSING", loc, "segment prompt is empty")
@@ -316,9 +350,10 @@ def main(argv: list[str] | None = None) -> int:
                 aud.note("N_ART_MISSING", f"{sc.get('scene_id')}.art_direction.{k}",
                          "Scene 未声明该美术通道；是否成立交独立评审")
         for ch, declared in unrealized_channels(art, body):
-            aud.note("N_ART_UNREALIZED", loc,
-                     f"Scene {sc.get('scene_id')} 已声明 {ch}（{declared[:80]!r}），"
-                     f"正文没有出现该通道的任何词；是否落地交独立评审")
+            aud.note("N_ART_CHANNEL_KEYWORD_ABSENT", loc,
+                     f"Scene {sc.get('scene_id')} 声明了 {ch}（{declared[:80]!r}），"
+                     f"正文没有出现该通道的关键词；这只说明字面没对上，不说明画面没做到，"
+                     f"是否成立交独立评审")
 
         # 1 dialogue verbatim, read from the authoritative Scene clock
         expected = expected_lines(sc, job, lines)
@@ -374,14 +409,14 @@ def main(argv: list[str] | None = None) -> int:
             if hi not in region:
                 opening = " ".join(region.split())[:120]
                 aud.note("N_HANDOFF_IN", loc,
-                         f"开场没有逐字复述 handoff_in 锚点；锚点 {hi!r}；正文开场 {opening!r}；"
-                         "语义是否等价交独立评审")
+                         f"开场没找到 handoff_in 锚点原文；锚点 {hi!r}；正文开场 {opening!r}；"
+                         "机检只比对文本，不判断姿态/朝向是否真的接住——不要为了清零机械复制锚点句")
             tail = body.split("SEGMENT ENDING", 1)[-1] if "SEGMENT ENDING" in body else body[-500:]
             if ho not in tail:
                 closing = " ".join(tail.split())[-120:]
                 aud.note("N_HANDOFF_OUT", loc,
-                         f"结尾没有逐字复述 handoff_out 锚点；锚点 {ho!r}；正文结尾 {closing!r}；"
-                         "语义是否等价交独立评审")
+                         f"结尾没找到 handoff_out 锚点原文；锚点 {ho!r}；正文结尾 {closing!r}；"
+                         "机检只比对文本，不判断状态是否保留——不要为了清零机械复制锚点句")
 
         # 8 residue — only design ids. Style vocabulary is a directorial choice, not a format error.
         for rx in RESIDUE:
@@ -397,6 +432,9 @@ def main(argv: list[str] | None = None) -> int:
         for f in aud.notes:
             print(f"note  {f['code']} [{f['loc']}] {f['msg']}")
         print(f"\n{len(aud.errors)} error(s), {len(aud.notes)} note(s) over {len(jobs)} job(s)")
+        if aud.notes:
+            print("注：note 是审计线索，不是返修命令——可逐条解释为何不采纳，"
+                  "不必为清零而牺牲提示词。")
     if a.report:
         p = root / a.report
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -418,11 +456,11 @@ def main(argv: list[str] | None = None) -> int:
                  f"{'PASS' if not any(f['code'] in ('N_VOICEOVER_PHRASE', 'N_VOICEOVER_LIPS', 'N_AUDIO_SOURCE', 'N_OFFSCREEN_SOURCE') for f in aud.notes) else 'CHECK'} |",
                  "| 6 | 无未分配声音（提醒） | 机检 note | "
                  f"{'OK' if not any(f['code'] == 'N_VOICE_UNASSIGNED' for f in aud.notes) else 'CHECK'} |",
-                 "| 7 | 开头结尾复述交接（提醒） | 机检 note | "
+                 "| 7 | 交接锚点原文出现在开头/结尾（提示） | 机检 note（不判状态是否保留） | "
                  f"{'OK' if not any(f['code'].startswith('N_HANDOFF') for f in aud.notes) else 'CHECK'} |",
                  "| 8 | 无规划残留（设计编号） | 机检 | "
                  f"{'PASS' if not any(f['code'] == 'E_PLANNING_RESIDUE' for f in aud.errors) else 'FAIL'} |",
-                 "| 9 | 美术通道落地且跨 Job 连续 | 独立评审（语义）；机检只确认 Scene 已声明 | 待评审 |",
+                 "| 9 | 美术通道落地且跨 Job 连续 | 独立评审（语义）；机检只查已声明通道的关键词 | 待评审 |",
                  "| 10 | 台词不替画面说废话 | 独立评审（语义） | 待评审 |", ""]
         rows += ["## 逐 Job 覆盖", "",
                  "| Job | Scene | 台词 | line_id | 美术通道命中/声明 | Scene 基调键/5 | 交接锚点 |",
@@ -434,7 +472,10 @@ def main(argv: list[str] | None = None) -> int:
         rows += [f"| ERROR | `{f['code']}` | {f['loc']} | {f['msg']} |" for f in aud.errors]
         rows += [f"| note | `{f['code']}` | {f['loc']} | {f['msg']} |" for f in aud.notes]
         rows += ["", f"**结论：{len(aud.errors)} 个错误、{len(aud.notes)} 条提示；"
-                     "语义项 3/4/10 交独立评审，机检不替代评审。**"]
+                     "语义项 3/4/10 交独立评审，机检不替代评审。**",
+                 "",
+                 "**note 不是返修命令：** 它是审计线索，可逐条解释为何不采纳。"
+                 "为了清零而机械复制交接锚点、堆关键词，比留着 note 更伤提示词。"]
         p.write_text("\n".join(rows) + "\n", encoding="utf-8")
     if a.warn_only and aud.errors:
         print("ADVISORY: 上述问题不阻断构建，但会在 run_all.py 预检/出片前阻断")

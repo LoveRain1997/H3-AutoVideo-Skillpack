@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 379,
+  "file_count": 380,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 67522,
-      "sha256": "4e72618aeb262993eee932ecc67c445fed1cd6689ed747be20b263f14c5bb149"
+      "bytes": 67692,
+      "sha256": "3547797fcf452f3a345ee577dfda607f7b64ee6ef7d00afa5380ab64ca4ebb66"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -82,8 +82,8 @@
     },
     {
       "path": "REVIEW_POLICY.md",
-      "bytes": 4000,
-      "sha256": "d46f6c2aefd970c6661c95daea9c04832d83d690f094e02c9d34f7e73103c5fa"
+      "bytes": 5384,
+      "sha256": "f8da11c02a9aac49eea028421ad646f2f7860af38e2eb4147c2186d1f81c8255"
     },
     {
       "path": "SKILL.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 6473,
-      "sha256": "5a41fc25dca2c38bef8ee6ce5b67485b1e6a0f47a32abbb22f67138d25e88e88"
+      "bytes": 7249,
+      "sha256": "8264e1016ed8dff76c1eb2630eb5c64f5983205379e001a1327a71d4c11fe653"
     },
     {
       "path": "apps/__init__.py",
@@ -642,8 +642,8 @@
     },
     {
       "path": "references/segment-continuity-and-handoff.md",
-      "bytes": 5841,
-      "sha256": "e273ad10ed22f9172e6a0390802943761d6a6e00ef0acdd2863e30afdaee349c"
+      "bytes": 6091,
+      "sha256": "4a98844fcc6cc7e38e0e64249df6052dd26e6f541f91b5ba66bd85caaeaa4afa"
     },
     {
       "path": "references/song-splitting-and-manifest.md",
@@ -912,8 +912,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 39361,
-      "sha256": "b0faa94ced4a5adf4f80a36d9935e97dc10c9e437ca7b242c24f93a933a9ad90"
+      "bytes": 40650,
+      "sha256": "8f42511b0db1e7a5b5227726a8bd5bafe3bd9b392ef81eb1c9511405ebaaac56"
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -1226,6 +1226,11 @@
       "sha256": "73ea8e6173b99d4095b6b2eb53141649b2821ba434b632916d3e2f19aeb3d4a7"
     },
     {
+      "path": "tests/test_drama_segment_mapping.py",
+      "bytes": 6593,
+      "sha256": "890d4c1f52ca6507b2d2f78e936376393d7593d801d331be4bcaffe9d03ff61c"
+    },
+    {
       "path": "tests/test_drama_timeline_audio.py",
       "bytes": 15107,
       "sha256": "11d356f64844471f082138bde6e2a23ddafaa1abfd2c14d14e60dd912b5f715e"
@@ -1472,8 +1477,8 @@
     },
     {
       "path": "tools/h3_rules/drama.py",
-      "bytes": 24147,
-      "sha256": "2e2135cec04347e1e1ad4210091c03bdd7e20d3ffe5e0f2bb9fd431f73963e78"
+      "bytes": 26469,
+      "sha256": "7bd64fda99d541082450a4a250a39dd09a8f527ed2442d906d3971795db48ab5"
     },
     {
       "path": "tools/import_renpy_story.py",
