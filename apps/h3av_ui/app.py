@@ -548,6 +548,21 @@ class H3avApp:
         ttk.Button(actions, text="复制位置", command=self.on_copy_artifact).pack(side="left", padx=(4, 0))
         self.artifact_tree.bind("<Double-1>", lambda e: self.on_open_artifact())
 
+        # 成片连续播放：一条时间线、一个播放器，不逐段启动多个窗口
+        playbar = ttk.LabelFrame(page, text="连续播放（统一时间线）")
+        playbar.pack(fill="x", pady=(6, 0))
+        ttk.Button(playbar, text="合成预览", width=10,
+                   command=self.on_preview_timeline).pack(side="left")
+        ttk.Button(playbar, text="▶ 播放", width=8,
+                   command=self.on_preview_play).pack(side="left", padx=(4, 0))
+        ttk.Button(playbar, text="⏸ 暂停", width=8,
+                   command=self.on_preview_pause).pack(side="left", padx=(2, 0))
+        ttk.Button(playbar, text="⏹ 停止", width=8,
+                   command=self.on_preview_stop).pack(side="left", padx=(2, 0))
+        self.playback_hint = tk.StringVar(value="点“合成预览”生成 preview.mp4，再点“播放”连续看全片")
+        ttk.Label(playbar, textvariable=self.playback_hint, foreground="#555").pack(
+            side="left", padx=(8, 0))
+
         bottom = ttk.LabelFrame(page, text="参考图记录（一般不用看）")
         bottom.pack(fill="both", expand=True, pady=(6, 0))
         bar = ttk.Frame(bottom)
@@ -1580,6 +1595,56 @@ class H3avApp:
             return ""
         row = list(self.artifact_tree.item(sel[0], "values"))
         return str(row[2]) if len(row) > 2 else ""
+
+    def on_preview_timeline(self):
+        """合成一条连续时间线（脚本做确定性拼接，UI 只发命令）。"""
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        self._say("正在合成预览时间线…")
+        try:
+            doc = self.service.playback_timeline(self.project, write=True)
+        except Exception as ex:
+            messagebox.showwarning("合成失败", str(ex))
+            self._say("预览合成失败")
+            return
+        if doc.get("ok"):
+            self.playback_hint.set(
+                f"{doc.get('segment_count')} 段｜{doc.get('duration', 0):.1f}s｜"
+                f"{doc.get('fps')}fps｜preview.mp4 已就绪")
+            self._say("预览时间线已合成，点“播放”连续看")
+        else:
+            self._say(doc.get("error") or "预览合成失败")
+            messagebox.showwarning("不能合成预览", doc.get("error") or "未知原因")
+
+    def _playback_action(self, action: str):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            if action == "open":
+                doc = self.service.playback_open(self.project)
+            else:
+                doc = self.service.playback_control(action)
+        except Exception as ex:
+            messagebox.showwarning("播放控制失败", str(ex))
+            self._say("播放控制失败")
+            return
+        if not doc.get("ok"):
+            self._say(doc.get("error") or "播放控制不可用")
+            if doc.get("error") == "unsupported：未装 mpv，暂停/进度由系统播放器控制":
+                self.playback_hint.set("未装 mpv：播放用系统默认播放器，暂停/进度由它控制")
+            return
+        self._say(f"播放控制：{action}")
+
+    def on_preview_play(self):
+        self._playback_action("open")
+
+    def on_preview_pause(self):
+        self._playback_action("pause")
+
+    def on_preview_stop(self):
+        self._playback_action("stop")
 
     def on_open_artifact(self):
         path = self._artifact_path()

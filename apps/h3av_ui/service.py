@@ -378,6 +378,31 @@ class H3avService:
             args += ["--id", str(task_id)]
         return self.run_json(*args).get("lines") or []
 
+    # ---------------------------------------------------------------- 成片预览与播放
+
+    def playback_timeline(self, project: str, write: bool = False) -> dict:
+        """把已完成段合成一条可连续播放的 preview.mp4（原子替换，不覆盖正在播放的文件）。"""
+        args = ["project", "playback", "timeline", str(project)]
+        if write:
+            args.append("--write")
+        return self.run_json(*args)
+
+    def playback_capability(self) -> dict:
+        """播放器后端能力：mpv（可暂停/进度）或系统播放器（如实降级）。"""
+        return self.run_json("project", "playback", "capability")
+
+    def playback_open(self, project: str, file: str | None = None) -> dict:
+        args = ["project", "playback", "open", str(project)]
+        if file:
+            args += ["--file", str(file)]
+        return self.run_json(*args)
+
+    def playback_control(self, action: str, arg: str | None = None) -> dict:
+        args = ["project", "playback", "control", action]
+        if arg is not None:
+            args += ["--arg", str(arg)]
+        return self.run_json(*args)
+
     # ---------------------------------------------------------------- 执行
 
     def build(self, project: str, dry_run: bool = False) -> Iterator[tuple[str, str]]:

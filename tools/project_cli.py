@@ -411,6 +411,21 @@ def cmd_project_remove(args) -> int:
     return 0
 
 
+def cmd_project_playback(args) -> int:
+    """成片预览：调用 tools/playback_manager.py（CLI 是唯一执行入口，UI 不拼命令）。"""
+    pm = load_sibling("playback_manager")
+    if args.playback_cmd == "timeline":
+        doc = pm.build_timeline(project_path(args.dir), write=args.write)
+    elif args.playback_cmd == "capability":
+        doc = pm.capability()
+    elif args.playback_cmd == "open":
+        doc = pm.open_preview(project_path(args.dir), args.file)
+    else:
+        doc = pm.control(args.action, args.arg)
+    print(json.dumps(doc, ensure_ascii=False))
+    return 0 if doc.get("ok") else 1
+
+
 def cmd_project_resolution(args) -> int:
     """读构建期写下的 reference-resolution.json（只读产物，不重新解析参考）。"""
     path = project_path(args.dir)
@@ -1313,6 +1328,19 @@ def build_parser() -> argparse.ArgumentParser:
     pi = add_json(psub.add_parser("inspect", help="查看备份清单与完整性"))
     pi.add_argument("archive")
 
+    pb = add_json(psub.add_parser("playback", help="成片预览：统一时间线 + 播放器控制"))
+    pbs = pb.add_subparsers(dest="playback_cmd", required=True)
+    ptl = add_json(pbs.add_parser("timeline", help="合成连续预览 preview.mp4"))
+    ptl.add_argument("dir", help="工程目录")
+    ptl.add_argument("--write", action="store_true", help="写出 preview-timeline.json")
+    add_json(pbs.add_parser("capability", help="播放器后端能力（mpv / 系统）"))
+    pop = add_json(pbs.add_parser("open", help="打开单文件时间线连续播放"))
+    pop.add_argument("dir", help="工程目录")
+    pop.add_argument("--file", help="preview.mp4 / preview.next.mp4")
+    pctl = add_json(pbs.add_parser("control", help="播放/暂停/继续/停止/进度/清空"))
+    pctl.add_argument("action", choices=("play", "pause", "resume", "stop", "seek", "clear"))
+    pctl.add_argument("--arg", help="seek 秒数")
+
     c = add_json(sub.add_parser("config", help="配置读写"))
     csub = c.add_subparsers(dest="sub", required=True)
     cs = add_json(csub.add_parser("show", help="四层配置 + 生效参数"))
@@ -1442,6 +1470,7 @@ def build_parser() -> argparse.ArgumentParser:
     ese.add_argument("--comfyui-root", help="ComfyUI 安装目录（含 models）")
     ese.add_argument("--tela-bin", help="tela 可执行文件")
     ese.add_argument("--tela-models", help="Tela 模型目录")
+
     return ap
 
 
@@ -1454,6 +1483,7 @@ def main(argv=None) -> int:
                     "create": cmd_project_create, "run": cmd_project_run,
                     "remove": cmd_project_remove, "show": cmd_project_show,
                     "resolution": cmd_project_resolution,
+                    "playback": cmd_project_playback,
                     "backup": cmd_project_backup,
                     "restore": cmd_project_restore,
                     "inspect": cmd_project_inspect,
