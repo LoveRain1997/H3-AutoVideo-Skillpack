@@ -55,6 +55,31 @@ CHANNEL_TOKENS = {
 }
 
 
+def declared_channels(art: dict) -> dict:
+    """通道 → (正则, 声明原文)。只认 Scene 真写了的通道。
+
+    以前这里是「六个通道全查」，Scene 只声明了光影和色彩，正文也必须出现
+    雨/雾才算过——那是拿导演没提过的东西扣分，纯噪声。
+    """
+    out = {}
+    for ch, rx in CHANNEL_TOKENS.items():
+        for key, text in (art or {}).items():
+            text = str(text or "")
+            if text.strip() and rx.search(text):
+                out[ch] = (rx, text.strip())
+                break
+    return out
+
+
+def unrealized_channels(art: dict, body: str) -> list[tuple[str, str]]:
+    """Scene 声明了、正文里一个词都没出现的通道。是否落地仍交独立评审。"""
+    out = []
+    for ch, (rx, declared) in declared_channels(art).items():
+        if not rx.search(body):
+            out.append((ch, declared))
+    return out
+
+
 class Audit:
     def __init__(self) -> None:
         self.errors: list[dict] = []
@@ -290,19 +315,20 @@ def main(argv: list[str] | None = None) -> int:
             if not str(art.get(k) or "").strip():
                 aud.note("N_ART_MISSING", f"{sc.get('scene_id')}.art_direction.{k}",
                          "Scene 未声明该美术通道；是否成立交独立评审")
-        for ch, rx in CHANNEL_TOKENS.items():
-            if not rx.search(body):
-                aud.note("N_ART_UNREALIZED", loc,
-                         f"正文没有出现 {ch} 通道的任何词；是否落地交独立评审")
+        for ch, declared in unrealized_channels(art, body):
+            aud.note("N_ART_UNREALIZED", loc,
+                     f"Scene {sc.get('scene_id')} 已声明 {ch}（{declared[:80]!r}），"
+                     f"正文没有出现该通道的任何词；是否落地交独立评审")
 
         # 1 dialogue verbatim, read from the authoritative Scene clock
         expected = expected_lines(sc, job, lines)
+        declared = declared_channels(art)
         stats.append({
             "job": jid,
             "scene": sc.get("scene_id"),
             "lines": len(expected),
             "line_ids": ",".join(expected) or "—",
-            "channels": sum(1 for rx in CHANNEL_TOKENS.values() if rx.search(body)),
+            "channels": f"{sum(1 for ch, (rx, _) in declared.items() if rx.search(body))}/{len(declared)}",
             "art": sum(1 for k in ART_KEYS if str(art.get(k) or "").strip()),
             "anchors": "in/out" if (job.get("handoff_in") or {}).get("prompt_anchor")
                        and (job.get("handoff_out") or {}).get("prompt_anchor") else "missing",
@@ -346,10 +372,16 @@ def main(argv: list[str] | None = None) -> int:
             region = body.split("detailed_description:", 1)[-1] if "detailed_description:" in body else body
             region = region.split("[Shot 1]", 1)[0]
             if hi not in region:
-                aud.note("N_HANDOFF_IN", loc, f"opening does not repeat anchor: {hi!r}")
+                opening = " ".join(region.split())[:120]
+                aud.note("N_HANDOFF_IN", loc,
+                         f"开场没有逐字复述 handoff_in 锚点；锚点 {hi!r}；正文开场 {opening!r}；"
+                         "语义是否等价交独立评审")
             tail = body.split("SEGMENT ENDING", 1)[-1] if "SEGMENT ENDING" in body else body[-500:]
             if ho not in tail:
-                aud.note("N_HANDOFF_OUT", loc, f"closing does not repeat anchor: {ho!r}")
+                closing = " ".join(tail.split())[-120:]
+                aud.note("N_HANDOFF_OUT", loc,
+                         f"结尾没有逐字复述 handoff_out 锚点；锚点 {ho!r}；正文结尾 {closing!r}；"
+                         "语义是否等价交独立评审")
 
         # 8 residue — only design ids. Style vocabulary is a directorial choice, not a format error.
         for rx in RESIDUE:
@@ -393,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
                  "| 9 | 美术通道落地且跨 Job 连续 | 独立评审（语义）；机检只确认 Scene 已声明 | 待评审 |",
                  "| 10 | 台词不替画面说废话 | 独立评审（语义） | 待评审 |", ""]
         rows += ["## 逐 Job 覆盖", "",
-                 "| Job | Scene | 台词 | line_id | 美术通道命中/6 | Scene 基调键/5 | 交接锚点 |",
+                 "| Job | Scene | 台词 | line_id | 美术通道命中/声明 | Scene 基调键/5 | 交接锚点 |",
                  "|---|---|---|---|---|---|---|"]
         rows += [f"| {s['job']} | {s['scene']} | {s['lines']} | {s['line_ids']} | "
                  f"{s['channels']} | {s['art']} | {s['anchors']} |" for s in stats]

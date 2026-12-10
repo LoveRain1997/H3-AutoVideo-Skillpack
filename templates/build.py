@@ -195,6 +195,20 @@ def scene_param_block(params: dict) -> dict:
     return out
 
 
+def segment_parameter_scope(segments_total: int, segments_with_overrides: int) -> dict:
+    """段级参数的覆盖声明：为空时也要说明为什么为空，别让审查看成缺口。"""
+    n = int(segments_with_overrides or 0)
+    total = int(segments_total or 0)
+    return {
+        "mode": "per_job" if n else "none",
+        "jobs_with_overrides": n,
+        "jobs_total": total,
+        "note": ("段级 parameters 只收有节点映射的段级覆盖；为空表示本工程没有段级可配项"
+                 if not n else
+                 "仅列出有段级覆盖的段；其余段沿用工程层参数"),
+    }
+
+
 def prepare_workflows(cfg: dict, root: Path):
     """返回 (graphs, writes, notes)。graphs: {文件名: 处理后的图}；writes: {Path: 文本}。"""
     graphs, writes, notes = {}, {}, []
@@ -2015,6 +2029,7 @@ def main() -> int:
         # 落到真实工作流上，并写出生效快照；映射对不上真实节点/字段 → 构建失败。
         ledger_cfg = cfg.get("parameters")
         resolved = None
+        seg_with = 0
         if isinstance(ledger_cfg, dict):
             pl = load_skill_module(cfg, "parameter_ledger")
             resolved = pl.resolve(ledger_cfg, engine_name, graph=wf_graph)
@@ -2036,6 +2051,7 @@ def main() -> int:
                 sc_params = scene_param_block(rj.get("params") or {})
                 if sc_params:
                     sc["parameters"] = sc_params
+                    seg_with += 1
             snap = pl.snapshot(resolved, engine_name, issues=issues, changed=changed)
             writes[root / "parameter-snapshot.json"] = dumps(snap)
             project["parameter_snapshot"] = {
@@ -2079,6 +2095,10 @@ def main() -> int:
             "engine": engine_name,
             "parameters": len(catalog.get("parameters") or []),
             "loras": len(catalog.get("loras") or []),
+            # 段级 parameters 只收「有节点映射的 Job 覆盖」。工作流没有可配枚举节点
+            # 或全片同值时，段级自然为空——这是「无处可填」，不是账本缺失，写清楚免得被当缺口。
+            "segment_parameters": segment_parameter_scope(
+                len(project.get("scenes") or []), seg_with),
         }
         project["model_catalog"] = {"file": "model-catalog.json", "engine": engine_name}
 

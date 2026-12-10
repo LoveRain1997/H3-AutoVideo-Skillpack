@@ -243,6 +243,25 @@ def _ver_tuple(text: str) -> tuple:
     return tuple(out)
 
 
+def install_snapshot() -> dict:
+    """初始化那一刻记下的官方版本快照（不会自己更新，只用于对照）。"""
+    return (read_json(INSTALL_FILE) or {}).get("official") or {}
+
+
+def snapshot_drift() -> dict:
+    """快照 vs 仓库现状。漂移只说明记账过期，不代表构建有问题。"""
+    snap = install_snapshot()
+    live = detect_official_version()
+    return {
+        "snapshot_version": snap.get("package_version"),
+        "current_version": live.get("package_version"),
+        "snapshot_commit": snap.get("git_commit"),
+        "current_commit": live.get("git_commit"),
+        "stale": bool(snap.get("package_version"))
+                 and snap.get("package_version") != live.get("package_version"),
+    }
+
+
 def repo_url() -> str:
     """仓库地址：VERSION.json 是唯一权威，读不到才退回内置常量。"""
     v = read_json(VERSION_FILE) or {}
@@ -292,11 +311,32 @@ def cmd_version(a) -> int:
     return 0
 
 
+def refresh_install_snapshot() -> bool:
+    """把 installation.json 的官方版本快照对齐到仓库现状；返回是否有变化。
+
+    快照是记账不是缓存：仓库 pull 过之后就该刷新，否则 status 永远显示旧号。
+    只改这一个文件，不动 initialization.json、不重跑向导。
+    """
+    doc = read_json(INSTALL_FILE) or {}
+    live = detect_official_version()
+    if doc and (doc.get("official") or {}) == live:
+        return False
+    doc.update({"schema": doc.get("schema") or SCHEMA,
+                "installed_at": doc.get("installed_at") or now(),
+                "refreshed_at": now(),
+                "official": live, "repo": str(REPO),
+                "host": platform.system(), "python": sys.version.split()[0]})
+    write_json(INSTALL_FILE, doc)
+    return True
+
+
 def cmd_init(a) -> int:
     ensure_dirs()
     if INIT_FILE.is_file():
         st = read_json(INIT_FILE) or {}
         if st.get("status") == "INITIALIZED":
+            if refresh_install_snapshot():
+                print("已刷新安装记账（官方版本 / 提交已对齐仓库）。")
             print(f"ALREADY INITIALIZED: {INIT_FILE}")
             print("h3av status 查看状态；不会重复初始化向导。")
             return 0
@@ -345,8 +385,18 @@ def cmd_status(a) -> int:
     print(f"  状态: {init.get('status', 'NOT_INITIALIZED')}")
     print(f"  数据目录: {DATA_HOME}")
     print(f"  核心版本: {init.get('core_version', '-')}")
-    off = ins.get("official") or {}
-    print(f"  官方版本: {off.get('package_version', '-')} (commit {off.get('git_commit') or '-'})")
+    # 仓库版本是事实，安装快照只是初始化时的记账：先报事实，再说快照是否过期
+    live = detect_official_version()
+    d = snapshot_drift()
+    print(f"  仓库版本: {live.get('package_version', '-')} "
+          f"(通道 {live.get('channel', '-')}, commit {live.get('git_commit') or '-'})")
+    if d["stale"]:
+        print(f"  安装记账: {d['snapshot_version']} 是初始化时的快照，已过期"
+              f"（h3av.py init 刷新；不影响构建，构建直接读仓库文件）")
+    elif d["snapshot_version"]:
+        print(f"  安装记账: {d['snapshot_version']}（与仓库一致）")
+    else:
+        print("  安装记账: 缺失（h3av.py init 补登记）")
     print(f"  生效 Skill: {init.get('active_skill_source', '-')}")
     print(f"  已登记知识源: {len(km.get('sources') or [])}")
     print(f"  Hooks: 非必需（普通 Skill 独立可用）")
@@ -420,6 +470,10 @@ def cmd_doctor(a) -> int:
     min_core = vj.get("min_core_version")
     if min_core and _ver_tuple(str(min_core)) > _ver_tuple(VERSION):
         print(f"  WARN 本包要求核心 ≥ {min_core}，当前核心 {VERSION}")
+    d = snapshot_drift()
+    if d["stale"]:
+        print(f"  WARN 安装记账过期：初始化快照 {d['snapshot_version']}，仓库当前 "
+              f"{d['current_version']}（h3av.py init 刷新；不影响构建）")
     no_hash = [f["path"] for f in mf.get("files", []) if "sha256" not in f]
     drift = []
     for f in mf.get("files", []):

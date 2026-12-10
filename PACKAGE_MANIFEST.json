@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 376,
+  "file_count": 378,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 67015,
-      "sha256": "84870116bf5c349f42e9ba2a537d0e25cff4112ae55904530eee21033432fd84"
+      "bytes": 67354,
+      "sha256": "df59d500b56b4643a5b02ae6a03ed0277f3487c2bf4bffd97b5a65a38eb90963"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 34628,
-      "sha256": "9a3c32bfd789b805b389b31ec35279ec1b3c713fa6490ac0dd6e50b9b5a89068"
+      "bytes": 34896,
+      "sha256": "3827fe3b96bae5ee012f3a2de5bea0cef0c84faf86129635db592c5c78b67e5a"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 4773,
-      "sha256": "6b4bcdecd530062a559bdcd307e694aee96fb0a0e551a14d030084732324248e"
+      "bytes": 5653,
+      "sha256": "e57cfa300f7951c8dbf8522b803e65f1d59d6ed4210103979d6b6f222ea60e14"
     },
     {
       "path": "apps/__init__.py",
@@ -762,8 +762,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 27869,
-      "sha256": "f291209632c67718a2f9ace971fa13b216000508e93019ad04a139a23e691694"
+      "bytes": 30396,
+      "sha256": "4e020b75fb2cc811427db5979fe55bd1c4eb87b0238395055651ee1c92fb05c0"
     },
     {
       "path": "scripts/h3av_ui.py",
@@ -842,8 +842,8 @@
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
-      "bytes": 4822,
-      "sha256": "86df560e16a442b37637319912e1b9506745eac72de195b994ee6cdcd340ec9a"
+      "bytes": 5211,
+      "sha256": "412f86512a68291aed4e7aad46b86752e5d89491bb7dc86608291902183359b4"
     },
     {
       "path": "skills/drama-director/reviews/README.md",
@@ -937,8 +937,8 @@
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
-      "bytes": 28272,
-      "sha256": "e15f40c3af6942235c8d92ebcb63dcdeee95f863fe0e9db7b0304de88494b81e"
+      "bytes": 28804,
+      "sha256": "34f35081e9f47e3b325615b490825edb327725aa38e006feeba255336101ce07"
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
@@ -1032,8 +1032,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 115022,
-      "sha256": "877f7c1661da2706e0ddfb0116a25457ddf2f020a96b198eb0937f0f5434af33"
+      "bytes": 116082,
+      "sha256": "238d271f6adbda9273c7654e8c61e5a9926d648a23905e3378ed6acfe5b10505"
     },
     {
       "path": "templates/extra_model_paths.yaml",
@@ -1221,6 +1221,11 @@
       "sha256": "1ba11b64bf6447dcc7663f6c04b194693fea76c0cd30e922baa40739e3f131ea"
     },
     {
+      "path": "tests/test_drama_art_channels.py",
+      "bytes": 2690,
+      "sha256": "73ea8e6173b99d4095b6b2eb53141649b2821ba434b632916d3e2f19aeb3d4a7"
+    },
+    {
       "path": "tests/test_drama_timeline_audio.py",
       "bytes": 15107,
       "sha256": "11d356f64844471f082138bde6e2a23ddafaa1abfd2c14d14e60dd912b5f715e"
@@ -1282,8 +1287,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 7945,
-      "sha256": "7a4d1841cad84626c2ff2d1e0c163c9eac0c7d92df9ef50c947a17d02cede4ac"
+      "bytes": 9629,
+      "sha256": "4f9056168509275aace3660850a06226ede17feaa25789fb302b04d3de78905a"
     },
     {
       "path": "tests/test_project_controls.py",
@@ -1339,6 +1344,11 @@
       "path": "tests/test_runner_ui_to_api.py",
       "bytes": 6227,
       "sha256": "fde4ae849754030c0d960a68909713a5424bb275120fd1691a0f3dcd64c0026f"
+    },
+    {
+      "path": "tests/test_segment_parameter_scope.py",
+      "bytes": 1481,
+      "sha256": "4bfdd65e6cb985996e3bb7b9ff7d1f7b2c7ea6a9ae5fd2fb5ff832c7ae732cba"
     },
     {
       "path": "tests/test_skill_source_hardening.py",
@@ -1457,8 +1467,8 @@
     },
     {
       "path": "tools/h3_rules/drama.py",
-      "bytes": 22710,
-      "sha256": "45996daac30e95070ea0bec9e438a6aa9c1861916ece02baa75590e0249a3aec"
+      "bytes": 24147,
+      "sha256": "2e2135cec04347e1e1ad4210091c03bdd7e20d3ffe5e0f2bb9fd431f73963e78"
     },
     {
       "path": "tools/import_renpy_story.py",
