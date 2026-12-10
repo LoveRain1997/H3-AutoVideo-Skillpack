@@ -49,6 +49,17 @@ python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 
 界面上的两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程显示**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，界面只显示、不重新解析。
 
+工程级引擎切换与参数 Target 层是两件事。`engine-views.json` 记录 `active_engine`、两份视图路径与创作源/投影指纹：
+
+```bash
+python scripts/h3av.py project engine list <工程>
+python scripts/h3av.py project engine validate <工程> --engine tela
+python scripts/h3av.py project engine derive <工程> --to tela
+python scripts/h3av.py project engine switch <工程> --to tela
+```
+
+`switch` 只派生并校验目标视图，不改剧本、分镜、提示词；`project run` 按当前引擎自动传 `--config project.tela.json` 或 `project.json`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。
+
 ## 仓库根解析协议（SKILLPACK_ROOT）
 
 安装到 DSH 的 skill 只有 `SKILL.md`，其引用的 `references/`、`schemas/`、`tools/`、`runner/` 仍在源仓库。解析顺序固定：

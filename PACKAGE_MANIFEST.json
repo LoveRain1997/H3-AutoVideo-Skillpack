@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.9",
+  "version": "0.9.10",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 389,
+  "file_count": 393,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 69121,
-      "sha256": "150c8e6b2df6529db71148df2ada20f76583efea6cc81f34419f615f11b4ffc3"
+      "bytes": 69763,
+      "sha256": "b975a5ddc277cb6700da075a17a50d30f82a6c65e2926e85855bd97b51e311cd"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 39260,
-      "sha256": "570e2998b7c74bf5ce54a7e488b3127a0a287901220f87715aa7131516f3b0d0"
+      "bytes": 40560,
+      "sha256": "757911cbd61f2e15038f2fc19a2344f64179e0f3de61e0f38140c29197390f72"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -87,8 +87,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 27237,
-      "sha256": "de703c3f69cabbb0b7e06c2954080fc1615c6837ab3fdb578abb4f308525764c"
+      "bytes": 27991,
+      "sha256": "49ecd8990dfbaf2ae3a697f7f1214170dab5b4c5bd0404fc729be69b1f037144"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 14544,
-      "sha256": "221a43dcf85ed662f8dbcab6312a7265380e5eed31aa3fa6f6ddedf2397bf1e3"
+      "bytes": 15360,
+      "sha256": "530d07d0a48021faf3374f0eb774c81730f06058e93eedecbab990e8d62938d6"
     },
     {
       "path": "apps/__init__.py",
@@ -716,6 +716,11 @@
       "sha256": "56ffbde031a7fdad1811f3333820d87b253e4dc1effa5b4657c17ee213ca8f00"
     },
     {
+      "path": "schemas/engine-views.schema.json",
+      "bytes": 1608,
+      "sha256": "153c72a517990d8e4abba9395cd0b44a887fdc66c208aea0e01f79ed4e9e13bb"
+    },
+    {
       "path": "schemas/galgame-image-workflow-map.schema.json",
       "bytes": 1300,
       "sha256": "9c97c761f9da43ebb22faf5beee0de8f1b81e48e60555ad2cb8b10d8f5db023c"
@@ -767,8 +772,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 34359,
-      "sha256": "5e6bcfee66dac5ec0c68637192031cc2b2db7204f07ee538f3ba8b84f3bd4a1b"
+      "bytes": 34436,
+      "sha256": "532575db020ede6d3d1648fb9b9890f0c422a4c51fd03efd8f6e75708f1990be"
     },
     {
       "path": "scripts/h3av_ui.py",
@@ -1251,6 +1256,11 @@
       "sha256": "24a202a8c720ee60441dc96326081e249d4ae937c8343b26f6a6c8837da44e24"
     },
     {
+      "path": "tests/test_engine_views.py",
+      "bytes": 6426,
+      "sha256": "d552f4a1f46422779b0dd1bf667bc36e973e29af06f1b02198b373df2c264bd5"
+    },
+    {
       "path": "tests/test_first_invoke_flow.py",
       "bytes": 1417,
       "sha256": "81f552fa98044f59d4b0ae9e20cad2c163adf1f8e6d9a3ed514417a048657b8b"
@@ -1474,6 +1484,11 @@
       "path": "tools/engine_smoke_matrix.py",
       "bytes": 21520,
       "sha256": "95264919ce04293e0997c093c8acb349675e007890cc70d568e737f9d39fedbe"
+    },
+    {
+      "path": "tools/engine_views.py",
+      "bytes": 23401,
+      "sha256": "902fbd60e5a7603b475fe999b8b539be442260e305e9cd10e8ab786dd9154bea"
     },
     {
       "path": "tools/expand_workflow_image_slots.py",
@@ -1894,6 +1909,11 @@
       "path": "tools/migrate_legacy_plans.py",
       "bytes": 21712,
       "sha256": "3df4781e1555c4d2d01b1c8d0a9d7820ced9e31841115837f1228428da5f4a59"
+    },
+    {
+      "path": "tools/project_cli.py",
+      "bytes": 51919,
+      "sha256": "a60c3d52aa39f90ec93db78382001852e90c5e8bfd7fa6de9c2e0c935d91d8f6"
     },
     {
       "path": "tools/project_workspace.py",

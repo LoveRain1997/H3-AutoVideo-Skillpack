@@ -14,6 +14,7 @@
     project add <dir>           登记一个工程（读它的 project.json）
     project remove <dir>        从登记里去掉（不删工程文件）
     project show <dir>          工程状态：引擎 / 段 / 产物 / 参数快照
+    project engine list/validate/derive/switch  工程级引擎视图与切换
     config show <dir>           四层配置 + 本次生效参数
     config layers <dir>         每层原始声明
     config get <dir> <参数 id>   某个参数当前值与来源
@@ -58,6 +59,7 @@ REPO = _repo_root()
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runtime_paths  # noqa: E402  （tools/runtime_paths.py：冻结运行时协议）
+import engine_views  # noqa: E402  （engine-views/v1：工程级引擎视图）
 
 LAYERS = ("project", "target", "job", "run")
 TEMPLATES = ("dance", "drama")
@@ -153,7 +155,11 @@ def project_path(arg: str) -> Path:
 def project_state(path: Path) -> dict:
     """工程现状：只读工程目录里的产物文件，不改任何东西。"""
     project = read_json(path / "project.json", {}) or {}
-    engine = project.get("engine")
+    views_index = read_json(path / engine_views.INDEX_NAME, {}) or {}
+    active_view = str(views_index.get("active_engine") or "").strip().lower()
+    engine = active_view if active_view in engine_views.ENGINES else None
+    if not engine:
+        engine = project.get("engine")
     if not engine:
         cfg = read_json(path / "task" / "build-config.json", {}) or {}
         engine = cfg.get("engine")
@@ -163,6 +169,8 @@ def project_state(path: Path) -> dict:
         "path": str(path),
         "name": project.get("name") or path.name,
         "engine": engine,
+        "engine_views": str(path / engine_views.INDEX_NAME)
+        if (path / engine_views.INDEX_NAME).is_file() else "",
         "exists": (path / "project.json").is_file(),
         "scenes": len(project.get("scenes") or []),
         "segments": [],
@@ -187,10 +195,16 @@ def cmd_project_list(args) -> int:
     for item in reg.get("projects") or []:
         p = Path(item.get("path") or "")
         alive = p.is_dir()
-        rows.append({**item, "exists": alive})
+        state = project_state(p) if alive else {}
+        row = {**item, "exists": alive}
+        if state.get("engine"):
+            row["engine"] = state["engine"]
+        if state.get("scenes") is not None:
+            row["scenes"] = state["scenes"]
+        rows.append(row)
         lines.append(f"  [{'在' if alive else '失'}] {item.get('name') or p.name}"
-                     f"｜引擎 {item.get('engine') or '-'}"
-                     f"｜段 {item.get('scenes', 0)}"
+                     f"｜引擎 {row.get('engine') or '-'}"
+                     f"｜段 {row.get('scenes', 0)}"
                      f"｜{p}")
     if not rows:
         lines.append("（还没有登记的工程）")
@@ -338,7 +352,15 @@ def cmd_project_run(args) -> int:
         if not run_script.is_file():
             print(f"FAIL 工程里没有 run_all.py：{root}", file=sys.stderr)
             return 2
-        plan.append(("generate", runtime_paths.py_cmd(run_script, cwd=root) + list(args.run_arg or [])))
+        run_args = list(args.run_arg or [])
+        state = project_state(root)
+        config_name = ("project.tela.json" if state.get("engine") == "tela"
+                       else "project.json")
+        has_config = any(str(x) == "--config" or str(x).startswith("--config=")
+                         for x in run_args)
+        if not has_config and (root / config_name).is_file():
+            run_args += ["--config", config_name]
+        plan.append(("generate", runtime_paths.py_cmd(run_script, cwd=root) + run_args))
 
     results = []
     for label, cmd in plan:
@@ -966,6 +988,45 @@ def cmd_params_check(args) -> int:
 # ---------------------------------------------------------------- 入口
 
 
+def cmd_project_engine_list(args) -> int:
+    root = project_path(args.dir)
+    index = engine_views.inspect(root)
+    emit(args, index, engine_views.summarize(index))
+    return 0
+
+
+def cmd_project_engine_validate(args) -> int:
+    root = project_path(args.dir)
+    report = engine_views.validate(root, args.engine)
+    lines = [f"{'OK' if report['ok'] else 'FAIL'} {args.engine}"
+             f"｜{report.get('config') or '-'}"]
+    for item in report.get("issues") or []:
+        lines.append(f"  [error] {item['code']} {item['message']}")
+    for item in report.get("warnings") or []:
+        lines.append(f"  [warn] {item['code']} {item['message']}")
+    emit(args, report, lines)
+    return 0 if report["ok"] else 2
+
+
+def cmd_project_engine_derive(args) -> int:
+    root = project_path(args.dir)
+    index = engine_views.derive(root, args.to, REPO, force=args.force,
+                                checkpoint=args.checkpoint, quant=args.quant)
+    emit(args, index, engine_views.summarize(index))
+    return 0
+
+
+def cmd_project_engine_switch(args) -> int:
+    root = project_path(args.dir)
+    report = engine_views.switch(root, args.to, REPO, force=args.force,
+                                 checkpoint=args.checkpoint, quant=args.quant)
+    lines = [f"OK 当前执行引擎：{report['active_engine']}"]
+    for item in report.get("warnings") or []:
+        lines.append(f"  [warn] {item['code']} {item['message']}")
+    emit(args, report, lines)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="H3 工程与配置管理（CLI 唯一执行入口）")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -999,6 +1060,25 @@ def build_parser() -> argparse.ArgumentParser:
     ps.add_argument("dir")
     pres = add_json(psub.add_parser("resolution", help="读构建期参考解析清单"))
     pres.add_argument("dir")
+    pe = add_json(psub.add_parser("engine", help="工程级引擎视图：列出 / 校验 / 派生 / 切换"))
+    pesub = pe.add_subparsers(dest="engine_cmd", required=True)
+    pel = add_json(pesub.add_parser("list", help="列出 ComfyUI / Tela 视图与当前引擎"))
+    pel.add_argument("dir")
+    pev = add_json(pesub.add_parser("validate", help="校验目标引擎视图"))
+    pev.add_argument("dir")
+    pev.add_argument("--engine", required=True, choices=list(engine_views.ENGINES))
+    ped = add_json(pesub.add_parser("derive", help="派生目标视图，不改当前引擎"))
+    ped.add_argument("dir")
+    ped.add_argument("--to", required=True, choices=list(engine_views.ENGINES))
+    ped.add_argument("--force", action="store_true", help="强制重建 Tela 视图")
+    ped.add_argument("--checkpoint", default="", help="显式 Tela 权重文件名")
+    ped.add_argument("--quant", default="", help="与 checkpoint 成对的量化")
+    pes = add_json(pesub.add_parser("switch", help="派生 + 校验 + 切换当前执行引擎"))
+    pes.add_argument("dir")
+    pes.add_argument("--to", required=True, choices=list(engine_views.ENGINES))
+    pes.add_argument("--force", action="store_true", help="强制重建 Tela 视图")
+    pes.add_argument("--checkpoint", default="", help="显式 Tela 权重文件名")
+    pes.add_argument("--quant", default="", help="与 checkpoint 成对的量化")
 
     c = add_json(sub.add_parser("config", help="配置读写"))
     csub = c.add_subparsers(dest="sub", required=True)
@@ -1062,7 +1142,13 @@ def main(argv=None) -> int:
             return {"list": cmd_project_list, "add": cmd_project_add,
                     "create": cmd_project_create, "run": cmd_project_run,
                     "remove": cmd_project_remove, "show": cmd_project_show,
-                    "resolution": cmd_project_resolution}[args.sub](args)
+                    "resolution": cmd_project_resolution,
+                    "engine": lambda a: {
+                        "list": cmd_project_engine_list,
+                        "validate": cmd_project_engine_validate,
+                        "derive": cmd_project_engine_derive,
+                        "switch": cmd_project_engine_switch,
+                    }[a.engine_cmd](a)}[args.sub](args)
         if args.cmd == "config":
             return {"show": cmd_config_show, "layers": cmd_config_layers,
                     "get": cmd_config_get, "set": cmd_config_set,
@@ -1072,7 +1158,7 @@ def main(argv=None) -> int:
         if args.cmd == "params":
             return {"list": cmd_params_list, "check": cmd_params_check}[args.sub](args)
         return 2
-    except (FileNotFoundError, ValueError) as ex:
+    except (OSError, ValueError) as ex:
         print(f"FAIL {ex}", file=sys.stderr)
         return 2
 
