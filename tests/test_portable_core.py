@@ -171,6 +171,35 @@ class TestPortableCore(unittest.TestCase):
         d = run(self.home, "doctor")
         self.assertIn(v["package_version"], d.stdout)
 
+    def test_stale_install_snapshot_is_reported_not_hidden(self):
+        """安装快照过期要如实说，并指出去哪里刷新——但不能变成构建失败。"""
+        run(self.home, "init")
+        inst = self.home / "state" / "installation.json"
+        doc = json.loads(inst.read_text(encoding="utf-8"))
+        doc["official"]["package_version"] = "0.5.0"
+        inst.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        v = json.loads((REPO / "VERSION.json").read_text(encoding="utf-8"))
+        s = run(self.home, "status")
+        self.assertEqual(s.returncode, 0, s.stdout + s.stderr)
+        self.assertIn("0.5.0", s.stdout)                    # 快照原值保留
+        self.assertIn("已过期", s.stdout)                    # 明说过期
+        self.assertIn(v["package_version"], s.stdout)       # 同时给出现状
+        self.assertIn("init", s.stdout)                     # 给出刷新方式
+        d = run(self.home, "doctor")
+        self.assertEqual(d.returncode, 0, d.stdout + d.stderr)  # 记账过期不拦构建
+        self.assertIn("安装记账过期", d.stdout)
+
+    def test_init_refreshes_snapshot(self):
+        run(self.home, "init")
+        inst = self.home / "state" / "installation.json"
+        doc = json.loads(inst.read_text(encoding="utf-8"))
+        doc["official"]["package_version"] = "0.5.0"
+        inst.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        run(self.home, "init")                              # 幂等重跑 = 刷新记账
+        s = run(self.home, "status")
+        self.assertIn("与仓库一致", s.stdout)
+        self.assertNotIn("已过期", s.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

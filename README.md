@@ -337,6 +337,8 @@ python scripts/h3av.py update --check   # 只读 GitHub，24 小时缓存，离�
 
 `doctor` 会校验版本一致性：`VERSION.json` 与 `PACKAGE_MANIFEST.json` 版本不一致、`package_version` 不是 `X.Y.Z`、核心版本低于 `min_core_version` 都会报出来（Git 基线与清单指纹不符的文件只警告，更新器不会覆盖它们）。
 
+`status` 报的是**仓库现状**，另有一行「安装记账」是你初始化时的快照：快照过期只会明确标出来（`h3av.py init` 幂等重跑即刷新），它不影响构建——构建、Runner 都直接读仓库文件，不经过这份记账。
+
 包版本语义：`X` 大版本＝工程合同或 Schema 不兼容；`Y` 次版本＝新增能力、向后兼容；`Z` 修订＝修 Bug、补文档。升级后若工程 Schema 不兼容，`doctor --strict` 会直接失败。
 
 ---

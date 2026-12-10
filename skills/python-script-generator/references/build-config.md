@@ -250,6 +250,11 @@ Tela 不经 ComfyUI 的 input 目录，`comfy_input_dir` 不需要。
 - **段级（Job 层）参数落到该段自己的工作流副本**：S09 换 LoRA 不会影响 S08；参数变了这一段的
   段指纹就变 → 重新生成，旧产物归档进旧 Run 目录。
 - 不写 `parameters` 块时行为与从前完全一致。
+- **段级 `scenes[].parameters` 允许为空，空是可解释的**：它只收「有节点映射的段级覆盖」。
+  工作流没有可配枚举节点（画幅/清晰度固定映射这类）或全片同值时，段级自然为空，工程层
+  `parameter-catalog.json` 照样有完整账本。空不表示账本缺失；`project.json` 的
+  `parameter_catalog.segment_parameters` 会写明 `mode`（`none` / `per_job`）、
+  `jobs_with_overrides`、`jobs_total` 与原因，审查看这一处即可，不必逐段找参数。
 
 自己看一遍：
 
