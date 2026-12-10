@@ -79,8 +79,10 @@ def sample_plan(**overrides) -> dict:
                 "space_id": "LOC-01",
                 "axis_definition": "CHAR-A 与 CHAR-B 的主要视线轴",
                 "initial_positions": [
-                    {"character_id": "CHAR-A", "zone": "桌子左侧", "orientation": "面向CHAR-B", "gaze_target": "CHAR-B"},
-                    {"character_id": "CHAR-B", "zone": "门边", "orientation": "斜向桌面", "gaze_target": "文件"},
+                    {"character_id": "CHAR-A", "zone": "桌子左侧", "orientation": "面向CHAR-B", "gaze_target": "CHAR-B",
+                     "support": "椅面", "screen_layer": "midground"},
+                    {"character_id": "CHAR-B", "zone": "门边", "orientation": "斜向桌面", "gaze_target": "文件",
+                     "support": "双脚站立", "screen_layer": "background"},
                 ],
                 "movements": [
                     {"movement_id": "BLK-01", "character_id": "CHAR-B", "from": "门边", "to": "桌边",

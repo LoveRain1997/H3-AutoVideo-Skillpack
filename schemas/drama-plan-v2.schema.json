@@ -935,6 +935,19 @@
               },
               "gaze_target": {
                 "type": "string"
+              },
+              "support": {
+                "type": "string",
+                "minLength": 1
+              },
+              "screen_layer": {
+                "type": "string",
+                "enum": [
+                  "foreground",
+                  "midground",
+                  "background",
+                  "crossing"
+                ]
               }
             }
           }
