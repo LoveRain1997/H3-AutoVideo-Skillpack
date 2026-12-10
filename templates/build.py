@@ -1326,6 +1326,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                         origin = src_sid
                         break
             e["inherited_from"] = origin
+            e.pop("_runtime_input_slot", None)   # 内部临时字段，不写进参考清单
             declared = e.pop("_declared_picture_label", None)
             if declared and e.get("status") == "pending" and declared != e["picture_label"]:
                 errs.append(f"段 {sid}: runtime_refs 声明的 {declared} 与实际槽位顺序 "

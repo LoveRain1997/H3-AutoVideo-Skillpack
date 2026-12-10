@@ -165,3 +165,5 @@ Absolute Restrictions
 - `Unverified Assumptions`（C 项）单列，不当成错误，也不当通过证据。
 
 审计回执写到 `task/prompt-audit.md`，一段一节、G2/G3 分章；这是文本回执，不建 JSON、不打分、不加哈希。审计者不得替用户决定创作方向，用户保留最终取舍。
+
+输出范本（教学用，非通用检查表）：`core/quality/examples/prompt-self-audit-sample-input.md` + `prompt-self-audit-sample.md`，展示如何引原句举证、分 BLOCK/FIX/REVIEW、给最小修复与 Final Recheck。
