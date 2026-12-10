@@ -308,16 +308,17 @@ def cmd_project_create(args) -> int:
     )
     (root / "NEXT_STEPS.md").write_text(steps, encoding="utf-8")
     created.append("NEXT_STEPS.md")
-    # 启动脚本由 launcher_scripts 统一权威生成：先自检模板契约（坏模板直接 FAIL，
-    # 不产出能跑坏的 bat），再写工程双 bat + skillpack 根入口。
-    check = launcher_scripts.selfcheck()
-    if not check["ok"]:
-        print("FAIL 启动脚本模板自检未过：" + "；".join(check["issues"]), file=sys.stderr)
-        return 2
-    launcher_scripts.ensure_project_bat(root)
-    created.append("H3AutoVideo.bat")
-    launcher_scripts.ensure_project_ui_bat(root)
-    created.append("启动工程台.bat")
+    # 工程内双 bat（launcher_scripts 占位符注入）默认停用：问题未清零前不进主流程，
+    # 设 H3AV_LAUNCHER_BATS=1 才生成。开启时先自检模板契约，坏模板直接 FAIL 不产出坏 bat。
+    if launcher_scripts.launcher_bats_enabled():
+        check = launcher_scripts.selfcheck()
+        if not check["ok"]:
+            print("FAIL 启动脚本模板自检未过：" + "；".join(check["issues"]), file=sys.stderr)
+            return 2
+        launcher_scripts.ensure_project_bat(root)
+        created.append("H3AutoVideo.bat")
+        launcher_scripts.ensure_project_ui_bat(root)
+        created.append("启动工程台.bat")
     launcher_scripts.ensure_root_bat()
 
     entry = None

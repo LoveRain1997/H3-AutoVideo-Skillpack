@@ -53,7 +53,7 @@ python launcher/entry.py project run D:/H3Projects/demo            # 构建 + �
 python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 ```
 
-新建工程里带 `H3AutoVideo.bat`：无参数 = 构建 + 生成，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …` / `h3av_ui.py`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
+工程内的 `H3AutoVideo.bat` / `启动工程台.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时契约是：无参数 = 构建 + 生成 / 打开 UI 选中本工程，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …` / `h3av_ui.py`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
 
 界面上的两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程显示**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，界面只显示、不重新解析。
 

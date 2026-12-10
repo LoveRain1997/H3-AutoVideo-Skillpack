@@ -82,8 +82,8 @@ python scripts/h3av.py compat                                  # 版本支持范
 | 想做什么 | 入口 |
 |---|---|
 | 打开桌面工程台 | `python scripts/h3av_ui.py`；Windows 双击仓库根 `启动工程台.bat`（无黑框） |
-| 打开某个工程 | 工程目录里的 `启动工程台.bat`（无参数直接开 UI 并选中该工程） |
-| 跑工程（构建 + 生成） | 工程目录里的 `H3AutoVideo.bat`，或 `python scripts/h3av.py project run <工程>` |
+| 打开某个工程 | 工程台里选择，或 `python scripts/h3av_ui.py --project <工程>` |
+| 跑工程（构建 + 生成） | `python scripts/h3av.py project run <工程>`（工程内的 `H3AutoVideo.bat` 仅在 `H3AV_LAUNCHER_BATS=1` 下生成的旧工程里才有） |
 | 引擎扫描 / 设置 | 工程台「设置」页，或 `python scripts/h3av.py engines scan` |
 | 备份 / 还原 | 工程台项目页，或 `project backup/restore/inspect` |
 | 逐段生成 / 重试 / 段范围 | `project task`、`project task rerun`；工程台「进度」页 |
