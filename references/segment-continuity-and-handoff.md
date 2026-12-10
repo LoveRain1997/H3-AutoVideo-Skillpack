@@ -32,8 +32,8 @@
 
 ### 与导演计划的对应
 
-- 规划层：`task/drama/drama-plan.json` 每个 Job 写 `handoff_in` / `handoff_out`；跨 Job 缺失由 `gate.py` 报 `E_HANDOFF_MISSING`，实体/位置/持物/机位状态语义漂移报 `W_HANDOFF_MISMATCH`（交独立评审确认）。
-- 提示词层：组装时先写 `handoff_in` 作为可见开场状态，收尾严格落到 `handoff_out`；不依赖模型记住上一条提示词。
+- 规划层：`task/drama/drama-plan.json` 每个 Job 写 `handoff_in` / `handoff_out`；计划里缺锚点由 `tools/h3_rules/drama.py` 报 `N_HANDOFF_ANCHOR`，提示词开头/结尾没找到锚点原文报 `N_HANDOFF_IN` / `N_HANDOFF_OUT`——都只是 note，不阻断，也不要求逐字复述：机检只比对文本，状态是否真的接住交独立评审。
+- 提示词层：组装时先写 `handoff_in` 作为可见开场状态，收尾严格落到 `handoff_out`；不依赖模型记住上一条提示词。为消除 note 把锚点句机械复制到开头和结尾，会制造重复与多余动作约束，比留着 note 更糟。
 
 ---
 

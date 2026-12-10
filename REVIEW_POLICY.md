@@ -17,7 +17,14 @@
 
 ## 格式检查
 
-唯一入口 `tools/gate.py` → `tools/final_format.py`。只判断“不看内容也能判”的事：
+真实调用链分两条，别混：
+
+- **构建期**：`templates/build.py`（末尾）→ `tools/final_format.py` → 若存在 `project.json` 与短剧计划 → `tools/h3_rules/drama.py`。**`build.py` 不直接调用 `drama.py`**；`drama.py` 退出码 0 时 `final_format.py` 记 `h3-drama OK`，非零才转成失败。
+- **手动自查**：`python tools/gate.py <项目根>` 只是 `final_format.py` 的包装（不签发通过、不写状态文件），短剧同样会走到 `drama.py`。
+
+注意 `drama.py` 读的是 `project.json` 里的提示词，不是 `prompts/jobNN.md`：改了 Markdown 还没重新构建时，手动审计到的是上一次构建的正文。
+
+只判断“不看内容也能判”的事：
 
 - 文件编号齐全、顺序正确，与计划数量一致（dance / motion 是 `prompts/segNN.md`，drama 是 `prompts/jobNN.md`）
 - 每条时长、版本号与计划一致
@@ -26,8 +33,16 @@
 - 标签有角色、不重复
 - 正文无设计编号残留
 - 图片带 engine 与 sha256（缺失只提示）
+- 短剧：`project.json` 的段 id 必须覆盖计划里的 job id（缺段/重复段直接报 `E_SEGMENT_ID_*`，不按数组位置猜）
 
 `entry/outgoing`、句数预算、台词逐字、交接锚点、风格词、镜头几何、圈数、音频来源等语义项，一律只报 `N_*` / `W_*`，交 AI 与独立评审。
+
+## note 的权限（2026-12-10 明确）
+
+- `N_*` 是**审计线索**，不是返修命令。AI 可以逐条解释为什么不采纳；不必为了清零而改稿。
+- 为了清零而机械复制交接锚点、堆美术关键词，会制造重复句和多余动作约束，比留着 note 更伤提示词。
+- 名字也要说清楚：`N_ART_CHANNEL_KEYWORD_ABSENT` 表示“声明过的通道关键词没出现在正文”，不表示“美术没做到”；`N_HANDOFF_IN/OUT` 表示“锚点原文没找到”，不表示“状态没接住”。
+- 只有 `E_*` 进门禁；note 数量从来不作为退回重做的理由。
 
 **两种结果**：`FORMAT_OK` = 无格式错误；`FORMAT_ISSUES` = 有 JSON/字段/编号/时间码等格式错误，按位置修。**不写 `gate-status.json`，不产生 PASS/BLOCKED/INCOMPLETE，不检查批准与能力状态。**
 
