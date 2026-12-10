@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import queue
+import re
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -49,6 +50,7 @@ class H3avApp:
         self.service = service or H3avService()
         self.project = project
         self.catalog: dict = {}
+        self._task_id: str | None = None
         self._queue: "queue.Queue[tuple[str, str]]" = queue.Queue()
         self._build()
         self.root.after(200, self._drain)
@@ -119,8 +121,11 @@ class H3avApp:
         self.notebook.add(self._build_controls_tab(), text="策略")
         self.notebook.add(self._build_layers_tab(), text="四层")
         self.notebook.add(self._build_models_tab(), text="模型")
+        self.task_page = self._build_tasks_tab()
+        self.notebook.add(self.task_page, text="任务")
         self.notebook.add(self._build_artifacts_tab(), text="产物")
-        self.notebook.add(self._build_log_tab(), text="日志")
+        self.log_page = self._build_log_tab()
+        self.notebook.add(self.log_page, text="日志")
         return holder
 
     def _build_controls_tab(self) -> ttk.Frame:
@@ -225,6 +230,33 @@ class H3avApp:
         frame.pack(fill="both", expand=True)
         return page
 
+    def _build_tasks_tab(self) -> ttk.Frame:
+        page = ttk.Frame(self.root, padding=6)
+        bar = ttk.Frame(page)
+        bar.pack(fill="x")
+        ttk.Label(bar, text="段范围").pack(side="left")
+        self.task_scope_var = tk.StringVar()
+        ttk.Entry(bar, textvariable=self.task_scope_var, width=18).pack(side="left", padx=(4, 6))
+        ttk.Label(bar, text="留空=整片｜3-7｜1,5", foreground="#555").pack(side="left")
+        ttk.Button(bar, text="刷新", width=6, command=self.on_task_refresh).pack(side="right")
+        ttk.Button(bar, text="停止", width=6, command=self.on_task_stop).pack(side="right", padx=(4, 0))
+        ttk.Button(bar, text="继续", width=6, command=self.on_task_resume).pack(side="right", padx=(4, 0))
+        ttk.Button(bar, text="暂停", width=6, command=self.on_task_pause).pack(side="right", padx=(4, 0))
+        ttk.Button(bar, text="重跑", width=6, command=self.on_task_rerun).pack(side="right", padx=(4, 0))
+        ttk.Button(bar, text="启动", width=6, command=self.on_task_start).pack(side="right", padx=(8, 0))
+
+        frame, self.task_tree = _tree(
+            page, vm.TASK_COLUMNS,
+            {"任务": 210, "状态": 100, "阶段": 110, "创建": 150, "更新": 150})
+        frame.pack(fill="both", expand=True, pady=(6, 0))
+        self.task_tree.bind("<<TreeviewSelect>>", self._on_task_pick)
+
+        self.task_detail_text = tk.Text(page, height=8, wrap="word", background="#f5f5f0",
+                                        foreground="#222", relief="flat")
+        self.task_detail_text.pack(fill="x", pady=(6, 0))
+        self.task_detail_text.configure(state="disabled")
+        return page
+
     def _build_artifacts_tab(self) -> ttk.Frame:
         page = ttk.Frame(self.root, padding=6)
         top = ttk.LabelFrame(page, text="产物")
@@ -283,6 +315,141 @@ class H3avApp:
         tree.delete(*tree.get_children())
         for row in rows:
             tree.insert("", "end", values=row)
+
+    # ---------------------------------------------------------------- 任务
+
+    def _refresh_tasks(self):
+        tree = getattr(self, "task_tree", None)
+        if tree is None:
+            return
+        if not self.project:
+            tree.delete(*tree.get_children())
+            self._task_id = None
+            self._set_text(self.task_detail_text, "")
+            return
+        selected = self._task_id
+        try:
+            rows = self.service.list_tasks(self.project)
+        except CliError as ex:
+            self._say("读任务失败：" + ex.message)
+            return
+        tree.delete(*tree.get_children())
+        for row in rows:
+            task_id = str(row.get("task_id") or "")
+            if not task_id:
+                continue
+            values = vm.task_rows([row])[0]
+            try:
+                tree.insert("", "end", iid=task_id, values=values)
+            except tk.TclError:
+                continue
+        if selected and tree.exists(selected):
+            tree.selection_set(selected)
+        elif rows:
+            self._task_id = str(rows[0].get("task_id") or "")
+            tree.selection_set(self._task_id)
+        else:
+            self._task_id = None
+            self._set_text(self.task_detail_text, "")
+
+    def _on_task_pick(self, _event=None):
+        sel = self.task_tree.selection()
+        if not sel:
+            return
+        self._task_id = sel[0]
+        try:
+            task = self.service.task_status(self.project, self._task_id)
+        except CliError as ex:
+            self._set_text(self.task_detail_text, ex.message)
+            return
+        detail = vm.task_detail(task)
+        if task.get("log_path"):
+            detail += "\n日志路径 " + str(task["log_path"])
+        if task.get("attention"):
+            detail += "\n[注意] " + str(task["attention"])
+        self._set_text(self.task_detail_text, detail)
+
+    def _task_scope(self) -> dict:
+        """段范围：空=整片，3-7=区间，1,5=指定段，3=只第 3 段。"""
+        text = self.task_scope_var.get().strip()
+        if not text:
+            return {}
+        if not re.fullmatch(r"[\d,\s\-]+", text):
+            raise ValueError("段范围只写数字：留空、3-7、1,5 或 3")
+        if "-" in text:
+            if not re.fullmatch(r"\d+\s*-\s*\d+", text):
+                raise ValueError("段区间只写一个短横线，例如 3-7")
+            left, right = re.split(r"\s*-\s*", text, maxsplit=1)
+            return {"from_seg": left, "to_seg": right}
+        return {"segments": text}
+
+    def on_task_refresh(self):
+        self._refresh_tasks()
+        if self._task_id:
+            self._on_task_pick()
+        self._say("任务已刷新")
+
+    def on_task_start(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            scope = self._task_scope()
+            result = self.service.task_start(self.project, **scope)
+        except (ValueError, CliError) as ex:
+            messagebox.showwarning("启动不了", str(ex))
+            return
+        self._append_log(f"—— 任务启动 {result.get('task_id')} ——")
+        self._say(f"任务已启动 {result.get('task_id')}")
+        self.notebook.select(self.task_page)
+        self._refresh_tasks()
+
+    def on_task_rerun(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            scope = self._task_scope()
+        except ValueError as ex:
+            messagebox.showwarning("段范围不对", str(ex))
+            return
+        if not scope and not messagebox.askyesno(
+                "整片重跑", "会先归档旧产物、run.log 和运行状态，再从零重跑整片。继续？"):
+            return
+        try:
+            result = self.service.task_rerun(self.project, **scope)
+        except CliError as ex:
+            messagebox.showwarning("重跑不了", ex.message)
+            return
+        self._append_log(f"—— 任务重跑 {result.get('task_id')} ——")
+        self._say(f"重跑已启动 {result.get('task_id')}（{result.get('scope', '全片')}）")
+        self.notebook.select(self.task_page)
+        self._refresh_tasks()
+
+    def _task_action(self, action: str, label: str, confirm: bool = False):
+        if not self.project or not self._task_id:
+            self._say("先在任务表里选一个任务")
+            return
+        if confirm and not messagebox.askyesno(
+                label, f"确定{label}任务 {self._task_id}？停止在当前段结束后生效。"):
+            return
+        try:
+            self.service.task_control(self.project, action, task_id=self._task_id)
+        except CliError as ex:
+            messagebox.showwarning(label + "失败", ex.message)
+            return
+        self._append_log(f"—— 任务{label} {self._task_id} ——")
+        self._say(f"已请求{label} {self._task_id}")
+        self._refresh_tasks()
+
+    def on_task_pause(self):
+        self._task_action("pause", "暂停")
+
+    def on_task_resume(self):
+        self._task_action("resume", "继续")
+
+    def on_task_stop(self):
+        self._task_action("stop", "停止", confirm=True)
 
     def refresh_projects(self):
         try:
@@ -351,6 +518,7 @@ class H3avApp:
             self._fill_resolution(self.service.read_resolution(self.project))
         except CliError:
             self.resolution_hint.set("这个工程还没构建出 reference-resolution.json")
+        self._refresh_tasks()
         self._say("就绪")
 
     def _render_params(self):
@@ -613,7 +781,7 @@ class H3avApp:
         lines = [f"[{i.get('level')}] {i.get('code')}：{i.get('message')}" for i in issues]
         self._append_log("—— 参数检查 ——")
         self._append_log("\n".join(lines) if lines else "没有问题：账本与目录一致。")
-        self.notebook.select(5)
+        self.notebook.select(self.log_page)
         self._say(f"检查完成：{result.get('errors', 0)} 个错误，{result.get('warnings', 0)} 个警告")
 
     def on_refresh(self):
@@ -638,7 +806,7 @@ class H3avApp:
                 self._queue.put(("done", label))
 
         threading.Thread(target=worker, daemon=True).start()
-        self.notebook.select(5)
+        self.notebook.select(self.log_page)
 
     def _drain(self):
         try:

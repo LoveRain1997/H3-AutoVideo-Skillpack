@@ -15,6 +15,7 @@ MODEL_COLUMNS = ("类别", "文件", "格式 / 量化", "已装", "已登记", "
 ARTIFACT_COLUMNS = ("类别", "名称", "路径")
 CONTROL_COLUMNS = ("控制项", "显示名", "当前值", "可改层", "说明")
 RESOLUTION_COLUMNS = ("内容", "来源 / 槽位")
+TASK_COLUMNS = ("任务", "状态", "阶段", "创建", "更新")
 
 
 def _text(value) -> str:
@@ -206,3 +207,40 @@ def lora_detail(row: list[str]) -> str:
 
 def lora_strength_param(file_name: str) -> str:
     return f"lora.{lora_stem(file_name)}.strength"
+
+
+def _stamp(value) -> str:
+    text = str(value or "")
+    return text[:19].replace("T", " ")
+
+
+def task_rows(tasks: list[dict]) -> list[list[str]]:
+    rows: list[list[str]] = []
+    for task in tasks or []:
+        rows.append([
+            str(task.get("task_id") or ""),
+            str(task.get("state") or ""),
+            str(task.get("phase") or ""),
+            _stamp(task.get("created_at")),
+            _stamp(task.get("updated_at")),
+        ])
+    return rows
+
+
+def task_detail(task: dict) -> str:
+    if not task:
+        return ""
+    lines = [
+        f"{task.get('task_id') or '-'}｜{task.get('state') or '-'}｜{task.get('phase') or '-'}",
+        f"PID {task.get('pid') or '-'}｜worker {task.get('worker_pid') or '-'}｜"
+        f"退出码 {task.get('exit_code') if task.get('exit_code') is not None else '-'}",
+        f"创建 {_stamp(task.get('created_at')) or '-'}｜"
+        f"更新 {_stamp(task.get('updated_at')) or '-'}｜"
+        f"结束 {_stamp(task.get('finished_at')) or '-'}",
+    ]
+    if task.get("error"):
+        lines.append("错误 " + str(task["error"]))
+    log = task.get("log_path") or task.get("log")
+    if log:
+        lines.append("日志 " + str(log))
+    return "\n".join(lines)
