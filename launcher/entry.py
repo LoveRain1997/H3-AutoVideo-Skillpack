@@ -13,38 +13,142 @@
 
     python tools/build_launcher_exe.py
 
-打包只包启动壳，不内嵌 Python 运行时以外的东西：CLI、构建脚本、Runner
-仍然从 Skillpack 目录读，工程目录与安装目录保持分离。
+冻结后的运行时协议：
+
+- EXE 是**启动器**，不是 Python 解释器。它先解析 Skillpack 根与真实 Python，
+  再用 `python <scripts/h3av.py | scripts/h3av_ui.py> ...` 委派执行。
+- 根按 `H3_SKILLPACK_ROOT` → EXE 所在目录（及上级）→ 源码位置解析。
+- CLI、构建脚本、Runner 始终从磁盘上的 Skillpack 读，不内嵌进 EXE；
+  因此升级 Skillpack 不用重打 EXE，也不会封成脱离仓库的黑盒。
+- 需要本机 Python 3.9+；可用 `H3AV_PYTHON` 指定解释器。
+- `H3AutoVideo.exe __runtime` 打印自检信息（根 / Python / 各入口是否存在）。
 """
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+ROOT_MARKERS = ("scripts/h3av.py", "tools/final_format.py")
 
 
-def _export_root() -> None:
-    """打包后仍让子进程找到 Skillpack（H3_SKILLPACK_ROOT 优先，其次本文件位置）。"""
-    import os
-    os.environ.setdefault("H3_SKILLPACK_ROOT", str(REPO))
+def _looks_like_root(p: Path) -> bool:
+    try:
+        return all((p / m).is_file() for m in ROOT_MARKERS)
+    except OSError:
+        return False
+
+
+def _candidate_roots() -> list[Path]:
+    out: list[Path] = []
+    env = os.environ.get("H3_SKILLPACK_ROOT")
+    if env:
+        out.append(Path(env))
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        out += [exe_dir, exe_dir.parent, exe_dir.parent.parent, Path.cwd()]
+    here = Path(__file__).resolve()
+    out += [here.parents[1], Path.cwd()]
+    return out
+
+
+def _root() -> Path:
+    for c in _candidate_roots():
+        if _looks_like_root(c):
+            return c.resolve()
+    raise RuntimeError(
+        "找不到 Skillpack 根（需要 scripts/h3av.py 与 tools/final_format.py）。"
+        "把 H3AutoVideo.exe 放在 Skillpack 根目录，或设置 H3_SKILLPACK_ROOT；"
+        f"当前尝试：{', '.join(str(c) for c in _candidate_roots())}")
+
+
+def _python() -> list[str]:
+    """真实 Python 命令前缀；冻结时绝不返回 EXE 自身。"""
+    env = os.environ.get("H3AV_PYTHON")
+    if env:
+        p = Path(env)
+        if p.is_file():
+            return [str(p)]
+        found = shutil.which(env)
+        if found:
+            return [found]
+        raise RuntimeError(f"H3AV_PYTHON 指向的 Python 不存在：{env}")
+    if not getattr(sys, "frozen", False) and Path(sys.executable).is_file():
+        return [sys.executable]
+    for name in ("python", "python3"):
+        found = shutil.which(name)
+        if found:
+            return [found]
+    if os.name == "nt":
+        found = shutil.which("py")
+        if found:
+            return [found, "-3"]
+    raise RuntimeError(
+        "冻结启动壳需要本机 Python 3.9+ 来执行 Skillpack 的 CLI / 构建 / Runner。"
+        "装好 Python 并加入 PATH，或用 H3AV_PYTHON 指向 python.exe。")
+
+
+ROOT = _root()
+
+
+def _env() -> dict:
+    env = dict(os.environ)
+    env["H3_SKILLPACK_ROOT"] = str(ROOT)
+    env.setdefault("PYTHONUTF8", "1")
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    return env
+
+
+def _run(script: Path, args: list[str]) -> int:
+    cmd = [*_python(), str(script), *args]
+    return subprocess.call(cmd, env=_env())
+
+
+def _runtime_report() -> int:
+    try:
+        python = _python()
+    except RuntimeError as e:
+        python, err = [], str(e)
+    else:
+        err = ""
+    cli = ROOT / "scripts" / "h3av.py"
+    print(json.dumps({
+        "frozen": bool(getattr(sys, "frozen", False)),
+        "executable": sys.executable,
+        "root": str(ROOT),
+        "python": python,
+        "python_error": err,
+        "cli": str(cli),
+        "cli_exists": cli.is_file(),
+        "project_cli_exists": (ROOT / "tools" / "project_cli.py").is_file(),
+        "runner_exists": (ROOT / "runner" / "run_all.py").is_file(),
+    }, ensure_ascii=False, indent=2))
+    return 0 if python else 2
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    _export_root()
-    if str(REPO / "scripts") not in sys.path:
-        sys.path.insert(0, str(REPO / "scripts"))
+    os.environ["H3_SKILLPACK_ROOT"] = str(ROOT)
+    if args[:1] == ["__runtime"]:
+        return _runtime_report()
     if not args:
-        import h3av_ui
-        return h3av_ui.main([])
+        return _run(ROOT / "scripts" / "h3av_ui.py", [])
     if args[0] in ("--gui", "gui"):
-        import h3av_ui
-        return h3av_ui.main(args[1:])
-    import h3av
-    sys.argv = [str(Path(__file__).resolve()), *args]
-    return h3av.main()
+        return _run(ROOT / "scripts" / "h3av_ui.py", args[1:])
+    return _run(ROOT / "scripts" / "h3av.py", args)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+    try:
+        raise SystemExit(main())
+    except RuntimeError as e:
+        print(f"ERROR {e}", file=sys.stderr)
+        raise SystemExit(2)

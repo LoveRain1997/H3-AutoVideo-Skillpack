@@ -16,11 +16,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+def _root() -> Path:
+    env = os.environ.get("H3_SKILLPACK_ROOT")
+    if env and (Path(env) / "tools" / "final_format.py").is_file():
+        return Path(env).resolve()
+    return Path(__file__).resolve().parent.parent
+
+
+ROOT = _root()
 
 
 def run(root: Path, report: Path | None = None):

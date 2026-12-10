@@ -505,9 +505,18 @@ python launcher/entry.py project run D:\H3Projects\demo --dry-run --build-only
 ```
 
 每个新建工程里会带一个 `H3AutoVideo.bat`：不带参数就是「构建 + 生成」，带参数原样
-转给 CLI，AI/脚本可以直接调用它。想打成 exe（可选，需本机装 PyInstaller）：
-`python tools/build_launcher_exe.py`——打包的只是启动壳，CLI、构建脚本、Runner
-仍从 Skillpack 目录读，不会封成脱离仓库的黑盒。
+转给 CLI，AI/脚本可以直接调用它；若 `H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe`，
+bat 优先调 exe，没有才回落 `python launcher/entry.py`。
+
+想打成 exe（可选，需本机装 PyInstaller）：`python tools/build_launcher_exe.py`。
+打包的只是启动壳，CLI、构建脚本、Runner 仍从 Skillpack 目录读，不会封成脱离仓库的
+黑盒。冻结后的 **EXE 不是 Python 解释器**，也不内嵌 Python：它按
+`H3_SKILLPACK_ROOT` → EXE 所在目录及上级 → 源码位置找仓库，再解析真实 Python
+（`H3AV_PYTHON` > PATH 的 `python` / `py -3`），最后用 `python scripts/h3av.py …`
+或 `python scripts/h3av_ui.py` 委派执行。所以运行环境需要 Python 3.9+。
+分发时把 `H3AutoVideo.exe` 放在 Skillpack 根目录即可；放到别处就设置
+`H3_SKILLPACK_ROOT`。打包脚本结束前会真实调用 `__runtime`、`--version` 和
+`project list --json`，三项都过才算成功，不再只看窗口是否弹出。
 
 > `h3_launcher.py` 是另一个工具：只看单份 ComfyUI API 工作流、手动提交一次生成，
 > 不做多项目管理，也不代替工程台。

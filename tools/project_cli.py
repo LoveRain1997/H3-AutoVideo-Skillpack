@@ -41,7 +41,23 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+def _repo_root() -> Path:
+    """冻结壳与源码共用：`H3_SKILLPACK_ROOT`（校验过）优先，其次本文件位置。
+
+    本模块由 scripts/h3av.py 按路径动态加载；冻结后 __file__ 在打包目录里，
+    不能用来推模板与启动脚本的位置。
+    """
+    env = os.environ.get("H3_SKILLPACK_ROOT")
+    if env and (Path(env) / "scripts" / "h3av.py").is_file() \
+            and (Path(env) / "tools" / "final_format.py").is_file():
+        return Path(env).resolve()
+    return Path(__file__).resolve().parents[1]
+
+
+REPO = _repo_root()
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import runtime_paths  # noqa: E402  （tools/runtime_paths.py：冻结运行时协议）
 
 LAYERS = ("project", "target", "job", "run")
 TEMPLATES = ("dance", "drama")
@@ -272,11 +288,19 @@ def cmd_project_create(args) -> int:
         "@echo off\r\nsetlocal\r\n"
         "set \"HERE=%~dp0\"\r\n"
         f"if not defined H3_SKILLPACK_ROOT set \"H3_SKILLPACK_ROOT={REPO}\"\r\n"
-        "if not defined H3AV_PYTHON set \"H3AV_PYTHON=python\"\r\n"
-        "if \"%~1\"==\"\" (\r\n"
-        "  \"%H3AV_PYTHON%\" \"%H3_SKILLPACK_ROOT%\\launcher\\entry.py\" project run \"%HERE%.\"\r\n"
+        "if exist \"%H3_SKILLPACK_ROOT%\\H3AutoVideo.exe\" (\r\n"
+        "  if \"%~1\"==\"\" (\r\n"
+        "    \"%H3_SKILLPACK_ROOT%\\H3AutoVideo.exe\" project run \"%HERE%.\"\r\n"
+        "  ) else (\r\n"
+        "    \"%H3_SKILLPACK_ROOT%\\H3AutoVideo.exe\" %*\r\n"
+        "  )\r\n"
         ") else (\r\n"
-        "  \"%H3AV_PYTHON%\" \"%H3_SKILLPACK_ROOT%\\launcher\\entry.py\" %*\r\n"
+        "  if not defined H3AV_PYTHON set \"H3AV_PYTHON=python\"\r\n"
+        "  if \"%~1\"==\"\" (\r\n"
+        "    \"%H3AV_PYTHON%\" \"%H3_SKILLPACK_ROOT%\\launcher\\entry.py\" project run \"%HERE%.\"\r\n"
+        "  ) else (\r\n"
+        "    \"%H3AV_PYTHON%\" \"%H3_SKILLPACK_ROOT%\\launcher\\entry.py\" %*\r\n"
+        "  )\r\n"
         ")\r\n"
         "exit /b %errorlevel%\r\n", encoding="utf-8")
     created.append("H3AutoVideo.bat")
@@ -308,13 +332,13 @@ def cmd_project_run(args) -> int:
         if not build_script.is_file():
             print(f"FAIL 工程里没有 task/build.py：{root}", file=sys.stderr)
             return 2
-        plan.append(("build", [sys.executable, str(build_script)]
+        plan.append(("build", runtime_paths.py_cmd(build_script, cwd=root)
                      + (["--dry-run"] if args.dry_run else []) + list(args.build_arg or [])))
     if not args.build_only:
         if not run_script.is_file():
             print(f"FAIL 工程里没有 run_all.py：{root}", file=sys.stderr)
             return 2
-        plan.append(("generate", [sys.executable, str(run_script), *list(args.run_arg or [])]))
+        plan.append(("generate", runtime_paths.py_cmd(run_script, cwd=root) + list(args.run_arg or [])))
 
     results = []
     for label, cmd in plan:

@@ -59,3 +59,7 @@ script-analysis/
 *.vtt
 # 本包自有的字幕文件不受影响
 !docs/subs.srt
+
+# 本地 EXE 打包环境与产物（不进分发包）
+.build-venv/
+dist/
