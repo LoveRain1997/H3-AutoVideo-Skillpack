@@ -11,11 +11,9 @@
 from __future__ import annotations
 
 import os
-import queue
 import re
 import subprocess
 import sys
-import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -55,9 +53,7 @@ class H3avApp:
         self.catalog: dict = {}
         self._task_id: str | None = None
         self._engine_loaded_for: str | None = None
-        self._queue: "queue.Queue[tuple[str, str]]" = queue.Queue()
         self._build()
-        self.root.after(200, self._drain)
         self.refresh_projects()
         if project:
             self.select_project(project)
@@ -572,6 +568,20 @@ class H3avApp:
         self.notebook.select(self.task_page)
         self._refresh_tasks()
 
+    def _start_quick(self, label: str, **kwargs):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            result = self.service.task_start(self.project, **kwargs)
+        except CliError as ex:
+            messagebox.showwarning(label + "失败", ex.message)
+            return
+        self._append_log(f"—— {label} {result.get('task_id')} ——")
+        self._say(f"{label}已启动 {result.get('task_id')}")
+        self.notebook.select(self.task_page)
+        self._refresh_tasks()
+
     def on_task_rerun(self):
         if not self.project:
             self._say("先选一个工程")
@@ -1025,56 +1035,17 @@ class H3avApp:
         if self.project:
             self.reload_all()
 
-    # ---------------------------------------------------------------- 长任务
-
-    def _run_task(self, label: str, factory):
-        self._append_log(f"—— {label} ——")
-
-        def worker():
-            try:
-                for _kind, text in factory():
-                    self._queue.put(("line", text))
-            except CliError as ex:
-                self._queue.put(("line", "〔失败〕" + ex.message))
-            except Exception as ex:  # noqa: BLE001
-                self._queue.put(("line", "〔失败〕" + repr(ex)))
-            finally:
-                self._queue.put(("done", label))
-
-        threading.Thread(target=worker, daemon=True).start()
-        self.notebook.select(self.log_page)
-
-    def _drain(self):
-        try:
-            while True:
-                kind, text = self._queue.get_nowait()
-                if kind == "line":
-                    self._append_log(text)
-                else:
-                    self._say(f"{text} 结束")
-                    if self.project:
-                        self.reload_all()
-        except queue.Empty:
-            pass
-        self.root.after(200, self._drain)
+    # ---------------------------------------------------------------- 快捷执行
 
     def on_build(self):
-        if not self.project:
-            self._say("先选一个工程")
-            return
-        self._run_task("构建", lambda: self.service.build(self.project))
+        """菜单里的构建也走 task start，和任务页同一套状态/日志/停止语义。"""
+        self._start_quick("构建", build_only=True)
 
     def on_build_dry(self):
-        if not self.project:
-            self._say("先选一个工程")
-            return
-        self._run_task("构建（试跑）", lambda: self.service.build(self.project, dry_run=True))
+        self._start_quick("构建（试跑）", build_only=True, dry_run=True)
 
     def on_generate(self):
-        if not self.project:
-            self._say("先选一个工程")
-            return
-        self._run_task("生成", lambda: self.service.generate(self.project))
+        self._start_quick("生成", generate_only=True)
 
 
 def main(argv=None) -> int:

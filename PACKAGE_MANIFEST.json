@@ -1,6 +1,6 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.17",
+  "version": "0.9.18",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
   "file_count": 402,
@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 71236,
-      "sha256": "30990b1ad1f8e7a32901f3bcf1a2f42d3917ae89ee90fbf4dabf70d7a7d12ee5"
+      "sha256": "efa6e621a87748b784c55784b3d8ba8fbc92798c1d18f9822a08e2a226f258be"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 44910,
-      "sha256": "63280c83260cfa5e9b8fe85a584d63ab6d6038284f21237ae75b662f44021723"
+      "bytes": 45091,
+      "sha256": "99432608b73c45662d8515708ea771a8a15627960365655e8d09ad6b1d656159"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -87,8 +87,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 31542,
-      "sha256": "d44deb03b736f80b8d87aedd76b0823fddc6e72df858e5d1050aaa1cdc3b9c83"
+      "bytes": 31761,
+      "sha256": "f0b6e2eee97e5cbbf97bf7eb19854d1cdc23238cf1c3281d67d7115f8f4db6da"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 20985,
-      "sha256": "99dacd5f032524a62d857488b8087bbf0a1b519c24da52593d2e072251d40e7a"
+      "bytes": 21613,
+      "sha256": "5ee506a8f8ad6afc9304d898cee8ba6b23f85d1ca7815bc4c32ec5ebf867a896"
     },
     {
       "path": "apps/__init__.py",
@@ -127,13 +127,13 @@
     },
     {
       "path": "apps/h3av_ui/app.py",
-      "bytes": 48610,
-      "sha256": "06d4948790ed6d50209e40deaa46f805fec8b2c540f472ad8a48220ecc791bb8"
+      "bytes": 47720,
+      "sha256": "ba6a945760553ba3e4e4f3070aebee0e9edd0c76e06fe841fbe491b77007b671"
     },
     {
       "path": "apps/h3av_ui/service.py",
-      "bytes": 15347,
-      "sha256": "5f897c2c8cc88075cb3a0cc4ab45cf6f55a2b88b51c3cea52cf090409031dd60"
+      "bytes": 15553,
+      "sha256": "4e5ef3f0b913c7a55ed564bbb290978bcf8d22ca17a6f825c45898059ff32606"
     },
     {
       "path": "apps/h3av_ui/view_model.py",
@@ -1307,8 +1307,8 @@
     },
     {
       "path": "tests/test_h3av_ui.py",
-      "bytes": 13809,
-      "sha256": "a1bd68d771aca047752ab6fbc8da4503c18f54c1027ab7bad9d09d6955b30737"
+      "bytes": 14140,
+      "sha256": "68e138c13da6471c48d766c758d237a988c5dcd5a9fdeb9d03e01db848a296bf"
     },
     {
       "path": "tests/test_launcher_runtime.py",
