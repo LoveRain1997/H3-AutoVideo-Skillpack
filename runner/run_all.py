@@ -471,18 +471,34 @@ def sha256_file(path) -> str:
 
 # 工程目录里往往放一份 run_all.py 拷贝。拷贝一旦过期，能力口径、预检规则、
 # 测试结论全是旧的（本轮就踩到过：旧副本把两条参考悄悄拼成一条）。
-RUNNER_SOURCE = Path(os.environ.get("H3_RUNNER_SOURCE")
-                     or r"D:\Users\Administrator\StudioProjects\H3-AutoVideo-Skillpack\runner\run_all.py")
+# 仓库源的位置一律运行时推算，绝不写死本机路径（否则工程分发到别的机器后
+# 漂移检测永久失效，且把安装者路径泄露进每个工程）：
+#   1. H3_RUNNER_SOURCE 显式指定（最高优先）
+#   2. H3_SKILLPACK_ROOT/runner/run_all.py（工程台与 launcher 都设了这个变量）
+#   3. BASE/runner/run_all.py（某些布局把仓库根当工程根）
+# 都找不到就返回 None，check_runner_drift 跳过——不报错、不假装检查过。
+def _runner_source() -> Path | None:
+    explicit = os.environ.get("H3_RUNNER_SOURCE")
+    if explicit:
+        p = Path(explicit).expanduser()
+        return p if p.is_file() else None
+    root = os.environ.get("H3_SKILLPACK_ROOT")
+    if root:
+        p = Path(root).expanduser() / "runner" / "run_all.py"
+        if p.is_file():
+            return p
+    p = BASE / "runner" / "run_all.py"
+    return p if p.is_file() else None
 
 
 def check_runner_drift():
     """本工程的 run_all.py 与仓库源不一致时大声提醒；找不到源（别的机器）就跳过。"""
     me = Path(__file__).resolve()
     try:
-        src = RUNNER_SOURCE.resolve()
+        src = _runner_source()
     except Exception:
         return
-    if not src.is_file() or src == me:
+    if src is None or src.resolve() == me:
         return
     try:
         same = sha256_file(me) == sha256_file(src)
