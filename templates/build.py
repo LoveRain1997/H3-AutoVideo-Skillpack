@@ -1553,6 +1553,7 @@ def main() -> int:
         # 四层覆盖（Run > Job > Target > 项目默认 > 引擎默认）解析成「本次实际生效参数」，
         # 落到真实工作流上，并写出生效快照；映射对不上真实节点/字段 → 构建失败。
         ledger_cfg = cfg.get("parameters")
+        resolved = None
         if isinstance(ledger_cfg, dict):
             pl = load_skill_module(cfg, "parameter_ledger")
             resolved = pl.resolve(ledger_cfg, engine_name, graph=wf_graph)
@@ -1582,6 +1583,43 @@ def main() -> int:
                 "params": {pid: {"value": e.get("value"), "source": e.get("source")}
                            for pid, e in (snap.get("params") or {}).items()},
             }
+
+        # ---- 模型 / LoRA 清单与动态参数描述（规格 P1）--------------------------
+        # 目录来自真实来源，一处都不猜：Tela = 包内单节点模板的真实输入槽 + 本机
+        # 已装权重；ComfyUI = 真实 API 工作流里的 Loader / 采样节点 + 本机模型目录。
+        # 账本里的参数逐条对目录：未知参数 → 警告；值不在已装清单 / 枚举之外 → 构建失败。
+        repo = find_skillpack_root(cfg)
+        mc = load_repo_module(repo, "model_catalog")
+        pc = load_repo_module(repo, "parameter_catalog")
+        models_cat = mc.build_catalog(
+            engines=(engine_name,),
+            project_dir=root,
+            models_dir=(cfg.get("execution_policy") or {}).get("tela_models") or None)
+        definitions = (ledger_cfg or {}).get("definitions") if isinstance(ledger_cfg, dict) else None
+        catalog = pc.build_parameter_catalog(
+            models_cat, engine=engine_name,
+            template_inputs=t_inputs if engine_name == "tela" else None,
+            graph=wf_graph if engine_name != "tela" else None,
+            definitions=definitions)
+        if resolved:
+            pc.overlay_resolved(catalog, resolved)
+        cat_issues = pc.validate_against_catalog((resolved or {}).get("params") or {}, catalog)
+        cat_errs = [i for i in cat_issues if i["level"] == "error"]
+        if cat_errs:
+            raise BuildError("参数与目录不一致：\n"
+                             + "\n".join(f"  [{i['code']}] {i['message']}" for i in cat_errs))
+        for i in cat_issues:
+            if i["level"] == "warning":
+                notes.append(f"参数目录：{i['message']}")
+        writes[root / "parameter-catalog.json"] = dumps(catalog)
+        writes[root / "model-catalog.json"] = dumps(models_cat)
+        project["parameter_catalog"] = {
+            "file": "parameter-catalog.json",
+            "engine": engine_name,
+            "parameters": len(catalog.get("parameters") or []),
+            "loras": len(catalog.get("loras") or []),
+        }
+        project["model_catalog"] = {"file": "model-catalog.json", "engine": engine_name}
 
         # copy 必须先算出来：它写的目标文件在 precheck 眼里是「本工程会产出」的路径。
         # 反过来（先 precheck 后 copy）会让任何「音频放 task/、靠 copy 落进 segments/audio」

@@ -15,6 +15,15 @@ Commands (phase 1):
   knowledge verify     rehash registered sources, report drift
   skill-source         report which SKILL.md actually wins in this host
 
+Commands (phase 2 — 工程与配置管理，规格 P1):
+  project list/add/remove/show    工程登记与状态
+  config show/layers/get/set/unset  四层参数配置读写
+  models list                     模型 / LoRA 清单
+  params list/check               参数描述目录与兼容性检查
+
+  这四组由 tools/project_cli.py 实现，CLI 是唯一执行入口：界面只管项目、
+  配置与产物，真正的构建与生成仍然走这里。
+
 Rule: this tool never downloads, never installs, never overwrites user files,
 never writes personal data into the skillpack repo.
 """
@@ -406,6 +415,32 @@ def ensure_dirs_ok() -> bool:
         return False
 
 
+# ---------------------------------------------------------------- 工程与配置
+
+PROJECT_CLI_CMDS = ("project", "config", "models", "params")
+
+
+def load_tool(name: str):
+    """加载 skill 仓库里的 tools/ 模块（不靠 sys.path）。"""
+    import importlib.util
+    path = REPO / "tools" / f"{name}.py"
+    if not path.is_file():
+        print(f"FAIL 找不到 {path}", file=sys.stderr)
+        return None
+    spec = importlib.util.spec_from_file_location(f"_h3_{name}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def dispatch_project_cli(argv: list[str]) -> int:
+    """工程与配置管理：派发给 tools/project_cli.py（CLI 唯一执行入口）。"""
+    mod = load_tool("project_cli")
+    if mod is None:
+        return 2
+    return mod.main(argv)
+
+
 def cmd_knowledge_register(a) -> int:
     p = Path(a.path).expanduser().resolve()
     if not p.is_dir():
@@ -496,6 +531,9 @@ def cmd_knowledge_verify(a) -> int:
 
 
 def main() -> int:
+    argv = sys.argv[1:]
+    if argv and argv[0] in PROJECT_CLI_CMDS:
+        return dispatch_project_cli(argv)
     ap = argparse.ArgumentParser(description="H3 AutoVideo Portable Core (cross-Agent)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")

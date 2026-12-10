@@ -152,28 +152,65 @@ def _value_and_meta(raw):
     return raw, None, None
 
 
-def _merge_loras(layers: list[tuple[str, dict]]) -> list[dict]:
-    """按文件 stem 逐字段合并 LoRA；显式空列表表示清空预置 LoRA。"""
+def _parse_lora_spec(spec) -> dict:
+    """file:strength:mode（Tela 的 lora 槽格式）→ LoRA 对象。"""
+    parts = str(spec or "").split(":")
+    out = {"file": parts[0].strip(), "strength": None, "mode": None}
+    if len(parts) > 1 and parts[1] != "":
+        try:
+            out["strength"] = float(parts[1])
+        except ValueError:
+            out["strength"] = None
+    if len(parts) > 2 and parts[2]:
+        out["mode"] = parts[2].strip()
+    return out
+
+
+def _merge_loras(layers: list[tuple[str, dict]], base_specs=None) -> list[dict]:
+    """按文件 stem 逐字段合并 LoRA。
+
+    合并规则（一条都不含糊）：
+    - 引擎默认（模板 lora 槽）里的预置 LoRA 是基础集合；
+    - 某一层写了 `loras` 列表 → **该层替换**它下面的集合（同 stem 的字段仍按层合并）；
+    - 显式空列表 = 清空（连预置一起清）；
+    - 没有任何层写 `loras` → 预置原样保留（加一个 parameters 段不会把预置 LoRA 抹掉）；
+    - `enabled: false` → 这个 LoRA 不下发到引擎。
+    """
     merged: dict[str, dict] = {}
     order: list[str] = []
     cleared = False
+    declared = False
+    base: dict[str, dict] = {}
+    base_order: list[str] = []
+    for spec in base_specs or []:
+        item = _parse_lora_spec(spec)
+        if not item["file"]:
+            continue
+        stem = _lora_stem(item["file"])
+        base[stem] = {"file": item["file"], "strength": item["strength"],
+                      "mode": item["mode"], "enabled": True, "note": None,
+                      "source": "engine_default"}
+        base_order.append(stem)
     for source, layer in layers:
         if not isinstance(layer, dict) or "loras" not in layer:
             continue
         raw = layer.get("loras")
-        if raw is None:
-            merged, order, cleared = {}, [], True
+        if raw is None or (isinstance(raw, list) and not raw):
+            merged, order, cleared, declared = {}, [], True, True
             continue
         if not isinstance(raw, list):
             continue
-        if not raw:
-            merged, order, cleared = {}, [], True
-            continue
         cleared = False
+        declared = True
+        # 该层替换下面的集合；同 stem 的字段沿用下层（没写就继承预置的值）
+        prev = dict(base)
+        prev.update(merged)
+        merged, order = {}, []
         for item in raw:
             if not isinstance(item, dict) or not item.get("file"):
                 continue
             stem = _lora_stem(item["file"])
+            old = prev.get(stem) or {}
             if stem not in merged:
                 merged[stem] = {"file": item.get("file"), "strength": None,
                                 "mode": None, "enabled": True, "note": None}
@@ -182,11 +219,16 @@ def _merge_loras(layers: list[tuple[str, dict]]) -> list[dict]:
             for k in ("file", "strength", "mode", "enabled", "note"):
                 if k in item:
                     cur[k] = item[k]
+                elif old.get(k) is not None:
+                    cur[k] = old.get(k)
             cur.setdefault("enabled", True)
             cur["source"] = source
     if cleared:
         return []
-    return [merged[s] for s in order]
+    if declared:
+        return [merged[s] for s in order]
+    # 没有任何层声明 LoRA → 引擎默认的预置原样保留
+    return [base[s] for s in base_order]
 
 
 def _merge_model(layers: list[tuple[str, dict]]) -> dict:
@@ -267,7 +309,8 @@ def resolve(ledger: dict, engine: str, *, job_id: str | None = None,
         layers.append(("run", runs[run_id]))
 
     params: dict[str, dict] = {}
-    for pid, entry in engine_defaults(engine, graph, definitions).items():
+    defaults = engine_defaults(engine, graph, definitions)
+    for pid, entry in defaults.items():
         params[pid] = dict(entry)
     for source, layer in layers:
         for pid, entry in expand_layer(layer, source).items():
@@ -279,7 +322,17 @@ def resolve(ledger: dict, engine: str, *, job_id: str | None = None,
         params[pid] = {"value": entry["value"], "mapping": None,
                        "note": None, "source": entry["source"]}
 
-    loras = _merge_loras(layers)
+    base_specs = list((defaults.get("lora.list") or {}).get("value") or [])
+    loras = _merge_loras(layers, base_specs)
+    # 层里显式写的 lora.<stem>.<字段> → 覆盖合并后的 LoRA 对象，
+    # 否则引擎槽（lora.list）仍用旧值，界面改了等于没改。
+    for lora in loras:
+        stem = _lora_stem(lora.get("file"))
+        for suffix, key in (("file", "file"), ("strength", "strength"),
+                            ("mode", "mode"), ("enabled", "enabled")):
+            flat = params.get(f"lora.{stem}.{suffix}")
+            if flat and flat.get("source") in ("project", "target", "job", "run"):
+                lora[key] = flat.get("value")
     for lora in loras:
         stem = _lora_stem(lora["file"])
         src = lora.get("source") or "project"
@@ -310,8 +363,9 @@ def resolve(ledger: dict, engine: str, *, job_id: str | None = None,
             entry["mapping"] = dict(dfn["mapping"])
 
     if engine == "tela":
+        enabled = [l for l in loras if l.get("enabled", True)]
         params["lora.list"] = {
-            "value": [compose_lora_spec(l) for l in loras] if loras else ["none"],
+            "value": [compose_lora_spec(l) for l in enabled] if enabled else ["none"],
             "mapping": {"node": TELA_NODE, "field": "lora"},
             "note": "Tela 的 lora 槽是 file:strength:mode 列表；空列表写 none 表示清除预置 LoRA",
             "source": "derived",

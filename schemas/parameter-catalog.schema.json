@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "parameter-catalog",
+  "description": "动态参数描述（parameter-catalog/v1）。规格来源：《H3 生成工程系统改造方案》P1「动态参数描述、模型清单、LoRA 清单及兼容性检查」。每个参数写清：类型与显示名、当前值与默认值、继承来源、允许的取值范围与选项、引擎映射（真实节点号 + 字段）、可修改的层级、是否需要重新构建工作流、是否需要重新加载模型、是否需要重新生成视频、兼容性与验证状态。目录内容来自真实来源——Tela 取包内单节点模板的真实输入槽，ComfyUI 取真实 API 工作流里的 Loader / 采样节点；拿不到证据的取值域不猜，标成未核对。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "engine", "parameters"],
+  "properties": {
+    "schema_version": {"const": "parameter-catalog/v1"},
+    "engine": {"type": "string", "enum": ["comfyui", "tela"]},
+    "parameters": {
+      "type": "array",
+      "description": "标量参数。parameter_id 与参数账本（parameter-ledger/v1）同源；账本里没登记的引擎原生参数用 engine.<字段> 标识，addressable=false 表示不能用账本覆盖。",
+      "items": {"$ref": "#/$defs/parameter"}
+    },
+    "loras": {
+      "type": "array",
+      "description": "LoRA 候选池：本机已装 / 权重清单已登记的 LoRA，逐个带强度与模式的当前值。",
+      "items": {"$ref": "#/$defs/lora"}
+    },
+    "model": {
+      "type": "object",
+      "description": "模型候选：主干（含量化配对）、文本编码器、VAE，以及 ComfyUI 侧的模型目录清单。",
+      "additionalProperties": true
+    },
+    "compatibility_rules": {
+      "type": "array",
+      "description": "兼容性规则及其出处（只引用仓内权威文档，不写上游未经核对的表）。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "severity", "statement", "source"],
+        "properties": {
+          "id": {"type": "string"},
+          "severity": {"type": "string", "enum": ["error", "warning", "info"]},
+          "statement": {"type": "string"},
+          "source": {"type": "string"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameter_id", "label", "type", "value", "source"],
+      "properties": {
+        "parameter_id": {"type": "string", "minLength": 1},
+        "label": {"type": "string"},
+        "engine": {"type": ["string", "null"], "enum": ["comfyui", "tela", null]},
+        "role": {
+          "type": "string",
+          "description": "参数在生成里的角色：model / lora / sampler / audio / video / prompt / reference",
+          "enum": ["", "model", "lora", "sampler", "audio", "video", "prompt", "reference"]
+        },
+        "type": {"type": "string", "enum": ["string", "float", "int", "bool", "list", "object"]},
+        "value": {"description": "当前生效值"},
+        "default": {"description": "引擎默认值（模板 / 工作流里的原值）"},
+        "source": {
+          "type": "string",
+          "description": "当前值的继承来源",
+          "enum": ["engine_default", "project", "target", "job", "run", "derived"]
+        },
+        "options": {"type": "array", "description": "允许的取值（来自本机已装清单 / 真实枚举）"},
+        "options_registered": {"type": "array", "description": "已登记但本机未装的候选"},
+        "enum": {"type": "array", "description": "已核对的取值域"},
+        "range": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "min": {"type": "number"},
+            "max": {"type": "number"},
+            "step": {"type": "number"}
+          }
+        },
+        "mapping": {
+          "type": ["object", "null"],
+          "description": "落到引擎哪个输入：节点号 + 字段名。Tela 单节点模板写 node=1。",
+          "additionalProperties": false,
+          "properties": {
+            "node": {"type": ["string", "integer"]},
+            "field": {"type": "string"}
+          }
+        },
+        "scope": {
+          "type": "array",
+          "description": "允许在哪些层被覆盖",
+          "items": {"type": "string", "enum": ["project", "target", "job", "run"]}
+        },
+        "addressable": {
+          "type": "boolean",
+          "description": "能否用参数账本的 parameter_id 覆盖；false 表示只能改工程里的原始来源"
+        },
+        "ledger_id": {"type": "string", "description": "账本里实际用的 id（与 parameter_id 不同时给出）"},
+        "requires_rebuild": {
+          "type": "boolean",
+          "description": "改了是否要重新生成工程工作流文件（值为运行时提交的不算）"
+        },
+        "requires_model_reload": {"type": "boolean", "description": "改了是否要重新加载权重"},
+        "requires_regenerate": {"type": "boolean", "description": "改了是否要重新出片"},
+        "raw_field": {"type": "string", "description": "模板里的原始字段名"},
+        "node_class": {"type": "string", "description": "ComfyUI 节点类名"},
+        "compatibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {"type": "string", "enum": ["ok", "deprecated", "unverified"]},
+            "notes": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {"type": "string", "enum": ["verified", "unverified"]},
+            "source": {"type": "string"}
+          }
+        }
+      }
+    },
+    "lora": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameter_id", "file"],
+      "properties": {
+        "parameter_id": {"type": "string", "description": "lora.<文件 stem>，与账本同源"},
+        "file": {"type": "string", "minLength": 1},
+        "label": {"type": "string"},
+        "installed": {"type": "boolean"},
+        "registered": {"type": "boolean", "description": "是否登记在权重清单里"},
+        "required_mode": {
+          "type": ["string", "null"],
+          "description": "该 LoRA 要求的运行模式；预量化主干上必须 branch 或 ref",
+          "enum": ["fold", "branch", "ref", null]
+        },
+        "mode_options": {"type": "array", "items": {"type": "string"}},
+        "default_strength": {"type": "number"},
+        "strength": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {"type": ["number", "null"]},
+            "source": {"type": ["string", "null"]}
+          }
+        },
+        "mode": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {"type": ["string", "null"]},
+            "source": {"type": ["string", "null"]}
+          }
+        },
+        "enabled": {"type": "boolean"},
+        "note": {"type": ["string", "null"]},
+        "compatibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {"type": "string", "enum": ["ok", "deprecated", "unverified"]},
+            "notes": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    }
+  }
+}

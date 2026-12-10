@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "model-catalog",
+  "description": "模型 / LoRA 清单（model-catalog/v1）。规格来源：《H3 生成工程系统改造方案》P1「动态参数描述、模型清单、LoRA 清单及兼容性检查」。清单只登记真实存在的东西：Tela 侧来自 tela doctor 的实际扫描与 templates/tela/profiles.json 的权重登记，ComfyUI 侧来自本机模型目录里的真实文件。每一项都标明装没装、登记没登记、量化家族、能不能自动选、LoRA 需要哪种模式。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "engines"],
+  "properties": {
+    "schema_version": {"const": "model-catalog/v1"},
+    "engines": {
+      "type": "object",
+      "description": "按引擎分栏",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "roots": {"type": "array", "items": {"type": "string"}},
+          "doctor": {"type": "boolean", "description": "Tela 侧是否成功跑了 doctor 探针"},
+          "doctor_error": {"type": ["string", "null"]},
+          "profiles_error": {"type": ["string", "null"]},
+          "present": {"type": "boolean"},
+          "dirs": {
+            "type": "object",
+            "description": "ComfyUI 侧：每个模型子目录里的真实权重文件名",
+            "additionalProperties": {"type": "array", "items": {"type": "string"}}
+          },
+          "sizes": {"type": "object"},
+          "installed": {
+            "type": "object",
+            "description": "Tela 侧：doctor 扫到的各子目录实际文件",
+            "additionalProperties": {"type": "array", "items": {"type": "string"}}
+          },
+          "checkpoints": {"type": "array", "items": {"$ref": "#/$defs/checkpoint"}},
+          "loras": {"type": "array", "items": {"$ref": "#/$defs/lora"}},
+          "text_encoders": {"type": "array", "items": {"$ref": "#/$defs/stack"}},
+          "vae": {"type": "array", "items": {"$ref": "#/$defs/stack"}},
+          "lora_modes": {
+            "type": "object",
+            "description": "各 profile 用的 LoRA 模式",
+            "additionalProperties": {"type": ["string", "null"]}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "format": {
+          "type": ["string", "null"],
+          "description": "权重格式标签（NVFP4 / INT4 / INT8 / BF16 / W6A8 / UNKNOWN）"
+        },
+        "quant": {"type": ["string", "null"], "description": "与该主干成对的量化串"},
+        "capabilities": {"type": "object"},
+        "auto_select": {"type": "boolean"},
+        "requires_cc": {"type": ["string", "boolean", "null"]},
+        "installed": {"type": "boolean"},
+        "origin": {"type": ["string", "null"], "description": "登记来源（profiles.<profile>.<key> 或 local_inventory）"},
+        "note": {"type": ["string", "null"]}
+      }
+    },
+    "lora": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "id": {"type": ["string", "null"]},
+        "repo": {"type": ["string", "null"]},
+        "note": {"type": ["string", "null"]},
+        "required_mode": {"type": ["string", "null"], "enum": ["fold", "branch", "ref", null]},
+        "registered": {"type": "boolean"},
+        "installed": {"type": "boolean"}
+      }
+    },
+    "stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "id": {"type": ["string", "null"]},
+        "dir": {"type": ["string", "null"]},
+        "required": {"type": "boolean"},
+        "note": {"type": ["string", "null"]},
+        "installed": {"type": "boolean"}
+      }
+    }
+  }
+}

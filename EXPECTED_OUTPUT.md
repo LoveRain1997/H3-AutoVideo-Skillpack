@@ -92,6 +92,7 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 指纹 = 工作流哈希 + 提示词/seed + 实际引用资产 SHA + 音频 SHA + 分辨率配置（比例/MP/宽高/对齐/FPS）+ 段级参数账本。状态：`completed` 跳过 / `submitted` 查 `/history` 续等 / `intent`（提交意图已落盘但未拿到 prompt_id）→ 无 prompt_id 的遗留 intent 自动重试；unknown 状态 fail-closed 禁止盲目重投 / `failed` 保留错误（传输类断连自动重投；其余确定性失败在交互运行下自动重试——用户亲自启动就是重跑意图，`--silent`/`--no-interactive` 代跑需显式 `--retry-failed`）/ `not_submitted` 可提交。本地状态文件不承诺绝对「只执行一次」——不确定窗口如实暴露。
 **Run（历史不覆盖）**：Run 标识 = `引擎-配置指纹`（`project.json` 全量 + 参数账本快照），同一份配置重复跑是同一个 Run（可续跑），改任何一处参数就是新 Run。本次产物同时挂在 `runs/<run_id>/`（同盘硬链接，不占第二份空间），被新配置取代的旧产物归档进**它自己那个 Run** 的目录，不删除、不覆盖。CF 与 Tela 的 Run 标识带引擎前缀，两边产物各归各的目录。运行层参数（段范围 / 休息 / 关机）不参与配置指纹。
 **连续性与参数的事实来源**：`project.json` 的 `continuity_capabilities`（五个能力标识逐条的可用性 / 是否允许 / 证据）与 `parameter_snapshot`（本次实际生效参数的值与来源层）由构建期算出；完整快照在 `parameter-snapshot.json`。能力与账本的合同见 `references/engine-capability-contract.md`。
+**参数描述与模型清单**：构建期还会写 `parameter-catalog.json`（这个引擎真实存在的每个参数：类型、显示名、当前值与来源、取值选项、引擎映射、可改层级、要不要重建 / 重载 / 重出片、兼容性与验证状态）与 `model-catalog.json`（本机装了什么、登记了什么、LoRA 要哪种模式）。两者的来源只有真实模板槽位、真实工作流节点与本机模型目录；拿不到证据的取值域不猜。构建期用目录反查账本：参数不在目录里 → 警告；值不在已装清单 / 枚举之外 → 构建失败。清单与命令行用法见 `references/parameter-catalog.md`。
 Tela 引擎沿用同一套状态与指纹，另加三条如实的语义：服务端已没有该任务（`tela serve` 重启过或被清理，产物从未落盘）→ 自动重新提交；等待超时的段在下次启动时先查服务端，任务还在就续等取回、不重新提交；渲染失败与 ComfyUI 一样是确定性问题——交互运行重跑即自动重试，agent 代跑需 `--retry-failed`。
 
 ## Tela 引擎的交付差异（`engine: "tela"`）

@@ -387,6 +387,31 @@ COMFYUI_BASE_URL=http://127.0.0.1:8188 python run_all.py --no-interactive
 
 `COMFYUI_BASE_URL` 优先级低于 `--base-url`，高于配置文件；不可达时会继续尝试其他来源。Tela 路线对应的环境变量是 `TELA_BASE_URL`（服务地址）、`TELA_BIN`（可执行文件）、`TELA_MODELS`（模型目录）；Tela 路线不做服务探测与交互询问，连不上直接报错。
 
+### 6.3 看参数、改配置（命令行）
+
+工程里有哪些参数、本机装了哪些模型、怎么改某个参数——都在命令行里做，**界面（以后做的 Qt）也调的是这些命令**，所以不装界面也能完整操作。在 Skillpack 仓库根目录运行：
+
+```bash
+# 登记这个工程（登记信息写在用户数据目录，不进工程目录）
+python scripts/h3av.py project add E:/work/proj
+python scripts/h3av.py project show E:/work/proj
+
+# 这个引擎到底有哪些参数（来自真实模板槽位 / 真实工作流节点）
+python scripts/h3av.py params list --project E:/work/proj
+# 本机装了哪些模型与 LoRA
+python scripts/h3av.py models list --engine tela
+# 账本与目录对不对得上（退出码非 0 = 有错）
+python scripts/h3av.py params check --project E:/work/proj
+
+# 改参数：四层覆盖（Run > Job > Target > 项目默认 > 引擎默认）
+python scripts/h3av.py config set E:/work/proj sampler.cfg 1.2 --layer project
+python scripts/h3av.py config set E:/work/proj sampler.cfg 0.9 --layer job --job S09
+# 看当前生效值与来源
+python scripts/h3av.py config show E:/work/proj --job S09
+```
+
+改完重新构建即可生效（`task/build.py`），构建期会拿参数目录反查一遍：参数不存在只警告，值不在已装模型清单里直接构建失败。每条命令都支持 `--json`，方便脚本或界面直接读。完整说明见 [references/parameter-catalog.md](references/parameter-catalog.md)。
+
 ---
 
 ## 7. 断点续跑
