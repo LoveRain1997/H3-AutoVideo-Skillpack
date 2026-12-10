@@ -33,8 +33,7 @@
               "pose_structure",
               "camera_composition",
               "style",
-              "prop",
-              "previous_segment_frame"
+              "prop"
             ]
           },
           "scopes": {
@@ -156,6 +155,35 @@
           "source": {
             "type": "string"
           },
+          "crop": {
+            "type": "object",
+            "description": "导演明确指定的拼版图局部裁剪（确定性操作，按此区域生成图片副本）；省略 = 用整图。脚本按指定区域裁剪，绝不自行猜测图片里哪个区域最有用。",
+            "additionalProperties": false,
+            "required": [
+              "left",
+              "top",
+              "width",
+              "height"
+            ],
+            "properties": {
+              "left": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "top": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
           "controls": {
             "type": "array",
             "minItems": 1,
@@ -180,6 +208,40 @@
           "scope": {
             "type": "string",
             "description": "生效段/镜头，或全片"
+          }
+        }
+      }
+    },
+    "per_segment": {
+      "type": "object",
+      "description": "段级参考继承（纯配置层继承，不产生任何 Job 或视频产物依赖）。默认：未声明的段自动继承上一段的参考清单；显式声明可增删或解除继承。继承的是配置（图片与权责），不是上一段的视频或末帧。",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "inherit_from"
+        ],
+        "properties": {
+          "inherit_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "继承来源段 id（如 \"S01\"）或 null=解除继承、只用本段显式声明的图。缺省整段时等价于自动继承上一段。"
+          },
+          "add": {
+            "type": "array",
+            "description": "在继承结果上追加的素材 label（assets 里已登记的）",
+            "items": {
+              "type": "string"
+            }
+          },
+          "remove": {
+            "type": "array",
+            "description": "从继承结果中剔除的素材 label",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

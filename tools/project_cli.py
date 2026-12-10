@@ -213,6 +213,9 @@ def cmd_project_remove(args) -> int:
 
 def cmd_project_show(args) -> int:
     path = project_path(args.dir)
+    if not (path / "project.json").is_file():
+        print(f"FAIL 不是工程目录（没有 project.json）：{path}", file=sys.stderr)
+        return 2
     state = project_state(path)
     project = read_json(path / "project.json", {}) or {}
     state["project"] = {

@@ -891,6 +891,318 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
     return errs
 
 
+# ---------------------------------------------------------------- 参考增强 / 段级参考继承
+
+REFERENCE_MAP_FILE = "task/reference-map.json"
+REFERENCE_RESOLUTION_FILE = "reference-resolution.json"
+REF_MARK = "=== REFERENCE ASSIST (script-generated; do not edit by hand) ==="
+REF_MARK_END = "=== END REFERENCE ASSIST ==="
+TAKE_MARK = "=== SINGLE-TAKE CONSTRAINT (script-generated; do not edit by hand) ==="
+TAKE_MARK_END = "=== END SINGLE-TAKE CONSTRAINT ==="
+ALL_SCOPE = ("全片", "all", "*", "")
+ROLE_TEXT = {
+    "identity_costume": "character identity and costume",
+    "world_master": "world and set design",
+    "environment": "environment",
+    "pose_structure": "pose and body structure",
+    "camera_composition": "camera composition",
+    "style": "visual style",
+    "prop": "prop",
+}
+
+
+def _strip_block(text: str, begin: str, end: str) -> str:
+    """幂等：重新构建时先摘掉上一次自动追加的块，再按本次结果重新追加。"""
+    out, pos = [], 0
+    while True:
+        i = text.find(begin, pos)
+        if i < 0:
+            out.append(text[pos:])
+            return "".join(out).rstrip() + "\n"
+        out.append(text[pos:i])
+        j = text.find(end, i)
+        if j < 0:
+            return "".join(out).rstrip() + "\n"
+        pos = j + len(end)
+
+
+def _scope_hits(scope: str, sid: str, index: int) -> bool:
+    """assets[].scope 的朴素匹配：全片 / 段 id / 序号。匹配不上就是不参与基线。"""
+    s = str(scope or "").strip()
+    if s in ALL_SCOPE:
+        return True
+    parts = [p.strip() for p in re.split(r"[,，/\s]+", s) if p.strip()]
+    return sid in parts or str(index) in parts
+
+
+def _comfy_slot_label(scene_map: dict, i: int) -> str:
+    """ComfyUI 的图片输入槽：按真实映射的节点号 + 字段给出（字段里 {i} 就地展开）。"""
+    ii = (scene_map or {}).get("image_input")
+    if not isinstance(ii, dict):
+        return ""
+    node = ii.get("node")
+    field = str(ii.get("field") or "image")
+    if "{i}" in field:
+        field = field.replace("{i}", str(i))
+    elif i:
+        field = f"{field}_{i}"
+    return f"{node}:{field}"
+
+
+def load_reference_map(root: Path) -> dict | None:
+    p = root / REFERENCE_MAP_FILE
+    if not p.is_file():
+        return None
+    doc = read_json(p, REFERENCE_MAP_FILE)
+    if not isinstance(doc, dict):
+        raise BuildError(f"{REFERENCE_MAP_FILE} 应为对象")
+    return doc
+
+
+def _map_assets(doc: dict) -> dict:
+    """assets 以 label 建索引；label 就是提示词标签（<Picture 1> 等）。"""
+    out = {}
+    for a in doc.get("assets") or []:
+        if not isinstance(a, dict) or not a.get("label"):
+            continue
+        out[str(a["label"])] = a
+    return out
+
+
+def _entry_from_asset(a: dict) -> dict:
+    return {
+        "asset_id": str(a.get("label")),
+        "file": str(a.get("source") or ""),
+        "role": str(a.get("role") or "identity_costume"),
+        "controls": list(a.get("controls") or []),
+        "preserve": list(a.get("preserve") or []),
+        "forbid": list(a.get("forbid") or []),
+        "crop": a.get("crop"),
+    }
+
+
+def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
+                           wf_graph: dict, root: Path) -> tuple[dict, list[str]]:
+    """把 reference-map 的段级继承展开成每段的最终参考清单。
+
+    默认规则（定稿）：未在 per_segment 声明的段，自动继承上一段的清单；
+    inherit_from=null 解除继承，字符串则指定来源段；add/remove 在结果上调整。
+    继承的是配置与图片，不读任何视频，也不产生段间 Job 依赖。
+    """
+    errs: list[str] = []
+    labels = _map_assets(doc or {})
+    per_seg = ((doc or {}).get("per_segment") or {})
+    order = [str(s.get("id")) for s in scenes]
+    slot_limit = tela_image_slots(wf_graph) if engine_name == "tela" else 0
+    plan, prev_entries, chain_of = {}, [], {}
+
+    for idx, sc in enumerate(scenes):
+        sid = str(sc.get("id"))
+        declared = per_seg.get(sid)
+        if isinstance(declared, dict) and "inherit_from" in declared:
+            src = declared.get("inherit_from")
+            if src is None:
+                base, chain = [], []
+            else:
+                src = str(src)
+                if src not in order:
+                    errs.append(f"段 {sid}: per_segment.inherit_from 指向不存在的段 {src}")
+                    base, chain = [], []
+                elif order.index(src) >= idx:
+                    errs.append(f"段 {sid}: per_segment.inherit_from={src} 必须来自更前面的段")
+                    base, chain = [], []
+                else:
+                    base = [dict(e) for e in plan[src]]
+                    chain = chain_of[src] + [src]
+        elif idx == 0:
+            base, chain = [], []
+        else:
+            base = [dict(e) for e in prev_entries]      # 默认自动继承上一段
+            chain = chain_of.get(order[idx - 1], []) + [order[idx - 1]] if base else []
+
+        # 项目基线：scope 命中全片/本段的素材，接在继承结果之后，不重复注入
+        have = {e["file"] for e in base}
+        baseline = []
+        for lab, a in labels.items():
+            if not _scope_hits(a.get("scope"), sid, idx + 1):
+                continue
+            e = _entry_from_asset(a)
+            if e["file"] and e["file"] not in have:
+                baseline.append(e)
+                have.add(e["file"])
+        entries = base + baseline
+
+        if isinstance(declared, dict):
+            for lab in declared.get("add") or []:
+                a = labels.get(str(lab))
+                if a is None:
+                    errs.append(f"段 {sid}: per_segment.add 引用了未登记的素材 {lab}"
+                                f"（可登记在 {REFERENCE_MAP_FILE} 的 assets）")
+                    continue
+                e = _entry_from_asset(a)
+                if e["file"] and e["file"] not in {x["file"] for x in entries}:
+                    entries.append(e)
+            for lab in declared.get("remove") or []:
+                entries = [x for x in entries if x["asset_id"] != str(lab)]
+
+        # 去重（同一文件只注入一次），保序
+        seen, uniq = set(), []
+        for e in entries:
+            if not e["file"] or e["file"] in seen:
+                continue
+            seen.add(e["file"])
+            uniq.append(e)
+
+        # 槽位与标签重排：Picture 编号必须与真实输入顺序一致
+        for i, e in enumerate(uniq):
+            e["picture_label"] = f"<Picture {i + 1}>"
+            if engine_name == "tela":
+                e["input_slot"] = f"ref_image_{i}"
+            else:
+                e["input_slot"] = _comfy_slot_label((sc.get("video_map") or
+                                                     (doc or {}).get("_video_map") or {}), i)
+            origin = "project" if e in baseline else None
+            if origin is None:
+                for src_sid in reversed(chain):
+                    if any(x["file"] == e["file"] for x in plan.get(src_sid, [])):
+                        origin = src_sid
+                        break
+            e["inherited_from"] = origin
+            if e.get("crop"):
+                errs.append(f"段 {sid}: 素材 {e['asset_id']} 声明了 crop，本机没有 Pillow，"
+                            f"无法确定性裁剪；先 pip install pillow，或改用已裁好的整图")
+
+        if slot_limit and len(uniq) > slot_limit:
+            errs.append(f"段 {sid}: 最终参考图 {len(uniq)} 张，超过当前模板的 {slot_limit} 个参考槽"
+                        "——多出的图会被静默丢弃；减少参考图，或调整 per_segment 继承")
+        plan[sid] = uniq
+        chain_of[sid] = chain
+        prev_entries = uniq
+
+    # 存在性检查：继承过来的图也要真实存在，缺图就地报出，不留给 Runner 才发现
+    for sid, entries in plan.items():
+        for e in entries:
+            p = Path(e["file"])
+            if not p.is_absolute():
+                p = root / p
+            if not p.is_file():
+                errs.append(f"段 {sid}: 参考图不存在 {e['file']}（素材 {e['asset_id']}）")
+    return {"slots": plan, "chains": chain_of, "slot_limit": slot_limit}, errs
+
+
+def _assist_block(entries: list[dict]) -> str:
+    """固定参考说明：只描述参考关系与保留/禁止迁移，不写剧情、动作、运镜。"""
+    if not entries:
+        return ""
+    lines = [REF_MARK, "", "subject_definitions:", ""]
+    for e in entries:
+        lines.append(f"{e['picture_label']} is the {ROLE_TEXT.get(e['role'], e['role'])} "
+                     f"reference (asset {e['asset_id']}).")
+    lines += ["", "retention_analysis:", ""]
+    for e in entries:
+        level = "partially_preserved" if e.get("forbid") else "fully_preserved"
+        detail = "Preserve: " + "；".join(e["preserve"]) + "." if e.get("preserve") else ""
+        forbid = " Do not transfer: " + "；".join(e["forbid"]) + "." if e.get("forbid") else ""
+        lines.append(f"{e['picture_label']}: {level} - {detail}{forbid}".strip())
+    lines += ["", "The current segment's choreography, performance, story progression and camera",
+              "direction follow the approved creative plan. These references define appearance",
+              "and environment only; they never introduce new characters, props, poses or events.",
+              REF_MARK_END]
+    return "\n".join(lines)
+
+
+def _single_take_block() -> str:
+    return "\n".join([
+        TAKE_MARK, "",
+        "SINGLE-TAKE SHOT CONSTRAINT:", "",
+        "The entire segment is performed as one uninterrupted continuous camera take.",
+        "Maintain one continuous spatial and temporal shot.",
+        "Camera movement follows the approved camera trajectory.",
+        "Do not introduce cuts, edits or separate shot transitions.", "",
+        TAKE_MARK_END])
+
+
+def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name: str,
+                               wf_graph: dict, writes: dict) -> list[str]:
+    """构建期：展开段级参考继承 → 写 reference-resolution.json → 按开关注入固定提示词。"""
+    notes: list[str] = []
+    assist = cfg.get("reference_assist") or {}
+    assist_on = bool(isinstance(assist, dict) and assist.get("enabled"))
+    take_mode = str(((cfg.get("shot_execution") or {}).get("mode")) or "normal").lower()
+
+    if take_mode == "single_take" and engine_name == "tela":
+        raise BuildError("shot_execution.mode=single_take 只支持 ComfyUI：Tela 不提供一镜到底能力，"
+                         "也不插一镜到底约束。要么改用 ComfyUI，要么把 mode 改回 normal。")
+    if take_mode not in ("normal", "single_take"):
+        raise BuildError(f"shot_execution.mode 只能是 normal / single_take，实际 {take_mode!r}")
+
+    doc = load_reference_map(root)
+    scenes = project.get("scenes") or []
+    entries_by_seg = {}
+
+    if doc is not None:
+        doc = dict(doc)
+        doc["_video_map"] = project.get("video_map")
+        plan, errs = resolve_reference_plan(doc, scenes, engine_name, wf_graph, root)
+        fail_list("参考继承解析失败：", errs)
+        entries_by_seg = plan["slots"]
+        resolution = {
+            "schema": "reference-resolution/v1",
+            "engine": engine_name,
+            "slot_limit": plan["slot_limit"] or None,
+            "segments": {
+                sid: {
+                    "inherit_chain": plan["chains"].get(sid) or [],
+                    "references": [
+                        {k: v for k, v in {
+                            "asset_id": e["asset_id"],
+                            "file": e["file"],
+                            "role": e["role"],
+                            "picture_label": e["picture_label"],
+                            "input_slot": e["input_slot"],
+                            "inherited_from": e["inherited_from"],
+                        }.items() if v is not None}
+                        for e in entries
+                    ],
+                }
+                for sid, entries in entries_by_seg.items()
+            },
+        }
+        writes[root / REFERENCE_RESOLUTION_FILE] = dumps(resolution)
+        project["reference_resolution"] = {"file": REFERENCE_RESOLUTION_FILE,
+                                           "engine": engine_name,
+                                           "segments": len(entries_by_seg)}
+        notes.append(f"参考继承已展开：{len(entries_by_seg)} 段，清单写到 {REFERENCE_RESOLUTION_FILE}")
+
+    for sc in scenes:
+        sid = str(sc.get("id"))
+        entries = entries_by_seg.get(sid) or []
+        prompt = _strip_block(str(sc.get("prompt") or ""), REF_MARK, REF_MARK_END)
+        prompt = _strip_block(prompt, TAKE_MARK, TAKE_MARK_END).rstrip("\n")
+
+        # 继承来的图要真正进入本段的输入列表，Runner 才能上传（不动 ref_assets：那是资产生成）
+        if entries:
+            have = list(sc.get("ref_files") or [])
+            for e in entries:
+                if e["file"] not in have:
+                    have.append(e["file"])
+            if have:
+                sc["ref_files"] = have
+
+        extra = []
+        if take_mode == "single_take":
+            extra.append(_single_take_block())
+        if assist_on and entries:
+            extra.append(_assist_block(entries))
+        if extra:
+            prompt = (prompt + "\n\n" + "\n\n".join(extra)).strip()
+            sc["prompt"] = prompt
+            notes.append(f"段 {sid}: 已注入" + "、".join(
+                x for x in (["一镜到底约束"] if take_mode == "single_take" else [])
+                + (["参考说明"] if assist_on and entries else [])))
+    return notes
+
+
 def build_variants(cfg: dict, project: dict, graphs: dict, root: Path, extra_produced=None):
     """试片：只含指定段的工程文件，配合 run_all.py --config <file> 使用。"""
     out = []
@@ -1548,6 +1860,12 @@ def main() -> int:
         for n in notices:
             if n["level"] == "info":
                 notes.append(f"连续性能力 {n.get('capability')}：{n['message']}")
+
+        # ---- 参考增强与段级参考继承（配置继承，不产生产物依赖）-----------------------
+        # 三件事严格分开：参考图增强（配置能力）/ 关键帧参考（槽位）/ 一镜到底（镜头设计）。
+        # 继承只在配置层展开：段 N 默认继承段 N-1 的参考清单，下游可 add/remove/解除继承；
+        # 绝不抽上一段视频的末帧，也不因为继承产生任何 Job 或视频依赖。
+        notes.extend(apply_reference_resolution(cfg, project, root, engine_name, wf_graph, writes))
 
         # ---- 全参数账本（规格 P0-2）------------------------------------------------
         # 四层覆盖（Run > Job > Target > 项目默认 > 引擎默认）解析成「本次实际生效参数」，

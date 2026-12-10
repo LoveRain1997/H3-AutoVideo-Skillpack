@@ -157,7 +157,7 @@
     },
     "continuity": {
       "type": "object",
-      "description": "本次工程声明需要的连续性能力（continuity-capability/v1 的五个标识）。声明了但当前引擎/工作流给不了 → 构建失败，不静默降级；能力事实由 tools/continuity_capability.py 从真实工作流算出并写进 project.json 的 continuity_capabilities。",
+      "description": "本次工程声明需要的连续性能力（continuity-capability/v1 的五个标识）。声明了但当前引擎/工作流给不了 → 构建失败，不静默降级；能力事实由 tools/continuity_capability.py 从真实工作流算出并写进 project.json 的 continuity_capabilities。native_av_latent_continuation 本包明确不做（不是待办）：声明即构建失败。",
       "additionalProperties": false,
       "properties": {
         "request": {
@@ -171,6 +171,37 @@
               "audio_continuation"
             ]
           }
+        }
+      }
+    },
+    "reference_assist": {
+      "type": "object",
+      "description": "参考增强（AI→脚本的明确指令）。enabled=true 时脚本按解析出的段级参考清单注入固定参考说明——只描述参考关系（谁是谁的什么参考、保留什么、禁止迁移什么），不改写剧情/动作/运镜；enabled=false 或缺省时不动提示词，已显式声明的主参考照常使用。",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "_note": {
+          "type": "string"
+        }
+      }
+    },
+    "shot_execution": {
+      "type": "object",
+      "description": "单 Job 镜头执行方式（镜头设计，不是参考图模式）。normal=正常分镜（可切镜）；single_take=一镜到底——仅 ComfyUI 支持，Tela 工程声明即构建失败。single_take 只约束本 Job 内不切镜，不把多个独立 Job 宣称为一条连续长镜头。",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "normal",
+            "single_take"
+          ],
+          "default": "normal"
+        },
+        "_note": {
+          "type": "string"
         }
       }
     }
@@ -304,6 +335,7 @@
               "shots",
               "ref_assets",
               "ref_files",
+              "ref_inherit",
               "audio_file",
               "lyrics_file",
               "lyrics_reviewed",
@@ -410,6 +442,7 @@
           "shots",
           "ref_assets",
           "ref_files",
+          "ref_inherit",
           "audio_file",
           "lyrics_file",
           "lyrics_reviewed",

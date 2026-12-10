@@ -53,6 +53,7 @@ python scripts/h3av.py status || python scripts/h3av.py init
 | 环境缺失（没装 ComfyUI、缺插件、缺模型、缺 Tela） | `COMFYUI_SETUP_GUIDE.md` / `TELA_SETUP_GUIDE.md` | 安装引导 |
 | 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
 | 段间连续性（普通参考 / AddGuide 二选一） | `references/generation-continuity-policy.md` | 前部最多 2 张普通参考图；仅 >15s 同一不中断镜头才显式 AddGuide 且必须真实接通 |
+| 参考增强 / 段级参考继承 / 一镜到底 | `skills/reference-mapper/SKILL.md` §1.2 + `skills/python-script-generator/references/build-config.md` | `reference_assist` 开关 + `reference-map.json` 的 `per_segment`（默认继承上一段）+ `shot_execution.mode`（Tela 不支持 `single_take`） |
 | 引擎到底能不能做到某种连续性 / 参数落在哪里 | `references/engine-capability-contract.md` | 五个连续性能力标识 + 四层参数账本；能力事实只从真实工作流算 |
 | 参数有哪些 / 装了哪些模型 / 怎么改工程配置 | `references/parameter-catalog.md` | 动态参数描述 + 模型清单 + `h3av.py` 的 project / config / models / params 命令 |
 | 短剧镜头规划（SD1–SD6） | `skills/drama-director/SKILL.md` | 导演规划层 |

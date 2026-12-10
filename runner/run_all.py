@@ -3390,6 +3390,42 @@ def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict]
     return path
 
 
+def check_reference_resolution(cfg: dict, scenes: list, pre: list) -> None:
+    """参考清单一致性：构建期已展开的 reference-resolution.json 是唯一权威。
+
+    构建期把继承结果写进了每段的 ref_files；这里只核对顺序没被手改乱，
+    不再由 Runner 二次推断参考图（不遍历 LoadImage、不抽上一段末帧）。
+    旧工程没有这份文件时跳过，行为与从前一致。
+    """
+    rr = cfg.get("reference_resolution") or {}
+    name = rr.get("file") if isinstance(rr, dict) else None
+    if not name:
+        return
+    path = Path(name) if Path(name).is_absolute() else BASE / name
+    if not path.is_file():
+        pre.append(f"参考清单缺失：project.json 指向 {name}，但文件不存在（重新跑 task/build.py）")
+        return
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as e:
+        pre.append(f"参考清单 {name} 读取失败：{e}")
+        return
+    segs = doc.get("segments") or {}
+    for sc in scenes:
+        sid = sc.get("id")
+        entries = (segs.get(sid) or {}).get("references") or []
+        want = [str(e.get("file")) for e in entries if e.get("file")]
+        have = [str(x) for x in (sc.get("ref_files") or [])]
+        idx = 0
+        for f in have:
+            if idx < len(want) and f == want[idx]:
+                idx += 1
+        if idx != len(want):
+            pre.append(f"视频段 {sid} 的 ref_files 与 {name} 的参考清单不一致："
+                       f"清单 {want} / 实际 {have}——参考图由构建期决定，"
+                       f"改参考请改 task/reference-map.json 后重新构建")
+
+
 def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
                 label="视频段", map_name="video_map"):
     """提交前的输入槽位完整性校验（R5）：映射了槽位却拿不到值 = 空槽，硬失败并点名槽位。
@@ -3607,6 +3643,7 @@ def main():
                 pre.append(f"视频段 {sid} 参考图不存在：{rf}")
         if sc.get("audio_file") and not (BASE / sc["audio_file"]).is_file():
             pre.append(f"视频段 {sid} 音频不存在：{sc['audio_file']}")
+    check_reference_resolution(cfg, cfg.get("scenes") or [], pre)
     check_capabilities(cfg, pre)          # 用户选项 vs 工作流真实能力（P0）
     # 单条参考：默认只允许 1 条；多条必须显式 concat（合计 ≤12 s）或 slots，预检就拦下
     for sc in scenes:

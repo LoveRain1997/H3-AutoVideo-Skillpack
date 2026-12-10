@@ -16,7 +16,7 @@
 | `image_keyframe` | 图片首帧 / 末帧 / 指定帧锚定 | CF：工作流里真的有首尾帧条件输入时；Tela：`first_frame` / `last_frame` 槽 |
 | `frame_reference_chain` | 上一生成结果的**末帧**作为下一段的图片参考 | CF：`ref_image_<n>` 图片槽；Tela：`chain_last_frame` 槽 |
 | `window_latent_carry` | 单次长任务**内部**携带重叠窗口状态 | CF：上下文窗口节点；Tela：`--window-frames` / `--window-blend` |
-| `native_av_latent_continuation` | **跨 Job** 携带同步视频与音频 latent | 本包未接入（CF 的 Continuation 插件未接；Tela CLI 无跨 Run 导入接口） |
+| `native_av_latent_continuation` | **跨 Job** 携带同步视频与音频 latent | **本包明确不做**（定稿：跨段一致靠参考图继承，不靠 latent 续接；CF 的 Continuation 插件不接，Tela CLI 无跨 Run 接口） |
 | `audio_continuation` | 音频衔接方式单独声明 | CF：`LoadAudio` 等音频输入；Tela：`audio` 参数 + `ref_audio_0` |
 
 ### 1.1 硬规则：弱能力不能顶替强能力
@@ -26,6 +26,11 @@
 都不携带上一段的同步音频与 latent 状态。规格原文：把 Tela 的末帧 PNG 方案宣称为 CF 原生
 尾部续接的等价替代是错误的——它可以是一种明确标记的降级连接方式，但不能在不告知用户
 的情况下自动代替原生续接。
+
+**本包的选择（定稿）**：不做 latent 续接，也不做末帧图片续接。跨段的人物/服装/场景一致性
+由**参考图继承**解决：同一组参考图在每一段都做全参考（Ref2VA），下游段默认继承上游段的
+参考清单，上游换图只影响配置。继承不读任何视频，也不产生段间 Job 依赖 —— 详见
+`generation-continuity-policy.md §参考继承` 与 `references/reference-map` 的 `per_segment`。
 
 落地方式：
 
@@ -52,7 +57,7 @@
 | `image_keyframe` | 不可用（工作流里没有首 / 尾帧条件输入） | 可用 |
 | `frame_reference_chain` | 引擎具备 / 合同不允许 | 引擎具备 / 合同不允许 |
 | `window_latent_carry` | 不可用（没有上下文窗口节点） | 引擎具备 / 合同不允许（单窗合同） |
-| `native_av_latent_continuation` | **不可用**（未接入 Continuation 插件） | **不可用**（CLI 无跨 Run 接口） |
+| `native_av_latent_continuation` | **不可用**（明确不做） | **不可用**（明确不做） |
 | `audio_continuation` | 可用 | 可用 |
 
 自己算一遍：

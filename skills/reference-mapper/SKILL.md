@@ -45,8 +45,27 @@ Preserve the depicted room and its spatial arrangement.
 | 道具参考 | `prop` | 指定道具外观与持物关系 | — |
 | 上一段前部画面（最多 2 张） | `previous_segment_early_frame` | 普通空间/陈设/光线/颜色/人物位置视觉参考 | 不覆盖本段主参考；不提供精确姿态、机位或构图权威 |
 
+> **`previous_segment_frame`（上一段末帧）已从 schema 移除**，不要再用：末帧续接已废弃。
+
 > 素材职责表回答「这张图控制什么」；「参考某个案例继承什么」另见
 > `references/reference-inheritance-contract.md`，两者必须同时写。
+
+## 1.2 要不要做参考增强（AI 的判断，脚本只执行）
+
+参考增强是一件独立能力：脚本按开关注入固定参考说明，AI 只决定「要不要、哪几段、哪几张图、
+每张图控制什么、什么绝对不能迁移」。三种典型判断：
+
+- **不需要**：人物与场景已有权威参考图，本段动作/服装/镜头都能由现有素材明确表达。
+- **需要**：服装局部、特殊装饰、道具、场景细节无法从主参考图确定，补一张能明显改善。
+- **加了反而有害**：新图含不需要的人物/背景/姿势/剧情事件，或与权威图冲突——不要为了凑数量加图。
+
+决定「要」之后，在 `build-config.json` 写 `reference_assist: {enabled: true}`，并把每张图的
+职责写进 `reference-map.json.assets[]`；**不要**自己算 `<Picture N>` 编号，也不要手写一长段
+参考说明模板——编号与固定说明由构建期生成（见 `references/parameter-catalog.md` 与
+`skills/python-script-generator/references/build-config.md`）。
+
+段与段之间默认**自动继承上一段的参考清单**（`per_segment` 里 `inherit_from` / `add` / `remove`）；
+继承是配置继承，不抽上一段视频、不依赖上一段产物。
 
 ## 1.5 素材职责表（Asset Lock Table，强制）
 
