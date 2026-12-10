@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -20,6 +21,16 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import view_model as vm
 from .service import CliError, H3avService, projects_home
+
+
+def _package_version() -> str:
+    """读仓库版本号；只用于窗口标识，读不到就显示 dev。"""
+    try:
+        data = json.loads((Path(__file__).resolve().parents[2] / "VERSION.json")
+                          .read_text(encoding="utf-8"))
+        return str(data.get("package_version") or "")
+    except Exception:
+        return ""
 
 LAYERS = ("project", "target", "job", "run")
 LAYER_LABELS = {"project": "项目默认", "target": "Target", "job": "Job（段）", "run": "Run"}
@@ -52,6 +63,7 @@ class H3avApp:
         self.root = root
         self.service = service or H3avService()
         self.project = project
+        self.version = _package_version() or "dev"
         self.catalog: dict = {}
         self._task_id: str | None = None
         self._engine_loaded_for: str | None = None
@@ -65,7 +77,7 @@ class H3avApp:
     # ---------------------------------------------------------------- 界面
 
     def _build(self):
-        self.root.title("H3 AutoVideo 工程台 · 只管项目 / 配置 / 产物，执行走命令行")
+        self.root.title(f"H3 AutoVideo 工程台 v{self.version} · 项目 / 配置 / 产物")
         self.root.geometry("1320x800")
 
         menu = tk.Menu(self.root)
@@ -89,8 +101,10 @@ class H3avApp:
         paned.pack(fill="both", expand=True, padx=8, pady=8)
         paned.add(self._build_side(), weight=1)
         paned.add(self._build_tabs(), weight=4)
-        self.status = ttk.Label(self.root, text="就绪", anchor="w")
+        self.status = ttk.Label(self.root, text=f"就绪 · v{self.version}", anchor="w")
         self.status.pack(fill="x", side="bottom")
+        ttk.Label(self.root, text=f"工程台 v{self.version}", anchor="e",
+                  foreground="#666").pack(fill="x", side="bottom", padx=8)
 
     def _build_side(self) -> ttk.Frame:
         side = ttk.Frame(self.root, padding=4)
