@@ -134,6 +134,43 @@ class TestPortableCore(unittest.TestCase):
         self.assertIn("dance", v["knowledge_revisions"])
         self.assertIn("drama", v["knowledge_revisions"])
 
+    def test_version_command_reports_package_repo_and_upgrade_path(self):
+        r = run(self.home, "version")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        v = json.loads((REPO / "VERSION.json").read_text(encoding="utf-8"))
+        self.assertIn(v["package_version"], r.stdout)
+        self.assertIn("https://github.com/", r.stdout)
+        self.assertIn("pull --ff-only", r.stdout)          # 升级必须给出拉取步骤
+        self.assertIn("doctor", r.stdout)                  # 以及自检步骤
+
+    def test_version_command_json_is_machine_readable(self):
+        r = run(self.home, "version", "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        payload = json.loads(r.stdout.strip().splitlines()[-1])
+        v = json.loads((REPO / "VERSION.json").read_text(encoding="utf-8"))
+        self.assertEqual(payload["package_version"], v["package_version"])
+        self.assertEqual(payload["repo"], f"https://github.com/{v['git']['repository']}")
+        self.assertTrue(payload["core_version"])
+
+    def test_version_flag_works_without_subcommand(self):
+        r = run(self.home, "--version")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertRegex(r.stdout.strip(), r"\d+\.\d+\.\d+")
+
+    def test_manifest_version_follows_version_json(self):
+        """包版本唯一权威是 VERSION.json；清单里的 version 必须由 manifest 命令同步。"""
+        v = json.loads((REPO / "VERSION.json").read_text(encoding="utf-8"))
+        mf = json.loads((REPO / "PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
+        self.assertEqual(mf["version"], v["package_version"])
+
+    def test_status_and_doctor_surface_version(self):
+        run(self.home, "init")
+        s = run(self.home, "status")
+        v = json.loads((REPO / "VERSION.json").read_text(encoding="utf-8"))
+        self.assertIn(v["package_version"], s.stdout)
+        d = run(self.home, "doctor")
+        self.assertIn(v["package_version"], d.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

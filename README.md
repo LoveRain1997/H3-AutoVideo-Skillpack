@@ -8,6 +8,8 @@
 **舞蹈 MV · 短剧视频 · 动作迁移 · Galgame 视觉小说**  
 另提供图片分析、音乐分析、参考图权责映射、工作流分析与提示词校验能力。
 
+**仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **版本**：见 [VERSION.json](VERSION.json)（`python scripts/h3av.py version`）｜ **升级**：[版本与升级](#版本与升级)
+
 ---
 
 ## 这个项目是什么
@@ -305,6 +307,40 @@ Agent：跑一轮回测，按“阻断 / 建议”分级列出改进点，不动
 
 ---
 
+## 版本与升级
+
+**仓库地址**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack>
+
+版本号只有一个权威来源：[VERSION.json](VERSION.json) 的 `package_version`（SemVer，`X.Y.Z`）。`PACKAGE_MANIFEST.json` 的 `version` 由 `h3av.py manifest` 从它同步，不手写；`scripts/h3av.py` 里的 `VERSION` 是**核心运行时版本**，不是包版本。`VERSION.json` 还记录 `release_channel`、`git.source_commit`（发布基线）、`min_core_version`（要求的最低核心版本）和 `notes`（逐版变更史）。
+
+查当前版本与升级路径：
+
+```bash
+python scripts/h3av.py version          # 包版本 / 通道 / 核心 / Git 基线 / 仓库地址 / 升级三步
+python scripts/h3av.py --version        # 一行版本号
+python scripts/h3av.py version --json   # 供脚本读取
+```
+
+升级（**两步都要做**：安装脚本只复制 Skill 文档，不复制 Runner、工具和 Schema）：
+
+```bash
+git -C <仓库目录> pull --ff-only
+# 重跑 install_dsh_skill.bat（Windows）或 bash install_dsh_skill.sh
+python scripts/h3av.py doctor           # 应输出 DOCTOR OK: 0 issue(s)
+```
+
+只检查有没有新版、不改动任何文件：
+
+```bash
+python scripts/h3av.py update --check   # 只读 GitHub，24 小时缓存，离线不阻塞
+```
+
+`doctor` 会校验版本一致性：`VERSION.json` 与 `PACKAGE_MANIFEST.json` 版本不一致、`package_version` 不是 `X.Y.Z`、核心版本低于 `min_core_version` 都会报出来（Git 基线与清单指纹不符的文件只警告，更新器不会覆盖它们）。
+
+包版本语义：`X` 大版本＝工程合同或 Schema 不兼容；`Y` 次版本＝新增能力、向后兼容；`Z` 修订＝修 Bug、补文档。升级后若工程 Schema 不兼容，`doctor --strict` 会直接失败。
+
+---
+
 ## 视频生成：构建与执行
 
 Dance、Drama 和 Motion Transfer 共用视频执行底层，但创作路线不同。
@@ -522,6 +558,8 @@ H3-AutoVideo-Skillpack/
 本仓库的许可证和第三方模型/插件许可应以仓库内实际文件及各上游项目声明为准。模型、LoRA、ComfyUI 自定义节点与音频/图像素材可能有各自独立的使用条款。
 
 - [项目介绍视频](docs/intro.mp4)
+- [版本声明：VERSION.json](VERSION.json)
 - [版本与文件清单](PACKAGE_MANIFEST.json)
 - [问题排查](TROUBLESHOOTING.md)
+- 仓库：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack>（升级见[版本与升级](#版本与升级)）
 
