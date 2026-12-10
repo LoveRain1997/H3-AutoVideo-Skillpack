@@ -2,7 +2,7 @@
 """TELA_SINGLE_PASS_POLICY：静态门禁 + 运行期日志判定（2026-12-09 定稿）。
 
 规则本身是执行合同，不是可调参数：
-  每段 ≤15 s → 一窗装得下；窗口参数只认 serve 启动层，固定 384 帧 / rope=global；
+  每段 ≤15 s → 一窗装得下；窗口参数以 tela_serve_args 为唯一来源，固定 384 帧 / rope=global；
   0 / auto / 偏小 / local 全部判错；运行期只信 serve 日志，windows>1 即中止。
 """
 from __future__ import annotations

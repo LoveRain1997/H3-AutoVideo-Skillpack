@@ -2244,7 +2244,8 @@ def main() -> int:
                       "interactive_fallback": False,
                       "tela_transport": "server", "tela_bin": "", "tela_workdir": "",
                       # TELA_SINGLE_PASS_POLICY：每段 ≤15 s → 一窗装整段。
-                      # 窗口参数只认 serve 启动层；固定 384 帧 / global，禁止 0=auto。
+                      # 窗口参数以 tela_serve_args 为唯一来源；server 给 serve，cli 由 Runner
+                      # 追加到 tela render。固定 384 帧 / global，禁止 0=auto。
                       "tela_serve_args": "--window-frames 384 --window-rope global",
                       "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
                       "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",

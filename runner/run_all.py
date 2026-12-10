@@ -1195,8 +1195,9 @@ TELA_VIDEO_EXTS = (".mp4", ".mov", ".mkv", ".webm", ".avi")
 TELA_AUDIO_EXTS = (".wav", ".mp3", ".flac", ".ogg", ".m4a")
 # 模板 inputs 里属于 HTTP 请求一等字段的键；不在表里的键走 options（"key=value"）。
 # window_frames / window_overlap / window_rope / window_blend 故意不在表里：实测 tela serve
-# 只认 serve 启动时的同名参数，请求级传了会被静默忽略（328 帧照样切 6 窗）。窗口参数一律写
-# execution-policy.json 的 tela_serve_args；工程里写了会在静态预检直接报错，不再装成生效。
+# 只认 serve 启动时的同名参数，HTTP 请求级传了会被静默忽略（328 帧照样切 6 窗）。窗口参数
+# 一律写 execution-policy.json 的 tela_serve_args；server 通道从 serve 启动参数生效，cli 通道
+# 由 TelaCliClient 取出同样两项追加到 `tela render`（render 自己认 --window-frames/--window-rope）。
 TELA_JSON_FIELDS = frozenset((
     "prompt_neg", "cfg", "sampler", "steps", "seed", "size", "width", "height", "frames",
     "crf", "pix_fmt", "preset", "first_frame", "last_frame", "image_vae", "ref_mask",
@@ -1407,6 +1408,39 @@ TELA_FEATURE_FLOORS = (
     ((0, 5, 0), "tela serve --api-key / TELA_API_KEY"),
     ((0, 5, 0), "文本量化 text=auto / nvfp4 / nvfp4a8"),
 )
+
+
+TELA_UNSUPPORTED_CC = frozenset((75, 80))
+
+
+def tela_gpu_state(gpu: dict) -> tuple[str, str]:
+    """(state, message)：supported / untested / unsupported / unavailable。
+
+    与 tools/tela_env.py 同一口径：doctor 只给 supported/untested，sm_75/sm_80 按官方
+    README 额外判死；缺 support 的旧版 doctor 不凭空放行。
+    """
+    if not gpu.get("ok"):
+        return "unavailable", f"CUDA 不可用：{gpu.get('name') or '未检测到显卡'}"
+    cc = gpu.get("cc")
+    name = gpu.get("name") or "未识别显卡"
+    support = str(gpu.get("support") or "").strip().lower()
+    arch = f"sm_{cc}" if cc is not None else "未知架构"
+    if support in ("unsupported", "not_supported") or cc in TELA_UNSUPPORTED_CC:
+        return "unsupported", (f"Tela 不支持 {name}（{arch}）：官方只支持 RTX 30/40/50 与指定数据中心卡，"
+                               f"sm_75 / sm_80 明确排除；CUDA 可用不等于 Tela 能跑")
+    if support == "untested":
+        return "untested", (f"Tela 把 {name}（{arch}）标为未测试：不作为默认可运行环境；"
+                            f"先跑 tools/engine_smoke_matrix.py，再显式确认权重")
+    return "supported", ""
+
+
+def tela_gpu_gate(gpu: dict, channel: str) -> None:
+    """Runner 的硬件门禁：明确不支持直接停；未测试只警告，不伪装成已验证。"""
+    state, msg = tela_gpu_state(gpu)
+    if state == "unsupported":
+        fail(f"Tela 硬件不兼容（{channel}）：{msg}")
+    if state == "untested":
+        log(f"Tela 硬件警告（{channel}）：{msg}")
 
 
 def tela_compat(version) -> tuple[list[str], list[str]]:
@@ -1967,6 +2001,17 @@ class TelaClient(ComfyClient):
 
     def check_models(self, graphs):
         """权重在场核对（不静默换模型）：缺什么就列什么，并指向安装指南。"""
+        # /health 只给显卡名，不给 support；同机有 tela 可执行文件时用 doctor 补硬件门禁。
+        tela_bin = getattr(self, "tela_bin", "") or ""
+        if tela_bin:
+            rep = TelaCliClient(tela_bin, self.workdir).doctor()
+            if rep:
+                tela_gpu_gate(rep.get("gpu") or {}, "server 通道")
+            else:
+                log("Tela 硬件门禁：tela doctor 没有返回报告，无法确认显卡 support；按原配置继续")
+        else:
+            log("Tela 硬件门禁：server 通道 /health 不含 support 字段，且没有 TEL_BIN 可跑 doctor；"
+                "同机部署建议设置 TELA_BIN 以便启动前核对")
         ckpts, loras, quant = tela_needs(graphs)
         if not ckpts:
             return
@@ -1988,10 +2033,16 @@ class TelaCliClient(TelaClient):
     同样落 failed 状态：交互运行重跑即自动重投，agent 代跑需 --retry-failed，与 ComfyUI 通道的纪律一致。"""
     transport = "cli"
 
-    def __init__(self, tela_bin, workdir, timeout_s=3600, poll_s=2.0, models_dir=None):
+    def __init__(self, tela_bin, workdir, timeout_s=3600, poll_s=2.0, models_dir=None,
+                 window_frames=None, window_rope=None):
         super().__init__("http://tela.invalid", workdir, timeout_s=timeout_s, poll_s=poll_s)
         self.tela_bin = str(tela_bin)
         self.models_dir = str(models_dir) if models_dir else ""
+        # tela render 与 serve 一样认窗口参数；单窗合同在 CLI 通道也要落到命令行上。
+        self.window_frames = (int(window_frames) if isinstance(window_frames, int)
+                              and not isinstance(window_frames, bool) and window_frames > 0
+                              else TELA_SINGLE_PASS_FRAMES)
+        self.window_rope = str(window_rope or "global")
 
     def _run(self, args, timeout=None, echo=True):
         """跑一次 tela，返回 (退出码, stdout, stderr 行)。stderr 逐行转进 run.log（Tela 的日志只在 stderr）。"""
@@ -2068,7 +2119,8 @@ class TelaCliClient(TelaClient):
         prompt_file = self.workdir / "prompts" / (req["tag"] + ".txt")
         prompt_file.parent.mkdir(parents=True, exist_ok=True)
         prompt_file.write_text(req["prompt"], encoding="utf-8")   # @file：不受命令行长度与编码影响
-        args = ["render", *req["argv"]]
+        args = ["render", "--window-frames", str(self.window_frames),
+                "--window-rope", self.window_rope, *req["argv"]]
         for ref in req["refs"]:
             args += ["--ref", ref]
         if req["audio_file"]:
@@ -2082,10 +2134,9 @@ class TelaCliClient(TelaClient):
         # cli 通道也做单窗验证：tela render 的窗口记录同样会打到 stderr
         ok, detail = tela_window_log_verdict("\n".join(lines))
         if not ok:
-            req["error"] = (f"单窗合同被破坏（cli 通道）：{detail}——tela render 也把整段切成了窗口，"
-                            f"该段不判完成；cli 不支持写窗口启动参数，改用 server 通道并在 "
-                            f"execution-policy.json 写 \"--window-frames {TELA_SINGLE_PASS_FRAMES} "
-                            f"--window-rope global\"")
+            req["error"] = (f"单窗合同被破坏（cli 通道）：{detail}——tela render 已带 "
+                            f"--window-frames {self.window_frames} --window-rope {self.window_rope}，"
+                            f"仍被切窗说明显存不足自动回退；该段不判完成，先报 OOM，不要改成多窗。")
         elif rc != 0:
             last = (lines[-1] if lines else '（无输出）')[:600]
             req["error"] = f"tela render 退出码 {rc}：{last}{tela_oom_hint(last)}"
@@ -2121,6 +2172,7 @@ class TelaCliClient(TelaClient):
         cc = gpu.get("cc")
         if not gpu.get("ok"):
             fail(f"tela doctor 报告 CUDA 不可用：{gpu.get('name') or '未检测到显卡'}")
+        tela_gpu_gate(gpu, "cli 通道")
         if any(t in (quant + " ".join(ckpts)).lower() for t in ("nvfp4", "fp4")) \
                 and cc not in (120, 121):
             fail(f"模板用的是 NVFP4 权重/量化，只能在 sm_120 / sm_121（RTX 50 系）上跑，"
@@ -2323,8 +2375,10 @@ def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
             fail("engine=tela 且 tela_transport=cli，但找不到 tela 可执行文件：请设置环境变量 TELA_BIN "
                  "或 execution-policy.json 的 tela_bin（安装见 " + TELA_GUIDE + "）")
         log(f"Tela 通道：cli（{tela_bin}）")
+        frames, rope = tela_window_args(tela_serve_args(policy))
         client = TelaCliClient(tela_bin, workdir,
-                               models_dir=policy.get("tela_models"), **timing)
+                               models_dir=policy.get("tela_models"),
+                               window_frames=frames, window_rope=rope, **timing)
         _report_tela_compat(client.version(), "cli")
         return "cli:" + str(tela_bin), client
     # project 允许是 project.json 的 dict，也兼容旧调用直接传 server 字符串。
@@ -2343,6 +2397,7 @@ def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
         cands += [legacy_server, policy.get("base_url")]
     base = next((str(c).rstrip("/") for c in cands if c), "http://127.0.0.1:8791")
     client = TelaClient(base, workdir, **timing)
+    client.tela_bin = policy.get("tela_bin") or os.environ.get("TELA_BIN") or shutil.which("tela")
     if not client.health():
         fail(f"tela serve 不可达：{base}。请先启动 tela serve（任务目录的一键启动会代劳），"
              f"或把 execution-policy.json 的 tela_transport 设成 cli；安装与权重见 {TELA_GUIDE}")

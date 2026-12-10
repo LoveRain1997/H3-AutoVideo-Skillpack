@@ -20,8 +20,10 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Iterator
 
@@ -97,24 +99,41 @@ class H3avService:
             raise CliError(proc.returncode, f"命令输出不是 JSON：{ex}", out[:500]) from ex
 
     def stream(self, args: list[str], cwd: Path | None = None) -> Iterator[tuple[str, str]]:
-        """跑一条长命令，逐行吐 (stdout|stderr, 行)。"""
+        """跑一条长命令，逐行吐 (stdout|stderr, 行)。
+
+        stdout/stderr 必须并行消费：先阻塞读 stdout 再读 stderr，子进程写满 stderr
+        管道（Windows 约 64KB）就会卡死，长构建/生成日志正好容易触发。
+        """
         proc = subprocess.Popen(
             [*self._prefix, *args], cwd=str(cwd) if cwd else None,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             encoding="utf-8", errors="replace", env=self._env(), bufsize=1)
+        lines: queue.Queue = queue.Queue()
+
+        def pump(pipe, tag: str) -> None:
+            try:
+                for line in iter(pipe.readline, ""):
+                    lines.put((tag, line.rstrip("\n")))
+            finally:
+                try:
+                    pipe.close()
+                except Exception:
+                    pass
+                lines.put((None, None))
+
+        assert proc.stdout is not None and proc.stderr is not None
+        readers = [threading.Thread(target=pump, args=(proc.stdout, "out"), daemon=True),
+                   threading.Thread(target=pump, args=(proc.stderr, "err"), daemon=True)]
+        for t in readers:
+            t.start()
         try:
-            assert proc.stdout is not None and proc.stderr is not None
-            while True:
-                line = proc.stdout.readline()
-                if line:
-                    yield ("out", line.rstrip("\n"))
+            alive = len(readers)
+            while alive:
+                tag, line = lines.get()
+                if tag is None:
+                    alive -= 1
                     continue
-                err = proc.stderr.readline()
-                if err:
-                    yield ("err", err.rstrip("\n"))
-                    continue
-                if proc.poll() is not None:
-                    break
+                yield tag, line
         finally:
             if proc.poll() is None:
                 proc.kill()

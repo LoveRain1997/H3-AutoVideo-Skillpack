@@ -286,6 +286,17 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
     rep = run_doctor(tela, a.models)
     gpu, models = rep.get("gpu") or {}, rep.get("models") or {}
     cc = gpu.get("cc")
+    gpu_state = gpu_support_state(gpu)
+    if gpu_state != "supported":
+        out = {"ok": False, "error": "gpu not supported by tela",
+               "gpu": {"name": gpu.get("name"), "cc": cc, "support": gpu.get("support")},
+               "next": gpu_support_message(gpu, gpu_state)}
+        if getattr(a, "json", False):
+            print(json.dumps(out, ensure_ascii=True, indent=2))
+        else:
+            print("RESOLVE FAILED: " + out["error"])
+            print("  " + out["next"])
+        return 1
     inv = load_inventory(profiles)
     compat = profiles.get("runtime_compatibility") or {}
     res = profiles.get("resolver") or {}
@@ -353,6 +364,10 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
             continue
         cands.append({"name": name, "format": fmt, "quant": quant,
                       "capabilities": caps, "origin": entry.get("_origin"),
+                      "source": entry.get("source"),
+                      "sha256": entry.get("sha256"),
+                      "validated_tela_version": entry.get("validated_tela_version"),
+                      "validated_gpu_cc": entry.get("validated_gpu_cc"),
                       "prefer": 1 if (entry.get("prefer_for_cc") and cc in entry["prefer_for_cc"]) else 0,
                       "order": priority.index(fmt) if fmt in priority else len(priority)})
 
@@ -385,6 +400,14 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
         return 1
 
     best = cands[0]
+    provenance = {"source": best.get("source"), "sha256": best.get("sha256"),
+                  "validated_tela_version": best.get("validated_tela_version"),
+                  "validated_gpu_cc": best.get("validated_gpu_cc")}
+    provenance_warnings = []
+    if str(best.get("source") or "").lower() == "local" and not provenance["validated_tela_version"]:
+        provenance_warnings.append(
+            f"{best['name']} 是本地权重，没有上游来源 / SHA256 / 实测版本记录；"
+            "换机器或换 Tela 版本后先核对文件哈希并跑 engine_smoke_matrix 再批量生成")
     out = {"ok": True, "checkpoint": best["name"], "quant": best["quant"],
            "format": best["format"], "capabilities": best["capabilities"],
            "vram_budget": rec.get("vram_budget"), "vram_tier": rec.get("tier"),
@@ -393,6 +416,7 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
            "vram_detected": bool(gpu.get("vram_total_mb") and float(gpu["vram_total_mb"]) > 0),
            "models_dir": models_dir, "source": "tela doctor",
            "origin": best["origin"], "gpu": {"name": gpu.get("name"), "cc": cc},
+           "provenance": provenance, "provenance_warnings": provenance_warnings,
            "rejected_checkpoints": rejected}
     if a.json:
         print(json.dumps(out, ensure_ascii=True, indent=2))
@@ -405,7 +429,46 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
         print("能力       : " + ("、".join(k for k in ("image", "video", "audio") if cap.get(k)) or "（未声明）"))
         for r in rejected:
             print(f"  跳过 {r['name']}：{r['reason']}")
+        for w in provenance_warnings:
+            print("  注意：" + w)
     return 0
+
+
+# Tela README 明确只支持 RTX 30/40/50（sm_86 / sm_89 / sm_120 / sm_121）；
+# sm_75（Turing / RTX 20）与 sm_80（A100/H100）明确不支持。
+TELA_UNSUPPORTED_CC = frozenset((75, 80))
+
+
+def gpu_support_state(gpu: dict) -> str:
+    """supported / untested / unsupported / unavailable。
+
+    doctor 只给 supported/untested，没有单独的 unsupported；sm_75/sm_80 由本包按官方
+    README 明确拒绝。缺字段的旧版 doctor 按 CUDA 可用处理，不凭空放行新架构。
+    """
+    if not gpu.get("ok"):
+        return "unavailable"
+    support = str(gpu.get("support") or "").strip().lower()
+    cc = gpu.get("cc")
+    if support in ("unsupported", "not_supported") or cc in TELA_UNSUPPORTED_CC:
+        return "unsupported"
+    if support == "untested":
+        return "untested"
+    return "supported"
+
+
+def gpu_support_message(gpu: dict, state: str) -> str:
+    cc = gpu.get("cc")
+    name = gpu.get("name") or "未识别显卡"
+    arch = f"sm_{cc}" if cc is not None else "未知架构"
+    if state == "unsupported":
+        return (f"Tela 不支持 {name}（{arch}）：官方只支持 RTX 30/40/50 与指定数据中心卡，"
+                f"sm_75 / sm_80 明确排除。CUDA 可用不等于 Tela 能跑；换卡或改用 ComfyUI")
+    if state == "untested":
+        return (f"Tela 把 {name}（{arch}）标为未测试：不能作为默认可运行环境；"
+                f"要跑需显式选权重并自担风险，先跑 tools/engine_smoke_matrix.py")
+    if state == "unavailable":
+        return f"CUDA 不可用：{name}"
+    return ""
 
 
 def host_ram_gb() -> float:
@@ -512,10 +575,13 @@ def check(a: argparse.Namespace) -> int:
             notes.extend(tela_compat["notes"])
 
     # ---- 显卡与媒体工具 ----
-    if not gpu.get("ok"):
-        issues.append(f"CUDA 不可用：{gpu.get('name') or '未检测到显卡'}")
-    if gpu.get("support") == "untested":
-        notes.append(f"Tela 官方把这块显卡（sm_{cc}）标为“已构建、未经测试”")
+    gpu_state = gpu_support_state(gpu)
+    if gpu_state == "unavailable":
+        issues.append(gpu_support_message(gpu, gpu_state))
+    elif gpu_state in ("unsupported", "untested"):
+        issues.append(gpu_support_message(gpu, gpu_state))
+        if gpu_state == "untested":
+            notes.append(f"Tela 官方把这块显卡（sm_{cc}）标为“已构建、未经测试”")
     for tool in ("ffmpeg", "ffprobe"):
         if not media.get(tool):
             issues.append(f"PATH 里找不到 {tool}（Tela 写出视频、读取音视频都要它）")

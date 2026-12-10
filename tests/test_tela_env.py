@@ -131,6 +131,13 @@ class TelaEnvTests(unittest.TestCase):
         self.assertEqual(res["quant"], "dit=int8,vae-video-dec=int8")
         self.assertEqual(res["format"], "INT8")
 
+    def test_resolve_refuses_auto_pick_on_untested_gpu(self):
+        self.report(gpu={"support": "untested"})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 1, res)
+        self.assertFalse(res["ok"])
+        self.assertIn("gpu", res["error"])
+
     def test_resolve_prefers_int8_hybrid_over_int4(self):
         # 默认顺序：INT8 混合主干在 INT4 之前（NVFP4 只是备选，不进 priority）
         self.report(models={"checkpoints": [
@@ -497,12 +504,21 @@ class TelaEnvTests(unittest.TestCase):
         self.assertIn("TELA_SETUP_GUIDE.md", joined)
         self.assertEqual(res["models_dir"], "")
 
-    def test_untested_gpu_is_only_a_note(self):
-        self.report(gpu={"support": "untested"})
+    def test_untested_gpu_is_not_ready(self):
+        self.report(gpu={"cc": 120, "name": "Mock RTX 5090", "support": "untested"})
         self.install(*self.base_files(), "diffusion_models/" + CHECKPOINT, "loras/" + LORA)
         code, _, res = self.run_check("--json")
-        self.assertEqual(code, 0, res)
+        self.assertEqual(code, 1, res)
         self.assertTrue(any("未经测试" in n for n in res["notes"]))
+        self.assertTrue(any("未测试" in i and "不能作为默认" in i for i in res["issues"]), res["issues"])
+
+    def test_unsupported_cc_75_and_80_are_blocked(self):
+        for cc in (75, 80):
+            self.report(gpu={"cc": cc, "name": f"Mock sm_{cc}", "support": "untested"})
+            self.install(*self.base_files(), "diffusion_models/" + CHECKPOINT, "loras/" + LORA)
+            code, _, res = self.run_check("--json")
+            self.assertEqual(code, 1, res)
+            self.assertTrue(any("不支持" in i and f"sm_{cc}" in i for i in res["issues"]), res["issues"])
 
     def test_non_ascii_models_dir_is_flagged_not_hidden(self):
         models = self.tmp / "模型 models"

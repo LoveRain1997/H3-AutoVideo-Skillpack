@@ -191,7 +191,7 @@
       "window_frames": 384,
       "window_rope": "global",
       "serving_args": "--window-frames 384 --window-rope global",
-      "authority": "execution-policy.json → tela_serve_args → tela serve（请求级 window_* 被静默忽略，项目/段/模板一律不许写）",
+      "authority": "execution-policy.json → tela_serve_args → tela serve（HTTP 请求级 window_* 被静默忽略；cli 通道由 Runner 取出 --window-frames/--window-rope 追加到 tela render，项目/段/模板一律不许写）",
       "banned_values": [
         "0",
         "auto",
@@ -238,7 +238,7 @@
       "first_run": "0.8-1.3MP / 384 帧单窗",
       "host_ram": "64GB+"
     },
-    "_single_pass_note": "单窗实测（2026-12-09）：RTX 5080 16GB / 1.0MP / 736x1344 / 328 帧 / int8 混合主干，用 serve 参数 --window-frames 328 跑通，峰值 14.99GB，13.38 秒段 5 分 03 秒（比 6 窗的 6 分 08 秒更快）。合同上限已统一到 384 帧；384 帧是否在这张卡上通过要实测，过不去就报 OOM，不允许退回分窗。窗口参数只认 serve 启动参数。"
+    "_single_pass_note": "单窗实测（2026-12-09）：RTX 5080 16GB / 1.0MP / 736x1344 / 328 帧 / int8 混合主干，用 serve 参数 --window-frames 328 跑通，峰值 14.99GB，13.38 秒段 5 分 03 秒（比 6 窗的 6 分 08 秒更快）。合同上限已统一到 384 帧；384 帧是否在这张卡上通过要实测，过不去就报 OOM，不允许退回分窗。窗口参数以 tela_serve_args 为唯一来源：server 通道交给 serve，cli 通道追加到 tela render。"
   },
   "resolver": {
     "_note": "resolve-ref2va 的候选规则。priority 是显式排序，保证每次启动选择稳定，不依赖目录枚举顺序。",
