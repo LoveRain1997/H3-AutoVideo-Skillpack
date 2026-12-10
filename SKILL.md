@@ -90,9 +90,12 @@ python scripts/h3av.py task status <工程> --id <task_id>
 python scripts/h3av.py task pause <工程> --id <task_id>
 python scripts/h3av.py task resume <工程> --id <task_id>
 python scripts/h3av.py task stop <工程> --id <task_id>
+python scripts/h3av.py task reset <工程>
 ```
 
 `task start` 派生后台 worker 调 `project run`，默认给 Runner 加 `--silent`；同一工程只允许一个未结束任务。`pause`/`stop` 写控制文件，Runner 在**当前段完成后**停在段边界，不是挂起进程；`stop` 超过宽限期才终止进程树。日志在 `runs/<task_id>/task.log`，状态机是 `queued → running → paused → running → completed/failed/cancelled`。
+
+`task reset` 先拒绝未结束任务，再把 `segments/*.mp4`、`output/merged.mp4`、`run.log`、`.run_state.json` 归档到 `runs/reset-<时间戳>/`；`--purge` 直接删除，`--keep-state` 保留状态只重跑缺失产物，`--dry-run` 只列计划。
 
 ## 仓库根解析协议（SKILLPACK_ROOT）
 

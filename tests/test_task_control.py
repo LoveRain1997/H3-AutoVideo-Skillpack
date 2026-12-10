@@ -94,6 +94,44 @@ class TaskStateTests(unittest.TestCase):
         self.assertEqual(final["exit_code"], 0)
         self.assertIn("stub ok", (folder / "task.log").read_text(encoding="utf-8"))
 
+    def _make_outputs(self):
+        (self.project / "segments").mkdir(exist_ok=True)
+        (self.project / "output").mkdir(exist_ok=True)
+        (self.project / "segments" / "S01.mp4").write_bytes(b"x" * 600)
+        (self.project / "segments" / "S02.prev.mp4").write_bytes(b"x" * 600)
+        (self.project / "output" / "merged.mp4").write_bytes(b"x" * 600)
+        (self.project / "run.log").write_text("old log\n", encoding="utf-8")
+        (self.project / ".run_state.json").write_text("{}", encoding="utf-8")
+
+    def test_reset_archives_products_log_and_state(self):
+        self._make_outputs()
+        result = tasks.reset_task(self.project)
+        self.assertEqual(len(result["removed"]), 5)
+        self.assertTrue(Path(result["archive"]).is_dir())
+        self.assertFalse((self.project / "segments" / "S01.mp4").exists())
+        self.assertFalse((self.project / "run.log").exists())
+        self.assertFalse((self.project / ".run_state.json").exists())
+        self.assertTrue((Path(result["archive"]) / "segments" / "S01.mp4").is_file())
+        self.assertTrue((Path(result["archive"]) / "run.log").is_file())
+
+    def test_reset_purge_deletes_and_refuses_active_task(self):
+        self._make_outputs()
+        folder = self.project / "runs" / "task-live"
+        folder.mkdir(parents=True)
+        (folder / "task-state.json").write_text(json.dumps({
+            "schema": tasks.STATE_SCHEMA, "task_id": "task-live",
+            "project": str(self.project), "state": "running", "phase": "videos",
+            "pid": None, "worker_pid": None, "created_at": tasks.now(),
+            "updated_at": tasks.now(), "command": [], "log": "", "control": "",
+        }), encoding="utf-8")
+        with self.assertRaises(tasks.TaskError):
+            tasks.reset_task(self.project, purge=True)
+        (folder / "task-state.json").unlink()
+        result = tasks.reset_task(self.project, purge=True)
+        self.assertEqual(len(result["removed"]), 5)
+        self.assertFalse((self.project / "segments" / "S01.mp4").exists())
+        self.assertFalse((self.project / "run.log").exists())
+
 
 class RunnerControlTests(unittest.TestCase):
     def setUp(self):

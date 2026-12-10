@@ -409,6 +409,71 @@ def request_control(project: Path, task_id: str | None, action: str) -> dict:
     return read_state(state_path(project, state["task_id"]))
 
 
+def reset_task(project: Path, *, purge: bool = False, keep_state: bool = False,
+               keep_log: bool = False, dry_run: bool = False) -> dict:
+    """把旧产物/日志/状态移出正式路径，让下一次运行真正从零开始。
+
+    默认是**可恢复归档**：移到 `runs/reset-<时间戳>/`，不直接删除；
+    `--purge` 才删除。`--keep-state` 保留 `.run_state.json`（只重跑缺失产物），
+    `--keep-log` 保留旧 `run.log`。
+    """
+    project = project.expanduser().resolve()
+    if not (project / "project.json").is_file():
+        raise TaskError(f"不是工程目录（缺 project.json）：{project}")
+    running = active_tasks(project)
+    if running:
+        ids = "、".join(str(t.get("task_id")) for t in running)
+        raise TaskError(f"工程有未结束任务，拒绝 reset：{ids}")
+    targets: list[Path] = []
+    segments = project / "segments"
+    if segments.is_dir():
+        targets += sorted(p for p in segments.glob("*.mp4") if p.is_file())
+    merged = project / "output" / "merged.mp4"
+    if merged.is_file():
+        targets.append(merged)
+    old_log = project / "run.log"
+    if old_log.is_file() and not keep_log:
+        targets.append(old_log)
+    old_state = project / ".run_state.json"
+    if old_state.is_file() and not keep_state:
+        targets.append(old_state)
+    if not targets:
+        return {"ok": True, "project": str(project), "removed": [],
+                "archive": None, "purge": purge, "message": "没有需要 reset 的旧产物"}
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    archive = _runs_dir(project) / f"reset-{stamp}"
+    if not purge:
+        n = 1
+        while archive.exists():
+            archive = _runs_dir(project) / f"reset-{stamp}-{n}"
+            n += 1
+    plan = [str(p.relative_to(project)) for p in targets]
+    if dry_run:
+        return {"ok": True, "project": str(project), "removed": [],
+                "would_remove": plan,
+                "archive": None if purge else str(archive),
+                "purge": purge, "dry_run": True}
+
+    removed = []
+    if purge:
+        for path in targets:
+            path.unlink()
+            removed.append(str(path.relative_to(project)))
+        return {"ok": True, "project": str(project), "removed": removed,
+                "archive": None, "purge": True}
+
+    for path in targets:
+        rel = path.relative_to(project)
+        dest = archive / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(path, dest)
+        removed.append(rel.as_posix())
+    return {"ok": True, "project": str(project), "removed": removed,
+            "archive": str(archive), "purge": False,
+            "message": "旧产物已移出正式路径；下一次 project run 会重新生成"}
+
+
 def tail_log(project: Path, task_id: str | None, lines: int = 30) -> list[str]:
     state = find_task(project, task_id)
     path = project / state.get("log", "")
@@ -445,6 +510,13 @@ def main(argv=None) -> int:
         p.add_argument("project")
         p.add_argument("--id", dest="task_id")
         p.add_argument("--json", action="store_true")
+    rs = sub.add_parser("reset", help="归档或清除旧产物，准备从零重跑")
+    rs.add_argument("project")
+    rs.add_argument("--purge", action="store_true", help="直接删除，不归档")
+    rs.add_argument("--keep-state", action="store_true", help="保留 .run_state.json")
+    rs.add_argument("--keep-log", action="store_true", help="保留旧 run.log")
+    rs.add_argument("--dry-run", action="store_true")
+    rs.add_argument("--json", action="store_true")
     lg = sub.add_parser("logs", help="查看任务日志尾部")
     lg.add_argument("project")
     lg.add_argument("--id", dest="task_id")
@@ -500,6 +572,21 @@ def main(argv=None) -> int:
                 print(json.dumps({"lines": lines}, ensure_ascii=False, indent=2))
             else:
                 print("".join(lines), end="")
+            return 0
+        if args.cmd == "reset":
+            result = reset_task(project, purge=args.purge,
+                                keep_state=args.keep_state,
+                                keep_log=args.keep_log, dry_run=args.dry_run)
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                if result.get("dry_run"):
+                    print("将移出：" + ("、".join(result["would_remove"]) or "无"))
+                elif result["removed"]:
+                    print(f"已处理 {len(result['removed'])} 个旧文件")
+                    print("  归档 " + (result.get("archive") or "（已直接删除）"))
+                else:
+                    print(result.get("message") or "没有需要 reset 的旧产物")
             return 0
         action = {"pause": "pause", "resume": "run", "stop": "stop"}[args.cmd]
         result = request_control(project, args.task_id, action)
