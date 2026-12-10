@@ -207,6 +207,26 @@ bash install_dsh_skill.sh
 
 视频生成需要 Python 3.9+，以及可用的 ComfyUI 服务和对应 API 工作流，或者 Tela（`tela` 可执行文件与量化权重）。FFmpeg 为可选依赖：缺少时仍可交付各段视频，但不会自动合成总片（Tela 的续接段取末帧也需要它）。
 
+### 版本兼容性
+
+先跑一次总检，脚本、探针和 Runner 的口径一致：
+
+```bash
+python scripts/h3av.py compat          # 人读
+python scripts/h3av.py compat --json   # Agent / CI 读
+```
+
+| 组件 | 最低支持 | 本包验证基线 | 更高版本 |
+|---|---|---|---|
+| Python | 3.9 | 3.13（全量回归） | 3.14+ 未验证，出错先换 3.13 |
+| Skillpack 核心 | 1.0.0（`VERSION.json` 的 `min_core_version`） | 1.0.0 | — |
+| Tela | 0.4.31 | 0.5.4（abi v4） | 高于 0.5.4 未验证，先跑 `tools/engine_smoke_matrix.py` |
+| 桌面 EXE | Python 3.9+ | 本机 3.13 | EXE 只做启动器，执行仍调 Skillpack CLI |
+
+Tela 能力门槛随版本变化：**0.4.36+** 才有单请求多 guide 槽（`guide_mode=slots`）；**0.5.0+** 才有 `serve --api-key` / `TELA_API_KEY` 与文本量化 `text=auto|nvfp4|nvfp4a8`；`/render` 在 0.5.x 已是 deprecated shim，新工程走 `/v1/videos`。低于最低版本会直接阻断生成，高于验证基线只提示、不假装已支持。
+
+`tools/tela_env.py check` 会在探针输出里附一行“兼容性”，工程构建也会把 `tools/compat.py` 一起复制进任务，任务换机器后仍能给出同样的提示。
+
 ### 4. 开始一个任务
 
 直接向 Agent 描述目标并提供素材路径。示例：

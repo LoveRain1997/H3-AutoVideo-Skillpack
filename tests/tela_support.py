@@ -51,7 +51,7 @@ if log:                                   # 每次调用追加一行 JSON：收�
 if os.environ.get("FAKE_TELA_SLEEP"):
     time.sleep(float(os.environ["FAKE_TELA_SLEEP"]))
 if args[:1] == ["--version"]:
-    print("tela 0.4.26-mock")
+    print("tela 0.5.4-mock")
     sys.exit(0)
 if args[:2] == ["doctor", "--json"]:
     if os.environ.get("FAKE_TELA_NO_CUDA"):
@@ -67,7 +67,7 @@ if args[:2] == ["doctor", "--json"]:
                "media": {"ffmpeg": "/mock/ffmpeg", "ffprobe": "/mock/ffprobe"},
                "models": {"dir": models or os.path.join(os.path.expanduser("~"), "ComfyUI", "models"),
                           "checkpoints": [{"name": n, "format": "INT8", "bytes": 1} for n in names]}}
-    print("tela 0.4.26-mock  (mock doctor)")
+    print("tela 0.5.4-mock  (mock doctor)")
     print(json.dumps(doc))
     sys.exit(0)
 if args[:1] == ["render"]:
@@ -162,7 +162,7 @@ class MockTela:
     """
 
     def __init__(self, mp4: bytes = b"x" * 4096, png: bytes = b"", models=None,
-                 version: str = "0.4.26"):
+                 version: str = "0.5.4"):
         self.scenario = {}
         self.requests = []          # [(方法, 路径, 请求体)]
         self.posts = []             # POST /v1/videos 的 JSON，按到达顺序

@@ -1398,6 +1398,40 @@ def tela_supports_multi_guide(v):
     return bool(t) and t >= (0, 4, 36)
 
 
+# 兼容性口径与 tools/compat.py 保持一致（Runner 会被复制进工程，不能反向依赖仓库）；
+# tests/test_compat.py 校验两处常量不漂移。
+TELA_MIN_VERSION = (0, 4, 31)
+TELA_TESTED_VERSION = (0, 5, 4)
+TELA_FEATURE_FLOORS = (
+    ((0, 4, 36), "单请求多 guide 槽（guide_mode=slots）"),
+    ((0, 5, 0), "tela serve --api-key / TELA_API_KEY"),
+    ((0, 5, 0), "文本量化 text=auto / nvfp4 / nvfp4a8"),
+)
+
+
+def tela_compat(version) -> tuple[list[str], list[str]]:
+    """返回 (阻断项, 提示项)。只判版本，不启动、不下载。"""
+    v = tela_version_tuple(version)
+    if not v:
+        return [], ["读不到 Tela 版本：按最低兼容 "
+                    f"{'.'.join(map(str, TELA_MIN_VERSION))} 处理，不阻断"]
+    block: list[str] = []
+    notes = [f"Tela {'.'.join(map(str, v))}：支持范围 "
+             f"{'.'.join(map(str, TELA_MIN_VERSION))}–{'.'.join(map(str, TELA_TESTED_VERSION))}"]
+    if v < TELA_MIN_VERSION:
+        block.append(f"Tela {'.'.join(map(str, v))} 低于最低支持 "
+                     f"{'.'.join(map(str, TELA_MIN_VERSION))}：/v1/videos 异步任务流可能不可用，先升级")
+    elif v > TELA_TESTED_VERSION:
+        notes.append(f"Tela {'.'.join(map(str, v))} 高于验证基线 "
+                     f"{'.'.join(map(str, TELA_TESTED_VERSION))}：接口未验证，"
+                     "先跑 tools/engine_smoke_matrix.py 再批量生成")
+    for floor, what in TELA_FEATURE_FLOORS:
+        if v < floor:
+            notes.append(f"Tela {'.'.join(map(str, v))} 不支持 {what}（需要 "
+                         f"{'.'.join(map(str, floor))}+）")
+    return block, notes
+
+
 def tela_guide_capacity(graph):
     """模板里 ref_video_* 槽数（原始模板，不含运行时摘槽）。"""
     nid, node = tela_graph_node(graph, "Tela 模板")
@@ -2010,6 +2044,10 @@ class TelaCliClient(TelaClient):
         rc, _, _ = self._run(["--version"], timeout=60, echo=False)
         return rc == 0
 
+    def version(self):
+        rc, out, _ = self._run(["--version"], timeout=60, echo=False)
+        return tela_version_tuple(out) if rc == 0 else ()
+
     def doctor(self):
         """tela doctor --json 的报告；拿不到（退出码非 0 或不是 JSON）返回 None。"""
         rc, out, lines = self._run(["doctor", "--json"], timeout=180, echo=False)
@@ -2252,6 +2290,15 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
                    f"改成 euler 并给 knots")
 
 
+def _report_tela_compat(version, source: str) -> None:
+    """版本提示只影响“说清楚”，低于最低支持才阻断。"""
+    block, notes = tela_compat(version)
+    for n in notes:
+        log(f"Tela 兼容性（{source}）：{n}")
+    if block:
+        fail("Tela 版本不满足本包最低要求：" + "；".join(block) + f"（安装见 {TELA_GUIDE}）")
+
+
 def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
     """Tela 通道由 execution-policy.json 的 tela_transport 决定：server（缺省，tela serve）| cli（tela render）。
 
@@ -2276,8 +2323,10 @@ def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
             fail("engine=tela 且 tela_transport=cli，但找不到 tela 可执行文件：请设置环境变量 TELA_BIN "
                  "或 execution-policy.json 的 tela_bin（安装见 " + TELA_GUIDE + "）")
         log(f"Tela 通道：cli（{tela_bin}）")
-        return "cli:" + str(tela_bin), TelaCliClient(tela_bin, workdir,
-                                                     models_dir=policy.get("tela_models"), **timing)
+        client = TelaCliClient(tela_bin, workdir,
+                               models_dir=policy.get("tela_models"), **timing)
+        _report_tela_compat(client.version(), "cli")
+        return "cli:" + str(tela_bin), client
     # project 允许是 project.json 的 dict，也兼容旧调用直接传 server 字符串。
     if isinstance(project, dict):
         proj_engine = str(project.get("engine") or "").strip().lower()
@@ -2298,6 +2347,7 @@ def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
         fail(f"tela serve 不可达：{base}。请先启动 tela serve（任务目录的一键启动会代劳），"
              f"或把 execution-policy.json 的 tela_transport 设成 cli；安装与权重见 {TELA_GUIDE}")
     log("Tela 通道：server（" + base + "）")
+    _report_tela_compat(client.version(), "server")
     return base, client
 
 
