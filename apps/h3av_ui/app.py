@@ -13,10 +13,11 @@ from __future__ import annotations
 import queue
 import threading
 import tkinter as tk
-from tkinter import messagebox, ttk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
 
 from . import view_model as vm
-from .service import CliError, H3avService
+from .service import CliError, H3avService, projects_home
 
 LAYERS = ("project", "target", "job", "run")
 LAYER_LABELS = {"project": "项目默认", "target": "Target", "job": "Job（段）", "run": "Run"}
@@ -101,6 +102,7 @@ class H3avApp:
         ttk.Entry(side, textvariable=self.path_var).pack(fill="x", pady=(6, 2))
         row = ttk.Frame(side)
         row.pack(fill="x")
+        ttk.Button(row, text="新建…", width=8, command=self.on_new_project).pack(side="left")
         ttk.Button(row, text="登记", width=8, command=self.on_add_project).pack(side="left")
         ttk.Button(row, text="移除", width=8, command=self.on_remove_project).pack(side="left")
         ttk.Button(row, text="打开目录", width=10, command=self.on_open_dir).pack(side="left")
@@ -462,6 +464,68 @@ class H3avApp:
         self.status.configure(text=text)
 
     # ---------------------------------------------------------------- 动作
+
+    def on_new_project(self):
+        """新建工程：选父目录 + 名字 + 模板 → CLI 建骨架 → 自动登记并选中。"""
+        dialog = tk.Toplevel(self.root)
+        dialog.title("新建工程")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.resizable(False, False)
+
+        base_var = tk.StringVar(value=str(projects_home()))
+        name_var = tk.StringVar(value="")
+        template_var = tk.StringVar(value="dance")
+        path_var = tk.StringVar(value="")
+
+        def sync_path(*_):
+            base = base_var.get().strip()
+            nm = name_var.get().strip()
+            path_var.set(str(Path(base) / nm) if nm else base)
+
+        body = ttk.Frame(dialog, padding=10)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="父目录").grid(row=0, column=0, sticky="w")
+        ttk.Entry(body, textvariable=base_var, width=46).grid(row=0, column=1, padx=4)
+        ttk.Button(body, text="浏览…", width=8, command=lambda: (
+            base_var.set(filedialog.askdirectory(initialdir=base_var.get() or ".")
+                         or base_var.get()), sync_path())).grid(row=0, column=2)
+        ttk.Label(body, text="工程名").grid(row=1, column=0, sticky="w", pady=(6, 0))
+        ttk.Entry(body, textvariable=name_var, width=46).grid(row=1, column=1, padx=4, pady=(6, 0))
+        ttk.Label(body, text="模板").grid(row=2, column=0, sticky="w", pady=(6, 0))
+        ttk.Combobox(body, textvariable=template_var, values=["dance", "drama"],
+                     state="readonly", width=12).grid(row=2, column=1, sticky="w",
+                                                      padx=4, pady=(6, 0))
+        ttk.Label(body, text="将创建").grid(row=3, column=0, sticky="w", pady=(6, 0))
+        ttk.Label(body, textvariable=path_var, foreground="#555",
+                  wraplength=380).grid(row=3, column=1, columnspan=2, sticky="w", padx=4,
+                                       pady=(6, 0))
+        ttk.Label(body, text="工程不放进 Skillpack 本体；建完自动登记并选中。",
+                  foreground="#555").grid(row=4, column=0, columnspan=3, sticky="w",
+                                          pady=(8, 0))
+        name_var.trace_add("write", sync_path)
+        base_var.trace_add("write", sync_path)
+
+        def submit():
+            nm = name_var.get().strip()
+            if not nm:
+                messagebox.showwarning("新建工程", "先填工程名", parent=dialog)
+                return
+            try:
+                self.service.create_project(directory=path_var.get().strip(), name=nm,
+                                            template=template_var.get())
+            except CliError as ex:
+                messagebox.showwarning("新建失败", ex.message, parent=dialog)
+                return
+            dialog.destroy()
+            self.refresh_projects()
+            self.select_project(path_var.get().strip())
+            self._say(f"已新建 {path_var.get().strip()}")
+
+        row = ttk.Frame(body)
+        row.grid(row=5, column=0, columnspan=3, sticky="e", pady=(10, 0))
+        ttk.Button(row, text="取消", command=dialog.destroy).pack(side="right")
+        ttk.Button(row, text="创建", command=submit).pack(side="right", padx=(0, 6))
 
     def on_add_project(self):
         path = self.path_var.get().strip()

@@ -37,6 +37,16 @@ python scripts/h3av_ui.py
 
 面向终端用户的本机窗口：只做三件事——**管工程**（新建/打开/删除）、**改参数**（project / target / job / run 四层覆盖、模型与 LoRA、工程策略控制项、枚举取值）、**看产物**（Run 目录、`reference-resolution.json` 的每段参考图/继承来源/裁剪记录/一镜到底状态、成片）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。
 
+工程不放进 Skillpack 本体：新建时选父目录（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名 + `dance`/`drama` 模板，建完自动登记并选中。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
+
+```bash
+python launcher/entry.py project create D:/H3Projects/demo --template dance
+python launcher/entry.py project run D:/H3Projects/demo            # 构建 + 生成
+python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
+```
+
+新建工程里带 `H3AutoVideo.bat`：无参数 = 构建 + 生成，带参数原样转 CLI。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。
+
 界面上的两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程显示**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，界面只显示、不重新解析。
 
 ## 仓库根解析协议（SKILLPACK_ROOT）

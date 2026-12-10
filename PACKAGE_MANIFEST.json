@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 381,
+  "file_count": 385,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 67861,
-      "sha256": "44e79c2943b699da015dfb6cc8407e7f845c34248b00e1a63088cb440e68426d"
+      "bytes": 68618,
+      "sha256": "5999f78224cbb0d3bd01f1670448f8211e0e6d8139a34bc1239b558b61ad1d07"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 34896,
-      "sha256": "3827fe3b96bae5ee012f3a2de5bea0cef0c84faf86129635db592c5c78b67e5a"
+      "bytes": 37323,
+      "sha256": "b4ece59ea6fdfc391cb25c9863abce80aa7a49bbdb104317e4405260b04d1911"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -87,8 +87,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 25383,
-      "sha256": "ba0af830a8f6ed5f8fe152e27a2d82966ca65d8c754104ff5affb5d62fd6fbf0"
+      "bytes": 26100,
+      "sha256": "f860e812c0ebb8cd210ef2d608fb041a313eb65456f74f350058aa2ff1885519"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 8739,
-      "sha256": "83f4888ca80adb774799c52507aedb7726e1addde799faf480a11f18c5f2d3b8"
+      "bytes": 9803,
+      "sha256": "03b5bc9eca3a3688651066989af0e17627b26b39b9f724a81ee814dab3af8ef9"
     },
     {
       "path": "apps/__init__.py",
@@ -127,13 +127,13 @@
     },
     {
       "path": "apps/h3av_ui/app.py",
-      "bytes": 27440,
-      "sha256": "e0539aad4ede4f8ffa5ee4784219b154740d8b49e723211ee17b073600f30de5"
+      "bytes": 30876,
+      "sha256": "4c208b0703fc1929d8f1f8122c1789c7208159759e159ea5012f0e275fbcfb55"
     },
     {
       "path": "apps/h3av_ui/service.py",
-      "bytes": 8391,
-      "sha256": "07c0067b76d647c7cef8e7754ddf174c24d74a1580874292b16b78db9bdd10c1"
+      "bytes": 9618,
+      "sha256": "29adca4a3c34b95f52999ea937082f21b54624e95dd8e077f4d836aaad39288b"
     },
     {
       "path": "apps/h3av_ui/view_model.py",
@@ -569,6 +569,11 @@
       "path": "install_dsh_skill.sh",
       "bytes": 2549,
       "sha256": "323d147f14408a205571d61860ed8190b2bf378e843647813d96bbd98623e459"
+    },
+    {
+      "path": "launcher/entry.py",
+      "bytes": 1641,
+      "sha256": "b2b30b606da57c6f366809cd41f8198304a81120bb744c2dec563644edf8e524"
     },
     {
       "path": "references/HOST_ADAPTERS.md",
@@ -1301,6 +1306,11 @@
       "sha256": "05078ca0e2ad42debbbd90db608375a9336df4fb9673289626fadf10bdf0acee"
     },
     {
+      "path": "tests/test_project_create.py",
+      "bytes": 4513,
+      "sha256": "5fa3d0ad789915536c7eef5ae7cc74d9f3b3addc5e1df4fffefca9be110bf625"
+    },
+    {
       "path": "tests/test_project_workspace.py",
       "bytes": 8347,
       "sha256": "3f60d75c707d4ea0d9cc1bd77f12c91e173945a7298156c0f212738e9c913aff"
@@ -1429,6 +1439,11 @@
       "path": "tools/build_drama_job_context.py",
       "bytes": 20804,
       "sha256": "845c8944bbc8f679e0bc809603d7932c420daa09da6161b6f193cc7fa4b379ac"
+    },
+    {
+      "path": "tools/build_launcher_exe.py",
+      "bytes": 1991,
+      "sha256": "ad0405c202f99df0fedf7d19602b1336b1ffda016c784872a3c87c3c67b9f651"
     },
     {
       "path": "tools/e2e_flow.py",
@@ -1909,6 +1924,11 @@
       "path": "tools/workflow-tools/ui_to_api.py",
       "bytes": 15682,
       "sha256": "4ade7400b8d2c1f230f521e29d30e1b6a194111c08199cb79b03027874a73cc0"
+    },
+    {
+      "path": "启动工程台.bat",
+      "bytes": 255,
+      "sha256": "89a00310452af82f29643735d9c01cb79928bdcbdddbf9cdc169911c5ef33c86"
     }
   ],
   "generated_at": "2026-12-08T06:40:35",
