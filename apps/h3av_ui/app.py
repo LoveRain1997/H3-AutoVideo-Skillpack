@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import tkinter as tk
 import webbrowser
 from pathlib import Path
@@ -69,9 +70,14 @@ class H3avApp:
         self._task_id: str | None = None
         self._engine_loaded_for: str | None = None
         self._task_watch = False
+        # CLI 后台化：结果缓存 + 代次防串 + 线程去重（换项目/重复点不堆叠）
+        self._cache: dict[tuple[str, str], object] = {}
+        self._gen: dict[str, int] = {}
+        self._bg_busy: set[str] = set()
+        self._bg_lock = threading.Lock()
         self._build()
         self.refresh_projects()
-        self.root.after(1500, self._tick_tasks)
+        self.root.after(3000, self._tick_tasks)
         if project:
             self.select_project(project)
 
@@ -614,6 +620,74 @@ class H3avApp:
         for row in rows:
             tree.insert("", "end", values=row)
 
+    # ---------------------------------------------------------------- 后台 CLI（不阻塞 Tk）
+    # 所有慢 CLI 都经这里：线程池里跑，after(0) 回主线程更新控件。
+    # 三道保护：①缓存命中直接回主线程、零子进程；②代次不符丢弃旧结果（换项目后
+    # 先前线程的慢结果不会覆盖新项目）；③同名任务在跑就不再起一个（防连点堆叠）。
+
+    def _cache_get(self, kind: str, key: str):
+        return self._cache.get((kind, key))
+
+    def _cache_set(self, kind: str, key: str, value):
+        self._cache[(kind, key)] = value
+
+    def _invalidate(self, *kinds: str, drop_all: bool = False):
+        """换项目/改配置后选择性失效缓存。只失效受影响的 kind。"""
+        if drop_all:
+            self._cache.clear()
+            return
+        for k in list(self._cache):
+            if k[0] in kinds:
+                del self._cache[k]
+
+    def _bump_gen(self, kind: str) -> int:
+        self._gen[kind] = self._gen.get(kind, 0) + 1
+        return self._gen[kind]
+
+    def _bg(self, kind: str, key: str, work, on_done, *, on_error=None,
+            use_cache: bool = True):
+        """后台跑一个 CLI，完成后回主线程回调。
+
+        work(): 在后台线程执行，返回数据（只做纯 CLI，不碰 Tk）。
+        on_done(value): 在主线程执行，更新界面。
+        on_error(msg): 在主线程执行，失败提示。
+        """
+        cache_key = (kind, key)
+        if use_cache and cache_key in self._cache:
+            self.root.after(0, lambda: on_done(self._cache[cache_key]))
+            return
+        with self._bg_lock:
+            if kind in self._bg_busy:
+                return
+            self._bg_busy.add(kind)
+        gen = self._gen.get(kind, 0)
+
+        def runner():
+            try:
+                value = work()
+            except Exception as ex:                      # noqa: BLE001 - 后台线程不让异常逃逸
+                self.root.after(0, lambda e=ex: self._bg_finish(kind, on_error, str(e)))
+                return
+            self.root.after(0, lambda v=value, g=gen: self._bg_apply(
+                kind, key, v, g, on_done, use_cache))
+
+        threading.Thread(target=runner, daemon=True, name=f"h3av-bg-{kind}").start()
+
+    def _bg_finish(self, kind, callback, payload):
+        with self._bg_lock:
+            self._bg_busy.discard(kind)
+        if callback:
+            callback(payload)
+
+    def _bg_apply(self, kind, key, value, gen, on_done, use_cache):
+        with self._bg_lock:
+            self._bg_busy.discard(kind)
+        if self._gen.get(kind, 0) != gen:                # 换项目/手动刷新后的旧结果，丢弃
+            return
+        if use_cache:
+            self._cache_set(kind, key, value)
+        on_done(value)
+
     # ---------------------------------------------------------------- 引擎
 
     def _on_tab_changed(self, _event=None):
@@ -626,20 +700,8 @@ class H3avApp:
 
     # ---------------------------------------------------------------- 设置 / 扫描
 
-    def _refresh_engine_scan(self, tell: bool = True):
-        if not hasattr(self, "scan_tree"):
-            return
-        self.root.config(cursor="watch")
-        self.root.update_idletasks()
-        try:
-            result = self.service.engines_scan(self.project)
-        except CliError as ex:
-            self.scan_status.set("扫描失败：" + ex.message)
-            if tell:
-                messagebox.showwarning("扫描失败", ex.message)
-            return
-        finally:
-            self.root.config(cursor="")
+    def _apply_engine_scan(self, result, tell: bool):
+        """在主线程回填扫描结果（由 _bg 回调）。"""
         self.engine_scan = result
         self._scan_loaded = True
         self._fill_tree(self.scan_tree, vm.engine_scan_rows(result))
@@ -651,13 +713,31 @@ class H3avApp:
         if tell:
             self._say("已重新扫描本机工具")
 
+    def _refresh_engine_scan(self, tell: bool = True, force: bool = False):
+        """扫描放后台线程：设置页不再阻塞 Tk（实测原来同步要 8.7 秒）。
+
+        结果按本机路径缓存；换项目不自动失效（扫描的是本机安装，与具体工程无关）。
+        只有用户点「重新扫描」或保存了安装路径才 force 重扫。
+        """
+        if not hasattr(self, "scan_tree"):
+            return
+        if force:
+            self._invalidate("engines_scan", drop_all=False)
+            self._bump_gen("engines_scan")
+        if not force and self._scan_loaded:
+            return
+        self.scan_status.set("正在扫描本机工具（不卡界面）…")
+        self._bg("engines_scan", "local",
+                 lambda: self.service.engines_scan(self.project),
+                 lambda r: self._apply_engine_scan(r, tell),
+                 on_error=lambda msg: self.scan_status.set("扫描失败：" + msg))
+
     def on_scan_engines(self):
-        self._refresh_engine_scan()
+        self._refresh_engine_scan(force=True)
 
     def _after_path_saved(self, text: str):
         self._say(text)
-        self._scan_loaded = False
-        self._refresh_engine_scan(tell=False)
+        self._refresh_engine_scan(tell=False, force=True)
         self.scan_status.set(text)
 
     def on_pick_comfyui(self):
@@ -732,18 +812,8 @@ class H3avApp:
             except Exception:
                 self._open_path(str(guide))
 
-    def _refresh_engines(self):
-        if not self.project:
-            self.engine_tree.delete(*self.engine_tree.get_children())
-            self.engine_summary_var.set("选中工程后点刷新")
-            self._set_text(self.engine_detail_text, "")
-            self._engine_loaded_for = None
-            return
-        try:
-            index = self.service.engine_list(self.project)
-        except CliError as ex:
-            self._say("读引擎视图失败：" + ex.message)
-            return
+    def _apply_engine_index(self, index):
+        """主线程回填引擎视图（由 _bg 回调）。"""
         self.engine_tree.delete(*self.engine_tree.get_children())
         for row in vm.engine_rows(index):
             status = str(row[2] or "missing")
@@ -756,6 +826,23 @@ class H3avApp:
         if active:
             self.engine_target_var.set(active)
         self._engine_loaded_for = self.project
+
+    def _refresh_engines(self, force: bool = False):
+        """engine list 会重算创作源指纹（实测 1.1s），放后台并按工程缓存。
+        切页不重复算；手动刷新或切换引擎后 force 重读。"""
+        if not self.project:
+            self.engine_tree.delete(*self.engine_tree.get_children())
+            self.engine_summary_var.set("选中工程后点刷新")
+            self._set_text(self.engine_detail_text, "")
+            self._engine_loaded_for = None
+            return
+        if force:
+            self._invalidate("engine_list")
+            self._bump_gen("engine_list")
+        self._bg("engine_list", self.project,
+                 lambda: self.service.engine_list(self.project),
+                 self._apply_engine_index,
+                 on_error=lambda msg: self._say("读引擎视图失败：" + msg))
 
     def _engine_target(self) -> str:
         engine = self.engine_target_var.get().strip().lower()
@@ -776,8 +863,8 @@ class H3avApp:
         self._set_text(self.engine_detail_text, "\n".join(lines))
 
     def on_engine_refresh(self):
-        self._refresh_engines()
-        self._say("引擎视图已刷新")
+        self._refresh_engines(force=True)
+        self._say("引擎视图刷新中…")
 
     def on_engine_derive(self):
         if not self.project:
@@ -791,7 +878,7 @@ class H3avApp:
             messagebox.showwarning("派生失败", str(ex))
             return
         self._append_log(f"—— 派生引擎视图 {engine} ——")
-        self._refresh_engines()
+        self._refresh_engines(force=True)
         self.engine_summary_var.set(vm.engine_summary(index))
         self._say(f"{engine} 视图已派生")
 
@@ -835,7 +922,8 @@ class H3avApp:
             messagebox.showwarning("切换失败", ex.message)
             return
         self._append_log(f"—— 切换引擎 {engine} ——")
-        self._refresh_engines()
+        self._invalidate("engine_list")
+        self._refresh_engines(force=True)
         self.refresh_projects()
         self._say(f"当前执行引擎：{report.get('active_engine') or engine}")
 
@@ -927,13 +1015,18 @@ class H3avApp:
             self._set_text(self.task_detail_text, "")
             self._update_home()
             return
+        self._bg("tasks", self.project,
+                 lambda: self.service.list_tasks(self.project),
+                 self._apply_task_list,
+                 on_error=lambda m: self._say("读任务失败：" + m))
+
+    def _apply_task_list(self, rows):
+        """主线程回填任务列表（由 _bg 回调；轮询与首次加载共用）。"""
+        tree = getattr(self, "task_tree", None)
+        if tree is None or not self.project:
+            return
         selected = self._task_id
         was_watch = self._task_watch
-        try:
-            rows = self.service.list_tasks(self.project)
-        except CliError as ex:
-            self._say("读任务失败：" + ex.message)
-            return
         self._tasks = rows
         self._task_watch = any(str(row.get("state") or "") in TASK_ACTIVE_STATES
                                for row in rows)
@@ -960,12 +1053,13 @@ class H3avApp:
         self._update_home()
 
     def _tick_tasks(self):
-        """任务页或开始页可见且有活动任务时轮询；空闲时不产生 CLI 子进程。"""
+        """只在进度页可见且有活动任务时轮询，间隔放宽到 3 秒。
+        _bg 的任务去重保证上一轮没回来时不叠加新 CLI；空闲时零子进程。"""
         page = self.notebook.select()
         if (self._task_watch and self.project
-                and page in (str(self.task_page), str(self.home_page))):
+                and page == str(self.task_page)):
             self._refresh_tasks()
-        self.root.after(1500, self._tick_tasks)
+        self.root.after(3000, self._tick_tasks)
 
     def _on_task_pick(self, _event=None):
         sel = self.task_tree.selection()
@@ -1141,14 +1235,17 @@ class H3avApp:
         self._say("工程列表已刷新")
 
     def select_project(self, path: str):
+        if path == self.project and getattr(self, "_state", None):
+            return                      # 同一工程重复点击，不再整段重载
         self.project = path
         self.path_var.set(path)
-        self._scan_loaded = False
+        # 扫描的是本机安装（与具体工程无关）：换项目不重置 _scan_loaded，
+        # 避免每次换工程后再进设置页都同步重扫 8.7 秒。
         for i, row in enumerate(getattr(self, "_home_projects", [])):
             if row.get("path") == path:
                 self.home_project_box.current(i)
                 break
-        self.reload_all()
+        self.reload_all(light=True)
 
     def _home_output(self) -> Path:
         return Path(self.project or "") / "output" / "merged.mp4"
@@ -1184,20 +1281,9 @@ class H3avApp:
             f"视频：{merged}" if merged.is_file()
             else "还没有视频。生成完成后，这里会直接出现 merged.mp4。")
 
-    def on_home_check_engine(self):
-        if not self.project:
-            self._say("先选一个工程")
-            return
-        self.root.config(cursor="watch")
-        self.root.update_idletasks()
-        try:
-            index = self.service.engine_list(self.project)
-            scan = self.service.engines_scan(self.project)
-        except CliError as ex:
-            messagebox.showwarning("检查失败", ex.message)
-            return
-        finally:
-            self.root.config(cursor="")
+    def _apply_home_check(self, pair):
+        """主线程回填「检查工具」结果（由 _bg 回调）。"""
+        index, scan = pair
         self.engine_scan = scan
         self._scan_loaded = True
         labels = {"ready": "项目配置可用", "stale": "需要重建",
@@ -1216,6 +1302,18 @@ class H3avApp:
         if hasattr(self, "scan_tree"):
             self._fill_tree(self.scan_tree, vm.engine_scan_rows(scan))
             self.scan_status.set("；".join(parts) + f"。当前用 {active}。")
+
+    def on_home_check_engine(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        # 两个慢 CLI 放后台（用独立 kind 避免与设置页扫描互锁）
+        self.home_engine_status.set("正在检查工具（不卡界面）…")
+        self._bg("home_check", self.project,
+                 lambda: (self.service.engine_list(self.project),
+                          self.service.engines_scan(self.project)),
+                 self._apply_home_check,
+                 on_error=lambda m: messagebox.showwarning("检查失败", m))
 
     def on_home_switch_engine(self):
         if not self.project:
@@ -1297,52 +1395,74 @@ class H3avApp:
         except OSError as ex:
             messagebox.showwarning("打不开文件夹", f"{target}\n{ex}")
 
-    def reload_all(self):
+    def reload_all(self, *, light: bool = False):
+        """选中/切换工程后的重载。
+
+        light=True（选项目时）：主线程只跑一次 show_project（~143ms）更新概览与视频页，
+        其余重活全部后台并行，不再一次同步跑 6 个 CLI（原来 ~1 秒卡住 Tk）。
+        light=False（显式刷新）：同样后台，但先作废旧缓存强制重读。
+        """
         if not self.project:
             self._update_home()
             return
+        if not light:
+            self._invalidate("show", "params", "layers", "models", "resolution", "tasks")
         self._engine_loaded_for = None
         if hasattr(self, "engine_tree"):
             self.engine_tree.delete(*self.engine_tree.get_children())
             self.engine_summary_var.set("点「刷新」读取引擎视图")
             self._set_text(self.engine_detail_text, "")
         self._say("读工程…")
+
+        def apply_state(state):
+            self._state = state
+            merged = self._home_output()
+            self.info_var.set(
+                f"{state.get('scenes')} 段｜已出 {len(state.get('segments') or [])} 段\n"
+                f"成片 {'已生成' if merged.is_file() else '还没有'}\n"
+                f"引擎 {vm.friendly_engine(state.get('engine'))}")
+            self._fill_tree(self.artifact_tree, vm.artifact_rows(state))
+            self._update_home()
+
+        # 概览同步读一次（唯一留在主线程的 CLI），结果也进缓存供后续命中
         try:
             state = self.service.show_project(self.project)
         except CliError as ex:
             self._say("读工程失败：" + ex.message)
             return
-        self._state = state
-        merged = self._home_output()
-        self.info_var.set(f"{state.get('scenes')} 段｜已出 {len(state.get('segments') or [])} 段\n"
-                          f"成片 {'已生成' if merged.is_file() else '还没有'}\n"
-                          f"引擎 {vm.friendly_engine(state.get('engine'))}")
-        self._fill_tree(self.artifact_tree, vm.artifact_rows(state))
-        self._update_home()
-        try:
-            self.catalog = self.service.list_parameters(project=self.project)
-            self._render_params()
-            self._fill_tree(self.lora_tree, vm.lora_rows(self.catalog))
-            self._fill_tree(self.control_tree, vm.control_rows(self.catalog))
-            self._refresh_engine_assets()
-        except CliError as ex:
-            self._say("读参数目录失败：" + ex.message)
-        try:
-            layers = self.service.config_layers(self.project)
-            self._set_text(self.layers_text, vm.layer_text(layers))
-        except CliError as ex:
-            self._say("读四层配置失败：" + ex.message)
-        try:
-            models = self.service.list_models(project=self.project)
-            self._fill_tree(self.model_tree, vm.model_rows(models))
-        except CliError as ex:
-            self._say("读模型清单失败：" + ex.message)
-        try:
-            self._fill_resolution(self.service.read_resolution(self.project))
-        except CliError:
-            self.resolution_hint.set("这个工程还没构建出 reference-resolution.json")
-        self._refresh_tasks()
-        self._say("就绪")
+        self._cache_set("show", self.project, state)
+        apply_state(state)
+
+        # 其余五项后台并行；各用独立 kind，互不阻塞，切页即命中缓存
+        self._bg("params", self.project,
+                 lambda: self.service.list_parameters(project=self.project),
+                 self._apply_params,
+                 on_error=lambda m: self._say("读参数目录失败：" + m))
+        self._bg("layers", self.project,
+                 lambda: self.service.config_layers(self.project),
+                 lambda layers: self._set_text(self.layers_text, vm.layer_text(layers)),
+                 on_error=lambda m: self._say("读四层配置失败：" + m))
+        self._bg("models", self.project,
+                 lambda: self.service.list_models(project=self.project),
+                 lambda models: self._fill_tree(self.model_tree, vm.model_rows(models)),
+                 on_error=lambda m: self._say("读模型清单失败：" + m))
+        self._bg("resolution", self.project,
+                 lambda: self.service.read_resolution(self.project),
+                 self._fill_resolution,
+                 on_error=lambda m: self.resolution_hint.set(
+                     "这个工程还没构建出 reference-resolution.json"))
+        self._bg("tasks", self.project,
+                 lambda: self.service.list_tasks(self.project),
+                 self._apply_task_list,
+                 on_error=lambda m: self._say("读任务列表失败：" + m))
+        self._say("就绪（其余信息后台加载中）")
+
+    def _apply_params(self, catalog):
+        self.catalog = catalog
+        self._render_params()
+        self._fill_tree(self.lora_tree, vm.lora_rows(catalog))
+        self._fill_tree(self.control_tree, vm.control_rows(catalog))
+        self._refresh_engine_assets()
 
     def _render_params(self):
         rows = vm.param_rows(self.catalog, self.filter_var.get())
