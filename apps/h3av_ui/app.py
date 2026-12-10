@@ -23,6 +23,8 @@ from .service import CliError, H3avService, projects_home
 
 LAYERS = ("project", "target", "job", "run")
 LAYER_LABELS = {"project": "项目默认", "target": "Target", "job": "Job（段）", "run": "Run"}
+TASK_ACTIVE_STATES = {"queued", "running", "pause_requested", "paused",
+                      "stop_requested", "stopping"}
 
 
 def _tree(parent, columns, widths=None):
@@ -53,8 +55,10 @@ class H3avApp:
         self.catalog: dict = {}
         self._task_id: str | None = None
         self._engine_loaded_for: str | None = None
+        self._task_watch = False
         self._build()
         self.refresh_projects()
+        self.root.after(1500, self._tick_tasks)
         if project:
             self.select_project(project)
 
@@ -489,14 +493,18 @@ class H3avApp:
         if not self.project:
             tree.delete(*tree.get_children())
             self._task_id = None
+            self._task_watch = False
             self._set_text(self.task_detail_text, "")
             return
         selected = self._task_id
+        was_watch = self._task_watch
         try:
             rows = self.service.list_tasks(self.project)
         except CliError as ex:
             self._say("读任务失败：" + ex.message)
             return
+        self._task_watch = any(str(row.get("state") or "") in TASK_ACTIVE_STATES
+                               for row in rows)
         tree.delete(*tree.get_children())
         for row in rows:
             task_id = str(row.get("task_id") or "")
@@ -515,6 +523,15 @@ class H3avApp:
         else:
             self._task_id = None
             self._set_text(self.task_detail_text, "")
+        if was_watch and not self._task_watch and self._task_id:
+            self._on_task_pick()
+
+    def _tick_tasks(self):
+        """只在任务页可见且有活动任务时轮询，空闲时不产生 CLI 子进程。"""
+        if (self._task_watch and self.project
+                and self.notebook.select() == str(self.task_page)):
+            self._refresh_tasks()
+        self.root.after(1500, self._tick_tasks)
 
     def _on_task_pick(self, _event=None):
         sel = self.task_tree.selection()
