@@ -51,6 +51,7 @@ class H3avApp:
         self.project = project
         self.catalog: dict = {}
         self._task_id: str | None = None
+        self._engine_loaded_for: str | None = None
         self._queue: "queue.Queue[tuple[str, str]]" = queue.Queue()
         self._build()
         self.root.after(200, self._drain)
@@ -119,6 +120,8 @@ class H3avApp:
         self.notebook.pack(fill="both", expand=True)
         self.notebook.add(self._build_params_tab(), text="参数")
         self.notebook.add(self._build_controls_tab(), text="策略")
+        self.engine_page = self._build_engines_tab()
+        self.notebook.add(self.engine_page, text="引擎")
         self.notebook.add(self._build_layers_tab(), text="四层")
         self.notebook.add(self._build_models_tab(), text="模型")
         self.task_page = self._build_tasks_tab()
@@ -126,6 +129,7 @@ class H3avApp:
         self.notebook.add(self._build_artifacts_tab(), text="产物")
         self.log_page = self._build_log_tab()
         self.notebook.add(self.log_page, text="日志")
+        self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         return holder
 
     def _build_controls_tab(self) -> ttk.Frame:
@@ -230,6 +234,41 @@ class H3avApp:
         frame.pack(fill="both", expand=True)
         return page
 
+    def _build_engines_tab(self) -> ttk.Frame:
+        page = ttk.Frame(self.root, padding=6)
+        bar = ttk.Frame(page)
+        bar.pack(fill="x")
+        ttk.Label(bar, text="目标引擎").pack(side="left")
+        self.engine_target_var = tk.StringVar(value="comfyui")
+        ttk.Combobox(bar, textvariable=self.engine_target_var,
+                     values=["comfyui", "tela"], state="readonly",
+                     width=10).pack(side="left", padx=(4, 10))
+        self.engine_force_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(bar, text="强制重建 Tela", variable=self.engine_force_var).pack(side="left")
+        ttk.Button(bar, text="刷新", width=6, command=self.on_engine_refresh).pack(side="right")
+        ttk.Button(bar, text="切换", width=6, command=self.on_engine_switch).pack(side="right", padx=(4, 0))
+        ttk.Button(bar, text="校验", width=6, command=self.on_engine_validate).pack(side="right", padx=(4, 0))
+        ttk.Button(bar, text="派生", width=6, command=self.on_engine_derive).pack(side="right", padx=(4, 0))
+
+        self.engine_summary_var = tk.StringVar(value="选中工程后点刷新")
+        ttk.Label(page, textvariable=self.engine_summary_var, foreground="#555").pack(
+            anchor="w", pady=(6, 0))
+        frame, self.engine_tree = _tree(
+            page, vm.ENGINE_COLUMNS,
+            {"引擎": 90, "当前": 55, "状态": 80, "配置": 150, "工作流": 220, "说明": 300})
+        frame.pack(fill="both", expand=True, pady=(6, 0))
+        self.engine_tree.tag_configure("ready", foreground="#166534")
+        self.engine_tree.tag_configure("stale", foreground="#b45309")
+        self.engine_tree.tag_configure("missing", foreground="#b91c1c")
+        self.engine_tree.tag_configure("invalid", foreground="#b91c1c")
+        self.engine_tree.bind("<<TreeviewSelect>>", self._on_engine_pick)
+
+        self.engine_detail_text = tk.Text(page, height=7, wrap="word", background="#f5f5f0",
+                                          foreground="#222", relief="flat")
+        self.engine_detail_text.pack(fill="x", pady=(6, 0))
+        self.engine_detail_text.configure(state="disabled")
+        return page
+
     def _build_tasks_tab(self) -> ttk.Frame:
         page = ttk.Frame(self.root, padding=6)
         bar = ttk.Frame(page)
@@ -315,6 +354,120 @@ class H3avApp:
         tree.delete(*tree.get_children())
         for row in rows:
             tree.insert("", "end", values=row)
+
+    # ---------------------------------------------------------------- 引擎
+
+    def _on_tab_changed(self, _event=None):
+        if (self.project and self.notebook.select() == str(self.engine_page)
+                and self._engine_loaded_for != self.project):
+            self._refresh_engines()
+
+    def _refresh_engines(self):
+        if not self.project:
+            self.engine_tree.delete(*self.engine_tree.get_children())
+            self.engine_summary_var.set("选中工程后点刷新")
+            self._set_text(self.engine_detail_text, "")
+            self._engine_loaded_for = None
+            return
+        try:
+            index = self.service.engine_list(self.project)
+        except CliError as ex:
+            self._say("读引擎视图失败：" + ex.message)
+            return
+        self.engine_tree.delete(*self.engine_tree.get_children())
+        for row in vm.engine_rows(index):
+            status = str(row[2] or "missing")
+            try:
+                self.engine_tree.insert("", "end", values=row, tags=(status,))
+            except tk.TclError:
+                self.engine_tree.insert("", "end", values=row)
+        self.engine_summary_var.set(vm.engine_summary(index))
+        active = str(index.get("active_engine") or "")
+        if active:
+            self.engine_target_var.set(active)
+        self._engine_loaded_for = self.project
+
+    def _engine_target(self) -> str:
+        engine = self.engine_target_var.get().strip().lower()
+        if engine not in ("comfyui", "tela"):
+            raise ValueError("目标引擎只能选 comfyui / tela")
+        return engine
+
+    def _on_engine_pick(self, _event=None):
+        sel = self.engine_tree.selection()
+        if not sel:
+            return
+        row = list(self.engine_tree.item(sel[0], "values"))
+        lines = [f"{row[0]}｜状态 {row[2]}｜当前 {'是' if row[1] == '是' else '否'}",
+                 f"配置 {row[3]}",
+                 f"工作流 {row[4]}"]
+        if row[5]:
+            lines.append("说明 " + row[5])
+        self._set_text(self.engine_detail_text, "\n".join(lines))
+
+    def on_engine_refresh(self):
+        self._refresh_engines()
+        self._say("引擎视图已刷新")
+
+    def on_engine_derive(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            engine = self._engine_target()
+            index = self.service.engine_derive(
+                self.project, engine, force=self.engine_force_var.get())
+        except (ValueError, CliError) as ex:
+            messagebox.showwarning("派生失败", str(ex))
+            return
+        self._append_log(f"—— 派生引擎视图 {engine} ——")
+        self._refresh_engines()
+        self.engine_summary_var.set(vm.engine_summary(index))
+        self._say(f"{engine} 视图已派生")
+
+    def on_engine_validate(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            engine = self._engine_target()
+            report = self.service.engine_validate(self.project, engine)
+        except (ValueError, CliError) as ex:
+            messagebox.showwarning("校验失败", str(ex))
+            return
+        lines = [f"{'OK' if report.get('ok') else 'FAIL'} {engine}",
+                 f"配置 {report.get('config') or '-'}"]
+        for item in report.get("issues") or []:
+            lines.append(f"[error] {item.get('code')} {item.get('message')}")
+        for item in report.get("warnings") or []:
+            lines.append(f"[warn] {item.get('code')} {item.get('message')}")
+        if len(lines) == 2:
+            lines.append("没有发现问题。")
+        self._set_text(self.engine_detail_text, "\n".join(lines))
+        self._say(f"{engine} 校验{'通过' if report.get('ok') else '未通过'}")
+
+    def on_engine_switch(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            engine = self._engine_target()
+        except ValueError as ex:
+            messagebox.showwarning("目标引擎不对", str(ex))
+            return
+        if not messagebox.askyesno(
+                "切换引擎", f"切换到 {engine}？会先派生并校验视图，失败就不切换。"):
+            return
+        try:
+            report = self.service.engine_switch(
+                self.project, engine, force=self.engine_force_var.get())
+        except CliError as ex:
+            messagebox.showwarning("切换失败", ex.message)
+            return
+        self._append_log(f"—— 切换引擎 {engine} ——")
+        self._refresh_engines()
+        self.refresh_projects()
+        self._say(f"当前执行引擎：{report.get('active_engine') or engine}")
 
     # ---------------------------------------------------------------- 任务
 
@@ -486,6 +639,11 @@ class H3avApp:
     def reload_all(self):
         if not self.project:
             return
+        self._engine_loaded_for = None
+        if hasattr(self, "engine_tree"):
+            self.engine_tree.delete(*self.engine_tree.get_children())
+            self.engine_summary_var.set("点「刷新」读取引擎视图")
+            self._set_text(self.engine_detail_text, "")
         self._say("读工程…")
         try:
             state = self.service.show_project(self.project)

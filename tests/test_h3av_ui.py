@@ -119,6 +119,27 @@ class ServiceTests(unittest.TestCase):
             self.service.task_logs(str(proj), "task-1", lines=40)
             self.assertIn("--lines", run.call_args.args)
 
+    def test_engine_commands_stay_on_the_cli(self):
+        proj = make_project(Path(self.td.name) / "proj")
+        with mock.patch.object(self.service, "run_json", return_value={}) as run:
+            self.service.engine_list(str(proj))
+            self.assertEqual(run.call_args.args, ("project", "engine", "list", str(proj)))
+            self.service.engine_derive(str(proj), "tela", force=True)
+            self.assertIn("--to", run.call_args.args)
+            self.assertIn("--force", run.call_args.args)
+            self.service.engine_switch(str(proj), "comfyui")
+            self.assertIn("switch", run.call_args.args)
+
+    def test_engine_validate_returns_report_on_exit_2(self):
+        proj = make_project(Path(self.td.name) / "proj")
+        report = {"ok": False, "config": "project.json", "issues": [
+            {"code": "COMFYUI_VIEW_STALE", "message": "stale"}]}
+        proc = mock.Mock(returncode=2, stdout=json.dumps(report), stderr="")
+        with mock.patch.object(self.service, "_run", return_value=proc):
+            result = self.service.engine_validate(str(proj), "comfyui")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["issues"][0]["code"], "COMFYUI_VIEW_STALE")
+
     def test_build_streams_output(self):
         proj = make_project(Path(self.td.name) / "proj")
         (proj / "task" / "build.py").write_text(
@@ -208,6 +229,23 @@ class ViewModelTests(unittest.TestCase):
         self.assertIn("running", detail)
         self.assertIn("boom", detail)
 
+    def test_engine_rows_and_summary(self):
+        index = {"active_engine": "tela",
+                 "source_fingerprint": "sha256:" + "a" * 64,
+                 "views": {
+                     "comfyui": {"status": "stale", "config": "project.json",
+                                  "reason": "创作源已变化"},
+                     "tela": {"status": "ready", "config": "project.tela.json",
+                              "workflow": "workflow.tela.json"},
+                 }}
+        rows = vm.engine_rows(index)
+        self.assertEqual(rows[0][0], "comfyui")
+        self.assertEqual(rows[1][1], "是")
+        self.assertEqual(rows[1][2], "ready")
+        summary = vm.engine_summary(index)
+        self.assertIn("当前 tela", summary)
+        self.assertIn("comfyui=stale", summary)
+
     def test_layer_text_has_all_four_layers(self):
         text = vm.layer_text({"project": {"sampler.cfg": 1.2}, "targets": {"tela": {}},
                                "jobs": {"S09": {"sampler.cfg": 0.9}}, "runs": {}})
@@ -237,6 +275,7 @@ class WindowSmokeTests(unittest.TestCase):
                     self.assertEqual(app.project_list.size(), 0)
                     self.assertEqual(len(app.param_tree.get_children()), 0)
                     self.assertEqual(len(app.task_tree.get_children()), 0)
+                    self.assertEqual(len(app.engine_tree.get_children()), 0)
                 finally:
                     if old is None:
                         os.environ.pop("H3AV_HOME", None)

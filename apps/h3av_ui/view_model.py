@@ -16,6 +16,7 @@ ARTIFACT_COLUMNS = ("类别", "名称", "路径")
 CONTROL_COLUMNS = ("控制项", "显示名", "当前值", "可改层", "说明")
 RESOLUTION_COLUMNS = ("内容", "来源 / 槽位")
 TASK_COLUMNS = ("任务", "状态", "阶段", "创建", "更新")
+ENGINE_COLUMNS = ("引擎", "当前", "状态", "配置", "工作流", "说明")
 
 
 def _text(value) -> str:
@@ -244,3 +245,32 @@ def task_detail(task: dict) -> str:
     if log:
         lines.append("日志 " + str(log))
     return "\n".join(lines)
+
+
+def engine_rows(index: dict) -> list[list[str]]:
+    active = str((index or {}).get("active_engine") or "")
+    views = (index or {}).get("views") or {}
+    rows: list[list[str]] = []
+    for engine in ("comfyui", "tela"):
+        view = views.get(engine) or {}
+        rows.append([
+            engine,
+            "是" if engine == active else "",
+            str(view.get("status") or "missing"),
+            str(view.get("config") or "-"),
+            str(view.get("workflow") or "-"),
+            str(view.get("reason") or ""),
+        ])
+    return rows
+
+
+def engine_summary(index: dict) -> str:
+    active = str((index or {}).get("active_engine") or "-")
+    source = str((index or {}).get("source_fingerprint") or "")
+    short = source.split(":", 1)[-1][:12] if source else "-"
+    issues = []
+    for engine, view in ((index or {}).get("views") or {}).items():
+        if (view or {}).get("status") not in ("ready",):
+            issues.append(f"{engine}={view.get('status') or 'missing'}")
+    tail = "｜" + "、".join(issues) if issues else ""
+    return f"当前 {active}｜创作源 {short}{tail}"

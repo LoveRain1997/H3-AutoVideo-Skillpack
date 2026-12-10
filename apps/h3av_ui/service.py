@@ -178,6 +178,49 @@ class H3avService:
         """构建期写下的 reference-resolution.json（只读产物，界面不重新解析）。"""
         return self.run_json("project", "resolution", str(path))
 
+    # ---------------------------------------------------------------- 引擎
+
+    def engine_list(self, project: str) -> dict:
+        """只读检查两份引擎视图；不写 engine-views.json。"""
+        return self.run_json("project", "engine", "list", str(project))
+
+    def engine_validate(self, project: str, engine: str) -> dict:
+        """校验目标引擎。退出码 2 也带回报告，界面要显示问题而不是只弹失败。"""
+        proc = self._run(["project", "engine", "validate", str(project),
+                          "--engine", str(engine), "--json"])
+        out = (proc.stdout or "").strip()
+        try:
+            report = json.loads(out) if out else {}
+        except ValueError:
+            report = {}
+        if not isinstance(report, dict) or not report:
+            raise CliError(proc.returncode,
+                           (proc.stderr or out or "引擎校验没有返回报告").strip()[:500],
+                           proc.stderr or "")
+        return report
+
+    def engine_derive(self, project: str, engine: str, *, force: bool = False,
+                      checkpoint: str = "", quant: str = "") -> dict:
+        args = ["project", "engine", "derive", str(project), "--to", str(engine)]
+        if force:
+            args.append("--force")
+        if checkpoint:
+            args += ["--checkpoint", str(checkpoint)]
+        if quant:
+            args += ["--quant", str(quant)]
+        return self.run_json(*args)
+
+    def engine_switch(self, project: str, engine: str, *, force: bool = False,
+                      checkpoint: str = "", quant: str = "") -> dict:
+        args = ["project", "engine", "switch", str(project), "--to", str(engine)]
+        if force:
+            args.append("--force")
+        if checkpoint:
+            args += ["--checkpoint", str(checkpoint)]
+        if quant:
+            args += ["--quant", str(quant)]
+        return self.run_json(*args)
+
     # ---------------------------------------------------------------- 配置
 
     def config_layers(self, project: str) -> dict:
