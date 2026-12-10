@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import shutil
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -37,6 +38,14 @@ def main() -> int:
     fixed: list[str] = []
 
     def copy_from(src: Path, dst: Path, what: str) -> None:
+        # 覆盖用户任务文件前先留底：--fix 不是「无脑覆写」授权。
+        if dst.is_file():
+            backup_dir = task / ".scaffold_backup"
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            backup = backup_dir / f"{dst.name}.{stamp}"
+            shutil.copyfile(dst, backup)
+            fixed.append(f"{what} 旧文件已备份 → {backup.relative_to(task).as_posix()}")
         shutil.copyfile(src, dst)
         fixed.append(f"{what} ← 模板补齐/覆写")
 
@@ -86,21 +95,38 @@ def main() -> int:
         require((task / d).is_dir(), f"缺失目录 {d}/")
 
     # ---- 段与提示词对齐 + 分隔标记 ----
+    # 提示词文件名由 task/build-config.json 的 scenes.prompt_file 决定：舞蹈是
+    # prompts/seg{nn}.md，短剧是 prompts/job{nn}.md。别再写死 segNN，否则短剧必误报。
+    pattern = "prompts/seg{nn}.md"
+    try:
+        cfg_data = json.loads((task / "task" / "build-config.json").read_text(encoding="utf-8"))
+        pattern = str((cfg_data.get("scenes") or {}).get("prompt_file") or pattern)
+    except (OSError, ValueError):
+        pass
+
+    def prompt_name(index: int) -> str:
+        return pattern.replace("{nn}", f"{index:02d}").replace("{index}", str(index))
+
     proj = task / "project.json"
     if proj.is_file():
         scenes = json.loads(proj.read_text(encoding="utf-8")).get("scenes", [])
         ids = [s["id"] for s in scenes]
         for i, sid in enumerate(ids, 1):
-            seg = task / "prompts" / f"seg{i:02d}.md"
-            require(seg.is_file(), f"缺失 prompts/seg{i:02d}.md（段 {sid}）")
+            rel = prompt_name(i)
+            seg = task / rel
+            require(seg.is_file(), f"缺失 {rel}（段 {sid}）")
             if seg.is_file():
                 txt = seg.read_text(encoding="utf-8")
-                require("## H3 BODY (English only)" in txt, f"seg{i:02d}.md 缺 H3 BODY 分隔标记")
-        actual = {p.name for p in (task / "prompts").glob("seg*.md")}
-        expect = {f"seg{i:02d}.md" for i in range(1, len(ids) + 1)}
+                require("## H3 BODY (English only)" in txt, f"{rel} 缺 H3 BODY 分隔标记")
+        stem = Path(pattern).name
+        prefix, _, suffix = stem.partition("{nn}")
+        actual = {p.as_posix() for p in (task / "prompts").glob(f"{prefix}*{suffix}")
+                  if p.is_file()}
+        actual = {Path(x).name for x in actual}
+        expect = {Path(prompt_name(i)).name for i in range(1, len(ids) + 1)}
         require(actual == expect, f"prompts 与段数不一致：多 {sorted(actual - expect)} 少 {sorted(expect - actual)}")
     else:
-        for seg in (task / "prompts").glob("seg*.md"):
+        for seg in (task / "prompts").glob("*.md"):
             require("## H3 BODY (English only)" in seg.read_text(encoding="utf-8"),
                     f"{seg.name} 缺 H3 BODY 分隔标记")
 

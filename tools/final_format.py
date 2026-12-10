@@ -371,11 +371,11 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
                  [str(root), "--prompts", _rel(root, prompts)], r)
         run_rule("h3-contracts", ROOT / "tools" / "h3_rules" / "contracts.py",
                  [str(root), "--prompts-dir", _rel(root, prompts)], r)
-    if (root / "project.json").is_file() and plan and plan.is_file():
+    if job_mode and (root / "project.json").is_file() and plan and plan.is_file():
         run_rule("h3-drama", ROOT / "tools" / "h3_rules" / "drama.py",
                  ["--root", str(root), "--plan", str(plan)], r)
     else:
-        r.skip("h3-drama", "no project.json / plan (drama audit not applicable)")
+        r.skip("h3-drama", "not a drama jobNN delivery (drama audit not applicable)")
 
 
 def _rel(root: Path, p: Path) -> str:
@@ -386,8 +386,12 @@ def _rel(root: Path, p: Path) -> str:
 
 
 def run_rule(name: str, script: Path, args: list[str], r: R) -> None:
+    """跑一条子规则。缺模块一律算失败：构建门禁不允许 fail-open。
+
+    适用性不成立时由调用方 r.skip()，不走这里；走到这里的都是「本该跑」的规则。
+    """
     if not script.is_file():
-        r.skip(name, f"rule module missing: {script.name}")
+        r.fail(name, f"rule module missing: {script}", "E_RULE_MODULE_MISSING")
         return
     proc = subprocess.run([sys.executable, "-I", "-X", "utf8", str(script), *args],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -411,9 +415,20 @@ def main(argv=None) -> int:
     root = Path(a.root).resolve()
     prompts = Path(a.prompts) if Path(a.prompts).is_absolute() else root / a.prompts
     plan = Path(a.plan) if Path(a.plan).is_absolute() else root / a.plan
+    # drama 计划只对「短剧交付」生效：舞蹈/运动迁移是 segNN + cuts_manifest，
+    # 工程里即便留着旧 drama-plan.json，也不该拿它去比 Job 数。
+    if plan.is_file():
+        has_jobs = any(prompts.glob("job*.md"))
+        mode = ""
+        try:
+            mode = str(json.loads((root / "project.json").read_text(encoding="utf-8")).get("mode") or "")
+        except (OSError, ValueError):
+            pass
+        if not has_jobs and mode in ("dance", "motion_transfer"):
+            plan = None
     r = R()
     try:
-        check(root, prompts, plan if plan.is_file() else None, r)
+        check(root, prompts, plan if (plan is not None and plan.is_file()) else None, r)
     except (OSError, json.JSONDecodeError) as exc:
         print(f"FINAL-FORMAT-INVALID: {exc}", file=sys.stderr)
         return 2

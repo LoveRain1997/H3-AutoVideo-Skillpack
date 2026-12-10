@@ -43,18 +43,30 @@
 
 能力事实有两个维度：
 
-- `available`：引擎 / 这份工作流**真的**具备（ComfyUI 看真实节点类名与输入键；
-  Tela 看包内单节点模板的真实输入槽 + Runner 真实识别的输入键）。**没有证据就是不可用**，
+- `available`：引擎 / 这份工作流**真的**具备。ComfyUI 看真实节点类名与输入键，且
+  `native_av_latent_continuation` 还要求该节点**真的接到输出链**；Tela 只看包内单节点
+  模板里**真实存在**的输入槽（Runner 认这个键 ≠ 模板有这个槽）。**没有证据就是不可用**，
   不许拿近似节点名冒充。
 - `allowed`：本 Skill 的执行合同**允许**用。典型例子：`frame_reference_chain` 引擎层面
   一直能做，但末帧图片续接已废弃（普通连续性取上一段**前部**最多 2 张普通参考图，
   见 `generation-continuity-policy.md`）→ `available=true, allowed=false`。
 
+每条能力另带 `evidence_level`，写清「凭什么说它可用」，六档：
+
+| evidence_level | 含义 | 能算 available 吗 |
+|---|---|---|
+| `wired_in_graph` | 真实节点接了线，且下游能走到输出节点 | 能 |
+| `node_present_unwired` | 节点在，但没有下游连线/被 bypass | 不能 |
+| `template_slot` | 模板里真有这个输入槽 | 能 |
+| `runner_accepts_only` | 只有 Runner 认这个输入键，模板没预置槽 | 不能 |
+| `interface_only` | 只有 CLI / 接口参数层面的支持 | 不能（只说明上游能做） |
+| `absent` | 找不到任何证据 | 不能 |
+
 ### 1.3 当前事实（按本包默认工作流 / 模板实测）
 
 | 能力 | ComfyUI 默认工作流 | Tela 单节点模板 |
 |---|---|---|
-| `image_keyframe` | 不可用（工作流里没有首 / 尾帧条件输入） | 可用 |
+| `image_keyframe` | 不可用（工作流里没有首 / 尾帧条件输入） | 不可用（模板未预置首尾帧槽；仅 `runner_accepts_only`） |
 | `frame_reference_chain` | 引擎具备 / 合同不允许 | 引擎具备 / 合同不允许 |
 | `window_latent_carry` | 不可用（没有上下文窗口节点） | 引擎具备 / 合同不允许（单窗合同） |
 | `native_av_latent_continuation` | **不可用**（明确不做） | **不可用**（明确不做） |

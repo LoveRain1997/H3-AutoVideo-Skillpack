@@ -116,8 +116,10 @@
 6. `scenes.overrides[段 id]`
 
 `id`、`prompt`、`seconds`、`file` 由模板决定，不允许在这些地方改。可写的是 Runner 认可的段字段：
-`shots`、`ref_assets`、`ref_files`、`audio_file`、`lyrics_file`、`lyrics_reviewed`、`video_ref`、`addguide`、
-`source_start`、`source_range`、`video_workflow`、`video_map`、`seed`。写别的键会失败，因为 Runner 不会读它。
+`shots`、`shot_id`、`ref_assets`、`ref_files`、`audio_file`、`lyrics_file`、`lyrics_reviewed`、`video_ref`、
+`addguide`、`source_start`、`source_range`、`video_workflow`、`video_map`、`seed`。写别的键会失败，
+因为 Runner 不会读它。`shot_id` 只在 AddGuide 场景必填：同一个不中断镜头拆出的各 Job 共享一个值，
+构建期用它核对「总时长 >15 秒」和「引导段与本段同镜头」。
 
 ### when 规则
 
@@ -156,6 +158,7 @@
 ```json
 {"id_in": ["S02"],
  "set": {"addguide": true,
+         "shot_id": "sh03",
          "video_workflow": "workflow_addguide.api.json",
          "video_map": {"video_input": {"node": "193", "field": "video", "source": "source_video"}},
          "video_ref": "segments/{prev_id}.mp4"}}
@@ -163,6 +166,9 @@
 
 要求：
 
+- 必须写 `shot_id`，且拆自同一镜头的各 Job 用同一个值；
+- 该 `shot_id` 下各段 `seconds` 之和 >15 秒；
+- `video_ref` 指向的上一段必须存在且 `shot_id` 一致（跨镜头用 AddGuide 构建失败）；
 - 工作流里 `MiniMaxH3AddGuide` 必须存在且未 bypass；
 - AddGuide 的 `CONDITIONING` 输出必须接到实际 `BasicGuider`，再接到采样器；
 - `video_map.video_input` 指向 AddGuide 链上的视频加载节点，不是 `chain_last_frame` 图片槽；

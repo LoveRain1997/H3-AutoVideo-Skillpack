@@ -65,12 +65,21 @@
    - 前一段视频确实进入 AddGuide 的引导链。
 4. 只有以上全部成立，才允许在提示词里写 `CONTINUOUS HANDOFF` 或“同一不中断镜头”。
 
+构建期强制项（`templates/build.py`，与接线检查同一处）：
+
+- 写了 `addguide: true` 的段**必须**写 `shot_id`；同一不中断镜头拆出的各 Job 共用一个值。
+- 该 `shot_id` 下所有段的 `seconds` 之和必须 **>15 秒**；不足 15 秒不许用 AddGuide。
+- `video_ref` 指向的上一段必须存在，且 `shot_id` 与本段一致；跨 `shot_id` 用 AddGuide 直接失败。
+- 接线（节点未 bypass、CONDITIONING→BasicGuider→采样器、image 来自视频）另由
+  `addguide_wiring_errors()` 校验；两者都过才算这条长镜头成立。
+
 禁止：
 
 - 只在文档里写 AddGuide，实际工作流节点仍 bypass；
 - 只因为节点存在就宣称支持；
 - 用 `chain_last_frame` 图片输入冒充“视频引导”；
 - 在 AddGuide 段再挂同一张尾帧图片；
+- 不写 `shot_id`、或让不同镜头共用 AddGuide 硬凑“连续”；
 - 连续超过 3 段还在续接（除非用户明确要求并接受风险）。
 
 ---

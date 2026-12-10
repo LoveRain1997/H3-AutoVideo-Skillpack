@@ -64,7 +64,9 @@ CAPS = {
 }
 
 PROMPT = ("# {sid}\n## 中文设计稿\n- 说明\n\n## H3 BODY (English only)\n"
-          "Night office. {pics} is the only reference. The camera does not move.\n")
+          "integrated_multimodal_description:\n"
+          "Night office. {pics} is the only reference. The camera does not move. "
+          "The shot opens on the desk and closes on the window.\n")
 
 
 def drama_config() -> dict:
@@ -164,7 +166,8 @@ class BuildTemplateTests(unittest.TestCase):
             self.assertEqual(s["ref_files"], ["reference/pic.png"])
             self.assertEqual(s["file"], f"segments/{s['id']}.mp4")
             # only the English body after the marker goes into the prompt
-            self.assertTrue(s["prompt"].startswith("Night office. <Picture 1>"))
+            self.assertTrue(s["prompt"].startswith("integrated_multimodal_description:"))
+            self.assertIn("Night office. <Picture 1>", s["prompt"])
             self.assertNotIn("中文设计稿", s["prompt"])
             self.assertNotIn("## H3 BODY", s["prompt"])
         self.assertEqual(proj["video_map"], VIDEO_MAP)
@@ -577,6 +580,7 @@ class TelaBuildTests(unittest.TestCase):
         for n in (1, 2):
             self.task.write(f"prompts/seg{n:02d}.md",
                             "# S%02d\n## 中文设计稿\n- 说明\n\n## H3 BODY (English only)\n"
+                            "integrated_multimodal_description:\n"
                             "SEG%02d: the dancers from <Picture 1> and <Picture 2> follow <Video 1>.\n"
                             % (n, n))
         code, out = self.build()
@@ -617,6 +621,7 @@ class TelaBuildTests(unittest.TestCase):
         for n in (1, 2, 3, 4):
             self.task.write(f"prompts/seg{n:02d}.md",
                             "# S0%d\n## 中文设计稿\n- 说明\n\n## H3 BODY (English only)\n"
+                            "integrated_multimodal_description:\n"
                             "Night stage. <Picture 1> <Picture 2> <Picture 3>\n"
                             "<Audio 1> plays once as the complete soundtrack.\n" % n)
         self.task.json("task/dance-composition.json", {

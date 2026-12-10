@@ -74,6 +74,17 @@
           "type": "string",
           "description": "谁提供这项能力（节点类名 / 模板槽位 / CLI 参数）；没有就写它不提供"
         },
+        "evidence_level": {
+          "enum": [
+            "wired_in_graph",
+            "node_present_unwired",
+            "template_slot",
+            "runner_accepts_only",
+            "interface_only",
+            "absent"
+          ],
+          "description": "证据层级：节点接线 / 节点存在但未接通 / 模板真有槽位 / 只有 Runner 认键 / 只有接口参数 / 无证据。available=true 必须至少落到 template_slot 或 wired_in_graph。"
+        },
         "evidence": {
           "type": "array",
           "items": {"type": "string"},

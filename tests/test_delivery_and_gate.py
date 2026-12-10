@@ -106,6 +106,17 @@ class DeliverySetTests(unittest.TestCase):
         self.assertIn("[OK] file-set", out)
 
 
+class GateFailClosedTests(unittest.TestCase):
+    """构建门禁不许 fail-open：适用但缺模块 = 失败，不是 SKIP。"""
+
+    def test_missing_rule_module_is_a_failure(self):
+        r = final_format.R()
+        final_format.run_rule("h3-craft", Path(tempfile.mkdtemp()) / "nope.py", [], r)
+        self.assertEqual(len(r.errors), 1)
+        self.assertEqual(r.errors[0]["code"], "E_RULE_MODULE_MISSING")
+        self.assertNotIn("SKIP", [c[1] for c in r.checks])
+
+
 class GateStateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="h3gate_"))

@@ -19,10 +19,33 @@
 
 真实调用链分两条，别混：
 
-- **构建期**：`templates/build.py`（末尾）→ `tools/final_format.py` → 若存在 `project.json` 与短剧计划 → `tools/h3_rules/drama.py`。**`build.py` 不直接调用 `drama.py`**；`drama.py` 退出码 0 时 `final_format.py` 记 `h3-drama OK`，非零才转成失败。
+- **构建期**：`templates/build.py`（末尾）→ `tools/final_format.py` → 若存在 `project.json` 与短剧计划 → `tools/h3_rules/drama.py`。**`build.py` 不直接调用 `drama.py`**；`drama.py` 退出码 0 时 `final_format.py` 记 `h3-drama OK`，非零才转成失败。舞蹈 / 运动迁移走 `segNN.md` 时不跑 drama 审计。
 - **手动自查**：`python tools/gate.py <项目根>` 只是 `final_format.py` 的包装（不签发通过、不写状态文件），短剧同样会走到 `drama.py`。
 
 注意 `drama.py` 读的是 `project.json` 里的提示词，不是 `prompts/jobNN.md`：改了 Markdown 还没重新构建时，手动审计到的是上一次构建的正文。
+
+### 门禁不 fail-open（2026-12-10）
+
+- 适用范围成立、但校验器文件缺失 → `E_RULE_MODULE_MISSING` 构建失败，不再静默 `SKIP`。`h3-craft` / `h3-contracts` / `h3-drama` 都是这样。
+- `build.py` 末尾必跑 `final_format.py`：缺这个脚本、或缺提示词目录，都直接失败，不生成可运行工程。
+- “不适用”才允许跳过，比如舞蹈交付没有 job 提示词时跳过 `h3-drama`、没有 `reference-registry.json` 时跳过 image-engine 提醒。
+
+### 连续性能力必须分层说证据（2026-12-10）
+
+- `available=true` 至少要落到 `evidence_level=wired_in_graph`（节点真接到输出）或 `template_slot`（模板真有这个槽）。
+- ComfyUI 出现 `*Continuation*` 类节点但没接线 → `node_present_unwired`，算不可用。
+- Tela 只看模板输入表：Runner 认键但模板没预置槽 → `runner_accepts_only`，算不可用。
+- 只有 CLI 参数支持、没有工作流级证据 → `interface_only`，不参与可用判定。
+
+### AddGuide 与接线分开判（2026-12-10）
+
+- `addguide_wiring_errors()` 管“工作流接通没有”；`addguide_policy_errors()` 管“合同允不允许”。
+- 政策合同：写了 `addguide` 必须写 `shot_id`、同 `shot_id` 各段 `seconds` 之和 >15 秒、`video_ref` 指向的上一段必须存在且同 `shot_id`。缺一条就构建失败。
+
+### 任务骨架 --fix 留底（2026-12-10）
+
+- `tools/verify_task_scaffold.py --fix` 覆盖任务文件前先写 `.scaffold_backup/<文件名>.<时间戳>`；没有备份的 `--fix` 不再允许。
+- 提示词命名跟 `task/build-config.json` 的 `scenes.prompt_file` 走：短剧 `jobNN.md` 不会再被写死的 `segNN.md` 误报。
 
 只判断“不看内容也能判”的事：
 
