@@ -60,6 +60,27 @@ python scripts/h3av.py project engine switch <工程> --to tela
 
 `switch` 只派生并校验目标视图，不改剧本、分镜、提示词；`project run` 按当前引擎自动传 `--config project.tela.json` 或 `project.json`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。
 
+工程素材库（`asset-manifest/v1`，清单 `assets/manifest.json`）：
+
+```bash
+python scripts/h3av.py assets add <工程> --file D:/refs/person.png --kind reference_image
+python scripts/h3av.py assets add <工程> --url https://example.com/ref.png
+python scripts/h3av.py assets list <工程>
+python scripts/h3av.py assets remove <工程> --id img_001
+```
+
+素材按 SHA256 + kind 去重，ID 稳定（`img_/vid_/aud_/msk_/doc_`）。URL 只允许 http/https，拒绝 localhost、私网、链路本地、带账号密码的地址；每跳重定向重新校验。模型权重不进素材库。`remove` 默认只撤销登记，`--delete-file` 才删实体文件。
+
+工程备份（`h3av-project-backup/v1`）：
+
+```bash
+python scripts/h3av.py project backup <工程>
+python scripts/h3av.py project inspect <zip>
+python scripts/h3av.py project restore <zip> --to <新目录>
+```
+
+备份包含创作源、提示词、素材、配置、引擎视图、参考解析、runs 与成片，排除虚拟环境、引擎目录和模型权重（只记录依赖）。生成任务处于 `queued/running/pause_requested/stop_requested/stopping` 时拒绝生成“完整”备份，除非显式 `--allow-running`。还原只写新目录，校验清单、大小、SHA256，拒绝路径穿越与符号链接；还原后重新登记工程。
+
 ## 仓库根解析协议（SKILLPACK_ROOT）
 
 安装到 DSH 的 skill 只有 `SKILL.md`，其引用的 `references/`、`schemas/`、`tools/`、`runner/` 仍在源仓库。解析顺序固定：
