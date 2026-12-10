@@ -39,6 +39,39 @@
               "type": "string"
             }
           },
+          "shot_execution": {
+            "type": "object",
+            "description": "本段的镜头执行方式与是否真的注入过约束（构建期事实，不是意图）",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "normal",
+                  "single_take"
+                ]
+              },
+              "source": {
+                "enum": [
+                  "job",
+                  "project",
+                  "default"
+                ],
+                "description": "job=段级覆盖，project=工程默认，default=缺省 normal"
+              },
+              "injected": {
+                "type": "boolean",
+                "description": "提示词里是否已插入一镜到底约束"
+              }
+            }
+          },
+          "reference_assist": {
+            "type": "object",
+            "description": "本段是否真的插入了固定参考说明",
+            "properties": {
+              "injected": {
+                "type": "boolean"
+              }
+            }
+          },
           "references": {
             "type": "array",
             "items": {
@@ -60,9 +93,45 @@
                   "type": "string",
                   "description": "实际使用的图片文件（相对任务目录）；有 crop 时为脚本裁剪生成的副本路径"
                 },
+                "source": {
+                  "type": "string",
+                  "description": "原图路径（相对任务目录）；未裁剪时与 file 相同"
+                },
                 "crop": {
                   "type": "object",
-                  "description": "导演指定的裁剪区；存在时 file 指向裁剪副本"
+                  "description": "导演指定的裁剪区，以原图左上角为原点的像素坐标；存在时 file 指向裁剪副本",
+                  "required": [
+                    "left",
+                    "top",
+                    "width",
+                    "height"
+                  ],
+                  "properties": {
+                    "left": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "top": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                },
+                "source_sha256": {
+                  "type": "string",
+                  "description": "原图内容哈希；裁剪缓存的键之一"
+                },
+                "file_sha256": {
+                  "type": "string",
+                  "description": "实际送入引擎的文件哈希，便于追溯是否换了图"
                 },
                 "role": {
                   "enum": [

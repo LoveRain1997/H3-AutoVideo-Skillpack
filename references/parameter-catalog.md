@@ -145,6 +145,21 @@ python scripts/h3av.py params check --project E:/work/proj # 账本 × 目录 �
 - 层里也可以平铺写 `lora.<文件 stem>.strength` / `.mode`，效果与改 `loras` 列表一致，
   引擎槽里的强度会跟着变。
 
+### 工程策略控制项（不是引擎参数）
+
+参数目录里另有一组 `project_controls`：它们由 `build-config.json` 的顶层块承载，**不进工作流节点**，
+所以不伪装成「某节点某字段」：
+
+| 控制项 | 默认 | 可改层 | 写在配置的哪 | 可见引擎 |
+|---|---|---|---|---|
+| `reference_assist.enabled` | `false` | project | `reference_assist.enabled` | ComfyUI / Tela |
+| `shot_execution.mode` | `normal` | project / job | 工程默认写 `shot_execution.mode`；Job 级写 `scenes.overrides.<段 id>.shot_execution` | 仅 ComfyUI |
+
+- 改它们走同一套 `config set`，目录里认识的键不需要 `--force`；
+- 值域在保存前校验（布尔只收 true / false，枚举只收 normal / single_take）；
+- Tela 工程的目录里**没有** `shot_execution.mode`，写它会直接拒绝——Tela 只保留关键帧参考；
+- 目录里给出的是当前生效值 + 来源层（`job` / `project` / `default`）。
+
 ---
 
 ## 六、构建期怎么用目录校验账本

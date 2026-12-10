@@ -211,6 +211,32 @@ def cmd_project_remove(args) -> int:
     return 0
 
 
+def cmd_project_resolution(args) -> int:
+    """读构建期写下的 reference-resolution.json（只读产物，不重新解析参考）。"""
+    path = project_path(args.dir)
+    doc = read_json(path / "reference-resolution.json", None)
+    if not isinstance(doc, dict):
+        print(f"FAIL 这个工程还没构建出 reference-resolution.json：{path}", file=sys.stderr)
+        return 2
+    segs = doc.get("segments") or {}
+    lines = [f"参考解析（{doc.get('engine')}）· {len(segs)} 段"
+             f"· 槽位上限 {doc.get('slot_limit') or '不限'}"
+             f"· 参考增强 {'开' if (doc.get('reference_assist') or {}).get('enabled') else '关'}"]
+    for sid, body in segs.items():
+        take = body.get("shot_execution") or {}
+        lines.append(f"  {sid}｜继承链 {'→'.join(body.get('inherit_chain') or []) or '（独立）'}"
+                     f"｜镜头 {take.get('mode') or 'normal'}"
+                     f"{'（已注入）' if take.get('injected') else ''}")
+        for ref in body.get("references") or []:
+            src = ref.get("inherited_from") or "本段"
+            crop = ref.get("crop")
+            tail = f"｜裁剪 {crop['width']}×{crop['height']}@{crop['left']},{crop['top']}" if crop else ""
+            lines.append(f"    {ref.get('picture_label')} {ref.get('file')}"
+                         f"｜{ref.get('role')}｜槽 {ref.get('input_slot')}｜来源 {src}{tail}")
+    emit(args, doc, lines)
+    return 0
+
+
 def cmd_project_show(args) -> int:
     path = project_path(args.dir)
     if not (path / "project.json").is_file():
@@ -288,35 +314,48 @@ def resolve_ledger(project: Path, cfg: dict, engine: str, *, job_id=None, run_id
 
 
 def catalog_for(project: Path, cfg: dict, engine: str) -> dict:
-    """工程的参数目录：有 parameter-catalog.json 就用它，否则现算一份。"""
+    """工程的参数目录：有 parameter-catalog.json 就用它，否则现算一份。
+
+    工程策略控制项（reference_assist / shot_execution）的当前值来自配置本身，
+    不来自工作流节点——它们不是引擎参数。
+    """
     doc = read_json(project / "parameter-catalog.json", None)
     if isinstance(doc, dict) and doc.get("parameters"):
-        return doc
-    pc = load_sibling("parameter_catalog")
-    mc = load_sibling("model_catalog")
-    models = mc.build_catalog(engines=(engine,), project_dir=project)
-    graph = project_graph(project, cfg)
-    template_inputs = {}
-    if engine == "tela" and graph:
-        node = next(iter(graph.values()))
-        template_inputs = node.get("inputs") or {}
-    definitions = (cfg.get("parameters") or {}).get("definitions")
-    return pc.build_parameter_catalog(models, engine=engine,
-                                      template_inputs=template_inputs,
-                                      graph=graph if engine != "tela" else None,
-                                      definitions=definitions)
+        cat = doc
+    else:
+        pc = load_sibling("parameter_catalog")
+        mc = load_sibling("model_catalog")
+        models = mc.build_catalog(engines=(engine,), project_dir=project)
+        graph = project_graph(project, cfg)
+        template_inputs = {}
+        if engine == "tela" and graph:
+            node = next(iter(graph.values()))
+            template_inputs = node.get("inputs") or {}
+        definitions = (cfg.get("parameters") or {}).get("definitions")
+        cat = pc.build_parameter_catalog(models, engine=engine,
+                                         template_inputs=template_inputs,
+                                         graph=graph if engine != "tela" else None,
+                                         definitions=definitions)
+    for c in cat.get("project_controls") or []:
+        value, source = control_value(cfg, c.get("control_id"))
+        c["value"], c["source"] = value, source
+    return cat
 
 
 def known_parameter(catalog: dict, pid: str) -> bool:
     """参数 id 在目录里吗。
 
     两种 id 都认：目录自己的 id（cf.node.167.steps）与账本里用的 id
-    （sampler.steps，目录条目上有 ledger_id 时才认）。
+    （sampler.steps，目录条目上有 ledger_id 时才认）；工程策略控制项
+    （reference_assist.enabled / shot_execution.mode）也算目录内的合法 id。
     """
     for e in catalog.get("parameters") or []:
         if e.get("parameter_id") == pid:
             return True
         if e.get("ledger_id") == pid:
+            return True
+    for c in catalog.get("project_controls") or []:
+        if c.get("control_id") == pid:
             return True
     stem = pid.split(".", 1)[1].rsplit(".", 1)[0] if pid.startswith("lora.") else None
     if stem:
@@ -325,6 +364,107 @@ def known_parameter(catalog: dict, pid: str) -> bool:
             return True          # 本机没探到 LoRA 目录 → 无法核对，放行（写的时候再问文件名）
         return any(l.get("parameter_id") == f"lora.{stem}" for l in pool)
     return False
+
+
+def control_of(catalog: dict, pid: str) -> dict | None:
+    for c in catalog.get("project_controls") or []:
+        if c.get("control_id") == pid:
+            return c
+    return None
+
+
+def control_value(cfg: dict, pid: str, *, job: str | None = None) -> tuple[object, str]:
+    """控制项当前生效值 + 来源层（job / project / default）。"""
+    if pid == "reference_assist.enabled":
+        block = cfg.get("reference_assist")
+        if isinstance(block, dict) and "enabled" in block:
+            return bool(block.get("enabled")), "project"
+        return False, "default"
+    if pid == "shot_execution.mode":
+        if job:
+            ov = ((cfg.get("scenes") or {}).get("overrides") or {}).get(job)
+            raw = ov.get("shot_execution") if isinstance(ov, dict) else None
+            if isinstance(raw, str) and raw.strip():
+                return raw.strip(), "job"
+            if isinstance(raw, dict) and raw.get("mode"):
+                return str(raw["mode"]), "job"
+        block = cfg.get("shot_execution")
+        if isinstance(block, dict) and block.get("mode"):
+            return str(block["mode"]), "project"
+        if isinstance(block, str) and block.strip():
+            return block.strip(), "project"
+        return "normal", "default"
+    return None, "default"
+
+
+def _coerce_control(control: dict, value):
+    """控制项的值域校验：布尔只收 true/false，枚举只收 enum 内的值。"""
+    cid = control["control_id"]
+    if control.get("type") == "bool":
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str) and value.strip().lower() in ("true", "1", "yes", "on"):
+            return True
+        if isinstance(value, str) and value.strip().lower() in ("false", "0", "no", "off"):
+            return False
+        raise ValueError(f"{cid} 只接受 true / false，收到 {value!r}")
+    enum = control.get("enum") or []
+    text = str(value).strip()
+    if enum and text not in enum:
+        raise ValueError(f"{cid} 只接受 {' / '.join(enum)}，收到 {value!r}")
+    return text
+
+
+def _set_control(cfg: dict, pid: str, value, *, engine: str, layer: str,
+                 job: str | None = None) -> dict:
+    """把控制项写进它真正的归属块：工程级进顶层块，Job 级进 scenes.overrides。"""
+    if pid == "reference_assist.enabled":
+        if layer != "project":
+            raise ValueError("reference_assist.enabled 是工程级开关，只能写到 project 层")
+        block = cfg.get("reference_assist")
+        if not isinstance(block, dict):
+            block = {}
+        block["enabled"] = _coerce_control({"control_id": pid, "type": "bool"}, value)
+        cfg["reference_assist"] = block
+        return {pid: block["enabled"]}
+    if pid == "shot_execution.mode":
+        mode = _coerce_control({"control_id": pid, "enum": ["normal", "single_take"]}, value)
+        if engine == "tela":
+            raise ValueError("Tela 没有一镜到底能力：shot_execution 只在 ComfyUI 工程可用")
+        if layer == "job":
+            if not job:
+                raise ValueError("Job 级一镜到底必须给 --job <段 id>")
+            scenes = cfg.get("scenes")
+            if not isinstance(scenes, dict):
+                raise ValueError("这个工程的配置里没有 scenes 块，无法写段级镜头执行方式")
+            overrides = scenes.get("overrides")
+            if not isinstance(overrides, dict):
+                overrides = {}
+            body = overrides.get(job)
+            if not isinstance(body, dict):
+                body = {}
+            if mode == "normal":
+                body.pop("shot_execution", None)      # normal 就是默认值，不占位
+                if not body:
+                    overrides.pop(job, None)
+                else:
+                    overrides[job] = body
+            else:
+                body["shot_execution"] = {"mode": mode}
+                overrides[job] = body
+            scenes["overrides"] = overrides
+            cfg["scenes"] = scenes
+            return {pid: mode, "job": job}
+        if layer != "project":
+            raise ValueError("shot_execution.mode 的工程默认值只能写到 project 层；"
+                             "只想改某一段请加 --layer job --job <段 id>")
+        block = cfg.get("shot_execution")
+        if not isinstance(block, dict):
+            block = {}
+        block["mode"] = mode
+        cfg["shot_execution"] = block
+        return {pid: mode}
+    raise ValueError(f"未知控制项 {pid}")
 
 
 def layer_bucket(cfg: dict, layer: str, *, engine: str, job_id=None, run_id=None) -> dict:
@@ -414,6 +554,13 @@ def cmd_config_get(args) -> int:
     project = project_path(args.dir)
     path, cfg = load_config(project, args)
     engine = project_engine(project, cfg, args)
+    catalog = catalog_for(project, cfg, engine)
+    if control_of(catalog, args.parameter):
+        value, source = control_value(cfg, args.parameter, job=args.job)
+        payload = {"parameter_id": args.parameter, "value": value, "source": source,
+                   "control": True, "job": args.job}
+        emit(args, payload, [f"{args.parameter} = {value!r}｜来源 {source}（工程策略控制项）"])
+        return 0
     led, resolved, _ = resolve_ledger(project, cfg, engine, job_id=args.job)
     entry = (resolved.get("params") or {}).get(args.parameter)
     if entry is None:
@@ -433,13 +580,32 @@ def cmd_config_set(args) -> int:
     engine = project_engine(project, cfg, args)
     pid = args.parameter
     value = parse_value(args.value)
+    catalog = catalog_for(project, cfg, engine)
 
     if not getattr(args, "force", False):
-        catalog = catalog_for(project, cfg, engine)
-        if catalog.get("parameters") and not known_parameter(catalog, pid):
+        if not known_parameter(catalog, pid):
+            if pid == "shot_execution.mode" and engine == "tela":
+                print("FAIL Tela 没有一镜到底能力：shot_execution 只在 ComfyUI 工程可用。",
+                      file=sys.stderr)
+                return 2
             print(f"FAIL 参数 {pid} 不在 {engine} 的参数目录里；"
                   f"用 params list 看可改的参数，或加 --force 强写。", file=sys.stderr)
             return 2
+
+    control = control_of(catalog, pid)
+    if control is not None:
+        try:
+            changed = _set_control(cfg, pid, value, engine=engine, layer=args.layer,
+                                   job=args.job)
+        except ValueError as ex:
+            print(f"FAIL {ex}", file=sys.stderr)
+            return 2
+        write_json_atomic(path, cfg)
+        emit(args, {"project": str(project), "config": str(path), "control": True,
+                    "layer": args.layer, "changed": changed},
+             [f"已写入 {path}（{args.layer} 层·工程策略控制项）"]
+             + [f"  {k} = {v!r}" for k, v in changed.items()])
+        return 0
 
     if pid.startswith("lora."):
         changed = _set_lora(project, cfg, engine, pid, value,
@@ -568,6 +734,13 @@ def cmd_params_list(args) -> int:
             extra = f"｜枚举 {'/'.join(e['enum'])}"
         lines.append(f"  - {e['parameter_id']} = {e.get('value')!r}（{e.get('type')}）"
                      f" 来源 {e.get('source')} {where}{extra}")
+    controls = cat.get("project_controls") or []
+    if controls:
+        lines.append(f"  · 工程策略控制项 {len(controls)} 个（不是引擎节点参数）")
+    for c in controls:
+        enum = f"｜枚举 {'/'.join(c['enum'])}" if c.get("enum") else ""
+        lines.append(f"  - {c['control_id']} = {c.get('value')!r}（{c.get('type')}）"
+                     f" 来源 {c.get('source')}｜可改层 {'/'.join(c.get('scope') or [])}{enum}")
     emit(args, cat, lines)
     return 0
 
@@ -623,6 +796,8 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("dir")
     ps = add_json(psub.add_parser("show", help="工程状态"))
     ps.add_argument("dir")
+    pres = add_json(psub.add_parser("resolution", help="读构建期参考解析清单"))
+    pres.add_argument("dir")
 
     c = add_json(sub.add_parser("config", help="配置读写"))
     csub = c.add_subparsers(dest="sub", required=True)
@@ -684,7 +859,8 @@ def main(argv=None) -> int:
     try:
         if args.cmd == "project":
             return {"list": cmd_project_list, "add": cmd_project_add,
-                    "remove": cmd_project_remove, "show": cmd_project_show}[args.sub](args)
+                    "remove": cmd_project_remove, "show": cmd_project_show,
+                    "resolution": cmd_project_resolution}[args.sub](args)
         if args.cmd == "config":
             return {"show": cmd_config_show, "layers": cmd_config_layers,
                     "get": cmd_config_get, "set": cmd_config_set,

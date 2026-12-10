@@ -9,8 +9,13 @@ Runner 的参数透传与退出码、收掉自己拉起的服务、cli 通道、
 服务秒退、找不到 tela；以及引擎选择：交互问一次（默认 ComfyUI）、答 1/2 切换工程声明的
 引擎、--silent 不问、--engine 显式指定、非法引擎直接拒绝。
 
-只在 Windows 且有 PowerShell 时运行，其余环境自动跳过。运行：
-  python -I -X utf8 -B -m unittest discover -s tests -p "test_launcher_tela.py" -v
+只在 Windows 且有 PowerShell 时运行，其余环境自动跳过。默认**不跑**（会起本地进程与监听
+端口），显式开启：
+
+  powershell -NoProfile -Command "$env:H3AV_LAUNCHER_INTEGRATION=1; python -I -X utf8 -B -m unittest discover -s tests -p 'test_launcher_tela.py' -v"
+
+普通单元测试跑批不加这个变量，整套会跳过这一类；启动器本身仍由
+`tests/test_launcher_cli_contract.py` 做不启服务的契约检查。
 """
 from __future__ import annotations
 
@@ -146,7 +151,12 @@ def addr(port: int) -> str:
     return f"http://127.0.0.1:{port}"
 
 
+OPTOUT = "H3AV_LAUNCHER_INTEGRATION"   # 设为 1 才真起本地进程与端口
+
+
 @unittest.skipUnless(os.name == "nt" and POWERSHELL, "仅 Windows + PowerShell")
+@unittest.skipUnless(os.environ.get(OPTOUT) == "1",
+                     f"集成测试需要显式开启：{OPTOUT}=1（会起本地进程与监听端口）")
 class LauncherTelaTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="h3launcher_")

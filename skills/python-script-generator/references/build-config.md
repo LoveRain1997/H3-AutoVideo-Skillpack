@@ -313,8 +313,31 @@ AI 对脚本的明确指令：`true` 时脚本按已解析的段级参考清单�
 「谁是谁的什么参考、保留什么、禁止迁移什么」，不改写剧情、动作、运镜，也不新造事件。
 `false` 或缺省时不动提示词，已显式声明的主参考照常使用。
 
+这是**工程策略控制项**，不是 ComfyUI / Tela 的节点参数：参数目录里单独列在
+`project_controls`，工作流里没有对应输入槽。改它走正式接口：
+
+```bash
+python scripts/h3av.py config set <工程> reference_assist.enabled true
+python scripts/h3av.py config get <工程> reference_assist.enabled --json
+```
+
 图片本身的用途、来源、范围、继承写在 `task/reference-map.json`（`assets` + `per_segment`），
 每段最终用哪几张图由构建期算出，写进 `reference-resolution.json`。
+
+### assets[].crop：导演指定的确定性裁剪
+
+```json
+{"label": "<Picture 3>", "role": "prop", "source": "reference/costume.png",
+ "crop": {"left": 120, "top": 340, "width": 512, "height": 768}}
+```
+
+- 坐标以**原图左上角**为原点，单位像素；`width` / `height` 必须为正，越界直接构建失败。
+- 只在声明了 `crop` 时才需要 Pillow；没有 Pillow 就报错，**绝不把原图冒充裁剪结果**。
+- 结果落在 `refs/cropped/<原名>_<原图哈希前8位>_<left>_<top>_<w>x<h>.png`，原图不改。
+- 缓存键 = 原图内容哈希 + 区域，重复构建不重复裁；同一原图的两个区域是两个独立参考资产
+  （文件不同，不会按原路径去重合并）。
+- `reference-resolution.json` 每条参考记 `source`（原图）、`crop`（区域）、`file`（副本）、
+  `source_sha256` / `file_sha256`，可追溯到底用的是哪块。
 
 ## reference-map 的 per_segment：段级参考继承
 
@@ -331,20 +354,33 @@ AI 对脚本的明确指令：`true` 时脚本按已解析的段级参考清单�
 - `inherit_from: "S0X"` 指定来源段，只能指向前面的段；
 - `add` / `remove` 用 `assets[].label`；`add` 里未登记的 label 直接构建失败。
 - 继承只发生在配置层：不读视频、不产生产物依赖，下游段可任意单独重跑。
+- **`reference-map.per_segment.inherit_from` 是唯一的继承权威**：`build-config.json` 的段字段里
+  没有第二个继承开关（旧字段 `ref_inherit` 已删除，写进去会被段字段白名单拒绝）。
 - 构建期产出 `reference-resolution.json`（`<Picture N>` 编号 + `input_slot` + `inherited_from`），
   并把继承到的图写进该段 `ref_files`；Runner 只核对清单，不再二次推断。
 
 ## shot_execution：一镜到底（镜头设计，不是参考图模式）
 
 ```json
-{"shot_execution": {"mode": "single_take"}}
+{"shot_execution": {"mode": "normal"},
+ "scenes": {"overrides": {"S03": {"shot_execution": {"mode": "single_take"}}}}}
 ```
 
 - `normal`（缺省）：正常分镜，可切镜。
-- `single_take`：脚本追加固定的一镜到底约束；**只支持 ComfyUI**，Tela 工程声明即构建失败
-  （Tela 不提供该能力，也不插这条约束）。
+- `single_take`：脚本追加固定的一镜到底约束；**只支持 ComfyUI**。Tela 工程声明即构建失败
+  （Tela 不提供该能力，也不插这条约束），参数目录里也不会出现这一项。
+- **工程默认 + Job 级覆盖**：顶层 `shot_execution.mode` 是工程默认；只给某一段开一镜到底时，
+  写到 `scenes.overrides.<段 id>.shot_execution`，只有那一段被注入约束（`reference-resolution.json`
+  的 `segments.<id>.shot_execution` 记下 `mode` / `source`（job|project|default）/ `injected`）。
+- 不许写在 `scenes.defaults` / `derive` / `when`：一镜到底是逐 Job 的设计决定，写了直接构建失败。
 - 只约束**单个 Job 内**不切镜；不把多个 ≤15 s 的独立 Job 宣称为一条连续长镜头。
 - 运镜轨迹、机位、动作仍由导演写进 `detailed_description`，脚本不代设计。
+
+```bash
+# 只给 S03 开一镜到底（ComfyUI 工程）
+python scripts/h3av.py config set <工程> shot_execution.mode single_take --layer job --job S03
+python scripts/h3av.py config set <工程> shot_execution.mode normal --layer job --job S03   # 收回
+```
 
 ## 模板在构建期拦住的错误
 
@@ -361,7 +397,10 @@ AI 对脚本的明确指令：`true` 时脚本按已解析的段级参考清单�
 - 段上写了 Runner 不读的键；段 id 重复
 - `per_segment` 继承指向不存在的段 / 指向后面的段；`add` 引用未登记素材；继承来的图不存在；
   最终参考图超过工作流槽数
-- `shot_execution.mode` 不是 `normal` / `single_take`；Tela 工程声明 `single_take`
+- `shot_execution.mode` 不是 `normal` / `single_take`；Tela 工程声明 `single_take`（工程默认或某段覆盖都算）；
+  `shot_execution` 写在 `scenes.defaults` / `derive` / `when`
+- `crop` 缺键、非整数像素、宽高非正；裁剪区域越界；声明了 `crop` 但本机没有 Pillow
+- 段字段里出现 `ref_inherit` 之类的旧继承开关（继承只认 `reference-map.per_segment`）
 - **仅 Tela 引擎**：引擎与模板类型不符；`skillpack://` 解析不到；`set_inputs` 指向模板里不存在的节点；
   帧数不在 17k+5 网格、宽高不是 32 的倍数；参考图超过模板槽数；续接依赖排在后面的段；
   首尾帧与参考图 / 引导视频同用；音频模式与输入不符；预量化权重上的 LoRA 没带 `:branch` / `:ref`（完整清单见 `tela-engine.md` 第 9 节）
