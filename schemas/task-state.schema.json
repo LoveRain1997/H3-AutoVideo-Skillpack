@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/task-state.schema.json",
+  "title": "task-state/v1",
+  "type": "object",
+  "required": ["schema", "task_id", "project", "state", "phase",
+               "created_at", "updated_at", "command", "log", "control"],
+  "properties": {
+    "schema": {"const": "task-state/v1"},
+    "task_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$"},
+    "project": {"type": "string"},
+    "state": {
+      "enum": ["queued", "running", "pause_requested", "paused",
+               "stop_requested", "stopping", "completed", "failed",
+               "cancelled", "lost"]
+    },
+    "phase": {"type": "string"},
+    "pid": {"type": ["integer", "null"], "minimum": 1},
+    "worker_pid": {"type": ["integer", "null"], "minimum": 1},
+    "created_at": {"type": "string"},
+    "started_at": {"type": ["string", "null"]},
+    "updated_at": {"type": "string"},
+    "finished_at": {"type": ["string", "null"]},
+    "exit_code": {"type": ["integer", "null"]},
+    "error": {"type": ["string", "null"]},
+    "command": {"type": "array", "items": {"type": "string"}},
+    "log": {"type": "string"},
+    "control": {"type": "string"}
+  }
+}

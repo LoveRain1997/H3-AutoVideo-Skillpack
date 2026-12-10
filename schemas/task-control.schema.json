@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/task-control.schema.json",
+  "title": "task-control/v1",
+  "type": "object",
+  "required": ["schema", "action", "requested_at"],
+  "properties": {
+    "schema": {"const": "task-control/v1"},
+    "action": {"enum": ["run", "pause", "stop"]},
+    "requested_at": {"type": "string"}
+  }
+}
