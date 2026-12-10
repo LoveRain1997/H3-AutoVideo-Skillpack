@@ -1,0 +1,195 @@
+"""本机网页界面的后端：所有动作都经命令行。
+
+规格第八条原则：**CLI 是唯一执行入口**——界面（本机网页）只管理项目、配置与
+产物，真正的构建与生成仍然走 CLI。所以这个模块只做一件事：把命令行跑起来、
+把它的输出读回来；界面层不碰任何生成逻辑。
+
+为什么单独分一层：
+- 界面只依赖这一层的返回值；
+- 这一层不 import 任何界面框架，所以没有 Qt 也能测它（tests/test_h3av_ui.py）；
+- 换界面（网页 / 将来别的壳）不用改这一层。
+
+用法：
+    svc = H3avService()
+    svc.list_projects()
+    svc.set_parameter("E:/work/proj", "sampler.cfg", "1.2", layer="project")
+    for kind, line in svc.build("E:/work/proj", dry_run=True):
+        print(kind, line)
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Iterator
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+class CliError(RuntimeError):
+    """命令行没跑通：退出码 + 人话错误 + 原始 stderr。"""
+
+    def __init__(self, code: int, message: str, stderr: str = ""):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.stderr = stderr
+
+
+class H3avService:
+    """命令行后端。界面拿到的全是它的返回值，看不到 subprocess。"""
+
+    def __init__(self, repo: Path | None = None, python: str | None = None,
+                 timeout: int = 900):
+        self.repo = Path(repo or REPO).resolve()
+        self.python = python or sys.executable
+        self.timeout = timeout
+        self.cli = self.repo / "scripts" / "h3av.py"
+
+    # ---------------------------------------------------------------- 底层
+
+    def _env(self) -> dict:
+        env = dict(os.environ)
+        env.setdefault("PYTHONUTF8", "1")
+        env.setdefault("PYTHONIOENCODING", "utf-8")
+        env["H3AV_BOOTSTRAP_DONE"] = "1"
+        return env
+
+    def _run(self, args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [self.python, str(self.cli), *args], cwd=str(cwd) if cwd else None,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env=self._env(), timeout=self.timeout)
+
+    def run_json(self, *args: str) -> dict:
+        """跑一条命令并解析它的 JSON 输出（所有命令都有 --json）。"""
+        proc = self._run([*args, "--json"])
+        out = (proc.stdout or "").strip()
+        if proc.returncode != 0:
+            raise CliError(proc.returncode,
+                           (proc.stderr or out or f"命令失败：{' '.join(args)}").strip()[:500],
+                           proc.stderr or "")
+        try:
+            return json.loads(out) if out else {}
+        except ValueError as ex:
+            raise CliError(proc.returncode, f"命令输出不是 JSON：{ex}", out[:500]) from ex
+
+    def stream(self, args: list[str], cwd: Path | None = None) -> Iterator[tuple[str, str]]:
+        """跑一条长命令，逐行吐 (stdout|stderr, 行)。"""
+        proc = subprocess.Popen(
+            [self.python, *args], cwd=str(cwd) if cwd else None,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding="utf-8", errors="replace", env=self._env(), bufsize=1)
+        try:
+            assert proc.stdout is not None and proc.stderr is not None
+            while True:
+                line = proc.stdout.readline()
+                if line:
+                    yield ("out", line.rstrip("\n"))
+                    continue
+                err = proc.stderr.readline()
+                if err:
+                    yield ("err", err.rstrip("\n"))
+                    continue
+                if proc.poll() is not None:
+                    break
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=30)
+
+    # ---------------------------------------------------------------- 项目
+
+    def list_projects(self) -> list[dict]:
+        return self.run_json("project", "list").get("projects") or []
+
+    def add_project(self, path: str) -> dict:
+        return self.run_json("project", "add", str(path)).get("project") or {}
+
+    def remove_project(self, path: str) -> dict:
+        return self.run_json("project", "remove", str(path))
+
+    def show_project(self, path: str) -> dict:
+        return self.run_json("project", "show", str(path))
+
+    # ---------------------------------------------------------------- 配置
+
+    def config_layers(self, project: str) -> dict:
+        return self.run_json("config", "layers", str(project)).get("layers") or {}
+
+    def config_show(self, project: str, job: str | None = None) -> dict:
+        args = ["config", "show", str(project)]
+        if job:
+            args += ["--job", job]
+        return self.run_json(*args)
+
+    def set_parameter(self, project: str, parameter: str, value: str, *,
+                      layer: str = "project", job: str | None = None,
+                      run: str | None = None, engine: str | None = None,
+                      force: bool = False) -> dict:
+        args = ["config", "set", str(project), parameter, str(value), "--layer", layer]
+        if job:
+            args += ["--job", job]
+        if run:
+            args += ["--run", run]
+        if engine:
+            args += ["--engine", engine]
+        if force:
+            args += ["--force"]
+        return self.run_json(*args)
+
+    def unset_parameter(self, project: str, parameter: str, *,
+                        layer: str = "project", job: str | None = None,
+                        run: str | None = None, engine: str | None = None) -> dict:
+        args = ["config", "unset", str(project), parameter, "--layer", layer]
+        if job:
+            args += ["--job", job]
+        if run:
+            args += ["--run", run]
+        if engine:
+            args += ["--engine", engine]
+        return self.run_json(*args)
+
+    # ---------------------------------------------------------------- 目录
+
+    def list_parameters(self, project: str | None = None,
+                        engine: str | None = None) -> dict:
+        args = ["params", "list"]
+        if project:
+            args += ["--project", str(project)]
+        if engine:
+            args += ["--engine", engine]
+        return self.run_json(*args)
+
+    def check_parameters(self, project: str) -> dict:
+        return self.run_json("params", "check", "--project", str(project))
+
+    def list_models(self, engine: str | None = None,
+                    project: str | None = None) -> dict:
+        args = ["models", "list"]
+        if engine:
+            args += ["--engine", engine]
+        if project:
+            args += ["--project", str(project)]
+        return self.run_json(*args)
+
+    # ---------------------------------------------------------------- 执行
+
+    def build(self, project: str, dry_run: bool = False) -> Iterator[tuple[str, str]]:
+        """跑工程的构建（task/build.py）。构建写工程文件，生成走 run_all.py。"""
+        root = Path(project).resolve()
+        script = root / "task" / "build.py"
+        if not script.is_file():
+            raise CliError(2, f"工程里没有 task/build.py：{root}")
+        args = [str(script)] + (["--dry-run"] if dry_run else [])
+        yield from self.stream(args, cwd=root)
+
+    def generate(self, project: str, extra: list[str] | None = None) -> Iterator[tuple[str, str]]:
+        """跑工程的生成（run_all.py）。"""
+        root = Path(project).resolve()
+        script = root / "run_all.py"
+        if not script.is_file():
+            raise CliError(2, f"工程里没有 run_all.py：{root}")
+        yield from self.stream([str(script), *(extra or [])], cwd=root)

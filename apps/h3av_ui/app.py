@@ -1,0 +1,506 @@
+"""H3 AutoVideo 工程台（tkinter 原生窗口，零依赖）。
+
+为什么是 tkinter：规格第八条原则要的是「终端用户不安装界面也能完整操作」，
+反过来也成立——**界面不该给用户添依赖**。tkinter 随 Python 自带，不用装任何
+东西，打开就是一个本机窗口；界面只管理项目、配置与产物，执行一律走命令行
+（`scripts/h3av.py`），这里没有任何生成逻辑。
+
+启动：
+    python scripts/h3av_ui.py
+"""
+from __future__ import annotations
+
+import queue
+import threading
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+from . import view_model as vm
+from .service import CliError, H3avService
+
+LAYERS = ("project", "target", "job", "run")
+LAYER_LABELS = {"project": "项目默认", "target": "Target", "job": "Job（段）", "run": "Run"}
+
+
+def _tree(parent, columns, widths=None):
+    """一张表：竖直滚动条 + 可调列宽。"""
+    frame = ttk.Frame(parent)
+    frame.rowconfigure(0, weight=1)
+    frame.columnconfigure(0, weight=1)
+    tree = ttk.Treeview(frame, columns=list(columns), show="headings", selectmode="browse")
+    for i, name in enumerate(columns):
+        tree.heading(name, text=name)
+        width = (widths or {}).get(name, 120)
+        tree.column(name, width=width, anchor="w", stretch=(name in ("参数", "显示名", "文件", "路径")))
+    vsb = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
+    tree.configure(yscrollcommand=vsb.set)
+    tree.grid(row=0, column=0, sticky="nsew")
+    vsb.grid(row=0, column=1, sticky="ns")
+    return frame, tree
+
+
+class H3avApp:
+    """工程台窗口。"""
+
+    def __init__(self, root: tk.Tk, service: H3avService | None = None,
+                 project: str | None = None):
+        self.root = root
+        self.service = service or H3avService()
+        self.project = project
+        self.catalog: dict = {}
+        self._queue: "queue.Queue[tuple[str, str]]" = queue.Queue()
+        self._build()
+        self.root.after(200, self._drain)
+        self.refresh_projects()
+        if project:
+            self.select_project(project)
+
+    # ---------------------------------------------------------------- 界面
+
+    def _build(self):
+        self.root.title("H3 AutoVideo 工程台 · 只管项目 / 配置 / 产物，执行走命令行")
+        self.root.geometry("1320x800")
+
+        menu = tk.Menu(self.root)
+        run_menu = tk.Menu(menu, tearoff=0)
+        run_menu.add_command(label="构建（试跑，不写盘）", command=self.on_build_dry,
+                             accelerator="Ctrl+B")
+        run_menu.add_command(label="构建", command=self.on_build, accelerator="Ctrl+Shift+B")
+        run_menu.add_command(label="生成", command=self.on_generate, accelerator="Ctrl+G")
+        run_menu.add_separator()
+        run_menu.add_command(label="参数检查", command=self.on_check, accelerator="Ctrl+K")
+        run_menu.add_command(label="刷新", command=self.on_refresh, accelerator="F5")
+        menu.add_cascade(label="操作", menu=run_menu)
+        self.root.config(menu=menu)
+        self.root.bind("<Control-b>", lambda e: self.on_build_dry())
+        self.root.bind("<Control-B>", lambda e: self.on_build())
+        self.root.bind("<Control-g>", lambda e: self.on_generate())
+        self.root.bind("<Control-k>", lambda e: self.on_check())
+        self.root.bind("<F5>", lambda e: self.on_refresh())
+
+        paned = ttk.PanedWindow(self.root, orient="horizontal")
+        paned.pack(fill="both", expand=True, padx=8, pady=8)
+        paned.add(self._build_side(), weight=1)
+        paned.add(self._build_tabs(), weight=4)
+        self.status = ttk.Label(self.root, text="就绪", anchor="w")
+        self.status.pack(fill="x", side="bottom")
+
+    def _build_side(self) -> ttk.Frame:
+        side = ttk.Frame(self.root, padding=4)
+        ttk.Label(side, text="已登记的工程").pack(anchor="w")
+        list_frame = ttk.Frame(side)
+        list_frame.pack(fill="both", expand=True)
+        self.project_list = tk.Listbox(list_frame, exportselection=False, width=34)
+        sb = ttk.Scrollbar(list_frame, orient="vertical", command=self.project_list.yview)
+        self.project_list.configure(yscrollcommand=sb.set)
+        self.project_list.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.project_list.bind("<<ListboxSelect>>", self._on_project_pick)
+
+        self.path_var = tk.StringVar()
+        ttk.Entry(side, textvariable=self.path_var).pack(fill="x", pady=(6, 2))
+        row = ttk.Frame(side)
+        row.pack(fill="x")
+        ttk.Button(row, text="登记", width=8, command=self.on_add_project).pack(side="left")
+        ttk.Button(row, text="移除", width=8, command=self.on_remove_project).pack(side="left")
+        ttk.Button(row, text="打开目录", width=10, command=self.on_open_dir).pack(side="left")
+        self.info_var = tk.StringVar(value="")
+        ttk.Label(side, textvariable=self.info_var, justify="left", wraplength=240,
+                  foreground="#555").pack(anchor="w", pady=(6, 0))
+        return side
+
+    def _build_tabs(self) -> ttk.Frame:
+        holder = ttk.Frame(self.root)
+        self.notebook = ttk.Notebook(holder)
+        self.notebook.pack(fill="both", expand=True)
+        self.notebook.add(self._build_params_tab(), text="参数")
+        self.notebook.add(self._build_layers_tab(), text="四层")
+        self.notebook.add(self._build_models_tab(), text="模型")
+        self.notebook.add(self._build_artifacts_tab(), text="产物")
+        self.notebook.add(self._build_log_tab(), text="日志")
+        return holder
+
+    def _build_params_tab(self) -> ttk.Frame:
+        page = ttk.Frame(self.root, padding=6)
+        controls = ttk.Frame(page)
+        controls.pack(fill="x")
+        ttk.Label(controls, text="改到哪一层").pack(side="left")
+        self.layer_var = tk.StringVar(value="project")
+        self.layer_box = ttk.Combobox(controls, textvariable=self.layer_var, width=10,
+                                      values=[LAYER_LABELS[name] for name in LAYERS],
+                                      state="readonly")
+        self.layer_box.pack(side="left", padx=(4, 12))
+        self.layer_box.bind("<<ComboboxSelected>>", lambda e: self._sync_layer_inputs())
+        ttk.Label(controls, text="段 id").pack(side="left")
+        self.job_var = tk.StringVar()
+        self.job_entry = ttk.Entry(controls, textvariable=self.job_var, width=8)
+        self.job_entry.pack(side="left", padx=(4, 12))
+        ttk.Label(controls, text="引擎").pack(side="left")
+        self.engine_var = tk.StringVar(value="comfyui")
+        self.engine_box = ttk.Combobox(controls, textvariable=self.engine_var, width=8,
+                                       values=["comfyui", "tela"], state="readonly")
+        self.engine_box.pack(side="left", padx=(4, 12))
+        ttk.Label(controls, text="过滤").pack(side="left")
+        self.filter_var = tk.StringVar()
+        self.filter_entry = ttk.Entry(controls, textvariable=self.filter_var, width=24)
+        self.filter_entry.pack(side="left", padx=(4, 0))
+        self.filter_entry.bind("<KeyRelease>", lambda e: self._render_params())
+
+        body = ttk.Frame(page)
+        body.pack(fill="both", expand=True, pady=6)
+        param_frame, self.param_tree = _tree(
+            body, vm.PARAM_COLUMNS,
+            {"参数": 190, "显示名": 150, "当前值": 180, "选项 / 枚举": 150,
+             "引擎映射": 110, "兼容性": 160})
+        param_frame.pack(fill="both", expand=True)
+        self.param_tree.bind("<<TreeviewSelect>>", self._on_param_pick)
+        lora_frame, self.lora_tree = _tree(
+            body, vm.LORA_COLUMNS, {"LoRA": 320, "模式要求": 90})
+        lora_frame.pack(fill="both", expand=True)
+        self.lora_tree.bind("<<TreeviewSelect>>", self._on_lora_pick)
+
+        edit = ttk.Frame(page)
+        edit.pack(fill="x")
+        ttk.Label(edit, text="参数名").pack(side="left")
+        self.param_name_var = tk.StringVar()
+        ttk.Entry(edit, textvariable=self.param_name_var,
+                  width=38).pack(side="left", padx=(4, 12))
+        ttk.Label(edit, text="值").pack(side="left")
+        self.value_var = tk.StringVar()
+        ttk.Entry(edit, textvariable=self.value_var, width=24).pack(side="left", padx=(4, 12))
+        ttk.Button(edit, text="写入这一层", command=self.on_save_parameter).pack(side="left")
+        ttk.Button(edit, text="删掉这一层的值", command=self.on_delete_parameter).pack(side="left")
+
+        self.detail = tk.Text(page, height=6, wrap="word", background="#f5f5f0",
+                              foreground="#222", relief="flat")
+        self.detail.pack(fill="x", pady=(6, 0))
+        self.detail.configure(state="disabled")
+        self._sync_layer_inputs()
+        return page
+
+    def _build_layers_tab(self) -> ttk.Frame:
+        page = ttk.Frame(self.root, padding=6)
+        self.layers_text = tk.Text(page, wrap="none", background="#f5f5f0", foreground="#222")
+        self.layers_text.pack(fill="both", expand=True)
+        self.layers_text.configure(state="disabled")
+        return page
+
+    def _build_models_tab(self) -> ttk.Frame:
+        page = ttk.Frame(self.root, padding=6)
+        frame, self.model_tree = _tree(page, vm.MODEL_COLUMNS,
+                                       {"类别": 110, "文件": 380, "格式 / 量化": 150})
+        frame.pack(fill="both", expand=True)
+        return page
+
+    def _build_artifacts_tab(self) -> ttk.Frame:
+        page = ttk.Frame(self.root, padding=6)
+        frame, self.artifact_tree = _tree(page, vm.ARTIFACT_COLUMNS,
+                                          {"类别": 70, "名称": 200, "路径": 520})
+        frame.pack(fill="both", expand=True)
+        return page
+
+    def _build_log_tab(self) -> ttk.Frame:
+        page = ttk.Frame(self.root, padding=6)
+        self.log_text = tk.Text(page, wrap="word", background="#101318", foreground="#d8dee9")
+        self.log_text.pack(fill="both", expand=True)
+        self.log_text.configure(state="disabled")
+        return page
+
+    # ---------------------------------------------------------------- 数据
+
+    def _set_text(self, widget: tk.Text, text: str):
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+        widget.insert("1.0", text)
+        widget.configure(state="disabled")
+
+    def _append_log(self, text: str):
+        self.log_text.configure(state="normal")
+        self.log_text.insert("end", text + "\n")
+        self.log_text.see("end")
+        self.log_text.configure(state="disabled")
+
+    def _fill_tree(self, tree: ttk.Treeview, rows: list[list[str]]):
+        tree.delete(*tree.get_children())
+        for row in rows:
+            tree.insert("", "end", values=row)
+
+    def refresh_projects(self):
+        try:
+            rows = self.service.list_projects()
+        except CliError as ex:
+            self._say("读工程登记失败：" + ex.message)
+            return
+        self.project_list.delete(0, "end")
+        self._projects = rows
+        for row in rows:
+            name = row.get("name") or row.get("path")
+            self.project_list.insert("end", f"{name}　引擎 {row.get('engine') or '-'}　段 {row.get('scenes', 0)}")
+        if self.project:
+            for i, row in enumerate(rows):
+                if row.get("path") == self.project:
+                    self.project_list.selection_set(i)
+                    break
+
+    def _on_project_pick(self, _event=None):
+        sel = self.project_list.curselection()
+        if not sel:
+            return
+        rows = getattr(self, "_projects", [])
+        index = sel[0]
+        if index >= len(rows):
+            return
+        self.select_project(rows[index].get("path"))
+
+    def select_project(self, path: str):
+        self.project = path
+        self.path_var.set(path)
+        self.reload_all()
+
+    def reload_all(self):
+        if not self.project:
+            return
+        self._say("读工程…")
+        try:
+            state = self.service.show_project(self.project)
+        except CliError as ex:
+            self._say("读工程失败：" + ex.message)
+            return
+        self.info_var.set(f"引擎 {state.get('engine') or '-'}\n"
+                          f"段 {state.get('scenes')}｜产物 {len(state.get('segments') or [])} 段"
+                          f"｜Run {len(state.get('runs') or [])}\n"
+                          f"参数快照 {'有' if state.get('has_parameter_snapshot') else '无'}")
+        self._fill_tree(self.artifact_tree, vm.artifact_rows(state))
+        try:
+            self.catalog = self.service.list_parameters(project=self.project)
+            self._render_params()
+            self._fill_tree(self.lora_tree, vm.lora_rows(self.catalog))
+        except CliError as ex:
+            self._say("读参数目录失败：" + ex.message)
+        try:
+            layers = self.service.config_layers(self.project)
+            self._set_text(self.layers_text, vm.layer_text(layers))
+        except CliError as ex:
+            self._say("读四层配置失败：" + ex.message)
+        try:
+            models = self.service.list_models(project=self.project)
+            self._fill_tree(self.model_tree, vm.model_rows(models))
+        except CliError as ex:
+            self._say("读模型清单失败：" + ex.message)
+        self._say("就绪")
+
+    def _render_params(self):
+        rows = vm.param_rows(self.catalog, self.filter_var.get())
+        self._fill_tree(self.param_tree, rows)
+
+    def _on_param_pick(self, _event=None):
+        sel = self.param_tree.selection()
+        if not sel:
+            return
+        row = list(self.param_tree.item(sel[0], "values"))
+        self.param_name_var.set(row[0])
+        self.value_var.set(row[3].strip('"'))
+        self._set_text(self.detail, vm.param_detail(row))
+
+    def _on_lora_pick(self, _event=None):
+        sel = self.lora_tree.selection()
+        if not sel:
+            return
+        row = list(self.lora_tree.item(sel[0], "values"))
+        self.param_name_var.set(vm.lora_strength_param(row[0]))
+        self.value_var.set(row[4])
+        self._set_text(self.detail, vm.lora_detail(row))
+
+    def _sync_layer_inputs(self):
+        layer = self._layer_key()
+        self.job_entry.configure(state="normal" if layer == "job" else "disabled")
+        self.engine_box.configure(state="readonly" if layer == "target" else "disabled")
+        if layer != "job":
+            self.job_var.set("")
+
+    def _layer_key(self) -> str:
+        label = self.layer_var.get()
+        for key, text in LAYER_LABELS.items():
+            if text == label:
+                return key
+        return "project"
+
+    def _layer_args(self) -> dict:
+        layer = self._layer_key()
+        return {
+            "layer": layer,
+            "job": self.job_var.get().strip() if layer == "job" else None,
+            "engine": self.engine_var.get() if layer == "target" else None,
+        }
+
+    def _say(self, text: str):
+        self.status.configure(text=text)
+
+    # ---------------------------------------------------------------- 动作
+
+    def on_add_project(self):
+        path = self.path_var.get().strip()
+        if not path:
+            self._say("先填工程目录")
+            return
+        try:
+            self.service.add_project(path)
+        except CliError as ex:
+            messagebox.showwarning("登记失败", ex.message)
+            return
+        self.refresh_projects()
+        self._say(f"已登记 {path}")
+
+    def on_remove_project(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            self.service.remove_project(self.project)
+        except CliError as ex:
+            messagebox.showwarning("移除失败", ex.message)
+            return
+        self.project = None
+        self.refresh_projects()
+        self._say("已移除登记")
+
+    def on_open_dir(self):
+        if not self.project:
+            return
+        import os
+        import subprocess
+        path = os.path.abspath(self.project)
+        try:
+            if os.name == "nt":
+                os.startfile(path)       # noqa: S606
+            else:
+                subprocess.Popen(["xdg-open", path])
+        except OSError as ex:
+            self._say(f"打不开目录：{ex}")
+
+    def on_save_parameter(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        pid = self.param_name_var.get().strip()
+        if not pid:
+            self._say("先填参数名")
+            return
+        value = self.value_var.get()
+        try:
+            self.service.set_parameter(self.project, pid, value, **self._layer_args())
+        except CliError as ex:
+            messagebox.showwarning("写不进去", ex.message)
+            return
+        self._say(f"已写入 {pid} = {value}（{LAYER_LABELS[self._layer_key()]} 层）")
+        self.reload_all()
+
+    def on_delete_parameter(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        pid = self.param_name_var.get().strip()
+        if not pid:
+            self._say("先填参数名")
+            return
+        try:
+            self.service.unset_parameter(self.project, pid, **self._layer_args())
+        except CliError as ex:
+            messagebox.showwarning("删不掉", ex.message)
+            return
+        self._say(f"已删掉 {pid}")
+        self.reload_all()
+
+    def on_check(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            result = self.service.check_parameters(self.project)
+        except CliError as ex:
+            messagebox.showwarning("检查失败", ex.message)
+            return
+        issues = result.get("issues") or []
+        lines = [f"[{i.get('level')}] {i.get('code')}：{i.get('message')}" for i in issues]
+        self._append_log("—— 参数检查 ——")
+        self._append_log("\n".join(lines) if lines else "没有问题：账本与目录一致。")
+        self.notebook.select(4)
+        self._say(f"检查完成：{result.get('errors', 0)} 个错误，{result.get('warnings', 0)} 个警告")
+
+    def on_refresh(self):
+        self.refresh_projects()
+        if self.project:
+            self.reload_all()
+
+    # ---------------------------------------------------------------- 长任务
+
+    def _run_task(self, label: str, factory):
+        self._append_log(f"—— {label} ——")
+
+        def worker():
+            try:
+                for _kind, text in factory():
+                    self._queue.put(("line", text))
+            except CliError as ex:
+                self._queue.put(("line", "〔失败〕" + ex.message))
+            except Exception as ex:  # noqa: BLE001
+                self._queue.put(("line", "〔失败〕" + repr(ex)))
+            finally:
+                self._queue.put(("done", label))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self.notebook.select(4)
+
+    def _drain(self):
+        try:
+            while True:
+                kind, text = self._queue.get_nowait()
+                if kind == "line":
+                    self._append_log(text)
+                else:
+                    self._say(f"{text} 结束")
+                    if self.project:
+                        self.reload_all()
+        except queue.Empty:
+            pass
+        self.root.after(200, self._drain)
+
+    def on_build(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        self._run_task("构建", lambda: self.service.build(self.project))
+
+    def on_build_dry(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        self._run_task("构建（试跑）", lambda: self.service.build(self.project, dry_run=True))
+
+    def on_generate(self):
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        self._run_task("生成", lambda: self.service.generate(self.project))
+
+
+def main(argv=None) -> int:
+    """开窗口。返回退出码。"""
+    import argparse
+    import sys
+
+    ap = argparse.ArgumentParser(description="H3 AutoVideo 工程台（tkinter 原生窗口）")
+    ap.add_argument("--project", help="启动时选中的工程目录")
+    ap.add_argument("--repo", help="skill 仓库根目录（缺省用本仓）")
+    args = ap.parse_args(argv)
+
+    try:
+        root = tk.Tk()
+    except tk.TclError as ex:
+        print(f"开不了图形窗口（没有桌面会话？）：{ex}", file=sys.stderr)
+        print("命令行路线不受影响：python scripts/h3av.py project/config/models/params",
+              file=sys.stderr)
+        return 2
+    H3avApp(root, H3avService(repo=args.repo), project=args.project)
+    root.mainloop()
+    return 0

@@ -1,0 +1,157 @@
+"""界面要显示的表格数据（纯函数）。
+
+为什么要单独一层：tkinter 需要屏幕才能建窗口，而「该显示哪些行、怎么排版」是
+纯数据。把它拆出来，就能在没有显示器的环境里测（tests/test_h3av_ui.py），
+界面代码只剩「把行画出来」。
+"""
+from __future__ import annotations
+
+import json
+
+PARAM_COLUMNS = ("参数", "显示名", "类型", "当前值", "来源", "选项 / 枚举",
+                 "引擎映射", "层级", "重建/重载/重出片", "兼容性")
+LORA_COLUMNS = ("LoRA", "已装", "已登记", "模式要求", "当前强度", "当前模式")
+MODEL_COLUMNS = ("类别", "文件", "格式 / 量化", "已装", "已登记", "模式要求")
+ARTIFACT_COLUMNS = ("类别", "名称", "路径")
+
+
+def _text(value) -> str:
+    if isinstance(value, str):
+        return value
+    if value is None:
+        return ""
+    try:
+        return json.dumps(value, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def param_rows(catalog: dict, needle: str = "") -> list[list[str]]:
+    """参数目录 → 表格行。needle 是过滤词（参数 id / 显示名，大小写不敏感）。"""
+    needle = (needle or "").strip().lower()
+    rows: list[list[str]] = []
+    for entry in (catalog or {}).get("parameters") or []:
+        pid = entry.get("ledger_id") or entry.get("parameter_id") or ""
+        label = entry.get("label") or ""
+        if needle and needle not in str(pid).lower() and needle not in str(label).lower():
+            continue
+        mapping = entry.get("mapping") or {}
+        enum = entry.get("enum") or []
+        options = entry.get("options") or []
+        if enum:
+            opt_text = "枚举 " + " / ".join(str(x) for x in enum)
+        elif options:
+            opt_text = f"{len(options)} 个已装选项"
+        else:
+            opt_text = "（无选项）"
+        flags = "{}/{}/{}".format(
+            "重建" if entry.get("requires_rebuild") else "不重建",
+            "重载" if entry.get("requires_model_reload") else "不重载",
+            "重出片" if entry.get("requires_regenerate") else "不重出片")
+        compat = (entry.get("compatibility") or {}).get("status") or ""
+        notes = "；".join((entry.get("compatibility") or {}).get("notes") or [])
+        rows.append([
+            str(pid), str(label), str(entry.get("type") or ""),
+            _text(entry.get("value")), str(entry.get("source") or ""),
+            opt_text,
+            f"{mapping.get('node')}.{mapping.get('field')}" if mapping else "—",
+            "、".join(str(x) for x in (entry.get("scope") or [])),
+            flags, f"{compat}{'｜' + notes if notes else ''}",
+        ])
+    return rows
+
+
+def lora_rows(catalog: dict) -> list[list[str]]:
+    rows: list[list[str]] = []
+    for lora in (catalog or {}).get("loras") or []:
+        strength = (lora.get("strength") or {}).get("value")
+        mode = (lora.get("mode") or {}).get("value")
+        rows.append([
+            str(lora.get("file") or lora.get("parameter_id") or ""),
+            "是" if lora.get("installed") else "否",
+            "是" if lora.get("registered") else "否",
+            str(lora.get("required_mode") or "—"),
+            "" if strength is None else str(strength),
+            "" if mode is None else str(mode),
+        ])
+    return rows
+
+
+def model_rows(models: dict) -> list[list[str]]:
+    rows: list[list[str]] = []
+    for engine, data in ((models or {}).get("engines") or {}).items():
+        for ck in data.get("checkpoints") or []:
+            rows.append([
+                f"{engine} 主干", str(ck.get("file") or ""),
+                f"{ck.get('format') or '-'}｜{ck.get('quant') or '-'}",
+                "是" if ck.get("installed") else "否", "是",
+                "可自动选" if ck.get("auto_select") else "—",
+            ])
+        for lo in data.get("loras") or []:
+            rows.append([
+                f"{engine} LoRA", str(lo.get("file") or ""), "—",
+                "是" if lo.get("installed") else "否",
+                "是" if lo.get("registered") else "否",
+                str(lo.get("required_mode") or "—"),
+            ])
+        for sub, names in (data.get("dirs") or {}).items():
+            if names:
+                rows.append([f"{engine} 目录", str(sub), f"{len(names)} 个文件", "—", "—", "—"])
+    return rows
+
+
+def artifact_rows(state: dict) -> list[list[str]]:
+    base = str((state or {}).get("path") or "")
+    rows: list[list[str]] = []
+    for name in (state or {}).get("segments") or []:
+        rows.append(["分段", str(name), f"{base}/segments/{name}"])
+    for name in (state or {}).get("runs") or []:
+        rows.append(["Run", str(name), f"{base}/runs/{name}"])
+    merged = f"{base}/output/merged.mp4"
+    if merged != "/output/merged.mp4":
+        rows.append(["成片", "merged.mp4", merged])
+    return rows
+
+
+def layer_text(layers: dict) -> str:
+    """四层配置 → 一段可读文本。"""
+    layers = layers or {}
+    blocks: list[tuple[str, object]] = [("项目默认（project）", layers.get("project") or {})]
+    for engine, body in (layers.get("targets") or {}).items():
+        blocks.append((f"Target · {engine}", body))
+    for job, body in (layers.get("jobs") or {}).items():
+        blocks.append((f"Job · {job}", body))
+    for run, body in (layers.get("runs") or {}).items():
+        blocks.append((f"Run · {run}", body))
+    out: list[str] = []
+    for title, body in blocks:
+        out.append(f"── {title} ──")
+        out.append(json.dumps(body, ensure_ascii=False, indent=2))
+        out.append("")
+    return "\n".join(out)
+
+
+def param_detail(row: list[str]) -> str:
+    if not row:
+        return ""
+    return (f"{row[0]}\n{row[1]}｜{row[2]}｜来源 {row[4]}\n"
+            f"选项 {row[5]}｜映射 {row[6]}\n可改层 {row[7]}｜{row[8]}｜{row[9]}")
+
+
+def lora_stem(file_name: str) -> str:
+    """LoRA 文件名 → 账本里的 stem（去掉 .safetensors 之类的尾巴）。"""
+    return str(file_name).rsplit(".", 1)[0] if "." in str(file_name) else str(file_name)
+
+
+def lora_detail(row: list[str]) -> str:
+    if not row:
+        return ""
+    stem = lora_stem(row[0])
+    return (f"LoRA {row[0]}｜已装 {row[1]}｜已登记 {row[2]}｜模式要求 {row[3]}\n"
+            f"当前强度 {row[4] or '（未设）'}｜当前模式 {row[5] or '（未设）'}\n"
+            f"改强度：参数名 lora.{stem}.strength，值填数字\n"
+            f"改模式：参数名 lora.{stem}.mode，值填 fold / branch / ref")
+
+
+def lora_strength_param(file_name: str) -> str:
+    return f"lora.{lora_stem(file_name)}.strength"
