@@ -67,6 +67,7 @@ PACKAGE_MANIFEST = REPO / "PACKAGE_MANIFEST.json"
 UPDATE_INTERVAL_S = 24 * 3600
 GH_RELEASES = "https://api.github.com/repos/LoveRain1997/H3-AutoVideo-Skillpack/releases/latest"
 GH_MAIN = "https://api.github.com/repos/LoveRain1997/H3-AutoVideo-Skillpack/commits/main"
+DEFAULT_REPO_URL = "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack"
 
 # Access policy (user rule: knowledge read-only; secrets never read).
 ACCESS_POLICY = {
@@ -229,6 +230,68 @@ def detect_official_version() -> dict:
     }
 
 
+def _ver_tuple(text: str) -> tuple:
+    """把 X.Y.Z 变成可比较的元组（读不出来的当 0）。"""
+    out = []
+    for part in str(text or "").split(".")[:3]:
+        try:
+            out.append(int(re.sub(r"\D", "", part) or 0))
+        except ValueError:
+            out.append(0)
+    while len(out) < 3:
+        out.append(0)
+    return tuple(out)
+
+
+def repo_url() -> str:
+    """仓库地址：VERSION.json 是唯一权威，读不到才退回内置常量。"""
+    v = read_json(VERSION_FILE) or {}
+    slug = str((v.get("git") or {}).get("repository") or "").strip()
+    if slug:
+        return slug if slug.startswith("http") else f"https://github.com/{slug}"
+    return DEFAULT_REPO_URL
+
+
+def version_facts() -> dict:
+    """本包的版本事实：包版本 / 通道 / Git 基线 / 最低核心 / 仓库地址。"""
+    v = read_json(VERSION_FILE) or {}
+    m = read_json(PACKAGE_MANIFEST) or {}
+    return {
+        "package_id": v.get("package_id") or m.get("package") or "h3-autovideo-skillpack",
+        "package_version": v.get("package_version") or m.get("version"),
+        "manifest_version": m.get("version"),
+        "channel": v.get("release_channel") or "main",
+        "git_commit": (v.get("git") or {}).get("source_commit")
+                      or (v.get("git") or {}).get("commit"),
+        "min_core_version": v.get("min_core_version") or VERSION,
+        "core_version": VERSION,
+        "repo": repo_url(),
+    }
+
+
+def upgrade_hint() -> list[str]:
+    """升级怎么做：包是 git 仓库 + 安装脚本只复制文档，所以必须两步。"""
+    return [
+        f"仓库：{repo_url()}",
+        f"  1) 更新代码：git -C \"{REPO}\" pull --ff-only",
+        "  2) 刷新已安装的 Skill 副本：重跑 install_dsh_skill.bat / install_dsh_skill.sh",
+        "  3) 自检：python scripts/h3av.py doctor",
+        "  只查有没有新版（只读、离线安全）：python scripts/h3av.py update --check",
+    ]
+
+
+def cmd_version(a) -> int:
+    f = version_facts()
+    print(f"包版本 {f['package_version'] or '-'}（通道 {f['channel']}）｜核心 {f['core_version']}"
+          f"｜最低核心 {f['min_core_version']}")
+    print(f"Git 基线 {f['git_commit'] or '-'}｜清单版本 {f['manifest_version'] or '-'}")
+    for line in upgrade_hint():
+        print("  " + line)
+    if a.json:
+        print(json.dumps(f, ensure_ascii=False))
+    return 0
+
+
 def cmd_init(a) -> int:
     ensure_dirs()
     if INIT_FILE.is_file():
@@ -287,6 +350,9 @@ def cmd_status(a) -> int:
     print(f"  生效 Skill: {init.get('active_skill_source', '-')}")
     print(f"  已登记知识源: {len(km.get('sources') or [])}")
     print(f"  Hooks: 非必需（普通 Skill 独立可用）")
+    f = version_facts()
+    print(f"  包版本: {f['package_version'] or '-'}（通道 {f['channel']}）")
+    print(f"  升级说明: python scripts/h3av.py version（给出仓库地址与升级步骤）")
     return 0 if init.get("status") == "INITIALIZED" else 1
 
 
@@ -310,8 +376,11 @@ def cmd_manifest(a) -> int:
     files.sort(key=lambda e: e["path"])
     mf["files"] = files
     mf["file_count"] = len(files)
+    v = read_json(VERSION_FILE) or {}          # 版本号只有一个权威：VERSION.json
+    if v.get("package_version"):
+        mf["version"] = v["package_version"]
     write_json(PACKAGE_MANIFEST, mf)
-    print(f"清单已重算：{len(files)} 条，变更 {len(changed)} 条")
+    print(f"清单已重算：{len(files)} 条，变更 {len(changed)} 条，版本 {mf.get('version')}")
     for c in changed[:20]:
         print(f"  updated {c}")
     for m in missing[:20]:
@@ -338,6 +407,19 @@ def cmd_doctor(a) -> int:
         if any(h in str(p).lower() for h in SECRET_HINTS):
             problems.append(f"知识源命中禁读路径: {p}")
     mf = read_json(PACKAGE_MANIFEST) or {}
+    # 版本号一致性：VERSION.json 是唯一权威，清单必须跟着它
+    vj = read_json(VERSION_FILE) or {}
+    pv, mv = vj.get("package_version"), mf.get("version")
+    if not pv:
+        problems.append("缺失 VERSION.json 的 package_version")
+    elif mv and pv != mv:
+        problems.append(f"版本号不一致：VERSION.json {pv} / PACKAGE_MANIFEST.json {mv}"
+                        f"（跑一次 h3av.py manifest 同步）")
+    if pv and not re.match(r"^\d+\.\d+\.\d+$", str(pv)):
+        problems.append(f"VERSION.json 的 package_version 不是 X.Y.Z：{pv}")
+    min_core = vj.get("min_core_version")
+    if min_core and _ver_tuple(str(min_core)) > _ver_tuple(VERSION):
+        print(f"  WARN 本包要求核心 ≥ {min_core}，当前核心 {VERSION}")
     no_hash = [f["path"] for f in mf.get("files", []) if "sha256" not in f]
     drift = []
     for f in mf.get("files", []):
@@ -356,6 +438,9 @@ def cmd_doctor(a) -> int:
             problems.append(f"{len(drift)} 个文件与清单指纹不符（--strict）")
     for p in problems:
         print("  FAIL " + p)
+    f = version_facts()
+    print(f"  版本 {f['package_version'] or '-'}（通道 {f['channel']}）｜清单 {f['manifest_version'] or '-'}"
+          f"｜仓库 {f['repo']}")
     print(f"DOCTOR {'OK' if not problems else 'FAILED'}: {len(problems)} issue(s)")
     return 1 if problems else 0
 
@@ -402,6 +487,13 @@ def cmd_update(a) -> int:
     write_json(GH_CACHE, out)
     print(f"VERSION CHECK: 本地 {out['local_version']} ({out['local_commit'] or '-'})")
     print(f"  远端 main: {remote['commit']}")
+    print(f"  仓库: {repo_url()}")
+    if out["local_commit"] == remote["commit"]:
+        print("  结论: 与远端 main 一致，无需升级。")
+    else:
+        print("  结论: 与远端 main 不一致（可能落后或有本地提交）。升级步骤：")
+        for line in upgrade_hint():
+            print("    " + line)
     print("  本命令只报告，不下载、不覆盖、不切换版本。")
     return 0
 
@@ -535,9 +627,14 @@ def main() -> int:
     if argv and argv[0] in PROJECT_CLI_CMDS:
         return dispatch_project_cli(argv)
     ap = argparse.ArgumentParser(description="H3 AutoVideo Portable Core (cross-Agent)")
+    ap.add_argument("--version", action="version",
+                    version=f"H3 AutoVideo Skillpack {version_facts()['package_version']} "
+                            f"(core {VERSION})")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")
     sub.add_parser("status")
+    ver = sub.add_parser("version", help="版本、仓库地址与升级步骤")
+    ver.add_argument("--json", action="store_true")
     doc = sub.add_parser("doctor")
     doc.add_argument("--strict", action="store_true",
                      help="文件指纹不符也算失败（发布/CI 用）")
@@ -556,6 +653,7 @@ def main() -> int:
     a = ap.parse_args()
     if a.cmd == "init": return cmd_init(a)
     if a.cmd == "status": return cmd_status(a)
+    if a.cmd == "version": return cmd_version(a)
     if a.cmd == "doctor": return cmd_doctor(a)
     if a.cmd == "manifest": return cmd_manifest(a)
     if a.cmd == "skill-source": return cmd_skill_source(a)
