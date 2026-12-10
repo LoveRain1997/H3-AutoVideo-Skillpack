@@ -244,6 +244,64 @@ class H3avService:
             args += ["--project", str(project)]
         return self.run_json(*args)
 
+    # ---------------------------------------------------------------- 任务
+
+    def list_tasks(self, project: str) -> list[dict]:
+        """工程任务列表；界面只读状态，启动/暂停/停止都走 CLI。"""
+        return self.run_json("task", "list", str(project)).get("tasks") or []
+
+    def task_status(self, project: str, task_id: str | None = None) -> dict:
+        args = ["task", "status", str(project)]
+        if task_id:
+            args += ["--id", str(task_id)]
+        return self.run_json(*args)
+
+    def task_start(self, project: str, *, segments: str = "",
+                   from_seg: str = "", to_seg: str = "",
+                   dry_run: bool = False) -> dict:
+        args = ["task", "start", str(project)]
+        if segments:
+            args += ["--segments", str(segments)]
+        if from_seg:
+            args += ["--from", str(from_seg)]
+        if to_seg:
+            args += ["--to", str(to_seg)]
+        if dry_run:
+            args.append("--dry-run")
+        return self.run_json(*args)
+
+    def task_rerun(self, project: str, *, segments: str = "",
+                   from_seg: str = "", to_seg: str = "",
+                   purge: bool = False, dry_run: bool = False) -> dict:
+        args = ["task", "rerun", str(project)]
+        if segments:
+            args += ["--segments", str(segments)]
+        if from_seg:
+            args += ["--from", str(from_seg)]
+        if to_seg:
+            args += ["--to", str(to_seg)]
+        if purge:
+            args.append("--purge")
+        if dry_run:
+            args.append("--dry-run")
+        return self.run_json(*args)
+
+    def task_control(self, project: str, action: str, *,
+                     task_id: str | None = None) -> dict:
+        if action not in ("pause", "resume", "stop"):
+            raise CliError(2, f"未知任务动作：{action}")
+        args = ["task", action, str(project)]
+        if task_id:
+            args += ["--id", str(task_id)]
+        return self.run_json(*args)
+
+    def task_logs(self, project: str, task_id: str | None = None,
+                  lines: int = 120) -> list[str]:
+        args = ["task", "logs", str(project), "--lines", str(int(lines))]
+        if task_id:
+            args += ["--id", str(task_id)]
+        return self.run_json(*args).get("lines") or []
+
     # ---------------------------------------------------------------- 执行
 
     def build(self, project: str, dry_run: bool = False) -> Iterator[tuple[str, str]]:

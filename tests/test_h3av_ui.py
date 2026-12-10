@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
@@ -102,6 +103,22 @@ class ServiceTests(unittest.TestCase):
             self.service.show_project(str(Path(self.td.name) / "nope"))
         self.assertEqual(ctx.exception.code, 2)
 
+    def test_task_commands_stay_on_the_cli(self):
+        proj = make_project(Path(self.td.name) / "proj")
+        with mock.patch.object(self.service, "run_json", return_value={}) as run:
+            self.service.task_start(str(proj), from_seg="3", to_seg="7")
+            self.assertIn("--from", run.call_args.args)
+            self.assertIn("3", run.call_args.args)
+            self.service.task_start(str(proj), segments="1,5")
+            self.assertIn("--segments", run.call_args.args)
+            self.service.task_rerun(str(proj), to_seg="7", purge=True, dry_run=True)
+            self.assertIn("--purge", run.call_args.args)
+            self.assertIn("--dry-run", run.call_args.args)
+            self.service.task_control(str(proj), "stop", task_id="task-1")
+            self.assertIn("--id", run.call_args.args)
+            self.service.task_logs(str(proj), "task-1", lines=40)
+            self.assertIn("--lines", run.call_args.args)
+
     def test_build_streams_output(self):
         proj = make_project(Path(self.td.name) / "proj")
         (proj / "task" / "build.py").write_text(
@@ -179,6 +196,18 @@ class ViewModelTests(unittest.TestCase):
         self.assertEqual(rows[0][0], "分段")
         self.assertEqual(rows[1][2], "E:/work/proj/runs/comfyui-abc")
 
+    def test_task_rows_and_detail(self):
+        task = {"task_id": "task-1", "state": "running", "phase": "video",
+                "created_at": "2026-12-10T21:00:00+08:00",
+                "updated_at": "2026-12-10T21:03:00+08:00",
+                "exit_code": None, "error": "boom", "log": "runs/task-1/task.log"}
+        row = vm.task_rows([task])[0]
+        self.assertEqual(row[0], "task-1")
+        self.assertEqual(row[3], "2026-12-10 21:00:00")
+        detail = vm.task_detail(task)
+        self.assertIn("running", detail)
+        self.assertIn("boom", detail)
+
     def test_layer_text_has_all_four_layers(self):
         text = vm.layer_text({"project": {"sampler.cfg": 1.2}, "targets": {"tela": {}},
                                "jobs": {"S09": {"sampler.cfg": 0.9}}, "runs": {}})
@@ -207,6 +236,7 @@ class WindowSmokeTests(unittest.TestCase):
                     root.update_idletasks()
                     self.assertEqual(app.project_list.size(), 0)
                     self.assertEqual(len(app.param_tree.get_children()), 0)
+                    self.assertEqual(len(app.task_tree.get_children()), 0)
                 finally:
                     if old is None:
                         os.environ.pop("H3AV_HOME", None)

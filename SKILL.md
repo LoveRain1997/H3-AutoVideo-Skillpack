@@ -35,7 +35,7 @@ python scripts/h3av.py status || python scripts/h3av.py init
 python scripts/h3av_ui.py
 ```
 
-面向终端用户的本机窗口：只做三件事——**管工程**（新建/打开/删除）、**改参数**（project / target / job / run 四层覆盖、模型与 LoRA、工程策略控制项、枚举取值）、**看产物**（Run 目录、`reference-resolution.json` 的每段参考图/继承来源/裁剪记录/一镜到底状态、成片）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。
+面向终端用户的本机窗口：只做四件事——**管工程**（新建/打开/删除）、**改参数**（project / target / job / run 四层覆盖、模型与 LoRA、工程策略控制项、枚举取值）、**管任务**（启动、整片重跑、段区间重跑、暂停/继续/停止）、**看产物**（Run 目录、`reference-resolution.json` 的每段参考图/继承来源/裁剪记录/一镜到底状态、成片）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。任务页的段范围：留空=整片，`3-7`=第 3 到第 7 段，`1,5`=只第 1、5 段。
 
 工程不放进 Skillpack 本体：新建时选父目录（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名 + `dance`/`drama` 模板，建完自动登记并选中。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
 
