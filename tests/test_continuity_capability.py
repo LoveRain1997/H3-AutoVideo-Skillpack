@@ -72,11 +72,18 @@ class FactComputationTests(unittest.TestCase):
         self.assertFalse(c["native_av_latent_continuation"]["available"])
         self.assertIn("Continuation", c["native_av_latent_continuation"]["provider"])
 
-    def test_native_av_latent_is_available_only_with_a_real_continuation_node(self):
+    def test_native_av_latent_is_available_only_when_wired_to_output(self):
         g = ref2va_graph()
         g["200"] = {"class_type": "ComfyUIH3ContinuationAppend", "inputs": {}}
         c = cap.compute_capabilities("comfyui", graph=g)["capabilities"]
-        self.assertTrue(c["native_av_latent_continuation"]["available"])
+        # 节点存在但没接到输出链：只算「节点在，未接通」，不能报可用。
+        self.assertFalse(c["native_av_latent_continuation"]["available"])
+        self.assertEqual(c["native_av_latent_continuation"]["evidence_level"],
+                         "node_present_unwired")
+        g["210"] = {"class_type": "SaveVideo", "inputs": {"video": ["200", 0]}}
+        c2 = cap.compute_capabilities("comfyui", graph=g)["capabilities"]
+        self.assertTrue(c2["native_av_latent_continuation"]["available"])
+        self.assertEqual(c2["native_av_latent_continuation"]["evidence_level"], "wired_in_graph")
 
     def test_frame_reference_chain_is_available_but_not_allowed(self):
         c = cap.compute_capabilities("comfyui", graph=ref2va_graph())["capabilities"]
@@ -104,7 +111,9 @@ class FactComputationTests(unittest.TestCase):
                          .read_text(encoding="utf-8"))
         inputs = tpl["1"]["inputs"]
         c = cap.compute_capabilities("tela", template_inputs=inputs)["capabilities"]
-        self.assertTrue(c["image_keyframe"]["available"])
+        # 模板没预置 first_frame / last_frame：Runner 认键 ≠ 模板能写进去。
+        self.assertFalse(c["image_keyframe"]["available"])
+        self.assertEqual(c["image_keyframe"]["evidence_level"], "runner_accepts_only")
         self.assertTrue(c["frame_reference_chain"]["available"])       # 引擎层面有 chain_last_frame 槽
         self.assertFalse(c["frame_reference_chain"]["allowed"])         # 但本包已废弃
         self.assertFalse(c["native_av_latent_continuation"]["available"])

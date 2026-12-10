@@ -47,8 +47,8 @@ DEFAULT_SOURCE_FILES = {
     "segment_plan": "task/segment-plan.json",
 }
 # project.json.scenes[] 里 Runner 认可的键；其余键写进去 Runner 也不会读，直接拒绝
-SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "ref_assets", "ref_files", "audio_file",
-                   "lyrics_file", "lyrics_reviewed", "video_ref", "addguide", "video_refs",
+SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", "ref_files",
+                   "audio_file", "lyrics_file", "lyrics_reviewed", "video_ref", "addguide", "video_refs",
                    "source_start", "source_range",
                    "video_workflow", "video_map", "seed", "file", "parameters")
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file"))      # 只由装配逻辑决定
@@ -674,6 +674,49 @@ def _upstream_classes(graph: dict, node_id: str, seen=None) -> set[str]:
     return out
 
 
+def addguide_policy_errors(scene: dict, scenes: list[dict], label: str) -> list[str]:
+    """AddGuide 的政策合同：同一不中断镜头 → 共享 shot_id、总时长 >15 秒。
+
+    与 addguide_wiring_errors() 分工：那个查「工作流接通没有」，这个查「合同允不允许」。
+    两者都过，才允许一段 AddGuide 说明书成立。
+    """
+    errs: list[str] = []
+    sc = scene or {}
+    sid = str(sc.get("id") or "?")
+    w = f"{label} 段 {sid}"
+    shot_id = str(sc.get("shot_id") or "").strip()
+    if not shot_id:
+        errs.append(f"{w}: addguide 段必须写 shot_id——同一不中断镜头拆出的各 Job 共享同一个 "
+                    "shot_id（references/generation-continuity-policy.md 情况 B）。"
+                    "普通连续性不接上一段视频。")
+        return errs
+    total = 0.0
+    for x in scenes or []:
+        if str((x or {}).get("shot_id") or "").strip() != shot_id:
+            continue
+        sec = (x or {}).get("seconds")
+        if isinstance(sec, (int, float)) and not isinstance(sec, bool):
+            total += float(sec)
+    if total <= 15:
+        errs.append(f"{w}: shot_id={shot_id} 的镜头总时长只有 {total:g}s，不满足 AddGuide 的"
+                    "唯一适用条件（>15 秒同一不中断镜头）；普通连续性请改用上一段前部普通参考图")
+    ref_norm = str(sc.get("video_ref") or "").replace("\\", "/")
+    m_prev = re.fullmatch(r"segments/(.+)\.mp4", ref_norm)
+    if not m_prev:
+        return errs
+    prev_id = m_prev.group(1)
+    prev_scene = next((x for x in (scenes or []) if (x or {}).get("id") == prev_id), None)
+    prev_shot = str((prev_scene or {}).get("shot_id") or "").strip()
+    if prev_scene is None:
+        errs.append(f"{w}: addguide 的 video_ref 指向 {prev_id}，但工程里没有这个段")
+    elif not prev_shot:
+        errs.append(f"{w}: addguide 引导段 {prev_id} 没有写 shot_id，无法证明两者是同一不中断镜头")
+    elif prev_shot != shot_id:
+        errs.append(f"{w}: addguide 跨镜头使用（本段 shot_id={shot_id}，"
+                    f"引导段 {prev_id} shot_id={prev_shot}）；只允许同一不中断镜头内部衔接")
+    return errs
+
+
 def addguide_wiring_errors(graph: dict | None, label: str) -> list[str]:
     """AddGuide 不是「节点存在」就算数：必须未旁路、conditioning 接到实际 guider，且 image 来自视频。"""
     if not isinstance(graph, dict) or not graph:
@@ -845,6 +888,10 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         if sc.get("addguide") and engine == "tela":
             errs.append(f"{w}: Tela 不支持 MiniMaxH3AddGuide。真正连续长镜头请改用 ComfyUI 工作流；"
                         "普通连续性改用前部普通参考图。")
+        if sc.get("addguide"):
+            # 政策合同（generation-continuity-policy.md 情况 B）与接线检查在同一处落地：
+            # 接线通过 ≠ 允许使用 AddGuide，还必须「同一不中断镜头 | 总时长 >15 秒」。
+            errs.extend(addguide_policy_errors(sc, scenes, w))
         for k, vref in enumerate(sc.get("video_refs") or []):
             must_exist(vref, f"段 {sid}.video_refs[{k}]")
         if sc.get("audio_file") and caps.get("audio_input") == "unsupported":
@@ -1547,9 +1594,17 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
     cmds = []
     # 构建后只保留一道格式检查：final_format.py。语义质量归 AI 评审，不在这里猜。
     fmt = tools / "final_format.py"
-    if fmt.is_file() and (root / "task" / "prompts").is_dir():
-        cmds.append(("final_format.py",
-                     [sys.executable, str(fmt), str(root), "--prompts", "task/prompts"]))
+    if not fmt.is_file():
+        raise BuildError(f"缺失格式校验器（构建门禁不允许跳过）: {fmt}")
+    prompts_dir = root / "task" / "prompts"
+    if not prompts_dir.is_dir():
+        prompts_dir = root / "prompts"
+    if not prompts_dir.is_dir():
+        raise BuildError("缺失提示词目录（task/prompts 或 prompts/）：格式校验无法执行"
+                         "（构建门禁不允许跳过）")
+    cmds.append(("final_format.py",
+                 [sys.executable, str(fmt), str(root), "--prompts",
+                  prompts_dir.relative_to(root).as_posix()]))
     # Build-time lint: placeholders only; full YAML/schema/dir check runs at
     # start time via the ComfyUI Python (it owns PyYAML).
     model_cfg = root / "extra_model_paths.yaml"

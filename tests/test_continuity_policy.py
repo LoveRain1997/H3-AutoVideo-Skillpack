@@ -78,6 +78,39 @@ class AddGuideWiringTests(unittest.TestCase):
         self.assertTrue(any("没有接到 BasicGuider" in e for e in errs), errs)
 
 
+class AddGuidePolicyContractTests(unittest.TestCase):
+    """政策合同：AddGuide 只用于「同一不中断镜头 | 总时长 >15 秒」。
+
+    接线通过 ≠ 合同允许；这两类检查必须同时成立。
+    """
+
+    def test_missing_shot_id_is_rejected(self):
+        scenes = [{"id": "S01", "seconds": 10}, {"id": "S02", "seconds": 10, "addguide": True,
+                                                  "video_ref": "segments/S01.mp4"}]
+        errs = build.addguide_policy_errors(scenes[1], scenes, "P")
+        self.assertTrue(any("必须写 shot_id" in e for e in errs), errs)
+
+    def test_shot_total_must_exceed_15_seconds(self):
+        scenes = [{"id": "S01", "seconds": 5, "shot_id": "sh1"},
+                  {"id": "S02", "seconds": 5, "shot_id": "sh1", "addguide": True,
+                   "video_ref": "segments/S01.mp4"}]
+        errs = build.addguide_policy_errors(scenes[1], scenes, "P")
+        self.assertTrue(any("总时长只有 10s" in e for e in errs), errs)
+
+    def test_cross_shot_addguide_is_rejected(self):
+        scenes = [{"id": "S01", "seconds": 10, "shot_id": "sh1"},
+                  {"id": "S02", "seconds": 10, "shot_id": "sh2", "addguide": True,
+                   "video_ref": "segments/S01.mp4"}]
+        errs = build.addguide_policy_errors(scenes[1], scenes, "P")
+        self.assertTrue(any("跨镜头使用" in e for e in errs), errs)
+
+    def test_same_shot_over_15_seconds_passes(self):
+        scenes = [{"id": "S01", "seconds": 10, "shot_id": "sh1"},
+                  {"id": "S02", "seconds": 10, "shot_id": "sh1", "addguide": True,
+                   "video_ref": "segments/S01.mp4"}]
+        self.assertEqual(build.addguide_policy_errors(scenes[1], scenes, "P"), [])
+
+
 class TelaChainTests(unittest.TestCase):
     def test_tela_chain_last_frame_is_rejected(self):
         with self.assertRaises(build.BuildError) as ctx:

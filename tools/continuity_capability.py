@@ -126,14 +126,63 @@ def _nodes_of(graph: dict) -> list[dict]:
 
 
 def _cap(available: bool, allowed: bool, provider: str,
-         evidence: list[str] | None = None, reason: str | None = None) -> dict:
+         evidence: list[str] | None = None, reason: str | None = None,
+         level: str = "wired_in_graph") -> dict:
+    """level 是证据层级，回答「凭什么说这个能力可用」：
+
+    - wired_in_graph：真实节点接了线，且能走到输出节点；
+    - node_present_unwired：节点在，但没接到生成路径（不算可用）；
+    - template_slot：模板里真有这个输入槽；
+    - runner_accepts_only：只有 Runner 认这个输入键，模板没预置槽；
+    - interface_only：只有接口 / CLI 参数层面的支持，没有工作流级证据；
+    - absent：找不到任何证据。
+    """
     return {
         "available": bool(available),
         "allowed": bool(allowed),
         "provider": provider,
+        "evidence_level": level,
         "evidence": list(evidence or []),
         "reason": reason,
     }
+
+
+def _reaches_output(graph: dict, start: str, nodes: list[dict]) -> tuple[bool, str | None]:
+    """从 start 顺着连线往下走，能不能走到输出类节点。
+
+    支持 API 图（inputs 值形如 [node_id, slot]）与 UI 图（顶层 links）。
+    只认真实连线，不按类名猜「大概会接上」。
+    """
+    down: dict[str, set[str]] = {}
+    raw = graph.get("nodes") if isinstance(graph.get("nodes"), (dict, list)) else graph
+    if isinstance(raw, dict):
+        for nid, node in raw.items():
+            if not isinstance(node, dict):
+                continue
+            ins = node.get("inputs")
+            if not isinstance(ins, dict):
+                continue
+            for v in ins.values():
+                if isinstance(v, list) and len(v) == 2 and isinstance(v[0], (str, int)):
+                    down.setdefault(str(v[0]), set()).add(str(nid))
+    elif isinstance(raw, list):
+        for lnk in graph.get("links") or []:
+            if isinstance(lnk, list) and len(lnk) >= 4:
+                down.setdefault(str(lnk[1]), set()).add(str(lnk[3]))
+    cls_of = {n["id"]: n["class"] for n in nodes}
+    seen: set[str] = set()
+    stack = [start]
+    while stack:
+        cur = stack.pop()
+        for nxt in down.get(cur, ()):
+            if nxt in seen:
+                continue
+            seen.add(nxt)
+            cls = cls_of.get(nxt, "")
+            if re.search(r"(save|preview|combine|output|vhs_)", cls, re.I):
+                return True, nxt
+            stack.append(nxt)
+    return False, None
 
 
 # ---------------------------------------------------------------- ComfyUI 事实
@@ -215,17 +264,32 @@ def _cf_capabilities(graph: dict, workflow_label: str | None) -> dict:
             "这份工作流没有上下文窗口节点；单次长任务内部的重叠窗口携带不可用。",
         )
 
-    # 4) native_av_latent_continuation：必须真的有 Continuation 类节点。
+    # 4) native_av_latent_continuation：节点存在还不够，必须真接到生成输出链上。
     cont = [(n["id"], n["class"], n.get("mode", 0)) for n in nodes
             if CONTINUATION_CLASS_HINT in n["class"].lower()]
     if cont:
         nid, cls, mode = cont[0]
-        native = _cap(
-            True, True,
-            f"{cls}#{nid}",
-            [_ev(nid, cls, None, mode)],
-            None,
-        )
+        wired, sink = _reaches_output(graph, nid, nodes)
+        if wired and not mode:
+            native = _cap(
+                True, True,
+                f"{cls}#{nid}",
+                [_ev(nid, cls, None, mode), f"下游可走到输出节点 {sink}"],
+                None,
+                level="wired_in_graph",
+            )
+        else:
+            why = "该节点被 bypass（UI mode≠0）" if mode else "该节点没有任何下游连线能走到输出节点"
+            native = _cap(
+                False, False,
+                f"{cls}#{nid}（节点存在，但未计入生成路径）",
+                [_ev(nid, cls, None, mode), f"下游可达性：{why}"],
+                "工作流里出现了 Continuation 类节点，但" + why
+                + "；节点存在 ≠ 工作流接通。要判定可用，必须把它接进采样/输出路径。"
+                "在此之前，跨 Job 携带同步视频与音频 latent 仍算不可用，"
+                "也不得用末帧图片参考链或窗口携带冒充。",
+                level="node_present_unwired",
+            )
     else:
         native = _cap(
             False, False,
@@ -274,19 +338,24 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
     ins = template_inputs if isinstance(template_inputs, dict) else {}
     ev_label = workflow_label or "templates/tela/tela-video-ref2va.json"
 
-    has_kf = bool(ins.get("first_frame") or ins.get("last_frame"))
-    image_keyframe = _cap(
-        True, True,
-        "Tela first_frame / last_frame 槽（Runner 识别）",
-        [f"{ev_label}: 模板输入表里 first_frame / last_frame 是 Runner 识别的 Tela 输入键"],
-        None,
-    ) if has_kf else _cap(
-        True, True,
-        "Tela first_frame / last_frame 槽（Runner 识别，模板未预置）",
-        [f"{ev_label}: 模板未预置 first_frame / last_frame，"
-         "但 Runner 的 Tela 输入键表里这两个键可用（set_inputs 可写入）"],
-        None,
-    )
+    if "first_frame" in ins or "last_frame" in ins:
+        image_keyframe = _cap(
+            True, True,
+            "Tela first_frame / last_frame 槽",
+            [f"{ev_label}: 模板输入表里确有 first_frame / last_frame 槽"],
+            None,
+            level="template_slot",
+        )
+    else:
+        image_keyframe = _cap(
+            False, False,
+            "Tela 模板没有 first_frame / last_frame 槽",
+            [f"{ev_label}: 模板输入键里没有 first_frame / last_frame"],
+            "Runner 认这两个动态键，但当前模板没有预置对应槽——"
+            "模板里不存在的槽在提交时写不进去，所以关键帧锚定按不可用计；"
+            "要用就把首尾帧槽加进 Tela 模板再重算。",
+            level="runner_accepts_only",
+        )
 
     if "chain_last_frame" in ins:
         frame_reference_chain = _cap(
@@ -295,6 +364,7 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
             [f"{ev_label}: 模板输入含 chain_last_frame"],
             "末帧图片续接已废弃：普通连续性取上一段前部最多 2 张普通参考图；"
             f"构建期会拒绝新工程使用 chain_last_frame（{POLICY_DOC} §2）。",
+            level="template_slot",
         )
     else:
         frame_reference_chain = _cap(
@@ -302,6 +372,7 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
             "Tela 模板没有末帧图片槽",
             [f"{ev_label}: 模板输入不含 chain_last_frame"],
             "末帧图片续接已废弃且模板不再提供该槽。",
+            level="absent",
         )
 
     window_latent_carry = _cap(
@@ -310,6 +381,7 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
         ["execution-policy.json 的 tela_serve_args 固定单窗参数（--window-frames 384 --window-rope global）"],
         "本包执行合同是单段 ≤15 秒一窗装整段；上游 Tela 虽支持窗口携带，"
         "但跨段窗口携带不在合同内，且**不是**跨 Run 的原生 AV latent 续接。",
+        level="interface_only",
     )
 
     native = _cap(
@@ -318,14 +390,28 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
         ["Tela CLI 只提供 --shots 的镜头级末帧衔接与单次任务内的窗口 carry"],
         "跨 Job 携带同步视频与音频 latent 在 Tela 上不可用；"
         "不得用末帧图片参考链或窗口携带冒充它。",
+        level="absent",
     )
 
-    audio_continuation = _cap(
-        True, True,
-        "Tela audio 参数与 ref_audio_0 槽",
-        [f"{ev_label}: 模板输入含 audio 与 ref_audio_0"],
-        None,
-    )
+    audio_slots = [k for k in ("audio", "ref_audio_0") if k in ins]
+    if "audio" in ins or "ref_audio_0" in ins:
+        audio_continuation = _cap(
+            True, True,
+            "Tela 音频槽：" + " / ".join(audio_slots),
+            [f"{ev_label}: 模板输入确含 {', '.join(audio_slots)}"],
+            None if len(audio_slots) == 2 else
+            "模板只预置了 " + " / ".join(audio_slots) + "；另一个音频槽不在模板里，"
+            "音频衔接的可用范围按现有槽位算，别按 Runner 的键表推算。",
+            level="template_slot",
+        )
+    else:
+        audio_continuation = _cap(
+            False, False,
+            "Tela 模板没有 audio / ref_audio_0 槽",
+            [f"{ev_label}: 模板输入键里既没有 audio 也没有 ref_audio_0"],
+            "这份模板没有音频输入槽，音频衔接不可用；不要按 Tela CLI 参数假装接通。",
+            level="absent",
+        )
 
     return {
         "image_keyframe": image_keyframe,

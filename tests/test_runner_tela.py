@@ -1321,6 +1321,7 @@ class EndToEndExampleThroughBuild(_E2E):
                                        audio=True))
             (task / "prompts" / f"seg{n:02d}.md").write_text(
                 f"# {sid}\n## 中文设计稿\n- 说明\n\n## H3 BODY (English only)\n"
+                f"integrated_multimodal_description:\n"
                 f"{sid}: the dancers from <Picture 1> and <Picture 2> follow the motion of <Video 1>.\n",
                 encoding="utf-8")
         write_json(task / "task" / "build-config.json", cfg)
