@@ -253,6 +253,17 @@ class TelaClientTests(UnitBase):
         self.assertEqual(self.client.models(), [CHECKPOINT])
         self.assertFalse(run_all.TelaClient("http://127.0.0.1:1", self.work).health())
 
+    def test_api_key_header_is_optional_and_forwarded(self):
+        """tela 0.5.x 的 serve --api-key：设了 TELA_API_KEY 就带 Bearer，不设就不带。"""
+        with unittest.mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("TELA_API_KEY", None)
+            self.assertNotIn("Authorization", self.client._auth())
+        with unittest.mock.patch.dict(os.environ, {"TELA_API_KEY": "s3cret"}, clear=False):
+            self.assertEqual(self.client._auth()["Authorization"], "Bearer s3cret")
+            merged = self.client._auth({"X-Test": "1"})
+            self.assertEqual(merged["X-Test"], "1")
+            self.assertEqual(merged["Authorization"], "Bearer s3cret")
+
     def test_submit_wait_download_and_server_side_cleanup(self):
         jid = self.client.submit(self.graph(refs=("a.png", "b.png"), audio="s01.mp3"))
         self.assertRegex(jid, r"^1~vid_\d+$")
