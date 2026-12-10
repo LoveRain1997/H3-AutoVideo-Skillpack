@@ -71,6 +71,13 @@ def fail(msg: str) -> None:
     raise RuntimeError(msg)
 
 
+class EngineJobGone(RuntimeError):
+    """任务在引擎服务端已不存在（服务重启 / 队列清理 / history 过期），产物从未落盘：
+    重新提交不会重复烧显卡。CF 与 Tela 共用这一信号；run_one 凭 lost=True 写回可自愈状态，
+    下次运行自动重投该段，而不是中止整条流水线。"""
+    lost = True
+
+
 class TaskStopped(Exception):
     """TaskController 的 stop 请求：在段边界退出，不伪装成生成失败。"""
 
@@ -1060,6 +1067,32 @@ class ComfyClient:
             return None
         return h.get(pid)          # 严格按请求的 prompt_id 取，绝不回退取第一条
 
+    def reclaim(self, pid):
+        """上次提交 / 等待中断的任务若仍在 CF 服务端，返回归一化任务卡供 run_one 续等；
+        CF 重启过或队列被清理导致任务不在了 → None，run_one 据此自动重投（不会重复烧显卡，
+        因为产物从未落盘）。与 TelaClient.reclaim 同契约。"""
+        try:
+            item = self.history(pid)
+        except Exception:
+            item = None
+        if isinstance(item, dict) and item:
+            st = ((item.get("status") or {}).get("status_str")
+                  or (item.get("status") or {}).get("status") or "")
+            if st in ("error", "failed"):
+                return {"status": "failed", "error": item.get("status")}
+            if item.get("outputs") and st in ("success", "completed"):
+                return {"status": "completed"}
+            return {"status": "in_progress"}   # history 有条目但还没产出：仍在跑
+        try:
+            q = self._get("/queue", timeout=5)
+            in_queue = any(len(it) > 1 and it[1] == pid
+                           for it in (q.get("queue_running", []) + q.get("queue_pending", [])))
+            if in_queue:
+                return {"status": "queued"}
+        except Exception:
+            pass
+        return None
+
     def wait(self, pid):
         """完成判定用 /history；进度用 CF WebSocket 的真实 progress（采样步数），不是本地心跳。"""
         t0 = time.time()
@@ -1098,8 +1131,9 @@ class ComfyClient:
                         in_queue = any(len(it) > 1 and it[1] == pid
                                        for it in (q.get("queue_running", []) + q.get("queue_pending", [])))
                         if not in_queue:
-                            fail(f"CF 队列和 history 都找不到 {pid}（可能 CF 重启过，任务已丢失）；"
-                                 f"重跑脚本会自动重新提交该段")
+                            raise EngineJobGone(
+                                f"CF 队列和 history 都找不到 {pid}（CF 重启过或任务已被清理）；"
+                                f"产物从未落盘，自动重新提交该段")
                     except RuntimeError:
                         raise
                     except Exception:
@@ -1830,10 +1864,8 @@ def tela_workdir(policy):
          "请在 execution-policy.json 里把 tela_workdir 设成一个纯 ASCII 路径")
 
 
-class TelaJobGone(RuntimeError):
-    """tela serve 上已经没有这个任务（服务重启过或被清理）：产物从未落盘，
-    重新提交不会重复烧显卡——run_one 据此允许自动重投。"""
-    lost = True
+class TelaJobGone(EngineJobGone):
+    """历史兼容名：语义等同引擎通用的 EngineJobGone（见定义处）。"""
 
 
 class TelaClient(ComfyClient):
@@ -3045,7 +3077,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             log(f"跳过已完成 {key}")
             LAST_RUN_SKIPPED = True
             return target
-    # 引擎侧任务核对（只有 Tela server 通道实现 reclaim；ComfyUI 没有这个钩子，行为不变）：
+    # 引擎侧任务核对（CF 与 Tela 两个通道都实现 reclaim，契约一致）：
     #   上次提交后进程中断 → 任务还在就续等；任务没了（服务重启 / 清理）才自动重投
     #   上次等待超时 → 任务还在（甚至已跑完）就取回；已被删掉才自动重投
     reclaim = getattr(client, "reclaim", None)
@@ -3060,7 +3092,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             if isinstance(card, dict) and card.get("status") in ("queued", "in_progress", "completed"):
                 log(f"{key} 上次的任务仍在引擎服务端（{card.get('status')}）——续等取回，不重复提交")
                 e = dict(e, status="submitted")
-            elif card is None and "等待 tela 超时" in str(e.get("error")):
+            elif card is None and any(t in str(e.get("error")) for t in
+                                      ("等待 tela 超时", "等待 CF 超时")):
                 log(f"{key} 上次超时的任务已不在引擎服务端，自动重新提交")
                 state.set(key, fingerprint, "failed", lost=True, prompt_id=e["prompt_id"],
                           error=e.get("error"))
