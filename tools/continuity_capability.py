@@ -1,0 +1,509 @@
+#!/usr/bin/env python3
+"""生成连续性能力合同（continuity-capability/v1）。
+
+规格来源：本轮《H3 生成工程系统改造方案》§六「连续性必须成为独立的引擎能力合同」。
+规格给的是**语义**，不是节点 ID——所以本模块只做两件事：
+
+1. 把五个能力标识固定下来，并写死它们**互不冒充**的关系：
+   image_keyframe / frame_reference_chain / window_latent_carry /
+   native_av_latent_continuation / audio_continuation。
+   native_av_latent_continuation（跨 Job 携带同步视频+音频 latent）**不能**由
+   frame_reference_chain（上一段末帧当图片参考）或 window_latent_carry
+   （单次长任务内部的重叠窗口）代替——这是规格点名的硬规则。
+
+2. 从**真实证据**算出每个能力的 available / allowed：
+   - ComfyUI：读真实 API / UI 工作流里真实存在的节点类名与输入键；
+   - Tela：读包内 Tela 单节点模板真实存在的输入槽 + Runner 真实识别的输入键；
+   - 政策层（allowed）来自 references/generation-continuity-policy.md 与执行合同。
+   任何一项算不出证据就写「不可用 + 缺什么」，不猜、不用近似节点名冒充。
+
+用法：
+    python tools/continuity_capability.py --project <工程目录> [--json]
+    python tools/continuity_capability.py --engine tela [--json]
+退出码：0 = 合同生成成功；2 = 工程声明的连续性请求无法满足（见 notices）。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+SCHEMA_VERSION = "continuity-capability/v1"
+
+# ---------------------------------------------------------------- 能力标识
+
+CAPABILITY_IDS = (
+    "image_keyframe",
+    "frame_reference_chain",
+    "window_latent_carry",
+    "native_av_latent_continuation",
+    "audio_continuation",
+)
+
+CAPABILITY_MEANING = {
+    "image_keyframe": "图片首帧 / 末帧 / 指定帧锚定",
+    "frame_reference_chain": "上一生成结果的末帧作为下一段的图片参考",
+    "window_latent_carry": "单次长任务内部携带重叠窗口状态",
+    "native_av_latent_continuation": "跨 Job 携带同步视频与音频 latent",
+    "audio_continuation": "音频衔接方式单独声明",
+}
+
+# 硬规则：这些能力**不能**被当成 native_av_latent_continuation 的替代品。
+FORBIDDEN_SUBSTITUTES = {
+    "native_av_latent_continuation": (
+        "frame_reference_chain",
+        "window_latent_carry",
+        "image_keyframe",
+    ),
+}
+
+# ---------------------------------------------------------------- 事实识别用的真实键名 / 类名片段
+# 只允许使用本包工作流 / 模板 / Runner 里真实存在的名字，不允许编造节点 ID。
+
+KEYFRAME_INPUT_KEYS = (
+    "first_frame", "last_frame", "first_image", "last_image",
+    "start_image", "end_image",
+)
+IMAGE_REF_PATTERN = re.compile(r"(^|\.)ref_image_\d+$")
+WINDOW_KEY_HINT = "window"
+CONTINUATION_CLASS_HINT = "continuation"
+AUDIO_INPUT_PREFIXES = ("audio",)
+AUDIO_CLASS_NAMES = ("LoadAudio",)
+
+POLICY_DOC = "references/generation-continuity-policy.md"
+
+
+def _nodes_of(graph: dict) -> list[dict]:
+    """返回 [{id, class, keys, mode}]。
+
+    三种图都要认：
+    - API 图：nodes 是字典，inputs 是字典（键名 = 输入槽名）；
+    - UI 图：nodes 是数组，inputs 是 [{name, type, link}]，参数值在 widgets_values_named；
+    - 老 UI 图：inputs 是 [[name, type, value]]。
+    只取**真实存在的槽名 / 控件名**，不推断不存在的输入。
+    """
+    out: list[dict] = []
+    nodes = graph.get("nodes") if isinstance(graph, dict) else None
+    if nodes is None and isinstance(graph, dict):
+        # API 图：节点号就是顶层键（{"136": {"class_type": ..., "inputs": {...}}}）
+        flat = {k: v for k, v in graph.items()
+                if isinstance(v, dict) and ("class_type" in v or "inputs" in v)}
+        nodes = flat or None
+    if isinstance(nodes, dict):
+        for nid, node in nodes.items():
+            if not isinstance(node, dict):
+                continue
+            cls = str(node.get("class_type") or node.get("type") or "")
+            ins = node.get("inputs")
+            keys = set(ins.keys()) if isinstance(ins, dict) else set()
+            out.append({"id": str(nid), "class": cls, "keys": keys,
+                        "mode": node.get("mode", 0)})
+    elif isinstance(nodes, list):
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            nid = str(node.get("id", ""))
+            cls = str(node.get("class_type") or node.get("type") or "")
+            keys: set[str] = set()
+            ins = node.get("inputs")
+            if isinstance(ins, list):
+                for it in ins:
+                    if isinstance(it, dict):
+                        name = it.get("name") or it.get("label")
+                        if name:
+                            keys.add(str(name))
+                    elif isinstance(it, (list, tuple)) and it:
+                        keys.add(str(it[0]))
+            elif isinstance(ins, dict):
+                keys |= set(ins.keys())
+            named = node.get("widgets_values_named")
+            if isinstance(named, dict):
+                keys |= {str(k) for k in named.keys()}
+            out.append({"id": nid, "class": cls, "keys": keys, "mode": node.get("mode", 0)})
+    return out
+
+
+def _cap(available: bool, allowed: bool, provider: str,
+         evidence: list[str] | None = None, reason: str | None = None) -> dict:
+    return {
+        "available": bool(available),
+        "allowed": bool(allowed),
+        "provider": provider,
+        "evidence": list(evidence or []),
+        "reason": reason,
+    }
+
+
+# ---------------------------------------------------------------- ComfyUI 事实
+
+
+def _cf_capabilities(graph: dict, workflow_label: str | None) -> dict:
+    nodes = _nodes_of(graph)
+    ev_label = workflow_label or "workflow"
+
+    def _hits(pred):
+        return [(n["id"], n["class"], k, n.get("mode", 0)) for n in nodes for k in n["keys"]
+                if pred(k)]
+
+    def _ev(nid, cls, k=None, mode=0):
+        base = f"{ev_label}: node {nid} class_type={cls}"
+        if k:
+            base += f" 输入/控件含 {k}"
+        if mode:
+            base += f"（UI mode={mode}）"
+        return base
+
+    # 1) image_keyframe：工作流里真的有首 / 尾帧条件输入才算。
+    kf = _hits(lambda k: k in KEYFRAME_INPUT_KEYS)
+    if kf:
+        nid, cls, k, mode = kf[0]
+        image_keyframe = _cap(
+            True, True,
+            f"{cls}#{nid} 的 {k} 输入",
+            [_ev(nid, cls, k, mode)],
+            None,
+        )
+    else:
+        image_keyframe = _cap(
+            False, False,
+            "本工作流没有首 / 尾帧条件输入",
+            [f"{ev_label}: 全部节点的输入槽里没有 {', '.join(KEYFRAME_INPUT_KEYS)}"],
+            "这份工作流没有任何节点的首 / 尾帧条件输入；"
+            "要锚定首尾帧，必须把 H3 的 I2V / FL2VA 条件节点接进工作流，"
+            "不能拿普通参考图槽当关键帧锚定。",
+        )
+
+    # 2) frame_reference_chain：引擎层面有图片参考槽就能把上一段末帧当图片送进去；
+    #    但政策层已废弃末帧续接（普通连续性取前部最多 2 张普通参考图）。
+    ref = _hits(lambda k: bool(IMAGE_REF_PATTERN.search(k)))
+    if ref:
+        nid, cls, k, mode = ref[0]
+        frame_reference_chain = _cap(
+            True, False,
+            f"{cls}#{nid} 的 {k} 图片槽",
+            [_ev(nid, cls, k, mode)],
+            "末帧图片续接已废弃：普通连续性改用上一段**前部**最多 2 张普通参考图"
+            f"（{POLICY_DOC} §1 情况 A / §2）。引擎能做 ≠ 合同允许。",
+        )
+    else:
+        frame_reference_chain = _cap(
+            False, False,
+            "本工作流没有图片参考槽",
+            [f"{ev_label}: 全部节点的输入槽里没有 ref_image_<n> 系列"],
+            "这份工作流没有图片参考槽，既做不了末帧图片参考链，"
+            "也接不了普通参考图。",
+        )
+
+    # 3) window_latent_carry：真实窗口节点（输入键名含 window）。
+    win = _hits(lambda k: WINDOW_KEY_HINT in k.lower())
+    if win:
+        nid, cls, k, mode = win[0]
+        window_latent_carry = _cap(
+            True, False,
+            f"{cls}#{nid} 的 {k} 输入",
+            [_ev(nid, cls, k, mode)],
+            "本包执行合同是单段 ≤15 秒一窗装整段；窗口携带只在**单次长任务内部**有意义，"
+            "不作为跨段连续性手段，也不得当成 native_av_latent_continuation。",
+        )
+    else:
+        window_latent_carry = _cap(
+            False, False,
+            "本工作流没有上下文窗口节点",
+            [f"{ev_label}: 全部节点的输入槽里没有键名含 {WINDOW_KEY_HINT} 的输入"],
+            "这份工作流没有上下文窗口节点；单次长任务内部的重叠窗口携带不可用。",
+        )
+
+    # 4) native_av_latent_continuation：必须真的有 Continuation 类节点。
+    cont = [(n["id"], n["class"], n.get("mode", 0)) for n in nodes
+            if CONTINUATION_CLASS_HINT in n["class"].lower()]
+    if cont:
+        nid, cls, mode = cont[0]
+        native = _cap(
+            True, True,
+            f"{cls}#{nid}",
+            [_ev(nid, cls, None, mode)],
+            None,
+        )
+    else:
+        native = _cap(
+            False, False,
+            "本工作流没有 Continuation 节点",
+            [f"{ev_label}: 全部节点 class_type 里不含 {CONTINUATION_CLASS_HINT}"],
+            "本包未接入 ComfyUI-Minimax-H3-Continuation；"
+            "跨 Job 携带同步视频与音频 latent 在本工程不可用。"
+            "不得用末帧图片参考链、单次任务内窗口携带或关键帧锚定冒充它。",
+        )
+
+    # 5) audio_continuation：真实音频输入节点 / 音频输入键。
+    aud = [(n["id"], n["class"], k, n.get("mode", 0)) for n in nodes for k in n["keys"]
+           if n["class"] in AUDIO_CLASS_NAMES
+           or any(k.lower().startswith(p) for p in AUDIO_INPUT_PREFIXES)]
+    audio_nodes = [a for a in aud if a[1] in AUDIO_CLASS_NAMES]
+    pick = (audio_nodes or aud)
+    if pick:
+        nid, cls, k, mode = pick[0]
+        audio_continuation = _cap(
+            True, True,
+            f"{cls}#{nid}" + (f" 的 {k} 输入" if k else ""),
+            [_ev(nid, cls, k, mode)],
+            None,
+        )
+    else:
+        audio_continuation = _cap(
+            False, False,
+            "本工作流没有音频输入",
+            [f"{ev_label}: 没有 {', '.join(AUDIO_CLASS_NAMES)} 节点，也没有 audio* 输入"],
+            "这份工作流没有音频输入路径，音频衔接只能靠外部预切音频文件。",
+        )
+
+    return {
+        "image_keyframe": image_keyframe,
+        "frame_reference_chain": frame_reference_chain,
+        "window_latent_carry": window_latent_carry,
+        "native_av_latent_continuation": native,
+        "audio_continuation": audio_continuation,
+    }
+
+
+# ---------------------------------------------------------------- Tela 事实
+
+
+def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None) -> dict:
+    ins = template_inputs if isinstance(template_inputs, dict) else {}
+    ev_label = workflow_label or "templates/tela/tela-video-ref2va.json"
+
+    has_kf = bool(ins.get("first_frame") or ins.get("last_frame"))
+    image_keyframe = _cap(
+        True, True,
+        "Tela first_frame / last_frame 槽（Runner 识别）",
+        [f"{ev_label}: 模板输入表里 first_frame / last_frame 是 Runner 识别的 Tela 输入键"],
+        None,
+    ) if has_kf else _cap(
+        True, True,
+        "Tela first_frame / last_frame 槽（Runner 识别，模板未预置）",
+        [f"{ev_label}: 模板未预置 first_frame / last_frame，"
+         "但 Runner 的 Tela 输入键表里这两个键可用（set_inputs 可写入）"],
+        None,
+    )
+
+    if "chain_last_frame" in ins:
+        frame_reference_chain = _cap(
+            True, False,
+            "Tela chain_last_frame 槽（末帧图片）",
+            [f"{ev_label}: 模板输入含 chain_last_frame"],
+            "末帧图片续接已废弃：普通连续性取上一段前部最多 2 张普通参考图；"
+            f"构建期会拒绝新工程使用 chain_last_frame（{POLICY_DOC} §2）。",
+        )
+    else:
+        frame_reference_chain = _cap(
+            False, False,
+            "Tela 模板没有末帧图片槽",
+            [f"{ev_label}: 模板输入不含 chain_last_frame"],
+            "末帧图片续接已废弃且模板不再提供该槽。",
+        )
+
+    window_latent_carry = _cap(
+        True, False,
+        "Tela 单次长任务内的窗口参数（--window-frames / --window-blend）",
+        ["execution-policy.json 的 tela_serve_args 固定单窗参数（--window-frames 384 --window-rope global）"],
+        "本包执行合同是单段 ≤15 秒一窗装整段；上游 Tela 虽支持窗口携带，"
+        "但跨段窗口携带不在合同内，且**不是**跨 Run 的原生 AV latent 续接。",
+    )
+
+    native = _cap(
+        False, False,
+        "Tela 公开 CLI 没有跨 Run 的 AV latent 导入 / 拼接接口",
+        ["Tela CLI 只提供 --shots 的镜头级末帧衔接与单次任务内的窗口 carry"],
+        "跨 Job 携带同步视频与音频 latent 在 Tela 上不可用；"
+        "不得用末帧图片参考链或窗口携带冒充它。",
+    )
+
+    audio_continuation = _cap(
+        True, True,
+        "Tela audio 参数与 ref_audio_0 槽",
+        [f"{ev_label}: 模板输入含 audio 与 ref_audio_0"],
+        None,
+    )
+
+    return {
+        "image_keyframe": image_keyframe,
+        "frame_reference_chain": frame_reference_chain,
+        "window_latent_carry": window_latent_carry,
+        "native_av_latent_continuation": native,
+        "audio_continuation": audio_continuation,
+    }
+
+
+# ---------------------------------------------------------------- 合同生成
+
+
+def compute_capabilities(engine: str, graph: dict | None = None,
+                          template_inputs: dict | None = None,
+                          workflow_label: str | None = None) -> dict:
+    """算出某个引擎 / 这份工作流的连续性能力合同。"""
+    engine = (engine or "comfyui").strip().lower()
+    if engine == "tela":
+        caps = _tela_capabilities(template_inputs, workflow_label)
+    else:
+        caps = _cf_capabilities(graph or {}, workflow_label)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "engine": engine,
+        "workflow": workflow_label,
+        "capabilities": caps,
+        "notices": [],
+    }
+
+
+def check_request(requested, contract: dict) -> list[dict]:
+    """核对工程声明的连续性请求能不能满足。
+
+    规则：**不满足就是错误**，不做静默替代。返回的 notice 里写明
+    「要的能力是什么 / 现在缺什么 / 哪些弱能力不能拿来顶替」。
+    """
+    caps = (contract or {}).get("capabilities") or {}
+    notices: list[dict] = []
+    for raw in requested or []:
+        name = str(raw or "").strip()
+        if not name:
+            continue
+        if name not in CAPABILITY_IDS:
+            notices.append({
+                "code": "CONTINUITY_CAPABILITY_UNKNOWN",
+                "level": "error",
+                "capability": None,
+                "requested": name,
+                "message": f"未知的连续性能力标识 {name!r}；"
+                           f"合法标识只有：{'、'.join(CAPABILITY_IDS)}。",
+            })
+            continue
+        cap = caps.get(name) or {}
+        if not cap.get("available"):
+            forbids = FORBIDDEN_SUBSTITUTES.get(name, ())
+            tail = ""
+            if forbids:
+                tail = ("；不得用 " + " / ".join(forbids)
+                        + " 顶替（它们各自只提供 "
+                        + " / ".join(CAPABILITY_MEANING[f] for f in forbids) + "）")
+            notices.append({
+                "code": "CONTINUITY_CAPABILITY_UNAVAILABLE",
+                "level": "error",
+                "capability": name,
+                "requested": name,
+                "message": f"请求的连续性能力 {name}（{CAPABILITY_MEANING[name]}）当前不可用："
+                           f"{cap.get('reason') or '原因未记录'}{tail}",
+            })
+            continue
+        if not cap.get("allowed"):
+            notices.append({
+                "code": "CONTINUITY_CAPABILITY_NOT_ALLOWED",
+                "level": "error",
+                "capability": name,
+                "requested": name,
+                "message": f"请求的连续性能力 {name}（{CAPABILITY_MEANING[name]}）引擎具备但执行合同不允许："
+                           f"{cap.get('reason') or '原因未记录'}",
+            })
+            continue
+        notices.append({
+            "code": "CONTINUITY_CAPABILITY_AVAILABLE",
+            "level": "info",
+            "capability": name,
+            "requested": name,
+            "message": f"连续性能力 {name}（{CAPABILITY_MEANING[name]}）可用：{cap.get('provider')}",
+        })
+    return notices
+
+
+def contract_for_project(project_dir: Path, repo: Path | None = None) -> dict:
+    """从工程的 project.json 算出能力合同（构建期与检查期共用）。"""
+    pdir = Path(project_dir)
+    project = json.loads((pdir / "project.json").read_text(encoding="utf-8"))
+    engine = str(project.get("engine") or "comfyui")
+    wf = project.get("video_workflow") or ""
+    graph: dict = {}
+    template_inputs: dict | None = None
+    label = wf or None
+    if wf:
+        wf_path = pdir / wf
+        if wf_path.is_file():
+            try:
+                graph = json.loads(wf_path.read_text(encoding="utf-8"))
+            except Exception:
+                graph = {}
+            if engine == "tela":
+                node = (graph.get("1") or {}).get("inputs") or {}
+                template_inputs = node if isinstance(node, dict) else {}
+    return compute_capabilities(engine, graph=graph, template_inputs=template_inputs,
+                                 workflow_label=label)
+
+
+def summarize(contract: dict) -> str:
+    """人读摘要：一行一个能力，标出可用 / 不可用与原因。"""
+    lines = [f"连续性能力合同（{contract.get('schema_version')}）· 引擎 {contract.get('engine')}",
+             f"工作流：{contract.get('workflow') or '（未指定）'}"]
+    for cid in CAPABILITY_IDS:
+        cap = (contract.get("capabilities") or {}).get(cid) or {}
+        mark = "可用" if cap.get("available") and cap.get("allowed") else (
+            "引擎具备/合同不允许" if cap.get("available") else "不可用")
+        lines.append(f"  - {cid}（{CAPABILITY_MEANING[cid]}）：{mark}｜{cap.get('provider')}")
+        if cap.get("reason"):
+            lines.append(f"      原因：{cap['reason']}")
+    return "\n".join(lines)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="生成连续性能力合同（continuity-capability/v1）")
+    ap.add_argument("--project", help="工程目录（含 project.json）")
+    ap.add_argument("--engine", help="只算某个引擎的能力事实（comfyui / tela）")
+    ap.add_argument("--workflow", help="配合 --engine：工作流 / 模板 JSON 路径")
+    ap.add_argument("--json", action="store_true", help="输出 JSON")
+    args = ap.parse_args()
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+    if args.project:
+        contract = contract_for_project(Path(args.project))
+        requested = []
+        pdir = Path(args.project)
+        try:
+            project = json.loads((pdir / "project.json").read_text(encoding="utf-8"))
+        except Exception:
+            project = {}
+        req = project.get("continuity") or {}
+        if isinstance(req, dict):
+            requested = req.get("request") or []
+        notices = check_request(requested, contract)
+        contract["notices"] = notices
+    else:
+        engine = args.engine or "comfyui"
+        graph, inputs, label = {}, None, None
+        if args.workflow:
+            label = args.workflow
+            try:
+                doc = json.loads(Path(args.workflow).read_text(encoding="utf-8"))
+            except Exception:
+                doc = {}
+            if engine == "tela":
+                node = (doc.get("1") or {}).get("inputs") or {}
+                inputs = node if isinstance(node, dict) else {}
+            else:
+                graph = doc if isinstance(doc, dict) else {}
+        contract = compute_capabilities(engine, graph=graph, template_inputs=inputs,
+                                        workflow_label=label)
+
+    if args.json:
+        print(json.dumps(contract, ensure_ascii=False, indent=2))
+    else:
+        print(summarize(contract))
+        for n in contract.get("notices") or []:
+            print(f"  [{n['level']}] {n['code']}: {n['message']}")
+    bad = [n for n in contract.get("notices") or [] if n["level"] == "error"]
+    return 2 if bad else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

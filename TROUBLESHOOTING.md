@@ -233,3 +233,16 @@
 - **根因**：`IMAGE_GEN.md` 与 `templates/tela/tela-image.json` 两套出图路径并存，没有互斥声明。
 - **对策**：按 `IMAGE_GEN.md §0` 执行；确需同源时把 `project.json.engine` 与 `engine_policy.image` 一起改成 tela 并在计划里声明，禁止静默混用。`tools/final_format.py` 已挂进 gate（`image-engine` 步骤）。
 
+## 九、参数账本与连续性合同（2026-12-10 改造）
+
+### 39. 改了模型 / LoRA / 采样参数，产物还是旧的（或提示要手动删视频）
+- **现象**：在配置里换了 checkpoint / LoRA / CFG，重跑时旧视频还在，Runner 直接跳过。
+- **根因**：Runner 过去只把「配置指纹变了」当提示，仍按已有产物跳过；配置系统本身也只有 `build-config.json` 这一个输入，没有可复核的参数账本。
+- **对策（已改）**：段指纹变了就按新配置重新生成，旧产物**归档**到它自己那个 Run 的目录（`runs/<引擎>-<配置指纹>/`），不删除也不覆盖——不再需要手动删旧视频。参数写进 `build-config.json` 的 `parameters` 块（四层覆盖；模型与 LoRA 是对象），构建期算出「本次实际生效参数」并写 `parameter-snapshot.json`；映射对不上真实节点 / 字段直接构建失败。合同见 `references/engine-capability-contract.md`，自检命令：
+  `python tools/parameter_ledger.py --config task/build-config.json --engine tela --job S09`
+
+### 40. 说要「原生续接 / latent 续接」，实际只做了末帧接图
+- **现象**：工程要求跨段携带上一段的视频与音频 latent，实际只把上一段末帧当图片参考送进下一段。
+- **根因**：末帧图片参考、关键帧锚定、单次任务内窗口携带、原生 AV latent 续接被混成同一件事。
+- **对策（已改）**：五种连续性是互相独立的引擎能力（`image_keyframe` / `frame_reference_chain` / `window_latent_carry` / `native_av_latent_continuation` / `audio_continuation`）；能力事实只从真实工作流节点与真实模板槽位算出，没有证据就是不可用。工程声明了拿不到的能力 → 构建失败并点名「哪些弱能力不能顶替」，不静默降级。自检命令：
+  `python tools/continuity_capability.py --project <工程目录>`

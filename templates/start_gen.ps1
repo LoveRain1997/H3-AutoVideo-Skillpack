@@ -234,7 +234,7 @@ if (-not $silent) {
     }
   }
   # 段范围
-  if (-not (Test-Flag $args '--from-seg') -and -not (Test-Flag $args '--only')) {
+  if (-not (Test-Flag $args '--from-seg') -and -not (Test-Flag $args '--segments')) {
     Write-Host '段范围：[1] 全部   [2] 从指定段跑到末尾   [3] 只跑指定段'
     Write-Host '默认：1（全部）。回车 = 默认，或输入 1 / 2 / 3：'
     $c = Read-Answer
@@ -245,7 +245,7 @@ if (-not $silent) {
     } elseif ($c -eq '3') {
       Write-Host '要跑的段（逗号分隔，如 S01,S03）：'
       $seg = Read-Answer
-      if ($seg -ne '') { $menuArgs += @('--only', $seg) }
+      if ($seg -ne '') { $menuArgs += @('--segments', $seg) }
     }
   }
   # 段间休息：包默认关闭。回车/1 都不休息，只有显式选 2 才跟随工程配置。

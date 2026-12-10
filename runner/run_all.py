@@ -2818,7 +2818,7 @@ INTERACTIVE_RUN = True
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, source_video=None, video_refs=None,
             chain_image=None, guide_has_audio=False, kinds=("images",),
-            node_key="image_output", retry_failed=False):
+            node_key="image_output", retry_failed=False, run_id=None):
     global LAST_RUN_SKIPPED
     LAST_RUN_SKIPPED = False
     target = Path(target)
@@ -2828,19 +2828,27 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     # 以实际产物文件为完成判据（状态文件丢失/损坏也能续传，不重复提交烧显存）
     if target.is_file() and target.stat().st_size > 512:
         # R1：画幅 / 清晰度 / FPS 变了，这一段必须重跑——旧产物的分辨率与当前配置不一致，
-        # 混着合成会得到分辨率不统一的片。其余配置变化仍按老规矩跳过，不擅自烧显存。
+        # 混着合成会得到分辨率不统一的片。
         raw = state.data.get(key) or {}
         old_res, cur_res = raw.get("res_sig"), res_signature()
+        # 改了有效配置（模型 / LoRA / 采样 / 提示词 / 参考图……）也必须重跑：
+        # 旧产物对应的是上一份配置，不能当成这次配置的结果继续用。
+        # 规格《H3 生成工程系统改造方案》P0：改参数后不许再跳过旧视频。
+        changed = bool(raw.get("fingerprint")) and raw.get("fingerprint") != fingerprint
         if res_changed(raw):
             bak = backup_product(target)
             log(f"{key} 的画幅/清晰度已变（{json.dumps(old_res, ensure_ascii=False)} → "
                 f"{json.dumps(cur_res, ensure_ascii=False)}），这一段重跑"
                 + (f"；旧产物备份为 {bak.name}" if bak else ""))
+        elif changed:
+            old_run = raw.get("run_id") or f"seg-{str(raw.get('fingerprint'))[:8]}"
+            arch = archive_product(target, old_run)
+            log(f"{key} 的有效配置已变（指纹 {str(raw.get('fingerprint'))[:8]} → "
+                f"{str(fingerprint)[:8]}），按新配置重新生成这一段"
+                + (f"；旧产物已归档到 {RUNS_DIRNAME}/{old_run}/" if arch else
+                   "；旧产物归档失败，但旧产物不删除，继续按新配置生成"))
         else:
-            if e and e.get("fingerprint") != fingerprint:
-                log(f"跳过已完成 {key}（配置已变但产物仍在；要重跑请删该产物文件）")
-            else:
-                log(f"跳过已完成 {key}")
+            log(f"跳过已完成 {key}")
             LAST_RUN_SKIPPED = True
             return target
     # 引擎侧任务核对（只有 Tela server 通道实现 reclaim；ComfyUI 没有这个钩子，行为不变）：
@@ -2928,7 +2936,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         info = client.pick_output(outs, (mapping.get(node_key) or {}).get("node"), kinds=kinds)
         client.download(info, target, kind=kinds[0])
         state.set(key, fingerprint, "completed", file=str(target), prompt_id=pid,
-                  res_sig=res_signature())
+                  res_sig=res_signature(), run_id=run_id)
         log(f"{key} 完成：{target}")
         return target
     except Exception as ex:
@@ -3243,6 +3251,145 @@ def backup_product(target):
     return bak
 
 
+# ---------------------------------------------------------------- Run 目录
+# 规格：《H3 生成工程系统改造方案》§八「历史不覆盖」——每次改配置产生独立 Run，
+# 旧视频、旧日志、旧参数都留着；CF 与 Tela 的产物各归各的 Run，不互相覆盖。
+
+RUNS_DIRNAME = "runs"
+
+
+def compute_run_id(engine: str, cfg: dict) -> str:
+    """Run 标识 = 引擎 + 工程配置指纹。
+
+    配置指纹覆盖整个 project.json 与参数账本快照：改任何一处参数（模型 / LoRA /
+    采样 / 段覆盖）指纹就变 → 新 Run；原样重跑指纹不变 → 还是同一个 Run（可续跑）。
+    """
+    payload = {"engine": engine, "config": config_fingerprint(cfg)}
+    digest = hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()[:8]
+    return f"{engine}-{digest}"
+
+
+def config_fingerprint(cfg: dict) -> str:
+    """工程配置指纹：project.json 全量 + 参数账本快照（若有）。"""
+    h = hashlib.sha256()
+    h.update(json.dumps(cfg, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"))
+    snap = BASE / "parameter-snapshot.json"
+    if snap.is_file():
+        h.update(snap.read_bytes())
+    return h.hexdigest()
+
+
+def run_dir(run_id: str) -> Path:
+    return BASE / RUNS_DIRNAME / str(run_id)
+
+
+def _rel_to_base(path: Path) -> Path:
+    try:
+        return path.relative_to(BASE)
+    except ValueError:
+        return Path(path.name)
+
+
+def archive_product(target, run_id: str):
+    """把被新配置取代的旧产物移进**它自己那个 Run** 的目录（不删、不覆盖）。"""
+    tp = Path(target)
+    tp = tp if tp.is_absolute() else BASE / tp
+    if not tp.is_file():
+        return None
+    dst = run_dir(run_id) / _rel_to_base(tp)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists():
+        dst = dst.with_name(dst.stem + f".{int(time.time())}" + dst.suffix)
+    try:
+        os.replace(str(tp), str(dst))
+    except Exception:
+        return None
+    return dst
+
+
+def link_into_run(target, run_id: str):
+    """把本次产物挂进 Run 目录：同盘硬链接优先（不占第二份空间），失败再复制。"""
+    tp = Path(target)
+    tp = tp if tp.is_absolute() else BASE / tp
+    if not tp.is_file():
+        return None
+    dst = run_dir(run_id) / _rel_to_base(tp)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists():
+        return dst
+    try:
+        os.link(str(tp), str(dst))
+    except Exception:
+        try:
+            shutil.copy2(str(tp), str(dst))
+        except Exception:
+            return None
+    return dst
+
+
+def apply_scene_parameters(graph: dict, params: dict, label: str) -> list[str]:
+    """把段级参数覆盖（参数账本的 Job 层）写进这一段自己的工作流副本。
+
+    映射由构建期的参数账本给出（节点号 + 字段），这里逐条核对：节点不在、字段不在
+    就直接报错——参数账本说的映射必须落在真实工作流上，不能有写了不生效的隐藏参数。
+    """
+    changed: list[str] = []
+    for pid, spec in sorted((params or {}).items()):
+        if not isinstance(spec, dict):
+            continue
+        mapping = spec.get("mapping") or {}
+        node = str(mapping.get("node") or "")
+        field = mapping.get("field")
+        if not node or not field:
+            fail(f"视频段 {label} 的参数 {pid} 没有映射（节点号 + 字段），无法生效；"
+                 f"请在构建配置里补 mapping")
+        node_obj = graph.get(node)
+        if node_obj is None:
+            fail(f"视频段 {label} 的参数 {pid} 指向节点 {node}，但工作流里没有这个节点")
+        inputs = node_obj.get("inputs")
+        if not isinstance(inputs, dict):
+            inputs = {}
+            node_obj["inputs"] = inputs
+        if field not in inputs:
+            fail(f"视频段 {label} 的参数 {pid} 指向节点 {node} 的输入 {field}，"
+                 f"但该节点没有这个输入")
+        inputs[field] = spec.get("value")
+        changed.append(f"{node}.{field}")
+    return changed
+
+
+def scene_param_hash(sc: dict) -> str | None:
+    """段级参数的指纹：参数一变，这一段的段指纹就变（否则改了参数还沿用旧产物）。"""
+    params = sc.get("parameters") or {}
+    if not params:
+        return None
+    return hashlib.sha256(
+        json.dumps(params, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()[:16]
+
+
+def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict],
+                       merged: str | None = None) -> Path:
+    """写 Run 清单：这次跑的是什么配置、每段的指纹与产物。"""
+    d = run_dir(run_id)
+    d.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "run_id": run_id,
+        "engine": engine,
+        "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "config_sha256": config_fingerprint(cfg),
+        "segments": segments,
+        "merged_file": merged,
+        "parameter_snapshot": "parameter-snapshot.json"
+        if (BASE / "parameter-snapshot.json").is_file() else None,
+    }
+    path = d / "run.json"
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
 def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
                 label="视频段", map_name="video_map"):
     """提交前的输入槽位完整性校验（R5）：映射了槽位却拿不到值 = 空槽，硬失败并点名槽位。
@@ -3271,7 +3418,10 @@ def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
 def main():
     global cfg_defaults
     check_runner_drift()
-    ap = argparse.ArgumentParser(description="H3 AutoVideo 单文件 Runner（舞蹈/短剧统一）")
+    ap = argparse.ArgumentParser(
+        description="H3 AutoVideo 单文件 Runner（舞蹈/短剧统一）",
+        allow_abbrev=False,
+    )
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--only-assets", action="store_true")
     ap.add_argument("--only-videos", action="store_true")
@@ -3290,8 +3440,9 @@ def main():
                     help="起始段 id（含）；与 --to-seg 一起用表示段范围")
     ap.add_argument("--to-seg", metavar="ID",
                     help="结束段 id（含）")
-    ap.add_argument("--segments", metavar="ID[,ID...]",
-                    help="只跑这几段（逗号分隔）；优先于 --from-seg/--to-seg")
+    ap.add_argument("--segments", "--only", dest="segments", metavar="ID[,ID...]",
+                    help="只跑这几段（逗号分隔）；优先于 --from-seg/--to-seg。"
+                         "--only 为旧启动器的兼容别名，新脚本请用 --segments")
     ap.add_argument("--force-rerun", action="store_true",
                     help="强制重跑选中的段：已有产物先改名备份，再重新提交")
     ap.add_argument("--rest-every", type=int, metavar="N",
@@ -3333,6 +3484,10 @@ def main():
     engine = str(args.engine or cfg.get("engine") or "comfyui").strip().lower()
     if engine not in ENGINES:
         fail(f"engine 只能是 {' / '.join(ENGINES)}，实际 {engine!r}")
+    # Run 标识：引擎 + 工程配置指纹。同一份配置重复跑 = 同一个 Run（可续跑）；
+    # 改了任何参数 = 新 Run，产物各归各的目录，旧产物不覆盖（规格 §八「历史不覆盖」）。
+    run_id = compute_run_id(engine, cfg)
+    log(f"Run 标识：{run_id}")
     mode = detect_mode(cfg)
     features = resolve_features(cfg, mode)
     # output 是统一输出配置；只并入与渲染相关的键，避免 sources 等元数据污染指纹
@@ -3392,6 +3547,20 @@ def main():
                 continue
             if isinstance(spec, dict) and ("node" in spec or key.endswith("_output")):
                 resolve_node(g, spec, f"scene:{sc['id']}.video_map.{key}")
+    # 段级参数覆盖（参数账本的 Job 层）：有覆盖的段拿一份自己的工作流副本，
+    # 互不影响——S09 换 LoRA 不会把 S08 的模型也换掉。
+    scene_graphs = {}
+    for sc in scenes:
+        params = sc.get("parameters") or {}
+        if not params:
+            continue
+        g = json.loads(json.dumps(vid_graphs[scene_wf_path(sc)]))
+        apply_scene_parameters(g, params, sc["id"])
+        scene_graphs[sc["id"]] = g
+
+    def sg(sc):
+        """这一段实际要提交的工作流：有段级参数就用它自己的副本。"""
+        return scene_graphs.get(sc.get("id")) or vid_graphs[scene_wf_path(sc)]
 
     # 引擎与模板必须对得上：Tela 模板只能走 Tela，ComfyUI 工作流只能走 ComfyUI（不猜、不转换）
     for name, g in ([("image_workflow", img_graph)] if img_graph else []) + list(vid_graphs.items()):
@@ -3454,7 +3623,7 @@ def main():
         for sc in scenes:
             if args.only_assets or not sc.get("video_refs"):
                 continue
-            used, cap = ref2va_guide_capacity(vid_graphs[scene_wf_path(sc)])
+            used, cap = ref2va_guide_capacity(sg(sc))
             vids = [p for p in sc.get("video_refs") or [] if p]
             if cap == 0 or (cap is not None and len(vids) > cap):
                 pre.append(f"视频段 {sc['id']}：要喂 {len(vids)} 条引导视频，但工作流的 "
@@ -3482,7 +3651,7 @@ def main():
                 if (BASE / vref).is_file() and (scene_map(sc).get("video_input") or {}).get("field") == "ref_video_0":
                     tela_check_guide(f"视频段 {sc['id']}", BASE / vref,
                                      frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24)),
-                                     vid_graphs[scene_wf_path(sc)], pre)
+                                     sg(sc), pre)
             # 多引导视频：每个都要过 24fps / 扩展名 / 模板槽位核对
             vin = scene_map(sc).get("video_input") or {}
             for k, vp in enumerate(sc.get("video_refs") or []):
@@ -3490,7 +3659,7 @@ def main():
                 if (BASE / vp).is_file():
                     tela_check_guide(f"视频段 {sc['id']} 引导视频 {k + 1}", BASE / vp,
                                      frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24)),
-                                     vid_graphs[scene_wf_path(sc)], pre)
+                                     sg(sc), pre)
         # Tela 静态预检：把每个资产/每段的模板用占位输入渲染一遍，核对 Tela 的硬约束
         for a in assets:
             tela_preflight(f"资产 {a['id']}", img_graph, img_map, prompt=a.get("prompt", ""),
@@ -3509,7 +3678,7 @@ def main():
                            f"写在工程里无效（tela serve 忽略请求级 window_*，画面仍按窗口切），"
                            f"请移进 execution-policy.json 的 tela_serve_args，"
                            f"例如 \"--window-frames {TELA_SINGLE_PASS_FRAMES} --window-rope global\"")
-            tela_preflight(f"视频段 {sc['id']}", vid_graphs[scene_wf_path(sc)], scene_map(sc),
+            tela_preflight(f"视频段 {sc['id']}", sg(sc), scene_map(sc),
                            prompt=sc.get("prompt", ""),
                            seed=sc.get("seed", cfg_defaults.get("seed")),
                            seconds=sc.get("seconds", 10),
@@ -3606,6 +3775,7 @@ def main():
         log("ComfyUI 服务：" + server)
     state = State()
     outputs = []
+    run_segments = []
 
     def _fp(payload):
         return hashlib.sha256(json.dumps(payload, sort_keys=True,
@@ -3649,7 +3819,7 @@ def main():
                     state=state, fingerprint=fp, target=target, prompt=a.get("prompt", ""),
                     seed=a.get("seed", cfg_defaults.get("seed", 336)), seconds=None,
                     refs=ref_uploads, kinds=("images",), node_key="image_output",
-                    retry_failed=args.retry_failed)
+                    retry_failed=args.retry_failed, run_id=run_id)
 
     if not args.only_assets:
         asset_files = {}
@@ -3707,7 +3877,7 @@ def main():
                 if engine != "comfyui":
                     fail(f"视频段 {sid} 写了 addguide: true，但当前引擎是 {engine}；"
                          f"Tela 没有 MiniMaxH3AddGuide，请改用 ComfyUI 或改普通参考图。")
-                addguide_errs = addguide_wiring_errors(vid_graphs[scene_wf_path(sc)],
+                addguide_errs = addguide_wiring_errors(sg(sc),
                                                        f"视频段 {sid}")
                 if addguide_errs:
                     fail("；".join(addguide_errs))
@@ -3733,7 +3903,7 @@ def main():
                     if seen is None:
                         log(f"  提示：无法确认运行实例是否看得见 {audio_name}（/view 探测失败）")
                     else:
-                        opts = instance_input_options(client, vid_graphs[scene_wf_path(sc)],
+                        opts = instance_input_options(client, sg(sc),
                                                        (smap.get("audio_input") or {}).get("node"),
                                                        (smap.get("audio_input") or {}).get("field"))
                         if opts is not None and audio_name not in opts:
@@ -3787,7 +3957,7 @@ def main():
                 guides += list(extra_vids)
                 if guides:
                     gframes = guide_frames(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
-                    graph_now = vid_graphs[scene_wf_path(sc)]
+                    graph_now = sg(sc)
                     cap = tela_guide_capacity(graph_now)
                     gmode = str((smap or {}).get("guide_mode") or sc.get("guide_mode")
                                 or cfg.get("guide_mode") or "single")
@@ -3866,7 +4036,7 @@ def main():
                          f"必须先加 LoadVideo 之类的加载节点把帧喂到 ref_videos.ref_video_k，"
                          f"再在 video_map 里指向它；或者改用 Tela 引擎")
                 if vmap:
-                    resolve_node(vid_graphs[scene_wf_path(sc)], vmap, f"视频段 {sid} 的 video_input")
+                    resolve_node(sg(sc), vmap, f"视频段 {sid} 的 video_input")
                 gmode = str((scene_map(sc) or {}).get("guide_mode") or sc.get("guide_mode")
                             or cfg.get("guide_mode") or "single")
                 # 与 Tela 同一条规则：默认只允许 1 条参考视频；多条不静默拼接，
@@ -3914,7 +4084,8 @@ def main():
                       "refs": [sha256_file(p) for p in ref_paths],
                       "audio": sha256_file(af) if af else None,
                       "video_refs": [sha256_file(p) for p in extra_vids] or None,
-                      "video_ref": sha256_file(vf) if vf is not None else None})
+                      "video_ref": sha256_file(vf) if vf is not None else None,
+                      "params": scene_param_hash(sc)})
             target = sc.get("file") or f"segments/{sid}.mp4"
             # 强制重跑：已有产物先改名备份，再重新提交（旧产物不丢）
             if args.force_rerun:
@@ -3933,17 +4104,22 @@ def main():
             s_prompt = sc.get("prompt", "")
             if engine == "tela" and extra_vids and len(extra_vids) > 1:
                 s_prompt = tela_guide_text(s_prompt, len(extra_vids))
-            p = run_one("scene:" + sid, graph=vid_graphs[scene_wf_path(sc)],
+            p = run_one("scene:" + sid, graph=sg(sc),
                         mapping=smap, client=client,
                         state=state, fingerprint=fp, target=target, prompt=s_prompt,
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
                         seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
                         source_video=video_name, video_refs=tela_vids or None,
                         chain_image=chain_image, guide_has_audio=guide_has_audio,
-                        kinds=kinds, node_key="video_output", retry_failed=args.retry_failed)
+                        kinds=kinds, node_key="video_output", retry_failed=args.retry_failed,
+                        run_id=run_id)
             if monitor and not LAST_RUN_SKIPPED:
                 monitor.check(f"视频段 {sid}", p)
             outputs.append(p)
+            if p and Path(p).is_file():
+                link_into_run(p, run_id)
+            run_segments.append({"id": sid, "fingerprint": fp, "product": str(p),
+                                  "skipped": bool(LAST_RUN_SKIPPED)})
             # R3：段间休息——只数本次真正提交并等待的段。跳过已完成段不推进计数：
             # 重启续跑时若把跳过段也算进去，第一段刚跳过就会触发休息（2026-12-06 实测）。
             rest_every = runtime["rest"]["every"]
@@ -3955,12 +4131,18 @@ def main():
                     done_since_rest = 0
 
     merged_ready = False
+    merged_rel = None
     if outputs and not args.only_assets:
         if len(scenes) != total_scenes:
             log(f"注意：本次只跑了 {len(scenes)}/{total_scenes} 段，"
                 f"合并产物只含选中的这几段")
-        make_concat(outputs, BASE / (cfg.get("merged_file") or "output/merged.mp4"))
+        merged_path = BASE / (cfg.get("merged_file") or "output/merged.mp4")
+        make_concat(outputs, merged_path)
+        link_into_run(merged_path, run_id)
+        merged_rel = _rel_to_base(merged_path).as_posix()
         merged_ready = True
+    write_run_manifest(run_id, engine, cfg, run_segments, merged_rel)
+    log(f"Run 清单：{RUNS_DIRNAME}/{run_id}/run.json")
     log("全部完成。")
     # R4：完成后关机——默认关；只在全部目标段成功 + 合并产物就绪后触发
     if runtime["shutdown"]["enabled"]:

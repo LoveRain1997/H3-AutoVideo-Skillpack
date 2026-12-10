@@ -1,0 +1,153 @@
+# 引擎能力合同：连续性与参数（Capability Contract）
+
+> 定稿于《H3 生成工程系统改造方案》P0 落地。本文件是**人读合同**；机器读版本在
+> `schemas/continuity-capability.schema.json` 与 `schemas/parameter-ledger.schema.json`，
+> 计算脚本是 `tools/continuity_capability.py` 与 `tools/parameter_ledger.py`。
+
+一句话：**连续性不是「上一段接下一段」这种模糊说法，而是五个互相独立的引擎能力；
+参数不是散落在脚本里的字面量，而是一本四层覆盖、每条都落在真实工作流上的账本。**
+
+---
+
+## 1. 连续性：五个能力标识
+
+| 能力标识 | 含义 | 谁提供（按引擎） |
+|---|---|---|
+| `image_keyframe` | 图片首帧 / 末帧 / 指定帧锚定 | CF：工作流里真的有首尾帧条件输入时；Tela：`first_frame` / `last_frame` 槽 |
+| `frame_reference_chain` | 上一生成结果的**末帧**作为下一段的图片参考 | CF：`ref_image_<n>` 图片槽；Tela：`chain_last_frame` 槽 |
+| `window_latent_carry` | 单次长任务**内部**携带重叠窗口状态 | CF：上下文窗口节点；Tela：`--window-frames` / `--window-blend` |
+| `native_av_latent_continuation` | **跨 Job** 携带同步视频与音频 latent | 本包未接入（CF 的 Continuation 插件未接；Tela CLI 无跨 Run 导入接口） |
+| `audio_continuation` | 音频衔接方式单独声明 | CF：`LoadAudio` 等音频输入；Tela：`audio` 参数 + `ref_audio_0` |
+
+### 1.1 硬规则：弱能力不能顶替强能力
+
+`native_av_latent_continuation` **不能**由 `frame_reference_chain` / `window_latent_carry` /
+`image_keyframe` 代替。这三者的语义分别是「末帧当图片」「单次任务内重叠窗口」「首尾帧锚定」，
+都不携带上一段的同步音频与 latent 状态。规格原文：把 Tela 的末帧 PNG 方案宣称为 CF 原生
+尾部续接的等价替代是错误的——它可以是一种明确标记的降级连接方式，但不能在不告知用户
+的情况下自动代替原生续接。
+
+落地方式：
+
+- 构建期：工程在 `build-config.json` 的 `continuity.request` 里声明需要的连续性能力；
+  当前引擎 / 工作流给不了 → **构建失败**，错误信息写明「缺什么」以及「哪些弱能力不能顶替」。
+- 运行期：`project.json` 的 `continuity_capabilities` 存着逐条能力事实（可用性 / 是否允许 /
+  证据 / 原因），任何界面或报告都读它来回答「这段的连续性到底靠什么实现」。
+
+### 1.2 「引擎具备」不等于「合同允许」
+
+能力事实有两个维度：
+
+- `available`：引擎 / 这份工作流**真的**具备（ComfyUI 看真实节点类名与输入键；
+  Tela 看包内单节点模板的真实输入槽 + Runner 真实识别的输入键）。**没有证据就是不可用**，
+  不许拿近似节点名冒充。
+- `allowed`：本 Skill 的执行合同**允许**用。典型例子：`frame_reference_chain` 引擎层面
+  一直能做，但末帧图片续接已废弃（普通连续性取上一段**前部**最多 2 张普通参考图，
+  见 `generation-continuity-policy.md`）→ `available=true, allowed=false`。
+
+### 1.3 当前事实（按本包默认工作流 / 模板实测）
+
+| 能力 | ComfyUI 默认工作流 | Tela 单节点模板 |
+|---|---|---|
+| `image_keyframe` | 不可用（工作流里没有首 / 尾帧条件输入） | 可用 |
+| `frame_reference_chain` | 引擎具备 / 合同不允许 | 引擎具备 / 合同不允许 |
+| `window_latent_carry` | 不可用（没有上下文窗口节点） | 引擎具备 / 合同不允许（单窗合同） |
+| `native_av_latent_continuation` | **不可用**（未接入 Continuation 插件） | **不可用**（CLI 无跨 Run 接口） |
+| `audio_continuation` | 可用 | 可用 |
+
+自己算一遍：
+
+```powershell
+python tools/continuity_capability.py --engine comfyui --workflow templates/dance-default-workflow/工作流-ui.json
+python tools/continuity_capability.py --engine tela --workflow templates/tela/tela-video-ref2va.json
+python tools/continuity_capability.py --project <工程目录>     # 读 project.json 里的连续性请求
+```
+
+---
+
+## 2. 参数：四层覆盖的账本
+
+`build-config.json` 里的 `parameters` 是参数账本（`parameter-ledger/v1`）。优先级：
+
+```
+Run 覆盖  >  Job 覆盖  >  Target 覆盖  >  项目默认  >  引擎默认
+```
+
+| 层 | 写在哪儿 | 典型用途 |
+|---|---|---|
+| 项目默认 | `parameters.project` | 全片默认 checkpoint / LoRA / 采样配方 |
+| Target 覆盖 | `parameters.targets.<engine>` | ComfyUI 与 Tela 各自的模型、工作流与专属参数 |
+| Job 覆盖 | `parameters.jobs.<段 id>` | S09 换另一套 LoRA、S12 换模型、S15 换采样参数 |
+| Run 覆盖 | `parameters.runs.<run id>` | 本次试片改 Seed / CFG |
+| 引擎默认 | 从真实工作流 / 模板读出 | 模板里已经写好的现成值 |
+
+### 2.1 模型与 LoRA 是对象
+
+不是一个文件名文本框：
+
+```json
+{
+  "parameters": {
+    "schema_version": "parameter-ledger/v1",
+    "project": {
+      "model": {
+        "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+        "quant": "dit=int8,vae-video-dec=int8"
+      },
+      "loras": [
+        {"file": "pika_h3_flex_ref2va_v1_bf16.safetensors", "strength": 1.0, "mode": "branch"}
+      ]
+    }
+  }
+}
+```
+
+- LoRA 模式合法值只有 `fold` / `branch` / `ref`；Tela 的 `lora` 槽是
+  `file:strength:mode` 列表，账本负责拼好；显式写 `"loras": []` 表示**清除预置 LoRA**
+  （写 `none`），不会因为「选了新的」就以为「原来的已经没了」。
+- 预量化权重（INT8 / INT4 / NVFP4 等）上的 LoRA 必须带 `branch` 或 `ref`
+  （`skills/python-script-generator/references/tela-engine.md` §9）；`lcm` 采样必须配 LoRA。
+  这两条在构建期就会拦下。
+
+### 2.2 映射必须落在真实工作流上
+
+参数要么在 `definitions` 里写明 `mapping`（节点号 + 字段），要么由引擎规则给出映射
+（Tela 单节点模板的槽位是确定的）。构建期逐条核对：节点不存在、字段不存在 → **构建失败**。
+这正是为了防止「参数写了但根本没生效」这种隐藏设置。
+
+段级（Job 层）参数落到**该段自己的工作流副本**，互不影响：S09 换 LoRA 不会把 S08 的
+模型也换掉。Runner 提交前会把 `project.json` 里该段的 `parameters` 写进它的工作流副本，
+映射对不上就报错。
+
+### 2.3 实际生效参数快照
+
+构建期解析完四层覆盖后写出 `parameter-snapshot.json`：每个参数的值、来源层、引擎映射、
+兼容性问题与整份生效参数的 sha256；`project.json` 里另存一份摘要
+（`parameter_snapshot`）。界面上的「本次生成实际生效参数」页直接读它，不用反推。
+
+```powershell
+python tools/parameter_ledger.py --config task/build-config.json --engine tela --job S09
+python tools/parameter_ledger.py --config task/build-config.json --engine tela --json
+```
+
+---
+
+## 3. Run：改配置不覆盖历史
+
+- Run 标识 = `引擎-配置指纹`（`project.json` 全量 + 参数账本快照）。同一份配置重复跑是
+  同一个 Run（可续跑）；改任何一处参数就是新 Run。
+- 每次 Run 的产物在 `runs/<run_id>/`（段产物与合并产物各一份；同盘时是硬链接，不占第二份空间）。
+- **改了有效配置不再跳过旧视频**：段指纹变了就重新生成，旧产物**归档**到它自己那个 Run
+  的目录，不删除、也不覆盖。不再要求用户手动删旧视频。
+- CF 与 Tela 的 Run 标识带引擎前缀，两边的产物各归各的目录。
+
+---
+
+## 4. 与既有合同的关系
+
+| 文件 | 管什么 | 与本文件的关系 |
+|---|---|---|
+| `references/generation-continuity-policy.md` | 导演怎么设计接缝（普通连续性 vs AddGuide） | 本文件管「引擎到底能不能做到」；两者互补 |
+| `references/segment-continuity-and-handoff.md` | 段级交接语义（`handoff_in/out`） | 交接语义与能力事实分开 |
+| `skills/python-script-generator/references/tela-engine.md` | Tela 通道、预检清单、LoRA 模式规则 | 参数账本引用它的 §9 规则，不另立一套 |
+| `references/engine-upgrade-runbook.md` | 引擎升级后的复核步骤 | 升级后要重算本文件的能力事实 |

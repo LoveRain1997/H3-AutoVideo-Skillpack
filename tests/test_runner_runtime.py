@@ -388,6 +388,11 @@ class _StubClient:
     """submit 直接抛哨兵：证明执行流越过了重试门，走到了提交。"""
     def history(self, pid):
         return None
+
+    def object_info(self, node_class):
+        # Runner 在渲染前会取 combo 取值表；桩不实现探测，返回空即可。
+        return {}
+
     def submit(self, g):
         raise RuntimeError("SENTINEL_PASSED_GATE")
 

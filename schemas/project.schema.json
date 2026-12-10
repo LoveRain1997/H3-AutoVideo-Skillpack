@@ -282,6 +282,14 @@
   "merged_file": {
    "type": "string"
   },
+  "continuity_capabilities": {
+   "$ref": "continuity-capability.schema.json",
+   "description": "本次工作流的连续性能力合同（构建期由 tools/continuity_capability.py 从真实工作流算出）：五个能力标识逐条的 available / allowed / 证据。Runner 与任何界面都读它来回答「这段的连续性到底靠什么实现」。"
+  },
+  "parameter_snapshot": {
+   "type": "object",
+   "description": "本次实际生效参数的摘要（完整快照在 parameter-snapshot.json）：每个参数的值与来源层（project / target / job / run / engine_default）"
+  },
   "runtime": {
    "type": "object",
    "description": "运行层参数：段范围 / 段间休息 / 完成后关机。生效优先级 = 启动参数 > 本块 > 包默认值；不参与段指纹",
@@ -470,6 +478,26 @@
      "addguide": {
       "type": "boolean",
       "description": "显式声明：本段与上一段属于同一个不中断长镜头（总时长 >15 秒），使用 MiniMaxH3AddGuide。必须与 video_ref 同时出现，且工作流中 AddGuide 未 bypass、输出接到实际 BasicGuider/采样器。普通换机位、反应镜头、硬切不写。"
+     },
+     "parameters": {
+      "type": "object",
+      "description": "段级生效参数（参数账本的 Job 层解析结果）：parameter_id → {value, mapping(节点号+字段), source}。构建期算出，Runner 提交前写进这一段自己的工作流副本。段级参数只能经 build-config 的 parameters.jobs.<段 id> 声明，不能手写。",
+      "additionalProperties": {
+       "type": "object",
+       "required": ["value", "mapping"],
+       "properties": {
+        "value": {},
+        "mapping": {
+         "type": "object",
+         "required": ["node", "field"],
+         "properties": {
+          "node": {"type": ["string", "integer"]},
+          "field": {"type": "string"}
+         }
+        },
+        "source": {"type": ["string", "null"]}
+       }
+      }
      },
      "source_start": {"type": "number", "description": "源视频中本段起始秒数（取证台账）。动作引导时兼作 guide 的跳过秒数（等价 VHS_LoadVideo 的 skip_first_frames），Tela 没有起点偏移，Runner 用 ffmpeg -ss 预裁"},
      "frame_step": {"type": ["integer", "null"], "minimum": 1, "description": "每 N 帧取 1（等价 VHS_LoadVideo 的 select_every_nth）。参考视频帧率高于 24 时用它降帧"},
