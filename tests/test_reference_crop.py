@@ -61,9 +61,21 @@ class _Image:
         self.box = box
         return self
 
+    def verify(self):
+        return None
+
     def save(self, path, fmt=None):
+        left, top, right, bottom = self.box
+        w, h = right - left, bottom - top
+
+        def chunk(tag, body):
+            import zlib
+            return (struct.pack(">I", len(body)) + tag + body
+                    + struct.pack(">I", zlib.crc32(tag + body) & 0xFFFFFFFF))
+
+        ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
         with builtins.open(path, "wb") as f:
-            f.write(b"FAKEPNG" + repr(self.box).encode())
+            f.write(b"\\x89PNG\\r\\n\\x1a\\n" + chunk(b"IHDR", ihdr) + chunk(b"IEND", b""))
         if LOG:
             with builtins.open(LOG, "a", encoding="utf-8") as f:
                 f.write(os.path.basename(str(path)) + "\\n")
@@ -232,6 +244,27 @@ class CropTests(CropTestBase):
         self.assertEqual(len(files), len(set(files)))
         self.assertEqual(len(self.crop_log()), 1)
 
+    def test_broken_cache_file_is_rebuilt_instead_of_trusted(self):
+        self.reference_map([self.cropped_asset(), SCENE])
+        cfg = list_config()
+        self.assertEqual(self.build(cfg)[0], 0)
+        out = self.task.root / self.refs("S02")[0]["file"]
+        out.write_bytes(b"not a png at all")          # 模拟中断留下的半截文件
+        code, log = self.build(cfg)
+        self.assertEqual(code, 0, log)
+        self.assertEqual(len(self.crop_log()), 2)
+        self.assertTrue(out.read_bytes().startswith(b"\x89PNG"))
+
+    def test_cache_with_wrong_size_is_rebuilt(self):
+        self.reference_map([self.cropped_asset(), SCENE])
+        cfg = list_config()
+        self.assertEqual(self.build(cfg)[0], 0)
+        out = self.task.root / self.refs("S02")[0]["file"]
+        out.write_bytes(png_bytes(10, 10))            # 能打开，但尺寸与声明不符
+        code, log = self.build(cfg)
+        self.assertEqual(code, 0, log)
+        self.assertEqual(len(self.crop_log()), 2)
+
 
 class JobLevelTakeTests(CropTestBase):
     def test_job_override_only_touches_that_job(self):
@@ -259,6 +292,34 @@ class JobLevelTakeTests(CropTestBase):
             self.assertIn(TAKE_MARK, self.seg(proj, sid)["prompt"])
         self.assertEqual(self.resolution()["segments"]["S03"]["shot_execution"]["source"],
                          "project")
+
+    def test_explicit_project_normal_is_still_reported_as_project(self):
+        """工程显式写 normal，来源要记 project；不能因为它等于默认值就写 default。"""
+        self.reference_map([CHAR, SCENE])
+        code, out = self.build(list_config(shot_execution={"mode": "normal"}))
+        self.assertEqual(code, 0, out)
+        seg = self.resolution()["segments"]
+        for sid in ("S01", "S02"):
+            self.assertEqual(seg[sid]["shot_execution"]["mode"], "normal")
+            self.assertEqual(seg[sid]["shot_execution"]["source"], "project")
+
+    def test_missing_project_default_is_reported_as_default(self):
+        self.reference_map([CHAR, SCENE])
+        self.assertEqual(self.build(list_config())[0], 0)
+        seg = self.resolution()["segments"]
+        self.assertEqual(seg["S01"]["shot_execution"]["source"], "default")
+
+    def test_orphan_override_is_reported_not_silently_ignored(self):
+        self.reference_map([CHAR, SCENE])
+        cfg = list_config()
+        cfg["scenes"]["overrides"] = {"S99": {"shot_execution": {"mode": "single_take"}}}
+        code, out = self.build(cfg)
+        self.assertEqual(code, 0, out)
+        self.assertIn("段级覆盖指向不存在的段", out)
+        self.assertIn("S99", out)
+        proj = self.task.project()
+        for sid in ("S01", "S02", "S03", "S04"):
+            self.assertNotIn(TAKE_MARK, self.seg(proj, sid)["prompt"])
 
     def test_take_in_defaults_is_rejected(self):
         self.reference_map([CHAR, SCENE])

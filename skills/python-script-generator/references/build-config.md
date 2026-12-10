@@ -341,8 +341,12 @@ python scripts/h3av.py config get <工程> reference_assist.enabled --json
 - 结果落在 `refs/cropped/<原名>_<原图哈希前8位>_<left>_<top>_<w>x<h>.png`，原图不改。
 - 缓存键 = 原图内容哈希 + 区域，重复构建不重复裁；同一原图的两个区域是两个独立参考资产
   （文件不同，不会按原路径去重合并）。
+- **缓存要验完整性**：命中缓存也要能打开、结构完整、尺寸等于声明的 `width × height`；
+  中断留下的半截文件或尺寸不符的旧缓存会被丢弃重裁，不会被当成有效结果。
 - `reference-resolution.json` 每条参考记 `source`（原图）、`crop`（区域）、`file`（副本）、
   `source_sha256` / `file_sha256`，可追溯到底用的是哪块。
+- 真实 Pillow 已验证像素落点：`tests/test_reference_crop_real.py` 用四象限色块图裁指定区域，
+  断言输出尺寸与像素颜色（本机无 Pillow 时该组自动跳过）。
 
 ## reference-map 的 per_segment：段级参考继承
 
@@ -377,6 +381,9 @@ python scripts/h3av.py config get <工程> reference_assist.enabled --json
 - **工程默认 + Job 级覆盖**：顶层 `shot_execution.mode` 是工程默认；只给某一段开一镜到底时，
   写到 `scenes.overrides.<段 id>.shot_execution`，只有那一段被注入约束（`reference-resolution.json`
   的 `segments.<id>.shot_execution` 记下 `mode` / `source`（job|project|default）/ `injected`）。
+  `source` 按「配置里到底写没写」判定：工程显式写 `normal` 也记 `project`，只有完全没写才是 `default`。
+- 段级覆盖的段 id 必须是真实段：`config set ... --layer job --job S099` 在 `project.json`
+  里找不到该段就直接拒绝写入；构建期也会把残留的孤立覆盖列成提示（`段级覆盖指向不存在的段`）。
 - 不许写在 `scenes.defaults` / `derive` / `when`：一镜到底是逐 Job 的设计决定，写了直接构建失败。
 - 只约束**单个 Job 内**不切镜；不把多个 ≤15 s 的独立 Job 宣称为一条连续长镜头。
 - 运镜轨迹、机位、动作仍由导演写进 `detailed_description`，脚本不代设计。

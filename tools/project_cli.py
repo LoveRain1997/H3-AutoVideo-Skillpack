@@ -415,8 +415,21 @@ def _coerce_control(control: dict, value):
     return text
 
 
+def project_job_ids(project_dir: Path) -> list[str] | None:
+    """project.json 里真实存在的段 id；读不到就返回 None（不拦，只跳过校验）。"""
+    p = Path(project_dir) / "project.json"
+    if not p.is_file():
+        return None
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ids = [str(s.get("id")) for s in doc.get("scenes") or [] if s.get("id")]
+    return ids or None
+
+
 def _set_control(cfg: dict, pid: str, value, *, engine: str, layer: str,
-                 job: str | None = None) -> dict:
+                 job: str | None = None, project_dir: Path | None = None) -> dict:
     """把控制项写进它真正的归属块：工程级进顶层块，Job 级进 scenes.overrides。"""
     if pid == "reference_assist.enabled":
         if layer != "project":
@@ -434,6 +447,11 @@ def _set_control(cfg: dict, pid: str, value, *, engine: str, layer: str,
         if layer == "job":
             if not job:
                 raise ValueError("Job 级一镜到底必须给 --job <段 id>")
+            ids = project_job_ids(project_dir) if project_dir else None
+            if ids is not None and job not in ids:
+                shown = ", ".join(ids[:8]) + ("…" if len(ids) > 8 else "")
+                raise ValueError(f"段 {job} 不在 project.json 里（实际段：{shown}）；"
+                                 f"段级覆盖只对真实存在的段生效，写不存在的段等于没写")
             scenes = cfg.get("scenes")
             if not isinstance(scenes, dict):
                 raise ValueError("这个工程的配置里没有 scenes 块，无法写段级镜头执行方式")
@@ -596,7 +614,7 @@ def cmd_config_set(args) -> int:
     if control is not None:
         try:
             changed = _set_control(cfg, pid, value, engine=engine, layer=args.layer,
-                                   job=args.job)
+                                   job=args.job, project_dir=project)
         except ValueError as ex:
             print(f"FAIL {ex}", file=sys.stderr)
             return 2
