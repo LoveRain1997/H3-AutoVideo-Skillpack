@@ -1,6 +1,6 @@
 # 分镜叙事与视听（`storyboard_narrative` 15 / `audio_sync` 10 / `visual_design` 10）
 
-> 边界：本文件是艺术评审的一维，只评叙事/视听设计好坏。镜头几何、画面内容可见性、机位与姿态一致性的**可执行性审计**属于 H3 Prompt Integrity Rev.1 的 G2/G3，由独立审计 AI 按 `core/quality/prompt-self-audit.md` 在生成前执行，分级为 BLOCK/FIX/REVIEW/PASS，不并进本评审、不打分。规范见 `core/quality/h3-prompt-integrity.md` §3.1–3.3。
+> 边界：本文件是艺术评审的一维，只评叙事/视听设计好坏。导演主权与批次代理权限见 `core/quality/director-sovereignty.md`（母稿唯一权威，代理不得压缩/替换）。镜头几何、画面内容可见性、机位与姿态一致性的**可执行性审计**属于 H3 Prompt Integrity Rev.1 的 G2/G3，由独立审计 AI 按 `core/quality/prompt-self-audit.md` 在生成前执行，分级为 BLOCK/FIX/REVIEW/PASS，不并进本评审、不打分。规范见 `core/quality/h3-prompt-integrity.md` §3.1–3.3。
 
 ## 要回答的问题
 
