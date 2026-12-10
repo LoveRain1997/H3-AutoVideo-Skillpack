@@ -31,6 +31,15 @@ ROOT_BAT = REPO / "启动工程台.bat"
 GEN_ROOT_TOKEN = "@@H3_SKILLPACK_ROOT@@"
 
 
+def launcher_bats_enabled() -> bool:
+    """工程内双 bat 是否生成：默认停用。
+
+    占位符注入机制问题未清零前不进主流程（2026-12-11 决定）；需要时设
+    H3AV_LAUNCHER_BATS=1 显式开启。开关唯一出处在此，其它地方只引用本函数。
+    """
+    return os.environ.get("H3AV_LAUNCHER_BATS", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _render(text: str) -> str:
     """注入生成时的安装根；替换失败说明模板缺占位符，直接报错而不是产出坏 bat。"""
     if GEN_ROOT_TOKEN not in text:
