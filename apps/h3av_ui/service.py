@@ -1,13 +1,13 @@
-"""本机网页界面的后端：所有动作都经命令行。
+"""Tkinter 工程台的后端：所有动作都经命令行。
 
-规格第八条原则：**CLI 是唯一执行入口**——界面（本机网页）只管理项目、配置与
+规格第八条原则：**CLI 是唯一执行入口**——桌面工程台只管理项目、配置与
 产物，真正的构建与生成仍然走 CLI。所以这个模块只做一件事：把命令行跑起来、
 把它的输出读回来；界面层不碰任何生成逻辑。
 
 为什么单独分一层：
 - 界面只依赖这一层的返回值；
-- 这一层不 import 任何界面框架，所以没有 Qt 也能测它（tests/test_h3av_ui.py）；
-- 换界面（网页 / 将来别的壳）不用改这一层。
+- 这一层不 import 任何界面框架，所以没有 Tkinter 也能测它（tests/test_h3av_ui.py）；
+- 换界面（Tkinter / 别的壳）不用改这一层。
 
 用法：
     svc = H3avService()
@@ -26,6 +26,11 @@ from pathlib import Path
 from typing import Iterator
 
 REPO = Path(__file__).resolve().parents[2]
+
+
+def projects_home() -> Path:
+    """新建工程的默认父目录（与 Skillpack 安装目录分离）。"""
+    return Path(os.environ.get("H3AV_PROJECTS_HOME") or (Path.home() / "H3Projects"))
 
 
 class CliError(RuntimeError):
@@ -107,6 +112,27 @@ class H3avService:
 
     def add_project(self, path: str) -> dict:
         return self.run_json("project", "add", str(path)).get("project") or {}
+
+    def create_project(self, *, directory: str | None = None, name: str | None = None,
+                       template: str = "dance", projects_home: str | None = None,
+                       force: bool = False) -> dict:
+        """新建工程骨架并登记（走 `project create`，界面不自己写文件）。"""
+        args = ["project", "create"]
+        if directory:
+            args.append(str(directory))
+        if name:
+            args += ["--name", str(name)]
+        args += ["--template", template]
+        if projects_home:
+            args += ["--projects-home", str(projects_home)]
+        if force:
+            args.append("--force")
+        return self.run_json(*args)
+
+    def run_project(self, path: str, *, dry_run: bool = False) -> Iterator[tuple[str, str]]:
+        """无人值守「构建 + 生成」：与项目目录里的 H3AutoVideo.bat 同一入口。"""
+        yield from self.stream([str(self.cli), "project", "run", str(path)]
+                               + (["--dry-run"] if dry_run else []))
 
     def remove_project(self, path: str) -> dict:
         return self.run_json("project", "remove", str(path))

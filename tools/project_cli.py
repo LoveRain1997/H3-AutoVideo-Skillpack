@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """项目与配置管理 CLI（规格 P1 的「完整 CLI 项目和配置管理接口」）。
 
-规格第八条原则：**CLI 是唯一执行入口**——界面（Qt）只管理项目、配置与产物，
+规格第八条原则：**CLI 是唯一执行入口**——桌面工程台（Tkinter）只管理项目、配置与产物，
 真正的构建与生成仍然走 CLI 与构建脚本。所以这里提供的接口必须是：
 
 - 非交互：每条命令都能在无人值守下跑完，不问问题；
@@ -35,6 +35,8 @@ import argparse
 import importlib.util
 import json
 import os
+import shutil
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,6 +44,18 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 
 LAYERS = ("project", "target", "job", "run")
+TEMPLATES = ("dance", "drama")
+STARTUP_FILES = {
+    "run_all.py": ("runner", "run_all.py"),
+    "start_gen.ps1": ("templates", "start_gen.ps1"),
+    "一键启动.bat": ("templates", "一键启动.bat"),
+    "task/build.py": ("templates", "build.py"),
+}
+
+
+def projects_home() -> Path:
+    """新建工程的默认父目录（与 Skillpack 安装目录分离，可换盘）。"""
+    return Path(os.environ.get("H3AV_PROJECTS_HOME") or (Path.home() / "H3Projects"))
 
 
 def data_home() -> Path:
@@ -168,11 +182,8 @@ def cmd_project_list(args) -> int:
     return 0
 
 
-def cmd_project_add(args) -> int:
-    path = project_path(args.dir)
-    if not path.is_dir():
-        print(f"FAIL 目录不存在: {path}", file=sys.stderr)
-        return 2
+def register_project(path: Path) -> dict:
+    """把工程写进登记表（幂等）。只记路径与状态，不动工程文件。"""
     state = project_state(path)
     reg = registry_load()
     rows = reg.get("projects") or []
@@ -192,6 +203,140 @@ def cmd_project_add(args) -> int:
     })
     reg["projects"] = rows
     registry_save(reg)
+    return entry
+
+
+def cmd_project_create(args) -> int:
+    """新建工程骨架：建目录、复制启动三件套与 task/build.py、写最小配置、登记。"""
+    template = str(args.template or "dance")
+    if template not in TEMPLATES:
+        print(f"FAIL 未知模板 {template!r}（可选：{' / '.join(TEMPLATES)}）", file=sys.stderr)
+        return 2
+    name = (args.name or "").strip()
+    if args.dir:
+        root = Path(args.dir).expanduser()
+        if not root.is_absolute():
+            root = Path.cwd() / root
+        root = root.resolve()
+        name = name or root.name
+    else:
+        if not name:
+            print("FAIL 需要 --name（或在 --dir 里给出目录）", file=sys.stderr)
+            return 2
+        base = Path(args.projects_home).expanduser() if args.projects_home else projects_home()
+        root = (base / name).resolve()
+    if root.exists() and any(root.iterdir()) and not args.force:
+        print(f"FAIL 目录非空：{root}\n  换一个目录，或确认后用 --force", file=sys.stderr)
+        return 2
+
+    created: list[str] = []
+    for d in ("task", "prompts", "reference", "segments", "output", "runs"):
+        (root / d).mkdir(parents=True, exist_ok=True)
+        created.append(d + "/")
+    for rel, (src_dir, src_name) in STARTUP_FILES.items():
+        src = REPO / src_dir / src_name
+        if not src.is_file():
+            print(f"FAIL Skillpack 缺模板文件：{src}", file=sys.stderr)
+            return 2
+        dst = root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        created.append(rel)
+
+    prompt_file = "prompts/job{nn}.md" if template == "drama" else "prompts/seg{nn}.md"
+    scenes = {"file": "task/drama/drama-plan.json", "prompt_file": prompt_file} \
+        if template == "drama" else {"file": "task/segment-plan.json", "prompt_file": prompt_file}
+    cfg = {
+        "schema": "build-config/v1",
+        "name": name,
+        "mode": template,
+        "workflows": [],
+        "scenes": scenes,
+    }
+    write_json_atomic(root / "task" / "build-config.json", cfg)
+    created.append("task/build-config.json")
+
+    steps = (
+        f"# {name}\n\n"
+        f"这是工程台新建的 {template} 工程骨架。构建前还需要补齐：\n\n"
+        "1. `task/build-config.json` 的 `workflows` / `video_workflow` / `video_map`"
+        "（或按示例 `examples/build-config.*.example.json` 抄一份改）。\n"
+        f"2. `{scenes['file']}`：段清单（drama 还要先写导演计划并过评审）。\n"
+        "3. `reference/`：参考图与素材；`reference-map.json`：参考权责。\n"
+        "4. 提示词：`prompts/` 下的段/Job 文件，正文放在 `## H3 BODY` 之后。\n\n"
+        "补齐后用工程台或 `python task/build.py` 构建；构建通过再 `python run_all.py` 生成。\n"
+    )
+    (root / "NEXT_STEPS.md").write_text(steps, encoding="utf-8")
+    created.append("NEXT_STEPS.md")
+    (root / "H3AutoVideo.bat").write_text(
+        "@echo off\r\nsetlocal\r\n"
+        "set \"HERE=%~dp0\"\r\n"
+        f"if not defined H3_SKILLPACK_ROOT set \"H3_SKILLPACK_ROOT={REPO}\"\r\n"
+        "if not defined H3AV_PYTHON set \"H3AV_PYTHON=python\"\r\n"
+        "if \"%~1\"==\"\" (\r\n"
+        "  \"%H3AV_PYTHON%\" \"%H3_SKILLPACK_ROOT%\\launcher\\entry.py\" project run \"%HERE%.\"\r\n"
+        ") else (\r\n"
+        "  \"%H3AV_PYTHON%\" \"%H3_SKILLPACK_ROOT%\\launcher\\entry.py\" %*\r\n"
+        ")\r\n"
+        "exit /b %errorlevel%\r\n", encoding="utf-8")
+    created.append("H3AutoVideo.bat")
+
+    entry = None
+    if not args.no_register:
+        entry = register_project(root)
+    emit(args, {"project": entry or {"path": str(root), "name": name},
+                "path": str(root), "created": created},
+         [f"已新建工程: {root}",
+          f"  模板 {template}｜登记 {'是' if entry else '否'}",
+          "  下一步看 NEXT_STEPS.md（workflows / 段清单 / 提示词还不是成品）"])
+    return 0
+
+
+def cmd_project_run(args) -> int:
+    """无人值守跑一个工程：默认「构建 + 生成」，供 AI / 脚本直接调用。
+
+    退出码即结论：0 全过；非 0 表示构建或生成失败（不吞错、不交互）。
+    """
+    root = project_path(args.dir)
+    if not root.is_dir():
+        print(f"FAIL 目录不存在: {root}", file=sys.stderr)
+        return 2
+    build_script = root / "task" / "build.py"
+    run_script = root / "run_all.py"
+    plan: list[tuple[str, list[str]]] = []
+    if not args.generate_only:
+        if not build_script.is_file():
+            print(f"FAIL 工程里没有 task/build.py：{root}", file=sys.stderr)
+            return 2
+        plan.append(("build", [sys.executable, str(build_script)]
+                     + (["--dry-run"] if args.dry_run else []) + list(args.build_arg or [])))
+    if not args.build_only:
+        if not run_script.is_file():
+            print(f"FAIL 工程里没有 run_all.py：{root}", file=sys.stderr)
+            return 2
+        plan.append(("generate", [sys.executable, str(run_script), *list(args.run_arg or [])]))
+
+    results = []
+    for label, cmd in plan:
+        print(f"[{label}] {' '.join(cmd)}", flush=True)
+        proc = subprocess.run(cmd, cwd=str(root), text=True, encoding="utf-8",
+                              errors="replace")
+        results.append({"step": label, "code": proc.returncode})
+        if proc.returncode != 0:
+            emit(args, {"path": str(root), "ok": False, "steps": results},
+                 [f"FAIL {label} 退出码 {proc.returncode}（工程 {root}）"])
+            return proc.returncode
+    emit(args, {"path": str(root), "ok": True, "steps": results},
+         [f"OK 工程跑完：{root}"])
+    return 0
+
+
+def cmd_project_add(args) -> int:
+    path = project_path(args.dir)
+    if not path.is_dir():
+        print(f"FAIL 目录不存在: {path}", file=sys.stderr)
+        return 2
+    entry = register_project(path)
     emit(args, {"project": entry},
          [f"已登记: {path}", f"  名称 {entry['name']}｜引擎 {entry['engine']}｜段 {entry['scenes']}"])
     return 0
@@ -810,6 +955,20 @@ def build_parser() -> argparse.ArgumentParser:
     add_json(psub.add_parser("list", help="列出已登记工程"))
     pa = add_json(psub.add_parser("add", help="登记工程"))
     pa.add_argument("dir")
+    pcr = add_json(psub.add_parser("create", help="新建工程骨架并登记"))
+    pcr.add_argument("dir", nargs="?", help="目标目录（省略则用默认父目录 + --name）")
+    pcr.add_argument("--name", help="工程名（默认取目录名）")
+    pcr.add_argument("--template", default="dance", choices=TEMPLATES, help="工程模板")
+    pcr.add_argument("--projects-home", help="默认父目录（缺省 $H3AV_PROJECTS_HOME 或 ~/H3Projects）")
+    pcr.add_argument("--force", action="store_true", help="目标目录非空时仍然写入")
+    pcr.add_argument("--no-register", action="store_true", help="只建目录不登记")
+    prun = add_json(psub.add_parser("run", help="无人值守跑工程（默认 构建 + 生成）"))
+    prun.add_argument("dir")
+    prun.add_argument("--dry-run", action="store_true", help="构建只试跑，不写盘")
+    prun.add_argument("--build-only", action="store_true", help="只构建")
+    prun.add_argument("--generate-only", action="store_true", help="只生成（跳过构建）")
+    prun.add_argument("--build-arg", action="append", default=[], help="透传给 task/build.py")
+    prun.add_argument("--run-arg", action="append", default=[], help="透传给 run_all.py")
     pr = add_json(psub.add_parser("remove", help="从登记里去掉"))
     pr.add_argument("dir")
     ps = add_json(psub.add_parser("show", help="工程状态"))
@@ -877,6 +1036,7 @@ def main(argv=None) -> int:
     try:
         if args.cmd == "project":
             return {"list": cmd_project_list, "add": cmd_project_add,
+                    "create": cmd_project_create, "run": cmd_project_run,
                     "remove": cmd_project_remove, "show": cmd_project_show,
                     "resolution": cmd_project_resolution}[args.sub](args)
         if args.cmd == "config":

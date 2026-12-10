@@ -476,9 +476,47 @@ python galgame_launcher.py --project galgame.json --no-prefetch
 
 ---
 
+## 桌面工程台（主要桌面入口）
+
+`H3 AutoVideo 工程台` 是这套 Skillpack 的项目管理界面：安装一份、管理多个工程，
+工程目录与安装目录分离。它是 Python 标准库 **Tkinter** 窗口，不需要 Vue / Qt / Node，
+也不需要单独安装 GUI 框架。
+
+```powershell
+python scripts/h3av_ui.py                       # 打开工程台
+python scripts/h3av_ui.py --project D:\p\proj   # 直接选中某个工程
+.\启动工程台.bat                                 # Windows 双击入口（等同上面）
+```
+
+工程台只做四件事：登记/新建工程、改配置（项目 / Target / Job / Run 四层）、
+触发构建与生成、看产物与日志；真正的执行全部走 `scripts/h3av.py`（CLI 是唯一执行入口）。
+
+新建工程：点左侧「新建…」，选父目录与工程名，选 `dance` / `drama` 模板；
+工程建在你自己选的目录（默认 `H3Projects`，可用 `H3AV_PROJECTS_HOME` 改），
+不会放进 Skillpack 本体，建完自动登记并选中。
+
+同一套入口也支持命令行与 AI 调用（无窗口、全自动、退出码即结论）：
+
+```powershell
+python launcher/entry.py                       # 无参数 = 开工程台
+python launcher/entry.py project create D:\H3Projects\demo --template dance
+python launcher/entry.py project run D:\H3Projects\demo          # 构建 + 生成
+python launcher/entry.py project run D:\H3Projects\demo --dry-run --build-only
+```
+
+每个新建工程里会带一个 `H3AutoVideo.bat`：不带参数就是「构建 + 生成」，带参数原样
+转给 CLI，AI/脚本可以直接调用它。想打成 exe（可选，需本机装 PyInstaller）：
+`python tools/build_launcher_exe.py`——打包的只是启动壳，CLI、构建脚本、Runner
+仍从 Skillpack 目录读，不会封成脱离仓库的黑盒。
+
+> `h3_launcher.py` 是另一个工具：只看单份 ComfyUI API 工作流、手动提交一次生成，
+> 不做多项目管理，也不代替工程台。
+
+---
+
 ## 其他工具
 
-- **桌面工作流启动器**：`h3_launcher.py` 提供 Windows/macOS 可用的 Tkinter GUI，可载入单份 ComfyUI API 工作流、自动识别常见输入并交互提交一次生成任务。Windows 可双击 `start_windows.bat`；macOS 可运行 `start_macos.command`。它适合单次手动生成，不替代视频批量流水线 Runner。
+- **单工作流启动器**：`h3_launcher.py` 提供 Windows/macOS 可用的 Tkinter GUI，可载入单份 ComfyUI API 工作流、自动识别常见输入并交互提交一次生成任务。Windows 可双击 `start_windows.bat`；macOS 可运行 `start_macos.command`。它适合单次手动生成，不替代视频批量流水线 Runner，也不做多项目管理（那是工程台）。
 - **ComfyUI 安装检测工具**：`tools/setup_comfyui.py` 可先生成缺失项计划，再由用户确认后安装插件与模型；安装前必须先 review 计划，不会默认静默下载。
 - **Tela 环境探针**：`tools/tela_env.py check` 只读地找到 `tela`、读 `tela doctor` 报告、按 `templates/tela/profiles.json` 核对权重并列出缺失项与官方下载命令；它不下载、不安装，下载由用户确认后按 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) 进行。
 - **工作流分析与转换工具**：`tools/analyze_workflow.py` 和 `tools/workflow-tools/` 用于检查 / 转换工作流结构；实际映射仍需按本次工作流验证。
@@ -506,8 +544,12 @@ H3-AutoVideo-Skillpack/
 ├── templates/                    # 构建模板、默认工作流、图像工作流与 Tela 单节点模板（templates/tela/）
 ├── runner/run_all.py             # 视频任务固定 Runner
 ├── tools/                        # 工作流转换/分析、音频分析、校验与安装工具
+├── apps/h3av_ui/                 # 桌面工程台（Tkinter：项目管理 / 配置 / 构建 / 产物）
+├── launcher/entry.py             # 单入口：无参数开工程台，带参数转 CLI
+├── scripts/h3av_ui.py            # 工程台启动入口
+├── 启动工程台.bat                 # Windows 一键开工程台
 ├── galgame_launcher.py           # 独立 Galgame 运行时
-└── h3_launcher.py                # 单工作流桌面 GUI 启动器
+└── h3_launcher.py                # 单工作流桌面 GUI 启动器（与工程台不同）
 ```
 
 ---
