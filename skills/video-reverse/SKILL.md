@@ -20,6 +20,8 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 规范原文：`core/quality/whole-work-first.md`；格式自查：`tools/gate.py`（只报 JSON/字段/时间码/引用位置）。
 
+**提示词 Integrity Rev.1（生成前）**：规范原文 `core/quality/h3-prompt-integrity.md`，独立自检 `core/quality/prompt-self-audit.md`。反推提示词写完按九项内部结构自查，G2 段内自检重点在原图姿态与身份权威、动作起始状态、参考视频职责边界（允许继承的运动信息 vs 禁止改变的维度）；全部段落完成后 G3 全局自检。BLOCK/FIX 先最小修复再构建。不做生成后视频 AI 审查。本模块只给业务特有检查点，语义几何判断交独立审计 AI。
+
 分析单位是**完整源动作序列与整份迁移方案**，不是先切 15 秒再看。先通读整条源视频（动作分段、时间码、机位行为、剪辑点），一次性写出 `task/transfer-master.md`：源动作全表（每个动作的起点、峰值、落点、左右不对称）、目标人物与环境映射、被授权可迁移的镜头行为、不可迁移项与损失声明；**方案写完即可按模型时长与帧数切成 `prompts/segNN.md`，独立评审建议不阻断切分**。切分只做时间窗截取与状态补全，不许补拍源视频里没有的动作或镜头。
 
 设计层有两份机器可校验的合同（`core/quality/route-units.json` 的 `plan_contracts`）：

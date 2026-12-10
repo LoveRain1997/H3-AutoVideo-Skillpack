@@ -3483,6 +3483,7 @@ def backup_product(target):
 # 旧视频、旧日志、旧参数都留着；CF 与 Tela 的产物各归各的 Run，不互相覆盖。
 
 RUNS_DIRNAME = "runs"
+RUNTIME_REF_DIR_NAME = "runtime_refs"   # 与 build.py 的 RUNTIME_REF_DIR 一致
 
 
 def compute_run_id(engine: str, cfg: dict) -> str:
@@ -3651,6 +3652,100 @@ def check_reference_resolution(cfg: dict, scenes: list, pre: list) -> None:
             pre.append(f"视频段 {sid} 的 ref_files 与 {name} 的参考清单不一致："
                        f"清单 {want} / 实际 {have}——参考图由构建期决定，"
                        f"改参考请改 task/reference-map.json 后重新构建")
+
+
+def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
+                         run_id: str) -> list[str]:
+    """把构建期预留的运行时参考帧占位项物化成真实图片路径。
+
+    只按 reference-resolution.json 的显式声明执行，Runner 不推断该截哪一帧：
+      - 源 Job 必须已完成且有产物；文件名带源产物 sha256 前缀 → 源一重跑旧图自动过期；
+      - capture.mode=start / end / seconds 决定 ffmpeg 取帧方式；
+      - 截图落到当前 Run 的 runtime_refs/，校验非空且 ffprobe 可解码；
+      - required=false 且源不可用时跳过该占位项（该槽退回空，不留悬空路径）。
+
+    返回本段最终可用的参考图路径列表（占位路径被替换为截图路径）。
+    """
+    sid = str(sc.get("id"))
+    ref_files = [str(p) for p in (sc.get("ref_files") or [])]
+    if not rr_doc:
+        return ref_files
+    entries = ((rr_doc.get("segments") or {}).get(sid) or {}).get("references") or []
+    pending = [e for e in entries
+               if e.get("status") == "pending"
+               and e.get("type") in ("generated_video_frame",)]
+    if not pending:
+        return ref_files
+
+    ff = shutil.which("ffmpeg")
+    probe = shutil.which("ffprobe")
+
+    def _probe_ok(path: Path) -> bool:
+        if not probe or not path.is_file() or path.stat().st_size < 512:
+            return path.is_file() and path.stat().st_size >= 512
+        r = subprocess.run([probe, "-v", "error", "-show_entries", "stream=codec_type",
+                            "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+        return r.returncode == 0 and "video" in (r.stdout or "")
+
+    out = []
+    for ref in ref_files:
+        match = next((e for e in pending if e.get("file") == ref), None)
+        if match is None:
+            out.append(ref)
+            continue
+        src_job = str(match.get("source_job") or "")
+        required = bool(match.get("required", True))
+        # state 的键是完整 key（视频段即段 id）；只认已完成且产物在的项目。
+        record = None
+        for key, val in state.data.items():
+            if key == src_job and isinstance(val, dict) and val.get("status") == "completed":
+                record = val
+                break
+        product = Path(record["file"]) if record and record.get("file") else None
+        if product is None or not product.is_absolute():
+            product = (BASE / product) if product else None
+        if not product or not product.is_file():
+            msg = (f"运行时参考帧 {sid}/{match.get('asset_id')} 依赖源 Job {src_job}，"
+                   f"但源段尚未产出可用视频（state 无 completed 产物）")
+            if required:
+                fail(msg + "——先跑完源段；未声明运行时参考帧的段不受影响")
+            log("WARN " + msg + "；该段声明 required=false，跳过此参考槽")
+            continue
+        if not ff:
+            fail("运行时参考帧需要 ffmpeg 截图，但 PATH 里没有 ffmpeg")
+        # 源产物哈希入文件名：源段重跑 → 哈希变 → 旧截图不再命中，自动重新截取。
+        try:
+            src_hash = sha256_file(product)[:12]
+        except OSError as e:
+            fail(f"运行时参考帧无法读取源产物哈希：{product}：{e}")
+        cap = match.get("capture") or {}
+        mode = str(cap.get("mode") or "end")
+        cap_dir = run_dir(run_id) / RUNTIME_REF_DIR_NAME
+        dst = cap_dir / f"{sid}_{src_job}_{mode}_{src_hash}.png"
+        if not dst.is_file() or not _probe_ok(dst):
+            cap_dir.mkdir(parents=True, exist_ok=True)
+            tmp = dst.with_name(dst.stem + ".tmp.png")
+            if mode == "start":
+                cmd = [ff, "-v", "error", "-y", "-i", str(product),
+                       "-frames:v", "1", "-update", "1", str(tmp)]
+            elif mode == "seconds":
+                at = cap.get("seconds")
+                cmd = [ff, "-v", "error", "-y", "-ss", f"{at:g}", "-i", str(product),
+                       "-frames:v", "1", "-update", "1", str(tmp)]
+            else:  # end：只解码最后一秒，-update 1 让每帧覆盖同一文件，落盘即末帧
+                cmd = [ff, "-v", "error", "-y", "-sseof", "-1", "-i", str(product),
+                       "-update", "1", str(tmp)]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode != 0 or not tmp.is_file() or tmp.stat().st_size < 512:
+                fail(f"运行时参考帧截图失败（{sid} ← {src_job}, mode={mode}）："
+                     f"{(r.stderr or '')[-600:]}")
+            os.replace(tmp, dst)
+        if not _probe_ok(dst):
+            fail(f"运行时参考帧截图无效（ffprobe 不可解码）：{dst}")
+        log(f"运行时参考帧 {sid} ← {src_job}（{mode}）：{dst.name} "
+            f"（源哈希 {src_hash}，注入 {match.get('input_slot') or match.get('picture_label')}）")
+        out.append(str(dst))
+    return out
 
 
 def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
@@ -4039,6 +4134,16 @@ def main():
                                            project_server=cfg.get("server"))
         log("ComfyUI 服务：" + server)
     state = State()
+    # 运行时参考帧的权威声明：构建期写下的 reference-resolution.json（只读）。
+    # 缺失时 resolve_runtime_refs 自然退化为空操作，旧工程行为不变。
+    rr_doc = None
+    _rr = (cfg.get("reference_resolution") or {}).get("file")
+    if _rr:
+        _rr_path = Path(_rr) if Path(_rr).is_absolute() else BASE / _rr
+        try:
+            rr_doc = json.loads(_rr_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            rr_doc = None
     outputs = []
     run_segments = []
 
@@ -4123,6 +4228,11 @@ def main():
             smap = scene_map(sc)
             ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] \
                 + [BASE / p for p in (sc.get("ref_files") or [])]
+            # 运行时参考帧：把构建期预留的 pending 占位路径替换为真实截图。
+            # 只在声明了 runtime_refs 的段产生对源 Job 的依赖；其余段原样通过。
+            if rr_doc:
+                _resolved = resolve_runtime_refs(sc, rr_doc, state, run_id)
+                ref_paths = [Path(p) for p in _resolved]
             af = BASE / sc["audio_file"] if sc.get("audio_file") else None
             # motion_transfer：动作参考视频上传到 CF input 目录（与音频同机制）
             vf = BASE / (sc.get("video_ref") or cfg.get("source_video") or "") \

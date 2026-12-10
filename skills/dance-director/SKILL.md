@@ -11,6 +11,8 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 
 ## 0. 全片先行（Whole-Work-First，最高优先级，先于任何分段动作）
 
+> **提示词 Integrity Rev.1（生成前）**：规范原文 `core/quality/h3-prompt-integrity.md`，独立自检 `core/quality/prompt-self-audit.md`。每段提示词写完立即跑 G2 段内自检（身体姿势/支撑/动作路径/人物占位/镜头可见性/音乐时间 + 九项内部结构），全部写完后跑 G3 全局自检；BLOCK/FIX 先做最小修复再构建。不做生成后视频 AI 审查。本模块只给业务特有检查点，语义几何判断交独立审计 AI，脚本不按关键词判。
+
 规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。**创作阶段不设门**：先把完整素材与知识装进上下文（六个 Skill 全文、**动作库完整原文全部章节**（A/B/C/D 基础链、K 反推扩展链、E/I 摄影机位、J 成品范例，不以目录或摘要替代）、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力），然后自由构思、推演、写完整支作品。**脚本不参与创作、不等待 PASS**：编舞、分镜、母稿、分段提示词写完后，如需自查格式，只运行一次 `python tools/gate.py .`，它只报 JSON/字段/段号/时间码/标签位置，按位置修即可。`CONTRACT_PASS`、段批 `INCOMPLETE` 等旧状态不再是写作许可证；`task/creative_context.json` 只是你自己的上下文记录。
 
 来源只用来防"冒充"：文件名、README 标题、上一轮摘要不算图片事实；但**用户明确要求优先**，说要放开创作（换景、加道具、加天体、改光、加特效）就按用户意图执行，不许拿参考图卡创作，也不把 `no <某物>` 这类否定清单写进提示词。详见 `core/quality/reference-authority.md`。

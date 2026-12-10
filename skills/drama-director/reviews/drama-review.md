@@ -1,5 +1,7 @@
 # 剧情结构与节奏（`narrative_structure`，20）
 
+> 边界：本文件只评整体叙事与艺术表达。段内几何自洽（人物位置/可见性/道具瞬移/服装权威冲突）由 H3 Prompt Integrity Rev.1 的 G2/G3 独立审计负责，规范 `core/quality/h3-prompt-integrity.md`、指令 `core/quality/prompt-self-audit.md`，生成前完成，不并进本艺术评审、不打分。
+
 ## 要回答的问题
 
 1. 这场戏有没有一个能被复述的"发生了什么"？还是只有气氛和台词？

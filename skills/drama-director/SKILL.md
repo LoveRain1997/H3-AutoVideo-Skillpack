@@ -6,6 +6,8 @@ description: AI-native short-drama director. States a verifiable directorial the
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
 
 > **核心原则：先理解再设计——导演命题 → 故事与观众模型 → 表演/摄影/剪辑协同设计 → 模拟与独立评审 → 编译执行。**
+
+> **提示词 Integrity Rev.1（生成前）**：规范原文 `core/quality/h3-prompt-integrity.md`，独立自检 `core/quality/prompt-self-audit.md`。每段 Job 提示词写完跑 G2 段内自检（人物站位/视线/OTS/对白对象/道具状态/空间反应 + 九项内部结构），全部写完后跑 G3 全局自检；BLOCK/FIX 先做最小修复再构建。不做生成后视频 AI 审查。本模块只给业务特有检查点，语义几何判断交独立审计 AI，脚本不按关键词判。
 > 拉片知识、决策卡、固定片型、100 分评分卡**不是活动流程**：它们退为可按问题读取的研究证据（§9），不决定镜头怎么拍。
 
 ## 1. 工作方式：AI 做创作，写完只跑一次测试
