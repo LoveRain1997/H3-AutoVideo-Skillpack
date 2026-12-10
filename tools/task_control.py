@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -203,10 +204,45 @@ def _spawn_worker(project: Path, state_file: Path) -> int:
     return int(proc.pid)
 
 
+def _seg_id(value: str) -> str:
+    """用户写 3 / S3 / S03 都归一成 S03；其他 id 原样保留。"""
+    text = str(value or "").strip().upper()
+    if re.fullmatch(r"\d+", text):
+        return f"S{int(text):02d}"
+    m = re.fullmatch(r"S(\d+)", text)
+    if m:
+        return f"S{int(m.group(1)):02d}"
+    return text
+
+
+def _seg_list(value: str) -> str:
+    parts = [x.strip() for x in str(value or "").split(",") if x.strip()]
+    return ",".join(_seg_id(x) for x in parts)
+
+
+def _scope_label(segments: str = "", from_seg: str = "",
+                 to_seg: str = "") -> str:
+    def num(value: str) -> str:
+        sid = _seg_id(value)
+        return sid[1:].lstrip("0") or "0" if re.fullmatch(r"S\d+", sid) else sid
+
+    if segments:
+        return "第 " + "、".join(num(x) for x in _seg_list(segments).split(",")) + " 段"
+    if from_seg and to_seg:
+        return f"第 {num(from_seg)} 到第 {num(to_seg)} 段"
+    if from_seg:
+        return f"第 {num(from_seg)} 段起"
+    if to_seg:
+        return f"到第 {num(to_seg)} 段"
+    return "全片"
+
+
 def start_task(project: Path, *, task_id: str | None = None,
                build_only: bool = False, generate_only: bool = False,
                dry_run: bool = False, build_args: list[str] | None = None,
-               run_args: list[str] | None = None) -> dict:
+               run_args: list[str] | None = None,
+               segments: str = "", from_seg: str = "",
+               to_seg: str = "") -> dict:
     project = project.expanduser().resolve()
     if not (project / "project.json").is_file():
         raise TaskError(f"不是工程目录（缺 project.json）：{project}")
@@ -222,6 +258,8 @@ def start_task(project: Path, *, task_id: str | None = None,
             raise TaskError(f"task id 已存在：{task_id}")
     else:
         task_id = _new_task_id(project)
+    if segments and (from_seg or to_seg):
+        raise TaskError("--segments 与 --from/--to 不能同时用")
 
     folder = task_dir(project, task_id)
     log_file = folder / "task.log"
@@ -238,6 +276,12 @@ def start_task(project: Path, *, task_id: str | None = None,
     for arg in build_args or []:
         cmd.append(f"--build-arg={arg}")
     extra = list(run_args or [])
+    if segments:
+        extra += ["--segments", _seg_list(segments)]
+    if from_seg:
+        extra += ["--from-seg", _seg_id(from_seg)]
+    if to_seg:
+        extra += ["--to-seg", _seg_id(to_seg)]
     if not any(str(a) in ("--silent", "--no-interactive") for a in extra):
         extra = ["--silent"] + extra
     for arg in extra:
@@ -474,6 +518,54 @@ def reset_task(project: Path, *, purge: bool = False, keep_state: bool = False,
             "message": "旧产物已移出正式路径；下一次 project run 会重新生成"}
 
 
+def rerun_task(project: Path, *, segments: str = "", from_seg: str = "",
+               to_seg: str = "", purge: bool = False,
+               dry_run: bool = False) -> dict:
+    """用户级“重跑”入口：不再让用户组合 force-rerun / reset / 日志清理。
+
+    - 不带段范围：归档旧产物、run.log、.run_state.json，然后构建+生成全片；
+    - 带 --segments / --from-seg / --to-seg：只强制重跑这些段，保留其他段与状态；
+    - --purge：整片重跑时直接删除旧文件，不归档；
+    - --dry-run：只报告会做什么，不启动任务。
+    """
+    project = project.expanduser().resolve()
+    if not (project / "project.json").is_file():
+        raise TaskError(f"不是工程目录（缺 project.json）：{project}")
+    running = active_tasks(project)
+    if running:
+        ids = "、".join(str(t.get("task_id")) for t in running)
+        raise TaskError(f"工程有未结束任务，拒绝重跑：{ids}")
+    selected = bool(segments or from_seg or to_seg)
+    if selected:
+        if segments and (from_seg or to_seg):
+            raise TaskError("--segments 与 --from/--to 不能同时用")
+        if purge:
+            raise TaskError("--purge 只用于整片重跑；只重跑部分段请直接指定段范围")
+        if dry_run:
+            return {"ok": True, "mode": "segments", "dry_run": True,
+                    "segments": _seg_list(segments),
+                    "from_seg": _seg_id(from_seg), "to_seg": _seg_id(to_seg),
+                    "scope": _scope_label(segments, from_seg, to_seg),
+                    "message": f"将强制重跑{_scope_label(segments, from_seg, to_seg)}，"
+                               "旧产物备份为 .prev，其他段保留"}
+        result = start_task(project, run_args=["--force-rerun", "--retry-failed"],
+                            segments=segments, from_seg=from_seg,
+                            to_seg=to_seg)
+        result["mode"] = "segments"
+        result["scope"] = _scope_label(segments, from_seg, to_seg)
+        return result
+
+    reset = reset_task(project, purge=purge, dry_run=dry_run)
+    if dry_run:
+        return {"ok": True, "mode": "all", "dry_run": True, "reset": reset,
+                "scope": "全片"}
+    result = start_task(project)
+    result["mode"] = "all"
+    result["scope"] = "全片"
+    result["reset"] = reset
+    return result
+
+
 def tail_log(project: Path, task_id: str | None, lines: int = 30) -> list[str]:
     state = find_task(project, task_id)
     path = project / state.get("log", "")
@@ -495,6 +587,11 @@ def main(argv=None) -> int:
     st.add_argument("--dry-run", action="store_true")
     st.add_argument("--build-arg", action="append", default=[])
     st.add_argument("--run-arg", action="append", default=[])
+    st.add_argument("--segments", help="只跑这些段，如 1,5 或 S01,S05")
+    st.add_argument("--from", "--from-seg", dest="from_seg",
+                    help="起始段，如 3 或 S03")
+    st.add_argument("--to", "--to-seg", dest="to_seg",
+                    help="结束段，如 7 或 S07")
     st.add_argument("--json", action="store_true")
     ls = sub.add_parser("list", help="列出工程任务")
     ls.add_argument("project")
@@ -517,6 +614,16 @@ def main(argv=None) -> int:
     rs.add_argument("--keep-log", action="store_true", help="保留旧 run.log")
     rs.add_argument("--dry-run", action="store_true")
     rs.add_argument("--json", action="store_true")
+    rr = sub.add_parser("rerun", help="一键重跑：整片或指定段")
+    rr.add_argument("project")
+    rr.add_argument("--segments", help="只重跑这些段，如 1,5 或 S01,S05")
+    rr.add_argument("--from", "--from-seg", dest="from_seg",
+                    help="起始段，如 3 或 S03")
+    rr.add_argument("--to", "--to-seg", dest="to_seg",
+                    help="结束段，如 7 或 S07")
+    rr.add_argument("--purge", action="store_true", help="整片重跑时直接删除旧文件")
+    rr.add_argument("--dry-run", action="store_true")
+    rr.add_argument("--json", action="store_true")
     lg = sub.add_parser("logs", help="查看任务日志尾部")
     lg.add_argument("project")
     lg.add_argument("--id", dest="task_id")
@@ -572,6 +679,17 @@ def main(argv=None) -> int:
                 print(json.dumps({"lines": lines}, ensure_ascii=False, indent=2))
             else:
                 print("".join(lines), end="")
+            return 0
+        if args.cmd == "rerun":
+            result = rerun_task(project, segments=args.segments,
+                                from_seg=args.from_seg, to_seg=args.to_seg,
+                                purge=args.purge, dry_run=args.dry_run)
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            elif result.get("dry_run"):
+                print(result.get("message") or "将归档旧产物并启动整片重跑")
+            else:
+                print(f"OK 重跑已启动 {result['task_id']}（{result.get('scope', '全片')}）")
             return 0
         if args.cmd == "reset":
             result = reset_task(project, purge=args.purge,
