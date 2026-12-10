@@ -15,6 +15,7 @@
 | 命中条件 | 必须做 | 读哪里 |
 |---|---|---|
 | 任何任务（第一步） | 判定 `mode`；判不出就停下问用户，**不许猜** | `skills/intent-router/SKILL.md` |
+| 任务需要导演判断：问“为什么这样拍 / 走位怎么走 / 多人对话怎么不越轴 / 表演怎么落地 / 剪辑和声音为什么在这里” | 先读判断层，作出选择；再把选择写进业务线现有 Schema，**不新建第二套导演 JSON、不新增 Gate** | `references/film-directing-knowledge/README.md` → `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` |
 | 用户明确要求项目化管理 / 跨领域项目（如"小说同时出短剧和互动小说"） | 走 Creative OS 路线：总控判定 primary + supporting domains，初始化共享 Core（合同/Canon/参考权责/资产注册），再按路由表进领域导演；审批门命中时必须显式问用户 | `skills/creative-orchestrator/SKILL.md`、`core/README.md` |
 | 任何创作任务，**动手写设计之前** | 先完整读本路线 Skill、本单元全部物料与引擎能力，直接进入构思与写作；**不运行脚本、不等待任何 READY/PASS**。`task/creative_context.json` 只是可选的上下文记录，不是开工许可证 | 本路线导演 Skill、`USER_INPUT_GUIDE.md` |
 | 判完意图、**任何素材分析之前** | 走工作区识别/新建/沿用（W0–W3）；`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本；禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区 | `PROJECT_WORKSPACE.md`、`tools/project_workspace.py` |

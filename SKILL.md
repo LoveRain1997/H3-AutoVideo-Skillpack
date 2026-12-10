@@ -13,6 +13,8 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 
 > **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再由 `skills/intent-router/SKILL.md` 分流到对应任务路线（G0–G8 仅适用于舞蹈创作）。**本文件只是能力与边界的索引，各专题正文只存在于对应文件里，本文件不重复抄写。** 违反首读顺序 = 本次任务不合格。
 
+> **电影导演知识层（判断层，不是第二套流程）：`references/film-directing-knowledge/README.md`。** 当任务需要回答“为什么这样拍、走位怎么设计、表演怎么落地、多人对话怎么不越轴、剪辑/声音为什么在此处发生”时，先读该层的 `GLOSSARY.md`、`BLOCKING.md`、`ACTING.md` 作出判断，再把判断写进现有 `drama-plan.json` / `dance-composition.json` / `storyboard.json`，最后编译 H3 提示词。它不新增 JSON、不新增 Gate、不产出提示词正文，也不得覆盖业务线导演与现有 Schema 的权威。
+
 ## 用户环境门（跨 Agent，普通 Skill 独立可用）
 
 **任何宿主**（普通 Agent Skill / DSH / Codex / Claude Code）首次调用本 Skill 时，先跑一次：

@@ -183,3 +183,15 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 **Source:** B站艾橘溪《AI微表情控制+MinimaxH3》workflow JSON, supplied by the user 2026-12-10.
 **Local file:** `references/human-performance-expression-library.md`
 **Role:** shared performance language for dance choreography and drama directing. The 15 original micro-expression entries are preserved verbatim from the workflow's `PrimitiveStringMultiline` nodes 54–74; director translations and cases are additions that never replace the source text. Consumed on demand when a task involves facial close-ups, emotional performance, subtext or dancer expression; never a machine keyword gate.
+
+## Film directing judgment layer
+
+**Source:** `tomatoparkdao/omniailab-ai-director` — https://github.com/tomatoparkdao/omniailab-ai-director
+
+**Pinned commit:** `5b75e76a9cf5ddb450be41153b1ebb09d90108b0` (OmniAiLab AI Director v2.4.0; author OmniAiLab, developer Mochiball)
+
+**Local file:** `references/film-directing-knowledge/README.md`（索引）；`GLOSSARY.md`、`BLOCKING.md`、`ACTING.md`（判断卡）
+
+**Role:** 术语名、概念指向与导演判断线索来自该源；本包只做操作化改写，保留适用业务、条件、例外与 H3 字段落点，不整表搬运原文，不引入 CINEDANCE 16 段结构、Seedance 固定提示词、米制坐标/固定距离或生成后 AI 视频质检。该层不新增 JSON、Gate 或第二套工作流，最终权威仍是 `drama-plan.json` / `dance-composition.json` / `storyboard.json` 与 H3 提示词。
+
+**License boundary:** 源仓库根为 MIT `LICENSE`，但 `VERSION` 与部分文件末尾另有“未经授权禁止复制、传播或二次分发”的声明。两种声明如何适用尚未由源方书面澄清；在澄清前，本包只保留术语名、短概念指向与来源链接，不复制整章、整表或大段原文。若未来引入大段原文，必须单独确认授权并在文件头保留完整版权与许可声明。
