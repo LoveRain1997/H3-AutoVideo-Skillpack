@@ -615,6 +615,34 @@ class DownloadHintTests(unittest.TestCase):
         self.assertIn("TELA_SETUP_GUIDE.md", where)
 
 
+class NewerBuildNoticeTests(unittest.TestCase):
+    """TELA_BIN 指旧二进制、同 build/ 下有更新版本时的提醒（只提示，不切换）。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="h3tela_builds_")
+        self.addCleanup(tmp.cleanup)
+        self.build = Path(tmp.name) / "tela" / "build"
+
+    def exe(self, ver):
+        p = self.build / f"tela-v{ver}" / "bin" / ("tela.exe" if os.name == "nt" else "tela")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"x")
+        return p
+
+    def test_notice_when_newer_build_exists(self):
+        old, new = self.exe("0.4.31"), self.exe("0.5.4")
+        note = tela_env.newer_build_note(str(old))
+        self.assertIn("0.4.31", note)
+        self.assertIn("tela-v0.5.4", note)
+        self.assertIn(str(new), note)
+
+    def test_no_notice_for_latest_or_unrelated_path(self):
+        newest = self.exe("0.5.4")
+        self.assertEqual(tela_env.newer_build_note(str(newest)), "")
+        loose = Path(tempfile.gettempdir()) / "tela_loose" / "tela.exe"
+        self.assertEqual(tela_env.newer_build_note(str(loose)), "")
+
+
 if __name__ == "__main__":
     unittest.main()
 

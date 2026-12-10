@@ -883,9 +883,10 @@ class ComfyClient:
         self.poll_s = float(poll_s)
         self.client_id = uuid.uuid4().hex
 
-    def _get(self, path, params=None, binary=False, timeout=60):
+    def _get(self, path, params=None, binary=False, timeout=60, headers=None):
         url = self.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
-        with urllib.request.urlopen(url, timeout=timeout) as r:
+        req = urllib.request.Request(url, headers=dict(headers or {}), method="GET")
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read() if binary else json.loads(r.read().decode("utf-8"))
 
     def _post(self, path, payload, headers=None, timeout=120):
@@ -1706,6 +1707,22 @@ class TelaClient(ComfyClient):
         self._img_seq = 0
         self._version = None               # 服务端版本（首次 health 时取，用于能力判定）
 
+    def _auth(self, headers=None):
+        """tela 0.5.x 起 `serve --api-key` / `TELA_API_KEY` 会拦下所有 /v1/* 路由：
+        启动器拉起的 serve 会继承同一个环境变量，所以客户端也按它带 Bearer。"""
+        key = os.environ.get("TELA_API_KEY") or ""
+        merged = dict(headers or {})
+        if key:
+            merged.setdefault("Authorization", "Bearer " + key)
+        return merged
+
+    def _get(self, path, params=None, binary=False, timeout=60, headers=None):
+        return super()._get(path, params=params, binary=binary, timeout=timeout,
+                            headers=self._auth(headers))
+
+    def _post(self, path, payload, headers=None, timeout=120):
+        return super()._post(path, payload, headers=self._auth(headers), timeout=timeout)
+
     def version(self):
         """服务端版本字符串（如 "0.5.4"）；取不到返回 ""。多 guide 支持靠它判定。"""
         if self._version is None:
@@ -1888,7 +1905,7 @@ class TelaClient(ComfyClient):
 
     def _delete(self, sid):
         req = urllib.request.Request(self.base + f"/v1/videos/{urllib.parse.quote(sid)}",
-                                     method="DELETE")
+                                     headers=self._auth(), method="DELETE")
         with urllib.request.urlopen(req, timeout=30) as r:
             r.read()
 

@@ -5,7 +5,7 @@
 > **什么时候读**：任务的执行引擎是 Tela（`task/build-config.json` 的 `engine: "tela"`），要写构建配置、改 Tela 模板参数、排查 Tela 路线的报错时。
 > **不用读**：只用 ComfyUI 的任务；只做提示词 / 设计、不出片的任务。
 > **配套**：安装、权重、环境探针见 `TELA_SETUP_GUIDE.md`；构建配置的通用契约见 `build-config.md`（本文只写 Tela 特有的部分）。
-> **事实来源**：Tela 的行为取自其仓库 `sfumato-ai/tela`（v0.4.26）的源码与官方文档；本包的行为以 `runner/run_all.py`、`templates/build.py` 的实现和 `tests/test_runner_tela.py` 为准。
+> **事实来源**：Tela 的行为取自其仓库 `sfumato-ai/tela`（v0.4.26，0.5.x 增量见 §7「0.5.x 接口变化」）的源码与官方文档；本包的行为以 `runner/run_all.py`、`templates/build.py` 的实现和 `tests/test_runner_tela.py` 为准。
 
 ## 1. 定位
 
@@ -160,6 +160,17 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 - `server`：Runner 调 `tela serve` 的 HTTP 接口——`POST /v1/videos` 拿到任务号，每 `poll_s`（缺省 2 秒）`GET /v1/videos/{id}` 看状态与进度，`completed` 后 `GET …/content` 下载，随即 `DELETE /v1/videos/{id}` 清掉服务端临时文件。静态图走同步接口 `/v1/images/edits`（有参考图）或 `/v1/images/generations`。
 - `cli`：每段起一个 `tela render` 子进程，stderr 逐行转进 `run.log`（前缀 `tela| `）；超时或被清理时连进程树一起收掉（Tela 自己还会再拉 ffmpeg）。
+
+**0.5.x 接口变化（2026-12-10 核对 0.5.4）**：
+
+- `/v1/videos` 的异步任务流（202 → 轮询 `status`/`progress` → `/content` → `DELETE`）不变；老的同步 `/render` 已被官方标成 deprecated shim（带 `Deprecation: true` 头），本包从未使用，不要迁回去。
+- **鉴权**：`serve --api-key` / `TELA_API_KEY` 会拦下 `/v1/*`、`/free`、`/render`。Runner 读取同一个 `TELA_API_KEY` 并给所有 Tela 请求带 `Authorization: Bearer …`；启动器拉起的 serve 继承环境变量，因此两端一致。用户手动起服并设了 key 时，Runner 所在进程也要有同名环境变量。
+- `--quant text` 新增 `auto|nvfp4|nvfp4a8`，缺省由 `int8` 改为 `auto`（有 w4a8 / nvfp4a8 文本编码器时会自动选）。本包仍显式写 `text=int8`（`execution-policy.json.tela_text_quant`），保证不同机器产物一致；要用 4-bit 文本编码器就显式改这个字段，不要依赖 auto。
+- 采样器扩到 10 个（`lcm` / `euler` / `piflow` / `res_2s` / `euler_ancestral` / `res_multistep` / `dpmpp_2m` / `dpmpp_2m_sde` / `er_sde` / `dpmpp_3m_sde`）。模板默认 `lcm` 不变；`res_multistep`、`dpmpp_*` 这类带历史槽的采样器在分窗时必须配 `--window-blend pin`，本包单窗合同下不受影响。
+- 新增 serve/render 参数：`--gpu-limit`、`--preload-codecs`、`--window-blend auto|average|pin[:carry]|warmup[:steps[:carry]]`。窗口参数仍只认 `execution-policy.json.tela_serve_args`；本包固定 `--window-frames 384 --window-rope global`，不引入 `--window-blend`。
+- 新增独立超分通道（`-i clip.mp4 --upscaler RelayVSR|SeedVR2`），与生成解耦。本包不启用：成片清晰度仍由画布与采样决定，需要超分时由用户单独跑。
+- `tela doctor --json` 顶层（`gpu` / `models` / `media` / `host`）未变，`models.checkpoints[]` 多了 `capabilities` / `family` / `format` / `bytes` / `source`，现有解析按 `name` / `format` 读取，兼容。
+- **同机多版本**：`TELA_BIN` 指哪个二进制就跑哪个。`tools/tela_env.py check` 会在 `build/` 下有更新版本时打印「注意：当前用的是 X，但已有 Y」，但不会自动切换；换版本改 `TELA_BIN` 或传 `--tela-bin`。
 
 **服务地址**（`server` 通道）：Tela 用独立字段，不和 ComfyUI 的 `base_url`（通常 8188）混用。优先级（低→高）：缺省 `http://127.0.0.1:8791` < 仅原生旧 Tela 工程的 `execution-policy.json.base_url` / `project.json.server` < `execution-policy.json.tela_base_url` < `project.json.tela_server` < `TELA_BASE_URL` < `--base-url`。**ComfyUI 工程切到 Tela 时忽略它的 `base_url` / `server`**（否则会和正在跑的 ComfyUI 抢 8188）。**端口冲突自愈**：启动器起服前查端口，被占用或落在 Windows 保留段（`netsh … show excludedportrange`，bind 报 WSA 10013）时向上一路找空闲端口，写回来源配置（工程级写 `project*.json.tela_server`，否则写 `execution-policy.json.tela_base_url`），同一地址同时给 `tela serve --listen` 与 Runner；来源是 `TELA_BASE_URL` / `--base-url` 则只本次生效。`tela_autostart: false` 时只提示、不代拉。**可执行文件**：`tela_bin` > `TELA_BIN` > `PATH`。`project.json` 的 `timeout_s` / `poll_s` 对两条通道都生效（缺省 3600 秒 / 2 秒）。
 

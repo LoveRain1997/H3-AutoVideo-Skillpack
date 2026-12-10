@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -71,6 +72,40 @@ def read_json(path: Path, label: str):
         raise ProbeError(f"{label} 不存在：{path}")
     except (OSError, ValueError) as e:
         raise ProbeError(f"{label} 读取失败：{e}")
+
+
+BUILD_DIR_RE = re.compile(r"^tela-v(\d+)\.(\d+)\.(\d+)$")
+
+
+def newer_build_note(tela: str) -> str:
+    """TELA_BIN 指向旧二进制、而同目录 build/ 下已有更新时的提醒。
+
+    版本取自目录名（build/tela-vX.Y.Z/bin/tela[.exe]），不额外跑子进程；
+    只提示、不改环境：探测到的版本才是实际会跑的版本，装新包不等于用上新包。"""
+    p = Path(tela).resolve()
+    if p.parent.name != "bin":
+        return ""
+    m = BUILD_DIR_RE.match(p.parent.parent.name)
+    build = p.parent.parent.parent
+    if not m or build.name != "build" or not build.is_dir():
+        return ""
+    cur = tuple(int(x) for x in m.groups())
+    best = None
+    for d in build.iterdir():
+        dm = BUILD_DIR_RE.match(d.name)
+        if not dm:
+            continue
+        v = tuple(int(x) for x in dm.groups())
+        exe = d / "bin" / ("tela.exe" if os.name == "nt" else "tela")
+        if exe.is_file() and v > cur and (best is None or v > best[0]):
+            best = (v, d.name, exe)
+    if not best:
+        return ""
+    cur_s = ".".join(map(str, cur))
+    new_s = ".".join(map(str, best[0]))
+    return (f"tela 当前用的是 {cur_s}（{p}），但 {build} 下已有更新的 {best[1]}（{new_s}）。"
+            f"要用新版请改 TELA_BIN，或在命令里传 --tela-bin \"{best[2]}\"；"
+            f"否则生成仍跑 {cur_s}")
 
 
 def run_doctor(tela: str, models: str | None) -> dict:
@@ -552,6 +587,9 @@ def check(a: argparse.Namespace) -> int:
     for p in (str(tela), models_dir):
         if p and not p.isascii():
             notes.append(f"路径含非 ASCII 字符：Tela 是窄字符入口，可能读不了（{p}）")
+    note = newer_build_note(str(tela))
+    if note:
+        notes.append(note)
 
     total = sum(m["approx_gb"] or 0 for m in missing)
     installed = sorted(c.get("name") for c in (models.get("checkpoints") or []))
