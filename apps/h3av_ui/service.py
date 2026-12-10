@@ -301,6 +301,7 @@ class H3avService:
 
     def task_start(self, project: str, *, segments: str = "",
                    from_seg: str = "", to_seg: str = "",
+                   build_only: bool = False, generate_only: bool = False,
                    dry_run: bool = False) -> dict:
         args = ["task", "start", str(project)]
         if segments:
@@ -309,6 +310,10 @@ class H3avService:
             args += ["--from", str(from_seg)]
         if to_seg:
             args += ["--to", str(to_seg)]
+        if build_only:
+            args.append("--build-only")
+        if generate_only:
+            args.append("--generate-only")
         if dry_run:
             args.append("--dry-run")
         return self.run_json(*args)

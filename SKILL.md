@@ -39,6 +39,8 @@ python scripts/h3av_ui.py
 
 「引擎」页是只读视图中心：显示当前 `active_engine`、ComfyUI/Tela 的状态（`ready / stale / missing / invalid / mismatch`）、配置与工作流；派生、校验、切换全部走 `project engine ...`。ComfyUI 视图过期时拒绝用旧节点图继续生成；Tela 缺少已登记模板时直接报缺失，不做机械逆向。
 
+菜单里的“构建 / 构建试跑 / 生成”也统一转成 `task start --build-only / --generate-only`，与任务页共用状态、日志和暂停/停止语义，不再直接跑 `task/build.py` / `run_all.py`。
+
 工程不放进 Skillpack 本体：新建时选父目录（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名 + `dance`/`drama` 模板，建完自动登记并选中。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
 
 ```bash
