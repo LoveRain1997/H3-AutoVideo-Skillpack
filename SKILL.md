@@ -27,7 +27,7 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 用户私人知识通过 `python scripts/h3av.py knowledge register <目录>` 只读登记、`knowledge search` 检索、`knowledge verify` 校验指纹；个人数据永不写入本仓库或公开清单。宿主的生命周期 Hook 只是可选自动化适配，不承载任何核心逻辑，参见 `references/HOST_ADAPTERS.md`。
 
-**版本与升级**：包版本唯一权威是仓库根的 `VERSION.json`（`package_version`，SemVer）；`h3av.py manifest` 把它同步进 `PACKAGE_MANIFEST.json`，`h3av.py doctor` 校验两者一致。用户问"什么版本/怎么升级"时跑 `python scripts/h3av.py version`（或 `--version`），它给出仓库地址 <https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> 与两步升级路径（`git pull --ff-only` → 重跑安装脚本 → `doctor`）。只查新版不改动文件用 `h3av.py update --check`（只读、24h 缓存、离线不阻塞）。**不要手改清单里的 version。**
+**版本与升级**：包版本唯一权威是仓库根的 `VERSION.json`（`package_version`，SemVer）；`h3av.py manifest` 把它同步进 `PACKAGE_MANIFEST.json`，`h3av.py doctor` 校验两者一致。用户问"什么版本/怎么升级"时跑 `python scripts/h3av.py version`（或 `--version`），它给出仓库地址 <https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> 与两步升级路径（`git pull --ff-only` → 重跑安装脚本 → `doctor`）。只查新版不改动文件用 `h3av.py update --check`（只读、24h 缓存、离线不阻塞）。**Python / 核心 / Tela 的支持范围用 `python scripts/h3av.py compat`（`--json` 给 Agent）；最低 Python 3.9、Tela 0.4.31，验证基线 0.5.4，高于基线只提示先冒烟，不冒充已支持。不要手改清单里的 version。**
 
 ## 桌面工程台（tkinter，零依赖）
 

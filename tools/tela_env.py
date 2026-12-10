@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -106,6 +107,17 @@ def newer_build_note(tela: str) -> str:
     return (f"tela 当前用的是 {cur_s}（{p}），但 {build} 下已有更新的 {best[1]}（{new_s}）。"
             f"要用新版请改 TELA_BIN，或在命令里传 --tela-bin \"{best[2]}\"；"
             f"否则生成仍跑 {cur_s}")
+
+
+def _compat_module():
+    """同目录的 compat.py（构建时随探针一起复制进工程）；缺了就不展示兼容性，不报错。"""
+    path = Path(__file__).resolve().parent / "compat.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("_h3_compat", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def run_doctor(tela: str, models: str | None) -> dict:
@@ -491,6 +503,13 @@ def check(a: argparse.Namespace) -> int:
     models_dir = str(models.get("dir") or "")
     issues: list[str] = []
     notes: list[str] = []
+    compat = _compat_module()
+    tela_compat = compat.tela_status((), tela) if compat else None
+    if tela_compat:
+        if tela_compat["blocking"]:
+            issues.extend(tela_compat["notes"])
+        else:
+            notes.extend(tela_compat["notes"])
 
     # ---- 显卡与媒体工具 ----
     if not gpu.get("ok"):
@@ -607,6 +626,7 @@ def check(a: argparse.Namespace) -> int:
         "models_dir": models_dir, "checked_against": label,
         "installed_checkpoints": installed,
         "missing": missing, "issues": issues, "notes": notes,
+        "tela_compatibility": tela_compat,
         "recommended_profile": recommend_vram(profiles, gpu.get("vram_total_mb")),
         "policy_hint": {"tela_bin": str(tela), "tela_models": models_dir,
                         "tela_transport": "server",
@@ -622,6 +642,12 @@ def check(a: argparse.Namespace) -> int:
     vram = gpu.get("vram_total_mb")
     print(f"环境状态 : {result['state']}（{'设计阶段可继续' if issues else '可执行'}）")
     print(f"tela     : {tela}")
+    if tela_compat:
+        state = {"below_min": "低于最低支持", "newer_untested": "高于验证基线，未验证",
+                 "tested": "已验证基线", "supported": "支持范围内",
+                 "unknown": "版本未识别"}.get(tela_compat["state"], tela_compat["state"])
+        print(f"兼容性   : Tela {tela_compat['version']}（{state}；"
+              f"支持 {tela_compat['min']}–{tela_compat['tested']}，更高版本需先冒烟）")
     print(f"显卡     : {gpu.get('name') or '未检测到'}（sm_{cc}"
           + (f"，{vram / 1024:.0f} GB 显存" if isinstance(vram, (int, float)) and vram else "") + "）")
     print(f"模型目录 : {models_dir or '（未找到）'}")

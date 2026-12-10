@@ -13,6 +13,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+if sys.version_info[:2] < (3, 9):
+    print(f"Python {sys.version.split()[0]} 低于最低要求 3.9："
+          "工程台需要 Python 3.9+（建议 3.13），请设置 H3AV_PYTHON 或换 PATH。",
+          file=sys.stderr)
+    raise SystemExit(3)
+
 REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))

@@ -35,6 +35,8 @@ import json
 import os
 import platform
 import re
+import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -324,6 +326,65 @@ def cmd_version(a) -> int:
     if a.json:
         print(json.dumps(f, ensure_ascii=False))
     return 0
+
+
+def _tela_runtime():
+    """(路径, 来源, 版本文本)。只跑 `tela --version`，不启动服务、不改文件。"""
+    path, source = "", ""
+    for key in ("TELA_BIN", "H3AV_TELA_BIN"):
+        if os.environ.get(key):
+            path, source = os.environ[key], key
+            break
+    if not path:
+        found = shutil.which("tela")
+        if found:
+            path, source = found, "PATH"
+    if not path:
+        return "", "未检测到", ""
+    try:
+        p = subprocess.run([path, "--version"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=20)
+        out = ((p.stdout or "") + "\n" + (p.stderr or "")).strip()
+    except Exception as exc:  # 不存在 / 无执行权限 / 超时
+        return path, source, f"读取失败：{exc}"
+    return path, source, out
+
+
+def cmd_compat(a) -> int:
+    from compat import python_status, tela_status, tela_version_from_path, version_text, version_tuple
+
+    f = version_facts()
+    py = python_status()
+    path, source, raw = _tela_runtime()
+    v = version_tuple(raw) or tela_version_from_path(path)
+    tela = tela_status(v, path or None)
+    core = version_tuple(f.get("core_version"))
+    min_core = version_tuple(f.get("min_core_version"))
+    core_ok = bool(core and min_core and core >= min_core)
+
+    if a.json:
+        print(json.dumps({"package": f, "python": py,
+                          "tela": dict(tela, path=path or None, source=source,
+                                       raw=raw or None),
+                          "core_ok": core_ok}, ensure_ascii=False))
+        return 0 if (not py["blocking"] and not tela["blocking"] and core_ok) else 1
+
+    print(f"包       : {f['package_version'] or '-'}（核心 {f['core_version'] or '-'}，"
+          f"最低核心 {f['min_core_version'] or '-'}"
+          f"{'' if core_ok else '，低于要求'}）")
+    print(f"Python   : {py['version']}（{'可用' if py['state'] == 'ok' else py['state']}；"
+          f"支持 {version_text((3, 9))}+，验证到 {version_text((3, 13))}）")
+    state = {"below_min": "低于最低支持", "newer_untested": "高于验证基线，未验证",
+             "tested": "已验证基线", "supported": "支持范围内",
+             "unknown": "版本未识别"}.get(tela["state"], tela["state"])
+    print(f"Tela     : {tela['version']}（{state}；支持 {tela['min']}–{tela['tested']}）")
+    if path:
+        print(f"           路径 {path}（来自 {source}）")
+    else:
+        print("           路径 未检测到（engine=tela 的工程启动前需安装 / 设置 TELA_BIN）")
+    for note in py["notes"] + tela["notes"]:
+        print("  - " + note)
+    return 0 if (not py["blocking"] and not tela["blocking"] and core_ok) else 1
 
 
 def refresh_install_snapshot() -> bool:
@@ -692,6 +753,11 @@ def cmd_knowledge_verify(a) -> int:
 
 
 def main() -> int:
+    if sys.version_info[:2] < (3, 9):
+        print(f"Python {platform.python_version()} 低于最低要求 3.9："
+              "工程台与 Runner 需要 Python 3.9+（建议 3.13）。"
+              "设置 H3AV_PYTHON 或把 3.9+ 加到 PATH 后重试。", file=sys.stderr)
+        return 3
     argv = sys.argv[1:]
     if argv and argv[0] in PROJECT_CLI_CMDS:
         return dispatch_project_cli(argv)
@@ -704,6 +770,8 @@ def main() -> int:
     sub.add_parser("status")
     ver = sub.add_parser("version", help="版本、仓库地址与升级步骤")
     ver.add_argument("--json", action="store_true")
+    cp = sub.add_parser("compat", help="Python / 核心 / Tela 版本支持范围与能力门槛")
+    cp.add_argument("--json", action="store_true")
     doc = sub.add_parser("doctor")
     doc.add_argument("--strict", action="store_true",
                      help="文件指纹不符也算失败（发布/CI 用）")
@@ -723,6 +791,7 @@ def main() -> int:
     if a.cmd == "init": return cmd_init(a)
     if a.cmd == "status": return cmd_status(a)
     if a.cmd == "version": return cmd_version(a)
+    if a.cmd == "compat": return cmd_compat(a)
     if a.cmd == "doctor": return cmd_doctor(a)
     if a.cmd == "manifest": return cmd_manifest(a)
     if a.cmd == "skill-source": return cmd_skill_source(a)

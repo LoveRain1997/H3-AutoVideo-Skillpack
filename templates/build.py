@@ -1584,6 +1584,10 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
     if probe_src.is_file():
         shutil.copyfile(probe_src, probe_dst)
         print(f"  复制 Tela 探针: {probe_dst.relative_to(root)}")
+        # 兼容性矩阵跟探针一起走：任务移到别的机器仍能提示版本支持范围。
+        compat_src = tools / "compat.py"
+        if compat_src.is_file():
+            shutil.copyfile(compat_src, root / "tools" / "compat.py")
         # profiles.json 是探针的数据源：任务内放一份，任务脱离仓库仍能解析权重。
         prof_src = repo / "templates" / "tela" / "profiles.json"
         prof_dst = root / "tela" / "profiles.json"

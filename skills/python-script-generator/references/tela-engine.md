@@ -163,6 +163,8 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 **0.5.x 接口变化（2026-12-10 核对 0.5.4）**：
 
+> **版本门槛**：最低 **0.4.31**，验证基线 **0.5.4**；高于 0.5.4 视为未验证，先跑 `tools/engine_smoke_matrix.py`。**0.4.36+** 才有单请求多 guide 槽，**0.5.0+** 才有 `serve --api-key` 与文本量化 `auto|nvfp4|nvfp4a8`。`python scripts/h3av.py compat` 会按本机 `TELA_BIN` 打印实际判定；`tools/tela_env.py check` 也会带一行「兼容性」。低于 0.4.31 由探针和 Runner 直接阻断，不静默降级。
+
 - `/v1/videos` 的异步任务流（202 → 轮询 `status`/`progress` → `/content` → `DELETE`）不变；老的同步 `/render` 已被官方标成 deprecated shim（带 `Deprecation: true` 头），本包从未使用，不要迁回去。
 - **鉴权**：`serve --api-key` / `TELA_API_KEY` 会拦下 `/v1/*`、`/free`、`/render`。Runner 读取同一个 `TELA_API_KEY` 并给所有 Tela 请求带 `Authorization: Bearer …`；启动器拉起的 serve 继承环境变量，因此两端一致。用户手动起服并设了 key 时，Runner 所在进程也要有同名环境变量。
 - `--quant text` 新增 `auto|nvfp4|nvfp4a8`，缺省由 `int8` 改为 `auto`（有 w4a8 / nvfp4a8 文本编码器时会自动选）。本包仍显式写 `text=int8`（`execution-policy.json.tela_text_quant`），保证不同机器产物一致；要用 4-bit 文本编码器就显式改这个字段，不要依赖 auto。
