@@ -1047,12 +1047,25 @@ def _strip_block(text: str, begin: str, end: str) -> str:
 
 
 def _scope_hits(scope: str, sid: str, index: int) -> bool:
-    """assets[].scope 的朴素匹配：全片 / 段 id / 序号。匹配不上就是不参与基线。"""
+    """assets[].scope 的匹配：全片 / 段 id / 序号 / 数字区间。
+
+    区间写法（`S01-S19`、`S01~S19`、`1-19`）必须认：真实舞蹈工程就是这么写
+    「主角参考覆盖全片」的，不认会被静默跳过，那一段就丢了身份锚点而不报错。
+    """
     s = str(scope or "").strip()
     if s in ALL_SCOPE:
         return True
     parts = [p.strip() for p in re.split(r"[,，/\s]+", s) if p.strip()]
-    return sid in parts or str(index) in parts
+    if sid in parts or str(index) in parts:
+        return True
+    here = re.search(r"(\d+)$", sid)
+    for p in parts:
+        m = re.fullmatch(r"[A-Za-z]*(\d+)\s*[-~—–]\s*[A-Za-z]*(\d+)", p)
+        if m and here:
+            lo, hi = sorted((int(m.group(1)), int(m.group(2))))
+            if lo <= int(here.group(1)) <= hi:
+                return True
+    return False
 
 
 def _comfy_slot_label(scene_map: dict, i: int) -> str:
@@ -1080,18 +1093,29 @@ def load_reference_map(root: Path) -> dict | None:
 
 
 def _map_assets(doc: dict) -> dict:
-    """assets 以 label 建索引；label 就是提示词标签（<Picture 1> 等）。"""
-    out = {}
+    """assets 以 label 建索引；label 就是提示词标签（<Picture 1> 等）。
+
+    同一个标签可以出现多次——不同段用同一编号指不同的图（例如 S13 的
+    `<Picture 2>` 是第二人物，其它段的 `<Picture 2>` 是主角）。以前按 label
+    直接覆盖，后登记的赢，先前那张就凭空消失：S13 的身份锚点因此丢失而不报错。
+    重复时改用 `label#2`、`label#3` 作键，按 label 精确查仍是第一条。
+    """
+    out: dict = {}
+    seen: dict = {}
     for a in doc.get("assets") or []:
         if not isinstance(a, dict) or not a.get("label"):
             continue
-        out[str(a["label"])] = a
+        key = str(a["label"])
+        if key in out:
+            seen[key] = seen.get(key, 1) + 1
+            key = f"{key}#{seen[key]}"
+        out[key] = a
     return out
 
 
-def _entry_from_asset(a: dict) -> dict:
+def _entry_from_asset(a: dict, key: str = "") -> dict:
     return {
-        "asset_id": str(a.get("label")),
+        "asset_id": str(key or a.get("label") or ""),
         "file": str(a.get("source") or ""),
         "source": str(a.get("source") or ""),
         "role": str(a.get("role") or "identity_costume"),
@@ -1308,9 +1332,14 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
         have_files = {e["file"] for e in base}
         baseline = []
         for lab, a in labels.items():
+            # 音轨也登记在 assets 里（<Audio 1>），但它不是图片参考：
+            # 注进来会被当成 <Picture N> 去校验图片存在性，报「参考图不存在 xxx.mp3」。
+            # 音频走 video_map.audio_input 那条独立通道。
+            if str(lab).lower().startswith("<audio"):
+                continue
             if not _scope_hits(a.get("scope"), sid, idx + 1):
                 continue
-            e = _entry_from_asset(a)
+            e = _entry_from_asset(a, lab)
             if not e["file"] or e["asset_id"] in have_ids:
                 continue
             if not e.get("crop") and e["file"] in have_files:
@@ -1337,7 +1366,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                     errs.append(f"段 {sid}: per_segment.add 引用了未登记的素材 {lab}"
                                 f"（可登记在 {REFERENCE_MAP_FILE} 的 assets）")
                     continue
-                e = _entry_from_asset(a)
+                e = _entry_from_asset(a, str(lab))
                 if e["asset_id"] not in {x["asset_id"] for x in entries}:
                     entries.append(e)
             for lab in declared.get("remove") or []:
@@ -2130,12 +2159,17 @@ def engine_policy_for(project: dict, tela_view: dict | None, cfg: dict) -> dict:
 
 
 def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
-                           repo: Path, tela: dict, ledger_cfg: dict | None = None) -> list[str]:
+                           repo: Path, tela: dict, ledger_cfg: dict | None = None,
+                           overrides: dict | None = None) -> list[str]:
     """在 ComfyUI 工程里补一份完整自洽的 Tela 视图。
 
     主 project.json 保持 ComfyUI 语义不变，只记录指针与 checkpoint/quant；
     切引擎时用 --config project.tela.json 跑 Tela。两份都出自同一次 build，
     因此 serve 的 --checkpoint/--quant 与 Runner 请求不会指向两套东西。
+
+    overrides 是 build-config 里 workflows[].set_inputs 的单节点覆盖（形如
+    {"1": {"audio": "forced"}}）：它不是 ComfyUI 节点映射，而是模板参数，
+    例如舞蹈原曲必须 audio=forced 才不会被模型另生成一条音轨。
     """
     notes: list[str] = []
     # 一个工程可能混用多种生成模式（例如 Ref2VA 主体 + FL2VA 转场镜头）。
@@ -2160,11 +2194,17 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
         tela_ledger = load_repo_module(repo, "parameter_ledger")
 
     vid_by_mode: dict[str, tuple[dict, str]] = {}
+    tpl_over = (overrides or {}).get("1") or {}
     for mode in modes_used:
         tpl = TELA_VIDEO_MODES[mode]
         vid = read_json(repo / "templates" / "tela" / tpl, f"Tela 视频模板 {tpl}")
-        vid["1"]["inputs"]["checkpoint"] = tela["checkpoint"]
-        vid["1"]["inputs"]["quant"] = tela["quant"]
+        # 模板参数覆盖（audio / spark / cfg / prompt_neg …）先落，再定 checkpoint/quant：
+        # 覆盖里显式给了权重就以它为准，否则用工程级（tela）那份。
+        for k, v in tpl_over.items():
+            if k not in ("checkpoint", "quant"):
+                vid["1"]["inputs"][k] = v
+        vid["1"]["inputs"]["checkpoint"] = tpl_over.get("checkpoint") or tela["checkpoint"]
+        vid["1"]["inputs"]["quant"] = tpl_over.get("quant") or tela["quant"]
         if tela_ledger is not None:
             r_tela = tela_ledger.resolve(ledger_cfg, "tela", graph=vid)
             errs_t = [i for i in tela_ledger.verify(r_tela, vid, "tela") if i["level"] == "error"]
@@ -2516,8 +2556,13 @@ def main() -> int:
             pack = find_skillpack_root(cfg)
             tela_probe = probe_tela_available(pack)
             if tela_probe.get("ok"):
+                # 模板参数覆盖只认单工作流工程：多份 workflows 各自的 set_inputs
+                # 落到同一份单节点模板上会互相覆盖，那属于没定义的行为。
+                wfs = [w for w in (cfg.get("workflows") or []) if isinstance(w, dict)]
+                over = (wfs[0].get("set_inputs") or {}) if len(wfs) == 1 else {}
                 notes.extend(stage_tela_dual_engine(project, root, writes, pack, tela_probe,
-                                                   ledger_cfg=cfg.get("parameters")))
+                                                   ledger_cfg=cfg.get("parameters"),
+                                                   overrides=over))
                 tela_view = tela_probe
                 print(f"  检测到 Tela 可用：已同时生成 {TELA_PROJECT_NAME}"
                       f"（checkpoint={tela_probe['checkpoint']} / quant={tela_probe['quant']}）")
