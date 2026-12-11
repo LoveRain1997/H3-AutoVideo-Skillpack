@@ -130,6 +130,8 @@ Audio relation:
 
 When audio is only a timing guide, state `partially_copy` and note that it supplies rhythm only.
 
+**Voice-timbre reference** is a distinct use: a supplied voice sample informs one speaker's timbre/delivery without copying its original words or signal. Bind that `<Audio N>` to the target speaker's `(Sx)` in `subject_definitions`, state `reference` in `retention_analysis`, and keep the same `(Sx)` in the body. Never label it `fully_copy` and never emit `<Audio N>` when the workflow has no audio input.
+
 **Audio input contract**: the audio file delivered to a segment is already the complete, pre-cut soundtrack for that segment (`audio_file` → `ref_audio_0`). Use it in full, from the first frame to the last. The relationship word is `fully_copy` for this case. Original-track offsets belong in `cuts_manifest.json`, which records how the full song was split; never repeat that metadata in the H3 body. A segment without its own `audio_file` has no `<Audio 1>` to inject - write the soundscape in words instead.
 
 ## 5. Shot and time syntax
@@ -293,6 +295,8 @@ Failures become `review-report/v1` findings (dimension + severity + evidence loc
 
 - **Speaker IDs are per Job.** `(S1)` is the first voice that actually sounds inside that Job's own timeline; IDs do not carry across Jobs. In a 13-Job drama the same character may be `(S1)` in S01 and `(S2)` in S05. Do not renumber to keep one character's ID "stable across the film", and state the convention in the delivery notes so the reader is not surprised.
 - **Voice identity is not the speaker ID.** The plan's `voice_profiles[].voice_id` (VOICE-001) is the cross-Job character voice; `(S1)` is only this prompt's sounding order. Write the voice description from the profile once, then reuse it, so the same character does not change timbre between Jobs.
+- **Fixed voice text is copied, not paraphrased.** At a character's first speech in every independent Job, use the exact `voice_description` from that character's effective Voice Profile, then keep the same `(Sx)` across all Shots in this Job. Emotions and volume go in the delivery clause, never in a rewritten base voice. A Job that starts with the same character still needs the fixed description; the model does not remember the previous Job.
+- **`<Audio N>` voice reference is not `fully_copy`.** When an audio input is supplied only for a speaker's timbre/delivery, define it in `subject_definitions` against that speaker's `(Sx)`, label the relation `reference`, and do not reuse its original dialogue or claim signal-level cloning. `fully_copy` is reserved for a pre-cut complete soundtrack. If the workflow/template has no audio slot, do not write `<Audio N>` as if it were injected.
 - **A voice from behind a subjective camera**: `the man whose eyes the camera is (S1) says, off-screen, <d>...</d>`. The speaker gets no `<Subject N>` unless a reference asset defines him.
 - **Ambiguous constraints are settled by asking the user, not by default.** When a user constraint can be read more than one way (`the man does not appear`: may his hands enter a first-person frame?), write the reading you used into the plan and list it as an explicit question in the delivery summary.
 

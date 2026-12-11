@@ -66,6 +66,15 @@
    "label": "<Picture 2>",
    "role": "identity_costume",
    "source": "refs/character-sheet.jpg",
+   "character_id": "CHAR-A",
+   "state_key": "costume_sheet",
+   "authority_dimensions": [
+    "costume",
+    "hair_makeup"
+   ],
+   "effective_scope": [
+    "all"
+   ],
    "controls": [
     "服装",
     "发型"

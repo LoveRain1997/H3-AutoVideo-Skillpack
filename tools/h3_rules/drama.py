@@ -194,6 +194,147 @@ def norm_speech(s: str) -> str:
     return s.strip().strip(" ,.;:!?—–-").lower()
 
 
+def voice_description_hash(text: str) -> str:
+    import hashlib
+    return hashlib.sha256(" ".join(str(text or "").split()).encode("utf-8")).hexdigest()
+
+
+def audit_voice_registry(plan: dict, aud: "Audit") -> dict[str, dict]:
+    """Structural voice checks: one base profile per character/language, valid
+    variants, and every dialogue line bound to a matching profile."""
+    profiles = [p for p in plan.get("voice_profiles", []) if isinstance(p, dict)]
+    by_id: dict[str, dict] = {}
+    for p in profiles:
+        vid = p.get("voice_id")
+        if not vid:
+            aud.error("E_VOICE_ID_MISSING", "voice_profiles", "voice profile without voice_id")
+            continue
+        if vid in by_id:
+            aud.error("E_VOICE_ID_DUPLICATE", "voice_profiles", f"duplicate voice_id {vid}")
+        by_id[vid] = p
+        declared = p.get("description_hash")
+        actual = voice_description_hash(p.get("voice_description", ""))
+        if declared and declared != actual:
+            aud.error("E_VOICE_DESCRIPTION_HASH", f"voice_profiles.{vid}",
+                      f"description_hash does not match voice_description ({actual})")
+        if (p.get("voice_kind") or "base") == "variant":
+            if not p.get("variant_of") or not p.get("scope"):
+                aud.error("E_VOICE_VARIANT_SCOPE", f"voice_profiles.{vid}",
+                          "voice_kind=variant requires variant_of and scope")
+            elif p.get("variant_of") not in by_id:
+                aud.error("E_VOICE_VARIANT_UNKNOWN", f"voice_profiles.{vid}",
+                          f"variant_of {p.get('variant_of')!r} does not exist")
+            elif by_id[p.get("variant_of")].get("character_id") != p.get("character_id"):
+                aud.error("E_VOICE_VARIANT_CHARACTER", f"voice_profiles.{vid}",
+                          "variant_of belongs to another character")
+
+    # One base identity per character per language. Multiple languages or an
+    # explicitly scoped variant are allowed; two competing base profiles are not.
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for p in profiles:
+        if (p.get("voice_kind") or "base") == "base":
+            key = (str(p.get("character_id") or ""), str(p.get("language") or ""))
+            groups.setdefault(key, []).append(p)
+    for (cid, language), rows in groups.items():
+        if len(rows) > 1:
+            aud.error("E_VOICE_PROFILE_DUPLICATE", "voice_profiles",
+                      f"{cid}/{language} has {len(rows)} base profiles; use one base and scoped variants")
+
+    for line in plan.get("dialogue_lines", []) or []:
+        if not isinstance(line, dict):
+            continue
+        lid = line.get("line_id")
+        vid = line.get("voice_profile_id")
+        cid = line.get("character_id")
+        if not vid:
+            aud.error("E_VOICE_BINDING_MISSING", f"dialogue_lines.{lid}",
+                      "实际发声行没有 voice_profile_id；不允许静默绑定")
+            continue
+        prof = by_id.get(vid)
+        if prof is None:
+            aud.error("E_VOICE_BINDING_UNKNOWN", f"dialogue_lines.{lid}",
+                      f"voice_profile_id {vid!r} does not exist")
+        elif prof.get("character_id") != cid:
+            aud.error("E_VOICE_CHARACTER_MISMATCH", f"dialogue_lines.{lid}",
+                      f"{vid} belongs to {prof.get('character_id')!r}, not {cid!r}")
+    return by_id
+
+
+def audit_voice_prompt(body: str, expected: dict, by_id: dict[str, dict],
+                       aud: "Audit", loc: str) -> None:
+    """Prompt-side deterministic checks. Whether it sounds like the same person
+    remains an audio/independent review question."""
+    for lid, line in expected.items():
+        prof = by_id.get(line.get("voice_profile_id"))
+        if not prof:
+            continue
+        desc = str(prof.get("voice_description") or "")
+        if desc and " ".join(desc.split()) not in " ".join(body.split()):
+            aud.note("N_VOICE_DESCRIPTION_ABSENT", loc,
+                     f"{lid} 的固定声线描述没有逐字出现在正文；音色是否仍一致交听辨/评审")
+        if prof.get("reference_audio_id") and "<Audio" not in body:
+            aud.note("N_VOICE_AUDIO_REFERENCE_ABSENT", loc,
+                     f"{lid} 声明了 reference_audio_id，但正文没有 <Audio N>；"
+                     "若当前工作流没有音频槽位，不得在文字里假装已注入")
+
+
+def _appearance_ids(job: dict, side: str) -> dict[str, frozenset[str]]:
+    out: dict[str, frozenset[str]] = {}
+    for c in (job.get(side) or {}).get("characters", []) or []:
+        if not isinstance(c, dict):
+            continue
+        cid = c.get("character_id")
+        ids = c.get("appearance_state_asset_ids") or []
+        if cid and ids:
+            out[cid] = frozenset(ids)
+    return out
+
+
+def audit_appearance_state(plan: dict, root: Path, aud: "Audit") -> None:
+    """Check declared visual-state asset refs and unexplained adjacent changes."""
+    assets: dict[str, dict] = {}
+    rel = plan.get("asset_registry_ref")
+    p = (root / rel) if rel and not Path(rel).is_absolute() else (Path(rel) if rel else None)
+    if p and p.is_file():
+        try:
+            assets = {a.get("asset_id"): a for a in json.loads(p.read_text(encoding="utf-8"))
+                      .get("assets", []) if isinstance(a, dict) and a.get("asset_id")}
+        except (OSError, json.JSONDecodeError):
+            assets = {}
+    for sc in plan.get("scenes", []) or []:
+        previous = None
+        for job in sc.get("jobs", []) or []:
+            for side in ("handoff_in", "handoff_out"):
+                for c in (job.get(side) or {}).get("characters", []) or []:
+                    if not isinstance(c, dict):
+                        continue
+                    cid = c.get("character_id")
+                    for aid in c.get("appearance_state_asset_ids") or []:
+                        asset = assets.get(aid)
+                        if asset is None:
+                            aud.error("E_APPEARANCE_STATE_MISSING", f"{job.get('job_id')}.{side}",
+                                      f"{cid} references unknown asset {aid}")
+                        elif asset.get("owner_id") != cid:
+                            aud.error("E_APPEARANCE_STATE_OWNER", f"{job.get('job_id')}.{side}",
+                                      f"{aid} belongs to {asset.get('owner_id')!r}, not {cid!r}")
+                        elif asset.get("status") != "active":
+                            aud.error("E_APPEARANCE_STATE_INACTIVE", f"{job.get('job_id')}.{side}",
+                                      f"{aid} status is {asset.get('status')!r}")
+            if previous is not None:
+                before = _appearance_ids(previous, "handoff_out")
+                after = _appearance_ids(job, "handoff_in")
+                transition = (job.get("handoff_in") or {}).get("appearance_transition") or {}
+                if not transition.get("reason"):
+                    for cid in sorted(set(before) | set(after)):
+                        if before.get(cid, frozenset()) != after.get(cid, frozenset()):
+                            aud.note("N_APPEARANCE_STATE_CHANGE", str(job.get("job_id")),
+                                     f"{cid} 的外观状态从 {sorted(before.get(cid, frozenset()))} "
+                                     f"变为 {sorted(after.get(cid, frozenset()))}，"
+                                     "但 handoff_in 没有 appearance_transition.reason；"
+                                     "换装/受伤/时间跳跃应有剧情依据")
+            previous = job
+
+
 def quoted(text: str) -> list[str]:
     return re.findall(r'"([^"\n]{2,})"', text)
 
@@ -250,6 +391,8 @@ def main(argv: list[str] | None = None) -> int:
     lines = {l["line_id"]: l for l in plan.get("dialogue_lines", [])}
     aud = Audit()
     stats: list[dict] = []
+    voice_by_id = audit_voice_registry(plan, aud)
+    audit_appearance_state(plan, root, aud)
 
     jobs = [(sc, jb) for sc in plan.get("scenes", []) for jb in sc.get("jobs", [])]
     scenes = proj.get("scenes", [])
@@ -357,6 +500,7 @@ def main(argv: list[str] | None = None) -> int:
 
         # 1 dialogue verbatim, read from the authoritative Scene clock
         expected = expected_lines(sc, job, lines)
+        audit_voice_prompt(body, expected, voice_by_id, aud, loc)
         declared = declared_channels(art)
         stats.append({
             "job": jid,

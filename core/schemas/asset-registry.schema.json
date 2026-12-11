@@ -16,12 +16,21 @@
         "required": ["asset_id", "asset_type", "owner_id", "canonical", "state_key", "path", "refs", "approval", "status"],
         "properties": {
           "asset_id": {"type": "string", "pattern": "^AST-[A-Za-z0-9-]+$"},
-          "asset_type": {"enum": ["character_anchor", "scene_anchor", "prop_anchor", "expression", "pose", "costume", "weather_time", "cg", "story_frame", "held_prop", "prop_state", "audio", "video", "other"]},
+          "asset_type": {"enum": ["character_anchor", "scene_anchor", "prop_anchor", "expression", "pose", "costume", "hair_makeup", "condition", "age_stage", "disguise", "weather_time", "cg", "story_frame", "held_prop", "prop_state", "audio", "video", "other"]},
           "owner_id": {"type": "string", "minLength": 1, "description": "Entity in canon (or an explicit scene/prop entity) that owns this asset."},
           "canonical": {"type": "boolean"},
           "canonical_asset_id": {"type": ["string", "null"], "description": "For variants: the canonical root this asset belongs under. Must be null when canonical=true."},
           "variant_of": {"type": ["string", "null"], "description": "Direct parent asset; must not form a cycle. Must be null when canonical=true."},
           "state_key": {"type": "string", "minLength": 1, "description": "Named state, e.g. base, smiling, torn_open."},
+          "state_family": {
+            "enum": ["identity", "costume", "hair_makeup", "condition", "age_stage", "disguise", "prop", "other"],
+            "description": "Optional state family for composable appearance packages. One character keeps one identity while costume/hair/condition/age states vary."
+          },
+          "effective_scope": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Optional scope where this state is valid, e.g. all, episode:EP01, scene:SC04, shot:SH12."
+          },
           "path": {"type": "string", "minLength": 1, "description": "Relative path from the project root."},
           "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
           "refs": {"type": "array", "items": {"type": "string", "pattern": "^REF-\\d{2,}$"}, "description": "References actually used to produce/approve this asset."},

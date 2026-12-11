@@ -60,6 +60,118 @@ def _read_json_or_none(path: Path) -> dict | None:
         return None
 
 
+def _norm_description(text) -> str:
+    return " ".join(str(text or "").split())
+
+
+def _description_hash(text) -> str:
+    return hashlib.sha256(_norm_description(text).encode("utf-8")).hexdigest()
+
+
+def _asset_map(root: Path, plan: dict) -> tuple[dict[str, dict], str | None]:
+    rel = plan.get("asset_registry_ref")
+    path = resolve(root, rel)
+    if not path or not path.is_file():
+        return {}, "asset_registry_missing"
+    doc = _read_json_or_none(path)
+    if not isinstance(doc, dict):
+        return {}, "asset_registry_unreadable"
+    return {a.get("asset_id"): a for a in doc.get("assets", [])
+            if isinstance(a, dict) and a.get("asset_id")}, None
+
+
+def _appearance_state(job: dict, assets: dict[str, dict]) -> tuple[list[dict], list[dict]]:
+    """Resolve declared visual-state assets for a Job's in/out handoff.
+
+    Missing, wrong-owner or retired assets are reported as structural errors.
+    Approval is reported separately: the user/director may still be reviewing it.
+    """
+    rows: list[dict] = []
+    errors: list[dict] = []
+    for side in ("handoff_in", "handoff_out"):
+        for c in (job.get(side) or {}).get("characters", []) or []:
+            if not isinstance(c, dict):
+                continue
+            cid = c.get("character_id")
+            ids = c.get("appearance_state_asset_ids") or []
+            resolved = []
+            for aid in ids:
+                asset = assets.get(aid)
+                if asset is None:
+                    errors.append({"code": "VISUAL_STATE_ASSET_MISSING",
+                                   "character_id": cid, "asset_id": aid,
+                                   "message": "appearance_state_asset_ids references an unregistered asset"})
+                    continue
+                if asset.get("owner_id") != cid:
+                    errors.append({"code": "VISUAL_STATE_OWNER_MISMATCH",
+                                   "character_id": cid, "asset_id": aid,
+                                   "message": f"asset owner is {asset.get('owner_id')!r}"})
+                if asset.get("status") != "active":
+                    errors.append({"code": "VISUAL_STATE_NOT_ACTIVE",
+                                   "character_id": cid, "asset_id": aid,
+                                   "message": f"asset status is {asset.get('status')!r}"})
+                approval = (asset.get("approval") or {}).get("status")
+                if approval not in ("approved",):
+                    errors.append({"code": "VISUAL_STATE_NOT_APPROVED",
+                                   "character_id": cid, "asset_id": aid,
+                                   "message": f"asset approval is {approval!r}; review before generation"})
+                resolved.append({
+                    "asset_id": aid,
+                    "state_key": asset.get("state_key"),
+                    "state_family": asset.get("state_family"),
+                    "asset_type": asset.get("asset_type"),
+                    "status": asset.get("status"),
+                    "approval": approval,
+                })
+            if ids:
+                rows.append({"character_id": cid, "side": side,
+                             "asset_ids": list(ids), "assets": resolved})
+    return rows, errors
+
+
+def _appearance_sets(job: dict, side: str) -> dict[str, frozenset[str]]:
+    out: dict[str, frozenset[str]] = {}
+    for c in (job.get(side) or {}).get("characters", []) or []:
+        if not isinstance(c, dict):
+            continue
+        cid = c.get("character_id")
+        ids = c.get("appearance_state_asset_ids") or []
+        if cid and ids:
+            out[cid] = frozenset(ids)
+    return out
+
+
+def _appearance_transition_warnings(scene: dict, job: dict) -> list[dict]:
+    """Report an unexplained state change across adjacent Jobs in one Scene."""
+    previous = None
+    for other in scene.get("jobs", []):
+        if other is job:
+            break
+        previous = other
+    if previous is None:
+        return []
+    before = _appearance_sets(previous, "handoff_out")
+    after = _appearance_sets(job, "handoff_in")
+    transition = (job.get("handoff_in") or {}).get("appearance_transition") or {}
+    explained = bool(transition.get("reason"))
+    warnings = []
+    for cid in sorted(set(before) | set(after)):
+        if before.get(cid, frozenset()) == after.get(cid, frozenset()):
+            continue
+        if explained:
+            continue
+        warnings.append({
+            "code": "APPEARANCE_STATE_CHANGED_WITHOUT_TRANSITION",
+            "character_id": cid,
+            "from": sorted(before.get(cid, frozenset())),
+            "to": sorted(after.get(cid, frozenset())),
+            "message": "相邻 Job 的外观状态不同，但 handoff_in 没有 appearance_transition.reason；"
+                       "若是剧情换装/受伤/时间跳跃，请补声明；否则检查是否继承了过期状态",
+        })
+    return warnings
+
+
+
 def _capability(root: Path, mode, engine) -> dict:
     """Look up video.h3.<mode> in the capability registry. Returns a factual record:
     status is verified / <declared status> / unregistered. Never a gate."""
@@ -199,12 +311,97 @@ def main(argv: list[str] | None = None) -> int:
                    "rule": "本句在上一 Job 已开始；不要在这里从头重说，按导演接缝处理"}
                   for ln in plan.get("dialogue_lines", []) if ln.get("line_id") in entering_ids]
 
-    # voice identity crosses Jobs; (S1)/(S2) are per-prompt speaker ids
-    voice_ids = {ln.get("voice_profile_id") for ln in lines if ln.get("voice_profile_id")}
-    voice_ids |= {c.get("voice_profile_id") for c in continuing if c.get("voice_profile_id")}
-    voice_profiles = [v for v in plan.get("voice_profiles", [])
-                      if v.get("voice_id") in voice_ids
-                      or (not voice_ids and v.get("character_id") in frame_chars)]
+    # voice identity crosses Jobs; (S1)/(S2) are per-prompt speaker ids.
+    # Do not filter profiles by the ids that happen to be filled in: a missing
+    # binding must be reported, not silently dropped from the context.
+    all_lines = list(lines) + list(continuing)
+    speaking_chars = {ln.get("character_id") for ln in all_lines if ln.get("character_id")}
+    profiles = [v for v in plan.get("voice_profiles", []) if isinstance(v, dict)]
+    by_voice = {v.get("voice_id"): v for v in profiles if v.get("voice_id")}
+    voice_binding_errors: list[dict] = []
+    selected_voice_ids: set[str] = set()
+    for ln in all_lines:
+        lid, cid = ln.get("line_id"), ln.get("character_id")
+        vid = ln.get("voice_profile_id")
+        if not vid:
+            voice_binding_errors.append({
+                "code": "VOICE_PROFILE_UNBOUND", "line_id": lid, "character_id": cid,
+                "message": "实际发声行没有 voice_profile_id；不要静默绑定或丢弃",
+            })
+            continue
+        prof = by_voice.get(vid)
+        if prof is None:
+            voice_binding_errors.append({
+                "code": "VOICE_PROFILE_UNKNOWN", "line_id": lid, "character_id": cid,
+                "voice_id": vid, "message": "voice_profile_id 不在 voice_profiles 中",
+            })
+            continue
+        selected_voice_ids.add(vid)
+        if prof.get("character_id") != cid:
+            voice_binding_errors.append({
+                "code": "VOICE_PROFILE_CHARACTER_MISMATCH", "line_id": lid,
+                "character_id": cid, "voice_id": vid,
+                "message": f"该 Voice Profile 属于 {prof.get('character_id')!r}",
+            })
+    for cid in sorted(speaking_chars):
+        if not any(v.get("character_id") == cid for v in profiles):
+            voice_binding_errors.append({
+                "code": "VOICE_PROFILE_MISSING", "character_id": cid,
+                "message": "实际发声角色没有任何 Voice Profile",
+            })
+
+    voice_profiles: list[dict] = []
+    for v in profiles:
+        vid, cid = v.get("voice_id"), v.get("character_id")
+        base = (v.get("voice_kind") or "base") == "base"
+        if vid in selected_voice_ids or (cid in speaking_chars and base):
+            if not any(x.get("voice_id") == vid for x in voice_profiles):
+                voice_profiles.append(v)
+    if not speaking_chars:
+        for v in profiles:
+            if v.get("character_id") in frame_chars and (v.get("voice_kind") or "base") == "base":
+                if not any(x.get("voice_id") == v.get("voice_id") for x in voice_profiles):
+                    voice_profiles.append(v)
+    voice_profile_hashes = {
+        v.get("voice_id"): _description_hash(v.get("voice_description"))
+        for v in voice_profiles if v.get("voice_id")
+    }
+
+    # Per-Job speaker slots: same character keeps one (Sx) across every Shot
+    # in this Job; the numbering may restart in the next independent Job.
+    speaker_order: list[str] = []
+    speaker_line_ids: dict[str, list[str]] = {}
+    for ev in dialogue_events:
+        lid = ev.get("line_id")
+        ln = next((x for x in all_lines if x.get("line_id") == lid), None)
+        cid = ln.get("character_id") if ln else ev.get("character_id")
+        if not cid:
+            continue
+        if cid not in speaker_order:
+            speaker_order.append(cid)
+            speaker_line_ids[cid] = []
+        if lid:
+            speaker_line_ids[cid].append(lid)
+    speaker_bindings = [
+        {"speaker_slot": f"S{i + 1}", "character_id": cid,
+         "voice_id": next((x.get("voice_profile_id") for x in all_lines
+                           if x.get("character_id") == cid and x.get("voice_profile_id")), None),
+         "line_ids": speaker_line_ids.get(cid, [])}
+        for i, cid in enumerate(speaker_order)
+    ]
+
+    # visual-state assets actually declared for this Job's entry/exit
+    assets_by_id, asset_registry_error = _asset_map(root, plan)
+    appearance_state, appearance_state_errors = _appearance_state(job, assets_by_id)
+    if asset_registry_error and any(
+            (c.get("appearance_state_asset_ids") or [])
+            for side in ("handoff_in", "handoff_out")
+            for c in (job.get(side) or {}).get("characters", []) or []):
+        appearance_state_errors.append({
+            "code": "ASSET_REGISTRY_MISSING", "message": asset_registry_error,
+        })
+    appearance_continuity_warnings = _appearance_transition_warnings(scene, job)
+
 
     # H3 capability: derived from the STRUCTURED h3_mode only (video.h3.<mode>).
     # Status and duration limit are facts copied from the registry; nothing here decides
@@ -219,6 +416,15 @@ def main(argv: list[str] | None = None) -> int:
     print(f"NOTE {args.job}: capability {capability['required_capability_id']} "
           f"status={capability['status']} provider={engine}; plan approval={approval} "
           "(facts for the director and the user, not a gate)", file=sys.stderr)
+    for err in voice_binding_errors:
+        print(f"NOTE {args.job}: {err['code']} {err.get('line_id') or err.get('character_id')}: "
+              f"{err['message']}", file=sys.stderr)
+    for err in appearance_state_errors:
+        print(f"NOTE {args.job}: {err['code']} {err.get('character_id') or ''} "
+              f"{err.get('asset_id') or ''}: {err['message']}", file=sys.stderr)
+    for warn in appearance_continuity_warnings:
+        print(f"NOTE {args.job}: {warn['code']} {warn['character_id']}: "
+              f"{warn['message']}", file=sys.stderr)
 
     # beats overlapping this job's window on the SCENE clock. Beat time_hint is
     # scene-local, so a job-local [0, dur] comparison silently picks the wrong beat
@@ -304,6 +510,12 @@ def main(argv: list[str] | None = None) -> int:
         "dialogue_lines": lines,
         "dialogue_lines_continuing": continuing,
         "voice_profiles": voice_profiles,
+        "voice_profile_hashes": voice_profile_hashes,
+        "voice_binding_errors": voice_binding_errors,
+        "speaker_bindings": speaker_bindings,
+        "appearance_state": appearance_state,
+        "appearance_state_errors": appearance_state_errors,
+        "appearance_continuity_warnings": appearance_continuity_warnings,
         "audio_handoff_in": (job.get("handoff_in") or {}).get("audio", {}),
         "audio_handoff_out": (job.get("handoff_out") or {}).get("audio", {}),
         "handoff_in": job.get("handoff_in", {}),
