@@ -5,7 +5,7 @@ description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉�
 
 # H3 AutoVideo Skillpack（舞蹈 + 短剧 + Galgame 统一包）
 
-> 三条边界（2026-12-11 修订）：创作阶段 AI 自主分析、导入知识、构思与写作，脚本不参与创意与艺术判断；每个规定的阶段交付边界必须经唯一公开入口 `python tools/h3av.py`（inspect / check / build / run）做确定性合同检查——**没通过不得宣布阶段完成，也不得进入依赖阶段**；`gate.py`、`final_format.py`、`verify_task_scaffold.py`、`check_deliverables.py` 是内部模块，AI 不直接调用。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
+> 三条边界（2026-12-11 修订）：创作阶段 AI 自主分析、导入知识、构思与写作，脚本不参与创意与艺术判断；每个规定的阶段交付边界必须经唯一公开入口 `python scripts/h3av.py`（inspect / check / build / run）做确定性合同检查——**没通过不得宣布阶段完成，也不得进入依赖阶段**；`gate.py`、`final_format.py`、`verify_task_scaffold.py`、`check_deliverables.py` 是内部模块，AI 不直接调用。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 > **主窗口写作（全业务线统一，权威源 `core/quality/director-sovereignty.md`）：提示词由主窗口的同一创作主体亲自写完，禁止 fan-out 子代理分批代写。可以委派渲染、校验与独立审计，但不得委派提示词写作。** 上下文/Token/吞吐限制不能成为外包写作或降规格的理由；装不下就缩小本轮写作范围、下一轮在主窗口继续，不把段落丢给代理。设计完整 → 自己写的样板合格 → 才继续逐批写；G1 写作前检查、G2 每批独立审计、G3 全片一致性，审计问题回主窗口修复。各业务线只引用权威源，不复制正文。
 
