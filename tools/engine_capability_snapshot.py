@@ -159,7 +159,13 @@ def _cf_video_mapping(graph: dict, loaders: list[str],
         if nid not in loads:
             issues.append(f"video_input.node={nid} 不是视频加载节点")
         elif ph and "{i}" in ph:
-            valid.append({"node": nid, "field": ph})
+            expanded = [ph.replace("{i}", str(i)) for i in range(8)]
+            hit = next((f for f in expanded
+                        if f in (nodes.get(nid) or {}).get("keys", set())), "")
+            if hit:
+                valid.append({"node": nid, "field": hit})
+            else:
+                issues.append(f"video_input.placeholder_field={ph} 展开后没有字段存在于节点 {nid}")
         elif field in (nodes.get(nid) or {}).get("keys", set()):
             valid.append({"node": nid, "field": field})
         else:
@@ -319,22 +325,32 @@ def _tela_facts(template: dict, label: str, profiles: dict,
             ins = v["inputs"]
             break
     facts = []
-    video_slot = "ref_video_0" in ins
+    video_slots = [k for k in ins if str(k).startswith("ref_video_")]
+    video_slot = bool(video_slots)
     vm = (video_map or {}).get("video_input") or {}
-    mapped = str(vm.get("field") or "").startswith("ref_video_")
-    runner_consumes = video_slot and mapped
+    node_id = str(vm.get("node") or "")
+    field = str(vm.get("field") or "")
+    node_inputs = ((template.get(node_id) or {}).get("inputs")
+                   if isinstance(template.get(node_id), dict) else None)
+    node_ok = isinstance(node_inputs, dict)
+    field_ok = bool(field) and field in (node_inputs or {}) and field.startswith("ref_video_")
+    runner_consumes = video_slot and node_ok and field_ok
     if runner_consumes:
         facts.append(_fact("creative-decision-feature", "guide_video", "available",
                            allowed=True, verification="runner_path_confirmed",
-                           evidence=[f"{label}: 模板含 ref_video_0",
-                                     f"video_map.video_input.field={vm.get('field')}",
+                           evidence=[f"{label}: 模板节点 {node_id} 含槽 {field}",
                                      "runner/run_all.py: video_input → ref_video_*"],
-                           reason="模板槽位与 Runner 注入路径同时成立"))
+                           reason="模板实际节点/槽位与 Runner 注入路径同时成立"))
     elif video_slot:
+        issues = []
+        if not node_ok:
+            issues.append(f"video_input.node={node_id or '缺失'} 不是模板实际节点")
+        if node_ok and not field_ok:
+            issues.append(f"video_input.field={field or '缺失'} 不在节点 {node_id} 的输入里")
         facts.append(_fact("creative-decision-feature", "guide_video", "unknown",
-                           allowed=None, evidence=[f"{label}: 模板含 ref_video_0",
-                                                   "工程 video_map 未映射到 ref_video_*"],
-                           reason="模板有槽，但工程没有声明消费路径，不能判可用"))
+                           allowed=None, evidence=[f"{label}: 模板含 {','.join(video_slots)}"]
+                           + issues,
+                           reason="模板有槽，但工程映射没有精确指向实际节点与槽位，不能判可用"))
     else:
         facts.append(_fact("creative-decision-feature", "guide_video", "unavailable",
                            allowed=False, evidence=[f"{label}: 模板无 ref_video_0"],
@@ -597,6 +613,13 @@ def collect(project: Path, repo: Path = REPO) -> dict:
     source_docs["continuity"] = {"schema_version": "continuity-capability/v1",
                                  "source": "tools/continuity_capability.py",
                                  "sha256": _sha(REPO / "tools" / "continuity_capability.py")}
+    source_docs["snapshot_compiler"] = {
+        "path": str(REPO / "tools" / "engine_capability_snapshot.py"),
+        "sha256": _sha(REPO / "tools" / "engine_capability_snapshot.py")}
+    source_docs["derivation_tools"] = [
+        {"path": str(REPO / "tools" / "enable_continue_chain.py"),
+         "sha256": _sha(REPO / "tools" / "enable_continue_chain.py")},
+    ]
     source_docs["runner"] = {"source": "runner/run_all.py",
                              "sha256": _sha(REPO / "runner" / "run_all.py"),
                              "status": "inspected"}
@@ -652,6 +675,19 @@ def revalidate(snapshot: dict, project: Path | None = None) -> dict:
     policy_changed = changed(
         "policy", REPO / "references" / "generation-continuity-policy.md",
         "generation-continuity-policy.md")
+    compiler_changed = changed(
+        "snapshot_compiler", REPO / "tools" / "engine_capability_snapshot.py",
+        "engine_capability_snapshot.py")
+    derivation_changed = False
+    for tool in sources.get("derivation_tools") or []:
+        p = Path(str(tool.get("path") or ""))
+        old = str(tool.get("sha256") or "")
+        if p.is_file() and old and _sha(p) != old:
+            notes.append(f"派生工具已变化：{p}")
+            derivation_changed = True
+        elif old and not p.is_file():
+            notes.append(f"派生工具已不存在：{p}")
+            derivation_changed = True
 
     for wf in sources.get("workflows") or []:
         label = str(wf.get("label") or "")
@@ -662,14 +698,20 @@ def revalidate(snapshot: dict, project: Path | None = None) -> dict:
             stale_scopes[label] = f"工作流 SHA256 已变化：{p}"
 
     if not (project_changed or build_changed or profiles_changed or runner_changed
-            or continuity_changed or policy_changed or stale_scopes):
+            or continuity_changed or policy_changed or compiler_changed
+            or derivation_changed or stale_scopes):
         return doc
 
     for f in doc.get("facts") or []:
         namespace = str(f.get("namespace") or "")
         scope = str(f.get("scope") or "")
         why = ""
-        if project_changed or build_changed:
+        if compiler_changed:
+            why = "快照编译器已变化，旧计算结果必须重新采集"
+        elif derivation_changed and (f.get("derivation")
+                                     or f.get("status") == "available_after_derivation"):
+            why = "派生工具已变化，旧派生方法必须重新验证"
+        elif project_changed or build_changed:
             why = "工程配置已变化，必须重新采集"
         elif scope in stale_scopes:
             why = stale_scopes[scope]

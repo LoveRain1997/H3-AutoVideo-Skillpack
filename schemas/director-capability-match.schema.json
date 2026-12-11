@@ -3,13 +3,16 @@
   "$id": "https://h3-autovideo.local/schemas/director-capability-match.schema.json",
   "title": "Director requirement to execution capability match",
   "type": "object",
-  "required": ["schema", "engine", "decision", "recommended_engine", "required",
-               "satisfied", "needs_derivation", "unsatisfied", "unknown",
+  "required": ["schema", "engine", "decision", "scope", "scope_basis",
+               "recommended_engine", "required", "satisfied", "needs_derivation",
+               "unsatisfied", "unknown", "policy_denied", "policy_unconfirmed",
                "reasons", "user_message"],
   "properties": {
     "schema": {"const": "director-capability-match/v1"},
     "engine": {"enum": ["comfyui", "tela", ""]},
     "decision": {"enum": ["proceed", "derive", "switch_engine", "blocked", "unknown"]},
+    "scope": {"type": ["string", "null"]},
+    "scope_basis": {"type": "string"},
     "recommended_engine": {"enum": ["comfyui", "tela", ""]},
     "required": {
       "type": "object",
@@ -25,6 +28,8 @@
     "needs_derivation": {"type": "array", "items": {"type": "string"}},
     "unsatisfied": {"type": "array", "items": {"type": "string"}},
     "unknown": {"type": "array", "items": {"type": "string"}},
+    "policy_denied": {"type": "array", "items": {"type": "string"}},
+    "policy_unconfirmed": {"type": "array", "items": {"type": "string"}},
     "reasons": {"type": "array", "items": {"type": "string"}},
     "user_message": {"type": "string"}
   }
