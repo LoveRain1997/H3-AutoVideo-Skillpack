@@ -125,6 +125,33 @@ Preserve the depicted room and its spatial arrangement.
 
 **参考清单继承 ≠ 授权时间延长**：`per_segment` 继承的是素材可用性，不是旧服装/妆发 scope 的自动续期。状态结束（换装、卸妆、伤愈、时间跳跃）后，旧图不再因为被继承而继续成为当前权威；当前状态必须由 Scene/Job 的时间和 `effective_scope` 重新解析。
 
+### 1.8 连续镜头多关键帧：时间序列，不是多个人物
+
+同一个角色在同一个连续镜头里的起始帧、中间动作帧、结束帧，是**同一人物在不同时间点的姿态采样**，不是多个人物，也不是要求模型把这些姿势同时放进一个画面。先由镜头调度确定本镜头有几个人物、每个角色有几个可见实例，再分配 `<Subject N>`；**关键帧张数永远不决定人物数量**。
+
+需要在 `reference-map.json.assets[]` 逐帧写清（字段全部可选，但一旦写任何一个关键帧字段，就必须写全）：
+
+| 字段 | 含义 |
+| --- | --- |
+| `shot_id` | 所属连续镜头 |
+| `character_id` | 这张帧中的角色身份 |
+| `instance_id` | 同一镜头中的具体可见实例，如 `CHAR-001-INST-01` |
+| `instance_kind` | `primary`（真实身体）/ `reflection` / `screen` / `photo` / `flashback_self` / `clone` / `disguise_double` |
+| `subject_binding` | 本 Job 内绑定的 H3 Subject，如 `<Subject 1>` |
+| `keyframe_order` | 镜头内 1-based 顺序 |
+| `time_position` | 0..1 的归一化时间位置 |
+| `temporal_role` | `start` / `intermediate` / `action_peak` / `end` |
+| `keyframe_control` | `native_keyframe` / `reference_images` / `storyboard_panels` |
+| `state_asset_ids` | 该帧有效的视觉状态资产 |
+
+硬规则：
+
+- 单人连续镜头：同一 `shot_id + character_id` 的所有关键帧复用同一个 `instance_id` 与同一个 `subject_binding`；出现两个 `primary` 实例直接报错。
+- 只有剧情明确要求镜像、屏幕、照片、克隆、替身、过去/现在同框时，才允许第二个可见实例，并且每一帧都写 `instance_kind`；镜中/屏幕/照片里的影像不算新增故事人物。
+- 同一组关键帧只能声明一种 `keyframe_control`。**只有 `native_keyframe` 才能说模型收到时间码硬关键帧**；普通多图参考是 `reference_images` 软约束，构建器会在提示词里如实标注，不得宣称已具备原生时间插值。
+- 多格分镜图用 `storyboard_panels`，按面板时间顺序解释，不把每格里的同一人物当成同框群像。
+- 构建期会生成 `reference-resolution.json` 的 `keyframe_groups` 和提示词里的 `KEYFRAME TEMPORAL BINDING` 段；不要在正文里另写一套互相矛盾的 Subject 定义。
+
 ## 2. 强制流程
 
 1. **清点（必须实际看图，禁止凭文件名/用户描述推断内容）**：列出每张图的尺寸、构图、是否含完整环境、人物姿势（站/蹲/回眸/局部），并逐张判定以下可见性——

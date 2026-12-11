@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v1；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 506,
+  "file_count": 510,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 89371,
-      "sha256": "d7c38333ce677a2f63a83214ac6240e43dd5ba31814cd34f0f9ccf2c997a48fc"
+      "bytes": 90102,
+      "sha256": "73f0a5e3b2f21960269f7826d1b17017c80232a38be141f91692018f02fc8816"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 51131,
-      "sha256": "85d3b109dedeed3822fb315dca2824ac9bda6fd73cfc444dbffe86e21b060277"
+      "bytes": 52268,
+      "sha256": "276ae215a464474b8a53fc83b7a3df83ce02cfa7bdd8fb9fc1d445b3bdf91e57"
     },
     {
       "path": "apps/__init__.py",
@@ -582,8 +582,8 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 37581,
-      "sha256": "c7884810a71485bef3cc1949a2868e0c6d76fa28a2d540b20f7791a8023f39fa"
+      "bytes": 39045,
+      "sha256": "a877e1a761fc01d801f61d11c43ca272213439f701184fc8e8dad829818d93cf"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -642,8 +642,8 @@
     },
     {
       "path": "references/film-directing-knowledge/ASSET-STATES.md",
-      "bytes": 8043,
-      "sha256": "708773718a1fb555ea09485a1ea1c1aa8c917e7b7be4595b061618dc7a1d1663"
+      "bytes": 8972,
+      "sha256": "44643a5e30c9d7a0693703085f7eb15c73abf81173f42849943690ab66d53461"
     },
     {
       "path": "references/film-directing-knowledge/BLOCKING.md",
@@ -891,6 +891,21 @@
       "sha256": "7e3bd782a6af572e815920ead03988df4768b8b890c668694fe6a20281d7d355"
     },
     {
+      "path": "reports/0.16.0-multi-keyframe-identity/TEST-PLAN.md",
+      "bytes": 771,
+      "sha256": "06749abfaa13488bbd0a965bcda2fd739ea5ee482982f462d485d895efe099f2"
+    },
+    {
+      "path": "reports/0.16.0-multi-keyframe-identity/实现说明.md",
+      "bytes": 2137,
+      "sha256": "bfb674009bfcf5808bb7864d82f5944856f6411720153673dd2a984cb3ac8c1f"
+    },
+    {
+      "path": "reports/0.16.0-multi-keyframe-identity/验收结果.json",
+      "bytes": 2296,
+      "sha256": "0229bcdd54d2558aa95cb5172a11e45235f9ceabbdd45d2de916ff7f4d718bbb"
+    },
+    {
       "path": "reports/creative-os-m0-baseline.md",
       "bytes": 21257,
       "sha256": "35e8e5272b7d463cbca7647db6ca2f329c34718ed01c19b0a38dd09b8e8b5d39"
@@ -1017,13 +1032,13 @@
     },
     {
       "path": "schemas/reference-map.schema.json",
-      "bytes": 8081,
-      "sha256": "099227ab6a63cab5a36af300f2a781bb9ce0a7a7418a1543569a2d7a34f4ba81"
+      "bytes": 10424,
+      "sha256": "3bf6960394bd62ddba339d35f4d22d11fdea697de43f3b637bf06ca656a808c6"
     },
     {
       "path": "schemas/reference-resolution.schema.json",
-      "bytes": 5834,
-      "sha256": "88c9db21d0ffcfb4709be772ea57fe71742a71aea462ff92150424fccd4d9457"
+      "bytes": 8760,
+      "sha256": "9631e3453f92e06e43407af4da072993f312b9f935dec56f6c85f35023fe81b3"
     },
     {
       "path": "schemas/review-receipt.schema.json",
@@ -1282,8 +1297,8 @@
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
-      "bytes": 26593,
-      "sha256": "a6f984819fc216fa8463900bfccc0facb7be17f61c2f72550a3b49b3184dfa0f"
+      "bytes": 28930,
+      "sha256": "01272b933a069ec32a04507ca8ff3f18264503901485fe7325ecd8474a9d95e1"
     },
     {
       "path": "skills/story-developer/SKILL.md",
@@ -1337,8 +1352,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 158037,
-      "sha256": "c17cba02c7a61544d576caa432ddeaaf0d8332f78f50f34323afcdb90cca7dd0"
+      "bytes": 170131,
+      "sha256": "bdec11e2e42cc3ad6075b90593585024cb26918b9dea2969e4963089d4ffcd43"
     },
     {
       "path": "templates/extra_model_paths.yaml",
@@ -1719,6 +1734,11 @@
       "path": "tests/test_h3av_ui.py",
       "bytes": 14678,
       "sha256": "0b5ba08bb1193eae8693cfa14002cc8241ec3bd2f4c38dfaecb15be2a91ffa96"
+    },
+    {
+      "path": "tests/test_keyframe_binding.py",
+      "bytes": 6707,
+      "sha256": "501db5a5f0879b74862b7620067a68154adc3228e6a132af12f5f91e378af38f"
     },
     {
       "path": "tests/test_launcher_runtime.py",

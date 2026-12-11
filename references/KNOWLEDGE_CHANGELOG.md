@@ -1,4 +1,4 @@
-﻿# Knowledge Changelog
+# Knowledge Changelog
 
 
 ## Draft Rev.0.1
@@ -159,4 +159,13 @@
 - 修复：`_gate_run_tool(capture=False)` 三元组解包；`final_format` 在 prompts 阶段检查 `## H3 BODY` 缺失/空正文；`describe_generation` 全量输出参考图/音频/视频/LoRA 描述与 `segment_ids`，不再 `[:3]` / `[:300]` 截断。
 - 文档同步：`build-config.md`、`tela-engine.md`、`python-script-generator/SKILL.md`、`workflow-adapter/SKILL.md`、`FIXED_PIPELINE.md`、`PROJECT_SCAFFOLD.md`、`USAGE.md`、`TROUBLESHOOTING.md`。
 - Tests：新增 `tests/test_gen_build_config.py` 11 项、`tests/test_h3av_gate_unpack.py` 3 项，`test_delivery_and_gate` / `test_describe_generation` 增用例；全量 1319 passed / 43 skipped / 25 subtests。全新工程完成 `project create → config generate --preflight → build → describe_generation`；真实模型出片 `NOT_RUN`。
+
+
+## Rev0.16.0 — 连续镜头多关键帧的人物唯一性与时序绑定 (2026-12-12)
+
+- `reference-map.assets[]` 新增可选 `shot_id`、`instance_id`、`instance_kind`、`subject_binding`、`keyframe_order`、`time_position`、`temporal_role`、`keyframe_control`、`state_asset_ids`；关键帧字段必须成组出现，不另建关键帧数据库。
+- 构建器把同一 `shot_id + character_id` 的多张帧编译为 `keyframe_groups`：同一角色同一镜头必须复用同一 `instance_id` 与同一 `Subject`；两个 `primary` 实例、跨段 Subject 变化、order/time 重复、字段缺失或混用输入机制直接报错。镜像/屏幕/照片/克隆/替身必须显式写非 primary 的 `instance_kind`。
+- 提示词新增脚本注入的 `KEYFRAME TEMPORAL BINDING` 段：说明这些 Picture 是同一人物的按时间排序帧，姿态按顺序发生，人物数量由镜头 cast/blocking 决定；只有 `native_keyframe` 才声明原生时间码硬控制，普通多图参考如实写 `reference_images` 软约束，多格分镜写 `storyboard_panels`。
+- `reference-resolution` 增 `keyframe_groups` 与引用项关键帧字段；`ASSET-STATES`、`reference-mapper`、`h3-prompt-integrity`、`prompt-self-audit` 同步“关键帧数量不等于人物数量”。
+- Tests：新增 `tests/test_keyframe_binding.py` 6 项；全量 1325 passed / 43 skipped。真实模型出片与 `IDENTITY_INSTANCE_DUPLICATION` 视觉检出 `NOT_RUN`。
 

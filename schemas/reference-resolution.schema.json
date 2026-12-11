@@ -39,6 +39,97 @@
               "type": "string"
             }
           },
+          "keyframe_groups": {
+            "type": "array",
+            "description": "同一镜头同一角色的多张时间关键帧；数量不代表人物数量，所有帧共用 subject_binding。",
+            "items": {
+              "type": "object",
+              "required": [
+                "shot_id",
+                "character_id",
+                "subject_binding",
+                "instance_ids",
+                "control",
+                "keyframes"
+              ],
+              "properties": {
+                "shot_id": {
+                  "type": "string"
+                },
+                "character_id": {
+                  "type": "string"
+                },
+                "subject_binding": {
+                  "type": "string"
+                },
+                "instance_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "instance_kinds": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "primary_instance": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "control": {
+                  "enum": [
+                    "native_keyframe",
+                    "reference_images",
+                    "storyboard_panels"
+                  ]
+                },
+                "keyframes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "picture_label",
+                      "keyframe_order",
+                      "time_position",
+                      "temporal_role"
+                    ],
+                    "properties": {
+                      "asset_id": {
+                        "type": "string"
+                      },
+                      "picture_label": {
+                        "type": "string"
+                      },
+                      "keyframe_order": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "time_position": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "temporal_role": {
+                        "enum": [
+                          "start",
+                          "intermediate",
+                          "action_peak",
+                          "end"
+                        ]
+                      },
+                      "instance_id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "shot_execution": {
             "type": "object",
             "description": "本段的镜头执行方式与是否真的注入过约束（构建期事实，不是意图）",
