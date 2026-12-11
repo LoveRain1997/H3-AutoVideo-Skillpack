@@ -132,6 +132,17 @@ def test_downstream_skills_declare_upstream_boundary():
     assert "先走 `skills/story-developer/SKILL.md`" in read("GALGAME_MODE.md")
 
 
+def test_drama_director_does_not_rewrite_complete_screenplay():
+    text = read("skills/drama-director/SKILL.md")
+    for phrase in (
+        "接收完整剧本时先复述并继承",
+        "导演不重新编剧",
+        "退回 `story-developer`",
+        "不在导演层静默改人物、事件、对白或结局",
+    ):
+        assert phrase in text
+
+
 def test_whole_work_first_places_story_upstream_not_fifth_route():
     text = read("core/quality/whole-work-first.md")
     assert "故事开发是这四条路线的上游，不是第五条执行路线" in text

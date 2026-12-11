@@ -5,7 +5,7 @@ description: AI-native short-drama director. States a verifiable directorial the
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
 
-> **上游边界**：本 Skill 接收已经成立的故事/剧本。用户只有一句话、人物、世界观或片段时，先走 `skills/story-developer/SKILL.md`；故事开发不写 Scene/Shot/Job、不写 H3 提示词，交棒后再由本 Skill 做整集导演。**本 Skill 不替用户从空白创意写故事，也不把“先列 Job”当成故事开发。**
+> **上游边界**：本 Skill 接收已经成立的故事/剧本。用户只有一句话、人物、世界观或片段时，先走 `skills/story-developer/SKILL.md`；故事开发不写 Scene/Shot/Job、不写 H3 提示词，交棒后再由本 Skill 做整集导演。**本 Skill 不替用户从空白创意写故事，也不把“先列 Job”当成故事开发。** 接收完整剧本时先复述并继承其人物、事件、关键对白、结局与交付级别；导演不重新编剧。若剧本不成立，说明原因并退回 `story-developer` 修，不在导演层静默改人物、事件、对白或结局。
 
 > **核心原则：先理解再设计——导演命题 → 故事与观众模型 → 表演/摄影/剪辑协同设计 → 模拟与独立评审 → 编译执行。**
 
