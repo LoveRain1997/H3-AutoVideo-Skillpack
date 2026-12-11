@@ -262,10 +262,10 @@ class H3avApp:
         erow = ttk.Frame(engine)
         erow.pack(fill="x")
         ttk.Label(erow, text="现在用").pack(side="left")
-        self.home_engine_var = tk.StringVar(value="ComfyUI（默认）")
+        self.home_engine_var = tk.StringVar(value="ComfyUI")
         self.home_engine_box = ttk.Combobox(
             erow, textvariable=self.home_engine_var, state="readonly", width=22,
-            values=["ComfyUI（默认）", "Tela（需要安装）"])
+            values=["ComfyUI", "Tela（需要安装）"])
         self.home_engine_box.pack(side="left", padx=(6, 10))
         ttk.Button(erow, text="检查本机工具", width=12,
                    command=self.on_home_check_engine).pack(side="left")
@@ -275,7 +275,7 @@ class H3avApp:
                    command=lambda: self.notebook.select(self.settings_page)).pack(
             side="left", padx=(6, 0))
         self.home_engine_status = tk.StringVar(
-            value="一般保持 ComfyUI；只有确认本机装了 Tela 再切换。")
+            value="当前出片方式由项目配置决定；高级用户可在这里切换。")
         ttk.Label(engine, textvariable=self.home_engine_status, wraplength=1080,
                   foreground="#333").pack(anchor="w", pady=(8, 0))
 
@@ -1317,7 +1317,7 @@ class H3avApp:
             f"{'已生成' if merged.is_file() else '还没有'}")
         engine = vm.friendly_engine(state.get("engine"))
         self.home_engine_var.set(
-            "Tela（需要安装）" if str(state.get("engine")).lower() == "tela" else "ComfyUI（默认）")
+            "Tela（需要安装）" if str(state.get("engine")).lower() == "tela" else "ComfyUI")
         self.home_engine_status.set(f"当前出片方式：{engine}。切换只改出片方式，不改剧本和提示词。")
         latest = vm.latest_task(getattr(self, "_tasks", []))
         if latest:

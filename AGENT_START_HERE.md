@@ -6,6 +6,11 @@
 
 根 `SKILL.md` 的职责是能力总览；本文件负责规定「AI 如何读、如何引用、如何证明自己真的用了知识」。两者冲突时以本文件为准。
 
+> **最高产品原则：用户表达创作目标，AI 承担技术实现。**
+> 用户只需要表达希望看到的画面、故事、动作、人物和情绪。AI 必须主动理解创作意图，形成导演方案，根据当前机器环境和真实工作流能力选择执行方式，并自主完成工作流派生、参数映射、参考素材注入、生成调度和验证。
+> 用户不需要认识任何引擎、节点、输入槽、工作流格式、配置字段或内部脚本。除非涉及创作结果的实质性歧义、用户明确保留的技术选择、安装下载授权、覆盖删除等需要用户决定的事项，否则不得把技术实现问题推回用户。
+> 当某项能力不可用时，AI 必须区分技术限制与创作选择，先评估其他可行实现。只有无法保持用户要求的最终视觉效果时，才用通俗语言解释损失并询问是否接受调整。不得为了让工程通过检查而自行降低用户的创作要求。
+
 **用户环境（任何宿主，普通 Skill 独立可用）**：首次调用先 `python scripts/h3av.py status || python scripts/h3av.py init`；用户个人知识只读登记（`h3av.py knowledge register/search/verify`）在仓库外的 `~/.h3-autovideo`，官方 Skill 更新绝不覆盖。宿主的生命周期 Hook 只是可选自动化，见 `references/HOST_ADAPTERS.md`。Tela 环境采用非阻塞状态机：设计阶段不因缺模型停工，只在真正生成前阻断（见 `TELA_SETUP_GUIDE.md §9`）。
 
 > **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。舞蹈全流程 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进舞蹈流程。
@@ -24,7 +29,7 @@
 | 用户第一次用 / 本机缺 ComfyUI、插件或模型 | 完整安装引导，不得只丢一个下载链接；首次介绍本 skill 时主动提一句这份教程的存在 | `COMFYUI_SETUP_GUIDE.md` |
 | 要装或下载任何东西（ComfyUI 或 Tela） | 先出缺失清单 → 给用户看并明确问「是否安装这些（约 XX GB）？」→ 用户明确同意后才执行；**沉默不算同意，不得自己加 `--confirmed`** | `tools/setup_comfyui.py plan/apply`、`TELA_SETUP_GUIDE.md` |
 | 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；用户给了图则不启用 | `IMAGE_GEN.md` |
-| 要实际出片（提交生成任务） | 先定执行引擎（用户指定 > 本机只装了一种 > 列出两种准备成本让用户选）；**Tela 路线不索取任何工作流** | `skills/intent-router/SKILL.md`（引擎判定）、`TELA_SETUP_GUIDE.md` |
+| 要实际出片（提交生成任务） | 先读创作需求，提取必须满足的画面与生成能力；**任务能力匹配优先于引擎偏好**。再结合本机能力门选择引擎与工作流：普通生成可走 Tela-first；真正不中断长镜头等 Tela 不提供的能力必须选 ComfyUI 并自主派生工作流。不得把“选 ComfyUI 还是 Tela”作为问题抛给用户；只有安装下载、覆盖删除或创作结果实质取舍才询问 | `references/user-intent-to-director.md`、`references/compiled-execution-context.md`、`skills/intent-router/SKILL.md` |
 | 只做分析 / 提示词 / 编舞设计 / 反推报告 / Galgame 纯文本 | **一律不碰引擎服务**：不判引擎、不探测、不启动、不索取工作流 | — |
 | 用户要求实际提交图片/视频生成 | 才检查/启动引擎服务；停止时按各自的停止契约（ComfyUI：`/interrupt` + 清队列；Tela：删排队任务 + 关启动窗口） | `skills/python-script-generator/references/cf-server-bootstrap.md`、`skills/python-script-generator/references/tela-engine.md` |
 | 要实际生成视频且各段用不同 API | 按输入槽位与特殊能力选 API，列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭）；**只做提示词/编舞/设计、只要反推报告的任务跳过本项**；Tela 路线没有这一步 | `skills/python-script-generator/references/per-segment-api.md` |
@@ -43,7 +48,7 @@
 ```
 AGENT_START_HERE → intent-router 判定任务类型
    ├─ dance          → 舞蹈创作全流程（见下方总流程）
-   ├─ motion_transfer→ **N 个源视频全部反推 → 联合分析 → 统一迁移方案 →（仅存在实质歧义时）用户确认 → N 个迁移提示词 → 批量执行**（CF 无视频引导槽，Tela 有一条 guide；禁止逐视频"反推一个就迁移一个"）
+   ├─ motion_transfer→ **N 个源视频全部反推 → 联合分析 → 统一迁移方案 →（仅存在实质歧义时）用户确认 → N 个迁移提示词 → 批量执行**（CF 的 `MiniMaxH3ReferenceToVideo` 有 `ref_videos.ref_video_0..2`，由 `VHS_LoadVideo` 解码帧序列；默认工作流该加载节点 bypass，必须派生启用并验证后才算可用。Tela 用原生 `ref_video_N` 槽。源视频动作迁移与 AddGuide 连续镜头是两条线路，禁止互相冒充；禁止逐视频“反推一个就迁移一个”）
    ├─ drama          → novel-to-assets（角色/场景/道具 + 剧情节段）→ drama-director（AI 原生导演规划，见下方短剧路线）→ 逐 Job H3
    ├─ image_only     → 图片视觉分析 → 按需调用 reference-mapper；不编舞、不出 H3、不生成
    ├─ galgame        → GALGAME_MODE.md + galgame-director/runtime → galgame.json + launcher
@@ -163,7 +168,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 - [ ] 每个镜头都答得出「删掉它，观众会失去什么」吗？装不下的内容是拆段或推迟了，还是被压缩塞进去了？
 - [ ] 这次交付的末尾写清「进入下一阶段还缺什么」了吗？每一项都写成了明确的问题、而不是「待确认」清单吗？
 - [ ] 进了执行路线的话：构建是不是只写了 `task/build-config.json`，没有手改 `task/build.py`、`run_all.py` 或 `project.json`？
-- [ ] 要实际出片的话：执行引擎问过了吗？引擎是 Tela 时，`python tools/tela_env.py check` 的缺失清单给用户看过并得到明确同意了吗（没同意就不下载）？P4 摘要里写了引擎、Tela 模板名、checkpoint / 量化 / LoRA 文件名与通道吗？
+- [ ] 要实际出片的话：先按创作需求做过任务能力匹配了吗？引擎是由 AI 根据画面要求与本机能力选定、而不是抛给用户选的吗？引擎是 Tela 时，`python tools/tela_env.py check` 的缺失清单给用户看过并得到明确同意了吗（没同意就不下载）？P4 摘要里写了引擎、Tela 模板名、checkpoint / 量化 / LoRA 文件名与通道吗？
 - [ ] 仓库目录里有没有留下临时脚本、补丁、报告，或用户的原始剧本与字幕？它们应在会话工作区；提交前是否逐项核对过 `git status`？
 
 

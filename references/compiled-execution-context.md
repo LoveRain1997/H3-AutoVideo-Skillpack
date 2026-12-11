@@ -32,7 +32,36 @@ python tools/engine_capability_snapshot.py <工程目录> --out <审计副本.js
 
 - 快照只在内存/审计副本中存在，不写回 `project.json`。
 - 后续阶段使用前必须重新采集；旧快照可能已因工作流 SHA256 变化而过期。
-- 工作流缺失、JSON 损坏、工程未固定引擎时，相关事实一律 `unknown`，不拿包内默认模板冒充当前工程。
+
+## 来源指纹与重验
+
+快照记录每项事实的来源指纹，`revalidate()` 在消费旧快照前逐项复核：
+
+| 来源 | 变化后的处理 |
+|---|---|
+| `project.json` / `task/build-config.json` | 全部工程事实降 `unknown` |
+| `sources.workflows[].sha256` | 该工作流 scope 的事实降 `unknown` |
+| `runner/run_all.py` | 依赖 Runner 注入/消费路径的创作能力事实降 `unknown` |
+| `templates/tela/profiles.json` | 依赖上游登记的创作能力事实降 `unknown` |
+| `tools/continuity_capability.py` 或连续性政策 | 连续性事实重新计算，旧结论降 `unknown` |
+
+工作流条目同时保留 `business`（`mode` / `task_mode` / `scene_id(s)` / `job_id(s)` / `segment_ids`）和实际路径、哈希。段级选择按 build-config 既有合同读取：`scenes.overrides.<段>.video_workflow` 指向哪份工作流，就把该段挂到那份 scope；没有段级覆盖时，`video_workflow` 是默认工作流，并标 `role=default_video_workflow`。导演必须按 Segment / Scene / Job 选择对应 scope，**不得把多份工作流的能力取并集**；归属无法判断时返回 `unknown`。
+
+ComfyUI `guide_video=available` 还要求工程 `video_map.video_input` 指向真实 `VHS_LoadVideo` 节点且字段存在；只有 loader 接线没有映射时，最多是 `available_after_derivation`。
+
+工作流缺失、JSON 损坏、工程未固定引擎时，相关事实一律 `unknown`，不拿包内默认模板冒充当前工程。
+
+## 导演需求匹配
+
+用户意图先按 `references/user-intent-to-director.md` 写成能力需求，再交给 `tools/director_capability_match.py`：
+
+- `proceed`：当前引擎可满足；
+- `derive`：当前工作流可派生，执行派生并复检；
+- `switch_engine`：当前引擎不满足创作要求，改选能满足的引擎，不缩小用户要求；
+- `blocked`：证据完整但不满足，先说明替代与损失；
+- `unknown`：证据不足，不能承诺也不能判死。
+
+匹配结果只用于 AI 内部调度；对用户只解释画面结果，不解释节点、脚本或引擎选择过程。
 
 ## D3 消费规则
 

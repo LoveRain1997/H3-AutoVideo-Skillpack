@@ -9,6 +9,8 @@ description: Classify user intent into dance / drama / motion_transfer / galgame
 
 AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.json`。
 
+> 用户说“连贯 / 不要断 / 跟着走 / 换成我的人”时，先按 `references/user-intent-to-director.md` 把自然语言拆成动作、镜头、剪辑、身份、场景与执行能力，**禁止直接映射到 AddGuide、Ref2VA 或某个工作流**。
+
 ## 意图引导（环境门之后的必经环节）
 
 **先判断用户意图是否已经明确**，再决定是直接路由还是引导：
@@ -75,15 +77,19 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 
 意图判定之后、任何素材分析之前，视频任务还要定**由谁执行**。结果写进 `project.json` 的 `"engine"`（具体引擎，不允许留 `auto`），由构建配置的 `engine` 透传。
 
-**默认是 Capability-aware Tela-first，不是无条件 Tela**：只有当 runtime（≥0.4.31）/ hardware（NVIDIA sm_86/89/120/121）/ weights（`resolve-ref2va` 有可用 Ref2VA）/ templates（`tela-video-ref2va.json`）四道门全过时，新工程才默认 Tela；任何一门没过就落 ComfyUI 并把那道门写进配置理由。
+**先任务能力，后引擎偏好**：从用户话里提取本次必须满足的能力（普通 Ref2VA、源视频动作参考、超过 15 秒真正不中断镜头、多节点后处理等），对照 `compiled-execution-context/v1` 的事实看 Tela / ComfyUI 谁能满足。Tela-first 只是普通生成时的默认偏好，不能覆盖创作需求：真正不中断长镜头当前只有 ComfyUI 的 AddGuide 路径，必须在建工程时显式选 ComfyUI 并派生验证，不能先接受 Tela 再在构建期失败。引擎判断属于 AI 的内部调度，不向用户提问“选 ComfyUI 还是 Tela”。
 
-| 用户信号 | engine | 后续差别 |
+| 用户信号 / 任务能力 | engine | 后续差别 |
 |---|---|---|
-| 用户明说「用 Tela / tela」，或配置 `engine_policy.preference=tela` | `tela` | 不索取工作流；选包内模板 `templates/tela/`，规则见 `skills/python-script-generator/references/tela-engine.md`。**build 时仍要过四道门**：能验证且任一门失败就路由失败，不静默改 ComfyUI；`H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning |
+| 用户明说「用 Tela / tela」，或配置 `engine_policy.preference=tela` | `tela` | 不索取工作流；选包内模板 `templates/tela/`。**build 时仍要过四道门**：能验证且任一门失败就路由失败，不静默改 ComfyUI；`H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning |
 | 用户明说「用 ComfyUI」，或给了自己的 API 工作流 | `comfyui` | 走工作流分析与映射（本文件其余各节） |
-| 没说，四道能力门全过（或本机只有 Tela） | `tela` | 告知用户「本机能力满足，按 Tela 建」；权限、权重下载确认门不变 |
+| 任务要求同一不中断镜头且总时长 >15 秒（真正长镜头），或需要多节点后处理 | `comfyui` | 即使 Tela 四门全过也不能选 Tela；派生续接分支、验证 AddGuide 接线后再生成 |
+| 任务只需要普通 Ref2VA / 源视频动作参考，且四道能力门全过 | `tela` | 告知用户「本机能力满足，按 Tela 建」；权限、权重下载确认门不变 |
 | 没说，能力门未过（AMD / 无 CUDA / sm_75/80 / 缺权重 / 缺模板），ComfyUI 可用 | `comfyui` | 告知用户没过的门（例如「AMD 显卡不受 Tela 支持」），按 ComfyUI 走 |
-| 没说，两种都不可用 | **停下问用户** | 用 `USER_INPUT_GUIDE.md §0.6` 的固定文案列出两种的准备成本；**不许猜，也不许因为某种更方便就替用户选** |
+| 没说，两种都不可用 | **停下说明限制** | 用通俗语言说明缺什么、可选替代；只有安装下载或创作结果实质取舍才问用户，不要求用户理解引擎 |
+
+- 任务能力判断只决定“谁更适合本次创作”，不重写 P7/P8 的路由合同；`project create --engine comfyui` 可以显式落 CF。
+- 不得为了让 Tela 可用而删掉“同一不中断镜头”等创作要求；无法满足时先评估其他实现，再说明损失。
 
 - 路由只发生在建工程时：`project create` 把结论写死成 `engine` + `engine_route`；配置里写 `engine: auto` 表示每次构建重新过能力门，构建后仍然落成具体引擎。已有工程没写 `engine` 时保留 `project.json.engine`（`existing_project`），不重新路由；要换引擎用 `project engine refresh`，默认只报告，`--yes` 确认才改。
 - 权重缺失不允许在生成期静默回退 ComfyUI：路由阶段可以选 ComfyUI，引擎定了之后再缺权重就是硬失败。

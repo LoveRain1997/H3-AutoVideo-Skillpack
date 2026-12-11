@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/director-capability-match.schema.json",
+  "title": "Director requirement to execution capability match",
+  "type": "object",
+  "required": ["schema", "engine", "decision", "recommended_engine", "required",
+               "satisfied", "needs_derivation", "unsatisfied", "unknown",
+               "reasons", "user_message"],
+  "properties": {
+    "schema": {"const": "director-capability-match/v1"},
+    "engine": {"enum": ["comfyui", "tela", ""]},
+    "decision": {"enum": ["proceed", "derive", "switch_engine", "blocked", "unknown"]},
+    "recommended_engine": {"enum": ["comfyui", "tela", ""]},
+    "required": {
+      "type": "object",
+      "properties": {
+        "single_unbroken_take": {"type": "boolean"},
+        "duration_seconds": {"type": "number"},
+        "generated_continuation": {"type": "boolean"},
+        "source_video_reference": {"type": "boolean"},
+        "postprocess_nodes": {"type": "boolean"}
+      }
+    },
+    "satisfied": {"type": "array", "items": {"type": "string"}},
+    "needs_derivation": {"type": "array", "items": {"type": "string"}},
+    "unsatisfied": {"type": "array", "items": {"type": "string"}},
+    "unknown": {"type": "array", "items": {"type": "string"}},
+    "reasons": {"type": "array", "items": {"type": "string"}},
+    "user_message": {"type": "string"}
+  }
+}

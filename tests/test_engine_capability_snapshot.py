@@ -31,7 +31,7 @@ def _cf_graph(loader_mode=0, addguide_mode=4, with_ref_image=True):
     if with_ref_image:
         inputs["ref_image_0"] = ""
     graph = {
-        "10": {"class_type": "VHS_LoadVideo", "inputs": {}, "mode": loader_mode},
+        "10": {"class_type": "VHS_LoadVideo", "inputs": {"video": ""}, "mode": loader_mode},
         "20": {"class_type": "MiniMaxH3ReferenceToVideo", "inputs": inputs},
         "30": {"class_type": "BasicGuider", "inputs": {"conditioning": ["40", 0]}},
         "40": {"class_type": "MiniMaxH3AddGuide", "inputs": {"image": ["10", 0]},
@@ -87,15 +87,44 @@ def test_broken_json_is_unknown(tmp_path):
 
 
 def test_active_loader_is_available(tmp_path):
-    p = _project(tmp_path, workflow=_cf_graph(loader_mode=0))
+    p = _project(tmp_path, workflow=_cf_graph(loader_mode=0),
+                 video_map={"video_input": {"node": "10", "field": "video",
+                                             "source": "source_video"}})
     doc = snap.collect(p)
     f = _by_id(doc, "guide_video")
     assert f["status"] == "available"
     assert f["verification_level"] == "runner_path_confirmed"
 
 
-def test_changed_workflow_sha_forces_unknown(tmp_path):
+def test_active_loader_without_video_mapping_is_derivation(tmp_path):
     p = _project(tmp_path, workflow=_cf_graph(loader_mode=0))
+    f = _by_id(snap.collect(p), "guide_video")
+    assert f["status"] == "available_after_derivation"
+    assert f["status"] != "available"
+    assert "video_input" in f["derivation"]["method"]
+
+
+def test_wrong_video_mapping_is_not_available(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph(loader_mode=0),
+                 video_map={"video_input": {"node": "20", "field": "video"}})
+    f = _by_id(snap.collect(p), "guide_video")
+    assert f["status"] == "available_after_derivation"
+    assert f["status"] != "available"
+
+
+def test_mapping_to_unwired_loader_is_not_available(tmp_path):
+    graph = _cf_graph(loader_mode=0)
+    graph["11"] = {"class_type": "VHS_LoadVideo", "inputs": {"video": ""}, "mode": 0}
+    p = _project(tmp_path, workflow=graph,
+                 video_map={"video_input": {"node": "11", "field": "video"}})
+    f = _by_id(snap.collect(p), "guide_video")
+    assert f["status"] == "available_after_derivation"
+    assert f["status"] != "available"
+
+
+def test_changed_workflow_sha_forces_unknown(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph(loader_mode=0),
+                 video_map={"video_input": {"node": "10", "field": "video"}})
     doc = snap.collect(p)
     assert _by_id(doc, "guide_video")["status"] == "available"
     (p / "wf.json").write_text(json.dumps(_cf_graph(loader_mode=4)), encoding="utf-8")
@@ -224,7 +253,95 @@ def test_multi_workflow_modes_are_scoped(tmp_path):
     assert next(f for f in b if f["id"] == "guide_video")["status"] == "unavailable"
 
 
-# ---- D1 回归：证据必须由真实图重算 ----
+def test_workflow_business_metadata_is_kept(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph())
+    (p / "task" / "build-config.json").write_text(json.dumps({
+        "engine": "comfyui",
+        "workflows": [{"file": "wf.json", "mode": "ref2va", "scene_ids": ["S01"],
+                       "job_ids": ["J01"]}],
+        "video_workflow": "wf.json"}), encoding="utf-8")
+    doc = snap.collect(p)
+    biz = doc["sources"]["workflows"][0]["business"]
+    assert biz["mode"] == "ref2va"
+    assert biz["scene_ids"] == ["S01"]
+    assert biz["job_ids"] == ["J01"]
+    assert biz["role"] == "default_video_workflow"
+
+
+def test_segment_override_selects_workflow_scope(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph())
+    (p / "wf2.json").write_text(json.dumps(_cf_graph()), encoding="utf-8")
+    (p / "task" / "build-config.json").write_text(json.dumps({
+        "engine": "comfyui",
+        "workflows": [{"file": "wf.json"}, {"file": "wf2.json"}],
+        "video_workflow": "wf.json",
+        "scenes": {"overrides": {"S02": {"video_workflow": "wf2.json"}}}}),
+        encoding="utf-8")
+    doc = snap.collect(p)
+    first, second = doc["sources"]["workflows"]
+    assert first["business"]["role"] == "default_video_workflow"
+    assert second["business"]["segment_ids"] == ["S02"]
+    assert second["business"]["selection_source"] == "scenes.overrides"
+
+
+def test_project_config_change_forces_all_facts_unknown(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph(),
+                 video_map={"video_input": {"node": "10", "field": "video"}})
+    doc = snap.collect(p)
+    proj = json.loads((p / "project.json").read_text(encoding="utf-8"))
+    proj["note"] = "changed"
+    (p / "project.json").write_text(json.dumps(proj), encoding="utf-8")
+    fresh = snap.revalidate(doc, p)
+    assert all(f["status"] == "unknown" for f in fresh["facts"])
+
+
+def test_build_config_change_forces_all_facts_unknown(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph(),
+                 video_map={"video_input": {"node": "10", "field": "video"}})
+    doc = snap.collect(p)
+    (p / "task" / "build-config.json").write_text(json.dumps({
+        "engine": "comfyui", "video_workflow": "wf.json", "note": "changed"}),
+        encoding="utf-8")
+    fresh = snap.revalidate(doc, p)
+    assert all(f["status"] == "unknown" for f in fresh["facts"])
+
+
+def test_continuity_or_policy_change_forces_continuity_unknown(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph())
+    doc = snap.collect(p)
+    doc["sources"]["continuity"]["sha256"] = "0" * 64
+    fresh = snap.revalidate(doc, p)
+    cont = _facts(fresh, "continuity-capability/v1")
+    assert cont and all(f["status"] == "unknown" for f in cont)
+
+    doc2 = snap.collect(p)
+    doc2["sources"]["policy"]["sha256"] = "0" * 64
+    fresh2 = snap.revalidate(doc2, p)
+    cont2 = _facts(fresh2, "continuity-capability/v1")
+    assert cont2 and all(f["status"] == "unknown" for f in cont2)
+
+
+def test_runner_change_forces_injection_facts_unknown(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph(),
+                 video_map={"video_input": {"node": "10", "field": "video"}})
+    doc = snap.collect(p)
+    doc["sources"]["runner"]["sha256"] = "0" * 64
+    fresh = snap.revalidate(doc, p)
+    assert _by_id(fresh, "guide_video")["status"] == "unknown"
+
+
+def test_profiles_change_forces_creative_facts_unknown(tmp_path):
+    tpl = {"1": {"class_type": "TelaVideo",
+                 "inputs": {"ref_video_0": "", "lora": []}}}
+    p = _project(tmp_path, engine="tela", workflow=tpl,
+                 video_map={"video_input": {"node": "1", "field": "ref_video_0"}})
+    doc = snap.collect(p)
+    doc["sources"]["profiles"]["sha256"] = "0" * 64
+    fresh = snap.revalidate(doc, p)
+    assert _by_id(fresh, "guide_video")["status"] == "unknown"
+
+
+
 
 def _evidence_doc(tmp_path):
     graph = _cf_graph(loader_mode=0)

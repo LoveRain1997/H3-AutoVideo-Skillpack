@@ -6,6 +6,8 @@
 
 这份文档定义「强制考虑、按需执行」的落地合同：一份 `task/creative_decisions.json`，由导演在 写完分镜 之后、合同检查 之前填写，机器检查器 `tools/final_format.py` 负责判它有没有真的想过。
 
+> 自然语言到导演决策的拆解先读 `references/user-intent-to-director.md`：动作连续、镜头不断、换机位、源视频参考、生成段续接是不同判断，不能把用户说的“连贯”直接记成 `addguide`。
+
 ## 1. 三个层次，不要混
 
 | 层次 | 问题 | 产物 |
