@@ -376,11 +376,12 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
         )
 
     window_latent_carry = _cap(
-        True, False,
+        False, False,
         "Tela 单次长任务内的窗口参数（--window-frames / --window-blend）",
         ["execution-policy.json 的 tela_serve_args 固定单窗参数（--window-frames 384 --window-rope global）"],
-        "本包执行合同是单段 ≤15 秒一窗装整段；上游 Tela 虽支持窗口携带，"
-        "但跨段窗口携带不在合同内，且**不是**跨 Run 的原生 AV latent 续接。",
+        "本包执行合同是单段 ≤15 秒一窗装整段；上游 Tela 虽支持窗口参数，"
+        "但当前模板不提供跨段窗口携带槽，且**不是**跨 Run 的原生 AV latent 续接。"
+        "interface-only 证据不能把 available 判成 true。",
         level="interface_only",
     )
 

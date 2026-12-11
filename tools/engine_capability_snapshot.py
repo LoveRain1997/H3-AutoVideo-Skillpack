@@ -140,7 +140,48 @@ def _cf_guide_edges(graph: dict, h3: list[str], loaders: list[str]) -> set[tuple
     return {(a, b) for a, b in _links_of(graph) if a in loads and b in h3s}
 
 
-def _cf_guide_status(graph: dict, label: str) -> dict:
+def _cf_video_mapping(graph: dict, loaders: list[str],
+                      video_map: dict | None) -> tuple[list[dict], list[str]]:
+    """工程映射是否真的把源视频交给这些 loader。
+
+    只认 Runner 会消费的两种写法：video_input / video_input_slots。
+    节点必须就是 loader；字段必须真实存在于该 loader 的输入里。
+    """
+    nodes = {n["id"]: n for n in cc._nodes_of(graph)}
+    loads = set(loaders)
+    valid: list[dict] = []
+    issues: list[str] = []
+    vm = (video_map or {}).get("video_input")
+    if isinstance(vm, dict) and vm.get("node"):
+        nid = str(vm.get("node"))
+        field = str(vm.get("field") or "video")
+        ph = str(vm.get("placeholder_field") or "")
+        if nid not in loads:
+            issues.append(f"video_input.node={nid} 不是视频加载节点")
+        elif ph and "{i}" in ph:
+            valid.append({"node": nid, "field": ph})
+        elif field in (nodes.get(nid) or {}).get("keys", set()):
+            valid.append({"node": nid, "field": field})
+        else:
+            issues.append(f"video_input.field={field} 不在节点 {nid} 的输入里")
+    slots = (video_map or {}).get("video_input_slots")
+    if isinstance(slots, list):
+        for i, slot in enumerate(slots):
+            if not isinstance(slot, dict) or not slot.get("node"):
+                issues.append(f"video_input_slots[{i}] 缺少 node")
+                continue
+            nid = str(slot["node"])
+            field = str(slot.get("field") or "video")
+            if nid not in loads:
+                issues.append(f"video_input_slots[{i}].node={nid} 不是视频加载节点")
+            elif field not in (nodes.get(nid) or {}).get("keys", set()):
+                issues.append(f"video_input_slots[{i}].field={field} 不在节点 {nid} 的输入里")
+            else:
+                valid.append({"node": nid, "field": field})
+    return valid, issues
+
+
+def _cf_guide_status(graph: dict, label: str, video_map: dict | None = None) -> dict:
     nodes = _node_map(graph)
     h3 = [nid for nid, n in nodes.items()
           if CF_GUIDE_HINT in str(n.get("class_type") or "")]
@@ -161,29 +202,48 @@ def _cf_guide_status(graph: dict, label: str) -> dict:
                      reason="节点存在但未接到 ref_videos，不能算可用")
     active = [a for a, _ in wired if int(nodes[a].get("mode") or 0) == 0]
     bypassed = [a for a, _ in wired if int(nodes[a].get("mode") or 0) != 0]
-    if active:
-        h3_ok = any(_reaches_output(graph, h3id)[0] for h3id in h3)
-        if not h3_ok:
-            return _fact("creative-decision-feature", "guide_video", "unavailable",
-                         allowed=True,
-                         evidence=[f"{label}: {CF_LOADER_HINT}→{CF_GUIDE_HINT} 已接，但 H3 不在输出链"],
-                         reason="参考视频帧没有进入生成输出链，节点存在也不能算可用")
-    if active:
+    if not any(_reaches_output(graph, h3id)[0] for h3id in h3):
+        return _fact("creative-decision-feature", "guide_video", "unavailable",
+                     allowed=True,
+                     evidence=[f"{label}: {CF_LOADER_HINT}→{CF_GUIDE_HINT} 已接，但 H3 不在输出链"],
+                     reason="参考视频帧没有进入生成输出链，节点存在也不能算可用")
+    mapped, map_issues = _cf_video_mapping(graph, loaders, video_map)
+    wired_ids = {a for a, _ in wired}
+    mapped = [m for m in mapped if str(m.get("node") or "") in wired_ids]
+    if active and mapped:
         return _fact("creative-decision-feature", "guide_video", "available",
                      allowed=True, verification="runner_path_confirmed",
                      evidence=[f"{label}: {CF_LOADER_HINT} 节点 {','.join(active)} active",
-                               f"H3 节点 {','.join(h3)} 有 ref_videos 输入"],
-                     reason="视频加载节点 active，Runner 的 video_input 可注入帧序列")
+                               f"H3 节点 {','.join(h3)} 有 ref_videos 输入",
+                               "video_map 映射：" + json.dumps(mapped, ensure_ascii=False)],
+                     reason="视频加载节点 active，工程映射指向该节点，Runner 可注入帧序列")
+    if active and not mapped:
+        return _fact(
+            "creative-decision-feature", "guide_video", "available_after_derivation",
+            allowed=True, evidence=[f"{label}: loader active，但工程没有有效 video_input 映射"]
+            + map_issues[:3],
+            reason="工作流路径存在，但当前工程没有声明 Runner 注入映射；补映射后才可用",
+            derivation={
+                "method": "在 task/build-config.json 的 video_map 增加 video_input"
+                          "（node=当前 VHS_LoadVideo，field=video，source=source_video）",
+                "preconditions": ["映射节点必须是当前工作流里的 VHS_LoadVideo",
+                                  "字段必须存在于该节点 inputs",
+                                  "loader 到 H3 ref_videos 的连线不变"],
+                "validation": ["重新运行本快照，guide_video 应为 available",
+                               "用 run_all.py --check 预检 video_input 映射"],
+            })
     if bypassed:
         return _fact(
             "creative-decision-feature", "guide_video", "available_after_derivation",
-            allowed=True, evidence=[f"{label}: {CF_LOADER_HINT} 节点 {','.join(bypassed)} mode=4"],
-            reason="默认工作流视频加载链被 bypass；派生启用后才可用",
+            allowed=True, evidence=[f"{label}: {CF_LOADER_HINT} 节点 {','.join(bypassed)} mode=4"]
+            + (["已有映射：" + json.dumps(mapped, ensure_ascii=False)] if mapped else map_issues[:2]),
+            reason="默认工作流视频加载链被 bypass；派生启用且映射有效后才可用",
             derivation={
                 "method": "复制当前工作流，把 VHS_LoadVideo 对应节点 mode 置 0，"
-                          "保持 ref_videos.ref_video_0 连线，重新导出 API",
+                          "保持 ref_videos.ref_video_0 连线，重新导出 API；"
+                          "并在 video_map.video_input 指向该节点",
                 "preconditions": ["节点 id 与 class_type 不变",
-                                  "video_map/video_input 指向该加载节点或其 field",
+                                  "video_map/video_input 指向该加载节点，field 存在于节点 inputs",
                                   "ref_videos.ref_video_0 连线仍指向 H3 节点"],
                 "validation": ["重新运行本快照，guide_video 应为 available",
                                "用 run_all.py --check 预检 video_input 映射"],
@@ -309,17 +369,28 @@ def _tela_facts(template: dict, label: str, profiles: dict,
     return facts
 
 
-def _cf_feature_facts(graph: dict, label: str) -> list[dict]:
-    facts = [_cf_guide_status(graph, label), _cf_addguide_status(graph, label)]
+def _cf_feature_facts(graph: dict, label: str,
+                      video_map: dict | None = None) -> list[dict]:
+    facts = [_cf_guide_status(graph, label, video_map), _cf_addguide_status(graph, label)]
     nodes = _node_map(graph)
     lora = [nid for nid, n in nodes.items()
             if "lora" in str(n.get("class_type") or "").lower()]
-    facts.append(_fact("creative-decision-feature", "lora_slots",
-                       "available" if lora else "unavailable",
-                       allowed=True if lora else False,
-                       evidence=[f"{label}: LoRA 节点 {','.join(lora)}" if lora else
-                                 f"{label}: 没有 LoRA 节点"],
-                       reason="工作流有 LoRA 节点" if lora else "工作流没有 LoRA 节点"))
+    live = [nid for nid in lora
+            if int(nodes[nid].get("mode") or 0) == 0 and _reaches_output(graph, nid)[0]]
+    if live:
+        facts.append(_fact("creative-decision-feature", "lora_slots", "available",
+                           allowed=True, verification="static_evidence",
+                           evidence=[f"{label}: LoRA 节点 {','.join(live)} active 且在输出链"],
+                           reason="LoRA 节点进入生成路径；具体模型与强度仍走 LoRA 决策制度"))
+    elif lora:
+        facts.append(_fact("creative-decision-feature", "lora_slots", "unknown",
+                           allowed=None,
+                           evidence=[f"{label}: 发现 LoRA 节点 {','.join(lora)}，但未接入输出链"],
+                           reason="节点存在不等于 LoRA 真正生效，不能对导演宣称可加载任意 LoRA"))
+    else:
+        facts.append(_fact("creative-decision-feature", "lora_slots", "unavailable",
+                           allowed=False, evidence=[f"{label}: 没有 LoRA 节点"],
+                           reason="工作流没有 LoRA 节点"))
     return facts
 
 
@@ -349,6 +420,54 @@ def _continuity_facts(engine: str, graph, template, label: str, ok: bool) -> lis
                          evidence=cap.get("evidence") or [],
                          reason=cap.get("reason") or "", scope=label))
     return out
+
+
+def _workflow_business(cfg: dict, workflows: list[dict], top: str) -> list[str]:
+    """把 build-config 里真实的段级工作流选择挂回 workflows[]。
+
+    build-config 合同只在 scenes.overrides.<sid>.video_workflow 写段级选择；
+    workflows[] 本身没有 mode/scene_id 字段。这里不发明关联系统，只读取
+    已有选择并把无法判断的情况写成 unknown。
+    """
+    by_declared = {str(wf.get("declared") or ""): wf for wf in workflows}
+    diagnostics: list[str] = []
+    top_wf = by_declared.get(top)
+
+    def bind(declared: str, sid: str, source: str) -> None:
+        wf = by_declared.get(declared)
+        if not wf:
+            diagnostics.append(
+                f"{source} 的 {sid} 指向未在 workflows[] 声明的工作流：{declared}；"
+                "该段工作流归属 unknown")
+            return
+        biz = wf.setdefault("business", {})
+        ids = biz.setdefault("segment_ids", [])
+        if sid not in ids:
+            ids.append(sid)
+        biz.setdefault("selection_source", source)
+
+    scenes = cfg.get("scenes") if isinstance(cfg.get("scenes"), dict) else {}
+    overrides = scenes.get("overrides") if isinstance(scenes.get("overrides"), dict) else {}
+    for sid, ov in overrides.items():
+        if isinstance(ov, dict) and ov.get("video_workflow"):
+            bind(str(ov["video_workflow"]), str(sid), "scenes.overrides")
+    for row in scenes.get("list") or []:
+        if isinstance(row, dict) and row.get("video_workflow"):
+            bind(str(row["video_workflow"]), str(row.get("id") or "?"), "scenes.list")
+    default_wf = (scenes.get("defaults") or {}).get("video_workflow") \
+        if isinstance(scenes.get("defaults"), dict) else None
+    if default_wf:
+        bind(str(default_wf), "*", "scenes.defaults")
+
+    if top_wf:
+        biz = top_wf.setdefault("business", {})
+        biz.setdefault("role", "default_video_workflow")
+    elif len(workflows) > 1:
+        for wf in workflows:
+            wf.setdefault("business", {}).setdefault("selection", "unknown")
+        diagnostics.append("工程有多份工作流但没有 video_workflow 默认选择；"
+                           "不得把多份工作流能力取并集，须按段确认")
+    return diagnostics
 
 
 def _project_facts(project: Path) -> tuple[dict, list[dict]]:
@@ -386,14 +505,21 @@ def _project_facts(project: Path) -> tuple[dict, list[dict]]:
             continue
         raw = str(wf.get("file") or "")
         if raw:
+            business = {k: wf[k] for k in
+                        ("mode", "task_mode", "scene_id", "scene_ids",
+                         "job_id", "job_ids", "segment_id", "segment_ids")
+                        if k in wf}
             workflows.append({"label": f"workflows[{i}]", "path": project / raw,
-                              "declared": raw})
+                              "declared": raw, "business": business,
+                              "source": wf.get("source")})
     top = str(proj.get("video_workflow") or cfg.get("video_workflow") or "")
     if not workflows and top:
         workflows.append({"label": "video_workflow", "path": project / top,
-                          "declared": top})
+                          "declared": top, "business": {"role": "video_workflow"},
+                          "source": ""})
     if not workflows:
         diagnostics.append("工程没有声明实际工作流；不得用包内默认模板冒充")
+    diagnostics += _workflow_business(cfg, workflows, top)
     return {"engine": engine, "engine_source": source,
             "project": str(project), "video_map": proj.get("video_map") or {},
             "diagnostics": diagnostics}, workflows
@@ -436,7 +562,8 @@ def collect(project: Path, repo: Path = REPO) -> dict:
                       for fid in ("guide_video", "addguide", "lora_slots")]
             continue
         if engine == "comfyui":
-            facts += [{**f, "scope": label} for f in _cf_feature_facts(doc, label)]
+            facts += [{**f, "scope": label}
+                      for f in _cf_feature_facts(doc, label, sources.get("video_map"))]
             facts += _continuity_facts("comfyui", doc, None, label, True)
         else:
             facts += [{**f, "scope": label}
@@ -452,16 +579,27 @@ def collect(project: Path, repo: Path = REPO) -> dict:
 
     source_docs = {"profiles": {"path": str(profiles_path),
                                  "sha256": _sha(profiles_path),
-                                 "status": "verified" if profiles_doc else "missing"}}
+                                 "status": "verified" if profiles_doc else "missing"},
+                   "project": {"path": str(project / "project.json"),
+                               "sha256": _sha(project / "project.json")},
+                   "build_config": {"path": str(project / "task" / "build-config.json"),
+                                    "sha256": _sha(project / "task" / "build-config.json")},
+                   "policy": {"path": str(REPO / "references" / "generation-continuity-policy.md"),
+                              "sha256": _sha(REPO / "references" / "generation-continuity-policy.md")}}
     wf_sources = []
     for wf in workflows:
         p = Path(wf["path"])
         wf_sources.append({"label": wf["label"], "path": str(p), "sha256": _sha(p),
-                           "status": "verified" if p.is_file() else "missing"})
+                           "status": "verified" if p.is_file() else "missing",
+                           "business": wf.get("business") or {},
+                           "source": wf.get("source") or ""})
     source_docs["workflows"] = wf_sources
     source_docs["continuity"] = {"schema_version": "continuity-capability/v1",
-                                 "source": "tools/continuity_capability.py"}
-    source_docs["runner"] = {"source": "runner/run_all.py", "status": "inspected"}
+                                 "source": "tools/continuity_capability.py",
+                                 "sha256": _sha(REPO / "tools" / "continuity_capability.py")}
+    source_docs["runner"] = {"source": "runner/run_all.py",
+                             "sha256": _sha(REPO / "runner" / "run_all.py"),
+                             "status": "inspected"}
     return {"snapshot_type": SCHEMA,
             "project": {"engine": engine, "engine_source": sources.get("engine_source")},
             "sources": source_docs, "facts": facts,
@@ -469,28 +607,88 @@ def collect(project: Path, repo: Path = REPO) -> dict:
 
 
 def revalidate(snapshot: dict, project: Path | None = None) -> dict:
-    """消费旧快照前重算来源指纹；变化的作用域一律降为 unknown。
+    """消费旧快照前重算全部来源指纹；变化的作用域一律降为 unknown。
 
     快照本身不是权威：调用方拿到快照后必须先过这一关，再交给导演上下文。
+    project 只在快照缺少配置路径时用于补定位，不能改写快照结论。
     """
     import copy
     doc = copy.deepcopy(snapshot)
-    stale: dict[str, str] = {}
-    for wf in (doc.get("sources") or {}).get("workflows") or []:
+    sources = doc.get("sources") or {}
+    engine = str((doc.get("project") or {}).get("engine") or "")
+    stale_scopes: dict[str, str] = {}
+    notes: list[str] = []
+
+    def changed(key: str, fallback: Path | None, label: str,
+                preferred: Path | None = None) -> bool:
+        src = sources.get(key) or {}
+        p = Path(str(preferred or src.get("path") or fallback or ""))
+        old = str(src.get("sha256") or "")
+        if not str(p) or not p.is_file():
+            if not old:
+                return False          # 可选来源本来就没有指纹，不因此判过期
+            notes.append(f"{label}已不存在：{p}")
+            return True
+        if not old:
+            notes.append(f"{label} 在采样时缺失、现在出现：{p}")
+            return True
+        if _sha(p) != old:
+            notes.append(f"{label} SHA256 已变化：{p}")
+            return True
+        return False
+
+    project_changed = changed(
+        "project", (project / "project.json") if project else None, "project.json",
+        (project / "project.json") if project else None)
+    build_changed = changed(
+        "build_config", (project / "task" / "build-config.json") if project else None,
+        "build-config.json",
+        (project / "task" / "build-config.json") if project else None)
+    profiles_changed = changed("profiles", None, "profiles.json")
+    runner_changed = changed("runner", REPO / "runner" / "run_all.py", "runner/run_all.py")
+    continuity_changed = changed(
+        "continuity", REPO / "tools" / "continuity_capability.py",
+        "continuity_capability.py")
+    policy_changed = changed(
+        "policy", REPO / "references" / "generation-continuity-policy.md",
+        "generation-continuity-policy.md")
+
+    for wf in sources.get("workflows") or []:
+        label = str(wf.get("label") or "")
         p = Path(str(wf.get("path") or ""))
         if not p.is_file():
-            stale[str(wf.get("label") or "")] = f"工作流已不存在：{p}"
+            stale_scopes[label] = f"工作流已不存在：{p}"
         elif wf.get("sha256") and _sha(p) != wf.get("sha256"):
-            stale[str(wf.get("label") or "")] = f"工作流 SHA256 已变化：{p}"
-    if not stale:
+            stale_scopes[label] = f"工作流 SHA256 已变化：{p}"
+
+    if not (project_changed or build_changed or profiles_changed or runner_changed
+            or continuity_changed or policy_changed or stale_scopes):
         return doc
+
     for f in doc.get("facts") or []:
-        if str(f.get("scope") or "") in stale:
+        namespace = str(f.get("namespace") or "")
+        scope = str(f.get("scope") or "")
+        why = ""
+        if project_changed or build_changed:
+            why = "工程配置已变化，必须重新采集"
+        elif scope in stale_scopes:
+            why = stale_scopes[scope]
+        elif continuity_changed and namespace == "continuity-capability/v1":
+            why = "连续性能力合同代码已变化，必须重新计算"
+        elif policy_changed and namespace == "continuity-capability/v1":
+            why = "连续性政策已变化，allowed 必须重新判断"
+        elif profiles_changed and namespace == "creative-decision-feature" \
+                and engine == "tela":
+            why = "profiles.json 已变化，上游登记必须重新核对"
+        elif runner_changed and (namespace == "creative-decision-feature"
+                                 or f.get("verification_level") == "runner_path_confirmed"):
+            why = "Runner 注入/消费路径已变化，必须重新核对"
+        if why:
             f["status"] = "unknown"
             f["allowed"] = None
-            f["reason"] = stale[f["scope"]] + "；必须重新采集，不能沿用旧结论"
+            f["reason"] = why + "；不能沿用旧结论"
             f.pop("derivation", None)
-    doc.setdefault("diagnostics", []).extend(stale.values())
+    doc.setdefault("diagnostics", []).extend(notes + list(stale_scopes.values()))
     return doc
 
 

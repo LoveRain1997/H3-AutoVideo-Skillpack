@@ -118,6 +118,8 @@ class FactComputationTests(unittest.TestCase):
         self.assertFalse(c["frame_reference_chain"]["allowed"])         # 但本包已废弃
         self.assertFalse(c["native_av_latent_continuation"]["available"])
         self.assertFalse(c["window_latent_carry"]["allowed"])          # 单窗合同
+        self.assertFalse(c["window_latent_carry"]["available"])        # interface_only 不能判可用
+        self.assertEqual(c["window_latent_carry"]["evidence_level"], "interface_only")
         self.assertTrue(c["audio_continuation"]["available"])
 
 
