@@ -14,8 +14,8 @@
     "STORY-13 to STORY-19 behavior cases"
   ],
   "tests": {
-    "story_development_contract": "21 passed",
-    "full_pytest": "1278 passed, 43 skipped, 25 subtests passed",
+    "story_development_contract": "22 passed",
+    "full_pytest": "1279 passed, 43 skipped, 25 subtests passed",
     "note": "Offline file and contract tests only; no model, ComfyUI or Tela was started."
   },
   "behavior_regression": {

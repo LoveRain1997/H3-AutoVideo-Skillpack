@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 87313,
-      "sha256": "492ae99d6383447e29aeff10b0adfee400e3ad1c6ffa0f7d04b3034f49205442"
+      "sha256": "58c72e7caa62332b33eadf512ac805d91bb9a254070a7fcc32862622ac1de9e3"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -882,13 +882,13 @@
     },
     {
       "path": "reports/0.13.0-story-screenplay-delivery/实现说明.md",
-      "bytes": 6859,
-      "sha256": "8628a57ded3d28d942e1576c38ca8ece12f70814ff692957287f0562b378e24e"
+      "bytes": 7157,
+      "sha256": "220b117ef534ccbe65ebfd79b329efe898472177b02217a4ffebe48a52320453"
     },
     {
       "path": "reports/0.13.0-story-screenplay-delivery/验收结果.json",
       "bytes": 2044,
-      "sha256": "62bc02b2d2763623c55bf8ccf3bc2a6e5114a0d7384d9916f9f2fa7b0240eed4"
+      "sha256": "e3327e29518188952150214ef0994e6c5b1b2a425ed6cdf835fbd2aba35caf04"
     },
     {
       "path": "reports/creative-os-m0-baseline.md",
@@ -1122,8 +1122,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 30296,
-      "sha256": "e9aa05c809dd4fde2e371bed8148573731474106fdeb08c50fc2d5a75b9cc194"
+      "bytes": 30547,
+      "sha256": "a908e2ed638216c22b47fabf70ac3f3b1bd08aec16d7bf6c26e6657e8cd0d661"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1802,8 +1802,8 @@
     },
     {
       "path": "tests/test_story_development_contract.py",
-      "bytes": 8466,
-      "sha256": "a2bb272e824b45cb02e475226351cd962ff09fe430b34df04c667cbf92dc5572"
+      "bytes": 8828,
+      "sha256": "676ab6b645ce695ff09787b1cd0ead62d794d0be8014854a33323e9dc03efbe4"
     },
     {
       "path": "tests/test_task_control.py",
