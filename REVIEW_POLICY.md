@@ -71,16 +71,23 @@
 
 **明确不判**：镜头好不好看、光线是否符合美术基调、台词是否在交代环境、动作是否够密、评审分数高低。
 
-## 产物合同层（2026-12-11 增补）
+## 产物合同层（2026-12-11 增补；同日收束为统一入口）
 
-格式层之外另有一层**产物合同检查**，两者分开、不混装：
+格式层之外另有一层**产物合同检查**，两者分开、不混装。**两层都由统一入口 `tools/h3av.py` 调度**——这是 AI / Skill 唯一认识的公开 CLI：
 
-| 层 | 入口 | 管什么 | 状态文件 |
+| 层 | 调度 | 管什么 | 状态文件 |
 |---|---|---|---|
-| 格式层 | `tools/gate.py`（默认，无 `--stage`）→ `tools/final_format.py` | JSON/字段族/编号/时间码/标签/命名/版本 | 不写 |
-| 合同层 | `tools/gate.py <项目根> --stage design/prompts/build/preflight/auto` → `tools/check_deliverables.py` | 本路线该产出的文件在不在、数量对不对、schema 合不合规、引用断没断、派生物过没过期、有没有禁用文件 | `task/gate-status.json`（gate-status/v2，兼容 contract-protocol） |
+| 格式层 | `python tools/h3av.py check --stage prompts/build/preflight` → 内部 `final_format.py` | JSON/字段族/编号/时间码/标签/命名/版本 | 不写 |
+| 合同层 | `python tools/h3av.py check --stage design/prompts/build/preflight` → 内部 `check_deliverables.py` | 本路线该产出的文件在不在、数量对不对、schema 合不合规、引用断没断、派生物过没过期、有没有禁用文件 | `task/gate-status.json`（gate-status/v2，唯一持久化机器记录） |
 
-合同层只验证**可确定的事实**（文件存在、数量、schema、引用、哈希新鲜度、禁用清单），不判断艺术质量；导演判断、语义一致性仍归 AI 审计与独立评审。`NOT_APPLICABLE ≠ PASS ≠ ERROR`：设计-only 任务不因缺 `project.json` 失败；无音频舞蹈不因缺 `music-analysis.json` 失败。`gate.py` 不带 `--stage` 时行为与历史完全一致（只跑格式），已有工程不受影响。
+统一入口的四条纪律（2026-12-11 定案）：
+
+1. **`h3av.py` 是唯一公开入口**：AI 只用 `inspect`（读状态，自动识别路线与阶段）/ `check`（当前阶段全部门禁）/ `build`（prompts 门禁通过后才编译）/ `run`（preflight 门禁通过后才执行）。`gate.py`、`final_format.py`、`verify_task_scaffold.py`、`check_deliverables.py` 降为内部模块，AI 不直接调用。
+2. **检查输出就是修复任务**：BLOCKED 时每条 ERROR 自带 Path / Reason / Action，末尾 `NEXT_ACTION: REPAIR_AND_RERUN`；AI 读错误 → 修文件 → 重跑同一命令 → PASS 才算阶段完成。不另生成报告文件通知 AI；持久化只留 `task/gate-status.json` 一份最终机器记录（`contract-check.json` / `gate-report.md` 已废止）。
+3. **执行层兜底**：`h3av run` 与 `h3av build` 先重跑前置门禁再放行——即使 AI 跳过了设计阶段检查，也不能带病进入编译或生成。
+4. **强制边界诚实**：Skill 规定调用 + 工具反馈 + 阶段门禁能做到的是"显著防跳过 + 执行层兜底"；除非外部调度器在阶段边界自动触发 `check`，否则不能声称百分之百强制。有调度器时由调度器保证门禁被调用，AI 无权自行跳过阶段。
+
+合同层只验证**可确定的事实**（文件存在、数量、schema、引用、哈希新鲜度、禁用清单），不判断艺术质量；导演判断、语义一致性仍归 AI 审计与独立评审。`NOT_APPLICABLE ≠ PASS ≠ ERROR`：设计-only 任务不因缺 `project.json` 失败；无音频舞蹈不因缺 `music-analysis.json` 失败。`gate.py` 不带 `--stage` 时行为与历史完全一致（只跑格式，兼容包装），已有工程不受影响。退出码沿用 contract-protocol：PASS=0 / BLOCKED=1 / NOT_RUN=3 / 用法错误=2。
 
 ## AI 评审：一轮，只提改进
 

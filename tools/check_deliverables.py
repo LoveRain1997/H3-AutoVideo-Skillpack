@@ -15,9 +15,11 @@ States: NOT_APPLICABLE / MISSING / PRESENT / VALID / STALE / BLOCKED / PENDING.
 Outcome (contract-protocol.md): CONTRACT_PASS (exit 0) / CONTRACT_BLOCKED (1) /
 CONTRACT_NOT_RUN (3, dependencies missing - never a pass). Usage errors exit 2.
 
-Machine products written unless --no-write: task/gate-status.json
-(gate-status/v2), task/contract-check.json (contract-result/v1 per artifact),
-task/gate-report.md (human report).
+I/O contract: with --json, stdout carries ONLY the contract-result/v1 JSON
+(what h3av.py parses); per-artifact diagnostics go to stderr in every mode.
+The single persisted machine record is task/gate-status.json (gate-status/v2);
+the check itself is not duplicated into extra files - repair feedback returns
+to the caller as tool output.
 """
 from __future__ import annotations
 
@@ -399,8 +401,8 @@ def main(argv=None) -> int:
     ap.add_argument("--scope", choices=sorted(set(SCOPES.values()) - {None}), default=None,
                     help="override delivery scope directly")
     ap.add_argument("--no-write", action="store_true", help="audit only, write no state files")
-    ap.add_argument("--report", default="task/gate-report.md")
-    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--json", action="store_true",
+                    help="stdout carries only contract-result/v1 JSON; diagnostics go to stderr")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
     if not root.is_dir():
@@ -445,24 +447,28 @@ def main(argv=None) -> int:
         art_id, st, detail = item["artifact_id"], item["state"], item["detail"]
         mark = {"MISSING": "MISSING", "STALE": "STALE", "BLOCKED": "BLOCKED",
                 "VALID": "VALID", "PRESENT": "PRESENT", "NOT_APPLICABLE": "N/A"}.get(st, st)
-        print(f"[{mark}] {art_id}" + (f": {detail}" if detail else ""))
+        print(f"[{mark}] {art_id}" + (f": {detail}" if detail else ""), file=sys.stderr)
 
-    contract_results = [{
+    error_codes = {e["artifact_id"]: e["code"] for e in res.errors}
+    contract_result = {
         "schema_version": "contract-result/v1",
         "route": route, "artifact": "delivery-scope-contract",
         "artifact_sha256": sha256_of(CONTRACT),
         "state": state,
-        "checks": [{"check_id": i["artifact_id"], "status": i["state"], "detail": i["detail"]}
+        "checks": [{"check_id": i["artifact_id"], "status": i["state"],
+                    "detail": i["detail"],
+                    **({"code": error_codes[i["artifact_id"]]}
+                       if i["artifact_id"] in error_codes else {})}
                    for i in res.items],
         "errors": len(res.errors),
         "notes": res.notes,
         "facts": res.facts,
         "generated_at": now,
         "statement": "Contract and configuration only. No artistic-quality judgement was performed.",
-    }]
+    }
 
     if a.json:
-        print(json.dumps(contract_results[0], ensure_ascii=False, indent=2))
+        print(json.dumps(contract_result, ensure_ascii=False, indent=2))
 
     if not a.no_write:
         gs = {
@@ -478,21 +484,13 @@ def main(argv=None) -> int:
         }
         (root / "task" / "gate-status.json").write_text(
             json.dumps(gs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        (root / "task" / "contract-check.json").write_text(
-            json.dumps(contract_results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        rep = root / a.report if not Path(a.report).is_absolute() else Path(a.report)
-        rep.parent.mkdir(parents=True, exist_ok=True)
-        lines = [f"# gate-report ({route} / {scope}) {now}", ""]
-        lines += [f"[{i['state']}] {i['artifact_id']}: {i['detail']}" for i in res.items]
-        lines += ["", f"STATE: {state}", f"ERRORS: {len(res.errors)}"]
-        rep.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     if res.errors:
         for e in res.errors:
             print(f"ERROR {e['code']} {e['artifact_id']}: {e['detail']}", file=sys.stderr)
         print(f"CONTRACT_BLOCKED: {len(res.errors)} error(s)", file=sys.stderr)
         return 1
-    print("CONTRACT_PASS")
+    print("CONTRACT_PASS", file=sys.stderr)
     return 0
 
 
