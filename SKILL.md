@@ -47,13 +47,16 @@ python scripts/h3av_ui.py
 
 菜单里的“构建 / 构建试跑 / 生成”也统一转成 `task start --build-only / --generate-only`，与任务页共用状态、日志和暂停/停止语义，不再直接跑 `task/build.py` / `run_all.py`。
 
-工程不放进 Skillpack 本体：现有工程用「导入现有工程…」通过文件浏览器选工程文件夹导入；新建时选保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧），建完自动加入列表并打开。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
+工程不放进 Skillpack 本体：现有工程用「导入现有工程…」通过文件浏览器选工程文件夹导入；新建时选保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧）+ 引擎（自动 / ComfyUI / Tela），建完自动加入列表并打开。所有入口都只调 `project create`：工程台不自己写配置，导入只做 `project add` 登记，`project restore` 原样还原，三者都不重新路由已有 `engine`。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
 
 ```bash
 python launcher/entry.py project create D:/H3Projects/demo --template dance
+python launcher/entry.py project create D:/H3Projects/demo --template dance --engine tela
 python launcher/entry.py project run D:/H3Projects/demo            # 构建 + 生成
 python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 ```
+
+`--engine` 缺省 `auto`：建工程时探测一次并写死具体引擎；`comfyui` 不探测直接写；`tela` 仍要过四道能力门，不可用时创建直接失败（退出码 2），不留下半成品工程，也不静默换成 ComfyUI。
 
 工程内的 `H3AutoVideo.bat` / `启动工程台.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时契约是：无参数 = 构建 + 生成 / 打开 UI 选中本工程，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …` / `h3av_ui.py`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
 
@@ -66,9 +69,13 @@ python scripts/h3av.py project engine list <工程>
 python scripts/h3av.py project engine validate <工程> --engine tela
 python scripts/h3av.py project engine derive <工程> --to tela
 python scripts/h3av.py project engine switch <工程> --to tela
+python scripts/h3av.py project engine refresh <工程>          # 只报告：重检四门、给推荐
+python scripts/h3av.py project engine refresh <工程> --yes    # 确认后原子更新三份配置
 ```
 
 `switch` 只派生并校验目标视图，不改剧本、分镜、提示词；`project run` 按当前引擎自动传 `--config project.tela.json` 或 `project.json`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。旧工程 `project.json` 没有 `engine` 字段时，切回 ComfyUI 按 ComfyUI 视图处理并给 `ENGINE_DECLARED_EMPTY` 警告，不会只能单向切走。
+
+工程台的「重检路由」按钮只调 `project engine refresh`：先展示原引擎、推荐引擎和四门明细，用户确认后才带 `--yes` 写配置；取消不改任何文件。UI 不复制能力判断，也不在后台自动换引擎。
 
 工程素材库（`asset-manifest/v1`，清单 `assets/manifest.json`）：
 

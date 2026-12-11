@@ -443,6 +443,8 @@ class H3avApp:
         self.engine_force_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(bar, text="强制重建 Tela", variable=self.engine_force_var).pack(side="left")
         ttk.Button(bar, text="刷新", width=6, command=self.on_engine_refresh).pack(side="right")
+        ttk.Button(bar, text="重检路由", width=9,
+                   command=self.on_engine_route_refresh).pack(side="right", padx=(4, 0))
         ttk.Button(bar, text="切换", width=6, command=self.on_engine_switch).pack(side="right", padx=(4, 0))
         ttk.Button(bar, text="校验", width=6, command=self.on_engine_validate).pack(side="right", padx=(4, 0))
         ttk.Button(bar, text="派生", width=6, command=self.on_engine_derive).pack(side="right", padx=(4, 0))
@@ -865,6 +867,53 @@ class H3avApp:
     def on_engine_refresh(self):
         self._refresh_engines(force=True)
         self._say("引擎视图刷新中…")
+
+    def on_engine_route_refresh(self):
+        """重检四道能力门；UI 只展示和二次确认，判定仍由 CLI 完成。"""
+        if not self.project:
+            self._say("先选一个工程")
+            return
+        try:
+            report = self.service.engine_refresh_route(self.project, apply=False)
+        except CliError as ex:
+            messagebox.showwarning("重检路由失败", ex.message)
+            return
+        if report.get("error"):
+            messagebox.showwarning("重检路由", str(report["error"]))
+            self._say("路由重检未给出可用引擎")
+            return
+        gates = report.get("gates") or {}
+        gate_lines = []
+        for name in ("runtime", "hardware", "weights", "templates"):
+            g = gates.get(name) or {}
+            gate_lines.append(f"[{'ok' if g.get('ok') else 'fail'}] {name}"
+                              f"：{g.get('detail') or g.get('reason') or '-'}")
+        old = report.get("old_engine") or "-"
+        new = report.get("recommended") or "-"
+        if not report.get("changed"):
+            self._set_text(self.engine_detail_text,
+                           "\n".join([f"原引擎 {old}｜推荐 {new}"] + gate_lines
+                                     + ["结论：一致，无需修改"]))
+            self._say(f"路由一致：{old}")
+            return
+        summary = "\n".join([f"原引擎 {old} → 推荐 {new}"] + gate_lines
+                            + [f"· {x}" for x in (report.get("reasons") or [])])
+        if not messagebox.askyesno(
+                "重检路由", summary + "\n\n确认更新工程配置？\n"
+                "会原子更新 build-config / project.json / engine-views，"
+                "并写入路由历史；取消则不改任何文件。"):
+            self._say("已取消，未修改配置")
+            return
+        try:
+            applied = self.service.engine_refresh_route(self.project, apply=True)
+        except CliError as ex:
+            messagebox.showwarning("更新路由失败", ex.message)
+            return
+        self._append_log(f"—— 重检路由 {old} -> {applied.get('recommended') or new} ——")
+        self._invalidate("engine_list")
+        self._refresh_engines(force=True)
+        self.refresh_projects()
+        self._say(f"路由已更新：{applied.get('recommended') or new}；请重新构建")
 
     def on_engine_derive(self):
         if not self.project:
@@ -1598,6 +1647,7 @@ class H3avApp:
         base_var = tk.StringVar(value=str(projects_home()))
         name_var = tk.StringVar(value="")
         template_var = tk.StringVar(value="舞蹈")
+        engine_var = tk.StringVar(value="自动（按本机能力）")
         path_var = tk.StringVar(value="")
 
         def sync_path(*_):
@@ -1618,12 +1668,17 @@ class H3avApp:
         ttk.Combobox(body, textvariable=template_var, values=["舞蹈", "短剧"],
                      state="readonly", width=12).grid(row=2, column=1, sticky="w",
                                                       padx=4, pady=(6, 0))
-        ttk.Label(body, text="将创建").grid(row=3, column=0, sticky="w", pady=(6, 0))
+        ttk.Label(body, text="引擎").grid(row=3, column=0, sticky="w", pady=(6, 0))
+        ttk.Combobox(body, textvariable=engine_var,
+                     values=["自动（按本机能力）", "ComfyUI", "Tela"],
+                     state="readonly", width=18).grid(row=3, column=1, sticky="w",
+                                                      padx=4, pady=(6, 0))
+        ttk.Label(body, text="将创建").grid(row=4, column=0, sticky="w", pady=(6, 0))
         ttk.Label(body, textvariable=path_var, foreground="#555",
-                  wraplength=380).grid(row=3, column=1, columnspan=2, sticky="w", padx=4,
+                  wraplength=380).grid(row=4, column=1, columnspan=2, sticky="w", padx=4,
                                        pady=(6, 0))
-        ttk.Label(body, text="工程不放进 Skillpack 本体；建完自动加入列表并打开。",
-                  foreground="#555").grid(row=4, column=0, columnspan=3, sticky="w",
+        ttk.Label(body, text="自动只探测一次并把结果写进工程；Tela 不可用会直接失败。",
+                  foreground="#555").grid(row=5, column=0, columnspan=3, sticky="w",
                                           pady=(8, 0))
         name_var.trace_add("write", sync_path)
         base_var.trace_add("write", sync_path)
@@ -1635,8 +1690,10 @@ class H3avApp:
                 return
             try:
                 template = "drama" if template_var.get().strip() == "短剧" else "dance"
+                engine = {"ComfyUI": "comfyui", "Tela": "tela"}.get(
+                    engine_var.get().strip(), "auto")
                 self.service.create_project(directory=path_var.get().strip(), name=nm,
-                                            template=template)
+                                            template=template, engine=engine)
             except CliError as ex:
                 messagebox.showwarning("新建失败", ex.message, parent=dialog)
                 return
@@ -1646,7 +1703,7 @@ class H3avApp:
             self._say(f"已新建 {path_var.get().strip()}")
 
         row = ttk.Frame(body)
-        row.grid(row=5, column=0, columnspan=3, sticky="e", pady=(10, 0))
+        row.grid(row=6, column=0, columnspan=3, sticky="e", pady=(10, 0))
         ttk.Button(row, text="取消", command=dialog.destroy).pack(side="right")
         ttk.Button(row, text="创建", command=submit).pack(side="right", padx=(0, 6))
 
