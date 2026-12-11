@@ -80,7 +80,7 @@ Tela 是 MiniMax-H3 的另一个执行引擎：一个可执行文件加量化权
 
 1. **装引擎、下权重**：按 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) 操作。让 AI 代劳时，它先跑只读探针列出缺什么，**你同意后才开始下载**（50 系 16GB 默认 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA），40 系 / AMD / 24GB+ 用 INT8 融合主干 `…_b25-49-int8`，8 GB 显存用 `…_w6a8`；文本编码器默认 heretic int8，必须 `text=int8`）。
 2. **确认环境**：`python tools/tela_env.py check` 退出码为 0（在 Skillpack 仓库根目录运行）。
-3. **任务里怎么配**：构建配置写 `"engine": "tela"`，工作流用 `skillpack://templates/tela/…` 引用包内模板，把探针打印的 `tela_bin` / `tela_models` 填进 `execution_policy`。三份现成示例：`examples/build-config.tela-{dance,drama,motion-transfer}.example.json`。规则见 [tela-engine.md](skills/python-script-generator/references/tela-engine.md)。
+3. **任务里怎么配**：工程创建时已写 `"engine": "tela"`；写段清单、提示词、音频和 `reference-map.json` 后，运行 `python scripts/h3av.py config generate <工程目录> --write`，生成器会从包内 Tela 能力定义与模板写入 `workflows` / `video_map`，并从探针结果或现有配置保留 `tela_bin` / `tela_models`。不再复制任何 `examples/build-config.*` 配置；测试夹具也不会进入正常流程。规则见 [tela-engine.md](skills/python-script-generator/references/tela-engine.md)。
 4. **启动方式不变**：双击任务目录的 `一键启动.bat`。启动器会问一次引擎（`[1] ComfyUI` / `[2] Tela`，回车 = 默认；工程写了 `engine: "tela"` 时默认就是 Tela），随后自动拉起 `tela serve`、等它就绪、跑 Runner、结束时收掉；日志在 `tela-server.log`。
 5. **不需要 1.4 的音频目录配置**，也不需要任务里的 `extra_model_paths.yaml`：Tela 直接读你给路径的文件。
 

@@ -1,0 +1,242 @@
+"""Script-first build-config generation.
+
+These tests pin the workflow rule: configuration comes from project facts, not
+from a copyable example. They also cover four-segment projects, missing facts,
+audio mapping, engine-capability changes and a different working directory.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[1]
+GEN = REPO / "tools" / "gen_build_config.py"
+
+
+def load_gen():
+    spec = importlib.util.spec_from_file_location("_h3_gen_test", GEN)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def write_json(path: Path, obj) -> None:
+    write(path, json.dumps(obj, ensure_ascii=False, indent=2))
+
+
+def make_project(root: Path, engine: str = "tela", segments: int = 4,
+                 audio: bool = True, prompts: bool = True) -> Path:
+    (root / "task").mkdir(parents=True)
+    cfg = {
+        "schema": "build-config/v1",
+        "name": "case",
+        "mode": "dance",
+        "engine": engine,
+        "workflows": [],
+        "scenes": {"from": "segment_plan", "file": "task/segment-plan.json",
+                   "prompt_file": "prompts/seg{nn}.md"},
+    }
+    if engine == "comfyui":
+        cfg.update({
+            "workflows": [{"file": "workflow.api.json", "source": "workflow.api.json"}],
+            "video_workflow": "workflow.api.json",
+            "video_map": {"prompt": {"node": "1", "field": "text"},
+                          "video_output": {"node": "2"}},
+            "capabilities": {"image_slots": 1, "audio_input": "unsupported",
+                             "aspect_ratio": {"status": "adjustable", "values": ["9:16"]},
+                             "megapixels": {"status": "adjustable", "values": [0.8]},
+                             "fps": {"status": "fixed", "values": [24]},
+                             "duration": {"status": "adjustable", "max_seconds": 15},
+                             "subtitles": "unsupported", "dialogue_audio": "supported"},
+        })
+        write_json(root / "workflow.api.json", {
+            "1": {"class_type": "PrimitiveStringMultiline", "inputs": {"text": "x"}},
+            "2": {"class_type": "SaveVideo", "inputs": {}},
+        })
+    write_json(root / "task/build-config.json", cfg)
+    plan = {"segments": []}
+    for n in range(1, segments + 1):
+        item = {"id": f"S{n:02d}", "seconds": 8.0,
+                "ref_files": ["reference/pic1.png"]}
+        if audio:
+            item["audio_file"] = f"music/seg{n:02d}.mp3"
+            write(root / f"music/seg{n:02d}.mp3", "fake")
+        plan["segments"].append(item)
+        if prompts:
+            write(root / f"prompts/seg{n:02d}.md",
+                  f"# S{n:02d}\n## 中文设计稿\n- x\n\n## H3 BODY\n"
+                  "integrated_multimodal_description:\nFour dancers move.\n")
+    write_json(root / "task/segment-plan.json", plan)
+    write(root / "reference/pic1.png", "fake")
+    write_json(root / "reference-map.json", {
+        "assets": [{"label": "<Picture 1>", "source": "reference/pic1.png",
+                    "character_id": "CHAR-A", "scope": "all"}]})
+    return root
+
+
+class GenBuildConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="h3gen_"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.gen = load_gen()
+
+    def test_check_then_write_four_segments(self):
+        root = make_project(self.tmp / "p")
+        before = (root / "task/build-config.json").read_text(encoding="utf-8")
+        result = self.gen.generate(root, write=False)
+        self.assertTrue(result["ok"])
+        self.assertEqual(4, len(result["trace"]["segments"]))
+        self.assertEqual(["reference/pic1.png"],
+                         result["config"]["scenes"]["overrides"]["S01"]["ref_files"])
+        self.assertEqual("music/seg01.mp3",
+                         result["config"]["scenes"]["overrides"]["S01"]["audio_file"])
+        self.assertEqual(32, result["config"]["output"]["align"])
+        self.assertEqual(before, (root / "task/build-config.json").read_text(encoding="utf-8"),
+                         "check mode must not write")
+        result = self.gen.generate(root, write=True)
+        self.assertTrue(result["ok"])
+        cfg = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        self.assertEqual("tela", cfg["engine"])
+        self.assertEqual("skillpack://templates/tela/tela-video-ref2va.json",
+                         cfg["workflows"][0]["source"])
+        self.assertEqual(4, len(result["trace"]["segments"]))
+        self.assertEqual(["S01", "S02", "S03", "S04"],
+                         [s["id"] for s in result["trace"]["segments"]])
+        self.assertEqual(27.125, cfg["capabilities"]["duration"]["max_seconds"])
+        self.assertEqual(651, cfg["capabilities"]["duration"]["single_pass_frames"])
+        self.assertEqual(120, cfg["max_segment_seconds"])
+        self.assertTrue((root / "task/build-config.source.json").is_file())
+        self.assertTrue((root / "task/build-config.bak.json").is_file())
+
+    def test_missing_prompt_is_an_error(self):
+        root = make_project(self.tmp / "p", prompts=False)
+        with self.assertRaises(self.gen.GenError) as ctx:
+            self.gen.generate(root)
+        self.assertIn("提示词不存在", str(ctx.exception))
+
+    def test_empty_h3_body_is_an_error(self):
+        root = make_project(self.tmp / "p")
+        write(root / "prompts/seg03.md", "# S03\n## H3 BODY\n\n")
+        with self.assertRaises(self.gen.GenError) as ctx:
+            self.gen.generate(root)
+        self.assertIn("H3 BODY 为空", str(ctx.exception))
+
+    def test_missing_audio_is_an_error(self):
+        root = make_project(self.tmp / "p", audio=False)
+        # segment-plan without audio_file: warns for silent, but an explicit
+        # missing file must fail. Add one explicit path that does not exist.
+        plan = json.loads((root / "task/segment-plan.json").read_text(encoding="utf-8"))
+        plan["segments"][0]["audio_file"] = "music/nope.mp3"
+        write_json(root / "task/segment-plan.json", plan)
+        with self.assertRaises(self.gen.GenError) as ctx:
+            self.gen.generate(root)
+        self.assertIn("audio_file 不存在", str(ctx.exception))
+
+    def test_missing_reference_file_is_an_error(self):
+        root = make_project(self.tmp / "p")
+        write_json(root / "reference-map.json", {
+            "assets": [{"label": "<Picture 1>", "source": "reference/nope.png"}]})
+        with self.assertRaises(self.gen.GenError) as ctx:
+            self.gen.generate(root)
+        self.assertIn("引用的文件不存在", str(ctx.exception))
+
+    def test_comfyui_without_mapping_is_an_error(self):
+        root = make_project(self.tmp / "p", engine="comfyui")
+        cfg = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        cfg["video_map"] = {}
+        write_json(root / "task/build-config.json", cfg)
+        with self.assertRaises(self.gen.GenError) as ctx:
+            self.gen.generate(root)
+        self.assertIn("ComfyUI 工程缺少", str(ctx.exception))
+
+    def test_engine_lock_mismatch_is_an_error(self):
+        root = make_project(self.tmp / "p")
+        cfg = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        cfg["engine_lock"] = {"locked": True, "engine": "comfyui"}
+        write_json(root / "task/build-config.json", cfg)
+        with self.assertRaises(self.gen.GenError) as ctx:
+            self.gen.generate(root)
+        self.assertIn("engine_lock", str(ctx.exception))
+
+    def test_cuts_manifest_audio_copy_and_derive(self):
+        root = make_project(self.tmp / "p", audio=False)
+        plan = json.loads((root / "task/segment-plan.json").read_text(encoding="utf-8"))
+        for item in plan["segments"]:
+            item.pop("audio_file", None)
+        write_json(root / "task/segment-plan.json", plan)
+        write_json(root / "task/cuts_manifest.json", {"segments": [
+            {"id": f"S{n:02d}", "start": 0, "end": 8, "file": f"task/s{n:02d}.mp3"}
+            for n in range(1, 5)]})
+        for n in range(1, 5):
+            write(root / f"task/s{n:02d}.mp3", "fake")
+        cfg = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        cfg["scenes"]["from"] = "cuts_manifest"
+        cfg["scenes"]["file"] = "task/cuts_manifest.json"
+        write_json(root / "task/build-config.json", cfg)
+        result = self.gen.generate(root)
+        self.assertTrue(result["ok"])
+        self.assertEqual("segments/audio/{basename:file}",
+                         result["config"]["scenes"]["derive"]["audio_file"])
+        self.assertIn({"from": "task/*.mp3", "to": "segments/audio"},
+                      result["config"]["copy"])
+
+    def test_tela_capability_has_one_source(self):
+        root = make_project(self.tmp / "p")
+        profiles = self.tmp / "profiles.json"
+        template = self.tmp / "template.json"
+        write_json(profiles, {"vram_guidance": {"single_pass_policy": {
+            "single_pass_frames": 480, "single_pass_seconds": 20.0, "fps": 24,
+            "max_segment_seconds": 90}}})
+        write_json(template, {"7": {"class_type": "TelaVideo", "inputs": {
+            "prompt": "", "seed": 0, "frames": 0, "width": 0, "height": 0,
+            "ref_image_0": "", "ref_audio_0": "", "ref_video_0": ""}}})
+        with mock.patch.object(self.gen, "TELA_PROFILES", profiles), \
+             mock.patch.object(self.gen, "TELA_VIDEO", template):
+            facts = self.gen.tela_facts()
+        self.assertEqual(480, facts["frames"])
+        self.assertEqual(20.0, facts["seconds"])
+        self.assertEqual(90, facts["max_segment_seconds"])
+        self.assertEqual("7", facts["node_id"])
+
+    def test_cli_runs_from_another_cwd_without_pythonpath(self):
+        root = make_project(self.tmp / "p")
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
+                   PYTHONDONTWRITEBYTECODE="1")
+        env.pop("PYTHONPATH", None)
+        r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(GEN), str(root),
+                            "--check", "--json"],
+                           cwd=str(self.tmp), capture_output=True, text=True,
+                           encoding="utf-8", env=env)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn('"ok": true', r.stdout)
+
+    def test_h3av_config_generate_dispatches(self):
+        root = make_project(self.tmp / "p")
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
+                   PYTHONDONTWRITEBYTECODE="1", H3AV_DISABLE_TELA_PROBE="1")
+        r = subprocess.run([sys.executable, "-X", "utf8",
+                            str(REPO / "scripts" / "h3av.py"),
+                            "config", "generate", str(root), "--write", "--json"],
+                           cwd=str(self.tmp), capture_output=True, text=True,
+                           encoding="utf-8", env=env)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        cfg = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        self.assertTrue(cfg["video_map"])
+        self.assertTrue(cfg["workflows"])
+
+
+if __name__ == "__main__":
+    unittest.main()

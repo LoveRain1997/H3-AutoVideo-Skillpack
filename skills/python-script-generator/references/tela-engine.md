@@ -36,7 +36,12 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 ## 3. 构建配置怎么写
 
-三份示例：`examples/build-config.tela-{dance,drama,motion-transfer}.example.json`，与对应的 ComfyUI 示例同素材同段规则。Tela 特有的写法只有下面几条。
+Tela 的 `workflows` / `video_map` / `capabilities` / `max_segment_seconds` 不再由 AI 手写：运行
+`python scripts/h3av.py config generate <工程> --write`。生成器从
+`templates/tela/profiles.json` 的 `single_pass_policy`（651 帧、27.125 s、fps 24、windowed 120 s 上界）
+与 `templates/tela/tela-video-ref2va.json` 的真实节点生成，并在 `task/build-config.source.json` 记录来源。
+`tests/fixtures/build-config/build-config.tela-*.example.json` 只是测试夹具，不是起手模板，禁止复制。
+Tela 特有的写法只有下面几条。
 
 **顶层**：`"engine": "tela"`、`"tela_server": "http://127.0.0.1:8791"`（Tela 的缺省端口；旧写法 `"server"` 仍被当作迁移期 fallback 接受）、`image_workflow` 留空（Tela 路线不走资产生图）。不要写 ComfyUI 的 `base_url` / 8188 —— 两条引擎的地址字段是分开的。
 

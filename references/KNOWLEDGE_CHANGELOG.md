@@ -21,7 +21,7 @@
 ## Rev0.4-p0.4 — build template and script system (2026-12-05)
 
 - Turns the per-task build script into a template: `templates/build.py` is copied verbatim to `task/build.py` and never edited; the AI writes only `task/build-config.json` (`schemas/build-config.schema.json`, contract in `skills/python-script-generator/references/build-config.md`). The template assembles segments from the director plan, a cuts manifest, a segment plan or an explicit list; copies and trims workflow files; writes `project.json`, `execution-policy.json`, the merged prompt file and preview variants; moves the Runner's pre-submission checks to build time; and always ends with the repo validators.
-- Adds `examples/build-config.{drama,dance,motion-transfer}.example.json` and `tests/test_build_template.py`. Two real tasks (a 13-segment POV drama, an 11-segment dance with first and continuation workflows) were reproduced key-for-key from template plus config.
+- Adds `examples/build-config.{drama,dance,motion-transfer}.example.json` and `tests/test_build_template.py`. Two real tasks (a 13-segment POV drama, an 11-segment dance with first and continuation workflows) were reproduced key-for-key from template plus config. These JSON files were later moved to `tests/fixtures/build-config/` and are test fixtures only.
 - Fixes the launcher templates: the `.bat` entry forwards `%*`, `start_gen.ps1` hands `$args` to `run_all.py` (so `--config <variant>` works from a double-click entry), and `extra_model_paths.yaml` maps `vae_approx`.
 - Adds `validate_drama_plan.py check --finalize`, and aligns `EXPECTED_OUTPUT.md` with what the unified Runner really does (no start-segment or run-option prompts).
 - Process rules from the same session: the P0 gate only waives the workflow file; structural parameters (viewpoint, reference roles, cast visibility, per-segment cap, whether to render at all) are locked before the first shot; every route ends with "what is still missing for the next stage"; prompt-only tasks use the fixed task directory from the start; a plan is validated as soon as it is written.
@@ -150,4 +150,13 @@
 - 文档同步：ASSET-STATES 状态包/时间范围/双胞胎与身体互换；reference-mapper 对象/维度/时间/不继承与服装模特边界；audio-direction 固定声线、`<Audio N>` reference vs `fully_copy`、系列声线族；h3-prompt-integrity 与 G2/G3 审计加视觉状态/声音身份两条轨道；人物与连续性评审加声线漂移与外观状态证据。
 - `templates/build.py` 消费 `effective_scope`（数组任一命中），并把 `character_id/state_key/authority_dimensions` 带进参考条目；同一角色同一维度被两张图同时声称时直接报冲突，不按数组顺序或 Picture 编号自动选。跨 Scene 外观状态仍由评审人工比较。
 - Tests：新增 `tests/test_character_continuity_contract.py` 19 项、`test_reference_scope.py` 4 项新增；全量 1302 passed / 43 skipped。真实同脸/同服装/同声线回归 `NOT_RUN`，未启动模型、未连 ComfyUI/Tela。
+
+## Rev0.15.0 — Script-first 工程配置 (2026-12-12)
+
+- 新增 `tools/gen_build_config.py` 与 `h3av config generate`：从 `project.json`、`reference-map.json`、`cuts_manifest` / `segment_plan`、实际提示词、Tela `profiles.json` 与 `tela-video-ref2va.json` 生成 `task/build-config.json` 和 `task/build-config.source.json`；缺失、重复、映射不完整直接报错，不猜引擎、素材、段数或时长。
+- Schema 只作程序校验合同，不再是 AI 的复制模板；六个 `build-config.*.example.json` 移到 `tests/fixtures/build-config/`，正常流程不复制任何示例。
+- `segment-plan` 的逐段 `ref_files` / `audio_file` 写入 `scenes.overrides`；`cuts_manifest.file` 映射为 `audio_file` 并生成 `derive` / `copy`；Tela 生成 `output.align=32`，能力值统一取 `single_pass_frames=651`、`single_pass_seconds=27.125`、`fps=24`、`max_segment_seconds=120`。
+- 修复：`_gate_run_tool(capture=False)` 三元组解包；`final_format` 在 prompts 阶段检查 `## H3 BODY` 缺失/空正文；`describe_generation` 全量输出参考图/音频/视频/LoRA 描述与 `segment_ids`，不再 `[:3]` / `[:300]` 截断。
+- 文档同步：`build-config.md`、`tela-engine.md`、`python-script-generator/SKILL.md`、`workflow-adapter/SKILL.md`、`FIXED_PIPELINE.md`、`PROJECT_SCAFFOLD.md`、`USAGE.md`、`TROUBLESHOOTING.md`。
+- Tests：新增 `tests/test_gen_build_config.py` 11 项、`tests/test_h3av_gate_unpack.py` 3 项，`test_delivery_and_gate` / `test_describe_generation` 增用例；全量 1319 passed / 43 skipped / 25 subtests。全新工程完成 `project create → config generate --preflight → build → describe_generation`；真实模型出片 `NOT_RUN`。
 

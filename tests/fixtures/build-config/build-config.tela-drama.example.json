@@ -1,5 +1,5 @@
 {
-  "_note": "短剧示例 · Tela 引擎。段规则、素材与 build-config.drama.example.json 相同：单模板、参考图现成、不走资产生图，对白与口型由模型生成的音轨承担（模板 audio=generate）。工作流是包内 Tela 单节点模板（skillpack:// 直接引用，改参数用 set_inputs，节点号固定是 1）。配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。换任务时改 video_map、capabilities 的取值和 scenes.defaults 的参考图；execution_policy 的 tela_bin、tela_models 按 tools/tela_env.py check 的输出填写。",
+  "_note": "测试夹具（禁止复制为工程配置）：短剧示例 · Tela 引擎。段规则、素材与 build-config.drama.example.json 相同：单模板、参考图现成、不走资产生图，对白与口型由模型生成的音轨承担（模板 audio=generate）。工作流是包内 Tela 单节点模板（skillpack:// 直接引用，改参数用 set_inputs，节点号固定是 1）。配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。换任务时改 video_map、capabilities 的取值和 scenes.defaults 的参考图；execution_policy 的 tela_bin、tela_models 按 tools/tela_env.py check 的输出填写。",
   "schema": "build-config/v1",
   "mode": "drama",
   "engine": "tela",
@@ -113,7 +113,7 @@
     },
     "duration": {
       "status": "adjustable",
-      "max_seconds": 15
+      "max_seconds": 27.1, "single_pass_frames": 651
     },
     "subtitles": "unsupported",
     "dialogue_audio": "supported"

@@ -35,9 +35,11 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 
 ## 工作流（每次任务）
 
-0. 读 `references/cf-server-bootstrap.md`（服务发现/自动拉起/安装引导契约）与 `references/per-segment-api.md`（每段不同 API、bool 开关识别、LoRA 分类与关闭规则）。两者都是执行前必读。**执行引擎是 Tela 时**，把前者换成 `references/tela-engine.md`（Tela 没有工作流可分析，也不做一段一 API 分析），并照 `examples/build-config.tela-*.example.json` 起手。
+0. 读 `references/cf-server-bootstrap.md`（服务发现/自动拉起/安装引导契约）与 `references/per-segment-api.md`（每段不同 API、bool 开关识别、LoRA 分类与关闭规则）。两者都是执行前必读。**执行引擎是 Tela 时**，把前者换成 `references/tela-engine.md`（Tela 没有工作流可分析，也不做一段一 API 分析）；不要复制任何 build-config 示例，配置由 `python scripts/h3av.py config generate <工程> --write` 从工程事实生成。
 1. 读工作流（分析+映射）+ 分段计划（segment-plan / cuts_manifest.json）。
-2. 产出 `task/build-config.json`（schema：`schemas/build-config.schema.json`；契约与示例见 `references/build-config.md`）。下面的结构是它落成的 `project.json`（schema：`schemas/project.schema.json`）：
+2. 写工程事实（段清单、提示词、reference-map、音频、ComfyUI 工作流分析结果），再运行 `config generate`；
+   生成器写 `task/build-config.json` 与 `task/build-config.source.json`（schema：`schemas/build-config.schema.json`；
+   契约见 `references/build-config.md`）。下面的结构是它落成的 `project.json`（schema：`schemas/project.schema.json`）：
 
 ```json
 {

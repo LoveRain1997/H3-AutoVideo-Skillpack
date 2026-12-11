@@ -94,3 +94,28 @@ def test_cli_and_server_write_outputs(tmp_path):
     assert (tmp_path / "generation-profile.json").is_file()
     md = (tmp_path / "生成方案说明.md").read_text(encoding="utf-8")
     assert "配置指定" in md and "实测通过" in md
+
+
+def test_four_segments_and_full_lora_usage_are_not_truncated(tmp_path, monkeypatch):
+    scenes = [{"id": f"S{n:02d}", "seconds": 8,
+               "ref_files": [f"reference/p{n}a.png", f"reference/p{n}b.png"],
+               "audio_file": f"segments/audio/s{n:02d}.mp3",
+               "video_ref": f"reference/motion_{n:02d}.mp4"} for n in range(1, 5)]
+    write(tmp_path, "project.json", {"engine": "comfyui", "scenes": scenes})
+    write(tmp_path, "workflow.api.json", {
+        "1": {"class_type": "LoraLoader", "inputs": {"lora_name": "long.safetensors",
+                                                     "strength_model": 0.7}},
+        "2": {"class_type": "SaveVideo", "inputs": {"video": ["1", 0]}},
+    })
+    long_usage = "用途说明" * 200
+    monkeypatch.setattr(D, "lora_usage", lambda name: long_usage)
+    p = D.collect(tmp_path)
+    assert p["output"]["segments"] == 4
+    assert p["output"]["segment_ids"] == ["S01", "S02", "S03", "S04"]
+    assert len(p["inputs"]["reference_images"]) == 4
+    assert len(p["inputs"]["audio_files"]) == 4
+    assert len(p["inputs"]["guide_videos"]) == 4
+    assert len(p["models"][0]["usage"]) == len(long_usage)
+    md = D.markdown(p)
+    assert "reference/p4a.png" in md and "segments/audio/s04.mp3" in md
+    assert "motion_04.mp4" in md

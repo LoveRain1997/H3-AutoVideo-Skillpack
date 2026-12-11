@@ -98,6 +98,22 @@ class DeliverySetTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("E_DELIVERY_MISSING", out)
 
+    def test_missing_h3_body_fails_at_prompts_gate(self):
+        write(self.tmp, "prompts/job01.md", "no marker here\n")
+        write(self.tmp, "prompts/job02.md", BODY.format(duration=6.0))
+        write(self.tmp, "prompts/job03.md", BODY.format(duration=6.0))
+        rc, out = self._run()
+        self.assertEqual(rc, 1)
+        self.assertIn("E_H3_BODY_MISSING", out)
+
+    def test_empty_h3_body_fails_at_prompts_gate(self):
+        write(self.tmp, "prompts/job01.md", "## H3 BODY\n\n")
+        write(self.tmp, "prompts/job02.md", BODY.format(duration=6.0))
+        write(self.tmp, "prompts/job03.md", BODY.format(duration=6.0))
+        rc, out = self._run()
+        self.assertEqual(rc, 1)
+        self.assertIn("E_H3_BODY_EMPTY", out)
+
     def test_dance_seg_prompts_still_work(self):
         write(self.tmp, "task/drama/drama-plan.json", "{}")
         for i, dur in enumerate((6.0, 6.0, 6.0), 1):

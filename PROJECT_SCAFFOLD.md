@@ -118,8 +118,8 @@
 
 ## 6. 构建配置（build-config）
 
-- `task/build.py` 是模板（`templates/build.py` 原样复制，禁止手改，禁止自造构建脚本）；AI 只写 `task/build-config.json`，然后运行 `python task/build.py`（加 `--dry-run` 只校验不落盘）。
-- 契约与字段说明：`skills/python-script-generator/references/build-config.md`；schema：`schemas/build-config.schema.json`；三种模式各有 ComfyUI 与 Tela 两份示例：`examples/build-config.{dance,drama,motion-transfer}.example.json`、`examples/build-config.tela-{dance,drama,motion-transfer}.example.json`（Tela 版用 `skillpack://` 引用包内模板，配置里不带机器路径；规则见 `skills/python-script-generator/references/tela-engine.md`）。
+- `task/build.py` 是模板（`templates/build.py` 原样复制，禁止手改，禁止自造构建脚本）；`task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 从段清单、提示词、音频、reference-map 与引擎能力事实生成，默认只检查。生成器缺事实会报错，不猜素材名/段数/时长/映射。
+- 契约与字段说明：`skills/python-script-generator/references/build-config.md`；schema：`schemas/build-config.schema.json`（程序合同，不是复制模板）。测试夹具在 `tests/fixtures/build-config/`，不是工程模板。Tela 版由生成器从 `templates/tela/profiles.json` 与 `templates/tela/tela-video-ref2va.json` 生成 `skillpack://` 引用，不在配置里写机器路径；规则见 `skills/python-script-generator/references/tela-engine.md`。
 - 模板产出 `workflow*.api.json`、`project.json`、`execution-policy.json`、`全部提示词合并.md` 与 `variants` 声明的 `project_<name>.json`；把 Runner 的提交前预检提前到构建期，末尾调用 `tools/final_format.py` 做输出格式检查（不再调用不存在的 `tools/gate.py check`）。
 - 模板不做工作流拓扑编辑、不改提示词、不碰 `run_all.py`。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘。
 - 只跑某几段：配置里写 `variants`，启动时 `一键启动.bat --config project_<name>.json`；或直接给运行参数 `--segments S01,S05` / `--from-seg S01 --to-seg S05`。Runner 不询问运行选项。

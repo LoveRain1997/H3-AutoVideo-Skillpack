@@ -1,5 +1,5 @@
 {
-  "_note": "舞蹈示例 · Tela 引擎。段规则、素材与 build-config.dance.example.json 相同，只有引擎不同：工作流是包内的 Tela 单节点参数模板（source 用 skillpack:// 直接引用，配置里不带任何机器路径，改参数用 set_inputs）。普通连续性从上一段前部取最多 2 张普通参考图放进 ref_files；Tela 不支持 MiniMaxH3AddGuide，单一任务内的长镜头用 render_strategy=windowed_long_video，跨 Job 同步音画延续才改用 ComfyUI。模板里的 checkpoint / 量化 / LoRA / 采样配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。",
+  "_note": "测试夹具（禁止复制为工程配置）：舞蹈示例 · Tela 引擎。段规则、素材与 build-config.dance.example.json 相同，只有引擎不同：工作流是包内的 Tela 单节点参数模板（source 用 skillpack:// 直接引用，配置里不带任何机器路径，改参数用 set_inputs）。普通连续性从上一段前部取最多 2 张普通参考图放进 ref_files；Tela 不支持 MiniMaxH3AddGuide，单一任务内的长镜头用 render_strategy=windowed_long_video，跨 Job 同步音画延续才改用 ComfyUI。模板里的 checkpoint / 量化 / LoRA / 采样配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。",
   "schema": "build-config/v1",
   "mode": "dance",
   "engine": "tela",
@@ -109,7 +109,7 @@
     },
     "duration": {
       "status": "adjustable",
-      "max_seconds": 15
+      "max_seconds": 27.1, "single_pass_frames": 651
     },
     "subtitles": "unsupported",
     "dialogue_audio": "supported"
@@ -124,7 +124,7 @@
     "confirmed": false
   },
   "assets": [],
-  "max_segment_seconds": 15,
+  "max_segment_seconds": 120,
   "scenes": {
     "from": "cuts_manifest",
     "file": "task/cuts_manifest.json",

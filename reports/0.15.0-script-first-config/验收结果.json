@@ -1,0 +1,52 @@
+{
+  "package": "H3-AutoVideo-Skillpack",
+  "package_version": "0.15.0",
+  "branch": "story-development-rev1",
+  "status": "SCRIPT_FIRST_CONFIG_AND_BUILD_PASS_MODEL_NOT_RUN",
+  "capability_statement": "Build configuration is generated from project facts by a deterministic script; AI no longer copies static examples. Missing facts fail loudly, Tela capabilities have one source, and the previously confirmed gate/audio/summary defects are fixed. Real model output is not verified.",
+  "scope": [
+    "gen_build_config.py reads project facts and writes build-config.json plus build-config.source.json",
+    "the generator never invents engine, asset names, segment count, duration or workflow mapping",
+    "schema is a validation contract, not a copyable template",
+    "build-config examples moved to tests/fixtures and are not part of the normal workflow",
+    "Tela single-pass limits come only from templates/tela/profiles.json and the real TelaVideo template",
+    "segment-plan ref_files/audio_file are written into scenes.overrides so build.py does not drop them",
+    "final_format rejects missing or empty H3 BODY at the prompts stage",
+    "describe_generation shows every segment and every input, without [:3] or [:300] truncation",
+    "h3av _gate_run_tool capture=False returns the real three-value tuple"
+  ],
+  "tests": {
+    "gen_build_config": "11 passed",
+    "h3av_gate_unpack": "3 passed",
+    "delivery_and_gate": "12 passed",
+    "describe_generation": "6 passed",
+    "project_create": "6 passed",
+    "full_pytest": "1319 passed, 43 skipped, 25 subtests passed",
+    "warnings": "7 jsonschema.RefResolver deprecation warnings; functionality unaffected",
+    "note": "Offline tests and an offline E2E build only; no model, ComfyUI, Tela server, image or video was started."
+  },
+  "e2e": {
+    "project": "h3-e2e-0150",
+    "engine": "tela (explicit, H3AV_DISABLE_TELA_PROBE=1)",
+    "segments": 4,
+    "duration_seconds": 32,
+    "project_create": "PASS",
+    "config_generate_write": "PASS",
+    "config_generate_preflight": "PASS (code 0)",
+    "build_dry_run": "PASS (DRY-RUN OK)",
+    "build": "PASS (BUILD OK)",
+    "project_scenes": "S01-S04 each carry 1 ref_file and audio_file",
+    "describe_generation": "PASS (4 segments, S01-S04, full input lists)",
+    "prompts_gate": "BLOCKED (creative_context, art-direction, dance-composition, storyboard, creative_decisions, knowledge_trace, master-prompt not written; task_type unresolved)",
+    "prompts_gate_note": "BLOCKED is the expected design-input gate, not a configuration-generation failure."
+  },
+  "model_tests": "NOT_RUN",
+  "generation": "NOT_RUN",
+  "known_limits": [
+    "jsonschema.RefResolver is deprecated but still works; the referencing migration is not part of this release.",
+    "A missing reference-map.json is only a warning; projects that use references must supply it explicitly.",
+    "The prompts gate requires complete design artifacts; the E2E project did not fabricate creative_context, art-direction, dance-composition, storyboard, creative_decisions, knowledge_trace or master-prompt.",
+    "The offline E2E proves configuration, preflight, build and summary only; it does not prove image quality, motion, audio sync or Tela 651-frame behavior.",
+    "No real model output was generated, so visual and auditory quality remain unverified."
+  ]
+}

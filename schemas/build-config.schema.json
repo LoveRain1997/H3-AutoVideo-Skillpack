@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "build-config",
-  "description": "H3 任务构建配置（task/build-config.json）。AI 只写这一个文件；task/build.py 是从 templates/build.py 原样复制的模板，把它落成 project.json / execution-policy.json / workflow*.api.json 并做构建期校验。节点号与映射必须由 AI 分析工作流后写入，模板不做任何推断。字段说明见 skills/python-script-generator/references/build-config.md。",
+  "description": "H3 任务构建配置（task/build-config.json）。本 Schema 是程序校验合同，不是供 AI 复制的模板；配置由 tools/gen_build_config.py 从工程事实生成（h3av config generate），AI 只提供创作意图与脚本无法知道的工作流事实。task/build.py 是从 templates/build.py 原样复制的模板，把它落成 project.json / execution-policy.json / workflow*.api.json 并做构建期校验。字段说明见 skills/python-script-generator/references/build-config.md。",
   "type": "object",
   "required": [
     "schema",
@@ -30,6 +30,14 @@
     },
     "_note": {
       "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "description": "工程名；由 project create 写入，不参与引擎推断"
+    },
+    "engine_route": {
+      "type": "object",
+      "description": "创建时的引擎路由证据（source/reasons/gates）；生成器原样保留，不重新裁决"
     },
     "skillpack_root": {
       "type": "string",

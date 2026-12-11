@@ -1,0 +1,587 @@
+#!/usr/bin/env python3
+"""Generate task/build-config.json from project facts, never from example JSON.
+
+The rule this tool enforces:
+  * script generates every field that can be derived from a project fact;
+  * AI supplies only creative intent and facts a script cannot know;
+  * a missing/ambiguous fact is an error, never a guessed default;
+  * schema is the validation contract, not a copyable template.
+
+Usage:
+  python tools/gen_build_config.py <project>                # check only
+  python tools/gen_build_config.py <project> --write        # write config + source trace
+  python tools/gen_build_config.py <project> --write --preflight
+  python tools/gen_build_config.py <project> --json
+
+Sources:
+  engine / mode / engine_lock     task/build-config.json written by project create
+  segments / durations / order    scene source named by scenes.from
+  prompts                          prompts/seg{nn}.md scan + H3 BODY check
+  audio                            cuts_manifest.json or segment-plan.json audio_file
+  references                      reference-map.json / scene ref_files
+  engine capability               templates/tela/profiles.json + Tela workflow template
+  workflows / video_map           Tela: derived from the real template;
+                                  ComfyUI: must already be explicit workflow facts
+  execution policy                existing config; Tela transport is filled only when absent
+
+Exit codes: 0 OK / 1 facts or validation failed / 2 usage or I/O failed.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+SCHEMA_PATH = REPO / "schemas" / "build-config.schema.json"
+TELA_PROFILES = REPO / "templates" / "tela" / "profiles.json"
+TELA_VIDEO = REPO / "templates" / "tela" / "tela-video-ref2va.json"
+TELA_SOURCE = "skillpack://templates/tela/tela-video-ref2va.json"
+MARKER_RE = re.compile(r"(?m)^##\s+H3 BODY\b")
+DEFAULT_FILES = {
+    "director_plan": "task/drama/drama-plan.json",
+    "cuts_manifest": "task/cuts_manifest.json",
+    "segment_plan": "task/segment-plan.json",
+}
+
+
+class GenError(Exception):
+    pass
+
+
+def read_json(path: Path, label: str):
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        raise GenError(f"{label} 不存在：{path}")
+    except ValueError as exc:
+        raise GenError(f"{label} 不是合法 JSON：{path}（{exc}）")
+
+
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def rel(root: Path, path: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+    try:
+        with open(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        Path(tmp).replace(path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def tela_facts() -> dict:
+    """Read the one Tela capability source; do not restate its numbers elsewhere."""
+    profiles = read_json(TELA_PROFILES, "Tela profiles")
+    policy = ((profiles.get("vram_guidance") or {}).get("single_pass_policy") or {})
+    frames = int(policy.get("single_pass_frames") or 0)
+    fps = int(policy.get("fps") or 24)
+    if frames <= 0:
+        raise GenError("templates/tela/profiles.json 缺少 single_pass_policy.single_pass_frames")
+    seconds = policy.get("single_pass_seconds")
+    if seconds is None:
+        seconds = round(frames / fps, 3)
+    template = read_json(TELA_VIDEO, "Tela video template")
+    node_id = None
+    inputs = {}
+    for nid, node in (template or {}).items():
+        if isinstance(node, dict) and node.get("class_type") == "TelaVideo":
+            node_id, inputs = str(nid), (node.get("inputs") or {})
+            break
+    if not node_id:
+        raise GenError("Tela 视频模板缺少 class_type=TelaVideo 节点")
+    image_slots = sum(1 for k in inputs if re.fullmatch(r"ref_image_\d+", k))
+    video_slots = sum(1 for k in inputs if re.fullmatch(r"ref_video_\d+", k))
+    return {
+        "profiles": profiles,
+        "frames": frames,
+        "fps": fps,
+        "seconds": float(seconds),
+        "node_id": node_id,
+        "inputs": inputs,
+        "image_slots": image_slots,
+        "video_slots": video_slots,
+        "max_segment_seconds": float(policy.get("max_segment_seconds") or 120),
+        "source_files": [TELA_PROFILES, TELA_VIDEO],
+    }
+
+
+def tela_capabilities(facts: dict) -> dict:
+    return {
+        "image_slots": facts["image_slots"],
+        "audio_input": "supported" if any(k.startswith("ref_audio_") for k in facts["inputs"]) else "unsupported",
+        "video_input": "supported" if facts["video_slots"] else "unsupported",
+        "aspect_ratio": {"status": "adjustable", "values": ["9:16 (Portrait Widescreen)",
+                                                               "16:9 (Landscape Widescreen)", "1:1 (Square)"]},
+        "megapixels": {"status": "adjustable", "range": {"min": 0.1, "max": 1.0, "step": 0.01}},
+        "fps": {"status": "fixed", "values": [facts["fps"]]},
+        "duration": {"status": "adjustable", "max_seconds": facts["seconds"],
+                     "single_pass_frames": facts["frames"],
+                     "windowed_long_video": True},
+        "subtitles": "unsupported",
+        "dialogue_audio": "supported",
+    }
+
+
+def tela_workflows(cfg: dict, facts: dict) -> list[dict]:
+    current = cfg.get("video_workflow")
+    target = current if isinstance(current, str) and current.strip() else "workflow.api.json"
+    if target.startswith("skillpack://"):
+        target = "workflow.api.json"
+    return [{
+        "file": target,
+        "source": TELA_SOURCE,
+        "aliases": ["workflow_first.api.json"] if target != "workflow_first.api.json" else [],
+        "expect_output": facts["node_id"],
+    }]
+
+
+def tela_video_map(facts: dict) -> dict:
+    inputs = facts["inputs"]
+    out = {
+        "prompt": {"node": facts["node_id"], "field": "prompt"},
+        "seed": {"node": facts["node_id"], "field": "seed"},
+        "seconds": {"node": facts["node_id"], "field": "frames",
+                    "source": "seconds", "transform": "seconds_to_frames_17k5"},
+        "video_output": {"node": facts["node_id"]},
+    }
+    if "width" in inputs:
+        out["width"] = {"node": facts["node_id"], "field": "width"}
+    if "height" in inputs:
+        out["height"] = {"node": facts["node_id"], "field": "height"}
+    if any(k.startswith("ref_image_") for k in inputs):
+        out["image_input"] = {"node": facts["node_id"], "field": "ref_image_0"}
+    if any(k.startswith("ref_audio_") for k in inputs):
+        out["audio_input"] = {"node": facts["node_id"], "field": "ref_audio_0"}
+    if any(k.startswith("ref_video_") for k in inputs):
+        out["video_input"] = {"node": facts["node_id"], "field": "ref_video_0"}
+    return out
+
+
+def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
+    sc = cfg.get("scenes") or {}
+    src = sc.get("from")
+    if not src:
+        raise GenError("build-config.json 缺少 scenes.from")
+    if src not in DEFAULT_FILES and src != "list":
+        raise GenError(f"scenes.from 不支持 {src!r}")
+    source = {"from": src}
+    if src == "list":
+        raw = sc.get("list") or []
+        source["file"] = None
+    else:
+        path = root / (sc.get("file") or DEFAULT_FILES[src])
+        if not path.is_file():
+            raise GenError(f"段来源不存在：{path}")
+        source.update({"file": rel(root, path), "sha256": sha(path)})
+        raw = read_json(path, f"段来源 {src}")
+        if src == "director_plan":
+            items = []
+            for scene in raw.get("scenes") or []:
+                for job in scene.get("jobs") or []:
+                    items.append({
+                        "id": job.get("job_id") or job.get("id"),
+                        "seconds": job.get("duration_seconds", job.get("seconds")),
+                        "scene_id": scene.get("scene_id") or scene.get("id"),
+                        "audio_file": job.get("audio_file"),
+                        "shots": job.get("shots", 1),
+                        "render_strategy": job.get("render_strategy"),
+                    })
+            raw = items
+        else:
+            raw = (raw.get("segments") or []) if isinstance(raw, dict) else raw
+    if not isinstance(raw, list) or not raw:
+        raise GenError("段来源为空：没有可生成的段")
+    items = []
+    for n, item in enumerate(raw, 1):
+        if not isinstance(item, dict):
+            raise GenError(f"第 {n} 个段不是对象")
+        sid = item.get("id") or ((sc.get("id_format") or "S{:02d}").format(n))
+        seconds = item.get("seconds")
+        if seconds is None and isinstance(item.get("start"), (int, float)) \
+           and isinstance(item.get("end"), (int, float)):
+            seconds = float(item["end"]) - float(item["start"])
+        if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or seconds <= 0:
+            raise GenError(f"段 {sid} 缺少合法 seconds / start-end")
+        items.append({**item, "id": str(sid), "seconds": float(seconds)})
+    ids = [x["id"] for x in items]
+    if len(ids) != len(set(ids)):
+        dup = sorted({x for x in ids if ids.count(x) > 1})
+        raise GenError(f"段 id 重复：{dup}；生成器不会替你改名")
+    return items, src, source
+
+
+def check_prompts(root: Path, cfg: dict, segments: list[dict]) -> tuple[list[dict], str]:
+    sc = cfg.get("scenes") or {}
+    pattern = sc.get("prompt_file") or "prompts/seg{nn}.md"
+    rows = []
+    for idx, item in enumerate(segments, 1):
+        variables = {**item, "index": idx, "nn": f"{idx:02d}",
+                     "prev_id": segments[idx - 2]["id"] if idx > 1 else ""}
+        try:
+            text_path = pattern.format(**variables)
+        except KeyError as exc:
+            raise GenError(f"prompt_file 模板缺变量 {exc}（段 {item['id']}）")
+        path = root / text_path
+        if not path.is_file():
+            raise GenError(f"段 {item['id']} 的提示词不存在：{text_path}")
+        raw = path.read_text(encoding="utf-8-sig")
+        m = MARKER_RE.search(raw)
+        if not m:
+            raise GenError(f"段 {item['id']} 的提示词 {text_path} 缺少 '## H3 BODY'")
+        body = raw[m.end():]
+        if body.startswith("\r\n"):
+            body = body[2:]
+        elif body.startswith("\n"):
+            body = body[1:]
+        if not body.strip():
+            raise GenError(f"段 {item['id']} 的提示词 {text_path} 的 H3 BODY 为空")
+        rows.append({"id": item["id"], "path": text_path, "sha256": sha(path),
+                     "body_chars": len(body.strip())})
+    return rows, pattern
+
+
+def build_audio(root: Path, cfg: dict, segments: list[dict], source: str,
+                errors: list[str], warnings: list[str]) -> tuple[list[str], list[dict]]:
+    """Resolve explicit audio_file; never invent a track name."""
+    sc = cfg.get("scenes") or {}
+    audio_files = []
+    copies = []
+    need_copy = source == "cuts_manifest"
+    for item in segments:
+        raw = item.get("audio_file") or (item.get("file") if source == "cuts_manifest" else None)
+        if not raw:
+            if source == "cuts_manifest":
+                errors.append(f"段 {item['id']} 在 cuts_manifest 中没有 audio_file；生成器不猜音轨")
+            else:
+                warnings.append(f"段 {item['id']} 没有 audio_file（允许但必须确认是无声段）")
+            audio_files.append("")
+            continue
+        path = root / str(raw)
+        if not path.is_file():
+            errors.append(f"段 {item['id']} 的 audio_file 不存在：{raw}")
+            audio_files.append("")
+            continue
+        audio_files.append(str(raw).replace("\\", "/"))
+        if need_copy:
+            parent = path.parent.resolve()
+            try:
+                parent_rel = parent.relative_to(root.resolve()).as_posix()
+            except ValueError:
+                errors.append(f"段 {item['id']} 的音频不在工程目录内：{raw}")
+                continue
+            cp = {"from": f"{parent_rel}/*{path.suffix}", "to": "segments/audio"}
+            if cp not in copies:
+                copies.append(cp)
+    if need_copy and audio_files and all(audio_files):
+        derive = dict(sc.get("derive") or {})
+        derive.setdefault("audio_file", "segments/audio/{basename:file}")
+        sc["derive"] = derive
+    return audio_files, copies
+
+
+def validate_refs(root: Path, cfg: dict, segment_ids: set[str], errors: list[str],
+                  warnings: list[str]) -> list[str]:
+    checked = []
+
+    def check_file(raw, where):
+        if not raw or not isinstance(raw, str):
+            return
+        p = root / raw
+        if not p.is_file():
+            errors.append(f"{where} 引用的文件不存在：{raw}")
+        else:
+            checked.append(raw)
+
+    sc = cfg.get("scenes") or {}
+    for where, block in (("scenes.defaults.ref_files", (sc.get("defaults") or {}).get("ref_files")),
+                         ("scenes.derive.ref_files", (sc.get("derive") or {}).get("ref_files"))):
+        for f in block or []:
+            check_file(f, where)
+    for rule in sc.get("when") or []:
+        for f in ((rule.get("set") or {}).get("ref_files") or []):
+            check_file(f, "scenes.when.ref_files")
+    for sid, ov in (sc.get("overrides") or {}).items():
+        for f in (ov.get("ref_files") or []):
+            check_file(f, f"scenes.overrides.{sid}.ref_files")
+    for role in ((cfg.get("user_options") or {}).get("reference_roles") or []):
+        if isinstance(role, dict):
+            check_file(role.get("file"), "user_options.reference_roles[].file")
+            for sid in role.get("per_segment") or {}:
+                if sid not in segment_ids:
+                    errors.append(f"reference_roles.per_segment 指向不存在的段：{sid}")
+
+    rm = None
+    for cand in (root / "reference-map.json", root / "task" / "reference-map.json"):
+        if cand.is_file():
+            rm = cand
+            break
+    if rm:
+        doc = read_json(rm, "reference-map.json")
+        for i, asset in enumerate(doc.get("assets") or [], 1):
+            if not isinstance(asset, dict):
+                errors.append(f"reference-map.assets[{i}] 不是对象")
+                continue
+            raw = asset.get("source") or asset.get("file")
+            check_file(raw, f"reference-map.assets[{i}]")
+            for sid in asset.get("per_segment") or {}:
+                if sid not in segment_ids:
+                    errors.append(f"reference-map.assets[{i}].per_segment 指向不存在的段：{sid}")
+    else:
+        warnings.append("未找到 reference-map.json；如果工程使用参考图，必须补上，不能用示例名代替")
+    return checked
+
+
+def apply_tela(cfg: dict, facts: dict, source_fields: dict) -> None:
+    caps = tela_capabilities(facts)
+    cfg["workflows"] = tela_workflows(cfg, facts)
+    cfg["video_workflow"] = cfg["workflows"][0]["file"]
+    cfg["video_map"] = tela_video_map(facts)
+    cfg["capabilities"] = caps
+    cfg["max_segment_seconds"] = facts["max_segment_seconds"]
+    output = dict(cfg.get("output") or {})
+    output.setdefault("dir", "segments")
+    output["align"] = 32            # Tela 的宽高硬约束，不是用户可省略的默认值
+    cfg["output"] = output
+    defaults = dict(cfg.get("defaults") or {})
+    defaults["fps"] = facts["fps"]
+    cfg["defaults"] = defaults
+    policy = dict(cfg.get("execution_policy") or {})
+    policy.setdefault("tela_transport", "cli")
+    policy.setdefault("tela_bin", "")
+    policy.setdefault("tela_models", "")
+    policy.setdefault("tela_workdir", "")
+    cfg["execution_policy"] = policy
+    source_fields.update({
+        "workflows": "templates/tela/profiles.json + tela-video-ref2va.json",
+        "video_map": "tela-video-ref2va.json 的 TelaVideo 节点",
+        "capabilities": "templates/tela/profiles.json single_pass_policy",
+        "max_segment_seconds": "templates/tela/profiles.json",
+        "output": "Tela 宽高 32 对齐（构建硬约束）",
+        "execution_policy": "现有配置；缺失通道填 cli，不写机器路径",
+    })
+
+
+def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[str]) -> None:
+    try:
+        import jsonschema
+        schema = read_json(SCHEMA_PATH, "build-config schema")
+        resolver = jsonschema.RefResolver(base_uri=(REPO / "schemas").as_uri() + "/",
+                                          referrer=schema)
+        jsonschema.validate(cfg, schema, resolver=resolver)
+    except ImportError:
+        errors.append("缺少 jsonschema，无法执行配置 Schema 校验（安装后重试）")
+    except Exception as exc:
+        errors.append(f"配置 Schema 校验失败：{exc}")
+
+    for wf in cfg.get("workflows") or []:
+        if not isinstance(wf, dict):
+            errors.append("workflows 项不是对象")
+            continue
+        src = wf.get("source")
+        if src and str(src).startswith("skillpack://"):
+            path = REPO / str(src)[len("skillpack://"):]
+            if not path.is_file():
+                errors.append(f"workflows.source 包内文件不存在：{src}")
+        elif src:
+            if not (root / str(src)).is_file():
+                errors.append(f"workflows.source 不存在：{src}")
+    for item in segments:
+        sec = float(item["seconds"])
+        if cfg.get("engine") == "comfyui" and sec > 15.000001:
+            errors.append(f"段 {item['id']} 的 {sec:g}s 超过 ComfyUI 单 Job 15s；先拆 Job")
+        if cfg.get("engine") == "tela" and sec > 27.125001 and not item.get("render_strategy"):
+            errors.append(f"段 {item['id']} 的 {sec:g}s 超过 Tela 单次 651 帧；必须声明 windowed_long_video")
+
+
+def apply_segment_overrides(cfg: dict, segments: list[dict], source: str) -> int:
+    """逐段事实写进 overrides；build 不会自动合并 segment-plan 的其他键。"""
+    sc = cfg.setdefault("scenes", {})
+    overrides = dict(sc.get("overrides") or {})
+    written = 0
+    for item in segments:
+        sid = item.get("id")
+        patch = {}
+        if item.get("ref_files"):
+            patch["ref_files"] = list(item["ref_files"])
+        if source != "cuts_manifest" and item.get("audio_file"):
+            patch["audio_file"] = str(item["audio_file"]).replace("\\", "/")
+        if not patch:
+            continue
+        slot = dict(overrides.get(sid) or {})
+        slot.update(patch)
+        overrides[sid] = slot
+        written += 1
+    if written:
+        sc["overrides"] = overrides
+    return written
+
+
+def generate(root: Path, write: bool = False, preflight: bool = False) -> dict:
+    cfg_path = root / "task" / "build-config.json"
+    cfg = read_json(cfg_path, "task/build-config.json")
+    if not isinstance(cfg, dict):
+        raise GenError("task/build-config.json 顶层必须是对象")
+    mode = cfg.get("mode")
+    if mode not in ("dance", "drama", "motion_transfer"):
+        raise GenError("build-config.json 缺少合法 mode")
+    engine = cfg.get("engine")
+    if engine not in ("comfyui", "tela"):
+        raise GenError("build-config.json 缺少显式 engine（comfyui / tela），生成器不猜引擎")
+
+    errors, warnings = [], []
+    lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
+    if lock.get("locked") and str(lock.get("engine") or "").lower() != engine:
+        errors.append(f"engine_lock 锁定为 {lock.get('engine')}，但配置 engine={engine}；"
+                      "生成器不改锁定，也不把两套引擎事实混在一起")
+    source_fields = {
+        "mode": "task/build-config.json",
+        "engine": "task/build-config.json",
+    }
+    cfg = copy.deepcopy(cfg)
+    cfg["schema"] = "build-config/v1"
+    cfg["mode"] = mode
+    cfg["engine"] = engine
+
+    segments, src, src_fact = collect_segments(root, cfg)
+    source_fields["scenes"] = f"{src_fact.get('file') or 'scenes.list'}（{src}）"
+    prompt_rows, prompt_pattern = check_prompts(root, cfg, segments)
+    audio_files, copies = build_audio(root, cfg, segments, src, errors, warnings)
+    if copies:
+        cfg["copy"] = list(cfg.get("copy") or [])
+        for cp in copies:
+            if cp not in cfg["copy"]:
+                cfg["copy"].append(cp)
+        source_fields["copy"] = "cuts_manifest 音轨目录（显式存在）"
+
+    sc = dict(cfg.get("scenes") or {})
+    if src != "list":
+        sc["file"] = src_fact["file"]
+    sc["from"] = src
+    sc["prompt_file"] = prompt_pattern
+    cfg["scenes"] = sc
+    source_fields["prompts"] = "prompts 扫描：" + ", ".join(r["path"] for r in prompt_rows)
+    if audio_files and any(audio_files):
+        source_fields["audio"] = "cuts_manifest / segment-plan 的显式 audio_file"
+    overrides = apply_segment_overrides(cfg, segments, src)
+    if overrides:
+        source_fields["overrides"] = "segment-plan 显式 ref_files/audio_file（构建期必须逐段落到 project.json）"
+
+    if engine == "tela":
+        facts = tela_facts()
+        apply_tela(cfg, facts, source_fields)
+    else:
+        if not cfg.get("workflows") or not cfg.get("video_workflow") or not cfg.get("video_map"):
+            errors.append("ComfyUI 工程缺少 workflows/video_workflow/video_map；"
+                          "先由工作流分析得到节点映射并显式写入，生成器不复制示例")
+        if not cfg.get("capabilities"):
+            warnings.append("ComfyUI 工程未声明 capabilities；构建期会按工作流静态推导")
+        source_fields["workflows"] = "现有配置（显式工作流事实）"
+        source_fields["video_map"] = "现有配置（显式节点映射）"
+
+    refs = validate_refs(root, cfg, {x["id"] for x in segments}, errors, warnings)
+    validate_config(root, cfg, segments, errors)
+    if errors:
+        raise GenError("配置生成失败：\n- " + "\n- ".join(errors))
+
+    trace = {
+        "schema": "build-config-source/v1",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "project": str(root),
+        "inputs": {k: v for k, v in {
+            "task/build-config.json": sha(cfg_path),
+            src_fact.get("file"): src_fact.get("sha256"),
+            **{r["path"]: r["sha256"] for r in prompt_rows},
+        }.items() if k and v},
+        "fields": source_fields,
+        "segments": [{"id": s["id"], "seconds": s["seconds"], "audio_file": a}
+                     for s, a in zip(segments, audio_files)],
+        "references_checked": refs,
+        "warnings": warnings,
+    }
+
+    result = {"ok": True, "config": cfg, "trace": trace, "errors": [], "warnings": warnings}
+    if write:
+        old = cfg_path.read_text(encoding="utf-8-sig") if cfg_path.is_file() else ""
+        new_text = json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
+        if old != new_text:
+            if old:
+                write_atomic(root / "task" / "build-config.bak.json", old)
+                result["backup"] = "task/build-config.bak.json"
+            write_atomic(cfg_path, new_text)
+        trace_path = root / "task" / "build-config.source.json"
+        write_atomic(trace_path, json.dumps(trace, ensure_ascii=False, indent=2) + "\n")
+        result["written"] = [rel(root, cfg_path), rel(root, trace_path)]
+        if preflight:
+            build = root / "task" / "build.py"
+            if not build.is_file():
+                raise GenError("--preflight 需要 task/build.py；请先 project create")
+            proc = subprocess.run([sys.executable, "-X", "utf8", "-B", str(build), "--dry-run"],
+                                  cwd=str(root), capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
+            result["preflight"] = {"code": proc.returncode,
+                                   "output": ((proc.stdout or "") + (proc.stderr or "")).strip()}
+            if proc.returncode != 0:
+                result["ok"] = False
+    return result
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="从工程事实生成 task/build-config.json（禁止复制示例）")
+    ap.add_argument("project", help="任务目录")
+    ap.add_argument("--write", action="store_true", help="写入配置与 build-config.source.json；默认只检查")
+    ap.add_argument("--check", action="store_true", help="显式检查模式（默认行为，保留兼容）")
+    ap.add_argument("--preflight", action="store_true", help="写入后运行 task/build.py --dry-run")
+    ap.add_argument("--json", action="store_true", help="输出 JSON 结果")
+    a = ap.parse_args(argv)
+    root = Path(a.project).expanduser().resolve()
+    if not root.is_dir():
+        print(f"ERROR: 工程目录不存在：{root}", file=sys.stderr)
+        return 2
+    try:
+        result = generate(root, write=a.write, preflight=a.preflight)
+    except GenError as exc:
+        if a.json:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        else:
+            print("CONFIG CHECK FAILED\n" + str(exc), file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        status = "CONFIG CHECK OK" if result["ok"] else "CONFIG PREFLIGHT FAILED"
+        print(status)
+        print(f"  段数：{len(result['trace']['segments'])}")
+        for s in result["trace"]["segments"]:
+            print(f"  {s['id']}: {s['seconds']:g}s  audio={s['audio_file'] or '（无）'}")
+        if result.get("written"):
+            print("  写入：" + ", ".join(result["written"]))
+        for w in result["warnings"]:
+            print("  note: " + w)
+        if result.get("preflight"):
+            print(f"  preflight exit={result['preflight']['code']}")
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

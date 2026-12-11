@@ -106,7 +106,7 @@
 ### 每个 AI 现写的 `task/build.py` 都要靠读 Runner 源码才能写对（2026-12-05 定案）
 - **现象**：构建脚本每个任务重写一遍；`assets` 非空会触发生图、单槽映射写法、秒与帧的换算、能力清单取值这些契约全靠读 `run_all.py` 才确认；仓库里没有样例，它的职责在六处文档里说法不一；一次手写的五万字符计划漏了花括号，直到 13 段提示词全写完跑构建才发现。
 - **根因**：构建脚本和启动脚本早先一样，处在「AI 每次现写」的位置。
-- **对策**：`task/build.py` 改为模板（`templates/build.py` 原样复制，禁止手改），AI 只写 `task/build-config.json`；契约见 `skills/python-script-generator/references/build-config.md`，三种模式各有一份示例。模板把 Runner 预检提前到构建期，末尾调用校验器。实测：一个 13 段短剧与一个 11 段舞蹈（首段加续接）任务的 `project.json` 均已用「模板加配置」逐键复现。
+- **对策**：`task/build.py` 改为模板（`templates/build.py` 原样复制，禁止手改），`task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 从工程事实生成；契约见 `skills/python-script-generator/references/build-config.md`，Schema 只作校验合同，测试夹具在 `tests/fixtures/build-config/`（禁止复制为工程配置）。模板把 Runner 预检提前到构建期，末尾调用校验器。实测：一个 13 段短剧与一个 11 段舞蹈（首段加续接）任务的 `project.json` 均已用「模板加配置」逐键复现。
 - **规则取值要核对，不要凭措辞推测**：舞蹈示例配置最初把变装后的服装属性写成 `revealing`（设计稿里的词），真实值是 `reveal`，规则一条都不命中，构建报「引用了三张图却一张都没分配」。表达「除某值之外」用 `not_equals`。
 
 ### 只想跑某一段试片，却不知道怎么做

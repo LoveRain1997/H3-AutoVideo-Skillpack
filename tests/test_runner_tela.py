@@ -1320,7 +1320,7 @@ class EndToEndExampleThroughBuild(_E2E):
     def test_motion_transfer_example(self):
         if not HAS_FFMPEG:
             self.skipTest("ffmpeg 不可用：造不出 24 fps 引导视频")
-        cfg = json.loads((REPO / "examples" / "build-config.tela-motion-transfer.example.json")
+        cfg = json.loads((REPO / "tests" / "fixtures" / "build-config" / "build-config.tela-motion-transfer.example.json")
                          .read_text(encoding="utf-8"))
         task = make_task(self.root / "example_task")
         (task / "task").mkdir()
