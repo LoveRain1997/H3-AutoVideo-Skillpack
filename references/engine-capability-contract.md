@@ -68,7 +68,7 @@
 |---|---|---|
 | `image_keyframe` | 不可用（工作流里没有首 / 尾帧条件输入） | 不可用（模板未预置首尾帧槽；仅 `runner_accepts_only`） |
 | `frame_reference_chain` | 引擎具备 / 合同不允许 | 引擎具备 / 合同不允许 |
-| `window_latent_carry` | 不可用（没有上下文窗口节点） | 引擎具备 / 合同不允许（单窗合同） |
+| `window_latent_carry` | 不可用（没有上下文窗口节点） | 引擎具备 / 合同允许（**仅限同一个 Tela 长视频任务内部的窗口携带**，不是跨 Run / 跨 Job 的 AV latent continuation） |
 | `native_av_latent_continuation` | **不可用**（明确不做） | **不可用**（明确不做） |
 | `audio_continuation` | 可用 | 可用 |
 

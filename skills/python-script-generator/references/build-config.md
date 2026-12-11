@@ -74,7 +74,7 @@
 
 - `features` 缺省与 Runner 一致：`dance` 模式下 `music_sync`、`dance_choreography` 为真；配置里写了布尔值则覆盖。
 - `extra_project_keys`：其余需要原样并入顶层的键（如动作迁移的 `reference_authority`、`identity_mapping`）；与模板已生成的键冲突即失败。
-- `engine`：`comfyui` / `tela` / `auto`。读取优先级：本文件 `engine` → 已有工程 `project.json.engine`（`source=existing_project`，不重新路由）→ 历史兼容 `comfyui`。写具体值即跟随声明；显式 `tela` 在 build 阶段也要过四道能力门（runtime / hardware / weights / templates），不可用直接失败，不静默改 ComfyUI；只有 `H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。写 `auto` 表示每次构建都过一次能力门，四道全过选 `tela`，否则落 `comfyui`；两者都不可用则构建失败并要求显式指定。`auto` 不会以字符串形式进 `project.json`。`project create` 建工程时已自动路由一次并把结果写死进 `engine`；之后可用 `project engine refresh` 重检能力，它默认只报告，必须 `--yes` 才更新配置。它决定模板按哪套规则校验、缺省策略给哪套值（端口 8188 / 8791）；引擎与工作流类型不符即构建失败（Tela 引擎只接单节点 `TelaVideo` / `TelaImage` 模板，ComfyUI 引擎不接它们）。
+- `engine`：`comfyui` / `tela`，**必填、必须具体**。读取优先级：本文件 `engine` → 已有工程 `project.json.engine`（`source=existing_project`，不重新路由）；两边都没有即构建失败。`auto` 只允许出现在 `project create` 的创建参数里，表示创建时过一次能力门并落成具体引擎；构建时保持 `auto` 或缺 engine 都是硬失败。显式 `tela` 在创建/构建时仍要过四道能力门（runtime / hardware / weights / templates），不可用直接失败，不静默改 ComfyUI；只有 `H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。构建成功后写入/继承 `engine_lock`，并在存在 `task/creative_context.json` 时同步 `execution.engine / engine_locked / engine_lock`，三处引擎必须一致。`project engine refresh` 对已锁定工程只报告，不回写引擎；要换引擎只能新建项目。它决定模板按哪套规则校验、缺省策略给哪套值（端口 8188 / 8791）；引擎与工作流类型不符即构建失败（Tela 引擎只接单节点 `TelaVideo` / `TelaImage` 模板，ComfyUI 引擎不接它们）。
 - `capabilities` 的取值只能来自工作流事实。模板会检查 `output` 里的画幅、清晰度、帧率是否落在 `capabilities` 声明的范围里。
 
 ## workflows[]
@@ -151,7 +151,9 @@
 
 这些图只提供空间、陈设、光线、颜色、人物位置；提示词必须声明不继承机位、景别、构图、姿态。不要自动生成 `chain_last_frame`，也不要把 `segments/{prev_id}.mp4` 当成普通参考。
 
-### 真正连续长镜头（例外）：显式 `addguide`
+### ComfyUI 真正连续长镜头（跨 Job 例外）：显式 `addguide`
+
+Tela 不走 `addguide`：同一任务内 ≤651 帧用 `single_pass`，更长的同一个不中断镜头写 `render_strategy=windowed_long_video`，窗口提示词用 `||` 一窗一块；跨 Job 的同步音画 latent 延续仍只能用下面的 ComfyUI AddGuide。
 
 只有同一个不中断镜头、总时长 >15 秒，才允许：
 

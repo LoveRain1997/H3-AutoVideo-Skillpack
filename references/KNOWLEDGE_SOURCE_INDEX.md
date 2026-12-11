@@ -151,7 +151,7 @@ Role: the engine facts behind the Tela lane — the four subcommands, model dire
 
 Consumed by: `TELA_SETUP_GUIDE.md`, `skills/python-script-generator/references/tela-engine.md`, `templates/tela/profiles.json` (the single list of weight files, read by `tools/tela_env.py`).
 
-Status: the facts above were read from the pinned revision. The sampling recipes in `templates/tela/*.json` come from the official documentation; the Ref2VA / FL2VA / 单图视频 / 续接 paths were smoke-tested on a real RTX 5080 (see `tela-engine.md` 末节实测表), the 384-frame single-window ceiling is still unmeasured. Tela changes quickly: when a weight file name, flag or endpoint changes, update `templates/tela/profiles.json` and `tela-engine.md` together and record the new pinned revision here. Tela itself is never modified or vendored by this package.
+Status: the facts above were read from the pinned revision. The sampling recipes in `templates/tela/*.json` come from the official documentation; the Ref2VA / FL2VA / 单图视频 / 续接 paths were smoke-tested on a real RTX 5080 (see `tela-engine.md` 末节实测表), the 651-frame single-pass ceiling and 30/60 s seams are still unmeasured. Tela changes quickly: when a weight file name, flag or endpoint changes, update `templates/tela/profiles.json` and `tela-engine.md` together and record the new pinned revision here. Tela itself is never modified or vendored by this package.
 
 ## 11. Weight-mode coverage and NVFP4 hardware boundary
 

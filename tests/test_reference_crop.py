@@ -336,21 +336,21 @@ class JobLevelTakeTests(CropTestBase):
         spec.loader.exec_module(mod)
         return mod
 
-    def test_tela_rejects_single_take_entirely(self):
+    def test_tela_allows_single_take_project_default(self):
         mod = self._build_module()
         cfg = {"shot_execution": {"mode": "single_take"}}
-        with self.assertRaises(mod.BuildError) as ctx:
-            mod.apply_reference_resolution(cfg, {"scenes": [{"id": "S01"}]},
-                                           self.task.root, "tela", {}, {})
-        self.assertIn("只支持 ComfyUI", str(ctx.exception))
+        project = {"scenes": [{"id": "S01", "prompt": "body"}]}
+        mod.apply_reference_resolution(cfg, project, self.task.root, "tela", {}, {})
+        self.assertIn(TAKE_MARK, project["scenes"][0]["prompt"])
 
-    def test_tela_rejects_job_level_single_take(self):
+    def test_tela_allows_job_level_single_take(self):
         mod = self._build_module()
         cfg = {"scenes": {"overrides": {"S02": {"shot_execution": {"mode": "single_take"}}}}}
-        with self.assertRaises(mod.BuildError) as ctx:
-            mod.apply_reference_resolution(cfg, {"scenes": [{"id": "S01"}, {"id": "S02"}]},
-                                           self.task.root, "tela", {}, {})
-        self.assertIn("段 S02", str(ctx.exception))
+        project = {"scenes": [{"id": "S01", "prompt": "body"},
+                              {"id": "S02", "prompt": "body"}]}
+        mod.apply_reference_resolution(cfg, project, self.task.root, "tela", {}, {})
+        self.assertNotIn(TAKE_MARK, project["scenes"][0]["prompt"])
+        self.assertIn(TAKE_MARK, project["scenes"][1]["prompt"])
 
 
 class MediaRefTests(CropTestBase):

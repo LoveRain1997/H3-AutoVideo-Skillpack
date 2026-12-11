@@ -109,9 +109,9 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 | 参考图 | 母板 `ref_images` 9 槽（节点上限） | 模板 `ref_image_0..7` 8 槽 | 语义对齐，数量差 1 |
 | 动作/舞蹈引导视频 | 3 槽（`VHS_LoadVideo` → `ref_videos`，Runner 自动接/摘链） | 4 槽（0.4.36+ 单请求多条） | 语义对齐，数量不同 |
 | 引导视频加载参数 | 节点参数（`force_rate` / `custom_*` / `frame_load_cap` / `skip_first_frames` / `select_every_nth`），`video_input_slots` 可代写 | Runner `prepare_guide` 预归一 | 对齐（同帧数/画布/帧率） |
-| 续接 | `MiniMaxH3AddGuide`（VHS 视频 → 抽帧 → AddGuide，必须真实接通） | 不支持 AddGuide；普通段用前部最多 2 张普通参考图 | 能力不同：Tela 不做真正连续长镜头 |
+| 续接 | `MiniMaxH3AddGuide`（VHS 视频 → 抽帧 → AddGuide，必须真实接通） | 不支持 AddGuide；普通段用前部最多 2 张普通参考图；单一任务长镜头用 `windowed_long_video` | 能力不同：Tela 不做跨 Job 音画 latent 延续 |
 | 音频 | `LoadAudio` → `ref_audios.ref_audio_0`；guide 音轨 → `ref_video_audios.ref_video_audio_0`（Runner 按本段有无音频动态接/摘） | 1 个独立音频槽 + `forced/generate/none` | 对齐（2026-12 实测独立音频与 guide 音轨都出片带 aac） |
-| 画幅 / 清晰度 / FPS / 时长 | 节点参数决定；24 fps；17k+5；≤15 s | 模板参数；同样的网格与 24 fps | 对齐 |
+| 画幅 / 清晰度 / FPS / 时长 | 节点参数决定；24 fps；17k+5；≤15 s | 模板参数；同样的网格与 24 fps；single_pass ≤651 帧，更长走窗口化 | 网格对齐，上限不同 |
 | 种子 | 有 | 有 | 对齐 |
 | LoRA | 任意串联节点链 | 模板里 1 个分支 | **不对齐，CF 强** |
 | 插帧 / 超分 / 控姿 | 有现成节点 | 无（Hybrid 只有判定，没执行器） | **不对齐，CF 强** |

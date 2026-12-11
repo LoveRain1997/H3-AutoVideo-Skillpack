@@ -3,7 +3,7 @@
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 > 规则：中文分析 + 英文 H3；每段自包含（重复参考层级/角色定义/外观环境锁/相机规则）；
-> 段内时钟从 00:00 重新计时；≤15s；K/D 编号不进 H3 正文；动作写 mechanics 不写标签。
+> 段内时钟从 00:00 重新计时；段长按已锁定引擎；K/D 编号不进 H3 正文；动作写 mechanics 不写标签。
 >
 > **字段族**：动作迁移走 **Ref2VA**，正文只能是六段（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`）。这是本 Skill 唯一字段族；`tools/final_format.py` 只校验 Ref2VA。
 

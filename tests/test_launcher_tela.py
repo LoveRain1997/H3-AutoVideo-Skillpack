@@ -187,7 +187,9 @@ class LauncherTelaTests(unittest.TestCase):
         self.write("project.json", doc)
 
     def policy(self, **extra):
-        self.write("execution-policy.json", dict(tela_bin=self.tela, **extra))
+        # Default to the explicit server channel for launcher tests; cli tests override it.
+        doc = dict(tela_bin=self.tela, tela_transport="server"); doc.update(extra)
+        self.write("execution-policy.json", doc)
 
     def fake_comfy(self):
         """假 ComfyUI 目录：main.py 立刻退出，ComfyUI 分支会快速 SERVER FAILED，
@@ -312,42 +314,33 @@ class LauncherTelaTests(unittest.TestCase):
         self.assertEqual(self.runner_calls()[0]["argv"], ["--silent", "--engine", "tela"])   # 没有 --base-url
         self.assertIn("tela 通道：cli", out)
 
-    def test_engine_argument_beats_missing_engine_key(self):
+    def test_missing_engine_key_is_rejected_not_inferred_from_cli(self):
+        """工程没写 engine：--engine tela 也不能补，启动器直接停下要求前置确认。"""
         self.project(engine=None, server=addr(self.port))
-        # 工程没声明 engine：不是原生 Tela 工程，不许继承 project.server——用 Tela 专用地址。
         self.policy(tela_base_url=addr(self.port))
         rc, out = self.launch("--engine=tela")
-        self.assertEqual(rc, 0, out[-600:])
-        self.assertEqual(len(self.serve_calls()), 1)
-        self.assertEqual(self.runner_calls()[0]["argv"][:2], ["--base-url", addr(self.port)])
+        self.assertEqual(rc, 2, out[-600:])
+        self.assertIn("引擎前置确认缺失", out)
+        self.assertEqual(self.serve_calls(), [])
 
-    def test_engine_policy_preference_decides_the_silent_default(self):
-        """没有 engine 键时，engine_policy.preference 决定默认引擎（新工程 Tela-first）。"""
+    def test_engine_policy_preference_no_longer_decides_anything(self):
+        """旧 engine_policy.preference 不是运行权威；没有 project.engine 就失败。"""
         self.write("project.json", {"engine_policy": {
             "preference": "tela", "fallback": "comfyui", "allow_automatic_fallback": True}})
         self.policy(tela_base_url=addr(self.port))
         rc, out = self.launch("--silent")
-        self.assertEqual(rc, 0, out[-600:])
-        self.assertIn("引擎：tela（来源：engine_policy）", out)
-        self.assertEqual(self.runner_calls()[0]["argv"][-2:], ["--engine", "tela"])
+        self.assertEqual(rc, 2, out[-600:])
+        self.assertIn("引擎前置确认缺失", out)
+        self.assertEqual(self.runner_calls(), [])
 
-    def test_missing_tela_binary_falls_back_to_comfyui_when_policy_allows(self):
-        """Tela 二进制缺失 + allow_automatic_fallback=true：回退 ComfyUI，并说明可关闭。"""
-        self.write("project.json", {"engine_policy": {
-            "preference": "tela", "fallback": "comfyui", "allow_automatic_fallback": True}})
-        self.write("execution-policy.json", {})          # 没有 tela_bin，PATH 里也没有 tela
-        rc, out = self.launch("--silent", env_extra={"COMFYUI_DIR": self.fake_comfy()})
-        self.assertIn("按 engine_policy.allow_automatic_fallback 回退到 ComfyUI", out)
-        self.assertIn("引擎：comfyui（来源：自动回退）", out)
-
-    def test_missing_tela_binary_stops_when_fallback_is_forbidden(self):
-        """allow_automatic_fallback=false：宁可停，也不许悄悄改用 ComfyUI 出片。"""
-        self.write("project.json", {"engine_policy": {
-            "preference": "tela", "fallback": "comfyui", "allow_automatic_fallback": False}})
-        self.write("execution-policy.json", {})
+    def test_missing_tela_binary_is_hard_failure_even_if_policy_allows_fallback(self):
+        """项目已锁定 Tela：二进制缺失原样失败，不允许悄悄改用 ComfyUI 出片。"""
+        self.project(engine="tela")
+        self.write("execution-policy.json", {"allow_automatic_fallback": True})
         rc, out = self.launch("--silent", env_extra={"COMFYUI_DIR": self.fake_comfy()})
         self.assertNotEqual(rc, 0, out[-600:])
-        self.assertIn("未找到 tela 可执行文件", out)
+        self.assertIn("找不到 Tela 可执行文件", out)
+        self.assertIn("不会自动回退 ComfyUI", out)
         self.assertEqual(self.runner_calls(), [])
 
     def test_text_quant_is_appended_to_serve_args(self):
@@ -380,26 +373,21 @@ class LauncherTelaTests(unittest.TestCase):
         self.assertIn("只能是 int8 / int4", out)
 
     # ---- P0/P1/P2 硬约束 ----
-    def test_comfyui_project_switched_to_tela_pins_checkpoint_and_quant(self):
-        """ComfyUI 工程切 Tela：从探针解析并显式带 checkpoint + quant，绝不落 preset。"""
+    def test_comfyui_project_cannot_be_switched_to_tela_at_launch(self):
+        """启动器不再提供引擎选择：已锁 CF 的工程带 --engine tela 直接拒绝。"""
         self.project(engine="comfyui", server=addr(free_port()))
         self.policy(tela_base_url=addr(self.port))
-        rc, out = self.launch(stdin_text="2\n")
-        self.assertEqual(rc, 0, out[-600:])
-        serve = self.serve_calls()[0]
-        self.assertIn("--checkpoint", serve)
-        self.assertIn("fake-ref2va-nvfp4.safetensors", serve)
-        self.assertIn("--quant", serve)
-        # tela serve 的 --quant 是 repeatable，一次一个 <part>=<type>；逗号串会被它拒绝
-        self.assertIn("dit=nvfp4a8", serve)
-        self.assertIn("vae-video-dec=int8", serve)
-        self.assertIn("来源：resolved", out)
+        rc, out = self.launch("--engine", "tela")
+        self.assertEqual(rc, 2, out[-600:])
+        self.assertIn("项目生命周期内不得切换引擎", out)
+        self.assertEqual(self.serve_calls(), [])
+        self.assertEqual(self.runner_calls(), [])
 
     def test_comfyui_8188_is_never_inherited_by_tela(self):
-        """ComfyUI 的 base_url(8188) 不能被切换后的 Tela 继承。"""
-        self.project(engine="comfyui", server="http://127.0.0.1:8188")
+        """Tela 工程绝不继承 ComfyUI 的 base_url(8188)，只认 tela_base_url。"""
+        self.project(engine="tela")
         self.policy(base_url="http://127.0.0.1:8188", tela_base_url=addr(self.port))
-        rc, out = self.launch(stdin_text="2\n")
+        rc, out = self.launch("--silent")
         self.assertEqual(rc, 0, out[-600:])
         self.assertEqual(self.listen_of(self.serve_calls()[0]), f"127.0.0.1:{self.port}")
         self.assertNotIn("8188", " ".join(self.runner_calls()[0]["argv"]))
@@ -418,9 +406,9 @@ class LauncherTelaTests(unittest.TestCase):
     def test_no_compatible_checkpoint_never_starts_serve(self):
         """没有合格 Ref2VA 权重：fail closed，不省略 --checkpoint 回退 preset。"""
         (self.dir / "tools" / "tela_env.py").write_text(PROBE_NO_CANDIDATE, encoding="utf-8")
-        self.project(engine="comfyui", server=addr(free_port()))
+        self.project(engine="tela", server=addr(self.port))
         self.policy(tela_base_url=addr(self.port))
-        rc, out = self.launch(stdin_text="2\n")
+        rc, out = self.launch("--silent")
         self.assertEqual(rc, 1, out[-600:])
         self.assertIn("没有可自动选用的 Ref2VA 权重", out)
         self.assertEqual(self.serve_calls(), [])
@@ -507,41 +495,27 @@ class LauncherTelaTests(unittest.TestCase):
         proj = json.loads((self.dir / "project.json").read_text(encoding="utf-8"))
         self.assertEqual(proj["server"], f"http://127.0.0.1:{new_port}")
 
-    # ---- 引擎选择（启动器问一次，默认 ComfyUI）----
-    def test_prompt_answer_switches_a_comfyui_project_to_tela(self):
-        self.project(engine="comfyui", server=addr(self.port))
-        # ComfyUI 工程的 server/base_url 属于 ComfyUI；切到 Tela 必须用 tela_base_url。
-        self.policy(tela_base_url=addr(self.port))
-        rc, out = self.launch(stdin_text="2\n")
-        self.assertEqual(rc, 0, out[-600:])
-        self.assertIn("引擎：[1] ComfyUI   [2] Tela", out)
-        self.assertIn("默认：1（ComfyUI）——由 project.json 声明", out)
-        self.assertIn("引擎：tela（来源：交互选择）", out)
-        self.assertEqual(len(self.serve_calls()), 1)
-        self.assertEqual(self.runner_calls()[0]["argv"],
-                         ["--base-url", addr(self.port), "--no-rest",
-                          "--megapixels", "0.8", "--engine", "tela"])
-
-    def test_prompt_answer_switches_a_tela_project_to_comfyui(self):
-        self.project(engine="tela")
-        self.policy()
-        rc, out = self.launch(stdin_text="1\n", env_extra={"COMFYUI_DIR": self.fake_comfy()})
-        self.assertNotEqual(rc, 0, out[-600:])
-        self.assertIn("默认：2（Tela）——由 project.json 声明", out)
-        self.assertIn("引擎：comfyui（来源：交互选择）", out)
-        self.assertIn("警告：project.json 声明 engine=tela，本次运行使用 comfyui。", out)
-        self.assertEqual(self.serve_calls(), [])      # Tela 服务没起来
-        self.assertEqual(self.runner_calls(), [])      # 没进 Runner
-
-    def test_empty_prompt_keeps_the_declared_engine(self):
+    # ---- 引擎项目锁定（无交互、无默认、无回退）----
+    def test_declared_engine_is_used_without_any_prompt(self):
         self.project(engine="tela", server=addr(self.port))
         self.policy()
         rc, out = self.launch(stdin_text="\n")
         self.assertEqual(rc, 0, out[-600:])
-        self.assertIn("引擎：tela（来源：交互选择）", out)
+        self.assertNotIn("引擎：[1] ComfyUI", out)
+        self.assertIn("引擎：tela（来源：工程已锁定", out)
         self.assertEqual(self.runner_calls()[0]["argv"],
                          ["--base-url", addr(self.port), "--no-rest",
                           "--megapixels", "0.8", "--engine", "tela"])
+
+    def test_cli_engine_mismatch_fails_before_anything_starts(self):
+        self.project(engine="tela", server=addr(self.port))
+        self.policy()
+        rc, out = self.launch("--engine=comfyui")
+        self.assertEqual(rc, 2, out[-600:])
+        self.assertIn("引擎不一致", out)
+        self.assertIn("不得切换引擎", out)
+        self.assertEqual(self.serve_calls(), [])
+        self.assertEqual(self.runner_calls(), [])
 
     def test_menu_defaults_pass_only_the_default_clarity(self):
         self.project(engine="tela", server=addr(self.port))
@@ -560,8 +534,8 @@ class LauncherTelaTests(unittest.TestCase):
     def test_menu_choice_overrides_aspect(self):
         self.project(engine="tela", server=addr(self.port))
         self.policy()
-        # 引擎回车 → 段范围回车 → 休息回车 → 完成后回车 → 画幅选 2(9:16) → 清晰度回车(0.8)
-        rc, out = self.launch(stdin_text="\n\n\n\n2\n\n")
+        # 段范围回车 → 休息回车 → 完成后回车 → 画幅选 2(9:16) → 清晰度回车(0.8)
+        rc, out = self.launch(stdin_text="\n\n\n2\n")
         self.assertEqual(rc, 0, out[-600:])
         argv = self.runner_calls()[0]["argv"]
         self.assertIn("--aspect-ratio", argv)
@@ -572,7 +546,7 @@ class LauncherTelaTests(unittest.TestCase):
         self.project(engine="tela", server=addr(self.port))
         self.policy()
         # 画幅回车（跟随）→ 清晰度选 6（1.2MP）
-        rc, out = self.launch(stdin_text="\n\n\n\n\n6\n")
+        rc, out = self.launch(stdin_text="\n\n\n\n6\n")
         self.assertEqual(rc, 0, out[-600:])
         argv = self.runner_calls()[0]["argv"]
         self.assertIn("--megapixels", argv)
@@ -592,31 +566,23 @@ class LauncherTelaTests(unittest.TestCase):
         rc, out = self.launch("--silent")
         self.assertEqual(rc, 0, out[-600:])
         self.assertNotIn("引擎：[1] ComfyUI", out)
-        self.assertIn("引擎：tela（来源：工程声明）", out)
+        self.assertIn("引擎：tela（来源：工程已锁定", out)
         self.assertEqual(self.runner_calls()[0]["argv"],
                          ["--base-url", addr(self.port), "--silent", "--engine", "tela"])
 
-    def test_default_is_comfyui_when_no_engine_is_declared(self):
-        self.write("project.json", {})
-        self.policy()
-        rc, out = self.launch(env_extra={"COMFYUI_DIR": self.fake_comfy()})
-        self.assertNotEqual(rc, 0, out[-600:])
-        self.assertIn("默认：1（ComfyUI）", out)
-        self.assertIn("引擎：comfyui（来源：交互选择）", out)
-
-    def test_silent_without_declared_engine_defaults_to_comfyui(self):
+    def test_no_engine_is_not_defaulted_to_comfyui(self):
         self.write("project.json", {})
         self.policy()
         rc, out = self.launch("--silent", env_extra={"COMFYUI_DIR": self.fake_comfy()})
-        self.assertNotEqual(rc, 0, out[-600:])
-        self.assertNotIn("引擎：[1] ComfyUI", out)
-        self.assertIn("引擎：comfyui（来源：缺省）", out)
+        self.assertEqual(rc, 2, out[-600:])
+        self.assertIn("引擎前置确认缺失", out)
+        self.assertEqual(self.runner_calls(), [])
 
-    def test_unknown_engine_is_rejected_before_anything_starts(self):
-        self.project(engine="tela", server=addr(self.port))
+    def test_unknown_locked_engine_is_rejected_before_anything_starts(self):
+        self.project(engine="flux", server=addr(self.port))
         self.policy()
-        rc, out = self.launch("--engine=flux")
-        self.assertEqual(rc, 1, out[-300:])
+        rc, out = self.launch("--silent")
+        self.assertEqual(rc, 2, out[-300:])
         self.assertIn("未知引擎 'flux'", out)
         self.assertEqual(self.serve_calls(), [])
         self.assertEqual(self.runner_calls(), [])
@@ -629,13 +595,13 @@ class LauncherTelaTests(unittest.TestCase):
         self.policy()
         rc, out = self.launch("--silent")
         self.assertEqual(rc, 0, out[-600:])
-        self.assertIn("引擎：tela（来源：工程声明）", out)
+        self.assertIn("引擎：tela（来源：工程已锁定", out)
         self.assertEqual(self.runner_calls()[0]["argv"],
                          ["--base-url", addr(self.port), "--silent", "--engine", "tela"])
 
     def test_chinese_execution_policy_is_parsed(self):
         self.project(engine="tela", server=addr(self.port))
-        self.write("execution-policy.json", {"tela_bin": self.tela,
+        self.write("execution-policy.json", {"tela_bin": self.tela, "tela_transport": "server",
                                              "note": "中文备注：留空 = 用工程目录下的 input"})
         rc, out = self.launch("--silent")
         self.assertEqual(rc, 0, out[-600:])
@@ -676,7 +642,7 @@ class LauncherTelaTests(unittest.TestCase):
         self.write("execution-policy.json", {})
         rc, out = self.launch()
         self.assertEqual(rc, 1, out[-300:])
-        self.assertIn("未找到 tela 可执行文件", out)
+        self.assertIn("TELA_SETUP_GUIDE.md", out)
         self.assertIn("TELA_SETUP_GUIDE.md", out)
         self.assertEqual(self.serve_calls(), [])
 

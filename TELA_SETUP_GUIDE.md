@@ -42,20 +42,21 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 
 | 物理显存 | 建议预算 | 方案 | 首轮试片 |
 |---|---|---|---|
-| 8 GB | `6gb` | W6A8 混合主干（`dit=int8` 激活） | 0.3–0.5MP / 384 帧单窗 |
-| 12 GB | `8gb` | INT8 融合主干；显存告急时显式 `--profile int4`（不自动回落） | 0.4–0.6MP / 384 帧单窗 |
-| 16 GB | `16gb` | 50 系默认 Tela 原生 NVFP4 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA）；未装或非 50 系用 INT8 融合主干 | 1.0MP / 384 帧单窗 |
-| 24 GB | `16gb` | INT8 融合主干；要用 NVFP4 需显式 `--profile nvfp4` 且确认模式 | 0.6–1.0MP / 384 帧单窗 |
-| 32 GB+ | `auto` | INT8 融合主干；要用 NVFP4 需显式指定 | 0.8–1.3MP / 384 帧单窗 |
+| 8 GB | `6gb` | W6A8 混合主干（`dit=int8` 激活） | 0.3–0.5MP；single_pass ≤651 帧，实际受 OOM 限制 |
+| 12 GB | `8gb` | INT8 融合主干；显存告急时显式 `--profile int4`（不自动回落） | 0.4–0.6MP；single_pass ≤651 帧，实际受 OOM 限制 |
+| 16 GB | `16gb` | 50 系默认 Tela 原生 NVFP4 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA）；未装或非 50 系用 INT8 融合主干 | 1.0MP；single_pass ≤651 帧，实测 328 帧通过 |
+| 24 GB | `16gb` | INT8 融合主干；要用 NVFP4 需显式 `--profile nvfp4` 且确认模式 | 0.6–1.0MP；更长优先窗口化 |
+| 32 GB+ | `auto` | INT8 融合主干；要用 NVFP4 需显式指定 | 0.8–1.3MP；长视频优先窗口化 |
 
-**单窗是整个 H3 流水线的硬执行合同（`TELA_SINGLE_PASS_POLICY`，2026-12-09 定稿），不是 Tela 的可选项**：
+**Tela 长视频采用窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不再把 15 秒 / 384 帧当全局上限**：
 
-- 所有业务段都 ≤15 秒（24 fps → 360 帧），所以一个窗口足以装下整段；窗口上限统一 **384 帧**（留帧网格与时间码余量），`rope=global`。
-- 参数只有一条权威链：`execution-policy.json` 的 `tela_serve_args` 写 `"--window-frames 384 --window-rope global"`。`server` 通道把它交给 `tela serve` 的启动参数；`cli` 通道由 Runner 从同一字段取出这两项，追加到每次 `tela render` 命令。`project.json`、段级 JSON、模板、Runner 请求字段一律不许写 `window_*`（预检直接报错）。
-- `tela render` 本身也认 `--window-frames` / `--window-rope`；不要因为走 CLI 就以为窗口参数不可配。`--window-frames 0` 是 **auto**（自动分窗），不是关闭；`auto`、小于 384、`--window-rope local` 全部拒绝启动。
-- **显存预算只决定用哪套工作流 / 权重档**，永远不作为切窗、缩时长、降分辨率的理由。单窗真放不进显存就让任务明确失败，把 OOM 报给用户；换挡顺序 w6a8 → int4（显式 `--profile int4`）→ NVFP4（显式 `--profile nvfp4`），降 MP 要用户确认。
-- **运行期还要验日志**：Runner 读 `tela serve` 日志的新增行——`windows=1` 通过；`windows>1` 立即中止，并把该段产物改名为 `*.multiwindow.mp4`，禁止进入合成；没有窗口记录按 v0.4.31 的单次采样通过；日志缺失 / `context_window` 读不到数目，一律判“未验证”，不静默放行。外接服务请把 `execution-policy.json` 的 `tela_server_log` 指到它的日志。
-- 实测依据：RTX 5080 16 GB、INT8 混合主干、1.0MP / 736×1344 / 328 帧（13.38 秒）——单窗峰值 14.99 GB、单段 5 分 03 秒；默认预算 `12gb` 时同一段被切成 6 窗（90 帧/窗、重叠 12 帧、`blend=pin`），耗时反而更长（6 分 08 秒），且每个窗口重读整段提示词，段内姿态会跳（见 `TROUBLESHOOTING.md` §32）。384 帧尚未实测；过不去就报 OOM，不许退回分窗。
+- CF 当前打包工作流的单 Job 仍是 15 秒；Tela single_pass 可到 **651 帧（约 27.1 s）**，这是上游 Spark 的能力点，不是每张卡 / 每种分辨率 / 每套权重都能跑到。更长或显式要求时走 `windowed_long_video`。
+- 窗口帧数必须符合 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141）；`window_plan.expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算，AI 不手填。窗口提示词用 ` || ` 一窗一块，块数必须等于窗口数。
+- 参数分两条通道：`server` 只把真实帧数写进 `execution-policy.json` 的 `tela_serve_args`（`tela serve` 的启动参数）；`cli` 由 Runner 把每个 Job 的 `--window-frames / --window-overlap / --window-blend / --window-rope` 追加到 `tela render`。HTTP 请求级 `window_*` 会被 serve 忽略，所以 **windowed 第一阶段只走 cli**。
+- `pin` / `pin:carry` 支持全部 sampler；`warmup:4:5` / `average` 只支持 0-history sampler。`rope=global` 保留跨窗口全局时间坐标，同一连续动作默认用它；`local` 只用于每窗独立重置的明确设计。
+- **显存预算只决定用哪套工作流 / 权重档**，永远不作为切窗、缩时长、降分辨率的理由。OOM 让任务明确失败，把原样错误报给用户；换挡顺序 w6a8 → int4（显式 `--profile int4`）→ NVFP4（显式 `--profile nvfp4`），降 MP 要用户确认。
+- **运行期还要验日志**：Runner 读窗口日志的 `windows=N`，必须等于构建期 `expected_windows`。不一致立即中止，并把该段产物改名为 `*.badwindows.mp4`，禁止进入合成；`windowed` 任务日志没有窗口记录 = UNVERIFIED，不静默放行。外接服务请把 `execution-policy.json` 的 `tela_server_log` 指到它的日志。
+- 实测依据：RTX 5080 16 GB、INT8 混合主干、1.0MP / 736×1344 / 328 帧（13.38 秒）——单窗峰值 14.99 GB、单段 5 分 03 秒；默认预算 `12gb` 时同一段被切成 6 窗（90 帧/窗、重叠 12 帧、`blend=pin`），耗时反而更长（6 分 08 秒），且每个窗口重读整段提示词，段内姿态会跳（见 `TROUBLESHOOTING.md` §32）。651 帧尚未在本机实测；过不去就报 OOM，不许偷偷改窗口计划。
 
 
 文本编码器（Qwen3-VL）默认是 `qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors`（约 24.56GB，Tela int8 格式）。启动器按 `execution-policy.json` 的 `tela_text_encoder`（或环境变量 `TELA_TEXT_ENCODER`）显式传 `--text-encoder`；没有配置时，只有该文件确实在 `text_encoders/` 才用它，否则交回 Tela 的 `text=auto` 并提示“可能与 skill 默认不同”。Tela 的 Qwen3-VL 加载器只支持 `int8` / `int4`，**这份文件必须请求 `text=int8`**；`text=int4` 需要另一份 w4 格式的编码器，目录里没有时不要降级，否则会在加载阶段失败。`text=int8` 约 36GB 权重走 mmap，主机内存不足 48GB 会先撞内存墙；这是真实风险，应显式更换匹配的 int4 编码器，而不是把 int8 文件当 int4 读。显存档位表不再因主机内存自动改 `text_quant`。
@@ -248,7 +249,7 @@ python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：�
 | 中断后 | 服务端还在跑的任务可以直接续等取回，不重复提交 | 交互重跑自动重试该段（agent 代跑加 `--retry-failed`） |
 | 适合 | 多段任务（推荐） | 单段试片、不便常驻服务的机器 |
 
-用户双击的入口不变：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**。启动时它会问一次用哪个引擎（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认；`project.json` 写了 `engine: "tela"` 时默认就是 Tela）；也可以在命令行显式指定 `一键启动.bat --engine tela`，或用 `--silent` 不问（按 `project.json` 的 `engine` 走）。
+用户双击的入口不变：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**。引擎不再在启动时询问：`project.json.engine` 是唯一运行权威，启动器只传递它；命令行 `--engine` 必须与它相同，否则 Runner fail-fast。`--silent` 只跳过运行菜单，不改变引擎选择。
 服务地址按 Runner 单独运行时的同一顺序取：`--base-url` > `TELA_BASE_URL` > `project.tela_server` > `execution-policy.tela_base_url` > `http://127.0.0.1:8791`。`project.server` / `policy.base_url` 只对**原生旧 Tela 工程**作为迁移期 fallback；ComfyUI 工程切过来时一律忽略（那是 ComfyUI 的 8188）。
 
 `execution-policy.json` 里还有两个只给启动器用的键：`tela_autostart`（写 `false` 表示只连接、不代为拉起——给你自己在别处开着 `tela serve` 时用）与 `tela_serve_args`（追加给 `tela serve` 的参数）。
@@ -351,7 +352,7 @@ ComfyUI 用 `base_url`（通常 8188），Tela 用 `tela_base_url`（缺省 `htt
 
 **端口上已经有一个可用的 `tela serve`**（`/health` 有响应，例如你自己开的、或上一轮窗口还在）：启动器直接复用，不再拉第二个进程——权重常驻显存，16GB 卡上双实例会 OOM。复用的是那个进程已装载的 checkpoint / 量化，与本次不同就先关掉它。服务日志按端口区分：`tela-server.log` 对应 8791，其余端口写 `tela-server-<port>.log`，避免换端口后被旧实例的文件锁挡住。
 
-Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、音频输入支持、FPS 固定 24、单段时长 ≤15s、字幕不支持、清晰度 0.1–1.0MP。这样能力清单不会一整列「无法从工作流确认」，`--megapixels` 也有明确范围可校验。
+Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、音频输入支持、FPS 固定 24、single_pass 651 帧（约 27.1s）、`windowed_long_video=true`、字幕不支持、清晰度 0.1–1.0MP。这样能力清单不会一整列「无法从工作流确认」，`--megapixels` 也有明确范围可校验。
 
 ### 启动失败要看日志里的那一行
 

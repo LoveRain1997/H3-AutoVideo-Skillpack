@@ -302,6 +302,7 @@ class CliSegmentRange(unittest.TestCase):
         (task / "workflow.api.json").write_text(
             json.dumps(GRAPH, ensure_ascii=False), encoding="utf-8")
         proj = {"mode": "dance",
+                "engine": "comfyui",
                 "video_workflow": "workflow.api.json",
                 "video_map": VIDEO_MAP,
                 "defaults": {"seed": 336, "fps": 24},

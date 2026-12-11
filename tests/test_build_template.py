@@ -138,6 +138,7 @@ class BuildTemplateTests(unittest.TestCase):
         self.cfg = drama_config()
 
     def configure(self) -> None:
+        self.cfg.setdefault("engine", "comfyui")   # 新工程必须显式锁定引擎
         self.task.json("task/build-config.json", self.cfg)
 
     def assertFails(self, *needles: str) -> str:
@@ -172,9 +173,11 @@ class BuildTemplateTests(unittest.TestCase):
             self.assertNotIn("## H3 BODY", s["prompt"])
         self.assertEqual(proj["video_map"], VIDEO_MAP)
         self.assertEqual(proj["image_map"], {})
-        # P7：engine 一律写进 project.json；历史配置没声明 → comfyui + legacy_default
+        # 新工程必须显式写 engine；这里显式 comfyui，路由来源即 explicit
         self.assertEqual(proj["engine"], "comfyui")
-        self.assertEqual(proj["engine_route"]["source"], "legacy_default")
+        self.assertEqual(proj["engine_route"]["source"], "explicit")
+        self.assertEqual(proj["engine_lock"]["schema"], "engine-lock/v1")
+        self.assertTrue(proj["engine_lock"]["locked"])
         self.assertEqual(proj["assets"], [])
         self.assertEqual(proj["merged_file"], "output/merged.mp4")
         self.assertEqual(proj["features"], {"music_sync": False, "dance_choreography": False,
@@ -203,8 +206,7 @@ class BuildTemplateTests(unittest.TestCase):
         self.assertEqual(proj["engine_policy"]["preference"], "comfyui")
         self.assertEqual(proj["engine_policy"]["fallback"], "none")
         self.assertFalse(proj["engine_policy"]["allow_automatic_fallback"])
-        self.assertFalse(proj["engine_policy"]["preserve_legacy_engine"])
-
+        self.assertTrue(proj["engine_policy"]["preserve_legacy_engine"])
     def test_workflow_is_copied_trimmed_and_aliased(self):
         self.configure()
         code, out = self.task.build()
@@ -295,7 +297,7 @@ class BuildTemplateTests(unittest.TestCase):
         self.cfg["scenes"]["from"] = "list"
         self.cfg["scenes"]["list"] = [{"id": "S01", "seconds": 20}]
         self.cfg["scenes"]["defaults"] = {}
-        self.assertFails("越界")
+        self.assertFails("超过当前 CF 单 Job 15 s 能力")
 
     # ------------------------------------------------------------ other scene sources
 
@@ -515,8 +517,8 @@ class TelaBuildTests(unittest.TestCase):
         code, out = self.build()
         self.assertEqual(code, 0, out)
         proj = self.task.project()
-        self.assertEqual(proj["engine_policy"], {"preference": "tela", "fallback": "comfyui",
-                                                 "allow_automatic_fallback": True,
+        self.assertEqual(proj["engine_policy"], {"preference": "tela", "fallback": "none",
+                                                 "allow_automatic_fallback": False,
                                                  "allow_hybrid_pipeline": False,
                                                  "preserve_legacy_engine": True})
         spec = json.loads((self.task.root / "video-job-spec.json").read_text(encoding="utf-8"))
@@ -675,12 +677,12 @@ class TelaBuildTests(unittest.TestCase):
         self.assertFails("不是 Tela 模板", "ComfyUI 工作流不能用于 Tela")
 
     def test_tela_template_needs_engine_tela(self):
-        del self.cfg["engine"]
+        self.cfg["engine"] = "comfyui"
         self.assertFails("是 Tela 模板，但 engine=comfyui", "engine=tela")
 
     def test_unknown_engine_fails(self):
         self.cfg["engine"] = "nvdia"
-        self.assertFails("engine 只能是 comfyui、tela 或 auto")
+        self.assertFails("engine 只能是 comfyui 或 tela")
 
     def test_size_alignment_must_be_32(self):
         self.cfg["output"]["align"] = 16

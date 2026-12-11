@@ -549,7 +549,7 @@ class TelaImageClient:
     transport = "cli"
 
     def __init__(self, tela_bin, workdir, models_dir="", timeout_s=900,
-                 window_frames=384, window_rope="global"):
+                 window_frames=39, window_rope="global"):
         self.tela_bin = str(tela_bin)
         self.workdir = Path(workdir)
         self.models_dir = str(models_dir or "")

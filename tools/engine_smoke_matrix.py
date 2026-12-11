@@ -217,7 +217,7 @@ def start_serve(project_dir: Path, base: str) -> subprocess.Popen | None:
         args += ["--quant", f"text={text_q}"]
     if pol.get("tela_vram_budget"):
         args += ["--vram-budget", str(pol["tela_vram_budget"])]
-    # TELA_SINGLE_PASS_POLICY：冒烟也走单窗，别让测试用分窗掩盖段内跳变
+    # smoke 片段固定 3 秒：384 帧足够装下，只用于冒烟，不是业务窗口上限。
     if "--window-frames" not in args:
         args += ["--window-frames", "384", "--window-rope", "global"]
     log("启动 tela serve：" + " ".join(args[:4]) + " …")

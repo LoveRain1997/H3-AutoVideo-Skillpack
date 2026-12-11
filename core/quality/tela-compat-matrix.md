@@ -75,7 +75,7 @@ G5/G6 是对照组，用来排除"是不是 `--ref` 或 `--pins` 本身坏了"�
 
 - 工程：`D:\Users\Administrator\StudioProjects\tela-biz-run\proj_image`（仓库外）。`engine=tela`、`image_workflow` 指向 `tela` 单节点模板、`image_map={prompt,seed,image_output}`、assets 一条 `char_a`；`execution_policy.tela_transport=cli`、`tela_bin` 指向 0.5.4。
 - build 产物：`project.json.tela_image_checkpoint=minimax_h3_image_pruned_bf16.safetensors`、`tela_image_quant=dit=bf16,vae-video-dec=int8`；模板节点 `TelaImage`、`frames=1`、`image_vae=auto`、无 `lora`。
-- 运行命令：`python run_all.py --engine tela --only-assets --silent`。
+- 运行命令：`python run_all.py --only-assets --silent`（引擎只认 `project.json.engine`，不再用 `--engine` 覆盖）。
 - 日志关键行：
 
 ```

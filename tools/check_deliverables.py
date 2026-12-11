@@ -34,6 +34,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+# Isolated mode (-I) drops the script dir from sys.path; keep local imports working.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import condition_ast as ca
 import creative_context_resolver as ccr
 import gate_status

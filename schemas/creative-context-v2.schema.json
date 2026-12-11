@@ -363,6 +363,104 @@
           "description": "Context lock 工具独占区。五字段固定；UNLOCKED/INCOMPLETE 的 fingerprint 为 null；LOCKED/STALE 保留 last-valid input_fingerprint。LOCKED 的 current_fingerprint 必须与 input_fingerprint 相等，该等值由 resolver 二次核验，不由 JSON Schema 表达。"
         }
       }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "engine_locked"
+      ],
+      "properties": {
+        "engine": {
+          "enum": [
+            "comfyui",
+            "tela"
+          ],
+          "description": "导演设计前确认的引擎；必须与 project.json.engine 一致。"
+        },
+        "engine_locked": {
+          "const": true
+        },
+        "engine_selected_by": {
+          "type": "string"
+        },
+        "capability_snapshot_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflow_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "engine_lock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "policy_version",
+            "locked",
+            "selected_by",
+            "status"
+          ],
+          "properties": {
+            "schema": {
+              "type": "string",
+              "const": "engine-lock/v1"
+            },
+            "policy_version": {
+              "type": "string"
+            },
+            "engine": {
+              "enum": [
+                "comfyui",
+                "tela"
+              ]
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "selected_by": {
+              "type": "string"
+            },
+            "selected_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "capability_snapshot_sha256": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "workflow_sha256": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine_version": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "locked",
+                "legacy_engine_unconfirmed"
+              ]
+            }
+          }
+        }
+      },
+      "description": "引擎前置确认与项目级锁定。只要产出可执行 H3 视频工程，就必须在 Scene/Shot/Job 设计前写这里。"
     }
   },
   "$defs": {

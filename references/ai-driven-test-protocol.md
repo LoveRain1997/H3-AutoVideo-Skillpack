@@ -33,7 +33,7 @@
 |---|---|---|
 | BPM | analyze_audio.py | 与真值误差 ≤3% |
 | MT 切点 | 场景检测 + 对照 | 合成源切点 = 预期位置 |
-| MT 段长 | segment_plan.json | 全部 ≤15.05s |
+| MT 段长 | segment_plan.json | 不超过已锁定引擎上限（CF 15.05s；Tela single_pass 651 帧，更长按 window_plan） |
 | Drama 计划 | `tools/final_format.py <项目根>` | 0 个格式错误；`N_*` 只记录 |
 | MT/Dance 映射 | verify_workflow_inputs.py --map | 无孤儿/悬空/错位 |
 | 提交前全量预检 | verify_workflow_inputs.py（可加 --ui/--server/--models-root） | 0 error（契约见 workflow-preflight-contract.md） |

@@ -248,38 +248,44 @@ def test_existing_project_engine_comfyui_is_preserved(tmp_path):
     assert doc["engine"] == "comfyui" and doc["source"] == "existing_project"
 
 
-def test_no_engine_anywhere_stays_legacy_comfyui(tmp_path):
+def test_no_engine_new_project_is_rejected(tmp_path):
     build = _load_build_module()
     (tmp_path / "project.json").write_text(json.dumps({"mode": "dance"}),
                                            encoding="utf-8")
-    doc = build.resolve_engine_route({"mode": "dance"}, tmp_path)
-    assert doc["engine"] == "comfyui" and doc["source"] == "legacy_default"
+    try:
+        build.resolve_engine_route({"mode": "dance"}, tmp_path)
+    except build.BuildError as exc:
+        assert "缺 engine" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("新工程缺引擎必须失败，不能默认 ComfyUI")
 
 
-def test_resolve_route_auto_uses_capability(monkeypatch):
+def test_resolve_route_auto_is_rejected(monkeypatch):
     build = _load_build_module()
-    fake = ec.decide({"mode": "dance"}, facts())
-    monkeypatch.setattr(build, "find_skillpack_root", lambda cfg: REPO)
-    monkeypatch.setattr(build, "load_repo_module",
-                        lambda repo, name: type("M", (), {"route_new_project": staticmethod(
-                            lambda cfg, repo: fake)})())
-    doc = build.resolve_engine_route({"mode": "dance", "engine": "auto"}, REPO)
-    assert doc["engine"] == "tela"
+    try:
+        build.resolve_engine_route({"mode": "dance", "engine": "auto"}, REPO)
+    except build.BuildError as exc:
+        assert "auto" in str(exc) and "锁定" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("构建期不得再做 auto 路由")
 
 
-def test_resolve_route_auto_without_module_falls_back_with_reason(monkeypatch):
+def test_resolve_route_auto_without_module_is_rejected(monkeypatch):
     build = _load_build_module()
 
     def boom(cfg):
         raise build.BuildError("找不到 skillpack")
 
     monkeypatch.setattr(build, "find_skillpack_root", boom)
-    doc = build.resolve_engine_route({"mode": "dance", "engine": "auto"}, REPO)
-    assert doc["engine"] == "comfyui"
-    assert doc["source"] == "capability_unavailable"
+    try:
+        build.resolve_engine_route({"mode": "dance", "engine": "auto"}, REPO)
+    except build.BuildError as exc:
+        assert "auto" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("auto 必须失败")
 
 
-def test_resolve_route_auto_asks_when_no_engine(monkeypatch):
+def test_resolve_route_auto_unsupported_is_rejected(monkeypatch):
     build = _load_build_module()
     fake = ec.decide({"mode": "dance"}, facts(hardware="unsupported", comfy=False))
     monkeypatch.setattr(build, "find_skillpack_root", lambda cfg: REPO)
@@ -289,9 +295,9 @@ def test_resolve_route_auto_asks_when_no_engine(monkeypatch):
     try:
         build.resolve_engine_route({"mode": "dance", "engine": "auto"}, REPO)
     except build.BuildError as exc:
-        assert "不可用" in str(exc) or "显式" in str(exc)
+        assert "auto" in str(exc)
     else:  # pragma: no cover
-        raise AssertionError("两者都不可用时应当要求用户指定，而不是自己选一个")
+        raise AssertionError("两者都不可用时也不能构建期自动选一个")
 
 
 # ---------------------------------------------------------------- 建工程
@@ -307,5 +313,9 @@ def test_project_create_records_route(tmp_path):
     assert cfg["engine"] == "comfyui", cfg          # 探测关闭 → 不许写 tela
     assert cfg["engine_route"]["source"] == "capability_fallback"
     assert any("runtime" in x for x in cfg["engine_route"]["reasons"])
+    assert cfg["engine_lock"]["schema"] == "engine-lock/v1"
+    assert cfg["engine_lock"]["locked"] is True
+    assert cfg["engine_lock"]["selected_by"] == "capability_fallback"
     steps = (tmp_path / "p" / "NEXT_STEPS.md").read_text(encoding="utf-8")
-    assert "引擎已按本机能力选为" in steps
+    assert "引擎已按确认结果为" in steps
+    assert "项目锁定后不能中途切换" in steps

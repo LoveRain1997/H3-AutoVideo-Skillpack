@@ -609,8 +609,8 @@ class _E2E(unittest.TestCase):
         return task
 
     def policy(self, task, **extra):
-        # TELA_SINGLE_PASS_POLICY：每个工程都必须带单窗启动参数；假 serve 不写日志，
-        # 因此显式指出日志路径（内容为空 = v0.4.31 那种「无分窗记录」的通过口径）。
+        # server 通道只支持 single_pass：启动参数必须带本段真实窗口帧数；
+        # 假 serve 不写日志，因此显式指出日志路径（内容为空 = v0.4.31 那种「无分窗记录」的通过口径）。
         log = task / "tela-server.log"
         if not log.exists():
             log.write_text("", encoding="utf-8")
@@ -1201,7 +1201,7 @@ class EndToEndPreflight(_E2E):
         task = self.task()
         self.policy(task)
         p = self.proj([scene("S01", audio=False)])
-        p.pop("engine")                                # 缺省引擎是 ComfyUI，模板却是 Tela 的
+        p["engine"] = "comfyui"                        # 显式锁定错误引擎：模板却是 Tela
         write_json(task / "project.json", p)
         code, out = run_runner(task, "--check")
         self.assertEqual(code, 1, out)
@@ -1226,12 +1226,12 @@ class EndToEndPreflight(_E2E):
         write_json(task / "project.json", p)
         code, out = run_runner(task, "--check")
         self.assertEqual(code, 1, out)
-        self.assertIn("engine 只能是 comfyui / tela", out)
+        self.assertIn("只能是 comfyui / tela", out)
         p["engine"] = "tela"
         write_json(task / "project.json", p)
         code, out = run_runner(task, "--check", "--engine", "comfyui")
         self.assertEqual(code, 1, out)
-        self.assertIn("是 Tela 模板，但 engine=comfyui", out)
+        self.assertIn("不得运行时切换引擎", out)
         code, out = run_runner(task, "--check", "--engine", "tela")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.mock.requests, [])
@@ -1281,7 +1281,7 @@ class EndToEndCli(_E2E):
         self.assertEqual(len(self.renders()), 1)
         call = self.renders()[0]
         argv = call["argv"]
-        self.assertTrue(has_pair(argv, "--window-frames", "384"), argv)
+        self.assertTrue(has_pair(argv, "--window-frames", "73"), argv)   # 3 s → 73 帧，不再固定 384
         self.assertTrue(has_pair(argv, "--window-rope", "global"), argv)
         self.assertEqual(argv.count("--ref"), 2)          # 两张参考图；外部音频走 --audio
         self.assertTrue(has_pair(argv, "--ref", posix(task / "reference" / "a.png")))
@@ -1372,8 +1372,8 @@ class EndToEndExampleThroughBuild(_E2E):
         policy = json.loads((task / "execution-policy.json").read_text(encoding="utf-8"))
         self.assertEqual((policy["tela_base_url"], policy["tela_transport"]),
                          ("http://127.0.0.1:8791", "cli"))
-        # 构建期就必须带单窗合同（不靠启动器临时补）
-        self.assertEqual(policy["tela_serve_args"], "--window-frames 384 --window-rope global")
+        # 构建期按真实段长生成窗口参数，不再固定 384 帧
+        self.assertEqual(policy["tela_serve_args"], "--window-frames 345 --window-rope global")
         # 假 serve 不写日志：显式给日志路径，内容为空 = 无分窗记录（单次采样口径）
         (task / "tela-server.log").write_text("", encoding="utf-8")
         policy["tela_server_log"] = str(task / "tela-server.log")

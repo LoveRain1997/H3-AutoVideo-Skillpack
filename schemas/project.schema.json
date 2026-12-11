@@ -1,604 +1,958 @@
 {
- "type": "object",
- "required": [
-  "image_workflow",
-  "video_workflow",
-  "image_map",
-  "video_map",
-  "assets",
-  "scenes"
- ],
- "properties": {
-  "engine": {
-   "enum": ["comfyui", "tela"],
-   "description": "执行引擎，缺省 comfyui（build.py 只在非默认时写入）。tela = 单节点 TelaVideo / TelaImage 参数模板，由 Runner 转成 tela serve 请求或 tela render 命令；引擎与工作流类型不符即构建失败"
-  },
-  "server": {
-   "type": "string",
-   "description": "可选；服务发现优先级 CLI>env>project.server>execution-policy>本机探测>交互（Tela：--base-url>TELA_BASE_URL>project.server>execution-policy.base_url>127.0.0.1:8765）"
-  },
-  "timeout_s": {
-   "type": "number"
-  },
-  "poll_s": {
-   "type": "number"
-  },
-  "image_workflow": {
-   "type": "string",
-   "description": "用户自带生图工作流 API JSON 路径（相对任务目录或绝对）；engine=tela 时为 Tela 单节点参数模板"
-  },
-  "video_workflow": {
-   "type": "string",
-   "description": "用户自带视频工作流 API JSON 路径（相对任务目录或绝对）；engine=tela 时为 Tela 单节点参数模板"
-  },
-  "image_map": {
-   "type": "object",
-   "properties": {
-    "prompt": {
-     "$ref": "#/$defs/map"
-    },
-    "seed": {
-     "$ref": "#/$defs/map"
-    },
-    "aspect_ratio": {
-     "$ref": "#/$defs/map"
-    },
-    "megapixels": {
-     "$ref": "#/$defs/map"
-    },
-    "width": {
-     "$ref": "#/$defs/map"
-    },
-    "height": {
-     "$ref": "#/$defs/map"
-    },
-    "fps": {
-     "$ref": "#/$defs/map"
-    },
-    "image_input": {
-     "$ref": "#/$defs/map"
-    },
-    "image_output": {
-     "type": "object",
-     "properties": {
-      "node": {
-       "type": "string"
-      }
-     }
-    }
-   }
-  },
-  "video_map": {
-   "type": "object",
-   "properties": {
-    "prompt": {
-     "$ref": "#/$defs/map"
-    },
-    "seed": {
-     "$ref": "#/$defs/map"
-    },
-    "seconds": {
-     "$ref": "#/$defs/map"
-    },
-    "aspect_ratio": {
-     "$ref": "#/$defs/map"
-    },
-    "megapixels": {
-     "$ref": "#/$defs/map"
-    },
-    "width": {
-     "$ref": "#/$defs/map"
-    },
-    "height": {
-     "$ref": "#/$defs/map"
-    },
-    "fps": {
-     "$ref": "#/$defs/map"
-    },
-    "image_input": {
-     "$ref": "#/$defs/map"
-    },
-    "video_input": {
-     "$ref": "#/$defs/map",
-     "description": "视频注入映射；ComfyUI AddGuide 通常 field=video、source=source_video 指向 VHS_LoadVideo；Tela 通常 field=ref_video_0。Tela 的 chain_last_frame 已废弃，新工程禁止使用；普通连续性请用前段前部最多 2 张普通参考图，真正同镜头长片段改用 ComfyUI AddGuide"
-   },
-   "image_input_slots": {
-    "type": "array",
-    "description": "ComfyUI 多图逐槽绑定：每项 {node, field, match}；match 写完整文件名（精确比较，避免 SC01_anchor.png 命中 C01_anchor.png）",
-    "items": {"type": "object"}
-   },
-   "video_input_slots": {
-    "type": "array",
-    "description": "ComfyUI 多 guide 逐槽绑定：每项 {node, field, rate_field?, width_field?, height_field?, cap_field?}，node 为 VHS_LoadVideo，字段自动写加载参数",
-    "items": {"type": "object"}
-   },
-   "guide_link": {
-    "$ref": "#/$defs/map",
-    "description": "把有素材的 guide 槽接到 Ref2VA 的 ref_videos：{node, field: \"ref_videos.ref_video_{i}\"}；没素材的槽会被摘链（空 VHS 会解码失败）"
-   },
-   "chain_input": {
-    "$ref": "#/$defs/map",
-    "description": "【已废弃】旧版把上一段末帧图片写进 AddGuide 的 LoadImage；Runner 不再自动抽末帧，新工程请用 addguide + video_input 把前一段视频送进 VHS_LoadVideo 链。旧字段按 generation-continuity-policy.md 迁移。"
-   },
-   "audio_input_slots": {
-    "type": "array",
-    "description": "独立音频槽：[{node, field}]，node 为 LoadAudio；本段没有音频时该节点不接线",
-    "items": {"type": "object"}
-   },
-   "audio_link": {
-    "$ref": "#/$defs/map",
-    "description": "独立音频接线：{node, field: \"ref_audios.ref_audio_0\"}，只在有音频时接，否则摘链"
-   },
-   "guide_audio_link": {
-    "$ref": "#/$defs/map",
-    "description": "guide 音轨接线：{node, field: \"ref_video_audios.ref_video_audio_0\"}，guide 有音轨时接 VHS 的 AUDIO 输出（索引 2）"
-   },
-   "guide_mode": {
-    "type": "string",
-    "enum": ["concat", "slots"],
-    "default": "concat",
-    "description": "参考视频策略：single（默认）只允许 1 条（≤12 s），配多条报错；concat 为显式拼接且合计 ≤12 s；slots 才逐条占槽，超过 1 条会报错"
-   },
-   "video_output": {
-    "type": "object",
-    "properties": {
-     "node": {
-      "type": "string"
-     }
-    }
-   }
-  }
-  },
-  "source_video": {
-   "type": "string",
-   "description": "motion_transfer 的源动作参考视频路径（相对 project 目录）"
-  },
-  "defaults": {
-   "type": "object",
-   "properties": {
-    "seed": {
-     "type": "integer"
-    },
-    "fps": {
-     "type": "integer"
-    },
-    "width": {
-     "type": "integer"
-    },
-    "height": {
-     "type": "integer"
-    },
-    "aspect_ratio": {
-     "type": "string"
-    },
-    "megapixels": {
-     "type": "number"
-    },
-    "align": {
-     "type": "integer",
-     "description": "宽高对齐到模型要求倍数（默认 16；Tela 的宽高必须是 32 的倍数）"
-    }
-   }
-  },
-  "output": {
-   "type": "object",
-   "description": "统一输出配置；比例+MP 为一组，推导最终宽×高（禁止 9:16 比例却注入固定 832×480）",
-   "properties": {
-    "profile": {
-     "enum": ["portrait", "landscape", "square", "follow_reference", "custom"]
-    },
-    "aspect_ratio": {
-     "type": "string",
-     "description": "如 9:16；实际可用值以工作流 capabilities.aspect_ratio.values 为准"
-    },
-    "megapixels": {
-     "type": "number"
-    },
-    "width": {
-     "type": "integer"
-    },
-    "height": {
-     "type": "integer"
-    },
-    "fps": {
-     "type": "integer"
-    },
-    "align": {
-     "type": "integer"
-    },
-    "sources": {
-     "type": "object",
-     "description": "每个字段的来源：user / workflow_default / auto / package_default"
-    },
-    "quality_profile": {
-     "enum": ["preview", "standard", "high", "custom"]
-    }
-   }
-  },
-  "capabilities": {
-   "type": "object",
-   "description": "本次工作流的可机读能力事实；由 cf-workflow-analyzer 从 API 工作流/object_info 读取，不由用户猜测",
-   "properties": {
-    "image_slots": {"type": "integer"},
-    "audio_input": {"enum": ["supported", "unsupported", "unknown"]},
-    "aspect_ratio": {
-     "type": "object",
-     "properties": {
-      "status": {"enum": ["adjustable", "fixed", "unknown"]},
-      "values": {"type": "array", "items": {"type": "string"}}
-     }
-    },
-    "megapixels": {
-     "type": "object",
-     "properties": {
-      "status": {"enum": ["adjustable", "fixed", "unknown"]},
-      "values": {"type": "array", "items": {"type": "number"}},
-      "range": {"type": "object"}
-     }
-    },
-    "fps": {
-     "type": "object",
-     "properties": {
-      "status": {"enum": ["adjustable", "fixed", "unknown"]},
-      "values": {"type": "array", "items": {"type": "integer"}}
-     }
-    },
-    "duration": {
-     "type": "object",
-     "properties": {
-      "status": {"enum": ["adjustable", "fixed", "unknown"]},
-      "max_seconds": {"type": "number"}
-     }
-    },
-    "subtitles": {"enum": ["supported", "unsupported", "unknown"]},
-    "dialogue_audio": {"enum": ["supported", "unsupported", "unknown"]}
-   }
-  },
-  "features": {
-   "type": "object",
-   "description": "混合需求用功能开关表达；mode 取 dance / drama / motion_transfer（动作迁移用 motion_transfer，配合 scene.video_ref 或顶层 source_video）",
-   "properties": {
-    "music_sync": {"type": "boolean"},
-    "dance_choreography": {"type": "boolean"},
-    "dialogue_lipsync": {"type": "boolean"}
-   }
-  },
-  "user_options": {
-   "type": "object",
-   "description": "用户确认过的创作层选择；每项须记录来源与确认状态",
-   "properties": {
-    "release_profile": {"type": "string"},
-    "quality_profile": {"type": "string"},
-    "adaptation_fidelity": {"enum": ["strict", "light", "fast", "free", "visual_only"]},
-    "duration_target": {"type": "string"},
-    "dialogue_policy": {"type": "string"},
-    "lipsync_policy": {"type": "string"},
-    "reference_roles": {"type": "array", "items": {"type": "object"}},
-    "fps_source": {"type": "string"},
-    "provenance": {"type": "object"},
-    "confirmed": {"type": "boolean"}
-   }
-  },
-  "merged_file": {
-   "type": "string"
-  },
-  "continuity_capabilities": {
-   "$ref": "continuity-capability.schema.json",
-   "description": "本次工作流的连续性能力合同（构建期由 tools/continuity_capability.py 从真实工作流算出）：五个能力标识逐条的 available / allowed / 证据。Runner 与任何界面都读它来回答「这段的连续性到底靠什么实现」。"
-  },
-  "parameter_snapshot": {
-   "type": "object",
-   "description": "本次实际生效参数的摘要（完整快照在 parameter-snapshot.json）：每个参数的值与来源层（project / target / job / run / engine_default）"
-  },
-  "parameter_catalog": {
-   "type": "object",
-   "description": "动态参数描述的引用（完整目录在 parameter-catalog.json）：这个引擎真实存在的每个参数的取值选项、引擎映射与验证状态",
-   "properties": {
-    "file": {"type": "string"},
-    "engine": {"type": "string", "enum": ["comfyui", "tela"]},
-    "parameters": {"type": "integer"},
-    "loras": {"type": "integer"}
-   }
-  },
-  "model_catalog": {
-   "type": "object",
-   "description": "模型 / LoRA 清单的引用（完整清单在 model-catalog.json）：本机装了什么、权重清单登记了什么",
-   "properties": {
-    "file": {"type": "string"},
-    "engine": {"type": "string", "enum": ["comfyui", "tela"]}
-   }
-  },
-  "runtime": {
-   "type": "object",
-   "description": "运行层参数：段范围 / 段间休息 / 完成后关机。生效优先级 = 启动参数 > 本块 > 包默认值；不参与段指纹",
-   "properties": {
-    "segments": {
-     "type": "object",
-     "description": "本次提交的段集合；只决定提交哪几段，不改段上的提示词 / 参考图 / 音频 / 时长",
-     "properties": {
-      "from": {"type": "string", "description": "起始段 id（含）"},
-      "to": {"type": "string", "description": "结束段 id（含）"},
-      "only": {"type": "array", "items": {"type": "string"}, "description": "明确的段 id 列表"}
-     }
-    },
-    "rest": {
-     "type": "object",
-     "description": "段间休息：每 N 段释放显存休息 M 分钟；只落在段与段之间，不打断已提交的任务",
-     "properties": {
-      "every": {"type": "integer", "minimum": 0, "description": "每 N 段休息一次；0 = 关闭；缺省 3"},
-      "minutes": {"type": "integer", "minimum": 0, "description": "每次休息多少分钟；缺省 10"}
-     }
-    },
-    "shutdown": {
-     "type": "object",
-     "description": "完成后关机；默认关闭。仅在全部目标段成功 + 合并产物就绪后触发",
-     "properties": {
-      "enabled": {"type": "boolean", "description": "完成后是否自动关机；缺省 false"},
-      "delay_s": {"type": "integer", "minimum": 0, "description": "关机前延时多少秒；缺省 60"}
-     }
-    },
-    "sources": {
-     "type": "object",
-     "description": "每个参数的来源：cli / config / package_default"
-    }
-   }
-  },
-  "assets": {
-   "type": "array",
-   "items": {
-    "type": "object",
-    "required": [
-     "id",
-     "kind",
-     "prompt"
-    ],
-    "properties": {
-     "id": {
-      "type": "string"
-     },
-     "kind": {
+  "type": "object",
+  "required": [
+    "image_workflow",
+    "video_workflow",
+    "image_map",
+    "video_map",
+    "assets",
+    "scenes"
+  ],
+  "properties": {
+    "engine": {
       "enum": [
-       "character",
-       "scene",
-       "prop",
-       "asset"
-      ]
-     },
-     "prompt": {
-      "type": "string"
-     },
-     "file": {
-      "type": "string"
-     },
-     "sha256": {
-      "type": "string"
-     },
-     "size": {
-      "type": "string"
-     },
-     "engine": {
-      "type": "object",
-      "required": [
-       "name",
-       "checkpoint"
+        "comfyui",
+        "tela"
       ],
-      "properties": {
-       "name": {
-        "enum": [
-         "comfyui",
-         "comfyui+qwen2.1",
-         "tela+h3-ref2va"
-        ]
-       },
-       "version": {
-        "type": "string"
-       },
-       "pipeline": {
-        "type": "string"
-       },
-       "checkpoint": {
-        "type": "string"
-       },
-       "lora": {
-        "type": "string"
-       },
-       "seed": {
-        "type": "integer"
-       },
-       "size": {
-        "type": "string"
-       },
-       "steps": {
-        "type": "integer"
-       },
-       "endpoint": {
-        "type": "string"
-       }
-      }
-     },
-     "provenance": {
-      "type": "string"
-     },
-     "seed": {
-      "type": "integer"
-     },
-     "refs": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      }
-     }
-    }
-   }
-  },
-  "scenes": {
-   "type": "array",
-   "items": {
-    "type": "object",
-    "required": [
-     "id",
-     "prompt",
-     "seconds"
-    ],
-    "properties": {
-    "id": {
-     "type": "string"
+      "description": "唯一运行权威。必须明确 comfyui / tela；与 creative_context.execution.engine、build-config.engine 必须一致，Runner 不接受 --engine 覆盖成别的值。"
     },
-    "prompt": {
-     "type": "string"
+    "server": {
+      "type": "string",
+      "description": "可选；服务发现优先级 CLI>env>project.server>execution-policy>本机探测>交互（Tela：--base-url>TELA_BASE_URL>project.server>execution-policy.base_url>127.0.0.1:8765）"
     },
-    "seconds": {
-     "type": "number",
-     "minimum": 0.5
+    "timeout_s": {
+      "type": "number"
     },
-    "shots": {
-     "type": "integer",
-     "minimum": 1,
-     "maximum": 3,
-     "description": "drama：本 Job 承载的真实镜头数，默认 1（一镜一 Job）。>1 表示该 Job 内有多镜切换；drama-director-plan/v2 用 job.shot_refs 声明镜头，Runner 忽略此字段"
+    "poll_s": {
+      "type": "number"
+    },
+    "image_workflow": {
+      "type": "string",
+      "description": "用户自带生图工作流 API JSON 路径（相对任务目录或绝对）；engine=tela 时为 Tela 单节点参数模板"
     },
     "video_workflow": {
-     "type": "string",
-     "description": "段级 API 覆盖：本段用哪份工作流 JSON；缺省用顶层 video_workflow。用于单图/双图/参考视频/不同 LoRA 开关的段"
+      "type": "string",
+      "description": "用户自带视频工作流 API JSON 路径（相对任务目录或绝对）；engine=tela 时为 Tela 单节点参数模板"
+    },
+    "image_map": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "$ref": "#/$defs/map"
+        },
+        "seed": {
+          "$ref": "#/$defs/map"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/map"
+        },
+        "megapixels": {
+          "$ref": "#/$defs/map"
+        },
+        "width": {
+          "$ref": "#/$defs/map"
+        },
+        "height": {
+          "$ref": "#/$defs/map"
+        },
+        "fps": {
+          "$ref": "#/$defs/map"
+        },
+        "image_input": {
+          "$ref": "#/$defs/map"
+        },
+        "image_output": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            }
+          }
+        }
+      }
     },
     "video_map": {
-     "type": "object",
-     "description": "段级映射覆盖：节点号按本段 API 重新定位；必须含 prompt 与 video_output"
-    },
-     "ref_assets": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      }
-     },
-     "ref_files": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      }
-     },
-     "file": {
-      "type": "string"
-     },
-     "seed": {
-      "type": "integer"
-     },
-     "audio_file": {
-      "type": [
-       "string",
-       "null"
-      ]
-     },
-     "video_ref": {
-      "type": ["string", "null"],
-      "description": "段的参考视频路径。普通动作/风格引导：source_video，经 video_map.video_input 注入 ref_video_*，不表示段间连续。段间真正连续长镜头（>15s 同一不中断镜头）：必须同时写 addguide=true，并把前一段产物送入真实接通的 AddGuide 链。普通连续性不写 video_ref，改用上一段前部最多 2 张普通参考图。ComfyUI：上传到 input 目录；Tela：把绝对路径交给 tela"
-     },
-     "addguide": {
-      "type": "boolean",
-      "description": "显式声明：本段与上一段属于同一个不中断长镜头（总时长 >15 秒），使用 MiniMaxH3AddGuide。必须与 video_ref 同时出现，且工作流中 AddGuide 未 bypass、输出接到实际 BasicGuider/采样器。普通换机位、反应镜头、硬切不写。"
-     },
-     "parameters": {
       "type": "object",
-      "description": "段级生效参数（参数账本的 Job 层解析结果）：parameter_id → {value, mapping(节点号+字段), source}。构建期算出，Runner 提交前写进这一段自己的工作流副本。段级参数只能经 build-config 的 parameters.jobs.<段 id> 声明，不能手写。",
-      "additionalProperties": {
-       "type": "object",
-       "required": ["value", "mapping"],
-       "properties": {
-        "value": {},
-        "mapping": {
-         "type": "object",
-         "required": ["node", "field"],
-         "properties": {
-          "node": {"type": ["string", "integer"]},
-          "field": {"type": "string"}
-         }
+      "properties": {
+        "prompt": {
+          "$ref": "#/$defs/map"
         },
-        "source": {"type": ["string", "null"]}
-       }
+        "seed": {
+          "$ref": "#/$defs/map"
+        },
+        "seconds": {
+          "$ref": "#/$defs/map"
+        },
+        "aspect_ratio": {
+          "$ref": "#/$defs/map"
+        },
+        "megapixels": {
+          "$ref": "#/$defs/map"
+        },
+        "width": {
+          "$ref": "#/$defs/map"
+        },
+        "height": {
+          "$ref": "#/$defs/map"
+        },
+        "fps": {
+          "$ref": "#/$defs/map"
+        },
+        "image_input": {
+          "$ref": "#/$defs/map"
+        },
+        "video_input": {
+          "$ref": "#/$defs/map",
+          "description": "视频注入映射；ComfyUI AddGuide 通常 field=video、source=source_video 指向 VHS_LoadVideo；Tela 通常 field=ref_video_0。Tela 的 chain_last_frame 已废弃，新工程禁止使用；普通连续性请用前段前部最多 2 张普通参考图，单一任务长镜头用 render_strategy=windowed_long_video，跨 Job 同步音画延续才用 ComfyUI AddGuide"
+        },
+        "image_input_slots": {
+          "type": "array",
+          "description": "ComfyUI 多图逐槽绑定：每项 {node, field, match}；match 写完整文件名（精确比较，避免 SC01_anchor.png 命中 C01_anchor.png）",
+          "items": {
+            "type": "object"
+          }
+        },
+        "video_input_slots": {
+          "type": "array",
+          "description": "ComfyUI 多 guide 逐槽绑定：每项 {node, field, rate_field?, width_field?, height_field?, cap_field?}，node 为 VHS_LoadVideo，字段自动写加载参数",
+          "items": {
+            "type": "object"
+          }
+        },
+        "guide_link": {
+          "$ref": "#/$defs/map",
+          "description": "把有素材的 guide 槽接到 Ref2VA 的 ref_videos：{node, field: \"ref_videos.ref_video_{i}\"}；没素材的槽会被摘链（空 VHS 会解码失败）"
+        },
+        "chain_input": {
+          "$ref": "#/$defs/map",
+          "description": "【已废弃】旧版把上一段末帧图片写进 AddGuide 的 LoadImage；Runner 不再自动抽末帧，新工程请用 addguide + video_input 把前一段视频送进 VHS_LoadVideo 链。旧字段按 generation-continuity-policy.md 迁移。"
+        },
+        "audio_input_slots": {
+          "type": "array",
+          "description": "独立音频槽：[{node, field}]，node 为 LoadAudio；本段没有音频时该节点不接线",
+          "items": {
+            "type": "object"
+          }
+        },
+        "audio_link": {
+          "$ref": "#/$defs/map",
+          "description": "独立音频接线：{node, field: \"ref_audios.ref_audio_0\"}，只在有音频时接，否则摘链"
+        },
+        "guide_audio_link": {
+          "$ref": "#/$defs/map",
+          "description": "guide 音轨接线：{node, field: \"ref_video_audios.ref_video_audio_0\"}，guide 有音轨时接 VHS 的 AUDIO 输出（索引 2）"
+        },
+        "guide_mode": {
+          "type": "string",
+          "enum": [
+            "concat",
+            "slots"
+          ],
+          "default": "concat",
+          "description": "参考视频策略：single（默认）只允许 1 条（≤12 s），配多条报错；concat 为显式拼接且合计 ≤12 s；slots 才逐条占槽，超过 1 条会报错"
+        },
+        "video_output": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            }
+          }
+        }
       }
-     },
-     "source_start": {"type": "number", "description": "源视频中本段起始秒数（取证台账）。动作引导时兼作 guide 的跳过秒数（等价 VHS_LoadVideo 的 skip_first_frames），Tela 没有起点偏移，Runner 用 ffmpeg -ss 预裁"},
-     "frame_step": {"type": ["integer", "null"], "minimum": 1, "description": "每 N 帧取 1（等价 VHS_LoadVideo 的 select_every_nth）。参考视频帧率高于 24 时用它降帧"},
-     "video_refs": {
+    },
+    "source_video": {
+      "type": "string",
+      "description": "motion_transfer 的源动作参考视频路径（相对 project 目录）"
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "seed": {
+          "type": "integer"
+        },
+        "fps": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "aspect_ratio": {
+          "type": "string"
+        },
+        "megapixels": {
+          "type": "number"
+        },
+        "align": {
+          "type": "integer",
+          "description": "宽高对齐到模型要求倍数（默认 16；Tela 的宽高必须是 32 的倍数）"
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "description": "统一输出配置；比例+MP 为一组，推导最终宽×高（禁止 9:16 比例却注入固定 832×480）",
+      "properties": {
+        "profile": {
+          "enum": [
+            "portrait",
+            "landscape",
+            "square",
+            "follow_reference",
+            "custom"
+          ]
+        },
+        "aspect_ratio": {
+          "type": "string",
+          "description": "如 9:16；实际可用值以工作流 capabilities.aspect_ratio.values 为准"
+        },
+        "megapixels": {
+          "type": "number"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "fps": {
+          "type": "integer"
+        },
+        "align": {
+          "type": "integer"
+        },
+        "sources": {
+          "type": "object",
+          "description": "每个字段的来源：user / workflow_default / auto / package_default"
+        },
+        "quality_profile": {
+          "enum": [
+            "preview",
+            "standard",
+            "high",
+            "custom"
+          ]
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "description": "本次工作流的可机读能力事实；由 cf-workflow-analyzer 从 API 工作流/object_info 读取，不由用户猜测",
+      "properties": {
+        "image_slots": {
+          "type": "integer"
+        },
+        "audio_input": {
+          "enum": [
+            "supported",
+            "unsupported",
+            "unknown"
+          ]
+        },
+        "aspect_ratio": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "adjustable",
+                "fixed",
+                "unknown"
+              ]
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "megapixels": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "adjustable",
+                "fixed",
+                "unknown"
+              ]
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "range": {
+              "type": "object"
+            }
+          }
+        },
+        "fps": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "adjustable",
+                "fixed",
+                "unknown"
+              ]
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "duration": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "adjustable",
+                "fixed",
+                "unknown"
+              ]
+            },
+            "max_seconds": {
+              "type": "number"
+            }
+          }
+        },
+        "subtitles": {
+          "enum": [
+            "supported",
+            "unsupported",
+            "unknown"
+          ]
+        },
+        "dialogue_audio": {
+          "enum": [
+            "supported",
+            "unsupported",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "features": {
+      "type": "object",
+      "description": "混合需求用功能开关表达；mode 取 dance / drama / motion_transfer（动作迁移用 motion_transfer，配合 scene.video_ref 或顶层 source_video）",
+      "properties": {
+        "music_sync": {
+          "type": "boolean"
+        },
+        "dance_choreography": {
+          "type": "boolean"
+        },
+        "dialogue_lipsync": {
+          "type": "boolean"
+        }
+      }
+    },
+    "user_options": {
+      "type": "object",
+      "description": "用户确认过的创作层选择；每项须记录来源与确认状态",
+      "properties": {
+        "release_profile": {
+          "type": "string"
+        },
+        "quality_profile": {
+          "type": "string"
+        },
+        "adaptation_fidelity": {
+          "enum": [
+            "strict",
+            "light",
+            "fast",
+            "free",
+            "visual_only"
+          ]
+        },
+        "duration_target": {
+          "type": "string"
+        },
+        "dialogue_policy": {
+          "type": "string"
+        },
+        "lipsync_policy": {
+          "type": "string"
+        },
+        "reference_roles": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "fps_source": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "object"
+        },
+        "confirmed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "merged_file": {
+      "type": "string"
+    },
+    "continuity_capabilities": {
+      "$ref": "continuity-capability.schema.json",
+      "description": "本次工作流的连续性能力合同（构建期由 tools/continuity_capability.py 从真实工作流算出）：五个能力标识逐条的 available / allowed / 证据。Runner 与任何界面都读它来回答「这段的连续性到底靠什么实现」。"
+    },
+    "parameter_snapshot": {
+      "type": "object",
+      "description": "本次实际生效参数的摘要（完整快照在 parameter-snapshot.json）：每个参数的值与来源层（project / target / job / run / engine_default）"
+    },
+    "parameter_catalog": {
+      "type": "object",
+      "description": "动态参数描述的引用（完整目录在 parameter-catalog.json）：这个引擎真实存在的每个参数的取值选项、引擎映射与验证状态",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "engine": {
+          "type": "string",
+          "enum": [
+            "comfyui",
+            "tela"
+          ]
+        },
+        "parameters": {
+          "type": "integer"
+        },
+        "loras": {
+          "type": "integer"
+        }
+      }
+    },
+    "model_catalog": {
+      "type": "object",
+      "description": "模型 / LoRA 清单的引用（完整清单在 model-catalog.json）：本机装了什么、权重清单登记了什么",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "engine": {
+          "type": "string",
+          "enum": [
+            "comfyui",
+            "tela"
+          ]
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "description": "运行层参数：段范围 / 段间休息 / 完成后关机。生效优先级 = 启动参数 > 本块 > 包默认值；不参与段指纹",
+      "properties": {
+        "segments": {
+          "type": "object",
+          "description": "本次提交的段集合；只决定提交哪几段，不改段上的提示词 / 参考图 / 音频 / 时长",
+          "properties": {
+            "from": {
+              "type": "string",
+              "description": "起始段 id（含）"
+            },
+            "to": {
+              "type": "string",
+              "description": "结束段 id（含）"
+            },
+            "only": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "明确的段 id 列表"
+            }
+          }
+        },
+        "rest": {
+          "type": "object",
+          "description": "段间休息：每 N 段释放显存休息 M 分钟；只落在段与段之间，不打断已提交的任务",
+          "properties": {
+            "every": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "每 N 段休息一次；0 = 关闭；缺省 3"
+            },
+            "minutes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "每次休息多少分钟；缺省 10"
+            }
+          }
+        },
+        "shutdown": {
+          "type": "object",
+          "description": "完成后关机；默认关闭。仅在全部目标段成功 + 合并产物就绪后触发",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "完成后是否自动关机；缺省 false"
+            },
+            "delay_s": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "关机前延时多少秒；缺省 60"
+            }
+          }
+        },
+        "sources": {
+          "type": "object",
+          "description": "每个参数的来源：cli / config / package_default"
+        }
+      }
+    },
+    "assets": {
       "type": "array",
       "items": {
-       "type": "string"
-      },
-      "description": "多引导视频：按顺序送模板的 ref_video_0..N。ComfyUI 侧上限 3（IMAGE 帧序列，要 VHS_LoadVideo 喂帧）；Tela 侧一次只收 1 条 guide，Runner 先把它们归一拼成一条（裁到本段帧数、统一画布与 24fps、音轨一并拼）"
-     },
-     "source_range": {"type": "string", "description": "源视频中本段时间范围，如 00:00.000-00:14.500"},
-     "lyrics_file": {
-      "type": [
-       "string",
-       "null"
-      ]
-     },
-     "lyrics_reviewed": {
-      "type": "boolean",
-      "description": "ASR 草稿未经人工校对不得实切（audit T03）"
-     },
-     "lines": {
-      "type": "array",
-      "description": "drama 段逐句锁定台词镜像（与 task/drama/drama-plan.json 的 dialogue_lines 一致）：speaker/language/text/in/out/delivery/face_visible",
-      "items": {
-       "type": "object",
-       "properties": {
-        "speaker": {"type": "string"},
-        "language": {"type": "string"},
-        "text": {"type": "string"},
-        "in": {"type": "number"},
-        "out": {"type": "number"},
-        "delivery": {"type": "string"},
-        "face_visible": {"type": "boolean"}
-       }
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "prompt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "character",
+              "scene",
+              "prop",
+              "asset"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "object",
+            "required": [
+              "name",
+              "checkpoint"
+            ],
+            "properties": {
+              "name": {
+                "enum": [
+                  "comfyui",
+                  "comfyui+qwen2.1",
+                  "tela+h3-ref2va"
+                ]
+              },
+              "version": {
+                "type": "string"
+              },
+              "pipeline": {
+                "type": "string"
+              },
+              "checkpoint": {
+                "type": "string"
+              },
+              "lora": {
+                "type": "string"
+              },
+              "seed": {
+                "type": "integer"
+              },
+              "size": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "integer"
+              },
+              "endpoint": {
+                "type": "string"
+              }
+            }
+          },
+          "provenance": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       }
-     }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "prompt",
+          "seconds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0.5
+          },
+          "shots": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "drama：本 Job 承载的真实镜头数，默认 1（一镜一 Job）。>1 表示该 Job 内有多镜切换；drama-director-plan/v2 用 job.shot_refs 声明镜头，Runner 忽略此字段"
+          },
+          "video_workflow": {
+            "type": "string",
+            "description": "段级 API 覆盖：本段用哪份工作流 JSON；缺省用顶层 video_workflow。用于单图/双图/参考视频/不同 LoRA 开关的段"
+          },
+          "video_map": {
+            "type": "object",
+            "description": "段级映射覆盖：节点号按本段 API 重新定位；必须含 prompt 与 video_output"
+          },
+          "ref_assets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ref_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "audio_file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "video_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "段的参考视频路径。普通动作/风格引导：source_video，经 video_map.video_input 注入 ref_video_*，不表示段间连续。段间真正连续长镜头（>15s 同一不中断镜头）：必须同时写 addguide=true，并把前一段产物送入真实接通的 AddGuide 链。普通连续性不写 video_ref，改用上一段前部最多 2 张普通参考图。ComfyUI：上传到 input 目录；Tela：把绝对路径交给 tela"
+          },
+          "addguide": {
+            "type": "boolean",
+            "description": "显式声明：本段与上一段属于同一个不中断长镜头（总时长 >15 秒），使用 MiniMaxH3AddGuide。必须与 video_ref 同时出现，且工作流中 AddGuide 未 bypass、输出接到实际 BasicGuider/采样器。普通换机位、反应镜头、硬切不写。"
+          },
+          "parameters": {
+            "type": "object",
+            "description": "段级生效参数（参数账本的 Job 层解析结果）：parameter_id → {value, mapping(节点号+字段), source}。构建期算出，Runner 提交前写进这一段自己的工作流副本。段级参数只能经 build-config 的 parameters.jobs.<段 id> 声明，不能手写。",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "value",
+                "mapping"
+              ],
+              "properties": {
+                "value": {},
+                "mapping": {
+                  "type": "object",
+                  "required": [
+                    "node",
+                    "field"
+                  ],
+                  "properties": {
+                    "node": {
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "source_start": {
+            "type": "number",
+            "description": "源视频中本段起始秒数（取证台账）。动作引导时兼作 guide 的跳过秒数（等价 VHS_LoadVideo 的 skip_first_frames），Tela 没有起点偏移，Runner 用 ffmpeg -ss 预裁"
+          },
+          "frame_step": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "每 N 帧取 1（等价 VHS_LoadVideo 的 select_every_nth）。参考视频帧率高于 24 时用它降帧"
+          },
+          "video_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "多引导视频：按顺序送模板的 ref_video_0..N。ComfyUI 侧上限 3（IMAGE 帧序列，要 VHS_LoadVideo 喂帧）；Tela 侧一次只收 1 条 guide，Runner 先把它们归一拼成一条（裁到本段帧数、统一画布与 24fps、音轨一并拼）"
+          },
+          "source_range": {
+            "type": "string",
+            "description": "源视频中本段时间范围，如 00:00.000-00:14.500"
+          },
+          "lyrics_file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lyrics_reviewed": {
+            "type": "boolean",
+            "description": "ASR 草稿未经人工校对不得实切（audit T03）"
+          },
+          "lines": {
+            "type": "array",
+            "description": "drama 段逐句锁定台词镜像（与 task/drama/drama-plan.json 的 dialogue_lines 一致）：speaker/language/text/in/out/delivery/face_visible",
+            "items": {
+              "type": "object",
+              "properties": {
+                "speaker": {
+                  "type": "string"
+                },
+                "language": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "in": {
+                  "type": "number"
+                },
+                "out": {
+                  "type": "number"
+                },
+                "delivery": {
+                  "type": "string"
+                },
+                "face_visible": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "render_strategy": {
+            "enum": [
+              "single_pass",
+              "windowed_long_video",
+              "multi_shot",
+              "addguide_chain"
+            ],
+            "description": "本 Job 的实际渲染路线。CF：single_pass / addguide_chain；Tela：single_pass / windowed_long_video。multi_shot 是多镜分别渲染再拼接，不是一镜到底。"
+          },
+          "window_plan": {
+            "$ref": "#/$defs/windowPlan",
+            "description": "Tela 段级窗口计划，由 tools/tela_window_plan.py 计算；expected_windows 不接受手填。"
+          }
+        }
+      }
+    },
+    "mode": {
+      "enum": [
+        "dance",
+        "drama",
+        "motion_transfer"
+      ],
+      "description": "意图；hybrid 不是第三种模式（用 features 表达）。motion_transfer=参考视频反推动作迁移。显式 mode 不会被素材特征覆盖，缺失时 Runner 才推断"
+    },
+    "engine_lock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "policy_version",
+        "locked",
+        "selected_by",
+        "status"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "engine-lock/v1"
+        },
+        "policy_version": {
+          "type": "string"
+        },
+        "engine": {
+          "enum": [
+            "comfyui",
+            "tela"
+          ]
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "selected_by": {
+          "type": "string"
+        },
+        "selected_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "capability_snapshot_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflow_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "locked",
+            "legacy_engine_unconfirmed"
+          ]
+        }
+      }
     }
-   }
   },
-  "mode": {
-   "enum": [
-    "dance",
-    "drama",
-    "motion_transfer"
-   ],
-   "description": "意图；hybrid 不是第三种模式（用 features 表达）。motion_transfer=参考视频反推动作迁移。显式 mode 不会被素材特征覆盖，缺失时 Runner 才推断"
-  }
- },
- "$defs": {
-  "map": {
-   "type": "object",
-   "required": [
-    "node",
-    "field"
-   ],
-   "properties": {
-    "node": {
-     "type": [
-      "string",
-      "integer"
-     ]
+  "$defs": {
+    "map": {
+      "type": "object",
+      "required": [
+        "node",
+        "field"
+      ],
+      "properties": {
+        "node": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "field": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "transform": {
+          "enum": [
+            "none",
+            "seconds_to_frames_17k5",
+            "str",
+            "int",
+            "aspect_mp_to_width",
+            "aspect_mp_to_height"
+          ]
+        },
+        "placeholder_field": {
+          "type": "string"
+        }
+      }
     },
-    "field": {
-     "type": "string"
-    },
-    "source": {
-     "type": "string"
-    },
-    "transform": {
-     "enum": [
-      "none",
-      "seconds_to_frames_17k5",
-      "str",
-      "int",
-      "aspect_mp_to_width",
-      "aspect_mp_to_height"
-     ]
-    },
-    "placeholder_field": {
-     "type": "string"
+    "windowPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "render_strategy",
+        "total_frames",
+        "frames",
+        "overlap",
+        "rope",
+        "expected_windows"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "tela-window-plan/v1"
+        },
+        "render_strategy": {
+          "enum": [
+            "single_pass",
+            "windowed_long_video"
+          ]
+        },
+        "total_frames": {
+          "type": "integer",
+          "minimum": 5
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 39
+        },
+        "overlap": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blend": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "warmup:4:5",
+            "pin",
+            "pin:carry",
+            "average"
+          ]
+        },
+        "rope": {
+          "enum": [
+            "global",
+            "local"
+          ]
+        },
+        "expected_windows": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duration_seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
     }
-   }
   }
- }
 }

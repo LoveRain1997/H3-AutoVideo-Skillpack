@@ -64,6 +64,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runtime_paths  # noqa: E402  （tools/runtime_paths.py：冻结运行时协议）
 import engine_views  # noqa: E402  （engine-views/v1：工程级引擎视图）
+import engine_lock  # noqa: E402  （engine-lock/v1：设计阶段引擎锁定）
 import asset_manager  # noqa: E402  （asset-manifest/v1：工程素材库）
 import project_backup  # noqa: E402  （h3av-project-backup/v1：工程备份）
 import task_control  # noqa: E402  （task-state/v1：工程任务生命周期）
@@ -342,6 +343,12 @@ def cmd_project_create(args) -> int:
     }
     if route.get("engine"):
         cfg["engine"] = route["engine"]
+        cap = engine_lock.capability_snapshot(route["engine"])
+        cfg["engine_selected_by"] = str(route.get("source") or "user")
+        cfg["engine_lock"] = engine_lock.build_lock(
+            route["engine"], selected_by=str(route.get("source") or "user"),
+            reason="；".join(route.get("reasons") or []) or "engine confirmed at project creation",
+            capability=cap)
     cfg["engine_route"] = {k: route.get(k) for k in
                            ("schema", "engine", "source", "reasons", "warnings",
                             "gates", "tela_ready", "ask_user")}
@@ -361,9 +368,9 @@ def cmd_project_create(args) -> int:
     steps = (
         f"# {name}\n\n"
         f"这是工程台新建的 {template} 工程骨架。构建前还需要补齐：\n\n"
-        f"0. 引擎已按本机能力选为 **{cfg.get('engine') or '未决定（需你指定）'}**"
-        f"（来源 {route.get('source')}）。要改就改 `task/build-config.json` 的 `engine`，"
-        "写 comfyui / tela 都行；写 auto 则每次构建按能力重新判定。\n"
+        f"0. 引擎已按确认结果为 **{cfg.get('engine') or '未决定（需你指定）'}**"
+        f"（来源 {route.get('source')}）并写入 engine_lock。项目锁定后不能中途切换；"
+        "要换引擎请新建项目，重新做能力分析与导演设计，不要改当前工程的 engine。\n"
         "1. `task/build-config.json` 的 `workflows` / `video_workflow` / `video_map`"
         "（或按示例 `examples/build-config.*.example.json` 抄一份改）。\n"
         + engine_hint
@@ -1172,6 +1179,17 @@ def cmd_project_engine_derive(args) -> int:
 
 def cmd_project_engine_switch(args) -> int:
     root = project_path(args.dir)
+    proj = read_json(root / "project.json", {}) or {}
+    lock = proj.get("engine_lock") if isinstance(proj.get("engine_lock"), dict) else {}
+    if lock.get("locked"):
+        current = str(proj.get("engine") or "")
+        if str(args.to).lower() != current:
+            print(f"FAIL 项目已锁定 engine={current}（engine-lock/v1）；不得中途切换到 {args.to}。"
+                  "要换引擎请新建项目，重新做能力分析与导演设计，并把已有创作计划重新审查/编译。",
+                  file=sys.stderr)
+            emit(args, {"ok": False, "reason": "engine_locked", "engine": current,
+                        "requested": args.to}, [f"FAIL 引擎已锁定为 {current}"])
+            return 2
     report = engine_views.switch(root, args.to, REPO, force=args.force,
                                  checkpoint=args.checkpoint, quant=args.quant)
     lines = [f"OK 当前执行引擎：{report['active_engine']}"]
@@ -1223,6 +1241,17 @@ def refresh_project_engine(root: Path, *, apply: bool = False,
     old_engine = old_declared if old_declared in ("comfyui", "tela") else \
         str(old_proj.get("engine") or "").strip().lower()
     old_engine = old_engine if old_engine in ("comfyui", "tela") else "comfyui"
+    lock = old_proj.get("engine_lock") if isinstance(old_proj.get("engine_lock"), dict) else {}
+    if lock.get("locked"):
+        return {
+            "schema": "engine-refresh/v1", "project": str(root), "mode": cfg.get("mode") or "dance",
+            "old_engine": old_engine, "old_declared": old_declared or "(未声明)",
+            "recommended": old_engine, "changed": False, "applied": False,
+            "requires_rebuild": False, "gates": {}, "tela_ready": None,
+            "reasons": ["项目已锁定 engine；refresh 不再按本机能力重新推荐"],
+            "warnings": [], "error": "engine_locked",
+            "message": "项目已锁定引擎；要换引擎请新建项目，重新做能力分析与导演设计",
+        }
 
     mode = cfg.get("mode") or old_proj.get("mode") or "dance"
     capability = load_sibling("engine_capability")
@@ -1257,8 +1286,8 @@ def refresh_project_engine(root: Path, *, apply: bool = False,
         new_proj["engine_route"] = doc
         policy = dict(new_proj.get("engine_policy") or {})
         policy["preference"] = report["recommended"]
-        policy["fallback"] = "comfyui" if report["recommended"] == "tela" else "none"
-        policy["allow_automatic_fallback"] = report["recommended"] == "tela"
+        policy["fallback"] = "none"
+        policy["allow_automatic_fallback"] = False
         new_proj["engine_policy"] = policy
         files.append((proj_path, new_proj))
     # engine-views.json 的 active_engine 必须跟配置一起改，否则 project run

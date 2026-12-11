@@ -123,7 +123,10 @@ def match(requirements: dict, snapshot: dict) -> dict:
                        .get(scope_basis, "无法确定目标工作流 scope"))
 
     if needs_continuation:
-        state = check("addguide", "同一不中断镜头")
+        if single and duration > 15 and engine == "tela":
+            state = check("window_latent_carry", "Tela 窗口化长镜头")
+        else:
+            state = check("addguide", "同一不中断镜头")
         if state == "unavailable":
             recommended = "comfyui"
             reasons.append("当前引擎没有真正的生成段连续引导路径；不得缩小用户要求的镜头")
