@@ -96,3 +96,22 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 | `video.control_guides` | **没有** | 无 `--guides`；`--refmod` 是概念参考，语义不同 |
 
 登记里每一格的 `upstream.supported` 就是按这张表写的。**上游支持不等于本仓库可用**：还要有模板、有消费者、有真跑记录，三者缺一仍然是 `unverified`。
+
+## 9. 三种帧条件模式（P2）
+
+`first_frame` / `last_frame` 本来就是 `TELA_JSON_FIELDS` 里的一等请求字段，缺的只是模板槽。所以按模式拆了三个模板，各自只放自己的帧槽：
+
+| 模式 | 模板 | 帧槽 |
+|---|---|---|
+| I2VA | `tela-video-i2va.json` | `first_frame` |
+| L2VA | `tela-video-l2va.json` | `last_frame` |
+| FL2VA | `tela-video-fl2va.json` | `first_frame` + `last_frame` |
+
+三条刻意留空的地方，都是**未定项，不是遗漏**：
+
+1. **不放 `ref_image_*` 槽。** 首尾帧与参考图能否同用还没实测，模板先不提供默认组合，免得一跑就撞预检。
+2. **不写 `lora`。** 6 步 lcm 要求蒸馏 LoRA，而 int8 权重上只收 `:branch`/`:ref` 折叠；这一模式该挂哪个蒸馏 LoRA 没定，填一个猜测值只会让 preflight 报成"LoRA 格式不对"，把真问题盖住。省掉这个键，preflight 会直接说"必须配蒸馏 LoRA"。
+3. **`sampler` 保持 lcm、帧数 73（17×4+5）、宽高 832×480。** 这三项是网格与分辨率约束，不是可调风格项。
+
+模板就位不等于模式可用：`consumed_by` 仍是 null，runner 还没有按 I2VA/L2VA/FL2VA 分流的执行分支，三位都停在 `unverified`。
+

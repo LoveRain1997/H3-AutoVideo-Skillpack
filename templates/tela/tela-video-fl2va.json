@@ -1,0 +1,24 @@
+{
+  "1": {
+    "class_type": "TelaVideo",
+    "inputs": {
+      "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "spark": "on",
+      "sampler": "lcm",
+      "cfg": 1.0,
+      "shift": "12/3",
+      "audio": "generate",
+      "crf": 16,
+      "pix_fmt": "yuv420p",
+      "prompt": "",
+      "prompt_neg": "",
+      "seed": 0,
+      "frames": 73,
+      "width": 832,
+      "height": 480,
+      "first_frame": "",
+      "last_frame": ""
+    }
+  }
+}
