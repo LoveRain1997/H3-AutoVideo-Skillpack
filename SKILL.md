@@ -154,15 +154,15 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 规则 | `skills/workflow-adapter`、`skills/python-script-generator/references/workflow-to-api.md` | `skills/python-script-generator/references/tela-engine.md` |
 | 安装引导 | `COMFYUI_SETUP_GUIDE.md` | `TELA_SETUP_GUIDE.md` |
 
-怎么选：用户指定 > 本机只装了一种就用那种 > 都没有或都有时列出准备成本让用户选（判定表见 `skills/intent-router/SKILL.md`）。段计划、提示词、参考图权责、`task/build-config.json`、Runner、一键启动在两种引擎下相同；换引擎只改 `engine`、模板、映射三处。
+怎么选：用户指定 > 用户自带并指定为自己的 ComfyUI 工作流 > 本机能力门（四道全过选 Tela，否则 ComfyUI）> 两者都不可用时列出准备成本让用户选（判定表见 `skills/intent-router/SKILL.md`）。`python tools/project_cli.py project create` 会自动按上面顺序选一次，把引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）和 `NEXT_STEPS.md`。段计划、提示词、参考图权责、`task/build-config.json`、Runner、一键启动在两种引擎下相同；换引擎只改 `engine`、模板、映射三处。
 
-两个引擎同时可用时的默认：**新工程 ComfyUI（CF 工作流）首选**——包内 dance/drama 默认工作流即 API 格式，开箱可构建；显式声明过 `engine` 或 `engine_policy.preference` 的工程跟随声明（旧工程保持原引擎）。用户点名 Tela 时 `preference=tela`、ComfyUI 作备用，`allow_automatic_fallback` 只在 Tela 二进制缺失时回退，**权重缺失一律报错**。构建同时产出 `video-job-spec.json`（引擎中立任务规格，不含提示词正文），迁移前先跑 `python tools/tela_migrate.py --project <任务目录>` 判 M0–M4：M1 直接迁、M2 拆段、M3 走 Hybrid、M4 留 ComfyUI。
+两个引擎同时可用时的默认：**Capability-aware Tela-first**——新工程先过一次能力门（runtime ≥0.4.31、NVIDIA sm_86/89/120/121、Ref2VA 权重可用、`tela-video-ref2va.json` 存在），四道全过才默认 Tela；AMD / 无 CUDA / sm_75 / sm_80 / 缺权重 / 缺模板的机器落 ComfyUI，并把没过的门写进 `engine_route.reasons`。两者都不可用就停下问用户，不擅自生成。显式声明过 `engine` 或 `engine_policy.preference` 的工程跟随声明（旧工程保持原引擎），用户指定永远优先。`allow_automatic_fallback` 只在 Tela 二进制缺失时回退，**权重缺失一律报错**。路由只发生在建工程时，结论写死进 `project.json`；`engine: auto` 允许每次构建重新过能力门。构建同时产出 `video-job-spec.json`（引擎中立任务规格，不含提示词正文），迁移前先跑 `python tools/tela_migrate.py --project <任务目录>` 判 M0–M4：M1 直接迁、M2 拆段、M3 走 Hybrid、M4 留 ComfyUI。
 
 **四层策略不要混用**（混用就会出现「文档说默认 Tela、代码默认 CF、某工程却已退役」三种口径）：
 
 | 层 | 权威文件 | 回答什么 |
 |---|---|---|
-| 新工程默认路由 | 本节 + `templates/build.py::engine_policy()` | 新建工程默认选哪个引擎（当前仍是 ComfyUI，切换属单独的迁移政策变更，未拍板前不改） |
+| 新工程默认路由 | `tools/engine_capability.py::decide()` + `templates/build.py::resolve_engine_route()` | 新建工程默认选哪个引擎（Capability-aware Tela-first；能力不足落 ComfyUI） |
 | 工程引擎策略 | 工程根 `engine-policy.json` | 这个工程现在允许哪些引擎执行（`parallel / converge / retired`） |
 | 退役证据 | `task/engine-retirement/evidence-*.json` | 这个工程有没有资格进入 `retired` |
 | 单次执行许可 | `engine_retire_gate.enforce()` | 这一次 build/run 能不能起这个引擎 |

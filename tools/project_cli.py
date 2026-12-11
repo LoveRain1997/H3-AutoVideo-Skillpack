@@ -244,6 +244,23 @@ def register_project(path: Path) -> dict:
     return entry
 
 
+def _route_engine_for_new_project(template: str) -> dict:
+    """新工程引擎路由（Capability-aware Tela-first）。
+
+    探测只在建工程时做一次：能力齐全才把 Tela 写成默认，机器跑不了 Tela
+    （AMD / 无 CUDA / 权重缺失 / 模板缺失）就落 ComfyUI，并把没过的那道门
+    原样写进配置。探测模块不可用时不假装通过，写明原因按 ComfyUI 建。
+    """
+    try:
+        import engine_capability
+        return engine_capability.route_new_project({"mode": template, "engine": "auto"}, REPO)
+    except Exception as exc:  # noqa: BLE001 — 建工程不能因探测失败而失败
+        return {"schema": "engine-route/v1", "engine": "comfyui",
+                "source": "capability_unavailable",
+                "reasons": [f"能力探测不可用（{type(exc).__name__}: {exc}），按 ComfyUI 建工程"],
+                "warnings": [], "gates": {}, "tela_ready": None, "ask_user": False}
+
+
 def cmd_project_create(args) -> int:
     """新建工程骨架：建目录、复制启动三件套与 task/build.py、写最小配置、登记。"""
     template = str(args.template or "dance")
@@ -286,6 +303,10 @@ def cmd_project_create(args) -> int:
     prompt_file = "prompts/job{nn}.md" if template == "drama" else "prompts/seg{nn}.md"
     scenes = {"file": "task/drama/drama-plan.json", "prompt_file": prompt_file} \
         if template == "drama" else {"file": "task/segment-plan.json", "prompt_file": prompt_file}
+    # 新工程默认引擎 = Capability-aware Tela-first：能力门全过写 tela，否则写 comfyui，
+    # 两者都不可用则不擅自决定（留空，NEXT_STEPS 要求用户拍板）。判定结果连同理由
+    # 一起写进配置，后续构建、工程台、Runner 都读同一个已经写死的值。
+    route = _route_engine_for_new_project(template)
     cfg = {
         "schema": "build-config/v1",
         "name": name,
@@ -293,19 +314,42 @@ def cmd_project_create(args) -> int:
         "workflows": [],
         "scenes": scenes,
     }
+    if route.get("engine"):
+        cfg["engine"] = route["engine"]
+    cfg["engine_route"] = {k: route.get(k) for k in
+                           ("schema", "engine", "source", "reasons", "warnings",
+                            "gates", "tela_ready", "ask_user")}
     write_json_atomic(root / "task" / "build-config.json", cfg)
     created.append("task/build-config.json")
+
+    if cfg.get("engine") == "tela":
+        engine_hint = ("   Tela 工程抄 `examples/build-config.tela-*.example.json`：模板是包内的 "
+                       "`templates/tela/tela-video-ref2va.json`（source 写 `skillpack://`），"
+                       "不用自己搭节点图，改参数走 set_inputs。\n")
+    elif cfg.get("engine") == "comfyui":
+        engine_hint = ("   ComfyUI 工程抄 `examples/build-config.dance|drama|motion-transfer.example.json`，"
+                       "工作流需要你自己导出 API 版。\n")
+    else:
+        engine_hint = ""
 
     steps = (
         f"# {name}\n\n"
         f"这是工程台新建的 {template} 工程骨架。构建前还需要补齐：\n\n"
+        f"0. 引擎已按本机能力选为 **{cfg.get('engine') or '未决定（需你指定）'}**"
+        f"（来源 {route.get('source')}）。要改就改 `task/build-config.json` 的 `engine`，"
+        "写 comfyui / tela 都行；写 auto 则每次构建按能力重新判定。\n"
         "1. `task/build-config.json` 的 `workflows` / `video_workflow` / `video_map`"
         "（或按示例 `examples/build-config.*.example.json` 抄一份改）。\n"
-        f"2. `{scenes['file']}`：段清单（drama 还要先写导演计划并过评审）。\n"
+        + engine_hint
+        + f"2. `{scenes['file']}`：段清单（drama 还要先写导演计划并过评审）。\n"
         "3. `reference/`：参考图与素材；`reference-map.json`：参考权责。\n"
         "4. 提示词：`prompts/` 下的段/Job 文件，正文放在 `## H3 BODY` 之后。\n\n"
         "补齐后用工程台或 `python task/build.py` 构建；构建通过再 `python run_all.py` 生成。\n"
     )
+    for r in route.get("reasons") or []:
+        steps += f"- 引擎理由：{r}\n"
+    for w in route.get("warnings") or []:
+        steps += f"- 引擎警告：{w}\n"
     (root / "NEXT_STEPS.md").write_text(steps, encoding="utf-8")
     created.append("NEXT_STEPS.md")
     # 工程内双 bat（launcher_scripts 占位符注入）默认停用：问题未清零前不进主流程，
@@ -327,7 +371,8 @@ def cmd_project_create(args) -> int:
     emit(args, {"project": entry or {"path": str(root), "name": name},
                 "path": str(root), "created": created},
          [f"已新建工程: {root}",
-          f"  模板 {template}｜登记 {'是' if entry else '否'}",
+          f"  模板 {template}｜引擎 {cfg.get('engine') or '待指定'}"
+          f"（{route.get('source')}）｜登记 {'是' if entry else '否'}",
           "  下一步看 NEXT_STEPS.md（workflows / 段清单 / 提示词还不是成品）"])
     return 0
 

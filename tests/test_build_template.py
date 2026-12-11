@@ -172,7 +172,9 @@ class BuildTemplateTests(unittest.TestCase):
             self.assertNotIn("## H3 BODY", s["prompt"])
         self.assertEqual(proj["video_map"], VIDEO_MAP)
         self.assertEqual(proj["image_map"], {})
-        self.assertNotIn("engine", proj)      # 缺省引擎不写进 project.json（Runner 同样缺省 comfyui）
+        # P7：engine 一律写进 project.json；历史配置没声明 → comfyui + legacy_default
+        self.assertEqual(proj["engine"], "comfyui")
+        self.assertEqual(proj["engine_route"]["source"], "legacy_default")
         self.assertEqual(proj["assets"], [])
         self.assertEqual(proj["merged_file"], "output/merged.mp4")
         self.assertEqual(proj["features"], {"music_sync": False, "dance_choreography": False,
@@ -678,7 +680,7 @@ class TelaBuildTests(unittest.TestCase):
 
     def test_unknown_engine_fails(self):
         self.cfg["engine"] = "nvdia"
-        self.assertFails("engine 只能是 comfyui 或 tela")
+        self.assertFails("engine 只能是 comfyui、tela 或 auto")
 
     def test_size_alignment_must_be_32(self):
         self.cfg["output"]["align"] = 16

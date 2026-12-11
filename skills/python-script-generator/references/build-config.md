@@ -74,7 +74,7 @@
 
 - `features` 缺省与 Runner 一致：`dance` 模式下 `music_sync`、`dance_choreography` 为真；配置里写了布尔值则覆盖。
 - `extra_project_keys`：其余需要原样并入顶层的键（如动作迁移的 `reference_authority`、`identity_mapping`）；与模板已生成的键冲突即失败。
-- `engine`：`comfyui`（缺省，不写进 `project.json`）或 `tela`。它决定模板按哪套规则校验、缺省策略给哪套值（端口 8188 / 8791）；引擎与工作流类型不符即构建失败（Tela 引擎只接单节点 `TelaVideo` / `TelaImage` 模板，ComfyUI 引擎不接它们）。
+- `engine`：`comfyui` / `tela` / `auto`。写具体值即跟随声明（`comfyui` 仍是缺省，不写就按历史行为走 ComfyUI）；写 `auto` 表示每次构建都过一次能力门（runtime / hardware / weights / templates），四道全过选 `tela`，否则落 `comfyui`，两者都不可用则构建失败并要求显式指定。`auto` 不会以字符串形式进 `project.json`：构建时先解析成具体引擎，连路由理由一起写进 `project.engine_route`。`project create` 新工程时已自动路由一次，把结果写进 `engine`。它决定模板按哪套规则校验、缺省策略给哪套值（端口 8188 / 8791）；引擎与工作流类型不符即构建失败（Tela 引擎只接单节点 `TelaVideo` / `TelaImage` 模板，ComfyUI 引擎不接它们）。
 - `capabilities` 的取值只能来自工作流事实。模板会检查 `output` 里的画幅、清晰度、帧率是否落在 `capabilities` 声明的范围里。
 
 ## workflows[]
