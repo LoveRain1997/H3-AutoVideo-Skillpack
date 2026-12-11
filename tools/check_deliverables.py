@@ -179,7 +179,18 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                         "E_CONTEXT_ROUTE", error=True)
             ctx["task_type"] = task_type or cc_doc.get("task_type")
             mats = cc_doc.get("materials") or {}
-            ctx["has_images"] = bool(mats.get("images"))
+            # No schema pins this field, so both shapes are real: a registry-style
+            # {"images": [...]} mapping and a flat list of {kind, path, sha256}.
+            # Reading only the mapping crashed on the list form (2026-12-11).
+            if isinstance(mats, list):
+                ctx["has_images"] = any(
+                    isinstance(m, dict) and (
+                        str(m.get("kind") or "").lower() in ("image", "images", "picture")
+                        or str(m.get("path") or "").lower().endswith(
+                            (".png", ".jpg", ".jpeg", ".webp")))
+                    for m in mats)
+            elif isinstance(mats, dict):
+                ctx["has_images"] = bool(mats.get("images"))
     ctx["has_shared_core"] = (root / "task" / "common" / "reference-registry.json").is_file()
     ctx["has_images"] = ctx.get("has_images") or ctx["has_shared_core"]
     cap = root / "task" / "common" / "capability-registry.json"
@@ -219,10 +230,19 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             pass
     series = manifest.get("series") or {}
     ctx["has_series"] = bool(series)
+    # A series root is a container, not an episode: it declares episodes under its own
+    # directories and never carries task/drama/drama-plan.json itself. Auditing it against
+    # the single-episode artifact list guarantees a false CONTRACT_BLOCKED, which is the
+    # same class of mistake as letting a series pass on a single episode's evidence.
+    series_root = bool(series.get("episodes"))
     ctx["galgame_delivery"] = "visual_complete" if scope in ("build", "generate") else "text_playable"
 
     # 1. artifact presence / schema
     for aid, entry, req in resolve_requirements(contract, route, scope, ctx):
+        if series_root:
+            res.add(aid, "NOT_APPLICABLE",
+                    "series root: episode products live under series.episodes[*].path")
+            continue
         if entry.get("producer") == "check_deliverables":
             # The checker's own output: it exists by the end of this very run,
             # so requiring it beforehand would deadlock the first audit.
@@ -265,7 +285,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     # 2. count checks
     arts = contract["routes"][route].get("artifact_contract", {})
     prompts_entry = arts.get("prompts")
-    if prompts_entry and scope in ("prompts", "build", "generate"):
+    if prompts_entry and scope in ("prompts", "build", "generate") and not series_root:
         pdir = root / Path(prompts_entry["path"]).parent
         pat = Path(prompts_entry["path"]).name  # e.g. job*.md
         files = sorted(pdir.glob(pat)) if pdir.is_dir() else []
@@ -333,6 +353,10 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         eps = series.get("episodes") or []
         declared = {e.get("episode_id"): e for e in eps if isinstance(e, dict)}
         res.fact("series_episodes_declared", len(declared))
+        if series_root and not declared:
+            res.add("series", "BLOCKED",
+                    "series declares no episodes; an empty container is not a delivery",
+                    "E_SERIES_EMPTY", error=True)
         if manifest.get("status") == "completed" and rng:
             want = {f"EP{i:02d}" for i in range(rng[0], rng[1] + 1)}
             missing = sorted(want - set(declared))

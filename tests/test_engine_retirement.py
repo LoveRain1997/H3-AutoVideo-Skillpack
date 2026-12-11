@@ -16,7 +16,8 @@ H3AV = REPO / "scripts" / "h3av.py"
 
 # 设计文档 P3 的四条业务线：舞蹈 / 短剧 / 动作迁移 / Galgame。
 # 不是「路线 × 交付形态」的七项清单——那会把文档没要求的形态也算成退役前置。
-FULL = ["dance:full_mv", "drama:single", "motion_transfer:full", "galgame:full"]
+FULL = ["dance:full_mv", "drama:single", "drama:series", "motion_transfer:full",
+        "galgame:full", "image_only:image", "design_only:design"]
 
 
 def h3av(*args: str) -> subprocess.CompletedProcess:
