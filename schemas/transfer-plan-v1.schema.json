@@ -158,7 +158,7 @@
           "entry_state": {"type": "string", "minLength": 3},
           "exit_state": {"type": "string", "minLength": 3},
           "continuity_anchor": {"type": "string"},
-          "claim": {"enum": ["lossless_guide", "reconstructed", "guided"], "description": "对外声明迁移保真等级；CF 无视频槽时不得写 lossless_guide"},
+          "claim": {"enum": ["lossless_guide", "reconstructed", "guided"], "description": "对外声明迁移保真等级；只有当前工作流实际有可用视频槽并通过接线验证时才可写 lossless_guide"},
           "status": {"enum": ["planned", "prompted", "built", "generated", "failed"], "default": "planned"}
         }
       }

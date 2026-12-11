@@ -118,7 +118,7 @@
       "required": ["name", "video_slot", "note"],
       "properties": {
         "name": {"enum": ["cf", "tela"]},
-        "video_slot": {"type": "boolean", "description": "CF 的 MiniMaxH3ReferenceToVideo 无视频槽=false；Tela 有 guide 槽=true"},
+        "video_slot": {"type": "boolean", "description": "CF：派生工作流启用 VHS_LoadVideo→ref_videos 并验证接线后才可 true；默认工作流加载节点 bypass 时为 false。Tela：有 ref_video_N 原生槽为 true"},
         "note": {"type": "string", "minLength": 4}
       }
     }

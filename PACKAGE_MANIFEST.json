@@ -1,6 +1,6 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.28",
+  "version": "0.9.29",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
   "file_count": 424,
@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 75056,
-      "sha256": "9f2aa273cf2e022c8410c2270ecf8a7b8fab8e789c06efdc21f930f05d7d5ca3"
+      "sha256": "f69283453774e355b02b226f0937021842615e2c3e96cdfe3f7f348314571963"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 34536,
-      "sha256": "8be1e74c28a88ad3574c67a37c66a50c9ade00e0a12a8ce9d7ee036d3d49dbc0"
+      "bytes": 36167,
+      "sha256": "ab7681a6bc69ffc72fb64b24b3c7d7cedbc3c024f5f4432137b6a17282dcd739"
     },
     {
       "path": "apps/__init__.py",
@@ -212,8 +212,8 @@
     },
     {
       "path": "core/quality/whole-work-first.md",
-      "bytes": 9944,
-      "sha256": "2ee1af5c13c5970376a23fa1e51a4c0426b84c473fc42352ef9fcc68a952d21b"
+      "bytes": 10131,
+      "sha256": "35946599a98f703df06c2622a87ea18d6d515cbada142475aec9627cadbf5ddd"
     },
     {
       "path": "core/schemas/artifact.schema.json",
@@ -617,8 +617,8 @@
     },
     {
       "path": "references/creative-decisions.md",
-      "bytes": 11309,
-      "sha256": "88f30554f50681085786cba8baa867ec4ade1ddbe3b374d540f065e9aa1760b5"
+      "bytes": 12235,
+      "sha256": "91ad45e8d474250618309e734fb7e83af7924eea74661a29ff7e1debab3735e9"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -997,8 +997,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 12086,
-      "sha256": "e091d8602ed24b29ee4ae992628fafe0e51b59b81345efa1cddfacd58e3ce064"
+      "bytes": 12516,
+      "sha256": "8127123044c0f67841b1100765c4c3ddcb8daeda607469c38eb78143ac4719dc"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -1047,8 +1047,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 51442,
-      "sha256": "e4007cb16fc6c60b828268663797411a384c448036131a808f8545e9094fb0d9"
+      "bytes": 52422,
+      "sha256": "c13189a8cc7136a5f095df62c7b8e1598bfec254d6fd56b58d21eecfdf5b2905"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -1067,8 +1067,8 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 27969,
-      "sha256": "63e9e14bcbcf2d4f76871b3677025673e71917b2c83c1d75bc06f05827f34fed"
+      "bytes": 28487,
+      "sha256": "d2489b5c9d7e0199a1ac09418c51eb9dbbd39c0da54fa1586bf08d1d9779e376"
     },
     {
       "path": "skills/video-reverse/reviews/README.md",
@@ -1332,8 +1332,8 @@
     },
     {
       "path": "tests/test_creative_decisions.py",
-      "bytes": 5027,
-      "sha256": "5181b040d52a2fd66c62e60cc6cb915f91c8bc8e4e96c14b866b1dcb75fbc291"
+      "bytes": 7603,
+      "sha256": "6ce4ec9467f1e73d0b49b850916cd7ec738dffac9a16a8c2e678be8ce73ffe80"
     },
     {
       "path": "tests/test_delivery_and_gate.py",
@@ -1642,8 +1642,8 @@
     },
     {
       "path": "tools/final_format.py",
-      "bytes": 28103,
-      "sha256": "2796cbfdbf5e87d30ed4779b8341b86b2596d433655a740ec68bf8b2b50b5877"
+      "bytes": 33747,
+      "sha256": "165298b54b5e4f84e4ec56bf5c092396b81b9fbee722ab1665dbdd48d9ad4e2e"
     },
     {
       "path": "tools/gate.py",
