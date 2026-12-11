@@ -119,6 +119,8 @@ Verify every reference:
   - Has a valid source Job when it depends on a previous generated frame.
   - If an <Audio N> is a speaker's timbre reference, it is bound to that speaker's (Sx) and labelled `reference`; a complete pre-cut soundtrack is the only `fully_copy` case.
   - If the workflow exposes no audio input, <Audio N> must not appear as if it were wired.
+  - If several Pictures are temporal keyframes of one continuous shot, they map to one character, one instance and one Subject; the number of keyframes is not a headcount.
+  - Ordinary multi-Picture references are not described as native timecoded keyframes unless the declared control really is `native_keyframe`.
 A runtime reference slot may be reserved before its image exists. Treat a declared, valid pending runtime slot as intentional, not as a missing static asset.
 
 9. Cross-Instruction Conflict Scan

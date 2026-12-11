@@ -1,0 +1,34 @@
+{
+  "package": "H3-AutoVideo-Skillpack",
+  "package_version": "0.16.0",
+  "branch": "story-development-rev1",
+  "status": "KEYFRAME_IDENTITY_BINDING_PASS_MODEL_NOT_RUN",
+  "capability_statement": "Multiple keyframes of one continuous shot are compiled as ordered temporal states of one character instance, not as multiple people. Structural contradictions fail the build; native timecoded keyframe control is claimed only when the workflow really declares it. Real visual duplication detection is not run.",
+  "scope": [
+    "reference-map.assets gains optional shot_id / instance_id / instance_kind / subject_binding / keyframe_order / time_position / temporal_role / keyframe_control / state_asset_ids",
+    "build.py compiles keyframe_groups per shot_id + character_id and enforces one instance and one Subject",
+    "two primary instances of one character in one shot fail",
+    "reflection / screen / photo / clone / disguise_double are allowed only with explicit instance_kind",
+    "keyframe fields must be complete, orders and time positions unique, and one control mechanism per group",
+    "across segments the same shot_id + character_id keeps the same Subject",
+    "prompt injection states ordered temporal keyframes of one person and keeps one continuous body",
+    "native_keyframe vs reference_images vs storyboard_panels is reported truthfully",
+    "reference-resolution records keyframe_groups for audit"
+  ],
+  "tests": {
+    "keyframe_binding": "6 passed",
+    "reference_resolution": "14 passed",
+    "full_pytest": "1325 passed, 43 skipped, 25 subtests passed",
+    "warnings": "7 jsonschema.RefResolver deprecation warnings; functionality unaffected",
+    "note": "Offline structural tests only; no model, ComfyUI, Tela server, image or video was started."
+  },
+  "model_tests": "NOT_RUN",
+  "generation": "NOT_RUN",
+  "known_limits": [
+    "The actual H3 node/API may still accept only ordinary image references; reference_images is a soft temporal constraint and is labelled as such.",
+    "IDENTITY_INSTANCE_DUPLICATION is documented as a failure class but visual detection requires real generated frames.",
+    "Existing 0.14 voice identity and appearance-state checks are reused, not reimplemented.",
+    "jsonschema.RefResolver remains deprecated but works."
+  ]
+}
+

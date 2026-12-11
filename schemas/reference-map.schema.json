@@ -182,6 +182,67 @@
             },
             "description": "Optional machine-readable scope: all, episode:EP01, scene:SC04, shot:SH12, job:S07."
           },
+          "shot_id": {
+            "type": "string",
+            "description": "Continuous-shot id this keyframe belongs to. Required when any keyframe_* field is present."
+          },
+          "instance_id": {
+            "type": "string",
+            "description": "Visible instance of one character inside one shot, e.g. CHAR-001-INST-01. Keyframe count never creates instances."
+          },
+          "instance_kind": {
+            "enum": [
+              "primary",
+              "reflection",
+              "screen",
+              "photo",
+              "flashback_self",
+              "clone",
+              "disguise_double"
+            ],
+            "description": "Why a second visible instance exists. primary=the real body; reflection/screen/photo are media images, not new characters."
+          },
+          "subject_binding": {
+            "type": "string",
+            "description": "H3 Subject bound to this character/instance in this Job, e.g. <Subject 1>."
+          },
+          "keyframe_order": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "1-based order of this keyframe inside the shot."
+          },
+          "time_position": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Normalized position in the shot (0=start, 1=end)."
+          },
+          "temporal_role": {
+            "enum": [
+              "start",
+              "intermediate",
+              "action_peak",
+              "end"
+            ],
+            "description": "Temporal role of this keyframe; not a separate character."
+          },
+          "keyframe_control": {
+            "enum": [
+              "native_keyframe",
+              "reference_images",
+              "storyboard_panels"
+            ],
+            "default": "reference_images",
+            "description": "What the engine really receives. Only native_keyframe may be described as native temporal control; ordinary Picture references are soft ordering."
+          },
+          "state_asset_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^AST-"
+            },
+            "description": "Visual-state assets effective at this keyframe (costume, hair/makeup, condition, age stage)."
+          },
           "crop": {
             "type": "object",
             "description": "导演明确指定的拼版图局部裁剪（确定性操作，按此区域生成图片副本）；省略 = 用整图。脚本按指定区域裁剪，绝不自行猜测图片里哪个区域最有用。",

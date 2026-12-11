@@ -1122,6 +1122,13 @@ REF_MARK = "=== REFERENCE ASSIST (script-generated; do not edit by hand) ==="
 REF_MARK_END = "=== END REFERENCE ASSIST ==="
 TAKE_MARK = "=== SINGLE-TAKE CONSTRAINT (script-generated; do not edit by hand) ==="
 TAKE_MARK_END = "=== END SINGLE-TAKE CONSTRAINT ==="
+KEYFRAME_MARK = "=== KEYFRAME TEMPORAL BINDING (script-generated; do not edit by hand) ==="
+KEYFRAME_MARK_END = "=== END KEYFRAME TEMPORAL BINDING ==="
+KEYFRAME_FIELDS = ("shot_id", "character_id", "instance_id", "subject_binding",
+                   "keyframe_order", "time_position", "temporal_role")
+KEYFRAME_CONTROLS = ("native_keyframe", "reference_images", "storyboard_panels")
+INSTANCE_KINDS = ("primary", "reflection", "screen", "photo",
+                  "flashback_self", "clone", "disguise_double")
 ALL_SCOPE = ("全片", "all", "*", "")
 ROLE_TEXT = {
     "identity_costume": "character identity and costume",
@@ -1236,6 +1243,17 @@ def _entry_from_asset(a: dict, key: str = "") -> dict:
         "state_key": str(a.get("state_key") or ""),
         "authority_dimensions": list(a.get("authority_dimensions") or []),
         "crop": a.get("crop"),
+        "shot_id": a.get("shot_id"),
+        "instance_id": a.get("instance_id"),
+        "instance_kind": a.get("instance_kind"),
+        "subject_binding": a.get("subject_binding"),
+        "keyframe_order": a.get("keyframe_order"),
+        "time_position": a.get("time_position"),
+        "temporal_role": a.get("temporal_role"),
+        **({"keyframe_control": a.get("keyframe_control")}
+           if a.get("keyframe_control") else {}),
+        **({"state_asset_ids": list(a.get("state_asset_ids") or [])}
+           if a.get("state_asset_ids") else {}),
     }
 
 
@@ -1399,6 +1417,107 @@ def _runtime_ref_entries(declared, scenes: list, idx: int, sid: str,
     return out, errs
 
 
+def _keyframe_index(entries: list[dict], sid: str) -> tuple[list[dict], list[str]]:
+    """Validate temporal keyframes and summarise them as same-person groups.
+
+    A keyframe count never creates a character. Entries that declare any
+    keyframe field must declare the full binding; multiple primary instances of
+    one character in one shot are an error unless a non-primary instance_kind
+    (reflection/screen/photo/...) explains the second visible instance.
+    """
+    errs: list[str] = []
+    key_fields = ("shot_id", "instance_id", "subject_binding",
+                  "keyframe_order", "time_position", "temporal_role")
+    marked = [e for e in entries
+              if any(e.get(k) not in (None, "") for k in key_fields)]
+    if not marked:
+        return [], errs
+
+    for e in marked:
+        aid = e.get("asset_id") or e.get("picture_label")
+        missing = [k for k in KEYFRAME_FIELDS if e.get(k) in (None, "")]
+        if missing:
+            errs.append(f"段 {sid}: 关键帧 {aid} 缺少 {', '.join(missing)}；"
+                        "关键帧必须同时绑定 shot/character/instance/subject/order/time/role")
+            continue
+        order = e.get("keyframe_order")
+        if isinstance(order, bool) or not isinstance(order, int) or order < 1:
+            errs.append(f"段 {sid}: 关键帧 {aid} 的 keyframe_order 必须是 >=1 的整数")
+        pos = e.get("time_position")
+        if isinstance(pos, bool) or not isinstance(pos, (int, float)) or not 0 <= pos <= 1:
+            errs.append(f"段 {sid}: 关键帧 {aid} 的 time_position 必须在 0..1")
+        if e.get("temporal_role") not in ("start", "intermediate", "action_peak", "end"):
+            errs.append(f"段 {sid}: 关键帧 {aid} 的 temporal_role 非法")
+        if e.get("keyframe_control") not in KEYFRAME_CONTROLS:
+            errs.append(f"段 {sid}: 关键帧 {aid} 的 keyframe_control 只能是 "
+                        f"{' / '.join(KEYFRAME_CONTROLS)}")
+        if e.get("instance_kind") and e.get("instance_kind") not in INSTANCE_KINDS:
+            errs.append(f"段 {sid}: 关键帧 {aid} 的 instance_kind 非法")
+
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for e in marked:
+        if any(e.get(k) in (None, "") for k in KEYFRAME_FIELDS):
+            continue
+        groups.setdefault((str(e["shot_id"]), str(e["character_id"])), []).append(e)
+
+    summary: list[dict] = []
+    for (shot_id, cid), items in groups.items():
+        subjects = {str(x.get("subject_binding")) for x in items}
+        if len(subjects) > 1:
+            errs.append(f"段 {sid}: 镜头 {shot_id} 的角色 {cid} 被绑定到多个 Subject "
+                        f"{sorted(subjects)}；同一角色同一镜头必须复用同一个 Subject")
+        orders = [x.get("keyframe_order") for x in items]
+        if len(orders) != len(set(orders)):
+            errs.append(f"段 {sid}: 镜头 {shot_id} 的角色 {cid} 的 keyframe_order 重复")
+        times = [round(float(x.get("time_position")), 6) for x in items]
+        if len(times) != len(set(times)):
+            errs.append(f"段 {sid}: 镜头 {shot_id} 的角色 {cid} 的 time_position 重复")
+        controls = {x.get("keyframe_control") or "reference_images" for x in items}
+        if len(controls) > 1:
+            errs.append(f"段 {sid}: 镜头 {shot_id} 的角色 {cid} 混用了多种 keyframe_control "
+                        f"{sorted(controls)}；同一组关键帧只能声明一种真实输入机制")
+
+        by_instance: dict[str, list[dict]] = {}
+        for x in items:
+            by_instance.setdefault(str(x["instance_id"]), []).append(x)
+        kinds = {inst: {str(x.get("instance_kind") or "primary") for x in xs}
+                 for inst, xs in by_instance.items()}
+        for inst, ks in kinds.items():
+            if len(ks) > 1:
+                errs.append(f"段 {sid}: 镜头 {shot_id} 的实例 {inst} 声明了多个 instance_kind "
+                            f"{sorted(ks)}")
+        primaries = [inst for inst, ks in kinds.items() if "primary" in ks]
+        if len(primaries) > 1:
+            errs.append(f"段 {sid}: 镜头 {shot_id} 的角色 {cid} 有多个 primary 可见实例 "
+                        f"{sorted(primaries)}；单人镜头只能有一个真实身体，"
+                        "分身/镜像/屏幕/照片必须写非 primary 的 instance_kind")
+        if len(by_instance) > 1 and any(
+                not x.get("instance_kind") for xs in by_instance.values() for x in xs):
+            errs.append(f"段 {sid}: 镜头 {shot_id} 的角色 {cid} 出现多个实例，"
+                        "但并非每个关键帧都声明 instance_kind")
+
+        ordered = sorted(items, key=lambda x: (x.get("keyframe_order") or 0,
+                                               x.get("time_position") or 0))
+        summary.append({
+            "shot_id": shot_id,
+            "character_id": cid,
+            "subject_binding": ordered[0].get("subject_binding"),
+            "instance_ids": sorted(by_instance),
+            "instance_kinds": {k: sorted(v)[0] for k, v in kinds.items()},
+            "primary_instance": primaries[0] if primaries else None,
+            "control": sorted(controls)[0] if len(controls) == 1 else None,
+            "keyframes": [{
+                "asset_id": x.get("asset_id"),
+                "picture_label": x.get("picture_label"),
+                "keyframe_order": x.get("keyframe_order"),
+                "time_position": x.get("time_position"),
+                "temporal_role": x.get("temporal_role"),
+                "instance_id": x.get("instance_id"),
+            } for x in ordered],
+        })
+    return summary, errs
+
+
 def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                            wf_graph: dict, root: Path) -> tuple[dict, list[str]]:
     """把 reference-map 的段级继承展开成每段的最终参考清单。
@@ -1413,6 +1532,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
     order = [str(s.get("id")) for s in scenes]
     slot_limit = tela_image_slots(wf_graph) if engine_name == "tela" else 0
     plan, prev_entries, chain_of = {}, [], {}
+    keyframe_groups: dict[str, list[dict]] = {}
 
     for idx, sc in enumerate(scenes):
         sid = str(sc.get("id"))
@@ -1548,9 +1668,25 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
         if slot_limit and len(uniq) > slot_limit:
             errs.append(f"段 {sid}: 最终参考图 {len(uniq)} 张，超过当前模板的 {slot_limit} 个参考槽"
                         "——多出的图会被静默丢弃；减少参考图，或调整 per_segment 继承")
+        kf_groups, kf_errs = _keyframe_index(uniq, sid)
+        errs.extend(kf_errs)
+        keyframe_groups[sid] = kf_groups
         plan[sid] = uniq
         chain_of[sid] = chain
         prev_entries = uniq
+
+    # 同一镜头跨段的同一角色仍须保持同一个 Subject；关键帧不能被下一段当成新人物。
+    seen_shot_subject: dict[tuple[str, str], str] = {}
+    for sid, groups in keyframe_groups.items():
+        for g in groups:
+            key = (g["shot_id"], g["character_id"])
+            prev = seen_shot_subject.get(key)
+            if prev and prev != g["subject_binding"]:
+                errs.append(f"段 {sid}: 镜头 {g['shot_id']} 的角色 {g['character_id']} "
+                            f"跨段 Subject 从 {prev} 变成 {g['subject_binding']}；"
+                            "同一连续镜头必须复用同一 Subject")
+            else:
+                seen_shot_subject[key] = g["subject_binding"]
 
     # 存在性检查：继承过来的静态图要真实存在，缺图就地报出，不留给 Runner 才发现。
     # runtime_generated_frame 是构建期预留的空槽：图片要等源 Job 跑完才截图生成，
@@ -1564,7 +1700,8 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                 p = root / p
             if not p.is_file():
                 errs.append(f"段 {sid}: 参考图不存在 {e['file']}（素材 {e['asset_id']}）")
-    return {"slots": plan, "chains": chain_of, "slot_limit": slot_limit}, errs
+    return {"slots": plan, "chains": chain_of, "slot_limit": slot_limit,
+            "keyframe_groups": keyframe_groups}, errs
 
 
 def _assist_block(entries: list[dict]) -> str:
@@ -1585,6 +1722,61 @@ def _assist_block(entries: list[dict]) -> str:
               "direction follow the approved creative plan. These references define appearance",
               "and environment only; they never introduce new characters, props, poses or events.",
               REF_MARK_END]
+    return "\n".join(lines)
+
+
+def _keyframe_block(entries: list[dict]) -> str:
+    """State the real relationship between multiple Picture keyframes and one person."""
+    marked = [e for e in entries
+              if e.get("shot_id") and e.get("character_id") and e.get("instance_id")
+              and e.get("subject_binding") and e.get("keyframe_order") is not None]
+    if not marked:
+        return ""
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for e in marked:
+        groups.setdefault((str(e["shot_id"]), str(e["character_id"])), []).append(e)
+    lines = [KEYFRAME_MARK, ""]
+    for (shot_id, cid), items in groups.items():
+        subject = str(items[0]["subject_binding"])
+        ordered = sorted(items, key=lambda x: (x.get("keyframe_order") or 0,
+                                               x.get("time_position") or 0))
+        instances = sorted({str(x["instance_id"]) for x in ordered})
+        control = str(ordered[0].get("keyframe_control") or "reference_images")
+        labels = ", ".join(str(x["picture_label"]) for x in ordered)
+        if len(instances) == 1:
+            lines.append(f"{subject} is {cid}, the single visible performer instance "
+                         f"({instances[0]}) throughout shot {shot_id}.")
+            lines.append("Keep exactly one continuous, complete body; do not turn the "
+                         "keyframes into side-by-side people, duplicated bodies, "
+                         "transparent afterimages or multiple exposures.")
+        else:
+            kinds = ", ".join(f"{i}={next((x.get('instance_kind') or 'primary') for x in ordered if x['instance_id'] == i)}"
+                              for i in instances)
+            lines.append(f"Shot {shot_id} declares {len(instances)} visible instances of "
+                         f"{cid}: {kinds}. They remain the same story character.")
+        lines.append(f"{labels} are ordered temporal keyframes of this same {subject} "
+                     f"within shot {shot_id}, not separate people and not simultaneous poses.")
+        for x in ordered:
+            lines.append(f"{x['picture_label']} constrains {subject} at "
+                         f"{x.get('temporal_role')} (order {x.get('keyframe_order')}, "
+                         f"time {x.get('time_position')}): only that moment's pose, action, "
+                         f"framing and body state.")
+        lines.append("The body progresses through these states in chronological order with "
+                     "physically connected movement; the number of people is fixed by the "
+                     "shot's cast/blocking declaration, never by the Picture count.")
+        if control == "native_keyframe":
+            lines.append("Input mechanism: native temporal keyframes (timecoded frames "
+                         "accepted by the workflow), treated as hard temporal control.")
+        elif control == "storyboard_panels":
+            lines.append("Input mechanism: storyboard panels. Read panels in the declared "
+                         "order; do not treat repeated figures in different panels as a group "
+                         "of people appearing at the same time.")
+        else:
+            lines.append("Input mechanism: ordinary Picture references (soft temporal "
+                         "ordering). The workflow does not receive native timecoded "
+                         "keyframes; do not claim native keyframe interpolation.")
+        lines.append("")
+    lines.append(KEYFRAME_MARK_END)
     return "\n".join(lines)
 
 
@@ -1688,6 +1880,15 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                 "authority": e.get("authority"),
                 "inherit_camera": e.get("inherit_camera"),
                 "required": e.get("required"),
+                "shot_id": e.get("shot_id"),
+                "instance_id": e.get("instance_id"),
+                "instance_kind": e.get("instance_kind"),
+                "subject_binding": e.get("subject_binding"),
+                "keyframe_order": e.get("keyframe_order"),
+                "time_position": e.get("time_position"),
+                "temporal_role": e.get("temporal_role"),
+                "keyframe_control": e.get("keyframe_control"),
+                "state_asset_ids": e.get("state_asset_ids") or None,
             }.items() if v is not None}
 
         def is_pic(e):
@@ -1711,6 +1912,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                     },
                     "references": [res_entry(e) for e in entries if is_pic(e)],
                     "media_refs": [res_entry(e) for e in entries if not is_pic(e)],
+                    "keyframe_groups": plan.get("keyframe_groups", {}).get(sid) or [],
                 }
                 for sid, entries in entries_by_seg.items()
             },
@@ -1726,7 +1928,8 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
         entries = entries_by_seg.get(sid) or []
         take_mode, _src = take_of.get(sid, ("normal", "default"))
         prompt = _strip_block(str(sc.get("prompt") or ""), REF_MARK, REF_MARK_END)
-        prompt = _strip_block(prompt, TAKE_MARK, TAKE_MARK_END).rstrip("\n")
+        prompt = _strip_block(prompt, TAKE_MARK, TAKE_MARK_END)
+        prompt = _strip_block(prompt, KEYFRAME_MARK, KEYFRAME_MARK_END).rstrip("\n")
 
         # 继承来的图要真正进入本段的输入列表，Runner 才能上传（不动 ref_assets：那是资产生成）
         # 视频/音频素材也登记在 reference-map 里，但它们走 video_input / audio_input，
@@ -1743,8 +1946,11 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                 sc["ref_files"] = have
 
         extra = []
+        kf_block = _keyframe_block(entries) if entries else ""
         if take_mode == "single_take":
             extra.append(_single_take_block())
+        if kf_block:
+            extra.append(kf_block)
         if assist_on and entries:
             extra.append(_assist_block(entries))
         if extra:
@@ -1752,6 +1958,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
             sc["prompt"] = prompt
             notes.append(f"段 {sid}: 已注入" + "、".join(
                 x for x in (["一镜到底约束"] if take_mode == "single_take" else [])
+                + (["关键帧时序绑定"] if kf_block else [])
                 + (["参考说明"] if assist_on and entries else [])))
     return notes
 
