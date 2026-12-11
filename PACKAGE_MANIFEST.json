@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.31",
+  "version": "0.9.32",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 433,
+  "file_count": 434,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 76624,
-      "sha256": "9ecdf452ced247950cdf42d6951d3fdb0402ff77cacfd7bec2f3a8122ff2e8b3"
+      "bytes": 76799,
+      "sha256": "437c3ff5fd36181647a4b870ba778bcca5d209617e0fff82229b279e37718647"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 40179,
-      "sha256": "486695fc6df263ac871c0da5d6bb4f02abcc36c5f9b5223ee4304d250e6fda48"
+      "bytes": 41167,
+      "sha256": "ccb9e0530c4a064aa7f28eefe04ab43a64cdb46602401d54daa308b902c31f16"
     },
     {
       "path": "apps/__init__.py",
@@ -212,8 +212,8 @@
     },
     {
       "path": "core/quality/whole-work-first.md",
-      "bytes": 10131,
-      "sha256": "35946599a98f703df06c2622a87ea18d6d515cbada142475aec9627cadbf5ddd"
+      "bytes": 14257,
+      "sha256": "f7cdd67b7e035b1350a42c0d81beadbeacd433ee86a8d88abda4006f36997082"
     },
     {
       "path": "core/schemas/artifact.schema.json",
@@ -612,8 +612,8 @@
     },
     {
       "path": "references/compiled-execution-context.md",
-      "bytes": 4491,
-      "sha256": "0cff87fbc4ca3ab6f0651dc66d219173dc3324c55ae01eb3345fa2d109fff422"
+      "bytes": 4828,
+      "sha256": "d18a720c6db68683b7d9c8650141de9e1101ef02c238b816ce74d97f296feabe"
     },
     {
       "path": "references/contradiction-audit.md",
@@ -777,8 +777,8 @@
     },
     {
       "path": "schemas/director-capability-match.schema.json",
-      "bytes": 1418,
-      "sha256": "58794a1a0fb8f43b2905f63134b34fd3971256d79997eb2e19fc090a371212eb"
+      "bytes": 1721,
+      "sha256": "0c92beb6d57c221bde3179bbf4796dad85b5a8f7e3578189a7f38851ed2ed1d4"
     },
     {
       "path": "schemas/drama-director-plan-v1.schema.json",
@@ -1361,9 +1361,14 @@
       "sha256": "047f6bc7a88d023f2c61f4ba2245817bd52baee9ff353debcb3af7ffe2296671"
     },
     {
+      "path": "tests/test_director_behavior_contract.py",
+      "bytes": 2644,
+      "sha256": "32a3032a8884efde939dc59f085ae0b7c30a30472f3e24885bd684988ba2e0b2"
+    },
+    {
       "path": "tests/test_director_capability_match.py",
-      "bytes": 2538,
-      "sha256": "bd112846cd5bf7d0235c43a1d114ec02884de587d6f332a93161aca0aa9765db"
+      "bytes": 5397,
+      "sha256": "b0c031652be94cf0acd1fa139d8c21e4a755825d060e824124a287f6ef21f452"
     },
     {
       "path": "tests/test_drama_art_channels.py",
@@ -1387,8 +1392,8 @@
     },
     {
       "path": "tests/test_engine_capability_snapshot.py",
-      "bytes": 15606,
-      "sha256": "9b571671d48f5ca8d13aa9046a91e06579bd6e0fbb597dd24619412dc8eb2f33"
+      "bytes": 17955,
+      "sha256": "4085b1349c011ddcae80c4ebbac23e935853d88db5ae7bd532083aac4ddcf3c4"
     },
     {
       "path": "tests/test_engine_scan.py",
@@ -1647,8 +1652,8 @@
     },
     {
       "path": "tools/director_capability_match.py",
-      "bytes": 5231,
-      "sha256": "f2d2d1b9aebf6fe52ac3cf31a841a1903728f7091022dd2c765b756ba8b98a29"
+      "bytes": 8970,
+      "sha256": "cd71ac8561260025cec9a267cf3cf67e3caeb878f3ce00852acbb78ddfcee9ec"
     },
     {
       "path": "tools/e2e_flow.py",
@@ -1662,8 +1667,8 @@
     },
     {
       "path": "tools/engine_capability_snapshot.py",
-      "bytes": 38450,
-      "sha256": "a59e5f01354ab6cecbcc851bd25ab815242cdc25f18024e6cf8d9584949abb50"
+      "bytes": 40733,
+      "sha256": "5bbda774ef83fc0914c1bec0044a1f71982dbd29f93d7c0258a998d20634eaf0"
     },
     {
       "path": "tools/engine_scan.py",

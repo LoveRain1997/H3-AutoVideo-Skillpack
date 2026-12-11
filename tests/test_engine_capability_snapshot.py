@@ -122,6 +122,43 @@ def test_mapping_to_unwired_loader_is_not_available(tmp_path):
     assert f["status"] != "available"
 
 
+def test_compiler_change_invalidates_all_facts(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph(),
+                 video_map={"video_input": {"node": "10", "field": "video"}})
+    doc = snap.collect(p)
+    doc["sources"]["snapshot_compiler"]["sha256"] = "0" * 64
+    fresh = snap.revalidate(doc, p)
+    assert all(f["status"] == "unknown" for f in fresh["facts"])
+
+
+def test_derivation_tool_change_invalidates_only_derived_facts(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph(loader_mode=0),
+                 video_map={"video_input": {"node": "10", "field": "video"}})
+    doc = snap.collect(p)
+    add = _by_id(doc, "addguide")
+    assert add["status"] == "available_after_derivation"
+    doc["sources"]["derivation_tools"][0]["sha256"] = "0" * 64
+    fresh = snap.revalidate(doc, p)
+    assert _by_id(fresh, "addguide")["status"] == "unknown"
+    assert _by_id(fresh, "guide_video")["status"] == "available"
+
+
+def test_placeholder_field_must_expand_to_real_input(tmp_path):
+    graph = _cf_graph(loader_mode=0)
+    graph["10"]["inputs"] = {"video_0": ""}
+    p = _project(tmp_path, workflow=graph,
+                 video_map={"video_input": {"node": "10",
+                                             "placeholder_field": "video_{i}"}})
+    f = _by_id(snap.collect(p), "guide_video")
+    assert f["status"] == "available"
+    (p / "project.json").write_text(json.dumps({
+        "engine": "comfyui", "video_workflow": "wf.json",
+        "video_map": {"video_input": {"node": "10",
+                                      "placeholder_field": "missing_{i}"}}}),
+        encoding="utf-8")
+    assert _by_id(snap.collect(p), "guide_video")["status"] == "available_after_derivation"
+
+
 def test_changed_workflow_sha_forces_unknown(tmp_path):
     p = _project(tmp_path, workflow=_cf_graph(loader_mode=0),
                  video_map={"video_input": {"node": "10", "field": "video"}})
@@ -205,6 +242,18 @@ def test_tela_slot_and_runner_path_available(tmp_path):
 def test_tela_slot_without_engine_mapping_is_unknown(tmp_path):
     tpl = {"1": {"class_type": "TelaVideo", "inputs": {"ref_video_0": "", "lora": []}}}
     p = _project(tmp_path, engine="tela", workflow=tpl)
+    assert _by_id(snap.collect(p), "guide_video")["status"] == "unknown"
+
+
+def test_tela_wrong_node_or_field_is_not_available(tmp_path):
+    tpl = {"1": {"class_type": "TelaVideo", "inputs": {"ref_video_0": "", "lora": []}}}
+    p = _project(tmp_path, engine="tela", workflow=tpl,
+                 video_map={"video_input": {"node": "999", "field": "ref_video_7"}})
+    assert _by_id(snap.collect(p), "guide_video")["status"] == "unknown"
+    (p / "project.json").write_text(json.dumps({
+        "engine": "tela", "video_workflow": "wf.json",
+        "video_map": {"video_input": {"node": "1", "field": "ref_video_7"}}}),
+        encoding="utf-8")
     assert _by_id(snap.collect(p), "guide_video")["status"] == "unknown"
 
 

@@ -61,6 +61,8 @@ ComfyUI `guide_video=available` 还要求工程 `video_map.video_input` 指向�
 - `blocked`：证据完整但不满足，先说明替代与损失；
 - `unknown`：证据不足，不能承诺也不能判死。
 
+匹配器必须拿到目标 `scope`（或可唯一解析出 scope 的 segment/scene/job 标识）；多份工作流无法唯一确定时返回 `unknown`，不取并集。`allowed` 必须为 `true` 才进入 `satisfied`；`false` 进入 `policy_denied`，`null` 进入 `policy_unconfirmed`，两者都不得被改写成 `unavailable`。
+
 匹配结果只用于 AI 内部调度；对用户只解释画面结果，不解释节点、脚本或引擎选择过程。
 
 ## D3 消费规则
