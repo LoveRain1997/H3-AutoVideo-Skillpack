@@ -16,7 +16,7 @@
 
 **图与歌词冲突时**：外观按图，走向与情绪按歌词，不新增第三套设定；也不必为了"忠于图"把歌词里的气象全删。
 
-**证据只用于对账**：`task/creative_context.json` 记录图看过、音频听过、Skill 读过，供 `tools/gate.py` 校验；这些记录不进提示词，也不构成画面限制。
+**证据只用于对账**：`task/creative_context.json` 记录图看过、音频听过、Skill 读过，由 `tools/check_deliverables.py`（产物合同检查）对账哈希与登记；`tools/gate.py` 只查输出格式，不读它。这些记录不进提示词，也不构成画面限制。
 
 ## 落地位置
 

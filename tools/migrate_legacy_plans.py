@@ -61,13 +61,59 @@ def rename_to_pattern(raw: str, pattern: re.Pattern, template: str, mig: Migrati
     return new_id
 
 
+def _mislabeled_v2_markers(old: dict) -> list[str]:
+    """Detect legacy-shaped plans wearing a drama-director-plan/v2 label.
+
+    These are plans whose schema_version claims v2 but whose structure predates
+    the v2 contract (old audience_state field names, scene-level reveal_plan,
+    non-CAN evidence refs, scene-scoped SNDx-yy event ids). They migrate like
+    any other legacy input instead of being rejected outright; genuine v2 plans
+    (no markers) are refused - they should be schema-validated, not migrated.
+    """
+    markers: list[str] = []
+    for sc in old.get("scenes", []) or []:
+        if isinstance(sc, dict):
+            if sc.get("reveal_plan"):
+                markers.append(f"{sc.get('scene_id')}: scene-level reveal_plan")
+            aud = sc.get("audience_state") or {}
+            if isinstance(aud, dict):
+                for k in ("should_not_know", "attention_focus"):
+                    if k in aud:
+                        markers.append(f"{sc.get('scene_id')}: audience_state.{k}")
+        st = (sc or {}).get("scene_timeline") or {}
+        for track in ("sound_events",):
+            for ev in st.get(track, []) or []:
+                eid = str(ev.get("event_id") or "")
+                if eid and not eid.startswith("SND-"):
+                    markers.append(f"sound event {eid}")
+        for b in (sc or {}).get("beats", []) or []:
+            for ref in b.get("evidence_refs", []) or []:
+                if isinstance(ref, str) and not ref.startswith("CAN-"):
+                    markers.append(f"beat {b.get('beat_id')}: evidence {ref}")
+                    break
+    return markers[:8]
+
+
 def migrate_plan(old: dict, mig: Migration) -> tuple[dict, dict]:
     version = old.get("schema") or old.get("schema_version")
+    mislabeled: list[str] = []
     if version not in SUPPORTED:
-        raise SystemExit(f"ERROR: unsupported plan version {version!r}; "
-                         f"supported: {sorted(SUPPORTED)}")
+        if version == "drama-director-plan/v2":
+            mislabeled = _mislabeled_v2_markers(old)
+            if not mislabeled:
+                raise SystemExit(
+                    "ERROR: plan is already drama-director-plan/v2 and shows no legacy "
+                    "markers; validate it against schemas/drama-plan-v2.schema.json "
+                    "instead of migrating.")
+        else:
+            raise SystemExit(f"ERROR: unsupported plan version {version!r}; "
+                             f"supported: {sorted(SUPPORTED)} + mislabeled drama-director-plan/v2")
 
     legacy_unmapped: dict = {"source_version": version, "id_map": {}}
+    if mislabeled:
+        mig.add_review("schema_version claims drama-director-plan/v2 but structure is legacy "
+                       f"({len(mislabeled)} markers) - label/structure mismatch: "
+                       + "; ".join(mislabeled[:3]))
     legacy_decisions = old.get("knowledge_decisions", [])
     if legacy_decisions:
         mig.add_unmapped("knowledge_decisions -> legacy_decisions (history only)")

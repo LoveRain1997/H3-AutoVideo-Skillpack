@@ -101,7 +101,9 @@ def plan_checks(plan: dict, r: R) -> None:
                if isinstance(d, (int, float)) and not isinstance(d, bool)]
     bad = [f"{jid}:{d}" for jid, d in numeric if not 4 <= d <= 15]
     if bad:
-        r.note("job-duration", f"outside H3's 4-15s single generation: {bad[:6]}", "N_DURATION_RANGE")
+        # 15s is a hard model capability limit, not a style note (REVIEW_POLICY
+        # "H3 单次生成 ≤15 秒"). Over-length jobs must split before build.
+        r.fail("job-duration", f"outside H3's 4-15s single generation: {bad[:6]}", "E_DURATION_LIMIT")
     else:
         r.ok("job-duration", f"{len(numeric)} job(s) inside 4-15s")
 
