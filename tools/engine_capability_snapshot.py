@@ -183,7 +183,8 @@ def _cf_guide_status(graph: dict, label: str) -> dict:
                 "method": "复制当前工作流，把 VHS_LoadVideo 对应节点 mode 置 0，"
                           "保持 ref_videos.ref_video_0 连线，重新导出 API",
                 "preconditions": ["节点 id 与 class_type 不变",
-                                  "video_map/video_input 指向该加载节点或其 field"],
+                                  "video_map/video_input 指向该加载节点或其 field",
+                                  "ref_videos.ref_video_0 连线仍指向 H3 节点"],
                 "validation": ["重新运行本快照，guide_video 应为 available",
                                "用 run_all.py --check 预检 video_input 映射"],
             })
@@ -359,7 +360,17 @@ def _project_facts(project: Path) -> tuple[dict, list[dict]]:
     engine = str(proj.get("engine") or cfg.get("engine") or "").lower()
     source = "project.json" if proj.get("engine") else (
         "task/build-config.json" if cfg.get("engine") else "")
+    pe = str(proj.get("engine") or "").lower()
+    ce = str(cfg.get("engine") or "").lower()
+    if pe in ("comfyui", "tela") and ce in ("comfyui", "tela") and pe != ce:
+        engine = ""
+        source = ""
+        conflict = f"project.json engine={pe} 与 build-config engine={ce} 矛盾；不得默认任一引擎"
+    else:
+        conflict = ""
     diagnostics = []
+    if conflict:
+        diagnostics.append(conflict)
     if engine not in ("comfyui", "tela"):
         if perr:
             diagnostics.append(perr)
