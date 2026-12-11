@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Two-layer entry: format check by default, artifact-contract check with --stage.
+"""INTERNAL module - AI and Skills must call tools/h3av.py instead.
 
+Compatibility wrapper kept for existing workflows and humans:
   python tools/gate.py <project-root>                 # format only (unchanged)
   python tools/gate.py <project-root> --stage design|prompts|build|preflight|auto
 
@@ -13,6 +14,9 @@ and writes no state file.
 core/quality/route-units.json for the current delivery scope (artifact
 presence, counts, schema, references, freshness, forbidden files) and writes
 task/gate-status.json unless --no-write. See REVIEW_POLICY.md "产物合同层".
+
+Unified public entry with stage gating and repair feedback:
+  python tools/h3av.py inspect|check|build|run --project <root> [--stage S] [--json]
 """
 from __future__ import annotations
 

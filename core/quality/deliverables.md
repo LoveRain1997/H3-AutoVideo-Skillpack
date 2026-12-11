@@ -6,7 +6,7 @@
 
 1. **一份事实只有一个家。** 切段时间只在 `cuts_manifest.json`，动作链只在 `dance-composition.json`，剧情与分支只在 `story-master.json`，能力状态只在 `capability-registry.json`。别处一律引用，不复制。
 2. **写出来的文件只有三种归宿：下游要读（AI 写）／机器生成（AI 不写、不改）／不产出。** 没有消费者的文件不写。
-3. **报告类全项目只留两份**：`task/gate-report.md`（检查脚本落盘）和 `task/art-review.md`（独立评审回执，G2/G3 分章写在同一份里）。AI 不写自评、进度、分析、总结类 Markdown。
+3. **报告类全项目只留一份**：`task/art-review.md`（独立评审回执，G2/G3 分章写在同一份里）。检查结果不再落盘成报告——`h3av.py check` 的输出直接作为工具结果返回给 AI，唯一持久化机器记录是 `task/gate-status.json`（2026-12-11 收束，`contract-check.json`/`gate-report.md` 废止）。AI 不写自评、进度、分析、总结类 Markdown。
 
 机器可读版产物合同：`core/quality/route-units.json`（由 `tools/check_deliverables.py` 执行）。本文件与其冲突时，以 route-units.json 为准。
 
@@ -35,7 +35,7 @@
 
 ### 机器生成（AI 不写、不改）
 
-`task/cuts_manifest.json`（audio-lyric-splitter）、`project.json` / `workflow*.api.json` / `execution-policy.json` / `全部提示词合并.md`（build.py）、`task/review-request.md`（生成器）、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`（`tools/check_deliverables.py`；`gate.py` 只查格式、不写任何状态文件）、`task/lora_decision.json`（LoRA 决策流程）。
+`task/cuts_manifest.json`（audio-lyric-splitter）、`project.json` / `workflow*.api.json` / `execution-policy.json` / `全部提示词合并.md`（build.py）、`task/review-request.md`（生成器）、`task/gate-status.json`（`h3av.py` → `check_deliverables.py` 写入的唯一最终机器记录；`gate.py` 只查格式、不写任何状态文件）、`task/lora_decision.json`（LoRA 决策流程）。
 
 ### 不产出
 
@@ -62,7 +62,7 @@
 
 ### 机器生成
 
-`task/generation/contexts/<JOB>.json`（测试脚本编译）、`task/review-request.md`、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`（`tools/check_deliverables.py`；`gate.py` 只查格式、不写任何状态文件）。
+`task/generation/contexts/<JOB>.json`（测试脚本编译）、`task/review-request.md`、`task/gate-status.json`（`h3av.py` → `check_deliverables.py` 写入的唯一最终机器记录；`gate.py` 只查格式、不写任何状态文件）。
 
 ### 不产出
 
@@ -88,7 +88,7 @@
 
 ### 机器生成
 
-`task/review-request.md`、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`、`project.json` / `workflow*.api.json`（build.py）。
+`task/review-request.md`、`task/gate-status.json`、`project.json` / `workflow*.api.json`（build.py）。
 
 ### 不产出
 
@@ -114,7 +114,7 @@
 
 ### 机器生成
 
-`task/review-request.md`、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`、`assets/` 下已生成的图片。
+`task/review-request.md`、`task/gate-status.json`、`assets/` 下已生成的图片。
 
 ### 不产出
 
