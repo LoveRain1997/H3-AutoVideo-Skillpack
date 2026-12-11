@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/project-binding/v1",
+  "title": "project-binding/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project_id",
+    "root_binding",
+    "hmac",
+    "ci"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "project-binding/v1"
+    },
+    "project_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "root_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project_root",
+        "root_fingerprint_sha256"
+      ],
+      "properties": {
+        "project_root": {
+          "type": "string",
+          "minLength": 1
+        },
+        "root_fingerprint_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "hmac": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key_id",
+        "algorithm",
+        "key_storage"
+      ],
+      "properties": {
+        "key_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "algorithm": {
+          "const": "HMAC-SHA256"
+        },
+        "key_storage": {
+          "const": "OS_SECURE_STORE"
+        },
+        "key_fingerprint_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "ci": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allow_missing_key",
+        "missing_key_policy"
+      ],
+      "properties": {
+        "allow_missing_key": {
+          "const": false
+        },
+        "missing_key_policy": {
+          "const": "FULL_REVALIDATION"
+        }
+      }
+    }
+  }
+}

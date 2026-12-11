@@ -1,0 +1,710 @@
+{
+  "schema": "route-units/v5-task-type-matrix",
+  "status": "c0_candidate",
+  "base_commit": "f8f7922779c9265aa3cf7b1eddc01438e8498bcf",
+  "note": "C0 static candidate: path policy, AST, field registry, migration and route validators aligned; runtime resolver not implemented.",
+  "delivery_scope_additions": {
+    "analysis_only": "只执行输入分析，不生成作品母稿、分段提示词、工程或生成结果。"
+  },
+  "artifact_definitions": {
+    "image_analysis": {
+      "path": "task/image-analysis.md",
+      "type": "ai_authored",
+      "owner": "main_window",
+      "required_when": "route=dance AND task_type=image_analysis_only",
+      "completion_rule": "只陈述图像可见事实、结构与不确定性；不虚构未出现的运动、不派生舞蹈创作产物。"
+    }
+  },
+  "artifact_profiles": {
+    "dance_whole_work": {
+      "inherit_route_units_v4_artifact_contract": true,
+      "scope_rule": "沿用原 artifact_contract.required_scopes / depends_on 与非本矩阵字段；music_analysis / cuts_manifest 的 required_when 由 artifact_contract_overrides 精确替换；本矩阵不将设计、提示词、构建阶段的产物扁平化。"
+    },
+    "image_analysis_only_override": {
+      "replace_instead_of_merge": true,
+      "required_artifacts": [
+        "creative_context",
+        "image_analysis"
+      ],
+      "conditional_artifacts": {
+        "reference_map": {
+          "required_when": "图像权责或身份映射存在实质歧义",
+          "otherwise": "NOT_APPLICABLE"
+        }
+      },
+      "forbidden_artifacts": [
+        "art_direction",
+        "dance_composition",
+        "storyboard",
+        "creative_decisions",
+        "knowledge_trace",
+        "master_prompt",
+        "segment_plan",
+        "prompts",
+        "project",
+        "gate_status"
+      ]
+    }
+  },
+  "artifact_contract_overrides": {
+    "music_analysis": {
+      "preserve_v4_path_owner_consumers_dependencies": true,
+      "schema": "schemas/music-analysis.schema.json",
+      "required_when": {
+        "any": [
+          {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "full_music_mv"
+              }
+            ]
+          },
+          {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "music_only"
+              }
+            ]
+          }
+        ]
+      },
+      "analysis_scope_when": [
+        {
+          "when": {
+            "field": "task.task_type",
+            "op": "eq",
+            "value": "full_music_mv"
+          },
+          "scope": "full"
+        },
+        {
+          "when": {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "music_only"
+              },
+              {
+                "field": "participation.audio.participation",
+                "op": "eq",
+                "value": "creative_basis"
+              }
+            ]
+          },
+          "scope": "full"
+        },
+        {
+          "when": {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "music_only"
+              },
+              {
+                "field": "participation.audio.participation",
+                "op": "eq",
+                "value": "reference_only"
+              }
+            ]
+          },
+          "scope": "reference"
+        }
+      ],
+      "not_applicable_when": {
+        "any": [
+          {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "silent_choreography"
+              }
+            ]
+          },
+          {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "image_analysis_only"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "cuts_manifest": {
+      "preserve_v4_path_owner_producer_consumers_dependencies": true,
+      "required_when": {
+        "any": [
+          {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "full_music_mv"
+              }
+            ]
+          },
+          {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "music_only"
+              },
+              {
+                "field": "participation.audio.participation",
+                "op": "eq",
+                "value": "creative_basis"
+              }
+            ]
+          }
+        ]
+      },
+      "not_applicable_when": {
+        "any": [
+          {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "silent_choreography"
+              }
+            ]
+          },
+          {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "image_analysis_only"
+              }
+            ]
+          },
+          {
+            "all": [
+              {
+                "field": "task.task_type",
+                "op": "eq",
+                "value": "music_only"
+              },
+              {
+                "field": "participation.audio.participation",
+                "op": "eq",
+                "value": "reference_only"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "field_semantics": {
+    "task_type": "路线内产物合同分类，唯一枚举来源为 routes[route].task_types。",
+    "source_mode": "Skill 中定义的创作入口/素材来源方式，不决定全部产物合同。没有独立枚举的路线显式为 null。",
+    "participation": "素材在本次创作中的参与度；路径存在不自动意味着参与。",
+    "adaptation_fidelity_and_policy": "创作权限/改编尺度字段，不映射到 source_mode。",
+    "content_class": "文本/二进制/未知的内容形态；与 kind 业务用途独立。text 必须有 declared_coverage 与 read_ranges。"
+  },
+  "condition_semantics": {
+    "truth_values": [
+      "TRUE",
+      "FALSE",
+      "UNRESOLVED"
+    ],
+    "operators": {
+      "all": "三值 AND",
+      "any": "三值 OR",
+      "not": "三值 NOT",
+      "eq": "严格相等",
+      "in": "集合包含"
+    },
+    "truth_tables": {
+      "not": {
+        "TRUE": "FALSE",
+        "FALSE": "TRUE",
+        "UNRESOLVED": "UNRESOLVED"
+      },
+      "and": {
+        "TRUE": {
+          "TRUE": "TRUE",
+          "FALSE": "FALSE",
+          "UNRESOLVED": "UNRESOLVED"
+        },
+        "FALSE": {
+          "TRUE": "FALSE",
+          "FALSE": "FALSE",
+          "UNRESOLVED": "FALSE"
+        },
+        "UNRESOLVED": {
+          "TRUE": "UNRESOLVED",
+          "FALSE": "FALSE",
+          "UNRESOLVED": "UNRESOLVED"
+        }
+      },
+      "or": {
+        "TRUE": {
+          "TRUE": "TRUE",
+          "FALSE": "TRUE",
+          "UNRESOLVED": "TRUE"
+        },
+        "FALSE": {
+          "TRUE": "TRUE",
+          "FALSE": "FALSE",
+          "UNRESOLVED": "UNRESOLVED"
+        },
+        "UNRESOLVED": {
+          "TRUE": "TRUE",
+          "FALSE": "UNRESOLVED",
+          "UNRESOLVED": "UNRESOLVED"
+        }
+      }
+    },
+    "unknown_rule": "字段缺失、非法枚举、缺少源证据或解析失败必须返回 UNRESOLVED；只有 FALSE 可判定条件不适用。UNRESOLVED 不得被折叠为 false/NOT_APPLICABLE。",
+    "condition_schema": "schemas/condition-ast.schema.json"
+  },
+  "routes": {
+    "dance": {
+      "unit": "whole_music_work",
+      "route_baseline_materials": [
+        "images",
+        "user_constraints"
+      ],
+      "source_mode_material_rules": [
+        {
+          "when": {
+            "all": [
+              {
+                "field": "task.source_mode",
+                "op": "eq",
+                "value": "reconstruct_from_video"
+              }
+            ]
+          },
+          "requires_materials": [
+            "source_videos"
+          ],
+          "skill_scope": "dance-director 的视频复刻/重建分支；不自动触发 motion_transfer 的完整迁移合同。"
+        }
+      ],
+      "task_types": {
+        "full_music_mv": {
+          "source_modes": [
+            "create_from_image",
+            "create_from_full_song",
+            "reconstruct_from_video"
+          ],
+          "participation": {
+            "audio": [
+              "creative_basis"
+            ],
+            "lyrics": [
+              "creative_basis"
+            ]
+          },
+          "required_materials": [
+            "audio",
+            "lyrics"
+          ],
+          "required_analysis_artifacts": [
+            "lyric_analysis",
+            "music_analysis(full)"
+          ],
+          "required_generated_artifacts": [
+            "cuts_manifest"
+          ],
+          "artifact_profile": "dance_whole_work",
+          "required_skills": [
+            "dance-director",
+            "dance-choreography",
+            "music-analysis",
+            "h3-camera-director",
+            "reference-mapper",
+            "h3-multimodal-prompt"
+          ],
+          "music_analysis_scope": "full"
+        },
+        "music_only": {
+          "source_modes": [
+            "create_from_image",
+            "create_from_full_song",
+            "reconstruct_from_video"
+          ],
+          "participation": {
+            "audio": [
+              "creative_basis",
+              "reference_only"
+            ],
+            "lyrics": [
+              "reference_only",
+              "not_used",
+              "absent"
+            ]
+          },
+          "conditional_materials": [
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "participation.audio.participation",
+                    "op": "eq",
+                    "value": "creative_basis"
+                  }
+                ]
+              },
+              "requires_materials": [
+                "audio"
+              ],
+              "requires_artifacts": [
+                "music_analysis(full)",
+                "cuts_manifest"
+              ]
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "participation.audio.participation",
+                    "op": "eq",
+                    "value": "reference_only"
+                  }
+                ]
+              },
+              "requires_materials": [
+                "audio"
+              ],
+              "requires_artifacts": [
+                "music_analysis(reference)"
+              ],
+              "does_not_require": [
+                "cuts_manifest",
+                "lyric_analysis"
+              ]
+            }
+          ],
+          "artifact_profile": "dance_whole_work",
+          "required_skills": [
+            "dance-director",
+            "dance-choreography",
+            "music-analysis",
+            "h3-camera-director",
+            "reference-mapper",
+            "h3-multimodal-prompt"
+          ]
+        },
+        "silent_choreography": {
+          "source_modes": [
+            "create_from_image",
+            "reconstruct_from_video"
+          ],
+          "participation": {
+            "audio": [
+              "not_used",
+              "absent"
+            ],
+            "lyrics": [
+              "reference_only",
+              "not_used",
+              "absent"
+            ]
+          },
+          "additional_materials": [],
+          "forbidden_dependencies": [
+            "music-analysis",
+            "cuts_manifest",
+            "lyric_analysis"
+          ],
+          "artifact_profile": "dance_whole_work",
+          "required_skills": [
+            "dance-director",
+            "dance-choreography",
+            "h3-camera-director",
+            "reference-mapper",
+            "h3-multimodal-prompt"
+          ]
+        },
+        "image_analysis_only": {
+          "source_modes": [
+            "analyze_image_only"
+          ],
+          "participation": {
+            "audio": [
+              "not_used",
+              "absent"
+            ],
+            "lyrics": [
+              "not_used",
+              "absent"
+            ]
+          },
+          "unit_override": "image_analysis_request",
+          "delivery_scope": [
+            "analysis_only"
+          ],
+          "additional_materials": [],
+          "artifact_profile": "image_analysis_only_override",
+          "required_skills": [
+            "dance-director"
+          ],
+          "skill_scope": "仅执行 analyze_image_only 图像分析分支；不加载编舞、音乐分析、摄影提示词或 H3 生成职责。",
+          "note": "独立分析请求，不进入 whole_music_work 的舞蹈作品交付链。"
+        }
+      },
+      "task_type_resolution": [
+        {
+          "when": {
+            "all": [
+              {
+                "field": "participation.audio.participation",
+                "op": "eq",
+                "value": "creative_basis"
+              },
+              {
+                "field": "participation.lyrics.participation",
+                "op": "eq",
+                "value": "creative_basis"
+              }
+            ]
+          },
+          "task_type": "full_music_mv"
+        },
+        {
+          "when": {
+            "all": [
+              {
+                "field": "participation.audio.participation",
+                "op": "in",
+                "value": [
+                  "creative_basis",
+                  "reference_only"
+                ]
+              },
+              {
+                "field": "participation.lyrics.participation",
+                "op": "in",
+                "value": [
+                  "reference_only",
+                  "not_used",
+                  "absent"
+                ]
+              }
+            ]
+          },
+          "task_type": "music_only"
+        },
+        {
+          "when": {
+            "all": [
+              {
+                "field": "participation.audio.participation",
+                "op": "in",
+                "value": [
+                  "not_used",
+                  "absent"
+                ]
+              },
+              {
+                "field": "participation.lyrics.participation",
+                "op": "in",
+                "value": [
+                  "reference_only",
+                  "not_used",
+                  "absent"
+                ]
+              }
+            ]
+          },
+          "task_type": "silent_choreography"
+        }
+      ],
+      "unresolved_combinations": [
+        {
+          "when": {
+            "all": [
+              {
+                "field": "participation.audio.participation",
+                "op": "in",
+                "value": [
+                  "reference_only",
+                  "not_used",
+                  "absent"
+                ]
+              },
+              {
+                "field": "participation.lyrics.participation",
+                "op": "eq",
+                "value": "creative_basis"
+              }
+            ]
+          },
+          "reason": "NO_TASK_TYPE_FOR_LYRICS_CREATIVE_BASIS_WITHOUT_AUDIO_CREATIVE_BASIS",
+          "resolution": "UNRESOLVED；不能静默归入 silent_choreography。若要支持，需新增并定义独立的 lyrics-driven task_type。"
+        }
+      ],
+      "legacy_mapping": {
+        "old_project_json_task_type": {
+          "create_from_image": {
+            "source_mode": "create_from_image"
+          },
+          "create_from_full_song": {
+            "source_mode": "create_from_full_song"
+          },
+          "reconstruct_from_video": {
+            "source_mode": "reconstruct_from_video"
+          },
+          "analyze_image_only": {
+            "source_mode": "analyze_image_only",
+            "task_type": "image_analysis_only",
+            "delivery_scope": "analysis_only"
+          }
+        },
+        "old_route_units_v4_task_types": "保留为新的合同 task_type，不迁移成 source_mode。"
+      },
+      "reference_video_route_split": {
+        "route_dance": "从源视频分析动作/镜头，再据此重新创作舞蹈作品；仍按 audio/lyrics participation 决定 dance.task_type。",
+        "route_motion_transfer": "用户目标是把完整源动作序列迁移到目标人物/引擎，并需要 motion_sequence、identity_map、handoffs、losses 等迁移合同。",
+        "decision_rule": "依据用户任务目标和必需交付物分流，不按参考视频数量自动分流。"
+      },
+      "action_library_requirement": {
+        "route_baseline_required": false,
+        "required_when_any": [
+          "用户明确要求完整动作库读取",
+          "用户明确要求使用/改编指定库条目",
+          "动作级来源聚合结果为 library_derived/adapted/mixed",
+          "task_type/source_mode 专项合同显式依赖完整动作库"
+        ],
+        "not_required_when": "作品级来源经动作级事实证实为 original，且不存在用户要求、task/source_mode 或正式设计依赖。entries=[]、chain=null 不单独证明未读取。"
+      }
+    },
+    "drama": {
+      "unit": "episode",
+      "task_types": {
+        "episode": {
+          "source_modes": [
+            null
+          ],
+          "materials": [
+            "script",
+            "characters",
+            "locations",
+            "images",
+            "user_constraints"
+          ],
+          "required_artifacts": [
+            "creative_context",
+            "drama_plan",
+            "episode_master",
+            "prompts"
+          ],
+          "note": "adaptation_fidelity 是改编授权尺度，不是 source_mode。"
+        }
+      }
+    },
+    "motion_transfer": {
+      "unit": "full_source_motion_sequence",
+      "task_types": {
+        "full_source_motion_sequence": {
+          "source_modes": [
+            null
+          ],
+          "materials": [
+            "source_videos",
+            "images",
+            "user_constraints",
+            "execution"
+          ],
+          "required_artifacts": [
+            "creative_context",
+            "reverse_reports",
+            "motion_sequence",
+            "transfer_plan",
+            "transfer_master",
+            "prompts"
+          ],
+          "note": "motion_sequence.mode 的 single_source/multi_continuous/multi_independent 是设计产物内部模式，不是 source_mode。"
+        }
+      }
+    },
+    "galgame": {
+      "unit": "story_arc",
+      "task_types": {
+        "story_arc": {
+          "source_modes": [
+            null
+          ],
+          "materials": [
+            "story",
+            "characters",
+            "locations",
+            "images",
+            "user_constraints"
+          ],
+          "required_artifacts": [
+            "creative_context",
+            "story_master",
+            "story_master_md",
+            "prompts"
+          ],
+          "note": "source.adaptation_policy 与 adaptation_rights 是改编策略/权限，不是 source_mode。"
+        }
+      }
+    }
+  },
+  "path_policy": {
+    "mode": "posix_project_relative",
+    "schema_pattern": "^(?!/)(?!.*\\\\)(?![A-Za-z]:)(?!.*:)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)(?!.*[\\u0000-\\u001F\\u007F-\\u009F<>\"|?*])(?!(?:.*/)?(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Ll][Oo][Cc][Kk]\\$|[Cc][Oo][Nn][Ii][Nn]\\$|[Cc][Oo][Nn][Oo][Uu][Tt]\\$|[Cc][Oo][Mm][1-9¹²³]|[Ll][Pp][Tt][1-9¹²³])(?:\\.|/|$))(?!(?:.*/)?[^/]*[ .](?:/|$)).+$",
+    "resolver": "project_root.resolve(strict=True) -> target.resolve(strict=True) -> relative_to(project_root) -> symlink/junction escape check",
+    "reject": [
+      "absolute_path",
+      "backslash",
+      "drive_letter",
+      "colon",
+      "unc",
+      "dot_segment",
+      "dotdot_segment",
+      "empty_segment",
+      "trailing_slash",
+      "control_char",
+      "windows_forbidden_char",
+      "windows_reserved_name",
+      "trailing_dot_or_space",
+      "symlink_escape",
+      "junction_escape",
+      "non_regular_file"
+    ]
+  },
+  "resolver_requirements": {
+    "source_id_unique": "global per creative_context",
+    "tool_owned_fields": [
+      "locked_snapshot",
+      "verification",
+      "input_fingerprint"
+    ],
+    "untrusted_ai_fields": [
+      "integrity",
+      "required_by_contract",
+      "input_status"
+    ],
+    "unknown_condition": "UNRESOLVED_NOT_FALSE",
+    "path_resolution": "schema rejects malformed path; resolver verifies resolve(strict=True), relative_to(project_root), symlink/junction chain, and S_ISREG; schema acceptance is not enough.",
+    "lock": "computed.lock is resolver-owned; five fields; state in UNLOCKED/INCOMPLETE/LOCKED/STALE; current_fingerprint re-derived at validation time.",
+    "toctou": "content is read from one open handle; hashes/bytes/lines/stat come from that handle; path-level checks and content checks share the same handle when the OS permits.",
+    "freshness": "one context lock per stage; freshness snapshot is carried into the stage and rechecked at contract/preflight without being replaced by a later stage.",
+    "route_validators": "route-validators/v1 registry in core/quality/route-validators.json; each validator declares stages, delivery_scopes, inputs, emits, legacy origins, disposition, tests.",
+    "stage_model": {
+      "design": "design_only",
+      "prompts": "prompts",
+      "build": "build",
+      "preflight": "build",
+      "generate": "generate"
+    }
+  },
+  "c0_revision": "0.10.0-C0-rev1"
+}

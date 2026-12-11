@@ -1,0 +1,288 @@
+{
+  "schema": "0.10.0-C0-test-vectors/v1",
+  "path_security_vectors": [
+    {
+      "path": "refs/a.png",
+      "expected": "ACCEPT"
+    },
+    {
+      "path": "中文/图.png",
+      "expected": "ACCEPT"
+    },
+    {
+      "path": "a/.hidden",
+      "expected": "ACCEPT"
+    },
+    {
+      "path": "refs/a b.png",
+      "expected": "ACCEPT"
+    },
+    {
+      "path": "refs/./a.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs//a.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/a.png/",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/a//b.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/../a.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "../a.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "/abs/a.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs\\a.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "C:secret.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "C:/secret.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "\\\\server\\share\\x.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/NUL.txt",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/con",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/COM1.log",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/name.",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/name ",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/<bad>.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/a\u0000b.txt",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/a\u001fb.txt",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/ab.txt",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/a|b.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/a?.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/a*.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/a\"b.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/LPT1",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/clock$",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/CONIN$",
+      "expected": "REJECT"
+    }
+  ],
+  "lock_state_vectors": [
+    {
+      "state": "UNLOCKED",
+      "attempted_at": null,
+      "locked_at": null,
+      "input_fingerprint": null,
+      "current_fingerprint": null,
+      "expected": "VALID"
+    },
+    {
+      "state": "INCOMPLETE",
+      "attempted_at": "2026-12-11T00:00:00+08:00",
+      "locked_at": null,
+      "input_fingerprint": null,
+      "current_fingerprint": null,
+      "expected": "VALID"
+    },
+    {
+      "state": "LOCKED",
+      "attempted_at": "2026-12-11T00:00:00+08:00",
+      "locked_at": "2026-12-11T00:00:01+08:00",
+      "input_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "current_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "expected": "VALID"
+    },
+    {
+      "state": "STALE",
+      "attempted_at": "2026-12-11T00:00:00+08:00",
+      "locked_at": "2026-12-11T00:00:01+08:00",
+      "input_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "current_fingerprint": null,
+      "expected": "VALID"
+    },
+    {
+      "state": "LOCKED",
+      "attempted_at": "2026-12-11T00:00:00+08:00",
+      "locked_at": "2026-12-11T00:00:01+08:00",
+      "input_fingerprint": null,
+      "current_fingerprint": null,
+      "expected": "REJECT"
+    }
+  ],
+  "availability_vectors": [
+    {
+      "availability": "PRESENT",
+      "expected": "ACCEPT"
+    },
+    {
+      "availability": "MISSING",
+      "expected": "ACCEPT"
+    },
+    {
+      "availability": "UNRESOLVED",
+      "expected": "ACCEPT"
+    },
+    {
+      "availability": "NOT_APPLICABLE",
+      "expected": "REJECT"
+    }
+  ],
+  "gate_source_vectors": [
+    {
+      "scope_state": "IN_SCOPE",
+      "requirement_state": "REQUIRED",
+      "availability": "PRESENT",
+      "expected": "ACCEPT"
+    },
+    {
+      "scope_state": "NOT_IN_SCOPE",
+      "requirement_state": "OPTIONAL",
+      "availability": "PRESENT",
+      "expected": "ACCEPT"
+    },
+    {
+      "scope_state": "UNRESOLVED",
+      "requirement_state": "UNRESOLVED",
+      "availability": "UNRESOLVED",
+      "expected": "ACCEPT"
+    },
+    {
+      "scope_state": "OUT",
+      "requirement_state": "REQUIRED",
+      "availability": "PRESENT",
+      "expected": "REJECT"
+    },
+    {
+      "scope_state": "IN_SCOPE",
+      "requirement_state": "MAYBE",
+      "availability": "PRESENT",
+      "expected": "REJECT"
+    },
+    {
+      "scope_state": "IN_SCOPE",
+      "requirement_state": "REQUIRED",
+      "availability": "NOT_APPLICABLE",
+      "expected": "REJECT"
+    }
+  ],
+  "condition_migration_vectors": {
+    "artifact_condition_occurrences": 17,
+    "unique_artifact_conditions": 11,
+    "material_condition_occurrences": 3,
+    "expected_ast_ops": [
+      "eq",
+      "in"
+    ],
+    "expected_truth_values": [
+      "TRUE",
+      "FALSE",
+      "UNRESOLVED"
+    ]
+  },
+  "route_validator_vectors": [
+    {
+      "validator_id": "dance.image-analysis-only-boundary",
+      "route": "dance",
+      "expected": "REGISTERED"
+    },
+    {
+      "validator_id": "drama.prompt-naming",
+      "route": "drama",
+      "expected": "REGISTERED"
+    },
+    {
+      "validator_id": "drama.job-context-freshness",
+      "route": "drama",
+      "expected": "REGISTERED"
+    },
+    {
+      "validator_id": "drama.series-completion",
+      "route": "drama",
+      "expected": "REGISTERED"
+    },
+    {
+      "validator_id": "galgame.story-master-context",
+      "route": "galgame",
+      "expected": "REGISTERED"
+    },
+    {
+      "validator_id": "dance.forbidden-artifacts",
+      "route": "dance",
+      "expected": "REGISTERED"
+    },
+    {
+      "validator_id": "drama.forbidden-artifacts",
+      "route": "drama",
+      "expected": "REGISTERED"
+    },
+    {
+      "validator_id": "motion_transfer.forbidden-artifacts",
+      "route": "motion_transfer",
+      "expected": "REGISTERED"
+    },
+    {
+      "validator_id": "galgame.forbidden-artifacts",
+      "route": "galgame",
+      "expected": "REGISTERED"
+    }
+  ]
+}
