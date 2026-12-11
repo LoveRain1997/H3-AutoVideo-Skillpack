@@ -32,15 +32,22 @@ IMAGE_AUX = ("qwen3vl_8b_int8_convrot", "qwen_image_2.1_vae_bf16", "一致性无
 VIDEO_STACK = ("minimax_h3_hybrid_fl2va_ref2va", "minimax_h3_video_vae_int8_convrot", "qwen3vl_32b_minimax_h3")
 
 # 任务 → 需要哪条栈、哪个模板。模板缺失与权重缺失是两种不同的阻塞，分开报。
+# wired=False 表示“文件和权重齐了也跑不起来”：执行链路还没有这条分支。
+# 不写这一项等于用“模板存在”冒充“任务可用”，环境一变就会误报 ready。
 TASK_SPECS = {
     "image.t2i": {"engine": "tela+h3-image", "stack": "image_tela_ok",
-                  "template": "templates/tela/image/h3-image-t2i.json"},
+                  "template": "templates/tela/image/h3-image-t2i.json",
+                  "wired": False,
+                  "unwired_reason": "runner 没有 image 任务分支；build 只认 tela-image.json"},
     "image.i2i": {"engine": "tela+h3-image", "stack": "image_tela_ok",
-                  "template": "templates/tela/image/h3-image-i2i.json"},
+                  "template": "templates/tela/image/h3-image-i2i.json",
+                  "wired": False,
+                  "unwired_reason": "runner 没有 image 任务分支；build 只认 tela-image.json"},
     "image.t2i.comfyui": {"engine": "comfyui+qwen2.1", "stack": "image_comfy_ok",
                           "template": None},
     "video.ref2va": {"engine": "tela+h3-ref2va", "stack": "video_stack_ok",
-                     "template": "templates/tela/tela-video-ref2va.json"},
+                     "template": "templates/tela/tela-video-ref2va.json",
+                     "wired": True},
 }
 
 
@@ -212,6 +219,9 @@ def main() -> int:
             return {"task": task, "ready": False, "known_tasks": sorted(TASK_SPECS),
                     "blocked_by": [f"未知任务：{task}"]}
         blocked = []
+        if spec.get("wired") is False:
+            # 放最前：这一条不修，后面权重和模板齐了也白搭
+            blocked.append("执行链路未接通：" + str(spec.get("unwired_reason") or "runner 没有该任务分支"))
         if not models.get(spec["stack"]):
             blocked.append(f"权重栈缺失（{spec['stack']}）："
                            f"跑 python tools/tela_env.py setup plan 看官方下载命令")
