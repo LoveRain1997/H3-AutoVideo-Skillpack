@@ -37,6 +37,8 @@ from pathlib import Path
 import condition_ast as ca
 import creative_context_resolver as ccr
 import gate_status
+import review_receipt as rr
+import route_validators as rv
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = ROOT / "core" / "quality" / "route-units.json"
@@ -222,7 +224,14 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         except (OSError, ValueError):
             pass
     ctx["has_decisions"] = (root / "task" / "common" / "decisions.jsonl").is_file()
-    ctx["review_ran"] = (root / "task" / "art-review.md").is_file() or (root / "task" / "reviews").is_dir()
+    review_block = rr.read_review_state(root)
+    ctx["review_state"] = review_block["state"]
+    # A validated receipt is authoritative.  Historical projects without a
+    # receipt keep the old art-review.md fallback; once a receipt exists but is
+    # invalid, the fallback is not allowed to turn it green.
+    has_receipt = (root / rr.RECEIPT_REL).is_file()
+    ctx["review_ran"] = review_block["state"] == "REVIEWED" or (
+        not has_receipt and (root / "task" / "art-review.md").is_file())
 
     plan_doc = None
     if route == "drama":
@@ -362,85 +371,103 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         else:
             res.add("prompts", "PRESENT", f"{len(files)} file(s); count source {src!r} unreadable")
 
-    # 3. drama: prompt naming must be jobNN, never segNN
-    if route == "drama" and scope in ("prompts", "build", "generate"):
-        strays = sorted((root / "prompts").glob("seg*.md")) if (root / "prompts").is_dir() else []
-        if strays:
-            res.add("prompts", "BLOCKED",
-                    f"drama delivery must use jobNN.md; found {len(strays)} seg*.md",
-                    "E_PROMPT_NAMING", error=True)
-
-    # 4. freshness: derived contexts must record the current plan hash
-    if route == "drama" and plan_doc is not None and scope in ("prompts", "build", "generate"):
-        plan_sha = sha256_of(root / "task" / "drama" / "drama-plan.json")
-        cdir = root / "task" / "generation" / "contexts"
-        if cdir.is_dir():
-            stale, fresh, nohash = [], 0, []
-            for f in sorted(cdir.glob("*.json")):
-                try:
-                    d = load_json(f)
-                except (OSError, ValueError):
-                    continue
-                hashes = d.get("input_hashes") or {}
-                vals = {v for v in hashes.values() if isinstance(v, str)}
-                if not vals:
-                    nohash.append(f.name)
-                elif plan_sha in vals:
-                    fresh += 1
-                else:
-                    stale.append(f.name)
-            res.fact("contexts_fresh", fresh)
-            if stale:
-                res.add("job_contexts", "STALE",
-                        f"contexts do not match current drama-plan sha256: {stale[:6]}",
-                        "E_FRESHNESS", error=True)
-            elif nohash:
-                res.add("job_contexts", "PRESENT",
-                        f"{len(nohash)} context(s) record no input hash; rerun the compiler to bind freshness",
-                        "N_NO_INPUT_HASH")
-            else:
-                res.add("job_contexts", "VALID", f"{fresh} context(s) bound to current plan hash")
-
-    # 5. series completion
-    if route == "drama" and series:
-        count = series.get("episode_count")
-        rng = series.get("episode_range") or ([1, count] if count else None)
-        eps = series.get("episodes") or []
-        declared = {e.get("episode_id"): e for e in eps if isinstance(e, dict)}
-        res.fact("series_episodes_declared", len(declared))
-        if series_root and not declared:
-            res.add("series", "BLOCKED",
-                    "series declares no episodes; an empty container is not a delivery",
-                    "E_SERIES_EMPTY", error=True)
-        if manifest.get("status") == "completed" and rng:
-            want = {f"EP{i:02d}" for i in range(rng[0], rng[1] + 1)}
-            missing = sorted(want - set(declared))
-            if missing:
-                res.add("series", "BLOCKED",
-                        f"manifest marked completed but episodes not delivered: {missing}",
-                        "E_SERIES_INCOMPLETE", error=True)
-        for eid, e in sorted(declared.items()):
-            if e.get("status") not in ("prompts_ready", "completed"):
-                continue
-            ep_root = root / e["path"] if e.get("path") else root
-            ok_plan = (ep_root / "task" / "drama" / "drama-plan.json").is_file() or \
-                      (ep_root / "task" / "drama" / f"drama-plan-{eid.lower()}.json").is_file()
-            ok_prompts = any((ep_root / "prompts").glob("job*.md")) if (ep_root / "prompts").is_dir() else \
-                any(p.is_dir() and any(p.glob("job*.md")) for p in ep_root.glob("prompts*"))
-            if not ok_plan or not ok_prompts:
-                res.add(f"series:{eid}", "BLOCKED",
-                        f"declared {e.get('status')} but plan={ok_plan} prompts={ok_prompts} under {e.get('path') or '.'}",
-                        "E_SERIES_EPISODE", error=True)
-            else:
-                res.add(f"series:{eid}", "VALID", "plan + prompts present")
-
-    # 6. forbidden files
-    for spec in _forbidden_files(route):
-        p = root / spec
-        if p.exists():
-            res.add("forbidden", "BLOCKED", f"{spec} is a retired/duplicate product and must not exist",
-                    "E_FORBIDDEN_ARTIFACT", error=True)
+    # 3-6. route validators: selection comes from core/quality/route-validators.json
+    _run_registered_validators(root, res, route, scope, ctx.get("task_type"),
+                               plan_doc, manifest, series, series_root)
     return ctx
+
+
+def _run_registered_validators(root: Path, res: Result, route: str, scope: str,
+                               task_type: str | None, plan_doc, manifest: dict,
+                               series: dict, series_root: bool) -> None:
+    stage = {"design_only": "design", "prompts": "prompts", "build": "build",
+             "generate": "build"}.get(scope, scope)
+    ids = {v.get("validator_id") for v in rv.select(route, stage, scope, task_type)}
+    if "drama.prompt-naming" in ids:
+        _check_prompt_naming(root, res)
+    if "drama.job-context-freshness" in ids and plan_doc is not None:
+        _check_job_context_freshness(root, res)
+    if "drama.series-completion" in ids and series:
+        _check_series_completion(root, res, manifest, series, series_root)
+    for spec in _forbidden_files(route, scope, task_type):
+        if (root / spec).exists():
+            res.add("forbidden", "BLOCKED",
+                    f"{spec} is a retired/duplicate product and must not exist",
+                    "E_FORBIDDEN_ARTIFACT", error=True)
+
+
+def _check_prompt_naming(root: Path, res: Result) -> None:
+    strays = sorted((root / "prompts").glob("seg*.md")) if (root / "prompts").is_dir() else []
+    if strays:
+        res.add("prompts", "BLOCKED",
+                f"drama delivery must use jobNN.md; found {len(strays)} seg*.md",
+                "E_PROMPT_NAMING", error=True)
+
+
+def _check_job_context_freshness(root: Path, res: Result) -> None:
+    plan_sha = sha256_of(root / "task" / "drama" / "drama-plan.json")
+    cdir = root / "task" / "generation" / "contexts"
+    if not cdir.is_dir():
+        return
+    stale, fresh, nohash = [], 0, []
+    for f in sorted(cdir.glob("*.json")):
+        try:
+            d = load_json(f)
+        except (OSError, ValueError):
+            continue
+        hashes = d.get("input_hashes") or {}
+        vals = {v for v in hashes.values() if isinstance(v, str)}
+        if not vals:
+            nohash.append(f.name)
+        elif plan_sha in vals:
+            fresh += 1
+        else:
+            stale.append(f.name)
+    res.fact("contexts_fresh", fresh)
+    if stale:
+        res.add("job_contexts", "STALE",
+                f"contexts do not match current drama-plan sha256: {stale[:6]}",
+                "E_FRESHNESS", error=True)
+    elif nohash:
+        res.add("job_contexts", "PRESENT",
+                f"{len(nohash)} context(s) record no input hash; rerun the compiler to bind freshness",
+                "N_NO_INPUT_HASH")
+    else:
+        res.add("job_contexts", "VALID", f"{fresh} context(s) bound to current plan hash")
+
+
+def _check_series_completion(root: Path, res: Result, manifest: dict,
+                             series: dict, series_root: bool) -> None:
+    count = series.get("episode_count")
+    rng = series.get("episode_range") or ([1, count] if count else None)
+    eps = series.get("episodes") or []
+    declared = {e.get("episode_id"): e for e in eps if isinstance(e, dict)}
+    res.fact("series_episodes_declared", len(declared))
+    if series_root and not declared:
+        res.add("series", "BLOCKED",
+                "series declares no episodes; an empty container is not a delivery",
+                "E_SERIES_EMPTY", error=True)
+    if manifest.get("status") == "completed" and rng:
+        want = {f"EP{i:02d}" for i in range(rng[0], rng[1] + 1)}
+        missing = sorted(want - set(declared))
+        if missing:
+            res.add("series", "BLOCKED",
+                    f"manifest marked completed but episodes not delivered: {missing}",
+                    "E_SERIES_INCOMPLETE", error=True)
+    for eid, e in sorted(declared.items()):
+        if e.get("status") not in ("prompts_ready", "completed"):
+            continue
+        ep_root = root / e["path"] if e.get("path") else root
+        ok_plan = (ep_root / "task" / "drama" / "drama-plan.json").is_file() or \
+                  (ep_root / "task" / "drama" / f"drama-plan-{eid.lower()}.json").is_file()
+        ok_prompts = any((ep_root / "prompts").glob("job*.md")) if (ep_root / "prompts").is_dir() else \
+            any(p.is_dir() and any(p.glob("job*.md")) for p in ep_root.glob("prompts*"))
+        if not ok_plan or not ok_prompts:
+            res.add(f"series:{eid}", "BLOCKED",
+                    f"declared {e.get('status')} but plan={ok_plan} prompts={ok_prompts} under {e.get('path') or '.'}",
+                    "E_SERIES_EPISODE", error=True)
+        else:
+            res.add(f"series:{eid}", "VALID", "plan + prompts present")
 
 
 def _iter_leaves(doc: dict, key: str):
@@ -467,7 +494,13 @@ _FORBIDDEN = {
 }
 
 
-def _forbidden_files(route: str) -> list[str]:
+def _forbidden_files(route: str, scope: str | None = None,
+                     task_type: str | None = None) -> list[str]:
+    """Registry is authoritative; the literal map is a compatibility fallback
+    for an old install where core/quality/route-validators.json is absent."""
+    paths = rv.forbidden_paths(route, scope=scope, task_type=task_type)
+    if paths:
+        return paths
     return _FORBIDDEN.get(route, [])
 
 
