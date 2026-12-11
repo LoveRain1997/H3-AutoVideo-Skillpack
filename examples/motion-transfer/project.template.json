@@ -1,5 +1,5 @@
 {
-  "_comment": "motion_transfer 项目模板（与 Runner project.json 契约一致）。前置：工作流必须是无 GetNode/SetNode 的干净 API 导出；转换器必须无 [VIRTUAL NODE]/[BROKEN REF] 警告。动作参考视频按段放 scene.video_ref（或顶层 source_video），Runner 自动上传到 CF input 并映射 ref_videos。",
+  "_comment": "motion_transfer 项目模板（与 Runner project.json 契约一致）。前置：工作流必须是无 GetNode/SetNode 的干净 API 导出；转换器必须无 [VIRTUAL NODE]/[BROKEN REF] 警告。动作参考视频按段放 scene.video_ref（或顶层 source_video）。video_input 故意留空：必须先定位该工作流真实的 VHS_LoadVideo 节点再补映射，不能把文件名写进 H3 的 ref_videos 消费槽。",
   "mode": "motion_transfer",
   "server": "http://127.0.0.1:8188",
   "source_video": "reference_motion.mp4",
@@ -16,7 +16,6 @@
   "video_workflow": "workflow.api.json",
   "video_map": {
     "prompt": {"node": "265", "field": "prompt", "source": "prompt"},
-    "video_input": {"node": "265", "field": "ref_videos.ref_video_0", "source": "source_video"},
     "image_input": {"node": "265", "placeholder_field": "ref_images.ref_image_{i}"},
     "audio_input": {"node": "265", "placeholder_field": "ref_audios.ref_audio_{i}"},
     "seed": {"node": "256", "field": "noise_seed"},

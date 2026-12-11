@@ -1,5 +1,5 @@
 {
-  "_note": "动作迁移示例（对应 examples/motion-transfer/project.template.json，节点号来自那份模板，换工作流后必须重新定位）。源视频与各段的时间范围写在显式段列表里，模板把列表上的合法字段原样并入。",
+  "_note": "动作迁移示例（对应 examples/motion-transfer/project.template.json）。节点号只对应示例工作流；video_input 故意留空：它必须指向该工作流里真实的 VHS_LoadVideo 节点（不是 H3 的 ref_videos），派生后由 AI 补上并复检。",
   "schema": "build-config/v1",
   "mode": "motion_transfer",
   "source_video": "reference_motion.mp4",
@@ -17,7 +17,6 @@
   "video_workflow": "workflow.api.json",
   "video_map": {
     "prompt": {"node": "265", "field": "prompt", "source": "prompt"},
-    "video_input": {"node": "265", "field": "ref_videos.ref_video_0", "source": "source_video"},
     "image_input": {"node": "265", "field": "ref_images.ref_image_{i}", "placeholder_field": "ref_images.ref_image_{i}"},
     "audio_input": {"node": "265", "field": "ref_audios.ref_audio_{i}", "placeholder_field": "ref_audios.ref_audio_{i}"},
     "seed": {"node": "256", "field": "noise_seed"},

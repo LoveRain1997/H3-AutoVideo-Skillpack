@@ -41,4 +41,6 @@ H3 节点（`MiniMaxH3ReferenceToVideo`）：
 
 Runner 复用 `runner/run_all.py` 的状态机 / 服务发现 / WS 真实进度 / 断线恢复 / 静默模式 /
 文件续传 / ffmpeg 合成；动作迁移的 project.json 在 `video_map` 里增加 `video_input` 映射
-（字段值=上传到 CF 的视频文件名），其余与 dance/drama 一致。
+（字段值=上传到 CF 的视频文件名）。**映射的 node 必须指向工作流里真实的 `VHS_LoadVideo`
+加载节点，不能指向 H3 的 `ref_videos.ref_video_0` 消费槽**；示例模板故意不写死这个节点号，
+先定位再补，补完用引擎能力快照复检为 `available` 才可执行。
