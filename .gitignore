@@ -63,3 +63,6 @@ script-analysis/
 # 本地 EXE 打包环境与产物（不进分发包）
 .build-venv/
 dist/
+
+# Galgame 资产状态：本地运行状态，随工程走不进仓库
+.galgame_assets_state.json

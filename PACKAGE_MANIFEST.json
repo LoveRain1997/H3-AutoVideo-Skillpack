@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 75056,
-      "sha256": "6a759eb85dc57049d8b8dcf69a9a92deb067b6f43d48d9f4cfeecbff85b755c7"
+      "sha256": "3d5f4b459cf44b2a96d49408ee284e4c2b1fdaca5d28f35b0960378d30d4bdd1"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -397,18 +397,18 @@
     },
     {
       "path": "examples/build-config.tela-dance.example.json",
-      "bytes": 4473,
-      "sha256": "e213d014b9d322652bc5dde6f800cd566a245e311c50ddb604c37ba6e3b8472f"
+      "bytes": 4748,
+      "sha256": "b01e8f8fd30eadca77bf351788a8f3911b76e45b94a4c955cc4ff55d6cfe621d"
     },
     {
       "path": "examples/build-config.tela-drama.example.json",
-      "bytes": 3308,
-      "sha256": "a420a8cd9fcc965bb926d97991c2ee75798327f981e548781e3c448230e625e2"
+      "bytes": 3708,
+      "sha256": "716e152ade22bf2a9224f9f2652ada8cd563246e58b0328851e02f59d106b53c"
     },
     {
       "path": "examples/build-config.tela-motion-transfer.example.json",
-      "bytes": 4144,
-      "sha256": "5fae3a310f4bb2d21f7ba728754e52f0f8f2c94545332a4ce8a1789fdb4d9be9"
+      "bytes": 4738,
+      "sha256": "bb3caaa366d3cbb64466456ef15f5b972ac4e9f2c60f633be77dc11229f9248a"
     },
     {
       "path": "examples/drama/capability-registry.json",
@@ -1112,8 +1112,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 139606,
-      "sha256": "40d2376971d0cd09a9e619cbc637ee39707c5aae03804135cf3c3176a4c94e8a"
+      "bytes": 140471,
+      "sha256": "b93b3d6f2e94c7b281de2ce9ebd6560f490bcb89b049c2ad31484847def12557"
     },
     {
       "path": "templates/extra_model_paths.yaml",
@@ -1322,8 +1322,8 @@
     },
     {
       "path": "tests/test_build_template.py",
-      "bytes": 38597,
-      "sha256": "d65d487b37e59deea72ce1bbb183a837deba20ea96e9ddaaf9051974d222c0ea"
+      "bytes": 39082,
+      "sha256": "c22eb27ec543a305e1567c4851bde549b90b0ac875cf82424883964c4c433c5d"
     },
     {
       "path": "tests/test_compat.py",
@@ -1497,8 +1497,8 @@
     },
     {
       "path": "tests/test_runner_tela.py",
-      "bytes": 78423,
-      "sha256": "04fe4bc5c4a95f5d32b08389e267b35d342ec28d64c96008c0a2f3505b75310c"
+      "bytes": 78577,
+      "sha256": "ab1d00cc871ce18d002fd8ab9cf37c55da8a2212f8b910d6a9bef13c620fa5a6"
     },
     {
       "path": "tests/test_runner_ui_to_api.py",
