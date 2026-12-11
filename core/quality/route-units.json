@@ -841,9 +841,9 @@
     },
     "drama_plan": {
       "path": "task/drama/drama-plan.json",
-      "validator": "tools/check_deliverables.py --stage design（schema 校验）+ tools/final_format.py（格式）",
+      "validator": "tools/check_deliverables.py --stage design",
       "schema": "schemas/drama-plan-v2.schema.json",
-      "note": "schema 合规由 check_deliverables 按 drama-plan-v2 校验；格式与提示词由 final_format 校验；计划写得对不对最终由一轮评审核对"
+      "note": "schema 合规由 check_deliverables 按 drama-plan-v2 校验；格式与提示词另由 tools/final_format.py 校验；计划写得对不对最终由一轮评审核对"
     },
     "reverse_reports": {
       "path": "reverse-engineering/",

@@ -101,6 +101,33 @@ CF_TYPES = {
 }
 
 
+def _parse_extra_model_paths(text: str) -> dict:
+    """不依赖 PyYAML 的极简解析：extra_model_paths.yaml 只有两级 `key: value`。
+
+    没装 PyYAML 时不能静默返回空——那会让模型清单少一个来源，看上去像「本机
+    没有模型」。这里按缩进认层级，值去引号、去行内注释，认不出的行直接跳过。
+    """
+    data: dict = {}
+    cur: dict | None = None
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].rstrip()
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
+        key, sep, val = line.strip().partition(":")
+        if not sep:
+            continue
+        key = key.strip().strip("'\"")
+        val = val.strip().strip("'\"")
+        if not key:
+            continue
+        if not val:
+            cur = data.setdefault(key, {})
+        elif cur is not None and indent > 0:
+            cur[key] = val
+    return data
+
+
 def comfyui_paths(project_dir: Path | None = None, extra=()) -> tuple[list[Path], dict, list[str]]:
     """CF 的模型来源。
 
@@ -143,11 +170,15 @@ def comfyui_paths(project_dir: Path | None = None, extra=()) -> tuple[list[Path]
     if project_dir:
         yml = Path(project_dir) / "extra_model_paths.yaml"
         if yml.is_file():
-            try:
+            text = yml.read_text(encoding="utf-8")
+            data = None
+            try:                              # 装了 PyYAML 就用它，解析失败再降级
                 import yaml
-                data = yaml.safe_load(yml.read_text(encoding="utf-8")) or {}
+                data = yaml.safe_load(text) or {}
             except Exception:
-                data = {}
+                data = None
+            if not isinstance(data, dict):
+                data = _parse_extra_model_paths(text)
             sections = [s for s in (data or {}).values() if isinstance(s, dict)]
             for section in sections:
                 base = str(section.get("base_path") or "")

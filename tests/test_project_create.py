@@ -21,13 +21,18 @@ CLI = REPO / "scripts" / "h3av.py"
 ENTRY = REPO / "launcher" / "entry.py"
 
 
-def run_cli(home: Path, *args: str) -> tuple[int, str]:
+def run_cli(home: Path, *args: str, extra_env: dict | None = None) -> tuple[int, str]:
     env = dict(os.environ, H3AV_HOME=str(home), PYTHONUTF8="1",
                PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1",
                H3AV_DISABLE_TELA_PROBE="1")
+    env.update(extra_env or {})
     r = subprocess.run([sys.executable, "-X", "utf8", "-B", str(CLI), *args],
                        capture_output=True, text=True, encoding="utf-8", env=env)
     return r.returncode, (r.stdout or "") + (r.stderr or "")
+
+
+# 工程内双 bat 默认停用（问题未清零前不进主流程），要显式开启才产出。
+BATS_ON = {"H3AV_LAUNCHER_BATS": "1"}
 
 
 class ProjectCreateTests(unittest.TestCase):
@@ -40,7 +45,7 @@ class ProjectCreateTests(unittest.TestCase):
     def test_dance_skeleton_is_created_and_registered(self):
         target = self.projects / "dance_001"
         code, out = run_cli(self.home, "project", "create", str(target),
-                            "--template", "dance", "--json")
+                            "--template", "dance", "--json", extra_env=BATS_ON)
         self.assertEqual(code, 0, out)
         doc = json.loads(out)
         for rel in ("task/build.py", "run_all.py", "start_gen.ps1", "一键启动.bat",
@@ -53,6 +58,15 @@ class ProjectCreateTests(unittest.TestCase):
         self.assertEqual(cfg["scenes"]["prompt_file"], "prompts/seg{nn}.md")
         reg = json.loads((self.home / "projects" / "registry.json").read_text(encoding="utf-8"))
         self.assertEqual([p["path"] for p in reg["projects"]], [str(target.resolve())])
+
+    def test_launcher_bats_are_opt_in(self):
+        """默认不产双 bat：它们是尚未过关的入口，不能悄悄进新建工程。"""
+        target = self.projects / "no_bats"
+        code, out = run_cli(self.home, "project", "create", str(target))
+        self.assertEqual(code, 0, out)
+        self.assertFalse((target / "H3AutoVideo.bat").exists())
+        self.assertFalse((target / "启动工程台.bat").exists())
+        self.assertTrue((target / "一键启动.bat").is_file())
 
     def test_drama_skeleton_uses_job_prompts(self):
         target = self.projects / "drama_001"
@@ -75,7 +89,7 @@ class ProjectCreateTests(unittest.TestCase):
 
     def test_project_bats_run_and_ui_entrypoints(self):
         target = self.projects / "dance_002"
-        code, out = run_cli(self.home, "project", "create", str(target))
+        code, out = run_cli(self.home, "project", "create", str(target), extra_env=BATS_ON)
         self.assertEqual(code, 0, out)
         # H3AutoVideo.bat：无参=构建+生成（skill 契约），带参=透传 CLI
         run_bat = (target / "H3AutoVideo.bat").read_text(encoding="utf-8-sig")

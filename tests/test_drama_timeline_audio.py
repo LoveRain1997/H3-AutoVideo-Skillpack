@@ -145,12 +145,18 @@ class PlanCheckTests(unittest.TestCase):
         self.assertEqual(codes(self.run_checks(plan())), [])
 
     def test_generation_window_is_4_to_15_seconds(self):
+        """4-15s 是 H3 单次生成的硬上限，不是风格建议：越界必须在构建前拦停。"""
         p = plan()
         scene_of(p)["jobs"][0]["duration_seconds"] = 16
-        self.assertEqual(codes(self.run_checks(p)), [])
-        self.assertIn("N_DURATION_RANGE", notes(self.run_checks(p)))
+        r = self.run_checks(p)
+        self.assertIn("E_DURATION_LIMIT", codes(r))
+        p = plan()
         scene_of(p)["jobs"][0]["duration_seconds"] = 3
-        self.assertIn("N_DURATION_RANGE", notes(self.run_checks(p)))
+        r = self.run_checks(p)
+        self.assertIn("E_DURATION_LIMIT", codes(r))
+        p = plan()
+        scene_of(p)["jobs"][0]["duration_seconds"] = 12
+        self.assertEqual(codes(self.run_checks(p)), [])
 
     def test_scene_windows_must_tile_the_scene(self):
         p = plan()
