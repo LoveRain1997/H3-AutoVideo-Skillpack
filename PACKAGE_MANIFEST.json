@@ -3,7 +3,7 @@
   "version": "0.9.24",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 415,
+  "file_count": 417,
   "files": [
     {
       "path": ".gitignore",
@@ -207,8 +207,8 @@
     },
     {
       "path": "core/quality/tela-capability-units.md",
-      "bytes": 4110,
-      "sha256": "0648f5f676c5198c90d1751c742c52bf3ec30d5d24c4208ae58eed8685121c7c"
+      "bytes": 5366,
+      "sha256": "9fa773730a0e63ee3b45ddc8507aa91b22bb889838bda16b89a551c8a03e02c2"
     },
     {
       "path": "core/quality/whole-work-first.md",
@@ -1146,9 +1146,19 @@
       "sha256": "8abc5996148bf357e3a613de81fc69ef62bcbb7a124fac73a80f1e9b0ca70a31"
     },
     {
+      "path": "templates/tela/image/h3-image-i2i.json",
+      "bytes": 538,
+      "sha256": "6640e3de66019ba3384d5e9162547c6a01f3940f494d05c43f8ba6caeaa3f576"
+    },
+    {
+      "path": "templates/tela/image/h3-image-t2i.json",
+      "bytes": 438,
+      "sha256": "5d38c81f54ddaab4031c32f2c7df562d3d2c363cb968174da62067b4d2771c27"
+    },
+    {
       "path": "templates/tela/profiles.json",
-      "bytes": 35885,
-      "sha256": "f9d4065bde6c23c358e4a4e572f76440df4691b6473f86709c70f5cbb62714ee"
+      "bytes": 41811,
+      "sha256": "d08ddce8bed26db6f0863a7674f4d3500c5c732e6faed72ec0a170d3a967e9ab"
     },
     {
       "path": "templates/tela/tela-image.json",
@@ -1482,8 +1492,8 @@
     },
     {
       "path": "tests/test_tela_capability_units.py",
-      "bytes": 7674,
-      "sha256": "9c5d2162c30b514b582485a2b4c00bf60f6b15cf0d66accb1131192ef31eec5d"
+      "bytes": 9095,
+      "sha256": "e1659b294c2a76f309e95cfadde02de7962cb64800897c9a11cb1da43cbc373e"
     },
     {
       "path": "tests/test_tela_env.py",
@@ -2002,8 +2012,8 @@
     },
     {
       "path": "tools/media_env.py",
-      "bytes": 9748,
-      "sha256": "189c4521ba2fbe1a29c593f58c7e0d7bc31eef12cd75ff220e5eaccff9823b5a"
+      "bytes": 13878,
+      "sha256": "998b90cc6bfaaa6b9d116d754dc86367e87189f088de5ea50aedf1861708dc96"
     },
     {
       "path": "tools/migrate_legacy_plans.py",

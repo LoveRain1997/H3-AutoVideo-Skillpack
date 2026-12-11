@@ -63,6 +63,30 @@ class RegistryShapeTests(unittest.TestCase):
                 self.assertTrue(wf, f"{name} 有消费者却没有模板")
                 self.assertTrue((REPO / wf).is_file(), f"{name} 的模板不存在：{wf}")
 
+    def test_every_unit_records_upstream_basis(self):
+        """登记必须写明这条能力在当前基线上到底存不存在，不能只凭旧版源码推断。"""
+        for name, u in units().items():
+            upstream = u.get("upstream") or {}
+            self.assertEqual(upstream.get("version"), "0.5.4", f"{name} 缺基线版本")
+            self.assertIn(upstream.get("supported"), (True, False, "unverified"), name)
+            self.assertTrue(upstream.get("evidence"), f"{name} 没有给依据")
+
+    def test_units_absent_in_0_5_4_carry_no_params(self):
+        """0.5.4 没有的能力必须显式记 absence，且不许挂任何上游参数。"""
+        absent = {n for n, u in units().items()
+                  if (u.get("upstream") or {}).get("supported") is False}
+        self.assertEqual(absent, {"video.multi_audio", "video.upscale",
+                                  "image.upscale", "video.control_guides"})
+        for name in absent:
+            self.assertEqual(units()[name]["upstream"]["params"], [], name)
+
+    def test_fl2va_is_marked_unverified_not_supported(self):
+        """0.5.4 帮助没写首尾帧与 --ref 能否同用，本地预检的禁止没有上游出处。"""
+        u = units()["video.fl2va"]["upstream"]
+        self.assertEqual(u["supported"], "unverified")
+        self.assertIn("first-frame", u["evidence"])
+        self.assertIn("未说明", u["evidence"])
+
 
 class ResolveBehaviourTests(unittest.TestCase):
     def setUp(self):
