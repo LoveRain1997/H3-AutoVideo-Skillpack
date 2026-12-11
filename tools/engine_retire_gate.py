@@ -128,19 +128,86 @@ def _is_gate_metadata(rel: str) -> bool:
 
 
 # ---------------------------------------------------------------- 策略读写
+ENGINES = ("tela", "comfyui")
+POLICY_SCHEMA_FILE = REPO / "core" / "schemas" / "engine-policy.schema.json"
+
+
 def policy_path(project: Path) -> Path:
     return project / POLICY_NAME
 
 
-def load_policy(project: Path) -> dict:
-    # 没有 engine-policy.json 时的解读：parallel + tela。
-    # 迁移完成后 Tela 是主引擎，缺省必须指向它，否则「CF 退役」只在一个工程里成立，
-    # 新工程/无策略工程仍被当成 CF 工程。stage 仍是 parallel（不拦执行），
-    # 旧 CF 工程要在自己的 engine-policy.json 里显式写 default_engine=comfyui。
-    doc = read_json(policy_path(project))
+def validate_policy(doc) -> list[str]:
+    """严格校验策略合同。返回错误清单；空清单才是可用策略。
+
+    为什么不能只靠 JSON Schema：schema 只能表达 `retired_engines` 存在，
+    表达不了「必须恰好一个、且不能是默认引擎」。退役合法性的判断必须在这里做死，
+    否则 retired 写成空列表时执行守卫会找不到要退役的引擎，等于放行。
+    """
     if not isinstance(doc, dict):
-        return {"schema": "engine-policy/v1", "stage": "parallel",
-                "default_engine": "tela", "history": []}
+        return [f"{POLICY_NAME} 顶层不是 JSON 对象"]
+    errs: list[str] = []
+    if doc.get("schema") != "engine-policy/v1":
+        errs.append(f"schema 必须是 engine-policy/v1，收到 {doc.get('schema')!r}")
+    stage = doc.get("stage")
+    if stage not in STAGES:
+        errs.append(f"stage 必须是 {list(STAGES)} 之一，收到 {stage!r}")
+    default = doc.get("default_engine")
+    if default not in ENGINES:
+        errs.append(f"default_engine 必须是 {list(ENGINES)} 之一，收到 {default!r}")
+    retired = doc.get("retired_engines", [])
+    if not isinstance(retired, list) or any(x not in ENGINES for x in retired):
+        errs.append(f"retired_engines 必须是 {list(ENGINES)} 的子集，收到 {retired!r}")
+        retired = []
+    elif len(set(retired)) != len(retired):
+        errs.append(f"retired_engines 不能有重复项：{retired!r}")
+    if stage == "retired":
+        if len(retired) != 1:
+            errs.append("retired 阶段 retired_engines 必须恰好包含一个引擎")
+        elif default in retired:
+            errs.append("retired 阶段不能把 default_engine 同时列为退役引擎（会让工程失去执行能力）")
+    elif retired:
+        errs.append(f"只有 retired 阶段才能声明 retired_engines，当前 stage={stage!r}")
+    # 结构化合同之外再跑一遍 JSON Schema，兜住多余字段与类型错误
+    schema_path = POLICY_SCHEMA_FILE
+    if schema_path.is_file():
+        try:
+            import jsonschema
+            jsonschema.validate(doc, read_json(schema_path) or {})
+        except ImportError:
+            pass
+        except Exception as exc:  # noqa: BLE001 — schema 违规就是策略不可用
+            errs.append(f"不满足 engine-policy.schema.json：{exc}")
+    return errs
+
+
+def read_policy(project: Path) -> dict:
+    """读取策略并区分三种情况：文件不存在 / 内容损坏 / 合同合法。
+
+    「缺失兼容、损坏拒绝」：没有策略文件的历史工程按 parallel 放行；
+    文件存在但解析失败或合同不合法时，绝不降级成 parallel —— 那等于把
+    损坏的策略当成「什么都能干」。
+    """
+    path = policy_path(project)
+    if not path.exists():
+        return {"present": False, "doc": {"schema": "engine-policy/v1", "stage": "parallel",
+                                          "default_engine": "tela", "history": []},
+                "errors": [], "ok": True}
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {"present": True, "doc": {}, "ok": False,
+                "errors": [f"{POLICY_NAME} 无法解析：{type(exc).__name__}: {exc}"]}
+    errs = validate_policy(doc)
+    return {"present": True, "doc": doc if isinstance(doc, dict) else {},
+            "errors": errs, "ok": not errs}
+
+
+def load_policy(project: Path) -> dict:
+    """命令层用的便捷读取：策略不合法时返回带 _invalid 标记的空壳，绝不冒充 parallel。"""
+    r = read_policy(project)
+    doc = dict(r["doc"])
+    if not r["ok"]:
+        doc["_invalid"] = list(r["errors"])
     doc.setdefault("schema", "engine-policy/v1")
     doc.setdefault("stage", "parallel")
     doc.setdefault("default_engine", "tela")
@@ -176,10 +243,48 @@ def _inputs_digest(inputs: list[Path], project: Path) -> list[dict]:
     rows = []
     for p in inputs:
         p = p.resolve()
+        if p.is_dir():
+            digest, n = _tree_digest(p)
+            rows.append({"path": _rel_or_abs(p, project), "tree_sha256": digest,
+                         "files": n, "exists": True})
+            continue
         rows.append({"path": _rel_or_abs(p, project),
                      "sha256": sha256_file(p) if p.is_file() else None,
                      "exists": p.is_file()})
     return rows
+
+
+TREE_SKIP_DIRS = {".git", ".engine-smoke", "__pycache__", ".venv", "node_modules",
+                  "output", "segments", "assets", "runs", ".tela-work"}
+
+
+def _tree_digest(root: Path) -> tuple[str, int]:
+    """目录级指纹：按相对路径排序后逐文件哈希再汇总。
+
+    证据要绑定「整份旧工程」，只绑 project.json 时，工作流或素材映射改了
+    证据仍然显示有效 —— 那就是一份过期却仍 PASS 的假证据。
+    """
+    h = hashlib.sha256()
+    n = 0
+    for p in sorted(root.rglob("*")):
+        if not p.is_file():
+            continue
+        rel_parts = p.relative_to(root).parts
+        if set(rel_parts[:-1]) & TREE_SKIP_DIRS:
+            continue
+        # 门禁自己的输出不是输入：证据/状态文件写在工程里，若计入指纹，
+        # 采集完就会把自己判成「输入被改动」，永远 stale。
+        if "engine-retirement" in rel_parts or p.name in (STATUS_NAME, POLICY_NAME):
+            continue
+        # 说明：engine-policy.json 描述的是生命周期阶段，不是派生所依赖的
+        # 工作流/配置；把它计入指纹会让「推进阶段」本身把证据判过期。
+        if p.suffix in (".tmp", ".pyc", ".log"):
+            continue
+        rel = p.relative_to(root).as_posix()
+        h.update(rel.encode("utf-8") + b"\0")
+        h.update(sha256_file(p).encode("ascii") + b"\n")
+        n += 1
+    return h.hexdigest(), n
 
 
 def save_evidence(project: Path, kind: str, passed: bool, coverage: list[str],
@@ -203,6 +308,15 @@ def _input_drift(doc: dict, project: Path) -> list[str]:
     for row in doc.get("inputs") or []:
         p = _resolve_input(str(row.get("path") or ""), project)
         want = row.get("sha256")
+        tree = row.get("tree_sha256")
+        if tree:
+            if not p.is_dir():
+                drift.append(f"输入目录已不存在：{row.get('path')}")
+                continue
+            got, _n = _tree_digest(p)
+            if got != tree:
+                drift.append(f"输入目录在采集后被改动：{row.get('path')}")
+            continue
         if not p.is_file():
             drift.append(f"输入已不存在：{row.get('path')}")
         elif want and sha256_file(p) != want:
@@ -211,20 +325,74 @@ def _input_drift(doc: dict, project: Path) -> list[str]:
 
 
 # ---------------------------------------------------------------- 证据采集
+def _case_artifacts(case: dict, matrix: Path, project: Path) -> list[Path]:
+    """矩阵用例声明的真实产物。
+
+    相对路径先按工程目录解析（最常见：矩阵在工程外、产物在工程里），
+    不存在再退回矩阵文件同目录；两条都不存在时保留矩阵相对路径，
+    由调用方报「产物缺失」。
+    """
+    out: list[Path] = []
+    for raw in case.get("artifacts") or []:
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        p = Path(raw).expanduser()
+        if p.is_absolute():
+            out.append(p)
+            continue
+        in_project = project / p
+        in_matrix = matrix.parent / p
+        out.append(in_project if in_project.is_file() or not in_matrix.is_file() else in_matrix)
+    return out
+
+
+def _case_scope(case: dict) -> dict:
+    """把「实际执行范围」与「验收授权」从用例里读出来。
+
+    部分覆盖（如 Dance 14/19）必须能被机器读到：既不能被当成全集 PASS，
+    也不能被判成执行失败。只有显式 accepted 才算验收过。
+    """
+    raw = case.get("scope") if isinstance(case.get("scope"), dict) else {}
+    cov = case.get("coverage") if isinstance(case.get("coverage"), dict) else {}
+    merged = {**cov, **raw}
+    done = merged.get("segments_done", merged.get("done"))
+    total = merged.get("segments_total", merged.get("total"))
+    try:
+        done_i = int(done) if done is not None else None
+        total_i = int(total) if total is not None else None
+    except (TypeError, ValueError):
+        return {"error": "coverage.segments_done/total 必须是整数"}
+    if done_i is None or total_i is None:
+        return {}
+    acc = merged.get("acceptance") if isinstance(merged.get("acceptance"), dict) else {}
+    return {"segments_done": done_i, "segments_total": total_i,
+            "executed": merged.get("executed") or merged.get("range") or "",
+            "partial": 0 < done_i < total_i,
+            "accepted": acc.get("accepted") is True,
+            "accepted_by": acc.get("by") or "",
+            "accepted_at": acc.get("at") or "",
+            "acceptance_note": acc.get("note") or ""}
+
+
 def collect_business_regression(project: Path, matrices: list[Path],
                                 required: tuple[str, ...]) -> dict:
     """只读外部矩阵结果；门禁自己绝不启动模型。
 
-    判定只认两类明确信号，宁缺毋滥：
-    - `ok` 必须**显式为 true**。缺字段不等于通过——默认通过就是假绿口子，
-      一份只写了用例名、没写结论的清单不能拿来退役引擎。
-    - `run` 显式为 false（或 `ran` 为 false）视为没有真跑，同样不算通过。
-      「槽位存在」不能冒充「业务跑通」。
+    判定只认三类明确信号，宁缺毋滥：
+    - `ok` 必须**显式为 true**。缺字段不等于通过——默认通过就是假绿口子。
+    - `run` 显式为 false（或 `ran` 为 false）视为没有真跑。
+    - 用例声明了 `artifacts` 时，产物必须真实存在；证据要指向能打开的东西，
+      而不是一份曾经写过的 JSON。
+    - 用例声明了部分覆盖（done<total）时，必须带 `scope.acceptance.accepted=true`；
+      已批准的部分覆盖算证据，但会记成 partial，永远不升级成全集。
     """
     covered: set[str] = set()
     failed: list[str] = []
     unverified: list[str] = []
+    reasons: dict[str, str] = {}
     seen: list[str] = []
+    scopes: dict[str, dict] = {}
+    inputs: list[Path] = list(matrices)
     for path in matrices:
         doc = read_json(path)
         if not isinstance(doc, dict):
@@ -237,17 +405,46 @@ def collect_business_regression(project: Path, matrices: list[Path],
             if not isinstance(case, dict):
                 # 纯字符串条目没有结论，只能算「提到过」，不能算通过
                 unverified.append(str(name))
+                reasons[str(name)] = "只有名字，没有结论"
                 covered.add(str(name))
                 continue
             ran = case.get("run", case.get("ran", True))
             ok = case.get("ok")
             covered.add(str(name))
+            scope = _case_scope(case)
+            entry = dict(scope)
+            entry["execution_kind"] = case.get("execution_kind") or "engine_run"
+            entry["engine"] = case.get("engine") or ""
+            entry["engine_version"] = case.get("engine_version") or ""
+            scopes[str(name)] = entry
             if ok is False:
                 failed.append(str(name))
-            elif ok is not True:
+                reasons[str(name)] = case.get("note") or "矩阵标记 ok=false"
+                continue
+            if ok is not True:
                 unverified.append(str(name))
-            elif ran is False:
+                reasons[str(name)] = "缺少显式 ok=true"
+                continue
+            if ran is False:
                 unverified.append(str(name))
+                reasons[str(name)] = "run=false，未真跑"
+                continue
+            if scope.get("error"):
+                unverified.append(str(name))
+                reasons[str(name)] = scope["error"]
+                continue
+            if scope.get("partial") and not scope.get("accepted"):
+                unverified.append(str(name))
+                reasons[str(name)] = (f"部分覆盖 {scope['segments_done']}/{scope['segments_total']} "
+                                      "未给出 scope.acceptance.accepted")
+                continue
+            arts = _case_artifacts(case, path, project)
+            gone = [str(p) for p in arts if not p.is_file()]
+            if gone:
+                unverified.append(str(name))
+                reasons[str(name)] = "产物缺失：" + "、".join(gone[:3])
+                continue
+            inputs.extend(arts)
     missing = [r for r in required if r not in covered]
     passed = not failed and not unverified and not missing
     detail = {
@@ -257,10 +454,13 @@ def collect_business_regression(project: Path, matrices: list[Path],
         "missing": missing,
         "failed": sorted(set(failed)),
         "unverified": sorted(set(unverified)),
-        "rule": "ok 必须显式 true；run=false 或缺少 ok 一律不算通过",
+        "reasons": reasons,
+        "scopes": scopes,
+        "rule": ("ok 必须显式 true；run=false 或缺 ok 不算通过；声明 artifacts 时产物必须存在；"
+                 "部分覆盖必须带 scope.acceptance.accepted，且只记 partial 不记全集"),
     }
     return save_evidence(project, "business_regression", passed, sorted(covered),
-                         detail, matrices)
+                         detail, inputs)
 
 
 def collect_legacy_import(project: Path, source: Path, from_engine: str,
@@ -279,13 +479,17 @@ def collect_legacy_import(project: Path, source: Path, from_engine: str,
                                           "*.tmp", "output", "segments", "assets"),
         )
         detail: dict = {"source": str(source.resolve()), "from": from_engine, "to": to_engine}
+        digest, n_files = _tree_digest(source)
+        detail["source_tree"] = {"sha256": digest, "files": n_files,
+                                 "excludes": sorted(TREE_SKIP_DIRS)}
         try:
             derive = engine_views.derive(dst, to_engine, REPO, force=True)
             detail["derive"] = {"ok": True, "detail": _brief(derive)}
         except Exception as exc:  # noqa: BLE001 — 派生失败本身就是证据
             detail["derive"] = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
-            return save_evidence(project, "legacy_import", False, [], detail,
-                                 [source / "project.json"])
+            # 证据绑定整份旧工程（目录级指纹），不是单个 project.json：
+            # 工作流/引用映射改了，旧证据必须失效。
+            return save_evidence(project, "legacy_import", False, [], detail, [source])
 
         val = engine_views.validate(dst, to_engine)
         ok = bool(val.get("ok"))
@@ -293,8 +497,7 @@ def collect_legacy_import(project: Path, source: Path, from_engine: str,
                               "issues": (val.get("issues") or [])[:20],
                               "warnings": (val.get("warnings") or [])[:10]}
         passed = detail["derive"]["ok"] and ok
-        return save_evidence(project, "legacy_import", passed, [],
-                             detail, [source / "project.json"])
+        return save_evidence(project, "legacy_import", passed, [], detail, [source])
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
 
@@ -379,10 +582,18 @@ def next_stage_of(stage: str) -> str | None:
 
 
 def evaluate(project: Path, target: str, required: tuple[str, ...] = DEFAULT_REQUIRED) -> dict:
-    policy = load_policy(project)
+    pol = read_policy(project)
+    policy = pol["doc"]
     checks = []
     missing: list[str] = []
     notes: list[dict] = []
+
+    # 策略本身也是证据：一份读不出来的策略不能参与「是否可退役」的结论。
+    if pol["present"] and not pol["ok"]:
+        checks.append({"check_id": "engine_policy", "status": "FAIL",
+                       "code": "E_ENGINE_POLICY_INVALID",
+                       "detail": "；".join(pol["errors"][:5]),
+                       "evidence": POLICY_NAME})
 
     for kind in EVIDENCE_KINDS:
         path = evidence_path(project, kind)
@@ -441,7 +652,22 @@ def evaluate(project: Path, target: str, required: tuple[str, ...] = DEFAULT_REQ
                        "evidence": path.relative_to(project).as_posix(),
                        "covered": coverage})
 
-    if missing:
+    # 部分覆盖如实记录：这是本轮真实执行的范围，不是全集。
+    biz = read_json(evidence_path(project, "business_regression")) or {}
+    scopes = ((biz.get("detail") or {}).get("scopes") or {}) if isinstance(biz, dict) else {}
+    for name, sc in sorted(scopes.items()):
+        if sc.get("partial"):
+            notes.append({"code": "N_PARTIAL_SCOPE",
+                          "message": (f"{name} 本次只执行 {sc['segments_done']}/{sc['segments_total']}，"
+                                      f"范围 {sc.get('executed') or '未注明'}，"
+                                      f"验收人 {sc.get('accepted_by') or '未注明'}；"
+                                      "该证据不代表全集通过")})
+
+    if any(c["status"] == "FAIL" and c["check_id"] == "engine_policy" for c in checks):
+        # 策略本身不可用时，缺证据不再是「还没开始」，而是「结论不可信」。
+        state = "RETIRE_BLOCKED"
+        action = NEXT_REPAIR
+    elif missing:
         state = "RETIRE_NOT_RUN"
         action = NEXT_DEPS
     elif any(c["status"] == "FAIL" for c in checks):
@@ -451,13 +677,15 @@ def evaluate(project: Path, target: str, required: tuple[str, ...] = DEFAULT_REQ
         state = "RETIRE_PASS"
         action = NEXT_PROCEED
 
-    if policy.get("stage") == target:
+    if pol["ok"] and policy.get("stage") == target:
         notes.append({"code": "N_ALREADY_AT_STAGE", "message": f"策略已处于 {target} 阶段"})
 
     return {
         "schema_version": SCHEMA_RESULT,
         "project": str(project),
-        "policy_stage": policy.get("stage"),
+        "policy_stage": policy.get("stage") if pol["ok"] else "invalid",
+        "policy_valid": pol["ok"],
+        "policy_errors": list(pol["errors"]),
         "target_stage": target,
         "state": state,
         "checks": checks,
@@ -472,27 +700,60 @@ def evaluate(project: Path, target: str, required: tuple[str, ...] = DEFAULT_REQ
 
 # ---------------------------------------------------------------- 执行层守卫
 def project_engine(project: Path) -> str:
-    """工程当前用于执行生成的引擎。与 engine_views 的判定保持一致。"""
+    """工程当前用于执行生成的引擎。与 engine_views 的判定保持一致。
+
+    顺序：project.json（build 写出的执行配置）→ task/build-config.json（编译源）
+    → comfyui（历史缺省）。判不出来时按 comfyui 处理：在 retired 策略下这是
+    保守方向（宁可拒绝也不放行一个来历不明的引擎）。
+    """
     pj = read_json(project / "project.json") or {}
     engine = str(pj.get("engine") or "").strip().lower()
-    if engine in ("comfyui", "tela"):
+    if engine in ENGINES:
+        return engine
+    cfg = read_json(project / "task" / "build-config.json") or {}
+    engine = str(cfg.get("engine") or "").strip().lower()
+    if engine in ENGINES:
         return engine
     return "comfyui"
 
 
-def enforce(project: Path, *, allow_legacy: bool = False) -> dict:
+def enforce(project: Path, *, allow_legacy: bool = False,
+            engine: str | None = None) -> dict:
     """执行许可守卫：engine-policy 说这个引擎现在还能不能干活。
 
     这是「退役」产生实际约束的地方。没有它，retired 只是文档状态，
     build/run 照样能起 ComfyUI，等于没退役。
+
+    `engine` 允许调用方传入本次真正要跑的引擎（run_all.py --engine 覆盖时
+    工程声明与本次执行可能不同）；不传则看工程配置。
+
+    判定顺序（不允许任何一条短路成放行）：
+      1. 没有 engine-policy.json        → 历史工程按 parallel 放行（兼容）
+      2. 有文件但解析失败/合同不合法    → 拒绝，E_ENGINE_POLICY_INVALID
+      3. stage=parallel                 → 放行
+      4. stage=converge                 → 只放行 default_engine（--allow-legacy-engine 例外）
+      5. stage=retired                  → 退役引擎拒绝，其余放行
     """
-    engine = project_engine(project)
-    if not policy_path(project).is_file():
+    engine = (engine or "").strip().lower()
+    if engine not in ENGINES:
+        engine = project_engine(project)
+    pol = read_policy(project)
+    if not pol["present"]:
         # 没有策略文件的历史工程按 parallel 处理：不改变既有行为。
         return {"allowed": True, "stage": "parallel", "engine": engine,
-                "code": "", "reason": "未声明 engine-policy，按 parallel 放行", "action": ""}
+                "code": "", "reason": "未声明 engine-policy，按 parallel 放行",
+                "action": "", "policy_errors": []}
 
-    policy = load_policy(project)
+    if not pol["ok"]:
+        return {"allowed": False, "stage": "invalid", "engine": engine,
+                "code": "E_ENGINE_POLICY_INVALID",
+                "reason": "engine-policy.json 存在但不可用：" + "；".join(pol["errors"][:4]),
+                "action": ("修好或删除 engine-policy.json；损坏的策略不会被当成 parallel 放行。"
+                           "若策略已不可信，可用 engines retire stage --to parallel --rollback "
+                           "--reason ... 重建一份 parallel 策略"),
+                "policy_errors": list(pol["errors"])}
+
+    policy = pol["doc"]
     stage = policy.get("stage") or "parallel"
     default = policy.get("default_engine") or "tela"
     retired = policy.get("retired_engines") or []
@@ -529,16 +790,26 @@ def enforce(project: Path, *, allow_legacy: bool = False) -> dict:
 # ---------------------------------------------------------------- 命令
 def cmd_status(a) -> int:
     project = Path(a.project).resolve()
+    pol = read_policy(project)
     policy = load_policy(project)
-    nxt = next_stage_of(policy.get("stage") or "parallel")
+    nxt = next_stage_of(policy.get("stage") or "parallel") if pol["ok"] else None
     doc = {"schema": "engine-retirement-status/v1", "project": str(project),
-           "policy": policy, "next_stage": nxt,
+           "policy": policy, "policy_present": pol["present"], "policy_valid": pol["ok"],
+           "policy_errors": list(pol["errors"]),
+           "next_stage": nxt,
            "evidence": {k: (evidence_path(project, k).is_file()) for k in EVIDENCE_KINDS}}
     if a.json:
         print(json.dumps(doc, ensure_ascii=False, indent=2))
     else:
-        print(f"策略阶段：{policy.get('stage')}；默认引擎：{policy.get('default_engine')}")
-        print(f"下一阶段：{nxt or '（已到终点）'}")
+        if not pol["present"]:
+            print("策略：未声明 engine-policy.json（按 parallel / 默认 tela 解读）")
+        elif pol["ok"]:
+            print(f"策略阶段：{policy.get('stage')}；默认引擎：{policy.get('default_engine')}")
+        else:
+            print("策略：INVALID（执行入口会拒绝，不会当成 parallel）")
+            for e in pol["errors"]:
+                print(f"  - {e}")
+        print(f"下一阶段：{nxt or '（不可推进）'}")
         for k in EVIDENCE_KINDS:
             mark = "有" if doc["evidence"][k] else "缺"
             print(f"  - {k}: {mark}")
@@ -604,12 +875,32 @@ def cmd_check(a) -> int:
 
 def cmd_stage(a) -> int:
     project = Path(a.project).resolve()
+    pol = read_policy(project)
     policy = load_policy(project)
     current = policy.get("stage") or "parallel"
     target = a.to
 
     if target not in STAGES:
         raise GateError(f"--to 只能是 {STAGES}，收到 {target!r}")
+
+    if not pol["ok"]:
+        # 策略损坏时唯一允许的动作是「回退重建」：这是修复通道，不是放宽门槛。
+        if not a.rollback:
+            raise GateError("engine-policy.json 不可用，拒绝推进：" + "；".join(pol["errors"][:4]) +
+                            "；可执行 stage --to parallel --rollback --reason ... 重建")
+        if not a.reason:
+            raise GateError("回退必须给出 --reason")
+        fresh = {"schema": "engine-policy/v1", "stage": target,
+                 "default_engine": policy.get("default_engine") or "tela",
+                 "history": [{"at": now(), "from": "invalid", "to": target,
+                              "by": "rollback-rebuild", "reason": a.reason,
+                              "invalid_errors": pol["errors"][:6]}]}
+        if not a.no_write:
+            save_policy(project, fresh)
+        print(json.dumps({"ok": True, "from": "invalid", "to": target}, ensure_ascii=False,
+                         indent=2) if a.json else
+              f"已用回退重建策略：invalid -> {target}（{a.reason}）")
+        return 0
 
     if a.rollback:
         if ORDER[target] >= ORDER[current]:

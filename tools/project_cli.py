@@ -336,11 +336,25 @@ def cmd_project_run(args) -> int:
     """无人值守跑一个工程：默认「构建 + 生成」，供 AI / 脚本直接调用。
 
     退出码即结论：0 全过；非 0 表示构建或生成失败（不吞错、不交互）。
+
+    引擎许可在这里也要拦一次：`project run` 是 SKILL.md 里对外的正式执行入口，
+    工程台与后台任务最终都落到这条路径。只在 h3av build/run 上加守卫，
+    等于给 project run 留了后门。
     """
     root = project_path(args.dir)
     if not root.is_dir():
         print(f"FAIL 目录不存在: {root}", file=sys.stderr)
         return 2
+    import engine_retire_gate  # 延迟导入：保持 tools 目录可独立运行
+    permit = engine_retire_gate.enforce(root, allow_legacy=bool(getattr(args, "allow_legacy_engine", False)))
+    if not permit["allowed"]:
+        print(f"BLOCKED {permit['code']}（引擎 {permit['engine']}）：{permit['reason']}",
+              file=sys.stderr)
+        if permit.get("action"):
+            print(f"  → {permit['action']}", file=sys.stderr)
+        emit(args, {"path": str(root), "ok": False, "blocked": permit},
+             [f"BLOCKED {permit['code']}（{permit['stage']} / {permit['engine']}）"])
+        return 3
     build_script = root / "task" / "build.py"
     run_script = root / "run_all.py"
     plan: list[tuple[str, list[str]]] = []
@@ -1282,6 +1296,8 @@ def build_parser() -> argparse.ArgumentParser:
     prun.add_argument("--generate-only", action="store_true", help="只生成（跳过构建）")
     prun.add_argument("--build-arg", action="append", default=[], help="透传给 task/build.py")
     prun.add_argument("--run-arg", action="append", default=[], help="透传给 run_all.py")
+    prun.add_argument("--allow-legacy-engine", action="store_true",
+                      help="converge 阶段仍要跑既有旧工程时显式放行（retired 不放行）")
     pr = add_json(psub.add_parser("remove", help="从登记里去掉"))
     pr.add_argument("dir")
     ps = add_json(psub.add_parser("show", help="工程状态"))

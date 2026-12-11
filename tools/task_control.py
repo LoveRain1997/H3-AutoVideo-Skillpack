@@ -251,6 +251,11 @@ def start_task(project: Path, *, task_id: str | None = None,
     if active_tasks(project):
         ids = "、".join(str(t.get("task_id")) for t in active_tasks(project))
         raise TaskError(f"工程已有未结束任务：{ids}")
+    # 后台任务不是旁路：起 worker 前先过引擎许可，别把注定 BLOCKED 的任务写进队列。
+    import engine_retire_gate
+    permit = engine_retire_gate.enforce(project)
+    if not permit.get("allowed"):
+        raise TaskError(f"{permit['code']}（引擎 {permit['engine']}）：{permit['reason']}")
     if task_id:
         if not task_id.replace("-", "").replace("_", "").isalnum():
             raise TaskError("task id 只允许字母、数字、短横线和下划线")

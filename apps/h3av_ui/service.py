@@ -411,6 +411,7 @@ class H3avService:
         script = root / "task" / "build.py"
         if not script.is_file():
             raise CliError(2, f"工程里没有 task/build.py：{root}")
+        self._require_engine_permit(root)
         args = [str(script)] + (["--dry-run"] if dry_run else [])
         yield from self.stream(args, cwd=root)
 
@@ -420,4 +421,18 @@ class H3avService:
         script = root / "run_all.py"
         if not script.is_file():
             raise CliError(2, f"工程里没有 run_all.py：{root}")
+        self._require_engine_permit(root)
         yield from self.stream([str(script), *(extra or [])], cwd=root)
+
+    @staticmethod
+    def _require_engine_permit(root: Path) -> None:
+        """工程台不是后门：执行前必须过同一套引擎许可守卫。"""
+        try:
+            import engine_retire_gate
+        except Exception as exc:  # noqa: BLE001 — 守卫不可用且工程有策略时不能盲跑
+            if (root / "engine-policy.json").is_file():
+                raise CliError(3, f"引擎许可守卫不可用，拒绝执行：{exc}") from exc
+            return
+        permit = engine_retire_gate.enforce(root)
+        if not permit["allowed"]:
+            raise CliError(3, f"{permit['code']}（{permit['engine']}）：{permit['reason']}")

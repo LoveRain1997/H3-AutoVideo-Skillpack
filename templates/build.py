@@ -2147,9 +2147,12 @@ def video_job_spec(project: dict, tela_view: dict | None) -> dict:
 def engine_policy_for(project: dict, tela_view: dict | None, cfg: dict) -> dict:
     """引擎策略：首选引擎、备用去处与自动回退的边界。
 
-    规则（ComfyUI 工作流为默认路线）：
+    规则（新工程默认路由；与「工程是否已退役」是两层，别混用）：
     - 显式声明过 engine 或 engine_policy.preference 的工程（旧工程 / 用户拍板）跟随声明；
     - 其余新工程一律 ComfyUI（CF 工作流）首选——包内 dance/drama 默认工作流即 API 格式；
+      改成默认 Tela 属单独的迁移政策变更，未拍板前不动这里；
+    - 工程已退役（engine-policy.json 的 retired_engines）由 engine_permit_gate 拦停，
+      与本节默认值无关；不能靠改默认值让某个工程「看起来退役」；
     - Tela 只在用户点名时成为首选；此时 ComfyUI 作备用，且本机必须有 Tela 视图可用；
     - allow_automatic_fallback 只覆盖「Tela 二进制或视图缺失」，**权重缺失一律报错**，
       不允许因为少一个 safetensors 就静默换引擎出片。
@@ -2380,6 +2383,38 @@ def check_tela_models_before_writing(project: dict, repo: Path, root: Path, writ
         for path in staged:
             path.unlink(missing_ok=True)
 
+def engine_permit_gate(root: Path, engine: str) -> None:
+    """构建层也要认引擎策略：直接执行 task/build.py 不能绕开退役。
+
+    缺失 engine-policy.json = 历史工程，放行；声明了策略但门禁不可用 = 拒绝。
+    """
+    if not (root / "engine-policy.json").is_file():
+        return
+    gate = None
+    for cand_root in (os.environ.get("H3_SKILLPACK_ROOT"),):
+        if not cand_root:
+            continue
+        p = Path(cand_root).expanduser() / "tools" / "engine_retire_gate.py"
+        if p.is_file():
+            gate = p
+            break
+    if gate is None:
+        for base in (root, root.parent):
+            p = base / "tools" / "engine_retire_gate.py"
+            if p.is_file():
+                gate = p
+                break
+    if gate is None:
+        raise BuildError("工程声明了 engine-policy.json，但找不到 tools/engine_retire_gate.py；"
+                         "请设置 H3_SKILLPACK_ROOT 后重试")
+    spec = importlib.util.spec_from_file_location("_h3av_engine_retire_gate", gate)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    permit = mod.enforce(root, engine=engine)
+    if not permit.get("allowed"):
+        raise BuildError(f"{permit.get('code')}：{permit.get('reason')}（引擎 {engine}）")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="H3 任务构建模板：把 build-config.json 落成工程文件并校验")
     ap.add_argument("--config", default="task/build-config.json")
@@ -2396,6 +2431,7 @@ def main() -> int:
             raise BuildError(f"--config 应为对象，且 schema 为 \"{SCHEMA_ID}\"")
         if cfg.get("mode") not in MODES:
             raise BuildError(f"mode 必须是 {' / '.join(MODES)}，实际 {cfg.get('mode')!r}")
+        engine_permit_gate(root, str(cfg.get("engine") or "comfyui"))
 
         graphs, writes, notes = prepare_workflows(cfg, root)
         scenes = assemble_scenes(cfg, root)
