@@ -55,7 +55,12 @@ class ProjectCreateTests(unittest.TestCase):
             self.assertTrue((target / d).is_dir(), d)
         cfg = json.loads((target / "task/build-config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["mode"], "dance")
+        self.assertEqual(cfg["scenes"]["from"], "segment_plan")
         self.assertEqual(cfg["scenes"]["prompt_file"], "prompts/seg{nn}.md")
+        steps = (target / "NEXT_STEPS.md").read_text(encoding="utf-8")
+        self.assertIn("config generate", steps)
+        self.assertNotIn("examples/build-config", steps)
+        self.assertNotIn("抄一份", steps)
         reg = json.loads((self.home / "projects" / "registry.json").read_text(encoding="utf-8"))
         self.assertEqual([p["path"] for p in reg["projects"]], [str(target.resolve())])
 
@@ -75,6 +80,7 @@ class ProjectCreateTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         cfg = json.loads((target / "task/build-config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["mode"], "drama")
+        self.assertEqual(cfg["scenes"]["from"], "director_plan")
         self.assertEqual(cfg["scenes"]["prompt_file"], "prompts/job{nn}.md")
         self.assertEqual(cfg["scenes"]["file"], "task/drama/drama-plan.json")
 

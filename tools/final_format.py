@@ -190,8 +190,18 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     else:
         r.ok("file-set", f"{len(files)} {prefix} prompt(s)")
 
-    bodies = {f: body_of(f.read_text(encoding="utf-8")) for f in files}
-    versions = {header_value(f.read_text(encoding="utf-8"), "version") for f in files}
+    raw_prompts = {f: f.read_text(encoding="utf-8") for f in files}
+    bodies = {f: body_of(raw_prompts[f]) for f in files}
+    missing_marker = [f.name for f in files if not re.search(r"^##\s*H3 BODY", raw_prompts[f], re.M)]
+    empty_body = [f.name for f in files if f.name not in missing_marker and not bodies[f].strip()]
+    if missing_marker:
+        r.fail("h3-body", "缺少 '## H3 BODY' 分隔标记：" + ", ".join(missing_marker),
+               "E_H3_BODY_MISSING")
+    elif empty_body:
+        r.fail("h3-body", "H3 BODY 为空：" + ", ".join(empty_body), "E_H3_BODY_EMPTY")
+    else:
+        r.ok("h3-body", "all prompts carry a non-empty H3 BODY")
+    versions = {header_value(raw_prompts[f], "version") for f in files}
     # 2 version uniformity
     if len(versions - {None}) > 1:
         r.fail("version", f"mixed versions: {sorted(v for v in versions if v)}", "E_VERSION_MIXED")

@@ -103,7 +103,7 @@ def lora_usage(name: str | None) -> str:
         from lora_metadata import read_lora  # type: ignore
         meta = read_lora(name)
         if isinstance(meta, dict):
-            return str(meta.get("usage") or meta.get("description") or "")[:300]
+            return str(meta.get("usage") or meta.get("description") or "")
     except Exception:
         pass
     return ""
@@ -150,16 +150,17 @@ def collect(root: Path) -> dict:
 
     scenes = project.get("scenes") or []
     profile["output"]["segments"] = len(scenes)
+    profile["output"]["segment_ids"] = [s.get("id") for s in scenes if isinstance(s, dict)]
     if scenes:
         first = scenes[0] if isinstance(scenes[0], dict) else {}
         profile["output"]["seconds_per_segment"] = first.get("seconds")
         profile["output"]["resolution"] = first.get("resolution") or project.get("resolution")
         profile["output"]["fps"] = first.get("fps") or project.get("fps")
     profile["inputs"] = {
-        "reference_images": [s.get("ref_files") for s in scenes if isinstance(s, dict) and s.get("ref_files")][:3],
-        "audio_files": [s.get("audio_file") for s in scenes if isinstance(s, dict) and s.get("audio_file")][:3],
+        "reference_images": [s.get("ref_files") for s in scenes if isinstance(s, dict) and s.get("ref_files")],
+        "audio_files": [s.get("audio_file") for s in scenes if isinstance(s, dict) and s.get("audio_file")],
         "guide_videos": [s.get("video_ref") or s.get("video_input") for s in scenes
-                         if isinstance(s, dict) and (s.get("video_ref") or s.get("video_input"))][:3],
+                         if isinstance(s, dict) and (s.get("video_ref") or s.get("video_input"))],
     }
     profile["environment"]["service_visible"] = "not_checked"
     profile["environment"]["render_verified"] = "not_checked"
@@ -189,7 +190,8 @@ def markdown(p: dict) -> str:
         lines.append(f"- {k}: {', '.join(str(x) for x in vals) if vals else '本任务未配置'}")
     o = p["output"]
     lines += ["", "## 输出规格", "",
-              f"- 段数：{o.get('segments', 0)} · 单段时长：{o.get('seconds_per_segment') or '按段配置'}s",
+              f"- 段数：{o.get('segments', 0)} · 段 id：{', '.join(str(x) for x in (o.get('segment_ids') or [])) or '未记录'}",
+              f"- 单段时长：{o.get('seconds_per_segment') or '按段配置'}s",
               f"- 分辨率：{o.get('resolution') or '按工程配置'} · FPS：{o.get('fps') or '按工程配置'}",
               "", "## 状态说明", "",
               "- 配置指定：工作流写入该模型；磁盘在场：文件存在；服务可见：引擎可识别；实测通过：有真实生成记录。",

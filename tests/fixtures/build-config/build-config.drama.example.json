@@ -1,5 +1,5 @@
 {
-  "_note": "短剧示例（来自一次 13 段 POV 短剧的实测配置）。单工作流、单参考图槽、现成参考图不走资产生图。换任务时改 workflows 的 source、video_map 的节点号、capabilities 的取值和 scenes.defaults 的参考图。",
+  "_note": "测试夹具（禁止复制为工程配置）：短剧示例（来自一次 13 段 POV 短剧的实测配置）。单工作流、单参考图槽、现成参考图不走资产生图。换任务时改 workflows 的 source、video_map 的节点号、capabilities 的取值和 scenes.defaults 的参考图。",
   "schema": "build-config/v1",
   "mode": "drama",
   "timeout_s": 3600,

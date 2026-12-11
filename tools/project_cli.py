@@ -329,8 +329,11 @@ def cmd_project_create(args) -> int:
         created.append(rel)
 
     prompt_file = "prompts/job{nn}.md" if template == "drama" else "prompts/seg{nn}.md"
-    scenes = {"file": "task/drama/drama-plan.json", "prompt_file": prompt_file} \
-        if template == "drama" else {"file": "task/segment-plan.json", "prompt_file": prompt_file}
+    scenes = ({"from": "director_plan", "file": "task/drama/drama-plan.json",
+               "prompt_file": prompt_file}
+              if template == "drama" else
+              {"from": "segment_plan", "file": "task/segment-plan.json",
+               "prompt_file": prompt_file})
     # 新工程默认引擎 = Capability-aware Tela-first：能力门全过写 tela，否则写 comfyui，
     # 两者都不可用则不擅自决定（留空，NEXT_STEPS 要求用户拍板）。判定结果连同理由
     # 一起写进配置，后续构建、工程台、Runner 都读同一个已经写死的值。
@@ -356,28 +359,30 @@ def cmd_project_create(args) -> int:
     created.append("task/build-config.json")
 
     if cfg.get("engine") == "tela":
-        engine_hint = ("   Tela 工程抄 `examples/build-config.tela-*.example.json`：模板是包内的 "
-                       "`templates/tela/tela-video-ref2va.json`（source 写 `skillpack://`），"
-                       "不用自己搭节点图，改参数走 set_inputs。\n")
+        engine_hint = ("   本工程不需要复制任何 build-config 示例：运行 "
+                       "`python scripts/h3av.py config generate <工程目录> --write`，"
+                       "生成器会从包内 Tela 模板与能力定义写入 workflows / video_map。\n")
     elif cfg.get("engine") == "comfyui":
-        engine_hint = ("   ComfyUI 工程抄 `examples/build-config.dance|drama|motion-transfer.example.json`，"
-                       "工作流需要你自己导出 API 版。\n")
+        engine_hint = ("   ComfyUI 的 workflows / video_workflow / video_map 必须来自你对真实 API "
+                       "工作流的分析并显式写入；生成器不会猜节点号，也不会复制示例。\n")
     else:
         engine_hint = ""
 
     steps = (
         f"# {name}\n\n"
-        f"这是工程台新建的 {template} 工程骨架。构建前还需要补齐：\n\n"
+        f"这是工程台新建的 {template} 工程骨架。构建前还需要补齐工程事实：\n\n"
         f"0. 引擎已按确认结果为 **{cfg.get('engine') or '未决定（需你指定）'}**"
         f"（来源 {route.get('source')}）并写入 engine_lock。项目锁定后不能中途切换；"
         "要换引擎请新建项目，重新做能力分析与导演设计，不要改当前工程的 engine。\n"
-        "1. `task/build-config.json` 的 `workflows` / `video_workflow` / `video_map`"
-        "（或按示例 `examples/build-config.*.example.json` 抄一份改）。\n"
+        f"1. 写段清单 `{scenes['file']}`、提示词 `prompts/`、参考图与 `reference-map.json`、"
+        "音频切片（如有）。提示词正文放在 `## H3 BODY` 之后。\n"
         + engine_hint
-        + f"2. `{scenes['file']}`：段清单（drama 还要先写导演计划并过评审）。\n"
-        "3. `reference/`：参考图与素材；`reference-map.json`：参考权责。\n"
-        "4. 提示词：`prompts/` 下的段/Job 文件，正文放在 `## H3 BODY` 之后。\n\n"
-        "补齐后用工程台或 `python task/build.py` 构建；构建通过再 `python run_all.py` 生成。\n"
+        + "2. 运行 `python scripts/h3av.py config generate <工程目录> --write`。"
+        "默认只检查；`--write` 写入配置与 `task/build-config.source.json`，"
+        "`--preflight` 再跑构建预检。\n"
+        "3. `python scripts/h3av.py check --project <工程目录> --stage prompts`。\n"
+        "4. `python task/build.py --dry-run`，通过后再 `python run_all.py` 生成。\n\n"
+        "禁止从 examples 或任何静态 JSON 复制配置；生成器缺事实会报错，不会用示例值补全。\n"
     )
     for r in route.get("reasons") or []:
         steps += f"- 引擎理由：{r}\n"
@@ -1059,6 +1064,31 @@ def cmd_config_unset(args) -> int:
     return 0
 
 
+def cmd_config_generate(args) -> int:
+    """从工程事实生成 build-config；默认只检查，--write 才落盘。"""
+    project = project_path(args.dir)
+    gen = load_sibling("gen_build_config")
+    try:
+        result = gen.generate(project, write=bool(getattr(args, "write", False)),
+                              preflight=bool(getattr(args, "preflight", False)))
+    except gen.GenError as exc:
+        emit(args, {"ok": False, "project": str(project), "error": str(exc)},
+             ["CONFIG CHECK FAILED", str(exc)])
+        return 1
+    lines = [("CONFIG CHECK OK" if result["ok"] else "CONFIG PREFLIGHT FAILED"),
+             f"  工程 {project.name}｜段数 {len(result['trace']['segments'])}"]
+    for s in result["trace"]["segments"]:
+        lines.append(f"  {s['id']}: {s['seconds']:g}s  audio={s['audio_file'] or '（无）'}")
+    if result.get("written"):
+        lines.append("  写入：" + ", ".join(result["written"]))
+    for w in result["warnings"]:
+        lines.append("  note: " + w)
+    if result.get("preflight"):
+        lines.append(f"  preflight exit={result['preflight']['code']}")
+    emit(args, result, lines)
+    return 0 if result["ok"] else 1
+
+
 def pc_stem(file: str) -> str:
     return load_sibling("parameter_ledger")._lora_stem(file)
 
@@ -1605,6 +1635,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     c = add_json(sub.add_parser("config", help="配置读写"))
     csub = c.add_subparsers(dest="sub", required=True)
+    cg = add_json(csub.add_parser("generate", help="从工程事实生成 task/build-config.json（禁止复制示例）"))
+    cg.add_argument("dir", help="工程目录")
+    cg.add_argument("--write", action="store_true", help="写入配置与 build-config.source.json；默认只检查")
+    cg.add_argument("--preflight", action="store_true", help="写入后运行 task/build.py --dry-run")
     cs = add_json(csub.add_parser("show", help="四层配置 + 生效参数"))
     cs.add_argument("dir")
     cs.add_argument("--job", help="按段解析（写 job 层时必填）")
@@ -1759,6 +1793,7 @@ def main(argv=None) -> int:
         if args.cmd == "config":
             return {"show": cmd_config_show, "layers": cmd_config_layers,
                     "get": cmd_config_get, "set": cmd_config_set,
+                    "generate": cmd_config_generate,
                     "unset": cmd_config_unset}[args.sub](args)
         if args.cmd == "models":
             return cmd_models_list(args)

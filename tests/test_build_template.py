@@ -446,12 +446,12 @@ class BuildTemplateTests(unittest.TestCase):
 # ---------------------------------------------------------------- engine=tela
 
 TELA_DIR = REPO / "templates" / "tela"
-EXAMPLES = REPO / "examples"
+EXAMPLES = REPO / "tests" / "fixtures" / "build-config"
 COATED = "reference/璃月夜色中的双姝 cosplay.png"
 
 
 def example(name: str) -> dict:
-    """包内示例配置的深拷贝（examples/build-config.*.example.json）。"""
+    """测试夹具配置的深拷贝（tests/fixtures/build-config/*.json，不是工程模板）。"""
     return json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
 
 

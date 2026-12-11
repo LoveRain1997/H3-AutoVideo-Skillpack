@@ -188,6 +188,8 @@
       "_note": "TELA_LONG_VIDEO_POLICY（2026-12-12 修订）：15 秒不再是 Tela 的导演上限。single_pass 上限 651 帧（约 27.1 s）；更长走 windowed_long_video，窗口数由构建期计算。显存预算只决定工作流/权重档，不决定切窗或缩时长。",
       "windowing": "windowed_long_video_when_needed",
       "single_pass_frames": 651,
+      "single_pass_seconds": 27.125,
+      "fps": 24,
       "max_segment_seconds": 120,
       "window_grid": "17j+5",
       "default_window_frames": 124,

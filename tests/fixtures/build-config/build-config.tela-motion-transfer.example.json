@@ -1,5 +1,5 @@
 {
-  "_note": "动作迁移示例 · Tela 引擎。段规则与素材沿用 build-config.motion-transfer.example.json：角色参考图进 <Picture N>，源动作视频经 video_input 进 <Video 1>。四处与 ComfyUI 版不同：一是工作流是包内 Tela 单节点模板（skillpack:// 直接引用，节点号固定是 1）；二是 Tela 的引导模式要保留引导视频自己的音轨得用 audio=forced，所以另存一份只改了 audio 的模板文件；三是 Tela 要求引导视频必须是 24 fps；四是 Tela 没有起点偏移——引导视频比本段长时只按它开头的帧做动作，所以每段的 video_ref 是按 source_range 提前剪好的那一段（reference/motion_S01.mp4 这种），source_start / source_range 只留作台账。引导视频还要带音轨，没有就把模板的 audio 改回 generate。配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。",
+  "_note": "测试夹具（禁止复制为工程配置）：动作迁移示例 · Tela 引擎。段规则与素材沿用 build-config.motion-transfer.example.json：角色参考图进 <Picture N>，源动作视频经 video_input 进 <Video 1>。四处与 ComfyUI 版不同：一是工作流是包内 Tela 单节点模板（skillpack:// 直接引用，节点号固定是 1）；二是 Tela 的引导模式要保留引导视频自己的音轨得用 audio=forced，所以另存一份只改了 audio 的模板文件；三是 Tela 要求引导视频必须是 24 fps；四是 Tela 没有起点偏移——引导视频比本段长时只按它开头的帧做动作，所以每段的 video_ref 是按 source_range 提前剪好的那一段（reference/motion_S01.mp4 这种），source_start / source_range 只留作台账。引导视频还要带音轨，没有就把模板的 audio 改回 generate。配方取自 Tela 官方文档，见 TELA_SETUP_GUIDE.md。",
   "schema": "build-config/v1",
   "mode": "motion_transfer",
   "engine": "tela",
@@ -119,13 +119,13 @@
     },
     "duration": {
       "status": "adjustable",
-      "max_seconds": 15
+      "max_seconds": 27.1, "single_pass_frames": 651
     },
     "subtitles": "unsupported",
     "dialogue_audio": "supported"
   },
   "assets": [],
-  "max_segment_seconds": 15,
+  "max_segment_seconds": 120,
   "scenes": {
     "from": "list",
     "defaults": {

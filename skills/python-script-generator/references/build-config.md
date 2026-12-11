@@ -3,12 +3,16 @@
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 > `task/build.py` 是模板：从 `templates/build.py` 原样复制到任务目录，禁止手改。
-> AI 只写 `task/build-config.json`（schema：`schemas/build-config.schema.json`），然后运行
-> `python task/build.py`，得到 `workflow*.api.json`、`project.json`、`execution-policy.json`、
+> `task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 从工程事实生成；
+> 默认只检查，`--write` 才落盘，并写 `task/build-config.source.json` 记录字段来源。
+> 生成后运行 `python task/build.py`，得到 `workflow*.api.json`、`project.json`、`execution-policy.json`、
 > `全部提示词合并.md`，以及 `variants` 声明的试片工程文件。
-> 三种模式各有 ComfyUI 与 Tela 两份示例：`examples/build-config.{drama,dance,motion-transfer}.example.json`、
-> `examples/build-config.tela-{dance,drama,motion-transfer}.example.json`。本文件写两种引擎通用的契约；
-> Tela 特有的部分（`engine`、`skillpack://` 模板、映射表、`tela_*` 策略键）另见 `tela-engine.md`。
+> Schema（`schemas/build-config.schema.json`）是程序校验合同，不是供 AI 复制的模板。
+> 生成器会把 `segment-plan` 的逐段 `ref_files` / `audio_file` 写成 `scenes.overrides`：`build.py`
+> 不会自动合并非 `list` 来源的段字段，不写这一层，参考图和音轨会在构建后静默丢失。
+> Tela 的 `workflows` / `video_map` / `capabilities` 由生成器从包内能力定义与模板生成；
+> ComfyUI 的节点映射必须来自真实工作流分析并显式写入。测试夹具在 `tests/fixtures/build-config/`，
+> 只用于回归，不进入正常创作流程，也不得作为起手配置复制。
 
 教训：在此之前每个任务都由 AI 现写一份 `task/build.py`，写对它要靠读 Runner 源码；仓库里没有样例，
 它的职责在六处文档里说法不一。启动脚本早先也是 AI 现写，出过事才改成模板。
@@ -17,13 +21,14 @@
 
 | 这件事 | 谁做 |
 |---|---|
-| 分析工作流，确定节点号与映射 | AI，写进配置的 `video_map` / `image_map` |
+| 从段清单、提示词、音频、参考图、能力定义生成配置 | `tools/gen_build_config.py`（`h3av config generate`） |
+| 分析工作流，确定节点号与映射（ComfyUI） | AI，把真实分析结果显式写成 `video_map` / `image_map` 工作流事实 |
 | 加节点、补连线（如续接链）、从界面工作流导出某条链 | AI 直接编辑 API 文件后落盘到任务根目录；配置里只写 `file` 与 `expect_output` |
 | 复制源工作流、删纯预览节点、改节点输入值（布尔开关、模型或图片名、新建空的参考图槽） | 配置的 `workflows[]`，模板执行 |
-| 每段的 id 与时长 | 来源文件，模板不发明 |
-| 每段的参考图、音频、续接、种子 | 配置的 `scenes` 规则 |
-| 提示词正文 | `prompts/segNN.md` 里 `## H3 BODY` 之后；模板不改提示词 |
-| 静态校验、Runner 预检的同款规则、调用校验器 | 模板；任何一项不过就不写任何文件 |
+| 每段的 id 与时长 | 来源文件，生成器只读不发明 |
+| 每段的参考图、音频、续接、种子 | 来源文件 + 显式配置；生成器缺事实即报错 |
+| 提示词正文 | `prompts/segNN.md` 里 `## H3 BODY` 之后；生成器只做存在性与非空检查 |
+| 静态校验、Runner 预检的同款规则、调用校验器 | 生成器 + 模板；任何一项不过就不写配置/不写工程 |
 | 启动服务、提交生成 | Runner（`python run_all.py`）；模板不碰 |
 
 模板不做的事，一律不是因为做不到，而是因为那属于创作或拓扑决策，必须由 AI 明确写下、可审阅。
@@ -470,6 +475,6 @@ DSH skill 目录下 `h3-autovideo-skillpack/SKILLPACK_ROOT` 标记文件。都�
   音频注入、按服装属性选参考图、续接段引用上一段产物），两者的 `project.json` 都已用「模板加配置」逐键复现。
 - 动作迁移模式的配置形态来自 `examples/motion-transfer/project.template.json`，有测试覆盖装配逻辑，未经完整实跑。
 - 需要走资产生图的配置（`assets` 非空）只有测试覆盖，未经完整实跑。
-- Tela 引擎：三份 `examples/build-config.tela-*.example.json` 经「模板加配置」落盘、Tela 静态预检、`skillpack://` 引用都有测试覆盖
+- Tela 引擎：`tests/fixtures/build-config/build-config.tela-*.example.json` 是测试夹具（不是工程模板），经「模板加配置」落盘、Tela 静态预检、`skillpack://` 引用都有测试覆盖
   （`tests/test_build_template.py`、`tests/test_runner_tela.py`、`tests/test_launcher_tela.py`）；**未经真机实跑**，模板里的采样配方取自 Tela 官方文档。
 

@@ -1143,7 +1143,7 @@ def cmd_build(a) -> int:
     if a.json:
         print(json.dumps({"status": "PASS", "route": route, "stage": "build",
                           "issues": [], "next_action": "BUILDING"}, ensure_ascii=False))
-    code, _ = _gate_run_tool(build_py, *a.extra, capture=False, cwd=root)
+    code, _, _ = _gate_run_tool(build_py, *a.extra, capture=False, cwd=root)
     return code
 
 
@@ -1184,7 +1184,7 @@ def cmd_run(a) -> int:
     if a.json:
         print(json.dumps({"status": "PASS", "route": route, "stage": "preflight",
                           "issues": [], "next_action": "RUNNING"}, ensure_ascii=False))
-    code, _ = _gate_run_tool(GATE_RUNNER, *a.extra, capture=False, cwd=root)
+    code, _, _ = _gate_run_tool(GATE_RUNNER, *a.extra, capture=False, cwd=root)
     return code
 
 
