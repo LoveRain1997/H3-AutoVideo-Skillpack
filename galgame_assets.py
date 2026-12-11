@@ -175,16 +175,18 @@ def scope_assets(project, scope, n=None, chapter=None, route=None):
     return story  # ondemand: 交给 launcher 的滚动队列，这里不预生成
 
 
-# ---------- 生成器（复用 launcher 的 ComfyClient + make_workflow） ----------
-def resolve_client(project, base_url=None):
-    url = base_url or project.image_generation.get("base_url")
-    if not url:
-        url = "http://127.0.0.1:8188"
-    client = G.ComfyClient(url, project.image_generation.get("timeout_s", 900),
-                           project.image_generation.get("poll_s", 2))
+# ---------- 生成器（复用 launcher 的图片客户端 + make_workflow） ----------
+def resolve_client(project, base_url=None, tela_bin=None):
+    """按工程声明的图片引擎造客户端：comfyui（HTTP）或 tela（tela render）。"""
+    client, desc = G.resolve_image_client(project, base_url, tela_bin, interactive=False)
+    if client is None:
+        if G.image_engine_of(project) == "tela":
+            fail("图片引擎是 tela，但没有可用的 tela 客户端")
+        fail(f"ComfyUI 服务不可达：{desc}。请先启动（python main.py --disable-auto-launch --port 8188），"
+             "或在 galgame.json 的 image_generation.base_url 里指定地址")
     if not client.health():
-        fail(f"ComfyUI 服务不可达：{url}。请先启动（python main.py --disable-auto-launch --port 8188）")
-    return client, url
+        fail(f"图片引擎不可达：{desc}")
+    return client, desc
 
 
 def generate_one(project, client, wf, aid, state, mock=False):
@@ -238,15 +240,15 @@ def run_phase(project, phase, state, args):
     if mock:
         written = G.generate_mock_assets(project, force=False)
         log(f"[mock] 占位图已就绪 {len(project.assets)} 张（本次新写 {len(written)} 张）")
-    client, wf = None, None
+    client, wf, backend = None, None, "mock" if mock else ""
     if not mock:
         if not project.image_generation.get("enabled"):
             fail("image_generation.enabled=false，且未指定 --mock-images；无法生成")
-        client, _ = resolve_client(project, args.base_url)
+        client, backend = resolve_client(project, args.base_url, args.tela_bin)
         wf = G.validate_workflow(project)
     for aid in targets:
         generate_one(project, client, wf, aid, state, mock=mock)
-    log(f"本阶段完成：{len(targets)} 张（{'mock' if mock else 'CF'}）")
+    log(f"本阶段完成：{len(targets)} 张（{backend}）")
 
 
 def main():
@@ -260,6 +262,7 @@ def main():
     ap.add_argument("--chapter", help="--scope chapter 的章节标识")
     ap.add_argument("--route", help="--scope route 的路线标识")
     ap.add_argument("--base-url", help="ComfyUI HTTP 地址")
+    ap.add_argument("--tela-bin", help="tela 可执行文件（图片引擎是 tela 时用；也可写进 galgame.json 的 image_generation.tela.bin）")
     ap.add_argument("--mock-images", action="store_true", help="用标准库占位图演示流程，不连 CF")
     args = ap.parse_args()
 

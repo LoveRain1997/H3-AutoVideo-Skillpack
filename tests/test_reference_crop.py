@@ -353,5 +353,39 @@ class JobLevelTakeTests(CropTestBase):
         self.assertIn("段 S02", str(ctx.exception))
 
 
+class MediaRefTests(CropTestBase):
+    """动作迁移的引导视频登记在 reference-map 里，但它不是图片槽里的东西。
+
+    实测来源：19 段舞蹈工程切 Tela 后，一份 motion_transfer 工程的
+    `<Video 1>`（reference/motion_S01.mp4）被并进 ref_files，
+    Runner 预检报「参考图 .mp4 的扩展名 Tela 不认」而中止。
+    """
+
+    VIDEO = {"label": "<Video 1>", "role": "motion", "source": "reference/motion.mp4",
+             "controls": ["choreography", "timing"], "preserve": ["arrival frames"],
+             "forbid": ["identity", "costume"], "scope": "全片"}
+
+    def setUp(self):
+        super().setUp()
+        p = self.task.root / "reference" / "motion.mp4"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 2048)
+
+    def test_video_never_enters_picture_slots(self):
+        self.reference_map([CHAR, self.VIDEO])
+        code, out = self.build(list_config())
+        self.assertEqual(code, 0, out)
+        files = self.seg(self.task.project(), "S01")["ref_files"]
+        self.assertFalse([f for f in files if f.endswith(".mp4")], files)
+        self.assertIn("reference/char.png", files)
+
+    def test_video_is_recorded_as_media_ref_not_reference(self):
+        self.reference_map([CHAR, self.VIDEO])
+        self.assertEqual(self.build(list_config())[0], 0)
+        seg = self.resolution()["segments"]["S01"]
+        self.assertFalse([r for r in seg["references"] if r["file"].endswith(".mp4")])
+        self.assertTrue([r for r in seg["media_refs"] if r["file"].endswith(".mp4")])
+
+
 if __name__ == "__main__":
     unittest.main()

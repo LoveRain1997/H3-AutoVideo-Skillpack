@@ -22,6 +22,7 @@ import mimetypes
 import os
 import queue
 import re
+import subprocess
 import threading
 import time
 import urllib.error
@@ -514,6 +515,223 @@ class ComfyClient:
             if node.get("images"):
                 return node["images"][0]
         raise RuntimeError("ComfyUI outputs 中没有 images 产物")
+
+
+# ---------- Tela 图片通道 ----------
+# galgame 是单文件部署，起一个常驻 serve 要多管一个进程和一份显存；出图本来就是一任务一张，
+# cli 通道（tela render 一次一图）的失败边界更清楚：退出码、产物缺失、产物不是图片都能立刻判。
+# 参数纪律与 Runner 的 TelaCliClient 一致（同一张模板、同一套 flag、同样带单窗参数）。
+TELA_IMAGE_CLASS = "TelaImage"
+TELA_IMAGE_EXT_SET = (".png", ".jpg", ".jpeg", ".webp")
+# tela render 的 --ref 按扩展名认输入类型，其它扩展名直接拒绝
+TELA_REF_EXT_SET = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+
+
+def tela_slot_order(keys, prefix):
+    """ref_image_0 / ref_image_1 / ref_image_10 按数字序，不能按字符串序（10 会排在 1 前面）。"""
+    picked = []
+    for k in keys:
+        if not str(k).startswith(prefix):
+            continue
+        tail = str(k)[len(prefix):]
+        picked.append((int(tail) if tail.isdigit() else 10 ** 6, k))
+    return [k for _, k in sorted(picked)]
+
+
+class TelaImageClient:
+    """图片任务客户端的 Tela 实现，契约同 tools/comfy_image_task.py 的 ImageTaskClient。
+
+    submit 是同步的：tela render 跑完才返回 job id，wait 立刻拿到产物。这不是取巧——
+    cli 通道没有引擎侧队列，分两次查只会让「进程已退出但状态没记」的窗口更大。
+    """
+
+    name = "tela"
+    transport = "cli"
+
+    def __init__(self, tela_bin, workdir, models_dir="", timeout_s=900,
+                 window_frames=384, window_rope="global"):
+        self.tela_bin = str(tela_bin)
+        self.workdir = Path(workdir)
+        self.models_dir = str(models_dir or "")
+        self.timeout_s = float(timeout_s)
+        self.window_frames = int(window_frames)
+        self.window_rope = str(window_rope)
+        self._jobs = {}
+        self._n = 0
+
+    # ---- 进程 ----
+    def _run(self, args, timeout=None):
+        env = dict(os.environ)
+        env["NO_COLOR"] = "1"          # 纯文本日志：预览 HUD 只在终端才开
+        if self.models_dir:
+            env["TELA_MODELS"] = self.models_dir
+        try:
+            proc = subprocess.run([self.tela_bin, *args], stdin=subprocess.DEVNULL,
+                                  capture_output=True, timeout=timeout or self.timeout_s, env=env)
+        except FileNotFoundError as e:
+            raise RuntimeError(f"找不到 tela 可执行文件：{self.tela_bin}（{e}）") from e
+        except subprocess.TimeoutExpired as e:
+            raise TimeoutError(f"tela 超时未结束（{self.timeout_s:g}s）：{self.tela_bin}") from e
+        out = (proc.stdout or b"").decode("utf-8", "replace")
+        err = (proc.stderr or b"").decode("utf-8", "replace")
+        return proc.returncode, out, err
+
+    def health(self):
+        try:
+            rc, _, _ = self._run(["--version"], timeout=60)
+            return rc == 0
+        except Exception:
+            return False
+
+    def version(self):
+        try:
+            rc, out, err = self._run(["--version"], timeout=60)
+        except Exception:
+            return ""
+        text = (out or err).strip()
+        return text.splitlines()[0] if rc == 0 and text else ""
+
+    # ---- 契约 ----
+    def upload_image(self, path: Path):
+        # cli 通道读本机文件，没有上传这一步；返回绝对路径即可（调用方只拿它填槽）
+        return str(Path(path).resolve())
+
+    def submit(self, graph):
+        nid, node = self._single_tela_node(graph)
+        ins = dict(node.get("inputs") or {})
+        if int(ins.get("frames") or 1) != 1:
+            raise ValueError(f"图片模板的 frames 必须是 1（实际 {ins.get('frames')}）；多帧是视频模板")
+        for key in ("width", "height"):
+            v = ins.get(key)
+            if isinstance(v, int) and not isinstance(v, bool) and v > 0 and v % 32:
+                raise ValueError(f"{key}={v} 不是 32 的倍数（Tela 硬约束）；请在资产或模板里对齐到 32")
+        self._n += 1
+        tag = hashlib.sha1(json.dumps(ins, sort_keys=True, ensure_ascii=False)
+                           .encode("utf-8")).hexdigest()[:12] + f"-{self._n:04d}"
+        out = self.workdir / "out" / (tag + ".png")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if out.exists():
+            out.unlink()               # tela 对已存在的 -o 会改名避让，绝不复用旧文件
+        prompt_file = self.workdir / "prompts" / (tag + ".txt")
+        prompt_file.parent.mkdir(parents=True, exist_ok=True)
+        prompt_file.write_text(str(ins.pop("prompt", "") or ""), encoding="utf-8")
+        args = ["render", "--window-frames", str(self.window_frames),
+                "--window-rope", self.window_rope]
+        neg = str(ins.pop("prompt_neg", "") or "")
+        if neg:
+            neg_file = self.workdir / "prompts" / (tag + ".neg.txt")
+            neg_file.write_text(neg, encoding="utf-8")
+            args += ["--prompt-neg", "@" + neg_file.as_posix()]
+        for k in tela_slot_order(ins, "ref_image_"):
+            ref = str(ins.pop(k) or "")
+            if not ref:
+                continue
+            # 参考图可带 :WxH 尺寸后缀（Tela 语法），Windows 盘符里也有冒号，只剥尾部尺寸
+            bare = re.sub(r":\d+x\d+$", "", ref)
+            if Path(bare).suffix.lower() not in TELA_REF_EXT_SET:
+                raise ValueError(f"参考图 {ref} 的扩展名 Tela 不认（只收 {TELA_REF_EXT_SET}）")
+            args += ["--ref", ref]
+        for key in ("checkpoint", "quant", "image_vae", "sampler", "cfg", "shift", "spark",
+                    "steps", "seed", "frames", "width", "height", "audio"):
+            v = ins.pop(key, None)
+            if v is None or v == "" or (key == "steps" and not v):
+                continue
+            flag = "--" + key.replace("_", "-")
+            if key == "quant":
+                # quant 是 "dit=bf16,vae-video-dec=int8" 这种成对串，Tela 要逐项一个 flag
+                for part in [t.strip() for t in str(v).split(",") if t.strip()]:
+                    args += ["--quant", part]
+                continue
+            args += [flag, str(v)]
+        leftovers = {k: v for k, v in ins.items() if v not in (None, "", [])}
+        if leftovers:
+            raise ValueError(f"图片模板里有 Tela 不认识/本客户端未接的字段：{sorted(leftovers)}"
+                             "——宁可直接报错，也不静默丢掉参数")
+        args += ["--prompt", "@" + prompt_file.as_posix(), "-o", out.as_posix()]
+        rc, stdout, stderr = self._run(args)
+        if rc != 0:
+            tail = (stderr or stdout).strip().splitlines()[-1:] or ["（无输出）"]
+            raise RuntimeError(f"tela render 退出码 {rc}：{tail[0][:600]}")
+        if not out.is_file() or out.stat().st_size < 512:
+            raise RuntimeError(f"tela render 没有产出有效图片（退出码 0，产物 {out.name} 缺失或过小）")
+        jid = f"{nid}~tela-{tag}"
+        self._jobs[jid] = {"nid": nid, "out": out}
+        return jid
+
+    def wait(self, job_id):
+        job = self._jobs.get(job_id)
+        if not job:
+            raise RuntimeError(f"未知的 Tela 图片任务：{job_id}")
+        return {str(job["nid"]): {"images": [{"filename": str(job["out"]),
+                                              "subfolder": "", "type": "tela"}]}}
+
+    def download(self, info, target: Path):
+        src = Path(str((info or {}).get("filename") or ""))
+        if not src.is_file():
+            raise RuntimeError(f"Tela 产物不存在：{src}")
+        raw = src.read_bytes()
+        if raw[:8] != b"\x89PNG\r\n\x1a\n" and raw[:2] != b"\xff\xd8" and raw[:4] != b"RIFF":
+            raise RuntimeError("Tela 产物不是可识别的 PNG/JPEG/WebP 图片")
+        if target.suffix.lower() not in TELA_IMAGE_EXT_SET:
+            raise RuntimeError(f"资产路径扩展名不支持：{target.name}（只收 {TELA_IMAGE_EXT_SET}）")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+
+    @staticmethod
+    def pick_image(outputs, node_id=None):
+        return ComfyClient.pick_image(outputs, node_id)
+
+    @staticmethod
+    def _single_tela_node(graph):
+        if not isinstance(graph, dict) or not graph:
+            raise ValueError("生图工作流必须是 Tela 模板 JSON（一个 TelaImage 节点）")
+        nodes = [n for n in graph.values() if isinstance(n, dict) and n.get("class_type") == TELA_IMAGE_CLASS]
+        if len(nodes) != 1:
+            raise ValueError(f"Tela 图片模板必须恰好一个 {TELA_IMAGE_CLASS} 节点，实际 {len(nodes)} 个")
+        nid = next(k for k, v in graph.items() if isinstance(v, dict) and v is nodes[0])
+        return str(nid), nodes[0]
+
+
+def image_engine_of(project: Project) -> str:
+    """本工程出图走哪个引擎。与 tools/comfy_image_task.py 同口径：没声明按 ComfyUI。"""
+    ig = project.image_generation or {}
+    declared = str(ig.get("engine") or ig.get("image_engine") or
+                   (read_json(project.root / "project.json", {}) or {}).get("image_engine") or "").strip().lower()
+    return declared if declared in ("comfyui", "tela") else "comfyui"
+
+
+def resolve_tela_bin(project: Project, tela_bin=None):
+    ig = project.image_generation or {}
+    tela = ig.get("tela") or {}
+    policy = read_json(project.root / "execution-policy.json", {}) or {}
+    for cand in (tela_bin, tela.get("bin"), policy.get("tela_bin"), os.environ.get("TELA_BIN")):
+        if cand and Path(str(cand)).is_file():
+            return str(Path(str(cand)))
+    return str(tela_bin or tela.get("bin") or policy.get("tela_bin") or os.environ.get("TELA_BIN") or "")
+
+
+def resolve_image_client(project: Project, base_url=None, tela_bin=None, interactive=True):
+    """按工程声明造图片客户端。返回 (client, 描述串)；没有可用后端时 client 为 None。"""
+    if image_engine_of(project) != "tela":
+        url = resolve_comfy_url(project, base_url, interactive=interactive)
+        if not url:
+            return None, "comfyui（未发现可用服务）"
+        ig = project.image_generation
+        return (ComfyClient(url, ig.get("timeout_s", 900), ig.get("poll_s", 2)), url)
+
+    ig = project.image_generation or {}
+    tela = ig.get("tela") or {}
+    bin_path = resolve_tela_bin(project, tela_bin)
+    if not bin_path or not Path(bin_path).is_file():
+        raise RuntimeError("图片引擎是 tela，但找不到 tela 可执行文件；"
+                           "在 galgame.json 的 image_generation.tela.bin、"
+                           "execution-policy.json 的 tela_bin 或环境变量 TELA_BIN 里给一个真实路径")
+    workdir = tela.get("workdir") or str(project.root / ".tela-work")
+    client = TelaImageClient(bin_path, workdir, models_dir=tela.get("models") or os.environ.get("TELA_MODELS", ""),
+                             timeout_s=ig.get("timeout_s", 900))
+    if not client.health():
+        raise RuntimeError(f"tela 不可用：{bin_path}（--version 非 0）")
+    return client, client.version() or "tela"
 
 
 def resolve_comfy_url(project: Project, cli_url=None, interactive=True):
@@ -1548,7 +1766,8 @@ def main():
     if project.image_generation.get("enabled") and project.image_generation.get("workflow_api") and project.image_generation.get("workflow_map"):
         try:
             workflow_info = validate_workflow(project)
-            print("[Galgame] ComfyUI API 工作流与映射检查通过")
+            engine = image_engine_of(project)
+            print(f"[Galgame] 出图模板与映射检查通过（引擎 {engine}）")
             if not workflow_info[1].get("seed"):
                 print("[Galgame] 提示：工作流没有可映射的 seed 输入，图片生成结果可能不可复现。")
         except Exception as e:
@@ -1576,10 +1795,11 @@ def main():
         print("[Galgame] 检查通过")
         return
     comfy_url = None
+    client = None
     if not args.no_prefetch and workflow_info:
-        comfy_url = resolve_comfy_url(project, args.base_url, interactive=True)
-    client = ComfyClient(comfy_url, project.image_generation.get("timeout_s", 900),
-                         project.image_generation.get("poll_s", 2)) if comfy_url else None
+        client, backend = resolve_image_client(project, args.base_url, interactive=True)
+        comfy_url = backend if image_engine_of(project) != "tela" else None
+        print(f"[Galgame] 图片引擎：{backend}")
     state = GameState(project)
     prefetch = PrefetchManager(project, client, workflow_info, generate_mode=gen)
     prefetch.mock_mode = bool(args.mock_images)

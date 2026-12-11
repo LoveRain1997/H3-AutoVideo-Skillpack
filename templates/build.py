@@ -1012,6 +1012,10 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
 # ---------------------------------------------------------------- 参考增强 / 段级参考继承
 
 REFERENCE_MAP_FILE = "task/reference-map.json"
+# reference-map 里除图片以外的素材扩展名：它们各有自己的输入通道（video_input / audio_input），
+# 绝不能进 ref_files——Runner 会把 ref_files 全部当图片槽上传，Tela 直接按扩展名拒绝。
+NON_IMAGE_REF_EXTS = (".mp4", ".mov", ".mkv", ".webm", ".avi",
+                      ".wav", ".mp3", ".flac", ".ogg", ".m4a")
 REFERENCE_RESOLUTION_FILE = "reference-resolution.json"
 CROPPED_DIR = "refs/cropped"      # 裁剪副本落盘位置；原图永不修改
 CROP_KEYS = ("left", "top", "width", "height")
@@ -1541,6 +1545,33 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
         plan, errs = resolve_reference_plan(doc, scenes, engine_name, wf_graph, root)
         fail_list("参考继承解析失败：", errs)
         entries_by_seg = plan["slots"]
+        def res_entry(e):
+            return {k: v for k, v in {
+                "asset_id": e["asset_id"],
+                "file": e["file"],
+                "source": e.get("source") or e["file"],
+                "crop": e.get("crop"),
+                "source_sha256": e.get("source_sha256"),
+                "file_sha256": e.get("file_sha256"),
+                "role": e["role"],
+                "picture_label": e["picture_label"],
+                "input_slot": e["input_slot"],
+                "inherited_from": e["inherited_from"],
+                "type": e.get("type"),
+                "status": e.get("status"),
+                "source_job": e.get("source_job"),
+                "capture": e.get("capture"),
+                "authority": e.get("authority"),
+                "inherit_camera": e.get("inherit_camera"),
+                "required": e.get("required"),
+            }.items() if v is not None}
+
+        def is_pic(e):
+            # references 是"参考图解析"，与 project.json 的 ref_files 一一对应；
+            # 视频/音频走 video_input / audio_input，列在这里会让 Runner 的
+            # 「ref_files 与参考清单一致」预检永远对不上。它们单独记在 media_refs。
+            return Path(str(e.get("file") or "")).suffix.lower() not in NON_IMAGE_REF_EXTS
+
         resolution = {
             "schema": "reference-resolution/v1",
             "engine": engine_name,
@@ -1554,28 +1585,8 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                         "source": take_of.get(sid, ("normal", "default"))[1],
                         "injected": take_of.get(sid, ("normal", "default"))[0] == "single_take",
                     },
-                    "references": [
-                        {k: v for k, v in {
-                            "asset_id": e["asset_id"],
-                            "file": e["file"],
-                            "source": e.get("source") or e["file"],
-                            "crop": e.get("crop"),
-                            "source_sha256": e.get("source_sha256"),
-                            "file_sha256": e.get("file_sha256"),
-                            "role": e["role"],
-                            "picture_label": e["picture_label"],
-                            "input_slot": e["input_slot"],
-                            "inherited_from": e["inherited_from"],
-                            "type": e.get("type"),
-                            "status": e.get("status"),
-                            "source_job": e.get("source_job"),
-                            "capture": e.get("capture"),
-                            "authority": e.get("authority"),
-                            "inherit_camera": e.get("inherit_camera"),
-                            "required": e.get("required"),
-                        }.items() if v is not None}
-                        for e in entries
-                    ],
+                    "references": [res_entry(e) for e in entries if is_pic(e)],
+                    "media_refs": [res_entry(e) for e in entries if not is_pic(e)],
                 }
                 for sid, entries in entries_by_seg.items()
             },
@@ -1594,11 +1605,16 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
         prompt = _strip_block(prompt, TAKE_MARK, TAKE_MARK_END).rstrip("\n")
 
         # 继承来的图要真正进入本段的输入列表，Runner 才能上传（不动 ref_assets：那是资产生成）
+        # 视频/音频素材也登记在 reference-map 里，但它们走 video_input / audio_input，
+        # 塞进 ref_files 会被当成图片槽上传（Tela 直接拒 .mp4）。
         if entries:
             have = list(sc.get("ref_files") or [])
             for e in entries:
-                if e["file"] not in have:
-                    have.append(e["file"])
+                f = str(e.get("file") or "")
+                if Path(f).suffix.lower() in NON_IMAGE_REF_EXTS:
+                    continue
+                if f not in have:
+                    have.append(f)
             if have:
                 sc["ref_files"] = have
 

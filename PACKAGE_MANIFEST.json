@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 75056,
-      "sha256": "9f231bf7faad6a817b3bd181fe49cd35b4bcc760ca314cb0a29e8ca20049c174"
+      "sha256": "ed0a9e7b29de4e9d6be3fb430c47aa3b9ec4995ab9e8c67dc1ac73d1f527aaf0"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -552,13 +552,13 @@
     },
     {
       "path": "galgame_assets.py",
-      "bytes": 12475,
-      "sha256": "103b06bbafbe8a7383a6ddedfefc83b52e9ac340e7ea336ecbb6545c34d57ceb"
+      "bytes": 12891,
+      "sha256": "4637233867fef68e15e942088151a8a29da1934a8753552ec64667e155bac9a2"
     },
     {
       "path": "galgame_launcher.py",
-      "bytes": 83531,
-      "sha256": "d21568f0c0a87b6e46246b0e4450897bedbe6b714cfb1a0035c7f0e69e95986f"
+      "bytes": 94735,
+      "sha256": "ea8964b0b099a81046b866026a5ba703095797622d3a5cfab8188a7517f124dc"
     },
     {
       "path": "h3_launcher.py",
@@ -1112,8 +1112,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 138656,
-      "sha256": "f76f5e86b699b5240f2f58ca3d469bce1f723f4a96c29cd71ef02963df781fb3"
+      "bytes": 139606,
+      "sha256": "40d2376971d0cd09a9e619cbc637ee39707c5aae03804135cf3c3176a4c94e8a"
     },
     {
       "path": "templates/extra_model_paths.yaml",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "tests/test_reference_crop.py",
-      "bytes": 15339,
-      "sha256": "411be50f5d478f7d57c3434e3e57a201e12811bdae5117c18c9cb61e8014fa11"
+      "bytes": 16951,
+      "sha256": "6b2b4f8478b38f78ad9b29efef1740a0569950cdfb7397c856244eb1c1ba8696"
     },
     {
       "path": "tests/test_reference_crop_real.py",
