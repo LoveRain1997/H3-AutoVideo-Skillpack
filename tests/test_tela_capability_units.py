@@ -283,5 +283,45 @@ class TemplateContractTests(unittest.TestCase):
                 self.assertTrue((REPO / wf).is_file(), f"{name} 的模板不存在：{wf}")
 
 
+class DriftTests(unittest.TestCase):
+    """登记要对得上当前二进制的 --help。用注入文本，不跑引擎。"""
+
+    FULL = ("--prompt <t> --prompt-neg <t> --ref <p> --quant <q> --image-vae <v> --frames <n> "
+            "--first-frame <p> --last-frame <p> --audio <m> --mask <p> --denoise <d> "
+            "--shots <f>")
+
+    def _drift(self, text: str):
+        r = run("drift", "--json", "--help-text", text)
+        return r, json.loads(r.stdout)
+
+    def test_consistent_registry_has_no_drift(self):
+        r, doc = self._drift(self.FULL)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertTrue(doc["ok"])
+        self.assertEqual(doc["drifting"], 0)
+
+    def test_missing_param_is_reported_as_drift(self):
+        r, doc = self._drift(self.FULL.replace("--shots <f>", ""))
+        self.assertEqual(r.returncode, 1)
+        rows = {u["task"]: u for u in doc["units"]}
+        self.assertEqual(rows["video.shots"]["verdict"], "drift")
+        self.assertEqual(rows["video.shots"]["missing"], ["--shots"])
+
+    def test_absent_units_stay_absent_when_help_lacks_them(self):
+        r, doc = self._drift(self.FULL)
+        rows = {u["task"]: u for u in doc["units"]}
+        for name in ("video.upscale", "image.upscale", "video.multi_audio",
+                     "video.control_guides"):
+            self.assertEqual(rows[name]["verdict"], "absent", name)
+
+    def test_unregistered_capability_params_are_listed(self):
+        r, doc = self._drift(self.FULL + " --refmod <n> --concept <c>")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("--refmod", doc["unregistered_params"])
+        self.assertIn("--concept", doc["unregistered_params"])
+        # 通用管道项不算未登记能力
+        self.assertNotIn("--prompt", doc["unregistered_params"])
+
+
 if __name__ == "__main__":
     unittest.main()

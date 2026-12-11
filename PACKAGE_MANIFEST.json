@@ -207,8 +207,8 @@
     },
     {
       "path": "core/quality/tela-capability-units.md",
-      "bytes": 6869,
-      "sha256": "8348c9fcd46607c8887d34c4bde31cabc4925967166a1759083e6529c5c1af3e"
+      "bytes": 8286,
+      "sha256": "04568be9910ac0755fb3a3b48c230f31a6ec6454bd619cd7fb2b35fd42f0023d"
     },
     {
       "path": "core/quality/whole-work-first.md",
@@ -837,8 +837,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 60986,
-      "sha256": "23db065b8e754f2a5f078c84c28c14ce82d5cd36af847d37a5e2b1193d67ead3"
+      "bytes": 61260,
+      "sha256": "b806682972841f18a32c56be66a1b2dd24bdc4d4adf253231055500b7a63ff9c"
     },
     {
       "path": "scripts/h3av_ui.py",
@@ -1507,8 +1507,8 @@
     },
     {
       "path": "tests/test_tela_capability_units.py",
-      "bytes": 13883,
-      "sha256": "92557532aa178be7a5b48788b7d555f7074dbe096cc0c7fd860417d88071e5b3"
+      "bytes": 15694,
+      "sha256": "af81899696b46e78bd9b457024d25a8aeb7e08c59f897d536acc6e9ca45b0bb0"
     },
     {
       "path": "tests/test_tela_env.py",
@@ -2077,8 +2077,8 @@
     },
     {
       "path": "tools/tela_env.py",
-      "bytes": 51356,
-      "sha256": "667e5f1ba32fc6357cb7a6836e4b950f505cf5c5f0b8d7922576ec6e56dcefe1"
+      "bytes": 56054,
+      "sha256": "73e94de151e6f45ebeb8b1873ba3f6a9bb8d2b5e73d17a3e79fe4d62061be768"
     },
     {
       "path": "tools/validate_extra_model_paths.py",
