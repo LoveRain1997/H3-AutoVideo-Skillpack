@@ -219,5 +219,69 @@ class UnifiedEntryTests(unittest.TestCase):
             self.assertIn(task, r.stdout)
 
 
+class TemplateContractTests(unittest.TestCase):
+    """模板的键必须是 Tela 认的字段。写错一个键不会被报错，只会被静默忽略。"""
+
+    # run_all.TELA_JSON_FIELDS + 四族映射槽 + 单节点模板的固定键
+    KNOWN = {
+        "checkpoint", "quant", "lora", "spark", "audio", "sampler", "cfg", "shift",
+        "steps", "size", "crf", "pix_fmt", "preset", "prompt", "prompt_neg", "seed",
+        "frames", "width", "height", "first_frame", "last_frame", "image_vae",
+        "ref_mask", "ref_cache", "remake", "pins", "keyframe_until", "vram_budget",
+        "dwd_adapter", "chain_last_frame", "ref_audio_0",
+    } | {f"ref_image_{i}" for i in range(8)} | {f"ref_video_{i}" for i in range(4)}
+
+    def _inputs(self, rel: str) -> dict:
+        doc = json.loads((REPO / rel).read_text(encoding="utf-8"))
+        self.assertEqual(len(doc), 1, f"{rel} 应当只有一个节点")
+        node = next(iter(doc.values()))
+        return node["class_type"], node["inputs"]
+
+    def test_every_template_key_is_a_known_field(self):
+        for rel in sorted(p.relative_to(REPO).as_posix()
+                          for p in (REPO / "templates" / "tela").rglob("*.json")
+                          if p.name != "profiles.json"):
+            cls, ins = self._inputs(rel)
+            self.assertIn(cls, ("TelaVideo", "TelaImage"), rel)
+            unknown = set(ins) - self.KNOWN
+            self.assertFalse(unknown, f"{rel} 里有 Tela 不认识的键：{sorted(unknown)}")
+
+    def test_mode_templates_only_carry_their_own_frame_slot(self):
+        self.assertIn("first_frame", self._inputs("templates/tela/tela-video-i2va.json")[1])
+        self.assertNotIn("last_frame", self._inputs("templates/tela/tela-video-i2va.json")[1])
+        self.assertIn("last_frame", self._inputs("templates/tela/tela-video-l2va.json")[1])
+        self.assertNotIn("first_frame", self._inputs("templates/tela/tela-video-l2va.json")[1])
+        fl = self._inputs("templates/tela/tela-video-fl2va.json")[1]
+        self.assertIn("first_frame", fl)
+        self.assertIn("last_frame", fl)
+
+    def test_mode_templates_carry_no_ref_slots(self):
+        """首尾帧与参考能否同用未实测，模板里先不放参考槽，免得默认组合撞预检。"""
+        for name in ("tela-video-i2va.json", "tela-video-l2va.json", "tela-video-fl2va.json"):
+            ins = self._inputs(f"templates/tela/{name}")[1]
+            self.assertFalse([k for k in ins if k.startswith("ref_")], name)
+
+    def test_mode_templates_leave_lora_undecided(self):
+        """lcm 6 步要蒸馏 LoRA，int8 上又只收 :branch/:ref；选谁没定就别填假值。"""
+        for name in ("tela-video-i2va.json", "tela-video-l2va.json", "tela-video-fl2va.json"):
+            ins = self._inputs(f"templates/tela/{name}")[1]
+            self.assertNotIn("lora", ins, f"{name} 不许先塞一个占位 LoRA")
+            self.assertEqual(ins["sampler"], "lcm", name)
+
+    def test_mode_templates_respect_tela_grid(self):
+        """73 = 17*4+5，832/480 都是 32 的倍数；写错就被 Tela 静默取整。"""
+        for name in ("tela-video-i2va.json", "tela-video-l2va.json", "tela-video-fl2va.json"):
+            ins = self._inputs(f"templates/tela/{name}")[1]
+            self.assertEqual((ins["frames"] - 5) % 17, 0, name)
+            self.assertEqual(ins["width"] % 32, 0, name)
+            self.assertEqual(ins["height"] % 32, 0, name)
+
+    def test_every_registered_workflow_exists(self):
+        for name, u in units().items():
+            wf = u.get("workflow")
+            if wf:
+                self.assertTrue((REPO / wf).is_file(), f"{name} 的模板不存在：{wf}")
+
+
 if __name__ == "__main__":
     unittest.main()

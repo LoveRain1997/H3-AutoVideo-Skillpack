@@ -3,7 +3,7 @@
   "version": "0.9.24",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 417,
+  "file_count": 420,
   "files": [
     {
       "path": ".gitignore",
@@ -207,8 +207,8 @@
     },
     {
       "path": "core/quality/tela-capability-units.md",
-      "bytes": 5629,
-      "sha256": "fce9007ad8a11ab3ff233b489b7e93516ebc7093ee54aa0909bd0f0c5848014c"
+      "bytes": 6869,
+      "sha256": "8348c9fcd46607c8887d34c4bde31cabc4925967166a1759083e6529c5c1af3e"
     },
     {
       "path": "core/quality/whole-work-first.md",
@@ -1157,13 +1157,28 @@
     },
     {
       "path": "templates/tela/profiles.json",
-      "bytes": 41811,
-      "sha256": "d08ddce8bed26db6f0863a7674f4d3500c5c732e6faed72ec0a170d3a967e9ab"
+      "bytes": 42549,
+      "sha256": "b2fef3bc0432a1f60ee116514a332b118e2d08197f07bdfe464d68bdcb8dc3b1"
     },
     {
       "path": "templates/tela/tela-image.json",
       "bytes": 621,
       "sha256": "a64cad5f4fa60c578688ca8794715088e2a26af5758b9d9a17656d21143b5df1"
+    },
+    {
+      "path": "templates/tela/tela-video-fl2va.json",
+      "bytes": 522,
+      "sha256": "d9b10e85dcb479c9a1fc9a88bb73260819b303f8a118332f03aef70c1302adad"
+    },
+    {
+      "path": "templates/tela/tela-video-i2va.json",
+      "bytes": 498,
+      "sha256": "43ec4905493e291a74ee5828e725c2eb46f89ec7a3c27d53eb5bbcf7fdaa551c"
+    },
+    {
+      "path": "templates/tela/tela-video-l2va.json",
+      "bytes": 497,
+      "sha256": "6134eb6471084b4411589e2d9e78c0179f6434dca7096a1c232883d66ff776a2"
     },
     {
       "path": "templates/tela/tela-video-ref2va.json",
@@ -1492,8 +1507,8 @@
     },
     {
       "path": "tests/test_tela_capability_units.py",
-      "bytes": 10211,
-      "sha256": "bb096b988adb2e7eaca5d289ec51778dedecf2b99aa7cc3b6fe66ece566d7a9d"
+      "bytes": 13883,
+      "sha256": "92557532aa178be7a5b48788b7d555f7074dbe096cc0c7fd860417d88071e5b3"
     },
     {
       "path": "tests/test_tela_env.py",
