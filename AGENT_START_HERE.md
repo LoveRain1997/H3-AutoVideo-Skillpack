@@ -87,7 +87,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
 | 合同自检（建议） | `dance-quality-system/check_composition.py`（可选） | 三态报告只作事实与建议；**不阻断写作**；ERROR 交 AI 判断与独立评审，不替代创作 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | `prompts/segNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
-| 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳 |
+| 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳。门禁另认 `task/reviews/receipt.json`（或 `skip.json`），prose 不是 receipt |
 | 阶段门禁（合同+格式） | `python scripts/h3av.py check --project <项目根> --stage prompts` | 工具输出直接返回（每条 ERROR 带 Path/Reason/Action）；唯一持久化记录 `task/gate-status.json`；不手写 `prompt_audit.json` |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
 

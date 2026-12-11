@@ -1,6 +1,6 @@
 # 评审协议（Review Protocol）
 
-> 适用全部路线。回执固定 `task/art-review.md`；投喂固定 `task/review-request.md`。这两处名字由 `dance-quality-system/review_io_contract.py` 锁定，改名先改那里与测试。
+> 适用全部路线。艺术回执正文固定 `task/art-review.md`；投喂固定 `task/review-request.md`。门禁只认正式证据 `task/reviews/receipt.json`（或用户跳过 `skip.json`），`art-review.md` 本身不会把 review 刷成 REVIEWED。投喂与正文两处名字由 `dance-quality-system/review_io_contract.py` 锁定，改名先改那里与测试。
 
 ## 1. 独立性
 
@@ -23,6 +23,30 @@
 只回 `task/art-review.md`：首行“第几轮 / 被审的是哪一版提示词”；主体按导演台那几问各写一段大白话，点到具体段号；结尾一张清单「第X段 ／ 引用原句 ／ 哪里不对 ／ 改成什么方向」，一行一条，一次列完；末句一句判断：能往下走，还是还不能往下走。
 
 不评分、不编号、不写字段、不写等级枚举、不写哈希、不改提示词。
+
+### 4.1 正式门禁证据
+
+写完 `art-review.md` 后，由同一评审会话落一份可复核的 receipt：
+
+```bash
+python scripts/h3av.py review write --project <项目目录> \
+  --reviewer <独立评审会话标识> \
+  --artifact prompts/seg01.md --artifact prompts/seg02.md
+```
+
+- receipt 记录 `task/review-request.md` 与每个被审产物的 SHA256；
+  首轮之后任何一份被审提示词改动，都会让状态回到 PENDING。
+- 用户明确说“这轮先不审”时，写跳过回执而不是伪造 review：
+
+```bash
+python scripts/h3av.py review skip --project <项目目录> \
+  --confirmation-id <用户确认标识> --reason "本轮跳过"
+```
+
+- gate 状态只有三种：`PENDING`（无有效证据）、`REVIEWED`（有效 receipt）、
+  `USER_SKIPPED`（有效 skip）。`art-review.md` 是评审建议正文，不是 gate 证据。
+- 无效 receipt/skip 不静默降级：checker 报
+  `E_REVIEW_RECEIPT_INVALID` / `E_REVIEW_SKIP_INVALID` 并 BLOCKED。
 
 ## 5. 一次审完，一次列全，一次改完
 

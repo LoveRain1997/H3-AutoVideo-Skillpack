@@ -4,7 +4,7 @@
     "repo": "H3-AutoVideo-Skillpack",
     "branch": "artifact-contract-rev1",
     "commit": "f8f7922779c9265aa3cf7b1eddc01438e8498bcf",
-    "route_units_schema": "route-units/v4"
+    "route_units_schema": "route-units/v5"
   },
   "counts": {
     "artifact_condition_occurrences": 17,

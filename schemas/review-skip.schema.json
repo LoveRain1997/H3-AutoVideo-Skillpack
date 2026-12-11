@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/review-skip/v1",
+  "title": "review-skip/v1",
+  "description": "Explicit user decision to skip review; never treated as a completed review.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "user_confirmation_id",
+    "confirmed_at"
+  ],
+  "properties": {
+    "schema": {
+      "const": "review-skip/v1"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "user_confirmation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "confirmed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "c3-acceptance/v1",
+  "package_version": "0.10.1",
+  "status": "PASS",
+  "generated_at": "2026-12-12T00:32:49+08:00",
+  "offline_only": true,
+  "model_tests_started": false,
+  "test_summary": {
+    "t0": "py_compile passed for review_receipt, execution_evidence, check_deliverables, migrate_contract_artifacts, h3av",
+    "t1": "31 passed (route validators + checker + delivery/gate + migration + contract versions)",
+    "t2": "1237 passed, 46 skipped, 25 subtests passed in 244.44s"
+  },
+  "checks": [
+    {"check_id": "C3-REVIEW-01", "status": "PASS", "evidence": "review-receipt/v1 and review-skip/v1 schemas exist; write_receipt/write_skip emit schema-valid documents"},
+    {"check_id": "C3-REVIEW-02", "status": "PASS", "evidence": "invalid receipt/skip returns E_REVIEW_RECEIPT_INVALID / E_REVIEW_SKIP_INVALID; checker writes it as BLOCKED"},
+    {"check_id": "C3-REVIEW-03", "status": "PASS", "evidence": "h3av review write/skip are the public entry; review-protocol.md states art-review.md is prose, receipt.json is gate evidence"},
+    {"check_id": "C3-ARTIFACT-ID-01", "status": "PASS", "evidence": "artifact_id = stem + sha256(normalized rel)[:12]; same stem in different dirs and ./-prefixed paths normalized"},
+    {"check_id": "C3-EXEC-01", "status": "PASS", "evidence": "READY generated from compiled-execution-context/v1 plus project.json engine/checkpoint/mode, with snapshot hash and verified_at"},
+    {"check_id": "C3-EXEC-02", "status": "PASS", "evidence": "run_id binds task-state to the matching run.json; mismatched/missing run reports NOT_RUN; runner read from task-state"},
+    {"check_id": "C3-ROUTE-01", "status": "PASS", "evidence": "image_analysis_only boundary dispatched for design/prompts/build/preflight and all four delivery scopes; violation = IMAGE_ANALYSIS_SCOPE_VIOLATION"},
+    {"check_id": "C3-ROUTE-02", "status": "PASS", "evidence": "galgame story master missing or wrong schema = GALGAME_STORY_MASTER_MISSING"},
+    {"check_id": "C3-CONTRACT-01", "status": "PASS", "evidence": "route-units/v5 with task_type_matrix; checker accepts v4 for legacy installs; condition-migration baseline is v5"},
+    {"check_id": "C3-CONTRACT-02", "status": "PASS", "evidence": "music-analysis/v2 full mode binds cuts_manifest_path and cuts_manifest_sha256; reference mode independent"},
+    {"check_id": "C4-MIGRATE-01", "status": "PASS", "evidence": "legacy dance task_type = BLOCKED/LEGACY_TASK_TYPE_UNMAPPED, never guessed"},
+    {"check_id": "C4-MIGRATE-02", "status": "PASS", "evidence": "v1 known task_type = ACTION_REQUIRED/CONTEXT_V1_NEEDS_V2_AUTHORING; old music = BLOCKED/LEGACY_MUSIC_NEEDS_REANALYSIS"},
+    {"check_id": "C4-MIGRATE-03", "status": "PASS", "evidence": "prose art-review.md = LEGACY_REVIEW_UNRECEIPTED; apply writes only task/contract-migration.json and leaves sources byte-identical"},
+    {"check_id": "C4-CLI-01", "status": "PASS", "evidence": "h3av migrate-contracts scan/apply returns non-zero for BLOCKED and writes the report only with --apply"},
+    {"check_id": "C3-MANIFEST-01", "status": "PASS", "evidence": "PACKAGE_MANIFEST at 0.10.1, all C3/C4 files hashed, manifest hash test green"},
+    {"check_id": "C3-NO-MODEL-01", "status": "PASS", "evidence": "no model, ComfyUI or Tela process started; no generation or weight download"}
+  ],
+  "known_boundaries": [
+    "review_receipt invalid error reaches gate only through check_deliverables; calling gate_status.build() alone still reports PENDING",
+    "execution READY depends on task/compiled-execution-context.json; missing capability snapshot keeps NOT_RUN",
+    "legacy task-state without run_id falls back to task_id; a missing same-name run stays NOT_RUN",
+    "route-units v4 remains readable for old installs; production contract is v5",
+    "C4 apply records a migration decision, it does not rewrite historical sources"
+  ]
+}

@@ -25,6 +25,8 @@
     "error": {"type": ["string", "null"]},
     "command": {"type": "array", "items": {"type": "string"}},
     "log": {"type": "string"},
-    "control": {"type": "string"}
+    "control": {"type": "string"},
+    "run_id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$"},
+    "runner": {"type": "string", "minLength": 1}
   }
 }

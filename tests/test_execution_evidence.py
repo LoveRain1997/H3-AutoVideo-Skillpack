@@ -27,6 +27,8 @@ class ExecutionEvidenceTests(unittest.TestCase):
         self.state = {
             "schema": "task-state/v1",
             "task_id": "task-1",
+            "run_id": "run-1",
+            "runner": "runner/run_all.py",
             "state": "completed",
             "started_at": "2026-12-12T01:00:00+00:00",
             "finished_at": "2026-12-12T01:05:00+00:00",
@@ -35,6 +37,7 @@ class ExecutionEvidenceTests(unittest.TestCase):
         }
         self.run = {
             "run_id": "run-1",
+            "runner": "runner/run_all.py",
             "engine": "tela",
             "merged_file": "output/merged.mp4",
             "segments": [],
@@ -81,6 +84,37 @@ class ExecutionEvidenceTests(unittest.TestCase):
 
     def test_no_task_state_is_not_run(self):
         self.assertEqual(execution_evidence.read_execution(self.root)["state"], "NOT_RUN")
+
+    def test_run_id_mismatch_is_not_evidence(self):
+        self._write()
+        self.run["run_id"] = "run-2"
+        (self.root / "runs" / "run-1" / "run.json").write_text(
+            json.dumps(self.run, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(execution_evidence.read_execution(self.root)["state"], "NOT_RUN")
+
+    def test_runner_comes_from_task_state(self):
+        self.state["runner"] = "runner/custom.py"
+        self._write()
+        got = execution_evidence.read_execution(self.root)
+        self.assertEqual(got["evidence"]["runner"], "runner/custom.py")
+
+    def test_capability_snapshot_without_run_is_ready(self):
+        (self.root / "task").mkdir()
+        (self.root / "project.json").write_text(json.dumps({
+            "engine": "tela", "checkpoint": "ckpt.safetensors", "mode": "dance",
+        }), encoding="utf-8")
+        (self.root / "task" / "compiled-execution-context.json").write_text(
+            json.dumps({"snapshot_type": "compiled-execution-context/v1",
+                        "project": {"engine": "tela"}, "facts": [],
+                        "sources": {}}), encoding="utf-8")
+        got = execution_evidence.read_execution(self.root)
+        self.assertEqual(got["state"], "READY")
+        self.assertEqual(got["evidence"]["engine"], "tela")
+        self.assertEqual(got["evidence"]["model"], "ckpt.safetensors")
+        gate = gate_status.build(self.root, "dance", "design", "design_only", [], [],
+                                 {"fingerprint": "a" * 64, "sources": []})
+        self.assertEqual(gate["execution"]["state"], "READY")
+        self.assertEqual(gate_status.validate(gate), [])
 
 
 if __name__ == "__main__":
