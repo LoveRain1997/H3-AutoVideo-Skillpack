@@ -612,6 +612,7 @@ def capabilities_summary(profiles: dict) -> dict:
             "registration": "incomplete" if gaps else "complete",
             "next_action": nxt,
             "registration_gaps": [g["item"] for g in gaps],
+            "gaps": gaps,
             "upstream_supported": upstream.get("supported"),
             "consumed_by": u.get("consumed_by"),
             "workflow": u.get("workflow"),
@@ -630,7 +631,13 @@ def cmd_capabilities(a: argparse.Namespace) -> int:
         return 0
     print(f"能力位 {doc['count']} 个：" + "、".join(f"{k}={v}" for k, v in doc["summary"].items()))
     for r in doc["units"]:
-        mark = "OK " if r["registration"] == "complete" else "登记缺 " + "/".join(r["registration_gaps"])
+        if r["registration"] == "complete":
+            mark = "OK"
+        else:
+            # 打印原因而不是只列字段名：「字段没填」和「填了 null（确实没人消费）」
+            # 是两件事，前者是欠账，后者是链路没接通。
+            mark = " | ".join(f"{g['item']}：{g.get('reason', '')}" for g in r.get("gaps") or [])
+            mark = "待补齐 " + mark
         print(f"  {r['task']:<22} {r['status']:<11} {r['next_action']:<28} {mark}")
     return 0
 

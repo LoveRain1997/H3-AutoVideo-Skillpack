@@ -440,16 +440,15 @@
         "conflicts": [
           "run_all.py:2418-2420 本地预检禁止首尾帧与参考图/引导视频/pins 同用；该预检没有上游出处，待 P0-0 B 在 0.5.4 上实测"
         ],
-        "consumed_by": null,
+        "consumed_by": "templates/build.py:stage_tela_dual_engine(mode=fl2va) + runner/run_all.py:render() 映射 --first-frame/--last-frame",
         "workflow": "templates/tela/tela-video-fl2va.json",
         "status": "unverified",
         "blocked_by": [
           "首尾帧与参考能否同用未实测，预检在矩阵出来前不许改",
           "FL2VA 模板已建，但没有真跑记录",
-          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个",
-          "没有 Runner 阶段按 FL2VA 模式分流"
+          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个"
         ],
-        "note": "主干权重 covers 里已含 FL2VA，但模式分流未实现，不能因为权重支持就宣称能力可用。",
+        "note": "主干权重 covers 已含 FL2VA；模式分流与首尾帧传递已接通（build 按 mode 出模板、runner 映射 --first-frame/--last-frame），仍缺真跑记录。",
         "upstream": {
           "version": "0.5.4",
           "supported": "unverified",
@@ -480,15 +479,14 @@
           "first_frame": 1
         },
         "conflicts": [],
-        "consumed_by": null,
+        "consumed_by": "templates/build.py:stage_tela_dual_engine(mode=i2va) + runner/run_all.py:render() 映射 --first-frame",
         "workflow": "templates/tela/tela-video-i2va.json",
         "status": "unverified",
         "blocked_by": [
           "I2VA 模板已建，但没有真跑记录",
-          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个",
-          "没有 Runner 阶段按 I2VA 模式分流：现有分派只认 Ref2VA 的 ref_image_0"
+          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个"
         ],
-        "note": "当前可用的是 Ref2VA 模板的 ref_image_0 槽，语义等价但未按 I2VA 合同验证。",
+        "note": "分流已接通（build 按 mode=i2va 出模板、runner 把 first_frame 映射到 --first-frame）；未按 I2VA 合同真跑，因此仍是 unverified。",
         "upstream": {
           "version": "0.5.4",
           "supported": true,
@@ -517,15 +515,14 @@
           "last_frame": 1
         },
         "conflicts": [],
-        "consumed_by": null,
+        "consumed_by": "templates/build.py:stage_tela_dual_engine(mode=l2va) + runner/run_all.py:render() 映射 --last-frame",
         "workflow": "templates/tela/tela-video-l2va.json",
         "status": "unverified",
         "blocked_by": [
           "L2VA 模板已建，但没有真跑记录",
-          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个",
-          "没有 Runner 阶段按 L2VA 模式分流"
+          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个"
         ],
-        "note": "现有 chain_last_frame 槽属于 Ref2VA 的续接语义，不等于 L2VA 尾帧模式。",
+        "note": "分流已接通（build 按 mode=l2va 出模板、runner 把 last_frame 映射到 --last-frame）。chain_last_frame 是 Ref2VA 的续接语义，与本位不是同一件事。",
         "upstream": {
           "version": "0.5.4",
           "supported": true,
