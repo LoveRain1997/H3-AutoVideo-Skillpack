@@ -2157,10 +2157,13 @@ def resolve_engine_route(cfg: dict, root: Path) -> dict:
     """决定这个工程用哪个引擎，并把结论（含理由与能力门）交给 build_project。
 
     规则（Capability-aware Tela-first，见 tools/engine_capability.py）：
-    - `engine: comfyui|tela` 或 `engine_policy.preference` 显式声明 → 跟随，不探测也能定；
-    - `engine: auto` → 过一次能力门（runtime / hardware / weights / templates）：
-      全过选 Tela，否则 ComfyUI 并写清哪道门没过；两者都不可用则报错让人拍板；
-    - 没写 engine（历史配置 / 老示例）→ ComfyUI，保持旧工程行为不变。
+    - `engine: comfyui` 显式声明 → 不探测，直接跟随；
+    - `engine: tela` 或 preference=tela → **仍要过四道门**：能验证且失败就报错，
+      不静默改 ComfyUI；H3AV_DISABLE_TELA_PROBE=1 时按“无法验证”放行并留 warning；
+    - `engine: auto` → 过一次能力门：全过选 Tela，否则 ComfyUI 并写清哪道门没过；
+      两者都不可用则报错让人拍板；
+    - 没写 engine → 先保留已有 `project.json.engine`（existing_project），
+      再缺才按历史 ComfyUI（legacy_default），旧工程行为不变。
 
     `auto` 不在生成期做二次回退：路由只发生在构建时，之后权重消失是硬失败。
     """
@@ -2169,26 +2172,53 @@ def resolve_engine_route(cfg: dict, root: Path) -> dict:
         raise BuildError(f"engine 只能是 comfyui、tela 或 auto，实际 {declared!r}")
     explicit = cfg.get("engine_policy") if isinstance(cfg.get("engine_policy"), dict) else {}
     pref = str(explicit.get("preference") or "").strip().lower()
-    if declared in ENGINES:
-        return {"schema": "engine-route/v1", "engine": declared, "source": "explicit",
-                "reasons": [f"配置显式声明 engine={declared}"], "warnings": [],
-                "gates": {}, "tela_ready": None, "ask_user": False}
-    if pref in ENGINES:
-        return {"schema": "engine-route/v1", "engine": pref, "source": "explicit",
-                "reasons": [f"engine_policy.preference={pref}"], "warnings": [],
-                "gates": {}, "tela_ready": None, "ask_user": False}
-    if declared != "auto":
+    if declared == "comfyui" or (not declared and pref == "comfyui"):
+        # 显式 ComfyUI 不需要探测：本机默认工作流即可构建。
+        return {"schema": "engine-route/v1", "engine": "comfyui", "source": "explicit",
+                "reasons": ["配置显式声明 engine=comfyui"], "warnings": [],
+                "gates": {}, "tela_ready": None, "ask_user": False, "error": ""}
+    # 已有工程：构建配置没写 engine 时，保留 project.json 的声明，不重新路由。
+    if not declared and not (pref in ENGINES):
+        try:
+            old = read_json(root / "project.json", "project.json")
+        except BuildError:
+            old = {}
+        old = old if isinstance(old, dict) else {}
+        old_engine = str(old.get("engine") or "").strip().lower()
+        if old_engine in ENGINES:
+            return {"schema": "engine-route/v1", "engine": old_engine,
+                    "source": "existing_project",
+                    "reasons": [f"已有工程声明 engine={old_engine}：保留，不重新路由"],
+                    "warnings": [], "gates": {}, "tela_ready": None,
+                    "ask_user": False, "error": ""}
+    # 非视频 mode（image_only / design_only）不探测视频引擎：沿用 ComfyUI 图片链路。
+    if cfg.get("mode") not in ("dance", "drama", "motion_transfer") \
+            and declared != "tela" and pref != "tela":
+        return {"schema": "engine-route/v1", "engine": "comfyui", "source": "not_applicable",
+                "reasons": [f"{cfg.get('mode')} 不触发视频引擎路由"], "warnings": [],
+                "gates": {}, "tela_ready": None, "ask_user": False, "error": ""}
+    if not declared and pref not in ENGINES:
+        # 没写 engine 的视频工程：保持历史 ComfyUI 行为（新工程由 create 自动路由）。
         return {"schema": "engine-route/v1", "engine": "comfyui", "source": "legacy_default",
                 "reasons": ["配置未声明 engine：按历史缺省 ComfyUI（新工程请写 engine:auto）"],
-                "warnings": [], "gates": {}, "tela_ready": None, "ask_user": False}
+                "warnings": [], "gates": {}, "tela_ready": None, "ask_user": False,
+                "error": ""}
     try:
         mod = load_repo_module(find_skillpack_root(cfg), "engine_capability")
     except BuildError as exc:
+        if declared == "tela" or pref == "tela":
+            raise BuildError(f"无法验证显式指定的 Tela 能力：{exc}。"
+                             "请修好 Skillpack 或改用 engine=comfyui") from exc
         return {"schema": "engine-route/v1", "engine": "comfyui",
                 "source": "capability_unavailable",
                 "reasons": [f"能力探测不可用（{exc}），按 ComfyUI 构建"], "warnings": [],
-                "gates": {}, "tela_ready": None, "ask_user": False}
-    doc = mod.route_new_project(cfg, find_skillpack_root(cfg))
+                "gates": {}, "tela_ready": None, "ask_user": False, "error": ""}
+    route_cfg = dict(cfg)
+    if not declared:
+        route_cfg["engine"] = pref   # preference 也是显式指定
+    doc = mod.route_new_project(route_cfg, find_skillpack_root(cfg))
+    if doc.get("error"):
+        raise BuildError(doc["error"])
     if not doc.get("engine"):
         raise BuildError("引擎路由未能决定引擎：" + "；".join(doc.get("reasons") or [])
                          + "。请显式写 engine=comfyui 或 engine=tela")

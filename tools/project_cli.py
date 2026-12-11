@@ -15,6 +15,7 @@
     project remove <dir>        从登记里去掉（不删工程文件）
     project show <dir>          工程状态：引擎 / 段 / 产物 / 参数快照
     project engine list/validate/derive/switch  工程级引擎视图与切换
+    project engine refresh [--yes]              重检能力门；确认后才更新引擎配置与证据
     project backup/restore/inspect  工程完整备份、还原与清单检查
     assets add/list/remove      工程素材库（本地文件 / URL）
     task start/list/status/pause/resume/stop  工程任务生命周期
@@ -1155,6 +1156,152 @@ def cmd_project_engine_switch(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- 路由 refresh
+
+ROUTE_HISTORY_REL = Path("task") / "engine-route" / "history.json"
+
+
+def _write_json_pair(files: list[tuple[Path, dict]]) -> None:
+    """两份配置一起写：任一份失败就回滚，避免只更新一半。"""
+    backups: list[tuple[Path, bytes | None]] = []
+    for path, _ in files:
+        backups.append((path, path.read_bytes() if path.is_file() else None))
+    try:
+        for path, obj in files:
+            write_json_atomic(path, obj)
+    except Exception:
+        for path, raw in backups:
+            try:
+                if raw is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.write_bytes(raw)
+            except OSError:
+                pass
+        raise
+
+
+def refresh_project_engine(root: Path, *, apply: bool = False,
+                           facts: dict | None = None) -> dict:
+    """重检四道门，给出推荐引擎；只有 apply=True（用户确认）才改配置。
+
+    证据：确认写入时把「变更前后 + 四门结果 + 理由」追加到
+    `task/engine-route/history.json`。未确认/取消/无变化都不写任何文件。
+    """
+    cfg_path = root / "task" / "build-config.json"
+    cfg = read_json(cfg_path)
+    if not isinstance(cfg, dict):
+        raise FileNotFoundError(f"读不到工程配置: {cfg_path}")
+    proj_path = root / "project.json"
+    old_proj = read_json(proj_path, {}) or {}
+    old_declared = str(cfg.get("engine") or "").strip().lower()
+    old_engine = old_declared if old_declared in ("comfyui", "tela") else \
+        str(old_proj.get("engine") or "").strip().lower()
+    old_engine = old_engine if old_engine in ("comfyui", "tela") else "comfyui"
+
+    mode = cfg.get("mode") or old_proj.get("mode") or "dance"
+    capability = load_sibling("engine_capability")
+    doc = capability.route_new_project({"mode": mode, "engine": "auto"}, REPO, facts=facts)
+    report = {
+        "schema": "engine-refresh/v1", "project": str(root), "mode": mode,
+        "old_engine": old_engine, "old_declared": old_declared or "(未声明)",
+        "recommended": doc.get("engine") or "", "changed": False,
+        "applied": False, "requires_rebuild": False,
+        "gates": doc.get("gates") or {}, "tela_ready": doc.get("tela_ready"),
+        "reasons": doc.get("reasons") or [], "warnings": list(doc.get("warnings") or []),
+        "error": doc.get("error") or "",
+    }
+    if not doc.get("engine"):
+        report["error"] = report["error"] or "能力路由没有可用引擎，未修改任何配置"
+        return report
+    report["changed"] = report["recommended"] != old_engine
+    if not report["changed"]:
+        return report
+    if not apply:
+        report["message"] = "未确认：只报告推荐，不修改配置。确认请加 --yes"
+        return report
+
+    new_cfg = dict(cfg)
+    new_cfg["engine"] = report["recommended"]
+    new_cfg["engine_route"] = doc
+    files: list[tuple[Path, dict]] = [(cfg_path, new_cfg)]
+    new_proj = None
+    if old_proj:
+        new_proj = dict(old_proj)
+        new_proj["engine"] = report["recommended"]
+        new_proj["engine_route"] = doc
+        policy = dict(new_proj.get("engine_policy") or {})
+        policy["preference"] = report["recommended"]
+        policy["fallback"] = "comfyui" if report["recommended"] == "tela" else "none"
+        policy["allow_automatic_fallback"] = report["recommended"] == "tela"
+        new_proj["engine_policy"] = policy
+        files.append((proj_path, new_proj))
+    # engine-views.json 的 active_engine 必须跟配置一起改，否则 project run
+    # 会按旧 active_engine 选 --config，出现「配置说 tela、实际跑 comfyui」。
+    index_path = root / engine_views.INDEX_NAME
+    index_doc = read_json(index_path, None)
+    if isinstance(index_doc, dict):
+        index_doc = dict(index_doc)
+        index_doc["active_engine"] = report["recommended"]
+        files.append((index_path, index_doc))
+
+    _write_json_pair(files)
+    history = read_json(root / ROUTE_HISTORY_REL, {}) or {}
+    if not isinstance(history, dict):
+        history = {}
+    history.setdefault("schema", "engine-route-history/v1")
+    history.setdefault("entries", [])
+    history["entries"].append({
+        "at": now(), "mode": mode,
+        "before": {"engine": old_engine, "declared": old_declared or None,
+                   "config_engine": cfg.get("engine"),
+                   "project_engine": old_proj.get("engine")},
+        "after": {"engine": report["recommended"],
+                  "config_engine": new_cfg.get("engine"),
+                  "project_engine": (new_proj.get("engine") if old_proj else None)},
+        "source": doc.get("source"), "gates": doc.get("gates") or {},
+        "tela_ready": doc.get("tela_ready"), "reasons": doc.get("reasons") or [],
+        "warnings": doc.get("warnings") or [], "confirmed_by": "cli:--yes",
+    })
+    write_json_atomic(root / ROUTE_HISTORY_REL, history)
+
+    report.update({"applied": True, "requires_rebuild": True,
+                   "history": str(root / ROUTE_HISTORY_REL),
+                   "warnings": report["warnings"] + [
+                       "配置与 active_engine 已同步更新；执行配置/视图内容要等下次构建刷新，"
+                       "在此之前不要直接生成"]})
+    return report
+
+
+def cmd_project_engine_refresh(args) -> int:
+    root = project_path(args.dir)
+    report = refresh_project_engine(root, apply=bool(args.yes))
+    gates = report.get("gates") or {}
+    lines = [
+        f"引擎 refresh｜{root.name}",
+        f"  原引擎 {report['old_engine']}（{report['old_declared']}）"
+        f" → 推荐 {report['recommended'] or '无'}",
+    ]
+    for name in ("runtime", "hardware", "weights", "templates"):
+        g = gates.get(name) or {}
+        lines.append(f"  [{'ok' if g.get('ok') else 'fail'}] {name}"
+                     f"：{g.get('detail') or g.get('reason') or '-'}")
+    for why in report.get("reasons") or []:
+        lines.append(f"  · {why}")
+    if report.get("error"):
+        lines.append(f"  [error] {report['error']}")
+    elif not report["changed"]:
+        lines.append("  结论：与当前引擎一致，无需修改")
+    elif report.get("applied"):
+        lines.append(f"  结论：已更新配置（history {report.get('history')}），请重新构建")
+    else:
+        lines.append("  结论：仅报告，未修改。确认变更请加 --yes")
+    for warn in report.get("warnings") or []:
+        lines.append(f"  [warn] {warn}")
+    emit(args, report, lines)
+    return 0 if not report.get("error") else 3
+
+
 def cmd_engines(args) -> int:
     """扫描本机出片工具；找不到也返回 JSON，不抛异常。"""
     scan = load_sibling("engine_scan")
@@ -1368,6 +1515,10 @@ def build_parser() -> argparse.ArgumentParser:
     pes.add_argument("--force", action="store_true", help="强制重建 Tela 视图")
     pes.add_argument("--checkpoint", default="", help="显式 Tela 权重文件名")
     pes.add_argument("--quant", default="", help="与 checkpoint 成对的量化")
+    per = add_json(pesub.add_parser("refresh", help="重检能力门，确认后更新工程引擎"))
+    per.add_argument("dir")
+    per.add_argument("--yes", action="store_true",
+                     help="确认变更并写入配置（缺省只报告，不改任何文件）")
     pb = add_json(psub.add_parser("backup", help="完整备份工程为 ZIP"))
     pb.add_argument("dir")
     pb.add_argument("--out", help="输出 ZIP（缺省写到工程同级的 backups 命名）")
@@ -1546,6 +1697,7 @@ def main(argv=None) -> int:
                         "validate": cmd_project_engine_validate,
                         "derive": cmd_project_engine_derive,
                         "switch": cmd_project_engine_switch,
+                        "refresh": cmd_project_engine_refresh,
                     }[a.engine_cmd](a)}[args.sub](args)
         if args.cmd == "config":
             return {"show": cmd_config_show, "layers": cmd_config_layers,
