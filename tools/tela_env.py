@@ -525,6 +525,19 @@ def resolve_task(a: argparse.Namespace) -> int:
     requirements["notes"] = unit.get("note")
 
     gaps = registration_gaps(unit)
+    upstream = unit.get("upstream") or {}
+    if upstream.get("supported") is False:
+        # 基线里根本没有这个入口：补登记不会让它可用，必须单独报，别混进"登记不全"。
+        out = dict(base, ok=False, status=status, selected_model=None, quant=None,
+                   requirements=requirements,
+                   missing=[{"item": "upstream",
+                             "reason": upstream.get("evidence") or
+                                       f"当前基线 {upstream.get('version')} 没有该能力入口"}],
+                   next_action="UNAVAILABLE_ON_BASELINE",
+                   next_action_detail="当前 tela 基线没有这条能力的入口；等基线升级，或改走其它通道")
+        _emit_resolve(out, as_json)
+        return 1
+
     if gaps:
         out = dict(base, ok=False, status=status, selected_model=None, quant=None,
                    requirements=requirements, missing=gaps + blockers,
@@ -584,7 +597,10 @@ def capabilities_summary(profiles: dict) -> dict:
         u = units[task]
         gaps = registration_gaps(u)
         status = str(u.get("status") or "unverified")
-        if gaps:
+        upstream = u.get("upstream") or {}
+        if upstream.get("supported") is False:
+            nxt = "UNAVAILABLE_ON_BASELINE"
+        elif gaps:
             nxt = "FIX_CAPABILITY_REGISTRATION"
         elif status != "verified":
             nxt = "VERIFY_CAPABILITY"
@@ -596,6 +612,7 @@ def capabilities_summary(profiles: dict) -> dict:
             "registration": "incomplete" if gaps else "complete",
             "next_action": nxt,
             "registration_gaps": [g["item"] for g in gaps],
+            "upstream_supported": upstream.get("supported"),
             "consumed_by": u.get("consumed_by"),
             "workflow": u.get("workflow"),
         })

@@ -207,8 +207,8 @@
     },
     {
       "path": "core/quality/tela-capability-units.md",
-      "bytes": 5366,
-      "sha256": "9fa773730a0e63ee3b45ddc8507aa91b22bb889838bda16b89a551c8a03e02c2"
+      "bytes": 5629,
+      "sha256": "fce9007ad8a11ab3ff233b489b7e93516ebc7093ee54aa0909bd0f0c5848014c"
     },
     {
       "path": "core/quality/whole-work-first.md",
@@ -1492,8 +1492,8 @@
     },
     {
       "path": "tests/test_tela_capability_units.py",
-      "bytes": 9095,
-      "sha256": "e1659b294c2a76f309e95cfadde02de7962cb64800897c9a11cb1da43cbc373e"
+      "bytes": 10211,
+      "sha256": "bb096b988adb2e7eaca5d289ec51778dedecf2b99aa7cc3b6fe66ece566d7a9d"
     },
     {
       "path": "tests/test_tela_env.py",
@@ -2062,8 +2062,8 @@
     },
     {
       "path": "tools/tela_env.py",
-      "bytes": 50361,
-      "sha256": "c8f7f63ea9d6434adb3c0147c44b819eba45d6dbbd8b525c2b852a5913a152f3"
+      "bytes": 51356,
+      "sha256": "667e5f1ba32fc6357cb7a6836e4b950f505cf5c5f0b8d7922576ec6e56dcefe1"
     },
     {
       "path": "tools/validate_extra_model_paths.py",

@@ -122,6 +122,25 @@ class ResolveBehaviourTests(unittest.TestCase):
         self.assertEqual(doc["next_action"], "FIX_CAPABILITY_REGISTRATION")
         self.assertIn("consumed_by", [m["item"] for m in doc["missing"]])
 
+    def test_absent_on_baseline_is_not_reported_as_registration_gap(self):
+        """0.5.4 没有 --upscaler/--guides/多音频，补登记也不会让它可用。"""
+        r = run("resolve", "--task", "video.upscale", "--json")
+        self.assertEqual(r.returncode, 1)
+        doc = json.loads(r.stdout)
+        self.assertEqual(doc["next_action"], "UNAVAILABLE_ON_BASELINE")
+        self.assertEqual([m["item"] for m in doc["missing"]], ["upstream"])
+        self.assertIn("--upscaler", doc["missing"][0]["reason"])
+
+    def test_capabilities_summary_reports_absence_first(self):
+        r = run("capabilities", "--json")
+        self.assertEqual(r.returncode, 0)
+        rows = {u["task"]: u for u in json.loads(r.stdout)["units"]}
+        for name in ("video.upscale", "image.upscale", "video.multi_audio",
+                     "video.control_guides"):
+            self.assertEqual(rows[name]["next_action"], "UNAVAILABLE_ON_BASELINE", name)
+            self.assertIs(rows[name]["upstream_supported"], False, name)
+        self.assertNotEqual(rows["video.ref2va"]["next_action"], "UNAVAILABLE_ON_BASELINE")
+
     def test_unknown_task_lists_known_tasks(self):
         r = run("resolve", "--task", "nope.xyz", "--json")
         self.assertEqual(r.returncode, 2)

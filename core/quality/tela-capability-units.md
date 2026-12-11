@@ -40,12 +40,13 @@ python tools/tela_env.py resolve --task video.ref2va --json
 
 | `next_action` | 触发条件 | 含义 |
 |---|---|---|
+| `UNAVAILABLE_ON_BASELINE` | `upstream.supported` 为 false | 当前基线没有入口，补登记不会让它可用 |
 | `FIX_CAPABILITY_REGISTRATION` | 六项缺任意一项 | 先补登记，不是去装权重 |
 | `VERIFY_CAPABILITY` | 六项齐，但 status 不是 verified | 缺证据，不是缺代码 |
 | `RESOLVE_DEPENDENCIES` | 已验证，但本机缺模板或权重 | 按需下载，不自动拉取 |
 | `READY` | 全部就位 | 可以交给执行层 |
 
-这四种必须分开报。把它们合并成一句 `ok: false`，人就分不清该去改登记、补证据，还是装文件。
+这五种必须分开报。把它们合并成一句 `ok: false`，人就分不清该去改登记、补证据、装文件，还是这条能力在当前基线上根本不存在。`UNAVAILABLE_ON_BASELINE` 排在最前：它一旦成立，后面四项再怎么补都没用。
 
 退出码：`READY=0`，其余拒绝=1，能力位不存在=2。
 
