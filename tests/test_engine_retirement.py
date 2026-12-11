@@ -111,6 +111,43 @@ def test_full_coverage_passes(tmp_path):
     assert evidence_doc(p, "business_regression")["passed"] is True
 
 
+def _raw_matrix(root: Path, cases: list[dict]) -> Path:
+    f = root / "matrix_raw.json"
+    f.write_text(json.dumps({"schema": "matrix-result/v1", "cases": cases},
+                            ensure_ascii=False), encoding="utf-8")
+    return f
+
+
+def test_case_without_ok_is_not_a_pass(tmp_path):
+    """只写用例名、不写结论的清单不能退役引擎。"""
+    p = make_project(tmp_path)
+    m = _raw_matrix(tmp_path, [{"name": n} for n in FULL])
+    assert h3av("engines", "retire", "evidence", "--project", str(p),
+                "--kind", "business_regression", "--matrix", str(m)).returncode == 1
+    doc = evidence_doc(p, "business_regression")
+    assert doc["passed"] is False
+    assert doc["detail"]["unverified"]
+
+
+def test_case_not_actually_run_is_not_a_pass(tmp_path):
+    """槽位存在（run=false）不等于业务跑通。"""
+    p = make_project(tmp_path)
+    m = _raw_matrix(tmp_path, [{"name": n, "ok": True, "run": False} for n in FULL])
+    assert h3av("engines", "retire", "evidence", "--project", str(p),
+                "--kind", "business_regression", "--matrix", str(m)).returncode == 1
+    doc = evidence_doc(p, "business_regression")
+    assert doc["passed"] is False
+    assert len(doc["detail"]["unverified"]) == len(FULL)
+
+
+def test_case_explicitly_run_and_ok_passes(tmp_path):
+    p = make_project(tmp_path)
+    m = _raw_matrix(tmp_path, [{"name": n, "ok": True, "run": True} for n in FULL])
+    assert h3av("engines", "retire", "evidence", "--project", str(p),
+                "--kind", "business_regression", "--matrix", str(m)).returncode == 0
+    assert evidence_doc(p, "business_regression")["passed"] is True
+
+
 # ---------------------------------------------------------------- 过期
 def test_source_change_makes_evidence_stale(tmp_path):
     p = make_project(tmp_path)

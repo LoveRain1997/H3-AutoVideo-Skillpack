@@ -206,9 +206,17 @@ def _input_drift(doc: dict, project: Path) -> list[str]:
 # ---------------------------------------------------------------- 证据采集
 def collect_business_regression(project: Path, matrices: list[Path],
                                 required: tuple[str, ...]) -> dict:
-    """只读外部矩阵结果；门禁自己绝不启动模型。"""
+    """只读外部矩阵结果；门禁自己绝不启动模型。
+
+    判定只认两类明确信号，宁缺毋滥：
+    - `ok` 必须**显式为 true**。缺字段不等于通过——默认通过就是假绿口子，
+      一份只写了用例名、没写结论的清单不能拿来退役引擎。
+    - `run` 显式为 false（或 `ran` 为 false）视为没有真跑，同样不算通过。
+      「槽位存在」不能冒充「业务跑通」。
+    """
     covered: set[str] = set()
     failed: list[str] = []
+    unverified: list[str] = []
     seen: list[str] = []
     for path in matrices:
         doc = read_json(path)
@@ -217,20 +225,32 @@ def collect_business_regression(project: Path, matrices: list[Path],
         seen.append(str(path.resolve()))
         for case in doc.get("cases") or doc.get("coverage") or []:
             name = case.get("name") if isinstance(case, dict) else str(case)
-            ok = bool(case.get("ok", True)) if isinstance(case, dict) else True
             if not name:
                 continue
+            if not isinstance(case, dict):
+                # 纯字符串条目没有结论，只能算「提到过」，不能算通过
+                unverified.append(str(name))
+                covered.add(str(name))
+                continue
+            ran = case.get("run", case.get("ran", True))
+            ok = case.get("ok")
             covered.add(str(name))
-            if not ok:
+            if ok is False:
                 failed.append(str(name))
+            elif ok is not True:
+                unverified.append(str(name))
+            elif ran is False:
+                unverified.append(str(name))
     missing = [r for r in required if r not in covered]
-    passed = not failed and not missing
+    passed = not failed and not unverified and not missing
     detail = {
         "matrix_files": seen,
         "required": list(required),
         "covered": sorted(covered),
         "missing": missing,
         "failed": sorted(set(failed)),
+        "unverified": sorted(set(unverified)),
+        "rule": "ok 必须显式 true；run=false 或缺少 ok 一律不算通过",
     }
     return save_evidence(project, "business_regression", passed, sorted(covered),
                          detail, matrices)
@@ -385,11 +405,14 @@ def evaluate(project: Path, target: str, required: tuple[str, ...] = DEFAULT_REQ
             if kind == "business_regression":
                 miss = detail.get("missing") or []
                 fail = detail.get("failed") or []
+                unv = detail.get("unverified") or []
                 bits = []
                 if miss:
                     bits.append("未覆盖：" + "、".join(miss))
                 if fail:
                     bits.append("未通过：" + "、".join(fail))
+                if unv:
+                    bits.append("无有效结论（未真跑或未给 ok）：" + "、".join(unv))
                 reason = "；".join(bits)
             checks.append({"check_id": kind, "status": "FAIL", "code": code_fail,
                            "detail": reason or "证据为失败结论",
