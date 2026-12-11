@@ -314,13 +314,23 @@ class DriftTests(unittest.TestCase):
                      "video.control_guides"):
             self.assertEqual(rows[name]["verdict"], "absent", name)
 
-    def test_unregistered_capability_params_are_listed(self):
+    def test_excluded_params_are_not_counted_as_unregistered(self):
+        """refmod/concept 是明确不开放的决定，不是漏登记；两者必须分开报。"""
         r, doc = self._drift(self.FULL + " --refmod <n> --concept <c>")
         self.assertEqual(r.returncode, 0)
-        self.assertIn("--refmod", doc["unregistered_params"])
-        self.assertIn("--concept", doc["unregistered_params"])
-        # 通用管道项不算未登记能力
+        self.assertNotIn("--refmod", doc["unregistered_params"])
+        self.assertNotIn("--concept", doc["unregistered_params"])
+        self.assertEqual(doc["excluded_params"]["--refmod"], "refmod")
+        self.assertEqual(doc["excluded_params"]["--concept"], "concept")
+        # 通用管道项既不算未登记，也不算不开放
         self.assertNotIn("--prompt", doc["unregistered_params"])
+        self.assertNotIn("--prompt", doc["excluded_params"])
+
+    def test_unregistered_still_lists_unknown_params(self):
+        """真正没登记过的能力开关仍要报出来，别被 excluded 机制吃掉。"""
+        r, doc = self._drift(self.FULL + " --brand-new-switch <x>")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("--brand-new-switch", doc["unregistered_params"])
 
 
 if __name__ == "__main__":

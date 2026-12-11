@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Portable Core tests: cross-Agent init, isolation, knowledge, offline safety."""
+import hashlib
 import json
 import os
 import subprocess
@@ -123,9 +124,36 @@ class TestPortableCore(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("WINNER", r.stdout)
 
-    def test_manifest_has_sha256_for_all_files(self):
+    def test_manifest_hashes_match_disk(self):
+        """每条 sha256 必须与磁盘（LF 规范化）一致，不只是字段非空。
+
+        只断言字段非空会长期假绿：文件改了、清单没跟上，测试照样通过，
+        真正的一致性只能靠逐条比对。
+        """
         mf = json.loads((REPO / "PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertTrue(all(f.get("sha256") for f in mf["files"]))
+        text_suffixes = {".py", ".md", ".json", ".yaml", ".yml", ".txt", ".toml",
+                         ".cfg", ".ini", ".srt", ".csv", ".html", ".css", ".js",
+                         ".bat", ".ps1", ".sh", ".xml", ".svg"}
+        text_names = {".gitignore", ".gitattributes", ".dockerignore",
+                      ".editorconfig", "LICENSE", "Makefile"}
+
+        def digest(path: Path) -> str:
+            data = path.read_bytes()
+            if path.suffix.lower() in text_suffixes or path.name in text_names:
+                data = data.replace(b"\r\n", b"\n")
+            return hashlib.sha256(data).hexdigest()
+
+        bad = []
+        for entry in mf["files"]:
+            if entry["path"] == "PACKAGE_MANIFEST.json":
+                continue                      # 自引用哈希天然不稳定
+            p = REPO / entry["path"]
+            if not p.is_file():
+                bad.append(f"{entry['path']} (missing)")
+            elif digest(p) != entry["sha256"]:
+                bad.append(entry["path"])
+        self.assertEqual(bad, [], "清单与磁盘不一致：" + "、".join(bad[:10]))
 
     def test_version_file_semver(self):
         v = json.loads((REPO / "VERSION.json").read_text(encoding="utf-8"))

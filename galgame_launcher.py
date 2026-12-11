@@ -7,6 +7,10 @@ Run from a generated Galgame project:
 
 The UI is served locally by Python's standard library. ComfyUI performs image generation;
 this script only submits API workflow JSON, polls /history, and downloads image outputs.
+
+出图协议契约见 tools/comfy_image_task.py：本文件因为要单文件复制进生成工程，
+自带一份实现，但必须满足那份契约（tests/test_image_task_contract.py 锁住）。
+将来接 Tela 图片链时，实现同一组方法即可替换，调用方不用动。
 """
 from __future__ import annotations
 

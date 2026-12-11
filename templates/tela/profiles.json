@@ -240,6 +240,30 @@
     },
     "_single_pass_note": "单窗实测（2026-12-09）：RTX 5080 16GB / 1.0MP / 736x1344 / 328 帧 / int8 混合主干，用 serve 参数 --window-frames 328 跑通，峰值 14.99GB，13.38 秒段 5 分 03 秒（比 6 窗的 6 分 08 秒更快）。合同上限已统一到 384 帧；384 帧是否在这张卡上通过要实测，过不去就报 OOM，不允许退回分窗。窗口参数以 tela_serve_args 为唯一来源：server 通道交给 serve，cli 通道追加到 tela render。"
   },
+  "excluded_capabilities": {
+    "schema": "tela-excluded-capabilities/v1",
+    "note": "上游确实有这个参数，但本包明确不开放成业务流程能力。列在这里的项不再被 tela drift 报成漏登记——它是决定，不是遗漏。",
+    "items": {
+      "refmod": {
+        "param": "--refmod",
+        "decision": "not_opened",
+        "reason": "概念/风格参考，用来生成新的参考图，语义与参考图槽不是一件事；边界要求独立资产登记才可开放。",
+        "would_require": [
+          "独立资产登记",
+          "内容哈希",
+          "身份权限",
+          "生效范围",
+          "不得被 <Picture N> 编号系统当作普通参考图"
+        ]
+      },
+      "concept": {
+        "param": "--concept",
+        "decision": "not_opened",
+        "reason": "概念提示通道；0.5.4 上与参考图 / 首尾帧的组合行为未实测。",
+        "would_require": ["组合矩阵实测", "与 ref_image 槽的互斥规则"]
+      }
+    }
+  },
   "capability_units": {
     "_note": "能力位登记（P0-1）。一个能力要能被自动调用，六项必须齐全：task_mode / weight（checkpoint 与 quant 成对，不可拆）/ hardware（compute capability + 最低显存）/ input_slots / conflicts / consumed_by（真正消费它的执行阶段）。缺任一项，或 status 不是 verified，一律拒绝自动选用——resolve --task 会把缺的东西逐条列出来。status 默认 unverified：登记不等于验证过，槽位存在不等于业务可用。",
     "schema": "tela-capability-units/v1",
