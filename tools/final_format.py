@@ -406,6 +406,110 @@ def run_rule(name: str, script: Path, args: list[str], r: R) -> None:
                f"E_{name.upper().replace('-', '_')}")
 
 
+DECISION_VALUES = ("use", "not_use", "unsupported", "needs_user_confirmation")
+DECISIONS_REQUIRED = ("schema_version", "mode", "boundaries", "reference_frames",
+                      "visual_effects", "lora", "workflow_capability", "summary")
+
+# workflow_capability.feature → 能力位 id。没列出的 feature 表示“这项没有登记能力位”。
+FEATURE_UNITS = {
+    "addguide": "video.control_guides",
+    "guide_video": "video.ref2va",
+}
+
+
+def decisions_checks(decisions: Path, profiles: Path, r: R) -> None:
+    """判 creative_decisions.json 有没有真的想过，以及它声明的能力引擎到底有没有。
+
+    第二件事以前没人做：workflow_capability 可以随手写 available=true，
+    而当前引擎根本没有那个入口。这里按能力位的 upstream 结论对账。
+    """
+    try:
+        doc = json.loads(decisions.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        r.fail("decisions", f"{decisions} 读取失败：{exc}", "E_DECISIONS_UNREADABLE")
+        return
+    if not isinstance(doc, dict):
+        r.fail("decisions", "顶层必须是对象", "E_DECISIONS_SHAPE")
+        return
+
+    missing = [k for k in DECISIONS_REQUIRED if k not in doc]
+    if missing:
+        r.fail("decisions-required", "缺段：" + "、".join(missing), "E_DECISIONS_MISSING")
+    else:
+        r.ok("decisions-required", "八个必填段齐全")
+
+    # 每条理由都要有，not_use 与 use 同样要写
+    bad_reason, bad_value, counted = [], [], {k: 0 for k in DECISION_VALUES}
+    for section in ("boundaries", "reference_frames", "visual_effects", "lora"):
+        for i, item in enumerate(doc.get(section) or []):
+            if not isinstance(item, dict):
+                continue
+            if section == "boundaries":
+                inner = [(item.get("transition") or {}), (item.get("addguide") or {})]
+            else:
+                inner = [item]
+            for body in inner:
+                if not isinstance(body, dict) or "decision" not in body:
+                    continue
+                val = str(body.get("decision"))
+                counted[val] = counted.get(val, 0) + 1
+                if val not in DECISION_VALUES:
+                    bad_value.append(f"{section}[{i}]={val}")
+                if len(str(body.get("reason") or "").strip()) < 4:
+                    bad_reason.append(f"{section}[{i}]")
+    if bad_value:
+        r.fail("decisions-values", "非法 decision：" + "、".join(bad_value[:5]), "E_DECISIONS_VALUE")
+    else:
+        r.ok("decisions-values", "decision 取值合法")
+    if bad_reason:
+        r.fail("decisions-reason", "缺理由（≥4 字）：" + "、".join(bad_reason[:5]), "E_DECISIONS_REASON")
+    else:
+        r.ok("decisions-reason", "每条都写了理由")
+
+    summary = doc.get("summary") or {}
+    mismatched = [k for k in DECISION_VALUES if int(summary.get(k, 0)) != counted.get(k, 0)]
+    if mismatched:
+        detail = "；".join(f"{k}: 声明 {summary.get(k, 0)} 实际 {counted.get(k, 0)}" for k in mismatched)
+        r.fail("decisions-summary", detail, "E_DECISIONS_SUMMARY")
+    else:
+        r.ok("decisions-summary", "summary 计数与实际条目一致")
+
+    # 能力声明 vs 引擎能力位
+    units = {}
+    if profiles.is_file():
+        try:
+            units = ((json.loads(profiles.read_text(encoding="utf-8"))
+                      .get("capability_units") or {}).get("units") or {})
+        except (OSError, json.JSONDecodeError):
+            units = {}
+    else:
+        r.note("decisions-capability", f"没有能力位登记（{profiles}），跳过对齐", "N_NO_PROFILES")
+        return
+    false_claims, unknown = [], []
+    for i, cap in enumerate(doc.get("workflow_capability") or []):
+        if not isinstance(cap, dict):
+            continue
+        feature = str(cap.get("feature") or "")
+        unit_id = FEATURE_UNITS.get(feature)
+        if not unit_id:
+            unknown.append(feature or f"#{i}")
+            continue
+        unit = units.get(unit_id) or {}
+        upstream = unit.get("upstream") or {}
+        claims = cap.get("available") is True
+        if claims and upstream.get("supported") is False:
+            false_claims.append(f"{feature}→{unit_id} 声明可用，但当前基线没有该入口"
+                                f"（{upstream.get('evidence') or '无依据'}）")
+    if false_claims:
+        r.fail("decisions-capability", " | ".join(false_claims), "E_DECISIONS_CAPABILITY")
+    else:
+        r.ok("decisions-capability", "能力声明与登记一致")
+    if unknown:
+        r.note("decisions-capability-scope",
+               "这些 feature 没有登记能力位，只按自由实现处理：" + "、".join(sorted(set(unknown))),
+               "N_FEATURE_UNREGISTERED")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("root", nargs="?", default=".")
@@ -413,8 +517,35 @@ def main(argv=None) -> int:
     ap.add_argument("--plan", default="task/drama/drama-plan.json")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--report", default="")
+    ap.add_argument("--decisions", default="",
+                    help="只校验这份 creative_decisions.json（与 --prompts 格式检查互不替代）")
+    ap.add_argument("--project", default="", help="--decisions 用：读 project.json 判引擎（可缺）")
+    ap.add_argument("--profiles", default="",
+                    help="--decisions 用：能力位登记，缺省 templates/tela/profiles.json")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
+
+    if a.decisions:
+        dp = Path(a.decisions) if Path(a.decisions).is_absolute() else root / a.decisions
+        pp = Path(a.profiles) if a.profiles else ROOT / "templates" / "tela" / "profiles.json"
+        if a.profiles and not Path(a.profiles).is_absolute():
+            pp = root / a.profiles
+        r = R()
+        decisions_checks(dp, pp, r)
+        for name, status, detail in r.checks:
+            code = next((e["code"] for e in r.errors if e["check"] == name), "")
+            print(f"[{status}] {name}" + (f" ({code})" if code else "") + (f": {detail}" if detail else ""))
+        if a.json:
+            print(json.dumps({"checks": [{"check": n, "status": s, "detail": d}
+                                         for n, s, d in r.checks],
+                              "errors": r.errors, "notes": r.notes},
+                             ensure_ascii=False, indent=2))
+        if r.errors:
+            print(f"CREATIVE-DECISIONS FAIL: {len(r.errors)} error(s)", file=sys.stderr)
+            return 1
+        print("CREATIVE-DECISIONS OK")
+        return 0
+
     prompts = Path(a.prompts) if Path(a.prompts).is_absolute() else root / a.prompts
     plan = Path(a.plan) if Path(a.plan).is_absolute() else root / a.plan
     # drama 计划只对「短剧交付」生效：舞蹈/运动迁移是 segNN + cuts_manifest，
