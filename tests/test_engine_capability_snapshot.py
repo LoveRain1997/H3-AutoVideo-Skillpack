@@ -84,6 +84,25 @@ def test_active_loader_is_available(tmp_path):
     assert f["verification_level"] == "runner_path_confirmed"
 
 
+def test_changed_workflow_sha_forces_unknown(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph(loader_mode=0))
+    doc = snap.collect(p)
+    assert _by_id(doc, "guide_video")["status"] == "available"
+    (p / "wf.json").write_text(json.dumps(_cf_graph(loader_mode=4)), encoding="utf-8")
+    fresh = snap.revalidate(doc, p)
+    assert _by_id(fresh, "guide_video")["status"] == "unknown"
+    assert "SHA256 已变化" in _by_id(fresh, "guide_video")["reason"]
+
+
+def test_unverified_profiles_not_promoted_to_available():
+    tpl = {"1": {"class_type": "TelaVideo", "inputs": {"guides": [], "lora": []}}}
+    profiles = {"capability_units": {"units": {"video.control_guides": {
+        "status": "unverified", "upstream": {"supported": True}}}}}
+    f = next(x for x in snap._tela_facts(tpl, "t", profiles) if x["id"] == "addguide")
+    assert f["status"] == "unknown"
+    assert f["status"] != "available"
+
+
 def test_active_but_unwired_addguide_is_not_available(tmp_path):
     graph = {
         "10": {"class_type": "VHS_LoadVideo", "inputs": {}},
