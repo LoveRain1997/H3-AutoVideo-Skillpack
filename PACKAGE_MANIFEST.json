@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.32",
+  "version": "0.10.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 434,
+  "file_count": 452,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 76799,
-      "sha256": "437c3ff5fd36181647a4b870ba778bcca5d209617e0fff82229b279e37718647"
+      "bytes": 79854,
+      "sha256": "2317ff70c038d5258fd6a65f08fc4453b2927a2034f8d4560c9fb21ddb99aae7"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 41167,
-      "sha256": "ccb9e0530c4a064aa7f28eefe04ab43a64cdb46602401d54daa308b902c31f16"
+      "bytes": 42521,
+      "sha256": "c189df56f183a1d62d588e30f714ca3c6c517253f612a9e55dde66c264cb8e0e"
     },
     {
       "path": "apps/__init__.py",
@@ -186,9 +186,24 @@
       "sha256": "cd16051a566adff692af455eb221557c32cc625607ca2c6bc81abc77c136a8aa"
     },
     {
+      "path": "core/quality/condition-field-registry.json",
+      "bytes": 4977,
+      "sha256": "ab6d812a3e3dbf6338b6091eff2924e7b2cd1e790ee4439042807af3af8f5b30"
+    },
+    {
+      "path": "core/quality/condition-migration.json",
+      "bytes": 25815,
+      "sha256": "7e41a377df880d7b1d19233ff16b5b4eb8c7ca8ab138f1b26d51eb33e23730cd"
+    },
+    {
       "path": "core/quality/deliverables.md",
       "bytes": 8347,
       "sha256": "4d4de19f1221f00211ea0e7d6f7700791b0f140a4527ea4297b5fb7a3fe0939a"
+    },
+    {
+      "path": "core/quality/exit-codes.json",
+      "bytes": 508,
+      "sha256": "f1b83fb4f30a26d6b6d10ce6955a86a93087b1cebb0f39eba3c171bda38ec685"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -201,9 +216,19 @@
       "sha256": "230a4dab45ac2c77aa064cfe758c6875244e2efbcb923fb09ea9ac39ce22fe04"
     },
     {
+      "path": "core/quality/route-units-v5-task-type-matrix.json",
+      "bytes": 21650,
+      "sha256": "ede1ee5738598f0b60901d80000101a7be0874bf9e5f5ceb916f93c6967d5176"
+    },
+    {
       "path": "core/quality/route-units.json",
       "bytes": 27703,
       "sha256": "b12b893d57f593736d691c71ac50cd90e5df75b9e66e543e6cf33e52ec6f3856"
+    },
+    {
+      "path": "core/quality/route-validators.json",
+      "bytes": 8007,
+      "sha256": "ea498d4b3fe1548e4f5e2b8cb023d0d43472f3968835c91449b0bec2b6a73c50"
     },
     {
       "path": "core/quality/tela-capability-units.md",
@@ -731,6 +756,16 @@
       "sha256": "4a3712ea6ddffe1ef2befdbabcbfcdf6040eae518c537fd2184c2b4c32d4efc6"
     },
     {
+      "path": "reports/0.10.0-C1-rev1/C1-实现说明.md",
+      "bytes": 6367,
+      "sha256": "d14e28a5e074777aabfd9489234922a79d18882e222ba24066ac4280b574c319"
+    },
+    {
+      "path": "reports/0.10.0-C1-rev1/C1-验收结果.json",
+      "bytes": 2603,
+      "sha256": "bd3227db4924cebff8698a55f3e6f18dcb34a96c162e9d29e3b140960f66ade4"
+    },
+    {
       "path": "reports/creative-os-m0-baseline.md",
       "bytes": 21257,
       "sha256": "35e8e5272b7d463cbca7647db6ca2f329c34718ed01c19b0a38dd09b8e8b5d39"
@@ -776,6 +811,16 @@
       "sha256": "e94b3e13f473d28871c74997638c88acffed29835543f6770781256c0cdefdc4"
     },
     {
+      "path": "schemas/condition-ast.schema.json",
+      "bytes": 2022,
+      "sha256": "93b0ef3e0dcda7740dd8e02f5a0a390024f12c0b4e1227b2848d2ea964e0bffb"
+    },
+    {
+      "path": "schemas/creative-context-v2.schema.json",
+      "bytes": 37161,
+      "sha256": "72980c0fc0283a40a92701c322754df3e273084ed7fe0d7bbbe670deab7cb858"
+    },
+    {
       "path": "schemas/director-capability-match.schema.json",
       "bytes": 1721,
       "sha256": "0c92beb6d57c221bde3179bbf4796dad85b5a8f7e3578189a7f38851ed2ed1d4"
@@ -806,6 +851,11 @@
       "sha256": "5e47b8657567398fa08a5bf1f1f77ea0c1b89f1fb77b975a2ae7881f76924363"
     },
     {
+      "path": "schemas/gate-status-v3.schema.json",
+      "bytes": 22040,
+      "sha256": "08328806c5dff19411263881e482aa63ac14672abe89c714d4b600c21f37db5c"
+    },
+    {
       "path": "schemas/h3-segments.schema.json",
       "bytes": 977,
       "sha256": "73d67b7523cf34930639c4dc392c765e8cfff7d70c5f1ed214249cc8bc23446c"
@@ -819,6 +869,11 @@
       "path": "schemas/project-backup.schema.json",
       "bytes": 1051,
       "sha256": "222b55b653373fb9ae45f981d8e65039ac86d0cccf5219eb80eeb77df596e733"
+    },
+    {
+      "path": "schemas/project-binding.schema.json",
+      "bytes": 1840,
+      "sha256": "6e78b90e91fb6a6be8674f254e9c0881261964e9cb57826487c529ed60471c38"
     },
     {
       "path": "schemas/project-manifest.schema.json",
@@ -839,6 +894,11 @@
       "path": "schemas/reference-resolution.schema.json",
       "bytes": 5834,
       "sha256": "88c9db21d0ffcfb4709be772ea57fe71742a71aea462ff92150424fccd4d9457"
+    },
+    {
+      "path": "schemas/route-validators.schema.json",
+      "bytes": 3725,
+      "sha256": "0c1382c372b580e8bc95f7b4c652bebb24fbdb3390362da73f8f336c629d173e"
     },
     {
       "path": "schemas/segment-plan.schema.json",
@@ -862,8 +922,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 61666,
-      "sha256": "6a757dc045bf6d51bd51ae60582ad43b432c8117736660c0fa7c1a82b8a4fbfc"
+      "bytes": 61874,
+      "sha256": "c8495ae6d93c4bfe57339cbf37c396a29b5e1e96663152771444177d143bcf96"
     },
     {
       "path": "scripts/h3av_ui.py",
@@ -1351,6 +1411,16 @@
       "sha256": "480f7f168d2f972576b052d6a796e132e0f7431e000b8783c277886725651dff"
     },
     {
+      "path": "tests/test_condition_ast.py",
+      "bytes": 3112,
+      "sha256": "4f6898cb67aba13670542f57a22cea7a3ffe0bf97bf85825e58255c2ddce11a6"
+    },
+    {
+      "path": "tests/test_creative_context_resolver.py",
+      "bytes": 5197,
+      "sha256": "a23c26c2a3b3555a86e3a8c379ea6f8bfbbde25b8f2694eda698e8785c1f711a"
+    },
+    {
       "path": "tests/test_creative_decisions.py",
       "bytes": 7932,
       "sha256": "332739c28a5c40e21047685d201090f0c3a81f52e00de6bcc8e9243b4994e785"
@@ -1431,14 +1501,19 @@
       "sha256": "199e009037bf0e0352cdf16abc7b3389ceb099128084892fe9e308694665b24f"
     },
     {
+      "path": "tests/test_gate_status_v3.py",
+      "bytes": 3923,
+      "sha256": "1d2518e011847dfb53c624eb81943586e04de1a61533e8d6902b56f73552d97b"
+    },
+    {
       "path": "tests/test_h3av_ui.py",
       "bytes": 14678,
       "sha256": "0b5ba08bb1193eae8693cfa14002cc8241ec3bd2f4c38dfaecb15be2a91ffa96"
     },
     {
       "path": "tests/test_launcher_runtime.py",
-      "bytes": 5679,
-      "sha256": "57a64f5cb7eb19ab1d686338e66153ecb4d7b6358d763179710f4d16791af8c9"
+      "bytes": 5783,
+      "sha256": "d491146d116be6536fd2fd4b49fa2f2529d86bb6adf920ef145b12de488c9c9a"
     },
     {
       "path": "tests/test_launcher_tela.py",
@@ -1482,8 +1557,8 @@
     },
     {
       "path": "tests/test_project_create.py",
-      "bytes": 5702,
-      "sha256": "4ce92df9bf0c8e01a3b54b46d9b991cecc4e84b66d2f4ecfdf9b938547b31dce"
+      "bytes": 5807,
+      "sha256": "dfa2b507e7d1beef4fc4fff6996b93ae758e94ce3b7c9fb6f03239cd6e2b3af4"
     },
     {
       "path": "tests/test_project_workspace.py",
@@ -1651,6 +1726,16 @@
       "sha256": "4513690ccdcfe633a23019d60a745fc7ef2bcd0b9075cb70acc02943df004c37"
     },
     {
+      "path": "tools/condition_ast.py",
+      "bytes": 5769,
+      "sha256": "c3a1b2d26f2c016457d38a85cf40bc85920f7d74dd5efb97d944e393103a507c"
+    },
+    {
+      "path": "tools/creative_context_resolver.py",
+      "bytes": 22593,
+      "sha256": "bc0e7399a843eee07c87a0d2c17e75fd2f6d6664d4e3ea396be08611aac38f52"
+    },
+    {
       "path": "tools/director_capability_match.py",
       "bytes": 8970,
       "sha256": "cd71ac8561260025cec9a267cf3cf67e3caeb878f3ce00852acbb78ddfcee9ec"
@@ -1699,6 +1784,11 @@
       "path": "tools/gate.py",
       "bytes": 3895,
       "sha256": "0b8d3cddb8debc940dac7548d8efcec7414a232434f2bc2ed81abff0e9af6e4a"
+    },
+    {
+      "path": "tools/gate_status.py",
+      "bytes": 7190,
+      "sha256": "f24ac6911bffe76b3c67fce52c2fe175bdbdb3e833bbabbecb5a48a82e06ece5"
     },
     {
       "path": "tools/gen_image.py",

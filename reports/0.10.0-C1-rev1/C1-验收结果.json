@@ -1,0 +1,35 @@
+{
+  "schema": "c1-acceptance/v1",
+  "package_version": "0.10.0",
+  "status": "PASS",
+  "generated_at": "2026-12-11T23:55:00+08:00",
+  "offline_only": true,
+  "model_tests_started": false,
+  "test_summary": {
+    "pytest": "1199 passed, 46 skipped, 25 subtests passed",
+    "c0_verify": "288/288 checks passed"
+  },
+  "checks": [
+    {"check_id": "C1-CONTRACT-01", "status": "PASS", "evidence": "creative-context/v2 schema in schemas/ and PACKAGE_MANIFEST.json"},
+    {"check_id": "C1-CONTRACT-02", "status": "PASS", "evidence": "gate-status/v3 schema in schemas/ and PACKAGE_MANIFEST.json"},
+    {"check_id": "C1-CONTRACT-03", "status": "PASS", "evidence": "condition-ast, project-binding, route-validators schemas installed"},
+    {"check_id": "C1-CONDITION-01", "status": "PASS", "evidence": "11 legacy expressions mapped; 17 artifact occurrences"},
+    {"check_id": "C1-CONDITION-02", "status": "PASS", "evidence": "unknown condition returns UNRESOLVED, never FALSE"},
+    {"check_id": "C1-RESOLVER-01", "status": "PASS", "evidence": "path containment, symlink/junction check, single-handle read"},
+    {"check_id": "C1-RESOLVER-02", "status": "PASS", "evidence": "range_sha256/char_count recompute and union coverage"},
+    {"check_id": "C1-RESOLVER-03", "status": "PASS", "evidence": "source fingerprint lock UNLOCKED/INCOMPLETE/LOCKED/STALE"},
+    {"check_id": "C1-GATE-01", "status": "PASS", "evidence": "gate-status/v3 generated and schema-validated"},
+    {"check_id": "C1-GATE-02", "status": "PASS", "evidence": "evidence deduplicated by artifact_id; glob/<JOB> converted to concrete path"},
+    {"check_id": "C1-CHECKER-01", "status": "PASS", "evidence": "v2 context writes v3; legacy v1 keeps v2"},
+    {"check_id": "C1-CHECKER-02", "status": "PASS", "evidence": "UNRESOLVED blocks; OPTIONAL missing does not error"},
+    {"check_id": "C1-ENTRY-01", "status": "PASS", "evidence": "h3av inspect reads v3 contract.state and v2 final.state"},
+    {"check_id": "C1-TESTS-01", "status": "PASS", "evidence": "tests/test_condition_ast.py, tests/test_creative_context_resolver.py, tests/test_gate_status_v3.py"},
+    {"check_id": "C1-NO-MODEL-01", "status": "PASS", "evidence": "no model, ComfyUI or Tela process started"}
+  ],
+  "known_boundaries": [
+    "route-validators registry is installed but existing inline checker validators remain authoritative",
+    "gate-status/v3 review stays PENDING until review receipts are wired",
+    "gate-status/v3 execution stays NOT_RUN until a real run records evidence",
+    "historical projects are not migrated; legacy unknown task_type is BLOCKED"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema": "exit-codes/v1",
+  "frozen": true,
+  "codes": {
+    "0": "PASS",
+    "1": "BLOCKED",
+    "2": "USAGE",
+    "3": "NOT_RUN"
+  },
+  "context_lock": {
+    "UNLOCKED": 1,
+    "INCOMPLETE": 1,
+    "LOCKED": 0,
+    "STALE": 1
+  },
+  "notes": [
+    "STALE is a context/contract state, not a fifth process exit code.",
+    "No new exit code is introduced for STALE or for C0/C1 implementation status.",
+    "Unknown command/arguments remain USAGE=2; a checker that was not run remains NOT_RUN=3."
+  ]
+}

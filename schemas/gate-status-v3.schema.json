@@ -1,0 +1,950 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/gate-status/v3",
+  "title": "gate-status/v3",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "input",
+    "contract",
+    "review",
+    "execution"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "gate-status/v3"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "sources",
+        "degradations",
+        "reasons"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "FULL",
+            "PARTIAL",
+            "BLOCKED"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceEvidence"
+          }
+        },
+        "degradations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/degradation"
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reason"
+          }
+        }
+      }
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "stage",
+        "evidence",
+        "errors"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "PASS",
+            "BLOCKED"
+          ]
+        },
+        "stage": {
+          "enum": [
+            "design",
+            "prompts",
+            "build",
+            "preflight"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/contractEvidence"
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reason"
+          }
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "basis"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "PENDING",
+            "REVIEWED",
+            "USER_SKIPPED"
+          ]
+        },
+        "basis": {
+          "$ref": "#/$defs/reviewBasis"
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "evidence"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "NOT_RUN",
+            "READY",
+            "GENERATED",
+            "FAILED"
+          ]
+        },
+        "evidence": {
+          "$ref": "#/$defs/executionEvidence"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "contract": {
+            "properties": {
+              "state": {
+                "const": "BLOCKED"
+              }
+            }
+          }
+        },
+        "required": [
+          "contract"
+        ]
+      },
+      "then": {
+        "properties": {
+          "contract": {
+            "properties": {
+              "errors": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "review": {
+            "properties": {
+              "state": {
+                "const": "REVIEWED"
+              }
+            }
+          }
+        },
+        "required": [
+          "review"
+        ]
+      },
+      "then": {
+        "properties": {
+          "review": {
+            "properties": {
+              "basis": {
+                "required": [
+                  "receipt_path",
+                  "receipt_sha256",
+                  "review_request_sha256",
+                  "reviewer",
+                  "reviewed_at",
+                  "reviewed_artifacts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "review": {
+            "properties": {
+              "state": {
+                "const": "USER_SKIPPED"
+              }
+            }
+          }
+        },
+        "required": [
+          "review"
+        ]
+      },
+      "then": {
+        "properties": {
+          "review": {
+            "properties": {
+              "basis": {
+                "required": [
+                  "skip_receipt_path",
+                  "skip_receipt_sha256",
+                  "user_confirmation_id",
+                  "confirmed_at"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "execution": {
+            "properties": {
+              "state": {
+                "const": "READY"
+              }
+            }
+          }
+        },
+        "required": [
+          "execution"
+        ]
+      },
+      "then": {
+        "properties": {
+          "execution": {
+            "properties": {
+              "evidence": {
+                "required": [
+                  "capability_snapshot_sha256",
+                  "engine",
+                  "model",
+                  "mode",
+                  "verified_at"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "execution": {
+            "properties": {
+              "state": {
+                "const": "GENERATED"
+              }
+            }
+          }
+        },
+        "required": [
+          "execution"
+        ]
+      },
+      "then": {
+        "properties": {
+          "execution": {
+            "properties": {
+              "evidence": {
+                "required": [
+                  "run_id",
+                  "runner",
+                  "outputs",
+                  "started_at",
+                  "finished_at"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "execution": {
+            "properties": {
+              "state": {
+                "const": "FAILED"
+              }
+            }
+          }
+        },
+        "required": [
+          "execution"
+        ]
+      },
+      "then": {
+        "properties": {
+          "execution": {
+            "properties": {
+              "evidence": {
+                "required": [
+                  "run_id",
+                  "runner",
+                  "error",
+                  "failed_at"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "reason": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason_code",
+        "path",
+        "message",
+        "action",
+        "severity"
+      ],
+      "properties": {
+        "reason_code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": [
+            "INFO",
+            "WARNING",
+            "ERROR"
+          ]
+        }
+      }
+    },
+    "sourceEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "kind",
+        "path",
+        "required_by_contract",
+        "requirement_reasons",
+        "scope_state",
+        "requirement_state",
+        "availability",
+        "content_class",
+        "integrity_state",
+        "declared_coverage",
+        "verified_coverage",
+        "reason_codes"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+        },
+        "kind": {
+          "enum": [
+            "image",
+            "video",
+            "audio",
+            "lyrics",
+            "script",
+            "knowledge",
+            "skill",
+            "reference_document",
+            "other"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\\\)(?![A-Za-z]:)(?!.*:)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)(?!.*[\\u0000-\\u001F\\u007F-\\u009F<>\"|?*])(?!(?:.*/)?(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Ll][Oo][Cc][Kk]\\$|[Cc][Oo][Nn][Ii][Nn]\\$|[Cc][Oo][Nn][Oo][Uu][Tt]\\$|[Cc][Oo][Mm][1-9¹²³]|[Ll][Pp][Tt][1-9¹²³])(?:\\.|/|$))(?!(?:.*/)?[^/]*[ .](?:/|$)).+$"
+        },
+        "required_by_contract": {
+          "type": "boolean"
+        },
+        "requirement_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "scope_state": {
+          "enum": [
+            "IN_SCOPE",
+            "NOT_IN_SCOPE",
+            "UNRESOLVED"
+          ]
+        },
+        "requirement_state": {
+          "enum": [
+            "REQUIRED",
+            "OPTIONAL",
+            "NOT_APPLICABLE",
+            "UNRESOLVED"
+          ]
+        },
+        "availability": {
+          "enum": [
+            "PRESENT",
+            "MISSING",
+            "UNRESOLVED"
+          ]
+        },
+        "content_class": {
+          "enum": [
+            "text",
+            "binary",
+            "unknown"
+          ]
+        },
+        "integrity_state": {
+          "enum": [
+            "INTACT",
+            "MISSING",
+            "MISMATCH",
+            "UNREADABLE",
+            "NOT_CHECKED"
+          ]
+        },
+        "declared_coverage": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "full",
+            "partial",
+            "none",
+            "unknown",
+            null
+          ]
+        },
+        "verified_coverage": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "full",
+            "partial",
+            "none",
+            "unknown",
+            "not_checked",
+            null
+          ]
+        },
+        "source_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "byte_length": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "total_lines": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "reason_codes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "evidence_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "content_class": {
+                "const": "binary"
+              }
+            },
+            "required": [
+              "content_class"
+            ]
+          },
+          "then": {
+            "properties": {
+              "declared_coverage": {
+                "type": "null"
+              },
+              "total_lines": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "content_class": {
+                "const": "text"
+              }
+            },
+            "required": [
+              "content_class"
+            ]
+          },
+          "then": {
+            "properties": {
+              "declared_coverage": {
+                "type": "string"
+              },
+              "total_lines": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "userDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "source",
+        "confirmed_at",
+        "fingerprint"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "enum": [
+            "CLI",
+            "HOST_EVENT",
+            "SIGNED_RECEIPT"
+          ]
+        },
+        "confirmed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "degradation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "degradation_id",
+        "affected",
+        "accepted_content",
+        "impact",
+        "reason_code",
+        "user_decision"
+      ],
+      "properties": {
+        "degradation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "affected": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "artifact_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "source_id"
+              ]
+            },
+            {
+              "required": [
+                "artifact_id"
+              ]
+            }
+          ]
+        },
+        "accepted_content": {
+          "type": "string",
+          "minLength": 1
+        },
+        "impact": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason_code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "user_decision": {
+          "$ref": "#/$defs/userDecision"
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "current_sha256",
+        "last_valid_sha256",
+        "state"
+      ],
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "current_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "last_valid_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "state": {
+          "enum": [
+            "VALID",
+            "STALE",
+            "MISSING",
+            "UNRESOLVED"
+          ]
+        }
+      }
+    },
+    "contractEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "path",
+        "artifact_state",
+        "artifact_sha256",
+        "schema_path",
+        "validator_id",
+        "validator_version",
+        "checked_at",
+        "stage",
+        "dependencies",
+        "delivery_scope",
+        "input_fingerprint",
+        "last_valid_snapshot_ref",
+        "reason_codes"
+      ],
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\\\)(?![A-Za-z]:)(?!.*:)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)(?!.*[\\u0000-\\u001F\\u007F-\\u009F<>\"|?*])(?!(?:.*/)?(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Ll][Oo][Cc][Kk]\\$|[Cc][Oo][Nn][Ii][Nn]\\$|[Cc][Oo][Nn][Oo][Uu][Tt]\\$|[Cc][Oo][Mm][1-9¹²³]|[Ll][Pp][Tt][1-9¹²³])(?:\\.|/|$))(?!(?:.*/)?[^/]*[ .](?:/|$)).+$"
+        },
+        "artifact_state": {
+          "enum": [
+            "NOT_APPLICABLE",
+            "MISSING",
+            "PRESENT",
+            "VALID",
+            "STALE",
+            "BLOCKED"
+          ]
+        },
+        "artifact_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "schema_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(?!/)(?!.*\\\\)(?![A-Za-z]:)(?!.*:)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)(?!.*[\\u0000-\\u001F\\u007F-\\u009F<>\"|?*])(?!(?:.*/)?(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Ll][Oo][Cc][Kk]\\$|[Cc][Oo][Nn][Ii][Nn]\\$|[Cc][Oo][Nn][Oo][Uu][Tt]\\$|[Cc][Oo][Mm][1-9¹²³]|[Ll][Pp][Tt][1-9¹²³])(?:\\.|/|$))(?!(?:.*/)?[^/]*[ .](?:/|$)).+$"
+        },
+        "validator_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "validator_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checked_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "stage": {
+          "enum": [
+            "design",
+            "prompts",
+            "build",
+            "preflight"
+          ]
+        },
+        "delivery_scope": {
+          "enum": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ]
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dependency"
+          }
+        },
+        "input_fingerprint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "last_valid_snapshot_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason_codes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "reviewedArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "artifact_sha256"
+      ],
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "artifact_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "reviewBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "receipt_path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\\\)(?![A-Za-z]:)(?!.*:)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)(?!.*[\\u0000-\\u001F\\u007F-\\u009F<>\"|?*])(?!(?:.*/)?(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Ll][Oo][Cc][Kk]\\$|[Cc][Oo][Nn][Ii][Nn]\\$|[Cc][Oo][Nn][Oo][Uu][Tt]\\$|[Cc][Oo][Mm][1-9¹²³]|[Ll][Pp][Tt][1-9¹²³])(?:\\.|/|$))(?!(?:.*/)?[^/]*[ .](?:/|$)).+$"
+        },
+        "receipt_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "review_request_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "reviewer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewed_artifacts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/reviewedArtifact"
+          }
+        },
+        "skip_receipt_path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\\\)(?![A-Za-z]:)(?!.*:)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)(?!.*[\\u0000-\\u001F\\u007F-\\u009F<>\"|?*])(?!(?:.*/)?(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Ll][Oo][Cc][Kk]\\$|[Cc][Oo][Nn][Ii][Nn]\\$|[Cc][Oo][Nn][Oo][Uu][Tt]\\$|[Cc][Oo][Mm][1-9¹²³]|[Ll][Pp][Tt][1-9¹²³])(?:\\.|/|$))(?!(?:.*/)?[^/]*[ .](?:/|$)).+$"
+        },
+        "skip_receipt_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "user_confirmation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confirmed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "executionOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\\\)(?![A-Za-z]:)(?!.*:)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)(?!.*[\\u0000-\\u001F\\u007F-\\u009F<>\"|?*])(?!(?:.*/)?(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Ll][Oo][Cc][Kk]\\$|[Cc][Oo][Nn][Ii][Nn]\\$|[Cc][Oo][Nn][Oo][Uu][Tt]\\$|[Cc][Oo][Mm][1-9¹²³]|[Ll][Pp][Tt][1-9¹²³])(?:\\.|/|$))(?!(?:.*/)?[^/]*[ .](?:/|$)).+$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "executionEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "capability_snapshot_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "engine": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verified_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/executionOutput"
+          }
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finished_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "error": {
+          "type": "string",
+          "minLength": 1
+        },
+        "failed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

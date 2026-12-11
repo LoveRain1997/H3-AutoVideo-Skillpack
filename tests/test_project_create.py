@@ -112,7 +112,8 @@ class LauncherEntryTests(unittest.TestCase):
         r = subprocess.run([sys.executable, "-X", "utf8", "-B", str(ENTRY), "--version"],
                            capture_output=True, text=True, encoding="utf-8", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("0.9", (r.stdout or "") + (r.stderr or ""))
+        expected = json.loads((REPO / "VERSION.json").read_text(encoding="utf-8"))["package_version"]
+        self.assertIn(expected, (r.stdout or "") + (r.stderr or ""))
 
 
 if __name__ == "__main__":
