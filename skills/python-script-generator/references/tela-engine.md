@@ -294,7 +294,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | 宽高对齐 / 帧网格 | 由工作流决定 | 32 的倍数 / 17k+5 |
 | 模型在场核对 | `object_info` 逐类比对 | `/v1/models` 或 `tela doctor --json` |
 | 停止 | `/interrupt` + 清空队列 | 删除排队任务 + 关启动窗口 |
-| 生图 | Qwen2.1 工作流、资产生图均可 | 仅 `tela-image.json` 的 H3 静态图；Galgame 生图与 `tools/gen_image.py` 仍只走 ComfyUI |
+| 生图 | Qwen2.1 工作流、资产生图均可 | H3-Image 独立模板：视频工程走 `TelaImage` 节点（`image/h3-image-t2i.json` / `h3-image-i2i.json`，i2i 的 ref 槽可选，不给 ref 就是 t2i）；Galgame 走启动器自带的 `TelaImageClient`（`tela render` cli，引擎由 `image_generation.engine` 决定）。`tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI |
 | 引擎选择 | `project.json` 的 `engine` | `engine_policy.preference`（新增：新工程 Tela-first，旧工程保留声明）+ 二进制缺失才自动回退 |
 | 任务规格 | `project.json`（含节点号） | 另出 `video-job-spec.json`：引擎中立的 job 列表，不含提示词正文 |
 | 迁移判断 | 无 | `tools/tela_migrate.py` 判 M0–M4，决定直接迁 / 拆段 / Hybrid / 留 CF |

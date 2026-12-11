@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 75056,
-      "sha256": "ed0a9e7b29de4e9d6be3fb430c47aa3b9ec4995ab9e8c67dc1ac73d1f527aaf0"
+      "sha256": "6a759eb85dc57049d8b8dcf69a9a92deb067b6f43d48d9f4cfeecbff85b755c7"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -92,8 +92,8 @@
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 42065,
-      "sha256": "5b7c7a21330cb66569356a0c35930a0b7f9544ad2321f5ab917347daf4c93770"
+      "bytes": 42144,
+      "sha256": "6004f2c9ac96f2b750af0569d074ec47117a91664cc7d537c30a3453a641c657"
     },
     {
       "path": "TROUBLESHOOTING.md",
@@ -1047,8 +1047,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 49892,
-      "sha256": "518769d2da7694412d7435080cf224b01b16d1daa3ecbfcb70cd47baffe910ac"
+      "bytes": 50125,
+      "sha256": "831e7f19c41905b4ed60e2d6f63d4f5edacc794aad697ace22eecb836ae2bafa"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
