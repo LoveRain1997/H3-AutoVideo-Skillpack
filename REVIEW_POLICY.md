@@ -89,6 +89,16 @@
 
 合同层只验证**可确定的事实**（文件存在、数量、schema、引用、哈希新鲜度、禁用清单），不判断艺术质量；导演判断、语义一致性仍归 AI 审计与独立评审。`NOT_APPLICABLE ≠ PASS ≠ ERROR`：设计-only 任务不因缺 `project.json` 失败；无音频舞蹈不因缺 `music-analysis.json` 失败。`gate.py` 不带 `--stage` 时行为与历史完全一致（只跑格式，兼容包装），已有工程不受影响。退出码沿用 contract-protocol：PASS=0 / BLOCKED=1 / NOT_RUN=3 / 用法错误=2。
 
+### 引擎退役门禁（2026-12-11 增补）
+
+产物合同回答「这次交付合不合法」，**引擎退役回答「关掉一个执行入口后还能不能干成活」**，两者不可互相替代。退役结论走独立契约 `engine-retirement-result/v1`，权威文档在 `core/quality/engine-retirement.md`。
+
+- 入口：`python scripts/h3av.py engines retire check|status|evidence|stage`；`check --stage retire` 等价分流到同一门禁。
+- 三态：`parallel`（双引擎可新建）→ `converge`（只有默认引擎接新活）→ `retired`（指定引擎不再执行）。只能逐级推进，越级拒绝；回退需 `--reason`。
+- 三项证据缺一不可：`business_regression`（业务覆盖点全过）、`legacy_import`（旧工程可派生并校验）、`backup_restore`（备份还原逐文件校验和一致）。**缺证据 = `RETIRE_NOT_RUN`，永远不是 PASS。**
+- 硬约束：不得退役 `default_engine`，否则工程失去执行能力。
+- 门禁本身不启动模型：业务证据只读外部矩阵结果，旧工程在副本上派生，备份还原只做 zip 与磁盘校验。
+
 ## AI 评审：一轮，只提改进
 
 - 只跑**一轮**：读一遍产物 → 列出改进点（按 blocking / 建议分级）→ 结束。

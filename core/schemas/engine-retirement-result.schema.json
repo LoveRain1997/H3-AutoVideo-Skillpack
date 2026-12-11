@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/engine-retirement-result.schema.json",
+  "title": "Engine retirement result (engine-retirement-result/v1)",
+  "description": "引擎退役门禁的唯一输出契约。它回答一个问题：当前证据是否足以把某个引擎降级为只读兼容层。缺证据一律 NOT_RUN，NOT_RUN 永远不等于 PASS。它不评价生成质量、不推断业务好坏。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "project", "policy_stage", "target_stage", "state", "checks", "next_action", "generated_at"],
+  "properties": {
+    "schema_version": {"const": "engine-retirement-result/v1"},
+    "project": {"type": "string", "minLength": 1},
+    "policy_stage": {"enum": ["parallel", "converge", "retired"]},
+    "target_stage": {"enum": ["converge", "retired"]},
+    "state": {
+      "enum": ["RETIRE_PASS", "RETIRE_BLOCKED", "RETIRE_NOT_RUN"],
+      "description": "RETIRE_PASS = 三项证据齐备、未过期且全部通过。RETIRE_BLOCKED = 有确定性缺陷（证据失败或业务线未覆盖）。RETIRE_NOT_RUN = 至少一项证据缺失或无法读取，因此不能判定。"
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check_id", "status"],
+        "properties": {
+          "check_id": {
+            "enum": ["business_regression", "legacy_import", "backup_restore"],
+            "description": "business_regression = 所有业务线在新引擎下回归通过；legacy_import = 旧引擎工程可派生并校验通过；backup_restore = 备份可还原且文件校验和一致。"
+          },
+          "status": {"enum": ["PASS", "FAIL", "NOT_RUN"]},
+          "code": {"type": "string", "minLength": 1, "description": "失败时的机器错误码。"},
+          "detail": {"type": "string"},
+          "evidence": {"type": "string", "description": "证据文件相对路径。"},
+          "covered": {"type": "array", "items": {"type": "string"}, "description": "business_regression 实际覆盖的业务线。"}
+        }
+      }
+    },
+    "missing_evidence": {
+      "type": "array",
+      "items": {"enum": ["business_regression", "legacy_import", "backup_restore"]},
+      "description": "缺失或无法读取的证据项。非空时 state 必为 RETIRE_NOT_RUN。"
+    },
+    "next_action": {
+      "enum": ["PROCEED_TO_RETIRE", "REPAIR_AND_RERUN", "RESOLVE_DEPENDENCIES"],
+      "description": "PROCEED = 可以推进阶段；REPAIR = 证据存在但失败，按 checks 修复；RESOLVE = 证据缺失，先生成证据。"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message"],
+        "properties": {
+          "code": {"type": "string", "minLength": 1},
+          "message": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "generated_by": {"type": "string"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "statement": {"type": "string"}
+  }
+}
