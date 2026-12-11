@@ -3,7 +3,7 @@
   "version": "0.9.24",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 413,
+  "file_count": 415,
   "files": [
     {
       "path": ".gitignore",
@@ -204,6 +204,11 @@
       "path": "core/quality/route-units.json",
       "bytes": 6084,
       "sha256": "b1ff06296554e1553e2d2483a5e0e77bf4b81c91faec1328b3651c2e25f27f7a"
+    },
+    {
+      "path": "core/quality/tela-capability-units.md",
+      "bytes": 3480,
+      "sha256": "58f9f3c8e319416960e77b4cd597cbf757549f7a97e8ee420435011b9f4f1a2d"
     },
     {
       "path": "core/quality/whole-work-first.md",
@@ -1142,8 +1147,8 @@
     },
     {
       "path": "templates/tela/profiles.json",
-      "bytes": 22676,
-      "sha256": "c11e6e88584a46c333d73ebbe1f0b37ee3dd4507c97ee980159df80fdf44ea1a"
+      "bytes": 35692,
+      "sha256": "5b4d0f48e782d48a2dfe32fab8153a3777324539d0e19d53e5175a63a21957af"
     },
     {
       "path": "templates/tela/tela-image.json",
@@ -1474,6 +1479,11 @@
       "path": "tests/test_task_control.py",
       "bytes": 10644,
       "sha256": "3adba498ededb7902abcf61b9da39608707f6c4d7822497631acca8a1ce2de89"
+    },
+    {
+      "path": "tests/test_tela_capability_units.py",
+      "bytes": 6123,
+      "sha256": "b30c24ecd5b413944b90bb53e268dc776383f84fc20c25394a03c104ff28e87e"
     },
     {
       "path": "tests/test_tela_env.py",
@@ -2042,8 +2052,8 @@
     },
     {
       "path": "tools/tela_env.py",
-      "bytes": 40541,
-      "sha256": "48c3a58b7b93c6b514f7e8eddb19a9fffe64acf2d0573c5a63db03e904416871"
+      "bytes": 47434,
+      "sha256": "ebf6c698cd0118424cfc50e77b6a4146c6a4da1b2fc07a9f5238338c79ca78c8"
     },
     {
       "path": "tools/validate_extra_model_paths.py",
