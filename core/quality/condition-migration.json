@@ -1,0 +1,961 @@
+{
+  "schema": "condition-migration/v1",
+  "baseline": {
+    "repo": "H3-AutoVideo-Skillpack",
+    "branch": "artifact-contract-rev1",
+    "commit": "f8f7922779c9265aa3cf7b1eddc01438e8498bcf",
+    "route_units_schema": "route-units/v4"
+  },
+  "counts": {
+    "artifact_condition_occurrences": 17,
+    "unique_artifact_conditions": 11,
+    "material_condition_occurrences": 3
+  },
+  "field_registry": "condition-field-registry.json",
+  "occurrences": [
+    {
+      "legacy_id": "LC-001",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/dance/artifact_contract/reference_map/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "存在用户参考素材",
+      "route": "dance",
+      "artifact": "reference_map",
+      "target_ast": {
+        "field": "sources.has_user_reference_material",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "sources.has_user_reference_material"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "sources.has_user_reference_material": true
+        },
+        "false": {
+          "sources.has_user_reference_material": false
+        },
+        "unresolved": {
+          "sources.has_user_reference_material": "MISSING"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_dance_reference_map_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-002",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/dance/artifact_contract/music_analysis/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "task_type in [full_music_mv, music_only]",
+      "route": "dance",
+      "artifact": "music_analysis",
+      "target_ast": {
+        "field": "task.task_type",
+        "op": "in",
+        "value": [
+          "full_music_mv",
+          "music_only"
+        ]
+      },
+      "field_refs": [
+        "task.task_type"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "task.task_type": "music_only"
+        },
+        "false": {
+          "task.task_type": "silent_choreography"
+        },
+        "unresolved": {
+          "task.task_type": "MISSING"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_dance_music_analysis_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-003",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/dance/artifact_contract/music_analysis/not_applicable_when",
+      "legacy_field": "not_applicable_when",
+      "legacy_literal": "task_type == silent_choreography",
+      "route": "dance",
+      "artifact": "music_analysis",
+      "target_ast": {
+        "field": "task.task_type",
+        "op": "eq",
+        "value": "silent_choreography"
+      },
+      "field_refs": [
+        "task.task_type"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "task.task_type": "silent_choreography"
+        },
+        "false": {
+          "task.task_type": "music_only"
+        },
+        "unresolved": {
+          "task.task_type": "MISSING"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_dance_music_analysis_not_applicable_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-004",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/dance/artifact_contract/cuts_manifest/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "task_type in [full_music_mv, music_only]",
+      "route": "dance",
+      "artifact": "cuts_manifest",
+      "target_ast": {
+        "field": "task.task_type",
+        "op": "in",
+        "value": [
+          "full_music_mv",
+          "music_only"
+        ]
+      },
+      "field_refs": [
+        "task.task_type"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "task.task_type": "music_only"
+        },
+        "false": {
+          "task.task_type": "silent_choreography"
+        },
+        "unresolved": {
+          "task.task_type": "MISSING"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_dance_cuts_manifest_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-005",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/dance/artifact_contract/art_review/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "评审已执行",
+      "route": "dance",
+      "artifact": "art_review",
+      "target_ast": {
+        "field": "review.ran",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "review.ran"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "review.ran": true
+        },
+        "false": {
+          "review.ran": false
+        },
+        "unresolved": {
+          "review.ran": "UNREADABLE"
+        }
+      },
+      "scope_mapping": [
+        "build",
+        "generate"
+      ],
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_dance_art_review_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-006",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/drama/artifact_contract/reference_map/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "存在用户参考素材",
+      "route": "drama",
+      "artifact": "reference_map",
+      "target_ast": {
+        "field": "sources.has_user_reference_material",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "sources.has_user_reference_material"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "sources.has_user_reference_material": true
+        },
+        "false": {
+          "sources.has_user_reference_material": false
+        },
+        "unresolved": {
+          "sources.has_user_reference_material": "MISSING"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_drama_reference_map_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-007",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/drama/artifact_contract/capability_registry/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "声称 verified 能力",
+      "route": "drama",
+      "artifact": "capability_registry",
+      "target_ast": {
+        "field": "capability.claims_verified",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "capability.claims_verified"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "capability.claims_verified": true
+        },
+        "false": {
+          "capability.claims_verified": false
+        },
+        "unresolved": {
+          "capability.claims_verified": "UNREADABLE"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_drama_capability_registry_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-008",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/drama/artifact_contract/canon/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "使用共享 Core 或需登记事实来源",
+      "route": "drama",
+      "artifact": "canon",
+      "target_ast": {
+        "any": [
+          {
+            "field": "shared_core.used",
+            "op": "eq",
+            "value": true
+          },
+          {
+            "field": "canon.registration_required",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      },
+      "field_refs": [
+        "shared_core.used",
+        "canon.registration_required"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "shared_core.used": true,
+          "canon.registration_required": false
+        },
+        "false": {
+          "shared_core.used": false,
+          "canon.registration_required": false
+        },
+        "unresolved": {
+          "shared_core.used": false,
+          "canon.registration_required": "UNREADABLE"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_drama_canon_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-009",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/drama/artifact_contract/reference_registry/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "使用共享 Core",
+      "route": "drama",
+      "artifact": "reference_registry",
+      "target_ast": {
+        "field": "shared_core.used",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "shared_core.used"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "shared_core.used": true
+        },
+        "false": {
+          "shared_core.used": false
+        },
+        "unresolved": {
+          "shared_core.used": "UNREADABLE"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_drama_reference_registry_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-010",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/drama/artifact_contract/asset_registry/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "使用共享 Core",
+      "route": "drama",
+      "artifact": "asset_registry",
+      "target_ast": {
+        "field": "shared_core.used",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "shared_core.used"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "shared_core.used": true
+        },
+        "false": {
+          "shared_core.used": false
+        },
+        "unresolved": {
+          "shared_core.used": "UNREADABLE"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_drama_asset_registry_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-011",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/drama/artifact_contract/decisions/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "发生重大取舍",
+      "route": "drama",
+      "artifact": "decisions",
+      "target_ast": {
+        "field": "project.has_major_tradeoff",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "project.has_major_tradeoff"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "project.has_major_tradeoff": true
+        },
+        "false": {
+          "project.has_major_tradeoff": false
+        },
+        "unresolved": {
+          "project.has_major_tradeoff": "UNREADABLE"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_drama_decisions_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-012",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/drama/artifact_contract/reviews/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "drama_plan 声明 review_refs",
+      "route": "drama",
+      "artifact": "reviews",
+      "target_ast": {
+        "field": "drama_plan.review_refs",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "drama_plan.review_refs"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "drama_plan.review_refs": true
+        },
+        "false": {
+          "drama_plan.review_refs": false
+        },
+        "unresolved": {
+          "drama_plan.review_refs": "UNREADABLE"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_drama_reviews_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-013",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/drama/artifact_contract/art_review/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "评审已执行",
+      "route": "drama",
+      "artifact": "art_review",
+      "target_ast": {
+        "field": "review.ran",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "review.ran"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "review.ran": true
+        },
+        "false": {
+          "review.ran": false
+        },
+        "unresolved": {
+          "review.ran": "UNREADABLE"
+        }
+      },
+      "scope_mapping": [
+        "build",
+        "generate"
+      ],
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_drama_art_review_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-014",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/motion_transfer/artifact_contract/art_review/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "评审已执行",
+      "route": "motion_transfer",
+      "artifact": "art_review",
+      "target_ast": {
+        "field": "review.ran",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "review.ran"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "review.ran": true
+        },
+        "false": {
+          "review.ran": false
+        },
+        "unresolved": {
+          "review.ran": "UNREADABLE"
+        }
+      },
+      "scope_mapping": [
+        "build",
+        "generate"
+      ],
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_motion_transfer_art_review_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-015",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/galgame/artifact_contract/canon_ledger/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "story_master 存在",
+      "route": "galgame",
+      "artifact": "canon_ledger",
+      "target_ast": {
+        "field": "story_master.exists",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "story_master.exists"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "story_master.exists": true
+        },
+        "false": {
+          "story_master.exists": false
+        },
+        "unresolved": {
+          "story_master.exists": "UNREADABLE"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_galgame_canon_ledger_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-016",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/galgame/artifact_contract/assets/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "交付范围 visual_complete",
+      "route": "galgame",
+      "artifact": "assets",
+      "target_ast": {
+        "field": "delivery.scope",
+        "op": "eq",
+        "value": "visual_complete"
+      },
+      "field_refs": [
+        "delivery.scope"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "delivery.scope": "visual_complete"
+        },
+        "false": {
+          "delivery.scope": "text_playable"
+        },
+        "unresolved": {
+          "delivery.scope": "MISSING"
+        }
+      },
+      "scope_mapping": null,
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_galgame_assets_required_when"
+      ]
+    },
+    {
+      "legacy_id": "LC-017",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/galgame/artifact_contract/art_review/required_when",
+      "legacy_field": "required_when",
+      "legacy_literal": "评审已执行",
+      "route": "galgame",
+      "artifact": "art_review",
+      "target_ast": {
+        "field": "review.ran",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "review.ran"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "review.ran": true
+        },
+        "false": {
+          "review.ran": false
+        },
+        "unresolved": {
+          "review.ran": "UNREADABLE"
+        }
+      },
+      "scope_mapping": [
+        "build",
+        "generate"
+      ],
+      "disposition": "AST_MIGRATED",
+      "test_ids": [
+        "test_condition_galgame_art_review_required_when"
+      ]
+    }
+  ],
+  "unique_expressions": [
+    {
+      "legacy_literal": "存在用户参考素材",
+      "target_ast": {
+        "field": "sources.has_user_reference_material",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "sources.has_user_reference_material"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "sources.has_user_reference_material": true
+        },
+        "false": {
+          "sources.has_user_reference_material": false
+        },
+        "unresolved": {
+          "sources.has_user_reference_material": "MISSING"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_literal": "发生重大取舍",
+      "target_ast": {
+        "field": "project.has_major_tradeoff",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "project.has_major_tradeoff"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "project.has_major_tradeoff": true
+        },
+        "false": {
+          "project.has_major_tradeoff": false
+        },
+        "unresolved": {
+          "project.has_major_tradeoff": "UNREADABLE"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_literal": "交付范围 visual_complete",
+      "target_ast": {
+        "field": "delivery.scope",
+        "op": "eq",
+        "value": "visual_complete"
+      },
+      "field_refs": [
+        "delivery.scope"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "delivery.scope": "visual_complete"
+        },
+        "false": {
+          "delivery.scope": "text_playable"
+        },
+        "unresolved": {
+          "delivery.scope": "MISSING"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_literal": "评审已执行",
+      "target_ast": {
+        "field": "review.ran",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "review.ran"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "review.ran": true
+        },
+        "false": {
+          "review.ran": false
+        },
+        "unresolved": {
+          "review.ran": "UNREADABLE"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_literal": "声称 verified 能力",
+      "target_ast": {
+        "field": "capability.claims_verified",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "capability.claims_verified"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "capability.claims_verified": true
+        },
+        "false": {
+          "capability.claims_verified": false
+        },
+        "unresolved": {
+          "capability.claims_verified": "UNREADABLE"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_literal": "使用共享 Core",
+      "target_ast": {
+        "field": "shared_core.used",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "shared_core.used"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "shared_core.used": true
+        },
+        "false": {
+          "shared_core.used": false
+        },
+        "unresolved": {
+          "shared_core.used": "UNREADABLE"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_literal": "使用共享 Core 或需登记事实来源",
+      "target_ast": {
+        "any": [
+          {
+            "field": "shared_core.used",
+            "op": "eq",
+            "value": true
+          },
+          {
+            "field": "canon.registration_required",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      },
+      "field_refs": [
+        "shared_core.used",
+        "canon.registration_required"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "shared_core.used": true,
+          "canon.registration_required": false
+        },
+        "false": {
+          "shared_core.used": false,
+          "canon.registration_required": false
+        },
+        "unresolved": {
+          "shared_core.used": false,
+          "canon.registration_required": "UNREADABLE"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_literal": "drama_plan 声明 review_refs",
+      "target_ast": {
+        "field": "drama_plan.review_refs",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "drama_plan.review_refs"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "drama_plan.review_refs": true
+        },
+        "false": {
+          "drama_plan.review_refs": false
+        },
+        "unresolved": {
+          "drama_plan.review_refs": "UNREADABLE"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_literal": "story_master 存在",
+      "target_ast": {
+        "field": "story_master.exists",
+        "op": "eq",
+        "value": true
+      },
+      "field_refs": [
+        "story_master.exists"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "story_master.exists": true
+        },
+        "false": {
+          "story_master.exists": false
+        },
+        "unresolved": {
+          "story_master.exists": "UNREADABLE"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_literal": "task_type == silent_choreography",
+      "target_ast": {
+        "field": "task.task_type",
+        "op": "eq",
+        "value": "silent_choreography"
+      },
+      "field_refs": [
+        "task.task_type"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "task.task_type": "silent_choreography"
+        },
+        "false": {
+          "task.task_type": "music_only"
+        },
+        "unresolved": {
+          "task.task_type": "MISSING"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_literal": "task_type in [full_music_mv, music_only]",
+      "target_ast": {
+        "field": "task.task_type",
+        "op": "in",
+        "value": [
+          "full_music_mv",
+          "music_only"
+        ]
+      },
+      "field_refs": [
+        "task.task_type"
+      ],
+      "expected_truth_vectors": {
+        "true": {
+          "task.task_type": "music_only"
+        },
+        "false": {
+          "task.task_type": "silent_choreography"
+        },
+        "unresolved": {
+          "task.task_type": "MISSING"
+        }
+      },
+      "disposition": "AST_MIGRATED"
+    }
+  ],
+  "material_conditions": [
+    {
+      "legacy_id": "MC-001",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/dance/materials/conditional/full_music_mv",
+      "legacy_field": "materials.conditional",
+      "legacy_literal": "full_music_mv",
+      "route": "dance",
+      "materials": [
+        "audio",
+        "lyrics",
+        "lyric_analysis",
+        "cuts_manifest"
+      ],
+      "target_ast": {
+        "field": "task.task_type",
+        "op": "eq",
+        "value": "full_music_mv"
+      },
+      "field_refs": [
+        "task.task_type"
+      ],
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_id": "MC-002",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/dance/materials/conditional/music_only",
+      "legacy_field": "materials.conditional",
+      "legacy_literal": "music_only",
+      "route": "dance",
+      "materials": [
+        "audio",
+        "cuts_manifest"
+      ],
+      "target_ast": {
+        "field": "task.task_type",
+        "op": "eq",
+        "value": "music_only"
+      },
+      "field_refs": [
+        "task.task_type"
+      ],
+      "disposition": "AST_MIGRATED"
+    },
+    {
+      "legacy_id": "MC-003",
+      "legacy_file": "core/quality/route-units.json",
+      "legacy_json_pointer": "/routes/dance/materials/conditional/silent_choreography",
+      "legacy_field": "materials.conditional",
+      "legacy_literal": "silent_choreography",
+      "route": "dance",
+      "materials": [],
+      "target_ast": {
+        "field": "task.task_type",
+        "op": "eq",
+        "value": "silent_choreography"
+      },
+      "field_refs": [
+        "task.task_type"
+      ],
+      "disposition": "AST_MIGRATED"
+    }
+  ],
+  "scope_contract": {
+    "field": "required_scopes",
+    "in_ast": false,
+    "values": [
+      "design_only",
+      "prompts",
+      "build",
+      "generate"
+    ],
+    "semantics": "scope filter; current scope in required_scopes contributes a positive requirement TRUE; not in scope yields scope_state=NOT_IN_SCOPE."
+  },
+  "default_rule": {
+    "required_when_absent": "does not add positive requirement TRUE",
+    "not_applicable_when_absent": "FALSE",
+    "positive_aggregation": "monotonic OR",
+    "legacy_default_required_change": "v4 code defaulted to REQUIRED when no scope/when/NA; v5 uses OPTIONAL. Audit confirms all current v4 artifacts have at least one of required_scopes/required_when/not_applicable_when; new artifacts must be explicit."
+  }
+}

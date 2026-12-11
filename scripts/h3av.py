@@ -1017,7 +1017,10 @@ def cmd_inspect(a) -> int:
         if gs.is_file():
             try:
                 g = _gate_load_json(gs)
-                lines.append(f"Last gate-status: {g.get('final', {}).get('state')} @ {g.get('generated_at')}")
+                if g.get("schema_version") == "gate-status/v3":
+                    lines.append(f"Last gate-status: {g.get('contract', {}).get('state')} @ {g.get('generated_at')}")
+                else:
+                    lines.append(f"Last gate-status: {g.get('final', {}).get('state')} @ {g.get('generated_at')}")
             except (OSError, ValueError):
                 lines.append("Last gate-status: unparsable")
         lines.append("")

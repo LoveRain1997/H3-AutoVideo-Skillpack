@@ -83,7 +83,8 @@ class EntryProtocolTests(unittest.TestCase):
     def test_version_delegates_to_external_cli(self):
         r = self.run_entry("--version")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("0.9.", r.stdout)
+        expected = json.loads((REPO / "VERSION.json").read_text(encoding="utf-8"))["package_version"]
+        self.assertIn(expected, r.stdout)
 
 
 class ServiceFrozenPrefixTests(unittest.TestCase):

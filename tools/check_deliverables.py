@@ -4,22 +4,25 @@
   python tools/check_deliverables.py <project-root> [--route ROUTE] [--stage STAGE]
       [--task-type TYPE] [--no-write] [--report PATH] [--json]
 
-It executes core/quality/route-units.json (route-units/v4): which artifacts are
-required for the current delivery scope, who produces them, how many there must
-be, whether derived files are fresh, and which files are forbidden. It verifies
-deterministic facts only - existence, counts, JSON schema, references, hashes.
-Directing quality, semantic consistency and provenance prose stay with the AI
-audit and the independent review.
+It executes core/quality/route-units.json (route-units/v4) with conditions
+resolved through condition-migration.json and the three-valued
+condition_ast.py.  New projects with task/creative_context.json
+(creative-context/v2) additionally run creative_context_resolver.py and persist
+gate-status/v3; legacy projects keep gate-status/v2 until migrated.  Which
+artifacts are required for the current delivery scope, who produces them, how
+many there must be, whether derived files are fresh, and which files are
+forbidden. It verifies deterministic facts only - existence, counts, JSON
+schema, references, hashes. Directing quality, semantic consistency and
+provenance prose stay with the AI audit and the independent review.
 
-States: NOT_APPLICABLE / MISSING / PRESENT / VALID / STALE / BLOCKED / PENDING.
+States: NOT_APPLICABLE / MISSING / PRESENT / VALID / STALE / BLOCKED.
 Outcome (contract-protocol.md): CONTRACT_PASS (exit 0) / CONTRACT_BLOCKED (1) /
 CONTRACT_NOT_RUN (3, dependencies missing - never a pass). Usage errors exit 2.
 
 I/O contract: with --json, stdout carries ONLY the contract-result/v1 JSON
 (what h3av.py parses); per-artifact diagnostics go to stderr in every mode.
-The single persisted machine record is task/gate-status.json (gate-status/v2);
-the check itself is not duplicated into extra files - repair feedback returns
-to the caller as tool output.
+The single persisted machine record is task/gate-status.json; v2 contexts write
+gate-status/v3, legacy v1 contexts keep gate-status/v2.
 """
 from __future__ import annotations
 
@@ -30,6 +33,10 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+import condition_ast as ca
+import creative_context_resolver as ccr
+import gate_status
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = ROOT / "core" / "quality" / "route-units.json"
@@ -82,51 +89,33 @@ def artifact_path(root: Path, spec: str) -> Path:
 
 
 def resolve_requirements(contract: dict, route: str, scope: str, ctx: dict) -> list[dict]:
-    """Turn artifact_contract entries into (artifact_id, entry, requirement)."""
+    """Turn artifact_contract entries into (artifact_id, entry, requirement).
+
+    requirement is REQUIRED / OPTIONAL / NOT_APPLICABLE / NOT_IN_SCOPE /
+    UNRESOLVED.  Conditions are evaluated by the three-valued AST evaluator; an
+    unknown condition is UNRESOLVED, never FALSE.
+    """
     arts = contract["routes"][route].get("artifact_contract", {})
+    fields = ctx.get("fields") or {}
     out = []
     for aid, entry in arts.items():
-        scopes = entry.get("required_scopes")
-        if scopes and scope not in scopes:
-            out.append((aid, entry, "NOT_IN_SCOPE"))
-            continue
-        req = "REQUIRED"
-        na = entry.get("not_applicable_when")
-        if na and ctx.get("task_type") == na.split("==")[-1].strip():
-            req = "NOT_APPLICABLE"
-        when = entry.get("required_when")
-        if req == "REQUIRED" and when and not eval_condition(when, ctx):
-            req = "NOT_APPLICABLE"
+        scope_state, req = ca.requirement_state(entry, fields, scope)
+        if scope_state == "NOT_IN_SCOPE":
+            req = "NOT_IN_SCOPE"
         out.append((aid, entry, req))
     return out
 
 
 def eval_condition(cond: str, ctx: dict) -> bool:
-    c = cond.strip()
-    tt = ctx.get("task_type")
-    m = re.match(r"^task_type in \[(.+)\]$", c)
-    if m:
-        allowed = [x.strip().strip("'\"") for x in m.group(1).split(",")]
-        return tt in allowed
-    if c.startswith("存在用户参考素材"):
-        return bool(ctx.get("has_images"))
-    if c.startswith("使用共享 Core"):
-        return bool(ctx.get("has_shared_core"))
-    if c.startswith("声称 verified"):
-        return bool(ctx.get("claims_verified"))
-    if c.startswith("发生重大取舍"):
-        return bool(ctx.get("has_decisions"))
-    if c.startswith("评审已执行"):
-        return bool(ctx.get("review_ran"))
-    if c.startswith("drama_plan 声明 review_refs"):
-        return bool(ctx.get("plan_review_refs"))
-    if c.startswith("story_master 存在"):
-        return bool(ctx.get("has_story_master"))
-    if c.startswith("交付范围 visual_complete"):
-        return ctx.get("galgame_delivery") == "visual_complete"
-    if c.startswith("项目声明 series"):
-        return bool(ctx.get("has_series"))
-    return False
+    """Legacy boolean wrapper.  Unknown/invalid conditions return False.
+
+    Production code must use resolve_requirements(), which preserves
+    UNRESOLVED.  This wrapper exists only for older imports.
+    """
+    node = ca.LEGACY_TO_AST.get(str(cond).strip())
+    if node is None:
+        return False
+    return ca.evaluate(node, ctx.get("fields") or {}) == ca.TRUE
 
 
 def schema_check(path: Path, schema_rel: str | None) -> str:
@@ -162,35 +151,65 @@ def count_source_len(root: Path, spec: str) -> int | None:
     return None
 
 
+KNOWN_TASK_TYPES = {
+    "full_music_mv", "music_only", "silent_choreography", "image_analysis_only",
+    "episode", "full_source_motion_sequence", "story_arc",
+}
+
+
 def check_route(root: Path, contract: dict, route: str, scope: str,
                 task_type: str | None, res: Result) -> dict:
     ctx: dict = {"task_type": task_type}
     cc = root / "task" / "creative_context.json"
     cc_doc = None
+    context_result = None
     if cc.is_file():
         try:
             cc_doc = load_json(cc)
         except (OSError, ValueError):
             res.add("creative_context", "BLOCKED", "unparsable JSON", "E_CONTEXT_PARSE", error=True)
         else:
-            if str(cc_doc.get("route") or "") != route:
+            declared_route = cc_doc.get("route") or (cc_doc.get("task") or {}).get("route")
+            if str(declared_route or "") != route:
                 res.add("creative_context", "BLOCKED",
-                        f"route={cc_doc.get('route')!r} but checking route {route!r}",
+                        f"route={declared_route!r} but checking route {route!r}",
                         "E_CONTEXT_ROUTE", error=True)
-            ctx["task_type"] = task_type or cc_doc.get("task_type")
-            mats = cc_doc.get("materials") or {}
-            # No schema pins this field, so both shapes are real: a registry-style
-            # {"images": [...]} mapping and a flat list of {kind, path, sha256}.
-            # Reading only the mapping crashed on the list form (2026-12-11).
-            if isinstance(mats, list):
+            if cc_doc.get("schema_version") == "creative-context/v2":
+                context_result = ccr.resolve_context(root, cc, stage=scope, write=False)
+                ctx["context_result"] = context_result
+                for err in context_result.get("errors", []):
+                    res.add("creative_context", "BLOCKED",
+                            f"{err.get('code')}: {err.get('message')}",
+                            err.get("code") or "E_CONTEXT", error=True)
+                v2task = (context_result.get("context") or {}).get("task") or {}
+                ctx["task_type"] = task_type or v2task.get("task_type")
+                ctx["task_route"] = v2task.get("route")
+                ctx["task_unit"] = v2task.get("unit")
+                ctx["source_mode"] = v2task.get("source_mode")
+                ctx["delivery_scope"] = v2task.get("delivery_scope")
+                ctx["participation"] = (context_result.get("context") or {}).get("participation") or {}
                 ctx["has_images"] = any(
-                    isinstance(m, dict) and (
-                        str(m.get("kind") or "").lower() in ("image", "images", "picture")
-                        or str(m.get("path") or "").lower().endswith(
-                            (".png", ".jpg", ".jpeg", ".webp")))
-                    for m in mats)
-            elif isinstance(mats, dict):
-                ctx["has_images"] = bool(mats.get("images"))
+                    s.get("kind") == "image" for s in context_result.get("sources", []))
+            else:
+                ctx["task_type"] = task_type or cc_doc.get("task_type")
+                mats = cc_doc.get("materials") or {}
+                # No schema pins this field, so both shapes are real: a registry-style
+                # {"images": [...]} mapping and a flat list of {kind, path, sha256}.
+                # Reading only the mapping crashed on the list form (2026-12-11).
+                if isinstance(mats, list):
+                    ctx["has_images"] = any(
+                        isinstance(m, dict) and (
+                            str(m.get("kind") or "").lower() in ("image", "images", "picture")
+                            or str(m.get("path") or "").lower().endswith(
+                                (".png", ".jpg", ".jpeg", ".webp")))
+                        for m in mats)
+                elif isinstance(mats, dict):
+                    ctx["has_images"] = bool(mats.get("images"))
+                ctx["task_route"] = cc_doc.get("route")
+                ctx["task_unit"] = cc_doc.get("unit")
+                ctx["source_mode"] = cc_doc.get("source_mode")
+                ctx["delivery_scope"] = cc_doc.get("delivery_scope") or scope
+                ctx["participation"] = cc_doc.get("participation") or {}
     ctx["has_shared_core"] = (root / "task" / "common" / "reference-registry.json").is_file()
     ctx["has_images"] = ctx.get("has_images") or ctx["has_shared_core"]
     cap = root / "task" / "common" / "capability-registry.json"
@@ -237,6 +256,34 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     series_root = bool(series.get("episodes"))
     ctx["galgame_delivery"] = "visual_complete" if scope in ("build", "generate") else "text_playable"
 
+    canon_required = (root / "task" / "common" / "reference-registry.json").is_file() or \
+        (root / "task" / "drama" / "canon").exists()
+    tt = ctx.get("task_type")
+    task_type_value = tt if tt in KNOWN_TASK_TYPES else ca.UNRESOLVED
+    task_route = ctx.get("task_route") or route
+    if task_route not in ("dance", "drama", "motion_transfer", "galgame"):
+        task_route = ca.UNRESOLVED
+    ctx["fields"] = {
+        "task": {
+            "route": task_route,
+            "unit": ctx.get("task_unit") or ca.UNRESOLVED,
+            "task_type": task_type_value,
+            "source_mode": ctx.get("source_mode") if ctx.get("source_mode") is not None else ca.UNRESOLVED,
+            "delivery_scope": ctx.get("delivery_scope") or scope,
+        },
+        "participation": ctx.get("participation") or {},
+        "sources": {"has_user_reference_material": bool(ctx.get("has_images"))},
+        "project": {"has_major_tradeoff": bool(ctx.get("has_decisions"))},
+        "delivery": {"scope": ctx.get("galgame_delivery") or "text_playable"},
+        "review": {"ran": bool(ctx.get("review_ran"))},
+        "capability": {"claims_verified": bool(ctx.get("claims_verified"))},
+        "shared_core": {"used": bool(ctx.get("has_shared_core"))},
+        "canon": {"registration_required": bool(canon_required)},
+        "drama_plan": {"review_refs": bool(ctx.get("plan_review_refs"))},
+        "story_master": {"exists": bool(ctx.get("has_story_master"))},
+    }
+    ctx["artifact_entries"] = contract["routes"][route].get("artifact_contract", {})
+
     # 1. artifact presence / schema
     for aid, entry, req in resolve_requirements(contract, route, scope, ctx):
         if series_root:
@@ -247,6 +294,11 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             # The checker's own output: it exists by the end of this very run,
             # so requiring it beforehand would deadlock the first audit.
             res.add(aid, "NOT_APPLICABLE", "produced by this run")
+            continue
+        if req == "UNRESOLVED":
+            res.add(aid, "BLOCKED",
+                    f"condition cannot be resolved for {entry.get('required_when') or entry.get('not_applicable_when') or 'required_scopes'}",
+                    "E_CONDITION_UNRESOLVED", error=True)
             continue
         if req in ("NOT_IN_SCOPE", "NOT_APPLICABLE"):
             res.add(aid, "NOT_APPLICABLE",
@@ -268,8 +320,11 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             p = root / spec
             exists = p.is_file() or p.is_dir()
         if not exists:
-            res.add(aid, "MISSING", f"required by scope {scope}: {spec}",
-                    "E_ARTIFACT_MISSING", error=True)
+            if req == "OPTIONAL":
+                res.add(aid, "NOT_APPLICABLE", "optional artifact absent")
+            else:
+                res.add(aid, "MISSING", f"required by scope {scope}: {spec}",
+                        "E_ARTIFACT_MISSING", error=True)
             continue
         schema = entry.get("schema")
         if schema and (root / spec).is_file() and spec.endswith(".json"):
@@ -495,19 +550,38 @@ def main(argv=None) -> int:
         print(json.dumps(contract_result, ensure_ascii=False, indent=2))
 
     if not a.no_write:
-        gs = {
-            "schema_version": "gate-status/v2",
-            "route": route, "scope": scope,
-            "contract": {"state": state, "checks": [
-                {"check_id": i["artifact_id"], "status": i["state"]} for i in res.items],
-                "errors": len(res.errors), "notes": res.notes},
-            "final": {"state": "CONTRACT_PASS" if state == "CONTRACT_PASS" else "CONTRACT_BLOCKED",
-                      "locks": {"contract_pass": state == "CONTRACT_PASS"},
-                      "reasons": ["产物合同检查（存在/数量/schema/引用/新鲜度/禁用）；艺术审核与最终交付由人判定"]},
-            "generated_at": now,
-        }
-        (root / "task" / "gate-status.json").write_text(
-            json.dumps(gs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        context_result = ctx.get("context_result")
+        if context_result is not None:
+            gs = gate_status.build(
+                root, route, a.stage if a.stage != "auto" else "design", scope,
+                res.items, res.errors, context_result,
+                artifact_entries=ctx.get("artifact_entries") or {},
+                contract_rel=str(CONTRACT))
+            bad = gate_status.validate(gs)
+            if bad:
+                print("CONTRACT_NOT_RUN: generated gate-status/v3 is invalid: "
+                      + "; ".join(bad[:3]), file=sys.stderr)
+                return 3
+            target = root / "task" / "gate-status.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(gs, ensure_ascii=False, indent=2) + "\n",
+                              encoding="utf-8")
+        else:
+            # Legacy v1 context: keep the v2 record until the project migrates
+            # to creative-context/v2.  New projects never take this branch.
+            gs = {
+                "schema_version": "gate-status/v2",
+                "route": route, "scope": scope,
+                "contract": {"state": state, "checks": [
+                    {"check_id": i["artifact_id"], "status": i["state"]} for i in res.items],
+                    "errors": len(res.errors), "notes": res.notes},
+                "final": {"state": "CONTRACT_PASS" if state == "CONTRACT_PASS" else "CONTRACT_BLOCKED",
+                          "locks": {"contract_pass": state == "CONTRACT_PASS"},
+                          "reasons": ["产物合同检查（存在/数量/schema/引用/新鲜度/禁用）；艺术审核与最终交付由人判定"]},
+                "generated_at": now,
+            }
+            (root / "task" / "gate-status.json").write_text(
+                json.dumps(gs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     if res.errors:
         for e in res.errors:

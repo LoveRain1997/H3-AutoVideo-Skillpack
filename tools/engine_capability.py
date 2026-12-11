@@ -239,8 +239,10 @@ def decide(cfg: dict, facts: dict) -> dict:
             return out("", "explicit_unavailable",
                        [f"用户显式指定 {chosen}，但当前机器不满足 Tela 能力门"] + reasons,
                        ask=True,
-                       error="显式指定 Tela 但不可用：" + "；".join(reasons)
-                             + "。请修复 Tela（硬件 / 权重 / 版本 / 模板）或改用 ComfyUI")
+                       error="显式指定 Tela 但不可用（硬件/权重/版本/模板缺失或不兼容）："
+                             + "；".join(reasons)
+                             + "。请运行 python tools/tela_env.py check 查看，"
+                               "或修复 Tela、改用 ComfyUI")
         return out(chosen, "explicit", [f"用户显式指定 {chosen}"])
 
     if existing in ENGINES:
