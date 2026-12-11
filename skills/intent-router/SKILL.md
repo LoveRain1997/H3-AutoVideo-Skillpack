@@ -35,7 +35,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 |---|---|---|
 | 小说/故事文本 + 角色/场景/道具诉求；无音乐 | `drama` | novel-to-assets（资产 + 剧情节段）→ 图工作流出资产 → drama-director（AI 原生导演规划 → `task/drama/drama-plan.json`）→ 逐 Job H3 → 视频工作流逐段出片 → 合成 |
 | 图片 + 音乐/歌词 + 舞蹈/卡点/编舞/运镜 | `dance` | music-analysis → dance-director/choreography/camera → 逐段 H3 → 视频工作流 → 合成 |
-| **用户提供参考视频 + 要反推/迁移/复刻/换人/只换角色不改动作** | **`motion_transfer`** | **video-reverse（反推七铁律+五通道）→ 全部 N 个源视频逐个反推 → 联合分析（跨视频动作连续关系、入口/出口、统一动作序列）→ 统一迁移方案 →（仅在存在实质歧义时）用户确认 → 一次性生成 N 个迁移提示词 → 批量执行。禁止"反推 Video1→迁移 Video1→反推 Video2"；执行引擎与能力在写迁移提示词前确认：CF `MiniMaxH3ReferenceToVideo` 无视频输入槽，只能外部反推+关键帧+文字重构，不宣称无损 guide 迁移；Tela 有一条 guide 槽，每个任务换对应 guide，不等于只需反推一条源视频** |
+| **用户提供参考视频 + 要反推/迁移/复刻/换人/只换角色不改动作** | **`motion_transfer`** | **video-reverse（反推七铁律+五通道）→ 全部 N 个源视频逐个反推 → 联合分析（跨视频动作连续关系、入口/出口、统一动作序列）→ 统一迁移方案 →（仅在存在实质歧义时）用户确认 → 一次性生成 N 个迁移提示词 → 批量执行。禁止"反推 Video1→迁移 Video1→反推 Video2"；执行引擎与能力在写迁移提示词前确认：CF 的 `MiniMaxH3ReferenceToVideo` 有 `ref_videos.ref_video_0..2` 输入，上游 `VHS_LoadVideo` 把视频解码成 IMAGE 帧序列送入；默认工作流该加载节点是 `mode=4` bypass，必须在派生工作流里启用、接线并通过预检后才算可用，不能把默认状态当成已接通；Tela 用 `ref_video_N` 原生视频槽。两者输入机制不同（帧序列 vs 视频文件），不宣称完全等价；只有证据确认当前路径不可用时，才走关键帧+文字重构的显式降级** |
 | 小说改编 + 音乐/歌词 | `drama`，段计划叠加 beats/字位 | 资产照出；卡点进段 prompt；镜头设计同样先走 `drama-director`（不出图像分镜） |
 | 只有图片，无音乐无小说 | `drama`（纯资产+短片） | 只做角色/场景/道具与段 |
 | **小说/故事文本 + 想要可点击推进、有选择分支和存档的视觉小说/互动阅读** | **`galgame`** | **galgame-director + galgame-runtime：原文事实账本 → 角色/场景设定 → 路线图 → 节点对话/分支 → 资产计划 → `galgame.json` + `galgame_launcher.py`；零依赖本地 UI，可选 ComfyUI 后台预生成。不写 project.json、不调 run_all.py** |
@@ -65,7 +65,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 - drama 的资产必须落三类：`character` / `scene` / `prop`；每类独立自包含 prompt。
 - dance 的歌词可有可无：无歌词不编造，无音乐不编造 BPM。
 - **motion_transfer 的反推先完整做完，再判断是否需要用户确认**：源视频动作/时间/不对称结尾理解错会全片错，所以先完成 N 份反推 + 联合分析；**只有存在会实质改变迁移结果的歧义（如身份、动作归属、结尾处理无法从素材判定）时，才向用户确认**，不做固定 150–300 字复述仪式。没有歧义时直接编译迁移提示词。
-- motion_transfer 每段 ≤15s、段内时钟从 00:00；参考视频注入方式按引擎分支：Tela 用 guide 槽（每任务一条），CF 无视频输入槽时走关键帧 + 文字重构的显式降级方案，不在路由层默认 `ref_videos.ref_video_0`。
+- motion_transfer 每段 ≤15s、段内时钟从 00:00；参考视频注入按最终工程引擎和实际工作流：Tela 用 `ref_video_N` 原生槽；CF 走 `VHS_LoadVideo → ref_videos` 帧序列，默认工作流该节点 bypass，必须在派生副本启用并验证接线，未验证前不得宣称 guide 迁移可用；只有证据确认不可用时才降级为关键帧 + 文字重构。
 - 判断结果必须显式落 `project.json.mode`（Runner 另有素材特征兜底推断，但不能代替 AI 判断）；**galgame 例外：用独立 `galgame.json`，不伪造 project.json**；**creative_os 例外：用共享 Core 的 `creative_project.json`，不伪造 project.json**。
 - `creative_os` 与单领域 mode 不互斥：Core 项目里的每个领域任务仍按上表进入对应领域导演；`creative_os` 只接管项目层（合同/路由/审批/状态），不接管领域创作。
 - galgame 是「读故事 + 点选分支 + 存档」的体验，不是短剧换 UI：不出视频分镜、不执行 H3 视频工作流、不要求用户接触节点 ID；无小说原文不编造剧情，无 ComfyUI 工作流仍要能纯文本运行。

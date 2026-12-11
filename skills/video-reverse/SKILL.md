@@ -32,14 +32,14 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 设计层有两份机器可校验的合同（`core/quality/route-units.json` 的 `plan_contracts`）：
 
-- `master/motion-sequence.json`（motion-sequence/v1）：全部源视频反推后的联合时间线、交接、身份映射、不可迁移项、引擎能力。**完整性检查**：每个源的 status 必须 COMPLETE，时间窗按源排序不重叠，且并集盖住整条源（容差 0.25s）；连续模式下相邻条目必须有 handoff 且 `exit_state` 与下一段 `entry_state` 逐字相同；CF 不得声明 `video_slot=true`。不满足时报告位置，由 AI 修正。
-- `master/transfer-plan.json`（transfer-plan/v1）：执行切分。每段 ≤15s、`end-start` 与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；引擎没有视频槽时禁止 `claim=lossless_guide`。
+- `master/motion-sequence.json`（motion-sequence/v1）：全部源视频反推后的联合时间线、交接、身份映射、不可迁移项、引擎能力。**完整性检查**：每个源的 status 必须 COMPLETE，时间窗按源排序不重叠，且并集盖住整条源（容差 0.25s）；连续模式下相邻条目必须有 handoff 且 `exit_state` 与下一段 `entry_state` 逐字相同；CF 只有在派生工作流启用 `VHS_LoadVideo → ref_videos` 并通过接线验证后才可声明 `video_slot=true`，默认工作流该加载节点 bypass 时只能声明 `false`。不满足时报告位置，由 AI 修正。
+- `master/transfer-plan.json`（transfer-plan/v1）：执行切分。每段 ≤15s、`end-start` 与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；引擎实际没有可用视频槽时禁止 `claim=lossless_guide`。
 
 阶段门禁：`python scripts/h3av.py check --project <项目根> --stage prompts`（统一入口：合同层 + 格式层，BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成）。源动作忠实度归独立评审。
 
 **N 个源视频时：全部反推完成前，不许开始任何一个迁移。** 顺序固定为「N 份反推 → 联合分析（跨片连续动作、重复与变化、段间出口入口、统一动作链与摄影关系）→ 统一迁移方案 → N 个迁移提示词 → 批量执行与序列验收」。反推、迁移方案、执行提示词是三层产物，不得互相充当权威源。源视频之间没有连续关系时按各自独立边界处理，不强行拼成一支舞。
 
-执行引擎与能力在**写迁移提示词前**确认：CF 的 `MiniMaxH3ReferenceToVideo` 没有视频输入槽，只能外部反推 + 关键帧 + 文字重构，**不得宣称无损 guide 迁移**；Tela 有 guide 槽，一条 guide/任务，N 个任务逐个换 guide 即可。素材分析与反推阶段不要求先定引擎。
+执行引擎与能力在**写迁移提示词前**确认：CF 的 `MiniMaxH3ReferenceToVideo` 有 `ref_videos.ref_video_0..2`，上游 `VHS_LoadVideo` 把视频解码为 IMAGE 帧序列；默认工作流的加载节点是 `mode=4` bypass，必须在派生工作流里启用、接线并验证通过后才算可用，不能把默认状态当成已接通，也不能在可用时误降级为关键帧+文字重构；Tela 用 `ref_video_N` 原生视频槽，一条/任务。两者输入机制不同（帧序列 vs 视频文件），不宣称完全等价；只有证据确认当前路径不可用时才降级，不得宣称无损 guide 迁移。素材分析与反推阶段不要求先定引擎。
 
 ## 评审分工（先读 `reviews/README.md`）
 

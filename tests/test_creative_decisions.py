@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -20,6 +21,15 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 TOOL = REPO / "tools" / "final_format.py"
 PROFILES = REPO / "templates" / "tela" / "profiles.json"
+TELA_TEMPLATE = REPO / "templates" / "tela" / "tela-video-ref2va.json"
+
+
+def tela_evidence(slot="ref_video_0", *, template=TELA_TEMPLATE) -> dict:
+    return {
+        "engine": "tela", "template": str(template),
+        "sha256": hashlib.sha256(template.read_bytes()).hexdigest(),
+        "slot": slot, "version": "0.5.4", "active": True, "reachable": True,
+    }
 
 
 def base_doc():
@@ -37,7 +47,8 @@ def base_doc():
         }],
         "visual_effects": [],
         "lora": [{"decision": "not_use", "reason": "本片不追风格化"}],
-        "workflow_capability": [{"feature": "guide_video", "available": True, "evidence": "ref_video_0 槽"}],
+        "workflow_capability": [{"feature": "guide_video", "available": True,
+                                 "evidence": tela_evidence()}],
         "summary": {"use": 2, "not_use": 2, "unsupported": 0, "needs_user_confirmation": 0},
     }
 
@@ -118,6 +129,53 @@ class DecisionsCheckTests(unittest.TestCase):
         r = self.run_decisions(doc)
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertTrue(any("particles" in n["detail"] for n in self.out(r)["notes"]))
+
+    def test_cf_default_bypassed_video_loader_cannot_be_claimed_available(self):
+        """节点存在但 mode=4：证据声称 active=true 必须被工作流事实推翻。"""
+        wf = REPO / "templates" / "dance-default-workflow" / "工作流-ui.json"
+        doc = base_doc()
+        doc["workflow_capability"] = [{
+            "feature": "guide_video", "available": True,
+            "evidence": {
+                "engine": "comfyui", "workflow": str(wf),
+                "sha256": hashlib.sha256(wf.read_bytes()).hexdigest(),
+                "node_id": "154", "class_type": "VHS_LoadVideo",
+                "active": True, "reachable": True, "consumer_path": ["136"],
+            },
+        }]
+        r = self.run_decisions(doc)
+        self.assertEqual(r.returncode, 1)
+        err = next(e for e in self.out(r)["errors"] if e["code"] == "E_DECISIONS_CAPABILITY")
+        self.assertIn("mode=4", err["detail"])
+
+    def test_cf_derived_active_loader_is_accepted(self):
+        wf = self.root / "derived-workflow.json"
+        wf.write_text(json.dumps({
+            "nodes": [{"id": 154, "type": "VHS_LoadVideo", "mode": 0}],
+        }), encoding="utf-8")
+        doc = base_doc()
+        doc["workflow_capability"] = [{
+            "feature": "guide_video", "available": True,
+            "evidence": {
+                "engine": "comfyui", "workflow": str(wf),
+                "sha256": hashlib.sha256(wf.read_bytes()).hexdigest(),
+                "node_id": "154", "class_type": "VHS_LoadVideo",
+                "active": True, "reachable": True, "consumer_path": ["136"],
+            },
+        }]
+        r = self.run_decisions(doc)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_tela_evidence_with_missing_slot_is_rejected(self):
+        doc = base_doc()
+        doc["workflow_capability"] = [{
+            "feature": "addguide", "available": True,
+            "evidence": tela_evidence("guides"),
+        }]
+        r = self.run_decisions(doc)
+        self.assertEqual(r.returncode, 1)
+        err = next(e for e in self.out(r)["errors"] if e["code"] == "E_DECISIONS_CAPABILITY")
+        self.assertIn("guides", err["detail"])
 
 
 if __name__ == "__main__":

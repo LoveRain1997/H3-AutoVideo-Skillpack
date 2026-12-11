@@ -112,27 +112,29 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺序为准：
 
+> **新工程约束（先读）**：`chain_last_frame` 是历史兼容槽，已废弃；新工程**不得**用上一段末帧做图片续接。普通跨段连续性按 `references/generation-continuity-policy.md` 取上一段**前部最多 2 张普通参考图**，由导演设计交接和剪辑；真正不中断长镜头只在 ComfyUI `MiniMaxH3AddGuide` 真实接通时考虑，Tela 没有等价能力，不得用末帧图片冒充 AddGuide。下文第 2 条和约束里的 `chain_last_frame` 只描述旧工程兼容行为，不构成新工程的设计依据。
+
 1. **`<Picture 1..k>`**：本段的参考图（`ref_files` / `ref_assets`），按 `ref_image_0`、`ref_image_1`… 的槽序。
-2. **`<Picture k+1>`**（仅续接段）：上一段视频的**末帧**。Runner 用 ffmpeg 取最后一帧，按官方"首帧当参考图、带画布尺寸送入"的 I2V 配方追加 `:宽x高` 后缀，排在角色参考图之后。
+2. **`<Picture k+1>`**（历史兼容，已废弃；新工程禁用）：旧工程续接段取上一段视频的**末帧**。Runner 用 ffmpeg 取最后一帧，按官方"首帧当参考图、带画布尺寸送入"的 I2V 配方追加 `:宽x高` 后缀，排在角色参考图之后。
 3. **`<Video 1..K>`**（仅动作引导段）：引导视频（`video_ref` / `source_video` / `video_refs` → `ref_video_0..K`）。**默认只送 1 条**：`guide_mode` 缺省 `single`，配了多条 `video_refs` 直接报错（选一条或拆段）。要拼必须在段上显式 `guide_mode: "concat"`，且合计 ≤12 s 才拼成 `guides/<段号>_guide.mp4`（统一画布、24fps），提示词里的 `<Video 2..N>` 归一到 `<Video 1>`——多条 guide 各自进 conditioning + VAE，实测很容易爆显存。只有显式写 `guide_mode: "slots"` 才分槽直送（0.4.36+，模板 `ref_video_0..3` 共 4 槽）；超过槽数或显存不够时直接报错，不靠拼接掩盖。
 4. **`<Audio 1>`**（可选）：独立音频（`audio_file` → `ref_audio_0`）。**多 guide + `audio=forced` 必须给独立音频**（0.5.4 实测报 `forced audio with multiple guide videos requires an explicit standalone audio file`）；单 guide + `forced` 则用引导视频自带音轨。
 
-每次提交前 `run.log` 会写一行 `Tela 输入：<Picture 1>=a.png，<Picture 2>=b.png，<Picture 3>=S01.mp4 末帧，<Audio 1>=s02.mp3`。**提示词里的图槽编号与它对不上是最常见的错误**，提交前以这一行为准核对。
+每次提交前 `run.log` 会写一行 `Tela 输入：<Picture 1>=a.png，<Picture 2>=b.png，<Picture 3>=S01.mp4 末帧（仅旧工程），<Audio 1>=s02.mp3`。**提示词里的图槽编号与它对不上是最常见的错误**，提交前以这一行为准核对。新工程不应再出现末帧图槽。
 
 约束（构建期与运行期都会拦）：
 
-- 一段的 `video_input` 只能指向 `ref_video_0` 或 `chain_last_frame` 之一；段上有 `video_ref` 而模板没接住、或反过来，都报错。
-- 续接段只能接在**排在它前面**的段上。
-- 续接段用不了 `pins`：Tela 要求每张参考图一个帧号，末帧也算一张参考图。
+- 一段的 `video_input` 只能指向 `ref_video_0` 或 `chain_last_frame` 之一；段上有 `video_ref` 而模板没接住、或反过来，都报错。**新工程不得选 `chain_last_frame`**，它只用于旧工程兼容。
+- 续接段只能接在**排在它前面**的段上（旧工程兼容规则）。
+- 续接段用不了 `pins`：Tela 要求每张参考图一个帧号，末帧也算一张参考图（旧工程兼容规则）。
 - 所有段走 ref2va 模板的 `ref_image_*` 槽：提示词的 `<Picture N>` 决定注入哪几张参考图，图片直接送入，引导视频走 `ref_video_*`，预切音频走 `ref_audio_0`。
 
-`tools/final_format.py` 按 `project.json` 的 `engine` 切换规则：Tela 的续接段算图槽时多算一张末帧；`<Video 1>` 只允许出现在 Tela 的动作引导段；动作引导段的 `video_ref` 不占"续接段比例"的预算。ComfyUI 任务的校验规则一字未改。
+`tools/final_format.py` 按 `project.json` 的 `engine` 切换规则：Tela 的旧续接段算图槽时多算一张末帧（新工程禁用，仅兼容旧产物）；`<Video 1>` 只允许出现在 Tela 的动作引导段；动作引导段的 `video_ref` 不占"续接段比例"的预算。ComfyUI 任务的校验规则一字未改。
 
 ## 5. 三条路线的写法
 
 | 路线 | 模板 | 输入 | 与 ComfyUI 版示例的差别 |
 |---|---|---|---|
-| 舞蹈 | `tela-video-ref2va.json` | 角色参考图 + 每段音频（`copy task/*.mp3 → segments/audio`）+ 续接段 `video_ref: segments/{prev_id}.mp4` | 续接从 AddGuide 引导链换成"末帧作为最后一张参考图"；续接段提示词里用 `<Picture N>`（N = 参考图数 + 1）指上一段的结束姿态 |
+| 舞蹈 | `tela-video-ref2va.json` | 角色参考图 + 每段音频（`copy task/*.mp3 → segments/audio`） | **不提供 AddGuide**；旧"末帧作为最后一张参考图"的续接已废弃，新工程禁止使用。普通连续性改用上一段前部最多 2 张普通参考图；真正连续长镜头只在 ComfyUI AddGuide 真实接通时考虑 |
 | 短剧 | `tela-video-ref2va.json` | 参考图（多槽） | 对白与口型由模型生成的音轨承担（`audio: generate`）；要走资产生图请用 ComfyUI 出图后再切回 Tela 出视频 |
 | 动作迁移 | `tela-video-ref2va.json` + 一份 `set_inputs` 把 `audio` 改成 `forced` 的副本 | 角色图 → `<Picture N>`，引导视频 → `<Video 1>` | ① 引导视频必须**恰好 24 fps**；② `audio=forced` 用的是引导视频自己的音轨，所以引导视频要带音轨，没有就把模板 `audio` 改回 `generate`；③ Tela 没有起点偏移——引导视频比本段长时只按它**开头**的帧做动作，所以每段的 `video_ref` 要是按 `source_range` **提前剪好**的那一段（`reference/motion_S01.mp4` 这种），`source_start` / `source_range` 只留作台账 |
 
@@ -287,7 +289,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | 任务内模型路径 | 需要 `extra_model_paths.yaml` | 不需要（`tela_models` / `TELA_MODELS`） |
 | 服务日志 | `cf-server.log` | `tela-server.log`（8791）/ `tela-server-<port>.log`（换端口后，避免与旧实例抢文件锁） |
 | 外部音频 | 复制进 ComfyUI 的 input 目录（`comfy_input_dir`） | 路径直接交给 Tela（非 ASCII 时暂存） |
-| 续接 | AddGuide 引导链（工作流里自带） | 上一段末帧作为最后一张参考图（`chain_last_frame`） |
+| 续接 | AddGuide 引导链（需真实接通并验证） | **不提供 AddGuide**；旧"末帧作为最后一张参考图"（`chain_last_frame`）已废弃，新工程禁用。普通连续性用前部最多 2 张参考图 |
 | 动作引导 | `ref_videos.ref_video_0..2`（IMAGE 帧序列，节点最多 3 条，24 fps / 2–12 s，靠 `VHS_LoadVideo` 喂；Runner 用 `video_input_slots` 写 `video` 与 `force_rate/custom_width/custom_height/frame_load_cap`，`guide_link` 只接本段实际送的那 1 条） | `ref_video_0..3`（0.4.36+ 支持多条，但默认只送 1 条；`guide_mode: slots` 才分槽）；必须 24 fps；单条 ≤12 s |
 | 多机位 / 多段动作参考 | 默认拒绝多段；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼成 1 条喂第 1 个槽（`guide_mode: slots` 才每条一个加载节点 + 一个 `ref_video_k` 槽，上限 3，各自可带音轨 `ref_video_audio_k`） | 显式拼接：`guides/<段号>_guide.mp4`（统一画布、24fps、合计 ≤12 s；音轨一并拼接，全有或全无），提示词 `<Video 2..N>` 归一到 `<Video 1>` |
 | 能力声明（`capabilities`） | 从用户工作流的节点取值，常为「无法从工作流确认」 | 视图自带模板能力：8 图槽、4 条引导视频槽（Runner 默认只送 1 条）、音频输入支持、FPS 固定 24、时长 ≤15s、字幕不支持、MP 可调 0.1–1.0 |

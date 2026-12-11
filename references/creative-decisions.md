@@ -63,7 +63,7 @@
 ### D. LoRA 与工作流能力（`lora[]`、`workflow_capability[]`）
 
 - `lora`：写**导演层判断**——这个镜头需要什么视觉效果、现有人物参考+基础模型够不够、某个 LoRA 会不会破坏脸/服装/环境/动作。`use` 必须 `user_confirmed=true`，并指到 `candidate` 或 `lora_decision_ref`；真正的强度与写入仍由 `LORA_DECISION.md` 的 `task/lora_decision.json` + `tools/add_lora.py` 执行。
-- `workflow_capability`：AddGuide / 引导视频 / 变速 / 粒子 / LoRA 槽位是否真的可用，`evidence` 指到工作流分析结果。不可用就记 `available=false`，不要假设。
+- `workflow_capability`：AddGuide / 引导视频 / 变速 / 粒子 / LoRA 槽位是否真的可用。`available=true` 必须带结构化 `evidence`，按引擎二选一：CF 写 `engine/workflow/sha256/node_id/class_type/active/reachable/consumer_path`；Tela 写 `engine/template/sha256/slot/version/active/reachable`。字符串证据只保留给未登记 feature 的说明，`guide_video` / `addguide` 声明可用时会被拒绝。机器会打开证据指向的工作流/模板核对：节点 `mode=4`、槽位不存在、sha 不符、或证据引擎与工程引擎不一致，都判失败。不可用就记 `available=false`，不要假设。
 
 ### E. 最终取舍
 
@@ -119,7 +119,10 @@
     }
   ],
   "workflow_capability": [
-    { "feature": "addguide", "available": true, "evidence": "workflow-analysis.json#nodes/MiniMaxH3AddGuide" }
+    { "feature": "guide_video", "available": true,
+      "evidence": {"engine": "comfyui", "workflow": "workflow_first.api.json",
+                   "sha256": "<64 hex>", "node_id": "154", "class_type": "VHS_LoadVideo",
+                   "active": true, "reachable": true, "consumer_path": ["136"]} }
   ],
   "summary": { "use": 2, "not_use": 2, "unsupported": 0, "needs_user_confirmation": 0 }
 }
@@ -143,7 +146,7 @@ python tools/final_format.py --decisions task/creative_decisions.json --project 
 | `E_DECISIONS_CAPABILITY` | **声明某能力可用，但当前引擎基线没有这个入口** |
 | `N_FEATURE_UNREGISTERED` | feature 没有对应能力位，只按后期/自由实现处理（提醒，不阻断） |
 
-最后一项是这里最值得注意的：`workflow_capability` 以前只靠人写，写 `available: true` 没人核对。现在 `addguide` 会映射到能力位 `video.control_guides`、`guide_video` 映射到 `video.ref2va`，再拿 `templates/tela/profiles.json` 的 `upstream.supported` 对账。
+最后一项是这里最值得注意的：`workflow_capability` 以前只靠人写，写 `available: true` 没人核对。现在 `addguide` 会映射到能力位 `video.control_guides`、`guide_video` 映射到 `video.ref2va`，先拿 `templates/tela/profiles.json` 的 `upstream.supported` 对账；再按结构化证据打开真实工作流/模板核对——CF 节点必须是 `mode != 4`、class_type 对得上、sha256 一致；Tela 槽位必须真的在模板 inputs 里，证据引擎必须与工程引擎一致。只写一句“工作流分析说可以”不再算证据。
 
 所以 **Tela 0.5.4 上写 `{"feature": "addguide", "available": true}` 会被拦下**——那个基线只有 `--refmod`（概念参考），没有 `--guides`。AddGuide 走的是 ComfyUI 的 MiniMaxH3AddGuide 节点，不是 Tela 能力位。
 

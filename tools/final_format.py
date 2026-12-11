@@ -16,6 +16,7 @@ Exit 0 = no format errors (notes may exist); 1 = at least one format error; 2 = 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -417,7 +418,105 @@ FEATURE_UNITS = {
 }
 
 
-def decisions_checks(decisions: Path, profiles: Path, r: R) -> None:
+def _resolve_doc_path(raw: str, project: Path | None, decisions: Path) -> Path:
+    p = Path(raw)
+    if p.is_absolute():
+        return p
+    for base in (project, decisions.parent.parent, ROOT):
+        if base and (base / p).is_file():
+            return base / p
+    return (project or ROOT) / p
+
+
+def _graph_nodes(path: Path) -> dict:
+    """读 UI 或 API 工作流，返回 {node_id: {class_type, mode}}；读不了返回空。"""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    nodes: dict = {}
+    if isinstance(doc, dict) and isinstance(doc.get("nodes"), list):
+        for n in doc["nodes"]:
+            if isinstance(n, dict) and n.get("id") is not None:
+                nodes[str(n["id"])] = {"class_type": n.get("type") or "",
+                                       "mode": int(n.get("mode") or 0)}
+        return nodes
+    if isinstance(doc, dict):
+        for k, v in doc.items():
+            if isinstance(v, dict) and v.get("class_type"):
+                nodes[str(k)] = {"class_type": v.get("class_type") or "", "mode": 0}
+    return nodes
+
+
+def _template_slots(path: Path) -> set:
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError):
+        return set()
+    if isinstance(doc, dict) and isinstance(doc.get("inputs"), dict):
+        return set(doc["inputs"].keys())
+    if isinstance(doc, dict):
+        for v in doc.values():
+            if isinstance(v, dict) and isinstance(v.get("inputs"), dict):
+                return set(v["inputs"].keys())
+    return set()
+
+
+def _capability_evidence_errors(cap: dict, *, project: Path | None, decisions: Path,
+                                project_engine: str) -> tuple[list[str], list[str]]:
+    """核对 available=true 的结构化证据是否与真实工作流/模板一致。"""
+    feature = str(cap.get("feature") or "")
+    evidence = cap.get("evidence")
+    errors: list[str] = []
+    notes: list[str] = []
+    if not isinstance(evidence, dict):
+        if feature in ("guide_video", "addguide"):
+            errors.append(f"{feature} 声明可用但没有结构化证据（需要 engine + 工作流/模板 + 槽位）")
+        return errors, notes
+
+    engine = str(evidence.get("engine") or "")
+    if project_engine and engine and engine != project_engine:
+        errors.append(f"{feature} 证据引擎 {engine} 与工程引擎 {project_engine} 不一致")
+    if evidence.get("active") is not True:
+        errors.append(f"{feature} 证据 active=false，不能声明可用")
+    if evidence.get("reachable") is not True:
+        errors.append(f"{feature} 证据 reachable=false，不能声明可用")
+
+    if engine == "comfyui":
+        wf = _resolve_doc_path(str(evidence.get("workflow") or ""), project, decisions)
+        if not wf.is_file():
+            errors.append(f"{feature} 证据工作流不存在：{wf}")
+            return errors, notes
+        digest = hashlib.sha256(wf.read_bytes()).hexdigest()
+        if str(evidence.get("sha256") or "").lower() != digest:
+            errors.append(f"{feature} 证据 sha256 与工作流不一致：{wf}")
+        node = _graph_nodes(wf).get(str(evidence.get("node_id") or ""))
+        if not node:
+            errors.append(f"{feature} 证据节点 {evidence.get('node_id')} 不在工作流里")
+        else:
+            if node["class_type"] != evidence.get("class_type"):
+                errors.append(f"{feature} 证据 class_type 与工作流不符："
+                              f"{node['class_type']} != {evidence.get('class_type')}")
+            if node["mode"] == 4 and evidence.get("active") is True:
+                errors.append(f"{feature} 证据声称 active，但节点 mode=4（bypass）")
+    elif engine == "tela":
+        tp = _resolve_doc_path(str(evidence.get("template") or ""), project, decisions)
+        if not tp.is_file():
+            errors.append(f"{feature} 证据模板不存在：{tp}")
+            return errors, notes
+        digest = hashlib.sha256(tp.read_bytes()).hexdigest()
+        if str(evidence.get("sha256") or "").lower() != digest:
+            errors.append(f"{feature} 证据 sha256 与模板不一致：{tp}")
+        slot = str(evidence.get("slot") or "")
+        if slot and slot not in _template_slots(tp):
+            errors.append(f"{feature} 证据槽位 {slot} 不在模板输入里")
+    else:
+        errors.append(f"{feature} 证据缺少合法 engine（comfyui / tela）")
+    return errors, notes
+
+
+def decisions_checks(decisions: Path, profiles: Path, r: R,
+                     project: Path | None = None) -> None:
     """判 creative_decisions.json 有没有真的想过，以及它声明的能力引擎到底有没有。
 
     第二件事以前没人做：workflow_capability 可以随手写 available=true，
@@ -474,7 +573,18 @@ def decisions_checks(decisions: Path, profiles: Path, r: R) -> None:
     else:
         r.ok("decisions-summary", "summary 计数与实际条目一致")
 
-    # 能力声明 vs 引擎能力位
+    # 能力声明 vs 引擎能力位 + 真实工作流/模板证据
+    project_engine = ""
+    if project:
+        for name in ("project.json", "task/build-config.json"):
+            try:
+                body = json.loads((project / name).read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            eng = str((body or {}).get("engine") or "").lower()
+            if eng in ("comfyui", "tela"):
+                project_engine = eng
+                break
     units = {}
     if profiles.is_file():
         try:
@@ -500,6 +610,13 @@ def decisions_checks(decisions: Path, profiles: Path, r: R) -> None:
         if claims and upstream.get("supported") is False:
             false_claims.append(f"{feature}→{unit_id} 声明可用，但当前基线没有该入口"
                                 f"（{upstream.get('evidence') or '无依据'}）")
+        if claims:
+            ev_errors, ev_notes = _capability_evidence_errors(
+                cap, project=project, decisions=decisions,
+                project_engine=project_engine)
+            false_claims.extend(ev_errors)
+            for note in ev_notes:
+                r.note("decisions-capability-evidence", note, "N_CAPABILITY_EVIDENCE")
     if false_claims:
         r.fail("decisions-capability", " | ".join(false_claims), "E_DECISIONS_CAPABILITY")
     else:
@@ -531,7 +648,10 @@ def main(argv=None) -> int:
         if a.profiles and not Path(a.profiles).is_absolute():
             pp = root / a.profiles
         r = R()
-        decisions_checks(dp, pp, r)
+        project_path = Path(a.project) if a.project else None
+        if project_path is not None and not project_path.is_absolute():
+            project_path = root / project_path
+        decisions_checks(dp, pp, r, project=project_path)
         for name, status, detail in r.checks:
             code = next((e["code"] for e in r.errors if e["check"] == name), "")
             print(f"[{status}] {name}" + (f" ({code})" if code else "") + (f": {detail}" if detail else ""))
