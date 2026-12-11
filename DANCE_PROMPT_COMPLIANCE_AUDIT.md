@@ -40,7 +40,7 @@
 
 ## 审核产物
 
-结构与格式五项由脚本一次性报位置，结论只落在 `task/gate-report.md`（`python tools/gate.py <项目根> --report task/gate-report.md`），不另写 `prompt_audit.json`：一份报告只许有一个家，两份必然分叉。
+结构与格式五项由统一入口一次性报位置，结论直接作为工具输出返回（`python scripts/h3av.py check --project <项目根> --stage prompts`），不落盘成报告、不另写 `prompt_audit.json`：一份结果只许有一个家，两份必然分叉。唯一持久化机器记录是 `task/gate-status.json`。
 
 任一项不合 → 按报告修正该提示词即可，**不影响继续写下一段或提交**；结构没错不等于作品成立，作品是否成立看 `task/art-review.md` 的建议与用户决定。
 

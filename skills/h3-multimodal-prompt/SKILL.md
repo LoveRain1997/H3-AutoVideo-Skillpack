@@ -3,9 +3,15 @@ name: h3-multimodal-prompt
 description: Write a complete H3 Ref2VA prompt from the integrated dance composition, storyboard, music and references, or, for mode=drama, compile one Job of the director plan. Use as the final prompt-writing step; no gate precedes writing, and only output format is checked afterwards.
 ---
 
+
+> **阶段门禁四问（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
+> 1. **何时检查**：开写前确认上游设计产物在位 → `python scripts/h3av.py check --project <项目根> --stage design`（缺什么它会点名）；全部提示词写完 → `--stage prompts`。
+> 2. **check 什么**：合同层（上游产物存在/数量/schema/引用/新鲜度）+ 格式层（本文件 E_* 编号/时间码/字段族/标签）。
+> 3. **失败怎么修**：BLOCKED 按每条 ERROR 的 Path/Reason/Action 修文件，重跑同一命令；`N_*` 是提示不是修复令；`NOT_RUN` 是依赖缺失，不是 PASS。
+> 4. **通过后**：PASS 才能宣布提示词阶段完成并交给编译/执行；格式层单独 PASS 不算。
 # Skill: H3 Multimodal Prompt Writing (Dance) and Compilation (Drama)
 
-> 三条边界（2026-12-09）：写提示词前不跑准入脚本、不等 PASS；写完只查输出格式（`tools/gate.py` → `tools/final_format.py`）；实际生成时才查工作流、模型与硬件。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
+> 三条边界（2026-12-11 修订）：写提示词前不跑准入脚本、不等 PASS；写完先过设计门禁（`python scripts/h3av.py check --stage design`）再写，全部写完必须过 `--stage prompts` 门禁——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；实际生成另走 `h3av run` 执行前门禁。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 > **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。G1 设计与本轮范围不完整就不开写；每批（含单段）提示词写完，先按九项内部结构（Shot Contract / Character State / Visibility / Spatial State / Prop State / Costume Authority / Timeline / Reference Binding / Handoff）自查，再交独立审计 AI 跑 G2 对照母稿审计；全部完成后跑 G3 全片一致性。有 BLOCK/FIX 先做最小修复，不进构建。本模块特有：多模态槽位编号、时间轴、人物引用、图片权威、镜头动作一致性——只在本文件 §3/§5 写规则，语义质量交 G2/G3 的 AI，不靠关键词。运行时参考帧槽位由构建期预留、Runner 按声明截图注入（配置格式见 `skills/python-script-generator/references/build-config.md` 的 `runtime_refs` 段）。
 
@@ -16,7 +22,7 @@ For dance: write each segment as one complete H3 prompt from the integrated chor
 
 没有脚本门。开始写之前只需确认三件事在上下文里：本路线 Skill 与知识已读、母稿/设计产物已形成、用户约束与引擎能力已知。缺哪样就去补哪样，**不跑 `gate.py` 换 PASS，也不因 `CONTRACT_PASS` / `CONTEXT-READY` 缺失停笔**。
 
-写完之后如需自查格式：`python tools/gate.py <项目根>`，只报段数、段号、时长、版本、字段族、时间码与标签位置。母稿与每段应带同一个 `version:`；混版按报告修改，不判定作品失败。
+写之前不跑准入脚本、不等 PASS，但**写完必须过阶段门禁**：`python scripts/h3av.py check --project <项目根> --stage prompts`，它按产物合同查存在/数量/命名，再报段数、段号、时长、版本、字段族、时间码与标签位置。BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成——格式层单独 PASS 不算。母稿与每段应带同一个 `version:`；混版按报告修改，不判定作品失败。
 
 两条路线的写作方式不同：
 
@@ -224,7 +230,7 @@ H3 prompt body is English by default. The user's language is used for analysis a
 
 ## 9. Drama Job (mode=drama)
 
-**Current path (drama-director-plan/v2)**: a drama prompt is compiled directly from the current `task/drama/drama-plan.json`. A user confirmation record in `task/approval.json` may be read as an authorization/version note, but it is **not** a prerequisite: a missing hash match never stops compilation. An independent review may have run one round and left advice in `task/reviews/…`; that is advice only, not a gate. `python tools/gate.py <项目根>` checks output format only; it does not validate the plan against its JSON Schema. The generation model receives the per-Job compiled context (`python tools/build_drama_job_context.py <plan> --job <JOB>`); the context carries the user's hard constraints and creative freedom, the directorial thesis, characters/assets in frame, the six-track timeline, handoffs, acceptance criteria and input hashes — "the plan was on disk" is not "the model knew".
+**Current path (drama-director-plan/v2)**: a drama prompt is compiled directly from the current `task/drama/drama-plan.json`. A user confirmation record in `task/approval.json` may be read as an authorization/version note, but it is **not** a prerequisite: a missing hash match never stops compilation. An independent review may have run one round and left advice in `task/reviews/…`; that is advice only, not a gate. `python scripts/h3av.py check --stage prompts` enforces the artifact contract (presence, counts, naming, plan schema) and reports format positions; it does not judge art. The generation model receives the per-Job compiled context (`python tools/build_drama_job_context.py <plan> --job <JOB>`); the context carries the user's hard constraints and creative freedom, the directorial thesis, characters/assets in frame, the six-track timeline, handoffs, acceptance criteria and input hashes — "the plan was on disk" is not "the model knew".
 
 **Legacy plans (migration-only)**: the old `task/director_plan.json` (v1–v3) contract and its tools (`validate_drama_plan.py`, `build_drama_generation_context.py`, decision cards, scorecard) were retired on 2026-12-07. A legacy plan should be migrated first — `python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>` — with the input read-only and the migrated status `needs_review` (the old `approve` is NOT carried over). Migration is a format conversion, not a writing gate; there is no finished-film verdict until actual frames are reviewed.
 
@@ -261,9 +267,9 @@ One Job at a time, check against the director plan's `lines[]` and hand-off stat
 
 **Format check — structure only.** The blocking checks are only what a file can decide: field family and section order, `[Shot]` syntax/count, filename and numbering, timecode format. Verbatim line text, voice-tag ownership, handoff anchors, style words and sound sentence budgets are `N_*` notes; face readability, voiceover lip closure, off-screen space, device audibility and art realisation are review judgements. Do not add new regex gates for meaning.
 
-**Who runs what:** the file-decidable items below run in `python tools/final_format.py --root <任务目录>` (report with `--report task/reviews/prompt-art-audit.md`). `run_all.py` does **not** re-run this artistic audit; it checks execution preconditions only (prompt file, input slots, weights, parameters, hardware/services). Semantics stay with the independent review; a pass here is not an artistic approval.
+**Who runs what:** the file-decidable items below run inside `python scripts/h3av.py check --stage prompts` (unified entry; results return as tool output, no report file is written). `run_all.py` does **not** re-run this artistic audit; it checks execution preconditions only (prompt file, input slots, weights, parameters, hardware/services). Semantics stay with the independent review; a pass here is not an artistic approval.
 
-**Call chain and authority (2026-12-10):** `templates/build.py` does not call `tools/h3_rules/drama.py` directly. It ends with `tools/final_format.py`, which — when `project.json` and a drama plan are both present — runs `drama.py` as the `h3-drama` sub-audit and records OK on exit 0. A manual `python tools/gate.py <root>` is only a wrapper around the same `final_format.py`. `E_*` codes are file-decidable and gate; `N_*` codes are audit hints that never gate and are **not repair orders** — an author may explain why a note is not adopted. Do not clear notes by mechanically copying handoff anchors or padding art keywords; that costs more than the note. `drama.py` reads the prompt text from `project.json`, so after editing `prompts/jobNN.md` you must rebuild before a manual audit means anything.
+**Call chain and authority (2026-12-11):** `templates/build.py` does not call `tools/h3_rules/drama.py` directly. It ends with `tools/final_format.py`, which — when `project.json` and a drama plan are both present — runs `drama.py` as the `h3-drama` sub-audit and records OK on exit 0. For humans, `python tools/gate.py <root>` (no `--stage`) is only a compat wrapper around the same `final_format.py`; AI must go through `python scripts/h3av.py check` instead, because a bare format pass never substitutes for the artifact-contract gate. `E_*` codes are file-decidable and gate; `N_*` codes are audit hints that never gate and are **not repair orders** — an author may explain why a note is not adopted. Do not clear notes by mechanically copying handoff anchors or padding art keywords; that costs more than the note. `drama.py` reads the prompt text from `project.json`, so after editing `prompts/jobNN.md` you must rebuild before a manual audit means anything.
 
 0. **Mode & field family**: the Job declares `h3_mode`; Ref2VA prompts carry exactly the six sections in §2 order; every other mode carries `integrated_multimodal_description` and no Ref2VA-only fields. Missing mode or a mixed family is a blocking format error, not a warning. Per-reference retention wording (`fully_preserved` / `partially_preserved` / `transferred` / `weak_reference`) is a `N_*` note, not a blocking check.
 

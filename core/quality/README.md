@@ -1,6 +1,6 @@
 # creative-quality-core（公共创作质量协议）
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 > v1.0 · 2026-12-08 · 适用四条路线：dance / drama / action_transfer / galgame
 >
@@ -67,7 +67,7 @@
 | 阶段 | 做什么 | 不做什么 |
 |---|---|---|
 | **创作** | 完整读 Skill 与知识、构思、设计、写母稿与提示词 | 不跑准入脚本，不等 `CONTEXT-READY` / `CONTRACT_PASS` |
-| **格式** | 写完后跑一次 `python tools/gate.py <项目根>`，只修 JSON/字段/编号/时间码/标签/版本 | 不判合同、能力、批准、成片，不写 gate-status |
+| **阶段门禁** | 统一入口 `python scripts/h3av.py check`（--stage design / prompts / preflight），BLOCKED 按每条 ERROR 的 Path/Reason/Action 修 | 合同层不判艺术；格式 PASS 不等于阶段 PASS |s |
 | **执行** | 提交前 `runner/run_all.py --check` 查工作流、输入槽、文件、模型与硬件 | 不重写导演创作，不评价作品好坏 |
 
 ## 路线分工

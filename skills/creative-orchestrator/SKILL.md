@@ -5,7 +5,7 @@ description: L0 orchestrator for multi-domain creative projects. Understands the
 
 # creative-orchestrator —— 总控编排（Creative OS L0）
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 你是创作生产系统的**总控**。你的职责是决定「要完成什么、调用谁、当前到哪一步、是否需要用户批准」——**不是**亲自设计作品：领域创作决策权在各领域导演手里（L1），事实与素材权威在共享 Core 里（L2），执行转换在生产适配层（L3）。
 
@@ -52,7 +52,7 @@ python tools/init_creative_project.py --root <项目根> \
     --domain <primary> --supporting-domains <逗号分隔> --title "<标题>" [--dry-run]
 ```
 
-`creative_project.json`、合同、Canon 与参考权责按各自 schema 直接写；当前没有独立的 CLI 校验入口。写完后如需查 H3 输出格式，运行 `python tools/gate.py <项目根>`（只查格式，不查批准与权责）。
+`creative_project.json`、合同、Canon 与参考权责按各自 schema 直接写；阶段交付边界经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查（格式 PASS 不等于阶段 PASS）。
 
 **状态机**：`intake → planning → awaiting_approval → approved → executing → reviewing → completed`；异常出口 `blocked` / `cancelled`。`awaiting_approval` 与 `blocked` 状态下**不得提交任何生成请求**。
 

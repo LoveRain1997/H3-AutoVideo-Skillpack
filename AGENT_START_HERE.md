@@ -1,6 +1,6 @@
 # AGENT START HERE —— 每次任务的首读入口（强制）
 
-> 三条边界（2026-12-09）：**创作阶段** AI 自由分析、导入知识、构思、推演、写作，脚本不参与、不等 PASS；**产物形成后**只查 JSON / Markdown / H3 字段 / 标签 / 编号 / 时间码等输出格式，`tools/gate.py` 只做这一件事；**实际执行时**才由 `runner/run_all.py` 检查工作流、文件、输入槽、模型与硬件。作品审查只跑一轮建议，不以分数或审核状态阻断生成。三者不再混成一个 Gate（见仓库根 `REVIEW_POLICY.md`）。
+> 三条边界（2026-12-11 修订）：**创作阶段** AI 自由分析、导入知识、构思、推演、写作，脚本不参与创意与艺术判断；**阶段交付边界**（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成，`h3av build`/`h3av run` 还会在编译与执行前重跑门禁兜底；**实际执行时**仍由 `runner/run_all.py` 检查工作流、文件、输入槽、模型与硬件。作品审查只跑一轮建议，不以分数或审核状态阻断生成（见仓库根 `REVIEW_POLICY.md`）。
 
 **本文件是整个 Skillpack 的唯一入口。任何舞蹈/短剧/动作迁移/Galgame 任务，AI 必须先读完本文件再动手。**
 
@@ -83,7 +83,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 | 合同自检（建议） | `dance-quality-system/check_composition.py`（可选） | 三态报告只作事实与建议；**不阻断写作**；ERROR 交 AI 判断与独立评审，不替代创作 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | `prompts/segNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
 | 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳 |
-| 格式审计（只查格式） | `python tools/gate.py <项目根>` | `task/gate-report.md`（只列 JSON/字段/时间码/标签位置）；不手写 `prompt_audit.json` |
+| 阶段门禁（合同+格式） | `python scripts/h3av.py check --project <项目根> --stage prompts` | 工具输出直接返回（每条 ERROR 带 Path/Reason/Action）；唯一持久化记录 `task/gate-status.json`；不手写 `prompt_audit.json` |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
 
 **评分不进流程**：艺术审核只给判断与待改清单，不给分数；旧的打分文档与 schema 已删除，不留历史分数。
@@ -102,7 +102,7 @@ AGENT_START_HERE → intent-router 判定任务类型
         → 一轮独立评审建议（不阻断）→ 逐 Job H3
 ```
 
-四条业务线（舞蹈 / 短剧 / 动作迁移 / galgame）相同：AI 按 Skill 写完全部产物，**写作过程中不调用任何脚本**。产物落盘后如需自查格式，只运行一次 `python tools/gate.py <项目根>`，它只列 JSON/字段/时间码/标签错误，修完即可继续；它不检查合同、能力、批准或成片。环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前执行。
+四条业务线（舞蹈 / 短剧 / 动作迁移 / galgame）相同：AI 按 Skill 写完全部产物，**写作过程中不调用任何脚本**；但**阶段交付边界必须过统一入口门禁**——设计产物写完跑 `python scripts/h3av.py check --stage design`，提示词全部写完跑 `--stage prompts`，BLOCKED 按每条 ERROR 的 Path/Reason/Action 修复后重跑，**PASS 才算阶段完成**（格式层单独 PASS 不算，它不替代合同检查）。环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前执行；编译与执行另有 `h3av build` / `h3av run` 的前置门禁兜底。
 
 > **短剧导演系统（2026-12-09）**：先判作品形态，画幅决定摄影语法（`episode_engine.format`）；多集项目先立系列故事引擎，单集按「开场建立期待 → 行动 → 升级 → 兑现 → 集尾」设计并追踪期待兑现；关键事件按 刺激→意图→策略→可见行为→对手反应→关系变化→观众认知 推导。**剪辑关系写在 Shot 之间（`edit_relation`），Job 边界不等于剪辑边界**——每个 Job 声明 `continuity_mode`，决定从上一 Job 继承什么、允许变什么。方法见 `skills/drama-director/references/short-drama-directing.md`。
 
@@ -110,7 +110,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 |---|---|---|
 | 事实与权责 | `core/README.md` + `task/common/`（user-contract / canon / reference-registry） | 硬约束、Canon 事实、逐维参考权威 |
 | 导演规划 | `skills/drama-director/SKILL.md`（全文）+ `schemas/drama-plan-v2.schema.json` | `task/drama/drama-plan.json`（v2） |
-| 格式自检（可选） | `python tools/gate.py .`（产物写完后一次） | 只报 JSON/Schema/时间码/标签位置；N_* 与 NOTE 交 AI 判断 |
+| 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词写完） | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；N_* 与 NOTE 交 AI 判断 |
 | 独立评审（一轮建议） | `core/schemas/review-report.schema.json` | review-report/v1；只提建议，不写 approved 门，不阻断 |
 | H3 编译 | `skills/h3-multimodal-prompt/SKILL.md` §9 | 逐 Job H3 提示词；可自由读取计划与上下文，无批准前置 |
 

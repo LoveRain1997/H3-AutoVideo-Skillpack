@@ -1,6 +1,6 @@
 # FIXED_PIPELINE —— 固定执行流水线（防发散、省 token，强制）
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 > 本文件规定 H3 视频/短剧任务从开场到收尾的**固定步骤**。每阶段只做该阶段的事、只读列出的文件；不确定就问用户。与 `AGENT_START_HERE.md` 冲突时以更严格的为准。目录结构与文件命名以 `PROJECT_SCAFFOLD.md` 为唯一来源。
 
@@ -47,7 +47,7 @@
 
 - 按 `AGENT_START_HERE.md` 一~四章（听歌取拍点→格式审计）执行，产物落 `task/` 与 `prompts/`。
 - **图槽语义自检**：提示词里每句 `<Picture N> …` 必须与 reference-map 中该槽**实际文件**一致（教训：S01–S05 把清凉版图槽写成 `adds the target look: outerwear`，图与文矛盾）。Tela 的续接段多一张图：上一段末帧是最后一张 `<Picture N>`（N = 参考图数 + 1），提交时以 `run.log` 里的 `Tela 输入：` 一行为准。
-- **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v2），**写完后可选跑一次 `python tools/gate.py .` 只查 JSON/字段/时间码格式**；不需要独立评审批准，也不需要 `status=approved` 才写提示词。教训：计划手写漏了花括号，13 段提示词全部写完跑格式检查才发现——所以建议先写计划、先查一次格式。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 可承载一个或多个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]` 这种伪切点；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
+- **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v2），**写完跑 `python scripts/h3av.py check --project . --stage design`**（合同 + JSON/字段/时间码格式，PASS 才算设计阶段完成）；不需要独立评审批准，也不需要 `status=approved` 才写提示词。教训：计划手写漏了花括号，13 段提示词全部写完跑格式检查才发现——所以先写计划、先过一次门禁。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 可承载一个或多个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]` 这种伪切点；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
 
 ## P4 确认门（停下等用户）
 

@@ -3,9 +3,15 @@ name: video-reverse
 description: Reverse-engineer a reference video into faithful, timestamped H3 prompts for motion transfer (动作迁移/复刻/反推) — preserve the source choreography, timing, asymmetry and camera, while swapping character/environment from reference images. Use when the user supplies a video and asks 反推/迁移/复刻/换人/只换角色不改动作, or supplies a motion-transfer workflow with ref_videos slots. Never invent choreography or camera moves unsupported by the source.
 ---
 
+
+> **阶段门禁四问（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
+> 1. **何时检查**：反推取证 + transfer-master 写完 → `python scripts/h3av.py check --project <项目根> --stage design`；全部 `prompts/segNN.md` 写完 → `--stage prompts`；编译后 → `--stage preflight`（或直接 `h3av run`）。
+> 2. **check 什么**：合同层（产物存在/数量/schema/引用/新鲜度/禁用文件）+ 格式层（JSON/字段族/编号/时间窗/标签）。
+> 3. **失败怎么修**：BLOCKED 按每条 ERROR 的 Path/Reason/Action 修文件，重跑同一命令；`NOT_RUN` 是依赖缺失，不是 PASS。
+> 4. **通过后**：PASS 才能宣布本阶段完成并进入下一阶段；格式层单独 PASS 不算。
 # video-reverse —— 视频动作迁移反推（强制协议）
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 > 来源：吸收 `video-to-h3-prompt`（七铁律/五通道/能力门控/片型分流/事实三态/条件触发的歧义确认）、
 > `video-prompt-analyzer-agent`（6 维画面分析）、用户提供的
@@ -18,7 +24,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 ## 源序列先行（Whole-Work-First，最高优先级）
 
-规范原文：`core/quality/whole-work-first.md`；格式自查：`tools/gate.py`（只报 JSON/字段/时间码/引用位置）。
+规范原文：`core/quality/whole-work-first.md`；阶段门禁：`python scripts/h3av.py check`（合同层查产物存在/数量/命名，格式层报 JSON/字段/时间码/引用位置）。
 
 **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威）、规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。G1 设计与本轮范围不完整就不开写；每批反推提示词写完按九项内部结构自查，G2 对照母稿重点查原图姿态与身份权威、动作起始状态、参考视频职责边界（允许继承的运动信息 vs 禁止改变的维度）；全部完成后 G3 全片一致性。BLOCK/FIX 先最小修复再构建。不做生成后视频 AI 审查。本模块只给业务特有检查点，语义质量交独立审计 AI。
 
@@ -29,7 +35,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 - `master/motion-sequence.json`（motion-sequence/v1）：全部源视频反推后的联合时间线、交接、身份映射、不可迁移项、引擎能力。**完整性检查**：每个源的 status 必须 COMPLETE，时间窗按源排序不重叠，且并集盖住整条源（容差 0.25s）；连续模式下相邻条目必须有 handoff 且 `exit_state` 与下一段 `entry_state` 逐字相同；CF 不得声明 `video_slot=true`。不满足时报告位置，由 AI 修正。
 - `master/transfer-plan.json`（transfer-plan/v1）：执行切分。每段 ≤15s、`end-start` 与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；引擎没有视频槽时禁止 `claim=lossless_guide`。
 
-格式检查：`python tools/final_format.py <项目根>`，只报 JSON/字段/时间窗/引用位置；不写 `gate-status`，不签发 `CONTRACT_PASS`。源动作忠实度归独立评审。
+阶段门禁：`python scripts/h3av.py check --project <项目根> --stage prompts`（统一入口：合同层 + 格式层，BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成）。源动作忠实度归独立评审。
 
 **N 个源视频时：全部反推完成前，不许开始任何一个迁移。** 顺序固定为「N 份反推 → 联合分析（跨片连续动作、重复与变化、段间出口入口、统一动作链与摄影关系）→ 统一迁移方案 → N 个迁移提示词 → 批量执行与序列验收」。反推、迁移方案、执行提示词是三层产物，不得互相充当权威源。源视频之间没有连续关系时按各自独立边界处理，不强行拼成一支舞。
 
@@ -37,7 +43,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 ## 评审分工（先读 `reviews/README.md`）
 
-脚本 `tools/gate.py` / `final_format.py` **只查输出格式**：JSON 合法性、字段族、文件与引用路径、时间码、编号；不查资产批准、不查能力状态、不签发通过。原动作是否忠实、身体机制是否成立、换人后是否自然、镜头是否服务动作，归独立评审，维度见 `reviews/`（`source-fidelity` / `motion-mechanics` / `transfer-quality`）。评审只跑一轮、只给建议，不打分、不设交付线、不阻断生成。
+内部模块 `final_format.py` **只查输出格式**：JSON 合法性、字段族、文件与引用路径、时间码、编号；合同层（存在/数量/命名/引用）由 `scripts/h3av.py check` 统一执行；AI 不直接调用内部模块。不查资产批准、不查能力状态、不签发通过。原动作是否忠实、身体机制是否成立、换人后是否自然、镜头是否服务动作，归独立评审，维度见 `reviews/`（`source-fidelity` / `motion-mechanics` / `transfer-quality`）。评审只跑一轮、只给建议，不打分、不设交付线、不阻断生成。
 
 ## 1. 反推不是创作：七条铁律（每次先过）
 

@@ -1,6 +1,6 @@
 # Full Context Injection + Whole-Unit Creation（完整上下文注入与整体创作）
 
-> 三条边界（2026-12-09）：创作阶段只读知识、自由推演，脚本不参与；产物形成后 `tools/gate.py` → `tools/final_format.py` 只查输出格式并报告位置；实际执行时 `runner/run_all.py` 才查工作流、文件、模型与硬件。独立评审只给一轮建议，不阻断生成（见仓库根 `REVIEW_POLICY.md`）。
+> 三条边界（2026-12-11 修订）：创作阶段只读知识、自由推演，脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS；实际执行时 `runner/run_all.py` 才查工作流、文件、模型与硬件。独立评审只给一轮建议，不阻断生成（见仓库根 `REVIEW_POLICY.md`）。
 
 适用四条路线（dance / drama / motion_transfer / galgame）。优先级高于各业务内部流程；任何分段写作都不得绕过。
 
@@ -109,7 +109,7 @@ creative_context_manifest:
 ## 七、三个阶段，不再有创作前置门
 
 1. **创作**：完整注入 → 证据分析 → 设计 → 母稿 → 拆分。全程不跑脚本、不等 PASS；设计好坏由导演判断。
-2. **格式**：全部产物写完后跑一次 `python tools/gate.py <项目根>`，只查 JSON、字段族、段号、时间码、标签、命名与版本一致性；有错按位置修，不评价内容。
+2. **阶段门禁**：设计产物写完跑 `python scripts/h3av.py check --stage design`，全部产物写完跑 `--stage prompts`；合同层查存在/数量/命名，格式层查 JSON、字段族、段号、时间码、标签、命名与版本一致性；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成，不评价内容。
 3. **执行**：真正提交生成前由 `runner/run_all.py --check` 检查工作流、输入槽、文件、模型与硬件；缺条件就反馈，不回头修改导演创作。
 
 `CONTRACT_PASS`、`DESIGN-CONTRACT-PASS`、`CONTEXT-READY`、`REVIEW_APPROVED` 不再是流水线门槛；如果某份旧工程仍生成这些状态，只当历史记录，不影响继续创作。

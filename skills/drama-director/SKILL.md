@@ -1,6 +1,6 @@
 ---
 name: drama-director
-description: AI-native short-drama director. States a verifiable directorial thesis, recognises the work format, builds the series and episode story engines (optional series layer, hook types, expectation tracking), models scene events and audience cognition, analyses the scene on one authoritative timeline (performance, dialogue, sound, camera on the same clock), co-designs performance/blocking/camera/focus/edit/sound per beat with vertical and horizontal grammars, directs the whole soundtrack (voice profiles, vocal modes, sound events, ambience, diegetic music, audience score) because H3 generates picture and audio together with no post-dubbing, and compiles scenes into Jobs with a seven-track timeline (Scene clock authoritative, Job-local times derived). A Job may carry one or several real shots. Editing relations live between shots; each Job declares what it must carry over (continuity_mode), how its seam is realized (normal reference by default; explicit AddGuide only for an uninterrupted shot over 15s), and what sound state must be re-established (audio handoff). A Job boundary is not a cut, and picture continuity is not sound continuity. The plan is reviewed in one round (advice only), confirmed by the user when they choose to, and the written output may be format-checked; no gate blocks H3 prompt writing. Produces task/drama/drama-plan.json (drama-director-plan/v2), task/episode-master.md and per-Job contexts. The model writes everything first, then runs one script (tools/gate.py) that checks output format; scripts never judge the directing. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
+description: AI-native short-drama director. States a verifiable directorial thesis, recognises the work format, builds the series and episode story engines (optional series layer, hook types, expectation tracking), models scene events and audience cognition, analyses the scene on one authoritative timeline (performance, dialogue, sound, camera on the same clock), co-designs performance/blocking/camera/focus/edit/sound per beat with vertical and horizontal grammars, directs the whole soundtrack (voice profiles, vocal modes, sound events, ambience, diegetic music, audience score) because H3 generates picture and audio together with no post-dubbing, and compiles scenes into Jobs with a seven-track timeline (Scene clock authoritative, Job-local times derived). A Job may carry one or several real shots. Editing relations live between shots; each Job declares what it must carry over (continuity_mode), how its seam is realized (normal reference by default; explicit AddGuide only for an uninterrupted shot over 15s), and what sound state must be re-established (audio handoff). A Job boundary is not a cut, and picture continuity is not sound continuity. The plan is reviewed in one round (advice only), confirmed by the user when they choose to, and the written output may be format-checked; no gate blocks H3 prompt writing. Produces task/drama/drama-plan.json (drama-director-plan/v2), task/episode-master.md and per-Job contexts. The model writes everything first, then runs the stage gate via the unified entry (python scripts/h3av.py check --stage design, then --stage prompts) that enforces the artifact contract and checks output format; scripts never judge the directing. Never outputs image storyboards; fixed camera, silence and slow pace are legitimate directorial choices.
 ---
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
@@ -12,13 +12,19 @@ description: AI-native short-drama director. States a verifiable directorial the
 
 ## 1. 工作方式：AI 做创作，写完只跑一次测试
 
-你的时间花在读懂故事、写计划、写母稿、写提示词上。创作全程不跑脚本、不等 PASS。全部写完后，如需自查格式，只运行一个脚本：
+你的时间花在读懂故事、写计划、写母稿、写提示词上。创作全程不跑脚本、不等 PASS；阶段交付边界必须过统一入口门禁。计划写完：
 
 ```text
-python tools/gate.py . --report task/gate-report.md
+python scripts/h3av.py check --project . --stage design
 ```
 
-它一次报出 JSON、字段族、编号顺序、时间码、标签角色与版本位置；报告只用于修格式。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。
+提示词全部写完：
+
+```text
+python scripts/h3av.py check --project . --stage prompts
+```
+
+它先按产物合同查存在/数量/命名/引用，再报 JSON、字段族、编号顺序、时间码、标签角色与版本位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。
 
 | 你写什么 | 脚本核什么 | 谁来判断内容 |
 |---|---|---|

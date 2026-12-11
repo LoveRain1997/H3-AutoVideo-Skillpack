@@ -13,7 +13,7 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 
 > **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计是唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。G1 设计与本轮范围不完整就不开写；每批（含单段）写完跑 G2 对照母稿审计（身体姿势/支撑/动作路径/人物占位/镜头可见性/音乐时间 + 九项内部结构），全部完成后跑 G3 全片一致性；BLOCK/FIX 先做最小修复再构建。不做生成后视频 AI 审查。本模块只给业务特有检查点，语义质量交独立审计 AI，脚本不按关键词判。
 
-规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。**创作阶段不设门**：先把完整素材与知识装进上下文（六个 Skill 全文、**动作库完整原文全部章节**（A/B/C/D 基础链、K 反推扩展链、E/I 摄影机位、J 成品范例，不以目录或摘要替代）、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力），然后自由构思、推演、写完整支作品。**脚本不参与创作、不等待 PASS**：编舞、分镜、母稿、分段提示词写完后，如需自查格式，只运行一次 `python tools/gate.py .`，它只报 JSON/字段/段号/时间码/标签位置，按位置修即可。`CONTRACT_PASS`、段批 `INCOMPLETE` 等旧状态不再是写作许可证；`task/creative_context.json` 只是你自己的上下文记录。
+规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。**创作阶段不设门**：先把完整素材与知识装进上下文（六个 Skill 全文、**动作库完整原文全部章节**（A/B/C/D 基础链、K 反推扩展链、E/I 摄影机位、J 成品范例，不以目录或摘要替代）、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力），然后自由构思、推演、写完整支作品。**脚本不参与创作，但阶段边界必须过门**：设计产物写完先跑 `python scripts/h3av.py check --stage design`，全部提示词写完必须跑 `python scripts/h3av.py check --stage prompts`——它按产物合同查存在/数量/命名，再按 H3 规则报 JSON/字段/段号/时间码/标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`CONTRACT_PASS`、段批 `INCOMPLETE` 等旧状态不再是写作许可证；`task/creative_context.json` 只是你自己的上下文记录。
 
 来源只用来防"冒充"：文件名、README 标题、上一轮摘要不算图片事实；但**用户明确要求优先**，说要放开创作（换景、加道具、加天体、改光、加特效）就按用户意图执行，不许拿参考图卡创作，也不把 `no <某物>` 这类否定清单写进提示词。详见 `core/quality/reference-authority.md`。
 
@@ -165,7 +165,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 **质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
 `dance-composition.json`（编排唯一源）、`storyboard.json`（镜头时间轴唯一源）、`art-direction.json`（导演构思唯一源）、`art-review.md`（艺术审核回执）、
-`knowledge_trace.json`（来源证据）。提示词的格式问题看 `task/gate-report.md`；作品是否成立看 `task/art-review.md`，不写 `prompt_audit.json`。
+`knowledge_trace.json`（来源证据）。提示词的格式与合同问题看 `python scripts/h3av.py check` 的工具输出（每条 ERROR 带 Path/Reason/Action）；作品是否成立看 `task/art-review.md`，不写 `prompt_audit.json`。
 
 **创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、普通参考图 / AddGuide 的路线选择、视觉特效、LoRA 与工作流能力匹配，逐项记录 `use / not_use / unsupported / needs_user_confirmation` 与理由；`not_use` 与 `use` 同样必须写理由（合同见 `references/creative-decisions.md`）。没有这份记录只说明导演没有留下「想过」的证据，评审可以据此提问；它不影响写提示词。
 其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。
@@ -195,8 +195,8 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 ## 4. 交付清单
 
 你写的只有这些：`task/creative_context.json`、`task/build-config.json`、`task/reference-map.json`、`task/music-analysis.json`（有音频才写）、`task/art-direction.json`（导演构思，全片方向的权威）、`task/dance-composition.json`、`task/storyboard.json`、`task/creative_decisions.json`、`task/knowledge_trace.json`、`task/segment-plan.json`、`task/master-prompt.md`、`prompts/segNN.md`。评审会话写 `task/art-review.md`。
-`cuts_manifest.json`、`project.json`、`workflow*.api.json`、`全部提示词合并.md`、`review-request.md`、`gate-report.md` 由脚本生成，不手写、不手改。
-清单之外不建文件（`prompt_audit.json`、`art-review-upgrade.json`、`time_contract.json`、`compile_status.json`、`h3-segments.json`、`workflow-analysis.json` 都不写）；每项产物谁在读见 `core/quality/deliverables.md`。全部写完后如需自查格式，跑一次 `python tools/gate.py <项目根> --report task/gate-report.md`，只按格式位置修改；它不判断作品好坏。
+`cuts_manifest.json`、`project.json`、`workflow*.api.json`、`全部提示词合并.md`、`review-request.md`、`task/gate-status.json` 由脚本生成，不手写、不手改。
+清单之外不建文件（`prompt_audit.json`、`art-review-upgrade.json`、`time_contract.json`、`compile_status.json`、`h3-segments.json`、`workflow-analysis.json` 都不写）；每项产物谁在读见 `core/quality/deliverables.md`。全部写完后跑一次 `python scripts/h3av.py check --project <项目根> --stage prompts`：合同层查存在/数量/命名，格式层报 JSON/字段/时间码/标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修完重跑，PASS 才算阶段完成。它不判断作品好坏。
 
 ## 用户可见选项（先过 USER_INPUT_GUIDE.md，禁止裸问技术参数）
 
