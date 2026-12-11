@@ -96,8 +96,33 @@ python scripts/h3av.py check --project <工程> --stage retire --json
 | `E_RETIRE_BUSINESS_INCOMPLETE` | 业务覆盖点不全或有用例失败 | 补齐业务线，重出矩阵结果 |
 | `E_RETIRE_LEGACY_BROKEN` | 旧工程派生或校验失败 | 修工作流/配置/连续性 |
 | `E_RETIRE_BACKUP_BROKEN` | 备份还原有缺失或校验和不一致 | 修备份差异 |
+| `E_ENGINE_NOT_PRIMARY` | `converge` 阶段仍用非默认引擎执行 | 换默认引擎，或 `--allow-legacy-engine` 显式放行 |
+| `E_ENGINE_RETIRED` | 该引擎已退役，不再执行任何生成 | 换默认引擎，或回退策略 |
+| `N_LEGACY_ENGINE_ALLOWED` | `converge` 下显式放行了旧引擎 | 迁移完成后应去掉该参数 |
 
-## 6. 双引擎对照与退役的关系
+## 6. 策略必须真的拦住执行层
+
+`engine-policy.json` 只在 `engines retire check` 里被读写的话，「退役」就只是文档状态：工程照样能被 `build`/`run` 起旧引擎。所以策略需要在执行入口生效：
+
+| 策略阶段 | 工程执行引擎 | 结果 |
+|---|---|---|
+| `parallel` | 任意 | 放行 |
+| `converge` | 默认引擎 | 放行 |
+| `converge` | 非默认引擎 | `E_ENGINE_NOT_PRIMARY`，加 `--allow-legacy-engine` 可显式放行既有旧工程 |
+| `retired` | 在 `retired_engines` 里 | `E_ENGINE_RETIRED`，**没有后门**，只能回退策略 |
+| 无 `engine-policy.json` | 任意 | 按 `parallel` 放行（历史工程不受影响） |
+
+守卫插在 `h3av build`（`prompts` 门禁之后、编译之前）和 `h3av run`（`preflight` 门禁之后、生成之前）。放在合同检查之前，是因为「这个引擎此刻不该接活」与「产物齐不齐」是两件事，先答前者才不会给出误导性的修复方向。
+
+`converge` 允许显式放行，是因为迁移期必须能跑完手头旧工程；`retired` 不给放行口，否则退役即可被一条参数绕过。要恢复执行入口只有一条路：
+
+```bash
+python scripts/h3av.py engines retire stage --project <工程> --to converge --rollback --reason "..."
+```
+
+`galgame` 路线本身不出视频工程，守卫不参与。
+
+## 7. 双引擎对照与退役的关系
 
 `tools/engine_smoke_matrix.py --engines tela,comfyui` 产出 `matrix-result/v1`，给的是**引擎能力点**（槽位数、工作流、是否可跑）。
 
@@ -105,9 +130,10 @@ python scripts/h3av.py check --project <工程> --stage retire --json
 
 ComfyUI 侧在该文件里一律标 `run: false`：没有 VHS 接线的工程本来就无法真跑动作迁移，不能伪装成已真跑。
 
-## 7. 当前真实状态（截至本次实现）
+## 8. 当前真实状态（截至本次实现）
 
 - 门禁、契约、双引擎审计、CLI 接入均已完成并自测通过；
+- 执行层守卫已接入 `build`/`run`：策略不再是文档状态，`retired` 下旧引擎确实无法起动；
 - **任何真实工程当前都应为 `RETIRE_NOT_RUN`**，因为业务回归尚未在新引擎下跑出结果；
 - 因此 `stage` 不会推进，ComfyUI 继续作为可执行引擎可用。
 

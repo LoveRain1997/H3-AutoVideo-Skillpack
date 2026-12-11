@@ -125,7 +125,7 @@ class GateStateTests(unittest.TestCase):
     def _run(self) -> tuple[str, str]:
         buf = io.StringIO()
         with redirect_stdout(buf):
-            state, _ = gate.run(self.tmp)
+            state, _ = gate.run_format(self.tmp)
         return state, buf.getvalue()
 
     def test_plan_without_prompts_reports_format_issue_not_gate_state(self):
@@ -151,7 +151,7 @@ class GateStateTests(unittest.TestCase):
         other = Path(tempfile.mkdtemp(prefix="h3gate_plain_"))
         buf = io.StringIO()
         with redirect_stdout(buf):
-            state, _ = gate.run(other)
+            state, _ = gate.run_format(other)
         self.assertEqual(state, "FORMAT_OK")
 
 
