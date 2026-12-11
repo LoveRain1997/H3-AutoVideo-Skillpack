@@ -457,6 +457,32 @@ def collect(project: Path, repo: Path = REPO) -> dict:
             "diagnostics": [d for d in diagnostics if d]}
 
 
+def revalidate(snapshot: dict, project: Path | None = None) -> dict:
+    """消费旧快照前重算来源指纹；变化的作用域一律降为 unknown。
+
+    快照本身不是权威：调用方拿到快照后必须先过这一关，再交给导演上下文。
+    """
+    import copy
+    doc = copy.deepcopy(snapshot)
+    stale: dict[str, str] = {}
+    for wf in (doc.get("sources") or {}).get("workflows") or []:
+        p = Path(str(wf.get("path") or ""))
+        if not p.is_file():
+            stale[str(wf.get("label") or "")] = f"工作流已不存在：{p}"
+        elif wf.get("sha256") and _sha(p) != wf.get("sha256"):
+            stale[str(wf.get("label") or "")] = f"工作流 SHA256 已变化：{p}"
+    if not stale:
+        return doc
+    for f in doc.get("facts") or []:
+        if str(f.get("scope") or "") in stale:
+            f["status"] = "unknown"
+            f["allowed"] = None
+            f["reason"] = stale[f["scope"]] + "；必须重新采集，不能沿用旧结论"
+            f.pop("derivation", None)
+    doc.setdefault("diagnostics", []).extend(stale.values())
+    return doc
+
+
 def verify_tela_evidence(evidence: dict, project: Path | None, decisions: Path) -> list[str]:
     """模板有槽还不够：Runner 必须真的消费这个字段。"""
     from final_format import _resolve_doc_path, _template_slots
