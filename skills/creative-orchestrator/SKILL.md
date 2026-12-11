@@ -11,6 +11,7 @@ description: L0 orchestrator for multi-domain creative projects. Understands the
 
 ```text
 L0 creative-orchestrator（本 Skill）：需求理解 / 领域路由 / 审批 / 状态管理
+L0.5 story-developer：上游故事开发（不是领域导演，不写 Core、不写领域计划）
 L1 领域导演：dance-director / drama-director / galgame-director /（game-director、asset-art-director、audio-director、edit-director 为规划中能力，见路由表）
 L2 共享 Core：core/（用户合同 / Canon / 参考权责 / 资产注册 / 决策 / 评审 / 执行记录）
 L3 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime / FFmpeg
@@ -24,6 +25,7 @@ L3 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime
 
 `primary_domain` 必须唯一，`supporting_domains` 可以多个（不与主领域重复）。路由算法：
 
+0. **先判断故事是否成立**：用户只有一句话、人物、世界观、片段，或要写原创小说/剧本/互动故事时，先走 `skills/story-developer/SKILL.md`；故事方案成立、用户明确要做项目后，才初始化 Core。故事开发不是 `primary_domain`，不写 `creative_project.json`，也不产生领域计划。
 1. 按**用户要的最终交付物**识别主领域（要成片视频≠要可点击游戏，即使都源于同一部小说）。
 2. 按已明确的素材与步骤判断辅助领域；只有会影响正确性、成本、权限或不可逆操作的缺失项才提问。
 3. 用户已明确的目标、素材角色、偏好直接继承，不重复提问。
@@ -76,7 +78,7 @@ python tools/init_creative_project.py --root <项目根> \
 
 ## 4. 边界（本 Skill 不做的事）
 
-- 不写领域计划正文（Beat/Shot/Job/编舞/关卡），不改写领域导演的创作决策。
+- 不写领域计划正文（Beat/Shot/Job/编舞/关卡），不改写领域导演的创作决策；**不在故事未成立时建 Core**，故事开发归 `story-developer`，不归总控。
 - 不引入数据库、向量库、Embedding、Reranker——Core 就是项目工作区里的 JSON/JSONL。
 - 不改 Runner `project.json` 执行契约与 Galgame `galgame.json` 运行时；只在 `execution_refs` 引用它们。
 - 不把既有单领域任务强行拖进 Core：舞蹈 PIPELINE-G、既有短剧/动作迁移/Galgame 直连路线原样可用；Core 路线是**新增的项目化管理选项**，两条路都合法。

@@ -11,6 +11,8 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 > 4. **通过后**：PASS 才能宣布本阶段完成并进入下一阶段；格式层单独 PASS 不算。
 # Galgame Director｜小说/剧本 → 可游玩的视觉小说
 
+> **上游边界**：本 Skill 接收已成立的小说/剧本/互动故事方案。用户只有一句话、人物或世界观时，先走 `skills/story-developer/SKILL.md`；故事层只设计玩家决定权、选择后果、路线弧与节点文本，`story-master.json` 与 `route_graph` 仍由本 Skill 写，不建第二份路线权威。
+
 > 三条边界（2026-12-11 修订）：创作阶段只读知识、自由改编，脚本不参与创意与艺术判断；设计/提示词阶段交付边界必须经唯一公开入口 `python scripts/h3av.py check` 做确定性检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成（galgame 不使用 build/run）。独立评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 ## 故事先行（Whole-Work-First，最高优先级）

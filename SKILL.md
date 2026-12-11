@@ -1,9 +1,9 @@
 ---
 name: h3-autovideo-skillpack
-description: 统一创作 Skillpack（舞蹈 MV + 短剧视频 + Galgame 视觉小说，AI 自动判断意图）。视频模式由用户提供素材；执行引擎二选一——ComfyUI（用户自带 API 工作流，AI 分析/设计/映射）或 Tela（包内单节点参数模板，Runner 直连引擎）；单文件 Runner 调用 HTTP API 产成分段与合成视频；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。不出图像分镜（短剧必出文字版导演镜头设计）、不实现执行引擎、不硬编码节点 ID。
+description: 统一创作 Skillpack（故事开发 + 舞蹈 MV + 短剧视频 + Galgame 视觉小说，AI 自动判断意图）。故事开发把一句话/人物/世界观发展为小说、短剧剧本或互动故事方案，不写镜头与提示词；视频模式由用户提供素材；执行引擎二选一——ComfyUI（用户自带 API 工作流，AI 分析/设计/映射）或 Tela（包内单节点参数模板，Runner 直连引擎）；单文件 Runner 调用 HTTP API 产成分段与合成视频；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。不出图像分镜（短剧必出文字版导演镜头设计）、不实现执行引擎、不硬编码节点 ID。
 ---
 
-# H3 AutoVideo Skillpack（舞蹈 + 短剧 + Galgame 统一包）
+# H3 AutoVideo Skillpack（故事开发 + 舞蹈 + 短剧 + Galgame 统一包）
 
 > 三条边界（2026-12-11 修订）：创作阶段 AI 自主分析、导入知识、构思与写作，脚本不参与创意与艺术判断；每个规定的阶段交付边界必须经唯一公开入口 `python scripts/h3av.py`（inspect / check / build / run）做确定性合同检查——**没通过不得宣布阶段完成，也不得进入依赖阶段**；`gate.py`、`final_format.py`、`verify_task_scaffold.py`、`check_deliverables.py` 是内部模块，AI 不直接调用。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
@@ -134,7 +134,8 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 当前要做什么 | 打开（按顺序） | 权威出处 |
 |---|---|---|
 | 判定任务类型（必做第一步） | `skills/intent-router/SKILL.md` | 判定表 + 执行引擎判定表 |
-| 开工前的结构参数、用户输入预检、工作流条件门 | `USER_INPUT_GUIDE.md`（§0.5 工作流、§0.6 引擎文案） | 各节 |
+| 只有一句话/人物/世界观/片段，或要原创小说/剧本/互动故事 | `skills/story-developer/SKILL.md` + `references/creator-interview-protocol.md` | 先故事后媒介；不写 project.json、不列 Job、不判引擎 |
+| 开工前的结构参数、用户输入预检、工作流条件门 | `USER_INPUT_GUIDE.md`（§0.3 故事、§0.5 工作流、§0.6 引擎文案） | 各节 |
 | 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | `AGENT_START_HERE.md` 对应路线小节 → 路线内的 skill | 各路线小节 |
 | 真正出片（要跑生成任务） | `FIXED_PIPELINE.md` P0–P7 | P0–P7 |
 | 交付物格式、目录结构、文件命名 | `EXPECTED_OUTPUT.md` + `PROJECT_SCAFFOLD.md` | 交付契约 / 命名规范 |

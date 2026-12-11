@@ -1,0 +1,29 @@
+{
+  "package": "H3-AutoVideo-Skillpack",
+  "package_version": "0.11.0",
+  "branch": "story-development-rev1",
+  "status": "PASS",
+  "scope": [
+    "story-developer upstream skill",
+    "creator interview protocol",
+    "narrative references for novel / screenplay / visual novel",
+    "intent-router story_seed pre-route",
+    "entry and downstream boundary wiring",
+    "story behavior case set STORY-01..12"
+  ],
+  "tests": {
+    "story_contract": "17 passed",
+    "user_intent_contract": "5 passed",
+    "targeted_total": "22 passed",
+    "full_pytest": "1254 passed, 46 skipped, 25 subtests passed in 212.46s"
+  },
+  "model_tests": "NOT_RUN",
+  "comfyui": "NOT_CONNECTED",
+  "tela": "NOT_CONNECTED",
+  "generation": "NOT_RUN",
+  "known_limits": [
+    "No novel runtime, chapter state machine or word-count script was added.",
+    "Story quality is not script-judged; contract tests only lock entry, boundaries and docs.",
+    "STORY-01..12 are manual behavior cases for a future model-enabled run, not executed here."
+  ]
+}

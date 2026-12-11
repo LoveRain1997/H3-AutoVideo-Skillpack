@@ -15,6 +15,8 @@ description: Extract characters, scenes and props from a novel into generation-r
 
 本 skill 的产物是**资产与剧情节段**：只决定「演什么」，不决定「怎么拍」。镜头怎么拍是 `skills/drama-director/SKILL.md` 的事，本 skill 不出任何分镜，也不写运镜。
 
+> **输入边界**：本 Skill 只接收**已经成立的小说或剧本文本**。如果用户只有一句话、人物概念、世界观、片段，或还没有完整故事，先走 `skills/story-developer/SKILL.md` 把故事写成立，再回到这里做资产与剧情节段。不要用资产清单、人物设定或“先出几张图”替代故事开发。
+
 ## 用户选项（先过 USER_INPUT_GUIDE.md）
 
 - **改编范围**：完整文本 / 当前章节 / 指定剧情 / 先做一集试片（推荐首次）/ 按集数时长。没有文本时请上传 TXT/DOCX/Markdown 或粘贴正文；不要让用户输入 P1–P5 流程参数。

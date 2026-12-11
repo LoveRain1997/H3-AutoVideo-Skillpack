@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 472,
+  "file_count": 484,
   "files": [
     {
       "path": ".gitignore",
@@ -12,8 +12,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 28706,
-      "sha256": "2ba72dea960e987ad5a6bd766f359b1bbb985ebfc3453bb5eb1ae224e272f473"
+      "bytes": 29864,
+      "sha256": "3e7afc266f959d1aac64f0a5653dcec2b1c6a940253ec3c6fc800b399c29fae9"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -42,8 +42,8 @@
     },
     {
       "path": "GALGAME_MODE.md",
-      "bytes": 14384,
-      "sha256": "6dd22de605c8e0e1d38adcb8a3ecbdf03f59634bb7c7cf60ad64cc9e66fa1a34"
+      "bytes": 14688,
+      "sha256": "60ba31d86ef9b1d1bc9e5501d242fc48fb16b4b1a3d7fdccc8c8a4a7b2b343d1"
     },
     {
       "path": "IMAGE_GEN.md",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 83416,
-      "sha256": "398d642dca0d5fb65e9df4b7383827dad30e973f915f6c1c1eca213cd773d09c"
+      "bytes": 85533,
+      "sha256": "4c84e2d7ef2bbda1be1f367b88e2ff82f9fb631772e8bcc2d190cc6299167dce"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -87,8 +87,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 38406,
-      "sha256": "5f165c4fe1c980607a6469e6073c2c3241edcef1da1842d7ea733dbd1aa7c046"
+      "bytes": 38810,
+      "sha256": "a6fb11abe4f1805eb5f82f6af3d83a7616a4b69f8c83f93ddc985da0ea264e58"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -107,13 +107,13 @@
     },
     {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 29328,
-      "sha256": "a3586cdb3b0f7a342779e6ce5b164958900f5023ba6a6fbe880f607697b4fca4"
+      "bytes": 31952,
+      "sha256": "3570100df37ad5eca8aeccd52a5da4654ff0694f461275d9bca1e0e08b9f2a84"
     },
     {
       "path": "VERSION.json",
-      "bytes": 43524,
-      "sha256": "98c3e011a357cf68e048becfa12f63cf02e2082f5987b4059a62deaed39f82f8"
+      "bytes": 44686,
+      "sha256": "d42850ca676cf6d8a866c53286f1d72e2529e4e1df2a8d6a28558ed1c3456036"
     },
     {
       "path": "apps/__init__.py",
@@ -237,8 +237,8 @@
     },
     {
       "path": "core/quality/whole-work-first.md",
-      "bytes": 14257,
-      "sha256": "f7cdd67b7e035b1350a42c0d81beadbeacd433ee86a8d88abda4006f36997082"
+      "bytes": 14952,
+      "sha256": "cd278993254eeb45f719ea694cb45dca029ebaca0b90b204d654fb101636fbce"
     },
     {
       "path": "core/schemas/artifact.schema.json",
@@ -651,6 +651,11 @@
       "sha256": "27977492d291b5100469d63861561236a86640ee76122b20d86e099d669f648a"
     },
     {
+      "path": "references/creator-interview-protocol.md",
+      "bytes": 12789,
+      "sha256": "d10e4dcbecbbf134f29af2e2598832c0a700246b32647cf0749df0e966486c7c"
+    },
+    {
       "path": "references/dance-camera-synchronization.md",
       "bytes": 1853,
       "sha256": "4e0562a33e88b7bf39df72a901835cacb0925d9f2f83d16903f827bdbf44123d"
@@ -714,6 +719,36 @@
       "path": "references/music-evidence-and-onset.md",
       "bytes": 2042,
       "sha256": "2067ec2b6464ac3e7b6c90ddad80d824681f32f7537416ea99402e8e99e24d41"
+    },
+    {
+      "path": "references/narrative/README.md",
+      "bytes": 1128,
+      "sha256": "dc429e49784bdfec407b1a5b1fc0b1d361612f1fb78a8be845112df824ed8474"
+    },
+    {
+      "path": "references/narrative/novel-writing.md",
+      "bytes": 6483,
+      "sha256": "d2919a78c6779813687934c31629fcb47fc9f79de0f29de2267fecbe1c53276a"
+    },
+    {
+      "path": "references/narrative/screenplay-writing.md",
+      "bytes": 5862,
+      "sha256": "180f88d659c1d99b28b6935bf0611708ad413b2d4fa37d279e1e9b57580eee68"
+    },
+    {
+      "path": "references/narrative/story-architecture.md",
+      "bytes": 5694,
+      "sha256": "c24131aa032f74d0f48876a2247b565585e4c605a2b454df2022a539051fcc1b"
+    },
+    {
+      "path": "references/narrative/story-regression-cases.md",
+      "bytes": 4942,
+      "sha256": "24e64c92c52bf26b4355a26cbc27dfea50d39fdb23bc8690cfca81dbf4114d84"
+    },
+    {
+      "path": "references/narrative/visual-novel-writing.md",
+      "bytes": 6280,
+      "sha256": "977ea6e0dcf6c3a5ee0c922ff66c94b43e11dafeabc3ab848391442d99a595db"
     },
     {
       "path": "references/physical-camera-and-movement.md",
@@ -799,6 +834,21 @@
       "path": "reports/0.10.0-C3-rev1/TEST-PLAN.md",
       "bytes": 1799,
       "sha256": "9b4686bb3bb7ecd58e42c636abd1f34ffe6025c834e5d7d69c30aa3b62a2ddbc"
+    },
+    {
+      "path": "reports/0.11.0-story-development/TEST-PLAN.md",
+      "bytes": 1826,
+      "sha256": "6d93392198e7c354a72154c619734578ab30965383fd41a41edb95990e0c60fc"
+    },
+    {
+      "path": "reports/0.11.0-story-development/实现说明.md",
+      "bytes": 5659,
+      "sha256": "79d9a8ed8a7520a0c7b5a7a028683bd138024eebff68434d58028d91097dcbbb"
+    },
+    {
+      "path": "reports/0.11.0-story-development/验收结果.json",
+      "bytes": 1028,
+      "sha256": "129ebf6c98b5e5790c51f329d70b0f40c0c9013d0ee50cb3b26f59c94736542e"
     },
     {
       "path": "reports/creative-os-m0-baseline.md",
@@ -1017,8 +1067,8 @@
     },
     {
       "path": "skills/creative-orchestrator/SKILL.md",
-      "bytes": 8646,
-      "sha256": "98684caffdbf16cef19415bce98ff0117f34f239f81fefce5a1a15e69d98cb73"
+      "bytes": 9188,
+      "sha256": "9e0dbfe03a7d96bcc754fe1842c427bbce923e5032cf2ad3b73b954e6dbaaf7b"
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
@@ -1032,8 +1082,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 29926,
-      "sha256": "efdec212ed18324db8b84bff96c352e26b2e212c909c708698c7e2dac892c78f"
+      "bytes": 30296,
+      "sha256": "e9aa05c809dd4fde2e371bed8148573731474106fdeb08c50fc2d5a75b9cc194"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1082,8 +1132,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 26358,
-      "sha256": "cfe745c887cba9f7e704b5af64ce6bbd990dcdfd773daa4c76c0f4a9466ef401"
+      "bytes": 26703,
+      "sha256": "287e5292d8fae9b07d3abcbf65ba31b0f698ce50b2296b1dbb9532202158871d"
     },
     {
       "path": "skills/galgame-director/reviews/README.md",
@@ -1127,8 +1177,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 13536,
-      "sha256": "2897456908901c32e3cee401c0d4da12b4d71fb5b966540a2c2b61609d5e9357"
+      "bytes": 16746,
+      "sha256": "501cb55f2008cac10708e28b1d1461e5b89646496d5b3f3beb223c6fdeaa5e6e"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -1137,8 +1187,8 @@
     },
     {
       "path": "skills/novel-to-assets/SKILL.md",
-      "bytes": 6813,
-      "sha256": "b3eeca00e006e37d5154d544a1668239061db04f9c772084fcc97aa6f2624206"
+      "bytes": 7176,
+      "sha256": "f1801bf0ea78284b2d770b9603583a4e9e82a2b581675efe5ebac95168ad2668"
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
@@ -1194,6 +1244,11 @@
       "path": "skills/reference-mapper/SKILL.md",
       "bytes": 24223,
       "sha256": "5e79230fc827216649099833e619654f9203cc6eb929cbfec9b16a7b42e275a1"
+    },
+    {
+      "path": "skills/story-developer/SKILL.md",
+      "bytes": 14880,
+      "sha256": "20a583a53d9e9423229285d64330e55924a0e32a2797119effc4583004522647"
     },
     {
       "path": "skills/video-reverse/SKILL.md",
@@ -1699,6 +1754,11 @@
       "path": "tests/test_skill_source_hardening.py",
       "bytes": 3701,
       "sha256": "36cafea4c33d61ad5268019a8817a17c8fd0ab5832242db3ea2c7a6128109c27"
+    },
+    {
+      "path": "tests/test_story_development_contract.py",
+      "bytes": 6303,
+      "sha256": "0ee1e54b10eb169a6cdd9b833d519f8552e9204d3cef0b8394897debd43968a1"
     },
     {
       "path": "tests/test_task_control.py",
