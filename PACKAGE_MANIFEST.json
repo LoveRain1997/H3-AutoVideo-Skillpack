@@ -12,8 +12,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 29947,
-      "sha256": "e5f6c19d4c1158a91c03c2551a85aec3ed9d40adebea5951bc14d438902a8d3f"
+      "bytes": 30031,
+      "sha256": "28e5060fcde0adc938be9784ff8df8247eff2b36900e03c8fb52c5e96b2d21c2"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -37,8 +37,8 @@
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 18832,
-      "sha256": "93b54b5cccb70147c163c52ad2a3d7f7d0c62eca3895f7ac83de0699ccb4f247"
+      "bytes": 18853,
+      "sha256": "555fe6b5e1565d6cab4aaebb1c61650ad8c5e3088684eec4a81df61cf4931079"
     },
     {
       "path": "GALGAME_MODE.md",
@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 86385,
-      "sha256": "1d51c3dfec256a9b28c3c71d2f169865d74d64af345583d5a0ff10fcee73ff2c"
+      "sha256": "f8ec8ff0e2ee2c778346b4c55752c8540fe79ebf3e0fb4d565d71aa542c3e3b4"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -107,8 +107,8 @@
     },
     {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 31933,
-      "sha256": "ee682a46a3c243611612d3cabe17293532fa7d9b59d8a6629b151d7cde7e76b0"
+      "bytes": 32012,
+      "sha256": "01e3ee691c62c8a196bda113d9ff3a6680f3b3c52ae2237722afcb88eae41177"
     },
     {
       "path": "VERSION.json",
@@ -1192,8 +1192,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 17263,
-      "sha256": "d10d23cfde0a82cb2c76460540bcefc94b5fc190eaaa25938b0b6cfdbc977ca8"
+      "bytes": 17565,
+      "sha256": "2c361ca98baa8e9a6fb6997a820b6eaddc65b157dcdd5da4fdb5a905c203a669"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -1807,8 +1807,8 @@
     },
     {
       "path": "tests/test_user_intent_contract.py",
-      "bytes": 1565,
-      "sha256": "8199f0c280376fd5318c30b0c57b59dee75afa10620e8f64b6cac4611449513b"
+      "bytes": 1844,
+      "sha256": "fb6ba71196792fcfae8a2b6795e829dfb23d73b4c88979248127137899eec710"
     },
     {
       "path": "tests/test_validate_extra_model_paths.py",
