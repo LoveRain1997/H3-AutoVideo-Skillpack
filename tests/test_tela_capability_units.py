@@ -122,7 +122,9 @@ class ResolveBehaviourTests(unittest.TestCase):
         self.assertIsNone(doc["selected_model"])
 
     def test_incomplete_registration_is_reported_separately(self):
-        r = run("resolve", "--task", "image.t2i", "--json")
+        # 样本换成还没有消费阶段的 image.multi_ref：image.t2i 已真跑并接上 Runner，
+        # 不能再拿它当「注册不全」的例子。
+        r = run("resolve", "--task", "image.multi_ref", "--json")
         self.assertEqual(r.returncode, 1)
         doc = json.loads(r.stdout)
         self.assertEqual(doc["next_action"], "FIX_CAPABILITY_REGISTRATION")

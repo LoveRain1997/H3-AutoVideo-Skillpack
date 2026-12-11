@@ -1847,6 +1847,27 @@ def tela_check_quant_pair(ckpts, quant, label="模板"):
                  f"checkpoint 与 quant 必须成对统一，不能只改一个")
 
 
+def tela_quant_pairs(graphs):
+    """每个模板自己的 (checkpoint, quant) 对。
+
+    一个工程可以同时有视频模板（dit=int8）与图片模板（dit=bf16）：把两份 quant
+    串拼成一条再去对整张权重表，会把「图片方向正确」误判成「视频方向错配」。
+    """
+    pairs = []
+    for g in graphs:
+        if not g:
+            continue
+        try:
+            _, node = tela_graph_node(g, "Tela 模板")
+        except Exception:
+            continue
+        ins = node.get("inputs") or {}
+        ck = str(ins.get("checkpoint") or "")
+        if ck:
+            pairs.append((ck, str(ins.get("quant") or "")))
+    return pairs
+
+
 def _short_path(path):
     """Windows 8.3 短路径（ADMINI~1 这种）：中文用户名 / 中文目录下也能拿到纯 ASCII 路径。
     卷上禁用了 8.3 名时返回的还是原名，由调用方判断是否 ASCII。"""
@@ -2135,7 +2156,10 @@ class TelaClient(ComfyClient):
         ckpts, loras, quant = tela_needs(graphs)
         if not ckpts:
             return
-        tela_check_quant_pair(ckpts, quant, "serve 通道")
+        # 视频模板与图片模板各有自己的 DiT 量化（int8 / bf16）：逐模板成对核对，
+        # 不能把两份 quant 串拼成一条再去对整张权重表。
+        for ck, q in (tela_quant_pairs(graphs) or [(None, quant)]):
+            tela_check_quant_pair([ck] if ck else ckpts, q, "serve 通道")
 
         def stem(n):
             return n[:-12] if n.endswith(".safetensors") else n
@@ -2297,7 +2321,9 @@ class TelaCliClient(TelaClient):
                 and cc not in (120, 121):
             fail(f"模板用的是 NVFP4 权重/量化，只能在 sm_120 / sm_121（RTX 50 系）上跑，"
                  f"本机是 sm_{cc}（{gpu.get('name')}）；请改用 INT4 模板与权重（见 {TELA_GUIDE}）")
-        tela_check_quant_pair(ckpts, quant, "cli 通道")
+        # 视频与图片模板各配各的 DiT 量化：逐对检查（见 tela_quant_pairs 的说明）
+        for ck, q in (tela_quant_pairs(graphs) or [(None, quant)]):
+            tela_check_quant_pair([ck] if ck else ckpts, q, "cli 通道")
         roots, seen = [], set()
         for cand in [str(r.get("path") or "") for r in (models.get("roots") or [])
                      if isinstance(r, dict) and r.get("exists")] + [str(models.get("dir") or "")]:
@@ -2457,7 +2483,11 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
         if prequant and not str(spec).lower().endswith((":branch", ":ref")):
             pre.append(f"{label}：预量化权重（{ckpt}）上的 LoRA 只能用 :branch 或 :ref，"
                        f"{spec} 会被 Tela 拒绝")
-    if str(ins.get("sampler") or "lcm") == "lcm" and not specs:
+    # 6 步 lcm 要蒸馏 LoRA 是视频主干的纪律（H3 视频靠 distilled LoRA 压到 6 步）。
+    # 图片主干 minimax_h3_image_pruned_bf16 自带蒸馏：矩阵 A 实测 serve 未配任何 LoRA、
+    # 默认参数即出图（3.7 s / 0.38 MP，见 core/quality/tela-compat-matrix.md），
+    # 对图片模板再要 LoRA 会逼人挂一份不兼容的视频蒸馏 LoRA。
+    if not is_image and str(ins.get("sampler") or "lcm") == "lcm" and not specs:
         pre.append(f"{label}：6 步 lcm 必须配蒸馏 LoRA（Tela 纪律）；去掉 LoRA 就把 sampler "
                    f"改成 euler 并给 knots")
 
@@ -4079,8 +4109,9 @@ def main():
                            f"先分段，不要靠引擎切窗假装跑完")
         for k in sorted(x for x in cfg if str(x).startswith("window_")):
             pre.append(f"工程根上写了 {k}：窗口参数只认 execution-policy.json 的 tela_serve_args，删掉这里")
-        # 一个 tela serve 只装载一份 checkpoint：多份 NVFP4（ref2va + fl2va）混在一个工程里必然有一边跑错
-        ck_used = set()
+        # 同一类任务共用一份 checkpoint：视频组里混 NVFP4 ref2va + fl2va 必然有一边跑错。
+        # 视频与图片是两条主干（serve 按请求切模型，cli 每任务独立进程），组间不同不算错。
+        ck_used = {"video": set(), "image": set()}
         for g in [img_graph] + list((vid_graphs or {}).values()):
             if not g:
                 continue
@@ -4088,13 +4119,16 @@ def main():
                 _, node = tela_graph_node(g, "Tela 模板")
             except Exception:
                 continue
+            kind = "image" if node.get("class_type") == TELA_IMAGE_CLASS else "video"
             c = str((node.get("inputs") or {}).get("checkpoint") or "")
             if c:
-                ck_used.add(c)
-        if len(ck_used) > 1:
-            pre.append("工程里用了多份 Tela checkpoint（" + "、".join(sorted(ck_used)) + "）："
-                       "一个 tela serve 只装载一份权重。NVFP4 的 ref2va 与 fl2va 是两份互不通用的权重，"
-                       "混合工程请改用 int8 混合主干（一份覆盖两种），或按任务拆成不同工程分别跑")
+                ck_used[kind].add(c)
+        for kind, label in (("video", "视频"), ("image", "图片")):
+            if len(ck_used[kind]) > 1:
+                pre.append(f"工程里用了多份 Tela {label} checkpoint（"
+                           + "、".join(sorted(ck_used[kind])) + "）：同一类任务必须共用一份权重。"
+                           "NVFP4 的 ref2va 与 fl2va 互不通用时请改用 int8 混合主干，"
+                           "或按任务拆成不同工程分别跑")
         if not args.only_assets:
             pol = {}
             if POLICY_FILE.is_file():

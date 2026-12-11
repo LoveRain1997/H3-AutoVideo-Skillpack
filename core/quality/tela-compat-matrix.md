@@ -66,3 +66,32 @@ G5/G6 是对照组，用来排除"是不是 `--ref` 或 `--pins` 本身坏了"�
 1. **双引擎收敛方向**：图片与视频共用一个 serve，靠 per-request `model` 切换。ComfyUI 不需要为"另一条图片链"继续留着。
 2. **首尾帧 + 参考** 只能靠分段 + 关键帧链接绕，不能靠放开预检。想在同一镜里既要首尾帧又要角色参考，只能拆成两段各带一种条件。
 3. **`video.fl2va` 的登记可以从 `unverified` 改为可用**：首尾帧模式本身跑通了（G1 两轮出片），限制只有"不能与 `--ref` 同用"，这条应写进 conflicts 而不是 blocked_by。
+
+---
+
+## C. Runner 端真跑图片链路（cli 通道）
+
+矩阵 A 证明的是 serve 的 `/v1/images/generations` 能出图；这一节补的是**工程侧**：`build.py` 出 H3-Image 视图 → `run_all.py --only-assets` 真正把图落盘。
+
+- 工程：`D:\Users\Administrator\StudioProjects\tela-biz-run\proj_image`（仓库外）。`engine=tela`、`image_workflow` 指向 `tela` 单节点模板、`image_map={prompt,seed,image_output}`、assets 一条 `char_a`；`execution_policy.tela_transport=cli`、`tela_bin` 指向 0.5.4。
+- build 产物：`project.json.tela_image_checkpoint=minimax_h3_image_pruned_bf16.safetensors`、`tela_image_quant=dit=bf16,vae-video-dec=int8`；模板节点 `TelaImage`、`frames=1`、`image_vae=auto`、无 `lora`。
+- 运行命令：`python run_all.py --engine tela --only-assets --silent`。
+- 日志关键行：
+
+```
+weights    minimax_h3_image_pruned_bf16 | 38.8 GB streamed (12/50)
+LoRAs      none
+pdd active config: steps=6 sampler=lcm cfg=1.0 mp=16.00 audio=none image_vae=minimax_h3_image_vae_fp16.safetensors
+image_vae loaded MiniMaxH3ImageVAE file=minimax_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+render · still at 1.00 MP · 66.0 s (DiT 46.7 · encode 14.3 · decode 0.1 · other 4.8)
+asset:char_a 完成：...\proj_image\assets\character\char_a.png
+```
+
+- 产物：`assets/character/char_a.png`，1,016,541 B；运行清单 `runs/tela-683189f4/run.json`。
+
+由此确定两件事：
+
+1. **图片主干不需要蒸馏 LoRA**。视频那边「6 步 lcm 必须配 LoRA」的预检对图片不成立——`LoRAs none` 且 `steps=6 sampler=lcm` 正常出图。所以预检按节点类型分流：`TelaImage` 不做这条检查。
+2. **图片与视频可以各用一份主干**。build 原先要求整个工程只有一份 checkpoint，把「图片 BF16 + 视频 INT8」误判成配置错误；现在按 `TelaVideo` / `TelaImage` 分组，组内唯一、组间允许不同。serve 靠 per-request `model` 切，cli 每任务独立进程，两条通道都成立。
+
+代价要说清楚：16 GB 卡上 1.00 MP 用了 66.0 s（serve 那次 0.38 MP 只用 3.7 s，像素少一半多），切权重还要重载（`text_encoder` 被驱逐一次）。所以默认出图仍走 ComfyUI + Qwen2.1，Tela 出图用于「图与视频同源」的场合。
