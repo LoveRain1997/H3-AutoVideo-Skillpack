@@ -47,8 +47,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 11888,
-      "sha256": "730555cdf2f52f37d436e9f3845d6b00e8333ec22b312e575a5bcea252d3430a"
+      "bytes": 12496,
+      "sha256": "2801629ba5e32bc5da79ec3b950f58c42d823f4e27532610bfbd27ea08320356"
     },
     {
       "path": "LORA_DECISION.md",
@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 75056,
-      "sha256": "176672e31f0257e05e67e972f66459687ada77f07447f8a1f316044eca6678a0"
+      "sha256": "9f231bf7faad6a817b3bd181fe49cd35b4bcc760ca314cb0a29e8ca20049c174"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -207,8 +207,8 @@
     },
     {
       "path": "core/quality/tela-capability-units.md",
-      "bytes": 11352,
-      "sha256": "5325baa513162914c11fb4b5fca39ce32095e5f11d9ebf235f3e371165dc6a50"
+      "bytes": 12168,
+      "sha256": "0cc2cb37440bac7dddc91a4990e84f8709b2e38433e73ad699d20d110ac4ed9d"
     },
     {
       "path": "core/quality/whole-work-first.md",
@@ -1112,8 +1112,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 136001,
-      "sha256": "df9051d0c38ffc13faecef1fc1f3378ed712688957fcbe9e8671c1ab8f423879"
+      "bytes": 138656,
+      "sha256": "f76f5e86b699b5240f2f58ca3d469bce1f723f4a96c29cd71ef02963df781fb3"
     },
     {
       "path": "templates/extra_model_paths.yaml",
