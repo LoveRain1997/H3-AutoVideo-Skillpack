@@ -1,0 +1,158 @@
+"""故事开发合同：一句话创意先成立故事，不提前进入镜头/引擎。"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def read(name: str) -> str:
+    return (REPO / name).read_text(encoding="utf-8")
+
+
+def test_story_development_files_exist():
+    for name in (
+        "skills/story-developer/SKILL.md",
+        "references/creator-interview-protocol.md",
+        "references/narrative/README.md",
+        "references/narrative/story-architecture.md",
+        "references/narrative/novel-writing.md",
+        "references/narrative/screenplay-writing.md",
+        "references/narrative/visual-novel-writing.md",
+    ):
+        assert (REPO / name).is_file(), name
+
+
+def test_router_treats_story_as_pre_route_not_mode():
+    text = read("skills/intent-router/SKILL.md")
+    assert "故事开发预路由（先于 mode）" in text
+    assert "`story_seed` 是预路由状态，不是 `project.json.mode`" in text
+    assert "story-developer" in text
+    assert "不写 `project.json`" in text
+    assert "不列 Job" in text
+    assert "不判引擎" in text
+
+
+def test_router_keeps_story_out_of_project_mode_enum():
+    schema = json.loads(read("schemas/creative-context-v2.schema.json"))
+    routes = schema["properties"]["task"]["properties"]["route"]["enum"]
+    assert routes == ["dance", "drama", "motion_transfer", "galgame"]
+
+
+def test_entry_has_story_branch_before_execution_routes():
+    text = read("AGENT_START_HERE.md")
+    assert "story_seed" in text
+    assert "story-developer" in text
+    assert "只有一句话创意" in text
+    assert "故事成立且用户明确要做视频/Galgame 后" in text
+
+
+def test_user_guide_has_one_question_story_intake():
+    text = read("USER_INPUT_GUIDE.md")
+    assert "## 0.3 故事开发与原创写作入口（先于 mode）" in text
+    assert "2–3 个差异明确的发展方向" in text
+    assert "只问一个最影响方向的决策" in text
+    assert "不先问技术参数" in text
+
+
+def test_protocol_separates_fact_inference_proposal_and_authorization():
+    text = read("references/creator-interview-protocol.md")
+    for phrase in (
+        "一次只追问最重要的一个决策",
+        "用户明确事实、素材观察、AI 推断、创作提案、未知项",
+        "没有授权时，不擅自改变原作人物关系、关键事件、动机、结局或人物命运",
+        "创作确认不等于授权生图、出视频、下载模型或启动引擎",
+    ):
+        assert phrase in text
+
+
+def test_protocol_offers_directions_before_questionnaire():
+    text = read("references/creator-interview-protocol.md")
+    assert "先给方向，再问选择" in text
+    assert "2–3 个差异明确的方向" in text
+    assert "不把小说、短剧、Galgame 统一成一种问法" in text
+    assert "AI 先提出有依据的创作可能性" in text
+
+
+def test_story_skill_keeps_director_and_engine_out():
+    text = read("skills/story-developer/SKILL.md")
+    for phrase in (
+        "不写 `prompts/jobNN.md`",
+        "不探测 ComfyUI",
+        "不生成图片、视频、音频",
+        "不建第二套权威",
+        "故事开发不是第四条视频路线",
+    ):
+        assert phrase in text
+    assert "先故事，后媒介" in text
+    assert "创作确认 ≠ 生成授权" in text
+
+
+def test_story_skill_routes_to_all_three_downstreams():
+    text = read("skills/story-developer/SKILL.md")
+    for skill in ("novel-to-assets", "drama-director", "galgame-director"):
+        assert skill in text
+    assert "story-developer 不另造第二份" in text
+
+
+def test_narrative_refs_do_not_copy_fixed_wordcount_or_hook_law():
+    novel = read("references/narrative/novel-writing.md")
+    assert "不强制 3000 字" in novel
+    assert "不强制每章结尾钩子" in novel
+    assert "每章必须有冲突" not in novel
+
+    architecture = read("references/narrative/story-architecture.md")
+    assert "Want" in architecture and "Need" in architecture
+    assert "因果句" in architecture
+    assert "开放结局" in architecture
+
+
+def test_screenplay_stage_stops_before_directing():
+    text = read("references/narrative/screenplay-writing.md")
+    assert "15 秒是后续 H3 单次生成上限，不是剧本创作单位" in text
+    assert "Scene / Shot / Job" in text
+    assert "不提前写镜头、Job 或 H3 提示词" in text
+
+
+def test_visual_novel_keeps_choice_consequence_and_single_route_authority():
+    text = read("references/narrative/visual-novel-writing.md")
+    assert "分支可达 ≠ 选择有意义" in text
+    assert "不默认好感度系统" in text
+    assert "不另造第二份路线权威" in text
+    assert "story-master.json" in text
+
+
+def test_downstream_skills_declare_upstream_boundary():
+    assert "先走 `skills/story-developer/SKILL.md`" in read("skills/novel-to-assets/SKILL.md")
+    assert "先走 `skills/story-developer/SKILL.md`" in read("skills/drama-director/SKILL.md")
+    assert "先走 `skills/story-developer/SKILL.md`" in read("skills/galgame-director/SKILL.md")
+    assert "先走 `skills/story-developer/SKILL.md`" in read("GALGAME_MODE.md")
+
+
+def test_whole_work_first_places_story_upstream_not_fifth_route():
+    text = read("core/quality/whole-work-first.md")
+    assert "故事开发是这四条路线的上游，不是第五条执行路线" in text
+    assert "故事开发（上游，非执行路线）" in text
+
+
+def test_orchestrator_does_not_make_story_a_primary_domain():
+    text = read("skills/creative-orchestrator/SKILL.md")
+    assert "故事开发不是 `primary_domain`" in text
+    assert "先判断故事是否成立" in text
+
+
+def test_story_behavior_case_set_is_complete():
+    text = read("references/narrative/story-regression-cases.md")
+    for i in range(1, 13):
+        assert f"## STORY-{i:02d}" in text
+    assert "不是模型测试脚本" in text
+    assert "不进入 `h3av` 门禁" in text
+
+
+def test_story_feature_is_not_a_hidden_project_gate():
+    text = read("skills/story-developer/SKILL.md")
+    assert "不创建 `task/creative_context.json` 的空壳" in text
+    assert "不生成 `route-units` 任务" in text
+    assert "不存在故事 Schema" in text
+    assert "python scripts/h3av.py check" not in text

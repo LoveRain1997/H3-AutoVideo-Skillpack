@@ -5,6 +5,8 @@ description: AI-native short-drama director. States a verifiable directorial the
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
 
+> **上游边界**：本 Skill 接收已经成立的故事/剧本。用户只有一句话、人物、世界观或片段时，先走 `skills/story-developer/SKILL.md`；故事开发不写 Scene/Shot/Job、不写 H3 提示词，交棒后再由本 Skill 做整集导演。**本 Skill 不替用户从空白创意写故事，也不把“先列 Job”当成故事开发。**
+
 > **核心原则：先理解再设计——导演命题 → 故事与观众模型 → 表演/摄影/剪辑协同设计 → 模拟与独立评审 → 编译执行。**
 
 > **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。G1 设计与本轮范围不完整就不开写；每批 Job 写完跑 G2 对照母稿审计（人物站位/视线/OTS/对白对象/道具状态/空间反应 + 九项内部结构），全部完成后跑 G3 全片一致性；BLOCK/FIX 先做最小修复再构建。不做生成后视频 AI 审查。本模块只给业务特有检查点，语义质量交独立审计 AI，脚本不按关键词判。

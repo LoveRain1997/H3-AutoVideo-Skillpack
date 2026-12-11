@@ -1,27 +1,43 @@
 ---
 name: intent-router
-description: Classify user intent into dance / drama / motion_transfer / galgame / image_only before any artifact is generated. Video intents write mode into project.json; galgame uses a standalone galgame.json with a zero-dependency launcher. For video that will actually render, also settle the execution engine (ComfyUI or Tela). Use as the first step of the unified H3 AutoVideo pipeline.
+description: Classify user intent into story development / dance / drama / motion_transfer / galgame / image_only before any artifact is generated. A one-line idea, character, world premise, partial plot or novel/screenplay request first enters story-developer; story development is a pre-routing state, not a project mode, and writes no project.json. Video intents write mode into project.json; galgame uses a standalone galgame.json with a zero-dependency launcher. For video that will actually render, also settle the execution engine (ComfyUI or Tela). Use as the first step of the unified H3 AutoVideo pipeline.
 ---
 
 # intent-router —— 意图自动判断（统一包第一步）
 
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
-AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.json`。
+AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.json`。**故事开发例外**：只有创意/人物/世界观/片段时先走下方预路由，不写 `project.json`。
 
 > 用户说“连贯 / 不要断 / 跟着走 / 换成我的人”时，先按 `references/user-intent-to-director.md` 把自然语言拆成动作、镜头、剪辑、身份、场景与执行能力，**禁止直接映射到 AddGuide、Ref2VA 或某个工作流**。
+
+## 故事开发预路由（先于 mode）
+
+**只有一句话、人物、世界观、片段或参考素材，还没有完整故事时，不进入 mode 判定。** 先走 `skills/story-developer/SKILL.md`，把故事写成立；`story_seed` 是预路由状态，不是 `project.json.mode`，不建 H3 工程、不判引擎、不写提示词。
+
+| 用户状态 | 先做什么 | 产出 / 交棒 |
+|---|---|---|
+| 一句话创意、人物概念、世界观、梦境、情绪、片段 | `story-developer`：创意诊断 → 2–3 个方向 → 一个关键问题 → 故事核心 | 故事方案、人物与因果；不列章节/场景/Job |
+| 明确“写小说/写剧本/做原创 Galgame 故事”，但无完整文本 | `story-developer`：先故事、后媒介；用户已明确媒介则直接按该媒介写 | 小说稿 / 短剧剧本 / 互动故事方案 |
+| 已有完整小说/剧本，只要续写、润色或局部改写 | 对应写作任务，不重造全故事 | 修改稿；不改未授权事实 |
+| 已有完整小说/剧本，要转短剧/资产/Galgame | 进入下方 mode 判定 | `novel-to-assets` / `drama-director` / `galgame-director` |
+| 只有素材，没有故事目标 | 先说明素材能支持什么，再问一个方向问题 | 不凭素材编造完整身世当事实 |
+
+故事开发完成、用户明确要继续做视频/互动项目后，才回到下方判定表进入 `drama` / `galgame`；用户只要小说成稿时，停在故事工作区，不创建 `project.json`，也不探测引擎。完整交互规则见 `references/creator-interview-protocol.md`。
 
 ## 意图引导（环境门之后的必经环节）
 
 **先判断用户意图是否已经明确**，再决定是直接路由还是引导：
 
 - 用户已给出足够信号（明确说要做舞蹈 / 短剧 / 反推 / 互动小说，或已给出对应素材）→ **直接进入下方判定表**，不要再问"你想做什么"。
+- 用户只有一句话创意、人物、世界观或片段，还没说媒介 → **先进入故事开发预路由**，不按功能清单逼用户选“舞蹈/短剧/Galgame”。
 - 信号不足或冲突 → **引导式询问**，不猜测、不抛固定问卷、**只问当前真正缺的关键项**。用户已经给过的信息直接采用，不重复索取。
 
 引导时按能力范围给出可选方向（不是必选项）：
 
 | 方向 | 一句话说明 | 最少需要的输入 |
 |---|---|---|
+| 故事开发 | 一句话/人物/世界观 → 小说、短剧剧本或互动故事；先故事后媒介 | 一句创意或人物概念；已有素材可选 |
 | 舞蹈 MV | 单人 / 双人舞蹈、音乐驱动、动作链与电影级运镜 | 人物参考图；音乐可选（无音乐不编造 BPM） |
 | 短剧 | 小说/故事转剧本、人物场景锚定、分镜与视频提示词 | 小说原文或剧情梗概 |
 | 动作迁移 | 从参考视频提取动作，迁移到指定人物和场景 | 参考视频 + 目标人物图 |
@@ -35,6 +51,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 
 | 信号 | mode | 后续 |
 |---|---|---|
+| **只有一句话/人物/世界观/片段，或明确要写小说/剧本/原创互动故事，尚无完整文本** | **`story_seed`（预路由状态，不是 mode）** | **story-developer：创意诊断 → 2–3 个方向 → 一个关键问题 → 故事核心 → 小说/短剧剧本/互动故事方案。不写 project.json、不列 Job、不判引擎；故事成立且用户明确要做视频后再进入下方对应 mode** |
 | 小说/故事文本 + 角色/场景/道具诉求；无音乐 | `drama` | novel-to-assets（资产 + 剧情节段）→ 图工作流出资产 → drama-director（AI 原生导演规划 → `task/drama/drama-plan.json`）→ 逐 Job H3 → 视频工作流逐段出片 → 合成 |
 | 图片 + 音乐/歌词 + 舞蹈/卡点/编舞/运镜 | `dance` | music-analysis → dance-director/choreography/camera → 逐段 H3 → 视频工作流 → 合成 |
 | **用户提供参考视频 + 要反推/迁移/复刻/换人/只换角色不改动作** | **`motion_transfer`** | **video-reverse（反推七铁律+五通道）→ 全部 N 个源视频逐个反推 → 联合分析（跨视频动作连续关系、入口/出口、统一动作序列）→ 统一迁移方案 →（仅在存在实质歧义时）用户确认 → 一次性生成 N 个迁移提示词 → 批量执行。禁止"反推 Video1→迁移 Video1→反推 Video2"；执行引擎与能力在写迁移提示词前确认：CF 的 `MiniMaxH3ReferenceToVideo` 有 `ref_videos.ref_video_0..2` 输入，上游 `VHS_LoadVideo` 把视频解码成 IMAGE 帧序列送入；默认工作流该加载节点是 `mode=4` bypass，必须在派生工作流里启用、接线并通过预检后才算可用，不能把默认状态当成已接通；Tela 用 `ref_video_N` 原生视频槽。两者输入机制不同（帧序列 vs 视频文件），不宣称完全等价；只有证据确认当前路径不可用时，才走关键帧+文字重构的显式降级** |
@@ -63,6 +80,8 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 
 ## 硬规则
 
+- **`story_seed` 不是 mode**：只有一句话/人物/世界观/片段或原创写作请求时，先走 `story-developer`，不写 `project.json`、不创建空壳执行工程、不判引擎。故事方案成立且用户明确要做视频/Galgame 后，才进入对应 mode。
+- **故事开发不得越级**：不在故事层列 Scene/Shot/Job、不写 H3 提示词、不探测 ComfyUI/Tela；短剧的 Scene/Shot/Job 归 `drama-director`，Galgame 的 `story-master.json`/`route_graph` 归 `galgame-director`。
 - 无论哪种意图，**都不生成图像分镜**（宫格、关键帧图、视觉分镜图）。唯一的文字镜头设计在 drama：`mode=drama` 走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（导演命题 / 故事模型 / Scene 权威七轨时间轴，Job 默认一镜、可承载多镜），随后直接进入 H3 提示词；**结构门、独立评审、approved 都不是写作前置**。
 - drama 的资产必须落三类：`character` / `scene` / `prop`；每类独立自包含 prompt。
 - dance 的歌词可有可无：无歌词不编造，无音乐不编造 BPM。
