@@ -1,0 +1,65 @@
+# Tela 能力位登记（tela-capability-units/v1）
+
+## 1. 为什么要有能力位
+
+`profiles.json` 原来用 `capabilities: {image, video, audio}` 三个粗布尔描述一份权重。这三个布尔回答不了真实问题：一份权重能出静态图，不等于它能吃图片参考；能跑 Ref2VA，不等于它能跑首尾帧。
+
+所以能力被拆成 15 个位，每个位独立登记、独立验证。登记表在 `templates/tela/profiles.json` 的 `capability_units` 段，解析入口是 `tools/tela_env.py resolve --task <id>`。
+
+## 2. 六项登记
+
+一个能力位要能被自动选用，必须同时给出六项；缺任一项就只能是 `unverified`，不得被任何解析选中。
+
+| 项 | 字段 | 缺了会怎样 |
+|---|---|---|
+| 适用模式 | `task_mode` | 无法按任务定位能力 |
+| 权重 + 量化（成对） | `weight.checkpoint` / `weight.quant` | 只写一半等于不知道请求什么量化 |
+| 硬件前提 | `hardware.requires_cc` / `min_vram_gb` | 无法判断本机能否跑 |
+| 输入槽 | `input_slots` | 不知道需要几个图/视频/音频槽 |
+| 冲突条件 | `conflicts` | 空数组合法（已确认无冲突）；字段缺失不合法 |
+| 消费它的执行阶段 | `consumed_by` | 注册了没人用，就是死配置 |
+
+`conflicts` 允许为空数组，因为它表示「已经确认过没有冲突」。一个从来不填的字段和一个确认过为空的字段，意义完全不同。
+
+## 3. status 只认证据
+
+| 值 | 含义 |
+|---|---|
+| `unverified` | 未验证，或链路未接通。默认值 |
+| `verified` | 六项齐全且有真跑记录（`evidence` 非空） |
+| `degraded` | 可跑，但有已知限制 |
+| `unavailable` | 当前运行时不可用 |
+
+只有 `verified` 允许被自动选用。登记不等于验证过；槽位存在不等于业务可用。
+
+## 4. 解析的四种结论
+
+```bash
+python tools/tela_env.py resolve --task video.ref2va --json
+```
+
+| `next_action` | 触发条件 | 含义 |
+|---|---|---|
+| `FIX_CAPABILITY_REGISTRATION` | 六项缺任意一项 | 先补登记，不是去装权重 |
+| `VERIFY_CAPABILITY` | 六项齐，但 status 不是 verified | 缺证据，不是缺代码 |
+| `RESOLVE_DEPENDENCIES` | 已验证，但本机缺模板或权重 | 按需下载，不自动拉取 |
+| `READY` | 全部就位 | 可以交给执行层 |
+
+这四种必须分开报。把它们合并成一句 `ok: false`，人就分不清该去改登记、补证据，还是装文件。
+
+退出码：`READY=0`，其余拒绝=1，能力位不存在=2。
+
+## 5. 当前登记状态（P0-1 完成时）
+
+15 个能力位全部 `unverified`，这是真实状态，不是遗漏：
+
+- `video.ref2va`、`audio.generate`、`audio.reference` 六项齐全、模板与消费者都在，**缺的只有真跑记录**；
+- 其余 12 位卡在模板未建、权重未定或没有消费者。
+
+`image.t2i` / `image.i2i` 尤其要注意：仓库里现有的 `tela-image.json` 是 Ref2VA 主干加 `frames: 1` 的借道产物，不是 H3-Image 链。用它跑出来的图片不能当作 H3-Image 能力的验证。
+
+## 6. 与工程级 capability-registry 的关系
+
+工程内的 `task/common/capability-registry.json`（`capability-registry/v1`）记录的是**某个工程实际用过什么**，由交付合同消费；本文这份登记记录的是**这台机器理论上支持什么**，由解析层消费。
+
+两者不是同一张表，不能互相替代，也不需要同步：前者是证据，后者是能力声明。

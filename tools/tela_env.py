@@ -434,10 +434,151 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- 能力位解析（P0-1）
+RESOLVE_SCHEMA = "tela-resolve-result/v1"
+SIX_ITEMS = ("task_mode", "weight", "hardware", "input_slots", "conflicts", "consumed_by")
+
+
+def registration_gaps(unit: dict) -> list[dict]:
+    """六项登记的完整性检查。
+
+    conflicts 为空数组合法：它表示「已确认无冲突」。consumed_by 为空不合法：
+    注册了却没人消费，就是死配置。
+    """
+    gaps: list[dict] = []
+    for key in SIX_ITEMS:
+        if key not in unit:
+            gaps.append({"item": key, "reason": "字段缺失"})
+    w = unit.get("weight")
+    if isinstance(w, dict):
+        ck, q = w.get("checkpoint"), w.get("quant")
+        if bool(ck) != bool(q):
+            gaps.append({"item": "weight",
+                         "reason": "checkpoint 与 quant 必须成对登记，不能只写一半"})
+        elif not ck:
+            gaps.append({"item": "weight", "reason": "权重与量化都未登记"})
+    elif "weight" in unit:
+        gaps.append({"item": "weight", "reason": "权重与量化都未登记"})
+    hw = unit.get("hardware")
+    if isinstance(hw, dict) and hw.get("min_vram_gb") in (None, ""):
+        gaps.append({"item": "hardware", "reason": "最低显存未登记"})
+    slots = unit.get("input_slots")
+    if isinstance(slots, dict) and not any(isinstance(v, int) and v > 0 for v in slots.values()):
+        gaps.append({"item": "input_slots", "reason": "没有任何输入槽"})
+    if "consumed_by" in unit and not unit.get("consumed_by"):
+        gaps.append({"item": "consumed_by",
+                     "reason": "没有真实消费该能力的执行阶段（注册了没人用）"})
+    return gaps
+
+
+def _emit_resolve(out: dict, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(out, ensure_ascii=True, indent=2))
+        return
+    print(f"能力位     : {out.get('task')}（{out.get('status')}）")
+    print(f"结论       : {'可执行' if out.get('ok') else '拒绝'}")
+    if out.get("selected_model"):
+        print(f"权重       : {out['selected_model']}")
+        print(f"量化       : {out.get('quant')}")
+    for m in out.get("missing") or []:
+        print(f"  缺 {m.get('item')}：{m.get('reason')}")
+    if out.get("known_tasks"):
+        print("已登记能力 : " + "、".join(out["known_tasks"]))
+    if out.get("next_action"):
+        print(f"下一步     : {out['next_action']}")
+    if out.get("next_action_detail"):
+        print(f"             {out['next_action_detail']}")
+
+
+def resolve_task(a: argparse.Namespace) -> int:
+    """按能力位解析。三种结论分开报，绝不合并成一句 ok：
+
+    - 登记不全 → FIX_CAPABILITY_REGISTRATION
+    - 登记齐但没验证 → VERIFY_CAPABILITY
+    - 已验证但本机缺模板/权重 → RESOLVE_DEPENDENCIES
+    - 全齐 → READY
+
+    只读 profiles.json 与文件系统；不启动 tela、不跑 doctor、不碰模型。
+    """
+    profiles = read_json(PROFILES, "权重清单")
+    units = (profiles.get("capability_units") or {}).get("units") or {}
+    task = (getattr(a, "task", None) or "").strip()
+    as_json = bool(getattr(a, "json", False))
+    base = {"schema": RESOLVE_SCHEMA, "task": task, "registry": str(PROFILES)}
+
+    if not task or task not in units:
+        out = dict(base, ok=False, status="unknown", selected_model=None, quant=None,
+                   known_tasks=sorted(units),
+                   missing=[{"item": "task_mode",
+                             "reason": f"未登记的能力位：{task or '(空)'}"}],
+                   next_action="FIX_CAPABILITY_REGISTRATION",
+                   next_action_detail="可用的能力位见 known_tasks；新增能力必须补齐六项登记")
+        _emit_resolve(out, as_json)
+        return 2
+
+    unit = units[task]
+    status = str(unit.get("status") or "unverified")
+    blockers = [{"item": "declared_blocker", "reason": b}
+                for b in (unit.get("blocked_by") or [])]
+    requirements = {k: unit.get(k) for k in SIX_ITEMS}
+    requirements["workflow"] = unit.get("workflow")
+    requirements["notes"] = unit.get("note")
+
+    gaps = registration_gaps(unit)
+    if gaps:
+        out = dict(base, ok=False, status=status, selected_model=None, quant=None,
+                   requirements=requirements, missing=gaps + blockers,
+                   next_action="FIX_CAPABILITY_REGISTRATION",
+                   next_action_detail="先补齐六项登记；缺项的能力位不允许被任何解析选中")
+        _emit_resolve(out, as_json)
+        return 1
+
+    if status != "verified":
+        out = dict(base, ok=False, status=status, selected_model=None, quant=None,
+                   requirements=requirements, missing=blockers,
+                   next_action="VERIFY_CAPABILITY",
+                   next_action_detail="六项登记已齐，但没有真跑记录；未验证能力不得被自动选用")
+        _emit_resolve(out, as_json)
+        return 1
+
+    # 已验证：检查执行前置（模板、权重在场）。没给 --models 就不猜本机目录。
+    missing: list[dict] = []
+    wf = unit.get("workflow")
+    if not wf:
+        missing.append({"item": "workflow", "reason": "未登记模板路径"})
+    else:
+        wf_path = Path(__file__).resolve().parents[1] / wf
+        if not wf_path.is_file():
+            missing.append({"item": "workflow", "reason": f"模板不存在：{wf}"})
+
+    weight = unit.get("weight") or {}
+    ckpt = weight.get("checkpoint")
+    models = getattr(a, "models", None)
+    if ckpt and models:
+        have = files_by_dir(model_roots({"dir": models}))
+        if not any(ckpt in files for files in have.values()):
+            missing.append({"item": "weight",
+                            "reason": f"模型目录里没有 {ckpt}；按需下载，不自动拉取"})
+
+    if missing:
+        out = dict(base, ok=False, status=status, selected_model=None,
+                   quant=weight.get("quant"), requirements=requirements, missing=missing,
+                   next_action="RESOLVE_DEPENDENCIES",
+                   next_action_detail="能力已验证，但本机缺模板或权重；补齐后重跑 resolve")
+        _emit_resolve(out, as_json)
+        return 1
+
+    out = dict(base, ok=True, status=status, selected_model=ckpt,
+               quant=weight.get("quant"), format=weight.get("format"),
+               requirements=requirements, missing=[], next_action="READY",
+               next_action_detail="能力已验证且依赖齐备，可交给执行层")
+    _emit_resolve(out, as_json)
+    return 0
+
+
 # Tela README 明确只支持 RTX 30/40/50（sm_86 / sm_89 / sm_120 / sm_121）；
 # sm_75（Turing / RTX 20）与 sm_80（A100/H100）明确不支持。
 TELA_UNSUPPORTED_CC = frozenset((75, 80))
-
 
 def gpu_support_state(gpu: dict) -> str:
     """supported / untested / unsupported / unavailable。
@@ -758,7 +899,11 @@ def check(a: argparse.Namespace) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Tela 环境探针（只读：不下载、不安装、不改文件）")
-    ap.add_argument("command", nargs="?", default="check", choices=["check", "resolve-ref2va"])
+    ap.add_argument("command", nargs="?", default="check",
+                    choices=["check", "resolve-ref2va", "resolve"])
+    ap.add_argument("--task",
+                    help="resolve：能力位 id（video.ref2va / image.t2i / …）；"
+                         "见 profiles.json 的 capability_units.units")
     ap.add_argument("--need-audio", dest="need_audio", action="store_true", default=True,
                     help="resolve-ref2va：候选必须具备 audio 能力（模板 audio=generate，默认开）")
     ap.add_argument("--no-audio", dest="need_audio", action="store_false",
@@ -786,6 +931,8 @@ def main() -> int:
     try:
         if a.command == "resolve-ref2va":
             return resolve_ref2va(a)
+        if a.command == "resolve":
+            return resolve_task(a)
         return check(a)
     except ProbeError as e:
         if a.json:
