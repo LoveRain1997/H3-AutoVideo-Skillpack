@@ -56,10 +56,10 @@ python tools/tela_env.py resolve --task video.ref2va --json
 
 | 能力位 | 模板 | 消费者 | 还缺什么 |
 |---|---|---|---|
-| `video.ref2va` | `tela-video-ref2va.json` | `build.py` 硬编码 → `run_all.py` | 真跑记录 |
+| `video.ref2va` | `tela-video-ref2va.json` | `build.py` 按 `task_mode`/`generation_strategy.mode`（默认 ref2va）出模板 → `run_all.py` | 真跑记录 |
 | `audio.generate` / `audio.reference` | 随 ref2va | `run_all.py` | 真跑记录 |
 | `image.t2i` / `image.i2i` | `image/h3-image-t2i.json`、`h3-image-i2i.json` | **无**（仅被 `media_env.py` 引用，并已标 `wired=False`） | H3-Image 执行分支 |
-| `video.i2va` / `l2va` / `fl2va` | `tela-video-i2va.json` 等三个 | **无**（`build.py` 尚未按 `task_mode` 选模板） | 模式分流 + `generation_strategy.mode` 执行字段 |
+| `video.i2va` / `l2va` / `fl2va` | `tela-video-i2va.json` 等三个 | `build.py` 按 `generation_strategy.mode` 出对应模板 → `run_all.py` 把 `first_frame`/`last_frame` 映射到 `--first-frame`/`--last-frame` | 真跑记录；蒸馏 LoRA 归属未定 |
 | `video.multi_audio` / `video.upscale` / `image.upscale` / `video.control_guides` | 无 | 无 | 0.5.4 基线无入口，补登记也不会可用 |
 | `video.multi_ref` / `audio.*` 外的其余位 | 见 `profiles.json` | — | 按上表逐位判断 |
 
@@ -122,7 +122,7 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 2. **不写 `lora`。** 6 步 lcm 要求蒸馏 LoRA，而 int8 权重上只收 `:branch`/`:ref` 折叠；这一模式该挂哪个蒸馏 LoRA 没定，填一个猜测值只会让 preflight 报成"LoRA 格式不对"，把真问题盖住。省掉这个键，preflight 会直接说"必须配蒸馏 LoRA"。
 3. **`sampler` 保持 lcm、帧数 73（17×4+5）、宽高 832×480。** 这三项是网格与分辨率约束，不是可调风格项。
 
-模板就位不等于模式可用：`consumed_by` 仍是 null，runner 还没有按 I2VA/L2VA/FL2VA 分流的执行分支，三位都停在 `unverified`。
+模板就位之外，分流已接通：`build.py` 按 `generation_strategy.mode`（或 Job 的 `h3_mode`）产出对应模板，`run_all.py` 把 `first_frame`/`last_frame` 映射到 `--first-frame`/`--last-frame`。三位仍是 `unverified`，卡的不是代码路径而是**没有真跑记录**，加上蒸馏 LoRA 归属未定。
 
 ## 10. 登记漂移自检
 
