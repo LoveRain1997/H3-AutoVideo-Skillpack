@@ -1371,12 +1371,14 @@ class EndToEndExampleThroughBuild(_E2E):
         self.assertEqual(base_tpl["1"]["inputs"]["audio"], "generate")
         policy = json.loads((task / "execution-policy.json").read_text(encoding="utf-8"))
         self.assertEqual((policy["tela_base_url"], policy["tela_transport"]),
-                         ("http://127.0.0.1:8791", "server"))
+                         ("http://127.0.0.1:8791", "cli"))
         # 构建期就必须带单窗合同（不靠启动器临时补）
         self.assertEqual(policy["tela_serve_args"], "--window-frames 384 --window-rope global")
         # 假 serve 不写日志：显式给日志路径，内容为空 = 无分窗记录（单次采样口径）
         (task / "tela-server.log").write_text("", encoding="utf-8")
         policy["tela_server_log"] = str(task / "tela-server.log")
+        # build 现在默认 cli（免常驻）；这个用例专门验 serve 通道，所以显式切回 server
+        policy["tela_transport"] = "server"
         write_json(task / "execution-policy.json", policy)
         # Runner：project.server 是示例里的 8791，用 --base-url 指到假服务
         code, out = run_runner(task, "--base-url", self.mock.url)

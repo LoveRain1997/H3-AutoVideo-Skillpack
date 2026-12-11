@@ -261,6 +261,20 @@ def test_check_stage_retire_routes_to_gate(tmp_path):
     assert json.loads(r.stdout)["schema_version"] == "engine-retirement-result/v1"
 
 
+def test_missing_policy_defaults_to_tela(tmp_path):
+    """没有 engine-policy.json 时，缺省执行引擎必须是 tela。
+
+    缺省写 comfyui 会让「CF 退役」只在一个带策略文件的工程里成立：新工程与
+    无策略工程仍被当成 CF 工程，退役等于没做。stage 仍是 parallel，不放行任何拦截。
+    """
+    p = make_project(tmp_path)
+    (p / "engine-policy.json").unlink()
+    r = h3av("engines", "retire", "status", "--project", str(p), "--json")
+    doc = json.loads(r.stdout)
+    assert doc["policy"]["default_engine"] == "tela"
+    assert doc["policy"]["stage"] == "parallel"
+
+
 # ---------------------------------------------------------------- 执行层强制
 def _set_policy(p: Path, **kw) -> None:
     doc = {"schema": "engine-policy/v1", "stage": "parallel",

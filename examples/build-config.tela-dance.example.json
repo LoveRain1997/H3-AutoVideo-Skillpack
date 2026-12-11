@@ -22,16 +22,47 @@
   ],
   "video_workflow": "workflow_first.api.json",
   "video_map": {
-    "prompt": {"node": "1", "field": "prompt", "source": "prompt"},
-    "seed": {"node": "1", "field": "seed", "source": "seed"},
-    "seconds": {"node": "1", "field": "frames", "source": "seconds", "transform": "seconds_to_frames_17k5"},
-    "width": {"node": "1", "field": "width"},
-    "height": {"node": "1", "field": "height"},
-    "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
-    "audio_input": {"node": "1", "field": "ref_audio_0", "source": "audio"},
-    "video_output": {"node": "1"}
+    "prompt": {
+      "node": "1",
+      "field": "prompt",
+      "source": "prompt"
+    },
+    "seed": {
+      "node": "1",
+      "field": "seed",
+      "source": "seed"
+    },
+    "seconds": {
+      "node": "1",
+      "field": "frames",
+      "source": "seconds",
+      "transform": "seconds_to_frames_17k5"
+    },
+    "width": {
+      "node": "1",
+      "field": "width"
+    },
+    "height": {
+      "node": "1",
+      "field": "height"
+    },
+    "image_input": {
+      "node": "1",
+      "field": "ref_image_{i}",
+      "placeholder_field": "ref_image_{i}"
+    },
+    "audio_input": {
+      "node": "1",
+      "field": "ref_audio_0",
+      "source": "audio"
+    },
+    "video_output": {
+      "node": "1"
+    }
   },
-  "defaults": {"fps": 24},
+  "defaults": {
+    "fps": 24
+  },
   "output": {
     "profile": "portrait",
     "aspect_ratio": "9:16",
@@ -56,15 +87,25 @@
     "audio_input": "supported",
     "aspect_ratio": {
       "status": "adjustable",
-      "values": ["9:16", "16:9", "1:1"]
+      "values": [
+        "9:16",
+        "16:9",
+        "1:1"
+      ]
     },
     "megapixels": {
       "status": "adjustable",
-      "range": {"min": 0.1, "max": 1.0, "step": 0.01}
+      "range": {
+        "min": 0.1,
+        "max": 1.0,
+        "step": 0.01
+      }
     },
     "fps": {
       "status": "fixed",
-      "values": [24]
+      "values": [
+        24
+      ]
     },
     "duration": {
       "status": "adjustable",
@@ -125,15 +166,17 @@
   "variants": [
     {
       "name": "s11_preview",
-      "only": ["S11"]
+      "only": [
+        "S11"
+      ]
     }
   ],
   "execution_policy": {
     "interactive_fallback": false,
-    "tela_transport": "server",
+    "tela_transport": "cli",
     "tela_bin": "",
     "tela_models": "",
     "tela_workdir": "",
-    "note": "tela_bin / tela_models 填 tools/tela_env.py check 的输出（本机路径只存在于任务目录，不进 skill 仓库；留空则读 TELA_BIN / TELA_MODELS 环境变量与 PATH）。server 通道由任务目录的一键启动代为拉起 tela serve；不想跑常驻服务就写 tela_transport=cli"
+    "note": "tela_bin / tela_models 填 tools/tela_env.py check 的输出（本机路径只存在于任务目录，不进 skill 仓库；留空则读 TELA_BIN / TELA_MODELS 环境变量与 PATH）。cli 是默认：免常驻、一图一段一进程；要常驻加速再写 tela_transport=server 并先起 tela serve"
   }
 }

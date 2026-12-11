@@ -537,8 +537,14 @@ class TelaBuildTests(unittest.TestCase):
             self.assertEqual(json.loads((self.task.root / name).read_text(encoding="utf-8")), tpl)
         policy = self.policy()
         self.assertEqual((policy["tela_base_url"], policy["tela_transport"]),
-                         ("http://127.0.0.1:8791", "server"))
-        self.assertEqual(policy["tela_bin"], "")            # 本机路径由探针探测后填写，示例不预置
+                         ("http://127.0.0.1:8791", "cli"))
+        # 默认 cli 不需要预先起 tela serve；默认 server 会让新工程第一次跑就失败
+        # （tela serve 不可达）。tela_bin 仍不预置机器路径：由 TELA_BIN 或
+        # build-config.execution_policy 覆盖，示例里不写任何本机路径。
+        # 留空的 tela_bin 必须回落到 TELA_BIN（夹具在 build 期间指向临时假二进制），
+        # 不能把空串当结论写进 policy，否则 cli 通道永远找不到可执行文件。
+        self.assertTrue(policy["tela_bin"])
+        self.assertIn("tela", Path(policy["tela_bin"]).name.lower())
         self.assertNotIn("comfy_input_dir", policy)
         for needle in ("Administrator", "C:/", "C:\\\\", "D:/", "D:\\\\", "StudioProjects"):
             self.assertNotIn(needle, json.dumps(self.cfg, ensure_ascii=False))

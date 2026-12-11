@@ -2597,7 +2597,12 @@ def main() -> int:
             # 用 tools/tela_env.py check 探测后填写，不要照抄任何机器路径
             policy = {"tela_base_url": "http://127.0.0.1:8791", "base_url": "",
                       "interactive_fallback": False,
-                      "tela_transport": "server", "tela_bin": "", "tela_workdir": "",
+                      # 默认 cli：一图一段一进程，同步返回，不需要预先起 tela serve。
+                      # 默认 server 会让新工程第一次跑就失败（tela serve 不可达），
+                      # 2026-12-11 在 motion_transfer 工程实测踩到；需要常驻服务时
+                      # 在 build-config.execution_policy 里显式写 server。
+                      "tela_transport": "cli",
+                      "tela_bin": os.environ.get("TELA_BIN", ""), "tela_workdir": "",
                       # TELA_SINGLE_PASS_POLICY：每段 ≤15 s → 一窗装整段。
                       # 窗口参数以 tela_serve_args 为唯一来源；server 给 serve，cli 由 Runner
                       # 追加到 tela render。固定 384 帧 / global，禁止 0=auto。
@@ -2613,13 +2618,18 @@ def main() -> int:
             if tela_view:
                 # Tela 地址与 ComfyUI base_url 分开：切引擎不能继承 8188。
                 policy.update({"tela_base_url": "http://127.0.0.1:8791",
-                               "tela_transport": "server", "tela_bin": "",
+                               "tela_transport": "cli",
+                               "tela_bin": os.environ.get("TELA_BIN", ""),
                                "tela_serve_args": "--window-frames 384 --window-rope global",
                                "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
                                "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",
                                "tela_models": tela_view.get("models_dir") or "",
                                "tela_project": TELA_PROJECT_NAME})
         policy.update(cfg.get("execution_policy") or {})
+        # 示例里 tela_bin 故意留空（机器路径不进仓库），所以「留空」必须回落到
+        # TELA_BIN，而不是把空串当成结论写进 policy —— 否则 cli 通道永远找不到二进制。
+        if policy.get("tela_transport") == "cli" and not policy.get("tela_bin"):
+            policy["tela_bin"] = os.environ.get("TELA_BIN", "")
         writes[root / "execution-policy.json"] = dumps(policy)
         writes[root / cfg.get("prompts_merged_file", "全部提示词合并.md")] = "\n\n---\n\n".join(
             f"## {s['id']} · {s['seconds']:g}s\n\n{s['prompt']}" for s in scenes)

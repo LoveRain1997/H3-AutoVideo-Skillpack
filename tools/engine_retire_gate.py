@@ -133,13 +133,17 @@ def policy_path(project: Path) -> Path:
 
 
 def load_policy(project: Path) -> dict:
+    # 没有 engine-policy.json 时的解读：parallel + tela。
+    # 迁移完成后 Tela 是主引擎，缺省必须指向它，否则「CF 退役」只在一个工程里成立，
+    # 新工程/无策略工程仍被当成 CF 工程。stage 仍是 parallel（不拦执行），
+    # 旧 CF 工程要在自己的 engine-policy.json 里显式写 default_engine=comfyui。
     doc = read_json(policy_path(project))
     if not isinstance(doc, dict):
         return {"schema": "engine-policy/v1", "stage": "parallel",
-                "default_engine": "comfyui", "history": []}
+                "default_engine": "tela", "history": []}
     doc.setdefault("schema", "engine-policy/v1")
     doc.setdefault("stage", "parallel")
-    doc.setdefault("default_engine", "comfyui")
+    doc.setdefault("default_engine", "tela")
     doc.setdefault("history", [])
     return doc
 
@@ -490,7 +494,7 @@ def enforce(project: Path, *, allow_legacy: bool = False) -> dict:
 
     policy = load_policy(project)
     stage = policy.get("stage") or "parallel"
-    default = policy.get("default_engine") or "comfyui"
+    default = policy.get("default_engine") or "tela"
     retired = policy.get("retired_engines") or []
 
     if stage == "parallel":
@@ -653,7 +657,7 @@ def cmd_stage(a) -> int:
 
     retired_engines = None
     if target == "retired":
-        keep = policy.get("default_engine") or "comfyui"
+        keep = policy.get("default_engine") or "tela"
         retire = getattr(a, "retire", None) or ("comfyui" if keep == "tela" else "tela")
         if retire == keep:
             raise GateError(

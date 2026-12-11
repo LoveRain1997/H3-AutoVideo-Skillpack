@@ -10,7 +10,9 @@
     {
       "file": "workflow_first.api.json",
       "source": "skillpack://templates/tela/tela-video-ref2va.json",
-      "aliases": ["workflow.api.json"],
+      "aliases": [
+        "workflow.api.json"
+      ],
       "expect_output": "1"
     }
   ],
@@ -18,15 +20,41 @@
   "video_workflow": "workflow_first.api.json",
   "image_map": {},
   "video_map": {
-    "prompt": {"node": "1", "field": "prompt"},
-    "seed": {"node": "1", "field": "seed"},
-    "seconds": {"node": "1", "field": "frames", "source": "seconds", "transform": "seconds_to_frames_17k5"},
-    "width": {"node": "1", "field": "width"},
-    "height": {"node": "1", "field": "height"},
-    "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
-    "video_output": {"node": "1"}
+    "prompt": {
+      "node": "1",
+      "field": "prompt"
+    },
+    "seed": {
+      "node": "1",
+      "field": "seed"
+    },
+    "seconds": {
+      "node": "1",
+      "field": "frames",
+      "source": "seconds",
+      "transform": "seconds_to_frames_17k5"
+    },
+    "width": {
+      "node": "1",
+      "field": "width"
+    },
+    "height": {
+      "node": "1",
+      "field": "height"
+    },
+    "image_input": {
+      "node": "1",
+      "field": "ref_image_{i}",
+      "placeholder_field": "ref_image_{i}"
+    },
+    "video_output": {
+      "node": "1"
+    }
   },
-  "defaults": {"seed": 336, "fps": 24},
+  "defaults": {
+    "seed": 336,
+    "fps": 24
+  },
   "output": {
     "profile": "portrait",
     "aspect_ratio": "9:16",
@@ -41,7 +69,11 @@
       "align": "package_default"
     }
   },
-  "features": {"music_sync": false, "dance_choreography": false, "dialogue_lipsync": true},
+  "features": {
+    "music_sync": false,
+    "dance_choreography": false,
+    "dialogue_lipsync": true
+  },
   "user_options": {
     "release_profile": "portrait",
     "quality_profile": "standard",
@@ -49,17 +81,40 @@
     "dialogue_policy": "generated_by_model",
     "lipsync_policy": "all_on_camera_speech",
     "reference_roles": [
-      {"file": "reference/picture_1.jpg", "role": "identity_costume", "label": "<Picture 1>", "subject": "<Subject 1>"}
+      {
+        "file": "reference/picture_1.jpg",
+        "role": "identity_costume",
+        "label": "<Picture 1>",
+        "subject": "<Subject 1>"
+      }
     ],
     "confirmed": false
   },
   "capabilities": {
     "image_slots": 8,
     "audio_input": "supported",
-    "aspect_ratio": {"status": "adjustable", "values": ["9:16"]},
-    "megapixels": {"status": "adjustable", "values": [0.8]},
-    "fps": {"status": "fixed", "values": [24]},
-    "duration": {"status": "adjustable", "max_seconds": 15},
+    "aspect_ratio": {
+      "status": "adjustable",
+      "values": [
+        "9:16"
+      ]
+    },
+    "megapixels": {
+      "status": "adjustable",
+      "values": [
+        0.8
+      ]
+    },
+    "fps": {
+      "status": "fixed",
+      "values": [
+        24
+      ]
+    },
+    "duration": {
+      "status": "adjustable",
+      "max_seconds": 15
+    },
     "subtitles": "unsupported",
     "dialogue_audio": "supported"
   },
@@ -67,13 +122,22 @@
   "scenes": {
     "from": "director_plan",
     "file": "task/drama/drama-plan.json",
-    "defaults": {"ref_files": ["reference/picture_1.jpg"]}
+    "defaults": {
+      "ref_files": [
+        "reference/picture_1.jpg"
+      ]
+    }
   },
   "variants": [
-    {"name": "s01_preview", "only": ["S01"]}
+    {
+      "name": "s01_preview",
+      "only": [
+        "S01"
+      ]
+    }
   ],
   "execution_policy": {
-    "tela_transport": "server",
+    "tela_transport": "cli",
     "tela_bin": "",
     "tela_models": "",
     "tela_workdir": "",

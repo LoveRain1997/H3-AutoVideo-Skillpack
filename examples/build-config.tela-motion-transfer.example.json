@@ -11,40 +11,116 @@
       "video": "choreography, timing, body mechanics, interaction and camera behavior ONLY; no mannequin/grey-studio/costume inheritance",
       "audio": "audio content and timing authority when supplied"
     },
-    "identity_mapping": {"left_performer": "Subject 1", "right_performer": "Subject 2", "never_swap": true}
+    "identity_mapping": {
+      "left_performer": "Subject 1",
+      "right_performer": "Subject 2",
+      "never_swap": true
+    }
   },
   "workflows": [
-    {"file": "workflow.api.json", "source": "skillpack://templates/tela/tela-video-ref2va.json", "expect_output": "1"},
-    {"file": "workflow_guide.api.json", "source": "skillpack://templates/tela/tela-video-ref2va.json", "set_inputs": {"1": {"audio": "forced"}}, "expect_output": "1"}
+    {
+      "file": "workflow.api.json",
+      "source": "skillpack://templates/tela/tela-video-ref2va.json",
+      "expect_output": "1"
+    },
+    {
+      "file": "workflow_guide.api.json",
+      "source": "skillpack://templates/tela/tela-video-ref2va.json",
+      "set_inputs": {
+        "1": {
+          "audio": "forced"
+        }
+      },
+      "expect_output": "1"
+    }
   ],
   "video_workflow": "workflow.api.json",
   "video_map": {
-    "prompt": {"node": "1", "field": "prompt", "source": "prompt"},
-    "seed": {"node": "1", "field": "seed"},
-    "seconds": {"node": "1", "field": "frames", "source": "seconds", "transform": "seconds_to_frames_17k5"},
-    "width": {"node": "1", "field": "width"},
-    "height": {"node": "1", "field": "height"},
-    "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
-    "audio_input": {"node": "1", "field": "ref_audio_0", "source": "audio"},
-    "video_input": {"node": "1", "field": "ref_video_0", "source": "source_video"},
-    "video_output": {"node": "1"}
+    "prompt": {
+      "node": "1",
+      "field": "prompt",
+      "source": "prompt"
+    },
+    "seed": {
+      "node": "1",
+      "field": "seed"
+    },
+    "seconds": {
+      "node": "1",
+      "field": "frames",
+      "source": "seconds",
+      "transform": "seconds_to_frames_17k5"
+    },
+    "width": {
+      "node": "1",
+      "field": "width"
+    },
+    "height": {
+      "node": "1",
+      "field": "height"
+    },
+    "image_input": {
+      "node": "1",
+      "field": "ref_image_{i}",
+      "placeholder_field": "ref_image_{i}"
+    },
+    "audio_input": {
+      "node": "1",
+      "field": "ref_audio_0",
+      "source": "audio"
+    },
+    "video_input": {
+      "node": "1",
+      "field": "ref_video_0",
+      "source": "source_video"
+    },
+    "video_output": {
+      "node": "1"
+    }
   },
-  "defaults": {"seed": 336, "fps": 24},
+  "defaults": {
+    "seed": 336,
+    "fps": 24
+  },
   "output": {
     "profile": "portrait",
     "aspect_ratio": "9:16",
     "megapixels": 0.8,
     "fps": 24,
     "align": 32,
-    "source_of_values": {"aspect_ratio": "user", "megapixels": "workflow_default", "fps": "workflow_fixed"}
+    "source_of_values": {
+      "aspect_ratio": "user",
+      "megapixels": "workflow_default",
+      "fps": "workflow_fixed"
+    }
   },
   "capabilities": {
     "image_slots": 8,
     "audio_input": "supported",
-    "aspect_ratio": {"status": "adjustable", "values": ["9:16"]},
-    "megapixels": {"status": "adjustable", "range": {"min": 0.1, "max": 1.0, "step": 0.01}},
-    "fps": {"status": "fixed", "values": [24]},
-    "duration": {"status": "adjustable", "max_seconds": 15},
+    "aspect_ratio": {
+      "status": "adjustable",
+      "values": [
+        "9:16"
+      ]
+    },
+    "megapixels": {
+      "status": "adjustable",
+      "range": {
+        "min": 0.1,
+        "max": 1.0,
+        "step": 0.01
+      }
+    },
+    "fps": {
+      "status": "fixed",
+      "values": [
+        24
+      ]
+    },
+    "duration": {
+      "status": "adjustable",
+      "max_seconds": 15
+    },
     "subtitles": "unsupported",
     "dialogue_audio": "supported"
   },
@@ -54,15 +130,30 @@
     "from": "list",
     "defaults": {
       "video_workflow": "workflow_guide.api.json",
-      "ref_files": ["reference/char_left.png", "reference/char_right.png"]
+      "ref_files": [
+        "reference/char_left.png",
+        "reference/char_right.png"
+      ]
     },
     "list": [
-      {"id": "S01", "seconds": 14.5, "source_start": 0.0, "source_range": "00:00.000-00:14.500", "video_ref": "reference/motion_S01.mp4"},
-      {"id": "S02", "seconds": 6.82, "source_start": 14.5, "source_range": "00:14.500-00:21.320", "video_ref": "reference/motion_S02.mp4"}
+      {
+        "id": "S01",
+        "seconds": 14.5,
+        "source_start": 0.0,
+        "source_range": "00:00.000-00:14.500",
+        "video_ref": "reference/motion_S01.mp4"
+      },
+      {
+        "id": "S02",
+        "seconds": 6.82,
+        "source_start": 14.5,
+        "source_range": "00:14.500-00:21.320",
+        "video_ref": "reference/motion_S02.mp4"
+      }
     ]
   },
   "execution_policy": {
-    "tela_transport": "server",
+    "tela_transport": "cli",
     "tela_bin": "",
     "tela_models": "",
     "tela_workdir": "",
