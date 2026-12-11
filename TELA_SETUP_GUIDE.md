@@ -15,7 +15,7 @@
 - 本包的用法（本包做法）：执行入口仍然只有 `runner/run_all.py` 一个。Tela 路线下 AI 不分析用户的工作流，改为选用包内的 Tela 模板
   （`templates/tela/`），其余流程（段计划、提示词、参考图权责、构建配置、状态机、续跑、合成）与 ComfyUI 路线完全相同。细节见
   `skills/python-script-generator/references/tela-engine.md`。
-- **不在 Tela 路线里的**：Galgame 生图与 `tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI。
+- **不在 Tela 路线里的**：Galgame 生图与 `tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI。Tela 侧的 H3-Image 模板（`templates/tela/image/h3-image-t2i.json`、`h3-image-i2i.json`）已就位，但执行链路未接通（`media_env.py --task image.t2i` 判 `wired=False`，`runner/` 无对应分支），**现在不能用它出图**；出图口径以仓库根 `IMAGE_GEN.md` 为准。
 - **两条引擎可以并存**（本包做法）：构建时只要本机装了 Tela，就算你选的是 ComfyUI，也会多产出一份 `project.tela.json` 与对应的 Tela 模板副本；启动器切引擎时用它，ComfyUI 那套原样不动。所以"先按 ComfyUI 建好、回头再试 Tela"不需要重建工程。
 - Tela 自己不会下载任何模型；缺什么由 AI 列清单、经用户确认后手动下载（见第 9 节）。
 

@@ -1085,6 +1085,117 @@
         "edit_relation"
       ],
       "properties": {
+        "generation_strategy": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "这个镜头的生成策略：模式、关键帧来源与权责、运动桥接、四问自答。",
+          "required": [
+            "mode",
+            "rationale"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "ref2va",
+                "i2va",
+                "l2va",
+                "fl2va"
+              ]
+            },
+            "keyframes": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "first": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "owner"
+                  ],
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "prev_last_frame",
+                        "asset",
+                        "generated",
+                        "user_supplied"
+                      ]
+                    },
+                    "asset_id": {
+                      "type": "string"
+                    },
+                    "owner": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "last": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "owner"
+                  ],
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "prev_last_frame",
+                        "asset",
+                        "generated",
+                        "user_supplied"
+                      ]
+                    },
+                    "asset_id": {
+                      "type": "string"
+                    },
+                    "owner": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            },
+            "motion_bridge": {
+              "enum": [
+                "none",
+                "chain",
+                "cut",
+                "dissolve"
+              ]
+            },
+            "rationale": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "visual_problem",
+                "why_this_mode",
+                "why_keyframes",
+                "why_not_others"
+              ],
+              "properties": {
+                "visual_problem": {
+                  "type": "string",
+                  "minLength": 4
+                },
+                "why_this_mode": {
+                  "type": "string",
+                  "minLength": 4
+                },
+                "why_keyframes": {
+                  "type": "string",
+                  "minLength": 4
+                },
+                "why_not_others": {
+                  "type": "string",
+                  "minLength": 4
+                }
+              }
+            }
+          }
+        },
         "shot_id": {
           "type": "string",
           "pattern": "^SC\\d+-SH\\d+"
@@ -1390,9 +1501,12 @@
           "type": "string",
           "minLength": 1,
           "enum": [
-            "Ref2VA"
+            "Ref2VA",
+            "I2VA",
+            "L2VA",
+            "FL2VA"
           ],
-          "description": "Generation mode. The mode describes input semantics, not which checkpoint to load."
+          "description": "Generation mode. The mode describes input semantics, not which checkpoint to load. I2VA/L2VA/FL2VA 用首帧/末帧约束，Ref2VA 用参考图与参考视频。"
         },
         "timeline": {
           "type": "object",

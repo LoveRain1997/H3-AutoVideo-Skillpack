@@ -50,6 +50,7 @@ DEFAULT_SOURCE_FILES = {
 SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", "ref_files",
                    "audio_file", "lyrics_file", "lyrics_reviewed", "video_ref", "addguide", "video_refs",
                    "source_start", "source_range",
+                   "generation_strategy", "first_frame", "last_frame",
                    "video_workflow", "video_map", "seed", "file", "parameters")
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file"))      # 只由装配逻辑决定
 # parameters 是参数账本算出来的段级生效参数（带节点映射），不是配置里手写的字段，
@@ -385,6 +386,50 @@ def rule_matches(rule: dict, item: dict) -> bool:
     return True
 
 
+_JOB_H3_MODES = ("ref2va", "i2va", "l2va", "fl2va")
+
+
+def _job_generation_strategy(jb: dict, shots: dict, job_id) -> dict | None:
+    """Job → scene 的 generation_strategy：优先 job.h3_mode，其次镜头级声明。
+
+    Job 是一个执行单元，一个 Job 只能渲染一种模式；job.h3_mode 与镜头声明
+    同时存在时必须一致，否则说明导演计划自相矛盾。
+    """
+    declared = str(jb.get("h3_mode") or "").strip().lower()
+    refs = [s for s in (jb.get("shot_refs") or []) if s in shots]
+    if not refs and jb.get("shot_id") in shots:
+        refs = [jb.get("shot_id")]
+    from_shots: dict[str, list[str]] = {}
+    for sid in refs:
+        gs = shots[sid].get("generation_strategy")
+        if isinstance(gs, dict) and gs.get("mode"):
+            m = str(gs["mode"]).strip().lower()
+            from_shots.setdefault(m, []).append(sid)
+    if len(from_shots) > 1:
+        raise BuildError(
+            f"Job {job_id} 覆盖的镜头生成模式不一致："
+            + "、".join(f"{m}({','.join(v)})" for m, v in from_shots.items())
+            + "。一个 Job 只能一种模式，按模式拆 Job。")
+    shot_mode = next(iter(from_shots), "")
+    if declared and shot_mode and declared != shot_mode:
+        raise BuildError(
+            f"Job {job_id}: h3_mode={declared!r} 与镜头声明的 {shot_mode!r} 不一致——"
+            "两者指同一件事，只能留一个说法。")
+    mode = declared or shot_mode
+    if not mode:
+        return None
+    if mode not in _JOB_H3_MODES:
+        raise BuildError(f"Job {job_id}: 未知生成模式 {mode!r}，只认 {'/'.join(_JOB_H3_MODES)}")
+    if len(refs) == 1:
+        gs = shots[refs[0]].get("generation_strategy")
+        if isinstance(gs, dict) and str(gs.get("mode") or "").strip().lower() == mode:
+            out = dict(gs)
+            out["mode"] = mode      # 统一小写，后续模板选择只认小写
+            return out          # 单镜头 Job：完整保留关键帧与四问
+    # 多镜头共用一 Job：只有模式有意义，首尾帧是镜头级的，不能合并
+    return {"mode": mode}
+
+
 def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
     """三种来源统一成「带 id 与 seconds 的字典列表」；段上的其他字段留给 when / derive 使用。"""
     sc = cfg.get("scenes") or {}
@@ -397,12 +442,18 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
     if src == "director_plan":
         items = []
         for scene in doc.get("scenes") or []:
+            shots = {s.get("shot_id"): s for s in (scene.get("shots") or [])
+                     if isinstance(s, dict) and s.get("shot_id")}
             for jb in scene.get("jobs") or []:
                 # drama-director-plan/v1 and v2 use job_id/duration_seconds; legacy
                 # v1-v3 plans used id/seconds - both shapes are read here.
-                items.append({"id": jb.get("job_id") or jb.get("id"),
-                              "seconds": jb.get("duration_seconds", jb.get("seconds")),
-                              "shots": int(jb.get("shots", 1) or 1)})
+                item = {"id": jb.get("job_id") or jb.get("id"),
+                        "seconds": jb.get("duration_seconds", jb.get("seconds")),
+                        "shots": int(jb.get("shots", 1) or 1)}
+                gs = _job_generation_strategy(jb, shots, item["id"])
+                if gs:
+                    item["generation_strategy"] = gs
+                items.append(item)
         return items
     raw = (doc.get("segments") or []) if isinstance(doc, dict) else doc   # 切段清单有两种历史形态
     items = []
@@ -1762,6 +1813,21 @@ TELA_IMAGE_MAP = {
     "image_output": {"node": "1"},
 }
 
+# 视频生成模式 → 模板文件。四种模式共用同一个 TelaVideo 节点，
+# 区别只在帧槽：Ref2VA 用参考图/音频/引导视频，I2VA/L2VA/FL2VA 用首帧/末帧。
+TELA_VIDEO_MODES = {
+    "ref2va": "tela-video-ref2va.json",
+    "i2va": "tela-video-i2va.json",
+    "l2va": "tela-video-l2va.json",
+    "fl2va": "tela-video-fl2va.json",
+}
+# 帧条件模式各自带的帧槽。Ref2VA 没有帧槽，走 TELA_VIDEO_MAP。
+TELA_FRAME_SLOTS = {
+    "i2va": ("first_frame",),
+    "l2va": ("last_frame",),
+    "fl2va": ("first_frame", "last_frame"),
+}
+
 
 def _filter_tela_map(full: dict, source_map: dict) -> dict:
     return {k: dict(v) for k, v in full.items() if k in (source_map or {})}
@@ -1789,7 +1855,82 @@ def _tela_needs_video_input(project: dict) -> bool:
     return False
 
 
-def tela_video_map_for(project: dict, source_map: dict | None = None) -> dict:
+def _tela_declared_mode(obj) -> str:
+    """只从 generation_strategy.mode 取生成模式；没有返回空串。
+
+    不要读裸 `mode`：scene 上那个字段是业务类型（drama / dance / galgame），
+    与 Tela 的生成模式（ref2va / i2va / l2va / fl2va）不是一回事。
+    """
+    if not isinstance(obj, dict):
+        return ""
+    gs = obj.get("generation_strategy")
+    if isinstance(gs, dict):
+        return str(gs.get("mode") or "").strip().lower()
+    return ""
+
+
+def tela_mode_of(project: dict, scene: dict | None = None) -> str:
+    """按 scene → 工程级 → ref2va 的顺序定生成模式。
+
+    未知模式直接报错，不静默回落：把 FL2VA 镜头错跑成 Ref2VA，产物看着能出、
+    画面却是错的，比构建期失败更难发现。
+    """
+    mode = _tela_declared_mode(scene) or _tela_declared_mode(project) or "ref2va"
+    if mode not in TELA_VIDEO_MODES:
+        raise BuildError(
+            f"未知的生成模式 {mode!r}：只认 {'/'.join(TELA_VIDEO_MODES)}。"
+            "模式名写错不能靠回落 Ref2VA 掩盖。")
+    return mode
+
+
+def _tela_frame_map_for(mode: str) -> dict:
+    """I2VA / L2VA / FL2VA 的 map：只映射该模板真实存在的槽。
+
+    这三个模板没有 ref_image_* / ref_audio_0 / ref_video_0，把那些键写进 map
+    会让 Runner 往不存在的槽灌值，所以刻意不进。
+    """
+    out = {k: dict(TELA_VIDEO_MAP[k])
+           for k in ("prompt", "prompt_neg", "seed", "seconds", "width",
+                     "height", "video_output")}
+    for slot in TELA_FRAME_SLOTS.get(mode, ()):
+        out[slot] = {"node": "1", "field": slot, "source": slot}
+    return out
+
+
+def _check_generation_strategy(sc: dict, mode: str, where: str) -> None:
+    """模式与关键帧声明必须自洽。
+
+    keyframes 只记录来源与权责（谁提供、算谁的），实际图片路径必须写在段字段
+    first_frame / last_frame 上——两处都写才说明导演真的定了这两帧。
+    """
+    gs = sc.get("generation_strategy")
+    gs = gs if isinstance(gs, dict) else {}
+    kf = gs.get("keyframes") if isinstance(gs.get("keyframes"), dict) else {}
+    slots = set(TELA_FRAME_SLOTS.get(mode, ()))
+    declared = set()
+    if isinstance(kf.get("first"), dict):
+        declared.add("first_frame")
+    if isinstance(kf.get("last"), dict):
+        declared.add("last_frame")
+    missing = slots - declared
+    extra = declared - slots
+    if missing:
+        raise BuildError(
+            f"{where}: 模式 {mode} 必须声明 generation_strategy.keyframes."
+            + "/".join(sorted(missing)) + " 的来源与权责（source/owner）。")
+    if extra:
+        raise BuildError(
+            f"{where}: 模式 {mode} 不使用 {'/'.join(sorted(extra))}，keyframes 里却声明了"
+            "——要两端锁定请改 fl2va，否则删掉该声明。")
+    for slot in sorted(slots):
+        if not sc.get(slot):
+            raise BuildError(
+                f"{where}: 模式 {mode} 的 {slot} 为空。keyframes 只记录来源与权责，"
+                f"实际图片路径必须写在段字段 {slot} 上。")
+
+
+def tela_video_map_for(project: dict, source_map: dict | None = None,
+                       mode: str = "ref2va") -> dict:
     """Tela 视频 map：以模板槽位为准，不以 ComfyUI 的 map 为准。
 
     旧工程的 video_map 可能只有 prompt / seed / seconds / video_output（参考图靠
@@ -1797,6 +1938,8 @@ def tela_video_map_for(project: dict, source_map: dict | None = None) -> dict:
     Runner 随即拒绝渲染。Tela 模板是固定的单节点，这些槽恒定存在，所以恒给；
     只有音频与引导视频这两个可选槽按工程实际需要决定。
     """
+    if mode != "ref2va":
+        return _tela_frame_map_for(mode)
     src = source_map if source_map is not None else (project.get("video_map") or {})
     out = {k: dict(TELA_VIDEO_MAP[k])
            for k in ("prompt", "prompt_neg", "seed", "seconds", "width", "height",
@@ -1983,22 +2126,45 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
     因此 serve 的 --checkpoint/--quant 与 Runner 请求不会指向两套东西。
     """
     notes: list[str] = []
-    vid = read_json(repo / "templates" / "tela" / "tela-video-ref2va.json", "Tela 视频模板")
-    vid["1"]["inputs"]["checkpoint"] = tela["checkpoint"]
-    vid["1"]["inputs"]["quant"] = tela["quant"]
+    # 一个工程可能混用多种生成模式（例如 Ref2VA 主体 + FL2VA 转场镜头）。
+    # 每种用到的模式产一份模板文件，scene 的 video_workflow 指向自己那份；
+    # 顶层 video_workflow 指向工程默认模式那份。
+    modes_used: list[str] = []
+    for sc in project.get("scenes") or []:
+        if isinstance(sc, dict):
+            m = tela_mode_of(project, sc)
+            if m not in modes_used:
+                modes_used.append(m)
+    default_mode = tela_mode_of(project)
+    if not _tela_declared_mode(project) and modes_used:
+        default_mode = modes_used[0]
+    if default_mode not in modes_used:
+        modes_used.insert(0, default_mode)
+
     # Tela 视图的参数账本按 Tela 解析（映射落到 Tela 单节点模板的槽位），
     # 不能沿用 ComfyUI 的节点映射——两套引擎的节点号不是一回事。
     tela_ledger = None
     if isinstance(ledger_cfg, dict):
         tela_ledger = load_repo_module(repo, "parameter_ledger")
-        r_tela = tela_ledger.resolve(ledger_cfg, "tela", graph=vid)
-        errs_t = [i for i in tela_ledger.verify(r_tela, vid, "tela") if i["level"] == "error"]
-        if errs_t:
-            raise BuildError("Tela 视图参数账本校验失败：\n"
-                             + "\n".join(f"  [{i['code']}] {i['message']}" for i in errs_t))
-        tela_ledger.apply_to_graph(r_tela, vid, "tela")
-    vid_name = "tela/workflow_tela_ref2va.api.json"
-    writes[root / vid_name] = dumps(vid)
+
+    vid_by_mode: dict[str, tuple[dict, str]] = {}
+    for mode in modes_used:
+        tpl = TELA_VIDEO_MODES[mode]
+        vid = read_json(repo / "templates" / "tela" / tpl, f"Tela 视频模板 {tpl}")
+        vid["1"]["inputs"]["checkpoint"] = tela["checkpoint"]
+        vid["1"]["inputs"]["quant"] = tela["quant"]
+        if tela_ledger is not None:
+            r_tela = tela_ledger.resolve(ledger_cfg, "tela", graph=vid)
+            errs_t = [i for i in tela_ledger.verify(r_tela, vid, "tela") if i["level"] == "error"]
+            if errs_t:
+                raise BuildError(f"Tela 视图参数账本校验失败（{mode}）：\n"
+                                 + "\n".join(f"  [{i['code']}] {i['message']}" for i in errs_t))
+            tela_ledger.apply_to_graph(r_tela, vid, "tela")
+        name = f"tela/workflow_tela_{mode}.api.json"
+        writes[root / name] = dumps(vid)
+        vid_by_mode[mode] = (vid, name)
+
+    vid, vid_name = vid_by_mode[default_mode]
 
     tela_project = json.loads(dumps(project))
     tela_project["engine"] = "tela"
@@ -2015,7 +2181,7 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
     tela_project["tela_server"] = "http://127.0.0.1:8791"
     tela_project.pop("server", None)
     tela_project["video_workflow"] = vid_name
-    tela_project["video_map"] = tela_video_map_for(project)
+    tela_project["video_map"] = tela_video_map_for(project, mode=default_mode)
     # 视图用自己的模板能力，不继承 ComfyUI 工作流那套（两者不是同一张图）。
     tela_project["capabilities"] = tela_capabilities()
     dropped = sorted(set(project.get("video_map") or {})
@@ -2042,16 +2208,20 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
     for sc in tela_project.get("scenes") or []:
         if not isinstance(sc, dict):
             continue
-        if sc.get("video_workflow"):
-            sc["video_workflow"] = vid_name
-        if sc.get("video_map"):
-            sc["video_map"] = tela_video_map_for(project, sc.get("video_map") or {})
+        sc_mode = tela_mode_of(project, sc)
+        _check_generation_strategy(sc, sc_mode, f"段 {sc.get('id')}")
+        sc_vid, sc_vid_name = vid_by_mode[sc_mode]
+        # 无条件写：段与顶层模式不同时必须指向自己那份模板，
+        # 靠继承顶层会让 FL2VA 镜头按 Ref2VA 的槽位跑。
+        sc["video_workflow"] = sc_vid_name
+        sc["video_map"] = tela_video_map_for(project, sc.get("video_map") or {},
+                                             mode=sc_mode)
         if sc.get("image_workflow"):
             sc["image_workflow"] = img_name
         # 段级参数：Tela 视图重新按 Tela 解析；ComfyUI 的节点映射在 Tela 模板里不存在，
         # 直接带过去 Runner 会报「节点不存在」。
         if tela_ledger is not None:
-            rj = tela_ledger.resolve(ledger_cfg, "tela", job_id=sc.get("id"), graph=vid)
+            rj = tela_ledger.resolve(ledger_cfg, "tela", job_id=sc.get("id"), graph=sc_vid)
             sc_params = scene_param_block(rj.get("params") or {})
             if sc_params:
                 sc["parameters"] = sc_params

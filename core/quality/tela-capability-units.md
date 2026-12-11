@@ -50,14 +50,23 @@ python tools/tela_env.py resolve --task video.ref2va --json
 
 退出码：`READY=0`，其余拒绝=1，能力位不存在=2。
 
-## 5. 当前登记状态（P0-1 完成时）
+## 5. 当前登记状态（P1/P2 模板落地后）
 
-15 个能力位全部 `unverified`，这是真实状态，不是遗漏：
+15 位仍是 `unverified`，但卡点已从「模板未建」变成「消费者未接」。这张表是当前事实，不是 P0-1 时的快照：
 
-- `video.ref2va`、`audio.generate`、`audio.reference` 六项齐全、模板与消费者都在，**缺的只有真跑记录**；
-- 其余 12 位卡在模板未建、权重未定或没有消费者。
+| 能力位 | 模板 | 消费者 | 还缺什么 |
+|---|---|---|---|
+| `video.ref2va` | `tela-video-ref2va.json` | `build.py` 硬编码 → `run_all.py` | 真跑记录 |
+| `audio.generate` / `audio.reference` | 随 ref2va | `run_all.py` | 真跑记录 |
+| `image.t2i` / `image.i2i` | `image/h3-image-t2i.json`、`h3-image-i2i.json` | **无**（仅被 `media_env.py` 引用，并已标 `wired=False`） | H3-Image 执行分支 |
+| `video.i2va` / `l2va` / `fl2va` | `tela-video-i2va.json` 等三个 | **无**（`build.py` 尚未按 `task_mode` 选模板） | 模式分流 + `generation_strategy.mode` 执行字段 |
+| `video.multi_audio` / `video.upscale` / `image.upscale` / `video.control_guides` | 无 | 无 | 0.5.4 基线无入口，补登记也不会可用 |
+| `video.multi_ref` / `audio.*` 外的其余位 | 见 `profiles.json` | — | 按上表逐位判断 |
 
-`image.t2i` / `image.i2i` 尤其要注意：仓库里现有的 `tela-image.json` 是 Ref2VA 主干加 `frames: 1` 的借道产物，不是 H3-Image 链。用它跑出来的图片不能当作 H3-Image 能力的验证。
+两点必须分清：
+
+- `image.t2i` / `image.i2i` 的模板是 **H3-Image 主干**，与 `tela-image.json` 不是一回事。后者是 Ref2VA 主干加 `frames: 1` 的借道产物，用它跑出来的图片不能当作 H3-Image 能力的验证。
+- `video.fl2va` 停在 `"unverified"` 而不只是 `unverified` 状态：首尾帧能否与 `--ref` 同用必须靠 P0-0 矩阵 B 实测，代码层面无法定论。
 
 ## 6. 与工程级 capability-registry 的关系
 
