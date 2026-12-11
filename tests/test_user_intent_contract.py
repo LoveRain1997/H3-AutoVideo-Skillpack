@@ -27,6 +27,10 @@ def test_engine_is_not_offered_as_a_user_question():
     assert "任务能力匹配优先于引擎偏好" in text
     assert "列出两种准备成本让用户选" not in text
     assert "默认 ComfyUI" not in text
+    router = read("skills/intent-router/SKILL.md")
+    assert "进入可执行 H3 导演设计之前" in router
+    assert "仅视频意图且要实际出片时" not in router
+    assert "在写导演设计、拆 Shot、排 Job 之前完成引擎确认与能力读取" in router
 
 
 def test_user_guide_does_not_send_user_to_build_a_workflow():
