@@ -80,12 +80,18 @@ class RegistryShapeTests(unittest.TestCase):
         for name in absent:
             self.assertEqual(units()[name]["upstream"]["params"], [], name)
 
-    def test_fl2va_is_marked_unverified_not_supported(self):
-        """0.5.4 帮助没写首尾帧与 --ref 能否同用，本地预检的禁止没有上游出处。"""
-        u = units()["video.fl2va"]["upstream"]
-        self.assertEqual(u["supported"], "unverified")
-        self.assertIn("first-frame", u["evidence"])
-        self.assertIn("未说明", u["evidence"])
+    def test_fl2va_records_measured_conflict_with_ref(self):
+        """0.5.4 实测：首尾帧单独可用，与 --ref 同用一律被 CLI 拒绝。
+
+        这条曾经是「帮助没写、本地预检没出处」的悬置项；矩阵 B 跑完后必须落成
+        事实，否则登记会一直停在 unverified，把已经跑通的能力藏起来。
+        """
+        unit = units()["video.fl2va"]
+        self.assertIs(unit["upstream"]["supported"], True)
+        self.assertEqual(unit["status"], "degraded")
+        conflicts = " ".join(unit["conflicts"])
+        self.assertIn("cannot be combined with --ref", conflicts)
+        self.assertIn("tela-compat-matrix.md", conflicts)
 
 
 class ResolveBehaviourTests(unittest.TestCase):

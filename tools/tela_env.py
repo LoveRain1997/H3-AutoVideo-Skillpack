@@ -547,10 +547,19 @@ def resolve_task(a: argparse.Namespace) -> int:
         return 1
 
     if status != "verified":
-        out = dict(base, ok=False, status=status, selected_model=None, quant=None,
-                   requirements=requirements, missing=blockers,
-                   next_action="VERIFY_CAPABILITY",
-                   next_action_detail="六项登记已齐，但没有真跑记录；未验证能力不得被自动选用")
+        if status == "degraded":
+            # degraded = 有真跑记录但已知受限。再让它"去验证"是错的，
+            # 它需要的是把限制处理掉或显式接受限制。
+            out = dict(base, ok=False, status=status, selected_model=None, quant=None,
+                       requirements=requirements, missing=blockers,
+                       next_action="RESOLVE_DEPENDENCIES",
+                       next_action_detail="有真跑记录但存在已知限制（见 blocked_by）；"
+                                          "可用，但不得被自动选用，须由导演显式指定")
+        else:
+            out = dict(base, ok=False, status=status, selected_model=None, quant=None,
+                       requirements=requirements, missing=blockers,
+                       next_action="VERIFY_CAPABILITY",
+                       next_action_detail="六项登记已齐，但没有真跑记录；未验证能力不得被自动选用")
         _emit_resolve(out, as_json)
         return 1
 
@@ -602,6 +611,8 @@ def capabilities_summary(profiles: dict) -> dict:
             nxt = "UNAVAILABLE_ON_BASELINE"
         elif gaps:
             nxt = "FIX_CAPABILITY_REGISTRATION"
+        elif status == "degraded":
+            nxt = "RESOLVE_DEPENDENCIES"
         elif status != "verified":
             nxt = "VERIFY_CAPABILITY"
         else:

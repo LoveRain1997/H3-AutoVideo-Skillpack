@@ -291,10 +291,9 @@
         "workflow": "templates/tela/image/h3-image-t2i.json",
         "status": "unverified",
         "blocked_by": [
-          "BF16 主干在 runtime_compatibility 里 auto_select=false；要么先验证，要么补 INT8 图片主干",
           "没有 Runner 阶段消费该能力位：模板已建，但 runner 还没有 image 任务的执行分支"
         ],
-        "note": "登记的是目标形态，三项阻塞未解除前不得被任何解析自动选中。",
+        "note": "BF16 主干已在 16 GB 卡上实测出图（serve 内 3.7 s / 0.38 MP，见 core/quality/tela-compat-matrix.md 矩阵 A），此前「BF16 必须补 INT8」的阻塞不成立。仍未接通的只有 Runner 执行分支，所以 status 保持 unverified、不参与自动选用。",
         "upstream": {
           "version": "0.5.4",
           "supported": true,
@@ -438,21 +437,21 @@
           "last_frame": 1
         },
         "conflicts": [
-          "run_all.py:2418-2420 本地预检禁止首尾帧与参考图/引导视频/pins 同用；该预检没有上游出处，待 P0-0 B 在 0.5.4 上实测"
+          "首尾帧不能与 --ref 图片/视频同用：0.5.4 实测 4 组全部在参数校验阶段被拒，报错 tela: --first-frame/--last-frame cannot be combined with --ref images or video；pins 必须依附 --ref 图，因此同样不可用。见 core/quality/tela-compat-matrix.md 矩阵 B"
         ],
         "consumed_by": "templates/build.py:stage_tela_dual_engine(mode=fl2va) + runner/run_all.py:render() 映射 --first-frame/--last-frame",
         "workflow": "templates/tela/tela-video-fl2va.json",
-        "status": "unverified",
+        "status": "degraded",
         "blocked_by": [
-          "首尾帧与参考能否同用未实测，预检在矩阵出来前不许改",
-          "FL2VA 模板已建，但没有真跑记录",
-          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个"
+          "只能单独使用：要首尾帧就不带参考，要角色/场景参考就用 I2VA/L2VA 或 Ref2VA 分段接",
+          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个",
+          "已按引擎参数层验证（73 帧首尾帧两轮出片），尚未在完整工程里按业务合同跑过"
         ],
-        "note": "主干权重 covers 已含 FL2VA；模式分流与首尾帧传递已接通（build 按 mode 出模板、runner 映射 --first-frame/--last-frame），仍缺真跑记录。",
+        "note": "实测可用但受限：73 帧首尾帧两轮均成功（534 KB / 38.3 s），限制是不能与任何参考同时出现。标 degraded 而非 verified，因为它不能被自动选用——模式必须由导演显式指定。",
         "upstream": {
           "version": "0.5.4",
-          "supported": "unverified",
-          "evidence": "0.5.4 同时提供 --first-frame/--last-frame 与 --ref，但帮助未说明能否同用；本地预检禁止同用，真伪待 P0-0 B 实测",
+          "supported": true,
+          "evidence": "0.5.4 实测：首尾帧单独可用（G1 两轮出片）；与 --ref 图片/视频/pins 组合一律被 CLI 拒绝。0.5.19 文档称可与 ref 同用，但基线是 0.5.4，以实测为准",
           "params": [
             "--first-frame",
             "--last-frame",

@@ -66,7 +66,7 @@ python tools/tela_env.py resolve --task video.ref2va --json
 两点必须分清：
 
 - `image.t2i` / `image.i2i` 的模板是 **H3-Image 主干**，与 `tela-image.json` 不是一回事。后者是 Ref2VA 主干加 `frames: 1` 的借道产物，用它跑出来的图片不能当作 H3-Image 能力的验证。
-- `video.fl2va` 停在 `"unverified"` 而不只是 `unverified` 状态：首尾帧能否与 `--ref` 同用必须靠 P0-0 矩阵 B 实测，代码层面无法定论。
+- `video.fl2va` 已从 `unverified` 升为 `degraded`：矩阵 B 实测首尾帧单独可用（73 帧两轮出片），但与 `--ref` 图片/视频/pins 同用一律被 CLI 拒绝（`cannot be combined with --ref images or video`）。所以它是「可用但受限」，不是「未验证」。受限模式不得被自动选用，必须由导演显式指定。
 
 ## 6. 与工程级 capability-registry 的关系
 
@@ -96,7 +96,7 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 |---|---|---|
 | `image.t2i` / `image.i2i` / `image.multi_ref` | 有 | `--image-vae auto\|off\|<path>`、`--frames <n>`、可重复 `--ref` |
 | `video.ref2va` / `i2va` / `l2va` | 有 | 可重复 `--ref`、`--first-frame`、`--last-frame` |
-| `video.fl2va` | 需实测 | 首尾帧与 `--ref` 同时存在，但帮助未说能否同用 |
+| `video.fl2va` | 有，但只能单独用 | 实测：首尾帧两轮出片；与 `--ref`/pins 组合被 CLI 拒绝 |
 | `video.shots` | 有 | `--shots <@storyboard.json>` |
 | `image.inpaint` | 有 | `--mask <path>[:invert\|:grow\|:feather]`、`--denoise` |
 | `audio.generate` / `audio.reference` | 有 | `--audio forced\|generate\|none\|<path>`（单值） |
