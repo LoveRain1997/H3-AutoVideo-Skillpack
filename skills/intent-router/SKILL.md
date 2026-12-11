@@ -79,13 +79,13 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 
 | 用户信号 | engine | 后续差别 |
 |---|---|---|
-| 用户明说「用 Tela / tela」，或配置 `engine_policy.preference=tela` | `tela` | 不索取工作流；选包内模板 `templates/tela/`，规则见 `skills/python-script-generator/references/tela-engine.md`。能力不足也照用户指定执行，但必须提示哪道门没过 |
+| 用户明说「用 Tela / tela」，或配置 `engine_policy.preference=tela` | `tela` | 不索取工作流；选包内模板 `templates/tela/`，规则见 `skills/python-script-generator/references/tela-engine.md`。**build 时仍要过四道门**：能验证且任一门失败就路由失败，不静默改 ComfyUI；`H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning |
 | 用户明说「用 ComfyUI」，或给了自己的 API 工作流 | `comfyui` | 走工作流分析与映射（本文件其余各节） |
 | 没说，四道能力门全过（或本机只有 Tela） | `tela` | 告知用户「本机能力满足，按 Tela 建」；权限、权重下载确认门不变 |
 | 没说，能力门未过（AMD / 无 CUDA / sm_75/80 / 缺权重 / 缺模板），ComfyUI 可用 | `comfyui` | 告知用户没过的门（例如「AMD 显卡不受 Tela 支持」），按 ComfyUI 走 |
 | 没说，两种都不可用 | **停下问用户** | 用 `USER_INPUT_GUIDE.md §0.6` 的固定文案列出两种的准备成本；**不许猜，也不许因为某种更方便就替用户选** |
 
-- 路由只发生在建工程时：`project create` 把结论写死成 `engine` + `engine_route`；配置里写 `engine: auto` 表示每次构建重新过能力门，构建后仍然落成具体引擎。
+- 路由只发生在建工程时：`project create` 把结论写死成 `engine` + `engine_route`；配置里写 `engine: auto` 表示每次构建重新过能力门，构建后仍然落成具体引擎。已有工程没写 `engine` 时保留 `project.json.engine`（`existing_project`），不重新路由；要换引擎用 `project engine refresh`，默认只报告，`--yes` 确认才改。
 - 权重缺失不允许在生成期静默回退 ComfyUI：路由阶段可以选 ComfyUI，引擎定了之后再缺权重就是硬失败。
 
 - 只要提示词 / 设计 / 反推报告、`image_only`、Galgame 纯文本 → **不判引擎、不探测、不启动任何引擎**。

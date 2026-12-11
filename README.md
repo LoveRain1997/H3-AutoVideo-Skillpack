@@ -79,7 +79,7 @@ python scripts/h3av.py compat                                  # 版本支持范
 
 实际生成需要本机装好执行引擎（ComfyUI 或 Tela、模型与权重）；只写提示词 / 管理工程则不需要。
 
-新工程默认按 **Capability-aware Tela-first** 选引擎：runtime（Tela ≥0.4.31）、hardware（NVIDIA sm_86/89/120/121）、weights（可用 Ref2VA 权重）、templates（`tela-video-ref2va.json`）四道门全过才默认 Tela；AMD、无 CUDA、sm_75/80、缺权重或模板的机器落 ComfyUI，并把没过的门写进 `task/build-config.json` 的 `engine_route`。用户显式指定永远优先；两者都不可用则要求用户指定，不擅自生成。旧工程不写 `engine` 仍按 ComfyUI 走，已有 ComfyUI 工程不会被自动迁移。
+新工程默认按 **Capability-aware Tela-first** 选引擎：runtime（Tela ≥0.4.31）、hardware（NVIDIA sm_86/89/120/121）、weights（可用 Ref2VA 权重）、templates（`tela-video-ref2va.json`）四道门全过才默认 Tela；AMD、无 CUDA、sm_75/80、缺权重或模板的机器落 ComfyUI，并把没过的门写进 `task/build-config.json` 的 `engine_route`。用户显式指定永远优先；但显式 Tela 在 build 时也要过四道门，不可用就失败，不会静默改 ComfyUI；两者都不可用则要求用户指定，不擅自生成。旧工程不写 `engine` 仍保留 `project.json` 的声明，已有 ComfyUI 工程不会被自动迁移。要重检并换引擎用 `project engine refresh`：默认只报告，`--yes` 确认后才更新配置，证据写 `task/engine-route/history.json`。
 
 | 想做什么 | 入口 |
 |---|---|

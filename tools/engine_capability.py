@@ -170,6 +170,7 @@ def collect_facts(repo: Path = REPO, mode: str = "dance",
     return {
         "schema": "engine-facts/v1",
         "mode": mode,
+        "probe_disabled": bool(os.environ.get("H3AV_DISABLE_TELA_PROBE")),
         "tela": {"runtime": runtime,
                  "hardware": hardware,
                  "weights": probe_weights(repo, tela_bin) if runtime.get("installed") else
@@ -203,30 +204,51 @@ def evaluate_gates(facts: dict) -> dict:
 
 
 def decide(cfg: dict, facts: dict) -> dict:
-    """按优先级给出引擎结论。纯函数，便于单测；不读环境、不探测。"""
+    """按优先级给出引擎结论。纯函数，便于单测；不读环境、不探测。
+
+    显式 Tela 的硬规则：能验证且四门未全过 → 不给引擎并带 error，由调用方失败；
+    探测被显式关闭（H3AV_DISABLE_TELA_PROBE）时无法验证，按声明放行并留 warning。
+    已有工程的 engine 属于历史声明：保留，不重路由，能力不足只警告。
+    """
     mode = str(cfg.get("mode") or (facts or {}).get("mode") or "dance")
     declared = str(cfg.get("engine") or "").strip().lower()
     explicit = cfg.get("engine_policy") if isinstance(cfg.get("engine_policy"), dict) else {}
     pref = str(explicit.get("preference") or "").strip().lower()
+    existing = str(cfg.get("existing_engine") or "").strip().lower()
     user_workflow = bool(cfg.get("user_supplied_workflow")
                          or explicit.get("comfyui_workflow_supplied"))
+    probe_disabled = bool((facts or {}).get("probe_disabled"))
     gate_doc = evaluate_gates(facts or {})
     gates = gate_doc["gates"]
     failed = [k for k, v in gates.items() if not v["ok"]]
     reasons = [f"{k}: {v['reason'] or '未通过'}" for k, v in gates.items() if not v["ok"]]
     comfy = (facts or {}).get("comfyui") or {"available": True}
 
-    def out(engine, source, why, warnings=None, ask=False):
+    def out(engine, source, why, warnings=None, ask=False, error=""):
         return {"schema": SCHEMA, "mode": mode, "engine": engine, "source": source,
-                "ask_user": ask, "reasons": why, "warnings": warnings or [],
+                "ask_user": ask, "error": error, "reasons": why, "warnings": warnings or [],
                 "gates": gates, "tela_ready": gate_doc["tela_ready"]}
 
     chosen = declared if declared in ENGINES else (pref if pref in ENGINES else "")
     if chosen:
-        warnings = []
         if chosen == "tela" and not gate_doc["tela_ready"]:
-            warnings.append("用户显式指定 Tela，但能力门未全过：" + "；".join(reasons))
-        return out(chosen, "explicit", [f"用户显式指定 {chosen}"], warnings)
+            if probe_disabled:
+                return out("tela", "explicit",
+                           [f"用户显式指定 {chosen}（探测被关闭，未验证能力）"],
+                           ["H3AV_DISABLE_TELA_PROBE=1：按声明放行，能力未验证"])
+            return out("", "explicit_unavailable",
+                       [f"用户显式指定 {chosen}，但当前机器不满足 Tela 能力门"] + reasons,
+                       ask=True,
+                       error="显式指定 Tela 但不可用：" + "；".join(reasons)
+                             + "。请修复 Tela（硬件 / 权重 / 版本 / 模板）或改用 ComfyUI")
+        return out(chosen, "explicit", [f"用户显式指定 {chosen}"])
+
+    if existing in ENGINES:
+        warnings = []
+        if existing == "tela" and not gate_doc["tela_ready"] and not probe_disabled:
+            warnings.append("已有工程声明 tela，但当前能力门未全过：" + "；".join(reasons))
+        return out(existing, "existing_project",
+                   [f"已有工程声明 engine={existing}：保留，不重新路由"], warnings)
 
     if user_workflow:
         return out("comfyui", "user_workflow",
@@ -243,7 +265,9 @@ def decide(cfg: dict, facts: dict) -> dict:
     if comfy.get("available", True):
         return out("comfyui", "capability_fallback",
                    ["Tela 能力门未通过，改用 ComfyUI"] + reasons)
-    return out("", "no_engine", ["Tela 与 ComfyUI 都不可用"] + reasons, ask=True)
+    return out("", "no_engine", ["Tela 与 ComfyUI 都不可用"] + reasons, ask=True,
+               error="Tela 与 ComfyUI 都不可用：" + "；".join(reasons))
+
 
 
 def route_new_project(cfg: dict, repo: Path = REPO, *, facts: dict | None = None) -> dict:

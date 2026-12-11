@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 
@@ -95,11 +97,29 @@ def test_explicit_comfyui_wins_over_ready_tela():
     assert doc["warnings"] == []
 
 
-def test_explicit_tela_on_unsupported_hardware_is_honored_with_warning():
+def test_explicit_tela_on_unsupported_hardware_fails_loudly():
     doc = route({"mode": "dance", "engine": "tela"}, facts(hardware="unsupported"))
+    assert doc["engine"] == ""
+    assert doc["source"] == "explicit_unavailable"
+    assert doc["error"]
+    assert any("hardware" in r for r in doc["reasons"])
+
+
+def test_explicit_tela_with_probe_disabled_is_honored_with_warning():
+    f = facts(hardware="unsupported")
+    f["probe_disabled"] = True
+    doc = route({"mode": "dance", "engine": "tela"}, f)
     assert doc["engine"] == "tela"
+    assert doc["warnings"], "探测关闭时无法验证，必须留 warning"
     assert doc["source"] == "explicit"
-    assert doc["warnings"], "显式指定不支持的引擎必须留警告，不能静默"
+
+
+def test_existing_project_engine_is_preserved_not_rerouted():
+    doc = route({"mode": "dance", "existing_engine": "tela"},
+                facts(hardware="unsupported"))
+    assert doc["engine"] == "tela"
+    assert doc["source"] == "existing_project"
+    assert doc["warnings"], "已有工程能力不足只警告，不改路由"
 
 
 def test_preference_counts_as_explicit():
@@ -180,6 +200,62 @@ def test_resolve_route_declared_engine_no_probe():
     assert doc["engine"] == "tela" and doc["source"] == "explicit"
 
 
+# ---------------------------------------------------------------- P8-A：G1/G2
+def _shim(build, monkeypatch, fact_doc):
+    import types
+    monkeypatch.setattr(build, "find_skillpack_root", lambda cfg: REPO)
+    monkeypatch.setattr(build, "load_repo_module", lambda *a: types.SimpleNamespace(
+        route_new_project=lambda cfg, repo: ec.decide(cfg, fact_doc)))
+
+
+def test_explicit_tela_build_passes_when_all_gates_ready(monkeypatch):
+    build = _load_build_module()
+    _shim(build, monkeypatch, facts())
+    doc = build.resolve_engine_route({"mode": "dance", "engine": "tela"}, REPO)
+    assert doc["engine"] == "tela" and doc["source"] == "explicit"
+    assert doc["tela_ready"] is True
+
+
+def test_explicit_tela_build_fails_when_any_gate_fails(monkeypatch):
+    build = _load_build_module()
+    _shim(build, monkeypatch, facts(weight_ok=False))
+    with pytest.raises(build.BuildError) as ei:
+        build.resolve_engine_route({"mode": "dance", "engine": "tela"}, REPO)
+    assert "weights" in str(ei.value)
+
+
+def test_explicit_tela_with_probe_disabled_builds_with_warning(monkeypatch):
+    build = _load_build_module()
+    monkeypatch.setenv("H3AV_DISABLE_TELA_PROBE", "1")
+    doc = build.resolve_engine_route({"mode": "dance", "engine": "tela"}, REPO)
+    assert doc["engine"] == "tela"
+    assert doc["warnings"], "探测关闭时必须留下未验证 warning"
+
+
+def test_existing_project_engine_tela_is_preserved(tmp_path):
+    build = _load_build_module()
+    (tmp_path / "project.json").write_text(json.dumps({"engine": "tela"}),
+                                           encoding="utf-8")
+    doc = build.resolve_engine_route({"mode": "dance"}, tmp_path)
+    assert doc["engine"] == "tela" and doc["source"] == "existing_project"
+
+
+def test_existing_project_engine_comfyui_is_preserved(tmp_path):
+    build = _load_build_module()
+    (tmp_path / "project.json").write_text(json.dumps({"engine": "comfyui"}),
+                                           encoding="utf-8")
+    doc = build.resolve_engine_route({"mode": "dance"}, tmp_path)
+    assert doc["engine"] == "comfyui" and doc["source"] == "existing_project"
+
+
+def test_no_engine_anywhere_stays_legacy_comfyui(tmp_path):
+    build = _load_build_module()
+    (tmp_path / "project.json").write_text(json.dumps({"mode": "dance"}),
+                                           encoding="utf-8")
+    doc = build.resolve_engine_route({"mode": "dance"}, tmp_path)
+    assert doc["engine"] == "comfyui" and doc["source"] == "legacy_default"
+
+
 def test_resolve_route_auto_uses_capability(monkeypatch):
     build = _load_build_module()
     fake = ec.decide({"mode": "dance"}, facts())
@@ -213,7 +289,7 @@ def test_resolve_route_auto_asks_when_no_engine(monkeypatch):
     try:
         build.resolve_engine_route({"mode": "dance", "engine": "auto"}, REPO)
     except build.BuildError as exc:
-        assert "显式" in str(exc)
+        assert "不可用" in str(exc) or "显式" in str(exc)
     else:  # pragma: no cover
         raise AssertionError("两者都不可用时应当要求用户指定，而不是自己选一个")
 
