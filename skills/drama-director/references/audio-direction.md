@@ -36,6 +36,80 @@
 
 **`VOICE-*` 与 `(S1)` 不是一回事。** `VOICE-*` 是跨 Job 的角色声线；`(S1)` 是某一条 H3 提示词内部“第几个真正发声的声音”，按该 Job 内实际发声顺序编号，不跨 Job 保持。交付说明里写清这条约定，避免读者误以为同一角色必须永远是 S1。
 
+### 1.1 一个角色一份基础声线，变体必须有范围
+
+- 同一 `character_id` + 同一 `language` 只能有一个 `voice_kind=base`；出现两个基础 Profile 是错误，不是“两个都可以试试”。
+- 一个角色说中文和英文，可以各有一份 base，但应共享同一个 `voice_family_id`，保留可识别的声音特征。
+- 年龄跳跃、伪装、变声、电话/面具处理，用 `voice_kind=variant` + `variant_of` + `scope`；不能覆盖基础 Profile。
+- 多集项目从 `series_context_ref` 指向的系列权威读取同一 Voice Family；每集只引用/快照，不自由重写一份“相似但不同”的英文描述。
+- `profile_version` 记录有意变更；`description_hash` 由 `tools/voice_profile_hash.py` 生成，不让 AI 手算。
+
+### 1.2 固定声线描述逐字复用
+
+`voice_description` 只写稳定识别特征，推荐结构：
+
+```text
+[perceived vocal age/register] + [pitch range] + [timbre/resonance] +
+[natural speaking cadence] + [accent/pronunciation] + [distinctive stable texture]
+```
+
+例如：
+
+```text
+An adult woman with a medium-low register, warm chest resonance,
+a naturally soft and slightly husky timbre, clear Mandarin articulation,
+a measured natural cadence, and a subtle northern Mandarin accent.
+```
+
+- 这段文字在每一个需要她发声的独立 Job 中**逐字相同**；不要为了英语更顺口改同义句。
+- 固定描述不写“always quiet and gentle”这类情绪/音量；情绪写在 `delivery`。
+- 同一 Job 首次发声给稳定识别短语 + `(Sx)`，后续 Shot 继续同一个 `(Sx)`，不再重新发明声线形容词。
+- 每个 Job 是独立生成，不能假设模型记得上一个 Job 的声线；每个 Job 首次发声处都要重新给出固定描述。
+- 没有真实参考音频时，只能说“用固定文字提高一致性”，不能声称已经克隆/锁定真实声纹。
+
+### 1.3 `<Audio N>`：音色参考不是整段音频复制
+
+H3 Ref2VA 可以用 `<Audio N>` 参考说话人的 voice timbre 与 delivery，但它必须绑定目标 speaker，关系写 `reference`：
+
+1. 只有用户提供、已确认、且当前工作流真实支持音频槽位时，才创建 `<Audio N>`。
+2. `subject_definitions` 说明该 Audio 是哪个 `<Subject N>` / `(Sx)` 的音色参考。
+3. `retention_analysis` 写 `reference`：只参考音色/演绎，不复制参考音频中的原台词与声音信号。
+4. 角色发声仍使用同一个 `(Sx)`；音频定义里不另起新编号。
+5. 参考音频的原台词不得自动进入新剧本；要复用原台词必须用户明确要求。
+6. 模板/工作流没有音频输入时，不得只在文字里写 `<Audio N>` 假装已注入。
+7. 如果 `<Audio N>` 是音乐/声床/完整音轨，不能把它误用为人物 voice reference；整段音频复用才是 `fully_copy`。
+
+### 1.4 文学人物声音与声学声线分开
+
+`dialogue_voice` 是文学/语言习惯：词汇、句式、口头禅、回避方式、潜台词。`voice_identity` 是声学身份：音区、音色、口音、语速、共鸣。两者可以互相解释，但不能互相替代：
+
+- 上游 `story-developer` 写人物“怎么说话”，可以提出声线 casting 方向，但标为 `creative_proposal`；
+- 下游 `drama-director` 才把它落成正式 `voice_profiles`；
+- 不要求用户填写 pitch/timbre 参数表；AI 先提案，只在参考音频归属不清、多个方向会显著改变作品、或伪装/变声逻辑不明时问一个关键问题。
+
+### 1.5 系列声线族：扩展系列上下文，不另建人物系统
+
+`series_context_ref` 指向的现有系列上下文文件可以增加一段可选的声线族索引，供多集项目共享：
+
+```json
+{
+  "voice_families": [
+    {
+      "voice_family_id": "VF-CHAR-001",
+      "character_id": "CHAR-001",
+      "base_voice_ids": {"Chinese": "VOICE-001", "English": "VOICE-002"},
+      "note": "same perceived age/register/timbre across languages"
+    }
+  ]
+}
+```
+
+- 这是**声线身份索引**，不是第二套 Character/Canon；人物欲望、关系、弧光仍以故事/系列上下文为准。
+- 0.14.0 **不为 `voice_families` 新增 JSON Schema 或构建器读取逻辑**：它是系列上下文文件里的可选项目级索引，由导演/评审手工核对。缺它不阻断构建，也不能被当成“已校验”。若将来要升级为硬合同，另立 schema 与测试，不让构建器悄悄读一个未声明的文件。
+- 每集 `voice_profiles` 从族里的 base 派生；若本集需要年龄/伪装/设备变体，写 `variant_of` + `scope`，不改 base。
+- 系列上下文只提供稳定身份，不替本集决定每条台词的 `delivery`；本集情绪仍由导演设计。
+- 没有系列上下文时，单集内仍必须遵守“一角色一语言一 base”；不能因为项目只有一集就允许两个基础声线。
+
 ## 2. 对白的六种发声方式
 
 `dialogue_lines[].vocal_mode` 必须逐条声明。它们决定画面该不该有口型，以及提示词用哪种句式。
@@ -127,7 +201,7 @@
 ## 7. 写作顺序（与画面同一条时间轴）
 
 1. 读剧本，标出每一处发声：谁、对谁、在画面内还是外、说完没有。
-2. 建 `voice_profiles`，确认每个角色只有一份声线。
+2. 建 `voice_profiles`，确认每个角色每个语言只有一份基础声线；变体带 scope；运行 `tools/voice_profile_hash.py --check`。
 3. 逐条补 `vocal_mode` 与 `delivery`，把“说什么”与“怎么说”分开。
 4. 在 `scene_timeline` 上排对白与声音事件，标触发源；同步排表演与反应。
 5. 定 `audio_direction`：声床、画内音乐、配乐、空间、层次、静默策略。
@@ -143,4 +217,7 @@
 | 电话台词不写设备 | 声音变成画内人声 | 写明 phone speaker / filtered |
 | 对白、音乐、环境声三层混在一起 | 台词被盖住 | 对白在主描述最前；声景与配乐分字段 |
 | 跨 Job 假设声音自动延续 | 剪辑后音乐换调、环境声重置 | 写 `audio_handoff`，必要时用音频参考 |
+| 同一角色每个 Job 重写一份“差不多”的英文声线 | 声线漂移，听起来不是同一个人 | 固定 `voice_description` 逐字复用，`description_hash` 校验 |
+| 把 `<Audio N>` 当整段音频复制 | 参考音频原台词被带进新剧本 | 音色参考写 `reference`；整段复用才写 `fully_copy` |
+| 给同一角色建两个基础 Profile | 模型/执行层不知道用哪个声线 | 一个 base；语言/年龄/伪装用有 scope 的 variant |
 | 整段静音却没有设计 | 观众读到的是空白 | 要么写明静默的戏剧作用，要么给出真实声床 |

@@ -80,6 +80,16 @@ Compare the prompt with the declared reference authority. Check:
   - Declared pose and prop-state continuity.
 If the prompt changes an authoritative appearance dimension, require an explicit and temporally feasible appearance-change event. Do not treat a new camera angle or lighting description as an automatic costume change.
 
+5A. Visual State and Voice Identity
+Check both tracks independently; do not collapse them into one "character consistency" score.
+  - Identity stays one character while costume / hair / makeup / age / injury / disguise states may change with a declared scope and a feasible event.
+  - A new Job must receive the current appearance_state_asset_ids; a state change without an appearance_transition reason is a continuity question, not an automatic pass.
+  - One base Voice Profile per character per language. A variant must name variant_of and a scope.
+  - The fixed voice_description is reused verbatim across Jobs; emotion belongs in delivery and must not rewrite the base voice.
+  - The same speaker keeps one (Sx) across Shots inside one Job; a new independent Job may renumber (S1)/(S2), but VOICE-* must stay the same.
+  - An <Audio N> used for timbre is a `reference` bound to the target speaker's (Sx), not `fully_copy` of its original dialogue. If no audio slot exists, the prompt must not pretend one was injected.
+  - A fixed description does not prove a cloned voice; without a real reference audio, do not claim identity-level voice locking.
+
 6. Prop Ownership and State
 Track each important prop by:
   - Current holder.
@@ -107,6 +117,8 @@ Verify every reference:
   - Does not accidentally substitute a still-image reference for a video reference.
   - Does not confuse a runtime-generated still with native video or latent continuation.
   - Has a valid source Job when it depends on a previous generated frame.
+  - If an <Audio N> is a speaker's timbre reference, it is bound to that speaker's (Sx) and labelled `reference`; a complete pre-cut soundtrack is the only `fully_copy` case.
+  - If the workflow exposes no audio input, <Audio N> must not appear as if it were wired.
 A runtime reference slot may be reserved before its image exists. Treat a declared, valid pending runtime slot as intentional, not as a missing static asset.
 
 9. Cross-Instruction Conflict Scan
@@ -121,6 +133,8 @@ Read the complete prompt as one executable description. Look for:
   - Timeline order contradictions.
   - Multiple reference slots claiming incompatible authority over the same dimension.
   - Subject identity or slot numbering conflicts.
+  - The same character speaking with different fixed voice descriptions across Jobs, or the same (Sx) assigned to two different speakers inside one Job.
+  - A costume / injury / age state that silently replaces the state declared for the current Job.
 Do not merely search for keywords. Resolve the subject, time interval, camera and spatial relationship before reporting a conflict.
 
 10. Severity

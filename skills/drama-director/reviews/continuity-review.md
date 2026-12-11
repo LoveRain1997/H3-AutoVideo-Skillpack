@@ -6,12 +6,16 @@
 2. 空间关系是否稳定（谁在谁左边、门在哪、镜头在轴哪侧）？越轴有没有动机？
 3. 方案里要求的效果，用现有模型/工作流真的做得出来吗？做不到的部分有没有降级说明？
 4. 每个 job 的时长装得下它要求的动作与台词吗？
+5. 每个 job 的 `appearance_state_asset_ids` 是否是剧情当前有效的状态？换装、妆发、伤势、年龄、伪装的变化有没有 `appearance_transition.kind + reason`？旧状态有没有因为 reference-map 自动继承而被错误续期？跨 Scene 的状态变化机检不自动比较，必须人工对照相邻 Scene 的边界。
+6. 同一角色在所有发声 Job 中是否复用了同一份固定 `voice_description`？同一 Job 内同一人物是否始终使用同一个 `(Sx)`？`VOICE-*` 有没有在转场后悄悄换人？
+7. 音色参考 `<Audio N>` 是否只写 `reference`、绑定正确 speaker，并且没有把原台词/整段音频当成本段内容？
 
 ## 证据要求
 
-- 引用相邻 `job_id` 对（A→B）+ 具体字段（characters/props/camera/world）。
+- 引用相邻 `job_id` 对（A→B）+ 具体字段（characters/props/camera/world/appearance_state）。
 - 可执行性问题要指到能力证据（工作流字段、模型能力、参考图槽位）。
 - 时长问题要给"承诺的动作链需要几拍 / 窗口有几拍"。
+- 声线问题要给 `VOICE-*`、`line_id` 和两个 Job 的固定描述文本差异；不能用"感觉不像"代替证据。
 
 ## 常见误判
 

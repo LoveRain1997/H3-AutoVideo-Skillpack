@@ -1171,6 +1171,13 @@ def _scope_hits(scope: str, sid: str, index: int) -> bool:
     return False
 
 
+def _scope_hits_value(value, sid: str, index: int) -> bool:
+    """assets[].scope (string) or effective_scope (list of strings)."""
+    if isinstance(value, (list, tuple, set)):
+        return any(_scope_hits(str(v), sid, index) for v in value)
+    return _scope_hits(str(value or ""), sid, index)
+
+
 def _comfy_slot_label(scene_map: dict, i: int) -> str:
     """ComfyUI 的图片输入槽：按真实映射的节点号 + 字段给出（字段里 {i} 就地展开）。"""
     ii = (scene_map or {}).get("image_input")
@@ -1225,6 +1232,9 @@ def _entry_from_asset(a: dict, key: str = "") -> dict:
         "controls": list(a.get("controls") or []),
         "preserve": list(a.get("preserve") or []),
         "forbid": list(a.get("forbid") or []),
+        "character_id": str(a.get("character_id") or ""),
+        "state_key": str(a.get("state_key") or ""),
+        "authority_dimensions": list(a.get("authority_dimensions") or []),
         "crop": a.get("crop"),
     }
 
@@ -1440,7 +1450,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             # 音频走 video_map.audio_input 那条独立通道。
             if str(lab).lower().startswith("<audio"):
                 continue
-            if not _scope_hits(a.get("scope"), sid, idx + 1):
+            if not _scope_hits_value(a.get("effective_scope") or a.get("scope"), sid, idx + 1):
                 continue
             e = _entry_from_asset(a, lab)
             if not e["file"] or e["asset_id"] in have_ids:
@@ -1451,6 +1461,25 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             have_ids.add(e["asset_id"])
             have_files.add(e["file"])
         entries = base + baseline
+
+        # 同一角色同一维度只能有一个当前权威图；两个都声称时报告并停下，
+        # 不按数组顺序或 Picture 编号自动裁决。旧 reference-map 没有这些字段时
+        # 不进入此检查，保持兼容。
+        claimed: dict[tuple[str, str], str] = {}
+        for e in entries:
+            cid = e.get("character_id")
+            if not cid:
+                continue
+            for dim in e.get("authority_dimensions") or []:
+                key = (str(cid), str(dim))
+                prev = claimed.get(key)
+                if prev and prev != e["asset_id"]:
+                    errs.append(
+                        f"段 {sid}: 角色 {cid} 的权威维度 {dim!r} 同时由 {prev} 与 "
+                        f"{e['asset_id']} 声称；请删掉一个、缩窄 effective_scope 或写 forbid，"
+                        "不要按顺序自动选一个")
+                else:
+                    claimed[key] = e["asset_id"]
 
         # 运行时参考帧占位：与静态图一起排 Picture 编号 / 输入槽，但不要求图片现在存在。
         # 依赖只落在显式声明的段上：其它段照旧独立，不串成一条长链。

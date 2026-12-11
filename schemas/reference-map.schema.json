@@ -155,6 +155,33 @@
           "source": {
             "type": "string"
           },
+          "character_id": {
+            "type": "string",
+            "description": "Optional story character this asset belongs to, e.g. CHAR-001. Use for per-dimension/state scoping."
+          },
+          "asset_id": {
+            "type": "string",
+            "pattern": "^AST-[A-Za-z0-9-]+$",
+            "description": "Optional asset-registry id this reference implements."
+          },
+          "state_key": {
+            "type": "string",
+            "description": "Optional visual state key this reference is authoritative for, e.g. evening_dress."
+          },
+          "authority_dimensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional explicit dimension list; must stay consistent with controls/preserve/forbid."
+          },
+          "effective_scope": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional machine-readable scope: all, episode:EP01, scene:SC04, shot:SH12, job:S07."
+          },
           "crop": {
             "type": "object",
             "description": "导演明确指定的拼版图局部裁剪（确定性操作，按此区域生成图片副本）；省略 = 用整图。脚本按指定区域裁剪，绝不自行猜测图片里哪个区域最有用。",

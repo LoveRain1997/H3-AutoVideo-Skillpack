@@ -35,6 +35,40 @@
 - 如果新状态只在某一镜出现、之后不再延续，优先写进镜头设计，不必升级为全片资产。
 - 如果新状态会跨 Job 延续，必须登记为稳定状态资产，并在 `handoff` 里声明。
 
+### 2.1 状态包：同一身份可以组合多个状态
+
+一个角色的当前外观可以由多个状态资产组合，不需要把脸、服装、血迹拆成互相冲突的三个“人物”：
+
+```text
+CHAR-001
+  identity: AST-CHAR-001-IDENTITY
+  costume: AST-CHAR-001-COSTUME-EVENING
+  hair_makeup: AST-CHAR-001-HAIR-EVENING
+  condition: AST-CHAR-001-CONDITION-CLEAN
+```
+
+`asset-registry` 的 `state_family` 可选 `identity / costume / hair_makeup / condition / age_stage / disguise / prop`。`state_key` 写项目语义名，不写 `final_v2`。`variant_of` / `canonical_asset_id` 仍然指向同一身份根，不形成环。
+
+### 2.2 状态必须有生效范围，旧状态不会自动续期
+
+每个状态至少能回答“从哪一场/哪一镜到哪一场/哪一镜有效”。`effective_scope` 可写 `all`、`episode:EP01`、`scene:SC04`、`shot:SH12`、`job:S07`。
+
+- 上一场红裙进入下一场制服，必须有一个换装/时间跳跃事件；不能因为 reference-map 自动继承继续用红裙。
+- 机位、灯光、色温变化不构成换装；上一 Job 的生成漂移也不构成新状态。
+- 同一 Job 的 `handoff_in` / `handoff_out` 携带当前 `appearance_state_asset_ids`；`handoff_in.appearance_transition` 用 `kind + reason` 解释跨边界变化。
+- 如果相邻 Job 的状态集合不同却没有 transition 声明，编译器报 `APPEARANCE_STATE_CHANGED_WITHOUT_TRANSITION`，交评审判断是换装还是继承错误。该机检只在同一 Scene 的相邻 Job 之间执行；跨 Scene 的变化不会被自动比较，导演必须在 `handoff_in.appearance_transition` 里显式写清，评审按 §3 清单检查。
+
+### 2.3 身份实例：什么时候可以有两个 Subject
+
+同一故事人物通常只有一个 `<Subject N>`。只有画面同时出现两个可分别呈现的实例（过去的自己与现在的自己、镜面、分屏、双胞胎同框）时，才需要两个 Subject，并显式映射回：
+
+- 两个实例是不是同一 `character_id`；
+- 各自对应哪个时间/年龄/状态；
+- 谁在说话、谁发出声音；
+- 身体互换/附身时，意识身份、身体外观、声音身份分别跟随哪一边。
+
+双胞胎、替身、复制体、伪装身份按故事事实建立不同 Character ID；不能因为脸相似就合并，也不能因为换装就新建 Subject。
+
 ## 3. 参考帧只继承声明的维度
 
 上一段视频提取的参考帧（`generated_video_frame`）不是“万能上一帧”。它只继承声明过的维度：
@@ -67,7 +101,12 @@
 
 - [ ] 这是身份变化，还是服装/道具状态变化？
 - [ ] 这个状态会跨镜/跨 Job 延续吗？需要新资产吗？
+- [ ] 状态的生效范围写清了吗？下一场换装后旧图是否被错误继承？
+- [ ] 相邻 Job 的状态变化有 `appearance_transition.kind + reason` 吗？
+- [ ] 跨 Scene 的换装、卸妆、伤愈、年龄跳跃是否也写了 transition（机检不会自动比较跨 Scene 状态）？
+- [ ] `effective_scope` 是数组时，是否确认每个命中段都真的是该状态的生效段，而不是把“素材可继承”当成“状态续期”？
 - [ ] 新建了状态资产，但有没有误新建 `<Subject N>`？
+- [ ] 同一人物同框的两个实例，是否映射回同一 Character 及不同时间状态？
 - [ ] 运行时参考帧只继承了声明的维度吗？
 - [ ] 没有真实尾帧时，有没有假装连续？
 - [ ] `reference-map.json` 仍是唯一权威吗？

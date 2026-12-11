@@ -139,5 +139,15 @@
 - 新增 `references/narrative/screenplay-delivery.md`：完整短剧成稿九项、单集/多集/系列单元剧分流、`00-delivery.md` 模板、分场正文格式、结尾兑现、交棒与检查表；明确大纲、梗概、分集表、“省略”不能冒充完整剧本，交付级别必须诚实。
 - `story-developer`、`screenplay-writing`、`novel-writing`、`creator-interview-protocol`、`narrative/README` 同步；短剧进入写作前先定作品形态，剧本阶段仍不受 H3 单 Job 15 秒限制。
 - `story-regression-cases.md` 扩到 STORY-01–19：新增完整短剧、按 AI 判断直接完成、爱情、悬疑、12 集连续剧、喜剧、完整剧本交导演不重编。必须真实模型会话执行，未运行只能记 `NOT_RUN`。
-- Tests：`tests/test_story_development_contract.py` 21 项通过；全量 1278 passed / 43 skipped。行为回归与真实剧本质量 `NOT_RUN`，不得把合同测试当创作能力验证。
+- Tests：`tests/test_story_development_contract.py` 22 项通过；全量 1279 passed / 43 skipped。行为回归与真实剧本质量 `NOT_RUN`，不得把合同测试当创作能力验证。
+
+## Rev0.14.0 — 角色连续性与多模态权威 (2026-12-12)
+
+- 身份与外观状态拆开：`handoff.characters[].appearance_state_asset_ids`、`handoff.appearance_transition(kind+reason)`；asset-registry 增 `state_family/effective_scope`，reference-map 增 `character_id/asset_id/state_key/authority_dimensions/effective_scope`，reference-registry 增妆发/年龄/伤势/身体状态/饰品/胡须/表情等可选权威维度。
+- 修复 Job Context 声线漏选：实际发声行不再依赖 `voice_profile_id` 是否存在；缺失/未知/角色不匹配写 `voice_binding_errors`，仍保留该角色 base profile；新增 `speaker_bindings`、`voice_profile_hashes`、`appearance_state` 与外观连续性警告。
+- `voiceProfile` 增 `voice_family_id/voice_kind/variant_of/scope/profile_version/description_hash`；同一角色同一语言只允许一个 base，variant 必须有 scope；新增 `tools/voice_profile_hash.py` 生成/检查固定声线描述 hash。
+- `drama.py` 增声线注册/绑定/hash 检查与外观状态资产 owner/active/transition 检查；固定描述缺失、音色参考未注入只记 `N_*`，不冒充听辨质量。
+- 文档同步：ASSET-STATES 状态包/时间范围/双胞胎与身体互换；reference-mapper 对象/维度/时间/不继承与服装模特边界；audio-direction 固定声线、`<Audio N>` reference vs `fully_copy`、系列声线族；h3-prompt-integrity 与 G2/G3 审计加视觉状态/声音身份两条轨道；人物与连续性评审加声线漂移与外观状态证据。
+- `templates/build.py` 消费 `effective_scope`（数组任一命中），并把 `character_id/state_key/authority_dimensions` 带进参考条目；同一角色同一维度被两张图同时声称时直接报冲突，不按数组顺序或 Picture 编号自动选。跨 Scene 外观状态仍由评审人工比较。
+- Tests：新增 `tests/test_character_continuity_contract.py` 19 项、`test_reference_scope.py` 4 项新增；全量 1302 passed / 43 skipped。真实同脸/同服装/同声线回归 `NOT_RUN`，未启动模型、未连 ComfyUI/Tela。
 

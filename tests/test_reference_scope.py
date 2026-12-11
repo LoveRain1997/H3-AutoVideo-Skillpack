@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -49,6 +50,21 @@ class ScopeRangeTests(unittest.TestCase):
         self.assertTrue(self.build._scope_hits("全片", "S09", 9))
         self.assertFalse(self.build._scope_hits("S13", "S12", 12))
 
+    def test_effective_scope_list_hits_any_entry(self):
+        self.assertTrue(self.build._scope_hits_value(["all"], "S09", 9))
+        self.assertTrue(self.build._scope_hits_value(["S01-S05", "S13"], "S13", 13))
+        self.assertFalse(self.build._scope_hits_value(["S01-S05"], "S13", 13))
+
+    def test_entry_keeps_character_authority_fields(self):
+        entry = self.build._entry_from_asset({
+            "label": "<Picture 2>", "source": "refs/a.png",
+            "character_id": "CHAR-A", "state_key": "evening",
+            "authority_dimensions": ["costume", "hair_makeup"],
+        }, "<Picture 2>")
+        self.assertEqual("CHAR-A", entry["character_id"])
+        self.assertEqual(["costume", "hair_makeup"], entry["authority_dimensions"])
+        self.assertEqual("evening", entry["state_key"])
+
 
 class DuplicateLabelTests(unittest.TestCase):
     def setUp(self):
@@ -74,6 +90,40 @@ class DuplicateLabelTests(unittest.TestCase):
         labels = self.build._map_assets(doc)
         ids = [self.build._entry_from_asset(a, k)["asset_id"] for k, a in labels.items()]
         self.assertEqual(len(ids), len(set(ids)), ids)
+
+
+class AuthorityConflictTests(unittest.TestCase):
+    """同一角色同一维度不能由两张当前有效的图同时声称。"""
+
+    def setUp(self):
+        self.build = load_build()
+
+    def _resolve(self, assets):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for a in assets:
+                (root / a["source"]).write_bytes(b"x")
+            doc = {"assets": assets}
+            return self.build.resolve_reference_plan(
+                doc, [{"id": "S01"}], "comfyui", {}, root)
+
+    def test_same_character_same_dimension_reports_conflict(self):
+        _, errs = self._resolve([
+            {"label": "<Picture 1>", "source": "a.png", "character_id": "CHAR-A",
+             "authority_dimensions": ["costume"], "scope": "all"},
+            {"label": "<Picture 2>", "source": "b.png", "character_id": "CHAR-A",
+             "authority_dimensions": ["costume"], "scope": "all"},
+        ])
+        self.assertTrue(any("权威维度" in e and "CHAR-A" in e for e in errs), errs)
+
+    def test_different_dimensions_do_not_conflict(self):
+        _, errs = self._resolve([
+            {"label": "<Picture 1>", "source": "a.png", "character_id": "CHAR-A",
+             "authority_dimensions": ["costume"], "scope": "all"},
+            {"label": "<Picture 2>", "source": "b.png", "character_id": "CHAR-A",
+             "authority_dimensions": ["hair_makeup"], "scope": "all"},
+        ])
+        self.assertFalse(any("权威维度" in e for e in errs), errs)
 
 
 class AudioAssetTests(unittest.TestCase):
