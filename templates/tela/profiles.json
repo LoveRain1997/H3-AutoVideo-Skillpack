@@ -247,41 +247,95 @@
     "units": {
       "image.t2i": {
         "task_mode": "image.t2i",
-        "weight": {"checkpoint": "minimax_h3_image_pruned_bf16.safetensors", "quant": "dit=bf16,vae-video-dec=int8", "format": "BF16"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 0, "video": 0, "audio": 0},
+        "weight": {
+          "checkpoint": "minimax_h3_image_pruned_bf16.safetensors",
+          "quant": "dit=bf16,vae-video-dec=int8",
+          "format": "BF16"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 0,
+          "video": 0,
+          "audio": 0
+        },
         "conflicts": [],
         "consumed_by": null,
-        "workflow": null,
+        "workflow": "templates/tela/image/h3-image-t2i.json",
         "status": "unverified",
         "blocked_by": [
-          "H3-Image 独立模板未建（P1）：现有 templates/tela/tela-image.json 是 Ref2VA 主干 + frames:1 借道，不是 H3-Image 链",
-          "BF16 在 runtime_compatibility 里 auto_select=false；要么先验证，要么补 INT8 图片主干",
-          "没有 Runner 阶段消费该能力位"
+          "BF16 主干在 runtime_compatibility 里 auto_select=false；要么先验证，要么补 INT8 图片主干",
+          "没有 Runner 阶段消费该能力位：模板已建，但 runner 还没有 image 任务的执行分支"
         ],
-        "note": "登记的是目标形态，三项阻塞未解除前不得被任何解析自动选中。"
+        "note": "登记的是目标形态，三项阻塞未解除前不得被任何解析自动选中。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": true,
+          "evidence": "tela render --help 有 --image-vae auto|off|<path> 与 --frames <n>；TelaImage 是 Skillpack 内部映射名，不是 tela 的类名",
+          "params": [
+            "--image-vae",
+            "--frames",
+            "--quant"
+          ]
+        }
       },
       "image.i2i": {
         "task_mode": "image.i2i",
-        "weight": {"checkpoint": "minimax_h3_image_pruned_bf16.safetensors", "quant": "dit=bf16,vae-video-dec=int8", "format": "BF16"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 1, "video": 0, "audio": 0},
+        "weight": {
+          "checkpoint": "minimax_h3_image_pruned_bf16.safetensors",
+          "quant": "dit=bf16,vae-video-dec=int8",
+          "format": "BF16"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 1,
+          "video": 0,
+          "audio": 0
+        },
         "conflicts": [],
         "consumed_by": null,
-        "workflow": null,
+        "workflow": "templates/tela/image/h3-image-i2i.json",
         "status": "unverified",
         "blocked_by": [
-          "H3-Image 图生图模板未建（P1）",
-          "与 image.t2i 同一条权重阻塞（BF16 auto_select=false）",
-          "没有 Runner 阶段消费该能力位"
+          "BF16 主干在 runtime_compatibility 里 auto_select=false；要么先验证，要么补 INT8 图片主干",
+          "没有 Runner 阶段消费该能力位：模板已建，但 runner 还没有 image 任务的执行分支"
         ],
-        "note": "现有 tela-image.json 的 ref_image_* 是 Ref2VA 参考槽，不能当作 H3-Image 图生图已验证。"
+        "note": "现有 tela-image.json 的 ref_image_* 是 Ref2VA 参考槽，不能当作 H3-Image 图生图已验证。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": true,
+          "evidence": "0.5.4 的 --ref <path>[:<size>] 可作图片参考，配 --frames 1 出静态图",
+          "params": [
+            "--ref",
+            "--image-vae",
+            "--frames"
+          ]
+        }
       },
       "image.multi_ref": {
         "task_mode": "image.multi_ref",
-        "weight": {"checkpoint": "minimax_h3_image_pruned_bf16.safetensors", "quant": "dit=bf16,vae-video-dec=int8", "format": "BF16"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 8, "video": 0, "audio": 0},
+        "weight": {
+          "checkpoint": "minimax_h3_image_pruned_bf16.safetensors",
+          "quant": "dit=bf16,vae-video-dec=int8",
+          "format": "BF16"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 8,
+          "video": 0,
+          "audio": 0
+        },
         "conflicts": [],
         "consumed_by": null,
         "workflow": null,
@@ -290,13 +344,34 @@
           "多图参考的槽位数量来自 Ref2VA 模板（ref_image_0..7），H3-Image 链上未复核",
           "模板与消费者均未建"
         ],
-        "note": "8 个图片槽不是上游承诺的上限，只是当前模板给出的槽位，换模板要重新核对。"
+        "note": "8 个图片槽不是上游承诺的上限，只是当前模板给出的槽位，换模板要重新核对。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": true,
+          "evidence": "0.5.4 的 --ref 可重复；帮助里没给上限，槽位上限按模板为准",
+          "params": [
+            "--ref"
+          ]
+        }
       },
       "video.ref2va": {
         "task_mode": "video.ref2va",
-        "weight": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "quant": "dit=int8,vae-video-dec=int8", "format": "INT8"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 8, "video": 4, "audio": 1, "last_frame": 1},
+        "weight": {
+          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 8,
+          "video": 4,
+          "audio": 1,
+          "last_frame": 1
+        },
         "conflicts": [
           "chain_last_frame 与 batch 引导视频组合受 run_all.py 预检限制（真伪待 P0-0 B 实测）"
         ],
@@ -307,16 +382,39 @@
           "六项齐全，但没有真跑记录；status 只能是 unverified",
           "缺 business_regression 矩阵结果"
         ],
-        "note": "本仓库唯一真正接通的 Tela 链路：模板、Runner 消费者、权重与量化都齐。缺的是证据，不是代码。"
+        "note": "本仓库唯一真正接通的 Tela 链路：模板、Runner 消费者、权重与量化都齐。缺的是证据，不是代码。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": true,
+          "evidence": "现有 tela-video-ref2va.json 的槽位与 0.5.4 的 --ref 重复 + --audio generate 对应",
+          "params": [
+            "--ref",
+            "--audio",
+            "--quant"
+          ]
+        }
       },
       "video.fl2va": {
         "task_mode": "video.fl2va",
-        "weight": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "quant": "dit=int8,vae-video-dec=int8", "format": "INT8"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 2, "video": 0, "audio": 1, "first_frame": 1, "last_frame": 1},
+        "weight": {
+          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 2,
+          "video": 0,
+          "audio": 1,
+          "first_frame": 1,
+          "last_frame": 1
+        },
         "conflicts": [
-          "render.cpp:591-592 首尾帧不能与 batch --guides 同用",
-          "run_all.py:2418-2420 本地预检禁止首尾帧与参考图/引导视频/pins 同用；注释自称硬约束但无上游出处，待 P0-0 B 实测"
+          "run_all.py:2418-2420 本地预检禁止首尾帧与参考图/引导视频/pins 同用；该预检没有上游出处，待 P0-0 B 在 0.5.4 上实测"
         ],
         "consumed_by": null,
         "workflow": null,
@@ -326,52 +424,140 @@
           "首尾帧与参考能否同用未实测，预检在矩阵出来前不许改",
           "没有 Runner 阶段按 FL2VA 模式分流"
         ],
-        "note": "主干权重 covers 里已含 FL2VA，但模式分流未实现，不能因为权重支持就宣称能力可用。"
+        "note": "主干权重 covers 里已含 FL2VA，但模式分流未实现，不能因为权重支持就宣称能力可用。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": "unverified",
+          "evidence": "0.5.4 同时提供 --first-frame/--last-frame 与 --ref，但帮助未说明能否同用；本地预检禁止同用，真伪待 P0-0 B 实测",
+          "params": [
+            "--first-frame",
+            "--last-frame",
+            "--ref"
+          ]
+        }
       },
       "video.i2va": {
         "task_mode": "video.i2va",
-        "weight": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "quant": "dit=int8,vae-video-dec=int8", "format": "INT8"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 1, "video": 0, "audio": 1, "first_frame": 1},
-        "conflicts": [],
-        "consumed_by": null,
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": ["I2VA 独立模板未建（P2）", "没有 Runner 阶段按 I2VA 模式分流"],
-        "note": "当前可用的是 Ref2VA 模板的 ref_image_0 槽，语义等价但未按 I2VA 合同验证。"
-      },
-      "video.l2va": {
-        "task_mode": "video.l2va",
-        "weight": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "quant": "dit=int8,vae-video-dec=int8", "format": "INT8"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 1, "video": 0, "audio": 1, "last_frame": 1},
-        "conflicts": [],
-        "consumed_by": null,
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": ["L2VA 独立模板未建（P2）", "没有 Runner 阶段按 L2VA 模式分流"],
-        "note": "现有 chain_last_frame 槽属于 Ref2VA 的续接语义，不等于 L2VA 尾帧模式。"
-      },
-      "video.multi_audio": {
-        "task_mode": "video.multi_audio",
-        "weight": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "quant": "dit=int8,vae-video-dec=int8", "format": "INT8"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 0, "video": 0, "audio": 4},
+        "weight": {
+          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 1,
+          "video": 0,
+          "audio": 1,
+          "first_frame": 1
+        },
         "conflicts": [],
         "consumed_by": null,
         "workflow": null,
         "status": "unverified",
         "blocked_by": [
-          "多音频槽未登记：模板只有 ref_audio_0 一个槽",
-          "上游多音频轨的槽位上限与命名未核实"
+          "I2VA 独立模板未建（P2）",
+          "没有 Runner 阶段按 I2VA 模式分流"
         ],
-        "note": "音频槽数量必须来自模板或上游文档，不能按需假设。"
+        "note": "当前可用的是 Ref2VA 模板的 ref_image_0 槽，语义等价但未按 I2VA 合同验证。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": true,
+          "evidence": "0.5.4 有 --first-frame <path>",
+          "params": [
+            "--first-frame"
+          ]
+        }
+      },
+      "video.l2va": {
+        "task_mode": "video.l2va",
+        "weight": {
+          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 1,
+          "video": 0,
+          "audio": 1,
+          "last_frame": 1
+        },
+        "conflicts": [],
+        "consumed_by": null,
+        "workflow": null,
+        "status": "unverified",
+        "blocked_by": [
+          "L2VA 独立模板未建（P2）",
+          "没有 Runner 阶段按 L2VA 模式分流"
+        ],
+        "note": "现有 chain_last_frame 槽属于 Ref2VA 的续接语义，不等于 L2VA 尾帧模式。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": true,
+          "evidence": "0.5.4 有 --last-frame <path>",
+          "params": [
+            "--last-frame"
+          ]
+        }
+      },
+      "video.multi_audio": {
+        "task_mode": "video.multi_audio",
+        "weight": {
+          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 0,
+          "video": 0,
+          "audio": 4
+        },
+        "conflicts": [],
+        "consumed_by": null,
+        "workflow": null,
+        "status": "unverified",
+        "blocked_by": [
+          "0.5.4 不支持多音频：--audio 只接受单值",
+          "模板只有 ref_audio_0 一个槽"
+        ],
+        "note": "音频槽数量必须来自模板或上游文档，不能按需假设。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": false,
+          "evidence": "0.5.4 的 --audio 是单值 forced|generate|none|<path>，不支持多音频轨",
+          "params": []
+        }
       },
       "video.upscale": {
         "task_mode": "video.upscale",
-        "weight": {"checkpoint": null, "quant": null, "format": null},
-        "hardware": {"requires_cc": null, "min_vram_gb": null},
-        "input_slots": {"text": 0, "picture": 0, "video": 1, "audio": 0},
+        "weight": {
+          "checkpoint": null,
+          "quant": null,
+          "format": null
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": null
+        },
+        "input_slots": {
+          "text": 0,
+          "picture": 0,
+          "video": 1,
+          "audio": 0
+        },
         "conflicts": [
           "routes.cpp:195 超分必须走 upscaler 字段，不能塞进 model",
           "routes.cpp:226-228 standalone 超分不支持多帧视频输出"
@@ -380,55 +566,143 @@
         "workflow": null,
         "status": "unverified",
         "blocked_by": [
-          "权重与量化未登记（超分模型未确定）",
-          "超分应作用于全片合成后的母版，现有流程是逐段渲染，位置未定"
+          "0.5.4 未暴露超分入口（无 --upscaler）；0.5.19 才有 upscaler 字段",
+          "超分应作用于全片合成后的母版，逐段渲染会制造清晰度不一致"
         ],
-        "note": "超分放错位置会让各段清晰度不一致，这是流程问题，不是参数问题。"
+        "note": "超分放错位置会让各段清晰度不一致，这是流程问题，不是参数问题。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": false,
+          "evidence": "0.5.4 render --help 无 --upscaler；超分入口未暴露（0.5.19 源码才有 upscaler 字段）",
+          "params": []
+        }
       },
       "image.upscale": {
         "task_mode": "image.upscale",
-        "weight": {"checkpoint": null, "quant": null, "format": null},
-        "hardware": {"requires_cc": null, "min_vram_gb": null},
-        "input_slots": {"text": 0, "picture": 1, "video": 0, "audio": 0},
-        "conflicts": ["routes.cpp:195 必须走 upscaler 字段而不是 model"],
-        "consumed_by": null,
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": ["权重与量化未登记", "没有图片超分的执行阶段"],
-        "note": "与 video.upscale 共用同一限制，但输出类型不同，不能互相替代。"
-      },
-      "video.control_guides": {
-        "task_mode": "video.control_guides",
-        "weight": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "quant": "dit=int8,vae-video-dec=int8", "format": "INT8"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 0, "video": 1, "audio": 0, "guides": 2},
+        "weight": {
+          "checkpoint": null,
+          "quant": null,
+          "format": null
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": null
+        },
+        "input_slots": {
+          "text": 0,
+          "picture": 1,
+          "video": 0,
+          "audio": 0
+        },
         "conflicts": [
-          "render.cpp:256 --guides 不能与 video --ref 组合",
-          "render.cpp:260 --shots 不能与 --guides 组合"
+          "routes.cpp:195 必须走 upscaler 字段而不是 model"
         ],
         "consumed_by": null,
         "workflow": null,
         "status": "unverified",
-        "blocked_by": ["引导视频模板未建", "Runner 没有 guides 参数通道", "与 Ref2VA 的 ref_video_* 槽语义不同，不能混用"],
-        "note": "AddGuide 走的是 guide 通道，不是 ref_video；两者上游限制不同，混用会在运行时直接被拒。"
+        "blocked_by": [
+          "0.5.4 未暴露 --upscaler",
+          "没有图片超分的执行阶段"
+        ],
+        "note": "与 video.upscale 共用同一限制，但输出类型不同，不能互相替代。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": false,
+          "evidence": "0.5.4 render --help 无 --upscaler；图片超分同样未暴露",
+          "params": []
+        }
+      },
+      "video.control_guides": {
+        "task_mode": "video.control_guides",
+        "weight": {
+          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 0,
+          "video": 1,
+          "audio": 0,
+          "guides": 2
+        },
+        "conflicts": [
+          "0.5.4 没有 --guides 入口；--refmod 语义不同，不能替代"
+        ],
+        "consumed_by": null,
+        "workflow": null,
+        "status": "unverified",
+        "blocked_by": [
+          "0.5.4 无 --guides",
+          "Runner 没有 guides 参数通道",
+          "--refmod 是概念参考，与引导视频不是同一能力"
+        ],
+        "note": "AddGuide 走的是 guide 通道，不是 ref_video；两者上游限制不同，混用会在运行时直接被拒。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": false,
+          "evidence": "0.5.4 无 --guides；有 --refmod，但那是概念/风格参考，不是引导视频",
+          "params": []
+        }
       },
       "image.inpaint": {
         "task_mode": "image.inpaint",
-        "weight": {"checkpoint": null, "quant": null, "format": null},
-        "hardware": {"requires_cc": null, "min_vram_gb": null},
-        "input_slots": {"text": 1, "picture": 2, "video": 0, "audio": 0, "mask": 1},
+        "weight": {
+          "checkpoint": null,
+          "quant": null,
+          "format": null
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": null
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 2,
+          "video": 0,
+          "audio": 0,
+          "mask": 1
+        },
         "conflicts": [],
         "consumed_by": null,
         "workflow": null,
         "status": "unverified",
-        "blocked_by": ["局部重绘的模板、权重与 mask 槽均未核实", "没有执行阶段"],
-        "note": "先有上游参数核实，再谈登记；这里只占位说明它属于未接能力。"
+        "blocked_by": [
+          "局部重绘的模板、权重与 mask 槽均未核实",
+          "没有执行阶段"
+        ],
+        "note": "先有上游参数核实，再谈登记；这里只占位说明它属于未接能力。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": true,
+          "evidence": "0.5.4 有 --mask <path>[:invert|:grow=<px>|:feather=<px>] 与 --denoise <0..1>",
+          "params": [
+            "--mask",
+            "--denoise"
+          ]
+        }
       },
       "audio.generate": {
         "task_mode": "audio.generate",
-        "weight": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "quant": "dit=int8,vae-video-dec=int8", "format": "INT8"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 0, "video": 0, "audio": 0},
+        "weight": {
+          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 0,
+          "video": 0,
+          "audio": 0
+        },
         "conflicts": [],
         "consumed_by": "runner/run_all.py:render() 经模板 audio=generate 触发",
         "workflow": "templates/tela/tela-video-ref2va.json",
@@ -438,34 +712,88 @@
           "依赖 base_stack 的 audio_vae（minimax_h3_audio_vae_fp32）在场",
           "没有真跑记录"
         ],
-        "note": "这不是独立能力位，是 Ref2VA 模板的一个输入开关；权重登记为主干，因为音频由该模板的 audio VAE 产出，而 audio_vae 是 base_stack 的必装项。单独调用音频生成不在本仓库支持范围。"
+        "note": "这不是独立能力位，是 Ref2VA 模板的一个输入开关；权重登记为主干，因为音频由该模板的 audio VAE 产出，而 audio_vae 是 base_stack 的必装项。单独调用音频生成不在本仓库支持范围。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": true,
+          "evidence": "0.5.4 有 --audio generate",
+          "params": [
+            "--audio"
+          ]
+        }
       },
       "audio.reference": {
         "task_mode": "audio.reference",
-        "weight": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "quant": "dit=int8,vae-video-dec=int8", "format": "INT8"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 1, "picture": 0, "video": 0, "audio": 1},
+        "weight": {
+          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 0,
+          "video": 0,
+          "audio": 1
+        },
         "conflicts": [],
         "consumed_by": "runner/run_all.py:render() 经模板 ref_audio_0 槽",
         "workflow": "templates/tela/tela-video-ref2va.json",
         "status": "unverified",
-        "blocked_by": ["槽位存在（ref_audio_0），但没有音频参考输入的真跑记录"],
-        "note": "与 audio.generate 互斥：同一请求不能既 generate 又给参考音频。"
+        "blocked_by": [
+          "槽位存在（ref_audio_0），但没有音频参考输入的真跑记录"
+        ],
+        "note": "与 audio.generate 互斥：同一请求不能既 generate 又给参考音频。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": true,
+          "evidence": "0.5.4 有 --audio forced|none|<path>，可用外部音频作为条件",
+          "params": [
+            "--audio"
+          ]
+        }
       },
       "video.shots": {
         "task_mode": "video.shots",
-        "weight": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "quant": "dit=int8,vae-video-dec=int8", "format": "INT8"},
-        "hardware": {"requires_cc": null, "min_vram_gb": 8},
-        "input_slots": {"text": 0, "picture": 0, "video": 0, "audio": 0, "shots": 1},
+        "weight": {
+          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 0,
+          "picture": 0,
+          "video": 0,
+          "audio": 0,
+          "shots": 1
+        },
         "conflicts": [
-          "render.cpp:741 --shots 不能与 --prompt 组合",
-          "render.cpp:260 --shots 不能与 --guides 组合"
+          "0.5.4 的 --prompt 是必填项，--shots 模式下 prompt 从哪来未实测"
         ],
         "consumed_by": null,
         "workflow": null,
         "status": "unverified",
-        "blocked_by": ["多镜头单次渲染未接入", "现有流程是一镜一 Job，与 --shots 语义冲突"],
-        "note": "--shots 与逐镜 Job 是两种编排，不能并存；接入前先定哪一种是权威。"
+        "blocked_by": [
+          "多镜头单次渲染未接入",
+          "现有流程是一镜一 Job，与 --shots 语义冲突"
+        ],
+        "note": "--shots 与逐镜 Job 是两种编排，不能并存；接入前先定哪一种是权威。",
+        "upstream": {
+          "version": "0.5.4",
+          "supported": true,
+          "evidence": "0.5.4 有 --shots <@storyboard.json>；但与必填 --prompt 的组合限制未实测",
+          "params": [
+            "--shots",
+            "--prompt"
+          ]
+        }
       }
     }
   },

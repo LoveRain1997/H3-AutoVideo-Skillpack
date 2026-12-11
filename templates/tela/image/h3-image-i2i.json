@@ -1,0 +1,25 @@
+{
+  "1": {
+    "class_type": "TelaImage",
+    "inputs": {
+      "checkpoint": "minimax_h3_image_pruned_bf16.safetensors",
+      "quant": "dit=bf16,vae-video-dec=int8",
+      "spark": "on",
+      "sampler": "lcm",
+      "cfg": 1.0,
+      "shift": "12/3",
+      "audio": "none",
+      "image_vae": "auto",
+      "frames": 1,
+      "prompt": "",
+      "prompt_neg": "",
+      "seed": 0,
+      "width": 1024,
+      "height": 1024,
+      "ref_image_0": "",
+      "ref_image_1": "",
+      "ref_image_2": "",
+      "ref_image_3": ""
+    }
+  }
+}

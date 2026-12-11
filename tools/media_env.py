@@ -25,8 +25,23 @@ import urllib.error
 import urllib.request
 
 IMAGE_STACK = ("qwen_image_2.1_turbo_int8_convrot",)
+# P1：H3-Image 独立链。图片不再只有 ComfyUI + qwen2.1 一条路，
+# 所以检查必须按任务问「这条链在不在」，而不是按引擎名硬判。
+IMAGE_STACK_TELA = ("minimax_h3_image_pruned_bf16",)
 IMAGE_AUX = ("qwen3vl_8b_int8_convrot", "qwen_image_2.1_vae_bf16", "一致性无偏移")
 VIDEO_STACK = ("minimax_h3_hybrid_fl2va_ref2va", "minimax_h3_video_vae_int8_convrot", "qwen3vl_32b_minimax_h3")
+
+# 任务 → 需要哪条栈、哪个模板。模板缺失与权重缺失是两种不同的阻塞，分开报。
+TASK_SPECS = {
+    "image.t2i": {"engine": "tela+h3-image", "stack": "image_tela_ok",
+                  "template": "templates/tela/image/h3-image-t2i.json"},
+    "image.i2i": {"engine": "tela+h3-image", "stack": "image_tela_ok",
+                  "template": "templates/tela/image/h3-image-i2i.json"},
+    "image.t2i.comfyui": {"engine": "comfyui+qwen2.1", "stack": "image_comfy_ok",
+                          "template": None},
+    "video.ref2va": {"engine": "tela+h3-ref2va", "stack": "video_stack_ok",
+                     "template": "templates/tela/tela-video-ref2va.json"},
+}
 
 
 def port_open(host: str, port: int) -> bool:
@@ -109,12 +124,18 @@ def scan_models(models_dir: str | None) -> dict:
         if os.path.isdir(p):
             hits[sub] = sorted(os.listdir(p))
     names = {n.lower() for files in hits.values() for n in files}
+
+    def stack_ok(reqs) -> bool:
+        return all(any(k.lower() in n for n in names) for k in reqs)
+
     return {
         "present": True,
         "root": d,
-        "image_stack_ok": all(any(k in n for n in names) for k in IMAGE_STACK),
-        "image_aux_ok": [k for k in IMAGE_AUX if not any(k in n for n in names)],
-        "video_stack_ok": all(any(k in n for n in names) for k in VIDEO_STACK),
+        "image_stack_ok": stack_ok(IMAGE_STACK),
+        "image_comfy_ok": stack_ok(IMAGE_STACK),
+        "image_tela_ok": stack_ok(IMAGE_STACK_TELA),
+        "image_aux_ok": [k for k in IMAGE_AUX if not any(k.lower() in n for n in names)],
+        "video_stack_ok": stack_ok(VIDEO_STACK),
         "counts": {k: len(v) for k, v in hits.items()},
     }
 
@@ -164,6 +185,9 @@ def main() -> int:
     ap.add_argument("--comfy")
     ap.add_argument("--tela-bin")
     ap.add_argument("--models")
+    ap.add_argument("--task", action="append",
+                    help="按任务检查（image.t2i / image.i2i / video.ref2va / "
+                         "image.t2i.comfyui），可重复或逗号分隔")
     a = ap.parse_args()
 
     comfy = find_comfy(a.comfy)
@@ -176,26 +200,72 @@ def main() -> int:
     image_ready = bool(comfy.get("present") and comfy.get("torch") and models.get("image_stack_ok"))
     video_ready = bool(tela.get("present") and tela.get("doctor_ok") and models.get("video_stack_ok"))
 
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def task_state(task: str) -> dict:
+        """任务级就绪：问「这个任务要哪条链」，不问「图片归哪个引擎」。
+
+        模板缺失与权重缺失分开列，因为修法不同：一个是补文件，一个是换机器或装权重。
+        """
+        spec = TASK_SPECS.get(task)
+        if spec is None:
+            return {"task": task, "ready": False, "known_tasks": sorted(TASK_SPECS),
+                    "blocked_by": [f"未知任务：{task}"]}
+        blocked = []
+        if not models.get(spec["stack"]):
+            blocked.append(f"权重栈缺失（{spec['stack']}）："
+                           f"跑 python tools/tela_env.py setup plan 看官方下载命令")
+        if spec["template"] and not os.path.isfile(os.path.join(repo, spec["template"])):
+            blocked.append(f"模板缺失：{spec['template']}")
+        if spec["engine"].startswith("tela"):
+            if not tela.get("present"):
+                blocked.append("tela 可执行文件未找到（TELA_BIN / --tela-bin）")
+            elif not tela.get("doctor_ok"):
+                # doctor 返回非 0 不等于跑不起来：它可能只是报告了环境告警。
+                why = tela.get("reason") or "doctor 有告警（跑 tela doctor 看完整清单）"
+                blocked.append(f"tela doctor 未通过：{why}")
+        elif not (comfy.get("present") and comfy.get("torch")):
+            blocked.append("ComfyUI 或 torch 缺失")
+        return {"task": task, "engine": spec["engine"], "ready": not blocked,
+                "template": spec["template"], "blocked_by": blocked}
+
+    tasks = []
+    for raw in (a.task or []):
+        tasks += [t.strip() for t in raw.split(",") if t.strip()]
+
     report = {
         "schema": "media-env/v1",
         "engines": {
             "image": {"engine": "comfyui+qwen2.1", "ready": image_ready, "detail": comfy,
                       "blocked_by": [] if image_ready else ["engine 或 torch 或 权重缺失"]},
+            "image_h3": {"engine": "tela+h3-image", "ready": bool(models.get("image_tela_ok")),
+                         "blocked_by": [] if models.get("image_tela_ok")
+                         else ["H3-Image 权重缺失（minimax_h3_image_pruned_bf16）"]},
             "video": {"engine": "tela+h3-ref2va", "ready": video_ready,
                       "service_up": bool(tela.get("api_8765")), "detail": tela,
                       "blocked_by": [] if video_ready else ["engine 或 权重缺失"]},
         },
         "models": models,
         "policy": {
-            "image_engine": "comfyui+qwen2.1",
+            "image_engine": "按任务解析：image.t2i / image.i2i 走 tela+h3-image；"
+                            "image.t2i.comfyui 走 comfyui+qwen2.1",
             "video_engine": "tela+h3-ref2va",
             "cross_engine": "图片与视频天然不同引擎；同集内禁止第二个图引擎，除非在 reference-registry.engine_policy 显式声明",
         },
     }
+    if tasks:
+        report["tasks"] = {t: task_state(t) for t in tasks}
 
     if a.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
+        for t in tasks:
+            st = task_state(t)
+            print(f"任务 {t:<20} {'READY' if st['ready'] else 'BLOCKED'}（{st.get('engine') or '-'}）")
+            for b in st.get("blocked_by") or []:
+                print(f"  - {b}")
+        if tasks:
+            print("")
         print(f"图片引擎 comfyui+qwen2.1 : {'READY' if image_ready else 'BLOCKED'}")
         if not image_ready:
             for k in ("reason", "fix"):
@@ -208,7 +278,8 @@ def main() -> int:
                 if tela.get(k):
                     print(f"  - {k}: {tela[k]}")
         if models.get("present"):
-            print(f"模型根 {models['root']}：图权 {'齐' if models.get('image_stack_ok') else '缺'}"
+            print(f"模型根 {models['root']}：图权(comfy) {'齐' if models.get('image_stack_ok') else '缺'}"
+                  f" / 图权(h3) {'齐' if models.get('image_tela_ok') else '缺'}"
                   f" / 视权 {'齐' if models.get('video_stack_ok') else '缺'}")
             if models.get("image_aux_ok"):
                 print("  图缺辅助件: " + ", ".join(models["image_aux_ok"]))
@@ -220,6 +291,10 @@ def main() -> int:
         if tela.get("service_cmd"):
             print("  视: " + tela["service_cmd"])
 
+    if tasks:
+        # 指定了任务就以任务为准：任一任务不就绪即退出 1，
+        # 不能被另一条链的 READY 掩盖。
+        return 0 if all(report["tasks"][t]["ready"] for t in tasks) else 1
     return 0 if (image_ready or video_ready) else 1
 
 

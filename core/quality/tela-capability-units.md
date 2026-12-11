@@ -77,3 +77,21 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 ```
 
 `tela smoke` 不会传 `--run`；`setup plan` 只打印命令，不下载。这两条是硬约束，不是默认值。
+
+## 8. 0.5.4 上游事实（核对基线）
+
+以下结论来自 `tela 0.5.4 (abi v4)` 的 `render --help`，不是从 0.5.19 源码推断的。两者行为不同，不能互相代替。
+
+| 能力 | 0.5.4 | 依据 |
+|---|---|---|
+| `image.t2i` / `image.i2i` / `image.multi_ref` | 有 | `--image-vae auto\|off\|<path>`、`--frames <n>`、可重复 `--ref` |
+| `video.ref2va` / `i2va` / `l2va` | 有 | 可重复 `--ref`、`--first-frame`、`--last-frame` |
+| `video.fl2va` | 需实测 | 首尾帧与 `--ref` 同时存在，但帮助未说能否同用 |
+| `video.shots` | 有 | `--shots <@storyboard.json>` |
+| `image.inpaint` | 有 | `--mask <path>[:invert\|:grow\|:feather]`、`--denoise` |
+| `audio.generate` / `audio.reference` | 有 | `--audio forced\|generate\|none\|<path>`（单值） |
+| `video.multi_audio` | **没有** | `--audio` 只接受单值 |
+| `video.upscale` / `image.upscale` | **没有** | 无 `--upscaler`；该入口 0.5.19 才有 |
+| `video.control_guides` | **没有** | 无 `--guides`；`--refmod` 是概念参考，语义不同 |
+
+登记里每一格的 `upstream.supported` 就是按这张表写的。**上游支持不等于本仓库可用**：还要有模板、有消费者、有真跑记录，三者缺一仍然是 `unverified`。
