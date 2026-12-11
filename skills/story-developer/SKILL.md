@@ -105,9 +105,10 @@ description: Upstream story development for H3. Turns a one-line idea, character
 3. 视角与叙述距离：谁看、知道多少、语言贴近谁；
 4. 文风基准：找 1–3 个可观察特征（句长、意象、对白密度、叙述温度），不克隆在世作者；
 5. 章节功能表：每章推进什么事件、改变什么关系/认知、留下什么期待；
-6. 试写样章：先写 1 章校准声音，再批量写；
+6. 试写样章：先写 1 章校准声音，再批量写；章前读人物当前处境、上一章实际结尾与文风锚点；
 7. 逐章写作：每章写前读大纲、人物档案、事实/设定、上一章结尾与文风基准；写后更新章节摘要、人物状态、未完成事项与事实变更；
-8. 修订：先修因果、人物动机、信息边界，再修语言；字数不是质量指标。
+8. 章节状态：用 `references/narrative/novel-project-state.md` 的状态账本与摘要格式；正文、摘要、状态三者缺一不可，不能用大纲或摘要冒充章节；
+9. 修订：先修因果、人物动机、信息边界，再修语言；字数不是质量指标。
 
 不强制每章 3000 字、不强制每章结尾钩子、不强制每章都有冲突高潮。章节长度与钩子由故事节奏决定；慢章、留白章、关系章可以存在，但必须承担明确功能。
 
@@ -115,13 +116,15 @@ description: Upstream story development for H3. Turns a one-line idea, character
 
 先把故事写成可拍的剧本，不先写分镜：
 
-1. 故事前提、人物策略、核心对抗、情绪承诺、结局方向；
-2. 剧集/单集引擎：每集开始时人物要什么、谁阻挡、结束时什么发生变化；
-3. 场景事件链：每个场景有目的、冲突、转折与场尾变化；
-4. 剧本格式：场景标题、人物、动作行、对白、必要的反应与潜台词；
-5. 对白：人物有各自策略与语言习惯，不写成解释设定的工具；
-6. 节奏：按因果与情绪组织，不按“每 15 秒一个钩子”机械切；
-7. 交棒：剧本与人物/场景/连续性事实交给 `novel-to-assets` 或 `drama-director`。Scene / Shot / Job 分层、镜头、声音与 H3 提示词归导演，不在这里写。
+1. 作品形态：先定单集短篇 / 多集连续剧 / 系列单元剧；从用户已有的“一集”“百集”“系列”等信号判断，不明确时先按单集闭环写并在交付说明里标明假设，不把时长或集数当成 H3 单 Job 上限；
+2. 故事前提、人物策略、核心对抗、情绪承诺、结局方向；
+3. 剧集/单集引擎：每集开始时人物要什么、谁阻挡、结束时什么发生变化；多集同时成立全剧主线、人物弧、单集事件、集尾期待；
+4. 场景事件链：每个场景有目的、冲突、转折与场尾变化；
+5. 剧本格式：场景标题、人物、动作行、对白、必要的反应与潜台词；
+6. 对白：人物有各自策略与语言习惯，不写成解释设定的工具；
+7. 节奏：按因果与情绪组织，不按“每 15 秒一个钩子”机械切；
+8. 完整成稿：按 `references/narrative/screenplay-delivery.md` 的九项交付；正文必须真的写场景与对白，不能用大纲、梗概、“省略”或分镜表冒充完整剧本；交付级别（完整剧本 / 剧集 Bible + 样集 / 仅大纲）必须诚实标明；
+9. 交棒：剧本、人物/场景/连续性事实与交付说明交给 `novel-to-assets` 或 `drama-director`。Scene / Shot / Job 分层、镜头、声音与 H3 提示词归导演，不在这里写。
 
 #### C. Galgame / 视觉小说
 
@@ -148,6 +151,8 @@ description: Upstream story development for H3. Turns a one-line idea, character
 - 世界规则是否被遵守，代价是否真的发生；
 - 每个主要人物是否有可区分的声音与策略；
 - 每个场景/章节/节点是否有存在的功能；
+- 短剧交付的是否为真正的场景正文；若只有剧集 Bible / 分集梗概，是否诚实降级交付级别；
+- 小说是否同步了正文、章节摘要与状态账本，而不是只有大纲或摘要；
 - 是否有“设定很多、故事不动”的段落；
 - 是否把 AI 提案误写成用户事实或原著事实；
 - 是否越过授权改了人物命运、关键事件、关系或结局；
@@ -178,9 +183,13 @@ story/
   world.md                 # 规则、代价、社会后果
   outline.md               # 结构、章节/剧集/路线功能表
   style.md                 # 文风或对白基准
-  state.md                 # 已发生事实、人物状态、未完成事项
-  manuscript/              # 小说章节
-  screenplay/              # 短剧剧本
+  state.md                 # 已发生事实、人物状态、认知与未完成事项（小说用 novel-project-state.md 的 05-state.md）
+  summaries.md             # 小说章节摘要：发生了什么、留下什么后果（或 novel-project-state.md 的 06-summaries.md）
+  manuscript/              # 小说章节正文
+  screenplay/
+    00-delivery.md         # 作品形态、交付级别、完成度、文件索引
+    04-screenplay.md       # 短剧剧本正文，不是大纲
+    05-continuity.md       # 时间、地点、道具、人物状态、信息边界
 ```
 
 这是**建议布局**，不是新 Schema，也不是执行合同。项目已有 `task/common/canon.json`、`decisions.jsonl` 时，故事事实应写回既有权威，不复制成第二套。Galgame 路线与节点最终只落 `task/galgame/story-master.json`。
@@ -188,6 +197,7 @@ story/
 ## 5. 硬边界
 
 - 不写 `prompts/jobNN.md`、Scene/Shot/Job、镜头表、H3 提示词、音频时间轴或资产清单。
+- 不把大纲、梗概、分集表或“省略关键场面”冒充完整剧本；完整剧本必须有场景正文、动作与对白。
 - 不探测 ComfyUI、Tela、模型、工作流、显存或运行环境。
 - 不生成图片、视频、音频；不调用生成工具。
 - 不创建第二份 Canon、第二份人物权威、第二份 route graph、第二份导演计划。
@@ -205,6 +215,8 @@ story/
 [ ] 信息揭示改变了关系、选择或代价
 [ ] 每个主要人物有可区分的声音
 [ ] 每个章节/场景/节点有明确功能
+[ ] 短剧已明确单集/多集，交付的是剧本正文，不是大纲或梗概
+[ ] 小说正文、章节摘要与状态账本三者同步，不用摘要冒充章节
 [ ] 没有把提案写成事实，没有越过改编授权
 [ ] 没有提前进入镜头、提示词、资产或引擎
 [ ] 交接写清了已确认、待确认、下一步
@@ -225,6 +237,8 @@ story/
 - `references/creator-interview-protocol.md`：提问、分层、失败模式与首轮话术。
 - `references/narrative/story-architecture.md`：故事引擎、人物弧、因果、信息差与结构选择。
 - `references/narrative/novel-writing.md`：视角、场景、章节功能、文风、续写与修订。
+- `references/narrative/novel-project-state.md`：小说状态账本、章节摘要、逐章循环、完成门槛与 retcon。
 - `references/narrative/screenplay-writing.md`：短剧剧本格式、场景事件、对白、潜台词与交棒。
+- `references/narrative/screenplay-delivery.md`：完整短剧九项、单集/多集分流、交付模板与交棒清单。
 - `references/narrative/visual-novel-writing.md`：玩家决定权、选择后果、路线与节点文本。
-- `references/narrative/story-regression-cases.md`：STORY-01–12 行为评估输入与期望。
+- `references/narrative/story-regression-cases.md`：STORY-01–19 行为评估输入与期望。

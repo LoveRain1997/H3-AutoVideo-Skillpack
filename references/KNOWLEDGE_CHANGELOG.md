@@ -132,3 +132,12 @@
 - 执行层：`templates/build.py` 不再把 `segments/*.mp4` 自动映射为 `chain_last_frame`，新增 `addguide` 字段与 AddGuide 真实接线校验（未 bypass、CONDITIONING 到 BasicGuider、再进采样器、image 上游为 VHS_LoadVideo）；`runner/run_all.py` 删除自动抽末帧注入，旧 `chain_input` 明确报废弃；`tools/tela_migrate.py` 不再推荐 `chain_last_frame`；`tools/enable_continue_chain.py` 写出前校验 AddGuide 真接通；`tools/engine_smoke_matrix.py` 移除旧 chain 用例，改为前部普通参考。
 - Schema：`creative-decisions`、`drama-plan-v2`、`drama-director-plan-v1`、`project`、`build-config` 更新；`seam_method` 不再必填，旧枚举值迁移。
 - Tests：新增 `tests/test_continuity_policy.py`；更新 build / Tela view / drama example。构建、计划合同、Runner runtime、mock integration、workflow preflight 通过；完整 Tela E2E 受本机 fake media 路径影响未全跑。
+
+## Rev0.13.0 — 故事剧本完整交付与小说项目状态 (2026-12-12)
+
+- 吸收 `PenglongHuang/chinese-novelist-skill` v2.4.0（MIT，commit `15b6100`）的章节状态、章节摘要、逐章写前/写后、信息边界、数字一致性、完成门槛与 retcon 影响面，改写为 `references/narrative/novel-project-state.md`。未导入 Node 脚本、`02-写作计划.json`、书房界面、固定 3000 字、每章强制钩子或并行写作状态机。
+- 新增 `references/narrative/screenplay-delivery.md`：完整短剧成稿九项、单集/多集/系列单元剧分流、`00-delivery.md` 模板、分场正文格式、结尾兑现、交棒与检查表；明确大纲、梗概、分集表、“省略”不能冒充完整剧本，交付级别必须诚实。
+- `story-developer`、`screenplay-writing`、`novel-writing`、`creator-interview-protocol`、`narrative/README` 同步；短剧进入写作前先定作品形态，剧本阶段仍不受 H3 单 Job 15 秒限制。
+- `story-regression-cases.md` 扩到 STORY-01–19：新增完整短剧、按 AI 判断直接完成、爱情、悬疑、12 集连续剧、喜剧、完整剧本交导演不重编。必须真实模型会话执行，未运行只能记 `NOT_RUN`。
+- Tests：`tests/test_story_development_contract.py` 21 项通过；全量 1278 passed / 43 skipped。行为回归与真实剧本质量 `NOT_RUN`，不得把合同测试当创作能力验证。
+

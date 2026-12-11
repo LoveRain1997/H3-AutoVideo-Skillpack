@@ -204,3 +204,19 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 **Role:** 术语名、概念指向与导演判断线索来自该源；本包只做操作化改写，保留适用业务、条件、例外与 H3 字段落点，不整表搬运原文，不引入 CINEDANCE 16 段结构、Seedance 固定提示词、米制坐标/固定距离或生成后 AI 视频质检。该层不新增 JSON、Gate 或第二套工作流，最终权威仍是 `drama-plan.json` / `dance-composition.json` / `storyboard.json` 与 H3 提示词。
 
 **License boundary:** 源仓库根为 MIT `LICENSE`，但 `VERSION` 与部分文件末尾另有“未经授权禁止复制、传播或二次分发”的声明。两种声明如何适用尚未由源方书面澄清；在澄清前，本包只保留术语名、短概念指向与来源链接，不复制整章、整表或大段原文。若未来引入大段原文，必须单独确认授权并在文件头保留完整版权与许可声明。
+
+## 12. Chinese novel workflow (chapter state and delivery)
+
+**Source:** `PenglongHuang/chinese-novelist-skill` — https://github.com/PenglongHuang/chinese-novelist-skill
+
+**Pinned commit:** `15b6100ceb38b0cda3c0b8fc8934fa68da520cc7` (v2.4.0, 2026-12-04)
+
+**License:** MIT, Copyright (c) 2026 PenglongHuang.
+
+**Read:** `SKILL.md`, `references/flows/chapter-state.md`, `references/flows/chapter-checklist.md`, `references/flows/phase2-planning.md`, `references/flows/phase3-writing.md`, `references/flows/phase4-validation.md`, `references/guides/dialogue-writing.md`, `references/guides/chapter-template.md`, `references/guides/summary-template.md`, and the outline/character guides.
+
+**Role:** operational writing discipline, not a second story system. Absorbed into `references/narrative/novel-project-state.md` and `references/narrative/screenplay-delivery.md`: project state ledger, chapter summary as event-and-consequence (not “relationship got more complex”), pre-write reading order that ends on prose voice, number/fact consistency, known/misbelief information boundaries, chapter completion gates, retcon impact review, honest delivery level, and the rule that an outline must not masquerade as a finished manuscript.
+
+**Boundary:** no Node scripts, JSON writing plan, visual workbench, fixed per-chapter word count, fixed hook law, or parallel-writing state machine were imported. H3 keeps its own Markdown workspace and existing Canon; the source's 3000-word default and “every chapter needs a hook” rule are explicitly not adopted. Literary quality remains an AI-editor and independent-review judgment, never a keyword or word-count gate.
+
+**Consumed by:** `skills/story-developer/SKILL.md`, `references/narrative/novel-writing.md`, `references/narrative/novel-project-state.md`, `references/narrative/screenplay-writing.md`, `references/narrative/screenplay-delivery.md`, `references/narrative/story-regression-cases.md`.
