@@ -63,3 +63,17 @@ python tools/tela_env.py resolve --task video.ref2va --json
 工程内的 `task/common/capability-registry.json`（`capability-registry/v1`）记录的是**某个工程实际用过什么**，由交付合同消费；本文这份登记记录的是**这台机器理论上支持什么**，由解析层消费。
 
 两者不是同一张表，不能互相替代，也不需要同步：前者是证据，后者是能力声明。
+
+## 7. 统一入口
+
+入口收在 `scripts/h3av.py`，不需要记第二条路径：
+
+```bash
+python scripts/h3av.py tela capabilities            # 15 个能力位与下一步
+python scripts/h3av.py tela resolve --task video.ref2va --json
+python scripts/h3av.py tela doctor                  # 只读扫描目录与格式
+python scripts/h3av.py tela setup plan              # 缺什么、官方下载命令（不执行）
+python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不真跑
+```
+
+`tela smoke` 不会传 `--run`；`setup plan` 只打印命令，不下载。这两条是硬约束，不是默认值。

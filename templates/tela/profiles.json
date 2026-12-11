@@ -426,7 +426,7 @@
       },
       "audio.generate": {
         "task_mode": "audio.generate",
-        "weight": {"checkpoint": null, "quant": null, "format": null},
+        "weight": {"checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "quant": "dit=int8,vae-video-dec=int8", "format": "INT8"},
         "hardware": {"requires_cc": null, "min_vram_gb": 8},
         "input_slots": {"text": 1, "picture": 0, "video": 0, "audio": 0},
         "conflicts": [],
@@ -438,7 +438,7 @@
           "依赖 base_stack 的 audio_vae（minimax_h3_audio_vae_fp32）在场",
           "没有真跑记录"
         ],
-        "note": "这不是独立能力位，是 Ref2VA 模板的一个输入开关；单独调用 audio 生成不在本仓库支持范围。"
+        "note": "这不是独立能力位，是 Ref2VA 模板的一个输入开关；权重登记为主干，因为音频由该模板的 audio VAE 产出，而 audio_vae 是 base_stack 的必装项。单独调用音频生成不在本仓库支持范围。"
       },
       "audio.reference": {
         "task_mode": "audio.reference",

@@ -576,6 +576,67 @@ def resolve_task(a: argparse.Namespace) -> int:
     return 0
 
 
+def capabilities_summary(profiles: dict) -> dict:
+    """能力位总览。登记完整性由 registration_gaps 判定，不另立一套口径。"""
+    units = (profiles.get("capability_units") or {}).get("units") or {}
+    rows = []
+    for task in sorted(units):
+        u = units[task]
+        gaps = registration_gaps(u)
+        status = str(u.get("status") or "unverified")
+        if gaps:
+            nxt = "FIX_CAPABILITY_REGISTRATION"
+        elif status != "verified":
+            nxt = "VERIFY_CAPABILITY"
+        else:
+            nxt = "RESOLVE_DEPENDENCIES"
+        rows.append({
+            "task": task,
+            "status": status,
+            "registration": "incomplete" if gaps else "complete",
+            "next_action": nxt,
+            "registration_gaps": [g["item"] for g in gaps],
+            "consumed_by": u.get("consumed_by"),
+            "workflow": u.get("workflow"),
+        })
+    summary: dict[str, int] = {}
+    for r in rows:
+        summary[r["status"]] = summary.get(r["status"], 0) + 1
+    return {"schema": "tela-capabilities/v1", "registry": str(PROFILES),
+            "count": len(rows), "summary": summary, "units": rows}
+
+
+def cmd_capabilities(a: argparse.Namespace) -> int:
+    doc = capabilities_summary(read_json(PROFILES, "权重清单"))
+    if getattr(a, "json", False):
+        print(json.dumps(doc, ensure_ascii=True, indent=2))
+        return 0
+    print(f"能力位 {doc['count']} 个：" + "、".join(f"{k}={v}" for k, v in doc["summary"].items()))
+    for r in doc["units"]:
+        mark = "OK " if r["registration"] == "complete" else "登记缺 " + "/".join(r["registration_gaps"])
+        print(f"  {r['task']:<22} {r['status']:<11} {r['next_action']:<28} {mark}")
+    return 0
+
+
+def cmd_doctor(a: argparse.Namespace) -> int:
+    """转发 tela doctor 的只读扫描结果。不启动服务、不加载权重。"""
+    tela = getattr(a, "tela_bin", None) or os.environ.get("TELA_BIN") or shutil.which("tela")
+    if not tela:
+        raise ProbeError(f"找不到 tela 可执行文件（--tela-bin、环境变量 TELA_BIN、PATH 都没有）。"
+                         f"安装步骤见 {GUIDE}")
+    rep = run_doctor(tela, getattr(a, "models", None))
+    if getattr(a, "json", False):
+        print(json.dumps({"schema": "tela-doctor/v1", "tela": str(tela),
+                          "report": rep}, ensure_ascii=True, indent=2))
+        return 0
+    gpu = rep.get("gpu") or {}
+    print(f"tela     : {tela}")
+    print(f"显卡     : {gpu.get('name') or '未检测到'}（sm_{gpu.get('cc')}）")
+    cks = (rep.get("models") or {}).get("checkpoints") or []
+    print("已识别权重 : " + ("、".join(str(c.get("name")) for c in cks if isinstance(c, dict)) or "（无）"))
+    return 0
+
+
 # Tela README 明确只支持 RTX 30/40/50（sm_86 / sm_89 / sm_120 / sm_121）；
 # sm_75（Turing / RTX 20）与 sm_80（A100/H100）明确不支持。
 TELA_UNSUPPORTED_CC = frozenset((75, 80))
@@ -900,7 +961,7 @@ def check(a: argparse.Namespace) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Tela 环境探针（只读：不下载、不安装、不改文件）")
     ap.add_argument("command", nargs="?", default="check",
-                    choices=["check", "resolve-ref2va", "resolve"])
+                    choices=["check", "resolve-ref2va", "resolve", "capabilities", "doctor"])
     ap.add_argument("--task",
                     help="resolve：能力位 id（video.ref2va / image.t2i / …）；"
                          "见 profiles.json 的 capability_units.units")
@@ -933,6 +994,10 @@ def main() -> int:
             return resolve_ref2va(a)
         if a.command == "resolve":
             return resolve_task(a)
+        if a.command == "capabilities":
+            return cmd_capabilities(a)
+        if a.command == "doctor":
+            return cmd_doctor(a)
         return check(a)
     except ProbeError as e:
         if a.json:
