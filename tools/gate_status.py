@@ -11,6 +11,9 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import review_receipt
+import execution_evidence
+
 REPO = Path(__file__).resolve().parents[1]
 SCHEMA = REPO / "schemas" / "gate-status-v3.schema.json"
 
@@ -64,10 +67,7 @@ def _evidence_path(root: Path, rel: str) -> str:
 
 
 def _review(root: Path) -> dict:
-    receipt = root / "task" / "reviews" / "receipt.json"
-    if receipt.is_file():
-        return {"state": "PENDING", "basis": {}}
-    return {"state": "PENDING", "basis": {}}
+    return review_receipt.read_review_state(root)
 
 
 def build(root: str | Path, route: str, stage: str, scope: str,
@@ -173,7 +173,7 @@ def build(root: str | Path, route: str, stage: str, scope: str,
             "errors": contract_errors,
         },
         "review": _review(root),
-        "execution": {"state": "NOT_RUN", "evidence": {}},
+        "execution": execution_evidence.read_execution(root),
     }
 
 

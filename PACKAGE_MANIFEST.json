@@ -3,7 +3,7 @@
   "version": "0.10.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 452,
+  "file_count": 462,
   "files": [
     {
       "path": ".gitignore",
@@ -766,6 +766,21 @@
       "sha256": "bd3227db4924cebff8698a55f3e6f18dcb34a96c162e9d29e3b140960f66ade4"
     },
     {
+      "path": "reports/0.10.0-C2-rev1/C2-实现说明.md",
+      "bytes": 4368,
+      "sha256": "1c50383d980d8671690ff2e38d22485e9d3bd244af2e6375d13976ff24523f7e"
+    },
+    {
+      "path": "reports/0.10.0-C2-rev1/C2-验收结果.json",
+      "bytes": 2130,
+      "sha256": "9fc84b4fcf85166468e906f7f4b98649a6ad9df6f9efe4f8aee2f81cf8033839"
+    },
+    {
+      "path": "reports/0.10.0-C2-rev1/TEST-PLAN.md",
+      "bytes": 2524,
+      "sha256": "5a2baa881ac0ce424e9e437ee1af927d309d6c0b6f78c235ff6c6da0b5b51a03"
+    },
+    {
       "path": "reports/creative-os-m0-baseline.md",
       "bytes": 21257,
       "sha256": "35e8e5272b7d463cbca7647db6ca2f329c34718ed01c19b0a38dd09b8e8b5d39"
@@ -1476,6 +1491,11 @@
       "sha256": "ad59dcf7ddb25f2dcc8db20e76f8e84e06700cf8e60438616e43be001879ebd1"
     },
     {
+      "path": "tests/test_execution_evidence.py",
+      "bytes": 3327,
+      "sha256": "fd19908e1d01b08267156e43fcd82db7dedfee231a2608026eebb02949636d12"
+    },
+    {
       "path": "tests/test_film_directing_schema.py",
       "bytes": 1907,
       "sha256": "8bb1e6146dfbf8470f3625b4db59740e642b18739f9dcb09701eed7421591392"
@@ -1584,6 +1604,16 @@
       "path": "tests/test_review_io_contract.py",
       "bytes": 10978,
       "sha256": "28c3dd11d96e9e5f8723fe30fc68a241b6e0fca93f124458b60fc7b51bdc896f"
+    },
+    {
+      "path": "tests/test_review_receipt.py",
+      "bytes": 3377,
+      "sha256": "e2b42c4d8dea4a4c9fd950cdaf2817f3a0b06f92ca82e6f0048facc556ed2662"
+    },
+    {
+      "path": "tests/test_route_validators.py",
+      "bytes": 2355,
+      "sha256": "77b766c6ea54208584f484335c4ac0ce5003e859685bd042077254ea5421094f"
     },
     {
       "path": "tests/test_runner_bootstrap.py",
@@ -1721,6 +1751,11 @@
       "sha256": "0a219cffa1c175b49cfcb72ea1b11b64d996ea0eb034c436c11ff82f70deaa0c"
     },
     {
+      "path": "tools/check_deliverables.py",
+      "bytes": 29121,
+      "sha256": "00dda4df46388cca9f3f829735d761a242b41f742df1b7bb4e747ac01dfb090e"
+    },
+    {
       "path": "tools/compat.py",
       "bytes": 4427,
       "sha256": "4513690ccdcfe633a23019d60a745fc7ef2bcd0b9075cb70acc02943df004c37"
@@ -1771,6 +1806,11 @@
       "sha256": "e4598a4191c44e34b1c44cee14a59775d2b51e7ec50c52c191475c5687576e81"
     },
     {
+      "path": "tools/execution_evidence.py",
+      "bytes": 3430,
+      "sha256": "51d400175b50d36263fabd30534345eb61fae766198a18c1359668ae0886999b"
+    },
+    {
       "path": "tools/expand_workflow_image_slots.py",
       "bytes": 4044,
       "sha256": "09c0778b33b86b78a57979d704cd24a91715d7a96293554af2a4fda83d2da6a7"
@@ -1787,8 +1827,8 @@
     },
     {
       "path": "tools/gate_status.py",
-      "bytes": 7190,
-      "sha256": "f24ac6911bffe76b3c67fce52c2fe175bdbdb3e833bbabbecb5a48a82e06ece5"
+      "bytes": 7115,
+      "sha256": "1b84bc6dc6e448d39187810db244b8359b59348a99561413010c07e1ce59b0fa"
     },
     {
       "path": "tools/gen_image.py",
@@ -2214,6 +2254,16 @@
       "path": "tools/read_comfy_png.py",
       "bytes": 10444,
       "sha256": "9362f6a004e85d09f8251f3acb1825aed544dd51580ad73bec1ae7faf59ea9c1"
+    },
+    {
+      "path": "tools/review_receipt.py",
+      "bytes": 7647,
+      "sha256": "c0effb3d0878ca0cc85e5f651d00d7f170fed9f96a5c3e1ee92c4963fba98925"
+    },
+    {
+      "path": "tools/route_validators.py",
+      "bytes": 1738,
+      "sha256": "05da50773e0c27006b4f33fbaa70ab591aa4c89bb42dce0ea2712da2237f31fb"
     },
     {
       "path": "tools/runtime_paths.py",

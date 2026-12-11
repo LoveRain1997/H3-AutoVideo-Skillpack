@@ -1,0 +1,31 @@
+{
+  "schema": "c2-acceptance/v1",
+  "package_version": "0.10.0",
+  "status": "PASS",
+  "generated_at": "2026-12-12T01:30:00+08:00",
+  "offline_only": true,
+  "model_tests_started": false,
+  "test_summary": {
+    "t0": "py_compile + gate/route tests passed",
+    "t1": "44 passed, 8 subtests passed",
+    "t2": "1216 passed, 46 skipped, 25 subtests passed after manifest sync"
+  },
+  "checks": [
+    {"check_id": "C2-REVIEW-01", "status": "PASS", "evidence": "review receipt -> REVIEWED; artifact/request hash change -> PENDING"},
+    {"check_id": "C2-REVIEW-02", "status": "PASS", "evidence": "skip receipt -> USER_SKIPPED; path traversal rejected"},
+    {"check_id": "C2-REVIEW-03", "status": "PASS", "evidence": "checker review.ran uses validated receipt with legacy art-review.md fallback only when no receipt exists"},
+    {"check_id": "C2-EXEC-01", "status": "PASS", "evidence": "completed task + merged output -> GENERATED with run_id, runner, outputs, timestamps"},
+    {"check_id": "C2-EXEC-02", "status": "PASS", "evidence": "failed -> FAILED; running/missing merged/no task-state -> NOT_RUN"},
+    {"check_id": "C2-ROUTE-01", "status": "PASS", "evidence": "route-validators registry selects by route/stage/scope/task_type"},
+    {"check_id": "C2-ROUTE-02", "status": "PASS", "evidence": "prompt naming, context freshness, series completion and four forbidden-artifact checks dispatched from registry"},
+    {"check_id": "C2-TEST-01", "status": "PASS", "evidence": "TEST-PLAN.md defines T0/T1/T2; full run reserved for push"},
+    {"check_id": "C2-NO-MODEL-01", "status": "PASS", "evidence": "no model, ComfyUI or Tela process started"}
+  ],
+  "known_boundaries": [
+    "review receipt schemas are validated in tools/review_receipt.py, not as standalone schema files",
+    "invalid receipt falls back to PENDING without an explicit error code",
+    "execution READY and capability snapshot are not implemented",
+    "task-state and run.json are selected independently; same-run binding is not enforced",
+    "route-units.json stays v4; music-analysis.schema.json stays pre-v2; historical projects are not migrated"
+  ]
+}
