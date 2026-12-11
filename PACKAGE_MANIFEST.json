@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v1；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 490,
+  "file_count": 495,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 86385,
-      "sha256": "f8ec8ff0e2ee2c778346b4c55752c8540fe79ebf3e0fb4d565d71aa542c3e3b4"
+      "bytes": 87313,
+      "sha256": "492ae99d6383447e29aeff10b0adfee400e3ad1c6ffa0f7d04b3034f49205442"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 46431,
-      "sha256": "012378b05b7f270a9f73a47d4740c852b1af7285105886834c7c96a082cb06e7"
+      "bytes": 47803,
+      "sha256": "249ffa542c4154a49296f72cb3b2d394e6ac247056526fa713046706764d86b1"
     },
     {
       "path": "apps/__init__.py",
@@ -612,13 +612,13 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 32221,
-      "sha256": "3ac5c8f71da22a890015c683331dde43ddbb437229ce413518ac6d6a97470d1a"
+      "bytes": 33651,
+      "sha256": "c1ca66ede7cdab38f7bfcc117b923f6f7785d876df3c837e0c9201564d96492c"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
-      "bytes": 19267,
-      "sha256": "101520dca7ebc29d3bbe2f19402a112ea091f8e962555bb9bcbccd5ff003de6d"
+      "bytes": 21212,
+      "sha256": "a10543420c505db39a44004b5e1715b808992cf79f6e61beea9f6e5c2f8a163f"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -652,8 +652,8 @@
     },
     {
       "path": "references/creator-interview-protocol.md",
-      "bytes": 12789,
-      "sha256": "d10e4dcbecbbf134f29af2e2598832c0a700246b32647cf0749df0e966486c7c"
+      "bytes": 13210,
+      "sha256": "1936dc358f815d7c5d0e914e0db28604d5454ef040e4eb8cf7bbbc2ba484b05f"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -722,18 +722,28 @@
     },
     {
       "path": "references/narrative/README.md",
-      "bytes": 1128,
-      "sha256": "dc429e49784bdfec407b1a5b1fc0b1d361612f1fb78a8be845112df824ed8474"
+      "bytes": 1348,
+      "sha256": "bebdcde1cf01eef471c8da5f5b6a62c29a4f7541dffe41bfeda89a53e9f6195c"
+    },
+    {
+      "path": "references/narrative/novel-project-state.md",
+      "bytes": 6217,
+      "sha256": "58f9979b3dcc3799a2192d332305666be56135a27b09a38593e196b40af7ac7f"
     },
     {
       "path": "references/narrative/novel-writing.md",
-      "bytes": 6483,
-      "sha256": "d2919a78c6779813687934c31629fcb47fc9f79de0f29de2267fecbe1c53276a"
+      "bytes": 6909,
+      "sha256": "7ca8986854c8aa0aff7a3d55eb6ba35aeddec440bd85b5e832ab370c82e42caa"
+    },
+    {
+      "path": "references/narrative/screenplay-delivery.md",
+      "bytes": 9279,
+      "sha256": "02e69e574814ec9e3844ef0b8877a115a0b65b89b5efaecaba789c8e3c5dae69"
     },
     {
       "path": "references/narrative/screenplay-writing.md",
-      "bytes": 5862,
-      "sha256": "180f88d659c1d99b28b6935bf0611708ad413b2d4fa37d279e1e9b57580eee68"
+      "bytes": 6959,
+      "sha256": "3b4abf1f4a9f32a0be35efe0cdd30959d6d3a1615f88a694b88a0369b02ee46a"
     },
     {
       "path": "references/narrative/story-architecture.md",
@@ -742,8 +752,8 @@
     },
     {
       "path": "references/narrative/story-regression-cases.md",
-      "bytes": 4942,
-      "sha256": "24e64c92c52bf26b4355a26cbc27dfea50d39fdb23bc8690cfca81dbf4114d84"
+      "bytes": 9517,
+      "sha256": "5802352077dec013b62abe3198347a448c1705b9cead43142bf7f215d0ab50ee"
     },
     {
       "path": "references/narrative/visual-novel-writing.md",
@@ -864,6 +874,21 @@
       "path": "reports/0.12.0-engine-preconfirm/验收结果.json",
       "bytes": 1826,
       "sha256": "02800ce789fdbd5950a4a40409c193f09dff49cde8eae3e5df1c511189a5ad5c"
+    },
+    {
+      "path": "reports/0.13.0-story-screenplay-delivery/TEST-PLAN.md",
+      "bytes": 2642,
+      "sha256": "4a257448fa6b730c028402b2003493306f6c54caceb701a6ab1f23af993e1f3a"
+    },
+    {
+      "path": "reports/0.13.0-story-screenplay-delivery/实现说明.md",
+      "bytes": 6859,
+      "sha256": "8628a57ded3d28d942e1576c38ca8ece12f70814ff692957287f0562b378e24e"
+    },
+    {
+      "path": "reports/0.13.0-story-screenplay-delivery/验收结果.json",
+      "bytes": 2044,
+      "sha256": "62bc02b2d2763623c55bf8ccf3bc2a6e5114a0d7384d9916f9f2fa7b0240eed4"
     },
     {
       "path": "reports/creative-os-m0-baseline.md",
@@ -1262,8 +1287,8 @@
     },
     {
       "path": "skills/story-developer/SKILL.md",
-      "bytes": 14880,
-      "sha256": "20a583a53d9e9423229285d64330e55924a0e32a2797119effc4583004522647"
+      "bytes": 16964,
+      "sha256": "d94bdacc9d5d6934a3ef42176dfbdabd25649d1591010a4e314e9c9431b2f73d"
     },
     {
       "path": "skills/video-reverse/SKILL.md",
@@ -1777,8 +1802,8 @@
     },
     {
       "path": "tests/test_story_development_contract.py",
-      "bytes": 6303,
-      "sha256": "0ee1e54b10eb169a6cdd9b833d519f8552e9204d3cef0b8394897debd43968a1"
+      "bytes": 8466,
+      "sha256": "a2bb272e824b45cb02e475226351cd962ff09fe430b34df04c667cbf92dc5572"
     },
     {
       "path": "tests/test_task_control.py",

@@ -18,7 +18,9 @@ def test_story_development_files_exist():
         "references/narrative/README.md",
         "references/narrative/story-architecture.md",
         "references/narrative/novel-writing.md",
+        "references/narrative/novel-project-state.md",
         "references/narrative/screenplay-writing.md",
+        "references/narrative/screenplay-delivery.md",
         "references/narrative/visual-novel-writing.md",
     ):
         assert (REPO / name).is_file(), name
@@ -144,10 +146,66 @@ def test_orchestrator_does_not_make_story_a_primary_domain():
 
 def test_story_behavior_case_set_is_complete():
     text = read("references/narrative/story-regression-cases.md")
-    for i in range(1, 13):
+    for i in range(1, 20):
         assert f"## STORY-{i:02d}" in text
     assert "不是模型测试脚本" in text
     assert "不进入 `h3av` 门禁" in text
+    assert "未运行时只能记 `NOT_RUN`" in text
+
+
+def test_screenplay_delivery_requires_real_script_body_and_honest_level():
+    text = read("references/narrative/screenplay-delivery.md")
+    for phrase in (
+        "作品定位",
+        "一句话故事",
+        "故事梗概",
+        "主要人物",
+        "剧集结构",
+        "分场剧本正文",
+        "整体情绪曲线",
+        "结尾",
+        "改编事实与新增提案",
+        "不能拿大纲冒充成稿",
+        "交付级别必须诚实",
+    ):
+        assert phrase in text
+    assert "单集短篇" in text and "多集连续剧" in text
+    assert "不是 H3 单 Job 的 15 秒上限" in text
+
+
+def test_single_and_multi_episode_are_split_before_writing():
+    skill = read("skills/story-developer/SKILL.md")
+    assert "单集短篇 / 多集连续剧 / 系列单元剧" in skill
+    assert "全剧主线、人物弧、单集事件、集尾期待" in skill
+    assert "不能用大纲、梗概、“省略”或分镜表冒充完整剧本" in skill
+
+    protocol = read("references/creator-interview-protocol.md")
+    assert "先定作品形态" in protocol
+    assert "交付级别必须诚实" in protocol
+
+
+def test_novel_state_absorbs_chapter_state_without_new_schema():
+    text = read("references/narrative/novel-project-state.md")
+    for phrase in (
+        "05-state.md",
+        "06-summaries.md",
+        "谁知道什么、谁不知道、谁误以为什么",
+        "上一章结尾原文最后 500–800 字",
+        "正文不存在",
+        "不是 JSON Schema",
+        "不进入 `h3av` 门禁",
+        "不强制每章 3000 字",
+    ):
+        assert phrase in text
+    assert "章节完成门槛" in text
+
+
+def test_story_skill_does_not_allow_outline_as_finished_script():
+    text = read("skills/story-developer/SKILL.md")
+    assert "不能用大纲、梗概、“省略”或分镜表冒充完整剧本" in text
+    assert "交付级别" in text
+    assert "novel-project-state.md" in text
+    assert "screenplay-delivery.md" in text
 
 
 def test_story_feature_is_not_a_hidden_project_gate():

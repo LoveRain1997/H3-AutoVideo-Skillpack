@@ -1,0 +1,39 @@
+{
+  "package": "H3-AutoVideo-Skillpack",
+  "package_version": "0.13.0",
+  "branch": "story-development-rev1",
+  "status": "CONTRACT_READY_BEHAVIOR_NOT_RUN",
+  "capability_statement": "Story development can now produce a complete screenplay delivery package and a novel project state ledger by contract. Actual model behavior, complete-script quality, multi-genre adaptation and end-to-end stability are not verified.",
+  "scope": [
+    "absorb chinese-novelist-skill v2.4.0 chapter state and chapter loop without importing its Node/JSON/workbench system",
+    "complete screenplay delivery protocol with nine required elements",
+    "single-episode, multi-episode and anthology split before writing",
+    "honest delivery level: full script vs series bible + sample vs outline only",
+    "screenplay body must contain scenes, action, dialogue and scene-end changes",
+    "novel state ledger, chapter summaries, completion gate, retcon impact review",
+    "STORY-13 to STORY-19 behavior cases"
+  ],
+  "tests": {
+    "story_development_contract": "21 passed",
+    "full_pytest": "1278 passed, 43 skipped, 25 subtests passed",
+    "note": "Offline file and contract tests only; no model, ComfyUI or Tela was started."
+  },
+  "behavior_regression": {
+    "STORY-13": "NOT_RUN",
+    "STORY-14": "NOT_RUN",
+    "STORY-15": "NOT_RUN",
+    "STORY-16": "NOT_RUN",
+    "STORY-17": "NOT_RUN",
+    "STORY-18": "NOT_RUN",
+    "STORY-19": "NOT_RUN"
+  },
+  "model_tests": "NOT_RUN",
+  "generation": "NOT_RUN",
+  "known_limits": [
+    "Contract tests prove document structure and boundaries, not screenplay quality.",
+    "No real model session has executed STORY-13–19; they must not be reported as passed.",
+    "A series bible plus sample episode is not a complete multi-episode script; delivery level must say so.",
+    "No new story Schema, route graph, Canon or director plan was created.",
+    "The source's fixed 3000-word chapter rule, mandatory hook rule, Node scripts, JSON writing plan and visual workbench were deliberately not imported."
+  ]
+}
