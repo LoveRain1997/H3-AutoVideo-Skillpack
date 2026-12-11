@@ -14,8 +14,18 @@
 
 ## 0. 引擎归属（先裁决，再出图）
 
-- **图片 = ComfyUI + Qwen2.1**（本文件唯一权威）。视频 = Tela + H3 Ref2VA，两者不是同一个引擎，**不要用同一个引擎同时出图和出视频**。
-- `templates/tela/tela-image.json`（TelaImage 出单帧）属于**可选同源模式**：仅当用户明确要求“图与视频同源”时才用，且必须把 `project.json.engine` 写成 `tela` 并在 `reference-registry.json` 记 `engine_policy.image="tela+h3-ref2va"`。
+图片有两条登记路线，但**当前只有一条可跑**：
+
+| 路线 | 状态 | 入口 |
+|---|---|---|
+| **ComfyUI + Qwen2.1** | **唯一可跑**，本文件描述的就是它 | `templates/qwen21-image/` 底料 + `tools/gen_image.py` |
+| Tela + H3-Image | **已登记、未接通** | `templates/tela/image/h3-image-t2i.json`、`h3-image-i2i.json` 模板就位；`media_env.py --task image.t2i` 判 `wired=False`；`runner/` 无 H3-Image 执行分支 |
+
+在 H3-Image 链路接通并有真跑记录之前，**一律按 ComfyUI + Qwen2.1 出图**。`profiles.json` 里登记了 `image.t2i` 只代表“这台机器理论上支持”，不代表现在能出图。
+
+视频 = Tela + H3 Ref2VA。图片与视频当前仍是两个引擎：图侧约 26GB 权重、视侧约 12GB 权重，16GB 显存档一次只驻留一个，出图与出视频要分批。
+
+- `templates/tela/tela-image.json`（TelaImage 出单帧）属于**可选同源模式**：仅当用户明确要求“图与视频同源”时才用，且必须把 `project.json.engine` 写成 `tela` 并在 `reference-registry.json` 记 `engine_policy.image="tela+h3-ref2va"`。注意它用的是 Ref2VA 主干加 `frames: 1` 的借道方案，**不是 H3-Image 链**，用它产生的图不能作为 `image.t2i` 能力位的验证证据。
 - 同一工程禁止混入第二个图引擎；确需混用时必须在 `engine_policy` 显式声明，否则 `tools/final_format.py` 报 `W_IMAGE_MIXED_ENGINE`。
 - **出图前先跑 `python tools/media_env.py doctor`**：`BLOCKED` 时不得提交生成，先把 `reason` 对应的修复命令跑完。分发到新机器时这一步是强制的，禁止凭“目录里有文件”判断可用。
 - 每张图落盘后必须回填 `engine{name,version,checkpoint,lora,seed,size,steps}` 与 `provenance`；缺字段即 `E_IMAGE_ENGINE_UNSPECIFIED`。
