@@ -140,5 +140,41 @@ class ResolveBehaviourTests(unittest.TestCase):
         self.assertIn("weight", [m["item"] for m in out["missing"]])
 
 
+class UnifiedEntryTests(unittest.TestCase):
+    """h3av tela 是唯一入口；子命令必须转发到同一套登记，不许另起口径。"""
+
+    H3AV = REPO / "scripts" / "h3av.py"
+
+    def _run(self, *args: str) -> subprocess.CompletedProcess:
+        env = dict(os.environ)
+        return subprocess.run([sys.executable, "-I", "-X", "utf8", str(self.H3AV), *args],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", env=env)
+
+    def test_capabilities_lists_all_units(self):
+        r = self._run("tela", "capabilities", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        doc = json.loads(r.stdout)
+        self.assertEqual(doc["schema"], "tela-capabilities/v1")
+        self.assertEqual(doc["count"], 15)
+        self.assertEqual({u["task"] for u in doc["units"]}, set(units()))
+
+    def test_resolve_through_entry_matches_direct_call(self):
+        r = self._run("tela", "resolve", "--task", "video.ref2va", "--json")
+        self.assertEqual(r.returncode, 1)
+        doc = json.loads(r.stdout)
+        self.assertEqual(doc["next_action"], "VERIFY_CAPABILITY")
+
+    def test_resolve_without_task_is_a_usage_error(self):
+        r = self._run("tela", "resolve", "--json")
+        self.assertEqual(r.returncode, 2)
+
+    def test_capabilities_text_mode_names_every_unit(self):
+        r = self._run("tela", "capabilities")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for task in units():
+            self.assertIn(task, r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1179,6 +1179,53 @@ def cmd_run(a) -> int:
     return code
 
 
+TELA_ENV_TOOL = REPO / "tools" / "tela_env.py"
+SMOKE_MATRIX_TOOL = REPO / "tools" / "engine_smoke_matrix.py"
+
+
+def cmd_tela(a) -> int:
+    """Tela 能力位与依赖入口。只做解析与检查：不启动服务、不跑模型、不下载。
+
+    这里不替导演做选择，只回答「这个能力位现在能不能用、缺什么」。
+    """
+    what = a.tela_cmd
+    if what == "smoke":
+        if not SMOKE_MATRIX_TOOL.is_file():
+            print("FAIL 找不到 tools/engine_smoke_matrix.py", file=sys.stderr)
+            return 3
+        args = ["--project", a.project, "--engines", "tela"]
+        if a.json:
+            args.append("--json-out")
+            args.append(str(Path(a.project) / "task" / "tela-smoke-matrix.json"))
+        # 永远不带 --run：静态审计不碰模型
+        return subprocess.run([sys.executable, "-I", "-X", "utf8",
+                               str(SMOKE_MATRIX_TOOL), *args]).returncode
+
+    if not TELA_ENV_TOOL.is_file():
+        print("FAIL 找不到 tools/tela_env.py", file=sys.stderr)
+        return 3
+
+    if what == "capabilities":
+        args = ["capabilities"] + (["--json"] if a.json else [])
+    elif what == "resolve":
+        if not a.task:
+            print("FAIL tela resolve 需要 --task <能力位 id>（见 tela capabilities）", file=sys.stderr)
+            return 2
+        args = ["resolve", "--task", a.task] + (["--json"] if a.json else [])
+        if a.models:
+            args += ["--models", a.models]
+    elif what == "doctor":
+        args = ["doctor"] + (["--json"] if a.json else [])
+        if a.models:
+            args += ["--models", a.models]
+    else:  # setup plan
+        args = ["check"] + (["--json"] if a.json else [])
+        if a.models:
+            args += ["--models", a.models]
+    return subprocess.run([sys.executable, "-I", "-X", "utf8",
+                           str(TELA_ENV_TOOL), *args]).returncode
+
+
 def main() -> int:
     if sys.version_info[:2] < (3, 9):
         print(f"Python {platform.python_version()} 低于最低要求 3.9："
@@ -1218,6 +1265,32 @@ def main() -> int:
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
     ks.add_argument("--limit", type=int, default=20)
     ksub.add_parser("verify")
+
+    tp = sub.add_parser("tela", help="Tela 能力位与依赖（只读：不启动服务、不跑模型、不下载）")
+    tsub = tp.add_subparsers(dest="tela_cmd", required=True)
+    tc = tsub.add_parser("capabilities", help="列出 15 个能力位、状态与下一步")
+    tc.add_argument("--json", action="store_true")
+    tc.set_defaults(fn=cmd_tela)
+    tr = tsub.add_parser("resolve", help="按能力位解析：登记/验证/依赖/就绪")
+    tr.add_argument("--task", required=True, help="能力位 id，如 video.ref2va")
+    tr.add_argument("--json", action="store_true")
+    tr.add_argument("--models", help="模型目录（核对权重是否在场）")
+    tr.set_defaults(fn=cmd_tela)
+    td = tsub.add_parser("doctor", help="转发 tela doctor（只读扫描目录与格式）")
+    td.add_argument("--json", action="store_true")
+    td.add_argument("--models")
+    td.set_defaults(fn=cmd_tela)
+    ts = tsub.add_parser("setup", help="依赖计划：缺什么、官方下载命令；不执行下载")
+    tssub = ts.add_subparsers(dest="setup_cmd", required=True)
+    tsp = tssub.add_parser("plan", help="打印缺失清单与下载命令")
+    tsp.add_argument("--json", action="store_true")
+    tsp.add_argument("--models")
+    tsp.set_defaults(fn=cmd_tela)
+    tsm = tsub.add_parser("smoke", help="Tela 静态审计（绝不真跑）")
+    tsm.add_argument("--project", required=True)
+    tsm.add_argument("--json", action="store_true",
+                     help="同时把 matrix-result/v1 写到 <project>/task/tela-smoke-matrix.json")
+    tsm.set_defaults(fn=cmd_tela)
 
     def _gate_common(p):
         p.add_argument("--project", default=".", help="项目根目录")
@@ -1259,6 +1332,7 @@ def main() -> int:
     if a.cmd == "check": return cmd_check(a)
     if a.cmd == "build": return cmd_build(a)
     if a.cmd == "run": return cmd_run(a)
+    if a.cmd == "tela": return cmd_tela(a)
     if a.kcmd == "register": return cmd_knowledge_register(a)
     if a.kcmd == "search": return cmd_knowledge_search(a)
     if a.kcmd == "verify": return cmd_knowledge_verify(a)
