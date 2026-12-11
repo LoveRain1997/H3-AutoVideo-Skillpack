@@ -47,33 +47,32 @@ python scripts/h3av_ui.py
 
 菜单里的“构建 / 构建试跑 / 生成”也统一转成 `task start --build-only / --generate-only`，与任务页共用状态、日志和暂停/停止语义，不再直接跑 `task/build.py` / `run_all.py`。
 
-工程不放进 Skillpack 本体：现有工程用「导入现有工程…」通过文件浏览器选工程文件夹导入；新建时选保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧）+ 引擎（自动 / ComfyUI / Tela），建完自动加入列表并打开。所有入口都只调 `project create`：工程台不自己写配置，导入只做 `project add` 登记，`project restore` 原样还原，三者都不重新路由已有 `engine`。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
+工程不放进 Skillpack 本体：现有工程用「导入现有工程…」通过文件浏览器选工程文件夹导入；新建时选保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧）+ 引擎（确认 ComfyUI / Tela）。建完自动加入列表并打开。所有入口都只调 `project create`：工程台不自己写配置，导入只做 `project add` 登记，`project restore` 原样还原，三者都不重新路由已有 `engine`。创建时写入 `engine_lock`，此后 **项目级锁定，不得中途切换**；要换引擎只能新建项目、重做能力分析与导演设计。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
 
 ```bash
-python launcher/entry.py project create D:/H3Projects/demo --template dance
+python launcher/entry.py project create D:/H3Projects/demo --template dance --engine comfyui
 python launcher/entry.py project create D:/H3Projects/demo --template dance --engine tela
 python launcher/entry.py project run D:/H3Projects/demo            # 构建 + 生成
 python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 ```
 
-`--engine` 缺省 `auto`：建工程时探测一次并写死具体引擎；`comfyui` 不探测直接写；`tela` 仍要过四道能力门，不可用时创建直接失败（退出码 2），不留下半成品工程，也不静默换成 ComfyUI。
+`--engine` 在**建工程时**选择一次：`comfyui` 不探测直接写；`tela` 仍要过四道能力门，不可用时创建直接失败（退出码 2），不留下半成品工程，也不静默换成 ComfyUI。`auto` 只允许作为创建时的能力路由入口，落盘必须是具体引擎；构建/Runner 不再接受 `auto`。`engine_lock` 记录 `selected_by / selected_at / reason / capability_snapshot_sha256 / workflow_sha256`，旧工程无锁时标 `legacy_engine_unconfirmed`，下一次生成前必须确认一次。
 
 工程内的 `H3AutoVideo.bat` / `启动工程台.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时契约是：无参数 = 构建 + 生成 / 打开 UI 选中本工程，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …` / `h3av_ui.py`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
 
 界面上的两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程显示**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，界面只显示、不重新解析。
 
-工程级引擎切换与参数 Target 层是两件事。`engine-views.json` 记录 `active_engine`、两份视图路径与创作源/投影指纹：
+工程级引擎视图与参数 Target 层是两件事。`engine-views.json` 记录 `active_engine`、两份视图路径与创作源/投影指纹。**视图可以派生校验，active_engine 不能中途切换**：已锁定的工程执行 `switch` 到另一个引擎会被拒绝；要换引擎请新建项目。
 
 ```bash
 python scripts/h3av.py project engine list <工程>
 python scripts/h3av.py project engine validate <工程> --engine tela
-python scripts/h3av.py project engine derive <工程> --to tela
-python scripts/h3av.py project engine switch <工程> --to tela
-python scripts/h3av.py project engine refresh <工程>          # 只报告：重检四门、给推荐
-python scripts/h3av.py project engine refresh <工程> --yes    # 确认后原子更新三份配置
+python scripts/h3av.py project engine derive <工程> --to tela      # 只派生对照视图，不改 active
+python scripts/h3av.py project engine switch <工程> --to tela      # 已锁定则拒绝
+python scripts/h3av.py project engine refresh <工程>               # 只报告；已锁定不回写引擎
 ```
 
-`switch` 只派生并校验目标视图，不改剧本、分镜、提示词；`project run` 按当前引擎自动传 `--config project.tela.json` 或 `project.json`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。旧工程 `project.json` 没有 `engine` 字段时，切回 ComfyUI 按 ComfyUI 视图处理并给 `ENGINE_DECLARED_EMPTY` 警告，不会只能单向切走。
+`derive` 只派生并校验目标视图，不改 active、不改剧本/分镜/提示词；`switch` 仅对没有 `engine_lock` 的旧工程可用，已有锁的工程一律拒绝。`project run` 只按 `project.json.engine` 选配置，并拒绝与它不一致的 `--engine`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。旧工程 `project.json` 没有 `engine` 时不再默认 ComfyUI：Runner 报错，要求先确认并重建。
 
 工程台的「重检路由」按钮只调 `project engine refresh`：先展示原引擎、推荐引擎和四门明细，用户确认后才带 `--yes` 写配置；取消不改任何文件。UI 不复制能力判断，也不在后台自动换引擎。
 
@@ -164,7 +163,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 怎么选：用户指定 > 用户自带并指定为自己的 ComfyUI 工作流 > 本机能力门（四道全过选 Tela，否则 ComfyUI）> 两者都不可用时列出准备成本让用户选（判定表见 `skills/intent-router/SKILL.md`）。`python tools/project_cli.py project create` 会自动按上面顺序选一次，把引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）和 `NEXT_STEPS.md`。段计划、提示词、参考图权责、`task/build-config.json`、Runner、一键启动在两种引擎下相同；换引擎只改 `engine`、模板、映射三处。
 
-两个引擎同时可用时的默认：**Capability-aware Tela-first**——新工程先过一次能力门（runtime ≥0.4.31、NVIDIA sm_86/89/120/121、Ref2VA 权重可用、`tela-video-ref2va.json` 存在），四道全过才默认 Tela；AMD / 无 CUDA / sm_75 / sm_80 / 缺权重 / 缺模板的机器落 ComfyUI，并把没过的门写进 `engine_route.reasons`。两者都不可用就停下问用户，不擅自生成。显式声明过 `engine` 或 `engine_policy.preference` 的工程跟随声明，但**显式 Tela 在 build 时也要过四道门**：能验证且任一门失败就路由失败，不静默改 ComfyUI；`H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。已有工程 `build-config.json` 没写 engine 时，先保留 `project.json.engine`（`existing_project`），再缺才按历史 ComfyUI。`allow_automatic_fallback` 只在 Tela 二进制缺失时回退，**权重缺失一律报错**。路由只发生在建工程时，结论写死进 `project.json`；`engine: auto` 允许每次构建重新过能力门。要重检并换引擎用 `project engine refresh`：默认只报告，必须 `--yes` 确认才原子更新 `build-config`、`project.json` 与 `engine-views.active_engine`，证据追加到 `task/engine-route/history.json`。构建同时产出 `video-job-spec.json`（引擎中立任务规格，不含提示词正文），迁移前先跑 `python tools/tela_migrate.py --project <任务目录>` 判 M0–M4：M1 直接迁、M2 拆段、M3 走 Hybrid、M4 留 ComfyUI。
+引擎确认发生在**导演设计之前**。新工程可让 `project create --engine auto` 在创建时过一次能力门（runtime ≥0.4.31、NVIDIA sm_86/89/120/121、Ref2VA 权重可用、`tela-video-ref2va.json` 存在），但落盘必须是具体 `comfyui` / `tela`，并写 `engine_lock`；构建与运行阶段不再接受 `auto`，也不再按本机安装情况重新选择。AMD / 无 CUDA / sm_75 / sm_80 / 缺权重 / 缺模板的机器创建时落 ComfyUI，并把没过的门写进 `engine_route.reasons`；四门全过可落 Tela。**显式 Tela 在建工程时也要过四道门**：能验证且任一门失败就直接失败，不静默改 ComfyUI；`H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。`allow_automatic_fallback` 永久为 false：运行中缺二进制、缺权重、OOM 都原样报错，不自动换引擎、不按段混用。已有工程 `build-config.json` 没写 engine 时，仅保留 `project.json.engine`（`existing_project`）；没有旧工程则构建失败。`project engine refresh` 对已锁定工程只报告，不回写引擎。构建同时产出 `video-job-spec.json`（引擎中立任务规格，含 `render_strategy` / `window_plan`，不含提示词正文）。迁移前先跑 `python tools/tela_migrate.py --project <任务目录>` 判 M0–M4：M1 直接迁、M2 拆段、M3 走 Hybrid、M4 留 ComfyUI。
 
 **四层策略不要混用**（混用就会出现「文档说默认 Tela、代码默认 CF、某工程却已退役」三种口径）：
 
@@ -177,7 +176,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 `engine-policy.json` 缺失时按 `parallel` 解读、默认引擎按 `tela` 记——这只影响「没声明策略的工程怎么读」，不改变新工程的构建路由。已进入 `retired` 的工程（当前是锚工程 `proj_drama`）在任何正式入口都不能再起 ComfyUI，见 `core/quality/engine-retirement.md §6`。
 
-**动作/舞蹈引导视频两边都能做，槽位数不同**：Tela 0.4.36 起一次请求可带多条 guide（`<Video 1..K>`，模板 `ref_video_0..3` 共 **4 槽**；0.5.4 实测 2 条、3 条直接出片），Runner 先读 `/health` 版本：≥0.4.36 就逐条归一后分槽直送，0.4.31 及以下只能 1 条、多段会被 ffmpeg 归一拼成一条并把 `<Video 2..N>` 归一到 `<Video 1>`；条数超过槽数直接报错。**多 guide + `audio=forced` 必须另给独立音频**（`audio_input`/`ref_audio_0`），否则提交前就拦。**硬件门禁**：Tela 官方只支持 RTX 30/40/50（sm_86/89/120/121），sm_75/80 明确不支持；`tela doctor` 的 `untested` 不能当 READY，探针不会自动选模，Runner 对 `unsupported` 直接停、对 `untested` 只警告。**单窗合同两条通道都要落**：server 写 `tela serve` 启动参数，cli 把 `--window-frames/--window-rope` 追加到每段 `tela render`。ComfyUI 的 `MiniMaxH3ReferenceToVideo` 有 `ref_videos.ref_video_0..2`（**最多 3 条**，输入是 24 fps、2–15 s 的 IMAGE 帧序列，要靠 `VHS_LoadVideo` 之类的加载节点喂帧，不是文件名直给）。参考库里各工作流的底模/步数/LoRA/加载参数见 `skills/python-script-generator/references/reference-workflows.md`（由 `tools/absorb_reference_workflows.py` 自动提取，`VHS_LoadVideo` 的每个参数都能在 Tela 侧找到等价的预归一）。换引擎前先看 `workflow-capability.md` 的「动作/舞蹈引导视频」一行。
+**动作/舞蹈引导视频两边都能做，槽位数不同**：Tela 0.4.36 起一次请求可带多条 guide（`<Video 1..K>`，模板 `ref_video_0..3` 共 **4 槽**；0.5.4 实测 2 条、3 条直接出片），Runner 先读 `/health` 版本：≥0.4.36 就逐条归一后分槽直送，0.4.31 及以下只能 1 条、多段会被 ffmpeg 归一拼成一条并把 `<Video 2..N>` 归一到 `<Video 1>`；条数超过槽数直接报错。**多 guide + `audio=forced` 必须另给独立音频**（`audio_input`/`ref_audio_0`），否则提交前就拦。**硬件门禁**：Tela 官方只支持 RTX 30/40/50（sm_86/89/120/121），sm_75/80 明确不支持；`tela doctor` 的 `untested` 不能当 READY，探针不会自动选模，Runner 对 `unsupported` 直接停、对 `untested` 只警告。**Tela 窗口参数两条通道不同**：`server` 只能把真实窗口帧数写进 `tela serve` 启动参数，请求级 `window_*` 被忽略；`cli` 由 Runner 按段级 `window_plan` 把 `--window-frames/--window-overlap/--window-blend/--window-rope` 追加到每个 Job。`windowed_long_video` 第一阶段只走 cli。ComfyUI 的 `MiniMaxH3ReferenceToVideo` 有 `ref_videos.ref_video_0..2`（**最多 3 条**，输入是 24 fps、2–15 s 的 IMAGE 帧序列，要靠 `VHS_LoadVideo` 之类的加载节点喂帧，不是文件名直给）。参考库里各工作流的底模/步数/LoRA/加载参数见 `skills/python-script-generator/references/reference-workflows.md`（由 `tools/absorb_reference_workflows.py` 自动提取，`VHS_LoadVideo` 的每个参数都能在 Tela 侧找到等价的预归一）。换引擎前先看 `workflow-capability.md` 的「动作/舞蹈引导视频」一行。
 
 ## 升级与能力回归（换版本 / 改模板 / 改 Runner 后必做）
 
@@ -237,7 +236,7 @@ python scripts/h3av.py project run <工程>            # 正式入口：构建 +
 python run_all.py            # 只生成（工程目录内可直接跑，但同样受 engine-policy 约束）
 python run_all.py --check    # 只校验不提交
 python run_all.py --base-url http://127.0.0.1:8188   # 显式指定服务（优先级最高）
-python run_all.py --engine tela                      # 显式指定引擎（缺省读 project.json 的 engine，再缺省 comfyui）
+python run_all.py --engine tela                      # 兼容参数：必须与 project.json.engine 相同，否则 fail-fast
 python run_all.py --segments S01,S05                 # 只跑这几段（也可用 --from-seg / --to-seg）
 python run_all.py --rest-every 3 --rest-minutes 10   # 每 3 段释放显存休息 10 分钟
 python run_all.py --shutdown                          # 全部目标段完成且合并产物就绪后关机（缺省关）
@@ -256,7 +255,7 @@ python run_all.py --shutdown                          # 全部目标段完成且
 - `completed` / `submitted` / `intent` / `unknown` / `failed` 状态分明；提交前写意图、拿到 id 后写回；不确定就不重投。
 - 执行完成但 outputs 空 = 诚实失败；`node_errors` 原样透出。
 - **任务资料不进仓库，skill 只吸收写作经验**：临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，一律放会话工作区；仓库内只放有测试、有文档接入、已登记 `PACKAGE_MANIFEST.json` 的正式文件；提交前逐项核对 `git status`，按显式路径添加。
-- **TELA_SINGLE_PASS_POLICY：单窗是硬执行合同，不是可选项**：所有业务段 ≤15 秒（24 fps → 360 帧），一个窗口装得下整段，所以整条 H3 流水线（舞蹈 / 短剧 / 动作迁移 / Galgame 视频）**永久禁止分窗**。窗口参数唯一权威链是 `execution-policy.json → tela_serve_args → tela serve`，固定 `--window-frames 384 --window-rope global`；`0` / `auto` / 小于 384 / `local` 一律拒绝，项目、段、模板写 `window_*` 预检报错。**显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由**；单窗 OOM 就是真实失败，把显存不足原样报给用户。权重档按架构与显存选：RTX 50 系 16GB 默认 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA / I2V / 单图），本 Skill 只走 Ref2VA 输入族；50 系 24GB+、40 系用 INT8 融合主干，8GB 用同款 W6A8；AMD 不能跑 Tela，走 ComfyUI。降 MP 仅在用户确认后。Runner 运行期读 serve 日志复核窗口数：`windows>1` 立即中止、产物改名 `*.multiwindow.mp4` 禁止进合成；无法确认即判未验证，不静默放行。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
+- **TELA_LONG_VIDEO_POLICY：15 秒不是 Tela 的导演上限**：CF 当前打包工作流单 Job 仍按 15 秒校验；Tela single_pass 可到 651 帧（约 27.1 s），更长或显式要求时走 `windowed_long_video`。窗口数由 `tools/tela_window_plan.py` 按 `17j+5` 网格、overlap 与总帧数计算，写进段级 `window_plan.expected_windows`；AI 不手填。`windowed_long_video` 的提示词必须用 ` || ` 一窗一块，块数等于窗口数；禁止重复整段提示词。**参数链**：构建期写段级 `window_plan`；Runner 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope` 到 `tela render`。HTTP `tela serve` 忽略请求级 `window_*`，所以 windowed 第一阶段只走 `tela_transport=cli`；server 通道只允许 single_pass，并把真实帧数写进 `tela_serve_args`。运行期读日志 `windows=N` 必须等于预期；不一致即中止，产物移出正式路径。**显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由**；OOM 原样报给用户。权重档按架构与显存选：RTX 50 系 16GB 默认 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA / I2V / 单图），本 Skill 只走 Ref2VA 输入族；50 系 24GB+、40 系用 INT8 融合主干，8GB 用同款 W6A8；AMD 不能跑 Tela，走 ComfyUI。降 MP 仅在用户确认后。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
 - **三个秒数不同是正常口径**：提示词写的段长、预切音频长度、H3 实际出片长度（`frames/24`，帧数只能落在 17k+5 网格）天然会有 0.2–0.5 s 量级的差异。这是引擎运行时行为，**不是错误**：不裁剪视频到音频长度、不拉伸音频、不为对齐改秒数或帧数、不加“时长 = 音频”类校验脚本，也不要在交付里把它写成“已知问题/限制”。细则见 `skills/python-script-generator/references/tela-engine.md` §9.4.1。
 
 ## 用户确认门（强制）

@@ -51,6 +51,7 @@ SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", 
                    "audio_file", "lyrics_file", "lyrics_reviewed", "video_ref", "addguide", "video_refs",
                    "source_start", "source_range",
                    "generation_strategy", "first_frame", "last_frame",
+                   "render_strategy", "window_plan",
                    "video_workflow", "video_map", "seed", "file", "parameters")
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file"))      # 只由装配逻辑决定
 # parameters 是参数账本算出来的段级生效参数（带节点映射），不是配置里手写的字段，
@@ -450,6 +451,9 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
                 item = {"id": jb.get("job_id") or jb.get("id"),
                         "seconds": jb.get("duration_seconds", jb.get("seconds")),
                         "shots": int(jb.get("shots", 1) or 1)}
+                for k in ("render_strategy", "window_plan"):
+                    if jb.get(k) is not None:
+                        item[k] = jb.get(k)
                 gs = _job_generation_strategy(jb, shots, item["id"])
                 if gs:
                     item["generation_strategy"] = gs
@@ -488,6 +492,9 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
         if not isinstance(it.get("seconds"), (int, float)) or isinstance(it.get("seconds"), bool):
             errs.append(f"{label}: seconds 不是数字（{it.get('seconds')!r}）")
         scene = {"id": sid, "seconds": it.get("seconds")}
+        for k in ("render_strategy", "window_plan"):
+            if it.get(k) is not None:
+                scene[k] = it.get(k)
         if mode == "drama" and "shots" in it:
             scene["shots"] = int(it["shots"])
         try:
@@ -654,17 +661,90 @@ def resolve_runtime(cfg: dict, scenes: list[dict]) -> dict:
     return out
 
 
+def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
+    """按所选引擎给每个 Job 定 render_strategy / window_plan。
+
+    - CF：single_pass 或 addguide_chain；单 Job >15 s 由当前工作流证据决定，默认拒绝。
+    - Tela：≤651 帧 single_pass；更长或显式要求时 windowed_long_video。
+      expected_windows 由 tools/tela_window_plan.py 计算，绝不接受手填值。
+    """
+    engine = str(project.get("engine") or "").strip().lower()
+    repo = find_skillpack_root(cfg)
+    tw = load_repo_module(repo, "tela_window_plan")
+    fps = int((project.get("output") or {}).get("fps") or 24)
+    transport = str((cfg.get("execution_policy") or {}).get("tela_transport") or "cli").lower()
+    errs: list[str] = []
+    for sc in project.get("scenes") or []:
+        sid = sc.get("id", "?")
+        strategy = str(sc.get("render_strategy") or "").strip().lower()
+        sec = float(sc.get("seconds") or 0)
+        if engine == "comfyui":
+            if strategy not in ("", "single_pass", "addguide_chain"):
+                errs.append(f"段 {sid}: ComfyUI 不允许 render_strategy={strategy!r}")
+            if sc.get("addguide"):
+                strategy = "addguide_chain"
+            elif strategy == "addguide_chain":
+                errs.append(f"段 {sid}: addguide_chain 必须真的写 addguide: true 并接通 AddGuide")
+            strategy = strategy or "single_pass"
+            if sec > 15:
+                errs.append(f"段 {sid}: {sec:g}s 超过当前 CF 单 Job 15 s 能力；"
+                            "要同一不中断长镜头请用 addguide_chain 拆分并显式接通 AddGuide，"
+                            "或改用 Tela windowed_long_video 新项目")
+            sc["render_strategy"] = strategy
+            continue
+
+        if strategy == "addguide_chain":
+            errs.append(f"段 {sid}: addguide_chain 只允许 ComfyUI；Tela 用 windowed_long_video")
+        if sc.get("addguide"):
+            errs.append(f"段 {sid}: Tela 不支持 MiniMaxH3AddGuide；改用 windowed_long_video 或普通参考图")
+        if strategy not in ("", "single_pass", "windowed_long_video", "multi_shot"):
+            errs.append(f"段 {sid}: 未知 render_strategy={strategy!r}")
+            continue
+        if strategy == "multi_shot":
+            # 第一阶段只登记策略，不把 --shots storyboard 伪装成窗口；执行层会拒绝未接通配置。
+            sc["render_strategy"] = strategy
+            notes.append(f"段 {sid}: multi_shot 只是多镜分别渲染再拼接，不是一镜到底窗口化")
+            continue
+        if not strategy:
+            strategy = "single_pass" if tw.frames_from_seconds(sec, fps) <= tw.SINGLE_PASS_MAX_FRAMES \
+                else "windowed_long_video"
+        wp = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
+        if strategy == "single_pass" and wp:
+            errs.append(f"段 {sid}: single_pass 不应带 window_plan；要分窗请显式 windowed_long_video")
+        try:
+            planned = tw.plan(
+                seconds=sec, fps=fps, render_strategy=strategy,
+                frames=wp.get("frames"), overlap=wp.get("overlap"),
+                blend=wp.get("blend"), rope=wp.get("rope"),
+                guided=bool(sc.get("video_ref") or sc.get("video_refs")
+                            or (cfg.get("source_video") and not sc.get("video_ref"))))
+        except ValueError as exc:
+            errs.append(f"段 {sid}: 窗口规划失败——{exc}")
+            continue
+        if strategy == "single_pass" and planned["total_frames"] > tw.SINGLE_PASS_MAX_FRAMES:
+            errs.append(f"段 {sid}: {sec:g}s / {planned['total_frames']} 帧超过 Tela "
+                        f"single-pass 上限 {tw.SINGLE_PASS_MAX_FRAMES} 帧；"
+                        "请把 render_strategy 改成 windowed_long_video 并编译逐窗 prompt blocks")
+        sc["render_strategy"] = planned["render_strategy"]
+        sc["window_plan"] = planned
+        errs.extend(f"段 {sid}: {e}" for e in tw.validate_plan(
+            planned, prompt=sc.get("prompt") or "", engine="tela",
+            transport=transport, strategy=planned["render_strategy"]))
+    fail_list("引擎执行策略校验失败：", errs)
+
+
 def build_project(cfg: dict, scenes: list[dict], engine: str | None = None) -> dict:
     """工程执行配置。engine 由调用方解析后传入（能力门控路由的结果）。
 
-    直接调用本函数（其他工具/测试）时，缺省仍按配置的 engine，再缺省 comfyui；
-    这里的缺省只为兼容，**新工程的默认选择由 resolve_engine_route() 决定**，
-    不在这里偷偷兜底成某个引擎。
+    直接调用本函数时也必须给出 engine；新工程不再缺省成 ComfyUI。
+    缺 engine 或写 auto 都直接失败，能力路由必须在外层先完成并锁定。
     """
     mode = cfg.get("mode")
-    engine = str(engine or cfg.get("engine") or "comfyui").strip().lower()
+    engine = str(engine or cfg.get("engine") or "").strip().lower()
+    if not engine:
+        raise BuildError("新工程缺 engine：必须先确认并锁定 comfyui / tela，不得默认 ComfyUI")
     if engine == "auto":
-        raise BuildError("engine=auto 必须先经过 resolve_engine_route() 解析成具体引擎")
+        raise BuildError("engine=auto 必须先经过能力确认并锁定成具体引擎，构建期不再自动路由")
     if engine not in ENGINES:
         raise BuildError(f"engine 只能是 comfyui 或 tela，实际 {engine!r}")
     for key in ("video_workflow", "video_map"):
@@ -834,7 +914,11 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         errs.append(f"{label}: assets 非空，但 image_map 缺少 prompt 或 image_output")
     if scenes and (not vm.get("prompt") or not vm.get("video_output")):
         errs.append(f"{label}: video_map 缺少 prompt 或 video_output")
-    engine = project.get("engine") or "comfyui"
+    engine = str(project.get("engine") or "").strip().lower()
+    if engine not in ENGINES:
+        errs.append(f"{label}: project.engine 未声明或非法（{engine or '空'}）；"
+                    "引擎必须在创建时确认并锁定，不在预检阶段默认 comfyui")
+        return errs
 
     def engine_ok(name, g):
         """引擎与模板必须对得上：Tela 模板只能走 engine=tela，ComfyUI 工作流不能用于 Tela。"""
@@ -878,7 +962,12 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         if not (p if p.is_absolute() else root / p).is_file():
             errs.append(f"{label}: {where} 文件不存在：{rel}")
 
+    # 15 秒只是 ComfyUI 当前打包工作流的单 Job 能力边界；Tela 的 single-pass
+    # 可到 651 帧（约 27.1 s），windowed 还可更长。这里只做工程级上界，真正
+    # 的引擎 / 策略校验在 apply_window_plans() 里完成。
     maxs = float(project.get("max_segment_seconds", 15) or 15)
+    engine_max = 15.0 if engine != "tela" else 120.0
+    maxs = min(maxs, engine_max) if project.get("max_segment_seconds") else engine_max
     if project.get("image_workflow"):
         check_map_against_graph(im, graph_for(project["image_workflow"], "image_workflow") or {},
                                 f"{label}.image_map", errs)
@@ -946,8 +1035,9 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         if sc.get("addguide") and not ref:
             errs.append(f"{w}: 写了 addguide: true 但没有 video_ref（要接哪一段的视频？）")
         if sc.get("addguide") and engine == "tela":
-            errs.append(f"{w}: Tela 不支持 MiniMaxH3AddGuide。真正连续长镜头请改用 ComfyUI 工作流；"
-                        "普通连续性改用前部普通参考图。")
+            errs.append(f"{w}: Tela 不支持 MiniMaxH3AddGuide。单一任务内的长镜头改用 "
+                        "render_strategy=windowed_long_video；跨 Job 同步音画延续才改用 ComfyUI；"
+                        "普通连续性用前部普通参考图。")
         if sc.get("addguide"):
             # 政策合同（generation-continuity-policy.md 情况 B）与接线检查在同一处落地：
             # 接线通过 ≠ 允许使用 AddGuide，还必须「同一不中断镜头 | 总时长 >15 秒」。
@@ -1523,9 +1613,8 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
     if default_mode not in ("normal", "single_take"):
         raise BuildError(f"shot_execution.mode 只能是 normal / single_take，实际 {default_mode!r}")
     _reject_take_outside_overrides(cfg)
-    if default_mode == "single_take" and engine_name == "tela":
-        raise BuildError("shot_execution.mode=single_take 只支持 ComfyUI：Tela 不提供一镜到底能力，"
-                         "也不插一镜到底约束。要么改用 ComfyUI，要么把 mode 改回 normal。")
+    # Tela 也能做不中断长镜头：一个 Job 单次生成（≤27.1 s）或 windowed_long_video。
+    # 这里不再把 single_take 判成 ComfyUI 专属；真正的执行策略在窗口规划里校验。
 
     scenes = project.get("scenes") or []
     take_of: dict[str, tuple[str, str]] = {}
@@ -1534,9 +1623,6 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
         mode, src = _job_take_mode(cfg, sid, default_mode, default_source)
         if mode not in ("normal", "single_take"):
             raise BuildError(f"段 {sid}: shot_execution.mode 只能是 normal / single_take，实际 {mode!r}")
-        if mode == "single_take" and engine_name == "tela":
-            raise BuildError(f"段 {sid}: shot_execution.mode=single_take 只支持 ComfyUI；"
-                             f"Tela 只保留实际支持的关键帧参考。")
         take_of[sid] = (mode, src)
 
     orphans = sorted(k for k in (((cfg.get("scenes") or {}).get("overrides") or {}))
@@ -2024,7 +2110,8 @@ def tela_video_map_for(project: dict, source_map: dict | None = None,
                        "source": (explicit or {}).get("source") or "video_refs"})
         elif "chain_last_frame" in asked:
             raise BuildError("Tela 的 chain_last_frame（上一段末帧图片）已废弃：普通连续性请取上一段前部"
-                             "最多 2 张普通参考图放进 ref_files；真正连续长镜头请改用 ComfyUI 的 "
+                             "最多 2 张普通参考图放进 ref_files；单一任务长镜头用 "
+                             "render_strategy=windowed_long_video，跨 Job 同步音画延续才用 ComfyUI 的 "
                              "MiniMaxH3AddGuide。旧工程按 references/generation-continuity-policy.md 迁移。")
         elif "ref_video" in asked:
             # 动作迁移/编舞复刻：引导视频必须进 ref_video_0。
@@ -2088,7 +2175,8 @@ def tela_capabilities() -> dict:
         "megapixels": {"status": "adjustable",
                        "range": {"min": 0.1, "max": 1.0, "step": 0.01}},
         "fps": {"status": "fixed", "values": [24]},
-        "duration": {"status": "adjustable", "max_seconds": 15},
+        "duration": {"status": "adjustable", "max_seconds": 27.1,
+                     "single_pass_frames": 651, "windowed_long_video": True},
         "subtitles": "unsupported",
         "dialogue_audio": "supported",
     }
@@ -2108,6 +2196,8 @@ def video_job_spec(project: dict, tela_view: dict | None) -> dict:
         video_ref = s.get("video_ref") or source_video or ""
         audio = s.get("audio") or (s.get("audio_files") or [])
         job = {"id": s.get("id"), "seconds": s.get("seconds"),
+               "render_strategy": s.get("render_strategy"),
+               "window_plan": s.get("window_plan"),
                "prompt_chars": len(str(s.get("prompt") or "")),
                "ref_images": s.get("ref_files") or [],
                "ref_video": video_ref,
@@ -2157,28 +2247,26 @@ def resolve_engine_route(cfg: dict, root: Path) -> dict:
     """决定这个工程用哪个引擎，并把结论（含理由与能力门）交给 build_project。
 
     规则（Capability-aware Tela-first，见 tools/engine_capability.py）：
-    - `engine: comfyui` 显式声明 → 不探测，直接跟随；
-    - `engine: tela` 或 preference=tela → **仍要过四道门**：能验证且失败就报错，
-      不静默改 ComfyUI；H3AV_DISABLE_TELA_PROBE=1 时按“无法验证”放行并留 warning；
-    - `engine: auto` → 过一次能力门：全过选 Tela，否则 ComfyUI 并写清哪道门没过；
-      两者都不可用则报错让人拍板；
-    - 没写 engine → 先保留已有 `project.json.engine`（existing_project），
-      再缺才按历史 ComfyUI（legacy_default），旧工程行为不变。
-
-    `auto` 不在生成期做二次回退：路由只发生在构建时，之后权重消失是硬失败。
+    - `engine: comfyui` / `tela` 显式声明 → 跟随；tela 仍要过四道门，失败即报错；
+    - `engine: auto` → 构建期拒绝：引擎必须在导演设计前由用户确认并锁定；
+    - 没写 engine → 仅允许保留已有 `project.json.engine`；没有旧工程则报错。
     """
     declared = str(cfg.get("engine") or "").strip().lower()
-    if declared and declared != "auto" and declared not in ENGINES:
-        raise BuildError(f"engine 只能是 comfyui、tela 或 auto，实际 {declared!r}")
+    if declared == "auto":
+        raise BuildError("engine=auto 不再允许：请先确认 ComfyUI / Tela，把 engine 写成具体值并锁定")
+    if declared and declared not in ENGINES:
+        raise BuildError(f"engine 只能是 comfyui 或 tela，实际 {declared!r}")
     explicit = cfg.get("engine_policy") if isinstance(cfg.get("engine_policy"), dict) else {}
     pref = str(explicit.get("preference") or "").strip().lower()
+    if pref and pref not in ENGINES:
+        raise BuildError(f"engine_policy.preference 只能是 comfyui / tela，实际 {pref!r}")
     if declared == "comfyui" or (not declared and pref == "comfyui"):
         # 显式 ComfyUI 不需要探测：本机默认工作流即可构建。
         return {"schema": "engine-route/v1", "engine": "comfyui", "source": "explicit",
                 "reasons": ["配置显式声明 engine=comfyui"], "warnings": [],
                 "gates": {}, "tela_ready": None, "ask_user": False, "error": ""}
     # 已有工程：构建配置没写 engine 时，保留 project.json 的声明，不重新路由。
-    if not declared and not (pref in ENGINES):
+    if not declared and pref not in ENGINES:
         try:
             old = read_json(root / "project.json", "project.json")
         except BuildError:
@@ -2191,38 +2279,26 @@ def resolve_engine_route(cfg: dict, root: Path) -> dict:
                     "reasons": [f"已有工程声明 engine={old_engine}：保留，不重新路由"],
                     "warnings": [], "gates": {}, "tela_ready": None,
                     "ask_user": False, "error": ""}
-    # 非视频 mode（image_only / design_only）不探测视频引擎：沿用 ComfyUI 图片链路。
-    if cfg.get("mode") not in ("dance", "drama", "motion_transfer") \
-            and declared != "tela" and pref != "tela":
-        return {"schema": "engine-route/v1", "engine": "comfyui", "source": "not_applicable",
-                "reasons": [f"{cfg.get('mode')} 不触发视频引擎路由"], "warnings": [],
-                "gates": {}, "tela_ready": None, "ask_user": False, "error": ""}
     if not declared and pref not in ENGINES:
-        # 没写 engine 的视频工程：保持历史 ComfyUI 行为（新工程由 create 自动路由）。
-        return {"schema": "engine-route/v1", "engine": "comfyui", "source": "legacy_default",
-                "reasons": ["配置未声明 engine：按历史缺省 ComfyUI（新工程请写 engine:auto）"],
-                "warnings": [], "gates": {}, "tela_ready": None, "ask_user": False,
-                "error": ""}
-    try:
-        mod = load_repo_module(find_skillpack_root(cfg), "engine_capability")
-    except BuildError as exc:
-        if declared == "tela" or pref == "tela":
+        raise BuildError("新工程缺 engine：请先确认 ComfyUI / Tela 并写入 build-config.json；"
+                         "构建期不再默认 ComfyUI，也不自动按本机安装情况替用户选择")
+    if declared == "tela" or pref == "tela":
+        try:
+            mod = load_repo_module(find_skillpack_root(cfg), "engine_capability")
+        except BuildError as exc:
             raise BuildError(f"无法验证显式指定的 Tela 能力：{exc}。"
                              "请修好 Skillpack 或改用 engine=comfyui") from exc
-        return {"schema": "engine-route/v1", "engine": "comfyui",
-                "source": "capability_unavailable",
-                "reasons": [f"能力探测不可用（{exc}），按 ComfyUI 构建"], "warnings": [],
-                "gates": {}, "tela_ready": None, "ask_user": False, "error": ""}
-    route_cfg = dict(cfg)
-    if not declared:
-        route_cfg["engine"] = pref   # preference 也是显式指定
-    doc = mod.route_new_project(route_cfg, find_skillpack_root(cfg))
-    if doc.get("error"):
-        raise BuildError(doc["error"])
-    if not doc.get("engine"):
-        raise BuildError("引擎路由未能决定引擎：" + "；".join(doc.get("reasons") or [])
-                         + "。请显式写 engine=comfyui 或 engine=tela")
-    return doc
+        route_cfg = dict(cfg)
+        if not declared:
+            route_cfg["engine"] = pref
+        doc = mod.route_new_project(route_cfg, find_skillpack_root(cfg))
+        if doc.get("error"):
+            raise BuildError(doc["error"])
+        if not doc.get("engine"):
+            raise BuildError("Tela 能力门未通过：" + "；".join(doc.get("reasons") or []))
+        return doc
+    # declared == comfyui 已在上面返回；这里只剩异常状态。
+    raise BuildError(f"无法决定引擎：engine={declared!r} / preference={pref!r}")
 
 
 def engine_policy_for(project: dict, tela_view: dict | None, cfg: dict) -> dict:
@@ -2230,18 +2306,19 @@ def engine_policy_for(project: dict, tela_view: dict | None, cfg: dict) -> dict:
 
     首选引擎来自 **已经解析好的工程配置**（project.engine），不在这里二次判断：
     「哪个引擎该当默认」是构建前的能力路由问题，这里只描述切换与回退边界。
-    - Tela 为首选时 ComfyUI 可作备用，且本机必须有 Tela 视图可用；
-    - allow_automatic_fallback 只覆盖「Tela 二进制或视图缺失」，**权重缺失一律报错**，
-      不允许因为少一个 safetensors 就静默换引擎出片；
+    - 引擎锁定后不允许中途切换，因此 fallback 恒为 none、allow_automatic_fallback 恒为 false；
+    - Tela 二进制、视图或权重缺失一律报错，由用户新建项目重新选引擎，不静默换引擎出片；
     - 工程是否已退役由 engine-policy.json + engine_permit_gate 决定，与本函数无关。
     """
     declared = str(cfg.get("engine") or "").strip().lower()
-    pref = str(project.get("engine") or "comfyui").strip().lower()
+    pref = str(project.get("engine") or "").strip().lower()
+    if pref not in ENGINES:
+        raise BuildError("project.engine 未声明：引擎必须在创建时确认并锁定，构建不再默认 comfyui")
     explicit = cfg.get("engine_policy") if isinstance(cfg.get("engine_policy"), dict) else {}
     policy = {
         "preference": pref,
-        "fallback": "comfyui" if pref == "tela" else "none",
-        "allow_automatic_fallback": pref == "tela",
+        "fallback": "none",
+        "allow_automatic_fallback": False,
         "allow_hybrid_pipeline": False,
         "preserve_legacy_engine": bool(declared in ENGINES and declared == pref),
     }
@@ -2311,8 +2388,8 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
 
     tela_project = json.loads(dumps(project))
     tela_project["engine"] = "tela"
-    tela_project["engine_policy"] = {"preference": "tela", "fallback": "comfyui",
-                                     "allow_automatic_fallback": True,
+    tela_project["engine_policy"] = {"preference": "tela", "fallback": "none",
+                                     "allow_automatic_fallback": False,
                                      "allow_hybrid_pipeline": False,
                                      "preserve_legacy_engine": False}
     # 账本可能改过 Tela 模板的 checkpoint / quant（model 与 LoRA 是账本对象）。
@@ -2505,15 +2582,61 @@ def main() -> int:
         if cfg.get("mode") not in MODES:
             raise BuildError(f"mode 必须是 {' / '.join(MODES)}，实际 {cfg.get('mode')!r}")
         _declared = str(cfg.get("engine") or "").strip().lower()
-        if _declared and _declared != "auto" and _declared not in ENGINES:
-            raise BuildError(f"engine 只能是 comfyui、tela 或 auto，实际 {_declared!r}")
-        # auto 还没解析成具体引擎：交给守卫读工程现有配置，别把 "auto" 当引擎名。
-        engine_permit_gate(root, "" if _declared == "auto" else (_declared or "comfyui"))
+        if _declared == "auto":
+            raise BuildError("engine=auto 不再允许：请先锁定 ComfyUI / Tela")
+        if _declared and _declared not in ENGINES:
+            raise BuildError(f"engine 只能是 comfyui 或 tela，实际 {_declared!r}")
+        # 已有工程可缺 engine（由 project.json 保留）；新工程缺 engine 会在路由处报错。
+        engine_permit_gate(root, _declared)
 
         graphs, writes, notes = prepare_workflows(cfg, root)
         scenes = assemble_scenes(cfg, root)
         route = resolve_engine_route(cfg, root)
         project = build_project(cfg, scenes, engine=route.get("engine"))
+        apply_window_plans(cfg, project, notes)
+        # ---- 引擎锁定合同（engine-lock/v1）----------------------------------------
+        # 设计阶段、构建阶段、运行阶段必须围绕同一个引擎与同一份能力快照。
+        # 旧工程没有锁时标 legacy_engine_unconfirmed，不把历史默认值伪装成用户确认。
+        lock_mod = load_repo_module(find_skillpack_root(cfg), "engine_lock")
+        engine_name0 = str(project.get("engine") or "").strip().lower()
+        cfg_lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
+        if cfg_lock and str(cfg_lock.get("engine") or "").lower() == engine_name0:
+            lock = dict(cfg_lock)
+            lock.setdefault("schema", lock_mod.SCHEMA)
+            lock.setdefault("policy_version", lock_mod.POLICY_VERSION)
+            lock.setdefault("engine", engine_name0)
+            lock["locked"] = bool(lock.get("locked"))
+        else:
+            cap = lock_mod.capability_snapshot(
+                engine_name0,
+                engine_version=str(((cfg.get("execution_policy") or {}).get("tela_version") or "")))
+            wf_for_hash = root / str(project.get("video_workflow") or "") \
+                if engine_name0 == "comfyui" else None
+            lock = lock_mod.build_lock(
+                engine_name0,
+                selected_by=str(cfg.get("engine_selected_by") or route.get("source") or "build"),
+                reason="；".join(route.get("reasons") or []) or "engine confirmed before director design",
+                capability=cap, workflow_path=wf_for_hash)
+        project["engine_lock"] = {k: v for k, v in lock.items() if k != "engine"}
+        project["engine_lock"].setdefault("schema", lock_mod.SCHEMA)
+        project["engine_lock"].setdefault("policy_version", lock_mod.POLICY_VERSION)
+
+        ctx_path = root / "task" / "creative_context.json"
+        if ctx_path.is_file():
+            try:
+                ctx = read_json(ctx_path, "task/creative_context.json")
+            except BuildError:
+                ctx = {}
+            ctx = ctx if isinstance(ctx, dict) else {}
+            ex = ctx.get("execution") if isinstance(ctx.get("execution"), dict) else {}
+            ctx_engine = str(ex.get("engine") or "").strip().lower()
+            if ctx_engine and ctx_engine != engine_name0:
+                raise BuildError(
+                    f"creative_context.execution.engine={ctx_engine} 与 project.engine={engine_name0} "
+                    "不一致：引擎在项目锁定后不得切换；请新建项目并重新做能力分析与导演设计")
+            if ctx:
+                lock_mod.attach_to_context(ctx, dict(lock, engine=engine_name0))
+                writes[ctx_path] = dumps(ctx)
         project["engine_route"] = {k: route.get(k) for k in
                                    ("schema", "engine", "source", "reasons", "warnings",
                                     "gates", "tela_ready")}
@@ -2561,7 +2684,9 @@ def main() -> int:
         # ---- 连续性能力合同（规格 P0-1）--------------------------------------------
         # 五个能力标识逐条给出「引擎是否具备 / 合同是否允许 / 证据 / 缺什么」。
         # 工程声明了要哪种连续性却拿不到 → 构建失败，绝不静默换个弱能力顶替。
-        engine_name = str(project.get("engine") or "comfyui")
+        engine_name = str(project.get("engine") or "").strip().lower()
+        if engine_name not in ENGINES:
+            raise BuildError("project.engine 未声明或非法；连续性能力合同无法在缺省引擎上计算")
         wf_name = str(project.get("video_workflow") or "")
         wf_graph = graphs.get(wf_name) or {}
         cont = load_skill_module(cfg, "continuity_capability")
@@ -2716,6 +2841,29 @@ def main() -> int:
         if project.get("engine") == "tela":
             # Tela：地址是 tela serve 的监听地址；可执行文件与工作目录由本机环境决定，
             # 用 tools/tela_env.py check 探测后填写，不要照抄任何机器路径
+            windowed = [sc for sc in (project.get("scenes") or [])
+                        if (sc.get("render_strategy") == "windowed_long_video")]
+            if windowed:
+                # per-Job 窗口参数走 CLI；server 通道无法按请求生效，execution-policy 不伪装。
+                serve_args = ""
+            else:
+                # server 通道只能 single_pass：启动参数取本工程最长段的真实帧数，
+                # 缺 window_plan 时按 17j+5 网格现算，不再回落到历史 384 帧。
+                tw = load_repo_module(find_skillpack_root(cfg), "tela_window_plan")
+                fps = int((project.get("output") or {}).get("fps") or 24)
+
+                def _needed_frames(sc: dict) -> int:
+                    wp = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
+                    if wp.get("frames"):
+                        return int(wp["frames"])
+                    try:
+                        return tw.frames_from_seconds(float(sc.get("seconds") or 0), fps)
+                    except (TypeError, ValueError):
+                        return tw.SINGLE_PASS_MAX_FRAMES
+
+                max_frames = max([_needed_frames(sc) for sc in (project.get("scenes") or [])]
+                                 or [tw.SINGLE_PASS_MAX_FRAMES])
+                serve_args = f"--window-frames {max_frames} --window-rope global"
             policy = {"tela_base_url": "http://127.0.0.1:8791", "base_url": "",
                       "interactive_fallback": False,
                       # 默认 cli：一图一段一进程，同步返回，不需要预先起 tela serve。
@@ -2724,10 +2872,9 @@ def main() -> int:
                       # 在 build-config.execution_policy 里显式写 server。
                       "tela_transport": "cli",
                       "tela_bin": os.environ.get("TELA_BIN", ""), "tela_workdir": "",
-                      # TELA_SINGLE_PASS_POLICY：每段 ≤15 s → 一窗装整段。
-                      # 窗口参数以 tela_serve_args 为唯一来源；server 给 serve，cli 由 Runner
-                      # 追加到 tela render。固定 384 帧 / global，禁止 0=auto。
-                      "tela_serve_args": "--window-frames 384 --window-rope global",
+                      # 窗口参数按本工程真实 Job 计划生成；windowed 工程的逐 Job 参数由
+                      # Runner 追加到 `tela render`，不写 serve 启动参数冒充生效。
+                      "tela_serve_args": serve_args,
                       "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
                       "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",
                       "tela_vram_detected": bool((tela_view or {}).get("vram_detected")),
@@ -2741,7 +2888,7 @@ def main() -> int:
                 policy.update({"tela_base_url": "http://127.0.0.1:8791",
                                "tela_transport": "cli",
                                "tela_bin": os.environ.get("TELA_BIN", ""),
-                               "tela_serve_args": "--window-frames 384 --window-rope global",
+                               "tela_serve_args": "--window-frames 362 --window-rope global",
                                "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
                                "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",
                                "tela_models": tela_view.get("models_dir") or "",

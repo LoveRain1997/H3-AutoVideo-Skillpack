@@ -92,9 +92,9 @@ class TelaImageClientTests(unittest.TestCase):
         jid = self.client.submit(graph)
         argv = self.calls()[-1]["argv"]
         self.assertEqual(argv[0], "render")
-        # 单窗参数必须带上（与 Runner 的 cli 通道同纪律）
+        # 窗口参数必须带上（与 Runner 的 cli 通道同纪律）
         self.assertIn("--window-frames", argv)
-        self.assertEqual(argv[argv.index("--window-frames") + 1], "384")
+        self.assertEqual(argv[argv.index("--window-frames") + 1], "39")
         self.assertEqual(argv[argv.index("--window-rope") + 1], "global")
         self.assertEqual(argv[argv.index("--checkpoint") + 1], "minimax_h3_image_pruned_bf16.safetensors")
         # quant 是成对串，必须拆成多个 --quant

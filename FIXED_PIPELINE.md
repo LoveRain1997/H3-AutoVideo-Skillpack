@@ -18,7 +18,7 @@
 3. 成片意图一句话：这次要不要实际出片。
 4. **结构参数（写第一个镜头、第一段提示词之前必须钉死）**：视点（客观 / 主观 / 混合）、每张参考图的角色、出场人物及各自是否入画、单段时长上限。任一项改动都意味着导演计划与全部提示词返工。用户给的约束词有歧义时，把自己的解读列成明确问题让用户裁决，不要默认。教训：先按「客观视点」写完 13 段提示词，用户改为「全程 POV、男主不出现」后全部重做。
 5. **私有资料层（每次必问，不默认启用）**："是否启用本地私有资料层（你的 LoRA 触发器 / 私有提示词写法 / 私人锚点图）？"用户说不用 → 跳过、不追问；用户给路径 → 按 `PRIVATE_LAYER.md` 校验 manifest 并按方向加载。**禁止擅自扫描磁盘找私有资料、禁止把私有内容写进仓库文件**。详见 `PRIVATE_LAYER.md`。
-6. **执行引擎（只要实际出片就由 AI 定，不抛给用户）**：先读创作需求并提取必须满足的能力（普通 Ref2VA、源视频动作参考、超过 15 秒真正不中断镜头、多节点后处理等），再结合本机能力门选择引擎与工作流。**任务能力匹配优先于引擎偏好**：普通生成可走 Tela-first；Tela 不提供的真实长镜头必须在建工程时显式选 ComfyUI，并自主派生续接分支、验证接线，不能先接受 Tela 再在构建期失败。用户明确指定引擎时照办，但显式 Tela 仍须过能力门；失败要说明缺哪项，不静默改引擎。只有安装下载、覆盖删除、创作结果的实质取舍才询问用户。引擎没定之前不下载、不安装任何东西。
+6. **执行引擎（只要实际出片就由 AI 定，不抛给用户）**：先读创作需求并提取必须满足的能力（普通 Ref2VA、源视频动作参考、单一任务内超过 15 秒的不中断镜头、跨 Job 音画 latent 延续、多节点后处理等），再结合本机能力门选择引擎与工作流。**任务能力匹配优先于引擎偏好**：普通生成可走 Tela-first；Tela 用 `windowed_long_video` 承担单一任务内的长镜头，跨 Job 同步音画延续或任意多节点后处理才显式选 ComfyUI 并派生续接分支、验证接线，不能先接受一个引擎再在构建期失败。用户明确指定引擎时照办，但显式 Tela 仍须过能力门；失败要说明缺哪项，不静默改引擎。只有安装下载、覆盖删除、创作结果的实质取舍才询问用户。引擎没定之前不下载、不安装任何东西。
 
 **禁止**：P0 阶段开始任何分析、读库、找图、起服务。
 
@@ -55,17 +55,17 @@
 
 ## P5 启动（唯一授权点）
 
-启动只有一条路径：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**（ComfyUI 是 `main.py --server`；Tela 是 `tela serve`，或 `tela_transport=cli` 时不拉服务）。用户自己双击它；agent 代跑时执行同一个 bat/ps1（带 `--silent`），不另写等价命令、不手工拼 Popen、不单独拉服务。引擎按 **`--engine`（命令行）> `project.json` 的 `engine`** 的顺序取；启动器只传递工程已定的引擎，不再交互询问，也不自己从空值猜。新工程缺 `engine` 时，先由 AI 完成能力匹配并补写配置，不把选择抛给用户。
+启动只有一条路径：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**（ComfyUI 是 `main.py --server`；Tela 是 `tela serve`，或 `tela_transport=cli` 时不拉服务）。用户自己双击它；agent 代跑时执行同一个 bat/ps1（带 `--silent`），不另写等价命令、不手工拼 Popen、不单独拉服务。引擎只认 **`project.json` 的 `engine`（唯一运行权威）**；启动器传的 `--engine` 只能与它相同，Runner 发现不一致直接 fail-fast。项目锁定后不得切换引擎；要换引擎必须新建项目、重做能力分析与导演设计。新工程缺 `engine` 时，先由 AI 在 P1 完成能力确认并写死，不由启动器猜测或默认。
 
 任务目录的这两个脚本在 P1 从 `templates/一键启动.bat` 与 `templates/start_gen.ps1` **原样复制**；模板更新时同步覆盖任务副本。模板负责服务发现、venv 选择、`--extra-model-paths-config`、Tela 可执行文件发现、health 轮询与 Runner 调用，脚本内已有的逻辑不在 P5 重做。
 
 启动步骤：清掉 `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/all_proxy`（本机代理污染 Runner 请求）→ 执行 `一键启动.bat`（agent 加 `--silent`；试片加 `--config project_<name>.json`）→ 读模板播报：`ComfyUI 进程 pid=...`（Tela 引擎是 `tela serve 进程 pid=...`）→ `服务就绪（约 Ns）` → Runner 实时进度 → `Runner 退出码=N`。agent 把服务与 Runner 放进同一后台任务托管，让会话中断时一并结束；用户双击时脚本自己管理生命周期。
 
-`--silent` 只用于 agent 代跑，用户双击入口不带它；它同时让启动器不问引擎（直接用 `project.json` 的 `engine`；没有声明时先由 AI 做能力匹配并补写，不由启动器默认成 ComfyUI）。Runner 有起始段 / 段范围 / 段间休息 / 完成后关机这些**运行参数**，但**不弹交互询问**——要么写命令行参数，要么写进 `project.json` 的 `runtime` 块（优先级：启动参数 > 配置 > 包默认）。
+`--silent` 只用于 agent 代跑，用户双击入口不带它；它同时让启动器不询问运行选项，直接用 `project.json` 的 `engine`；没有声明时由 AI 先确认并补写，不由启动器默认成 ComfyUI。Runner 有起始段 / 段范围 / 段间休息 / 完成后关机这些**运行参数**，但**不弹交互询问**——要么写命令行参数，要么写进 `project.json` 的 `runtime` 块（优先级：启动参数 > 配置 > 包默认）。
 
 **首次用某个引擎出片时先试片**：用 `variants` 只跑一段，确认显存够、画面与提示词编号对得上，再跑全片。
 
-**Tela 单窗合同（P5 起效，不可关）**：`TELA_SINGLE_PASS_POLICY` —— 所有段 ≤15 秒，一窗装得下，永久禁止分窗。启动器在起服前强制 `--window-frames 384`（缺省自动补写回 `execution-policy.json` 的 `tela_serve_args`；写成 0/auto/小于 384/`local` 直接退出）；Runner 在提交前预检同一规则，运行中读 `tela-server.log` 复核 `windows`：`>1` 立即中止并把该段产物改名 `*.multiwindow.mp4`（不进合成）。显存预算只选工作流/权重档；单窗 OOM 报给用户，换挡顺序 w6a8 → int4（显式 `--profile int4`）→ NVFP4（显式 `--profile nvfp4`），降 MP 需用户确认。**禁止**为过显存切窗、缩时长、降分辨率。
+**Tela 长视频窗口合同（P5 起效，不可关）**：`TELA_LONG_VIDEO_POLICY` —— 不再把 15 秒当所有引擎的导演上限。Tela single_pass ≤651 帧（约 27.1 s）；更长或显式要求时走 `windowed_long_video`，窗口数由构建期按 `17j+5` 网格、overlap 与总帧数计算，写进段级 `window_plan.expected_windows`。窗口参数随每个 Job 追加到 `tela render`（`--window-frames / --window-overlap / --window-blend / --window-rope`）；HTTP `tela serve` 的请求级 `window_*` 会被忽略，所以 windowed 第一阶段只走 CLI。运行期读日志 `windows=N` 必须等于预期值，不一致即中止并把该段产物移出正式路径。显存预算只选工作流/权重档；OOM 原样报给用户，不允许为了过显存自动改窗口计划、缩时长或降分辨率。
 
 ## P6 监控与中途修复
 

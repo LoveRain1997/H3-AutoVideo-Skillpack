@@ -1,0 +1,39 @@
+{
+  "package": "H3-AutoVideo-Skillpack",
+  "package_version": "0.12.0",
+  "branch": "engine-preconfirm-dual-engine",
+  "status": "PASS",
+  "scope": [
+    "engine-lock/v1 capability snapshot and project-level lock",
+    "engine required at create/build/run; no auto or default ComfyUI",
+    "project engine switch/refresh lock protection",
+    "launcher reads lock only, no interaction and no automatic fallback",
+    "Tela 651-frame single pass and 17j+5 windowed long video",
+    "director capability match uses window_latent_carry for Tela long takes",
+    "per-Job window plan applied on the cli channel only",
+    "window log expected_windows verdict and badwindows rename",
+    "Schema, docs, profiles and manifest aligned to 0.12.0"
+  ],
+  "tests": {
+    "engine_preconfirm": "13 passed",
+    "targeted_engine_route_build_tela": "163 passed",
+    "full_pytest": "1274 passed, 43 skipped, 25 subtests passed",
+    "note": "Counts are from the final post-manifest offline run; no model, ComfyUI or Tela was started."
+  },
+  "model_tests": "NOT_RUN",
+  "comfyui": "NOT_CONNECTED",
+  "tela": "NOT_CONNECTED",
+  "generation": "NOT_RUN",
+  "real_sample_checks": {
+    "cf_15s": "NOT_RUN",
+    "tela_30s_single_pass": "NOT_RUN",
+    "tela_60s_windowed_seam": "NOT_RUN"
+  },
+  "known_limits": [
+    "651 frames, 30 s and 60 s seams were not measured on real hardware; offline contract tests are not sample evidence.",
+    "Windowed long video over the server transport is rejected in phase one; only cli is supported.",
+    "Legacy projects without engine_lock get a warning; legacy_engine_unconfirmed requires --confirm-engine once.",
+    "Changing the engine after lock requires a new project, not project engine switch.",
+    "Galgame Tela image client uses the minimum 39-frame window, not a video long-video window."
+  ]
+}

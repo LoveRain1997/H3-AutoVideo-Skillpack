@@ -85,14 +85,14 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 | `image_input` | `{"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"}` | `ref_image_0`、`ref_image_1`… 多槽逐位注入 |
 | `audio_input` | `{"node": "1", "field": "ref_audio_0", "source": "audio"}` | 外部音频 → `ref_audio_0`（提示词里是 `<Audio 1>`） |
 | `video_input`（动作引导 / 普通参考视频） | `{"node": "1", "field": "ref_video_0", "source": "source_video"}` | 引导视频 → `ref_video_0`（提示词里是 `<Video 1>`）；普通连续性不要用它接上一段产物 |
-| `video_input`（旧版续接） | `chain_last_frame` **已废弃** | 旧工程取上一段末帧作最后一张 `<Picture N>`；新工程改用前部最多 2 张普通参考图，真正连续长镜头改用 ComfyUI AddGuide |
+| `video_input`（旧版续接） | `chain_last_frame` **已废弃** | 旧工程取上一段末帧作最后一张 `<Picture N>`；新工程改用前部最多 2 张普通参考图，单一任务长镜头用 `windowed_long_video`，跨 Job 音画延续才用 ComfyUI AddGuide |
 | `video_output` | `{"node": "1"}` | 产物挂在这个节点下 |
 
 **`output`**：`align` 写 `32`（Tela 的宽高必须是 32 的倍数；ComfyUI 模板是 16）。`fps` 固定 24。
 
-**`capabilities`**：照模板的能力如实写——参考图槽数等于模板里 `ref_image_N` 的个数，`fps` 固定 24，段长上限一般取 15 秒（362 帧）。
+**`capabilities`**：照模板如实写——参考图槽数等于 `ref_image_N` 的个数，`fps` 固定 24；单次能力点写 `max_seconds=27.1 / single_pass_frames=651`，长视频写 `windowed_long_video=true`，不要再写“上限 15 秒 / 362 帧”。
 
-**`execution_policy`**：`tela_transport`（`server` 缺省 / `cli`）、`tela_bin`、`tela_models`、`tela_workdir`、`tela_base_url`、`tela_vram_budget`，按 `python tools/tela_env.py check` 的输出填（`check` 会按 `vram_total_mb` 给推荐预算：8/12/16/24/32GB → 6/8/12/16/auto），留空则读环境变量 `TELA_BIN` / `TELA_MODELS` / `TELA_VRAM_BUDGET` 与 `PATH`。启动器把 `tela_vram_budget` 以 `TELA_VRAM_BUDGET` 传给 serve，低显存档靠它做 streaming。只给启动器读的还有 `tela_autostart`、`tela_serve_args`（见 §7）。`interactive_fallback` 固定为 `false`：Tela 路线连不上服务就直接报错，不做交互询问。
+**`execution_policy`**：`tela_transport`（`cli` 缺省 / `server`）、`tela_bin`、`tela_models`、`tela_workdir`、`tela_base_url`、`tela_vram_budget`，按 `python tools/tela_env.py check` 的输出填（`check` 会按 `vram_total_mb` 给推荐预算：8/12/16/24/32GB → 6/8/12/16/auto），留空则读环境变量 `TELA_BIN` / `TELA_MODELS` / `TELA_VRAM_BUDGET` 与 `PATH`。启动器把 `tela_vram_budget` 以 `TELA_VRAM_BUDGET` 传给 serve，低显存档靠它做 streaming。只给启动器读的还有 `tela_autostart`、`tela_serve_args`（见 §7）。`interactive_fallback` 固定为 `false`：Tela 路线连不上服务就直接报错，不做交互询问。
 
 **checkpoint 与 quant 由构建器落盘**：`build.py` 从所有 Tela 工作流节点提取 `tela_checkpoint` 与 `tela_quant` 写进 `project.json`；同一工程里出现多份不同 checkpoint 或不同 DiT 量化直接构建失败。启动器据此显式起服，因此配置里**不需要**再手写 `--checkpoint`。
 
@@ -100,9 +100,9 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 **把既有工程迁到 Tela（不重建）**：`python tools/make_tela_view.py <任务目录>`。它只做结构搬运——读 `project.json` 的映射与段结构，生成 `project.tela.json` 与模板副本，**不读、不写、不打印任何提示词**，也不碰 `全部提示词合并.md`。权重不给 `--checkpoint/--quant` 时调 `resolve-ref2va` 自动选；已存在的视图要重建得加 `--force`。
 
-迁移要处理两类老结构：旧工程的 `video_map` 往往只有 `prompt / seed / seconds / video_output`（参考图靠 LoadImage 遍历序灌槽），Tela 的槽位是模板固定的，所以工具按模板补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有 `source_video` 时，**不再自动映射到 `chain_last_frame`**——那会被构建拦下并要求迁移。普通连续性请把上一段前部最多 2 张图放进 `ref_files`；真正连续长镜头改用 ComfyUI AddGuide。
+迁移要处理两类老结构：旧工程的 `video_map` 往往只有 `prompt / seed / seconds / video_output`（参考图靠 LoadImage 遍历序灌槽），Tela 的槽位是模板固定的，所以工具按模板补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有 `source_video` 时，**不再自动映射到 `chain_last_frame`**——那会被构建拦下并要求迁移。普通连续性请把上一段前部最多 2 张图放进 `ref_files`；单一任务长镜头用 `windowed_long_video`，跨 Job 音画延续才用 ComfyUI AddGuide。
 
-**引擎策略 `engine_policy`**：`build.py` 每次构建都写进 `project.json`，五个键——`preference`（`tela` / `comfyui`）、`fallback`（`comfyui` / `none`）、`allow_automatic_fallback`、`allow_hybrid_pipeline`、`preserve_legacy_engine`。规则：`preference` **读的是已经解析好的 `project.engine`**，不在这里二次判断——「新工程默认用谁」由 `tools/engine_capability.py::decide()` 在建工程时按四道能力门决定（Capability-aware Tela-first：四门全过选 Tela，否则 ComfyUI，都不可用则要求用户指定）。显式声明过 `engine` 的工程 preference 跟随声明，但显式 `tela` 在 build 时仍要过四道门，不可用就失败（不静默换 ComfyUI）；只有 `H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。已有工程 `build-config.json` 没写 engine 时，先读 `project.json.engine` 保留（`existing_project`），再缺才按历史 ComfyUI。启动器解析顺序为 `--engine` > `engine` > `engine_policy.preference` > 缺省 comfyui；`allow_automatic_fallback=true` 只覆盖**Tela 二进制缺失**这一种情况并打印回退原因，**权重缺失一律报错**，不允许少一个 safetensors 就静默换引擎出片。**路由刷新**：`project engine refresh` 重检四门并展示原引擎 / 推荐引擎，默认只报告；必须 `--yes`（用户明确确认）才原子更新 `task/build-config.json`、`project.json` 与 `engine-views.json.active_engine`，并把变更前后与四门证据追加到 `task/engine-route/history.json`。`auto` 工程同样需要确认，不会静默改配置。
+**引擎策略 `engine_policy`**：`build.py` 每次构建都写进 `project.json`，五个键——`preference`（`tela` / `comfyui`）、`fallback`（固定 `none`）、`allow_automatic_fallback`（固定 `false`）、`allow_hybrid_pipeline`、`preserve_legacy_engine`。引擎在建工程、导演设计之前确认并写 `engine_lock`；`project.json.engine` 是唯一运行权威，构建与 Runner 都不接受 `auto`，也不按本机安装重新选择。`project create --engine auto` 只在创建时过一次四道能力门（runtime / hardware / weights / templates），落盘仍是具体引擎；显式 `tela` 在创建时同样要过门，不可用直接失败，只有 `H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。已有工程 `build-config.json` 没写 engine 时只保留 `project.json.engine`（`existing_project`）；两边都没有就构建失败。启动器只传 `project.json.engine`；命令行 `--engine` 必须与它相同，否则 fail-fast。运行中缺二进制、缺权重、OOM 一律原样失败，**不允许自动回退或按段混引擎**。`project engine refresh` 对已锁定工程只报告，不回写；`switch` 对已锁定工程拒绝。要换引擎只能新建项目。`allow_hybrid_pipeline` 只表示同一工程内可以登记多引擎视图做对照，不表示运行中可以切换。
 
 **`video-job-spec.json`（引擎中立任务规格）**：与 `project.json` 同批产出，描述"要什么"而不是"哪个节点"——输出规格、`requires`（`ref_image` / `ref_video` / `addguide` / `audio`）、每段 id/秒数/参考图/种子/产出路径、以及两个引擎各自的 config 与 workflow 指针。**不含提示词正文**，只有 `prompt_chars`，规格文件可以外发而不泄内容。
 
@@ -112,7 +112,7 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺序为准：
 
-> **新工程约束（先读）**：`chain_last_frame` 是历史兼容槽，已废弃；新工程**不得**用上一段末帧做图片续接。普通跨段连续性按 `references/generation-continuity-policy.md` 取上一段**前部最多 2 张普通参考图**，由导演设计交接和剪辑；真正不中断长镜头只在 ComfyUI `MiniMaxH3AddGuide` 真实接通时考虑，Tela 没有等价能力，不得用末帧图片冒充 AddGuide。下文第 2 条和约束里的 `chain_last_frame` 只描述旧工程兼容行为，不构成新工程的设计依据。
+> **新工程约束（先读）**：`chain_last_frame` 是历史兼容槽，已废弃；新工程**不得**用上一段末帧做图片续接。普通跨段连续性按 `references/generation-continuity-policy.md` 取上一段**前部最多 2 张普通参考图**，由导演设计交接和剪辑；单一任务内的不中断长镜头用 `render_strategy=windowed_long_video`（≤651 帧 single_pass，更长按 `17j+5` 分窗），跨 Job 同步音画延续才用 ComfyUI `MiniMaxH3AddGuide`。Tela 没有 AddGuide，不得用末帧图片冒充；windowed 也不是跨 Job latent 延续。下文第 2 条和约束里的 `chain_last_frame` 只描述旧工程兼容行为，不构成新工程的设计依据。
 
 1. **`<Picture 1..k>`**：本段的参考图（`ref_files` / `ref_assets`），按 `ref_image_0`、`ref_image_1`… 的槽序。
 2. **`<Picture k+1>`**（历史兼容，已废弃；新工程禁用）：旧工程续接段取上一段视频的**末帧**。Runner 用 ffmpeg 取最后一帧，按官方"首帧当参考图、带画布尺寸送入"的 I2V 配方追加 `:宽x高` 后缀，排在角色参考图之后。
@@ -134,7 +134,7 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 
 | 路线 | 模板 | 输入 | 与 ComfyUI 版示例的差别 |
 |---|---|---|---|
-| 舞蹈 | `tela-video-ref2va.json` | 角色参考图 + 每段音频（`copy task/*.mp3 → segments/audio`） | **不提供 AddGuide**；旧"末帧作为最后一张参考图"的续接已废弃，新工程禁止使用。普通连续性改用上一段前部最多 2 张普通参考图；真正连续长镜头只在 ComfyUI AddGuide 真实接通时考虑 |
+| 舞蹈 | `tela-video-ref2va.json` | 角色参考图 + 每段音频（`copy task/*.mp3 → segments/audio`） | **不提供 AddGuide**；旧"末帧作为最后一张参考图"的续接已废弃，新工程禁止使用。普通连续性改用上一段前部最多 2 张普通参考图；单一任务长镜头用 `windowed_long_video`，跨 Job 音画延续才用 ComfyUI AddGuide |
 | 短剧 | `tela-video-ref2va.json` | 参考图（多槽） | 对白与口型由模型生成的音轨承担（`audio: generate`）；要走资产生图请用 ComfyUI 出图后再切回 Tela 出视频 |
 | 动作迁移 | `tela-video-ref2va.json` + 一份 `set_inputs` 把 `audio` 改成 `forced` 的副本 | 角色图 → `<Picture N>`，引导视频 → `<Video 1>` | ① 引导视频必须**恰好 24 fps**；② `audio=forced` 用的是引导视频自己的音轨，所以引导视频要带音轨，没有就把模板 `audio` 改回 `generate`；③ Tela 没有起点偏移——引导视频比本段长时只按它**开头**的帧做动作，所以每段的 `video_ref` 要是按 `source_range` **提前剪好**的那一段（`reference/motion_S01.mp4` 这种），`source_start` / `source_range` 只留作台账 |
 
@@ -146,7 +146,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 |---|---|---|
 | `prompt` | `prompt`（正文原样） | `--prompt @<工作目录>/prompts/<标签>.txt`（不受命令行长度与编码影响） |
 | `prompt_neg`、`cfg`、`sampler`、`steps`、`seed`、`size`、`width`、`height`、`frames`、`crf`、`pix_fmt`、`preset`、`first_frame`、`last_frame`、`image_vae`、`ref_mask`、`ref_cache`、`remake`、`pins`、`keyframe_until`、`vram_budget` | 同名 JSON 字段 | `--<键名，下划线换连字符> <值>` |
-| `window_frames` / `window_overlap` / `window_rope` / `window_blend` | **不许出现**：serve 只认自己的启动参数，请求级传了会被静默忽略（工程写 328，日志仍是 `windows=6`）；工程/段/模板里出现即预检报错 | 本包禁止用 `render` 的参数绕开单窗合同；窗口只能由 `execution-policy.json` 的 `tela_serve_args` 在 serve 启动层给定 |
+| `window_frames` / `window_overlap` / `window_rope` / `window_blend` | **HTTP 请求级不许出现**：serve 只认启动参数，请求里传了会被静默忽略；windowed 只走 cli | **cli 合法**：Runner 按段级 `window_plan` 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope`；`windowed` 在 server 通道直接拒绝 |
 | 其余标量键（`shift`、`knots`、`spark`…）与任何列表值 | `options` 数组里的 `键=值` | 同上，列表逐项重复 |
 | `audio` | `audio`：**只收模式词** `forced` / `generate` / `none` | `--audio <模式词或音频文件>` |
 | `lora`（列表） | `options` 里的 `lora=<spec>`，逐条 | `--lora <spec>`，逐条 |
@@ -170,8 +170,8 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - `/v1/videos` 的异步任务流（202 → 轮询 `status`/`progress` → `/content` → `DELETE`）不变；老的同步 `/render` 已被官方标成 deprecated shim（带 `Deprecation: true` 头），本包从未使用，不要迁回去。
 - **鉴权**：`serve --api-key` / `TELA_API_KEY` 会拦下 `/v1/*`、`/free`、`/render`。Runner 读取同一个 `TELA_API_KEY` 并给所有 Tela 请求带 `Authorization: Bearer …`；启动器拉起的 serve 继承环境变量，因此两端一致。用户手动起服并设了 key 时，Runner 所在进程也要有同名环境变量。
 - `--quant text` 新增 `auto|nvfp4|nvfp4a8`，缺省由 `int8` 改为 `auto`（有 w4a8 / nvfp4a8 文本编码器时会自动选）。本包仍显式写 `text=int8`（`execution-policy.json.tela_text_quant`），保证不同机器产物一致；要用 4-bit 文本编码器就显式改这个字段，不要依赖 auto。
-- 采样器扩到 10 个（`lcm` / `euler` / `piflow` / `res_2s` / `euler_ancestral` / `res_multistep` / `dpmpp_2m` / `dpmpp_2m_sde` / `er_sde` / `dpmpp_3m_sde`）。模板默认 `lcm` 不变；`res_multistep`、`dpmpp_*` 这类带历史槽的采样器在分窗时必须配 `--window-blend pin`，本包单窗合同下不受影响。
-- 新增 serve/render 参数：`--gpu-limit`、`--preload-codecs`、`--window-blend auto|average|pin[:carry]|warmup[:steps[:carry]]`。窗口参数仍由 `execution-policy.json.tela_serve_args` 单点配置；`server` 通道交给 `tela serve`，`cli` 通道由 Runner 取出 `--window-frames/--window-rope` 追加到 `tela render`。本包固定 `--window-frames 384 --window-rope global`，不引入 `--window-blend`。
+- 采样器扩到 10 个（`lcm` / `euler` / `piflow` / `res_2s` / `euler_ancestral` / `res_multistep` / `dpmpp_2m` / `dpmpp_2m_sde` / `er_sde` / `dpmpp_3m_sde`）。模板默认 `lcm` 不变；带历史槽的采样器分窗时必须用 `pin` / `pin:carry`，`warmup` / `average` 只适用于 0-history sampler。
+- 新增 serve/render 参数：`--gpu-limit`、`--preload-codecs`、`--window-blend auto|average|pin[:carry]|warmup[:steps[:carry]]`。`server` 通道把窗口参数交给 `tela serve` 启动层；`cli` 通道由 Runner 按段级 `window_plan` 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope` 到 `tela render`。`windowed_long_video` 默认 `124` 帧 / overlap `22` / `warmup:4:5`（有 guide 时 `average`），`rope=global`；窗口数由构建期计算，不手填。
 - 新增独立超分通道（`-i clip.mp4 --upscaler RelayVSR|SeedVR2`），与生成解耦。本包不启用：成片清晰度仍由画布与采样决定，需要超分时由用户单独跑。
 - `tela doctor --json` 顶层（`gpu` / `models` / `media` / `host`）未变，`models.checkpoints[]` 多了 `capabilities` / `family` / `format` / `bytes` / `source`，现有解析按 `name` / `format` 读取，兼容。
 - **同机多版本**：`TELA_BIN` 指哪个二进制就跑哪个。`tools/tela_env.py check` 会在 `build/` 下有更新版本时打印「注意：当前用的是 X，但已有 Y」，但不会自动切换；换版本改 `TELA_BIN` 或传 `--tela-bin`。
@@ -226,8 +226,8 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - 预量化权重（INT8 / INT4）上的 LoRA 必须带 `:branch` 或 `:ref`；`lcm` 采样必须配 LoRA。
 - 参考输入的扩展名在 Tela 认的清单里。
 - 引导视频恰好 24 fps（不满足报错）；比本段长只告警（Tela 只按开头的帧做动作）；`audio=forced` 时引导视频必须带音轨。
-- **单窗合同**：`execution-policy.json` 的 `tela_serve_args` 必须含 `--window-frames`（≥384，且不小于最长段帧数）和 `--window-rope global`；`0` / `auto` / 偏小 / `local` 直接报错。项目根、段级、模板里出现 `window_*` 一律报错（`TELA_SINGLE_PASS_POLICY`）。`server` 把这两项交给 `tela serve`，`cli` 把它们追加到每段 `tela render`；不要以为 CLI 通道没有窗口参数。
-- **段长上限**：单段 `seconds` > 15 直接报错——先分段，不许靠切窗凑时长。
+- **窗口计划**：构建期给每段写 `render_strategy` 与 `window_plan`。≤651 帧走 `single_pass`；超过自动 `windowed_long_video`。窗口帧数必须落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 计算并与 ` || ` 提示词块数完全一致；不一致直接构建失败。`server` 只允许 `single_pass`，`windowed` 第一阶段只走 `cli`；HTTP 请求级 `window_*` 会被静默忽略。
+- **段长上限**：CF 当前打包工作流单 Job >15 秒报错，需 AddGuide 或新建 Tela 项目；Tela single_pass ≤651 帧（约 27.1 s），超过自动进入窗口化，不靠缩时长凑。
 
 预检**不覆盖**的：权重是否已安装、显卡架构是否匹配（这两项在 Runner 启动时核对，见 §8）；LoRA 是否在 Tela 支持的格式内、显存是否够——只有真跑一段才知道。
 
@@ -292,7 +292,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | 续接 | AddGuide 引导链（需真实接通并验证） | **不提供 AddGuide**；旧"末帧作为最后一张参考图"（`chain_last_frame`）已废弃，新工程禁用。普通连续性用前部最多 2 张参考图 |
 | 动作引导 | `ref_videos.ref_video_0..2`（IMAGE 帧序列，节点最多 3 条，24 fps / 2–12 s，靠 `VHS_LoadVideo` 喂；Runner 用 `video_input_slots` 写 `video` 与 `force_rate/custom_width/custom_height/frame_load_cap`，`guide_link` 只接本段实际送的那 1 条） | `ref_video_0..3`（0.4.36+ 支持多条，但默认只送 1 条；`guide_mode: slots` 才分槽）；必须 24 fps；单条 ≤12 s |
 | 多机位 / 多段动作参考 | 默认拒绝多段；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼成 1 条喂第 1 个槽（`guide_mode: slots` 才每条一个加载节点 + 一个 `ref_video_k` 槽，上限 3，各自可带音轨 `ref_video_audio_k`） | 显式拼接：`guides/<段号>_guide.mp4`（统一画布、24fps、合计 ≤12 s；音轨一并拼接，全有或全无），提示词 `<Video 2..N>` 归一到 `<Video 1>` |
-| 能力声明（`capabilities`） | 从用户工作流的节点取值，常为「无法从工作流确认」 | 视图自带模板能力：8 图槽、4 条引导视频槽（Runner 默认只送 1 条）、音频输入支持、FPS 固定 24、时长 ≤15s、字幕不支持、MP 可调 0.1–1.0 |
+| 能力声明（`capabilities`） | 从用户工作流的节点取值，常为「无法从工作流确认」 | 视图自带模板能力：8 图槽、4 条引导视频槽（Runner 默认只送 1 条）、音频输入支持、FPS 固定 24、single_pass 651 帧（约 27.1 s）、windowed 长视频、字幕不支持、MP 可调 0.1–1.0 |
 | 宽高对齐 / 帧网格 | 由工作流决定 | 32 的倍数 / 17k+5 |
 | 模型在场核对 | `object_info` 逐类比对 | `/v1/models` 或 `tela doctor --json` |
 | 停止 | `/interrupt` + 清空队列 | 删除排队任务 + 关启动窗口 |
@@ -309,11 +309,11 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - 舞蹈/动作迁移两个引擎都支持，**默认都只送 1 条参考视频**（多条直接报错；显式 concat 才拼、且合计 ≤12 秒；多条 guide 各自进 conditioning + VAE，实测容易爆显存）。ComfyUI 的 `ref_videos` 节点上限 3 条、Tela 0.4.36+ 可 4 条，只有显式 `guide_mode: "slots"` 才用多槽。判断某份 CF 工作流能不能做，看 `workflow-capability.md` 的「动作/舞蹈引导视频」=「已接 N / 3 条」，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。CF 的空 guide 槽必须摘链，否则 `video=""` 会报 `could not be loaded with cv`。
 - 舞蹈分两类：**音乐驱动 MV**（图 + 提示词 + 每段音频 + 续接）与 ComfyUI 同规则可用；**动作迁移 / 编舞复刻**在 CF 侧走 `video_input_slots`（每槽一个 `VHS_LoadVideo`）→ `ref_videos.ref_video_k`，在 Tela 侧走段级 `video_input` 映射到 `ref_video_0`（多段由版本决定直送/拼接）。视图生成只按字段语义归一（`ref_video*` → `ref_video_0`、`chain_last_frame` → 续接），节点号一律归到模板的 `1`，不照搬 ComfyUI 的 193/265/301。
 - Tela 没有 ComfyUI 的多节点特效链（多 LoRA 串联、任意后处理、字幕烧录）：换引擎时按能力清单降级，别硬套。
-- **单窗是硬执行合同（`TELA_SINGLE_PASS_POLICY`，2026-12-09 定稿），不是可调项**：业务侧所有段都 ≤15 s（24 fps → 360 帧），一个窗口装得下整段，所以整条流水线永久禁止分窗。唯一权威源是 `execution-policy.json → tela_serve_args`，固定 `--window-frames 384 --window-rope global`；`server` 把它交给 `tela serve`，`cli` 由 Runner 取出同样两项追加到 `tela render`。`0` / `auto` / 小于 384 / `window-rope local` 由启动器与 Runner 预检双重拒绝，项目、段、模板写 `window_*` 直接报错（HTTP 请求级会被 serve 静默忽略：工程里写 328，日志照样 `windows=6`）。`--window-frames 0` 是 auto，不是关闭。
-  为什么必须硬：`tela serve` 分窗时每个窗口都重读整段描述、时间从 0 起算（`rope=local`），晚窗口会把“Open on the kneeling…”当成自己的开场——实测 13.4 s 段 6 窗，9 s 后又回到开场跪姿、12.9 s 回跪再起。提示词里写“全段只有两次垂直位移”也压不住窗口重读。处置口径不变：不改段长、不拆段、不切 prompt、不裁视频。
-  实测：16 GB RTX 5080 / INT8 混合主干 / 1.0MP / 736×1344 / 328 帧单窗跑通，峰值 14.99 GB、单段 5 分 03 秒（6 窗 6 分 08 秒，更慢）。384 帧尚未实测；放不进就明确失败，不许退回分窗。
-- **显存预算只决定用哪套工作流 / 权重档**（16GB 档的 Tela 原生 ref2va-NVFP4 与 8GB 档的 w6a8 由档位自动选；`fl2va-nvfp4` 与 INT4 只能显式 `--profile` 指定），永远不作为切窗、缩时长、降分辨率的理由。单窗 OOM 是真实失败：Runner 打印【显存不足 · 真实失败】与换挡顺序，降 MP 仅在用户确认后执行；禁止把 OOM 说成“参数问题”或用切窗绕过。
-- **运行期验证只信日志，不信配置**：Runner 读 `tela serve` 本次新增行——`windows=1` 通过；`windows>1` 立即中止，并把该段产物改名 `*.multiwindow.mp4`（禁止进入合成）；没有窗口记录按 v0.4.31 单次采样通过；日志缺失、或 `context_window` 读不到窗口数 → 判“未验证”失败，不静默放行。cli 通道同样扫 `tela render` 的 stderr 判定。
+- **Tela 长视频是窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不是“永久禁止分窗”**：≤651 帧走 `single_pass`（约 27.1 s）；超过或显式要求时走 `windowed_long_video`。窗口帧数落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算；提示词用 ` || ` 一窗一块，块数不等于窗口数直接失败。`windowed` 第一阶段只允许 `tela_transport=cli`；`server` 的请求级窗口参数会被忽略，只能把真实帧数写进 `tela_serve_args`。
+  为什么强调 `rope=global`：窗口化时 `rope=local` 会让每个窗口从 0 起算，晚窗口把开场描述当成自己的开头——实测 13.4 s 段 6 窗时 9 s 后又回跪。全局时间轴可避免这种重读；提示词仍要按窗口分块，不能整段重复。
+  实测：16 GB RTX 5080 / INT8 混合主干 / 1.0MP / 736×1344 / 328 帧单窗跑通，峰值 14.99 GB、单段 5 分 03 秒（旧版 6 窗 6 分 08 秒，更慢）。651 帧 / 30 s / 60 s 的真实接缝尚未实测；不得把离线合同测试当作样片通过。
+- **显存预算只决定用哪套工作流 / 权重档**（16GB 档的 Tela 原生 ref2va-NVFP4 与 8GB 档的 w6a8 由档位自动选；`fl2va-nvfp4` 与 INT4 只能显式 `--profile` 指定），永远不作为切窗、缩时长、降分辨率的理由。OOM 是真实失败：Runner 打印【显存不足 · 真实失败】与换挡顺序，降 MP 仅在用户确认后执行。
+- **运行期验证只信日志，不信配置**：Runner 读窗口日志的 `windows=N`，必须等于构建期 `expected_windows`；不一致立即中止，并把该段产物改名 `*.badwindows.mp4`（禁止进入合成）。`windowed` 任务拿不到窗口统计 → UNVERIFIED，不静默放行；cli 通道同样扫 `tela render` 的 stderr 判定。
 - 仓库里**不出现任何本机路径**：`tela_bin`、`tela_models` 这类值只存在于任务目录的 `execution-policy.json`。
 - Tela 仓库 `comfyui/` 下有一组替 `tela serve` 转发请求的轻量 ComfyUI 节点（`TelaVideoRender` / `TelaImageRender`，输出 `video_path`）。它不是本包的 Tela 路线，未经本包测试；要用的话按 ComfyUI 路线的"用户自带工作流"处理。
 

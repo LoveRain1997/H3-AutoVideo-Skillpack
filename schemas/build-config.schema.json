@@ -26,7 +26,7 @@
         "comfyui",
         "tela"
       ],
-      "description": "执行引擎，缺省 comfyui。tela：工作流必须是包内 Tela 单节点参数模板（workflows[].source 写 skillpack://templates/tela/<文件名>），环境探测与权重清单见 TELA_SETUP_GUIDE.md 与 tools/tela_env.py"
+      "description": "执行引擎，新工程必须显式写 comfyui / tela；构建期不再缺省成 ComfyUI，也不再接受 auto。项目创建时锁定，中途不得切换。"
     },
     "_note": {
       "type": "string"
@@ -204,6 +204,72 @@
           "type": "string"
         }
       }
+    },
+    "engine_lock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "policy_version",
+        "locked",
+        "selected_by",
+        "status"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "engine-lock/v1"
+        },
+        "policy_version": {
+          "type": "string"
+        },
+        "engine": {
+          "enum": [
+            "comfyui",
+            "tela"
+          ]
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "selected_by": {
+          "type": "string"
+        },
+        "selected_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "capability_snapshot_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflow_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "locked",
+            "legacy_engine_unconfirmed"
+          ]
+        }
+      }
+    },
+    "engine_selected_by": {
+      "type": "string",
+      "description": "创建时引擎选择来源（explicit / capability_route / legacy_default）"
     }
   },
   "patternProperties": {
@@ -451,7 +517,9 @@
           "video_workflow",
           "video_map",
           "shot_execution",
-          "seed"
+          "seed",
+          "render_strategy",
+          "window_plan"
         ]
       }
     },
@@ -479,6 +547,69 @@
         },
         "merged_file": {
           "type": "string"
+        }
+      }
+    },
+    "windowPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "render_strategy",
+        "total_frames",
+        "frames",
+        "overlap",
+        "rope",
+        "expected_windows"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "tela-window-plan/v1"
+        },
+        "render_strategy": {
+          "enum": [
+            "single_pass",
+            "windowed_long_video"
+          ]
+        },
+        "total_frames": {
+          "type": "integer",
+          "minimum": 5
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 39
+        },
+        "overlap": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blend": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "warmup:4:5",
+            "pin",
+            "pin:carry",
+            "average"
+          ]
+        },
+        "rope": {
+          "enum": [
+            "global",
+            "local"
+          ]
+        },
+        "expected_windows": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duration_seconds": {
+          "type": "number",
+          "minimum": 0
         }
       }
     }

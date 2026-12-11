@@ -117,9 +117,10 @@ class FactComputationTests(unittest.TestCase):
         self.assertTrue(c["frame_reference_chain"]["available"])       # 引擎层面有 chain_last_frame 槽
         self.assertFalse(c["frame_reference_chain"]["allowed"])         # 但本包已废弃
         self.assertFalse(c["native_av_latent_continuation"]["available"])
-        self.assertFalse(c["window_latent_carry"]["allowed"])          # 单窗合同
-        self.assertFalse(c["window_latent_carry"]["available"])        # interface_only 不能判可用
-        self.assertEqual(c["window_latent_carry"]["evidence_level"], "interface_only")
+        self.assertTrue(c["window_latent_carry"]["allowed"])           # 单次长视频内窗口携带
+        self.assertTrue(c["window_latent_carry"]["available"])
+        self.assertIn("同一个 Tela 长视频任务内部", c["window_latent_carry"]["reason"])
+        self.assertIn("不是跨 Run", c["window_latent_carry"]["reason"])
         self.assertTrue(c["audio_continuation"]["available"])
 
 

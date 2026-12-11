@@ -1494,8 +1494,8 @@
         "duration_seconds": {
           "type": "integer",
           "minimum": 4,
-          "maximum": 15,
-          "description": "H3 single-generation length in whole seconds (official range 4-15)."
+          "maximum": 120,
+          "description": "Job 时长（整秒）。CF 当前打包工作流单 Job 上限 15 s；Tela single_pass 上限 651 帧（约 27.1 s），更长走 windowed_long_video。最终由 build 按锁定引擎校验。"
         },
         "h3_mode": {
           "type": "string",
@@ -1615,6 +1615,19 @@
             "pattern": "^SC\\d+-SH\\d+"
           },
           "description": "Real shots carried inside this one H3 generation, in playback order. One Job may hold several shots when the cut is native to the model (reaction, shot/reverse shot, insert); [Shot 1]..[Shot N] in the prompt must match this list one to one."
+        },
+        "render_strategy": {
+          "enum": [
+            "single_pass",
+            "windowed_long_video",
+            "multi_shot",
+            "addguide_chain"
+          ],
+          "description": "本 Job 渲染路线；CF 用 single_pass / addguide_chain，Tela 用 single_pass / windowed_long_video。"
+        },
+        "window_plan": {
+          "$ref": "#/definitions/windowPlan",
+          "description": "Tela windowed_long_video 的窗口计划；single_pass 可省略。"
         }
       }
     },
@@ -2362,6 +2375,69 @@
         "dynamics": {
           "type": "string",
           "description": "Level and colour that must not reset at the cut."
+        }
+      }
+    },
+    "windowPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "render_strategy",
+        "total_frames",
+        "frames",
+        "overlap",
+        "rope",
+        "expected_windows"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "tela-window-plan/v1"
+        },
+        "render_strategy": {
+          "enum": [
+            "single_pass",
+            "windowed_long_video"
+          ]
+        },
+        "total_frames": {
+          "type": "integer",
+          "minimum": 5
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 39
+        },
+        "overlap": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blend": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "warmup:4:5",
+            "pin",
+            "pin:carry",
+            "average"
+          ]
+        },
+        "rope": {
+          "enum": [
+            "global",
+            "local"
+          ]
+        },
+        "expected_windows": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duration_seconds": {
+          "type": "number",
+          "minimum": 0
         }
       }
     }

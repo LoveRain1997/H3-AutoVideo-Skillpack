@@ -22,12 +22,18 @@ def fact(fid, status, allowed=True, scope="workflows[0]"):
     return {"id": fid, "status": status, "allowed": allowed, "scope": scope}
 
 
-def test_tela_long_take_switches_to_comfyui_instead_of_downgrading():
-    s = snap("tela", [fact("addguide", "unavailable"), fact("guide_video", "available")])
+def test_tela_long_take_uses_windowed_long_video():
+    s = snap("tela", [fact("window_latent_carry", "available")])
+    r = m.match({"single_unbroken_take": True, "duration_seconds": 24}, s)
+    assert r["decision"] == "proceed"
+    assert "Tela 窗口化长镜头" in r["satisfied"]
+
+
+def test_tela_long_take_without_window_capability_switches_to_comfyui():
+    s = snap("tela", [fact("window_latent_carry", "unavailable")])
     r = m.match({"single_unbroken_take": True, "duration_seconds": 24}, s)
     assert r["decision"] == "switch_engine"
     assert r["recommended_engine"] == "comfyui"
-    assert "连续性" in r["user_message"]
 
 
 def test_cf_bypassed_addguide_needs_derivation():

@@ -72,7 +72,8 @@ class MakeTelaViewTests(unittest.TestCase):
         self.assertEqual(caps["image_slots"], 8)
         self.assertEqual(caps["audio_input"], "supported")
         self.assertEqual(caps["fps"], {"status": "fixed", "values": [24]})
-        self.assertEqual(caps["duration"]["max_seconds"], 15)
+        self.assertEqual(caps["duration"]["max_seconds"], 27.1)
+        self.assertTrue(caps["duration"]["windowed_long_video"])
         self.assertEqual(caps["megapixels"]["range"]["max"], 1.0)   # 默认 0.8 必须在范围内
         self.assertEqual(caps["subtitles"], "unsupported")
 

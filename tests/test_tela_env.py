@@ -395,7 +395,7 @@ class TelaEnvTests(unittest.TestCase):
         hint = res["policy_hint"]
         self.assertEqual(hint["tela_bin"], str(self.exe))
         self.assertEqual(hint["tela_models"], str(self.models))
-        self.assertEqual(hint["tela_transport"], "server")
+        self.assertEqual(hint["tela_transport"], "cli")
         self.assertIn("tela_vram_budget", hint)   # 测试用 profiles 没登记推荐档，允许为空
         code, out, _ = self.run_check()                          # 文本模式
         self.assertEqual(code, 0, out)

@@ -57,7 +57,7 @@ def test_create_writes_concrete_engine(tmp_path):
     cfg = _cfg(p)
     assert cfg["engine"] in ("comfyui", "tela"), cfg
     assert cfg["engine_route"]["source"], cfg
-    assert "引擎已按本机能力选为" in (p / "NEXT_STEPS.md").read_text(encoding="utf-8")
+    assert "引擎已按确认结果为" in (p / "NEXT_STEPS.md").read_text(encoding="utf-8")
 
 
 def test_create_explicit_comfyui_is_not_replaced(tmp_path):

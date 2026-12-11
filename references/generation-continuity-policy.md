@@ -45,15 +45,22 @@
 - 继承的是图片与权责，**不是**上一段的视频、末帧或 latent；`previous_segment_frame` 角色已从
   schema 移除。
 
-### 情况 B：超过 15 秒的真正连续长镜头（例外）
+### 情况 B：超过单次生成上限的真正连续长镜头（例外）
 
 适用：
 
 - 导演明确设计了一个**不中断**的镜头；
-- 该镜头总时长超过 H3 单次生成上限 15 秒；
+- 该镜头总时长超过已锁定引擎的单次生成上限（CF 15 秒；Tela `single_pass` 651 帧≈27.1 秒）；
 - 必须让观众感觉摄影机、人物、空间没有断。
 
-做法：
+**Tela 做法（同一任务内窗口化）**：
+
+1. 段级写 `render_strategy=windowed_long_video`，由 `tools/tela_window_plan.py` 按 `17j+5` 网格算窗口、overlap、`expected_windows`。
+2. 提示词用 ` || ` 一窗一块，块数必须等于窗口数；`rope=global` 保留同一连续时间轴，`blend` 用 `warmup:4:5` 或 `pin`。
+3. 窗口参数由 Runner 逐 Job 追加到 `tela render`；第一阶段只允许 `tela_transport=cli`，server 只支持 single_pass。
+4. 窗口日志 `windows=N` 必须等于 `expected_windows`，否则中止并把产物改名 `*.badwindows.mp4`。这不是跨 Job 的 AV latent 延续；跨 Job 仍要 ComfyUI。
+
+**ComfyUI 做法（跨 Job AddGuide）**：
 
 1. 把长镜头拆成多个 ≤15 秒的 Job，共享同一个 `shot_id`。
 2. 前一个 Job 正常生成；后一个 Job 通过 `MiniMaxH3AddGuide` 接收前一段视频/引导帧。
@@ -132,7 +139,7 @@ light direction and color relationship. It is not this segment's first or last f
 do not inherit its camera, framing, pose or body support.
 ```
 
-### 真正连续长镜头（显式 AddGuide）
+### ComfyUI 真正连续长镜头（跨 Job，显式 AddGuide）
 
 ```json
 {

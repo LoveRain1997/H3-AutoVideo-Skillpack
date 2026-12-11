@@ -28,7 +28,7 @@
 
 ## 意图路由产物
 
-AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频意图写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径产角色/场景/道具、剧情节段与**文字版导演镜头设计**（`task/drama/drama-plan.json`：导演命题 / 故事与观众模型 / Scene 权威七轨时间轴（含声音事件），Job 可承载一镜或多镜；不出图像分镜）；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词；**motion_transfer 路径先反推视频（五通道取证）再写每段定制 H3，动作/时间/不对称结尾全部忠于源片，≤15s 分段；只有存在会实质改变迁移结果的歧义时才请用户确认**。显式 mode 不被素材中的音乐覆盖。
+AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频意图写进 `project.json.mode`；混合需求用 `features.music_sync` / `dance_choreography` / `dialogue_lipsync` 表达，**hybrid 不是第三种 mode**。drama 路径产角色/场景/道具、剧情节段与**文字版导演镜头设计**（`task/drama/drama-plan.json`：导演命题 / 故事与观众模型 / Scene 权威七轨时间轴（含声音事件），Job 可承载一镜或多镜；不出图像分镜）；dance 路径产音乐分析/动作链/运镜/段计划/逐段 H3 提示词；**motion_transfer 路径先反推视频（五通道取证）再写每段定制 H3，动作/时间/不对称结尾全部忠于源片，按已锁定引擎上限分段；只有存在会实质改变迁移结果的歧义时才请用户确认**。显式 mode 不被素材中的音乐覆盖。
 
 **Galgame 意图是独立产物链**：不写 `project.json`、不调 `run_all.py`、不出视频分段。产物为 `galgame.json`（故事节点/分支/flags/资产）+ `galgame_launcher.py`（零依赖本地服务）+ 可选 `workflows/image_map.json`。默认最小体验：下一步、分支、route flags、3 存档槽、自动存档；图片走 ComfyUI 后台按进度预生成，缺图占位不阻塞阅读。**UI 测试用 `--mock-images`**：标准库手写占位 PNG，无需 ComfyUI 即可显示背景/立绘并跑通全流程，菜单标注模拟模式，占位图不是交付美术。详情见 `GALGAME_MODE.md`。
 

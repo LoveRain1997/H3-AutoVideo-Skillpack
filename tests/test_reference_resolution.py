@@ -51,6 +51,7 @@ def list_config(**extra) -> dict:
     cfg = {
         "schema": "build-config/v1",
         "mode": "drama",
+        "engine": "comfyui",
         "workflows": [{
             "file": "workflow_first.api.json", "source": "task/workflow_source.api.json",
             "aliases": ["workflow.api.json"], "remove_nodes": ["99"],

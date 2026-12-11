@@ -15,7 +15,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 > 来源：吸收 `video-to-h3-prompt`（七铁律/五通道/能力门控/片型分流/事实三态/条件触发的歧义确认）、
 > `video-prompt-analyzer-agent`（6 维画面分析）、用户提供的
-> `H3视频动作迁移SkillSKILL.md`（保真规则/双人映射/≤15s 分段）与
+> `H3视频动作迁移SkillSKILL.md`（保真规则/双人映射/按引擎上限分段）与
 > `天下第一好动作迁移.md`（双人异步→同步的实操范本）。
 > 另从用户提供的 `H3动作迁移2.0！进阶版，史诗强化！.json` 的 Text 节点提示词中
 > 提炼「三主体定义 + 环境来源二选一 + 时间窗口声明 + 画面噪声擦除」范式（见 §4B / §6B）。
@@ -33,7 +33,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 设计层有两份机器可校验的合同（`core/quality/route-units.json` 的 `plan_contracts`）：
 
 - `master/motion-sequence.json`（motion-sequence/v1）：全部源视频反推后的联合时间线、交接、身份映射、不可迁移项、引擎能力。**完整性检查**：每个源的 status 必须 COMPLETE，时间窗按源排序不重叠，且并集盖住整条源（容差 0.25s）；连续模式下相邻条目必须有 handoff 且 `exit_state` 与下一段 `entry_state` 逐字相同；CF 只有在派生工作流启用 `VHS_LoadVideo → ref_videos` 并通过接线验证后才可声明 `video_slot=true`，默认工作流该加载节点 bypass 时只能声明 `false`。不满足时报告位置，由 AI 修正。
-- `master/transfer-plan.json`（transfer-plan/v1）：执行切分。每段 ≤15s、`end-start` 与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；引擎实际没有可用视频槽时禁止 `claim=lossless_guide`。
+- `master/transfer-plan.json`（transfer-plan/v1）：执行切分。段长按已锁定引擎写：CF 当前工作流每段 ≤15s；Tela single_pass ≤651 帧（约 27.1s），超过走 `windowed_long_video` 并在段级带 `window_plan`。`end-start` 与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；引擎实际没有可用视频槽时禁止 `claim=lossless_guide`。
 
 阶段门禁：`python scripts/h3av.py check --project <项目根> --stage prompts`（统一入口：合同层 + 格式层，BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成）。源动作忠实度归独立评审。
 
@@ -164,9 +164,9 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 把上面的异步结构分散到独立段：领舞+延迟加入单独成段、同步段单独成段、非对称收尾单独成段。禁止把长片压成一个提示词导致模型简化掉异步信息。
 
-## 5. 分段规则（≤15s，硬约束）
+## 5. 分段规则（按已锁定引擎的上限）
 
-- 每段 **≤15 秒**；超长按乐句/动作变化/气口切，不为方便等分；不强制固定段数。
+- 段长按 `project.json.engine` 写：CF 当前打包工作流每段 **≤15 秒**；Tela `single_pass` **≤651 帧（约 27.1 秒）**，更长自动走 `windowed_long_video` 并在段级带 `window_plan`。超长按乐句/动作变化/气口切，不为方便等分；不强制固定段数。
 - 每段**自包含**：重复参考层级、角色定义、外观/环境锁、相机规则；写明开场身体状态与朝向、第一个动作如何起、本段完整动作序列、结尾状态/hand-off。禁止只写「continues from previous」。
 - 段间 continuity：记录 N 段末状态与 N+1 段初状态，用局部动作锚点（抬手/转肩/踏脚/袖摆）桥接。动作迁移（有 `<Video 1>`）的桥接只使用源片已有的机位与切镜；原创编舞分段生成的入段模式与转场运镜见 `h3-multimodal-prompt` §6.1（单一权威，此处不重复）。
 - 末段复现源片真实结尾，包括不对称差异，不替换成通用同步 pose。
@@ -273,7 +273,7 @@ non_diegetic_music: [配乐或 explicit silence]
 
 1. 中文反推报告（片型/场景/人物/因果动作链/机位分镜表/剪辑特效/节奏/声音/事实三态+缺口表/推测）。
 2. 每段独立完整英文 H3 prompt（代码块）。
-3. 换角色任务附「替换对照表」；≤15s 分段表（源时间范围 + 每段时长）。
+3. 换角色任务附「替换对照表」；分段表（引擎 / 段长 / 窗口计划 / 源时间范围）。
 
 默认直接打印英文块；只有明确要求落盘才存 `<video-stem>_h3_prompt.md`。
 

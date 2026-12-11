@@ -1,6 +1,6 @@
 # motion_transfer（动作迁移）样例说明
 
-本目录演示「参考视频 → 反推 → ≤15s 分段定制 H3 → 启动生成」的交付形态。
+本目录演示「参考视频 → 反推 → 按已锁定引擎上限分段定制 H3 → 启动生成」的交付形态。
 
 ## 关于「H3动作迁移2.0」工作流：只学提示词
 
@@ -24,7 +24,7 @@
 | `master/motion-sequence.json` | 动作序列唯一源（动作与时间关系） |
 | `master/transfer-plan.json` | 分段计划：统一 Ref2VA，每段源时间范围、开场/结尾状态 |
 | `task/transfer-master.md` | 统一迁移母稿：整片怎么迁、各段怎么接、自检结论 |
-| `prompts/segNN.md` | 每段独立完整英文 H3（≤15s、段内时钟 00:00、reference authority 三件套），模板见 `prompts.template.md` |
+| `prompts/segNN.md` | 每段独立完整英文 H3（段长按已锁定引擎、段内时钟 00:00、reference authority 三件套），模板见 `prompts.template.md` |
 | `project.template.json` | motion_transfer 配置：源视频、参考图、ref_videos 槽映射 |
 | `start.bat` | 启动入口（沿用老样式：前台进度窗口、`%*` 透传、python/py 双探测、pause）。AI 静默调用 `start.bat --silent` |
 

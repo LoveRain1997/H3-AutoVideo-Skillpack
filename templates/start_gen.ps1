@@ -1,15 +1,15 @@
 ﻿# One-click launcher: engine server + runner bound to THIS console window.
-# Engine: ComfyUI (default) or Tela.
-#   source order: --engine (CLI) > project.json engine > one interactive choice (Enter = default).
+# Engine: project-locked ComfyUI or Tela (project.json.engine is the only authority).
+#   --engine is compatibility only and must match project.json.engine; no prompt, no default, no fallback.
 #   ComfyUI -> pure SERVER mode: main.py --disable-auto-launch --port 8188 (no UI)
 #   Tela    -> tela serve on the address the Runner would use (or no server when tela_transport = cli)
-# The chosen engine is handed to the Runner with --engine: the launcher is the single source of truth.
+# The launcher hands the locked engine to the Runner; it never re-selects or switches it.
 # The launcher always starts its OWN server (never reuses one found online): server lifetime is bound to this window.
 # ComfyUI dir / python exe / model paths / tela binary are DISCOVERED, never hardcoded.
 # Close window / Ctrl+C = stop both server and runner.
 # Extra arguments are passed through to run_all.py, e.g.
 #   powershell -File start_gen.ps1 --config project_s01_preview.json
-#   powershell -File start_gen.ps1 --engine tela        (skip the engine question)
+#   powershell -File start_gen.ps1 --engine tela        (only if project.json already locks tela)
 #   start.bat --silent        (silent mode is for an agent running it; never the default for a double-click)
 $ErrorActionPreference = 'Continue'
 foreach ($v in 'HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROXY','all_proxy') {
@@ -55,31 +55,70 @@ if (Test-Path $describeTool) {
   }
 }
 
-# ---- engine: ComfyUI (default) or Tela ----
-# Source order: --engine (CLI) > project.json engine > interactive choice (default ComfyUI).
-# --silent / --no-interactive never asks: project.json engine, else ComfyUI.
+# ---- engine: project-locked, never re-selected here ----
+# project.json.engine is the only runtime authority. A CLI --engine is a compatibility
+# argument and must match it; there is no prompt, no default, and no runtime fallback.
 $cfgFile = 'project.json'
-$engine = ''
+$cliEngine = ''
 $silent = $false
 for ($i = 0; $i -lt $args.Count; $i++) {
   if ($args[$i] -eq '--config' -and $i + 1 -lt $args.Count) { $cfgFile = $args[$i + 1] }
   if ($args[$i] -like '--config=*') { $cfgFile = $args[$i].Substring(9) }
-  if ($args[$i] -eq '--engine' -and $i + 1 -lt $args.Count) { $engine = $args[$i + 1] }
-  if ($args[$i] -like '--engine=*') { $engine = $args[$i].Substring(9) }
+  if ($args[$i] -eq '--engine' -and $i + 1 -lt $args.Count) { $cliEngine = $args[$i + 1] }
+  if ($args[$i] -like '--engine=*') { $cliEngine = $args[$i].Substring(9) }
   if ($args[$i] -eq '--silent' -or $args[$i] -eq '--no-interactive') { $silent = $true }
 }
 $proj = $null
 $cfgPath = Join-Path $root $cfgFile
 if (Test-Path $cfgPath) { try { $proj = Get-Content -Raw -Encoding UTF8 $cfgPath | ConvertFrom-Json } catch { } }
-$projEngine = ''
-if ($proj -and $proj.engine) { $projEngine = ([string]$proj.engine).Trim().ToLower() }
-$projPolicy = $null
-if ($proj -and $proj.engine_policy) { $projPolicy = $proj.engine_policy }
+if (-not $proj) {
+  Write-Host "引擎前置确认缺失：读不到 $cfgFile。先在 P1 完成能力确认并重建工程，启动器不猜引擎。"
+  exit 2
+}
+$projEngine = ([string]$proj.engine).Trim().ToLower()
+if (-not $projEngine -or $projEngine -eq 'auto') {
+  Write-Host "引擎前置确认缺失：$cfgFile 的 engine 为空或 auto。请回到 P1 确认具体引擎并写入 engine_lock；构建/运行阶段不接受 auto。"
+  exit 2
+}
+if ($projEngine -ne 'comfyui' -and $projEngine -ne 'tela') {
+  Write-Host "未知引擎 '$projEngine'。可用引擎：comfyui、tela。"
+  exit 2
+}
+if ($proj.engine_lock -and $proj.engine_lock.locked -ne $true) {
+  Write-Host "引擎尚未锁定（status=$($proj.engine_lock.status)）。先确认一次并写 engine_lock，再启动。"
+  exit 2
+}
+if ($cliEngine) {
+  $cliEngine = ([string]$cliEngine).Trim().ToLower()
+  if ($cliEngine -ne $projEngine) {
+    Write-Host "引擎不一致：命令行 --engine $cliEngine，但 $cfgFile 已锁定 engine=$projEngine。"
+    Write-Host '项目生命周期内不得切换引擎；要换引擎请新建项目并重做能力确认与导演设计。'
+    exit 2
+  }
+}
+$engine = $projEngine
+$engineSource = 'project-lock'
+$sourceLabel = '工程已锁定（engine_lock）'
+Write-Host "引擎：$engine（来源：$sourceLabel）"
+if ($proj.engine_lock -and $proj.engine_lock.selected_by) {
+  Write-Host "引擎锁定：selected_by=$($proj.engine_lock.selected_by) selected_at=$($proj.engine_lock.selected_at)"
+}
+
+# A Tela project must have a usable binary; absence is a hard failure, never a silent
+# switch to ComfyUI. Weights and templates are checked by the Runner.
+if ($engine -eq 'tela') {
+  $telaBinHint = $env:TELA_BIN
+  if (-not $telaBinHint -and $policy -and $policy.tela_bin) { $telaBinHint = [string]$policy.tela_bin }
+  if (-not $telaBinHint) { $telaBinHint = (Get-Command tela -ErrorAction SilentlyContinue).Source }
+  if (-not $telaBinHint) {
+    Write-Host '找不到 Tela 可执行文件；本项目已锁定 Tela，不会自动回退 ComfyUI。'
+    Write-Host '设置 TELA_BIN 或在 execution-policy.json 写 tela_bin 后重试（详见 TELA_SETUP_GUIDE.md）。'
+    exit 1
+  }
+}
 
 # One answer, asked once: a console is asked with Read-Host; redirected stdin is polled
 # with a short timeout so automation can never hang here (no input -> default).
-# stdin reader 必须全程共享：新建 StreamReader 会把缓冲里未读的行 slurp 后丢弃，
-# 后续问答将全部拿到 EOF（菜单只能收到第一个答案）。
 $script:StdinReader = $null
 function Read-Answer {
   $line = ''
@@ -102,7 +141,7 @@ function Test-Flag($list, $name) {
   return $false
 }
 
-# 端口状态：free / busy / excluded（Windows Hyper-V 保留段，bind 时 WSA 10013）。
+# Port state: free / busy / excluded (Windows Hyper-V reserved range, bind -> WSA 10013).
 function Get-TelaPortState([int]$port) {
   $busy = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($busy) {
@@ -121,8 +160,6 @@ function Get-TelaPortState([int]$port) {
   return @{ state = 'free' }
 }
 
-# 该地址上是否已经有一个可用的 tela serve（/health 有响应）。有就复用，绝不再起第二个：
-# 权重常驻显存，16GB 卡上跑两个实例会直接 OOM。
 function Test-TelaServeReady([string]$baseUrl) {
   try {
     $r = Invoke-WebRequest -Uri "$baseUrl/health" -UseBasicParsing -TimeoutSec 3
@@ -130,12 +167,9 @@ function Test-TelaServeReady([string]$baseUrl) {
   } catch { return $false }
 }
 
-# 把某个 JSON 文件的顶层字段改掉（其余字段原样保留）。用于端口自动修复后持久化地址。
 function Set-JsonField($path, [string]$field, [string]$value) {
   if (-not (Test-Path $path)) { return $false }
-  try {
-    $obj = Get-Content -Raw -Encoding UTF8 $path | ConvertFrom-Json
-  } catch { return $false }
+  try { $obj = Get-Content -Raw -Encoding UTF8 $path | ConvertFrom-Json } catch { return $false }
   if ($obj.PSObject.Properties.Name -contains $field) { $obj.$field = $value }
   else { $obj | Add-Member -NotePropertyName $field -NotePropertyValue $value }
   try {
@@ -144,72 +178,6 @@ function Set-JsonField($path, [string]$field, [string]$value) {
     return $true
   } catch { return $false }
 }
-
-if ($engine) {
-  $engine = ([string]$engine).Trim().ToLower()
-  $engineSource = 'cli'
-} else {
-  $default = 'comfyui'
-  $engineSource = 'default'
-  if ($projEngine) {
-    $default = $projEngine
-    $engineSource = 'project'
-  } elseif ($projPolicy -and ([string]$projPolicy.preference).Trim().ToLower() -in @('tela', 'comfyui')) {
-    $default = ([string]$projPolicy.preference).Trim().ToLower()
-    $engineSource = 'policy'
-  }
-  $engine = $default
-  if (-not $silent) {
-    $nDefault = if ($default -eq 'tela') { '2' } else { '1' }
-    $defaultName = if ($default -eq 'tela') { 'Tela' } else { 'ComfyUI' }
-    Write-Host '引擎：[1] ComfyUI   [2] Tela'
-    if ($projEngine) {
-      Write-Host "默认：$nDefault（$defaultName）——由 $cfgFile 声明"
-    } elseif ($engineSource -eq 'policy') {
-      Write-Host "默认：$nDefault（$defaultName）——由 engine_policy.preference 声明"
-    } else {
-      Write-Host "默认：$nDefault（$defaultName）"
-    }
-    Write-Host '回车 = 默认，或输入 1 / 2：'
-    $choice = ([string](Read-Answer)).ToLower()
-    if ($choice -eq '1' -or $choice -eq 'c' -or $choice -eq 'cf' -or $choice -eq 'comfyui') { $engine = 'comfyui' }
-    elseif ($choice -eq '2' -or $choice -eq 't' -or $choice -eq 'tela') { $engine = 'tela' }
-    elseif ($choice -eq '') { $engine = $default }
-    else { Write-Host "未知选项 '$choice'，改用默认：$default。"; $engine = $default }
-    $engineSource = 'prompt'
-  }
-}
-if ($engine -ne 'comfyui' -and $engine -ne 'tela') {
-  Write-Host "未知引擎 '$engine'。可用引擎：comfyui、tela。"
-  exit 1
-}
-if ($projEngine -and $projEngine -ne $engine) {
-  Write-Host "警告：$cfgFile 声明 engine=$projEngine，本次运行使用 $engine。"
-}
-# engine_policy 的自动回退只覆盖「Tela 装不上/找不到」，权重缺失一律由 Runner 报错，
-# 绝不因为少一个 safetensors 就静默改用 ComfyUI 出片。
-if ($engine -eq 'tela') {
-  $telaBinHint = $env:TELA_BIN
-  if (-not $telaBinHint -and $policy -and $policy.tela_bin) { $telaBinHint = [string]$policy.tela_bin }
-  if (-not $telaBinHint) { $telaBinHint = (Get-Command tela -ErrorAction SilentlyContinue).Source }
-  if (-not $telaBinHint -and $projPolicy -and $projPolicy.allow_automatic_fallback -eq $true) {
-    Write-Host '未找到 Tela 可执行文件：按 engine_policy.allow_automatic_fallback 回退到 ComfyUI。'
-    Write-Host '（要固定用 Tela：设 TELA_BIN，或把 engine_policy.allow_automatic_fallback 设为 false。）'
-    $engine = 'comfyui'
-    $engineSource = 'fallback'
-  }
-}
-$sourceLabel = switch ($engineSource) {
-  'cli'      { '命令行参数' }
-  'project'  { '工程声明' }
-  'policy'   { 'engine_policy' }
-  'default'  { '缺省' }
-  'prompt'   { '交互选择' }
-  'fallback' { '自动回退' }
-  default    { $engineSource }
-}
-Write-Host "引擎：$engine（来源：$sourceLabel）"
-
 # ---- 运行参数菜单：交互选择 = 启动参数最高优先级；全部回车 = 跟随工程配置/包默认 ----
 # AI 引导阶段只负责把默认值写进 project.json / execution-policy.json；
 # 这里把用户选择转成 Runner 的 CLI 旗标（优先级：启动参数 > project.json runtime > 包默认）。
@@ -309,7 +277,7 @@ if (-not $silent) {
 
 if ($engine -eq 'tela') {
   # ---- Tela engine: no ComfyUI needed. tela_bin: policy > TELA_BIN > PATH ----
-  $transport = 'server'
+  $transport = 'cli'
   $autostart = $true
   $telaBin   = $env:TELA_BIN
   $vramBudget = [string]$env:TELA_VRAM_BUDGET
@@ -581,65 +549,72 @@ if ($engine -eq 'tela') {
     }
     if ($telaModels -and $serveArgs -notmatch '--models') { $serveArgs = "$serveArgs --models `"$telaModels`"" }
 
-    # ---- TELA_SINGLE_PASS_POLICY：单窗合同（用户 2026-12-09 定稿）----
-    # 业务侧每段 ≤15 s（24 fps → 360 帧），一个窗口装得下整段，永远不需要分窗。
-    # 窗口参数以 tela_serve_args 为唯一来源：serve 启动层定死；cli 通道由 Runner 追加到
-    # tela render（请求级 HTTP window_* 仍会被 serve 静默忽略，已实测）。
-    $singlePassFrames = 384
-    $wfAdded = $false
-    $wrAdded = $false
-    $maxSec = 0.0
+    # ---- TELA_LONG_VIDEO_POLICY: single_pass or windowed, never a fixed 384/15s rule ----
+    # Build-time writes per-scene window_plan. For server transport only single_pass is
+    # supported; serve gets the real max frame count. For cli transport the Runner adds
+    # per-Job window args, so the launcher does not touch serve args.
+    $maxFrames = 0
+    $hasWindowed = $false
     if ($telaProj -and $telaProj.scenes) {
       foreach ($sc in @($telaProj.scenes)) {
-        if ($sc -and $sc.seconds) {
-          $s = [double]$sc.seconds
-          if ($s -gt $maxSec) { $maxSec = $s }
+        if (-not $sc) { continue }
+        if ([string]$sc.render_strategy -eq 'windowed_long_video') { $hasWindowed = $true }
+        $f = 0
+        if ($sc.window_plan -and $sc.window_plan.frames) { $f = [int]$sc.window_plan.frames }
+        elseif ($sc.seconds) {
+          $n = [int][math]::Round(([double]$sc.seconds) * 24)
+          $f = [int]([math]::Floor(($n - 5 + 16) / 17) * 17 + 5)
+          if ($f -lt 39) { $f = 39 }
         }
+        if ($f -gt $maxFrames) { $maxFrames = $f }
       }
     }
-    if ($maxSec -gt 15.0001) {
-      Write-Host ("单窗合同：工程里有 {0:g} 秒的段，超过 H3 单段 15 秒上限——先分段，不能靠切窗硬跑。" -f $maxSec)
+    if ($maxFrames -gt 651) {
+      Write-Host "Tela 单段 $maxFrames 帧，超过 single_pass 上限 651 帧；请改成 windowed_long_video 并由构建期生成逐窗 prompt。"
       exit 1
     }
-    $wfMatch = [regex]::Match($serveArgs, '--window-frames(?:=|\s+)"?([^\s"]+)"?')
-    $wrMatch = [regex]::Match($serveArgs, '--window-rope(?:=|\s+)"?([^\s"]+)"?')
-    $wfVal = if ($wfMatch.Success) { $wfMatch.Groups[1].Value.Trim().ToLower() } else { $null }
-    if ($wfVal -eq '0' -or $wfVal -eq 'auto') {
-      Write-Host '单窗合同：--window-frames 0 / auto 是“自动分窗”，不是关闭分窗——拒绝启动。'
-      Write-Host "改成 --window-frames $singlePassFrames --window-rope global（写 execution-policy.json 的 tela_serve_args）。"
-      exit 1
-    }
-    if ($wfVal) {
-      $wfNum = 0
-      if (-not [int]::TryParse($wfVal, [ref]$wfNum) -or $wfNum -lt $singlePassFrames) {
-        Write-Host "单窗合同：--window-frames=$wfVal 小于 $singlePassFrames 帧（15 s × 24 fps 的余量上限），会把整段切成多窗口。"
-        Write-Host "改成 --window-frames $singlePassFrames --window-rope global 后重试。"
+    if ($transport -eq 'server') {
+      if ($hasWindowed) {
+        Write-Host 'Tela server 通道不支持 windowed_long_video：请求级 window_* 会被 serve 忽略。'
+        Write-Host '把 execution-policy.json 的 tela_transport 改成 cli，或把该段拆成 single_pass。'
         exit 1
       }
-    } else {
-      $serveArgs = "$serveArgs --window-frames $singlePassFrames"
-      $wfAdded = $true
-    }
-    if ($wrMatch.Success) {
-      if ($wrMatch.Groups[1].Value.Trim().ToLower() -ne 'global') {
-        Write-Host "单窗合同：--window-rope=$($wrMatch.Groups[1].Value) 不允许——local 会让每个窗口从 0 重新计时、晚窗口把开场动作拉回来。只能写 global。"
-        exit 1
+      if ($maxFrames -gt 0) {
+        $wfMatch = [regex]::Match($serveArgs, '--window-frames(?:=|\s+)"?([^\s"]+)"?')
+        $wrMatch = [regex]::Match($serveArgs, '--window-rope(?:=|\s+)"?([^\s"]+)"?')
+        $wfVal = if ($wfMatch.Success) { $wfMatch.Groups[1].Value.Trim().ToLower() } else { $null }
+        if ($wfVal -eq '0' -or $wfVal -eq 'auto') {
+          Write-Host 'Tela serve：--window-frames 0 / auto 表示自动分窗，不是关闭分窗——拒绝启动。'
+          Write-Host "改成 --window-frames $maxFrames --window-rope global（写 execution-policy.json 的 tela_serve_args）。"
+          exit 1
+        }
+        if ($wfVal) {
+          $wfNum = 0
+          if (-not [int]::TryParse($wfVal, [ref]$wfNum) -or $wfNum -lt $maxFrames) {
+            Write-Host "Tela serve：--window-frames=$wfVal 小于本工程最长段 $maxFrames 帧，会把整段切成多窗口。"
+            Write-Host "改成 --window-frames $maxFrames --window-rope global 后重试。"
+            exit 1
+          }
+        } else {
+          $serveArgs = "$serveArgs --window-frames $maxFrames"
+        }
+        if ($wrMatch.Success) {
+          if ($wrMatch.Groups[1].Value.Trim().ToLower() -ne 'global') {
+            Write-Host "Tela serve：--window-rope=$($wrMatch.Groups[1].Value) 不允许；同一连续时间轴必须用 global。"
+            exit 1
+          }
+        } else {
+          $serveArgs = "$serveArgs --window-rope global"
+        }
+        $serveArgs = ($serveArgs -replace '\s+', ' ').Trim()
+        if ($policyPath -and (Set-JsonField $policyPath 'tela_serve_args' $serveArgs)) {
+          Write-Host "Tela serve：已把 `"$serveArgs`" 写回 execution-policy.json 的 tela_serve_args"
+        }
+        Write-Host "Tela serve：--window-frames $maxFrames / --window-rope global（本工程最长段）"
       }
-    } else {
-      $serveArgs = "$serveArgs --window-rope global"
-      $wrAdded = $true
-    }
-    if ($wfAdded -or $wrAdded) {
-      $serveArgs = ($serveArgs -replace '\s+', ' ').Trim()
-      if ($policyPath -and (Set-JsonField $policyPath 'tela_serve_args' $serveArgs)) {
-        Write-Host "单窗合同：已把 `"$serveArgs`" 写回 execution-policy.json 的 tela_serve_args（下次沿用）"
-      } else {
-        Write-Host "单窗合同：本次按 `"$serveArgs`" 起服，但写回配置文件失败——请手动写进 execution-policy.json"
+      if (-not $autostart) {
+        Write-Host '  外接服务（tela_autostart=false）：窗口参数只写策略；Runner 会按日志 windows=N 对照 expected_windows。'
       }
-    }
-    Write-Host "单窗合同：--window-frames $singlePassFrames / --window-rope global（每段 ≤15 s，一窗装整段；不存在“预算不够就切窗”）"
-    if (-not $autostart) {
-      Write-Host '  外接服务（tela_autostart=false）：上面的参数只是写进策略；实际窗口数由 Runner 读 serve 日志验证，分窗即中止。'
     }
     Write-Host "Tela checkpoint：$effCkpt（来源：$ckptSource）"
     if ($effQuant) { Write-Host "Tela quant     ：$effQuant" }

@@ -86,7 +86,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 - drama 的资产必须落三类：`character` / `scene` / `prop`；每类独立自包含 prompt。
 - dance 的歌词可有可无：无歌词不编造，无音乐不编造 BPM。
 - **motion_transfer 的反推先完整做完，再判断是否需要用户确认**：源视频动作/时间/不对称结尾理解错会全片错，所以先完成 N 份反推 + 联合分析；**只有存在会实质改变迁移结果的歧义（如身份、动作归属、结尾处理无法从素材判定）时，才向用户确认**，不做固定 150–300 字复述仪式。没有歧义时直接编译迁移提示词。
-- motion_transfer 每段 ≤15s、段内时钟从 00:00；参考视频注入按最终工程引擎和实际工作流：Tela 用 `ref_video_N` 原生槽；CF 走 `VHS_LoadVideo → ref_videos` 帧序列，默认工作流该节点 bypass，必须在派生副本启用并验证接线，未验证前不得宣称 guide 迁移可用；只有证据确认不可用时才降级为关键帧 + 文字重构。
+- motion_transfer 的段长由 P1 已锁定的引擎决定：CF 当前工作流每段 ≤15s；Tela single_pass ≤651 帧（约 27.1s），更长走 `windowed_long_video`，窗口提示词按窗口数分块。段内时钟从 00:00；参考视频注入按最终工程引擎和实际工作流：Tela 用 `ref_video_N` 原生槽；CF 走 `VHS_LoadVideo → ref_videos` 帧序列，默认工作流该节点 bypass，必须在派生副本启用并验证接线，未验证前不得宣称 guide 迁移可用；只有证据确认不可用时才降级为关键帧 + 文字重构。
 - 判断结果必须显式落 `project.json.mode`（Runner 另有素材特征兜底推断，但不能代替 AI 判断）；**galgame 例外：用独立 `galgame.json`，不伪造 project.json**；**creative_os 例外：用共享 Core 的 `creative_project.json`，不伪造 project.json**。
 - `creative_os` 与单领域 mode 不互斥：Core 项目里的每个领域任务仍按上表进入对应领域导演；`creative_os` 只接管项目层（合同/路由/审批/状态），不接管领域创作。
 - galgame 是「读故事 + 点选分支 + 存档」的体验，不是短剧换 UI：不出视频分镜、不执行 H3 视频工作流、不要求用户接触节点 ID；无小说原文不编造剧情，无 ComfyUI 工作流仍要能纯文本运行。
@@ -96,21 +96,22 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 
 意图判定之后、任何素材分析之前，视频任务还要定**由谁执行**。结果写进 `project.json` 的 `"engine"`（具体引擎，不允许留 `auto`），由构建配置的 `engine` 透传。
 
-**先任务能力，后引擎偏好**：从用户话里提取本次必须满足的能力（普通 Ref2VA、源视频动作参考、超过 15 秒真正不中断镜头、多节点后处理等），对照 `compiled-execution-context/v1` 的事实看 Tela / ComfyUI 谁能满足。Tela-first 只是普通生成时的默认偏好，不能覆盖创作需求：真正不中断长镜头当前只有 ComfyUI 的 AddGuide 路径，必须在建工程时显式选 ComfyUI 并派生验证，不能先接受 Tela 再在构建期失败。引擎判断属于 AI 的内部调度，不向用户提问“选 ComfyUI 还是 Tela”。
+**先任务能力，后引擎偏好**：从用户话里提取本次必须满足的能力（普通 Ref2VA、源视频动作参考、超过 15 秒真正不中断镜头、跨 Job 音画 latent 延续、多节点后处理等），对照 `compiled-execution-context/v1` 的事实看 Tela / ComfyUI 谁能满足。Tela-first 只是普通生成时的默认偏好，不能覆盖创作需求：单一任务内的 >15 秒不中断长镜头可以由 Tela `windowed_long_video` 满足（`window_latent_carry` 限定同一任务内部的窗口携带）；跨 Job 的同步音画 latent 延续或任意多节点后处理仍只有 ComfyUI。引擎判断属于 AI 的内部调度，不向用户提问“选 ComfyUI 还是 Tela”。
 
 | 用户信号 / 任务能力 | engine | 后续差别 |
 |---|---|---|
 | 用户明说「用 Tela / tela」，或配置 `engine_policy.preference=tela` | `tela` | 不索取工作流；选包内模板 `templates/tela/`。**build 时仍要过四道门**：能验证且任一门失败就路由失败，不静默改 ComfyUI；`H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning |
 | 用户明说「用 ComfyUI」，或给了自己的 API 工作流 | `comfyui` | 走工作流分析与映射（本文件其余各节） |
-| 任务要求同一不中断镜头且总时长 >15 秒（真正长镜头），或需要多节点后处理 | `comfyui` | 即使 Tela 四门全过也不能选 Tela；派生续接分支、验证 AddGuide 接线后再生成 |
+| 任务要求单一任务内 >15 秒不中断镜头 | `tela`（普通生成） | 走 `windowed_long_video`，按 `17j+5` 生成段级 window_plan；server 只支持 single_pass，windowed 走 cli |
+| 任务要求跨 Job 同步音画 latent 延续，或需要任意多节点后处理 | `comfyui` | 即使 Tela 四门全过也不能选 Tela；派生续接分支、验证 AddGuide 接线后再生成 |
 | 任务只需要普通 Ref2VA / 源视频动作参考，且四道能力门全过 | `tela` | 告知用户「本机能力满足，按 Tela 建」；权限、权重下载确认门不变 |
 | 没说，能力门未过（AMD / 无 CUDA / sm_75/80 / 缺权重 / 缺模板），ComfyUI 可用 | `comfyui` | 告知用户没过的门（例如「AMD 显卡不受 Tela 支持」），按 ComfyUI 走 |
 | 没说，两种都不可用 | **停下说明限制** | 用通俗语言说明缺什么、可选替代；只有安装下载或创作结果实质取舍才问用户，不要求用户理解引擎 |
 
-- 任务能力判断只决定“谁更适合本次创作”，不重写 P7/P8 的路由合同；`project create --engine comfyui` 可以显式落 CF。
+- 任务能力判断只决定“谁更适合本次创作”，不重写 P7/P8 的路由合同；创建时可用 `project create --engine auto` 做一次能力路由，但落盘必须是具体 `comfyui` / `tela`，并写 `engine_lock`。
 - 不得为了让 Tela 可用而删掉“同一不中断镜头”等创作要求；无法满足时先评估其他实现，再说明损失。
 
-- 路由只发生在建工程时：`project create` 把结论写死成 `engine` + `engine_route`；配置里写 `engine: auto` 表示每次构建重新过能力门，构建后仍然落成具体引擎。已有工程没写 `engine` 时保留 `project.json.engine`（`existing_project`），不重新路由；要换引擎用 `project engine refresh`，默认只报告，`--yes` 确认才改。
+- 路由只发生在建工程、导演设计之前：`project create` 把结论写死成具体 `engine` + `engine_lock`；`auto` 只作为创建时的路由入口，构建/Runner 不再接受。已有工程没写 `engine` 时构建失败，必须回到确认步骤；要换引擎只能新建项目，`project engine refresh/switch` 对已锁定工程不改 active。
 - 权重缺失不允许在生成期静默回退 ComfyUI：路由阶段可以选 ComfyUI，引擎定了之后再缺权重就是硬失败。
 
 - 只要提示词 / 设计 / 反推报告、`image_only`、Galgame 纯文本 → **不判引擎、不探测、不启动任何引擎**。

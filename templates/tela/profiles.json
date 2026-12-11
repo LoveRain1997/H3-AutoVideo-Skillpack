@@ -185,21 +185,23 @@
     "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。预算只决定「用哪套工作流 / 权重档」，不决定切窗、不缩短时长、不降分辨率；真爆显存就让任务明确失败并报给用户（见 single_pass_policy）。实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
     "_nvfp4_optional": "NVFP4 只在 RTX 50 系（sm_120 / sm_121）可用。16GB 物理显存档的 50 系默认选 Tela 原生 minimax-h3-ref2va-nvfp4（12.83GB，仅 Ref2VA / I2V / 单图；不覆盖 FL2VA）；其余显存档与 RTX 40 系、更老的 NVIDIA 卡、AMD 一律用普通 INT8 融合主干（8GB 档用同款主干的 w6a8）。ComfyUI 打包的 b25-49 融合 NVFP4 因 scale 布局不被 Tela 接受，auto_select=false，仅留作历史来源。NVFP4 受 requires_cc 120/121 约束，cc 为空的非 NVIDIA 设备直接拒绝",
     "single_pass_policy": {
-      "_note": "TELA_SINGLE_PASS_POLICY（用户 2026-12-09 定稿）：单窗是整个 H3 流水线的硬执行合同，不是 Tela 的可选配置。",
-      "windowing": "forbidden",
-      "max_segment_seconds": 15,
-      "window_frames": 384,
+      "_note": "TELA_LONG_VIDEO_POLICY（2026-12-12 修订）：15 秒不再是 Tela 的导演上限。single_pass 上限 651 帧（约 27.1 s）；更长走 windowed_long_video，窗口数由构建期计算。显存预算只决定工作流/权重档，不决定切窗或缩时长。",
+      "windowing": "windowed_long_video_when_needed",
+      "single_pass_frames": 651,
+      "max_segment_seconds": 120,
+      "window_grid": "17j+5",
+      "default_window_frames": 124,
+      "default_overlap": 22,
       "window_rope": "global",
-      "serving_args": "--window-frames 384 --window-rope global",
-      "authority": "execution-policy.json → tela_serve_args → tela serve（HTTP 请求级 window_* 被静默忽略；cli 通道由 Runner 取出 --window-frames/--window-rope 追加到 tela render，项目/段/模板一律不许写）",
+      "serving_args": "",
+      "authority": "构建期写段级 window_plan；server 通道把真实 single_pass 帧数写进 execution-policy.json 的 tela_serve_args；cli 通道由 Runner 把 --window-frames/--window-overlap/--window-blend/--window-rope 追加到每个 tela render。HTTP 请求级 window_* 被 serve 静默忽略，所以 windowed 第一阶段只走 cli。",
       "banned_values": [
-        "0",
-        "auto",
-        "<384",
-        "window-rope != global"
+        "--window-frames 0（auto 自动分窗，不是关闭）",
+        "windowed_long_video 走 server",
+        "window_plan 与 || prompt blocks 数量不一致"
       ],
-      "on_oom": "任务明确失败并把显存不足报给用户；禁止自动分窗、缩时长、降分辨率；换挡顺序 = w6a8 → int4（显式 --profile int4）→ NVFP4（显式 --profile nvfp4），降 MP 仅在用户确认后",
-      "runtime_check": "Runner 读 tela serve 日志新增行：windows=1 通过；windows>1 中止且产物改名 *.multiwindow.mp4；无窗口记录按 v0.4.31 单次采样通过；无法确认即判失败，不静默放行"
+      "on_oom": "任务明确失败并把显存不足报给用户；不自动改窗口计划、不缩时长、不降分辨率；换挡顺序 = w6a8 → int4（显式 --profile int4）→ NVFP4（显式 --profile nvfp4），降 MP 仅在用户确认后",
+      "runtime_check": "Runner 读窗口日志 windows=N，必须等于构建期 expected_windows；不一致中止且产物改名 *.badwindows.mp4。windowed 拿不到窗口统计 = UNVERIFIED，不静默放行"
     },
     "8gb": {
       "budget": "6gb",
@@ -221,24 +223,24 @@
       "budget": "16gb",
       "profile": "nvfp4 ref2va（RTX 50 系优先，12.83GiB，仅 Ref2VA；未装则回落 int8 融合主干）",
       "text_quant": "int8",
-      "first_run": "1.0MP / 384 帧单窗（384 帧显存占用待实测；328 帧 int8 实测峰值 14.99GB）",
+      "first_run": "1.0MP；single_pass 651 帧为能力上限，328 帧 int8 实测峰值 14.99GB；更长走窗口化",
       "host_ram": "32GB+"
     },
     "24gb": {
       "budget": "16gb",
       "profile": "int8（混合主干，默认；NVFP4 仅显式 --profile nvfp4）",
       "text_quant": "int8",
-      "first_run": "0.6-1.0MP / 328-384 帧单窗",
+      "first_run": "0.6-1.0MP；single_pass 651 帧为能力上限，实际受 OOM 限制",
       "host_ram": "32-64GB"
     },
     "32gb+": {
       "budget": "auto（不设人工上限）",
       "profile": "int8（混合主干，默认；NVFP4 仅显式 --profile nvfp4）",
       "text_quant": "int8",
-      "first_run": "0.8-1.3MP / 384 帧单窗",
+      "first_run": "0.8-1.3MP；长视频优先窗口化",
       "host_ram": "64GB+"
     },
-    "_single_pass_note": "单窗实测（2026-12-09）：RTX 5080 16GB / 1.0MP / 736x1344 / 328 帧 / int8 混合主干，用 serve 参数 --window-frames 328 跑通，峰值 14.99GB，13.38 秒段 5 分 03 秒（比 6 窗的 6 分 08 秒更快）。合同上限已统一到 384 帧；384 帧是否在这张卡上通过要实测，过不去就报 OOM，不允许退回分窗。窗口参数以 tela_serve_args 为唯一来源：server 通道交给 serve，cli 通道追加到 tela render。"
+    "_single_pass_note": "实测（2026-12-09）：RTX 5080 16GB / 1.0MP / 736x1344 / 328 帧 / int8 混合主干，serve 参数 --window-frames 328 跑通，峰值 14.99GB，13.38 秒段 5 分 03 秒。651 帧、30 秒与 60 秒接缝尚未实测；不得把离线合同测试当样片通过。窗口参数由构建期按真实段长写，server 走 tela_serve_args，cli 走每 Job 追加。"
   },
   "excluded_capabilities": {
     "schema": "tela-excluded-capabilities/v1",

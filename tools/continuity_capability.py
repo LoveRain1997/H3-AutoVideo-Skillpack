@@ -376,12 +376,13 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
         )
 
     window_latent_carry = _cap(
-        False, False,
-        "Tela 单次长任务内的窗口参数（--window-frames / --window-blend）",
-        ["execution-policy.json 的 tela_serve_args 固定单窗参数（--window-frames 384 --window-rope global）"],
-        "本包执行合同是单段 ≤15 秒一窗装整段；上游 Tela 虽支持窗口参数，"
-        "但当前模板不提供跨段窗口携带槽，且**不是**跨 Run 的原生 AV latent 续接。"
-        "interface-only 证据不能把 available 判成 true。",
+        True, True,
+        "Tela 单次长任务内的 Context Windows（--window-frames / --window-overlap / --window-blend）",
+        ["Tela 上游 long-video.md 明确支持单次 render 内的窗口重叠与 latent 携带；"
+         "本项目由 tools/tela_window_plan.py 生成 window_plan 并用 tela render 的 per-Job 参数执行"],
+        "仅限**同一个 Tela 长视频任务内部**的窗口携带，用来接窗口接缝；"
+        "不是跨 Run / 跨 Job 的 AV latent continuation，也不能拿它冒充"
+        " native_av_latent_continuation 或上一段末帧参考链。",
         level="interface_only",
     )
 

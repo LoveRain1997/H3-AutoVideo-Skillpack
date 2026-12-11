@@ -33,6 +33,7 @@ import base64
 import copy
 import hashlib
 import json
+import math
 import mimetypes
 import os
 import re
@@ -551,9 +552,11 @@ def frames_from_seconds(seconds, fps, transform="seconds_to_frames_17k5"):
     return n
 
 
-# 参考视频上限：单条不能超过 12 秒（超过就吃显存且模型只吃有效窗口）。
-# 12s@24fps = 288 帧；H3 只接受 17k+5，所以实际封顶 277 帧（11.54s）。
-MAX_GUIDE_SECONDS = 12.0
+# CF 参考视频上限：单条不能超过 12 秒（超过就吃显存且模型只吃有效窗口）。
+# Tela 的 long guide 不套这个上限：窗口化路线由 prepare_guide(max_seconds=None) 处理。
+CF_MAX_GUIDE_SECONDS = 12.0
+MAX_GUIDE_SECONDS = CF_MAX_GUIDE_SECONDS      # 兼容旧调用点；新代码按引擎分流
+TELA_GUIDE_POLICY = "long_video"
 
 
 def max_guide_frames(fps=24):
@@ -1325,13 +1328,13 @@ TELA_JSON_FIELDS = frozenset((
     "crf", "pix_fmt", "preset", "first_frame", "last_frame", "image_vae", "ref_mask",
     "ref_cache", "remake", "pins", "keyframe_until", "vram_budget", "dwd_adapter"))
 
-# ---- TELA_SINGLE_PASS_POLICY：单窗是硬合同，不是可选优化 ----
-# 业务侧所有段都 ≤15 s（24 fps → 360 帧），一个窗口就能装下整段，所以永远不需要分窗。
-# 窗口上限固定 384 帧（留帧网格与时间码余量），只允许写在 tela serve 启动参数里。
-# 显存预算只决定「用哪套工作流 / 权重档」，永远不构成切窗、缩时长或降分辨率的理由；
-# 真爆显存就让任务明确失败，并把 OOM 原样报给用户。
-TELA_MAX_SEGMENT_SECONDS = 15
-TELA_SINGLE_PASS_FRAMES = 384
+# ---- TELA_LONG_VIDEO_POLICY：单窗不再是全局硬合同 ----
+# 651 帧 / 27.1 s 是上游 Spark 单次能力点，不是每张卡/每种权重的保证；
+# 超出单次能力或显式要求时走 windowed_long_video，窗口数由构建期计算。
+TELA_SINGLE_PASS_FRAMES = 651
+TELA_SINGLE_PASS_SECONDS = 27.1
+TELA_MIN_WINDOW_FRAMES = 39
+TELA_MAX_SEGMENT_SECONDS = 120
 OOM_PATTERNS = ("out of memory", "outofmemory", "allocation failed", "failed to allocate",
                 "vram budget", "not enough memory", "显存不足", "内存不足", "cuda error")
 
@@ -1362,9 +1365,11 @@ def tela_window_args(args):
 
 
 def tela_required_window_frames(scenes, fps=24):
-    """本工程单窗需要的最小帧数：固定 384，且不小于最长一段的帧数。"""
-    need = TELA_SINGLE_PASS_FRAMES
+    """本工程 single_pass 段需要的最小窗口帧数（按真实段长 + 17j+5 网格）。"""
+    need = TELA_MIN_WINDOW_FRAMES
     for sc in scenes or []:
+        if str(sc.get("render_strategy") or "single_pass") != "single_pass":
+            continue
         try:
             n = frames_from_seconds(sc.get("seconds", 0), fps)
         except (TypeError, ValueError, AttributeError):
@@ -1374,45 +1379,55 @@ def tela_required_window_frames(scenes, fps=24):
 
 
 def tela_single_pass_problems(policy, scenes, fps=24):
-    """TELA_SINGLE_PASS_POLICY 的静态门禁：空列表 = 单窗合同成立。"""
+    """Tela 单次生成段的静态门禁；windowed_long_video 段由窗口计划单独校验。
+
+    返回空列表 = 合同成立。CLI 通道不需要 serve 启动参数；server 通道才要求
+    serve 启动参数覆盖本工程所有 single_pass 段。
+    """
     out, args = [], tela_serve_args(policy)
-    need = tela_required_window_frames(scenes, fps)
+    transport = str((policy or {}).get("tela_transport") or "cli").lower()
+    singles = [sc for sc in (scenes or [])
+               if str(sc.get("render_strategy") or "single_pass") == "single_pass"]
+    if not singles:
+        return out
+    need = tela_required_window_frames(singles, fps)
+    if need > TELA_SINGLE_PASS_FRAMES:
+        out.append(f"single_pass 段需要 {need} 帧，超过上游单次能力点 "
+                   f"{TELA_SINGLE_PASS_FRAMES} 帧；请改成 windowed_long_video")
+    if transport != "server":
+        return out
     frames, rope = tela_window_args(args)
     if not args:
-        out.append(f"execution-policy.json 缺 tela_serve_args：单窗合同要求 serve 启动参数里写 "
-                   f"\"--window-frames {need} --window-rope global\""
-                   f"（请求级 window_* 会被 tela serve 静默忽略）")
+        out.append(f"tela_transport=server 时 execution-policy.json 缺 tela_serve_args："
+                   f"serve 启动参数里要写 \"--window-frames {need} --window-rope global\"")
     elif frames is None:
-        out.append(f"tela_serve_args 缺 --window-frames：本工程最长段需要 {need} 帧，"
-                   f"补上 \"--window-frames {need}\"")
+        out.append(f"tela_serve_args 缺 --window-frames：本工程 single_pass 段需要 {need} 帧")
     elif isinstance(frames, str):
-        out.append(f"tela_serve_args 的 --window-frames={frames!r} 不是正整数："
-                   f"0 是 auto（会自动分窗）、auto 同义，单窗合同一律禁止；本工程写 {need}")
+        out.append(f"tela_serve_args 的 --window-frames={frames!r} 不是正整数；本工程写 {need}")
     elif frames < need:
-        out.append(f"tela_serve_args 的 --window-frames={frames} 小于本工程所需 {need} 帧，"
-                   f"tela serve 会把整段切成多窗口；改成 {need}")
+        out.append(f"tela_serve_args 的 --window-frames={frames} 小于本工程所需 {need} 帧；改成 {need}")
     if rope is None:
-        out.append("tela_serve_args 缺 --window-rope：必须写 global——local 会让每个窗口"
-                   "从 0 重新计时，晚窗口会把开场动作拉回来")
+        out.append("tela_serve_args 缺 --window-rope：server 通道必须写 global")
     elif rope.strip().lower() != "global":
-        out.append(f"tela_serve_args 的 --window-rope={rope} 不允许；单窗合同要求 global")
+        out.append(f"tela_serve_args 的 --window-rope={rope} 不允许；同一连续动作要求 global")
     return out
 
 
-def tela_window_log_verdict(text):
-    """读 tela serve 新增日志，判实际是否单窗。返回 (ok, detail)。
+def tela_window_log_verdict(text, expected=1):
+    """读 Tela 日志里的 windows=N，核对是否等于构建期计算的 expected_windows。
 
-    有 windows=N：N>1 直接否；N==1 通过。没有窗口记录 = v0.4.31 单次采样，通过。
-    出现 context_window 但读不到窗口数 = 无法确认，按失败处理（绝不静默放行）。"""
+    返回 (ok, detail, observed)。没有窗口记录时 observed=None：
+    single_pass 可视为旧版单次采样通过；windowed 任务则必须是 UNVERIFIED，不能假装 PASS。
+    """
     counts = [int(m.group(1)) for m in re.finditer(r"\bwindows\s*=\s*(\d+)", text or "", re.I)]
     if counts:
-        bad = [c for c in counts if c > 1]
-        if bad:
-            return False, f"日志出现 windows={max(bad)}（单窗合同要求 1）"
-        return True, "日志 windows=1"
+        saved = max(counts)
+        return saved == int(expected), f"日志 windows={saved}（预期 {int(expected)}）", saved
     if re.search(r"context_window", text or "", re.I):
-        return False, "日志出现 context_window 但读不到窗口数，无法确认单窗"
-    return True, "无分窗记录（v0.4.31 单次采样）"
+        return False, "日志出现 context_window 但读不到窗口数，无法确认", None
+    if int(expected) > 1:
+        return False, f"预期 windows={int(expected)}，但日志没有窗口统计（UNVERIFIED）", None
+    return True, "无分窗记录（视为单次采样）", None
 
 
 def tela_oom_hint(err):
@@ -1441,47 +1456,44 @@ def tela_log_path(server_url, policy=None):
 
 
 class TelaWindowMonitor:
-    """单窗运行期验证：只读 tela serve 日志的新增行，不信任配置文件。
+    """窗口运行期验证：只读 tela serve 日志的新增行，不信任配置文件。
 
-    日志里出现 windows>1、或窗口记录无法确认 → 判失败，并把该段刚产出的 mp4
-    移成 *.multiwindow.mp4（禁止进入合成）。"""
+    实际 windows 数必须等于构建期计算的 expected_windows；single_pass 预期 1，
+    windowed_long_video 预期 N。拿不到窗口统计时是 UNVERIFIED，不当作 PASS。"""
 
-    def __init__(self, path):
+    def __init__(self, path, expected=1):
         self.path = Path(path)
+        self.expected = int(expected or 1)
         self.offset = self.path.stat().st_size if self.path.is_file() else None
 
     def check(self, label, target=None):
         if self.offset is None:
-            fail(f"无法验证单窗：找不到 tela serve 日志 {self.path}。"
-                 f"单窗合同不允许未经日志验证就产出；外接服务请把 execution-policy.json 的 "
-                 f"tela_server_log 指到它的日志")
+            fail(f"无法验证窗口数：找不到 tela serve 日志 {self.path}。"
+                 f"外接服务请把 execution-policy.json 的 tela_server_log 指到它的日志")
         try:
             size = self.path.stat().st_size
         except OSError as e:
-            fail(f"无法验证单窗：读不到 {self.path}（{e}）")
+            fail(f"无法验证窗口数：读不到 {self.path}（{e}）")
         if size < self.offset:                 # 日志被轮转/重建：从头再读
             self.offset = 0
         with self.path.open("rb") as f:
             f.seek(self.offset)
             chunk = f.read(size - self.offset).decode("utf-8", "replace")
         self.offset = size
-        ok, detail = tela_window_log_verdict(chunk)
+        ok, detail, _ = tela_window_log_verdict(chunk, self.expected)
         if not ok:
             moved = ""
             tp = Path(target) if target else None
             if tp and tp.is_file():
-                bad = tp.with_name(tp.stem + ".multiwindow" + tp.suffix)
+                bad = tp.with_name(tp.stem + ".badwindows" + tp.suffix)
                 try:
                     os.replace(str(tp), str(bad))
                     moved = f"；该产物已移出正式路径（{bad.name}），禁止进入合成"
                 except OSError:
                     moved = "；该产物仍在正式路径，请手工删除后再跑"
-            fail(f"单窗合同被破坏：{label} {detail}。整段被 tela serve 分成多个窗口，"
-                 f"段内时间会在窗口边界被重读（开头动作被拉回）；该段不判完成{moved}。"
-                 f"确认 execution-policy.json 的 tela_serve_args 含 "
-                 f"\"--window-frames {TELA_SINGLE_PASS_FRAMES} --window-rope global\"，"
-                 f"重启 tela serve 后加 --retry-failed 重跑")
-        log(f"  单窗已验证：{label}（{detail}）")
+            fail(f"窗口合同不一致：{label} {detail}。该段不判完成{moved}。"
+                 f"核对 render_strategy / window_plan，修好后加 --retry-failed 重跑")
+        log(f"  窗口数已验证：{label}（{detail}）")
 
 
 def is_tela_template(graph):
@@ -2178,15 +2190,30 @@ class TelaCliClient(TelaClient):
     transport = "cli"
 
     def __init__(self, tela_bin, workdir, timeout_s=3600, poll_s=2.0, models_dir=None,
-                 window_frames=None, window_rope=None):
+                 window_frames=None, window_rope=None, window_overlap=None,
+                 window_blend=None, expected_windows=1):
         super().__init__("http://tela.invalid", workdir, timeout_s=timeout_s, poll_s=poll_s)
         self.tela_bin = str(tela_bin)
         self.models_dir = str(models_dir) if models_dir else ""
-        # tela render 与 serve 一样认窗口参数；单窗合同在 CLI 通道也要落到命令行上。
+        # `tela render` 原生支持 per-Job 窗口参数；single_pass / windowed 都落到命令行。
         self.window_frames = (int(window_frames) if isinstance(window_frames, int)
                               and not isinstance(window_frames, bool) and window_frames > 0
                               else TELA_SINGLE_PASS_FRAMES)
         self.window_rope = str(window_rope or "global")
+        self.window_overlap = (int(window_overlap)
+                               if isinstance(window_overlap, int) and window_overlap > 0 else 0)
+        self.window_blend = str(window_blend or "")
+        self.expected_windows = int(expected_windows or 1)
+
+    def set_window_plan(self, plan: dict | None):
+        p = plan if isinstance(plan, dict) else {}
+        frames = p.get("frames")
+        if isinstance(frames, int) and not isinstance(frames, bool) and frames > 0:
+            self.window_frames = frames
+        self.window_rope = str(p.get("rope") or self.window_rope or "global")
+        self.window_overlap = int(p.get("overlap") or 0)
+        self.window_blend = str(p.get("blend") or "")
+        self.expected_windows = int(p.get("expected_windows") or 1)
 
     def _run(self, args, timeout=None, echo=True):
         """跑一次 tela，返回 (退出码, stdout, stderr 行)。stderr 逐行转进 run.log（Tela 的日志只在 stderr）。"""
@@ -2264,7 +2291,12 @@ class TelaCliClient(TelaClient):
         prompt_file.parent.mkdir(parents=True, exist_ok=True)
         prompt_file.write_text(req["prompt"], encoding="utf-8")   # @file：不受命令行长度与编码影响
         args = ["render", "--window-frames", str(self.window_frames),
-                "--window-rope", self.window_rope, *req["argv"]]
+                "--window-rope", self.window_rope]
+        if self.window_overlap > 0:
+            args += ["--window-overlap", str(self.window_overlap)]
+        if self.window_blend:
+            args += ["--window-blend", self.window_blend]
+        args += req["argv"]
         for ref in req["refs"]:
             args += ["--ref", ref]
         if req["audio_file"]:
@@ -2275,12 +2307,18 @@ class TelaCliClient(TelaClient):
         jid = f"{req['nid']}~cli-{req['tag']}"
         rc, _, lines = self._run(args, timeout=self.timeout_s)
         out = req["out"]
-        # cli 通道也做单窗验证：tela render 的窗口记录同样会打到 stderr
-        ok, detail = tela_window_log_verdict("\n".join(lines))
+        # cli 通道核对实际窗口数：single_pass 预期 1，windowed 预期 N。
+        ok, detail, _ = tela_window_log_verdict("\n".join(lines), self.expected_windows)
         if not ok:
-            req["error"] = (f"单窗合同被破坏（cli 通道）：{detail}——tela render 已带 "
-                            f"--window-frames {self.window_frames} --window-rope {self.window_rope}，"
-                            f"仍被切窗说明显存不足自动回退；该段不判完成，先报 OOM，不要改成多窗。")
+            extra = ""
+            if self.window_overlap:
+                extra += f" --window-overlap {self.window_overlap}"
+            if self.window_blend:
+                extra += f" --window-blend {self.window_blend}"
+            req["error"] = (f"窗口策略核对失败（cli 通道）：{detail}——tela render 已带 "
+                            f"--window-frames {self.window_frames}{extra} "
+                            f"--window-rope {self.window_rope}；"
+                            f"该段不判完成，先核对 window_plan 与 Tela 版本，不要切引擎。")
         elif rc != 0:
             last = (lines[-1] if lines else '（无输出）')[:600]
             req["error"] = f"tela render 退出码 {rc}：{last}{tela_oom_hint(last)}"
@@ -2587,7 +2625,8 @@ class State:
 
 
 def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
-                  skip_s=0.0, nth=1, keep_audio=True, drop_audio=False):
+                  skip_s=0.0, nth=1, keep_audio=True, drop_audio=False,
+                  max_seconds=CF_MAX_GUIDE_SECONDS):
     """把一条或多条参考视频归一成**一条**可以直接喂 Tela 的 guide。
 
     这一步对齐的是 ComfyUI 参考库里 `VHS_LoadVideo` 的加载参数（neko 的 H3 动作迁移
@@ -2613,13 +2652,14 @@ def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     w, h = (width or 672), (height or 1184)
-    # 单条参考视频硬上限 12 s：不做静默截断——截掉的后半段动作不会生效，
-    # 用户会误以为「动作迁移没起作用」。超了直接要求先剪。
-    for src in srcs:
-        n = tela_probe_video(src)[1]
-        if n and n / 24.0 > MAX_GUIDE_SECONDS + 0.05:
-            fail(f"参考视频 {src.name} 约 {n / 24.0:.1f}s，超过单条 {MAX_GUIDE_SECONDS:g}s 上限——"
-                 f"先剪到 ≤{MAX_GUIDE_SECONDS:g}s 再提交（Runner 不自动截断）")
+    # CF 单条参考视频硬上限 12 s；Tela long guide 传 max_seconds=None 交给窗口/时间轴策略。
+    # 不做静默截断——截掉的后半段动作不会生效，用户会误以为「动作迁移没起作用」。
+    if max_seconds is not None:
+        for src in srcs:
+            n = tela_probe_video(src)[1]
+            if n and n / 24.0 > float(max_seconds) + 0.05:
+                fail(f"参考视频 {src.name} 约 {n / 24.0:.1f}s，超过单条 {float(max_seconds):g}s 上限——"
+                     f"先剪到 ≤{float(max_seconds):g}s 再提交（Runner 不自动截断）")
     has_audio = [bool(tela_probe_video(p)[2]) for p in srcs]
     audio_mode = 0 if (drop_audio or not keep_audio or not any(has_audio)) else 1
     if audio_mode and not all(has_audio):
@@ -3652,6 +3692,9 @@ def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict]
     manifest = {
         "run_id": run_id,
         "engine": engine,
+        "engine_lock": cfg.get("engine_lock"),
+        "tela_version": (cfg.get("engine_lock") or {}).get("engine_version")
+        if isinstance(cfg.get("engine_lock"), dict) else None,
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "config_sha256": config_fingerprint(cfg),
         "segments": segments,
@@ -3851,6 +3894,36 @@ def _engine_permit_gate(engine: str, project: Path) -> None:
              f"{permit.get('reason')}\n  → {permit.get('action') or '见 core/quality/engine-retirement.md'}")
 
 
+def validate_engine_lock(cfg: dict, requested: str = "") -> tuple[str, list[str]]:
+    """校验 project.json 的引擎锁定；返回 (engine, warnings)。
+
+    - 缺 engine：失败，不再默认 ComfyUI；
+    - --engine 与 project.json 不一致：失败，不允许运行时改引擎；
+    - 旧工程 legacy_engine_unconfirmed：警告并要求显式确认（由调用方处理）。
+    """
+    if not isinstance(cfg, dict):
+        fail("project.json 不是对象")
+    pe = str(cfg.get("engine") or "").strip().lower()
+    if not pe:
+        fail("project.json 缺 engine：运行权威必须明确 comfyui / tela；"
+             "请先确认引擎并重新构建，Runner 不再默认 ComfyUI")
+    if pe not in ENGINES:
+        fail(f"project.json.engine={pe!r} 非法；只能是 comfyui / tela")
+    req = str(requested or "").strip().lower()
+    if req and req != pe:
+        fail(f"--engine={req} 与 project.json.engine={pe} 不一致：项目锁定后不得运行时切换引擎；"
+             "要用另一引擎请新建项目，重新做能力分析与导演设计")
+    warnings: list[str] = []
+    lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
+    if not lock:
+        warnings.append("旧工程没有 engine_lock：当前按 project.json.engine 执行；"
+                        "下一次生成前应确认并锁定引擎")
+    elif not lock.get("locked") or lock.get("status") == "legacy_engine_unconfirmed":
+        warnings.append("engine_lock 仍是 legacy_engine_unconfirmed："
+                        "请用 --confirm-engine 明确确认，或重新构建锁定")
+    return pe, warnings
+
+
 def main():
     global cfg_defaults
     _task_update(phase="preflight")
@@ -3864,7 +3937,9 @@ def main():
     ap.add_argument("--only-videos", action="store_true")
     ap.add_argument("--base-url")
     ap.add_argument("--engine", choices=ENGINES,
-                    help="覆盖 project.json 的 engine：comfyui（缺省）或 tela")
+                    help="兼容参数：只允许与 project.json.engine 相同；不再覆盖引擎")
+    ap.add_argument("--confirm-engine", action="store_true",
+                    help="旧工程 engine_lock=legacy_engine_unconfirmed 时显式确认一次")
     ap.add_argument("--no-interactive", action="store_true")
     ap.add_argument("--silent", action="store_true",
                     help="静默模式（等价 --no-interactive）：服务发现失败不询问；供 AI 直接启动")
@@ -3918,9 +3993,15 @@ def main():
         cfg["output"] = out_over
         log(f"启动参数覆盖输出配置：画幅={out_over.get('aspect_ratio')}"
             f" / MP={out_over.get('megapixels')}")
-    engine = str(args.engine or cfg.get("engine") or "comfyui").strip().lower()
-    if engine not in ENGINES:
-        fail(f"engine 只能是 {' / '.join(ENGINES)}，实际 {engine!r}")
+    engine, lock_warnings = validate_engine_lock(cfg, args.engine)
+    lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
+    if lock and (not lock.get("locked") or lock.get("status") == "legacy_engine_unconfirmed") \
+            and not args.confirm_engine:
+        fail("project.json.engine_lock=legacy_engine_unconfirmed：旧工程缺少用户确认记录。"
+             "确认仍按当前引擎执行后，加 --confirm-engine 再跑一次；"
+             "要换引擎请新建项目，不要改当前工程")
+    for w in lock_warnings:
+        log("WARN 引擎锁定：" + w)
     _engine_permit_gate(engine, BASE)
     # Run 标识：引擎 + 工程配置指纹。同一份配置重复跑 = 同一个 Run（可续跑）；
     # 改了任何参数 = 新 Run，产物各归各的目录，旧产物不覆盖（规格 §八「历史不覆盖」）。
@@ -4033,8 +4114,44 @@ def main():
         if not (sc.get("prompt") or "").strip():
             pre.append(f"视频段 {sid} prompt 为空")
         sec = sc.get("seconds")
-        if sec is None or not (0.4 < float(sec) <= float(cfg.get("max_segment_seconds", 15))):
-            pre.append(f"视频段 {sid} seconds={sec} 越界（(0.4, {cfg.get('max_segment_seconds', 15)}]）")
+        seg_limit = TELA_MAX_SEGMENT_SECONDS if engine == "tela" else float(
+            cfg.get("max_segment_seconds", 15))
+        if sec is None or not (0.4 < float(sec) <= seg_limit):
+            pre.append(f"视频段 {sid} seconds={sec} 越界（(0.4, {seg_limit:g}]）")
+        if engine == "tela":
+            st = str(sc.get("render_strategy") or "single_pass")
+            total = frames_from_seconds(sec or 0, cfg_defaults.get("fps") or 24)
+            if st == "single_pass":
+                if total > TELA_SINGLE_PASS_FRAMES:
+                    pre.append(f"视频段 {sid}: single_pass 需要 {total} 帧，超过上游单次能力点 "
+                               f"{TELA_SINGLE_PASS_FRAMES} 帧；改成 windowed_long_video")
+            elif st == "windowed_long_video":
+                wp = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
+                if str((policy or {}).get("tela_transport") or "cli") != "cli":
+                    pre.append(f"视频段 {sid}: windowed_long_video 目前只支持 tela_transport=cli；"
+                               "HTTP 请求级 window_* 会被 serve 忽略")
+                frames_w, ov = wp.get("frames"), wp.get("overlap")
+                if not isinstance(frames_w, int) or frames_w < TELA_MIN_WINDOW_FRAMES \
+                        or frames_w % 17 != 5:
+                    pre.append(f"视频段 {sid}: window_plan.frames={frames_w!r} 不符合 17j+5 网格")
+                if not isinstance(ov, int) or ov <= 0:
+                    pre.append(f"视频段 {sid}: window_plan.overlap 必须是正整数（不允许 0）")
+                elif isinstance(frames_w, int) and ov >= frames_w:
+                    pre.append(f"视频段 {sid}: window_plan.overlap 必须小于 frames")
+                if isinstance(frames_w, int) and isinstance(ov, int) and 0 < ov < frames_w:
+                    want = 1 if total <= frames_w else 1 + math.ceil((total - frames_w) / (frames_w - ov))
+                    if wp.get("expected_windows") != want:
+                        pre.append(f"视频段 {sid}: expected_windows={wp.get('expected_windows')!r} "
+                                   f"与计算的 {want} 不一致")
+                    blocks = len([x for x in str(sc.get("prompt") or "").split("||") if x.strip()])
+                    if blocks != want:
+                        pre.append(f"视频段 {sid}: prompt 有 {blocks} 个 || 窗口块，应为 {want}；"
+                                   "必须一窗一块，禁止重复整段提示词")
+            elif st == "multi_shot":
+                pre.append(f"视频段 {sid}: multi_shot 尚未接入 --shots storyboard；"
+                           "当前执行层不做伪窗口，请先拆成独立 Job")
+            else:
+                pre.append(f"视频段 {sid}: 未知 render_strategy={st!r}")
         for r in sc.get("ref_assets") or []:
             if r not in defined_assets:
                 pre.append(f"视频段 {sid} 引用未定义资产 {r}")
@@ -4112,7 +4229,11 @@ def main():
                 continue
             # 窗口参数只能写在 execution-policy.json 的 tela_serve_args（serve 启动参数）；
             # 工程/段上写 window_* 会被 tela serve 静默忽略，导致“以为单窗、实际 6 窗”。
-            bad = sorted(k for k in sc if str(k).startswith("window_"))
+            # 段上的 window_plan 是构建期计划，不是请求字段；真正禁止的是把
+            # window_frames / window_overlap / window_blend / window_rope 手塞进段里。
+            bad = sorted(k for k in sc
+                         if k in ("window_frames", "window_overlap", "window_blend",
+                                  "window_rope", "window_latent_carry"))
             if bad:
                 pre.append(f"视频段 {sc['id']}：{'/'.join(bad)} 是 serve 启动参数，"
                            f"写在工程里无效（tela serve 忽略请求级 window_*，画面仍按窗口切），"
@@ -4130,9 +4251,10 @@ def main():
                            video_ref=sc.get("video_ref") or cfg.get("source_video"),
                            warn=warns)
 
-        # ---- TELA_SINGLE_PASS_POLICY 静态门禁（用户 2026-12-09 定稿）----
-        # 所有段 ≤15 s → 一窗装得下；分窗一律禁止。窗口参数唯一权威在
-        # execution-policy.json 的 tela_serve_args，0/auto/偏小/local 全部判错。
+        # ---- Tela 长视频窗口合同静态门禁 ----
+        # 段长上限 120 s 只是防呆；真正分界是 single_pass ≤651 帧，超出必须
+        # windowed_long_video，并由 tasks 的 window_plan 校验窗口数。窗口参数
+        # server 走 execution-policy.json 的 tela_serve_args，cli 走每 Job 参数。
         for sc in scenes:
             try:
                 sec = float(sc.get("seconds", 0))
@@ -4309,6 +4431,17 @@ def main():
         for sc_idx, sc in enumerate(scenes):
             _wait_for_control()
             sid = sc["id"]
+            # 每段把构建期算好的窗口计划交给 CLI；窗口数写进 monitor 的预期值。
+            tela_plan = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
+            if engine == "tela":
+                if hasattr(client, "set_window_plan"):
+                    if not tela_plan:
+                        tela_plan = {"frames": frames_from_seconds(sc.get("seconds", 10), 24),
+                                     "overlap": 0, "rope": "global", "expected_windows": 1,
+                                     "render_strategy": "single_pass"}
+                    client.set_window_plan(tela_plan)
+                if monitor:
+                    monitor.expected = int(tela_plan.get("expected_windows") or 1)
             smap = scene_map(sc)
             ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] \
                 + [BASE / p for p in (sc.get("ref_files") or [])]
@@ -4339,7 +4472,8 @@ def main():
             if sc.get("addguide"):
                 if engine != "comfyui":
                     fail(f"视频段 {sid} 写了 addguide: true，但当前引擎是 {engine}；"
-                         f"Tela 没有 MiniMaxH3AddGuide，请改用 ComfyUI 或改普通参考图。")
+                         f"Tela 没有 MiniMaxH3AddGuide：单一任务长镜头请用 "
+                         f"render_strategy=windowed_long_video，跨 Job 同步音画延续才改用 ComfyUI。")
                 addguide_errs = addguide_wiring_errors(sg(sc),
                                                        f"视频段 {sid}")
                 if addguide_errs:
@@ -4395,7 +4529,8 @@ def main():
                                  f"（上一段末帧图片）。AddGuide 必须把前一段视频送进 video_input 的 "
                                  f"VHS_LoadVideo 链，不再抽末帧；旧 chain_last_frame / chain_input 需要迁移。")
                         fail(f"视频段 {sid} 的 chain_input（上一段末帧图片）已废弃：普通连续性请取前段前部"
-                             f"最多 2 张普通参考图；真正连续长镜头请用 addguide + video_input 视频引导。"
+                             f"最多 2 张普通参考图；CF 跨 Job 连续长镜头用 addguide + video_input，"
+                             f"Tela 同一任务长镜头用 render_strategy=windowed_long_video。"
                              f"旧工程按 references/generation-continuity-policy.md 迁移。")
                     if sc.get("addguide") and not dep:
                         fail(f"视频段 {sid} 写了 addguide: true，但 video_ref 不是本工程上一段产物"
@@ -4419,24 +4554,22 @@ def main():
                     guides.append(vf)
                 guides += list(extra_vids)
                 if guides:
-                    gframes = guide_frames(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
+                    # Tela long guide 不套 CF 的 12 秒上限：按本段真实时长归一，
+                    # 窗口化任务由 tela render 的窗口策略处理；不静默剪掉后半段。
+                    gframes = frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
                     graph_now = sg(sc)
                     cap = tela_guide_capacity(graph_now)
                     gmode = str((smap or {}).get("guide_mode") or sc.get("guide_mode")
                                 or cfg.get("guide_mode") or "single")
                     # 单条参考：默认只允许 1 条。多条不拼、不静默丢弃——先让用户选一条或拆段；
-                    # 确实要把同一动作的连续片段接成一条时才显式 guide_mode=concat，且合计 ≤12 s。
+                    # 确认同一动作的连续片段要接成一条时才显式 guide_mode=concat。
+                    # Tela long guide 不再以 12 s 为统一上限；每条会按本段真实帧数归一。
                     if len(guides) > 1 and gmode != "slots":
                         if gmode != "concat":
-                            fail(f"视频段 {sid}：配了 {len(guides)} 条参考视频，但单条参考只允许 1 条"
-                                 f"（≤{MAX_GUIDE_SECONDS:g} s）。二选一：只留 1 条；或拆成多段各配 1 条。"
-                                 f"要把同一动作的连续片段拼成 1 条时，显式设 guide_mode=\"concat\""
-                                 f"（合计 ≤{MAX_GUIDE_SECONDS:g} s）")
-                        total = guide_total_seconds(guides)
-                        if total is None or total > MAX_GUIDE_SECONDS:
-                            fail(f"视频段 {sid}：guide_mode=concat 但 {len(guides)} 段参考合计"
-                                 f"{'读不到时长' if total is None else f'{total:.1f}s'}，"
-                                 f"超过单条 {MAX_GUIDE_SECONDS:g} s 上限——先剪短或拆段")
+                            fail(f"视频段 {sid}：配了 {len(guides)} 条参考视频，但单条参考只允许 1 条。"
+                                 "二选一：只留 1 条；或拆成多段各配 1 条。"
+                                 "要把同一动作的连续片段拼成 1 条时，显式设 guide_mode=\"concat\"")
+
                     try:
                         ver = client.version() if hasattr(client, "version") else ""
                     except Exception:
@@ -4463,7 +4596,7 @@ def main():
                                 width=guide_w,
                                 height=guide_h,
                                 frames=gframes, skip_s=sc.get("source_start") or 0,
-                                nth=sc.get("frame_step") or 1)))
+                                nth=sc.get("frame_step") or 1, max_seconds=None)))
                         if vfield.startswith("ref_video"):
                             video_name = tela_vids[0]
                         log(f"  Tela {ver} 支持单请求多引导视频：{len(guides)} 条分别归一为 "
@@ -4474,7 +4607,7 @@ def main():
                             fps=cfg_defaults.get("fps") or 24,
                             width=guide_w, height=guide_h,
                             frames=gframes, skip_s=sc.get("source_start") or 0,
-                            nth=sc.get("frame_step") or 1)
+                            nth=sc.get("frame_step") or 1, max_seconds=None)
                         tela_vids = [str(prepared)]
                         if vfield.startswith("ref_video"):
                             video_name = str(prepared)
@@ -4582,6 +4715,8 @@ def main():
             if p and Path(p).is_file():
                 link_into_run(p, run_id)
             run_segments.append({"id": sid, "fingerprint": fp, "product": str(p),
+                                  "render_strategy": sc.get("render_strategy"),
+                                  "window_plan": sc.get("window_plan"),
                                   "skipped": bool(LAST_RUN_SKIPPED)})
             # R3：段间休息——只数本次真正提交并等待的段。跳过已完成段不推进计数：
             # 重启续跑时若把跳过段也算进去，第一段刚跳过就会触发休息（2026-12-06 实测）。
