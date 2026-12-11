@@ -6,7 +6,9 @@
 
 1. **一份事实只有一个家。** 切段时间只在 `cuts_manifest.json`，动作链只在 `dance-composition.json`，剧情与分支只在 `story-master.json`，能力状态只在 `capability-registry.json`。别处一律引用，不复制。
 2. **写出来的文件只有三种归宿：下游要读（AI 写）／机器生成（AI 不写、不改）／不产出。** 没有消费者的文件不写。
-3. **报告类全项目只留两份**：`task/gate-report.md`（测试脚本落盘）和 `task/art-review.md`（独立评审回执）。AI 不写自评、进度、分析、总结类 Markdown。
+3. **报告类全项目只留两份**：`task/gate-report.md`（检查脚本落盘）和 `task/art-review.md`（独立评审回执，G2/G3 分章写在同一份里）。AI 不写自评、进度、分析、总结类 Markdown。
+
+机器可读版产物合同：`core/quality/route-units.json`（由 `tools/check_deliverables.py` 执行）。本文件与其冲突时，以 route-units.json 为准。
 
 「想过」的证据只记选择，一句话理由，不写论述。下游不读的内容，留在对话里，不落盘。
 
@@ -18,7 +20,7 @@
 
 | 产物 | 谁在读 |
 |---|---|
-| `task/creative_context.json` | 测试脚本 input-context；测试脚本回写哈希与门禁状态 |
+| `task/creative_context.json` | `check_deliverables.py` 对账（脚本回写可确定的素材路径与哈希） |
 | `task/build-config.json` | `templates/build.py` |
 | `task/reference-map.json` | reference-mapper；评审投喂包 |
 | `task/music-analysis.json`（有音频才写；没有就不建文件） | 评审投喂包 |
@@ -33,7 +35,7 @@
 
 ### 机器生成（AI 不写、不改）
 
-`task/cuts_manifest.json`（audio-lyric-splitter）、`project.json` / `workflow*.api.json` / `execution-policy.json` / `全部提示词合并.md`（build.py）、`task/review-request.md`（生成器）、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`（测试脚本）、`task/lora_decision.json`（LoRA 决策流程）。
+`task/cuts_manifest.json`（audio-lyric-splitter）、`project.json` / `workflow*.api.json` / `execution-policy.json` / `全部提示词合并.md`（build.py）、`task/review-request.md`（生成器）、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`（`tools/check_deliverables.py`；`gate.py` 只查格式、不写任何状态文件）、`task/lora_decision.json`（LoRA 决策流程）。
 
 ### 不产出
 
@@ -47,20 +49,20 @@
 
 | 产物 | 谁在读 |
 |---|---|
-| `task/creative_context.json` | 测试脚本 |
+| `task/creative_context.json` | check_deliverables.py 对账（脚本回写可确定的素材路径与哈希）|
 | `task/drama/drama-plan.json`（导演计划；不需要 approved 才能读） | 格式检查、Job 编译器、评审投喂包 |
 | `task/episode-master.md`（整集母稿） | 母稿校验、批次校验、评审投喂包 |
 | `prompts/jobNN.md` | 批次校验、H3 审计、runner |
 | `task/common/capability-registry.json`（只在声称 `verified` 时改；没真实证据就保持 `unverified`） | 能力门 |
 | `task/common/canon.json` / `reference-registry.json` / `asset-registry.json`（用了共享 Core 才写） | 上下文检查、评审投喂包 |
-| `task/reviews/`（独立评审报告，评审会话写） | 计划校验器核对 `review_refs` |
+| `task/reviews/`（条件产物：只有计划声明 `review_refs` 时才需要；评审会话写） | 计划校验器核对 `review_refs` |
 | `task/art-review.md`（评审会话写） | 导演按回执修改 |
 
 `task/common/decisions.jsonl` 不是必写：只有重大取舍追加一行。
 
 ### 机器生成
 
-`task/generation/contexts/<JOB>.json`（测试脚本编译）、`task/review-request.md`、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`。
+`task/generation/contexts/<JOB>.json`（测试脚本编译）、`task/review-request.md`、`task/gate-status.json` / `task/contract-check.json` / `task/gate-report.md`（`tools/check_deliverables.py`；`gate.py` 只查格式、不写任何状态文件）。
 
 ### 不产出
 
@@ -74,7 +76,7 @@
 
 | 产物 | 谁在读 |
 |---|---|
-| `task/creative_context.json` | 测试脚本 |
+| `task/creative_context.json` | check_deliverables.py 对账（脚本回写可确定的素材路径与哈希）|
 | `task/build-config.json` | `templates/build.py` |
 | `reverse-engineering/` 下每个参考来源一份证据（看到了什么、证据帧、哪些是推测） | 上下文检查、母稿评审 |
 | `task/reference-map.json`（目标人物映射，左右身份全片锁定） | 评审投喂包、提示词引用 |
@@ -100,7 +102,7 @@
 
 | 产物 | 谁在读 |
 |---|---|
-| `task/creative_context.json` | 测试脚本 |
+| `task/creative_context.json` | check_deliverables.py 对账（脚本回写可确定的素材路径与哈希）|
 | `task/galgame/story-master.json`（唯一设计源：剧情弧、角色 `identity_anchor`、场景 `scene_anchor`、分支图 `route_graph`、资产计划 `asset_plan` 全在这一份） | 结构校验器、评审投喂包、母稿编译依据 |
 | 原文事实账本一份（`canon/v1`，`entries` 不得为空；用共享 Core 时放 `task/common/canon.json`，也可以放项目内其他路径，位置由 `story-master.json` 的 `source.canon_ledger` 指向，路径须相对项目根、不许绝对路径与 `..` 越界） | 结构校验器、评审投喂包（两者都只按这个引用定位，指向的文件缺失就报错，绝不回退默认位置） |
 | `task/story-master.md`（JSON 的直译母稿：场景顺序与分支，不新增设定） | 母稿校验、批次校验、评审投喂包 |

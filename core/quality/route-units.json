@@ -1,6 +1,29 @@
 {
-  "schema": "route-units/v3",
-  "note": "四条路线的完整创作单位、必备 Skill、必备物料与必备设计产物。tools/gate.py 按本表校验 task/creative_context.json。materials 只有一种形态：always 无条件必需 + conditional[task_type] 按任务类型必需。v1/v2 的旧形态已删除。",
+  "schema": "route-units/v4",
+  "note": "四条路线的完整创作单位、必备 Skill、必备物料与产物合同。v3 的 unit/skills/materials/design/delivery 全部保留；v4 新增 artifact_contract（每份产物的路径、类型、所有者、条件、消费者、依赖、数量权威源、完成条件与新鲜度）与 forbidden（禁用产物）。tools/check_deliverables.py 按本合同校验；deliverables.md 是它的人类可读投影。materials 只有一种形态：always 无条件必需 + conditional[task_type] 按任务类型必需。",
+  "artifact_types": {
+    "input": "用户提供、AI 登记的素材（原著、参考图、视频、音频）",
+    "ai_authored": "AI 主窗口编写的创作源文件",
+    "generated": "脚本或专用生成器派生的文件（AI 不写、不改）",
+    "runtime_output": "引擎或 Runner 产生的执行结果",
+    "review_output": "独立审计 AI 的评审回执",
+    "forbidden_output": "明确规定不应创建的文件"
+  },
+  "artifact_states": [
+    "NOT_APPLICABLE",
+    "MISSING",
+    "PRESENT",
+    "VALID",
+    "STALE",
+    "BLOCKED",
+    "PENDING"
+  ],
+  "delivery_scopes": {
+    "design_only": "只交付设计（P0-P3），不出提示词、不建工程",
+    "prompts": "设计 + 全部 H3 提示词（P0-P4）",
+    "build": "提示词 + 构建工程（P0-P5）",
+    "generate": "实际出片（P0-P6）"
+  },
   "routes": {
     "dance": {
       "unit": "whole_music_work",
@@ -37,7 +60,232 @@
         "dance_composition",
         "storyboard"
       ],
-      "delivery": "prompts/seg*.md"
+      "delivery": "prompts/seg*.md",
+      "artifact_contract": {
+        "creative_context": {
+          "path": "task/creative_context.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "check_deliverables"
+          ],
+          "completion_rule": "route/unit/skills/materials 登记完整，哈希可核"
+        },
+        "reference_map": {
+          "path": "task/reference-map.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_when": "存在用户参考素材",
+          "consumers": [
+            "review",
+            "prompts"
+          ],
+          "depends_on": [
+            "creative_context"
+          ]
+        },
+        "music_analysis": {
+          "path": "task/music-analysis.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_when": "task_type in [full_music_mv, music_only]",
+          "not_applicable_when": "task_type == silent_choreography",
+          "consumers": [
+            "review"
+          ],
+          "depends_on": [
+            "creative_context"
+          ]
+        },
+        "art_direction": {
+          "path": "task/art-direction.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "review"
+          ],
+          "schema": "schemas/art-direction-v1.schema.json"
+        },
+        "dance_composition": {
+          "path": "task/dance-composition.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "segment_plan",
+            "check_deliverables",
+            "review"
+          ],
+          "schema": "dance-quality-system/schemas/dance-composition.schema.json"
+        },
+        "storyboard": {
+          "path": "task/storyboard.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "segment_plan",
+            "check_deliverables",
+            "review"
+          ],
+          "schema": "dance-quality-system/schemas/storyboard.schema.json"
+        },
+        "creative_decisions": {
+          "path": "task/creative_decisions.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "prompt_validator"
+          ],
+          "schema": "schemas/creative-decisions.schema.json"
+        },
+        "knowledge_trace": {
+          "path": "task/knowledge_trace.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "source_validator"
+          ]
+        },
+        "master_prompt": {
+          "path": "task/master-prompt.md",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "review",
+            "prompts"
+          ],
+          "depends_on": [
+            "dance_composition",
+            "storyboard",
+            "art_direction"
+          ]
+        },
+        "segment_plan": {
+          "path": "task/segment-plan.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "build"
+          ],
+          "depends_on": [
+            "dance_composition",
+            "storyboard",
+            "cuts_manifest"
+          ],
+          "note": "只能从 composition+storyboard+cuts_manifest 派生，不得第二套编舞"
+        },
+        "cuts_manifest": {
+          "path": "task/cuts_manifest.json",
+          "type": "generated",
+          "owner": "script",
+          "required_when": "task_type in [full_music_mv, music_only]",
+          "consumers": [
+            "segment_plan"
+          ],
+          "producer": "audio-lyric-splitter"
+        },
+        "prompts": {
+          "path": "prompts/seg*.md",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "count_source": "segment_plan",
+          "completion_rule": "one_file_per_segment, exact_sequence, correct_h3_field_family",
+          "depends_on": [
+            "master_prompt",
+            "segment_plan"
+          ]
+        },
+        "project": {
+          "path": "project.json",
+          "type": "generated",
+          "owner": "script",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "producer": "build"
+        },
+        "art_review": {
+          "path": "task/art-review.md",
+          "type": "review_output",
+          "owner": "reviewer",
+          "required_when": "评审已执行",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "note": "（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）"
+        },
+        "gate_status": {
+          "path": "task/gate-status.json",
+          "type": "generated",
+          "owner": "script",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "producer": "check_deliverables",
+          "note": "由检查器自己写出，不要求先于第一次检查存在"
+        }
+      },
+      "forbidden": [
+        "choreography.json",
+        "h3-segments.json",
+        "time_contract.json",
+        "compile_status.json",
+        "workflow-analysis.json",
+        "prompt_audit.json",
+        "art-review-upgrade.json",
+        "自评/进度/分析/总结类 Markdown"
+      ]
     },
     "drama": {
       "unit": "episode",
@@ -61,6 +309,207 @@
           "user_constraints"
         ],
         "conditional": {}
+      },
+      "artifact_contract": {
+        "creative_context": {
+          "path": "task/creative_context.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "check_deliverables"
+          ],
+          "completion_rule": "route=drama unit=episode NN；skills/materials 登记完整，哈希可核"
+        },
+        "drama_plan": {
+          "path": "task/drama/drama-plan.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "job_context_compiler",
+            "check_deliverables",
+            "review"
+          ],
+          "schema": "schemas/drama-plan-v2.schema.json",
+          "completion_rule": "schema 校验通过（E_* 为 0）"
+        },
+        "episode_master": {
+          "path": "task/episode-master.md",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "review",
+            "prompts"
+          ],
+          "depends_on": [
+            "drama_plan"
+          ],
+          "note": "叙事与观众体验母稿；不建第二份 Shot 时间轴，镜头/动作/对白不得与 drama-plan 矛盾"
+        },
+        "reference_map": {
+          "path": "task/reference-map.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_when": "存在用户参考素材",
+          "consumers": [
+            "review",
+            "prompts"
+          ]
+        },
+        "capability_registry": {
+          "path": "task/common/capability-registry.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_when": "声称 verified 能力",
+          "consumers": [
+            "runner"
+          ]
+        },
+        "canon": {
+          "path": "task/common/canon.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_when": "使用共享 Core 或需登记事实来源",
+          "consumers": [
+            "drama_plan evidence_refs"
+          ]
+        },
+        "reference_registry": {
+          "path": "task/common/reference-registry.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_when": "使用共享 Core",
+          "consumers": [
+            "final_format image-engine"
+          ]
+        },
+        "asset_registry": {
+          "path": "task/common/asset-registry.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_when": "使用共享 Core",
+          "consumers": [
+            "review"
+          ]
+        },
+        "decisions": {
+          "path": "task/common/decisions.jsonl",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_when": "发生重大取舍",
+          "note": "只追加重大决策，不强行制造日志"
+        },
+        "reviews": {
+          "path": "task/reviews/",
+          "type": "review_output",
+          "owner": "reviewer",
+          "required_when": "drama_plan 声明 review_refs"
+        },
+        "job_contexts": {
+          "path": "task/generation/contexts/<JOB>.json",
+          "type": "generated",
+          "owner": "script",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "producer": "build_drama_job_context",
+          "depends_on": [
+            "drama_plan"
+          ],
+          "freshness_rule": "input_hashes 必须包含当前 drama-plan 的 sha256，否则 STALE"
+        },
+        "prompts": {
+          "path": "prompts/job*.md",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "count_source": "drama_plan.jobs",
+          "completion_rule": "one_file_per_job, exact_sequence job01..jobNN, correct_h3_field_family",
+          "depends_on": [
+            "episode_master",
+            "job_contexts"
+          ]
+        },
+        "project": {
+          "path": "project.json",
+          "type": "generated",
+          "owner": "script",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "producer": "build"
+        },
+        "art_review": {
+          "path": "task/art-review.md",
+          "type": "review_output",
+          "owner": "reviewer",
+          "required_when": "评审已执行",
+          "note": "G2/G3 分章写在同一份内（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）",
+          "required_scopes": [
+            "build",
+            "generate"
+          ]
+        },
+        "gate_status": {
+          "path": "task/gate-status.json",
+          "type": "generated",
+          "owner": "script",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "producer": "check_deliverables",
+          "note": "由检查器自己写出，不要求先于第一次检查存在"
+        }
+      },
+      "forbidden": [
+        "逐镜分镜 Markdown",
+        "镜头表",
+        "人物小传",
+        "情节分析",
+        "episode-status.md",
+        "series-progress.md",
+        "prompt_audit.json",
+        "自评/进度/分析/总结类 Markdown"
+      ],
+      "series": {
+        "unit": "series",
+        "series_bible": {
+          "path": "task/common/series-bible.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_when": "项目声明 series",
+          "consumers": [
+            "每集 drama_plan.series_context_ref"
+          ],
+          "note": "全系列唯一权威；子集用 series_context_ref 引用 path+sha256，圣经改动后受影响集 STALE"
+        },
+        "layout": "系列根 project.manifest.json 声明 episode_range 与 episodes[]；每集可以是子项目（parent_project_id 关联）或同一工程内按 manifest 的 episodes[].paths 显式登记的平行目录——检查器按登记路径逐集校验，不猜测",
+        "completion_rule": "系列完成 = 登记范围内每一集的 prompts 数量与该集计划 jobs 数量一致且全部 VALID；不允许单集 VALID 冒充全剧完成"
       }
     },
     "motion_transfer": {
@@ -86,7 +535,151 @@
           "execution"
         ],
         "conditional": {}
-      }
+      },
+      "artifact_contract": {
+        "creative_context": {
+          "path": "task/creative_context.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "check_deliverables"
+          ]
+        },
+        "reverse_reports": {
+          "path": "reverse-engineering/",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "completion_rule": "每个源视频一份证据文档",
+          "count_source": "creative_context.materials.source_videos"
+        },
+        "reference_map": {
+          "path": "task/reference-map.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "review",
+            "prompts"
+          ]
+        },
+        "motion_sequence": {
+          "path": "master/motion-sequence.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "transfer_plan"
+          ],
+          "schema": "schemas/motion-sequence-v1.schema.json"
+        },
+        "transfer_plan": {
+          "path": "master/transfer-plan.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "prompts"
+          ],
+          "schema": "schemas/transfer-plan-v1.schema.json",
+          "depends_on": [
+            "motion_sequence"
+          ]
+        },
+        "transfer_master": {
+          "path": "task/transfer-master.md",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "review",
+            "prompts"
+          ]
+        },
+        "prompts": {
+          "path": "prompts/seg*.md",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "count_source": "transfer_plan.segments",
+          "depends_on": [
+            "transfer_master",
+            "transfer_plan"
+          ]
+        },
+        "project": {
+          "path": "project.json",
+          "type": "generated",
+          "owner": "script",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "producer": "build"
+        },
+        "art_review": {
+          "path": "task/art-review.md",
+          "type": "review_output",
+          "owner": "reviewer",
+          "required_when": "评审已执行",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "note": "（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）"
+        },
+        "gate_status": {
+          "path": "task/gate-status.json",
+          "type": "generated",
+          "owner": "script",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "producer": "check_deliverables",
+          "note": "由检查器自己写出，不要求先于第一次检查存在"
+        }
+      },
+      "forbidden": [
+        "video_forensics.json",
+        "choreography_breakdown.json",
+        "segment_plan.json",
+        "反推中文报告",
+        "onset 单独落盘"
+      ]
     },
     "galgame": {
       "unit": "story_arc",
@@ -111,7 +704,122 @@
           "user_constraints"
         ],
         "conditional": {}
-      }
+      },
+      "artifact_contract": {
+        "creative_context": {
+          "path": "task/creative_context.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "check_deliverables"
+          ]
+        },
+        "story_master": {
+          "path": "task/galgame/story-master.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "story_master_md",
+            "galgame_json"
+          ],
+          "schema": "schemas/galgame-story-master-v1.schema.json"
+        },
+        "canon_ledger": {
+          "path": "由 story-master.json 的 source.canon_ledger 指向",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_when": "story_master 存在",
+          "completion_rule": "entries 非空；路径相对项目根、无绝对路径与 .. 越界"
+        },
+        "story_master_md": {
+          "path": "task/story-master.md",
+          "type": "generated",
+          "owner": "script",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "depends_on": [
+            "story_master"
+          ],
+          "note": "JSON 的可读投影，AI 不重写"
+        },
+        "galgame_json": {
+          "path": "galgame.json",
+          "type": "generated",
+          "owner": "script",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "depends_on": [
+            "story_master"
+          ],
+          "producer": "galgame 编译"
+        },
+        "prompts": {
+          "path": "prompts/scene*.md",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "count_source": "story_master.asset_plan",
+          "completion_rule": "只产生有实际资产生成目标的提示词"
+        },
+        "assets": {
+          "path": "assets/",
+          "type": "runtime_output",
+          "owner": "engine",
+          "required_when": "交付范围 visual_complete",
+          "note": "text_playable 交付允许图片 PENDING/占位"
+        },
+        "art_review": {
+          "path": "task/art-review.md",
+          "type": "review_output",
+          "owner": "reviewer",
+          "required_when": "评审已执行",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "note": "（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）"
+        },
+        "gate_status": {
+          "path": "task/gate-status.json",
+          "type": "generated",
+          "owner": "script",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "producer": "check_deliverables",
+          "note": "由检查器自己写出，不要求先于第一次检查存在"
+        }
+      },
+      "forbidden": [
+        "character_bible.md",
+        "world_scene_bible.md",
+        "route_graph.md",
+        "route_graph.json",
+        "visual_asset_plan.md",
+        "task/knowledge_trace.json"
+      ]
     }
   },
   "plan_contracts": {
@@ -133,9 +841,9 @@
     },
     "drama_plan": {
       "path": "task/drama/drama-plan.json",
-      "validator": "tools/gate.py <项目根>",
+      "validator": "tools/check_deliverables.py --stage design（schema 校验）+ tools/final_format.py（格式）",
       "schema": "schemas/drama-plan-v2.schema.json",
-      "note": "gate 只查计划引用的权威文件是否存在、能力登记状态（仅提示）和提示词格式；它不按 schema 校验计划内容，计划按 schema 写全由导演负责、由一轮评审核对"
+      "note": "schema 合规由 check_deliverables 按 drama-plan-v2 校验；格式与提示词由 final_format 校验；计划写得对不对最终由一轮评审核对"
     },
     "reverse_reports": {
       "path": "reverse-engineering/",

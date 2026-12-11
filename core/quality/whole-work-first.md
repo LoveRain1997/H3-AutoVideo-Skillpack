@@ -30,7 +30,7 @@
 
 ## 三、creative_context_manifest（统一结构，按路线配置）
 
-写进 `task/creative_context.json`；它是 AI 自己的上下文记录，不是开工许可证，也没有任何脚本按它签发状态。
+写进 `task/creative_context.json`；它是 AI 自己的上下文记录，不是开工许可证，也没有任何脚本按它签发创作许可。产物合同检查器（`tools/check_deliverables.py`）会读取它做对账：AI 自报的部分（看过、听过、读过）按哈希与登记核对，可确定的信息（素材路径、哈希）允许由脚本回写，AI 不重复维护。
 
 ```yaml
 creative_context_manifest:

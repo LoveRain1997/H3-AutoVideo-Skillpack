@@ -12,7 +12,7 @@
 
 ## 两种能力边界（写进 Skill，不写成脚本拦截）
 
-- **H3 单次生成 ≤15 秒。** 这是模型能力边界，不是偏好。用户要 30 秒或 3 分钟，答案都是多个 ≤15 秒的 Job；`final_format.py` 只比对时长与计划是否一致，超过 15 秒给 `N_DURATION_RANGE` 提醒，由 AI 拆段。
+- **H3 单次生成 ≤15 秒。** 这是模型能力边界，不是偏好。用户要 30 秒或 3 分钟，答案都是多个 ≤15 秒的 Job；`final_format.py` 比对时长与计划是否一致，**超过 15 秒直接报 `E_DURATION_LIMIT` 错误（阻断），不作为普通提醒**。
 - **“一镜到底”不是默认写法，而是接缝手段之一。** 尾帧续接、尾帧作参考重建、硬切三种没有默认值，由导演选择；脚本不判。
 
 ## 格式检查
@@ -67,9 +67,20 @@
 - 名字也要说清楚：`N_ART_CHANNEL_KEYWORD_ABSENT` 表示“声明过的通道关键词没出现在正文”，不表示“美术没做到”；`N_HANDOFF_IN/OUT` 表示“锚点原文没找到”，不表示“状态没接住”。
 - 只有 `E_*` 进门禁；note 数量从来不作为退回重做的理由。
 
-**两种结果**：`FORMAT_OK` = 无格式错误；`FORMAT_ISSUES` = 有 JSON/字段/编号/时间码等格式错误，按位置修。**不写 `gate-status.json`，不产生 PASS/BLOCKED/INCOMPLETE，不检查批准与能力状态。**
+**两种结果**：`FORMAT_OK` = 无格式错误；`FORMAT_ISSUES` = 有 JSON/字段/编号/时间码等格式错误，按位置修。**`gate.py` 本身不写任何状态文件，不产生 PASS/BLOCKED/INCOMPLETE，不检查批准与能力状态。**
 
 **明确不判**：镜头好不好看、光线是否符合美术基调、台词是否在交代环境、动作是否够密、评审分数高低。
+
+## 产物合同层（2026-12-11 增补）
+
+格式层之外另有一层**产物合同检查**，两者分开、不混装：
+
+| 层 | 入口 | 管什么 | 状态文件 |
+|---|---|---|---|
+| 格式层 | `tools/gate.py`（默认，无 `--stage`）→ `tools/final_format.py` | JSON/字段族/编号/时间码/标签/命名/版本 | 不写 |
+| 合同层 | `tools/gate.py <项目根> --stage design/prompts/build/preflight/auto` → `tools/check_deliverables.py` | 本路线该产出的文件在不在、数量对不对、schema 合不合规、引用断没断、派生物过没过期、有没有禁用文件 | `task/gate-status.json`（gate-status/v2，兼容 contract-protocol） |
+
+合同层只验证**可确定的事实**（文件存在、数量、schema、引用、哈希新鲜度、禁用清单），不判断艺术质量；导演判断、语义一致性仍归 AI 审计与独立评审。`NOT_APPLICABLE ≠ PASS ≠ ERROR`：设计-only 任务不因缺 `project.json` 失败；无音频舞蹈不因缺 `music-analysis.json` 失败。`gate.py` 不带 `--stage` 时行为与历史完全一致（只跑格式），已有工程不受影响。
 
 ## AI 评审：一轮，只提改进
 

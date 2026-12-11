@@ -45,6 +45,41 @@
       }
     },
     "current_stage": {"type": "string"},
+    "delivery_scope": {
+      "description": "本次交付范围；check_deliverables.py --stage auto 按此裁剪产物合同",
+      "enum": ["design_only", "prompts", "build", "generate"],
+      "default": "generate"
+    },
+    "series": {
+      "description": "系列项目登记：根项目声明集数范围与每集位置；子项目用 parent_project_id 关联",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["episode_count"],
+      "properties": {
+        "episode_count": {"type": "integer", "minimum": 1},
+        "episode_range": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 1},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[first_episode, last_episode] 闭区间"
+        },
+        "series_bible": {"type": "string", "description": "系列故事圣经相对路径，如 task/common/series-bible.json"},
+        "episodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["episode_id"],
+            "properties": {
+              "episode_id": {"type": "string", "pattern": "^EP\\d{2,}$"},
+              "path": {"type": "string", "description": "该集产物根（子项目目录或同工程平行目录）"},
+              "sub_project_id": {"type": ["string", "null"]},
+              "status": {"type": "string", "enum": ["planned", "in_progress", "prompts_ready", "completed", "blocked", "STALE"]}
+            }
+          }
+        }
+      }
+    },
     "last_run_id": {"type": ["string", "null"]},
     "parent_project_id": {"type": ["string", "null"]},
     "user_confirmations": {
