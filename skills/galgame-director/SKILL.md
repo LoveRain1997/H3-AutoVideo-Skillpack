@@ -3,9 +3,15 @@ name: galgame-director
 description: Convert a user-provided novel, screenplay, or story into a compact visual-novel script with readable scenes, choices, route flags, continuity-safe image assets, and a runnable Galgame project.
 ---
 
+
+> **阶段门禁四问（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
+> 1. **何时检查**：story-master.json 写完 → `python scripts/h3av.py check --project <项目根> --stage design`；galgame.json + prompts/sceneNN.md 写完 → `--stage prompts`。galgame 不使用 build/run。
+> 2. **check 什么**：合同层（产物存在/schema/引用/禁用文件）+ 格式层（JSON/节点 ID/分支图/字段）。
+> 3. **失败怎么修**：BLOCKED 按每条 ERROR 的 Path/Reason/Action 修文件，重跑同一命令；`NOT_RUN` 是依赖缺失，不是 PASS。
+> 4. **通过后**：PASS 才能宣布本阶段完成并进入下一阶段；格式层单独 PASS 不算。
 # Galgame Director｜小说/剧本 → 可游玩的视觉小说
 
-> 三条边界（2026-12-09）：创作阶段只读知识、自由改编，脚本不参与；产物形成后 `tools/gate.py` → `tools/final_format.py` 只查 JSON/节点/引用/字段格式；实际执行（含 Ren'Py 导出）才查运行条件。独立评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
+> 三条边界（2026-12-11 修订）：创作阶段只读知识、自由改编，脚本不参与创意与艺术判断；设计/提示词阶段交付边界必须经唯一公开入口 `python scripts/h3av.py check` 做确定性检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成（galgame 不使用 build/run）。独立评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 ## 故事先行（Whole-Work-First，最高优先级）
 
@@ -97,7 +103,7 @@ Ren'Py 是开源视觉小说的通用格式。已有现成项目（`game/script.
 
 ```bash
 python tools/import_renpy_story.py <项目目录或 script.rpy> --out task/galgame/story-master.json --title "<作品名>"
-python tools/gate.py .      # 母版结构门等全部校验，一次报全
+python scripts/h3av.py check --project . --stage design   # 母版结构门等全部校验，一次报全
 ```
 
 导入只搬结构：`define … Character` → 人物，`scene` 标签 → 地点，label → 场景与节点，menu + jump → 选择与路线，`return` → 结局，`default` → flag；**不导入**身份锚点、场景锚点、画风、资产 prompt、canon ledger（输出里 `import_notes` 如实声明）。导入后必须补齐这些设计字段再过 G11；导入通过只证明结构可映射，不证明故事成立。导入器不解析 `image` 定义与 screens 文本，遇到 `<speaker> "…"` 之外的写法按缺口记录。
@@ -265,7 +271,7 @@ python tools/gate.py .      # 母版结构门等全部校验，一次报全
 - G4 选择语义清楚且对后续有合理影响；
 - G5 节点文字可读、不碎片化；
 - G6 资产复用合理、每个 ID 都有定义；
-- G7 / G11 格式检查：Galgame JSON 结构、launcher `--check` 的路径与引用、故事母版 `story-master.json` 的 schema、ID 命名唯一性、引用字段、路线图结构、场景资产字段、flag 字段。**不逐个调用脚本**：故事母版与 `prompts/sceneNN.md` 写完后如需自查，只运行一次 `python tools/gate.py .`，按报出的文件与字段位置修正；**报告不签发 CONTRACT_PASS，不是写作或拆分的许可证**。生成前另跑 launcher `--check --check-filled`，报告占位残留/缺 speaker/缺 prompt，按位置修。
+- G7 / G11 格式检查：Galgame JSON 结构、launcher `--check` 的路径与引用、故事母版 `story-master.json` 的 schema、ID 命名唯一性、引用字段、路线图结构、场景资产字段、flag 字段。**不逐个调用脚本**：故事母版与 `prompts/sceneNN.md` 写完后跑 `python scripts/h3av.py check --project . --stage prompts`，按每条 ERROR 的 Path/Reason/Action 修正；**格式 PASS 不等于阶段 PASS，PASS 才算阶段完成**。生成前另跑 launcher `--check --check-filled`，报告占位残留/缺 speaker/缺 prompt，按位置修。
 - G8 CF 图片工作流（如启用）映射真实且输出为图片节点；
 - G9 导出质量门（2026-12-03）：导出 Ren'Py `script.rpy`（UI「导出 .rpy」按钮 / `GET /api/export`）必须通过 `renpy_export_selfcheck()`——label start 唯一、jump 无悬空、image 全部有 define、menu/return 数量与节点结构一致、无孤立 label；不通过返回 422 并列明问题，绝不交付半残脚本。
 - G10 艺术自检（提示词成稿之后、提交之前）：投喂只有两样——`core/quality/director-stand.md` 的 `## 视觉小说导演台` + `prompts/sceneNN.md` 全部提示词，由 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route galgame --project <项目目录> --write` 落成 `task/review-request.md`（单份自足、全文内嵌，不带 JSON、背景设定、资产清单）。交另一个 AI 会话一次读完、一次列全，回执固定 `task/art-review.md`，首行第几轮：只做艺术判断，不评分不编号不建字段；一行一条「哪个场景／原句／哪里不对／改成什么方向」；末句写能不能往下走。结构格式（G7/G11）无错不等于艺术通过。

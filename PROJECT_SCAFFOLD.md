@@ -1,6 +1,6 @@
 # PROJECT_SCAFFOLD —— 项目骨架与文件命名（固化，禁止即兴发挥）
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 > 每个任务的标准目录结构、文件名、脚本模板全部在此固化。P1 建目录时**一次性**按本骨架建全；此后任何阶段不得发明新文件名/新目录。教训：`_boot_server.py` 事件、构建脚本叫 `build_v3.py` 还是 `build.py` 摇摆、日志名随口起——全是随机性浪费。
 

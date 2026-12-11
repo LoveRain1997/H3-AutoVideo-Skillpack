@@ -5,7 +5,7 @@ description: domain_scope=dance. Cinematography and editing direction for an H3 
 
 # Skill: Cinematography and Editing Direction (摄影与剪辑指导)
 
-> 校验口径（2026-12-09）：脚本只约束产出格式，唯一入口 `tools/gate.py` → `tools/final_format.py`；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 > **导演主权 + 提示词 Integrity Rev.1**：主窗口写作必须完整落实导演设计的机位设计、不得压缩或替换，禁止交子代理代写（主权制度 `core/quality/director-sovereignty.md`）。机位可见性与空间自洽的权威规范见 `core/quality/h3-prompt-integrity.md` §3.1–3.3（本文件是摄影设计权威，不复制规范正文）。本模块特有检查：每个 Shot 的机位物理位置、前景/背景主体、可见身体部位与构图是否相容；Camera Track 与 Character Track 分开——锁定机位可观察移动人物，角色移动不算机位移动；OTS 与正脸不是词面冲突，要靠实际主体身份判断。语义几何自洽由 G2/G3 独立 AI 审计（`core/quality/prompt-self-audit.md`），脚本不按关键词判可见性。
 
@@ -17,7 +17,7 @@ description: domain_scope=dance. Cinematography and editing direction for an H3 
 - 产物是 `storyboard.json` 的 **Shot Timeline**：镜头是导演单位，与 `dance-composition.json` 共用同一条时间轴；每个动作点的北京时间 = 机位响应的同一时间；每次运动必须有触发动作与落幅。
 - **Segment 是生成窗口，Shot 是导演镜头，两者没有一一对应关系。** 一个生成段可以是一个连续长镜头，也可以是「全身 → 手部特写 → 回到人物」，还可以是局部动作遮挡后切到面部揭示；一个镜头也可以跨过生成边界（后一段首镜头用 `continued_from` 指回前一段末镜头，两边机位设计是同一套）。是否切镜、何时切镜由导演决定；镜头数量、运动次数、景别种类都不是质量指标。
 - 场景要素（天体、天气、地面、光向）默认随参考图风格与歌词/歌词分析；用户要求放开创作时按用户意图执行，只须在 `source` 里注明依据类型。文件名、项目标题、上一轮摘要不算依据，但也不构成创作限制。
-- 写完 `storyboard.json` 才允许编译提示词；缺这份产物，`gate.py` 直接判 `CONTEXT_INCOMPLETE`。
+- 写完 `storyboard.json` 才允许编译提示词；缺这份产物，阶段门禁（`python scripts/h3av.py check`）按产物合同直接报 `E_ARTIFACT_MISSING`。
 
 Each **shot** is designed once, in three judgments, then compiled verbatim into the prompt:
 

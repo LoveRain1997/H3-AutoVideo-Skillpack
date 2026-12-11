@@ -6,7 +6,7 @@
 
 | 检查 | 谁做 | 结论 |
 |---|---|---|
-| **格式** | `tools/gate.py` → `tools/final_format.py` | `FORMAT_OK` / `FORMAT_ISSUES`；有错按文件与字段位置修 |
+| **格式 + 产物合同** | 统一入口 `python scripts/h3av.py check`（内部调度 `final_format.py` + `check_deliverables.py`） | `CONTRACT_PASS` / `CONTRACT_BLOCKED`；格式 PASS 不等于阶段 PASS，BLOCKED 按每条 ERROR 的 Path/Reason/Action 修 |
 | **执行条件** | `runner/run_all.py --check` | `EXEC_READY` / `EXEC_BLOCKED`；缺工作流、文件、模型或硬件时如实报告 |
 | **用户是否接受** | 用户 | 采纳评审建议、修改或按现状交付，由用户决定 |
 

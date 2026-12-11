@@ -3,9 +3,15 @@ name: dance-choreography
 description: Compose a complete H3 dance from the full motion library, the music, the performers and the references. Use when designing dance segments for an H3 dance MV, before prompt writing; the AI reads the library, chooses and adapts movement, composes one whole dance, and records it in dance-composition.json.
 ---
 
+
+> **阶段门禁四问（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
+> 1. **何时检查**：设计产物（composition/storyboard/segment-plan）写完 → `python scripts/h3av.py check --project <项目根> --stage design`；全部 `prompts/segNN.md` 写完 → `--stage prompts`；编译后 → `--stage preflight`（或直接 `h3av run`，自带执行前门禁）。
+> 2. **check 什么**：合同层（产物存在/数量/schema/引用/新鲜度/禁用文件）+ 格式层（JSON/字段族/编号/时间码/标签）。
+> 3. **失败怎么修**：BLOCKED 按每条 ERROR 的 Path/Reason/Action 修文件，重跑同一命令；`NOT_RUN` 是依赖缺失，不是 PASS。
+> 4. **通过后**：PASS 才能宣布本阶段完成并进入下一阶段；格式层单独 PASS 不算阶段完成。
 # dance-choreography —— 综合编舞（动作库是完整创作知识，不是白名单或预选菜单）
 
-> 三条边界（2026-12-09）：创作阶段只读知识、自由推演，脚本不参与；产物形成后 `tools/gate.py` → `tools/final_format.py` 只查输出格式；实际执行才查环境。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
+> 三条边界（2026-12-11 修订）：创作阶段只读知识、自由推演，脚本不参与创意与艺术判断；设计/提示词阶段交付边界必须经唯一公开入口 `python scripts/h3av.py check` 做确定性检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；实际执行另走 `h3av run` 的执行前门禁。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 ## 顶层原则
 
@@ -96,5 +102,5 @@ description: Compose a complete H3 dance from the full motion library, the music
 - [ ] 声明用库的动作：编号真实、行号与引句尽量与库一致；原创/改编动作标清来源方式
 - [ ] 链间 `state.out_id` == 下一条 `state.in_id`（有 id 时）；跨段入口/出口姿态已声明
 - [ ] 圈数、轴向、时间窗清楚；无音频时不出现 BPM/歌词/`<Audio N>`
-- [ ] 全部写完后如需查格式，只运行一次 `python tools/gate.py <项目根>`，按报出的文件与字段位置修改
+- [ ] 全部写完后跑一次 `python scripts/h3av.py check --project <项目根> --stage prompts`，按每条 ERROR 的 Path/Reason/Action 修改；PASS 才算阶段完成（格式层单独 PASS 不算）
 

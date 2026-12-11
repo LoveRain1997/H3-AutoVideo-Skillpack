@@ -7,7 +7,7 @@
 ## 三条边界
 
 1. **创作阶段**：完整读 Skill 与知识、构思、推演、写作。脚本不参与，不等任何 `READY` / `PASS`；计划、编舞、分镜、台词是否成立，由导演与评审判断。
-2. **产物形成后**：`tools/gate.py` → `tools/final_format.py` 只查 JSON、字段族、编号、时间码、标签、命名与版本一致性，按文件与字段位置报告。`N_*` / `NOTE` 是语义或来源提醒，不阻断。
+2. **产物形成后**：统一入口 `python scripts/h3av.py check` 调度格式层（`final_format.py`，查 JSON、字段族、编号、时间码、标签、命名与版本一致性）与合同层（`check_deliverables.py`，查产物存在/数量/schema/引用/新鲜度/禁用），按文件与字段位置报告；**格式层单独 PASS 不等于阶段 PASS**。`N_*` / `NOTE` 是语义或来源提醒，不阻断。
 3. **实际执行时**：`runner/run_all.py --check` 检查工作流、输入槽、文件、模型与硬件；条件不足原样反馈，不回头修改导演创作。
 
 ## 两种能力边界（写进 Skill，不写成脚本拦截）
@@ -20,7 +20,7 @@
 真实调用链分两条，别混：
 
 - **构建期**：`templates/build.py`（末尾）→ `tools/final_format.py` → 若存在 `project.json` 与短剧计划 → `tools/h3_rules/drama.py`。**`build.py` 不直接调用 `drama.py`**；`drama.py` 退出码 0 时 `final_format.py` 记 `h3-drama OK`，非零才转成失败。舞蹈 / 运动迁移走 `segNN.md` 时不跑 drama 审计。
-- **手动自查**：`python tools/gate.py <项目根>` 只是 `final_format.py` 的包装（不签发通过、不写状态文件），短剧同样会走到 `drama.py`。
+- **手动自查**：AI 一律走 `python scripts/h3av.py check`；`python tools/gate.py <项目根>`（无 `--stage`）仅供人类兼容——它只是 `final_format.py` 的包装（不签发通过、不写状态文件），短剧同样会走到 `drama.py`。
 
 注意 `drama.py` 读的是 `project.json` 里的提示词，不是 `prompts/jobNN.md`：改了 Markdown 还没重新构建时，手动审计到的是上一次构建的正文。
 
