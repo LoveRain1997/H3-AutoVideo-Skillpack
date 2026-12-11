@@ -495,7 +495,9 @@ class TelaEnvTests(unittest.TestCase):
     def test_gpu_media_and_models_dir_problems_are_issues(self):
         self.models.mkdir()
         self.report(gpu={"ok": False, "name": ""}, media={"ffprobe": ""}, models={"dir": ""})
-        code, _, res = self.run_check("--json")
+        # 本机可能装了 ffmpeg 只是没进 PATH；这条测的是“真没有”时的文案，所以要挡掉外部查找
+        with unittest.mock.patch.object(tela_env, "find_tool_outside_path", return_value=None):
+            code, _, res = self.run_check("--json")
         self.assertEqual(code, 1)
         joined = "\n".join(res["issues"])
         self.assertIn("CUDA 不可用", joined)
@@ -503,6 +505,17 @@ class TelaEnvTests(unittest.TestCase):
         self.assertIn("没有找到模型目录", joined)
         self.assertIn("TELA_SETUP_GUIDE.md", joined)
         self.assertEqual(res["models_dir"], "")
+
+    def test_installed_but_missing_from_path_is_reported_as_such(self):
+        """装了却没继承 PATH 时，不能报成“找不到”——那会让人重装。"""
+        self.models.mkdir()
+        self.report(gpu={"cc": 120, "name": "Mock"}, media={"ffprobe": ""}, models={"dir": str(self.models)})
+        with unittest.mock.patch.object(tela_env, "find_tool_outside_path",
+                                        return_value=r"C:\tools\ffprobe.exe"):
+            code, _, res = self.run_check("--json")
+        joined = "\n".join(res["issues"])
+        self.assertIn("已装在", joined)
+        self.assertIn("不要重复下载", joined)
 
     def test_untested_gpu_is_not_ready(self):
         self.report(gpu={"cc": 120, "name": "Mock RTX 5090", "support": "untested"})
@@ -657,6 +670,34 @@ class NewerBuildNoticeTests(unittest.TestCase):
         self.assertEqual(tela_env.newer_build_note(str(newest)), "")
         loose = Path(tempfile.gettempdir()) / "tela_loose" / "tela.exe"
         self.assertEqual(tela_env.newer_build_note(str(loose)), "")
+
+
+class OutsidePathLookupTests(unittest.TestCase):
+    """ffmpeg 装了但当前进程没继承 PATH 时，不能报成“找不到”让人重装。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="h3tool_")
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+
+    def test_finds_binary_in_extra_dir(self):
+        name = "ffmpeg"
+        exe = name + (".exe" if os.name == "nt" else "")
+        (self.dir / exe).write_bytes(b"x")
+        got = tela_env.find_tool_outside_path(name, extra_dirs=[str(self.dir)])
+        self.assertEqual(got, str(self.dir / exe))
+
+    def test_returns_none_when_absent_everywhere(self):
+        self.assertIsNone(tela_env.find_tool_outside_path("h3_tool_that_does_not_exist_9f3a"))
+
+    def test_expands_percent_variables_in_dirs(self):
+        name = "h3probe"
+        exe = name + (".exe" if os.name == "nt" else "")
+        (self.dir / exe).write_bytes(b"x")
+        os.environ["H3_PROBE_DIR"] = str(self.dir)
+        self.addCleanup(os.environ.pop, "H3_PROBE_DIR", None)
+        got = tela_env.find_tool_outside_path(name, extra_dirs=["%H3_PROBE_DIR%"])
+        self.assertEqual(got, str(self.dir / exe))
 
 
 if __name__ == "__main__":
