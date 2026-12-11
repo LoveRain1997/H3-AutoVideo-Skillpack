@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 75759,
-      "sha256": "593066ced411307e34cbffb4621ceed3dbe639e87acf6e4f6ec7e4048df34496"
+      "bytes": 75760,
+      "sha256": "24f8f77025fa5119a3923a09886139a980ade13c47aa64484a3d0531017b2410"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -113,7 +113,7 @@
     {
       "path": "VERSION.json",
       "bytes": 37847,
-      "sha256": "e87ae573ec5f289a818ce32bf4d3105891cd9ed50517c07c5c2c8274127a7459"
+      "sha256": "f5c4bbe8d1a2051ab395adfb280d87e91f3133fb84e6f1d794f3bb853b88e8b5"
     },
     {
       "path": "apps/__init__.py",
@@ -1372,8 +1372,8 @@
     },
     {
       "path": "tests/test_engine_capability_snapshot.py",
-      "bytes": 10052,
-      "sha256": "5915df95d1e82e941420d09c6b7409ebe20cccd1f95cdb5b302b69f91976a423"
+      "bytes": 10494,
+      "sha256": "16e8b365a310cbdc1e6ccd84877a821da8f18f1b3f82b3429179c1ef0a0e0abd"
     },
     {
       "path": "tests/test_engine_scan.py",
@@ -1637,8 +1637,8 @@
     },
     {
       "path": "tools/engine_capability_snapshot.py",
-      "bytes": 27178,
-      "sha256": "9b05eb3c69d6a2fda732409991635a879823861d166bd90a0e1a0356da4fee26"
+      "bytes": 27670,
+      "sha256": "9e8def74b0907ac9d384936b601613d508858029b500d0030fea9afcfa443a8b"
     },
     {
       "path": "tools/engine_scan.py",

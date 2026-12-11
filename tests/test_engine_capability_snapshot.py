@@ -62,6 +62,16 @@ def test_missing_engine_is_unknown_not_comfyui(tmp_path):
     assert any("不得默认 comfyui" in d for d in doc["diagnostics"])
 
 
+def test_conflicting_engine_declarations_are_unknown(tmp_path):
+    p = _project(tmp_path, workflow=_cf_graph())
+    (p / "task" / "build-config.json").write_text(
+        json.dumps({"engine": "tela", "video_workflow": "wf.json"}), encoding="utf-8")
+    doc = snap.collect(p)
+    assert doc["project"]["engine"] == ""
+    assert all(f["status"] == "unknown" for f in doc["facts"])
+    assert any("矛盾" in d for d in doc["diagnostics"])
+
+
 def test_missing_workflow_is_unknown(tmp_path):
     p = _project(tmp_path, workflow=None)
     doc = snap.collect(p)
