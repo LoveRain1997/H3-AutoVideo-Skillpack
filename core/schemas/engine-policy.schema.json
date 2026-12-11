@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/engine-policy.schema.json",
+  "title": "Engine policy (engine-policy/v1)",
+  "description": "工程级引擎策略。声明本工程处于双引擎生命周期的哪一阶段，以及哪个引擎是默认执行引擎。它只描述「允许什么」，不描述「已经验证了什么」——验证结论只由 engine-retirement-result/v1 表达。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "stage", "default_engine"],
+  "properties": {
+    "schema": {"const": "engine-policy/v1"},
+    "stage": {
+      "enum": ["parallel", "converge", "retired"],
+      "description": "parallel = 两个引擎都能新建并执行；converge = 新工程只走 default_engine，另一引擎仅可打开/导入/备份/审计旧工程，不得新建或执行；retired = 该引擎降为只读兼容层，不执行任何生成。"
+    },
+    "default_engine": {
+      "enum": ["tela", "comfyui"],
+      "description": "新建任务默认引擎。converge 阶段只允许 default_engine 新建。"
+    },
+    "retired_engines": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["tela", "comfyui"]},
+      "description": "已退役的执行入口。retired 阶段必填且必须恰好包含一个与 default_engine 不同的引擎。"
+    },
+    "history": {
+      "type": "array",
+      "description": "阶段变更历史，追加写入，不覆盖。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "from", "to"],
+        "properties": {
+          "at": {"type": "string", "format": "date-time"},
+          "from": {"enum": ["parallel", "converge", "retired"]},
+          "to": {"enum": ["parallel", "converge", "retired"]},
+          "by": {"type": "string", "description": "触发方式：gate / rollback / manual"},
+          "reason": {"type": "string"},
+          "evidence_state": {
+            "enum": ["RETIRE_PASS", "RETIRE_BLOCKED", "RETIRE_NOT_RUN", "ROLLBACK"],
+            "description": "推进到该阶段时的门禁结论。rollback 时为 ROLLBACK。"
+          }
+        }
+      }
+    },
+    "updated_at": {"type": "string", "format": "date-time"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"stage": {"const": "retired"}}, "required": ["stage"]},
+      "then": {"required": ["retired_engines"]}
+    }
+  ]
+}

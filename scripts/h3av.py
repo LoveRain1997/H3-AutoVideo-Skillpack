@@ -679,6 +679,18 @@ def dispatch_project_cli(argv: list[str]) -> int:
     return mod.main(argv)
 
 
+def dispatch_retire(argv: list[str]) -> int:
+    """引擎退役门禁：转发给 tools/engine_retire_gate.py。
+
+    它挂在 engines 子域下而不是另起一套命令，因为退役改变的是「执行入口」，
+    属于引擎生命周期，不属于单次产物检查。产物阶段仍是 design/prompts/build/preflight。
+    """
+    mod = load_tool("engine_retire_gate")
+    if mod is None:
+        return 2
+    return mod.main(argv)
+
+
 def cmd_knowledge_register(a) -> int:
     p = Path(a.path).expanduser().resolve()
     if not p.is_dir():
@@ -1028,6 +1040,14 @@ def cmd_check(a) -> int:
     if not root.is_dir():
         print(f"not a directory: {root}", file=sys.stderr)
         return 2
+    # retire 不是产物阶段：分流向引擎退役门禁，避免拿格式层结论冒充引擎退役结论。
+    if getattr(a, "stage", None) == "retire":
+        rargv = ["check", "--project", str(root)]
+        if getattr(a, "no_write", False):
+            rargv.append("--no-write")
+        if a.json:
+            rargv.append("--json")
+        return dispatch_retire(rargv)
     route, _ = gate_detect_route(root)
     route = a.route or route
     if not route:
@@ -1140,6 +1160,10 @@ def main() -> int:
               "设置 H3AV_PYTHON 或把 3.9+ 加到 PATH 后重试。", file=sys.stderr)
         return 3
     argv = sys.argv[1:]
+    # engines retire 是引擎退役门禁，不是引擎扫描：在转发给 project_cli 之前拦下，
+    # 否则会被 project_cli 的 engines 子命令当成未知参数。
+    if len(argv) >= 2 and argv[0] == "engines" and argv[1] == "retire":
+        return dispatch_retire(argv[2:])
     if argv and argv[0] in PROJECT_CLI_CMDS:
         return dispatch_project_cli(argv)
     ap = argparse.ArgumentParser(description="H3 AutoVideo Portable Core (cross-Agent)")
@@ -1179,8 +1203,8 @@ def main() -> int:
     gi.set_defaults(fn=cmd_inspect)
     gc = sub.add_parser("check", help="执行当前阶段全部适用的确定性门禁（合同+格式+骨架）")
     _gate_common(gc)
-    gc.add_argument("--stage", choices=GATE_STAGES, default=None,
-                    help="缺省时按产物存在链自动识别")
+    gc.add_argument("--stage", choices=GATE_STAGES + ("retire",), default=None,
+                    help="缺省时按产物存在链自动识别；retire 走引擎退役门禁")
     gc.add_argument("--no-write", action="store_true", help="audit only，不写 gate-status.json")
     gc.set_defaults(fn=cmd_check)
     gb = sub.add_parser("build", help="通过 prompts 门禁后编译工程（调用 task/build.py）")

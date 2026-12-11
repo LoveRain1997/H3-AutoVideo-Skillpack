@@ -89,6 +89,81 @@ def audit_project(project_dir: Path, want: str | None = None) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- 双引擎对照
+# 说明：这里产出的是「引擎能力点」，不是「业务线覆盖点」。
+# 退役门禁要的 business_regression 是 dance/drama/... 这类业务证据，
+# 只能由真实业务回归产出；本文件只给退役决策提供能力差异背景，不冒充业务通过。
+ENGINE_ORDER = ("tela", "comfyui")
+RUNNABLE = {"tela": True, "comfyui": False}
+
+
+def _capability_points(audit: dict) -> dict:
+    return {
+        "image_slots": audit.get("image_slots") or 0,
+        "video_slots": audit.get("video_slots") or 0,
+        "audio_slots": audit.get("audio_slots") or 0,
+        "loaders": len(audit.get("loaders") or []),
+        "workflow": audit.get("workflow"),
+    }
+
+
+def audit_engines(project_dir: Path, engines: list[str]) -> dict:
+    """逐引擎静态审计。ComfyUI 侧明确标注 run=false：没有 VHS 接线就无法真跑。"""
+    per: dict[str, dict] = {}
+    cases: list[dict] = []
+    for engine in engines:
+        audit = audit_project(project_dir, engine)
+        per[engine] = audit
+        present = bool(audit.get("workflow"))
+        # audit_project 在没有该引擎视图时会回落读 project.json，
+        # 此时 audit["engine"] 不等于请求的引擎：这必须显式暴露，不能伪装成视图存在。
+        view_present = (audit.get("engine") == engine)
+        cap = _capability_points(audit)
+        runnable = RUNNABLE.get(engine, False)
+        case = {
+            "name": f"engine:{engine}",
+            "engine": engine,
+            "view_present": view_present,
+            "ok": present and view_present,
+            "run": False if not runnable else None,
+            "reason": ("ComfyUI 侧只做静态审计：没有 VHS 接线的工程无法真跑动作迁移"
+                       if not runnable else "静态审计完成；真跑需显式 --run"),
+            **cap,
+        }
+        if not view_present:
+            case["reason"] = (f"工程没有 {engine} 视图；先派生："
+                              f"python tools/engine_views.py derive <工程> --to {engine}")
+        elif not present:
+            case["reason"] = "找不到工作流文件"
+        cases.append(case)
+    return {
+        "schema": "matrix-result/v1",
+        "project": str(project_dir),
+        "engines": list(engines),
+        "per_engine": per,
+        "cases": cases,
+        "dual_engine": {
+            "engines": list(engines),
+            "views_present": [e for e in engines if per[e].get("engine") == e],
+            "video_capable": [e for e in engines if (per[e].get("video_slots") or 0) > 0],
+            "image_capable": [e for e in engines if (per[e].get("workflow") or "").lower().find("image") >= 0
+                              or (per[e].get("image_slots") or 0) > 0],
+            "note": "能力点只说明「这个引擎视图能接多少槽」，不说明业务是否回归通过",
+        },
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    }
+
+
+def emit_matrix_result(doc: dict, json_out: str | None) -> None:
+    payload = json.dumps(doc, ensure_ascii=False, indent=2)
+    if json_out:
+        out = Path(json_out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(payload + "\n", encoding="utf-8")
+        log(f"matrix-result/v1 -> {out}")
+    print(payload)
+
+
 # ---------------------------------------------------------------- 起服务
 def _healthy(base: str) -> dict | None:
     try:
@@ -371,10 +446,24 @@ def main() -> int:
     ap.add_argument("--project", required=True, help="工程目录（读 execution-policy.json / project*.json）")
     ap.add_argument("--run", action="store_true", help="真跑矩阵（否则只做静态审计）")
     ap.add_argument("--engine", choices=("tela", "comfyui"), help="静态审计看哪个引擎的视图")
+    ap.add_argument("--engines", help="逗号分隔的引擎列表（如 tela,comfyui）；给出时输出 matrix-result/v1 双引擎对照")
+    ap.add_argument("--json-out", help="把 matrix-result/v1 写到该路径")
     ap.add_argument("--base-url", help="覆盖 execution-policy 的 tela_base_url")
     args = ap.parse_args()
 
     project = Path(args.project).resolve()
+
+    if args.engines:
+        engines = [e.strip().lower() for e in args.engines.split(",") if e.strip()]
+        bad = [e for e in engines if e not in ENGINE_ORDER]
+        if bad:
+            ap.error(f"未知引擎：{','.join(bad)}；只能是 {','.join(ENGINE_ORDER)}")
+        doc = audit_engines(project, engines)
+        doc["run"] = False
+        doc["run_note"] = "本次未执行真跑（未传 --run），也未启动任何服务或模型"
+        emit_matrix_result(doc, args.json_out)
+        return 0 if all(c["ok"] for c in doc["cases"]) else 1
+
     audit = audit_project(project, args.engine)
     log(f"审计：{json.dumps(audit, ensure_ascii=False)}")
     if not args.run:
