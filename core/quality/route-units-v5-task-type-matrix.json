@@ -1,8 +1,8 @@
 {
   "schema": "route-units/v5-task-type-matrix",
-  "status": "c0_candidate",
-  "base_commit": "f8f7922779c9265aa3cf7b1eddc01438e8498bcf",
-  "note": "C0 static candidate: path policy, AST, field registry, migration and route validators aligned; runtime resolver not implemented.",
+  "status": "production",
+  "base_commit": "fd1ba4b",
+  "note": "C3 production: route-units/v5 consumes this matrix for task_type-specific artifact sets; v4 artifact_contract remains readable for legacy installs. The checker does not flatten design/prompts/build stages.",
   "delivery_scope_additions": {
     "analysis_only": "只执行输入分析，不生成作品母稿、分段提示词、工程或生成结果。"
   },

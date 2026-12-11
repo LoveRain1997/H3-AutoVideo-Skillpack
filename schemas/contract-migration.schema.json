@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/contract-migration/v1",
+  "title": "contract-migration/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "project", "generated_at", "status", "items"],
+  "properties": {
+    "schema": {"const": "contract-migration/v1"},
+    "project": {"type": "string", "minLength": 1},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "status": {"enum": ["OK", "ACTION_REQUIRED", "BLOCKED"]},
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "path", "status", "code", "message"],
+        "properties": {
+          "kind": {"enum": ["creative_context", "music_analysis", "review"]},
+          "path": {"type": "string", "minLength": 1},
+          "status": {"enum": ["OK", "MANUAL", "BLOCKED", "LEGACY_REVIEW_UNRECEIPTED"]},
+          "code": {"type": "string", "minLength": 1},
+          "message": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    }
+  }
+}

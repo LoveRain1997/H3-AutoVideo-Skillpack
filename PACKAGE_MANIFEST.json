@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 462,
+  "file_count": 472,
   "files": [
     {
       "path": ".gitignore",
@@ -12,8 +12,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 28619,
-      "sha256": "3fbfac7d16c2679d827c46f3cff71b5e5070f563b752ef3cc178586f6cb10ac2"
+      "bytes": 28706,
+      "sha256": "2ba72dea960e987ad5a6bd766f359b1bbb985ebfc3453bb5eb1ae224e272f473"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 79854,
-      "sha256": "2317ff70c038d5258fd6a65f08fc4453b2927a2034f8d4560c9fb21ddb99aae7"
+      "bytes": 83416,
+      "sha256": "398d642dca0d5fb65e9df4b7383827dad30e973f915f6c1c1eca213cd773d09c"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 42521,
-      "sha256": "c189df56f183a1d62d588e30f714ca3c6c517253f612a9e55dde66c264cb8e0e"
+      "bytes": 43524,
+      "sha256": "98c3e011a357cf68e048becfa12f63cf02e2082f5987b4059a62deaed39f82f8"
     },
     {
       "path": "apps/__init__.py",
@@ -193,12 +193,12 @@
     {
       "path": "core/quality/condition-migration.json",
       "bytes": 25815,
-      "sha256": "7e41a377df880d7b1d19233ff16b5b4eb8c7ca8ab138f1b26d51eb33e23730cd"
+      "sha256": "962f670ca671599fdfdbaec382541e01e5716f365913bf215963283bf48cade8"
     },
     {
       "path": "core/quality/deliverables.md",
-      "bytes": 8347,
-      "sha256": "4d4de19f1221f00211ea0e7d6f7700791b0f140a4527ea4297b5fb7a3fe0939a"
+      "bytes": 8625,
+      "sha256": "293b35e2d473eb2aa1b3f7801aab07c9d349cc6f557d99347d16a953c4062707"
     },
     {
       "path": "core/quality/exit-codes.json",
@@ -217,18 +217,18 @@
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
-      "bytes": 21650,
-      "sha256": "ede1ee5738598f0b60901d80000101a7be0874bf9e5f5ceb916f93c6967d5176"
+      "bytes": 21692,
+      "sha256": "a732e6c347e9df67246db57698015a8add61432dee7240658c4ca7f4135972b4"
     },
     {
       "path": "core/quality/route-units.json",
-      "bytes": 27703,
-      "sha256": "b12b893d57f593736d691c71ac50cd90e5df75b9e66e543e6cf33e52ec6f3856"
+      "bytes": 27795,
+      "sha256": "9db7af31d4ecade46f5c4d787e5a6f7da2cc1f0ef5032815f8aa2c96608ab6f7"
     },
     {
       "path": "core/quality/route-validators.json",
-      "bytes": 8007,
-      "sha256": "ea498d4b3fe1548e4f5e2b8cb023d0d43472f3968835c91449b0bec2b6a73c50"
+      "bytes": 8120,
+      "sha256": "3cf98175a6b66328970105660e868e18414a8830734a18c74fb9058c5cd7477b"
     },
     {
       "path": "core/quality/tela-capability-units.md",
@@ -637,8 +637,8 @@
     },
     {
       "path": "references/compiled-execution-context.md",
-      "bytes": 4828,
-      "sha256": "d18a720c6db68683b7d9c8650141de9e1101ef02c238b816ce74d97f296feabe"
+      "bytes": 5721,
+      "sha256": "e832e01a2029143ce672bf06e4069f12e849abef10267ed6528a5a06d4719bec"
     },
     {
       "path": "references/contradiction-audit.md",
@@ -781,6 +781,26 @@
       "sha256": "5a2baa881ac0ce424e9e437ee1af927d309d6c0b6f78c235ff6c6da0b5b51a03"
     },
     {
+      "path": "reports/0.10.0-C3-rev1/C3-实现说明.md",
+      "bytes": 4304,
+      "sha256": "f759cef4e574ddcb53921717dfe22d4de68af9502658ad2832f430477797c667"
+    },
+    {
+      "path": "reports/0.10.0-C3-rev1/C3-验收结果.json",
+      "bytes": 3867,
+      "sha256": "ec7a29f32ef31ad39148445706428111d93129666a3ade0bd864211d46a13be6"
+    },
+    {
+      "path": "reports/0.10.0-C3-rev1/C4-迁移说明.md",
+      "bytes": 2998,
+      "sha256": "a282ebf8c519a37783af88f5e7031bbf71677e8e23e68c0f0afaac9012ae8df5"
+    },
+    {
+      "path": "reports/0.10.0-C3-rev1/TEST-PLAN.md",
+      "bytes": 1799,
+      "sha256": "9b4686bb3bb7ecd58e42c636abd1f34ffe6025c834e5d7d69c30aa3b62a2ddbc"
+    },
+    {
       "path": "reports/creative-os-m0-baseline.md",
       "bytes": 21257,
       "sha256": "35e8e5272b7d463cbca7647db6ca2f329c34718ed01c19b0a38dd09b8e8b5d39"
@@ -807,8 +827,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 240643,
-      "sha256": "607e0ab9f58aa30e829be7c6b28f334b2986483eb0bf9215ead3ae3f64f1e7b4"
+      "bytes": 240703,
+      "sha256": "4427f535d3a4fe2286ef594860c08ab06a15c091d1fb83b997b13bead008249b"
     },
     {
       "path": "schemas/asset-manifest.schema.json",
@@ -829,6 +849,11 @@
       "path": "schemas/condition-ast.schema.json",
       "bytes": 2022,
       "sha256": "93b0ef3e0dcda7740dd8e02f5a0a390024f12c0b4e1227b2848d2ea964e0bffb"
+    },
+    {
+      "path": "schemas/contract-migration.schema.json",
+      "bytes": 1177,
+      "sha256": "674d79cd483a05e5927609327e00589dd4b759ddb69b579dd41e5676699247f4"
     },
     {
       "path": "schemas/creative-context-v2.schema.json",
@@ -877,8 +902,8 @@
     },
     {
       "path": "schemas/music-analysis.schema.json",
-      "bytes": 1061,
-      "sha256": "aaf24f4c41ba489a09e894f5968ecba8d588f2976ec25261ee5bd1590b26eb6f"
+      "bytes": 15229,
+      "sha256": "eca6a5ca930ad23c2bf426ada691f97d4decc0f40c2e79b92d116117a10bb9e9"
     },
     {
       "path": "schemas/project-backup.schema.json",
@@ -911,6 +936,16 @@
       "sha256": "88c9db21d0ffcfb4709be772ea57fe71742a71aea462ff92150424fccd4d9457"
     },
     {
+      "path": "schemas/review-receipt.schema.json",
+      "bytes": 2307,
+      "sha256": "d19d9a5385a5b832f5f0e0cdafcff0857dc344f0484202bd31ef0da719368da8"
+    },
+    {
+      "path": "schemas/review-skip.schema.json",
+      "bytes": 694,
+      "sha256": "8c42fb64de87a19819584c32e6eb7020dcf2b76682f248e0db6044f4cb9c9ae0"
+    },
+    {
       "path": "schemas/route-validators.schema.json",
       "bytes": 3725,
       "sha256": "0c1382c372b580e8bc95f7b4c652bebb24fbdb3390362da73f8f336c629d173e"
@@ -927,8 +962,8 @@
     },
     {
       "path": "schemas/task-state.schema.json",
-      "bytes": 1226,
-      "sha256": "00f515076c8e5edb1a5a4f3aaeb081d63c0dbd276f257e87afb9d243b7ccda47"
+      "bytes": 1348,
+      "sha256": "ef28416f7156b202f81991bcff88b5f55bbb2d5cd24a387d67b1bc477216e0c2"
     },
     {
       "path": "schemas/workflow-analysis.schema.json",
@@ -937,8 +972,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 61874,
-      "sha256": "c8495ae6d93c4bfe57339cbf37c396a29b5e1e96663152771444177d143bcf96"
+      "bytes": 64201,
+      "sha256": "8d20c755b9664dee1013b92e35899eddb9d7345a89d1ac9a944bd28e6c125610"
     },
     {
       "path": "scripts/h3av_ui.py",
@@ -1431,6 +1466,16 @@
       "sha256": "4f6898cb67aba13670542f57a22cea7a3ffe0bf97bf85825e58255c2ddce11a6"
     },
     {
+      "path": "tests/test_contract_migration.py",
+      "bytes": 3331,
+      "sha256": "8cd819c8f351da0159b5377161628ff1b3e5bfacd38cad146df2030417ed6f44"
+    },
+    {
+      "path": "tests/test_contract_versions.py",
+      "bytes": 2649,
+      "sha256": "86c934146c4eaa15c0cdf1a45ffef120f04bbc0faf748a5ec115153b5daff556"
+    },
+    {
       "path": "tests/test_creative_context_resolver.py",
       "bytes": 5197,
       "sha256": "a23c26c2a3b3555a86e3a8c379ea6f8bfbbde25b8f2694eda698e8785c1f711a"
@@ -1492,8 +1537,8 @@
     },
     {
       "path": "tests/test_execution_evidence.py",
-      "bytes": 3327,
-      "sha256": "fd19908e1d01b08267156e43fcd82db7dedfee231a2608026eebb02949636d12"
+      "bytes": 5103,
+      "sha256": "77cd4b3a013ab981de987f7d1ee8964e59edfe82dca045c79048ea1586eefb31"
     },
     {
       "path": "tests/test_film_directing_schema.py",
@@ -1607,13 +1652,13 @@
     },
     {
       "path": "tests/test_review_receipt.py",
-      "bytes": 3377,
-      "sha256": "e2b42c4d8dea4a4c9fd950cdaf2817f3a0b06f92ca82e6f0048facc556ed2662"
+      "bytes": 6609,
+      "sha256": "eeb3ec290d42c06bb490705a7df0d3f9d154f83abd6b43d682e2f62c533c2b81"
     },
     {
       "path": "tests/test_route_validators.py",
-      "bytes": 2355,
-      "sha256": "77b766c6ea54208584f484335c4ac0ce5003e859685bd042077254ea5421094f"
+      "bytes": 3600,
+      "sha256": "5512d76b4a35859357f664577083b9b6e6faf0bb908d38c64409843cce811813"
     },
     {
       "path": "tests/test_runner_bootstrap.py",
@@ -1752,8 +1797,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 29121,
-      "sha256": "00dda4df46388cca9f3f829735d761a242b41f742df1b7bb4e747ac01dfb090e"
+      "bytes": 31482,
+      "sha256": "58b7aa90d626beca272394d633e368e834d3481e776ce85b09c8335e46dc677e"
     },
     {
       "path": "tools/compat.py",
@@ -1807,8 +1852,8 @@
     },
     {
       "path": "tools/execution_evidence.py",
-      "bytes": 3430,
-      "sha256": "51d400175b50d36263fabd30534345eb61fae766198a18c1359668ae0886999b"
+      "bytes": 6141,
+      "sha256": "847840787490a7349b17be2b9802dc1f1ae06633e0088f0fc748ecccd46e3b6f"
     },
     {
       "path": "tools/expand_workflow_image_slots.py",
@@ -2231,6 +2276,11 @@
       "sha256": "bbaaf95a56741a9dc9d64e3877389796587c8b1e7e7d8b81a2acbcba122eef87"
     },
     {
+      "path": "tools/migrate_contract_artifacts.py",
+      "bytes": 6646,
+      "sha256": "70748a1df86697bcda35e5f17730d36274e478dbfd0ccf0754edb2560a06725c"
+    },
+    {
       "path": "tools/migrate_legacy_plans.py",
       "bytes": 24071,
       "sha256": "425e031571d101b7368bf9ddc3d0e135b7f8683fb001d96573aef9e5f13176f4"
@@ -2257,8 +2307,8 @@
     },
     {
       "path": "tools/review_receipt.py",
-      "bytes": 7647,
-      "sha256": "c0effb3d0878ca0cc85e5f651d00d7f170fed9f96a5c3e1ee92c4963fba98925"
+      "bytes": 12222,
+      "sha256": "479179147176642304000b62cddff7c4c0afbc443c50b541ee494ece00623477"
     },
     {
       "path": "tools/route_validators.py",
@@ -2317,7 +2367,7 @@
     }
   ],
   "generated_at": "2026-12-08T06:40:35",
-  "version_note": "版本以 VERSION.json 为唯一权威；本文件只镜像同值并记录文件指纹。",
+  "version_note": "0.10.1 (2026-12-12): C3/C4 合同收口：review receipt/skip 正式 Schema 与显式错误码、execution READY + run_id 同 run 绑定、剩余 route validators、route-units v5、music-analysis v2、稳定 artifact_id、历史工程迁移扫描器。全程不启动模型。",
   "engines": {
     "image": {
       "name": "comfyui+qwen2.1",

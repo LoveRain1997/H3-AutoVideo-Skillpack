@@ -5,23 +5,32 @@ The gate does not trust a prose claim that review happened.  It reads a small
 JSON receipt, re-hashes the review request and every reviewed artifact, and only
 then reports REVIEWED.  A user skip is a separate receipt with a confirmation
 id; it is not silently treated as a review.
+
+Invalid receipts are not silently downgraded: `inspect_*` returns the precise
+error code while `read_*_state` returns the gate-safe {state, basis} block.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 import creative_context_resolver as ccr
 
+REPO = Path(__file__).resolve().parents[1]
 RECEIPT_REL = "task/reviews/receipt.json"
 SKIP_REL = "task/reviews/skip.json"
 REQUEST_REL = "task/review-request.md"
 REVIEW_SCHEMA = "review-receipt/v1"
 SKIP_SCHEMA = "review-skip/v1"
+REVIEW_SCHEMA_PATH = REPO / "schemas" / "review-receipt.schema.json"
+SKIP_SCHEMA_PATH = REPO / "schemas" / "review-skip.schema.json"
+INVALID_REVIEW = "E_REVIEW_RECEIPT_INVALID"
+INVALID_SKIP = "E_REVIEW_SKIP_INVALID"
 
 
 def now() -> str:
@@ -53,45 +62,94 @@ def _valid_text(value) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def read_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict | None:
-    """Return a gate-status review block, or None when no valid receipt exists."""
+def _schema_errors(doc: dict, schema_path: Path) -> list[str]:
+    try:
+        import jsonschema
+    except ImportError:
+        return []
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        validator = jsonschema.Draft202012Validator(schema)
+        return [e.message for e in sorted(validator.iter_errors(doc), key=lambda e: list(e.path))]
+    except Exception as exc:  # pragma: no cover - schema install issue
+        return [f"schema unavailable: {exc}"]
+
+
+def _error(code: str, message: str) -> dict:
+    return {"code": code, "message": message}
+
+
+def _pending(errors: list[dict]) -> dict:
+    return {"state": "PENDING", "basis": {}, "errors": errors}
+
+
+def _norm_rel(rel: str) -> str:
+    norm = str(rel).replace("\\", "/").strip()
+    while norm.startswith("./"):
+        norm = norm[2:]
+    return norm
+
+
+def artifact_id(rel: str) -> str:
+    """Stable, collision-resistant id for one project-relative artifact path.
+
+    The stem keeps receipts readable; the path hash makes same-named files in
+    different directories distinct and survives moving the receipt file.
+    """
+    norm = _norm_rel(rel)
+    digest = _sha(norm.encode("utf-8"))[:12]
+    stem = re.sub(r"[^A-Za-z0-9_.-]+", "-", Path(norm).stem).strip("-._")[:48]
+    return f"{stem or 'artifact'}-{digest}"
+
+
+def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
+    """Return PENDING/REVIEWED plus explicit errors for an invalid receipt."""
     root = Path(root).resolve()
-    path = root / receipt_rel
-    if not path.is_file():
-        return None
+    if not (root / receipt_rel).is_file():
+        return _pending([])
     doc, err = _read(root, receipt_rel)
     if err or not isinstance(doc, dict):
-        return None
-    if doc.get("schema") != REVIEW_SCHEMA:
-        return None
+        return _pending([_error(INVALID_REVIEW, err or "receipt is not a JSON object")])
+    schema_errors = _schema_errors(doc, REVIEW_SCHEMA_PATH)
+    if schema_errors:
+        return _pending([_error(INVALID_REVIEW, "; ".join(schema_errors[:4]))])
     request_rel = doc.get("review_request") or REQUEST_REL
-    if not isinstance(request_rel, str):
-        return None
     request_hash, err = _artifact_hash(root, request_rel)
-    if err or request_hash != doc.get("review_request_sha256"):
-        return None
+    if err:
+        return _pending([_error(INVALID_REVIEW, f"review request unreadable: {err}")])
+    if request_hash != doc.get("review_request_sha256"):
+        return _pending([_error(INVALID_REVIEW, "review request hash no longer matches")])
     reviewer = doc.get("reviewer")
     reviewed_at = doc.get("reviewed_at")
     if not _valid_text(reviewer) or not _valid_text(reviewed_at):
-        return None
+        return _pending([_error(INVALID_REVIEW, "reviewer/reviewed_at is missing")])
     rows = doc.get("reviewed_artifacts")
     if not isinstance(rows, list) or not rows:
-        return None
+        return _pending([_error(INVALID_REVIEW, "reviewed_artifacts is empty")])
     reviewed = []
+    ids, paths = set(), set()
     for row in rows:
         if not isinstance(row, dict):
-            return None
+            return _pending([_error(INVALID_REVIEW, "reviewed_artifacts contains a non-object")])
         aid = row.get("artifact_id")
         rel = row.get("path")
         if not _valid_text(aid) or not _valid_text(rel):
-            return None
+            return _pending([_error(INVALID_REVIEW, "artifact_id/path is missing")])
+        if aid in ids:
+            return _pending([_error(INVALID_REVIEW, f"duplicate artifact_id: {aid}")])
+        if rel in paths:
+            return _pending([_error(INVALID_REVIEW, f"duplicate artifact path: {rel}")])
+        ids.add(aid)
+        paths.add(rel)
         actual, err = _artifact_hash(root, rel)
-        if err or actual != row.get("artifact_sha256"):
-            return None
+        if err:
+            return _pending([_error(INVALID_REVIEW, f"reviewed artifact unreadable: {rel}: {err}")])
+        if actual != row.get("artifact_sha256"):
+            return _pending([_error(INVALID_REVIEW, f"reviewed artifact changed: {rel}")])
         reviewed.append({"artifact_id": aid, "artifact_sha256": actual})
     receipt_hash, err = _artifact_hash(root, receipt_rel)
     if err:
-        return None
+        return _pending([_error(INVALID_REVIEW, f"receipt unreadable: {err}")])
     return {
         "state": "REVIEWED",
         "basis": {
@@ -102,22 +160,25 @@ def read_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict | None
             "reviewed_at": reviewed_at,
             "reviewed_artifacts": reviewed,
         },
+        "errors": [],
     }
 
 
-def read_skip(root: str | Path, skip_rel: str = SKIP_REL) -> dict | None:
+def inspect_skip(root: str | Path, skip_rel: str = SKIP_REL) -> dict:
     root = Path(root).resolve()
-    path = root / skip_rel
-    if not path.is_file():
-        return None
+    if not (root / skip_rel).is_file():
+        return _pending([])
     doc, err = _read(root, skip_rel)
-    if err or not isinstance(doc, dict) or doc.get("schema") != SKIP_SCHEMA:
-        return None
+    if err or not isinstance(doc, dict):
+        return _pending([_error(INVALID_SKIP, err or "skip receipt is not a JSON object")])
+    schema_errors = _schema_errors(doc, SKIP_SCHEMA_PATH)
+    if schema_errors:
+        return _pending([_error(INVALID_SKIP, "; ".join(schema_errors[:4]))])
     if not _valid_text(doc.get("user_confirmation_id")) or not _valid_text(doc.get("confirmed_at")):
-        return None
+        return _pending([_error(INVALID_SKIP, "user_confirmation_id/confirmed_at is missing")])
     skip_hash, err = _artifact_hash(root, skip_rel)
     if err:
-        return None
+        return _pending([_error(INVALID_SKIP, f"skip receipt unreadable: {err}")])
     return {
         "state": "USER_SKIPPED",
         "basis": {
@@ -126,18 +187,38 @@ def read_skip(root: str | Path, skip_rel: str = SKIP_REL) -> dict | None:
             "user_confirmation_id": doc["user_confirmation_id"],
             "confirmed_at": doc["confirmed_at"],
         },
+        "errors": [],
     }
 
 
+def inspect_review_state(root: str | Path) -> dict:
+    """Full state including errors. Prefer review, then an explicit user skip."""
+    reviewed = inspect_review(root)
+    skipped = inspect_skip(root)
+    errors = list(reviewed.get("errors") or []) + list(skipped.get("errors") or [])
+    if reviewed.get("state") == "REVIEWED":
+        return {**reviewed, "errors": errors}
+    if skipped.get("state") == "USER_SKIPPED":
+        return {**skipped, "errors": errors}
+    return _pending(errors)
+
+
+def read_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict | None:
+    state = inspect_review(root, receipt_rel)
+    return {"state": state["state"], "basis": state["basis"]} \
+        if state["state"] == "REVIEWED" else None
+
+
+def read_skip(root: str | Path, skip_rel: str = SKIP_REL) -> dict | None:
+    state = inspect_skip(root, skip_rel)
+    return {"state": state["state"], "basis": state["basis"]} \
+        if state["state"] == "USER_SKIPPED" else None
+
+
 def read_review_state(root: str | Path) -> dict:
-    """Prefer a valid review receipt; otherwise a valid user-skip receipt."""
-    reviewed = read_review(root)
-    if reviewed:
-        return reviewed
-    skipped = read_skip(root)
-    if skipped:
-        return skipped
-    return {"state": "PENDING", "basis": {}}
+    """Gate-safe block: {state, basis}; invalid receipts become PENDING."""
+    state = inspect_review_state(root)
+    return {"state": state["state"], "basis": state["basis"]}
 
 
 def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
@@ -149,11 +230,16 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
     if not artifacts:
         raise ValueError("at least one reviewed artifact is required")
     rows = []
+    seen = set()
     for rel in artifacts:
+        norm = _norm_rel(rel)
+        if norm in seen:
+            raise ValueError(f"duplicate reviewed artifact: {rel}")
+        seen.add(norm)
         actual, err = _artifact_hash(root, rel)
         if err:
             raise ValueError(f"reviewed artifact unreadable: {rel}: {err}")
-        rows.append({"artifact_id": Path(rel).stem, "path": rel,
+        rows.append({"artifact_id": artifact_id(norm), "path": norm,
                      "artifact_sha256": actual})
     doc = {
         "schema": REVIEW_SCHEMA,
@@ -163,6 +249,9 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
         "reviewed_at": now(),
         "reviewed_artifacts": rows,
     }
+    schema_errors = _schema_errors(doc, REVIEW_SCHEMA_PATH)
+    if schema_errors:
+        raise ValueError("generated receipt violates schema: " + "; ".join(schema_errors[:4]))
     target = root / receipt_rel
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n",
@@ -180,6 +269,9 @@ def write_skip(root: str | Path, *, confirmation_id: str, reason: str,
         "user_confirmation_id": confirmation_id,
         "confirmed_at": now(),
     }
+    schema_errors = _schema_errors(doc, SKIP_SCHEMA_PATH)
+    if schema_errors:
+        raise ValueError("generated skip receipt violates schema: " + "; ".join(schema_errors[:4]))
     target = Path(root).resolve() / skip_rel
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n",

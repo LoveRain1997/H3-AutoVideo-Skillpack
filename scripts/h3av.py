@@ -34,6 +34,8 @@ Commands (phase 3 — 项目阶段门禁，2026-12-11 统一入口收束):
   check                执行当前阶段全部门禁：产物合同 + H3 格式 + 工程骨架
   build                prompts 门禁通过后调用 task/build.py 编译工程
   run                  preflight 门禁通过后调用 runner/run_all.py 实际执行
+  review write/skip    正式审片回执 / 用户跳过回执
+  migrate-contracts    旧工程合同迁移扫描（--apply 只写决策证据）
 
   AI / Skill 的阶段交付只走这四条命令：BLOCKED 时每条 ERROR 自带
   Path/Reason/Action，修文件 → 重跑同一命令 → PASS 才算阶段完成。内部
@@ -796,7 +798,7 @@ GATE_ROUTES = ("dance", "drama", "motion_transfer", "galgame")
 GATE_STAGES = ("design", "prompts", "build", "preflight")
 GATE_RUNNER = REPO / "runner" / "run_all.py"
 
-# 各路线的设计权威产物与提示词形态（探测用；权威定义在 route-units/v4）
+# 各路线的设计权威产物与提示词形态（探测用；权威定义在 route-units/v5）
 GATE_PLAN_CANDIDATES = {
     "dance": ["task/segment-plan.json"],
     "drama": ["task/drama/drama-plan.json"],
@@ -1235,6 +1237,31 @@ def cmd_tela(a) -> int:
                            str(TELA_ENV_TOOL), *args]).returncode
 
 
+def cmd_review(a) -> int:
+    import json
+    import review_receipt as rr
+    try:
+        if a.rcmd == "write":
+            doc = rr.write_receipt(a.project, reviewer=a.reviewer,
+                                   artifacts=a.artifact, request_rel=a.request)
+        else:
+            doc = rr.write_skip(a.project, confirmation_id=a.confirmation_id,
+                                reason=a.reason)
+    except (OSError, ValueError) as exc:
+        print(f"ERROR {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(doc, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_migrate_contracts(a) -> int:
+    import json
+    import migrate_contract_artifacts as mig
+    doc = mig.apply(a.project) if a.apply else mig.scan(a.project)
+    print(json.dumps(doc, ensure_ascii=False, indent=2))
+    return 0 if doc["status"] == "OK" else 1
+
+
 def main() -> int:
     if sys.version_info[:2] < (3, 9):
         print(f"Python {platform.python_version()} 低于最低要求 3.9："
@@ -1330,6 +1357,26 @@ def main() -> int:
                     help="converge 阶段显式允许非默认引擎继续既有旧工程（retired 无效）")
     gr.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 run_all.py 的参数（如 --silent）")
     gr.set_defaults(fn=cmd_run)
+    rv = sub.add_parser("review", help="写正式审片回执（receipt）或用户跳过回执（skip）")
+    rvsub = rv.add_subparsers(dest="rcmd", required=True)
+    rw = rvsub.add_parser("write", help="写 task/reviews/receipt.json")
+    rw.add_argument("--project", default=".")
+    rw.add_argument("--reviewer", required=True)
+    rw.add_argument("--artifact", action="append", default=[],
+                    help="被审产物相对路径，可重复")
+    rw.add_argument("--request", default="task/review-request.md")
+    rw.set_defaults(fn=cmd_review)
+    rs = rvsub.add_parser("skip", help="写 task/reviews/skip.json")
+    rs.add_argument("--project", default=".")
+    rs.add_argument("--confirmation-id", required=True)
+    rs.add_argument("--reason", default="user declined review")
+    rs.set_defaults(fn=cmd_review)
+    gm = sub.add_parser("migrate-contracts",
+                        help="扫描旧 creative_context / music-analysis / review，输出可迁移与 BLOCKED 项")
+    gm.add_argument("project")
+    gm.add_argument("--apply", action="store_true",
+                    help="只写 task/contract-migration.json 证据；不改写源产物")
+    gm.set_defaults(fn=cmd_migrate_contracts)
 
     a = ap.parse_args()
     if a.cmd == "init": return cmd_init(a)
@@ -1344,6 +1391,8 @@ def main() -> int:
     if a.cmd == "check": return cmd_check(a)
     if a.cmd == "build": return cmd_build(a)
     if a.cmd == "run": return cmd_run(a)
+    if a.cmd == "review": return cmd_review(a)
+    if a.cmd == "migrate-contracts": return cmd_migrate_contracts(a)
     if a.cmd == "tela": return cmd_tela(a)
     if a.kcmd == "register": return cmd_knowledge_register(a)
     if a.kcmd == "search": return cmd_knowledge_search(a)

@@ -3925,6 +3925,7 @@ def main():
     # Run 标识：引擎 + 工程配置指纹。同一份配置重复跑 = 同一个 Run（可续跑）；
     # 改了任何参数 = 新 Run，产物各归各的目录，旧产物不覆盖（规格 §八「历史不覆盖」）。
     run_id = compute_run_id(engine, cfg)
+    _task_update(run_id=run_id, runner="runner/run_all.py")
     log(f"Run 标识：{run_id}")
     mode = detect_mode(cfg)
     features = resolve_features(cfg, mode)

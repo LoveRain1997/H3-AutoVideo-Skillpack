@@ -33,6 +33,21 @@ python tools/engine_capability_snapshot.py <工程目录> --out <审计副本.js
 - 快照只在内存/审计副本中存在，不写回 `project.json`。
 - 后续阶段使用前必须重新采集；旧快照可能已因工作流 SHA256 变化而过期。
 
+## 执行证据：READY 不是生成结果
+
+`tools/execution_evidence.py` 只读本地文件，输出四种状态：
+
+| 状态 | 证据 |
+|---|---|
+| `READY` | 有 `task/compiled-execution-context.json`（schema `compiled-execution-context/v1`），且 `project.json` 给出 engine / checkpoint / mode；不要求已经有 run |
+| `GENERATED` | 完成态 task 的 `run_id` 能绑定到同 `run_id` 的 `runs/<id>/run.json`，且有 merged 产物与起止时间 |
+| `FAILED` | 失败态 task，带 `run_id`、`runner` 与 `failed_at` |
+| `NOT_RUN` | 其余情况；缺 run、run_id 不匹配、产物被删或证据不完整都不得推断成功 |
+
+`READY` 是“可以执行”的能力快照，不是“已经生成”的证明；`GENERATED` 必须同时满足
+完成态与同 run 绑定。旧 task-state 没有 `run_id` 时按 task_id 回退查找，找不到同名
+run 一律 `NOT_RUN`。
+
 ## 来源指纹与重验
 
 快照记录每项事实的来源指纹，`revalidate()` 在消费旧快照前逐项复核：

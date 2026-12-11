@@ -4,7 +4,7 @@
   python tools/check_deliverables.py <project-root> [--route ROUTE] [--stage STAGE]
       [--task-type TYPE] [--no-write] [--report PATH] [--json]
 
-It executes core/quality/route-units.json (route-units/v4) with conditions
+It executes core/quality/route-units.json (route-units/v5) with conditions
 resolved through condition-migration.json and the three-valued
 condition_ast.py.  New projects with task/creative_context.json
 (creative-context/v2) additionally run creative_context_resolver.py and persist
@@ -224,8 +224,12 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         except (OSError, ValueError):
             pass
     ctx["has_decisions"] = (root / "task" / "common" / "decisions.jsonl").is_file()
-    review_block = rr.read_review_state(root)
+    review_block = rr.inspect_review_state(root)
     ctx["review_state"] = review_block["state"]
+    for err in review_block.get("errors") or []:
+        res.add("review_receipt", "BLOCKED",
+                f"{err.get('code')}: {err.get('message')}",
+                err.get("code") or rr.INVALID_REVIEW, error=True)
     # A validated receipt is authoritative.  Historical projects without a
     # receipt keep the old art-review.md fallback; once a receipt exists but is
     # invalid, the fallback is not allowed to turn it green.
@@ -383,17 +387,59 @@ def _run_registered_validators(root: Path, res: Result, route: str, scope: str,
     stage = {"design_only": "design", "prompts": "prompts", "build": "build",
              "generate": "build"}.get(scope, scope)
     ids = {v.get("validator_id") for v in rv.select(route, stage, scope, task_type)}
+    if "dance.image-analysis-only-boundary" in ids:
+        _check_image_analysis_only_boundary(root, res, scope, task_type)
     if "drama.prompt-naming" in ids:
         _check_prompt_naming(root, res)
     if "drama.job-context-freshness" in ids and plan_doc is not None:
         _check_job_context_freshness(root, res)
     if "drama.series-completion" in ids and series:
         _check_series_completion(root, res, manifest, series, series_root)
+    if "galgame.story-master-context" in ids:
+        _check_galgame_story_master(root, res)
     for spec in _forbidden_files(route, scope, task_type):
         if (root / spec).exists():
             res.add("forbidden", "BLOCKED",
                     f"{spec} is a retired/duplicate product and must not exist",
                     "E_FORBIDDEN_ARTIFACT", error=True)
+
+
+def _check_image_analysis_only_boundary(root: Path, res: Result, scope: str,
+                                        task_type: str | None) -> None:
+    """image_analysis_only is a design-only task, never a video delivery."""
+    if task_type != "image_analysis_only":
+        return
+    if scope != "design_only":
+        res.add("image_analysis_scope", "BLOCKED",
+                "image_analysis_only is design_only; do not extend it to prompts/build/generate",
+                "IMAGE_ANALYSIS_SCOPE_VIOLATION", error=True)
+    prompt_dir = root / "prompts"
+    has_prompts = prompt_dir.is_dir() and any(prompt_dir.iterdir())
+    has_video = (root / "task" / "h3-segments.json").is_file() or (
+        (root / "segments").is_dir() and any((root / "segments").iterdir()))
+    if has_prompts or has_video:
+        res.add("image_analysis_scope", "BLOCKED",
+                "image_analysis_only project contains video/prompt products; stop at image analysis",
+                "IMAGE_ANALYSIS_SCOPE_VIOLATION", error=True)
+
+
+def _check_galgame_story_master(root: Path, res: Result) -> None:
+    path = root / "task" / "galgame" / "story-master.json"
+    if not path.is_file():
+        res.add("story_master_context", "MISSING",
+                "task/galgame/story-master.json is required before galgame prompts/build",
+                "GALGAME_STORY_MASTER_MISSING", error=True)
+        return
+    try:
+        doc = load_json(path)
+    except (OSError, ValueError):
+        res.add("story_master_context", "BLOCKED", "unparsable story-master JSON",
+                "GALGAME_STORY_MASTER_MISSING", error=True)
+        return
+    if not isinstance(doc, dict) or doc.get("schema_version") != "galgame-story-master/v1":
+        res.add("story_master_context", "BLOCKED",
+                "story-master.json is not galgame-story-master/v1",
+                "GALGAME_STORY_MASTER_MISSING", error=True)
 
 
 def _check_prompt_naming(root: Path, res: Result) -> None:
@@ -526,7 +572,7 @@ def main(argv=None) -> int:
     except (OSError, ValueError) as exc:
         print(f"CONTRACT_NOT_RUN: cannot read contract: {exc}", file=sys.stderr)
         return 3
-    if str(contract.get("schema")) != "route-units/v4":
+    if str(contract.get("schema")) not in ("route-units/v5", "route-units/v4"):
         print(f"CONTRACT_NOT_RUN: unexpected contract schema {contract.get('schema')!r}", file=sys.stderr)
         return 3
     if not HAVE_JSONSCHEMA:

@@ -14,10 +14,16 @@
       "implementation_key": "dance.image_analysis_only_boundary",
       "validator_version": "1.0.0",
       "stages": [
-        "design"
+        "design",
+        "prompts",
+        "build",
+        "preflight"
       ],
       "delivery_scopes": [
-        "design_only"
+        "design_only",
+        "prompts",
+        "build",
+        "generate"
       ],
       "task_types": [
         "image_analysis_only"

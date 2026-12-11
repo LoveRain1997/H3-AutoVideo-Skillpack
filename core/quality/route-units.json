@@ -1,6 +1,6 @@
 {
-  "schema": "route-units/v4",
-  "note": "四条路线的完整创作单位、必备 Skill、必备物料与产物合同。v3 的 unit/skills/materials/design/delivery 全部保留；v4 新增 artifact_contract（每份产物的路径、类型、所有者、条件、消费者、依赖、数量权威源、完成条件与新鲜度）与 forbidden（禁用产物）。tools/check_deliverables.py 按本合同校验；deliverables.md 是它的人类可读投影。materials 只有一种形态：always 无条件必需 + conditional[task_type] 按任务类型必需。",
+  "schema": "route-units/v5",
+  "note": "四条路线的完整创作单位、必备 Skill、必备物料与产物合同。v3 的 unit/skills/materials/design/delivery 全部保留；v5 在 v4 基础上保留 artifact_contract（每份产物的路径、类型、所有者、条件、消费者、依赖、数量权威源、完成条件与新鲜度）与 forbidden（禁用产物）。tools/check_deliverables.py 按本合同校验；deliverables.md 是它的人类可读投影。materials 只有一种形态：always 无条件必需 + conditional[task_type] 按任务类型必需。",
   "artifact_types": {
     "input": "用户提供、AI 登记的素材（原著、参考图、视频、音频）",
     "ai_authored": "AI 主窗口编写的创作源文件",
@@ -907,5 +907,6 @@
       "validator": "tools/final_format.py",
       "note": "原文事实账本与人物关系；不靠记忆编剧情"
     }
-  }
+  },
+  "task_type_matrix": "core/quality/route-units-v5-task-type-matrix.json"
 }

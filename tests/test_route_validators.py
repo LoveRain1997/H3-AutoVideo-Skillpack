@@ -22,10 +22,10 @@ class RouteValidatorTests(unittest.TestCase):
         self.assertIn("dance.forbidden-artifacts", ids)
         self.assertNotIn("drama.prompt-naming", ids)
 
-    def test_prompts_stage_excludes_design_only_boundary(self):
+    def test_prompts_stage_still_guards_image_analysis_boundary(self):
         ids = {v["validator_id"] for v in rv.select(
             "dance", "prompts", "prompts", "image_analysis_only")}
-        self.assertNotIn("dance.image-analysis-only-boundary", ids)
+        self.assertIn("dance.image-analysis-only-boundary", ids)
         self.assertIn("dance.forbidden-artifacts", ids)
 
     def test_task_type_filter(self):
@@ -51,6 +51,31 @@ class RouteValidatorTests(unittest.TestCase):
             cd.check_route(root, contract, "dance", "design_only",
                            "silent_choreography", res)
             self.assertIn("E_FORBIDDEN_ARTIFACT",
+                          {e.get("code") for e in res.errors})
+
+    def test_checker_blocks_image_analysis_only_outside_design(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task").mkdir()
+            (root / "prompts").mkdir()
+            (root / "prompts" / "seg01.md").write_text("x", encoding="utf-8")
+            contract = json.loads((REPO / "core" / "quality" / "route-units.json").read_text(encoding="utf-8"))
+            res = cd.Result()
+            cd.check_route(root, contract, "dance", "prompts",
+                           "image_analysis_only", res)
+            self.assertIn("IMAGE_ANALYSIS_SCOPE_VIOLATION",
+                          {e.get("code") for e in res.errors})
+
+    def test_checker_requires_galgame_story_master(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task").mkdir()
+            contract = json.loads((REPO / "core" / "quality" / "route-units.json").read_text(encoding="utf-8"))
+            res = cd.Result()
+            cd.check_route(root, contract, "galgame", "prompts", None, res)
+            self.assertIn("GALGAME_STORY_MASTER_MISSING",
                           {e.get("code") for e in res.errors})
 
 
