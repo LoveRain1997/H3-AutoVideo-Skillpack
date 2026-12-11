@@ -1803,6 +1803,18 @@ TELA_VIDEO_MAP = {
     "video_input": {"node": "1", "field": "ref_video_0"},
     "video_output": {"node": "1"},
 }
+# 图片出图走 H3-Image 主干，不借视频主干凑 frames=1：
+# 借道（tela-image.json 的 ref_image_* 是 Ref2VA 参考槽）出来的图既不能当 H3-Image
+# 文生图已验证，也没法在 16 GB 卡上按图片主干的显存曲线跑。
+# 这份表与 templates/tela/profiles.json 的 image.t2i / image.i2i 登记一致（测试锁死）。
+TELA_IMAGE_TEMPLATES = {
+    "t2i": "image/h3-image-t2i.json",   # 没有参考图
+    "i2i": "image/h3-image-i2i.json",   # 有参考图（1–4 槽）
+}
+TELA_IMAGE_WEIGHT = {
+    "checkpoint": "minimax_h3_image_pruned_bf16.safetensors",
+    "quant": "dit=bf16,vae-video-dec=int8",
+}
 TELA_IMAGE_MAP = {
     "prompt": {"node": "1", "field": "prompt"},
     "prompt_neg": {"node": "1", "field": "prompt_neg"},
@@ -2192,16 +2204,24 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
 
     img_name = ""
     if project.get("image_workflow"):
-        img = read_json(repo / "templates" / "tela" / "tela-image.json", "Tela 图片模板")
-        img["1"]["inputs"]["checkpoint"] = tela["checkpoint"]
-        img["1"]["inputs"]["quant"] = tela["quant"]
+        # 登记里的模板才是权威：profile 写的是 H3-Image 主干模板，就按它出图。
+        # 有参考图用 i2i（ref_image_0..3 是 H3-Image 的图生图槽），没有用 t2i；
+        # 两者都不复用视频主干——权重、vae 与显存曲线都不是一回事。
+        im_map_tela = _filter_tela_map(TELA_IMAGE_MAP, project.get("image_map") or {})
+        img_tpl = TELA_IMAGE_TEMPLATES["i2i" if im_map_tela.get("image_input") else "t2i"]
+        img = read_json(repo / "templates" / "tela" / img_tpl, f"Tela 图片模板 {img_tpl}")
+        img["1"]["inputs"].update(TELA_IMAGE_WEIGHT)
         img_name = "tela/workflow_tela_image.api.json"
         writes[root / img_name] = dumps(img)
         tela_project["image_workflow"] = img_name
-        tela_project["image_map"] = _filter_tela_map(TELA_IMAGE_MAP, project.get("image_map") or {})
+        tela_project["image_map"] = im_map_tela
+        tela_project["tela_image_checkpoint"] = TELA_IMAGE_WEIGHT["checkpoint"]
+        tela_project["tela_image_quant"] = TELA_IMAGE_WEIGHT["quant"]
     else:
         tela_project["image_workflow"] = ""
         tela_project["image_map"] = {}
+        tela_project.pop("tela_image_checkpoint", None)
+        tela_project.pop("tela_image_quant", None)
 
     # 段级 API 覆盖在 Tela 侧统一收敛到同一张单节点模板：Tela 用段内参数区分，
     # 不是用不同工作流。留着 ComfyUI 的路径会让 Runner 预检直接拒绝。
@@ -2325,34 +2345,42 @@ def main() -> int:
         scenes = assemble_scenes(cfg, root)
         project = build_project(cfg, scenes)
         if project.get("engine") == "tela":
-            # Effective checkpoint/quant for `tela serve --checkpoint/--quant`:
-            # take them from each task's Tela template graph, then apply
-            # set_inputs overrides. Both must be unique — checkpoint 与量化是成对
-            # 契约，只比 checkpoint 会让 server 用 A、请求用 B。
-            cps, quantifiers = set(), set()
+            # Effective checkpoint/quant for `tela serve --checkpoint/--quant`.
+            # 视频与图片本来就是两条主干（同一个 serve 按请求切模型，见
+            # core/quality/tela-compat-matrix.md 矩阵 A），所以按节点类型分组核对：
+            # 组内必须唯一，组间允许不同。合成一张表再要求唯一，会把「图片主干
+            # 与视频主干不同」当成配置错误。
+            cps, quantifiers = {}, {}
             for w in (cfg.get("workflows") or []):
                 if not isinstance(w, dict):
                     continue
                 ov = (w.get("set_inputs") or {}).get("1") or {}
                 g = graphs.get(w.get("file")) or {}
-                ins = ((g.get("1") or {}).get("inputs") or {})
+                node = g.get("1") or {}
+                ins = node.get("inputs") or {}
+                kind = "image" if node.get("class_type") == "TelaImage" else "video"
                 cp = ov.get("checkpoint") or ins.get("checkpoint")
                 q = ov.get("quant") or ins.get("quant")
                 if cp:
-                    cps.add(str(cp))
+                    cps.setdefault(kind, set()).add(str(cp))
                 if q:
-                    quantifiers.add(str(q))
-            if len(cps) > 1:
-                raise BuildError("同一任务出现多个不兼容 Tela 主干 checkpoint："
-                                 + "、".join(sorted(cps)) + "；请统一模板/set_inputs")
-            if len(quantifiers) > 1:
-                raise BuildError("同一任务出现多个不兼容 Tela DiT 量化："
-                                 + "、".join(sorted(quantifiers))
-                                 + "；checkpoint 与 quant 必须成对统一，不能只改其中一个")
-            if cps:
-                project["tela_checkpoint"] = sorted(cps)[0]
-            if quantifiers:
-                project["tela_quant"] = sorted(quantifiers)[0]
+                    quantifiers.setdefault(kind, set()).add(str(q))
+            for kind, label in (("video", "视频"), ("image", "图片")):
+                if len(cps.get(kind) or ()) > 1:
+                    raise BuildError(f"同一任务出现多个不兼容 Tela {label}主干 checkpoint："
+                                     + "、".join(sorted(cps[kind])) + "；请统一模板/set_inputs")
+                if len(quantifiers.get(kind) or ()) > 1:
+                    raise BuildError(f"同一任务出现多个不兼容 Tela {label} DiT 量化："
+                                     + "、".join(sorted(quantifiers[kind]))
+                                     + "；checkpoint 与 quant 必须成对统一，不能只改其中一个")
+            if cps.get("video"):
+                project["tela_checkpoint"] = sorted(cps["video"])[0]
+            if quantifiers.get("video"):
+                project["tela_quant"] = sorted(quantifiers["video"])[0]
+            if cps.get("image"):
+                project["tela_image_checkpoint"] = sorted(cps["image"])[0]
+            if quantifiers.get("image"):
+                project["tela_image_quant"] = sorted(quantifiers["image"])[0]
         # ---- 连续性能力合同（规格 P0-1）--------------------------------------------
         # 五个能力标识逐条给出「引擎是否具备 / 合同是否允许 / 证据 / 缺什么」。
         # 工程声明了要哪种连续性却拿不到 → 构建失败，绝不静默换个弱能力顶替。

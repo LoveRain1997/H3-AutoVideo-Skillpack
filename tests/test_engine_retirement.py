@@ -14,8 +14,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 H3AV = REPO / "scripts" / "h3av.py"
 
-FULL = ["dance:full_mv", "drama:single", "drama:series", "motion_transfer:full",
-        "galgame:full", "image_only:image", "design_only:design"]
+# 设计文档 P3 的四条业务线：舞蹈 / 短剧 / 动作迁移 / Galgame。
+# 不是「路线 × 交付形态」的七项清单——那会把文档没要求的形态也算成退役前置。
+FULL = ["dance:full_mv", "drama:single", "motion_transfer:full", "galgame:full"]
 
 
 def h3av(*args: str) -> subprocess.CompletedProcess:
@@ -90,12 +91,13 @@ def test_partial_coverage_is_blocked(tmp_path):
                 "--kind", "business_regression", "--matrix", str(m)).returncode == 1
     doc = evidence_doc(p, "business_regression")
     assert doc["passed"] is False
-    assert "drama:series" in doc["detail"]["missing"]
+    assert "motion_transfer:full" in doc["detail"]["missing"]
+    assert "galgame:full" in doc["detail"]["missing"]
 
 
 def test_failed_case_is_blocked_even_if_named(tmp_path):
     p = make_project(tmp_path)
-    m = make_matrix(tmp_path, FULL + ["drama:series"], ok=False)
+    m = make_matrix(tmp_path, FULL, ok=False)
     assert h3av("engines", "retire", "evidence", "--project", str(p),
                 "--kind", "business_regression", "--matrix", str(m)).returncode == 1
     doc = evidence_doc(p, "business_regression")

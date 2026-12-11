@@ -14,18 +14,20 @@
 
 ## 0. 引擎归属（先裁决，再出图）
 
-图片有两条登记路线，但**当前只有一条可跑**：
+图片有两条登记路线，**两条都已接通**；默认仍走 ComfyUI + Qwen2.1：
 
 | 路线 | 状态 | 入口 |
 |---|---|---|
-| **ComfyUI + Qwen2.1** | **唯一可跑**，本文件描述的就是它 | `templates/qwen21-image/` 底料 + `tools/gen_image.py` |
-| Tela + H3-Image | **已登记、未接通** | `templates/tela/image/h3-image-t2i.json`、`h3-image-i2i.json` 模板就位；`media_env.py --task image.t2i` 判 `wired=False`；`runner/` 无 H3-Image 执行分支 |
+| **ComfyUI + Qwen2.1** | **默认可跑**（默认选它） | `templates/qwen21-image/` 底料 + `tools/gen_image.py` |
+| Tela + H3-Image | **已接通并真跑过**（`image.t2i` verified） | `templates/tela/image/h3-image-t2i.json`、`h3-image-i2i.json`；`templates/build.py:stage_tela_dual_engine()` 按 `image_map` 有无参考槽选模板；`runner/run_all.py --only-assets` 走 `/v1/images/*` 或 `tela render --frames 1` |
 
-在 H3-Image 链路接通并有真跑记录之前，**一律按 ComfyUI + Qwen2.1 出图**。`profiles.json` 里登记了 `image.t2i` 只代表“这台机器理论上支持”，不代表现在能出图。
+Tela 出图的真跑记录（0.5.4，RTX 5080 16 GB）：cli 通道 `--only-assets` 一次 1.00 MP / 66.0 s（DiT 46.7 / encode 14.3 / decode 0.1），产物 1,016,541 B PNG；serve 通道 3.7 s / 0.38 MP（矩阵 A）。两条通道都**不挂 LoRA**——图片主干 `minimax_h3_image_pruned_bf16` 自带蒸馏，视频那条「6 步 lcm 必须配蒸馏 LoRA」的纪律不适用于图片。
 
-视频 = Tela + H3 Ref2VA。图片与视频当前仍是两个引擎：图侧约 26GB 权重、视侧约 12GB 权重，16GB 显存档一次只驻留一个，出图与出视频要分批。
+默认仍走 ComfyUI + Qwen2.1：Tela 出图在 16 GB 卡上 1 MP 要 66 s，Qwen2.1 更快；只有当用户明确要“图与视频同源”或已按 Tela 路线部署时才切 Tela。`image.i2i` 已接通但还没有真实工程跑过，状态保持 unverified。
 
-- `templates/tela/tela-image.json`（TelaImage 出单帧）属于**可选同源模式**：仅当用户明确要求“图与视频同源”时才用，且必须把 `project.json.engine` 写成 `tela` 并在 `reference-registry.json` 记 `engine_policy.image="tela+h3-ref2va"`。注意它用的是 Ref2VA 主干加 `frames: 1` 的借道方案，**不是 H3-Image 链**，用它产生的图不能作为 `image.t2i` 能力位的验证证据。
+视频 = Tela + H3 Ref2VA。图片与视频是两条主干（图侧 BF16 图片权重、视侧 INT8/NVFP4 视频权重），同一个 `tela serve` 能按请求切模型（矩阵 A 实测），但 16 GB 卡上切换要重载权重，批量任务仍建议分批。
+
+- `templates/tela/tela-image.json`（TelaImage 出单帧，Ref2VA 主干加 `frames: 1`）是**旧借道方案，已停用**：`templates/build.py` 现在按 `image_map` 选 `image/h3-image-t2i.json` 或 `h3-image-i2i.json`，不再引用它。保留文件只为了不让旧工程里的路径突然失效；新工程不要再写它，用它产生的图也不能作为 `image.t2i` 能力位的验证证据。
 - 同一工程禁止混入第二个图引擎；确需混用时必须在 `engine_policy` 显式声明，否则 `tools/final_format.py` 报 `W_IMAGE_MIXED_ENGINE`。
 - **出图前先跑 `python tools/media_env.py doctor`**：`BLOCKED` 时不得提交生成，先把 `reason` 对应的修复命令跑完。分发到新机器时这一步是强制的，禁止凭“目录里有文件”判断可用。
 - 每张图落盘后必须回填 `engine{name,version,checkpoint,lora,seed,size,steps}` 与 `provenance`；缺字段即 `E_IMAGE_ENGINE_UNSPECIFIED`。

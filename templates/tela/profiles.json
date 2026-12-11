@@ -287,13 +287,18 @@
           "audio": 0
         },
         "conflicts": [],
-        "consumed_by": null,
-        "workflow": "templates/tela/image/h3-image-t2i.json",
-        "status": "unverified",
-        "blocked_by": [
-          "没有 Runner 阶段消费该能力位：模板已建，但 runner 还没有 image 任务的执行分支"
+        "consumed_by": [
+          "templates/build.py:stage_tela_dual_engine()（按 image_map 是否有参考槽选 t2i / i2i 模板）",
+          "runner/run_all.py:render()（--only-assets 走 /v1/images/generations 或 tela render --frames 1）"
         ],
-        "note": "BF16 主干已在 16 GB 卡上实测出图（serve 内 3.7 s / 0.38 MP，见 core/quality/tela-compat-matrix.md 矩阵 A），此前「BF16 必须补 INT8」的阻塞不成立。仍未接通的只有 Runner 执行分支，所以 status 保持 unverified、不参与自动选用。",
+        "workflow": "templates/tela/image/h3-image-t2i.json",
+        "status": "verified",
+        "blocked_by": [],
+        "evidence": [
+          "core/quality/tela-compat-matrix.md 矩阵 A：serve 通道 0.5.4 出图 200 / b64 801,952 字符 / 3.7 s",
+          "cli 通道实测（2026-12-11，proj_image --only-assets）：1.00 MP / 66.0 s / 产物 1,016,541 B PNG，运行清单 runs/tela-683189f4/run.json（工程在仓库外）"
+        ],
+        "note": "cli 通道真跑通过：0.5.4、proj_image 的 --only-assets，weights minimax_h3_image_pruned_bf16（38.8 GB streamed）、image_vae MiniMaxH3ImageVAE、LoRAs none、steps=6 sampler=lcm，1.00 MP 用时 66.0 s（DiT 46.7 / encode 14.3 / decode 0.1），产物 1,016,541 B PNG。serve 通道另有矩阵 A 的 3.7 s / 0.38 MP 记录。两条通道都不需要蒸馏 LoRA——图片主干自带蒸馏，视频那条「6 步 lcm 必须配 LoRA」的纪律不适用。",
         "upstream": {
           "version": "0.5.4",
           "supported": true,
@@ -323,14 +328,16 @@
           "audio": 0
         },
         "conflicts": [],
-        "consumed_by": null,
+        "consumed_by": [
+          "templates/build.py:stage_tela_dual_engine()（image_map 有 image_input 时选 i2i 模板）",
+          "runner/run_all.py:render()（--only-assets 走 /v1/images/edits 或 tela render --ref ... --frames 1）"
+        ],
         "workflow": "templates/tela/image/h3-image-i2i.json",
         "status": "unverified",
         "blocked_by": [
-          "BF16 主干在 runtime_compatibility 里 auto_select=false；要么先验证，要么补 INT8 图片主干",
-          "没有 Runner 阶段消费该能力位：模板已建，但 runner 还没有 image 任务的执行分支"
+          "只接通了模板与执行分支，还没有一份带参考图的真实工程跑过（t2i 已真跑，i2i 未跑）"
         ],
-        "note": "现有 tela-image.json 的 ref_image_* 是 Ref2VA 参考槽，不能当作 H3-Image 图生图已验证。",
+        "note": "模板已从借道方案换掉：tela-image.json 的 ref_image_* 是 Ref2VA 参考槽，那条路不能当 H3-Image 图生图已验证；现在 image_map 声明 image_input 时 build 直接出 h3-image-i2i.json（真图片主干 + 4 个 ref_image 槽）。",
         "upstream": {
           "version": "0.5.4",
           "supported": true,

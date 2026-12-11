@@ -48,16 +48,16 @@ SCHEMA_EVIDENCE = "engine-retirement-evidence/v1"
 STAGES = ("parallel", "converge", "retired")
 ORDER = {s: i for i, s in enumerate(STAGES)}
 
-# 业务覆盖点：不是四条 route 名称的复读，而是「路线 × 交付形态」。
-# drama 必须同时覆盖单集与系列，否则系列缺集/虚报完成的问题会在退役后被放大。
+# 业务覆盖点 = 设计文档 P3 的四条业务线：「舞蹈 / 短剧 / 动作迁移 / Galgame」，
+# 验收原文「四条业务线在新引擎下各跑通一个完整工程」。
+# 这里曾经写成 7 项（多出 drama:series / image_only / design_only），把文档没要求的
+# 交付形态也算成退役前置，门禁因此永远卡在 E_RETIRE_BUSINESS_INCOMPLETE。
+# 系列短剧、纯出图、设计稿不是业务线，它们的状态归能力位登记与产物合同管，不进门禁。
 DEFAULT_REQUIRED = (
     "dance:full_mv",
     "drama:single",
-    "drama:series",
     "motion_transfer:full",
     "galgame:full",
-    "image_only:image",
-    "design_only:design",
 )
 
 EVIDENCE_KINDS = ("business_regression", "legacy_import", "backup_restore")

@@ -50,22 +50,24 @@ python tools/tela_env.py resolve --task video.ref2va --json
 
 退出码：`READY=0`，其余拒绝=1，能力位不存在=2。
 
-## 5. 当前登记状态（P1/P2 模板落地后）
+## 5. 当前登记状态（P1/P2 模板落地 + 图片链路真跑后）
 
-15 位仍是 `unverified`，但卡点已从「模板未建」变成「消费者未接」。这张表是当前事实，不是 P0-1 时的快照：
+status 分布：`verified` 1（`image.t2i`）、`degraded` 1（`video.fl2va`）、其余 `unverified`。卡点已从「模板未建」变成「消费者未接」或「未真跑」。这张表是当前事实，不是 P0-1 时的快照：
 
 | 能力位 | 模板 | 消费者 | 还缺什么 |
 |---|---|---|---|
-| `video.ref2va` | `tela-video-ref2va.json` | `build.py` 按 `task_mode`/`generation_strategy.mode`（默认 ref2va）出模板 → `run_all.py` | 真跑记录 |
+| `video.ref2va` | `tela-video-ref2va.json` | `build.py` 按 `task_mode`/`generation_strategy.mode`（默认 ref2va）出模板 → `run_all.py` | 真跑记录（drama 单集已跑，登记仍按「无证据不升级」保守留 unverified） |
 | `audio.generate` / `audio.reference` | 随 ref2va | `run_all.py` | 真跑记录 |
-| `image.t2i` / `image.i2i` | `image/h3-image-t2i.json`、`h3-image-i2i.json` | **无**（仅被 `media_env.py` 引用，并已标 `wired=False`） | H3-Image 执行分支 |
+| `image.t2i` | `image/h3-image-t2i.json` | `build.py` 按 `image_map` 有无参考槽选模板 → `run_all.py --only-assets`（cli：`tela render --frames 1`；serve：`/v1/images/generations`） | **无**（已真跑，status=verified） |
+| `image.i2i` | `image/h3-image-i2i.json` | 同上（`image_map` 有 `image_input` 时选它，serve 走 `/v1/images/edits`） | 一份带参考图的真实工程 |
 | `video.i2va` / `l2va` / `fl2va` | `tela-video-i2va.json` 等三个 | `build.py` 按 `generation_strategy.mode` 出对应模板 → `run_all.py` 把 `first_frame`/`last_frame` 映射到 `--first-frame`/`--last-frame` | 真跑记录；蒸馏 LoRA 归属未定 |
 | `video.multi_audio` / `video.upscale` / `image.upscale` / `video.control_guides` | 无 | 无 | 0.5.4 基线无入口，补登记也不会可用 |
 | `video.multi_ref` / `audio.*` 外的其余位 | 见 `profiles.json` | — | 按上表逐位判断 |
 
-两点必须分清：
+三点必须分清：
 
-- `image.t2i` / `image.i2i` 的模板是 **H3-Image 主干**，与 `tela-image.json` 不是一回事。后者是 Ref2VA 主干加 `frames: 1` 的借道产物，用它跑出来的图片不能当作 H3-Image 能力的验证。
+- `image.t2i` 走的是 **H3-Image 主干**（`minimax_h3_image_pruned_bf16` + `MiniMaxH3ImageVAE`），与 `tela-image.json` 不是一回事。后者是 Ref2VA 主干加 `frames: 1` 的借道产物，用它跑出来的图片不能当作 H3-Image 能力的验证；`build.py` 已不再引用它。
+- 图片链路的两条实测：serve 通道 3.7 s / 0.38 MP（矩阵 A）；cli 通道 1.00 MP / 66.0 s、产物 1,016,541 B PNG（2026-12-11，`--only-assets`）。两条都**不挂 LoRA**，因为图片主干自带蒸馏——视频那条「6 步 lcm 必须配蒸馏 LoRA」的纪律只对视频主干成立。
 - `video.fl2va` 已从 `unverified` 升为 `degraded`：矩阵 B 实测首尾帧单独可用（73 帧两轮出片），但与 `--ref` 图片/视频/pins 同用一律被 CLI 拒绝（`cannot be combined with --ref images or video`）。所以它是「可用但受限」，不是「未验证」。受限模式不得被自动选用，必须由导演显式指定。
 
 ## 6. 与工程级 capability-registry 的关系
