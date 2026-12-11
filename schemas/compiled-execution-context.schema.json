@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/compiled-execution-context.schema.json",
+  "title": "Compiled execution context snapshot (P8-D2)",
+  "description": "只读事实编译视图。namespace + id 保留既有来源标识；它不是新的能力注册表，也不得写回 project.json。",
+  "type": "object",
+  "required": ["snapshot_type", "project", "sources", "facts", "diagnostics"],
+  "additionalProperties": false,
+  "properties": {
+    "snapshot_type": {"const": "compiled-execution-context/v1"},
+    "project": {
+      "type": "object",
+      "required": ["engine", "engine_source"],
+      "properties": {
+        "engine": {"enum": ["comfyui", "tela", ""]},
+        "engine_source": {"type": "string"}
+      }
+    },
+    "sources": {"type": "object"},
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["namespace", "id", "status", "verification_level", "evidence", "reason"],
+        "properties": {
+          "namespace": {"type": "string", "minLength": 1},
+          "id": {"type": "string", "minLength": 1},
+          "status": {
+            "enum": ["available", "available_after_derivation", "unavailable", "unknown"]
+          },
+          "allowed": {"type": ["boolean", "null"]},
+          "verification_level": {
+            "enum": ["static_evidence", "runner_path_confirmed", "dry_run_confirmed", "end_to_end_verified"]
+          },
+          "evidence": {"type": "array", "items": {"type": "string"}},
+          "reason": {"type": "string"},
+          "scope": {"type": "string"},
+          "derivation": {
+            "type": "object",
+            "required": ["method", "preconditions", "validation"],
+            "properties": {
+              "method": {"type": "string", "minLength": 1},
+              "preconditions": {"type": "array", "items": {"type": "string"}},
+              "validation": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {"properties": {"status": {"const": "available_after_derivation"}}},
+            "then": {"required": ["derivation"]}
+          }
+        ]
+      }
+    },
+    "diagnostics": {"type": "array", "items": {"type": "string"}}
+  }
+}

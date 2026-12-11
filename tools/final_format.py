@@ -499,6 +499,12 @@ def _capability_evidence_errors(cap: dict, *, project: Path | None, decisions: P
                               f"{node['class_type']} != {evidence.get('class_type')}")
             if node["mode"] == 4 and evidence.get("active") is True:
                 errors.append(f"{feature} 证据声称 active，但节点 mode=4（bypass）")
+            try:
+                sys.path.insert(0, str(Path(__file__).resolve().parent))
+                import engine_capability_snapshot as _snap
+                errors.extend(_snap.verify_cf_evidence(evidence, project, decisions))
+            except Exception as exc:  # 校验器不可用不能静默放行
+                errors.append(f"{feature} 证据无法重算可达性：{exc}")
     elif engine == "tela":
         tp = _resolve_doc_path(str(evidence.get("template") or ""), project, decisions)
         if not tp.is_file():
@@ -510,6 +516,12 @@ def _capability_evidence_errors(cap: dict, *, project: Path | None, decisions: P
         slot = str(evidence.get("slot") or "")
         if slot and slot not in _template_slots(tp):
             errors.append(f"{feature} 证据槽位 {slot} 不在模板输入里")
+        try:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import engine_capability_snapshot as _snap
+            errors.extend(_snap.verify_tela_evidence(evidence, project, decisions))
+        except Exception as exc:
+            errors.append(f"{feature} 证据无法核对 Runner 消费：{exc}")
     else:
         errors.append(f"{feature} 证据缺少合法 engine（comfyui / tela）")
     return errors, notes

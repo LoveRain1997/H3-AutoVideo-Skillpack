@@ -151,7 +151,15 @@ class DecisionsCheckTests(unittest.TestCase):
     def test_cf_derived_active_loader_is_accepted(self):
         wf = self.root / "derived-workflow.json"
         wf.write_text(json.dumps({
-            "nodes": [{"id": 154, "type": "VHS_LoadVideo", "mode": 0}],
+            "nodes": [
+                {"id": 154, "type": "VHS_LoadVideo", "mode": 0},
+                {"id": 136, "type": "MiniMaxH3ReferenceToVideo", "mode": 0},
+                {"id": 999, "type": "SaveVideo", "mode": 0},
+            ],
+            "links": [
+                [1, 154, 0, 136, 0, "IMAGE"],
+                [2, 136, 0, 999, 0, "IMAGE"],
+            ],
         }), encoding="utf-8")
         doc = base_doc()
         doc["workflow_capability"] = [{
@@ -160,7 +168,8 @@ class DecisionsCheckTests(unittest.TestCase):
                 "engine": "comfyui", "workflow": str(wf),
                 "sha256": hashlib.sha256(wf.read_bytes()).hexdigest(),
                 "node_id": "154", "class_type": "VHS_LoadVideo",
-                "active": True, "reachable": True, "consumer_path": ["136"],
+                "active": True, "reachable": True,
+                "consumer_path": ["154", "136", "999"],
             },
         }]
         r = self.run_decisions(doc)

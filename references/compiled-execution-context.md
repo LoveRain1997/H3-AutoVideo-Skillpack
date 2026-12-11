@@ -1,0 +1,45 @@
+# 编译后的执行能力上下文（compiled-execution-context/v1）
+
+P8-D2 的只读事实视图。它把**既有来源**放在一起核对，不定义新能力、不做导演决策、不切换引擎。
+
+## 它回答什么
+
+| 来源 | 只回答 |
+|---|---|
+| `project.json` / `task/build-config.json` | 工程固定了哪个引擎、实际用哪份工作流/模板 |
+| `continuity-capability/v1` | 五种连续性能力在这份工作流上的事实 |
+| `templates/tela/profiles.json` | 引擎登记的能力、限制、上游支持状态 |
+| `runner/run_all.py` | 输入能否真正进入执行链 |
+| `creative_decisions.json` | 导演决定使用、不使用或需要确认什么 |
+
+快照的 `facts[]` 用 `namespace + id` 保留原来源的标识，不创造跨系统第四套 ID。
+
+## 四状态
+
+- `available`：当前工作流/模板与 Runner 消费链都证实接通。
+- `available_after_derivation`：当前未接通，但有具体、可执行、可验证的派生方案。
+- `unavailable`：证据完整，明确证明当前引擎/执行链不提供。
+- `unknown`：输入缺失、解析失败、版本不明、证据过期或链路无法确认。**不得判不可用，也不得宣称可用。**
+
+`allowed` 独立于状态：能力可能存在但执行政策不允许（如末帧图片续接）。`verification_level` 独立于状态：`static_evidence` / `runner_path_confirmed` / `dry_run_confirmed` / `end_to_end_verified`，静态接线不冒充真实出片。
+
+## 使用
+
+```bash
+python tools/engine_capability_snapshot.py <工程目录>
+python tools/engine_capability_snapshot.py <工程目录> --out <审计副本.json>
+```
+
+- 快照只在内存/审计副本中存在，不写回 `project.json`。
+- 后续阶段使用前必须重新采集；旧快照可能已因工作流 SHA256 变化而过期。
+- 工作流缺失、JSON 损坏、工程未固定引擎时，相关事实一律 `unknown`，不拿包内默认模板冒充当前工程。
+
+## D3 消费规则
+
+导演上下文只读 `facts[]` 的状态、`allowed`、`verification_level` 与 `derivation`，不得向用户暴露 `AddGuide`、`VHS_LoadVideo`、`ref_videos`、`Runner` 等实现名。选择实现方式时：
+
+1. 只使用 `available`；
+2. `available_after_derivation` 先执行 `derivation.method`，再重新采集并确认变为 `available`；
+3. `unknown` 不得当成不可用，也不能直接承诺；
+4. `unavailable` 不得宣称可用；
+5. `allowed=false` 时即使技术上 `available`，也不得采用该用法。
