@@ -2,6 +2,8 @@
 
 > 适用：`drama-director` 的整集、场景与 Job 设计阶段。本文件是方法层，写进 `drama-plan.json` 的结构以 `schemas/drama-plan-v2.schema.json` 为准。
 > 前提：短剧没有后期配音。对白、旁白、画外音、呼吸、环境声、动作音效、现场音乐与观众配乐全部由 H3 在生成时完成。声音不是画面的备注，而是与表演、机位同等的一等设计对象。
+>
+> **声音戏剧性先判断**：声音桥的来源/方向/进出、听音视角、静默设计先按 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的声音部分定；本文件负责把它落成 `audio_direction` / `overall_soundscape` / `non_diegetic_music` 的可执行字段。
 
 ## 0. H3 原生音画的三处落点
 

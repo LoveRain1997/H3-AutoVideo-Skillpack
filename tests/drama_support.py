@@ -25,6 +25,11 @@ def sample_plan(**overrides) -> dict:
             "audience_experience": "观众先感到CHAR-A反应异常，再获得解释异常的证据",
             "dramatic_focus": "CHAR-A试图掩盖文件已被替换的事实",
             "visual_principle": "同框关系与焦点转移管理信息揭示",
+            "spine": "CHAR-A要保住替换文件的秘密，CHAR-B要看见原件",
+            "type_contract": "给手机竖屏观众看的一部密闭空间悬疑短剧；承诺信息差与关系逆转，不靠动作场面",
+            "point_of_view": "objective",
+            "form": "closed",
+            "fulcrum": [{"scene_id": "SC01", "why": "文件被推到桌面中央，双方都无法再假装没看见"}],
         },
         "story_model": {
             "central_conflict": "CHAR-B 要打开文件，CHAR-A 要阻止",

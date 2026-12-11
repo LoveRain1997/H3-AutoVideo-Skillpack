@@ -173,6 +173,9 @@
           "type": ["string", "null"],
           "description": "是否用袖、发、身体或空间元素制造遮挡与层次，及遮挡之后揭示什么。"
         },
+        "dancer_space": {
+          "$ref": "#/$defs/dancerSpace"
+        },
         "cut_reason_in": {
           "type": ["string", "null"],
           "description": "为什么从上一镜切到这一镜：切之后观众多看到什么。一段的第一个镜头写它如何从上一生成段进入。"
@@ -235,6 +238,92 @@
             "establishing"
           ],
           "description": "非舞蹈镜头：细节插入 / 环境建立。"
+        }
+      }
+    },
+    "dancerSpace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "可选：舞句层面的空间谱。只记录舞者与空间、搭档、镜头的关系，不是静态 blocking，也不是米制坐标。",
+      "required": [
+        "dancers"
+      ],
+      "properties": {
+        "stage_anchor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "空间锚点：舞台中心、后方屏幕、台口、地标等。"
+        },
+        "axis": {
+          "type": "string",
+          "description": "主关系线：谁与谁构成轴线，谁在画左/画右。"
+        },
+        "dancers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/dancerPlacement"
+          }
+        },
+        "phrase_handoff": {
+          "type": "string",
+          "minLength": 4,
+          "description": "结束状态怎样进入下一舞句：重心、朝向、手位、视线、与搭档的接触点。"
+        }
+      }
+    },
+    "dancerPlacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dancer_id"
+      ],
+      "properties": {
+        "dancer_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "沿用项目已有角色/舞者 ID，不新建编号体系。"
+        },
+        "entry_zone": {
+          "type": "string",
+          "description": "进入本舞句时所处的空间区域。"
+        },
+        "exit_zone": {
+          "type": "string",
+          "description": "离开本舞句时所处的空间区域。"
+        },
+        "support": {
+          "type": "string",
+          "description": "支撑：双脚、单脚、地面、搭档、道具、腾空等。"
+        },
+        "weight": {
+          "type": "string",
+          "description": "重心方向与转移，不写角度数字。"
+        },
+        "facing": {
+          "type": "string",
+          "description": "身体正面朝向与视线方向。"
+        },
+        "path": {
+          "type": "string",
+          "description": "动作路径：直线、弧线、折返、穿过前景/背景等。"
+        },
+        "partner_relation": {
+          "type": "string",
+          "description": "与搭档的前后、遮挡、交换、扶持、推开等关系变化。"
+        },
+        "screen_layer": {
+          "type": "string",
+          "enum": [
+            "foreground",
+            "midground",
+            "background",
+            "crossing"
+          ]
+        },
+        "camera_relation": {
+          "type": "string",
+          "description": "摄影机在舞者哪一侧、怎样跟随/旁观/环绕/被穿过。"
         }
       }
     },

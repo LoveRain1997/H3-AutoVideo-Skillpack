@@ -44,6 +44,21 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 | 只有图片，只要分析/学习 | `image_only` | 属分析任务——不转短剧、不虚构运动事实；写 `"task_type": "image_only"` 并跳过生成阶段 |
 | 信号冲突或全无 | **进入「意图引导」** | 只问缺口，禁止猜测或套固定问卷 |
 
+## 跨路线知识层（不是新 mode）
+
+判定 `mode` 之后，所有创作路线共享同一层导演判断：`references/film-directing-knowledge/README.md`。它不改变 `mode`，也不新增阶段；只决定“这一路线该先想什么”。
+
+| 当前阶段 | 先读 | 产出到哪 |
+|---|---|---|
+| P0A 主题/结构 | `DIRECTING.md` + `GLOSSARY.md` | 短剧 `directorial_thesis` / `story_model`；舞蹈 `art-direction.visual_thesis` |
+| P1 风格/类型/视点 | `DIRECTING.md` + `CAMERA-EDIT-SOUND.md` | 短剧 `directorial_thesis` / 镜头家族；舞蹈 `art-direction` |
+| P2 资产 | `ASSET-STATES.md` + `reference-mapper` | `reference-map.json`；不新建资产系统 |
+| P3 空间 | 短剧 `BLOCKING.md`；舞蹈 `DANCE-SPACE.md` | 短剧 `blocking`；舞蹈 `storyboard.dancer_space` |
+| P4 分镜/表演 | `ACTING.md` + `CAMERA-EDIT-SOUND.md` | `beats` / `shots` / `edit_relation` |
+| P5 提示词 | 各卡片的 H3 落点 | 现有 H3 六段式或舞蹈字段 |
+
+**纪律**：`image_only`、纯技术测试、素材整理不需要读全套；但只要进入导演设计，先判断再落 Schema，最后写提示词。知识层不产出 JSON，不替代 `drama-director` / `dance-director`。
+
 ## 硬规则
 
 - 无论哪种意图，**都不生成图像分镜**（宫格、关键帧图、视觉分镜图）。唯一的文字镜头设计在 drama：`mode=drama` 走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（导演命题 / 故事模型 / Scene 权威七轨时间轴，Job 默认一镜、可承载多镜），随后直接进入 H3 提示词；**结构门、独立评审、approved 都不是写作前置**。

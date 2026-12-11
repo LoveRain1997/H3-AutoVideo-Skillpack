@@ -47,6 +47,21 @@ The prompt body is written from these three facts, so check them before the firs
 3. **Consistency registry & anchors**: prompts reach reference images only through the task's consistency registry — the art bible (visual bible + character/scene/prop visual entries), the slot registry (characters/scenes/props/address table), and the image batch plan the user confirmed (batch 0 = leads + this episode's scenes; tell the user the recommended scale before generating). Every character/scene/prop in the body resolves to a registry slot; identity and looks are delegated to anchors. If no reference images are supplied, generate them first through the image workflow (IMAGE_GEN.md) — this Skill never writes a text-only H3 prompt. Contract: `skills/python-script-generator/references/reference-strategy.md`.
 These are facts to establish while writing, not a script gate; the real environment check belongs to the execution step.
 
+## 0.5 导演判断进入六段式（Ref2VA）
+
+导演知识不新增字段，只进入现有六段。按 `references/film-directing-knowledge/` 的判断完成后，这样编译：
+
+| H3 字段 | 吸收什么 | 不吸收什么 |
+|---|---|---|
+| `subject_definitions` | 人物身份、`<Subject N>` 与参考图的绑定、身份权威 | 服装状态变化不新建 Subject；不重述参考图外观 |
+| `summary` | 当前镜头的观看目的、在整场/整支作品里的叙事位置 | 不复述全片故事、不写主题分析 |
+| `retention_analysis` | 每张参考图的权责、世界继承、资产状态、不能继承什么 | 不把 `reference-map.json` 整表搬进正文 |
+| `detailed_description` | 场面调度、表演拍、动作机制、镜头可见性、物理过程、摄影机路径、时间轴 | 不写术语名（Spine/Fulcrum/Triangle）、不写角度数字、不写硬件档位 |
+| `overall_soundscape` | 环境声、听音视角、声画关系、空间声学、声音桥的进出 | 不写观众配乐、不写抽象 mood |
+| `non_diegetic_music` | 音乐权威、`<Audio 1>` 的使用、当前段音乐关系 | 不写画内音乐、不重复 `overall_soundscape` 的声音事实 |
+
+**一条纪律**：内部知识可以很复杂，最终提示词只写当前镜头真正需要看到、听到的事实。一个判断如果没有改变画面或声音，就不进正文。
+
 ## 1. One path: Ref2VA
 
 This Skill writes **one H3 prompt format: Ref2VA**. Every reference — one image, several images, a guide video, a pre-cut audio slice — is carried through the same six-section structure with an explicit relationship per reference. There is no mode to select and no alternative field family.

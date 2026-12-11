@@ -42,6 +42,24 @@
         "intentional_change": {"type": "string", "minLength": 8}
       }
     },
+    "spine": {"type": "string", "minLength": 8, "description": "全片主动作或视觉命题；没有角色 spine 的舞蹈用一句视觉命题代替"},
+    "type_contract": {"type": "string", "minLength": 10, "description": "给谁看的一部什么片；观众期待什么；本片兑现/反哪一条"},
+    "point_of_view": {"enum": ["objective", "subjective", "shifting", "mixed"], "description": "全片观看视点；混合要写动机"},
+    "form": {"enum": ["closed", "open", "mixed"], "description": "画框自足还是向画外延伸；混合要有统一逻辑"},
+    "performance_grammar": {"type": "string", "minLength": 10, "description": "表演档位：外放/抑制、身体任务、呼吸与视线的基本规则"},
+    "sound_dramaturgy": {"type": "string", "minLength": 10, "description": "声音何时进、何时撤；环境声/动作声/人声/音乐的关系；静默策略"},
+    "fulcrum": {
+      "type": "array",
+      "description": "全片或分段的转向点；不是每段都必须有",
+      "items": {
+        "type": "object",
+        "required": ["segment", "why"],
+        "properties": {
+          "segment": {"type": "string"},
+          "why": {"type": "string", "minLength": 8, "description": "为什么这里是支点，最强处理是什么"}
+        }
+      }
+    },
     "boundary_intent": {
       "type": "array", "minItems": 1,
       "items": {

@@ -97,6 +97,56 @@
         },
         "sound_principle": {
           "type": "string"
+        },
+        "spine": {
+          "type": "string",
+          "minLength": 1,
+          "description": "全片主动作或主角贯穿欲望；能筛掉不属于这部作品的漂亮镜头。"
+        },
+        "type_contract": {
+          "type": "string",
+          "minLength": 1,
+          "description": "给谁看的一部什么片；观众期待什么；本片兑现或反哪一条。"
+        },
+        "point_of_view": {
+          "enum": [
+            "objective",
+            "subjective",
+            "shifting",
+            "mixed"
+          ],
+          "description": "全片观看视点；混合要写动机。"
+        },
+        "form": {
+          "enum": [
+            "closed",
+            "open",
+            "mixed"
+          ],
+          "description": "画框自足还是向画外延伸；混合要有统一逻辑。"
+        },
+        "fulcrum": {
+          "type": "array",
+          "description": "全片或分段的转向点；不是每场都必须有。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scene_id",
+              "why"
+            ],
+            "properties": {
+              "scene_id": {
+                "type": "string",
+                "pattern": "^SC\\d+"
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1,
+                "description": "为什么这里是支点，最强处理押在哪。"
+              }
+            }
+          }
         }
       }
     },

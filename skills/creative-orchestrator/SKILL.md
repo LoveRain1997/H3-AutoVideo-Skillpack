@@ -18,6 +18,8 @@ L3 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime
 
 责任原则：**任何下层不能反向篡改上层权威**。H3 编译器发现时长装不下时返回 `compile_blocker` 与修改建议，不得自行删动作或缩短对白；Critic 提出问题与证据，不得直接用自己的方案覆盖导演决策；你（总控）不得绕过领域导演改写领域计划细节。
 
+**跨域判断层不是一层执行**：`references/film-directing-knowledge/` 为各领域导演提供 Spine、类型契约、空间调度、表演、摄影/剪辑/声音与资产版本的共同判断；它不产出领域 JSON、不替代 L1、也不成为审批门。总控只在路由时要求领域导演读对应卡片，不亲自替他们做艺术选择。
+
 ## 1. 领域路由（primary + supporting）
 
 `primary_domain` 必须唯一，`supporting_domains` 可以多个（不与主领域重复）。路由算法：
