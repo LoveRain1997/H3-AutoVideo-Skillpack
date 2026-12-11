@@ -73,15 +73,20 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 
 ## 执行引擎判定（第二步，仅视频意图且要实际出片时）
 
-意图判定之后、任何素材分析之前，视频任务还要定**由谁执行**。结果写进 `project.json` 的 `"engine"`（`comfyui` 缺省 / `tela`），由构建配置的 `engine` 透传。
+意图判定之后、任何素材分析之前，视频任务还要定**由谁执行**。结果写进 `project.json` 的 `"engine"`（具体引擎，不允许留 `auto`），由构建配置的 `engine` 透传。
+
+**默认是 Capability-aware Tela-first，不是无条件 Tela**：只有当 runtime（≥0.4.31）/ hardware（NVIDIA sm_86/89/120/121）/ weights（`resolve-ref2va` 有可用 Ref2VA）/ templates（`tela-video-ref2va.json`）四道门全过时，新工程才默认 Tela；任何一门没过就落 ComfyUI 并把那道门写进配置理由。
 
 | 用户信号 | engine | 后续差别 |
 |---|---|---|
-| 用户明说「用 Tela / tela」 | `tela` | 不索取工作流；选包内模板 `templates/tela/`，规则见 `skills/python-script-generator/references/tela-engine.md` |
+| 用户明说「用 Tela / tela」，或配置 `engine_policy.preference=tela` | `tela` | 不索取工作流；选包内模板 `templates/tela/`，规则见 `skills/python-script-generator/references/tela-engine.md`。能力不足也照用户指定执行，但必须提示哪道门没过 |
 | 用户明说「用 ComfyUI」，或给了自己的 API 工作流 | `comfyui` | 走工作流分析与映射（本文件其余各节） |
-| 没说，但本机只有 Tela（`python tools/tela_env.py check` 能跑、找不到 ComfyUI） | `tela` | 告知用户后照上面走 |
-| 没说，但本机只有 ComfyUI | `comfyui` | 告知用户后照上面走 |
-| 没说，两种都有或都没有 | **停下问用户** | 用 `USER_INPUT_GUIDE.md §0.6` 的固定文案列出两种的准备成本；**不许猜，也不许因为某种更方便就替用户选** |
+| 没说，四道能力门全过（或本机只有 Tela） | `tela` | 告知用户「本机能力满足，按 Tela 建」；权限、权重下载确认门不变 |
+| 没说，能力门未过（AMD / 无 CUDA / sm_75/80 / 缺权重 / 缺模板），ComfyUI 可用 | `comfyui` | 告知用户没过的门（例如「AMD 显卡不受 Tela 支持」），按 ComfyUI 走 |
+| 没说，两种都不可用 | **停下问用户** | 用 `USER_INPUT_GUIDE.md §0.6` 的固定文案列出两种的准备成本；**不许猜，也不许因为某种更方便就替用户选** |
+
+- 路由只发生在建工程时：`project create` 把结论写死成 `engine` + `engine_route`；配置里写 `engine: auto` 表示每次构建重新过能力门，构建后仍然落成具体引擎。
+- 权重缺失不允许在生成期静默回退 ComfyUI：路由阶段可以选 ComfyUI，引擎定了之后再缺权重就是硬失败。
 
 - 只要提示词 / 设计 / 反推报告、`image_only`、Galgame 纯文本 → **不判引擎、不探测、不启动任何引擎**。
 - `galgame` 永远不需要引擎判定（它不调 Runner）；Galgame 的后台生图与 `tools/gen_image.py` 只走 ComfyUI。

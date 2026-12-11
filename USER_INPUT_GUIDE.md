@@ -97,7 +97,13 @@ D. 我还没搭工作流 → 先在 ComfyUI 里搭好并导出 API 再回来
 
 > 视频可以由 **ComfyUI** 或 **Tela** 两种引擎执行，二选一。要实际出片时先定引擎再走 §0.5：选 ComfyUI 才索取工作流 API；选 Tela 则不向用户要任何工作流。只做分析 / 提示词 / 设计时**不问本节**，也不探测、不启动任何引擎。
 
-**判定顺序（固定）**：用户已经说明 → 照办；没说明 → 先只读探测本机（Tela：`python tools/tela_env.py check`；ComfyUI：`cf-server-bootstrap.md` 第三节的目录扫描）——**只装了一种就直接用那种并告知用户**，不让用户做没有意义的选择；两种都装了或都没装 → 用下面的固定文案问。探测命令自己跑不起来（例如探针退出码 2）不是换引擎的理由，如实告诉用户后由用户决定。
+**判定顺序（固定）**：用户已经说明 → 照办（用户指定永远优先，能力不足也照办，但要说明哪道门没过）；没说明 → 新建工程时跑一次能力路由（`python tools/engine_capability.py --mode dance --json`，`project create` 会自动调用）：
+
+1. **Tela 四道门全过**（runtime ≥0.4.31；NVIDIA sm_86/89/120/121；`resolve-ref2va` 有可用 Ref2VA 权重；`tela-video-ref2va.json` 在）→ 默认 Tela，并告知用户「本机能力满足，按 Tela 建」。
+2. **任一门没过**（AMD / 无 NVIDIA / sm_75 / sm_80 / 缺权重 / 缺模板）→ 落 ComfyUI，并把没过的门原样告诉用户（例如「RX 9070 XT 是 AMD，Tela 官方不支持，按 ComfyUI 建」）。这不叫替用户选：是能力事实决定的可执行路径。
+3. **两者都不可用** → 用下面的固定文案问，不擅自生成。
+
+能力探测只发生在**建工程/写路由**时，之后引擎写死进 `task/build-config.json` 的 `engine`。配置里写 `"engine": "auto"` 表示每次构建重新过能力门；写 `"comfyui"` / `"tela"` 则一直跟随声明。探测失败（模块缺失、命令跑不起来）按 ComfyUI 建并写明 `capability_unavailable`，不假装 Tela 可用。只做分析 / 提示词 / 设计时**不问本节**，也不探测、不启动任何引擎。
 
 ```
 【用哪个引擎出片】

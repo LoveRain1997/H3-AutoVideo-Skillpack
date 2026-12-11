@@ -79,6 +79,8 @@ python scripts/h3av.py compat                                  # 版本支持范
 
 实际生成需要本机装好执行引擎（ComfyUI 或 Tela、模型与权重）；只写提示词 / 管理工程则不需要。
 
+新工程默认按 **Capability-aware Tela-first** 选引擎：runtime（Tela ≥0.4.31）、hardware（NVIDIA sm_86/89/120/121）、weights（可用 Ref2VA 权重）、templates（`tela-video-ref2va.json`）四道门全过才默认 Tela；AMD、无 CUDA、sm_75/80、缺权重或模板的机器落 ComfyUI，并把没过的门写进 `task/build-config.json` 的 `engine_route`。用户显式指定永远优先；两者都不可用则要求用户指定，不擅自生成。旧工程不写 `engine` 仍按 ComfyUI 走，已有 ComfyUI 工程不会被自动迁移。
+
 | 想做什么 | 入口 |
 |---|---|
 | 打开桌面工程台 | `python scripts/h3av_ui.py`；Windows 双击仓库根 `启动工程台.bat`（无黑框） |

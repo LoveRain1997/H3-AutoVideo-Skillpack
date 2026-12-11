@@ -654,9 +654,17 @@ def resolve_runtime(cfg: dict, scenes: list[dict]) -> dict:
     return out
 
 
-def build_project(cfg: dict, scenes: list[dict]) -> dict:
+def build_project(cfg: dict, scenes: list[dict], engine: str | None = None) -> dict:
+    """工程执行配置。engine 由调用方解析后传入（能力门控路由的结果）。
+
+    直接调用本函数（其他工具/测试）时，缺省仍按配置的 engine，再缺省 comfyui；
+    这里的缺省只为兼容，**新工程的默认选择由 resolve_engine_route() 决定**，
+    不在这里偷偷兜底成某个引擎。
+    """
     mode = cfg.get("mode")
-    engine = cfg.get("engine") or "comfyui"
+    engine = str(engine or cfg.get("engine") or "comfyui").strip().lower()
+    if engine == "auto":
+        raise BuildError("engine=auto 必须先经过 resolve_engine_route() 解析成具体引擎")
     if engine not in ENGINES:
         raise BuildError(f"engine 只能是 comfyui 或 tela，实际 {engine!r}")
     for key in ("video_workflow", "video_map"):
@@ -671,8 +679,9 @@ def build_project(cfg: dict, scenes: list[dict]) -> dict:
         if isinstance(v, bool):
             features[k] = v
     project = {"mode": mode}
-    if engine != "comfyui":
-        project["engine"] = engine                  # 缺省引擎不写进 project.json（Runner 同样缺省 comfyui）
+    # 引擎选择一次写死进工程配置：Runner、工程台、engine_views 都读同一个值，
+    # 不再出现「配置说 auto、运行时各自猜」的情况。
+    project["engine"] = engine
     for key in ("server", "timeout_s", "poll_s", "source_video"):
         if key in cfg:
             project[key] = cfg[key]
@@ -2144,34 +2153,67 @@ def video_job_spec(project: dict, tela_view: dict | None) -> dict:
     }
 
 
+def resolve_engine_route(cfg: dict, root: Path) -> dict:
+    """决定这个工程用哪个引擎，并把结论（含理由与能力门）交给 build_project。
+
+    规则（Capability-aware Tela-first，见 tools/engine_capability.py）：
+    - `engine: comfyui|tela` 或 `engine_policy.preference` 显式声明 → 跟随，不探测也能定；
+    - `engine: auto` → 过一次能力门（runtime / hardware / weights / templates）：
+      全过选 Tela，否则 ComfyUI 并写清哪道门没过；两者都不可用则报错让人拍板；
+    - 没写 engine（历史配置 / 老示例）→ ComfyUI，保持旧工程行为不变。
+
+    `auto` 不在生成期做二次回退：路由只发生在构建时，之后权重消失是硬失败。
+    """
+    declared = str(cfg.get("engine") or "").strip().lower()
+    if declared and declared != "auto" and declared not in ENGINES:
+        raise BuildError(f"engine 只能是 comfyui、tela 或 auto，实际 {declared!r}")
+    explicit = cfg.get("engine_policy") if isinstance(cfg.get("engine_policy"), dict) else {}
+    pref = str(explicit.get("preference") or "").strip().lower()
+    if declared in ENGINES:
+        return {"schema": "engine-route/v1", "engine": declared, "source": "explicit",
+                "reasons": [f"配置显式声明 engine={declared}"], "warnings": [],
+                "gates": {}, "tela_ready": None, "ask_user": False}
+    if pref in ENGINES:
+        return {"schema": "engine-route/v1", "engine": pref, "source": "explicit",
+                "reasons": [f"engine_policy.preference={pref}"], "warnings": [],
+                "gates": {}, "tela_ready": None, "ask_user": False}
+    if declared != "auto":
+        return {"schema": "engine-route/v1", "engine": "comfyui", "source": "legacy_default",
+                "reasons": ["配置未声明 engine：按历史缺省 ComfyUI（新工程请写 engine:auto）"],
+                "warnings": [], "gates": {}, "tela_ready": None, "ask_user": False}
+    try:
+        mod = load_repo_module(find_skillpack_root(cfg), "engine_capability")
+    except BuildError as exc:
+        return {"schema": "engine-route/v1", "engine": "comfyui",
+                "source": "capability_unavailable",
+                "reasons": [f"能力探测不可用（{exc}），按 ComfyUI 构建"], "warnings": [],
+                "gates": {}, "tela_ready": None, "ask_user": False}
+    doc = mod.route_new_project(cfg, find_skillpack_root(cfg))
+    if not doc.get("engine"):
+        raise BuildError("引擎路由未能决定引擎：" + "；".join(doc.get("reasons") or [])
+                         + "。请显式写 engine=comfyui 或 engine=tela")
+    return doc
+
+
 def engine_policy_for(project: dict, tela_view: dict | None, cfg: dict) -> dict:
     """引擎策略：首选引擎、备用去处与自动回退的边界。
 
-    规则（新工程默认路由；与「工程是否已退役」是两层，别混用）：
-    - 显式声明过 engine 或 engine_policy.preference 的工程（旧工程 / 用户拍板）跟随声明；
-    - 其余新工程一律 ComfyUI（CF 工作流）首选——包内 dance/drama 默认工作流即 API 格式；
-      改成默认 Tela 属单独的迁移政策变更，未拍板前不动这里；
-    - 工程已退役（engine-policy.json 的 retired_engines）由 engine_permit_gate 拦停，
-      与本节默认值无关；不能靠改默认值让某个工程「看起来退役」；
-    - Tela 只在用户点名时成为首选；此时 ComfyUI 作备用，且本机必须有 Tela 视图可用；
+    首选引擎来自 **已经解析好的工程配置**（project.engine），不在这里二次判断：
+    「哪个引擎该当默认」是构建前的能力路由问题，这里只描述切换与回退边界。
+    - Tela 为首选时 ComfyUI 可作备用，且本机必须有 Tela 视图可用；
     - allow_automatic_fallback 只覆盖「Tela 二进制或视图缺失」，**权重缺失一律报错**，
-      不允许因为少一个 safetensors 就静默换引擎出片。
+      不允许因为少一个 safetensors 就静默换引擎出片；
+    - 工程是否已退役由 engine-policy.json + engine_permit_gate 决定，与本函数无关。
     """
     declared = str(cfg.get("engine") or "").strip().lower()
+    pref = str(project.get("engine") or "comfyui").strip().lower()
     explicit = cfg.get("engine_policy") if isinstance(cfg.get("engine_policy"), dict) else {}
-    explicit_pref = str(explicit.get("preference") or "").strip().lower()
-    if declared in ("comfyui", "tela"):
-        pref = declared
-    elif explicit_pref in ("comfyui", "tela"):
-        pref = explicit_pref
-    else:
-        pref = "comfyui"
     policy = {
         "preference": pref,
         "fallback": "comfyui" if pref == "tela" else "none",
         "allow_automatic_fallback": pref == "tela",
         "allow_hybrid_pipeline": False,
-        "preserve_legacy_engine": pref == declared and bool(declared),
+        "preserve_legacy_engine": bool(declared in ENGINES and declared == pref),
     }
     policy.update({k: v for k, v in explicit.items() if k in policy})
     return policy
@@ -2387,6 +2429,7 @@ def engine_permit_gate(root: Path, engine: str) -> None:
     """构建层也要认引擎策略：直接执行 task/build.py 不能绕开退役。
 
     缺失 engine-policy.json = 历史工程，放行；声明了策略但门禁不可用 = 拒绝。
+    engine 为空时由守卫按工程现有配置判定（auto 尚未解析的情况）。
     """
     if not (root / "engine-policy.json").is_file():
         return
@@ -2431,11 +2474,23 @@ def main() -> int:
             raise BuildError(f"--config 应为对象，且 schema 为 \"{SCHEMA_ID}\"")
         if cfg.get("mode") not in MODES:
             raise BuildError(f"mode 必须是 {' / '.join(MODES)}，实际 {cfg.get('mode')!r}")
-        engine_permit_gate(root, str(cfg.get("engine") or "comfyui"))
+        _declared = str(cfg.get("engine") or "").strip().lower()
+        if _declared and _declared != "auto" and _declared not in ENGINES:
+            raise BuildError(f"engine 只能是 comfyui、tela 或 auto，实际 {_declared!r}")
+        # auto 还没解析成具体引擎：交给守卫读工程现有配置，别把 "auto" 当引擎名。
+        engine_permit_gate(root, "" if _declared == "auto" else (_declared or "comfyui"))
 
         graphs, writes, notes = prepare_workflows(cfg, root)
         scenes = assemble_scenes(cfg, root)
-        project = build_project(cfg, scenes)
+        route = resolve_engine_route(cfg, root)
+        project = build_project(cfg, scenes, engine=route.get("engine"))
+        project["engine_route"] = {k: route.get(k) for k in
+                                   ("schema", "engine", "source", "reasons", "warnings",
+                                    "gates", "tela_ready")}
+        for line in route.get("reasons") or []:
+            notes.append("引擎路由：" + line)
+        for line in route.get("warnings") or []:
+            notes.append("引擎路由警告：" + line)
         if project.get("engine") == "tela":
             # Effective checkpoint/quant for `tela serve --checkpoint/--quant`.
             # 视频与图片本来就是两条主干（同一个 serve 按请求切模型，见

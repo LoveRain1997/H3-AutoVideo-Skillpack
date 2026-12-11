@@ -189,4 +189,4 @@ ComfyUI 侧在该文件里一律标 `run: false`：没有 VHS 接线的工程本
 
 「退役」只落在已经采齐三项证据的工程上；其他工程继续 `parallel`，因为它们的证据还没采齐，不是因为门禁没做完。
 
-新工程默认引擎与「旧工程是否允许 CF」是两个独立问题：前者是迁移政策（见 `SKILL.md` 与 `templates/build.py` 的默认路由说明），后者由每个工程的 `engine-policy.json` 决定。不要用改全局默认值的方式让某个工程看起来已退役。
+新工程默认引擎与「旧工程是否允许 CF」是两个独立问题：前者是迁移政策（Capability-aware Tela-first，见 `SKILL.md`、`tools/engine_capability.py` 与 `templates/build.py::resolve_engine_route`；能力不足的机器落 ComfyUI，不是无条件 Tela），后者由每个工程的 `engine-policy.json` 决定。不要用改全局默认值的方式让某个工程看起来已退役。
