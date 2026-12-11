@@ -440,6 +440,62 @@ def evaluate(project: Path, target: str, required: tuple[str, ...] = DEFAULT_REQ
     }
 
 
+# ---------------------------------------------------------------- 执行层守卫
+def project_engine(project: Path) -> str:
+    """工程当前用于执行生成的引擎。与 engine_views 的判定保持一致。"""
+    pj = read_json(project / "project.json") or {}
+    engine = str(pj.get("engine") or "").strip().lower()
+    if engine in ("comfyui", "tela"):
+        return engine
+    return "comfyui"
+
+
+def enforce(project: Path, *, allow_legacy: bool = False) -> dict:
+    """执行许可守卫：engine-policy 说这个引擎现在还能不能干活。
+
+    这是「退役」产生实际约束的地方。没有它，retired 只是文档状态，
+    build/run 照样能起 ComfyUI，等于没退役。
+    """
+    engine = project_engine(project)
+    if not policy_path(project).is_file():
+        # 没有策略文件的历史工程按 parallel 处理：不改变既有行为。
+        return {"allowed": True, "stage": "parallel", "engine": engine,
+                "code": "", "reason": "未声明 engine-policy，按 parallel 放行", "action": ""}
+
+    policy = load_policy(project)
+    stage = policy.get("stage") or "parallel"
+    default = policy.get("default_engine") or "comfyui"
+    retired = policy.get("retired_engines") or []
+
+    if stage == "parallel":
+        return {"allowed": True, "stage": stage, "engine": engine,
+                "code": "", "reason": "parallel 阶段两个引擎都可执行", "action": ""}
+
+    if stage == "converge":
+        if engine == default:
+            return {"allowed": True, "stage": stage, "engine": engine,
+                    "code": "", "reason": f"{engine} 是默认引擎", "action": ""}
+        if allow_legacy:
+            return {"allowed": True, "stage": stage, "engine": engine,
+                    "code": "N_LEGACY_ENGINE_ALLOWED",
+                    "reason": f"{engine} 已不接新活，本次按显式放行继续旧工程", "action": ""}
+        return {"allowed": False, "stage": stage, "engine": engine,
+                "code": "E_ENGINE_NOT_PRIMARY",
+                "reason": f"工程处于 converge 阶段，执行引擎 {engine} 不再接新活（默认 {default}）",
+                "action": (f"改用默认引擎 {default}；仅当确需继续既有旧工程时加 --allow-legacy-engine；"
+                           "或回退策略 engines retire stage --to parallel --rollback --reason ...")}
+
+    # retired：退役引擎没有任何执行后门，只有回退策略才能恢复
+    if engine in retired:
+        return {"allowed": False, "stage": stage, "engine": engine,
+                "code": "E_ENGINE_RETIRED",
+                "reason": f"执行引擎 {engine} 已退役（retired_engines），不再执行任何生成",
+                "action": ("改用默认引擎；确需恢复执行入口，执行 "
+                           "engines retire stage --to converge --rollback --reason ...")}
+    return {"allowed": True, "stage": stage, "engine": engine,
+            "code": "", "reason": f"{engine} 未退役", "action": ""}
+
+
 # ---------------------------------------------------------------- 命令
 def cmd_status(a) -> int:
     project = Path(a.project).resolve()

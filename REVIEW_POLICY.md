@@ -97,6 +97,7 @@
 - 三态：`parallel`（双引擎可新建）→ `converge`（只有默认引擎接新活）→ `retired`（指定引擎不再执行）。只能逐级推进，越级拒绝；回退需 `--reason`。
 - 三项证据缺一不可：`business_regression`（业务覆盖点全过）、`legacy_import`（旧工程可派生并校验）、`backup_restore`（备份还原逐文件校验和一致）。**缺证据 = `RETIRE_NOT_RUN`，永远不是 PASS。**
 - 硬约束：不得退役 `default_engine`，否则工程失去执行能力。
+- 策略必须拦住执行层：`h3av build|run` 在 `converge` 下拒绝非默认引擎（`E_ENGINE_NOT_PRIMARY`，可用 `--allow-legacy-engine` 显式放行既有旧工程），在 `retired` 下拒绝退役引擎（`E_ENGINE_RETIRED`，无后门）。没有 `engine-policy.json` 的历史工程按 `parallel` 放行。
 - 门禁本身不启动模型：业务证据只读外部矩阵结果，旧工程在副本上派生，备份还原只做 zip 与磁盘校验。
 
 ## AI 评审：一轮，只提改进

@@ -221,6 +221,67 @@ def test_check_stage_retire_routes_to_gate(tmp_path):
     assert json.loads(r.stdout)["schema_version"] == "engine-retirement-result/v1"
 
 
+# ---------------------------------------------------------------- 执行层强制
+def _set_policy(p: Path, **kw) -> None:
+    doc = {"schema": "engine-policy/v1", "stage": "parallel",
+           "default_engine": "comfyui", "history": []}
+    doc.update(kw)
+    (p / "engine-policy.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+
+def _issue_codes(r: subprocess.CompletedProcess) -> list[str]:
+    try:
+        return [i.get("code", "") for i in json.loads(r.stdout).get("issues", [])]
+    except ValueError:
+        return []
+
+
+def test_converge_blocks_non_default_engine_at_build(tmp_path):
+    p = make_project(tmp_path, engine="comfyui")
+    _set_policy(p, stage="converge", default_engine="tela")
+    r = h3av("build", "--project", str(p), "--json")
+    assert r.returncode == 1
+    assert "E_ENGINE_NOT_PRIMARY" in _issue_codes(r), r.stdout
+
+
+def test_converge_allows_explicit_legacy_engine(tmp_path):
+    p = make_project(tmp_path, engine="comfyui")
+    _set_policy(p, stage="converge", default_engine="tela")
+    r = h3av("build", "--project", str(p), "--json", "--allow-legacy-engine")
+    # 守卫放行后才会走到合同层；此时应当报产物缺失，而不是引擎不允许
+    assert "E_ENGINE_NOT_PRIMARY" not in _issue_codes(r), r.stdout
+
+
+def test_retired_blocks_generation_without_bypass(tmp_path):
+    p = make_project(tmp_path, engine="comfyui")
+    _set_policy(p, stage="retired", default_engine="tela", retired_engines=["comfyui"])
+    for extra in ([], ["--allow-legacy-engine"]):
+        r = h3av("run", "--project", str(p), "--json", *extra)
+        assert r.returncode == 1
+        assert "E_ENGINE_RETIRED" in _issue_codes(r), (extra, r.stdout)
+
+
+def test_default_engine_still_runs_when_retired(tmp_path):
+    p = make_project(tmp_path, engine="tela")
+    _set_policy(p, stage="retired", default_engine="tela", retired_engines=["comfyui"])
+    r = h3av("run", "--project", str(p), "--json")
+    assert "E_ENGINE_RETIRED" not in _issue_codes(r), r.stdout
+
+
+def test_absent_policy_keeps_legacy_projects_working(tmp_path):
+    p = make_project(tmp_path, engine="comfyui")
+    (p / "engine-policy.json").unlink()
+    r = h3av("build", "--project", str(p), "--json")
+    assert not any(c.startswith("E_ENGINE_") for c in _issue_codes(r)), r.stdout
+
+
+def test_parallel_policy_does_not_block(tmp_path):
+    p = make_project(tmp_path, engine="comfyui")
+    _set_policy(p, stage="parallel", default_engine="tela")
+    r = h3av("run", "--project", str(p), "--json")
+    assert not any(c.startswith("E_ENGINE_") for c in _issue_codes(r)), r.stdout
+
+
 # ---------------------------------------------------------------- 双引擎
 def test_dual_engine_reports_missing_view(tmp_path):
     p = make_project(tmp_path)

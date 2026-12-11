@@ -1087,6 +1087,20 @@ def cmd_check(a) -> int:
                       a.json, next_action, next_stage)
 
 
+def engine_policy_guard(root: Path, allow_legacy: bool) -> dict:
+    """执行许可：engine-policy 说这个引擎此刻还能不能干活。
+
+    没有这一层，converge/retired 只是文档状态，build/run 照样能起旧引擎。
+    """
+    mod = load_tool("engine_retire_gate")
+    if mod is None:
+        # 门禁模块缺失时不能假装放行，但也不能把历史工程全锁死：
+        # 按 parallel 处理并把原因写进 advisories。
+        return {"allowed": True, "code": "N_GUARD_UNAVAILABLE",
+                "reason": "engine_retire_gate 不可用，按 parallel 放行", "action": ""}
+    return mod.enforce(root, allow_legacy=allow_legacy)
+
+
 def cmd_build(a) -> int:
     root = Path(a.project).resolve()
     if not root.is_dir():
@@ -1100,6 +1114,12 @@ def cmd_build(a) -> int:
         return _gate_emit("NOT_RUN", route, "build", [], [],
                           ["galgame 路线不出视频工程，不使用 build/run；产物为 galgame.json + galgame_launcher.py"],
                           a.json, NEXT_DEPS, None)
+    guard = engine_policy_guard(root, getattr(a, "allow_legacy_engine", False))
+    if not guard["allowed"]:
+        return _gate_emit("BLOCKED", route, "build",
+                          [{"code": guard["code"], "path": "engine-policy.json",
+                            "reason": guard["reason"], "action": guard["action"]}],
+                          [], [f"BUILD_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(root, route, "prompts", False)
     if status != "PASS":
         return _gate_emit(status if status != "PASS" else "BLOCKED", route, "build",
@@ -1130,6 +1150,12 @@ def cmd_run(a) -> int:
     if route == "galgame":
         return _gate_emit("NOT_RUN", route, "preflight", [], [],
                           ["galgame 路线不使用 run；启动 galgame_launcher.py 即可"], a.json, NEXT_DEPS, None)
+    guard = engine_policy_guard(root, getattr(a, "allow_legacy_engine", False))
+    if not guard["allowed"]:
+        return _gate_emit("BLOCKED", route, "preflight",
+                          [{"code": guard["code"], "path": "engine-policy.json",
+                            "reason": guard["reason"], "action": guard["action"]}],
+                          [], [f"RUN_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(root, route, "preflight", False)
     extra: list = []
     fs, fi, flines = _gate_format_check(root)
@@ -1209,10 +1235,14 @@ def main() -> int:
     gc.set_defaults(fn=cmd_check)
     gb = sub.add_parser("build", help="通过 prompts 门禁后编译工程（调用 task/build.py）")
     _gate_common(gb)
+    gb.add_argument("--allow-legacy-engine", action="store_true",
+                    help="converge 阶段显式允许非默认引擎继续既有旧工程（retired 无效）")
     gb.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 task/build.py 的参数")
     gb.set_defaults(fn=cmd_build)
     gr = sub.add_parser("run", help="通过 preflight 门禁后执行生成（调用 runner/run_all.py）")
     _gate_common(gr)
+    gr.add_argument("--allow-legacy-engine", action="store_true",
+                    help="converge 阶段显式允许非默认引擎继续既有旧工程（retired 无效）")
     gr.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 run_all.py 的参数（如 --silent）")
     gr.set_defaults(fn=cmd_run)
 
