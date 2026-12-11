@@ -3819,6 +3819,38 @@ def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
              f"请给本段补上{what}，或从 {map_name} 里去掉 {slot} 映射")
 
 
+def _engine_permit_gate(engine: str, project: Path) -> None:
+    """Runner 自己也要认引擎策略：工程目录里的 run_all.py 可以直接被执行，
+    不能只靠上层 CLI 拦。缺失策略 = 历史工程放行；有策略但门禁不可用 = 拒绝，
+    绝不在「读不懂策略」的情况下继续跑生成。
+    """
+    if not (project / "engine-policy.json").is_file():
+        return
+    import importlib.util as _ilu
+    roots = []
+    env_root = os.environ.get("H3_SKILLPACK_ROOT")
+    if env_root:
+        roots.append(Path(env_root).expanduser())
+    roots += [BASE, BASE.parent, Path(__file__).resolve().parent,
+              Path(__file__).resolve().parents[0]]
+    gate_file = None
+    for r in roots:
+        cand = r / "tools" / "engine_retire_gate.py"
+        if cand.is_file():
+            gate_file = cand
+            break
+    if gate_file is None:
+        fail("工程声明了 engine-policy.json，但本机找不到 tools/engine_retire_gate.py，"
+             "无法确认执行许可；请设置 H3_SKILLPACK_ROOT 指向 Skillpack 根目录")
+    spec = _ilu.spec_from_file_location("_h3av_engine_retire_gate", gate_file)
+    mod = _ilu.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    permit = mod.enforce(project, engine=engine)
+    if not permit.get("allowed"):
+        fail(f"{permit.get('code')}（引擎 {engine} / 阶段 {permit.get('stage')}）："
+             f"{permit.get('reason')}\n  → {permit.get('action') or '见 core/quality/engine-retirement.md'}")
+
+
 def main():
     global cfg_defaults
     _task_update(phase="preflight")
@@ -3889,6 +3921,7 @@ def main():
     engine = str(args.engine or cfg.get("engine") or "comfyui").strip().lower()
     if engine not in ENGINES:
         fail(f"engine 只能是 {' / '.join(ENGINES)}，实际 {engine!r}")
+    _engine_permit_gate(engine, BASE)
     # Run 标识：引擎 + 工程配置指纹。同一份配置重复跑 = 同一个 Run（可续跑）；
     # 改了任何参数 = 新 Run，产物各归各的目录，旧产物不覆盖（规格 §八「历史不覆盖」）。
     run_id = compute_run_id(engine, cfg)

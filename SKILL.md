@@ -158,6 +158,17 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 两个引擎同时可用时的默认：**新工程 ComfyUI（CF 工作流）首选**——包内 dance/drama 默认工作流即 API 格式，开箱可构建；显式声明过 `engine` 或 `engine_policy.preference` 的工程跟随声明（旧工程保持原引擎）。用户点名 Tela 时 `preference=tela`、ComfyUI 作备用，`allow_automatic_fallback` 只在 Tela 二进制缺失时回退，**权重缺失一律报错**。构建同时产出 `video-job-spec.json`（引擎中立任务规格，不含提示词正文），迁移前先跑 `python tools/tela_migrate.py --project <任务目录>` 判 M0–M4：M1 直接迁、M2 拆段、M3 走 Hybrid、M4 留 ComfyUI。
 
+**四层策略不要混用**（混用就会出现「文档说默认 Tela、代码默认 CF、某工程却已退役」三种口径）：
+
+| 层 | 权威文件 | 回答什么 |
+|---|---|---|
+| 新工程默认路由 | 本节 + `templates/build.py::engine_policy()` | 新建工程默认选哪个引擎（当前仍是 ComfyUI，切换属单独的迁移政策变更，未拍板前不改） |
+| 工程引擎策略 | 工程根 `engine-policy.json` | 这个工程现在允许哪些引擎执行（`parallel / converge / retired`） |
+| 退役证据 | `task/engine-retirement/evidence-*.json` | 这个工程有没有资格进入 `retired` |
+| 单次执行许可 | `engine_retire_gate.enforce()` | 这一次 build/run 能不能起这个引擎 |
+
+`engine-policy.json` 缺失时按 `parallel` 解读、默认引擎按 `tela` 记——这只影响「没声明策略的工程怎么读」，不改变新工程的构建路由。已进入 `retired` 的工程（当前是锚工程 `proj_drama`）在任何正式入口都不能再起 ComfyUI，见 `core/quality/engine-retirement.md §6`。
+
 **动作/舞蹈引导视频两边都能做，槽位数不同**：Tela 0.4.36 起一次请求可带多条 guide（`<Video 1..K>`，模板 `ref_video_0..3` 共 **4 槽**；0.5.4 实测 2 条、3 条直接出片），Runner 先读 `/health` 版本：≥0.4.36 就逐条归一后分槽直送，0.4.31 及以下只能 1 条、多段会被 ffmpeg 归一拼成一条并把 `<Video 2..N>` 归一到 `<Video 1>`；条数超过槽数直接报错。**多 guide + `audio=forced` 必须另给独立音频**（`audio_input`/`ref_audio_0`），否则提交前就拦。**硬件门禁**：Tela 官方只支持 RTX 30/40/50（sm_86/89/120/121），sm_75/80 明确不支持；`tela doctor` 的 `untested` 不能当 READY，探针不会自动选模，Runner 对 `unsupported` 直接停、对 `untested` 只警告。**单窗合同两条通道都要落**：server 写 `tela serve` 启动参数，cli 把 `--window-frames/--window-rope` 追加到每段 `tela render`。ComfyUI 的 `MiniMaxH3ReferenceToVideo` 有 `ref_videos.ref_video_0..2`（**最多 3 条**，输入是 24 fps、2–15 s 的 IMAGE 帧序列，要靠 `VHS_LoadVideo` 之类的加载节点喂帧，不是文件名直给）。参考库里各工作流的底模/步数/LoRA/加载参数见 `skills/python-script-generator/references/reference-workflows.md`（由 `tools/absorb_reference_workflows.py` 自动提取，`VHS_LoadVideo` 的每个参数都能在 Tela 侧找到等价的预归一）。换引擎前先看 `workflow-capability.md` 的「动作/舞蹈引导视频」一行。
 
 ## 升级与能力回归（换版本 / 改模板 / 改 Runner 后必做）
@@ -214,7 +225,8 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 ## 用户侧极简操作
 
 ```
-python run_all.py            # 无交互任务执行：资产图 → 分段视频 → 合成视频
+python scripts/h3av.py project run <工程>            # 正式入口：构建 + 生成（推荐）
+python run_all.py            # 只生成（工程目录内可直接跑，但同样受 engine-policy 约束）
 python run_all.py --check    # 只校验不提交
 python run_all.py --base-url http://127.0.0.1:8188   # 显式指定服务（优先级最高）
 python run_all.py --engine tela                      # 显式指定引擎（缺省读 project.json 的 engine，再缺省 comfyui）
@@ -222,6 +234,8 @@ python run_all.py --segments S01,S05                 # 只跑这几段（也可�
 python run_all.py --rest-every 3 --rest-minutes 10   # 每 3 段释放显存休息 10 分钟
 python run_all.py --shutdown                          # 全部目标段完成且合并产物就绪后关机（缺省关）
 ```
+
+`python run_all.py` 不是绕过引擎策略的旁路：工程里有 `engine-policy.json` 且本段引擎已退役时，Runner 自己就会拒绝启动（`E_ENGINE_RETIRED`）。
 
 交互场景优先用**一键启动菜单**：双击 `一键启动.bat` 后逐项选择引擎 / 工程文件 / 段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度；段间休息的回车默认是**不歇**（选 2 才跟随 `project.json`），清晰度菜单的回车默认是 **0.8MP**（选 2 跟随工程配置，另有 0.4 / 0.6 / 1.0 / 1.2 / 1.5 / 2.0 / 自定义）；启动器把选择转成上表对应的 CLI 旗标传给 Runner。`--silent` 不加任何清晰度旗标，沿用工程配置。
 

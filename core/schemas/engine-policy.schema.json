@@ -38,6 +38,11 @@
           "evidence_state": {
             "enum": ["RETIRE_PASS", "RETIRE_BLOCKED", "RETIRE_NOT_RUN", "ROLLBACK"],
             "description": "推进到该阶段时的门禁结论。rollback 时为 ROLLBACK。"
+          },
+          "invalid_errors": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "仅 rollback-rebuild 使用：重建前那份不可用策略的错误摘要。"
           }
         }
       }
@@ -47,7 +52,17 @@
   "allOf": [
     {
       "if": {"properties": {"stage": {"const": "retired"}}, "required": ["stage"]},
-      "then": {"required": ["retired_engines"]}
+      "then": {
+        "required": ["retired_engines"],
+        "properties": {"retired_engines": {"minItems": 1, "maxItems": 1}}
+      }
+    },
+    {
+      "if": {"properties": {"stage": {"enum": ["parallel", "converge"]}}, "required": ["stage"]},
+      "then": {
+        "properties": {"retired_engines": {"maxItems": 0}},
+        "description": "只有 retired 阶段才能声明 retired_engines：converge/parallel 写着退役引擎会让执行守卫找不到可执行入口。"
+      }
     }
   ]
 }

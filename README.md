@@ -90,6 +90,8 @@ python scripts/h3av.py compat                                  # 版本支持范
 
 CLI 是唯一执行入口，工程台只负责操作与呈现：界面里没有生成逻辑、不拼命令、不改工作流。更多命令用 `python scripts/h3av.py --help`、`project --help`。
 
+**执行许可不只长在 CLI 外壳上**：`h3av build/run`、`project run`、`task start`、工程台按钮都会过 `engine_retire_gate.enforce()`；工程目录里的 `task/build.py` 与 `run_all.py` 也各自内嵌同一守卫。所以「直接执行 `python run_all.py`」不是受支持的绕过路径——工程已退役（`engine-policy.json` 声明 `retired`）时它会被拒绝，而不是照常起旧引擎。缺 `engine-policy.json` 的历史工程仍按 `parallel` 放行；策略文件写坏则一律拒绝（`E_ENGINE_POLICY_INVALID`），不会静默降级。规则见 `core/quality/engine-retirement.md`。
+
 ---
 
 ## 生成前的质量制度

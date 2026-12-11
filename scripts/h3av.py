@@ -1094,10 +1094,14 @@ def engine_policy_guard(root: Path, allow_legacy: bool) -> dict:
     """
     mod = load_tool("engine_retire_gate")
     if mod is None:
-        # 门禁模块缺失时不能假装放行，但也不能把历史工程全锁死：
-        # 按 parallel 处理并把原因写进 advisories。
+        # 门禁模块缺失：没声明策略的历史工程继续按 parallel 走；
+        # 但工程已经写了 engine-policy.json 时不能盲跑——读不懂策略就等于不能证明许可。
+        if (root / "engine-policy.json").is_file():
+            return {"allowed": False, "code": "E_ENGINE_POLICY_INVALID",
+                    "reason": "工程声明了 engine-policy.json，但 engine_retire_gate 不可用，无法确认许可",
+                    "action": "确认 tools/engine_retire_gate.py 存在，或移除已失效的策略文件"}
         return {"allowed": True, "code": "N_GUARD_UNAVAILABLE",
-                "reason": "engine_retire_gate 不可用，按 parallel 放行", "action": ""}
+                "reason": "未声明 engine-policy，按 parallel 放行", "action": ""}
     return mod.enforce(root, allow_legacy=allow_legacy)
 
 
