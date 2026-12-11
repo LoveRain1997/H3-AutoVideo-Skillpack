@@ -73,12 +73,12 @@
 
 ## 产物合同层（2026-12-11 增补；同日收束为统一入口）
 
-格式层之外另有一层**产物合同检查**，两者分开、不混装。**两层都由统一入口 `tools/h3av.py` 调度**——这是 AI / Skill 唯一认识的公开 CLI：
+格式层之外另有一层**产物合同检查**，两者分开、不混装。**两层都由统一入口 `scripts/h3av.py` 调度**——这是 AI / Skill 唯一认识的公开 CLI：
 
 | 层 | 调度 | 管什么 | 状态文件 |
 |---|---|---|---|
-| 格式层 | `python tools/h3av.py check --stage prompts/build/preflight` → 内部 `final_format.py` | JSON/字段族/编号/时间码/标签/命名/版本 | 不写 |
-| 合同层 | `python tools/h3av.py check --stage design/prompts/build/preflight` → 内部 `check_deliverables.py` | 本路线该产出的文件在不在、数量对不对、schema 合不合规、引用断没断、派生物过没过期、有没有禁用文件 | `task/gate-status.json`（gate-status/v2，唯一持久化机器记录） |
+| 格式层 | `python scripts/h3av.py check --stage prompts/build/preflight` → 内部 `final_format.py` | JSON/字段族/编号/时间码/标签/命名/版本 | 不写 |
+| 合同层 | `python scripts/h3av.py check --stage design/prompts/build/preflight` → 内部 `check_deliverables.py` | 本路线该产出的文件在不在、数量对不对、schema 合不合规、引用断没断、派生物过没过期、有没有禁用文件 | `task/gate-status.json`（gate-status/v2，唯一持久化机器记录） |
 
 统一入口的四条纪律（2026-12-11 定案）：
 

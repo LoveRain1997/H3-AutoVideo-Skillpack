@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""INTERNAL module - AI and Skills must call tools/h3av.py instead.
+"""INTERNAL module - AI and Skills must call scripts/h3av.py instead.
 
 Compatibility wrapper kept for existing workflows and humans:
   python tools/gate.py <project-root>                 # format only (unchanged)
@@ -16,7 +16,7 @@ presence, counts, schema, references, freshness, forbidden files) and writes
 task/gate-status.json unless --no-write. See REVIEW_POLICY.md "产物合同层".
 
 Unified public entry with stage gating and repair feedback:
-  python tools/h3av.py inspect|check|build|run --project <root> [--stage S] [--json]
+  python scripts/h3av.py inspect|check|build|run --project <root> [--stage S] [--json]
 """
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # EXPECTED_OUTPUT —— 强制交付契约（统一包）
 
-> 三条边界（2026-12-11 修订）：脚本不参与创意内容的生成和艺术判断，不在每次写作操作后打断 AI；但每个规定的阶段交付边界（设计 / 提示词 / 编译 / 执行前），必须经统一入口 `python tools/h3av.py check` 做确定性合同检查——**没有通过，不得宣布阶段完成，也不得进入依赖阶段**。`h3av.py` 是唯一公开入口（inspect / check / build / run），AI 不直接调用 `gate.py`、`final_format.py`、`verify_task_scaffold.py`、`check_deliverables.py` 等内部模块。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
+> 三条边界（2026-12-11 修订）：脚本不参与创意内容的生成和艺术判断，不在每次写作操作后打断 AI；但每个规定的阶段交付边界（设计 / 提示词 / 编译 / 执行前），必须经统一入口 `python scripts/h3av.py check` 做确定性合同检查——**没有通过，不得宣布阶段完成，也不得进入依赖阶段**。`h3av.py` 是唯一公开入口（inspect / check / build / run），AI 不直接调用 `gate.py`、`final_format.py`、`verify_task_scaffold.py`、`check_deliverables.py` 等内部模块。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 > AI 负责理解与生成；执行引擎（ComfyUI 或 Tela）负责执行；Runner 负责可靠调用与取回结果。
 > 工作流 = API 参数模板；不把工作流分析做成独立执行引擎。本文件是交付契约的唯一来源；目录与命名的唯一权威是 `PROJECT_SCAFFOLD.md`，项目工作区生命周期见 `PROJECT_WORKSPACE.md`。
