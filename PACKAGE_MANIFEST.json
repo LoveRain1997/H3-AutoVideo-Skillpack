@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.9.29",
+  "version": "0.9.30",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 424,
+  "file_count": 428,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 75056,
-      "sha256": "f69283453774e355b02b226f0937021842615e2c3e96cdfe3f7f348314571963"
+      "bytes": 75758,
+      "sha256": "ae0dcfc7d71294d86188fd3c55b8a2fefd6041bfcd2b1b434470aceb5b365438"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 36167,
-      "sha256": "ab7681a6bc69ffc72fb64b24b3c7d7cedbc3c024f5f4432137b6a17282dcd739"
+      "bytes": 37847,
+      "sha256": "8974556537f787c38d3797d5ae998f380751fafe624e40806775711e5252cb8d"
     },
     {
       "path": "apps/__init__.py",
@@ -611,6 +611,11 @@
       "sha256": "7e3743be7e2e7957a19d37530e621028754925896665f07aa82d7936354f47d3"
     },
     {
+      "path": "references/compiled-execution-context.md",
+      "bytes": 2516,
+      "sha256": "10661142cb1c097693124f31cdc33849c3b202ac785c5ca871e6fb1b4ff6f1ae"
+    },
+    {
       "path": "references/contradiction-audit.md",
       "bytes": 3369,
       "sha256": "781383866bc45f33c73a28923c550ab4478ee143e9815b297f6cbd58ddad282b"
@@ -759,6 +764,11 @@
       "path": "schemas/build-config.schema.json",
       "bytes": 14991,
       "sha256": "7fc54f9c341a7dcc52a72fb6010fc976b19c025d176a5fc6e9a1b0666c6f33cd"
+    },
+    {
+      "path": "schemas/compiled-execution-context.schema.json",
+      "bytes": 2304,
+      "sha256": "e94b3e13f473d28871c74997638c88acffed29835543f6770781256c0cdefdc4"
     },
     {
       "path": "schemas/drama-director-plan-v1.schema.json",
@@ -1332,8 +1342,8 @@
     },
     {
       "path": "tests/test_creative_decisions.py",
-      "bytes": 7603,
-      "sha256": "6ce4ec9467f1e73d0b49b850916cd7ec738dffac9a16a8c2e678be8ce73ffe80"
+      "bytes": 7932,
+      "sha256": "332739c28a5c40e21047685d201090f0c3a81f52e00de6bcc8e9243b4994e785"
     },
     {
       "path": "tests/test_delivery_and_gate.py",
@@ -1359,6 +1369,11 @@
       "path": "tests/test_e2e_flow.py",
       "bytes": 4475,
       "sha256": "24a202a8c720ee60441dc96326081e249d4ae937c8343b26f6a6c8837da44e24"
+    },
+    {
+      "path": "tests/test_engine_capability_snapshot.py",
+      "bytes": 9140,
+      "sha256": "e74b8b98554d03ffd03949dc631cb57601ab0e7848439e1ca520aaf92597eebf"
     },
     {
       "path": "tests/test_engine_scan.py",
@@ -1621,6 +1636,11 @@
       "sha256": "3bde9ef44f59d8249635a8e22255de15faa6cfb04abc8e61d00197649970fab0"
     },
     {
+      "path": "tools/engine_capability_snapshot.py",
+      "bytes": 26062,
+      "sha256": "1a1fa19cff231ed6a13d0af6096acb636ed7fa40f31700fecbe708915d5e612d"
+    },
+    {
       "path": "tools/engine_scan.py",
       "bytes": 17416,
       "sha256": "746338dc102bd884c2539f42f292e7fd65760c442653c021986ea39723ffc481"
@@ -1642,8 +1662,8 @@
     },
     {
       "path": "tools/final_format.py",
-      "bytes": 33747,
-      "sha256": "165298b54b5e4f84e4ec56bf5c092396b81b9fbee722ab1665dbdd48d9ad4e2e"
+      "bytes": 34474,
+      "sha256": "41691c3ae1f2ba9e542b8e7210f0eec4f3f0a453aa3aa44c7e131f63157c1378"
     },
     {
       "path": "tools/gate.py",
