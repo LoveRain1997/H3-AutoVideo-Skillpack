@@ -140,12 +140,17 @@ python scripts/h3av.py tela drift --json   # 机器读
 | `contradiction` | 登记说基线不支持，却挂了参数——自相矛盾 |
 | `absent` | 基线没有、登记也没挂参数——一致 |
 
-另外列出**上游有、没人登记**的参数。0.5.4 下共 14 个，其中两个是真缺口：
+另外列出**上游有、没人登记**的参数。0.5.4 下共 14 个，其中两个现在有了明确结论：
 
 - `--refmod`：概念 / 风格参考，用来生成新的参考图，和"参考图槽"不是一件事
 - `--concept`：概念输入
 
-它们没有登记成第 16、17 位，因为加位会改动 15 位这个基准（测试断言、文档表、`resolve` 的 known_tasks 全部跟着动）。这件事需要单独拍板，不顺手扩。
+这两个不登记成第 16、17 位，而是写进 `profiles.json` 的 `excluded_capabilities`（**明确不开放**，不是漏登记）。理由分两层：
+
+1. 加位会改动 15 位这个基准——测试断言、文档表、`resolve` 的 known_tasks 全部跟着动，属于单独拍板项。
+2. 更要紧的是边界要求：RefMod 必须有独立资产登记（内容哈希 / 身份权限 / 生效范围），且不得被 `<Picture N>` 编号系统当成普通参考图。在这套登记建起来之前，开放它就是把"参考图错位"这种最难查的问题引进业务流程。
+
+所以 `tela drift` 现在把这类参数单列成"明确不开放"，不再混进 `unregistered_params`：`excluded` 是决定，`unregistered` 是欠账，两者混在一起会让欠账看起来比实际少。
 
 其余 12 个（`--pins`、`--keyframe-until`、`--ref-cache`、`--ref-mask`、`--ref-tokens`、`--ref-vlm-drop`、`--preview`、`--remake`、`--canvas`、`--dwd-adapter`、`--capture-hessians`、`--hessians`）是渲染调优与落盘开关，不是能力位。
 

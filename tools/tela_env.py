@@ -1061,7 +1061,8 @@ def cmd_drift(a: argparse.Namespace) -> int:
         print(json.dumps(out, ensure_ascii=True, indent=2) if a.json else "ERROR 没解析出参数")
         return 2
 
-    units = (read_json(PROFILES, "权重清单").get("capability_units") or {}).get("units") or {}
+    profiles_doc = read_json(PROFILES, "权重清单")
+    units = (profiles_doc.get("capability_units") or {}).get("units") or {}
     registered = set()
     rows, bad = [], 0
     for task in sorted(units):
@@ -1083,10 +1084,18 @@ def cmd_drift(a: argparse.Namespace) -> int:
         rows.append({"task": task, "supported": supported, "params": params,
                      "missing": missing, "verdict": verdict})
 
-    unregistered = sorted(avail - registered - GENERIC_PARAMS)
+    # 明确不开放的参数是决定，不是漏登记：单列出来，不再混进 unregistered。
+    excluded = {}
+    for name, item in ((profiles_doc.get("excluded_capabilities") or {}).get("items") or {}).items():
+        param = str(item.get("param") or "")
+        if param:
+            excluded[param] = name
+    unregistered = sorted(avail - registered - GENERIC_PARAMS - set(excluded))
+    excluded_seen = sorted(p for p in excluded if p in avail)
     out = {"ok": bad == 0, "schema": "tela-capability-drift/v1", "source": source,
            "params_seen": len(avail), "drifting": bad, "units": rows,
-           "unregistered_params": unregistered}
+           "unregistered_params": unregistered,
+           "excluded_params": {p: excluded[p] for p in excluded_seen}}
     if a.json:
         print(json.dumps(out, ensure_ascii=True, indent=2))
     else:
@@ -1095,6 +1104,8 @@ def cmd_drift(a: argparse.Namespace) -> int:
             if row["verdict"] != "ok":
                 print(f"  {row['task']:<22} {row['verdict']:<14} "
                       f"缺 {','.join(row['missing']) or '-'}")
+        if excluded_seen:
+            print("  明确不开放：" + "、".join(f"{p}({excluded[p]})" for p in excluded_seen))
         if unregistered:
             print("  未登记的上游参数：" + "、".join(unregistered))
         print("结论：" + ("无漂移" if bad == 0 else f"{bad} 位与上游不一致"))

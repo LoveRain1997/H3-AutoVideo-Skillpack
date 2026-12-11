@@ -40,10 +40,26 @@ def log(msg):
 
 
 # ---------------------------------------------------------------- 静态审计
+def _image_backend(checkpoint) -> str:
+    """图片工作流到底走的哪套权重：H3-Image 主干，还是 Ref2VA 借道。
+
+    这个区分是 P1 的验收点：`tela-image.json` 是 Ref2VA 主干加 frames=1，
+    用它出的图不能算 H3-Image 能力的验证证据。
+    """
+    name = str(checkpoint or "").lower()
+    if not name:
+        return "unknown"
+    if "h3_image" in name or "h3-image" in name:
+        return "h3-image"
+    if "ref2va" in name or "fl2va" in name:
+        return "ref2va-borrowed"
+    return "other"
+
+
 def audit_project(project_dir: Path, want: str | None = None) -> dict:
     """不联网：读 project.tela.json / project.json 的工作流，数能力。want=comfyui 时看 CF 视图。"""
     out = {"engine": None, "workflow": None, "image_slots": 0, "video_slots": 0,
-           "audio_slots": 0, "loaders": [], "notes": []}
+           "audio_slots": 0, "image_backend": None, "loaders": [], "notes": []}
     tela = project_dir / "project.tela.json"
     proj = project_dir / "project.json"
     cfg = {}
@@ -70,6 +86,7 @@ def audit_project(project_dir: Path, want: str | None = None) -> dict:
             out["audio_slots"] = sum(1 for k in ins if k.startswith("ref_audio_"))
         elif cls == "TelaImage":
             out["image_slots"] = sum(1 for k in ins if k.startswith("ref_image_"))
+            out["image_backend"] = _image_backend(ins.get("checkpoint"))
         if "LoadVideo" in cls or cls.startswith("VHS_"):
             out["loaders"].append(f"{nid}:{cls}")
         if cls == "MiniMaxH3ReferenceToVideo":
@@ -102,6 +119,7 @@ def _capability_points(audit: dict) -> dict:
         "image_slots": audit.get("image_slots") or 0,
         "video_slots": audit.get("video_slots") or 0,
         "audio_slots": audit.get("audio_slots") or 0,
+        "image_backend": audit.get("image_backend"),
         "loaders": len(audit.get("loaders") or []),
         "workflow": audit.get("workflow"),
     }
@@ -148,7 +166,12 @@ def audit_engines(project_dir: Path, engines: list[str]) -> dict:
             "video_capable": [e for e in engines if (per[e].get("video_slots") or 0) > 0],
             "image_capable": [e for e in engines if (per[e].get("workflow") or "").lower().find("image") >= 0
                               or (per[e].get("image_slots") or 0) > 0],
-            "note": "能力点只说明「这个引擎视图能接多少槽」，不说明业务是否回归通过",
+            "h3_image_cases": [e for e in engines
+                               if per[e].get("image_backend") == "h3-image"],
+            "borrowed_image_cases": [e for e in engines
+                                     if per[e].get("image_backend") == "ref2va-borrowed"],
+            "note": "能力点只说明「这个引擎视图能接多少槽」，不说明业务是否回归通过；"
+                    "image_backend=h3-image 才算真正走 H3-Image 权重，ref2va-borrowed 是借道，不能当 H3-Image 证据",
         },
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
