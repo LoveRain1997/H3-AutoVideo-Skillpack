@@ -1,0 +1,1551 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "creative-context/v2",
+  "description": "创作输入声明与脚本计算结果的分区合同。task/user_requirements/sources 是主创声明区；computed 是脚本专有区。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task",
+    "user_requirements",
+    "sources",
+    "computed"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "creative-context/v2"
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route",
+        "unit",
+        "task_type",
+        "source_mode",
+        "delivery_scope"
+      ],
+      "properties": {
+        "route": {
+          "enum": [
+            "dance",
+            "drama",
+            "motion_transfer",
+            "galgame"
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_mode": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivery_scope": {
+          "enum": [
+            "analysis_only",
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ]
+        }
+      }
+    },
+    "participation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "audio",
+        "lyrics"
+      ],
+      "properties": {
+        "audio": {
+          "$ref": "#/$defs/participation"
+        },
+        "lyrics": {
+          "$ref": "#/$defs/participation"
+        }
+      }
+    },
+    "user_requirements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/userRequirement"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/sourceDeclaration"
+      }
+    },
+    "computed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "脚本/检查器专有写入区；主创 AI 不写、不覆盖。",
+      "required": [
+        "resolver_version",
+        "contract_resolution",
+        "source_integrity",
+        "composition",
+        "lock"
+      ],
+      "properties": {
+        "resolver_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contract_resolution": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "required_sources",
+            "unresolved_reasons"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "RESOLVED",
+                "UNRESOLVED"
+              ]
+            },
+            "required_sources": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/resolvedRequirement"
+              }
+            },
+            "unresolved_reasons": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "source_integrity": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceIntegrity"
+          }
+        },
+        "composition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "composition_origin",
+            "trace_state",
+            "action_count",
+            "conflicts"
+          ],
+          "properties": {
+            "composition_origin": {
+              "enum": [
+                "original",
+                "library_derived",
+                "adapted",
+                "mixed",
+                "UNRESOLVED",
+                "NOT_APPLICABLE"
+              ]
+            },
+            "trace_state": {
+              "enum": [
+                "NOT_REQUIRED",
+                "PASS",
+                "BLOCKED",
+                "UNRESOLVED",
+                "NOT_APPLICABLE"
+              ]
+            },
+            "action_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "conflicts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "lock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "attempted_at",
+            "locked_at",
+            "input_fingerprint",
+            "current_fingerprint"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "UNLOCKED",
+                "INCOMPLETE",
+                "LOCKED",
+                "STALE"
+              ]
+            },
+            "attempted_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "locked_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "input_fingerprint": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "current_fingerprint": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "state": {
+                    "const": "UNLOCKED"
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "attempted_at": {
+                    "type": "null"
+                  },
+                  "locked_at": {
+                    "type": "null"
+                  },
+                  "input_fingerprint": {
+                    "type": "null"
+                  },
+                  "current_fingerprint": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "state": {
+                    "const": "INCOMPLETE"
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "attempted_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "locked_at": {
+                    "type": "null"
+                  },
+                  "input_fingerprint": {
+                    "type": "null"
+                  },
+                  "current_fingerprint": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "state": {
+                    "const": "LOCKED"
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "attempted_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "locked_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "input_fingerprint": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "current_fingerprint": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "state": {
+                    "const": "STALE"
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "attempted_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "locked_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "input_fingerprint": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "current_fingerprint": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          ],
+          "description": "Context lock 工具独占区。五字段固定；UNLOCKED/INCOMPLETE 的 fingerprint 为 null；LOCKED/STALE 保留 last-valid input_fingerprint。LOCKED 的 current_fingerprint 必须与 input_fingerprint 相等，该等值由 resolver 二次核验，不由 JSON Schema 表达。"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "participation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "participation"
+      ],
+      "properties": {
+        "participation": {
+          "enum": [
+            "creative_basis",
+            "reference_only",
+            "not_used",
+            "absent"
+          ]
+        }
+      }
+    },
+    "userRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requirement_id",
+        "kind",
+        "statement",
+        "evidence_excerpt"
+      ],
+      "properties": {
+        "requirement_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "require_full_action_library",
+            "require_action_library_entry",
+            "require_original_choreography",
+            "require_source_reconstruction",
+            "require_no_audio",
+            "require_lyrics_semantics",
+            "other"
+          ]
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_excerpt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "sourceDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "kind",
+        "path",
+        "content_class"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+        },
+        "kind": {
+          "enum": [
+            "image",
+            "video",
+            "audio",
+            "lyrics",
+            "script",
+            "knowledge",
+            "skill",
+            "reference_document",
+            "other"
+          ]
+        },
+        "content_class": {
+          "enum": [
+            "text",
+            "binary",
+            "unknown"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\\\)(?![A-Za-z]:)(?!.*:)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)(?!.*[\\u0000-\\u001F\\u007F-\\u009F<>\"|?*])(?!(?:.*/)?(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Ll][Oo][Cc][Kk]\\$|[Cc][Oo][Nn][Ii][Nn]\\$|[Cc][Oo][Nn][Oo][Uu][Tt]\\$|[Cc][Oo][Mm][1-9¹²³]|[Ll][Pp][Tt][1-9¹²³])(?:\\.|/|$))(?!(?:.*/)?[^/]*[ .](?:/|$)).+$",
+          "description": "项目根下的 POSIX 风格相对普通文件路径。拒绝绝对路径、反斜杠、盘符/冒号、空段、重复分隔符、尾斜杠、. 与 .. 段、控制字符、Windows 禁止字符、Windows 保留设备名，以及以空格或点结尾的段。Resolver 仍须做 realpath/句柄 containment。"
+        },
+        "declared_coverage": {
+          "enum": [
+            "full",
+            "partial",
+            "none",
+            "unknown"
+          ]
+        },
+        "read_ranges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/readRange"
+          }
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "content_class"
+            ],
+            "properties": {
+              "content_class": {
+                "const": "text"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "declared_coverage",
+              "read_ranges"
+            ],
+            "properties": {
+              "read_ranges": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "content_class"
+            ],
+            "properties": {
+              "content_class": {
+                "const": "binary"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "declared_coverage"
+                  ]
+                },
+                {
+                  "required": [
+                    "read_ranges"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "content_class"
+            ],
+            "properties": {
+              "content_class": {
+                "const": "unknown"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "declared_coverage",
+              "read_ranges"
+            ],
+            "properties": {
+              "declared_coverage": {
+                "const": "unknown"
+              },
+              "read_ranges": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "content_class",
+              "declared_coverage"
+            ],
+            "properties": {
+              "content_class": {
+                "const": "text"
+              },
+              "declared_coverage": {
+                "enum": [
+                  "full",
+                  "partial"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "read_ranges": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "content_class",
+              "declared_coverage"
+            ],
+            "properties": {
+              "content_class": {
+                "const": "text"
+              },
+              "declared_coverage": {
+                "enum": [
+                  "none",
+                  "unknown"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "read_ranges": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "readRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_line",
+        "end_line",
+        "range_sha256",
+        "char_count",
+        "source_sha256"
+      ],
+      "properties": {
+        "start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "range_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "char_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "resolvedRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "required_by_contract",
+        "reason_codes",
+        "scope_state",
+        "requirement_state",
+        "availability"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "required_by_contract": {
+          "type": "boolean"
+        },
+        "reason_codes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "availability": {
+          "enum": [
+            "PRESENT",
+            "MISSING",
+            "UNRESOLVED"
+          ],
+          "description": "只表达目标是否可作为普通文件读取；不表达 required 或 NOT_APPLICABLE。"
+        },
+        "scope_state": {
+          "enum": [
+            "IN_SCOPE",
+            "NOT_IN_SCOPE",
+            "UNRESOLVED"
+          ],
+          "description": "当前 delivery scope 是否在合同范围内；NOT_IN_SCOPE 不是文件状态。"
+        },
+        "requirement_state": {
+          "enum": [
+            "REQUIRED",
+            "OPTIONAL",
+            "NOT_APPLICABLE",
+            "UNRESOLVED"
+          ],
+          "description": "由单调 OR / not_applicable_when 真值表计算出的需求状态。"
+        }
+      }
+    },
+    "sourceIntegrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "locked_snapshot",
+        "verification"
+      ],
+      "description": "locked_snapshot 是显式 context lock 生成的不可变基准；verification 是 checker 每次重新读取后写入的观察结果。不得用新观察值覆盖旧锁定值。",
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "locked_snapshot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "resolved_path",
+            "hash_mode",
+            "byte_length",
+            "total_lines",
+            "source_sha256"
+          ],
+          "properties": {
+            "resolved_path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "hash_mode": {
+              "enum": [
+                "raw_bytes_sha256",
+                "normalized_text_sha256"
+              ]
+            },
+            "byte_length": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total_lines": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "source_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "hash_mode"
+                ],
+                "properties": {
+                  "hash_mode": {
+                    "const": "normalized_text_sha256"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "total_lines": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "hash_mode"
+                ],
+                "properties": {
+                  "hash_mode": {
+                    "const": "raw_bytes_sha256"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "total_lines": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "integrity_state",
+            "checked_at",
+            "observed"
+          ],
+          "properties": {
+            "integrity_state": {
+              "enum": [
+                "INTACT",
+                "MISSING",
+                "MISMATCH",
+                "UNREADABLE",
+                "NOT_CHECKED"
+              ]
+            },
+            "checked_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "observed": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "resolved_path",
+                "byte_length",
+                "total_lines",
+                "source_sha256"
+              ],
+              "properties": {
+                "resolved_path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "byte_length": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "total_lines": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "source_sha256": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "integrity_state"
+                ],
+                "properties": {
+                  "integrity_state": {
+                    "enum": [
+                      "INTACT",
+                      "MISSING",
+                      "MISMATCH",
+                      "UNREADABLE"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "checked_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "route"
+            ],
+            "properties": {
+              "route": {
+                "const": "dance"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "participation"
+        ],
+        "properties": {
+          "task": {
+            "properties": {
+              "task_type": {
+                "enum": [
+                  "full_music_mv",
+                  "music_only",
+                  "silent_choreography",
+                  "image_analysis_only"
+                ]
+              },
+              "source_mode": {
+                "enum": [
+                  "create_from_image",
+                  "create_from_full_song",
+                  "reconstruct_from_video",
+                  "analyze_image_only"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "route"
+            ],
+            "properties": {
+              "route": {
+                "const": "drama"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "properties": {
+              "task_type": {
+                "const": "episode"
+              },
+              "source_mode": {
+                "type": "null"
+              },
+              "unit": {
+                "const": "episode"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "route"
+            ],
+            "properties": {
+              "route": {
+                "const": "motion_transfer"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "properties": {
+              "task_type": {
+                "const": "full_source_motion_sequence"
+              },
+              "source_mode": {
+                "type": "null"
+              },
+              "unit": {
+                "const": "full_source_motion_sequence"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "route"
+            ],
+            "properties": {
+              "route": {
+                "const": "galgame"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "properties": {
+              "task_type": {
+                "const": "story_arc"
+              },
+              "source_mode": {
+                "type": "null"
+              },
+              "unit": {
+                "const": "story_arc"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "task_type"
+            ],
+            "properties": {
+              "task_type": {
+                "const": "full_music_mv"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "participation"
+        ],
+        "properties": {
+          "participation": {
+            "required": [
+              "audio",
+              "lyrics"
+            ],
+            "properties": {
+              "audio": {
+                "required": [
+                  "participation"
+                ],
+                "properties": {
+                  "participation": {
+                    "const": "creative_basis"
+                  }
+                }
+              },
+              "lyrics": {
+                "required": [
+                  "participation"
+                ],
+                "properties": {
+                  "participation": {
+                    "const": "creative_basis"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "task_type"
+            ],
+            "properties": {
+              "task_type": {
+                "const": "music_only"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "participation"
+        ],
+        "properties": {
+          "participation": {
+            "required": [
+              "audio",
+              "lyrics"
+            ],
+            "properties": {
+              "audio": {
+                "required": [
+                  "participation"
+                ],
+                "properties": {
+                  "participation": {
+                    "enum": [
+                      "creative_basis",
+                      "reference_only"
+                    ]
+                  }
+                }
+              },
+              "lyrics": {
+                "required": [
+                  "participation"
+                ],
+                "properties": {
+                  "participation": {
+                    "enum": [
+                      "reference_only",
+                      "not_used",
+                      "absent"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "task_type"
+            ],
+            "properties": {
+              "task_type": {
+                "const": "silent_choreography"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "participation"
+        ],
+        "properties": {
+          "participation": {
+            "required": [
+              "audio",
+              "lyrics"
+            ],
+            "properties": {
+              "audio": {
+                "required": [
+                  "participation"
+                ],
+                "properties": {
+                  "participation": {
+                    "enum": [
+                      "not_used",
+                      "absent"
+                    ]
+                  }
+                }
+              },
+              "lyrics": {
+                "required": [
+                  "participation"
+                ],
+                "properties": {
+                  "participation": {
+                    "enum": [
+                      "reference_only",
+                      "not_used",
+                      "absent"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "task_type"
+            ],
+            "properties": {
+              "task_type": {
+                "const": "image_analysis_only"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "allOf": [
+          {
+            "properties": {
+              "task": {
+                "properties": {
+                  "task_type": {
+                    "const": "image_analysis_only"
+                  },
+                  "delivery_scope": {
+                    "const": "analysis_only"
+                  },
+                  "unit": {
+                    "const": "image_analysis_request"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "required": [
+              "participation"
+            ],
+            "properties": {
+              "participation": {
+                "required": [
+                  "audio",
+                  "lyrics"
+                ],
+                "properties": {
+                  "audio": {
+                    "required": [
+                      "participation"
+                    ],
+                    "properties": {
+                      "participation": {
+                        "enum": [
+                          "not_used",
+                          "absent"
+                        ]
+                      }
+                    }
+                  },
+                  "lyrics": {
+                    "required": [
+                      "participation"
+                    ],
+                    "properties": {
+                      "participation": {
+                        "enum": [
+                          "not_used",
+                          "absent"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "source_mode"
+            ],
+            "properties": {
+              "source_mode": {
+                "const": "analyze_image_only"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "properties": {
+              "task_type": {
+                "const": "image_analysis_only"
+              },
+              "delivery_scope": {
+                "const": "analysis_only"
+              },
+              "unit": {
+                "const": "image_analysis_request"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "task_type"
+            ],
+            "properties": {
+              "task_type": {
+                "const": "full_music_mv"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "properties": {
+              "unit": {
+                "const": "whole_music_work"
+              },
+              "source_mode": {
+                "enum": [
+                  "create_from_image",
+                  "create_from_full_song",
+                  "reconstruct_from_video"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "task_type"
+            ],
+            "properties": {
+              "task_type": {
+                "const": "music_only"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "properties": {
+              "unit": {
+                "const": "whole_music_work"
+              },
+              "source_mode": {
+                "enum": [
+                  "create_from_image",
+                  "create_from_full_song",
+                  "reconstruct_from_video"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "task_type"
+            ],
+            "properties": {
+              "task_type": {
+                "const": "silent_choreography"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "properties": {
+              "unit": {
+                "const": "whole_music_work"
+              },
+              "source_mode": {
+                "enum": [
+                  "create_from_image",
+                  "reconstruct_from_video"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "source_mode"
+            ],
+            "properties": {
+              "source_mode": {
+                "const": "create_from_full_song"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "allOf": [
+          {
+            "properties": {
+              "task": {
+                "properties": {
+                  "task_type": {
+                    "enum": [
+                      "full_music_mv",
+                      "music_only"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "participation": {
+                "required": [
+                  "audio"
+                ],
+                "properties": {
+                  "audio": {
+                    "properties": {
+                      "participation": {
+                        "const": "creative_basis"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "required": [
+              "delivery_scope"
+            ],
+            "properties": {
+              "delivery_scope": {
+                "const": "analysis_only"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "properties": {
+              "route": {
+                "const": "dance"
+              },
+              "task_type": {
+                "const": "image_analysis_only"
+              },
+              "source_mode": {
+                "const": "analyze_image_only"
+              },
+              "unit": {
+                "const": "image_analysis_request"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1448 @@
+{
+  "total": 288,
+  "passed": 288,
+  "failed": 0,
+  "failed_checks": [],
+  "checks": [
+    {
+      "id": "META-creative-context-v2.schema.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "META-music-analysis.schema.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "META-condition-ast.schema.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "META-gate-status-v3.schema.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "META-condition-field-registry.schema.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "META-route-validators.schema.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "META-project-binding.schema.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-ACCEPT-refs/a.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-ACCEPT-中文/图.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-ACCEPT-a/.hidden",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-ACCEPT-refs/a b.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-ACCEPT-refs/a-b_c.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/./a.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs//a.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/a.png/'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/a//b.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/../a.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'../a.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'/abs/a.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs\\\\a.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'C:secret.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'C:/secret.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'\\\\\\\\server\\\\share\\\\x.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/NUL.txt'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/con'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/COM1.log'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/name.'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/name '",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/<bad>.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/a\\x00b.txt'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/a\\x1fb.txt'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/a\\x7fb.txt'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/a|b.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/a?.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/a*.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/a\"b.png'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/LPT1'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/clock$'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "PATH-REJECT-'refs/CONIN$'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "CREATIVE-BASE-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/./a.png'",
+      "ok": true,
+      "detail": "refs/./a.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs//a.png'",
+      "ok": true,
+      "detail": "refs//a.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/a.png/'",
+      "ok": true,
+      "detail": "refs/a.png/"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/a//b.png'",
+      "ok": true,
+      "detail": "refs/a//b.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/../a.png'",
+      "ok": true,
+      "detail": "refs/../a.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'../a.png'",
+      "ok": true,
+      "detail": "../a.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'/abs/a.png'",
+      "ok": true,
+      "detail": "/abs/a.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs\\\\a.png'",
+      "ok": true,
+      "detail": "refs\\a.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'C:secret.png'",
+      "ok": true,
+      "detail": "C:secret.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'C:/secret.png'",
+      "ok": true,
+      "detail": "C:/secret.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'\\\\\\\\server\\\\share\\\\x.png'",
+      "ok": true,
+      "detail": "\\\\server\\share\\x.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/NUL.txt'",
+      "ok": true,
+      "detail": "refs/NUL.txt"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/con'",
+      "ok": true,
+      "detail": "refs/con"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/COM1.log'",
+      "ok": true,
+      "detail": "refs/COM1.log"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/name.'",
+      "ok": true,
+      "detail": "refs/name."
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/name '",
+      "ok": true,
+      "detail": "refs/name "
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/<bad>.png'",
+      "ok": true,
+      "detail": "refs/<bad>.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/a\\x00b.txt'",
+      "ok": true,
+      "detail": "refs/a\u0000b.txt"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/a\\x1fb.txt'",
+      "ok": true,
+      "detail": "refs/a\u001fb.txt"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/a\\x7fb.txt'",
+      "ok": true,
+      "detail": "refs/ab.txt"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/a|b.png'",
+      "ok": true,
+      "detail": "refs/a|b.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/a?.png'",
+      "ok": true,
+      "detail": "refs/a?.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/a*.png'",
+      "ok": true,
+      "detail": "refs/a*.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/a\"b.png'",
+      "ok": true,
+      "detail": "refs/a\"b.png"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/LPT1'",
+      "ok": true,
+      "detail": "refs/LPT1"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/clock$'",
+      "ok": true,
+      "detail": "refs/clock$"
+    },
+    {
+      "id": "CREATIVE-PATH-REJECT-'refs/CONIN$'",
+      "ok": true,
+      "detail": "refs/CONIN$"
+    },
+    {
+      "id": "CREATIVE-AVAILABILITY-REJECTS-NOT-APPLICABLE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "CREATIVE-LOCK-INCOMPLETE-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "CREATIVE-LOCK-STALE-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "CREATIVE-LOCK-LOCKED-NULL-FP-REJECTED",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-BASE-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-SOURCE-OPTIONAL-NOT-IN-SCOPE-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-REJECT-requirement_state-MAYBE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-REJECT-scope_state-OUT",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-REJECT-availability-NOT_APPLICABLE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-REJECT-integrity_state-BROKEN",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-REJECT-verified_coverage-partial_but_ok",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-REVIEW-PENDING-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-REVIEW-REVIEWED-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-REVIEW-USER_SKIPPED-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-REVIEWED-WITHOUT-BASIS-REJECTED",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-SOURCE-PATH-TRAVERSAL-REJECTED",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-CONTRACT-PATH-DRIVE-REJECTED",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-EXECUTION-READY-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-EXECUTION-GENERATED-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "GATE-EXECUTION-FAILED-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "MIGRATION-COUNT-17",
+      "ok": true,
+      "detail": "{'artifact_condition_occurrences': 17, 'unique_artifact_conditions': 11, 'material_condition_occurrences': 3}"
+    },
+    {
+      "id": "MIGRATION-UNIQUE-11",
+      "ok": true,
+      "detail": "{'artifact_condition_occurrences': 17, 'unique_artifact_conditions': 11, 'material_condition_occurrences': 3}"
+    },
+    {
+      "id": "MIGRATION-MATERIAL-3",
+      "ok": true,
+      "detail": "{'artifact_condition_occurrences': 17, 'unique_artifact_conditions': 11, 'material_condition_occurrences': 3}"
+    },
+    {
+      "id": "V4-NO-THREE-FREE-ARTIFACTS",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REGISTRY-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATORS-REGISTRY-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATORS-STAGE-MODEL",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-001",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-001-sources.has_user_reference_material",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-002",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-002-task.task_type",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-003",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-003-task.task_type",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-004",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-004-task.task_type",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-005",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-005-review.ran",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-006",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-006-sources.has_user_reference_material",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-007",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-007-capability.claims_verified",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-008",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-008-shared_core.used",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-008-canon.registration_required",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-009",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-009-shared_core.used",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-010",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-010-shared_core.used",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-011",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-011-project.has_major_tradeoff",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-012",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-012-drama_plan.review_refs",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-013",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-013-review.ran",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-014",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-014-review.ran",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-015",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-015-story_master.exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-016",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-016-delivery.scope",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-LC-017",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-LC-017-review.ran",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MC-001",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-MC-001-task.task_type",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MC-002",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-MC-002-task.task_type",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MC-003",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-REF-MC-003-task.task_type",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-task.route-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-task.route-in",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-task.unit-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-task.unit-in",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-task.task_type-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-task.task_type-in",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-task.source_mode-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-task.source_mode-in",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-task.delivery_scope-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-task.delivery_scope-in",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-participation.audio.participation-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-participation.audio.participation-in",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-participation.lyrics.participation-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-participation.lyrics.participation-in",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-sources.has_user_reference_material-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-project.has_major_tradeoff-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-delivery.scope-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-delivery.scope-in",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-review.ran-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-capability.claims_verified-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-shared_core.used-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-canon.registration_required-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-drama_plan.review_refs-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-OP-story_master.exists-eq",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/music_analysis/required_when/any/0/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/music_analysis/required_when/any/1/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/music_analysis/analysis_scope_when/0/when",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/music_analysis/analysis_scope_when/1/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/music_analysis/analysis_scope_when/1/when/all/1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/music_analysis/analysis_scope_when/2/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/music_analysis/analysis_scope_when/2/when/all/1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/music_analysis/not_applicable_when/any/0/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/music_analysis/not_applicable_when/any/1/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/cuts_manifest/required_when/any/0/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/cuts_manifest/required_when/any/1/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/cuts_manifest/required_when/any/1/all/1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/cuts_manifest/not_applicable_when/any/0/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/cuts_manifest/not_applicable_when/any/1/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/cuts_manifest/not_applicable_when/any/2/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/artifact_contract_overrides/cuts_manifest/not_applicable_when/any/2/all/1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/source_mode_material_rules/0/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/task_types/music_only/conditional_materials/0/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/task_types/music_only/conditional_materials/1/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/task_type_resolution/0/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/task_type_resolution/0/when/all/1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "MATRIX-IN-ARRAY-$/routes/dance/task_type_resolution/1/when/all/0",
+      "ok": true,
+      "detail": "$/routes/dance/task_type_resolution/1/when/all/0"
+    },
+    {
+      "id": "AST-MATRIX-IN-$/routes/dance/task_type_resolution/1/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/task_type_resolution/1/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "MATRIX-IN-ARRAY-$/routes/dance/task_type_resolution/1/when/all/1",
+      "ok": true,
+      "detail": "$/routes/dance/task_type_resolution/1/when/all/1"
+    },
+    {
+      "id": "AST-MATRIX-IN-$/routes/dance/task_type_resolution/1/when/all/1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/task_type_resolution/1/when/all/1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "MATRIX-IN-ARRAY-$/routes/dance/task_type_resolution/2/when/all/0",
+      "ok": true,
+      "detail": "$/routes/dance/task_type_resolution/2/when/all/0"
+    },
+    {
+      "id": "AST-MATRIX-IN-$/routes/dance/task_type_resolution/2/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/task_type_resolution/2/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "MATRIX-IN-ARRAY-$/routes/dance/task_type_resolution/2/when/all/1",
+      "ok": true,
+      "detail": "$/routes/dance/task_type_resolution/2/when/all/1"
+    },
+    {
+      "id": "AST-MATRIX-IN-$/routes/dance/task_type_resolution/2/when/all/1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/task_type_resolution/2/when/all/1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "MATRIX-IN-ARRAY-$/routes/dance/unresolved_combinations/0/when/all/0",
+      "ok": true,
+      "detail": "$/routes/dance/unresolved_combinations/0/when/all/0"
+    },
+    {
+      "id": "AST-MATRIX-IN-$/routes/dance/unresolved_combinations/0/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/unresolved_combinations/0/when/all/0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "AST-MATRIX-LEAF-$/routes/dance/unresolved_combinations/0/when/all/1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "MATRIX-PATH-PATTERN-SYNC",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "MATRIX-NO-EMPTY-ALL-ANY",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "MATRIX-NO-EMPTY-ALL-ANY-DEEP",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "FIELD-TASK-TYPES-COVER-MATRIX",
+      "ok": true,
+      "detail": "{'image_analysis_only', 'episode', 'music_only', 'story_arc', 'silent_choreography', 'full_music_mv', 'full_source_motion_sequence'}"
+    },
+    {
+      "id": "FIELD-UNITS-COVER-MATRIX",
+      "ok": true,
+      "detail": "{'whole_music_work', 'episode', 'story_arc', 'image_analysis_request', 'full_source_motion_sequence'}"
+    },
+    {
+      "id": "ROUTE-VALIDATORS-UNIQUE-IDS",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-STAGES-dance.image-analysis-only-boundary",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-SCOPES-dance.image-analysis-only-boundary",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-ORIGIN-dance.image-analysis-only-boundary-core/quality/route-units.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-STAGES-drama.prompt-naming",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-SCOPES-drama.prompt-naming",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-ORIGIN-drama.prompt-naming-tools/check_deliverables.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-STAGES-drama.job-context-freshness",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-SCOPES-drama.job-context-freshness",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-ORIGIN-drama.job-context-freshness-tools/check_deliverables.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-STAGES-drama.series-completion",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-SCOPES-drama.series-completion",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-ORIGIN-drama.series-completion-tools/check_deliverables.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-STAGES-galgame.story-master-context",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-SCOPES-galgame.story-master-context",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-ORIGIN-galgame.story-master-context-tools/check_deliverables.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-STAGES-dance.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-SCOPES-dance.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-ORIGIN-dance.forbidden-artifacts-tools/check_deliverables.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-STAGES-drama.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-SCOPES-drama.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-ORIGIN-drama.forbidden-artifacts-tools/check_deliverables.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-STAGES-motion_transfer.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-SCOPES-motion_transfer.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-ORIGIN-motion_transfer.forbidden-artifacts-tools/check_deliverables.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-STAGES-galgame.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-SCOPES-galgame.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "ROUTE-VALIDATOR-ORIGIN-galgame.forbidden-artifacts-tools/check_deliverables.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "EXIT-CODES-FROZEN",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "EXIT-CODES-STALE-BLOCKED",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "EXIT-CODES-INCOMPLETE-BLOCKED",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a.png'",
+      "ok": true,
+      "detail": "ACCEPT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'中文/图.png'",
+      "ok": true,
+      "detail": "ACCEPT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'a/.hidden'",
+      "ok": true,
+      "detail": "ACCEPT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a b.png'",
+      "ok": true,
+      "detail": "ACCEPT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/./a.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs//a.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a.png/'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a//b.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/../a.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'../a.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'/abs/a.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs\\\\a.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'C:secret.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'C:/secret.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'\\\\\\\\server\\\\share\\\\x.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/NUL.txt'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/con'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/COM1.log'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/name.'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/name '",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/<bad>.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a\\x00b.txt'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a\\x1fb.txt'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a\\x7fb.txt'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a|b.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a?.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a*.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/a\"b.png'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/LPT1'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/clock$'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-PATH-'refs/CONIN$'",
+      "ok": true,
+      "detail": "REJECT"
+    },
+    {
+      "id": "C0-VECTOR-LOCK-UNLOCKED-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-LOCK-INCOMPLETE-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-LOCK-LOCKED-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-LOCK-STALE-VALID",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-LOCK-LOCKED-REJECT",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-AVAIL-PRESENT",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-AVAIL-MISSING",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-AVAIL-UNRESOLVED",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-AVAIL-NOT_APPLICABLE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-GATE-IN_SCOPE-REQUIRED-PRESENT",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-GATE-NOT_IN_SCOPE-OPTIONAL-PRESENT",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-GATE-UNRESOLVED-UNRESOLVED-UNRESOLVED",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-GATE-OUT-REQUIRED-PRESENT",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-GATE-IN_SCOPE-MAYBE-PRESENT",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-GATE-IN_SCOPE-REQUIRED-NOT_APPLICABLE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-COUNTS",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-VALIDATOR-dance.image-analysis-only-boundary",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-VALIDATOR-drama.prompt-naming",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-VALIDATOR-drama.job-context-freshness",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-VALIDATOR-drama.series-completion",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-VALIDATOR-galgame.story-master-context",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-VALIDATOR-dance.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-VALIDATOR-drama.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-VALIDATOR-motion_transfer.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C0-VECTOR-VALIDATOR-galgame.forbidden-artifacts",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/route-validators/v1",
+  "title": "route-validators/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "stage_model",
+    "validators"
+  ],
+  "properties": {
+    "schema": {
+      "const": "route-validators/v1"
+    },
+    "stage_model": {
+      "const": {
+        "design": "design_only",
+        "prompts": "prompts",
+        "build": "build",
+        "preflight": "build",
+        "generate": "generate"
+      }
+    },
+    "validators": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/validator"
+      }
+    }
+  },
+  "$defs": {
+    "legacyOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "locator"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "locator": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "validator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "validator_id",
+        "route",
+        "implementation_key",
+        "validator_version",
+        "stages",
+        "delivery_scopes",
+        "input_refs",
+        "emits",
+        "legacy_origins",
+        "disposition",
+        "test_ids"
+      ],
+      "properties": {
+        "validator_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "route": {
+          "enum": [
+            "dance",
+            "drama",
+            "motion_transfer",
+            "galgame"
+          ]
+        },
+        "implementation_key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "validator_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "design",
+              "prompts",
+              "build",
+              "preflight"
+            ]
+          }
+        },
+        "delivery_scopes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "design_only",
+              "prompts",
+              "build",
+              "generate"
+            ]
+          }
+        },
+        "task_types": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "input_refs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "emits": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "legacy_origins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/legacyOrigin"
+          }
+        },
+        "disposition": {
+          "const": "ROUTE_VALIDATOR"
+        },
+        "test_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "forbidden_paths": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,211 @@
+{
+  "schema": "condition-field-registry/v1",
+  "version": "1.0.0",
+  "fields": {
+    "task.route": {
+      "type": "string",
+      "enum": [
+        "dance",
+        "drama",
+        "motion_transfer",
+        "galgame"
+      ],
+      "allowed_ops": [
+        "eq",
+        "in"
+      ],
+      "source": "creative_context.task.route",
+      "missing": "UNRESOLVED",
+      "nullable": false
+    },
+    "task.unit": {
+      "type": "string",
+      "enum": [
+        "whole_music_work",
+        "image_analysis_request",
+        "episode",
+        "series",
+        "full_source_motion_sequence",
+        "story_arc",
+        "galgame_story"
+      ],
+      "allowed_ops": [
+        "eq",
+        "in"
+      ],
+      "source": "creative_context.task.unit",
+      "missing": "UNRESOLVED",
+      "nullable": false
+    },
+    "task.task_type": {
+      "type": "string",
+      "enum": [
+        "full_music_mv",
+        "music_only",
+        "silent_choreography",
+        "image_analysis_only",
+        "episode",
+        "full_source_motion_sequence",
+        "story_arc"
+      ],
+      "allowed_ops": [
+        "eq",
+        "in"
+      ],
+      "source": "creative_context.task.task_type",
+      "missing": "UNRESOLVED",
+      "nullable": false
+    },
+    "task.source_mode": {
+      "type": "string",
+      "enum": [
+        "create_from_image",
+        "create_from_full_song",
+        "reconstruct_from_video",
+        "analyze_image_only"
+      ],
+      "allowed_ops": [
+        "eq",
+        "in"
+      ],
+      "source": "creative_context.task.source_mode",
+      "missing": "UNRESOLVED",
+      "nullable": false
+    },
+    "task.delivery_scope": {
+      "type": "string",
+      "enum": [
+        "design_only",
+        "prompts",
+        "build",
+        "generate",
+        "analysis_only"
+      ],
+      "allowed_ops": [
+        "eq",
+        "in"
+      ],
+      "source": "creative_context.task.delivery_scope",
+      "missing": "UNRESOLVED",
+      "nullable": false
+    },
+    "participation.audio.participation": {
+      "type": "string",
+      "enum": [
+        "creative_basis",
+        "reference_only",
+        "not_used",
+        "absent"
+      ],
+      "allowed_ops": [
+        "eq",
+        "in"
+      ],
+      "source": "creative_context.participation.audio.participation",
+      "missing": "UNRESOLVED",
+      "nullable": false
+    },
+    "participation.lyrics.participation": {
+      "type": "string",
+      "enum": [
+        "creative_basis",
+        "reference_only",
+        "not_used",
+        "absent"
+      ],
+      "allowed_ops": [
+        "eq",
+        "in"
+      ],
+      "source": "creative_context.participation.lyrics.participation",
+      "missing": "UNRESOLVED",
+      "nullable": false
+    },
+    "sources.has_user_reference_material": {
+      "type": "boolean",
+      "allowed_ops": [
+        "eq"
+      ],
+      "source": "creative_context.sources[] with kind image/video",
+      "missing": "FALSE_IF_NO_DECLARED_SOURCE_ELSE_UNRESOLVED",
+      "nullable": false
+    },
+    "project.has_major_tradeoff": {
+      "type": "boolean",
+      "allowed_ops": [
+        "eq"
+      ],
+      "source": "task/common/decisions.jsonl existence",
+      "missing": "FALSE",
+      "nullable": false
+    },
+    "delivery.scope": {
+      "type": "string",
+      "enum": [
+        "text_playable",
+        "visual_complete"
+      ],
+      "allowed_ops": [
+        "eq",
+        "in"
+      ],
+      "source": "current delivery scope / gallery delivery profile",
+      "missing": "UNRESOLVED",
+      "nullable": false
+    },
+    "review.ran": {
+      "type": "boolean",
+      "allowed_ops": [
+        "eq"
+      ],
+      "source": "task/art-review.md or task/reviews/ existence",
+      "missing": "FALSE",
+      "nullable": false
+    },
+    "capability.claims_verified": {
+      "type": "boolean",
+      "allowed_ops": [
+        "eq"
+      ],
+      "source": "task/common/capability-registry.json verified claims",
+      "missing": "FALSE_IF_NO_REGISTRY_ELSE_UNRESOLVED",
+      "nullable": false
+    },
+    "shared_core.used": {
+      "type": "boolean",
+      "allowed_ops": [
+        "eq"
+      ],
+      "source": "task/common/reference-registry.json existence",
+      "missing": "FALSE",
+      "nullable": false
+    },
+    "canon.registration_required": {
+      "type": "boolean",
+      "allowed_ops": [
+        "eq"
+      ],
+      "source": "task/drama/canon* or task/common/reference-registry.json",
+      "missing": "FALSE_IF_NO_CANON_SOURCE_ELSE_UNRESOLVED",
+      "nullable": false
+    },
+    "drama_plan.review_refs": {
+      "type": "boolean",
+      "allowed_ops": [
+        "eq"
+      ],
+      "source": "task/drama/drama-plan.json.review_refs",
+      "missing": "FALSE_IF_PLAN_ABSENT_ELSE_UNRESOLVED",
+      "nullable": false
+    },
+    "story_master.exists": {
+      "type": "boolean",
+      "allowed_ops": [
+        "eq"
+      ],
+      "source": "task/galgame/story-master.json existence",
+      "missing": "FALSE",
+      "nullable": false
+    }
+  }
+}

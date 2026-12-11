@@ -1,0 +1,780 @@
+{
+  "schema_version": "0.10.0-B-test-vectors/v1",
+  "hash_and_range": {
+    "vector_id": "text-overlap-crlf-v1",
+    "raw_text_display": "甲\\r\\nAB\\r\\n乙",
+    "raw_byte_length": 12,
+    "normalized_text_display": "甲\\nAB\\n乙",
+    "normalized_byte_length": 10,
+    "total_lines": 3,
+    "source_sha256": "93ad688b523b7740f90fe77838b25bd700bf3d577daa962f600824ee39034932",
+    "read_ranges": [
+      {
+        "start_line": 1,
+        "end_line": 2,
+        "range_sha256": "aaca55cef636c2a93ec2151bcdcab70eff52661a457e44becbd9dcbe0dbeaee8",
+        "char_count": 5,
+        "source_sha256": "93ad688b523b7740f90fe77838b25bd700bf3d577daa962f600824ee39034932"
+      },
+      {
+        "start_line": 2,
+        "end_line": 3,
+        "range_sha256": "4e4450077c538e33aaaf16e7756f2da257b2d96c2d6ce53c12c5d0822354a40a",
+        "char_count": 4,
+        "source_sha256": "93ad688b523b7740f90fe77838b25bd700bf3d577daa962f600824ee39034932"
+      }
+    ],
+    "merged_coverage": [
+      [
+        1,
+        3
+      ]
+    ],
+    "coverage_result": "full",
+    "assertions": [
+      "overlap is permitted",
+      "union must cover 1..total_lines without gaps",
+      "each range hash and char_count is independently verified"
+    ]
+  },
+  "fingerprint": {
+    "payload": {
+      "route": "dance",
+      "task_type": "music_only",
+      "source_mode": "create_from_image",
+      "participation": {
+        "audio": "creative_basis",
+        "lyrics": "not_used"
+      },
+      "required_source_hashes": [
+        {
+          "source_id": "audio_main",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "read_range_hashes": [
+        {
+          "source_id": "action_library",
+          "start_line": 1,
+          "end_line": 3,
+          "range_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ],
+      "required_artifact_hashes": [
+        {
+          "artifact_id": "cuts_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      ]
+    },
+    "canonical_json": "{\"participation\":{\"audio\":\"creative_basis\",\"lyrics\":\"not_used\"},\"read_range_hashes\":[{\"end_line\":3,\"range_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"source_id\":\"action_library\",\"start_line\":1}],\"required_artifact_hashes\":[{\"artifact_id\":\"cuts_manifest\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"required_source_hashes\":[{\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source_id\":\"audio_main\"}],\"route\":\"dance\",\"source_mode\":\"create_from_image\",\"task_type\":\"music_only\"}",
+    "sha256": "56d4ae1255d1a28792cc1dee61878b215952bfa93dd3c45aa930345c78777ab1"
+  },
+  "task_type_matrix": [
+    {
+      "id": "D01_full_music_mv_valid",
+      "route": "dance",
+      "task_type": "full_music_mv",
+      "source_mode": "create_from_image",
+      "audio": "creative_basis",
+      "lyrics": "creative_basis",
+      "expected": "VALID",
+      "requires": [
+        "audio",
+        "lyrics",
+        "lyric_analysis",
+        "music_analysis(full)",
+        "cuts_manifest"
+      ]
+    },
+    {
+      "id": "D02_full_music_mv_lyrics_reference_conflict",
+      "route": "dance",
+      "task_type": "full_music_mv",
+      "source_mode": "create_from_full_song",
+      "audio": "creative_basis",
+      "lyrics": "reference_only",
+      "expected": "CONFLICT"
+    },
+    {
+      "id": "D03_music_only_full_analysis_valid",
+      "route": "dance",
+      "task_type": "music_only",
+      "source_mode": "create_from_image",
+      "audio": "creative_basis",
+      "lyrics": "absent",
+      "expected": "VALID",
+      "requires": [
+        "audio",
+        "music_analysis(full)",
+        "cuts_manifest"
+      ],
+      "does_not_require": [
+        "lyric_analysis"
+      ]
+    },
+    {
+      "id": "D04_music_only_reference_analysis_valid",
+      "route": "dance",
+      "task_type": "music_only",
+      "source_mode": "create_from_image",
+      "audio": "reference_only",
+      "lyrics": "not_used",
+      "expected": "VALID",
+      "requires": [
+        "audio",
+        "music_analysis(reference)"
+      ],
+      "does_not_require": [
+        "cuts_manifest",
+        "lyric_analysis"
+      ]
+    },
+    {
+      "id": "D05_silent_choreography_valid",
+      "route": "dance",
+      "task_type": "silent_choreography",
+      "source_mode": "create_from_image",
+      "audio": "absent",
+      "lyrics": "not_used",
+      "expected": "VALID",
+      "does_not_require": [
+        "music_analysis",
+        "cuts_manifest",
+        "lyric_analysis"
+      ]
+    },
+    {
+      "id": "D06_silent_audio_reference_conflict",
+      "route": "dance",
+      "task_type": "silent_choreography",
+      "source_mode": "create_from_image",
+      "audio": "reference_only",
+      "lyrics": "absent",
+      "expected": "CONFLICT"
+    },
+    {
+      "id": "D07_image_analysis_only_valid",
+      "route": "dance",
+      "task_type": "image_analysis_only",
+      "source_mode": "analyze_image_only",
+      "audio": "absent",
+      "lyrics": "absent",
+      "delivery_scope": "analysis_only",
+      "expected": "VALID",
+      "requires": [
+        "creative_context",
+        "image_analysis"
+      ],
+      "forbidden": [
+        "dance_composition",
+        "storyboard",
+        "prompts",
+        "project"
+      ]
+    },
+    {
+      "id": "D08_image_source_mode_wrong_task_type",
+      "route": "dance",
+      "task_type": "silent_choreography",
+      "source_mode": "analyze_image_only",
+      "audio": "absent",
+      "lyrics": "absent",
+      "expected": "CONFLICT"
+    },
+    {
+      "id": "D09_lyrics_only_creative_basis",
+      "route": "dance",
+      "task_type": null,
+      "source_mode": "create_from_image",
+      "audio": "absent",
+      "lyrics": "creative_basis",
+      "expected": "UNRESOLVED",
+      "reason": "NO_TASK_TYPE_FOR_LYRICS_CREATIVE_BASIS_WITHOUT_AUDIO_CREATIVE_BASIS"
+    },
+    {
+      "id": "D10_unknown_task_type",
+      "route": "dance",
+      "task_type": "dance",
+      "source_mode": "create_from_image",
+      "audio": "creative_basis",
+      "lyrics": "not_used",
+      "expected": "UNRESOLVED",
+      "reason": "UNKNOWN_TASK_TYPE_NOT_NOT_APPLICABLE"
+    },
+    {
+      "id": "D11_missing_participation",
+      "route": "dance",
+      "task_type": "music_only",
+      "source_mode": "create_from_image",
+      "audio": null,
+      "lyrics": "absent",
+      "expected": "UNRESOLVED"
+    },
+    {
+      "id": "D12_dance_video_reconstruction",
+      "route": "dance",
+      "task_type": "silent_choreography",
+      "source_mode": "reconstruct_from_video",
+      "audio": "absent",
+      "lyrics": "not_used",
+      "expected": "VALID",
+      "requires_materials": [
+        "source_videos"
+      ],
+      "does_not_require_artifacts": [
+        "motion_sequence",
+        "transfer_plan"
+      ]
+    },
+    {
+      "id": "R01_drama_route",
+      "route": "drama",
+      "task_type": "episode",
+      "source_mode": null,
+      "expected": "VALID"
+    },
+    {
+      "id": "R02_drama_policy_not_source_mode",
+      "route": "drama",
+      "task_type": "episode",
+      "source_mode": "strict",
+      "expected": "CONFLICT"
+    },
+    {
+      "id": "R03_motion_transfer_route",
+      "route": "motion_transfer",
+      "task_type": "full_source_motion_sequence",
+      "source_mode": null,
+      "expected": "VALID"
+    },
+    {
+      "id": "R04_motion_sequence_mode_not_source_mode",
+      "route": "motion_transfer",
+      "task_type": "full_source_motion_sequence",
+      "source_mode": "multi_continuous",
+      "expected": "CONFLICT"
+    },
+    {
+      "id": "R05_galgame_route",
+      "route": "galgame",
+      "task_type": "story_arc",
+      "source_mode": null,
+      "expected": "VALID"
+    },
+    {
+      "id": "R06_unknown_route_task_condition",
+      "route": "dance",
+      "task_type": null,
+      "source_mode": "create_from_image",
+      "expected": "UNRESOLVED"
+    }
+  ],
+  "composition_origin_aggregation": [
+    {
+      "id": "C01_all_original_no_chain_empty_trace",
+      "actions": [
+        {
+          "origin": "original",
+          "chain": null
+        },
+        {
+          "origin": "original",
+          "chain": null
+        }
+      ],
+      "trace_entries": [],
+      "expected": "original"
+    },
+    {
+      "id": "C02_all_library_derived_trace_complete",
+      "actions": [
+        {
+          "origin": "library_derived",
+          "chain": "A1",
+          "trace_ref": "K1"
+        },
+        {
+          "origin": "library_derived",
+          "chain": "B2",
+          "trace_ref": "K2"
+        }
+      ],
+      "trace_entries": [
+        "K1",
+        "K2"
+      ],
+      "expected": "library_derived"
+    },
+    {
+      "id": "C03_adapted_plus_original",
+      "actions": [
+        {
+          "origin": "adapted",
+          "chain": "C3",
+          "trace_ref": "K3"
+        },
+        {
+          "origin": "original",
+          "chain": null
+        }
+      ],
+      "trace_entries": [
+        "K3"
+      ],
+      "expected": "mixed"
+    },
+    {
+      "id": "C04_chain_cannot_be_original",
+      "actions": [
+        {
+          "origin": "original",
+          "chain": "A1"
+        }
+      ],
+      "trace_entries": [],
+      "declared_work_origin": "original",
+      "expected": "CONFLICT"
+    },
+    {
+      "id": "C05_trace_nonempty_cannot_be_original",
+      "actions": [
+        {
+          "origin": "original",
+          "chain": null
+        }
+      ],
+      "trace_entries": [
+        "K1"
+      ],
+      "declared_work_origin": "original",
+      "expected": "CONFLICT"
+    },
+    {
+      "id": "C06_library_origin_empty_trace",
+      "actions": [
+        {
+          "origin": "library_derived",
+          "chain": "A1",
+          "trace_ref": "K1"
+        }
+      ],
+      "trace_entries": [],
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "C07_missing_action_origin",
+      "actions": [
+        {
+          "chain": null
+        }
+      ],
+      "trace_entries": [],
+      "expected": "UNRESOLVED"
+    }
+  ],
+  "verification": {
+    "creative_context_positive": [
+      {
+        "id": "full_music_mv_song",
+        "valid": true
+      },
+      {
+        "id": "music_only_full",
+        "valid": true
+      },
+      {
+        "id": "silent_image",
+        "valid": true
+      },
+      {
+        "id": "image_analysis_only",
+        "valid": true
+      },
+      {
+        "route": "drama",
+        "valid": true
+      },
+      {
+        "route": "motion_transfer",
+        "valid": true
+      },
+      {
+        "route": "galgame",
+        "valid": true
+      }
+    ],
+    "creative_context_negative": [
+      {
+        "id": "silent_audio_reference",
+        "rejected": true,
+        "error_count": 1
+      },
+      {
+        "id": "full_music_lyrics_not_basis",
+        "rejected": true,
+        "error_count": 1
+      },
+      {
+        "id": "analyze_image_wrong_task",
+        "rejected": true,
+        "error_count": 4
+      },
+      {
+        "id": "wrong_image_analysis_unit",
+        "rejected": true,
+        "error_count": 3
+      },
+      {
+        "id": "analysis_only_wrong_type",
+        "rejected": true,
+        "error_count": 4
+      },
+      {
+        "id": "full_song_with_reference_only_audio",
+        "rejected": true,
+        "error_count": 1
+      },
+      {
+        "id": "silent_with_full_song_source_mode",
+        "rejected": true,
+        "error_count": 3
+      }
+    ],
+    "music_analysis_positive": [
+      "full_complete",
+      "reference_complete",
+      "full_partial",
+      "reference_partial"
+    ],
+    "composition_origin": [
+      {
+        "id": "C01_all_original_no_chain_empty_trace",
+        "actual": "original",
+        "expected": "original",
+        "pass": true
+      },
+      {
+        "id": "C02_all_library_derived_trace_complete",
+        "actual": "library_derived",
+        "expected": "library_derived",
+        "pass": true
+      },
+      {
+        "id": "C03_adapted_plus_original",
+        "actual": "mixed",
+        "expected": "mixed",
+        "pass": true
+      },
+      {
+        "id": "C04_chain_cannot_be_original",
+        "actual": "CONFLICT",
+        "expected": "CONFLICT",
+        "pass": true
+      },
+      {
+        "id": "C05_trace_nonempty_cannot_be_original",
+        "actual": "CONFLICT",
+        "expected": "CONFLICT",
+        "pass": true
+      },
+      {
+        "id": "C06_library_origin_empty_trace",
+        "actual": "BLOCKED",
+        "expected": "BLOCKED",
+        "pass": true
+      },
+      {
+        "id": "C07_missing_action_origin",
+        "actual": "UNRESOLVED",
+        "expected": "UNRESOLVED",
+        "pass": true
+      }
+    ],
+    "strong_kleene_truth_tables": "PASS",
+    "task_source_mode_partition": "PASS",
+    "artifact_contract_overrides": [
+      {
+        "task_type": "full_music_mv",
+        "audio": "creative_basis",
+        "music_analysis_required": "TRUE",
+        "cuts_manifest_required": "TRUE"
+      },
+      {
+        "task_type": "music_only",
+        "audio": "creative_basis",
+        "music_analysis_required": "TRUE",
+        "cuts_manifest_required": "TRUE"
+      },
+      {
+        "task_type": "music_only",
+        "audio": "reference_only",
+        "music_analysis_required": "TRUE",
+        "cuts_manifest_required": "FALSE"
+      },
+      {
+        "task_type": "silent_choreography",
+        "audio": "absent",
+        "music_analysis_required": "FALSE",
+        "cuts_manifest_required": "FALSE"
+      },
+      {
+        "task_type": "image_analysis_only",
+        "audio": "absent",
+        "music_analysis_required": "FALSE",
+        "cuts_manifest_required": "FALSE"
+      }
+    ],
+    "a_stage_cross_checks": "9/9 PASS",
+    "b_rev2": {
+      "schema_meta": "PASS",
+      "content_class_vectors": "PASS",
+      "path_security_vectors": "PASS",
+      "manifest_range_vectors": "PASS",
+      "condition_ast_vectors": "PASS",
+      "note": "These are acceptance vectors; resolver-level checks still require implementation."
+    }
+  },
+  "content_class_vectors": [
+    {
+      "id": "CC01_lyrics_text_full",
+      "kind": "lyrics",
+      "content_class": "text",
+      "declared_coverage": "full",
+      "read_ranges": 1,
+      "expected": "VALID"
+    },
+    {
+      "id": "CC02_script_text_partial",
+      "kind": "script",
+      "content_class": "text",
+      "declared_coverage": "partial",
+      "read_ranges": 1,
+      "expected": "VALID"
+    },
+    {
+      "id": "CC03_other_text_none",
+      "kind": "other",
+      "content_class": "text",
+      "declared_coverage": "none",
+      "read_ranges": 0,
+      "expected": "VALID"
+    },
+    {
+      "id": "CC04_binary_no_ranges",
+      "kind": "image",
+      "content_class": "binary",
+      "declared_coverage": null,
+      "read_ranges": 0,
+      "expected": "VALID"
+    },
+    {
+      "id": "CC05_binary_with_ranges",
+      "kind": "image",
+      "content_class": "binary",
+      "declared_coverage": "full",
+      "read_ranges": 1,
+      "expected": "REJECT"
+    },
+    {
+      "id": "CC06_text_missing_coverage",
+      "kind": "lyrics",
+      "content_class": "text",
+      "declared_coverage": null,
+      "read_ranges": 0,
+      "expected": "REJECT"
+    },
+    {
+      "id": "CC07_other_unknown",
+      "kind": "other",
+      "content_class": "unknown",
+      "declared_coverage": "unknown",
+      "read_ranges": 0,
+      "expected": "VALID"
+    },
+    {
+      "id": "CC08_unknown_claimed_full",
+      "kind": "other",
+      "content_class": "unknown",
+      "declared_coverage": "full",
+      "read_ranges": 1,
+      "expected": "REJECT"
+    }
+  ],
+  "path_security_vectors": [
+    {
+      "path": "refs\\..\\secret.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/..\\secret.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "C:secret.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "C:foo/bar.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "C:/secret.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "\\\\server\\share\\x.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "../secret.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/../secret.png",
+      "expected": "REJECT"
+    },
+    {
+      "path": "refs/a.png",
+      "expected": "ACCEPT"
+    },
+    {
+      "path": "中文/图.png",
+      "expected": "ACCEPT"
+    }
+  ],
+  "resolver_negatives": [
+    {
+      "id": "RV01_duplicate_source_id",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "RV02_ai_written_integrity_intact",
+      "expected": "IGNORED_AND_RECHECKED"
+    },
+    {
+      "id": "RV03_ai_written_required_by_contract_false",
+      "expected": "IGNORED"
+    },
+    {
+      "id": "RV04_symlink_escape",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "RV05_unknown_condition_not_false",
+      "expected": "UNRESOLVED"
+    }
+  ],
+  "manifest_range_vectors": [
+    {
+      "id": "MR01_range_only",
+      "local_start": 0,
+      "local_end": 1,
+      "event_refs": [],
+      "expected": "VALID"
+    },
+    {
+      "id": "MR02_event_only",
+      "local_start": null,
+      "local_end": null,
+      "event_refs": [
+        "e1"
+      ],
+      "expected": "VALID"
+    },
+    {
+      "id": "MR03_range_and_event",
+      "local_start": 0,
+      "local_end": 1,
+      "event_refs": [
+        "e1"
+      ],
+      "expected": "VALID"
+    },
+    {
+      "id": "MR04_neither",
+      "local_start": null,
+      "local_end": null,
+      "event_refs": [],
+      "expected": "REJECT"
+    },
+    {
+      "id": "MR05_only_start",
+      "local_start": 0,
+      "local_end": null,
+      "event_refs": [],
+      "expected": "REJECT"
+    },
+    {
+      "id": "MR06_only_end",
+      "local_start": null,
+      "local_end": 1,
+      "event_refs": [],
+      "expected": "REJECT"
+    }
+  ],
+  "condition_ast_vectors": [
+    {
+      "id": "CA01_leaf_eq",
+      "ast": {
+        "field": "task.task_type",
+        "op": "eq",
+        "value": "music_only"
+      },
+      "expected": "VALID"
+    },
+    {
+      "id": "CA02_leaf_in",
+      "ast": {
+        "field": "participation.audio.participation",
+        "op": "in",
+        "value": [
+          "creative_basis",
+          "reference_only"
+        ]
+      },
+      "expected": "VALID"
+    },
+    {
+      "id": "CA03_all",
+      "ast": {
+        "all": [
+          {
+            "field": "task.task_type",
+            "op": "eq",
+            "value": "music_only"
+          }
+        ]
+      },
+      "expected": "VALID"
+    },
+    {
+      "id": "CA04_not",
+      "ast": {
+        "not": {
+          "field": "task.task_type",
+          "op": "eq",
+          "value": "silent_choreography"
+        }
+      },
+      "expected": "VALID"
+    },
+    {
+      "id": "CA05_in_scalar",
+      "ast": {
+        "field": "x",
+        "op": "in",
+        "value": "x"
+      },
+      "expected": "REJECT"
+    },
+    {
+      "id": "CA06_empty_all",
+      "ast": {
+        "all": []
+      },
+      "expected": "REJECT"
+    }
+  ]
+}
+

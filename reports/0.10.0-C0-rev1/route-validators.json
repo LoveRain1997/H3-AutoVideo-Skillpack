@@ -1,0 +1,343 @@
+{
+  "schema": "route-validators/v1",
+  "stage_model": {
+    "design": "design_only",
+    "prompts": "prompts",
+    "build": "build",
+    "preflight": "build",
+    "generate": "generate"
+  },
+  "validators": [
+    {
+      "validator_id": "dance.image-analysis-only-boundary",
+      "route": "dance",
+      "implementation_key": "dance.image_analysis_only_boundary",
+      "validator_version": "1.0.0",
+      "stages": [
+        "design"
+      ],
+      "delivery_scopes": [
+        "design_only"
+      ],
+      "task_types": [
+        "image_analysis_only"
+      ],
+      "input_refs": [
+        "creative_context",
+        "image_analysis"
+      ],
+      "emits": [
+        "IMAGE_ANALYSIS_SCOPE_VIOLATION"
+      ],
+      "legacy_origins": [
+        {
+          "file": "core/quality/route-units.json",
+          "locator": "routes.dance.artifact_contract"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_dance_image_analysis_only_boundary"
+      ]
+    },
+    {
+      "validator_id": "drama.prompt-naming",
+      "route": "drama",
+      "implementation_key": "drama.prompt_naming",
+      "validator_version": "1.0.0",
+      "stages": [
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "prompts"
+      ],
+      "emits": [
+        "DRAMA_PROMPT_NAMING"
+      ],
+      "legacy_origins": [
+        {
+          "file": "tools/check_deliverables.py",
+          "locator": "L311-L316"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_drama_prompt_naming"
+      ]
+    },
+    {
+      "validator_id": "drama.job-context-freshness",
+      "route": "drama",
+      "implementation_key": "drama.job_context_freshness",
+      "validator_version": "1.0.0",
+      "stages": [
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "drama_plan",
+        "job_contexts"
+      ],
+      "emits": [
+        "DRAMA_JOB_CONTEXT_STALE",
+        "DRAMA_JOB_CONTEXT_NO_HASH"
+      ],
+      "legacy_origins": [
+        {
+          "file": "tools/check_deliverables.py",
+          "locator": "L318-L347"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_drama_job_context_freshness"
+      ]
+    },
+    {
+      "validator_id": "drama.series-completion",
+      "route": "drama",
+      "implementation_key": "drama.series_completion",
+      "validator_version": "1.0.0",
+      "stages": [
+        "design",
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "design_only",
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "project.manifest.series",
+        "series.episodes"
+      ],
+      "emits": [
+        "DRAMA_SERIES_EMPTY",
+        "DRAMA_SERIES_INCOMPLETE",
+        "DRAMA_SERIES_EPISODE_MISSING"
+      ],
+      "legacy_origins": [
+        {
+          "file": "tools/check_deliverables.py",
+          "locator": "L349-L380"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_drama_series_completion"
+      ]
+    },
+    {
+      "validator_id": "galgame.story-master-context",
+      "route": "galgame",
+      "implementation_key": "galgame.story_master_context",
+      "validator_version": "1.0.0",
+      "stages": [
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "story_master"
+      ],
+      "emits": [
+        "GALGAME_STORY_MASTER_MISSING"
+      ],
+      "legacy_origins": [
+        {
+          "file": "tools/check_deliverables.py",
+          "locator": "L220-L222"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_galgame_story_master_context"
+      ]
+    },
+    {
+      "validator_id": "dance.forbidden-artifacts",
+      "route": "dance",
+      "implementation_key": "dance.forbidden_artifacts",
+      "validator_version": "1.0.0",
+      "stages": [
+        "design",
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "design_only",
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "artifact_paths"
+      ],
+      "emits": [
+        "FORBIDDEN_ARTIFACT_PRESENT"
+      ],
+      "legacy_origins": [
+        {
+          "file": "tools/check_deliverables.py",
+          "locator": "L403-L405"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_dance_forbidden_artifacts"
+      ],
+      "forbidden_paths": [
+        "task/choreography.json",
+        "task/h3-segments.json",
+        "task/time_contract.json",
+        "task/compile_status.json",
+        "task/workflow-analysis.json",
+        "task/prompt_audit.json",
+        "task/art-review-upgrade.json"
+      ]
+    },
+    {
+      "validator_id": "drama.forbidden-artifacts",
+      "route": "drama",
+      "implementation_key": "drama.forbidden_artifacts",
+      "validator_version": "1.0.0",
+      "stages": [
+        "design",
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "design_only",
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "artifact_paths"
+      ],
+      "emits": [
+        "FORBIDDEN_ARTIFACT_PRESENT"
+      ],
+      "legacy_origins": [
+        {
+          "file": "tools/check_deliverables.py",
+          "locator": "L406-L407"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_drama_forbidden_artifacts"
+      ],
+      "forbidden_paths": [
+        "task/episode-status.md",
+        "task/series-progress.md",
+        "task/prompt_audit.json",
+        "task/choreography.json"
+      ]
+    },
+    {
+      "validator_id": "motion_transfer.forbidden-artifacts",
+      "route": "motion_transfer",
+      "implementation_key": "motion_transfer.forbidden_artifacts",
+      "validator_version": "1.0.0",
+      "stages": [
+        "design",
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "design_only",
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "artifact_paths"
+      ],
+      "emits": [
+        "FORBIDDEN_ARTIFACT_PRESENT"
+      ],
+      "legacy_origins": [
+        {
+          "file": "tools/check_deliverables.py",
+          "locator": "L408-L409"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_motion_transfer_forbidden_artifacts"
+      ],
+      "forbidden_paths": [
+        "task/video_forensics.json",
+        "task/choreography_breakdown.json",
+        "task/segment_plan.json"
+      ]
+    },
+    {
+      "validator_id": "galgame.forbidden-artifacts",
+      "route": "galgame",
+      "implementation_key": "galgame.forbidden_artifacts",
+      "validator_version": "1.0.0",
+      "stages": [
+        "design",
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "design_only",
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "artifact_paths"
+      ],
+      "emits": [
+        "FORBIDDEN_ARTIFACT_PRESENT"
+      ],
+      "legacy_origins": [
+        {
+          "file": "tools/check_deliverables.py",
+          "locator": "L410-L411"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_galgame_forbidden_artifacts"
+      ],
+      "forbidden_paths": [
+        "task/character_bible.md",
+        "task/world_scene_bible.md",
+        "task/route_graph.md",
+        "task/route_graph.json",
+        "task/visual_asset_plan.md",
+        "task/knowledge_trace.json"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,653 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "music-analysis/v2",
+  "description": "分离 full 创作分析与 reference 参考分析；凡属精确时间事实均引用 cuts_manifest，不建立第二条音乐时间轴。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "audio_source_id",
+    "analysis_scope",
+    "analysis_status",
+    "summary"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "music-analysis/v2"
+    },
+    "audio_source_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "analysis_scope": {
+      "enum": [
+        "full",
+        "reference"
+      ]
+    },
+    "analysis_status": {
+      "enum": [
+        "complete",
+        "partial",
+        "unavailable"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "full_analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tempo": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "bpm",
+            "confidence"
+          ],
+          "properties": {
+            "bpm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "confidence": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "perceived_tempo": {
+              "type": "string"
+            }
+          }
+        },
+        "meter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rhythmic_character": {
+          "type": "string",
+          "minLength": 1
+        },
+        "section_readings": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "interpretation",
+              "manifest_ranges"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "interpretation": {
+                "type": "string",
+                "minLength": 1
+              },
+              "energy": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "rising",
+                  "falling",
+                  "variable",
+                  "not_applicable"
+                ]
+              },
+              "manifest_ranges": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "segment_id"
+                  ],
+                  "properties": {
+                    "segment_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "local_start": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "local_end": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "event_refs": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "anyOf": [
+                    {
+                      "required": [
+                        "local_start",
+                        "local_end"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "event_refs"
+                      ]
+                    }
+                  ],
+                  "dependentRequired": {
+                    "local_start": [
+                      "local_end"
+                    ],
+                    "local_end": [
+                      "local_start"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "phrase_readings": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "interpretation",
+              "manifest_ranges"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "interpretation": {
+                "type": "string",
+                "minLength": 1
+              },
+              "energy": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "rising",
+                  "falling",
+                  "variable",
+                  "not_applicable"
+                ]
+              },
+              "manifest_ranges": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "segment_id"
+                  ],
+                  "properties": {
+                    "segment_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "local_start": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "local_end": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "event_refs": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "anyOf": [
+                    {
+                      "required": [
+                        "local_start",
+                        "local_end"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "event_refs"
+                      ]
+                    }
+                  ],
+                  "dependentRequired": {
+                    "local_start": [
+                      "local_end"
+                    ],
+                    "local_end": [
+                      "local_start"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "instrumentation": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "vocal_character": {
+          "type": "string"
+        },
+        "dynamic_arc": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "creative_consequences": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "cuts_manifest_path": {
+          "const": "task/cuts_manifest.json"
+        },
+        "cuts_manifest_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "本次分析所依据的 cuts_manifest 内容哈希；manifest 变化后分析失效。"
+        }
+      }
+    },
+    "reference_analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reference_goal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "category",
+              "observation"
+            ],
+            "properties": {
+              "category": {
+                "enum": [
+                  "genre",
+                  "mood",
+                  "energy",
+                  "vocal",
+                  "instrumentation",
+                  "production",
+                  "style",
+                  "other"
+                ]
+              },
+              "observation": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "creative_relevance": {
+          "type": "string",
+          "minLength": 1
+        },
+        "not_used_for": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "unavailable_reason": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "analysis_scope",
+          "analysis_status"
+        ],
+        "properties": {
+          "analysis_scope": {
+            "const": "full"
+          },
+          "analysis_status": {
+            "enum": [
+              "complete",
+              "partial"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "full_analysis"
+        ],
+        "not": {
+          "required": [
+            "reference_analysis"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "analysis_scope",
+          "analysis_status"
+        ],
+        "properties": {
+          "analysis_scope": {
+            "const": "reference"
+          },
+          "analysis_status": {
+            "enum": [
+              "complete",
+              "partial"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "reference_analysis"
+        ],
+        "not": {
+          "required": [
+            "full_analysis"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "analysis_scope",
+          "analysis_status"
+        ],
+        "properties": {
+          "analysis_scope": {
+            "const": "full"
+          },
+          "analysis_status": {
+            "const": "complete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "full_analysis": {
+            "required": [
+              "creative_consequences",
+              "cuts_manifest_path",
+              "cuts_manifest_sha256",
+              "dynamic_arc",
+              "instrumentation",
+              "meter",
+              "phrase_readings",
+              "rhythmic_character",
+              "section_readings",
+              "tempo"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "analysis_scope",
+          "analysis_status"
+        ],
+        "properties": {
+          "analysis_scope": {
+            "const": "reference"
+          },
+          "analysis_status": {
+            "const": "complete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reference_analysis": {
+            "required": [
+              "reference_goal",
+              "observations",
+              "creative_relevance",
+              "not_used_for"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "analysis_scope",
+          "analysis_status"
+        ],
+        "properties": {
+          "analysis_scope": {
+            "const": "full"
+          },
+          "analysis_status": {
+            "const": "partial"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "full_analysis": {
+            "anyOf": [
+              {
+                "required": [
+                  "tempo"
+                ]
+              },
+              {
+                "required": [
+                  "meter"
+                ]
+              },
+              {
+                "required": [
+                  "rhythmic_character"
+                ]
+              },
+              {
+                "required": [
+                  "section_readings"
+                ]
+              },
+              {
+                "required": [
+                  "phrase_readings"
+                ]
+              },
+              {
+                "required": [
+                  "instrumentation"
+                ]
+              },
+              {
+                "required": [
+                  "dynamic_arc"
+                ]
+              },
+              {
+                "required": [
+                  "creative_consequences"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "analysis_scope",
+          "analysis_status"
+        ],
+        "properties": {
+          "analysis_scope": {
+            "const": "reference"
+          },
+          "analysis_status": {
+            "const": "partial"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reference_analysis": {
+            "required": [
+              "reference_goal",
+              "observations"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "analysis_status"
+        ],
+        "properties": {
+          "analysis_status": {
+            "const": "complete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "gaps": {
+            "maxItems": 0
+          }
+        },
+        "not": {
+          "required": [
+            "unavailable_reason"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "analysis_status"
+        ],
+        "properties": {
+          "analysis_status": {
+            "const": "partial"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "gaps"
+        ],
+        "properties": {
+          "gaps": {
+            "minItems": 1
+          }
+        },
+        "not": {
+          "required": [
+            "unavailable_reason"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "analysis_status"
+        ],
+        "properties": {
+          "analysis_status": {
+            "const": "unavailable"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "unavailable_reason"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "full_analysis"
+              ]
+            },
+            {
+              "required": [
+                "reference_analysis"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
