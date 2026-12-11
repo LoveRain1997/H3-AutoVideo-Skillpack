@@ -975,10 +975,101 @@ def check(a: argparse.Namespace) -> int:
     return 0
 
 
+def help_params(text: str) -> set[str]:
+    """从 render --help 里抽出所有 --flag。只认短横线写法，不猜同义词。"""
+    return set(re.findall(r"(?<![\w-])--[a-z0-9][a-z0-9-]*", text or ""))
+
+
+# 这些参数是通用管道项或进程参数，不指向某项“能力”，登记里不要求出现。
+# 只把真正改变“能做什么”的开关留给 unregistered 清单，否则噪声会淹掉真缺口。
+GENERIC_PARAMS = frozenset((
+    "--help", "--version", "--prompt", "--prompt-neg", "--seed", "--size", "--width",
+    "--height", "--frames", "--steps", "--cfg", "--shift", "--knots", "--sampler",
+    "--checkpoint", "--quant", "--lora", "--preset", "--name", "--crf", "--pix-fmt",
+    "--ref", "--output", "-o",
+    # 进程 / 传输 / 落盘
+    "--listen", "--port", "--request", "--json", "--device", "--dtype", "--format",
+    "--in", "--out", "--key", "--retention", "--description", "--models",
+    # 显存与调度
+    "--vram-budget", "--qkv-chunk", "--preload-codecs", "--cuda-graph", "--act-scales",
+    "--hadamard", "--diff-diffusion", "--facefix",
+    # 分窗：只认 serve 启动参数，不是能力位
+    "--window-frames", "--window-overlap", "--window-rope", "--window-blend",
+))
+
+
+def cmd_drift(a: argparse.Namespace) -> int:
+    """用当前二进制的 render --help 反查登记，找出“登记说有、实际没有”和“实际有、没人登记”。
+
+    只读：跑一次 --help，不加载权重、不起服务。测试可用 --help-text 注入固定文本。
+    """
+    text = getattr(a, "help_text", None)
+    source = "injected"
+    if not text:
+        binp = getattr(a, "tela_bin", None) or os.environ.get("TELA_BIN") or "tela"
+        if not (Path(binp).is_file() or shutil.which(binp)):
+            out = {"ok": False, "schema": "tela-capability-drift/v1",
+                   "probe_error": f"找不到 tela：{binp}"}
+            print(json.dumps(out, ensure_ascii=True, indent=2) if a.json else "ERROR 找不到 tela")
+            return 2
+        r = subprocess.run([binp, "render", "--help"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=60)
+        text = (r.stdout or "") + (r.stderr or "")
+        source = "tela render --help"
+    avail = help_params(text)
+    if not avail:
+        out = {"ok": False, "schema": "tela-capability-drift/v1",
+               "probe_error": f"{source} 里没解析出任何 --flag"}
+        print(json.dumps(out, ensure_ascii=True, indent=2) if a.json else "ERROR 没解析出参数")
+        return 2
+
+    units = (read_json(PROFILES, "权重清单").get("capability_units") or {}).get("units") or {}
+    registered = set()
+    rows, bad = [], 0
+    for task in sorted(units):
+        up = units[task].get("upstream") or {}
+        params = [str(p) for p in (up.get("params") or [])]
+        registered.update(params)
+        missing = [p for p in params if p not in avail]
+        supported = up.get("supported")
+        if supported is False and params:
+            verdict = "contradiction"      # 说基线没入口，却挂了参数
+        elif supported is True and missing:
+            verdict = "drift"              # 说基线有，参数却不在 help 里
+        elif supported is False and not params:
+            verdict = "absent"             # 缺得一致，正常
+        else:
+            verdict = "ok"
+        if verdict in ("drift", "contradiction"):
+            bad += 1
+        rows.append({"task": task, "supported": supported, "params": params,
+                     "missing": missing, "verdict": verdict})
+
+    unregistered = sorted(avail - registered - GENERIC_PARAMS)
+    out = {"ok": bad == 0, "schema": "tela-capability-drift/v1", "source": source,
+           "params_seen": len(avail), "drifting": bad, "units": rows,
+           "unregistered_params": unregistered}
+    if a.json:
+        print(json.dumps(out, ensure_ascii=True, indent=2))
+    else:
+        print(f"上游参数 {len(avail)} 个（来源：{source}）")
+        for row in rows:
+            if row["verdict"] != "ok":
+                print(f"  {row['task']:<22} {row['verdict']:<14} "
+                      f"缺 {','.join(row['missing']) or '-'}")
+        if unregistered:
+            print("  未登记的上游参数：" + "、".join(unregistered))
+        print("结论：" + ("无漂移" if bad == 0 else f"{bad} 位与上游不一致"))
+    return 0 if bad == 0 else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Tela 环境探针（只读：不下载、不安装、不改文件）")
     ap.add_argument("command", nargs="?", default="check",
-                    choices=["check", "resolve-ref2va", "resolve", "capabilities", "doctor"])
+                    choices=["check", "resolve-ref2va", "resolve", "capabilities", "doctor",
+                             "drift"])
+    ap.add_argument("--help-text",
+                    help="drift：用这段文本代替 tela render --help（测试注入，不触引擎）")
     ap.add_argument("--task",
                     help="resolve：能力位 id（video.ref2va / image.t2i / …）；"
                          "见 profiles.json 的 capability_units.units")
@@ -1015,6 +1106,8 @@ def main() -> int:
             return cmd_capabilities(a)
         if a.command == "doctor":
             return cmd_doctor(a)
+        if a.command == "drift":
+            return cmd_drift(a)
         return check(a)
     except ProbeError as e:
         if a.json:

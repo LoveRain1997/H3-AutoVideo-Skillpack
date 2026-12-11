@@ -115,3 +115,31 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 
 模板就位不等于模式可用：`consumed_by` 仍是 null，runner 还没有按 I2VA/L2VA/FL2VA 分流的执行分支，三位都停在 `unverified`。
 
+## 10. 登记漂移自检
+
+```bash
+python scripts/h3av.py tela drift          # 人读
+python scripts/h3av.py tela drift --json   # 机器读
+```
+
+它跑一次 `tela render --help`，把 `--flag` 抽出来，和每位登记的 `upstream.params` 对账，给四种结论：
+
+| 结论 | 含义 |
+|---|---|
+| `ok` | 登记的参数在 help 里都在 |
+| `drift` | 登记说基线支持，但参数没出现——升级后能力没了 |
+| `contradiction` | 登记说基线不支持，却挂了参数——自相矛盾 |
+| `absent` | 基线没有、登记也没挂参数——一致 |
+
+另外列出**上游有、没人登记**的参数。0.5.4 下共 14 个，其中两个是真缺口：
+
+- `--refmod`：概念 / 风格参考，用来生成新的参考图，和"参考图槽"不是一件事
+- `--concept`：概念输入
+
+它们没有登记成第 16、17 位，因为加位会改动 15 位这个基准（测试断言、文档表、`resolve` 的 known_tasks 全部跟着动）。这件事需要单独拍板，不顺手扩。
+
+其余 12 个（`--pins`、`--keyframe-until`、`--ref-cache`、`--ref-mask`、`--ref-tokens`、`--ref-vlm-drop`、`--preview`、`--remake`、`--canvas`、`--dwd-adapter`、`--capture-hessians`、`--hessians`）是渲染调优与落盘开关，不是能力位。
+
+**用法**：tela 升级后先跑 drift。它一旦报 `drift`，说明旧结论过期了，必须先改登记再谈能力可用。
+
+

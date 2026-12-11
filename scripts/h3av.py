@@ -1218,6 +1218,8 @@ def cmd_tela(a) -> int:
         args = ["doctor"] + (["--json"] if a.json else [])
         if a.models:
             args += ["--models", a.models]
+    elif what == "drift":
+        args = ["drift"] + (["--json"] if a.json else [])
     else:  # setup plan
         args = ["check"] + (["--json"] if a.json else [])
         if a.models:
@@ -1280,6 +1282,9 @@ def main() -> int:
     td.add_argument("--json", action="store_true")
     td.add_argument("--models")
     td.set_defaults(fn=cmd_tela)
+    tdr = tsub.add_parser("drift", help="用 render --help 反查登记：哪一位和上游对不上")
+    tdr.add_argument("--json", action="store_true")
+    tdr.set_defaults(fn=cmd_tela)
     ts = tsub.add_parser("setup", help="依赖计划：缺什么、官方下载命令；不执行下载")
     tssub = ts.add_subparsers(dest="setup_cmd", required=True)
     tsp = tssub.add_parser("plan", help="打印缺失清单与下载命令")
