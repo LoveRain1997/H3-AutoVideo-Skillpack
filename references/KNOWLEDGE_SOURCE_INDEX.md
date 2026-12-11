@@ -190,7 +190,16 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 
 **Pinned commit:** `5b75e76a9cf5ddb450be41153b1ebb09d90108b0` (OmniAiLab AI Director v2.4.0; author OmniAiLab, developer Mochiball)
 
-**Local file:** `references/film-directing-knowledge/README.md`（索引）；`GLOSSARY.md`、`BLOCKING.md`、`ACTING.md`（判断卡）
+**Local file:** `references/film-directing-knowledge/README.md`（索引）
+
+**Cards:**
+- `DIRECTING.md` — P0A/P1 全片判断：Spine、戏剧块、支点、类型契约、视点与形式、导演声明
+- `GLOSSARY.md` — 术语操作表：术语名、定义指向、本包落点
+- `BLOCKING.md` — 短剧空间调度与舞蹈空间关系：场景基线、关系线、遮挡、位移触发
+- `ACTING.md` — 表演与情绪导演：目标、障碍、动作、调整、潜文本与舞蹈表情
+- `CAMERA-EDIT-SOUND.md` — 摄影/光线/剪辑/声音联合设计：镜头家族、视觉分句、切点、声音桥与 H3 落点
+- `DANCE-SPACE.md` — 舞句空间谱：进入/离开区域、朝向、路径、支撑、搭档关系、镜头关系
+- `ASSET-STATES.md` — 身份/稳定状态/运行时状态/世界资产四层，防止换装新建 Subject
 
 **Role:** 术语名、概念指向与导演判断线索来自该源；本包只做操作化改写，保留适用业务、条件、例外与 H3 字段落点，不整表搬运原文，不引入 CINEDANCE 16 段结构、Seedance 固定提示词、米制坐标/固定距离或生成后 AI 视频质检。该层不新增 JSON、Gate 或第二套工作流，最终权威仍是 `drama-plan.json` / `dance-composition.json` / `storyboard.json` 与 H3 提示词。
 

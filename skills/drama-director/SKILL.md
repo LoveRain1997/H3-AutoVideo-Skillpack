@@ -81,6 +81,8 @@ python tools/gate.py . --report task/gate-report.md
 
 **导演命题**：每场先写一句可验证的命题（`directorial_thesis`）：观众先注意到什么、何时意识到什么、最终如何重新理解人物。允许朴素方案——**固定机位、静默、慢节奏不是缺陷**；不为“有创意”强行加运动、前景、光效。
 
+**全片判断**：在命题之前先读 `references/film-directing-knowledge/DIRECTING.md`，用 Spine、戏剧块、支点、类型契约、视点与封闭/开放形式作出选择；能落进 `directorial_thesis` 的可选字段（`spine` / `type_contract` / `point_of_view` / `form` / `fulcrum`）就落，不另建导演 JSON。类型契约决定视觉与节奏基准，不是海报上的标签。
+
 **作品形态与故事引擎**（写入 `episode_engine`）：先判作品形态（竖屏连续 / 横屏 / 单集短篇 / 多集 / 改编 / 原创），画幅、单集时长、集数、叙事节奏、单 Job 容量是五个不同参数。单集按 开场建立期待 → 人物行动 → 升级改变观众理解 → 情绪兑现 → 集尾改变下一步期待 来设计；分清信息悬念、行动悬念、情绪悬念三种钩子；用 `expectation_ledger` 追踪承诺过的期待有没有回收，不要求每集一次反转。多集项目把整部剧的故事引擎（戏剧前提、主角驱动力、对抗机制、人物弧、长期悬念、线索账本、关系变化）写成一份独立文件，用 `series_context_ref` 记录路径和哈希，每集不复制正文。
 
 **场景事件链**：关键转折按 刺激 → 意图 → 策略 → 可见行为 → 对手反应 → 关系变化 → 观众认知 推导。人物可以通过沉默、回避、微小反应和行动策略产生强烈戏剧效果，不靠一直大喊或快速动作。
@@ -109,6 +111,8 @@ python tools/gate.py . --report task/gate-report.md
 - 表演事件引用真实刺激（`stimulus_ref`/`trigger_ref`），不为“有动作”添加无因果行为。
 
 ## 7. 摄影机设计与成片反馈
+
+**判断依据**：机位、切点、光线与声音的联合设计先读 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md`；多人关系线与越轴判断同目录 `BLOCKING.md`。背景、光比、镜头家族是 P1 声明的一部分，单镜只改真正变化的一维；提示词仍只写可观察结果，不写硬件档位与角度数字。
 
 - `locked`：必须写 `locked_rationale`——固定机位让观众看到什么、为什么不动更好。**锁机位是满分方案，不是偷懒。**
 - `moving`：必须有 start_position / trigger / path / speed_profile / end_position / final_composition / motivation；`trigger` 引用真实事件或 Beat，**“镜头慢慢推进”本身不是动机**。
@@ -141,6 +145,8 @@ python tools/gate.py . --report task/gate-report.md
 ## 11. 写 H3 提示词：成稿规则（测试脚本核的就是这些）
 
 > **模式先定（写正文前第一步）**：按 `h3-multimodal-prompt` §1 用参考实际供给判模式（多图/多参考 = Ref2VA），Job 的 `h3_mode` 必须与正文字段族一致：Ref2VA 只能写六段（`subject_definitions → summary → retention_analysis → detailed_description → overall_soundscape → non_diegetic_music`），其余模式只能写 `integrated_multimodal_description` 三段族。
+
+> **导演判断怎么进正文**：按 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的 H3 落点表，把空间、表演拍、切点、光向、声源分别写进 `detailed_description`、`overall_soundscape`、`non_diegetic_music`；术语名（Spine、Fulcrum、Triangle）不进入正文。剧情目的留在 `summary`，参考权责留在 `retention_analysis`，不要把导演分析整段复制进提示词。
 
 > **矛盾诊断（写正文前）**：按 `references/contradiction-audit.md` 检查镜头语法 / 动作与时间窗 / 运镜与动作 / 参考图权限 / 段间承接 / 声音与内容六类冲突。格式问题由测试脚本报告，语义冲突交评审并按用户确认的意见处理。
 

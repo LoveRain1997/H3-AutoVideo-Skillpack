@@ -46,7 +46,7 @@ Every shot is designed through these dimensions; each answers a directing questi
 | Cut | Why leave this image for the next one? |
 | Point of view | Objective, subjective, or shifting between them? |
 
-**多人/双人关系与视点**：需要判断关系线、三角形机位或越轴补偿时，读 `references/film-directing-knowledge/GLOSSARY.md` 与 `BLOCKING.md`。这些是可选语法，不是必须凑齐的机位数量；舞蹈可以有意打破轴线，但必须让观众读得出空间翻转。
+**多人/双人关系与视点**：需要判断关系线、三角形机位、越轴补偿、视觉分句、切点或声音桥时，读 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md`，术语查 `GLOSSARY.md`；舞者空间基线读 `DANCE-SPACE.md`。这些是可选语法，不是必须凑齐的机位数量；舞蹈可以有意打破轴线，但必须让观众读得出空间翻转。
 
 **Three transition systems are not the same thing.** A choreographic transition is how one movement develops into the next phrase (`dance-composition.json`). A shot / editorial transition is how the camera changes what is observed — framing, focus, visual information (this file). A segment handoff is how two independently generated videos keep body state and direction (`creative_decisions.json`). A cut that re-reveals the performer from her right hand, up the arm, to her shoulder and profile is an editorial design; it is not the same claim as "her hand is at the sternum in both segments".
 

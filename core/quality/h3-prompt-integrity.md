@@ -1,9 +1,9 @@
-# H3 Prompt Integrity Rev.1.1 — 生成前提示词导演规范
+# H3 Prompt Integrity Rev.1.2 — 生成前提示词导演规范
 
 > 权威源文档（单一来源）。业务线 Skill 只引用本文件、补本模块特有检查点，不复制正文。
 > 配套：独立自检提示词见 `core/quality/prompt-self-audit.md`；权限边界见 `core/quality/README.md`。
-> Rev.1.1 · 2026-12-11 · 适用全部 H3 视频业务线：dance / drama / action_transfer / i2v / v2v。
-> 修订：第 1 节第 5 步统一到 `director-sovereignty.md` Rev.2——提示词只在主窗口由同一创作主体写完，不再由代理切片代写。
+> Rev.1.2 · 2026-12-11 · 适用全部 H3 视频业务线：dance / drama / action_transfer / i2v / v2v。
+> 修订：1.1 第 1 节第 5 步统一到 `director-sovereignty.md` Rev.2——提示词只在主窗口由同一创作主体写完，不再由代理切片代写；1.2 §2 明确电影导演知识层只提供判断，术语名不进入正文。
 
 ## 0. 这条规范解决什么
 
@@ -50,6 +50,8 @@ G2 / G3 用 `core/quality/prompt-self-audit.md` 的完整审计指令，另起�
 | Handoff | 下一段必须继承的状态 |
 
 内部九项不等于正文九段。维持既有格式规则：完整 `<Picture N>` 标签不简写；`<Audio N>` / `<Subject N>` 编号正确；`subject_definitions`、`integrated_multimodal_description`、`overall_soundscape`、`non_diegetic_music` 等字段完整；运镜描述物理位置、路径、速度和主体关系，不用角度数字；不凭空新增道具、背景和人物；保持原图权威背景时不重绘或搬迁场景；动作不为填满时间轴而机械增加；每段 H3 生成时长不超过 15 秒。
+
+> 导演知识层（`references/film-directing-knowledge/`）只提供判断，不改变这九项结构。Spine、Fulcrum、Triangle、Visual Sentence 等术语名不进入正文；正文只写当前镜头可见、可听的事实。
 
 ## 3. 五大约束体系（所有业务线共用）
 
