@@ -142,4 +142,19 @@ python scripts/h3av.py tela drift --json   # 机器读
 
 **用法**：tela 升级后先跑 drift。它一旦报 `drift`，说明旧结论过期了，必须先改登记再谈能力可用。
 
+## 11. 导演决策与能力位对齐
+
+`task/creative_decisions.json` 的 `workflow_capability[]` 以前只靠人写，没有代码读它——声明 `addguide available: true` 也不会有人拦。现在接了这条线：
+
+```powershell
+python tools/final_format.py --decisions task/creative_decisions.json --project project.json
+```
+
+`addguide` 映射到能力位 `video.control_guides`，`guide_video` 映射到 `video.ref2va`，再拿本文件的 `upstream.supported` 对账。对不上就报 `E_DECISIONS_CAPABILITY`。
+
+在 0.5.4 上的直接后果：**导演写“用 AddGuide”会被拦**，因为那个基线只有 `--refmod`，没有 `--guides`。AddGuide 是 ComfyUI 的 MiniMaxH3AddGuide 节点，不是 Tela 能力位。这不是 bug，是两条引擎的能力边界终于被写进了检查器。
+
+没有对应能力位的 feature（`speed_ramp`、`particles`、`lora_slots`）只出 `N_FEATURE_UNREGISTERED` 提醒，按后期或自由实现处理，不阻断。
+
+
 

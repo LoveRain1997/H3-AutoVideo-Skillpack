@@ -135,13 +135,19 @@ python tools/final_format.py --decisions task/creative_decisions.json --project 
 
 | 代码 | 含义 |
 |---|---|
-| `FAMILY-MISSING` | 五个决策族有一个整族缺失（等于没想过） |
-| `POLICY` | 没声明「考虑强制、执行按需」 |
-| `COVERAGE` | 有相邻段没有边界记录 |
-| `ADDGUIDE-CONSECUTIVE` | 连续使用 AddGuide 的边界较多——记录给艺术评审判断是否各有必要，脚本不阻断 |
-| `SUMMARY` | 汇总计数与正文不一致 |
+| `E_DECISIONS_UNREADABLE` / `E_DECISIONS_SHAPE` | 文件读不了、不是对象 |
+| `E_DECISIONS_MISSING` | 八个必填段有缺 |
+| `E_DECISIONS_VALUE` | `decision` 不在 use / not_use / unsupported / needs_user_confirmation 里 |
+| `E_DECISIONS_REASON` | 某条没有理由（≥4 字；`not_use` 同样要写） |
+| `E_DECISIONS_SUMMARY` | `summary` 计数与正文条目对不上 |
+| `E_DECISIONS_CAPABILITY` | **声明某能力可用，但当前引擎基线没有这个入口** |
+| `N_FEATURE_UNREGISTERED` | feature 没有对应能力位，只按后期/自由实现处理（提醒，不阻断） |
 
-以及逐条：结果值非法、`reason` 缺失或占位、`use` 无参考/无能力依据、`normal_reference` 没有对应前部参考帧记录、`addguide` 没有对应 `workflow_guide_video` 记录或能力证据、LoRA `use` 未经确认。旧字段 `full_body_handoff` / `local_detail_match` / `motion_start_anchor` / `previous_tail_frame` / `seam_method` 会报 `LEGACY-CONTINUITY`，要求迁移。
+最后一项是这里最值得注意的：`workflow_capability` 以前只靠人写，写 `available: true` 没人核对。现在 `addguide` 会映射到能力位 `video.control_guides`、`guide_video` 映射到 `video.ref2va`，再拿 `templates/tela/profiles.json` 的 `upstream.supported` 对账。
+
+所以 **Tela 0.5.4 上写 `{"feature": "addguide", "available": true}` 会被拦下**——那个基线只有 `--refmod`（概念参考），没有 `--guides`。AddGuide 走的是 ComfyUI 的 MiniMaxH3AddGuide 节点，不是 Tela 能力位。
+
+还有若干条逐条规则（历史实现）：结果值非法、`use` 无参考/无能力依据、`normal_reference` 没有对应前部参考帧记录、LoRA `use` 未经确认；旧字段 `full_body_handoff` / `local_detail_match` / `motion_start_anchor` / `previous_tail_frame` / `seam_method` 会报 `LEGACY-CONTINUITY`，要求迁移。
 
 ## 5. 在流程里的位置
 

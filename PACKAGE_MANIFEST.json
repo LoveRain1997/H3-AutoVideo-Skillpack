@@ -3,7 +3,7 @@
   "version": "0.9.24",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 421,
+  "file_count": 423,
   "files": [
     {
       "path": ".gitignore",
@@ -207,8 +207,8 @@
     },
     {
       "path": "core/quality/tela-capability-units.md",
-      "bytes": 8286,
-      "sha256": "04568be9910ac0755fb3a3b48c230f31a6ec6454bd619cd7fb2b35fd42f0023d"
+      "bytes": 9266,
+      "sha256": "45ade989e6b85b8abde6abd5fceae3dc5f0b8c132918428c15f13bce07c228d0"
     },
     {
       "path": "core/quality/whole-work-first.md",
@@ -614,6 +614,11 @@
       "path": "references/contradiction-audit.md",
       "bytes": 3369,
       "sha256": "781383866bc45f33c73a28923c550ab4478ee143e9815b297f6cbd58ddad282b"
+    },
+    {
+      "path": "references/creative-decisions.md",
+      "bytes": 11309,
+      "sha256": "88f30554f50681085786cba8baa867ec4ade1ddbe3b374d540f065e9aa1760b5"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -1326,6 +1331,11 @@
       "sha256": "480f7f168d2f972576b052d6a796e132e0f7431e000b8783c277886725651dff"
     },
     {
+      "path": "tests/test_creative_decisions.py",
+      "bytes": 5027,
+      "sha256": "5181b040d52a2fd66c62e60cc6cb915f91c8bc8e4e96c14b866b1dcb75fbc291"
+    },
+    {
       "path": "tests/test_delivery_and_gate.py",
       "bytes": 6347,
       "sha256": "4f714fbc350944aa7214a61ce4c816c33fa8ff2f5109b525f44da8698b8eca58"
@@ -1627,8 +1637,8 @@
     },
     {
       "path": "tools/final_format.py",
-      "bytes": 21652,
-      "sha256": "c2882b50f5f86eb1d84c7653c7dd3237b01b1dda5ef33ba0bd9a2ee51d14938f"
+      "bytes": 28103,
+      "sha256": "2796cbfdbf5e87d30ed4779b8341b86b2596d433655a740ec68bf8b2b50b5877"
     },
     {
       "path": "tools/gate.py",
