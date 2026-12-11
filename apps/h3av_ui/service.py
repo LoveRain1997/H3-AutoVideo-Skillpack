@@ -149,14 +149,20 @@ class H3avService:
 
     def create_project(self, *, directory: str | None = None, name: str | None = None,
                        template: str = "dance", projects_home: str | None = None,
-                       force: bool = False) -> dict:
-        """新建工程骨架并登记（走 `project create`，界面不自己写文件）。"""
+                       force: bool = False, engine: str = "auto") -> dict:
+        """新建工程骨架并登记（走 `project create`，界面不自己写文件）。
+
+        engine=auto 由 CLI 在建工程时探测一次并写死；comfyui/tela 是显式选择，
+        UI 不自己判断能力，显式 tela 不可用时 CLI 直接失败并带回原因。
+        """
         args = ["project", "create"]
         if directory:
             args.append(str(directory))
         if name:
             args += ["--name", str(name)]
         args += ["--template", template]
+        if engine:
+            args += ["--engine", str(engine)]
         if projects_home:
             args += ["--projects-home", str(projects_home)]
         if force:
@@ -219,6 +225,16 @@ class H3avService:
             args += ["--checkpoint", str(checkpoint)]
         if quant:
             args += ["--quant", str(quant)]
+        return self.run_json(*args)
+
+    def engine_refresh_route(self, project: str, *, apply: bool = False) -> dict:
+        """重检引擎能力门（P8-A refresh）。默认只报告；apply=True 才写配置。
+
+        路由判定全部在 CLI 里，UI 只负责展示和二次确认，不复制能力逻辑。
+        """
+        args = ["project", "engine", "refresh", str(project)]
+        if apply:
+            args.append("--yes")
         return self.run_json(*args)
 
     def engines_scan(self, project: str | None = None, *,

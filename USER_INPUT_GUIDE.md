@@ -103,7 +103,7 @@ D. 我还没搭工作流 → 先在 ComfyUI 里搭好并导出 API 再回来
 2. **任一门没过**（AMD / 无 NVIDIA / sm_75 / sm_80 / 缺权重 / 缺模板）→ 落 ComfyUI，并把没过的门原样告诉用户（例如「RX 9070 XT 是 AMD，Tela 官方不支持，按 ComfyUI 建」）。这不叫替用户选：是能力事实决定的可执行路径。
 3. **两者都不可用** → 用下面的固定文案问，不擅自生成。
 
-能力探测只发生在**建工程/写路由**时，之后引擎写死进 `task/build-config.json` 的 `engine`。配置里写 `"engine": "auto"` 表示每次构建重新过能力门；写 `"comfyui"` / `"tela"` 则一直跟随声明。已有工程没写 engine 时保留 `project.json` 的声明，不重新路由；要换引擎用 `project engine refresh`：默认只报告，必须 `--yes` 确认才更新 `build-config`、`project.json` 与 `engine-views.active_engine`，变更证据写 `task/engine-route/history.json`。探测失败（模块缺失、命令跑不起来）按 ComfyUI 建并写明 `capability_unavailable`，不假装 Tela 可用。只做分析 / 提示词 / 设计时**不问本节**，也不探测、不启动任何引擎。
+能力探测只发生在**建工程/写路由**时，之后引擎写死进 `task/build-config.json` 的 `engine`。配置里写 `"engine": "auto"` 表示每次构建重新过能力门；写 `"comfyui"` / `"tela"` 则一直跟随声明。新建时也可以用 `project create --engine auto|comfyui|tela` 显式指定：comfyui 不探测，tela 仍要过四门、不可用则创建失败。工程台、launcher、`project add`、`project restore` 都只走这套 CLI 合同：新工程写具体引擎，导入/还原不改已有引擎。已有工程没写 engine 时保留 `project.json` 的声明，不重新路由；要换引擎用 `project engine refresh`：默认只报告，必须 `--yes` 确认才更新 `build-config`、`project.json` 与 `engine-views.active_engine`，变更证据写 `task/engine-route/history.json`。探测失败（模块缺失、命令跑不起来）按 ComfyUI 建并写明 `capability_unavailable`，不假装 Tela 可用。只做分析 / 提示词 / 设计时**不问本节**，也不探测、不启动任何引擎。
 
 ```
 【用哪个引擎出片】

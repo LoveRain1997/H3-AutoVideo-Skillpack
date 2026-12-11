@@ -245,21 +245,37 @@ def register_project(path: Path) -> dict:
     return entry
 
 
-def _route_engine_for_new_project(template: str) -> dict:
+def _route_engine_for_new_project(template: str, engine: str = "auto") -> dict:
     """新工程引擎路由（Capability-aware Tela-first）。
 
-    探测只在建工程时做一次：能力齐全才把 Tela 写成默认，机器跑不了 Tela
-    （AMD / 无 CUDA / 权重缺失 / 模板缺失）就落 ComfyUI，并把没过的那道门
-    原样写进配置。探测模块不可用时不假装通过，写明原因按 ComfyUI 建。
+    默认 auto：探测只在建工程时做一次，能力齐全才把 Tela 写成默认，机器跑不了
+    Tela（AMD / 无 CUDA / 权重缺失 / 模板缺失）就落 ComfyUI。显式 comfyui 不探测；
+    显式 tela 仍要过四道门，不可用时返回 error，由 create 明确失败而不是建一个
+    跑不起来的工程。探测模块不可用时也不假装通过，写明原因。
     """
+    requested = str(engine or "auto").strip().lower()
+    if requested == "comfyui":
+        return {"schema": "engine-route/v1", "engine": "comfyui",
+                "source": "explicit", "reasons": ["创建时显式指定 comfyui，不探测"],
+                "warnings": [], "gates": {}, "tela_ready": None,
+                "ask_user": False, "error": ""}
+    cfg = {"mode": template, "engine": "auto" if requested not in ("tela",) else "tela"}
     try:
         import engine_capability
-        return engine_capability.route_new_project({"mode": template, "engine": "auto"}, REPO)
-    except Exception as exc:  # noqa: BLE001 — 建工程不能因探测失败而失败
+        return engine_capability.route_new_project(cfg, REPO)
+    except Exception as exc:  # noqa: BLE001 — 能力模块坏了也要留下可读原因
+        reason = f"能力探测不可用（{type(exc).__name__}: {exc}）"
+        if requested == "tela":
+            return {"schema": "engine-route/v1", "engine": "",
+                    "source": "capability_unavailable",
+                    "reasons": [reason + "，无法验证显式 tela"],
+                    "warnings": [], "gates": {}, "tela_ready": None,
+                    "ask_user": True, "error": reason + "，不能按显式 tela 建工程"}
         return {"schema": "engine-route/v1", "engine": "comfyui",
                 "source": "capability_unavailable",
-                "reasons": [f"能力探测不可用（{type(exc).__name__}: {exc}），按 ComfyUI 建工程"],
-                "warnings": [], "gates": {}, "tela_ready": None, "ask_user": False}
+                "reasons": [reason + "，按 ComfyUI 建工程"],
+                "warnings": [], "gates": {}, "tela_ready": None,
+                "ask_user": False, "error": ""}
 
 
 def cmd_project_create(args) -> int:
@@ -285,6 +301,16 @@ def cmd_project_create(args) -> int:
         print(f"FAIL 目录非空：{root}\n  换一个目录，或确认后用 --force", file=sys.stderr)
         return 2
 
+    # 路由在建目录之前完成：显式 tela 不可用时直接失败，不留下半成品工程。
+    requested_engine = str(getattr(args, "engine", "auto") or "auto").lower()
+    route = _route_engine_for_new_project(template, requested_engine)
+    if not route.get("engine") and requested_engine in ("comfyui", "tela"):
+        print(f"FAIL 无法按显式 {requested_engine} 建工程：{route.get('error') or '能力门未过'}",
+              file=sys.stderr)
+        emit(args, {"path": str(root), "ok": False, "route": route},
+             [f"FAIL 引擎 {requested_engine} 不可用，未创建工程"])
+        return 2
+
     created: list[str] = []
     for d in ("task", "prompts", "reference", "segments", "output", "runs",
               "assets", "assets/images", "assets/videos", "assets/audio",
@@ -307,7 +333,6 @@ def cmd_project_create(args) -> int:
     # 新工程默认引擎 = Capability-aware Tela-first：能力门全过写 tela，否则写 comfyui，
     # 两者都不可用则不擅自决定（留空，NEXT_STEPS 要求用户拍板）。判定结果连同理由
     # 一起写进配置，后续构建、工程台、Runner 都读同一个已经写死的值。
-    route = _route_engine_for_new_project(template)
     cfg = {
         "schema": "build-config/v1",
         "name": name,
@@ -1478,6 +1503,9 @@ def build_parser() -> argparse.ArgumentParser:
     pcr.add_argument("dir", nargs="?", help="目标目录（省略则用默认父目录 + --name）")
     pcr.add_argument("--name", help="工程名（默认取目录名）")
     pcr.add_argument("--template", default="dance", choices=TEMPLATES, help="工程模板")
+    pcr.add_argument("--engine", default="auto", choices=("auto", "comfyui", "tela"),
+                     help="创建时引擎：auto 按本机能力探测一次；comfyui/tela 显式指定"
+                          "（显式 tela 仍要过四道能力门，不可用则创建失败）")
     pcr.add_argument("--projects-home", help="默认父目录（缺省 $H3AV_PROJECTS_HOME 或 ~/H3Projects）")
     pcr.add_argument("--force", action="store_true", help="目标目录非空时仍然写入")
     pcr.add_argument("--no-register", action="store_true", help="只建目录不登记")
