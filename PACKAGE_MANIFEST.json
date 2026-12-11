@@ -3,7 +3,7 @@
   "version": "0.9.24",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 ComfyUI HTTP Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI，支持按进度后台预生成图片与 --mock-images 模拟图片 UI 测试。双引擎：ComfyUI（用户自带 API 工作流，AI 分析节点写映射）与 Tela（包内单节点参数模板，skillpack:// 引用，映射表固定）；预检 / 指纹 / 状态机 / 续跑 / 合成两引擎共用。启动器一次性决定引擎（--engine > project.json 的 engine > 交互问一次，回车 = 默认 ComfyUI (CF)），并以 --engine 交给 Runner，启动器是引擎的唯一决定方。运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）走命令行与 project.json 的 runtime 块，优先级 启动参数 > 配置 > 包默认，不参与段指纹。AI 理解与生成 + 引擎执行 + Runner 可靠调用。 | Rev0.4: intent-router 五路线分流 + 条件化工作流/音频校验 + task-local 模型路径 + 构建期提示词硬校验 + 双引擎 + 运行层参数 + 启动器引擎切换。",
-  "file_count": 423,
+  "file_count": 424,
   "files": [
     {
       "path": ".gitignore",
@@ -1421,6 +1421,11 @@
       "sha256": "8b8d9088987c2ad4f86e0e30952fa4d3f611394ba10f7c2db641066affe64e20"
     },
     {
+      "path": "tests/test_media_env_tasks.py",
+      "bytes": 1977,
+      "sha256": "dd10297b02395946d92c3aee43b3485286722e78c2728fe3e9cd7efa1ffff1ed"
+    },
+    {
       "path": "tests/test_motion_transfer_contract.py",
       "bytes": 2419,
       "sha256": "2e7eb8cc06e0088e4e16fe18c4f1db6bf0b3b95e8ece4fcca424d31de362328f"
@@ -2042,8 +2047,8 @@
     },
     {
       "path": "tools/media_env.py",
-      "bytes": 13878,
-      "sha256": "998b90cc6bfaaa6b9d116d754dc86367e87189f088de5ea50aedf1861708dc96"
+      "bytes": 14638,
+      "sha256": "bbaaf95a56741a9dc9d64e3877389796587c8b1e7e7d8b81a2acbcba122eef87"
     },
     {
       "path": "tools/migrate_legacy_plans.py",
