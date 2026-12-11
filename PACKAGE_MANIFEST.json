@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 76624,
-      "sha256": "09103a137ed08d3fd2f4be508b824438542d0ce9e38d95bcdfb2bd03c48215c2"
+      "sha256": "9ecdf452ced247950cdf42d6951d3fdb0402ff77cacfd7bec2f3a8122ff2e8b3"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 40055,
-      "sha256": "474acd34a5c2e0103fab92920066571a25c40cd2edd2bf4c57aafe7bc3ba52af"
+      "bytes": 40179,
+      "sha256": "486695fc6df263ac871c0da5d6bb4f02abcc36c5f9b5223ee4304d250e6fda48"
     },
     {
       "path": "apps/__init__.py",
@@ -392,8 +392,8 @@
     },
     {
       "path": "examples/build-config.motion-transfer.example.json",
-      "bytes": 2755,
-      "sha256": "8275a59eaf209afa5a92151d23941baab86d59e737313e2746f6dbfb1c12f278"
+      "bytes": 2674,
+      "sha256": "a3038188861157f07ee7e697f75973fb484d89a697bf083783ddfe64d73aca33"
     },
     {
       "path": "examples/build-config.tela-dance.example.json",
@@ -512,13 +512,13 @@
     },
     {
       "path": "examples/motion-transfer/README.md",
-      "bytes": 3242,
-      "sha256": "509cdf85ff062b9240dc65fb5243c7451eb2808f29adf9bff588dee8c00859c4"
+      "bytes": 3480,
+      "sha256": "0c90ad48aaabf52ea8b9d86bf9746f9d8a900dfd8b5f757a964a833a96926701"
     },
     {
       "path": "examples/motion-transfer/project.template.json",
-      "bytes": 2741,
-      "sha256": "0a36cafaf21354509288c788c6ff45788a43f9378f75e69026bcc2180dd09f98"
+      "bytes": 2743,
+      "sha256": "523fb548753deb67387e93078db8d6a24cab60d9b85dc494597d1014d56484de"
     },
     {
       "path": "examples/motion-transfer/prompts.template.md",
