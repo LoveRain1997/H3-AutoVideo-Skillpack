@@ -760,6 +760,38 @@ def recommend_vram(profiles: dict, vram_total_mb, ram_gb=None) -> dict:
     return out
 
 
+def find_tool_outside_path(name: str, extra_dirs: list[str] | None = None) -> str | None:
+    """PATH 里找不到时，再看持久化的 PATH 与常见落点。
+
+    当前进程可能比 PATH 的修改更早启动：工具其实装了，只是这个进程看不见。
+    直接报“找不到”会让人去重复下载一份。
+    """
+    exe = name + (".exe" if os.name == "nt" else "")
+    dirs: list[str] = list(extra_dirs or [])
+    if os.name == "nt":
+        try:
+            import winreg
+            for hive, sub in ((winreg.HKEY_CURRENT_USER, r"Environment"),
+                              (winreg.HKEY_LOCAL_MACHINE,
+                               r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+                try:
+                    with winreg.OpenKey(hive, sub) as k:
+                        dirs.extend(str(winreg.QueryValueEx(k, "Path")[0] or "").split(";"))
+                except OSError:
+                    pass
+        except Exception:
+            pass
+        dirs.extend([str(Path.home() / "scoop" / "shims"), r"C:\ffmpeg\bin"])
+    for d in dirs:
+        d = os.path.expandvars((d or "").strip())
+        if not d:
+            continue
+        p = Path(d) / exe
+        if p.is_file():
+            return str(p)
+    return None
+
+
 def check(a: argparse.Namespace) -> int:
     profiles = read_json(PROFILES, "权重清单")
     base_stack = profiles.get("base_stack") or []
@@ -802,7 +834,13 @@ def check(a: argparse.Namespace) -> int:
         if gpu_state == "untested":
             notes.append(f"Tela 官方把这块显卡（sm_{cc}）标为“已构建、未经测试”")
     for tool in ("ffmpeg", "ffprobe"):
-        if not media.get(tool):
+        if media.get(tool):
+            continue
+        elsewhere = find_tool_outside_path(tool)
+        if elsewhere:
+            issues.append(f"{tool} 已装在 {elsewhere}，但当前进程 PATH 里没有它"
+                          f"（重开终端或刷新环境即可；不要重复下载）")
+        else:
             issues.append(f"PATH 里找不到 {tool}（Tela 写出视频、读取音视频都要它）")
 
     # ---- 需要什么 ----
