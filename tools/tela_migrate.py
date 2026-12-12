@@ -107,7 +107,7 @@ def classify(nodes: list[tuple[str, str, str]]) -> dict:
     if len(h3) > 1:
         reasons.append(f"检测到 {len(h3)} 个 H3 生成节点（多段/多镜头串联）")
         return result("M2", reasons, True, h3, prepost, other, unknown,
-                      ["按节点顺序拆成多段，一段一个 Tela 任务；普通连续性取前段前部最多 2 张普通参考图，不要用 chain_last_frame。",
+                      ["按节点顺序拆成多段，一段一个 Tela 任务；需要上一段身体状态时用 runtime_refs 显式截帧作普通参考图，不要用自动 chain_last_frame。",
                        "拆段后每段自成一条 job，提示词与参考图按段裁剪；同一任务长镜头用 windowed_long_video，跨 Job 同步音画延续才用 ComfyUI AddGuide。"])
 
     if prepost:

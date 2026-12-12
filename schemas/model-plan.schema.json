@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "model-plan",
+  "description": "AI 模型决策（model-plan/v1）。项目锁引擎，不锁模型；每个 Job 可以选不同 Model Profile，但必须写清创作理由、硬需求与取舍。脚本只验证可行性与真实证据，不替 AI 做艺术判断。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "engine", "project_default", "jobs"],
+  "properties": {
+    "schema": {"const": "model-plan/v1"},
+    "engine": {"enum": ["comfyui", "tela"]},
+    "project_default": {"$ref": "#/$defs/selection"},
+    "jobs": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/job"},
+      "description": "按 Job/段 id 的选择；未写的 Job 使用 project_default。允许为空，表示整片只用默认路线。"
+    }
+  },
+  "$defs": {
+    "requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identity_reference": {"type": "boolean"},
+        "costume_reference": {"type": "boolean"},
+        "scene_reference": {"type": "boolean"},
+        "multi_reference_images": {"type": "boolean"},
+        "first_frame_anchor": {"type": "boolean"},
+        "last_frame_anchor": {"type": "boolean"},
+        "native_timed_keyframe": {"type": "boolean"},
+        "source_video_reference": {"type": "boolean"},
+        "audio_generation": {"type": "boolean"},
+        "windowed_long_video": {"type": "boolean"}
+      },
+      "description": "导演从画面需求提取的硬需求；true 表示该能力不可用就不能选这条路线。"
+    },
+    "bindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "first_frame": {"type": "string", "description": "首帧图片路径；或 runtime_ref:<job>:<capture> 由 Runner 解析"},
+        "last_frame": {"type": "string", "description": "尾帧图片路径；或 runtime_ref:<job>:<capture>"}
+      }
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile_id", "reason"],
+      "properties": {
+        "profile_id": {"type": "string"},
+        "reason": {"type": "string", "minLength": 1},
+        "requirements": {"$ref": "#/$defs/requirements"},
+        "bindings": {"$ref": "#/$defs/bindings"},
+        "workflow": {"type": ["string", "null"], "description": "ComfyUI 专用：该 Job 的 API 工作流；Tela 忽略"},
+        "allow_unverified": {"type": "boolean", "default": false},
+        "tradeoffs": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "job": {
+      "allOf": [
+        {"$ref": "#/$defs/selection"},
+        {
+          "type": "object",
+          "properties": {
+            "notes": {"type": "string"}
+          }
+        }
+      ]
+    }
+  }
+}

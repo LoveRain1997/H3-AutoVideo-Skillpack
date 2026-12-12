@@ -36,7 +36,7 @@ description: Upstream story development for H3. Turns a one-line idea, character
 7. **创作确认 ≠ 生成授权。** 用户认可故事，不等于允许出图、出视频、启动模型或下载资产。
 8. **不建第二套权威。** 小说用自己的正文与摘要；短剧和 Galgame 的事实、路线、节点最终写入既有 `task/` 合同。
 
-交互规则全文：`references/creator-interview-protocol.md`。每次开始故事开发前先读它。
+交互规则全文：`references/creator-interview-protocol.md`（本文所有 `references/...` 都相对 **Skillpack 根目录** `SKILLPACK_ROOT`，不是本 Skill 目录）。每次开始故事开发前先读它。
 
 ## 1.1 无人值守决策模式（全自动授权）
 
@@ -275,6 +275,8 @@ open_risks: ...
 | `creative-orchestrator` | 在故事方案确定、用户明确要做视频项目后，管理 H3 项目生命周期；故事开发本身不建 H3 工程 |
 
 ## 8. 参考
+
+以下路径相对 **Skillpack 根目录** `SKILLPACK_ROOT`（不是 `skills/story-developer/`）。
 
 - `references/creator-interview-protocol.md`：提问、分层、失败模式与首轮话术。
 - `references/narrative/story-architecture.md`：故事引擎、人物弧、因果、信息差与结构选择。

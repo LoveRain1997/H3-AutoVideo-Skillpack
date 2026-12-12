@@ -13,11 +13,11 @@
 | 角色 | 负责什么 |
 |---|---|
 | **你** | 提供素材（图片、音乐、歌词）；用 ComfyUI 时还要提供你自己导出的两份 API 工作流（用 Tela 时不需要工作流） |
-| **AI**（本包的 skills） | 判断意图、分析素材、设计分段、写提示词、写出 `project.json` 里的节点映射 |
+| **AI**（本包的 skills） | 判断意图、分析素材、设计分段、写提示词；先写 `task/model-plan.json` 选模型路线，再写 `task/build-config.json` 的引擎映射；`project.json` 由构建模板生成 |
 | **Runner**（`run_all.py`） | 自动建环境、找到引擎服务、提交任务、等结果、下载产物、合成视频 |
 | **ComfyUI** 或 **Tela** | 执行者，真正跑模型出图/出视频（二选一，见 1.5） |
 
-所以流程是：**素材 + 工作流 → AI 生成配置 → 你跑一个脚本 → 拿到视频**。
+所以流程是：**素材 + 工作流 → AI 选模型路线并生成配置 → 你跑一个脚本 → 拿到视频**。
 
 > 本教程的 1–9 节主线是 ComfyUI 路线。视频也可以改用 **Tela 引擎**（不需要工作流）：看 1.5 与 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md)，后面的建目录、生成配置、校验、运行、续跑步骤都一样。
 
@@ -199,11 +199,11 @@ my-video/
 
 ---
 
-## 4. 生成 `project.json`
+## 4. 生成模型方案与构建配置
 
 ### 4.1 推荐方式：让 AI 生成
 
-把本包作为 skill 提供给 AI，让它按 `SKILL.md`、`USER_INPUT_GUIDE.md` 和 `EXPECTED_OUTPUT.md` 的规则生成 `project.json`。AI 会：
+把本包作为 skill 提供给 AI，让它按 `SKILL.md`、`USER_INPUT_GUIDE.md` 和 `EXPECTED_OUTPUT.md` 的规则先生成 `task/model-plan.json` 与 `task/build-config.json`，再由构建模板落成 `project.json`。AI 会：
 
 1. 自动读取你上传的素材和工作流 JSON，不重复问你能自动获取的信息；
 2. 判断意图（dance / drama），写进 `mode`；

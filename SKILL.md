@@ -1,6 +1,6 @@
 ---
 name: h3-autovideo-skillpack
-description: 统一创作 Skillpack（故事开发 + 舞蹈 MV + 短剧视频 + 动作迁移 + Galgame 视觉小说，AI 自动判断意图）。故事开发把一句话/人物/世界观发展为小说、短剧剧本或互动故事方案，不写镜头与提示词；视频模式由用户提供素材；执行引擎二选一——ComfyUI（用户自带 API 工作流，AI 分析/设计/映射）或 Tela（包内单节点参数模板，Runner 直连引擎）；单文件 Runner 调用 HTTP API 产成分段与合成视频；动作迁移把源视频动作反推为可执行 H3 计划；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。不出图像分镜（短剧必出文字版导演镜头设计）、不实现执行引擎、不硬编码节点 ID。
+description: 统一创作 Skillpack（故事开发 + 舞蹈 MV + 短剧视频 + 动作迁移 + Galgame 视觉小说，AI 自动判断意图）。故事开发把一句话/人物/世界观发展为小说、短剧剧本或互动故事方案，不写镜头与提示词；视频模式由用户提供素材；执行引擎二选一——ComfyUI（用户自带 API 工作流，AI 分析/设计/映射）或 Tela（包内单节点参数模板，Runner 直连引擎）；引擎锁定不等于模型锁定：AI 按 Job 在 Ref2VA / FL2VA / pi-H3 等模型路线间选择，决定 checkpoint、Adapter、LoRA 与采样，再由脚本验证本机可行性；单文件 Runner 调用 HTTP API 产成分段与合成视频；动作迁移把源视频动作反推为可执行 H3 计划；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。不出图像分镜（短剧必出文字版导演镜头设计）、不实现执行引擎、不硬编码节点 ID。
 ---
 
 # H3 AutoVideo Skillpack（故事开发 + 舞蹈 + 短剧 + Galgame 统一包）
@@ -136,8 +136,9 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 知识引用与溯源（三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + `AGENT_START_HERE.md` §二/§三 | 协议 / 铁律 |
 | 环境缺失（没装 ComfyUI、缺插件、缺模型、缺 Tela） | `COMFYUI_SETUP_GUIDE.md` / `TELA_SETUP_GUIDE.md` | 安装引导 |
 | 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
-| 段间连续性（普通参考 / AddGuide 二选一） | `references/generation-continuity-policy.md` | 前部最多 2 张普通参考图；仅 >15s 同一不中断镜头才显式 AddGuide 且必须真实接通 |
-| 参考增强 / 段级参考继承 / 一镜到底 | `skills/reference-mapper/SKILL.md` §1.2 + `skills/python-script-generator/references/build-config.md` | `reference_assist` 开关 + `reference-map.json` 的 `per_segment`（默认继承上一段，唯一继承权威）+ `shot_execution.mode`（工程默认 + Job 级覆盖，Tela 不支持）+ `assets[].crop`（导演指定区域，脚本不猜） |
+| 段间连续性（先判断继承什么，再选技术） | `references/generation-continuity-policy.md` | 非硬切场景即使换机位也要判断身体状态；普通参考 / `runtime_refs` 显式截帧 / 多关键帧 / AddGuide / 窗口化不能互相冒充 |
+| 模型路线与 AI 选模（Job 级） | `references/model-selection-policy.md` + `references/model-profiles/catalog.json` | Engine Lock ≠ Model Lock；按 Job 选 Profile、Adapter、采样；脚本只验证可行性 |
+| 参考增强 / 段级参考继承 / 一镜到底 | `skills/reference-mapper/SKILL.md` §1.2 + `skills/python-script-generator/references/build-config.md` | `reference_assist` 开关 + `reference-map.json` 的 `per_segment`（默认继承上一段，唯一继承权威；`runtime_refs` 显式截帧）+ `shot_execution.mode`（工程默认 + Job 级覆盖）+ `assets[].crop`（导演指定区域，脚本不猜） |
 | 引擎到底能不能做到某种连续性 / 参数落在哪里 | `references/engine-capability-contract.md` | 五个连续性能力标识 + 四层参数账本；能力事实只从真实工作流算 |
 | 参数有哪些 / 装了哪些模型 / 怎么改工程配置 | `references/parameter-catalog.md` | 动态参数描述 + 模型清单 + `h3av.py` 的 project / config / models / params 命令 |
 | 短剧镜头规划（SD1–SD6） | `skills/drama-director/SKILL.md` | 导演规划层 |
@@ -253,7 +254,7 @@ python tools/tela_env.py ensure-ref2va --tier auto --yes                   # 官
 - `completed` / `submitted` / `intent` / `unknown` / `failed` 状态分明；提交前写意图、拿到 id 后写回；不确定就不重投。
 - 执行完成但 outputs 空 = 诚实失败；`node_errors` 原样透出。
 - **任务资料不进仓库，skill 只吸收写作经验**：临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，一律放会话工作区；仓库内只放有测试、有文档接入、已登记 `PACKAGE_MANIFEST.json` 的正式文件；提交前逐项核对 `git status`，按显式路径添加。
-- **TELA_LONG_VIDEO_POLICY：15 秒不是 Tela 的导演上限**：CF 当前打包工作流单 Job 仍按 15 秒校验；Tela single_pass 可到 651 帧（约 27.1 s），更长或显式要求时走 `windowed_long_video`。窗口数由 `tools/tela_window_plan.py` 按 `17j+5` 网格、overlap 与总帧数计算，写进段级 `window_plan.expected_windows`；AI 不手填。`windowed_long_video` 的提示词必须用 ` || ` 一窗一块，块数等于窗口数；禁止重复整段提示词。**参数链**：构建期写段级 `window_plan`；Runner 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope` 到 `tela render`。HTTP `tela serve` 忽略请求级 `window_*`，所以 windowed 第一阶段只走 `tela_transport=cli`；server 通道只允许 single_pass，并把真实帧数写进 `tela_serve_args`。运行期读日志 `windows=N` 必须等于预期；不一致即中止，产物移出正式路径。**显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由**；OOM 原样报给用户。权重档按架构与显存选：RTX 50 系 16GB 默认 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA / I2V / 单图），本 Skill 只走 Ref2VA 输入族；50 系 24GB+、40 系用官方 INT8 `minimax_h3_ref2va_pruned_int8_convrot`，8GB 官方没有 Ref2VA 才用登记过的 W6A8；12GB+ 本地 hybrid 不再自动冒充官方，缺官方底模先跑 `setup_tela.py plan`，用户确认后 `apply --confirmed`。AMD 不能跑 Tela，走 ComfyUI。降 MP 仅在用户确认后。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
+- **TELA_LONG_VIDEO_POLICY：15 秒不是 Tela 的导演上限**：CF 当前打包工作流单 Job 仍按 15 秒校验；Tela single_pass 可到 651 帧（约 27.1 s），更长或显式要求时走 `windowed_long_video`。窗口数由 `tools/tela_window_plan.py` 按 `17j+5` 网格、overlap 与总帧数计算，写进段级 `window_plan.expected_windows`；AI 不手填。`windowed_long_video` 的提示词必须用 ` || ` 一窗一块，块数等于窗口数；禁止重复整段提示词。**参数链**：构建期写段级 `window_plan`；Runner 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope` 到 `tela render`。HTTP `tela serve` 忽略请求级 `window_*`，所以 windowed 第一阶段只走 `tela_transport=cli`；server 通道只允许 single_pass，并把真实帧数写进 `tela_serve_args`。运行期**仅对 `render_strategy=windowed_long_video` 的任务**读日志 `windows=N`，必须等于预期；不一致即中止，产物移出正式路径。single_pass 任务不要求窗口日志。**显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由**；OOM 原样报给用户。权重档按架构与显存选：RTX 50 系 16GB 默认 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA / I2V / 单图），本 Skill 只走 Ref2VA 输入族；50 系 24GB+、40 系用官方 INT8 `minimax_h3_ref2va_pruned_int8_convrot`，8GB 官方没有 Ref2VA 才用登记过的 W6A8；12GB+ 本地 hybrid 不再自动冒充官方，缺官方底模先跑 `setup_tela.py plan`，用户确认后 `apply --confirmed`。AMD 不能跑 Tela，走 ComfyUI。降 MP 仅在用户确认后。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
 - **三个秒数不同是正常口径**：提示词写的段长、预切音频长度、H3 实际出片长度（`frames/24`，帧数只能落在 17k+5 网格）天然会有 0.2–0.5 s 量级的差异。这是引擎运行时行为，**不是错误**：不裁剪视频到音频长度、不拉伸音频、不为对齐改秒数或帧数、不加“时长 = 音频”类校验脚本，也不要在交付里把它写成“已知问题/限制”。细则见 `skills/python-script-generator/references/tela-engine.md` §9.4.1。
 
 ## 用户确认门（强制）

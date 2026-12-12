@@ -106,10 +106,11 @@ def validate_model_template(project: dict) -> list[str]:
     template = str(resolved["model_template"])
     engine = resolved["video_engine"]
     errors: list[str] = []
-    if engine == "tela" and not (template == "tela-video-ref2va" or template.startswith("tela:")):
+    if engine == "tela" and not (template.startswith("tela-video-")
+                                 or template.startswith("tela:")):
         errors.append(
             f"E_MODEL_TEMPLATE_MISMATCH: tela 工程的 model_template={template!r}，"
-            "应为 tela-video-ref2va"
+            "应为 tela-video-<ref2va|fl2va|i2va|l2va> 或 tela:<模板标识>"
         )
     if engine == "comfyui" and template != "unknown" and not template.startswith("comfyui:"):
         errors.append(

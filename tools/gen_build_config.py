@@ -329,7 +329,8 @@ def build_audio(root: Path, cfg: dict, segments: list[dict], source: str,
             if source == "cuts_manifest":
                 errors.append(f"段 {item['id']} 在 cuts_manifest 中没有 audio_file；生成器不猜音轨")
             else:
-                warnings.append(f"段 {item['id']} 没有 audio_file（允许但必须确认是无声段）")
+                warnings.append(f"段 {item['id']} 没有 audio_file：若本段静默，"
+                                "或由 H3 同步生成对白/环境声，属正常；否则请补显式音轨")
             audio_files.append("")
             continue
         path = root / str(raw)

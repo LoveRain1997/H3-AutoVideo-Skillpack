@@ -108,8 +108,14 @@ class TelaCatalogTests(unittest.TestCase):
         self.assertTrue(any("官方 CLI" in n for n in by_id["sampler.name"]["compatibility"]["notes"]))
 
     def test_deprecated_slot_is_marked(self):
-        by_id = {e["parameter_id"]: e for e in self.cat["parameters"]}
-        entry = [e for e in self.cat["parameters"] if e.get("raw_field") == "chain_last_frame"][0]
+        """旧模板仍带 chain_last_frame 时，目录标 deprecated；新模板不再有该槽。"""
+        self.assertNotIn("chain_last_frame", self.inputs)
+        legacy_inputs = dict(self.inputs)
+        legacy_inputs["chain_last_frame"] = ""
+        legacy = pc.build_parameter_catalog(self.models, engine="tela",
+                                           template_inputs=legacy_inputs)
+        entry = [e for e in legacy["parameters"]
+                 if e.get("raw_field") == "chain_last_frame"][0]
         self.assertEqual(entry["compatibility"]["status"], "deprecated")
         self.assertFalse(entry["requires_regenerate"])
 

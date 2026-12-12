@@ -26,7 +26,7 @@
 
 ## P1 素材清点（一次性）
 
-**提示词不是第一步**：写任何 `prompts/segNN.md` 之前，分析阶段必须把这些"前置准备"做完——① 素材元数据与权责映射（reference-map）；② 私有资料层（若启用）；③ **LoRA 决策（LORA_DECISION.md，同名 json + 用户确认）**；④ dance 的段计划 / drama 的 `task/drama/drama-plan.json`（v1）/ galgame 的路线节点；⑤ 工作流能力分析（若实际生成）。**准备好之前不动笔写提示词**——教训：提示词写完后才发现要换 LoRA 或改风格锚点，整批返工。
+**提示词不是第一步**：写任何 `prompts/<段号>.md`（dance `segNN.md`，drama `jobNN.md`）之前，分析阶段必须把这些"前置准备"做完——① 素材元数据与权责映射（reference-map）；② 私有资料层（若启用）；③ **LoRA 决策（LORA_DECISION.md，同名 json + 用户确认）**；④ dance 的段计划 / drama 的 `task/drama/drama-plan.json`（v2）/ galgame 的路线节点；⑤ 工作流能力分析（若实际生成）。**准备好之前不动笔写提示词**——教训：提示词写完后才发现要换 LoRA 或改风格锚点，整批返工。
 
 - 一次性读完用户给的所有文件；时长/尺寸/格式等元数据自动读，不向用户索取。
 - **用户没提供参考图时先问是否补图**（三路线通用）：按 `IMAGE_GEN.md` 提议 Qwen2.1 文生图/图生图生成角色或场景锚点图，用户同意才生成，产出回填 `reference-map.json` 作为图1 权威。舞蹈路线默认依赖参考图做身份/动作锚定，**没图必须走这一步或明确记录"纯文字生成"风险**；短剧见 `novel-to-assets` 资产策略；互动小说走 `galgame-director` §0A 自有锚点流程（见该节）。
@@ -46,7 +46,7 @@
 ## P3 锚定 → 切段 → 提示词
 
 - 按 `AGENT_START_HERE.md` 一~四章（听歌取拍点→格式审计）执行，产物落 `task/` 与 `prompts/`。
-- **图槽语义自检**：提示词里每句 `<Picture N> …` 必须与 reference-map 中该槽**实际文件**一致（教训：S01–S05 把清凉版图槽写成 `adds the target look: outerwear`，图与文矛盾）。Tela 的续接段多一张图：上一段末帧是最后一张 `<Picture N>`（N = 参考图数 + 1），提交时以 `run.log` 里的 `Tela 输入：` 一行为准。
+- **图槽语义自检**：提示词里每句 `<Picture N> …` 必须与 reference-map 中该槽**实际文件**一致（教训：S01–S05 把清凉版图槽写成 `adds the target look: outerwear`，图与文矛盾）。Tela 的 `runtime_refs` 显式截帧也占一张 Picture，排在普通参考图之后；提交时以 `run.log` 里的 `Tela 输入：` 一行为准。
 - **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v2），**写完跑 `python scripts/h3av.py check --project . --stage design`**（合同 + JSON/字段/时间码格式，PASS 才算设计阶段完成）；不需要独立评审批准，也不需要 `status=approved` 才写提示词。教训：计划手写漏了花括号，13 段提示词全部写完跑格式检查才发现——所以先写计划、先过一次门禁。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 可承载一个或多个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]` 这种伪切点；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
 
 ## P4 确认门（停下等用户）
@@ -70,7 +70,7 @@
 ## P6 监控与中途修复
 
 - 常规监控只看 `run.log` 尾部 + `/queue` 计数（running/pending），不做多余验证、不反复 --check。Tela 引擎没有 `/queue`：进度看 `run.log` 里的 `tela进度 <任务号> <状态> <百分比>%`（或 `GET /v1/videos/{id}`），服务侧的问题看任务目录的 `tela-server.log`。
-- **中途修提示词的标准窗口**：等当前段落盘（`segments/` 出文件）、下一段刚提交的瞬间 → 停 Runner → 改 `prompts/segNN.md` → 重跑 `task/build.py` 重建 `project.json` → 重启 Runner（状态机自动跳过已完成段）。禁止在段生成中途改 project.json，禁止直接手编 project.json。
+- **中途修提示词的标准窗口**：等当前段落盘（`segments/` 出文件）、下一段刚提交的瞬间 → 停 Runner → 改该段的 `prompts/<段号>.md` → 重跑 `task/build.py` 重建 `project.json` → 重启 Runner（状态机自动跳过已完成段）。禁止在段生成中途改 project.json，禁止直接手编 project.json。
 
 ## P7 收尾
 

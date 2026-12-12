@@ -1586,10 +1586,12 @@
         "seam_method": {
           "enum": [
             "normal_reference",
+            "runtime_ref",
             "addguide",
+            "windowed_long_video",
             "hard_cut"
           ],
-          "description": "可选。普通接缝不填或填 normal_reference：用上一段前部最多 2 张普通参考图 + handoff/剪辑设计，不取尾帧。只有同一个不中断镜头且总时长超过已锁定引擎的单窗上限时才启用真实续接：ComfyUI 填 addguide 并要求工作流真实接通 MiniMaxH3AddGuide；Tela 填 windowed_long_video 并在同一 Job 内按窗口分块。hard_cut 不使用上一段任何画面。旧值 tail_frame_chain / keyframe_reconstruction 已废弃，按 references/generation-continuity-policy.md 迁移。"
+          "description": "仅旧工程迁移兼容；新工程不写，改由 continuity_mode + handoff_in/out + reference-map.runtime_refs 决定。若旧工程保留：normal_reference 只用普通参考图；runtime_ref 表示本段显式截上一段 start/end/seconds 的帧作普通参考；addguide 仅同一不中断镜头超过单窗上限时使用，且工作流必须真实接通 MiniMaxH3AddGuide；windowed_long_video 仅 Tela 同一 Job 内按窗口分块；hard_cut 不继承上一段任何画面。旧值 tail_frame_chain / keyframe_reconstruction 已废弃，按 references/generation-continuity-policy.md 迁移。"
         },
         "reference_ids": {
           "type": "array",

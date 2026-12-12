@@ -41,7 +41,8 @@ LEDGER_SCHEMA = "parameter-ledger/v1"
 # 覆盖层由低到高；后者覆盖前者
 LAYER_ORDER = ("engine_default", "project", "target", "job", "run")
 
-MODEL_KEYS = ("checkpoint", "quant", "text_encoder", "video_vae", "audio_vae", "image_vae")
+MODEL_KEYS = ("checkpoint", "quant", "text_encoder", "video_vae", "audio_vae", "image_vae",
+              "dwd_adapter")
 LORA_MODES = ("fold", "branch", "ref")
 
 # 预量化主干：这些量化上的 LoRA 必须带 branch / ref（tela-engine.md §9）
@@ -51,8 +52,10 @@ TELA_NODE = "1"
 TELA_SLOT = {
     "model.checkpoint": "checkpoint",
     "model.quant": "quant",
+    "model.dwd_adapter": "dwd_adapter",
     "sampler.spark": "spark",
     "sampler.name": "sampler",
+    "sampler.steps": "steps",
     "sampler.cfg": "cfg",
     "sampler.shift": "shift",
     "audio.mode": "audio",

@@ -18,7 +18,7 @@ core/
     asset-registry.schema.json     # 资产注册 asset-registry/v1
     decision.schema.json           # 决策日志 decision/v1（JSONL 逐条）
     artifact.schema.json           # 产物清单 artifact/v1
-    review-report.schema.json      # 统一评审 review-report/v1
+    review-report.schema.json      # 统一评审 review-report/v2
     execution-record.schema.json   # 执行记录 execution-record/v1
     capability-registry.schema.json# 能力注册 capability-registry/v1
 ```

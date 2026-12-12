@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "continuity-capability",
-  "description": "生成连续性能力合同（continuity-capability/v1）。把「图片关键帧 / 末帧图片参考链 / 窗口 latent 携带 / 原生 AV latent 续接 / 音频续接」定义成互相独立的引擎能力标识，逐条给出「引擎是否具备（available）」「本 Skill 的执行政策是否允许（allowed）」「证据（evidence）」「不可用原因（reason）」。native_av_latent_continuation 不得由 frame_reference_chain / window_latent_carry / image_keyframe 冒充替代；任何降级必须显式写进 notices，不得静默发生。能力事实只来自真实工作流节点、真实模板槽位与真实执行合同，不允许凭节点名猜测。",
+  "description": "生成连续性能力合同（continuity-capability/v1）。把「图片关键帧 / 显式截帧参考链 / 窗口 latent 携带 / 原生 AV latent 续接 / 音频续接」定义成互相独立的引擎能力标识，逐条给出「引擎是否具备（available）」「本 Skill 的执行政策是否允许（allowed）」「证据（evidence）」「不可用原因（reason）」。frame_reference_chain 只指 runtime_refs 显式截帧后作为普通图片参考；自动 chain_last_frame / tail_frame_chain 仍禁用。native_av_latent_continuation 不得由 frame_reference_chain / window_latent_carry / image_keyframe 冒充替代；任何降级必须显式写进 notices，不得静默发生。能力事实只来自真实工作流节点、真实模板槽位与真实执行合同，不允许凭节点名猜测。",
   "type": "object",
   "required": ["schema_version", "engine", "capabilities"],
   "additionalProperties": false,

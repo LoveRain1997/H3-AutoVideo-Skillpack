@@ -306,9 +306,6 @@
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "inherit_from"
-        ],
         "properties": {
           "inherit_from": {
             "type": [
@@ -329,6 +326,82 @@
             "description": "从继承结果中剔除的素材 label",
             "items": {
               "type": "string"
+            }
+          },
+          "runtime_refs": {
+            "type": "array",
+            "description": "运行期显式截帧：从更早段的生成视频截 start / end / seconds，作为本段普通 Picture 参考。只声明槽位与来源，构建期不要求图片已存在；Runner 运行时截图注入。它不携带 latent，也不等于自动末帧链。",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source_job",
+                "capture"
+              ],
+              "properties": {
+                "source_job": {
+                  "type": "string",
+                  "description": "更早的段 id；必须出现在本段之前"
+                },
+                "source_type": {
+                  "enum": [
+                    "generated_video_frame"
+                  ],
+                  "default": "generated_video_frame"
+                },
+                "capture": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "mode"
+                  ],
+                  "properties": {
+                    "mode": {
+                      "enum": [
+                        "start",
+                        "end",
+                        "seconds"
+                      ]
+                    },
+                    "seconds": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "authority": {
+                  "type": "array",
+                  "description": "这张图只负责哪些维度；提示词必须按同一权责写",
+                  "items": {
+                    "enum": [
+                      "body_pose",
+                      "prop_state",
+                      "costume_state",
+                      "scene_layout",
+                      "light_state",
+                      "expression",
+                      "gaze"
+                    ]
+                  }
+                },
+                "inherit_camera": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "是否继承上一段机位/构图；默认 false。换机位时不要设 true。"
+                },
+                "required": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "slot": {
+                  "type": "string",
+                  "description": "可选：指定参考槽 id；不写则由构建器按顺序分配"
+                },
+                "picture_label": {
+                  "type": "string",
+                  "description": "可选：提示词里的 <Picture N> 标签；不写则自动生成"
+                }
+              }
             }
           }
         }

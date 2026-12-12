@@ -1,0 +1,294 @@
+# 模型选择政策（Model Selection Policy）
+
+> 2026-12-12 定稿。项目锁的是执行后端（ComfyUI / Tela），不是模型路线。
+>
+> 一句话：**AI 导演决定每个 Job 需要什么画面、该用哪条模型路线；脚本只验证这条路线在本机与当前引擎上能不能真的执行。Engine Lock ≠ Model Lock，Model Profile ≠ Workflow。**
+
+---
+
+## 1. 权责：谁能决定什么
+
+| 层 | 谁负责 | 产出 |
+|---|---|---|
+| 创作决策 | AI 导演 | 这段要人物一致、多参考、首尾帧、动作状态、音频还是速度 |
+| 模型选择 | AI 导演 | `task/model-plan.json`：Job → `profile_id` + 理由 + 硬需求 + 取舍 |
+| 可行性验证 | 脚本 | Profile 是否存在、引擎是否支持、Adapter/权重是否兼容、硬需求是否满足 |
+| 编译与执行 | Runner | 把 Profile 解析成 CF 参数 / Tela CLI 参数，按段重载模型 |
+| 结果复核 | AI + 真实帧/音频 | 画面没实现设计时，定位是提示词、参考、模型还是引擎问题 |
+
+脚本不能替 AI 决定“哪条路线艺术上更好”；AI 不能替脚本宣称“本机已经能跑”。
+
+---
+
+## 2. 六个决策层必须分开
+
+| 层 | 选择对象 | 典型值 |
+|---|---|---|
+| ① 执行后端 | 工程级 `engine_lock` | `comfyui` / `tela` |
+| ② 模型家族与模式 | Profile 的 family / base_mode | H3 Ref2VA、H3 FL2VA、pi-H3 1.0/1.5 |
+| ③ 基础模型 | checkpoint / quant | INT8、BF16、NVFP4、INT4 |
+| ④ Adapter / LoRA | 类型 + 文件 + 强度 + 模式 | 普通 LoRA、参考 Adapter、DWD Adapter、加速 Adapter |
+| ⑤ 参考与控制 | 多参考图、首帧、尾帧、原生时间码、视频引导 | 见 `generation-continuity-policy.md` |
+| ⑥ 推理与解码 | sampler / steps / cfg / shift / VAE / DWD | piflow 4-step、lcm 6-step、DWD decode |
+
+**DWD Adapter 不是普通 LoRA。**它包含 DWD 输出头，不能塞进 `loras` 数组当风格 LoRA；参数账本用独立 `model.dwd_adapter` 键。
+
+---
+
+## 3. 三个数据源不能合并
+
+| 数据源 | 回答什么 | 位置 |
+|---|---|---|
+| Model Profile Registry | 这条路线理论上能做什么、边界是什么、证据到哪一级 | `references/model-profiles/catalog.json` |
+| Local Model Inventory | 本机实际装了什么权重、Adapter、LoRA、量化 | `tools/model_catalog.py` 扫描结果 |
+| Runtime Capability Snapshot | 本机 GPU/显存/架构、引擎版本、插件、真实输入槽 | `tools/continuity_capability.py` / preflight |
+
+三者关系：
+
+```text
+Profile Registry + Local Inventory + Runtime Snapshot
+        ↓
+候选过滤（脚本，确定性）
+        ↓
+AI 选择（创作判断）
+        ↓
+model-plan.json
+        ↓
+确定性校验 + 编译 + 按段执行
+```
+
+**本机有权重 ≠ 能力可用。**必须查：模型文件存在 → 引擎能加载 → 条件输入真实接通 → 真实运行成功 → 视觉验收。前两步不能当全部通过。
+
+---
+
+## 4. 能力状态与证据等级
+
+能力状态只允许：
+
+| 状态 | 含义 | 能否满足硬需求 |
+|---|---|---|
+| `native` | 原生接通，有实现证据 | 可以 |
+| `derived` | 经明确派生后支持 | 满足派生条件后可以 |
+| `limited` | 部分支持，有明确边界 | 不作为硬需求已满足 |
+| `unsupported` | 已确认不支持 | 不可以 |
+| `unknown` | 证据不足 | 不可以 |
+
+引擎证据状态：
+
+| 状态 | 含义 | 默认能否执行 |
+|---|---|---|
+| `verified` | 真实运行且视觉已验收 | 可以 |
+| `verified_limited` | 真实运行，但有明确边界 | 可以，须遵守 limits |
+| `documented` | 只有上游文档/源码证据 | 只有 `allow_unverified=true` 的试跑可以 |
+| `unavailable` | 确认不可用 | 不可以 |
+| `unknown` | 证据不足 | 不可以 |
+
+`documented` 永远不能写成 `runtime_verified` 或 `visual_verified`。一次成功样片也不能证明所有场景都可靠。
+
+---
+
+## 5. AI 怎么选：先硬约束，再判断
+
+不要用“画质 40% + 速度 30% + 显存 20%”这种加权分。先过滤，再裁决。
+
+### 第一步：从导演设计提取需求
+
+每个 Job 判断：
+
+- 人物身份、服装、场景是否要分别锁；
+- 是否需要多张参考图；
+- 是否需要上一段身体状态、首帧、尾帧、原生时间码；
+- 是否允许换机位；
+- 是否需要源视频动作引导；
+- 是否需要同步音频；
+- 时长是否超过单窗；
+- 质量目标：人物稳定 / 动作自然 / 细节 / 速度。
+
+这些来自导演产物，不要求用户逐项填表。
+
+### 第二步：分硬需求与软偏好
+
+**硬需求**：用户明确要求或业务不可替代。例如同一角色、多参考图、严格首尾帧、源视频动作、指定引擎。
+**软偏好**：更快、更省显存、更少模型切换、更高细节。
+
+硬需求不能被软偏好覆盖。一个很快但只能首帧的路线，不能因为速度分高就替代“必须多参考图”的路线。
+
+### 第三步：脚本过滤不可执行候选
+
+- Profile 未登记；
+- 当前引擎 `unavailable` / `unknown`；
+- `documented` 但未写 `allow_unverified`；
+- Adapter / 权重 / 量化不兼容；
+- 硬需求只有 `limited` / `unknown` / `unsupported`；
+- 硬件不满足（例如 AMD 未验证、显存不足）。
+
+### 第四步：AI 比较候选
+
+按顺序回答：
+
+1. 哪个满足全部硬需求？
+2. 哪个更适合人物/场景/动作/关键帧？
+3. 哪个适合本段运动复杂度与镜头设计？
+4. 哪个证据更可靠、限制更少？
+5. 以上都满足后，哪个速度/资源更合适？
+
+必须写：为什么选、为什么不选、有什么功能损失、哪些还没实测、有没有更高质量但更慢的备选。
+
+### 第五步：邻接 Job 默认复用
+
+不为了展示选模能力每段换模型。相邻 Job 默认复用同一 Profile，减少卸载/重载与测试成本；只有新 Job 的硬需求原路线满足不了，或换路线有实质收益时才切换。
+
+---
+
+## 6. `model-plan.json`
+
+权威决策产物，一个工程一份：
+
+```json
+{
+  "schema": "model-plan/v1",
+  "engine": "tela",
+  "project_default": {
+    "profile_id": "h3-ref2va-int8",
+    "reason": "全片以人物、服装、场景多参考为主"
+  },
+  "jobs": {
+    "S03": {
+      "profile_id": "pih3-1.5-dwd-4step",
+      "reason": "单主体、动作起点和结束姿态明确，适合高速 FL2VA",
+      "requirements": {
+        "first_frame_anchor": true,
+        "last_frame_anchor": true,
+        "multi_reference_images": false
+      },
+      "bindings": {
+        "first_frame": "runtime_ref:S02:end",
+        "last_frame": "reference/s03_target_end.png"
+      },
+      "allow_unverified": true,
+      "tradeoffs": ["DWD 不支持窗口化长视频", "没有 Ref2VA 多参考"]
+    }
+  }
+}
+```
+
+说明：
+
+- `engine` 必须与 `project.json` 的 `engine_lock` 一致；
+- `requirements` 里 `true` 的是硬需求；
+- `bindings.first_frame/last_frame` 只对支持帧槽的路线生效；`runtime_ref:<job>:<capture>` 表示运行期从上一段截帧；
+- `allow_unverified` 只用于明确试跑，不允许静默降级；
+- 没写的 Job 用 `project_default`，不要求每段重复。
+
+校验命令：
+
+```bash
+python tools/model_plan.py catalog-check
+python tools/model_plan.py list --engine tela
+python tools/model_plan.py check --plan task/model-plan.json --engine tela
+python tools/model_plan.py resolve --plan task/model-plan.json --engine tela
+```
+
+构建时 `templates/build.py` 会自动读取 `task/model-plan.json`，校验后把解析结果合并进参数账本；构建失败必须阻断，不能回退到旧的固定 Ref2VA 模板。
+
+---
+
+## 7. 与关键帧/连续性的关系
+
+模型选择必须先看连续性需求：
+
+| 需求 | 应查能力 | 不能接受的替代 |
+|---|---|---|
+| 上一段结束姿态必须硬锚定 | `last_frame_anchor` / `native_timed_keyframe` | 只给普通参考图却宣称硬控制 |
+| 换机位但身体状态要继承 | 普通软参考 + 摄影机重新设计 | FL2VA 首帧锁死旧构图 |
+| 同一镜头多姿态 | 多关键帧/原生时间码 | 把多图说成“硬时间控制” |
+| 真正不中断长镜头 | AddGuide / 窗口化 | 用多张参考图冒充视频引导 |
+| 人物/服装/场景分别锁 | `multi_reference_images` | 只靠首帧 + 提示词 |
+
+Ref2VA 不等于原生时间码关键帧；FL2VA 不等于多参考；pi-H3 不等于 Ref2VA 的升级替代品。
+
+---
+
+## 8. 引擎编译边界
+
+```text
+project.json.engine_lock = comfyui | tela
+task/model-plan.json      = 每 Job 的 profile_id + bindings
+        ↓
+Model Plan Resolver       = checkpoint / quant / adapter / sampler / template_mode
+        ↓
+ComfyUI Compiler          = 用户 API 工作流 + 节点映射 + per-Job 参数
+Tela Compiler             = 单节点模板 + per-Job CLI 参数
+```
+
+规则：
+
+- CF 工作流仍是用户自带的 API 模板；AI 选的是 Profile，编译器负责把 Profile 映射到真实节点。
+- Tela 不再固定 `tela-video-ref2va` 一份模板；`template_mode` 可选 ref2va / fl2va / i2va / l2va，模板文件必须真实存在。
+- 同一工程允许多份 Tela 视频 checkpoint，但必须由 `model-plan` 说明每段为什么切换；没有理由的多 checkpoint 仍给警告。
+- 模型切换按 Job 生效；Runner 负责卸载/重载与显存管理，不能让“换模型”退化成“换整份工作流”。
+
+---
+
+## 9. 失败与重选
+
+### 执行前失败
+
+权重缺失、Adapter 不兼容、GPU 架构不支持、模板不存在。
+
+处理：重新生成候选，让 AI 在当前锁定引擎内重选；没有可行方案就阻断。不能静默换模型，也不能降低创作需求。需要下载大文件时先给安装计划并等确认。
+
+### 运行时失败
+
+显存不足、加载失败、Sampler 不支持。
+
+处理：先定位原因。资源不足才评估更低显存路线；版本不兼容先修依赖；Adapter 加载失败查宿主层；路线本身不支持才重选。
+
+### 出片质量不合格
+
+人物融合、背景漂移、姿势失控、关键帧不准确。
+
+处理：AI 看真实帧与音频，先判断是提示词、参考权责、人物/动作设计、模型能力还是引擎限制。只有后两者才构成换模型的充分理由。保留旧决策、变更原因、新方案。
+
+---
+
+## 10. pi-H3 的明确边界
+
+| 项目 | ComfyUI | Tela |
+|---|---|---|
+| pi-H3 1.0 | 有 legacy 工作流 | 未形成与 1.5 同等完整的官方配置 |
+| pi-H3 1.5 | 推荐工作流；首帧/尾帧可同时输入 | 原生 DWD Adapter + piflow |
+| 2/4 步 | 支持 | 1.5 有官方配置 |
+| DWD | 支持 | 原生支持 |
+| 完整 Ref2VA | 不支持 | 不支持 |
+| 同步音频 | 支持 | 支持 |
+| 严格首尾帧 | 可用，但优先标准 FL2VA | 官方建议优先标准 FL2VA，不把 DWD 当质量保证 |
+| AMD RX 9070 XT | 未验证 | 未验证 |
+
+pi-H3 是“高速 FL2VA 执行配置”，不是新工程类型，也不是 Ref2VA 替代品。
+
+---
+
+## 11. 文件地图
+
+| 文件 | 作用 |
+|---|---|
+| `references/model-profiles/catalog.json` | 模型方案目录与证据状态 |
+| `schemas/model-profile.schema.json` | Profile 结构 |
+| `schemas/model-plan.schema.json` | AI 决策结构 |
+| `tools/model_plan.py` | 目录体检、plan 校验、解析、合并 build-config |
+| `tools/parameter_ledger.py` | 参数覆盖；新增 `model.dwd_adapter` 与 `sampler.steps` |
+| `tools/engine_profile.py` | Tela 模板不再只认 ref2va |
+| `runner/run_all.py` | 按 Job 执行 checkpoint/adapter/sampler；多 checkpoint 只警告不硬拦 |
+| `templates/build.py` | 构建期自动校验 model-plan 并合并 |
+
+---
+
+## 12. 六条最终原则
+
+1. **Engine Lock 不等于 Model Lock。**锁 CF/Tela，不锁模型。
+2. **Model Profile 不等于 Workflow。**模型路线是决策对象，工作流只是执行实现。
+3. **本机有权重不等于能力可用。**必须查模型、Adapter、引擎、硬件组合。
+4. **模型选择属于 AI，不属于脚本。**脚本验证可行性，不代替创作判断。
+5. **模型选择必须进入 Job 级。**一部作品可用不同路线，但每次切换要有理由。
+6. **硬性创作要求不能因模型限制被静默降级。**做不到就明确说，不能假装完成。

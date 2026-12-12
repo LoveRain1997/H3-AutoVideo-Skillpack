@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "model-profile",
+  "description": "模型方案（model-profile/v1）。描述一条可被 AI 选择的生成路线：模型家族、基础模式、主干权重、量化、Adapter、采样、参考/关键帧能力、CF/Tela 证据状态与限制。模型方案不是工作流：ComfyUI 工作流或 Tela 模板只是它的执行实现。能力状态只允许 native / derived / limited / unsupported / unknown，不能把文档存在当成 runtime 或视觉已验证。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "label",
+    "family",
+    "base_mode",
+    "template_mode",
+    "checkpoint",
+    "quant",
+    "capabilities",
+    "engine_support"
+  ],
+  "properties": {
+    "schema": {"const": "model-profile/v1"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]+$"},
+    "label": {"type": "string", "minLength": 1},
+    "family": {
+      "enum": ["h3", "pih3", "other"],
+      "description": "模型家族；pih3 是 FL2VA 的蒸馏/加速路线，不是 Ref2VA 的替代品"
+    },
+    "version": {"type": ["string", "null"]},
+    "base_mode": {
+      "enum": ["Ref2VA", "FL2VA", "I2VA", "L2VA", "T2VA"],
+      "description": "模型实际接受的输入条件模式；不是工程 mode"
+    },
+    "template_mode": {
+      "enum": ["ref2va", "fl2va", "i2va", "l2va"],
+      "description": "执行层模板族；pih3 走 fl2va 模板，靠 per-Job checkpoint/adapter/sampler 切换"
+    },
+    "checkpoint": {"type": "string", "minLength": 1},
+    "quant": {"type": "string"},
+    "sampler": {"type": "string"},
+    "steps": {"type": ["integer", "null"], "minimum": 1},
+    "cfg": {"type": ["number", "null"], "minimum": 0},
+    "shift": {"type": ["string", "null"]},
+    "decoder": {"enum": ["video_vae", "dwd", "unknown"]},
+    "adapter": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["type", "file"],
+      "properties": {
+        "type": {"enum": ["lora", "reference_adapter", "dwd_adapter", "acceleration_adapter", "unknown"]},
+        "file": {"type": "string", "minLength": 1},
+        "mode": {"type": ["string", "null"]},
+        "note": {"type": "string"}
+      }
+    },
+    "loras": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file"],
+        "properties": {
+          "file": {"type": "string"},
+          "strength": {"type": "number", "minimum": 0},
+          "mode": {"enum": ["fold", "branch", "ref"]},
+          "enabled": {"type": "boolean", "default": true}
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "identity_reference",
+        "costume_reference",
+        "scene_reference",
+        "multi_reference_images",
+        "first_frame_anchor",
+        "last_frame_anchor",
+        "native_timed_keyframe",
+        "source_video_reference",
+        "audio_generation",
+        "windowed_long_video"
+      ],
+      "properties": {
+        "identity_reference": {"$ref": "#/$defs/status"},
+        "costume_reference": {"$ref": "#/$defs/status"},
+        "scene_reference": {"$ref": "#/$defs/status"},
+        "multi_reference_images": {"$ref": "#/$defs/status"},
+        "first_frame_anchor": {"$ref": "#/$defs/status"},
+        "last_frame_anchor": {"$ref": "#/$defs/status"},
+        "native_timed_keyframe": {"$ref": "#/$defs/status"},
+        "source_video_reference": {"$ref": "#/$defs/status"},
+        "audio_generation": {"$ref": "#/$defs/status"},
+        "windowed_long_video": {"$ref": "#/$defs/status"}
+      }
+    },
+    "engine_support": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["comfyui", "tela"],
+      "properties": {
+        "comfyui": {"$ref": "#/$defs/engine"},
+        "tela": {"$ref": "#/$defs/engine"}
+      }
+    },
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nvidia_only": {"type": "boolean"},
+        "min_vram_gb": {"type": ["number", "null"]},
+        "windowed_execution": {"enum": ["supported", "unsupported", "unknown"]},
+        "strict_endpoint_anchor": {"$ref": "#/$defs/status"},
+        "notes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "tradeoffs": {"type": "array", "items": {"type": "string"}},
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "documentation": {"type": "boolean"},
+        "source_verified": {"type": "boolean"},
+        "runtime_verified": {"type": "boolean"},
+        "visual_verified": {"type": "boolean"},
+        "notes": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  },
+  "$defs": {
+    "status": {
+      "enum": ["native", "derived", "limited", "unsupported", "unknown"],
+      "description": "能力状态：native 原生接通；derived 需要明确派生；limited 有边界；unsupported 已确认不支持；unknown 证据不足。"
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "enum": ["verified", "verified_limited", "documented", "unavailable", "unknown"],
+          "description": "verified=真实运行且视觉已验收；verified_limited=真实运行但有明确边界；documented=只有上游文档/源码证据；unavailable=确认不可用；unknown=证据不足。"
+        },
+        "workflow": {"type": ["string", "null"], "description": "该引擎需要的默认工作流/模板；null 表示不绑定"},
+        "evidence": {"type": "array", "items": {"type": "string"}},
+        "limits": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

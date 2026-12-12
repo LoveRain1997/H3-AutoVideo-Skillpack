@@ -13,8 +13,8 @@
 
 | 能力标识 | 含义 | 谁提供（按引擎） |
 |---|---|---|
-| `image_keyframe` | 图片首帧 / 末帧 / 指定帧锚定 | CF：工作流里真的有首尾帧条件输入时；Tela：`first_frame` / `last_frame` 槽 |
-| `frame_reference_chain` | 上一生成结果的**末帧**作为下一段的图片参考 | CF：`ref_image_<n>` 图片槽；Tela：`chain_last_frame` 槽 |
+| `image_keyframe` | 图片首帧 / 末帧 / 指定帧锚定；原生时间码关键帧必须另有输入槽证据 | CF：工作流里真的有首尾帧或原生时间码条件输入时；Tela：`first_frame` / `last_frame` 槽 |
+| `frame_reference_chain` | 显式截取上一生成结果的一帧，作为下一段普通图片参考；自动末帧链禁用 | CF：`ref_image_<n>` 图片槽 + `runtime_refs` 声明；Tela：`ref_image_0..N` 槽 + `runtime_refs` 声明 |
 | `window_latent_carry` | 单次长任务**内部**携带重叠窗口状态 | CF：上下文窗口节点；Tela：`--window-frames` / `--window-blend` |
 | `native_av_latent_continuation` | **跨 Job** 携带同步视频与音频 latent | **本包明确不做**（定稿：跨段一致靠参考图继承，不靠 latent 续接；CF 的 Continuation 插件不接，Tela CLI 无跨 Run 接口） |
 | `audio_continuation` | 音频衔接方式单独声明 | CF：`LoadAudio` 等音频输入；Tela：`audio` 参数 + `ref_audio_0` |
@@ -22,14 +22,17 @@
 ### 1.1 硬规则：弱能力不能顶替强能力
 
 `native_av_latent_continuation` **不能**由 `frame_reference_chain` / `window_latent_carry` /
-`image_keyframe` 代替。这三者的语义分别是「末帧当图片」「单次任务内重叠窗口」「首尾帧锚定」，
+`image_keyframe` 代替。这三者的语义分别是「显式截帧当普通图片」「单次任务内重叠窗口」「首尾帧锚定」，
 都不携带上一段的同步音频与 latent 状态。规格原文：把 Tela 的末帧 PNG 方案宣称为 CF 原生
 尾部续接的等价替代是错误的——它可以是一种明确标记的降级连接方式，但不能在不告知用户
 的情况下自动代替原生续接。
 
-**本包的选择（定稿）**：不做 latent 续接，也不做末帧图片续接。跨段的人物/服装/场景一致性
-由**参考图继承**解决：同一组参考图在每一段都做全参考（Ref2VA），下游段默认继承上游段的
-参考清单，上游换图只影响配置。继承不读任何视频，也不产生段间 Job 依赖 —— 详见
+**本包的选择（定稿）**：不做自动末帧链，也不把末帧图片续接当默认连续性方案；但允许在
+`reference-map.per_segment[sid].runtime_refs` 里**显式**声明从更早段截 `start` / `end` / `seconds`
+的一帧，作为本段普通 `<Picture N>` 参考。它不携带 latent，不保证精确姿态复现，换机位时
+`inherit_camera` 应为 false。跨段的人物/服装/场景一致性优先由**参考图继承**解决：同一组
+参考图在每一段都做全参考（Ref2VA），下游段默认继承上游段的参考清单，上游换图只影响配置。
+继承不读任何视频，也不产生段间 Job 依赖 —— 详见
 `generation-continuity-policy.md §参考继承` 与 `references/reference-map` 的 `per_segment`。
 
 落地方式：
@@ -48,8 +51,9 @@
   模板里**真实存在**的输入槽（Runner 认这个键 ≠ 模板有这个槽）。**没有证据就是不可用**，
   不许拿近似节点名冒充。
 - `allowed`：本 Skill 的执行合同**允许**用。典型例子：`frame_reference_chain` 引擎层面
-  一直能做，但末帧图片续接已废弃（普通连续性取上一段**前部**最多 2 张普通参考图，
-  见 `generation-continuity-policy.md`）→ `available=true, allowed=false`。
+  能做，但只有 `runtime_refs` 显式声明 `source_job` / `capture` 时才允许；自动
+  `chain_last_frame` / `tail_frame_chain` 不在合同内。`native_av_latent_continuation`
+  在本包是 `available=false`，不能拿任何弱能力顶替（见 `generation-continuity-policy.md`）。
 
 每条能力另带 `evidence_level`，写清「凭什么说它可用」，六档：
 

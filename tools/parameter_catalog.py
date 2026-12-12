@@ -66,17 +66,19 @@ PREQUANT_FORMATS = ("NVFP4", "INT4", "INT8", "W6A8")
 
 # 已废弃的槽位：目录里要显式标出来，不当普通参数给界面
 DEPRECATED_FIELDS = {
-    "chain_last_frame": "末帧图片续接已废弃：普通连续性取上一段前部最多 2 张普通参考图"
-                         "（references/generation-continuity-policy.md §2）",
+    "chain_last_frame": "自动末帧续接已废弃：需要上一段身体状态时用 runtime_refs 显式截帧作普通参考"
+                         "（references/generation-continuity-policy.md）",
 }
 
 # Tela 槽位的显示名与「改了要做什么」
 TELA_SLOT_META = {
     "checkpoint": {"label": "主干权重", "role": "model", "reload_model": True},
     "quant": {"label": "量化串", "role": "model", "reload_model": True},
+    "dwd_adapter": {"label": "DWD Adapter", "role": "model", "reload_model": True},
     "lora": {"label": "LoRA 列表", "role": "lora", "reload_model": True, "managed": True},
     "spark": {"label": "Spark 开关", "role": "sampler"},
     "sampler": {"label": "采样器", "role": "sampler"},
+    "steps": {"label": "采样步数", "role": "sampler"},
     "cfg": {"label": "CFG", "role": "sampler"},
     "shift": {"label": "Shift", "role": "sampler"},
     "audio": {"label": "音频模式", "role": "audio"},
