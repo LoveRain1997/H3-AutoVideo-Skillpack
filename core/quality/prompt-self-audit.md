@@ -90,6 +90,15 @@ Check both tracks independently; do not collapse them into one "character consis
   - An <Audio N> used for timbre is a `reference` bound to the target speaker's (Sx), not `fully_copy` of its original dialogue. If no audio slot exists, the prompt must not pretend one was injected.
   - A fixed description does not prove a cloned voice; without a real reference audio, do not claim identity-level voice locking.
 
+5.1 Opening Hero Keyframe
+When an opening hero keyframe is declared, check:
+  - Whether the generated still and the video's actual opening frame match in pose, expression, framing, costume and lighting.
+  - Whether the image is described as a native first-frame condition only when the selected model and template really receive a first_frame slot; ordinary Picture references are soft guidance.
+  - Whether character_id, instance_id and Subject binding are correct and do not create a second person.
+  - Whether project-level identity authority is separated from Job-level pose/framing authority; later Jobs must not inherit the opening close-up crop or pose unless explicitly directed.
+  - Whether the opening pose can physically develop into the next action, camera move or cut.
+  - Whether the opening image is a derived asset, not a replacement for the original identity asset.
+
 6. Prop Ownership and State
 Track each important prop by:
   - Current holder.

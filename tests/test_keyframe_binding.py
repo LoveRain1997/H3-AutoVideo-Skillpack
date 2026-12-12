@@ -168,6 +168,26 @@ class KeyframeBindingTests(unittest.TestCase):
         self.assertIn("native temporal keyframes", body)
         self.assertNotIn("soft temporal ordering", body)
 
+    def test_opening_keyframe_must_be_order_one_at_zero(self):
+        self.reference_map([kf(1, role="opening_keyframe", order=2, pos=0.2)])
+        code, out = self.build()
+        self.assertEqual(code, 1, out)
+        self.assertIn("开场关键帧", out)
+        self.assertIn("keyframe_order=1", out)
+        self.assertIn("time_position 必须是 0", out)
+
+    def test_opening_keyframe_with_real_first_frame_slot_is_native(self):
+        graph = dict(SOURCE_GRAPH)
+        graph["300"] = {"class_type": "SomeH3Node",
+                        "inputs": {"first_frame": "opening.png"}}
+        self.task.json("task/workflow_source.api.json", graph)
+        self.reference_map([kf(1, role="opening_keyframe", order=1, pos=0.0,
+                               control="native_keyframe")])
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        body = next(s for s in self.project()["scenes"] if s["id"] == "S01")["prompt"]
+        self.assertIn("native first-frame conditioning", body)
+
 
 class TelaPinsCompileTests(unittest.TestCase):
     """native_keyframe -> Tela pins 的纯编译：每张参考图一个帧号。"""

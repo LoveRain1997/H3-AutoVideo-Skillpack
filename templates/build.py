@@ -1233,6 +1233,8 @@ KEYFRAME_MARK_END = "=== END KEYFRAME TEMPORAL BINDING ==="
 KEYFRAME_FIELDS = ("shot_id", "character_id", "instance_id", "subject_binding",
                    "keyframe_order", "time_position", "temporal_role")
 KEYFRAME_CONTROLS = ("native_keyframe", "reference_images", "storyboard_panels")
+KEYFRAME_TEMPORAL_ROLES = ("opening_keyframe", "start", "intermediate",
+                           "action_peak", "end")
 INSTANCE_KINDS = ("primary", "reflection", "screen", "photo",
                   "flashback_self", "clone", "disguise_double")
 ALL_SCOPE = ("全片", "all", "*", "")
@@ -1244,6 +1246,7 @@ ROLE_TEXT = {
     "camera_composition": "camera composition",
     "style": "visual style",
     "prop": "prop",
+    "opening_hero_keyframe": "opening hero keyframe",
 }
 
 
@@ -1552,8 +1555,13 @@ def _keyframe_index(entries: list[dict], sid: str) -> tuple[list[dict], list[str
         pos = e.get("time_position")
         if isinstance(pos, bool) or not isinstance(pos, (int, float)) or not 0 <= pos <= 1:
             errs.append(f"段 {sid}: 关键帧 {aid} 的 time_position 必须在 0..1")
-        if e.get("temporal_role") not in ("start", "intermediate", "action_peak", "end"):
+        if e.get("temporal_role") not in KEYFRAME_TEMPORAL_ROLES:
             errs.append(f"段 {sid}: 关键帧 {aid} 的 temporal_role 非法")
+        if e.get("temporal_role") == "opening_keyframe":
+            if order != 1:
+                errs.append(f"段 {sid}: 开场关键帧 {aid} 必须是 keyframe_order=1")
+            if pos != 0:
+                errs.append(f"段 {sid}: 开场关键帧 {aid} 的 time_position 必须是 0")
         if e.get("keyframe_control") not in KEYFRAME_CONTROLS:
             errs.append(f"段 {sid}: 关键帧 {aid} 的 keyframe_control 只能是 "
                         f"{' / '.join(KEYFRAME_CONTROLS)}")
@@ -1871,8 +1879,13 @@ def _keyframe_block(entries: list[dict]) -> str:
                      "physically connected movement; the number of people is fixed by the "
                      "shot's cast/blocking declaration, never by the Picture count.")
         if control == "native_keyframe":
-            lines.append("Input mechanism: native temporal keyframes (timecoded frames "
-                         "accepted by the workflow), treated as hard temporal control.")
+            if any(str(x.get("temporal_role") or "") == "opening_keyframe" for x in ordered):
+                lines.append("Input mechanism: native first-frame conditioning. The opening "
+                             "image is the real first frame accepted by this workflow; later "
+                             "states develop from it, not from a soft Picture reference.")
+            else:
+                lines.append("Input mechanism: native temporal keyframes (timecoded frames "
+                             "accepted by the workflow), treated as hard temporal control.")
         elif control == "storyboard_panels":
             lines.append("Input mechanism: storyboard panels. Read panels in the declared "
                          "order; do not treat repeated figures in different panels as a group "
@@ -1942,6 +1955,8 @@ def _native_keyframe_evidence_errors(doc: dict | None, project: dict) -> list[st
                       "temporal keyframe")
     native_ok = bool(cap.get("available")) and bool(cap.get("allowed")) and \
         any(m in provider for m in native_markers)
+    first_frame_ok = bool(cap.get("available")) and bool(cap.get("allowed")) and \
+        ("first_frame" in provider or "first frame" in provider)
     errors = []
     for asset in doc.get("assets") or []:
         if not isinstance(asset, dict):
@@ -1949,6 +1964,14 @@ def _native_keyframe_evidence_errors(doc: dict | None, project: dict) -> list[st
         if str(asset.get("keyframe_control") or "") != "native_keyframe":
             continue
         label = asset.get("label") or asset.get("source") or "<unknown>"
+        if str(asset.get("temporal_role") or "") == "opening_keyframe":
+            if not first_frame_ok:
+                errors.append(
+                    f"{label} 是开场关键帧并声明 native_keyframe，但当前引擎的真实能力是 "
+                    f"{provider or '未检测到首帧输入'}；没有 first_frame 条件槽，"
+                    "不能把它写成硬首帧。请改 reference_images，或换到真正接住 "
+                    "first_frame 的 FL2VA / I2VA / L2VA 路线。")
+            continue
         if not native_ok:
             errors.append(
                 f"{label} 声明 keyframe_control=native_keyframe，但当前引擎的真实能力是 "
@@ -1979,6 +2002,8 @@ def _tela_native_pins(sc: dict, entries: list[dict], project: dict) -> str:
         if not isinstance(e, dict):
             continue
         if str(e.get("keyframe_control") or "") != "native_keyframe":
+            continue
+        if str(e.get("temporal_role") or "") == "opening_keyframe":
             continue
         if e.get("asset_id"):
             by_asset[str(e["asset_id"])] = e

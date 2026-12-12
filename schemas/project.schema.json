@@ -367,6 +367,10 @@
         "subtitles": {
           "type": "boolean",
           "description": "成片字幕开关。只对 mode=drama 默认开启；dance / motion_transfer 默认关闭。开启后从 scene.lines 生成 SRT/ASS，并在合并后由 Runner 烧录；没有台词行则不产出字幕。"
+        },
+        "opening_hero_keyframe": {
+          "type": "boolean",
+          "description": "可选：导演是否启用开场英雄特写。启用只代表允许设计并生成开场关键帧，不强制每个工程都生成；接线与权责见 references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md。"
         }
       }
     },

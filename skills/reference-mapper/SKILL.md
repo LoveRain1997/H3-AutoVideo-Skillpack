@@ -45,6 +45,7 @@ Preserve the depicted room and its spatial arrangement.
 | 镜头构图参考 | `camera_composition` | 画面构图、机位关系 | 不改世界内容 |
 | 画风参考 | `style` | 视觉风格 | 不挪用角色或环境内容 |
 | 道具参考 | `prop` | 指定道具外观与持物关系 | — |
+| 开场英雄特写 | `opening_hero_keyframe` | 身份/服装/风格，或开场姿态/表情/构图（按行拆分） | 不把特写裁切和姿势传给后续 Job |
 | 上一段前部画面（最多 2 张） | `previous_segment_early_frame` | 普通空间/陈设/光线/颜色/人物位置视觉参考 | 不覆盖本段主参考；不提供精确姿态、机位或构图权威 |
 
 > **`previous_segment_frame`（上一段末帧）已从 schema 移除**，不要再用：末帧续接已废弃。
@@ -90,6 +91,7 @@ Preserve the depicted room and its spatial arrangement.
 | `<Video N>` | 用户视频 | 动作、运镜、节奏、原始动作视频 | 声明继承的那个维度（见继承契约） | 未声明继承的身份、材质、环境、服装 | 指定段 |
 | `<Audio N>` | 用户音频 | 音色、对白、BGM、节奏 | 声明继承的声音特征 | 噪声、未授权的说话人、未声明的 BGM | 指定段 |
 | `previous_segment_early_frame` | 上一段产物（前部，最多 2 张） | 空间、陈设、光线、颜色、人物位置 | 这些视觉关系 | 不继承精确姿态、支撑、机位、构图、动量 | 紧接的下一段，仅普通参考 |
+| `opening_hero_keyframe` | 导演设计并生成的衍生图 | 人物身份/服装，或开场姿态/表情/构图（按行拆分） | 声明的身份、外观、开场姿态 | 后续 Job 的裁切、姿势、表情和镜头位置，除非导演明确要求 | 身份 `all`；开场姿态 `job:S01` |
 
 **多职责同一张图**：分别写多行，逐行标明控制对象与权重边界；两行不得互相矛盾（例如既授权改服装又要求服装逐项一致）。出现冲突时按 §5 矛盾诊断处理，不自行选一个。
 
@@ -105,6 +107,17 @@ Preserve the depicted room and its spatial arrangement.
 - 上一段视频提取的参考帧只继承声明过的姿态/手位/道具状态，不继承身份、服装设计、世界与光向。
 - 新状态跨 Job 延续时，登记为稳定状态资产并在 `handoff` 声明；只在一镜出现时，优先写镜头设计。
 - 命名要能追溯“谁/什么 + 哪个状态”，不要用 `final_v2_new`；`reference-map.json` 仍是唯一权威。
+
+### 1.6.1 开场英雄关键帧（可选）
+
+需要导演式开场特写时，先读 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md`，再按本节登记。开场图是**衍生视觉资产**，不是新角色、不是新资产系统。
+
+- **两条权责拆开登记**：身份/服装/风格一行（`effective_scope: ["all"]` 或声明范围）；开场姿态/表情/构图另一行（`effective_scope: ["job:S01"]`）。后续 Job 只继承第一行的身份外观，不自动继承第二行的裁切和姿势。
+- **字段**：`role: opening_hero_keyframe`、`character_id`、`instance_id`、`subject_binding`、`authority_dimensions`、`temporal_role: opening_keyframe`、`keyframe_order: 1`、`time_position: 0`、`shot_id`。满足关键帧字段时构建期会要求完整绑定。
+- **原生首帧还要落到 Job 字段**：`keyframe_control: native_keyframe` 只登记权责还不够；同一路径必须写进对应 Job 的 `first_frame`，并按模式补齐 `generation_strategy.keyframes.first` 的 `source/owner`（FL2VA 还需 `last_frame` 与 `keyframes.last`）。只写 `reference-map` 不会自动变成首帧条件。
+- **原生 vs 软参考**：`keyframe_control: native_keyframe` 只能在模型 Profile 的 `first_frame_anchor` 为 `native` 且模板真的接住 `first_frame` 槽时使用；否则写 `reference_images`，提示词只能说视觉引导，不得说首帧锁定。FL2VA / I2VA / L2VA 的首帧槽不能和普通参考图、引导视频或 pins 同用；需要“首帧 + 多参考”时把身份烧进开场图或改走软参考路线。
+- **无参考图**：先建立角色视觉身份锚点，再生成开场图；简单单段可把开场图直接作为初始锚点，但必须说明这是新建立的创作身份，不是还原不存在的原图。
+- **不传播**：`opening_keyframe` 只在开场 Job 具有姿态/构图权威；后续 Job 不得因为引用了同一张图就复制特写姿势。
 
 ### 1.7 每张图都要回答“对象、维度、时间、不继承”
 

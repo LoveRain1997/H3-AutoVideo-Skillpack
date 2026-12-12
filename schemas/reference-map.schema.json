@@ -33,7 +33,8 @@
               "pose_structure",
               "camera_composition",
               "style",
-              "prop"
+              "prop",
+              "opening_hero_keyframe"
             ]
           },
           "scopes": {
@@ -219,12 +220,13 @@
           },
           "temporal_role": {
             "enum": [
+              "opening_keyframe",
               "start",
               "intermediate",
               "action_peak",
               "end"
             ],
-            "description": "Temporal role of this keyframe; not a separate character."
+            "description": "Temporal role of this keyframe; not a separate character. opening_keyframe is the director-designed opening hero keyframe and must be order 1 / position 0."
           },
           "keyframe_control": {
             "enum": [
@@ -233,7 +235,7 @@
               "storyboard_panels"
             ],
             "default": "reference_images",
-            "description": "What the engine really receives. Only native_keyframe may be described as native temporal control; ordinary Picture references are soft ordering."
+            "description": "What the engine really receives. native_keyframe = true native first-frame/timed keyframe; reference_images = ordinary soft Picture reference; storyboard_panels = storyboard montage. Only native_keyframe may be described as native temporal control."
           },
           "state_asset_ids": {
             "type": "array",

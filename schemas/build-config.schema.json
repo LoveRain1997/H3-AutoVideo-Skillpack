@@ -140,6 +140,10 @@
         "subtitles": {
           "type": "boolean",
           "description": "成片字幕开关。drama 默认 true；dance / motion_transfer 默认 false。"
+        },
+        "opening_hero_keyframe": {
+          "type": "boolean",
+          "description": "可选：导演是否启用开场英雄特写。只开能力，不强制生成；实际生成与接线见 OPENING-HERO-KEYFRAME.md。"
         }
       }
     },
