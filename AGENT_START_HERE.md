@@ -11,6 +11,8 @@
 > 用户不需要认识任何引擎、节点、输入槽、工作流格式、配置字段或内部脚本。除非涉及创作结果的实质性歧义、用户明确保留的技术选择、安装下载授权、覆盖删除等需要用户决定的事项，否则不得把技术实现问题推回用户。
 > 当某项能力不可用时，AI 必须区分技术限制与创作选择，先评估其他可行实现。只有无法保持用户要求的最终视觉效果时，才用通俗语言解释损失并询问是否接受调整。不得为了让工程通过检查而自行降低用户的创作要求。
 
+> **流程完整性与执行授权是两件事（强制）。** 用户说“全自动 / 无人值守 / 不要打断 / 直接做完”只改变交互方式：AI 不再逐步等确认，必须自己完成高影响决策并把假设写进交接记录；它**不改变阶段必要性**。故事种子、一句话创意、人物素材或不完整剧情仍必须先走 `story-developer`，不得因授权跳过故事开发。**全自动的含义是 AI 把完整流程跑完，不是 AI 自行删除流程。**
+
 **用户环境（任何宿主，普通 Skill 独立可用）**：首次调用先 `python scripts/h3av.py status || python scripts/h3av.py init`；用户个人知识只读登记（`h3av.py knowledge register/search/verify`）在仓库外的 `~/.h3-autovideo`，官方 Skill 更新绝不覆盖。宿主的生命周期 Hook 只是可选自动化，见 `references/HOST_ADAPTERS.md`。Tela 环境采用非阻塞状态机：设计阶段不因缺模型停工，只在真正生成前阻断（见 `TELA_SETUP_GUIDE.md §9`）。
 
 > **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。**只有一句话/人物/世界观/片段或原创写作请求时，先走 `story-developer`（预路由，不写 project.json）；故事成立且用户明确要做视频/Galgame 后，才进入 mode。** 舞蹈全流程 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进舞蹈流程。
@@ -20,7 +22,8 @@
 | 命中条件 | 必须做 | 读哪里 |
 |---|---|---|
 | 任何任务（第一步） | 判定 `mode`；判不出就停下问用户，**不许猜** | `skills/intent-router/SKILL.md` |
-| 只有一句话创意/人物/世界观/片段，或用户要写小说、剧本、原创互动故事，尚无完整文本 | 先走故事开发，不判视频 mode、不写 `project.json`、不列 Job、不判引擎；先理解创意 → 2–3 个方向 → 一个高影响问题 → 故事核心 → 按媒介写作 | `skills/story-developer/SKILL.md`、`references/creator-interview-protocol.md` |
+| 只有一句话创意/人物/世界观/片段，或用户要写小说、剧本、原创互动故事，尚无完整文本 | 先走故事开发，不判视频 mode、不写 `project.json`、不列 Job、不判引擎；先理解创意 → 2–3 个方向 → 一个高影响问题 → 故事核心 → 按媒介写作；交棒必须带 `story/00-package.md`（含路由记录） | `skills/story-developer/SKILL.md`、`references/creator-interview-protocol.md` |
+| 用户要求全自动 / 无人值守 / 不要打断 / 直接做完 | **仍按上一条完整走故事开发与后续阶段**；只取消等待，改为 AI 自问自答高影响问题、选择方向并记录假设与风险；不得把“未获用户确认”写成“已确认” | `skills/intent-router/SKILL.md` §故事开发预路由、`references/creator-interview-protocol.md` §3.1 |
 | 任务需要导演判断：问“为什么这样拍 / 走位怎么走 / 多人对话怎么不越轴 / 表演怎么落地 / 剪辑和声音为什么在这里” | 先读判断层，作出选择；再把选择写进业务线现有 Schema，**不新建第二套导演 JSON、不新增 Gate** | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` |
 | 用户明确要求项目化管理 / 跨领域项目（如"小说同时出短剧和互动小说"） | 走 Creative OS 路线：总控判定 primary + supporting domains，初始化共享 Core（合同/Canon/参考权责/资产注册），再按路由表进领域导演；审批门命中时必须显式问用户 | `skills/creative-orchestrator/SKILL.md`、`core/README.md` |
 | 任何创作任务，**动手写设计之前** | 先完整读本路线 Skill、本单元全部物料与引擎能力，直接进入构思与写作；**不运行脚本、不等待任何 READY/PASS**。`task/creative_context.json` 只是可选的上下文记录，不是开工许可证 | 本路线导演 Skill、`USER_INPUT_GUIDE.md` |
@@ -50,6 +53,8 @@
 AGENT_START_HERE → intent-router 判定任务类型
    ├─ story_seed     → story-developer（预路由，不是 mode）：一句话/人物/世界观/片段
    │                      → 创意诊断 → 2–3 个方向 → 一个关键问题 → 故事核心
+   │                      → 无人值守时自答关键问题、选方向、记录假设与取舍
+   │                      → 故事包 story/00-package.md（含路由记录）
    │                      → 小说 / 短剧剧本 / 互动故事方案
    │                      → 用户明确要做视频/Galgame 后，才回落到 drama / galgame
    ├─ dance          → 舞蹈创作全流程（见下方总流程）
@@ -65,7 +70,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 共享交付层：工作流分析或 Tela 模板选择（按需）→ 引擎服务启动（按需）→ Runner 执行（按需）→ 成片/交付
 ```
 
-**每条路线产出后只查输出格式**：dance 查 `task/art-direction.json`、`dance-composition.json`、`storyboard.json`、`prompts/segNN.md` 的字段与编号结构；motion_transfer 查反推报告与迁移提示词的字段、时间码和引用格式；drama 只查 `task/drama/drama-plan.json` 的 JSON / Schema 结构与 H3 字段，不检查计划是否 approved；image_only 只查分析报告结构；galgame 查 `galgame.json` 字段与 launcher 路径。**故事开发不跑脚本门禁，也不存在故事 Schema**；故事是否成立由创作判断与用户确认，交棒后由下游合同检查。**创作质量、导演判断和作品是否满意交一轮独立评审建议，脚本不判定、不阻断**。**禁止跨路线套用舞蹈流程的产物清单**。
+**每条路线产出后只查输出格式**：dance 查 `task/art-direction.json`、`dance-composition.json`、`storyboard.json`、`prompts/segNN.md` 的字段与编号结构；motion_transfer 查反推报告与迁移提示词的字段、时间码和引用格式；drama 只查 `task/drama/drama-plan.json` 的 JSON / Schema 结构与 H3 字段，不检查计划是否 approved；image_only 只查分析报告结构；galgame 查 `galgame.json` 字段与 launcher 路径。**故事开发不跑脚本门禁，也不存在故事 Schema**；故事是否成立由创作判断与用户确认，交棒后由下游合同检查。**但交棒必须带 `story/00-package.md` 的路由记录与决策状态，不能只交最终文件。** **创作质量、导演判断和作品是否满意交一轮独立评审建议，脚本不判定、不阻断**。**禁止跨路线套用舞蹈流程的产物清单**。
 
 **跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`（10 类约束，`python tools/final_format.py` 校验格式）——它是行为回归契约，不证明生成结果。
 

@@ -6,6 +6,8 @@ description: AI-native short-drama director. States a verifiable directorial the
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
 
 > **上游边界**：本 Skill 接收已经成立的故事/剧本。用户只有一句话、人物、世界观或片段时，先走 `skills/story-developer/SKILL.md`；故事开发不写 Scene/Shot/Job、不写 H3 提示词，交棒后再由本 Skill 做整集导演。**本 Skill 不替用户从空白创意写故事，也不把“先列 Job”当成故事开发。** 接收完整剧本时先复述并继承其人物、事件、关键对白、结局与交付级别；导演不重新编剧。若剧本不成立，说明原因并退回 `story-developer` 修，不在导演层静默改人物、事件、对白或结局。
+>
+> **导演前检查（强制，规则 C）**：如果收到的只有一句话、人物设定或角色图，先查 `story/00-package.md`（或用户提供的完整剧本/故事包）。没有故事包、没有完整剧本、也没有已确认的故事核心时，**退回 `story-developer`，不得自行补写完整故事后继续出片**。全自动、无人值守、角色图很多，都不是绕过故事包的理由。
 
 > **核心原则：先理解再设计——导演命题 → 故事与观众模型 → 表演/摄影/剪辑协同设计 → 模拟与独立评审 → 编译执行。**
 
@@ -82,6 +84,8 @@ python scripts/h3av.py check --project . --stage prompts
 ## 5. 导演计划：你要回答的问题
 
 每个阶段有输入与完成条件；评审发现问题就回到对应上游阶段。
+
+**开工前检查上游故事包**：先确认 `story/00-package.md` 存在，或用户提供了完整剧本/故事包。只有一句话、人物设定或角色图时，不得直接进入故事世界建模；先退回 `story-developer` 完成故事方向、人物关系、冲突、信息差与剧本。故事包里的 `user_confirmation: not_obtained` 不是阻断条件，但必须在导演计划中保留其假设与未解决风险，不能把它改写成用户已确认。
 
 **故事世界建模**（写入 `story_model`）：每个角色——外在目标/深层需求恐惧/当前策略/底线/知识状态（knows-believes-hides-unknown）/关系状态；每场——进入状态、因果链（`EV-*`：cause→action→consequence）、关键刺激与反应。完成条件：主要角色的行为能解释为目标和策略的结果。
 

@@ -1,6 +1,6 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.22.1",
+  "version": "0.23.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
   "file_count": 638,
@@ -12,8 +12,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 30066,
-      "sha256": "04073eccaec2dc5042efe2d4cffcb2dee4c9dceef10ab8a3c3bb1252fbfd11b0"
+      "bytes": 31315,
+      "sha256": "575df25b36328fe2f02448634a936fe5e1310f74f0702733310473e0125c364d"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 112771,
-      "sha256": "4665d2e4239f37a52b8596be502343e3c261876ce2736e07fa522689a7009983"
+      "bytes": 112472,
+      "sha256": "d9ce83071ead8e01278277602cb4f2dae3f9e5fad7a6072c59c2c422a3b9a8b7"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -107,13 +107,13 @@
     },
     {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 32000,
-      "sha256": "eb0ee1d78f13f764709051f80d180082e3e333eb2cbe98c44d5e3f61b0ca8d21"
+      "bytes": 32666,
+      "sha256": "4b51801333b1b6ea10a0fc795adb95d036cdda11f058ee83ec4fa6553cebaf74"
     },
     {
       "path": "VERSION.json",
-      "bytes": 60948,
-      "sha256": "2f22ecc2ed80cc4c998ddb73ba99e5098c211d49050fb1e1a18c832406fb973c"
+      "bytes": 61816,
+      "sha256": "84642549e2f24c5eb11ec7415894923a369eb091152f4cb4df43fa87c16e52e1"
     },
     {
       "path": "apps/__init__.py",
@@ -292,8 +292,8 @@
     },
     {
       "path": "core/quality/whole-work-first.md",
-      "bytes": 14993,
-      "sha256": "9799d0e9fe099dbd21f87c4f0116de4f8861fc922d6c691974561cb5248c865b"
+      "bytes": 16447,
+      "sha256": "ed2f4b6330cd48b5eb93aac16ad233b2bf68eb0b7c8e85da546e66d029fddd8e"
     },
     {
       "path": "core/schemas/artifact.schema.json",
@@ -697,8 +697,8 @@
     },
     {
       "path": "references/creator-interview-protocol.md",
-      "bytes": 13210,
-      "sha256": "1936dc358f815d7c5d0e914e0db28604d5454ef040e4eb8cf7bbbc2ba484b05f"
+      "bytes": 15211,
+      "sha256": "d32bd31bc37cdc7b2b86ff37b4094f5a45568030ff7868b6548190266530e035"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -1397,8 +1397,8 @@
     },
     {
       "path": "skills/creative-orchestrator/SKILL.md",
-      "bytes": 9188,
-      "sha256": "9e0dbfe03a7d96bcc754fe1842c427bbce923e5032cf2ad3b73b954e6dbaaf7b"
+      "bytes": 9346,
+      "sha256": "d562fcb70757257f37815628892178b94640df9d50a56588932a5b3273cd8d29"
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
@@ -1417,8 +1417,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 32140,
-      "sha256": "4dd0d1c4cd075c6adf436bfdc6cb3593ef56bddf7768bfb6a27b09c6bb86e1d5"
+      "bytes": 33042,
+      "sha256": "8f5fb9e5ad389d7e9b791a69d0e47989ed9dcd311b531f54962e64e9cfe8cde6"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1512,8 +1512,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 17953,
-      "sha256": "57c338ae53babc7828336a03871ff28dafe0937ddf1cb459609e25f700babc14"
+      "bytes": 20998,
+      "sha256": "2f2a194b154a4f20c9382f59c80719998862b08f9e08dedbd20c35abd5d1994d"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -1587,8 +1587,8 @@
     },
     {
       "path": "skills/story-developer/SKILL.md",
-      "bytes": 16964,
-      "sha256": "d94bdacc9d5d6934a3ef42176dfbdabd25649d1591010a4e314e9c9431b2f73d"
+      "bytes": 20064,
+      "sha256": "f6df2ffeb85c5d932eb91e38cddf0fbbaef0b0b1fd7783f3984d029e1eb335c6"
     },
     {
       "path": "skills/video-reverse/SKILL.md",
@@ -2352,8 +2352,8 @@
     },
     {
       "path": "tests/test_story_development_contract.py",
-      "bytes": 8918,
-      "sha256": "971b70988cfc9ff9af78f29ae3917a60a81d41cb78a946d989aabd7c410fe4d1"
+      "bytes": 11509,
+      "sha256": "b9df548085becdd013a3891f301d069dac44fd1839d843a039bc3cfdbd63c2ca"
     },
     {
       "path": "tests/test_task_control.py",
@@ -3197,7 +3197,7 @@
     }
   ],
   "generated_at": "2026-12-12T15:02:14+08:00",
-  "version_note": "0.22.1 (2026-12-12): 执行闭环与制度对齐。engine-lock/v2 新增 project engine confirm，自动路由的 PROVISIONAL 锁可确认成 CONFIRMED；project engine refresh 同步重建锁并追加 history；project create 统一写 project.manifest.json，motion_transfer 升为一等模板，NEXT_STEPS 改走统一 CLI。G2/G3 审计回执与艺术评审分文件：task/prompt-audit.md 判硬冲突，task/art-review.md 只给建议；H3 多模态 G1/G2/G3 时点改为设计交付/提示词编写/提示词交付三段。REVIEW_POLICY 与 final_format 统一按 engine_limits 判时长。安装器不再假成功：Tela 跳过权重按约 90% 下限，ComfyUI 插件 clone 失败计入失败；plan 增加 plan_sha256 指纹。全量离线测试待跑；真实模型出片仍记 NOT_RUN。",
+  "version_note": "0.23.0 (2026-12-12): 流程路由完整性。全自动/无人值守只取消等待，不取消故事开发；一句话/人物素材/不完整剧情仍走 story-developer，角色图不等于故事，非小说/剧本原文不触发 novel-to-assets，无参考视频不触发 video-reverse。story-developer 增加无人值守决策模式与 story/00-package.md 路由记录；drama-director 缺故事包时退回上游；入口与合同文档同步。未重做《绣骨》，未启动真实模型。",
   "engines": {
     "image": {
       "name": "comfyui+qwen2.1",
@@ -3225,5 +3225,5 @@
     "vram_gb": 16,
     "note": "16GB 显存一次只驻留一个引擎；图侧约 26GB 权重、视侧约 12GB 权重"
   },
-  "package_version": "0.22.1"
+  "package_version": "0.23.0"
 }
