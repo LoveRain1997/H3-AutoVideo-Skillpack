@@ -92,15 +92,19 @@ class TelaBuildTests(UnitBase):
         for k in ("ref_image_2", "ref_image_7"):
             self.assertNotIn(k, body)
         self.assertEqual(body["refs"], ["/w/a.png", "/w/b.jpg:0.5mp", "/w/s01.mp3"])  # 音频进 refs
+        self.assertEqual(body["steps"], 6)
         self.assertEqual(sorted(body["options"]), sorted([
-            "lora=" + LORA + ":1.0:branch", "spark=on", "shift=12/3"]))
+            "lora=" + LORA + ":1.0:fold", "spark=on", "shift=6/3",
+            "knots=1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0"]))
         # CLI 参数表：不含子命令 / --prompt / --ref / --audio / -o（由 submit 补）
         argv = req["argv"]
         for late in ("--prompt", "--ref", "--audio", "-o", "render", "--prompt-neg"):
             self.assertNotIn(late, argv)
-        for flag, value in (("--checkpoint", CHECKPOINT), ("--lora", LORA + ":1.0:branch"),
+        for flag, value in (("--checkpoint", CHECKPOINT), ("--lora", LORA + ":1.0:fold"),
                             ("--quant", "dit=int8"), ("--quant", "vae-video-dec=int8"),
-                            ("--spark", "on"), ("--shift", "12/3"), ("--seed", "0"),
+                            ("--spark", "on"), ("--shift", "6/3"), ("--seed", "0"),
+                            ("--steps", "6"),
+                            ("--knots", "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0"),
                             ("--frames", "73"), ("--width", "672"), ("--height", "1184"),
                             ("--crf", "16"), ("--pix-fmt", "yuv420p"),   # 下划线键 → 连字符旗标
                             ("--cfg", "1.0"), ("--sampler", "lcm")):
@@ -517,7 +521,7 @@ class TelaCliClientTests(UnitBase):
         staged_song = argv[argv.index("--audio") + 1]
         self.assertTrue(staged_song.isascii(), staged_song)
         self.assertEqual(Path(staged_song).parent, (self.work / "in").resolve())   # 外部音频走 --audio 文件
-        for flag, value in (("--checkpoint", CHECKPOINT), ("--lora", LORA + ":1.0:branch"),
+        for flag, value in (("--checkpoint", CHECKPOINT), ("--lora", LORA + ":1.0:fold"),
                             ("--frames", "73"), ("--quant", "dit=int8")):
             self.assertTrue(has_pair(argv, flag, value), f"{flag} {value} 不在 {argv}")
         i = argv.index("--prompt")
@@ -1136,7 +1140,8 @@ class EndToEndPreflight(_E2E):
         self.assertEqual(code, 1, out)
         self.assertIn("6 步 lcm 必须配蒸馏 LoRA", out)
 
-    def test_lora_mode_on_prequantized_weights(self):
+    def test_lora_fold_is_legal_on_int8(self):
+        """官方 Tela：INT8/BF16 的默认 LoRA 模式是 :fold，不是 :branch。"""
         task = self.task()
         tpl = tela_template()
         tpl["1"]["inputs"]["lora"] = [LORA + ":1.0:fold"]
@@ -1144,8 +1149,21 @@ class EndToEndPreflight(_E2E):
         self.policy(task)
         write_json(task / "project.json", self.proj([scene("S01", audio=False)]))
         code, out = run_runner(task, "--check")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("只能用 :branch 或 :ref", out)
+
+    def test_lora_fold_is_rejected_on_nvfp4(self):
+        task = self.task()
+        tpl = tela_template()
+        tpl["1"]["inputs"]["checkpoint"] = "minimax-h3-ref2va-nvfp4.safetensors"
+        tpl["1"]["inputs"]["quant"] = "dit=nvfp4a8,vae-video-dec=int8"
+        tpl["1"]["inputs"]["lora"] = [LORA + ":1.0:fold"]
+        write_json(task / "workflow.api.json", tpl)
+        self.policy(task)
+        write_json(task / "project.json", self.proj([scene("S01", audio=False)]))
+        code, out = run_runner(task, "--check")
         self.assertEqual(code, 1, out)
-        self.assertIn("只能用 :branch 或 :ref", out)
+        self.assertIn("INT4/NVFP4", out)
 
     def test_pins_need_one_index_per_picture(self):
         task = self.task()

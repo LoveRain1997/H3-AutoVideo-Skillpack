@@ -29,7 +29,7 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 | 模板 | class | 用途 | 默认配方 |
 |---|---|---|---|
-| `templates/tela/tela-video-ref2va.json` | `TelaVideo` | 多参考图视频（Ref2VA）、动作引导、普通连续性参考 | INT8 混合主干 ref2va + `dit=int8,vae-video-dec=int8` + Pika 6 步 LoRA（`:branch`）+ `lcm` + `spark on` + `audio generate`，8 个图片槽 |
+| `templates/tela/tela-video-ref2va.json` | `TelaVideo` | 多参考图视频（Ref2VA）、动作引导、普通连续性参考 | 官方 Ref2VA 采样：`lcm` + `steps=6` + `cfg=1.0` + `shift=6/3` + 官方 Pika knots；Pika 6 步 LoRA `:fold`（INT8/BF16）；本机底模回退 INT8 混合主干，`quant=dit=int8,vae-video-dec=int8`，`spark on`，`audio generate`，8 个图片槽 |
 | `templates/tela/tela-image.json` | `TelaImage` | 静态图（`frames=1`，走 Ref2VA 权重） | INT8 混合主干 ref2va + Pika LoRA + `image_vae auto`，4 个图片槽 |
 
 权重清单（哪个方案要哪些文件、放哪个子目录、官方下载命令）只在 `templates/tela/profiles.json` 一处维护。
@@ -61,7 +61,7 @@ Tela 特有的写法只有下面几条。
 
 显卡不是 Blackwell 时把权重与量化一起改掉：`"set_inputs": {"1": {"checkpoint": "minimax-h3-ref2va-int4.safetensors", "quant": "dit=w4a8,vae-video-dec=int8"}}`。
 
-**默认权重**：**RTX 50 系 16GB 档默认 Tela 原生 NVFP4 `minimax-h3-ref2va-nvfp4.safetensors`**（12.83 GB，Tela `tela quantize --format nvfp4` 导出的线性 ModelOpt scale，`dit=nvfp4a8,vae-video-dec=int8`），它**只覆盖 Ref2VA / I2V / 单张图**，不覆盖 FL2VA；要跑首帧 / 首尾帧必须显式换 `minimax-h3-fl2va-nvfp4` 或回落 INT8。**其余可运行 Tela 的 NVIDIA 显卡（RTX 50 系 24GB+、40 系、老 NVIDIA 但受支持的 sm_86）默认 INT8 融合主干** `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` + `dit=int8,vae-video-dec=int8`，本 Skill 只用其 Ref2VA 能力。**AMD 不在此列**：INT8 是权重文件格式，不是执行后端；Tela 的官方 fatbin 只覆盖 NVIDIA sm_86/89/120/121，AMD 上根本没有可跑的 kernel，因此 AMD 机器不得把 Tela 当默认或可运行路径（见本节末「硬件边界」与 `tools/engine_capability.py` 的路由：hardware 门不过直接落 ComfyUI）。**ComfyUI 打包的 b25-49 融合 NVFP4 已退出自动选模**：`minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 的 `comfy_quant` 标记为 `nvfp4`、scale 是 CUTLASS 128x4 swizzled 布局，Tela 的 H3 loader 只接受线性 ModelOpt scale，加载时报 `unsupported ComfyUI NVFP4 checkpoint`；它只作为历史来源留在 `profiles.nvfp4_hybrid`，`auto_select=false`。**实际默认由 `tools/tela_env.py resolve-ref2va` 按架构与显存档选**：8GB 档选 INT8 融合主干的 W6A8 版（`minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors`，6bit 权重，Tela 没有 `w6a8` 量化项，服务请求仍是 `dit=int8`）；16GB 档且为 50 系（sm_120 / sm_121）选 `minimax-h3-ref2va-nvfp4`；其余受支持的 NVIDIA 卡选 INT8 融合主干。RTX 50 系 16GB 用 INT8 融合主干跑 328 帧的单窗已实测峰值 14.99GB；Tela 原生 NVFP4 的峰值尚未实测。这套规则写在 `profiles.json`：`resolver.format_by_vram_tier` 是 `8gb → W6A8`、`16gb → NVFP4`，`never_auto_files` 排除模式专用权重；`ref2va-nvfp4` 不在排除表，但只按 16GB 档和 Ref2VA 能力选。模板里**只改 checkpoint 不改 quant** 会在提交前被成对校验拦下。
+**默认权重**：官方 Ref2VA 全保真基线是 `minimax_h3_ref2va_pruned_int8_convrot.safetensors`（约 21 GB，`dit=int8,vae-video-dec=int8`）；本机没有这份文件时只允许显式回退到 INT8 混合主干 `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`，回退不是官方默认，报告里必须注明。**RTX 50 系 16GB 档默认 Tela 原生 NVFP4 `minimax-h3-ref2va-nvfp4.safetensors`**（12.83 GB，Tela `tela quantize --format nvfp4` 导出的线性 ModelOpt scale，`dit=nvfp4a8,vae-video-dec=int8`），它**只覆盖 Ref2VA / I2V / 单张图**，不覆盖 FL2VA；要跑首帧 / 首尾帧必须显式换 `minimax-h3-fl2va-nvfp4` 或回落 INT8。**其余可运行 Tela 的 NVIDIA 显卡（RTX 50 系 24GB+、40 系、老 NVIDIA 但受支持的 sm_86）默认 INT8 融合主干** `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors` + `dit=int8,vae-video-dec=int8`，本 Skill 只用其 Ref2VA 能力。**AMD 不在此列**：INT8 是权重文件格式，不是执行后端；Tela 的官方 fatbin 只覆盖 NVIDIA sm_86/89/120/121，AMD 上根本没有可跑的 kernel，因此 AMD 机器不得把 Tela 当默认或可运行路径（见本节末「硬件边界」与 `tools/engine_capability.py` 的路由：hardware 门不过直接落 ComfyUI）。**ComfyUI 打包的 b25-49 融合 NVFP4 已退出自动选模**：`minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 的 `comfy_quant` 标记为 `nvfp4`、scale 是 CUTLASS 128x4 swizzled 布局，Tela 的 H3 loader 只接受线性 ModelOpt scale，加载时报 `unsupported ComfyUI NVFP4 checkpoint`；它只作为历史来源留在 `profiles.nvfp4_hybrid`，`auto_select=false`。**实际默认由 `tools/tela_env.py resolve-ref2va` 按架构与显存档选**：8GB 档选 INT8 融合主干的 W6A8 版（`minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors`，6bit 权重，Tela 没有 `w6a8` 量化项，服务请求仍是 `dit=int8`）；16GB 档且为 50 系（sm_120 / sm_121）选 `minimax-h3-ref2va-nvfp4`；其余受支持的 NVIDIA 卡选 INT8 融合主干。RTX 50 系 16GB 用 INT8 融合主干跑 328 帧的单窗已实测峰值 14.99GB；Tela 原生 NVFP4 的峰值尚未实测。这套规则写在 `profiles.json`：`resolver.format_by_vram_tier` 是 `8gb → W6A8`、`16gb → NVFP4`，`never_auto_files` 排除模式专用权重；`ref2va-nvfp4` 不在排除表，但只按 16GB 档和 Ref2VA 能力选。模板里**只改 checkpoint 不改 quant** 会在提交前被成对校验拦下。
 
 **输入语义 → 执行适配（唯一入口）**：所有带画面输入的段统一走 `tela-video-ref2va` 模板。提示词里的 `<Picture N>` / `<Video N>` / `<Audio N>` 标签决定注入哪些槽，槽位由 `video_map.image_input → ref_image_{i}` 定位：
 
@@ -228,7 +228,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - `video_input` 指向 `ref_video_0` 或 `chain_last_frame`，且与本段有没有 `video_ref` 一致；续接依赖的段排在前面。
 - 首尾帧不与参考图 / 引导视频 / `pins` 同用；`pins` 的帧号数等于参考图数（含续接末帧）。
 - 模板有 `checkpoint`；`audio` 是 `forced` / `generate` / `none`；配了音频文件就不能是 `none`；`forced` 必须有引导视频或外部音频。
-- 预量化权重（INT8 / INT4）上的 LoRA 必须带 `:branch` 或 `:ref`；`lcm` 采样必须配 LoRA。
+- 预量化权重上的 LoRA 模式按权重族分开：INT8/BF16 用 `:fold`（官方 Ref2VA 默认）或 `:branch` / `:ref`；INT4/NVFP4 只能用 `:branch` / `:ref`。`lcm` 采样必须配 LoRA。
 - 参考输入的扩展名在 Tela 认的清单里。
 - 引导视频恰好 24 fps（不满足报错）；比本段长只告警（Tela 只按开头的帧做动作）；`audio=forced` 时引导视频必须带音轨。
 - **窗口计划**：构建期给每段写 `render_strategy` 与 `window_plan`。≤651 帧走 `single_pass`；超过自动 `windowed_long_video`。窗口帧数必须落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 计算并与 ` || ` 提示词块数完全一致；不一致直接构建失败。`server` 只允许 `single_pass`，`windowed` 第一阶段只走 `cli`；HTTP 请求级 `window_*` 会被静默忽略。
@@ -281,7 +281,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | `ref_videos.ref_video_0..2` 多槽 | 段级 `video_refs` 默认拒绝多段；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼成一条 guide（`slots` 才分槽） |
 
 注意参考库里 H3 一族普遍是 **8 步 + `pika_h3_flex_turbo_8step_hd_ref2va`**，Tela 实测走 6 步
-（`steps=6 shift=12/3`）且是 INT8 混合主干；步数与权重族不同，动作跟随效果不能直接按参考库的数字推断。
+（`steps=6 shift=6/3`，官方 Pika knots）且是 INT8 混合主干；步数与权重族不同，动作跟随效果不能直接按参考库的数字推断。
 
 ## 10. 与 ComfyUI 路线的差异
 

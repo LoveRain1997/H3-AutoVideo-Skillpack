@@ -124,7 +124,7 @@ class ModelAndLoraTests(unittest.TestCase):
         self.assertEqual(len(r["loras"]), 1)
         self.assertEqual(r["loras"][0]["file"], "pika_h3_flex_ref2va_v1_bf16.safetensors")
         self.assertEqual(r["params"]["lora.list"]["value"],
-                         ["pika_h3_flex_ref2va_v1_bf16.safetensors:1:branch"])
+                         ["pika_h3_flex_ref2va_v1_bf16.safetensors:1:fold"])
 
     def test_layer_lora_list_replaces_the_preset(self):
         """层里写了 loras → 该层说了算（预置不在列表里就不下发）。"""
@@ -141,7 +141,7 @@ class ModelAndLoraTests(unittest.TestCase):
         r = led.resolve(ledger, "tela", graph=tela_template())
         self.assertEqual(r["params"]["lora.pika_h3_flex_ref2va_v1_bf16.strength"]["value"], 0.75)
         self.assertEqual(r["params"]["lora.list"]["value"],
-                         ["pika_h3_flex_ref2va_v1_bf16.safetensors:0.75:branch"])
+                         ["pika_h3_flex_ref2va_v1_bf16.safetensors:0.75:fold"])
 
     def test_disabled_lora_is_not_sent_to_the_engine(self):
         ledger = {"schema_version": "parameter-ledger/v1",

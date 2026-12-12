@@ -2514,13 +2514,25 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
         (warn if warn is not None else pre).append(msg)
     prequant = any(t in (ckpt + str(ins.get("quant") or "")).lower()
             for t in ("nvfp4", "int8", "int4", "w4a8", "w4a4"))
+    # 官方 Tela 0.5.19 文档：INT8/BF16 用 :fold（加载期折叠，0ms 运行时）；
+    # INT4/NVFP4 用 :branch（运行时 BF16 分支，避免重新量化）。旧规则一律只收
+    # :branch/:ref 是错的，会把官方默认 :fold 当成非法参数拦掉。
+    low_ckpt = (ckpt + str(ins.get("quant") or "")).lower()
+    int8_like = ("int8" in low_ckpt and
+                 not any(t in low_ckpt for t in ("nvfp4", "int4", "w4a8", "w4a4")))
     specs = ins.get("lora") or []
     for spec in (specs if isinstance(specs, list) else [specs]):
         if not spec:
             continue
-        if prequant and not str(spec).lower().endswith((":branch", ":ref")):
-            pre.append(f"{label}：预量化权重（{ckpt}）上的 LoRA 只能用 :branch 或 :ref，"
-                       f"{spec} 会被 Tela 拒绝")
+        if prequant and int8_like:
+            allowed = (":fold", ":branch", ":ref")
+            if not str(spec).lower().endswith(allowed):
+                pre.append(f"{label}：INT8/BF16 权重（{ckpt}）上的 LoRA 只能用 :fold / :branch / :ref，"
+                           f"{spec} 会被 Tela 拒绝；官方 Ref2VA 默认是 :fold")
+        elif prequant:
+            if not str(spec).lower().endswith((":branch", ":ref")):
+                pre.append(f"{label}：INT4/NVFP4 权重（{ckpt}）上的 LoRA 只能用 :branch 或 :ref，"
+                           f"{spec} 会被 Tela 拒绝；不要套 INT8 的 :fold")
     # 6 步 lcm 要蒸馏 LoRA 是视频主干的纪律（H3 视频靠 distilled LoRA 压到 6 步）。
     # 图片主干 minimax_h3_image_pruned_bf16 自带蒸馏：矩阵 A 实测 serve 未配任何 LoRA、
     # 默认参数即出图（3.7 s / 0.38 MP，见 core/quality/tela-compat-matrix.md），
