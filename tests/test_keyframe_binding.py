@@ -181,12 +181,97 @@ class KeyframeBindingTests(unittest.TestCase):
         graph["300"] = {"class_type": "SomeH3Node",
                         "inputs": {"first_frame": "opening.png"}}
         self.task.json("task/workflow_source.api.json", graph)
-        self.reference_map([kf(1, role="opening_keyframe", order=1, pos=0.0,
-                               control="native_keyframe")])
+        opening = kf(1, role="opening_keyframe", order=1, pos=0.0,
+                     control="native_keyframe")
+        opening.pop("scope", None)
+        opening["effective_scope"] = ["job:S01"]
+        self.reference_map([opening])
         code, out = self.build()
         self.assertEqual(code, 0, out)
-        body = next(s for s in self.project()["scenes"] if s["id"] == "S01")["prompt"]
-        self.assertIn("native first-frame conditioning", body)
+        sc = next(s for s in self.project()["scenes"] if s["id"] == "S01")
+        self.assertEqual(sc["first_frame"], "reference/kf1.png")
+        self.assertEqual(sc["generation_strategy"]["keyframes"]["first"]["asset_id"],
+                         "<Picture 1>")
+        self.assertNotIn("reference/kf1.png", sc.get("ref_files") or [])
+        doc = json.loads((self.task.root / "reference-resolution.json").read_text(encoding="utf-8"))
+        seg = doc["segments"]["S01"]
+        self.assertEqual(seg["references"], [])
+        self.assertEqual(len(seg["frame_conditions"]), 1)
+        self.assertEqual(seg["frame_conditions"][0]["temporal_role"], "opening_keyframe")
+        self.assertIn("native first-frame conditioning", sc["prompt"])
+
+    def test_opening_keyframe_scope_all_is_rejected(self):
+        a = kf(1, role="opening_keyframe", order=1, pos=0.0,
+               control="native_keyframe")
+        a["scope"] = "all"
+        self.reference_map([a])
+        code, out = self.build()
+        self.assertEqual(code, 1, out)
+        self.assertIn("不能写 all/全片", out)
+
+    def test_opening_soft_reference_does_not_claim_first_frame(self):
+        self.reference_map([kf(1, role="opening_keyframe", order=1, pos=0.0,
+                               control="reference_images")])
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        sc = next(s for s in self.project()["scenes"] if s["id"] == "S01")
+        self.assertNotIn("first_frame", sc)
+        self.assertIn("reference/kf1.png", sc.get("ref_files") or [])
+
+    def test_opening_native_rejects_model_profile_without_first_frame(self):
+        graph = dict(SOURCE_GRAPH)
+        graph["300"] = {"class_type": "SomeH3Node",
+                        "inputs": {"first_frame": "opening.png"}}
+        self.task.json("task/workflow_source.api.json", graph)
+        self.reference_map([kf(1, role="opening_keyframe", order=1, pos=0.0,
+                               control="native_keyframe")])
+        self.task.json("task/model-plan.json", {
+            "schema": "model-plan/v1",
+            "engine": "comfyui",
+            "project_default": {
+                "profile_id": "h3-ref2va-int8",
+                "reason": "test: deliberately wrong profile for opening first frame",
+            },
+            "jobs": {},
+        })
+        code, out = self.build()
+        self.assertEqual(code, 1, out)
+        self.assertIn("first_frame_anchor", out)
+        self.assertIn("不是 native", out)
+
+    def test_opening_native_wins_over_same_file_identity_duplicate(self):
+        graph = dict(SOURCE_GRAPH)
+        graph["300"] = {"class_type": "SomeH3Node",
+                        "inputs": {"first_frame": "opening.png"}}
+        self.task.json("task/workflow_source.api.json", graph)
+        opening = kf(1, role="opening_keyframe", order=1, pos=0.0,
+                     control="native_keyframe")
+        identity = {"label": "<Picture 2>", "role": "identity_costume",
+                    "source": "reference/kf1.png", "scope": "all",
+                    "character_id": "CHAR-001"}
+        self.reference_map([opening, identity])
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        sc = next(s for s in self.project()["scenes"] if s["id"] == "S01")
+        self.assertEqual(sc["first_frame"], "reference/kf1.png")
+        self.assertEqual(sc.get("ref_files") or [], [])
+        doc = json.loads((self.task.root / "reference-resolution.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["segments"]["S01"]["references"], [])
+
+    def test_opening_native_requires_tela_mode_with_first_frame(self):
+        from templates import build as build_mod
+        self.reference_map([kf(1, role="opening_keyframe", order=1, pos=0.0,
+                               control="native_keyframe")])
+        project = {"engine": "tela", "scenes": [
+            {"id": "S01", "generation_strategy": {"mode": "ref2va"}},
+        ]}
+        with self.assertRaises(Exception) as ctx:
+            build_mod.apply_opening_first_frames(project, self.task.root)
+        self.assertIn("没有 first_frame 槽", str(ctx.exception))
+        project["scenes"][0]["generation_strategy"]["mode"] = "i2va"
+        notes = build_mod.apply_opening_first_frames(project, self.task.root)
+        self.assertEqual(project["scenes"][0]["first_frame"], "reference/kf1.png")
+        self.assertTrue(any("自动接成 first_frame" in n for n in notes))
 
 
 class TelaPinsCompileTests(unittest.TestCase):

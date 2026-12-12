@@ -134,10 +134,12 @@ Opening Hero Keyframe
 
 **同一张图两种权责要拆两条**：
 
-1. 身份/外观/风格：`effective_scope: ["all"]`，`authority_dimensions: ["identity","costume","hair","style"]`。
-2. 开场姿态/构图：`effective_scope: ["job:S01"]`，`authority_dimensions: ["pose","expression","framing"]`。
+1. 身份/外观/风格：`role: identity_costume`，`effective_scope: ["all"]`，`authority_dimensions: ["identity","costume","hair","style"]`。
+2. 开场姿态/构图：`role: opening_hero_keyframe`，`effective_scope: ["job:S01"]`，`authority_dimensions: ["pose","expression","framing"]`。这一行写 `all` 会被构建拒绝。
 
 后续 Job 只能继承第 1 条声明的身份/外观维度；第 2 条的裁切、姿态、表情和镜头位置**不得自动传播**，除非导演明确要求。
+
+**构建期自动接线**：第 2 条写 `keyframe_control: native_keyframe` 且 `effective_scope` 精确命中一个 Job 时，`task/build.py` 会自动把同一路径写进该 Job 的 `first_frame`，补齐 `generation_strategy.keyframes.first` 的 `source/owner`，并把它从普通 `ref_files` / Picture 槽中移除。导演不要再手写一份；手写不同值会被构建拒绝。软参考不进入这条自动接线。
 
 ## 7. 模型选择
 

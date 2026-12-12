@@ -112,9 +112,9 @@ Preserve the depicted room and its spatial arrangement.
 
 需要导演式开场特写时，先读 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md`，再按本节登记。开场图是**衍生视觉资产**，不是新角色、不是新资产系统。
 
-- **两条权责拆开登记**：身份/服装/风格一行（`effective_scope: ["all"]` 或声明范围）；开场姿态/表情/构图另一行（`effective_scope: ["job:S01"]`）。后续 Job 只继承第一行的身份外观，不自动继承第二行的裁切和姿势。
+- **两条权责拆开登记**：身份/服装/风格一行用 `role: identity_costume`、`effective_scope: ["all"]`（或声明范围）；开场姿态/表情/构图另一行用 `role: opening_hero_keyframe`、`effective_scope: ["job:S01"]`。后续 Job 只继承第一行的身份外观，不自动继承第二行的裁切和姿势。开场行写 all 会被构建拒绝。
 - **字段**：`role: opening_hero_keyframe`、`character_id`、`instance_id`、`subject_binding`、`authority_dimensions`、`temporal_role: opening_keyframe`、`keyframe_order: 1`、`time_position: 0`、`shot_id`。满足关键帧字段时构建期会要求完整绑定。
-- **原生首帧还要落到 Job 字段**：`keyframe_control: native_keyframe` 只登记权责还不够；同一路径必须写进对应 Job 的 `first_frame`，并按模式补齐 `generation_strategy.keyframes.first` 的 `source/owner`（FL2VA 还需 `last_frame` 与 `keyframes.last`）。只写 `reference-map` 不会自动变成首帧条件。
+- **原生首帧由构建期自动接线**：`keyframe_control: native_keyframe` 且 `effective_scope` 精确命中一个 Job 时，`task/build.py` 会把同一路径写进该 Job 的 `first_frame`，并补齐 `generation_strategy.keyframes.first` 的 `source/owner`；同时把它从普通 `ref_files` 和 Picture 槽中移除，避免硬首帧与参考图同用。不要再手工重复写一份；手工写了不同值会触发构建冲突。FL2VA 的 `last_frame` 仍需导演另行声明。
 - **原生 vs 软参考**：`keyframe_control: native_keyframe` 只能在模型 Profile 的 `first_frame_anchor` 为 `native` 且模板真的接住 `first_frame` 槽时使用；否则写 `reference_images`，提示词只能说视觉引导，不得说首帧锁定。FL2VA / I2VA / L2VA 的首帧槽不能和普通参考图、引导视频或 pins 同用；需要“首帧 + 多参考”时把身份烧进开场图或改走软参考路线。
 - **无参考图**：先建立角色视觉身份锚点，再生成开场图；简单单段可把开场图直接作为初始锚点，但必须说明这是新建立的创作身份，不是还原不存在的原图。
 - **不传播**：`opening_keyframe` 只在开场 Job 具有姿态/构图权威；后续 Job 不得因为引用了同一张图就复制特写姿势。

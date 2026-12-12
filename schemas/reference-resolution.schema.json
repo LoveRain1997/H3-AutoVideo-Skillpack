@@ -163,6 +163,27 @@
               }
             }
           },
+          "frame_conditions": {
+            "type": "array",
+            "description": "本段真实的首帧/末帧条件图；原生开场关键帧在这里，不占普通 Picture 槽，也不进 ref_files。",
+            "items": {
+              "type": "object",
+              "required": ["file", "temporal_role", "keyframe_control"],
+              "properties": {
+                "asset_id": {"type": "string"},
+                "file": {"type": "string"},
+                "source": {"type": "string"},
+                "role": {"type": "string"},
+                "temporal_role": {"enum": ["opening_keyframe"]},
+                "keyframe_control": {"enum": ["native_keyframe"]},
+                "keyframe_order": {"type": "integer", "minimum": 1},
+                "time_position": {"type": "number", "minimum": 0, "maximum": 1},
+                "character_id": {"type": "string"},
+                "instance_id": {"type": "string"},
+                "subject_binding": {"type": "string"}
+              }
+            }
+          },
           "references": {
             "type": "array",
             "items": {
