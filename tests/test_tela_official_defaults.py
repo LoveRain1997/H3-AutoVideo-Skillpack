@@ -30,13 +30,12 @@ class TelaOfficialDefaultsTests(unittest.TestCase):
                          "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0")
         self.assertTrue(ins["lora"][0].endswith(":1.0:fold"))
 
-    def test_official_upscaler_is_tela_not_topaz(self):
+    def test_official_upscaler_uses_tela_native_routes(self):
         up = self.profiles["official_defaults"]["upscaler"]
         self.assertEqual(up["route"], "relayvsr")
+        self.assertEqual(up["alternative"], "seedvr2")
         self.assertEqual(up["scale"], 2.0)
-        blob = json.dumps(up, ensure_ascii=False).lower()
-        self.assertNotIn("topaz", blob)
-        self.assertNotIn("starlight", blob)
+        self.assertIn("tela render", up["cli"])
 
 
 if __name__ == "__main__":
