@@ -42,6 +42,7 @@ import creative_context_resolver as ccr
 import gate_status
 import review_receipt as rr
 import route_validators as rv
+from h3_rules import prompt_contract
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = ROOT / "core" / "quality" / "route-units.json"
@@ -377,6 +378,20 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 res.add("prompts", "VALID", f"{len(files)} prompt(s) match {src}")
         else:
             res.add("prompts", "PRESENT", f"{len(files)} file(s); count source {src!r} unreadable")
+
+    # 2b. Prompt Artifact Contract: name, sequence, marker, body.
+    # Design used to stop at "drama-plan exists" and never read the prompt files,
+    # so a missing `## H3 BODY` passed design and failed Build.  The same
+    # validator now runs in every scope; count stays owned by the block above
+    # outside design to avoid double-reporting the same fact.
+    if prompts_entry and not series_root:
+        for issue in prompt_contract.validate_design(
+                root, route, plan=plan_doc):
+            if scope != "design_only" and issue.code == "E_COUNT_MISMATCH":
+                continue
+            res.add("prompts",
+                    "BLOCKED" if issue.severity == "ERROR" else "PRESENT",
+                    issue.message, issue.code, error=issue.severity == "ERROR")
 
     # 3-6. route validators: selection comes from core/quality/route-validators.json
     _run_registered_validators(root, res, route, scope, ctx.get("task_type"),

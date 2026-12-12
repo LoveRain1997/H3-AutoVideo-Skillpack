@@ -39,12 +39,14 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from h3_rules.prompt_contract import parse_prompt  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = REPO / "schemas" / "build-config.schema.json"
 TELA_PROFILES = REPO / "templates" / "tela" / "profiles.json"
 TELA_VIDEO = REPO / "templates" / "tela" / "tela-video-ref2va.json"
 TELA_SOURCE = "skillpack://templates/tela/tela-video-ref2va.json"
-MARKER_RE = re.compile(r"(?m)^##\s+H3 BODY\b")
 DEFAULT_FILES = {
     "director_plan": "task/drama/drama-plan.json",
     "cuts_manifest": "task/cuts_manifest.json",
@@ -243,14 +245,12 @@ def check_prompts(root: Path, cfg: dict, segments: list[dict]) -> tuple[list[dic
         if not path.is_file():
             raise GenError(f"段 {item['id']} 的提示词不存在：{text_path}")
         raw = path.read_text(encoding="utf-8-sig")
-        m = MARKER_RE.search(raw)
-        if not m:
-            raise GenError(f"段 {item['id']} 的提示词 {text_path} 缺少 '## H3 BODY'")
-        body = raw[m.end():]
-        if body.startswith("\r\n"):
-            body = body[2:]
-        elif body.startswith("\n"):
-            body = body[1:]
+        parsed = parse_prompt(raw)
+        errors = [i for i in parsed.issues if i.severity == "ERROR"]
+        if errors:
+            raise GenError(f"段 {item['id']} 的提示词 {text_path}：" +
+                           "；".join(i.message for i in errors))
+        body = parsed.body
         if not body.strip():
             raise GenError(f"段 {item['id']} 的提示词 {text_path} 的 H3 BODY 为空")
         rows.append({"id": item["id"], "path": text_path, "sha256": sha(path),

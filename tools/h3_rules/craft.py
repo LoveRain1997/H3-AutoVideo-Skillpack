@@ -38,6 +38,12 @@ from datetime import datetime
 from pathlib import Path
 
 H3_MARKER = "## H3 BODY"
+try:  # package import (tools/h3_rules/craft.py)
+    from .prompt_contract import parse_prompt
+except ImportError:  # loaded by file path
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from h3_rules.prompt_contract import parse_prompt
 FRONT = re.compile(r"^---\s*$(.*?)^---\s*$", re.S | re.M)
 # local timecode families: 0:00.0 (mm:ss.s) vs 2.50s (seconds). Never mix.
 CLOCK_MMSS = re.compile(r"(?<![\w.])(\d{1,2}):(\d{2}(?:\.\d+)?)")
@@ -63,7 +69,8 @@ class Report:
 
 
 def body_of(text: str) -> str:
-    return text.split(H3_MARKER, 1)[1] if H3_MARKER in text else text
+    parsed = parse_prompt(text)
+    return parsed.body if parsed.body else text
 
 
 def parse_front(text: str) -> dict:

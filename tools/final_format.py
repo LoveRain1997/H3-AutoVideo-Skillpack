@@ -23,6 +23,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from h3_rules.prompt_contract import parse_prompt  # noqa: E402
+
 REQUIRED_RE2VA = ["subject_definitions", "summary", "retention_analysis",
                   "detailed_description", "overall_soundscape", "non_diegetic_music"]
 RESIDUE = [r"\bDR-\d", r"\bDC-\d\d", r"\bdecision card\b"]
@@ -60,9 +63,9 @@ class R:
 
 
 def body_of(text: str) -> str:
-    """Everything after the '## H3 BODY' marker; the whole file when absent."""
-    m = re.search(r"^##\s*H3 BODY.*$", text, re.M)
-    return text[m.end():] if m else text
+    """Everything after the exact '## H3 BODY' marker; whole file when absent."""
+    parsed = parse_prompt(text)
+    return parsed.body if parsed.marker_style else text
 
 
 def header_value(text: str, key: str) -> str | None:
@@ -191,12 +194,24 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         r.ok("file-set", f"{len(files)} {prefix} prompt(s)")
 
     raw_prompts = {f: f.read_text(encoding="utf-8") for f in files}
+    parsed = {f: parse_prompt(raw_prompts[f]) for f in files}
     bodies = {f: body_of(raw_prompts[f]) for f in files}
-    missing_marker = [f.name for f in files if not re.search(r"^##\s*H3 BODY", raw_prompts[f], re.M)]
-    empty_body = [f.name for f in files if f.name not in missing_marker and not bodies[f].strip()]
+    missing_marker = [f.name for f in files
+                      if any(i.code == "E_H3_BODY_MISSING" for i in parsed[f].issues)]
+    bad_marker = [f.name for f in files
+                  if any(i.code in ("E_H3_BODY_INVALID", "E_H3_BODY_DUPLICATE")
+                         for i in parsed[f].issues)]
+    empty_body = [f.name for f in files
+                  if f.name not in missing_marker and not bodies[f].strip()]
     if missing_marker:
         r.fail("h3-body", "缺少 '## H3 BODY' 分隔标记：" + ", ".join(missing_marker),
                "E_H3_BODY_MISSING")
+    elif bad_marker:
+        detail = "; ".join(
+            f"{f.name}: " + ", ".join(i.message for i in parsed[f].issues
+                                      if i.code in ("E_H3_BODY_INVALID", "E_H3_BODY_DUPLICATE"))
+            for f in files if f.name in bad_marker)
+        r.fail("h3-body", "H3 BODY marker 不合法：" + detail, "E_H3_BODY_INVALID")
     elif empty_body:
         r.fail("h3-body", "H3 BODY 为空：" + ", ".join(empty_body), "E_H3_BODY_EMPTY")
     else:

@@ -3981,6 +3981,14 @@ def main():
         fail("--only-assets 与 --only-videos 互斥；同时给出将什么都不做")
 
     cfg = load_json(args.config)
+    # execution-policy 是运行期事实（Tela 通道、窗口参数、ComfyUI 输入目录），
+    # 预检和正式生成都必须读同一份；必须在任何 preflight 分支之前加载。
+    policy = {}
+    if POLICY_FILE.is_file():
+        try:
+            policy = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            policy = {}
     # 画幅 / 清晰度的启动参数覆盖：写回 output，让能力门控、段指纹、能力清单看到同一份生效值
     if args.aspect_ratio or args.megapixels is not None:
         out_over = dict(cfg.get("output") or {})
@@ -4325,12 +4333,6 @@ def main():
     INTERACTIVE_RUN = not noninteractive
     monitor = None
     if engine == "tela":
-        policy = {}
-        if POLICY_FILE.is_file():
-            try:
-                policy = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
-            except Exception:
-                policy = {}
         server, client = discover_tela(args.base_url, cfg, policy,
                                        timeout_s=cfg.get("timeout_s"), poll_s=cfg.get("poll_s"))
         client.check_models([img_graph] + list(vid_graphs.values()))   # 权重在场，缺什么列什么
@@ -4410,7 +4412,6 @@ def main():
             if p.is_file():
                 asset_files[a["id"]] = p
         input_dir = None
-        policy = json.loads(POLICY_FILE.read_text(encoding="utf-8")) if POLICY_FILE.is_file() else {}
         if policy.get("comfy_input_dir"):
             input_dir = Path(policy["comfy_input_dir"])
             # R6：启动前探针——input 目录必须存在且可写；它必须是运行实例真实读取的目录
