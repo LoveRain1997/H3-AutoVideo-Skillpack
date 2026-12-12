@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -177,8 +178,9 @@ def print_plan(p: dict) -> None:
                 print(f"         {x['source_url']}")
     if not p["missing"]:
         print("\nAll present. Nothing to install.")
+    print(f"\nPlan fingerprint (approve this exact value): sha256={p.get('plan_sha256', plan_fingerprint(p))}")
     print("\nTo execute, the user must APPROVE this plan, then run:")
-    print("  python tools/setup_tela.py apply --plan plan.json --confirmed")
+    print(f"  python tools/setup_tela.py apply --plan plan.json --confirmed --plan-sha256 {p.get('plan_sha256', plan_fingerprint(p))}")
 
 
 def download(url: str, dest: Path, approx_gb: float | None = None) -> bool:
@@ -238,7 +240,9 @@ def apply_plan(p: dict, models_root: Path | None = None) -> int:
     failed = []
     for x in p["missing"]:
         dest = root / x["dir"] / x["file"]
-        if dest.is_file() and dest.stat().st_size > 1024:
+        approx = x.get("approx_gb") or 0
+        floor = max(1024, int(approx * 1e9 * 0.9)) if approx else 1024
+        if dest.is_file() and dest.stat().st_size >= floor:
             print(f"  [weight] {x['id']} already present, skip")
             continue
         if not x.get("url"):
@@ -257,6 +261,19 @@ def apply_plan(p: dict, models_root: Path | None = None) -> int:
     return 0
 
 
+def plan_fingerprint(p: dict) -> str:
+    """计划指纹：排除 plan_sha256 自身，按稳定 JSON 计算，绑定用户批准的内容。"""
+    body = {k: v for k, v in p.items() if k != "plan_sha256"}
+    raw = json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def with_plan_fingerprint(p: dict) -> dict:
+    out = dict(p)
+    out["plan_sha256"] = plan_fingerprint(out)
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -273,9 +290,12 @@ def main() -> int:
     pa.add_argument("--models", help="覆盖模型根目录")
     pa.add_argument("--confirmed", action="store_true",
                     help="MANDATORY: 用户已看过 plan 并明确同意")
+    pa.add_argument("--plan-sha256", default="",
+                    help="用户批准的计划指纹；必须与 plan 内容一致")
     a = ap.parse_args()
     if a.cmd == "plan":
-        p = build_plan(find_models_root(a.models), a.tier, a.preset, a.mirror_hf)
+        p = with_plan_fingerprint(build_plan(find_models_root(a.models), a.tier,
+                                             a.preset, a.mirror_hf))
         if a.json:
             print(json.dumps(p, ensure_ascii=False, indent=2))
         else:
@@ -293,6 +313,16 @@ def main() -> int:
     if not p.get("requires_confirmation"):
         print("REFUSED: invalid plan (missing requires_confirmation).", file=sys.stderr)
         return 2
+    fingerprint = plan_fingerprint(p)
+    if p.get("plan_sha256") and p["plan_sha256"] != fingerprint:
+        print("REFUSED: plan 内容与 plan_sha256 不一致，计划在批准后被修改；请重新生成并重新确认。",
+              file=sys.stderr)
+        return 2
+    if a.plan_sha256 and a.plan_sha256 != fingerprint:
+        print(f"REFUSED: --plan-sha256 与当前 plan 不一致（当前 {fingerprint}）。",
+              file=sys.stderr)
+        return 2
+    print(f"[PLAN] sha256={fingerprint}")
     return apply_plan(p, Path(a.models).expanduser() if a.models else None)
 
 

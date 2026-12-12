@@ -135,7 +135,7 @@ Tela 找模型目录的顺序（官方）：`--models <目录>` → `$TELA_MODEL
 ```bash
 python tools/setup_tela.py plan --models <模型根目录> --tier auto --out tela-plan.json
 # 只读：列出基础组件、当前档位官方 Ref2VA、Pika LoRA 的仓库/直链/目标目录/体积
-python tools/setup_tela.py apply --plan tela-plan.json --confirmed
+python tools/setup_tela.py apply --plan tela-plan.json --confirmed --plan-sha256 <plan 打印的指纹>
 # 只有用户看过 plan 并明确同意后才下载；无 --confirmed 直接拒绝
 ```
 

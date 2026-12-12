@@ -67,6 +67,15 @@ class SetupComfyUITest(unittest.TestCase):
             self.assertIn("unet", ids)
             self.assertNotIn("unet_dance", ids)
 
+    def test_plan_fingerprint_binds_content_and_ignores_itself(self):
+        m = load_setup()
+        plan = {"root": "x", "missing": {"comfy": None, "plugins": [], "models": []},
+                "requires_confirmation": True}
+        pinned = m.with_plan_fingerprint(plan)
+        self.assertEqual(pinned["plan_sha256"], m.plan_fingerprint(pinned))
+        changed = dict(pinned, root="y")
+        self.assertNotEqual(pinned["plan_sha256"], m.plan_fingerprint(changed))
+
     def test_apply_refuses_when_required_dependency_missing(self):
         m = load_setup()
         plan = {

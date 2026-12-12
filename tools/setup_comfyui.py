@@ -23,6 +23,7 @@ Pure stdlib. No auto-start of ComfyUI. No system-wide changes.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -384,8 +385,10 @@ def print_plan(p: dict) -> None:
         print(f"      <- {x['url']}")
     if not (m["comfy"] or m["plugins"] or m["models"]):
         print("\nAll present. Nothing to install.")
+    pin = p.get("plan_sha256", plan_fingerprint(p))
+    print(f"\nPlan fingerprint (approve this exact value): sha256={pin}")
     print("\nTo execute, the user must APPROVE this plan, then run:")
-    print("  python tools/setup_comfyui.py apply --plan plan.json --confirmed")
+    print(f"  python tools/setup_comfyui.py apply --plan plan.json --confirmed --plan-sha256 {pin}")
 
 
 
@@ -514,6 +517,7 @@ def apply_plan(p: dict, root: Path | None, install_root: str | None = None) -> i
 
     cn = root / "custom_nodes"
     cn.mkdir(parents=True, exist_ok=True)
+    failed = []
     for x in p["missing"]["plugins"]:
         target = cn / x["name"]
         if target.exists():
@@ -523,8 +527,8 @@ def apply_plan(p: dict, root: Path | None, install_root: str | None = None) -> i
         r = subprocess.run(["git", "clone", "--depth", "1", x["url"], str(target)])
         if r.returncode != 0:
             print("    clone failed - install manually via ComfyUI Manager", file=sys.stderr)
+            failed.append(f"plugin:{x['name']}")
 
-    failed = []
     for x in p["missing"]["models"]:
         dest = root / x["target"]
         if dest.is_file() and dest.stat().st_size >= x["bytes"] * 0.95:
@@ -532,13 +536,26 @@ def apply_plan(p: dict, root: Path | None, install_root: str | None = None) -> i
             continue
         print(f"  [model] {x['id']} -> {dest}")
         if not download(x["url"], dest, x.get("bytes", 0)):
-            failed.append(x["id"])
+            failed.append(f"model:{x['id']}")
     if failed:
-        print(f"\n[APPLY] incomplete models: {', '.join(failed)}; re-run apply to resume.",
+        print(f"\n[APPLY] incomplete items: {', '.join(failed)}; re-run apply to resume.",
               file=sys.stderr)
         return 1
     print("\n[APPLY] done. Start ComfyUI manually and run `python run_all.py --check`.")
     return 0
+
+
+def plan_fingerprint(p: dict) -> str:
+    """计划指纹：排除 plan_sha256 自身，按稳定 JSON 计算。"""
+    body = {k: v for k, v in p.items() if k != "plan_sha256"}
+    raw = json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def with_plan_fingerprint(p: dict) -> dict:
+    out = dict(p)
+    out["plan_sha256"] = plan_fingerprint(out)
+    return out
 
 
 def main() -> int:
@@ -560,13 +577,15 @@ def main() -> int:
     pa.add_argument("--root", help="Override ComfyUI install/root directory")
     pa.add_argument("--confirmed", action="store_true",
                     help="MANDATORY: user has seen the plan and explicitly approved it")
+    pa.add_argument("--plan-sha256", default="",
+                    help="用户批准的计划指纹；必须与 plan 内容一致")
 
     a = ap.parse_args()
     if a.cmd == "plan":
         root = find_comfy_root(a.root)
         install_root = a.root if (a.root and root is None) else None
-        p = build_plan(root, a.gpu, a.mirror_hf, a.preset, install_root=install_root,
-                       unet=a.unet)
+        p = with_plan_fingerprint(build_plan(root, a.gpu, a.mirror_hf, a.preset,
+                                             install_root=install_root, unet=a.unet))
         print_plan(p)
         if a.out:
             Path(a.out).write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -581,6 +600,16 @@ def main() -> int:
     if not p.get("requires_confirmation"):
         print("REFUSED: invalid plan (missing requires_confirmation).", file=sys.stderr)
         return 2
+    fingerprint = plan_fingerprint(p)
+    if p.get("plan_sha256") and p["plan_sha256"] != fingerprint:
+        print("REFUSED: plan 内容与 plan_sha256 不一致，计划在批准后被修改；请重新生成并重新确认。",
+              file=sys.stderr)
+        return 2
+    if a.plan_sha256 and a.plan_sha256 != fingerprint:
+        print(f"REFUSED: --plan-sha256 与当前 plan 不一致（当前 {fingerprint}）。",
+              file=sys.stderr)
+        return 2
+    print(f"[PLAN] sha256={fingerprint}")
     root = Path(a.root) if a.root else (Path(p["root"]) if p.get("root") else None)
     return apply_plan(p, root, install_root=a.root)
 

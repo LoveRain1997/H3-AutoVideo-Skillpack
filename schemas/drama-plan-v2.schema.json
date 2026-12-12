@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/schemas/drama-plan-v2.schema.json",
   "title": "Drama director plan (drama-director-plan/v2)",
-  "description": "AI-native drama director plan, v2. Adds one authoritative Scene clock (scene_timeline: actor/performance/dialogue/reaction/camera/composition/sound, Scene-local seconds) from which every Job-local timeline is derived by code, plus a director-level sound contract: voice_profiles (one voice per character), dialogue vocal modes and delivery (on-screen / off-screen / voiceover / device / singing / group), scene audio_direction (ambience, diegetic music, audience score, acoustic space, mix hierarchy) and audio handoff between Jobs. Jobs may carry one or more real shots (shot_refs); a Job lasts 4-15 seconds. v1 remains migration-only.",
+  "description": "AI-native drama director plan, v2. Adds one authoritative Scene clock (scene_timeline: actor/performance/dialogue/reaction/camera/composition/sound, Scene-local seconds) from which every Job-local timeline is derived by code, plus a director-level sound contract: voice_profiles (one voice per character), dialogue vocal modes and delivery (on-screen / off-screen / voiceover / device / singing / group), scene audio_direction (ambience, diegetic music, audience score, acoustic space, mix hierarchy) and audio handoff between Jobs. Jobs may carry one or more real shots (shot_refs); Job duration follows the locked engine: ComfyUI 4-15 seconds, Tela single_pass 4-27 seconds, Tela windowed_long_video up to 120 seconds. v1 remains migration-only.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -1589,7 +1589,7 @@
             "addguide",
             "hard_cut"
           ],
-          "description": "可选。普通接缝不填或填 normal_reference：用上一段前部最多 2 张普通参考图 + handoff/剪辑设计，不取尾帧。只有同一个不中断镜头且总时长 >15 秒才填 addguide，并要求工作流真实接通 MiniMaxH3AddGuide。hard_cut 不使用上一段任何画面。旧值 tail_frame_chain / keyframe_reconstruction 已废弃，按 references/generation-continuity-policy.md 迁移。"
+          "description": "可选。普通接缝不填或填 normal_reference：用上一段前部最多 2 张普通参考图 + handoff/剪辑设计，不取尾帧。只有同一个不中断镜头且总时长超过已锁定引擎的单窗上限时才启用真实续接：ComfyUI 填 addguide 并要求工作流真实接通 MiniMaxH3AddGuide；Tela 填 windowed_long_video 并在同一 Job 内按窗口分块。hard_cut 不使用上一段任何画面。旧值 tail_frame_chain / keyframe_reconstruction 已废弃，按 references/generation-continuity-policy.md 迁移。"
         },
         "reference_ids": {
           "type": "array",

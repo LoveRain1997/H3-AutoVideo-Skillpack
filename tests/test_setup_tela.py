@@ -45,6 +45,14 @@ class SetupTelaTest(unittest.TestCase):
             p.write_bytes(b"x" * 1_200_000)
             self.assertEqual(m.model_present(root, item), p)
 
+    def test_plan_fingerprint_binds_content_and_ignores_itself(self):
+        m = load_setup()
+        plan = {"models_root": "x", "missing": [{"id": "a"}], "requires_confirmation": True}
+        pinned = m.with_plan_fingerprint(plan)
+        self.assertEqual(pinned["plan_sha256"], m.plan_fingerprint(pinned))
+        changed = dict(pinned, models_root="y")
+        self.assertNotEqual(pinned["plan_sha256"], m.plan_fingerprint(changed))
+
     def test_apply_refuses_manual_weight_before_downloading(self):
         m = load_setup()
         plan = {

@@ -73,6 +73,27 @@ class ProjectCreateTests(unittest.TestCase):
         self.assertFalse((target / "启动工程台.bat").exists())
         self.assertTrue((target / "一键启动.bat").is_file())
 
+    def test_engine_confirm_promotes_provisional_lock(self):
+        """auto 新建的 PROVISIONAL 必须有一条 CLI 确认路径，不能永久卡死。"""
+        target = self.projects / "confirm_route"
+        code, out = run_cli(self.home, "project", "create", str(target),
+                            "--template", "dance", "--json")
+        self.assertEqual(code, 0, out)
+        cfg = json.loads((target / "task" / "build-config.json").read_text(encoding="utf-8"))
+        self.assertEqual("PROVISIONAL", cfg["engine_lock"]["status"])
+        self.assertIn("project engine confirm", (target / "NEXT_STEPS.md").read_text(encoding="utf-8"))
+        code, out = run_cli(self.home, "project", "engine", "confirm", str(target), "--json")
+        self.assertEqual(code, 0, out)
+        cfg = json.loads((target / "task" / "build-config.json").read_text(encoding="utf-8"))
+        self.assertEqual("CONFIRMED", cfg["engine_lock"]["status"])
+        self.assertTrue(cfg["engine_lock"]["locked"])
+        self.assertEqual("CAPABILITY_ROUTE", cfg["engine_lock"]["authority"])
+        self.assertEqual("capability_route_confirmed", cfg["engine_lock"]["selected_by"])
+        self.assertIn("用户确认", cfg["engine_lock"]["reason"])
+        history = json.loads((target / "task" / "engine-route" / "history.json")
+                             .read_text(encoding="utf-8"))
+        self.assertEqual("cli:project-engine-confirm", history["entries"][-1]["confirmed_by"])
+
     def test_accept_route_locks_capability_route_without_lying(self):
         target = self.projects / "accepted_route"
         code, out = run_cli(self.home, "project", "create", str(target),
@@ -106,6 +127,28 @@ class ProjectCreateTests(unittest.TestCase):
         self.assertEqual(cfg["scenes"]["from"], "director_plan")
         self.assertEqual(cfg["scenes"]["prompt_file"], "prompts/job{nn}.md")
         self.assertEqual(cfg["scenes"]["file"], "task/drama/drama-plan.json")
+
+    def test_create_writes_valid_workspace_manifest_and_supports_motion_transfer(self):
+        """统一入口：project create 也建 manifest；motion_transfer 是一等模板。"""
+        target = self.projects / "motion_001"
+        code, out = run_cli(self.home, "project", "create", str(target),
+                            "--template", "motion_transfer", "--json")
+        self.assertEqual(code, 0, out)
+        cfg = json.loads((target / "task/build-config.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["mode"], "motion_transfer")
+        self.assertEqual(cfg["scenes"]["from"], "segment_plan")
+        self.assertEqual(cfg["scenes"]["prompt_file"], "prompts/seg{nn}.md")
+        manifest = json.loads((target / "project.manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["manifest_version"], 1)
+        self.assertEqual(manifest["mode"], "motion_transfer")
+        self.assertEqual(manifest["status"], "initialized")
+        try:
+            import jsonschema
+        except ImportError:  # 门禁依赖缺失时不假装通过
+            self.skipTest("jsonschema not installed")
+        schema = json.loads((REPO / "schemas" / "project-manifest.schema.json")
+                            .read_text(encoding="utf-8"))
+        jsonschema.validate(manifest, schema)
 
     def test_non_empty_directory_is_refused_without_force(self):
         target = self.projects / "busy"

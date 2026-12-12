@@ -12,8 +12,8 @@
 
 ## 两种能力边界（写进 Skill，不写成脚本拦截）
 
-- **H3 单次生成 ≤15 秒。** 这是模型能力边界，不是偏好。用户要 30 秒或 3 分钟，答案都是多个 ≤15 秒的 Job；`final_format.py` 比对时长与计划是否一致，**超过 15 秒直接报 `E_DURATION_LIMIT` 错误（阻断），不作为普通提醒**。
-- **“一镜到底”不是默认写法，而是接缝手段之一。** 尾帧续接、尾帧作参考重建、硬切三种没有默认值，由导演选择；脚本不判。
+- **单次生成上限由已锁定引擎决定。** ComfyUI 当前打包工作流每 Job ≤15 秒；Tela `single_pass` ≤651 帧（约 27.125 秒/24fps）；Tela 更长的不中断镜头在同一 Job 内声明 `render_strategy=windowed_long_video`，最长 120 秒。`final_format.py` 通过 `tools/engine_limits.py` 读取工程引擎，超过对应上限直接报 `E_DURATION_LIMIT`（阻断），不再用统一的 15 秒口径截断 Tela。
+- **“一镜到底”不是默认写法，而是接缝手段之一。** 普通接缝用前段早期普通参考图 + 剪辑设计；只有超过引擎单窗上限且明确要求同一不中断镜头时，ComfyUI 才拆 Job 并真实接通 `MiniMaxH3AddGuide`，Tela 才在同一 Job 内走 `windowed_long_video`。脚本不替导演选择接缝方式，但必须核对声明的执行路径与真实能力一致。
 
 ## 格式检查
 
@@ -40,7 +40,7 @@
 ### AddGuide 与接线分开判（2026-12-10）
 
 - `addguide_wiring_errors()` 管“工作流接通没有”；`addguide_policy_errors()` 管“合同允不允许”。
-- 政策合同：写了 `addguide` 必须写 `shot_id`、同 `shot_id` 各段 `seconds` 之和 >15 秒、`video_ref` 指向的上一段必须存在且同 `shot_id`。缺一条就构建失败。
+- 政策合同（ComfyUI AddGuide）：写了 `addguide` 必须写 `shot_id`、同 `shot_id` 各段 `seconds` 之和超过 ComfyUI 单窗 15 秒、`video_ref` 指向的上一段必须存在且同 `shot_id`。缺一条就构建失败。Tela 超过 `single_pass` 时不走 AddGuide，按 `windowed_long_video` 校验窗口数与提示词块数。
 
 ### 任务骨架 --fix 留底（2026-12-10）
 

@@ -94,7 +94,7 @@
 | 整集时钟 Episode | `task/episode-master.md` | 全片场景顺序、跨场对白、重大声音事件的时间关系 |
 | 场景时钟 Scene（**权威**） | `scene_timeline` 七轨 | 记录本场所有人物、表演、对白、反应、机位、构图与声音事件；唯一事件源 |
 | 镜头时钟 Shot | `shots[].scene_start / scene_end` + `edit_relation` | 每个镜头在场景里的起止、切入切出理由、声音衔接 |
-| 执行时钟 Job | `scene_time_range` + `duration_seconds` | H3 单次生成窗口（4–15 秒），只声明窗口，不重写事件 |
+| 执行时钟 Job | `scene_time_range` + `duration_seconds` | 已锁定引擎的单次生成窗口（CF 4–15 秒；Tela single_pass 4–27 秒，windowed_long_video 可到 120 秒），只声明窗口，不重写事件 |
 
 **只写一次事件。** Job 内的秒数由代码换算：`t_Job = t_Scene − t_JobStart`，事件超出窗口被裁掉。导演不再手写第二套 Job 时间轴——那是两次维护、两次出错。旧计划里已有 `job.timeline` 的，编译器仍可读，但会与 `scene_timeline` 对照并标出分歧。
 
@@ -127,13 +127,14 @@
 | 路线 | 是什么 | 得到什么 | 限制 |
 |---|---|---|---|
 | **普通参考（默认）** | 从上一段视频**前部**取最多 2 张画面，与人物图、场景图一起作为普通 `<Picture N>`；其余靠 `handoff` 与剪辑设计 | 空间、陈设、光线、颜色、人物位置有依据；可以自由换机位、换景别、换观察侧 | 不指定首帧/尾帧，不要求精确姿态与机位连续；不得把上一段 `segments/*.mp4` 自动写成 `chain_last_frame` |
-| **显式 AddGuide（例外）** | 只有导演明确设计「同一个不中断镜头」且总时长 >15 秒，才拆 Job，并把前一段视频送入 `MiniMaxH3AddGuide` 引导链 | 真正的视频引导，观众感觉不到中断 | 工作流必须存在 AddGuide 且未 bypass、输出接到实际 BasicGuider/采样器；否则报告不支持，不能伪称连续 |
+| **显式 AddGuide（ComfyUI 例外）** | 只有导演明确设计「同一个不中断镜头」且总时长超过 ComfyUI 单窗 15 秒，才拆 Job，并把前一段视频送入 `MiniMaxH3AddGuide` 引导链 | 真正的视频引导，观众感觉不到中断 | 工作流必须存在 AddGuide 且未 bypass、输出接到实际 BasicGuider/采样器；否则报告不支持，不能伪称连续 |
+| **Tela 窗口化（Tela 例外）** | 同一个不中断镜头超过 `single_pass` 651 帧（约 27.125 秒）时，不拆 Job、不用 AddGuide，在同一 Job 内声明 `render_strategy=windowed_long_video` | 同一任务内部窗口携带，最长 120 秒 | 窗口数必须与 `||` 提示词块数、`expected_windows` 一致；只走 cli |
 
 判断顺序只有三步：
 
 1. 这个接缝两侧是不是同一个机位、同一段动作、同一个不中断镜头？不是 → 普通参考。
-2. 是同一镜头，但总时长没有超过 15 秒？→ 不需要拆 Job，也不需要 AddGuide。
-3. 是同一镜头且总时长超过 15 秒？→ 拆 Job，显式 `addguide`，并核对工作流真实接通。
+2. 是同一镜头，但总时长没有超过已锁定引擎的单窗上限？→ 不需要拆 Job，也不需要 AddGuide / windowed。
+3. 是同一镜头且总时长超过单窗上限？→ ComfyUI：拆 Job，显式 `addguide`，并核对工作流真实接通；Tela：同一 Job 声明 `windowed_long_video`，按窗口网格分块。
 
 `seam_method`、`tail_frame_chain`、`keyframe_reconstruction` 不再作为新项目的必填字段；旧计划按 `references/generation-continuity-policy.md` 迁移。`reference_ids` 里的上一段画面同样要写明各维度的继承权限。没有真实接通的 AddGuide，就不能在提示词里声称连续续接。
 

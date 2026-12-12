@@ -40,6 +40,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -71,7 +72,7 @@ import task_control  # noqa: E402  （task-state/v1：工程任务生命周期�
 import launcher_scripts  # noqa: E402  （启动脚本唯一权威：生成 + 自检）
 
 LAYERS = ("project", "target", "job", "run")
-TEMPLATES = ("dance", "drama")
+TEMPLATES = ("dance", "drama", "motion_transfer")
 STARTUP_FILES = {
     "run_all.py": ("runner", "run_all.py"),
     "start_gen.ps1": ("templates", "start_gen.ps1"),
@@ -373,6 +374,35 @@ def cmd_project_create(args) -> int:
     write_json_atomic(root / "task" / "build-config.json", cfg)
     created.append("task/build-config.json")
 
+    # 统一工作区生命周期：project create 也建立 project.manifest.json（不再只由
+    # project_workspace.py init 建）。已有 manifest 的旧工程不覆盖，保留其输入登记
+    # 与用户确认记录；新工程从 initialized 起步，由后续阶段推进 status。
+    manifest_path = root / "project.manifest.json"
+    if not manifest_path.is_file():
+        stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        project_id = root.name
+        if not re.fullmatch(r"[0-9]{8}_(dance|drama|motion_transfer|galgame|image_only)_[a-z0-9_]+_v[0-9]{2}",
+                            project_id):
+            slug = re.sub(r"[^a-z0-9_]+", "_", root.name.lower()).strip("_") or "project"
+            project_id = f"{datetime.now().strftime('%Y%m%d')}_{template}_{slug}_v01"
+        write_json_atomic(manifest_path, {
+            "manifest_version": 1,
+            "project_id": project_id,
+            "display_name": name,
+            "mode": template,
+            "created_at": stamp,
+            "updated_at": stamp,
+            "project_root": ".",
+            "status": "initialized",
+            "source_inputs": [],
+            "artifacts": [],
+            "current_stage": "P0",
+            "last_run_id": None,
+            "parent_project_id": None,
+            "user_confirmations": [],
+        })
+        created.append("project.manifest.json")
+
     if cfg.get("engine") == "tela":
         engine_hint = ("   本工程不需要复制任何 build-config 示例：运行 "
                        "`python scripts/h3av.py config generate <工程目录> --write`，"
@@ -383,20 +413,34 @@ def cmd_project_create(args) -> int:
     else:
         engine_hint = ""
 
+    lock_status = engine_lock.lock_status(cfg.get("engine_lock"))
+    if lock_status not in ("CONFIRMED", "READY"):
+        engine_step = (
+            f"0. 引擎锁当前是 **{lock_status}**（自动路由结果，尚不可正式生成）。"
+            f"确认接受该引擎后运行：`python scripts/h3av.py project engine confirm {root}`；"
+            "确认后锁变为 CONFIRMED。项目锁定后不能中途切换；要换引擎请重新运行 "
+            f"`python scripts/h3av.py project engine refresh {root}` 查看推荐，"
+            "或新建项目重新做能力分析与导演设计。\n"
+        )
+    else:
+        engine_step = (
+            f"0. 引擎已确认为 **{cfg.get('engine') or '未决定（需你指定）'}**"
+            f"（来源 {route.get('source')}），锁状态 {lock_status}。项目锁定后不能中途切换；"
+            "要换引擎请新建项目，重新做能力分析与导演设计，不要改当前工程的 engine。\n"
+        )
     steps = (
         f"# {name}\n\n"
         f"这是 CLI 新建的 {template} 工程骨架。构建前还需要补齐工程事实：\n\n"
-        f"0. 引擎已按确认结果为 **{cfg.get('engine') or '未决定（需你指定）'}**"
-        f"（来源 {route.get('source')}）并写入 engine_lock。项目锁定后不能中途切换；"
-        "要换引擎请新建项目，重新做能力分析与导演设计，不要改当前工程的 engine。\n"
-        f"1. 写段清单 `{scenes['file']}`、提示词 `prompts/`、参考图与 `reference-map.json`、"
+        + engine_step
+        + f"1. 写段清单 `{scenes['file']}`、提示词 `prompts/`、参考图与 `reference-map.json`、"
         "音频切片（如有）。提示词正文放在 `## H3 BODY` 之后。\n"
         + engine_hint
         + "2. 运行 `python scripts/h3av.py config generate <工程目录> --write`。"
         "默认只检查；`--write` 写入配置与 `task/build-config.source.json`，"
         "`--preflight` 再跑构建预检。\n"
         "3. `python scripts/h3av.py check --project <工程目录> --stage prompts`。\n"
-        "4. `python task/build.py --dry-run`，通过后再 `python run_all.py` 生成。\n\n"
+        f"4. `python scripts/h3av.py project run {root} --dry-run`，"
+        f"通过后再 `python scripts/h3av.py project run {root}` 生成。\n\n"
         "禁止从 examples 或任何静态 JSON 复制配置；生成器缺事实会报错，不会用示例值补全。\n"
     )
     for r in route.get("reasons") or []:
@@ -419,12 +463,19 @@ def cmd_project_create(args) -> int:
     entry = None
     if not args.no_register:
         entry = register_project(root)
+    next_lines = [
+        f"已新建工程: {root}",
+        f"  模板 {template}｜引擎 {cfg.get('engine') or '待指定'}"
+        f"（{route.get('source')}）｜登记 {'是' if entry else '否'}",
+    ]
+    if engine_lock.lock_status(cfg.get("engine_lock")) not in ("CONFIRMED", "READY"):
+        next_lines.append("  [WARN] 引擎锁是自动路由结果（PROVISIONAL），正式生成前先运行 "
+                          f"`python scripts/h3av.py project engine confirm {root}`")
+    next_lines.append("  下一步看 NEXT_STEPS.md（workflows / 段清单 / 提示词还不是成品）")
     emit(args, {"project": entry or {"path": str(root), "name": name},
-                "path": str(root), "created": created},
-         [f"已新建工程: {root}",
-          f"  模板 {template}｜引擎 {cfg.get('engine') or '待指定'}"
-          f"（{route.get('source')}）｜登记 {'是' if entry else '否'}",
-          "  下一步看 NEXT_STEPS.md（workflows / 段清单 / 提示词还不是成品）"])
+                "path": str(root), "created": created,
+                "engine_lock_status": engine_lock.lock_status(cfg.get("engine_lock"))},
+         next_lines)
     return 0
 
 
@@ -1286,12 +1337,13 @@ def refresh_project_engine(root: Path, *, apply: bool = False,
         str(old_proj.get("engine") or "").strip().lower()
     old_engine = old_engine if old_engine in ("comfyui", "tela") else "comfyui"
     lock = old_proj.get("engine_lock") if isinstance(old_proj.get("engine_lock"), dict) else {}
-    if lock.get("locked"):
+    old_status = engine_lock.lock_status(lock)
+    if old_status in ("CONFIRMED", "READY"):
         return {
             "schema": "engine-refresh/v1", "project": str(root), "mode": cfg.get("mode") or "dance",
             "old_engine": old_engine, "old_declared": old_declared or "(未声明)",
             "recommended": old_engine, "changed": False, "applied": False,
-            "requires_rebuild": False, "gates": {}, "tela_ready": None,
+            "lock_changed": False, "requires_rebuild": False, "gates": {}, "tela_ready": None,
             "reasons": ["项目已锁定 engine；refresh 不再按本机能力重新推荐"],
             "warnings": [], "error": "engine_locked",
             "message": "项目已锁定引擎；要换引擎请新建项目，重新做能力分析与导演设计",
@@ -1305,7 +1357,7 @@ def refresh_project_engine(root: Path, *, apply: bool = False,
         "schema": "engine-refresh/v1", "project": str(root), "mode": mode,
         "old_engine": old_engine, "old_declared": old_declared or "(未声明)",
         "recommended": doc.get("engine") or "", "changed": False,
-        "applied": False, "requires_rebuild": False,
+        "applied": False, "lock_changed": False, "requires_rebuild": False,
         "gates": doc.get("gates") or {}, "tela_ready": doc.get("tela_ready"),
         "reasons": doc.get("reasons") or [], "warnings": list(doc.get("warnings") or []),
         "error": doc.get("error") or "",
@@ -1314,27 +1366,40 @@ def refresh_project_engine(root: Path, *, apply: bool = False,
         report["error"] = report["error"] or "能力路由没有可用引擎，未修改任何配置"
         return report
     report["changed"] = report["recommended"] != old_engine
-    if not report["changed"]:
-        return report
+    report["needs_confirmation"] = old_status not in ("CONFIRMED", "READY")
     if not apply:
-        report["message"] = "未确认：只报告推荐，不修改配置。确认请加 --yes"
+        report["message"] = ("未确认：只报告推荐，不修改配置。确认引擎与锁请加 --yes"
+                             if report["needs_confirmation"] or report["changed"]
+                             else "与当前引擎一致，无需修改")
         return report
 
     new_cfg = dict(cfg)
     new_cfg["engine"] = report["recommended"]
     new_cfg["engine_route"] = doc
+    new_cfg["engine_selected_by"] = "capability_route_confirmed"
+    new_cfg["engine_lock"] = engine_lock.confirm_lock(
+        lock, engine=report["recommended"],
+        selected_by="capability_route_confirmed",
+        reason="用户通过 project engine refresh --yes 确认能力路由",
+        capability=engine_lock.capability_snapshot(report["recommended"]))
     files: list[tuple[Path, dict]] = [(cfg_path, new_cfg)]
     new_proj = None
     if old_proj:
         new_proj = dict(old_proj)
         new_proj["engine"] = report["recommended"]
         new_proj["engine_route"] = doc
+        engine_lock.attach_to_project(new_proj, new_cfg["engine_lock"])
         policy = dict(new_proj.get("engine_policy") or {})
         policy["preference"] = report["recommended"]
         policy["fallback"] = "none"
         policy["allow_automatic_fallback"] = False
         new_proj["engine_policy"] = policy
         files.append((proj_path, new_proj))
+        ctx_path = root / "task" / "creative_context.json"
+        ctx = read_json(ctx_path, None)
+        if isinstance(ctx, dict):
+            engine_lock.attach_to_context(ctx, new_cfg["engine_lock"])
+            files.append((ctx_path, ctx))
     # engine-views.json 的 active_engine 必须跟配置一起改，否则 project run
     # 会按旧 active_engine 选 --config，出现「配置说 tela、实际跑 comfyui」。
     index_path = root / engine_views.INDEX_NAME
@@ -1353,9 +1418,11 @@ def refresh_project_engine(root: Path, *, apply: bool = False,
     history["entries"].append({
         "at": now(), "mode": mode,
         "before": {"engine": old_engine, "declared": old_declared or None,
+                   "status": old_status,
                    "config_engine": cfg.get("engine"),
                    "project_engine": old_proj.get("engine")},
         "after": {"engine": report["recommended"],
+                  "status": new_cfg["engine_lock"].get("status"),
                   "config_engine": new_cfg.get("engine"),
                   "project_engine": (new_proj.get("engine") if old_proj else None)},
         "source": doc.get("source"), "gates": doc.get("gates") or {},
@@ -1364,12 +1431,139 @@ def refresh_project_engine(root: Path, *, apply: bool = False,
     })
     write_json_atomic(root / ROUTE_HISTORY_REL, history)
 
-    report.update({"applied": True, "requires_rebuild": True,
+    report.update({"applied": True, "lock_changed": True,
+                   "requires_rebuild": bool(report["changed"]),
                    "history": str(root / ROUTE_HISTORY_REL),
                    "warnings": report["warnings"] + [
-                       "配置与 active_engine 已同步更新；执行配置/视图内容要等下次构建刷新，"
-                       "在此之前不要直接生成"]})
+                       "引擎锁已确认为 CONFIRMED；"
+                       + ("配置与 active_engine 已同步更新，执行配置/视图内容要等下次构建刷新，"
+                          "在此之前不要直接生成" if report["changed"]
+                          else "引擎未变，但锁状态已从自动路由提升为可执行")]})
     return report
+
+
+def confirm_project_engine(root: Path, *, reason: str = "") -> dict:
+    """把自动路由留下的 PROVISIONAL 锁提升为可执行的 CONFIRMED。
+
+    只能由用户显式调用（CLI 子命令本身就是确认动作）。Tela 会重新跑四道
+    能力门；能力已不满足时拒绝确认，不用旧快照冒充当前可用。写入
+    build-config.json / project.json / creative_context.json 三处锁，并追加
+    路由历史，避免构建、运行、设计三份账本各说各话。
+    """
+    cfg_path = root / "task" / "build-config.json"
+    proj_path = root / "project.json"
+    cfg = read_json(cfg_path, {}) or {}
+    proj = read_json(proj_path, {}) or {}
+    if not isinstance(cfg, dict) or not cfg:
+        return {"schema": "engine-confirm/v1", "project": str(root), "ok": False,
+                "error": "build_config_missing", "message": f"读不到工程配置: {cfg_path}"}
+    engine = str(proj.get("engine") or cfg.get("engine") or "").strip().lower()
+    if engine not in ("comfyui", "tela"):
+        return {"schema": "engine-confirm/v1", "project": str(root), "ok": False,
+                "error": "engine_unresolved",
+                "message": "工程没有具体引擎；请先新建工程并选择 comfyui / tela"}
+    old_lock = proj.get("engine_lock") if isinstance(proj.get("engine_lock"), dict) else {}
+    if not old_lock and isinstance(cfg.get("engine_lock"), dict):
+        old_lock = cfg["engine_lock"]
+    old_status = engine_lock.lock_status(old_lock)
+    if old_status in ("CONFIRMED", "READY"):
+        return {"schema": "engine-confirm/v1", "project": str(root), "ok": True,
+                "changed": False, "engine": engine, "status": old_status,
+                "message": "引擎锁已可执行，无需重复确认"}
+
+    gates: dict = {}
+    warnings: list[str] = []
+    if engine == "tela":
+        try:
+            import engine_capability
+            mode = str(cfg.get("mode") or proj.get("mode") or "dance")
+            facts = engine_capability.collect_facts(REPO, mode, ensure_missing=False)
+            gate_doc = engine_capability.evaluate_gates(facts)
+            gates = gate_doc.get("gates") or {}
+            if not gate_doc.get("tela_ready") and not facts.get("probe_disabled"):
+                failed = [f"{k}: {v.get('reason') or '未通过'}"
+                          for k, v in gates.items() if not v.get("ok")]
+                return {"schema": "engine-confirm/v1", "project": str(root), "ok": False,
+                        "engine": engine, "status": old_status, "gates": gates,
+                        "error": "tela_not_ready",
+                        "message": "Tela 当前能力门未通过，不能确认锁定：" + "；".join(failed)
+                                   + "。请修复 Tela 后重试，或新建工程改用 ComfyUI"}
+            if facts.get("probe_disabled"):
+                warnings.append("H3AV_DISABLE_TELA_PROBE=1：Tela 能力未验证，按声明确认")
+        except Exception as exc:  # noqa: BLE001 — 探测坏了不能假装通过
+            return {"schema": "engine-confirm/v1", "project": str(root), "ok": False,
+                    "engine": engine, "status": old_status,
+                    "error": "capability_unavailable",
+                    "message": f"无法验证 Tela 能力（{type(exc).__name__}: {exc}），不能确认锁定"}
+
+    cap = engine_lock.capability_snapshot(
+        engine, engine_version=str(old_lock.get("engine_version") or ""))
+    lock = engine_lock.confirm_lock(
+        old_lock, engine=engine,
+        selected_by="capability_route_confirmed",
+        reason=reason or "用户确认接受能力路由，允许正式生成",
+        capability=cap)
+    cfg["engine"] = engine
+    cfg["engine_selected_by"] = "capability_route_confirmed"
+    cfg["engine_lock"] = lock
+    files: list[tuple[Path, dict]] = [(cfg_path, cfg)]
+    if proj_path.is_file() and isinstance(proj, dict) and proj:
+        proj["engine"] = engine
+        engine_lock.attach_to_project(proj, lock)
+        files.append((proj_path, proj))
+
+    ctx_path = root / "task" / "creative_context.json"
+    ctx = read_json(ctx_path, None)
+    if isinstance(ctx, dict):
+        engine_lock.attach_to_context(ctx, lock)
+        files.append((ctx_path, ctx))
+    _write_json_pair(files)
+
+    history_path = root / ROUTE_HISTORY_REL
+    history = read_json(history_path, {}) or {}
+    if not isinstance(history, dict):
+        history = {}
+    history.setdefault("schema", "engine-route-history/v1")
+    history.setdefault("entries", [])
+    history["entries"].append({
+        "at": now(), "mode": cfg.get("mode") or proj.get("mode") or "dance",
+        "before": {"engine": engine, "status": old_status,
+                   "selected_by": old_lock.get("selected_by")},
+        "after": {"engine": engine, "status": lock.get("status"),
+                  "selected_by": lock.get("selected_by")},
+        "source": "capability_route_confirmed",
+        "gates": gates, "tela_ready": all(v.get("ok") for v in gates.values()) if gates else None,
+        "reasons": [reason or "用户确认接受能力路由"], "warnings": warnings,
+        "confirmed_by": "cli:project-engine-confirm",
+    })
+    write_json_atomic(history_path, history)
+    return {"schema": "engine-confirm/v1", "project": str(root), "ok": True,
+            "changed": True, "engine": engine, "status": lock.get("status"),
+            "gates": gates, "warnings": warnings,
+            "history": str(history_path),
+            "message": "引擎锁已确认；正式生成前仍需完成构建与阶段门禁"}
+
+
+def cmd_project_engine_confirm(args) -> int:
+    root = project_path(args.dir)
+    report = confirm_project_engine(root, reason=str(args.reason or ""))
+    lines = [f"引擎确认｜{root.name}"]
+    if report.get("ok"):
+        lines += [f"  引擎：{report.get('engine')}",
+                  f"  锁状态：{report.get('status')}",
+                  f"  变更：{'是' if report.get('changed') else '否'}"]
+        for name, gate in (report.get("gates") or {}).items():
+            lines.append(f"  [{'ok' if gate.get('ok') else 'fail'}] {name}"
+                         f"：{gate.get('detail') or gate.get('reason') or '-'}")
+        for warn in report.get("warnings") or []:
+            lines.append(f"  [warn] {warn}")
+    else:
+        lines.append(f"  [error] {report.get('error')}：{report.get('message')}")
+        for name, gate in (report.get("gates") or {}).items():
+            lines.append(f"  [{'ok' if gate.get('ok') else 'fail'}] {name}"
+                         f"：{gate.get('detail') or gate.get('reason') or '-'}")
+    emit(args, report, lines)
+    return 0 if report.get("ok") else 2
 
 
 def cmd_project_engine_refresh(args) -> int:
@@ -1389,10 +1583,15 @@ def cmd_project_engine_refresh(args) -> int:
         lines.append(f"  · {why}")
     if report.get("error"):
         lines.append(f"  [error] {report['error']}")
+    elif report.get("applied"):
+        if report.get("changed"):
+            lines.append(f"  结论：已更新配置并确认引擎锁（history {report.get('history')}），请重新构建")
+        else:
+            lines.append(f"  结论：引擎未变，锁已确认为 CONFIRMED（history {report.get('history')}）")
+    elif report.get("needs_confirmation"):
+        lines.append("  结论：引擎锁仍是自动路由结果；确认请加 --yes")
     elif not report["changed"]:
         lines.append("  结论：与当前引擎一致，无需修改")
-    elif report.get("applied"):
-        lines.append(f"  结论：已更新配置（history {report.get('history')}），请重新构建")
     else:
         lines.append("  结论：仅报告，未修改。确认变更请加 --yes")
     for warn in report.get("warnings") or []:
@@ -1624,6 +1823,9 @@ def build_parser() -> argparse.ArgumentParser:
     per.add_argument("dir")
     per.add_argument("--yes", action="store_true",
                      help="确认变更并写入配置（缺省只报告，不改任何文件）")
+    pec = add_json(pesub.add_parser("confirm", help="用户确认自动路由结果，把 PROVISIONAL 锁提升为 CONFIRMED"))
+    pec.add_argument("dir")
+    pec.add_argument("--reason", default="", help="写入锁历史的确认理由")
     pb = add_json(psub.add_parser("backup", help="完整备份工程为 ZIP"))
     pb.add_argument("dir")
     pb.add_argument("--out", help="输出 ZIP（缺省写到工程同级的 backups 命名）")
@@ -1809,6 +2011,7 @@ def main(argv=None) -> int:
                         "derive": cmd_project_engine_derive,
                         "switch": cmd_project_engine_switch,
                         "refresh": cmd_project_engine_refresh,
+                        "confirm": cmd_project_engine_confirm,
                     }[a.engine_cmd](a)}[args.sub](args)
         if args.cmd == "config":
             return {"show": cmd_config_show, "layers": cmd_config_layers,

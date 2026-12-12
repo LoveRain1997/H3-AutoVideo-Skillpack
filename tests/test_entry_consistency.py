@@ -56,7 +56,11 @@ def test_create_writes_concrete_engine(tmp_path):
     cfg = _cfg(p)
     assert cfg["engine"] in ("comfyui", "tela"), cfg
     assert cfg["engine_route"]["source"], cfg
-    assert "引擎已按确认结果为" in (p / "NEXT_STEPS.md").read_text(encoding="utf-8")
+    # auto 落盘具体引擎，但锁仍是 PROVISIONAL；必须给出显式确认入口。
+    assert cfg["engine_lock"]["status"] == "PROVISIONAL", cfg
+    steps = (p / "NEXT_STEPS.md").read_text(encoding="utf-8")
+    assert "引擎锁当前是 **PROVISIONAL**" in steps
+    assert "project engine confirm" in steps
 
 
 def test_create_explicit_comfyui_is_not_replaced(tmp_path):

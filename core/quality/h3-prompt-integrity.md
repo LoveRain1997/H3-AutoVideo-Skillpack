@@ -49,7 +49,7 @@ G2 / G3 用 `core/quality/prompt-self-audit.md` 的完整审计指令，另起�
 | Reference Binding | `<Picture N>`、`<Audio N>`、`<Subject N>` 的真实职责 |
 | Handoff | 下一段必须继承的状态 |
 
-内部九项不等于正文九段。维持既有格式规则：完整 `<Picture N>` 标签不简写；`<Audio N>` / `<Subject N>` 编号正确；`subject_definitions`、`integrated_multimodal_description`、`overall_soundscape`、`non_diegetic_music` 等字段完整；运镜描述物理位置、路径、速度和主体关系，不用角度数字；不凭空新增道具、背景和人物；保持原图权威背景时不重绘或搬迁场景；动作不为填满时间轴而机械增加；每段生成时长按引擎契约判定：ComfyUI 单段不超过 15 秒；Tela `single_pass` 不超过 27.125 秒（651 帧/24fps）；Tela 更长的段必须在同一 Job 内声明 `render_strategy=windowed_long_video`，由构建期分窗，最长 120 秒。不得再用 ComfyUI 的 15 秒口径截断 Tela 的导演设计。
+内部九项不等于正文九段。维持既有格式规则：完整 `<Picture N>` 标签不简写；`<Audio N>` / `<Subject N>` 编号正确；Ref2VA 字段族按 `subject_definitions`、`summary`、`retention_analysis`、`detailed_description`、`overall_soundscape`、`non_diegetic_music` 检查，不得再要求旧字段族；只有旧字段族提示词才查 `integrated_multimodal_description`。运镜描述物理位置、路径、速度和主体关系，不用角度数字；不凭空新增道具、背景和人物；保持原图权威背景时不重绘或搬迁场景；动作不为填满时间轴而机械增加；每段生成时长按引擎契约判定：ComfyUI 单段不超过 15 秒；Tela `single_pass` 不超过 27.125 秒（651 帧/24fps）；Tela 更长的段必须在同一 Job 内声明 `render_strategy=windowed_long_video`，由构建期分窗，最长 120 秒。不得再用 ComfyUI 的 15 秒口径截断 Tela 的导演设计。
 
 > 导演知识层（`references/film-directing-knowledge/`）只提供判断，不改变这九项结构。Spine、Fulcrum、Triangle、Visual Sentence 等术语名不进入正文；正文只写当前镜头可见、可听的事实。
 

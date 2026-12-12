@@ -79,6 +79,9 @@ def test_confirmed_updates_both_configs_and_records_history(tmp_path):
     assert proj["engine"] == "tela"
     assert proj["engine_policy"]["preference"] == "tela"
     assert read(root / "engine-views.json")["active_engine"] == "tela"
+    assert cfg["engine_lock"]["status"] == "CONFIRMED"
+    assert cfg["engine_lock"]["selected_by"] == "capability_route_confirmed"
+    assert proj["engine_lock"]["status"] == "CONFIRMED"
     history = read(root / pc.ROUTE_HISTORY_REL)
     assert history["schema"] == "engine-route-history/v1"
     entry = history["entries"][-1]
@@ -88,13 +91,15 @@ def test_confirmed_updates_both_configs_and_records_history(tmp_path):
     assert entry["gates"]["hardware"]["ok"] is True
 
 
-def test_same_engine_is_noop(tmp_path):
+def test_same_engine_apply_confirms_lock_without_changing_engine(tmp_path):
     root = make_project(tmp_path, cfg_engine="tela", proj_engine="tela")
-    before = (root / "task" / "build-config.json").read_bytes()
+    before_engine = read(root / "task" / "build-config.json")["engine"]
     report = pc.refresh_project_engine(root, apply=True, facts=facts())
-    assert report["changed"] is False and report["applied"] is False
-    assert (root / "task" / "build-config.json").read_bytes() == before
-    assert not (root / pc.ROUTE_HISTORY_REL).exists()
+    assert report["changed"] is False
+    assert report["applied"] is True and report["lock_changed"] is True
+    assert read(root / "task" / "build-config.json")["engine"] == before_engine
+    assert read(root / "task" / "build-config.json")["engine_lock"]["status"] == "CONFIRMED"
+    assert read(root / "project.json")["engine_lock"]["status"] == "CONFIRMED"
 
 
 def test_auto_project_refresh_requires_confirmation(tmp_path):
