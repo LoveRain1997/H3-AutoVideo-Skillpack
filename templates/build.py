@@ -50,10 +50,10 @@ DEFAULT_SOURCE_FILES = {
 SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", "ref_files",
                    "audio_file", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide",
                    "video_refs", "source_start", "source_range",
-                   "generation_strategy", "first_frame", "last_frame",
+                   "generation_strategy", "first_frame", "last_frame", "pins", "keyframe_until",
                    "render_strategy", "window_plan",
                    "video_workflow", "video_map", "seed", "file", "parameters")
-SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file"))      # 只由装配逻辑决定
+SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file", "pins"))      # 只由装配逻辑决定
 # parameters 是参数账本算出来的段级生效参数（带节点映射），不是配置里手写的字段，
 # 所以不放进 SCENE_SETTABLE：段级参数只能经 parameters.jobs.<段 id> 声明。
 SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED - frozenset(("parameters",))
@@ -1958,6 +1958,55 @@ def _native_keyframe_evidence_errors(doc: dict | None, project: dict) -> list[st
     return errors
 
 
+def _tela_frames_for(seconds, fps: float) -> int:
+    """与 Runner 的 seconds_to_frames_17k5 完全一致：17 帧网格 + 5。"""
+    n = max(5, int(round(float(seconds or 0) * float(fps or 24))))
+    return max(5, round((n - 5) / 17) * 17 + 5)
+
+
+def _tela_native_pins(sc: dict, entries: list[dict], project: dict) -> str:
+    """把 native_keyframe 的 time_position 编译成 Tela `--pins` 帧号串。
+
+    Tela 的 pins 是「每张 --ref 图一个帧号」：有真实帧号的参考图被钉成
+    时间码关键帧，其余写 none 当普通角色/场景参考。只有 Ref2VA 模板有
+    ref_image_* 槽，因此只在该模式生成；不把 FL2VA 的首尾帧冒充 pins。
+    """
+    if tela_mode_of(project, sc) != "ref2va":
+        return ""
+    by_asset: dict[str, dict] = {}
+    by_file: dict[str, dict] = {}
+    for e in entries or []:
+        if not isinstance(e, dict):
+            continue
+        if str(e.get("keyframe_control") or "") != "native_keyframe":
+            continue
+        if e.get("asset_id"):
+            by_asset[str(e["asset_id"])] = e
+        if e.get("file"):
+            by_file[os.path.normcase(os.path.normpath(str(e["file"])))] = e
+
+    ordered: list[dict | None] = []
+    for aid in sc.get("ref_assets") or []:
+        ordered.append(by_asset.get(str(aid)))
+    for f in sc.get("ref_files") or []:
+        ordered.append(by_file.get(os.path.normcase(os.path.normpath(str(f)))))
+    if not any(e is not None for e in ordered):
+        return ""
+
+    fps = (project.get("defaults") or {}).get("fps") \
+        or (project.get("output") or {}).get("fps") or 24
+    frames = _tela_frames_for(sc.get("seconds"), fps)
+    pins: list[str] = []
+    for e in ordered:
+        pos = e.get("time_position") if isinstance(e, dict) else None
+        if isinstance(pos, bool) or not isinstance(pos, (int, float)):
+            pins.append("none")
+            continue
+        idx = int(round(max(0.0, min(1.0, float(pos))) * (frames - 1)))
+        pins.append(str(idx))
+    return ",".join(pins) if any(p != "none" for p in pins) else ""
+
+
 def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name: str,
                                wf_graph: dict, writes: dict) -> list[str]:
     """构建期：展开段级参考继承 → 写 reference-resolution.json → 按开关注入固定提示词。"""
@@ -2086,6 +2135,12 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                     have.append(f)
             if have:
                 sc["ref_files"] = have
+
+        if engine_name == "tela":
+            pins = _tela_native_pins(sc, entries, project)
+            if pins:
+                sc["pins"] = pins
+                notes.append(f"段 {sid}: native_keyframe 已编译成 Tela pins={pins}")
 
         extra = []
         kf_block = _keyframe_block(entries) if entries else ""
@@ -2323,6 +2378,8 @@ TELA_VIDEO_MAP = {
     "height": {"node": "1", "field": "height"},
     "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
     "audio_input": {"node": "1", "field": "ref_audio_0"},
+    "pins": {"node": "1", "field": "pins", "source": "pins"},
+    "keyframe_until": {"node": "1", "field": "keyframe_until", "source": "keyframe_until"},
     "video_input": {"node": "1", "field": "ref_video_0"},
     "video_output": {"node": "1"},
 }
@@ -2478,7 +2535,10 @@ def tela_video_map_for(project: dict, source_map: dict | None = None,
     src = source_map if source_map is not None else (project.get("video_map") or {})
     out = {k: dict(TELA_VIDEO_MAP[k])
            for k in ("prompt", "prompt_neg", "seed", "seconds", "width", "height",
-                     "image_input", "video_output") if k in TELA_VIDEO_MAP}
+                     "image_input", "pins", "video_output") if k in TELA_VIDEO_MAP}
+    if "keyframe_until" in src or any(
+            sc.get("keyframe_until") is not None for sc in project.get("scenes") or []):
+        out["keyframe_until"] = dict(TELA_VIDEO_MAP["keyframe_until"])
     if "audio_input" in src or _tela_needs_audio(project):
         out["audio_input"] = dict(TELA_VIDEO_MAP["audio_input"])
     if "video_input" in src or _tela_needs_video_input(project):

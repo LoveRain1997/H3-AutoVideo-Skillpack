@@ -395,6 +395,12 @@ def main(argv: list[str] | None = None) -> int:
     audit_appearance_state(plan, root, aud)
 
     jobs = [(sc, jb) for sc in plan.get("scenes", []) for jb in sc.get("jobs", [])]
+    for _sc, jb in jobs:
+        if jb.get("seam_method"):
+            aud.note(
+                "N_SEAM_METHOD_MIGRATION_ONLY", str(jb.get("job_id")),
+                f"seam_method={jb.get('seam_method')!r} 只为旧工程迁移保留；新工程请写 "
+                "continuity_mode / runtime_refs，run 层不再读 seam_method")
     scenes = proj.get("scenes", [])
     if len(scenes) != len(jobs):
         aud.error("E_JOB_COUNT", "project.json",

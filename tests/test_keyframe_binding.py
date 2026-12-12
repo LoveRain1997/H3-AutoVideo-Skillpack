@@ -169,6 +169,51 @@ class KeyframeBindingTests(unittest.TestCase):
         self.assertNotIn("soft temporal ordering", body)
 
 
+class TelaPinsCompileTests(unittest.TestCase):
+    """native_keyframe -> Tela pins 的纯编译：每张参考图一个帧号。"""
+
+    def test_time_positions_become_real_frame_indices(self):
+        from templates import build as build_mod
+        entries = [
+            {"asset_id": "A", "file": "reference/a.png", "keyframe_control": "native_keyframe",
+             "time_position": 0.0},
+            {"asset_id": "B", "file": "reference/b.png", "keyframe_control": "reference_images",
+             "time_position": 0.5},
+            {"asset_id": "C", "file": "reference/c.png", "keyframe_control": "native_keyframe",
+             "time_position": 1.0},
+        ]
+        sc = {"id": "S01", "seconds": 1.625, "ref_assets": ["A", "B", "C"],
+              "generation_strategy": {"mode": "ref2va"}}
+        pins = build_mod._tela_native_pins(sc, entries, {"defaults": {"fps": 24}})
+        # 2s -> 17k5 网格 = 39 帧，最后帧号 38。
+        self.assertEqual(pins, "0,none,38")
+
+    def test_non_native_entries_do_not_claim_pins(self):
+        from templates import build as build_mod
+        entries = [{"asset_id": "A", "file": "reference/a.png",
+                    "keyframe_control": "reference_images", "time_position": 0.5}]
+        sc = {"id": "S01", "seconds": 2, "ref_assets": ["A"],
+              "generation_strategy": {"mode": "ref2va"}}
+        self.assertEqual(build_mod._tela_native_pins(sc, entries, {"defaults": {"fps": 24}}), "")
+
+    def test_fl2va_does_not_use_pins(self):
+        from templates import build as build_mod
+        entries = [{"asset_id": "A", "file": "reference/a.png",
+                    "keyframe_control": "native_keyframe", "time_position": 0.0}]
+        sc = {"id": "S01", "seconds": 2, "ref_assets": ["A"],
+              "generation_strategy": {"mode": "fl2va"}}
+        self.assertEqual(build_mod._tela_native_pins(sc, entries, {"defaults": {"fps": 24}}), "")
+
+    def test_keyframe_until_is_mapped_only_when_declared(self):
+        from templates import build as build_mod
+        self.assertNotIn("keyframe_until",
+                         build_mod.tela_video_map_for({"scenes": [{"id": "S01"}]}, mode="ref2va"))
+        mapping = build_mod.tela_video_map_for(
+            {"scenes": [{"id": "S01", "keyframe_until": 0.4}]}, mode="ref2va")
+        self.assertEqual(mapping["keyframe_until"]["field"], "keyframe_until")
+        self.assertEqual(mapping["keyframe_until"]["source"], "keyframe_until")
+
+
 if __name__ == "__main__":
     unittest.main()
 

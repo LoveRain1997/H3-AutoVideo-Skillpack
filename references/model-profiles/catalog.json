@@ -34,7 +34,7 @@
         "multi_reference_images": "native",
         "first_frame_anchor": "unsupported",
         "last_frame_anchor": "unsupported",
-        "native_timed_keyframe": "unsupported",
+        "native_timed_keyframe": "native",
         "source_video_reference": "limited",
         "audio_generation": "native",
         "windowed_long_video": "limited"
@@ -49,15 +49,15 @@
         "tela": {
           "status": "verified_limited",
           "workflow": "templates/tela/tela-video-ref2va.json",
-          "evidence": ["包内官方 Ref2VA 模板；官方 6-step / Pika LoRA 基线", "已有真实工程出片记录，但每个新工程仍需 preflight"],
-          "limits": ["Tela 官方模板不等于任意参考组合都有效；参考槽位与 LoRA 仍需逐工程核对"]
+          "evidence": ["包内官方 Ref2VA 模板；官方 6-step / Pika LoRA 基线", "已有真实工程出片记录，但每个新工程仍需 preflight", "2026-12-12 两点 pins（0/32）实测：首末帧分别命中两张参考图，见 references/continuity-evidence.md"],
+          "limits": ["Tela 官方模板不等于任意参考组合都有效；参考槽位与 LoRA 仍需逐工程核对", "pins 只钉端点，不保证中段身体状态与换人时机"]
         }
       },
       "constraints": {
         "nvidia_only": true,
         "windowed_execution": "supported",
         "strict_endpoint_anchor": "unsupported",
-        "notes": ["Ref2VA 的多图是普通参考约束，不是原生时间码关键帧", "首尾帧严格锚定请改 FL2VA 路线"]
+        "notes": ["Ref2VA 的多图默认是普通参考约束；只有 generation_strategy 明确写 native_keyframe 时才编译成 Tela pins，不能把普通多参考冒充关键帧", "首尾帧严格锚定请改 FL2VA 路线"]
       },
       "tradeoffs": ["多参考能力强，但不提供硬首尾帧锚定", "比 pi-H3 蒸馏路线慢，但参考维度更完整"],
       "evidence": {
@@ -134,7 +134,7 @@
       "version": "1.5",
       "base_mode": "FL2VA",
       "template_mode": "fl2va",
-      "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
       "quant": "dit=int8,vae-video-dec=int8",
       "sampler": "piflow",
       "steps": 4,
@@ -143,7 +143,7 @@
       "decoder": "dwd",
       "adapter": {
         "type": "dwd_adapter",
-        "file": "pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors",
+        "file": "pi_h3_4step_dwd_adapter_int8_convrot.safetensors",
         "note": "DWD Adapter 不是普通 LoRA；包含 DWD 输出头，不能塞进 loras 数组当风格 LoRA"
       },
       "loras": [],
@@ -167,10 +167,10 @@
           "limits": ["必须使用真实 piFlow 工作流；Ref2VA 工作流不能只换 checkpoint 冒充", "AMD / RX 9070 XT 未验证"]
         },
         "tela": {
-          "status": "documented",
+          "status": "runtime_verified",
           "workflow": "templates/tela/tela-video-fl2va.json",
-          "evidence": ["Tela 1.5 原生 DWD Adapter + piflow 参数路径", "Runner 已识别 checkpoint / dwd_adapter / sampler / steps"],
-          "limits": ["严格首尾帧官方建议优先标准 FL2VA", "AMD / RX 9070 XT 未验证", "未完成本机真实画质验收"]
+          "evidence": ["本机 Tela 0.5.4 + RTX 5080 真实出片：minimax_h3_hybrid_fl2va_ref2va_b25-49-int8 + pi_h3_4step_dwd_adapter_int8_convrot，piflow 4 步 / cfg 1.0 / 33 帧，输出 544x768 H.264", "Runner 已识别 checkpoint / dwd_adapter / sampler / steps"],
+          "limits": ["严格首尾帧官方建议优先标准 FL2VA", "AMD / RX 9070 XT 未验证", "DWD + 窗口化被 Tela 拒绝；本路线只做单次短片段", "视觉质量未做正式镜头验收"]
         }
       },
       "constraints": {
@@ -183,9 +183,9 @@
       "evidence": {
         "documentation": true,
         "source_verified": true,
-        "runtime_verified": false,
+        "runtime_verified": true,
         "visual_verified": false,
-        "notes": ["上游文档与源码已核对；本仓库未在本机完成 pi-H3 1.5 真实画质验收"]
+        "notes": ["2026-12-12 本机真实出片通过；首帧锚定输入是一张角色设定图，画面保留其顶部排版，未作为正式镜头画质验收"]
       }
     },
     {
@@ -196,7 +196,7 @@
       "version": "1.0",
       "base_mode": "FL2VA",
       "template_mode": "fl2va",
-      "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
       "quant": "dit=int8,vae-video-dec=int8",
       "sampler": "piflow",
       "steps": 2,
@@ -229,9 +229,10 @@
           "limits": ["旧版；新项目优先 1.5", "AMD 未验证"]
         },
         "tela": {
-          "status": "unknown",
-          "evidence": ["未找到与 1.5 同等完整的 1.0 官方执行配置"],
-          "limits": ["不得把 1.5 的 Tela 配置套到 1.0"]
+          "status": "runtime_verified",
+          "workflow": "templates/tela/tela-video-fl2va.json",
+          "evidence": ["本机 Tela 0.5.4 + RTX 5080 真实出片：同一 hybrid INT8 基座 + pi_h3_2step_dwd_adapter_int8_convrot，piflow 2 步 / cfg 1.0 / 33 帧", "2 步与 4 步均在本机跑通；1.0 在 Tela 上不再是 unknown"],
+          "limits": ["legacy 路线，新项目优先 1.5", "AMD 未验证"]
         }
       },
       "constraints": {
@@ -244,9 +245,9 @@
       "evidence": {
         "documentation": true,
         "source_verified": true,
-        "runtime_verified": false,
+        "runtime_verified": true,
         "visual_verified": false,
-        "notes": ["legacy 路线，未在本仓库完成真实验收"]
+        "notes": ["2026-12-12 本机 2-step Tela 真实出片通过；只证明可运行，不作为新项目默认"]
       }
     }
   ]

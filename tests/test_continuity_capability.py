@@ -121,9 +121,12 @@ class FactComputationTests(unittest.TestCase):
                          .read_text(encoding="utf-8"))
         inputs = tpl["1"]["inputs"]
         c = cap.compute_capabilities("tela", template_inputs=inputs)["capabilities"]
-        # 模板没预置 first_frame / last_frame：Runner 认键 ≠ 模板能写进去。
-        self.assertFalse(c["image_keyframe"]["available"])
-        self.assertEqual(c["image_keyframe"]["evidence_level"], "runner_accepts_only")
+        # 包内 Ref2VA 模板已有 pins / keyframe_until：这是原生时间码钉帧，
+        # 但构建期必须把 native_keyframe 编译成实际帧号，不能只留空槽。
+        self.assertTrue(c["image_keyframe"]["available"])
+        self.assertTrue(c["image_keyframe"]["allowed"])
+        self.assertIn("timecode", c["image_keyframe"]["provider"].lower())
+        self.assertEqual(c["image_keyframe"]["evidence_level"], "template_slot")
         self.assertTrue(c["frame_reference_chain"]["available"])       # 模板有 ref_image_N
         self.assertTrue(c["frame_reference_chain"]["allowed"])         # 显式 runtime_refs 允许
         self.assertIn("runtime_refs", c["frame_reference_chain"]["reason"])
@@ -133,6 +136,16 @@ class FactComputationTests(unittest.TestCase):
         self.assertIn("同一个 Tela 长视频任务内部", c["window_latent_carry"]["reason"])
         self.assertIn("不是跨 Run", c["window_latent_carry"]["reason"])
         self.assertTrue(c["audio_continuation"]["available"])
+
+    def test_tela_without_frame_slots_is_runner_accepts_only(self):
+        tpl = json.loads((REPO / "templates" / "tela" / "tela-video-ref2va.json")
+                         .read_text(encoding="utf-8"))
+        inputs = dict(tpl["1"]["inputs"])
+        inputs.pop("pins", None)
+        inputs.pop("keyframe_until", None)
+        c = cap.compute_capabilities("tela", template_inputs=inputs)["capabilities"]
+        self.assertFalse(c["image_keyframe"]["available"])
+        self.assertEqual(c["image_keyframe"]["evidence_level"], "runner_accepts_only")
 
 
 class RequestCheckTests(unittest.TestCase):

@@ -13,7 +13,7 @@
 
 | 能力标识 | 含义 | 谁提供（按引擎） |
 |---|---|---|
-| `image_keyframe` | 图片首帧 / 末帧 / 指定帧锚定；原生时间码关键帧必须另有输入槽证据 | CF：工作流里真的有首尾帧或原生时间码条件输入时；Tela：`first_frame` / `last_frame` 槽 |
+| `image_keyframe` | 图片首帧 / 末帧 / 指定帧锚定；原生时间码关键帧必须另有输入槽证据 | CF：工作流里真的有首尾帧或原生时间码条件输入时；Tela：`first_frame` / `last_frame` 槽，或 Ref2VA 的 `pins` / `keyframe_until` 时间码钉帧 |
 | `frame_reference_chain` | 显式截取上一生成结果的一帧，作为下一段普通图片参考；自动末帧链禁用 | CF：`ref_image_<n>` 图片槽 + `runtime_refs` 声明；Tela：`ref_image_0..N` 槽 + `runtime_refs` 声明 |
 | `window_latent_carry` | 单次长任务**内部**携带重叠窗口状态 | CF：上下文窗口节点；Tela：`--window-frames` / `--window-blend` |
 | `native_av_latent_continuation` | **跨 Job** 携带同步视频与音频 latent | **本包明确不做**（定稿：跨段一致靠参考图继承，不靠 latent 续接；CF 的 Continuation 插件不接，Tela CLI 无跨 Run 接口） |
@@ -53,7 +53,8 @@
 - `allowed`：本 Skill 的执行合同**允许**用。典型例子：`frame_reference_chain` 引擎层面
   能做，但只有 `runtime_refs` 显式声明 `source_job` / `capture` 时才允许；自动
   `chain_last_frame` / `tail_frame_chain` 不在合同内。`native_av_latent_continuation`
-  在本包是 `available=false`，不能拿任何弱能力顶替（见 `generation-continuity-policy.md`）。
+  在本包是 `allowed=false`：即使某个用户工作流真的接通了 Continuation 节点，能力探测
+  也只能报 `available=true / allowed=false`，不能自动派生或宣称可用（见 `generation-continuity-policy.md`）。
 
 每条能力另带 `evidence_level`，写清「凭什么说它可用」，六档：
 
@@ -70,11 +71,13 @@
 
 | 能力 | ComfyUI 默认工作流 | Tela 单节点模板 |
 |---|---|---|
-| `image_keyframe` | 不可用（工作流里没有首 / 尾帧条件输入） | 不可用（模板未预置首尾帧槽；仅 `runner_accepts_only`） |
+| `image_keyframe` | 不可用（工作流里没有首 / 尾帧条件输入） | 可用（Ref2VA `pins` / `keyframe_until` 原生时间码钉帧；`first_frame` / `last_frame` 另见 FL2VA 模板）；普通多参考图仍只是软约束 |
 | `frame_reference_chain` | 引擎具备 / 合同不允许 | 引擎具备 / 合同不允许 |
 | `window_latent_carry` | 不可用（没有上下文窗口节点） | 引擎具备 / 合同允许（**仅限同一个 Tela 长视频任务内部的窗口携带**，不是跨 Run / 跨 Job 的 AV latent continuation） |
 | `native_av_latent_continuation` | **不可用**（明确不做） | **不可用**（明确不做） |
 | `audio_continuation` | 可用 | 可用 |
+
+Tela Ref2VA 的两点钉帧已在 2026-12-12 真实运行（`--pins 0,32`，首末帧分别命中两张参考图）；证据和边界见 `references/continuity-evidence.md`。`pins` 只负责把参考图钉在真实输出帧，不负责中段身体状态、换人时机或长镜头窗口携带。
 
 自己算一遍：
 

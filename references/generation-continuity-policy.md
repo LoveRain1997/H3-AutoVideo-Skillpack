@@ -110,6 +110,8 @@
    - 视觉上确认关键帧按时间生效。
    文档、字段名、测试断言都不算。
 
+**Tela 的真实路径**：Ref2VA 模板的 `pins` / `keyframe_until` 是原生时间码槽。构建期把每张 `native_keyframe` 的 `time_position` 编译成 `pins` 的帧号，Runner 原样传给 `tela render --pins`；不是只写提示词。段级 `keyframe_until` 可写 0–1，构建期只在段里声明时才映射，未声明保持模板默认 0。2026-12-12 已用两点钉帧实测通过，`--keyframe-until 0.5` 也已真实出片，证据见 `references/continuity-evidence.md`。FL2VA 没有 `ref_image_*`，不能用 pins，首尾帧走 `first_frame` / `last_frame`，两者不得混用。
+
 ---
 
 ## 5. 情况 C：真正连续长镜头（例外）

@@ -55,7 +55,7 @@
     "megapixels": {"status": "adjustable", "values": [0.8]},
     "fps": {"status": "fixed", "values": [24]},
     "duration": {"status": "adjustable", "max_seconds": 15},
-    "subtitles": "unsupported",
+    "subtitles": "supported",
     "dialogue_audio": "supported"
   },
   "assets": [],

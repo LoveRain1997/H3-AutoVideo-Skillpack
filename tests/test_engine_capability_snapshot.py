@@ -276,10 +276,13 @@ def test_tela_slot_without_runner_consumption_not_available():
 
 
 def test_allowed_false_kept_separate_from_capability(tmp_path):
-    p = _project(tmp_path, workflow=_cf_graph())
+    g = _cf_graph()
+    g["80"] = {"class_type": "MiniMaxH3Continuation", "inputs": {}}
+    g["81"] = {"class_type": "SaveVideo", "inputs": {"images": ["80", 0]}}
+    p = _project(tmp_path, workflow=g)
     doc = snap.collect(p)
     f = next(f for f in _facts(doc, "continuity-capability/v1")
-             if f["id"] == "frame_reference_chain")
+             if f["id"] == "native_av_latent_continuation")
     assert f["status"] == "available"
     assert f["allowed"] is False
 

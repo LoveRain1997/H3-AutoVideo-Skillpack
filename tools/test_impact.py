@@ -62,8 +62,9 @@ def _tests_mentioning(token: str) -> list[str]:
 
 # (路径正则, 测试 glob, 原因)。只写明确的映射，不用“任何改动都跑全量”兜底。
 _RULES: list[tuple[re.Pattern[str], list[str], str]] = [
-    (re.compile(r"^runner/"), ["test_runner_*.py"], "runner 执行层"),
-    (re.compile(r"^runner/run_all\.py$"), ["test_runner_*.py", "test_build_template.py",
+    (re.compile(r"^runner/"), ["test_runner_*.py", "test_runtime_refs.py"], "runner 执行层"),
+    (re.compile(r"^runner/run_all\.py$"), ["test_runner_*.py", "test_runtime_refs.py",
+                                            "test_build_template.py",
                                             "test_model_plan.py", "test_build_model_plan.py"],
      "runner 与构建产物交界"),
     (re.compile(r"^templates/build\.py$"),
@@ -112,6 +113,7 @@ _RULES: list[tuple[re.Pattern[str], list[str], str]] = [
     (re.compile(r"^references/model-"), ["test_model_plan.py", "test_build_model_plan.py"],
      "模型方案目录 / 选模政策"),
     (re.compile(r"^tools/tela_"), ["test_tela_*.py"], "Tela 工具"),
+    (re.compile(r"^tools/film_review\.py$"), ["test_film_review.py"], "成片审查证据"),
     (re.compile(r"^tools/(gen_build_config|final_format|check_deliverables|gate)"),
      ["test_gen_build_config.py", "test_check_deliverables_series.py",
       "test_delivery_and_gate.py", "test_h3av_gate_unpack.py"], "配置 / 门禁工具"),

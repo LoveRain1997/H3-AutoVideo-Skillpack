@@ -33,6 +33,8 @@
       "ref_video_2": "",
       "ref_video_3": "",
       "ref_audio_0": "",
+      "pins": "",
+      "keyframe_until": 0.0,
       "dwd_adapter": ""
     }
   }

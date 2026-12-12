@@ -60,7 +60,7 @@ CAPS = {
     "megapixels": {"status": "adjustable", "values": [0.8]},
     "fps": {"status": "fixed", "values": [24]},
     "duration": {"status": "adjustable", "max_seconds": 15},
-    "subtitles": "unsupported", "dialogue_audio": "supported",
+    "subtitles": "supported", "dialogue_audio": "supported",
 }
 
 PROMPT = ("# {sid}\n## 中文设计稿\n- 说明\n\n## H3 BODY (English only)\n"
@@ -560,6 +560,30 @@ class TelaBuildTests(unittest.TestCase):
         proj = self.task.project()
         self.assertEqual(proj["tela_checkpoint"], CHECKPOINT)
         self.assertEqual(proj["tela_quant"], "dit=int8,vae-video-dec=int8")
+
+    def test_native_keyframe_compiles_to_tela_pins(self):
+        """native_keyframe 不能只写进提示词：Ref2VA 必须落成真实 --pins 帧号。"""
+        self.task.json("task/reference-map.json", {
+            "schema": "reference-map/v1",
+            "references": [{"picture": 1, "file": "reference/picture_1.jpg",
+                            "role": "pose_structure"}],
+            "assets": [{
+                "label": "<Picture 1>", "role": "pose_structure",
+                "source": "reference/picture_1.jpg",
+                "controls": ["pose"], "preserve": ["identity"], "forbid": [],
+                "scope": "S01", "character_id": "CHAR-001", "shot_id": "SHOT-001",
+                "instance_id": "CHAR-001-INST-01", "subject_binding": "<Subject 1>",
+                "keyframe_order": 1, "time_position": 0.0, "temporal_role": "start",
+                "keyframe_control": "native_keyframe",
+            }],
+            "per_segment": {},
+        })
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        scene = next(s for s in self.task.project()["scenes"] if s["id"] == "S01")
+        self.assertIn("pins", scene, scene)
+        self.assertEqual(scene["pins"].split(",")[0], "0")
+        self.assertTrue(scene["prompt"].find("native temporal keyframes") >= 0)
 
     def test_same_checkpoint_with_two_quants_fails_build(self):
         """同一工程两个 quant 必须构建失败：只比 checkpoint 会让服务端与请求分叉。"""

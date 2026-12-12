@@ -78,6 +78,7 @@ model-plan.json
 | 状态 | 含义 | 默认能否执行 |
 |---|---|---|
 | `verified` | 真实运行且视觉已验收 | 可以 |
+| `runtime_verified` | 真实运行通过，但画面/身份未验收 | 可以，必须写清 `visual_verified=false` 的边界 |
 | `verified_limited` | 真实运行，但有明确边界 | 可以，须遵守 limits |
 | `documented` | 只有上游文档/源码证据 | 只有 `allow_unverified=true` 的试跑可以 |
 | `unavailable` | 确认不可用 | 不可以 |
