@@ -64,8 +64,8 @@ class ProjectCreateTests(unittest.TestCase):
         reg = json.loads((self.home / "projects" / "registry.json").read_text(encoding="utf-8"))
         self.assertEqual([p["path"] for p in reg["projects"]], [str(target.resolve())])
 
-    def test_launcher_bats_are_opt_in(self):
-        """默认不产双 bat：它们是尚未过关的入口，不能悄悄进新建工程。"""
+    def test_launcher_bat_is_opt_in(self):
+        """默认不产 H3AutoVideo.bat；一键启动.bat 始终存在。"""
         target = self.projects / "no_bats"
         code, out = run_cli(self.home, "project", "create", str(target))
         self.assertEqual(code, 0, out)
@@ -93,7 +93,7 @@ class ProjectCreateTests(unittest.TestCase):
         self.assertIn("目录非空", out)
         self.assertFalse((target / "task" / "build.py").exists())
 
-    def test_project_bats_run_and_ui_entrypoints(self):
+    def test_project_bat_runs_cli_without_ui_entrypoint(self):
         target = self.projects / "dance_002"
         code, out = run_cli(self.home, "project", "create", str(target), extra_env=BATS_ON)
         self.assertEqual(code, 0, out)
@@ -102,14 +102,8 @@ class ProjectCreateTests(unittest.TestCase):
         self.assertIn("project run", run_bat)
         self.assertIn("launcher\\entry.py", run_bat)
         self.assertIn("%*", run_bat)
-        # 启动工程台.bat：无参=打开 UI 并选中本工程，pythonw 无黑框，路径相对
-        ui_bat = (target / "启动工程台.bat").read_text(encoding="utf-8-sig")
-        self.assertIn("--gui", ui_bat)
-        self.assertIn("--project", ui_bat)
-        self.assertIn("!PYW!", ui_bat)                 # pythonw（延迟展开）
-        self.assertIn("EnableDelayedExpansion", ui_bat)
-        self.assertIn("%~dp0", ui_bat)
-
+        # 工程台已移除：不再生成 UI 启动 bat
+        self.assertFalse((target / "启动工程台.bat").exists())
 
 class LauncherEntryTests(unittest.TestCase):
     def test_args_are_forwarded_to_cli(self):

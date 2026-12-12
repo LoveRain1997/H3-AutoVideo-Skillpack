@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""H3AutoVideo 单入口：不带参数开工程台，带参数走命令行（AI 可直接调用）。
+"""H3AutoVideo 单入口：只走命令行，不再打开图形工程台。
 
-这一个入口同时服务三种用法：
+用法：
 
-    H3AutoVideo                     # 打开工程台（Tkinter）
-    H3AutoVideo --project D:\\p      # 工程台直接选中某个工程
+    H3AutoVideo --help              # CLI 帮助（无参数也显示这个）
     H3AutoVideo project run D:\\p    # 无人值守：构建 + 生成
     H3AutoVideo project create ...  # 新建工程骨架
     H3AutoVideo --version           # 版本与仓库地址
+
+人类交互入口是工程根/工程内的 `一键启动.bat`（交互式 CLI 菜单）。
+本入口与 `H3AutoVideo.bat` 只负责把参数透传给 `scripts/h3av.py`。
 
 打包成 exe（可选，需要本机有 PyInstaller）：
 
@@ -16,7 +18,7 @@
 冻结后的运行时协议：
 
 - EXE 是**启动器**，不是 Python 解释器。它先解析 Skillpack 根与真实 Python，
-  再用 `python <scripts/h3av.py | scripts/h3av_ui.py> ...` 委派执行。
+  再用 `python scripts/h3av.py ...` 委派执行。
 - 根按 `H3_SKILLPACK_ROOT` → EXE 所在目录（及上级）→ 源码位置解析。
 - CLI、构建脚本、Runner 始终从磁盘上的 Skillpack 读，不内嵌进 EXE；
   因此升级 Skillpack 不用重打 EXE，也不会封成脱离仓库的黑盒。
@@ -103,7 +105,7 @@ def _env() -> dict:
 
 
 def _ensure_cli_stdio() -> None:
-    """windowed（--noconsole）EXE 在 CLI 模式下重建 stdout/stderr。
+    """windowed EXE 在 CLI 模式下重建 stdout/stderr。
 
     PyInstaller 用 --noconsole 打包后是 GUI 子系统：没有控制台黑框，但 Python 的
     sys.stdout / sys.stderr 也是 None，print 会丢失。CLI 模式（__runtime / --version /
@@ -132,30 +134,9 @@ def _ensure_cli_stdio() -> None:
         pass
 
 
-def _gui_python() -> list[str]:
-    """GUI 模式用的解释器：优先同目录的 pythonw.exe（无窗口），找不到退回普通 python。
-
-    用户用 H3AV_PYTHON 显式指定的解释器同样按同目录换 pythonw；这样 GUI 不会
-    因为派生了一个 console 子进程又弹出第二个黑框。退回 python 时 GUI 仍可用，
-    只是可能见到一个控制台窗口——不假装成功，行为如实。
-    """
-    cmd = _python()
-    if os.name != "nt" or not cmd:
-        return cmd
-    exe = Path(cmd[0])
-    if exe.name.lower() in ("pythonw.exe", "pythonw"):
-        return cmd
-    w = exe.with_name("pythonw.exe")
-    if w.is_file():
-        return [str(w), *cmd[1:]]
-    return cmd
-
-
-def _run(script: Path, args: list[str], *, gui: bool = False) -> int:
-    # GUI 用 pythonw（无窗口子进程）。CLI 在 windowed EXE 里父进程的 fd 1/2 无效，
-    # 子进程无法继承 → 必须 PIPE 捕获后由父进程转发到 _ensure_cli_stdio 重建的 stdout。
-    cmd = [*( _gui_python() if gui else _python()), str(script), *args]
-    if gui or os.name != "nt" or not getattr(sys, "frozen", False):
+def _run(script: Path, args: list[str]) -> int:
+    cmd = [*_python(), str(script), *args]
+    if os.name != "nt" or not getattr(sys, "frozen", False):
         return subprocess.call(cmd, env=_env())
     # 父进程是 windowed：fd 1/2 没有有效句柄，子进程继承不到。
     # 改成 PIPE 捕获，再由本进程写到 _ensure_cli_stdio 重建的 sys.stdout/stderr。
@@ -211,11 +192,13 @@ def main(argv: list[str] | None = None) -> int:
     if args[:1] == ["__runtime"]:
         _ensure_cli_stdio()
         return _runtime_report()
+    if args[:1] in (["--gui"], ["gui"]):
+        print("H3 工程台已移除；请用工程根/工程内的“一键启动.bat”，或直接调用 CLI。",
+              file=sys.stderr)
+        return 2
     if not args:
-        return _run(ROOT / "scripts" / "h3av_ui.py", [], gui=True)
-    if args[0] in ("--gui", "gui"):
-        return _run(ROOT / "scripts" / "h3av_ui.py", args[1:], gui=True)
-    # 其余都是 CLI 模式：windowed EXE 没有 stdout，先重建再派生，
+        args = ["--help"]
+    # CLI 模式：windowed EXE 没有 stdout，先重建再派生，
     # 否则 --version / project list 等输出全丢（打包自检也读不到）。
     _ensure_cli_stdio()
     return _run(ROOT / "scripts" / "h3av.py", args)

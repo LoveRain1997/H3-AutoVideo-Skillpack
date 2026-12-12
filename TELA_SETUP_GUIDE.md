@@ -290,7 +290,7 @@ python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：�
 ```
 
 路径按你自己的安装位置写；不确定就跑 `python tools/engine_scan.py` 让扫描器找候选路径，
-或在工程台「设置」页用文件浏览器选（结果存到 `H3AV_HOME/engine-paths.json`，不写进工程）。
+或用 CLI 记录（结果存到 `H3AV_HOME/engine-paths.json`，不写进工程）：`python scripts/h3av.py engines set --tela-bin <路径>`。
 
 **同一时间只应有一个 `tela serve`**：权重常驻显存，再起一个只会端口冲突。启动器起服前已做端口预检：目标端口被占用或落在 Windows 保留段时，自动往上找空闲端口、把新地址写回来源配置（`project.tela_server` / `policy.tela_base_url`）并继续启动；`tela_autostart: false` 时只提示不代拉。
 

@@ -1330,7 +1330,7 @@ def cmd_migrate_contracts(a) -> int:
 def main() -> int:
     if sys.version_info[:2] < (3, 9):
         print(f"Python {platform.python_version()} 低于最低要求 3.9："
-              "工程台与 Runner 需要 Python 3.9+（建议 3.13）。"
+              "Runner 需要 Python 3.9+（建议 3.13）。"
               "设置 H3AV_PYTHON 或把 3.9+ 加到 PATH 后重试。", file=sys.stderr)
         return 3
     argv = sys.argv[1:]

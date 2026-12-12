@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """项目与配置管理 CLI（规格 P1 的「完整 CLI 项目和配置管理接口」）。
 
-规格第八条原则：**CLI 是唯一执行入口**——桌面工程台（Tkinter）只管理项目、配置与产物，
-真正的构建与生成仍然走 CLI 与构建脚本。所以这里提供的接口必须是：
+规格第八条原则：**CLI 是唯一执行入口**。真正的构建与生成走 CLI 与构建脚本，
+这里提供的接口必须是：
 
 - 非交互：每条命令都能在无人值守下跑完，不问问题；
-- 可机器读：每条命令都有 `--json`，界面直接吃 JSON；
+- 可机器读：每条命令都有 `--json`；
 - 只读优先：只有 `config set` / `config unset` / `project add` / `project remove`
   会写文件，其余全是只读。
 
@@ -336,7 +336,7 @@ def cmd_project_create(args) -> int:
                "prompt_file": prompt_file})
     # 新工程默认引擎 = Capability-aware Tela-first：能力门全过写 tela，否则写 comfyui，
     # 两者都不可用则不擅自决定（留空，NEXT_STEPS 要求用户拍板）。判定结果连同理由
-    # 一起写进配置，后续构建、工程台、Runner 都读同一个已经写死的值。
+    # 一起写进配置，后续构建与 Runner 都读同一个已经写死的值。
     cfg = {
         "schema": "build-config/v1",
         "name": name,
@@ -370,7 +370,7 @@ def cmd_project_create(args) -> int:
 
     steps = (
         f"# {name}\n\n"
-        f"这是工程台新建的 {template} 工程骨架。构建前还需要补齐工程事实：\n\n"
+        f"这是 CLI 新建的 {template} 工程骨架。构建前还需要补齐工程事实：\n\n"
         f"0. 引擎已按确认结果为 **{cfg.get('engine') or '未决定（需你指定）'}**"
         f"（来源 {route.get('source')}）并写入 engine_lock。项目锁定后不能中途切换；"
         "要换引擎请新建项目，重新做能力分析与导演设计，不要改当前工程的 engine。\n"
@@ -390,8 +390,9 @@ def cmd_project_create(args) -> int:
         steps += f"- 引擎警告：{w}\n"
     (root / "NEXT_STEPS.md").write_text(steps, encoding="utf-8")
     created.append("NEXT_STEPS.md")
-    # 工程内双 bat（launcher_scripts 占位符注入）默认停用：问题未清零前不进主流程，
-    # 设 H3AV_LAUNCHER_BATS=1 才生成。开启时先自检模板契约，坏模板直接 FAIL 不产出坏 bat。
+    # 工程内 H3AutoVideo.bat（launcher_scripts 占位符注入）默认停用：问题未清零前
+    # 不进主流程，设 H3AV_LAUNCHER_BATS=1 才生成。开启时先自检模板契约，
+    # 坏模板直接 FAIL 不产出坏 bat。一键启动.bat 由模板复制，不受此开关影响。
     if launcher_scripts.launcher_bats_enabled():
         check = launcher_scripts.selfcheck()
         if not check["ok"]:
@@ -399,9 +400,6 @@ def cmd_project_create(args) -> int:
             return 2
         launcher_scripts.ensure_project_bat(root)
         created.append("H3AutoVideo.bat")
-        launcher_scripts.ensure_project_ui_bat(root)
-        created.append("启动工程台.bat")
-    launcher_scripts.ensure_root_bat()
 
     entry = None
     if not args.no_register:
@@ -421,7 +419,7 @@ def cmd_project_run(args) -> int:
     退出码即结论：0 全过；非 0 表示构建或生成失败（不吞错、不交互）。
 
     引擎许可在这里也要拦一次：`project run` 是 SKILL.md 里对外的正式执行入口，
-    工程台与后台任务最终都落到这条路径。只在 h3av build/run 上加守卫，
+    后台任务最终都落到这条路径。只在 h3av build/run 上加守卫，
     等于给 project run 留了后门。
     """
     root = project_path(args.dir)

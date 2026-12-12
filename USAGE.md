@@ -194,8 +194,8 @@ my-video/
 
 - **音频注入**：本机 CF 的 `LoadAudio` 文件也可经 `POST /upload/image` 上传（multipart、overwrite=true），上传后文件名出现在 `object_info/LoadAudio` 的 combo 里——不需要共享 input 目录也能跑（远端 CF 同样适用）。
 - **多参考图**：H3 节点 `ref_images.ref_image_N` 是 COMFY_AUTOGROW_V3（max 9）。工作流导出件常只有 `ref_image_0`；需要第二张图时按 prefix 加 `ref_images.ref_image_1` 指向另一个 `LoadImage` 节点即可。第一段双图（蹲姿主参考+站立比例），后续段只传站立图——这种"只有一张图时传哪张"的细节必须写进分段计划，不能全段统一。
-- **进度可见**：长任务（345 帧×10 段）会跑十几分钟以上，启动窗口必须每 15 秒打印一次进度与 CF 队列状态，不能静默等待；GUI 与命令行都要有。
-- **启动器**：Windows 用 `start_windows.bat`（调 `py -3 h3_launcher.py`，有窗口可见进度），不要用 VBScript 隐藏窗口——用户需要看到进度与日志。
+- **进度可见**：长任务（345 帧×10 段）会跑十几分钟以上，启动窗口必须每 15 秒打印一次进度与 CF 队列状态，不能静默等待；命令行与一键启动都要有。
+- **启动器**：Windows 双击工程根/工程内的 `一键启动.bat`（调 `templates/start_gen.ps1`），不要用 VBScript 隐藏窗口——用户需要看到进度与日志。
 
 ---
 

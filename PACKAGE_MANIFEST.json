@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.19.3",
+  "version": "0.21.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v1；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 645,
+  "file_count": 633,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 113599,
-      "sha256": "1422379d253d5db5e4f73f7401468d4f2ef957968cae5d8206c091d10f147395"
+      "bytes": 111694,
+      "sha256": "7c523dae8899190b8f3f3b12b177f8d99d99ea34aef3e6ee9b85c937abeafc0f"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 9677,
-      "sha256": "83759533a28f67c545e44f4136009d4fb8ca2956b3ed9249c5cd8a106a3a5958"
+      "bytes": 9446,
+      "sha256": "641626f40f445bdcb5b1ffdd1c33cb3986a8ec6b27317a83389cf7d9caaec41f"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -87,13 +87,13 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 41139,
-      "sha256": "7cfb384a818590ddcc552b1bacef35542320108e1cd02761e8428c97406088d4"
+      "bytes": 39059,
+      "sha256": "50653ad387620fa6afd27b6d74937291a317b3ff92c887180c3b51dea5a84e24"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 44821,
-      "sha256": "1110946cfde247de6293546976b627bd5cc05cdbbd2014af177320d332c5fa4b"
+      "bytes": 44846,
+      "sha256": "1c79ba4a1c879af95a42a37644a11480f6aa34ae8365a899639df40c8e17abd7"
     },
     {
       "path": "TROUBLESHOOTING.md",
@@ -102,43 +102,23 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 27237,
-      "sha256": "ffa77496aae426c350b004a14b80c15bdf62f222637506c18bc0e5de80d67a3a"
+      "bytes": 27248,
+      "sha256": "d7ae7c2736166390970cf35f998c18b8a809e617dd76fae1717dc98b29c5eab7"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 32012,
-      "sha256": "01e3ee691c62c8a196bda113d9ff3a6680f3b3c52ae2237722afcb88eae41177"
+      "bytes": 32000,
+      "sha256": "eb0ee1d78f13f764709051f80d180082e3e333eb2cbe98c44d5e3f61b0ca8d21"
     },
     {
       "path": "VERSION.json",
-      "bytes": 58306,
-      "sha256": "a27021f4e10cae3f3fab0af71901c9aaa1052bab4cee64f64403b3d3557af49f"
+      "bytes": 58784,
+      "sha256": "7c8f1f6ba92b92502164f61dba0dcf59f91a7eb05733e1f3c194965eae1841b6"
     },
     {
       "path": "apps/__init__.py",
       "bytes": 73,
       "sha256": "8a65315bc0c1ae624472d6be46d002fc6505d7bdcda3d13b4dceef51a9f8f747"
-    },
-    {
-      "path": "apps/h3av_ui/__init__.py",
-      "bytes": 590,
-      "sha256": "fff0fbb82df7a2aafa32fb058608ff912a803ef55814f183f68f8856e23b90e5"
-    },
-    {
-      "path": "apps/h3av_ui/app.py",
-      "bytes": 91049,
-      "sha256": "88394540363b5e40c01e3ea177ac6d824c8a521a126076cb06e7a8426ed52873"
-    },
-    {
-      "path": "apps/h3av_ui/service.py",
-      "bytes": 19403,
-      "sha256": "e1f77f0a8ec7ff4c6616602f7901024452c85611c911f76dde57dddb2d43e55b"
-    },
-    {
-      "path": "apps/h3av_ui/view_model.py",
-      "bytes": 16948,
-      "sha256": "52e273d163b19cbb941b1fc27fa21f118f61d8a231dcae6016ad33d6d83c1318"
     },
     {
       "path": "config/execution-policy.json",
@@ -222,8 +202,8 @@
     },
     {
       "path": "core/quality/engine-retirement.md",
-      "bytes": 13446,
-      "sha256": "302d86ef2784d580e28b66c6078d1261485827b5ecc53ea28a8dbaf055e9266c"
+      "bytes": 13343,
+      "sha256": "1b0fa1c6bf192604b100e1d84384f903db792e29260dbd89a6f57fbffdf127ca"
     },
     {
       "path": "core/quality/examples/prompt-self-audit-sample-input.md",
@@ -651,11 +631,6 @@
       "sha256": "a4dc4a9949a6d41fefa39136d1aa1915226a964f490c8dc728c7a52095e3aa77"
     },
     {
-      "path": "h3_launcher.py",
-      "bytes": 20110,
-      "sha256": "642fcc44316103073864119f996dcc07c11d388ab17e1b549bbe3557f93740df"
-    },
-    {
       "path": "install_dsh_skill.bat",
       "bytes": 2455,
       "sha256": "457e43470973f1aa1c46f1d8dc9ea0d158ba389bca9a8f8d6adaef6e8d444c30"
@@ -667,8 +642,8 @@
     },
     {
       "path": "launcher/entry.py",
-      "bytes": 8938,
-      "sha256": "001d0c6de36b2a2dd6cedf7b209a719f7956622b542bc17699f9c0ddfa3aebfb"
+      "bytes": 7998,
+      "sha256": "d8bcd8e50363e8ed60587445e1819a64410623ac26ba04767851b95d953fcb6a"
     },
     {
       "path": "references/HOST_ADAPTERS.md",
@@ -1152,8 +1127,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 255943,
-      "sha256": "51254b5783c793ddf855ccbd8ceb53c5db4d1839e2ca179d80924b9fabfa2a10"
+      "bytes": 255945,
+      "sha256": "86b99dee58ddee97c12d7cbc4a8750fc107ca9896a60ca01d65bbae6980a5e19"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1377,13 +1352,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 68702,
-      "sha256": "94a5341f009a8c8fc1c22b9128e9ade5f2fbfa966713e7ce7bcfe7c160339017"
-    },
-    {
-      "path": "scripts/h3av_ui.py",
-      "bytes": 1075,
-      "sha256": "312aeb2295c016003476769d34f7206a03e0865b7fe8849c56393b9e82d43afe"
+      "bytes": 68689,
+      "sha256": "7b75626eebeda87cd99bea459b29a3eb1d428de1fea89940d98721a8cdd9efd6"
     },
     {
       "path": "skills/cf-workflow-analyzer/SKILL.md",
@@ -1651,24 +1621,14 @@
       "sha256": "1119e912083f4394cc15c4a83914c935853b49c1746579e59b9226d56c2cb82c"
     },
     {
-      "path": "start_macos.command",
-      "bytes": 628,
-      "sha256": "439a006b66869b67a3a890ce1f5f88673808f89d030f32b77bb5af7726022fae"
-    },
-    {
-      "path": "start_windows.bat",
-      "bytes": 638,
-      "sha256": "6e6cb071f5fde8e25fd65e87d616b501a7a91ca81b7d08ff831a308d3d920583"
-    },
-    {
       "path": "templates/H3AutoVideo.bat.template",
-      "bytes": 1011,
-      "sha256": "73a056c28da9cf06c5e26dbd2d809dd06722e67e1609c8ecc9d89b2e0c00b424"
+      "bytes": 1034,
+      "sha256": "8ade18a2aee54dd263ec13602d9fdc502778a3ddc49e953a2359e1fe2a589103"
     },
     {
       "path": "templates/build.py",
-      "bytes": 172807,
-      "sha256": "5d9c3286c3e208e0262f3d6c9c30677375d8a7d0e319eb9923cba02c1184a1f5"
+      "bytes": 172795,
+      "sha256": "9ba99dec7885a06ff5c03347a3bb111fb2d699139f1f99de45b9b85e2277c8fc"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -1764,16 +1724,6 @@
       "path": "templates/一键启动.bat",
       "bytes": 721,
       "sha256": "48acedfd14d4431f5dac91c9a99d4b6bd8a242311466f2d427b09489e7a2a45d"
-    },
-    {
-      "path": "templates/启动工程台-工程内.bat.template",
-      "bytes": 907,
-      "sha256": "564ea01f8282a2d336866992b0e1b91e0b94e9a3aa5bb339360545b64f3e0e4b"
-    },
-    {
-      "path": "templates/启动工程台.bat.template",
-      "bytes": 670,
-      "sha256": "286bae44f09033260945cbe6dbb9ed3edd06680719544fd97dafba9f153c1591"
     },
     {
       "path": "tests/__init__.py",
@@ -2062,8 +2012,8 @@
     },
     {
       "path": "tests/test_engine_policy_safety.py",
-      "bytes": 10220,
-      "sha256": "f1bbf1da78b685cad51afcabb42ad375113dce0a13dacc9b9205585377e33e24"
+      "bytes": 9930,
+      "sha256": "b72011517b10ac25275d79f1ac6e800f437a3e59bd04561715d63caf77645415"
     },
     {
       "path": "tests/test_engine_preconfirm.py",
@@ -2092,8 +2042,8 @@
     },
     {
       "path": "tests/test_engine_scan.py",
-      "bytes": 2366,
-      "sha256": "8f0a39f14b484d96a2242eb418ccde362a8c27e4b16d50ae0724e1ef6b1212c0"
+      "bytes": 1536,
+      "sha256": "3daab6e1b41857e2766c82297eeb6a337ac9a96064cd5c05e6ccd257f2e88242"
     },
     {
       "path": "tests/test_engine_views.py",
@@ -2102,8 +2052,8 @@
     },
     {
       "path": "tests/test_entry_consistency.py",
-      "bytes": 6734,
-      "sha256": "bd19d62f4654b112e76b68d2617fb25e4b94a4811268ad3c9e5a9da930d5ff30"
+      "bytes": 6006,
+      "sha256": "b5f0164c47119decb0e4c611c63401a236dc593948513414c2e815bdde6487fc"
     },
     {
       "path": "tests/test_execution_evidence.py",
@@ -2171,11 +2121,6 @@
       "sha256": "b37c9113ffb27982086f9d7fc151bcbc329d09878b4f819db36a196de07a6f5e"
     },
     {
-      "path": "tests/test_h3av_ui.py",
-      "bytes": 14678,
-      "sha256": "0b5ba08bb1193eae8693cfa14002cc8241ec3bd2f4c38dfaecb15be2a91ffa96"
-    },
-    {
       "path": "tests/test_image_task_contract.py",
       "bytes": 2780,
       "sha256": "8073b9db51548f5a115bd03c7a9f822d4f1d9e3d7238a01409f868e341ef7d5a"
@@ -2192,8 +2137,8 @@
     },
     {
       "path": "tests/test_launcher_runtime.py",
-      "bytes": 5783,
-      "sha256": "d491146d116be6536fd2fd4b49fa2f2529d86bb6adf920ef145b12de488c9c9a"
+      "bytes": 5262,
+      "sha256": "cedbc466a69fb217c9f44ea52a94300084f1abbf4acd9ea5b2cae061c5896a21"
     },
     {
       "path": "tests/test_launcher_tela.py",
@@ -2262,13 +2207,13 @@
     },
     {
       "path": "tests/test_project_controls.py",
-      "bytes": 12260,
-      "sha256": "05078ca0e2ad42debbbd90db608375a9336df4fb9673289626fadf10bdf0acee"
+      "bytes": 9697,
+      "sha256": "7ec1db54ab37c7beb58571f7efb0d2bd1409aec72c6359c9a95a44689f59fbd9"
     },
     {
       "path": "tests/test_project_create.py",
-      "bytes": 6157,
-      "sha256": "3fbf9faf655c41f2063d2447087e4f2b7a4e25a59185f701d1c0487bcd77c786"
+      "bytes": 5820,
+      "sha256": "74eec9aed8221d5c4db32593b737fc722a6d691a081b0eae81cacf8b182c7e63"
     },
     {
       "path": "tests/test_project_workspace.py",
@@ -2522,8 +2467,8 @@
     },
     {
       "path": "tools/build_launcher_exe.py",
-      "bytes": 6657,
-      "sha256": "0a219cffa1c175b49cfcb72ea1b11b64d996ea0eb034c436c11ff82f70deaa0c"
+      "bytes": 6606,
+      "sha256": "ad39fb535e2f3a3f917aa38000b1810d1233be76b1e13698aad45f802c503f12"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2607,8 +2552,8 @@
     },
     {
       "path": "tools/engine_scan.py",
-      "bytes": 17416,
-      "sha256": "746338dc102bd884c2539f42f292e7fd65760c442653c021986ea39723ffc481"
+      "bytes": 17428,
+      "sha256": "224e12ed489b77ad271c8f8e2f4e00acd55e9b4290d2f2f45257b7a1184c5776"
     },
     {
       "path": "tools/engine_smoke_matrix.py",
@@ -3052,8 +2997,8 @@
     },
     {
       "path": "tools/launcher_scripts.py",
-      "bytes": 6662,
-      "sha256": "e14579dc871efc3a207303ddc80992c1a9ae7fa7cbbfad873cbcfb0703b8b31a"
+      "bytes": 4051,
+      "sha256": "8c71bb6ad2cc12efa57f4563e598ad8288bc3d530987fd54197cdd18047d6355"
     },
     {
       "path": "tools/lora_compat.py",
@@ -3127,8 +3072,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 86175,
-      "sha256": "6fb21450fe57c23d3bc9f1d12e9b60ed9678f25e0e87110728a441f5cce3d37a"
+      "bytes": 85983,
+      "sha256": "47ab0ad7c1969569e4c228a0c166aba47925d964c69afada29a1a0a406f4dbde"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3224,11 +3169,6 @@
       "path": "tools/workflow-tools/ui_to_api.py",
       "bytes": 15682,
       "sha256": "4ade7400b8d2c1f230f521e29d30e1b6a194111c08199cb79b03027874a73cc0"
-    },
-    {
-      "path": "启动工程台.bat",
-      "bytes": 673,
-      "sha256": "2600733411323059d70273a3cefdd1193ce5ea5c2aa25bc3db01dba207bda9e0"
     }
   ],
   "generated_at": "2026-12-12T15:02:14+08:00",

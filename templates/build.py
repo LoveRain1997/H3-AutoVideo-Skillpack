@@ -782,7 +782,7 @@ def build_project(cfg: dict, scenes: list[dict], engine: str | None = None) -> d
         if isinstance(v, bool):
             features[k] = v
     project = {"mode": mode}
-    # 引擎选择一次写死进工程配置：Runner、工程台、engine_views 都读同一个值，
+    # 引擎选择一次写死进工程配置：Runner、engine_views 都读同一个值，
     # 不再出现「配置说 auto、运行时各自猜」的情况。
     project["engine"] = engine
     for key in ("server", "timeout_s", "poll_s", "source_video"):

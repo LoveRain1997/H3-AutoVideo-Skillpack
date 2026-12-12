@@ -475,7 +475,7 @@ def sha256_file(path) -> str:
 # 仓库源的位置一律运行时推算，绝不写死本机路径（否则工程分发到别的机器后
 # 漂移检测永久失效，且把安装者路径泄露进每个工程）：
 #   1. H3_RUNNER_SOURCE 显式指定（最高优先）
-#   2. H3_SKILLPACK_ROOT/runner/run_all.py（工程台与 launcher 都设了这个变量）
+#   2. H3_SKILLPACK_ROOT/runner/run_all.py（launcher 与一键启动都设了这个变量）
 #   3. BASE/runner/run_all.py（某些布局把仓库根当工程根）
 # 都找不到就返回 None，check_runner_drift 跳过——不报错、不假装检查过。
 def _runner_source() -> Path | None:

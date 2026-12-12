@@ -150,9 +150,8 @@ python scripts/h3av.py check --project <工程> --stage retire --json
 | 入口 | 守卫位置 |
 |---|---|
 | `h3av build` / `h3av run` | `scripts/h3av.py::engine_policy_guard()` |
-| `h3av project run`（工程台/后台任务最终都落这里） | `tools/project_cli.py::cmd_project_run()`，拦停返回 3 |
+| `h3av project run`（后台任务最终都落这里） | `tools/project_cli.py::cmd_project_run()`，拦停返回 3 |
 | `h3av task start` | `tools/task_control.py::start_task()`，入队前就报 `TaskError` |
-| 工程台按钮（构建/生成） | `apps/h3av_ui/service.py::_require_engine_permit()` |
 | 直接执行 `task/build.py` | `templates/build.py::engine_permit_gate()` |
 | 直接执行 `run_all.py` | `runner/run_all.py::_engine_permit_gate()` |
 

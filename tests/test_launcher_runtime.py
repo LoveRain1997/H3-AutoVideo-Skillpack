@@ -87,17 +87,6 @@ class EntryProtocolTests(unittest.TestCase):
         self.assertIn(expected, r.stdout)
 
 
-class ServiceFrozenPrefixTests(unittest.TestCase):
-    def test_service_uses_real_python_when_frozen(self):
-        sys.path.insert(0, str(REPO))
-        from apps.h3av_ui.service import H3avService
-        with unittest.mock.patch.object(sys, "frozen", True, create=True):
-            with unittest.mock.patch.dict(os.environ, {"H3AV_PYTHON": sys.executable}, clear=False):
-                svc = H3avService(repo=REPO)
-        self.assertEqual(svc._prefix, [sys.executable])
-        self.assertTrue(svc.cli.is_file())
-
-
 class ProjectRunProtocolTests(unittest.TestCase):
     """project run 不能用启动壳 EXE 直接跑脚本；必须走 py_cmd。"""
 
