@@ -37,7 +37,7 @@ L3 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime
 | 小说短剧成片 | `drama` | `drama-director` | novel-to-assets、H3 Compiler、音频/剪辑（按需） | dance-choreography、galgame-runtime |
 | 可点击视觉小说 | `galgame` | `galgame-director` + `galgame-runtime` | novel-to-assets、（后台生图） | H3 Video Runner（除非用户另要视频） |
 | 玩法型游戏（操作/关卡/数值） | `game` | game-director（**规划中，尚无 Skill**） | —（能力就绪前如实告知并停下） | **galgame-runtime 默认路线——玩法型游戏不得误入视觉小说** |
-| 角色定妆照/场景设定图 | `asset` | asset-art-director（规划中） | reference-mapper、Image Gen | dance/drama director |
+| 角色定妆照/场景设定图 | `asset` | 无独立 `asset-art-director`：`IMAGE_GEN`（干净单图生成）+ `reference-mapper`（权责与槽位） | 有小说/剧本原文时先走 novel-to-assets 出资产清单；galgame 走 galgame-director 的锚点链 | dance/drama director |
 | 音频测量/配乐分析 | `audio` | music-analysis（分析向） | — | 音频创作导演 |
 | 剪辑已有素材 | `editing` | edit-director（规划中） | 视频检查、FFmpeg | 重写原剧本的 drama-director |
 | 动作迁移/反推 | `motion_transfer` | `video-reverse`（七铁律 + 条件触发的歧义确认） | video-segment-planner、H3 Compiler | 舞蹈 D4 类知识流程 |

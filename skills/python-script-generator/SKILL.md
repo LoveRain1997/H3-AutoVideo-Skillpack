@@ -112,7 +112,7 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 - 构建把 Runner 的提交前预检提前到构建期（映射、参考图槽、文件存在性、时长、能力取值），并补上 Runner 会静默放过的情况（不存在的参考图槽）；全部通过才写文件，末尾调用 `tools/final_format.py` 做输出格式检查（不再调用不存在的 `tools/gate.py check`）。
 - 加节点、补连线一类的工作流定制不进构建：由 AI 直接编辑 API 文件后落盘，配置里只声明 `file` 与 `expect_output`；构建只做复制、`remove_nodes`、`set_inputs`。
 - 只跑某几段用 `variants` 另存工程文件，运行 `python run_all.py --config <file>`；启动入口会把参数透传给 Runner。
-- `workflows[].source` 支持 `skillpack://<仓库相对路径>`（如 `skillpack://templates/tela/tela-video-ref2va.json`），直接引用包内模板，配置里因此不带任何机器路径；解析不到就构建失败。Tela 路线一律用它。
+- `workflows[].source` 支持 `skillpack://<仓库相对路径>`（如 `skillpack://templates/tela/tela-video-ref2va.json`），直接引用包内模板，配置里因此不带任何机器路径；解析不到就构建失败。Tela 路线统一用 `skillpack://` 引用，但模板要按 `generation_strategy.mode` / `job.h3_mode` 选 `ref2va` / `i2va` / `l2va` / `fl2va`，不能一律写 `ref2va`。
 - 实测：13 段短剧与 11 段舞蹈（首段加续接）两个真实任务的 `project.json` 均已用「模板加配置」逐键复现；动作迁移与资产生图路径有测试覆盖、未经完整实跑。Tela 路线（三份示例经构建模板落盘）有测试覆盖，**未经真机实跑**。
 
 

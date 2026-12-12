@@ -2800,16 +2800,66 @@ def _tela_graph_mode(graph: dict) -> str:
     return ""
 
 
+def _model_plan_template_modes(root: Path, repo: Path) -> dict[str, str]:
+    """从 task/model-plan.json 读每个 Job 的模板模式（profile.template_mode）。
+
+    这是执行层与 AI 决策层的对齐点：model-plan 已经选了 FL2VA / I2VA / L2VA，
+    构建就不能因为 job.h3_mode 缺失而回落 Ref2VA。读不到或目录不成立时返回空，
+    交给后面的 model-plan 正式校验报错，不在这里吞掉。
+    """
+    path = root / "task" / "model-plan.json"
+    if not path.is_file():
+        return {}
+    try:
+        mp = load_repo_module(repo, "model_plan")
+        plan = mp.read_json(path)
+        catalog = mp.load_catalog(repo)
+        profiles = mp.profile_map(catalog)
+        default = plan.get("project_default") or {}
+        out: dict[str, str] = {}
+        for jid, raw in (plan.get("jobs") or {}).items():
+            sel = {**default, **(raw or {})}
+            pid = str(sel.get("profile_id") or "")
+            prof = profiles.get(pid) or {}
+            mode = str(prof.get("template_mode") or prof.get("base_mode") or "").lower()
+            if mode:
+                out[str(jid)] = mode
+        if default:
+            pid = str(default.get("profile_id") or "")
+            prof = profiles.get(pid) or {}
+            mode = str(prof.get("template_mode") or prof.get("base_mode") or "").lower()
+            if mode:
+                out.setdefault("__default__", mode)
+        return out
+    except Exception:
+        return {}
+
+
 def stage_tela_native_modes(project: dict, root: Path, cfg: dict, graphs: dict,
                             writes: dict, repo: Path) -> list[str]:
     """原生 engine=tela 工程：按每个 Job 的 generation_strategy.mode 准备模板。
 
-    ComfyUI→Tela 的视图逻辑在 stage_tela_dual_engine；原生 Tela 之前只读一份
-    顶层模板，导致 S02/S03 声明 fl2va 仍按 Ref2VA 模板跑。这里补同一套
-    「一模式一份模板 + 段级 video_workflow/video_map」，但不改写 project.json
-    的引擎语义，也不生成 project.tela.json。
+    先读 `task/model-plan.json` 的 profile.template_mode：Job 没写 `h3_mode` 时用
+    AI 已选的模式补齐；两边都写了但不一致则构建失败。之后再按模式准备
+    「一模式一份模板 + 段级 video_workflow/video_map」。
     """
     notes: list[str] = []
+    mp_modes = _model_plan_template_modes(root, repo)
+    for sc in project.get("scenes") or []:
+        if not isinstance(sc, dict):
+            continue
+        sid = str(sc.get("id") or "")
+        declared_mode = _tela_declared_mode(sc)
+        plan_mode = mp_modes.get(sid) or mp_modes.get("__default__", "")
+        if declared_mode and plan_mode and declared_mode != plan_mode:
+            raise BuildError(
+                f"段 {sid}: generation_strategy.mode={declared_mode!r} 与 model-plan "
+                f"profile.template_mode={plan_mode!r} 不一致——模型决策和模板选择只能留一个说法。")
+        if not declared_mode and plan_mode:
+            gs = dict(sc.get("generation_strategy") or {})
+            gs["mode"] = plan_mode
+            sc["generation_strategy"] = gs
+            notes.append(f"段 {sid}: 按 model-plan 补 generation_strategy.mode={plan_mode}")
     declared = {_tela_declared_mode(project)}
     declared.update(_tela_declared_mode(sc) for sc in (project.get("scenes") or [])
                     if isinstance(sc, dict))

@@ -552,6 +552,7 @@ def cmd_manifest(a) -> int:
     v = read_json(VERSION_FILE) or {}          # 版本号只有一个权威：VERSION.json
     if v.get("package_version"):
         mf["version"] = v["package_version"]
+        mf["package_version"] = v["package_version"]  # 兼容仍读旧字段的外部工具
     write_json(PACKAGE_MANIFEST, mf)
     print(f"清单已重算：{len(files)} 条，变更 {len(changed)} 条，版本 {mf.get('version')}")
     for c in changed[:20]:

@@ -30,7 +30,7 @@ Tela 出图的真跑记录（0.5.4，RTX 5080 16 GB）：cli 通道 `--only-asse
 - `templates/tela/tela-image.json`（TelaImage 出单帧，Ref2VA 主干加 `frames: 1`）是**旧借道方案，已停用**：`templates/build.py` 现在按 `image_map` 选 `image/h3-image-t2i.json` 或 `h3-image-i2i.json`，不再引用它。保留文件只为了不让旧工程里的路径突然失效；新工程不要再写它，用它产生的图也不能作为 `image.t2i` 能力位的验证证据。
 - 同一工程禁止混入第二个图引擎；确需混用时必须在 `engine_policy` 显式声明，否则 `tools/final_format.py` 报 `W_IMAGE_MIXED_ENGINE`。
 - **出图前先跑 `python tools/media_env.py doctor`**：`BLOCKED` 时不得提交生成，先把 `reason` 对应的修复命令跑完。分发到新机器时这一步是强制的，禁止凭“目录里有文件”判断可用。
-- 每张图落盘后必须回填 `engine{name,version,checkpoint,lora,seed,size,steps}` 与 `provenance`；缺字段即 `E_IMAGE_ENGINE_UNSPECIFIED`。
+- 每张图落盘后必须回填 `engine{name,version,checkpoint,lora,seed,size,steps}` 与 `provenance`；缺字段由 `tools/final_format.py` 记 `N_IMAGE_ENGINE`（评审提示，不阻断），但不得把缺字段当成已验证。`reference-registry.json` 里的图还必须写 `reference_id` 与 `sha256`。
 - 引擎归属与显存/权重要求：图侧约 26GB 权重、视侧约 12GB 权重；16GB 显存档一次只驻留一个引擎，出图与出视频要分批，不要指望同时常驻。
 
 ## 两种模式的判定（用户规则 2026-12-05）
@@ -108,10 +108,10 @@ python tools/setup_comfyui.py apply --plan plan.json --confirmed --plan-sha256 <
 | 路线 | 触发点（执行 skill 内的硬规则） | 本能力角色 | 生成后去向 |
 |---|---|---|---|
 | **舞蹈** | `FIXED_PIPELINE.md` P1 素材清点：用户没图时先问是否补图 | **主路径**——没图必须走本流或明确记录"纯文字生成"风险 | 人物/场景设定图 → `ref_files` 进 H3 视频工作流 |
-| **短剧** | `skills/novel-to-assets/SKILL.md` 资产策略：选"缺失补齐/全部生成/只出设定图"时 | **主路径**——资产图上缺什么补什么 | 角色/场景/道具图 → `task/reference-map.json`（图1 权威） |
+| **短剧** | `skills/novel-to-assets/SKILL.md` 资产策略：选"缺失补齐/全部生成/只出设定图"时 | **主路径**——资产图上缺什么补什么 | 角色/场景/道具图 → `task/reference-map.json`（图1 权威）+ `project.json.assets[]` 的 `file` / `sha256` + Runner 读取的 `ref_files` / 段级 `ref_assets` |
 | **互动小说** | `skills/galgame-director/SKILL.md` §0A | **随包生图引擎**——`galgame_assets.py` 管锚点链（母版→确认→变体），本流转成其生图工作流：`galgame-image-map.json` 已验证；**一份派生工作流同时服务锚点与变体**——`switch_by_refs` 按 refs 有无切文生图/图生图，`make_workflow` 随 refs 摘/接主参考槽（锚点图免桩图依赖，变体图图1=母版） | 角色立绘/场景图 → `galgame_launcher` 资产 |
 
-**三处执行点与入口 `AGENT_START_HERE.md` 的钩子一致**：都是"用户没图时先问、同意才生成"，不默认自动生图。产物落任务目录（如 `assets/`），登记进 `task/reference-map.json`（自产图 = 图1 权威）。
+**三处执行点与入口 `AGENT_START_HERE.md` 的钩子一致**：都是"用户没图时先问、同意才生成"，不默认自动生图。产物落任务目录（如 `assets/`），并同时登记三处：`task/reference-map.json`（图1 权威与逐 Job 槽位）、`project.json.assets[]`（保留 `id/kind/prompt`，并写 `file` / `sha256` 指向已有图）、以及 Runner 真正读取的 `ref_files` / 段级 `ref_assets`。**只登记 reference-map 而没有进 `ref_files` / `ref_assets`，视频段拿不到图；`assets[]` 的 `file` 没指向已有图，Runner 会按默认路径找不到而重新生成。**
 
 ## 配方
 

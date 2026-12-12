@@ -71,7 +71,7 @@
     {
       "schema": "model-profile/v1",
       "id": "h3-fl2va-int8",
-      "label": "H3 FL2VA 官方 INT8 首尾帧",
+      "label": "H3 FL2VA/Ref2VA hybrid INT8 首尾帧（本机兼容基座）",
       "family": "h3",
       "version": "0.5.x",
       "base_mode": "FL2VA",
@@ -115,7 +115,7 @@
         "nvidia_only": true,
         "windowed_execution": "supported",
         "strict_endpoint_anchor": "native",
-        "notes": ["严格首尾帧优先标准 FL2VA，而不是 pi-H3 DWD", "多参考图请改 Ref2VA"]
+        "notes": ["严格首尾帧优先标准 FL2VA，而不是 pi-H3 DWD", "多参考图请改 Ref2VA", "checkpoint 是 b25-49 FL2VA/Ref2VA hybrid，不是官方单模 FL2VA；本机缺官方 FL2VA INT8 时用它跑首尾帧，不能把 label 当官方单模证据"]
       },
       "tradeoffs": ["首尾帧锚定强，但多人物/多场景参考弱", "身份稳定主要靠输入帧，不靠多张参考图"],
       "evidence": {
