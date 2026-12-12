@@ -44,7 +44,7 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 | 工作流接口分析（Tela：不做分析，照 `tela-engine.md` 的表写映射） | `project.json` 的 `image_map` / `video_map`（沿连线验证；不确定的留空让脚本报错） |
 | 设计与分段 | dance：`task/segment-plan.json`（带 beats/字位）；motion_transfer：`master/transfer-plan.json`（模式与分段，含源时间范围 + 每段开场/结尾状态）；drama 另有 `task/drama/drama-plan.json`（导演命题/故事模型/Scene 权威七轨时间轴，Job 可承载一镜或多镜；写完跑 `python scripts/h3av.py check --stage design` 过合同与格式门禁，独立评审只给建议） |
 | 反推取证（motion_transfer） | `reverse-engineering/<来源>.md` 每来源一份（ffprobe 档案、证据帧、因果事件链、事实三态、推测标注）、`task/reference-map.json`、歧义确认记录（仅存在实质歧义时需要）；无歧义可直接编译提示词 |
-| 提示词与执行 | `prompts/segNN.md`（同内容写入 project.json.scenes[].prompt）（写入 `scenes[].prompt`）、唯一 `run_all.py`；drama 的每个 Job 可承载一镜或多镜，正文按真实切点写 `[Shot n]`，不得伪造 `[Shot 2+]` |
+| 提示词与执行 | 提示词文件名以 `task/build-config.json` 的 `scenes.prompt_file` 为准：dance / motion_transfer 用 `prompts/segNN.md`，drama 用 `prompts/jobNN.md`（同内容写入 `project.json.scenes[].prompt`）、唯一 `run_all.py`；drama 的每个 Job 可承载一镜或多镜，正文按真实切点写 `[Shot n]`，不得伪造 `[Shot 2+]` |
 | 环境准备 + 服务发现 + 执行验收 | `segments/Sxx.mp4`、`.run_state.json`、可选 `output/merged.mp4` |
 
 ## 输出分级

@@ -33,7 +33,7 @@
 | 用户第一次用 / 本机缺 ComfyUI、插件或模型 | 完整安装引导，不得只丢一个下载链接；首次介绍本 skill 时主动提一句这份教程的存在 | `COMFYUI_SETUP_GUIDE.md` |
 | 要装或下载任何东西（ComfyUI 或 Tela） | 先出缺失清单 → 给用户看并明确问「是否安装这些（约 XX GB）？」→ 用户明确同意后才执行；**沉默不算同意，不得自己加 `--confirmed`** | `tools/setup_comfyui.py plan/apply`、`tools/setup_tela.py plan/apply`、`TELA_SETUP_GUIDE.md` |
 | 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；用户给了图则不启用 | `IMAGE_GEN.md` |
-| 要把故事/创意做成可执行视频、短剧或提交生成 | 在写导演设计、拆 Shot、排 Job **之前**先读创作需求，提取必须满足的画面与生成能力；**任务能力匹配优先于引擎偏好**。先结合本机能力门选择引擎并锁定；引擎锁定不等于模型锁定——再按 `references/model-selection-policy.md` 为每个 Job 写出 `task/model-plan.json`（Ref2VA / FL2VA / pi-H3、checkpoint、Adapter、LoRA、采样），硬需求不能被速度偏好降级。普通生成可走 Tela-first；Tela 的单一任务长镜头走 `windowed_long_video`，跨 Job 同步音画延续或任意多节点后处理等 Tela 不提供的能力才选 ComfyUI 并自主派生工作流。不得把“选 ComfyUI 还是 Tela”作为问题抛给用户；只有安装下载、覆盖删除或创作结果实质取舍才询问 | `references/user-intent-to-director.md`、`references/compiled-execution-context.md`、`references/model-selection-policy.md`、`skills/intent-router/SKILL.md` |
+| 要把故事/创意做成可执行视频、短剧或提交生成 | 在写导演设计、拆 Shot、排 Job **之前**先读创作需求，提取必须满足的画面与生成能力；**任务能力匹配优先于引擎偏好**。先结合本机能力门选择引擎并锁定；引擎锁定不等于模型锁定——再按 `references/model-selection-policy.md` 为每个 Job 写出 `task/model-plan.json`（Ref2VA / FL2VA / pi-H3、checkpoint、Adapter、LoRA、采样），硬需求不能被速度偏好降级；`profile` 的 `runtime_verified / visual_verified / documented` 三态按该文件读，参数存在不等于已验证。普通生成可走 Tela-first；Tela 的单一任务长镜头走 `windowed_long_video`，跨 Job 同步音画延续或任意多节点后处理等 Tela 不提供的能力才选 ComfyUI 并自主派生工作流。不得把“选 ComfyUI 还是 Tela”作为问题抛给用户；只有安装下载、覆盖删除或创作结果实质取舍才询问 | `references/user-intent-to-director.md`、`references/compiled-execution-context.md`、`references/model-selection-policy.md`、`skills/intent-router/SKILL.md` |
 | 只做分析 / 提示词 / 编舞设计 / 反推报告 / Galgame 纯文本 | **一律不碰引擎服务**：不判引擎、不探测、不启动、不索取工作流 | — |
 | 用户要求实际提交图片/视频生成 | 才检查/启动引擎服务；停止时按各自的停止契约（ComfyUI：`/interrupt` + 清队列；Tela：删排队任务 + 关启动窗口） | `skills/python-script-generator/references/cf-server-bootstrap.md`、`skills/python-script-generator/references/tela-engine.md` |
 | 要实际生成视频且各段用不同 API | 按输入槽位与特殊能力选 API，列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭）；**只做提示词/编舞/设计、只要反推报告的任务跳过本项**；Tela 路线没有这一步 | `skills/python-script-generator/references/per-segment-api.md` |
@@ -72,6 +72,8 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 **每条路线产出后只查输出格式**：dance 查 `task/art-direction.json`、`dance-composition.json`、`storyboard.json`、`prompts/segNN.md` 的字段与编号结构；motion_transfer 查反推报告与迁移提示词的字段、时间码和引用格式；drama 只查 `task/drama/drama-plan.json` 的 JSON / Schema 结构与 H3 字段，不检查计划是否 approved；image_only 只查分析报告结构；galgame 查 `galgame.json` 字段与 launcher 路径。**故事开发不跑脚本门禁，也不存在故事 Schema**；故事是否成立由创作判断与用户确认，交棒后由下游合同检查。**但交棒必须带 `story/00-package.md` 的路由记录与决策状态，不能只交最终文件。** **创作质量、导演判断和作品是否满意交一轮独立评审建议，脚本不判定、不阻断**。**禁止跨路线套用舞蹈流程的产物清单**。
 
+**提示词文件名以 `task/build-config.json` 的 `scenes[].prompt_file` 为准**：dance / motion_transfer 是 `prompts/segNN.md`，drama 是 `prompts/jobNN.md`。`segNN.md` 不是跨路线通用名，短剧入口不得再写 `segNN.md`。
+
 **跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`（10 类约束，`python tools/final_format.py` 校验格式）——它是行为回归契约，不证明生成结果。
 
 ### 舞蹈路线总流程（不可跳过、不可乱序）
@@ -96,7 +98,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 | 全片镜头时间轴 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（Shot Timeline；每镜有观看目的、摄影设计与切镜理由，可与生成段多对一或跨段延续） |
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
 | 合同自检（建议） | `dance-quality-system/check_composition.py`（可选） | 三态报告只作事实与建议；**不阻断写作**；ERROR 交 AI 判断与独立评审，不替代创作 |
-| 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | `prompts/segNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
+| 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | 按 `task/build-config.json` 的 `scenes.prompt_file` 落盘：dance `prompts/segNN.md`、drama `prompts/jobNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
 | 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳。门禁另认 `task/reviews/receipt.json`（或 `skip.json`），prose 不是 receipt |
 | 阶段门禁（合同+格式） | `python scripts/h3av.py check --project <项目根> --stage prompts` | 工具输出直接返回（每条 ERROR 带 Path/Reason/Action）；唯一持久化记录 `task/gate-status.json`；不手写 `prompt_audit.json` |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |

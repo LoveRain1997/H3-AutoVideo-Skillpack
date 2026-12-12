@@ -38,7 +38,7 @@ AI 在 P0 阶段问用户（每次任务都问，不默认启用）：
 ## 四、与现有机制的关系
 
 - **与 workflow 分析**：LoRA 触发器属于提示词层，不进工作流 API 节点映射；但 LoRA 模型文件本身仍由 ComfyUI 管理（`models/loras`），私有层只管"怎么用"的知识。
-- **与 build.py**：私有层不进 `build-config.json`、不进 `project.json` 的公开字段；AI 直接把私有规则体现在 `prompts/segNN.md` 里。
+- **与 build.py**：私有层不进 `build-config.json`、不进 `project.json` 的公开字段；AI 直接把私有规则体现在提示词里，文件名以 `scenes.prompt_file` 为准：dance / motion 用 `prompts/segNN.md`，drama 用 `prompts/jobNN.md`。
 - **与质量门**：`final_format.py` 不校验私有层内容（那是用户私事）；只校验不变量（身份/镜头/图槽）。
 - **与 git**：`.gitignore` 排除 `private-layer/`、`.h3-private/`、`*private-layer*/`；建立私有目录时优先放在仓库外。任何情况下不 `git add` 私有内容。
 

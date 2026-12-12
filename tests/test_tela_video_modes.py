@@ -121,6 +121,80 @@ class TelaVideoModeRoutingTests(unittest.TestCase):
         self.assertIn("lora", tpl)
         self.assertEqual(tpl["checkpoint"], CKPT)
 
+    def test_model_plan_mode_fills_missing_job_mode(self):
+        """model-plan 选了 FL2VA，Job 没写 h3_mode 时不能回落 Ref2VA。"""
+        spec = importlib.util.spec_from_file_location(
+            "h3build_mp_align", REPO / "templates" / "build.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["h3build_mp_align"] = mod
+        spec.loader.exec_module(mod)
+        (self.task / "task").mkdir(parents=True, exist_ok=True)
+        (self.task / "task" / "model-plan.json").write_text(json.dumps({
+            "schema": "model-plan/v1",
+            "engine": "tela",
+            "project_default": {"profile_id": "h3-ref2va-int8", "reason": "default"},
+            "jobs": {"S02": {"profile_id": "h3-fl2va-int8", "reason": "endpoints"}},
+        }, ensure_ascii=False), encoding="utf-8")
+        top = json.loads((REPO / "templates" / "tela" / "tela-video-ref2va.json")
+                         .read_text(encoding="utf-8"))
+        top["1"]["inputs"]["checkpoint"] = CKPT
+        top["1"]["inputs"]["quant"] = QUANT
+        project = {
+            "engine": "tela",
+            "video_workflow": "workflow_first.api.json",
+            "video_map": {},
+            "scenes": [
+                {"id": "S01"},
+                {"id": "S02", "first_frame": "a.png", "last_frame": "b.png",
+                 "generation_strategy": {"keyframes": {
+                     "first": {"source": "a.png", "owner": "S02"},
+                     "last": {"source": "b.png", "owner": "S02"}}}},
+            ],
+        }
+        graphs = {"workflow_first.api.json": top}
+        cfg = {"workflows": [{"file": "workflow_first.api.json",
+                              "set_inputs": {"1": {"checkpoint": CKPT, "quant": QUANT}}}]}
+        writes = {}
+        notes = mod.stage_tela_native_modes(
+            project, self.task, cfg, graphs, writes, REPO)
+        self.assertIn("按 model-plan 补", " ".join(notes))
+        self.assertEqual(project["scenes"][0]["video_workflow"],
+                         "tela/workflow_tela_ref2va.api.json")
+        self.assertEqual(project["scenes"][1]["video_workflow"],
+                         "tela/workflow_tela_fl2va.api.json")
+
+    def test_model_plan_mode_conflict_fails_build(self):
+        """Job 写 Ref2VA、model-plan 选 FL2VA：构建必须失败，不能各跑一套。"""
+        spec = importlib.util.spec_from_file_location(
+            "h3build_mp_conflict", REPO / "templates" / "build.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["h3build_mp_conflict"] = mod
+        spec.loader.exec_module(mod)
+        (self.task / "task").mkdir(parents=True, exist_ok=True)
+        (self.task / "task" / "model-plan.json").write_text(json.dumps({
+            "schema": "model-plan/v1",
+            "engine": "tela",
+            "project_default": {"profile_id": "h3-fl2va-int8", "reason": "endpoints"},
+            "jobs": {},
+        }, ensure_ascii=False), encoding="utf-8")
+        top = json.loads((REPO / "templates" / "tela" / "tela-video-ref2va.json")
+                         .read_text(encoding="utf-8"))
+        top["1"]["inputs"]["checkpoint"] = CKPT
+        top["1"]["inputs"]["quant"] = QUANT
+        project = {
+            "engine": "tela",
+            "video_workflow": "workflow_first.api.json",
+            "video_map": {},
+            "scenes": [{"id": "S01",
+                        "generation_strategy": {"mode": "ref2va"}}],
+        }
+        with self.assertRaises(mod.BuildError):
+            mod.stage_tela_native_modes(
+                project, self.task,
+                {"workflows": [{"file": "workflow_first.api.json",
+                                "set_inputs": {"1": {"checkpoint": CKPT, "quant": QUANT}}}]},
+                {"workflow_first.api.json": top}, {}, REPO)
+
     def test_no_strategy_keeps_ref2va_only(self):
         """没有 generation_strategy 的旧工程行为不变：只出 ref2va 一份模板。"""
         r, tela = self.run_view(base_project())

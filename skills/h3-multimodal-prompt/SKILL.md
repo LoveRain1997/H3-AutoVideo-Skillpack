@@ -68,11 +68,22 @@ These are facts to establish while writing, not a script gate; the real environm
 
 **一条纪律**：内部知识可以很复杂，最终提示词只写当前镜头真正需要看到、听到的事实。一个判断如果没有改变画面或声音，就不进正文。
 
-## 1. One path: Ref2VA
+## 1. 先定模式，再选字段族
 
-This Skill writes **one H3 prompt format: Ref2VA**. Every reference — one image, several images, a guide video, a pre-cut audio slice — is carried through the same six-section structure with an explicit relationship per reference. There is no mode to select and no alternative field family.
+本 Skill 写两种 H3 字段族，由 Job 的 `h3_mode` 决定，不能混用：
+
+| `h3_mode` | 字段族 | 正文结构 |
+|---|---|---|
+| `Ref2VA` | 六段式 | `subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music` |
+| `T2VA` / `I2VA` / `FL2VA` / `L2VA` | integrated 三字段 | `integrated_multimodal_description` → `overall_soundscape` → `non_diegetic_music`；不得出现 `subject_definitions` / `retention_analysis` |
+
+`h3_mode` 由 `model-plan` 的 `profile_id` 与 Job 硬需求共同决定，不由“手里有几张参考图”倒推；Ref2VA 只是其中一条路线，不是默认值。缺 `h3_mode`、模式未知或两种字段族混写，都是阻断级格式错误。参考图、引导视频、预切音频在两种字段族里都要声明职责；Ref2VA 用 `retention_analysis`，非 Ref2VA 在 `integrated_multimodal_description` 的正文里用一句话声明。
+
+**模型状态按 `references/model-selection-policy.md` 的三态读**：`runtime_verified` 只代表真实跑通、不代表画面已验收；`visual_verified` 才代表看过成片；`documented` 只有上游文档/源码证据。参数存在、目录里有 profile，都不等于该能力已验证；`documented` 只能在 `allow_unverified=true` 的试跑里用，不能写成已验证。
 
 ## 2. Required field structures
+
+### 2.1 Ref2VA
 
 Use exactly these six sections, in order:
 
@@ -91,9 +102,27 @@ non_diegetic_music:
 ...
 ```
 
+### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）
+
+Use exactly these three fields, in order:
+
+```text
+integrated_multimodal_description:
+[Shot 1] ... opening frame, visible action, camera path, timecode ...
+[Shot 2] At MM:SS.mmm ... ...
+
+overall_soundscape:
+... 1-4 sentences ...
+
+non_diegetic_music:
+... 1-3 sentences, or N/A ...
+```
+
+`integrated_multimodal_description` 承担 Ref2VA 里 `summary + detailed_description` 的职责：先写起始画面，再按镜头与时间码写动作、表演、摄影机路径和画面结果；参考图的职责用一句 `the woman shown in <Picture 1>` / `the room in <Picture 2>` 说明，不新建 `subject_definitions`，也不写 `retention_analysis`。首帧 / 尾帧模式必须让正文明确从 `first_frame` 的可见状态开始、在 `last_frame` 的可见状态结束；没有对应槽位就不要在正文里声称硬锚定。
+
 **Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly. **`<Audio 1>` is the pre-cut, complete soundtrack supplied for THIS segment** — the upstream切割 has already split the source track into SEG01.mp3, SEG02.mp3, … . Use the entire file continuously and unchanged from the first video frame to the last; no added music, no looping, no re-timing. Never write original full-track offsets (`from 147.44s to 161.84s of the source track`) into the prompt: H3 never sees the full track and would be asked to re-cut audio it cannot access. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. `tools/final_format.py` reports `E_AUDIO_GLOBAL_OFFSET` (original-track offsets) and `E_AUDIO_REQUIRE_H3_CUT` (asks H3 to cut audio) - these check that the pre-cut contract is not contradicted. Field placement itself is a design matter and is not mechanically checked. Segment-local time facts live in the upstream切割清单, not in the H3 body.
 
-**Reference inputs** — one image, several images, a `<Video 1>` guide, a pre-cut `<Audio 1>` — all travel through these six sections with a stated relationship in `retention_analysis`. `subject_definitions` maps every label to its role; the body never re-describes what an image already shows.
+**Reference inputs** — one image, several images, a `<Video 1>` guide, a pre-cut `<Audio 1>` — are carried through the active field family with a stated relationship. Under Ref2VA that means the six sections with `retention_analysis`; under `T2VA` / `I2VA` / `FL2VA` / `L2VA` it means `integrated_multimodal_description` plus the two sound fields, with each reference's job stated in the body. `subject_definitions` maps every label to its role in Ref2VA; no field family re-describes what an image already shows.
 
 ## 3. Reference-label discipline
 
@@ -108,7 +137,7 @@ Labels are the vocabulary the body uses to point at material. Each one is define
 - When the user designated Picture 1 as WHO+WHERE+world authority, it keeps the full visual world role; identity is one part of it, not its whole scope.
 - **The image is the fact; the prompt declares the mapping, not the face.** A Picture assigned identity authority is not re-described in words: name who it anchors and what it preserves (`<Picture 1> is the visual identity authority for LIU. Preserve her depicted appearance as shown. Do not reinterpret or restate her visual features.`), and stop there. No second pass over face shape, hair, skin, body type, age impression or costume details — that text competes with the image and is the usual cause of drift. Describe appearance only when the user explicitly asked to change it, and then only the changed item, under a single `APPEARANCE CHANGE` line. `tools/h3_rules/contracts.py` flags `W_APPEARANCE_RESTATED` for the review; it is a signal, not a gate.
 - **同一人物只有一个 `<Subject N>`**：新增服饰、妆面、局部特写参考图时，把该图的职责并入已有 Subject 的锚定说明（如 "<Picture 2> supplies only the close costume detail"），**不再新建第二个 Subject**——即使写了 "same identity"，模型仍可能按两个人物实体解析。这条由评审核对（脚本不判）；只有画面里确有第二个人物时才增加 `<Subject N>`，并遵守 §5 的多人锚定。
-- **Multi-person `<Picture 1>`**: every person in the image gets a separate `<Subject N>` with independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and stay fixed while screen position changes. State the person count, write each Picture→Subject mapping, and bind identities with their spatial relations in `subject_definitions` + `detailed_description` (this Skill writes only the Ref2VA six-section family).
+- **Multi-person `<Picture 1>`**: every person in the image gets a separate `<Subject N>` with independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and stay fixed while screen position changes. State the person count, write each Picture→Subject mapping, and bind identities with their spatial relations in `subject_definitions` + `detailed_description`; this is the Ref2VA six-section family, not the integrated family.
 - **Asynchronous duet**: each `<Subject N>` gets its own action paragraph. The non-leading performer has a concrete, renderable still state (folded arms, weight on one leg, head turned toward the partner) rather than a bare "stays still", and the body names the exact second when the observing performer joins. A non-symmetrical ending describes each performer's final pose independently.
 - When Video 1 serves as motion/camera reference only, the body states that the target takes its visual world from Picture 1 and that the scene itself comes from Picture 1.
 - **A previous segment's frame is a normal reference by default — not boundary-frame control.** As long as the cut is not a true hard cut to a new scene/time, first decide what must be inherited: space/set/light, and separately body state (support foot, weight, pelvis/torso orientation, hands, gaze, cloth/prop momentum). When body state matters, take one meaningful frame from the previous segment via `reference-map.per_segment.runtime_refs` (`capture.mode=start/end/seconds`), send it as an ordinary `<Picture N>`, and declare exactly what it carries. Do not mechanically take 10%/30%, and do not use an automatic tail-frame chain. A normal seam needs no `seam_method`: continuity rests on `handoff_in/out`, `edit_relation` and editorial design. Only when the director explicitly designs **one uninterrupted shot whose total duration exceeds the locked engine's single-pass window** does the engine-specific path apply: ComfyUI splits it into Jobs and wires the previous segment's video into a real `MiniMaxH3AddGuide` chain; Tela keeps it in one Job as `windowed_long_video`, one prompt block per window. The workflow must expose the path, it must not be bypassed, and its output must reach the active guider/sampler. Without that real wiring, a prompt must not claim continuous continuation in words alone. `tail_frame_chain`, `keyframe_reconstruction`, `motion_start_anchor`, `previous_tail_frame` and automatic `chain_last_frame` are legacy fields for new dance/drama projects; see `references/generation-continuity-policy.md`.

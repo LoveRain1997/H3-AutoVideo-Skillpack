@@ -322,7 +322,7 @@ python run_all.py --check
 ```
 预检失败（3 项）：
   - S01: 参考图不存在：reference.png
-  - S02: seconds=20 超出上限 15
+  - S02: seconds=40 超出 Tela single_pass 27.1s 上限（ComfyUI 为 15s）
   - char_lin: prompt 为空
 ```
 

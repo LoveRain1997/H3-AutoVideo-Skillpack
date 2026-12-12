@@ -179,7 +179,9 @@ model-plan.json
 - `requirements` 里 `true` 的是硬需求；
 - `bindings.first_frame/last_frame` 只对支持帧槽的路线生效；`runtime_ref:<job>:<capture>` 表示运行期从上一段截帧；
 - `allow_unverified` 只用于明确试跑，不允许静默降级；
-- 没写的 Job 用 `project_default`，不要求每段重复。
+- 没写的 Job 用 `project_default`，不要求每段重复；
+- 上面这段就是可查样例，Schema 在 `schemas/model-plan.schema.json`；实体文件 `task/model-plan.json` 是运行时决策产物，仓库里不会预置。只要 Job 需要偏离项目默认的 profile，就必须生成它；只跑默认 profile 的工程可以没有该文件，构建按默认路线走。
+- `profile.base_mode` / `template_mode` 是模板选择的唯一依据：`base_mode` 决定字段族与能力，`template_mode` 决定 Tela 模板；`job.h3_mode` 必须与两者一致，不能各写一套。
 
 校验命令：
 
