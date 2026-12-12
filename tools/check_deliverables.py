@@ -124,16 +124,30 @@ def eval_condition(cond: str, ctx: dict) -> bool:
     return ca.evaluate(node, ctx.get("fields") or {}) == ca.TRUE
 
 
-def schema_check(path: Path, schema_rel: str | None) -> str:
-    """VALID when schema passes; PRESENT when no schema or jsonschema missing."""
-    if schema_rel is None or not HAVE_JSONSCHEMA:
-        return "PRESENT"
-    schema = load_json(ROOT / schema_rel)
+def schema_check(path: Path, schema_rel: str | None) -> tuple[str, list[dict]]:
+    """Return (state, errors).  Errors carry JSON paths for repair-by-location."""
+    if schema_rel is None:
+        return "PRESENT", []
+    if not HAVE_JSONSCHEMA:
+        return "UNAVAILABLE", [{"path": "$", "message": "jsonschema not installed"}]
     try:
-        jsonschema.Draft202012Validator(schema).validate(load_json(path))
-        return "VALID"
-    except Exception:
-        return "INVALID"
+        schema = load_json(ROOT / schema_rel)
+        instance = load_json(path)
+    except (OSError, ValueError) as exc:
+        return "UNAVAILABLE", [{"path": "$", "message": f"cannot load schema/instance: {exc}"}]
+    validator = jsonschema.Draft202012Validator(schema)
+    errors = sorted(validator.iter_errors(instance),
+                    key=lambda e: (list(e.absolute_path), list(e.absolute_schema_path)))
+    if not errors:
+        return "VALID", []
+    rows = []
+    for err in errors:
+        jp = getattr(err, "json_path", None)
+        if not jp:
+            jp = "$" + "".join(f"[{p}]" if isinstance(p, int) else f".{p}"
+                               for p in err.absolute_path)
+        rows.append({"path": jp, "message": err.message})
+    return "INVALID", rows
 
 
 def count_source_len(root: Path, spec: str) -> int | None:
@@ -345,12 +359,19 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             continue
         schema = entry.get("schema")
         if schema and (root / spec).is_file() and spec.endswith(".json"):
-            st = schema_check(root / spec, schema)
+            st, schema_errors = schema_check(root / spec, schema)
             if st == "INVALID":
-                res.add(aid, "BLOCKED", f"schema violations against {schema}",
-                        "E_SCHEMA_INVALID", error=True)
+                for err in schema_errors:
+                    res.add(aid, "BLOCKED",
+                            f"{err['path']}: {err['message']} [{schema}]",
+                            "E_SCHEMA_INVALID", error=True)
                 continue
-            res.add(aid, "VALID", f"schema ok: {schema}" if st == "VALID" else "json ok (no jsonschema)")
+            if st == "UNAVAILABLE":
+                res.add(aid, "BLOCKED",
+                        f"schema check unavailable: {schema_errors[0]['message'] if schema_errors else schema}",
+                        "E_SCHEMA_UNAVAILABLE", error=True)
+                continue
+            res.add(aid, "VALID", f"schema ok: {schema}" if st == "VALID" else "json ok (no schema)")
         else:
             res.add(aid, "PRESENT", spec)
 
@@ -594,7 +615,9 @@ def main(argv=None) -> int:
         print(f"CONTRACT_NOT_RUN: unexpected contract schema {contract.get('schema')!r}", file=sys.stderr)
         return 3
     if not HAVE_JSONSCHEMA:
-        print("CONTRACT_NOT_RUN: jsonschema not installed; schema checks cannot run", file=sys.stderr)
+        print("CONTRACT_NOT_RUN: jsonschema not installed; schema checks cannot run. "
+              "Install host gate deps: python -m pip install -r config/requirements-gate.txt",
+              file=sys.stderr)
         return 3
 
     manifest = {}
