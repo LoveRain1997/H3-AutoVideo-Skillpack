@@ -111,7 +111,7 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 
 ## 构建模板（2026-12-05 定案）
 
-- `task/build.py` 从 `templates/build.py` 原样复制，禁止手改；AI 写 `task/model-plan.json` + `task/build-config.json`。字段、段来源、规则与占位符见 `references/build-config.md`。
+- `task/build.py` 从 `templates/build.py` 原样复制，禁止手改；AI 写 `task/model-plan.json` 与工程事实（段清单、提示词、reference-map、音频、工作流分析），`task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 生成，禁止手写。字段、段来源、规则与占位符见 `references/build-config.md`。
 - 构建把 Runner 的提交前预检提前到构建期（映射、参考图槽、文件存在性、时长、能力取值），并补上 Runner 会静默放过的情况（不存在的参考图槽）；全部通过才写文件，末尾调用 `tools/final_format.py` 做输出格式检查（不再调用不存在的 `tools/gate.py check`）。
 - 加节点、补连线一类的工作流定制不进构建：由 AI 直接编辑 API 文件后落盘，配置里只声明 `file` 与 `expect_output`；构建只做复制、`remove_nodes`、`set_inputs`。
 - 只跑某几段用 `variants` 另存工程文件，运行 `python run_all.py --config <file>`；启动入口会把参数透传给 Runner。
