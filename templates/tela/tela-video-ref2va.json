@@ -2,7 +2,7 @@
   "1": {
     "class_type": "TelaVideo",
     "inputs": {
-      "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+      "checkpoint": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
       "quant": "dit=int8,vae-video-dec=int8",
       "lora": ["pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:fold"],
       "spark": "on",

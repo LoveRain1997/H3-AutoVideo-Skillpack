@@ -42,8 +42,11 @@ Commands (phase 3 — 项目阶段门禁，2026-12-11 统一入口收束):
   检查模块（gate.py / final_format.py / verify_task_scaffold.py /
   check_deliverables.py）由这里调度，不直接对 AI 暴露。
 
-Rule: this tool never downloads, never installs, never overwrites user files,
-never writes personal data into the skillpack repo.
+Rule: read-only by default. `tela setup ensure --yes` is the only download path inside this
+CLI (官方 Ref2VA 底模); engine-level installers `tools/setup_comfyui.py apply --confirmed`
+and `tools/setup_tela.py apply --confirmed` are separate scripts that require an explicit user
+confirmation flag. `upscale --execute` is the only engine-execution path in this CLI. No
+background installs, no overwriting user files, never writes personal data into the skillpack repo.
 """
 from __future__ import annotations
 
@@ -1193,9 +1196,9 @@ SMOKE_MATRIX_TOOL = REPO / "tools" / "engine_smoke_matrix.py"
 
 
 def cmd_tela(a) -> int:
-    """Tela 能力位与依赖入口。只做解析与检查：不启动服务、不跑模型、不下载。
+    """Tela 能力位与依赖入口。默认只做解析与检查：不启动服务、不跑模型。
 
-    这里不替导演做选择，只回答「这个能力位现在能不能用、缺什么」。
+    setup ensure 是唯一例外：显式 --yes 时才从官方仓库下载缺失底模。
     """
     what = a.tela_cmd
     if what == "smoke":
@@ -1229,12 +1232,61 @@ def cmd_tela(a) -> int:
             args += ["--models", a.models]
     elif what == "drift":
         args = ["drift"] + (["--json"] if a.json else [])
-    else:  # setup plan
-        args = ["check"] + (["--json"] if a.json else [])
-        if a.models:
-            args += ["--models", a.models]
+    else:  # setup
+        if getattr(a, "setup_cmd", "plan") == "ensure":
+            args = ["ensure-ref2va", "--tier", getattr(a, "tier", "auto")]
+            if getattr(a, "yes", False):
+                args.append("--yes")
+            if a.json:
+                args.append("--json")
+            if a.models:
+                args += ["--models", a.models]
+        else:
+            args = ["check"] + (["--json"] if a.json else [])
+            if a.models:
+                args += ["--models", a.models]
     return subprocess.run([sys.executable, "-I", "-X", "utf8",
                            str(TELA_ENV_TOOL), *args]).returncode
+
+
+def cmd_upscale(a) -> int:
+    """Tela 官方超分：默认 dry-run，--execute 才执行。
+
+    只允许 Tela 原生 --upscaler（relayvsr / seedvr2 / seedvr2-7b）；
+    版本低于 0.5.19 直接失败，不回退任何本地第三方工具。
+    """
+    import tela_upscale
+
+    extra = {}
+    for item in a.extra or []:
+        if "=" not in item:
+            print(f"FAIL --extra 需要 key=value：{item}", file=sys.stderr)
+            return 2
+        key, value = item.split("=", 1)
+        extra[key.strip()] = value.strip()
+    src = Path(a.input).expanduser()
+    out = Path(a.output).expanduser() if a.output else src.with_name(
+        f"{src.stem}_upscaled_x{a.scale:g}{src.suffix or '.mp4'}"
+    )
+    try:
+        rep = tela_upscale.run_upscale(
+            src, out, route=a.route, scale=a.scale, tela_bin=a.tela_bin,
+            extra=extra, execute=a.execute, timeout_s=a.timeout,
+            models_dir=a.models or os.environ.get("TELA_MODELS") or None,
+        )
+    except tela_upscale.UpscaleError as exc:
+        if a.json:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        else:
+            print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps({"ok": True, **rep}, ensure_ascii=False, indent=2))
+    else:
+        print(" ".join(rep["command"]))
+        print("dry-run；加 --execute 才会执行。" if not rep["executed"]
+              else f"完成：{rep['output']}（{rep['bytes']} bytes）")
+    return 0
 
 
 def cmd_review(a) -> int:
@@ -1302,7 +1354,7 @@ def main() -> int:
     ks.add_argument("--limit", type=int, default=20)
     ksub.add_parser("verify")
 
-    tp = sub.add_parser("tela", help="Tela 能力位与依赖（只读：不启动服务、不跑模型、不下载）")
+    tp = sub.add_parser("tela", help="Tela 能力位与依赖（check 只读；setup ensure 可下载官方底模）")
     tsub = tp.add_subparsers(dest="tela_cmd", required=True)
     tc = tsub.add_parser("capabilities", help="列出 15 个能力位、状态与下一步")
     tc.add_argument("--json", action="store_true")
@@ -1325,11 +1377,32 @@ def main() -> int:
     tsp.add_argument("--json", action="store_true")
     tsp.add_argument("--models")
     tsp.set_defaults(fn=cmd_tela)
+    tse = tssub.add_parser("ensure", help="补齐官方 Ref2VA 底模（缺省 dry-run，--yes 才下载）")
+    tse.add_argument("--tier", choices=("auto", "int8", "nvfp4"), default="auto")
+    tse.add_argument("--yes", action="store_true", help="确认下载官方底模")
+    tse.add_argument("--json", action="store_true")
+    tse.add_argument("--models")
+    tse.set_defaults(fn=cmd_tela)
     tsm = tsub.add_parser("smoke", help="Tela 静态审计（绝不真跑）")
     tsm.add_argument("--project", required=True)
     tsm.add_argument("--json", action="store_true",
                      help="同时把 matrix-result/v1 写到 <project>/task/tela-smoke-matrix.json")
     tsm.set_defaults(fn=cmd_tela)
+
+    us = sub.add_parser("upscale", help="Tela 官方超分（默认 dry-run，--execute 才执行）")
+    us.add_argument("--input", required=True, help="输入视频或图片")
+    us.add_argument("--output", default="", help="输出文件；缺省在输入旁加 _upscaled_xN")
+    us.add_argument("--route", choices=("relayvsr", "seedvr2", "seedvr2-7b"),
+                    default="relayvsr")
+    us.add_argument("--scale", type=float, default=2.0)
+    us.add_argument("--tela-bin", default="")
+    us.add_argument("--models", default="", help="Tela 模型根；缺省读 TELA_MODELS")
+    us.add_argument("--extra", action="append", default=[], metavar="KEY=VALUE",
+                    help="官方修饰符，如 detail=1.0、interval=15、color-fix=lab")
+    us.add_argument("--timeout", type=int, default=7200)
+    us.add_argument("--execute", action="store_true", help="真正执行；缺省只打印命令")
+    us.add_argument("--json", action="store_true")
+    us.set_defaults(fn=cmd_upscale)
 
     def _gate_common(p):
         p.add_argument("--project", default=".", help="项目根目录")
@@ -1394,9 +1467,10 @@ def main() -> int:
     if a.cmd == "review": return cmd_review(a)
     if a.cmd == "migrate-contracts": return cmd_migrate_contracts(a)
     if a.cmd == "tela": return cmd_tela(a)
-    if a.kcmd == "register": return cmd_knowledge_register(a)
-    if a.kcmd == "search": return cmd_knowledge_search(a)
-    if a.kcmd == "verify": return cmd_knowledge_verify(a)
+    if a.cmd == "upscale": return cmd_upscale(a)
+    if getattr(a, "kcmd", None) == "register": return cmd_knowledge_register(a)
+    if getattr(a, "kcmd", None) == "search": return cmd_knowledge_search(a)
+    if getattr(a, "kcmd", None) == "verify": return cmd_knowledge_verify(a)
     return 2
 
 

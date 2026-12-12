@@ -33,7 +33,7 @@ TELA_DIR = REPO / "templates" / "tela"
 FFMPEG = shutil.which("ffmpeg")
 FFPROBE = shutil.which("ffprobe")
 
-CHECKPOINT = "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors"
+CHECKPOINT = "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
 LORA = "pika_h3_flex_ref2va_v1_bf16.safetensors"
 
 FAKE_TELA = r'''#!/usr/bin/env python3

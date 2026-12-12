@@ -3701,7 +3701,8 @@ def scene_param_hash(sc: dict) -> str | None:
 
 
 def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict],
-                       merged: str | None = None) -> Path:
+                       merged: str | None = None,
+                       upscale: dict | None = None) -> Path:
     """写 Run 清单：这次跑的是什么配置、每段的指纹与产物。"""
     d = run_dir(run_id)
     d.mkdir(parents=True, exist_ok=True)
@@ -3715,6 +3716,7 @@ def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict]
         "config_sha256": config_fingerprint(cfg),
         "segments": segments,
         "merged_file": merged,
+        "upscale": upscale,
         "parameter_snapshot": "parameter-snapshot.json"
         if (BASE / "parameter-snapshot.json").is_file() else None,
     }
@@ -3966,6 +3968,74 @@ def validate_engine_lock(cfg: dict, requested: str = "",
     return pe, warnings
 
 
+def _load_tela_upscale():
+    """官方超分模块：仓库运行时在 ../tools，任务运行时在 ./tools。"""
+    for cand in (BASE / "tools", BASE.parent / "tools"):
+        if (cand / "tela_upscale.py").is_file():
+            if str(cand) not in sys.path:
+                sys.path.insert(0, str(cand))
+            break
+    try:
+        import tela_upscale  # type: ignore
+    except Exception as exc:  # noqa: BLE001
+        fail(f"找不到官方超分执行层 tools/tela_upscale.py：{exc}")
+    return tela_upscale
+
+
+def resolve_upscale_settings(args, policy: dict) -> dict | None:
+    """优先级：CLI --upscale > execution-policy.json.upscale > 默认关闭。"""
+    base = dict((policy or {}).get("upscale") or {})
+    enabled = bool(base.get("enabled", False))
+    route = str(base.get("route") or "relayvsr").strip().lower()
+    scale = float(base.get("scale") or 2.0)
+    if getattr(args, "upscale", None) is not None:
+        if args.upscale == "off":
+            enabled = False
+        else:
+            enabled = True
+            route = str(args.upscale)
+    if getattr(args, "upscale_scale", None) is not None:
+        scale = float(args.upscale_scale)
+    if not enabled:
+        return None
+    if route not in ("relayvsr", "seedvr2", "seedvr2-7b"):
+        fail(f"未知官方超分路线 {route!r}；只认 relayvsr / seedvr2 / seedvr2-7b")
+    if scale < 1.0 or scale > 4.0:
+        fail(f"--upscale-scale 必须在 1.0–4.0，实际 {scale:g}")
+    return {"enabled": True, "route": route, "scale": scale}
+
+
+def _upscale_output_path(merged: Path, route: str, scale: float) -> Path:
+    stem = f"{merged.stem}_{route}_x{scale:g}"
+    out = merged.with_name(stem + merged.suffix)
+    n = 2
+    while out.exists():
+        out = merged.with_name(f"{stem}_{n}{merged.suffix}")
+        n += 1
+    return out
+
+
+def run_upscale_stage(merged: Path, settings: dict, policy: dict, client) -> dict:
+    """合并后用 Tela 官方 --upscaler 出片；任何失败都中止，不静默退回本地工具。"""
+    mod = _load_tela_upscale()
+    tela_bin = (getattr(client, "tela_bin", "") or policy.get("tela_bin")
+                or os.environ.get("TELA_BIN") or shutil.which("tela") or "")
+    models_dir = (policy.get("tela_models") or getattr(client, "tela_models", "")
+                  or os.environ.get("TELA_MODELS") or None)
+    out = _upscale_output_path(merged, settings["route"], settings["scale"])
+    log(f"官方超分：{settings['route']} x{settings['scale']:g} -> {out}")
+    try:
+        rep = mod.run_upscale(
+            merged, out, route=settings["route"], scale=settings["scale"],
+            tela_bin=tela_bin, execute=True, models_dir=models_dir,
+        )
+    except mod.UpscaleError as exc:
+        fail(f"官方超分失败：{exc}")
+    log(f"官方超分完成：{out}（{rep.get('bytes', 0)} bytes，"
+        f"Tela {rep.get('tela_version')}）")
+    return rep
+
+
 def main():
     global cfg_defaults
     _task_update(phase="preflight")
@@ -4017,6 +4087,11 @@ def main():
                     help="覆盖画幅（如 9:16）；改动会改变段指纹并触发重跑")
     ap.add_argument("--megapixels", type=float, metavar="MP",
                     help="覆盖清晰度（MP）；改动会改变段指纹并触发重跑")
+    ap.add_argument("--upscale", choices=("off", "relayvsr", "seedvr2", "seedvr2-7b"),
+                    default=None,
+                    help="合并后用 Tela 官方 --upscaler 出片；缺省跟随 execution-policy，默认关闭")
+    ap.add_argument("--upscale-scale", type=float, metavar="N",
+                    help="官方超分倍率（1.0–4.0，默认 2.0）")
     args = ap.parse_args()
     if args.only_assets and args.only_videos:          # 互斥（T15/8.8）
         fail("--only-assets 与 --only-videos 互斥；同时给出将什么都不做")
@@ -4030,6 +4105,10 @@ def main():
             policy = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
         except Exception:
             policy = {}
+    upscale_settings = resolve_upscale_settings(args, policy)
+    if upscale_settings:
+        log(f"官方超分已开启：{upscale_settings['route']} x{upscale_settings['scale']:g}"
+            f"（默认关闭；--upscale off 可关）")
     # 画幅 / 清晰度的启动参数覆盖：写回 output，让能力门控、段指纹、能力清单看到同一份生效值
     if args.aspect_ratio or args.megapixels is not None:
         out_over = dict(cfg.get("output") or {})
@@ -4056,6 +4135,9 @@ def main():
     for w in lock_warnings:
         log("WARN 引擎锁定：" + w)
     _engine_permit_gate(engine, BASE)
+    if upscale_settings and engine != "tela":
+        fail("官方超分只支持 Tela；当前工程引擎是 "
+             f"{engine}。改用 Tela 工程，或加 --upscale off 关闭超分")
     # Run 标识：引擎 + 工程配置指纹。同一份配置重复跑 = 同一个 Run（可续跑）；
     # 改了任何参数 = 新 Run，产物各归各的目录，旧产物不覆盖（规格 §八「历史不覆盖」）。
     run_id = compute_run_id(engine, cfg)
@@ -4776,6 +4858,7 @@ def main():
 
     merged_ready = False
     merged_rel = None
+    upscale_meta = None
     if outputs and not args.only_assets:
         _task_update(phase="merge")
         if len(scenes) != total_scenes:
@@ -4786,7 +4869,12 @@ def main():
         link_into_run(merged_path, run_id)
         merged_rel = _rel_to_base(merged_path).as_posix()
         merged_ready = True
-    write_run_manifest(run_id, engine, cfg, run_segments, merged_rel)
+        if upscale_settings:
+            _task_update(phase="upscale")
+            upscale_meta = run_upscale_stage(merged_path, upscale_settings, policy, client)
+            upscale_meta["merged_file"] = merged_rel
+            upscale_meta["output_rel"] = _rel_to_base(Path(upscale_meta["output"])).as_posix()
+    write_run_manifest(run_id, engine, cfg, run_segments, merged_rel, upscale=upscale_meta)
     _task_update(state="completed", phase="done")
     log(f"Run 清单：{RUNS_DIRNAME}/{run_id}/run.json")
     log("全部完成。")

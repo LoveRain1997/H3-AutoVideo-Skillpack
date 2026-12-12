@@ -124,33 +124,55 @@ def _other_vendor() -> str:
     return "none"
 
 
-def probe_weights(repo: Path = REPO, tela_bin: str | None = None) -> dict:
-    """Ref2VA 主链权重是否可解析。复用 tela_env 的解析器，不重复实现选模规则。"""
+def probe_weights(repo: Path = REPO, tela_bin: str | None = None,
+                  ensure_missing: bool = False) -> dict:
+    """Ref2VA 主链权重是否可解析。复用 tela_env 的解析器，不重复实现选模规则。
+
+    ensure_missing=True 只给「用户显式选择 Tela」的新工程用：官方底模缺失时先
+    `ensure-ref2va --tier auto --yes` 补齐再重试。auto 路由不下载，避免只想建
+    ComfyUI 工程却被动拉 20GB 权重。
+    """
     probe = repo / "tools" / "tela_env.py"
     if not probe.is_file():
         return {"ok": False, "reason": "找不到 tools/tela_env.py，无法确认权重"}
     if os.environ.get("H3AV_DISABLE_TELA_PROBE"):
         return {"ok": False, "reason": "探测被显式关闭"}
-    cmd = [sys.executable, str(probe), "resolve-ref2va", "--json"]
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+
+    def _resolve() -> dict:
+        cmd = [sys.executable, str(probe), "resolve-ref2va", "--json"]
+        if tela_bin:
+            cmd += ["--tela-bin", str(tela_bin)]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", env=env, timeout=600)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"ok": False, "reason": f"权重探针运行失败：{exc}"}
+        text = (r.stdout or "").strip()
+        a, b = text.find("{"), text.rfind("}")
+        if a < 0 or b <= a:
+            return {"ok": False, "reason": "权重探针没有返回 JSON"}
+        try:
+            doc = json.loads(text[a:b + 1])
+        except ValueError as exc:
+            return {"ok": False, "reason": f"权重探针 JSON 非法：{exc}"}
+        return {"ok": bool(doc.get("ok")), "checkpoint": doc.get("checkpoint") or "",
+                "quant": doc.get("quant") or "",
+                "reason": "" if doc.get("ok") else str(doc.get("error") or "权重不可用")}
+
+    doc = _resolve()
+    if doc.get("ok") or not ensure_missing:
+        return doc
+    ensure_cmd = [sys.executable, str(probe), "ensure-ref2va", "--tier", "auto",
+                  "--yes", "--json"]
     if tela_bin:
-        cmd += ["--tela-bin", str(tela_bin)]
+        ensure_cmd += ["--tela-bin", str(tela_bin)]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", env=env, timeout=600)
+        subprocess.run(ensure_cmd, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", env=env, timeout=7200)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return {"ok": False, "reason": f"权重探针运行失败：{exc}"}
-    text = (r.stdout or "").strip()
-    a, b = text.find("{"), text.rfind("}")
-    if a < 0 or b <= a:
-        return {"ok": False, "reason": "权重探针没有返回 JSON"}
-    try:
-        doc = json.loads(text[a:b + 1])
-    except ValueError as exc:
-        return {"ok": False, "reason": f"权重探针 JSON 非法：{exc}"}
-    return {"ok": bool(doc.get("ok")), "checkpoint": doc.get("checkpoint") or "",
-            "quant": doc.get("quant") or "",
-            "reason": "" if doc.get("ok") else str(doc.get("error") or "权重不可用")}
+        return {"ok": False, "reason": f"官方底模自动下载失败：{exc}"}
+    return _resolve()
 
 
 def probe_templates(repo: Path = REPO, mode: str = "dance") -> dict:
@@ -163,7 +185,8 @@ def probe_templates(repo: Path = REPO, mode: str = "dance") -> dict:
 
 
 def collect_facts(repo: Path = REPO, mode: str = "dance",
-                  tela_bin: str | None = None) -> dict:
+                  tela_bin: str | None = None,
+                  ensure_missing: bool = False) -> dict:
     runtime = probe_runtime(tela_bin)
     # 硬件总要探：Tela 没装时也要能说清「这台是 AMD，装了也用不了」。
     hardware = probe_hardware()
@@ -173,7 +196,9 @@ def collect_facts(repo: Path = REPO, mode: str = "dance",
         "probe_disabled": bool(os.environ.get("H3AV_DISABLE_TELA_PROBE")),
         "tela": {"runtime": runtime,
                  "hardware": hardware,
-                 "weights": probe_weights(repo, tela_bin) if runtime.get("installed") else
+                 "weights": probe_weights(repo, tela_bin,
+                                          ensure_missing=ensure_missing)
+                 if runtime.get("installed") else
                  {"ok": False, "reason": "Tela 未安装，未探测权重"},
                  "templates": probe_templates(repo, mode)},
         # ComfyUI 的可用性按「有没有可用的 API 工作流」判断：包内自带 dance/drama
@@ -272,15 +297,23 @@ def decide(cfg: dict, facts: dict) -> dict:
 
 
 
-def route_new_project(cfg: dict, repo: Path = REPO, *, facts: dict | None = None) -> dict:
-    """探测 + 判定。`facts` 仅在测试/离线审计时注入，生产路径走真实探测。"""
+def route_new_project(cfg: dict, repo: Path = REPO, *, facts: dict | None = None,
+                      ensure_missing: bool | None = None) -> dict:
+    """探测 + 判定。`facts` 仅在测试/离线审计时注入，生产路径走真实探测。
+
+    `ensure_missing`：只有“新建工程且用户显式选 Tela”才允许自动补官方底模。
+    构建/重检旧工程必须传 False，不能因为模板里的权重没装就静默拉 20GB。
+    """
     mode = str(cfg.get("mode") or "dance")
     if facts is None and mode not in VIDEO_MODES:
         # 纯设计 / 图片 / Galgame 不产出视频：不跑显卡与权重探针。
         facts = {"schema": "engine-facts/v1", "mode": mode, "tela": {},
                  "comfyui": {"available": True}}
-    facts = facts if facts is not None else collect_facts(repo, mode,
-                                                          cfg.get("tela_bin") or None)
+    if ensure_missing is None:
+        ensure_missing = str(cfg.get("engine") or "").strip().lower() == "tela"
+    facts = facts if facts is not None else collect_facts(
+        repo, mode, cfg.get("tela_bin") or None,
+        ensure_missing=ensure_missing)
     doc = decide(cfg, facts)
     doc["generated_by"] = "tools/engine_capability.py"
     return doc

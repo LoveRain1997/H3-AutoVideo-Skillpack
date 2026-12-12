@@ -23,7 +23,7 @@ description: 统一创作 Skillpack（故事开发 + 舞蹈 MV + 短剧视频 + 
 python scripts/h3av.py status || python scripts/h3av.py init
 ```
 
-`init` 是一次性、幂等的：只在用户目录（`~/.h3-autovideo` 或 `H3AV_HOME`）登记安装状态、生效 Skill 来源、个人知识权限；**不扫描磁盘、不导入项目、不下载模型、不改官方仓库**。已初始化时 `status` 返回 0，不再重复向导。没有 Hook 的宿主在下次 Skill 被调用时检查版本，不会后台访问 GitHub。
+`init` 是一次性、幂等的：只在用户目录（`~/.h3-autovideo` 或 `H3AV_HOME`）登记安装状态、生效 Skill 来源、个人知识权限；**init 本身不扫描磁盘、不导入项目、不下载模型、不改官方仓库**。官方底模缺失由显式的 `python tools/tela_env.py ensure-ref2va --yes`（或 `h3av.py tela setup ensure --yes`）补齐，按当前硬件档从官方仓库下载。ComfyUI 路线由 `python tools/setup_comfyui.py plan` 只读列缺，用户确认后 `apply --confirmed` 才下载/解压 ComfyUI、插件与模型；没有 `--confirmed` 一律拒绝。已初始化时 `status` 返回 0，不再重复向导。没有 Hook 的宿主在下次 Skill 被调用时检查版本，不会后台访问 GitHub。
 
 **环境检查完成 ≠ 创作任务已明确。** 环境门通过后必须紧跟 `skills/intent-router/SKILL.md §意图引导`——主动帮用户明确要做什么，而不是只汇报"环境就绪，请给任务"。仅当用户已在首次消息里给出足够意图信号时，才直接进入路由判定；信号不足就引导，不抛固定问卷（只问本次真正缺的关键项）。完整流程固定为：
 
@@ -183,7 +183,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 按 `skills/python-script-generator/references/engine-upgrade-runbook.md` 走：下载新版 → 对 `SHA256SUMS` 校验 → 解压到**独立目录**（旧版保留）→ `--version` 与 `/health` 的 `version` 对齐 → 静态审计槽位 → 最小质量矩阵真跑 → 改 `execution-policy.json` 的 `tela_bin`。矩阵工具：`python tools/engine_smoke_matrix.py --project <工程目录> --run`（固定 0.1 MP / 1 秒 / 22 帧 / 2 步，自动起停服务，覆盖 3 个图片用例 + 8 个视频组合，报告写进 `<工程>/.engine-smoke/<时间戳>/report.md`）；只做静态审计去掉 `--run`，CF 视图加 `--engine comfyui`。
 
 ## 环境缺失时（新手引导）
-用户第一次用、不会装 ComfyUI、或本机缺 H3 插件/模型时，按 `COMFYUI_SETUP_GUIDE.md` 完整引导（安装 → 插件 → 模型 → 工作流导出 → 验证，含全部下载地址）；随包默认工作流在 `templates/dance-default-workflow/`、`templates/drama-default-workflow/`、`templates/qwen21-image/`。用 Tela 引擎而本机没有 `tela` 或缺权重时，按 `TELA_SETUP_GUIDE.md` 引导（先跑只读探针 `python tools/tela_env.py check`，缺失清单经用户明确同意后才下载）。**禁止**只说"请自行安装"；**禁止**未经确认自行下载或安装。服务生命周期见 `skills/python-script-generator/references/cf-server-bootstrap.md` 与同目录 `tela-engine.md`。
+用户第一次用、不会装 ComfyUI、或本机缺 H3 插件/模型时，按 `COMFYUI_SETUP_GUIDE.md` 完整引导（安装 → 插件 → 模型 → 工作流导出 → 验证，含全部下载地址）；随包默认工作流在 `templates/dance-default-workflow/`、`templates/drama-default-workflow/`、`templates/qwen21-image/`。引导脚本是 `python tools/setup_comfyui.py plan`（只读，含 Python/Git/7-Zip/FFmpeg/aria2c 与全部模型直链）和 `apply --plan plan.json --confirmed`（用户确认后才下载/解压 ComfyUI、装插件、下模型；无确认标记直接拒绝）。用 Tela 引擎而本机没有 `tela` 或缺权重时，按 `TELA_SETUP_GUIDE.md` 引导（先跑只读探针 `python tools/tela_env.py check`；权重清单用 `python tools/setup_tela.py plan` 生成，用户确认后才 `apply --confirmed` 下载；缺失清单经用户明确同意后才下载）。**禁止**只说"请自行安装"；**禁止**未经确认自行下载或安装。服务生命周期见 `skills/python-script-generator/references/cf-server-bootstrap.md` 与同目录 `tela-engine.md`。
 
 ## 用户私有资料层（可选，P0 每次询问）
 
@@ -240,11 +240,14 @@ python run_all.py --engine tela                      # 兼容参数：必须与 
 python run_all.py --segments S01,S05                 # 只跑这几段（也可用 --from-seg / --to-seg）
 python run_all.py --rest-every 3 --rest-minutes 10   # 每 3 段释放显存休息 10 分钟
 python run_all.py --shutdown                          # 全部目标段完成且合并产物就绪后关机（缺省关）
+python run_all.py --upscale relayvsr --upscale-scale 2  # 合并后走 Tela 官方超分（默认关闭）
+python scripts/h3av.py upscale --input <片> --route seedvr2-7b --execute   # 独立官方超分；不加 --execute 只 dry-run
+python tools/tela_env.py ensure-ref2va --tier auto --yes                   # 官方底模缺失时按硬件档下载
 ```
 
 `python run_all.py` 不是绕过引擎策略的旁路：工程里有 `engine-policy.json` 且本段引擎已退役时，Runner 自己就会拒绝启动（`E_ENGINE_RETIRED`）。
 
-交互场景优先用**一键启动菜单**：双击 `一键启动.bat` 后逐项选择引擎 / 工程文件 / 段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度；段间休息的回车默认是**不歇**（选 2 才跟随 `project.json`），清晰度菜单的回车默认是 **0.8MP**（选 2 跟随工程配置，另有 0.4 / 0.6 / 1.0 / 1.2 / 1.5 / 2.0 / 自定义）；启动器把选择转成上表对应的 CLI 旗标传给 Runner。`--silent` 不加任何清晰度旗标，沿用工程配置。
+交互场景优先用**一键启动菜单**：双击 `一键启动.bat` 后逐项选择引擎 / 工程文件 / 段范围 / 段间休息 / 完成后关机 / 官方超分 / 画幅 / 清晰度；官方超分回车默认 **不超分**，选 2/3/4 才在合并后调 Tela `--upscaler`。段间休息的回车默认是**不歇**（选 2 才跟随 `project.json`），清晰度菜单的回车默认是 **0.8MP**（选 2 跟随工程配置，另有 0.4 / 0.6 / 1.0 / 1.2 / 1.5 / 2.0 / 自定义）；启动器把选择转成上表对应的 CLI 旗标传给 Runner。`--silent` 不加任何清晰度/超分旗标，沿用工程配置。
 
 完整的运行层参数优先级与指纹规则见 `EXPECTED_OUTPUT.md`；服务发现与拉起见 `skills/python-script-generator/references/cf-server-bootstrap.md`（Tela 见同目录 `tela-engine.md` 第 7 节）。依赖自举由 Runner 完成（`.venv` 自动创建、`requirements-runner.txt` 自动安装），不改系统 Python；FFmpeg 缺失只跳过合并，分段照常交付。**只有用户要求实际提交生成任务时**才碰引擎服务。
 
@@ -255,7 +258,7 @@ python run_all.py --shutdown                          # 全部目标段完成且
 - `completed` / `submitted` / `intent` / `unknown` / `failed` 状态分明；提交前写意图、拿到 id 后写回；不确定就不重投。
 - 执行完成但 outputs 空 = 诚实失败；`node_errors` 原样透出。
 - **任务资料不进仓库，skill 只吸收写作经验**：临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，一律放会话工作区；仓库内只放有测试、有文档接入、已登记 `PACKAGE_MANIFEST.json` 的正式文件；提交前逐项核对 `git status`，按显式路径添加。
-- **TELA_LONG_VIDEO_POLICY：15 秒不是 Tela 的导演上限**：CF 当前打包工作流单 Job 仍按 15 秒校验；Tela single_pass 可到 651 帧（约 27.1 s），更长或显式要求时走 `windowed_long_video`。窗口数由 `tools/tela_window_plan.py` 按 `17j+5` 网格、overlap 与总帧数计算，写进段级 `window_plan.expected_windows`；AI 不手填。`windowed_long_video` 的提示词必须用 ` || ` 一窗一块，块数等于窗口数；禁止重复整段提示词。**参数链**：构建期写段级 `window_plan`；Runner 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope` 到 `tela render`。HTTP `tela serve` 忽略请求级 `window_*`，所以 windowed 第一阶段只走 `tela_transport=cli`；server 通道只允许 single_pass，并把真实帧数写进 `tela_serve_args`。运行期读日志 `windows=N` 必须等于预期；不一致即中止，产物移出正式路径。**显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由**；OOM 原样报给用户。权重档按架构与显存选：RTX 50 系 16GB 默认 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA / I2V / 单图），本 Skill 只走 Ref2VA 输入族；50 系 24GB+、40 系用 INT8 融合主干，8GB 用同款 W6A8；AMD 不能跑 Tela，走 ComfyUI。降 MP 仅在用户确认后。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
+- **TELA_LONG_VIDEO_POLICY：15 秒不是 Tela 的导演上限**：CF 当前打包工作流单 Job 仍按 15 秒校验；Tela single_pass 可到 651 帧（约 27.1 s），更长或显式要求时走 `windowed_long_video`。窗口数由 `tools/tela_window_plan.py` 按 `17j+5` 网格、overlap 与总帧数计算，写进段级 `window_plan.expected_windows`；AI 不手填。`windowed_long_video` 的提示词必须用 ` || ` 一窗一块，块数等于窗口数；禁止重复整段提示词。**参数链**：构建期写段级 `window_plan`；Runner 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope` 到 `tela render`。HTTP `tela serve` 忽略请求级 `window_*`，所以 windowed 第一阶段只走 `tela_transport=cli`；server 通道只允许 single_pass，并把真实帧数写进 `tela_serve_args`。运行期读日志 `windows=N` 必须等于预期；不一致即中止，产物移出正式路径。**显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由**；OOM 原样报给用户。权重档按架构与显存选：RTX 50 系 16GB 默认 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA / I2V / 单图），本 Skill 只走 Ref2VA 输入族；50 系 24GB+、40 系用官方 INT8 `minimax_h3_ref2va_pruned_int8_convrot`，8GB 官方没有 Ref2VA 才用登记过的 W6A8；12GB+ 本地 hybrid 不再自动冒充官方，缺官方底模先跑 `ensure-ref2va --yes`。AMD 不能跑 Tela，走 ComfyUI。降 MP 仅在用户确认后。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
 - **三个秒数不同是正常口径**：提示词写的段长、预切音频长度、H3 实际出片长度（`frames/24`，帧数只能落在 17k+5 网格）天然会有 0.2–0.5 s 量级的差异。这是引擎运行时行为，**不是错误**：不裁剪视频到音频长度、不拉伸音频、不为对齐改秒数或帧数、不加“时长 = 音频”类校验脚本，也不要在交付里把它写成“已知问题/限制”。细则见 `skills/python-script-generator/references/tela-engine.md` §9.4.1。
 
 ## 用户确认门（强制）

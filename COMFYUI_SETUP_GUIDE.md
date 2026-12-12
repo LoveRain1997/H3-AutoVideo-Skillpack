@@ -11,16 +11,22 @@
 
 不想手动一步步来？让 AI 用随包工具做：
 
-1. **检测**（只读，不下载）：`python tools/setup_comfyui.py plan --gpu nvidia --mirror-hf --out plan.json`
+1. **检测**（只读，不下载）：`python tools/setup_comfyui.py plan --preset h3 --unet drama --mirror-hf --out plan.json`
    - 扫描本机 ComfyUI 根目录、插件、`extra_model_paths.yaml` 指向的共享模型目录
-   - 输出缺什么 + 每项的确切下载地址 + 总大小
+   - 同时检查 Python 3.9+、Git、7-Zip、FFmpeg、aria2c，并列出每个缺失项的官方安装地址
+   - `--unet drama|dance|both` 选择 H3 底模：短剧用 drama（Cobijada），舞蹈用 dance（b25-49），默认两个都列；只做一种业务时选单个可省约 20GB
+   - 输出缺什么 + 每项的确切下载地址 + 总大小；新装时给出 ComfyUI 便携包直链与安装目标
 2. **你确认**：AI 把 plan 给你过目，明确问"是否安装这些（约 XX GB）？"——**你没明确说"装"之前，AI 不会下载任何东西**。
 3. **执行**（需确认标记）：`python tools/setup_comfyui.py apply --plan plan.json --confirmed`
    - `--confirmed` 是设计级硬门：没有它工具直接拒绝（AI 不得自己加这个标记，必须你确认后）
-   - 支持 aria2c 断点续传；HuggingFace 文件走 `hf-mirror.com`；插件 `git clone`
+   - **会真正下载并解压 ComfyUI 便携包**：下载到安装目标的上级目录，用 7-Zip 解压，再自动定位 `main.py`
+   - 本机没有 7-Zip 时，Windows 下自动下载官方独立解压器 `7zr.exe` 到 `H3AV_HOME/bin`（默认 `~/.h3-autovideo/bin`），不写注册表、不改系统环境
+   - 支持 aria2c 断点续传；没有 aria2c 时回退 Python Range 续传；加 `--mirror-hf` 时 HuggingFace 文件走 `hf-mirror.com`
+   - 每个模型下载后按预期大小做完整性下限校验；中断后重跑 `apply` 会从断点继续
    - 不自动启动 ComfyUI、不改系统环境
 
-> 工具只负责"下载与放置"，7z 解压 ComfyUI 主程序仍需手动（跨平台差异大）；装好主程序后重新 `plan --root <路径>` 即可继续自动装插件与模型。下面的手动步骤是工具失败时的兜底，也是理解每个环节的原理说明。
+> 安装目标默认是 `~/ComfyUI_windows_portable`（不写死盘符）。想装到 D 盘或指定目录，在 plan 和 apply 都加 `--root D:\ComfyUI_windows_portable`；plan 会把它作为 `install_root` 写进计划，apply 按同一路径解压。Git 是插件安装的硬依赖，缺失时 apply 会直接拒绝并给出安装地址；FFmpeg 缺失只警告，分段仍能出，但成片合并会失败。
+
 
 ## 第 0 步：判断你该装哪个版本
 

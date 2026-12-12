@@ -2141,6 +2141,11 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
             prof_dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(prof_src, prof_dst)
             print(f"  复制 Tela 权重清单: {prof_dst.relative_to(root)}")
+        # 官方超分执行层跟着任务走：合并后调用 Tela --upscaler，不依赖仓库在不在。
+        up_src = tools / "tela_upscale.py"
+        if up_src.is_file():
+            shutil.copyfile(up_src, root / "tools" / "tela_upscale.py")
+            print(f"  复制 Tela 官方超分: tools/tela_upscale.py")
     cmds = []
     # 构建后只保留一道格式检查：final_format.py。语义质量归 AI 评审，不在这里猜。
     fmt = tools / "final_format.py"
@@ -2550,7 +2555,8 @@ def resolve_engine_route(cfg: dict, root: Path) -> dict:
         route_cfg = dict(cfg)
         if not declared:
             route_cfg["engine"] = pref
-        doc = mod.route_new_project(route_cfg, find_skillpack_root(cfg))
+        doc = mod.route_new_project(route_cfg, find_skillpack_root(cfg),
+                                    ensure_missing=False)
         if doc.get("error"):
             raise BuildError(doc["error"])
         if not doc.get("engine"):
@@ -2583,6 +2589,22 @@ def engine_policy_for(project: dict, tela_view: dict | None, cfg: dict) -> dict:
     }
     policy.update({k: v for k, v in explicit.items() if k in policy})
     return policy
+
+
+def apply_tela_weight(vid: dict, tela: dict, tpl_over: dict | None = None) -> None:
+    """把检查点/量化/LoRA 模式写进 Tela 模板；LoRA 必须跟权重格式一起切换。"""
+    tpl_over = tpl_over or {}
+    ins = vid["1"]["inputs"]
+    ins["checkpoint"] = tpl_over.get("checkpoint") or tela["checkpoint"]
+    ins["quant"] = tpl_over.get("quant") or tela["quant"]
+    if "lora" not in tpl_over:
+        lora = tela.get("lora")
+        if lora:
+            ins["lora"] = [lora] if isinstance(lora, str) else list(lora)
+        elif "lora" in tela:
+            # 显式 checkpoint 没带 LoRA 时必须清掉模板里的旧 LoRA：
+            # 否则 INT8 的 :fold 会被套到 NVFP4（只接受 :branch）上。
+            ins.pop("lora", None)
 
 
 def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
@@ -2630,8 +2652,7 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
         for k, v in tpl_over.items():
             if k not in ("checkpoint", "quant"):
                 vid["1"]["inputs"][k] = v
-        vid["1"]["inputs"]["checkpoint"] = tpl_over.get("checkpoint") or tela["checkpoint"]
-        vid["1"]["inputs"]["quant"] = tpl_over.get("quant") or tela["quant"]
+        apply_tela_weight(vid, tela, tpl_over)
         if tela_ledger is not None:
             r_tela = tela_ledger.resolve(ledger_cfg, "tela", graph=vid)
             errs_t = [i for i in tela_ledger.verify(r_tela, vid, "tela") if i["level"] == "error"]
@@ -3140,11 +3161,14 @@ def main() -> int:
                       "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
                       "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",
                       "tela_vram_detected": bool((tela_view or {}).get("vram_detected")),
+                      # 官方超分：默认关闭；开启后由 Runner 在合并完成后调用 Tela --upscaler。
+                      "upscale": {"enabled": False, "route": "relayvsr", "scale": 2.0},
                       "tela_models": ""}
         else:
             policy = {"base_url": "http://127.0.0.1:8188", "auto_discovery": True,
                       "interactive_fallback": True, "extra_candidates": [],
-                      "comfy_input_dir": "", "comfy_output_dir": ""}
+                      "comfy_input_dir": "", "comfy_output_dir": "",
+                      "upscale": {"enabled": False, "route": "relayvsr", "scale": 2.0}}
             if tela_view:
                 # Tela 地址与 ComfyUI base_url 分开：切引擎不能继承 8188。
                 policy.update({"tela_base_url": "http://127.0.0.1:8791",

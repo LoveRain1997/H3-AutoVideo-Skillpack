@@ -103,7 +103,7 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 | `image.inpaint` | 有 | `--mask <path>[:invert\|:grow\|:feather]`、`--denoise` |
 | `audio.generate` / `audio.reference` | 有 | `--audio forced\|generate\|none\|<path>`（单值） |
 | `video.multi_audio` | **没有** | `--audio` 只接受单值 |
-| `video.upscale` / `image.upscale` | **没有** | 无 `--upscaler`；该入口 0.5.19 才有 |
+| `video.upscale` / `image.upscale` | 0.5.4 没有；0.5.19+ 有 | `--upscaler RelayVSR\|SeedVR2\|SeedVR2-7B`；本包 `tools/tela_upscale.py` 已接通，默认 dry-run |
 | `video.control_guides` | **没有** | 无 `--guides`；`--refmod` 是概念参考，语义不同 |
 
 登记里每一格的 `upstream.supported` 就是按这张表写的。**上游支持不等于本仓库可用**：还要有模板、有消费者、有真跑记录，三者缺一仍然是 `unverified`。
