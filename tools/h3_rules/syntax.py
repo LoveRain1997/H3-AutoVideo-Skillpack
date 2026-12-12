@@ -77,13 +77,24 @@ def parse_shots(body: str) -> ShotParse:
     return out
 
 
+def parse_subject_definition(line: str) -> tuple[int, str] | None:
+    """Return (number, definition) for the three official definition forms.
+
+    Canonical form is ``<Subject 1>: ...``.  ``is`` and ``supplies`` are
+    accepted for compatibility; ``=`` is deliberately not a definition form.
+    """
+    m = SUBJECT_RE.match(line)
+    if not m:
+        return None
+    return int(m.group(1)), (m.group(3) or m.group(5) or "").strip()
+
+
 def parse_subjects(body: str) -> SubjectParse:
     out = SubjectParse()
     for line in body.splitlines():
-        m = SUBJECT_RE.match(line)
-        if m:
-            number = int(m.group(1))
-            definition = (m.group(3) or m.group(5) or "").strip()
+        parsed = parse_subject_definition(line)
+        if parsed:
+            number, definition = parsed
             if number in out.definitions:
                 out.duplicates.append(number)
             else:

@@ -25,20 +25,32 @@
 
 **没有任何一项是「每次必做」；唯一必做的是留下判断。** 缺一条记录 = 没考虑过，检查器直接报错。
 
-## 2. 五个决策族
+## 2. 五个决策族（外加段级长镜头 A2）
 
 ### A. 段间连续性（`boundaries[]`）
 
 每个相邻段边界一条，`transition` 与 `addguide` 各一个决策。**只允许两档生成路线，外加硬切**：
 
 - `normal_reference`（默认）：从上一段**前部**取最多 2 张画面，与人物图、场景图一起作为普通 `<Picture N>`；不取尾帧，不指定首帧/尾帧，不要求精确姿态、支撑、机位或构图连续。段间关系由 `handoff_in/out` 与 `edit_relation` 承担。
-- `addguide`（例外）：只有导演明确设计“同一个不中断镜头”且总时长 >15 秒才使用；拆 Job 后把前一段视频送入真实接通的 `MiniMaxH3AddGuide` 引导链。工作流未接通就写 `unsupported`，不能伪称连续。
+- `addguide`（ComfyUI 例外）：只有导演明确设计“同一个不中断镜头”且总时长 >15 秒才使用；拆 Job 后把前一段视频送入真实接通的 `MiniMaxH3AddGuide` 引导链。工作流未接通就写 `unsupported`，不能伪称连续。**Tela 不用 AddGuide**：Tela 没有 `--guides`，同一 Job 内的长镜头走 `windowed_long_video`，见 A2。
 - `hard_cut` / `camera_reset` / `occlusion`：明确换观察方式；`hard_cut` 不用上一段任何画面，`camera_reset` / `occlusion` 仍可用前部普通参考图。
 - `none`：不做转场设计（通常配 `not_use`）。
 
 `camera_relation` 说明机位是否延续；`continuity_reference` 只取 `previous_early_frames` / `workflow_guide_video` / `none`。
 
 **动作连续不等于摄影机连续。** 上一段右手在胸前、下一段右手也在胸前，可以是身体状态交接；下一段从右手特写开始、沿手臂重新揭示人物，是剪辑设计（写在 `storyboard.json` 的 `cut_reason_in`）。两者可以同时成立：动作接得住，同时换机位重新构图。段内切镜不记在这里。`full_body_handoff` / `local_detail_match` 不再作为新项目的生成路线；如果只是剪辑设计，写进 `storyboard.json`，不要写成“必须尾帧续接”。
+
+### A2. 段级长镜头（`render_strategy`，不是段间路线）
+
+段间连续性回答“两段怎么接”；段级长镜头回答“这一段本身要不要在一个 Job 内不中断地生成”。两者不能互相替代。
+
+| 引擎 | 单段上限 | 超过单窗时怎么写 |
+|---|---|---|
+| ComfyUI | 15 秒 | 拆 Job；确需不中断才走 `addguide` 引导链 |
+| Tela `single_pass` | 27.125 秒（651 帧/24fps） | 不超过 27.125 秒直接单窗；超过则在同一 Job 内写 `render_strategy=windowed_long_video` |
+| Tela `windowed_long_video` | 120 秒 | 构建期按 `17j+5` 网格分窗，提示词用 `||` 一窗一块，窗口数必须与 `expected_windows` 一致；只走 `cli` 通道，`rope=global` |
+
+`windowed_long_video` 写在 `task/build-config.json` 的 `scenes[].render_strategy`（以及编译后的 Job），不写进 `creative_decisions.json` 的 `boundaries[]`；它没有“上一段/下一段”的语义。Tela 上“一个 47 秒不中断的舞蹈镜头”是一个段、一个 Job、多个窗口，不是 4 个 12 秒的段，也不是 4 段 AddGuide。
 
 ### B. 参考帧与动作起点（`reference_frames[]`）
 

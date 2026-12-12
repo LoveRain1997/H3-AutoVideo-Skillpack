@@ -11,7 +11,8 @@
 ```
 <任务目录名>/
 ├── prompts/
-│   └── seg01.md … segNN.md    # 一个 Job / 一个段一个文件，与将来的 S01… 一一对应
+│   ├── seg01.md … segNN.md    # dance / motion_transfer：一个段一个文件
+│   └── job01.md … jobNN.md    # drama：一个 Job 一个文件
 ├── reference/                 # 已确定的参考图可先放入，保留原文件名
 └── task/
     ├── drama/drama-plan.json # drama 必交
@@ -19,7 +20,8 @@
     └── knowledge_trace.json   # 舞蹈的知识溯源
 ```
 
-- `prompts/segNN.md` 必须含 `## H3 BODY (English only)` 分隔标记：标记之前是中文设计说明，不进提示词；标记之后才是英文正文。
+- **提示词文件名只有一个权威：`task/build-config.json` 的 `scenes.prompt_file`**。`project create` 已按路线写好：dance / motion_transfer 用 `prompts/seg{nn}.md`，drama 用 `prompts/job{nn}.md`。不要再按本文件的示例反向猜路线。
+- `segNN.md` / `jobNN.md` 都必须含 `## H3 BODY (English only)` 分隔标记：标记之前是中文设计说明，不进提示词；标记之后才是英文正文。
 - 不要按集、按幕合并成 `EP01.md` 之类的文件；进入执行路线时按第 2 节补齐其余文件。
 
 **哪些路线根本不建 `project.json` 目录树**（只有视频生成执行路线才建，见第 2 节）：
@@ -28,7 +30,7 @@
 |---|---|---|
 | `image_only`（只做图片分析） | 不建 | 只出分析报告 |
 | `galgame` | 不建 | `galgame.json` + `galgame_launcher.py` |
-| 只要提示词 / 编舞设计 / 反推报告 | 不建（但任务目录名与 `prompts/segNN.md` 从第一个产物起就按本节最小骨架） | 进入执行路线时只补文件、不迁移 |
+| 只要提示词 / 编舞设计 / 反推报告 | 不建（但任务目录名与提示词文件名从第一个产物起就按本节最小骨架） | 进入执行路线时只补文件、不迁移 |
 
 教训：三集提示词先落在自由命名的 `h3-drama-office/`，按集合并、没有分隔标记；进入执行路线后只能另建任务目录并把 13 段全部重新拆分，旧目录成了弃稿。
 
@@ -45,7 +47,8 @@
 │   ├── audio/                 # 音频切片 s01.mp3 … sNN.mp3（build.py 从 task/ 拷入）
 │   └── S01.mp4 … SNN.mp4      # 段产物（Runner 写，禁止手放）
 ├── prompts/
-│   └── seg01.md … segNN.md    # 每段提示词，必须含 "## H3 BODY (English only)" 分隔标记
+│   ├── seg01.md … segNN.md    # dance / motion_transfer：每段提示词
+│   └── job01.md … jobNN.md    # drama：每个 Job 提示词
 ├── task/
 │   ├── cuts_manifest.json     # 切段清单（id/start_s/end_s/file/section/lead/outfit）
 │   ├── generate_design.py     # 可选：任务特定的分段设计稿生成器，不是模板（内容因任务而异）
@@ -78,7 +81,8 @@
 | 对象 | 规则 | 例 |
 |---|---|---|
 | 段 ID | `S` + 两位序号 | S01、S11 |
-| 段提示词 | `seg` + 两位序号 + `.md` | seg01.md |
+| 段提示词（dance / motion_transfer） | `seg` + 两位序号 + `.md` | seg01.md |
+| Job 提示词（drama） | `job` + 两位序号 + `.md` | job01.md |
 | 音频切片 | 小写 `s` + 两位序号 + `.mp3` | s01.mp3 |
 | 段视频产物 | 段 ID + `.mp4` | S01.mp4 |
 | 图槽 | `reference/` 下原文件名 | 璃月夜色中的双姝 cosplay.png |
@@ -90,7 +94,7 @@
 - **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。Tela 模板下 `video_input` 只指向 `ref_video_0`（动作引导 / 普通参考视频）；`chain_last_frame`（末帧续接）已废弃。普通连续性取上一段前部最多 2 张普通参考图；单一任务内的长镜头改用 `windowed_long_video`，跨 Job 同步音画延续才用 ComfyUI AddGuide。见 `skills/python-script-generator/references/tela-engine.md`。
 
 - **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。
-- **project.json 铁律**：它是产物不是源文件。改提示词→改 `prompts/segNN.md`；改分段→改 `cuts_manifest.json`；改图槽/音频→改 `task/build-config.json`；然后重跑 `python task/build.py`。禁止直接编辑 project.json。
+- **project.json 铁律**：它是产物不是源文件。改提示词→改 `scenes.prompt_file` 指向的文件（dance/motion=`prompts/seg{nn}.md`，drama=`prompts/job{nn}.md`）；改分段→改 `cuts_manifest.json`；改图槽/音频→改 `task/build-config.json`；然后重跑 `python task/build.py`。禁止直接编辑 project.json。
 - **短剧的段就是 Job**：`task/drama/drama-plan.json` 的 `jobs[].job_id` 即段 ID（S01…），`jobs[].duration_seconds` 即段秒数。改镜头或分段 → 改 `drama-plan.json`，再重跑 `task/build.py`。
 - **禁止再造一次性脚本**（`_boot_server.py` 教训）：启动一律用一键脚本；agent 代跑等价命令见 `cf-server-bootstrap.md`。
 

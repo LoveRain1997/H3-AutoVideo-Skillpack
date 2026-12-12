@@ -73,6 +73,29 @@ class ProjectCreateTests(unittest.TestCase):
         self.assertFalse((target / "启动工程台.bat").exists())
         self.assertTrue((target / "一键启动.bat").is_file())
 
+    def test_accept_route_locks_capability_route_without_lying(self):
+        target = self.projects / "accepted_route"
+        code, out = run_cli(self.home, "project", "create", str(target),
+                            "--template", "dance", "--engine", "auto",
+                            "--accept-route", "--json")
+        self.assertEqual(code, 0, out)
+        cfg = json.loads((target / "task/build-config.json").read_text(encoding="utf-8"))
+        self.assertEqual("capability_route_accepted", cfg["engine_selected_by"])
+        self.assertEqual("capability_route_accepted", cfg["engine_lock"]["selected_by"])
+        self.assertEqual("CAPABILITY_ROUTE", cfg["engine_lock"]["authority"])
+        self.assertEqual("CONFIRMED", cfg["engine_lock"]["status"])
+        self.assertTrue(cfg["engine_lock"]["locked"])
+        self.assertIn("用户授权", cfg["engine_lock"]["reason"])
+
+    def test_accept_route_rejects_explicit_engine(self):
+        target = self.projects / "bad_accept"
+        code, out = run_cli(self.home, "project", "create", str(target),
+                            "--template", "dance", "--engine", "tela",
+                            "--accept-route")
+        self.assertEqual(code, 2, out)
+        self.assertIn("只能与 --engine auto", out)
+        self.assertFalse((target / "task").exists())
+
     def test_drama_skeleton_uses_job_prompts(self):
         target = self.projects / "drama_001"
         code, out = run_cli(self.home, "project", "create", str(target),

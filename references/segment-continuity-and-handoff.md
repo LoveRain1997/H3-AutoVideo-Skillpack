@@ -68,7 +68,7 @@ A usable hand-off describes at minimum:
 - remaining body/hair/skirt/sleeve momentum;
 - camera's final physical position and composition if the next segment must match it.
 
-The next segment re-establishes the hand-off state as its opening, then continues the movement. In a normal seam this is done through `handoff_in` + ordinary early-frame references + camera design; it does **not** require repeating the previous segment's final frame or copying its camera. Do not return to a neutral stance, add a fresh introductory pose or restart the phrase unless the musical/directorial plan explicitly calls for it. Only a genuinely uninterrupted shot over 15s uses a real, wired AddGuide chain.
+The next segment re-establishes the hand-off state as its opening, then continues the movement. In a normal seam this is done through `handoff_in` + ordinary early-frame references + camera design; it does **not** require repeating the previous segment's final frame or copying its camera. Do not return to a neutral stance, add a fresh introductory pose or restart the phrase unless the musical/directorial plan explicitly calls for it. Only a genuinely uninterrupted shot over the engine's single-window limit uses a real continuity route: ComfyUI uses a wired AddGuide chain; Tela uses `render_strategy=windowed_long_video` inside the same Job.
 
 ### Local clocks and music
 
@@ -79,7 +79,7 @@ Each segment's H3 timeline begins at local zero. The source-global position is k
 1. **Body-state hand-off**: the next part re-establishes the same supporting foot, weight, orientation and momentum, then continues. Camera may be redesigned.
 2. **Local-detail match**: the previous segment ends on a chosen hand/wrist/face/hair/costume detail in motion; the next begins on that same detail and motion vector, then reveals the body. Use only when explicitly designed; do not confuse it with exact pose continuation.
 
-Neither relationship selects a generation technique by itself. Normal continuity uses ordinary early-frame references; AddGuide is a separate exception for one uninterrupted shot over 15s.
+Neither relationship selects a generation technique by itself. Normal continuity uses ordinary early-frame references. An uninterrupted shot over the engine's single-window limit is a separate exception: ComfyUI uses AddGuide across Jobs; Tela uses `windowed_long_video` within one Job.
 
 ### Segment self-containment
 

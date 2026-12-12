@@ -119,6 +119,8 @@ python dance-quality-system/check_composition.py check dance-quality-system/exam
 python -m pytest dance-quality-system/tests -q
 ```
 
+时长上限按引擎：不传 `--engine` 时，从最近的 `project.json` / `task/build-config.json` 自动读取；没有工程事实按 ComfyUI 15 秒。Tela 项目可显式传 `--engine tela`：`single_pass` 上限 27.125 秒，超过时必须在段上写 `render_strategy=windowed_long_video`，最长 120 秒。Tela 20 秒的单窗段是合法合同，不再被 15 秒拦下。
+
 除 `jsonschema` 外只用标准库；`contract` 与 `check` 的结构检查在缺 `jsonschema` 时返回 `CONTRACT_NOT_RUN`（fail closed，不冒充通过）。退出码：`0` 无结构错误；`1` 有结构错误；`2` 用法错误；`3` NOT_RUN。加 `--json` 得到机器可读结果。**这些状态只用于报告，不阻断提示词写作。**
 
 示例是一段 15 秒的古风慢板：C1 提沉起势 → C2 云手 → C5 拧倾亮相 → 静止一小节 → C8 连环平转 Hero，四个镜头。

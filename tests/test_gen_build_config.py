@@ -121,6 +121,69 @@ class GenBuildConfigTests(unittest.TestCase):
         self.assertTrue((root / "task/build-config.source.json").is_file())
         self.assertTrue((root / "task/build-config.bak.json").is_file())
 
+    def test_generate_preserves_tela_set_inputs_and_video_map(self):
+        root = make_project(self.tmp / "p")
+        cfg = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        cfg["workflows"] = [{
+            "file": "workflow.api.json",
+            "source": "skillpack://templates/tela/tela-video-ref2va.json",
+            "aliases": ["workflow_first.api.json"],
+            "expect_output": "1",
+            "set_inputs": {"1": {
+                "checkpoint": "minimax-h3-ref2va-nvfp4.safetensors",
+                "quant": "dit=nvfp4a8,vae-video-dec=int8",
+            }},
+        }]
+        cfg["video_workflow"] = "workflow.api.json"
+        cfg["video_map"] = {"prompt": {"node": "1", "field": "custom_prompt"}}
+        write_json(root / "task/build-config.json", cfg)
+
+        result = self.gen.generate(root, write=True)
+        self.assertTrue(result["ok"])
+        out = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        self.assertEqual("minimax-h3-ref2va-nvfp4.safetensors",
+                         out["workflows"][0]["set_inputs"]["1"]["checkpoint"])
+        self.assertEqual("dit=nvfp4a8,vae-video-dec=int8",
+                         out["workflows"][0]["set_inputs"]["1"]["quant"])
+        self.assertEqual("custom_prompt", out["video_map"]["prompt"]["field"])
+        self.assertIn("seed", out["video_map"], "generated keys must still be filled")
+
+    def test_reset_workflows_is_explicit_and_destructive(self):
+        root = make_project(self.tmp / "p")
+        cfg = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        cfg["workflows"] = [{
+            "file": "workflow.api.json",
+            "source": "skillpack://templates/tela/tela-video-ref2va.json",
+            "set_inputs": {"1": {"checkpoint": "custom.safetensors"}},
+        }]
+        cfg["video_workflow"] = "workflow.api.json"
+        write_json(root / "task/build-config.json", cfg)
+
+        result = self.gen.generate(root, write=True, reset_workflows=True)
+        self.assertTrue(result["ok"])
+        out = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        self.assertNotIn("set_inputs", out["workflows"][0])
+
+    def test_extra_tela_workflow_is_preserved(self):
+        root = make_project(self.tmp / "p")
+        cfg = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        cfg["workflows"] = [
+            {"file": "workflow_guide.api.json",
+             "source": "skillpack://templates/tela/tela-video-ref2va.json",
+             "set_inputs": {"1": {"audio": "forced"}}},
+            {"file": "workflow.api.json",
+             "source": "skillpack://templates/tela/tela-video-ref2va.json"},
+        ]
+        cfg["video_workflow"] = "workflow_guide.api.json"
+        write_json(root / "task/build-config.json", cfg)
+
+        result = self.gen.generate(root, write=True)
+        self.assertTrue(result["ok"])
+        out = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        self.assertEqual(["workflow_guide.api.json", "workflow.api.json"],
+                         [w["file"] for w in out["workflows"]])
+        self.assertEqual("workflow_guide.api.json", out["video_workflow"])
+
     def test_missing_prompt_is_an_error(self):
         root = make_project(self.tmp / "p", prompts=False)
         with self.assertRaises(self.gen.GenError) as ctx:

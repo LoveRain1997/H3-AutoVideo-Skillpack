@@ -51,7 +51,7 @@ python launcher/entry.py project run D:/H3Projects/demo            # 构建 + �
 python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 ```
 
-`--engine` 在**建工程时**选择一次：`comfyui` 不探测直接写；`tela` 仍要过四道能力门，不可用时创建直接失败（退出码 2），不留下半成品工程，也不静默换成 ComfyUI。`auto` 只允许作为创建时的能力路由入口，落盘必须是具体引擎；构建/Runner 不再接受 `auto`。`engine_lock` 记录 `selected_by / selected_at / reason / capability_snapshot_sha256 / workflow_sha256`，旧工程无锁时标 `legacy_engine_unconfirmed`，下一次生成前必须确认一次。
+`--engine` 在**建工程时**选择一次：`comfyui` 不探测直接写；`tela` 仍要过四道能力门，不可用时创建直接失败（退出码 2），不留下半成品工程，也不静默换成 ComfyUI。`auto` 只允许作为创建时的能力路由入口，落盘必须是具体引擎；构建/Runner 不再接受 `auto`。无人值守且授权 AI 按能力门选型时，用 `--engine auto --accept-route`：`engine_lock` 记 `selected_by=capability_route_accepted`、`authority=CAPABILITY_ROUTE`、`status=CONFIRMED`，不冒充“用户显式指定”。`engine_lock` 记录 `selected_by / selected_at / reason / capability_snapshot_sha256 / workflow_sha256`，旧工程无锁时标 `legacy_engine_unconfirmed`，下一次生成前必须确认一次。
 
 工程内的 `H3AutoVideo.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时契约是：无参数 = 构建 + 生成，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
 
