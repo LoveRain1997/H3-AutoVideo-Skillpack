@@ -3040,7 +3040,10 @@ def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
              else (f"{out.get('fps', 24)}fps（当前规则默认）")),
         line("参考图片", f"支持 {slots} 槽" if isinstance(slots, int) else None,
              (f"占位字段 ref_image_0..{max(0, slots - 1)}，按 reference-map 依次注入，实际用几路由每段素材决定"
-              if engine == "tela" else "节点 autogrow，真正能吃几条由连线决定；槽位角色由 reference-map 定义")),
+              if engine == "tela" and isinstance(slots, int)
+              else ("Tela 模板未声明参考图槽数，按模板实际占位注入"
+                    if engine == "tela"
+                    else "节点 autogrow，真正能吃几条由连线决定；槽位角色由 reference-map 定义"))),
         line("动作/舞蹈引导视频",
              (f"已接 {guides_cap} / {cf_max} 条" if cf_max is not None and isinstance(guides_cap, int)
               else (f"支持 {guides_cap} 条" if isinstance(guides_cap, int) and guides_cap > 0
