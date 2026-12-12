@@ -219,16 +219,24 @@ def check_plan(plan: dict, catalog: dict, *, engine: str | None = None,
     return issues
 
 
-def _lora_specs(profile: dict) -> list[str]:
-    out: list[str] = []
+def _lora_specs(profile: dict) -> list[dict]:
+    """Profile 的 LoRA 声明 → 参数账本认识的 LoRA 对象。
+
+    不能在这里拍平成 `file:strength:mode` 字符串：参数账本的 loras 层要按
+    file/stem 合并字段，字符串会被直接跳过，导致 Job 级 LoRA 静默不生效。
+    """
+    out: list[dict] = []
     for lora in profile.get("loras") or []:
         if not isinstance(lora, dict) or not lora.get("file"):
             continue
         if lora.get("enabled") is False:
             continue
-        strength = lora.get("strength", 1.0)
-        mode = lora.get("mode") or "fold"
-        out.append(f"{lora['file']}:{strength}:{mode}")
+        out.append({
+            "file": lora["file"],
+            "strength": lora.get("strength", 1.0),
+            "mode": lora.get("mode") or "fold",
+            "enabled": True,
+        })
     return out
 
 
@@ -288,7 +296,8 @@ def _resolve_selection(sel: dict, profile: dict, engine: str) -> dict:
             out["model"]["dwd_adapter"] = adapter["file"]
         else:
             out["adapter"] = dict(adapter)
-    return {k: v for k, v in out.items() if v not in (None, {}, [])}
+    return {k: v for k, v in out.items()
+            if k == "loras" or v not in (None, {}, [])}
 
 
 def apply_to_build_config(cfg: dict, resolution: dict) -> dict:
@@ -344,8 +353,10 @@ def _merge_layer(layer: dict, res: dict) -> None:
             if value is not None:
                 target.setdefault(key, value)
     loras = res.get("loras")
-    if loras:
-        layer.setdefault("loras", list(loras))
+    if isinstance(loras, list):
+        # 显式空列表也是决策：它表示「这个 Job 清除项目默认 LoRA」。
+        # 只在 truthy 时写入会把空列表吞掉，Job 继续继承上面的 Pika LoRA。
+        layer["loras"] = list(loras)
 
 
 def candidate_profiles(catalog: dict, engine: str, requirements: dict | None = None,

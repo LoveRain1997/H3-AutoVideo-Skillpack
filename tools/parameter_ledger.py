@@ -141,6 +141,18 @@ def expand_layer(layer: dict, source: str) -> dict:
                 out[f"model.{mk}"] = {"value": val, "mapping": mapping,
                                       "note": note, "source": source}
             continue
+        if key == "sampler" and isinstance(raw, dict):
+            # model-plan 的解析结果把 sampler 写成嵌套对象；账本的参数 ID 是
+            # sampler.name / sampler.steps / sampler.cfg / sampler.shift。
+            # 不展开就会把整个 sampler 当成一个无映射对象，Job 采样参数静默失效。
+            for sk, sv in raw.items():
+                if sk not in ("sampler", "name", "steps", "cfg", "shift"):
+                    continue
+                val, mapping, note = _value_and_meta(sv)
+                pid = "sampler.name" if sk in ("sampler", "name") else f"sampler.{sk}"
+                out[pid] = {"value": val, "mapping": mapping,
+                            "note": note, "source": source}
+            continue
         if key == "loras" and isinstance(raw, list):
             continue                      # LoRA 单独合并（按文件 stem 逐个字段）
         val, mapping, note = _value_and_meta(raw)
@@ -368,9 +380,9 @@ def resolve(ledger: dict, engine: str, *, job_id: str | None = None,
     if engine == "tela":
         enabled = [l for l in loras if l.get("enabled", True)]
         params["lora.list"] = {
-            "value": [compose_lora_spec(l) for l in enabled] if enabled else ["none"],
+            "value": [compose_lora_spec(l) for l in enabled] if enabled else [],
             "mapping": {"node": TELA_NODE, "field": "lora"},
-            "note": "Tela 的 lora 槽是 file:strength:mode 列表；空列表写 none 表示清除预置 LoRA",
+            "note": "Tela 的 lora 槽是 file:strength:mode 列表；空列表表示清除预置 LoRA",
             "source": "derived",
         }
 
@@ -460,10 +472,23 @@ def verify(resolved: dict, graph: dict | None, engine: str) -> list[dict]:
                            f"（skills/python-script-generator/references/tela-engine.md §9）。",
             })
     sampler = str(params.get("sampler.name", {}).get("value") or "")
-    if sampler.lower() == "lcm" and not [x for x in loras if x.get("enabled", True)]:
+    # 标准 FL2VA 的 6 步 lcm 不需要蒸馏 LoRA；只有 Ref2VA / 单帧路线才把
+    # 「lcm 必须配 LoRA」当硬纪律。不能一刀切套到所有视频模板上。
+    graph = graph if isinstance(graph, dict) else {}
+    is_fl2va = False
+    for node in graph.values():
+        if not isinstance(node, dict):
+            continue
+        inputs = node.get("inputs")
+        if isinstance(inputs, dict) and "first_frame" in inputs and "last_frame" in inputs:
+            is_fl2va = True
+            break
+    if sampler.lower() == "lcm" and not is_fl2va \
+            and not [x for x in loras if x.get("enabled", True)]:
         issues.append({
             "code": "PARAM_SAMPLER_REQUIRES_LORA", "level": "error", "parameter": "sampler.name",
-            "message": "lcm 采样必须配 LoRA（tela-engine.md §9）；当前没有启用的 LoRA。",
+            "message": "lcm 采样必须配 LoRA（tela-engine.md §9）；当前没有启用的 LoRA。"
+                       "标准 FL2VA 模板例外：它自带 6 步 lcm 路径，不需要蒸馏 LoRA。",
         })
     return issues
 

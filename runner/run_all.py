@@ -645,12 +645,13 @@ def make_combo_lookup(object_info_fn, cache=None):
 
 def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
            width=None, height=None, fps=24, refs=None, audio=None, source_video=None,
-           video_refs=None, chain_image=None, guide_has_audio=False,
-           combo_lookup=None, **output_cfg):
+           video_refs=None, chain_image=None, first_frame=None, last_frame=None,
+           guide_has_audio=False, combo_lookup=None, **output_cfg):
     g = copy.deepcopy(graph)
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
                 "width": width, "height": height, "fps": fps, "audio": audio,
                 "source_video": source_video, "chain_image": chain_image,
+                "first_frame": first_frame, "last_frame": last_frame,
                 "video_refs": [str(v) for v in (video_refs or [])]}
     for k in ("aspect_ratio", "megapixels", "profile", "quality_profile", "align"):
         if output_cfg.get(k) is not None:
@@ -2528,9 +2529,11 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
     int8_like = ("int8" in low_ckpt and
                  not any(t in low_ckpt for t in ("nvfp4", "int4", "w4a8", "w4a4")))
     specs = ins.get("lora") or []
-    for spec in (specs if isinstance(specs, list) else [specs]):
-        if not spec:
-            continue
+    if not isinstance(specs, list):
+        specs = [specs]
+    # `none` 是旧版账本「清空预置 LoRA」的占位；它不是文件，也不能当 LoRA 规格。
+    specs = [s for s in specs if s and str(s).strip().lower() != "none"]
+    for spec in specs:
         if prequant and int8_like:
             allowed = (":fold", ":branch", ":ref")
             if not str(spec).lower().endswith(allowed):
@@ -2540,11 +2543,11 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
             if not str(spec).lower().endswith((":branch", ":ref")):
                 pre.append(f"{label}：INT4/NVFP4 权重（{ckpt}）上的 LoRA 只能用 :branch 或 :ref，"
                            f"{spec} 会被 Tela 拒绝；不要套 INT8 的 :fold")
-    # 6 步 lcm 要蒸馏 LoRA 是视频主干的纪律（H3 视频靠 distilled LoRA 压到 6 步）。
-    # 图片主干 minimax_h3_image_pruned_bf16 自带蒸馏：矩阵 A 实测 serve 未配任何 LoRA、
-    # 默认参数即出图（3.7 s / 0.38 MP，见 core/quality/tela-compat-matrix.md），
-    # 对图片模板再要 LoRA 会逼人挂一份不兼容的视频蒸馏 LoRA。
-    if not is_image and str(ins.get("sampler") or "lcm") == "lcm" and not specs:
+    # 6 步 lcm 要蒸馏 LoRA 是 Ref2VA / 单帧视频主干的纪律。标准 FL2VA 的
+    # 6-step lcm 不需要 LoRA；不能把这条规则一刀切到首尾帧模板。
+    is_fl2va_route = "first_frame" in ins and "last_frame" in ins
+    if not is_image and not is_fl2va_route \
+            and str(ins.get("sampler") or "lcm") == "lcm" and not specs:
         pre.append(f"{label}：6 步 lcm 必须配蒸馏 LoRA（Tela 纪律）；去掉 LoRA 就把 sampler "
                    f"改成 euler 并给 knots")
 
@@ -3384,8 +3387,8 @@ INTERACTIVE_RUN = True
 
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, source_video=None, video_refs=None,
-            chain_image=None, guide_has_audio=False, kinds=("images",),
-            node_key="image_output", retry_failed=False, run_id=None):
+            chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
+            kinds=("images",), node_key="image_output", retry_failed=False, run_id=None):
     global LAST_RUN_SKIPPED
     LAST_RUN_SKIPPED = False
     target = Path(target)
@@ -3479,7 +3482,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     else:
         g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                    refs=refs, audio=audio, source_video=source_video, video_refs=video_refs,
-                   chain_image=chain_image, guide_has_audio=guide_has_audio,
+                   chain_image=chain_image, first_frame=first_frame, last_frame=last_frame,
+                   guide_has_audio=guide_has_audio,
                    combo_lookup=make_combo_lookup(client.object_info),
                    width=(cfg_defaults.get("width")), height=(cfg_defaults.get("height")),
                    fps=cfg_defaults.get("fps", 24),
@@ -4540,6 +4544,16 @@ def main():
         for rf in sc.get("ref_files") or []:
             if not (BASE / rf).is_file():
                 pre.append(f"视频段 {sid} 参考图不存在：{rf}")
+        for key in ("first_frame", "last_frame"):
+            fp = sc.get(key)
+            if not fp:
+                continue
+            p = Path(str(fp))
+            p = p if p.is_absolute() else BASE / p
+            if not p.is_file():
+                pre.append(f"视频段 {sid} 的 {key} 不存在：{fp}")
+            elif engine == "tela":
+                tela_check_ext(str(fp), f"视频段 {sid} 的 {key}", TELA_IMAGE_EXTS, pre)
         if sc.get("audio_file") and not (BASE / sc["audio_file"]).is_file():
             pre.append(f"视频段 {sid} 音频不存在：{sc['audio_file']}")
     check_reference_resolution(cfg, cfg.get("scenes") or [], pre)
@@ -4817,6 +4831,19 @@ def main():
             smap = scene_map(sc)
             ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] \
                 + [BASE / p for p in (sc.get("ref_files") or [])]
+            # 首尾帧是 Job 级独立槽，不在 ref_files 里。Tela 的 I2VA/L2VA/FL2VA
+            # 模板靠这两个字段；不接线就会「有声明、实际按纯提示词生成」。
+            first_img = last_img = None
+            if sc.get("first_frame"):
+                first_img = Path(str(sc["first_frame"]))
+                first_img = first_img if first_img.is_absolute() else BASE / first_img
+                if not first_img.is_file():
+                    fail(f"视频段 {sid} 的首帧不存在：{sc['first_frame']}")
+            if sc.get("last_frame"):
+                last_img = Path(str(sc["last_frame"]))
+                last_img = last_img if last_img.is_absolute() else BASE / last_img
+                if not last_img.is_file():
+                    fail(f"视频段 {sid} 的末帧不存在：{sc['last_frame']}")
             # 运行时参考帧：把构建期预留的 pending 占位路径替换为真实截图。
             # 只在声明了 runtime_refs 的段产生对源 Job 的依赖；其余段原样通过。
             if rr_doc:
@@ -5051,6 +5078,8 @@ def main():
                       "ar": cfg_defaults.get("aspect_ratio"), "mp": cfg_defaults.get("megapixels"),
                       "align": cfg_defaults.get("align"), "fps": cfg_defaults.get("fps"),
                       "refs": [sha256_file(p) for p in ref_paths],
+                      "first_frame": sha256_file(first_img) if first_img else None,
+                      "last_frame": sha256_file(last_img) if last_img else None,
                       "audio": sha256_file(af) if af else None,
                       "video_refs": [sha256_file(p) for p in extra_vids] or None,
                       "video_ref": sha256_file(vf) if vf is not None else None,
@@ -5079,7 +5108,8 @@ def main():
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
                         seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
                         source_video=video_name, video_refs=tela_vids or None,
-                        chain_image=chain_image, guide_has_audio=guide_has_audio,
+                        chain_image=chain_image, first_frame=first_img,
+                        last_frame=last_img, guide_has_audio=guide_has_audio,
                         kinds=kinds, node_key="video_output", retry_failed=args.retry_failed,
                         run_id=run_id)
             if monitor and not LAST_RUN_SKIPPED:

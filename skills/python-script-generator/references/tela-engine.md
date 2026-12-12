@@ -72,12 +72,20 @@ Tela 特有的写法只有下面几条。
 | FL2VA 首帧 + 尾帧，严格起止姿态 | `tela-video-fl2va` | `first_frame`、`last_frame` |
 | I2V 单起始画面 | `tela-video-i2va` | `first_frame` |
 | 只有结束画面 | `tela-video-l2va` | `last_frame` |
-| pi-H3 1.5 DWD 4-step | `tela-video-fl2va` + `dwd_adapter` + `sampler=piflow` | `first_frame` / `last_frame`；不支持多参考 |
+| pi-H3 1.5 DWD 4-step | `tela-video-fl2va` + `dwd_adapter` + `sampler=piflow` | `first_frame` / `last_frame`；官方 FL2VA INT8 基座 + `pi_h3_1_5_4step_*`；不支持多参考 |
+| pi-H3 1.0 DWD 4-step（legacy） | `tela-video-fl2va` + `dwd_adapter` + `sampler=piflow` | `first_frame` / `last_frame`；hybrid INT8 基座 + `pi_h3_4step_*`；本机已实测 |
+| pi-H3 1.5 / 1.0 DWD 2-step | 同上 | 1.5 与 1.0 的 2-step Adapter 不通用；1.5 本机未装，1.0 已实测 |
 | pi-H3 1.5 Video VAE Adapter | `tela-video-fl2va` + 普通 `lora` | 保留完整 Video VAE 解码 |
 
 模板只是 Model Profile 的执行落点；不允许 Profile 选了 FL2VA / pi-H3，构建或迁移又偷偷回退到
 Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充。提示词里的 `<Picture N>` / `<Video N>` /
 `<Audio N>` 标签决定注入哪些槽，槽位由 `video_map.image_input` 与模板实际槽位共同定位。
+
+**pi-H3 1.5 与 1.0 不能混名**：上游 `ComfyUI-MiniMax-H3-pi-H3-Workflow` 的 1.5 工作流使用
+`minimax_h3_fl2va_pruned_int8_convrot` 基座与 `pi_h3_1_5_{2,4}step_dwd_adapter_int8_convrot`；
+1.0 legacy 使用 `pi_h3_{2,4}step_dwd_adapter_int8_convrot`。1.5 的 piFlow 调度参数是
+`max_raw_t=1.0`、`final_step_size_scale=0.5`，Tela 侧由 `sampler=piflow / steps / shift=12/3`
+落到自己的调度器；不要把 1.0 Adapter 文件名记成 1.5 的 runtime 证据。
 
 **NVFP4 条目分两类，别混**：`profiles.nvfp4` 的 `minimax-h3-ref2va-nvfp4`（Tela 原生，16GB 档自动选中，仅 Ref2VA）与 `minimax-h3-fl2va-nvfp4`（Tela 原生，仅 FL2VA，`never_auto_files` 排除，需显式指定）是**按模式拆开的 Tela 原生权重**；`profiles.nvfp4_hybrid` 的 `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 是 ComfyUI 打包融合权重，**Tela 不能加载，`auto_select=false`，仅留作来源记录**。INT4 同理：ref2va / fl2va 两份互不通用，`never_auto_select` 排除，只能显式 `--profile int4`。只装了 `fl2va-nvfp4` 或 INT4 时，`resolve-ref2va` 直接报无兼容 Ref2VA checkpoint，不会悄悄按模式拼权重。Runner 对“拿 ref2va-nvfp4 跑 first_frame/last_frame”或反向误配只在日志里“提醒（不阻断）”，任务照跑（用户 2026-12-09 定）；“工程里同时出现两份模式专用 NVFP4”仍会拦，因为一个 serve 只装一份权重。**硬件边界**：NVFP4 只有 RTX 50 系（sm_120 / sm_121）能跑——NVFP4 是 Blackwell 引入的格式，真 kernel 需要 Blackwell 的 FP4 tensor core（NVIDIA 技术博客 https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference/ ；平台表把 NVFP4 标为 `SM100+`，https://nvidia.github.io/TensorRT-Edge-LLM/0.6.0/developer_guide/getting-started/supported-models.html ）；RTX 40 系（sm_89，Ada 只有 FP8 tensor core）、更老的 NVIDIA 卡和 AMD（无 CUDA compute capability）一律用普通 INT8 融合主干。AMD 上 `tela doctor` 给不出 cc，NVFP4 候选直接被 `requires_cc` 拒绝；Tela 官方 fatbin 也只覆盖 NVIDIA sm_86 / sm_89 / sm_120。非 Blackwell 机器显式 `check --profile nvfp4` 会被探针直接拦下。**Tela 官方只支持 sm_86 / sm_89 / sm_120 / sm_121；sm_75（Turing / RTX 20）与 sm_80（A100/H100）明确不支持**，`doctor` 会把它们标成 `untested`，本包按官方 README 额外对 `sm_75/80` 判死；`untested` 不会自动选模，也不能靠“CUDA 可用”冒充 READY。
 

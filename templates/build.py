@@ -2787,6 +2787,106 @@ def apply_tela_weight(vid: dict, tela: dict, tpl_over: dict | None = None) -> No
             ins.pop("lora", None)
 
 
+def _tela_graph_mode(graph: dict) -> str:
+    ins = ((graph.get("1") or {}).get("inputs") or {})
+    if "first_frame" in ins and "last_frame" in ins:
+        return "fl2va"
+    if "first_frame" in ins:
+        return "i2va"
+    if "last_frame" in ins:
+        return "l2va"
+    if any(str(k).startswith("ref_image_") for k in ins):
+        return "ref2va"
+    return ""
+
+
+def stage_tela_native_modes(project: dict, root: Path, cfg: dict, graphs: dict,
+                            writes: dict, repo: Path) -> list[str]:
+    """原生 engine=tela 工程：按每个 Job 的 generation_strategy.mode 准备模板。
+
+    ComfyUI→Tela 的视图逻辑在 stage_tela_dual_engine；原生 Tela 之前只读一份
+    顶层模板，导致 S02/S03 声明 fl2va 仍按 Ref2VA 模板跑。这里补同一套
+    「一模式一份模板 + 段级 video_workflow/video_map」，但不改写 project.json
+    的引擎语义，也不生成 project.tela.json。
+    """
+    notes: list[str] = []
+    declared = {_tela_declared_mode(project)}
+    declared.update(_tela_declared_mode(sc) for sc in (project.get("scenes") or [])
+                    if isinstance(sc, dict))
+    declared.discard("")
+    if not declared:
+        # 没有 generation_strategy 的旧工程保持原行为：只读顶层模板，
+        # 让 precheck 继续按原始 video_map 报「字段不存在」，不在这里静默重写。
+        return notes
+    modes_used: list[str] = []
+    for sc in project.get("scenes") or []:
+        if isinstance(sc, dict):
+            mode = tela_mode_of(project, sc)
+            if mode not in modes_used:
+                modes_used.append(mode)
+    default_mode = tela_mode_of(project)
+    if not _tela_declared_mode(project) and modes_used:
+        default_mode = modes_used[0]
+    if default_mode not in modes_used:
+        modes_used.insert(0, default_mode)
+
+    top_name = str(project.get("video_workflow") or "")
+    top_graph = graphs.get(top_name) or {}
+    if not top_graph or not is_tela_template(top_graph):
+        # 顶层不是 Tela 模板：让后面的 precheck 报原始错误，
+        # 不在这里用 checkpoint 缺失掩盖「ComfyUI 工作流不能用于 Tela」。
+        return notes
+    top_ins = ((top_graph.get("1") or {}).get("inputs") or {})
+    tela = {"checkpoint": top_ins.get("checkpoint"), "quant": top_ins.get("quant")}
+    if not tela["checkpoint"] or not tela["quant"]:
+        raise BuildError("原生 Tela 工程缺少顶层模板的 checkpoint / quant，无法按 Job 切换生成模式")
+    wfs = [w for w in (cfg.get("workflows") or []) if isinstance(w, dict)]
+    overrides = ((wfs[0].get("set_inputs") or {}).get("1") or {}) if len(wfs) == 1 else {}
+    tpl_over = {k: v for k, v in overrides.items() if k not in ("checkpoint", "quant")}
+
+    vid_by_mode: dict[str, tuple[dict, str]] = {}
+    for mode in modes_used:
+        name = f"tela/workflow_tela_{mode}.api.json"
+        if name in graphs:
+            graph = graphs[name]
+        elif mode == default_mode and top_graph and is_tela_template(top_graph) \
+                and _tela_graph_mode(top_graph) == mode:
+            graph = json.loads(json.dumps(top_graph))
+            graphs[name] = graph
+        else:
+            tpl = TELA_VIDEO_MODES[mode]
+            graph = read_json(repo / "templates" / "tela" / tpl, f"Tela 视频模板 {tpl}")
+            graphs[name] = graph
+        ins = graph.setdefault("1", {}).setdefault("inputs", {})
+        for k, v in tpl_over.items():
+            ins[k] = v
+        apply_tela_weight(graph, tela, tpl_over)
+        # 空 LoRA 是「这个 Job 不用 LoRA」的显式决策；模板没有 lora 槽时
+        # 参数账本会报 mapping field missing，Runner 也无法清掉预置 LoRA。
+        ins.setdefault("lora", [])
+        writes[root / name] = dumps(graph)
+        vid_by_mode[mode] = (graph, name)
+
+    _, top_name_for_mode = vid_by_mode[default_mode]
+    project["video_workflow"] = top_name_for_mode
+    project["video_map"] = tela_video_map_for(
+        project, project.get("video_map") or {}, mode=default_mode)
+    project["tela_checkpoint"] = tela["checkpoint"]
+    project["tela_quant"] = tela["quant"]
+    for sc in project.get("scenes") or []:
+        if not isinstance(sc, dict):
+            continue
+        mode = tela_mode_of(project, sc)
+        _check_generation_strategy(sc, mode, f"段 {sc.get('id')}")
+        sc["video_workflow"] = vid_by_mode[mode][1]
+        sc["video_map"] = tela_video_map_for(
+            project, sc.get("video_map") or {}, mode=mode)
+    if len(modes_used) > 1:
+        notes.append("原生 Tela 多模式：已按 Job 生成 "
+                     + "、".join(vid_by_mode[m][1] for m in modes_used))
+    return notes
+
+
 def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
                            repo: Path, tela: dict, ledger_cfg: dict | None = None,
                            overrides: dict | None = None) -> list[str]:
@@ -3057,6 +3157,9 @@ def main() -> int:
         profile_mod = load_repo_module(find_skillpack_root(cfg), "engine_profile")
         profile_mod.apply(project, require_image=False)
         apply_window_plans(cfg, project, notes)
+        if str(project.get("engine") or "").lower() == "tela":
+            notes.extend(stage_tela_native_modes(
+                project, root, cfg, graphs, writes, find_skillpack_root(cfg)))
         # ---- 引擎锁定合同（engine-lock/v1）----------------------------------------
         # 设计阶段、构建阶段、运行阶段必须围绕同一个引擎与同一份能力快照。
         # 旧工程没有锁时标 legacy_engine_unconfirmed，不把历史默认值伪装成用户确认。
@@ -3108,6 +3211,9 @@ def main() -> int:
         for line in route.get("warnings") or []:
             notes.append("引擎路由警告：" + line)
         if project.get("engine") == "tela":
+            # multi-checkpoint 守卫在 model-plan 解析之前执行：此时 project["model_plan"]
+            # 还没赋值，不能用它判断。以 task/model-plan.json 是否存在为准。
+            has_model_plan = (root / "task" / "model-plan.json").is_file()
             # Effective checkpoint/quant for `tela serve --checkpoint/--quant`.
             # 视频与图片本来就是两条主干（同一个 serve 按请求切模型，见
             # core/quality/tela-compat-matrix.md 矩阵 A），所以按节点类型分组核对：
@@ -3130,7 +3236,7 @@ def main() -> int:
                     quantifiers.setdefault(kind, set()).add(str(q))
             for kind, label in (("video", "视频"), ("image", "图片")):
                 if len(cps.get(kind) or ()) > 1:
-                    if project.get("model_plan"):
+                    if has_model_plan:
                         notes.append(f"Tela {label}使用了多份 checkpoint，已由 model-plan "
                                      "按 Job 声明切换：" + "、".join(sorted(cps[kind])))
                     else:
@@ -3138,7 +3244,7 @@ def main() -> int:
                                          + "、".join(sorted(cps[kind])) + "；请统一模板/set_inputs，"
                                          "或在 task/model-plan.json 里按 Job 声明切换理由")
                 if len(quantifiers.get(kind) or ()) > 1:
-                    if project.get("model_plan"):
+                    if has_model_plan:
                         notes.append(f"Tela {label}使用了多组 DiT 量化，已由 model-plan "
                                      "按 Job 声明切换：" + "、".join(sorted(quantifiers[kind])))
                     else:
