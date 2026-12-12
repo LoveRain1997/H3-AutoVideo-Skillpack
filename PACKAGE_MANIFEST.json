@@ -1652,8 +1652,8 @@
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
-      "bytes": 12971,
-      "sha256": "0fb1a7e317dc29b2a0cb51f0f2df5c93823da5d2581cc356f62d82b0426f7d6a"
+      "bytes": 13141,
+      "sha256": "86dc0559affff055bbb5524c1ec8ebecad17af332b9509d8180d6e8409b2d8de"
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
