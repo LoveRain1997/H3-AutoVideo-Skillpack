@@ -114,7 +114,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 
 纯故事、人物、世界观、小说或剧本写作不进入本节、不判引擎；一旦用户要把它做成可执行的短剧 / 视频工程，**必须在写导演设计、拆 Shot、排 Job 之前完成引擎确认与能力读取**，不能等设计完、构建时才发现引擎不支持。
 
-意图判定之后、任何素材分析之前，视频任务还要定**由谁执行**。结果写进 `project.json` 的 `"engine"`（具体引擎，不允许留 `auto`），由构建配置的 `engine` 透传。
+意图判定之后、任何素材分析之前，视频任务还要定**由谁执行**。结果写进 `task/build-config.json` 的 `"engine"`（具体引擎，不允许留 `auto`），由构建器透传进 `project.json.engine`。
 
 **先任务能力，后引擎偏好**：从用户话里提取本次必须满足的能力（普通 Ref2VA、源视频动作参考、超过 15 秒真正不中断镜头、跨 Job 音画 latent 延续、多节点后处理等），对照 `compiled-execution-context/v1` 的事实看 Tela / ComfyUI 谁能满足。Tela-first 只是普通生成时的默认偏好，不能覆盖创作需求：单一任务内的 >15 秒不中断长镜头可以由 Tela `windowed_long_video` 满足（`window_latent_carry` 限定同一任务内部的窗口携带）；跨 Job 的同步音画 latent 延续或任意多节点后处理仍只有 ComfyUI。引擎判断属于 AI 的内部调度，不向用户提问“选 ComfyUI 还是 Tela”。
 
@@ -138,4 +138,16 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 - `galgame` 永远不需要引擎判定（它不调 Runner）；Galgame 的后台生图与 `tools/gen_image.py` 只走 ComfyUI。
 - 引擎没定之前不下载、不安装任何东西；定成 Tela 后的权重下载仍要过 `FIXED_PIPELINE.md` P1 的确认门。
 - 两种引擎的模板不能混用：`engine=tela` 的任务里出现 ComfyUI 工作流（或反过来）会被构建与 Runner 直接拒绝。
+
+## 模型路线判定（第三步，导演设计完成后、写 H3 提示词之前）
+
+**Engine Lock ≠ Model Lock。** 锁定 ComfyUI / Tela 只决定执行后端，不决定每段用哪条模型路线。导演设计完成、每段的参考需求明确后，AI 按 `references/model-selection-policy.md` 读取
+`references/model-profiles/catalog.json`，为每个 Job 写出 `task/model-plan.json`：
+
+- 需要人物 / 服装 / 场景 / 道具多参考 → `h3-ref2va-int8`（或同族 Ref2VA）；
+- 需要严格首帧、尾帧或起止姿态 → `h3-fl2va-int8`；
+- 参考简单、明确起止、追求高速 → `pih3-1.5-dwd-4step`；但它在 CF / Tela 只有 `documented` 证据，必须在 Job 上写 `allow_unverified=true`，不能冒充已验证；
+- 只写 `profile_id` + `reason` + 硬需求；脚本负责检查本机权重、Adapter、显存、引擎是否真的能执行。
+
+硬需求（必须多参考、必须首尾帧、必须同一不中断镜头）不能被“更快 / 更省显存”的偏好静默降级；做不到就明确阻断或让用户选。Engine Lock 之后不允许换后端，但允许在已锁后端内按 Job 切换模型、LoRA、Adapter 与采样。
 

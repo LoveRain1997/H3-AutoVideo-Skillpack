@@ -33,7 +33,7 @@
 | 用户第一次用 / 本机缺 ComfyUI、插件或模型 | 完整安装引导，不得只丢一个下载链接；首次介绍本 skill 时主动提一句这份教程的存在 | `COMFYUI_SETUP_GUIDE.md` |
 | 要装或下载任何东西（ComfyUI 或 Tela） | 先出缺失清单 → 给用户看并明确问「是否安装这些（约 XX GB）？」→ 用户明确同意后才执行；**沉默不算同意，不得自己加 `--confirmed`** | `tools/setup_comfyui.py plan/apply`、`tools/setup_tela.py plan/apply`、`TELA_SETUP_GUIDE.md` |
 | 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；用户给了图则不启用 | `IMAGE_GEN.md` |
-| 要把故事/创意做成可执行视频、短剧或提交生成 | 在写导演设计、拆 Shot、排 Job **之前**先读创作需求，提取必须满足的画面与生成能力；**任务能力匹配优先于引擎偏好**。再结合本机能力门选择引擎与工作流并锁定：普通生成可走 Tela-first；Tela 的单一任务长镜头走 `windowed_long_video`，跨 Job 同步音画延续或任意多节点后处理等 Tela 不提供的能力才选 ComfyUI 并自主派生工作流。不得把“选 ComfyUI 还是 Tela”作为问题抛给用户；只有安装下载、覆盖删除或创作结果实质取舍才询问 | `references/user-intent-to-director.md`、`references/compiled-execution-context.md`、`skills/intent-router/SKILL.md` |
+| 要把故事/创意做成可执行视频、短剧或提交生成 | 在写导演设计、拆 Shot、排 Job **之前**先读创作需求，提取必须满足的画面与生成能力；**任务能力匹配优先于引擎偏好**。先结合本机能力门选择引擎并锁定；引擎锁定不等于模型锁定——再按 `references/model-selection-policy.md` 为每个 Job 写出 `task/model-plan.json`（Ref2VA / FL2VA / pi-H3、checkpoint、Adapter、LoRA、采样），硬需求不能被速度偏好降级。普通生成可走 Tela-first；Tela 的单一任务长镜头走 `windowed_long_video`，跨 Job 同步音画延续或任意多节点后处理等 Tela 不提供的能力才选 ComfyUI 并自主派生工作流。不得把“选 ComfyUI 还是 Tela”作为问题抛给用户；只有安装下载、覆盖删除或创作结果实质取舍才询问 | `references/user-intent-to-director.md`、`references/compiled-execution-context.md`、`references/model-selection-policy.md`、`skills/intent-router/SKILL.md` |
 | 只做分析 / 提示词 / 编舞设计 / 反推报告 / Galgame 纯文本 | **一律不碰引擎服务**：不判引擎、不探测、不启动、不索取工作流 | — |
 | 用户要求实际提交图片/视频生成 | 才检查/启动引擎服务；停止时按各自的停止契约（ComfyUI：`/interrupt` + 清队列；Tela：删排队任务 + 关启动窗口） | `skills/python-script-generator/references/cf-server-bootstrap.md`、`skills/python-script-generator/references/tela-engine.md` |
 | 要实际生成视频且各段用不同 API | 按输入槽位与特殊能力选 API，列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭）；**只做提示词/编舞/设计、只要反推报告的任务跳过本项**；Tela 路线没有这一步 | `skills/python-script-generator/references/per-segment-api.md` |
@@ -126,7 +126,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 | 事实与权责 | `core/README.md` + `task/common/`（user-contract / canon / reference-registry） | 硬约束、Canon 事实、逐维参考权威 |
 | 导演规划 | `skills/drama-director/SKILL.md`（全文）+ `schemas/drama-plan-v2.schema.json` | `task/drama/drama-plan.json`（v2） |
 | 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词写完） | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；N_* 与 NOTE 交 AI 判断 |
-| 独立评审（一轮建议） | `core/schemas/review-report.schema.json` | review-report/v1；只提建议，不写 approved 门，不阻断 |
+| 独立评审（一轮建议） | `core/schemas/review-report.schema.json` | review-report/v2；只提建议，不写 approved 门，不阻断 |
 | H3 编译 | `skills/h3-multimodal-prompt/SKILL.md` §9 | 逐 Job H3 提示词；可自由读取计划与上下文，无批准前置 |
 
 **旧计划（`task/director_plan.json` v1–v3、D0–D6、决策卡、拉片候选检索）全部为 migration-only**：`python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>`；输入只读、迁出即 `needs_review`、旧 approve 不自动继承。拉片研究原文在 `research-archive/drama-lapian-research/`（非规范性参考，按需读取，不是流程步骤）。
@@ -174,10 +174,10 @@ AGENT_START_HERE → intent-router 判定任务类型
 - [ ] 我的 `used_chains` 台账里有没有重复编号？
 - [ ] 每个镜头都答得出「为什么此刻要看这个」吗？段内切镜各有理由，跨生成边界的同一镜头两边机位一致吗？（**不以「每段一个运镜」为标准**：Segment 是生成窗口，Shot 是导演镜头，一段可以一镜到底也可以多个镜头）
 - [ ] 我的 H3 提示词里有没有来源不明的自创动作词？
-- [ ] 短剧：`task/drama/drama-plan.json` 的 JSON / Schema / 时间码格式合法吗？每个 Job 的镜头引用是否指向真实 Shot，多镜头 Job 是否按 `[Shot n]` 顺序写清？**不要求 approved 才写提示词**。
+- [ ] 短剧：进入 `drama-director` 前，`story/00-package.md` 是否存在，且带路由记录与决策状态？只有一句话/角色图时是不是先退回 `story-developer`？
 - [ ] 每个镜头都答得出「删掉它，观众会失去什么」吗？装不下的内容是拆段或推迟了，还是被压缩塞进去了？
 - [ ] 这次交付的末尾写清「进入下一阶段还缺什么」了吗？每一项都写成了明确的问题、而不是「待确认」清单吗？
-- [ ] 进了执行路线的话：构建是不是只写了 `task/build-config.json`，没有手改 `task/build.py`、`run_all.py` 或 `project.json`？
+- [ ] 进了执行路线的话：先写 `task/model-plan.json`（每 Job 的模型路线与理由），再写 `task/build-config.json`；没有手改 `task/build.py`、`run_all.py` 或 `project.json`？
 - [ ] 要实际出片的话：先按创作需求做过任务能力匹配了吗？引擎是由 AI 根据画面要求与本机能力选定、而不是抛给用户选的吗？引擎是 Tela 时，`python tools/tela_env.py check` 的缺失清单给用户看过并得到明确同意了吗（没同意就不下载）？P4 摘要里写了引擎、Tela 模板名、checkpoint / 量化 / LoRA 文件名与通道吗？
 - [ ] 仓库目录里有没有留下临时脚本、补丁、报告，或用户的原始剧本与字幕？它们应在会话工作区；提交前是否逐项核对过 `git status`？
 

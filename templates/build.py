@@ -1134,7 +1134,8 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         is_prev_product = bool(ref) and str(ref).replace("\\", "/").startswith("segments/")
         if is_prev_product and not sc.get("addguide"):
             errs.append(f"{w}: video_ref 指向上一段产物（{ref}），但本段没有写 addguide: true。"
-                        "普通连续性不接上一段视频：请取上一段前部最多 2 张普通参考图放进 ref_files；"
+                        "普通连续性不接上一段视频：需要身体状态时用 reference-map.per_segment.runtime_refs "
+                        "显式截 start/end/seconds 作普通参考图；"
                         "只有 >15 秒同一不中断镜头才允许显式 AddGuide。旧 chain_last_frame / 尾帧续接字段需要迁移。")
         if sc.get("addguide") and not ref:
             errs.append(f"{w}: 写了 addguide: true 但没有 video_ref（要接哪一段的视频？）")
@@ -1167,8 +1168,9 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         n_pics = len(files) + len(refs)
         vi = (sc.get("video_map") or vm).get("video_input")
         if isinstance(vi, dict) and vi.get("field") == "chain_last_frame":
-            errs.append(f"{w}: video_map.video_input 还是 chain_last_frame（上一段末帧图片），该字段已废弃；"
-                        "普通连续性请取前部最多 2 张普通参考图，真正连续长镜头请显式 addguide + 视频引导。")
+            errs.append(f"{w}: video_map.video_input 还是 chain_last_frame（自动末帧图片），该字段已废弃；"
+                        "需要身体状态时用 reference-map.per_segment.runtime_refs 显式截帧作普通参考，"
+                        "真正连续长镜头请显式 addguide + 视频引导。")
         used = [int(n) for n in PIC_REF.findall(sc.get("prompt") or "")]
         if used and max(used) > n_pics:
             errs.append(f"{w}: 提示词引用了 <Picture {max(used)}>，但参考图只有 {len(files) + len(refs)} 张")
@@ -1924,6 +1926,38 @@ def _reject_take_outside_overrides(cfg: dict) -> None:
                              f"请写到 scenes.overrides.<段 id>.shot_execution")
 
 
+def _native_keyframe_evidence_errors(doc: dict | None, project: dict) -> list[str]:
+    """native_keyframe 是能力声明，不是提示词开关。
+
+    只有当前引擎的真实输入槽/模板被 continuity_capability 判定为原生时间码关键帧，
+    才允许 reference-map 里写 native_keyframe。否则构建失败，避免只改提示词
+    就宣称 hard temporal control。
+    """
+    if not doc:
+        return []
+    caps = ((project.get("continuity_capabilities") or {}).get("capabilities") or {})
+    cap = caps.get("image_keyframe") or {}
+    provider = str(cap.get("provider") or "").lower()
+    native_markers = ("native", "timecode", "timecoded", "temporal_keyframe",
+                      "temporal keyframe")
+    native_ok = bool(cap.get("available")) and bool(cap.get("allowed")) and \
+        any(m in provider for m in native_markers)
+    errors = []
+    for asset in doc.get("assets") or []:
+        if not isinstance(asset, dict):
+            continue
+        if str(asset.get("keyframe_control") or "") != "native_keyframe":
+            continue
+        label = asset.get("label") or asset.get("source") or "<unknown>"
+        if not native_ok:
+            errors.append(
+                f"{label} 声明 keyframe_control=native_keyframe，但当前引擎的真实能力是 "
+                f"{provider or '未检测到关键帧输入'}；没有原生时间码关键帧输入槽，"
+                "不能把它写成 hard temporal control。请改 reference_images，"
+                "或换到已验证支持原生时间码关键帧的引擎/工作流。")
+    return errors
+
+
 def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name: str,
                                wf_graph: dict, writes: dict) -> list[str]:
     """构建期：展开段级参考继承 → 写 reference-resolution.json → 按开关注入固定提示词。"""
@@ -1957,6 +1991,10 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                      + ("…" if len(orphans) > 8 else ""))
 
     doc = load_reference_map(root)
+    native_errs = _native_keyframe_evidence_errors(doc, project)
+    if native_errs:
+        raise BuildError("原生关键帧能力声明不成立：\n"
+                         + "\n".join(f"  - {e}" for e in native_errs))
     entries_by_seg = {}
 
     if doc is not None:
@@ -2454,10 +2492,11 @@ def tela_video_map_for(project: dict, source_map: dict | None = None,
             vi.update({"field": "ref_video_0", "placeholder_field": "ref_video_{i}",
                        "source": (explicit or {}).get("source") or "video_refs"})
         elif "chain_last_frame" in asked:
-            raise BuildError("Tela 的 chain_last_frame（上一段末帧图片）已废弃：普通连续性请取上一段前部"
-                             "最多 2 张普通参考图放进 ref_files；单一任务长镜头用 "
-                             "render_strategy=windowed_long_video，跨 Job 同步音画延续才用 ComfyUI 的 "
-                             "MiniMaxH3AddGuide。旧工程按 references/generation-continuity-policy.md 迁移。")
+            raise BuildError("Tela 的 chain_last_frame（自动上一段末帧图片）已废弃：需要上一段身体状态时，"
+                             "在 reference-map.per_segment.runtime_refs 显式截 start/end/seconds，"
+                             "作普通参考图；单一任务长镜头用 render_strategy=windowed_long_video，"
+                             "跨 Job 同步音画延续才用 ComfyUI 的 MiniMaxH3AddGuide。"
+                             "旧工程按 references/generation-continuity-policy.md 迁移。")
         elif "ref_video" in asked:
             # 动作迁移/编舞复刻：引导视频必须进 ref_video_0。
             # 不能因为顶层没写 source_video 就把 segments/*.mp4 改判成续接末帧。
@@ -3031,12 +3070,21 @@ def main() -> int:
                     quantifiers.setdefault(kind, set()).add(str(q))
             for kind, label in (("video", "视频"), ("image", "图片")):
                 if len(cps.get(kind) or ()) > 1:
-                    raise BuildError(f"同一任务出现多个不兼容 Tela {label}主干 checkpoint："
-                                     + "、".join(sorted(cps[kind])) + "；请统一模板/set_inputs")
+                    if project.get("model_plan"):
+                        notes.append(f"Tela {label}使用了多份 checkpoint，已由 model-plan "
+                                     "按 Job 声明切换：" + "、".join(sorted(cps[kind])))
+                    else:
+                        raise BuildError(f"同一任务出现多个不兼容 Tela {label}主干 checkpoint："
+                                         + "、".join(sorted(cps[kind])) + "；请统一模板/set_inputs，"
+                                         "或在 task/model-plan.json 里按 Job 声明切换理由")
                 if len(quantifiers.get(kind) or ()) > 1:
-                    raise BuildError(f"同一任务出现多个不兼容 Tela {label} DiT 量化："
-                                     + "、".join(sorted(quantifiers[kind]))
-                                     + "；checkpoint 与 quant 必须成对统一，不能只改其中一个")
+                    if project.get("model_plan"):
+                        notes.append(f"Tela {label}使用了多组 DiT 量化，已由 model-plan "
+                                     "按 Job 声明切换：" + "、".join(sorted(quantifiers[kind])))
+                    else:
+                        raise BuildError(f"同一任务出现多个不兼容 Tela {label} DiT 量化："
+                                         + "、".join(sorted(quantifiers[kind]))
+                                         + "；checkpoint 与 quant 必须成对统一，不能只改其中一个")
             if cps.get("video"):
                 project["tela_checkpoint"] = sorted(cps["video"])[0]
             if quantifiers.get("video"):
@@ -3073,7 +3121,45 @@ def main() -> int:
         # ---- 参考增强与段级参考继承（配置继承，不产生产物依赖）-----------------------
         # 三件事严格分开：参考图增强（配置能力）/ 关键帧参考（槽位）/ 一镜到底（镜头设计）。
         # 继承只在配置层展开：段 N 默认继承段 N-1 的参考清单，下游可 add/remove/解除继承；
-        # 绝不抽上一段视频的末帧，也不因为继承产生任何 Job 或视频依赖。
+        # 自动末帧链不在这里发生；需要上一段身体状态时，用显式 runtime_refs 截帧（见连续性政策）。
+        # ---- AI 模型决策（model-plan）---------------------------------------------
+        # 项目锁引擎，不锁模型：AI 在 task/model-plan.json 里按 Job 选 Profile；这里只做
+        # 确定性校验并把 checkpoint / quant / adapter / sampler 合并进参数账本。
+        repo = find_skillpack_root(cfg)
+        model_plan_path = root / "task" / "model-plan.json"
+        if model_plan_path.is_file():
+            mp = load_repo_module(repo, "model_plan")
+            try:
+                mp_doc = mp.read_json(model_plan_path)
+                mp_cat = mp.load_catalog(repo)
+                mp_issues = mp.catalog_errors(mp_cat)
+                if mp_issues:
+                    raise BuildError("模型方案目录不成立：\n"
+                                     + "\n".join(f"  [{i['code']}] {i['where']}: {i['message']}"
+                                                 for i in mp_issues))
+                mp_res = mp.resolve_plan(
+                    mp_doc, mp_cat, engine=engine_name,
+                    scene_ids=[str(sc.get("id")) for sc in (project.get("scenes") or [])])
+            except Exception as exc:
+                if isinstance(exc, BuildError):
+                    raise
+                raise BuildError(f"model-plan 校验失败：{exc}") from exc
+            cfg = mp.apply_to_build_config(cfg, mp_res)
+            writes[root / "model-plan-resolution.json"] = dumps(mp_res)
+            project["model_plan"] = {
+                "file": "model-plan-resolution.json",
+                "engine": engine_name,
+                "project_default": (mp_res.get("project_default") or {}).get("profile_id"),
+                "jobs": {jid: {"profile_id": r.get("profile_id"),
+                               "engine_status": r.get("engine_status")}
+                         for jid, r in (mp_res.get("jobs") or {}).items()},
+            }
+            default_id = (mp_res.get("project_default") or {}).get("profile_id")
+            override_ids = list((mp_res.get("jobs") or {}).keys())
+            notes.append(
+                f"模型决策：项目默认 {default_id or '未指定'}；"
+                + (f"Job 单独覆盖 {', '.join(override_ids)}" if override_ids else "无 Job 单独覆盖")
+            )
         notes.extend(apply_reference_resolution(cfg, project, root, engine_name, wf_graph, writes))
 
         # ---- 全参数账本（规格 P0-2）------------------------------------------------

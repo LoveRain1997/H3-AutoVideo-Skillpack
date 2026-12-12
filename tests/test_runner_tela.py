@@ -202,12 +202,16 @@ class TelaBuildTests(UnitBase):
                          ["ref_image_0", "ref_image_2", "ref_image_10"])
 
     def test_needs_lists_checkpoint_lora_and_quant(self):
-        ckpts, loras, quant = run_all.tela_needs([video_graph(lora=[LORA + ":1.0:branch"]),
-                                                  {"1": {"class_type": "TelaVideo", "inputs": {"checkpoint": CHECKPOINT, "quant": "dit=int8,vae-video-dec=int8", "lora": [LORA + ":1.0:branch"]}}}, None])
+        ckpts, loras, adapters, quant = run_all.tela_needs([
+            video_graph(lora=[LORA + ":1.0:branch"]),
+            {"1": {"class_type": "TelaVideo", "inputs": {"checkpoint": CHECKPOINT,
+                                                          "quant": "dit=int8,vae-video-dec=int8",
+                                                          "lora": [LORA + ":1.0:branch"]}}}, None])
         self.assertEqual(ckpts, [CHECKPOINT])            # 两个模板共用同一份混合主干
         self.assertEqual(len(loras), 1)   # only the Ref2VA LoRA; fl2va template removed
         self.assertNotIn(":1.0", " ".join(loras))
         self.assertIn("int8", quant)
+        self.assertEqual(adapters, [])
 
     def test_workdir_needs_an_ascii_path(self):
         self.assertEqual(run_all.tela_workdir({"tela_workdir": str(self.tmp / "tela_work")}),
@@ -660,13 +664,12 @@ class _E2E(unittest.TestCase):
 
 
 class EndToEndServer(_E2E):
-    @unittest.skipIf(not HAS_FFMPEG, "ffmpeg 不可用：无法生成可解码视频 / 提取续接末帧")
-    def test_dance_two_segments_with_audio_and_continuation_then_rerun_skips(self):
+    @unittest.skipIf(not HAS_FFMPEG, "ffmpeg 不可用：无法生成可解码视频 / 合并")
+    def test_dance_two_segments_with_audio_then_rerun_skips(self):
         task = self.task()
         self.policy(task)
-        proj = project([scene("S01"), scene("S02", video_ref="segments/S01.mp4")], self.mock.url,
+        proj = project([scene("S01"), scene("S02")], self.mock.url,
                        video_map=AUDIO_VIDEO_MAP)
-        proj["scenes"][1]["video_map"] = CHAIN_MAP
         write_json(task / "project.json", proj)
         code, out = run_runner(task)
         self.assertEqual(code, 0, out)
@@ -683,15 +686,11 @@ class EndToEndServer(_E2E):
         self.assertEqual((posts[0]["frames"], posts[0]["width"], posts[0]["height"]), (73, 672, 1184))
         self.assertEqual(posts[0]["seed"], 336)
         self.assertEqual(posts[0]["model"], CHECKPOINT)
-        self.assertEqual(posts[1]["refs"][:2] + posts[1]["refs"][3:], [a, b, mp3])
-        chain = posts[1]["refs"][2]
-        self.assertTrue(chain.endswith(".png:672x1184"), chain)
-        self.assertEqual(Path(chain.rsplit(":", 1)[0]).resolve().parent,
-                         (self.workdir / "chain").resolve())
+        self.assertEqual(posts[1]["refs"], [a, b, mp3])
         self.assertEqual(posts[1]["audio"], "generate")     # 外部音频文件进 refs，由 tela 取代生成的音轨
         log = read_log(task)
         self.assertIn("<Picture 1>=a.png，<Picture 2>=b.png，<Audio 1>=s01.mp3", log)
-        self.assertIn("<Picture 1>=a.png，<Picture 2>=b.png，<Picture 3>=S01.mp4 末帧，<Audio 1>=s01.mp3", log)
+        self.assertEqual(log.count("S01.mp4 末帧"), 0)
         cap_doc = (task / "workflow-capability.md").read_text(encoding="utf-8")
         self.assertIn("# 能力清单（可直接发给用户）", cap_doc)
         self.assertIn("| 引擎 | Tela 模板（本次预检口径） |", cap_doc)
@@ -894,7 +893,7 @@ class EndToEndServer(_E2E):
         task = self.task()
         self.policy(task)
         write_json(task / "project.json", project(
-            [scene("S01"), scene("S02", video_ref="segments/S01.mp4", video_map=CHAIN_MAP)],
+            [scene("S01"), scene("S02", audio=False)],
             self.mock.url, video_map=AUDIO_VIDEO_MAP))
         code, out = run_runner(task, "--check")
         self.assertEqual(code, 0, out)
@@ -975,7 +974,7 @@ class EndToEndPreflight(_E2E):
         write_json(task / "project.json", proj)
         code, out = run_runner(task, "--check")
         self.assertEqual(code, 1, out)
-        self.assertIn("预检失败", out)
+        self.assertTrue("预检失败" in out or "流水线中止" in out, out)
         for n in needles:
             self.assertIn(n, out)
         self.assertEqual(self.mock.requests, [])
@@ -1012,15 +1011,15 @@ class EndToEndPreflight(_E2E):
         self.assertIn(".m4b Tela 不认", out)
         self.assertEqual(self.mock.requests, [])
 
-    def test_chain_must_point_to_an_earlier_segment(self):
+    def test_legacy_chain_field_is_rejected(self):
         self.check_fails(self.proj([dict(scene("S01", video_ref="segments/S02.mp4"), video_map=CHAIN_MAP),
                                     scene("S02", audio=False)]),
-                         "续接依赖 S02.mp4，但段 S02 排在本段之后")
+                         "chain_last_frame")
 
     def test_video_input_not_caught_by_template(self):
         self.check_fails(self.proj([scene("S01", video_ref="segments/S00.mp4")]), "但模板没有接住")
 
-    def test_guide_and_chain_targets_are_exclusive(self):
+    def test_legacy_chain_with_guide_is_rejected(self):
         task = self.task()
         tpl = tela_template()
         tpl["1"]["inputs"]["ref_video_0"] = "reference/motion.mp4"     # 模板自带引导视频
@@ -1030,7 +1029,7 @@ class EndToEndPreflight(_E2E):
             [scene("S01", video_ref="segments/S00.mp4", video_map=CHAIN_MAP)]))
         code, out = run_runner(task, "--check")
         self.assertEqual(code, 1, out)
-        self.assertIn("只能指向 ref_video_*（动作引导）或 chain_last_frame（续接）之一", out)
+        self.assertIn("chain_last_frame", out)
 
     def test_two_guide_videos_fill_two_slots(self):
         """Ref2VA 多引导视频：段级 video_refs 两个文件 → ref_video_0 / ref_video_1。

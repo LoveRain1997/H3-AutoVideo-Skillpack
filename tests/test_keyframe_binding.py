@@ -145,7 +145,20 @@ class KeyframeBindingTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("shot_id", out)
 
-    def test_native_keyframe_is_not_silently_downgraded(self):
+    def test_native_keyframe_without_engine_evidence_is_rejected(self):
+        self.reference_map([kf(1, control="native_keyframe"),
+                            kf(2, control="native_keyframe"),
+                            kf(3, control="native_keyframe")])
+        code, out = self.build()
+        self.assertEqual(code, 1, out)
+        self.assertIn("原生时间码关键帧", out)
+        self.assertIn("native_keyframe", out)
+
+    def test_native_keyframe_with_real_timecode_slot_is_accepted(self):
+        graph = dict(SOURCE_GRAPH)
+        graph["300"] = {"class_type": "SomeH3Node",
+                        "inputs": {"native_keyframe": "frames.json"}}
+        self.task.json("task/workflow_source.api.json", graph)
         self.reference_map([kf(1, control="native_keyframe"),
                             kf(2, control="native_keyframe"),
                             kf(3, control="native_keyframe")])

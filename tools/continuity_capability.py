@@ -43,8 +43,8 @@ CAPABILITY_IDS = (
 )
 
 CAPABILITY_MEANING = {
-    "image_keyframe": "图片首帧 / 末帧 / 指定帧锚定",
-    "frame_reference_chain": "上一生成结果的末帧作为下一段的图片参考",
+    "image_keyframe": "图片首帧 / 末帧 / 指定帧锚定；原生时间码关键帧必须另有输入槽证据",
+    "frame_reference_chain": "显式截取上一生成结果的一帧，作为下一段普通图片参考；自动末帧链仍禁用",
     "window_latent_carry": "单次长任务内部携带重叠窗口状态",
     "native_av_latent_continuation": "跨 Job 携带同步视频与音频 latent",
     "audio_continuation": "音频衔接方式单独声明",
@@ -65,6 +65,10 @@ FORBIDDEN_SUBSTITUTES = {
 KEYFRAME_INPUT_KEYS = (
     "first_frame", "last_frame", "first_image", "last_image",
     "start_image", "end_image",
+)
+NATIVE_KEYFRAME_KEYS = (
+    "native_keyframe", "native_keyframes", "timecoded_frames",
+    "temporal_keyframes", "keyframe_timecodes",
 )
 IMAGE_REF_PATTERN = re.compile(r"(^|\.)ref_image_\d+$")
 WINDOW_KEY_HINT = "window"
@@ -205,8 +209,19 @@ def _cf_capabilities(graph: dict, workflow_label: str | None) -> dict:
         return base
 
     # 1) image_keyframe：工作流里真的有首 / 尾帧条件输入才算。
+    #    原生时间码关键帧是更强的能力：必须有专门的时间码/关键帧输入槽，
+    #    不能拿普通 first_frame / last_frame 冒充。
+    native_kf = _hits(lambda k: k in NATIVE_KEYFRAME_KEYS)
     kf = _hits(lambda k: k in KEYFRAME_INPUT_KEYS)
-    if kf:
+    if native_kf:
+        nid, cls, k, mode = native_kf[0]
+        image_keyframe = _cap(
+            True, True,
+            f"{cls}#{nid} 的原生时间码关键帧输入 {k}",
+            [_ev(nid, cls, k, mode)],
+            None,
+        )
+    elif kf:
         nid, cls, k, mode = kf[0]
         image_keyframe = _cap(
             True, True,
@@ -218,30 +233,33 @@ def _cf_capabilities(graph: dict, workflow_label: str | None) -> dict:
         image_keyframe = _cap(
             False, False,
             "本工作流没有首 / 尾帧条件输入",
-            [f"{ev_label}: 全部节点的输入槽里没有 {', '.join(KEYFRAME_INPUT_KEYS)}"],
+            [f"{ev_label}: 全部节点的输入槽里没有 {', '.join(KEYFRAME_INPUT_KEYS)}，"
+             f"也没有原生时间码关键帧槽 {', '.join(NATIVE_KEYFRAME_KEYS)}"],
             "这份工作流没有任何节点的首 / 尾帧条件输入；"
             "要锚定首尾帧，必须把 H3 的 I2V / FL2VA 条件节点接进工作流，"
             "不能拿普通参考图槽当关键帧锚定。",
         )
 
-    # 2) frame_reference_chain：引擎层面有图片参考槽就能把上一段末帧当图片送进去；
-    #    但政策层已废弃末帧续接（普通连续性取前部最多 2 张普通参考图）。
+    # 2) frame_reference_chain：显式 runtime_refs 截取上一段的一帧作为普通图片参考是允许的；
+    #    被禁用是「自动末帧链」（chain_last_frame / tail_frame_chain），不是显式截帧本身。
     ref = _hits(lambda k: bool(IMAGE_REF_PATTERN.search(k)))
     if ref:
         nid, cls, k, mode = ref[0]
         frame_reference_chain = _cap(
-            True, False,
+            True, True,
             f"{cls}#{nid} 的 {k} 图片槽",
             [_ev(nid, cls, k, mode)],
-            "末帧图片续接已废弃：普通连续性改用上一段**前部**最多 2 张普通参考图"
-            f"（{POLICY_DOC} §1 情况 A / §2）。引擎能做 ≠ 合同允许。",
+            "只允许在 reference-map 里用 runtime_refs 显式声明 source_job / capture "
+            "（start、end 或 seconds）后截帧，并作为普通图片参考；"
+            "自动 chain_last_frame / tail_frame_chain 仍禁用。"
+            f"（{POLICY_DOC} §3）",
         )
     else:
         frame_reference_chain = _cap(
             False, False,
             "本工作流没有图片参考槽",
             [f"{ev_label}: 全部节点的输入槽里没有 ref_image_<n> 系列"],
-            "这份工作流没有图片参考槽，既做不了末帧图片参考链，"
+            "这份工作流没有图片参考槽，既做不了显式截帧参考，"
             "也接不了普通参考图。",
         )
 
@@ -357,21 +375,31 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
             level="runner_accepts_only",
         )
 
-    if "chain_last_frame" in ins:
+    if "ref_image_0" in ins:
+        frame_reference_chain = _cap(
+            True, True,
+            "Tela ref_image_0 普通图片槽（runtime_refs 显式截帧）",
+            [f"{ev_label}: 模板输入含 ref_image_0..N 普通参考槽"],
+            "只允许 runtime_refs 显式截帧后作为普通图片参考；"
+            "不携带 latent，不保证姿态精确复现；自动末帧链仍禁用。"
+            f"（{POLICY_DOC} §3）",
+            level="template_slot",
+        )
+    elif "chain_last_frame" in ins:
         frame_reference_chain = _cap(
             True, False,
-            "Tela chain_last_frame 槽（末帧图片）",
+            "Tela chain_last_frame 槽（旧自动末帧）",
             [f"{ev_label}: 模板输入含 chain_last_frame"],
-            "末帧图片续接已废弃：普通连续性取上一段前部最多 2 张普通参考图；"
-            f"构建期会拒绝新工程使用 chain_last_frame（{POLICY_DOC} §2）。",
+            "chain_last_frame 是旧自动末帧链，已废弃；"
+            "新工程改用 runtime_refs 显式截帧 + ref_image_N 普通参考。",
             level="template_slot",
         )
     else:
         frame_reference_chain = _cap(
             False, False,
-            "Tela 模板没有末帧图片槽",
-            [f"{ev_label}: 模板输入不含 chain_last_frame"],
-            "末帧图片续接已废弃且模板不再提供该槽。",
+            "Tela 模板没有普通参考图槽",
+            [f"{ev_label}: 模板输入不含 ref_image_0"],
+            "模板没有 ref_image_N 普通参考槽，显式截帧参考也接不进去。",
             level="absent",
         )
 

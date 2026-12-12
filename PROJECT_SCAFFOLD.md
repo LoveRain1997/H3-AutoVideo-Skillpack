@@ -91,7 +91,7 @@
 | 服务日志 | `cf-server.log`（ComfyUI，覆盖）/ `tela-server.log`（Tela，覆盖） | — |
 | Runner 状态 | `.run_state.json` | — |
 
-- **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。Tela 模板下 `video_input` 只指向 `ref_video_0`（动作引导 / 普通参考视频）；`chain_last_frame`（末帧续接）已废弃。普通连续性取上一段前部最多 2 张普通参考图；单一任务内的长镜头改用 `windowed_long_video`，跨 Job 同步音画延续才用 ComfyUI AddGuide。见 `skills/python-script-generator/references/tela-engine.md`。
+- **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。Tela 模板下 `video_input` 只指向 `ref_video_0`（动作引导 / 普通参考视频）；自动 `chain_last_frame`（末帧续接）已废弃。需要上一段身体状态时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作普通参考；单一任务内的长镜头用 `windowed_long_video`，跨 Job 同步音画延续才用 ComfyUI AddGuide。见 `skills/python-script-generator/references/tela-engine.md`。
 
 - **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。
 - **project.json 铁律**：它是产物不是源文件。改提示词→改 `scenes.prompt_file` 指向的文件（dance/motion=`prompts/seg{nn}.md`，drama=`prompts/job{nn}.md`）；改分段→改 `cuts_manifest.json`；改图槽/音频→改 `task/build-config.json`；然后重跑 `python task/build.py`。禁止直接编辑 project.json。

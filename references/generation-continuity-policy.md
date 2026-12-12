@@ -1,51 +1,118 @@
 # 生成连续性政策（Generation Continuity Policy）
 
-> 2026-12-09 定稿。舞蹈与短剧共用这一份规则，不再各自解释“段间怎么接”。
+> 2026-12-12 修订。舞蹈、短剧、动作迁移共用这一份规则。
 >
-> 一句话：**普通连续性走正常图片参考；超过锁定引擎单窗上限、且导演明确要求同一不中断镜头时，按引擎走两条路：ComfyUI 拆 Job + `MiniMaxH3AddGuide`，Tela 在同一 Job 内 `windowed_long_video`。三者不能互相替代。**
+> 一句话：**先决定这个接缝要继承什么，再决定用什么技术。关键帧/动作状态参考不是长镜头专属；只要不是彻底硬切到新场景，即使下一段换机位，也必须判断上一段结束时的身体状态要不要带过去。普通参考图、软关键帧、原生硬关键帧、真正连续长镜头是四种不同能力，不能互相冒充。**
 
 ---
 
-## 1. 两条路线，只选一条
+## 1. 先做连续性决策，不要先选技术
 
-### 情况 A：普通场景 / 普通舞蹈连续性（默认）
+每个段间接口逐项判断，七件事分开：
+
+| 维度 | 要回答的问题 | 可用手段 |
+|---|---|---|
+| 人物身份 | 还是不是同一个人 | 身份参考图 / Subject |
+| 服装状态 | 服装是否延续、是否变装、是否有破损/水渍 | 服装参考图 / 状态资产 |
+| 环境空间 | 是否同一场景、同一空间布局 | 场景主图 / 空间锚点 |
+| 身体状态 | 上一段结束时的支撑脚、重心、骨盆/躯干朝向、手位、道具是否要继承 | 姿态参考图 / `runtime_refs` 截帧 / 首尾帧 |
+| 摄影机 | 同一机位，还是有意换机位/景别/观察侧 | 摄影设计 / 真正的视频引导 |
+| 剪辑关系 | 连续动作，还是有意切镜 | Shot Timeline / `edit_relation` |
+| 声音 | 对白、环境声、音乐是否连续 | 音频交接 / 独立音频输入 |
+
+**硬切到全新场景**：可以不继承身体状态，但仍要继承同一角色的身份与服装事实。
+**同一场景内换机位、换景别、反应镜头**：摄影机可以重新设计，身体状态仍可能要继承；不能因为换了镜头就让人物回到默认站姿/跪姿重新起势。
+
+---
+
+## 2. 四种参考用途，可以同时使用
+
+| 类型 | 作用 | 典型输入 | 不保证什么 |
+|---|---|---|---|
+| A. 静态视觉锚点 | 锁人物身份、服装、场景、道具 | 人物图、服装图、场景主图、道具图 | 不保证动作、姿态、机位 |
+| B. 动作状态交接 | 让下一段从上一段有意义的身体状态开始 | 上一段视频截帧、用户姿态图，作为普通 `<Picture N>` | 普通参考是软约束，不保证精确复现支撑脚/手位 |
+| C. 多关键帧时间序列 | 同一镜头内按时间顺序给出起始/中间/峰值/结束状态 | 同一 Subject 的多张有序关键帧 | 普通多图只是软时间排序；原生时间码控制必须另有引擎证据 |
+| D. 真正连续镜头 | 观众不应感到中断，摄影机/人物/空间连续 | ComfyUI AddGuide、Tela 同 Job 窗口化 | 不是“多放几张参考图”的同义词 |
+
+一个任务可以同时用 A+B：人物图锁脸和服装，场景图锁空间，上一段结束状态图锁身体，摄影机按新设计走。它们控制不同维度，不互斥。
+
+---
+
+## 3. 情况 A：普通连续性（默认，仍要考虑动作状态）
 
 适用：
 
-- 同一支舞的相邻段落，但下一段换机位、换景别、换观察侧；
-- 同一场戏的相邻 Job，但中间有剪辑、反应镜头、视线切换、空间切换；
+- 同一支舞的相邻段落，下一段换机位、换景别、换观察侧；
+- 同一场戏的相邻 Job，中间有剪辑、反应镜头、视线切换；
 - 时间跳跃、地点变化、硬切；
 - 任何“观众应该感觉到一次剪切”的边界。
 
 做法：
 
-1. 从上一段视频的**前部**截取不超过 **2 张**画面。建议取时长的 10% 与 30% 附近，不要取最后一帧。可直接用 `python tools/extract_early_refs.py segments/S01.mp4 --out-dir reference/continuity`。
-2. 这 2 张图与人物图、场景图一起，按普通 `<Picture N>` 送进 Ref2VA。
-3. AI 导演在 `reference-map.json` / 提示词里说明每张图负责什么：人物身份、服装、场景陈设、光线、颜色关系、空间方向。
-4. 不指定首帧、尾帧；不要求精确身体姿态、支撑脚、机位、构图连续。
-5. 段间关系用 `handoff_in` / `handoff_out` 与 `edit_relation` 写：人物位置、视线、朝向、道具、情绪、声音状态。画面怎么接由剪辑设计决定。
+1. **先判断身体状态是否要继承。** 舞蹈、打斗、连续表演、刚坐下/刚拿起道具/刚推开门这类接缝，默认要判断；不能只继承场景。
+2. 需要继承时，从上一段视频选**有意义的状态帧**：动作结束姿态、支撑脚切换点、道具离手/入手点、转身到一半的峰值，而不是机械取 10%/30%。
+3. 用 `runtime_refs` 显式声明截帧：
+   ```json
+   {
+     "source_job": "S01",
+     "source_type": "generated_video_frame",
+     "capture": {"mode": "end"},
+     "authority": ["body_pose", "prop_state"],
+     "inherit_camera": false,
+     "required": true
+   }
+   ```
+   `capture.mode` 支持 `start` / `end` / `seconds`。`end` 是“显式截取上一段最后一帧作为普通参考”，不是旧的自动末帧链。
+4. 这张图与人物图、场景图一起，按普通 `<Picture N>` 送进 Ref2VA 或对应多参考模式，并在提示词里写清它只负责身体状态/道具状态，不继承机位、构图、光线。
+5. 不需要继承身体时，才回到“前部空间参考”：从上一段前部取不超过 2 张，说明只负责空间、陈设、光线、颜色关系。
+6. 段间关系用 `handoff_in` / `handoff_out` 与 `edit_relation` 写人物位置、视线、朝向、道具、情绪、声音状态。
+
+**边界**：普通参考图是软约束。它能提供视觉锚点，但不能保证 H3 精确复现支撑脚、手位或重心。需要硬锚定时，改用 FL2VA 首尾帧或原生时间码关键帧；如果引擎没有该能力，必须如实说明“只能软参考”，不能宣称硬控制。
 
 禁止：
 
-- 把上一段最后一帧当首帧；
-- 把上一段 `segments/*.mp4` 自动写成 `chain_last_frame`；
+- 把上一段最后一帧自动写成 `chain_last_frame` / `tail_frame_chain`；
 - 用“从上一段最后一帧开始”这类文字代替真实参考图；
-- 因为“都是同一支舞”就自动认定必须视频续接。动作链连续不等于摄影机连续。
+- 因为“都是同一支舞”就自动认定必须视频续接；动作链连续不等于摄影机连续；
+- 换了机位就让人物重新起势，或只继承场景不继承身体状态。
 
-#### 参考继承（配置继承，不是视频继承）
+### 参考继承（配置继承，不是视频继承）
 
 同一组人物/服装/场景参考图要在每一段都做全参考时，用**配置继承**而不是视频续接：
 
-- 写在 `task/reference-map.json` 的 `per_segment`：`inherit_from`（段 id 或 `null` 解除继承）、
-  `add`、`remove`。**没有声明的段默认自动继承上一段**的清单。
-- 继承只发生在配置层：上游改图 → 下游继承结果跟着变；但下游段**不依赖**上游的视频产物，
-  可以任意单独重跑、乱序重跑。
-- 构建期展开成 `reference-resolution.json`（每段最终图片、`<Picture N>` 编号、真实输入槽、
-  `inherited_from`），并把继承来的图写进该段 `ref_files`；Runner 只消费这份清单，不再二次推断。
-- 继承的是图片与权责，**不是**上一段的视频、末帧或 latent；`previous_segment_frame` 角色已从
-  schema 移除。
+- 写在 `task/reference-map.json` 的 `per_segment`：`inherit_from`（段 id 或 `null` 解除继承）、`add`、`remove`。没有声明的段默认自动继承上一段的清单。
+- 继承只发生在配置层：上游改图 → 下游继承结果跟着变；下游段不依赖上游视频产物，可以任意单独重跑、乱序重跑。
+- 构建期展开成 `reference-resolution.json`（每段最终图片、`<Picture N>` 编号、真实输入槽、`inherited_from`），并把继承来的图写进该段 `ref_files`；Runner 只消费这份清单，不再二次推断。
+- 继承的是图片与权责，不是上一段视频、末帧或 latent；`previous_segment_frame` 角色已从 schema 移除。
 
-### 情况 B：超过单次生成上限的真正连续长镜头（例外）
+---
+
+## 4. 情况 B：同一镜头内多关键帧（不要求长镜头）
+
+适用：
+
+- 同一镜头内动作有明显起点/峰值/终点，需要同一人物按顺序经过多个姿态；
+- 舞蹈一个镜头内的连续动作、短剧一个镜头内的坐下→拿起→转身；
+- 即使总时长没超过单窗上限，也可以使用。
+
+做法：
+
+1. 每张关键帧写 `shot_id`、`character_id`、`instance_id`、`subject_binding`、`keyframe_order`、`time_position`、`temporal_role`、`keyframe_control`。
+2. 同一 Subject 的多张图必须在提示词里声明为**同一人物的时间序列**，不是三个人、不是同时出现的多个姿态。
+3. `keyframe_control` 三选一：
+   - `reference_images`：普通图片参考，软时间排序；提示词只能写“soft temporal ordering”。
+   - `storyboard_panels`：分镜面板，按面板顺序读，不当作同时发生。
+   - `native_keyframe`：**只有当前锁定引擎的真实工作流/Tela 模板存在并被证明接通原生时间码关键帧输入时才允许**。没有证据时构建必须失败，不能只在提示词里写 “native temporal keyframes / hard temporal control”。
+4. 能力证据只认：
+   - 工作流里真实存在原生时间码关键帧输入槽；
+   - 该槽接到实际采样链；
+   - 至少一次真实运行成功；
+   - 视觉上确认关键帧按时间生效。
+   文档、字段名、测试断言都不算。
+
+---
+
+## 5. 情况 C：真正连续长镜头（例外）
 
 适用：
 
@@ -74,11 +141,10 @@
 
 构建期强制项（`templates/build.py`，与接线检查同一处）：
 
-- 写了 `addguide: true` 的段**必须**写 `shot_id`；同一不中断镜头拆出的各 Job 共用一个值。
+- 写了 `addguide: true` 的段必须写 `shot_id`；同一不中断镜头拆出的各 Job 共用一个值。
 - 该 `shot_id` 下所有段的 `seconds` 之和必须 **>15 秒**；不足 15 秒不许用 AddGuide。
 - `video_ref` 指向的上一段必须存在，且 `shot_id` 与本段一致；跨 `shot_id` 用 AddGuide 直接失败。
-- 接线（节点未 bypass、CONDITIONING→BasicGuider→采样器、image 来自视频）另由
-  `addguide_wiring_errors()` 校验；两者都过才算这条长镜头成立。
+- 接线（节点未 bypass、CONDITIONING→BasicGuider→采样器、image 来自视频）另由 `addguide_wiring_errors()` 校验；两者都过才算这条长镜头成立。
 
 禁止：
 
@@ -91,7 +157,7 @@
 
 ---
 
-## 2. 旧字段处理
+## 6. 旧字段处理
 
 新舞蹈 / 短剧项目不再要求、也不默认生成以下字段：
 
@@ -108,38 +174,59 @@ seam_method
 处理原则：
 
 - **不自动转换**：看到 `segments/*.mp4` 或旧 `chain_last_frame`，不得自动当成尾帧参考。
-- **报告迁移**：构建或预检发现旧字段，给出 `LEGACY_CONTINUITY_FIELD` 提示，要求改成普通参考图或显式 `addguide`。
+- **报告迁移**：构建或预检发现旧字段，给出 `LEGACY_CONTINUITY_FIELD` 提示，要求改成普通参考图、显式 `runtime_refs` 或显式 `addguide`。
 - **保留引擎能力**：FL2VA / L2VA / Tela `chain_last_frame` 的技术说明可以留在引擎参考里，供明确使用这些模式的独立工作流查询；不能作为舞蹈/短剧导演的默认连续性方案。
-- **旧项目迁移**：旧计划先迁移字段，再进入构建；迁移不等于自动续接，迁移后仍按 A/B 两条路线重新判断。
+- **旧项目迁移**：旧计划先迁移字段，再进入构建；迁移不等于自动续接，迁移后仍按本政策重新判断。
+
+`seam_method` 是旧字段：新工程不写、不默认生成。Schema 若仍接受它，只能用于旧工程迁移，不能出现在新导演设计里。
 
 ---
 
-## 3. 字段映射
+## 7. 字段映射
 
-### 普通连续性（默认）
+### 7.1 普通连续性：动作状态软参考（换机位也可用）
 
 ```json
 {
   "id": "S02",
-  "ref_files": [
-    "reference/character_front.png",
-    "reference/scene_master.png",
-    "reference/continuity/s01_early01.png",
-    "reference/continuity/s01_early02.png"
-  ],
-  "video_ref": null
+  "runtime_refs": [
+    {
+      "source_job": "S01",
+      "source_type": "generated_video_frame",
+      "capture": {"mode": "end"},
+      "authority": ["body_pose", "prop_state"],
+      "inherit_camera": false,
+      "required": true
+    }
+  ]
 }
 ```
 
 提示词里正常写：
 
 ```text
-<Picture 3> is an early frame from S01, used only for spatial layout, set dressing,
-light direction and color relationship. It is not this segment's first or last frame;
-do not inherit its camera, framing, pose or body support.
+<Picture 3> is the final body state of S01, used only for this segment's starting
+support foot, pelvis orientation, hand position and prop state. It does not define
+this segment's camera, framing, lens, light direction or composition.
 ```
 
-### ComfyUI 真正连续长镜头（跨 Job，显式 AddGuide）
+### 7.2 首尾帧硬锚定（FL2VA）
+
+```json
+{
+  "id": "S03",
+  "first_frame": "reference/s02_end_state.png",
+  "last_frame": "reference/s03_target_end.png"
+}
+```
+
+要求：
+
+- 只有锁定引擎真实支持 FL2VA / I2VA / L2VA 帧槽时才可用；
+- 首帧会同时锁构图与机位，**如果这一镜要换机位，不要用首帧硬锚定身体**，改用 7.1 的软参考；
+- 严格首尾帧优先标准 FL2VA，不要把 pi-H3 DWD 当成官方质量保证。
+
+### 7.3 ComfyUI 真正连续长镜头（跨 Job，显式 AddGuide）
 
 ```json
 {
@@ -161,29 +248,33 @@ do not inherit its camera, framing, pose or body support.
 
 ---
 
-## 4. 导演判断清单
+## 8. 导演判断清单
 
 写分镜前逐条问：
 
-- [ ] 这个接缝两侧是不是同一个机位、同一段动作、同一个不中断镜头？
+- [ ] 这个接缝两侧是不是同一个场景、同一段动作、同一个不中断镜头？
+- [ ] 如果不是彻底硬切到新场景：上一段结束时的支撑脚、重心、骨盆/躯干朝向、手位、道具状态，哪些必须继承？
+- [ ] 需要继承身体时，选的是有意义的状态帧，还是机械取 10%/30%？
+- [ ] 这一镜换不换机位？换机位就不要用首帧硬锚定去锁构图；用软参考或原生关键帧。
 - [ ] 总时长是否真的超过锁定引擎的单窗上限（CF 15 秒；Tela `single_pass` 27.125 秒）？
 - [ ] 观众在这里应该“感觉不到中断”，还是应该“感觉到一次剪辑”？
-- [ ] 如果只是动作主题相同、服装相同、场景相同，是否其实应该换机位独立生成？
 - [ ] 如果用 Tela 且超过 27.125 秒，是否在同一 Job 内写 `render_strategy=windowed_long_video`，提示词按 `||` 分块，块数等于 `expected_windows`？
 - [ ] 如果用 ComfyUI AddGuide，工作流是否真的接通，而不是节点旁路？
-- [ ] 如果用普通参考，是否只取了前部最多 2 张，而不是尾帧？
-- [ ] 提示词是否明确说明这些参考图“不继承机位 / 构图 / 姿态”？
+- [ ] 如果用普通参考，是否明确写了它只负责什么、不继承什么？
+- [ ] 如果写 `native_keyframe`，当前引擎是否真的有原生时间码输入与真实运行证据？
 
 ---
 
-## 5. 验收标准
+## 9. 验收标准
 
 | 场景 | 预期 |
 |---|---|
-| 舞蹈两个 Job，同一舞台、不同机位 | 普通参考图，不产生末帧续接 |
-| 舞蹈两个 Job，动作链连续但镜头剪切 | 动作设计连续，摄影机允许重新设计 |
-| 短剧同一房间切换机位 | 前段视频前部最多两张普通参考图 |
+| 舞蹈两个 Job，同一舞台、不同机位，动作连续 | 显式截取上一段有意义的结束状态作为软参考；摄影机重新设计；不回到默认姿势 |
+| 舞蹈两个 Job，动作链连续但镜头剪切 | 动作设计连续，摄影机允许重新设计；必要时加软姿态参考 |
+| 短剧同一房间切换机位 | 前段视频前部最多两张空间参考图；需要身体状态时另加软姿态参考 |
 | 短剧同一人物的反应镜头 | 普通参考图 + 视线和表演状态交接 |
+| 同一镜头内三个姿态 | 多关键帧按同一 Subject 时间序列绑定；`reference_images` 只能写软排序 |
+| 声明 `native_keyframe` 但引擎无原生时间码槽 | 构建失败，不得只改提示词冒充硬控制 |
 | 20 秒同一个不中断镜头（ComfyUI） | 拆 Job，显式启用 AddGuide |
 | 20 秒同一个不中断镜头（Tela） | 同一 Job，`render_strategy=windowed_long_video`，构建期算窗口 |
 | 47 秒同一个不中断舞蹈镜头（Tela） | 同一 Job、同一段；`windowed_long_video`，约 4 窗；不是 4 个 12 秒段 |
@@ -192,6 +283,6 @@ do not inherit its camera, framing, pose or body support.
 
 ---
 
-## 6. 一句话总结
+## 10. 一句话总结
 
-**普通连续性是“参考图 + 剪辑设计”；真正连续长镜头按引擎：ComfyUI 是“AddGuide 视频引导”，Tela 是“同一 Job 内窗口化”。不要把三者混成同一个默认动作。**
+**普通连续性是“先判断继承什么，再用参考图或帧锚定表达，最后用剪辑设计接起来”；同一镜头多关键帧不是长镜头专属；真正连续长镜头按引擎：ComfyUI 是 AddGuide 视频引导，Tela 是同一 Job 内窗口化。软参考、硬首尾帧、原生时间码关键帧、视频引导，四种能力不能互相冒充。**

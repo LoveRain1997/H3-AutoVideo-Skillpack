@@ -178,7 +178,7 @@ Preserve the depicted room and its spatial arrangement.
 - 多图时：主参考图放 `<Picture 1>`，辅助图放 `<Picture 2>`；辅助图若只给比例，必须显式写"不得覆盖主参考的世界"。
 - 同一段内不得让两张图同时声称 `world_master`。
 - **无脸的服装参考图**：提示词必须写成"脸/头饰/身份由 `<Picture 1>` 唯一提供，`<Picture N>` ONLY supplies the clothing（明确列出服装：上衣/下装/袜子），do NOT adopt its face/hairstyle/background"；禁止用笼统的 `transition appearance to <Picture N>`（会被模型理解成连脸一起换，或与"脸锁图1"冲突后整体放弃变装）。
-- 段间 hand-off 默认用上一段**前部最多 2 张**普通参考图（`previous_segment_early_frame`）+ 剪辑设计，不用尾帧、不要求“站好重新跳”。只有 >15 秒同一不中断镜头才显式走 `MiniMaxH3AddGuide`，且节点必须真实接通。
+- 段间 hand-off 先判断继承什么，再决定参考：空间/陈设/光线可由前部普通参考图承担；身体状态（支撑脚、重心、手位、朝向、道具）需要时，用 `runtime_refs` 显式截上一段 `start` / `end` / `seconds` 的一帧作普通 `<Picture N>` 软参考，并为每张图写清职责。普通参考不保证精确复现，不得冒充首尾帧或原生时间码关键帧。只有 >15 秒同一不中断镜头才显式走 `MiniMaxH3AddGuide`，且节点必须真实接通；Tela 走同一 Job 的 `windowed_long_video`。
 
 ## 4. 交付
 

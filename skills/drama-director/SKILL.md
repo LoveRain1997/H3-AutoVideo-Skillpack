@@ -53,7 +53,7 @@ python scripts/h3av.py check --project . --stage prompts
 - 开工时一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
 - 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写成 `task/episode-master.md`（从本集第一帧到最后一帧的连续母稿）。
 - 母稿完成后即可按镜头完整性与 H3 时长切成 `prompts/jobNN.md`；不等待评审批准。切分只能继承：上一段出口状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口；**不许重新编剧、改人物行为、重排镜头**。
-- 上一段实际生成帧可以取**前部最多 2 张**作为下一段普通参考，必须标注为“上一段生成帧”，不得当作新的人物或场景参考图；不得取尾帧当首帧。每一张图都要写明它只提供什么（空间、陈设、光线、颜色、人物位置），不继承机位、构图与精确姿态。
+- 上一段实际生成帧可以作为下一段普通参考，但必须**逐项判断继承什么**：空间/陈设/光线是一类，人物身体状态（坐姿、手位、支撑、朝向、道具）是另一类。需要身体状态时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 的帧，作普通 `<Picture N>` 软参考，并标注“上一段生成帧”，不得当作新的人物或场景主参考。每一张图写明它只提供什么，不继承机位、构图与精确姿态；不得把自动末帧链当成硬关键帧。
 - 引擎装不下母稿设计时（例如工作流只吃图参考），在母稿阶段就改写并写明损失，不在切分时谎称无损。
 
 ## 3. 评审分工
@@ -78,7 +78,7 @@ python scripts/h3av.py check --project . --stage prompts
 - **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
 - **七轨时间轴**（actor/performance/dialogue/reaction/camera/composition/sound）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。**时钟只有一个权威源：`scene_timeline`（Scene 时钟）。** `job.timeline` 是编译器按 Job 窗口裁切换算出来的局部视图（`t_Job = t_Scene − t_JobStart`），导演不再手写第二套时间轴。
 - **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。
-- **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`，场景的第一个镜头写 `scene_opening`）。每个 Job 写 `continuity_mode`，说明它必须承接什么——`scene_opening` 没有前序状态；`same_shot_continuation` 要接上姿态、动量、机位、构图、位置与道具；`same_scene_new_angle` 只承接空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。**视觉上怎么接是另一个决策**：普通连续性（默认）用上一段前部最多 2 张普通参考图 + 剪辑设计，不取尾帧、不指定首尾帧；只有超过已锁定引擎的单窗上限且明确要求同一不中断镜头时，才走该引擎的真实续接路径——ComfyUI 拆 Job 并启用 `MiniMaxH3AddGuide`，Tela 在同一 Job 内声明 `windowed_long_video`。完整规则见 `references/generation-continuity-policy.md`。`seam_method` / `tail_frame_chain` / `keyframe_reconstruction` 不再作为新项目的必填字段。
+- **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`，场景的第一个镜头写 `scene_opening`）。每个 Job 写 `continuity_mode`，说明它必须承接什么——`scene_opening` 没有前序状态；`same_shot_continuation` 要接上姿态、动量、机位、构图、位置与道具；`same_scene_new_angle` 只承接空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。**视觉上怎么接是另一个决策**：只要不是彻底硬切到新场景/新时间，就必须判断是否用 `runtime_refs` 显式截取上一段有意义的身体状态帧作普通参考，哪怕本段换机位；空间参考与身体状态参考可以同时存在。普通参考是软约束，不冒充首尾帧或原生时间码关键帧。只有超过已锁定引擎的单窗上限且明确要求同一不中断镜头时，才走该引擎的真实续接路径——ComfyUI 拆 Job 并启用 `MiniMaxH3AddGuide`，Tela 在同一 Job 内声明 `windowed_long_video`。完整规则见 `references/generation-continuity-policy.md`。`seam_method` / `tail_frame_chain` / `keyframe_reconstruction` 不再作为新项目的必填字段。
 - **画幅有各自的摄影语法。** `episode_engine.format` 为 `vertical` 或 `horizontal`：竖屏用上下纵深组织人物、近景与局部保证手机可读；横屏用横向空间、双人同框、过肩与正反打。不设景别配额，不规定切镜频率。
 
 ## 5. 导演计划：你要回答的问题

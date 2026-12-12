@@ -1811,8 +1811,8 @@ def tela_build(graph, stage, chain_frame):
 
 
 def tela_needs(graphs):
-    """模板需要的权重：checkpoint 文件名、LoRA 文件名（不含 :强度:模式）、量化串。"""
-    ckpts, loras, quant = [], [], ""
+    """模板需要的权重：checkpoint、LoRA、DWD Adapter、量化串。"""
+    ckpts, loras, adapters, quant = [], [], [], ""
     for g in graphs:
         if not g:
             continue
@@ -1826,8 +1826,11 @@ def tela_needs(graphs):
             name = str(spec).split(":")[0]
             if name and name != "none" and name not in loras:
                 loras.append(name)
+        dwd = str(ins.get("dwd_adapter") or "")
+        if dwd and dwd not in adapters:
+            adapters.append(dwd)
         quant += str(ins.get("quant") or "") + ","
-    return ckpts, loras, quant
+    return ckpts, loras, adapters, quant
 
 
 def tela_format_tag(text):
@@ -2165,7 +2168,7 @@ class TelaClient(ComfyClient):
         else:
             log("Tela 硬件门禁：server 通道 /health 不含 support 字段，且没有 TEL_BIN 可跑 doctor；"
                 "同机部署建议设置 TELA_BIN 以便启动前核对")
-        ckpts, loras, quant = tela_needs(graphs)
+        ckpts, loras, adapters, quant = tela_needs(graphs)
         if not ckpts:
             return
         # 视频模板与图片模板各有自己的 DiT 量化（int8 / bf16）：逐模板成对核对，
@@ -2182,6 +2185,8 @@ class TelaClient(ComfyClient):
                  f"下载见 {TELA_GUIDE}（下载前先征得用户确认）")
         if loras:
             log(f"（LoRA 是否就位无法经 HTTP 核对，提交前请确认 loras/ 里有：{loras}）")
+        if adapters:
+            log(f"（DWD Adapter 是否就位无法经 HTTP 核对，提交前请确认模型目录里有：{adapters}）")
 
 
 class TelaCliClient(TelaClient):
@@ -2346,7 +2351,7 @@ class TelaCliClient(TelaClient):
         return self._outputs(job)
 
     def check_models(self, graphs):
-        ckpts, loras, quant = tela_needs(graphs)
+        ckpts, loras, adapters, quant = tela_needs(graphs)
         rep = self.doctor()
         if rep is None:
             fail("tela doctor 没有返回报告（无法核对显卡与权重）；请手动运行 tela doctor 排查")
@@ -2384,7 +2389,9 @@ class TelaCliClient(TelaClient):
                 if sub.is_dir():
                     have[d].update(p.name for p in sub.iterdir() if p.is_file())
         missing = [(n, "diffusion_models") for n in ckpts if n not in have["diffusion_models"]] + \
-                  [(n, "loras") for n in loras if n not in have["loras"]]
+                  [(n, "loras") for n in loras if n not in have["loras"]] + \
+                  [(n, "（模型目录 / DWD Adapter）") for n in adapters
+                   if not any((r / n).is_file() or (r / "loras" / n).is_file() for r in roots)]
         if missing:
             listed = "、".join(n + "（放 " + d + "/）" for n, d in missing)
             where = "、".join(str(r) for r in roots)
@@ -4653,10 +4660,10 @@ def main():
                 ck_used[kind].add(c)
         for kind, label in (("video", "视频"), ("image", "图片")):
             if len(ck_used[kind]) > 1:
-                pre.append(f"工程里用了多份 Tela {label} checkpoint（"
-                           + "、".join(sorted(ck_used[kind])) + "）：同一类任务必须共用一份权重。"
-                           "NVFP4 的 ref2va 与 fl2va 互不通用时请改用 int8 混合主干，"
-                           "或按任务拆成不同工程分别跑")
+                warns.append(f"工程里用了多份 Tela {label} checkpoint（"
+                             + "、".join(sorted(ck_used[kind])) + "）：按 Job 切换模型会让 "
+                             "Runner 在段边界重载权重；确认 task/model-plan.json 已写明每段理由，"
+                             "且显存/加载时间可接受。若同一段混用多份权重，仍需拆段")
         if not args.only_assets:
             pol = {}
             if POLICY_FILE.is_file():
@@ -4893,8 +4900,9 @@ def main():
                             fail(f"视频段 {sid} 写了 addguide: true，但 video_map 还在用 chain_input "
                                  f"（上一段末帧图片）。AddGuide 必须把前一段视频送进 video_input 的 "
                                  f"VHS_LoadVideo 链，不再抽末帧；旧 chain_last_frame / chain_input 需要迁移。")
-                        fail(f"视频段 {sid} 的 chain_input（上一段末帧图片）已废弃：普通连续性请取前段前部"
-                             f"最多 2 张普通参考图；CF 跨 Job 连续长镜头用 addguide + video_input，"
+                        fail(f"视频段 {sid} 的 chain_input（自动上一段末帧图片）已废弃："
+                             f"需要身体状态时用 reference-map.per_segment.runtime_refs 显式截帧作普通参考；"
+                             f"CF 跨 Job 连续长镜头用 addguide + video_input，"
                              f"Tela 同一任务长镜头用 render_strategy=windowed_long_video。"
                              f"旧工程按 references/generation-continuity-policy.md 迁移。")
                     if sc.get("addguide") and not dep:

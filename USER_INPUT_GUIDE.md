@@ -1,7 +1,7 @@
 # USER_INPUT_GUIDE —— 用户输入向导（Rev0.2 强制入口）
 
 > 目标：不熟悉 ComfyUI、Tela、节点、分辨率、帧率、音频切割和 H3 参数的用户，也能通过自然语言和明确选项完成故事开发、舞蹈视频或短剧制作。
-> 本文件是**创作层规则**，与 `SKILL.md` 的「用户输入易用性（强制）」一起生效；所有创作入口（story / dance / drama / galgame / 混合）在生成 `project.json`、提示词或执行脚本前必须先过本向导。
+> 本文件是**创作层规则**，与 `SKILL.md` 的「用户输入易用性（强制）」一起生效；所有创作入口（story / dance / drama / galgame / 混合）在生成 `task/model-plan.json`、`task/build-config.json`、提示词或执行脚本前必须先过本向导。
 
 ## 0. 十条产品原则（不可违背）
 

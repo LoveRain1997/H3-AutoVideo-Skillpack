@@ -1,6 +1,6 @@
 ---
 name: python-script-generator
-description: Per-task execution uses the single fixed Runner run_all.py (config-driven). The AI only writes task/build-config.json (engine/assets/scenes/workflow maps); templates/build.py turns it into project.json and validates it. With ComfyUI the maps come from analysing the user's own API workflow; with Tela (engine "tela") the AI picks a bundled single-node template from templates/tela/ and writes the fixed maps. The AI never writes HTTP logic, never rewrites polling, never edits the build template, and never invents mappings.
+description: Per-task execution uses the single fixed Runner run_all.py (config-driven). The AI writes task/model-plan.json (Job → model profile) and task/build-config.json (engine/assets/scenes/workflow maps); templates/build.py validates both and turns them into project.json. With ComfyUI the maps come from analysing the user's own API workflow; with Tela (engine "tela") the AI picks a bundled single-node template from templates/tela/ after the model profile decides Ref2VA / FL2VA / pi-H3. The AI never writes HTTP logic, never rewrites polling, never edits the build template, and never invents mappings.
 ---
 
 # Python Script Generator（统一包 · Rev0.2 契约对齐）
@@ -12,14 +12,18 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 1. **唯一执行入口 = `runner/run_all.py`**（固定、配置驱动、标准库）。
    不存在 `run_cf.py`、`runner/cf_client.py`、`runner/build_run_cf.py`——那是
    H3-Dance 包的旧架构；本包**不使用**，文档与示例一律指向 `run_all.py`。
-2. AI 的产物只有 `task/build-config.json`（以及它引用的文件）——`project.json` 由构建模板 `templates/build.py` 生成，禁止手编，也禁止自造或手改 `task/build.py`。配置里的映射字段必须
+2. AI 的产物是 `task/model-plan.json` + `task/build-config.json`（以及它们引用的文件）——
+   `model-plan` 先回答“每段用哪条模型路线（Ref2VA / FL2VA / pi-H3、checkpoint、Adapter、
+   LoRA、采样）”，`build-config` 再回答“这条路线在本引擎怎么接线”。`project.json` 由构建模板
+   `templates/build.py` 生成，禁止手编，也禁止自造或手改 `task/build.py`。映射字段必须
    经 cf-workflow-analyzer/workflow-adapter 沿连线验证；确认不了就留空让 Runner 报错。
 3. 前置条件：目标工作流（API 格式）存在可用输出链；**缺失时阶段 1 阻断并给修复
    建议，而不是写 graph_patches 期待 Runner 偷偷补图**——Runner 不在执行时改图
    （P0-03 定案：分析可以给出修复建议文字，但执行图永远以用户重导出的 API JSON 为准）。
    **执行引擎是 Tela（`engine: "tela"`）时没有这一步**：不存在用户工作流，用的是包内单节点模板
-   （`templates/tela/`），AI 只选模板、按 `references/tela-engine.md` 的固定表写映射、用
-   `workflows[].set_inputs` 改参数；不分析任何工作流，也不向用户索取工作流。
+   （`templates/tela/`）。AI 先按 `references/model-selection-policy.md` 选定模型方案，再选与该
+   方案匹配的模板，按 `references/tela-engine.md` 的固定表写映射、用 `workflows[].set_inputs`
+   改参数；不分析任何工作流，也不向用户索取工作流。模板不允许把已选路线偷偷降回 Ref2VA。
 4. 借鉴本仓现有脚本风格（标准库、诚实失败、不静默兜底）。
 5. **CF 服务生命周期统一按三段式**（2026-12-03 定案，见
    `references/cf-server-bootstrap.md`）：① 先检查服务是否在线；② 没启动就扫描本机
@@ -36,7 +40,9 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 ## 工作流（每次任务）
 
 0. 读 `references/cf-server-bootstrap.md`（服务发现/自动拉起/安装引导契约）与 `references/per-segment-api.md`（每段不同 API、bool 开关识别、LoRA 分类与关闭规则）。两者都是执行前必读。**执行引擎是 Tela 时**，把前者换成 `references/tela-engine.md`（Tela 没有工作流可分析，也不做一段一 API 分析）；不要复制任何 build-config 示例，配置由 `python scripts/h3av.py config generate <工程> --write` 从工程事实生成。
-1. 读工作流（分析+映射）+ 分段计划（segment-plan / cuts_manifest.json）。
+1. 读工作流（分析+映射）+ 分段计划（segment-plan / cuts_manifest.json）+ 模型目录
+   （`references/model-profiles/catalog.json`）；先按 `references/model-selection-policy.md`
+   为每个 Job 写出 `task/model-plan.json`，再决定本段模板与参数。
 2. 写工程事实（段清单、提示词、reference-map、音频、ComfyUI 工作流分析结果），再运行 `config generate`；
    生成器写 `task/build-config.json` 与 `task/build-config.source.json`（schema：`schemas/build-config.schema.json`；
    契约见 `references/build-config.md`）。下面的结构是它落成的 `project.json`（schema：`schemas/project.schema.json`）：
@@ -71,9 +77,11 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
   不按 `ref_files` 顺序）；多 guide 用 `video_input_slots: [{node, field, rate_field, width_field,
   height_field, cap_field}]` 逐槽写 CF 的 `VHS_LoadVideo`，并配 `guide_link: {node, field:
   "ref_videos.ref_video_{i}"}` 只接有素材的槽（空槽不摘链会 `video=""` 解码失败）。
-  CF 的普通连续性不再用 `chain_input` 把上一段末帧写进 AddGuide；取前段前部最多 2 张普通参考图放进 `ref_files`。
+  CF 的普通连续性不再用 `chain_input` 把上一段末帧自动写进 AddGuide。需要上一段身体状态时，
+  用 `runtime_refs` 显式截 `start` / `end` / `seconds`，作为本段普通 `<Picture N>` 软参考；
+  自动 `chain_last_frame` / `tail_frame_chain` 禁用。普通参考是软约束，不保证支撑脚/手位精确复现。
   ComfyUI 只有 >15 秒同一不中断镜头才显式 `addguide: true`，并把前段视频送进 `video_input` 的 VHS_LoadVideo 链；
-  Tela 不支持 AddGuide，`chain_last_frame` 已废弃；Tela 超过 `single_pass` 27.125 秒的同一不中断镜头走同一 Job 的 `windowed_long_video`。参考视频默认只送 1 条（多条直接报错；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼）；
+  Tela 不支持 AddGuide，自动 `chain_last_frame` 已废弃；Tela 超过 `single_pass` 27.125 秒的同一不中断镜头走同一 Job 的 `windowed_long_video`。参考视频默认只送 1 条（多条直接报错；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼）；
   `guide_mode: "slots"` 才分槽，且多条 guide 会吃爆显存。音频用 `audio_input_slots` +
   `audio_link`（`LoadAudio` → `ref_audios`）与 `guide_audio_link`（VHS 音轨 →
   `ref_video_audios`），都按本段有没有音频动态接/摘。
@@ -100,7 +108,7 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 
 ## 构建模板（2026-12-05 定案）
 
-- `task/build.py` 从 `templates/build.py` 原样复制，禁止手改；AI 只写 `task/build-config.json`。字段、段来源、规则与占位符见 `references/build-config.md`。
+- `task/build.py` 从 `templates/build.py` 原样复制，禁止手改；AI 写 `task/model-plan.json` + `task/build-config.json`。字段、段来源、规则与占位符见 `references/build-config.md`。
 - 构建把 Runner 的提交前预检提前到构建期（映射、参考图槽、文件存在性、时长、能力取值），并补上 Runner 会静默放过的情况（不存在的参考图槽）；全部通过才写文件，末尾调用 `tools/final_format.py` 做输出格式检查（不再调用不存在的 `tools/gate.py check`）。
 - 加节点、补连线一类的工作流定制不进构建：由 AI 直接编辑 API 文件后落盘，配置里只声明 `file` 与 `expect_output`；构建只做复制、`remove_nodes`、`set_inputs`。
 - 只跑某几段用 `variants` 另存工程文件，运行 `python run_all.py --config <file>`；启动入口会把参数透传给 Runner。

@@ -33,7 +33,7 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 - `dit` 量化只有 `bf16` / `int8` / `w4a4` / `w4a8` / `nvfp4` / `nvfp4a8` 几档；官方 INT8 Ref2VA 对 `sm_86` / `sm_89` / `sm_120` / `sm_121` 都适用。**NVFP4 只有 RTX 50 系（sm_120 / sm_121）支持**；RTX 40 系与更老的 NVIDIA 卡用官方 INT8。
 - **16GB 档的 NVFP4 默认是 Tela 原生的 `minimax-h3-ref2va-nvfp4.safetensors`（12.83GB，`sfumato-ai/MiniMax-H3-NVFP4`）**。它是 Ref2VA 专用权重：覆盖 Ref2VA 多参考视频、I2V、`--frames 1` 静态图；本 Skill 只走 Ref2VA 路径。
 - **ComfyUI 打包的 b25-49 融合 NVFP4 已退出 Tela 自动选模**：`minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 的 `comfy_quant` 标记是 `nvfp4`，`weight_scale` 为 CUTLASS 128x4 swizzled 布局；Tela 的 H3 loader 只接受线性 ModelOpt scale，会在加载时直接报 `unsupported ComfyUI NVFP4 checkpoint`。它仍在 `profiles.nvfp4_hybrid` 里保留来源信息，但 `auto_select=false`。
-- **官方 INT8 是 12GB+ / 40 系 / 24GB+ 的 Ref2VA 默认权重**（`minimax_h3_ref2va_pruned_int8_convrot.safetensors`，约 21GB）；50 系 16GB 档默认官方 `minimax-h3-ref2va-nvfp4`。本 Skill 所有段统一走 `tela-video-ref2va` 模板：提示词的 `<Picture>` / `<Video>` / `<Audio>` 标签注入 `ref_image_*` / `ref_video_*` / `ref_audio_0` 槽（见 §3 模板表与 `tela-engine.md` 输入适配表）。
+- **官方 INT8 是 12GB+ / 40 系 / 24GB+ 的 Ref2VA 默认权重**（`minimax_h3_ref2va_pruned_int8_convrot.safetensors`，约 21GB）；50 系 16GB 档默认官方 `minimax-h3-ref2va-nvfp4`。Ref2VA 段用 `tela-video-ref2va` 模板：提示词的 `<Picture>` / `<Video>` / `<Audio>` 标签注入 `ref_image_*` / `ref_video_*` / `ref_audio_0` 槽。需要首尾帧锚定时，Profile 选 FL2VA，走 `tela-video-fl2va` 的 `first_frame` / `last_frame`，不要把所有段强行塞进 Ref2VA（见 §3 模板表与 `tela-engine.md`）。
 - `resolver.format_by_vram_tier` 现在是 `8gb → W6A8`、`16gb → NVFP4`；`never_auto_files` 排除模式专用权重与 Ref2VA INT4，`ref2va-nvfp4` 只作为 16GB 档的 Ref2VA 默认。**12GB 及以上只认官方 INT8/NVFP4**：`allow_fallback=false` 会真正拦掉本地 INT8 融合主干，只装 hybrid 时解析直接失败并提示先跑 `setup_tela.py plan`。“工程里同时出现两份 NVFP4”会被拦，因为一个 `tela serve` 只能装一份权重。
 - 官方说明 `tela doctor` 会给出 6–24 GB 显存的驻留方案；显存紧张时可用 `--vram-budget`（如 `6gb`）设上限。显存具体能跑多长、多大的段以 `tela doctor` 的报告和实测为准，本包不替它下结论。
 - 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来；**只有 `support=supported` 才自动选方案**，`untested` 会要求显式确认，`sm_75/80` 直接判为不支持。
@@ -68,7 +68,19 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 | `tela-video-ref2va.json` | 多参考图视频（Ref2VA）、动作引导、普通连续性参考 | 模板底料 `…int8`（官方）；50 系 16GB 构建时由 resolver 覆盖为官方 `minimax-h3-ref2va-nvfp4`；8 GB 显存用 W6A8 兼容档；模式专用 INT4 需改模板 | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
 | `tela-image.json` | 静态图（`frames=1`，走 Ref2VA 权重） | 模板底料 `…-int8`（图片能力由条目声明）；16GB 档可用 `minimax-h3-ref2va-nvfp4` | `pika_h3_flex_ref2va_v1_bf16.safetensors` |
 
-所有路线统一走 Ref2VA，**一份 Ref2VA 权重 + 基础组件 + 一个 LoRA** 就够。
+**视频模板不止 Ref2VA**：模板由 `task/model-plan.json` 的 Profile 决定，不是所有段都走
+`tela-video-ref2va`：
+
+| 模板 | 用途 | 关键输入 |
+|---|---|---|
+| `tela-video-ref2va.json` | 多参考图视频（人物/服装/场景/道具）、动作引导 | `ref_image_0..7`、`ref_video_0` |
+| `tela-video-fl2va.json` | 首帧 + 尾帧，或 pi-H3 1.5 DWD / Video VAE Adapter | `first_frame`、`last_frame`、`dwd_adapter` |
+| `tela-video-i2va.json` | 单起始画面 | `first_frame` |
+| `tela-video-l2va.json` | 只有结束画面 | `last_frame` |
+
+Ref2VA 路线可以**一份 Ref2VA 权重 + 基础组件 + 一个 LoRA** 跑；FL2VA / pi-H3 需要各自的
+FL2VA 底模、Adapter / 采样配方，不能拿 Ref2VA 模板冒充首尾帧能力。具体选择规则见
+`references/model-selection-policy.md` 和 `references/model-profiles/catalog.json`。
 
 **本机已有的权重不会被盲目采用。** 自动选择只看 `tela doctor` 的实际扫描结果，并要同时满足：格式在 `profiles.json` 的兼容表里、`capabilities.video`（模板 `audio=generate` 时还要 `audio`）为真、GPU 架构匹配。三个名字容易混：
 
@@ -364,7 +376,7 @@ python tools/make_tela_view.py <任务目录>          # 自动选权重，补 p
 python tools/make_tela_view.py <任务目录> --force  # 已存在视图时重建
 ```
 
-它只搬结构，不读不写提示词。旧工程的 `video_map` 常常只有 `prompt / seed / seconds / video_output`，参考图靠 LoadImage 遍历序——Tela 不接受这种隐式槽，工具会补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有外部动作视频时，`video_input` 走 `chain_last_frame`（续接上一段末帧）。
+它只搬结构，不读不写提示词。旧工程的 `video_map` 常常只有 `prompt / seed / seconds / video_output`，参考图靠 LoadImage 遍历序——Tela 不接受这种隐式槽，工具会补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有外部动作视频时，旧迁移工具可能补 `chain_last_frame`，但**新工程不要再用它**：改用 `reference-map.per_segment[sid].runtime_refs` 显式截取上一段 `start/end/seconds` 的一帧，作为普通 `ref_image_N` 参考，或改用 FL2VA 首/尾帧。
 
 ### Tela 地址与 ComfyUI 地址分离
 
@@ -398,7 +410,7 @@ Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、
 | Runner 报"tela serve 没有安装模板需要的权重" | 模型目录缺模板点名的那份 DiT | 按报错里的文件名补下（§4），或把 `tela_models` 指向正确的目录 |
 | 中文文件名的参考图报错 | Tela 是窄字符入口 | Runner 会自动把非 ASCII 路径暂存到纯 ASCII 目录；若任务目录与临时目录都含中文，设 `tela_workdir` |
 | 引导视频被拒 | Tela 要求引导视频恰好 24 fps | 先用 ffmpeg 转成 24 fps；细节见 `tela-engine.md` |
-| 提示词里的 `<Picture N>` 对不上图 | 续接段的末帧也算一张 Picture，排在角色参考图之后 | 看 `run.log` 里每段提交前的 `Tela 输入：` 一行，以它为准 |
+| 提示词里的 `<Picture N>` 对不上图 | `runtime_refs` 显式截帧也占一张 Picture，排在普通参考图之后；看 `run.log` 里每段提交前的 `Tela 输入：` 一行，以它为准 |
 
 ## 11. 许可证
 

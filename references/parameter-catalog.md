@@ -56,8 +56,15 @@
 | `verification` | 验证状态与依据（来自哪个真实模板槽位或真实工作流节点） |
 
 `loras` 段是候选池：本机已装 / 权重清单已登记的 LoRA，逐个带强度、模式、是否启用。
-`model` 段是主干（含量化配对）、文本编码器、VAE；`compatibility_rules` 段是兼容性规则
-及其出处。
+`model` 段是主干（含量化配对）、文本编码器、VAE；另有两个由 model-plan 解析层写入的键：
+
+- `model.dwd_adapter`：DWD Adapter 文件。它不是普通 LoRA，不能塞进 `loras`；Tela 模板用独立
+  `dwd_adapter` 槽，Runner 发 `--dwd-adapter`。
+- `sampler.steps`：采样步数，按 Job 覆盖；pi-H3 1.5 用 4，官方 Ref2VA 用 6。
+
+`compatibility_rules` 段是兼容性规则及其出处。模型路线的能力、证据等级与适用边界不在本文件，
+见 `references/model-selection-policy.md` 与 `references/model-profiles/catalog.json`；本文件只回答
+“这个参数在本机落到哪个节点/槽位、值是否已装”。
 
 ---
 

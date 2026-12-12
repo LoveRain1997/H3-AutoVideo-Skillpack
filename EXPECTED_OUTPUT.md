@@ -17,7 +17,7 @@
 | AI 写死本次任务的输入 | 提示词 md、参考图、音频切片路径、段数由 AI 写进 `task/build-config.json` | 运行时扫描/猜测素材路径、把一次性参数全都做成命令行通用开关 |
 | 提醒用户上传 API | **在 AI 向导层做**（`USER_INPUT_GUIDE.md §0.5`，对话里提醒 Export (API)） | 在脚本启动时打印上传教程——脚本是产物，用户不会再对它「上传」什么 |
 
-**生成脚本的正确形态**：AI 不现写脚本，只写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的事都落在**运行层参数**上：跑哪份工程文件（试片变体用 `--config` 指定）、是否静默（`--silent`，仅 agent 代跑），以及段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度这几个开关（见下「运行层参数」）。Runner **不弹交互询问**这些选项——旧舞蹈包脚本那套「问起始段、问休息、问关机」的交互早就不存在，别等它问；要调就写命令行参数或 `project.json` 的 `runtime` 块。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。**全程只保留一次交互提问，在启动器上**：启动时问一次用哪个引擎（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认 = `project.json` 的 `engine`，没声明就是 ComfyUI），`--silent` 连这一句也不问；Runner 侧仍然一个运行选项都不问。
+**生成脚本的正确形态**：AI 不现写脚本，先写 `task/model-plan.json`（每 Job 的模型路线与理由）、再写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的事都落在**运行层参数**上：跑哪份工程文件（试片变体用 `--config` 指定）、是否静默（`--silent`，仅 agent 代跑），以及段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度这几个开关（见下「运行层参数」）。Runner **不弹交互询问**这些选项——旧舞蹈包脚本那套「问起始段、问休息、问关机」的交互早就不存在，别等它问；要调就写命令行参数或 `project.json` 的 `runtime` 块。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。**全程只保留一次交互提问，在启动器上**：启动时问一次用哪个引擎（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认 = `project.json` 的 `engine`，没声明就是 ComfyUI），`--silent` 连这一句也不问；Runner 侧仍然一个运行选项都不问。
 
 **生成脚本必须实现的两条工程底线（2026-12-03 实战定案）**：
 
@@ -113,7 +113,7 @@ Tela 引擎沿用同一套状态与指纹，另加三条如实的语义：服务
 
 优先级：`--base-url` > `COMFYUI_BASE_URL` > `project.json.server` > `execution-policy.json` > 本机 8188 探测（+配置候选/本机进程端口）> 交互输入；只查本机与明确配置，不扫局域网；选定后写回策略文件，重跑仍重新验证。
 Tela 引擎：通道由 `execution-policy.json.tela_transport` 决定；地址 `--base-url` > `TELA_BASE_URL` > `project.tela_server` > `execution-policy.json.tela_base_url` > `127.0.0.1:8791`（ComfyUI 的 `base_url` / `server` 只在原生旧 Tela 工程里作迁移 fallback）；可执行文件 `tela_bin` > `TELA_BIN` > `PATH`；不做探测、不做交互询问，连不上直接报错。启动时先解析 checkpoint + quant（工程记录 > `tools/tela_env.py resolve-ref2va` > 停止，禁止落发行包 preset），再跑 `tela_env.py check` 与端口预检；缺了先列 `setup_tela.py plan` 清单，交互模式询问 y/N，确认后才 `apply --confirmed`，静默模式不下载；不静默换模型。
-`.venv` 自动创建；`requirements-runner.txt` 每次校验安装、`requirements-asr.txt` 按需安装；失败即停并保留 pip 日志；不改系统 Python、不要管理员权限。FFmpeg 用 `shutil.which` 检查，缺失只跳过合并（Tela 续接段取末帧也要 ffmpeg，缺了该段报错）。
+`.venv` 自动创建；`requirements-runner.txt` 每次校验安装、`requirements-asr.txt` 按需安装；失败即停并保留 pip 日志；不改系统 Python、不要管理员权限。FFmpeg 用 `shutil.which` 检查，缺失只跳过合并（Tela 的 `runtime_refs` 显式截帧也要 ffmpeg，缺了该段报错）。
 
 ## 最终目录
 

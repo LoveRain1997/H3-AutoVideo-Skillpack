@@ -1,0 +1,253 @@
+{
+  "schema": "model-profile-catalog/v1",
+  "updated": "2026-12-12",
+  "note": "模型方案目录只登记可被 AI 选择、且能说清边界的路线。engine_support 不是营销声明：documented 只代表上游文档/源码有依据，不等于本机真实出片；runtime_verified / visual_verified 必须另有证据。",
+  "profiles": [
+    {
+      "schema": "model-profile/v1",
+      "id": "h3-ref2va-int8",
+      "label": "H3 Ref2VA 官方 INT8 多参考",
+      "family": "h3",
+      "version": "0.5.x",
+      "base_mode": "Ref2VA",
+      "template_mode": "ref2va",
+      "checkpoint": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "sampler": "lcm",
+      "steps": 6,
+      "cfg": 1.0,
+      "shift": "6/3",
+      "decoder": "video_vae",
+      "adapter": null,
+      "loras": [
+        {
+          "file": "pika_h3_flex_ref2va_v1_bf16.safetensors",
+          "strength": 1.0,
+          "mode": "fold",
+          "enabled": true
+        }
+      ],
+      "capabilities": {
+        "identity_reference": "native",
+        "costume_reference": "native",
+        "scene_reference": "native",
+        "multi_reference_images": "native",
+        "first_frame_anchor": "unsupported",
+        "last_frame_anchor": "unsupported",
+        "native_timed_keyframe": "unsupported",
+        "source_video_reference": "limited",
+        "audio_generation": "native",
+        "windowed_long_video": "limited"
+      },
+      "engine_support": {
+        "comfyui": {
+          "status": "verified_limited",
+          "workflow": "user_supplied_ref2va_api",
+          "evidence": ["用户自带 Ref2VA API 工作流；节点与参考槽位按工程实际审计"],
+          "limits": ["工作流拓扑由用户提供；未接通的多参考槽不能按能力声明"]
+        },
+        "tela": {
+          "status": "verified_limited",
+          "workflow": "templates/tela/tela-video-ref2va.json",
+          "evidence": ["包内官方 Ref2VA 模板；官方 6-step / Pika LoRA 基线", "已有真实工程出片记录，但每个新工程仍需 preflight"],
+          "limits": ["Tela 官方模板不等于任意参考组合都有效；参考槽位与 LoRA 仍需逐工程核对"]
+        }
+      },
+      "constraints": {
+        "nvidia_only": true,
+        "windowed_execution": "supported",
+        "strict_endpoint_anchor": "unsupported",
+        "notes": ["Ref2VA 的多图是普通参考约束，不是原生时间码关键帧", "首尾帧严格锚定请改 FL2VA 路线"]
+      },
+      "tradeoffs": ["多参考能力强，但不提供硬首尾帧锚定", "比 pi-H3 蒸馏路线慢，但参考维度更完整"],
+      "evidence": {
+        "documentation": true,
+        "source_verified": true,
+        "runtime_verified": true,
+        "visual_verified": false,
+        "notes": ["历史工程有真实出片；视觉质量不能由合同测试代替"]
+      }
+    },
+    {
+      "schema": "model-profile/v1",
+      "id": "h3-fl2va-int8",
+      "label": "H3 FL2VA 官方 INT8 首尾帧",
+      "family": "h3",
+      "version": "0.5.x",
+      "base_mode": "FL2VA",
+      "template_mode": "fl2va",
+      "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "sampler": "lcm",
+      "steps": 6,
+      "cfg": 1.0,
+      "shift": "12/3",
+      "decoder": "video_vae",
+      "adapter": null,
+      "loras": [],
+      "capabilities": {
+        "identity_reference": "limited",
+        "costume_reference": "limited",
+        "scene_reference": "limited",
+        "multi_reference_images": "unsupported",
+        "first_frame_anchor": "native",
+        "last_frame_anchor": "native",
+        "native_timed_keyframe": "unsupported",
+        "source_video_reference": "limited",
+        "audio_generation": "native",
+        "windowed_long_video": "limited"
+      },
+      "engine_support": {
+        "comfyui": {
+          "status": "verified_limited",
+          "workflow": "user_supplied_fl2va_api",
+          "evidence": ["官方 FL2VA 工作流节点提供 first_frame / last_frame 条件输入"],
+          "limits": ["身份/服装/场景只能靠输入帧与提示词，不提供 Ref2VA 多参考"]
+        },
+        "tela": {
+          "status": "verified_limited",
+          "workflow": "templates/tela/tela-video-fl2va.json",
+          "evidence": ["包内 FL2VA 模板真实存在 first_frame / last_frame 槽", "已有真实首尾帧组合测试"],
+          "limits": ["first_frame / last_frame 不能与参考图、引导视频或 pins 同用（Tela 硬约束）"]
+        }
+      },
+      "constraints": {
+        "nvidia_only": true,
+        "windowed_execution": "supported",
+        "strict_endpoint_anchor": "native",
+        "notes": ["严格首尾帧优先标准 FL2VA，而不是 pi-H3 DWD", "多参考图请改 Ref2VA"]
+      },
+      "tradeoffs": ["首尾帧锚定强，但多人物/多场景参考弱", "身份稳定主要靠输入帧，不靠多张参考图"],
+      "evidence": {
+        "documentation": true,
+        "source_verified": true,
+        "runtime_verified": true,
+        "visual_verified": false,
+        "notes": ["已有真实首尾帧组合运行记录；视觉质量仍按项目审查"]
+      }
+    },
+    {
+      "schema": "model-profile/v1",
+      "id": "pih3-1.5-dwd-4step",
+      "label": "pi-H3 1.5 DWD 4-step 高速 FL2VA",
+      "family": "pih3",
+      "version": "1.5",
+      "base_mode": "FL2VA",
+      "template_mode": "fl2va",
+      "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "sampler": "piflow",
+      "steps": 4,
+      "cfg": 1.0,
+      "shift": "12/3",
+      "decoder": "dwd",
+      "adapter": {
+        "type": "dwd_adapter",
+        "file": "pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors",
+        "note": "DWD Adapter 不是普通 LoRA；包含 DWD 输出头，不能塞进 loras 数组当风格 LoRA"
+      },
+      "loras": [],
+      "capabilities": {
+        "identity_reference": "limited",
+        "costume_reference": "limited",
+        "scene_reference": "limited",
+        "multi_reference_images": "unsupported",
+        "first_frame_anchor": "limited",
+        "last_frame_anchor": "limited",
+        "native_timed_keyframe": "unknown",
+        "source_video_reference": "unknown",
+        "audio_generation": "native",
+        "windowed_long_video": "unsupported"
+      },
+      "engine_support": {
+        "comfyui": {
+          "status": "documented",
+          "workflow": "user_supplied_piflow_fl2va_api",
+          "evidence": ["ComfyUI-piFlow 官方 pi-H3 1.5 FL2VA 工作流；首帧/尾帧可同时输入", "DWD decode 与 2/4 步采样"],
+          "limits": ["必须使用真实 piFlow 工作流；Ref2VA 工作流不能只换 checkpoint 冒充", "AMD / RX 9070 XT 未验证"]
+        },
+        "tela": {
+          "status": "documented",
+          "workflow": "templates/tela/tela-video-fl2va.json",
+          "evidence": ["Tela 1.5 原生 DWD Adapter + piflow 参数路径", "Runner 已识别 checkpoint / dwd_adapter / sampler / steps"],
+          "limits": ["严格首尾帧官方建议优先标准 FL2VA", "AMD / RX 9070 XT 未验证", "未完成本机真实画质验收"]
+        }
+      },
+      "constraints": {
+        "nvidia_only": true,
+        "windowed_execution": "unsupported",
+        "strict_endpoint_anchor": "limited",
+        "notes": ["不做 Ref2VA 全参考", "不提供窗口化长视频", "DWD 与 Video VAE 是两条不同解码路径"]
+      },
+      "tradeoffs": ["2/4 步高速、显存友好", "没有 Ref2VA 多参考，严格首尾帧不如标准 FL2VA 稳", "AMD 不可假定可用"],
+      "evidence": {
+        "documentation": true,
+        "source_verified": true,
+        "runtime_verified": false,
+        "visual_verified": false,
+        "notes": ["上游文档与源码已核对；本仓库未在本机完成 pi-H3 1.5 真实画质验收"]
+      }
+    },
+    {
+      "schema": "model-profile/v1",
+      "id": "pih3-1.0-dwd-2step",
+      "label": "pi-H3 1.0 DWD 2-step 高速 FL2VA（legacy）",
+      "family": "pih3",
+      "version": "1.0",
+      "base_mode": "FL2VA",
+      "template_mode": "fl2va",
+      "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "sampler": "piflow",
+      "steps": 2,
+      "cfg": 1.0,
+      "shift": "12/3",
+      "decoder": "dwd",
+      "adapter": {
+        "type": "dwd_adapter",
+        "file": "pi_h3_2step_dwd_adapter_int8_convrot.safetensors",
+        "note": "1.0 与 1.5 Adapter 不通用；1.0 工作流已进入 ComfyUI-piFlow legacy"
+      },
+      "loras": [],
+      "capabilities": {
+        "identity_reference": "limited",
+        "costume_reference": "limited",
+        "scene_reference": "limited",
+        "multi_reference_images": "unsupported",
+        "first_frame_anchor": "limited",
+        "last_frame_anchor": "limited",
+        "native_timed_keyframe": "unknown",
+        "source_video_reference": "unknown",
+        "audio_generation": "native",
+        "windowed_long_video": "unsupported"
+      },
+      "engine_support": {
+        "comfyui": {
+          "status": "documented",
+          "workflow": "user_supplied_piflow_legacy_api",
+          "evidence": ["ComfyUI-piFlow legacy 1.0 工作流"],
+          "limits": ["旧版；新项目优先 1.5", "AMD 未验证"]
+        },
+        "tela": {
+          "status": "unknown",
+          "evidence": ["未找到与 1.5 同等完整的 1.0 官方执行配置"],
+          "limits": ["不得把 1.5 的 Tela 配置套到 1.0"]
+        }
+      },
+      "constraints": {
+        "nvidia_only": true,
+        "windowed_execution": "unsupported",
+        "strict_endpoint_anchor": "limited",
+        "notes": ["仅作 legacy 兼容，不作为新项目默认"]
+      },
+      "tradeoffs": ["2 步更快", "版本旧、证据少，不应默认选"],
+      "evidence": {
+        "documentation": true,
+        "source_verified": true,
+        "runtime_verified": false,
+        "visual_verified": false,
+        "notes": ["legacy 路线，未在本仓库完成真实验收"]
+      }
+    }
+  ]
+}

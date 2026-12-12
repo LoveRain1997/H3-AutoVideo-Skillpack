@@ -146,9 +146,9 @@
 - **对策**：先按每段的 `source_range` 剪出引导片段并转成 24 fps（`ffmpeg -i src.mp4 -r 24 -ss <start> -t <dur> reference/motion_S01.mp4`），每段的 `video_ref` 指向剪好的那一段。模板 `audio=forced` 时它还必须带音轨。
 
 ### 21. 提示词里的 `<Picture N>` 与实际输入对不上
-- **现象**：段首人物形象被上一段末帧带偏，或提示词指向的图不是想引用的那张。
+- **现象**：段首人物形象被上一段截帧带偏，或提示词指向的图不是想引用的那张。
 - **根因（旧版）**：Tela 的续接段多一张图——上一段末帧排在角色参考图之后，是最后一张 `<Picture N>`。
-- **新规则**：普通连续性不再挂末帧。取上一段前部最多 2 张普通参考图放进 `ref_files`，提示词逐张声明“只提供空间/陈设/光线/颜色/人物位置，不继承机位、景别、姿态”。如果工程里还有 `chain_last_frame`，构建会报 `LEGACY_CONTINUITY_FIELD`，按 `references/generation-continuity-policy.md` 迁移；不要用调整 `<Picture N>` 编号的方式继续维持旧续接。
+- **新规则**：不自动挂末帧。需要动作状态继承时，在 `reference-map.per_segment[sid].runtime_refs` 显式声明 `source_job` + `capture.mode=start/end/seconds`，构建期把它展开成一张普通 `<Picture N>`；提示词逐张声明“只提供身体状态/道具状态，不继承机位、景别、构图”。不需要身体状态时，只取空间/场景参考图，数量按参考槽预算，不机械凑 2 张。工程里还有 `chain_last_frame` 的，构建会报 `LEGACY_CONTINUITY_FIELD`，按 `references/generation-continuity-policy.md` 迁移；不要用调整 `<Picture N>` 编号的方式继续维持旧续接。
 - **同一任务内的连续长镜头**：Tela 用 `render_strategy=windowed_long_video`，按 `||` 分窗并保留 `rope=global`；跨 Job 同步音画延续才改用 ComfyUI `addguide: true` + `video_input` 的 VHS_LoadVideo 链，构建/预检会核对 AddGuide 是否真实接通。
 
 ### 22. Runner：`ERROR tela 队列里找不到 vid_…（tela serve 重启过或任务已被清理）`
@@ -183,7 +183,7 @@
 - **注意**：复用的是那个进程已装载的 checkpoint / 量化。若它与你本次要跑的不是同一套，先关掉它再启动；想一直用外部服务就把 `tela_autostart` 设成 `false`。
 
 ### 30. Tela 的「舞蹈」到底能跑到哪一步
-- **支持**：音乐驱动型舞蹈 MV（参考图 + 提示词 + 每段音频）；普通段间连续性用上一段前部最多 2 张普通参考图，不取末帧。
+- **支持**：音乐驱动型舞蹈 MV（参考图 + 提示词 + 每段音频）；普通段间连续性先判断继承什么，需要身体状态时用 `runtime_refs` 显式截帧，不自动取末帧。
 - **支持但需显式声明**：动作迁移 / 编舞复刻。模板有 `ref_video_0`，把段级（或顶层 `source_video`）映射到 `ref_video_0` 即可；引导视频必须**恰好 24 fps**、且不超过本段时长。视图生成只认字段语义（`ref_video*` → `ref_video_0`），不会再把 `segments/*.mp4` 自动解释成 `chain_last_frame`。
 - **支持但走窗口化**：Tela 侧没有 `MiniMaxH3AddGuide`，单一任务内 >15 秒真正连续长镜头改用 `windowed_long_video`（≤651 帧 single_pass，更长按 `17j+5` 分窗），不是换机位、不是切段。跨 Job 的同步音画 latent 延续仍不支持，需要时改 ComfyUI 的 AddGuide/续接分支。
 
@@ -244,7 +244,7 @@
 ### 40. 说要「原生续接 / latent 续接」，实际只做了末帧接图
 - **现象**：工程要求跨段携带上一段的视频与音频 latent，实际只把上一段末帧当图片参考送进下一段。
 - **根因**：末帧图片参考、关键帧锚定、单次任务内窗口携带、原生 AV latent 续接被混成同一件事。
-- **对策（已改）**：五种连续性是互相独立的引擎能力（`image_keyframe` / `frame_reference_chain` / `window_latent_carry` / `native_av_latent_continuation` / `audio_continuation`）；能力事实只从真实工作流节点与真实模板槽位算出，没有证据就是不可用。工程声明了拿不到的能力 → 构建失败并点名「哪些弱能力不能顶替」，不静默降级。自检命令：
+- **对策（已改）**：五种连续性是互相独立的引擎能力（`image_keyframe` / `frame_reference_chain` / `window_latent_carry` / `native_av_latent_continuation` / `audio_continuation`）；能力事实只从真实工作流节点与真实模板槽位算出，没有证据就是不可用。`frame_reference_chain` 只允许 `runtime_refs` 显式截帧；自动末帧链仍禁用。工程声明了拿不到的能力 → 构建失败并点名「哪些弱能力不能顶替」，不静默降级。自检命令：
   `python tools/continuity_capability.py --project <工程目录>`
 ## 十、参数目录与工程配置 CLI（2026-12-11 改造）
 

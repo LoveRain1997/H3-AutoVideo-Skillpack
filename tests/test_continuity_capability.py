@@ -6,7 +6,7 @@ image_keyframe 冒充；任何降级都要显式告知。
 
 这些测试钉的是三件事：
   1. 能力事实只从真实工作流 / 真实模板算出来（没有证据就是不可用）；
-  2. 引擎具备 ≠ 合同允许（末帧图片续接引擎能做，但本包已废弃）；
+  2. 显式 runtime_refs 截帧参考允许；自动末帧链仍禁用；
   3. 请求拿不到的能力 → 报错并点名「哪些弱能力不能顶替」，不静默降级。
 """
 from __future__ import annotations
@@ -85,11 +85,12 @@ class FactComputationTests(unittest.TestCase):
         self.assertTrue(c2["native_av_latent_continuation"]["available"])
         self.assertEqual(c2["native_av_latent_continuation"]["evidence_level"], "wired_in_graph")
 
-    def test_frame_reference_chain_is_available_but_not_allowed(self):
+    def test_frame_reference_chain_is_allowed_for_explicit_runtime_refs(self):
         c = cap.compute_capabilities("comfyui", graph=ref2va_graph())["capabilities"]
         self.assertTrue(c["frame_reference_chain"]["available"])
-        self.assertFalse(c["frame_reference_chain"]["allowed"])
-        self.assertIn("废弃", c["frame_reference_chain"]["reason"])
+        self.assertTrue(c["frame_reference_chain"]["allowed"])
+        self.assertIn("runtime_refs", c["frame_reference_chain"]["reason"])
+        self.assertIn("chain_last_frame", c["frame_reference_chain"]["reason"])
 
     def test_image_keyframe_needs_a_real_keyframe_input(self):
         c = cap.compute_capabilities("comfyui", graph=ref2va_graph())["capabilities"]
@@ -98,6 +99,15 @@ class FactComputationTests(unittest.TestCase):
         g["300"] = {"class_type": "SomeH3Node", "inputs": {"first_frame": "a.png"}}
         c2 = cap.compute_capabilities("comfyui", graph=g)["capabilities"]
         self.assertTrue(c2["image_keyframe"]["available"])
+        # 首/尾帧槽不是原生时间码关键帧：provider 不能冒充 native。
+        self.assertNotIn("native", c2["image_keyframe"]["provider"].lower())
+
+    def test_native_timed_keyframe_needs_a_real_timecode_slot(self):
+        g = ref2va_graph()
+        g["300"] = {"class_type": "SomeH3Node", "inputs": {"native_keyframe": "frames.json"}}
+        c = cap.compute_capabilities("comfyui", graph=g)["capabilities"]
+        self.assertTrue(c["image_keyframe"]["available"])
+        self.assertIn("native", c["image_keyframe"]["provider"].lower())
 
     def test_audio_continuation_follows_a_real_audio_node(self):
         c = cap.compute_capabilities("comfyui", graph=ref2va_graph())["capabilities"]
@@ -114,8 +124,9 @@ class FactComputationTests(unittest.TestCase):
         # 模板没预置 first_frame / last_frame：Runner 认键 ≠ 模板能写进去。
         self.assertFalse(c["image_keyframe"]["available"])
         self.assertEqual(c["image_keyframe"]["evidence_level"], "runner_accepts_only")
-        self.assertTrue(c["frame_reference_chain"]["available"])       # 引擎层面有 chain_last_frame 槽
-        self.assertFalse(c["frame_reference_chain"]["allowed"])         # 但本包已废弃
+        self.assertTrue(c["frame_reference_chain"]["available"])       # 模板有 ref_image_N
+        self.assertTrue(c["frame_reference_chain"]["allowed"])         # 显式 runtime_refs 允许
+        self.assertIn("runtime_refs", c["frame_reference_chain"]["reason"])
         self.assertFalse(c["native_av_latent_continuation"]["available"])
         self.assertTrue(c["window_latent_carry"]["allowed"])           # 单次长视频内窗口携带
         self.assertTrue(c["window_latent_carry"]["available"])
@@ -137,10 +148,10 @@ class RequestCheckTests(unittest.TestCase):
         self.assertIn("frame_reference_chain", n["message"])
         self.assertIn("window_latent_carry", n["message"])
 
-    def test_not_allowed_but_available_is_an_error(self):
+    def test_explicit_runtime_ref_request_passes(self):
         notices = cap.check_request(["frame_reference_chain"], self.contract)
-        self.assertEqual(notices[0]["code"], "CONTINUITY_CAPABILITY_NOT_ALLOWED")
-        self.assertEqual(notices[0]["level"], "error")
+        self.assertEqual(notices[0]["code"], "CONTINUITY_CAPABILITY_AVAILABLE")
+        self.assertEqual(notices[0]["level"], "info")
 
     def test_unknown_capability_is_rejected(self):
         notices = cap.check_request(["latent_teleport"], self.contract)

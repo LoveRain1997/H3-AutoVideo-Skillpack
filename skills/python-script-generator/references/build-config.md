@@ -147,16 +147,19 @@
 
 ### 普通连续性（默认）：不写 `video_ref`
 
-先从前段视频前部落盘最多 2 张普通参考图，再放进 `ref_files`：
+只要不是彻底硬切到新场景，就先判断这段要继承什么：空间/陈设/光线一类，人物身体状态（支撑脚、重心、手位、朝向、道具）另一类。**需要身体状态时**，在 `reference-map.per_segment.<id>.runtime_refs` 显式截上一段 `start` / `end` / `seconds` 的一帧，作本段普通 `<Picture N>` 软参考；**不需要时**，才只放空间/场景参考图。`ref_files` 里不要塞上一段 `.mp4`，也不要写自动 `chain_last_frame`。
 
 ```json
-{"id_in": ["S02", "S03"],
- "set": {"ref_files": ["reference/duo.png", "reference/scene.png",
-                        "reference/continuity/s01_early01.png",
-                        "reference/continuity/s01_early02.png"]}}
+{"per_segment": {"S03": {"runtime_refs": [{
+  "source_job": "S02",
+  "source_type": "generated_video_frame",
+  "capture": {"mode": "end"},
+  "authority": ["body_pose", "prop_state"],
+  "inherit_camera": false
+}]}}}
 ```
 
-这些图只提供空间、陈设、光线、颜色、人物位置；提示词必须声明不继承机位、景别、构图、姿态。不要自动生成 `chain_last_frame`，也不要把 `segments/{prev_id}.mp4` 当成普通参考。
+这些图只提供所声明的维度；提示词必须声明不继承机位、景别、构图。普通参考是软约束，不保证支撑脚/手位精确复现；要硬首帧/尾帧锚定就换 FL2VA，不要在 Ref2VA 里假装做到。
 
 ### ComfyUI 真正连续长镜头（跨 Job 例外）：显式 `addguide`
 
@@ -378,10 +381,8 @@ python scripts/h3av.py config get <工程> reference_assist.enabled --json
 - `inherit_from: "S0X"` 指定来源段，只能指向前面的段；
 - `add` / `remove` 用 `assets[].label`；`add` 里未登记的 label 直接构建失败。
 - 继承只发生在配置层：不读视频、不产生产物依赖，下游段可任意单独重跑。
-- **`reference-map.per_segment.inherit_from` 是唯一的继承权威**：`build-config.json` 的段字段里
-  没有第二个继承开关（旧字段 `ref_inherit` 已删除，写进去会被段字段白名单拒绝）。
-- 构建期产出 `reference-resolution.json`（`<Picture N>` 编号 + `input_slot` + `inherited_from`），
-  并把继承到的图写进该段 `ref_files`；Runner 只核对清单，不再二次推断。
+- **跨段继承的权威是 `reference-map.per_segment.inherit_from`**：`build-config.json` 的段字段里没有第二个继承开关（旧字段 `ref_inherit` 已删除，写进去会被段字段白名单拒绝）。`scenes.overrides.<id>.ref_files` 只提供该段自己的基础图清单，构建期把 reference-map 解析出的图追加进去并按路径去重；同一张图不要两边重复写。
+- 构建期产出 `reference-resolution.json`（`<Picture N>` 编号 + `input_slot` + `inherited_from`），并把继承到的图写进该段 `ref_files`；Runner 只核对清单，不再二次推断。
 
 ### runtime_refs：运行时参考帧（构建期预留槽位，运行期截图注入）
 
@@ -396,7 +397,7 @@ python scripts/h3av.py config get <工程> reference_assist.enabled --json
     "source_job": "S10",
     "source_type": "generated_video_frame",
     "capture": {"mode": "end"},
-    "authority": ["character_identity", "costume", "body_pose", "prop_state"],
+    "authority": ["costume_state", "body_pose", "prop_state"],
     "inherit_camera": false,
     "required": true
   }]}
@@ -410,8 +411,7 @@ python scripts/h3av.py config get <工程> reference_assist.enabled --json
 - 运行期：Runner 等源 Job 完成 → 按 `capture` 用 ffmpeg 截图 → 校验 → 填入预留槽位。
   截图文件名含源产物 sha256 前缀：**源段一重跑，旧截图自动过期失效**，下一段只用当前有效 Run 的帧。
 - 依赖只落在声明了 `runtime_refs` 的段；运行时参考帧不自动继承给下一段，其它 Job 不串成长链。
-- 它只是普通 `<Picture N>` 图片参考：不传上一段视频文件、不传 latent、不要求延续同一运镜，
-  与一镜到底（`shot_execution`）是三个独立功能。设计规则见 `core/quality/h3-prompt-integrity.md`。
+- 它只是普通 `<Picture N>` 图片参考：不传上一段视频文件、不传 latent、不要求延续同一运镜，与一镜到底（`shot_execution`）是三个独立功能。设计规则见 `references/generation-continuity-policy.md`。
 
 ## shot_execution：一镜到底（镜头设计，不是参考图模式）
 
