@@ -361,10 +361,11 @@ if ($engine -eq 'tela') {
     if (-not $effQuant -and $telaProj.tela_quant) { $effQuant = [string]$telaProj.tela_quant }
   }
 
-  # ---- 工程没记录就按磁盘实际权重解析；解析不出就停，绝不回退发行包 preset ----
+  # 工程没记录就按磁盘实际权重解析；解析不出就停，绝不回退发行包 preset。
+  # cli 通道同样先解析：缺权重时也要在起片前给用户清单，而不是等 tela render 才炸。
   # tela_autostart=false 表示连外部已起的服务：serve 不是我们拉起的，权重由它自己负责，
   # 因此不强制本地解析（但仍会校验下面能拿到的 quant/checkpoint 一致性）。
-  if (-not $effCkpt -and $transport -ne 'cli' -and $autostart) {
+  if (-not $effCkpt -and $autostart) {
     if (-not (Test-Path $probe)) {
       Write-Host "找不到模型探针 $probe，无法确定 Tela 主干权重。"
       Write-Host '请重新构建工程（build.py 会写 tela_checkpoint），或改用完整 Skillpack。'
