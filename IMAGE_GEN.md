@@ -90,7 +90,7 @@ python tools/gen_image.py --prompt "保持图1人物特征，生成正面+侧面
 # 只补图生成这条线（约 26GB）
 python tools/setup_comfyui.py plan --root <CF根目录> --preset qwen-image --mirror-hf --out plan.json
 # → 清单给用户确认 → 用户同意后
-python tools/setup_comfyui.py apply --plan plan.json --confirmed
+python tools/setup_comfyui.py apply --plan plan.json --confirmed --plan-sha256 <plan 打印的指纹>
 ```
 
 `--preset`：`qwen-image` 只扫图生成依赖；`h3` 只扫 H3 视频；`all` 全扫（默认）。确认门规则同 `COMFYUI_SETUP_GUIDE.md`——AI 不得自行加 `--confirmed`。

@@ -345,5 +345,5 @@ def test_project_create_records_route(tmp_path):
     assert cfg["engine_lock"]["status"] == "PROVISIONAL"
     assert cfg["engine_lock"]["selected_by"] == "capability_fallback"
     steps = (tmp_path / "p" / "NEXT_STEPS.md").read_text(encoding="utf-8")
-    assert "引擎已按确认结果为" in steps
+    assert "project engine confirm" in steps
     assert "项目锁定后不能中途切换" in steps

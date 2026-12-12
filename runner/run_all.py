@@ -3950,8 +3950,9 @@ def validate_engine_lock(cfg: dict, requested: str = "",
             return pe, warnings
         if status == "PROVISIONAL":
             if not allow_provisional:
-                fail("project.json.engine_lock 仍是 PROVISIONAL：正式生成前必须完成构建探针确认；"
-                     "只做设计/试片时显式加 --allow-provisional")
+                fail("project.json.engine_lock 仍是 PROVISIONAL：正式生成前先运行 "
+                     "python scripts/h3av.py project engine confirm <工程>，"
+                     "把自动路由锁确认成 CONFIRMED；只做设计/试片时显式加 --allow-provisional")
             warnings.append("引擎锁为 PROVISIONAL：本次按试片放行，不得当作正式生成")
             return pe, warnings
         if status in ("BUILD_PROBE", "BLOCKED", "ALTERNATIVE_REVIEW"):
@@ -4127,9 +4128,10 @@ def main():
     engine, lock_warnings = validate_engine_lock(
         cfg, args.engine, allow_provisional=bool(getattr(args, "allow_provisional", False)))
     lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
-    if lock and (not lock.get("locked") or lock.get("status") == "legacy_engine_unconfirmed") \
-            and not args.confirm_engine:
-        fail("project.json.engine_lock=legacy_engine_unconfirmed：旧工程缺少用户确认记录。"
+    lock_status = str(lock.get("status") or "")
+    if lock_status in ("LEGACY_ENGINE_UNCONFIRMED", "legacy_engine_unconfirmed") \
+            and not lock.get("locked") and not args.confirm_engine:
+        fail("project.json.engine_lock=LEGACY_ENGINE_UNCONFIRMED：旧工程缺少用户确认记录。"
              "确认仍按当前引擎执行后，加 --confirm-engine 再跑一次；"
              "要换引擎请新建项目，不要改当前工程")
     for w in lock_warnings:

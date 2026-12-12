@@ -78,7 +78,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 | 6 片型分流 | A 一镜到底 / B 编辑式快照（HARD LOCK↔INSTANT BURST）/ C 多镜头快剪（命名机位） | 状态机选择 |
 | 7 剪辑特效层 | 定格四要素（入点/时长/叠加/回实拍）、白闪/漫画/RGB/变速，对齐 onset | 特效层清单 |
 | 8 主体与映射 | 逐角色登记外貌/服装/道具；画外行动者；多 performers 独立记录；左右身份映射全片锁定 | `task/reference-map.json` |
-| 9 分段 | 统一 Ref2VA（源视频作为引导输入）；**>15s 必须分段**；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `master/transfer-plan.json` 的 `segments` |
+| 9 分段 | 统一 Ref2VA（源视频作为引导输入）；段长不超过锁定引擎单窗上限（CF 15s；Tela single_pass 651 帧/27.1s，更长走 `windowed_long_video`）；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `master/transfer-plan.json` 的 `segments` |
 | 10 自检交付 | 事实三态核对、缺口表、五层自检（时间轴/动作/机位/转场/H3 语法） | 每段英文 H3（`prompts/segNN.md`）；缺口表记入母稿，不另出报告 |
 
 **产物边界**：一个参考来源只留一份 `reverse-engineering/<来源>.md`（档案、证据帧、裁决、推测标注都在里面），不拆成 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json` 三份平行文件；自检结论进 `task/transfer-master.md`，不写反推中文报告。完整清单见 `core/quality/deliverables.md`。
@@ -173,14 +173,14 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 ## 5A. 长视频动作迁移：反推定切割点 → 分段切片 → 逐段提示词 → 批量迁移（固化流程，2026-12-06）
 
-适用：源视频 **>15 秒**且用户要求整段迁移/复刻。流程按序，不可跳步：
+适用：源视频超过已锁定引擎的单窗上限，且用户要求整段迁移/复刻。流程按序，不可跳步：
 
 1. **反推定切割点**（工具辅助 + 人工裁决）：
    - 场景变化检测：`ffmpeg -i <src> -vf "select='gt(scene,0.30)',metadata=print" -an -f null -`
      解析 `pts_time` 得候选切点；
    - 动作事件对齐优先于纯场景分数：切点落在**动作间隙/转场/气口**，禁止切断连续动作
      （对照 onset/取证通道的动作相位）；
-   - 硬约束：每段 **≤15 秒**；从段起点向后取**最后一个**落在安全区内的候选点；
+   - 硬约束：每段不超过已锁定引擎的单窗上限。ComfyUI ≤15 秒；Tela `single_pass` ≤651 帧（约 27.125 秒），更长时按 `windowed_long_video` 的 `17j+5` 窗口网格切，不按 15 秒硬切；从段起点向后取**最后一个**落在安全区内的候选点；
    - 降级诚实标注：候选点不足时等分硬切，交付物必须记录 `method=fixed-cap(无场景点，降级硬切)`。
 2. **分段切片**：按切点物理切片（`ffmpeg -ss <start> -to <end> -i`），每段切片成为该段的
    `<Video 1>`（动作参考）；登记每段的源时间窗口与 SHA-256。

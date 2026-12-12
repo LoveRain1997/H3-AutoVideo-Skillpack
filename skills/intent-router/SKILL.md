@@ -110,10 +110,10 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 | 没说，能力门未过（AMD / 无 CUDA / sm_75/80 / 缺权重 / 缺模板），ComfyUI 可用 | `comfyui` | 告知用户没过的门（例如「AMD 显卡不受 Tela 支持」），按 ComfyUI 走 |
 | 没说，两种都不可用 | **停下说明限制** | 用通俗语言说明缺什么、可选替代；只有安装下载或创作结果实质取舍才问用户，不要求用户理解引擎 |
 
-- 任务能力判断只决定“谁更适合本次创作”，不重写 P7/P8 的路由合同；创建时可用 `project create --engine auto` 做一次能力路由，但落盘必须是具体 `comfyui` / `tela`，并写 `engine_lock`。
+- 任务能力判断只决定“谁更适合本次创作”，不重写 P7/P8 的路由合同；创建时可用 `project create --engine auto` 做一次能力路由，但落盘必须是具体 `comfyui` / `tela`，并写 `engine_lock`。`auto` 落盘的锁是 `PROVISIONAL`，正式生成前必须由用户显式确认：`python scripts/h3av.py project engine confirm <工程目录>`；无人值守且已获授权时可在创建时直接加 `--accept-route`。
 - 不得为了让 Tela 可用而删掉“同一不中断镜头”等创作要求；无法满足时先评估其他实现，再说明损失。
 
-- 路由只发生在建工程、导演设计之前：`project create` 把结论写死成具体 `engine` + `engine_lock`；`auto` 只作为创建时的路由入口，构建/Runner 不再接受。已有工程没写 `engine` 时构建失败，必须回到确认步骤；要换引擎只能新建项目，`project engine refresh/switch` 对已锁定工程不改 active。
+- 路由只发生在建工程、导演设计之前：`project create` 把结论写死成具体 `engine` + `engine_lock`；`auto` 只作为创建时的路由入口，构建/Runner 不再接受。自动路由留下的 `PROVISIONAL` 由 `project engine confirm` 显式推进到 `CONFIRMED`；`project engine refresh --yes` 在重检能力门后同步重建锁。已有工程没写 `engine` 时构建失败，必须回到确认步骤；要换引擎只能新建项目，`project engine refresh/switch` 对已锁定工程不改 active。
 - 权重缺失不允许在生成期静默回退 ComfyUI：路由阶段可以选 ComfyUI，引擎定了之后再缺权重就是硬失败。
 
 - 只要提示词 / 设计 / 反推报告、`image_only`、Galgame 纯文本 → **不判引擎、不探测、不启动任何引擎**。

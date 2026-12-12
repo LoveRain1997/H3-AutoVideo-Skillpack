@@ -857,7 +857,7 @@ GATE_ACTIONS = {
     "E_CONTEXT_ROUTE": ("ALIGN_ROUTE", "task/creative_context.json 的 route 与当前路线不一致，修正后重跑"),
     "E_CONTEXT_PARSE": ("FIX_JSON", "修复该 JSON 的语法错误"),
     "E_PLAN_PARSE": ("FIX_JSON", "修复该 JSON 的语法错误"),
-    "E_DURATION_LIMIT": ("FIX_JOB_DURATION", "把 Job 时长改回 H3 单窗 4-15s 区间"),
+    "E_DURATION_LIMIT": ("FIX_JOB_DURATION", "按已锁定引擎的单窗上限调整 Job 时长；Tela 超过 single_pass 时声明 windowed_long_video"),
 }
 GATE_DEFAULT_ACTION = ("FIX_AND_RERUN", "按 Reason 修复后重跑本命令")
 

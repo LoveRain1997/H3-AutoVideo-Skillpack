@@ -181,7 +181,7 @@ def validate(doc: dict) -> list[str]:
     try:
         import jsonschema
     except ImportError:
-        return []
+        return ["E_SCHEMA_UNAVAILABLE: jsonschema not installed; run python -m pip install -r config/requirements-gate.txt"]
     try:
         schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
         v = jsonschema.Draft202012Validator(schema)

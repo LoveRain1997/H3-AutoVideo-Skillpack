@@ -370,6 +370,9 @@ def resolve_context(root: str | Path, context_path: str | Path | None = None,
         except Exception as exc:
             errors.append({"code": "E_CONTEXT_SCHEMA", "path": str(path),
                            "message": str(exc)})
+    else:
+        errors.append({"code": "E_SCHEMA_UNAVAILABLE", "path": str(path),
+                       "message": "jsonschema not installed; run python -m pip install -r config/requirements-gate.txt"})
 
     route = (context.get("task") or {}).get("route")
     task_type = (context.get("task") or {}).get("task_type")

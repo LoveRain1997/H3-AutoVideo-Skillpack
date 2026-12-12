@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import engine_limits  # noqa: E402
 from h3_rules.prompt_contract import parse_prompt  # noqa: E402
 from h3_rules import syntax  # noqa: E402
 from h3_rules import anchor  # noqa: E402
@@ -94,24 +95,29 @@ def collect_prompts(root: Path, given: Path) -> tuple[Path, list[Path], str]:
     return given, [], ""
 
 
-def plan_checks(plan: dict, r: R) -> None:
+def plan_checks(plan: dict, r: R, *, engine: str | None = None) -> None:
     """Checks that belong to the plan itself, decidable without any prompt.
 
-    One clock (no two hand-maintained axes), H3's 4-15s generation window, a
-    contiguous Job sequence, sound events bound to a visible trigger, audio
-    handoff that actually matches across a Job seam.
+    One clock (no two hand-maintained axes), the locked engine's per-Job
+    generation window, a contiguous Job sequence, sound events bound to a
+    visible trigger, audio handoff that actually matches across a Job seam.
     """
     jobs = [(sc, j) for sc in plan.get("scenes", []) for j in sc.get("jobs", [])]
-    durations = [(j.get("job_id"), j.get("duration_seconds")) for _, j in jobs]
-    numeric = [(jid, float(d)) for jid, d in durations
+    durations = [(j.get("job_id"), j.get("duration_seconds"), j.get("render_strategy"))
+                 for _, j in jobs]
+    numeric = [(jid, float(d), strat) for jid, d, strat in durations
                if isinstance(d, (int, float)) and not isinstance(d, bool)]
-    bad = [f"{jid}:{d}" for jid, d in numeric if not 4 <= d <= 15]
+    limits = engine_limits.limits_for(engine)
+    bad = []
+    for jid, d, strat in numeric:
+        if d < 4 or d > limits.limit_for(strat):
+            bad.append(f"{jid}:{d} ({limits.engine}/{strat or 'single_pass'})")
     if bad:
-        # 15s is a hard model capability limit, not a style note (REVIEW_POLICY
-        # "H3 单次生成 ≤15 秒"). Over-length jobs must split before build.
-        r.fail("job-duration", f"outside H3's 4-15s single generation: {bad[:6]}", "E_DURATION_LIMIT")
+        r.fail("job-duration",
+               f"outside the locked engine's per-Job window: {bad[:6]}", "E_DURATION_LIMIT")
     else:
-        r.ok("job-duration", f"{len(numeric)} job(s) inside 4-15s")
+        r.ok("job-duration",
+             f"{len(numeric)} job(s) inside {limits.engine} limits")
 
     window_bad, handoff_bad, ref_bad, sound_bad = [], [], [], []
     v2 = str(plan.get("schema_version") or "").endswith("/v2")
@@ -173,7 +179,7 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     if plan is not None and plan.is_file():
         plan_doc = json.loads(plan.read_text(encoding="utf-8"))
         jobs = [j for sc in plan_doc.get("scenes", []) for j in sc.get("jobs", [])]
-        plan_checks(plan_doc, r)
+        plan_checks(plan_doc, r, engine=engine_limits.infer_engine(root))
         anchor_jobs = [j for j in jobs if isinstance(j.get("handoff_in"), dict)
                        and isinstance(j.get("handoff_out"), dict)]
         if anchor_jobs:

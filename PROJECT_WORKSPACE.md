@@ -5,6 +5,8 @@
 > P0 Workspace Open。任务目录树与文件名契约见 `PROJECT_SCAFFOLD.md`；两者冲突时以本文件为
 > 工作区规则、以 PROJECT_SCAFFOLD 为工程树规则。
 
+**统一入口**：视频路线（dance / drama / motion_transfer）用 `python scripts/h3av.py project create <目录> --template <mode>` 一次建立工程树、启动文件与 `project.manifest.json`；`project_workspace.py init` 只用于仅工作区 / Galgame / image_only 等没有 Runner 工程的场景。两条命令写同一个 manifest schema，不得各自维护一套项目 ID 与确认记录；已有 manifest 时 `project create` 只补工程骨架，不覆盖输入登记与用户确认。
+
 ## W0 识别（轻量，不扫描）
 
 - 从用户自然语言判断初步意图；不可靠时先问，禁止靠素材扩展名猜。

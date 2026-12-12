@@ -183,6 +183,6 @@ Absolute Restrictions
 - `REVIEW`：交导演判断，不自动改；导演决定后按决定执行。
 - `Unverified Assumptions`（C 项）单列，不当成错误，也不当通过证据。
 
-审计回执统一写入 `task/art-review.md`：G2 用 `## G2 — Batch Prompt Integrity` 分章、G3 用 `## G3 — Whole-Work Consistency` 分章，一段一节；这是文本回执，不建 JSON、不打分、不加哈希，也不再另写 `task/prompt-audit.md` 或任何独立审计文件。审计者不得替用户决定创作方向，用户保留最终取舍。
+审计回执统一写入 `task/prompt-audit.md`：G2 用 `## G2 — Batch Prompt Integrity` 分章、G3 用 `## G3 — Whole-Work Consistency` 分章，一段一节；这是提示词一致性审计的文本回执，不建 JSON、不打分、不加哈希。它与艺术评审 `task/art-review.md` 是两份不同的回执：前者判可执行事实是否互相矛盾（BLOCK/FIX 必须修复），后者只给艺术建议（不阻断、用户决定是否采纳）。不得把 G2/G3 写进 `task/art-review.md`，也不得用艺术评审替换 G2/G3。审计者不得替用户决定创作方向，用户保留最终取舍。
 
 输出范本（教学用，非通用检查表）：`core/quality/examples/prompt-self-audit-sample-input.md` + `prompt-self-audit-sample.md`，展示如何引原句举证、分 BLOCK/FIX/REVIEW、给最小修复与 Final Recheck。

@@ -198,6 +198,42 @@ def build_lock(engine: str, *, selected_by: str = "user",
     }
 
 
+def confirm_lock(lock: dict | None, *, engine: str,
+                 selected_by: str = "capability_route_confirmed",
+                 reason: str = "", capability: dict | None = None,
+                 workflow_path: str | Path | None = None,
+                 engine_version: str = "") -> dict:
+    """把已有 PROVISIONAL / LEGACY 锁推进到可执行的 CONFIRMED。
+
+    这是用户显式确认能力路由的唯一写入口：authority 保持 CAPABILITY_ROUTE，
+    不伪装成 USER_EXPLICIT；旧状态、旧 probe 与 history 原样保留并追加一条
+    from → CONFIRMED 记录，供后续审计。
+    """
+    engine = normalize_engine(engine)
+    old = migrate_lock(lock, engine=engine)
+    old_status = str(old.get("status") or "UNRESOLVED")
+    new = build_lock(engine, selected_by=selected_by, reason=reason,
+                     capability=capability, workflow_path=workflow_path,
+                     engine_version=engine_version)
+    prev = str(old.get("engine") or "").strip().lower()
+    new["previous_engine"] = prev if prev in ENGINES and prev != engine else old.get("previous_engine")
+    new["decision_reason"] = reason or old.get("decision_reason")
+    old_probe = old.get("probe") if isinstance(old.get("probe"), dict) else None
+    if old_probe:
+        new["probe"] = dict(old_probe)
+    new["history"] = list(old.get("history") or [])
+    if old_status not in RUNNABLE_STATUSES:
+        new["history"].append({
+            "from": old_status,
+            "to": "CONFIRMED",
+            "at": new["selected_at"],
+            "by": selected_by,
+            "probe": None,
+            "reason": reason or "用户确认接受能力路由",
+        })
+    return new
+
+
 def legacy_lock(engine: str, *, reason: str = "legacy project: no user selection record") -> dict:
     engine = normalize_engine(engine)
     return {
