@@ -1,6 +1,6 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.19.2",
+  "version": "0.19.3",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v1；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
   "file_count": 645,
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 107869,
-      "sha256": "689b9b24d374c2ffcae465fb4b0ed90398c5caa535317534f0116b0ddf22fb5a"
+      "bytes": 113599,
+      "sha256": "1422379d253d5db5e4f73f7401468d4f2ef957968cae5d8206c091d10f147395"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 57933,
-      "sha256": "80aecc10581678db63a37888505cf7ba90739991d8dfa7fdbb767c6e2c39e163"
+      "bytes": 58306,
+      "sha256": "a27021f4e10cae3f3fab0af71901c9aaa1052bab4cee64f64403b3d3557af49f"
     },
     {
       "path": "apps/__init__.py",
@@ -1717,8 +1717,8 @@
     },
     {
       "path": "templates/start_gen.ps1",
-      "bytes": 46181,
-      "sha256": "0f7c3143be629e332f8a9f1f8bea32aff2000483897ae1e4f7f82a251baab587"
+      "bytes": 46263,
+      "sha256": "a8543a3520cc1f595b93b819bb2bc1e2c9ff94468baf59e638c90a96d7f09627"
     },
     {
       "path": "templates/tela/image/h3-image-i2i.json",
