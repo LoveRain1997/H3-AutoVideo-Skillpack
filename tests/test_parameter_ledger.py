@@ -115,7 +115,7 @@ class ModelAndLoraTests(unittest.TestCase):
         ledger = {"schema_version": "parameter-ledger/v1", "project": {"loras": []}}
         r = led.resolve(ledger, "tela", graph=tela_template())
         self.assertEqual(r["loras"], [])
-        self.assertEqual(r["params"]["lora.list"]["value"], ["none"])
+        self.assertEqual(r["params"]["lora.list"]["value"], [])
 
     def test_preset_lora_survives_when_no_layer_declares_loras(self):
         """加一个 parameters 段不能把模板预置的 LoRA 抹掉（抹掉会让 lcm 直接不合法）。"""
@@ -143,12 +143,24 @@ class ModelAndLoraTests(unittest.TestCase):
         self.assertEqual(r["params"]["lora.list"]["value"],
                          ["pika_h3_flex_ref2va_v1_bf16.safetensors:0.75:fold"])
 
+    def test_nested_sampler_from_model_plan_reaches_engine_slots(self):
+        """model-plan 的 sampler 是嵌套对象；账本必须展开成 sampler.* 参数。"""
+        ledger = {"schema_version": "parameter-ledger/v1",
+                  "project": {"sampler": {"sampler": "piflow", "steps": 4,
+                                          "cfg": 1.0, "shift": "12/3"}}}
+        r = led.resolve(ledger, "tela", graph=tela_template())
+        self.assertEqual(r["params"]["sampler.name"]["value"], "piflow")
+        self.assertEqual(r["params"]["sampler.steps"]["value"], 4)
+        self.assertEqual(r["params"]["sampler.shift"]["value"], "12/3")
+        self.assertEqual(r["params"]["sampler.name"]["mapping"],
+                         {"node": "1", "field": "sampler"})
+
     def test_disabled_lora_is_not_sent_to_the_engine(self):
         ledger = {"schema_version": "parameter-ledger/v1",
                   "project": {"loras": [{"file": "pika_h3_flex_ref2va_v1_bf16.safetensors",
                                          "enabled": False}]}}
         r = led.resolve(ledger, "tela", graph=tela_template())
-        self.assertEqual(r["params"]["lora.list"]["value"], ["none"])
+        self.assertEqual(r["params"]["lora.list"]["value"], [])
 
 
 class MappingVerificationTests(unittest.TestCase):

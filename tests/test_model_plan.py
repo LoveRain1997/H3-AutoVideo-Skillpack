@@ -39,7 +39,8 @@ class CatalogTests(unittest.TestCase):
     def test_all_required_routes_are_registered(self):
         ids = {p["id"] for p in catalog()["profiles"]}
         for pid in ("h3-ref2va-int8", "h3-fl2va-int8",
-                    "pih3-1.5-dwd-4step", "pih3-1.0-dwd-2step"):
+                    "pih3-1.5-dwd-4step", "pih3-1.5-dwd-2step",
+                    "pih3-1.0-dwd-4step", "pih3-1.0-dwd-2step"):
             self.assertIn(pid, ids)
 
     def test_pih3_is_not_claimed_as_ref2va(self):
@@ -137,12 +138,27 @@ class ResolveTests(unittest.TestCase):
         res = mp.resolve_plan(plan, catalog())
         job = res["jobs"]["S03"]
         self.assertEqual(job["model"]["dwd_adapter"],
+                         "pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors")
+        self.assertEqual(job["model"]["checkpoint"],
+                         "minimax_h3_fl2va_pruned_int8_convrot.safetensors")
+        self.assertEqual(job["sampler"]["steps"], 4)
+        self.assertEqual(job["sampler"]["sampler"], "piflow")
+        self.assertEqual(job["bindings"]["first_frame"], "runtime_ref:S02:end")
+
+    def test_pih3_1_0_4step_is_kept_as_the_runtime_verified_legacy(self):
+        plan = base_plan()
+        plan["jobs"] = {"S03": {
+            "profile_id": "pih3-1.0-dwd-4step",
+            "reason": "已跑通的 1.0 4-step legacy 对照",
+            "allow_unverified": True,
+        }}
+        res = mp.resolve_plan(plan, catalog())
+        job = res["jobs"]["S03"]
+        self.assertEqual(job["model"]["dwd_adapter"],
                          "pi_h3_4step_dwd_adapter_int8_convrot.safetensors")
         self.assertEqual(job["model"]["checkpoint"],
                          "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
         self.assertEqual(job["sampler"]["steps"], 4)
-        self.assertEqual(job["sampler"]["sampler"], "piflow")
-        self.assertEqual(job["bindings"]["first_frame"], "runtime_ref:S02:end")
 
     def test_apply_keeps_handwritten_workflow_and_merges_job_layer(self):
         plan = base_plan()
@@ -167,8 +183,9 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(merged["workflows"], before["workflows"])
         job = merged["parameters"]["jobs"]["S03"]
         self.assertEqual(job["model"]["dwd_adapter"],
-                         "pi_h3_4step_dwd_adapter_int8_convrot.safetensors")
+                         "pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors")
         self.assertEqual(job["sampler"]["steps"], 4)
+        self.assertEqual(job["loras"], [])
         self.assertEqual(merged["scenes"]["overrides"]["S03"]["first_frame"],
                          "reference/s02_end.png")
 

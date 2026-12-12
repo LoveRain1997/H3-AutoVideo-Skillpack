@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.25.0",
+  "version": "0.25.1",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 653,
+  "file_count": 654,
   "files": [
     {
       "path": ".gitignore",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 65373,
-      "sha256": "4952c69e2a217ba9c6f7dea24f99cb6e93c4a971bc5dd4dded863ba22384b21d"
+      "bytes": 66142,
+      "sha256": "6c4b31c3dabafd5df781d85992ea8a0dfc0afd34345d56dd12ada6d55a18c2d7"
     },
     {
       "path": "apps/__init__.py",
@@ -782,13 +782,13 @@
     },
     {
       "path": "references/model-profiles/catalog.json",
-      "bytes": 11043,
-      "sha256": "148d4e888950196d0772c7c67a5e540878fa8abfe5c4aa210fcf9688216bb846"
+      "bytes": 16653,
+      "sha256": "5ac2930a6f388076973e5431bad0d8f6283c56bdc1bbac8d214bc96e42178b22"
     },
     {
       "path": "references/model-selection-policy.md",
-      "bytes": 12388,
-      "sha256": "e729f7fd1a33cc1cf95301dabc7b627d97c30a89735f68b4f1bfdc5e3422df79"
+      "bytes": 12925,
+      "sha256": "bf2fd0dccf0cdd0005d1d6a6a714821e682a8449c4d7384fff289db2f4024255"
     },
     {
       "path": "references/music-evidence-and-onset.md",
@@ -1131,6 +1131,11 @@
       "sha256": "41ac6e1d5d17d91599b920888b9f15257b7af962b8769b49dacb9b5092123a59"
     },
     {
+      "path": "reports/pi-h3-1.5-benchmark-2026-12-13.md",
+      "bytes": 5173,
+      "sha256": "de4a66b1c9c3cc691ad453435917abf50100e149c3aefeca4126eb620f9ff3c9"
+    },
+    {
       "path": "research-archive/drama-lapian-research/01_拍摄技巧总纲.md",
       "bytes": 379074,
       "sha256": "15a755adc93f1885a44b5801ef5b37e33159c9a4eff41c4696428e587813b4f8"
@@ -1152,8 +1157,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 266477,
-      "sha256": "7361cdb6c7ab7f10209b4b180e7a0f87ad7998ea6454bf7f798efc6c34987c0b"
+      "bytes": 268262,
+      "sha256": "8f6217f71025041ed4c7d9279683f3f0f53d527d54050c6c1eb7fb64c6c9be19"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1597,8 +1602,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 56159,
-      "sha256": "14a3dfb4ef313558dba47f142389fc741d70e4ddbc3348f3226e315fa090140a"
+      "bytes": 56994,
+      "sha256": "22379b55d2de8b6fef6735a05e326425b034d8a60ad4d28ac35bcc57065a85c4"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -1662,8 +1667,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 184004,
-      "sha256": "583ef9bbfee290367bf5b827272298d2346c02381c7105797c71a987d38a8208"
+      "bytes": 189183,
+      "sha256": "6f7765a3d2cac185bbf55bf3b42c1ab3e54c6fa5fa4168f292f07eab75a0ec85"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2232,8 +2237,8 @@
     },
     {
       "path": "tests/test_model_plan.py",
-      "bytes": 7489,
-      "sha256": "5af938eb099ff13ee2b8553fba2937ac18e420e8b394d6438f5d4e296c66824d"
+      "bytes": 8293,
+      "sha256": "9a7e2520979f1e25417686b9080fd954888a913b07687219e6b1b8dc99ffa005"
     },
     {
       "path": "tests/test_motion_transfer_contract.py",
@@ -2247,8 +2252,8 @@
     },
     {
       "path": "tests/test_parameter_ledger.py",
-      "bytes": 13211,
-      "sha256": "db36d01f3641ddfc0b5df75645460db4abcd2b4b41d8d359ebd183af6ce69909"
+      "bytes": 13976,
+      "sha256": "d8d49622e6a707581956c3b9fe7a124a6fa8ddd5e3ad1cfe91ac3790a0d6833f"
     },
     {
       "path": "tests/test_plan_contracts.py",
@@ -2452,8 +2457,8 @@
     },
     {
       "path": "tests/test_tela_video_modes.py",
-      "bytes": 7826,
-      "sha256": "776bfdce59688ca064d96e213b4d42505c90aa0111f240e8c4b36b8fa97e6e19"
+      "bytes": 10044,
+      "sha256": "0e5804d432444b55e6fc28ff5158b6cdaf93764ac06249e5edb3865d02fc73f3"
     },
     {
       "path": "tests/test_tela_view_derive.py",
@@ -3142,8 +3147,8 @@
     },
     {
       "path": "tools/model_plan.py",
-      "bytes": 19409,
-      "sha256": "c37dfe2230dfb3181a7a200637e91ceba19d93e8e056563a588a6b8be15f9598"
+      "bytes": 19960,
+      "sha256": "7d0ccd314a39c80b65c315000d4118ff727ed3bded8b99f196d32627beaf3a40"
     },
     {
       "path": "tools/parameter_catalog.py",
@@ -3152,8 +3157,8 @@
     },
     {
       "path": "tools/parameter_ledger.py",
-      "bytes": 26091,
-      "sha256": "e581258f3b32fabd53cd35230601c60bf54a52f9dda045c14051decfa5051dcb"
+      "bytes": 27501,
+      "sha256": "2e965209cb976f56aadea1ce9db22a071968139170a56e685022828e13620a7a"
     },
     {
       "path": "tools/playback_manager.py",

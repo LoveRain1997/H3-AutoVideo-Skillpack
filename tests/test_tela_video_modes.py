@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import subprocess
 import sys
 import tempfile
@@ -78,6 +79,47 @@ class TelaVideoModeRoutingTests(unittest.TestCase):
         if p.is_file():
             tela = json.loads(p.read_text(encoding="utf-8"))
         return r, tela
+
+    def test_native_tela_modes_materialize_per_job_templates(self):
+        """原生 engine=tela 也要按 Job 切模板，不是只读顶层 Ref2VA。"""
+        spec = importlib.util.spec_from_file_location(
+            "h3build_native", REPO / "templates" / "build.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["h3build_native"] = mod
+        spec.loader.exec_module(mod)
+        top = json.loads((REPO / "templates" / "tela" / "tela-video-ref2va.json")
+                         .read_text(encoding="utf-8"))
+        top["1"]["inputs"]["checkpoint"] = CKPT
+        top["1"]["inputs"]["quant"] = QUANT
+        project = {
+            "engine": "tela",
+            "video_workflow": "workflow_first.api.json",
+            "video_map": {},
+            "scenes": [
+                {"id": "S01", "generation_strategy": {"mode": "ref2va"}},
+                {"id": "S02", "first_frame": "a.png", "last_frame": "b.png",
+                 "generation_strategy": {"mode": "fl2va", "keyframes": {
+                     "first": {"source": "a.png", "owner": "S02"},
+                     "last": {"source": "b.png", "owner": "S02"}}}},
+            ],
+        }
+        graphs = {"workflow_first.api.json": top}
+        cfg = {"workflows": [{"file": "workflow_first.api.json",
+                              "set_inputs": {"1": {"checkpoint": CKPT, "quant": QUANT}}}]}
+        writes = {}
+        notes = mod.stage_tela_native_modes(
+            project, self.task, cfg, graphs, writes, REPO)
+        self.assertIn("原生 Tela 多模式", " ".join(notes))
+        self.assertEqual(project["scenes"][0]["video_workflow"],
+                         "tela/workflow_tela_ref2va.api.json")
+        self.assertEqual(project["scenes"][1]["video_workflow"],
+                         "tela/workflow_tela_fl2va.api.json")
+        self.assertEqual(project["scenes"][1]["video_map"]["first_frame"]["field"],
+                         "first_frame")
+        self.assertIn(self.task / "tela" / "workflow_tela_fl2va.api.json", writes)
+        tpl = graphs["tela/workflow_tela_fl2va.api.json"]["1"]["inputs"]
+        self.assertIn("lora", tpl)
+        self.assertEqual(tpl["checkpoint"], CKPT)
 
     def test_no_strategy_keeps_ref2va_only(self):
         """没有 generation_strategy 的旧工程行为不变：只出 ref2va 一份模板。"""
