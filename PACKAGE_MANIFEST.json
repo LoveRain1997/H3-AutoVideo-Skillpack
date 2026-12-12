@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.23.2",
+  "version": "0.23.3",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 640,
+  "file_count": 642,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 113494,
-      "sha256": "f67f3154650261ab98017fbd88f180ed72fdf6f778101047e7f3706a83dc87c7"
+      "bytes": 114234,
+      "sha256": "d661e144fec36d5baa75987caaced76c764ed7e8d37df94a97e3657b3d5063e0"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 15767,
-      "sha256": "9dbe8f879d66a51e310f22c5fc70ba3d486cd3ddc053312f28faffe8db2552de"
+      "bytes": 16258,
+      "sha256": "80d1f2844c59f765205331de96abe0b0b434c457a11b2d62a0a8f6772e28253b"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 63155,
-      "sha256": "254bf8453416f68a099d5871ee75f5678226a3464d75f706c449da93e2faa992"
+      "bytes": 63579,
+      "sha256": "2a7d976b612b8b2ac068a9c6331c86377811f1c1c6db7199e0bafe704bb8f71b"
     },
     {
       "path": "apps/__init__.py",
@@ -2421,6 +2421,11 @@
       "sha256": "b9bc9c7cd097d4e3cbeb9c8e931ae07e1ae92909c6ca3085ff57d1001caf7052"
     },
     {
+      "path": "tests/test_test_impact.py",
+      "bytes": 2352,
+      "sha256": "064d322dfe302a3adb319824db56f51b5ffdbeaaa9a213ca4d3eeecb492d040b"
+    },
+    {
       "path": "tests/test_user_intent_contract.py",
       "bytes": 1844,
       "sha256": "fb6ba71196792fcfae8a2b6795e829dfb23d73b4c88979248127137899eec710"
@@ -3181,6 +3186,11 @@
       "sha256": "4067235f14d512b3ea4b402199727906c6aa493a5d0ddf212f523b99bd09334c"
     },
     {
+      "path": "tools/test_impact.py",
+      "bytes": 10072,
+      "sha256": "80a7401874e2991a24c9213c97c43f6afacb31de61e8b6a7dd4a5680a241cb4a"
+    },
+    {
       "path": "tools/validate_extra_model_paths.py",
       "bytes": 8049,
       "sha256": "2d701dbd81f242d687d770b526cd229d6fc9c7bdbdc0f7cca7b66409343949b3"
@@ -3207,7 +3217,7 @@
     }
   ],
   "generated_at": "2026-12-12T15:02:14+08:00",
-  "version_note": "0.23.0 (2026-12-12): 流程路由完整性。全自动/无人值守只取消等待，不取消故事开发；一句话/人物素材/不完整剧情仍走 story-developer，角色图不等于故事，非小说/剧本原文不触发 novel-to-assets，无参考视频不触发 video-reverse。story-developer 增加无人值守决策模式与 story/00-package.md 路由记录；drama-director 缺故事包时退回上游；入口与合同文档同步。未重做《绣骨》，未启动真实模型。 0.23.1 (2026-12-12): 字幕默认按业务线拆分。短剧默认开启，舞蹈与动作反推默认关闭；只从 scene.lines 生成 SRT/ASS 并由 Runner 合并后烧录，没有台词不产出。Tela 能力声明改为支持（后处理）。新增 test_runner_subtitles.py 11 项。 0.23.2 (2026-12-12): 用户入口重构。README 改为按故事开发 / 舞蹈 / 短剧 / 动作迁移 / Galgame / 跨领域六类入口组织，补齐故事预路由、无人值守、Scene 与 Job 关系、引擎时长事实、字幕默认策略、G1/G2/G3 与独立艺术评审边界；完整可复制模板单独放入 USER_PROMPT_TEMPLATES.md，README 只保留最短启动句。未改执行代码。",
+  "version_note": "0.23.0 (2026-12-12): 流程路由完整性。全自动/无人值守只取消等待，不取消故事开发；一句话/人物素材/不完整剧情仍走 story-developer，角色图不等于故事，非小说/剧本原文不触发 novel-to-assets，无参考视频不触发 video-reverse。story-developer 增加无人值守决策模式与 story/00-package.md 路由记录；drama-director 缺故事包时退回上游；入口与合同文档同步。未重做《绣骨》，未启动真实模型。 0.23.1 (2026-12-12): 字幕默认按业务线拆分。短剧默认开启，舞蹈与动作反推默认关闭；只从 scene.lines 生成 SRT/ASS 并由 Runner 合并后烧录，没有台词不产出。Tela 能力声明改为支持（后处理）。新增 test_runner_subtitles.py 11 项。 0.23.2 (2026-12-12): 用户入口重构。README 改为按故事开发 / 舞蹈 / 短剧 / 动作迁移 / Galgame / 跨领域六类入口组织，补齐故事预路由、无人值守、Scene 与 Job 关系、引擎时长事实、字幕默认策略、G1/G2/G3 与独立艺术评审边界；完整可复制模板单独放入 USER_PROMPT_TEMPLATES.md，README 只保留最短启动句。未改执行代码。 0.23.3 (2026-12-12): 按改动选测试。新增 tools/test_impact.py：读取 git diff，按路径规则、工具名和 Skill 名映射到相关测试，支持 --json 与 --run；没有明确映射时返回空，不把未知扩大成全量。新增 tests/test_test_impact.py 7 项；README 补充测试入口。全量测试不再作为发版固定动作，只按跨模块合同、路由、runner、引擎等风险触发。",
   "engines": {
     "image": {
       "name": "comfyui+qwen2.1",
@@ -3235,5 +3245,5 @@
     "vram_gb": 16,
     "note": "16GB 显存一次只驻留一个引擎；图侧约 26GB 权重、视侧约 12GB 权重"
   },
-  "package_version": "0.23.2"
+  "package_version": "0.23.3"
 }

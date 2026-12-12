@@ -173,6 +173,16 @@ python scripts/h3av.py compat                                  # 版本支持范
 | 备份 / 还原 | `project backup` / `restore` / `inspect` |
 | 逐段生成 / 重跑 / 段范围 | `project task`、`project task rerun` |
 
+### 测试按改动选，不默认全量
+
+```bash
+python tools/test_impact.py          # 列出本次 diff 建议测试
+python tools/test_impact.py --json   # 机器可读
+python tools/test_impact.py --run    # 直接跑建议测试
+```
+
+只映射明确相关的测试；没有映射时不会把“不知道”扩大成全量。文档改动只跑清单/版本/doctor；发版也不自动等于全量，只有跨模块合同、路由、runner、引擎行为等风险改动才建议全量。
+
 ---
 
 ## 用户空间
