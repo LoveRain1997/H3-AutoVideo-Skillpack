@@ -121,7 +121,7 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 三条刻意留空的地方，都是**未定项，不是遗漏**：
 
 1. **不放 `ref_image_*` 槽。** 首尾帧与参考图能否同用还没实测，模板先不提供默认组合，免得一跑就撞预检。
-2. **不写 `lora`。** 6 步 lcm 要求蒸馏 LoRA，而 int8 权重上只收 `:branch`/`:ref` 折叠；这一模式该挂哪个蒸馏 LoRA 没定，填一个猜测值只会让 preflight 报成"LoRA 格式不对"，把真问题盖住。省掉这个键，preflight 会直接说"必须配蒸馏 LoRA"。
+2. **不写 `lora`。** 6 步 lcm 要求蒸馏 LoRA；INT8/BF16 用 `:fold`（官方默认），INT4/NVFP4 用 `:branch`/`:ref`。这一模式该挂哪个蒸馏 LoRA 没定，填一个猜测值只会让 preflight 报成"LoRA 格式不对"，把真问题盖住。省掉这个键，preflight 会直接说"必须配蒸馏 LoRA"。
 3. **`sampler` 保持 lcm、帧数 73（17×4+5）、宽高 832×480。** 这三项是网格与分辨率约束，不是可调风格项。
 
 模板就位之外，分流已接通：`build.py` 按 `generation_strategy.mode`（或 Job 的 `h3_mode`）产出对应模板，`run_all.py` 把 `first_frame`/`last_frame` 映射到 `--first-frame`/`--last-frame`。三位仍是 `unverified`，卡的不是代码路径而是**没有真跑记录**，加上蒸馏 LoRA 归属未定。

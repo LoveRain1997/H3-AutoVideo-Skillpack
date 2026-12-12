@@ -458,7 +458,7 @@ python scripts/h3av.py config set <工程> shot_execution.mode normal --layer jo
 - 段字段里出现 `ref_inherit` 之类的旧继承开关（继承只认 `reference-map.per_segment`）
 - **仅 Tela 引擎**：引擎与模板类型不符；`skillpack://` 解析不到；`set_inputs` 指向模板里不存在的节点；
   帧数不在 17k+5 网格、宽高不是 32 的倍数；参考图超过模板槽数；续接依赖排在后面的段；
-  首尾帧与参考图 / 引导视频同用；音频模式与输入不符；预量化权重上的 LoRA 没带 `:branch` / `:ref`（完整清单见 `tela-engine.md` 第 9 节）
+  首尾帧与参考图 / 引导视频同用；音频模式与输入不符；预量化权重上的 LoRA 模式与权重族不匹配（INT8/BF16 用 `:fold`，INT4/NVFP4 用 `:branch` / `:ref`；完整清单见 `tela-engine.md` 第 9 节）
 
 全部通过并写完文件后，模板调用 `tools/final_format.py`；`drama` 模式再调用
 构建末尾调用 `tools/final_format.py` 做输出格式检查；报告有格式错就修，构建不再调用 `tools/gate.py check`（该入口不存在）。旧版 `task/director_plan.json` 会被构建拒绝并提示先迁移。

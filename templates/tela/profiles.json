@@ -2,6 +2,33 @@
   "_note": "Tela 权重清单：每个精度方案需要哪些文件、放在模型目录的哪个子目录、官方下载仓库与仓库内路径、体积；并声明每份权重的能力（image/video/audio）、格式与请求量化，供 tools/tela_env.py 的 check 与 resolve-ref2va 使用。唯一事实来源是 Tela 官方文档（sfumato-ai/tela 的 README.md、docs/cli.md、skills/tela/SKILL.md）。tools/tela_env.py 按它核对，不下载任何东西。approx_gb 为 null 表示官方文档没有给出体积。文件名和仓库内路径随 Tela 版本变化时改这里，不改脚本。",
   "schema": "tela-profiles/v1",
   "source": "sfumato-ai/tela（以 docs/cli.md 的 Model Directory & Weights 一节为准）",
+  "official_defaults": {
+    "_note": "官方 Ref2VA 视频基线，作为 Tela 默认设置。底模优先 minimax_h3_ref2va_pruned_int8_convrot（21GB 全保真）；本机没有该文件时只允许显式回退到 local fallback，不得把 fallback 冒充官方默认。采样与 sigma 不再使用 12/3 或 dpmpp_2m。",
+    "schema": "tela-official-defaults/v1",
+    "ref2va": {
+      "checkpoint": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "fallback_checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:fold",
+      "fallback_lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:fold",
+      "sampler": "lcm",
+      "steps": 6,
+      "cfg": 1.0,
+      "shift": "6/3",
+      "knots": "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0",
+      "lora_mode": "fold",
+      "fallback_lora_mode": "fold"
+    },
+    "upscaler": {
+      "_note": "Tela 官方超分路线；不使用本地第三方 CLI，也不把任何外部工具写进 Skill 合同。0.5.4 未暴露 --upscaler，0.5.19+ 才可用。",
+      "route": "relayvsr",
+      "scale": 2.0,
+      "detail": 1.0,
+      "interval": 15,
+      "alternative": "seedvr2",
+      "cli": "tela render -i clip.mp4 --upscaler relayvsr -o clip_2x.mp4"
+    }
+  },
   "model_dirs": {
     "diffusion_models": "DiT 主干权重",
     "text_encoders": "文本/图像编码器",
@@ -73,7 +100,7 @@
       "repo": "Pika-Labs/Pika-H3-Flex",
       "path_in_repo": null,
       "approx_gb": null,
-      "note": "Ref2VA 6 步 lcm 的蒸馏 LoRA；预量化权重上必须用 :branch。仓库内路径以仓库页面为准"
+      "note": "Ref2VA 6 步 lcm 的蒸馏 LoRA；INT8/BF16 用 :fold（官方默认），INT4/NVFP4 用 :branch。仓库内路径以仓库页面为准"
     }
   },
   "runtime_compatibility": {
@@ -997,8 +1024,8 @@
       "label": "INT8 融合主干（一份权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA；默认方案）",
       "requires_cc": null,
       "quant": "dit=int8,vae-video-dec=int8",
-      "quant_note": "用户 2026-12-09 定为唯一默认。doctor 把它标为 INT8（20.9 GB）；五个 H3 模式共用这一份主干，换模式只换输入槽、不换权重，不需要按模式单独下载 checkpoint",
-      "lora_mode": "branch",
+      "quant_note": "官方基线：INT8 全保真默认；采样 Pika 6 步 lcm / cfg=1.0 / shift=6:3 / 官方 knots，INT8 上 LoRA 用 :fold。用户 2026-12-09 指定的融合主干保留为本地 fallback，不作为官方默认。",
+      "lora_mode": "fold",
       "checkpoints": {
         "ref2va": {
           "file": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",

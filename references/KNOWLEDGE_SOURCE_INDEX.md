@@ -147,7 +147,7 @@ When a case study conflicts with a newer user rule or the current action library
 
 Files read: `README.md` (Getting Started, benchmarks, the "ComfyUI-Tela (Coming Soon)" section), `docs/cli.md` (Model Directory & Weights, the Ref2VA / NVFP4 recipe tables, "Persistent Server · `tela serve`", Core Flags, Environment Variables), `LICENSE`, `comfyui/README.md`, and the server, option-parsing and geometry code under `native/apps/h3/` and `native/src/engine/`.
 
-Role: the engine facts behind the Tela lane — the four subcommands, model directory resolution, weight file names per precision scheme (NVFP4 for `sm_120`/`sm_121`, INT4 for `sm_86`/`sm_89`/`sm_120`/`sm_121`), the `/v1/*` HTTP contract, the `17k+5` frame grid and 32-pixel size grid, the exact 24 fps guide-video constraint, LoRA modes on pre-quantized checkpoints (`:branch` / `:ref`), and the licence terms.
+Role: the engine facts behind the Tela lane — the four subcommands, model directory resolution, weight file names per precision scheme (NVFP4 for `sm_120`/`sm_121`, INT4 for `sm_86`/`sm_89`/`sm_120`/`sm_121`), the `/v1/*` HTTP contract, the `17k+5` frame grid and 32-pixel size grid, the exact 24 fps guide-video constraint, LoRA modes on pre-quantized checkpoints (INT8/BF16 `:fold`; INT4/NVFP4 `:branch` / `:ref`), and the licence terms.
 
 Consumed by: `TELA_SETUP_GUIDE.md`, `skills/python-script-generator/references/tela-engine.md`, `templates/tela/profiles.json` (the single list of weight files, read by `tools/tela_env.py`).
 

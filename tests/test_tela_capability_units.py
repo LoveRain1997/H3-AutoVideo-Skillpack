@@ -233,7 +233,7 @@ class TemplateContractTests(unittest.TestCase):
     # run_all.TELA_JSON_FIELDS + 四族映射槽 + 单节点模板的固定键
     KNOWN = {
         "checkpoint", "quant", "lora", "spark", "audio", "sampler", "cfg", "shift",
-        "steps", "size", "crf", "pix_fmt", "preset", "prompt", "prompt_neg", "seed",
+        "steps", "knots", "size", "crf", "pix_fmt", "preset", "prompt", "prompt_neg", "seed",
         "frames", "width", "height", "first_frame", "last_frame", "image_vae",
         "ref_mask", "ref_cache", "remake", "pins", "keyframe_until", "vram_budget",
         "dwd_adapter", "chain_last_frame", "ref_audio_0",
