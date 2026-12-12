@@ -228,3 +228,65 @@ def test_story_feature_is_not_a_hidden_project_gate():
     assert "不生成 `route-units` 任务" in text
     assert "不存在故事 Schema" in text
     assert "python scripts/h3av.py check" not in text
+
+
+def test_auto_authorization_does_not_skip_story_development():
+    entry = read("AGENT_START_HERE.md")
+    assert "流程完整性与执行授权是两件事" in entry
+    assert "全自动的含义是 AI 把完整流程跑完，不是 AI 自行删除流程" in entry
+    assert "用户要求全自动 / 无人值守 / 不要打断 / 直接做完" in entry
+
+    router = read("skills/intent-router/SKILL.md")
+    assert "授权与阶段正交" in router
+    assert "规则 A" in router and "规则 B" in router
+    assert "规则 C" in router and "规则 D" in router
+    assert "200 张角色图" in router
+    assert "不触发 `novel-to-assets`" in router
+    assert "不触发 `video-reverse`" in router
+
+
+def test_unattended_story_mode_self_answers_and_marks_unconfirmed():
+    skill = read("skills/story-developer/SKILL.md")
+    for phrase in (
+        "无人值守决策模式",
+        "2–3 个有实质差异的方向",
+        "自己回答",
+        "decision_mode: unattended",
+        "user_confirmation: not_obtained",
+        "不得把 AI 的选择、假设或取舍写成“用户已确认”",
+    ):
+        assert phrase in skill
+
+    protocol = read("references/creator-interview-protocol.md")
+    assert "## 3.1 无人值守决策模式（全自动授权）" in protocol
+    assert "只改变“是否等待回答”，不改变“哪些阶段必须执行”" in protocol
+    assert "不得伪造用户确认" in protocol
+
+
+def test_story_package_records_route_and_handoff_artifacts():
+    skill = read("skills/story-developer/SKILL.md")
+    for name in (
+        "00-package.md",
+        "relationships.md",
+        "information.md",
+    ):
+        assert name in skill
+    assert "## 路由记录" in skill
+    assert "## 决策状态" in skill
+    assert "交棒必须带 `story/00-package.md`" in skill
+
+
+def test_drama_director_requires_story_package_before_directing():
+    text = read("skills/drama-director/SKILL.md")
+    assert "导演前检查（强制，规则 C）" in text
+    assert "`story/00-package.md`（或用户提供的完整剧本/故事包）" in text
+    assert "退回 `story-developer`" in text
+    assert "不得自行补写完整故事后继续出片" in text
+
+
+def test_whole_work_first_separates_stage_from_authorization_and_records_route():
+    text = read("core/quality/whole-work-first.md")
+    assert "阶段必要性与交互授权正交" in text
+    assert "流程执行记录（规则 D）" in text
+    assert "最终文件存在，不等于对应阶段真的执行过" in text
+    assert "task/common/decisions.jsonl" in text

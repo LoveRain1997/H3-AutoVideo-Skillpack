@@ -38,6 +38,21 @@ description: Upstream story development for H3. Turns a one-line idea, character
 
 交互规则全文：`references/creator-interview-protocol.md`。每次开始故事开发前先读它。
 
+## 1.1 无人值守决策模式（全自动授权）
+
+**触发**：用户明确说“全自动 / 无人值守 / 不要打断 / 不用等我回复 / 直接做完”。**不触发**：用户只说“按你的判断”，但仍愿意回答关键问题；此时可以给推荐，不得假装用户已授权跳过确认。
+
+全自动只取消等待，不取消故事开发：
+
+1. 仍完成创意诊断与 **2–3 个有实质差异的方向**，写清各自核心冲突、体验、优势、代价。
+2. 仍提出那个会显著改变方向的高影响问题——只是改为自己回答。
+3. 回答必须引用用户需求、角色素材、类型契约与戏剧目标，不得用“随机发挥”代替判断。
+4. 选择最符合用户目标的方向，记录被放弃方向及放弃理由。
+5. 把关键假设、取舍、未解决风险写入 `story/00-package.md`，并标记 `decision_mode: unattended`、`user_confirmation: not_obtained`。
+6. 不得把 AI 的选择、假设或取舍写成“用户已确认”；用户之后确认时，追加确认记录，不覆盖原决策。
+
+**故事开发阶段本身不能被授权跳过。** 只有两种情况可以直接进入下游：用户已提供完整小说/剧本，或已有完整故事包（交互确认或无人值守自决记录均可）。角色图、设定图、场景图再多，也只是视觉素材，不是故事方案。
+
 ## 2. 输入分类
 
 | 输入 | 先做什么 | 不做什么 |
@@ -177,10 +192,13 @@ description: Upstream story development for H3. Turns a one-line idea, character
 
 ```text
 story/
+  00-package.md            # 故事包索引 + 路由记录 + 决策状态（交棒必须）
   brief.md                 # 用户事实、授权、AI 提案、未知项
   premise.md               # 命题、梗概、故事引擎、结局方向
-  characters.md            # 人物档案、关系、认知与弧
+  characters.md            # 人物档案与人物弧
+  relationships.md         # 关系图：欲望、债务、秘密、误解、权力差
   world.md                 # 规则、代价、社会后果
+  information.md           # 信息不对称账本：谁知道/误以为什么/何时揭示/揭示后改变什么
   outline.md               # 结构、章节/剧集/路线功能表
   style.md                 # 文风或对白基准
   state.md                 # 已发生事实、人物状态、认知与未完成事项（小说用 novel-project-state.md 的 05-state.md）
@@ -192,10 +210,31 @@ story/
     05-continuity.md       # 时间、地点、道具、人物状态、信息边界
 ```
 
-这是**建议布局**，不是新 Schema，也不是执行合同。项目已有 `task/common/canon.json`、`decisions.jsonl` 时，故事事实应写回既有权威，不复制成第二套。Galgame 路线与节点最终只落 `task/galgame/story-master.json`。
+这是**建议布局**，不是新 Schema，也不是执行合同。**`00-package.md` 是交棒索引与流程记录，必须存在**；其余文件可按项目合并，但故事核心、人物档案、关系图、世界规则、信息不对称账本的内容不能缺。项目已有 `task/common/canon.json`、`decisions.jsonl` 时，故事事实应写回既有权威，不复制成第二套。Galgame 路线与节点最终只落 `task/galgame/story-master.json`。
+
+`00-package.md` 至少包含：
+
+```text
+## 路由记录
+| 阶段 | 状态 | 触发/跳过原因 | 输入素材 | 上游产物 | 实际 Skill | 输出文件 | 决策依据 |
+|---|---|---|---|---|---|---|---|
+| 故事开发 | executed | ... | ... | ... | story-developer | ... | ... |
+| 故事交棒 | executed | ... | ... | ... | story-developer | ... | ... |
+
+## 决策状态
+decision_mode: interactive | unattended
+user_confirmation: confirmed | not_obtained
+assumptions: ...
+tradeoffs: ...
+open_risks: ...
+```
 
 ## 5. 硬边界
 
+- 不因“全自动 / 无人值守 / 不要打断”跳过本 Skill；授权只改变等待方式，不改变故事开发阶段。
+- 不把用户未回答的问题写成已确认；无人值守时必须自答并标记 `user_confirmation: not_obtained`。
+- 不把角色图、设定图、场景图当作完整故事；素材只支持视觉判断，不替代故事方向、人物关系、冲突与结构。
+- 交棒必须带 `story/00-package.md`；没有路由记录的故事包不算完成。
 - 不写 `prompts/jobNN.md`、Scene/Shot/Job、镜头表、H3 提示词、音频时间轴或资产清单。
 - 不把大纲、梗概、分集表或“省略关键场面”冒充完整剧本；完整剧本必须有场景正文、动作与对白。
 - 不探测 ComfyUI、Tela、模型、工作流、显存或运行环境。
@@ -218,6 +257,9 @@ story/
 [ ] 短剧已明确单集/多集，交付的是剧本正文，不是大纲或梗概
 [ ] 小说正文、章节摘要与状态账本三者同步，不用摘要冒充章节
 [ ] 没有把提案写成事实，没有越过改编授权
+[ ] 无人值守时完成了 2–3 个方向的比较，并自答了高影响问题
+[ ] `00-package.md` 记录了路由、输入、输出、假设、取舍、未解决风险
+[ ] 没有把 AI 的选择写成用户确认
 [ ] 没有提前进入镜头、提示词、资产或引擎
 [ ] 交接写清了已确认、待确认、下一步
 ```

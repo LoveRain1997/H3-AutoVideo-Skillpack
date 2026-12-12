@@ -25,7 +25,7 @@ L3 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime
 
 `primary_domain` 必须唯一，`supporting_domains` 可以多个（不与主领域重复）。路由算法：
 
-0. **先判断故事是否成立**：用户只有一句话、人物、世界观、片段，或要写原创小说/剧本/互动故事时，先走 `skills/story-developer/SKILL.md`；故事方案成立、用户明确要做项目后，才初始化 Core。故事开发不是 `primary_domain`，不写 `creative_project.json`，也不产生领域计划。
+0. **先判断故事是否成立**：用户只有一句话、人物、世界观、片段，或要写原创小说/剧本/互动故事时，先走 `skills/story-developer/SKILL.md`；故事方案成立、用户明确要做项目后，才初始化 Core。故事开发不是 `primary_domain`，不写 `creative_project.json`，也不产生领域计划。**全自动 / 无人值守只取消等待，不取消故事开发**；交棒必须带 `story/00-package.md`，没有故事包不得直接进入领域导演。
 1. 按**用户要的最终交付物**识别主领域（要成片视频≠要可点击游戏，即使都源于同一部小说）。
 2. 按已明确的素材与步骤判断辅助领域；只有会影响正确性、成本、权限或不可逆操作的缺失项才提问。
 3. 用户已明确的目标、素材角色、偏好直接继承，不重复提问。
