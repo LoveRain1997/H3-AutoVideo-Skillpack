@@ -85,3 +85,15 @@ python tools/asset_audit.py --root <项目根> --strict
 - 不替导演改剧本、分镜、时长或运镜；你只产出资产与权责。
 - 不把“参数存在”当成“画面已验证”；身份一致性、肢体、材质、构图要逐张看。
 - 不自动执行付费生成；先给用户看清单、数量、引擎与预计用途，得到明确同意再跑。
+
+## 7. DICI 能力接口
+
+| 项 | 内容 |
+|---|---|
+| capabilities | `visual.asset_inventory`、`visual.identity_anchor`、`visual.scene_anchor`、`visual.prop_anchor`、`visual.opening_hero_keyframe`、`visual.image_generation` |
+| input_contract | `asset_inventory`、`creative_intent`、`reference_authority` |
+| output_contract | `generated_asset`、`asset_role`、`reference_map_update` |
+| script_dependencies | `tools/gen_image.py`、`tools/asset_audit.py` |
+| does_not_own | 故事、镜头设计、模型运行时选择、引擎切换、付费授权 |
+
+导演用 `task/capability-requests.json` 请求这些能力，不按文件名点名。Resolve 之后本 Skill 只按输入的资产角色与导演意图设计/生成，不替导演决定作品结构。生成完成后必须把文件同时登记到 `project.assets[]`、`reference-map` 和段级输入，再跑 `python tools/asset_audit.py --strict`。

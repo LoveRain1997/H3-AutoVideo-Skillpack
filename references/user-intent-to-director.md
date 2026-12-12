@@ -53,6 +53,8 @@
 - `identity_lock` / `wardrobe_lock` / `environment_lock`：参考权责。
 - `edit_relation`：镜头之间是硬切、动作接、摄影重新观察，还是同一不中断镜头。
 
+这份轻量意图对象用于导演判断；一旦要交给功能 Skill 或执行层，必须转写成 `capability-request/v1`（`core/schemas/capability-request.schema.json`），按能力 ID 写清 `hard/preferred/optional`、输入资产、标准产物和下游。解析器只选择已登记实现，不改变用户的创作要求；`hard_blocked=true` 时不得继续编译或生成。见 `core/abstraction/README.md` 与 `references/capability-abstraction/director-interface.md`。
+
 能力需求交给 `compiled-execution-context/v1` 做匹配：只使用 `available`；`available_after_derivation` 先派生再复检；`unknown` 不得当成不可用；`unavailable` 不得承诺；`allowed=false` 时即使技术上可用也不采用。
 
 ## 5. 对用户怎么说

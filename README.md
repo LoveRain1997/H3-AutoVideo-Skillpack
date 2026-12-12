@@ -6,7 +6,7 @@
 
 **舞蹈 MV · 短剧 · 动作迁移 · Galgame 视觉小说** ｜ 另含故事开发、图片分析、音乐分析、参考权责映射与提示词完整性审查。
 
-**版本**：见 [VERSION.json](VERSION.json)（当前 `0.23.1`）｜ **仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **完整用户模板**：[USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)
+**版本**：见 [VERSION.json](VERSION.json)（当前 `0.27.0`）｜ **仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **完整用户模板**：[USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)
 
 ---
 
@@ -137,6 +137,21 @@ H3 提示词不是把导演 JSON 机械转成文字，也不是所有路线都�
 - 每个 Job / Segment 必须独立完整，不能假设模型记得上一段。
 
 导演设计、H3 编译、质量审查、Runner 执行是四层，不互相冒充。
+
+---
+
+## 能力抽象层：DICI
+
+领域导演不再把 ComfyUI 节点、Tela 模板、工作流文件名或模型参数写进创作文件。导演只写 `task/capability-requests.json`：要什么能力、`hard/preferred/optional`、输入哪些资产、产出什么标准物、交给谁继续消费。
+
+```bash
+python scripts/h3av.py capability list
+python scripts/h3av.py capability resolve --request task/capability-requests.json --out task/capability-resolution.json --strict
+```
+
+解析器只从 `core/abstraction/capability-catalog.json` 选择已登记实现，并明确返回 `satisfied / degraded / blocked / unknown / needs_confirmation`。`hard_blocked=true` 时不得编译或生成。换图片模型、换 CF 工作流、换 Tela 模板只增加或更新实现，不改导演文件；脚本无法兑现硬要求时报告缺失能力，不静默降级。
+
+状态分四维：`technical` / `evidence` / `executable` / `policy`。`READY / GENERATED / FAILED / NOT_RUN` 仍属执行生命周期，不混进能力状态。详见 `core/abstraction/README.md` 与 `references/capability-abstraction/status-semantics.md`。
 
 ---
 

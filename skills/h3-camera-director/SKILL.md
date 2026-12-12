@@ -173,3 +173,7 @@ A "no" is a design revision, not a score deduction.
 
 跨路线矛盾审计：机位承诺（视角、光向、遮挡、空间尺度）与 `references/contradiction-audit.md` 的审计项对齐；同一镜头内相互冲突的机位或光向，交付前按该文档逐条消解。
 
+## DICI 能力接口
+
+`creative.camera_design` · 输入 `scene_plan` / `choreography` · 输出 `camera_plan` · 不拥有表演、资产生成、模型运行时选择。导演按能力请求调用；摄影机设计只写物理观察位置、运动和剪辑关系，不写节点、模板或 `first_frame` 槽位。
+

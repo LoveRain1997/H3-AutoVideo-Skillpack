@@ -130,3 +130,7 @@ local_end,…}]` 字位）。该 manifest 直接喂 python-script-generator（se
 
 切割规格：每段目标 12.5s（10–15s），**绝不切断唱句**、切点落气口并贴近节拍——
 节拍对齐永远让位于"不切词"。ASR 草稿未人工校对禁止实切。
+
+## DICI 能力接口
+
+`creative.music_analysis` · 输入 `audio` · 输出 `music_analysis` · 不拥有镜头设计、模型路线选择。导演通过能力请求调用，不按脚本名点名；BPM/节拍/歌词事件是供编舞、镜头和提示词消费的创作事实，不是执行配置。

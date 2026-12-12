@@ -9,6 +9,10 @@
 ```text
 core/
   README.md                      # 本文件
+  abstraction/                   # DICI 能力抽象接口（不是领域计划）
+    README.md
+    capability-catalog.json
+    examples/
   schemas/                       # 数据合同（JSON Schema draft-07）
     creative-project.schema.json   # 项目根索引 creative-project/v1
     user-contract.schema.json      # 用户合同 user-contract/v1
@@ -21,6 +25,11 @@ core/
     review-report.schema.json      # 统一评审 review-report/v2
     execution-record.schema.json   # 执行记录 execution-record/v1
     capability-registry.schema.json# 能力注册 capability-registry/v1
+    capability-request.schema.json # DICI 能力请求 capability-request/v1
+    capability-resolution.schema.json # DICI 解析结果 capability-resolution/v1
+    capability-catalog.schema.json # DICI 能力目录 capability-catalog/v1
+    skill-interface.schema.json    # 功能 Skill 契约 skill-interface/v1
+    capability-evidence.schema.json# 能力证据 capability-evidence/v1
 ```
 
 ## 核心概念
@@ -32,6 +41,7 @@ core/
 - **asset-registry**：canonical 与 variant 分离；canonical 文件禁止原位覆盖；哈希与路径不匹配即 `stale`，不得静默继续。
 - **review-report**：`reviewer_type=self_review` 不满足独立评审门；`NOT_RUN` 永不解释为 PASS。
 - **execution-record / capability-registry**：只有 `verified` 能力可自动执行；`unknown` 状态先查询原任务，禁止盲目重复提交；429 按用户策略停止，不静默换 Provider。
+- **DICI（`core/abstraction/`）**：导演与功能 Skill 之间的能力语义层。它只登记“要什么能力、哪个实现能做、缺什么”，不写领域计划正文、不写 `build-config`、不替代 `model-plan` 或 Runner 合同。状态按 `references/capability-abstraction/status-semantics.md` 的四维表达，执行生命周期仍留在 `execution-record`。
 
 ## 工具
 
@@ -50,5 +60,6 @@ python tools/init_creative_project.py --root task/my-project \
 - Core 不把舞蹈、短剧、Galgame、游戏塞进同一领域 Schema；领域计划由各领域 Skill 自己定义。
 - Core 不引入数据库、向量库、Embedding、Reranker；第一版就是项目工作区里的 JSON/JSONL 文件。
 - Core 不替代 `project.json`（Runner）、`galgame.json`（VN）、舞蹈现有产物；只通过 `execution_refs` 引用它们。
+- DICI 不取代 Core、领域计划、`model-plan`、`build-config` 或 `compiled-execution-context`；它只做能力语义的统一入口和缺口报告。
 - Python 校验器只做确定性检查，不做审美裁判。
 

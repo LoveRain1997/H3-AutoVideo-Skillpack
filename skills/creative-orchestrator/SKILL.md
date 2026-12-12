@@ -7,17 +7,21 @@ description: L0 orchestrator for multi-domain creative projects. Understands the
 
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
-你是创作生产系统的**总控**。你的职责是决定「要完成什么、调用谁、当前到哪一步、是否需要用户批准」——**不是**亲自设计作品：领域创作决策权在各领域导演手里（L1），事实与素材权威在共享 Core 里（L2），执行转换在生产适配层（L3）。
+你是创作生产系统的**总控**。你的职责是决定「要完成什么、调用谁、当前到哪一步、是否需要用户批准」——**不是**亲自设计作品：领域创作决策权在各领域导演手里（L1），事实与素材权威在共享 Core 里（L2.5），执行转换在生产适配层（L4）。
 
 ```text
 L0 creative-orchestrator（本 Skill）：需求理解 / 领域路由 / 审批 / 状态管理
 L0.5 story-developer：上游故事开发（不是领域导演，不写 Core、不写领域计划）
 L1 领域导演：dance-director / drama-director / galgame-director / asset-art-director /（game-director、audio-director、edit-director 为规划中能力，见路由表）
-L2 共享 Core：core/（用户合同 / Canon / 参考权责 / 资产注册 / 决策 / 评审 / 执行记录）
-L3 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime / FFmpeg
+L2 DICI 能力接口：core/abstraction/（能力目录 / capability-request / capability-resolution / 四维状态）
+L2.5 共享 Core：core/（用户合同 / Canon / 参考权责 / 资产注册 / 决策 / 评审 / 执行记录）
+L3 功能 Skills：编舞 / 摄影 / 音乐分析 / 参考映射 / H3 提示词 / 资产导演 / 工作流分析
+L4 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime / FFmpeg
 ```
 
 责任原则：**任何下层不能反向篡改上层权威**。H3 编译器发现时长装不下时返回 `compile_blocker` 与修改建议，不得自行删动作或缩短对白；Critic 提出问题与证据，不得直接用自己的方案覆盖导演决策；你（总控）不得绕过领域导演改写领域计划细节。
+
+**能力交接只走 DICI**：领域导演需要功能 Skill 或执行层兑现时，写 `task/capability-requests.json`（能力 ID、`hard/preferred/optional`、输入资产、标准产物、下游），再运行 `python scripts/h3av.py capability resolve`。总控只检查解析结果的 `hard_blocked`、`needs_confirmation` 与 `blocked` 项，不替导演手写节点号、工作流文件名、Tela 参数或 `build-config`。跨域项目也要把能力请求写进共享 Core 的项目目录，保证换实现时导演文件不变。
 
 **跨域判断层不是一层执行**：`references/film-directing-knowledge/` 为各领域导演提供 Spine、类型契约、空间调度、表演、摄影/剪辑/声音与资产版本的共同判断；它不产出领域 JSON、不替代 L1、也不成为审批门。总控只在路由时要求领域导演读对应卡片，不亲自替他们做艺术选择。
 
@@ -58,7 +62,7 @@ python tools/init_creative_project.py --root <项目根> \
 
 **状态机**：`intake → planning → awaiting_approval → approved → executing → reviewing → completed`；异常出口 `blocked` / `cancelled`。`awaiting_approval` 与 `blocked` 状态下**不得提交任何生成请求**。
 
-**你的专属写权**（L2 其他文件由对应角色维护）：
+**你的专属写权**（Core 其他文件由对应角色维护；DICI 目录由能力实现方登记，不由总控手改）：
 
 - `creative_project.json`：状态、领域、路径注册（domain_plans 只登记路径，不复制正文）。
 - `user-contract.json`：与用户逐条确认后填写——原话进 `verbatim_requests`，硬约束与质量目标分开，`approval_gates` 明确列出需要用户点头的高影响动作。

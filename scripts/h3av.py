@@ -36,6 +36,7 @@ Commands (phase 3 — 项目阶段门禁，2026-12-11 统一入口收束):
   run                  preflight 门禁通过后调用 runner/run_all.py 实际执行
   review write/skip    正式审片回执 / 用户跳过回执
   migrate-contracts    旧工程合同迁移扫描（--apply 只写决策证据）
+  capability           DICI 能力目录、能力请求校验与解析（list/check/resolve）
 
   AI / Skill 的阶段交付只走这四条命令：BLOCKED 时每条 ERROR 自带
   Path/Reason/Action，修文件 → 重跑同一命令 → PASS 才算阶段完成。内部
@@ -1170,6 +1171,10 @@ def cmd_build(a) -> int:
                           [{"code": guard["code"], "path": "engine-policy.json",
                             "reason": guard["reason"], "action": guard["action"]}],
                           [], [f"BUILD_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
+    cap_issues = capability_gate(root)
+    if cap_issues:
+        return _gate_emit("BLOCKED", route, "build", cap_issues, [],
+                          ["BUILD_REFUSED: DICI 硬要求未满足，拒绝编译"], a.json, NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(root, route, "prompts", False)
     if status != "PASS":
         return _gate_emit(status if status != "PASS" else "BLOCKED", route, "build",
@@ -1206,6 +1211,10 @@ def cmd_run(a) -> int:
                           [{"code": guard["code"], "path": "engine-policy.json",
                             "reason": guard["reason"], "action": guard["action"]}],
                           [], [f"RUN_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
+    cap_issues = capability_gate(root)
+    if cap_issues:
+        return _gate_emit("BLOCKED", route, "preflight", cap_issues, [],
+                          ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], a.json, NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(root, route, "preflight", False)
     extra: list = []
     fs, fi, flines = _gate_format_check(root)
@@ -1316,6 +1325,43 @@ def cmd_film_review(a) -> int:
         args = args[1:]
     return subprocess.call([sys.executable, "-X", "utf8", "-B",
                             str(REPO / "tools" / "film_review.py"), *args])
+
+
+def cmd_capability(a) -> int:
+    """转发 DICI 能力目录 / 能力请求解析；不复制第二套语义。"""
+    args = list(getattr(a, "rest", []) or [])
+    if args and args[0] == "--":
+        args = args[1:]
+    return subprocess.call([sys.executable, "-X", "utf8", "-B",
+                            str(REPO / "tools" / "capability_engine.py"), *args])
+
+
+def capability_gate(root: Path) -> list[dict]:
+    """If a project declares capability requests, resolve them before build/run.
+
+    Missing requests keep old projects working. A hard blocked/unknown request
+    stops compilation; it is never silently downgraded.
+    """
+    req_path = root / "task" / "capability-requests.json"
+    if not req_path.is_file():
+        return []
+    try:
+        import capability_engine as ce
+        doc = ce.load_requests(req_path)
+        result = ce.resolve(doc, ce.load_catalog())
+        ce.write_json(root / "task" / "capability-resolution.json", result)
+    except Exception as exc:  # noqa: BLE001
+        return [_gate_issue_of("E_CAPABILITY_REQUEST_INVALID", "task/capability-requests.json",
+                               f"能力请求无法解析：{exc}")]
+    issues = []
+    for item in result.get("requests") or []:
+        if item.get("necessity") == "hard" and item.get("outcome") in {"blocked", "unknown"}:
+            missing = ",".join(item.get("missing") or []) or "no_ready_implementation"
+            issues.append(_gate_issue_of(
+                "E_CAPABILITY_HARD_BLOCKED", "task/capability-resolution.json",
+                f"{item.get('request_id')} {item.get('capability_id')} 硬要求未满足：{missing}。"
+                "先补能力、换实现或让用户裁决，不得静默降级"))
+    return issues
 
 
 def cmd_upscale(a) -> int:
@@ -1528,6 +1574,10 @@ def main() -> int:
     fr = sub.add_parser("film-review", help="成片技术审查：切点 / 联系表 / 字幕行宽与 CPS")
     fr.add_argument("rest", nargs=argparse.REMAINDER)
     fr.set_defaults(fn=cmd_film_review)
+    cp2 = sub.add_parser("capability",
+                         help="DICI 能力目录、能力请求校验与解析（转发 tools/capability_engine.py）")
+    cp2.add_argument("rest", nargs=argparse.REMAINDER)
+    cp2.set_defaults(fn=cmd_capability)
 
     a = ap.parse_args()
     if a.cmd == "init": return cmd_init(a)
@@ -1546,6 +1596,7 @@ def main() -> int:
     if a.cmd == "migrate-contracts": return cmd_migrate_contracts(a)
     if a.cmd == "model-plan": return cmd_model_plan(a)
     if a.cmd == "film-review": return cmd_film_review(a)
+    if a.cmd == "capability": return cmd_capability(a)
     if a.cmd == "tela": return cmd_tela(a)
     if a.cmd == "upscale": return cmd_upscale(a)
     if getattr(a, "kcmd", None) == "register": return cmd_knowledge_register(a)
