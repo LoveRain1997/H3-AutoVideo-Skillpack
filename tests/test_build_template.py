@@ -667,8 +667,8 @@ class TelaBuildTests(unittest.TestCase):
         code, out = self.task.build(env_extra=env)
         self.assertEqual(code, 1, out)
         self.assertIn("BUILD FAILED", out)
-        self.assertIn("tela_env.py check", out)
-        self.assertIn("缺失", out)
+        self.assertIn("setup_tela.py plan", out)
+        self.assertIn("weights", out)
         self.assertFalse((self.task.root / "project.json").exists())
 
     def test_engine_tela_rejects_a_comfyui_workflow(self):

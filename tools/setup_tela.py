@@ -267,6 +267,7 @@ def main() -> int:
     pp.add_argument("--preset", choices=("video", "image", "all"), default="video")
     pp.add_argument("--mirror-hf", action="store_true")
     pp.add_argument("--out", help="写入 plan JSON")
+    pp.add_argument("--json", action="store_true", help="只输出 plan JSON")
     pa = sub.add_parser("apply", help="执行已确认的 plan")
     pa.add_argument("--plan", required=True)
     pa.add_argument("--models", help="覆盖模型根目录")
@@ -275,10 +276,14 @@ def main() -> int:
     a = ap.parse_args()
     if a.cmd == "plan":
         p = build_plan(find_models_root(a.models), a.tier, a.preset, a.mirror_hf)
-        print_plan(p)
+        if a.json:
+            print(json.dumps(p, ensure_ascii=False, indent=2))
+        else:
+            print_plan(p)
         if a.out:
             Path(a.out).write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
-            print(f"\nplan written to {a.out}")
+            if not a.json:
+                print(f"\nplan written to {a.out}")
         return 0
     if not a.confirmed:
         print("REFUSED: apply requires --confirmed. Show the plan to the user and get explicit approval first.",

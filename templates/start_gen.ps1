@@ -370,15 +370,8 @@ if ($engine -eq 'tela') {
       Write-Host '请重新构建工程（build.py 会写 tela_checkpoint），或改用完整 Skillpack。'
       exit 1
     }
-    Write-Host 'Tela checkpoint：工程未记录，按本机权重解析…'
-    # 官方底模缺失时按当前硬件档自动下载；已有官方权重则直接返回。
-    $ensArgs = @($probe, 'ensure-ref2va', '--yes')
-    if ($telaModels) { $ensArgs += @('--models', $telaModels) }
-    & python @ensArgs
-    if ($LASTEXITCODE -ne 0) {
-      Write-Host '官方底模缺失且自动下载未完成，停止启动。'
-      exit 1
-    }
+    Write-Host 'Tela checkpoint：工程未记录，先按本机权重只读解析…'
+    # 只读解析：缺权重时先列 plan，绝不因为解析失败就自动拉几十 GB。
     $probeArgs = @($probe, 'resolve-ref2va', '--json')
     if ($telaModels) { $probeArgs += @('--models', $telaModels) }
     $raw = & python @probeArgs 2>&1 | Out-String
@@ -387,15 +380,65 @@ if ($engine -eq 'tela') {
       $s = $raw.IndexOf('{'); $e = $raw.LastIndexOf('}')
       if ($s -ge 0 -and $e -gt $s) { $resolved = $raw.Substring($s, $e - $s + 1) | ConvertFrom-Json }
     } catch { }
+
     if (-not $resolved -or -not $resolved.ok) {
-      Write-Host '解析失败：没有可自动选用的 Ref2VA 权重。'
-      if ($resolved -and $resolved.rejected_checkpoints) {
-        foreach ($r in $resolved.rejected_checkpoints) { Write-Host "  - 拒绝 $($r.name)：$($r.reason)" }
-      } else {
-        Write-Host ($raw.Trim())
+      $toolsDir = Split-Path $probe -Parent
+      $setupTela = Join-Path $toolsDir 'setup_tela.py'
+      if (-not (Test-Path -LiteralPath $setupTela)) {
+        Write-Host '官方底模不可用，且找不到 tools/setup_tela.py；停止启动。'
+        exit 1
       }
-      Write-Host '安装与权重见 TELA_SETUP_GUIDE.md。不会省略 --checkpoint 让服务回退到 preset。'
-      exit 1
+      $planPath = Join-Path ([System.IO.Path]::GetTempPath()) ("h3av-tela-plan-{0}.json" -f $PID)
+      $planArgs = @($setupTela, 'plan', '--tier', 'auto', '--preset', 'video', '--out', $planPath)
+      if ($telaModels) { $planArgs += @('--models', $telaModels) }
+      Write-Host '官方底模未就绪，先列出缺失清单（本步骤不下载）：'
+      & python @planArgs
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host '列出缺失清单失败，停止启动。'
+        exit 1
+      }
+      $missingCount = 0
+      $planTotal = 0.0
+      try {
+        $planDoc = Get-Content -Raw -Encoding UTF8 $planPath | ConvertFrom-Json
+        $missingCount = @($planDoc.missing).Count
+        $planTotal = [double]$planDoc.total_gb
+      } catch { }
+      if ($missingCount -eq 0) {
+        Write-Host '清单没有缺失项，但权重解析仍失败；按上面的拒绝原因处理，启动器不下载。'
+        if ($resolved -and $resolved.rejected_checkpoints) {
+          foreach ($r in $resolved.rejected_checkpoints) { Write-Host "  - 拒绝 $($r.name)：$($r.reason)" }
+        }
+        exit 1
+      }
+      Write-Host ("缺失 {0} 项，约 {1:N2} GB。" -f $missingCount, $planTotal)
+      if ($silent) {
+        Write-Host '静默模式不下载。确认后手动执行：'
+        Write-Host ("  python `"{0}`" apply --plan `"{1}`" --confirmed" -f $setupTela, $planPath)
+        exit 1
+      }
+      Write-Host '是否现在下载以上官方权重？输入 y 确认；直接回车 = 不下载：'
+      $ans = Read-Answer
+      if ($ans -notmatch '^(?i:y|yes|是)$') {
+        Write-Host '已取消下载。权重装好后重试启动。'
+        exit 1
+      }
+      & python $setupTela apply --plan $planPath --confirmed
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host '官方权重下载未完成，停止启动；重新运行会从断点继续。'
+        exit 1
+      }
+      $raw = & python @probeArgs 2>&1 | Out-String
+      $resolved = $null
+      try {
+        $s = $raw.IndexOf('{'); $e = $raw.LastIndexOf('}')
+        if ($s -ge 0 -and $e -gt $s) { $resolved = $raw.Substring($s, $e - $s + 1) | ConvertFrom-Json }
+      } catch { }
+      if (-not $resolved -or -not $resolved.ok) {
+        Write-Host '下载完成但权重仍无法解析：'
+        Write-Host ($raw.Trim())
+        exit 1
+      }
     }
     $effCkpt = [string]$resolved.checkpoint
     if (-not $effQuant) { $effQuant = [string]$resolved.quant }
