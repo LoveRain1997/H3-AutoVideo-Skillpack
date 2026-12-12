@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 95045,
-      "sha256": "d117189cf758526c3292f8fe9d94e990dc82ce84af64351d0e231ad5c6bcc395"
+      "sha256": "16b144cc0522b2bc727238a574af8c6d7af934453b78d21bf436dbde33f910fa"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 57025,
-      "sha256": "9c95958b54440acc59597350abe04e6b0a1726c2299d9ad1d5e7c29a80d86206"
+      "bytes": 56992,
+      "sha256": "bea71da653e025043893ff7d24c216cf6a72318baba56c15a0f0c180eefd51fd"
     },
     {
       "path": "apps/__init__.py",
