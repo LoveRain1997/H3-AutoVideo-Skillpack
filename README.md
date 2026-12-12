@@ -1,70 +1,156 @@
 # H3 AutoVideo Skillpack
 
-> **面向 MiniMax H3 的多模态创作与自动执行技能包。** AI 负责理解素材、导演设计与提示词；模型执行由 **ComfyUI** 或 **Tela** 引擎完成；Runner 负责提交、监控、续跑与取回产物。
+> **面向 MiniMax H3 的多模态创作与自动执行 Skillpack。** AI 负责理解素材、故事开发、导演设计与 H3 提示词；模型执行由 **ComfyUI** 或 **Tela** 完成；Runner 负责提交、监控、续跑与取回产物。
+>
+> 它不是一份通用提示词模板，也不是另一个推理引擎。它把「故事是否成立 → 走哪条业务线 → 整部作品的导演母稿 → 逐任务 H3 提示词 → 格式 / 合同 / 艺术审查 → 实际生成」组织成一条可追溯流程。
 
-**舞蹈 MV · 短剧视频 · 动作迁移 · Galgame 视觉小说** ｜ 另含图片分析、音乐分析、参考图权责映射与提示词校验。
+**舞蹈 MV · 短剧 · 动作迁移 · Galgame 视觉小说** ｜ 另含故事开发、图片分析、音乐分析、参考权责映射与提示词完整性审查。
 
-**仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **版本**：见 [VERSION.json](VERSION.json)（`python scripts/h3av.py version`）
+**版本**：见 [VERSION.json](VERSION.json)（当前 `0.23.1`）｜ **仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **完整用户模板**：[USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)
 
 ---
 
-## 这个项目是什么
+## 先选入口：你现在有什么
 
-它不是一个提示词模板，也不是另一个推理引擎。它把创作决策、用户知识、H3 提示词、工作流适配与生成执行组织成一条可追溯流程：
+### 1. 故事还没成立
+
+只有一句话、人物、世界观、梦境、片段或一堆角色图，还没有完整故事：
+
+> 我有一个故事创意，先帮我把故事发展成立，不要急着拆镜头或生成视频。
+
+进入 `story-developer`。先做创意诊断、2–3 个方向比较和一个高影响问题，再建立人物欲望、关系、因果链、世界规则和信息差。故事成立后才判断小说、短剧、Galgame 或视频。
+
+**角色图再多也不是故事。全自动 / 无人值守只取消等待，不取消故事开发。**
+
+### 2. 舞蹈 MV
+
+> 用这张人物图和这首歌设计完整舞蹈，先整体编排，再按 H3 生成段落。动作要有真实动作链，镜头要有变化，表情和手部细节也要设计。
+
+进入 `dance-director`。先完成整支 MV 的视觉命题、动作发展、音乐结构、镜头语法与剪辑语法，再派生 `prompts/segNN.md`。舞蹈的 **Shot Timeline** 与生成 **Segment Timeline** 是两套时间结构，不能混为一谈。
+
+### 3. 短剧
+
+> 把这篇小说改成短剧，先完整读原文，保留核心人物关系和事件，完成整集导演设计后再写每个 Job 的 H3 提示词。
+
+已有完整小说或剧本时，走 `novel-to-assets → drama-director`。先写 `task/episode-master.md` 与 `task/drama/drama-plan.json`（`drama-director-plan/v2`），再编译逐 Job 提示词。**Scene 时间轴是唯一事件权威，Job 时间轴由它派生；Job 边界不等于剪辑点。**
+
+短剧成片**默认开启字幕**，只从 `scene.lines` 的台词与段内 `in/out` 生成，不靠 ASR 猜。舞蹈与动作迁移默认关闭字幕。
+
+### 4. 动作迁移
+
+> 把这几个视频里的动作全部反推出来，再统一迁移到我的角色身上，不要逐个视频单独迁移，也不要擅自改变动作。
+
+进入 `video-reverse`。必须先完成 **N 个源视频的全部反推**，再做联合分析、统一迁移方案和批量提示词。禁止「反推一个、迁移一个」。源视频里烧死的字幕、UI、水印属于画面噪声，不能转成成片字幕。
+
+### 5. Galgame
+
+> 把这篇小说改成有实际选择后果的视觉小说，先完成整章故事和路线设计，再生成必要的角色、场景和 CG 资源。
+
+进入 `galgame-director`。以完整章 / 人物弧为创作单位，先写 `task/galgame/story-master.json`（`galgame-story-master/v1`，`route_graph` 内嵌为唯一分支权威），再拆 `prompts/sceneNN.md` 与 `galgame.json`。Galgame 走独立运行链，**不创建视频 `project.json`，不调用视频 Runner**。
+
+### 6. 跨领域项目
+
+> 我要把这个故事同时做成小说、短剧和 Galgame，先统一管理人物、世界观和原文事实，再分别进入各自的创作路线。
+
+进入 `creative-orchestrator`：判定 primary / supporting domains，初始化共享 Core（user-contract、Canon、reference / asset registry），各领域仍走自己的导演 Skill，不为同一事实建第二份权威。
+
+> README 只放最短启动句。完整模板、复制用提示词和独立审查模板见 [USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)。
+
+---
+
+## 路由：先判断阶段，再判断业务线
 
 ```text
-用户素材与创作意图
+用户一句话 / 素材
         ▼
-AI Skillpack：识别意图 → 分析素材 → 导演 / 编舞设计（唯一权威母稿）
-        ▼
-结构化产物：reference-map / music-analysis / composition / director-plan / H3 prompts
-        ▼
-构建：build-config.json → build.py → project.json（引擎视图 / 参数账本 / 参考解析）
-        ▼
-执行：Runner → ComfyUI 或 Tela → 分段产物 → 合成 / 播放器查看
+intent-router
+   ├─ story_seed ──→ story-developer
+   │                   → 创意诊断 → 2–3 个方向 → 一个关键问题
+   │                   → 故事核心 → story/00-package.md
+   │                   → 小说 / 短剧剧本 / 互动故事方案
+   │                   → 用户明确要做视频 / Galgame 后，才进入下游
+   ├─ dance ───────→ 完整舞蹈母稿 → 分段 H3 → 执行
+   ├─ drama ───────→ 完整一集导演计划 → 逐 Job H3 → 执行
+   ├─ motion_transfer → N 个源视频全部反推 → 统一迁移 → 批量 H3 → 执行
+   ├─ galgame ─────→ story-master → 节点 / 资源 → 独立 launcher
+   ├─ image_only ──→ 图片视觉分析，不编舞、不出 H3、不生成
+   └─ creative_os ─→ 共享 Core → 各领域导演 → 跨业务一致性检查
 ```
 
-Galgame 走独立运行链，不经过视频 Runner：`小说 → Canon 与路线 → 角色/场景锚点 → galgame.json → 浏览器本地游玩`。
+`story_seed` 是预路由状态，不是 `project.json.mode`。故事开发阶段不写 `project.json`、不判引擎、不列 Shot / Scene / Job、不写 H3 提示词，也没有故事 Schema。
 
-## 四种创作模式
+判定路线后，先确认本次工程工作区：已有工程直接登记；新工程先确定位置和名称，确认后再分析素材。项目目录与命名是工作流第一步，不在临时目录里产出，也不先分析素材再问工程放哪。
 
-| 模式 | 主要输入 | 核心设计过程 | 主要产物 |
-|---|---|---|---|
-| **Dance MV** | 人物/场景参考图、音乐、可选歌词 | 音乐证据 → 动作链 → 摄影机设计 → 分段交接 → 提示词审核 | 分段 H3 prompts、视频段、合成 MV |
-| **Drama** | 小说/剧本、角色/场景参考 | 原文事实账本 → 剧情节拍 → 空间调度 → 文字版镜头计划 → 逐 Job 提示词 | director-plan、视频段 |
-| **Motion Transfer** | 参考视频、目标角色/场景参考图 | 五通道取证 → 动作因果重建 → 按锁定引擎的单窗上限分段 → 定制提示词 | 反推报告、迁移提示词 |
-| **Galgame** | 小说/剧本、角色与场景视觉设定 | Canon → 角色/场景 Bible → 路线图 → 节点分支 | galgame.json、本地可玩小说 |
-
-摄影机设计以 Shot Timeline 协同编排（动作与机位同设计，不先编舞再补机位）；反推不是重新创作，保留源动作、时序与非对称，多人异步逐人分写。另有 **image_only** 路线：只分析图片和参考关系，不虚构图中没有的动作。
+**无人值守的正确含义**：AI 把完整流程跑完，而不是 AI 自己决定哪些阶段可以省略。关键问题由 AI 自答，假设、取舍和风险写入 `story/00-package.md`，`user_confirmation` 保持 `not_obtained`，不得伪装成用户确认。
 
 ---
 
-## 用户空间
+## 四条业务线，四种专业流程
 
-用户资料存在本机用户目录（`~/.h3-autovideo`，或 `H3AV_HOME` 指定位置），**不进入公开仓库**。三类资料严格分开：
-
-| 类别 | 位置 | 权限 | 用途 |
+| 路线 | 完整创作单位 | 核心设计 | 主要产物 |
 |---|---|---|---|
-| 个人资料 | `H3AV_HOME/profile/` | 用户读写；本包只写初始化模板 | 长期创作习惯与偏好 |
-| 私人知识 | `H3AV_HOME/knowledge/` | **只读登记** | 自己的提示词范例、写作规范、知识目录 |
-| 项目资料 | 用户自建工程目录 | 读写 | 该工程的素材、配置、提示词、产物 |
-| 公开 Skill | 本仓库 | 只读（升级时整体替换） | 规则、模板、脚本；不含个人内容 |
+| **Dance MV** | 整支音乐作品 | 音乐证据 → 动作与镜头共同设计 → Shot Timeline → 按 Segment 编译 | `art-direction.json`、`dance-composition.json`、`storyboard.json`、`prompts/segNN.md` |
+| **Drama** | 完整一集 | 原文事实 → 剧情节拍 → 表演 / 调度 / 摄影 / 剪辑 / 声音 → Scene 七轨 → Job 编译 | `episode-master.md`、`drama-plan.json`、`prompts/jobNN.md` |
+| **Motion Transfer** | N 个源视频组成的完整动作序列 | 逐视频反推 → 联合分析 → 统一迁移方案 → 按引擎能力切段 | `reverse-engineering/`、`master/motion-sequence.json`、`master/transfer-plan.json`、`prompts/segNN.md` |
+| **Galgame** | 完整章 / 人物弧 | Canon → 人物 / 世界 / 路线 → 节点文本 → 资产计划 | `story-master.json`、`galgame.json`、`prompts/sceneNN.md` |
 
-### 1. `profile/creative-preferences.md` — 长期创作习惯
+四条路线共享「先完整设计，再拆分任务」，但不共享同一套产物清单：
 
-`h3av.py init` 首次运行时创建该文件模板，供你记录输出语言、默认镜头语言倾向、常用风格等长期偏好。包内已预留 `profile_version` 标记与示例键（`output.language`、`camera.motivated_camera_movement`），但**这些键的自动消费尚未启用**：AI 可以在创作时把它当参考读，不会自动改写 Skill 行为。
+- 舞蹈的动作与镜头在同一次推演里互相修改，不先编舞再机械补运镜。Shot 是导演单位，Segment 是生成窗口；一个 Segment 可以包含多个 Shot，一个 Shot 也可以跨生成边界。
+- 短剧的 Scene 时间轴是唯一权威事件来源；一个 Job 可以承载一个或多个真实镜头。AddGuide 只用于 **ComfyUI 上同一个不中断镜头跨 Job 且总时长超过 15 秒** 的情况，不能把普通段间动作承接写成尾帧续接。Tela 超过单窗上限走 `windowed_long_video`。
+- 动作迁移的源视频反推、全局迁移设计、执行提示词三层分工，不能互相充当权威源。CF 的视频槽必须真实派生、接线并验证后才算可用；Tela 使用原生 `ref_video_N` 槽。
+- Galgame 的 `story-master.json` 是唯一设计源，分支图内嵌在 `route_graph`；`story-master.md` 只是直译母稿，不新增设定。
 
-### 2. `knowledge/` — 私人知识只读登记
+---
 
-把自己的提示词范例、写作规范、知识目录登记进来；原文件保持只读、不被复制进仓库、不被改写：
+## 创作与审查：设计、编译、执行分开
 
-```bash
-python scripts/h3av.py knowledge register <目录>     # 只读登记（哈希指纹）
-python scripts/h3av.py knowledge search 关键词...     # 按关键词检索
-python scripts/h3av.py knowledge verify              # 重算指纹、报告漂移
-```
+**写作权不外包。** 提示词由主窗口的同一创作主体亲自写完，禁止 fan-out 子代理分批代写。可以委派渲染、校验与独立审计，但不得委派提示词写作；装不下就缩小本轮写作范围，下一轮在主窗口继续。
 
-访问策略固定：知识只读、项目可读写、官方 Skill 只读、模型目录只读、缓存可读写、密钥类目录拒绝访问。
+### 三个阶段
+
+1. **创作**：完整注入本路线 Skill 原文、知识库和全部素材 → 证据分析 → 整体设计 → 母稿 → 拆分。全程不跑脚本、不等 PASS；设计好坏由导演判断。
+2. **阶段门禁**：设计产物写完跑 `python scripts/h3av.py check --stage design`；提示词全部写完跑 `--stage prompts`。合同层查存在 / 数量 / 命名，格式层查 JSON、字段族、时间码、标签和版本一致性。BLOCKED 按每条 ERROR 的 `Path / Reason / Action` 修复后重跑，PASS 才算阶段完成。
+3. **执行**：真正提交生成前由 `runner/run_all.py --check` 检查工作流、输入槽、文件、模型与硬件；缺条件就反馈，不回头修改导演创作。
+
+### 两套审查，不要混在一起
+
+| 审查 | 谁做 | 管什么 | 是否阻断 |
+|---|---|---|---|
+| **G1 / G2 / G3 提示词完整性审计** | 主窗口 G1；独立审计 AI 做 G2 / G3 | 导演意图、微表情、动作过程、人物状态、镜头、空间、时间轴、跨段交接是否在提示词里丢失或互相矛盾 | G2 / G3 的 `BLOCK` / `FIX` 必须回主窗口修复；`REVIEW` 交导演判断 |
+| **独立艺术评审** | 另起独立 AI 会话 | 作品是否成立、哪里不好看、改成什么方向 | 只给一轮建议，不阻断；用户决定是否采纳 |
+| **脚本格式 / 合同检查** | `h3av check` 等工具 | 文件是否存在、字段、编号、时间码、标签、版本 | 格式 / 合同错误必须修；不判断作品好坏 |
+
+`task/prompt-audit.md` 是 G2 / G3 提示词完整性审计回执，`task/art-review.md` 是艺术评审建议正文。两者不能互相替代；正式门禁只认 `task/reviews/receipt.json`（或用户跳过 `skip.json`）。
+
+**没有「生成后用 AI 审视频」这一环**：生成后的确定性校验由脚本完成，艺术判断由用户确认。
+
+---
+
+## H3 编译：按实际模式读字段族
+
+H3 提示词不是把导演 JSON 机械转成文字，也不是所有路线都套同一套模板：
+
+- 先读当前实际模式对应的字段契约，再编译提示词。
+- **Ref2VA 六段式**与**其他模式的 integrated 三字段**分开处理，不能把四条业务线统一塞进 Ref2VA。
+- 提示词只编译导演计划，不在编译阶段擅自新增动作、换机位、改光向或添加道具。
+- 每个 Job / Segment 必须独立完整，不能假设模型记得上一段。
+
+导演设计、H3 编译、质量审查、Runner 执行是四层，不互相冒充。
+
+---
+
+## 执行：引擎锁定、能力事实与成片字幕
+
+新工程默认按 **Capability-aware Tela-first** 选引擎：runtime、hardware、weights、templates 四道能力门全过才默认 Tela；AMD、无 CUDA、sm_75/80、缺权重或模板的机器落 ComfyUI，并把没过的门写入 `task/build-config.json` 的 `engine_route`。显式指定永远优先；显式 Tela 在 build 时也要过四道门，不可用就失败，不会静默改 ComfyUI。
+
+- 引擎在导演设计前确认，并写入 `project.json.engine` 与 `engine_lock`；构建与运行不再默认 ComfyUI。
+- 时长以 `tools/engine_limits.py` 为唯一事实源：ComfyUI 单段 15 秒；Tela `single_pass` 651 帧 / 27.125 秒；Tela `windowed_long_video` 最长 120 秒。
+- 成片字幕：**短剧默认开启；舞蹈与动作反推默认关闭**。字幕只从 `scene.lines` 生成 SRT / ASS，在合并（含超分）后烧录为 `*.subtitled.mp4`；没有台词行不产出。
+- Tela 官方超分默认不执行，显式 `--upscale` 才启用。
+- CLI 是唯一执行入口：`python scripts/h3av.py project run <工程>`。一键启动只把菜单选择转成 CLI 命令，不维护第二套生成逻辑。
+
+执行许可不只长在 CLI 外壳上：`h3av build/run`、`project run`、`task start`，以及工程目录里的 `task/build.py` 与 `run_all.py`，都会过同一个引擎退役守卫。直接执行 `python run_all.py` 不是受支持的绕过路径。
 
 ---
 
@@ -77,53 +163,63 @@ python scripts/h3av.py doctor                                  # 环境检查
 python scripts/h3av.py compat                                  # 版本支持范围
 ```
 
-实际生成需要本机装好执行引擎（ComfyUI 或 Tela、模型与权重）；只写提示词 / 管理工程则不需要。
-
-新工程默认按 **Capability-aware Tela-first** 选引擎：runtime（Tela ≥0.4.31）、hardware（NVIDIA sm_86/89/120/121）、weights（可用 Ref2VA 权重）、templates（`tela-video-ref2va.json`）四道门全过才默认 Tela；AMD、无 CUDA、sm_75/80、缺权重或模板的机器落 ComfyUI，并把没过的门写进 `task/build-config.json` 的 `engine_route`。用户显式指定永远优先；但显式 Tela 在 build 时也要过四道门，不可用就失败，不会静默改 ComfyUI；两者都不可用则要求用户指定，不擅自生成。旧工程不写 `engine` 仍保留 `project.json` 的声明，已有 ComfyUI 工程不会被自动迁移。要重检并换引擎用 `project engine refresh`：默认只报告，`--yes` 确认后才更新配置，证据写 `task/engine-route/history.json`。
+只写故事、设计或提示词时，不需要先装 ComfyUI / Tela。真正要出片时，再按任务能力与真实环境决定执行方案；不虚构能力，不静默降级。
 
 | 想做什么 | 入口 |
 |---|---|
-| 一键启动（交互菜单） | 双击工程根/工程内的 `一键启动.bat`（调 `templates/start_gen.ps1`） |
-| 跑工程（构建 + 生成） | `python scripts/h3av.py project run <工程>`；或双击工程内 `H3AutoVideo.bat`（需 `H3AV_LAUNCHER_BATS=1` 生成） |
+| 一键启动（交互菜单） | 双击工程根 / 工程内的 `一键启动.bat` |
+| 跑工程（构建 + 生成） | `python scripts/h3av.py project run <工程>` |
 | 引擎扫描 / 设置 | `python scripts/h3av.py engines scan` / `engines set` |
-| 备份 / 还原 | `project backup/restore/inspect` |
-| 逐段生成 / 重试 / 段范围 | `project task`、`project task rerun` |
-
-CLI 是唯一执行入口，一键启动只负责把菜单选择转成 CLI 命令：脚本里没有生成逻辑、不拼工作流。更多命令用 `python scripts/h3av.py --help`、`project --help`。
-
-**执行许可不只长在 CLI 外壳上**：`h3av build/run`、`project run`、`task start` 都会过 `engine_retire_gate.enforce()`；工程目录里的 `task/build.py` 与 `run_all.py` 也各自内嵌同一守卫。所以「直接执行 `python run_all.py`」不是受支持的绕过路径——工程已退役（`engine-policy.json` 声明 `retired`）时它会被拒绝，而不是照常起旧引擎。缺 `engine-policy.json` 的历史工程仍按 `parallel` 放行；策略文件写坏则一律拒绝（`E_ENGINE_POLICY_INVALID`），不会静默降级。规则见 `core/quality/engine-retirement.md`。
+| 备份 / 还原 | `project backup` / `restore` / `inspect` |
+| 逐段生成 / 重跑 / 段范围 | `project task`、`project task rerun` |
 
 ---
 
-## 生成前的质量制度
+## 用户空间
 
-写作权不外包：**提示词由主窗口的同一创作主体亲自写完，禁止 fan-out 子代理分批代写**。可以委派渲染、校验与独立审计，但不得委派提示词写作；上下文 / Token / 吞吐限制不能成为外包写作或降规格的理由，装不下就缩小本轮写作范围、下一轮在主窗口继续。完整制度见 `core/quality/director-sovereignty.md`。
+用户资料存在本机用户目录（`~/.h3-autovideo`，或 `H3AV_HOME` 指定位置），不进入公开仓库：
 
-批次以**剧情单元**为一级对象：同一场景、同一戏剧目的、连续行为因果尽量同批；转折、换场、时间跳跃作为边界。单批默认最多 5 个 Job、上下文不超过可用预算的 65%，复杂剧情可缩到 1–2 个 Job；达到上限时在完整 Beat / Shot / Job 边界拆分并建立状态交接，不删减表演与动作细节。
-
-三道检查都在生成前，脚本只查格式、语义质量由独立 AI 审计：
-
-| 阶段 | 谁做 | 时机 | 检查什么 |
+| 类别 | 位置 | 权限 | 用途 |
 |---|---|---|---|
-| **G1 写作前** | 主窗口创作主体 | 每集一次 | 设计完整、时间轴覆盖全片、人物/表演/镜头/空间已设计；样板合格才继续逐批写 |
-| **G2 每批审计** | 独立审计 AI | 每批一次 | 对照母稿切片：导演意图、微表情、动作过程、人物位置、镜头变化有无丢失 |
-| **G3 全片一致性** | 独立审计 AI | 每集一次 | 先查全片状态账本与批次审计结果，有疑点再回查原文；跨集只查变化与交接 |
+| 个人资料 | `H3AV_HOME/profile/` | 用户读写；本包只写初始化模板 | 长期创作习惯与偏好 |
+| 私人知识 | `H3AV_HOME/knowledge/` | **只读登记** | 自己的提示词范例、写作规范、知识目录 |
+| 项目资料 | 用户自建工程目录 | 读写 | 该工程的素材、配置、提示词、产物 |
+| 公开 Skill | 本仓库 | 只读（升级时整体替换） | 规则、模板、脚本；不含个人内容 |
 
-分级与输出格式见 `core/quality/prompt-self-audit.md`，九项内部结构与五大约束见 `core/quality/h3-prompt-integrity.md`。**没有"生成后用 AI 审视频"这一环**：生成后的确定性校验由脚本完成，艺术判断由用户确认。
+```bash
+python scripts/h3av.py knowledge register <目录>     # 只读登记（哈希指纹）
+python scripts/h3av.py knowledge search 关键词...     # 按关键词检索
+python scripts/h3av.py knowledge verify              # 重算指纹、报告漂移
+```
+
+访问策略固定：知识只读、项目可读写、官方 Skill 只读、模型目录只读、缓存可读写、密钥类目录拒绝访问。
 
 ---
+
+## 文档导航
+
+| 想知道什么 | 读哪里 |
+|---|---|
+| 第一次进入任务、完整路由与场景边界 | [AGENT_START_HERE.md](AGENT_START_HERE.md) |
+| 可直接复制的用户启动模板与独立审查模板 | [USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md) |
+| 用户输入怎么答、哪些技术项不用填 | [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) |
+| 四条路线的产物合同 | `core/quality/route-units.json`、`core/quality/deliverables.md` |
+| 导演主权、批次规划、G1 / G2 / G3 | `core/quality/director-sovereignty.md`、`core/quality/prompt-self-audit.md` |
+| 完整上下文与整体创作 | `core/quality/whole-work-first.md` |
+| H3 提示词完整性 | `core/quality/h3-prompt-integrity.md` |
+| 引擎安装与能力 | `TELA_SETUP_GUIDE.md`、`COMFYUI_SETUP_GUIDE.md`、`templates/tela/profiles.json` |
 
 ## 项目结构（摘要）
 
 ```text
 SKILL.md / AGENT_START_HERE.md   入口与路由
-core/quality/                   质量与权限制度（唯一权威）
+core/quality/                   质量、合同与权限制度（唯一权威）
 skills/                         各业务线与专项 Skill
 scripts/h3av.py                 CLI 唯一执行入口
-launcher/entry.py               单入口启动壳（无参数显示 CLI 帮助 / 带参数转 CLI）
+launcher/entry.py               单入口启动壳
 templates/                      工程 / 工作流 / 启动脚本模板
 runner/run_all.py               生成 Runner（工程内会放一份副本）
 dance-quality-system/           舞蹈编排与镜头的可机检质量系统
 ```
 
-完整目录与文档导航见 `AGENT_START_HERE.md` 与 `core/quality/README.md`。**升级**：`git pull --ff-only` → 重跑安装脚本 → `h3av.py doctor` 校验版本指纹。
+升级：`git pull --ff-only` → 重跑安装脚本 → `python scripts/h3av.py doctor` 校验版本与清单指纹。
