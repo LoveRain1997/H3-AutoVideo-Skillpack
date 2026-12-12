@@ -277,6 +277,74 @@ class ViewModelTests(unittest.TestCase):
         self.assertIn("0.9", text)
 
 
+class ReadinessTests(unittest.TestCase):
+    """首页预检只做汇总：项目 / 工具 / 模型 / 成片，不另造业务规则。"""
+
+    @staticmethod
+    def _state(**over):
+        base = {"path": "E:/work/demo", "name": "demo", "scenes": 3,
+                "segments": ["S01.mp4"], "engine": "comfyui"}
+        base.update(over)
+        return base
+
+    @staticmethod
+    def _scan(found=True):
+        return {"comfyui": {"found": found, "models_dir": "E:/comfy/models"},
+                "tela": {"found": False}}
+
+    @staticmethod
+    def _models(installed=True):
+        return {"engines": {"comfyui": {
+            "checkpoints": [{"file": "h3.safetensors", "installed": installed}],
+            "loras": [{"file": "pika.safetensors", "installed": installed}],
+        }}}
+
+    def test_no_project_blocks_and_points_to_project(self):
+        data = vm.project_readiness()
+        self.assertFalse(data["ready"])
+        self.assertIn("还没有选择项目", data["blockers"])
+        self.assertEqual(data["next_action_kind"], "project")
+
+    def test_ready_project_points_to_generate(self):
+        data = vm.project_readiness(self._state(), [], self._scan(),
+                                    self._models(), output_exists=False)
+        self.assertTrue(data["ready"])
+        self.assertEqual(data["blockers"], [])
+        self.assertEqual(data["next_action_kind"], "generate")
+        self.assertTrue(all(item["status"] in ("ok", "warn")
+                            for item in data["items"]))
+
+    def test_missing_model_blocks_and_points_to_models(self):
+        data = vm.project_readiness(self._state(), [], self._scan(),
+                                    self._models(installed=False))
+        self.assertFalse(data["ready"])
+        self.assertIn("2 个模型没装", data["blockers"])
+        models = next(item for item in data["items"] if item["key"] == "models")
+        self.assertEqual(models["status"], "error")
+        self.assertIn("没装", models["detail"])
+        self.assertEqual(data["next_action_kind"], "models")
+
+    def test_missing_engine_blocks_and_points_to_engine(self):
+        data = vm.project_readiness(self._state(), [], self._scan(found=False),
+                                    self._models())
+        self.assertFalse(data["ready"])
+        self.assertIn("本机没找到 ComfyUI", data["blockers"])
+        self.assertEqual(data["next_action_kind"], "engine")
+
+    def test_running_task_wins_the_next_action(self):
+        tasks = [{"state": "running", "phase": "生成 S02"}]
+        data = vm.project_readiness(self._state(), tasks, self._scan(),
+                                    self._models())
+        self.assertEqual(data["next_action_kind"], "task")
+        self.assertEqual(data["next_action"], "查看生成进度")
+
+    def test_existing_output_points_to_output(self):
+        data = vm.project_readiness(self._state(), [], self._scan(),
+                                    self._models(), output_exists=True)
+        self.assertTrue(data["ready"])
+        self.assertEqual(data["next_action_kind"], "output")
+
+
 class WindowSmokeTests(unittest.TestCase):
     """界面能起来（没有桌面会话就跳过）。"""
 

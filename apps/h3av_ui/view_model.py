@@ -48,6 +48,142 @@ def latest_task(tasks: list[dict]) -> dict:
                                          or row.get("updated_at") or ""))
 
 
+ACTIVE_TASK_STATES = {"queued", "running", "pause_requested", "paused",
+                      "stop_requested", "stopping"}
+
+
+def project_readiness(state: dict | None = None, tasks: list[dict] | None = None,
+                      scan: dict | None = None, models: dict | None = None,
+                      output_exists: bool = False) -> dict:
+    """生成前检查：把现有 CLI 数据压成四张卡，不让界面自己推断业务。
+
+    只做展示层汇总，不执行命令、不改工程。返回：
+      items: 四张卡的 {key,title,status,detail,action}
+      blockers: 会阻止生成的原因（模型缺失/引擎没找到/项目没分段）
+      ready: True 全就绪；False 有明确阻塞；None 还有未检查项
+      next_action / next_action_kind: 首页“下一步”按钮
+    """
+    state = state if isinstance(state, dict) else {}
+    tasks = [row for row in (tasks or []) if isinstance(row, dict)]
+    items: list[dict] = []
+    blockers: list[str] = []
+
+    path = str(state.get("path") or "").strip()
+    scenes = state.get("scenes") or 0
+    try:
+        scenes = int(scenes)
+    except (TypeError, ValueError):
+        scenes = 0
+    segments = state.get("segments") or []
+    engine = str(state.get("engine") or "").strip().lower()
+
+    if not path:
+        items.append({"key": "project", "title": "项目", "status": "error",
+                      "detail": "还没有选择项目", "action": "选择项目"})
+        blockers.append("还没有选择项目")
+    elif scenes <= 0:
+        items.append({"key": "project", "title": "项目", "status": "warn",
+                      "detail": "项目还没有分段，先生成剧本 / 分镜",
+                      "action": "补全项目"})
+        blockers.append("项目还没有分段")
+    else:
+        items.append({"key": "project", "title": "项目", "status": "ok",
+                      "detail": f"{scenes} 段 · 已出 {len(segments)} 段",
+                      "action": "切换项目"})
+
+    if not path:
+        items.append({"key": "engine", "title": "出片工具", "status": "unknown",
+                      "detail": "先选项目", "action": "去设置"})
+        items.append({"key": "models", "title": "模型文件", "status": "unknown",
+                      "detail": "先选项目", "action": "查看模型"})
+        items.append({"key": "output", "title": "成片", "status": "unknown",
+                      "detail": "先选项目", "action": "打开文件夹"})
+        return {"items": items, "blockers": ["还没有选择项目"], "ready": False,
+                "next_action": "导入或新建项目", "next_action_kind": "project"}
+
+    if not engine:
+        items.append({"key": "engine", "title": "出片工具", "status": "error",
+                      "detail": "项目还没有绑定出片工具", "action": "去设置"})
+        blockers.append("项目还没有绑定出片工具")
+    elif scan is None:
+        items.append({"key": "engine", "title": "出片工具", "status": "unknown",
+                      "detail": f"{friendly_engine(engine)} · 还没检查",
+                      "action": "检查工具"})
+    else:
+        data = (scan or {}).get(engine) or {}
+        if not data.get("found"):
+            items.append({"key": "engine", "title": "出片工具", "status": "error",
+                          "detail": f"本机没找到 {friendly_engine(engine)}",
+                          "action": "去设置"})
+            blockers.append(f"本机没找到 {friendly_engine(engine)}")
+        else:
+            location = data.get("binary") or data.get("models_dir") or data.get("root") or ""
+            items.append({"key": "engine", "title": "出片工具", "status": "ok",
+                          "detail": f"{friendly_engine(engine)} 已找到"
+                                    + (f" · {location}" if location else ""),
+                          "action": "检查工具"})
+
+    if not models:
+        items.append({"key": "models", "title": "模型文件", "status": "unknown",
+                      "detail": "还没读取模型清单", "action": "查看模型"})
+    else:
+        bucket = ((models or {}).get("engines") or {}).get(engine) or {}
+        entries = list(bucket.get("checkpoints") or []) + list(bucket.get("loras") or [])
+        if not entries:
+            items.append({"key": "models", "title": "模型文件", "status": "unknown",
+                          "detail": f"{friendly_engine(engine)} 没有模型记录",
+                          "action": "查看模型"})
+        else:
+            missing = [e for e in entries
+                       if e.get("installed") is False
+                       or str(e.get("installed")).lower() in ("false", "0", "no")]
+            if missing:
+                names = "、".join(str(e.get("file") or "未命名") for e in missing[:2])
+                more = f" 等 {len(missing)} 个" if len(missing) > 2 else ""
+                items.append({"key": "models", "title": "模型文件", "status": "error",
+                              "detail": f"{names}{more} 没装", "action": "查看模型"})
+                blockers.append(f"{len(missing)} 个模型没装")
+            else:
+                items.append({"key": "models", "title": "模型文件", "status": "ok",
+                              "detail": f"{len(entries)} 个模型 / LoRA 已就位",
+                              "action": "查看模型"})
+
+    if output_exists:
+        items.append({"key": "output", "title": "成片", "status": "ok",
+                      "detail": "merged.mp4 已生成", "action": "播放"})
+    else:
+        items.append({"key": "output", "title": "成片", "status": "warn",
+                      "detail": "还没有成片，生成完成后会出现在这里",
+                      "action": "打开文件夹"})
+
+    running = any(str(row.get("state") or "").lower() in ACTIVE_TASK_STATES
+                  for row in tasks)
+    if running:
+        next_action, next_kind = "查看生成进度", "task"
+    elif not path:
+        next_action, next_kind = "导入或新建项目", "project"
+    elif scenes <= 0:
+        next_action, next_kind = "先补全项目分段", "project"
+    elif any(item["key"] == "engine" and item["status"] == "error" for item in items):
+        next_action, next_kind = "去设置出片工具", "engine"
+    elif any(item["key"] == "models" and item["status"] == "error" for item in items):
+        next_action, next_kind = "去模型页补齐", "models"
+    elif output_exists:
+        next_action, next_kind = "播放成片", "output"
+    else:
+        next_action, next_kind = "开始生成整片", "generate"
+
+    known = [item for item in items if item["key"] in ("project", "engine", "models")]
+    if blockers:
+        ready = False
+    elif all(item["status"] == "ok" for item in known):
+        ready = True
+    else:
+        ready = None
+    return {"items": items, "blockers": blockers, "ready": ready,
+            "next_action": next_action, "next_action_kind": next_kind}
+
+
 def _text(value) -> str:
     if isinstance(value, str):
         return value
