@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -113,6 +114,25 @@ ACCESS_POLICY = {
     "model_dir": "read_only", "cache": "read_write", "secrets": "deny",
 }
 SECRET_HINTS = ("credential", "secret", "token", ".ssh", ".aws", "password", "private_key")
+
+# Host-side gate dependencies. Runner has its own venv, but h3av/check_deliverables
+# run in the user's Python; missing deps are NOT_RUN, never PASS.
+GATE_REQUIREMENTS = REPO / "config" / "requirements-gate.txt"
+GATE_DEPS = (("jsonschema", "jsonschema"),)
+
+
+def gate_deps_state() -> dict:
+    missing = []
+    for module, package in GATE_DEPS:
+        if importlib.util.find_spec(module) is None:
+            missing.append(package)
+    return {
+        "ok": not missing,
+        "missing": missing,
+        "requirements": str(GATE_REQUIREMENTS),
+        "install": f"python -m pip install -r {GATE_REQUIREMENTS}",
+    }
+
 
 
 def now() -> str:
@@ -496,6 +516,12 @@ def cmd_status(a) -> int:
         print("  安装记账: 缺失（h3av.py init 补登记）")
     print(f"  生效 Skill: {init.get('active_skill_source', '-')}")
     print(f"  已登记知识源: {len(km.get('sources') or [])}")
+    deps = gate_deps_state()
+    if deps["ok"]:
+        print("  门禁依赖: jsonschema OK")
+    else:
+        print(f"  门禁依赖: 缺 {', '.join(deps['missing'])}"
+              f"（{deps['install']}）")
     print(f"  Hooks: 非必需（普通 Skill 独立可用）")
     f = version_facts()
     print(f"  包版本: {f['package_version'] or '-'}（通道 {f['channel']}）")
@@ -537,6 +563,9 @@ def cmd_manifest(a) -> int:
 
 def cmd_doctor(a) -> int:
     problems = []
+    deps = gate_deps_state()
+    if not deps["ok"]:
+        problems.append(f"门禁依赖缺失 {', '.join(deps['missing'])}；{deps['install']}")
     for d in DIRS:
         if not d.is_dir():
             problems.append(f"缺失目录: {d}")
@@ -822,6 +851,7 @@ GATE_ACTIONS = {
     "E_FRESHNESS": ("RECOMPILE_CONTEXTS", "重新编译派生上下文，绑定当前 plan 哈希"),
     "E_FORBIDDEN_ARTIFACT": ("REMOVE_OR_REQUEST_APPROVAL", "删除该文件，或请求用户批准纳入产物合同"),
     "E_SCHEMA_INVALID": ("FIX_SCHEMA_FIELDS", "按 schema 修正字段后重跑"),
+    "E_SCHEMA_UNAVAILABLE": ("INSTALL_GATE_DEPS", "安装 config/requirements-gate.txt 后重跑"),
     "E_SERIES_INCOMPLETE": ("DELIVER_EPISODES", "补齐登记范围内缺失的集，或修正 manifest.status"),
     "E_SERIES_EPISODE": ("DELIVER_EPISODE", "补齐该集 plan+prompts，或把 episodes[].status 改回 planned"),
     "E_CONTEXT_ROUTE": ("ALIGN_ROUTE", "task/creative_context.json 的 route 与当前路线不一致，修正后重跑"),
@@ -908,7 +938,12 @@ def _gate_extract_path(detail: str, fallback: str) -> str:
 
 def _gate_issue_of(code: str, where: str, detail: str) -> dict:
     act, hint = GATE_ACTIONS.get(code, GATE_DEFAULT_ACTION)
-    path = where if code == "E_SCHEMA_INVALID" else _gate_extract_path(detail, where)
+    if code == "E_SCHEMA_INVALID" and detail.lstrip().startswith("$"):
+        path = detail.split(":", 1)[0].strip()
+    elif code == "E_SCHEMA_INVALID":
+        path = where
+    else:
+        path = _gate_extract_path(detail, where)
     return {"code": code, "path": path,
             "reason": detail, "action": f"{act} — {hint}"}
 
@@ -1068,6 +1103,8 @@ def cmd_check(a) -> int:
     extra_lines: list = []
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
+    if status == "NOT_RUN" and not gate_deps_state()["ok"]:
+        extra_lines.append(f"install gate deps: {gate_deps_state()['install']}")
 
     if stage in ("prompts", "build", "preflight"):
         fs, fi, flines = _gate_format_check(root)

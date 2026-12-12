@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-cut_by_lyrics.py — 歌词感知的音乐分段切割（为 H3/AI 视频多段生成准备 10–15s 片段）
+cut_by_lyrics.py — 歌词感知的音乐分段切割（为 H3/AI 视频多段生成准备片段）
+
+默认按 ComfyUI 的 10–15s 切；Tela 项目用 --engine tela，默认上限 27.125s
+（Tela single_pass 651 帧/24fps）。更长的同一不中断镜头应由生成层
+render_strategy=windowed_long_video 分窗，而不是把音频硬切成多个短段。
 
 核心保证：切点绝不进入任何唱句发声区间内部；每段时长受限；切点尽量落在节拍/句间气口。
 输入：一个音频 + 一个逐句歌词 SRT（标准 SubRip：序号 / HH:MM:SS,mmm --> HH:MM:SS,mmm / 歌词）。
@@ -240,16 +244,20 @@ def verify(fp, outdir, rows, lyrics, T, min_seg, max_seg):
                 total=round(sum(measured), 3), problems=problems, split=split)
 
 def main():
-    ap = argparse.ArgumentParser(description="歌词感知音乐分段（切点不进唱词，每段默认10-15s）")
+    ap = argparse.ArgumentParser(description="歌词感知音乐分段（切点不进唱词；默认 ComfyUI 10-15s，Tela 10-27.125s）")
     ap.add_argument("--audio", required=True)
     ap.add_argument("--srt", required=True)
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--analysis", help="analyze_audio.py 产出的 JSON")
     ap.add_argument("--bpm", type=float, help="手动锁定 BPM（慢板常需在半速/加倍间定夺）")
     ap.add_argument("--first-beat", type=float, dest="first_beat", help="首拍时间(秒)")
+    ap.add_argument("--engine", choices=["comfyui", "tela"], default="comfyui",
+                    help="分段上限所属引擎；tela 默认 --max 27.125")
     ap.add_argument("--min", dest="min_seg", type=float, default=10.0)
-    ap.add_argument("--max", dest="max_seg", type=float, default=15.0)
-    ap.add_argument("--target", dest="target", type=float, default=12.5)
+    ap.add_argument("--max", dest="max_seg", type=float, default=None,
+                    help="缺省：comfyui 15.0，tela 27.125")
+    ap.add_argument("--target", dest="target", type=float, default=None,
+                    help="缺省取 (--min + --max) / 2")
     ap.add_argument("--guard", type=float, default=0.06)
     ap.add_argument("--gap-step", dest="gap_step", type=float, default=0.02)
     ap.add_argument("--bitrate", default="192k")
@@ -283,7 +291,13 @@ def main():
     bpm = args.bpm if args.bpm is not None else (info["bpm"] if info else 120.0)
     fb = args.first_beat if args.first_beat is not None else (info["first_downbeat_sec"] if info else 0.0)
 
-    cu = Cutter(lyrics, T, bpm, fb, args.min_seg, args.max_seg, args.target,
+    max_seg = max_seg if max_seg is not None else (
+        27.125 if args.engine == "tela" else 15.0)
+    target = target if target is not None else (args.min_seg + max_seg) / 2
+    if max_seg <= args.min_seg:
+        sys.exit(f"--max {max_seg:g} 必须大于 --min {args.min_seg:g}")
+
+    cu = Cutter(lyrics, T, bpm, fb, args.min_seg, max_seg, target,
                 args.guard, args.gap_step)
     rows = cu.plan()
     print(f"\n总时长 {T:.3f}s | BPM {bpm:.2f} beat {cu.beat:.3f}s bar {cu.bar:.3f}s 首拍 {fb:.3f}s "
@@ -291,8 +305,8 @@ def main():
     for r in rows:
         flag = "  <==切点进入唱句内部!" if r["cut"] else ""
         print(f"{r['seg']:>2} {r['start']:>8.3f} {r['end']:>8.3f} {r['length']:>6.3f}{flag}")
-    in_range = all(args.min_seg - EPS <= r["length"] <= args.max_seg + EPS for r in rows)
-    print(f"\n全部∈[{args.min_seg:g},{args.max_seg:g}]={in_range}; "
+    in_range = all(args.min_seg - EPS <= r["length"] <= max_seg + EPS for r in rows)
+    print(f"\n全部∈[{args.min_seg:g},{max_seg:g}]={in_range}; "
           f"进入唱词的切点={sum(r['cut'] for r in rows)}; 合计 {sum(r['length'] for r in rows):.3f}/原 {T:.3f}")
     bd = [0] + [r["end"] for r in rows]
     split = [i+1 for i, (s, e) in enumerate(cu.IV)
@@ -321,7 +335,7 @@ def main():
     meta = {"source": os.path.basename(args.audio), "srt": os.path.basename(args.srt),
             "bpm": bpm, "beat_sec": round(cu.beat, 4), "bar_sec": round(cu.bar, 4),
             "phrase_sec": round(8 * cu.beat, 4), "first_downbeat_sec": fb,
-            "min_sec": args.min_seg, "max_sec": args.max_seg, "target_sec": args.target,
+            "min_sec": args.min_seg, "max_sec": max_seg, "target_sec": target,
             "total_duration": round(T, 3), "segment_count": len(segs),
             "accent_legend": {
                 "phrase": f"乐句强拍 k%8==0（每8拍/2小节，约{8*cu.beat:.2f}s）",
@@ -333,7 +347,7 @@ def main():
     (outdir / "cuts_manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
                                                encoding="utf-8")
 
-    rep = verify(fp, outdir, rows, lyrics, T, args.min_seg, args.max_seg)
+    rep = verify(fp, outdir, rows, lyrics, T, args.min_seg, max_seg)
     print("\n=== ffprobe 独立校验 ===")
     print("实测段长:", rep["measured"])
     print(f"求和 {rep['total']:.3f}/原 {T:.3f}")

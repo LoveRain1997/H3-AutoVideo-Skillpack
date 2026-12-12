@@ -100,6 +100,7 @@ non_diegetic_music:
 Labels are the vocabulary the body uses to point at material. Each one is defined once, given a role, and then kept stable across every field.
 
 - Exact labels with spaces and case: `<Picture 1>`, `<Video 1>`, `<Audio 1>`, `<Subject 1>`.
+- **`<Subject N>` 的定义行只有三种合法写法**：`<Subject 1>: ...`（规范写法）、`<Subject 1> is ...`、`<Subject 1> supplies ...`。`=` 不是定义分隔符；`<Subject 1> = ...` 会被 `tools/h3_rules/syntax.py` 判为未定义引用（`E_LABEL_ROLE`），不要用。
 - One role per label, written once at first mention, unchanged afterwards.
 - `<Subject N>` is reusable referenced content; `<Picture N>` is a concrete frame or shot-planning anchor; `<Video N>` supplies source motion or temporal structure; `<Audio N>` supplies an audio signal.
 - Labels exist for the assets the user actually provided; a role the user did not supply stays in words.

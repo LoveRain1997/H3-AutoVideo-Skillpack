@@ -8,7 +8,7 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 ## 输入
 
 - `cuts_manifest.json`（有音乐：audio-lyric-splitter 产出的段边界+节奏点+字位）
-- 无音乐：动作容量推段（10–15s/段，动作链必须做得完）
+- 无音乐：动作容量推段。ComfyUI 按 10–15s/段；Tela `single_pass` 可用到 27.125s（651 帧/24fps），同一不中断镜头超过 27.125s 时不要切成多个短段，改为同一 Job 的 `render_strategy=windowed_long_video`（最长 120s），动作链必须做得完。
 - `dance-composition.json`（唯一权威编舞源；`choreography.json` 是只读导出，不再作为输入）/ `reference-map.json`
 
 ## 段边界规则

@@ -1,0 +1,3 @@
+# Host-side gate dependencies (not Runner)
+# The contract checker runs in the host Python, not runner/.venv.
+jsonschema>=4.18,<5

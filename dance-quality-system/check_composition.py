@@ -25,9 +25,16 @@ Usage:
   python check_composition.py catalogs [--library PATH] [--json]
   python check_composition.py find 关键词... [--catalog motion] [--limit N]
   python check_composition.py contract <composition.json> [--storyboard PATH]
+                                  [--engine comfyui|tela]
+                                  [--render-strategy single_pass|windowed_long_video]
                                   [--gate-status PATH] [--json]
   python check_composition.py check <composition.json> [--storyboard PATH]
+                                  [--engine comfyui|tela]
+                                  [--render-strategy single_pass|windowed_long_video]
                                   [--gate-status PATH] [--json]
+
+Engine limits are read from the project when `--engine` is omitted: ComfyUI
+15 s, Tela single_pass 27.125 s, Tela windowed_long_video up to 120 s.
 
 Exit codes: 0 = CONTRACT_PASS, 1 = CONTRACT_BLOCKED, 2 = usage / unreadable input,
 3 = CONTRACT_NOT_RUN (a required check could not run; never reported as PASS).
@@ -48,6 +55,8 @@ except ImportError:  # contracts must fail closed, but the error should be reada
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+import engine_limits  # noqa: E402
 DEFAULT_LIBRARY = REPO_ROOT / "references" / "source-library" / "dance-motion-chain-h3-Rev1.14.md"
 CATALOG_DIR = HERE / "catalogs"
 
@@ -80,7 +89,7 @@ FAMILIES = ("AIR", "TURN", "FLIP", "LINE", "ACCENT")   # G1 五大技术族（He
 GRADES = ("A", "B", "C", "S")                          # G0 H3 实现度分级
 # G0–G5 是族标签行，不是可选项：hero-catalog 里这些编号只用来分组，不能被 hero_id 引用。
 HERO_NON_SELECTABLE = ("G0", "G1", "G2", "G3", "G4", "G5")
-SEGMENT_SECONDS_MAX = 15.0      # H3 单段上限
+# Duration contracts are engine-specific and live in tools/engine_limits.py.
 MID_ACTION_CUTS = ("TR-MATCH-ACTION", "TR-ROTATION-PHASE")  # 0 章规则 5：切在动作中必须 match-on-action
 SCENE_RESET_CUTS = ("TR-STEP-IN-SWAP", "TR-WALK-AWAY", "TR-WHITE-FLASH", "TR-FADE-IN-FRAME", "TR-FLASH-BURST")
 # E1 第 10 条 / E6 第 6 条：舞技镜头全部平视或仰拍。这是"视角 id 是否属禁用集合"的
@@ -420,8 +429,11 @@ class Checked:
         return None
 
 
-def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict]) -> Checked:
+def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
+                      limits: engine_limits.EngineLimits | None = None,
+                      default_strategy: str | None = None) -> Checked:
     ctx = Checked()
+    limits = limits or engine_limits.limits_for("comfyui")
 
     if not isinstance(comp, dict):
         issues.append(error("COMP-SCHEMA", "$", "编排方案必须是 JSON 对象"))
@@ -509,9 +521,22 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict])
             issues.append(error("SEG-ID-DUP", sid, "段编号重复"))
             continue
         seconds = number(seg.get("seconds"))
-        if seconds is None or not 0 < seconds <= SEGMENT_SECONDS_MAX:
-            issues.append(error("SEG-SECONDS", sid, f"seconds 必须在 (0, {SEGMENT_SECONDS_MAX:g}] 内，实际 {seg.get('seconds')!r}"))
-            seconds = seconds or 0.0
+        strategy = seg.get("render_strategy") or default_strategy
+        limit = limits.limit_for(strategy)
+        if seconds is None or seconds <= 0:
+            issues.append(error("SEG-SECONDS", sid,
+                                f"seconds 必须 >0（engine={limits.engine}, "
+                                f"render_strategy={strategy or 'single_pass'}），实际 {seg.get('seconds')!r}"))
+            seconds = 0.0
+        elif seconds > limit:
+            if limits.engine == "tela" and str(strategy or "") != "windowed_long_video":
+                issues.append(error("SEG-RENDER-STRATEGY", sid,
+                                    f"段 {seconds:g}s 超过 Tela single_pass {limits.single_pass_seconds:g}s；"
+                                    "必须声明 render_strategy=windowed_long_video"))
+            else:
+                issues.append(error("SEG-SECONDS", sid,
+                                    f"seconds 必须在 (0, {limit:g}] 内（engine={limits.engine}, "
+                                    f"render_strategy={strategy or 'single_pass'}），实际 {seg.get('seconds')!r}"))
         entry_mode = seg.get("entry", "continue")
         if entry_mode not in ("continue", "reset"):
             issues.append(error("SEG-ENTRY", sid, "entry 必须是 continue（承接上一段状态）或 reset（新场景新姿势）"))
@@ -1012,9 +1037,11 @@ def facts_of(ctx: Checked) -> list[dict]:
 
 # ---------------------------------------------------------------- run
 
-def run_contract(comp, sb, reg: Registry, lines: list[str], issues: list[dict]) -> Checked:
+def run_contract(comp, sb, reg: Registry, lines: list[str], issues: list[dict],
+                 limits: engine_limits.EngineLimits | None = None,
+                 default_strategy: str | None = None) -> Checked:
     """Contract-level checks only: structure, ids, references, time, continuity ids."""
-    ctx = check_composition(comp, reg, lines, issues)
+    ctx = check_composition(comp, reg, lines, issues, limits, default_strategy)
     if sb is None:
         if ctx.status == "final":
             issues.append(error("SB-MISSING", "storyboard", "定稿必须附分镜：定稿产物的分镜覆盖没有被检查过"))
@@ -1025,8 +1052,10 @@ def run_contract(comp, sb, reg: Registry, lines: list[str], issues: list[dict]) 
     return ctx
 
 
-def run_check(comp, sb, reg: Registry, lines: list[str], issues: list[dict]) -> Checked:
-    ctx = run_contract(comp, sb, reg, lines, issues)
+def run_check(comp, sb, reg: Registry, lines: list[str], issues: list[dict],
+              limits: engine_limits.EngineLimits | None = None,
+              default_strategy: str | None = None) -> Checked:
+    ctx = run_contract(comp, sb, reg, lines, issues, limits, default_strategy)
     if ctx.beat_verified is not True and (ctx.heroes or any(len(s) > 1 for s in ctx.shots.values())):
         level = error if ctx.status == "final" else note
         issues.append(level("MUSIC-UNVERIFIED", "work.music",
@@ -1177,7 +1206,9 @@ def emit(state: str, summary: list[dict], facts: list[dict], issues: list[dict],
 
 
 def cmd_contract(paths: dict[str, Path | None], as_json: bool, reg: Registry, lines: list[str],
-                 gate_status: Path | None = None) -> int:
+                 gate_status: Path | None = None,
+                 limits: engine_limits.EngineLimits | None = None,
+                 default_strategy: str | None = None) -> int:
     issues: list[dict] = []
     not_run: list[str] = []
     if jsonschema is None:
@@ -1194,7 +1225,7 @@ def cmd_contract(paths: dict[str, Path | None], as_json: bool, reg: Registry, li
     if comp_path is not None and comp_path.exists() and not any(i["level"] == "ERROR" for i in issues):
         comp = load_document(comp_path)
         sb = load_document(paths.get("storyboard"))
-        ctx = run_contract(comp, sb, reg, lines, issues)
+        ctx = run_contract(comp, sb, reg, lines, issues, limits, default_strategy)
         facts = facts_of(ctx)
     state = contract_state(issues, not_run)
     for reason in not_run:
@@ -1203,7 +1234,9 @@ def cmd_contract(paths: dict[str, Path | None], as_json: bool, reg: Registry, li
 
 
 def cmd_check(paths: dict[str, Path | None], as_json: bool, reg: Registry, lines: list[str],
-              gate_status: Path | None = None) -> int:
+              gate_status: Path | None = None,
+              limits: engine_limits.EngineLimits | None = None,
+              default_strategy: str | None = None) -> int:
     not_run: list[str] = []
     contract_issues: list[dict] = []
     if jsonschema is None:
@@ -1221,7 +1254,7 @@ def cmd_check(paths: dict[str, Path | None], as_json: bool, reg: Registry, lines
     comp = load_document(paths.get("composition"))
     sb = load_document(paths.get("storyboard"))
     issues: list[dict] = []
-    ctx = run_check(comp, sb, reg, lines, issues)
+    ctx = run_check(comp, sb, reg, lines, issues, limits, default_strategy)
     for reason in not_run:
         issues.append(note("CONTRACT-NOT-RUN", "preflight", reason))
     state = contract_state(issues, not_run)
@@ -1249,6 +1282,14 @@ def main(argv: list[str]) -> int:
     as_json = "--json" in argv
     gate_status = Path(option("--gate-status")) if option("--gate-status") else None
     command, rest = argv[0], argv[1:]
+    engine_arg = option("--engine")
+    strategy_arg = option("--render-strategy")
+    if engine_arg and engine_arg not in ("comfyui", "tela"):
+        print("--engine must be comfyui or tela")
+        return 2
+    if strategy_arg and strategy_arg not in ("single_pass", "windowed_long_video"):
+        print("--render-strategy must be single_pass or windowed_long_video")
+        return 2
 
     def positional() -> list[str]:
         skip = set()
@@ -1267,7 +1308,8 @@ def main(argv: list[str]) -> int:
     if command == "contract":
         files = positional()
         if not files:
-            print("usage: contract <composition.json> [--storyboard PATH] [--gate-status PATH] [--json]")
+            print("usage: contract <composition.json> [--storyboard PATH] [--engine comfyui|tela] "
+                  "[--render-strategy single_pass|windowed_long_video] [--gate-status PATH] [--json]")
             return 2
         if failed:
             for problem in failed:
@@ -1278,11 +1320,14 @@ def main(argv: list[str]) -> int:
                         [], failed, as_json, gate_status, Path(files[0]))
         paths = {"composition": Path(files[0]),
                  "storyboard": Path(option("--storyboard")) if option("--storyboard") else None}
-        return cmd_contract(paths, as_json, Registry(entries), lines, gate_status)
+        engine = engine_arg or engine_limits.infer_engine(paths["composition"])
+        return cmd_contract(paths, as_json, Registry(entries), lines, gate_status,
+                            engine_limits.limits_for(engine), strategy_arg)
     if command == "check":
         files = positional()
         if not files:
-            print("usage: check <composition.json> [--storyboard PATH] [--gate-status PATH] [--json]")
+            print("usage: check <composition.json> [--storyboard PATH] [--engine comfyui|tela] "
+                  "[--render-strategy single_pass|windowed_long_video] [--gate-status PATH] [--json]")
             return 2
         if failed:
             for problem in failed:
@@ -1291,7 +1336,9 @@ def main(argv: list[str]) -> int:
             return 2
         paths = {"composition": Path(files[0]),
                  "storyboard": Path(option("--storyboard")) if option("--storyboard") else None}
-        return cmd_check(paths, as_json, Registry(entries), lines, gate_status)
+        engine = engine_arg or engine_limits.infer_engine(paths["composition"])
+        return cmd_check(paths, as_json, Registry(entries), lines, gate_status,
+                         engine_limits.limits_for(engine), strategy_arg)
     print(f"unknown command {command!r}\n{__doc__}")
     return 2
 

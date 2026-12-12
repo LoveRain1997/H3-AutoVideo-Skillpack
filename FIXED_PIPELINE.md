@@ -78,7 +78,9 @@
 - 中断后重跑：两个引擎都直接重跑同一条命令，状态机自动跳过已完成段。Tela 的 `server` 通道下，等待超时的段若任务仍在服务端会被直接取回而不是重新提交；渲染失败的段：交互重跑自动重试（用户启动即重跑意图），agent 代跑需 `--retry-failed`。
 - 清理范围只限本任务产物：`segments/*.mp4`、`.run_state.json`、当次原始输出；**旧文件一律不动**。
 - 交付说明里的时长口径固定一句：提示词段长、音频切片长度、H3 出片长度（`frames/24`，17k+5 网格）三个秒数天然有 0.2–0.5 s 级差异，**正常、已接受、不修不裁不校验**，不要写成“已知问题/限制”，也不要反复向用户解释（细则见 `skills/python-script-generator/references/tela-engine.md` §9.4.1）。
-- Tela 收尾核对 `run.log`：每个本次跑完的段都要有 `单窗已验证：视频段 SNN`；没有任何 `windows=` 记录或出现 `*.multiwindow.mp4`，都不得把该段计入交付。
+- Tela 收尾核对 `run.log` 按 `expected_windows` 分口径，不再一律要求 `单窗已验证`：
+  - `expected_windows > 1`（`windowed_long_video`）：日志 `windows=N` 必须等于 `expected_windows`；没有 `windows=` 记录、或出现 `*.multiwindow.mp4`，该段为 `UNVERIFIED`，不得计入交付。
+  - `expected_windows = 1`（`single_pass`）：日志没有 `windows=` 是正常单次采样，按 PASS 计入交付；不要求 `单窗已验证` 标记。
 - 本次若改了 skill 文件：在源仓库提交并推送 origin/main（用户要求 skill 与 git 实时同源）。
 - **提交前逐项核对 `git status --short`**：只提交本轮预期清单里的文件，按显式路径 `git add`。临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，都是任务资料，一律放会话工作区，**不得落在仓库目录里**；来历不明的改动（其他会话的）不并入，单独说明。skill 只吸收从任务里得出的规则。
 

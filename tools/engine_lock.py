@@ -152,6 +152,8 @@ def _v2_authority(selected_by: str) -> tuple[str, str, bool]:
     who = str(selected_by or "").strip().lower()
     if who in ("user", "user_explicit", "cli:--yes", "explicit_user_lock", "explicit", "config_explicit"):
         return "USER_EXPLICIT", "CONFIRMED", True
+    if who in ("capability_route_accepted", "capability_route_confirmed"):
+        return "CAPABILITY_ROUTE", "CONFIRMED", True
     if who in ("build", "build_probe", "probe"):
         return "BUILD_PROBE", "BUILD_PROBE", False
     if who in ("legacy_default", "legacy"):
