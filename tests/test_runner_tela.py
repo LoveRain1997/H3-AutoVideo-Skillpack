@@ -1464,6 +1464,28 @@ class EndToEndMultiGuide(_E2E):
         self.assertEqual(self.mock.posts, [])          # 提交前就拦，不烧显卡
 
 
+class CapabilityReportTests(unittest.TestCase):
+    """能力清单不能因为模板没声明 image_slots 就崩。"""
+
+    def test_tela_without_image_slots_writes_report(self):
+        old_base = run_all.BASE
+        with tempfile.TemporaryDirectory() as td:
+            run_all.BASE = Path(td)
+            try:
+                cfg = {
+                    "capabilities": {},
+                    "scenes": [{"id": "S01"}],
+                    "video_map": {"audio_input": {}},
+                    "output": {},
+                }
+                run_all.write_capability_report(cfg, {}, (672, 1184), engine="tela", graph=None)
+                text = (Path(td) / "workflow-capability.md").read_text(encoding="utf-8")
+            finally:
+                run_all.BASE = old_base
+        self.assertIn("Tela 模板未声明参考图槽数", text)
+        self.assertNotIn("ref_image_0..-1", text)
+
+
 if __name__ == "__main__":
     unittest.main()
 
