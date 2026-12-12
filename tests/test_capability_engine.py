@@ -51,6 +51,13 @@ class CapabilityCatalogTests(unittest.TestCase):
             for dim, allowed in ce.STATUS_VALUES.items():
                 self.assertIn(status[dim], allowed, impl["id"])
 
+    def test_audit_finds_all_skills_and_reports_tools(self):
+        report = ce.audit(self.catalog)
+        self.assertEqual(report["unregistered_skills"], [])
+        self.assertEqual(report["missing_skill_paths"], [])
+        self.assertGreaterEqual(report["counts"]["tools_on_disk"], report["counts"]["tools_registered"])
+        self.assertIn("visual.opening_hero_keyframe", report["multi_implementation_capabilities"])
+
 
 class CapabilityResolveTests(unittest.TestCase):
     def setUp(self):
