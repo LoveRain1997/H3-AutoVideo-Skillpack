@@ -41,6 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from h3_rules.prompt_contract import parse_prompt  # noqa: E402
+from engine_limits import limits_for  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = REPO / "schemas" / "build-config.schema.json"
@@ -142,17 +143,74 @@ def tela_capabilities(facts: dict) -> dict:
     }
 
 
-def tela_workflows(cfg: dict, facts: dict) -> list[dict]:
+def _workflow_names(wf: dict) -> set[str]:
+    """Return every name a workflow entry can be addressed by."""
+    names: set[str] = set()
+    for key in ("file", "source", "video_workflow"):
+        value = wf.get(key)
+        if isinstance(value, str) and value.strip():
+            names.add(value.strip())
+    for alias in wf.get("aliases") or []:
+        if isinstance(alias, str) and alias.strip():
+            names.add(alias.strip())
+    return names
+
+
+def _tela_primary_target(cfg: dict) -> str:
     current = cfg.get("video_workflow")
     target = current if isinstance(current, str) and current.strip() else "workflow.api.json"
     if target.startswith("skillpack://"):
         target = "workflow.api.json"
-    return [{
+    return target
+
+
+def tela_workflows(cfg: dict, facts: dict, *, reset: bool = False) -> list[dict]:
+    """Build the Tela workflow list without destroying explicit user overrides.
+
+    ``config generate`` is both a reader and a writer of build-config.json.  A
+    full rebuild here used to silently erase ``set_inputs`` (checkpoint/quant/
+    LoRA) and any extra workflow entry the project had added.  The generator
+    now treats existing entries as facts and only fills missing keys; a
+    destructive rebuild requires ``--reset-workflows``.
+    """
+    target = _tela_primary_target(cfg)
+    default = {
         "file": target,
         "source": TELA_SOURCE,
         "aliases": ["workflow_first.api.json"] if target != "workflow_first.api.json" else [],
         "expect_output": facts["node_id"],
-    }]
+    }
+    if reset:
+        return [default]
+
+    existing = [copy.deepcopy(wf) for wf in (cfg.get("workflows") or [])
+                if isinstance(wf, dict)]
+    if not existing:
+        return [default]
+
+    for wf in existing:
+        wf.setdefault("source", TELA_SOURCE)
+        wf.setdefault("aliases", [])
+        wf.setdefault("expect_output", facts["node_id"])
+
+    names = {target}
+    if target == "workflow.api.json":
+        names.add("workflow_first.api.json")
+    if not any(_workflow_names(wf) & names for wf in existing):
+        existing.insert(0, default)
+    return existing
+
+
+def _pick_video_workflow(cfg: dict, workflows: list[dict]) -> str:
+    """Keep an explicit primary file when it still exists; otherwise pick the Tela template."""
+    current = cfg.get("video_workflow")
+    files = {wf.get("file") for wf in workflows if isinstance(wf.get("file"), str)}
+    if isinstance(current, str) and current in files:
+        return current
+    for wf in workflows:
+        if wf.get("source") == TELA_SOURCE and isinstance(wf.get("file"), str):
+            return wf["file"]
+    return str(workflows[0]["file"])
 
 
 def tela_video_map(facts: dict) -> dict:
@@ -349,11 +407,27 @@ def validate_refs(root: Path, cfg: dict, segment_ids: set[str], errors: list[str
     return checked
 
 
-def apply_tela(cfg: dict, facts: dict, source_fields: dict) -> None:
+def merge_video_map(default: dict, existing: dict) -> dict:
+    """Merge a generated Tela map with explicit per-key user overrides."""
+    out = copy.deepcopy(default)
+    if not isinstance(existing, dict):
+        return out
+    for key, value in existing.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = {**out[key], **copy.deepcopy(value)}
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def apply_tela(cfg: dict, facts: dict, source_fields: dict,
+               *, reset_workflows: bool = False) -> None:
     caps = tela_capabilities(facts)
-    cfg["workflows"] = tela_workflows(cfg, facts)
-    cfg["video_workflow"] = cfg["workflows"][0]["file"]
-    cfg["video_map"] = tela_video_map(facts)
+    workflows = tela_workflows(cfg, facts, reset=reset_workflows)
+    cfg["workflows"] = workflows
+    cfg["video_workflow"] = _pick_video_workflow(cfg, workflows)
+    cfg["video_map"] = merge_video_map(tela_video_map(facts),
+                                       cfg.get("video_map") if isinstance(cfg.get("video_map"), dict) else {})
     cfg["capabilities"] = caps
     cfg["max_segment_seconds"] = facts["max_segment_seconds"]
     output = dict(cfg.get("output") or {})
@@ -370,8 +444,8 @@ def apply_tela(cfg: dict, facts: dict, source_fields: dict) -> None:
     policy.setdefault("tela_workdir", "")
     cfg["execution_policy"] = policy
     source_fields.update({
-        "workflows": "templates/tela/profiles.json + tela-video-ref2va.json",
-        "video_map": "tela-video-ref2va.json 的 TelaVideo 节点",
+        "workflows": "templates/tela/profiles.json + tela-video-ref2va.json；保留现有 set_inputs / 额外 workflow",
+        "video_map": "TelaVideo 节点生成；保留现有 video_map 键覆盖",
         "capabilities": "templates/tela/profiles.json single_pass_policy",
         "max_segment_seconds": "templates/tela/profiles.json",
         "output": "Tela 宽高 32 对齐（构建硬约束）",
@@ -403,12 +477,18 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
         elif src:
             if not (root / str(src)).is_file():
                 errors.append(f"workflows.source 不存在：{src}")
+    limits = limits_for(cfg.get("engine"))
     for item in segments:
         sec = float(item["seconds"])
-        if cfg.get("engine") == "comfyui" and sec > 15.000001:
-            errors.append(f"段 {item['id']} 的 {sec:g}s 超过 ComfyUI 单 Job 15s；先拆 Job")
-        if cfg.get("engine") == "tela" and sec > 27.125001 and not item.get("render_strategy"):
-            errors.append(f"段 {item['id']} 的 {sec:g}s 超过 Tela 单次 651 帧；必须声明 windowed_long_video")
+        strategy = item.get("render_strategy")
+        limit = limits.limit_for(strategy)
+        if sec > limit + 0.000001:
+            if limits.engine == "tela" and str(strategy or "") != "windowed_long_video":
+                errors.append(f"段 {item['id']} 的 {sec:g}s 超过 Tela single_pass "
+                              f"{limits.single_pass_seconds:g}s；必须声明 render_strategy=windowed_long_video")
+            else:
+                errors.append(f"段 {item['id']} 的 {sec:g}s 超过 {limits.engine} "
+                              f"{strategy or 'single_pass'} 上限 {limit:g}s")
 
 
 def apply_segment_overrides(cfg: dict, segments: list[dict], source: str) -> int:
@@ -434,7 +514,8 @@ def apply_segment_overrides(cfg: dict, segments: list[dict], source: str) -> int
     return written
 
 
-def generate(root: Path, write: bool = False, preflight: bool = False) -> dict:
+def generate(root: Path, write: bool = False, preflight: bool = False,
+             reset_workflows: bool = False) -> dict:
     cfg_path = root / "task" / "build-config.json"
     cfg = read_json(cfg_path, "task/build-config.json")
     if not isinstance(cfg, dict):
@@ -486,7 +567,7 @@ def generate(root: Path, write: bool = False, preflight: bool = False) -> dict:
 
     if engine == "tela":
         facts = tela_facts()
-        apply_tela(cfg, facts, source_fields)
+        apply_tela(cfg, facts, source_fields, reset_workflows=reset_workflows)
     else:
         if not cfg.get("workflows") or not cfg.get("video_workflow") or not cfg.get("video_map"):
             errors.append("ComfyUI 工程缺少 workflows/video_workflow/video_map；"
@@ -549,6 +630,8 @@ def main(argv=None) -> int:
     ap.add_argument("--write", action="store_true", help="写入配置与 build-config.source.json；默认只检查")
     ap.add_argument("--check", action="store_true", help="显式检查模式（默认行为，保留兼容）")
     ap.add_argument("--preflight", action="store_true", help="写入后运行 task/build.py --dry-run")
+    ap.add_argument("--reset-workflows", action="store_true",
+                    help="危险：丢弃现有 workflows[].set_inputs / 额外 workflow，按模板重建")
     ap.add_argument("--json", action="store_true", help="输出 JSON 结果")
     a = ap.parse_args(argv)
     root = Path(a.project).expanduser().resolve()
@@ -556,7 +639,8 @@ def main(argv=None) -> int:
         print(f"ERROR: 工程目录不存在：{root}", file=sys.stderr)
         return 2
     try:
-        result = generate(root, write=a.write, preflight=a.preflight)
+        result = generate(root, write=a.write, preflight=a.preflight,
+                          reset_workflows=a.reset_workflows)
     except GenError as exc:
         if a.json:
             print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))

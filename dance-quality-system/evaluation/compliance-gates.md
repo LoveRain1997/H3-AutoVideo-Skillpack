@@ -113,7 +113,7 @@ Hero 数量、位置、是否分布成起伏结构由编舞决定，不设配额
 
 | 编号 | 级别 | 查什么 |
 |---|---|---|
-| `WORK-BPM` / `WORK-BPM-FAKE` / `WORK-DURATION` / `SEG-SECONDS` | E | 有 BPM；总时长 = 各段之和；单段 ≤ 15s |
+| `WORK-BPM` / `WORK-BPM-FAKE` / `WORK-DURATION` / `SEG-SECONDS` | E | 有 BPM；总时长 = 各段之和；单段 ≤ 锁定引擎上限（CF 15s；Tela single_pass 27.125s；Tela windowed_long_video 120s 且必须声明 render_strategy） |
 | `SECTION-ID` / `SECTION-ID-DUP` / `SECTION-SEGMENT` / `SECTION-COVERAGE` | E | 若写了 `sections`：节编号 `SECnn` 唯一、引用的段存在、每段有归属。不要求分节，不限顺序与高光数量 |
 | `ROUTINE-UNKNOWN` / `ROUTINE-ROLE` / `ROUTINE-APPLIED` | E | 若写了 `routines`：编号真实、角色与 `how_applied` 合法。不要求完整舞蹈必须有 |
 | `SECTION-ABSENT` / `LAYER-EMPTY` | I | 没有分节 / 没有持续层与微表情层描述——事实 |

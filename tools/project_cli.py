@@ -305,6 +305,21 @@ def cmd_project_create(args) -> int:
     # 路由在建目录之前完成：显式 tela 不可用时直接失败，不留下半成品工程。
     requested_engine = str(getattr(args, "engine", "auto") or "auto").lower()
     route = _route_engine_for_new_project(template, requested_engine)
+    accept_route = bool(getattr(args, "accept_route", False))
+    if accept_route:
+        if requested_engine != "auto":
+            print("FAIL --accept-route 只能与 --engine auto 一起用；"
+                  "显式指定引擎请直接用 --engine comfyui|tela", file=sys.stderr)
+            return 2
+        if not route.get("engine"):
+            print(f"FAIL 能力路由没有可用引擎，无法锁定：{route.get('error') or '能力门未过'}",
+                  file=sys.stderr)
+            emit(args, {"path": str(root), "ok": False, "route": route},
+                 ["FAIL 能力路由不可用，未创建工程"])
+            return 2
+        route = dict(route)
+        route["source"] = "capability_route_accepted"
+        route["reasons"] = ["能力门路由已由用户授权锁定"] + list(route.get("reasons") or [])
     if not route.get("engine") and requested_engine in ("comfyui", "tela"):
         print(f"FAIL 无法按显式 {requested_engine} 建工程：{route.get('error') or '能力门未过'}",
               file=sys.stderr)
@@ -1068,7 +1083,8 @@ def cmd_config_generate(args) -> int:
     gen = load_sibling("gen_build_config")
     try:
         result = gen.generate(project, write=bool(getattr(args, "write", False)),
-                              preflight=bool(getattr(args, "preflight", False)))
+                              preflight=bool(getattr(args, "preflight", False)),
+                              reset_workflows=bool(getattr(args, "reset_workflows", False)))
     except gen.GenError as exc:
         emit(args, {"ok": False, "project": str(project), "error": str(exc)},
              ["CONFIG CHECK FAILED", str(exc)])
@@ -1564,6 +1580,9 @@ def build_parser() -> argparse.ArgumentParser:
     pcr.add_argument("--engine", default="auto", choices=("auto", "comfyui", "tela"),
                      help="创建时引擎：auto 按本机能力探测一次；comfyui/tela 显式指定"
                           "（显式 tela 仍要过四道能力门，不可用则创建失败）")
+    pcr.add_argument("--accept-route", action="store_true",
+                     help="与 --engine auto 同用：接受能力门路由并写成 CONFIRMED 锁定，"
+                          "账本记为 capability_route_accepted，不冒充用户显式指定")
     pcr.add_argument("--projects-home", help="默认父目录（缺省 $H3AV_PROJECTS_HOME 或 ~/H3Projects）")
     pcr.add_argument("--force", action="store_true", help="目标目录非空时仍然写入")
     pcr.add_argument("--no-register", action="store_true", help="只建目录不登记")
@@ -1638,6 +1657,8 @@ def build_parser() -> argparse.ArgumentParser:
     cg.add_argument("dir", help="工程目录")
     cg.add_argument("--write", action="store_true", help="写入配置与 build-config.source.json；默认只检查")
     cg.add_argument("--preflight", action="store_true", help="写入后运行 task/build.py --dry-run")
+    cg.add_argument("--reset-workflows", action="store_true",
+                    help="危险：丢弃现有 workflows[].set_inputs / 额外 workflow，按模板重建")
     cs = add_json(csub.add_parser("show", help="四层配置 + 生效参数"))
     cs.add_argument("dir")
     cs.add_argument("--job", help="按段解析（写 job 层时必填）")

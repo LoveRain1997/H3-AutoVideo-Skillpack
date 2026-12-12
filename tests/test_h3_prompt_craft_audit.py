@@ -96,6 +96,30 @@ def test_a_segment_without_chain_ids_produces_no_warning(tmp_path):
     assert not codes(r["errors"], "E_CHAIN_ID_IN_H3_BODY"), r["errors"]
 
 
+def test_three_subject_definition_forms_are_parsed_consistently(tmp_path):
+    forms = [
+        "<Subject 1>:\nA woman.",
+        "<Subject 1> is a woman.",
+        "<Subject 1> supplies a woman.",
+    ]
+    for text in forms:
+        found = AUDIT.SUBJECT_BLOCK.findall(text)
+        assert found and found[0][0] == "1", (text, found)
+        assert "woman" in found[0][1]
+
+
+def test_equals_subject_definition_is_not_a_definition():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "h3_syntax_subject_test", REPO / "tools" / "h3_rules" / "syntax.py")
+    syntax = importlib.util.module_from_spec(spec)
+    sys.modules["h3_syntax_subject_test"] = syntax
+    spec.loader.exec_module(syntax)
+    parsed = syntax.parse_subjects("<Subject 1> = A woman\nUse <Subject 1>.")
+    assert parsed.definitions == {}
+    assert parsed.undefined_refs == [1]
+
+
 def test_consecutive_rotation_heavy_segments_produce_no_diversity_warning(tmp_path):
     d = tmp_path / "prompts"
     d.mkdir(exist_ok=True)

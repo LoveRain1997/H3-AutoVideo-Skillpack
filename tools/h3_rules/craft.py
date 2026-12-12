@@ -48,7 +48,11 @@ FRONT = re.compile(r"^---\s*$(.*?)^---\s*$", re.S | re.M)
 # local timecode families: 0:00.0 (mm:ss.s) vs 2.50s (seconds). Never mix.
 CLOCK_MMSS = re.compile(r"(?<![\w.])(\d{1,2}):(\d{2}(?:\.\d+)?)")
 CLOCK_SEC = re.compile(r"(?<![\w:])(\d+(?:\.\d+)?)\s*s\b", re.I)
-SUBJECT_BLOCK = re.compile(r"<Subject\s*(\d+)>:[ \t]*\r?\n(.*?)(?=<Subject\s*\d+>:|\n[A-Za-z][A-Za-z_ ]*:[ \t]*\r?\n|\Z)", re.S | re.I)
+SUBJECT_BLOCK = re.compile(
+    r"<Subject\s*(\d+)>\s*(?::|is|supplies)\s*(.*?)"
+    r"(?=<Subject\s*\d+>\s*(?::|is|supplies)|\n[A-Za-z][A-Za-z_ ]*:[ \t]*\r?\n|\Z)",
+    re.S | re.I,
+)
 SAME_IDENTITY = re.compile(r"same identity (?:as|of) <Subject\s*\d+>", re.I)
 PICTURE_REF = re.compile(r"<Picture\s*(\d+)>", re.I)
 DURATION = re.compile(r"(?m)^duration_audio:\s*([0-9.]+)\s*$")

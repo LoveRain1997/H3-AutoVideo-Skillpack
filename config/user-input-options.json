@@ -90,7 +90,7 @@
   "width_height": {"label": "推导后的宽×高与对齐后最终尺寸", "default": "由比例+MP 推导", "source": "计算", "group": "高级"},
   "fps": {"label": "帧率（24fps 当前默认；未共同支持时固定）", "default": 24, "source": "工作流视频合成节点 + 帧数公式", "group": "高级"},
   "seed": {"label": "种子", "default": "自动生成并记录（推荐）", "source": "系统生成 + project.json 持久化", "group": "高级"},
-  "segment_boundary": {"label": "单段时长边界", "default": "10–15 秒，目标约 12.5 秒", "source": "包内参考值 + 工作流上限", "group": "高级"},
+  "segment_boundary": {"label": "单段时长边界", "default": "按锁定引擎：ComfyUI 10–15 秒（目标约 12.5）；Tela single_pass 10–27.125 秒；不中断长镜头走 windowed_long_video（最长 120 秒）", "source": "包内参考值 + tools/engine_limits.py（templates/tela/profiles.json 为 Tela 事实源）", "group": "高级"},
   "lipsync": {"label": "对口型策略", "default": "纯舞蹈不对口型", "source": "用户选择 + 工作流音频能力", "group": "高级"},
   "camera": {"label": "运镜审美方向（专业机位参数不暴露给用户）", "default": "导演自动设计（推荐）", "source": "创作建议", "group": "高级"},
   "timeout_poll": {"label": "超时与轮询间隔", "default": "3600 秒 / 2 秒", "source": "Runner 默认", "group": "高级"}

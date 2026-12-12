@@ -112,7 +112,9 @@ def test_narrative_refs_do_not_copy_fixed_wordcount_or_hook_law():
 
 def test_screenplay_stage_stops_before_directing():
     text = read("references/narrative/screenplay-writing.md")
-    assert "15 秒是后续 H3 单次生成上限，不是剧本创作单位" in text
+    assert "单窗上限是执行约束" in text
+    assert "不是剧本创作单位" in text
+    assert "windowed_long_video" in text
     assert "Scene / Shot / Job" in text
     assert "不提前写镜头、Job 或 H3 提示词" in text
 
@@ -181,7 +183,8 @@ def test_screenplay_delivery_requires_real_script_body_and_honest_level():
     ):
         assert phrase in text
     assert "单集短篇" in text and "多集连续剧" in text
-    assert "不是 H3 单 Job 的 15 秒上限" in text
+    assert "不是 H3 单 Job 的单窗上限" in text
+    assert "windowed_long_video" in text
 
 
 def test_single_and_multi_episode_are_split_before_writing():

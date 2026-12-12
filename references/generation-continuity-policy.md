@@ -2,7 +2,7 @@
 
 > 2026-12-09 定稿。舞蹈与短剧共用这一份规则，不再各自解释“段间怎么接”。
 >
-> 一句话：**普通连续性走正常图片参考；只有超过 15 秒、且导演明确要求同一不中断镜头时，才走 `MiniMaxH3AddGuide`。两者不能互相替代。**
+> 一句话：**普通连续性走正常图片参考；超过锁定引擎单窗上限、且导演明确要求同一不中断镜头时，按引擎走两条路：ComfyUI 拆 Job + `MiniMaxH3AddGuide`，Tela 在同一 Job 内 `windowed_long_video`。三者不能互相替代。**
 
 ---
 
@@ -166,10 +166,11 @@ do not inherit its camera, framing, pose or body support.
 写分镜前逐条问：
 
 - [ ] 这个接缝两侧是不是同一个机位、同一段动作、同一个不中断镜头？
-- [ ] 总时长是否真的超过 15 秒？
+- [ ] 总时长是否真的超过锁定引擎的单窗上限（CF 15 秒；Tela `single_pass` 27.125 秒）？
 - [ ] 观众在这里应该“感觉不到中断”，还是应该“感觉到一次剪辑”？
 - [ ] 如果只是动作主题相同、服装相同、场景相同，是否其实应该换机位独立生成？
-- [ ] 如果用 AddGuide，工作流是否真的接通，而不是节点旁路？
+- [ ] 如果用 Tela 且超过 27.125 秒，是否在同一 Job 内写 `render_strategy=windowed_long_video`，提示词按 `||` 分块，块数等于 `expected_windows`？
+- [ ] 如果用 ComfyUI AddGuide，工作流是否真的接通，而不是节点旁路？
 - [ ] 如果用普通参考，是否只取了前部最多 2 张，而不是尾帧？
 - [ ] 提示词是否明确说明这些参考图“不继承机位 / 构图 / 姿态”？
 
@@ -183,7 +184,9 @@ do not inherit its camera, framing, pose or body support.
 | 舞蹈两个 Job，动作链连续但镜头剪切 | 动作设计连续，摄影机允许重新设计 |
 | 短剧同一房间切换机位 | 前段视频前部最多两张普通参考图 |
 | 短剧同一人物的反应镜头 | 普通参考图 + 视线和表演状态交接 |
-| 20 秒同一个不中断镜头 | 拆 Job，显式启用 AddGuide |
+| 20 秒同一个不中断镜头（ComfyUI） | 拆 Job，显式启用 AddGuide |
+| 20 秒同一个不中断镜头（Tela） | 同一 Job，`render_strategy=windowed_long_video`，构建期算窗口 |
+| 47 秒同一个不中断舞蹈镜头（Tela） | 同一 Job、同一段；`windowed_long_video`，约 4 窗；不是 4 个 12 秒段 |
 | AddGuide 节点不存在或未连接 | 明确报告当前工作流不支持，不能伪称连续引导 |
 | 普通任务带有旧 `chain_last_frame` | 不自动转成尾帧参考，报告旧字段需要迁移 |
 
@@ -191,4 +194,4 @@ do not inherit its camera, framing, pose or body support.
 
 ## 6. 一句话总结
 
-**普通连续性是“参考图 + 剪辑设计”，真正连续长镜头才是“AddGuide 视频引导”。不要把两者混成同一个默认动作。**
+**普通连续性是“参考图 + 剪辑设计”；真正连续长镜头按引擎：ComfyUI 是“AddGuide 视频引导”，Tela 是“同一 Job 内窗口化”。不要把三者混成同一个默认动作。**
