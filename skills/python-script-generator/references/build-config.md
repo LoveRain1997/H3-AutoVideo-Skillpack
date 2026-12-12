@@ -77,10 +77,10 @@
 `defaults`、`output`、`capabilities`、`user_options`、`assets`、`max_segment_seconds`、`视频产物统一来自工作流的 `SaveVideo` 节点（`videos` 键）；VHS_VideoCombine 的 `gifs` 键不被接受`、`merged_file`
 原样进入 `project.json` 的同名键，含义以 `schemas/project.schema.json` 为准。
 
-- `features` 缺省与 Runner 一致：`dance` 模式下 `music_sync`、`dance_choreography` 为真；配置里写了布尔值则覆盖。
+- `features` 缺省与 Runner 一致：`dance` 模式下 `music_sync`、`dance_choreography` 为真；`drama` 模式下 `subtitles` 为真，`dance` / `motion_transfer` 下 `subtitles` 为假。配置里写了布尔值则覆盖。字幕只从段上的 `lines` 生成，没有台词行不产出。
 - `extra_project_keys`：其余需要原样并入顶层的键（如动作迁移的 `reference_authority`、`identity_mapping`）；与模板已生成的键冲突即失败。
 - `engine`：`comfyui` / `tela`，**必填、必须具体**。读取优先级：本文件 `engine` → 已有工程 `project.json.engine`（`source=existing_project`，不重新路由）；两边都没有即构建失败。`auto` 只允许出现在 `project create` 的创建参数里，表示创建时过一次能力门并落成具体引擎；构建时保持 `auto` 或缺 engine 都是硬失败。显式 `tela` 在创建/构建时仍要过四道能力门（runtime / hardware / weights / templates），不可用直接失败，不静默改 ComfyUI；只有 `H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。构建成功后写入/继承 `engine_lock`，并在存在 `task/creative_context.json` 时同步 `execution.engine / engine_locked / engine_lock`，三处引擎必须一致。`project engine refresh` 对已锁定工程只报告，不回写引擎；要换引擎只能新建项目。它决定模板按哪套规则校验、缺省策略给哪套值（端口 8188 / 8791）；引擎与工作流类型不符即构建失败（Tela 引擎只接单节点 `TelaVideo` / `TelaImage` 模板，ComfyUI 引擎不接它们）。
-- `capabilities` 的取值只能来自工作流事实。模板会检查 `output` 里的画幅、清晰度、帧率是否落在 `capabilities` 声明的范围里。
+- `capabilities` 的取值只能来自工作流事实。模板会检查 `output` 里的画幅、清晰度、帧率是否落在 `capabilities` 声明的范围里。Tela 视图的 `subtitles: supported` 是包级后处理能力（Runner 合并后烧录），不是 `TelaVideo` 节点原生字幕。
 
 ## workflows[]
 
@@ -121,10 +121,12 @@
 6. `scenes.overrides[段 id]`
 
 `id`、`prompt`、`seconds`、`file` 由模板决定，不允许在这些地方改。可写的是 Runner 认可的段字段：
-`shots`、`shot_id`、`ref_assets`、`ref_files`、`audio_file`、`lyrics_file`、`lyrics_reviewed`、`video_ref`、
+`shots`、`shot_id`、`ref_assets`、`ref_files`、`audio_file`、`lyrics_file`、`lyrics_reviewed`、`lines`、`video_ref`、
 `addguide`、`source_start`、`source_range`、`video_workflow`、`video_map`、`seed`。写别的键会失败，
 因为 Runner 不会读它。`shot_id` 只在 AddGuide 场景必填：同一个不中断镜头拆出的各 Job 共享一个值，
-构建期用它核对「总时长 >15 秒」和「引导段与本段同镜头」。
+构建期用它核对「总时长 >15 秒」和「引导段与本段同镜头」。`lines` 是成片字幕的唯一来源：每行写
+`text` 和段内相对 `in` / `out`（不是全片时间），可选 `line_id`、`speaker`、`language`、`face_visible`；
+`director_plan` 来源会从 drama plan 的 `dialogue_events` + `dialogue_lines` 自动裁进当前 Job，没有台词就不写。
 
 ### when 规则
 

@@ -138,7 +138,7 @@ def tela_capabilities(facts: dict) -> dict:
         "duration": {"status": "adjustable", "max_seconds": facts["seconds"],
                      "single_pass_frames": facts["frames"],
                      "windowed_long_video": True},
-        "subtitles": "unsupported",
+        "subtitles": "supported",
         "dialogue_audio": "supported",
     }
 

@@ -136,6 +136,10 @@
         },
         "dialogue_lipsync": {
           "type": "boolean"
+        },
+        "subtitles": {
+          "type": "boolean",
+          "description": "成片字幕开关。drama 默认 true；dance / motion_transfer 默认 false。"
         }
       }
     },
@@ -388,6 +392,7 @@
               "audio_file",
               "lyrics_file",
               "lyrics_reviewed",
+              "lines",
               "video_ref",
               "addguide",
               "source_start",
@@ -494,6 +499,7 @@
           "audio_file",
           "lyrics_file",
           "lyrics_reviewed",
+          "lines",
           "video_ref",
           "addguide",
           "source_start",

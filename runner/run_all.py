@@ -2769,6 +2769,236 @@ def tela_guide_text(prompt, n_guides):
     return re.sub(r"<Video\s+([2-9]\d*)>", "<Video 1>", txt)
 
 
+def subtitle_enabled(cfg: dict) -> bool:
+    """成片字幕是否启用。
+
+    默认只对短剧（mode=drama）开启。舞蹈与动作反推没有台词行，默认关闭；
+    显式写 features.subtitles=true 才开启（仍要求 scene.lines 真有台词）。
+    """
+    feat = cfg.get("features") or {}
+    value = feat.get("subtitles")
+    if isinstance(value, bool):
+        return value
+    return str(cfg.get("mode") or "").strip().lower() == "drama"
+
+
+def _probe_video_meta(path) -> dict:
+    """→ {duration, width, height}；读不到的项为 None。"""
+    fp = shutil.which("ffprobe")
+    if not fp:
+        return {"duration": None, "width": None, "height": None}
+    r = subprocess.run(
+        [fp, "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height:format=duration",
+         "-of", "json", str(path)], capture_output=True, text=True)
+    out = {"duration": None, "width": None, "height": None}
+    try:
+        doc = json.loads(r.stdout or "{}")
+        st = (doc.get("streams") or [{}])[0]
+        out["width"] = int(st["width"]) if st.get("width") else None
+        out["height"] = int(st["height"]) if st.get("height") else None
+        dur = (doc.get("format") or {}).get("duration")
+        out["duration"] = float(dur) if dur is not None else None
+    except (ValueError, TypeError, IndexError, AttributeError, KeyError):
+        pass
+    return out
+
+
+def _fmt_srt_time(seconds: float) -> str:
+    ms = max(0, int(round(float(seconds) * 1000)))
+    h, ms = divmod(ms, 3_600_000)
+    m, ms = divmod(ms, 60_000)
+    s, ms = divmod(ms, 1_000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def _fmt_ass_time(seconds: float) -> str:
+    cs = max(0, int(round(float(seconds) * 100)))
+    h, cs = divmod(cs, 360_000)
+    m, cs = divmod(cs, 6_000)
+    s, cs = divmod(cs, 100)
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+
+
+def _wrap_subtitle(text: str, limit: int) -> list[str]:
+    """按标点/空格尽量在字边界断行；超长台词继续切行，绝不丢字。"""
+    text = " ".join(str(text).split())
+    if not text:
+        return []
+    if len(text) <= limit:
+        return [text]
+    lines, rest = [], text
+    punct = "，。！？；、,.!?; "
+    while len(rest) > limit:
+        cut = limit
+        for i in range(limit, max(1, limit // 2), -1):
+            if rest[i - 1] in punct:
+                cut = i
+                break
+        piece = rest[:cut].strip()
+        if piece:
+            lines.append(piece)
+        rest = rest[cut:].strip()
+    if rest:
+        lines.append(rest)
+    return lines
+
+
+def _ass_escape(text: str) -> str:
+    return str(text).replace("\\", r"\\").replace("{", r"\{").replace("}", r"\}")
+
+
+def collect_subtitle_cues(cfg: dict, scenes: list, outputs: list) -> list[dict]:
+    """把每个 Job 的 scene.lines 转成全片绝对时间字幕。
+
+    scene.lines 的 in/out 是段内相对秒；这里按实际产物时长累加偏移，不能按
+    project.json 的 seconds 估，否则合并后字幕会逐段漂移。
+    """
+    cues: list[dict] = []
+    offset = 0.0
+    for sc, path in zip(scenes or [], outputs or []):
+        lines = sc.get("lines") or []
+        meta = _probe_video_meta(path) if path else {}
+        dur = meta.get("duration")
+        if not isinstance(dur, (int, float)) or dur <= 0:
+            try:
+                dur = float(sc.get("seconds"))
+            except (TypeError, ValueError):
+                dur = 0.0
+        if dur <= 0:
+            continue
+        cursor = 0.0
+        for line in lines:
+            if not isinstance(line, dict):
+                continue
+            text = " ".join(str(line.get("text") or "").split())
+            if not text:
+                continue
+            try:
+                a = float(line.get("in", cursor))
+            except (TypeError, ValueError):
+                a = cursor
+            try:
+                b = float(line["out"]) if "out" in line else a + max(0.8, len(text) / 5.0)
+            except (TypeError, ValueError):
+                b = a + max(0.8, len(text) / 5.0)
+            a = max(0.0, min(a, dur - 0.05))
+            b = max(a + 0.3, min(b, dur))
+            if b <= a:
+                continue
+            cues.append({
+                "start": offset + a,
+                "end": offset + b,
+                "text": text,
+                "speaker": line.get("speaker"),
+                "scene": sc.get("id"),
+                "line_id": line.get("line_id"),
+            })
+            cursor = b
+        offset += dur
+    cues.sort(key=lambda x: (x["start"], x["end"]))
+    return cues
+
+
+def write_subtitle_files(cues: list[dict], directory, width: int, height: int) -> tuple[Path, Path]:
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    srt_path = directory / "subtitles.srt"
+    ass_path = directory / "subtitles.ass"
+
+    srt = []
+    for i, cue in enumerate(cues, 1):
+        text = "\n".join(_wrap_subtitle(cue["text"], 18))
+        srt.append(f"{i}\n{_fmt_srt_time(cue['start'])} --> {_fmt_srt_time(cue['end'])}\n{text}\n")
+    srt_path.write_text("\n".join(srt), encoding="utf-8-sig")
+
+    size = max(24, int(round(height * 0.048)))
+    outline = max(2, int(round(size * 0.08)))
+    margin_v = max(24, int(round(height * 0.06)))
+    ass = [
+        "[Script Info]",
+        "ScriptType: v4.00+",
+        f"PlayResX: {width}",
+        f"PlayResY: {height}",
+        "WrapStyle: 0",
+        "ScaledBorderAndShadow: yes",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
+        "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Default,Microsoft YaHei,{size},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,"
+        f"0,0,0,0,100,100,0,0,1,{outline},0,2,60,60,{margin_v},1",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ]
+    for cue in cues:
+        text = r"\N".join(_wrap_subtitle(cue["text"], 18))
+        ass.append(
+            f"Dialogue: 0,{_fmt_ass_time(cue['start'])},{_fmt_ass_time(cue['end'])},"
+            f"Default,,0,0,0,,{_ass_escape(text)}"
+        )
+    ass_path.write_text("\n".join(ass) + "\n", encoding="utf-8")
+    return srt_path, ass_path
+
+
+def burn_subtitle_file(video: Path, ass: Path, out: Path) -> tuple[bool, str]:
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        return False, "PATH 里没有 ffmpeg"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        ff, "-y", "-v", "error", "-i", str(video),
+        "-vf", f"subtitles={ass.name}",
+        "-map", "0:v:0", "-map", "0:a?",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+        "-c:a", "copy", "-movflags", "+faststart", str(out),
+    ]
+    r = subprocess.run(cmd, cwd=str(ass.parent), capture_output=True, text=True)
+    if r.returncode != 0:
+        return False, (r.stderr or "ffmpeg 烧录失败").strip()[-1200:]
+    return out.is_file() and out.stat().st_size > 512, "" if out.is_file() else "没有产出文件"
+
+
+def apply_subtitles(cfg: dict, scenes: list, outputs: list, video: Path) -> dict:
+    """短剧默认字幕：生成 SRT/ASS 并烧一份 `.subtitled.mp4`；失败保留干净成片。"""
+    if not subtitle_enabled(cfg):
+        return {"enabled": False, "status": "disabled"}
+    cues = collect_subtitle_cues(cfg, scenes, outputs)
+    if not cues:
+        log("字幕：已启用，但本片没有 scene.lines 台词，跳过烧录")
+        return {"enabled": True, "status": "no_dialogue", "cue_count": 0}
+
+    meta = _probe_video_meta(video)
+    width, height = meta.get("width"), meta.get("height")
+    if not width or not height:
+        log("字幕：读不到成片分辨率，跳过烧录（SRT/ASS 未生成）")
+        return {"enabled": True, "status": "no_video_size", "cue_count": len(cues)}
+
+    srt_path, ass_path = write_subtitle_files(cues, video.parent, int(width), int(height))
+    base_stem = video.stem
+    if base_stem.endswith(".subtitled"):
+        base_stem = base_stem[:-len(".subtitled")]
+    out = video.with_name(f"{base_stem}.subtitled{video.suffix}")
+    if out == video:
+        out = video.with_name(f"{base_stem}.subtitled2{video.suffix}")
+
+    ok, err = burn_subtitle_file(video, ass_path, out)
+    if not ok:
+        log(f"字幕：烧录失败，保留干净成片；SRT/ASS 已生成：{err}")
+        return {
+            "enabled": True, "status": "failed", "cue_count": len(cues),
+            "srt": srt_path.name, "ass": ass_path.name, "error": err,
+        }
+    log(f"字幕：{len(cues)} 条 -> {_rel_to_base(out).as_posix()}")
+    return {
+        "enabled": True, "status": "burned", "cue_count": len(cues),
+        "srt": srt_path.name, "ass": ass_path.name,
+        "output": _rel_to_base(out).as_posix(),
+    }
+
+
 def make_concat(outputs, merged, target_fps=None):
     """合并分段视频。H3 各链路出片帧率可能不一致（首段 24fps / 续接 15.5fps），
     concat demuxer 直拼混参数流会产生非单调 DTS（播放卡死）。这里统一走
@@ -3075,7 +3305,9 @@ def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
              ("音频槽已接到工作流：音乐/原音会作为参考音频注入；格式或时长不合规会在预检报错"
               if has_audio else "当前配置没有接音频槽，传入音频会被忽略")),
         line("时长", state("duration", "status"), f"单段上限 {maxsec}s" if maxsec else "按工作流约束"),
-        line("字幕", state("subtitles"), "当前 Runner 无字幕输出契约，不承诺字幕"),
+        line("字幕", "支持（合并后烧录）" if subtitle_enabled(cfg) else "关闭",
+             "短剧默认开启；舞蹈/反推默认关闭。只从 scene.lines 生成 SRT/ASS，"
+             "无台词不产出；烧录依赖 ffmpeg 的 subtitles/libass"),
         line("角色对白生成", state("dialogue_audio"),
              f"需要音频生成路径；本项目 dialogue_lipsync={bool(feat.get('dialogue_lipsync'))}"),
         "",
@@ -3125,7 +3357,8 @@ def detect_mode(cfg):
 def resolve_features(cfg, mode):
     f = {"music_sync": mode == "dance",
          "dance_choreography": mode == "dance",
-         "dialogue_lipsync": False}
+         "dialogue_lipsync": False,
+         "subtitles": str(mode or "").strip().lower() == "drama"}
     for k in f:
         v = (cfg.get("features") or {}).get(k)
         if isinstance(v, bool):
@@ -3702,7 +3935,8 @@ def scene_param_hash(sc: dict) -> str | None:
 
 def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict],
                        merged: str | None = None,
-                       upscale: dict | None = None) -> Path:
+                       upscale: dict | None = None,
+                       subtitles: dict | None = None) -> Path:
     """写 Run 清单：这次跑的是什么配置、每段的指纹与产物。"""
     d = run_dir(run_id)
     d.mkdir(parents=True, exist_ok=True)
@@ -3717,6 +3951,7 @@ def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict]
         "segments": segments,
         "merged_file": merged,
         "upscale": upscale,
+        "subtitles": subtitles,
         "parameter_snapshot": "parameter-snapshot.json"
         if (BASE / "parameter-snapshot.json").is_file() else None,
     }
@@ -4861,6 +5096,7 @@ def main():
     merged_ready = False
     merged_rel = None
     upscale_meta = None
+    subtitle_meta = None
     if outputs and not args.only_assets:
         _task_update(phase="merge")
         if len(scenes) != total_scenes:
@@ -4868,15 +5104,23 @@ def main():
                 f"合并产物只含选中的这几段")
         merged_path = BASE / (cfg.get("merged_file") or "output/merged.mp4")
         make_concat(outputs, merged_path)
-        link_into_run(merged_path, run_id)
-        merged_rel = _rel_to_base(merged_path).as_posix()
-        merged_ready = True
+        final_path = merged_path
         if upscale_settings:
             _task_update(phase="upscale")
             upscale_meta = run_upscale_stage(merged_path, upscale_settings, policy, client)
-            upscale_meta["merged_file"] = merged_rel
+            upscale_meta["merged_file"] = _rel_to_base(merged_path).as_posix()
             upscale_meta["output_rel"] = _rel_to_base(Path(upscale_meta["output"])).as_posix()
-    write_run_manifest(run_id, engine, cfg, run_segments, merged_rel, upscale=upscale_meta)
+            final_path = Path(upscale_meta["output"])
+        if subtitle_enabled(cfg):
+            _task_update(phase="subtitles")
+            subtitle_meta = apply_subtitles(cfg, scenes, outputs, final_path)
+            if subtitle_meta.get("status") == "burned" and subtitle_meta.get("output"):
+                final_path = BASE / subtitle_meta["output"]
+        link_into_run(final_path, run_id)
+        merged_rel = _rel_to_base(final_path).as_posix()
+        merged_ready = True
+    write_run_manifest(run_id, engine, cfg, run_segments, merged_rel,
+                       upscale=upscale_meta, subtitles=subtitle_meta)
     _task_update(state="completed", phase="done")
     log(f"Run 清单：{RUNS_DIRNAME}/{run_id}/run.json")
     log("全部完成。")
