@@ -1,9 +1,9 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.23.1",
+  "version": "0.23.2",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 639,
+  "file_count": 640,
   "files": [
     {
       "path": ".gitignore",
@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 112927,
-      "sha256": "5370b367fbbde21ebc80f8d8e0ae7191edce60668ce17e03c7ba74bdd7a9d6ce"
+      "bytes": 113494,
+      "sha256": "f67f3154650261ab98017fbd88f180ed72fdf6f778101047e7f3706a83dc87c7"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 9467,
-      "sha256": "a4c672332917ed4eb72573e5451d0ad3312357042423cda7dce585e04c0187b3"
+      "bytes": 15767,
+      "sha256": "9dbe8f879d66a51e310f22c5fc70ba3d486cd3ddc053312f28faffe8db2552de"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -111,9 +111,14 @@
       "sha256": "0dc939ebd21824e0b264fd88fbc2ff248e463f16c08c71e426d780c1e2efb7e2"
     },
     {
+      "path": "USER_PROMPT_TEMPLATES.md",
+      "bytes": 23293,
+      "sha256": "96f77f3622b615225c2abef1af2ddd038cf0a44a99c9fbd8ec9afd38c351cb79"
+    },
+    {
       "path": "VERSION.json",
-      "bytes": 62749,
-      "sha256": "1419cb23208cfbe7f6571e258ddc2b042c79d584f0a72eaab8889118493beb59"
+      "bytes": 63155,
+      "sha256": "254bf8453416f68a099d5871ee75f5678226a3464d75f706c449da93e2faa992"
     },
     {
       "path": "apps/__init__.py",
@@ -3202,7 +3207,7 @@
     }
   ],
   "generated_at": "2026-12-12T15:02:14+08:00",
-  "version_note": "0.23.0 (2026-12-12): 流程路由完整性。全自动/无人值守只取消等待，不取消故事开发；一句话/人物素材/不完整剧情仍走 story-developer，角色图不等于故事，非小说/剧本原文不触发 novel-to-assets，无参考视频不触发 video-reverse。story-developer 增加无人值守决策模式与 story/00-package.md 路由记录；drama-director 缺故事包时退回上游；入口与合同文档同步。未重做《绣骨》，未启动真实模型。 0.23.1 (2026-12-12): 字幕默认按业务线拆分。短剧默认开启，舞蹈与动作反推默认关闭；只从 scene.lines 生成 SRT/ASS 并由 Runner 合并后烧录，没有台词不产出。Tela 能力声明改为支持（后处理）。新增 test_runner_subtitles.py 11 项。",
+  "version_note": "0.23.0 (2026-12-12): 流程路由完整性。全自动/无人值守只取消等待，不取消故事开发；一句话/人物素材/不完整剧情仍走 story-developer，角色图不等于故事，非小说/剧本原文不触发 novel-to-assets，无参考视频不触发 video-reverse。story-developer 增加无人值守决策模式与 story/00-package.md 路由记录；drama-director 缺故事包时退回上游；入口与合同文档同步。未重做《绣骨》，未启动真实模型。 0.23.1 (2026-12-12): 字幕默认按业务线拆分。短剧默认开启，舞蹈与动作反推默认关闭；只从 scene.lines 生成 SRT/ASS 并由 Runner 合并后烧录，没有台词不产出。Tela 能力声明改为支持（后处理）。新增 test_runner_subtitles.py 11 项。 0.23.2 (2026-12-12): 用户入口重构。README 改为按故事开发 / 舞蹈 / 短剧 / 动作迁移 / Galgame / 跨领域六类入口组织，补齐故事预路由、无人值守、Scene 与 Job 关系、引擎时长事实、字幕默认策略、G1/G2/G3 与独立艺术评审边界；完整可复制模板单独放入 USER_PROMPT_TEMPLATES.md，README 只保留最短启动句。未改执行代码。",
   "engines": {
     "image": {
       "name": "comfyui+qwen2.1",
@@ -3230,5 +3235,5 @@
     "vram_gb": 16,
     "note": "16GB 显存一次只驻留一个引擎；图侧约 26GB 权重、视侧约 12GB 权重"
   },
-  "package_version": "0.23.1"
+  "package_version": "0.23.2"
 }
