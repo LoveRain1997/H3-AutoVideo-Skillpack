@@ -57,8 +57,8 @@
     },
     {
       "path": "PACKAGE_MANIFEST.json",
-      "bytes": 96448,
-      "sha256": "5d2ab2ad21ed67488bba0c79d632a29dd5205f39b221c8a3fac04f7a85acc8f7"
+      "bytes": 96623,
+      "sha256": "48ff6ae26cfbe10cb8d0c233124f8e51f591a6b9ed2274a785178a4d7387e79a"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -932,8 +932,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 255669,
-      "sha256": "948d1f878dbaf93cddfa399dbfaea63ad406ef8300a77643243200f926e1f8e0"
+      "bytes": 255710,
+      "sha256": "06ce66876c775966c3dd4bf0087d9fc6597d3037e7df055c4e69d5c3a898d07d"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1897,7 +1897,7 @@
     },
     {
       "path": "tests/test_runner_intent_recovery.py",
-      "bytes": 855,
+      "bytes": 878,
       "sha256": "4a6842022fbef481c6662580e9e34e615860bf680df5c2b672de8d37d4d96d62"
     },
     {
@@ -2661,7 +2661,7 @@
       "sha256": "2600733411323059d70273a3cefdd1193ce5ea5c2aa25bc3db01dba207bda9e0"
     }
   ],
-  "generated_at": "2026-12-12T14:45:11+08:00",
+  "generated_at": "2026-12-12T15:02:14+08:00",
   "version_note": "0.17.0 (2026-12-12): P0-B 引擎语义拆分与 engine-lock/v2（engines 四字段、v1→v2 迁移、PROVISIONAL/BUILD_PROBE/CONFIRMED 状态机、Runner 只放行 READY/CONFIRMED）；P0-B2 LoRA 宿主层线性契约（lora_host_linears、lora_compat、lora_prune、lora-runtime/derivation schema、add_lora --runtime-record）；P1-A h3_rules/syntax.py 统一 Shot/Subject/shot_refs/声线；P0-C h3_rules/anchor.py 锚链相等、状态边界、哈希与 anchor-review/v1；P1-B asset_usage/decision_status/approval schema 与 P4 状态投影。全量离线测试通过；真实模型出片另记 NOT_RUN，不用合同测试冒充视觉验证。",
   "engines": {
     "image": {

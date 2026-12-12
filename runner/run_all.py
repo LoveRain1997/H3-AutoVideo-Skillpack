@@ -3215,15 +3215,15 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         else:
             fail(f"{key} 上次是确定性错误（{err[:160]}）——"
                  f"agent 代跑须确认修复后加 --retry-failed 重跑该段")
-    if e and e["status"] == "submitted" and e.get("prompt_id"):
-        log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
-        pid = e["prompt_id"]
-    elif e and e["status"] == "intent":
+    if e and e["status"] == "intent":
         # 历史遗留的 intent（无 prompt_id = 提交未成功返回）：自愈重试，
         # 不再让用户手删 .run_state.json。新代码已保证 submit 失败写 failed，
         # 所以此分支只处理旧版本留下的状态。
         log(f"{key} 上次留在 intent（无 prompt_id），判定未成功提交，自动重试")
-        e = None                     # 让下面的 else 走完整 render + submit；否则 pid 未绑定
+        e = None                     # 必须先清空，再进入下面的 render + submit
+    if e and e["status"] == "submitted" and e.get("prompt_id"):
+        log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
+        pid = e["prompt_id"]
     else:
         g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                    refs=refs, audio=audio, source_video=source_video, video_refs=video_refs,
@@ -4797,5 +4797,7 @@ if __name__ == "__main__":
         sys.exit(130)
     except Exception as e:
         log(f"流水线中止：{type(e).__name__}: {e}")
+        import traceback
+        traceback.print_exc()
         _task_update(state="failed", phase="done", error=str(e))
         sys.exit(1)
