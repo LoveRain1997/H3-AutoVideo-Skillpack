@@ -3,7 +3,7 @@
   "version": "0.27.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 675,
+  "file_count": 676,
   "files": [
     {
       "path": ".gitignore",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 68792,
-      "sha256": "9c95bd5572f89c7196612f7f60dae78dcab2dcffd33d758fea2aaa9c72b090ff"
+      "bytes": 68850,
+      "sha256": "3e0e90936680aae589c547e9d5b7e152fc77dd0b241384a9b1087f37107156e0"
     },
     {
       "path": "apps/__init__.py",
@@ -727,8 +727,13 @@
     },
     {
       "path": "references/capability-abstraction/README.md",
-      "bytes": 834,
-      "sha256": "e171d3399b659f75e69ac7f685ad396989f273adf74ff180ab371161e9f739cd"
+      "bytes": 927,
+      "sha256": "4887a8104ef3ac1ef9ac1f112cecaed1f39ca98205ee4ce8b6c58618c26b5ed3"
+    },
+    {
+      "path": "references/capability-abstraction/capability-audit.md",
+      "bytes": 4125,
+      "sha256": "a8962f5bd63456f742a682a56df4c5dc704ee1c586511ae4e46ecf419a612c44"
     },
     {
       "path": "references/capability-abstraction/capability-taxonomy.md",
@@ -1472,8 +1477,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 74154,
-      "sha256": "54af80b13e881f4dd9e7e28006fc2d08640c81c3f7df31cdfdec071b5c61b648"
+      "bytes": 74167,
+      "sha256": "ca21e8e577a12659390312c7e9c7b69cc43554988b80d2e1f3bce816aeec36c6"
     },
     {
       "path": "skills/asset-art-director/SKILL.md",
@@ -2042,8 +2047,8 @@
     },
     {
       "path": "tests/test_capability_engine.py",
-      "bytes": 6226,
-      "sha256": "bf2c9a72abfa5d7b464c181ec74a435766614b1f88472eb11d6766b493b3b5fd"
+      "bytes": 6652,
+      "sha256": "09af708b4fabe6ea4cac017980603ce6677a7fd64f22966d382f5f8093c52e16"
     },
     {
       "path": "tests/test_character_continuity_contract.py",
@@ -2657,8 +2662,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 15009,
-      "sha256": "e4ee603856f0cacf3db806d3bb5c1761e794875a49f55178c5353e13013e6645"
+      "bytes": 18202,
+      "sha256": "2d18385c3567edda726face2b270f4786de3ed72624f8f85194d126fbf6ed9bb"
     },
     {
       "path": "tools/check_deliverables.py",

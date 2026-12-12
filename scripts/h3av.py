@@ -36,7 +36,7 @@ Commands (phase 3 — 项目阶段门禁，2026-12-11 统一入口收束):
   run                  preflight 门禁通过后调用 runner/run_all.py 实际执行
   review write/skip    正式审片回执 / 用户跳过回执
   migrate-contracts    旧工程合同迁移扫描（--apply 只写决策证据）
-  capability           DICI 能力目录、能力请求校验与解析（list/check/resolve）
+  capability           DICI 能力目录、能力请求校验/解析与盘点（list/check/resolve/audit）
 
   AI / Skill 的阶段交付只走这四条命令：BLOCKED 时每条 ERROR 自带
   Path/Reason/Action，修文件 → 重跑同一命令 → PASS 才算阶段完成。内部

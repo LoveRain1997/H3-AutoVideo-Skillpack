@@ -261,6 +261,50 @@ def write_json(path: Path | str, document: dict) -> None:
     path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def audit(catalog: dict, root: Path | str = ROOT) -> dict:
+    """Inventory what is registered vs what exists on disk. Never edits anything."""
+    root = Path(root)
+    index = index_catalog(catalog)
+    disk_skills = sorted(p.parent.name for p in (root / "skills").glob("*/SKILL.md"))
+    disk_tools = sorted(str(p.relative_to(root)).replace("\\", "/")
+                        for p in (root / "tools").rglob("*.py"))
+    registered_tools: set[str] = set()
+    for impl in catalog.get("implementations") or []:
+        path = str(impl.get("path") or "")
+        if path.startswith("tools/") and path.endswith(".py"):
+            registered_tools.add(path)
+    for skill in catalog.get("skills") or []:
+        for dep in skill.get("script_dependencies") or []:
+            if str(dep).startswith("tools/") and str(dep).endswith(".py"):
+                registered_tools.add(str(dep))
+    registered_skills = set(index["skills"])
+    multi = {cid: len(items) for cid, items in index["implementations"].items() if len(items) > 1}
+    return {
+        "schema": "capability-audit/v1",
+        "catalog_version": str(catalog.get("version")),
+        "counts": {
+            "capabilities": len(index["capabilities"]),
+            "implementations": len(catalog.get("implementations") or []),
+            "skills_registered": len(registered_skills),
+            "skills_on_disk": len(disk_skills),
+            "tools_registered": len(registered_tools),
+            "tools_on_disk": len(disk_tools),
+        },
+        "unregistered_skills": sorted(set(disk_skills) - registered_skills),
+        "missing_skill_paths": sorted(
+            sid for sid, skill in index["skills"].items()
+            if skill.get("path") and not (root / skill["path"]).exists()
+        ),
+        "unregistered_tools": sorted(set(disk_tools) - registered_tools),
+        "multi_implementation_capabilities": dict(sorted(multi.items())),
+        "non_script_capabilities": sorted(
+            cid for cid in index["capabilities"]
+            if not any((impl.get("kind") in {"script", "engine"})
+                       for impl in index["implementations"].get(cid, []))
+        ),
+    }
+
+
 def _cmd_check(args) -> int:
     catalog = load_catalog(args.catalog)
     warnings = validate_catalog(catalog, strict_paths=True)
@@ -321,6 +365,25 @@ def _cmd_resolve(args) -> int:
     return 0
 
 
+def _cmd_audit(args) -> int:
+    catalog = load_catalog(args.catalog)
+    report = audit(catalog, args.root or ROOT)
+    if args.out:
+        write_json(args.out, report)
+    if args.json or args.out:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    counts = report["counts"]
+    print(f"capabilities={counts['capabilities']} implementations={counts['implementations']} "
+          f"skills={counts['skills_registered']}/{counts['skills_on_disk']} "
+          f"tools={counts['tools_registered']}/{counts['tools_on_disk']}")
+    for key in ("unregistered_skills", "missing_skill_paths", "multi_implementation_capabilities"):
+        value = report[key]
+        if value:
+            print(f"{key}: {value}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="DICI capability catalog and resolver")
     parser.add_argument("--catalog", default=str(CATALOG_PATH))
@@ -340,6 +403,12 @@ def main(argv: list[str] | None = None) -> int:
     res.add_argument("--out")
     res.add_argument("--strict", action="store_true")
     res.set_defaults(func=_cmd_resolve)
+
+    aud = sub.add_parser("audit", help="inventory registered capabilities vs skills/tools on disk")
+    aud.add_argument("--root", default=str(ROOT))
+    aud.add_argument("--json", action="store_true")
+    aud.add_argument("--out")
+    aud.set_defaults(func=_cmd_audit)
 
     args = parser.parse_args(argv)
     return int(args.func(args))
