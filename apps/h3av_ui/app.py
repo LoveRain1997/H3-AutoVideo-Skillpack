@@ -70,6 +70,8 @@ class H3avApp:
         self._task_id: str | None = None
         self._engine_loaded_for: str | None = None
         self._task_watch = False
+        self._models = None
+        self._readiness = None
         # CLI 后台化：结果缓存 + 代次防串 + 线程去重（换项目/重复点不堆叠）
         self._cache: dict[tuple[str, str], object] = {}
         self._gen: dict[str, int] = {}
@@ -119,6 +121,20 @@ class H3avApp:
         self.advanced_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(header, text="显示高级功能", variable=self.advanced_var,
                         command=self._apply_mode).pack(side="right")
+
+        # 常驻状态条：不点任何页也能看到“项目 / 工具 / 任务 / 成片”四个结论。
+        strip = ttk.Frame(self.root, padding=(12, 2, 12, 4))
+        strip.pack(fill="x")
+        self.sb_project = ttk.Label(strip, text="● 项目：未选择")
+        self.sb_engine = ttk.Label(strip, text="● 出片：—")
+        self.sb_task = ttk.Label(strip, text="● 任务：空闲")
+        self.sb_output = ttk.Label(strip, text="● 成片：无")
+        for label in (self.sb_project, self.sb_engine, self.sb_task, self.sb_output):
+            label.pack(side="left", padx=(0, 12))
+        self.sb_preflight = ttk.Label(strip, text="还没预检", foreground="#666")
+        self.sb_preflight.pack(side="left", padx=(0, 8))
+        ttk.Button(strip, text="生成前预检", width=11,
+                   command=self.on_home_preflight).pack(side="right")
 
         body = ttk.Frame(self.root, padding=(8, 0, 8, 4))
         body.pack(fill="both", expand=True)
@@ -209,7 +225,7 @@ class H3avApp:
         return holder
 
     def _build_home_tab(self) -> ttk.Frame:
-        """普通用户入口：一屏只做四件事，选项目、看工具、开始、看视频。"""
+        """普通用户入口：先回答“现在能不能生成”，再给下一步动作。"""
         page = ttk.Frame(self.root, padding=(22, 16))
         page.columnconfigure(0, weight=1)
 
@@ -217,11 +233,11 @@ class H3avApp:
         head.grid(row=0, column=0, sticky="ew")
         ttk.Label(head, text="H3 AutoVideo",
                   font=("Microsoft YaHei UI", 20, "bold")).pack(anchor="w")
-        ttk.Label(head, text="导入项目 → 开始生成视频 → 在这里看结果",
+        ttk.Label(head, text="选项目 → 看检查 → 生成 → 看成片；参数和工作流都收在高级里。",
                   font=("Microsoft YaHei UI", 10), foreground="#555").pack(
             anchor="w", pady=(4, 0))
 
-        project = ttk.LabelFrame(page, text=" 1  当前项目 ", padding=(12, 10))
+        project = ttk.LabelFrame(page, text=" 当前项目 ", padding=(12, 10))
         project.grid(row=1, column=0, sticky="ew", pady=(14, 0))
         prow = ttk.Frame(project)
         prow.pack(fill="x")
@@ -240,56 +256,75 @@ class H3avApp:
         ttk.Label(project, textvariable=self.home_project_detail, wraplength=1080,
                   foreground="#333").pack(anchor="w", pady=(8, 0))
 
-        action = ttk.LabelFrame(page, text=" 2  生成视频 ", padding=(12, 10))
-        action.grid(row=2, column=0, sticky="ew", pady=(12, 0))
-        arow = ttk.Frame(action)
-        arow.pack(fill="x")
-        self.home_generate_button = ttk.Button(
-            arow, text="▶  开始生成视频", style="Accent.TButton",
-            command=self.on_home_generate)
-        self.home_generate_button.pack(side="left")
-        ttk.Button(arow, text="查看进度 / 暂停停止", width=18,
-                   command=lambda: self.notebook.select(self.task_page)).pack(
-            side="left", padx=(10, 0))
+        # 下一步：只保留一个主按钮，按预检结果自动换动作，避免用户自己判断。
+        next_card = ttk.LabelFrame(page, text=" 下一步 ", padding=(14, 12))
+        next_card.grid(row=2, column=0, sticky="ew", pady=(12, 0))
+        nrow = ttk.Frame(next_card)
+        nrow.pack(fill="x")
+        self.home_next_var = tk.StringVar(value="导入或新建项目")
+        ttk.Label(nrow, textvariable=self.home_next_var,
+                  font=("Microsoft YaHei UI", 15, "bold")).pack(side="left")
+        self.home_next_btn = ttk.Button(nrow, text="去选择项目", style="Accent.TButton",
+                                        command=self.on_home_next)
+        self.home_next_btn.pack(side="right")
+        self.home_next_hint = tk.StringVar(
+            value="还没有项目。先导入现有项目，或新建一个舞蹈 / 短剧工程。")
+        ttk.Label(next_card, textvariable=self.home_next_hint, wraplength=1080,
+                  foreground="#555").pack(anchor="w", pady=(8, 0))
         self.home_task_status = tk.StringVar(value="还没有开始生成")
-        ttk.Label(action, textvariable=self.home_task_status, wraplength=1080,
-                  foreground="#333").pack(anchor="w", pady=(8, 0))
-        ttk.Label(action, text="先生成提示词，再逐段出片；暂停和停止在当前段结束后生效。",
-                  foreground="#666").pack(anchor="w", pady=(2, 0))
+        ttk.Label(next_card, textvariable=self.home_task_status, wraplength=1080,
+                  foreground="#333").pack(anchor="w", pady=(4, 0))
 
-        engine = ttk.LabelFrame(page, text=" 3  出片工具 ", padding=(12, 10))
-        engine.grid(row=3, column=0, sticky="ew", pady=(12, 0))
-        erow = ttk.Frame(engine)
-        erow.pack(fill="x")
-        ttk.Label(erow, text="现在用").pack(side="left")
+        # 出片工具：保留原有切换能力，但只占一行。
+        engine = ttk.Frame(page)
+        engine.grid(row=3, column=0, sticky="ew", pady=(10, 0))
+        ttk.Label(engine, text="出片工具").pack(side="left")
         self.home_engine_var = tk.StringVar(value="ComfyUI")
         self.home_engine_box = ttk.Combobox(
-            erow, textvariable=self.home_engine_var, state="readonly", width=22,
+            engine, textvariable=self.home_engine_var, state="readonly", width=20,
             values=["ComfyUI", "Tela（需要安装）"])
         self.home_engine_box.pack(side="left", padx=(6, 10))
-        ttk.Button(erow, text="检查本机工具", width=12,
+        ttk.Button(engine, text="检查本机工具", width=12,
                    command=self.on_home_check_engine).pack(side="left")
-        ttk.Button(erow, text="切换方式", width=9,
+        ttk.Button(engine, text="切换方式", width=9,
                    command=self.on_home_switch_engine).pack(side="left", padx=(6, 0))
-        ttk.Button(erow, text="设置安装位置", width=12,
+        ttk.Button(engine, text="设置安装位置", width=12,
                    command=lambda: self.notebook.select(self.settings_page)).pack(
             side="left", padx=(6, 0))
         self.home_engine_status = tk.StringVar(
             value="当前出片方式由项目配置决定；高级用户可在这里切换。")
-        ttk.Label(engine, textvariable=self.home_engine_status, wraplength=1080,
-                  foreground="#333").pack(anchor="w", pady=(8, 0))
+        ttk.Label(engine, textvariable=self.home_engine_status,
+                  foreground="#666").pack(side="left", padx=(12, 0))
 
-        output = ttk.LabelFrame(page, text=" 4  视频 ", padding=(12, 10))
-        output.grid(row=4, column=0, sticky="ew", pady=(12, 0))
-        orow = ttk.Frame(output)
-        orow.pack(fill="x")
-        ttk.Button(orow, text="播放视频", width=10,
-                   command=self.on_home_open_output).pack(side="left")
-        ttk.Button(orow, text="打开视频文件夹", width=14,
-                   command=self.on_home_open_output_dir).pack(side="left", padx=(6, 0))
+        # 四张检查卡：项目 / 工具 / 模型 / 成片。只读现有 CLI 结果，不另造业务逻辑。
+        checks = ttk.LabelFrame(page, text=" 生成前检查 ", padding=(12, 10))
+        checks.grid(row=4, column=0, sticky="ew", pady=(12, 0))
+        for col in range(4):
+            checks.columnconfigure(col, weight=1, uniform="readiness")
+        self.readiness_vars: dict[str, tk.StringVar] = {}
+        self.readiness_labels: dict[str, ttk.Label] = {}
+        cards = (
+            ("project", "项目", "切换 / 新建", self.on_home_choose_project),
+            ("engine", "出片工具", "检查", self.on_home_preflight),
+            ("models", "模型文件", "查看", lambda: self.notebook.select(self.models_page)),
+            ("output", "成片", "打开", self.on_home_open_output),
+        )
+        for col, (key, title, action, command) in enumerate(cards):
+            card = ttk.LabelFrame(checks, text=title, padding=(10, 8))
+            card.grid(row=0, column=col, sticky="nsew",
+                      padx=(0 if col == 0 else 6, 0))
+            var = tk.StringVar(value="未检查")
+            label = ttk.Label(card, textvariable=var, wraplength=220,
+                              foreground="#555", justify="left")
+            label.pack(anchor="w", fill="x")
+            self.readiness_vars[key] = var
+            self.readiness_labels[key] = label
+            ttk.Button(card, text=action, width=10,
+                       command=command).pack(anchor="w", pady=(6, 0))
+
         self.home_output_status = tk.StringVar(value="还没有视频")
-        ttk.Label(output, textvariable=self.home_output_status, wraplength=1080,
-                  foreground="#333").pack(anchor="w", pady=(8, 0))
+        ttk.Label(page, textvariable=self.home_output_status, wraplength=1080,
+                  foreground="#666").grid(row=5, column=0, sticky="w", pady=(8, 0))
         return page
 
     def _build_settings_tab(self) -> ttk.Frame:
@@ -1302,33 +1337,211 @@ class H3avApp:
     def _update_home(self):
         if not hasattr(self, "home_project_detail"):
             return
+        state = getattr(self, "_state", {}) or {}
+        merged = self._home_output() if self.project else None
         if not self.project:
             self.home_project_detail.set("还没有选择项目")
             self.home_task_status.set("还没有开始生成")
             self.home_output_status.set("还没有视频")
+        else:
+            name = state.get("name") or Path(self.project).name
+            scenes = state.get("scenes", 0)
+            made = len(state.get("segments") or [])
+            self.home_project_detail.set(
+                f"{name}｜{scenes} 段｜已生成 {made} 段｜视频"
+                f"{'已生成' if merged and merged.is_file() else '还没有'}")
+            engine = vm.friendly_engine(state.get("engine"))
+            self.home_engine_var.set(
+                "Tela（需要安装）" if str(state.get("engine")).lower() == "tela"
+                else "ComfyUI")
+            self.home_engine_status.set(
+                f"当前出片方式：{engine}。切换只改出片方式，不改剧本和提示词。")
+            latest = vm.latest_task(getattr(self, "_tasks", []))
+            if latest:
+                self.home_task_status.set(
+                    f"最近一次：{vm.task_state_text(latest.get('state'))}"
+                    f"｜{latest.get('phase') or '—'}")
+            else:
+                self.home_task_status.set("还没有开始生成")
+            self.home_output_status.set(
+                f"视频：{merged}" if merged and merged.is_file()
+                else "还没有视频。生成完成后，这里会直接出现 merged.mp4。")
+        self._update_status_strip()
+        self._update_readiness()
+
+    def _update_status_strip(self):
+        """常驻状态条：只显示结论，不重复页面里的长说明。"""
+        if not hasattr(self, "sb_project"):
             return
         state = getattr(self, "_state", {}) or {}
-        name = state.get("name") or Path(self.project).name
-        scenes = state.get("scenes", 0)
-        made = len(state.get("segments") or [])
-        merged = self._home_output()
-        self.home_project_detail.set(
-            f"{name}｜{scenes} 段｜已生成 {made} 段｜视频"
-            f"{'已生成' if merged.is_file() else '还没有'}")
-        engine = vm.friendly_engine(state.get("engine"))
-        self.home_engine_var.set(
-            "Tela（需要安装）" if str(state.get("engine")).lower() == "tela" else "ComfyUI")
-        self.home_engine_status.set(f"当前出片方式：{engine}。切换只改出片方式，不改剧本和提示词。")
-        latest = vm.latest_task(getattr(self, "_tasks", []))
-        if latest:
-            self.home_task_status.set(
-                f"最近一次：{vm.task_state_text(latest.get('state'))}"
-                f"｜{latest.get('phase') or '—'}")
+        if self.project:
+            name = state.get("name") or Path(self.project).name
+            self.sb_project.configure(text=f"● 项目：{name}")
+            self._paint_status(self.sb_project, "ok")
         else:
-            self.home_task_status.set("还没有开始生成")
-        self.home_output_status.set(
-            f"视频：{merged}" if merged.is_file()
-            else "还没有视频。生成完成后，这里会直接出现 merged.mp4。")
+            self.sb_project.configure(text="● 项目：未选择")
+            self._paint_status(self.sb_project, "error")
+
+        engine = vm.friendly_engine(state.get("engine"))
+        self.sb_engine.configure(text=f"● 出片：{engine}")
+        self._paint_status(self.sb_engine, "ok" if self.project else "unknown")
+
+        latest = vm.latest_task(getattr(self, "_tasks", []))
+        if latest and str(latest.get("state") or "") in TASK_ACTIVE_STATES:
+            self.sb_task.configure(
+                text=f"● 任务：{vm.task_state_text(latest.get('state'))}")
+            self._paint_status(self.sb_task, "warn")
+        elif latest:
+            self.sb_task.configure(
+                text=f"● 任务：{vm.task_state_text(latest.get('state'))}")
+            self._paint_status(self.sb_task, "ok")
+        else:
+            self.sb_task.configure(text="● 任务：空闲")
+            self._paint_status(self.sb_task, "unknown")
+
+        merged = self._home_output()
+        if self.project and merged.is_file():
+            self.sb_output.configure(text="● 成片：已生成")
+            self._paint_status(self.sb_output, "ok")
+        else:
+            self.sb_output.configure(text="● 成片：无")
+            self._paint_status(self.sb_output, "unknown")
+
+        readiness = self._readiness or {}
+        if not self.project:
+            self.sb_preflight.configure(text="先选项目")
+            self._paint_status(self.sb_preflight, "unknown")
+        elif readiness.get("ready") is True:
+            self.sb_preflight.configure(text="预检通过")
+            self._paint_status(self.sb_preflight, "ok")
+        elif readiness.get("ready") is False:
+            self.sb_preflight.configure(
+                text=f"预检：{len(readiness.get('blockers') or [])} 项待处理")
+            self._paint_status(self.sb_preflight, "error")
+        else:
+            self.sb_preflight.configure(text="还没预检")
+            self._paint_status(self.sb_preflight, "unknown")
+
+    @staticmethod
+    def _paint_status(widget, kind: str):
+        colors = {"ok": "#166534", "warn": "#b45309",
+                  "error": "#b91c1c", "unknown": "#666666"}
+        try:
+            widget.configure(foreground=colors.get(kind, "#333333"))
+        except tk.TclError:
+            pass
+
+    def _update_readiness(self):
+        """把项目 / 工具 / 模型 / 成片压成四张卡，并决定下一步主按钮。"""
+        if not hasattr(self, "readiness_vars"):
+            return
+        data = vm.project_readiness(
+            state=getattr(self, "_state", {}) or {},
+            tasks=getattr(self, "_tasks", []) or [],
+            scan=getattr(self, "engine_scan", None),
+            models=getattr(self, "_models", None),
+            output_exists=bool(self.project and self._home_output().is_file()),
+        )
+        self._readiness = data
+        for item in data["items"]:
+            var = self.readiness_vars.get(item["key"])
+            label = self.readiness_labels.get(item["key"])
+            if var:
+                var.set(item["detail"])
+            if label:
+                self._paint_status(label, item["status"])
+
+        kind = data["next_action_kind"]
+        self.home_next_var.set(data["next_action"])
+        labels = {"task": "查看进度", "project": "去选择项目",
+                  "engine": "去检查工具", "models": "去模型页",
+                  "output": "播放成片", "generate": "开始生成"}
+        self.home_next_btn.configure(text=labels.get(kind, "继续"))
+        hints = {
+            "task": "已经有任务在跑。先看进度，暂停和停止在当前段结束后生效。",
+            "project": "先选一个现有项目；没有项目就新建一个舞蹈 / 短剧工程。",
+            "engine": "先确认本机出片工具的位置，再生成。找不到就去设置里选文件夹。",
+            "models": "模型没齐时生成会在中途失败。先到模型页核对缺失项。",
+            "output": "成片已经生成，可以直接播放或打开所在文件夹。",
+            "generate": "检查已通过。按当前工程和引擎生成整片，已有分段会保留。",
+        }
+        self.home_next_hint.set(hints.get(kind, ""))
+        self._update_status_strip()
+
+    def on_home_choose_project(self):
+        if self.project:
+            self.home_project_box.focus_set()
+            self.home_project_box.event_generate("<Button-1>")
+        else:
+            self.on_new_project()
+
+    def on_home_next(self):
+        kind = (self._readiness or {}).get("next_action_kind")
+        if kind == "task":
+            self.notebook.select(self.task_page)
+        elif kind == "project":
+            self.on_home_choose_project()
+        elif kind == "engine":
+            item = next((x for x in (self._readiness or {}).get("items") or []
+                         if x["key"] == "engine"), {})
+            if item.get("status") == "error":
+                self.notebook.select(self.settings_page)
+            else:
+                self.on_home_preflight()
+        elif kind == "models":
+            self.notebook.select(self.models_page)
+        elif kind == "output":
+            self.on_home_open_output()
+        else:
+            self.on_home_generate()
+
+    def on_home_preflight(self):
+        """生成前检查：只读 CLI 结果，不下载、不构建、不改工程。"""
+        if not self.project:
+            messagebox.showinfo("还没有项目", "先导入或新建一个项目，再预检。")
+            return
+        self.sb_preflight.configure(text="正在预检…")
+        self._paint_status(self.sb_preflight, "unknown")
+        self.home_next_hint.set("正在检查项目、出片工具和模型文件…")
+        self._bg(
+            "preflight", self.project,
+            lambda: {
+                "scan": self.service.engines_scan(self.project),
+                "models": self.service.list_models(project=self.project),
+                "index": self.service.engine_list(self.project),
+            },
+            lambda d, p=self.project: self._apply_preflight(d, p),
+            on_error=lambda m, p=self.project: self._preflight_failed(m, p),
+            use_cache=False,
+        )
+
+    def _preflight_failed(self, message: str, project=None):
+        if project and project != self.project:
+            return
+        self.sb_preflight.configure(text="预检失败")
+        self._paint_status(self.sb_preflight, "error")
+        self.home_next_hint.set("预检没跑通：" + message)
+        self._say("预检失败：" + message)
+
+    def _apply_preflight(self, data: dict, project=None):
+        if project and project != self.project:
+            return
+        scan = (data or {}).get("scan") or {}
+        self.engine_scan = scan
+        self._scan_loaded = True
+        self._models = (data or {}).get("models")
+        if hasattr(self, "scan_tree"):
+            self._fill_tree(self.scan_tree, vm.engine_scan_rows(scan))
+        if self._models is not None and hasattr(self, "model_tree"):
+            self._fill_tree(self.model_tree, vm.model_rows(self._models))
+        self._update_readiness()
+        readiness = self._readiness or {}
+        if readiness.get("ready") is True:
+            self._say("预检通过，可以生成")
+        elif readiness.get("ready") is False:
+            self._say("预检有阻塞：" + "；".join(readiness.get("blockers") or []))
+        else:
+            self._say("预检完成，还有未检查项")
 
     def _apply_home_check(self, pair):
         """主线程回填「检查工具」结果（由 _bg 回调）。"""
@@ -1351,6 +1564,7 @@ class H3avApp:
         if hasattr(self, "scan_tree"):
             self._fill_tree(self.scan_tree, vm.engine_scan_rows(scan))
             self.scan_status.set("；".join(parts) + f"。当前用 {active}。")
+        self._update_readiness()
 
     def on_home_check_engine(self):
         if not self.project:
@@ -1408,6 +1622,14 @@ class H3avApp:
             messagebox.showinfo("已经有任务在跑", "先到“进度”页看当前进度，或停止它再重新开始。")
             self.notebook.select(self.task_page)
             return
+        pre = self._readiness or {}
+        if pre.get("ready") is False:
+            reasons = "；".join(pre.get("blockers") or []) or "预检有未通过项"
+            if not messagebox.askyesno(
+                    "预检没通过",
+                    f"{reasons}\n\n建议先处理这些项；仍然开始生成整片吗？"):
+                self.notebook.select(self.home_page)
+                return
         if not messagebox.askyesno(
                 "开始生成整片",
                 "按当前工程和引擎设置生成整片？\n\n"
@@ -1457,6 +1679,8 @@ class H3avApp:
         if not light:
             self._invalidate("show", "params", "layers", "models", "resolution", "tasks")
         self._engine_loaded_for = None
+        self._models = None
+        self._readiness = None
         if hasattr(self, "engine_tree"):
             self.engine_tree.delete(*self.engine_tree.get_children())
             self.engine_summary_var.set("点「刷新」读取引擎视图")
@@ -1493,7 +1717,7 @@ class H3avApp:
                  on_error=lambda m: self._say("读四层配置失败：" + m))
         self._bg("models", self.project,
                  lambda: self.service.list_models(project=self.project),
-                 lambda models: self._fill_tree(self.model_tree, vm.model_rows(models)),
+                 lambda m, p=self.project: self._apply_models(m, p),
                  on_error=lambda m: self._say("读模型清单失败：" + m))
         self._bg("resolution", self.project,
                  lambda: self.service.read_resolution(self.project),
@@ -1505,6 +1729,13 @@ class H3avApp:
                  self._apply_task_list,
                  on_error=lambda m: self._say("读任务列表失败：" + m))
         self._say("就绪（其余信息后台加载中）")
+
+    def _apply_models(self, models, project=None):
+        if project and project != self.project:
+            return
+        self._models = models
+        self._fill_tree(self.model_tree, vm.model_rows(models))
+        self._update_readiness()
 
     def _apply_params(self, catalog):
         self.catalog = catalog

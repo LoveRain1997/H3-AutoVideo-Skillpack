@@ -1,6 +1,6 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.19.3",
+  "version": "0.20.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v1；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
   "file_count": 645,
@@ -58,7 +58,7 @@
     {
       "path": "PACKAGE_MANIFEST.json",
       "bytes": 113599,
-      "sha256": "1422379d253d5db5e4f73f7401468d4f2ef957968cae5d8206c091d10f147395"
+      "sha256": "8fc234d27a321ab08803942ecffd1cfb946378ef9155367f93625636b03bb7f7"
     },
     {
       "path": "PRIVATE_LAYER.md",
@@ -87,8 +87,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 41139,
-      "sha256": "7cfb384a818590ddcc552b1bacef35542320108e1cd02761e8428c97406088d4"
+      "bytes": 41301,
+      "sha256": "15ee02bf3863f3b2b3aad069f0a3cf99b791cde1a8ac488a33b0678bc8497ed3"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 58306,
-      "sha256": "a27021f4e10cae3f3fab0af71901c9aaa1052bab4cee64f64403b3d3557af49f"
+      "bytes": 58854,
+      "sha256": "92e8475719a06d1939f2cb200ac68649ae37642a2512022d1628bc13e59fc79a"
     },
     {
       "path": "apps/__init__.py",
@@ -127,8 +127,8 @@
     },
     {
       "path": "apps/h3av_ui/app.py",
-      "bytes": 91049,
-      "sha256": "88394540363b5e40c01e3ea177ac6d824c8a521a126076cb06e7a8426ed52873"
+      "bytes": 102204,
+      "sha256": "d2a6f6c24d9a859973d3a5761f2d71211402af40b8397b294786dfe44c39ef72"
     },
     {
       "path": "apps/h3av_ui/service.py",
@@ -137,8 +137,8 @@
     },
     {
       "path": "apps/h3av_ui/view_model.py",
-      "bytes": 16948,
-      "sha256": "52e273d163b19cbb941b1fc27fa21f118f61d8a231dcae6016ad33d6d83c1318"
+      "bytes": 23991,
+      "sha256": "e17ea47f93849892cdafc140a481b4cf31139a2fe74dd3f3fe40a1dec00198a8"
     },
     {
       "path": "config/execution-policy.json",
@@ -1652,8 +1652,8 @@
     },
     {
       "path": "start_macos.command",
-      "bytes": 628,
-      "sha256": "439a006b66869b67a3a890ce1f5f88673808f89d030f32b77bb5af7726022fae"
+      "bytes": 650,
+      "sha256": "86091474b6eefe0a4a8c57c921df9dbe403a9169887321fda192c0f91f79e984"
     },
     {
       "path": "start_windows.bat",
@@ -1662,8 +1662,8 @@
     },
     {
       "path": "templates/H3AutoVideo.bat.template",
-      "bytes": 1011,
-      "sha256": "73a056c28da9cf06c5e26dbd2d809dd06722e67e1609c8ecc9d89b2e0c00b424"
+      "bytes": 1034,
+      "sha256": "8ade18a2aee54dd263ec13602d9fdc502778a3ddc49e953a2359e1fe2a589103"
     },
     {
       "path": "templates/build.py",
@@ -1767,13 +1767,13 @@
     },
     {
       "path": "templates/启动工程台-工程内.bat.template",
-      "bytes": 907,
-      "sha256": "564ea01f8282a2d336866992b0e1b91e0b94e9a3aa5bb339360545b64f3e0e4b"
+      "bytes": 926,
+      "sha256": "383a96535799e22c53c88ba767bd5967f11a0a6503fea6c21f22820451a1c304"
     },
     {
       "path": "templates/启动工程台.bat.template",
-      "bytes": 670,
-      "sha256": "286bae44f09033260945cbe6dbb9ed3edd06680719544fd97dafba9f153c1591"
+      "bytes": 687,
+      "sha256": "dc33c4120d2b97e0a3868a44a91f28e80cd89f90fe25dc7f64fe5284190042b5"
     },
     {
       "path": "tests/__init__.py",
@@ -2172,8 +2172,8 @@
     },
     {
       "path": "tests/test_h3av_ui.py",
-      "bytes": 14678,
-      "sha256": "0b5ba08bb1193eae8693cfa14002cc8241ec3bd2f4c38dfaecb15be2a91ffa96"
+      "bytes": 17767,
+      "sha256": "fa2d19e203659b3878b1050e5d778b4cabfcb018e00a785884ae04c5d81c16a7"
     },
     {
       "path": "tests/test_image_task_contract.py",
