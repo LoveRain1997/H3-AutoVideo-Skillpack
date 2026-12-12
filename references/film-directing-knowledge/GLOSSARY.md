@@ -88,6 +88,14 @@
 - **不适用/例外**：不是二选一的道德判断；同一部片可以在不同场景切换，但要有统一逻辑。舞蹈可以更开放，短剧可以更封闭，取决于作品。
 - **H3 落点**：构图、前景遮挡、画外声、镜头进出画；写进导演构思与镜头设计，不写术语名。
 
+## 13. Opening Hero Keyframe（导演式英雄特写开场）
+
+- **操作含义**：导演在正式视频生成前，主动设计并生成一张有叙事/音乐功能的开场特写，作为作品视觉入口。它不是封面图，也不是把人物脸放大。
+- **三个子概念**：Hero Close-up（有记忆点的人物特写）、Opening Keyframe（开场关键帧）、Visual Identity Anchor（视觉身份锚点）。
+- **适用**：开场需要强记忆点、人物首次建立、MV 特写接舞蹈、短剧表情钩子、原图不适合直接当首帧。
+- **不适用/例外**：开场必须从远景动作/事件/空间关系开始，或特写会破坏动作因果时，不启用。
+- **H3 落点**：`reference-map.assets[]` 的 `role: opening_hero_keyframe` + `temporal_role: opening_keyframe`；身份 `all` 与开场姿态 `job:S01` 拆两条权责；原生首帧需 `first_frame_anchor: native` 且模板真实接住 `first_frame`。详见 `OPENING-HERO-KEYFRAME.md`。
+
 ---
 
 来源：OmniAiLab AI Director v2.4.0 · `references/film-art/GLOSSARY.md` · MIT + 文件尾声明（以源仓库为准）。本表为操作化改写，未复制原表。

@@ -109,6 +109,7 @@ python tools/setup_comfyui.py apply --plan plan.json --confirmed --plan-sha256 <
 |---|---|---|---|
 | **舞蹈** | `FIXED_PIPELINE.md` P1 素材清点：用户没图时先问是否补图 | **主路径**——没图必须走本流或明确记录"纯文字生成"风险 | 人物/场景设定图 → `ref_files` 进 H3 视频工作流 |
 | **短剧** | `skills/novel-to-assets/SKILL.md` 资产策略：选"缺失补齐/全部生成/只出设定图"时 | **主路径**——资产图上缺什么补什么 | 角色/场景/道具图 → `task/reference-map.json`（图1 权威）+ `project.json.assets[]` 的 `file` / `sha256` + Runner 读取的 `ref_files` / 段级 `ref_assets` |
+| **开场英雄特写** | `opening_hero_keyframe: true` 且导演已写清开场功能、姿态、表情、镜头与后续动作 | **派生资产生成**——有参考图保留身份重设计镜头；无参考图先建身份锚点再生成开场 | 开场图 → `reference-map` 两条权责（身份 `all` / 开场姿态 `job:S01`）+ `ref_files` 或原生 `first_frame`；不覆盖原角色资产 |
 | **互动小说** | `skills/galgame-director/SKILL.md` §0A | **随包生图引擎**——`galgame_assets.py` 管锚点链（母版→确认→变体），本流转成其生图工作流：`galgame-image-map.json` 已验证；**一份派生工作流同时服务锚点与变体**——`switch_by_refs` 按 refs 有无切文生图/图生图，`make_workflow` 随 refs 摘/接主参考槽（锚点图免桩图依赖，变体图图1=母版） | 角色立绘/场景图 → `galgame_launcher` 资产 |
 
 **三处执行点与入口 `AGENT_START_HERE.md` 的钩子一致**：都是"用户没图时先问、同意才生成"，不默认自动生图。产物落任务目录（如 `assets/`），并同时登记三处：`task/reference-map.json`（图1 权威与逐 Job 槽位）、`project.json.assets[]`（保留 `id/kind/prompt`，并写 `file` / `sha256` 指向已有图）、以及 Runner 真正读取的 `ref_files` / 段级 `ref_assets`。**只登记 reference-map 而没有进 `ref_files` / `ref_assets`，视频段拿不到图；`assets[]` 的 `file` 没指向已有图，Runner 会按默认路径找不到而重新生成。**

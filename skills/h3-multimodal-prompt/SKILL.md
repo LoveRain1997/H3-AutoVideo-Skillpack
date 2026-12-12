@@ -124,6 +124,17 @@ non_diegetic_music:
 
 **Reference inputs** — one image, several images, a `<Video 1>` guide, a pre-cut `<Audio 1>` — are carried through the active field family with a stated relationship. Under Ref2VA that means the six sections with `retention_analysis`; under `T2VA` / `I2VA` / `FL2VA` / `L2VA` it means `integrated_multimodal_description` plus the two sound fields, with each reference's job stated in the body. `subject_definitions` maps every label to its role in Ref2VA; no field family re-describes what an image already shows.
 
+### 2.3 开场英雄关键帧的输入语义
+
+导演启用 `opening_hero_keyframe` 时，先按模型实际接住的输入写，不按资产愿望写：
+
+- **原生首帧**：`FL2VA / I2VA / L2VA` 等模板真实接住 `first_frame` 时，正文第一句必须从这张图的可见状态开始（姿态、朝向、表情、构图、光线），后续动作从该状态自然发展；不要在正文里再把它编号成 `<Picture N>`，除非构建映射确实同时送了参考槽。
+- **普通软参考**：Ref2VA 或没有 `first_frame` 槽的路线，把开场图写成 `<Picture N>`，用一句说明它提供身份/开场姿态/视觉风格中的哪些维度；可以说“视觉引导”，**不得说“第一帧已锁定”**。
+- **同一张图两种角色**：身份/外观按 `Project-level Visual Anchor` 继承；开场姿态/构图只属于该 Job。后续 Job 引用同一张图时，正文不得复制特写裁切、姿势和表情，除非导演明确要求。
+- **无参考图建立的身份**：先写清这是新建立的创作身份；正文以锚点图为准，不声称还原不存在的原图。
+
+`keyframe_control: native_keyframe` 才能写成原生关键帧/硬首帧；`reference_images` 只能写普通参考。模型的 `first_frame_anchor` 不是 `native` 时，不写“锁定首帧”。FL2VA / I2VA / L2VA 的首帧槽不能与普通参考图、引导视频或 pins 同用；需要多参考锁身份时，正文不能让读者以为首帧模式同时接了多图。
+
 ## 3. Reference-label discipline
 
 Labels are the vocabulary the body uses to point at material. Each one is defined once, given a role, and then kept stable across every field.

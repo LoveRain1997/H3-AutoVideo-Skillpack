@@ -75,6 +75,15 @@ CHAR-001
 
 关键帧只控制对应时间位置的姿态、动作、构图与身体状态；身份由身份锚点控制，服装/妆发/场景/灯光仍按各自授权和 `effective_scope` 生效。普通多图参考不是原生时间关键帧，必须标成 `reference_images` 软约束，不能宣称模型已收到时间码硬关键帧。
 
+### 2.5 开场英雄关键帧：衍生资产，不是新身份
+
+`opening_hero_keyframe` 是导演为开场设计并生成的衍生视觉资产，不是新的 `character_id`，也不是第二套资产系统。它通常要拆成两条权责登记：
+
+- **身份/外观/风格**：`effective_scope: ["all"]` 或声明的段范围，继承给后续 Job；
+- **开场姿态/表情/构图**：`effective_scope: ["job:S01"]`，只在开场 Job 生效，不把特写裁切和姿势传给后续 Job。
+
+`temporal_role: opening_keyframe` 必须落在 `keyframe_order: 1`、`time_position: 0`。`keyframe_control` 只能是 `native_keyframe`（模型真的接住首帧/原生关键帧）或 `reference_images`（普通软参考）；软参考不能写成硬首帧。完整判断见 `OPENING-HERO-KEYFRAME.md`。
+
 ## 3. 参考帧只继承声明的维度
 
 上一段视频提取的参考帧（`generated_video_frame`）不是“万能上一帧”。它只继承声明过的维度：
@@ -92,6 +101,7 @@ CHAR-001
 | 它控制哪些维度 | `controls` / `preserve` / `forbid` / `scopes` |
 | 这是不是一个新状态 | `assets[]` 新条目 + `state_of` / 说明（若现有 Schema 没有该字段，先用备注，不另建资产系统） |
 | 这一镜用哪张图 | `reference-manifest.json` 逐段绑定 |
+| 开场英雄特写是谁/控制什么 | `assets[]` 两行：`role: opening_hero_keyframe`，身份 `all` / 开场姿态 `job:S01`；`temporal_role: opening_keyframe` |
 | 运行时继承什么 | `generated_video_frame` 的 `authority` + `capture` |
 
 **唯一权威仍是 `reference-map.json`。** 本文件不新增资产 JSON，不替代 `reference-mapper` 的职责表。

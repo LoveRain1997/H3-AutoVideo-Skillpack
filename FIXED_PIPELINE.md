@@ -46,12 +46,13 @@
 ## P3 锚定 → 切段 → 提示词
 
 - 按 `AGENT_START_HERE.md` 一~四章（听歌取拍点→格式审计）执行，产物落 `task/` 与 `prompts/`。
+- **开场英雄特写（可选）**：`features.opening_hero_keyframe: true` 时，先按 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md` 写清开场功能、姿态/表情、物理机位、后续动作出口；有参考图保留身份重设计镜头，无参考图先建身份锚点。生成图必须在写提示词前登记到 `reference-map`（身份 `all` / 开场姿态 `job:S01` 两条权责），并按模型真实能力决定原生首帧或普通软参考。
 - **图槽语义自检**：提示词里每句 `<Picture N> …` 必须与 reference-map 中该槽**实际文件**一致（教训：S01–S05 把清凉版图槽写成 `adds the target look: outerwear`，图与文矛盾）。Tela 的 `runtime_refs` 显式截帧也占一张 Picture，排在普通参考图之后；提交时以 `run.log` 里的 `Tela 输入：` 一行为准。
 - **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v2），**写完跑 `python scripts/h3av.py check --project . --stage design`**（合同 + JSON/字段/时间码格式，PASS 才算设计阶段完成）；不需要独立评审批准，也不需要 `status=approved` 才写提示词。教训：计划手写漏了花括号，13 段提示词全部写完跑格式检查才发现——所以先写计划、先过一次门禁。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 可承载一个或多个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]` 这种伪切点；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
 
 ## P4 确认门（停下等用户）
 
-展示：段数与切点、每段一句概要、API 文件名与用途、模型清单；短剧另附每个 Job 对应的镜头、时长与切点理由（来自 `task/drama/drama-plan.json`）。Tela 路线把「API 文件名与用途、模型清单」换成：引擎与通道（server / cli）、Tela 模板文件名及其与包内原件的差异、checkpoint / 量化 / LoRA 文件名。用户明确说「确认/可以生成」才进 P5；**沉默不算答复**；输出摘要 ≠ 授权执行。摘要末尾固定附一节**「还缺什么」**：逐项列出进 P5 之前仍缺的输入与需要用户裁决的解读（例如 ComfyUI 程序目录、tela 可执行文件与模型目录的位置、约束词的解读），每项写成明确的问题。试片（只跑某几段）在构建配置里用 `variants` 声明，启动时 `一键启动.bat --config project_<name>.json`；也可以直接给段范围参数（`--segments S01,S05` / `--from-seg S01 --to-seg S05`）。Runner 不询问运行选项；交互运行时由**启动器菜单**统一询问（工程文件 / 段范围 / 段间休息 / 完成后关机 / 画幅清晰度），选择转成 Runner 的 CLI 旗标传入（优先级仍是启动参数 > project.json runtime > 包默认），除清晰度外全部回车 = 跟随工程配置；清晰度菜单回车 = **0.8MP**（选 2 才跟随工程配置）；`--silent`/`--no-interactive` 跳过菜单。**引擎不在启动器菜单里问**：新工程由 AI 在 P1 按创作需求完成能力匹配并写入配置，启动器只按已定的引擎执行。
+展示：段数与切点、每段一句概要、API 文件名与用途、模型清单；启用 `opening_hero_keyframe` 时另附开场图路径、它承担的身份/开场姿态权责、原生首帧还是普通软参考；短剧另附每个 Job 对应的镜头、时长与切点理由（来自 `task/drama/drama-plan.json`）。Tela 路线把「API 文件名与用途、模型清单」换成：引擎与通道（server / cli）、Tela 模板文件名及其与包内原件的差异、checkpoint / 量化 / LoRA 文件名。用户明确说「确认/可以生成」才进 P5；**沉默不算答复**；输出摘要 ≠ 授权执行。摘要末尾固定附一节**「还缺什么」**：逐项列出进 P5 之前仍缺的输入与需要用户裁决的解读（例如 ComfyUI 程序目录、tela 可执行文件与模型目录的位置、约束词的解读），每项写成明确的问题。试片（只跑某几段）在构建配置里用 `variants` 声明，启动时 `一键启动.bat --config project_<name>.json`；也可以直接给段范围参数（`--segments S01,S05` / `--from-seg S01 --to-seg S05`）。Runner 不询问运行选项；交互运行时由**启动器菜单**统一询问（工程文件 / 段范围 / 段间休息 / 完成后关机 / 画幅清晰度），选择转成 Runner 的 CLI 旗标传入（优先级仍是启动参数 > project.json runtime > 包默认），除清晰度外全部回车 = 跟随工程配置；清晰度菜单回车 = **0.8MP**（选 2 才跟随工程配置）；`--silent`/`--no-interactive` 跳过菜单。**引擎不在启动器菜单里问**：新工程由 AI 在 P1 按创作需求完成能力匹配并写入配置，启动器只按已定的引擎执行。
 
 ## P5 启动（唯一授权点）
 

@@ -74,6 +74,8 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 **提示词文件名以 `task/build-config.json` 的 `scenes[].prompt_file` 为准**：dance / motion_transfer 是 `prompts/segNN.md`，drama 是 `prompts/jobNN.md`。`segNN.md` 不是跨路线通用名，短剧入口不得再写 `segNN.md`。
 
+**可选开场英雄特写**：dance / drama 可在 `features.opening_hero_keyframe: true` 时启用导演式开场关键帧，判断与接线见 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md`。有参考图时保留身份、只重设计姿态/表情/构图；无参考图时先建立视觉身份锚点。生成图登记 `reference-map`，原生首帧只在模型 `first_frame_anchor: native` 且模板接住 `first_frame` 时声明，否则只能作为普通参考。后续 Job 不继承特写裁切和姿势。
+
 **跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`（10 类约束，`python tools/final_format.py` 校验格式）——它是行为回归契约，不证明生成结果。
 
 ### 舞蹈路线总流程（不可跳过、不可乱序）

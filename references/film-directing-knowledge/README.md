@@ -25,6 +25,7 @@
 | B 导演判断 | `DIRECTING.md` | Spine、戏剧块、支点、类型契约、视点、形式、全片声明 | 不替导演做最终选择 |
 | C 场景、表演与镜头设计 | `BLOCKING.md`、`ACTING.md`、`CAMERA-EDIT-SOUND.md`、`DANCE-SPACE.md` | 空间、走位、表演、摄影、剪辑、声音、舞蹈空间 | 不写 H3 正文 |
 | D 资产与 H3 实现映射 | `ASSET-STATES.md` + 各卡片「H3 落点」 | 身份/状态/运行时参考帧、字段映射 | 不新增 H3 字段族或资产系统 |
+| E 开场视觉入口 | `OPENING-HERO-KEYFRAME.md` | 导演式英雄特写开场的判断、两条创作路径、双角色接线与审查 | 不做封面图生成，不新增项目/资产系统 |
 
 ## 3. 业务线怎么调用
 
@@ -35,7 +36,7 @@
 | P1 风格基准 | 类型契约、视点、封闭/开放形式、摄影机家族 | 视觉语法、镜头与身体关系、声音策略 | `DIRECTING.md` + `CAMERA-EDIT-SOUND.md` |
 | P2 人物与资产 | 身份、服装状态、表演状态、道具、声音 | 舞者身份、服装状态、身体能力 | `ASSET-STATES.md` + 现有 `reference-mapper` |
 | P3 空间调度 | 场景基线、关系线、位置、支撑、遮挡、路径 | 舞者空间变化、支撑、搭档关系、镜头协同 | `BLOCKING.md`（短剧）/ `DANCE-SPACE.md`（舞蹈） |
-| P4 分镜与表演 | 观看目的、表演拍、可见信息、焦点、剪辑理由 | 舞句、动作路径、镜头揭示、段间交接 | `ACTING.md` + `CAMERA-EDIT-SOUND.md` |
+| P4 分镜与表演 | 观看目的、表演拍、可见信息、焦点、剪辑理由；可选开场英雄特写 | 舞句、动作路径、镜头揭示、段间交接；可选开场英雄特写 | `ACTING.md` + `CAMERA-EDIT-SOUND.md` + `OPENING-HERO-KEYFRAME.md` |
 | P5 提示词 | 编译进 Ref2VA 六段式 | 编译进现有舞蹈提示词字段 | 各卡片的 H3 落点 |
 | G1/G2/G3 | 设计完整性、逐批一致性、全片一致性 | 同上 | 仍用现有 `core/quality/*`，本层不新增审核器 |
 
@@ -64,7 +65,7 @@
 1. 先用 `GLOSSARY.md` 把词义对齐，避免“戏剧块”“表演拍”“支点”各说各话。
 2. 用 `DIRECTING.md` 定 Spine / 类型契约 / 视点 / 形式 / 全片声明；这是 P0A–P1 的判断。
 3. 短剧进入 `BLOCKING.md` 建空间基线，再进入 `ACTING.md` 设计表演；舞蹈进入 `DANCE-SPACE.md`，只用空间关系，不套静态站位锁定。
-4. 用 `CAMERA-EDIT-SOUND.md` 把空间、表演接到机位、切点、光线与声音；用 `ASSET-STATES.md` 判断身份/服装/道具/参考帧的版本关系。
+4. 用 `CAMERA-EDIT-SOUND.md` 把空间、表演接到机位、切点、光线与声音；用 `ASSET-STATES.md` 判断身份/服装/道具/参考帧的版本关系；需要设计开场视觉入口时读 `OPENING-HERO-KEYFRAME.md`，再决定是否启用 `opening_hero_keyframe`。
 5. 把判断写进现有 Schema 字段，写不进去的说明现有 Schema 缺字段，先改 Schema，不另起一份 JSON。
 6. 最后才写 H3 提示词；提示词里不出现术语名，只出现观众能看到、听到的事实。
 
