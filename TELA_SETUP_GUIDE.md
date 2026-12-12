@@ -25,7 +25,7 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 
 | 显卡 | 架构 | 默认方案 | 本包写法 |
 |---|---|---|---|
-| RTX 50 系 16GB 档（5080 / 5070 Ti 等） | `sm_120` / `sm_121`（Blackwell） | **Tela 原生 NVFP4 Ref2VA（12.83GiB）**；未装则先 `ensure-ref2va --yes` 补官方 NVFP4，不静默回落本地 hybrid | `minimax-h3-ref2va-nvfp4` + `dit=nvfp4a8,vae-video-dec=int8` |
+| RTX 50 系 16GB 档（5080 / 5070 Ti 等） | `sm_120` / `sm_121`（Blackwell） | **Tela 原生 NVFP4 Ref2VA（12.83GiB）**；未装则先 `setup_tela.py plan` 列缺、确认后 `apply --confirmed` 补官方 NVFP4，不静默回落本地 hybrid | `minimax-h3-ref2va-nvfp4` + `dit=nvfp4a8,vae-video-dec=int8` |
 | RTX 50 系 24GB+ 档、RTX 30 / 40 系 | `sm_86` / `sm_89` / `sm_120` / `sm_121` | 官方 INT8 Ref2VA（默认） | `minimax_h3_ref2va_pruned_int8_convrot` + `dit=int8` |
 
 **AMD / 非 NVIDIA 不属于 Tela 适用范围**：Tela 的官方 fatbin 只覆盖 NVIDIA `sm_86` / `sm_89` / `sm_120` / `sm_121`；**`sm_75`（Turing / RTX 20）与 `sm_80`（A100/H100）被官方明确排除**，AMD 上 `tela serve` 跑不起来。AMD / sm_75 / sm_80 机器出片走 ComfyUI，权重同样选 INT8；不要照本表给这些机器配 Tela 权重。`tela doctor` 对非 `sm_86/89/120/121` 只会标 `untested`，本包探针与 Runner 会把它当作“不能作为默认可运行环境”（`untested` 不等同于 supported）。
@@ -34,7 +34,7 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 - **16GB 档的 NVFP4 默认是 Tela 原生的 `minimax-h3-ref2va-nvfp4.safetensors`（12.83GB，`sfumato-ai/MiniMax-H3-NVFP4`）**。它是 Ref2VA 专用权重：覆盖 Ref2VA 多参考视频、I2V、`--frames 1` 静态图；本 Skill 只走 Ref2VA 路径。
 - **ComfyUI 打包的 b25-49 融合 NVFP4 已退出 Tela 自动选模**：`minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 的 `comfy_quant` 标记是 `nvfp4`，`weight_scale` 为 CUTLASS 128x4 swizzled 布局；Tela 的 H3 loader 只接受线性 ModelOpt scale，会在加载时直接报 `unsupported ComfyUI NVFP4 checkpoint`。它仍在 `profiles.nvfp4_hybrid` 里保留来源信息，但 `auto_select=false`。
 - **官方 INT8 是 12GB+ / 40 系 / 24GB+ 的 Ref2VA 默认权重**（`minimax_h3_ref2va_pruned_int8_convrot.safetensors`，约 21GB）；50 系 16GB 档默认官方 `minimax-h3-ref2va-nvfp4`。本 Skill 所有段统一走 `tela-video-ref2va` 模板：提示词的 `<Picture>` / `<Video>` / `<Audio>` 标签注入 `ref_image_*` / `ref_video_*` / `ref_audio_0` 槽（见 §3 模板表与 `tela-engine.md` 输入适配表）。
-- `resolver.format_by_vram_tier` 现在是 `8gb → W6A8`、`16gb → NVFP4`；`never_auto_files` 排除模式专用权重与 Ref2VA INT4，`ref2va-nvfp4` 只作为 16GB 档的 Ref2VA 默认。**12GB 及以上只认官方 INT8/NVFP4**：`allow_fallback=false` 会真正拦掉本地 INT8 融合主干，只装 hybrid 时解析直接失败并提示 `ensure-ref2va --yes`。“工程里同时出现两份 NVFP4”会被拦，因为一个 `tela serve` 只能装一份权重。
+- `resolver.format_by_vram_tier` 现在是 `8gb → W6A8`、`16gb → NVFP4`；`never_auto_files` 排除模式专用权重与 Ref2VA INT4，`ref2va-nvfp4` 只作为 16GB 档的 Ref2VA 默认。**12GB 及以上只认官方 INT8/NVFP4**：`allow_fallback=false` 会真正拦掉本地 INT8 融合主干，只装 hybrid 时解析直接失败并提示先跑 `setup_tela.py plan`。“工程里同时出现两份 NVFP4”会被拦，因为一个 `tela serve` 只能装一份权重。
 - 官方说明 `tela doctor` 会给出 6–24 GB 显存的驻留方案；显存紧张时可用 `--vram-budget`（如 `6gb`）设上限。显存具体能跑多长、多大的段以 `tela doctor` 的报告和实测为准，本包不替它下结论。
 - 不知道显卡架构也没关系：第 5 步的 `tela doctor` 会报出来；**只有 `support=supported` 才自动选方案**，`untested` 会要求显式确认，`sm_75/80` 直接判为不支持。
 
@@ -138,6 +138,8 @@ python tools/setup_tela.py plan --models <模型根目录> --tier auto --out tel
 python tools/setup_tela.py apply --plan tela-plan.json --confirmed
 # 只有用户看过 plan 并明确同意后才下载；无 --confirmed 直接拒绝
 ```
+
+启动器（`start_gen.ps1`）的 Tela 分支也只做同样两段：先 `resolve-ref2va` 只读解析；缺权重时调 `setup_tela.py plan` 打印清单，交互模式询问 `y/N`，只有输入 `y` 才 `apply --confirmed`；`--silent` 不下载。ComfyUI 分支不触发任何 Tela 权重下载。
 
 - `--tier auto`：已有官方 NVFP4 就选 NVFP4，否则官方 INT8；`--tier int8|nvfp4` 可显式指定。
 - `--preset video|image|all`：`image` 额外列静态图 VAE。
@@ -276,7 +278,7 @@ python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：�
 
 `execution-policy.json` 里还有两个只给启动器用的键：`tela_autostart`（写 `false` 表示只连接、不代为拉起——给你自己在别处开着 `tela serve` 时用）与 `tela_serve_args`（追加给 `tela serve` 的参数）。
 
-**checkpoint 不用手写**：构建期已把 `tela_checkpoint` + `tela_quant` 写进工程，启动器会显式传给 `tela serve`；工程没有记录（例如旧 ComfyUI 工程临时切 Tela）时，启动器调 `tools/tela_env.py resolve-ref2va` 自动解析一份兼容权重，解析不到就停——**绝不回退发行包 preset**。
+**checkpoint 不用手写**：构建期已把 `tela_checkpoint` + `tela_quant` 写进工程，启动器会显式传给 `tela serve`；工程没有记录（例如旧 ComfyUI 工程临时切 Tela）时，启动器调 `tools/tela_env.py resolve-ref2va` 自动解析一份兼容权重，解析不到就停并列出 `setup_tela.py plan` 清单，确认后才下载——**绝不回退发行包 preset**。
 
 `tela_serve_args` 仍可写 `--checkpoint` 做显式覆盖，但必须与工程记录一致，否则启动前直接报错。`tela_models` 必须指向整个 models 根目录（不是 `diffusion_models` 子目录）：
 

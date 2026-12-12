@@ -1192,6 +1192,7 @@ def cmd_run(a) -> int:
 
 
 TELA_ENV_TOOL = REPO / "tools" / "tela_env.py"
+TELA_SETUP_TOOL = REPO / "tools" / "setup_tela.py"
 SMOKE_MATRIX_TOOL = REPO / "tools" / "engine_smoke_matrix.py"
 
 
@@ -1232,19 +1233,31 @@ def cmd_tela(a) -> int:
             args += ["--models", a.models]
     elif what == "drift":
         args = ["drift"] + (["--json"] if a.json else [])
-    else:  # setup
-        if getattr(a, "setup_cmd", "plan") == "ensure":
-            args = ["ensure-ref2va", "--tier", getattr(a, "tier", "auto")]
-            if getattr(a, "yes", False):
-                args.append("--yes")
+    elif what == "setup":
+        mode = getattr(a, "setup_cmd", "plan")
+        if mode == "plan":
+            if not TELA_SETUP_TOOL.is_file():
+                print("FAIL 找不到 tools/setup_tela.py", file=sys.stderr)
+                return 3
+            args = [str(TELA_SETUP_TOOL), "plan",
+                    "--tier", getattr(a, "tier", "auto"),
+                    "--preset", getattr(a, "preset", "video")]
             if a.json:
                 args.append("--json")
             if a.models:
                 args += ["--models", a.models]
-        else:
-            args = ["check"] + (["--json"] if a.json else [])
-            if a.models:
-                args += ["--models", a.models]
+            return subprocess.run([sys.executable, "-I", "-X", "utf8", *args]).returncode
+        args = ["ensure-ref2va", "--tier", getattr(a, "tier", "auto")]
+        if getattr(a, "yes", False):
+            args.append("--yes")
+        if a.json:
+            args.append("--json")
+        if a.models:
+            args += ["--models", a.models]
+    else:
+        args = ["check"] + (["--json"] if a.json else [])
+        if a.models:
+            args += ["--models", a.models]
     return subprocess.run([sys.executable, "-I", "-X", "utf8",
                            str(TELA_ENV_TOOL), *args]).returncode
 
@@ -1373,7 +1386,9 @@ def main() -> int:
     tdr.set_defaults(fn=cmd_tela)
     ts = tsub.add_parser("setup", help="依赖计划：缺什么、官方下载命令；不执行下载")
     tssub = ts.add_subparsers(dest="setup_cmd", required=True)
-    tsp = tssub.add_parser("plan", help="打印缺失清单与下载命令")
+    tsp = tssub.add_parser("plan", help="打印缺失清单与官方下载地址（只读）")
+    tsp.add_argument("--tier", choices=("auto", "int8", "nvfp4"), default="auto")
+    tsp.add_argument("--preset", choices=("video", "image", "all"), default="video")
     tsp.add_argument("--json", action="store_true")
     tsp.add_argument("--models")
     tsp.set_defaults(fn=cmd_tela)

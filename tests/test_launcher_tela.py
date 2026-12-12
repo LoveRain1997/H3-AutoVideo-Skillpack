@@ -64,6 +64,26 @@ with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as f:
 sys.exit(int(os.environ.get("STUB_RC", "0")))
 '''
 
+# 桩安装器：plan 只写清单；apply 只记一笔，绝不联网。启动器缺权重时应先调 plan。
+FAKE_SETUP = '''import json, sys
+args = sys.argv[1:]
+if args and args[0] == "plan":
+    out = args[args.index("--out") + 1] if "--out" in args else ""
+    doc = {"schema": "tela-setup-plan/v1", "models_root": "", "tier": "int8_21gb",
+           "preset": "video", "requires_confirmation": True, "total_gb": 21.0,
+           "missing": [{"id": "ref2va_checkpoint", "file": "x.safetensors",
+                        "dir": "diffusion_models", "url": "https://example.invalid/x",
+                        "approx_gb": 21.0, "required": True}]}
+    if out:
+        open(out, "w", encoding="utf-8").write(json.dumps(doc))
+    print(json.dumps(doc))
+    sys.exit(0)
+if args and args[0] == "apply":
+    print("FAKE APPLY")
+    sys.exit(0)
+sys.exit(2)
+'''
+
 # 桩探针：启动器在起服前会调它解析 checkpoint 并做预检。这里永远给一个合格的
 # Ref2VA 候选，让测试专注启动链本身，而不是本机装没装 Tela / 有没有权重。
 FAKE_PROBE = '''import json, sys
@@ -167,6 +187,7 @@ class LauncherTelaTests(unittest.TestCase):
         (tools / "fake_tela.py").write_text(FAKE_TELA, encoding="utf-8")
         (tools / "tela.bat").write_text('@echo off\r\npython "%~dp0fake_tela.py" %*\r\n', encoding="ascii", newline="")
         (tools / "tela_env.py").write_text(FAKE_PROBE, encoding="utf-8")
+        (tools / "setup_tela.py").write_text(FAKE_SETUP, encoding="utf-8")
         (self.dir / "run_all.py").write_text(STUB_RUNNER, encoding="utf-8")
         shutil.copyfile(PS1, self.dir / "start_gen.ps1")
         self.tela = str(tools / "tela.bat")
@@ -410,7 +431,9 @@ class LauncherTelaTests(unittest.TestCase):
         self.policy(tela_base_url=addr(self.port))
         rc, out = self.launch("--silent")
         self.assertEqual(rc, 1, out[-600:])
-        self.assertIn("没有可自动选用的 Ref2VA 权重", out)
+        self.assertIn("官方底模未就绪", out)
+        self.assertIn("缺失 1 项", out)
+        self.assertIn("--confirmed", out)
         self.assertEqual(self.serve_calls(), [])
 
     def test_mangled_precheck_json_still_passes_via_fallback(self):

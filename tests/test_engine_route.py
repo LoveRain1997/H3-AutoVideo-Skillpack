@@ -314,6 +314,19 @@ def test_build_route_never_downloads_missing_weights(monkeypatch):
     assert doc["engine"] == "tela"
 
 
+def test_route_new_project_defaults_to_no_download(monkeypatch):
+    """显式 Tela 建工程也不得默认自动补权重；必须走 plan + 用户确认。"""
+    calls = {}
+
+    def fake_collect(repo, mode, tela_bin=None, *, ensure_missing=False):
+        calls["ensure_missing"] = ensure_missing
+        return facts()
+
+    monkeypatch.setattr(ec, "collect_facts", fake_collect)
+    ec.route_new_project({"mode": "dance", "engine": "tela"})
+    assert calls["ensure_missing"] is False
+
+
 # ---------------------------------------------------------------- 建工程
 def test_project_create_records_route(tmp_path):
     r = subprocess.run([sys.executable, "-X", "utf8", str(REPO / "tools" / "project_cli.py"),

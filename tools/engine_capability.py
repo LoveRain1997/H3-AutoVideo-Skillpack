@@ -128,9 +128,9 @@ def probe_weights(repo: Path = REPO, tela_bin: str | None = None,
                   ensure_missing: bool = False) -> dict:
     """Ref2VA 主链权重是否可解析。复用 tela_env 的解析器，不重复实现选模规则。
 
-    ensure_missing=True 只给「用户显式选择 Tela」的新工程用：官方底模缺失时先
-    `ensure-ref2va --tier auto --yes` 补齐再重试。auto 路由不下载，避免只想建
-    ComfyUI 工程却被动拉 20GB 权重。
+    探测永远只读。`ensure_missing` 仅为兼容旧调用保留：即使传 True 也不下载，
+    只返回“需要用户确认”的失败原因；下载必须走
+    `setup_tela.py plan` → 用户确认 → `apply --confirmed`。
     """
     probe = repo / "tools" / "tela_env.py"
     if not probe.is_file():
@@ -163,16 +163,9 @@ def probe_weights(repo: Path = REPO, tela_bin: str | None = None,
     doc = _resolve()
     if doc.get("ok") or not ensure_missing:
         return doc
-    ensure_cmd = [sys.executable, str(probe), "ensure-ref2va", "--tier", "auto",
-                  "--yes", "--json"]
-    if tela_bin:
-        ensure_cmd += ["--tela-bin", str(tela_bin)]
-    try:
-        subprocess.run(ensure_cmd, capture_output=True, text=True, encoding="utf-8",
-                       errors="replace", env=env, timeout=7200)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return {"ok": False, "reason": f"官方底模自动下载失败：{exc}"}
-    return _resolve()
+    return {"ok": False,
+            "reason": "官方底模缺失：先运行 `python tools/setup_tela.py plan` 列缺，"
+                      "用户确认后再 `apply --plan <plan.json> --confirmed`；探测阶段不下载"}
 
 
 def probe_templates(repo: Path = REPO, mode: str = "dance") -> dict:
@@ -266,7 +259,7 @@ def decide(cfg: dict, facts: dict) -> dict:
                        ask=True,
                        error="显式指定 Tela 但不可用（硬件/权重/版本/模板缺失或不兼容）："
                              + "；".join(reasons)
-                             + "。请运行 python tools/tela_env.py check 查看，"
+                             + "。请运行 `python tools/setup_tela.py plan` 查看缺什么并让用户确认下载，"
                                "或修复 Tela、改用 ComfyUI")
         return out(chosen, "explicit", [f"用户显式指定 {chosen}"])
 
@@ -301,8 +294,8 @@ def route_new_project(cfg: dict, repo: Path = REPO, *, facts: dict | None = None
                       ensure_missing: bool | None = None) -> dict:
     """探测 + 判定。`facts` 仅在测试/离线审计时注入，生产路径走真实探测。
 
-    `ensure_missing`：只有“新建工程且用户显式选 Tela”才允许自动补官方底模。
-    构建/重检旧工程必须传 False，不能因为模板里的权重没装就静默拉 20GB。
+    探测永不下载。`ensure_missing` 仅保留参数兼容，传 True 也只报告缺权重与
+    `setup_tela.py plan` 入口；建工程 / 构建 / 重检都不得静默拉几十 GB。
     """
     mode = str(cfg.get("mode") or "dance")
     if facts is None and mode not in VIDEO_MODES:
@@ -310,7 +303,7 @@ def route_new_project(cfg: dict, repo: Path = REPO, *, facts: dict | None = None
         facts = {"schema": "engine-facts/v1", "mode": mode, "tela": {},
                  "comfyui": {"available": True}}
     if ensure_missing is None:
-        ensure_missing = str(cfg.get("engine") or "").strip().lower() == "tela"
+        ensure_missing = False
     facts = facts if facts is not None else collect_facts(
         repo, mode, cfg.get("tela_bin") or None,
         ensure_missing=ensure_missing)
