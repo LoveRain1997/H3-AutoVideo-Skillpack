@@ -376,7 +376,7 @@ ComfyUI 用 `base_url`（通常 8188），Tela 用 `tela_base_url`（缺省 `htt
 
 **端口上已经有一个可用的 `tela serve`**（`/health` 有响应，例如你自己开的、或上一轮窗口还在）：启动器直接复用，不再拉第二个进程——权重常驻显存，16GB 卡上双实例会 OOM。复用的是那个进程已装载的 checkpoint / 量化，与本次不同就先关掉它。服务日志按端口区分：`tela-server.log` 对应 8791，其余端口写 `tela-server-<port>.log`，避免换端口后被旧实例的文件锁挡住。
 
-Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、音频输入支持、FPS 固定 24、single_pass 651 帧（约 27.1s）、`windowed_long_video=true`、字幕不支持、清晰度 0.1–1.0MP。这样能力清单不会一整列「无法从工作流确认」，`--megapixels` 也有明确范围可校验。
+Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、音频输入支持、FPS 固定 24、single_pass 651 帧（约 27.1s）、`windowed_long_video=true`、字幕支持（由 Runner 在合并后烧录，不是 TelaVideo 节点原生能力）、清晰度 0.1–1.0MP。这样能力清单不会一整列「无法从工作流确认」，`--megapixels` 也有明确范围可校验。
 
 ### 启动失败要看日志里的那一行
 

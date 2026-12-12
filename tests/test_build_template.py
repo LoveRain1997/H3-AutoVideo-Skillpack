@@ -181,7 +181,7 @@ class BuildTemplateTests(unittest.TestCase):
         self.assertEqual(proj["assets"], [])
         self.assertEqual(proj["merged_file"], "output/merged.mp4")
         self.assertEqual(proj["features"], {"music_sync": False, "dance_choreography": False,
-                                            "dialogue_lipsync": False})
+                                            "dialogue_lipsync": False, "subtitles": True})
 
     def test_video_job_spec_is_engine_neutral_and_body_free(self):
         self.configure()

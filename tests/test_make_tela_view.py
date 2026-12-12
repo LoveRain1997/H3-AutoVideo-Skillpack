@@ -75,7 +75,7 @@ class MakeTelaViewTests(unittest.TestCase):
         self.assertEqual(caps["duration"]["max_seconds"], 27.1)
         self.assertTrue(caps["duration"]["windowed_long_video"])
         self.assertEqual(caps["megapixels"]["range"]["max"], 1.0)   # 默认 0.8 必须在范围内
-        self.assertEqual(caps["subtitles"], "unsupported")
+        self.assertEqual(caps["subtitles"], "supported")
 
     def test_explicit_guide_video_slot_is_kept_without_top_level_source_video(self):
         """动作迁移/编舞复刻：段里显式写了 ref_video_0，就不能被改判成续接。"""

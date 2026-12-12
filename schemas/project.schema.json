@@ -363,6 +363,10 @@
         },
         "dialogue_lipsync": {
           "type": "boolean"
+        },
+        "subtitles": {
+          "type": "boolean",
+          "description": "成片字幕开关。只对 mode=drama 默认开启；dance / motion_transfer 默认关闭。开启后从 scene.lines 生成 SRT/ASS，并在合并后由 Runner 烧录；没有台词行则不产出字幕。"
         }
       }
     },
@@ -752,10 +756,21 @@
           },
           "lines": {
             "type": "array",
-            "description": "drama 段逐句锁定台词镜像（与 task/drama/drama-plan.json 的 dialogue_lines 一致）：speaker/language/text/in/out/delivery/face_visible",
+            "description": "drama 段逐句锁定台词镜像（与 task/drama/drama-plan.json 的 dialogue_lines 一致），也是成片字幕的唯一来源：speaker/language/text/in/out/delivery/face_visible。in/out 是相对本段起点的秒数；没有台词就不写。",
             "items": {
               "type": "object",
+              "required": [
+                "text",
+                "in",
+                "out"
+              ],
               "properties": {
+                "line_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "speaker": {
                   "type": "string"
                 },

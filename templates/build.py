@@ -48,8 +48,8 @@ DEFAULT_SOURCE_FILES = {
 }
 # project.json.scenes[] 里 Runner 认可的键；其余键写进去 Runner 也不会读，直接拒绝
 SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", "ref_files",
-                   "audio_file", "lyrics_file", "lyrics_reviewed", "video_ref", "addguide", "video_refs",
-                   "source_start", "source_range",
+                   "audio_file", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide",
+                   "video_refs", "source_start", "source_range",
                    "generation_strategy", "first_frame", "last_frame",
                    "render_strategy", "window_plan",
                    "video_workflow", "video_map", "seed", "file", "parameters")
@@ -448,6 +448,71 @@ def _job_generation_strategy(jb: dict, shots: dict, job_id) -> dict | None:
     return {"mode": mode}
 
 
+def _dialogue_line_index(doc: dict, scene: dict) -> dict:
+    """line_id -> 台词正文。兼容顶层 dialogue_lines 与 scene.dialogue_lines。"""
+    out = {}
+    for src in (doc.get("dialogue_lines") or [], scene.get("dialogue_lines") or []):
+        for line in src or []:
+            if not isinstance(line, dict):
+                continue
+            lid = str(line.get("line_id") or "").strip()
+            text = str(line.get("text") or "").strip()
+            if lid and text:
+                out[lid] = line
+    return out
+
+
+def _scene_dialogue_events(scene: dict) -> list[dict]:
+    """scene 的台词事件。v2 放在 scene_timeline.dialogue_events，旧稿也可能直接挂 scene。"""
+    timeline = scene.get("scene_timeline") or {}
+    events = timeline.get("dialogue_events")
+    if not isinstance(events, list):
+        events = scene.get("dialogue_events") or []
+    return [e for e in events if isinstance(e, dict)]
+
+
+def _job_dialogue_lines(doc: dict, scene: dict, start: float, end: float) -> list[dict]:
+    """把 scene 级台词事件裁进当前 Job，转成 Runner 的 scene.lines（Job 内相对秒）。
+
+    drama-plan/v2 的 dialogue_events 时间相对 Scene；Job 只承载 scene_time_range
+    的一段时，必须减去 Job 起点，否则字幕会整体错位到下一段。
+    """
+    index = _dialogue_line_index(doc, scene)
+    out = []
+    for ev in _scene_dialogue_events(scene):
+        try:
+            a = float(ev.get("start"))
+            b = float(ev.get("end"))
+        except (TypeError, ValueError):
+            continue
+        if b <= start or a >= end:
+            continue
+        lid = str(ev.get("line_id") or "").strip()
+        line = index.get(lid) or {}
+        text = str(line.get("text") or ev.get("text") or "").strip()
+        if not text:
+            continue
+        item = {
+            "text": text,
+            "in": round(max(0.0, a - start), 3),
+            "out": round(min(end, b) - start, 3),
+        }
+        if lid:
+            item["line_id"] = lid
+        speaker = line.get("character_id") or ev.get("character_id")
+        if speaker:
+            item["speaker"] = speaker
+        language = line.get("language")
+        if language:
+            item["language"] = language
+        face_visible = line.get("face_visible")
+        if isinstance(face_visible, bool):
+            item["face_visible"] = face_visible
+        out.append(item)
+    out.sort(key=lambda x: (x["in"], x["out"]))
+    return out
+
+
 def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
     """三种来源统一成「带 id 与 seconds 的字典列表」；段上的其他字段留给 when / derive 使用。"""
     sc = cfg.get("scenes") or {}
@@ -474,6 +539,19 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
                 gs = _job_generation_strategy(jb, shots, item["id"])
                 if gs:
                     item["generation_strategy"] = gs
+                # 字幕只从已写的台词事件取，不做 ASR、不猜说话人。
+                rng = jb.get("scene_time_range")
+                try:
+                    j_start = float(rng[0]) if isinstance(rng, (list, tuple)) and len(rng) >= 2 else 0.0
+                    j_end = float(rng[1]) if isinstance(rng, (list, tuple)) and len(rng) >= 2 else 0.0
+                except (TypeError, ValueError):
+                    j_start, j_end = 0.0, 0.0
+                if j_end <= j_start:
+                    dur = item.get("seconds")
+                    j_end = j_start + (float(dur) if isinstance(dur, (int, float)) else 0.0)
+                lines = _job_dialogue_lines(doc, scene, j_start, j_end)
+                if lines:
+                    item["lines"] = lines
                 items.append(item)
         return items
     raw = (doc.get("segments") or []) if isinstance(doc, dict) else doc   # 切段清单有两种历史形态
@@ -777,7 +855,10 @@ def build_project(cfg: dict, scenes: list[dict], engine: str | None = None) -> d
         if not isinstance(cfg.get(key) or {}, dict):
             raise BuildError(f"{key} 应为对象")
     features = {"music_sync": mode == "dance", "dance_choreography": mode == "dance",
-                "dialogue_lipsync": False}          # 与 Runner 的 resolve_features 同默认值
+                "dialogue_lipsync": False,
+                # 字幕只对短剧默认开启。舞蹈/动作反推没有台词行，默认关闭；
+                # 用户显式写 true 才烧录（仍要求 scene.lines 有台词）。
+                "subtitles": mode == "drama"}
     for k, v in (cfg.get("features") or {}).items():
         if isinstance(v, bool):
             features[k] = v
@@ -2441,7 +2522,7 @@ def tela_capabilities() -> dict:
         "fps": {"status": "fixed", "values": [24]},
         "duration": {"status": "adjustable", "max_seconds": 27.1,
                      "single_pass_frames": 651, "windowed_long_video": True},
-        "subtitles": "unsupported",
+        "subtitles": "supported",
         "dialogue_audio": "supported",
     }
 

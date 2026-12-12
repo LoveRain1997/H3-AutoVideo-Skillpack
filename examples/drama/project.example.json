@@ -24,7 +24,7 @@
   "quality_profile": "standard",
   "sources": {"aspect_ratio": "user", "megapixels": "workflow_default", "fps": "package_default"}
  },
- "features": {"music_sync": false, "dance_choreography": false, "dialogue_lipsync": true},
+ "features": {"music_sync": false, "dance_choreography": false, "dialogue_lipsync": true, "subtitles": true},
  "user_options": {
   "release_profile": "portrait",
   "quality_profile": "standard",
@@ -41,7 +41,7 @@
   "megapixels": {"status": "unknown", "values": []},
   "fps": {"status": "unknown", "values": []},
   "duration": {"status": "unknown"},
-  "subtitles": "unsupported",
+  "subtitles": "supported",
   "dialogue_audio": "supported"
  },
  "assets": [
