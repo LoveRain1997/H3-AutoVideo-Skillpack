@@ -273,6 +273,7 @@ def _resolve_selection(sel: dict, profile: dict, engine: str) -> dict:
         "template_mode": profile.get("template_mode"),
         "engine": engine,
         "engine_status": _engine_support(profile, engine).get("status"),
+        "capabilities": dict(profile.get("capabilities") or {}),
         "reason": str(sel.get("reason") or ""),
         "model": {
             "checkpoint": profile.get("checkpoint"),

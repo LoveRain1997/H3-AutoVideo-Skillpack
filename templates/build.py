@@ -1275,6 +1275,7 @@ def _scope_hits(scope: str, sid: str, index: int) -> bool:
     if s in ALL_SCOPE:
         return True
     parts = [p.strip() for p in re.split(r"[,，/\s]+", s) if p.strip()]
+    parts = [p[4:] if p.lower().startswith("job:") else p for p in parts]
     if sid in parts or str(index) in parts:
         return True
     here = re.search(r"(\d+)$", sid)
@@ -1647,6 +1648,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
     slot_limit = tela_image_slots(wf_graph) if engine_name == "tela" else 0
     plan, prev_entries, chain_of = {}, [], {}
     keyframe_groups: dict[str, list[dict]] = {}
+    frame_conditions: dict[str, list[dict]] = {}
 
     for idx, sc in enumerate(scenes):
         sid = str(sc.get("id"))
@@ -1749,7 +1751,11 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             if why:
                 errs.append(why)
 
-        # 去重（同一最终文件只注入一次），保序
+        # 去重（同一最终文件只注入一次），保序；原生开场首帧优先保留，
+        # 否则同文件的全片身份图会先占位，把 first_frame 条件吞掉。
+        entries.sort(key=lambda e: 0 if (
+            str(e.get("temporal_role") or "") == "opening_keyframe"
+            and str(e.get("keyframe_control") or "") == "native_keyframe") else 1)
         seen, uniq = set(), []
         for e in entries:
             if not e["file"] or e["file"] in seen:
@@ -1757,8 +1763,26 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             seen.add(e["file"])
             uniq.append(e)
 
+        # 原生开场关键帧是 first_frame 条件，不占普通 Picture 槽，也不进 ref_files。
+        # 先对全集跑一次关键帧校验（开场必须是 order=1/position=0），再拆出槽位清单。
+        _, opening_errs = _keyframe_index(uniq, sid)
+        errs.extend(opening_errs)
+        opening_frames = [e for e in uniq
+                          if str(e.get("temporal_role") or "") == "opening_keyframe"
+                          and str(e.get("keyframe_control") or "") == "native_keyframe"]
+        slot_entries = [e for e in uniq if id(e) not in {id(x) for x in opening_frames}]
+        if opening_frames and slot_entries and engine_name == "tela":
+            errs.append(f"段 {sid}: 原生开场首帧不能与普通参考图同用（Tela 硬约束）；"
+                        f"开场图 {opening_frames[0].get('file')} 之外还有 "
+                        f"{len(slot_entries)} 张参考图。把身份烧进开场图、拆成不同 Job，"
+                        "或把 keyframe_control 改成 reference_images 走软参考")
+        for e in opening_frames:
+            e["picture_label"] = "first_frame"
+            e["input_slot"] = "first_frame"
+        frame_conditions[sid] = opening_frames
+
         # 槽位与标签重排：Picture 编号必须与真实输入顺序一致
-        for i, e in enumerate(uniq):
+        for i, e in enumerate(slot_entries):
             e["picture_label"] = f"<Picture {i + 1}>"
             if engine_name == "tela":
                 e["input_slot"] = f"ref_image_{i}"
@@ -1779,15 +1803,15 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                             f"{e['picture_label']} 不符——<Picture N> 必须按真实输入顺序编号，"
                             f"请改声明或调整该段静态参考图数量")
 
-        if slot_limit and len(uniq) > slot_limit:
-            errs.append(f"段 {sid}: 最终参考图 {len(uniq)} 张，超过当前模板的 {slot_limit} 个参考槽"
+        if slot_limit and len(slot_entries) > slot_limit:
+            errs.append(f"段 {sid}: 最终参考图 {len(slot_entries)} 张，超过当前模板的 {slot_limit} 个参考槽"
                         "——多出的图会被静默丢弃；减少参考图，或调整 per_segment 继承")
-        kf_groups, kf_errs = _keyframe_index(uniq, sid)
+        kf_groups, kf_errs = _keyframe_index(slot_entries, sid)
         errs.extend(kf_errs)
         keyframe_groups[sid] = kf_groups
-        plan[sid] = uniq
+        plan[sid] = slot_entries
         chain_of[sid] = chain
-        prev_entries = uniq
+        prev_entries = slot_entries
 
     # 同一镜头跨段的同一角色仍须保持同一个 Subject；关键帧不能被下一段当成新人物。
     seen_shot_subject: dict[tuple[str, str], str] = {}
@@ -1806,7 +1830,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
     # runtime_generated_frame 是构建期预留的空槽：图片要等源 Job 跑完才截图生成，
     # 此处只校验声明（来源段/槽位/capture），不要求文件存在——静态图缺文件仍然报错。
     for sid, entries in plan.items():
-        for e in entries:
+        for e in entries + (frame_conditions.get(sid) or []):
             if e.get("status") == "pending" and e.get("type") in RUNTIME_REF_TYPES:
                 continue
             p = Path(e["file"])
@@ -1815,7 +1839,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             if not p.is_file():
                 errs.append(f"段 {sid}: 参考图不存在 {e['file']}（素材 {e['asset_id']}）")
     return {"slots": plan, "chains": chain_of, "slot_limit": slot_limit,
-            "keyframe_groups": keyframe_groups}, errs
+            "keyframe_groups": keyframe_groups, "frame_conditions": frame_conditions}, errs
 
 
 def _assist_block(entries: list[dict]) -> str:
@@ -1981,6 +2005,109 @@ def _native_keyframe_evidence_errors(doc: dict | None, project: dict) -> list[st
     return errors
 
 
+def apply_opening_first_frames(project: dict, root: Path) -> list[str]:
+    """把 reference-map 的开场英雄关键帧自动接成开场 Job 的真实首帧。
+
+    这不是「登记了就自动变成首帧」的隐式魔法，而是确定性接线：
+    - 只有 temporal_role=opening_keyframe 且 keyframe_control=native_keyframe 的资产；
+    - 它必须在 effective_scope 中精确绑定一个 Job；写 all/全片直接失败；
+    - 目标 Job 的模式必须真有 first_frame 槽（Tela: i2va/fl2va）；
+    - 同一文件不再重复塞进普通 ref_files，避免首帧 + 参考图同用；
+    - generation_strategy.keyframes.first 同步补齐 source/owner，避免两处说法不一致。
+    软参考（reference_images）不进入这里，仍按普通 Picture 走。
+    """
+    doc = load_reference_map(root)
+    if not doc:
+        return []
+    scenes = [sc for sc in (project.get("scenes") or []) if isinstance(sc, dict)]
+    by_id = {str(sc.get("id")): sc for sc in scenes}
+    index_of = {str(sc.get("id")): i + 1 for i, sc in enumerate(scenes)}
+    chosen: dict[str, dict] = {}
+    errors: list[str] = []
+    notes: list[str] = []
+    for asset in doc.get("assets") or []:
+        if not isinstance(asset, dict):
+            continue
+        is_opening = (str(asset.get("role") or "") == "opening_hero_keyframe"
+                      or str(asset.get("temporal_role") or "") == "opening_keyframe")
+        if not is_opening:
+            continue
+        label = asset.get("label") or asset.get("source") or "<unknown>"
+        control = str(asset.get("keyframe_control") or "reference_images")
+        if control not in ("native_keyframe", "reference_images"):
+            errors.append(f"{label}: 开场英雄关键帧只能写 native_keyframe 或 reference_images，"
+                          f"实际 {control!r}")
+            continue
+        scope = asset.get("effective_scope") or asset.get("scope")
+        scope_bits = list(scope) if isinstance(scope, (list, tuple, set)) else [scope]
+        if any(str(x or "").strip() in ALL_SCOPE for x in scope_bits):
+            errors.append(f"{label}: 开场姿态/构图权不能写 all/全片——"
+                          "身份/外观可以 all，开场特写必须绑定具体 Job（如 job:S01）")
+            continue
+        hits = [sid for sid in by_id
+                if _scope_hits_value(scope, sid, index_of[sid])]
+        if len(hits) != 1:
+            errors.append(f"{label}: 开场英雄关键帧必须精确绑定一个 Job，"
+                          f"实际命中 {hits or '无'}；写 job:S01 或 S01")
+            continue
+        sid = hits[0]
+        if sid in chosen:
+            errors.append(f"{label}: 段 {sid} 已有开场英雄关键帧 "
+                          f"{chosen[sid].get('label')}，不能一张开场图接两个首帧")
+            continue
+        chosen[sid] = asset
+        if control != "native_keyframe":
+            continue
+        sc = by_id[sid]
+        file = str(asset.get("source") or "")
+        if not file:
+            errors.append(f"{label}: 原生开场关键帧缺 source 文件")
+            continue
+        if str(project.get("engine") or "").lower() == "tela":
+            mode = tela_mode_of(project, sc)
+            if mode not in ("i2va", "fl2va"):
+                errors.append(
+                    f"{label}: Tela 模式 {mode} 没有 first_frame 槽，不能把开场图当硬首帧；"
+                    "请把该 Job 改成 i2va/fl2va，或把 keyframe_control 改为 reference_images")
+                continue
+        current = str(sc.get("first_frame") or "")
+        if current and os.path.normcase(os.path.normpath(current)) != \
+                os.path.normcase(os.path.normpath(file)):
+            errors.append(f"{label}: 段 {sid} 已声明 first_frame={current}，"
+                          f"与开场图 {file} 冲突；只能保留一个首帧权威")
+            continue
+        sc["first_frame"] = file
+        gs = sc.get("generation_strategy")
+        gs = dict(gs) if isinstance(gs, dict) else {}
+        kf = gs.get("keyframes")
+        kf = dict(kf) if isinstance(kf, dict) else {}
+        first = kf.get("first")
+        first = dict(first) if isinstance(first, dict) else {}
+        old_asset = str(first.get("asset_id") or "")
+        if old_asset and old_asset != str(asset.get("label") or asset.get("asset_id") or ""):
+            errors.append(f"{label}: 段 {sid} 的 generation_strategy.keyframes.first "
+                          f"已指向 {old_asset}，与开场图冲突")
+            continue
+        first.update({"source": "asset",
+                      "asset_id": str(asset.get("label") or asset.get("asset_id") or label),
+                      "owner": str(asset.get("character_id") or asset.get("owner") or "opening_hero_keyframe")})
+        kf["first"] = first
+        gs["keyframes"] = kf
+        sc["generation_strategy"] = gs
+        # 硬首帧与普通参考图不能同用（Tela FL2VA/I2VA 硬约束）；从 ref_files 移除，
+        # reference-resolution 也会把它从 Picture 槽里排除。
+        before = list(sc.get("ref_files") or [])
+        sc["ref_files"] = [x for x in before
+                           if os.path.normcase(os.path.normpath(str(x))) !=
+                           os.path.normcase(os.path.normpath(file))]
+        if len(sc["ref_files"]) != len(before):
+            notes.append(f"段 {sid}: 开场图 {file} 已作为原生首帧，移出普通参考列表")
+        notes.append(f"段 {sid}: 开场英雄关键帧已自动接成 first_frame（{file}）")
+    if errors:
+        raise BuildError("开场英雄关键帧接线失败：\n" + "\n".join(f"  - {e}" for e in errors))
+    return notes
+
+
 def _tela_frames_for(seconds, fps: float) -> int:
     """与 Runner 的 seconds_to_frames_17k5 完全一致：17 帧网格 + 5。"""
     n = max(5, int(round(float(seconds or 0) * float(fps or 24))))
@@ -2070,6 +2197,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
         raise BuildError("原生关键帧能力声明不成立：\n"
                          + "\n".join(f"  - {e}" for e in native_errs))
     entries_by_seg = {}
+    frames_by_seg = {}
 
     if doc is not None:
         doc = dict(doc)
@@ -2077,6 +2205,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
         plan, errs = resolve_reference_plan(doc, scenes, engine_name, wf_graph, root)
         fail_list("参考继承解析失败：", errs)
         entries_by_seg = plan["slots"]
+        frames_by_seg = plan.get("frame_conditions") or {}
         def res_entry(e):
             return {k: v for k, v in {
                 "asset_id": e["asset_id"],
@@ -2088,7 +2217,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                 "role": e["role"],
                 "picture_label": e["picture_label"],
                 "input_slot": e["input_slot"],
-                "inherited_from": e["inherited_from"],
+                "inherited_from": e.get("inherited_from"),
                 "type": e.get("type"),
                 "status": e.get("status"),
                 "source_job": e.get("source_job"),
@@ -2127,6 +2256,8 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                         "injected": take_of.get(sid, ("normal", "default"))[0] == "single_take",
                     },
                     "references": [res_entry(e) for e in entries if is_pic(e)],
+                    "frame_conditions": [res_entry(e) for e in
+                                         (frames_by_seg.get(sid) or [])],
                     "media_refs": [res_entry(e) for e in entries if not is_pic(e)],
                     "keyframe_groups": plan.get("keyframe_groups", {}).get(sid) or [],
                 }
@@ -2169,10 +2300,14 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
 
         extra = []
         kf_block = _keyframe_block(entries) if entries else ""
+        frame_block = _keyframe_block(frames_by_seg.get(sid) or []) \
+            if frames_by_seg.get(sid) else ""
         if take_mode == "single_take":
             extra.append(_single_take_block())
         if kf_block:
             extra.append(kf_block)
+        if frame_block:
+            extra.append(frame_block)
         if assist_on and entries:
             extra.append(_assist_block(entries))
         if extra:
@@ -2181,6 +2316,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
             notes.append(f"段 {sid}: 已注入" + "、".join(
                 x for x in (["一镜到底约束"] if take_mode == "single_take" else [])
                 + (["关键帧时序绑定"] if kf_block else [])
+                + (["开场首帧约束"] if frame_block else [])
                 + (["参考说明"] if assist_on and entries else [])))
     return notes
 
@@ -3232,6 +3368,9 @@ def main() -> int:
         profile_mod = load_repo_module(find_skillpack_root(cfg), "engine_profile")
         profile_mod.apply(project, require_image=False)
         apply_window_plans(cfg, project, notes)
+        # 开场英雄关键帧必须在 Tela 模式校验之前接线：否则 i2va/fl2va 会先因为
+        # first_frame 为空而失败，模型层也看不到真实的开场首帧。
+        notes.extend(apply_opening_first_frames(project, root))
         if str(project.get("engine") or "").lower() == "tela":
             notes.extend(stage_tela_native_modes(
                 project, root, cfg, graphs, writes, find_skillpack_root(cfg)))
@@ -3395,6 +3534,20 @@ def main() -> int:
                                "engine_status": r.get("engine_status")}
                          for jid, r in (mp_res.get("jobs") or {}).items()},
             }
+            # 硬首帧不仅要求工作流有槽，还要求选中的模型 Profile 真能接住首帧。
+            # 只查工作流会把「模板有 first_frame、模型路线却是 Ref2VA」放过去。
+            default_res = mp_res.get("project_default") or {}
+            for sc in project.get("scenes") or []:
+                if not sc.get("first_frame"):
+                    continue
+                res = (mp_res.get("jobs") or {}).get(str(sc.get("id"))) or default_res
+                cap = (res.get("capabilities") or {}).get("first_frame_anchor")
+                if cap is not None and str(cap) != "native":
+                    raise BuildError(
+                        f"段 {sc.get('id')}: 已声明 first_frame，但 model-plan 选的 "
+                        f"{res.get('profile_id')} 的 first_frame_anchor={cap!r}，"
+                        "不是 native；请换 fl2va/i2va 的原生首帧 Profile，"
+                        "或把开场图改成普通参考图")
             default_id = (mp_res.get("project_default") or {}).get("profile_id")
             override_ids = list((mp_res.get("jobs") or {}).keys())
             notes.append(

@@ -32,7 +32,7 @@
 | 开场必问；用户给了本地路径或粘贴内容 | 问是否启用私有资料层，说"没有/不用"就跳过不追问；给了路径/内容先分类——只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill（走既有确认门），拿不准就问一句 | `PRIVATE_LAYER.md`（§6） |
 | 用户第一次用 / 本机缺 ComfyUI、插件或模型 | 完整安装引导，不得只丢一个下载链接；首次介绍本 skill 时主动提一句这份教程的存在 | `COMFYUI_SETUP_GUIDE.md` |
 | 要装或下载任何东西（ComfyUI 或 Tela） | 先出缺失清单 → 给用户看并明确问「是否安装这些（约 XX GB）？」→ 用户明确同意后才执行；**沉默不算同意，不得自己加 `--confirmed`** | `tools/setup_comfyui.py plan/apply`、`tools/setup_tela.py plan/apply`、`TELA_SETUP_GUIDE.md` |
-| 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；用户给了图则不启用 | `IMAGE_GEN.md` |
+| 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；需要成组角色/场景/道具或开场关键帧时读 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记；用户给了图则不启用 | `IMAGE_GEN.md`、`skills/asset-art-director/SKILL.md` |
 | 要把故事/创意做成可执行视频、短剧或提交生成 | 在写导演设计、拆 Shot、排 Job **之前**先读创作需求，提取必须满足的画面与生成能力；**任务能力匹配优先于引擎偏好**。先结合本机能力门选择引擎并锁定；引擎锁定不等于模型锁定——再按 `references/model-selection-policy.md` 为每个 Job 写出 `task/model-plan.json`（Ref2VA / FL2VA / pi-H3、checkpoint、Adapter、LoRA、采样），硬需求不能被速度偏好降级；`profile` 的 `runtime_verified / visual_verified / documented` 三态按该文件读，参数存在不等于已验证。普通生成可走 Tela-first；Tela 的单一任务长镜头走 `windowed_long_video`，跨 Job 同步音画延续或任意多节点后处理等 Tela 不提供的能力才选 ComfyUI 并自主派生工作流。不得把“选 ComfyUI 还是 Tela”作为问题抛给用户；只有安装下载、覆盖删除或创作结果实质取舍才询问 | `references/user-intent-to-director.md`、`references/compiled-execution-context.md`、`references/model-selection-policy.md`、`skills/intent-router/SKILL.md` |
 | 只做分析 / 提示词 / 编舞设计 / 反推报告 / Galgame 纯文本 | **一律不碰引擎服务**：不判引擎、不探测、不启动、不索取工作流 | — |
 | 用户要求实际提交图片/视频生成 | 才检查/启动引擎服务；停止时按各自的停止契约（ComfyUI：`/interrupt` + 清队列；Tela：删排队任务 + 关启动窗口） | `skills/python-script-generator/references/cf-server-bootstrap.md`、`skills/python-script-generator/references/tela-engine.md` |
@@ -74,7 +74,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 **提示词文件名以 `task/build-config.json` 的 `scenes[].prompt_file` 为准**：dance / motion_transfer 是 `prompts/segNN.md`，drama 是 `prompts/jobNN.md`。`segNN.md` 不是跨路线通用名，短剧入口不得再写 `segNN.md`。
 
-**可选开场英雄特写**：dance / drama 可在 `features.opening_hero_keyframe: true` 时启用导演式开场关键帧，判断与接线见 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md`。有参考图时保留身份、只重设计姿态/表情/构图；无参考图时先建立视觉身份锚点。生成图登记 `reference-map`，原生首帧只在模型 `first_frame_anchor: native` 且模板接住 `first_frame` 时声明，否则只能作为普通参考。后续 Job 不继承特写裁切和姿势。
+**可选开场英雄特写**：dance / drama 可在 `features.opening_hero_keyframe: true` 时启用导演式开场关键帧，判断与接线见 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md`。有参考图时保留身份、只重设计姿态/表情/构图；无参考图时先建立视觉身份锚点。生成图登记 `reference-map`，`native_keyframe` 由构建期自动写入该 Job 的 `first_frame` 并移出普通参考槽（只有模型 `first_frame_anchor: native` 且模板接住 `first_frame` 才允许），否则只能作为普通参考。后续 Job 不继承特写裁切和姿势。
 
 **跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`（10 类约束，`python tools/final_format.py` 校验格式）——它是行为回归契约，不证明生成结果。
 
