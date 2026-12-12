@@ -1299,6 +1299,24 @@ def cmd_tela(a) -> int:
                            str(TELA_ENV_TOOL), *args]).returncode
 
 
+def cmd_model_plan(a) -> int:
+    """转发模型方案目录 / model-plan 校验与解析；不复制第二套规则。"""
+    args = list(getattr(a, "rest", []) or [])
+    if args and args[0] == "--":
+        args = args[1:]
+    return subprocess.call([sys.executable, "-X", "utf8", "-B",
+                            str(REPO / "tools" / "model_plan.py"), *args])
+
+
+def cmd_film_review(a) -> int:
+    """转发成片技术审查：真实帧 / 切点 / 字幕证据包。"""
+    args = list(getattr(a, "rest", []) or [])
+    if args and args[0] == "--":
+        args = args[1:]
+    return subprocess.call([sys.executable, "-X", "utf8", "-B",
+                            str(REPO / "tools" / "film_review.py"), *args])
+
+
 def cmd_upscale(a) -> int:
     """Tela 官方超分：默认 dry-run，--execute 才执行。
 
@@ -1502,6 +1520,13 @@ def main() -> int:
     gm.add_argument("--apply", action="store_true",
                     help="只写 task/contract-migration.json 证据；不改写源产物")
     gm.set_defaults(fn=cmd_migrate_contracts)
+    mp = sub.add_parser("model-plan",
+                        help="模型目录体检、model-plan 校验与解析（转发 tools/model_plan.py）")
+    mp.add_argument("rest", nargs=argparse.REMAINDER)
+    mp.set_defaults(fn=cmd_model_plan)
+    fr = sub.add_parser("film-review", help="成片技术审查：切点 / 联系表 / 字幕行宽与 CPS")
+    fr.add_argument("rest", nargs=argparse.REMAINDER)
+    fr.set_defaults(fn=cmd_film_review)
 
     a = ap.parse_args()
     if a.cmd == "init": return cmd_init(a)
@@ -1518,6 +1543,8 @@ def main() -> int:
     if a.cmd == "run": return cmd_run(a)
     if a.cmd == "review": return cmd_review(a)
     if a.cmd == "migrate-contracts": return cmd_migrate_contracts(a)
+    if a.cmd == "model-plan": return cmd_model_plan(a)
+    if a.cmd == "film-review": return cmd_film_review(a)
     if a.cmd == "tela": return cmd_tela(a)
     if a.cmd == "upscale": return cmd_upscale(a)
     if getattr(a, "kcmd", None) == "register": return cmd_knowledge_register(a)

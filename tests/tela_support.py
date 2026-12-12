@@ -398,7 +398,7 @@ CAPS = {
     "megapixels": {"status": "adjustable", "range": {"min": 0.1, "max": 1.0}},
     "fps": {"status": "fixed", "values": [24]},
     "duration": {"status": "adjustable", "max_seconds": 15},
-    "subtitles": "unsupported", "dialogue_audio": "supported",
+    "subtitles": "supported", "dialogue_audio": "supported",
 }
 
 

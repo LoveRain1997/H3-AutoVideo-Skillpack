@@ -290,10 +290,12 @@ def _cf_capabilities(graph: dict, workflow_label: str | None) -> dict:
         wired, sink = _reaches_output(graph, nid, nodes)
         if wired and not mode:
             native = _cap(
-                True, True,
+                True, False,
                 f"{cls}#{nid}",
                 [_ev(nid, cls, None, mode), f"下游可走到输出节点 {sink}"],
-                None,
+                "工作流里存在已接通的 Continuation 节点；本包仍不把跨 Job 同步音画 latent "
+                "纳入执行合同（不自动派生、不宣称可用），声明该能力仍会被构建门禁拒绝。"
+                "只有未来明确改写合同并完成真实运行验收后才可放开。",
                 level="wired_in_graph",
             )
         else:
@@ -356,7 +358,17 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
     ins = template_inputs if isinstance(template_inputs, dict) else {}
     ev_label = workflow_label or "templates/tela/tela-video-ref2va.json"
 
-    if "first_frame" in ins or "last_frame" in ins:
+    if "pins" in ins or "keyframe_until" in ins:
+        image_keyframe = _cap(
+            True, True,
+            "Tela native timecoded frame pins (--pins / --keyframe-until)",
+            [f"{ev_label}: 模板输入表含 pins / keyframe_until 槽；"
+             "构建期把 native_keyframe 的 time_position 编译成每张参考图的帧号"],
+            "pins 把参考图钉在指定输出帧，是真实时间码关键帧输入；"
+            "只允许由构建期从 native_keyframe 生成，不能手写成普通参考图。",
+            level="template_slot",
+        )
+    elif "first_frame" in ins or "last_frame" in ins:
         image_keyframe = _cap(
             True, True,
             "Tela first_frame / last_frame 槽",

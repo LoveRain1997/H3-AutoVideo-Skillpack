@@ -71,7 +71,11 @@ class PlanValidationTests(unittest.TestCase):
             "profile_id": "pih3-1.5-dwd-4step",
             "reason": "试跑 pi-H3",
         }}
-        issues = mp.check_plan(plan, catalog())
+        cat = catalog()
+        for p in cat["profiles"]:
+            if p["id"] == "pih3-1.5-dwd-4step":
+                p["engine_support"]["tela"]["status"] = "documented"
+        issues = mp.check_plan(plan, cat)
         self.assertIn("E_MODEL_UNVERIFIED", {i["code"] for i in issues})
 
     def test_hard_requirement_cannot_be_met_by_limited_capability(self):
@@ -93,7 +97,11 @@ class PlanValidationTests(unittest.TestCase):
             "reason": "旧路线",
             "allow_unverified": True,
         }}
-        issues = mp.check_plan(plan, catalog())
+        cat = catalog()
+        for p in cat["profiles"]:
+            if p["id"] == "pih3-1.0-dwd-2step":
+                p["engine_support"]["tela"]["status"] = "unknown"
+        issues = mp.check_plan(plan, cat)
         self.assertIn("E_MODEL_ENGINE_UNAVAILABLE", {i["code"] for i in issues})
 
     def test_engine_mismatch_is_rejected(self):
@@ -129,7 +137,9 @@ class ResolveTests(unittest.TestCase):
         res = mp.resolve_plan(plan, catalog())
         job = res["jobs"]["S03"]
         self.assertEqual(job["model"]["dwd_adapter"],
-                         "pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors")
+                         "pi_h3_4step_dwd_adapter_int8_convrot.safetensors")
+        self.assertEqual(job["model"]["checkpoint"],
+                         "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
         self.assertEqual(job["sampler"]["steps"], 4)
         self.assertEqual(job["sampler"]["sampler"], "piflow")
         self.assertEqual(job["bindings"]["first_frame"], "runtime_ref:S02:end")
@@ -157,7 +167,7 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(merged["workflows"], before["workflows"])
         job = merged["parameters"]["jobs"]["S03"]
         self.assertEqual(job["model"]["dwd_adapter"],
-                         "pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors")
+                         "pi_h3_4step_dwd_adapter_int8_convrot.safetensors")
         self.assertEqual(job["sampler"]["steps"], 4)
         self.assertEqual(merged["scenes"]["overrides"]["S03"]["first_frame"],
                          "reference/s02_end.png")
@@ -168,7 +178,7 @@ class ResolveTests(unittest.TestCase):
         ids = {r["id"] for r in rows}
         self.assertIn("h3-ref2va-int8", ids)
         self.assertNotIn("pih3-1.5-dwd-4step", ids)
-        # documented 路线默认不进候选，除非显式 allow unverified
+        # Tela 上 runtime_verified 的路线默认就进候选，不需要 allow unverified
         rows2 = mp.candidate_profiles(catalog(), "tela", include_unverified=True)
         self.assertIn("pih3-1.5-dwd-4step", {r["id"] for r in rows2})
 

@@ -105,6 +105,15 @@ class SegmentMappingTests(unittest.TestCase):
         data = json.loads(out["out"])
         self.assertIn("N_SEGMENT_ID_ABSENT", [n["code"] for n in data["notes"]])
 
+    def test_seam_method_is_only_a_migration_note(self):
+        plan_doc = plan([job("S01")])
+        plan_doc["scenes"][0]["jobs"][0]["seam_method"] = "tail_frame"
+        out = self.run_audit(plan_doc, project([{"id": "S01", "prompt": BODY}]))
+        data = json.loads(out["out"])
+        note = next(n for n in data["notes"] if n["code"] == "N_SEAM_METHOD_MIGRATION_ONLY")
+        self.assertIn("continuity_mode", note["msg"])
+        self.assertEqual(out["code"], 0)
+
     def test_notes_never_change_the_exit_code(self):
         # 交接锚点故意不复述 → 产生 note，但退出码仍为 0。
         out = self.run_audit(plan([job("S01")]), project([{"id": "S01", "prompt": BODY}]))

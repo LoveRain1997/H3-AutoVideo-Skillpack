@@ -100,7 +100,15 @@
 - 策略必须拦住执行层：`h3av build|run` 在 `converge` 下拒绝非默认引擎（`E_ENGINE_NOT_PRIMARY`，可用 `--allow-legacy-engine` 显式放行既有旧工程），在 `retired` 下拒绝退役引擎（`E_ENGINE_RETIRED`，无后门）。没有 `engine-policy.json` 的历史工程按 `parallel` 放行。
 - 门禁本身不启动模型：业务证据只读外部矩阵结果，旧工程在副本上派生，备份还原只做 zip 与磁盘校验。
 
-## AI 评审：一轮，只提改进
+## 成片审查（2026-12-12 增补）
+
+提示词/JSON 检查不能代替看成片。出片后必须跑 `python tools/film_review.py <video> --out review`
+（或 `python scripts/h3av.py film-review ...`），拿到真实切点、联系表、字幕带与字幕结构告警；
+导演 AI 必须看 `review/contact-sheet.jpg` 与 `review/subtitle-band.jpg` 后才能写成片结论。
+身份漂移、肢体断裂、动作断点、越轴、字幕遮挡/出画、口型不齐，必须写具体帧/时间段与修改方向；
+机检 0 error 只代表文件可读，不代表成片通过。细则见 `references/film-review-policy.md`。
+
+
 
 - 只跑**一轮**：读一遍产物 → 列出改进点（按 blocking / 建议分级）→ 结束。
 - 不进入“改一版再评一版”的循环。修订由人决定，不由评审驱动。

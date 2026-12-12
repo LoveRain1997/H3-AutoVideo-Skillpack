@@ -660,6 +660,16 @@
               "type": "string"
             }
           },
+          "pins": {
+            "type": "string",
+            "description": "Tela Ref2VA 原生时间码钉帧：每张参考图一个帧号，逗号分隔；none=不钉。只由构建期从 native_keyframe 的 time_position 生成，不手写。"
+          },
+          "keyframe_until": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Tela 原生关键帧释放阈值：sigma 低于该值时解除 pins；0 表示保持到出片。只对 Ref2VA pins 生效。"
+          },
           "file": {
             "type": "string"
           },

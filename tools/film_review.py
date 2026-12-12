@@ -1,0 +1,312 @@
+"""成片技术审查：把「实际视频里有什么」抽成可复核证据，替代提示词正则。
+
+产出：
+  review/film-review.json   机读事实（时长 / 分辨率 / 音频 / 切点 / 字幕 / 告警）
+  review/film-review.md     给导演 AI 的审查清单（必须看帧后写结论）
+  review/contact-sheet.jpg  均匀抽帧联系表（导演审查入口）
+  review/subtitles.srt      容器内字幕（若有）
+
+它不判断「演得好不好」；它只保证导演审查有真实帧、真实切点、真实字幕，
+不允许拿提示词结构检查冒充成片验收。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SCHEMA = "film-review/v1"
+CUE_RE = re.compile(
+    r"(?P<start>\d{2}:\d{2}:\d{2},\d{3})\s*-->\s*(?P<end>\d{2}:\d{2}:\d{2},\d{3})")
+TAG_RE = re.compile(r"<[^>]+>")
+
+
+def run(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def ffmpeg() -> str:
+    exe = shutil.which("ffmpeg")
+    if not exe:
+        raise SystemExit("ERROR: 需要 ffmpeg 在 PATH 中")
+    return exe
+
+
+def ffprobe() -> str:
+    exe = shutil.which("ffprobe")
+    if not exe:
+        raise SystemExit("ERROR: 需要 ffprobe 在 PATH 中")
+    return exe
+
+
+def probe(video: Path) -> dict:
+    r = run([ffprobe(), "-v", "error", "-show_format", "-show_streams", "-of", "json", str(video)])
+    if r.returncode != 0:
+        raise SystemExit(f"ERROR: ffprobe 失败：{(r.stderr or '')[-500:]}")
+    doc = json.loads(r.stdout or "{}")
+    streams = doc.get("streams") or []
+    video_stream = next((s for s in streams if s.get("codec_type") == "video"), {})
+    audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    subs = [s for s in streams if s.get("codec_type") == "subtitle"]
+    rate = str(video_stream.get("avg_frame_rate") or video_stream.get("r_frame_rate") or "0/1")
+    try:
+        num, den = rate.split("/")
+        fps = float(num) / float(den or 1)
+    except (ValueError, ZeroDivisionError):
+        fps = 0.0
+    return {
+        "duration_s": round(float(doc.get("format", {}).get("duration") or 0), 3),
+        "size_bytes": int(doc.get("format", {}).get("size") or video.stat().st_size),
+        "format": doc.get("format", {}).get("format_name"),
+        "video": {
+            "codec": video_stream.get("codec_name"),
+            "width": video_stream.get("width"),
+            "height": video_stream.get("height"),
+            "fps": round(fps, 3),
+            "frames": int(video_stream.get("nb_frames") or 0) or None,
+            "pix_fmt": video_stream.get("pix_fmt"),
+        },
+        "audio": None if not audio_stream else {
+            "codec": audio_stream.get("codec_name"),
+            "sample_rate": audio_stream.get("sample_rate"),
+            "channels": audio_stream.get("channels"),
+        },
+        "subtitle_streams": [{
+            "codec": s.get("codec_name"),
+            "language": (s.get("tags") or {}).get("language"),
+            "title": (s.get("tags") or {}).get("title"),
+        } for s in subs],
+    }
+
+
+def scene_cuts(video: Path, threshold: float = 0.30) -> list[dict]:
+    vf = f"select=gt(scene\\,{threshold:.2f}),showinfo"
+    r = run([ffmpeg(), "-v", "info", "-i", str(video), "-an", "-vf", vf, "-f", "null", "-"])
+    cuts = []
+    for line in (r.stderr or "").splitlines():
+        m = re.search(r"pts_time:([0-9.]+)", line)
+        if not m:
+            continue
+        t = round(float(m.group(1)), 3)
+        if not cuts or abs(t - cuts[-1]["t"]) > 0.04:
+            cuts.append({"t": t})
+    return cuts
+
+
+def make_contact_sheet(video: Path, out: Path, duration: float, count: int = 16) -> Path:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    span = max(0.25, float(duration or 0) / max(1, count))
+    cols = 4
+    rows = max(1, (count + cols - 1) // cols)
+    vf = (f"fps=1/{span:.4f},scale=360:-2,"
+          f"tile={cols}x{rows}:padding=6:margin=6:color=0x111111")
+    r = run([ffmpeg(), "-v", "error", "-y", "-i", str(video), "-vf", vf,
+             "-frames:v", "1", "-q:v", "3", str(out)])
+    if r.returncode != 0 or not out.is_file():
+        raise SystemExit(f"ERROR: 联系表生成失败：{(r.stderr or '')[-500:]}")
+    return out
+
+
+def make_subtitle_band(video: Path, out: Path, duration: float, count: int = 12) -> Path:
+    """底部字幕带联系表：烧录字幕没有容器流时，导演仍能检查字号/换行/遮挡。"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    span = max(0.25, float(duration or 0) / max(1, count))
+    vf = (f"fps=1/{span:.4f},crop=iw:ih*0.30:0:ih*0.70,scale=640:-2,"
+          f"tile=2x{max(1, (count + 1) // 2)}:padding=4:margin=4:color=0x111111")
+    r = run([ffmpeg(), "-v", "error", "-y", "-i", str(video), "-vf", vf,
+             "-frames:v", "1", "-q:v", "3", str(out)])
+    if r.returncode != 0 or not out.is_file():
+        raise SystemExit(f"ERROR: 字幕带生成失败：{(r.stderr or '')[-500:]}")
+    return out
+
+
+def extract_subtitles(video: Path, out: Path) -> Path | None:
+    if not out.parent.is_dir():
+        out.parent.mkdir(parents=True, exist_ok=True)
+    r = run([ffmpeg(), "-v", "error", "-y", "-i", str(video), "-map", "0:s:0", str(out)])
+    if r.returncode != 0 or not out.is_file() or out.stat().st_size < 8:
+        return None
+    return out
+
+
+def srt_time(value: str) -> float:
+    h, m, rest = value.split(":")
+    s, ms = rest.split(",")
+    return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
+
+
+def visual_width(text: str) -> float:
+    """CJK 按 1，拉丁/数字按 0.5；只用于行长和 CPS 告警。"""
+    total = 0.0
+    for ch in text:
+        total += 1.0 if ord(ch) > 0x2E7F else 0.5
+    return total
+
+
+def parse_srt(path: Path) -> dict:
+    text = path.read_text(encoding="utf-8-sig", errors="replace").replace("\r\n", "\n")
+    blocks = re.split(r"\n\s*\n", text)
+    cues = []
+    for block in blocks:
+        lines = [x.strip() for x in block.splitlines() if x.strip()]
+        if not lines:
+            continue
+        at = next((i for i, x in enumerate(lines) if CUE_RE.search(x)), None)
+        if at is None:
+            continue
+        m = CUE_RE.search(lines[at])
+        body = [TAG_RE.sub("", x).strip() for x in lines[at + 1:] if TAG_RE.sub("", x).strip()]
+        if not body:
+            continue
+        cues.append({
+            "start": srt_time(m.group("start")),
+            "end": srt_time(m.group("end")),
+            "lines": body,
+            "text": "\n".join(body),
+        })
+    return {"cues": cues}
+
+
+def subtitle_checks(doc: dict, orientation: str) -> tuple[dict, list[str]]:
+    cues = doc.get("cues") or []
+    warnings: list[str] = []
+    line_limit = 20 if orientation == "portrait" else 42
+    max_line = 0.0
+    max_cps = 0.0
+    short = 0
+    long = 0
+    overlaps = 0
+    for i, c in enumerate(cues):
+        dur = max(0.0, c["end"] - c["start"])
+        for line in c["lines"]:
+            max_line = max(max_line, visual_width(line))
+            if visual_width(line) > line_limit:
+                warnings.append(f"字幕 {i + 1} 行宽 {visual_width(line):.1f} > {line_limit}：{line[:28]}")
+        if dur < 0.8:
+            short += 1
+            warnings.append(f"字幕 {i + 1} 时长 {dur:.2f}s < 0.8s")
+        if dur > 7.0:
+            long += 1
+            warnings.append(f"字幕 {i + 1} 时长 {dur:.2f}s > 7s")
+        cps = visual_width(c["text"]) / dur if dur > 0 else 999
+        max_cps = max(max_cps, cps)
+        if cps > 9.0:
+            warnings.append(f"字幕 {i + 1} 阅读速度 {cps:.1f} 字/秒 > 9")
+        if i and c["start"] < cues[i - 1]["end"] - 0.01:
+            overlaps += 1
+            warnings.append(f"字幕 {i} 与 {i + 1} 时间重叠")
+    return {
+        "cue_count": len(cues),
+        "max_line_visual_width": round(max_line, 2),
+        "line_limit": line_limit,
+        "max_visual_cps": round(max_cps, 2),
+        "short_cues": short,
+        "long_cues": long,
+        "overlaps": overlaps,
+        "first_start": cues[0]["start"] if cues else None,
+        "last_end": cues[-1]["end"] if cues else None,
+    }, warnings
+
+
+def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
+           threshold: float = 0.30) -> dict:
+    video = video.expanduser().resolve()
+    if not video.is_file():
+        raise SystemExit(f"ERROR: 视频不存在：{video}")
+    out_dir = out_dir.expanduser().resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    facts = probe(video)
+    orientation = ("portrait" if (facts["video"]["height"] or 0) > (facts["video"]["width"] or 0)
+                   else "landscape")
+    cuts = scene_cuts(video, threshold)
+    sheet = make_contact_sheet(video, out_dir / "contact-sheet.jpg", facts["duration_s"])
+    band = make_subtitle_band(video, out_dir / "subtitle-band.jpg", facts["duration_s"])
+    srt = extract_subtitles(video, out_dir / "subtitles.srt")
+    sub_doc = parse_srt(srt) if srt else {"cues": []}
+    sub_facts, warnings = subtitle_checks(sub_doc, orientation)
+    errors: list[str] = []
+    if expect_subtitles and not srt:
+        warnings.append("要求字幕，但容器里没有字幕流；若字幕是烧录的，检查 subtitle-band.jpg 的字号/换行/遮挡/出画")
+    if not facts["audio"]:
+        warnings.append("没有音频流：若成片要求人声/音乐，这是硬缺口")
+    if facts["duration_s"] <= 0:
+        errors.append("时长为 0")
+    result = {
+        "schema": SCHEMA,
+        "video": str(video),
+        "facts": facts,
+        "orientation": orientation,
+        "scene_cuts": cuts,
+        "contact_sheet": str(sheet),
+        "subtitle_band": str(band),
+        "subtitles": {
+            "stream_present": bool(srt),
+            "file": str(srt) if srt else None,
+            **sub_facts,
+        },
+        "warnings": warnings,
+        "errors": errors,
+        "review_required": [
+            "看 contact-sheet.jpg：身份、脸、手、肢体、服装、道具是否漂移",
+            "看 subtitle-band.jpg：烧录字幕的字号、换行、遮挡、出画、错别字",
+            "按 scene_cuts 回看切点：动作是否断、机位是否跳、越轴是否成立",
+            "听音频：人声是否可懂、口型是否对、音乐是否盖人声",
+        ],
+    }
+    (out_dir / "film-review.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    md = [
+        "# 成片审查证据",
+        "",
+        f"- 视频：`{video}`",
+        f"- 时长：{facts['duration_s']}s；{facts['video']['width']}x{facts['video']['height']}；"
+        f"{facts['video']['fps']}fps；音频：{'有' if facts['audio'] else '无'}",
+        f"- 切点：{len(cuts)} 个" + ("（" + ", ".join(f"{c['t']}s" for c in cuts[:20]) + "）" if cuts else ""),
+        f"- 联系表：`{sheet}`",
+        f"- 底部字幕带：`{band}`",
+        f"- 字幕：{'容器字幕 ' + str(sub_facts['cue_count']) + ' 条' if srt else '无容器字幕'}",
+        "",
+        "## 必须人工/AI 看帧后回答",
+        "",
+        *[f"- {x}" for x in result["review_required"]],
+        "",
+        "## 机检告警",
+        "",
+        *([f"- {x}" for x in warnings] or ["- 无"]),
+        "",
+        "## 硬错误",
+        "",
+        *([f"- {x}" for x in errors] or ["- 无"]),
+        "",
+    ]
+    (out_dir / "film-review.md").write_text("\n".join(md), encoding="utf-8")
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="成片技术审查证据包（不是提示词检查）")
+    ap.add_argument("video")
+    ap.add_argument("--out", default="review")
+    ap.add_argument("--expect-subtitles", action="store_true")
+    ap.add_argument("--threshold", type=float, default=0.30)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    result = review(Path(a.video), Path(a.out),
+                    expect_subtitles=a.expect_subtitles, threshold=a.threshold)
+    if a.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"FILM REVIEW: {result['facts']['duration_s']}s, "
+              f"{len(result['scene_cuts'])} cuts, "
+              f"{result['subtitles']['cue_count']} cues, "
+              f"{len(result['warnings'])} warning(s), {len(result['errors'])} error(s)")
+        print(f"证据目录：{Path(a.out).resolve()}")
+    return 1 if result["errors"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

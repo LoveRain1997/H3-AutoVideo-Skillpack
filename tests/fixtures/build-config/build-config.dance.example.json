@@ -95,7 +95,7 @@
       "status": "adjustable",
       "max_seconds": 15
     },
-    "subtitles": "unsupported",
+    "subtitles": "supported",
     "dialogue_audio": "unsupported"
   },
   "user_options": {

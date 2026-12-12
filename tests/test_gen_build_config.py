@@ -60,7 +60,7 @@ def make_project(root: Path, engine: str = "tela", segments: int = 4,
                              "megapixels": {"status": "adjustable", "values": [0.8]},
                              "fps": {"status": "fixed", "values": [24]},
                              "duration": {"status": "adjustable", "max_seconds": 15},
-                             "subtitles": "unsupported", "dialogue_audio": "supported"},
+                             "subtitles": "supported", "dialogue_audio": "supported"},
         })
         write_json(root / "workflow.api.json", {
             "1": {"class_type": "PrimitiveStringMultiline", "inputs": {"text": "x"}},

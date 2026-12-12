@@ -31,7 +31,7 @@ CAPABILITY_KEYS = (
     "windowed_long_video",
 )
 HARD_OK = {"native", "derived"}
-ENGINE_OK = {"verified", "verified_limited", "documented"}
+ENGINE_OK = {"verified", "runtime_verified", "verified_limited", "documented"}
 ENGINE_STOP = {"unavailable", "unknown"}
 
 

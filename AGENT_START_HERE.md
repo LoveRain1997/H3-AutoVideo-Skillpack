@@ -109,7 +109,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 
 > **P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率。** 镜头数由戏剧事件决定，不由剧本字数决定；固定机位、静默、慢节奏是合法的导演方案，不是缺陷。
 
-`skills/drama-director/SKILL.md` 是剧本分析与 H3 提示词之间的独立导演规划层（AI-Native Drama Director）。三个概念分开：戏剧场景（Scene）、镜头（Shot）、生成任务（Job）。**一个 Job 可承载一个或多个真实镜头**；15 秒是生成容量，不是剪辑指标——装不下就在戏剧节点拆段或推迟次要信息，不加速、不缩短镜头、不加切点。
+`skills/drama-director/SKILL.md` 是剧本分析与 H3 提示词之间的独立导演规划层（AI-Native Drama Director）。三个概念分开：戏剧场景（Scene）、镜头（Shot）、生成任务（Job）。**一个 Job 可承载一个或多个真实镜头**；单窗容量由已锁定引擎决定（ComfyUI 当前工作流 15 秒；Tela single_pass 651 帧≈27.125 秒，更长走 `windowed_long_video` 最长 120 秒），容量不是剪辑指标——装不下就在戏剧节点拆段或推迟次要信息，不加速、不缩短镜头、不加切点。
 
 ```
 用户合同 → 导演命题 → 故事/观众建模 → 表演/调度/摄影/剪辑协同设计
@@ -166,6 +166,7 @@ AGENT_START_HERE → intent-router 判定任务类型
 - 格式不合法 → 指出文件、字段、时间码或标签位置，由 AI 修正；不评价作品好坏。
 - 执行条件不足 → 由 `runner/run_all.py` 在提交前指出缺工作流、文件、模型或硬件；不修改导演创作。
 - 创作不满意 → 独立评审只给一轮建议，用户决定是否采纳；不以分数或审核状态阻断生成。
+- 成片已出 → 先跑 `python tools/film_review.py <video> --out review`，看 `contact-sheet.jpg` / `subtitle-band.jpg` 后再写成片结论；提示词检查不能代替看片（`references/film-review-policy.md`）。
 
 ## 五、首读检查清单（回答前自检）
 

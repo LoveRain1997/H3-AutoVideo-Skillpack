@@ -115,7 +115,7 @@
       "status": "adjustable",
       "max_seconds": 27.1, "single_pass_frames": 651
     },
-    "subtitles": "unsupported",
+    "subtitles": "supported",
     "dialogue_audio": "supported"
   },
   "assets": [],
