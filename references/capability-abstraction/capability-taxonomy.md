@@ -24,7 +24,7 @@
 
 模型路线选择、Checkpoint 与 Adapter 组合、LoRA 兼容、采样参数、图片/视频/音频条件输入、分段与窗口化生成。
 
-模型 Profile 回答“某个路线能做什么”；`model-plan` 回答“这个 Job 选哪条路线”。DICI 只引用它们，不把模型字段塞进导演请求。
+模型 Profile 回答“某个路线能做什么”；`model-plan` 回答“这个 Job 选哪条路线”。DICI 只引用它们，不把模型字段塞进导演请求。Galgame 运行时是交互交付能力，登记为 `execution.galgame_runtime`，不属于视频生成，也不调用 Runner。
 
 ## 5. 后期与交付能力
 

@@ -1,6 +1,6 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.27.0",
+  "version": "0.27.1",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
   "file_count": 676,
@@ -73,7 +73,7 @@
     {
       "path": "README.md",
       "bytes": 17386,
-      "sha256": "8a3573b2b1236efbd787ed73b141239bb1895e4aedd85e9223002215288b9e65"
+      "sha256": "3adc801690e85e700fe3342d78ab59ea42a977f4fc39a13b2f954c9f7c014707"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 68850,
-      "sha256": "3e0e90936680aae589c547e9d5b7e152fc77dd0b241384a9b1087f37107156e0"
+      "bytes": 69482,
+      "sha256": "8ced473d31dcb9b09c7d74425910353177a7b062c0ad4da8189be61220b4f4ba"
     },
     {
       "path": "apps/__init__.py",
@@ -177,8 +177,8 @@
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 32450,
-      "sha256": "170c3dee586741312889b31926b7740ac69c27611d296bd88204408a02a9a63a"
+      "bytes": 33363,
+      "sha256": "4de7bf07da982d62cd5c3177b7458b96bb4a7d9da32be703d1fceb048cdbc034"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
@@ -728,17 +728,17 @@
     {
       "path": "references/capability-abstraction/README.md",
       "bytes": 927,
-      "sha256": "4887a8104ef3ac1ef9ac1f112cecaed1f39ca98205ee4ce8b6c58618c26b5ed3"
+      "sha256": "2c25fab4ee4b424363df9e8f29b755d47e82fda3e90aed6c9d82894ff6dc23d8"
     },
     {
       "path": "references/capability-abstraction/capability-audit.md",
-      "bytes": 4125,
-      "sha256": "a8962f5bd63456f742a682a56df4c5dc704ee1c586511ae4e46ecf419a612c44"
+      "bytes": 4769,
+      "sha256": "5e54efe274ae972ff169321c60deb3a428866bcf428e97731b44608b59737074"
     },
     {
       "path": "references/capability-abstraction/capability-taxonomy.md",
-      "bytes": 2450,
-      "sha256": "e4a8863f7d1bb67e245f01152354202e96070f3aab8b3f29a88ed662e6f880f0"
+      "bytes": 2577,
+      "sha256": "0afc0fa7c257e91d230f2d5e70e3659189da82455fd0fdb410296f2fdaf200fd"
     },
     {
       "path": "references/capability-abstraction/director-interface.md",
@@ -3386,5 +3386,5 @@
       "sha256": "4ade7400b8d2c1f230f521e29d30e1b6a194111c08199cb79b03027874a73cc0"
     }
   ],
-  "package_version": "0.27.0"
+  "package_version": "0.27.1"
 }
