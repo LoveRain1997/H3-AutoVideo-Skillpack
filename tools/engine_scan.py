@@ -5,7 +5,7 @@
 2. 找到什么就返回什么，找不到返回 found=false 和候选位置，不抛异常；
 3. 把用户选择的路径存到 `H3AV_HOME/engine-paths.json`，后续扫描优先用。
 
-输出 schema `engine-scan/v1`，桌面工程台直接消费这份 JSON。
+输出 schema `engine-scan/v1`，CLI、一键启动与测试直接消费这份 JSON。
 
 用法：
     python tools/engine_scan.py scan [--project <工程目录>] [--json]

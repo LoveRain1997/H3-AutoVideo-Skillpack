@@ -2,7 +2,7 @@
 """引擎策略的「损坏拒绝、缺失兼容」与全入口守卫回归。
 
 背景（P6-A）：退役做成制度的前提是每条正式执行路径都过同一个守卫。
-只测 `h3av run` 拒绝，证明不了 `project run`、后台任务、工程台、直接执行
+只测 `h3av run` 拒绝，证明不了 `project run`、后台任务、直接执行
 run_all.py / task/build.py 不是后门；只测「没有策略文件时放行」，证明不了
 「策略写坏了也放行」这个更危险的缺口不存在。
 
@@ -207,21 +207,15 @@ def test_task_start_is_blocked(tmp_path):
     assert not (p / "runs").exists()
 
 
-def test_ui_service_build_and_generate_are_blocked(tmp_path):
-    """工程台不是后门。"""
-    sys.path.insert(0, str(REPO / "apps" / "h3av_ui"))
-    import importlib
-    service = importlib.import_module("service")
+def test_task_start_is_blocked(tmp_path):
+    """执行层没有后门：门禁在 task_control.start_task 里也会拦。"""
+    import task_control
     p = make_project(tmp_path)
     _retire(p)
-    (p / "task" / "build.py").write_text("print('x')\n", encoding="utf-8")
-    (p / "run_all.py").write_text("print('x')\n", encoding="utf-8")
-    svc = service.H3avService()
-    with pytest.raises(service.CliError) as exc:
-        list(svc.build(str(p)))
+    with pytest.raises(task_control.TaskError) as exc:
+        task_control.start_task(p)
     assert "E_ENGINE_RETIRED" in str(exc.value)
-    with pytest.raises(service.CliError):
-        list(svc.generate(str(p)))
+    assert not (p / "runs").exists()
 
 
 def test_tela_is_allowed_under_retired(tmp_path):

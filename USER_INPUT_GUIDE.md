@@ -120,7 +120,7 @@ C. 我没有 → 直接用随包底料派生（默认）
 2. **任一门没过**（AMD / 无 NVIDIA / sm_75 / sm_80 / 缺权重 / 缺模板）→ 落 ComfyUI，并把没过的门原样告诉用户（例如「RX 9070 XT 是 AMD，Tela 官方不支持，按 ComfyUI 建」）。这不叫替用户选：是能力事实决定的可执行路径。
 3. **两者都不可用** → 用下面的固定文案问，不擅自生成。
 
-能力确认只发生在**建工程/导演设计之前**，结论写死进 `task/build-config.json` 的 `engine` 与 `engine_lock`，再复制到 `project.json.engine`。构建与运行阶段不接受 `engine: auto`，也不会因本机安装变化重新选择。`project create --engine auto` 只表示“创建时过一次能力门并落成具体引擎”；`comfyui` 不探测，`tela` 仍要过四门、不可用则创建失败。工程台、launcher、`project add`、`project restore` 都只走这套 CLI 合同：新工程写具体引擎与锁，导入/还原不改已有引擎。已有工程没写 engine 时构建/运行直接报错，必须回 P1 确认并重建；要换引擎请新建项目，`project engine refresh/switch` 对已锁定工程不再改 active。探测失败（模块缺失、命令跑不起来）不允许假装 Tela 可用，也不再把 ComfyUI 当隐式默认。只做分析 / 提示词 / 设计、且不产出可执行 H3 视频工程时**不问本节**，也不探测、不启动任何引擎。
+能力确认只发生在**建工程/导演设计之前**，结论写死进 `task/build-config.json` 的 `engine` 与 `engine_lock`，再复制到 `project.json.engine`。构建与运行阶段不接受 `engine: auto`，也不会因本机安装变化重新选择。`project create --engine auto` 只表示“创建时过一次能力门并落成具体引擎”；`comfyui` 不探测，`tela` 仍要过四门、不可用则创建失败。launcher、`project add`、`project restore` 都只走这套 CLI 合同：新工程写具体引擎与锁，导入/还原不改已有引擎。已有工程没写 engine 时构建/运行直接报错，必须回 P1 确认并重建；要换引擎请新建项目，`project engine refresh/switch` 对已锁定工程不再改 active。探测失败（模块缺失、命令跑不起来）不允许假装 Tela 可用，也不再把 ComfyUI 当隐式默认。只做分析 / 提示词 / 设计、且不产出可执行 H3 视频工程时**不问本节**，也不探测、不启动任何引擎。
 
 ```
 【用哪个引擎出片】

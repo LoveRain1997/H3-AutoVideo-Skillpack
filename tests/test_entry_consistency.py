@@ -5,8 +5,7 @@
 - 新建工程一定写入具体 engine（不留下“以后再说”的工程）；
 - 显式引擎不被静默替换，显式 tela 不可用就失败；
 - 登记（add）、备份还原（restore）不重新路由、不改已有 engine；
-- 工程台只转发 CLI 参数，自己不做能力判断；
-- launcher 只委派 CLI，不自己建工程。
+- 工程台已移除，launcher 只委派 CLI，不自己建工程。
 """
 from __future__ import annotations
 
@@ -122,41 +121,22 @@ def test_restore_keeps_saved_engine_without_rerouting(tmp_path):
     assert _cfg(dst)["engine"] == "tela"
 
 
-# ---------------------------------------------------------------- 工程台 / launcher
-def _service():
-    from apps.h3av_ui.service import H3avService
-    return H3avService(repo=REPO)
-
-
-def test_ui_create_forwards_engine(monkeypatch):
-    svc = _service()
-    seen = {}
-    monkeypatch.setattr(svc, "run_json",
-                        lambda *a: seen.setdefault("args", a) or {"path": "x"})
-    svc.create_project(directory="D:/p", name="p", template="drama", engine="tela")
-    args = list(seen["args"])
-    assert args[:2] == ["project", "create"]
-    assert "--engine" in args and args[args.index("--engine") + 1] == "tela"
-
-
-def test_ui_route_refresh_requires_apply_for_yes(monkeypatch):
-    svc = _service()
-    seen = []
-    monkeypatch.setattr(svc, "run_json",
-                        lambda *a: seen.append(list(a)) or {"changed": False})
-    svc.engine_refresh_route("D:/p")
-    svc.engine_refresh_route("D:/p", apply=True)
-    assert "--yes" not in seen[0]
-    assert "--yes" in seen[1]
-    assert seen[0][:4] == ["project", "engine", "refresh", "D:/p"]
-
-
-def test_launcher_delegates_create_and_gui_without_creating_projects(monkeypatch):
+# ---------------------------------------------------------------- launcher 入口
+def test_launcher_delegates_cli_and_no_args_shows_help(monkeypatch):
+    """launcher 只委派 CLI；无参数显示帮助，不再打开工程台。"""
     import launcher.entry as entry
     calls = []
     monkeypatch.setattr(entry, "_run",
-                        lambda script, args, gui=False: calls.append((script.name, args, gui)) or 0)
+                        lambda script, args: calls.append((script.name, args)) or 0)
     assert entry.main(["project", "create", "D:/p", "--engine", "comfyui"]) == 0
     assert entry.main([]) == 0
     assert calls[0][0] == "h3av.py" and calls[0][1][:2] == ["project", "create"]
-    assert calls[1][0] == "h3av_ui.py" and calls[1][2] is True
+    assert calls[1][0] == "h3av.py" and calls[1][1] == ["--help"]
+
+
+def test_launcher_rejects_removed_gui_flag(monkeypatch):
+    import launcher.entry as entry
+    calls = []
+    monkeypatch.setattr(entry, "_run", lambda *a: calls.append(a) or 0)
+    assert entry.main(["--gui"]) == 2
+    assert calls == []

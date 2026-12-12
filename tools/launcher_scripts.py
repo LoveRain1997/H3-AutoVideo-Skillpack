@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""启动脚本的唯一权威：生成并自检「打开工程台 UI」的两个 bat。
+"""启动脚本的唯一权威：生成并自检工程内 `H3AutoVideo.bat`。
 
-为什么集中到这里：以前在 project_cli.py 里用 Python 字符串拼接生成 bat，
-拼错过引号（`%%~nxP"==python.exe"`）——bat 语法错只能双击时才发现。
-现在模板是真实的 .bat 文件，本模块负责复制/替换 + 自检，确保：
-  1. 无参数 = pythonw 打开 UI（无 cmd 黑框），并 --project 指向工程自己；
-  2. 带参数 = 普通 python 透传 CLI（stdout 可用）；
-  3. 安装根在生成时注入（@@H3_SKILLPACK_ROOT@@ 占位符）：模板本身不含任何
-     本机路径（selfcheck 验证），生成的 bat 在生成它的机器上开箱即用；
-     安装目录移动后用环境变量 H3_SKILLPACK_ROOT 覆盖即可；
-  4. 每个 bat 都能被 selfcheck() 静态验证（不靠双击碰运气）。
+H3 工程台（Tkinter UI）已于 0.21.0 移除。现在只保留两个人类入口：
+
+- 工程根/工程内 `一键启动.bat`：交互式 CLI 菜单（`templates/start_gen.ps1`）；
+- 工程内 `H3AutoVideo.bat`：无参数 = `project run`，带参数 = 透传 CLI。
+
+本模块只负责后者：模板是真实的 .bat 文件，复制时注入安装根并做静态自检，
+避免 Python 字符串拼接把引号拼错、只能双击时才发现。
 """
 from __future__ import annotations
 
 import os
-import shutil
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
@@ -23,16 +20,13 @@ REPO = TOOLS.parent
 TEMPLATES = REPO / "templates"
 
 PROJECT_BAT_TEMPLATE = TEMPLATES / "H3AutoVideo.bat.template"
-PROJECT_UI_BAT_TEMPLATE = TEMPLATES / "启动工程台-工程内.bat.template"
-ROOT_BAT_TEMPLATE = TEMPLATES / "启动工程台.bat.template"
-ROOT_BAT = REPO / "启动工程台.bat"
 
 # 模板里的安装根占位符：生成时替换为本机 skillpack 根目录（环境变量可覆盖）。
 GEN_ROOT_TOKEN = "@@H3_SKILLPACK_ROOT@@"
 
 
 def launcher_bats_enabled() -> bool:
-    """工程内双 bat 是否生成：默认停用。
+    """工程内 `H3AutoVideo.bat` 是否生成：默认停用。
 
     占位符注入机制问题未清零前不进主流程（2026-12-11 决定）；需要时设
     H3AV_LAUNCHER_BATS=1 显式开启。开关唯一出处在此，其它地方只引用本函数。
@@ -79,28 +73,6 @@ def ensure_project_bat(project: Path) -> Path:
     return target
 
 
-def ensure_project_ui_bat(project: Path) -> Path:
-    """工程内的「启动工程台.bat」：无参数打开 UI 并选中本工程（pythonw 无黑框）。"""
-    project = Path(project).resolve()
-    target = project / "启动工程台.bat"
-    if not target.exists():
-        if not PROJECT_UI_BAT_TEMPLATE.is_file():
-            raise FileNotFoundError(f"缺少工程 UI 启动模板：{PROJECT_UI_BAT_TEMPLATE}")
-        _write_bat(target, _render(PROJECT_UI_BAT_TEMPLATE.read_text(encoding="utf-8-sig")))
-    return target
-
-
-def ensure_root_bat() -> Path:
-    """按根模板生成 skillpack 根目录的「启动工程台.bat」（可被模板更新覆盖）。
-
-    根 bat 与安装同目录，用 %~dp0 自定位即可，无需占位符注入。
-    """
-    if not ROOT_BAT_TEMPLATE.is_file():
-        raise FileNotFoundError(f"缺少根启动脚本模板：{ROOT_BAT_TEMPLATE}")
-    _write_bat(ROOT_BAT, ROOT_BAT_TEMPLATE.read_text(encoding="utf-8-sig"))
-    return ROOT_BAT
-
-
 def selfcheck() -> dict:
     """静态自检：不执行 bat，只读模板确认关键约束成立。"""
     issues: list[str] = []
@@ -121,26 +93,5 @@ def selfcheck() -> dict:
     if not _no_hardcode(run_bat):
         issues.append("工程执行 bat 写死了安装路径")
 
-    ui_bat = _read(PROJECT_UI_BAT_TEMPLATE)     # 工程 UI 入口：无参 = 开 UI
-    ui_checks = {
-        "工程 UI bat 开 UI": "--gui" in ui_bat and "--project" in ui_bat,
-        "工程 UI bat 用 pythonw": "pythonw.exe" in ui_bat and "!PYW!" in ui_bat,
-        "工程 UI bat 延迟展开": "EnableDelayedExpansion" in ui_bat
-                                and 'start "" "%PYW%' not in ui_bat,
-        "工程 UI bat 相对路径": "%~dp0" in ui_bat,
-    }
-    for name, ok in ui_checks.items():
-        if not ok:
-            issues.append(name)
-    if GEN_ROOT_TOKEN not in ui_bat:
-        issues.append("工程 UI bat 缺安装根占位符（生成时无法注入）")
-    if not _no_hardcode(ui_bat):
-        issues.append("工程 UI bat 写死了安装路径")
-
-    root_bat = _read(ROOT_BAT_TEMPLATE)         # skillpack 根 UI 入口
-    if not all(x in root_bat for x in ("--gui", "pythonw.exe", "!PYW!", "%~dp0")):
-        issues.append("根 UI bat 契约（pythonw 无黑框 / 相对路径）")
-
     return {"ok": not issues, "issues": issues,
-            "templates": [str(PROJECT_BAT_TEMPLATE), str(PROJECT_UI_BAT_TEMPLATE),
-                          str(ROOT_BAT_TEMPLATE)]}
+            "templates": [str(PROJECT_BAT_TEMPLATE)]}

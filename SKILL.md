@@ -35,19 +35,14 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 **版本与升级**：包版本唯一权威是仓库根的 `VERSION.json`（`package_version`，SemVer）；`h3av.py manifest` 把它同步进 `PACKAGE_MANIFEST.json`，`h3av.py doctor` 校验两者一致。用户问"什么版本/怎么升级"时跑 `python scripts/h3av.py version`（或 `--version`），它给出仓库地址 <https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> 与两步升级路径（`git pull --ff-only` → 重跑安装脚本 → `doctor`）。只查新版不改动文件用 `h3av.py update --check`（只读、24h 缓存、离线不阻塞）。**Python / 核心 / Tela 的支持范围用 `python scripts/h3av.py compat`（`--json` 给 Agent）；最低 Python 3.9、Tela 0.4.31，验证基线 0.5.4，高于基线只提示先冒烟，不冒充已支持。不要手改清单里的 version。**
 
-## 桌面工程台（tkinter，零依赖）
+## 人类入口：一键启动 + CLI
 
-```bash
-python scripts/h3av_ui.py
-```
+0.21.0 起移除桌面工程台（tkinter）。本包只保留两个人类入口：
 
-面向终端用户的本机窗口，默认只有四页：**开始**（当前项目 → 开始生成视频 → 看出片工具 → 看视频）、**设置**（自动扫描本机 ComfyUI / Tela，找不到时用文件浏览器选安装位置，带安装说明按钮）、**进度**（启动、整片重跑、段区间重跑、暂停/继续/停止、看运行记录）、**视频**（分段/成片/Run/参考解析，可调系统播放器、打开目录、复制路径）。参数、策略、引擎视图、层级、模型、日志收进右上角「显示高级功能」，改参数（project / target / job / run 四层覆盖、模型与 LoRA、工程策略控制项、枚举/布尔下拉）时再打开。现有工程用「导入现有项目…」通过文件浏览器选工程文件夹导入，不要求用户手填路径；新建工程选保存位置、工程名称、类型（舞蹈/短剧）。执行一律转调命令行 `scripts/h3av.py`，界面里没有任何生成、拼命令或改工作流的逻辑；没有 tkinter 也能全程用 CLI 完成同样的事。命令行是本包唯一执行入口。设置页扫描走 `engines scan`，只返回事实（找到/没找到 + 候选路径），不因 Tela 未安装而抛异常；用户选择的位置写 `H3AV_HOME/engine-paths.json`。引擎页下半段显示项目实际使用的 checkpoint / 量化 / LoRA，并支持整部默认或按集/段范围写 LoRA 强度与模式。任务页的段范围：留空=整片，`3-7`=第 3 到第 7 段，`1,5`=只第 1、5 段；任务页或开始页可见且有活动任务时才轮询，空闲时不产生额外 CLI 子进程。
+1. **一键启动**：双击工程根/工程内的 `一键启动.bat`，调 `templates/start_gen.ps1` 的交互菜单（建工程、跑工程、看状态、Tela 权重确认等）；
+2. **CLI**：`python scripts/h3av.py ...` 或 `python launcher/entry.py ...`。CLI 是唯一执行入口，一键启动只把菜单选择转成 CLI 命令。
 
-「引擎」页是只读视图中心：显示当前 `active_engine`、ComfyUI/Tela 的状态（`ready / stale / missing / invalid / mismatch`）、配置与工作流；派生、校验、切换全部走 `project engine ...`。ComfyUI 视图过期时拒绝用旧节点图继续生成；Tela 缺少已登记模板时直接报缺失，不做机械逆向。
-
-菜单里的“构建 / 构建试跑 / 生成”也统一转成 `task start --build-only / --generate-only`，与任务页共用状态、日志和暂停/停止语义，不再直接跑 `task/build.py` / `run_all.py`。
-
-工程不放进 Skillpack 本体：现有工程用「导入现有工程…」通过文件浏览器选工程文件夹导入；新建时选保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧）+ 引擎（确认 ComfyUI / Tela）。建完自动加入列表并打开。所有入口都只调 `project create`：工程台不自己写配置，导入只做 `project add` 登记，`project restore` 原样还原，三者都不重新路由已有 `engine`。创建时写入 `engine_lock`，此后 **项目级锁定，不得中途切换**；要换引擎只能新建项目、重做能力分析与导演设计。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
+工程不放进 Skillpack 本体：新建时选保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧）+ 引擎（确认 ComfyUI / Tela）。所有入口都只调 `project create`：`project add` 只登记、`project restore` 原样还原，三者都不重新路由已有 `engine`。创建时写入 `engine_lock`，此后 **项目级锁定，不得中途切换**；要换引擎只能新建项目、重做能力分析与导演设计。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
 
 ```bash
 python launcher/entry.py project create D:/H3Projects/demo --template dance --engine comfyui
@@ -58,9 +53,9 @@ python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 
 `--engine` 在**建工程时**选择一次：`comfyui` 不探测直接写；`tela` 仍要过四道能力门，不可用时创建直接失败（退出码 2），不留下半成品工程，也不静默换成 ComfyUI。`auto` 只允许作为创建时的能力路由入口，落盘必须是具体引擎；构建/Runner 不再接受 `auto`。`engine_lock` 记录 `selected_by / selected_at / reason / capability_snapshot_sha256 / workflow_sha256`，旧工程无锁时标 `legacy_engine_unconfirmed`，下一次生成前必须确认一次。
 
-工程内的 `H3AutoVideo.bat` / `启动工程台.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时契约是：无参数 = 构建 + 生成 / 打开 UI 选中本工程，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …` / `h3av_ui.py`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
+工程内的 `H3AutoVideo.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时契约是：无参数 = 构建 + 生成，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
 
-界面上的两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程显示**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，界面只显示、不重新解析。
+两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程可用**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，CLI 只显示、不重新解析。
 
 工程级引擎视图与参数 Target 层是两件事。`engine-views.json` 记录 `active_engine`、两份视图路径与创作源/投影指纹。**视图可以派生校验，active_engine 不能中途切换**：已锁定的工程执行 `switch` 到另一个引擎会被拒绝；要换引擎请新建项目。
 
@@ -74,7 +69,7 @@ python scripts/h3av.py project engine refresh <工程>               # 只报告
 
 `derive` 只派生并校验目标视图，不改 active、不改剧本/分镜/提示词；`switch` 仅对没有 `engine_lock` 的旧工程可用，已有锁的工程一律拒绝。`project run` 只按 `project.json.engine` 选配置，并拒绝与它不一致的 `--engine`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。旧工程 `project.json` 没有 `engine` 时不再默认 ComfyUI：Runner 报错，要求先确认并重建。
 
-工程台的「重检路由」按钮只调 `project engine refresh`：先展示原引擎、推荐引擎和四门明细，用户确认后才带 `--yes` 写配置；取消不改任何文件。UI 不复制能力判断，也不在后台自动换引擎。
+`project engine refresh` 先展示原引擎、推荐引擎和四门明细；默认只报告，用户确认后才带 `--yes` 写配置，取消不改任何文件。CLI 不复制能力判断，也不在后台自动换引擎。
 
 工程素材库（`asset-manifest/v1`，清单 `assets/manifest.json`）：
 

@@ -21,7 +21,7 @@ AI Skillpack：识别意图 → 分析素材 → 导演 / 编舞设计（唯一�
         ▼
 构建：build-config.json → build.py → project.json（引擎视图 / 参数账本 / 参考解析）
         ▼
-执行：Runner → ComfyUI 或 Tela → 分段产物 → 合成 / 工程台预览
+执行：Runner → ComfyUI 或 Tela → 分段产物 → 合成 / 播放器查看
 ```
 
 Galgame 走独立运行链，不经过视频 Runner：`小说 → Canon 与路线 → 角色/场景锚点 → galgame.json → 浏览器本地游玩`。
@@ -83,16 +83,15 @@ python scripts/h3av.py compat                                  # 版本支持范
 
 | 想做什么 | 入口 |
 |---|---|
-| 打开桌面工程台 | `python scripts/h3av_ui.py`；Windows 双击仓库根 `启动工程台.bat`（无黑框） |
-| 打开某个工程 | 工程台里选择，或 `python scripts/h3av_ui.py --project <工程>` |
-| 跑工程（构建 + 生成） | `python scripts/h3av.py project run <工程>`（工程内的 `H3AutoVideo.bat` 仅在 `H3AV_LAUNCHER_BATS=1` 下生成的旧工程里才有） |
-| 引擎扫描 / 设置 | 工程台「设置」页，或 `python scripts/h3av.py engines scan` |
-| 备份 / 还原 | 工程台项目页，或 `project backup/restore/inspect` |
-| 逐段生成 / 重试 / 段范围 | `project task`、`project task rerun`；工程台「进度」页 |
+| 一键启动（交互菜单） | 双击工程根/工程内的 `一键启动.bat`（调 `templates/start_gen.ps1`） |
+| 跑工程（构建 + 生成） | `python scripts/h3av.py project run <工程>`；或双击工程内 `H3AutoVideo.bat`（需 `H3AV_LAUNCHER_BATS=1` 生成） |
+| 引擎扫描 / 设置 | `python scripts/h3av.py engines scan` / `engines set` |
+| 备份 / 还原 | `project backup/restore/inspect` |
+| 逐段生成 / 重试 / 段范围 | `project task`、`project task rerun` |
 
-CLI 是唯一执行入口，工程台只负责操作与呈现：界面里没有生成逻辑、不拼命令、不改工作流。更多命令用 `python scripts/h3av.py --help`、`project --help`。
+CLI 是唯一执行入口，一键启动只负责把菜单选择转成 CLI 命令：脚本里没有生成逻辑、不拼工作流。更多命令用 `python scripts/h3av.py --help`、`project --help`。
 
-**执行许可不只长在 CLI 外壳上**：`h3av build/run`、`project run`、`task start`、工程台按钮都会过 `engine_retire_gate.enforce()`；工程目录里的 `task/build.py` 与 `run_all.py` 也各自内嵌同一守卫。所以「直接执行 `python run_all.py`」不是受支持的绕过路径——工程已退役（`engine-policy.json` 声明 `retired`）时它会被拒绝，而不是照常起旧引擎。缺 `engine-policy.json` 的历史工程仍按 `parallel` 放行；策略文件写坏则一律拒绝（`E_ENGINE_POLICY_INVALID`），不会静默降级。规则见 `core/quality/engine-retirement.md`。
+**执行许可不只长在 CLI 外壳上**：`h3av build/run`、`project run`、`task start` 都会过 `engine_retire_gate.enforce()`；工程目录里的 `task/build.py` 与 `run_all.py` 也各自内嵌同一守卫。所以「直接执行 `python run_all.py`」不是受支持的绕过路径——工程已退役（`engine-policy.json` 声明 `retired`）时它会被拒绝，而不是照常起旧引擎。缺 `engine-policy.json` 的历史工程仍按 `parallel` 放行；策略文件写坏则一律拒绝（`E_ENGINE_POLICY_INVALID`），不会静默降级。规则见 `core/quality/engine-retirement.md`。
 
 ---
 
@@ -121,8 +120,7 @@ SKILL.md / AGENT_START_HERE.md   入口与路由
 core/quality/                   质量与权限制度（唯一权威）
 skills/                         各业务线与专项 Skill
 scripts/h3av.py                 CLI 唯一执行入口
-apps/h3av_ui/                   桌面工程台
-launcher/entry.py               单入口启动壳（无参数开 UI / 带参数转 CLI）
+launcher/entry.py               单入口启动壳（无参数显示 CLI 帮助 / 带参数转 CLI）
 templates/                      工程 / 工作流 / 启动脚本模板
 runner/run_all.py               生成 Runner（工程内会放一份副本）
 dance-quality-system/           舞蹈编排与镜头的可机检质量系统
