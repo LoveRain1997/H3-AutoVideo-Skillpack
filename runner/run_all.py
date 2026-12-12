@@ -3897,12 +3897,15 @@ def _engine_permit_gate(engine: str, project: Path) -> None:
              f"{permit.get('reason')}\n  → {permit.get('action') or '见 core/quality/engine-retirement.md'}")
 
 
-def validate_engine_lock(cfg: dict, requested: str = "") -> tuple[str, list[str]]:
+def validate_engine_lock(cfg: dict, requested: str = "",
+                         allow_provisional: bool = False) -> tuple[str, list[str]]:
     """校验 project.json 的引擎锁定；返回 (engine, warnings)。
 
-    - 缺 engine：失败，不再默认 ComfyUI；
-    - --engine 与 project.json 不一致：失败，不允许运行时改引擎；
-    - 旧工程 legacy_engine_unconfirmed：警告并要求显式确认（由调用方处理）。
+    兼容 engine-lock/v1 与 v2：
+    - v1 的 locked=true 视为可执行；legacy 仍要求 --confirm-engine；
+    - v2 只有 CONFIRMED / READY 可直接执行；PROVISIONAL 仅在显式
+      --allow-provisional（设计/试片）下放行；BUILD_PROBE / BLOCKED /
+      ALTERNATIVE_REVIEW 一律拒绝。
     """
     if not isinstance(cfg, dict):
         fail("project.json 不是对象")
@@ -3921,7 +3924,30 @@ def validate_engine_lock(cfg: dict, requested: str = "") -> tuple[str, list[str]
     if not lock:
         warnings.append("旧工程没有 engine_lock：当前按 project.json.engine 执行；"
                         "下一次生成前应确认并锁定引擎")
-    elif not lock.get("locked") or lock.get("status") == "legacy_engine_unconfirmed":
+        return pe, warnings
+
+    schema = str(lock.get("schema") or "")
+    status = str(lock.get("status") or "")
+    if schema == "engine-lock/v2" or status in (
+            "UNRESOLVED", "PROVISIONAL", "BUILD_PROBE", "READY", "CONFIRMED",
+            "BLOCKED", "ALTERNATIVE_REVIEW", "LEGACY_ENGINE_UNCONFIRMED"):
+        if status in ("CONFIRMED", "READY"):
+            return pe, warnings
+        if status == "PROVISIONAL":
+            if not allow_provisional:
+                fail("project.json.engine_lock 仍是 PROVISIONAL：正式生成前必须完成构建探针确认；"
+                     "只做设计/试片时显式加 --allow-provisional")
+            warnings.append("引擎锁为 PROVISIONAL：本次按试片放行，不得当作正式生成")
+            return pe, warnings
+        if status in ("BUILD_PROBE", "BLOCKED", "ALTERNATIVE_REVIEW"):
+            fail(f"project.json.engine_lock 状态 {status}：拒绝启动正式生成")
+        if status == "LEGACY_ENGINE_UNCONFIRMED":
+            warnings.append("engine_lock 仍是 LEGACY_ENGINE_UNCONFIRMED："
+                            "请用 --confirm-engine 明确确认，或重新构建锁定")
+            return pe, warnings
+        fail(f"project.json.engine_lock 状态 {status or '空'}：拒绝启动正式生成")
+
+    if not lock.get("locked") or status in ("legacy_engine_unconfirmed", "LEGACY_ENGINE_UNCONFIRMED"):
         warnings.append("engine_lock 仍是 legacy_engine_unconfirmed："
                         "请用 --confirm-engine 明确确认，或重新构建锁定")
     return pe, warnings
@@ -3943,6 +3969,8 @@ def main():
                     help="兼容参数：只允许与 project.json.engine 相同；不再覆盖引擎")
     ap.add_argument("--confirm-engine", action="store_true",
                     help="旧工程 engine_lock=legacy_engine_unconfirmed 时显式确认一次")
+    ap.add_argument("--allow-provisional", action="store_true",
+                    help="允许 engine-lock/v2=PROVISIONAL 仅做设计/试片生成；正式生成不得使用")
     ap.add_argument("--no-interactive", action="store_true")
     ap.add_argument("--silent", action="store_true",
                     help="静默模式（等价 --no-interactive）：服务发现失败不询问；供 AI 直接启动")
@@ -4004,7 +4032,8 @@ def main():
         cfg["output"] = out_over
         log(f"启动参数覆盖输出配置：画幅={out_over.get('aspect_ratio')}"
             f" / MP={out_over.get('megapixels')}")
-    engine, lock_warnings = validate_engine_lock(cfg, args.engine)
+    engine, lock_warnings = validate_engine_lock(
+        cfg, args.engine, allow_provisional=bool(getattr(args, "allow_provisional", False)))
     lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
     if lock and (not lock.get("locked") or lock.get("status") == "legacy_engine_unconfirmed") \
             and not args.confirm_engine:

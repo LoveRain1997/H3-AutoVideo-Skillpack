@@ -176,7 +176,7 @@ class BuildTemplateTests(unittest.TestCase):
         # 新工程必须显式写 engine；这里显式 comfyui，路由来源即 explicit
         self.assertEqual(proj["engine"], "comfyui")
         self.assertEqual(proj["engine_route"]["source"], "explicit")
-        self.assertEqual(proj["engine_lock"]["schema"], "engine-lock/v1")
+        self.assertEqual(proj["engine_lock"]["schema"], "engine-lock/v2")
         self.assertTrue(proj["engine_lock"]["locked"])
         self.assertEqual(proj["assets"], [])
         self.assertEqual(proj["merged_file"], "output/merged.mp4")

@@ -1,6 +1,15 @@
 # Knowledge Changelog
 
 
+## Rev0.17.0 — engine semantics, LoRA host linears, syntax and anchor chain (2026-12-12)
+
+- Engine fields are split: `video_engine` / `image_source_engine` / `model_template` / `lora_decision`. The old `engine` / `image_engine` remain aliases; image generation never falls back to the video engine. `engine-lock/v2` adds `UNRESOLVED / PROVISIONAL / BUILD_PROBE / READY / CONFIRMED / BLOCKED / ALTERNATIVE_REVIEW` and a protected user lock.
+- Tela LoRA compatibility is judged in three layers: recognized prefixes, registered host linears, implemented load handlers. `0.5.4` / `0.5.18` have no audio host Linear; `0.5.19` registers them. Static pruning is `COMPATIBLE_PRUNED`, never `VERIFIED` before a real render.
+- H3 syntax has one parser for `[Shot N]`, the three official `<Subject N>` forms, field families, `shot_refs`, and voice hashes.
+- Anchor chain checks enforce non-empty `handoff_in/out.prompt_anchor`, equality in continuous modes, appearance-state boundaries, SHA256 receipts and stale-receipt detection. Semantic review remains an independent receipt, not a script judgment.
+- Decision status projects LoRA / scene assets / previews / P4 into one overall state; `SKIPPED`, `NOT_RUN` and `PENDING` never become `PASS`.
+
+
 ## Draft Rev.0.1
 
 - Establishes scope for the H3 Dance knowledge layer only.

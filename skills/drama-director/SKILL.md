@@ -109,7 +109,7 @@ python scripts/h3av.py check --project . --stage prompts
 
 ## 6. 表演设计
 
-**表演素材库**：涉及人物情绪、面部特写、微表情或潜台词时，读取 `references/human-performance-expression-library.md` 原文。素材库提供的是表演语言，不是统一答案——先根据人物动机与戏剧情境作出表演判断，再从库里挑具体面部与身体行为：同样委屈，可以低头忍泪、强撑微笑，也可以眼神转冷。把选中的细节写进现有字段即可：`beats.stimulus`（为什么变）、`character_intentions`（想要什么）、`tactics`（隐藏还是表达）、`visible_actions`（可见表演）、`performance_events.visible_behavior`（眉眼、唇颌、呼吸、生理反应）、`reaction_events.behavior`（对手反应）、`state_change`（关系变化）。跨 Job 用 `handoff.characters[].prompt_anchor` 保住可见表情状态，不让上一段强忍泪水下一段突然灿烂微笑。不新增 `facial_expression` 字段，不把九阶段情绪链当成所有人物必走的公式。
+**表演素材库**：涉及人物情绪、面部特写、微表情或潜台词时，读取 `references/human-performance-expression-library.md` 原文。素材库提供的是表演语言，不是统一答案——先根据人物动机与戏剧情境作出表演判断，再从库里挑具体面部与身体行为：同样委屈，可以低头忍泪、强撑微笑，也可以眼神转冷。把选中的细节写进现有字段即可：`beats.stimulus`（为什么变）、`character_intentions`（想要什么）、`tactics`（隐藏还是表达）、`visible_actions`（可见表演）、`performance_events.visible_behavior`（眉眼、唇颌、呼吸、生理反应）、`reaction_events.behavior`（对手反应）、`state_change`（关系变化）。跨 Job 用 `handoff_out.prompt_anchor` / 下一 Job 的 `handoff_in.prompt_anchor` 保住可见表情状态，两句必须逐字一致；角色级外观状态写 `handoff.characters[].appearance_state_asset_ids`，变化必须用 `appearance_transition.kind + reason` 说明。不让上一段强忍泪水下一段突然灿烂微笑。不新增 `facial_expression` 字段，不把九阶段情绪链当成所有人物必走的公式。
 
 **表演判断依据**：先读 `references/film-directing-knowledge/ACTING.md` 判断目标、障碍、策略、表演拍与可见行为，再回素材库挑具体细节；素材库是词汇，不是判断。空间调度与多人关系先读同目录 `BLOCKING.md`，写进 `blocking` 现有字段，不另建站位文件。
 

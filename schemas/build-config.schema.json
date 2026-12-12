@@ -28,6 +28,16 @@
       ],
       "description": "执行引擎，新工程必须显式写 comfyui / tela；构建期不再缺省成 ComfyUI，也不再接受 auto。项目创建时锁定，中途不得切换。"
     },
+    "engines": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "video_engine": {"enum": ["comfyui", "tela"]},
+        "image_source_engine": {"enum": ["comfyui", "qwen2.1", "tela", "external", "unknown"]},
+        "model_template": {"type": "string", "minLength": 1},
+        "lora_decision": {"type": "string", "minLength": 1}
+      }
+    },
     "_note": {
       "type": "string"
     },
@@ -216,63 +226,29 @@
     "engine_lock": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "schema",
-        "policy_version",
-        "locked",
-        "selected_by",
-        "status"
-      ],
+      "required": ["schema", "engine", "status"],
       "properties": {
-        "schema": {
-          "type": "string",
-          "const": "engine-lock/v1"
-        },
-        "policy_version": {
-          "type": "string"
-        },
-        "engine": {
-          "enum": [
-            "comfyui",
-            "tela"
-          ]
-        },
-        "locked": {
-          "type": "boolean"
-        },
-        "selected_by": {
-          "type": "string"
-        },
-        "selected_at": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "reason": {
-          "type": "string"
-        },
-        "capability_snapshot_sha256": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "workflow_sha256": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "engine_version": {
-          "type": "string"
-        },
+        "schema": {"enum": ["engine-lock/v1", "engine-lock/v2"]},
+        "policy_version": {"type": "string"},
+        "engine": {"enum": ["comfyui", "tela"]},
+        "locked": {"type": "boolean"},
+        "selected_by": {"type": "string"},
+        "selected_at": {"type": ["string", "null"]},
+        "reason": {"type": "string"},
+        "capability_snapshot_sha256": {"type": ["string", "null"]},
+        "workflow_sha256": {"type": ["string", "null"]},
+        "engine_version": {"type": "string"},
         "status": {
-          "enum": [
-            "locked",
-            "legacy_engine_unconfirmed"
-          ]
-        }
+          "enum": ["locked", "legacy_engine_unconfirmed", "UNRESOLVED", "PROVISIONAL",
+                   "BUILD_PROBE", "READY", "CONFIRMED", "BLOCKED", "ALTERNATIVE_REVIEW",
+                   "LEGACY_ENGINE_UNCONFIRMED"]
+        },
+        "authority": {"enum": ["USER_EXPLICIT", "CAPABILITY_ROUTE", "BUILD_PROBE", "LEGACY_DEFAULT"]},
+        "protected": {"type": "boolean"},
+        "probe": {"type": "object"},
+        "previous_engine": {"type": ["string", "null"]},
+        "decision_reason": {"type": ["string", "null"]},
+        "history": {"type": "array", "items": {"type": "object"}}
       }
     },
     "engine_selected_by": {

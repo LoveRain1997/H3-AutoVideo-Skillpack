@@ -2852,6 +2852,9 @@ def main() -> int:
         scenes = assemble_scenes(cfg, root)
         route = resolve_engine_route(cfg, root)
         project = build_project(cfg, scenes, engine=route.get("engine"))
+        # 0.17：引擎语义拆分。旧 engine / image_engine 仍写回，但 engines 是读优先权威。
+        profile_mod = load_repo_module(find_skillpack_root(cfg), "engine_profile")
+        profile_mod.apply(project, require_image=False)
         apply_window_plans(cfg, project, notes)
         # ---- 引擎锁定合同（engine-lock/v1）----------------------------------------
         # 设计阶段、构建阶段、运行阶段必须围绕同一个引擎与同一份能力快照。
@@ -2860,8 +2863,7 @@ def main() -> int:
         engine_name0 = str(project.get("engine") or "").strip().lower()
         cfg_lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
         if cfg_lock and str(cfg_lock.get("engine") or "").lower() == engine_name0:
-            lock = dict(cfg_lock)
-            lock.setdefault("schema", lock_mod.SCHEMA)
+            lock = lock_mod.migrate_lock(cfg_lock, engine=engine_name0)
             lock.setdefault("policy_version", lock_mod.POLICY_VERSION)
             lock.setdefault("engine", engine_name0)
             lock["locked"] = bool(lock.get("locked"))
@@ -2871,9 +2873,10 @@ def main() -> int:
                 engine_version=str(((cfg.get("execution_policy") or {}).get("tela_version") or "")))
             wf_for_hash = root / str(project.get("video_workflow") or "") \
                 if engine_name0 == "comfyui" else None
+            selected_by = str(cfg.get("engine_selected_by") or route.get("source") or "build")
             lock = lock_mod.build_lock(
                 engine_name0,
-                selected_by=str(cfg.get("engine_selected_by") or route.get("source") or "build"),
+                selected_by=selected_by,
                 reason="；".join(route.get("reasons") or []) or "engine confirmed before director design",
                 capability=cap, workflow_path=wf_for_hash)
         project["engine_lock"] = {k: v for k, v in lock.items() if k != "engine"}

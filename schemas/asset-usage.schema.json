@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "asset-usage.schema.json",
+  "title": "Scene asset usage report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "assets"],
+  "properties": {
+    "schema": {"const": "asset-usage/v1"},
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["asset_id", "registered", "required_by", "attached_segments", "status"],
+        "properties": {
+          "asset_id": {"type": "string"},
+          "registered": {"type": "boolean"},
+          "required_by": {"type": "array", "items": {"type": "string"}},
+          "attached_segments": {"type": "array", "items": {"type": "string"}},
+          "status": {"enum": ["ATTACHED", "NOT_USED", "PENDING"]},
+          "reason": {"type": ["string", "null"]}
+        }
+      }
+    }
+  }
+}
