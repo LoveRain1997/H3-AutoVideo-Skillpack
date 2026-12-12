@@ -239,6 +239,15 @@ if (-not $silent) {
     Write-Host '回车 = 默认，或输入 1 / 2：'
     if ((Read-Answer) -eq '2') { $menuArgs += '--shutdown' }
   }
+  # 官方超分（默认不执行；只在合并完成后调用 Tela --upscaler）
+  if (-not (Test-Flag $args '--upscale')) {
+    Write-Host '官方超分：[1] 不超分（默认）   [2] RelayVSR x2   [3] SeedVR2 7B x2   [4] SeedVR2 x2'
+    Write-Host '回车 = 默认，或输入 1-4：'
+    $c = Read-Answer
+    if ($c -eq '2') { $menuArgs += @('--upscale', 'relayvsr') }
+    elseif ($c -eq '3') { $menuArgs += @('--upscale', 'seedvr2-7b') }
+    elseif ($c -eq '4') { $menuArgs += @('--upscale', 'seedvr2') }
+  }
   # 画幅（只改比例，清晰度单独选；改动会改变段指纹并触发重跑）
   if (-not (Test-Flag $args '--aspect-ratio')) {
     Write-Host '画幅：[1] 跟随工程配置（默认）   [2] 9:16（竖屏）   [3] 16:9（横屏）   [4] 自定义'
@@ -362,6 +371,14 @@ if ($engine -eq 'tela') {
       exit 1
     }
     Write-Host 'Tela checkpoint：工程未记录，按本机权重解析…'
+    # 官方底模缺失时按当前硬件档自动下载；已有官方权重则直接返回。
+    $ensArgs = @($probe, 'ensure-ref2va', '--yes')
+    if ($telaModels) { $ensArgs += @('--models', $telaModels) }
+    & python @ensArgs
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host '官方底模缺失且自动下载未完成，停止启动。'
+      exit 1
+    }
     $probeArgs = @($probe, 'resolve-ref2va', '--json')
     if ($telaModels) { $probeArgs += @('--models', $telaModels) }
     $raw = & python @probeArgs 2>&1 | Out-String

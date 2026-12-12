@@ -56,6 +56,27 @@ PLUGINS = {
     "rgthree-comfy": "https://github.com/rgthree/rgthree-comfy.git",
 }
 
+# 7zr 是 7-Zip 官方的独立解压器（约 600KB），不写注册表、不需要安装。
+SEVENZR_URL = "https://www.7-zip.org/a/7zr.exe"
+DEPENDENCY_HINTS = {
+    "git": {
+        "url": "https://git-scm.com/download/win",
+        "hint": "插件通过 git clone 安装；没有 git 时只能手动装插件。",
+    },
+    "ffmpeg": {
+        "url": "https://www.gyan.dev/ffmpeg/builds/",
+        "hint": "用于分段合并与音视频探测；缺失时仍能出分段，但没有成片。",
+    },
+    "7z": {
+        "url": SEVENZR_URL,
+        "hint": "解压 ComfyUI 便携包；Windows 下可由 apply 自动下载 7zr.exe。",
+    },
+    "aria2": {
+        "url": "https://aria2.github.io/",
+        "hint": "可选；没有时回退到 Python 断点续传。",
+    },
+}
+
 # (id, filename, subdir under models/, url_kind, url, approx_bytes, preset)
 # preset: which capability set needs it - "h3" (video), "qwen-image", or "all".
 MODELS = [
@@ -185,23 +206,121 @@ def model_roots(root: Path | None) -> list[Path]:
     return roots
 
 
-def model_present(root: Path | None, subdir: str, filename: str) -> Path | None:
+def model_present(root: Path | None, subdir: str, filename: str,
+                  expected_bytes: int = 0) -> Path | None:
+    """预期体积已知时，部分下载不算已安装；未知时只排除空文件。"""
+    floor = max(1024 * 1024, int(expected_bytes * 0.95)) if expected_bytes else 1024 * 1024
     for mr in model_roots(root):
         for cand in (mr / subdir / filename, mr / subdir / "h3" / filename):
-            if cand.is_file() and cand.stat().st_size > 1024 * 1024:
+            if cand.is_file() and cand.stat().st_size >= floor:
                 return cand
     return None
 
 
-def build_plan(root: Path | None, gpu: str, use_hf: bool, preset: str = "all") -> dict:
+def _data_home() -> Path:
+    return Path(os.environ.get("H3AV_HOME") or (Path.home() / ".h3-autovideo"))
+
+
+def bundled_7zr() -> Path:
+    return _data_home() / "bin" / ("7zr.exe" if os.name == "nt" else "7zr")
+
+
+def find_7z() -> str | None:
+    """优先系统 7z/7zr，其次 H3AV_HOME/bin 下的 7zr。"""
+    for name in ("7z", "7zr"):
+        hit = shutil.which(name)
+        if hit:
+            return hit
+    local = bundled_7zr()
+    return str(local) if local.is_file() else None
+
+
+def _cmd_version(argv: list[str]) -> tuple[bool, str]:
+    exe = shutil.which(argv[0])
+    if not exe:
+        return False, ""
+    try:
+        r = subprocess.run([exe, *argv[1:]], capture_output=True, text=True,
+                           timeout=15, errors="ignore")
+    except Exception:
+        return False, ""
+    text = (r.stdout or r.stderr or "").strip().splitlines()
+    version = text[0].strip() if text else ""
+    return r.returncode == 0, version[:160]
+
+
+def probe_dependencies() -> dict:
+    """检查脚本真正依赖的外部程序。只读，不安装任何东西。"""
+    py_ok = sys.version_info[:2] >= (3, 9)
+    git_ok, git_ver = _cmd_version(["git", "--version"])
+    seven = find_7z()
+    ffmpeg_ok, ffmpeg_ver = _cmd_version(["ffmpeg", "-version"])
+    aria_ok, aria_ver = _cmd_version(["aria2c", "--version"])
+    items = [
+        {
+            "id": "python", "label": "Python 3.9+", "required": True,
+            "present": py_ok, "version": sys.version.split()[0],
+            "hint": "脚本本身运行在 Python 3.9+；建议 3.13。",
+        },
+        {
+            "id": "git", "label": "Git", "required": True,
+            "present": git_ok, "version": git_ver,
+            **DEPENDENCY_HINTS["git"],
+        },
+        {
+            "id": "7z", "label": "7-Zip / 7zr", "required": True,
+            "present": bool(seven), "version": seven or "",
+            **DEPENDENCY_HINTS["7z"],
+            "auto_install": True,
+        },
+        {
+            "id": "ffmpeg", "label": "FFmpeg", "required": False,
+            "present": ffmpeg_ok, "version": ffmpeg_ver,
+            **DEPENDENCY_HINTS["ffmpeg"],
+        },
+        {
+            "id": "aria2", "label": "aria2c（可选）", "required": False,
+            "present": aria_ok, "version": aria_ver,
+            **DEPENDENCY_HINTS["aria2"],
+        },
+    ]
+    return {
+        "items": items,
+        "blocking": [x["id"] for x in items if x["required"] and not x["present"]
+                     and not x.get("auto_install")],
+        "auto_installable": [x["id"] for x in items if x["required"] and not x["present"]
+                             and x.get("auto_install")],
+    }
+
+
+def _install_target(install_root: str | None) -> Path:
+    if install_root:
+        return Path(install_root).expanduser()
+    # 不写死盘符；默认放在用户目录，plan 会明确打印，用户可用 --root 改。
+    return Path.home() / "ComfyUI_windows_portable"
+
+
+def build_plan(root: Path | None, gpu: str, use_hf: bool, preset: str = "all",
+               install_root: str | None = None, unet: str = "both") -> dict:
     missing = {"comfy": None, "plugins": [], "models": []}
+    deps = probe_dependencies()
+    skip_unet = {"unet"} if unet == "dance" else ({"unet_dance"} if unet == "drama" else set())
 
     if root is None:
-        missing["comfy"] = {"gpu": gpu, "url": CF_PACKAGES[gpu], "size_hint": "~7-10 GB (compressed)"}
+        target = _install_target(install_root)
+        missing["comfy"] = {
+            "gpu": gpu,
+            "url": CF_PACKAGES[gpu],
+            "archive": Path(CF_PACKAGES[gpu]).name,
+            "target": str(target),
+            "size_hint": "~7-10 GB (compressed)",
+            "note": "apply 会下载并解压到 target；解压后自动定位 main.py。",
+        }
+        missing["plugins"] = [{"name": name, "url": url} for name, url in PLUGINS.items()]
     else:
         cn = root / "custom_nodes"
         for name, url in PLUGINS.items():
-            if not any(cn.iterdir()) if cn.is_dir() else True:
+            if not cn.is_dir():
                 missing["plugins"].append({"name": name, "url": url})
                 continue
             if not any(p.name.lower() == name.lower() for p in cn.iterdir()):
@@ -210,9 +329,9 @@ def build_plan(root: Path | None, gpu: str, use_hf: bool, preset: str = "all") -
     presets = ({"h3", "qwen-image"} if preset == "all"
                else {preset} if preset in ("h3", "qwen-image") else set())
     for mid, fn, sub, kind, url, size, pre in MODELS:
-        if pre not in presets:
+        if pre not in presets or mid in skip_unet:
             continue
-        if model_present(root, sub, fn) is None:
+        if model_present(root, sub, fn, size) is None:
             missing["models"].append({
                 "id": mid, "file": fn, "target": f"models/{sub}/{fn}",
                 "url": mirror(url, use_hf), "bytes": size, "preset": pre,
@@ -221,25 +340,40 @@ def build_plan(root: Path | None, gpu: str, use_hf: bool, preset: str = "all") -
 
     total = sum(m["bytes"] for m in missing["models"])
     return {
-        "version": 1,
+        "version": 2,
         "root": str(root) if root else None,
+        "install_root": str(_install_target(install_root)) if root is None else str(root),
         "gpu": gpu,
         "mirror_hf": use_hf,
         "preset": preset,
+        "unet": unet,
+        "dependencies": deps,
         "missing": missing,
         "total_model_bytes": total,
         "requires_confirmation": True,
-        "warning": "apply is a destructive/expensive operation; requires explicit --confirmed after user approval",
+        "warning": "apply 会下载/解压 ComfyUI 与模型；必须带 --confirmed，且只能由用户确认后执行",
     }
+
 
 
 def print_plan(p: dict) -> None:
     m = p["missing"]
+    deps = p.get("dependencies", {})
     print("=== ComfyUI setup plan ===")
     print(f"root: {p['root'] or '<not found - fresh install>'}")
+    print(f"preset: {p.get('preset', 'all')}  unet: {p.get('unet', 'both')}")
+    if p.get("install_root") and not p["root"]:
+        print(f"install target: {p['install_root']}")
+    print(f"\n[dependencies]")
+    for x in deps.get("items", []):
+        mark = "OK " if x.get("present") else ("AUTO" if x.get("auto_install") else "MISS")
+        print(f"  [{mark}] {x['id']}: {x.get('version') or x.get('hint', '')}")
+        if not x.get("present") and x.get("url"):
+            print(f"         -> {x['url']}")
     if m["comfy"]:
         print(f"\n[ComfyUI] NOT INSTALLED - gpu={m['comfy']['gpu']}")
         print(f"  {m['comfy']['url']}  ({m['comfy']['size_hint']})")
+        print(f"  target: {m['comfy']['target']}")
     print(f"\n[plugins missing: {len(m['plugins'])}]")
     for x in m["plugins"]:
         print(f"  - {x['name']}: {x['url']}")
@@ -254,54 +388,155 @@ def print_plan(p: dict) -> None:
     print("  python tools/setup_comfyui.py apply --plan plan.json --confirmed")
 
 
-def download(url: str, dest: Path) -> bool:
-    """Download with aria2c (resume) if available, else urllib with Range resume."""
+
+def download(url: str, dest: Path, expected_bytes: int = 0) -> bool:
+    """断点续传下载；完成后按 expected_bytes 做完整性下限校验。"""
     dest.parent.mkdir(parents=True, exist_ok=True)
+    headers = {"User-Agent": "Mozilla/5.0 (H3-AutoVideo setup)"}
+    token = os.environ.get("CIVITAI_TOKEN")
+    if token and "civitai.com" in url:
+        headers["Authorization"] = f"Bearer {token}"
+
     if shutil.which("aria2c"):
-        r = subprocess.run(["aria2c", "-c", "-x", "4", "-s", "4", "-d", str(dest.parent),
-                            "-o", dest.name, url])
-        return r.returncode == 0
-    # urllib resume: send Range if partial file exists
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    if dest.exists():
-        req.add_header("Range", f"bytes={dest.stat().st_size}-")
-    try:
-        with urllib.request.urlopen(req, timeout=120) as resp, open(
-                dest, "ab" if dest.exists() and resp.status == 206 else "wb") as f:
-            while True:
-                chunk = resp.read(1 << 20)
-                if not chunk:
-                    break
-                f.write(chunk)
-        return dest.stat().st_size > 1024 * 1024
-    except Exception as ex:
-        print(f"  download failed: {ex}", file=sys.stderr)
+        cmd = ["aria2c", "-c", "-x", "4", "-s", "4",
+               "--auto-file-renaming=false", "--allow-overwrite=true",
+               "--header", f"User-Agent: {headers['User-Agent']}"]
+        if "Authorization" in headers:
+            cmd += ["--header", f"Authorization: {headers['Authorization']}"]
+        cmd += ["-d", str(dest.parent), "-o", dest.name, url]
+        r = subprocess.run(cmd)
+        ok = r.returncode == 0
+    else:
+        req = urllib.request.Request(url, headers=headers)
+        if dest.exists():
+            req.add_header("Range", f"bytes={dest.stat().st_size}-")
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp, open(
+                    dest, "ab" if dest.exists() and resp.status == 206 else "wb") as f:
+                while True:
+                    chunk = resp.read(1 << 20)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+            ok = True
+        except Exception as ex:
+            print(f"  download failed: {ex}", file=sys.stderr)
+            return False
+
+    if not ok:
+        print(f"  download failed: aria2c exit={r.returncode}", file=sys.stderr)
         return False
+    if not dest.is_file():
+        print(f"  download failed: {dest} not created", file=sys.stderr)
+        return False
+    size = dest.stat().st_size
+    floor = max(1024 * 1024, int(expected_bytes * 0.95)) if expected_bytes else 1024
+    if size < floor:
+        print(f"  download incomplete: {size} bytes < {floor} expected floor", file=sys.stderr)
+        return False
+    return True
 
 
-def apply_plan(p: dict, root: Path | None) -> int:
+def ensure_7zr() -> str | None:
+    """没有 7z 时下载官方 7zr 到 H3AV_HOME/bin；不写注册表。"""
+    hit = find_7z()
+    if hit:
+        return hit
+    if os.name != "nt":
+        print("  no 7z/7zr; install p7zip or extract manually", file=sys.stderr)
+        return None
+    dest = bundled_7zr()
+    print(f"  [dep] download 7zr -> {dest}")
+    if not download(SEVENZR_URL, dest, 300_000):
+        return None
+    return str(dest)
+
+
+def extract_archive(archive: Path, dest: Path) -> bool:
+    seven = ensure_7zr()
+    if not seven:
+        return False
+    dest.mkdir(parents=True, exist_ok=True)
+    print(f"  [extract] {archive.name} -> {dest}")
+    r = subprocess.run([seven, "x", str(archive), f"-o{dest}", "-y"])
+    return r.returncode == 0
+
+
+def find_root_under(base: Path) -> Path | None:
+    """解压后定位真正的 ComfyUI 根（含 main.py），兼容多一层目录。"""
+    if (base / "main.py").is_file():
+        return base
+    for cand in (base / "ComfyUI", base / "ComfyUI_windows_portable", base / "ComfyUI_windows_portable" / "ComfyUI"):
+        if (cand / "main.py").is_file():
+            return cand
+    for main in base.rglob("main.py"):
+        if main.parent.name.lower() == "comfyui" or (main.parent / "custom_nodes").is_dir():
+            return main.parent
+    return None
+
+
+def apply_plan(p: dict, root: Path | None, install_root: str | None = None) -> int:
     print("[APPLY] Installing. User confirmation flag verified.")
-    if p["missing"]["comfy"]:
-        print("  ComfyUI portable package must be downloaded and extracted manually "
-              "(7z extraction is OS-specific). URL:")
-        print("  " + p["missing"]["comfy"]["url"])
-        print("  Extract to a short ASCII path, e.g. D:\\ComfyUI_windows_portable")
-        print("  Then re-run `plan --root <that path>` to continue with plugins/models.")
-    if root is None:
-        print("  No ComfyUI root yet. Install it first, then re-run plan.")
+    deps = p.get("dependencies", {})
+    blocking = [x for x in deps.get("items", [])
+                if x.get("required") and not x.get("present") and not x.get("auto_install")]
+    if blocking:
+        for x in blocking:
+            print(f"  MISSING required dependency: {x['id']} ({x.get('hint', '')})")
+            if x.get("url"):
+                print(f"    install: {x['url']}")
+        print("  Resolve the dependencies above, then re-run plan/apply.", file=sys.stderr)
         return 1
+
+    if p["missing"]["comfy"]:
+        c = p["missing"]["comfy"]
+        target = Path(install_root or c["target"]).expanduser()
+        archive = target.parent / c["archive"]
+        print(f"  [comfy] download {c['url']}")
+        print(f"          -> {archive}")
+        if not download(c["url"], archive):
+            return 1
+        if not extract_archive(archive, target):
+            print("  ComfyUI extraction failed; install 7-Zip and retry.", file=sys.stderr)
+            return 1
+        found = find_root_under(target)
+        if not found:
+            print(f"  ComfyUI extracted but main.py not found under {target}", file=sys.stderr)
+            return 1
+        root = found
+        print(f"  ComfyUI root: {root}")
+        # 重新扫描：只装插件和模型，避免再次下载主程序。
+        p = build_plan(root, p["gpu"], p["mirror_hf"], p.get("preset", "all"),
+                       unet=p.get("unet", "both"))
+    if root is None:
+        print("  No ComfyUI root yet. Pass --root <install dir> to apply.", file=sys.stderr)
+        return 1
+
     cn = root / "custom_nodes"
     cn.mkdir(parents=True, exist_ok=True)
     for x in p["missing"]["plugins"]:
         target = cn / x["name"]
+        if target.exists():
+            print(f"  [plugin] {x['name']} already exists, skip")
+            continue
         print(f"  [plugin] {x['name']}")
-        r = subprocess.run(["git", "clone", x["url"], str(target)])
+        r = subprocess.run(["git", "clone", "--depth", "1", x["url"], str(target)])
         if r.returncode != 0:
             print("    clone failed - install manually via ComfyUI Manager", file=sys.stderr)
+
+    failed = []
     for x in p["missing"]["models"]:
         dest = root / x["target"]
+        if dest.is_file() and dest.stat().st_size >= x["bytes"] * 0.95:
+            print(f"  [model] {x['id']} already complete, skip")
+            continue
         print(f"  [model] {x['id']} -> {dest}")
-        download(x["url"], dest)
+        if not download(x["url"], dest, x.get("bytes", 0)):
+            failed.append(x["id"])
+    if failed:
+        print(f"\n[APPLY] incomplete models: {', '.join(failed)}; re-run apply to resume.",
+              file=sys.stderr)
+        return 1
     print("\n[APPLY] done. Start ComfyUI manually and run `python run_all.py --check`.")
     return 0
 
@@ -316,17 +551,22 @@ def main() -> int:
     pp.add_argument("--mirror-hf", action="store_true", help="Use hf-mirror.com for HuggingFace files")
     pp.add_argument("--preset", default="all", choices=["all", "h3", "qwen-image"],
                     help="capability set: h3 video, qwen-image (IMAGE_GEN), or all")
+    pp.add_argument("--unet", default="both", choices=["both", "drama", "dance"],
+                    help="h3 底模二选一：drama=短剧 Cobijada，dance=舞蹈 b25-49；默认两个都列")
     pp.add_argument("--out", help="Write plan JSON to this file")
 
     pa = sub.add_parser("apply", help="Execute a confirmed plan")
     pa.add_argument("--plan", required=True, help="Path to plan JSON from `plan`")
+    pa.add_argument("--root", help="Override ComfyUI install/root directory")
     pa.add_argument("--confirmed", action="store_true",
                     help="MANDATORY: user has seen the plan and explicitly approved it")
 
     a = ap.parse_args()
     if a.cmd == "plan":
         root = find_comfy_root(a.root)
-        p = build_plan(root, a.gpu, a.mirror_hf, a.preset)
+        install_root = a.root if (a.root and root is None) else None
+        p = build_plan(root, a.gpu, a.mirror_hf, a.preset, install_root=install_root,
+                       unet=a.unet)
         print_plan(p)
         if a.out:
             Path(a.out).write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -341,7 +581,8 @@ def main() -> int:
     if not p.get("requires_confirmation"):
         print("REFUSED: invalid plan (missing requires_confirmation).", file=sys.stderr)
         return 2
-    return apply_plan(p, Path(p["root"]) if p["root"] else None)
+    root = Path(a.root) if a.root else (Path(p["root"]) if p.get("root") else None)
+    return apply_plan(p, root, install_root=a.root)
 
 
 if __name__ == "__main__":

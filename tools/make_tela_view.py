@@ -16,7 +16,7 @@ scenes 里的 prompt 字段原样复制，本工具不解析、不打印、不�
 用法：
   python tools/make_tela_view.py <任务目录>
   python tools/make_tela_view.py <任务目录> --checkpoint minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors \
-      --quant "dit=int8,vae-video-dec=int8"
+      --quant "dit=int8,vae-video-dec=int8" --lora "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:fold"
   python tools/make_tela_view.py <任务目录> --force      # 覆盖已有的 Tela 视图
 
 不给 --checkpoint 时调 tools/tela_env.py resolve-ref2va，从本机 doctor 扫描结果里选
@@ -73,6 +73,8 @@ def main(argv=None) -> int:
     ap.add_argument("--skillpack-root", default="", help="skill 仓库根（缺省=本工具所在仓库）")
     ap.add_argument("--checkpoint", default="", help="显式权重文件名（须与 --quant 一起给）")
     ap.add_argument("--quant", default="", help='例如 "dit=int8,vae-video-dec=int8"')
+    ap.add_argument("--lora", default="", help="显式 LoRA 规格（如 name:1.0:branch）；"
+                                               "不给则不带 LoRA，避免旧模板的 :fold 落到 NVFP4 上")
     ap.add_argument("--force", action="store_true", help="覆盖已存在的 Tela 视图")
     args = ap.parse_args(argv)
 
@@ -93,10 +95,15 @@ def main(argv=None) -> int:
     if args.checkpoint:
         if not args.quant:
             raise SystemExit("给了 --checkpoint 就必须同时给 --quant（checkpoint 与量化必须成对）")
-        tela = {"checkpoint": args.checkpoint, "quant": args.quant}
+        tela = {"checkpoint": args.checkpoint, "quant": args.quant,
+                "lora": args.lora or None}
     else:
+        if args.lora:
+            raise SystemExit("--lora 只与显式 --checkpoint 一起用；自动解析会从 profiles 带出配套 LoRA")
         tela = resolve_tela(repo)
         print(f"权重：{tela['checkpoint']} / {tela['quant']}（来源：{tela.get('source', 'resolve-ref2va')}）")
+        if tela.get("lora"):
+            print(f"LoRA：{tela['lora']}（{tela.get('lora_mode') or '未声明模式'}）")
 
     build = load_build_module(repo)
 

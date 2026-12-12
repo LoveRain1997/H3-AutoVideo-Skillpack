@@ -121,13 +121,13 @@ class TelaEnvTests(unittest.TestCase):
         text = out.getvalue()
         return code, (json.loads(text[text.index("{"):]) if "{" in text else None)
 
-    def test_resolve_picks_int8_hybrid_with_int8_quant(self):
+    def test_resolve_picks_official_int8_with_int8_quant(self):
         self.report(models={"checkpoints": [
-            {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+            {"name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
              "format": "INT8", "bytes": 10}]})
         code, res = self.run_resolve()
         self.assertEqual(code, 0, res)
-        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
+        self.assertEqual(res["checkpoint"], "minimax_h3_ref2va_pruned_int8_convrot.safetensors")
         self.assertEqual(res["quant"], "dit=int8,vae-video-dec=int8")
         self.assertEqual(res["format"], "INT8")
 
@@ -138,29 +138,43 @@ class TelaEnvTests(unittest.TestCase):
         self.assertFalse(res["ok"])
         self.assertIn("gpu", res["error"])
 
-    def test_resolve_prefers_int8_hybrid_over_int4(self):
-        # 默认顺序：INT8 混合主干在 INT4 之前（NVFP4 只是备选，不进 priority）
+    def test_resolve_prefers_official_int8_over_int4(self):
+        # 默认顺序：官方 INT8 在 INT4 之前（INT4 是模式专用，不进自动解析）
         self.report(models={"checkpoints": [
             {"name": "minimax-h3-ref2va-int4.safetensors", "format": "INT4", "bytes": 10},
-            {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+            {"name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
              "format": "INT8", "bytes": 10}]})
         code, res = self.run_resolve()
         self.assertEqual(code, 0, res)
-        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
+        self.assertEqual(res["checkpoint"], "minimax_h3_ref2va_pruned_int8_convrot.safetensors")
         self.assertEqual(res["quant"], "dit=int8,vae-video-dec=int8")
         self.assertEqual(res["format"], "INT8")
 
-    def test_resolve_picks_w6a8_when_it_is_the_only_candidate(self):
-        # doctor 的 format 由文件名规则给出：w6a8 不命中任何分支会被标成 BF16。
-        # 登记条目覆盖这个标签，8 GB 档把它提到候选最前；单独在场时应被选中，请求量化是 dit=int8。
-        self.report(models={"checkpoints": [
-            {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors",
-             "format": "BF16", "bytes": 10}]})
+    def test_resolve_picks_w6a8_only_on_8gb_tier(self):
+        # 8GB 档官方没有发布 Ref2VA 权重；登记过的 W6A8 兼容档仍可自动选用。
+        # 其它档位（12GB+）只认官方 INT8/NVFP4，不允许本地 hybrid 冒充。
+        self.report(gpu={"cc": 89, "name": "Mock RTX 4060", "vram_total_mb": 8 * 1024},
+                    models={"checkpoints": [
+                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors",
+                         "format": "BF16", "bytes": 10}]})
         code, res = self.run_resolve()
         self.assertEqual(code, 0, res)
         self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors")
         self.assertEqual(res["format"], "W6A8")
         self.assertEqual(res["quant"], "dit=int8,vae-video-dec=int8")
+
+    def test_resolve_refuses_hybrid_fallback_under_official_alignment(self):
+        # official_defaults.ref2va 明确写了 allow_fallback=false：声明与实际必须一致。
+        # 只装 hybrid 时不得悄悄当官方底模跑，必须让 ensure-ref2va 去下官方 INT8。
+        self.report(gpu={"cc": 89, "name": "Mock RTX 4080", "vram_total_mb": 24576},
+                    models={"checkpoints": [
+                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                         "format": "INT8", "bytes": 10}]})
+        code, res = self.run_resolve()
+        self.assertEqual(code, 1, res)
+        reasons = json.dumps(res["rejected_checkpoints"], ensure_ascii=False)
+        self.assertIn("官方底模对齐", reasons)
+        self.assertIn("ensure", reasons)
 
     def test_resolve_rejects_image_only_checkpoint_for_ref2va(self):
         self.report(models={"checkpoints": [
@@ -195,27 +209,30 @@ class TelaEnvTests(unittest.TestCase):
         self.assertEqual(res["tela_text_quant"], "int8")
 
     def test_comfy_packaged_nvfp4_hybrid_is_not_auto_selected(self):
-        # ComfyUI NVFP4 打包（CUTLASS 128x4 swizzled scale）Tela 加载不了；只装它时必须回落/失败
+        # ComfyUI NVFP4 打包（CUTLASS 128x4 swizzled scale）Tela 加载不了；
+        # 同时装了官方 NVFP4 时必须选官方，不能选 ComfyUI 打包 hybrid。
         self.report(gpu={"cc": 120, "name": "Mock RTX 5080", "vram_total_mb": 16303},
                     models={"checkpoints": [
+                        {"name": "minimax-h3-ref2va-nvfp4.safetensors",
+                         "format": "NVFP4", "bytes": 10},
                         {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
                          "format": "INT8", "bytes": 10},
                         {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
                          "format": "NVFP4", "bytes": 10}]})
         code, res = self.run_resolve()
         self.assertEqual(code, 0, res)
-        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
-        self.assertEqual(res["format"], "INT8")
+        self.assertEqual(res["checkpoint"], "minimax-h3-ref2va-nvfp4.safetensors")
+        self.assertEqual(res["format"], "NVFP4")
         reasons = json.dumps(res["rejected_checkpoints"], ensure_ascii=False)
         self.assertIn("auto_select=false", reasons)
 
     def test_resolve_keeps_int8_on_40_series_with_nvfp4_hybrid_present(self):
-        # 40 系没有 FP4 tensor core：即使装了 NVFP4 融合权重，也走 INT8
+        # 40 系没有 FP4 tensor core：即使装了 NVFP4 融合权重，也走官方 INT8
         self.report(gpu={"cc": 89, "name": "Mock RTX 4080", "vram_total_mb": 16303},
                     models={"checkpoints": [
                         {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors",
                          "format": "NVFP4", "bytes": 10},
-                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                        {"name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
                          "format": "INT8", "bytes": 10}]})
         code, res = self.run_resolve()
         self.assertEqual(code, 0, res)
@@ -232,17 +249,18 @@ class TelaEnvTests(unittest.TestCase):
         self.assertEqual(res["checkpoint"], "minimax-h3-ref2va-nvfp4.safetensors")
         self.assertEqual(res["origin"], "profiles.nvfp4.ref2va")
 
-    def test_resolve_keeps_int8_on_24gb_blackwell(self):
-        # 24GB 档不提前 NVFP4：NVFP4 只从显式 --profile 或 16GB 档进入
+    def test_resolve_keeps_official_int8_on_24gb_blackwell(self):
+        # 24GB 档不提前 NVFP4：官方 NVFP4 只从显式 --profile 或 16GB 档进入
         self.report(gpu={"cc": 120, "name": "Mock RTX 5090", "vram_total_mb": 24576},
                     models={"checkpoints": [
                         {"name": "minimax-h3-ref2va-nvfp4.safetensors",
                          "format": "NVFP4", "bytes": 10},
-                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                        {"name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
                          "format": "INT8", "bytes": 10}]})
         code, res = self.run_resolve()
         self.assertEqual(code, 0, res)
         self.assertEqual(res["format"], "INT8", res)
+        self.assertEqual(res["checkpoint"], "minimax_h3_ref2va_pruned_int8_convrot.safetensors")
 
     def test_resolve_rejects_nvfp4_on_non_blackwell(self):
         self.report(gpu={"cc": 89, "name": "Mock RTX 4080", "vram_total_mb": 16303},
@@ -270,18 +288,17 @@ class TelaEnvTests(unittest.TestCase):
         self.assertIn("自动选用范围", reasons)
         self.assertIn("融合主干", reasons)
 
-    def test_amd_without_cuda_falls_back_to_int8(self):
-        # 用户 2026-12-09：NVFP4 只限 50 系；40 系 / AMD 用普通 INT8
+    def test_amd_without_cuda_is_rejected_for_official_ref2va(self):
+        # Tela 官方 fatbin 只覆盖 NVIDIA（sm_86/89/120/121）；AMD 没有可自动选用的官方档，
+        # 不能拿本地 hybrid 冒充官方底模。
         self.report(gpu={"cc": None, "name": "Mock AMD Radeon", "vram_total_mb": 16303},
                     models={"checkpoints": [
                         {"name": "minimax-h3-ref2va-nvfp4.safetensors",
                          "format": "NVFP4", "bytes": 10},
-                        {"name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                        {"name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
                          "format": "INT8", "bytes": 10}]})
         code, res = self.run_resolve()
-        self.assertEqual(code, 0, res)
-        self.assertEqual(res["format"], "INT8", res)
-        self.assertEqual(res["checkpoint"], "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors")
+        self.assertEqual(code, 1, res)
         self.assertIn("compute capability", json.dumps(res["rejected_checkpoints"], ensure_ascii=False))
 
     def test_tela_native_nvfp4_is_16gb_default_comfy_pack_disabled(self):
@@ -419,12 +436,13 @@ class TelaEnvTests(unittest.TestCase):
                          'text_encoders/qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors '
                          f'--local-dir "{self.models}"')
         self.assertIn("直接落到位", te["where"])
-        # DiT 在仓库里放在 dit/：先下到别处，再移进 diffusion_models/
+        # 官方 INT8 在仓库里已经位于 diffusion_models/：直接落到位
         dit = missing[CHECKPOINT]
-        self.assertIsNone(dit["approx_gb"])
-        self.assertIn("<仓库>", dit["command"])   # 本地权重没有可核实的官方仓库，给通用写法
-        self.assertIn("huggingface-cli download <仓库>", dit["command"])
-        self.assertIn("<下载目录>", dit["command"])
+        self.assertEqual(dit["approx_gb"], 21.0)
+        self.assertEqual(dit["command"], 'huggingface-cli download '
+                         'Comfy-Org/MiniMax-H3 diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors '
+                         f'--local-dir "{self.models}"')
+        self.assertIn("直接落到位", dit["where"])
         self.assertIn("diffusion_models/", dit["where"])
         # LoRA 的仓库内路径官方文档没给：不编造，提示以仓库页面为准
         lora = missing[LORA]
@@ -441,7 +459,7 @@ class TelaEnvTests(unittest.TestCase):
     def test_int8_is_default_and_int4_is_the_fallback(self):
         self.models.mkdir()
         self.report(gpu={"cc": 89, "name": "Mock RTX 4090"})
-        code, _, res = self.run_check("--json")                  # 不指定方案：默认 int8 混合主干
+        code, _, res = self.run_check("--json")                  # 不指定方案：默认官方 INT8 Ref2VA
         self.assertEqual(code, 1)
         self.assertIn(CHECKPOINT, {m["file"] for m in res["missing"]})
         self.assertFalse(any("Blackwell" in i for i in res["issues"]))
@@ -459,7 +477,7 @@ class TelaEnvTests(unittest.TestCase):
         _, _, res = self.run_check("--json", "--template", "tela-video-ref2va.json",
                                    "--template", "tela-image.json")
         files = {m["file"] for m in res["missing"]}
-        self.assertIn(CHECKPOINT, files)   # ref2va 与 image 模板共用同一份 INT8 混合主干
+        self.assertIn(CHECKPOINT, files)   # ref2va 与 image 模板共用同一份官方 INT8
         self.assertIn(CHECKPOINT, files)                                           # 图片模板用的权重
         self.assertIn(LORA, files)
         code, out, res = self.run_check("--json", "--template", "no-such-template.json")

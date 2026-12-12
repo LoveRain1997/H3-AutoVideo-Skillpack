@@ -1285,7 +1285,8 @@ def refresh_project_engine(root: Path, *, apply: bool = False,
 
     mode = cfg.get("mode") or old_proj.get("mode") or "dance"
     capability = load_sibling("engine_capability")
-    doc = capability.route_new_project({"mode": mode, "engine": "auto"}, REPO, facts=facts)
+    doc = capability.route_new_project({"mode": mode, "engine": "auto"}, REPO,
+                                       facts=facts, ensure_missing=False)
     report = {
         "schema": "engine-refresh/v1", "project": str(root), "mode": mode,
         "old_engine": old_engine, "old_declared": old_declared or "(未声明)",

@@ -2,15 +2,16 @@
 # -*- coding: utf-8 -*-
 """Tela 环境探针（只读）：找到 tela、读 doctor 报告、按权重清单核对，列出缺什么与官方下载命令。
 
-本脚本不下载、不安装、不改任何文件。下载由 AI 按 TELA_SETUP_GUIDE.md 在用户确认后执行，
-装完再跑一次本探针。权重清单的唯一事实来源是 templates/tela/profiles.json。
+`check` / `resolve-ref2va` 只读，不下载、不安装、不改任何文件；`ensure-ref2va` 是唯一例外，
+只在显式 `--yes` 时把官方底模下载到 Tela 模型目录，默认 dry-run。装完再跑一次探针。
+权重清单的唯一事实来源是 templates/tela/profiles.json。
 
 用法:
   python tools/tela_env.py check [--profile int8|w6a8|int4|nvfp4|nvfp4_hybrid] [--template <模板文件名>]...
                                  [--project <project.json>] [--tela-bin <路径>] [--models <目录>] [--json]
 
-  不给 --project：按权重方案核对。--profile 缺省 int8 融合主干（8 GB 显存档由 vram_guidance 指到 w6a8）；
-  16GB 档由 resolve-ref2va 选 Tela 原生的 minimax-h3-ref2va-nvfp4；ComfyUI 打包的 b25-49 NVFP4
+  不给 --project：按权重方案核对。--profile 缺省 int8（官方 INT8 Ref2VA；8 GB 显存档由 vram_guidance 指到
+  w6a8）；16GB 档由 resolve-ref2va 选 Tela 原生的 minimax-h3-ref2va-nvfp4；ComfyUI 打包的 b25-49 NVFP4
   不被 Tela 接受，不参与自动选模；INT4 专用权重必须显式指定；
   --template 缺省只核对 templates/tela/tela-video-ref2va.json 需要的那份权重，可重复给出。
   给了 --project：按构建出的 project.json 里实际用到的 Tela 模板核对（最准）。
@@ -305,6 +306,12 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
     never_auto_files = {str(x) for x in (res.get("never_auto_files") or [])}
     require = res.get("require") or {"video": True}
     need_audio = bool(getattr(a, "need_audio", True))
+    rec = recommend_vram(profiles, gpu.get("vram_total_mb"))
+    # 官方底模对齐：official_defaults.ref2va.allow_fallback=false 时，自动解析只认
+    # official=true 的权重；本地 hybrid / 社区融合权重必须由用户显式 --checkpoint 指定。
+    # 以前这里只写声明、不执行，才会出现「声明官方、实际跑 hybrid」。
+    official_only = not bool((profiles.get("official_defaults") or {})
+                             .get("ref2va", {}).get("allow_fallback", True))
 
     doctor_cks = models.get("checkpoints") or []
     installed = [c.get("name") for c in doctor_cks if isinstance(c, dict) and c.get("name")]
@@ -345,8 +352,20 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
         if not entry.get("auto_select"):
             reject(name, "条目 auto_select=false（未验证或仅限其它用途）")
             continue
+        if official_only and not entry.get("official"):
+            # 8GB 档官方没有发布 Ref2VA 权重，保留登记过的 W6A8 兼容档；
+            # 其余本地 hybrid / 社区权重一律不冒充官方底模。
+            if not (rec.get("tier") == "8gb" and fmt == "W6A8"):
+                reject(name, "官方底模对齐已开启（allow_fallback=false）；"
+                             "本地 hybrid / 社区权重不参与自动解析，"
+                             "请先运行 tela setup ensure --yes，或显式指定 --checkpoint")
+                continue
         if not rule.get("auto_select"):
             reject(name, f"格式 {fmt} 未列入可自动选用（fail closed）")
+            continue
+        if fmt == "NVFP4" and rec.get("tier") != "16gb" and getattr(a, "profile", None) != "nvfp4":
+            reject(name, f"NVFP4 只在 16GB 档自动选用；当前是 {rec.get('tier')} 档，"
+                         "要跑请显式 --profile nvfp4")
             continue
         req_cc = entry.get("requires_cc") or rule.get("requires_cc")
         if req_cc and cc not in req_cc:
@@ -365,19 +384,22 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
         cands.append({"name": name, "format": fmt, "quant": quant,
                       "capabilities": caps, "origin": entry.get("_origin"),
                       "source": entry.get("source"),
+                      "official": bool(entry.get("official")),
+                      "lora": entry.get("lora"),
+                      "lora_mode": entry.get("lora_mode"),
                       "sha256": entry.get("sha256"),
                       "validated_tela_version": entry.get("validated_tela_version"),
                       "validated_gpu_cc": entry.get("validated_gpu_cc"),
                       "prefer": 1 if (entry.get("prefer_for_cc") and cc in entry["prefer_for_cc"]) else 0,
                       "order": priority.index(fmt) if fmt in priority else len(priority)})
 
-    # 排序：先按 format_by_vram_tier 给当前显存档的首选格式（8gb→W6A8、16gb→NVFP4），
+    # 排序：先官方权重，再按 format_by_vram_tier 给当前显存档的首选格式（8gb→W6A8、16gb→NVFP4），
     # 再看当前显存档位有没有指定格式（8GB → W6A8），再按 profiles.resolver.priority，
     # 同格式内按文件名。显存档位只用来提前某个格式，不改变候选是否合格——缺了就回落。
-    rec = recommend_vram(profiles, gpu.get("vram_total_mb"))
     tier_raw = (res.get("format_by_vram_tier") or {}).get(rec.get("tier"))
     tier_pref = normalize_format(tier_raw) if tier_raw else None
-    cands.sort(key=lambda x: (0 if x.get("prefer") else 1,
+    cands.sort(key=lambda x: (0 if x.get("official") else 1,
+                              0 if x.get("prefer") else 1,
                               0 if tier_pref and x["format"] == tier_pref else 1,
                               x["order"], x["name"]))
     models_dir = str(models.get("dir") or "")
@@ -410,6 +432,8 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
             "换机器或换 Tela 版本后先核对文件哈希并跑 engine_smoke_matrix 再批量生成")
     out = {"ok": True, "checkpoint": best["name"], "quant": best["quant"],
            "format": best["format"], "capabilities": best["capabilities"],
+           "official": bool(best.get("official")),
+           "lora": best.get("lora"), "lora_mode": best.get("lora_mode"),
            "vram_budget": rec.get("vram_budget"), "vram_tier": rec.get("tier"),
            "vram_preferred_format": tier_pref or None,
            "tela_text_quant": rec.get("tela_text_quant"),
@@ -893,6 +917,10 @@ def check(a: argparse.Namespace) -> int:
             if not spec:
                 raise ProbeError(f"profiles.json 里没有模板 {t!r}")
             ck = (prof.get("checkpoints") or {}).get(spec["checkpoint"])
+            if not ck and spec["checkpoint"] == "ref2va_official":
+                # int4 / 部分 nvfp4 方案没有单独的官方 Ref2VA 条目，退回该方案的
+                # 通用 ref2va 权重；int8 默认仍命中 ref2va_official。
+                ck = (prof.get("checkpoints") or {}).get("ref2va")
             if not ck:
                 raise ProbeError(f"权重方案 {pname} 没有 {spec['checkpoint']!r} 这一份权重")
             ckpts.append(ck["file"])
@@ -1130,11 +1158,136 @@ def cmd_drift(a: argparse.Namespace) -> int:
     return 0 if bad == 0 else 1
 
 
+def _pick_official_tier(profiles: dict, gpu: dict, requested: str) -> tuple[str, dict]:
+    tiers = ((profiles.get("official_defaults") or {}).get("ref2va") or {}).get("tiers") or {}
+    if not tiers:
+        raise ProbeError("profiles.json 的 official_defaults.ref2va.tiers 缺失")
+    if requested != "auto":
+        key = "int8_21gb" if requested == "int8" else "nvfp4_16gb"
+        if key not in tiers:
+            raise ProbeError(f"没有官方档位 {key}")
+        return key, tiers[key]
+    cc = int(gpu.get("cc") or 0)
+    vram_gb = float(gpu.get("vram_total_mb") or 0) / 1024.0
+    if 0 < vram_gb < 12:
+        # 官方 Ref2VA 没有 8GB 档（INT8 约 21GB / NVFP4 12.8GB）；auto 不能盲目拉 21GB。
+        # 8GB 机器继续用 profiles 里登记的 W6A8 兼容档，或用户显式 --tier int8 覆盖。
+        raise ProbeError(f"官方 Ref2VA 没有 {vram_gb:.0f}GB 档；"
+                         "8GB 机器请用 W6A8 兼容档，需要强制下载官方 INT8 时显式 --tier int8")
+    key = "nvfp4_16gb" if cc in (120, 121) and 0 < vram_gb <= 20 else "int8_21gb"
+    return key, tiers[key]
+
+
+def ensure_ref2va(a: argparse.Namespace) -> int:
+    """确保当前硬件档有官方 Ref2VA 底模；缺了就下载官方仓库，不静默用 hybrid。
+
+    默认 dry-run；`--yes` 才下载。启动器/一键脚本会显式传 --yes。
+    """
+    profiles = read_json(PROFILES, "权重清单")
+    tela = a.tela_bin or os.environ.get("TELA_BIN") or shutil.which("tela")
+    if not tela:
+        raise ProbeError("找不到 tela 可执行文件；无法判断硬件档位")
+    rep = run_doctor(tela, a.models)
+    gpu, models = rep.get("gpu") or {}, rep.get("models") or {}
+    try:
+        tier, item = _pick_official_tier(profiles, gpu, a.tier)
+    except ProbeError as exc:
+        if a.tier == "auto" and "没有" in str(exc) and "档" in str(exc):
+            # 8GB 档没有官方 Ref2VA；这不是错误，启动器应继续 resolve W6A8。
+            out = {"ok": True, "tier": "none", "installed": False,
+                   "action": "no-official-tier", "reason": str(exc)}
+            if a.json:
+                print(json.dumps(out, ensure_ascii=True, indent=2))
+            else:
+                print(str(exc))
+            return 0
+        raise
+    file_name = item["checkpoint"]
+    installed = files_by_dir(model_roots(models)).get("diffusion_models", set())
+    models_dir = Path(a.models or models.get("dir") or "")
+    # Tela 只从 diffusion_models/ 找 DiT；官方 NVFP4 在仓库里放在 dit/，
+    # 下载后必须落到 Tela 的目录布局，不能留在 models/dit/。
+    target = models_dir / "diffusion_models" / file_name
+    source_path = item.get("path_in_repo") or ("diffusion_models/" + file_name)
+    download_path = models_dir / source_path
+    size_now = target.stat().st_size if target.is_file() else 0
+    out = {
+        "ok": True, "tier": tier, "checkpoint": file_name,
+        "format": item.get("format"), "official": bool(item.get("official")),
+        # 空文件 / 中断的部分文件不能算已安装；否则启动器会跳过下载。
+        "installed": file_name in installed and size_now > 1024,
+        "models_dir": str(models_dir),
+        "target": str(target), "action": "already-installed",
+    }
+    if out["installed"]:
+        if a.json:
+            print(json.dumps(out, ensure_ascii=True, indent=2))
+        else:
+            print(f"官方底模已就位：{file_name}（{tier}）")
+        return 0
+
+    repo, path = item.get("repo"), item.get("path_in_repo")
+    if not repo or not path:
+        raise ProbeError(f"{file_name} 没有登记官方仓库/仓库内路径，无法自动下载")
+    if not models_dir.is_dir():
+        raise ProbeError(f"模型目录不存在：{models_dir}；先设置 --models 或 TELA_MODELS")
+    hf = shutil.which("huggingface-cli") or shutil.which("hf")
+    if not hf:
+        raise ProbeError("找不到 huggingface-cli / hf；请先安装 huggingface_hub")
+    need_gb = float(item.get("approx_gb") or 0) * 1.15
+    free_gb = shutil.disk_usage(models_dir).free / (1024 ** 3)
+    if need_gb and free_gb < need_gb:
+        raise ProbeError(f"磁盘空间不足：需要约 {need_gb:.1f} GB，{models_dir} 只剩 {free_gb:.1f} GB")
+    cmd = [hf, "download", repo, path, "--local-dir", str(models_dir)]
+    out["command"] = cmd
+    out["approx_gb"] = item.get("approx_gb")
+    if a.dry_run:
+        out["action"] = "dry-run"
+        print(json.dumps(out, ensure_ascii=True, indent=2) if a.json else " ".join(cmd))
+        return 0
+    if not a.yes:
+        out["action"] = "needs-confirmation"
+        if a.json:
+            print(json.dumps(out, ensure_ascii=True, indent=2))
+        else:
+            print("将执行：" + " ".join(cmd))
+            print("加 --yes 才会真正下载。")
+        return 2
+    print(f"下载官方底模 {file_name}（约 {item.get('approx_gb')} GB，{tier}）...")
+    try:
+        proc = subprocess.run(cmd, capture_output=a.json, text=True, timeout=7200)
+    except subprocess.TimeoutExpired as exc:
+        raise ProbeError(f"官方底模下载超时：{file_name}") from exc
+    if proc.returncode != 0:
+        tail = "\n".join(((proc.stdout or "") + "\n" + (proc.stderr or "")).strip().splitlines()[-20:])
+        raise ProbeError(f"官方底模下载失败（退出码 {proc.returncode}）：{tail}")
+    if target.is_file() and target.stat().st_size <= 1024:
+        target.unlink()
+    if not target.is_file():
+        # HF 某些版本下载到 models_dir/<仓库内路径>，做一次兜底查找并归位。
+        found = download_path if download_path.is_file() and download_path.stat().st_size > 1024 else next(
+            (p for p in models_dir.rglob(file_name) if p.is_file() and p.stat().st_size > 1024), None)
+        if not found:
+            raise ProbeError(f"下载命令成功，但没找到完整的 {file_name}；检查 --local-dir 与仓库路径")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if found.resolve() != target.resolve():
+            shutil.move(str(found), str(target))
+    if target.stat().st_size <= 1024:
+        raise ProbeError(f"下载命令成功，但 {file_name} 仍是空/部分文件（{target.stat().st_size} bytes）")
+    out.update({"action": "downloaded", "target": str(target),
+                "bytes": target.stat().st_size})
+    if a.json:
+        print(json.dumps(out, ensure_ascii=True, indent=2))
+    else:
+        print(f"完成：{target}（{out['bytes']} bytes）")
+    return 0
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Tela 环境探针（只读：不下载、不安装、不改文件）")
+    ap = argparse.ArgumentParser(description="Tela 环境探针（check 只读；ensure-ref2va 可下载官方底模）")
     ap.add_argument("command", nargs="?", default="check",
                     choices=["check", "resolve-ref2va", "resolve", "capabilities", "doctor",
-                             "drift"])
+                             "drift", "ensure-ref2va"])
     ap.add_argument("--help-text",
                     help="drift：用这段文本代替 tela render --help（测试注入，不触引擎）")
     ap.add_argument("--task",
@@ -1156,6 +1309,12 @@ def main() -> int:
                     help="check：直接核对这一份 checkpoint（启动器解析出的有效权重），覆盖模板推导")
     ap.add_argument("--quant",
                     help="check：与 checkpoint 配套的 DiT 量化；会反查格式并与权重比对")
+    ap.add_argument("--tier", choices=["auto", "int8", "nvfp4"], default="auto",
+                    help="ensure-ref2va：官方底模档位；auto 按显卡与显存选择")
+    ap.add_argument("--yes", action="store_true",
+                    help="ensure-ref2va：确认下载官方底模（缺省只打印命令）")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="ensure-ref2va：只打印下载命令，不写文件")
     ap.add_argument("--json", action="store_true", help="输出机器可读结果")
     a = ap.parse_args()
     a.template = a.template or ["tela-video-ref2va.json"]
@@ -1175,6 +1334,8 @@ def main() -> int:
             return cmd_doctor(a)
         if a.command == "drift":
             return cmd_drift(a)
+        if a.command == "ensure-ref2va":
+            return ensure_ref2va(a)
         return check(a)
     except ProbeError as e:
         if a.json:

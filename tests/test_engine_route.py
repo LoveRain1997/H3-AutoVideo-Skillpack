@@ -205,7 +205,7 @@ def _shim(build, monkeypatch, fact_doc):
     import types
     monkeypatch.setattr(build, "find_skillpack_root", lambda cfg: REPO)
     monkeypatch.setattr(build, "load_repo_module", lambda *a: types.SimpleNamespace(
-        route_new_project=lambda cfg, repo: ec.decide(cfg, fact_doc)))
+        route_new_project=lambda cfg, repo, **kwargs: ec.decide(cfg, fact_doc)))
 
 
 def test_explicit_tela_build_passes_when_all_gates_ready(monkeypatch):
@@ -298,6 +298,20 @@ def test_resolve_route_auto_unsupported_is_rejected(monkeypatch):
         assert "auto" in str(exc)
     else:  # pragma: no cover
         raise AssertionError("两者都不可用时也不能构建期自动选一个")
+
+
+def test_build_route_never_downloads_missing_weights(monkeypatch):
+    """构建期只读：模板权重没装也不能静默拉 20GB。"""
+    calls = {}
+
+    def fake_collect(repo, mode, tela_bin=None, *, ensure_missing=False):
+        calls["ensure_missing"] = ensure_missing
+        return facts()
+
+    monkeypatch.setattr(ec, "collect_facts", fake_collect)
+    doc = ec.route_new_project({"mode": "dance", "engine": "tela"}, ensure_missing=False)
+    assert calls["ensure_missing"] is False
+    assert doc["engine"] == "tela"
 
 
 # ---------------------------------------------------------------- 建工程

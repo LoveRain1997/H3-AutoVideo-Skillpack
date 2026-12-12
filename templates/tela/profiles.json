@@ -3,7 +3,7 @@
   "schema": "tela-profiles/v1",
   "source": "sfumato-ai/tela（以 docs/cli.md 的 Model Directory & Weights 一节为准）",
   "official_defaults": {
-    "_note": "官方 Ref2VA 视频基线，作为 Tela 默认设置。底模优先 minimax_h3_ref2va_pruned_int8_convrot（21GB 全保真）；本机没有该文件时只允许显式回退到 local fallback，不得把 fallback 冒充官方默认。采样与 sigma 不再使用 12/3 或 dpmpp_2m。",
+    "_note": "官方 Ref2VA 视频基线，作为 Tela 默认设置。按硬件档自动选官方 INT8（21GB 全保真）或官方 Blackwell NVFP4（12.83GB）；官方权重缺失由 tela_env.py ensure-ref2va 从官方仓库下载，不再默认落到本地 hybrid。采样与 sigma 固定官方 6-step / shift 6:3 / Pika knots。",
     "schema": "tela-official-defaults/v1",
     "ref2va": {
       "checkpoint": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
@@ -17,7 +17,44 @@
       "shift": "6/3",
       "knots": "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0",
       "lora_mode": "fold",
-      "fallback_lora_mode": "fold"
+      "fallback_lora_mode": "fold",
+      "tiers": {
+        "int8_21gb": {
+          "checkpoint": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "format": "INT8",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:fold",
+          "lora_mode": "fold",
+          "requires_cc": [
+            86,
+            89,
+            120
+          ],
+          "min_vram_gb": 20,
+          "official": true,
+          "repo": "Comfy-Org/MiniMax-H3",
+          "path_in_repo": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "approx_gb": 21.0
+        },
+        "nvfp4_16gb": {
+          "checkpoint": "minimax-h3-ref2va-nvfp4.safetensors",
+          "format": "NVFP4",
+          "quant": "dit=nvfp4a8,vae-video-dec=int8",
+          "lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch",
+          "lora_mode": "branch",
+          "requires_cc": [
+            120,
+            121
+          ],
+          "min_vram_gb": 12,
+          "official": true,
+          "repo": "sfumato-ai/MiniMax-H3-NVFP4",
+          "path_in_repo": "dit/minimax-h3-ref2va-nvfp4.safetensors",
+          "approx_gb": 12.83
+        }
+      },
+      "resolver": "tela_env.resolve-ref2va：按显存档位自动选官方 INT8 或官方 NVFP4；不静默使用本地 hybrid",
+      "allow_fallback": false
     },
     "upscaler": {
       "_note": "Tela 官方超分路线；不使用本地第三方 CLI，也不把任何外部工具写进 Skill 合同。0.5.4 未暴露 --upscaler，0.5.19+ 才可用。",
@@ -26,7 +63,31 @@
       "detail": 1.0,
       "interval": 15,
       "alternative": "seedvr2",
-      "cli": "tela render -i clip.mp4 --upscaler relayvsr -o clip_2x.mp4"
+      "cli": "tela render -i clip.mp4 --upscaler relayvsr:x2 -o clip_2x.mp4",
+      "enabled_by_default": false,
+      "min_tela_version": "0.5.19",
+      "source": "tela-native",
+      "quality_route": "seedvr2-7b",
+      "preserve_audio": true,
+      "preserve_fps": true,
+      "routes": {
+        "relayvsr": {
+          "default_scale": 2.0,
+          "supports_video": true,
+          "supports_image": true
+        },
+        "seedvr2": {
+          "default_scale": 2.0,
+          "supports_video": true,
+          "supports_image": true
+        },
+        "seedvr2-7b": {
+          "default_scale": 2.0,
+          "supports_video": true,
+          "supports_image": true
+        }
+      },
+      "quality_cli": "tela render -i clip.mp4 --upscaler seedvr2-7b:x2 -o clip_7b_2x.mp4"
     }
   },
   "model_dirs": {
@@ -210,7 +271,7 @@
   },
   "vram_guidance": {
     "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。预算只决定「用哪套工作流 / 权重档」，不决定切窗、不缩短时长、不降分辨率；真爆显存就让任务明确失败并报给用户（见 single_pass_policy）。实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
-    "_nvfp4_optional": "NVFP4 只在 RTX 50 系（sm_120 / sm_121）可用。16GB 物理显存档的 50 系默认选 Tela 原生 minimax-h3-ref2va-nvfp4（12.83GB，仅 Ref2VA / I2V / 单图；不覆盖 FL2VA）；其余显存档与 RTX 40 系、更老的 NVIDIA 卡、AMD 一律用普通 INT8 融合主干（8GB 档用同款主干的 w6a8）。ComfyUI 打包的 b25-49 融合 NVFP4 因 scale 布局不被 Tela 接受，auto_select=false，仅留作历史来源。NVFP4 受 requires_cc 120/121 约束，cc 为空的非 NVIDIA 设备直接拒绝",
+    "_nvfp4_optional": "NVFP4 只在 RTX 50 系（sm_120 / sm_121）可用。16GB 物理显存档的 50 系默认选 Tela 原生 minimax-h3-ref2va-nvfp4（12.83GB，仅 Ref2VA / I2V / 单图；不覆盖 FL2VA）；其余显存档与 RTX 40 系、更老的 NVIDIA 卡用官方 INT8 minimax_h3_ref2va_pruned_int8_convrot（8GB 档官方没有 Ref2VA，才用登记过的 w6a8 兼容档）。AMD 没有 Tela 官方 kernel，不在此列。ComfyUI 打包的 b25-49 融合 NVFP4 因 scale 布局不被 Tela 接受，auto_select=false，仅留作历史来源。NVFP4 受 requires_cc 120/121 约束，cc 为空的非 NVIDIA 设备直接拒绝",
     "single_pass_policy": {
       "_note": "TELA_LONG_VIDEO_POLICY（2026-12-12 修订）：15 秒不再是 Tela 的导演上限。single_pass 上限 651 帧（约 27.1 s）；更长走 windowed_long_video，窗口数由构建期计算。显存预算只决定工作流/权重档，不决定切窗或缩时长。",
       "windowing": "windowed_long_video_when_needed",
@@ -242,7 +303,7 @@
     },
     "12gb": {
       "budget": "8gb",
-      "profile": "int8 融合主干（默认）；显存告急时显式 --profile int4（INT4 为模式专用权重，不自动回落）",
+      "profile": "官方 INT8 minimax_h3_ref2va_pruned_int8_convrot（默认）；显存告急时显式 --profile int4（INT4 为模式专用权重，不自动回落）",
       "text_quant": "int8",
       "first_run": "0.4-0.6MP / 73 frames",
       "host_ram": "32GB+",
@@ -291,7 +352,10 @@
         "param": "--concept",
         "decision": "not_opened",
         "reason": "概念提示通道；0.5.4 上与参考图 / 首尾帧的组合行为未实测。",
-        "would_require": ["组合矩阵实测", "与 ref_image 槽的互斥规则"]
+        "would_require": [
+          "组合矩阵实测",
+          "与 ref_image 槽的互斥规则"
+        ]
       }
     }
   },
@@ -621,22 +685,27 @@
         },
         "conflicts": [
           "routes.cpp:195 超分必须走 upscaler 字段，不能塞进 model",
-          "routes.cpp:226-228 standalone 超分不支持多帧视频输出"
+          "部分 upscaler 不支持视频；RelayVSR / SeedVR2 / SeedVR2-7B 支持视频"
         ],
-        "consumed_by": null,
+        "consumed_by": [
+          "tools/tela_upscale.py（standalone：tela render -i ... --upscaler ...）",
+          "scripts/h3av.py upscale（默认 dry-run，--execute 才跑）",
+          "runner/run_all.py --upscale（合并后调用；默认 off）"
+        ],
         "workflow": null,
         "status": "unverified",
         "blocked_by": [
-          "0.5.4 未暴露超分入口（无 --upscaler）；0.5.19 才有 upscaler 字段",
-          "超分应作用于全片合成后的母版，逐段渲染会制造清晰度不一致"
+          "本机 0.5.4 未暴露 --upscaler；需 0.5.19+",
+          "超分只作用于全片合成后的母版，逐段渲染会制造清晰度不一致"
         ],
-        "note": "超分放错位置会让各段清晰度不一致，这是流程问题，不是参数问题。",
+        "note": "超分只放全片合并后。0.5.4 硬失败并提示升级；0.5.19+ 由 tools/tela_upscale.py 调 Tela 官方 --upscaler，不回退本地工具。",
         "upstream": {
           "version": "0.5.4",
           "supported": false,
-          "evidence": "0.5.4 render --help 无 --upscaler；超分入口未暴露（0.5.19 源码才有 upscaler 字段）",
+          "evidence": "0.5.4 render --help 无 --upscaler；0.5.19+ 才暴露；本包执行层已待命",
           "params": []
-        }
+        },
+        "introduced_in": "0.5.19"
       },
       "image.upscale": {
         "task_mode": "image.upscale",
@@ -658,20 +727,22 @@
         "conflicts": [
           "routes.cpp:195 必须走 upscaler 字段而不是 model"
         ],
-        "consumed_by": null,
+        "consumed_by": [
+          "tools/tela_upscale.py（standalone 图片超分；与视频共用执行层）"
+        ],
         "workflow": null,
         "status": "unverified",
         "blocked_by": [
-          "0.5.4 未暴露 --upscaler",
-          "没有图片超分的执行阶段"
+          "本机 0.5.4 未暴露 --upscaler；需 0.5.19+"
         ],
-        "note": "与 video.upscale 共用同一限制，但输出类型不同，不能互相替代。",
+        "note": "与 video.upscale 共用 Tela 官方 --upscaler，但输出类型不同；当前只登记，不做逐段图片超分。",
         "upstream": {
           "version": "0.5.4",
           "supported": false,
-          "evidence": "0.5.4 render --help 无 --upscaler；图片超分同样未暴露",
+          "evidence": "0.5.4 render --help 无 --upscaler；0.5.19+ 才暴露；本包执行层已待命",
           "params": []
-        }
+        },
+        "introduced_in": "0.5.19"
       },
       "video.control_guides": {
         "task_mode": "video.control_guides",
@@ -883,7 +954,7 @@
       "minimax-h3-ref2va-int4.safetensors"
     ],
     "never_auto_note": "按模式拆分的 INT4 仍不参与自动选模；NVFP4 只放行 Tela 原生的 ref2va 专用权重（minimax-h3-ref2va-nvfp4），ComfyUI 打包的 b25-49 融合 NVFP4 因 scale 布局不被 Tela 接受，已退出自动选模。FL2VA 需要显式 fl2va-nvfp4 或走 INT8 融合主干。",
-    "priority_note": "16GB 档（RTX 50 系）自动选 Tela 原生 minimax-h3-ref2va-nvfp4，覆盖 Ref2VA / I2V / 单图；其余显存档与 40 系 / AMD 继续 INT8 融合主干，8GB 档提前 W6A8。ComfyUI 打包的 minimax_h3_hybrid_*_nvfp4 不支持 Tela（CUTLASS 128x4 swizzled scale），不再自动选用；FL2VA 专用 NVFP4 仍需显式 --profile nvfp4。",
+    "priority_note": "16GB 档（RTX 50 系）自动选 Tela 原生 minimax-h3-ref2va-nvfp4，覆盖 Ref2VA / I2V / 单图；其余显存档与 40 系用官方 INT8 minimax_h3_ref2va_pruned_int8_convrot，8GB 档官方没有 Ref2VA 才用 W6A8；12GB+ 本地 hybrid 不再自动选。AMD 没有 Tela 官方 kernel，不在此列。ComfyUI 打包的 minimax_h3_hybrid_*_nvfp4 不支持 Tela（CUTLASS 128x4 swizzled scale），不再自动选用；FL2VA 专用 NVFP4 仍需显式 --profile nvfp4。",
     "notes": [
       "只从 tela doctor --json 的 models.checkpoints[] 取候选，文件名必须与条目完整文件名精确相等，不做模糊匹配",
       "候选必须在本文件（profiles.profiles 或 local_inventory）有登记条目，未登记一律拒绝",
@@ -956,7 +1027,10 @@
             121
           ],
           "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图",
-          "auto_select": true
+          "auto_select": true,
+          "official": true,
+          "lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch",
+          "lora_mode": "branch"
         },
         "image": {
           "file": "minimax-h3-image-nvfp4.safetensors",
@@ -1000,7 +1074,10 @@
           },
           "requires_cc": null,
           "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图",
-          "auto_select": true
+          "auto_select": true,
+          "official": true,
+          "lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch",
+          "lora_mode": "branch"
         },
         "image": {
           "file": "minimax-h3-image-int4.safetensors",
@@ -1021,10 +1098,10 @@
       }
     },
     "int8": {
-      "label": "INT8 融合主干（一份权重覆盖 T2VA / I2VA / FL2VA / L2VA / Ref2VA；默认方案）",
+      "label": "官方 INT8 Ref2VA（默认）；本地 INT8 融合主干仅作显式 fallback",
       "requires_cc": null,
       "quant": "dit=int8,vae-video-dec=int8",
-      "quant_note": "官方基线：INT8 全保真默认；采样 Pika 6 步 lcm / cfg=1.0 / shift=6:3 / 官方 knots，INT8 上 LoRA 用 :fold。用户 2026-12-09 指定的融合主干保留为本地 fallback，不作为官方默认。",
+      "quant_note": "官方 INT8 全保真默认；采样 Pika 6 步 lcm / cfg=1.0 / shift=6:3 / 官方 knots，INT8 上 LoRA 用 :fold。用户 2026-12-09 指定的融合主干保留为显式 fallback，auto_select=false，不作为官方默认。",
       "lora_mode": "fold",
       "checkpoints": {
         "ref2va": {
@@ -1042,7 +1119,33 @@
           "requires_cc": null,
           "covers": "T2VA / I2VA / FL2VA / L2VA / Ref2VA 五个模式；多参考视频、首帧图生视频、首尾帧、纯文本生成、--frames 1 静态图",
           "source": "local",
-          "auto_select": true
+          "auto_select": false,
+          "lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:fold",
+          "lora_mode": "fold"
+        },
+        "ref2va_official": {
+          "file": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "repo": "Comfy-Org/MiniMax-H3",
+          "path_in_repo": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "approx_gb": 21.0,
+          "format": "INT8",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "capabilities": {
+            "image": true,
+            "video": true,
+            "audio": true
+          },
+          "requires_cc": [
+            86,
+            89,
+            120
+          ],
+          "covers": "Ref2VA 多参考视频、I2V、--frames 1 静态图（官方 INT8 全保真）",
+          "source": "huggingface",
+          "official": true,
+          "auto_select": true,
+          "lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:fold",
+          "lora_mode": "fold"
         }
       }
     },
@@ -1076,13 +1179,13 @@
   },
   "templates": {
     "tela-video-ref2va.json": {
-      "checkpoint": "ref2va",
+      "checkpoint": "ref2va_official",
       "loras": [
         "pika_ref2va"
       ]
     },
     "tela-image.json": {
-      "checkpoint": "ref2va",
+      "checkpoint": "ref2va_official",
       "loras": [
         "pika_ref2va"
       ]
