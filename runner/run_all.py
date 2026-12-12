@@ -3223,6 +3223,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         # 不再让用户手删 .run_state.json。新代码已保证 submit 失败写 failed，
         # 所以此分支只处理旧版本留下的状态。
         log(f"{key} 上次留在 intent（无 prompt_id），判定未成功提交，自动重试")
+        e = None                     # 让下面的 else 走完整 render + submit；否则 pid 未绑定
     else:
         g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                    refs=refs, audio=audio, source_video=source_video, video_refs=video_refs,
