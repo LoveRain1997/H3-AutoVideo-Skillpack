@@ -7,7 +7,7 @@ DICI（Director Intent & Capability Interface）的规则文档。
 - `director-interface.md`：导演如何写能力请求，硬要求与降级边界。
 - `execution-boundary.md`：AI、脚本、Runner 各做什么。
 - `status-semantics.md`：四维能力状态与执行生命周期的区分。
-- `capability-audit.md`：0.27.0 全仓能力盘点、19 Skill / 76 工具归属与缺口。
+- `capability-audit.md`：0.27.1 全仓能力盘点、19 Skill / 88 工具归属与缺口。
 
 实现入口：
 

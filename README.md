@@ -6,7 +6,7 @@
 
 **舞蹈 MV · 短剧 · 动作迁移 · Galgame 视觉小说** ｜ 另含故事开发、图片分析、音乐分析、参考权责映射与提示词完整性审查。
 
-**版本**：见 [VERSION.json](VERSION.json)（当前 `0.27.0`）｜ **仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **完整用户模板**：[USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)
+**版本**：见 [VERSION.json](VERSION.json)（当前 `0.27.1`）｜ **仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **完整用户模板**：[USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)
 
 ---
 
