@@ -104,3 +104,7 @@ description: Compose a complete H3 dance from the full motion library, the music
 - [ ] 圈数、轴向、时间窗清楚；无音频时不出现 BPM/歌词/`<Audio N>`
 - [ ] 全部写完后跑一次 `python scripts/h3av.py check --project <项目根> --stage prompts`，按每条 ERROR 的 Path/Reason/Action 修改；PASS 才算阶段完成（格式层单独 PASS 不算）
 
+## DICI 能力接口
+
+`creative.dance_choreography` · 输入 `music_analysis` / `director_intent` · 输出 `choreography` · 不拥有镜头设计、资产生成、模型运行时选择。动作链与节拍是创作产物；导演通过能力请求调用，不把动作链写成执行节点或模板参数。
+

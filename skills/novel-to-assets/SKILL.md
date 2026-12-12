@@ -44,3 +44,14 @@ description: Extract characters, scenes and props from a novel into generation-r
 - 资产写进 `project.json` 的 `assets[]`（schema 见 `schemas/project.schema.json`）。`assets[]` 是资产清单，不是每次都要重生成的队列：已有图的资产写 `file` / `sha256`，并在 `reference-map.json` / `ref_files`（或段级 `ref_assets`）登记为执行输入；只有缺图且用户同意时才把该资产留给图片生成流。
 - 剧情节段交给 `skills/drama-director/SKILL.md`：节段 id 记入 `task/drama/drama-plan.json` 各场的 `source_segment_refs`，戏剧内容展开为各场戏的 `beats`。
 - `project.json.scenes[]`（段 id、`seconds`、`ref_assets`、`prompt`）在 drama-director 之后才产生：每项是一个 Job，与计划里的 `jobs[]` 一一对应，提示词由 `skills/h3-multimodal-prompt/SKILL.md` 逐 Job 编写。每段 `ref_assets` 只能引用已定义的资产 id，否则 run_all.py 会指名报错。
+
+## DICI 能力接口
+
+| 项 | 内容 |
+|---|---|
+| capabilities | `creative.story_to_assets`、`visual.asset_inventory` |
+| input_contract | `story_text` |
+| output_contract | `asset_inventory`、`drama_segments` |
+| does_not_own | 镜头设计、图像生成、模型运行时选择、付费授权 |
+
+资产清单是能力请求的输入，不是能力请求本身。需要成组角色/场景/道具或开场关键帧时，交给 `asset-art-director`；需要把某张图变成硬首帧或普通软参考时，写进 `capability-requests.json` 由 `reference-mapper` 登记，不在本 Skill 里直接写执行槽位。

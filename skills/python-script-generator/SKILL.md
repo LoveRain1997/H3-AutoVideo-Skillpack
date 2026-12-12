@@ -118,4 +118,12 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 - `workflows[].source` 支持 `skillpack://<仓库相对路径>`（如 `skillpack://templates/tela/tela-video-ref2va.json`），直接引用包内模板，配置里因此不带任何机器路径；解析不到就构建失败。Tela 路线统一用 `skillpack://` 引用，但模板要按 `generation_strategy.mode` / `job.h3_mode` 选 `ref2va` / `i2va` / `l2va` / `fl2va`，不能一律写 `ref2va`。
 - 实测：13 段短剧与 11 段舞蹈（首段加续接）两个真实任务的 `project.json` 均已用「模板加配置」逐键复现；动作迁移与资产生图路径有测试覆盖、未经完整实跑。Tela 路线（三份示例经构建模板落盘）有测试覆盖，**未经真机实跑**。
 
+## 能力接口（DICI）与脚本边界
+
+- **AI 负责**：`domain plan`、`reference-map`、`task/capability-requests.json`、模型决策（`task/model-plan.json`）、H3 prompts。
+- **脚本负责**：`task/capability-resolution.json`（`h3av capability resolve`）、`build-config.json`（`h3av config generate`）、`project.json`、工作流实际参数与参数快照。
+- **Runner 负责**：校验、加载、逐 Job 执行、模型切换、合并与运行证据。
+
+`task/capability-resolution.json` 的硬要求必须全部 `satisfied`；`blocked` / `unknown` / `needs_confirmation` 不得进入编译。脚本不判断怎么拍、怎么跳、人物怎么表演，也不替导演改写能力请求。找不到工作流映射时报告缺失实现，不让导演编造节点号。
+
 

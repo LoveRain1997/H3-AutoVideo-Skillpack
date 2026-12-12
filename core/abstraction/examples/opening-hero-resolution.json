@@ -1,0 +1,69 @@
+{
+  "schema": "capability-resolution/v1",
+  "catalog_version": "1.0.0",
+  "project_id": "demo-opening-hero",
+  "job_id": "S01",
+  "requests": [
+    {
+      "request_id": "open-01",
+      "capability_id": "visual.opening_hero_keyframe",
+      "necessity": "hard",
+      "outcome": "satisfied",
+      "selected": {
+        "implementation_id": "impl.opening_hero.skill",
+        "kind": "skill",
+        "provider": "asset-art-director",
+        "path": "skills/asset-art-director/SKILL.md",
+        "status": {
+          "technical": "native",
+          "evidence": "source_verified",
+          "executable": "ready",
+          "policy": "allowed"
+        },
+        "approval_required": false
+      },
+      "alternatives": [
+        "impl.opening_hero.knowledge"
+      ],
+      "missing": [],
+      "produced": [
+        "opening_keyframe_asset"
+      ],
+      "notes": []
+    },
+    {
+      "request_id": "open-ff-01",
+      "capability_id": "video.condition.first_frame",
+      "necessity": "hard",
+      "outcome": "satisfied",
+      "selected": {
+        "implementation_id": "impl.first_frame.build",
+        "kind": "script",
+        "provider": "templates/build.py",
+        "path": "templates/build.py",
+        "status": {
+          "technical": "native",
+          "evidence": "source_verified",
+          "executable": "ready",
+          "policy": "allowed"
+        },
+        "approval_required": false
+      },
+      "alternatives": [],
+      "missing": [],
+      "produced": [
+        "first_frame_condition"
+      ],
+      "notes": []
+    }
+  ],
+  "summary": {
+    "satisfied": 2,
+    "degraded": 0,
+    "blocked": 0,
+    "unknown": 0,
+    "needs_confirmation": 0,
+    "hard_blocked": false
+  },
+  "warnings": []
+}

@@ -22,6 +22,7 @@
 | 命中条件 | 必须做 | 读哪里 |
 |---|---|---|
 | 任何任务（第一步） | 判定 `mode`；判不出就停下问用户，**不许猜** | `skills/intent-router/SKILL.md` |
+| 导演要把创作效果交给功能 Skill / 执行层（开场特写、身份锚点、首帧、参考权责、模型路线、后期等） | 先写 `task/capability-requests.json`（能力 ID、硬/偏好、输入资产、产物、下游），再运行 `python scripts/h3av.py capability resolve`；导演文件只依赖能力接口，不写节点号、工作流文件名或引擎参数 | `core/abstraction/README.md`、`references/capability-abstraction/director-interface.md`、`core/schemas/capability-request.schema.json` |
 | 只有一句话创意/人物/世界观/片段，或用户要写小说、剧本、原创互动故事，尚无完整文本 | 先走故事开发，不判视频 mode、不写 `project.json`、不列 Job、不判引擎；先理解创意 → 2–3 个方向 → 一个高影响问题 → 故事核心 → 按媒介写作；交棒必须带 `story/00-package.md`（含路由记录） | `skills/story-developer/SKILL.md`、`references/creator-interview-protocol.md` |
 | 用户要求全自动 / 无人值守 / 不要打断 / 直接做完 | **仍按上一条完整走故事开发与后续阶段**；只取消等待，改为 AI 自问自答高影响问题、选择方向并记录假设与风险；不得把“未获用户确认”写成“已确认” | `skills/intent-router/SKILL.md` §故事开发预路由、`references/creator-interview-protocol.md` §3.1 |
 | 任务需要导演判断：问“为什么这样拍 / 走位怎么走 / 多人对话怎么不越轴 / 表演怎么落地 / 剪辑和声音为什么在这里” | 先读判断层，作出选择；再把选择写进业务线现有 Schema，**不新建第二套导演 JSON、不新增 Gate** | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` |
@@ -66,6 +67,10 @@ AGENT_START_HERE → intent-router 判定任务类型
    └─ creative_os    → creative-orchestrator 总控：primary + supporting domains 判定
                           → Core 初始化与校验（user-contract / canon / reference / asset registry）
                           → 按路由表进领域导演 → 审批门 → 执行前三查 → 评审闭环
+   ↓
+DICI 能力交接：领域导演写 task/capability-requests.json
+   → h3av capability resolve → task/capability-resolution.json
+   → 功能 Skill / 脚本按已登记实现执行（换实现不改导演文件）
    ↓
 共享交付层：工作流分析或 Tela 模板选择（按需）→ 引擎服务启动（按需）→ Runner 执行（按需）→ 成片/交付
 ```

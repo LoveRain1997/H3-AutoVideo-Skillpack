@@ -50,3 +50,14 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 
 （历史：本节原先引用某台开发机上旧 ComfyUI 工作台目录里的一份 WORKFLOW-ADAPT-PLAYBOOK.md §6——该目录随安装清理已散佚，经验要点已并入上述仓库机制，2026-12-06 改为仓库内引用。分发件禁止引用任何机器特定路径。）
 
+## DICI 能力接口
+
+| 项 | 内容 |
+|---|---|
+| capabilities | `execution.workflow_analysis` |
+| input_contract | `comfyui_api_workflow` |
+| output_contract | `workflow_facts` |
+| does_not_own | 导演计划、模型路线选择、能力请求的硬/偏好裁决 |
+
+本 Skill 是**执行适配层的工作流分析功能**，不是导演必须学习的工作流配置知识。导演只需在能力请求里说“这段需要人物参考图、音频条件和视频输出”；本 Skill 负责找实际节点与输入槽，脚本负责验证映射。找不到映射时报告缺少实现，不编造节点号，也不把工作流文件名写回导演文件。
+

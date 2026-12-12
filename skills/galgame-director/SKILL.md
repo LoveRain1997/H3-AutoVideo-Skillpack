@@ -280,3 +280,7 @@ python scripts/h3av.py check --project . --stage design   # 母版结构门等�
 - G9 导出质量门（2026-12-03）：导出 Ren'Py `script.rpy`（UI「导出 .rpy」按钮 / `GET /api/export`）必须通过 `renpy_export_selfcheck()`——label start 唯一、jump 无悬空、image 全部有 define、menu/return 数量与节点结构一致、无孤立 label；不通过返回 422 并列明问题，绝不交付半残脚本。
 - G10 艺术自检（提示词成稿之后、提交之前）：投喂只有两样——`core/quality/director-stand.md` 的 `## 视觉小说导演台` + `prompts/sceneNN.md` 全部提示词，由 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route galgame --project <项目目录> --write` 落成 `task/review-request.md`（单份自足、全文内嵌，不带 JSON、背景设定、资产清单）。交另一个 AI 会话一次读完、一次列全，回执固定 `task/art-review.md`，首行第几轮：只做艺术判断，不评分不编号不建字段；一行一条「哪个场景／原句／哪里不对／改成什么方向」；末句写能不能往下走。结构格式（G7/G11）无错不等于艺术通过。
 
+## 能力交接（DICI）
+
+Galgame 的路线节点、分支与演出计划仍由本 Skill 负责；需要背景图、角色立绘、场景变体或配音等能力时，写 `task/capability-requests.json` 并走 `python scripts/h3av.py capability resolve`。视觉小说不因调用 DICI 就强制进入 H3 视频工程，也不把 `project.json`、Tela/CF 节点或模型路线写进 `galgame.json`。
+

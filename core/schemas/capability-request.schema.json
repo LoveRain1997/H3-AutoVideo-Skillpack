@@ -1,0 +1,106 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/capability-request.schema.json",
+  "title": "Director capability request (capability-request/v1)",
+  "description": "导演与功能 Skill 之间的统一能力语义。只写创作需求、要求等级、输入资产与下游用途；不写模型名、节点号、工作流文件名或引擎参数。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "requests"],
+  "properties": {
+    "schema": {"const": "capability-request/v1"},
+    "project_id": {"type": ["string", "null"]},
+    "job_id": {"type": ["string", "null"], "description": "可选；整份请求只针对一个 Job 时写在这里"},
+    "requests": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/definitions/request"}
+    }
+  },
+  "definitions": {
+    "necessity": {"enum": ["hard", "preferred", "optional"]},
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {"type": "string"},
+        "scene_id": {"type": "string"},
+        "segment_id": {"type": "string"},
+        "shot_id": {"type": "string"}
+      }
+    },
+    "asset_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asset_id"],
+      "properties": {
+        "asset_id": {"type": "string"},
+        "role": {"type": "string"},
+        "path": {"type": "string"},
+        "required": {"type": "boolean", "default": true}
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capability_id", "necessity"],
+      "properties": {
+        "request_id": {"type": "string", "description": "可选；缺省由解析器生成 req-01"},
+        "capability_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+          "description": "能力目录中的稳定 ID，如 visual.opening_hero_keyframe"
+        },
+        "necessity": {"$ref": "#/definitions/necessity"},
+        "scope": {"$ref": "#/definitions/scope"},
+        "purpose": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "audience_effect": {"type": "string"},
+            "director_note": {"type": "string"}
+          }
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "按能力名分组的输入；值可为 asset_ref、asset_ref 数组或普通标量。",
+          "properties": {
+            "identity_reference": {"type": "array", "items": {"$ref": "#/definitions/asset_ref"}},
+            "costume_reference": {"type": "array", "items": {"$ref": "#/definitions/asset_ref"}},
+            "scene_reference": {"type": "array", "items": {"$ref": "#/definitions/asset_ref"}},
+            "pose_reference": {"type": "array", "items": {"$ref": "#/definitions/asset_ref"}},
+            "opening_keyframe": {"$ref": "#/definitions/asset_ref"},
+            "source_video": {"$ref": "#/definitions/asset_ref"},
+            "audio": {"$ref": "#/definitions/asset_ref"},
+            "prompt": {"type": "string"},
+            "text": {"type": "string"}
+          }
+        },
+        "requirements": {
+          "type": "object",
+          "additionalProperties": {"type": ["string", "boolean", "number"]},
+          "description": "要求等级或质量档；常用 hard/preferred/optional/director_controlled/forbidden，也允许 high/medium 等质量词。"
+        },
+        "outputs": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "标准产物名，如 opening_keyframe_asset / first_frame_condition"
+        },
+        "downstream": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "下游能力 ID 或消费方，如 video.condition.first_frame"
+        },
+        "fallback": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow_soft_reference": {"type": "boolean", "default": false},
+            "allow_degraded": {"type": "boolean", "default": false},
+            "note": {"type": "string"}
+          }
+        }
+      }
+    }
+  }
+}

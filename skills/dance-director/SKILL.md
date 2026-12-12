@@ -231,3 +231,9 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 | reconstruct_from_video | 源视频+素材 | 证据化重建；默认不切源视频/音频 |
 | analyze_image_only | 仅图 | 只分析不生成；不虚构未出现的运动 |
 不同 task_type 选择不同工具与产物，不得用单一 mode=dance 兼容所有流程。
+
+## 能力交接（DICI）
+
+导演计划成立后，把需要功能 Skill / 执行层兑现的部分写成 `task/capability-requests.json`：编舞、摄影、音乐分析、身份锚点、开场特写、参考映射、首帧/软参考、模型路线、字幕/合并等。每条只写 `capability_id`、`hard/preferred/optional`、输入资产、标准产物与下游，不写 ComfyUI 节点、Tela 模板、工作流文件名或 `build-config` 字段。
+
+运行 `python scripts/h3av.py capability resolve --request task/capability-requests.json --out task/capability-resolution.json --strict`。`hard_blocked=true` 时不得进入提示词或编译；`blocked/unknown/needs_confirmation` 必须先补能力、换实现或让用户裁决。舞蹈导演保留编舞、镜头、剪辑和表演的创作主权，不替功能 Skill 决定内部实现。

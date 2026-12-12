@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/capability-resolution.schema.json",
+  "title": "Capability resolution (capability-resolution/v1)",
+  "description": "Resolver 对 capability-request/v1 的确定性回答。只选择已登记的 Skill/脚本实现，不做艺术判断，不写 build-config。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "catalog_version", "requests", "summary"],
+  "properties": {
+    "schema": {"const": "capability-resolution/v1"},
+    "catalog_version": {"type": "string"},
+    "project_id": {"type": ["string", "null"]},
+    "job_id": {"type": ["string", "null"]},
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["request_id", "capability_id", "necessity", "outcome"],
+        "properties": {
+          "request_id": {"type": "string"},
+          "capability_id": {"type": "string"},
+          "necessity": {"enum": ["hard", "preferred", "optional"]},
+          "outcome": {"enum": ["satisfied", "degraded", "blocked", "unknown", "needs_confirmation"]},
+          "selected": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "implementation_id": {"type": "string"},
+              "kind": {"enum": ["skill", "script", "doc", "engine"]},
+              "provider": {"type": "string"},
+              "path": {"type": ["string", "null"]},
+              "status": {"$ref": "#/definitions/status"},
+              "approval_required": {"type": "boolean"}
+            }
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "missing": {"type": "array", "items": {"type": "string"}},
+          "produced": {"type": "array", "items": {"type": "string"}},
+          "notes": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["satisfied", "degraded", "blocked", "unknown", "needs_confirmation"],
+      "properties": {
+        "satisfied": {"type": "integer", "minimum": 0},
+        "degraded": {"type": "integer", "minimum": 0},
+        "blocked": {"type": "integer", "minimum": 0},
+        "unknown": {"type": "integer", "minimum": 0},
+        "needs_confirmation": {"type": "integer", "minimum": 0},
+        "hard_blocked": {"type": "boolean"}
+      }
+    },
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  },
+  "definitions": {
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["technical", "evidence", "executable", "policy"],
+      "properties": {
+        "technical": {"enum": ["native", "derived", "limited", "unsupported", "unknown"]},
+        "evidence": {"enum": ["documented", "source_verified", "runtime_verified", "visual_verified", "none"]},
+        "executable": {"enum": ["ready", "needs_derivation", "unavailable", "unknown"]},
+        "policy": {"enum": ["allowed", "denied", "unconfirmed"]}
+      }
+    }
+  }
+}

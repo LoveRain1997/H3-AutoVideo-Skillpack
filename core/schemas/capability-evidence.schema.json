@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/capability-evidence.schema.json",
+  "title": "Capability evidence (capability-evidence/v1)",
+  "description": "一次能力兑现的证据记录；不替代 execution-record，也不把 READY/GENERATED/FAILED/NOT_RUN 混进能力状态。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "capability_id", "implementation_id", "status"],
+  "properties": {
+    "schema": {"const": "capability-evidence/v1"},
+    "capability_id": {"type": "string"},
+    "implementation_id": {"type": "string"},
+    "request_id": {"type": ["string", "null"]},
+    "run_id": {"type": ["string", "null"]},
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["technical", "evidence", "executable", "policy"],
+      "properties": {
+        "technical": {"enum": ["native", "derived", "limited", "unsupported", "unknown"]},
+        "evidence": {"enum": ["documented", "source_verified", "runtime_verified", "visual_verified", "none"]},
+        "executable": {"enum": ["ready", "needs_derivation", "unavailable", "unknown"]},
+        "policy": {"enum": ["allowed", "denied", "unconfirmed"]}
+      }
+    },
+    "evidence_refs": {"type": "array", "items": {"type": "string"}},
+    "artifacts": {"type": "array", "items": {"type": "string"}},
+    "notes": {"type": "array", "items": {"type": "string"}}
+  }
+}

@@ -341,3 +341,14 @@ Failures become `review-report/v2` findings (dimension + severity + evidence loc
 - **A voice from behind a subjective camera**: `the man whose eyes the camera is (S1) says, off-screen, <d>...</d>`. The speaker gets no `<Subject N>` unless a reference asset defines him.
 - **Ambiguous constraints are settled by asking the user, not by default.** When a user constraint can be read more than one way (`the man does not appear`: may his hands enter a first-person frame?), write the reading you used into the plan and list it as an explicit question in the delivery summary.
 
+## DICI capability interface
+
+| Item | Value |
+|---|---|
+| capabilities | `review.h3_prompt` |
+| input_contract | `director_plan`, `reference_resolution`, `model_plan` |
+| output_contract | `job_prompts`, `prompt_audit` |
+| does_not_own | shot design, asset generation, engine switching, model routing |
+
+Write prompts only after `capability-resolution.json` has no hard blocker. A `<Picture N>` slot means a soft reference; a native first frame appears in `frame_conditions`, not as another Picture. Do not turn a resolved soft reference into a claim that the first frame is locked.
+

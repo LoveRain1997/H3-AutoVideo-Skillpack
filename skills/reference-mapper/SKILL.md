@@ -332,4 +332,16 @@ non_diegetic_music: [配乐；无则 explicit silence]
 
 **三层锚定记忆法**：WHO（谁是谁：独立编号+五官/发型/服装/体型）→ WHERE（谁在哪里：初始站位/前后/距离/遮挡/互动）→ WHEN（动作之后是否同一个人：跨镜头/跨动作/跨场景的身份连续性）。
 
+## DICI 能力接口
+
+| 项 | 内容 |
+|---|---|
+| capabilities | `reference.authority_mapping`、`video.condition.first_frame`、`video.condition.soft_reference`、`video.condition.timed_keyframe`、`video.condition.runtime_ref` |
+| input_contract | `asset_inventory`、`director_intent` |
+| output_contract | `reference_map`、`reference_resolution` |
+| script_dependencies | `templates/build.py` |
+| does_not_own | 资产生成、模型运行时选择、镜头设计、付费授权 |
+
+导演请求 `video.condition.first_frame` 时，本 Skill 只登记开场图的身份权与开场姿态权；能否成为原生首帧由模型 Profile 和构建器共同校验。请求 `video.condition.soft_reference` 时只能登记为普通 Picture，不得对用户声称“第一帧已锁定”。两种语义必须在 `reference-map` 分条登记、分别接线。
+
 

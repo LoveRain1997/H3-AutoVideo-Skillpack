@@ -1,0 +1,51 @@
+{
+  "schema": "capability-request/v1",
+  "project_id": "demo-opening-hero",
+  "job_id": "S01",
+  "requests": [
+    {
+      "request_id": "open-01",
+      "capability_id": "visual.opening_hero_keyframe",
+      "necessity": "hard",
+      "scope": {"job_id": "S01"},
+      "purpose": {
+        "audience_effect": "一个安静但危险的脸部特写，观众先看到眼睛",
+        "director_note": "不要笑；眼神先看镜头，再偏离"
+      },
+      "inputs": {
+        "identity_reference": [
+          {"asset_id": "character_anchor_01", "role": "identity_costume"}
+        ],
+        "scene_reference": [
+          {"asset_id": "bedroom_scene_01", "role": "environment"}
+        ]
+      },
+      "requirements": {
+        "identity_preservation": "hard",
+        "costume_preservation": "hard",
+        "pose_design": "director_controlled",
+        "composition": "director_controlled",
+        "output_quality": "high"
+      },
+      "outputs": ["opening_keyframe_asset"],
+      "downstream": ["video.condition.first_frame"],
+      "fallback": {"allow_soft_reference": false}
+    },
+    {
+      "request_id": "open-ff-01",
+      "capability_id": "video.condition.first_frame",
+      "necessity": "hard",
+      "scope": {"job_id": "S01"},
+      "purpose": {"audience_effect": "视频从开场图的第一帧开始"},
+      "inputs": {
+        "opening_keyframe": {
+          "asset_id": "opening_keyframe_01",
+          "role": "opening_hero_keyframe"
+        }
+      },
+      "requirements": {"frame_lock": "hard"},
+      "outputs": ["first_frame_condition"],
+      "fallback": {"allow_soft_reference": false}
+    }
+  ]
+}

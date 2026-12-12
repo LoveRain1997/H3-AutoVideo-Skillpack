@@ -23,6 +23,17 @@ P8-D2 的只读事实视图。它把**既有来源**放在一起核对，不定�
 
 `allowed` 独立于状态：能力可能存在但执行政策不允许（如末帧图片续接）。`verification_level` 独立于状态：`static_evidence` / `runner_path_confirmed` / `dry_run_confirmed` / `end_to_end_verified`，静态接线不冒充真实出片。
 
+## 与 DICI 的关系
+
+DICI 的 `capability-resolution.json` 回答“导演要的能力由哪个 Skill/脚本实现”，本文件的 `compiled-execution-context/v1` 回答“当前工程的工作流/模板/Runner 能否真正兑现某个执行能力”。两者不合并：
+
+- 能力目录选实现，不选引擎；
+- 执行快照给事实，不做创作裁决；
+- DICI 的 `technical/evidence/executable/policy` 四维是对现有 `status/allowed/verification_level` 的投影，不新增第二套运行时状态；
+- `READY/GENERATED/FAILED/NOT_RUN` 仍只属于执行证据，见下文。
+
+需要把“导演请求 + 当前引擎事实”放在一起判断时，先用 `h3av capability resolve` 过滤实现，再用 `tools/director_capability_match.py` 对目标工作流 scope 做执行匹配。
+
 ## 使用
 
 ```bash
