@@ -6,7 +6,7 @@
   "git": {
     "repository": "LoveRain1997/H3-AutoVideo-Skillpack",
     "ref": "main",
-    "source_commit": "21b227d5a59025217e97c3747eeed69237fced8d",
+    "source_commit": "d446797",
     "_note": "source_commit = the release source baseline this version describes; updated at release build time. The packaging commit itself is always one step ahead (self-reference is impossible). Consumers read source_commit; the legacy 'commit' key was removed."
   },
   "min_core_version": "1.0.0",
