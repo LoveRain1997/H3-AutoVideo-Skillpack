@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "anchor-review.schema.json",
+  "title": "Anchor semantic review receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "plan_sha256", "reviewer", "anchors"],
+  "properties": {
+    "schema": {"const": "anchor-review/v1"},
+    "plan_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "reviewer": {
+      "type": "object",
+      "required": ["kind", "reviewed_at"],
+      "properties": {
+        "kind": {"enum": ["independent_ai", "human"]},
+        "session": {"type": "string"},
+        "reviewed_at": {"type": "string"}
+      }
+    },
+    "anchors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["anchor_id", "anchor_sha256", "verdict", "issues"],
+        "properties": {
+          "anchor_id": {"type": "string"},
+          "anchor_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "verdict": {"enum": ["PASS", "FAIL"]},
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["code", "detail"],
+              "properties": {
+                "code": {"type": "string"},
+                "detail": {"type": "string"},
+                "suggested_fix": {"type": "string"}
+              }
+            }
+          },
+          "notes": {"type": "string"}
+        }
+      }
+    }
+  }
+}

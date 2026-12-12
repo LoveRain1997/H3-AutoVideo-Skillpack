@@ -646,6 +646,8 @@ def main() -> int:
     ap.add_argument("workflow", help="API 格式工作流 JSON")
     ap.add_argument("--out", required=True, help="输出路径（禁止覆盖原文件）")
     ap.add_argument("--decision", help="task/lora_decision.json（正式入口，唯一授权来源）")
+    ap.add_argument("--runtime-record",
+                    help="lora-runtime/v1 兼容记录；给出时状态必须是 VERIFIED / COMPATIBLE_PRUNED")
     ap.add_argument("--loras-dir", help="核对 lora_file 是否存在、按路径判重")
     ap.add_argument("--manual", action="store_true", help="显式进入调试模式（绕过决策门）")
     ap.add_argument("--lora", help="调试模式：LoRA 文件名")
@@ -669,6 +671,15 @@ def main() -> int:
     try:
         graph = load_graph(a.workflow)
         entries, notes = collect_entries(a)
+        if a.runtime_record:
+            import lora_compat
+            rec = json.loads(Path(a.runtime_record).read_text(encoding="utf-8"))
+            ok, status = lora_compat.can_write(rec)
+            if not ok:
+                raise WriteError(
+                    "LORA_RUNTIME_REJECTED",
+                    f"{a.runtime_record} 状态 {status}：宿主层未通过，禁止写入；"
+                    "先用 lora_compat/lora_prune 生成可加载的派生记录")
         nid, adapter = resolve_target(graph, a.node)
         if a.replace and not isinstance(adapter, ModelOnlyAdapter):
             raise WriteError("REPLACE_UNSUPPORTED",

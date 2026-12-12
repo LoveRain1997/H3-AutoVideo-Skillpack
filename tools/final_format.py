@@ -25,6 +25,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from h3_rules.prompt_contract import parse_prompt  # noqa: E402
+from h3_rules import syntax  # noqa: E402
+from h3_rules import anchor  # noqa: E402
 
 REQUIRED_RE2VA = ["subject_definitions", "summary", "retention_analysis",
                   "detailed_description", "overall_soundscape", "non_diegetic_music"]
@@ -172,6 +174,15 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         plan_doc = json.loads(plan.read_text(encoding="utf-8"))
         jobs = [j for sc in plan_doc.get("scenes", []) for j in sc.get("jobs", [])]
         plan_checks(plan_doc, r)
+        anchor_jobs = [j for j in jobs if isinstance(j.get("handoff_in"), dict)
+                       and isinstance(j.get("handoff_out"), dict)]
+        if anchor_jobs:
+            anchor_issues = anchor.check_chain(anchor_jobs)
+            if anchor_issues:
+                r.fail("anchor-chain", "; ".join(i["message"] for i in anchor_issues[:4]),
+                       "E_ANCHOR_CHAIN")
+            else:
+                r.ok("anchor-chain", "handoff anchors are non-empty and chained")
     prompts, files, pat = collect_prompts(root, prompts)
     if not files:
         if plan_doc is not None:
@@ -345,6 +356,13 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         subs = set(re.findall(r"<Subject (\d+)>", body))
         if len(subs) > 1 and not re.search(r"<Subject 2>( is| supplies| —)", body):
             label_bad.append(f"{f.stem}: multiple subjects without a role for <Subject 2>")
+        parsed_subjects = syntax.parse_subjects(body)
+        if parsed_subjects.duplicates:
+            label_bad.append(f"{f.stem}: duplicate <Subject N> definition "
+                             f"{parsed_subjects.duplicates}")
+        if parsed_subjects.undefined_refs:
+            label_bad.append(f"{f.stem}: undefined <Subject N> "
+                             f"{parsed_subjects.undefined_refs}")
     if label_bad:
         r.fail("labels", "; ".join(label_bad[:4]), "E_LABEL_ROLE")
     else:
@@ -609,6 +627,29 @@ def decisions_checks(decisions: Path, profiles: Path, r: R,
         r.fail("decisions-summary", detail, "E_DECISIONS_SUMMARY")
     else:
         r.ok("decisions-summary", "summary 计数与实际条目一致")
+
+    # 0.17 执行状态：decision 只表达意图，execution_status 才表示真的落地。
+    exec_values = {"APPLIED", "SKIPPED", "DEFERRED"}
+    bad_exec = []
+    exec_count = 0
+    for section in ("boundaries", "reference_frames", "visual_effects", "lora"):
+        for i, item in enumerate(doc.get(section) or []):
+            if not isinstance(item, dict):
+                continue
+            status = item.get("execution_status")
+            if status is None:
+                continue
+            exec_count += 1
+            if str(status).upper() not in exec_values:
+                bad_exec.append(f"{section}[{i}]={status}")
+    if bad_exec:
+        r.fail("decisions-execution", "非法 execution_status：" + "、".join(bad_exec[:5]),
+               "E_DECISION_EXECUTION_STATUS")
+    elif exec_count == 0:
+        r.note("decisions-execution", "没有 execution_status；旧文件不据此判失败",
+               "N_DECISION_STATUS_ABSENT")
+    else:
+        r.ok("decisions-execution", f"{exec_count} 条执行状态合法")
 
     # 能力声明 vs 引擎能力位 + 真实工作流/模板证据
     project_engine = ""

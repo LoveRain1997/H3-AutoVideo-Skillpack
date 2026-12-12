@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lora-runtime.schema.json",
+  "title": "LoRA runtime compatibility record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "lora", "engine", "checkpoint", "quant", "load_mode", "status"],
+  "properties": {
+    "schema": {"const": "lora-runtime/v1"},
+    "lora": {
+      "type": "object",
+      "required": ["path", "target_prefixes"],
+      "properties": {
+        "path": {"type": "string"},
+        "sha256": {"type": ["string", "null"]},
+        "tensor_count": {"type": ["integer", "null"]},
+        "target_prefixes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "engine": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"const": "tela"},
+        "version": {"type": "string"},
+        "binary_path": {"type": "string"},
+        "binary_sha256": {"type": ["string", "null"]},
+        "host_linear_registry_sha256": {"type": "string"}
+      }
+    },
+    "checkpoint": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string"},
+        "sha256": {"type": ["string", "null"]}
+      }
+    },
+    "quant": {"type": "string"},
+    "load_mode": {"type": "string"},
+    "status": {
+      "enum": ["VERIFIED", "UNSUPPORTED_TARGET", "COMPATIBLE_PRUNED",
+               "UNVERIFIED_RUNTIME", "LOAD_FAILED"]
+    },
+    "unsupported_targets": {"type": "array", "items": {"type": "string"}},
+    "pruned": {"type": "boolean"},
+    "evidence": {"type": "array", "items": {"type": "string"}},
+    "checked_at": {"type": "string"}
+  }
+}

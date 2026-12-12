@@ -313,8 +313,9 @@ def test_project_create_records_route(tmp_path):
     assert cfg["engine"] == "comfyui", cfg          # 探测关闭 → 不许写 tela
     assert cfg["engine_route"]["source"] == "capability_fallback"
     assert any("runtime" in x for x in cfg["engine_route"]["reasons"])
-    assert cfg["engine_lock"]["schema"] == "engine-lock/v1"
-    assert cfg["engine_lock"]["locked"] is True
+    assert cfg["engine_lock"]["schema"] == "engine-lock/v2"
+    assert cfg["engine_lock"]["locked"] is False
+    assert cfg["engine_lock"]["status"] == "PROVISIONAL"
     assert cfg["engine_lock"]["selected_by"] == "capability_fallback"
     steps = (tmp_path / "p" / "NEXT_STEPS.md").read_text(encoding="utf-8")
     assert "引擎已按确认结果为" in steps

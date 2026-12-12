@@ -1061,6 +1061,87 @@
       ]
     }
   },
+  "lora_host_linears": {
+    "schema": "tela-lora-host-linears/v1",
+    "versions": {
+      "0.5.4": {
+        "recognized_tensor_prefixes": [
+          "diffusion_model.blocks.",
+          "diffusion_model.token_refiner.blocks.",
+          "diffusion_model.condition_proj",
+          "diffusion_model.audio_patch_proj",
+          "diffusion_model.final_layer.audio_out"
+        ],
+        "registered_host_linears": [
+          "diffusion_model.blocks.*",
+          "diffusion_model.token_refiner.blocks.*",
+          "diffusion_model.condition_proj"
+        ],
+        "implemented_load_handlers": [
+          "diffusion_model.blocks.*",
+          "diffusion_model.token_refiner.blocks.*",
+          "diffusion_model.condition_proj"
+        ],
+        "evidence": {
+          "source": "tela v0.5.4 native/src/models/h3/dit.cpp#L628-L636",
+          "note": "lora_policy 识别 audio 前缀，但 linears() 未注册宿主层"
+        },
+        "tested_binary_sha256": []
+      },
+      "0.5.18": {
+        "recognized_tensor_prefixes": [
+          "diffusion_model.blocks.",
+          "diffusion_model.token_refiner.blocks.",
+          "diffusion_model.condition_proj",
+          "diffusion_model.audio_patch_proj",
+          "diffusion_model.final_layer.audio_out"
+        ],
+        "registered_host_linears": [
+          "diffusion_model.blocks.*",
+          "diffusion_model.token_refiner.blocks.*",
+          "diffusion_model.condition_proj"
+        ],
+        "implemented_load_handlers": [
+          "diffusion_model.blocks.*",
+          "diffusion_model.token_refiner.blocks.*",
+          "diffusion_model.condition_proj"
+        ],
+        "evidence": {
+          "source": "按用户裁决：0.5.18 仍应拒绝音频目标层",
+          "note": "需在拿到 0.5.18 二进制后用实测复核"
+        },
+        "tested_binary_sha256": []
+      },
+      "0.5.19": {
+        "recognized_tensor_prefixes": [
+          "diffusion_model.blocks.",
+          "diffusion_model.token_refiner.blocks.",
+          "diffusion_model.condition_proj",
+          "diffusion_model.audio_patch_proj",
+          "diffusion_model.final_layer.audio_out"
+        ],
+        "registered_host_linears": [
+          "diffusion_model.blocks.*",
+          "diffusion_model.token_refiner.blocks.*",
+          "diffusion_model.condition_proj",
+          "diffusion_model.audio_patch_proj",
+          "diffusion_model.final_layer.audio_out"
+        ],
+        "implemented_load_handlers": [
+          "diffusion_model.blocks.*",
+          "diffusion_model.token_refiner.blocks.*",
+          "diffusion_model.condition_proj",
+          "diffusion_model.audio_patch_proj",
+          "diffusion_model.final_layer.audio_out"
+        ],
+        "evidence": {
+          "source": "tela v0.5.19 native/src/models/h3/dit.cpp#L733-L784; dit_branch.cpp",
+          "note": "H3Linears 分组，has_audio 控制注册"
+        },
+        "tested_binary_sha256": []
+      }
+    }
+  },
   "download": {
     "command": "huggingface-cli download <repo> <path_in_repo> --local-dir <dir>",
     "note": "官方命令。DiT 权重在仓库里的目录是 dit/，要放进模型目录的 diffusion_models/（官方做法是先下到临时目录再移动）；其余文件按 path_in_repo 的相对路径直接落到模型目录。网络不通时由 AI 按用户环境换镜像端点，下载前必须经用户确认。"

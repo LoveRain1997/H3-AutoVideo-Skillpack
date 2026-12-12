@@ -16,6 +16,17 @@
       ],
       "description": "唯一运行权威。必须明确 comfyui / tela；与 creative_context.execution.engine、build-config.engine 必须一致，Runner 不接受 --engine 覆盖成别的值。"
     },
+    "engines": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "0.17 起的引擎语义拆分；旧 engine / image_engine 保留为别名，读优先 engines。",
+      "properties": {
+        "video_engine": {"enum": ["comfyui", "tela"]},
+        "image_source_engine": {"enum": ["comfyui", "qwen2.1", "tela", "external", "unknown"]},
+        "model_template": {"type": "string", "minLength": 1},
+        "lora_decision": {"type": "string", "minLength": 1}
+      }
+    },
     "server": {
       "type": "string",
       "description": "可选；服务发现优先级 CLI>env>project.server>execution-policy>本机探测>交互（Tela：--base-url>TELA_BASE_URL>project.server>execution-policy.base_url>127.0.0.1:8765）"
@@ -798,61 +809,33 @@
       "additionalProperties": false,
       "required": [
         "schema",
-        "policy_version",
-        "locked",
-        "selected_by",
+        "engine",
         "status"
       ],
       "properties": {
         "schema": {
-          "type": "string",
-          "const": "engine-lock/v1"
+          "enum": ["engine-lock/v1", "engine-lock/v2"]
         },
-        "policy_version": {
-          "type": "string"
-        },
-        "engine": {
-          "enum": [
-            "comfyui",
-            "tela"
-          ]
-        },
-        "locked": {
-          "type": "boolean"
-        },
-        "selected_by": {
-          "type": "string"
-        },
-        "selected_at": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "reason": {
-          "type": "string"
-        },
-        "capability_snapshot_sha256": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "workflow_sha256": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "engine_version": {
-          "type": "string"
-        },
+        "policy_version": {"type": "string"},
+        "engine": {"enum": ["comfyui", "tela"]},
+        "locked": {"type": "boolean"},
+        "selected_by": {"type": "string"},
+        "selected_at": {"type": ["string", "null"]},
+        "reason": {"type": "string"},
+        "capability_snapshot_sha256": {"type": ["string", "null"]},
+        "workflow_sha256": {"type": ["string", "null"]},
+        "engine_version": {"type": "string"},
         "status": {
-          "enum": [
-            "locked",
-            "legacy_engine_unconfirmed"
-          ]
-        }
+          "enum": ["locked", "legacy_engine_unconfirmed", "UNRESOLVED", "PROVISIONAL",
+                   "BUILD_PROBE", "READY", "CONFIRMED", "BLOCKED", "ALTERNATIVE_REVIEW",
+                   "LEGACY_ENGINE_UNCONFIRMED"]
+        },
+        "authority": {"enum": ["USER_EXPLICIT", "CAPABILITY_ROUTE", "BUILD_PROBE", "LEGACY_DEFAULT"]},
+        "protected": {"type": "boolean"},
+        "probe": {"type": "object"},
+        "previous_engine": {"type": ["string", "null"]},
+        "decision_reason": {"type": ["string", "null"]},
+        "history": {"type": "array", "items": {"type": "object"}}
       }
     }
   },

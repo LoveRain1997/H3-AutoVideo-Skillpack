@@ -38,14 +38,14 @@ class EngineLockContract(unittest.TestCase):
         lock = engine_lock.build_lock("tela", selected_by="user",
                                       capability=engine_lock.capability_snapshot("tela"))
         self.assertTrue(lock["locked"])
-        self.assertEqual(lock["status"], "locked")
-        self.assertEqual(lock["schema"], "engine-lock/v1")
+        self.assertEqual(lock["status"], "CONFIRMED")
+        self.assertEqual(lock["schema"], "engine-lock/v2")
         self.assertEqual(len(lock["capability_snapshot_sha256"]), 64)
 
     def test_legacy_lock_is_explicitly_unconfirmed(self):
         lock = engine_lock.legacy_lock("comfyui")
         self.assertFalse(lock["locked"])
-        self.assertEqual(lock["status"], "legacy_engine_unconfirmed")
+        self.assertEqual(lock["status"], "LEGACY_ENGINE_UNCONFIRMED")
         self.assertEqual(lock["selected_by"], "legacy_default")
 
     def test_three_sources_must_agree(self):
@@ -121,7 +121,7 @@ class RunnerEngineLock(unittest.TestCase):
         engine, warnings = run_all.validate_engine_lock({
             "engine": "comfyui", "engine_lock": engine_lock.legacy_lock("comfyui")})
         self.assertEqual(engine, "comfyui")
-        self.assertTrue(any("legacy_engine_unconfirmed" in w for w in warnings))
+        self.assertTrue(any("LEGACY_ENGINE_UNCONFIRMED" in w for w in warnings))
 
     def test_windowed_server_transport_is_rejected(self):
         plan = tela_window_plan.plan(seconds=30, frames=124, overlap=22,

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "approval.schema.json",
+  "title": "Plan / P4 approval",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["gate", "status"],
+  "properties": {
+    "gate": {"enum": ["PLAN", "P4"]},
+    "status": {"enum": ["APPROVED", "PENDING", "REJECTED"]},
+    "artifact": {"type": "string"},
+    "sha256": {"type": "string"},
+    "confirmed_by": {"type": ["string", "null"]},
+    "confirmed_at": {"type": ["string", "null"]},
+    "reason": {"type": "string"}
+  }
+}

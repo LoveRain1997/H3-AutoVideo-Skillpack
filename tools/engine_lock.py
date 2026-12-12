@@ -17,9 +17,19 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA = "engine-lock/v1"
-POLICY_VERSION = "engine-lock-policy/v1"
+SCHEMA_V1 = "engine-lock/v1"
+SCHEMA_V2 = "engine-lock/v2"
+SCHEMA = SCHEMA_V2
+POLICY_VERSION = "engine-lock-policy/v2"
+LEGACY_POLICY_VERSION = "engine-lock-policy/v1"
 ENGINES = ("comfyui", "tela")
+LOCK_STATUSES = (
+    "UNRESOLVED", "PROVISIONAL", "BUILD_PROBE", "READY", "CONFIRMED",
+    "BLOCKED", "ALTERNATIVE_REVIEW", "LEGACY_ENGINE_UNCONFIRMED",
+    # v1 兼容词
+    "locked", "legacy_engine_unconfirmed",
+)
+RUNNABLE_STATUSES = ("READY", "CONFIRMED", "locked")
 RENDER_STRATEGIES = ("single_pass", "windowed_long_video", "multi_shot", "addguide_chain")
 TELA_FRAME_GRID = 17
 TELA_FRAME_BASE = 5
@@ -137,34 +147,60 @@ def pass_version() -> str:
     return POLICY_VERSION
 
 
+def _v2_authority(selected_by: str) -> tuple[str, str, bool]:
+    """把调用方语义映射到 v2 的 authority / status / protected。"""
+    who = str(selected_by or "").strip().lower()
+    if who in ("user", "user_explicit", "cli:--yes", "explicit_user_lock", "explicit", "config_explicit"):
+        return "USER_EXPLICIT", "CONFIRMED", True
+    if who in ("build", "build_probe", "probe"):
+        return "BUILD_PROBE", "BUILD_PROBE", False
+    if who in ("legacy_default", "legacy"):
+        return "LEGACY_DEFAULT", "LEGACY_ENGINE_UNCONFIRMED", False
+    return "CAPABILITY_ROUTE", "PROVISIONAL", False
+
+
 def build_lock(engine: str, *, selected_by: str = "user",
                reason: str = "", capability: dict | None = None,
                workflow_path: str | Path | None = None,
                engine_version: str = "") -> dict:
-    """构造一条可写入 creative_context 与 project.json 的锁定记录。"""
+    """构造一条 engine-lock/v2 记录（同时保留 v1 兼容字段）。"""
     engine = normalize_engine(engine)
     cap = capability if isinstance(capability, dict) else capability_snapshot(
         engine, engine_version=engine_version)
+    authority, status, protected = _v2_authority(selected_by)
     return {
-        "schema": SCHEMA,
+        "schema": SCHEMA_V2,
         "policy_version": POLICY_VERSION,
         "engine": engine,
-        "locked": True,
+        "locked": status in RUNNABLE_STATUSES,
         "selected_by": selected_by,
         "selected_at": now_iso(),
         "reason": reason,
         "capability_snapshot_sha256": json_sha256(cap),
         "workflow_sha256": file_sha256(workflow_path) if engine == "comfyui" else None,
         "engine_version": cap.get("engine_version") or engine_version or "",
-        "status": "locked",
+        "status": status,
+        "authority": authority,
+        "protected": protected,
+        "probe": {
+            "state": "NOT_RUN",
+            "checked_at": None,
+            "result": None,
+            "evidence": [],
+            "engine_version": cap.get("engine_version") or engine_version or "",
+            "capability_snapshot_sha256": json_sha256(cap),
+        },
+        "previous_engine": None,
+        "decision_reason": None,
+        "history": [],
     }
 
 
 def legacy_lock(engine: str, *, reason: str = "legacy project: no user selection record") -> dict:
     engine = normalize_engine(engine)
     return {
-        "schema": SCHEMA,
-        "policy_version": POLICY_VERSION,
+        "schema": SCHEMA_V2,
+        "policy_version": LEGACY_POLICY_VERSION,
         "engine": engine,
         "locked": False,
         "selected_by": "legacy_default",
@@ -173,8 +209,91 @@ def legacy_lock(engine: str, *, reason: str = "legacy project: no user selection
         "capability_snapshot_sha256": None,
         "workflow_sha256": None,
         "engine_version": "",
-        "status": "legacy_engine_unconfirmed",
+        "status": "LEGACY_ENGINE_UNCONFIRMED",
+        "authority": "LEGACY_DEFAULT",
+        "protected": False,
+        "probe": {"state": "NOT_RUN", "checked_at": None, "result": None, "evidence": [],
+                  "engine_version": "", "capability_snapshot_sha256": None},
+        "previous_engine": None,
+        "decision_reason": None,
+        "history": [],
     }
+
+
+def migrate_lock(lock: dict | None, *, engine: str | None = None) -> dict:
+    """v1 → v2 只读迁移；已经是 v2 的原样返回（补默认字段）。
+
+    映射遵循设计文档：user → CONFIRMED/protected；capability → PROVISIONAL；
+    legacy → LEGACY_ENGINE_UNCONFIRMED。不得把历史默认值伪装成用户确认。
+    """
+    src = dict(lock or {})
+    if str(src.get("schema") or "") == SCHEMA_V2:
+        out = src
+        out.setdefault("authority", _v2_authority(str(out.get("selected_by") or ""))[0])
+        out.setdefault("protected", str(out.get("authority")) == "USER_EXPLICIT")
+        out.setdefault("probe", {"state": "NOT_RUN", "checked_at": None, "result": None,
+                                 "evidence": [], "engine_version": out.get("engine_version") or "",
+                                 "capability_snapshot_sha256": out.get("capability_snapshot_sha256")})
+        out.setdefault("history", [])
+        return out
+
+    selected_by = str(src.get("selected_by") or "").strip().lower()
+    legacy_status = str(src.get("status") or "").strip().lower()
+    if not src:
+        authority, status, protected = "LEGACY_DEFAULT", "UNRESOLVED", False
+    elif legacy_status == "legacy_engine_unconfirmed" or selected_by == "legacy_default":
+        authority, status, protected = "LEGACY_DEFAULT", "LEGACY_ENGINE_UNCONFIRMED", False
+    elif selected_by in ("user", "user_explicit"):
+        authority, status, protected = "USER_EXPLICIT", "CONFIRMED", True
+    elif bool(src.get("locked")):
+        authority, status, protected = "CAPABILITY_ROUTE", "PROVISIONAL", False
+    else:
+        authority, status, protected = "LEGACY_DEFAULT", "UNRESOLVED", False
+
+    eng = normalize_engine(src.get("engine") or engine or "comfyui")
+    out = {
+        "schema": SCHEMA_V2,
+        "policy_version": src.get("policy_version") or LEGACY_POLICY_VERSION,
+        "engine": eng,
+        "locked": status in RUNNABLE_STATUSES,
+        "selected_by": src.get("selected_by") or "legacy_default",
+        "selected_at": src.get("selected_at"),
+        "reason": src.get("reason") or "",
+        "capability_snapshot_sha256": src.get("capability_snapshot_sha256"),
+        "workflow_sha256": src.get("workflow_sha256"),
+        "engine_version": src.get("engine_version") or "",
+        "status": status,
+        "authority": authority,
+        "protected": protected,
+        "probe": {
+            "state": "NOT_RUN",
+            "checked_at": None,
+            "result": None,
+            "evidence": [],
+            "engine_version": src.get("engine_version") or "",
+            "capability_snapshot_sha256": src.get("capability_snapshot_sha256"),
+        },
+        "previous_engine": None,
+        "decision_reason": None,
+        "history": [],
+    }
+    return out
+
+
+def lock_status(lock: dict | None) -> str:
+    return str(migrate_lock(lock).get("status") or "UNRESOLVED")
+
+
+def can_run(lock: dict | None, *, allow_provisional: bool = False) -> tuple[bool, str]:
+    """Runner 的唯一放行判断。"""
+    doc = migrate_lock(lock)
+    status = str(doc.get("status") or "UNRESOLVED")
+    if status in RUNNABLE_STATUSES:
+        return True, status
+    if status == "PROVISIONAL" and allow_provisional:
+        return True, status
+    return False, status
+
 
 
 def _load(path: str | Path | None) -> dict:
@@ -239,11 +358,14 @@ def validate_sources(*, project: str | Path | None = None,
     if require_locked and pe:
         if not lock:
             errors.append("project.json 缺 engine_lock：旧工程需先确认引擎并锁定")
-        elif not lock.get("locked"):
-            errors.append("project.json.engine_lock.locked != true："
-                          f"当前状态 {lock.get('status') or 'unconfirmed'}")
-        elif str(lock.get("schema") or "") != SCHEMA:
-            errors.append(f"project.json.engine_lock.schema 应为 {SCHEMA}")
+        else:
+            doc = migrate_lock(lock, engine=pe)
+            if str(doc.get("schema") or "") not in (SCHEMA_V1, SCHEMA_V2):
+                errors.append("project.json.engine_lock.schema 应为 engine-lock/v1 或 v2")
+            ok, status = can_run(doc)
+            if not ok:
+                errors.append("project.json.engine_lock 未达到可执行状态："
+                              f"当前 {status}；需要 CONFIRMED/READY（PROVISIONAL 只能设计/试片）")
     return errors
 
 
