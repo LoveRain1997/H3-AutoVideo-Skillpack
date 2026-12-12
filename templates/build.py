@@ -172,12 +172,18 @@ def load_repo_module(repo: Path, name: str):
     """从 skill 仓库加载一个 tools/ 模块（连续性能力合同、参数账本）。
 
     这两个模块属于 skill 的能力，不复制进工程：工程里只留产物（合同 + 生效快照）。
+    `name` may be a package-relative path such as ``h3_rules/prompt_contract``.
     """
-    path = Path(repo) / "tools" / f"{name}.py"
+    rel = name.replace(".", "/")
+    path = Path(repo) / "tools" / f"{rel}.py"
     if not path.is_file():
-        raise BuildError(f"skill 仓库里找不到 tools/{name}.py（{path}）")
-    spec = importlib.util.spec_from_file_location(f"_h3_{name}", path)
+        raise BuildError(f"skill 仓库里找不到 tools/{rel}.py（{path}）")
+    mod_name = "_h3_" + rel.replace("/", "_")
+    spec = importlib.util.spec_from_file_location(mod_name, path)
     mod = importlib.util.module_from_spec(spec)
+    # dataclasses resolves annotations through sys.modules[cls.__module__];
+    # a module executed without registration crashes at @dataclass time.
+    sys.modules[mod_name] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -334,12 +340,23 @@ def check_map_against_graph(mp, graph: dict, label: str, errs: list[str]) -> Non
 
 # ---------------------------------------------------------------- 段装配
 
-def read_prompt(path: Path, sid: str) -> str:
-    """只取分隔标记之后的英文正文；标记之前的中文设计说明不进提示词。"""
+def read_prompt(path: Path, sid: str, contract_mod=None) -> str:
+    """只取分隔标记之后的英文正文；标记之前的中文设计说明不进提示词。
+
+    Marker parsing is shared with design/prompts gates: `## H3 BODYtypo` and
+    duplicate markers are rejected here, not accepted by a substring split.
+    """
     try:
         text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         raise BuildError(f"段 {sid} 的提示词文件不存在：{path}")
+    if contract_mod is not None:
+        parsed = contract_mod.parse_prompt(text)
+        errors = [i for i in parsed.issues if i.severity == "ERROR"]
+        if errors:
+            raise BuildError(f"段 {sid} 的提示词 {path.name}：" +
+                             "；".join(i.message for i in errors))
+        return parsed.body
     if MARKER not in text:
         raise BuildError(f"段 {sid} 的提示词 {path.name} 缺少 '{MARKER}' 分隔标记")
     rest = text.split(MARKER, 1)[1]
@@ -480,6 +497,11 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
         raise BuildError("scenes 为空：没有可生成的段")
     mode = cfg.get("mode")
     prompt_file = sc.get("prompt_file") or "prompts/seg{nn}.md"
+    try:
+        prompt_contract = load_repo_module(find_skillpack_root(cfg),
+                                           "h3_rules/prompt_contract")
+    except BuildError:
+        prompt_contract = None
     errs: list[str] = []
     scenes = []
     for idx, it in enumerate(items, 1):
@@ -498,7 +520,8 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
         if mode == "drama" and "shots" in it:
             scene["shots"] = int(it["shots"])
         try:
-            scene["prompt"] = read_prompt(root / resolve(prompt_file, variables, label, errs), sid)
+            scene["prompt"] = read_prompt(
+                root / resolve(prompt_file, variables, label, errs), sid, prompt_contract)
         except BuildError as e:
             errs.append(str(e))
             scene["prompt"] = ""

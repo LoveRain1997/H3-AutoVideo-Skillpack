@@ -241,7 +241,11 @@
           "depends_on": [
             "master_prompt",
             "segment_plan"
-          ]
+          ],
+          "filename_pattern": "prompts/seg{nn}.md",
+          "marker": "## H3 BODY",
+          "body_required": true,
+          "field_family": "ref2va"
         },
         "project": {
           "path": "project.json",
@@ -451,7 +455,11 @@
           "depends_on": [
             "episode_master",
             "job_contexts"
-          ]
+          ],
+          "filename_pattern": "prompts/job{nn}.md",
+          "marker": "## H3 BODY",
+          "body_required": true,
+          "field_family": "ref2va"
         },
         "project": {
           "path": "project.json",
@@ -638,7 +646,11 @@
           "depends_on": [
             "transfer_master",
             "transfer_plan"
-          ]
+          ],
+          "filename_pattern": "prompts/seg{nn}.md",
+          "marker": "## H3 BODY",
+          "body_required": true,
+          "field_family": "ref2va"
         },
         "project": {
           "path": "project.json",
@@ -780,7 +792,11 @@
             "generate"
           ],
           "count_source": "story_master.asset_plan",
-          "completion_rule": "只产生有实际资产生成目标的提示词"
+          "completion_rule": "只产生有实际资产生成目标的提示词",
+          "filename_pattern": "prompts/scene{nn}.md",
+          "marker": null,
+          "body_required": false,
+          "field_family": "image_prompt"
         },
         "assets": {
           "path": "assets/",

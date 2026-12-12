@@ -15,10 +15,19 @@ import argparse
 import hashlib
 import json
 import shutil
+import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from h3_rules.prompt_contract import parse_prompt  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[1]
+
+
+def prompt_marker_ok(path: Path) -> bool:
+    return not any(i.severity == "ERROR" for i in parse_prompt(
+        path.read_text(encoding="utf-8")).issues)
 
 
 def sha(p: Path) -> str:
@@ -116,8 +125,7 @@ def main() -> int:
             seg = task / rel
             require(seg.is_file(), f"缺失 {rel}（段 {sid}）")
             if seg.is_file():
-                txt = seg.read_text(encoding="utf-8")
-                require("## H3 BODY (English only)" in txt, f"{rel} 缺 H3 BODY 分隔标记")
+                require(prompt_marker_ok(seg), f"{rel} 缺 H3 BODY 分隔标记")
         stem = Path(pattern).name
         prefix, _, suffix = stem.partition("{nn}")
         actual = {p.as_posix() for p in (task / "prompts").glob(f"{prefix}*{suffix}")
@@ -127,8 +135,7 @@ def main() -> int:
         require(actual == expect, f"prompts 与段数不一致：多 {sorted(actual - expect)} 少 {sorted(expect - actual)}")
     else:
         for seg in (task / "prompts").glob("*.md"):
-            require("## H3 BODY (English only)" in seg.read_text(encoding="utf-8"),
-                    f"{seg.name} 缺 H3 BODY 分隔标记")
+            require(prompt_marker_ok(seg), f"{seg.name} 缺 H3 BODY 分隔标记")
 
     # ---- workflow 别名（= first）----
     wf = task / "workflow_first.api.json"

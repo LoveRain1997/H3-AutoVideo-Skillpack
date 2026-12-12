@@ -8,6 +8,10 @@
 """
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -190,6 +194,78 @@ class OomHint(unittest.TestCase):
 
     def test_other_error_not_misreported(self):
         self.assertEqual(run_all.tela_oom_hint("prompt is empty"), "")
+
+
+class RunnerPreflight(unittest.TestCase):
+    """windowed 预检必须在读 execution-policy 之后，不能先用后赋值。"""
+
+    def test_windowed_preflight_reads_policy_before_use(self):
+        tmp = tempfile.TemporaryDirectory(prefix="h3win_")
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "segments").mkdir()
+        (root / "segments" / "S01.mp3").write_bytes(b"audio")
+        (root / "ref.png").write_bytes(b"png")
+        (root / "wf.api.json").write_text(json.dumps({
+            "1": {"class_type": "TelaVideo", "inputs": {
+                "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+                "quant": "dit=int8,vae-video-dec=int8",
+                "lora": ["pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch"],
+                "spark": "on", "sampler": "lcm", "cfg": 1.0, "shift": "12/3",
+                "audio": "generate", "crf": 16, "pix_fmt": "yuv420p",
+                "prompt": "x", "prompt_neg": "", "seed": 1, "frames": 1144,
+                "width": 672, "height": 1184, "ref_image_0": "", "ref_audio_0": "",
+            }}
+        }), encoding="utf-8")
+        (root / "execution-policy.json").write_text(
+            json.dumps({"tela_transport": "cli"}), encoding="utf-8")
+        (root / "project.json").write_text(json.dumps({
+            "mode": "dance",
+            "engine": "tela",
+            "video_workflow": "wf.api.json",
+            "workflows": [{
+                "file": "wf.api.json",
+                "mapping": {"image_input": {"node": "1", "field": "ref_image_0"}},
+            }],
+            "video_map": {
+                "prompt": {"node": "1", "field": "prompt"},
+                "seconds": {"node": "1", "field": "frames", "transform": "seconds_to_frames_17k5"},
+                "width": {"node": "1", "field": "width"},
+                "height": {"node": "1", "field": "height"},
+                "audio_input": {"node": "1", "field": "ref_audio_0"},
+                "image_input": {"node": "1", "field": "ref_image_0"},
+                "video_output": {"node": "1"},
+            },
+            "defaults": {"fps": 24},
+            "output": {"fps": 24, "aspect_ratio": "9:16", "megapixels": 0.8,
+                       "width": 672, "height": 1184, "align": 32},
+            "scenes": [{
+                "id": "S01",
+                "seconds": 47.832,
+                "prompt": "one || two || three || four",
+                "audio_file": "segments/S01.mp3",
+                "ref_files": ["ref.png"],
+                "render_strategy": "windowed_long_video",
+                "window_plan": {
+                    "render_strategy": "windowed_long_video",
+                    "total_frames": 1144,
+                    "frames": 328,
+                    "overlap": 22,
+                    "blend": "warmup:4:5",
+                    "rope": "global",
+                    "expected_windows": 4,
+                },
+            }],
+            "engine_lock": {"locked": True, "status": "locked"},
+        }), encoding="utf-8")
+        shutil.copy(REPO / "runner" / "run_all.py", root / "run_all.py")
+        r = subprocess.run(
+            [sys.executable, "-X", "utf8", str(root / "run_all.py"), "--check", "--silent"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            cwd=str(root), env=dict(os.environ, H3_SKILLPACK_ROOT=str(REPO)),
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("UnboundLocalError", r.stdout + r.stderr)
 
 
 if __name__ == "__main__":
