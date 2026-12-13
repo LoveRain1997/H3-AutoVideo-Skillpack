@@ -118,11 +118,11 @@ plan 末尾的两行是硬验收：
 
 ## 11. 歌词识别（ASR）：没有歌词 SRT 时
 
-入口：`scripts/transcribe_lyrics.py`，内部调用 `mediakit-cli video asr-subtitles`（云端异步；本地音频由 CLI 自动上传；`--content-type singing` 唱歌模式、`--language zh/en/auto`、可开置信度），轮询终态后写标准 SRT 草稿与 `.asr.json`。
+入口：`scripts/transcribe_lyrics.py`，本地 `faster-whisper` 推理（不上传；首次运行自动下载模型；`--content-type singing` 唱歌提示、`--language zh/en/ja/auto`、可开置信度），逐段写标准 SRT 草稿与 `.asr.json`。
 
-**质量预期（已实测，务必管理预期）：**
-- 慢板古风艺术歌曲（《鹧鸪天·桂》75s）平均置信度约 **0.46**，12 句中 10 句 <0.5；文字大量错误（如“暗淡轻黄体性柔”识别成“安得清欢啼心忧”），间奏误识别出“啊/啊啊啊”，多个短句被合并成约 10s 的长句。
-- 咬字清晰、人声突出、节奏规整的流行歌效果明显更好；但**唱歌 ASR 普遍不如念白**，戏曲/戏腔/和声/强伴奏最差。
+**质量预期（务必管理预期）：**
+- 唱歌 ASR 普遍不如念白；古风/戏曲/戏腔/和声/强伴奏最差，间奏容易误识别出“啊/啊啊啊”，多个短句也可能被合并成长句。
+- 咬字清晰、人声突出、节奏规整的流行歌效果明显更好；模型越大越好，`large-v3` 在 CPU 上较慢，时间紧可先用 `medium` 出草稿。
 
 **因此草稿必须人工校对（硬要求），三步：**
 1. 对照原词逐句改错字（用户有歌词文本时，直接用原文替换文字、仅借用 ASR 时间轴，再核边界）；
@@ -130,7 +130,6 @@ plan 末尾的两行是硬验收：
 3. 把被合并的长句按真实句读拆成逐句，核对每句起止边界。
 
 - 用未校对草稿直接切，常报“约束下无解”——长句合并会吃掉合法切点，这是**需要校对的信号，不是去放宽切割算法**。
-- 强伴奏/合唱识别过差：先 `mediakit-cli audio separate-voice` 分离出人声轨（先读 `byted-mediakit-audio` 的 separate-voice reference），再对人声轨跑 `transcribe_lyrics.py`。
-- `mediakit-cli` 找不到或任务报鉴权错误：需在装有 MediaKit 的豆包环境运行；否则退回请用户提供歌词/字幕。本地自装 faster-whisper 等不是本 skill 的依赖，不默认安装。
-- 云端识别会上传音频；涉及未公开/敏感素材时，先告知用户并取得同意。
+- 强伴奏/合唱识别过差：先运行 `python scripts/separate_voice.py --audio song.mp3 --out-wav voice_16k.wav`（本地 demucs）分离出人声轨，再对人声轨跑 `transcribe_lyrics.py --audio voice_16k.wav`。
+- `faster-whisper` 未安装或模型下载失败：`pip install faster-whisper`；国内先设 `HF_ENDPOINT=https://hf-mirror.com`。不要改用外部 API。
 - 纯音乐/无人声段不应有歌词；草稿里的间奏拟声句删除即可，间奏位置仍以校对后 SRT 的空白段为准。
