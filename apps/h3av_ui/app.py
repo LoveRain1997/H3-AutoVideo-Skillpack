@@ -72,6 +72,8 @@ class H3avApp:
         self._task_watch = False
         self._models = None
         self._readiness = None
+        self.engine_scan: dict = {}
+        self._scan_loaded = False
         # CLI 后台化：结果缓存 + 代次防串 + 线程去重（换项目/重复点不堆叠）
         self._cache: dict[tuple[str, str], object] = {}
         self._gen: dict[str, int] = {}
@@ -79,6 +81,8 @@ class H3avApp:
         self._bg_lock = threading.Lock()
         self._build()
         self.refresh_projects()
+        # 首页不要长期停在“还没检查”：启动后后台探一次本机工具，结果走缓存。
+        self.root.after(600, lambda: self._refresh_engine_scan(tell=False))
         self.root.after(3000, self._tick_tasks)
         if project:
             self.select_project(project)
@@ -282,7 +286,7 @@ class H3avApp:
         self.home_engine_var = tk.StringVar(value="ComfyUI")
         self.home_engine_box = ttk.Combobox(
             engine, textvariable=self.home_engine_var, state="readonly", width=20,
-            values=["ComfyUI", "Tela（需要安装）"])
+            values=["ComfyUI", "Tela"])
         self.home_engine_box.pack(side="left", padx=(6, 10))
         ttk.Button(engine, text="检查本机工具", width=12,
                    command=self.on_home_check_engine).pack(side="left")
@@ -747,6 +751,7 @@ class H3avApp:
             data = (result or {}).get(key) or {}
             parts.append(f"{label}{'已找到' if data.get('found') else '没找到'}")
         self.scan_status.set("；".join(parts) + "。找不到就用下面的按钮选位置。")
+        self._update_readiness()
         if tell:
             self._say("已重新扫描本机工具")
 
@@ -1351,11 +1356,18 @@ class H3avApp:
                 f"{name}｜{scenes} 段｜已生成 {made} 段｜视频"
                 f"{'已生成' if merged and merged.is_file() else '还没有'}")
             engine = vm.friendly_engine(state.get("engine"))
-            self.home_engine_var.set(
-                "Tela（需要安装）" if str(state.get("engine")).lower() == "tela"
-                else "ComfyUI")
-            self.home_engine_status.set(
-                f"当前出片方式：{engine}。切换只改出片方式，不改剧本和提示词。")
+            engine_id = str(state.get("engine") or "").lower()
+            self.home_engine_var.set("Tela" if engine_id == "tela" else "ComfyUI")
+            scan = getattr(self, "engine_scan", None)
+            scanned = (scan or {}).get(engine_id) if scan else None
+            if scanned:
+                where = scanned.get("binary") or scanned.get("models_dir") or ""
+                self.home_engine_status.set(
+                    f"{engine} 已找到" + (f"：{where}" if where else "")
+                    + "。切换只改出片方式，不改剧本和提示词。")
+            else:
+                self.home_engine_status.set(
+                    f"当前出片方式：{engine}。切换只改出片方式，不改剧本和提示词。")
             latest = vm.latest_task(getattr(self, "_tasks", []))
             if latest:
                 self.home_task_status.set(

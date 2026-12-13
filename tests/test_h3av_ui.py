@@ -77,6 +77,14 @@ class ServiceTests(unittest.TestCase):
     def test_cli_path_points_at_the_one_entry(self):
         self.assertEqual(self.service.cli, REPO / "scripts" / "h3av.py")
 
+    @unittest.skipUnless(os.name == "nt", "Windows console flag only")
+    def test_cli_does_not_flash_a_console_window(self):
+        with mock.patch("subprocess.run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, "{}", "")
+            self.service._run(["version"])
+            kwargs = run.call_args.kwargs
+            self.assertEqual(kwargs.get("creationflags"), 0x08000000)
+
     def test_project_roundtrip(self):
         proj = make_project(Path(self.td.name) / "proj")
         self.assertEqual(self.service.list_projects(), [])
@@ -330,6 +338,47 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(data["ready"])
         self.assertIn("本机没找到 ComfyUI", data["blockers"])
         self.assertEqual(data["next_action_kind"], "engine")
+
+    def test_tela_optional_image_models_do_not_block(self):
+        state = self._state(engine="tela")
+        scan = {"tela": {"found": True,
+                         "binary": "D:/tela/tela.exe",
+                         "models_dir": "E:/models"}}
+        models = {"engines": {"tela": {
+            "checkpoints": [
+                {"file": "minimax-h3-image-int4.safetensors",
+                 "installed": False, "capabilities": {"video": False}},
+                {"file": "minimax-h3-ref2va-int4.safetensors",
+                 "installed": False, "capabilities": {"video": True}},
+                {"file": "minimax-h3-ref2va-int8.safetensors",
+                 "installed": True, "capabilities": {"video": True}},
+            ],
+            "text_encoders": [{"file": "te.safetensors", "required": True,
+                               "installed": True}],
+            "vae": [{"file": "vae.safetensors", "required": True,
+                     "installed": True}],
+        }}}
+        data = vm.project_readiness(state, [], scan, models)
+        self.assertTrue(data["ready"])
+        self.assertEqual(data["blockers"], [])
+        models_item = next(x for x in data["items"] if x["key"] == "models")
+        self.assertEqual(models_item["status"], "ok")
+        self.assertIn("视频底模可用", models_item["detail"])
+
+    def test_tela_without_any_video_checkpoint_blocks(self):
+        state = self._state(engine="tela")
+        scan = {"tela": {"found": True}}
+        models = {"engines": {"tela": {
+            "checkpoints": [
+                {"file": "minimax-h3-image-int4.safetensors",
+                 "installed": False, "capabilities": {"video": False}},
+            ],
+            "text_encoders": [], "vae": [],
+        }}}
+        data = vm.project_readiness(state, [], scan, models)
+        self.assertFalse(data["ready"])
+        self.assertIn("没有已安装的 Tela 视频底模", data["blockers"])
+        self.assertEqual(data["next_action_kind"], "models")
 
     def test_running_task_wins_the_next_action(self):
         tasks = [{"state": "running", "phase": "生成 S02"}]
