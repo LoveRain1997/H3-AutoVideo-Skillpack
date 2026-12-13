@@ -840,6 +840,11 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
         if not shots:
             issues.append(error("SB-EMPTY", where_seg, "每段必须有分镜计划：shots 不能为空"))
             continue
+        if len(shots) == 1 and not filled(part.get("single_take_reason"), 8):
+            issues.append(error(
+                "SB-SINGLE-TAKE-REASON", where_seg,
+                "本段只有一个镜头：必须写 single_take_reason 说明为什么这里用长镜头。"
+                "Segment 是生成窗口，不是镜头；默认每段一个机位不切是把两者混为一谈"))
         motion_ids = {m["id"] for m in seg["motions"]}
         hold_ids = {h["id"] for h in seg["holds"]}
         beat_ids = motion_ids | hold_ids
