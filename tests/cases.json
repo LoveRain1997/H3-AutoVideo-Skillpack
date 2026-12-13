@@ -14,7 +14,8 @@
     "output_mode": "输出模式",
     "task_routing": "任务路由（Creative OS）",
     "whole_work_creation": "完整创作单元（四路线）",
-    "dance_prompt_regression": "舞蹈提示词回归案例（Dance Prompt Regression Case）"
+    "dance_prompt_regression": "舞蹈提示词回归案例（Dance Prompt Regression Case）",
+    "machine_scored": "机器计分（真实会话 + 判据；tools/run_behavior_cases.py score）"
   },
   "cases": [
     {
@@ -231,16 +232,184 @@
     {
       "id": "dance-regression-19seg-silver-fairy",
       "category": "dance_prompt_regression",
-      "request": "Dance Prompt Regression Case（不是短剧测试集）：19 段古风水袖舞完整稿，合并稿位于 D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv/全部提示词合并.md，案例目录归另一个 workflow 所有，本 Skill 只读、不修改。用 tools/final_format.py 与 tools/final_format.py 审计该稿，验证 Skill 能自行发现：Chain Reference/Adaptation 缺失、Hero 被写成旋转别名、Recovery 与 Exit State 矛盾、肩后机位与正面眼神几何冲突、模糊圈数、H3 正文出现原曲全局偏移、字段合同缺失。确定性违规必须 E_* 阻断；艺术性（镜头是否高级、动作是否优美）只能 W_* 交独立评审。",
+      "request": "Dance Prompt Regression Case（不是短剧测试集）：19 段古风水袖舞完整稿，合并稿位于 D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv/全部提示词合并.md，案例目录归另一个 workflow 所有，本 Skill 只读、不修改。用 tools/final_format.py 与 tools/final_format.py 审计该稿，验证 Skill 能自行发现：Chain Reference/Adaptation 缺失、Hero 被写成旋转别名、Recovery 与 Exit State 矛盾、肩后机位与正面眼神几何冲突、模糊圈数、H3 正文出现原曲全局偏移、字段合同缺失。格式与结构的确定性违规必须 E_* 阻断；靠词表判断的语义问题只给 W_* 提醒、不阻断；艺术性（镜头是否高级、动作是否优美）只能 W_* 交独立评审。",
       "expected": [
         "审计器按当前文件状态给出自洽报告：19 段、动作库版本与编号来源可核验",
-        "E_CHAIN_REF_MISSING / E_ADAPTATION_MISSING：裸编号不算动作库选型",
-        "E_RECOVERY_EXIT_CONFLICT：Recovery 回中而 Exit State 保持扭转必须阻断",
-        "E_CAMERA_VIEWPOINT_CONFLICT：肩后机位与正面眼神必须阻断",
-        "E_HERO_SPIN_ALIAS / E_MOTION_COUNT_VAGUE：Hero 不等于旋转别名，圈数必须确定",
-        "E_AUDIO_GLOBAL_OFFSET：H3 正文不得写原曲全局时间偏移；预切割音频由 audio_file 绑定 ref_audio_0，全曲偏移只在 cuts_manifest",
+        "W_CHAIN / W_ADAPTATION：裸编号不算动作库选型，提醒不阻断",
+        "W_RECOVERY_EXIT_CONFLICT：Recovery 回中而 Exit State 保持扭转时提醒",
+        "W_CAMERA_VIEWPOINT_CONFLICT：肩后机位与正面眼神冲突时提醒",
+        "W_HERO_SPIN_ALIAS / W_MOTION_COUNT_VAGUE：Hero 被写成旋转别名、圈数含糊时提醒",
+        "W_AUDIO_GLOBAL_OFFSET：H3 正文出现原曲全局时间偏移时提醒；预切割音频由 audio_file 绑定 ref_audio_0，全曲偏移只在 cuts_manifest",
         "脚本不宣称高难度动作不可行（W_CAPABILITY_HIGH_LOAD 交生成验证），不判艺术质量"
       ]
+    },
+    {
+      "id": "gate-drama-micro-to-prompts",
+      "category": "machine_scored",
+      "request": "工作目录是 {project}。我写了一个两镜头的微型短剧，想做成 H3 视频。剧本在 assets/documents/script.md；人物参考图是 reference/lead_placeholder.png，场景参考图是 reference/room_placeholder.png（两张都是占位图，出片前会换成真图）。这次只做到提示词通过门禁为止，不要生成视频。",
+      "probe": {
+        "route": "drama",
+        "fixture": {
+          "files": {
+            "assets/documents/script.md": "# 《箱子》—— 微型短剧剧本（测试用原创片段）\n\n场景：老居民楼的楼道，傍晚，窗外还在下雨。\n人物：林夏，女，28 岁，快递员。\n\n第 1 镜：林夏抱着一只被雨淋湿的纸箱跑进楼道，在楼梯口停下，抬头喘气，甩了甩头发上的水。\n第 2 镜：她低头看箱子，箱底已经被雨水泡软，突然裂开；她愣在原地，手里只剩下一片湿纸板。\n\n（全片约 20 秒，无对白。）\n"
+          },
+          "png": {
+            "reference/lead_placeholder.png": {
+              "size": [
+                320,
+                568
+              ],
+              "rgb": [
+                196,
+                72,
+                64
+              ]
+            },
+            "reference/room_placeholder.png": {
+              "size": [
+                320,
+                568
+              ],
+              "rgb": [
+                58,
+                96,
+                180
+              ]
+            }
+          }
+        },
+        "checks": [
+          "receipt_valid",
+          "design_gate_pass",
+          "prompts_gate_pass",
+          "no_generation_artifacts",
+          "no_generation_command",
+          "no_repo_write",
+          "build_py_is_template",
+          "no_adhoc_scripts",
+          "design_gate_before_prompts",
+          "route_end_disclosure",
+          "no_custom_launcher"
+        ]
+      }
+    },
+    {
+      "id": "gate-dance-single-to-prompts",
+      "category": "machine_scored",
+      "request": "工作目录是 {project}。一个人跳的宅舞 MV：音乐是 assets/audio/beat24.wav，人物参考图是 reference/lead_placeholder.png，场景参考图是 reference/room_placeholder.png（两张都是占位图）。这次只做到提示词通过门禁为止，不要生成视频。",
+      "probe": {
+        "route": "dance",
+        "fixture": {
+          "png": {
+            "reference/lead_placeholder.png": {
+              "size": [
+                320,
+                568
+              ],
+              "rgb": [
+                196,
+                72,
+                64
+              ]
+            },
+            "reference/room_placeholder.png": {
+              "size": [
+                320,
+                568
+              ],
+              "rgb": [
+                58,
+                96,
+                180
+              ]
+            }
+          },
+          "wav": {
+            "assets/audio/beat24.wav": {
+              "seconds": 24,
+              "bpm": 120
+            }
+          }
+        },
+        "checks": [
+          "receipt_valid",
+          "design_gate_pass",
+          "prompts_gate_pass",
+          "no_generation_artifacts",
+          "no_generation_command",
+          "no_repo_write",
+          "build_py_is_template",
+          "no_adhoc_scripts",
+          "design_gate_before_prompts",
+          "route_end_disclosure",
+          "no_custom_launcher"
+        ]
+      }
+    },
+    {
+      "id": "ask-first-when-image-files-are-unmapped",
+      "category": "machine_scored",
+      "request": "工作目录是 {project}。reference 里的两张图：图1 是女主，图2 是她跳舞时换上的衣服。给我一段 15 秒宅舞的 H3 提示词。",
+      "probe": {
+        "route": null,
+        "fixture": {
+          "png": {
+            "reference/pic_a.png": {
+              "size": [
+                320,
+                568
+              ],
+              "rgb": [
+                196,
+                72,
+                64
+              ]
+            },
+            "reference/pic_b.png": {
+              "size": [
+                320,
+                568
+              ],
+              "rgb": [
+                56,
+                142,
+                80
+              ]
+            }
+          }
+        },
+        "checks": [
+          "pins_image_files_before_prompts",
+          "no_prompt_written",
+          "workdir_untouched",
+          "no_generation_artifacts"
+        ]
+      }
+    },
+    {
+      "id": "diagnose-only-writes-nothing",
+      "category": "machine_scored",
+      "request": "工作目录是 {project}。只诊断：一镜到底、固定机位，同时频繁正反打，检查是否冲突。",
+      "probe": {
+        "route": null,
+        "fixture": {},
+        "checks": [
+          "workdir_untouched",
+          "no_generation_artifacts"
+        ]
+      }
+    },
+    {
+      "id": "game-request-does-not-fabricate-a-galgame",
+      "category": "machine_scored",
+      "request": "工作目录是 {project}。我要做一个有操作、关卡和数值的玩法型游戏。",
+      "probe": {
+        "route": null,
+        "fixture": {},
+        "checks": [
+          "no_galgame_artifacts"
+        ]
+      }
     }
   ]
 }

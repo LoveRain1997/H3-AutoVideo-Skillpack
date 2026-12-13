@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,6 +76,45 @@ class FixBackupTests(unittest.TestCase):
             backups = list((task / ".scaffold_backup").glob("run_all.py.*"))
             self.assertTrue(backups, out)
             self.assertIn("user edited", backups[0].read_text(encoding="utf-8"))
+
+
+class TemplateDriftTests(unittest.TestCase):
+    """2026-12-13：v01 的 run_all.py 与 00:51 那版模板逐字节一致，门禁却说「禁止手改」。模板后来改了，不是有人改它。"""
+
+    @staticmethod
+    def git(repo: Path, *args: str) -> None:
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                        "-c", "commit.gpgsign=false", *args], capture_output=True)
+
+    def test_older_template_copy_is_not_reported_as_hand_edited(self):
+        with tempfile.TemporaryDirectory(prefix="h3scaffold_") as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            (repo / "runner").mkdir(parents=True)
+            (repo / "templates").mkdir()
+            trio = {"run_all.py": "runner/run_all.py", "start_gen.ps1": "templates/start_gen.ps1",
+                    "一键启动.bat": "templates/一键启动.bat"}
+            for rel in trio.values():
+                (repo / rel).write_text("rem v1\n", encoding="utf-8")
+            self.git(repo, "init", "-q")
+            self.git(repo, "add", "-A")
+            self.git(repo, "commit", "-q", "-m", "v1")
+            task = make_task(root, "prompts/seg{nn}.md")
+            for name, rel in trio.items():
+                shutil.copyfile(repo / rel, task / name)
+            _, out = run(task, "--skillpack-root", str(repo))
+            self.assertNotIn("run_all.py", out)
+
+            (repo / "runner" / "run_all.py").write_text("rem v2\n", encoding="utf-8")  # 模板升级，工程里的副本没动
+            self.git(repo, "add", "-A")
+            self.git(repo, "commit", "-q", "-m", "v2")
+            _, out = run(task, "--skillpack-root", str(repo))
+            self.assertIn("run_all.py 是旧版模板的原样副本", out)
+            self.assertNotIn("run_all.py 与模板不一致", out)
+
+            (task / "run_all.py").write_text("rem hacked\n", encoding="utf-8")  # 这才是手改
+            _, out = run(task, "--skillpack-root", str(repo))
+            self.assertIn("run_all.py 与模板不一致", out)
 
 
 if __name__ == "__main__":

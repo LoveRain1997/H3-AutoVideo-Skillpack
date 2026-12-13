@@ -33,6 +33,11 @@ class TestImpactTests(unittest.TestCase):
         self.assertEqual(["tests/test_doc_drift.py"],
                          self.names(["README.md", "USER_PROMPT_TEMPLATES.md"]))
 
+    def test_case_contract_change_selects_behavior_tests(self):
+        """用例契约改动只选读它的两个测试：打包格式与机器判据。"""
+        self.assertEqual(["tests/test_behavior_case_packets.py", "tests/test_behavior_probes.py"],
+                         self.names(["tests/cases.json"]))
+
     def test_runner_change_selects_runner_tests(self):
         names = self.names(["runner/run_all.py"])
         self.assertIn("tests/test_runner_subtitles.py", names)

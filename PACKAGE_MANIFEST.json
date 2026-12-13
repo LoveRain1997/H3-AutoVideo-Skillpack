@@ -1867,8 +1867,8 @@
     },
     {
       "path": "tests/cases.json",
-      "bytes": 15122,
-      "sha256": "1dedeb9135f182406be9f57adc34d5ff05a4e876b46fd2baa6d6445e1248f5dc"
+      "bytes": 20639,
+      "sha256": "57efd35909aee39f0164a11348c7493670352feed7c4892a7ff310121b5ea68e"
     },
     {
       "path": "tests/creative_os_support.py",
@@ -2602,8 +2602,8 @@
     },
     {
       "path": "tests/test_test_impact.py",
-      "bytes": 2490,
-      "sha256": "6f625993e698839276c000bd75a523c3004adc01c1574a1804e52d62e345afce"
+      "bytes": 2806,
+      "sha256": "415f8032cf7278d33cdfe78a67f17c8652391dc17936ea0907ffd6606587ce51"
     },
     {
       "path": "tests/test_user_intent_contract.py",
@@ -2617,8 +2617,8 @@
     },
     {
       "path": "tests/test_verify_task_scaffold.py",
-      "bytes": 3413,
-      "sha256": "6345bb38c252acc9d1bc6d11b07669d59bd9ace09394ef217a6973f7da1521c9"
+      "bytes": 5517,
+      "sha256": "3ee1decc2f70ce03d592223f2b5bf83685788f8d83688831108f7cf3741f564b"
     },
     {
       "path": "tests/test_workflow_preflight.py",
@@ -3347,8 +3347,8 @@
     },
     {
       "path": "tools/run_behavior_cases.py",
-      "bytes": 4288,
-      "sha256": "8b15e9c8c891ed5bc4dda5dbca114821524c54811153514457d0c58c9c7e26b9"
+      "bytes": 45734,
+      "sha256": "f877a905a315c3990e48ee4ffc181ce99c55d0e0ee92f5390442bbc2b6c3db55"
     },
     {
       "path": "tools/runtime_paths.py",
@@ -3397,8 +3397,8 @@
     },
     {
       "path": "tools/test_impact.py",
-      "bytes": 10717,
-      "sha256": "6f877b9bb270f73df743a62a2a43ce81be48b7b8a366eb75a75153eb8c772338"
+      "bytes": 10848,
+      "sha256": "2b80fd04362fb582f21692a6421371164ab081d1fff2b9d0a41ea9934d8d4953"
     },
     {
       "path": "tools/validate_extra_model_paths.py",
@@ -3407,8 +3407,8 @@
     },
     {
       "path": "tools/verify_task_scaffold.py",
-      "bytes": 7633,
-      "sha256": "da85e0793d290f92b486c3f9708148d001ca2bd4c2a76c11bcca5007297edd3c"
+      "bytes": 9754,
+      "sha256": "c771c24806cd6d69cd4e007201851f09be9d0cb47f2c49e5016e1bc695910792"
     },
     {
       "path": "tools/verify_workflow_inputs.py",
