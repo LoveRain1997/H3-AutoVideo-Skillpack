@@ -93,6 +93,23 @@ class DeliverySetTests(unittest.TestCase):
         self.assertIn("[OK] file-set", out)       # 3 jobNN.md recognized and counted
         self.assertNotIn("E_DELIVERY_MISSING", out)
 
+    def test_shot_ref_outside_shot_body_is_not_a_cut(self):
+        body = BODY.replace("subject_definitions:\n",
+                            "subject_definitions:\nLIU appears in [Shot 2].\n")
+        for i, dur in enumerate((6.0, 6.0, 6.0), 1):
+            write(self.tmp, f"prompts/job{i:02d}.md", body.format(duration=dur))
+        _, out = self._run()
+        self.assertNotIn("shot numbers", out)
+
+    def test_inline_shot_ref_inside_shot_body_is_not_a_cut(self):
+        body = BODY.replace("then the shot closes on her shoulder.",
+                            "then the shot closes on her shoulder; "
+                            "the storyboard maps [Shot 2] to a close-up.")
+        for i, dur in enumerate((6.0, 6.0, 6.0), 1):
+            write(self.tmp, f"prompts/job{i:02d}.md", body.format(duration=dur))
+        _, out = self._run()
+        self.assertNotIn("shot numbers", out)
+
     def test_plan_without_prompts_is_an_error_not_a_skip(self):
         rc, out = self._run()
         self.assertEqual(rc, 1)

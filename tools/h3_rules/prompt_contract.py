@@ -251,6 +251,7 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
     except OSError as exc:
         return [Issue("E_PROMPT_CONTRACT_UNREADABLE", f"读取失败：{exc}", str(path))]
     body = parse_prompt(text).body
+    shot_text = h3syntax.shot_field_text(body)
     expected: int | None = None
     duration: float | None = None
     if route == "dance":
@@ -265,7 +266,7 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
         # without the official `At` prefix, so a parser that only looks for
         # `At` would miss it.  Any clock on the first shot line is illegal.
         first_line = next(
-            (line for line in body.splitlines()
+            (line for line in shot_text.splitlines()
              if re.match(r"\s*\[Shot\s+1\]", line)), "")
         if re.search(r"\d{1,2}:\d{2}\.\d{2,3}", first_line):
             return [Issue("E_SHOT_FIRST_TS", "[Shot 1] 不得带时间码", str(path))]
@@ -287,7 +288,7 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
             seconds = job.get("duration_seconds")
             duration = float(seconds) if isinstance(seconds, (int, float)) else None
 
-    parsed = h3syntax.parse_shots(body)
+    parsed = h3syntax.parse_shots(shot_text)
     nums = [s.number for s in parsed.shots]
     if not nums:
         return [Issue("E_SHOT_SYNTAX", "正文没有 [Shot 1]", str(path))]

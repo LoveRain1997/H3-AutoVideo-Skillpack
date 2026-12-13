@@ -12,8 +12,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 37392,
-      "sha256": "b0022b1988efa425e72a7f68f54dcb1377d9e73bd707c29b5f422a5e403cc534"
+      "bytes": 39093,
+      "sha256": "22a3c734f172f60197e4640bcb4781e2e51ab9741c36b274df6f99e2f1c2dcaf"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -1652,8 +1652,8 @@
     },
     {
       "path": "skills/music-analysis/SKILL.md",
-      "bytes": 10668,
-      "sha256": "9665c1a730eb9d64c47fb68080192acc86ee2bbe56398cfe1b4e9b18434c97b1"
+      "bytes": 10811,
+      "sha256": "d50483c0b2d91b3c40180172cc6d1b432c3dafd0f8116729918cf56a498e6948"
     },
     {
       "path": "skills/novel-to-assets/SKILL.md",
@@ -2122,8 +2122,8 @@
     },
     {
       "path": "tests/test_delivery_and_gate.py",
-      "bytes": 7105,
-      "sha256": "a83e73260400221752eb1585096edd7e5f36ec577b18de5a9504d4d466fa56fb"
+      "bytes": 7998,
+      "sha256": "afed4d301d191b2f1bc0dfc19c8aecb2a718bf9678b2695b88ea124c5577524d"
     },
     {
       "path": "tests/test_describe_generation.py",
@@ -2162,8 +2162,8 @@
     },
     {
       "path": "tests/test_drama_timeline_audio.py",
-      "bytes": 15338,
-      "sha256": "7474eb85d19bcffa21e0fc376fa9475c84788b41695e35917479339c424b257f"
+      "bytes": 16013,
+      "sha256": "f9e4be6ff9d1d435400a34c87bbc70591a18b93c615b32a0f7ea206c176eaaea"
     },
     {
       "path": "tests/test_e2e_flow.py",
@@ -2672,13 +2672,13 @@
     },
     {
       "path": "tools/audio-lyric-splitter/SKILL.md",
-      "bytes": 6718,
-      "sha256": "cd284d18fbe103f19376cc6fd060792fc4a1acafb2c9b816aa27c37c362c1a1f"
+      "bytes": 7744,
+      "sha256": "0954fe9fd59c2b4ae874e9b83e4057cb155f515190d6cfe9085bfe4e173d98ff"
     },
     {
       "path": "tools/audio-lyric-splitter/references/troubleshooting.md",
-      "bytes": 10268,
-      "sha256": "d84778dc0ea0c3a8d35a7d77752ffb85ed33f171e008632c38f6eab85125908f"
+      "bytes": 9986,
+      "sha256": "2e12d1d1f047b7959f18449b89456df74f26597c63d0af5ace57a44a1b948d4b"
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/analyze_audio.py",
@@ -2692,8 +2692,8 @@
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/transcribe_lyrics.py",
-      "bytes": 6762,
-      "sha256": "2618ec6a4b415c68ab5f5e94c3c56ad087f038d384f5029033a172b80aeefd06"
+      "bytes": 7061,
+      "sha256": "504ca1e076975b57ec8241d43a9248e9d61c6c4c0208ce8fd4f91c5335eadcf5"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -2837,8 +2837,8 @@
     },
     {
       "path": "tools/final_format.py",
-      "bytes": 46053,
-      "sha256": "0797fb0294999ff910d11b485fa4e5d6bedfab93b2ba03d1b84e52d7873f36d1"
+      "bytes": 46127,
+      "sha256": "e41fe82444be603507b95a7df7fb9fbc6a86e9ec8f7c5e84c6a609b945648f66"
     },
     {
       "path": "tools/gate.py",
@@ -2882,18 +2882,18 @@
     },
     {
       "path": "tools/h3_rules/drama.py",
-      "bytes": 34564,
-      "sha256": "a43326bcc48800fa2d91d5aa6fa82d31588fb1a098ff7ebf7a56e45390b49a56"
+      "bytes": 40202,
+      "sha256": "cea614316385a96ed840dbdf77978ecc46f0d09776effdf9406712e45c2c4aea"
     },
     {
       "path": "tools/h3_rules/prompt_contract.py",
-      "bytes": 17846,
-      "sha256": "80ea751f5ebc89b43d83b45b680f8ede90e4394ba7bc94f0931f6a48165800a0"
+      "bytes": 17903,
+      "sha256": "46f74bc0117faaa76d34cc075f56f494f97e93d35f22a4f18c3c8f876d2097d3"
     },
     {
       "path": "tools/h3_rules/syntax.py",
-      "bytes": 6256,
-      "sha256": "83e593fc733ca6a7e26d62d28192ff0016a8b744d348f2a8faacfde7bf3f1306"
+      "bytes": 7297,
+      "sha256": "651b8ddeeb8691b85113fedf87c54224aaa4941aca077b0d54504a1ef892583d"
     },
     {
       "path": "tools/import_renpy_story.py",

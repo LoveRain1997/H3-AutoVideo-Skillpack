@@ -228,6 +228,20 @@ class ShotSyntaxTests(unittest.TestCase):
         body = "[Shot 1] She turns.\n[Shot 2] At 00:03.000, cut to him."
         self.assertIn("E_SHOT_COUNT", self.audit(body, ["SH1"]))
 
+    def test_shot_refs_outside_shot_body_are_not_declarations(self):
+        body = ("subject_definitions:\n"
+                "S1: the dancer, appears in [Shot 2].\n"
+                "retention_analysis:\n"
+                "[Shot 1] the identity anchor stays unchanged.\n"
+                "detailed_description:\n"
+                "[Shot 1] She turns.\n")
+        self.assertEqual(self.audit(body, ["SH1"]), [])
+
+    def test_inline_shot_reference_inside_shot_body_is_not_declaration(self):
+        body = ("detailed_description:\n"
+                "[Shot 1] She turns. The storyboard maps [Shot 2] to a close-up.\n")
+        self.assertEqual(self.audit(body, ["SH1"]), [])
+
 
 class SoundContractTests(unittest.TestCase):
     def audit(self, body: str, modes: dict, beds=None):
