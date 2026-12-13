@@ -41,6 +41,10 @@ description: Compose a complete H3 dance from the full motion library, the music
 
 慢板“每 8 拍 1–2 动”只限制**主动作链**的数量，不限制可见动作事件的数量；每个主动作链内部必须有起势、身体动力传递、主要强调、局部延续、回收与下一动作入口。除导演明确设计的静止段外，不得默认用呼吸、眼神、头发、布料余动填满所有尚未安排动作的时间。普通舞蹈段落中，连续 1–2 拍内应出现一次可辨认的身体状态或动作焦点变化——主动作、衔接动作或反拍局部动作均可——但不要求每拍都产生独立的大动作链。
 
+**节奏合同（硬门，2026-12-13）。** 上面这条不再是正文建议：`dance-composition.json` 的每个 `kind=dance` 段必须写 `tempo_contract`，把动作事件落到拍网格上。`status=final` 缺 `tempo_contract` 直接 `E_TEMPO_MISSING`；事件间隔超过 `max_gap_beats` 且没有 `holds[]` 理由直接 `E_TEMPO_GAP`；事件数少于 `ceil(beats / max_gap_beats)` 直接 `E_TEMPO_EVENTS`。`tempo_contract.events[]` 是提示词时间码的唯一来源；提示词不得自己另写一套时间线。
+
+**静态姿势参考的入场合同。** 姿势参考图可以保留（H3 靠图比靠文字更准），但 `pose_reference.used=true` 时必须写 `entry_motion`（第一帧已经在发生的动作）和 `first_move_at_s <= 0.2`。否则 `E_POSE_ENTRY`：H3 会把参考图当“保持姿势”，前两秒没有动作。参考图只提供姿势，不提供环境；背景、石柱、灯、雨、第二人不得继承。
+
 **第三阶段：形成完整母稿 —— 完整的 `dance-composition.json` + 全片镜头时间轴 + 真实动作溯源。**
 `dance-composition.json`（整支舞的动作发展）、`storyboard.json`（Shot Timeline：镜头是导演单位，一个生成段里可以有一个或多个镜头，一个镜头也可以跨过生成边界）、`knowledge_trace.json`（只登记实际声明借用的条目）。它们表达的是"这支完整的舞已经成立"，不是候选清单、不是待拼接素材表。三个文件写齐即为母稿成立；`check_composition.py` 报告只作事实参考，不签发写作许可。
 
@@ -105,6 +109,19 @@ description: Compose a complete H3 dance from the full motion library, the music
 - **Capability Registry（执行事实）**：复合高负荷动作标 `W_CAPABILITY_HIGH_LOAD` 并送实际生成验证；`around/about` 时间由 `W_TIME_VAGUE` 提示。这是物理可执行性，不是动作禁令。
 - **时间线**：有音频时按实测拍点（manifest beats）落秒；无音频不编 BPM。动作容量参考（0.3–0.6s 一个 crisp accent，0.6–1.2s 一个短链，1.2–2.5s 一个复合乐句）只是经验，不是配额。
 - **段落类型**：`segment.kind=dance/insert/establishing`；只有 dance 段必须有动作。
+
+## 规则与执行（每条规则必须有检查器）
+
+| 规则 | 执行检查 |
+|---|---|
+| 每个 dance 段 final 必须有 `tempo_contract` | `check_composition.py` → `E_TEMPO_MISSING` |
+| 每 2 拍至少一个可见身体状态变化 | `check_composition.py` → `E_TEMPO_GAP` / `E_TEMPO_EVENTS` |
+| 事件时间必须由拍网格计算 | `check_composition.py` → `E_TEMPO_TIME` |
+| 空档只能由显式 `holds[]` 覆盖，且写理由 | `check_composition.py` → `E_TEMPO_HOLD` |
+| 静态姿势参考必须声明第一帧动作 | `check_composition.py` → `E_POSE_ENTRY` |
+| 提示词时间码只能来自 `tempo_contract.events[]` | 提示词阶段按同一事件表核对；不得另写时间线 |
+
+规则写在正文但没有检查器时，视为未执行；操作者再次纠正同一错误时，先补检查器或测试，再改文档。
 
 ## 写完后自检（建议，不是门）
 

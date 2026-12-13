@@ -3,7 +3,7 @@
   "version": "0.27.7",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 685,
+  "file_count": 687,
   "files": [
     {
       "path": ".gitignore",
@@ -177,8 +177,8 @@
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 37662,
-      "sha256": "9ce222ba632bacc86e75d17a19a0627899e93c1959c3d866da15d8cf35d70ddd"
+      "bytes": 37986,
+      "sha256": "4212c88b78fe3f853239172fad9ddcfb3dd6c83658289f3dff8d632295e22061"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
@@ -432,8 +432,8 @@
     },
     {
       "path": "dance-quality-system/catalogs/hero-catalog.md",
-      "bytes": 4921,
-      "sha256": "5af04380cad56998bd3e01419a7f9112227556d7cdb99dd6e169ba026adf9954"
+      "bytes": 5308,
+      "sha256": "f79d7498d42976f3a2f58ff16989bacec44ecc8329cfc9962490f88118e415ff"
     },
     {
       "path": "dance-quality-system/catalogs/motion-catalog.k.md",
@@ -447,8 +447,8 @@
     },
     {
       "path": "dance-quality-system/catalogs/provenance.json",
-      "bytes": 236527,
-      "sha256": "beca188aa6c9a2f1a8d29bac1b5989744af9c62e3c3f2a83bb685021e0d0cb8d"
+      "bytes": 237329,
+      "sha256": "e410887561f45294ab305753816e8dad0bfab67292bd7b87f06e7e5845ce84d9"
     },
     {
       "path": "dance-quality-system/catalogs/routine-catalog.md",
@@ -467,8 +467,8 @@
     },
     {
       "path": "dance-quality-system/check_composition.py",
-      "bytes": 77508,
-      "sha256": "1ee4b17393a798dc56bfe37b4efc0cb2340994e2577ca2bc52d5ce482f461e4f"
+      "bytes": 84751,
+      "sha256": "5bb05a3c41921aafdd1c8e53623362b6a2567981ae5002ac1555c97470007a5d"
     },
     {
       "path": "dance-quality-system/evaluation/compliance-gates.md",
@@ -478,7 +478,7 @@
     {
       "path": "dance-quality-system/examples/segment-01.composition.json",
       "bytes": 13868,
-      "sha256": "b94de971739db1258bac63faf24029508fc7026d061b309cbb4c85549af5a222"
+      "sha256": "816257ba9130b785abcd19f2dad836f3da2baaa142e37cfd8332cb858b6f779c"
     },
     {
       "path": "dance-quality-system/examples/segment-01.storyboard.json",
@@ -492,8 +492,8 @@
     },
     {
       "path": "dance-quality-system/schemas/dance-composition.schema.json",
-      "bytes": 30025,
-      "sha256": "52073df35f0a6cb5175e107b9509f32c10fd4f5eb79613da4e0339db39ff700b"
+      "bytes": 33884,
+      "sha256": "7b1bee0f3def7cc76951a30064553705a3a37f28845550f91b013f2d703c46bb"
     },
     {
       "path": "dance-quality-system/schemas/storyboard.schema.json",
@@ -512,8 +512,8 @@
     },
     {
       "path": "dance-quality-system/templates/composition.template.json",
-      "bytes": 3572,
-      "sha256": "adf8cca3a3107e59e9cbc9aa394bca9d335ee2956698fd598858ee3ecc793e6c"
+      "bytes": 5022,
+      "sha256": "a30b45b084f4f58bbefea4bfc047b07cf6be2f6dd5a040735757c8112e9149da"
     },
     {
       "path": "dance-quality-system/templates/storyboard.template.json",
@@ -524,6 +524,11 @@
       "path": "dance-quality-system/tests/test_check_composition.py",
       "bytes": 25380,
       "sha256": "bd0d618d382072ff6c2b156507445487a028143d16e1448d11d4f3895b742b72"
+    },
+    {
+      "path": "dance-quality-system/tests/test_tempo_contract.py",
+      "bytes": 5196,
+      "sha256": "1558f77988a36499d16fd0055c6359b32be162df1b7afbbc7a5c4a3bdb48a5b9"
     },
     {
       "path": "examples/drama/capability-registry.json",
@@ -952,8 +957,8 @@
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
-      "bytes": 638593,
-      "sha256": "de7f6766dff5a9c1802b2d1e4e4489ad577869e96993ac20c1b6f4afa0fd5f89"
+      "bytes": 645164,
+      "sha256": "7016c9d8e789b6294e771af0ca761f2e24dd1fc1bea70cb51a4650e7bbe5c265"
     },
     {
       "path": "references/user-intent-to-director.md",
@@ -1527,8 +1532,8 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 17590,
-      "sha256": "5c3538623c75b55c27a2906f6ee8ac1cb545e12f8104860743557cd17bd7fecb"
+      "bytes": 19398,
+      "sha256": "ddb29b6a342c843728d711240daffa47800ca0ec1c514811b5cedd6875527816"
     },
     {
       "path": "skills/dance-director/SKILL.md",
@@ -1634,6 +1639,11 @@
       "path": "skills/h3-multimodal-prompt/SKILL.md",
       "bytes": 52503,
       "sha256": "44aab1ec152c4cb70ffee2f3c70029df7896f762b16f99d1877e94c1f9b31a06"
+    },
+    {
+      "path": "skills/h3-shot-continuity/SKILL.md",
+      "bytes": 4660,
+      "sha256": "4c8e2c3caf6b7ce493e81bee9c68888eb2372c10f72b7c71d840dafda5c27c02"
     },
     {
       "path": "skills/intent-router/SKILL.md",
@@ -2827,8 +2837,8 @@
     },
     {
       "path": "tools/final_format.py",
-      "bytes": 43304,
-      "sha256": "892410f47c2c158d3e30b8746514dce57dc4ba31f0015ad384d70ad6da7add12"
+      "bytes": 46053,
+      "sha256": "0797fb0294999ff910d11b485fa4e5d6bedfab93b2ba03d1b84e52d7873f36d1"
     },
     {
       "path": "tools/gate.py",

@@ -36,6 +36,7 @@ ENTRY = re.compile(r"\b(INITIAL REFERENCE|CONTINUOUS HANDOFF|REFERENCE RESET|VIS
 # Official H3 cut time is MM:SS.mmm ("[Shot 2] At 00:03.500,"). Older segments used
 # MM:SS.hh or N.NNs; those stay readable but a batch may not mix families.
 TC = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})\.(\d{2,3})(?!\d)|(?<![\d.])(\d{1,3})\.(\d{2})s")
+TEMPO_TC = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})\.(\d{3})(?!\d)|(?<![\d.])(\d{1,3}\.\d{3})(?!\d)")
 SHOT = re.compile(r"\[Shot\s+(\d+)\]")
 SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
 SOUND_CATEGORIES = {"footstep", "prop_foley", "impact", "environment_event", "human_nonverbal",
@@ -174,6 +175,65 @@ def plan_checks(plan: dict, r: R, *, engine: str | None = None) -> None:
         r.ok("sound-events", "each sound event has a source and a trigger")
 
 
+def tempo_prompt_check(root: Path, files: list[Path], bodies: dict[Path, str], r: R) -> None:
+    """Prompt timecodes must be a projection of tempo_contract.events[].
+
+    A slow prompt is one that omits events the design declared. This check does
+    not judge the choreography; it only asks whether every designed event made it
+    into the prompt at the same second.
+    """
+    comp_path = root / "task" / "dance-composition.json"
+    if not comp_path.is_file():
+        r.skip("tempo-prompt", "no task/dance-composition.json; tempo binding not applicable")
+        return
+    try:
+        comp = json.loads(comp_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as ex:
+        r.fail("tempo-prompt", f"cannot read dance-composition.json: {ex}", "E_TEMPO_PROMPT_UNREADABLE")
+        return
+
+    by_name = {f.name: f for f in files}
+    missing: list[str] = []
+    checked = 0
+    for seg in comp.get("segments") or []:
+        if not isinstance(seg, dict) or seg.get("kind", "dance") != "dance":
+            continue
+        contract = seg.get("tempo_contract")
+        if not isinstance(contract, dict):
+            continue
+        sid = str(seg.get("id") or "")
+        match = re.fullmatch(r"SEG(\d{2,})", sid)
+        if not match:
+            continue
+        prompt = by_name.get(f"seg{match.group(1)}.md")
+        if prompt is None:
+            missing.append(f"{sid}: prompt seg{match.group(1)}.md not found")
+            continue
+        checked += 1
+        body = bodies.get(prompt, "")
+        times: list[float] = []
+        for hit in TEMPO_TC.finditer(body):
+            if hit.group(1):
+                times.append(int(hit.group(1)) * 60 + int(hit.group(2)) + int(hit.group(3)) / 1000)
+            else:
+                times.append(float(hit.group(4)))
+        for event in contract.get("events") or []:
+            if not isinstance(event, dict):
+                continue
+            beat = event.get("beat")
+            at = event.get("time_s")
+            if not isinstance(at, (int, float)):
+                continue
+            if not any(abs(value - float(at)) <= 0.02 for value in times):
+                missing.append(f"{sid}: beat {beat} @ {float(at):.3f}s missing from prompt")
+    if missing:
+        r.fail("tempo-prompt", "; ".join(missing[:6]), "E_TEMPO_PROMPT_MISSING")
+    elif checked:
+        r.ok("tempo-prompt", f"{checked} dance segment(s) carry every designed tempo event")
+    else:
+        r.skip("tempo-prompt", "no dance segment with tempo_contract")
+
+
 def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     plan_doc, jobs = None, []
     if plan is not None and plan.is_file():
@@ -304,6 +364,9 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         r.fail("timecode", "; ".join(tc_bad[:4]), "E_TIMECODE")
     else:
         r.ok("timecode", next(iter(fams), "none"))
+
+    # 5a tempo binding: prompt timecodes are a projection of the dance design.
+    tempo_prompt_check(root, files, bodies, r)
 
     # 5b shot syntax (drama only): [Shot 1] has no timestamp, later shots carry a
     # strictly increasing MM:SS.mmm cut inside the Job, and the count matches shot_refs.

@@ -3098,6 +3098,13 @@
    "anchor": "G5. Hero 价值公式与选型纪律",
    "quote": "`Hero 价值 = 技术含量 × 辨识度 × 音乐"
   },
+  "G6": {
+   "kind": "原编号",
+   "name": "刀片裙单手侧悬 720°(Blade-Skirt One-Hand Oblique 720 · TURN/FLIP 混合 · Hero · H3 实现度 C)",
+   "note": "见原文",
+   "anchor": "G6. 刀片裙单手侧悬 720°(Blade-Skirt One-Hand Oblique 720 · TURN/FLIP 混合 · Hero · H3 实现度 C)",
+   "quote": "来源:用户 2026-12-13 提供教程 + Se"
+  },
   "HERO-01": {
    "kind": "原编号",
    "name": "古典舞大技巧",
@@ -3139,6 +3146,13 @@
    "note": "宅舞/K-pop:Travel→Isolation→Point Choreography→Accent→Signature Shape→Hero Lock",
    "anchor": "G4. HERO 分镜模板(12.5s 段直接套用)",
    "quote": "HERO-08 宅舞/K-pop:Travel→Isol"
+  },
+  "HERO-09": {
+   "kind": "原编号",
+   "name": "刀片裙地面旋",
+   "note": "刀片裙地面旋:垂直站→屈膝蹬地→冠状面开腿→单掌前侧方侧悬→720°→裙盘→收腿→裙垂腰周→脚落裙外→躯干最后起",
+   "anchor": "G4. HERO 分镜模板(12.5s 段直接套用)",
+   "quote": "HERO-09 刀片裙地面旋:垂直站→屈膝蹬地→冠状面开"
   },
   "HERO-G2-01": {
    "kind": "索引别名",
@@ -3192,7 +3206,7 @@
   "HERO-G2-08": {
    "kind": "索引别名",
    "name": "宫廷/汉服特供",
-   "note": "宫廷/汉服特供:探海(LINE)、Attitude 后吸腿(LINE)、Fall&Recovery(地面段)",
+   "note": "宫廷/汉服特供:探海(LINE)、Attitude 后吸腿(LINE)、Fall&Recovery(地面段)、刀片裙单手侧悬 720°(TURN, C)",
    "anchor": "G2. 各舞种可用 Hero 精选(需要时扩展)",
    "quote": "- 宫廷/汉服特供:探海(LINE)、Att"
   },
