@@ -65,6 +65,10 @@ script-analysis/
 # 本地 EXE 打包环境与产物（不进分发包）
 .build-venv/
 dist/
+# 运行产物目录（生成脚本的默认输出，从不入库）
+out/
+# Python 缓存的散落字节码（__pycache__/ 已忽略，这里兜住独立 .pyc）
+*.pyc
 
 # Galgame 资产状态：本地运行状态，随工程走不进仓库
 .galgame_assets_state.json

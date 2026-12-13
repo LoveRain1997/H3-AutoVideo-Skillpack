@@ -1,0 +1,5 @@
+# 开发/测试依赖（运行时不装这些：Runner 只依赖标准库）
+# 用例本身是 unittest 写的，`python -m unittest discover -s tests` 也能跑；
+# 下面的 pytest 只用来拿 --durations 与并行。
+pytest>=8
+pytest-xdist>=3

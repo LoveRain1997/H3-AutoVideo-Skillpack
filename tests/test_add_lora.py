@@ -11,6 +11,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -128,3 +129,10 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+class ScriptRegressionTests(unittest.TestCase):
+    """脚本式回归也要被 pytest 收集，否则全量绿是假的（见 tests/test_suite_hygiene.py）。"""
+
+    def test_script_reports_ok(self):
+        self.assertEqual(main(), 0, "脚本式回归失败：看上面的 FAIL 行")

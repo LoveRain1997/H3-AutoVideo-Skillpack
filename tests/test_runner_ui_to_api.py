@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import json
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,27 +17,22 @@ RUNNER = ROOT / "runner" / "run_all.py"
 TOOL = ROOT / "tools" / "workflow-tools" / "ui_to_api.py"
 
 
-def load_converter(path: Path, extra_names: set[str]) -> dict:
-    """Execute only converter functions/constants from a file in a sandbox."""
+def _is_main_guard(node: ast.AST) -> bool:
+    return isinstance(node, ast.If) and "__name__" in ast.dump(node.test)
+
+
+def load_converter(path: Path) -> dict:
+    """整体执行文件的顶层定义，只跳过 `if __name__ == "__main__"` 块。
+
+    这里原来维护一份 wanted 名称白名单：工具里新增一个顶层常量就 NameError
+    （tools/workflow-tools/ui_to_api.py 的 PRODUCT_OUTPUT_CLASSES 就是这么炸的），
+    而 pytest 从没收集过本文件，坏了没人知道。白名单删掉，改成整体执行——
+    新增任何常量/函数都自动带上，不再需要手同步。
+    """
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    wanted = ("SKIP_TYPES", "OUTPUT_CLASSES", "WIDGET_TYPES", "_scope_warns",
-              "UI_ONLY_WIDGETS", "_is_ui_only_widget", "_restore_named_widgets",
-              "is_ui_format", "_Scope", "_norm_links", "_build_scope",
-              "_resolve", "ui_to_api") + tuple(sorted(extra_names))
-    nodes = []
-    for n in tree.body:
-        if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in wanted:
-            nodes.append(n)
-        elif isinstance(n, (ast.Assign, ast.AnnAssign)):
-            targets = n.targets if isinstance(n, ast.Assign) else [n.target]
-            names = [t.id for t in targets if isinstance(t, ast.Name)]
-            if any(x in wanted for x in names):
-                nodes.append(n)
-        elif isinstance(n, ast.ImportFrom):
-            nodes.append(n)
-    mod = ast.Module(body=nodes, type_ignores=[])
+    mod = ast.Module(body=[n for n in tree.body if not _is_main_guard(n)], type_ignores=[])
     ast.fix_missing_locations(mod)
-    ns: dict = {}
+    ns: dict = {"__file__": str(path), "__name__": "_loaded_" + path.stem}
     exec(compile(mod, str(path), "exec"), ns)
     return ns
 
@@ -59,8 +55,8 @@ def ui_doc(widgets) -> dict:
 
 def main() -> int:
     fails = []
-    runner = load_converter(RUNNER, set())
-    tool = load_converter(TOOL, set())
+    runner = load_converter(RUNNER)
+    tool = load_converter(TOOL)
 
     # 1) NEW-style dict widgets_values: both must produce a valid graph.
     for label, ns in (("runner", runner), ("tool", tool)):
@@ -139,3 +135,10 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+class ScriptRegressionTests(unittest.TestCase):
+    """脚本式回归也要被 pytest 收集，否则全量绿是假的（见 tests/test_suite_hygiene.py）。"""
+
+    def test_script_reports_ok(self):
+        self.assertEqual(main(), 0, "脚本式回归失败：看上面的 TEST OK / FAIL 行")

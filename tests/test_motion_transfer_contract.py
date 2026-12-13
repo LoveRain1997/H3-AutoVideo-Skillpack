@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,3 +60,13 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+class ScriptRegressionTests(unittest.TestCase):
+    """这个文件原来是脚本式回归：pytest 收集 0 条，全量绿不代表它跑过。
+
+    入口保持脚本可用（方便单跑），同时让 pytest 真收集到一条。
+    """
+
+    def test_script_reports_ok(self):
+        self.assertEqual(main(), 0, "脚本式回归失败：看上面的 TEST FAILED / FAIL 行")
