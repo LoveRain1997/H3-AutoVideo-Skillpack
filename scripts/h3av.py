@@ -863,9 +863,23 @@ GATE_ACTIONS = {
 }
 GATE_DEFAULT_ACTION = ("FIX_AND_RERUN", "按 Reason 修复后重跑本命令")
 
+GATE_ACTIONS.setdefault(
+    "E_GATE_DEPS_MISSING",
+    ("INSTALL_GATE_DEPS", "按 Reason 里的命令装齐 gate 依赖后重跑"),
+)
+
 NEXT_REPAIR = "REPAIR_AND_RERUN"
 NEXT_PROCEED = "PROCEED_TO_NEXT_STAGE"
 NEXT_DEPS = "RESOLVE_DEPENDENCIES"
+# 空目录不是"缺依赖"：机器要看到的是"这里还没有工程"，否则它会去装依赖而不是建工程。
+NEXT_PROJECT = "CREATE_PROJECT"
+
+# 判定一个目录是不是工程：只看工程骨架标志，不看是否合法（合法性交给后面的合同层）。
+GATE_PROJECT_MARKERS = ("project.json", "manifest.json", "task", "prompts", "master")
+
+
+def gate_looks_like_project(root: Path) -> bool:
+    return any((root / marker).exists() for marker in GATE_PROJECT_MARKERS)
 
 _GATE_PATH_RE = re.compile(r"(?:task|prompts|master|workflows|project|schemas)[\w/\\.*<>\[\]-]*")
 _GATE_FAIL_RE = re.compile(r"\[FAIL\]\s+(\S+)\s+\(([A-Z0-9_]+)\):\s*(.+)")
@@ -1011,6 +1025,10 @@ def _gate_emit(status: str, route, stage: str, issues: list, advisories: list,
         doc = {"status": status, "route": route, "stage": stage,
                "issues": issues, "advisories": advisories,
                "next_action": next_action}
+        if extra_lines:
+            # 人看到的提示，机器也要看到：否则 JSON 只有 RESOLVE_DEPENDENCIES 这种状态码，
+            # 冷启动的 agent 无从知道该装什么、该建什么。
+            doc["hints"] = list(extra_lines)
         if next_stage:
             doc["next_stage"] = next_stage
         print(json.dumps(doc, ensure_ascii=False, indent=2))
@@ -1100,6 +1118,12 @@ def cmd_check(a) -> int:
     route, _ = gate_detect_route(root)
     route = a.route or route
     if not route:
+        # 没有工程骨架 ≠ 缺依赖。先分辨这两件事，否则 agent 会去装依赖而不是建工程。
+        if not gate_looks_like_project(root):
+            return _gate_emit(
+                "NOT_RUN", None, a.stage or "-", [], [],
+                [f'还没有工程：python tools/project_cli.py project create "{root}" --template drama'],
+                a.json, NEXT_PROJECT, None)
         return _gate_emit("NOT_RUN", None, a.stage or "-",
                           [], [], ["无法确定路线：请在 manifest/project.json 声明 mode，或用 --route 指定"],
                           a.json, NEXT_DEPS, None)
@@ -1110,7 +1134,11 @@ def cmd_check(a) -> int:
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
     if status == "NOT_RUN" and not gate_deps_state()["ok"]:
-        extra_lines.append(f"install gate deps: {gate_deps_state()['install']}")
+        deps = gate_deps_state()
+        extra_lines.append(f"install gate deps: {deps['install']}")
+        issues = list(issues) + [_gate_issue_of(
+            "E_GATE_DEPS_MISSING", "gate-deps",
+            f"缺门禁依赖 {', '.join(deps['missing'])}，合同层无法运行：{deps['install']}")]
 
     if stage in ("prompts", "build", "preflight", "final"):
         fs, fi, flines = _gate_format_check(root)
