@@ -106,6 +106,22 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 - 一个 Shot 也可以跨过生成边界：后一段的第一个镜头在前一段的 `storyboard` 里用 `continues_as` / `continued_from` 指回同一个镜头，两边的机位设计必须是同一套，只有生成窗口把它们分开。
 - 是否切镜、何时切镜由导演决定。**镜头数量、运动次数、景别种类、固定机位比例都不是艺术质量指标**，脚本不数、评审不数。
 
+### 2.2A 全片视觉覆盖节奏
+
+导演必须设计全片的视觉覆盖节奏，而不只是设计动作和镜头：什么时候让观众看完整身体，什么时候切到面部、手、腰胯、腿脚或服装细节，什么时候回到全身建立新的空间关系。局部特写不是“填时间”的装饰，必须对应正在发生的身体事件。
+
+不新增 JSON 文件或字段，直接用 `task/art-direction.json` 已有字段表达：
+
+| 字段 | 要增加的导演判断 |
+|---|---|
+| `camera_language` | 全片采用什么全身与局部的视觉语言，如何随乐句变化 |
+| `editing_grammar` | 哪些动作适合切镜、哪些适合长镜头、哪些适合局部插片 |
+| `high_points` | 高潮如何通过动作与摄影共同加强，而不是只靠更快剪辑 |
+| `breathing_points` | 哪些留白确实有艺术意义，哪些时间应使用细节覆盖；留白不是长时间静止的默认借口 |
+| `choreographic_arc` | 动作密度如何从开场发展到高潮与收尾，慢板是否持续产生可见事件 |
+
+**判断标准**：局部镜头必须让观众看见一个真实的身体动作或表演事件；如果删掉镜头运动后画面里没有动作，这个局部镜头不成立。全身镜头负责让动作可读，局部镜头负责让事件更有观赏性，剪辑负责改变观众观察这些事件的方式。
+
 ### 2.3 三种转场，各管各的事
 
 | 体系 | 负责的问题 | 设计在哪 |
@@ -234,6 +250,8 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 ## 能力交接（DICI）
 
-导演计划成立后，把需要功能 Skill / 执行层兑现的部分写成 `task/capability-requests.json`：编舞、摄影、音乐分析、身份锚点、开场特写、参考映射、首帧/软参考、模型路线、字幕/合并等。每条只写 `capability_id`、`hard/preferred/optional`、输入资产、标准产物与下游，不写 ComfyUI 节点、Tela 模板、工作流文件名或 `build-config` 字段。
+导演计划成立后，把需要功能 Skill / 执行层兑现的部分写成 `task/capability-requests.json`：身份锚点、开场特写、参考映射、首帧/软参考、H3 模式、模型路线校验/编译、字幕/合并等。每条只写 `capability_id`、`hard/preferred/optional`、输入资产、标准产物与下游，不写 ComfyUI 节点、Tela 模板、工作流文件名或 `build-config` 字段。
+
+**编舞、镜头设计、音乐分析是导演与对应创作 Skill 的主权判断，不写成 capability request，也不通过 resolve 外包。** 能力请求只承接执行/资产/校验类需求；模型路线由 AI 导演选，请求只要求校验并编译 `model-plan`。
 
 运行 `python scripts/h3av.py capability resolve --request task/capability-requests.json --out task/capability-resolution.json --strict`。`hard_blocked=true` 时不得进入提示词或编译；`blocked/unknown/needs_confirmation` 必须先补能力、换实现或让用户裁决。舞蹈导演保留编舞、镜头、剪辑和表演的创作主权，不替功能 Skill 决定内部实现。

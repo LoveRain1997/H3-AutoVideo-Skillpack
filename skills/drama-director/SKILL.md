@@ -28,7 +28,7 @@ python scripts/h3av.py check --project . --stage design
 python scripts/h3av.py check --project . --stage prompts
 ```
 
-它先按产物合同查存在/数量/命名/引用，再报 JSON、字段族、编号顺序、时间码、标签角色与版本位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。
+它先按产物合同查存在/数量/命名/引用，再报 JSON、字段族、编号顺序、时间码、标签角色与版本位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。`--stage prompts` 还要求 `task/prompt-audit.md` 的 G1/G2/G3 结论为 PASS；未执行或未解决 BLOCK/FIX 不得通过。
 
 | 你写什么 | 脚本核什么 | 谁来判断内容 |
 |---|---|---|
@@ -58,7 +58,7 @@ python scripts/h3av.py check --project . --stage prompts
 
 ## 3. 评审分工
 
-脚本只查产出格式（见 §1）。剧情、人物、分镜叙事、连续性归**独立评审**（另一个 AI 会话，`reviewer_type=self_review` 不满足独立性），维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评审只跑一轮，只提改进建议：`REVISE` 和 critical 都不阻断流程，是否采纳由用户决定。评审产物用 `review-report/v2`；没有评分就是 `UNSCORED`，不是失败，也不是通过——它只是没有分数。
+脚本只查产出格式（见 §1）。剧情、人物、分镜叙事、连续性归**独立评审**（另一个 AI 会话，`reviewer_type=self_review` 不满足独立性），维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评审只跑一轮，只提改进建议：`REVISE` 和 critical 都不阻断流程，是否采纳由用户决定。评审产物用 `review-report/v2`；没有评分就是 `UNSCORED`，不是失败，也不是通过——它只是没有分数。**这里说的是艺术评审；G1/G2/G3 提示词一致性审计不在此列，仍按 §14/导演主权文档执行，BLOCK/FIX 未解决不得构建，也不能用艺术评审替代 G1/G2/G3。**
 
 机检与评审的分界是**能不能只从格式判定**：文件名、数量、时长、字段族、时间码、编号顺序由脚本阻断；台词是否逐字、声音字段句数、交接锚点、风格词、脸部是否可读、旁白是否真的闭口、画外空间是否可信、美术是否落地、表演与剪辑是否成立，全部只记 note，结论归独立评审。不要为了覆盖率继续加正则门禁——关键词命中不能证明一个镜头成立，关键词缺失也不能证明它不成立。
 
@@ -109,7 +109,7 @@ python scripts/h3av.py check --project . --stage prompts
 
 **确认**：修订后 `plan_version += 1`。评审一轮的意见由用户决定是否采纳；用户确认记录写在 `task/approval.json`（`{artifact, sha256, confirmed_by, at}`）。计划一旦改动，哈希就变，原确认自然失效，需要重新确认——不写 `status=approved`，也不靠脚本拦截。
 
-**能力登记（事实陈述，不是放行依据）**：每个 Job 的 `h3_mode` 对应能力 ID `video.h3.<mode>`（Ref2VA → `video.h3.ref2va`），`execution.engine` 对应 registry 的 `provider`；`verified` 只表示该 provider 下用这个模式真实生成过，并带 `evidence`（视频文件 + 运行记录）、`verified_at`、`model_id`。模板见 `examples/drama/capability-registry.json`。**提示词或计划里的“低机位/环绕/甩镜/复杂动作”永远不触发能力需求，也不是能力证据**——那是艺术实现质量，由成片评估判定。**你不得根据提示词、模型名或理论规格写入或升级 `status`；C1–C4 之类等级不进 `status` 字段。** 编译 Job 上下文时只把这个状态原样写入并提示一次。
+**能力登记（事实陈述，不是放行依据）**：每个 Job 的 `h3_mode` 对应能力 ID `video.h3.<mode>`，目录只登记 `video.h3.ref2va`、`video.h3.fl2va`、`video.h3.i2va`、`video.h3.l2va`、`video.h3.t2va`（Ref2VA → `video.h3.ref2va`），不得自行拼出未登记的模式 ID；其中 T2VA 目前只有提示词字段族、没有模板/构建路径，硬请求必须 blocked，不能当 ready；`execution.engine` 对应 registry 的 `provider`；`verified` 只表示该 provider 下用这个模式真实生成过，并带 `evidence`（视频文件 + 运行记录）、`verified_at`、`model_id`。模板见 `examples/drama/capability-registry.json`。**提示词或计划里的“低机位/环绕/甩镜/复杂动作”永远不触发能力需求，也不是能力证据**——那是艺术实现质量，由成片评估判定。**你不得根据提示词、模型名或理论规格写入或升级 `status`；C1–C4 之类等级不进 `status` 字段。** 编译 Job 上下文时只把这个状态原样写入并提示一次。
 
 ## 6. 表演设计
 
@@ -199,6 +199,8 @@ python scripts/h3av.py check --project . --stage prompts
 
 ## 能力交接（DICI）
 
-`drama-plan.json` 成立后，把 Job 级的功能需求写成 `task/capability-requests.json`：人物/场景/道具锚点、开场英雄特写、身份与服装参考、硬首帧/软参考、原生时间码关键帧、模型路线、字幕与合并。每条只写能力 ID、`hard/preferred/optional`、输入资产、标准产物与下游；不写节点号、工作流文件名、Tela 参数或 `build-config`。
+`drama-plan.json` 成立后，把 Job 级的功能需求写成 `task/capability-requests.json`：人物/场景/道具锚点、开场英雄特写、身份与服装参考、硬首帧/软参考、原生时间码关键帧、模型路线校验/编译、字幕与合并。每条只写能力 ID、`hard/preferred/optional`、输入资产、标准产物与下游；不写节点号、工作流文件名、Tela 参数或 `build-config`。
+
+**Scene/Shot/Job 的戏剧调度、分镜设计与表演判断是导演主权，不写成 capability request。** 模型路线由 AI 导演选，请求只要求脚本校验并编译 `model-plan`。
 
 运行 `python scripts/h3av.py capability resolve --request task/capability-requests.json --out task/capability-resolution.json --strict`。硬要求被 `blocked/unknown` 时不得写最终提示词或进入编译；`needs_confirmation` 必须先取得用户对付费/发布的明确答复。短剧导演保留 Scene/Shot/Job 的戏剧调度主权，不替功能 Skill 决定图像模型、引擎或工作流。

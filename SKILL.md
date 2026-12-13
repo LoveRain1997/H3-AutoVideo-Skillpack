@@ -9,6 +9,8 @@ description: 统一创作 Skillpack（故事开发 + 舞蹈 MV + 短剧视频 + 
 
 > **主窗口写作（全业务线统一，权威源 `core/quality/director-sovereignty.md`）：提示词由主窗口的同一创作主体亲自写完，禁止 fan-out 子代理分批代写。可以委派渲染、校验与独立审计，但不得委派提示词写作。** 上下文/Token/吞吐限制不能成为外包写作或降规格的理由；装不下就缩小本轮写作范围、下一轮在主窗口继续，不把段落丢给代理。设计完整 → 自己写的样板合格 → 才继续逐批写；G1 写作前检查、G2 每批独立审计、G3 全片一致性，审计问题回主窗口修复。各业务线只引用权威源，不复制正文。
 
+> **最高质量原则：提示词 AI 级自检是硬交付，不是建议。** 任何 H3 提示词在标 FINAL、交付或进入 build/run 前，必须完成 G1/G2/G3，并把回执写入 `task/prompt-audit.md`；G1/G2/G3 未执行、部分执行、无法验证或用户明确跳过，必须写 `NOT_RUN` / `PARTIAL` / `UNVERIFIED` / `WAIVED`，不得写 `PASS`。`DANCE_PROMPT_COMPLIANCE_AUDIT.md` 的 10 项只是结构自检，不能替代 G1/G2/G3。方法见 `core/quality/prompt-self-audit.md`。
+
 > **批次规划（同一权威源 §3）：剧情单元是一级对象，Job 数量不是固定分组标准；批次只决定主窗口分几次写，不决定交给谁写。** 以剧情完整性定边界、复杂度定粒度、可用上下文作硬上限（单批默认 ≤5 Job、输入 ≤65% 预算）；达到上限时在完整 Beat / Shot / Job 边界拆分并建立状态交接，不删减表演与动作细节。
 
 > **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再由 `skills/intent-router/SKILL.md` 分流到对应任务路线（G0–G8 仅适用于舞蹈创作）。**本文件只是能力与边界的索引，各专题正文只存在于对应文件里，本文件不重复抄写。** 违反首读顺序 = 本次任务不合格。
@@ -121,9 +123,11 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 **核心分工**：AI 负责理解与生成；执行引擎（ComfyUI 或 Tela）负责执行；Runner 负责可靠调用与取回结果。ComfyUI 路线下工作流永远是**用户自带的 API 参数模板**；Tela 路线下用包内单节点参数模板（`templates/tela/`）。两条路线本包都不实现执行引擎、不独立运行工作流。
 
-## 读法：按当前任务打开对应文件，不要通读
+## 读法：按当前任务打开对应文件；完整范围由知识协议定义
 
 下表是**导航索引**：一行一行往下走，只打开当前任务真正需要的那一行（该行内部还有细则时再往下钻）。表格右列是权威出处——规则以那里为准。
+
+**按任务打开不等于只读片段。** 当前路线 Skill 与本单元必需物料仍需完整覆盖；完整、定向、抽样、截断续读与证据记录的边界见 `references/agent-knowledge-use-protocol.md`。不要通读整个仓库或全部业务 Skill。
 
 | 当前要做什么 | 打开（按顺序） | 权威出处 |
 |---|---|---|
@@ -133,7 +137,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | `AGENT_START_HERE.md` 对应路线小节 → 路线内的 skill | 各路线小节 |
 | 真正出片（要跑生成任务） | `FIXED_PIPELINE.md` P0–P7 | P0–P7 |
 | 交付物格式、目录结构、文件命名 | `EXPECTED_OUTPUT.md` + `PROJECT_SCAFFOLD.md` | 交付契约 / 命名规范 |
-| 知识引用与溯源（三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + `AGENT_START_HERE.md` §二/§三 | 协议 / 铁律 |
+| 知识引用与溯源（读取策略、三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + `AGENT_START_HERE.md` §二/§三 | 协议 / 铁律 |
 | 环境缺失（没装 ComfyUI、缺插件、缺模型、缺 Tela） | `COMFYUI_SETUP_GUIDE.md` / `TELA_SETUP_GUIDE.md` | 安装引导 |
 | 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
 | 段间连续性（先判断继承什么，再选技术） | `references/generation-continuity-policy.md` | 非硬切场景即使换机位也要判断身体状态；普通参考 / `runtime_refs` 显式截帧 / 多关键帧 / AddGuide / 窗口化不能互相冒充 |
@@ -144,7 +148,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 参数有哪些 / 装了哪些模型 / 怎么改工程配置 | `references/parameter-catalog.md` | 动态参数描述 + 模型清单 + `h3av.py` 的 project / config / models / params 命令 |
 | 短剧镜头规划（SD1–SD6） | `skills/drama-director/SKILL.md` | 导演规划层 |
 | 参考视频反推 / 动作迁移 | `skills/video-reverse/SKILL.md` | 反推协议 |
-| 舞蹈提示词定稿前审核 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | 10 项审核 |
+| 舞蹈提示词定稿前结构自检 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | 10 项结构自检；不替代 G1/G2/G3 |
 | Galgame | `GALGAME_MODE.md` + `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md` | 模式说明 |
 | 图片生成（补图 / 生图工作流） | `IMAGE_GEN.md` | 能力说明 |
 | 知识库版本变更 | `references/KNOWLEDGE_CHANGELOG.md` | 变更记录 |
@@ -220,7 +224,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 - `runner/run_all.py`：**唯一 Python 文件**，内置 UI→API 转换器 + ComfyClient + TelaClient（`tela serve` 的 HTTP 通道与 `tela render` 的命令行通道）+ 渲染 + 状态机 + 服务发现 + 环境自举 + ffmpeg 合成。
 - `skills/cf-workflow-analyzer` / `skills/workflow-adapter`：分析用户导出的 API 工作流（界面格式先纠正），沿连线验证输入/输出/参数，写映射；确认不了就留空报错，不编造。
 - `EXPECTED_OUTPUT.md`：**强制交付契约**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
-- `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：舞蹈提示词定稿前的自检清单；10 项只给建议，不阻断定稿；缺动作库诚实降级。
+- `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：舞蹈提示词定稿前的 10 项结构自检清单；非阻断，不是 G1/G2/G3，不能替代 `task/prompt-audit.md` 的独立一致性审计；缺动作库诚实降级。
 - `skills/video-reverse/SKILL.md`：动作迁移反推强制协议；参考视频复刻或换人必须先反推再写提示词，禁止凭空创作动作。
 - `skills/drama-director/SKILL.md`：短剧导演规划层（AI 原生导演）；计划写完后直接读用，**不需要结构门或 approved**；一个 Job 可承载一个或多个真实镜头，装不下就拆段，不压缩。
 - `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、契约与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。

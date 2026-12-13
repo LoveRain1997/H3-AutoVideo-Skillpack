@@ -330,6 +330,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - **Tela 长视频是窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不是“永久禁止分窗”**：≤651 帧走 `single_pass`（约 27.1 s）；超过或显式要求时走 `windowed_long_video`。窗口帧数落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算；提示词用 ` || ` 一窗一块，块数不等于窗口数直接失败。`windowed` 第一阶段只允许 `tela_transport=cli`；`server` 的请求级窗口参数会被忽略，只能把真实帧数写进 `tela_serve_args`。
   为什么强调 `rope=global`：窗口化时 `rope=local` 会让每个窗口从 0 起算，晚窗口把开场描述当成自己的开头——实测 13.4 s 段 6 窗时 9 s 后又回跪。全局时间轴可避免这种重读；提示词仍要按窗口分块，不能整段重复。
   实测：16 GB RTX 5080 / INT8 混合主干 / 1.0MP / 736×1344 / 328 帧单窗跑通，峰值 14.99 GB、单段 5 分 03 秒（旧版 6 窗 6 分 08 秒，更慢）。651 帧 / 30 s / 60 s 的真实接缝尚未实测；不得把离线合同测试当作样片通过。
+  **1.0MP 是 16GB 档的实测建议值，不是 Tela 引擎硬上限**：硬约束只有宽高为 32 倍数、帧数在 `17k+5` 网格、模板槽位。1.2MP（如 9:16 的 832×1472）允许执行，构建期只打印显存风险 warning；OOM 原样报错，不自动降档。
 - **显存预算只决定用哪套工作流 / 权重档**（16GB 档的 Tela 原生 ref2va-NVFP4 与 8GB 档的 W6A8 由档位自动选；12GB+ 只认官方 INT8/NVFP4，本地 hybrid 不再自动冒充官方；`fl2va-nvfp4` 与 INT4 只能显式 `--profile` 指定），永远不作为切窗、缩时长、降分辨率的理由。OOM 是真实失败：Runner 打印【显存不足 · 真实失败】与换挡顺序，降 MP 仅在用户确认后执行。
 - **运行期验证只信日志，不信配置**：Runner 读窗口日志的 `windows=N`，必须等于构建期 `expected_windows`；不一致立即中止，并把该段产物改名 `*.badwindows.mp4`（禁止进入合成）。`windowed` 任务拿不到窗口统计 → UNVERIFIED，不静默放行；cli 通道同样扫 `tela render` 的 stderr 判定。
 - 仓库里**不出现任何本机路径**：`tela_bin`、`tela_models` 这类值只存在于任务目录的 `execution-policy.json`。
