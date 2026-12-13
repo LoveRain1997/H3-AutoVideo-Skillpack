@@ -7,8 +7,8 @@
   "files": [
     {
       "path": ".gitignore",
-      "bytes": 1756,
-      "sha256": "42cdfcdb8a8b45e995c190129e1db96a34a994833f053b22bbd8bb433cc7b887"
+      "bytes": 1873,
+      "sha256": "1e2e0a4d2fdab5c1023c75c55bfa33583a13b8627046407a8a7e99b33ed630f5"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "config/requirements-gate.txt",
-      "bytes": 129,
-      "sha256": "34efe65d239d6c48ed49daf7203f7bc60e2befe38fe91861ef2a7abd59c2ef8f"
+      "bytes": 299,
+      "sha256": "1a3ec3e49b996485e599debd15516c3f5304a2d6b101c9b9a68d15ca41ed0796"
     },
     {
       "path": "config/requirements-runner.txt",
