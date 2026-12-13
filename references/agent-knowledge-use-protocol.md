@@ -27,6 +27,7 @@
 **证据链（复用现有文件，不新建台账）**：
 
 - 声明：来源写 `task/creative_context.json` 的 `sources[]`，只用现有 `source_id / kind / path / content_class / declared_coverage / read_ranges / role / notes`；不新增 `knowledge_sources[]`。
+- 必读 Skill/知识库：舞蹈 / 短剧 / 动作迁移在进入 design/prompts 门禁前跑 `python scripts/h3av.py reading open --project <工程> --route <路线>`，由 `core/quality/route-reading-contract.json` 定义必读清单，`task/reading-receipt.json` 记录每个文件的归一化 SHA256、总行数和 `1-N` 全文覆盖；`h3av check` 会重算当前文件，缺失、过期、片段登记都阻断。它证明文件被机器完整打开，不证明 AI 的理解；理解仍由 G1/G2/G3 与独立评审负责。
 - 可核对事实：项目有 v2 上下文并走 `h3av check` 时，`tools/creative_context_resolver.py` 读取真实文件，把 `source_sha256 / byte_length / total_lines / verified_coverage` 写入 `computed.source_integrity`；`gate_status` 输出这些事实。
 - 采用库条目：舞蹈路线按 §3 写 `task/knowledge_trace.json`；动作迁移、短剧按各自 Skill 的现有追溯字段，不另建平行表。
 - 边界：`declared_coverage` 仍只用 `full / partial / none / unknown`；`verified_coverage` 是脚本核对结果。两者都只证明范围与文件事实，不证明 AI 已理解或创作正确。

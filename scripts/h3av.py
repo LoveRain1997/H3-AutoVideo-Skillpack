@@ -929,6 +929,23 @@ def gate_detect_route(root: Path) -> tuple[str | None, str]:
     return None, "未声明"
 
 
+def gate_detect_task_type(root: Path, route: str) -> str:
+    """任务子类型只从工程声明读，不从提示词猜。"""
+    for rel in ("project.manifest.json", "task/creative_context.json", "project.json"):
+        p = root / rel
+        if not p.is_file():
+            continue
+        try:
+            doc = _gate_load_json(p)
+        except (OSError, ValueError):
+            continue
+        value = doc.get("task_type")
+        if isinstance(value, str) and value:
+            return value
+    return {"dance": "full_music_mv", "drama": "episode",
+            "motion_transfer": "full_source_motion_sequence"}.get(route, "UNKNOWN")
+
+
 def gate_detect_stage(root: Path, route: str) -> tuple[str, str]:
     """按产物存在链推断建议阶段：design → prompts → preflight。"""
     plan = next((spec for spec in GATE_PLAN_CANDIDATES.get(route, []) if (root / spec).is_file()), None)
@@ -1017,6 +1034,26 @@ def _gate_scaffold_check(root: Path):
             issues.append(_gate_issue_of("E_SCAFFOLD", "task-scaffold", ln[1:].strip()))
     return ("PASS" if code == 0 else "BLOCKED"), issues, \
         [ln.strip() for ln in (out + err).splitlines() if ln.startswith(("🔧", "✅"))]
+
+
+def _gate_reading_check(root: Path, route: str) -> list[dict]:
+    """必读 Skill / 知识库的机器回执；prose 不能替代。
+
+    只在 design / prompts 触发：这两个阶段是“读完后才写”的边界。回执由
+    h3av reading open 生成，check 每次重新哈希当前文件；文件变了、只登记
+    片段、或者干脆没有回执，都不能 PASS。
+    """
+    if route not in ("dance", "drama", "motion_transfer"):
+        return []
+    mod = load_tool("reading_receipt")
+    if mod is None:
+        return [{
+            "code": "E_READING_MODULE_MISSING",
+            "path": "tools/reading_receipt.py",
+            "reason": "reading receipt 模块缺失，无法证明必读文件已登记",
+            "action": "RESTORE_MODULE — 恢复 tools/reading_receipt.py 后重跑",
+        }]
+    return mod.verify_receipt(root, route, gate_detect_task_type(root, route))
 
 
 def _gate_emit(status: str, route, stage: str, issues: list, advisories: list,
@@ -1133,6 +1170,11 @@ def cmd_check(a) -> int:
     extra_lines: list = []
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
+    if stage in ("design", "prompts", "build"):
+        reading_issues = _gate_reading_check(root, route)
+        if reading_issues:
+            issues = list(issues) + reading_issues
+            status = "BLOCKED" if status in ("PASS", "BLOCKED") else status
     if status == "NOT_RUN" and not gate_deps_state()["ok"]:
         deps = gate_deps_state()
         extra_lines.append(f"install gate deps: {deps['install']}")
@@ -1207,6 +1249,11 @@ def cmd_build(a) -> int:
     if cap_issues:
         return _gate_emit("BLOCKED", route, "build", cap_issues, [],
                           ["BUILD_REFUSED: DICI 硬要求未满足，拒绝编译"], a.json, NEXT_REPAIR, None)
+    reading_issues = _gate_reading_check(root, route)
+    if reading_issues:
+        return _gate_emit("BLOCKED", route, "build", reading_issues, [],
+                          ["BUILD_REFUSED: 必读文件回执缺失/过期/片段，拒绝编译"], a.json,
+                          NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(root, route, "prompts", False)
     if status != "PASS":
         return _gate_emit(status if status != "PASS" else "BLOCKED", route, "build",
@@ -1223,6 +1270,56 @@ def cmd_build(a) -> int:
                           "issues": [], "next_action": "BUILDING"}, ensure_ascii=False))
     code, _, _ = _gate_run_tool(build_py, *a.extra, capture=False, cwd=root)
     return code
+
+
+def cmd_reading(a) -> int:
+    """必读文件机器回执：open 读取并登记，verify 只核对不写。"""
+    root = Path(a.project).resolve()
+    if not root.is_dir():
+        print(f"not a directory: {root}", file=sys.stderr)
+        return 2
+    route, _ = gate_detect_route(root)
+    route = a.route or route
+    if not route:
+        print("无法确定路线：请在 manifest/project.json 声明 mode，或用 --route 指定",
+              file=sys.stderr)
+        return 2
+    mod = load_tool("reading_receipt")
+    if mod is None:
+        return 3
+    task_type = a.task_type or mod.detect_task_type(root, route)
+    if a.reading_cmd == "open":
+        try:
+            doc = mod.open_receipt(root, route, task_type)
+        except (OSError, ValueError) as exc:
+            print(f"FAIL {exc}", file=sys.stderr)
+            return 1
+        files = doc.get("files") or []
+        if a.json:
+            print(json.dumps({"status": "PASS", "route": route,
+                              "task_type": task_type, "files": len(files),
+                              "receipt": "task/reading-receipt.json"},
+                             ensure_ascii=False, indent=2))
+        else:
+            print("H3AV READING RECEIPT")
+            print(f"Route: {route} / {task_type}")
+            print(f"Files: {len(files)} (full text registered)")
+            for f in files:
+                print(f"  OK {f['path']}  {f['total_lines']} lines  {f['sha256'][:12]}")
+            print("Receipt: task/reading-receipt.json")
+            print("NEXT_ACTION: RUN_CHECK")
+        return 0
+    errors = mod.verify_receipt(root, route, task_type)
+    if a.json:
+        print(json.dumps({"status": "PASS" if not errors else "BLOCKED",
+                          "route": route, "task_type": task_type,
+                          "issues": errors}, ensure_ascii=False, indent=2))
+    else:
+        print("H3AV READING VERIFY")
+        print(f"Status: {'PASS' if not errors else 'BLOCKED'}")
+        for e in errors:
+            print(f"ERROR {e['code']}\nPath: {e['path']}\nReason: {e['reason']}\nAction: {e['action']}\n")
+    return 0 if not errors else 1
 
 
 def cmd_run(a) -> int:
@@ -1247,6 +1344,11 @@ def cmd_run(a) -> int:
     if cap_issues:
         return _gate_emit("BLOCKED", route, "preflight", cap_issues, [],
                           ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], a.json, NEXT_REPAIR, None)
+    reading_issues = _gate_reading_check(root, route)
+    if reading_issues:
+        return _gate_emit("BLOCKED", route, "preflight", reading_issues, [],
+                          ["RUN_REFUSED: 必读文件回执缺失/过期/片段，拒绝执行"], a.json,
+                          NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(root, route, "preflight", False)
     extra: list = []
     fs, fi, flines = _gate_format_check(root)
@@ -1260,13 +1362,16 @@ def cmd_run(a) -> int:
         return _gate_emit("BLOCKED", route, "preflight", issues, advisories,
                           extra + (["RUN_REFUSED: 执行前门禁未通过"] if not a.json else []),
                           a.json, NEXT_REPAIR, None)
-    if not GATE_RUNNER.is_file():
-        return _gate_emit("NOT_RUN", route, "preflight", [], [], ["runner/run_all.py 缺失"],
-                          a.json, NEXT_DEPS, None)
+    if not (root / "run_all.py").is_file():
+        return _gate_emit("BLOCKED", route, "preflight",
+                          [_gate_issue_of("E_PROJECT_RUNNER_MISSING", "run_all.py",
+                                          "工程根缺少 run_all.py；Skillpack 的 runner/run_all.py 以脚本所在目录为 BASE，不能替代工程内 Runner")],
+                          [], ["RUN_REFUSED: 先运行 h3av build 生成工程内 run_all.py"], a.json,
+                          NEXT_REPAIR, None)
     if a.json:
         print(json.dumps({"status": "PASS", "route": route, "stage": "preflight",
                           "issues": [], "next_action": "RUNNING"}, ensure_ascii=False))
-    code, _, _ = _gate_run_tool(GATE_RUNNER, *a.extra, capture=False, cwd=root)
+    code, _, _ = _gate_run_tool(root / "run_all.py", *a.extra, capture=False, cwd=root)
     return code
 
 
@@ -1579,6 +1684,20 @@ def main() -> int:
                     help="converge 阶段显式允许非默认引擎继续既有旧工程（retired 无效）")
     gr.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 run_all.py 的参数（如 --silent）")
     gr.set_defaults(fn=cmd_run)
+    rd = sub.add_parser("reading", help="必读 Skill/知识库的机器回执（open 读取登记，verify 只核对）")
+    rdsub = rd.add_subparsers(dest="reading_cmd", required=True)
+    rdo = rdsub.add_parser("open", help="读取合同内全部必读文件并写 task/reading-receipt.json")
+    rdo.add_argument("--project", default=".", help="项目根目录")
+    rdo.add_argument("--route", choices=GATE_ROUTES, default=None)
+    rdo.add_argument("--task-type", default=None)
+    rdo.add_argument("--json", action="store_true")
+    rdo.set_defaults(fn=cmd_reading)
+    rdv = rdsub.add_parser("verify", help="只核对回执与当前文件，不写任何文件")
+    rdv.add_argument("--project", default=".", help="项目根目录")
+    rdv.add_argument("--route", choices=GATE_ROUTES, default=None)
+    rdv.add_argument("--task-type", default=None)
+    rdv.add_argument("--json", action="store_true")
+    rdv.set_defaults(fn=cmd_reading)
     rv = sub.add_parser("review", help="写正式审片回执（receipt）或用户跳过回执（skip）")
     rvsub = rv.add_subparsers(dest="rcmd", required=True)
     rw = rvsub.add_parser("write", help="写 task/reviews/receipt.json")
@@ -1624,6 +1743,7 @@ def main() -> int:
     if a.cmd == "check": return cmd_check(a)
     if a.cmd == "build": return cmd_build(a)
     if a.cmd == "run": return cmd_run(a)
+    if a.cmd == "reading": return cmd_reading(a)
     if a.cmd == "review": return cmd_review(a)
     if a.cmd == "migrate-contracts": return cmd_migrate_contracts(a)
     if a.cmd == "model-plan": return cmd_model_plan(a)

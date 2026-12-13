@@ -23,8 +23,8 @@ STRATEGIES = ("single_pass", "windowed_long_video", "multi_shot", "addguide_chai
 
 
 def frames_from_seconds(seconds: float, fps: int = 24) -> int:
-    n = max(5, int(round(float(seconds) * float(fps))))
-    return max(5, round((n - BASE) / GRID) * GRID + BASE)
+    n = max(5, int(math.ceil(float(seconds) * float(fps))))
+    return max(5, math.ceil((n - BASE) / GRID) * GRID + BASE)
 
 
 def seconds_from_frames(frames: int, fps: int = 24) -> float:

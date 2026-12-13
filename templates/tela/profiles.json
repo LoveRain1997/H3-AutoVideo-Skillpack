@@ -278,7 +278,7 @@
       "single_pass_frames": 651,
       "single_pass_seconds": 27.125,
       "fps": 24,
-      "max_segment_seconds": 120,
+      "max_segment_seconds": 600,
       "window_grid": "17j+5",
       "default_window_frames": 124,
       "default_overlap": 22,

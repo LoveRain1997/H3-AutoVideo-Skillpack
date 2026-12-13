@@ -28,8 +28,10 @@ class TestImpactTests(unittest.TestCase):
     def names(self, changed):
         return [x["path"] for x in self.tool.suggested_tests(changed)]
 
-    def test_docs_only_returns_no_business_tests(self):
-        self.assertEqual([], self.names(["README.md", "USER_PROMPT_TEMPLATES.md"]))
+    def test_docs_only_selects_the_doc_drift_gate(self):
+        """文档改动不选业务测试，只选逐行读文档的漂移门禁。"""
+        self.assertEqual(["tests/test_doc_drift.py"],
+                         self.names(["README.md", "USER_PROMPT_TEMPLATES.md"]))
 
     def test_runner_change_selects_runner_tests(self):
         names = self.names(["runner/run_all.py"])

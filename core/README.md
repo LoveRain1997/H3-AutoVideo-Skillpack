@@ -53,8 +53,6 @@ python tools/init_creative_project.py --root task/my-project \
 
 `creative_project.json` 与资产注册按对应 schema 直接写；阶段交付边界经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查（格式 PASS 不等于阶段 PASS）；不要调用不存在的 `final_format.py check` 或 `gate.py check`，也不要绕过 h3av 直接调内部模块。
 
-错误码族：`E_SCHEMA_*`（结构）、`E_ID_*`（重复 ID）、`E_REF_*`（路径/引用不存在）、`E_HASH_*`（哈希不符）、`E_TIME_*`（时间字段）、`E_FILE_*`/`E_CYCLE_*`（资产文件/变体环）；`N_*` 与 `W_*` 为不阻断的提示。
-
 ## 边界（不允许发生的事）
 
 - Core 不把舞蹈、短剧、Galgame、游戏塞进同一领域 Schema；领域计划由各领域 Skill 自己定义。

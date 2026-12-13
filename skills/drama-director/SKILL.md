@@ -48,7 +48,7 @@ python scripts/h3av.py check --project . --stage prompts
 
 规范原文：`core/quality/whole-work-first.md`。
 
-- **创作单位是整集**，不是某个固定秒数的片段。单次生成上限由已锁定引擎决定：ComfyUI 每 Job 15 秒；Tela `single_pass` 651 帧（约 27.125 秒/24fps），更长走同一 Job 的 `windowed_long_video`（最长 120 秒）。某个 Job 超过对应引擎上限就是错，无论用户怎么说。
+- **创作单位是整集**，不是某个固定秒数的片段。单次生成上限由已锁定引擎决定：ComfyUI 每 Job 15 秒；Tela `single_pass` 651 帧（约 27.125 秒/24fps），更长走同一 Job 的 `windowed_long_video`（单 Job 可任意长，当前工程防呆上限 600 秒）。某个 Job 超过对应引擎上限就是错，无论用户怎么说。
 - **单次生成做不出超过引擎单窗上限的长镜头。** 用户要 30 秒不剪切：ComfyUI 下切成 2 个 ≤15 秒的 Job，只有导演明确要求“同一不中断镜头”时后段才显式走 `MiniMaxH3AddGuide`；Tela 下 30 秒仍是同一 Job，声明 `render_strategy=windowed_long_video`，由构建期按 `17j+5` 网格分窗，不拆 Job、不用 AddGuide。普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。判定见 `references/generation-continuity-policy.md`。把 40 秒写进 ComfyUI Job 的 `duration_seconds`，是这条业务最容易被带偏的地方，必须当场改成引擎允许的执行结构。
 - 开工时一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
 - 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写成 `task/episode-master.md`（从本集第一帧到最后一帧的连续母稿）。
@@ -74,7 +74,7 @@ python scripts/h3av.py check --project . --stage prompts
   → H3 提示词（读取计划与上下文即可，无批准前置）
 ```
 
-- 三个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成任务（Job）**。一个 Job 可以承载一个或多个真实镜头（`shot_refs`）；时长上限来自已锁定引擎的真实能力（ComfyUI 单 Job 15 秒；Tela `single_pass` 约 27.125 秒，`windowed_long_video` 最长 120 秒），不是艺术规则。
+- 三个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成任务（Job）**。一个 Job 可以承载一个或多个真实镜头（`shot_refs`）；时长上限来自已锁定引擎的真实能力（ComfyUI 单 Job 15 秒；Tela `single_pass` 约 27.125 秒，`windowed_long_video` 单 Job 可任意长，当前工程防呆上限 600 秒），不是艺术规则。
 - **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
 - **七轨时间轴**（actor/performance/dialogue/reaction/camera/composition/sound）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。**时钟只有一个权威源：`scene_timeline`（Scene 时钟）。** `job.timeline` 是编译器按 Job 窗口裁切换算出来的局部视图（`t_Job = t_Scene − t_JobStart`），导演不再手写第二套时间轴。
 - **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。
@@ -105,7 +105,7 @@ python scripts/h3av.py check --project . --stage prompts
 
 **声音设计是导演的一等信息（没有后期配音）**：对白、旁白、画外音、呼吸、环境声、动作音效、画内音乐与观众配乐全部由 H3 在生成时完成，不安排后期配音。每个发声角色建一份 `voice_profiles`（声线跨 Job 稳定）：同一角色同一语言只有一个 `base`；年龄/伪装/设备用有 `scope` 的 `variant`；跨语言可共享 `voice_family_id`。固定 `voice_description` 在每个独立 Job 逐字复用，`description_hash` 由 `tools/voice_profile_hash.py` 生成；情绪只写 `delivery`，不改基础音色。`<Audio N>` 只作音色参考时写 `reference` 并绑定目标 `(Sx)`，不得把参考音频的原台词或整轨当成本段内容；模板没有音频槽位时不得假装已注入。每条台词声明 `vocal_mode`（on_screen_dialogue / off_screen_dialogue / voiceover / device_playback / singing / group_vocal）与 `delivery`（情绪、强度、语速、呼吸）；每个声音事件写进 `scene_timeline.sound_events`（来源、触发、方位、距离、声学质感、同步要求）；每场写 `audio_direction`（声床、画内音乐、观众配乐、空间声学、混音层次、静默策略）。旁白用官方句式并写明画面人物闭嘴；画外对白与旁白不能混用；画内音乐不能写进 `non_diegetic_music`。方法见 `references/audio-direction.md`。
 
-**编译 Scene → Shot → Job**：`scene_timeline` 七轨全部用 Scene 本地秒 `[start, end)`，这是唯一权威事件源；Job 只写 `scene_time_range: [start, end)`（相邻不重叠、不留未声明空隙）与 `duration_seconds`（按已锁定引擎上限取整秒：ComfyUI 4–15；Tela `single_pass` 4–27；Tela `windowed_long_video` 可到 120，并带 `render_strategy`），编译器负责减去起点、裁切窗口并生成 Job 本地时间轴。Shot 用 `scene_start` / `scene_end` 标出自己在场景里的位置。Beat 的 `time_hint` 也是 Scene 时钟。对白文本唯一权威在 `dialogue_lines`；事件的 `character_id` 必须等于该 `line_id` 的说话人。相邻 Job 的 `handoff_out → handoff_in` 必须衔接人物 position/orientation/pose/gaze/motion、持物 state/holder/location、机位与 world，**并且 `audio` 必须逐字一致**——视频续接只续画面，不续声音。人物的服装/妆发/伤势/年龄/伪装走 `appearance_state_asset_ids`，跨边界变化必须用 `appearance_transition.kind + reason` 说明；旧状态不因 reference-map 自动继承而续期。
+**编译 Scene → Shot → Job**：`scene_timeline` 七轨全部用 Scene 本地秒 `[start, end)`，这是唯一权威事件源；Job 只写 `scene_time_range: [start, end)`（相邻不重叠、不留未声明空隙）与 `duration_seconds`（按已锁定引擎上限取整秒：ComfyUI 4–15；Tela `single_pass` 4–27；Tela `windowed_long_video` 单 Job 可任意长（当前防呆上限 600 秒），并带 `render_strategy`），编译器负责减去起点、裁切窗口并生成 Job 本地时间轴。Shot 用 `scene_start` / `scene_end` 标出自己在场景里的位置。Beat 的 `time_hint` 也是 Scene 时钟。对白文本唯一权威在 `dialogue_lines`；事件的 `character_id` 必须等于该 `line_id` 的说话人。相邻 Job 的 `handoff_out → handoff_in` 必须衔接人物 position/orientation/pose/gaze/motion、持物 state/holder/location、机位与 world，**并且 `audio` 必须逐字一致**——视频续接只续画面，不续声音。人物的服装/妆发/伤势/年龄/伪装走 `appearance_state_asset_ids`，跨边界变化必须用 `appearance_transition.kind + reason` 说明；旧状态不因 reference-map 自动继承而续期。
 
 **确认**：修订后 `plan_version += 1`。评审一轮的意见由用户决定是否采纳；用户确认记录写在 `task/approval.json`（`{artifact, sha256, confirmed_by, at}`）。计划一旦改动，哈希就变，原确认自然失效，需要重新确认——不写 `status=approved`，也不靠脚本拦截。
 

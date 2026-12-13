@@ -118,10 +118,10 @@ If there is no supplied music reference:
 
 | 输入 | 路径 |
 |---|---|
-| 逐句 SRT | 直接 `scripts/cut_by_lyrics.py`（--plan 预检 → 实切） |
-| 歌词文本无时间轴 | `scripts/transcribe_lyrics.py` ASR 出时间轴草稿 → 用用户原文逐句校对 → 切 |
+| 逐句 SRT | 直接 `tools/audio-lyric-splitter/scripts/cut_by_lyrics.py`（--plan 预检 → 实切） |
+| 歌词文本无时间轴 | `tools/audio-lyric-splitter/scripts/transcribe_lyrics.py` ASR 出时间轴草稿 → 用用户原文逐句校对 → 切 |
 | 只有音频 | ASR 草稿 → **人工校对（硬要求）** → 切；强伴奏先 separate-voice 分离人声 |
-| 纯音乐无歌词 | `scripts/analyze_audio.py` 测 BPM/首拍 → 按乐句/间奏结构分段（manifest 无 lyric_events） |
+| 纯音乐无歌词 | `tools/audio-lyric-splitter/scripts/analyze_audio.py` 测 BPM/首拍 → 按乐句/间奏结构分段（manifest 无 lyric_events） |
 | 没有音乐 | 不跑分段；不编造 bpm/歌词/<Audio N>（纯文本节奏设计） |
 
 产出 `cuts_manifest.json` 契约：`meta`（bpm/beat_sec/bar_sec/first_downbeat_sec/…）+

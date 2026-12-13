@@ -33,7 +33,7 @@
 `inherit_camera` 应为 false。跨段的人物/服装/场景一致性优先由**参考图继承**解决：同一组
 参考图在每一段都做全参考（Ref2VA），下游段默认继承上游段的参考清单，上游换图只影响配置。
 继承不读任何视频，也不产生段间 Job 依赖 —— 详见
-`generation-continuity-policy.md §参考继承` 与 `references/reference-map` 的 `per_segment`。
+`generation-continuity-policy.md §参考继承` 与 `task/reference-map.json` 的 `per_segment`。
 
 落地方式：
 
@@ -176,4 +176,4 @@ python tools/parameter_ledger.py --config task/build-config.json --engine tela -
 | `references/generation-continuity-policy.md` | 导演怎么设计接缝（普通连续性 vs AddGuide） | 本文件管「引擎到底能不能做到」；两者互补 |
 | `references/segment-continuity-and-handoff.md` | 段级交接语义（`handoff_in/out`） | 交接语义与能力事实分开 |
 | `skills/python-script-generator/references/tela-engine.md` | Tela 通道、预检清单、LoRA 模式规则 | 参数账本引用它的 §9 规则，不另立一套 |
-| `references/engine-upgrade-runbook.md` | 引擎升级后的复核步骤 | 升级后要重算本文件的能力事实 |
+| `skills/python-script-generator/references/engine-upgrade-runbook.md` | 引擎升级后的复核步骤 | 升级后要重算本文件的能力事实 |

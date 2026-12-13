@@ -124,6 +124,36 @@ class PromptAuditContractTests(unittest.TestCase):
         ))
         self.assertTrue(any(e["code"] == "E_PROMPT_AUDIT_FIELD_PLACEHOLDER" for e in res.errors))
 
+    def test_current_prompt_set_requires_digest(self):
+        prompt = self.tmp / "prompts" / "seg001.md"
+        prompt.parent.mkdir(parents=True, exist_ok=True)
+        prompt.write_text("## H3 BODY\n\nbody\n", encoding="utf-8")
+        res = self._check(VALID)
+        self.assertTrue(any(e["code"] == "E_PROMPT_AUDIT_DIGEST_MISSING" for e in res.errors))
+
+    def test_stale_prompt_digest_blocks(self):
+        prompt = self.tmp / "prompts" / "seg001.md"
+        prompt.parent.mkdir(parents=True, exist_ok=True)
+        prompt.write_text("## H3 BODY\n\nbody\n", encoding="utf-8")
+        text = VALID.replace(
+            "审计依据：",
+            "审计对象 SHA256：" + "0" * 64 + "\n审计依据：",
+        )
+        res = self._check(text)
+        self.assertTrue(any(e["code"] == "E_PROMPT_AUDIT_DIGEST_MISMATCH" for e in res.errors))
+
+    def test_matching_prompt_digest_passes(self):
+        prompt = self.tmp / "prompts" / "seg001.md"
+        prompt.parent.mkdir(parents=True, exist_ok=True)
+        prompt.write_text("## H3 BODY\n\nbody\n", encoding="utf-8")
+        digest = cd.prompt_set_digest(self.tmp)
+        text = VALID.replace(
+            "审计依据：",
+            f"审计对象 SHA256：{digest}\n审计依据：",
+        )
+        res = self._check(text)
+        self.assertFalse(any(e["code"].startswith("E_PROMPT_AUDIT_DIGEST") for e in res.errors))
+
 
 if __name__ == "__main__":
     unittest.main()

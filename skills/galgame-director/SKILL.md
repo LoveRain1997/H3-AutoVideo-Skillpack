@@ -254,7 +254,7 @@ python scripts/h3av.py check --project . --stage design   # 母版结构门等�
 你写的只有这些：
 - `task/galgame/story-master.json`（galgame-story-master/v1；这是唯一设计源——角色 `identity_anchor`、场景 `scene_anchor`、分支图 `route_graph`、资产计划 `asset_plan` 全在这一份）
 - `task/story-master.md`（上面 JSON 的直译母稿，只写场景顺序与分支，不新增设定；两者不是同一份东西）
-- 原文事实账本一份（`canon/v1`，`entries` 不得为空——空账本合规但什么都没证明，格式报告会以 `N_CANON_EMPTY` 提醒。用共享 Core 的项目放 `task/common/canon.json`，也可以放项目内其他路径，由 `story-master.json` 的 `source.canon_ledger` 指向。路径必须相对项目根，不许绝对路径、不许 `..` 越界；结构校验器与评审投喂包都只按这个引用定位，指向的文件不存在就报错，不回退默认位置。若 `task/creative_project.json` 也登记了 `authorities.canon`，两处必须指同一份文件。**Ren'Py 导入只搬结构、不代写账本：导入后建议把真实原文事实写进账本，报告才不会提醒**）
+- 原文事实账本一份（`canon/v1`，`entries` 不得为空——空账本合规但什么都没证明。用共享 Core 的项目放 `task/common/canon.json`，也可以放项目内其他路径，由 `story-master.json` 的 `source.canon_ledger` 指向。路径必须相对项目根，不许绝对路径、不许 `..` 越界；结构校验器与评审投喂包都只按这个引用定位，指向的文件不存在就报错，不回退默认位置。若 `task/creative_project.json` 也登记了 `authorities.canon`，两处必须指同一份文件。**Ren'Py 导入只搬结构、不代写账本：导入后建议把真实原文事实写进账本，报告才不会提醒**）
 - `galgame.json`
 - `prompts/sceneNN.md`
 - 评审会话写 `task/art-review.md`

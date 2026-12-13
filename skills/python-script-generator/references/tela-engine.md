@@ -38,7 +38,7 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 Tela 的 `workflows` / `video_map` / `capabilities` / `max_segment_seconds` 不再由 AI 手写：运行
 `python scripts/h3av.py config generate <工程> --write`。生成器从
-`templates/tela/profiles.json` 的 `single_pass_policy`（651 帧、27.125 s、fps 24、windowed 120 s 上界）
+`templates/tela/profiles.json` 的 `single_pass_policy`（651 帧、27.125 s、fps 24、windowed 600 s 工程防呆上界（单 Job 本身可任意长））
 与 `templates/tela/tela-video-ref2va.json` 的真实节点生成，并在 `task/build-config.source.json` 记录来源。
 `tests/fixtures/build-config/build-config.tela-*.example.json` 只是测试夹具，不是起手模板，禁止复制。
 Tela 特有的写法只有下面几条。
@@ -193,7 +193,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - `tela doctor --json` 顶层（`gpu` / `models` / `media` / `host`）未变，`models.checkpoints[]` 多了 `capabilities` / `family` / `format` / `bytes` / `source`，现有解析按 `name` / `format` 读取，兼容。
 - **同机多版本**：`TELA_BIN` 指哪个二进制就跑哪个。`tools/tela_env.py check` 会在 `build/` 下有更新版本时打印「注意：当前用的是 X，但已有 Y」，但不会自动切换；换版本改 `TELA_BIN` 或传 `--tela-bin`。
 
-**服务地址**（`server` 通道）：Tela 用独立字段，不和 ComfyUI 的 `base_url`（通常 8188）混用。优先级（低→高）：缺省 `http://127.0.0.1:8791` < 仅原生旧 Tela 工程的 `execution-policy.json.base_url` / `project.json.server` < `execution-policy.json.tela_base_url` < `project.json.tela_server` < `TELA_BASE_URL` < `--base-url`。**ComfyUI 工程切到 Tela 时忽略它的 `base_url` / `server`**（否则会和正在跑的 ComfyUI 抢 8188）。**端口冲突自愈**：启动器起服前查端口，被占用或落在 Windows 保留段（`netsh … show excludedportrange`，bind 报 WSA 10013）时向上一路找空闲端口，写回来源配置（工程级写 `project*.json.tela_server`，否则写 `execution-policy.json.tela_base_url`），同一地址同时给 `tela serve --listen` 与 Runner；来源是 `TELA_BASE_URL` / `--base-url` 则只本次生效。`tela_autostart: false` 时只提示、不代拉。**可执行文件**：`tela_bin` > `TELA_BIN` > `PATH`。`project.json` 的 `timeout_s` / `poll_s` 对两条通道都生效（缺省 3600 秒 / 2 秒）。
+**服务地址**（`server` 通道）：Tela 用独立字段，不和 ComfyUI 的 `base_url`（通常 8188）混用。优先级（低→高）：缺省 `http://127.0.0.1:8791` < 仅原生旧 Tela 工程的 `execution-policy.json.base_url` / `project.json.server` < `execution-policy.json.tela_base_url` < `project.json.tela_server` < `TELA_BASE_URL` < `--base-url`。**ComfyUI 工程切到 Tela 时忽略它的 `base_url` / `server`**（否则会和正在跑的 ComfyUI 抢 8188）。**端口冲突自愈**：启动器起服前查端口，被占用或落在 Windows 保留段（`netsh … show excludedportrange`，bind 报 WSA 10013）时向上一路找空闲端口，写回来源配置（工程级写 `project*.json.tela_server`，否则写 `execution-policy.json.tela_base_url`），同一地址同时给 `tela serve --listen` 与 Runner；来源是 `TELA_BASE_URL` / `--base-url` 则只本次生效。`tela_autostart: false` 时只提示、不代拉。**可执行文件**：`tela_bin` > `TELA_BIN` > `PATH`。`project.json` 的 `timeout_s` / `poll_s` 对两条通道都生效（Tela 缺省不设等待上限，显式写正数才设上限；`poll_s` 缺省 2 秒）。
 
 **工作目录**（Tela 是窄字符入口，送给它的路径必须是纯 ASCII）：`tela_workdir` > 任务目录下的 `.tela-work/` > 系统临时目录下的 `h3-tela-work/`；路径含非 ASCII 字符时先试 Windows 8.3 短路径，仍不行就报错要求设置 `tela_workdir`。ASCII 路径的输入原样交给 Tela，非 ASCII 的复制进 `.tela-work/in/`。目录里的 `in/`、`chain/`、`prompts/`、`out/` 都是缓存，随时可以删。
 

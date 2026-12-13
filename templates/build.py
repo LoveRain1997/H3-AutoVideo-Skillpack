@@ -1092,7 +1092,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
     # 可到 651 帧（约 27.1 s），windowed 还可更长。这里只做工程级上界，真正
     # 的引擎 / 策略校验在 apply_window_plans() 里完成。
     maxs = float(project.get("max_segment_seconds", 15) or 15)
-    engine_max = 15.0 if engine != "tela" else 120.0
+    engine_max = 15.0 if engine != "tela" else 600.0
     maxs = min(maxs, engine_max) if project.get("max_segment_seconds") else engine_max
     if project.get("image_workflow"):
         check_map_against_graph(im, graph_for(project["image_workflow"], "image_workflow") or {},

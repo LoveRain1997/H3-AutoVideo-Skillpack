@@ -48,7 +48,7 @@
 |---|---|---|
 | ComfyUI | 15 秒 | 拆 Job；确需不中断才走 `addguide` 引导链 |
 | Tela `single_pass` | 27.125 秒（651 帧/24fps） | 不超过 27.125 秒直接单窗；超过则在同一 Job 内写 `render_strategy=windowed_long_video` |
-| Tela `windowed_long_video` | 120 秒 | 构建期按 `17j+5` 网格分窗，提示词用 `||` 一窗一块，窗口数必须与 `expected_windows` 一致；只走 `cli` 通道，`rope=global` |
+| Tela `windowed_long_video` | 单 Job 可任意长；当前策略上限 600 秒 | 构建期按 `17j+5` 网格分窗，提示词用 `||` 一窗一块，窗口数必须与 `expected_windows` 一致；只走 `cli` 通道，`rope=global` |
 
 `windowed_long_video` 写在 `task/build-config.json` 的 `scenes[].render_strategy`（以及编译后的 Job），不写进 `creative_decisions.json` 的 `boundaries[]`；它没有“上一段/下一段”的语义。Tela 上“一个 47 秒不中断的舞蹈镜头”是一个段、一个 Job、多个窗口，不是 4 个 12 秒的段，也不是 4 段 AddGuide。
 

@@ -13,28 +13,56 @@
       "items": {
         "type": "object",
         "required": [
-          "picture",
           "file",
           "role"
         ],
         "properties": {
+          "id": {
+            "type": "string",
+            "description": "Optional stable reference id (IMG-01)."
+          },
+          "slot": {
+            "type": "string",
+            "description": "H3 label, e.g. Picture 1 / Audio 1."
+          },
           "picture": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "Legacy integer picture index; current maps may use slot instead."
           },
           "file": {
             "type": "string"
           },
           "role": {
-            "enum": [
-              "identity_costume",
-              "world_master",
-              "environment",
-              "pose_structure",
-              "camera_composition",
-              "style",
-              "prop",
-              "opening_hero_keyframe"
+            "anyOf": [
+              {
+                "enum": [
+                  "identity_costume",
+                  "world_master",
+                  "environment",
+                  "pose_structure",
+                  "camera_composition",
+                  "style",
+                  "prop",
+                  "opening_hero_keyframe"
+                ]
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "identity_costume",
+                    "world_master",
+                    "environment",
+                    "pose_structure",
+                    "camera_composition",
+                    "style",
+                    "prop",
+                    "opening_hero_keyframe"
+                  ]
+                }
+              }
             ]
           },
           "scopes": {
@@ -152,6 +180,13 @@
           },
           "role": {
             "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Multiple roles on one asset; role remains for legacy single-role maps."
           },
           "source": {
             "type": "string"

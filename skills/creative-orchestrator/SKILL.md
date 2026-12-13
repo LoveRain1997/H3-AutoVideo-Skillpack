@@ -37,7 +37,7 @@ L4 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime
 
 | 用户最终交付物 | primary_domain | 领域导演（L1） | 条件调用 | 不应调用 |
 |---|---|---|---|---|
-| 单人/双人舞蹈 MV | `dance` | `dance-director`（既有 PIPELINE-G0–G8 不变） | music-analysis（有音频）、dance-choreography、h3-camera-director、H3 Compiler | drama-director、galgame-director |
+| 单人/双人舞蹈 MV | `dance` | `dance-director`（既有舞蹈全流程不变） | music-analysis（有音频）、dance-choreography、h3-camera-director、H3 Compiler | drama-director、galgame-director |
 | 小说短剧成片 | `drama` | `drama-director` | novel-to-assets、H3 Compiler、音频/剪辑（按需） | dance-choreography、galgame-runtime |
 | 可点击视觉小说 | `galgame` | `galgame-director` + `galgame-runtime` | novel-to-assets、（后台生图） | H3 Video Runner（除非用户另要视频） |
 | 玩法型游戏（操作/关卡/数值） | `game` | game-director（**规划中，尚无 Skill**） | —（能力就绪前如实告知并停下） | **galgame-runtime 默认路线——玩法型游戏不得误入视觉小说** |

@@ -546,9 +546,9 @@ def resolve_node(graph, map_item, label):
 
 
 def frames_from_seconds(seconds, fps, transform="seconds_to_frames_17k5"):
-    n = max(5, int(round(float(seconds) * float(fps))))
+    n = max(5, int(math.ceil(float(seconds) * float(fps))))
     if transform == "seconds_to_frames_17k5":
-        n = max(5, round((n - 5) / 17) * 17 + 5)
+        n = max(5, math.ceil((n - 5) / 17) * 17 + 5)
     return n
 
 
@@ -978,7 +978,8 @@ class CFProgressWS:
 class ComfyClient:
     def __init__(self, base_url, timeout_s=3600, poll_s=2.0):
         self.base = str(base_url).rstrip("/")
-        self.timeout_s = float(timeout_s)
+        # None / 0 = 不设等待上限；Tela 子类默认 None，ComfyUI 仍保留 3600。
+        self.timeout_s = float(timeout_s) if timeout_s else None
         self.poll_s = float(poll_s)
         self.client_id = uuid.uuid4().hex
 
@@ -1158,7 +1159,7 @@ class ComfyClient:
                         raise
                     except Exception:
                         pass
-                if elapsed > self.timeout_s:
+                if self.timeout_s is not None and elapsed > self.timeout_s:
                     fail(f"等待 CF 超时（{pid}，{self.timeout_s:.0f}s）")
         finally:
             if ws:
@@ -1335,7 +1336,7 @@ TELA_JSON_FIELDS = frozenset((
 TELA_SINGLE_PASS_FRAMES = 651
 TELA_SINGLE_PASS_SECONDS = 27.1
 TELA_MIN_WINDOW_FRAMES = 39
-TELA_MAX_SEGMENT_SECONDS = 120
+TELA_MAX_SEGMENT_SECONDS = 600
 OOM_PATTERNS = ("out of memory", "outofmemory", "allocation failed", "failed to allocate",
                 "vram budget", "not enough memory", "显存不足", "内存不足", "cuda error")
 
@@ -1925,7 +1926,7 @@ class TelaClient(ComfyClient):
     """tela serve 通道（HTTP /v1/*）。方法面与 ComfyClient 相同：run_one 不需要知道引擎。"""
     transport = "server"
 
-    def __init__(self, base_url, workdir, timeout_s=3600, poll_s=2.0):
+    def __init__(self, base_url, workdir, timeout_s=None, poll_s=2.0):
         super().__init__(base_url, timeout_s=timeout_s, poll_s=poll_s)
         self.workdir = Path(workdir)
         self._jobs = {}                    # 任务号 → 请求（图片任务是同步接口，没有服务端任务号）
@@ -2124,7 +2125,7 @@ class TelaClient(ComfyClient):
             if status == "failed":
                 err = (st.get("error") or {}).get("message") or json.dumps(st, ensure_ascii=False)[:600]
                 fail(f"tela 执行出错（{sid}）：{err}{tela_oom_hint(err)}")
-            if time.time() - t0 > self.timeout_s:
+            if self.timeout_s is not None and time.time() - t0 > self.timeout_s:
                 fail(f"等待 tela 超时（{sid}，{self.timeout_s:g}s）{self._cancel(sid)}")
             time.sleep(self.poll_s)
 
@@ -2195,7 +2196,7 @@ class TelaCliClient(TelaClient):
     同样落 failed 状态：交互运行重跑即自动重投，agent 代跑需 --retry-failed，与 ComfyUI 通道的纪律一致。"""
     transport = "cli"
 
-    def __init__(self, tela_bin, workdir, timeout_s=3600, poll_s=2.0, models_dir=None,
+    def __init__(self, tela_bin, workdir, timeout_s=None, poll_s=2.0, models_dir=None,
                  window_frames=None, window_rope=None, window_overlap=None,
                  window_blend=None, expected_windows=1):
         super().__init__("http://tela.invalid", workdir, timeout_s=timeout_s, poll_s=poll_s)
@@ -2569,7 +2570,8 @@ def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
     < TELA_BASE_URL < --base-url。
     ComfyUI 工程切到 Tela 时忽略它的 base_url / server：那是 ComfyUI 的地址。
     可执行文件：execution-policy.json.tela_bin > TELA_BIN > PATH。
-    timeout_s / poll_s 取自 project.json（缺省 3600 / 2），对两条通道都生效。"""
+    timeout_s / poll_s 取自 project.json；Tela 缺省不设等待上限（timeout_s=None），
+    ComfyUI 仍保留 3600 秒。显式写正数才设上限。"""
     transport = str(policy.get("tela_transport") or "server").strip().lower()
     if transport not in ("server", "cli"):
         fail(f"execution-policy.json 的 tela_transport 只能是 server 或 cli，实际 {transport!r}")
@@ -4686,17 +4688,17 @@ def main():
                            warn=warns)
 
         # ---- Tela 长视频窗口合同静态门禁 ----
-        # 段长上限 120 s 只是防呆；真正分界是 single_pass ≤651 帧，超出必须
-        # windowed_long_video，并由 tasks 的 window_plan 校验窗口数。窗口参数
-        # server 走 execution-policy.json 的 tela_serve_args，cli 走每 Job 参数。
+        # 段长上限 600 s 只是工程防呆；真正分界是 single_pass ≤651 帧，超出必须
+        # windowed_long_video，并由 tasks 的 window_plan 校验窗口数。Tela 的
+        # windowed_long_video 是同一 Job 内滚动窗口，不是按 120 s 截断。
         for sc in scenes:
             try:
                 sec = float(sc.get("seconds", 0))
             except (TypeError, ValueError):
                 continue
             if sec > TELA_MAX_SEGMENT_SECONDS + 1e-6:
-                pre.append(f"视频段 {sc['id']}：{sec:g}s 超过 H3 单段 {TELA_MAX_SEGMENT_SECONDS}s 上限——"
-                           f"先分段，不要靠引擎切窗假装跑完")
+                pre.append(f"视频段 {sc['id']}：{sec:g}s 超过工程防呆上限 {TELA_MAX_SEGMENT_SECONDS}s——"
+                           f"先确认这是否真是单 Job 长镜头；不要用独立段伪装成一镜到底")
         for k in sorted(x for x in cfg if str(x).startswith("window_")):
             pre.append(f"工程根上写了 {k}：窗口参数只认 execution-policy.json 的 tela_serve_args，删掉这里")
         # 同一类任务共用一份 checkpoint：视频组里混 NVFP4 ref2va + fl2va 必然有一边跑错。

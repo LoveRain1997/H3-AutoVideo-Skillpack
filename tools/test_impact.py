@@ -143,9 +143,8 @@ def suggested_tests(changed: list[str]) -> list[dict]:
             add(Path(path).name, "改动测试自身")
             continue
         if _DOC.search(path):
-            # 文档通常没有业务测试；版本/清单一类会在下面单独命中。
-            if path in ("VERSION.json", "PACKAGE_MANIFEST.json"):
-                add("test_portable_core.py", "版本与清单")
+            # 文档没有业务测试，只映射到“文档 ↔ 代码漂移”门禁（它逐行读文档）。
+            add("test_doc_drift.py", "文档 ↔ 代码漂移门禁")
             continue
 
         matched = False
