@@ -545,5 +545,31 @@ class ReferenceSlotBinding(unittest.TestCase):
         self.assertNotIn("ref_video_audios.ref_video_audio_0", g2["30"]["inputs"])
 
 
+class CapabilityWarningTests(unittest.TestCase):
+    def test_recommended_megapixels_is_warning_not_error(self):
+        """1.2MP 在 Tela 允许执行，超过 1.0MP 只提示显存风险；不能当硬越界。"""
+        cfg = {"defaults": {"aspect_ratio": "9:16", "megapixels": 1.2},
+               "capabilities": {
+                   "aspect_ratio": {"status": "adjustable", "values": ["9:16"]},
+                   "megapixels": {"status": "adjustable",
+                                  "range": {"min": 0.1, "step": 0.01},
+                                  "recommended_max": 1.0,
+                                  "recommended_basis": "16GB RTX 5080 实测"}}}
+        pre, warn = [], []
+        run_all.check_capabilities(cfg, pre, warn)
+        self.assertEqual([], [x for x in pre if "清晰度" in x])
+        self.assertTrue(any("1.2MP" in x and "显存" in x for x in warn))
+
+    def test_hard_range_still_blocks(self):
+        cfg = {"defaults": {"aspect_ratio": "9:16", "megapixels": 1.2},
+               "capabilities": {
+                   "aspect_ratio": {"status": "adjustable", "values": ["9:16"]},
+                   "megapixels": {"status": "adjustable",
+                                  "range": {"min": 0.1, "max": 1.0}}}}
+        pre = []
+        run_all.check_capabilities(cfg, pre)
+        self.assertTrue(any("越界" in x for x in pre))
+
+
 if __name__ == "__main__":
     unittest.main()

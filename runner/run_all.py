@@ -3110,8 +3110,14 @@ def _cap(caps, key, field=None):
     return v.get(field) if field else v
 
 
-def check_capabilities(cfg, pre):
-    """用户选项与工作流真实能力的一致性检查（P0）：不匹配必须在预检中指名，不静默替换。"""
+def check_capabilities(cfg, pre, warn=None):
+    """用户选项与工作流真实能力的一致性检查（P0）：不匹配必须在预检中指名，不静默替换。
+
+    `range.max` 是硬范围；`recommended_max` 只是显存建议值，超过时进入 warn，
+    仍按用户选择执行。Tela 的 1.0MP 属于后者，不能当成引擎上限。
+    """
+    if warn is None:
+        warn = []
     caps = cfg.get("capabilities") or {}
     out = {**(cfg.get("defaults") or {}), **(cfg.get("output") or {})}
     ar = out.get("aspect_ratio")
@@ -3129,6 +3135,12 @@ def check_capabilities(cfg, pre):
             lo, hi = mp_range.get("min"), mp_range.get("max")
             if (lo is not None and float(mp) < float(lo)) or (hi is not None and float(mp) > float(hi)):
                 pre.append(f"清晰度 {mp}MP 越界（工作流范围 {mp_range}）")
+        rec = _cap(caps, "megapixels", "recommended_max")
+        if rec is not None and float(mp) > float(rec):
+            basis = _cap(caps, "megapixels", "recommended_basis") or ""
+            warn.append(f"清晰度 {mp}MP 超过 {rec}MP 的显存建议值"
+                        + (f"（{basis}）" if basis else "")
+                        + "；按用户选择继续，OOM 会原样报错，不自动降档")
     fps = out.get("fps")
     fps_values = _cap(caps, "fps", "values") or []
     if fps is not None and fps_values and int(fps) not in [int(x) for x in fps_values]:
@@ -4283,6 +4295,35 @@ def run_upscale_stage(merged: Path, settings: dict, policy: dict, client) -> dic
     return rep
 
 
+def write_last_run(cfg: dict, defaults: dict, size, engine: str,
+                   runtime: dict, sources: dict) -> None:
+    """把本次真实生效的运行参数落到 task/last-run.json。
+
+    CLI 覆盖（--aspect-ratio / --megapixels）只改了内存 cfg，过去不落盘，
+    于是 project.json 仍写 1.0MP、成片却是 0.8MP。这里记录 effective output，
+    project show / 审片都读同一份，不再让声明值和实际值各说各话。
+    """
+    out = {k: defaults.get(k) for k in
+           ("aspect_ratio", "megapixels", "width", "height", "fps", "align",
+            "profile", "quality_profile") if defaults.get(k) is not None}
+    if size:
+        out["width"], out["height"] = size
+    out["sources"] = dict((cfg.get("output") or {}).get("sources") or {})
+    doc = {
+        "schema": "last-run/v1",
+        "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "engine": engine,
+        "output": out,
+        "runtime": {"selected": runtime, "sources": sources},
+    }
+    task = BASE / "task"
+    task.mkdir(parents=True, exist_ok=True)
+    tmp = task / "last-run.json.tmp"
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2, default=str),
+                   encoding="utf-8")
+    tmp.replace(task / "last-run.json")
+
+
 def main():
     global cfg_defaults
     _task_update(phase="preflight")
@@ -4557,7 +4598,7 @@ def main():
         if sc.get("audio_file") and not (BASE / sc["audio_file"]).is_file():
             pre.append(f"视频段 {sid} 音频不存在：{sc['audio_file']}")
     check_reference_resolution(cfg, cfg.get("scenes") or [], pre)
-    check_capabilities(cfg, pre)          # 用户选项 vs 工作流真实能力（P0）
+    check_capabilities(cfg, pre, warns)          # 用户选项 vs 工作流真实能力（P0）
     # 单条参考：默认只允许 1 条；多条必须显式 concat（合计 ≤12 s）或 slots，预检就拦下
     for sc in scenes:
         vids = [p for p in sc.get("video_refs") or [] if p]
@@ -4710,6 +4751,7 @@ def main():
     if args.check:
         return
 
+    write_last_run(cfg, cfg_defaults, size, engine, runtime, rt_sources)
     noninteractive = args.silent or args.no_interactive
     global INTERACTIVE_RUN
     INTERACTIVE_RUN = not noninteractive

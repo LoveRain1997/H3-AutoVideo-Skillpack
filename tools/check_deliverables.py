@@ -13,7 +13,10 @@ artifacts are required for the current delivery scope, who produces them, how
 many there must be, whether derived files are fresh, and which files are
 forbidden. It verifies deterministic facts only - existence, counts, JSON
 schema, references, hashes. Directing quality, semantic consistency and
-provenance prose stay with the AI audit and the independent review.
+provenance prose stay with the AI audit and the independent review.  For
+dance/drama/motion_transfer, `task/prompt-audit.md` is checked structurally:
+G1/G2/G3 headings, audit target/basis, and PASS verdicts; the gate never scores
+the audit or scans art/camera keywords.
 
 States: NOT_APPLICABLE / MISSING / PRESENT / VALID / STALE / BLOCKED.
 Outcome (contract-protocol.md): CONTRACT_PASS (exit 0) / CONTRACT_BLOCKED (1) /
@@ -47,7 +50,7 @@ from h3_rules import prompt_contract
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = ROOT / "core" / "quality" / "route-units.json"
 SCOPES = {"design": "design_only", "prompts": "prompts", "build": "build",
-          "preflight": "build", "auto": None}
+          "preflight": "build", "final": "generate", "auto": None}
 
 try:
     import jsonschema  # noqa: F401
@@ -178,7 +181,8 @@ KNOWN_TASK_TYPES = {
 
 
 def check_route(root: Path, contract: dict, route: str, scope: str,
-                task_type: str | None, res: Result) -> dict:
+                task_type: str | None, res: Result,
+                final_stage: bool = False) -> dict:
     ctx: dict = {"task_type": task_type}
     cc = root / "task" / "creative_context.json"
     cc_doc = None
@@ -357,6 +361,8 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 res.add(aid, "MISSING", f"required by scope {scope}: {spec}",
                         "E_ARTIFACT_MISSING", error=True)
             continue
+        if aid == "prompt_audit":
+            _check_prompt_audit(root / spec, res)
         schema = entry.get("schema")
         if schema and (root / spec).is_file() and spec.endswith(".json"):
             st, schema_errors = schema_check(root / spec, schema)
@@ -417,6 +423,20 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     # 3-6. route validators: selection comes from core/quality/route-validators.json
     _run_registered_validators(root, res, route, scope, ctx.get("task_type"),
                                plan_doc, manifest, series, series_root)
+
+    # 3-7. final delivery: a rendered project is not delivered on text PASS alone.
+    # task/reviews/receipt.json (or an explicit user skip) is the only proof that
+    # someone looked at the picture; prompt/contract PASS cannot stand in for it.
+    if final_stage:
+        review = rr.inspect_review_state(root)
+        if review["state"] not in ("REVIEWED", "USER_SKIPPED"):
+            res.add("final-review", "BLOCKED",
+                    "最终交付缺 task/reviews/receipt.json（或用户明确 skip.json）："
+                    "文本 PASS 不是画面质量证明",
+                    "E_FINAL_REVIEW_MISSING", error=True)
+        else:
+            res.add("final-review", "PRESENT",
+                    f"review state={review['state']}", None)
     return ctx
 
 
@@ -479,6 +499,99 @@ def _check_galgame_story_master(root: Path, res: Result) -> None:
         res.add("story_master_context", "BLOCKED",
                 "story-master.json is not galgame-story-master/v1",
                 "GALGAME_STORY_MASTER_MISSING", error=True)
+
+
+def _check_prompt_audit(path: Path, res: Result) -> None:
+    """Structural check for the G1/G2/G3 receipt, not an art judgment.
+
+    The receipt is a markdown file because the audit is prose.  The gate can
+    only verify that the three audit chapters exist, the target/basis are
+    stated, and each verdict is PASS.  It never scores the audit or scans
+    camera words.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        res.add("prompt_audit", "BLOCKED", f"cannot read {path.name}: {exc}",
+                "E_PROMPT_AUDIT_UNREADABLE", error=True)
+        return
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    header = text.split("## G2", 1)[0]
+
+    headings = {
+        "G1": r"(?m)^##\s+G1\s*[-—–]\s*Design Readiness\s*$",
+        "G2": r"(?m)^##\s+G2\s*[-—–]\s*Batch Prompt Integrity\s*$",
+        "G3": r"(?m)^##\s+G3\s*[-—–]\s*Whole-Work Consistency\s*$",
+    }
+    for label, pattern in headings.items():
+        if not re.search(pattern, text):
+            title = {"G1": "Design Readiness", "G2": "Batch Prompt Integrity",
+                     "G3": "Whole-Work Consistency"}[label]
+            res.add("prompt_audit", "BLOCKED",
+                    f"missing heading for {label}: expected '## {label} — {title}'",
+                    f"E_PROMPT_AUDIT_{label}_MISSING", error=True)
+
+    def is_placeholder(value: str | None) -> bool:
+        if value is None:
+            return False
+        s = value.strip().strip("*` ").strip()
+        return bool(s) and s.startswith("<") and s.endswith(">")
+
+    def field_value(name: str) -> str | None:
+        for line in header.splitlines():
+            s = line.strip().strip("*` ").lstrip("- ").strip()
+            m = re.match(rf"^{name}\s*[:：]\s*(.+?)\s*$", s)
+            if m:
+                return m.group(1).strip()
+        return None
+
+    def verdict(label: str) -> str | None:
+        for line in header.splitlines():
+            s = line.strip().strip("*` ").lstrip("- ").strip()
+            m = re.match(rf"^{label}\s*(?:结论|Result)?\s*[:：]\s*(.+?)\s*$", s)
+            if m:
+                return m.group(1).strip()
+        return None
+
+    for name in ("审计对象", "审计依据"):
+        value = field_value(name)
+        if is_placeholder(value):
+            res.add("prompt_audit", "BLOCKED",
+                    f"{name} is still a template placeholder; replace it with the actual audit basis",
+                    "E_PROMPT_AUDIT_FIELD_PLACEHOLDER", error=True)
+        elif not value:
+            res.add("prompt_audit", "BLOCKED",
+                    f"missing or empty {name}",
+                    "E_PROMPT_AUDIT_FIELD_MISSING", error=True)
+
+    allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "NOT_RUN", "PARTIAL",
+               "UNVERIFIED", "WAIVED"}
+    for label in ("G1", "G2", "G3"):
+        raw = verdict(label)
+        if is_placeholder(raw):
+            res.add("prompt_audit", "BLOCKED",
+                    f"{label} verdict is still a template placeholder; choose a real audit status",
+                    f"E_PROMPT_AUDIT_{label}_PLACEHOLDER", error=True)
+            continue
+        value = raw.strip("*` ").upper() if raw else None
+        if value is None:
+            res.add("prompt_audit", "BLOCKED",
+                    f"missing {label} verdict (write '{label} 结论：PASS' or a non-PASS status)",
+                    f"E_PROMPT_AUDIT_{label}_VERDICT_MISSING", error=True)
+        elif value not in allowed:
+            res.add("prompt_audit", "BLOCKED",
+                    f"{label} verdict {value!r} is not a recognized audit status",
+                    f"E_PROMPT_AUDIT_{label}_VERDICT_UNKNOWN", error=True)
+        elif value != "PASS":
+            res.add("prompt_audit", "BLOCKED",
+                    f"{label} verdict is {value}; only PASS may enter final delivery "
+                    "(NOT_RUN/PARTIAL/UNVERIFIED/WAIVED are honest draft states, not PASS)",
+                    f"E_PROMPT_AUDIT_{label}_NOT_PASS", error=True)
+
+    if "Final Recheck" not in text:
+        res.add("prompt_audit", "PRESENT",
+                "no Final Recheck section; PASS must still be justified by audit evidence",
+                "N_PROMPT_AUDIT_NO_RECHECK")
 
 
 def _check_prompt_naming(root: Path, res: Result) -> None:
@@ -637,7 +750,8 @@ def main(argv=None) -> int:
         or manifest.get("delivery_scope") or "generate"
 
     res = Result()
-    ctx = check_route(root, contract, route, scope, a.task_type, res)
+    ctx = check_route(root, contract, route, scope, a.task_type, res,
+                      final_stage=(a.stage == "final"))
 
     state = "CONTRACT_BLOCKED" if res.errors else "CONTRACT_PASS"
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")

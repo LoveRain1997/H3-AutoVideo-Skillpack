@@ -93,6 +93,121 @@ class GenBuildConfigTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.gen = load_gen()
 
+    def test_capability_resolution_is_recorded_in_source_trace(self):
+        root = make_project(self.tmp / "cap")
+        write_json(root / "task/capability-requests.json", {
+            "schema": "capability-request/v1",
+            "requests": [{"request_id": "r1", "capability_id": "video.h3.ref2va",
+                          "necessity": "hard"}],
+        })
+        write_json(root / "task/capability-resolution.json", {
+            "schema": "capability-resolution/v1",
+            "catalog_version": "1.0.0",
+            "engine": "tela",
+            "requests": [{
+                "request_id": "r1", "capability_id": "video.h3.ref2va",
+                "necessity": "hard", "outcome": "satisfied",
+                "selected": {"implementation_id": "impl.h3.ref2va.runner",
+                             "kind": "engine", "provider": "runner/run_all.py"},
+            }],
+            "summary": {"satisfied": 1, "degraded": 0, "blocked": 0,
+                        "unknown": 0, "needs_confirmation": 0,
+                        "hard_blocked": False},
+            "warnings": [],
+        })
+        result = self.gen.generate(root, write=False)
+        self.assertTrue(result["ok"])
+        trace = result["trace"]
+        self.assertEqual("tela", trace["capability_resolution"]["engine"])
+        self.assertEqual("impl.h3.ref2va.runner",
+                         trace["capability_resolution"]["selected"][0]["implementation_id"])
+        self.assertIn("capability_resolution", trace["fields"])
+        self.assertIn("task/capability-resolution.json", trace["inputs"])
+
+    def test_hard_blocked_capability_resolution_stops_build(self):
+        root = make_project(self.tmp / "cap-blocked")
+        write_json(root / "task/capability-resolution.json", {
+            "schema": "capability-resolution/v1",
+            "catalog_version": "1.0.0",
+            "engine": "tela",
+            "requests": [],
+            "summary": {"satisfied": 0, "degraded": 0, "blocked": 1,
+                        "unknown": 0, "needs_confirmation": 0,
+                        "hard_blocked": True},
+            "warnings": [],
+        })
+        with self.assertRaises(self.gen.GenError) as ctx:
+            self.gen.generate(root, write=False)
+        self.assertIn("hard_blocked", str(ctx.exception))
+
+    def test_capability_resolution_engine_mismatch_stops_build(self):
+        root = make_project(self.tmp / "cap-engine")
+        write_json(root / "task/capability-resolution.json", {
+            "schema": "capability-resolution/v1",
+            "catalog_version": "1.0.0",
+            "engine": "comfyui",
+            "requests": [],
+            "summary": {"satisfied": 0, "degraded": 0, "blocked": 0,
+                        "unknown": 0, "needs_confirmation": 0,
+                        "hard_blocked": False},
+            "warnings": [],
+        })
+        with self.assertRaises(self.gen.GenError) as ctx:
+            self.gen.generate(root, write=False)
+        self.assertIn("两套引擎事实不能混用", str(ctx.exception))
+
+    def test_capability_requests_without_resolution_stop_build(self):
+        root = make_project(self.tmp / "cap-missing")
+        write_json(root / "task/capability-requests.json", {
+            "schema": "capability-request/v1",
+            "requests": [{"request_id": "r1", "capability_id": "video.h3.ref2va",
+                          "necessity": "hard"}],
+        })
+        with self.assertRaises(self.gen.GenError) as ctx:
+            self.gen.generate(root, write=False)
+        self.assertIn("capability-resolution.json", str(ctx.exception))
+
+    def test_tela_megapixels_recommends_but_does_not_cap(self):
+        """1.0MP 是 16GB 实测建议值；1.2MP 必须能通过生成器（不是 range.max）。"""
+        root = make_project(self.tmp / "p")
+        result = self.gen.generate(root, write=False)
+        self.assertTrue(result["ok"])
+        mp = result["config"]["capabilities"]["megapixels"]
+        self.assertEqual(0.1, mp["range"]["min"])
+        self.assertNotIn("max", mp["range"])
+        self.assertEqual(1.0, mp["recommended_max"])
+        self.assertIn("16GB", mp["recommended_basis"])
+
+    def test_absent_output_gets_package_default_and_traceable_source(self):
+        root = make_project(self.tmp / "p")
+        result = self.gen.generate(root, write=False)
+        out = result["config"]["output"]
+        self.assertEqual("9:16 (Portrait Widescreen)", out["aspect_ratio"])
+        self.assertEqual(0.8, out["megapixels"])
+        self.assertEqual("package_default", out["sources"]["aspect_ratio"])
+        self.assertEqual("package_default", out["sources"]["megapixels"])
+
+    def test_explicit_output_is_never_overwritten_by_package_default(self):
+        root = make_project(self.tmp / "p")
+        cfg = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+        cfg["output"] = {"aspect_ratio": "16:9", "megapixels": 1.2,
+                         "sources": {"aspect_ratio": "user", "megapixels": "user"}}
+        write_json(root / "task/build-config.json", cfg)
+        result = self.gen.generate(root, write=False)
+        out = result["config"]["output"]
+        self.assertEqual("16:9", out["aspect_ratio"])
+        self.assertEqual(1.2, out["megapixels"])
+        self.assertEqual("user", out["sources"]["aspect_ratio"])
+        self.assertEqual("user", out["sources"]["megapixels"])
+
+    def test_tela_image_input_describes_placeholder_and_all_slots(self):
+        root = make_project(self.tmp / "p")
+        result = self.gen.generate(root, write=False)
+        img = result["config"]["video_map"]["image_input"]
+        self.assertEqual("ref_image_{i}", img["field"])
+        self.assertEqual("ref_image_{i}", img["placeholder_field"])
+        self.assertGreaterEqual(img["slots"], 8)
+
     def test_check_then_write_four_segments(self):
         root = make_project(self.tmp / "p")
         before = (root / "task/build-config.json").read_text(encoding="utf-8")

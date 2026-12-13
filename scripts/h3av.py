@@ -829,7 +829,7 @@ def cmd_knowledge_verify(a) -> int:
 # NOT_RUN=3 / 用法错误=2；NOT_RUN 永远不是 PASS。
 
 GATE_ROUTES = ("dance", "drama", "motion_transfer", "galgame")
-GATE_STAGES = ("design", "prompts", "build", "preflight")
+GATE_STAGES = ("design", "prompts", "build", "preflight", "final")
 GATE_RUNNER = REPO / "runner" / "run_all.py"
 
 # 各路线的设计权威产物与提示词形态（探测用；权威定义在 route-units/v5）
@@ -976,7 +976,11 @@ def _gate_contract_check(root: Path, route: str, stage: str, no_write: bool):
 
 def _gate_format_check(root: Path):
     """H3 格式层（final_format.py）。只在有提示词的阶段运行。"""
-    code, out, err = _gate_run_tool(REPO / "tools" / "final_format.py", root)
+    args = [root]
+    decisions = root / "task" / "creative_decisions.json"
+    if decisions.is_file():
+        args += ["--decisions", str(decisions), "--project", str(root)]
+    code, out, err = _gate_run_tool(REPO / "tools" / "final_format.py", *args)
     issues = []
     for ln in (out + err).splitlines():
         m = _GATE_FAIL_RE.search(ln)
@@ -1108,7 +1112,7 @@ def cmd_check(a) -> int:
     if status == "NOT_RUN" and not gate_deps_state()["ok"]:
         extra_lines.append(f"install gate deps: {gate_deps_state()['install']}")
 
-    if stage in ("prompts", "build", "preflight"):
+    if stage in ("prompts", "build", "preflight", "final"):
         fs, fi, flines = _gate_format_check(root)
         issues += fi
         extra_lines += flines
@@ -1127,7 +1131,7 @@ def cmd_check(a) -> int:
     if status == "NOT_RUN":
         next_action = NEXT_DEPS
     next_stage = None
-    if status == "PASS":
+    if status == "PASS" and stage != "final":
         idx = GATE_STAGES.index(stage)
         next_stage = GATE_STAGES[idx + 1] if idx + 1 < len(GATE_STAGES) else "run"
     return _gate_emit(status, route, stage, issues, advisories, extra_lines,
@@ -1348,7 +1352,7 @@ def capability_gate(root: Path) -> list[dict]:
     try:
         import capability_engine as ce
         doc = ce.load_requests(req_path)
-        result = ce.resolve(doc, ce.load_catalog())
+        result = ce.resolve(doc, ce.load_catalog(), root=root)
         ce.write_json(root / "task" / "capability-resolution.json", result)
     except Exception as exc:  # noqa: BLE001
         return [_gate_issue_of("E_CAPABILITY_REQUEST_INVALID", "task/capability-requests.json",

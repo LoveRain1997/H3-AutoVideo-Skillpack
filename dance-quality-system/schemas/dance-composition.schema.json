@@ -973,6 +973,16 @@
           ],
           "description": "G0 H3 实现度分级：生成可行性，不是舞蹈难度。"
         },
+        "post_render_check": {
+          "type": "string",
+          "minLength": 8,
+          "description": "B/C 级 Hero 必填：出片后核对哪一处身体关系（支撑点、轴向、腿的对称性、远近关系）。"
+        },
+        "fallback": {
+          "type": "string",
+          "minLength": 8,
+          "description": "B/C 级 Hero 必填：核对失败时改成什么可执行动作；失败片段不得保留。"
+        },
         "music_peak": {
           "type": "object",
           "additionalProperties": false,

@@ -67,6 +67,28 @@ ENGINES = ("comfyui", "tela")
 SKILLPACK_URL = "skillpack://"                    # workflows[].source 引用包内文件的写法
 PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::([A-Za-z_][A-Za-z0-9_]*))?\}")
 PIC_REF = re.compile(r"<Picture\s*(\d+)>", re.I)
+_NEGATION_TAIL = re.compile(
+    r"(?:不要|不得|禁止|避免|不引用|不使用|不能|"
+    r"do not|don't|does not|doesn't|never|without|no|not)\s*(?:\w+\s*){0,2}$",
+    re.I)
+
+
+def positive_picture_refs(text: str) -> list[int]:
+    """Return only affirmative ``<Picture N>`` references.
+
+    Prompt tags are not a reference declaration: a sentence such as
+    “不要引用 <Picture 2>” or “Do not use <Picture 2>” must not make the
+    builder think there are two input images.  We inspect the clause before
+    each tag (same sentence / line, up to punctuation) and skip negated ones.
+    """
+    out: list[int] = []
+    for m in PIC_REF.finditer(str(text or "")):
+        prefix = str(text or "")[max(0, m.start() - 48):m.start()]
+        clause = re.split(r"[。！？；;，,\n.!?]", prefix)[-1].strip()
+        if _NEGATION_TAIL.search(clause):
+            continue
+        out.append(int(m.group(1)))
+    return out
 # 清晰度档 → MP 值（R1）：档位是「向导层确认后写进配置」的结果，模板据此推 MP，再过能力门控。
 # custom 档不给推算值，必须显式写 megapixels，或同时写 width 与 height。
 QUALITY_MP = {"preview": 0.3, "standard": 0.8, "high": 1.2}
@@ -1171,7 +1193,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
             errs.append(f"{w}: video_map.video_input 还是 chain_last_frame（自动末帧图片），该字段已废弃；"
                         "需要身体状态时用 reference-map.per_segment.runtime_refs 显式截帧作普通参考，"
                         "真正连续长镜头请显式 addguide + 视频引导。")
-        used = [int(n) for n in PIC_REF.findall(sc.get("prompt") or "")]
+        used = positive_picture_refs(sc.get("prompt") or "")
         if used and max(used) > n_pics:
             errs.append(f"{w}: 提示词引用了 <Picture {max(used)}>，但参考图只有 {len(files) + len(refs)} 张")
 
@@ -1212,6 +1234,39 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
     if lipsync and caps.get("dialogue_audio") == "unsupported":
         errs.append(f"{label}: 要求对白/口型，但工作流不支持音频生成（capabilities.dialogue_audio=unsupported）")
     return errs
+
+
+def precheck_warnings(project: dict, graphs: dict, root: Path, label: str) -> list[str]:
+    """Non-blocking capability warnings that must not become silent facts.
+
+    A template default is not an engine limit.  The same values are allowed, but
+    the user must see that they were inherited and that high megapixels carry a
+    VRAM risk.  These warnings never fail a build.
+    """
+    warns: list[str] = []
+    out = {**(project.get("defaults") or {}), **(project.get("output") or {})}
+    caps = project.get("capabilities") or {}
+    mp = out.get("megapixels")
+    rec = (caps.get("megapixels") or {}).get("recommended_max")
+    if mp is not None and rec is not None:
+        try:
+            if float(mp) > float(rec):
+                basis = (caps.get("megapixels") or {}).get("recommended_basis") or ""
+                warns.append(
+                    f"{label}: 清晰度 {mp}MP 超过 {rec}MP 的显存建议值"
+                    + (f"（{basis}）" if basis else "")
+                    + "；按用户选择继续，OOM 会原样报错，不自动降档")
+        except (TypeError, ValueError):
+            pass
+    sources = (out.get("sources") or {}) if isinstance(out.get("sources"), dict) else {}
+    ar = out.get("aspect_ratio")
+    if not ar:
+        warns.append(f"{label}: output.aspect_ratio 未声明；将沿用工作流/模板默认画幅")
+    elif sources.get("aspect_ratio") == "workflow_default":
+        warns.append(f"{label}: 画幅 {ar} 来自工作流默认，不是导演/用户选择")
+    elif sources.get("aspect_ratio") == "package_default":
+        warns.append(f"{label}: 画幅 {ar} 来自包默认；如与故事画幅不同请显式覆盖")
+    return warns
 
 
 # ---------------------------------------------------------------- 参考增强 / 段级参考继承
@@ -1340,6 +1395,66 @@ def _map_assets(doc: dict) -> dict:
     return out
 
 
+def _canonical_label(value) -> str:
+    """Canonical spelling for Picture/Subject/Audio/Video labels.
+
+    Handles full-width brackets, missing angle brackets, extra spaces and case
+    differences (``picture 2`` -> ``<Picture 2>``).  It deliberately does not
+    rewrite arbitrary prose labels.
+    """
+    s = str(value or "").strip()
+    s = s.replace("＜", "<").replace("＞", ">")
+    s = re.sub(r"\s+", " ", s)
+    m = re.fullmatch(r"<?\s*(picture|subject|audio|video)\s+(\d+)\s*>?", s, re.I)
+    if m:
+        return f"<{m.group(1).title()} {int(m.group(2))}>"
+    return s
+
+
+def _label_lookup(labels: dict, lab, sid: str, where: str, errs: list[str]):
+    """Resolve a per-segment add/remove label without silent misses.
+
+    Exact label wins (including duplicate ``#2`` keys).  Otherwise the
+    canonical spelling is resolved; multiple matches are ambiguous and must be
+    written exactly, never picked by array order.
+    """
+    raw = str(lab)
+    if raw in labels:
+        return labels[raw], raw
+    canon = _canonical_label(raw)
+    hits = [k for k in labels if _canonical_label(k.split("#", 1)[0]) == canon]
+    if len(hits) == 1:
+        return labels[hits[0]], hits[0]
+    if len(hits) > 1:
+        errs.append(f"段 {sid}: {where} 的标签 {lab!r} 命中多个登记项 "
+                    f"{sorted(hits)}；请写精确 label，含重复项 #2/#3")
+        return None, raw
+    errs.append(f"段 {sid}: {where} 引用了未登记的素材 {lab!r}"
+                f"（可登记在 {REFERENCE_MAP_FILE} 的 assets）")
+    return None, raw
+
+
+def _per_segment_declared(per_seg: dict, sid: str, idx: int, errs: list[str]):
+    """Return the effective per_segment block for one segment.
+
+    Exact key has priority.  Without an exact key, exactly one range key
+    (``S02-S15`` / ``S02~S15`` / ``2-15``) may match.  Overlapping ranges are an
+    error, not a "last key wins" merge: the old code silently ignored ranges
+    because it used ``per_seg.get(sid)``.
+    """
+    if sid in per_seg:
+        return per_seg.get(sid)
+    hits = [k for k in per_seg
+            if k != sid and _scope_hits(str(k), sid, idx + 1)]
+    if not hits:
+        return None
+    if len(hits) > 1:
+        errs.append(f"段 {sid}: per_segment 同时命中多个范围键 {sorted(hits)}；"
+                    "请拆成互不重叠的范围或写 exact 段键")
+        return None
+    return per_seg.get(hits[0])
+
+
 def _entry_from_asset(a: dict, key: str = "") -> dict:
     return {
         "asset_id": str(key or a.get("label") or ""),
@@ -1463,10 +1578,22 @@ RUNTIME_REF_TYPES = ("generated_video_frame",)
 
 
 def _static_only(entries: list[dict]) -> list[dict]:
-    """继承只带静态参考图：运行时参考帧只在声明它的段存在，不自动传给下一段，
-    否则未声明的段会被无故串到上一段的源 Job 依赖链上。"""
-    return [dict(e) for e in entries
-            if not (e.get("status") == "pending" and e.get("type") in RUNTIME_REF_TYPES)]
+    """继承只带静态参考图：运行时参考帧与时间关键帧都不自动传给下一段。
+
+    运行时参考帧只在声明它的段存在，否则未声明的段会被无故串到上一段的
+    源 Job 依赖链上。时间关键帧（shot_id / temporal_role / keyframe_control）
+    绑定的是某个镜头的时刻，继承成下一段的普通参考会把旧镜头状态当成新人物；
+    要复用就在下一段显式重新登记。
+    """
+    keep: list[dict] = []
+    for e in entries:
+        if e.get("status") == "pending" and e.get("type") in RUNTIME_REF_TYPES:
+            continue
+        if any(e.get(k) not in (None, "") for k in KEYFRAME_FIELDS) \
+                or e.get("keyframe_control"):
+            continue
+        keep.append(dict(e))
+    return keep
 
 
 def _runtime_ref_entries(declared, scenes: list, idx: int, sid: str,
@@ -1536,8 +1663,8 @@ def _keyframe_index(entries: list[dict], sid: str) -> tuple[list[dict], list[str
     (reflection/screen/photo/...) explains the second visible instance.
     """
     errs: list[str] = []
-    key_fields = ("shot_id", "instance_id", "subject_binding",
-                  "keyframe_order", "time_position", "temporal_role")
+    key_fields = ("shot_id", "instance_id", "instance_kind", "subject_binding",
+                  "keyframe_order", "time_position", "temporal_role", "keyframe_control")
     marked = [e for e in entries
               if any(e.get(k) not in (None, "") for k in key_fields)]
     if not marked:
@@ -1652,7 +1779,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
 
     for idx, sc in enumerate(scenes):
         sid = str(sc.get("id"))
-        declared = per_seg.get(sid)
+        declared = _per_segment_declared(per_seg, sid, idx, errs)
         if isinstance(declared, dict) and "inherit_from" in declared:
             src = declared.get("inherit_from")
             if src is None:
@@ -1729,16 +1856,17 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
 
         if isinstance(declared, dict):
             for lab in declared.get("add") or []:
-                a = labels.get(str(lab))
+                a, key = _label_lookup(labels, lab, sid, "per_segment.add", errs)
                 if a is None:
-                    errs.append(f"段 {sid}: per_segment.add 引用了未登记的素材 {lab}"
-                                f"（可登记在 {REFERENCE_MAP_FILE} 的 assets）")
                     continue
-                e = _entry_from_asset(a, str(lab))
+                e = _entry_from_asset(a, key)
                 if e["asset_id"] not in {x["asset_id"] for x in entries}:
                     entries.append(e)
             for lab in declared.get("remove") or []:
-                entries = [x for x in entries if x["asset_id"] != str(lab)]
+                a, key = _label_lookup(labels, lab, sid, "per_segment.remove", errs)
+                if a is None:
+                    continue
+                entries = [x for x in entries if x["asset_id"] != key]
 
         # 裁剪物化：同一原图的两个区域 → 两个不同副本文件，因此不会被下面的文件去重合并
         for e in entries:
@@ -2777,8 +2905,12 @@ def tela_capabilities() -> dict:
         "guide_videos": 4,
         "audio_input": "supported",
         "aspect_ratio": {"status": "adjustable"},
+        # 1.0MP 是 16GB 档实测建议值，不是 Tela 硬上限；硬约束只有宽高 32 倍数、
+        # 帧数网格和模板槽位。超过建议值只提示显存风险，由用户决定。
         "megapixels": {"status": "adjustable",
-                       "range": {"min": 0.1, "max": 1.0, "step": 0.01}},
+                       "range": {"min": 0.1, "step": 0.01},
+                       "recommended_max": 1.0,
+                       "recommended_basis": "16GB RTX 5080 / 1.0MP / 736x1344 / 328 帧实测峰值 14.99GB"},
         "fps": {"status": "fixed", "values": [24]},
         "duration": {"status": "adjustable", "max_seconds": 27.1,
                      "single_pass_frames": 651, "windowed_long_video": True},
@@ -3653,6 +3785,10 @@ def main() -> int:
                 produced.add(dst.relative_to(root).as_posix())
             except ValueError:
                 produced.add(dst.as_posix())
+        pre_warns = precheck_warnings(project, graphs, root, "project")
+        for w in pre_warns:
+            print(f"WARN {w}")
+        notes.extend(f"预检提示：{w}" for w in pre_warns)
         fail_list("预检失败：", precheck(project, graphs, root, "project", produced=produced))
         variants = build_variants(cfg, project, graphs, root, extra_produced=produced)
 

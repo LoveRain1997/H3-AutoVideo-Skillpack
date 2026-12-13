@@ -48,6 +48,7 @@ SCHEMA_PATH = REPO / "schemas" / "build-config.schema.json"
 TELA_PROFILES = REPO / "templates" / "tela" / "profiles.json"
 TELA_VIDEO = REPO / "templates" / "tela" / "tela-video-ref2va.json"
 TELA_SOURCE = "skillpack://templates/tela/tela-video-ref2va.json"
+PACKAGE_DEFAULTS = REPO / "config" / "project-defaults.json"
 DEFAULT_FILES = {
     "director_plan": "task/drama/drama-plan.json",
     "cuts_manifest": "task/cuts_manifest.json",
@@ -66,6 +67,58 @@ def read_json(path: Path, label: str):
         raise GenError(f"{label} 不存在：{path}")
     except ValueError as exc:
         raise GenError(f"{label} 不是合法 JSON：{path}（{exc}）")
+
+
+def capability_resolution_trace(root: Path, engine: str,
+                                errors: list[str], warnings: list[str]) -> dict | None:
+    """Consume DICI resolution at the build boundary.
+
+    DICI remains the owner of capability selection; build-config stays the
+    execution config.  The generator does not invent a second selection.  It
+    checks the resolved decision is not hard-blocked / from another engine and
+    records the selected implementations in the source trace, so the chain is
+    no longer a dead end.
+    """
+    path = root / "task" / "capability-resolution.json"
+    requests = root / "task" / "capability-requests.json"
+    if not path.is_file():
+        if requests.is_file():
+            errors.append("task/capability-requests.json 存在但没有 capability-resolution.json；"
+                          "先跑 h3av capability resolve，不能跳过能力解析直接编译")
+        return None
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError as exc:
+        errors.append(f"task/capability-resolution.json 不是合法 JSON：{exc}")
+        return None
+    if not isinstance(doc, dict) or doc.get("schema") != "capability-resolution/v1":
+        errors.append("task/capability-resolution.json 不是 capability-resolution/v1")
+        return None
+    summary = doc.get("summary") if isinstance(doc.get("summary"), dict) else {}
+    if summary.get("hard_blocked"):
+        errors.append("capability-resolution.json 的 hard_blocked=true；"
+                      "先解决 blocked/unknown 的硬能力，不能继续编译")
+    resolved_engine = doc.get("engine")
+    if resolved_engine and str(resolved_engine).lower() != engine:
+        errors.append(f"capability-resolution.json 按 {resolved_engine} 解析，"
+                      f"但 build-config.json 锁定 {engine}；两套引擎事实不能混用")
+    selected = []
+    for item in doc.get("requests") or []:
+        choice = item.get("selected") if isinstance(item, dict) else None
+        if isinstance(choice, dict):
+            selected.append({
+                "request_id": item.get("request_id"),
+                "capability_id": item.get("capability_id"),
+                "implementation_id": choice.get("implementation_id"),
+                "kind": choice.get("kind"),
+                "provider": choice.get("provider"),
+            })
+    return {
+        "path": "task/capability-resolution.json",
+        "sha256": sha(path),
+        "engine": resolved_engine,
+        "selected": selected,
+    }
 
 
 def sha(path: Path) -> str:
@@ -133,7 +186,15 @@ def tela_capabilities(facts: dict) -> dict:
         "video_input": "supported" if facts["video_slots"] else "unsupported",
         "aspect_ratio": {"status": "adjustable", "values": ["9:16 (Portrait Widescreen)",
                                                                "16:9 (Landscape Widescreen)", "1:1 (Square)"]},
-        "megapixels": {"status": "adjustable", "range": {"min": 0.1, "max": 1.0, "step": 0.01}},
+        # 1.0MP 是 16GB RTX 5080 的实测稳妥值，不是引擎物理上限；
+        # 硬约束只有宽高 32 倍数 / 帧数网格 / 模板槽位。超过建议值只给显存警告，
+        # 仍按用户选择执行，OOM 原样报错，绝不自动降档。
+        "megapixels": {
+            "status": "adjustable",
+            "range": {"min": 0.1, "step": 0.01},
+            "recommended_max": 1.0,
+            "recommended_basis": "16GB RTX 5080 / 1.0MP / 736x1344 / 328 帧实测峰值 14.99GB",
+        },
         "fps": {"status": "fixed", "values": [facts["fps"]]},
         "duration": {"status": "adjustable", "max_seconds": facts["seconds"],
                      "single_pass_frames": facts["frames"],
@@ -227,7 +288,14 @@ def tela_video_map(facts: dict) -> dict:
     if "height" in inputs:
         out["height"] = {"node": facts["node_id"], "field": "height"}
     if any(k.startswith("ref_image_") for k in inputs):
-        out["image_input"] = {"node": facts["node_id"], "field": "ref_image_0"}
+        # field 是“逐槽模板”，不是单槽事实。槽数由 image_slots 表达；
+        # 写成 ref_image_0 会让读者误判 Tela 只支持一张参考图。
+        out["image_input"] = {
+            "node": facts["node_id"],
+            "field": "ref_image_{i}",
+            "placeholder_field": "ref_image_{i}",
+            "slots": facts["image_slots"],
+        }
     if any(k.startswith("ref_audio_") for k in inputs):
         out["audio_input"] = {"node": facts["node_id"], "field": "ref_audio_0"}
     if any(k.startswith("ref_video_") for k in inputs):
@@ -421,6 +489,56 @@ def merge_video_map(default: dict, existing: dict) -> dict:
     return out
 
 
+def package_output_defaults() -> dict:
+    """Package-level output defaults, not engine facts.
+
+    `config/project-defaults.json` used to be an orphan: documented but never
+    read.  Reading it here makes the 9:16 / 0.8MP starting point explicit and
+    traceable as ``package_default`` instead of silently inheriting whatever
+    the engine template happened to ship with (for Tela: 832x480 landscape).
+    """
+    try:
+        doc = read_json(PACKAGE_DEFAULTS, "config/project-defaults.json")
+    except GenError:
+        return {}
+    if not isinstance(doc, dict):
+        return {}
+    return {k: doc[k] for k in ("aspect_ratio", "megapixels") if doc.get(k) is not None}
+
+
+def apply_output_defaults(cfg: dict, source_fields: dict, warnings: list[str]) -> None:
+    """Fill only absent output fields; never overwrite an explicit user choice.
+
+    A user-declared width/height is a complete size decision and must not be
+    mixed with a package aspect/MP.  A quality_profile is also complete: its MP
+    is derived by build.py, so we do not inject a competing megapixels value.
+    """
+    defaults = package_output_defaults()
+    if not defaults:
+        warnings.append("config/project-defaults.json 不可读；output 画幅/清晰度需显式声明")
+        return
+    out = dict(cfg.get("output") or {})
+    sources = dict(out.get("sources") or {})
+    has_explicit_size = out.get("width") is not None and out.get("height") is not None
+    inserted = []
+    if not has_explicit_size:
+        if out.get("aspect_ratio") is None and defaults.get("aspect_ratio") is not None:
+            out["aspect_ratio"] = defaults["aspect_ratio"]
+            sources["aspect_ratio"] = "package_default"
+            inserted.append("aspect_ratio")
+        if out.get("quality_profile") is None \
+                and out.get("megapixels") is None and defaults.get("megapixels") is not None:
+            out["megapixels"] = defaults["megapixels"]
+            sources["megapixels"] = "package_default"
+            inserted.append("megapixels")
+    if inserted:
+        out["sources"] = sources
+        cfg["output"] = out
+        source_fields["output"] = (
+            "config/project-defaults.json（" + ", ".join(inserted)
+            + "；未覆盖显式 output）")
+
+
 def apply_tela(cfg: dict, facts: dict, source_fields: dict,
                *, reset_workflows: bool = False) -> None:
     caps = tela_capabilities(facts)
@@ -537,6 +655,10 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         "mode": "task/build-config.json",
         "engine": "task/build-config.json",
     }
+    cap_trace = capability_resolution_trace(root, engine, errors, warnings)
+    if cap_trace:
+        source_fields["capability_resolution"] = (
+            f"{cap_trace['path']}（{len(cap_trace['selected'])} 个已选实现）")
     cfg = copy.deepcopy(cfg)
     cfg["schema"] = "build-config/v1"
     cfg["mode"] = mode
@@ -578,6 +700,8 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         source_fields["workflows"] = "现有配置（显式工作流事实）"
         source_fields["video_map"] = "现有配置（显式节点映射）"
 
+    apply_output_defaults(cfg, source_fields, warnings)
+
     refs = validate_refs(root, cfg, {x["id"] for x in segments}, errors, warnings)
     validate_config(root, cfg, segments, errors)
     if errors:
@@ -589,10 +713,13 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         "project": str(root),
         "inputs": {k: v for k, v in {
             "task/build-config.json": sha(cfg_path),
+            "task/capability-resolution.json": (
+                cap_trace.get("sha256") if cap_trace else None),
             src_fact.get("file"): src_fact.get("sha256"),
             **{r["path"]: r["sha256"] for r in prompt_rows},
         }.items() if k and v},
         "fields": source_fields,
+        "capability_resolution": cap_trace,
         "segments": [{"id": s["id"], "seconds": s["seconds"], "audio_file": a}
                      for s, a in zip(segments, audio_files)],
         "references_checked": refs,
