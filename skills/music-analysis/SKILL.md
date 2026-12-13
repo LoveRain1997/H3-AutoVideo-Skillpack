@@ -100,6 +100,7 @@ When the actual toolkit/dependencies are not available, report the drum layer as
 - Onbeats: secondary body or weight-shift actions.
 - Offbeats: head, wrist, finger, shoulder details and inertia.
 - Do not create a new major action on every beat.
+- **Sub-beat subdivision is a choreography grid, not new music evidence.** At 85.71 BPM one beat is 0.7 s; the director may design wrist, finger, shoulder, gaze or weight changes on half-beats inside that beat. Keep three things separate: measured onsets are real audio events; the BPM grid is a theoretical beat position; the half-beat grid is a choreography time grid and does not mean a new drum hit exists. Use subdivision to keep slow music visually alive without inventing onsets.
 - Lyrics may inform emotion, phrasing and lip-sync timing when requested; lyric nouns do not become props, costumes or scenery.
 
 ## 9. No-music behavior

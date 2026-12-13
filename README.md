@@ -6,7 +6,7 @@
 
 **舞蹈 MV · 短剧 · 动作迁移 · Galgame 视觉小说** ｜ 另含故事开发、图片分析、音乐分析、参考权责映射与提示词完整性审查。
 
-**版本**：见 [VERSION.json](VERSION.json)（当前 `0.27.1`）｜ **仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **完整用户模板**：[USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)
+**版本**：见 [VERSION.json](VERSION.json)｜ **仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **完整用户模板**：[USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)
 
 ---
 
@@ -54,7 +54,16 @@
 
 进入 `creative-orchestrator`：判定 primary / supporting domains，初始化共享 Core（user-contract、Canon、reference / asset registry），各领域仍走自己的导演 Skill，不为同一事实建第二份权威。
 
-> README 只放最短启动句。完整模板、复制用提示词和独立审查模板见 [USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)。
+> README 只负责导航。完整模板、复制用提示词和独立审查模板见 [USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)。
+
+## 给 AI Agent 的最小工作方式
+
+1. **先入口，后路由。** 先读 `AGENT_START_HERE.md`，再按 `skills/intent-router/SKILL.md` 判定路线；README 不是规则原文。
+2. **先定完整创作单位。** 先确定整支舞 / 整集 / 全部源视频 / 完整故事弧，再按执行限制拆段；不按 Job 重新发明全局设计。
+3. **完整读的范围是“本单元必需”，不是“全部文件”。** 当前路线 Skill 与本单元物料必须完整覆盖；其他资料按条件加载或定向回查。完整、定向、抽样与截断续读见 `references/agent-knowledge-use-protocol.md`。
+4. **截断续读。** 工具返回截断、摘要或片段时，从最后成功位置继续；覆盖完成前不得声称完整，能自行继续就不把未读清单交给用户。
+5. **证据写进现有链路。** 来源声明写 `task/creative_context.json` 的 `sources[]`；走 `h3av check` 时，脚本把 SHA、字节数、行数与 `verified_coverage` 写入 `computed.source_integrity`；采用库条目时写 `task/knowledge_trace.json`。这些只证明可核对事实，不证明艺术理解。
+6. **route-units 只覆盖四条主业务。** dance / drama / motion_transfer / galgame 的依赖看 `core/quality/route-units.json`；story、image_only、creative_os 由入口与 `intent-router` 决定。
 
 ---
 
@@ -110,7 +119,7 @@ intent-router
 ### 三个阶段
 
 1. **创作**：完整注入本路线 Skill 原文、知识库和全部素材 → 证据分析 → 整体设计 → 母稿 → 拆分。全程不跑脚本、不等 PASS；设计好坏由导演判断。
-2. **阶段门禁**：设计产物写完跑 `python scripts/h3av.py check --stage design`；提示词全部写完跑 `--stage prompts`。合同层查存在 / 数量 / 命名，格式层查 JSON、字段族、时间码、标签和版本一致性。BLOCKED 按每条 ERROR 的 `Path / Reason / Action` 修复后重跑，PASS 才算阶段完成。
+2. **阶段门禁**：设计产物写完跑 `python scripts/h3av.py check --stage design`；提示词全部写完跑 `--stage prompts`；出片后跑 `--stage final`（缺审片 receipt 即 BLOCKED）。合同层查存在 / 数量 / 命名，格式层查 JSON、字段族、时间码、标签和版本一致性。BLOCKED 按每条 ERROR 的 `Path / Reason / Action` 修复后重跑，PASS 才算阶段完成。
 3. **执行**：真正提交生成前由 `runner/run_all.py --check` 检查工作流、输入槽、文件、模型与硬件；缺条件就反馈，不回头修改导演创作。
 
 ### 两套审查，不要混在一起
@@ -121,7 +130,7 @@ intent-router
 | **独立艺术评审** | 另起独立 AI 会话 | 作品是否成立、哪里不好看、改成什么方向 | 只给一轮建议，不阻断；用户决定是否采纳 |
 | **脚本格式 / 合同检查** | `h3av check` 等工具 | 文件是否存在、字段、编号、时间码、标签、版本 | 格式 / 合同错误必须修；不判断作品好坏 |
 
-`task/prompt-audit.md` 是 G2 / G3 提示词完整性审计回执，`task/art-review.md` 是艺术评审建议正文。两者不能互相替代；正式门禁只认 `task/reviews/receipt.json`（或用户跳过 `skip.json`）。
+`task/prompt-audit.md` 是 G1/G2/G3 提示词一致性审计回执，`task/art-review.md` 是艺术评审建议正文。两者不能互相替代；正式门禁只认 `task/reviews/receipt.json`（或用户跳过 `skip.json`）。
 
 **没有「生成后用 AI 审视频」这一环**：生成后的确定性校验由脚本完成，艺术判断由用户确认。
 
@@ -149,7 +158,7 @@ python scripts/h3av.py capability list
 python scripts/h3av.py capability resolve --request task/capability-requests.json --out task/capability-resolution.json --strict
 ```
 
-解析器只从 `core/abstraction/capability-catalog.json` 选择已登记实现，并明确返回 `satisfied / degraded / blocked / unknown / needs_confirmation`。`hard_blocked=true` 时不得编译或生成。换图片模型、换 CF 工作流、换 Tela 模板只增加或更新实现，不改导演文件；脚本无法兑现硬要求时报告缺失能力，不静默降级。
+解析器只从 `core/abstraction/capability-catalog.json` 选择已登记实现，并明确返回 `satisfied / degraded / blocked / unknown / needs_confirmation`。`hard_blocked=true` 时不得编译或生成。解析器同时读取工程锁定引擎与 `continuity_capabilities`：`video.condition.*` 按真实引擎投影，CF 缺 `image_keyframe` 的硬首帧直接 `blocked`，不做引擎中立的乐观判断。`h3av config generate` 会读取 resolution：存在请求却没有 resolution、`hard_blocked` 或引擎不一致都直接失败。换图片模型、换 CF 工作流、换 Tela 模板只增加或更新实现，不改导演文件；脚本无法兑现硬要求时报告缺失能力，不静默降级。
 
 状态分四维：`technical` / `evidence` / `executable` / `policy`。`READY / GENERATED / FAILED / NOT_RUN` 仍属执行生命周期，不混进能力状态。详见 `core/abstraction/README.md` 与 `references/capability-abstraction/status-semantics.md`。
 

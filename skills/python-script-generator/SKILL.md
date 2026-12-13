@@ -124,6 +124,6 @@ description: Per-task execution uses the single fixed Runner run_all.py (config-
 - **脚本负责**：`task/capability-resolution.json`（`h3av capability resolve`）、`build-config.json`（`h3av config generate`）、`project.json`、工作流实际参数与参数快照。
 - **Runner 负责**：校验、加载、逐 Job 执行、模型切换、合并与运行证据。
 
-`task/capability-resolution.json` 的硬要求必须全部 `satisfied`；`blocked` / `unknown` / `needs_confirmation` 不得进入编译。脚本不判断怎么拍、怎么跳、人物怎么表演，也不替导演改写能力请求。找不到工作流映射时报告缺失实现，不让导演编造节点号。
+`task/capability-resolution.json` 的硬要求必须全部 `satisfied`；`blocked` / `unknown` / `needs_confirmation` 不得进入编译。`config generate` 强制读取该文件：存在请求却没有 resolution、`hard_blocked` 或引擎不一致都直接失败，并把已选实现写入 `build-config.source.json`。脚本不判断怎么拍、怎么跳、人物怎么表演，也不替导演改写能力请求。找不到工作流映射时报告缺失实现，不让导演编造节点号。
 
 

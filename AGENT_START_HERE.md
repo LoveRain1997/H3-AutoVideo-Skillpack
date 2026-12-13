@@ -13,6 +13,8 @@
 
 > **流程完整性与执行授权是两件事（强制）。** 用户说“全自动 / 无人值守 / 不要打断 / 直接做完”只改变交互方式：AI 不再逐步等确认，必须自己完成高影响决策并把假设写进交接记录；它**不改变阶段必要性**。故事种子、一句话创意、人物素材或不完整剧情仍必须先走 `story-developer`，不得因授权跳过故事开发。**全自动的含义是 AI 把完整流程跑完，不是 AI 自行删除流程。**
 
+> **最高质量原则：H3 提示词的 AI 级自检是交付的一部分，不是可选建议。** 任何 H3 提示词在标 FINAL、交付或进入 build/run 前，必须完成 G1 写作前设计检查、G2 每批独立审计、G3 全片一致性审计，并把回执写入 `task/prompt-audit.md`。G1/G2/G3 未执行、部分执行、无法验证或用户明确跳过，必须分别写 `NOT_RUN` / `PARTIAL` / `UNVERIFIED` / `WAIVED`，不得写成 `PASS`；`BLOCK` / `FIX` 必须回主窗口修复并重跑受影响批次，未解决不得声明提示词最终。`DANCE_PROMPT_COMPLIANCE_AUDIT.md` 的 10 项是结构自检，不能替代 G1/G2/G3。方法见 `core/quality/director-sovereignty.md`、`core/quality/h3-prompt-integrity.md`、`core/quality/prompt-self-audit.md`。
+
 **用户环境（任何宿主，普通 Skill 独立可用）**：首次调用先 `python scripts/h3av.py status || python scripts/h3av.py init`；用户个人知识只读登记（`h3av.py knowledge register/search/verify`）在仓库外的 `~/.h3-autovideo`，官方 Skill 更新绝不覆盖。宿主的生命周期 Hook 只是可选自动化，见 `references/HOST_ADAPTERS.md`。Tela 环境采用非阻塞状态机：设计阶段不因缺模型停工，只在真正生成前阻断（见 `TELA_SETUP_GUIDE.md §9`）。
 
 > **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。**只有一句话/人物/世界观/片段或原创写作请求时，先走 `story-developer`（预路由，不写 project.json）；故事成立且用户明确要做视频/Galgame 后，才进入 mode。** 舞蹈全流程 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进舞蹈流程。
@@ -27,7 +29,7 @@
 | 用户要求全自动 / 无人值守 / 不要打断 / 直接做完 | **仍按上一条完整走故事开发与后续阶段**；只取消等待，改为 AI 自问自答高影响问题、选择方向并记录假设与风险；不得把“未获用户确认”写成“已确认” | `skills/intent-router/SKILL.md` §故事开发预路由、`references/creator-interview-protocol.md` §3.1 |
 | 任务需要导演判断：问“为什么这样拍 / 走位怎么走 / 多人对话怎么不越轴 / 表演怎么落地 / 剪辑和声音为什么在这里” | 先读判断层，作出选择；再把选择写进业务线现有 Schema，**不新建第二套导演 JSON、不新增 Gate** | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` |
 | 用户明确要求项目化管理 / 跨领域项目（如"小说同时出短剧和互动小说"） | 走 Creative OS 路线：总控判定 primary + supporting domains，初始化共享 Core（合同/Canon/参考权责/资产注册），再按路由表进领域导演；审批门命中时必须显式问用户 | `skills/creative-orchestrator/SKILL.md`、`core/README.md` |
-| 任何创作任务，**动手写设计之前** | 先完整读本路线 Skill、本单元全部物料与引擎能力，直接进入构思与写作；**不运行脚本、不等待任何 READY/PASS**。`task/creative_context.json` 只是可选的上下文记录，不是开工许可证 | 本路线导演 Skill、`USER_INPUT_GUIDE.md` |
+| 任何创作任务，**动手写设计之前** | 先按 `references/agent-knowledge-use-protocol.md` 确定本单元读取范围，完整读本路线 Skill 与本单元必需物料；需要实际执行时再读引擎能力。直接进入构思与写作；**不运行脚本、不等待任何 READY/PASS**。`task/creative_context.json` 只是可选的上下文记录，不是开工许可证 | 本路线导演 Skill、`USER_INPUT_GUIDE.md`、`references/agent-knowledge-use-protocol.md` |
 | 判完意图、**任何素材分析之前** | 走工作区识别/新建/沿用（W0–W3）；`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本；禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区 | `PROJECT_WORKSPACE.md`、`tools/project_workspace.py` |
 | 任务涉及 LoRA（剧本分析阶段，提示词之前） | 从 `loras/` 下的**同名 json** 读用途/触发词/建议强度（不凭文件名猜），出候选清单交用户确认；确认前不得使用任何 LoRA 效果 | `LORA_DECISION.md` |
 | 开场必问；用户给了本地路径或粘贴内容 | 问是否启用私有资料层，说"没有/不用"就跳过不追问；给了路径/内容先分类——只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill（走既有确认门），拿不准就问一句 | `PRIVATE_LAYER.md`（§6） |
@@ -69,7 +71,8 @@ AGENT_START_HERE → intent-router 判定任务类型
                           → 按路由表进领域导演 → 审批门 → 执行前三查 → 评审闭环
    ↓
 DICI 能力交接：领域导演写 task/capability-requests.json
-   → h3av capability resolve → task/capability-resolution.json
+   → h3av capability resolve → task/capability-resolution.json（按锁定引擎投影条件能力）
+   → h3av config generate 读取 resolution：hard_blocked / 引擎不一致直接失败，已选实现写入 source trace
    → 功能 Skill / 脚本按已登记实现执行（换实现不改导演文件）
    ↓
 共享交付层：工作流分析或 Tela 模板选择（按需）→ 引擎服务启动（按需）→ Runner 执行（按需）→ 成片/交付
@@ -91,7 +94,9 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 
 > **Segment 是生成窗口，Shot 是导演镜头，两者没有一一对应关系。** 一个生成段可以只有一个长镜头，也可以有多个镜头；一个镜头也可以跨过生成边界。是否切镜由导演决定，镜头数量与运动次数不是质量指标。舞蹈路线是 MV 导演系统：先想作品和观众，再想画面和镜头关系，最后才想摄影机怎么动（见 `skills/dance-director/SKILL.md` §2）。
 
-舞蹈路线对应产物（全部落盘到 `task/`，缺一不可进入 H3 提示词）：
+舞蹈路线对应产物（设计阶段全部落盘到 `task/`，缺一不可进入 H3 提示词；G1/G2/G3 回执在提示词写完后补齐）：
+
+> **G1 在写第一个镜头/第一段提示词前完成；全部提示词写完后必须完成 G2/G3 并把 G1/G2/G3 回执写入 `task/prompt-audit.md`。G1/G2/G3 未完成或仍有未解决的 BLOCK/FIX，不得把提示词标为 FINAL，也不得进入 `--stage prompts` 的 PASS。**
 
 
 > 阶段只按名字说，不用代号。动作库自带的 G0–G5、`HERO-01…08` 是**库的原编号**，跟本流程没关系，别混着用。
@@ -106,8 +111,9 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
 | 合同自检（建议） | `dance-quality-system/check_composition.py`（可选） | 三态报告只作事实与建议；**不阻断写作**；ERROR 交 AI 判断与独立评审，不替代创作 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | 按 `task/build-config.json` 的 `scenes.prompt_file` 落盘：dance `prompts/segNN.md`、drama `prompts/jobNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS |
 | 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳。门禁另认 `task/reviews/receipt.json`（或 `skip.json`），prose 不是 receipt |
-| 阶段门禁（合同+格式） | `python scripts/h3av.py check --project <项目根> --stage prompts` | 工具输出直接返回（每条 ERROR 带 Path/Reason/Action）；唯一持久化记录 `task/gate-status.json`；不手写 `prompt_audit.json` |
+| 阶段门禁（合同+格式+G1/G2/G3 回执） | `python scripts/h3av.py check --project <项目根> --stage prompts` | 工具输出直接返回（每条 ERROR 带 Path/Reason/Action）；唯一持久化记录 `task/gate-status.json`；不手写 `prompt_audit.json`。`task/prompt-audit.md` 缺失、G1/G2/G3 未完成或仍有未解决 BLOCK/FIX 时不得 PASS |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
 
 **评分不进流程**：艺术审核只给判断与待改清单，不给分数；旧的打分文档与 schema 已删除，不留历史分数。
@@ -126,7 +132,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
         → 一轮独立评审建议（不阻断）→ 逐 Job H3
 ```
 
-四条业务线（舞蹈 / 短剧 / 动作迁移 / galgame）相同：AI 按 Skill 写完全部产物，**写作过程中不调用任何脚本**；但**阶段交付边界必须过统一入口门禁**——设计产物写完跑 `python scripts/h3av.py check --stage design`，提示词全部写完跑 `--stage prompts`，BLOCKED 按每条 ERROR 的 Path/Reason/Action 修复后重跑，**PASS 才算阶段完成**（格式层单独 PASS 不算，它不替代合同检查）。环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前执行；编译与执行另有 `h3av build` / `h3av run` 的前置门禁兜底。
+四条业务线（舞蹈 / 短剧 / 动作迁移 / galgame）相同：AI 按 Skill 写完全部产物，**写作过程中不调用任何脚本**；但**阶段交付边界必须过统一入口门禁**——设计产物写完跑 `python scripts/h3av.py check --stage design`，提示词全部写完跑 `--stage prompts`，BLOCKED 按每条 ERROR 的 Path/Reason/Action 修复后重跑，**PASS 才算阶段完成**（格式层单独 PASS 不算，它不替代合同检查）。**出片后还要跑 `--stage final`**：没有 `task/reviews/receipt.json`（或用户明确 `skip.json`），文本 PASS 不得当成画面质量证明。环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前执行；编译与执行另有 `h3av build` / `h3av run` 的前置门禁兜底。
 
 > **短剧导演系统（2026-12-09）**：先判作品形态，画幅决定摄影语法（`episode_engine.format`）；多集项目先立系列故事引擎，单集按「开场建立期待 → 行动 → 升级 → 兑现 → 集尾」设计并追踪期待兑现；关键事件按 刺激→意图→策略→可见行为→对手反应→关系变化→观众认知 推导。**剪辑关系写在 Shot 之间（`edit_relation`），Job 边界不等于剪辑边界**——每个 Job 声明 `continuity_mode`，决定从上一 Job 继承什么、允许变什么。**字幕默认策略**：短剧开启；舞蹈与动作反推关闭。字幕只从 `scene.lines` 的台词与段内时间生成，不靠 ASR 猜。方法见 `skills/drama-director/references/short-drama-directing.md`。
 
@@ -134,19 +140,22 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 |---|---|---|
 | 事实与权责 | `core/README.md` + `task/common/`（user-contract / canon / reference-registry） | 硬约束、Canon 事实、逐维参考权威 |
 | 导演规划 | `skills/drama-director/SKILL.md`（全文）+ `schemas/drama-plan-v2.schema.json` | `task/drama/drama-plan.json`（v2） |
-| 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词写完） | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；N_* 与 NOTE 交 AI 判断 |
 | 独立评审（一轮建议） | `core/schemas/review-report.schema.json` | review-report/v2；只提建议，不写 approved 门，不阻断 |
 | H3 编译 | `skills/h3-multimodal-prompt/SKILL.md` §9 | 逐 Job H3 提示词；可自由读取计划与上下文，无批准前置 |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS |
+| 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词+G1/G2/G3 回执写完） | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；`task/prompt-audit.md` 缺失或 G1/G2/G3 非 PASS 不得通过；N_* 与 NOTE 交 AI 判断 |
 
 **旧计划（`task/director_plan.json` v1–v3、D0–D6、决策卡、拉片候选检索）全部为 migration-only**：`python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>`；输入只读、迁出即 `needs_review`、旧 approve 不自动继承。拉片研究原文在 `research-archive/drama-lapian-research/`（非规范性参考，按需读取，不是流程步骤）。
 
 **禁止**：一个 Job 里重复声明同一真实镜头却当成两个镜头；把「电影感」「专业运镜」当硬性格式要求写进提示词；把规则原文或 `DR-*` 编号写进 H3 正文；对新任务产出 v1–v3 旧格式计划。**不再禁止**：未 approved 的计划写提示词——创作与评审不再互为前置。
 
-## 二、知识使用的四条铁律
+## 二、知识使用协议
 
-（舞蹈 / 动作迁移 / 短剧路线适用；三层证据模型、trace 字段、降级与原创动作的完整口径见 `references/agent-knowledge-use-protocol.md`。）
+所有路线都先按 `references/agent-knowledge-use-protocol.md §0` 决定读取范围：当前路线 Skill 与本单元必需物料完整覆盖；条件资料按需加载；定向回查只对读到的范围下结论；工具截断必须续读，未覆盖不得声称完整。证据只写现有链路（`creative_context.sources[]`、`computed.source_integrity`、`gate_status`），不新建平行台账。
 
-1. **完整导入**：完整动作库原文（全部章节与条目）、音乐时间轴、歌词、人物与参考图、服装、场景、镜头知识、用户约束，一起进入整支舞的创作上下文。不得以目录、摘要、关键词结果或少数候选章节替代完整库，也不得先按章节/动作名/歌词关键词缩小范围再把局部当全部。上下文装不下可分章分批读全库并回查，但必须真正覆盖全库；只读目录或摘要不能宣称完成全库理解。这与"不把 636 KB 粘进每段最终提示词"是两回事。
+舞蹈 / 动作迁移 / 短剧另适用下面的三层证据与动作库规则；其他路线不因本节的 `knowledge_trace` 字段被强制套用动作库流程。
+
+1. **完整导入**：完整动作库原文（全部章节与条目）、音乐时间轴、歌词、人物与参考图、服装、场景、镜头知识、用户约束，一起进入整支舞的创作上下文。不得以目录、摘要、关键词结果或少数候选章节替代完整库，也不得先按章节/动作名/歌词关键词缩小范围再把局部当全部。上下文装不下可分章分批读全库并回查，但必须真正覆盖全库；只读目录或摘要不能宣称完成全库理解。这与"不把 636 KB 粘进每段最终提示词"是两回事。这是舞蹈路线的全库覆盖要求，不是对所有业务的无条件全量要求。
 2. **完整条目**：声明沿用库条目时，不能只看目录、编号、摘要或搜索片段——必须读取该条目的「入态/分解/H3/来源」全文；**只有 L3 原文才算「使用了库知识」**。原创连接、动作变奏与综合编排不需要冒充库条目。
 3. **不设预选清单**：动作选用与编舞是同一次迭代创作，不先列候选表再往段落里拼。比较按需要发生；一个最合适的来源可以直接选用。
 4. **知识溯源**：声明采用的库条目写入 `task/knowledge_trace.json`（模板见 `templates/knowledge-trace.template.json`）。溯源只核验实际声明引用的条目，编号覆盖率不是创作质量指标。
@@ -179,7 +188,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 
 ## 五、首读检查清单（回答前自检）
 
-- [ ] 我读过本文件了吗？（舞蹈 / 动作迁移 / 短剧路线还要读 `references/agent-knowledge-use-protocol.md`；其他路线不必读）
+- [ ] 我读过本文件了吗？（所有路线都要读 `references/agent-knowledge-use-protocol.md` 的 §0 通用读取规则；舞蹈 / 动作迁移 / 短剧还要读 §1–§5 的三层证据与 trace 部分）
 - [ ] 我能列出本次用到的每一条动作链的编号与来源曲吗？
 - [ ] 我的 `used_chains` 台账里有没有重复编号？
 - [ ] 每个镜头都答得出「为什么此刻要看这个」吗？段内切镜各有理由，跨生成边界的同一镜头两边机位一致吗？（**不以「每段一个运镜」为标准**：Segment 是生成窗口，Shot 是导演镜头，一段可以一镜到底也可以多个镜头）

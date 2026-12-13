@@ -4,9 +4,32 @@
 
 适用对象：所有阅读本 Skillpack 的 AI Agent。目的：防止「文件存在 ≠ 读过、读过摘要 ≠ 理解、理解原则 ≠ 能应用」三层断裂。
 
-**读本文件的时机**：只有**舞蹈 / 动作迁移 / 短剧**这三条需要引用知识原文的路线要读；`image_only`、Galgame 纯文本、只出提示词不出引用任务的任务不必读。
+**读本文件的时机**：所有路线先执行 §0 的通用读取协议。§1–§5 的三层证据、`knowledge_trace` 与动作库规则，主要适用于舞蹈 / 动作迁移 / 短剧；其他路线不因这些字段被强制套用动作库流程。
 
-**动作库的定位**：`source-library/dance-motion-chain-h3-Rev1.14.md` 是供 AI 阅读、理解、检索、选择、组合、改编和创作的**知识来源**，不是动作白名单或许可清单。它提供身体机制知识，不拥有否决用户创作意图的权限：**用户当前的创作要求和明确边界优先于动作库条目**。
+**动作库（仅舞蹈路线）的定位**：`source-library/dance-motion-chain-h3-Rev1.14.md` 是供 AI 阅读、理解、检索、选择、组合、改编和创作的**知识来源**，不是动作白名单或许可清单。它提供身体机制知识，不拥有否决用户创作意图的权限：**用户当前的创作要求和明确边界优先于动作库条目**。
+
+## 0. 通用读取协议（所有路线）
+
+读取策略是工作口径，不是新增 JSON 字段：
+
+| 策略 | 含义 | 允许的结论 |
+|---|---|---|
+| `FULL_UNIT` | 完整覆盖本次用户指定的创作单元 | 可对该单元作整体判断 |
+| `FULL_CORPUS` | 首次导入或知识库版本更新时完整覆盖可复用知识库 | 可声明该版本的全库覆盖已完成 |
+| `TARGETED` | 只读与当前具体问题相关的原文范围 | 只能对读到的范围作判断 |
+| `SAMPLED` | 按业务明确规定的采样方式覆盖资料 | 必须说明采样方法和未检查范围 |
+| `NOT_APPLICABLE` | 本任务不需要该来源 | 不加载、不追问、不建虚假记录 |
+
+**范围判定**：当前路线 Skill 与本单元必需物料用 `FULL_UNIT`；大规模复用知识库只在首次导入/版本更新时用 `FULL_CORPUS`，之后按问题 `TARGETED`；案例和探索性比较才允许 `SAMPLED`；与任务无关的资料是 `NOT_APPLICABLE`。不得用“按需读取”把必需物料降成片段，也不得用“完整”把全部业务资料都塞进上下文。
+
+**截断续读**：工具返回截断、目录、摘要或搜索片段时，不算读完。从最后一个成功读取的行号、章节或稳定锚点继续；覆盖完成前不得声称完整。只要来源仍可访问，AI 就自行续读，不把未读清单交给用户代办；确实不可访问时才说明缺口并降低结论范围。
+
+**证据链（复用现有文件，不新建台账）**：
+
+- 声明：来源写 `task/creative_context.json` 的 `sources[]`，只用现有 `source_id / kind / path / content_class / declared_coverage / read_ranges / role / notes`；不新增 `knowledge_sources[]`。
+- 可核对事实：项目有 v2 上下文并走 `h3av check` 时，`tools/creative_context_resolver.py` 读取真实文件，把 `source_sha256 / byte_length / total_lines / verified_coverage` 写入 `computed.source_integrity`；`gate_status` 输出这些事实。
+- 采用库条目：舞蹈路线按 §3 写 `task/knowledge_trace.json`；动作迁移、短剧按各自 Skill 的现有追溯字段，不另建平行表。
+- 边界：`declared_coverage` 仍只用 `full / partial / none / unknown`；`verified_coverage` 是脚本核对结果。两者都只证明范围与文件事实，不证明 AI 已理解或创作正确。
 
 ## 1. 三层证据模型
 
@@ -26,7 +49,7 @@
 
 **表演素材库按需调用**：任务涉及人物情绪表演、面部特写、微表情、角色魅力或舞者神态时，导演读取 `references/human-performance-expression-library.md` 整份原文，按动机与情境挑选，不无条件套用全部内容——性感舞蹈不必调用悲伤情绪链，开心角色不套委屈隐忍，离别场景可取情绪递进与强忍委屈，愤怒冲突可选爆发型或克制型。素材进入现有自由文本字段（编舞的 `motions[].description` / `visual_event`，短剧的 `performance_events.visible_behavior` 等），不新增字段、不另立填表流程。
 
-本文件只规定证据要求（§1）与记录字段（§3），不重复流程本身。
+本文件规定通用读取（§0）、证据要求（§1）与记录字段（§3），不重复各业务创作流程。
 
 ## 3. 知识溯源记录（task/knowledge_trace.json）
 

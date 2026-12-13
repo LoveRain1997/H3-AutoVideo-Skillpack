@@ -48,6 +48,22 @@ Every shot is designed through these dimensions; each answers a directing questi
 
 **多人/双人关系与视点**：需要判断关系线、三角形机位、越轴补偿、视觉分句、切点或声音桥时，读 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md`，术语查 `GLOSSARY.md`；舞者空间基线读 `DANCE-SPACE.md`。这些是可选语法，不是必须凑齐的机位数量；舞蹈可以有意打破轴线，但必须让观众读得出空间翻转。
 
+## 0C. 舞蹈视觉覆盖与局部特写
+
+镜头覆盖不是“全身 + 几个特写”的配额，而是导演对“观众此刻该看身体的哪一部分、为什么”的设计。可用五种覆盖：
+
+| 覆盖 | 看什么 | 使用条件 |
+|---|---|---|
+| A. 全身动作覆盖 | 完整动作链、脚步、重心、空间位移、旋转与舞蹈整体性 | 观众理解舞蹈的基本参照；Hero、连续旋转、跳跃等需要完整身体信息时不得被不合适的特写遮掉 |
+| B. 面部特写 | 眼神、眨眼、垂眸、回望、微笑收回、抬颏 | 必须与当下表演事件关联，不是无事件的美貌镜头 |
+| C. 手部局部特写 | 腕部转动、指尖展开、手掌翻转、拂袖、手臂经过面部 | 抓住真正正在发生的手部动作 |
+| D. 腰胯与躯干特写 | 腰部波浪、肩胯分离、侧腰延展、躯干扭转、曲线控制 | 让观众看见发力与身体关系，不只是构图变化 |
+| E. 腿脚与服装细节 | 脚尖点地、交叉步、重心落地、裙摆甩动、衣袖与头发惯性 | 与动作或音乐重音有真实对应 |
+
+- **全身镜头确保动作主体可读；局部特写抓住真正正在发生的身体事件；特写结束后要有合理的重新建立全身关系的方式。** 不必每个镜头都覆盖所有部位，导演按当前动作与音乐决定。
+- **局部特写不等于 insert。** 如果特写正在展示舞蹈动作（腕部旋转、指尖展开、脚尖点地），它仍然是 `shot_type=dance`，并对应真实的 `motion_refs`；只有饰品、环境、道具的独立展示才使用真正的 `insert`。不能把局部特写写成不需要舞蹈动作的空镜。
+- 镜头切换到局部时，不能丢失动作方向、速度、支撑与身体状态；局部镜头不能让人物突然换位、换手或重新开始动作。
+
 **Three transition systems are not the same thing.** A choreographic transition is how one movement develops into the next phrase (`dance-composition.json`). A shot / editorial transition is how the camera changes what is observed — framing, focus, visual information (this file). A segment handoff is how two independently generated videos keep body state and direction (`creative_decisions.json`). A cut that re-reveals the performer from her right hand, up the arm, to her shoulder and profile is an editorial design; it is not the same claim as "her hand is at the sternum in both segments".
 
 **E-chapter timing is causal, not simultaneous.** Real 1:1 synchronisation means the body and the camera share one time axis with an explicit cause: the camera may prepare early, respond in sync, follow late, or deliberately lock. For an accent at 6.0 s: reframe from 5.0 s, finish the pre-position by 5.7 s, let the movement peak at 6.0 s, then recover together. That is still one synchronised timeline — not a push-in added after the movement ends.
@@ -167,7 +183,8 @@ Read the shot back and answer these design questions:
 4. Does the end framing settle before the hand-off?
 5. Is anything unreadable because of foreshortening, occlusion or an extreme angle?
 6. Is the whole block written in relations, with no measurements?
-7. Is the locked-off choice a deliberate observation position (stated reason) rather than the default for every segment? A batch in which most segments are `fully locked` is a **review signal**, not a scoring penalty — `tools/final_format.py` reports `W_CAMERA_LOCKED_RATIO`, and the independent reviewer decides whether the camera design serves the work. Camera description must state an observation stance or a motivated move, not only a placement (`W_CAMERA_NO_MOTIVE`).
+7. Is the locked-off choice a deliberate observation position (stated reason) rather than the default for every segment? A batch in which most segments are `fully locked` is a **review signal**, not a scoring penalty — the independent reviewer decides whether the camera design serves the work. Camera description must state an observation stance or a motivated move, not only a placement. `tools/final_format.py` no longer implements `W_CAMERA_LOCKED_RATIO` or `W_CAMERA_NO_MOTIVE`; these are director/reviewer judgments, not machine warnings (see `dance-quality-system/evaluation/compliance-gates.md`).
+8. **Does the coverage show a real body event?** If this is a close-up, what exactly is the hand/foot/waist/face doing, and does the shot preserve direction, speed, support and body state? If this is full body, what action or spatial relation does it establish? Does the cut back to full body re-establish the dancer's position instead of resetting her?
 
 A "no" is a design revision, not a score deduction.
 

@@ -79,6 +79,8 @@
 
 Tela Ref2VA 的两点钉帧已在 2026-12-12 真实运行（`--pins 0,32`，首末帧分别命中两张参考图）；证据和边界见 `references/continuity-evidence.md`。`pins` 只负责把参考图钉在真实输出帧，不负责中段身体状态、换人时机或长镜头窗口携带。
 
+**DICI 的接缝**：`tools/capability_engine.py` 解析 `video.condition.*` / `video.h3.i2va|l2va|fl2va` 时读取本表的 `available/allowed` 事实（工程 `project.json.continuity_capabilities`；引擎缺失时回退 `task/build-config.json.engine`）。同一张硬首帧请求，ComfyUI 默认工作流返回 `engine_capability_unavailable:image_keyframe` → `blocked`，Tela 返回可用；没有引擎事实或连续性事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`），不做引擎中立的乐观判断。DICI 不重算接线。
+
 自己算一遍：
 
 ```powershell

@@ -191,6 +191,7 @@ The segment has one clock. Cuts and camera moves both live on it.
 - Later `[Shot N]` entries begin with a strictly increasing cut timestamp inside the Job duration: `[Shot 2] At 00:03.500, the camera cuts to...`.
 - **Official cut-time format is `MM:SS.mmm`** (`00:03.500`). New prompts use it everywhere. Older `MM:SS.hh` (`00:03.50`) and `N.NNs` (`3.50s`) bodies still parse, but one prompt batch may not mix families. `tools/final_format.py` reports `E_TIMECODE` / `E_SHOT_SYNTAX`; the rule is about the model being able to place the cut, not style.
 - `[Shot 1]` never carries a timestamp, and the shot count must equal the Job's `shot_refs`. A Job is one H3 generation, not necessarily one shot.
+- **Local coverage must carry the dance, not replace it.** When a shot cuts to a hand, foot, waist, torso or face, the body states the visible action and its time process — what the wrist/fingers/foot/waist/eyes are actually doing, how it starts, peaks and recovers. Do not write only "the camera cuts to a close-up" or "the camera moves closer" and lose the dance content. A local shot must preserve action direction, speed, support and body state; it cannot let the performer suddenly change position, change hands or restart the movement.
 - Local timestamps use the segment's own clock; global source timestamps stay out of the segment body (the exact `<Audio 1>` source window is declared in §4, not in the action timeline).
 - The action and its camera response share one timeline and, where the design allows, one Shot description.
 - A cut earns its place by adding new visual information (subject, space, state, viewpoint, time); a framing change inside the same setup reads better as camera movement than as a new Shot.
@@ -241,7 +242,7 @@ Read the segment as a design, section by section:
 - **Audio use**: when the segment has an `audio_file`, `<Audio 1>` is that complete pre-cut file, bound to `ref_audio_0`, used in full with no re-cut. When no `audio_file` is supplied, no `<Audio 1>` tag is emitted.
 - **Vocal performance**: ordinary dance keeps mouth and voice out of the performance; `(S1)` and `<d>[Language]...` appear only for a requested vocal performance with verified lyric timing.
 - **Lyrics as structure**: lyrics supply emotion and phrase structure; objects, scenery and props come from the reference authority.
-- **Final check**: before a segment prompt is final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (10 checks). Write library chains as concrete visible behavior; keep camera moves on the body's timeline; claim audio/frame alignment only where the H3 17k+5 frame grid supports it. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded rather than claiming library-level choreography.
+- **Final check**: before a segment prompt is final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (10 structural checks). This checklist is not G1/G2/G3: G1 (design readiness), G2 (per-batch independent audit) and G3 (whole-work consistency) remain mandatory and must be written to `task/prompt-audit.md`. Write library chains as concrete visible behavior; keep camera moves on the body's timeline; claim audio/frame alignment only where the H3 17k+5 frame grid supports it. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded rather than claiming library-level choreography.
 
 ## 7. Sound field separation
 
@@ -329,6 +330,7 @@ One Job at a time, check against the director plan's `lines[]` and hand-off stat
 11. **Shot syntax**: `[Shot 1]` carries no timestamp; every later shot has `At MM:SS.mmm`; cut times strictly increase and stay inside the Job; the number of shots equals `shot_refs`.
 12. **Vocal mode realised**: voiceover uses the official phrase and a closed mouth; off-screen dialogue names its direction; device playback names the device; a listener never takes over the speaker's mouth. *Review item: the machine gate only leaves a note.*
 13. **Sound budgets**: `overall_soundscape` 1–4 sentences, `non_diegetic_music` 1–3 sentences; `N/A` only for explicit silence / no score; diegetic music stays in the body; every sound event has a visible or stated trigger, and dialogue stays in front of the mix.
+14. **Local coverage carries action**: a hand/foot/waist/face close-up names the visible action and its time process, not only the camera move; direction, speed, support and body state survive the cut. *Review item: the machine only checks shot syntax.*
 
 Failures become `review-report/v2` findings (dimension + severity + evidence location): speaker/face issues → `prompt_realization`; reaction/continuity gaps → `continuity`; art-direction drift or inconsistent lighting/color → `reference_authority`; lines doing the work of scenery, or a silent Job whose emptiness the context cannot justify, are reviewed under the independent prompt review, not by a stopwatch in the validator.
 
