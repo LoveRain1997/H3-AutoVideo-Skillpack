@@ -1,18 +1,18 @@
 # 能力盘点与接口归属审计（DICI v1 基线）
 
-本文件记录 0.27.1 的 DICI 全仓盘点结果。数字来自 `python tools/capability_engine.py audit`，不是人工估算。
+本文件记录 0.27.4 的 DICI 全仓盘点结果。数字来自 `python tools/capability_engine.py audit`，不是人工估算。
 
 ## 1. 总量
 
 | 项 | 数量 |
 |---|---|
-| 能力（capability ID） | 37 |
-| 已登记实现 | 41 |
+| 能力（capability ID） | 42 |
+| 已登记实现 | 46 |
 | 已登记 Skill | 19 / 19 |
 | 已登记脚本 | 13 / 88 个 `tools/**/*.py`（根目录 76 + 子目录 12） |
 | 多实现能力 | 4 |
 
-`implementations=41` 中有 40 个是 `tools/`、`templates/`、`runner/` 或 Skill 实现，另有根目录 `galgame_launcher.py` 作为 Galgame 运行时实现；后者不属于 `tools/**`，因此不计入“已登记脚本 13/88”。
+`implementations=46` 覆盖 `tools/`、`templates/`、`runner/`、Skill 实现与根目录 `galgame_launcher.py`；脚本覆盖率仍按“导演可请求的能力”统计，不等于全部 Python 文件都该登记。
 
 多实现能力：`execution.capability_evidence`、`execution.workflow_analysis`、`visual.asset_inventory`、`visual.opening_hero_keyframe`。它们不是重复，而是“Skill 设计”与“脚本执行/知识文档”分层。
 
@@ -42,16 +42,18 @@
 | 开场特写无真实端到端 | `visual.opening_hero_keyframe` 有 Skill/知识/解析，但没有“生成图 → FL2VA/I2VA 首帧 → 看片”完整证据 | 状态保持 `source_verified`，不写 `visual_verified`；下一轮做真实样片 |
 | 首帧执行只有源码级证据 | `video.condition.first_frame` 构建期接线与测试已过，真实首帧画面未验收 | `evidence=source_verified`；不得声称观众效果已验证 |
 | pi-H3 1.5 | 缺官方 FL2VA INT8 基座与 1.5 Adapter | 保持 `documented`，不登记为 ready 实现 |
-| 模型选择仍由 AI 决策 | `model.route_selection` 由脚本校验，不是脚本替导演选路线 | 保留 AI 的模型决策权；脚本只验证硬需求与 Profile 事实 |
-| `build-config` 未完全由 DICI 派生 | 仍由 `h3av config generate` 从工程事实生成 | DICI 先给 `capability-resolution`，再由既有生成器编译；不合并两套职责 |
+| 模型路线决策权 | `model.route_selection` 的决策在 AI 导演，脚本只校验/编译 `model-plan`；目录已按此改语义 | 保留 AI 决策权，禁止把“选路线”写成脚本职责 |
+| `build-config` 与 DICI 的接缝 | `h3av config generate` 已读取 `capability-resolution.json`：`hard_blocked` 或引擎不一致直接失败，已选实现写入 `build-config.source.json` | 生成器仍从工程事实编译，不重算能力选择 |
+| 引擎差异未进抽象层 | `video.condition.*` 解析时读 `engine_lock` 与 `continuity_capabilities`；CF 缺 `image_keyframe` 会 `blocked`，无引擎事实或无连续性事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`） | 复用 `engine-capability-contract` 的事实，不另立引擎能力账本 |
+| 效果兑现只有技术审查 | `review.final_film` 存在，但只查切点、联系表、字幕行宽/CPS 等技术事实；没有“观众效果是否达到”的语义验收能力 | 语义验收归导演/用户与真实看片，仍属 P3；不新增一个空壳能力冒充已兑现 |
 | 跨业务真实验证只有开场示例 | 业务发现矩阵已覆盖 story / dance / drama / motion_transfer / galgame / image_only / creative_os / opening_hero 的能力解析，但舞蹈/短剧/Galgame 尚未各跑一条真实生成请求 | 发现链路已锁进 `tests/test_capability_business_discovery.py`；真实生成仍属 P3 验证项 |
 
 ## 5. 接口归属规则
 
 1. **领域计划**归领域导演，不进 DICI 目录。
 2. **能力语义**归 DICI，功能 Skill 不各自发明状态字段。
-3. **执行事实**归 `compiled-execution-context`，DICI 不重算工作流接线。
-4. **模型路线**归 `model-plan`，DICI 只引用 `model.route_selection` 能力。
+3. **执行事实**归 `compiled-execution-context`，DICI 不重算工作流接线；解析条件能力时只读取 `continuity_capabilities` 的 `available/allowed` 事实做引擎投影。
+4. **模型路线**归 `model-plan`；选择权在 AI 导演，DICI 只引用 `model.route_selection` 做校验/编译。
 5. **执行配置**归脚本，`build-config` 禁止手写。
 6. **运行生命周期**归 `execution-evidence` / `gate-status`，不写进能力目录。
 
@@ -60,6 +62,8 @@
 ```bash
 python tools/capability_engine.py audit --json
 python tools/capability_engine.py check --strict
-python tools/capability_engine.py resolve --request core/abstraction/examples/opening-hero-capability-request.json --strict
+python tools/capability_engine.py resolve --request core/abstraction/examples/opening-hero-capability-request.json
 python -m pytest tests/test_capability_business_discovery.py tests/test_capability_engine.py -q
 ```
+
+示例请求不带工程根时，`video.condition.first_frame` 会返回 `unknown`（`engine_unverified`），这是预期：没有引擎事实就不能声称条件能力已满足。

@@ -14,9 +14,9 @@ AI 仍然判断怎么拍、怎么跳、人物怎么表演、镜头怎么接。�
 
 ## 脚本自动派生
 
-- `capability-resolution.json`：能力请求 → 已登记实现/缺失能力；
+- `capability-resolution.json`：能力请求 → 已登记实现/缺失能力；解析时读取工程锁定的引擎与 `continuity_capabilities` 事实，条件能力按引擎投影，不做引擎中立的乐观判断；
 - `model-plan-resolution.json`：模型选择的解析与校验结果；
-- `build-config.json`：由 `h3av config generate` 生成；
+- `build-config.json`：由 `h3av config generate` 生成；存在 `capability-requests.json` 时，生成器读取 `capability-resolution.json`，`hard_blocked=true` 或引擎不一致会直接失败，并把已选实现写进 `build-config.source.json` 追溯；
 - `project.json`：工程事实与资产清单；
 - `workflow*.api.json` / Tela 实际参数；
 - `parameter-snapshot.json`。

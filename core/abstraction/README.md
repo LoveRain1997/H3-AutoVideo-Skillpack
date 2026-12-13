@@ -69,8 +69,12 @@ L3 不是僵硬流水线。导演可以反复调用功能 Skill；DICI 只固定
 
 ```powershell
 python scripts/h3av.py capability list
-python scripts/h3av.py capability resolve --request task/capability-requests.json --out task/capability-resolution.json
+python scripts/h3av.py capability resolve --request task/capability-requests.json --project . --out task/capability-resolution.json
 python scripts/h3av.py capability check --request task/capability-requests.json --strict
 ```
 
-`capability resolve` 只选择已登记的 Skill/脚本实现，并报告 `satisfied` / `degraded` / `blocked` / `unknown` / `needs_confirmation`。它不生成 `build-config`；`build-config` 仍由 `h3av config generate` 生成。
+`capability resolve` 只选择已登记的 Skill/脚本实现，并报告 `satisfied` / `degraded` / `blocked` / `unknown` / `needs_confirmation`。它不生成 `build-config`；`build-config` 仍由 `h3av config generate` 生成。传 `--project`（或请求文件位于 `<project>/task/` 时自动推断工程根）会：
+- 把 `inputs.*.asset_id` 对照 `assets/manifest.json` / `project.json.assets` 核验；硬输入资产不存在或文件缺失返回 `blocked`，没有工程上下文时至少写 `asset_ref_unverified:<id>` 警告；
+- 读取工程锁定的引擎与 `continuity_capabilities`，把 `video.condition.*` / `video.h3.i2va|l2va|fl2va` 投影到真实引擎事实；CF 缺 `image_keyframe` 时硬首帧返回 `blocked`，没有连续性事实或没有引擎事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`），不做引擎中立的乐观判断。
+
+存在 `task/capability-requests.json` 时，`h3av config generate` 会读取 `task/capability-resolution.json`：`hard_blocked=true` 或 resolution 引擎与 build-config 引擎不一致会直接失败，已选实现写入 `build-config.source.json`，让 resolution 真正成为编译输入而不是死端。

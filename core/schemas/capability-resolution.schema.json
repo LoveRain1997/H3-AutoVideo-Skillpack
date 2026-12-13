@@ -9,6 +9,7 @@
   "properties": {
     "schema": {"const": "capability-resolution/v1"},
     "catalog_version": {"type": "string"},
+    "engine": {"type": ["string", "null"], "description": "解析时使用的锁定引擎；null 表示没有工程引擎事实，不能把条件能力当成引擎中立的 satisfied"},
     "project_id": {"type": ["string", "null"]},
     "job_id": {"type": ["string", "null"]},
     "requests": {
