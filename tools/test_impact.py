@@ -78,6 +78,8 @@ _RULES: list[tuple[re.Pattern[str], list[str], str]] = [
       "test_entry_consistency.py", "test_portable_core.py"], "CLI / 启动入口"),
     (re.compile(r"^VERSION\.json$|^PACKAGE_MANIFEST\.json$"),
      ["test_portable_core.py"], "版本与清单"),
+    (re.compile(r"^tests/cases\.json$"),
+     ["test_behavior_case_packets.py", "test_behavior_probes.py"], "行为用例契约"),
     (re.compile(r"^schemas/"),
      ["test_contract_versions.py", "test_build_template.py", "test_gen_build_config.py",
       "test_drama_timeline_audio.py", "test_character_continuity_contract.py",
