@@ -4,6 +4,8 @@ __pycache__/
 .venv/
 # 本地工具产物与 IDE 配置：随开发机走，不进分发包
 .pytest_cache/
+# scripts/verify_baseline.ps1 的基线产物（junit、日志、JSON）：本机证据，不进仓库
+.h3-baseline/
 .idea/
 run.log
 .run_state.json
