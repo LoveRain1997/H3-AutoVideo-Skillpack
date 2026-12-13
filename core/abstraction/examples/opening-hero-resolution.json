@@ -1,6 +1,7 @@
 {
   "schema": "capability-resolution/v1",
   "catalog_version": "1.0.0",
+  "engine": "tela",
   "project_id": "demo-opening-hero",
   "job_id": "S01",
   "requests": [

@@ -28,6 +28,18 @@ STATUS_VALUES = {
 }
 NECESSITY = {"hard", "preferred", "optional"}
 
+# Engine-specific condition capabilities.  The request stays engine-neutral;
+# the resolver projects it onto the locked engine's continuity facts.
+_ENGINE_CAPABILITY_REQUIREMENTS = {
+    "video.condition.first_frame": ("image_keyframe",),
+    "video.condition.timed_keyframe": ("image_keyframe",),
+    "video.condition.runtime_ref": ("frame_reference_chain",),
+    "video.h3.i2va": ("image_keyframe",),
+    "video.h3.l2va": ("image_keyframe",),
+    "video.h3.fl2va": ("image_keyframe",),
+}
+ENGINE_VALUES = {"comfyui", "tela"}
+
 
 class CatalogError(ValueError):
     """Catalog is structurally invalid."""
@@ -162,7 +174,226 @@ def _selected(impl: dict) -> dict:
     }
 
 
-def _resolve_one(req: dict, catalog: dict, position: int) -> dict:
+def _load_asset_index(root: Path | str | None) -> tuple[dict[str, dict], bool]:
+    """Read project asset registrations used to verify ``inputs.*.asset_id``.
+
+    The authoritative local manifest is ``assets/manifest.json``
+    (asset-manifest/v1).  Older project files put assets in
+    ``project.json`` as ``assets[].id/file``.  Both are read without modifying
+    anything.  The boolean says whether an asset registry was actually found,
+    so an intentionally empty registry is still a verifiable registry.
+    """
+    if root is None:
+        return {}, False
+    root = Path(root)
+    index: dict[str, dict] = {}
+    available = False
+
+    def add(item: dict) -> None:
+        if not isinstance(item, dict):
+            return
+        aid = str(item.get("asset_id") or item.get("id") or "").strip()
+        if aid:
+            index[aid] = item
+
+    manifest = root / "assets" / "manifest.json"
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("asset manifest must be an object")
+        available = True
+        for item in data.get("assets") or []:
+            add(item)
+    except (OSError, ValueError, TypeError):
+        pass
+
+    project = root / "project.json"
+    try:
+        data = json.loads(project.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("project.json must be an object")
+        if isinstance(data.get("assets"), list):
+            available = True
+            for item in data["assets"]:
+                if isinstance(item, dict):
+                    add({"asset_id": item.get("id"), "path": item.get("file"),
+                         "kind": item.get("kind")})
+    except (OSError, ValueError, TypeError):
+        pass
+    return index, available
+
+
+def _iter_asset_refs(value: Any):
+    """Yield every asset_ref-shaped dict under a request ``inputs`` object."""
+    if isinstance(value, dict):
+        if "asset_id" in value:
+            yield value
+            return
+        for child in value.values():
+            yield from _iter_asset_refs(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _iter_asset_refs(child)
+
+
+def _is_remote_path(value: str) -> bool:
+    return value.lower().startswith(("http://", "https://"))
+
+
+def _check_input_assets(req: dict, root: Path | None,
+                        asset_index: dict[str, dict],
+                        asset_index_available: bool) -> tuple[list[str], list[str], list[str]]:
+    """Validate declared input assets without guessing creative intent.
+
+    - With a project root, a registered asset must exist and a declared path
+      must resolve to a real file.  A required missing asset blocks the
+      request; an optional one is a note.
+    - Without any verification context, the resolver cannot claim the asset
+      exists.  It emits ``asset_ref_unverified:<id>`` instead of silently
+      returning satisfied with no warning.
+    """
+    problems: list[str] = []
+    notes: list[str] = []
+    warnings: list[str] = []
+
+    for ref in _iter_asset_refs(req.get("inputs") or {}):
+        aid = str(ref.get("asset_id") or "").strip()
+        required = ref.get("required", True) is not False
+        if not aid:
+            code = "asset_ref_missing_asset_id"
+            if required:
+                problems.append(code)
+            else:
+                notes.append(f"可选资产引用没有 asset_id：{code}")
+            continue
+
+        entry = asset_index.get(aid)
+        if asset_index_available and entry is None:
+            code = f"asset_ref_not_found:{aid}"
+            if required:
+                problems.append(code)
+                notes.append(f"资产引用 {aid} 不在工程资产清单中；硬输入不能当成已满足")
+            else:
+                notes.append(f"可选资产引用 {aid} 不在工程资产清单中；不阻断")
+            continue
+
+        raw_path = str(ref.get("path") or (entry or {}).get("path")
+                       or (entry or {}).get("file") or "").strip()
+        if not raw_path:
+            warning = f"asset_ref_unverified:{aid}"
+            warnings.append(warning)
+            notes.append(f"{aid} 已登记但没有可核验路径；{warning}")
+            continue
+        if _is_remote_path(raw_path):
+            notes.append(f"{aid} 是远程引用，未做本地文件存在性检查")
+            continue
+        if root is None:
+            warning = f"asset_ref_unverified:{aid}"
+            warnings.append(warning)
+            notes.append(f"解析时没有工程根目录，无法核验 {aid} 的文件；{warning}")
+            continue
+
+        path = Path(raw_path).expanduser()
+        if not path.is_absolute():
+            path = root / path
+        if not path.is_file():
+            code = f"asset_ref_file_missing:{aid}"
+            if required:
+                problems.append(code)
+                notes.append(f"资产引用 {aid} 的文件不存在：{path}")
+            else:
+                notes.append(f"可选资产引用 {aid} 的文件不存在：{path}")
+    return problems, notes, warnings
+
+
+def _load_engine_facts(root: Path | str | None) -> tuple[str | None, dict | None]:
+    """Read the locked engine and its continuity facts if they exist.
+
+    DICI does not recompute workflow wiring.  It reads the facts already
+    produced by ``continuity_capability`` / project creation.  Missing facts
+    stay unknown; the resolver must not turn that into an optimistic
+    engine-neutral "satisfied".
+    """
+    if root is None:
+        return None, None
+    root = Path(root)
+    project_path = root / "project.json"
+    try:
+        project = json.loads(project_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        project = {}
+    if not isinstance(project, dict):
+        project = {}
+    lock = project.get("engine_lock") if isinstance(project.get("engine_lock"), dict) else {}
+    engine = str(project.get("engine") or lock.get("engine") or "").lower() or None
+    continuity = project.get("continuity_capabilities")
+    if continuity is None:
+        cfg_path = root / "task" / "build-config.json"
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            cfg = {}
+        if isinstance(cfg, dict):
+            engine = engine or str(cfg.get("engine") or "").lower() or None
+            lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
+            engine = engine or str(lock.get("engine") or "").lower() or None
+    return engine, continuity if isinstance(continuity, dict) else None
+
+
+def _check_engine_requirements(req: dict, engine: str | None,
+                               continuity: dict | None) -> tuple[list[str], list[str], list[str], list[str]]:
+    """Project a condition capability onto the locked engine's real facts.
+
+    Missing engine facts are ``unknown``, never ``satisfied`` by default.  A
+    hard request is blocked only when the engine explicitly says the capability
+    is unavailable or the execution policy forbids it; missing evidence stays
+    unknown so a later re-check can resolve it.
+    """
+    problems: list[str] = []
+    unknowns: list[str] = []
+    notes: list[str] = []
+    warnings: list[str] = []
+    cid = str(req.get("capability_id") or "")
+    required = _ENGINE_CAPABILITY_REQUIREMENTS.get(cid, ())
+    if not required:
+        return problems, unknowns, notes, warnings
+    if not engine:
+        for name in required:
+            code = f"engine_unverified:{name}"
+            unknowns.append(code)
+            notes.append(f"没有工程引擎事实，无法确认 {name}；{code}")
+        return problems, unknowns, notes, warnings
+
+    caps = (continuity or {}).get("capabilities")
+    for name in required:
+        if not isinstance(caps, dict):
+            code = f"engine_capability_unverified:{name}"
+            unknowns.append(code)
+            warnings.append(code)
+            notes.append(f"引擎是 {engine}，但没有 {name} 的连续性事实；{code}")
+            continue
+        cap = caps.get(name)
+        if not isinstance(cap, dict):
+            code = f"engine_capability_unverified:{name}"
+            unknowns.append(code)
+            warnings.append(code)
+            notes.append(f"连续性合同没有 {name} 条目；{code}")
+            continue
+        if not cap.get("available"):
+            problems.append(f"engine_capability_unavailable:{name}")
+            notes.append(f"{engine} 当前工作流不提供 {name}：{cap.get('reason') or '无原因记录'}")
+        elif cap.get("allowed") is False:
+            problems.append(f"engine_capability_not_allowed:{name}")
+            notes.append(f"{engine} 能提供 {name}，但执行合同不允许：{cap.get('reason') or '无原因记录'}")
+    return problems, unknowns, notes, warnings
+
+
+def _resolve_one(req: dict, catalog: dict, position: int,
+                 root: Path | None = None, asset_index: dict[str, dict] | None = None,
+                 asset_index_available: bool = False,
+                 asset_warnings: list[str] | None = None,
+                 engine: str | None = None, continuity: dict | None = None,
+                 engine_warnings: list[str] | None = None) -> dict:
     index = index_catalog(catalog)
     cid = str(req.get("capability_id") or "")
     necessity = str(req.get("necessity") or "preferred")
@@ -178,6 +409,32 @@ def _resolve_one(req: dict, catalog: dict, position: int) -> dict:
             "outcome": "unknown", "selected": None, "alternatives": [],
             "missing": ["capability_not_in_catalog"], "produced": produced,
             "notes": [f"能力目录没有登记 {cid}，不能推断其可用性"],
+        }
+
+    asset_problems, asset_notes, warnings = _check_input_assets(
+        req, root, asset_index or {}, asset_index_available)
+    engine_problems, engine_unknowns, engine_notes, engine_warns = _check_engine_requirements(
+        req, engine, continuity)
+    notes.extend(asset_notes)
+    notes.extend(engine_notes)
+    if asset_warnings is not None:
+        asset_warnings.extend(warnings)
+    if engine_warnings is not None:
+        engine_warnings.extend(engine_warns)
+    if asset_problems or engine_problems:
+        missing = asset_problems + engine_problems
+        return {
+            "request_id": request_id, "capability_id": cid, "necessity": necessity,
+            "outcome": "blocked", "selected": None, "alternatives": [],
+            "missing": missing, "produced": produced,
+            "notes": notes + ["硬输入或引擎能力未通过校验；不得当成能力已满足"],
+        }
+    if engine_unknowns:
+        return {
+            "request_id": request_id, "capability_id": cid, "necessity": necessity,
+            "outcome": "unknown", "selected": None, "alternatives": [],
+            "missing": engine_unknowns, "produced": produced,
+            "notes": notes + ["引擎能力证据不足；不得当成能力已满足"],
         }
 
     items = index["implementations"].get(cid, [])
@@ -234,9 +491,36 @@ def _resolve_one(req: dict, catalog: dict, position: int) -> dict:
     }
 
 
-def resolve(requests_doc: dict, catalog: dict) -> dict:
+def resolve(requests_doc: dict, catalog: dict, *,
+            root: Path | str | None = None,
+            asset_index: dict[str, dict] | None = None,
+            engine: str | None = None,
+            continuity: dict | None = None) -> dict:
     warnings = validate_catalog(catalog, strict_paths=False)
-    results = [_resolve_one(req, catalog, i + 1) for i, req in enumerate(requests_doc["requests"])]
+    root_path = Path(root) if root is not None else None
+    index = dict(asset_index or {})
+    index_available = bool(asset_index)
+    if root_path is not None:
+        loaded, loaded_available = _load_asset_index(root_path)
+        index_available = index_available or loaded_available
+        for aid, entry in loaded.items():
+            index.setdefault(aid, entry)
+        if engine is None or continuity is None:
+            root_engine, root_continuity = _load_engine_facts(root_path)
+            engine = engine or root_engine
+            continuity = continuity if continuity is not None else root_continuity
+    if engine is not None:
+        engine = str(engine).lower()
+        if engine not in ENGINE_VALUES:
+            warnings.append(f"unknown_engine:{engine}")
+    asset_warnings: list[str] = []
+    engine_warnings: list[str] = []
+    results = [_resolve_one(req, catalog, i + 1, root=root_path,
+                            asset_index=index, asset_index_available=index_available,
+                            asset_warnings=asset_warnings,
+                            engine=engine, continuity=continuity,
+                            engine_warnings=engine_warnings)
+               for i, req in enumerate(requests_doc["requests"])]
     summary = {key: 0 for key in ("satisfied", "degraded", "blocked", "unknown", "needs_confirmation")}
     for item in results:
         summary[item["outcome"]] = summary.get(item["outcome"], 0) + 1
@@ -244,9 +528,11 @@ def resolve(requests_doc: dict, catalog: dict) -> dict:
         item["necessity"] == "hard" and item["outcome"] in {"blocked", "unknown"}
         for item in results
     )
+    warnings = warnings + list(dict.fromkeys(asset_warnings + engine_warnings))
     return {
         "schema": "capability-resolution/v1",
         "catalog_version": str(catalog.get("version")),
+        "engine": engine,
         "project_id": requests_doc.get("project_id"),
         "job_id": requests_doc.get("job_id"),
         "requests": results,
@@ -354,7 +640,12 @@ def _cmd_resolve(args) -> int:
     requests_doc = load_requests(args.request)
     if args.strict:
         _validate_with_schema(requests_doc, REQUEST_SCHEMA)
-    result = resolve(requests_doc, catalog)
+    root = Path(args.project).expanduser().resolve() if args.project else None
+    if root is None:
+        request_path = Path(args.request).resolve()
+        if request_path.parent.name == "task":
+            root = request_path.parent.parent
+    result = resolve(requests_doc, catalog, root=root)
     if args.out:
         write_json(args.out, result)
         print(f"wrote {args.out}")
@@ -401,6 +692,7 @@ def main(argv: list[str] | None = None) -> int:
     res = sub.add_parser("resolve", help="resolve capability requests")
     res.add_argument("--request", required=True)
     res.add_argument("--out")
+    res.add_argument("--project", help="project root used to verify input asset refs")
     res.add_argument("--strict", action="store_true")
     res.set_defaults(func=_cmd_resolve)
 

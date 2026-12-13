@@ -20,11 +20,13 @@
 
 这类能力决定“参考图控制什么、不控制什么”。普通 `<Picture N>` 只是软参考；只有模型和引擎真正接住 `first_frame`，才能叫硬首帧。
 
+**引擎投影**：`video.condition.*` 是引擎相关能力。解析时必须读工程锁定的引擎与 `continuity_capabilities` 事实：同一能力在 ComfyUI 下可能 `image_keyframe` 不可用，在 Tela 下可用。没有引擎事实或没有连续性事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`），不能当成引擎中立的 `satisfied`。
+
 ## 4. 模型与生成能力
 
 模型路线选择、Checkpoint 与 Adapter 组合、LoRA 兼容、采样参数、图片/视频/音频条件输入、分段与窗口化生成。
 
-模型 Profile 回答“某个路线能做什么”；`model-plan` 回答“这个 Job 选哪条路线”。DICI 只引用它们，不把模型字段塞进导演请求。Galgame 运行时是交互交付能力，登记为 `execution.galgame_runtime`，不属于视频生成，也不调用 Runner。
+模型 Profile 回答“某个路线能做什么”；`model-plan` 回答“这个 Job 选哪条路线”。**路线由 AI 导演选，脚本只校验并编译 model-plan**，不替导演做选择。DICI 只引用它们，不把模型字段塞进导演请求。Galgame 运行时是交互交付能力，登记为 `execution.galgame_runtime`，不属于视频生成，也不调用 Runner。
 
 ## 5. 后期与交付能力
 
@@ -36,7 +38,7 @@ SRT/ASS、字幕烧录、视频合并、超分、音画对齐、交付格式与�
 
 H3 提示词结构、参考权责、人物一致性、时间轴/动作矛盾、成片质量、失败原因定位与定点修复。
 
-审查能力必须能在失败时指出**缺哪一项能力**，而不是只给一个“失败”。
+审查能力必须能在失败时指出**缺哪一项能力**，而不是只给一个“失败”。`review.final_film` 只做切点、联系表、字幕行宽/CPS 等技术审查；观众效果是否达到仍由导演/用户看片判断，不能用一个技术审查冒充语义验收。
 
 ## 命名规则
 

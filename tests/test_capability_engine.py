@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -66,7 +67,8 @@ class CapabilityResolveTests(unittest.TestCase):
     def test_opening_hero_and_first_frame_are_satisfied(self):
         doc = json.loads((REPO / "core" / "abstraction" / "examples"
                           / "opening-hero-capability-request.json").read_text(encoding="utf-8"))
-        out = ce.resolve(doc, self.catalog)
+        out = ce.resolve(doc, self.catalog, engine="tela", continuity={
+            "capabilities": {"image_keyframe": {"available": True, "allowed": True}}})
         self.assertEqual(out["summary"]["satisfied"], 2)
         self.assertFalse(out["summary"]["hard_blocked"])
         self.assertEqual(out["requests"][0]["selected"]["provider"], "asset-art-director")
@@ -104,7 +106,8 @@ class CapabilityResolveTests(unittest.TestCase):
                 impl["status"]["executable"] = "unavailable"
         doc = request_doc(req("video.condition.first_frame", "hard",
                               fallback={"allow_soft_reference": True}))
-        out = ce.resolve(doc, catalog)
+        out = ce.resolve(doc, catalog, engine="tela", continuity={
+            "capabilities": {"image_keyframe": {"available": True, "allowed": True}}})
         item = out["requests"][0]
         self.assertEqual(item["outcome"], "degraded")
         self.assertEqual(item["selected"]["implementation_id"], "impl.soft_reference.build")
@@ -115,7 +118,10 @@ class CapabilityResolveTests(unittest.TestCase):
         for impl in catalog["implementations"]:
             if impl["capability_id"] == "video.condition.first_frame":
                 impl["status"]["executable"] = "unavailable"
-        out = ce.resolve(request_doc(req("video.condition.first_frame")), catalog)
+        out = ce.resolve(request_doc(req("video.condition.first_frame")), catalog,
+                         engine="tela", continuity={
+                             "capabilities": {"image_keyframe": {"available": True,
+                                                                  "allowed": True}}})
         self.assertEqual(out["requests"][0]["outcome"], "blocked")
         self.assertTrue(out["summary"]["hard_blocked"])
 
@@ -129,7 +135,8 @@ class CapabilityResolveTests(unittest.TestCase):
         import jsonschema
         doc = json.loads((REPO / "core" / "abstraction" / "examples"
                           / "opening-hero-capability-request.json").read_text(encoding="utf-8"))
-        out = ce.resolve(doc, self.catalog)
+        out = ce.resolve(doc, self.catalog, engine="tela", continuity={
+            "capabilities": {"image_keyframe": {"available": True, "allowed": True}}})
         schema = json.loads(ce.RESOLUTION_SCHEMA.read_text(encoding="utf-8"))
         jsonschema.validate(out, schema)
 
@@ -139,6 +146,137 @@ class CapabilityResolveTests(unittest.TestCase):
                               requirements={"output_quality": "high"}))
         schema = json.loads(ce.REQUEST_SCHEMA.read_text(encoding="utf-8"))
         jsonschema.validate(doc, schema)
+
+    def test_all_h3_modes_are_registered_and_resolvable(self):
+        continuity = {"capabilities": {"image_keyframe": {
+            "available": True, "allowed": True}}}
+        for mode in ("ref2va", "fl2va", "i2va", "l2va"):
+            with self.subTest(mode=mode):
+                out = ce.resolve(request_doc(req(f"video.h3.{mode}")), self.catalog,
+                                 engine="tela", continuity=continuity)
+                item = out["requests"][0]
+                self.assertEqual(item["outcome"], "satisfied", item)
+                self.assertEqual(item["selected"]["kind"], "engine", item)
+                self.assertEqual(item["missing"], [], item)
+
+    def test_t2va_is_registered_but_not_falsely_ready(self):
+        out = ce.resolve(request_doc(req("video.h3.t2va")), self.catalog)
+        item = out["requests"][0]
+        self.assertEqual(item["outcome"], "blocked", item)
+        self.assertIn("needs_derivation", item["missing"])
+        self.assertIsNone(item["selected"])
+
+    def test_h3_ref2va_is_not_reported_as_unknown(self):
+        out = ce.resolve(request_doc(req("video.h3.ref2va")), self.catalog)
+        self.assertEqual(out["requests"][0]["outcome"], "satisfied")
+        self.assertFalse(out["summary"]["hard_blocked"])
+        self.assertEqual(out["requests"][0]["selected"]["provider"], "runner/run_all.py")
+
+    def test_unknown_asset_id_blocks_when_project_index_is_available(self):
+        with tempfile.TemporaryDirectory(prefix="h3asset_") as td:
+            root = Path(td)
+            (root / "assets").mkdir()
+            (root / "assets" / "manifest.json").write_text(
+                json.dumps({"schema_version": "asset-manifest/v1", "assets": []}),
+                encoding="utf-8",
+            )
+            doc = request_doc(req(
+                "visual.opening_hero_keyframe",
+                inputs={"opening_keyframe": {"asset_id": "DOES_NOT_EXIST_999"}},
+            ))
+            out = ce.resolve(doc, self.catalog, root=root)
+            item = out["requests"][0]
+            self.assertEqual(item["outcome"], "blocked", item)
+            self.assertTrue(any(x.startswith("asset_ref_not_found:")
+                                for x in item["missing"]), item)
+            self.assertTrue(out["summary"]["hard_blocked"])
+
+    def test_registered_asset_with_existing_file_is_satisfied(self):
+        with tempfile.TemporaryDirectory(prefix="h3asset_") as td:
+            root = Path(td)
+            (root / "assets").mkdir()
+            (root / "assets" / "opening.png").write_bytes(b"not-a-real-png")
+            (root / "assets" / "manifest.json").write_text(
+                json.dumps({"schema_version": "asset-manifest/v1", "assets": [
+                    {"asset_id": "opening_keyframe_01", "path": "assets/opening.png"}
+                ]}),
+                encoding="utf-8",
+            )
+            doc = request_doc(req(
+                "visual.opening_hero_keyframe",
+                inputs={"opening_keyframe": {"asset_id": "opening_keyframe_01"}},
+            ))
+            out = ce.resolve(doc, self.catalog, root=root)
+            item = out["requests"][0]
+            self.assertEqual(item["outcome"], "satisfied", item)
+            self.assertEqual(item["missing"], [], item)
+
+    def test_registered_asset_with_missing_file_blocks(self):
+        with tempfile.TemporaryDirectory(prefix="h3asset_") as td:
+            root = Path(td)
+            (root / "assets").mkdir()
+            (root / "assets" / "manifest.json").write_text(
+                json.dumps({"schema_version": "asset-manifest/v1", "assets": [
+                    {"asset_id": "opening_keyframe_01", "path": "assets/missing.png"}
+                ]}),
+                encoding="utf-8",
+            )
+            doc = request_doc(req(
+                "visual.opening_hero_keyframe",
+                inputs={"opening_keyframe": {"asset_id": "opening_keyframe_01"}},
+            ))
+            out = ce.resolve(doc, self.catalog, root=root)
+            item = out["requests"][0]
+            self.assertEqual(item["outcome"], "blocked", item)
+            self.assertTrue(any(x.startswith("asset_ref_file_missing:")
+                                for x in item["missing"]), item)
+
+    def test_asset_ref_without_project_context_is_warned_not_silent(self):
+        doc = request_doc(req(
+            "visual.opening_hero_keyframe",
+            inputs={"opening_keyframe": {"asset_id": "DOES_NOT_EXIST_999"}},
+        ))
+        out = ce.resolve(doc, self.catalog)
+        item = out["requests"][0]
+        self.assertEqual(item["outcome"], "satisfied", item)
+        self.assertTrue(any("asset_ref_unverified" in w for w in out["warnings"]),
+                        out["warnings"])
+
+    def test_engine_projection_blocks_when_image_keyframe_is_unavailable(self):
+        continuity = {"schema_version": "continuity-capability/v1", "engine": "comfyui",
+                      "capabilities": {"image_keyframe": {
+                          "available": False, "allowed": True, "provider": "absent",
+                          "reason": "工作流没有首尾帧输入"}}}
+        out = ce.resolve(request_doc(req("video.condition.first_frame")),
+                         self.catalog, engine="comfyui", continuity=continuity)
+        item = out["requests"][0]
+        self.assertEqual(item["outcome"], "blocked", item)
+        self.assertIn("engine_capability_unavailable:image_keyframe", item["missing"])
+        self.assertEqual(out["engine"], "comfyui")
+
+    def test_engine_projection_accepts_available_and_allowed_keyframe(self):
+        continuity = {"schema_version": "continuity-capability/v1", "engine": "tela",
+                      "capabilities": {"image_keyframe": {
+                          "available": True, "allowed": True, "provider": "template_slot"}}}
+        out = ce.resolve(request_doc(req("video.condition.first_frame")),
+                         self.catalog, engine="tela", continuity=continuity)
+        self.assertEqual(out["requests"][0]["outcome"], "satisfied", out)
+        self.assertEqual(out["engine"], "tela")
+
+    def test_engine_without_continuity_facts_is_unknown_not_optimistic(self):
+        out = ce.resolve(request_doc(req("video.condition.first_frame")),
+                         self.catalog, engine="comfyui")
+        item = out["requests"][0]
+        self.assertEqual(item["outcome"], "unknown", out)
+        self.assertIn("engine_capability_unverified:image_keyframe", item["missing"])
+        self.assertTrue(any("engine_capability_unverified:image_keyframe" in w
+                            for w in out["warnings"]), out["warnings"])
+
+    def test_engine_dependent_capability_without_engine_is_unknown(self):
+        out = ce.resolve(request_doc(req("video.condition.first_frame")), self.catalog)
+        item = out["requests"][0]
+        self.assertEqual(item["outcome"], "unknown", out)
+        self.assertIn("engine_unverified:image_keyframe", item["missing"])
 
 
 if __name__ == "__main__":

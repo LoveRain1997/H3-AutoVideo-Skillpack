@@ -102,7 +102,12 @@ class BusinessDiscoveryTests(unittest.TestCase):
     def test_every_business_chain_has_no_blocked_or_unknown_capability(self):
         for business, capabilities in BUSINESS_CHAINS.items():
             with self.subTest(business=business):
-                result = ce.resolve(request_doc(business, capabilities), self.catalog)
+                result = ce.resolve(
+                    request_doc(business, capabilities), self.catalog,
+                    engine="tela",
+                    continuity={"capabilities": {"image_keyframe": {
+                        "available": True, "allowed": True}}},
+                )
                 self.assertFalse(result["summary"]["hard_blocked"], result)
                 for item in result["requests"]:
                     self.assertNotIn(item["outcome"], {"blocked", "unknown"}, item)
