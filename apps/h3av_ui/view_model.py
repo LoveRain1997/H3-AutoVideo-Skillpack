@@ -128,25 +128,58 @@ def project_readiness(state: dict | None = None, tasks: list[dict] | None = None
                       "detail": "还没读取模型清单", "action": "查看模型"})
     else:
         bucket = ((models or {}).get("engines") or {}).get(engine) or {}
-        entries = list(bucket.get("checkpoints") or []) + list(bucket.get("loras") or [])
-        if not entries:
-            items.append({"key": "models", "title": "模型文件", "status": "unknown",
-                          "detail": f"{friendly_engine(engine)} 没有模型记录",
-                          "action": "查看模型"})
-        else:
-            missing = [e for e in entries
-                       if e.get("installed") is False
-                       or str(e.get("installed")).lower() in ("false", "0", "no")]
-            if missing:
-                names = "、".join(str(e.get("file") or "未命名") for e in missing[:2])
-                more = f" 等 {len(missing)} 个" if len(missing) > 2 else ""
+
+        def _installed(entry: dict) -> bool:
+            value = entry.get("installed")
+            return not (value is False or str(value).lower() in ("false", "0", "no"))
+
+        if engine == "tela":
+            # Tela 的 profiles 里同时登记了 image / int4 / nvfp4 / 社区融合权重。
+            # 工程只需要「至少一个已安装的视频底模」+ required 的文本/VAE 组件，
+            # 不能把没装的 image 模型算成阻塞。
+            checkpoints = list(bucket.get("checkpoints") or [])
+            video_ok = [c for c in checkpoints
+                        if _installed(c)
+                        and bool((c.get("capabilities") or {}).get("video"))]
+            required = [e for e in (list(bucket.get("text_encoders") or [])
+                                    + list(bucket.get("vae") or []))
+                        if e.get("required")]
+            missing_required = [e for e in required if not _installed(e)]
+            if not video_ok:
                 items.append({"key": "models", "title": "模型文件", "status": "error",
-                              "detail": f"{names}{more} 没装", "action": "查看模型"})
-                blockers.append(f"{len(missing)} 个模型没装")
+                              "detail": "没有已安装的 Tela 视频底模",
+                              "action": "查看模型"})
+                blockers.append("没有已安装的 Tela 视频底模")
+            elif missing_required:
+                names = "、".join(str(e.get("file") or "未命名")
+                                  for e in missing_required[:2])
+                more = f" 等 {len(missing_required)} 个" if len(missing_required) > 2 else ""
+                items.append({"key": "models", "title": "模型文件", "status": "error",
+                              "detail": f"Tela 必要组件缺失：{names}{more}",
+                              "action": "查看模型"})
+                blockers.append(f"{len(missing_required)} 个 Tela 必要组件没装")
             else:
                 items.append({"key": "models", "title": "模型文件", "status": "ok",
-                              "detail": f"{len(entries)} 个模型 / LoRA 已就位",
+                              "detail": f"{len(video_ok)} 个视频底模可用 · 必要组件已就位",
                               "action": "查看模型"})
+        else:
+            entries = list(bucket.get("checkpoints") or []) + list(bucket.get("loras") or [])
+            if not entries:
+                items.append({"key": "models", "title": "模型文件", "status": "unknown",
+                              "detail": f"{friendly_engine(engine)} 没有模型记录",
+                              "action": "查看模型"})
+            else:
+                missing = [e for e in entries if not _installed(e)]
+                if missing:
+                    names = "、".join(str(e.get("file") or "未命名") for e in missing[:2])
+                    more = f" 等 {len(missing)} 个" if len(missing) > 2 else ""
+                    items.append({"key": "models", "title": "模型文件", "status": "error",
+                                  "detail": f"{names}{more} 没装", "action": "查看模型"})
+                    blockers.append(f"{len(missing)} 个模型没装")
+                else:
+                    items.append({"key": "models", "title": "模型文件", "status": "ok",
+                                  "detail": f"{len(entries)} 个模型 / LoRA 已就位",
+                                  "action": "查看模型"})
 
     if output_exists:
         items.append({"key": "output", "title": "成片", "status": "ok",

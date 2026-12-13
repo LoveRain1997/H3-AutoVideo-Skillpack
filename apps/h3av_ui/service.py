@@ -27,6 +27,13 @@ import threading
 from pathlib import Path
 from typing import Iterator
 
+_CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+
+def _hidden_kwargs() -> dict:
+    """Windows 下 CLI 子进程不弹黑框；非 Windows 返回空。"""
+    return {"creationflags": _CREATE_NO_WINDOW} if _CREATE_NO_WINDOW else {}
+
 def _repo_root() -> Path:
     """`H3_SKILLPACK_ROOT`（校验过）优先；冻结后本文件在打包目录，不能代表仓库。"""
     env = os.environ.get("H3_SKILLPACK_ROOT")
@@ -83,7 +90,7 @@ class H3avService:
         return subprocess.run(
             [*self._prefix, str(self.cli), *args], cwd=str(cwd) if cwd else None,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            env=self._env(), timeout=self.timeout)
+            env=self._env(), timeout=self.timeout, **_hidden_kwargs())
 
     def run_json(self, *args: str) -> dict:
         """跑一条命令并解析它的 JSON 输出（所有命令都有 --json）。"""
@@ -107,7 +114,8 @@ class H3avService:
         proc = subprocess.Popen(
             [*self._prefix, *args], cwd=str(cwd) if cwd else None,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            encoding="utf-8", errors="replace", env=self._env(), bufsize=1)
+            encoding="utf-8", errors="replace", env=self._env(), bufsize=1,
+            **_hidden_kwargs())
         lines: queue.Queue = queue.Queue()
 
         def pump(pipe, tag: str) -> None:
