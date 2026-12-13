@@ -1122,7 +1122,7 @@ def cmd_check(a) -> int:
         if not gate_looks_like_project(root):
             return _gate_emit(
                 "NOT_RUN", None, a.stage or "-", [], [],
-                [f'还没有工程：python tools/project_cli.py project create "{root}" --template drama'],
+                [f'还没有工程：python tools/project_cli.py project create "{root}" --template <dance|drama|motion_transfer>'],
                 a.json, NEXT_PROJECT, None)
         return _gate_emit("NOT_RUN", None, a.stage or "-",
                           [], [], ["无法确定路线：请在 manifest/project.json 声明 mode，或用 --route 指定"],
