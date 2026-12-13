@@ -246,6 +246,19 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - **窗口计划**：构建期给每段写 `render_strategy` 与 `window_plan`。≤651 帧走 `single_pass`；超过自动 `windowed_long_video`。窗口帧数必须落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 计算并与 ` || ` 提示词块数完全一致；不一致直接构建失败。`server` 只允许 `single_pass`，`windowed` 第一阶段只走 `cli`；HTTP 请求级 `window_*` 会被静默忽略。
 - **段长上限**：CF 当前打包工作流单 Job >15 秒报错，需 AddGuide 或新建 Tela 项目；Tela single_pass ≤651 帧（约 27.1 s），超过自动进入窗口化，不靠缩时长凑。
 
+**不要把 15 秒写进 Tela 的 `max_segment_seconds`。** 旧 ComfyUI 模板的 15 被复制进 Tela 工程时，构建会以 `templates/tela/profiles.json` 的 600 秒为唯一事实源覆盖它；显式 `single_pass` 超过 651 帧会被 `tela_window_plan.plan()` 直接拒绝，不能再靠“多切几个 Job”绕过。
+
+**已验证可执行的整首一镜到底配方（171.16 s / 16 GB RTX 5080）**：
+
+- 1 个 Job、`render_strategy=windowed_long_video`，不拆外部段文件；
+- 总帧数 `ceil(171.16 × 24)` 对齐 17j+5 = **4119 帧**；
+- 窗口 `frames=362`、`overlap=22`、`blend=warmup:4:5`、`rope=global`；
+- 计算得 **13 个内部窗口**，提示词必须是 13 个 `||` 块；
+- 实际命令：`--frames 4119 --window-frames 362 --window-overlap 22 --window-blend warmup:4:5 --window-rope global`；
+- 显卡余量：328 帧 int8 实测峰值 14.99 GB，362 帧更接近上限；启动前必须没有另一个 Tela 渲染占显存。
+
+需要更长时按同一公式改 `frames`/`overlap` 并重算窗口数，单 Job 工程防呆上界 600 秒；只有超过 600 秒或需要跨引擎音画延续时，才考虑多 Job。
+
 预检**不覆盖**的：权重是否已安装、显卡架构是否匹配（这两项在 Runner 启动时核对，见 §8）；LoRA 是否在 Tela 支持的格式内、显存是否够——只有真跑一段才知道。
 
 ### 9.4.1 时长口径：三个秒数本来就不一样，这是正常的

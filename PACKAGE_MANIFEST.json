@@ -1,6 +1,6 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.27.7",
+  "version": "0.27.8",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
   "file_count": 687,
@@ -112,8 +112,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 75245,
-      "sha256": "c3d3a05c4fbf0d54bb83382b70990c3341daa08f957dbe1a2c4cf933312dfce4"
+      "bytes": 76038,
+      "sha256": "9da25c1d724689ce8f050d0f522e56a9d47819d615dadb58596dfca667375dd0"
     },
     {
       "path": "apps/__init__.py",
@@ -642,8 +642,8 @@
     },
     {
       "path": "examples/motion-transfer/project.template.json",
-      "bytes": 2743,
-      "sha256": "523fb548753deb67387e93078db8d6a24cab60d9b85dc494597d1014d56484de"
+      "bytes": 2888,
+      "sha256": "1535c7410d3d45f761bdbae2af8a799fd8ea6a16be65ef7ef9a3d547080d74a1"
     },
     {
       "path": "examples/motion-transfer/prompts.template.md",
@@ -1702,8 +1702,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 57714,
-      "sha256": "7d62766b986f5ba9b9c2ba6649c6c57931ed2543b2b2ec60469015e3f29e5b04"
+      "bytes": 58869,
+      "sha256": "f86863cb4d1b9da91018ccd2485eec778249ecfdd0277b9db8b00e64f4930863"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -1767,8 +1767,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 208534,
-      "sha256": "d91ea9824a655698b866eda4c5b1e1762ec6c5b52b87db0ec63cfebdff68a118"
+      "bytes": 210547,
+      "sha256": "fba962d02acf4878d1dd8787fb0f10d5cdc462a2fdd7290179e437a64db8984b"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2057,8 +2057,8 @@
     },
     {
       "path": "tests/test_build_template.py",
-      "bytes": 40805,
-      "sha256": "a1e6e27dc7a096268d4dc98b7ea7c313c3c9e27bba8b8a9af09cee53c983348b"
+      "bytes": 41310,
+      "sha256": "cc8a02d9ce574b795162714cf504cbf7ad05ace183bae9f0600fbc0ec0ef1f45"
     },
     {
       "path": "tests/test_capability_engine.py",
@@ -2592,8 +2592,8 @@
     },
     {
       "path": "tests/test_tela_single_pass.py",
-      "bytes": 12210,
-      "sha256": "4d2bc3c6c9484a14604f88fa0736a5793d5a4a8eb9ef8d9386386f06771b78f1"
+      "bytes": 13329,
+      "sha256": "1a3168fda019d454e7953481295f62d4e3139d6ea26abfc241f7a460ae9604ab"
     },
     {
       "path": "tests/test_tela_upscale.py",
@@ -3407,8 +3407,8 @@
     },
     {
       "path": "tools/tela_window_plan.py",
-      "bytes": 8212,
-      "sha256": "1be8ce96e06c0992fbf8b7bda8ad26e2d8fae94342cea00d0afe95baf5c12cea"
+      "bytes": 8643,
+      "sha256": "4d37d6015ceb5f9134481982175c61f1d0d622166038f791d5407b3f1a26406c"
     },
     {
       "path": "tools/test_impact.py",
@@ -3441,5 +3441,5 @@
       "sha256": "4ade7400b8d2c1f230f521e29d30e1b6a194111c08199cb79b03027874a73cc0"
     }
   ],
-  "package_version": "0.27.7"
+  "package_version": "0.27.8"
 }

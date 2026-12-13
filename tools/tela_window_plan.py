@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+import re
 
 GRID = 17
 BASE = 5
@@ -74,6 +75,11 @@ def plan(*, seconds: float, fps: int = 24, render_strategy: str = "",
     if not strategy:
         strategy = "single_pass" if total <= SINGLE_PASS_MAX_FRAMES else "windowed_long_video"
     if strategy == "single_pass":
+        if total > SINGLE_PASS_MAX_FRAMES:
+            raise ValueError(
+                f"single_pass 只支持 ≤{SINGLE_PASS_MAX_FRAMES} 帧"
+                f"（{seconds:g}s 实际 {total} 帧）；"
+                "超过请显式用 windowed_long_video，仍在同一个 Job 内滚动窗口")
         wf = next_grid(total)
         return {
             "schema": "tela-window-plan/v1",
@@ -114,12 +120,13 @@ def plan(*, seconds: float, fps: int = 24, render_strategy: str = "",
 
 
 def prompt_block_count(prompt: str) -> int:
-    """Tela 用 || 分隔窗口 prompt blocks；空段不算。"""
+    """Tela 用 || 分隔窗口 prompt blocks；空段不算。
+
+    分隔符允许有/无空格、单行或换行：`" || "` 和 `"||\\n"` 都算同一分隔，
+    先找带空格的形式会把 12 个换行分隔误数成 3 块。
+    """
     text = str(prompt or "")
-    for sep in (" || ", "||"):
-        if sep in text:
-            return len([x for x in text.split(sep) if x.strip()])
-    return 1
+    return len([x for x in re.split(r"\s*\|\|\s*", text) if x.strip()]) or 1
 
 
 def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",

@@ -1,5 +1,5 @@
 {
-  "_comment": "motion_transfer 项目模板（与 Runner project.json 契约一致）。前置：工作流必须是无 GetNode/SetNode 的干净 API 导出；转换器必须无 [VIRTUAL NODE]/[BROKEN REF] 警告。动作参考视频按段放 scene.video_ref（或顶层 source_video）。video_input 故意留空：必须先定位该工作流真实的 VHS_LoadVideo 节点再补映射，不能把文件名写进 H3 的 ref_videos 消费槽。",
+  "_comment": "motion_transfer 项目模板（ComfyUI 口径；max_segment_seconds=15 只适用于此模板，不得复制到 Tela 工程——Tela 用 templates/tela/profiles.json 的 600 秒，single_pass 另有 651 帧上限）。前置：工作流必须是无 GetNode/SetNode 的干净 API 导出；转换器必须无 [VIRTUAL NODE]/[BROKEN REF] 警告。动作参考视频按段放 scene.video_ref（或顶层 source_video）。video_input 故意留空：必须先定位该工作流真实的 VHS_LoadVideo 节点再补映射，不能把文件名写进 H3 的 ref_videos 消费槽。",
   "mode": "motion_transfer",
   "server": "http://127.0.0.1:8188",
   "source_video": "reference_motion.mp4",
