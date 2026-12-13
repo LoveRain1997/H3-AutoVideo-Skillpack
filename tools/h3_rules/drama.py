@@ -149,6 +149,78 @@ def audit_shot_syntax(body: str, job: dict, dur: float, aud: "Audit", loc: str) 
         aud.error("E_SHOT_ORDER", loc, f"切点时间必须严格递增：{times}")
 
 
+D_BLOCK = re.compile(r"<d>\[(.*?)\](.*?)</d>", re.S)
+
+
+def audit_ref2va_craft(body: str, expected: dict, aud: "Audit", loc: str) -> None:
+    """Ref2VA craft rules decidable from text, from the official format guide
+    (video-to-h3-prompt/references/ref-en.txt §3/§4.2/§5/§6).
+
+    覆盖历史上真实翻车过的缺陷：summary 缺任务类型前缀、[Shot 1] 前缺画风开场、
+    正文词量过薄、台词游离在 <d> 外、缺 (Sx) 说话人 ID。语义质量仍归独立评审。
+    """
+    summ = section_text(body, "summary")
+    if summ is not None and not summ.lstrip().startswith("["):
+        aud.error("E_SUMMARY_NO_TASK_PREFIX", loc,
+                  "summary 未以任务类型前缀开头；按 guide §3 写成 "
+                  "[reference generation + audio reuse] 这类 [类型 + 类型] 形式")
+    dd = section_text(body, "detailed_description")
+    if dd is not None:
+        first_shot = dd.find("[Shot 1]")
+        if first_shot >= 0 and not dd[:first_shot].strip():
+            aud.error("E_STYLE_OPENING_MISSING", loc,
+                      "detailed_description 的 [Shot 1] 前没有画风开场句；"
+                      "按 guide §5.2 在 [Shot 1] 前用一两句英文建立画风")
+        words = len(re.findall(r"[A-Za-z']+", dd))
+        if words < 300:
+            aud.error("E_DESC_TOO_THIN", loc,
+                      f"detailed_description 只有 {words} 个英文词；guide §5.2 要求 "
+                      "生成类 350-500 词（对白密集可少，但 ≥300），按逐镜头补足可见细节")
+    if expected:
+        d_blocks = D_BLOCK.findall(body)
+        if not d_blocks:
+            aud.error("E_DIALOGUE_NOT_IN_D", loc,
+                      "有台词但正文没有 <d>[语言]...</d> 标签；按 guide §5.4/§6 把每句台词"
+                      "写成 <d>[Chinese] ...</d>，不要用裸引号")
+        else:
+            missing = [lid for lid, line in expected.items()
+                       if not any(norm_speech(db) == norm_speech(line["text"])
+                                  for _, db in d_blocks)]
+            if missing:
+                aud.error("E_DIALOGUE_NOT_IN_D", loc,
+                          f"{', '.join(missing[:4])} 的台词不在任何 <d> 标签内；"
+                          "对白只能写在 <d>[语言]...</d> 里（guide §6）")
+        if not re.search(r"\(S\d+\)", body):
+            aud.error("E_SPEAKER_ID_MISSING", loc,
+                      "有台词但正文没有 (S1)/(S2) 说话人 ID；按 guide §5.4 给每个发声源"
+                      "分配稳定 (Sx) 并在台词句写成 <Subject N> (Sx) ... <d>...</d>")
+
+
+def audit_template_stamp(jobs_bodies: list[tuple[str, str]], aud: "Audit") -> None:
+    """跨 Job 逐字重复的 ≥15 词句块 = 盖章缺陷（E2 翻车源：脚本模板批量生成）。
+
+    正确生产方式是逐段手写；结构性重复只允许 handoff 锚点句——那类句子
+    长度通常不足 15 词，若确需更长锚点，在工程里登记例外并说明。
+    """
+    seen: dict[str, tuple[str, str]] = {}
+    reported: set[str] = set()
+    for jid, body in jobs_bodies:
+        flat = re.sub(r"\s+", " ", body)
+        for s in re.split(r"(?<=[.!?])\s+", flat):
+            words = s.split()
+            if len(words) < 15:
+                continue
+            key = " ".join(words).lower()
+            first_jid, first_sent = seen.get(key, ("", ""))
+            if not first_jid:
+                seen[key] = (jid, s)
+            elif key not in reported:
+                reported.add(key)
+                aud.error("E_TEMPLATE_STAMP", f"{first_jid} / {jid}",
+                          f"两个 Job 逐字重复同一 {len(words)} 词句块：{first_sent[:80]!r}…；"
+                          "逐段手写各自的画面句，模板腔段落按本段实况重写")
+
+
 def audit_sound(body: str, scene: dict, expected: dict, aud: "Audit", loc: str) -> None:
     """Sound contract decidable from the body: voiceover/off-screen/device modes,
     soundscape and score sentence budgets, unjustified silence."""
@@ -430,6 +502,7 @@ def main(argv: list[str] | None = None) -> int:
         aud.note("N_SEGMENT_ID_ABSENT", "project.json",
                  f"{len(no_id)} 个段没有 id，只能按数组顺序配对；顺序不同就会错位")
 
+    jobs_bodies: list[tuple[str, str]] = []
     for idx, (sc, job) in enumerate(jobs):
         jid = str(job.get("job_id"))
         seg = by_id.get(jid)
@@ -507,6 +580,9 @@ def main(argv: list[str] | None = None) -> int:
         # 1 dialogue verbatim, read from the authoritative Scene clock
         expected = expected_lines(sc, job, lines)
         audit_voice_prompt(body, expected, voice_by_id, aud, loc)
+        # 1b Ref2VA craft（guide §3/§4.2/§5/§6 的可机检规则）
+        audit_ref2va_craft(body, expected, aud, loc)
+        jobs_bodies.append((jid, body))
         declared = declared_channels(art)
         stats.append({
             "job": jid,
@@ -574,6 +650,8 @@ def main(argv: list[str] | None = None) -> int:
             if m:
                 aud.error("E_PLANNING_RESIDUE", loc, f"residue {m.group(0)!r}")
 
+    audit_template_stamp(jobs_bodies, aud)
+
     if a.json:
         print(json.dumps({"errors": aud.errors, "notes": aud.notes}, ensure_ascii=False, indent=2))
     else:
@@ -591,11 +669,15 @@ def main(argv: list[str] | None = None) -> int:
         rows = ["# 提示词艺术自检（§9.1 机检）", "",
                 f"- 工程：`{root}`", f"- 计划：`{plan_p}`", f"- 覆盖：{len(jobs)} 个 Job", ""]
         fmt_codes = ("E_SECTION_MISSING", "E_SECTION_ORDER", "E_MODE_FIELD_MIX",
-                     "E_SHOT_SYNTAX", "E_SHOT_SEQUENCE", "E_SHOT_COUNT")
+                     "E_SHOT_SYNTAX", "E_SHOT_SEQUENCE", "E_SHOT_COUNT",
+                     "E_SUMMARY_NO_TASK_PREFIX", "E_STYLE_OPENING_MISSING",
+                     "E_DESC_TOO_THIN", "E_DIALOGUE_NOT_IN_D",
+                     "E_SPEAKER_ID_MISSING", "E_TEMPLATE_STAMP")
         fmt_pass = not any(f["code"] in fmt_codes for f in aud.errors)
         rows += ["## 十条清单", "",
                  "| # | 检查 | 执行方 | 结果 |", "|---|---|---|---|",
                  f"| 0 | Ref2VA 六段结构（§2） | 机检 | {'PASS' if fmt_pass else 'FAIL'} |",
+                 f"| 0c | Ref2VA craft：summary 前缀 / 画风开场 / 词量 / <d> 标签 / (Sx) 说话人 / 跨段盖章（guide §3/§5/§6） | 机检 | {'PASS' if not any(f['code'] in ('E_SUMMARY_NO_TASK_PREFIX', 'E_STYLE_OPENING_MISSING', 'E_DESC_TOO_THIN', 'E_DIALOGUE_NOT_IN_D', 'E_SPEAKER_ID_MISSING', 'E_TEMPLATE_STAMP') for f in aud.errors) else 'FAIL'} |",
                  "| 0b | 参考关系词（§4） | 机检 note | "
                  f"{'OK' if not any(f['code'].startswith('N_RETENTION') for f in aud.notes) else 'CHECK'} |",
                  f"| 1 | 台词逐字、无编造（提醒） | 机检 note | {'OK' if not any(f['code'].startswith('N_LINE') for f in aud.notes) else 'CHECK'} |",
