@@ -31,7 +31,7 @@ Priority:
 Important limitations:
 - Singing ASR is weaker than speech ASR, especially slow classical, opera,戏腔, choir and heavy accompaniment.
 - Chinese/English ASR drafts need proofreading for wrong characters, hallucinated interlude syllables and merged long lines.
-- Japanese or unsupported languages must not be pushed through an unsupported cloud-ASR route and then treated as valid. Use the local forced-alignment route or request a corrected SRT.
+- Japanese or other languages must not be pushed through an unreliable auto-ASR route and then treated as valid. Use the local forced-alignment route or request a corrected SRT.
 - If the track is instrumental, do not invent lyrics. If non-lyric speech exists, align/recognize it only as required by the requested deliverable.
 
 ## 3. Analyze the rhythm honestly
@@ -119,8 +119,8 @@ If there is no supplied music reference:
 | 输入 | 路径 |
 |---|---|
 | 逐句 SRT | 直接 `tools/audio-lyric-splitter/scripts/cut_by_lyrics.py`（--plan 预检 → 实切） |
-| 歌词文本无时间轴 | `tools/audio-lyric-splitter/scripts/transcribe_lyrics.py` ASR 出时间轴草稿 → 用用户原文逐句校对 → 切 |
-| 只有音频 | ASR 草稿 → **人工校对（硬要求）** → 切；强伴奏先 separate-voice 分离人声 |
+| 歌词文本无时间轴 | `tools/audio-lyric-splitter/scripts/transcribe_lyrics.py` 本地 faster-whisper ASR 出时间轴草稿 → 用用户原文逐句校对 → 切 |
+| 只有音频 | ASR 草稿 → **人工校对（硬要求）** → 切；强伴奏先 `tools/audio-lyric-splitter/scripts/separate_voice.py`（本地 demucs）分离人声 |
 | 纯音乐无歌词 | `tools/audio-lyric-splitter/scripts/analyze_audio.py` 测 BPM/首拍 → 按乐句/间奏结构分段（manifest 无 lyric_events） |
 | 没有音乐 | 不跑分段；不编造 bpm/歌词/<Audio N>（纯文本节奏设计） |
 
@@ -129,7 +129,7 @@ If there is no supplied music reference:
 local_end,…}]` 字位）。该 manifest 直接喂 python-script-generator（segments 与
 `{id, audio_file, seconds}` 对齐（Runner 契约字段是 seconds，不是 duration），beats/lyric_events 进 H3 提示词的卡点与字位描述）。
 
-切割规格：每段目标 12.5s（10–15s），**绝不切断唱句**、切点落气口并贴近节拍——
+切割规格（H3 业务默认）：每段目标 12.5s（10–15s，`--min/--max/--target` 按业务 profile 传入），**绝不切断唱句**、切点落气口并贴近节拍——
 节拍对齐永远让位于"不切词"。ASR 草稿未人工校对禁止实切。
 
 ## DICI 能力接口
