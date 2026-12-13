@@ -51,9 +51,15 @@ TASK_SPECS = {
 }
 
 
-def port_open(host: str, port: int) -> bool:
+# 端口探测超时。Windows 上连本机死端口不会立刻 RST，要等满超时才返回：
+# 1s 超时 = 每次探测固定烧 1s，doctor 探两个端口就白等 2s（测试里被放大成几十秒）。
+# 真服务 accept 是毫秒级，100ms 足够；慢机器可用 H3_PROBE_TIMEOUT_S 调大。
+PROBE_TIMEOUT_S = min(max(float(os.environ.get("H3_PROBE_TIMEOUT_S") or 0.1), 0.01), 5.0)
+
+
+def port_open(host: str, port: int, timeout: float | None = None) -> bool:
     with socket.socket() as s:
-        s.settimeout(1.0)
+        s.settimeout(PROBE_TIMEOUT_S if timeout is None else timeout)
         return s.connect_ex((host, port)) == 0
 
 

@@ -530,24 +530,89 @@ def cmd_status(a) -> int:
     return 0 if init.get("status") == "INITIALIZED" else 1
 
 
+def git_tracked_files() -> list[str] | None:
+    """git 跟踪的文件（相对仓库根，正斜杠）。不是 git 工作树 / 没装 git 时返回 None。"""
+    try:
+        r = subprocess.run(["git", "-c", "core.quotepath=false", "ls-files"],
+                           cwd=str(REPO), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+    except (OSError, ValueError):
+        return None
+    if r.returncode != 0:
+        return None
+    return [ln.strip().replace("\\", "/") for ln in (r.stdout or "").splitlines() if ln.strip()]
+
+
+def manifest_coverage(mf: dict | None = None) -> dict:
+    """清单与「git 跟踪的文件」的差集：漏登记 / 已失效条目。
+
+    0.19.1 曾把清单从 538 补到 644；2026-12-14 又漂了 16 个文件。手工登记注定漏，
+    所以这里给出机器可读的差集，doctor 与测试都用它，不再靠人记得。
+    """
+    mf = mf if mf is not None else (read_json(PACKAGE_MANIFEST) or {})
+    listed = {f["path"] for f in mf.get("files") or [] if f.get("path")}
+    tracked = git_tracked_files()
+    if tracked is None:
+        return {"available": False, "missing": [], "orphan": []}
+    track = {p for p in tracked if p != "PACKAGE_MANIFEST.json"}
+    return {"available": True,
+            "missing": sorted(track - listed),
+            "orphan": sorted(listed - track)}
+
+
 def cmd_manifest(a) -> int:
-    """按工作树重算清单里**已有条目**的指纹（不自动收录新文件）。"""
+    """把清单与工作树对齐：补登记 git 跟踪但没登记的文件，删掉已不存在的条目。
+
+    以前这里只重算已有条目的指纹，不收录新文件——于是新文件永远进不了清单，
+    doctor 校验不到它们，`--check` 也看不出来。现在默认同步，`--check` 只报告。
+    """
     mf = read_json(PACKAGE_MANIFEST) or {}
     files = mf.get("files") or []
     if not files:
         print("FAIL 没有 PACKAGE_MANIFEST.json 或 files 为空")
         return 1
-    changed, missing = [], []
-    for f in files:
-        p = REPO / f["path"]
+
+    by_path = {f["path"]: f for f in files if f.get("path")}
+    changed, missing, added, dropped = [], [], [], []
+
+    for path, f in list(by_path.items()):
+        p = REPO / path
         if not p.is_file():
-            missing.append(f["path"])
+            dropped.append(path)
+            del by_path[path]
             continue
         n, h = manifest_hash(p)
         if n != f.get("bytes") or h != f.get("sha256"):
             f["bytes"], f["sha256"] = n, h
-            changed.append(f["path"])
-    files.sort(key=lambda e: e["path"])
+            changed.append(path)
+
+    cov = manifest_coverage(mf)
+    if cov["available"]:
+        for path in cov["missing"]:
+            p = REPO / path
+            if not p.is_file():
+                continue
+            n, h = manifest_hash(p)
+            by_path[path] = {"path": path, "bytes": n, "sha256": h}
+            added.append(path)
+
+    out = sorted(by_path.values(), key=lambda e: e["path"])
+    print(f"清单：已有 {len(files)} 条 → 同步后 {len(out)} 条"
+          f"（改 {len(changed)} / 新增 {len(added)} / 删除 {len(dropped)}）")
+    for c in changed[:20]:
+        print(f"  updated {c}")
+    for c in added[:20]:
+        print(f"  added   {c}")
+    for c in dropped[:20]:
+        print(f"  dropped {c}")
+    if not cov["available"]:
+        print("  WARN 不是 git 工作树或没有 git：只重算了已有条目，没有做收录/删除对齐")
+
+    if getattr(a, "check", False):
+        bad = changed or added or dropped
+        return 1 if bad else 0
+
+    files = out
     mf["files"] = files
     mf["file_count"] = len(files)
     v = read_json(VERSION_FILE) or {}          # 版本号只有一个权威：VERSION.json
@@ -555,12 +620,8 @@ def cmd_manifest(a) -> int:
         mf["version"] = v["package_version"]
         mf["package_version"] = v["package_version"]  # 兼容仍读旧字段的外部工具
     write_json(PACKAGE_MANIFEST, mf)
-    print(f"清单已重算：{len(files)} 条，变更 {len(changed)} 条，版本 {mf.get('version')}")
-    for c in changed[:20]:
-        print(f"  updated {c}")
-    for m in missing[:20]:
-        print(f"  MISSING {m}")
-    return 1 if missing else 0
+    print(f"清单已写回：{len(files)} 条，版本 {mf.get('version')}")
+    return 0
 
 
 def cmd_doctor(a) -> int:
@@ -618,6 +679,15 @@ def cmd_doctor(a) -> int:
         print(f"  共 {len(drift)} 个文件指纹不符；更新器不会覆盖它们。")
         if getattr(a, "strict", False):
             problems.append(f"{len(drift)} 个文件与清单指纹不符（--strict）")
+    cov = manifest_coverage(mf)
+    if cov["available"]:
+        if cov["missing"]:
+            problems.append(f"{len(cov['missing'])} 个 git 跟踪文件没登记进清单"
+                            f"（跑 h3av.py manifest 同步）：" + ", ".join(cov["missing"][:5])
+                            + (" …" if len(cov["missing"]) > 5 else ""))
+        if cov["orphan"]:
+            problems.append(f"{len(cov['orphan'])} 条清单条目已不在 git 跟踪里"
+                            f"（跑 h3av.py manifest 清理）：" + ", ".join(cov["orphan"][:5]))
     for p in problems:
         print("  FAIL " + p)
     f = version_facts()
@@ -1601,7 +1671,9 @@ def main() -> int:
     doc = sub.add_parser("doctor")
     doc.add_argument("--strict", action="store_true",
                      help="文件指纹不符也算失败（发布/CI 用）")
-    sub.add_parser("manifest")
+    man = sub.add_parser("manifest")
+    man.add_argument("--check", action="store_true",
+                     help="只报告清单与工作树的差异（CI 用）；默认直接对齐并写回")
     sub.add_parser("skill-source")
     up = sub.add_parser("update"); up.add_argument("--check", action="store_true")
     up.add_argument("--force", action="store_true")

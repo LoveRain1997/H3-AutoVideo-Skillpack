@@ -6,23 +6,37 @@
 """
 from __future__ import annotations
 
+import functools
+import importlib.util
 import json
 import os
+import socket
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 TOOL = REPO / "tools" / "media_env.py"
 
+# 一条用例都要问一次 doctor 的话，4 条用例 = 4 次进程 × 每次重探 torch/tela/端口。
+# doctor 支持重复 --task，所以一次进程拿全部结论：结果与逐条调用等价，只是不再重复付探测成本。
+WANTED = ("image.t2i", "image.i2i", "video.ref2va", "nope.xyz")
+
+
+@functools.lru_cache(maxsize=None)
+def doctor_report() -> dict:
+    cmd = [sys.executable, "-I", "-X", "utf8", str(TOOL), "doctor", "--json"]
+    for task in WANTED:
+        cmd += ["--task", task]
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", env=dict(os.environ))
+    return json.loads(r.stdout)["tasks"]
+
 
 def doctor(task: str) -> dict:
-    r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(TOOL), "doctor",
-                        "--task", task, "--json"],
-                       capture_output=True, text=True, encoding="utf-8",
-                       errors="replace", env=dict(os.environ))
-    return json.loads(r.stdout)["tasks"][task]
+    return doctor_report()[task]
 
 
 class MediaEnvTaskTests(unittest.TestCase):
@@ -48,6 +62,33 @@ class MediaEnvTaskTests(unittest.TestCase):
         self.assertFalse(t["ready"])
         self.assertIn("image.t2i", t["known_tasks"])
         self.assertIn("video.ref2va", t["known_tasks"])
+
+
+def _tool_module():
+    spec = importlib.util.spec_from_file_location("media_env_under_test", TOOL)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class ProbeCostTests(unittest.TestCase):
+    """端口探测必须是毫秒级。
+
+    历史故障：port_open 用 settimeout(1.0)，Windows 上连本机死端口要等满超时，
+    于是每次 doctor 白等 2s，测试里被放大成几十秒。探活不是业务等待，不能按秒算。
+    """
+
+    def test_probe_timeout_constant_stays_small(self):
+        self.assertLessEqual(_tool_module().PROBE_TIMEOUT_S, 0.3)
+
+    def test_closed_port_probe_returns_quickly(self):
+        mod = _tool_module()
+        with socket.socket() as s:                 # 拿一个刚释放的端口 = 一定没人听
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        t0 = time.perf_counter()
+        self.assertFalse(mod.port_open("127.0.0.1", port))
+        self.assertLess(time.perf_counter() - t0, 0.5)
 
 
 if __name__ == "__main__":

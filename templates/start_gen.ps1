@@ -19,6 +19,11 @@ $env:PYTHONIOENCODING = 'utf-8'   # avoid GBK UnicodeEncodeError on emoji in cf-
 $env:PYTHONUTF8 = '1'
 $env:PYTHONUNBUFFERED = '1'
 $env:H3AV_BOOTSTRAP_DONE = '1'
+# 被管道/文件接走时（agent、测试、日志）固定 UTF-8：否则本机 936 代码页会写 GBK 字节，
+# 调用方按 UTF-8 解码就是乱码。交互窗口不改，保持控制台自己的编码。
+if ([Console]::IsOutputRedirected) {
+  try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
+}
 
 $root   = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
