@@ -860,6 +860,14 @@ GATE_ACTIONS = {
     "E_CONTEXT_PARSE": ("FIX_JSON", "修复该 JSON 的语法错误"),
     "E_PLAN_PARSE": ("FIX_JSON", "修复该 JSON 的语法错误"),
     "E_DURATION_LIMIT": ("FIX_JOB_DURATION", "按已锁定引擎的单窗上限调整 Job 时长；Tela 超过 single_pass 时声明 windowed_long_video"),
+    "E_SHOT_DESIGN_MISSING": ("WRITE_STORYBOARD", "先写 task/storyboard.json（Shot Timeline），再写提示词；Segment 是生成窗口，不是镜头"),
+    "E_SHOT_COUNT": ("ALIGN_SHOT_COUNT", "按 storyboard 该段的 shots 数量补/删 [Shot N]，或修正 storyboard"),
+    "E_SHOT_FIRST_TS": ("FIX_SHOT_SYNTAX", "[Shot 1] 不写时间码；后续镜头用 'At MM:SS.mmm' 写切点"),
+    "E_SHOT_SYNTAX": ("FIX_SHOT_SYNTAX", "首个镜头写 [Shot 1]，后续镜头写 [Shot N] At MM:SS.mmm"),
+    "E_SHOT_SEQUENCE": ("FIX_SHOT_SYNTAX", "镜头编号从 1 连续递增"),
+    "E_SHOT_ORDER": ("FIX_SHOT_SYNTAX", "切点时间码必须严格递增"),
+    "E_SHOT_BEYOND": ("FIX_SHOT_SYNTAX", "切点必须落在本段时长内"),
+    "E_SHOT_CONTRADICTION": ("FIX_SHOT_CONTRADICTION", "storyboard 有多个镜头时，不得写「本段无内部切镜」；连续表演可以切脸/手/脚/换机位"),
 }
 GATE_DEFAULT_ACTION = ("FIX_AND_RERUN", "按 Reason 修复后重跑本命令")
 
