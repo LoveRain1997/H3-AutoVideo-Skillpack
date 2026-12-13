@@ -39,7 +39,7 @@ from pathlib import Path
 
 RESIDUE = [r"\bDR-\d", r"\bDC-\d\d", r"\bdecision card\b"]
 ART_KEYS = ("lighting", "color", "depth", "texture", "mood")
-SHOT = re.compile(r"\[Shot\s+(\d+)\]")
+SHOT = re.compile(r"(?m)^[ \t]*\[Shot\s+(\d+)\]")
 SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
 SECTION_MARK = re.compile(r"(?m)^\s*(subject_definitions|summary|retention_analysis|"
                           r"detailed_description|overall_soundscape|non_diegetic_music|"
@@ -118,9 +118,18 @@ def audit_shot_syntax(body: str, job: dict, dur: float, aud: "Audit", loc: str) 
     """[Shot 1] untimed; later shots At MM:SS.mmm, strictly increasing, inside the Job.
 
     A Job may carry several real shots (H3 cuts natively). The count must match
-    shot_refs when the plan declares them.
+    shot_refs when the plan declares them. [Shot N] 只在镜头正文段计数：
+    subject_definitions / retention_analysis 按官方指南引用 [Shot N]（storyboard
+    映射、appears-in 清单）不是镜头声明。
     """
-    hits = list(SHOT.finditer(body))
+    try:
+        from .syntax import shot_field_text
+    except ImportError:
+        import sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from h3_rules.syntax import shot_field_text
+    scan = shot_field_text(body)
+    hits = list(SHOT.finditer(scan))
     nums = [int(m.group(1)) for m in hits]
     refs = job.get("shot_refs") or ([job["shot_id"]] if job.get("shot_id") else [])
     if not nums:
@@ -133,7 +142,7 @@ def audit_shot_syntax(body: str, job: dict, dur: float, aud: "Audit", loc: str) 
                   f"{len(nums)} 个 [Shot] 与 {len(refs)} 个 shot_refs 不一致")
     times: list[float] = []
     for i, m in enumerate(hits):
-        stamp = SHOT_AT.search(body[m.end():m.end() + 40])
+        stamp = SHOT_AT.search(scan[m.end():m.end() + 40])
         if i == 0:
             if stamp:
                 aud.error("E_SHOT_FIRST_TS", loc, "[Shot 1] 不得带时间码")

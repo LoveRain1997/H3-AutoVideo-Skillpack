@@ -37,7 +37,7 @@ ENTRY = re.compile(r"\b(INITIAL REFERENCE|CONTINUOUS HANDOFF|REFERENCE RESET|VIS
 # MM:SS.hh or N.NNs; those stay readable but a batch may not mix families.
 TC = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})\.(\d{2,3})(?!\d)|(?<![\d.])(\d{1,3})\.(\d{2})s")
 TEMPO_TC = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})\.(\d{3})(?!\d)|(?<![\d.])(\d{1,3}\.\d{3})(?!\d)")
-SHOT = re.compile(r"\[Shot\s+(\d+)\]")
+SHOT = re.compile(r"(?m)^[ \t]*\[Shot\s+(\d+)\]")
 SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
 SOUND_CATEGORIES = {"footstep", "prop_foley", "impact", "environment_event", "human_nonverbal",
                     "diegetic_music", "device_sound", "transition_sound"}
@@ -377,7 +377,8 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
             job = jobs[idx - 1] if jobs and 0 < idx <= len(jobs) else {}
             dur = durations.get(f)
             refs = job.get("shot_refs") or ([job["shot_id"]] if job.get("shot_id") else [])
-            hits = list(SHOT.finditer(body))
+            shot_text = syntax.shot_field_text(body)
+            hits = list(SHOT.finditer(shot_text))
             nums = [int(m.group(1)) for m in hits]
             if not nums:
                 shot_bad.append(f"{f.stem}: no [Shot 1]")
@@ -388,7 +389,7 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
                 shot_bad.append(f"{f.stem}: {len(nums)} [Shot] vs {len(refs)} shot_refs")
             times = []
             for i, m in enumerate(hits):
-                tail = body[m.end():m.end() + 40]
+                tail = shot_text[m.end():m.end() + 40]
                 stamp = SHOT_AT.search(tail)
                 if i + 1 == 1:
                     if stamp:

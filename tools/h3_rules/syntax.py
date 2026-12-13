@@ -53,6 +53,27 @@ def _ms(minute: str, second: str, milli: str) -> int:
     return (int(minute) * 60 + int(second)) * 1000 + int(milli)
 
 
+_FIELD_HEAD = re.compile(r"(?m)^\s*(subject_definitions|summary|retention_analysis|"
+                         r"detailed_description|integrated_multimodal_description|"
+                         r"overall_soundscape|non_diegetic_music)\s*:\s*")
+_SHOT_FIELD_NAMES = ("detailed_description", "integrated_multimodal_description")
+
+
+def shot_field_text(body: str) -> str:
+    """[Shot N] 声明只属于镜头正文段（Ref2VA: detailed_description；T2VA 族:
+    integrated_multimodal_description）。其余段落按官方指南引用 [Shot N]
+    （storyboard 映射、appears-in 清单），不是镜头声明，不参与镜头语法计数。
+    两个共用字段都没有时按整文处理（兼容旧格式）。"""
+    for name in _SHOT_FIELD_NAMES:
+        m = _FIELD_HEAD.search(body)
+        while m and m.group(1) != name:
+            m = _FIELD_HEAD.search(body, m.end())
+        if m:
+            nxt = _FIELD_HEAD.search(body, m.end())
+            return body[m.end(): nxt.start()] if nxt else body[m.end():]
+    return body
+
+
 def parse_shots(body: str) -> ShotParse:
     out = ShotParse()
     for idx, line in enumerate(body.splitlines(), 1):
