@@ -52,13 +52,14 @@
 
 ### 导演主权与三道检查（Rev.1，生成前）
 
-上位制度见 **[导演主权与主窗口写作](director-sovereignty.md)**（提示词主窗口亲自写完、禁止 fan-out 子代理代写；批次只决定分几次写、不决定交给谁写）；提示词规范见 **[H3 提示词导演规范](h3-prompt-integrity.md)**；G2/G3 审计指令见 **[独立审计](prompt-self-audit.md)**。三者只加生成前的检查，不改上面的 L0–L5 权限边界：
+上位制度见 **[导演主权与主窗口写作](director-sovereignty.md)**（提示词主窗口亲自写完、禁止 fan-out 子代理代写；批次只决定分几次写、不决定交给谁写）；提示词规范见 **[H3 提示词导演规范](h3-prompt-integrity.md)**；G1/G2/G3 审计指令见 **[独立审计](prompt-self-audit.md)**。三者只加生成前的检查，不改上面的 L0–L5 权限边界：
 
 | 阶段 | 谁 | 判什么 | 不做什么 |
 |---|---|---|---|
 | **G1 写作前** | 主窗口创作主体 | 设计完整性、时间轴覆盖全片、人物/表演/镜头/空间状态已设计、本轮范围含完整规格；样板合格才继续逐批写 | 不完整就开写、靠缩小每段细节塞进上下文、把写作交给子代理 |
 | **G2 每批独立审计** | 独立审计 AI（另起会话） | 每批（含单段）对照母稿切片：导演意图/微表情/动作过程/人物位置/镜头变化有无丢失，机位可见性、时间轴、槽位矛盾 | 不重新设计、不审生成后的视频 |
 | **G3 全片一致性** | 独立审计 AI | 全部批次完成后：跨批身份/服装/空间/道具/时间轴/镜头交接、整体一致性 | 不用关键词假装语义检查、不改导演意图、不只查单批合规 |
+| **G1/G2/G3 回执** | G1 主窗口；G2/G3 独立审计 AI | 写入 `task/prompt-audit.md`：审计对象、审计依据、G1 结论、G2 结论、G3 结论；`BLOCK/FIX` 修复后重跑 | 不写进 `task/art-review.md`；不用格式 PASS 冒充质量 PASS；`NOT_RUN/PARTIAL/WAIVED` 不写成 PASS |
 
 职责边界（唯一权威，各 Skill 不复制）：**Python** 管提示词完整性、时间字段、`<Picture N>` 编号与槽位、Job 依赖、静态文件存在、动态参考帧提取、结构化状态表有无缺字段；**AI** 管同一时刻两个位置、OTS 与可见人物、摄影机与动作冲突、服装与参考冲突、身体动力学、道具瞬移、整体镜头叙事。**脚本只查格式，不能用 JSON PASS 冒充质量 PASS。** 审计分级与输出格式见 `prompt-self-audit.md`。
 
@@ -67,7 +68,7 @@
 | 阶段 | 做什么 | 不做什么 |
 |---|---|---|
 | **创作** | 完整读 Skill 与知识、构思、设计、写母稿与提示词 | 不跑准入脚本，不等 `CONTEXT-READY` / `CONTRACT_PASS` |
-| **阶段门禁** | 统一入口 `python scripts/h3av.py check`（--stage design / prompts / preflight），BLOCKED 按每条 ERROR 的 Path/Reason/Action 修 | 合同层不判艺术；格式 PASS 不等于阶段 PASS |s |
+| **阶段门禁** | 统一入口 `python scripts/h3av.py check`（--stage design / prompts / preflight / final），BLOCKED 按每条 ERROR 的 Path/Reason/Action 修；`final` 要求审片 receipt（或用户明确 skip） | 合同层不判艺术；格式 PASS 不等于阶段 PASS；文本 PASS 不等于画面 PASS |
 | **执行** | 提交前 `runner/run_all.py --check` 查工作流、输入槽、文件、模型与硬件 | 不重写导演创作，不评价作品好坏 |
 
 ## 路线分工

@@ -6,7 +6,7 @@
 
 1. **一份事实只有一个家。** 切段时间只在 `cuts_manifest.json`，动作链只在 `dance-composition.json`，剧情与分支只在 `story-master.json`，能力状态只在 `capability-registry.json`。别处一律引用，不复制。
 2. **写出来的文件只有三种归宿：下游要读（AI 写）／机器生成（AI 不写、不改）／不产出。** 没有消费者的文件不写。
-3. **报告类全项目只留两份，职责不同**：`task/prompt-audit.md`（G2/G3 提示词一致性审计：BLOCK/FIX/REVIEW/PASS，发现硬冲突必须修复）与 `task/art-review.md`（独立艺术评审：只给建议、不评分、不阻断，用户决定是否采纳）。门禁证据另存为 `task/reviews/receipt.json`（有效评审）或 `task/reviews/skip.json`（用户明确跳过），由 `h3av review` 生成；prose 不会把 review 刷成 REVIEWED。检查结果不再落盘成报告——`scripts/h3av.py check` 的输出直接作为工具结果返回给 AI，唯一持久化机器记录是 `task/gate-status.json`（2026-12-11 收束，`contract-check.json`/`gate-report.md` 废止）。AI 不写自评、进度、分析、总结类 Markdown。
+3. **报告类全项目只留两份，职责不同**：`task/prompt-audit.md`（G1/G2/G3 提示词一致性审计：BLOCK/FIX/REVIEW/PASS，发现硬冲突必须修复）与 `task/art-review.md`（独立艺术评审：只给建议、不评分、不阻断，用户决定是否采纳）。门禁证据另存为 `task/reviews/receipt.json`（有效评审）或 `task/reviews/skip.json`（用户明确跳过），由 `h3av review` 生成；prose 不会把 review 刷成 REVIEWED。检查结果不再落盘成报告——`scripts/h3av.py check` 的输出直接作为工具结果返回给 AI，唯一持久化机器记录是 `task/gate-status.json`（2026-12-11 收束，`contract-check.json`/`gate-report.md` 废止）。AI 不写自评、进度、分析、总结类 Markdown。
 
 机器可读版产物合同：`core/quality/route-units.json`（由 `tools/check_deliverables.py` 执行）。本文件与其冲突时，以 route-units.json 为准。
 
@@ -31,6 +31,7 @@
 | `task/knowledge_trace.json`（只登记「动链编号 → 动作库行号」，不写说明） | 来源校验器 |
 | `task/segment-plan.json`（由 composition 适配，只补 handoff、机位摘要、prompt_file） | `templates/build.py` |
 | `task/master-prompt.md` + `prompts/segNN.md` | 母稿校验、批次校验、H3 审计、runner |
+| `task/prompt-audit.md`（G1/G2/G3 独立审计回执；`task/art-review.md` 是艺术评审，两者不能合并） | `check_deliverables.py`、build |
 | `task/art-review.md`（评审会话写，导演不写） | 导演按回执修改 |
 
 ### 机器生成（AI 不写、不改）
@@ -56,6 +57,7 @@
 | `task/common/capability-registry.json`（只在声称 `verified` 时改；没真实证据就保持 `unverified`） | 能力门 |
 | `task/common/canon.json` / `reference-registry.json` / `asset-registry.json`（用了共享 Core 才写） | 上下文检查、评审投喂包 |
 | `task/reviews/`（条件产物：只有计划声明 `review_refs` 时才需要；评审会话写） | 计划校验器核对 `review_refs` |
+| `task/prompt-audit.md`（G1/G2/G3 独立审计回执；不能和 `task/art-review.md` 合并） | `check_deliverables.py`、build |
 | `task/art-review.md`（评审会话写） | 导演按回执修改 |
 
 `task/common/decisions.jsonl` 不是必写：只有重大取舍追加一行。
@@ -84,6 +86,7 @@
 | `master/transfer-plan.json`（模式与分段计划，`segments` 在这里） | 迁移校验器 |
 | `task/transfer-master.md`（统一迁移母稿） | 母稿校验、批次校验 |
 | `prompts/segNN.md` | 批次校验、H3 审计、runner |
+| `task/prompt-audit.md`（G1/G2/G3 独立审计回执；`task/art-review.md` 是艺术评审，两者不能合并） | `check_deliverables.py`、build |
 | `task/art-review.md`（评审会话写） | 导演按回执修改 |
 
 ### 机器生成
