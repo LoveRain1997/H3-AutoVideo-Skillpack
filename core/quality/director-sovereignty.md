@@ -1,7 +1,7 @@
 # 导演主权与主窗口写作制度（单一权威）
 
 > 权威源文档。`SKILL.md` 根原则、各业务线 Skill 只引用本文件，不复制正文。
-> 配套：`h3-prompt-integrity.md`（提示词导演规范）、`prompt-self-audit.md`（G2/G3 审计指令）。
+> 配套：`h3-prompt-integrity.md`（提示词导演规范）、`prompt-self-audit.md`（G1/G2/G3 检查与审计回执）。
 > Rev.2 · 2026-12-11 · 适用全部创作业务线：dance / drama / action_transfer / i2v / v2v。
 > Rev.2 变更：**提示词写作一律在主窗口完成，禁止 fan-out 子代理分批写**（Rev.1 的"批次代理"角色整体移除，不是补丁）。
 

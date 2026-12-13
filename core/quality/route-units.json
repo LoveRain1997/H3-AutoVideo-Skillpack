@@ -268,6 +268,22 @@
           ],
           "note": "（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）"
         },
+        "prompt_audit": {
+          "path": "task/prompt-audit.md",
+          "type": "review_output",
+          "owner": "auditor",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "check_deliverables",
+            "build"
+          ],
+          "completion_rule": "G1 + G2 + G3 sections present; audit target and basis stated; G1/G2/G3 verdicts PASS; no unresolved BLOCK/FIX; NOT_RUN/PARTIAL/UNVERIFIED/WAIVED never written as PASS",
+          "note": "G1/G2/G3 提示词一致性审计；与 task/art-review.md 分开，不得合并"
+        },
         "gate_status": {
           "path": "task/gate-status.json",
           "type": "generated",
@@ -476,11 +492,27 @@
           "type": "review_output",
           "owner": "reviewer",
           "required_when": "评审已执行",
-          "note": "G2/G3 分章写在同一份内（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）",
+          "note": "艺术评审只给建议、不阻断；G2/G3 不写在这里，另见 task/prompt-audit.md（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）",
           "required_scopes": [
             "build",
             "generate"
           ]
+        },
+        "prompt_audit": {
+          "path": "task/prompt-audit.md",
+          "type": "review_output",
+          "owner": "auditor",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "check_deliverables",
+            "build"
+          ],
+          "completion_rule": "G1 + G2 + G3 sections present; audit target and basis stated; G1/G2/G3 verdicts PASS; no unresolved BLOCK/FIX; NOT_RUN/PARTIAL/UNVERIFIED/WAIVED never written as PASS",
+          "note": "G1/G2/G3 提示词一致性审计；与 task/art-review.md 分开，不得合并"
         },
         "gate_status": {
           "path": "task/gate-status.json",
@@ -672,6 +704,22 @@
             "generate"
           ],
           "note": "（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）"
+        },
+        "prompt_audit": {
+          "path": "task/prompt-audit.md",
+          "type": "review_output",
+          "owner": "auditor",
+          "required_scopes": [
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "check_deliverables",
+            "build"
+          ],
+          "completion_rule": "G1 + G2 + G3 sections present; audit target and basis stated; G1/G2/G3 verdicts PASS; no unresolved BLOCK/FIX; NOT_RUN/PARTIAL/UNVERIFIED/WAIVED never written as PASS",
+          "note": "G1/G2/G3 提示词一致性审计；与 task/art-review.md 分开，不得合并"
         },
         "gate_status": {
           "path": "task/gate-status.json",

@@ -1,4 +1,4 @@
-# H3 Prompt Self-Audit — 独立审计系统（G2 / G3）
+# H3 Prompt Self-Audit — 独立审计与 G1/G2/G3 回执
 
 > 权威源文档（单一来源）。写提示词的人不自审了事：另起一个 AI 会话、只拿限定输入、按本指令逐项审计。
 > 配套规范 `core/quality/h3-prompt-integrity.md`；权限制度 `core/quality/director-sovereignty.md`；权限边界 `core/quality/README.md`。
@@ -6,7 +6,7 @@
 
 ## 0. 审计阶段（G1 / G2 / G3 衔接）
 
-三道检查的完整制度见 `core/quality/director-sovereignty.md`，本文件只定义 **G2 / G3 的审计方法**：
+三道检查的完整制度见 `core/quality/director-sovereignty.md`，本文件定义 **G2 / G3 的审计方法**，并在 §4 定义 **G1/G2/G3 的交付回执格式与门禁**：
 
 | 阶段 | 谁做 | 时机 | 本文件是否定义方法 |
 |---|---|---|---|
@@ -192,6 +192,28 @@ Absolute Restrictions
 - `REVIEW`：交导演判断，不自动改；导演决定后按决定执行。
 - `Unverified Assumptions`（C 项）单列，不当成错误，也不当通过证据。
 
-审计回执统一写入 `task/prompt-audit.md`：G2 用 `## G2 — Batch Prompt Integrity` 分章、G3 用 `## G3 — Whole-Work Consistency` 分章，一段一节；这是提示词一致性审计的文本回执，不建 JSON、不打分、不加哈希。它与艺术评审 `task/art-review.md` 是两份不同的回执：前者判可执行事实是否互相矛盾（BLOCK/FIX 必须修复），后者只给艺术建议（不阻断、用户决定是否采纳）。不得把 G2/G3 写进 `task/art-review.md`，也不得用艺术评审替换 G2/G3。审计者不得替用户决定创作方向，用户保留最终取舍。
+审计回执统一写入 `task/prompt-audit.md`：G1 用 `## G1 — Design Readiness` 分章、G2 用 `## G2 — Batch Prompt Integrity` 分章、G3 用 `## G3 — Whole-Work Consistency` 分章，一段一节；这是提示词一致性审计的文本回执，不建 JSON、不打分、不加哈希。它与艺术评审 `task/art-review.md` 是两份不同的回执：前者判可执行事实是否互相矛盾（BLOCK/FIX 必须修复），后者只给艺术建议（不阻断、用户决定是否采纳）。不得把 G1/G2/G3 写进 `task/art-review.md`，也不得用艺术评审替换 G1/G2/G3。审计者不得替用户决定创作方向，用户保留最终取舍。
 
 输出范本（教学用，非通用检查表）：`core/quality/examples/prompt-self-audit-sample-input.md` + `prompt-self-audit-sample.md`，展示如何引原句举证、分 BLOCK/FIX/REVIEW、给最小修复与 Final Recheck。
+
+## 4. 交付回执格式与门禁
+
+`task/prompt-audit.md` 是 dance / drama / motion_transfer 在 `prompts`、`build`、`generate` 范围的必交产物；`design_only` 不要求。模板见 `templates/prompt-audit.template.md`。
+
+文件头必须逐行写明：
+
+```text
+审计对象：<哪些提示词/版本/段号>
+审计依据：<母稿、storyboard/plan、素材、Skill 原文>
+G1 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
+G2 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
+G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
+```
+
+并保留三章：`## G1 — Design Readiness`、`## G2 — Batch Prompt Integrity`、`## G3 — Whole-Work Consistency`。G1 是主窗口写作前的设计就绪声明（导演设计、时间轴、人物/表演/镜头/空间状态、本轮范围是否完整），由写作主体在开写前判定；G2/G3 由独立审计 AI 判定。三条的 `BLOCK` / `FIX` 必须在 `task/prompt-audit.md` 内给出修复位置与 Final Recheck，未解决时结论不得写 `PASS`。
+
+上面的尖括号是格式占位符，不是默认可抄的结论。`审计对象`、`审计依据` 和三条结论都必须逐项替换；保留 `<...>` 会被 `tools/check_deliverables.py` 以占位符错误阻断，不能靠空模板过门禁。
+
+`NOT_RUN` / `PARTIAL` / `UNVERIFIED` / `WAIVED` 可以如实记录，但不得写成 `PASS`；此时可以交付明确标注的草稿，不得声称提示词已最终验收或进入正式生成。
+
+`tools/check_deliverables.py` 只做结构检查：文件存在、三章存在、审计对象/依据非空且不是 `<...>` 占位符、G1/G2/G3 结论为已填写的 `PASS`。它不判断审计写得是否深刻，也不按关键词判断镜头艺术；语义质量仍由主窗口与独立审计 AI 负责。
