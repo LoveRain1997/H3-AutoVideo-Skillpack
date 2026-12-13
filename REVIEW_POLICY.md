@@ -12,7 +12,7 @@
 
 ## 两种能力边界（写进 Skill，不写成脚本拦截）
 
-- **单次生成上限由已锁定引擎决定。** ComfyUI 当前打包工作流每 Job ≤15 秒；Tela `single_pass` ≤651 帧（约 27.125 秒/24fps）；Tela 更长的不中断镜头在同一 Job 内声明 `render_strategy=windowed_long_video`，最长 120 秒。`final_format.py` 通过 `tools/engine_limits.py` 读取工程引擎，超过对应上限直接报 `E_DURATION_LIMIT`（阻断），不再用统一的 15 秒口径截断 Tela。
+- **单次生成上限由已锁定引擎决定。** ComfyUI 当前打包工作流每 Job ≤15 秒；Tela `single_pass` ≤651 帧（约 27.125 秒/24fps）；Tela 更长的不中断镜头在同一 Job 内声明 `render_strategy=windowed_long_video`，单 Job 可任意长，当前工程防呆上限 600 秒。`final_format.py` 通过 `tools/engine_limits.py` 读取工程引擎，超过对应上限直接报 `E_DURATION_LIMIT`（阻断），不再用统一的 15 秒口径截断 Tela。
 - **“一镜到底”不是默认写法，而是接缝手段之一。** 普通接缝用前段早期普通参考图 + 剪辑设计；只有超过引擎单窗上限且明确要求同一不中断镜头时，ComfyUI 才拆 Job 并真实接通 `MiniMaxH3AddGuide`，Tela 才在同一 Job 内走 `windowed_long_video`。脚本不替导演选择接缝方式，但必须核对声明的执行路径与真实能力一致。
 
 ## 格式检查

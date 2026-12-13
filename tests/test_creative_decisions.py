@@ -241,8 +241,10 @@ class OneTakeGateTests(unittest.TestCase):
                       {e["code"] for e in self.out(r)["errors"]})
 
     def test_one_take_over_tela_window_fails(self):
+        # Tela windowed_long_video 的单 Job 上限是 600 秒工程防呆（0.27.6），
+        # 不再是旧的 120 秒。55 × 11.4 = 627s 才真正越界。
         write_project(self.root, scenes=[
-            scene(f"S{i:02d}", 11.4, "windowed_long_video") for i in range(1, 16)
+            scene(f"S{i:02d}", 11.4, "windowed_long_video") for i in range(1, 56)
         ])
         r = self.run_decisions(one_take_doc(), project=True)
         self.assertEqual(r.returncode, 1)

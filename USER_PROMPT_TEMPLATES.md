@@ -205,7 +205,7 @@ Shot 是导演镜头单位，Segment 是生成单位；一个 Segment 可以包�
 段长按锁定引擎的真实上限：
 - ComfyUI 单段不超过 15 秒；
 - Tela single_pass 651 帧 / 27.125 秒；
-- Tela windowed_long_video 最长 120 秒，按窗口计划执行。
+- Tela windowed_long_video 单 Job 可任意长（当前策略上限 600 秒），按窗口计划执行。
 
 五、质量审查
 G1：主窗口确认全片设计和本轮写作范围完整。

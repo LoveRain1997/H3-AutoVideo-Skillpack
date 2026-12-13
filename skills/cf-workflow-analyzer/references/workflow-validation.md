@@ -1,7 +1,7 @@
 # 工作流验证（分析结果的质检）
 
-分析产出的 `workflow-analysis.json` 在交付/执行前必须过以下检查。可用
-`runner/cf_client.py analyze <api.json>` 自动跑前 4 项并对照。
+分析产出的 `workflow-analysis.json` 在交付/执行前必须过以下检查。本包没有自动跑
+这套检查的脚本（不存在 `runner/cf_client.py`，勿引用）：逐项核对，可由 workflow-adapter 交叉复核。
 
 ## 1. 格式与完整性
 - 顶层是字典且每项有 `class_type`；否则是界面格式 → 先转换。

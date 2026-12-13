@@ -507,8 +507,8 @@
         "seconds": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "maximum": 120,
-          "description": "段时长。机器上限按引擎判定：ComfyUI 15 秒；Tela single_pass 27.125 秒（651 帧/24fps）；Tela windowed_long_video 最长 120 秒，且必须声明 render_strategy。"
+          "maximum": 600,
+          "description": "段时长。机器上限按引擎判定：ComfyUI 15 秒；Tela single_pass 27.125 秒（651 帧/24fps）；Tela windowed_long_video 单 Job 可任意长，当前策略上限 600 秒，且必须声明 render_strategy。"
         },
         "render_strategy": {
           "enum": [

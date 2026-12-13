@@ -1,7 +1,7 @@
 # 分段生成一致性体系：美术层、槽位注册表、账本与参考
 
 > **定位**：从脚本到提示词的全链一致性约束。五层单向依赖——美术层定义「长什么样」，槽位注册表定义「有什么」，逻辑账本定义「每段谁在场、什么状态」，提示词层只允许引用前两层。**改设定 = 改注册表 + 重算受影响段，禁止只改单个提示词。**
-> **权威边界**：普通连续性 / AddGuide 的两档判定权在 `references/generation-continuity-policy.md`，`h3-multimodal-prompt/SKILL.md` §6.1 与 `drama-director` SD5 只负责把决定落到提示词；本文件不设第二套判定；参考权责分配见 `skills/reference-mapper/`；美术层的数据来源是 `novel-to-assets` 的美术产出（本文件定义其必须包含的契约字段）；一段一 API 见 `per-segment-api.md`；工作流定制变体见 `workflow-to-api.md`；`video_ref` 构建语义见 `build-config.md`。
+> **权威边界**：普通连续性 / AddGuide 的两档判定权在 `references/generation-continuity-policy.md`，`h3-multimodal-prompt/SKILL.md` §6.1 与 `drama-director` 的 Scene → Shot → Job 编译只负责把决定落到提示词；本文件不设第二套判定；参考权责分配见 `skills/reference-mapper/`；美术层的数据来源是 `novel-to-assets` 的美术产出（本文件定义其必须包含的契约字段）；一段一 API 见 `per-segment-api.md`；工作流定制变体见 `workflow-to-api.md`；`video_ref` 构建语义见 `build-config.md`。
 
 ## 一、五层总览（依赖单向，禁止跨层引用）
 
@@ -139,7 +139,7 @@ AU 年龄在 `subject_definitions` 用一句话锁定（来源：注册表角色
 ## 九、与其他机制的关系
 
 - **novel-to-assets**：美术层与槽位注册表的数据来源（美术产出 + 角色表）；AU 改写在任务初始化完成。
-- **drama-director**：Scene 层 `art_direction` 从美术层继承；SD5 拆段与 handoff 账本对接；§6.1/SD5 持有 AddGuide 判定权。
+- **drama-director**：Scene 层 `art_direction` 从美术层继承；Scene → Shot → Job 编译与 handoff 账本对接；§6.1 与 Job 编译持有 AddGuide 判定权。
 - **reference-mapper**：L1 身份权威 / L2 环境权威 / L3 连续性参考（明确不给 pose/camera/world 权威）。
 - **忠实度**：`adaptation_fidelity` 为 `strict` / `visual_only` 时锚图照挂、关键帧照挂、台词规则不变。
 - **私有层**：视觉条款（色调/光线基线）可汇入视觉圣经，登记时标注来源；优先级 L2 > L0。

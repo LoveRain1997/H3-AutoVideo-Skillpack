@@ -232,7 +232,7 @@ class GenBuildConfigTests(unittest.TestCase):
                          [s["id"] for s in result["trace"]["segments"]])
         self.assertEqual(27.125, cfg["capabilities"]["duration"]["max_seconds"])
         self.assertEqual(651, cfg["capabilities"]["duration"]["single_pass_frames"])
-        self.assertEqual(120, cfg["max_segment_seconds"])
+        self.assertEqual(600, cfg["max_segment_seconds"])
         self.assertTrue((root / "task/build-config.source.json").is_file())
         self.assertTrue((root / "task/build-config.bak.json").is_file())
 

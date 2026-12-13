@@ -63,6 +63,27 @@ def sha256_of(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
+def prompt_set_digest(root: Path) -> str | None:
+    """Hash the current prompt set (path + normalized bytes), not a version label.
+
+    The audit receipt used to say "prompts/seg01.md @ v1"; after the prompt was
+    edited the receipt still said PASS.  Binding the receipt to this digest makes
+    every edit invalidate the old audit until it is re-run.
+    """
+    files: list[Path] = []
+    pdir = root / "prompts"
+    if pdir.is_dir():
+        files = sorted(pdir.glob("seg*.md")) + sorted(pdir.glob("job*.md"))
+    if not files:
+        return None
+    h = hashlib.sha256()
+    for p in files:
+        rel = p.relative_to(root).as_posix().encode("utf-8")
+        data = p.read_bytes().replace(b"\r\n", b"\n")
+        h.update(rel + b"\0" + data + b"\0")
+    return h.hexdigest()
+
+
 def load_json(p: Path):
     return json.loads(p.read_text(encoding="utf-8"))
 
@@ -563,6 +584,22 @@ def _check_prompt_audit(path: Path, res: Result) -> None:
             res.add("prompt_audit", "BLOCKED",
                     f"missing or empty {name}",
                     "E_PROMPT_AUDIT_FIELD_MISSING", error=True)
+
+    digest = prompt_set_digest(path.parent.parent)
+    recorded_digest = field_value("审计对象 SHA256")
+    if digest:
+        if is_placeholder(recorded_digest):
+            res.add("prompt_audit", "BLOCKED",
+                    "审计对象 SHA256 还是模板占位符；用 h3av 输出或实际哈希替换",
+                    "E_PROMPT_AUDIT_DIGEST_PLACEHOLDER", error=True)
+        elif not recorded_digest:
+            res.add("prompt_audit", "BLOCKED",
+                    "missing 审计对象 SHA256; the receipt must be bound to the current prompt set",
+                    "E_PROMPT_AUDIT_DIGEST_MISSING", error=True)
+        elif recorded_digest.strip().strip("*` ").lower() != digest:
+            res.add("prompt_audit", "BLOCKED",
+                    "审计对象 SHA256 does not match the current prompts; the audit is stale",
+                    "E_PROMPT_AUDIT_DIGEST_MISMATCH", error=True)
 
     allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "NOT_RUN", "PARTIAL",
                "UNVERIFIED", "WAIVED"}

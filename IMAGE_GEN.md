@@ -28,7 +28,7 @@ Tela 出图的真跑记录（0.5.4，RTX 5080 16 GB）：cli 通道 `--only-asse
 视频 = Tela + H3 Ref2VA。图片与视频是两条主干（图侧 BF16 图片权重、视侧 INT8/NVFP4 视频权重），同一个 `tela serve` 能按请求切模型（矩阵 A 实测），但 16 GB 卡上切换要重载权重，批量任务仍建议分批。
 
 - `templates/tela/tela-image.json`（TelaImage 出单帧，Ref2VA 主干加 `frames: 1`）是**旧借道方案，已停用**：`templates/build.py` 现在按 `image_map` 选 `image/h3-image-t2i.json` 或 `h3-image-i2i.json`，不再引用它。保留文件只为了不让旧工程里的路径突然失效；新工程不要再写它，用它产生的图也不能作为 `image.t2i` 能力位的验证证据。
-- 同一工程禁止混入第二个图引擎；确需混用时必须在 `engine_policy` 显式声明，否则 `tools/final_format.py` 报 `W_IMAGE_MIXED_ENGINE`。
+- 同一工程禁止混入第二个图引擎。
 - **出图前先跑 `python tools/media_env.py doctor`**：`BLOCKED` 时不得提交生成，先把 `reason` 对应的修复命令跑完。分发到新机器时这一步是强制的，禁止凭“目录里有文件”判断可用。
 - 每张图落盘后必须回填 `engine{name,version,checkpoint,lora,seed,size,steps}` 与 `provenance`；缺字段由 `tools/final_format.py` 记 `N_IMAGE_ENGINE`（评审提示，不阻断），但不得把缺字段当成已验证。`reference-registry.json` 里的图还必须写 `reference_id` 与 `sha256`。
 - 引擎归属与显存/权重要求：图侧约 26GB 权重、视侧约 12GB 权重；16GB 显存档一次只驻留一个引擎，出图与出视频要分批，不要指望同时常驻。

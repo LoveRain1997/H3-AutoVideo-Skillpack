@@ -261,6 +261,13 @@ class TelaClientTests(UnitBase):
         self.assertEqual(self.client.models(), [CHECKPOINT])
         self.assertFalse(run_all.TelaClient("http://127.0.0.1:1", self.work).health())
 
+    def test_tela_timeout_defaults_to_unlimited(self):
+        """Tela 缺省不设等待上限；ComfyUI 仍保留 3600 秒。0 也按无上限处理。"""
+        self.assertIsNone(run_all.TelaClient("http://127.0.0.1:1", self.work).timeout_s)
+        self.assertIsNone(run_all.TelaClient("http://127.0.0.1:1", self.work,
+                                             timeout_s=0).timeout_s)
+        self.assertEqual(run_all.ComfyClient("http://127.0.0.1:1").timeout_s, 3600)
+
     def test_api_key_header_is_optional_and_forwarded(self):
         """tela 0.5.x 的 serve --api-key：设了 TELA_API_KEY 就带 Bearer，不设就不带。"""
         with unittest.mock.patch.dict(os.environ, {}, clear=False):
@@ -1389,8 +1396,9 @@ class EndToEndExampleThroughBuild(_E2E):
         policy = json.loads((task / "execution-policy.json").read_text(encoding="utf-8"))
         self.assertEqual((policy["tela_base_url"], policy["tela_transport"]),
                          ("http://127.0.0.1:8791", "cli"))
-        # 构建期按真实段长生成窗口参数，不再固定 384 帧
-        self.assertEqual(policy["tela_serve_args"], "--window-frames 345 --window-rope global")
+        # 构建期按真实段长生成窗口参数，不再固定 384 帧。
+        # 14.5s × 24fps = 348 帧，按 17j+5 网格向上取整：21×17+5 = 362（0.27.6 起向上取整）。
+        self.assertEqual(policy["tela_serve_args"], "--window-frames 362 --window-rope global")
         # 假 serve 不写日志：显式给日志路径，内容为空 = 无分窗记录（单次采样口径）
         (task / "tela-server.log").write_text("", encoding="utf-8")
         policy["tela_server_log"] = str(task / "tela-server.log")

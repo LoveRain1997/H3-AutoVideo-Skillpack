@@ -34,7 +34,7 @@ Usage:
                                   [--gate-status PATH] [--json]
 
 Engine limits are read from the project when `--engine` is omitted: ComfyUI
-15 s, Tela single_pass 27.125 s, Tela windowed_long_video up to 120 s.
+15 s, Tela single_pass 27.125 s, Tela windowed_long_video up to the 600 s policy ceiling in one Job.
 
 Exit codes: 0 = CONTRACT_PASS, 1 = CONTRACT_BLOCKED, 2 = usage / unreadable input,
 3 = CONTRACT_NOT_RUN (a required check could not run; never reported as PASS).

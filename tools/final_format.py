@@ -609,7 +609,9 @@ def _one_take_checks(doc: dict, project: Path | None, project_engine: str, r: R)
         return
 
     selected = []
-    for item in doc.get("render_strategy") or []:
+    raw_strategy = doc.get("render_strategy")
+    strategy_items = [raw_strategy] if isinstance(raw_strategy, dict) else (raw_strategy or [])
+    for item in strategy_items:
         if isinstance(item, dict) and item.get("decision") == "use":
             value = str(item.get("selected") or "").strip()
             if value:

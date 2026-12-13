@@ -37,9 +37,9 @@ def _codes(report: dict) -> set[str]:
 def test_engine_limits_read_tela_profile():
     tela = engine_limits.limits_for("tela")
     assert tela.single_pass_seconds == 27.125
-    assert tela.max_segment_seconds == 120
+    assert tela.max_segment_seconds == 600
     assert tela.limit_for("single_pass") == 27.125
-    assert tela.limit_for("windowed_long_video") == 120
+    assert tela.limit_for("windowed_long_video") == 600
     comfy = engine_limits.limits_for("comfyui")
     assert comfy.single_pass_seconds == 15
     assert comfy.max_segment_seconds == 15
@@ -76,7 +76,7 @@ def test_tela_windowed_allows_40s(tmp_path):
     assert report["status"] == "CONTRACT_PASS"
 
 
-def test_tela_windowed_still_capped_at_120s(tmp_path):
-    report = _contract(_composition(tmp_path, 130.0, "windowed_long_video"), "tela")
+def test_tela_windowed_still_capped_at_600s(tmp_path):
+    report = _contract(_composition(tmp_path, 700.0, "windowed_long_video"), "tela")
     assert report["status"] == "CONTRACT_BLOCKED"
     assert _codes(report) & {"SEG-SECONDS", "SCHEMA"}

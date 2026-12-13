@@ -30,6 +30,7 @@
 | 任务需要导演判断：问“为什么这样拍 / 走位怎么走 / 多人对话怎么不越轴 / 表演怎么落地 / 剪辑和声音为什么在这里” | 先读判断层，作出选择；再把选择写进业务线现有 Schema，**不新建第二套导演 JSON、不新增 Gate** | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` |
 | 用户明确要求项目化管理 / 跨领域项目（如"小说同时出短剧和互动小说"） | 走 Creative OS 路线：总控判定 primary + supporting domains，初始化共享 Core（合同/Canon/参考权责/资产注册），再按路由表进领域导演；审批门命中时必须显式问用户 | `skills/creative-orchestrator/SKILL.md`、`core/README.md` |
 | 任何创作任务，**动手写设计之前** | 先按 `references/agent-knowledge-use-protocol.md` 确定本单元读取范围，完整读本路线 Skill 与本单元必需物料；需要实际执行时再读引擎能力。直接进入构思与写作；**不运行脚本、不等待任何 READY/PASS**。`task/creative_context.json` 只是可选的上下文记录，不是开工许可证 | 本路线导演 Skill、`USER_INPUT_GUIDE.md`、`references/agent-knowledge-use-protocol.md` |
+| 任何 H3 视频任务，进入 design/prompts 门禁前 | 运行 `python scripts/h3av.py reading open --project <工程> --route <dance\|drama\|motion_transfer>` 登记机器回执 `task/reading-receipt.json`；门禁只认回执，prose 里的“已完整读取”不算证据 | `core/quality/route-reading-contract.json`、`tools/reading_receipt.py` |
 | 判完意图、**任何素材分析之前** | 走工作区识别/新建/沿用（W0–W3）；`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本；禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区 | `PROJECT_WORKSPACE.md`、`tools/project_workspace.py` |
 | 任务涉及 LoRA（剧本分析阶段，提示词之前） | 从 `loras/` 下的**同名 json** 读用途/触发词/建议强度（不凭文件名猜），出候选清单交用户确认；确认前不得使用任何 LoRA 效果 | `LORA_DECISION.md` |
 | 开场必问；用户给了本地路径或粘贴内容 | 问是否启用私有资料层，说"没有/不用"就跳过不追问；给了路径/内容先分类——只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill（走既有确认门），拿不准就问一句 | `PRIVATE_LAYER.md`（§6） |
@@ -78,13 +79,13 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 共享交付层：工作流分析或 Tela 模板选择（按需）→ 引擎服务启动（按需）→ Runner 执行（按需）→ 成片/交付
 ```
 
-**每条路线产出后只查输出格式**：dance 查 `task/art-direction.json`、`dance-composition.json`、`storyboard.json`、`prompts/segNN.md` 的字段与编号结构；motion_transfer 查反推报告与迁移提示词的字段、时间码和引用格式；drama 只查 `task/drama/drama-plan.json` 的 JSON / Schema 结构与 H3 字段，不检查计划是否 approved；image_only 只查分析报告结构；galgame 查 `galgame.json` 字段与 launcher 路径。**故事开发不跑脚本门禁，也不存在故事 Schema**；故事是否成立由创作判断与用户确认，交棒后由下游合同检查。**但交棒必须带 `story/00-package.md` 的路由记录与决策状态，不能只交最终文件。** **创作质量、导演判断和作品是否满意交一轮独立评审建议，脚本不判定、不阻断**。**禁止跨路线套用舞蹈流程的产物清单**。
+**每条路线产出后，脚本只查本路线产物的输出格式，不检查计划是否 approved**。故事开发不跑脚本门禁，也不存在故事 Schema；故事是否成立由创作判断与用户确认，交棒后由下游合同检查。**但交棒必须带 `story/00-package.md` 的路由记录与决策状态，不能只交最终文件。** **创作质量、导演判断和作品是否满意交一轮独立评审建议，脚本不判定、不阻断**。**禁止跨路线套用舞蹈流程的产物清单**。
 
 **提示词文件名以 `task/build-config.json` 的 `scenes[].prompt_file` 为准**：dance / motion_transfer 是 `prompts/segNN.md`，drama 是 `prompts/jobNN.md`。`segNN.md` 不是跨路线通用名，短剧入口不得再写 `segNN.md`。
 
 **可选开场英雄特写**：dance / drama 可在 `features.opening_hero_keyframe: true` 时启用导演式开场关键帧，判断与接线见 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md`。有参考图时保留身份、只重设计姿态/表情/构图；无参考图时先建立视觉身份锚点。生成图登记 `reference-map`，`native_keyframe` 由构建期自动写入该 Job 的 `first_frame` 并移出普通参考槽（只有模型 `first_frame_anchor: native` 且模板接住 `first_frame` 才允许），否则只能作为普通参考。后续 Job 不继承特写裁切和姿势。
 
-**跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`（10 类约束，`python tools/final_format.py` 校验格式）——它是行为回归契约，不证明生成结果。
+**跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`——它是行为回归契约，不证明生成结果。
 
 ### 舞蹈路线总流程（不可跳过、不可乱序）
 
@@ -95,9 +96,6 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 > **Segment 是生成窗口，Shot 是导演镜头，两者没有一一对应关系。** 一个生成段可以只有一个长镜头，也可以有多个镜头；一个镜头也可以跨过生成边界。是否切镜由导演决定，镜头数量与运动次数不是质量指标。舞蹈路线是 MV 导演系统：先想作品和观众，再想画面和镜头关系，最后才想摄影机怎么动（见 `skills/dance-director/SKILL.md` §2）。
 
 舞蹈路线对应产物（设计阶段全部落盘到 `task/`，缺一不可进入 H3 提示词；G1/G2/G3 回执在提示词写完后补齐）：
-
-> **G1 在写第一个镜头/第一段提示词前完成；全部提示词写完后必须完成 G2/G3 并把 G1/G2/G3 回执写入 `task/prompt-audit.md`。G1/G2/G3 未完成或仍有未解决的 BLOCK/FIX，不得把提示词标为 FINAL，也不得进入 `--stage prompts` 的 PASS。**
-
 
 > 阶段只按名字说，不用代号。动作库自带的 G0–G5、`HERO-01…08` 是**库的原编号**，跟本流程没关系，别混着用。
 | 阶段 | 必读文件 | 必交产物 |
@@ -124,7 +122,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 
 > **P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率。** 镜头数由戏剧事件决定，不由剧本字数决定；固定机位、静默、慢节奏是合法的导演方案，不是缺陷。
 
-`skills/drama-director/SKILL.md` 是剧本分析与 H3 提示词之间的独立导演规划层（AI-Native Drama Director）。三个概念分开：戏剧场景（Scene）、镜头（Shot）、生成任务（Job）。**一个 Job 可承载一个或多个真实镜头**；单窗容量由已锁定引擎决定（ComfyUI 当前工作流 15 秒；Tela single_pass 651 帧≈27.125 秒，更长走 `windowed_long_video` 最长 120 秒），容量不是剪辑指标——装不下就在戏剧节点拆段或推迟次要信息，不加速、不缩短镜头、不加切点。
+`skills/drama-director/SKILL.md` 是剧本分析与 H3 提示词之间的独立导演规划层（AI-Native Drama Director）。三个概念分开：戏剧场景（Scene）、镜头（Shot）、生成任务（Job）。**一个 Job 可承载一个或多个真实镜头**；单窗容量由已锁定引擎决定（ComfyUI 当前工作流 15 秒；Tela single_pass 651 帧≈27.125 秒，更长走同一 Job 的 `windowed_long_video`（单 Job 可任意长，当前工程防呆上限 600 秒）），容量不是剪辑指标——装不下就在戏剧节点拆段或推迟次要信息，不加速、不缩短镜头、不加切点。
 
 ```
 用户合同 → 导演命题 → 故事/观众建模 → 表演/调度/摄影/剪辑协同设计
@@ -186,8 +184,11 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 - 创作不满意 → 独立评审只给一轮建议，用户决定是否采纳；不以分数或审核状态阻断生成。
 - 成片已出 → 先跑 `python tools/film_review.py <video> --out review`，看 `contact-sheet.jpg` / `subtitle-band.jpg` 后再写成片结论；提示词检查不能代替看片（`references/film-review-policy.md`）。
 
-## 五、首读检查清单（回答前自检）
+## 五、脚本核不了的，靠制度
 
+脚本只能核哈希与结构，证明不了 G2/G3 真由另一个会话审过：所以 G1 由主窗口判定，G2/G3 必须交给独立审计 AI，自审不得写成独立审计。其余“说过=做过”的规则都由门禁与回归测试执行，跳过时工具会直接给出 Path / Reason / Action。
+
+## 六、首读检查清单（回答前自检）
 - [ ] 我读过本文件了吗？（所有路线都要读 `references/agent-knowledge-use-protocol.md` 的 §0 通用读取规则；舞蹈 / 动作迁移 / 短剧还要读 §1–§5 的三层证据与 trace 部分）
 - [ ] 我能列出本次用到的每一条动作链的编号与来源曲吗？
 - [ ] 我的 `used_chains` 台账里有没有重复编号？

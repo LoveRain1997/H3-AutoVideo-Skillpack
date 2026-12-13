@@ -169,7 +169,7 @@ python scripts/h3av.py capability resolve --request task/capability-requests.jso
 新工程默认按 **Capability-aware Tela-first** 选引擎：runtime、hardware、weights、templates 四道能力门全过才默认 Tela；AMD、无 CUDA、sm_75/80、缺权重或模板的机器落 ComfyUI，并把没过的门写入 `task/build-config.json` 的 `engine_route`。显式指定永远优先；显式 Tela 在 build 时也要过四道门，不可用就失败，不会静默改 ComfyUI。
 
 - 引擎在导演设计前确认，并写入 `project.json.engine` 与 `engine_lock`；构建与运行不再默认 ComfyUI。
-- 时长以 `tools/engine_limits.py` 为唯一事实源：ComfyUI 单段 15 秒；Tela `single_pass` 651 帧 / 27.125 秒；Tela `windowed_long_video` 最长 120 秒。
+- 时长以 `tools/engine_limits.py` 为唯一事实源：ComfyUI 单段 15 秒；Tela `single_pass` 651 帧 / 27.125 秒；Tela `windowed_long_video` 单 Job 可任意长，当前工程防呆上限 600 秒。
 - 成片字幕：**短剧默认开启；舞蹈与动作反推默认关闭**。字幕只从 `scene.lines` 生成 SRT / ASS，在合并（含超分）后烧录为 `*.subtitled.mp4`；没有台词行不产出。
 - Tela 官方超分默认不执行，显式 `--upscale` 才启用。
 - CLI 是唯一执行入口：`python scripts/h3av.py project run <工程>`。一键启动只把菜单选择转成 CLI 命令，不维护第二套生成逻辑。

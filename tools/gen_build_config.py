@@ -174,7 +174,7 @@ def tela_facts() -> dict:
         "inputs": inputs,
         "image_slots": image_slots,
         "video_slots": video_slots,
-        "max_segment_seconds": float(policy.get("max_segment_seconds") or 120),
+        "max_segment_seconds": float(policy.get("max_segment_seconds") or 600),
         "source_files": [TELA_PROFILES, TELA_VIDEO],
     }
 

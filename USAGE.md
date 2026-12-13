@@ -295,7 +295,7 @@ my-video/
 
 `aspect_ratio` + `megapixels` 是一组，推导出宽高并对齐；不能同时写「9:16」又写死「832×480」。`fps` 当前固定 24。
 
-> 注意：`timeout_s` / `poll_s` 写在配置里目前不生效，Runner 用内置默认值（提交超时 3600 秒、轮询 2 秒）。
+> 注意：`timeout_s` / `poll_s` 现在从配置生效。Tela 缺省不设等待上限（`timeout_s` 留空/0 即无上限），显式写正数才设上限；ComfyUI 缺省仍为 3600 秒，`poll_s` 缺省 2 秒。
 
 ---
 
@@ -441,8 +441,9 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 1. 准备一张角色参考图和一段音乐；
 2. `mode` 设为 `dance`（或省略让 Runner 从 `audio_file` 推断）；
 3. 让 AI 走 `music-analysis` → `dance-director` → `h3-camera-director` → `video-segment-planner`，产出带 beats / 字位的段计划；
-4. 在 `video_map` 里把 `audio_input` 映射到工作流的 `LoadAudio.audio`；
-5. 配好 `comfy_input_dir`，运行 `python run_all.py`。
+4. 进入 `check --stage design` / `--stage prompts` 前先跑 `python scripts/h3av.py reading open --project . --route dance`：按 `core/quality/route-reading-contract.json` 登记必读 Skill 与动作库全文；缺回执、文件已变、只登记片段都会被门禁阻断。prose 里的“已完整读取”不再算证据；
+5. 在 `video_map` 里把 `audio_input` 映射到工作流的 `LoadAudio.audio`；
+6. 配好 `comfy_input_dir`，运行 `python run_all.py`。
 
 有歌词时可用 `tools/audio-lyric-splitter/` 做歌词切分；歌词未校对会标为草稿，不会当正式依据。
 

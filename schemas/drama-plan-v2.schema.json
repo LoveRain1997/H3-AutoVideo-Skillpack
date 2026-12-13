@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/schemas/drama-plan-v2.schema.json",
   "title": "Drama director plan (drama-director-plan/v2)",
-  "description": "AI-native drama director plan, v2. Adds one authoritative Scene clock (scene_timeline: actor/performance/dialogue/reaction/camera/composition/sound, Scene-local seconds) from which every Job-local timeline is derived by code, plus a director-level sound contract: voice_profiles (one voice per character), dialogue vocal modes and delivery (on-screen / off-screen / voiceover / device / singing / group), scene audio_direction (ambience, diegetic music, audience score, acoustic space, mix hierarchy) and audio handoff between Jobs. Jobs may carry one or more real shots (shot_refs); Job duration follows the locked engine: ComfyUI 4-15 seconds, Tela single_pass 4-27 seconds, Tela windowed_long_video up to 120 seconds. v1 remains migration-only.",
+  "description": "AI-native drama director plan, v2. Adds one authoritative Scene clock (scene_timeline: actor/performance/dialogue/reaction/camera/composition/sound, Scene-local seconds) from which every Job-local timeline is derived by code, plus a director-level sound contract: voice_profiles (one voice per character), dialogue vocal modes and delivery (on-screen / off-screen / voiceover / device / singing / group), scene audio_direction (ambience, diegetic music, audience score, acoustic space, mix hierarchy) and audio handoff between Jobs. Jobs may carry one or more real shots (shot_refs); Job duration follows the locked engine: ComfyUI 4-15 seconds, Tela single_pass 4-27 seconds, Tela windowed_long_video with one Job of arbitrary window count (600 s policy ceiling). v1 remains migration-only.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -1494,7 +1494,7 @@
         "duration_seconds": {
           "type": "integer",
           "minimum": 4,
-          "maximum": 120,
+          "maximum": 600,
           "description": "Job 时长（整秒）。CF 当前打包工作流单 Job 上限 15 s；Tela single_pass 上限 651 帧（约 27.1 s），更长走 windowed_long_video。最终由 build 按锁定引擎校验。"
         },
         "h3_mode": {

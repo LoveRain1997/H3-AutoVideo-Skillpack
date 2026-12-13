@@ -3,7 +3,7 @@
 One place decides how long a single generation window may be:
   * ComfyUI: 15 s per Job (packaged workflow limit).
   * Tela single_pass: 651 frames / 27.125 s at 24 fps.
-  * Tela windowed_long_video: up to max_segment_seconds (120 s).
+  * Tela windowed_long_video: one Job of arbitrary window count; max_segment_seconds is a practical policy ceiling (600 s), not a 120 s engine limit.
 
 Callers must not hardcode 15 s or 27.125 s again.
 """
@@ -49,7 +49,7 @@ def limits_for(engine: str | None) -> EngineLimits:
         fps = int(policy.get("fps") or 24)
         single = float(policy.get("single_pass_seconds") or (frames / fps))
         return EngineLimits("tela", single,
-                            float(policy.get("max_segment_seconds") or 120), True)
+                            float(policy.get("max_segment_seconds") or 600), True)
     return EngineLimits("comfyui", COMFYUI_SINGLE_PASS_SECONDS,
                         COMFYUI_MAX_SEGMENT_SECONDS, False)
 
