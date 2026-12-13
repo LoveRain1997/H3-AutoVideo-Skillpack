@@ -727,8 +727,8 @@
     },
     {
       "path": "pytest.ini",
-      "bytes": 549,
-      "sha256": "97dba0b4cf0ea9c0c7fcd167507cdbfc5d8496051ed4705c8bf0529e5373153f"
+      "bytes": 879,
+      "sha256": "252920916a0056026b9b2d4a2516cb180deced28975a982be27f7db5ed9cc725"
     },
     {
       "path": "references/HOST_ADAPTERS.md",
@@ -1262,8 +1262,8 @@
     },
     {
       "path": "requirements-dev.txt",
-      "bytes": 248,
-      "sha256": "b3159b6c65700116f51d19ecde2d071c8f48e8dbdcac529cf7c78d78323ab7bb"
+      "bytes": 546,
+      "sha256": "b4f23615a53ef7a8f5eef718de2de5463d312bacf99067529f60133eaedc92a1"
     },
     {
       "path": "research-archive/drama-lapian-research/01_拍摄技巧总纲.md",
@@ -1522,8 +1522,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 86030,
-      "sha256": "ebaf3a092b31b57aeafece26eb08589ce80c1cbe181c7deadf1b813cb6607911"
+      "bytes": 87695,
+      "sha256": "67ffae2f6e36c581560fb2dfcfdac3d1554dc81a18291b1e0c887600f3517828"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2637,8 +2637,8 @@
     },
     {
       "path": "tests/test_suite_hygiene.py",
-      "bytes": 2336,
-      "sha256": "5f6c4092eb7549a91267c2b0274b09ca2130ebd35f7bfc766bec2efb52e294d7"
+      "bytes": 2513,
+      "sha256": "e2874cbd3e1bf17ba617217f5638925f3e6556be3255f9d2243a056aa339aa5e"
     },
     {
       "path": "tests/test_task_control.py",

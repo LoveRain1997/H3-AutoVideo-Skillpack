@@ -560,6 +560,33 @@ def manifest_coverage(mf: dict | None = None) -> dict:
             "orphan": sorted(listed - track)}
 
 
+def cmd_test(a) -> int:
+    """跑测试：默认并行，缺 pytest-xdist 就老实串行并说明原因。
+
+    并行参数放在这里而不是 pytest.ini 的 addopts：addopts 里的 `-n 8` 会在没装
+    xdist 的机器上让 `python -m pytest` 直接 exit 4（unrecognized arguments: -n），
+    报错既不提缺依赖也不提怎么装。入口先探测再决定，裸 pytest 保持能跑。
+    """
+    argv = [sys.executable, "-m", "pytest"]
+    if a.fast and a.slow:
+        print("FAIL --fast 与 --slow 互斥")
+        return 2
+    if a.fast:
+        argv += ["-m", "not slow"]
+    elif a.slow:
+        argv += ["-m", "slow"]
+    jobs = a.jobs
+    if jobs is None:
+        jobs = 8 if importlib.util.find_spec("xdist") is not None else 0
+    if jobs:
+        argv += ["-n", str(jobs)]
+    else:
+        print("（未安装 pytest-xdist，串行运行；pip install -r requirements-dev.txt 后默认 -n 8）")
+    argv += list(a.rest or [])
+    rc = subprocess.call(argv, cwd=str(REPO))
+    return rc
+
+
 def cmd_manifest(a) -> int:
     """把清单与工作树对齐：补登记 git 跟踪但没登记的文件，删掉已不存在的条目。
 
@@ -1674,6 +1701,14 @@ def main() -> int:
     man = sub.add_parser("manifest")
     man.add_argument("--check", action="store_true",
                      help="只报告清单与工作树的差异（CI 用）；默认直接对齐并写回")
+    tst = sub.add_parser("test", help="跑测试：默认 -n 8，--fast 只跑非端到端车道")
+    lane = tst.add_mutually_exclusive_group()
+    lane.add_argument("--fast", action="store_true",
+                      help="跳过 slow（端到端）用例，日常内循环用")
+    lane.add_argument("--slow", action="store_true", help="只跑 slow 端到端用例")
+    tst.add_argument("-j", "--jobs", type=int, default=None,
+                     help="xdist worker 数（默认有 xdist 就 8；0 = 串行）")
+    tst.add_argument("rest", nargs=argparse.REMAINDER, help="原样传给 pytest")
     sub.add_parser("skill-source")
     up = sub.add_parser("update"); up.add_argument("--check", action="store_true")
     up.add_argument("--force", action="store_true")
@@ -1817,6 +1852,7 @@ def main() -> int:
     if a.cmd == "compat": return cmd_compat(a)
     if a.cmd == "doctor": return cmd_doctor(a)
     if a.cmd == "manifest": return cmd_manifest(a)
+    if a.cmd == "test": return cmd_test(a)
     if a.cmd == "skill-source": return cmd_skill_source(a)
     if a.cmd == "update": return cmd_update(a)
     if a.cmd == "inspect": return cmd_inspect(a)
