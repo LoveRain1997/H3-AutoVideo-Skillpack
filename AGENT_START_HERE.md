@@ -107,7 +107,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 综合编舞 | `skills/dance-choreography/SKILL.md` | `task/dance-composition.json`（一支完整舞蹈的真实结果，编排唯一权威源；不是编号清单） |
 | 全片镜头时间轴 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（Shot Timeline；每镜有观看目的、摄影设计与切镜理由，可与生成段多对一或跨段延续） |
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
-| 合同自检（建议） | `dance-quality-system/check_composition.py`（可选） | 三态报告只作事实与建议；**不阻断写作**；ERROR 交 AI 判断与独立评审，不替代创作 |
+| 合同自检（写提示词前必过） | `python scripts/h3av.py check --project <项目根> --stage design`（结构门，不判艺术） | 三态报告里 `CONTRACT_PASS` 才写提示词；缺 `dance-composition.json` / `storyboard.json`、storyboard 的 `shots` 为空或单镜头无 `single_take_reason` 时直接 BLOCKED。ERROR 交 AI 修正后重跑，不替代创作 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | 按 `task/build-config.json` 的 `scenes.prompt_file` 落盘：dance `prompts/segNN.md`、drama `prompts/jobNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
 | 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS |
 | 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳。门禁另认 `task/reviews/receipt.json`（或 `skip.json`），prose 不是 receipt |

@@ -10,9 +10,20 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+try:  # package import in gates
+    from . import syntax as h3syntax
+except ImportError:  # generated build.py loads this file by path, not as a package
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location(
+        "_h3_syntax_for_prompt_contract", Path(__file__).with_name("syntax.py"))
+    h3syntax = _ilu.module_from_spec(_spec)
+    sys.modules[_spec.name] = h3syntax
+    _spec.loader.exec_module(h3syntax)
 
 REPO = Path(__file__).resolve().parents[2]
 ROUTE_UNITS = REPO / "core" / "quality" / "route-units.json"
@@ -188,6 +199,126 @@ def validate_file(path: Path, contract: PromptContract) -> list[Issue]:
     return parsed.issues
 
 
+def _dance_segment(root: Path, index: int) -> tuple[dict | None, Issue | None]:
+    """The storyboard is the only Shot authority for a dance segment."""
+    path = root / "task" / "storyboard.json"
+    if not path.is_file():
+        return None, Issue(
+            "E_SHOT_DESIGN_MISSING",
+            "dance prompt has no task/storyboard.json: write the Shot Timeline "
+            "before prompts; a Segment is a generation window, not one shot",
+            str(path))
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return None, Issue("E_SHOT_DESIGN_INVALID", f"storyboard unreadable: {exc}", str(path))
+    segments = doc.get("segments") if isinstance(doc, dict) else None
+    if not isinstance(segments, list) or not (1 <= index <= len(segments)):
+        return None, Issue(
+            "E_SHOT_DESIGN_INVALID",
+            f"storyboard has no segment #{index}; prompts and storyboard must be in the same order",
+            str(path))
+    seg = segments[index - 1]
+    return (seg if isinstance(seg, dict) else None), None
+
+
+def _drama_job(plan: dict | None, index: int) -> dict | None:
+    if not isinstance(plan, dict):
+        return None
+    jobs = [j for sc in plan.get("scenes", []) if isinstance(sc, dict)
+            for j in sc.get("jobs", []) if isinstance(j, dict)]
+    return jobs[index - 1] if 0 < index <= len(jobs) else None
+
+
+_NO_CUT_INSIDE = re.compile(
+    r"\bno\s+(?:internal\s+)?cut\s+(?:inside|within)\s+this\s+segment\b|"
+    r"\bthis\s+segment\s+has\s+no\s+(?:internal\s+)?cuts?\b",
+    re.I)
+
+
+def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
+                          plan: dict | None = None) -> list[Issue]:
+    """Shot syntax is a prompt-contract fact, not a late-stage format nicety.
+
+    A dance Segment may contain one shot or many; the count comes from
+    task/storyboard.json.  A drama Job uses its shot_refs.  The first `[Shot 1]`
+    carries no timestamp; every later shot starts with `At MM:SS.mmm`.
+    """
+    if route not in ("dance", "drama"):
+        return []
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return [Issue("E_PROMPT_CONTRACT_UNREADABLE", f"读取失败：{exc}", str(path))]
+    body = parse_prompt(text).body
+    expected: int | None = None
+    duration: float | None = None
+    if route == "dance":
+        seg, issue = _dance_segment(root, index)
+        if issue is not None:
+            return [issue]
+        shots = seg.get("shots") if isinstance(seg, dict) else None
+        expected = len(shots) if isinstance(shots, list) else None
+        seconds = seg.get("seconds") if isinstance(seg, dict) else None
+        duration = float(seconds) if isinstance(seconds, (int, float)) else None
+        # The exact v02 mistake: `[Shot 1] 00:00.000–...` carries a timestamp
+        # without the official `At` prefix, so a parser that only looks for
+        # `At` would miss it.  Any clock on the first shot line is illegal.
+        first_line = next(
+            (line for line in body.splitlines()
+             if re.match(r"\s*\[Shot\s+1\]", line)), "")
+        if re.search(r"\d{1,2}:\d{2}\.\d{2,3}", first_line):
+            return [Issue("E_SHOT_FIRST_TS", "[Shot 1] 不得带时间码", str(path))]
+        if expected and expected > 1 and _NO_CUT_INSIDE.search(body):
+            contradiction = Issue(
+                "E_SHOT_CONTRADICTION",
+                f"storyboard declares {expected} shots but the prompt says this "
+                "segment has no internal cut; a continuous performance may still "
+                "cut to face/hands/feet/new camera positions",
+                str(path))
+        else:
+            contradiction = None
+    else:
+        contradiction = None
+        job = _drama_job(plan, index)
+        if job:
+            refs = job.get("shot_refs") or ([job["shot_id"]] if job.get("shot_id") else [])
+            expected = len(refs) if refs else None
+            seconds = job.get("duration_seconds")
+            duration = float(seconds) if isinstance(seconds, (int, float)) else None
+
+    parsed = h3syntax.parse_shots(body)
+    nums = [s.number for s in parsed.shots]
+    if not nums:
+        return [Issue("E_SHOT_SYNTAX", "正文没有 [Shot 1]", str(path))]
+    issues: list[Issue] = []
+    if contradiction is not None:
+        issues.append(contradiction)
+    if nums != list(range(1, len(nums) + 1)):
+        issues.append(Issue("E_SHOT_SEQUENCE", f"镜头编号不连续：{nums[:8]}", str(path)))
+    if expected is not None and len(nums) != expected:
+        issues.append(Issue(
+            "E_SHOT_COUNT",
+            f"{len(nums)} 个 [Shot] 与分镜 {expected} 个镜头不一致", str(path)))
+    for parsed_issue in parsed.errors:
+        code = parsed_issue["code"]
+        if code == "E_SHOT_FIRST_TIMESTAMP":
+            issues.append(Issue("E_SHOT_FIRST_TS", "[Shot 1] 不得带时间码", str(path)))
+        elif code == "E_SHOT_LATER_UNTIMED":
+            issues.append(Issue("E_SHOT_SYNTAX", parsed_issue["message"], str(path)))
+        elif code == "E_SHOT_TIME_ORDER":
+            issues.append(Issue("E_SHOT_ORDER", parsed_issue["message"], str(path)))
+    if duration is not None:
+        for shot in parsed.shots[1:]:
+            if shot.timestamp_ms is not None and shot.timestamp_ms / 1000 > duration + 0.01:
+                issues.append(Issue(
+                    "E_SHOT_BEYOND",
+                    f"[Shot {shot.number}] 切点 {shot.timestamp_ms / 1000:.3f}s "
+                    f"超出本段 {duration:.3f}s", str(path)))
+                break
+    return issues
+
+
 def _number_re(pattern: str) -> re.Pattern:
     escaped = re.escape(pattern)
     escaped = escaped.replace(r"\{nn\}", r"(\d{2,})")
@@ -278,6 +409,7 @@ def validate_design(root: Path, route: str, *, plan: dict | None = None,
             continue
         numbers.append(int(m.group(1)))
         issues.extend(validate_file(path, pc))
+        issues.extend(validate_prompt_shots(path, int(m.group(1)), route, root, plan))
 
     if len(other_families) >= 1 and any(
             not Path(pc.filename_pattern).name.startswith(fam) for fam in other_families):

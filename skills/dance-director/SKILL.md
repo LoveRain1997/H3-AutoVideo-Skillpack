@@ -84,7 +84,7 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 定创意决策             段间怎么接、用不用参考帧、要不要特效、LoRA、工作流能力；
                        每个都想一遍，不用的写一句理由
        ↓
-结构自检（建议）       结构、引用、时间、连续性；只报事实，不判好不好看，不阻止写提示词
+结构自检（写提示词前必过） 先跑 `python scripts/h3av.py check --stage design`：查结构、引用、时间、连续性；只报事实，不判好不好看；**BLOCKED 不得写提示词**
        ↓
 写提示词               按 Segment 编译：每个 Segment 取它覆盖到的镜头、动作、
                        参考权责、音频时间与前后状态；不重新创作

@@ -93,8 +93,18 @@ class DesignGate(unittest.TestCase):
         self.assertIn("E_COUNT_MISMATCH", self.codes())
 
     def test_valid_design_passes(self):
-        self.write("seg01.md", "## H3 BODY\nbody one\n")
-        self.write("seg02.md", "## H3 BODY\nbody two\n")
+        (self.root / "task" / "storyboard.json").write_text(json.dumps({
+            "schema": "storyboard/v1",
+            "segments": [
+                {"id": "SEG01", "seconds": 5, "shots": [
+                    {"id": "SEG01-SH01"}, {"id": "SEG01-SH02"}]},
+                {"id": "SEG02", "seconds": 5, "shots": [
+                    {"id": "SEG02-SH01"}, {"id": "SEG02-SH02"}]},
+            ],
+        }), encoding="utf-8")
+        shots = "[Shot 1]\nbody\n[Shot 2] At 00:02.500, the camera cuts to the hands.\n"
+        self.write("seg01.md", "## H3 BODY\n" + shots)
+        self.write("seg02.md", "## H3 BODY\n" + shots)
         self.assertEqual(self.codes(), [])
 
     def test_no_prompt_files_only_checks_contract(self):

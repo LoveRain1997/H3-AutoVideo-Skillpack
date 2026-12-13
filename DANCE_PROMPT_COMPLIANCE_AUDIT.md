@@ -1,7 +1,7 @@
 # DANCE_PROMPT_COMPLIANCE_AUDIT —— 舞蹈提示词定稿前审核（v2）
 
 > 定位：格式与结构自检清单，检查「storyboard → H3 提示词」这一步有没有把设计带进正文。**脚本只核对可枚举的格式事实；是否好看、是否忠实由独立评审判断。**
-> 非阻断：dance 模式（含 drama+music_sync）的提示词写完后按本清单自查；报告里的问题按位置修，**不要求 5 项全过才写 `scenes[].prompt` 或标最终版**。评审只给一轮建议，不签发通过。
+> 结构门禁：dance 模式（含 drama+music_sync）必须先有 `task/storyboard.json` 才能写提示词；`prompts/segNN.md` 的 `[Shot N]` 数量必须等于该段 storyboard 的 `shots` 数量，`[Shot 1]` 不带时间码，后续镜头 `At MM:SS.mmm` 严格递增。缺 storyboard、镜头数不符或写「本段无内部切镜」而 storyboard 有多个镜头，`h3av check --stage prompts` 直接 BLOCKED。**这不评价创作好坏，只防止 Segment 被误当成 Shot。**
 > **本清单不是 G1/G2/G3。** G1（写作前设计就绪）、G2（每批独立审计）与 G3（全片一致性）是强制交付项，回执写入 `task/prompt-audit.md`；本清单只做 structure/format 自检，不能替代独立 AI 审计，也不能因为“10 项都看了”就声称 G1/G2/G3 已完成。
 
 ## 知识前提
@@ -10,7 +10,7 @@
 |---|---|---|
 | `references/source-library/dance-motion-chain-h3-Rev1.14.md` | 动作知识来源：完整原文作为整支舞的创作上下文在场（不得以目录、摘要、关键词结果或少数章节替代），AI 在全库知识上理解机制、组合、改编与原创 | 不要求每段都有库编号，编号覆盖率不是质量指标；只有声明采用的条目必须能检索到、编号行号引句真实，禁止假称引用。库缺失时按通用编舞或原创处理并如实标注 |
 | 摄影机知识库（E 章运镜 / I 章机位物理化） | 机位高度、光轴、距离、释放拍起脚 | 同上，不编造“已按摄影机库设计” |
-| `task/storyboard.json` | 提示词的上游参照：镜号、`motion_refs`、`visible_action_focus`、机位 | 缺 storyboard 时按现有设计与动作稿直接写，报告提示缺上游即可，不阻止写作 |
+| `task/storyboard.json` | 提示词的上游参照：镜号、`motion_refs`、`visible_action_focus`、机位 | **缺 storyboard 不得写提示词**：`h3av check --stage prompts` 报 `E_SHOT_DESIGN_MISSING`。Segment 是生成窗口，不是镜头；没有 Shot Timeline 就没有镜头数量与切点可核对 |
 | `task/dance-composition.json` | 动作身体机制与音乐对位 | 与 storyboard 冲突时先修上游，不在提示词里和稀泥 |
 
 **知识优先级**：本地 Rev.1.14 原文是库知识的权威来源，外部 `h3-prompt-journal` 只用于版本核对。用户当前的创作要求优先于库条目。

@@ -62,7 +62,32 @@
             "$ref": "#/$defs/shot"
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "shots": {
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "shots"
+            ]
+          },
+          "then": {
+            "required": [
+              "single_take_reason"
+            ],
+            "properties": {
+              "single_take_reason": {
+                "type": "string",
+                "minLength": 8
+              }
+            }
+          }
+        }
+      ]
     },
     "shot": {
       "type": "object",
