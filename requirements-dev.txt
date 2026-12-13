@@ -1,5 +1,8 @@
-# 开发/测试依赖（运行时不装这些：Runner 只依赖标准库）
-# 用例本身是 unittest 写的，`python -m unittest discover -s tests` 也能跑；
-# 下面的 pytest 只用来拿 --durations 与并行。
-pytest>=8
+# 开发/测试依赖（运行时不需要这些：Runner 只依赖标准库）
+# 用例本体是 unittest 写的，`python -m unittest discover -s tests` 也能跑；
+# pytest 只是入口，用来拿 --durations、marker 与并行。
+-r config/requirements-gate.txt
+# ↑ 带进 pytest 与 jsonschema。schema 测试在 import 期就要 jsonschema，
+#   缺了不是跳过而是 collection error，看起来像"这个文件没有用例"。
 pytest-xdist>=3
+# 并行。缺了不报错：scripts/h3av.py test 会退化为串行并说明原因。

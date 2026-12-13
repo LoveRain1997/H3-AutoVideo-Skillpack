@@ -22,11 +22,13 @@ TESTS_DIR = Path(__file__).resolve().parent
 def collect_counts() -> dict[str, int]:
     """一次子进程拿到「文件 → 收集到的用例数」。
 
-    用 -o addopts= 清掉并行等默认参数：这个内层调用只收集、不执行。
+    用 -o addopts= 清掉默认参数：这个内层调用只收集、不执行。
+    别再传 `-n 0` —— 它和 addopts 无关，没装 pytest-xdist 时会直接 exit 4，
+    整条自检于是变成“依赖 xdist 才能跑的自检”（在裸 venv 上实测红过）。
     """
     r = subprocess.run(
         [sys.executable, "-m", "pytest", str(TESTS_DIR), "--collect-only", "-q",
-         "--no-header", "-n", "0", "-o", "addopts=", "-p", "no:cacheprovider"],
+         "--no-header", "-o", "addopts=", "-p", "no:cacheprovider"],
         capture_output=True, text=True, encoding="utf-8", errors="replace")
     counts: dict[str, int] = {}
     for line in (r.stdout or "").splitlines():
