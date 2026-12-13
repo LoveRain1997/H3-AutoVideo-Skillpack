@@ -74,7 +74,9 @@ class MakeTelaViewTests(unittest.TestCase):
         self.assertEqual(caps["fps"], {"status": "fixed", "values": [24]})
         self.assertEqual(caps["duration"]["max_seconds"], 27.1)
         self.assertTrue(caps["duration"]["windowed_long_video"])
-        self.assertEqual(caps["megapixels"]["range"]["max"], 1.0)   # 默认 0.8 必须在范围内
+        self.assertEqual(caps["megapixels"]["range"]["min"], 0.1)
+        self.assertNotIn("max", caps["megapixels"]["range"])   # 1.0 是建议值，不是引擎上限
+        self.assertEqual(caps["megapixels"]["recommended_max"], 1.0)   # 默认 0.8 在建议范围内
         self.assertEqual(caps["subtitles"], "supported")
 
     def test_explicit_guide_video_slot_is_kept_without_top_level_source_video(self):

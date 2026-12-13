@@ -189,6 +189,24 @@ def project_state(path: Path) -> dict:
         "has_parameter_catalog": (path / "parameter-catalog.json").is_file(),
         "has_model_catalog": (path / "model-catalog.json").is_file(),
     }
+    out = project.get("output") if isinstance(project.get("output"), dict) else {}
+    if out:
+        state["output"] = {k: out.get(k) for k in
+                           ("aspect_ratio", "megapixels", "width", "height", "fps",
+                            "align", "quality_profile") if out.get(k) is not None}
+        state["output_sources"] = dict(out.get("sources") or {})
+        src = state["output_sources"]
+        state["output_warnings"] = [
+            f"{k} 来自 {v}，不是用户显式选择"
+            for k, v in src.items()
+            if v in ("workflow_default", "package_default")
+        ]
+    last = read_json(path / "task" / "last-run.json", {}) or {}
+    if isinstance(last, dict) and last:
+        state["last_run"] = last
+        eff = last.get("output") if isinstance(last.get("output"), dict) else {}
+        if eff:
+            state["effective_output"] = eff
     seg_dir = path / "segments"
     if seg_dir.is_dir():
         state["segments"] = sorted(p.name for p in seg_dir.glob("*.mp4"))
@@ -360,6 +378,13 @@ def cmd_project_create(args) -> int:
         "workflows": [],
         "scenes": scenes,
     }
+    # 包默认值必须真的落进工程；否则 project create 不写 output，构建会静默继承
+    # Tela 模板的 832x480 横屏。这里只填 aspect/megapixels，来源明确标 package_default。
+    pkg = read_json(REPO / "config" / "project-defaults.json", {}) or {}
+    pkg_output = {k: pkg[k] for k in ("aspect_ratio", "megapixels") if pkg.get(k) is not None}
+    if pkg_output:
+        pkg_output["sources"] = {k: "package_default" for k in pkg_output}
+        cfg["output"] = pkg_output
     if route.get("engine"):
         cfg["engine"] = route["engine"]
         cap = engine_lock.capability_snapshot(route["engine"])
@@ -373,6 +398,28 @@ def cmd_project_create(args) -> int:
                             "gates", "tela_ready", "ask_user")}
     write_json_atomic(root / "task" / "build-config.json", cfg)
     created.append("task/build-config.json")
+
+    # 工程骨架：启动器、project show / add / engine confirm、备份都先认 project.json。
+    # 旧实现只写 build-config，新工程在第一次 build 前根本没有 project.json，
+    # 一键启动会报“不是工程目录”。这里写最小 project/v1，后续 build 仍会覆盖为
+    # 完整编译结果；已有 project.json 的工程不覆盖。
+    project_path = root / "project.json"
+    if not project_path.is_file():
+        skeleton = {
+            "schema": "project/v1",
+            "name": name,
+            "mode": template,
+            "engine": cfg.get("engine"),
+            "engine_policy": {"preference": cfg.get("engine")} if cfg.get("engine") else {},
+            "engine_route": cfg.get("engine_route") or {},
+            "workflows": [],
+            "scenes": [],
+            "output": cfg.get("output") or {},
+        }
+        if isinstance(cfg.get("engine_lock"), dict):
+            engine_lock.attach_to_project(skeleton, cfg["engine_lock"])
+        write_json_atomic(project_path, skeleton)
+        created.append("project.json")
 
     # 统一工作区生命周期：project create 也建立 project.manifest.json（不再只由
     # project_workspace.py init 建）。已有 manifest 的旧工程不覆盖，保留其输入登记
@@ -629,6 +676,30 @@ def cmd_project_show(args) -> int:
     ]
     if state["runs"]:
         lines.append("  run：" + "、".join(state["runs"]))
+    out = state.get("output") or {}
+    if out:
+        ar = out.get("aspect_ratio") or "-"
+        mp = out.get("megapixels")
+        wh = f"{out.get('width')}×{out.get('height')}" if out.get("width") and out.get("height") else ""
+        src = state.get("output_sources") or {}
+        src_text = "、".join(f"{k}={v}" for k, v in src.items()) or "-"
+        lines.append(f"  输出 {ar}｜{mp if mp is not None else '-'}MP"
+                     f"{('｜' + wh) if wh else ''}｜来源 {src_text}")
+        for w in state.get("output_warnings") or []:
+            lines.append(f"  ! {w}")
+    eff = state.get("effective_output") or {}
+    if eff:
+        ar = eff.get("aspect_ratio") or "-"
+        mp = eff.get("megapixels")
+        wh = f"{eff.get('width')}×{eff.get('height')}" if eff.get("width") and eff.get("height") else ""
+        src = eff.get("sources") or {}
+        src_text = "、".join(f"{k}={v}" for k, v in src.items()) or "-"
+        lines.append(f"  上次运行生效 {ar}｜{mp if mp is not None else '-'}MP"
+                     f"{('｜' + wh) if wh else ''}｜来源 {src_text}")
+        if (out.get("megapixels") != eff.get("megapixels")
+                or (out.get("width"), out.get("height")) != (eff.get("width"), eff.get("height"))):
+            lines.append("  ! 工程声明与上次运行不同：以上次运行为准；"
+                         "要改工程声明请显式重写 project.json.output")
     emit(args, state, lines)
     return 0
 

@@ -26,6 +26,39 @@ LEGACY_MARKER = "## H3 BODY (English only)"
 _MARKER_CANDIDATE = re.compile(r"(?m)^(?P<indent>[ \t]*)(?P<line>.*H3[ \t]+BODY.*)$")
 _CANONICAL_LINE = re.compile(r"^##[ \t]+H3[ \t]+BODY[ \t]*$")
 _LEGACY_LINE = re.compile(r"^##[ \t]+H3[ \t]+BODY[ \t]+\(English only\)[ \t]*$")
+_PIC_REF = re.compile(r"<Picture\s*(\d+)>", re.I)
+_NEGATION_TAIL = re.compile(
+    r"(?:不要|不得|禁止|避免|不引用|不使用|不能|"
+    r"do not|don't|does not|doesn't|never|without|no|not)\s*(?:\w+\s*){0,2}$",
+    re.I)
+
+
+def positive_picture_refs(text: str) -> list[int]:
+    """Only affirmative ``<Picture N>`` tags count as image references.
+
+    A negative sentence (“不要引用 <Picture 2>”) is prompt prose, not a
+    declaration that a second input image exists.  The clause before each tag
+    is inspected up to the nearest sentence punctuation.
+    """
+    out: list[int] = []
+    raw = str(text or "")
+    for m in _PIC_REF.finditer(raw):
+        prefix = raw[max(0, m.start() - 48):m.start()]
+        clause = re.split(r"[。！？；;，,\n.!?]", prefix)[-1].strip()
+        if _NEGATION_TAIL.search(clause):
+            continue
+        out.append(int(m.group(1)))
+    return out
+
+
+def canonical_label(value) -> str:
+    """Normalize Picture/Subject/Audio/Video labels without touching prose."""
+    s = str(value or "").strip().replace("＜", "<").replace("＞", ">")
+    s = re.sub(r"\s+", " ", s)
+    m = re.fullmatch(r"<?\s*(picture|subject|audio|video)\s+(\d+)\s*>?", s, re.I)
+    if m:
+        return f"<{m.group(1).title()} {int(m.group(2))}>"
+    return s
 
 
 @dataclass

@@ -92,6 +92,20 @@ class SeriesRootTests(unittest.TestCase):
         self.assertTrue(res.errors)
         self.assertIn("E_ARTIFACT_MISSING", {e["code"] for e in res.errors})
 
+    def test_final_stage_requires_review_receipt(self):
+        # A text/contract PASS is not a picture-quality proof. The final stage
+        # must block until someone actually reviewed the rendered film.
+        _manifest(self.root, [
+            {"episode_id": "EP01", "path": "ep01", "status": "prompts_ready"},
+            {"episode_id": "EP02", "path": "ep02", "status": "prompts_ready"},
+        ])
+        _episode(self.root, "ep01")
+        _episode(self.root, "ep02")
+        res = cd.Result()
+        cd.check_route(self.root, self.contract, "drama", "generate", None, res,
+                       final_stage=True)
+        self.assertIn("E_FINAL_REVIEW_MISSING", {e["code"] for e in res.errors})
+
 
 if __name__ == "__main__":
     unittest.main()

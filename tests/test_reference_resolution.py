@@ -176,6 +176,44 @@ class ReferenceResolutionTests(unittest.TestCase):
         code, out = self.task.build(env_extra={"H3AV_DISABLE_TELA_PROBE": "1"})
         self.assertIn(code, (0, 1), out)
 
+    def test_range_key_applies_to_every_segment_in_range(self):
+        """per_segment 的 S02-S03 必须展开；旧实现只用 per_seg.get(sid) 会静默忽略。"""
+        self.reference_map({"S02-S03": {"add": ["<Picture 4>"]}})
+        code, out = self.build(list_config())
+        self.assertEqual(code, 0, out)
+        doc = self.resolution()
+        for sid in ("S02", "S03"):
+            files = [r["file"] for r in doc["segments"][sid]["references"]]
+            self.assertIn("reference/prop.png", files, sid)
+
+    def test_label_is_canonicalized_without_overwriting_exact_key(self):
+        """picture 4 / ＜Picture 4＞ 都应解析到登记项；精确 label 仍优先。"""
+        self.reference_map({"S02": {"add": ["picture 4"]}})
+        code, out = self.build(list_config())
+        self.assertEqual(code, 0, out)
+        files = [r["file"] for r in self.resolution()["segments"]["S02"]["references"]]
+        self.assertIn("reference/prop.png", files)
+
+    def test_static_asset_carrying_keyframe_fields_is_rejected(self):
+        """静态图不能借 keyframe 字段混进时间关键帧；应报错而不是静默继承。"""
+        assets = list(ASSETS)
+        assets.append({"label": "<Picture 5>", "role": "prop", "source": "reference/prop.png",
+                       "scope": "S02", "keyframe_control": "reference_images"})
+        self.task.json("task/reference-map.json", {
+            "schema": "reference-map/v1", "references": [], "assets": assets, "per_segment": {}})
+        code, out = self.build(list_config())
+        self.assertEqual(code, 1, out)
+        self.assertIn("关键帧", out)
+
+    def test_negated_picture_tag_is_not_counted_as_reference(self):
+        """“不要引用 <Picture 9>”是提示词 prose，不是声明第 9 张输入图。"""
+        self.reference_map()
+        self.task.write("prompts/seg02.md",
+                        PROMPT.format(sid="S02", pics="<Picture 1>")
+                        + "\nDo not use <Picture 9> here.\n")
+        code, out = self.build(list_config())
+        self.assertEqual(code, 0, out)
+
     # ---------------------------------------------------------------- 注入
 
     def test_assist_injection_off_by_default(self):

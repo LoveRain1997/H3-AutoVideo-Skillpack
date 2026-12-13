@@ -59,12 +59,14 @@ class DecisionsCheckTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
-    def run_decisions(self, doc) -> subprocess.CompletedProcess:
+    def run_decisions(self, doc, project: bool = False) -> subprocess.CompletedProcess:
         p = self.root / "creative_decisions.json"
         p.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
-        return subprocess.run([sys.executable, "-I", "-X", "utf8", str(TOOL),
-                               "--decisions", str(p), "--json"],
-                              capture_output=True, text=True, encoding="utf-8",
+        args = [sys.executable, "-I", "-X", "utf8", str(TOOL),
+                "--decisions", str(p), "--json"]
+        if project:
+            args += ["--project", str(self.root)]
+        return subprocess.run(args, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", env=dict(os.environ))
 
     def out(self, r):
@@ -185,6 +187,83 @@ class DecisionsCheckTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         err = next(e for e in self.out(r)["errors"] if e["code"] == "E_DECISIONS_CAPABILITY")
         self.assertIn("guides", err["detail"])
+
+
+def one_take_doc(*, addguide_use: bool = True, guide_available: bool = False) -> dict:
+    doc = base_doc()
+    doc["mode"] = "dance"
+    doc["hard_requirement"] = {"one_take": True, "engine": "tela"}
+    doc["boundaries"] = [{
+        "from": "S01", "to": "S02",
+        "transition": {"decision": "use", "type": "addguide" if addguide_use else "normal_reference",
+                       "reason": "同一镜头连续"},
+        "addguide": {"decision": "use" if addguide_use else "not_use",
+                     "reason": "一镜到底" if addguide_use else "镜头硬切不延续"},
+    }]
+    doc["workflow_capability"] = [{
+        "feature": "guide_video", "available": guide_available,
+        "evidence": "test baseline",
+    }]
+    doc["render_strategy"] = [{
+        "scope": "whole_film", "decision": "use",
+        "selected": "tela:windowed_long_video_single_job",
+        "reason": "171s 一镜到底",
+    }]
+    doc["summary"] = {
+        "use": 2 + (1 if addguide_use else 0),
+        "not_use": 1 + (0 if addguide_use else 1),
+        "unsupported": 0,
+        "needs_user_confirmation": 0,
+    }
+    return doc
+
+
+def write_project(root: Path, *, scenes: list[dict], engine: str = "tela") -> None:
+    (root / "project.json").write_text(json.dumps({
+        "engine": engine, "mode": "dance", "scenes": scenes,
+    }, ensure_ascii=False), encoding="utf-8")
+
+
+def scene(sid: str, seconds: float, strategy: str = "single_pass") -> dict:
+    return {"id": sid, "seconds": seconds, "render_strategy": strategy,
+            "window_plan": {"expected_windows": 1}}
+
+
+class OneTakeGateTests(unittest.TestCase):
+    setUp = DecisionsCheckTests.setUp
+    run_decisions = DecisionsCheckTests.run_decisions
+    out = DecisionsCheckTests.out
+    def test_single_pass_scenes_cannot_claim_one_take(self):
+        write_project(self.root, scenes=[scene("S01", 11.4), scene("S02", 11.4)])
+        r = self.run_decisions(one_take_doc(), project=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("E_ONE_TAKE_NOT_COMPILED",
+                      {e["code"] for e in self.out(r)["errors"]})
+
+    def test_one_take_over_tela_window_fails(self):
+        write_project(self.root, scenes=[
+            scene(f"S{i:02d}", 11.4, "windowed_long_video") for i in range(1, 16)
+        ])
+        r = self.run_decisions(one_take_doc(), project=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("E_ONE_TAKE_EXCEEDS_ENGINE",
+                      {e["code"] for e in self.out(r)["errors"]})
+
+    def test_compiled_windowed_one_take_passes(self):
+        write_project(self.root, scenes=[
+            scene("S01", 10.0, "windowed_long_video"),
+            scene("S02", 10.0, "windowed_long_video"),
+        ])
+        r = self.run_decisions(one_take_doc(addguide_use=False), project=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_addguide_use_requires_available_capability(self):
+        write_project(self.root, scenes=[scene("S01", 10.0, "windowed_long_video")])
+        r = self.run_decisions(one_take_doc(addguide_use=True, guide_available=False),
+                               project=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("E_ONE_TAKE_ADDGUIDE_UNAVAILABLE",
+                      {e["code"] for e in self.out(r)["errors"]})
 
 
 if __name__ == "__main__":

@@ -176,6 +176,26 @@
             },
             "description": "Optional explicit dimension list; must stay consistent with controls/preserve/forbid."
           },
+          "appearance_coverage": {
+            "type": "object",
+            "description": "服装外观可见事实（领口/廓形/袖型/开衩/透明度/紧身度/下摆/鞋履/露肤）。定义覆盖度权威，不用“广袖长裙”这类类型词替代实际画面。",
+            "additionalProperties": false,
+            "properties": {
+              "neckline": {"type": "string"},
+              "silhouette": {"type": "string"},
+              "sleeves": {"type": "string"},
+              "slit": {"type": "string"},
+              "sheerness": {"type": "string"},
+              "tightness": {"type": "string"},
+              "hem": {"type": "string"},
+              "footwear": {"type": "string"},
+              "skin_exposure": {"type": "string"}
+            }
+          },
+          "appearance_note": {
+            "type": "string",
+            "description": "该图实际覆盖度与 art-direction 的关系；若要求更端庄/更保守，必须换图或声明 APPEARANCE CHANGE。"
+          },
           "effective_scope": {
             "type": "array",
             "items": {

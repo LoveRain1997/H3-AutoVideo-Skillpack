@@ -61,16 +61,90 @@ if (Test-Path $describeTool) {
 $cfgFile = 'project.json'
 $cliEngine = ''
 $silent = $false
+$verbose = $false
 for ($i = 0; $i -lt $args.Count; $i++) {
   if ($args[$i] -eq '--config' -and $i + 1 -lt $args.Count) { $cfgFile = $args[$i + 1] }
   if ($args[$i] -like '--config=*') { $cfgFile = $args[$i].Substring(9) }
   if ($args[$i] -eq '--engine' -and $i + 1 -lt $args.Count) { $cliEngine = $args[$i + 1] }
   if ($args[$i] -like '--engine=*') { $cliEngine = $args[$i].Substring(9) }
   if ($args[$i] -eq '--silent' -or $args[$i] -eq '--no-interactive') { $silent = $true }
+  if ($args[$i] -eq '--verbose' -or $args[$i] -eq '-v') { $verbose = $true }
 }
 $proj = $null
+$menuArgs = @()
+# One answer, asked once: a console is asked with Read-Host; redirected stdin is polled
+# with a short timeout so automation can never hang here (no input -> default).
+$script:StdinReader = $null
+function Read-Answer {
+  $line = ''
+  if ([Console]::IsInputRedirected) {
+    try {
+      if (-not $script:StdinReader) {
+        $script:StdinReader = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
+      }
+      $task = $script:StdinReader.ReadLineAsync()
+      if ($task.Wait(1500)) { $line = [string]$task.Result }
+    } catch { $line = '' }
+  } else {
+    $line = [string](Read-Host)
+  }
+  return $line.Trim()
+}
+
+function Test-Flag($list, $name) {
+  for ($i = 0; $i -lt $list.Count; $i++) { if ($list[$i] -eq $name) { return $true } }
+  return $false
+}
+
+# ---- project file: choose before engine validation ----
+# The old order validated project.json first and only then offered the file menu:
+# a stale default could exit before the user ever saw a valid project.tela.json.
+# Also exclude project.manifest.json (it is a manifest, not a runnable project)
+# and any config whose engine is empty/auto, so every listed choice is runnable.
+if (-not (Test-Flag $args '--config')) {
+  $allCfgs = @(Get-ChildItem -Path $root -Filter 'project*.json' -File -ErrorAction SilentlyContinue |
+               Sort-Object Name)
+  $runnable = @()
+  foreach ($f in $allCfgs) {
+    if ($f.Name -eq 'project.manifest.json') { continue }
+    try {
+      $o = Get-Content -Raw -Encoding UTF8 -LiteralPath $f.FullName | ConvertFrom-Json
+      $e = ([string]$o.engine).Trim().ToLower()
+      if ($e -eq 'comfyui' -or $e -eq 'tela') { $runnable += $f.Name }
+    } catch { }
+  }
+  if ($runnable.Count -eq 0) {
+    Write-Host "引擎前置确认缺失：$root 下没有可运行的工程配置（需要 project*.json 且 engine=comfyui|tela）。"
+    Write-Host 'project.manifest.json 是包清单，不是工程配置；请先完成 P1 能力确认并重建 project.json。'
+    exit 2
+  }
+  if ($runnable.Count -gt 1) {
+    $defIdx = [array]::IndexOf($runnable, 'project.json')
+    if ($defIdx -lt 0) { $defIdx = 0 }
+    $cfgFile = $runnable[$defIdx]
+    if (-not $silent) {
+      Write-Host '工程文件：'
+      for ($i = 0; $i -lt $runnable.Count; $i++) { Write-Host ("  [{0}] {1}" -f ($i + 1), $runnable[$i]) }
+      Write-Host ("默认：{0}（{1}）" -f ($defIdx + 1), $cfgFile)
+      Write-Host '回车 = 默认，或输入编号：'
+      $c = Read-Answer
+      if ($c -match '^\d+$' -and [int]$c -ge 1 -and [int]$c -le $runnable.Count) {
+        $cfgFile = $runnable[[int]$c - 1]
+      }
+    }
+  } else {
+    $cfgFile = $runnable[0]
+  }
+  $menuArgs += @('--config', $cfgFile)
+}
 $cfgPath = Join-Path $root $cfgFile
-if (Test-Path $cfgPath) { try { $proj = Get-Content -Raw -Encoding UTF8 $cfgPath | ConvertFrom-Json } catch { } }
+$rawCfg = ''
+if (Test-Path $cfgPath) {
+  try {
+    $rawCfg = Get-Content -Raw -Encoding UTF8 $cfgPath
+    $proj = $rawCfg | ConvertFrom-Json
+  } catch { }
+}
 if (-not $proj) {
   Write-Host "引擎前置确认缺失：读不到 $cfgFile。先在 P1 完成能力确认并重建工程，启动器不猜引擎。"
   exit 2
@@ -98,10 +172,28 @@ if ($cliEngine) {
 }
 $engine = $projEngine
 $engineSource = 'project-lock'
-$sourceLabel = '工程已锁定（engine_lock）'
-Write-Host "引擎：$engine（来源：$sourceLabel）"
-if ($proj.engine_lock -and $proj.engine_lock.selected_by) {
-  Write-Host "引擎锁定：selected_by=$($proj.engine_lock.selected_by) selected_at=$($proj.engine_lock.selected_at)"
+$lock = $proj.engine_lock
+$lockBy = ([string]$lock.selected_by).Trim().ToLower()
+$lockLabel = switch ($lockBy) {
+  'explicit' { '用户显式指定' }
+  'user' { '用户显式指定' }
+  'user_explicit' { '用户显式指定' }
+  'cli:--yes' { '用户命令确认' }
+  'explicit_user_lock' { '用户显式指定' }
+  'config_explicit' { '配置显式指定' }
+  'capability_route_accepted' { '能力路由确认' }
+  'capability_route_confirmed' { '能力路由确认' }
+  default { if ($lockBy) { $lockBy } else { '工程锁' } }
+}
+# This is a state, not a second menu: show a human sentence, put raw fields behind --verbose.
+Write-Host "引擎：$engine（已锁定｜$lockLabel）"
+if ($verbose -and $lock) {
+  $selectedAtRaw = if ($rawCfg -match '"selected_at"\s*:\s*"([^"]*)"') { $Matches[1] } else { [string]$lock.selected_at }
+  Write-Host "  锁来源：selected_by=$($lock.selected_by) selected_at=$selectedAtRaw"
+}
+$routeSource = ([string]$proj.engine_route.source).Trim().ToLower()
+if ($lockBy -eq 'explicit' -and $routeSource -and $routeSource -notin @('explicit', 'user', 'user_explicit')) {
+  Write-Host "  ! engine_lock.selected_by=explicit，但 engine_route.source=$routeSource；锁来源语义不一致，请检查 project create 写锁路径。"
 }
 
 # A Tela project must have a usable binary; absence is a hard failure, never a silent
@@ -115,30 +207,6 @@ if ($engine -eq 'tela') {
     Write-Host '设置 TELA_BIN 或在 execution-policy.json 写 tela_bin 后重试（详见 TELA_SETUP_GUIDE.md）。'
     exit 1
   }
-}
-
-# One answer, asked once: a console is asked with Read-Host; redirected stdin is polled
-# with a short timeout so automation can never hang here (no input -> default).
-$script:StdinReader = $null
-function Read-Answer {
-  $line = ''
-  if ([Console]::IsInputRedirected) {
-    try {
-      if (-not $script:StdinReader) {
-        $script:StdinReader = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
-      }
-      $task = $script:StdinReader.ReadLineAsync()
-      if ($task.Wait(1500)) { $line = [string]$task.Result }
-    } catch { $line = '' }
-  } else {
-    $line = [string](Read-Host)
-  }
-  return $line.Trim()
-}
-
-function Test-Flag($list, $name) {
-  for ($i = 0; $i -lt $list.Count; $i++) { if ($list[$i] -eq $name) { return $true } }
-  return $false
 }
 
 # Port state: free / busy / excluded (Windows Hyper-V reserved range, bind -> WSA 10013).
@@ -182,25 +250,8 @@ function Set-JsonField($path, [string]$field, [string]$value) {
 # AI 引导阶段只负责把默认值写进 project.json / execution-policy.json；
 # 这里把用户选择转成 Runner 的 CLI 旗标（优先级：启动参数 > project.json runtime > 包默认）。
 # 已在命令行显式给出的参数不再询问。--silent / --no-interactive 跳过全部询问。
-$menuArgs = @()
 if (-not $silent) {
-  # 工程文件（存在多个 project*.json 时才问）
-  if (-not (Test-Flag $args '--config')) {
-    $cfgs = @(Get-ChildItem -Path $root -Filter 'project*.json' -File -ErrorAction SilentlyContinue |
-              Sort-Object Name | Select-Object -ExpandProperty Name)
-    if ($cfgs.Count -gt 1) {
-      Write-Host '工程文件：'
-      for ($i = 0; $i -lt $cfgs.Count; $i++) { Write-Host ("  [{0}] {1}" -f ($i + 1), $cfgs[$i]) }
-      $defIdx = [array]::IndexOf($cfgs, $cfgFile); if ($defIdx -lt 0) { $defIdx = 0 }
-      Write-Host ("默认：{0}（{1}）" -f ($defIdx + 1), $cfgs[$defIdx])
-      Write-Host '回车 = 默认，或输入编号：'
-      $c = Read-Answer
-      if ($c -match '^\d+$' -and [int]$c -ge 1 -and [int]$c -le $cfgs.Count) {
-        $menuArgs += @('--config', $cfgs[[int]$c - 1])
-        $cfgFile = $cfgs[[int]$c - 1]
-      }
-    }
-  }
+  # 工程文件已在引擎校验前选定；这里只问运行参数。
   # 段范围
   if (-not (Test-Flag $args '--from-seg') -and -not (Test-Flag $args '--segments')) {
     Write-Host '段范围：[1] 全部   [2] 从指定段跑到末尾   [3] 只跑指定段'
@@ -865,8 +916,20 @@ $modelArg = if (Test-Path $modelCfg) { "--extra-model-paths-config `"$modelCfg`"
 # syntax / bad paths all abort before any server process is created.
 # Tela branch never reaches here - it does not use ComfyUI model paths.
 $gate = Join-Path $root 'tools\validate_extra_model_paths.py'
-if (-not (Test-Path $gate)) { Write-Host "模型路径门禁缺失：$gate（构建时由 build.py 复制）"; exit 1 }
-if (-not (Test-Path $modelCfg)) { Write-Host "缺失模型路径配置：$modelCfg"; exit 1 }
+if (-not (Test-Path $gate) -and $env:H3_SKILLPACK_ROOT) {
+  $repoGate = Join-Path $env:H3_SKILLPACK_ROOT 'tools\validate_extra_model_paths.py'
+  if (Test-Path $repoGate) { $gate = $repoGate }
+}
+if (-not (Test-Path $gate)) {
+  Write-Host "模型路径门禁缺失：$gate"
+  Write-Host '  未构建的新工程可先运行 python scripts/h3av.py build <工程>，或把 Skillpack 的 tools/validate_extra_model_paths.py 复制到工程 tools/。'
+  exit 1
+}
+if (-not (Test-Path $modelCfg)) {
+  Write-Host "缺失模型路径配置：$modelCfg"
+  Write-Host '  将 Skillpack 的 templates/extra_model_paths.yaml 复制到工程根，按本机模型目录改 base_path；构建不会自动生成这份本机配置。'
+  exit 1
+}
 & $cfPy $gate $modelCfg
 if ($LASTEXITCODE -ne 0) { Write-Host '模型路径预检失败，未启动 ComfyUI。'; exit 1 }
 Write-Host '模型路径预检通过。'
