@@ -112,6 +112,25 @@ class Planner(unittest.TestCase):
         self.assertEqual(p["render_strategy"], "windowed_long_video")
         self.assertGreater(p["expected_windows"], 1)
 
+    def test_explicit_single_pass_over_651_frames_is_rejected(self):
+        """显式 single_pass 不能绕过 651 帧：库调用者也不许规划出 4119 帧单窗。"""
+        with self.assertRaises(ValueError) as ctx:
+            tela_window_plan.plan(seconds=171.16, render_strategy="single_pass")
+        self.assertIn("single_pass", str(ctx.exception))
+        self.assertIn("651", str(ctx.exception))
+
+    def test_171s_362_22_is_one_job_thirteen_windows(self):
+        p = tela_window_plan.plan(seconds=171.16, frames=362, overlap=22,
+                                  render_strategy="windowed_long_video")
+        self.assertEqual(p["total_frames"], 4119)
+        self.assertEqual(p["expected_windows"], 13)
+
+    def test_prompt_block_count_handles_mixed_separators(self):
+        """12 个换行 || 不能被数成 3 块；带空格与裸 || 必须同一口径。"""
+        self.assertEqual(tela_window_plan.prompt_block_count("a || b\n||\nc\n||d"), 4)
+        self.assertEqual(tela_window_plan.prompt_block_count("a || b || c"), 3)
+        self.assertEqual(tela_window_plan.prompt_block_count(""), 1)
+
     def test_window_plan_rejects_wrong_block_count(self):
         p = tela_window_plan.plan(seconds=30, frames=124, overlap=22, render_strategy="windowed_long_video")
         errs = tela_window_plan.validate_plan(p, prompt="one block", transport="cli")

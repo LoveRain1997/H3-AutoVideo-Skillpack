@@ -174,6 +174,35 @@ def find_skillpack_root(cfg: dict) -> Path:
         "指向含 runner/ 与 tools/ 的仓库根目录")
 
 
+def engine_max_segment_seconds(cfg: dict, engine: str) -> int:
+    """工程级最长单 Job 时长：Tela 以 profiles.json 为唯一事实源，不接受旧模板的 15。
+
+    ComfyUI 仍是 15 秒口径；Tela 的 single_pass 另有 651 帧上限，但那是
+    窗口策略，不是工程时长上限。旧 ComfyUI 示例被复制进 Tela 工程时，
+    config 里的 15 会把 windowed_long_video 提前切碎，因此这里直接覆盖。
+    """
+    if engine == "tela":
+        path = find_skillpack_root(cfg) / "templates" / "tela" / "profiles.json"
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise BuildError(f"Tela 能力档案不可读：{path}（{exc}）") from exc
+        cap = doc.get("max_segment_seconds")
+        policy = doc.get("single_pass_policy")
+        if not isinstance(policy, dict):
+            policy = (doc.get("vram_guidance") or {}).get("single_pass_policy")
+        if cap is None and isinstance(policy, dict):
+            cap = policy.get("max_segment_seconds")
+        if not isinstance(cap, (int, float)) or isinstance(cap, bool) or cap <= 0:
+            raise BuildError(f"Tela 能力档案缺有效 max_segment_seconds：{path}")
+        return int(cap)
+    cap = cfg.get("max_segment_seconds", 15)
+    try:
+        return int(cap)
+    except (TypeError, ValueError) as exc:
+        raise BuildError(f"max_segment_seconds 必须是正数，实际 {cap!r}") from exc
+
+
 # ---------------------------------------------------------------- 工作流文件
 
 def validate_graph(graph: dict, label: str) -> list[str]:
@@ -905,9 +934,16 @@ def build_project(cfg: dict, scenes: list[dict], engine: str | None = None) -> d
     project["capabilities"] = cfg.get("capabilities") or {}
     project["user_options"] = cfg.get("user_options") or {}
     project["assets"] = cfg.get("assets") or []
-    for key in ("max_segment_seconds",):
-        if key in cfg:
-            project[key] = cfg[key]
+    # 时长上限由引擎事实决定，不由旧模板里的 15 决定。Tela windowed 单 Job
+    # 可到 600 秒；把 15 写进 capabilities 会让下游（以及 AI 自己）再次把它
+    # 当成引擎上限，正是这次 13 段切片的直接原因。
+    max_seg = engine_max_segment_seconds(cfg, engine)
+    project["max_segment_seconds"] = max_seg
+    caps = dict(project["capabilities"]) if isinstance(project["capabilities"], dict) else {}
+    duration = dict(caps.get("duration") or {})
+    duration["max_seconds"] = max_seg
+    caps["duration"] = duration
+    project["capabilities"] = caps
     project["scenes"] = scenes
     project["merged_file"] = cfg.get("merged_file", "output/merged.mp4")
     project["runtime"] = resolve_runtime(cfg, scenes)

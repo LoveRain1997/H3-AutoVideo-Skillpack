@@ -561,6 +561,16 @@ class TelaBuildTests(unittest.TestCase):
         self.assertEqual(proj["tela_checkpoint"], CHECKPOINT)
         self.assertEqual(proj["tela_quant"], "dit=int8,vae-video-dec=int8")
 
+    def test_tela_build_ignores_legacy_15_second_cap(self):
+        """旧 ComfyUI 模板的 15 秒不能盖住 Tela 的 600 秒单 Job 能力。"""
+        self.cfg["max_segment_seconds"] = 15
+        self.cfg["capabilities"]["duration"]["max_seconds"] = 15
+        code, out = self.build()
+        self.assertEqual(code, 0, out)
+        proj = self.task.project()
+        self.assertEqual(proj["max_segment_seconds"], 600)
+        self.assertEqual(proj["capabilities"]["duration"]["max_seconds"], 600)
+
     def test_native_keyframe_compiles_to_tela_pins(self):
         """native_keyframe 不能只写进提示词：Ref2VA 必须落成真实 --pins 帧号。"""
         self.task.json("task/reference-map.json", {
