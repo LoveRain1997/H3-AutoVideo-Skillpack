@@ -177,35 +177,41 @@ def audit_ref2va_craft(body: str, expected: dict, aud: "Audit", loc: str) -> Non
                       f"detailed_description 只有 {words} 个英文词；guide §5.2 要求 "
                       "生成类 350-500 词（对白密集可少，但 ≥300），按逐镜头补足可见细节")
     if expected:
+        # 非lexical事件（（哼唱）/ [间奏] 等括号标记）不是台词，音频 full_copy 时
+        # 由画面表演哼唱即可，不要求进 <d> 标签。
+        spoken = {lid: ln for lid, ln in expected.items()
+                  if not re.fullmatch(r"[（\[【][^）\]】]*[）\]】]", ln["text"].strip())}
         d_blocks = D_BLOCK.findall(body)
-        if not d_blocks:
+        if spoken and not d_blocks:
             aud.error("E_DIALOGUE_NOT_IN_D", loc,
                       "有台词但正文没有 <d>[语言]...</d> 标签；按 guide §5.4/§6 把每句台词"
                       "写成 <d>[Chinese] ...</d>，不要用裸引号")
-        else:
-            missing = [lid for lid, line in expected.items()
+        elif spoken:
+            missing = [lid for lid, line in spoken.items()
                        if not any(norm_speech(db) == norm_speech(line["text"])
                                   for _, db in d_blocks)]
             if missing:
                 aud.error("E_DIALOGUE_NOT_IN_D", loc,
                           f"{', '.join(missing[:4])} 的台词不在任何 <d> 标签内；"
                           "对白只能写在 <d>[语言]...</d> 里（guide §6）")
-        if not re.search(r"\(S\d+\)", body):
+        if spoken and not re.search(r"\(S\d+\)", body):
             aud.error("E_SPEAKER_ID_MISSING", loc,
                       "有台词但正文没有 (S1)/(S2) 说话人 ID；按 guide §5.4 给每个发声源"
                       "分配稳定 (Sx) 并在台词句写成 <Subject N> (Sx) ... <d>...</d>")
 
 
 def audit_template_stamp(jobs_bodies: list[tuple[str, str]], aud: "Audit") -> None:
-    """跨 Job 逐字重复的 ≥15 词句块 = 盖章缺陷（E2 翻车源：脚本模板批量生成）。
+    """跨 Job 的 detailed_description 内逐字重复 ≥15 词句块 = 盖章缺陷。
 
-    正确生产方式是逐段手写；结构性重复只允许 handoff 锚点句——那类句子
-    长度通常不足 15 词，若确需更长锚点，在工程里登记例外并说明。
+    （E2 翻车源：脚本模板批量生成正文。正确生产方式是逐段手写。）
+    只扫创作正文：subject_definitions 的身份锚句按 guide §2 本应跨段同义复用，
+    handoff 锚点句按设计跨段相同，都不算缺陷。
     """
     seen: dict[str, tuple[str, str]] = {}
     reported: set[str] = set()
     for jid, body in jobs_bodies:
-        flat = re.sub(r"\s+", " ", body)
+        dd = section_text(body, "detailed_description") or ""
+        flat = re.sub(r"\s+", " ", dd)
         for s in re.split(r"(?<=[.!?])\s+", flat):
             words = s.split()
             if len(words) < 15:
@@ -217,8 +223,8 @@ def audit_template_stamp(jobs_bodies: list[tuple[str, str]], aud: "Audit") -> No
             elif key not in reported:
                 reported.add(key)
                 aud.error("E_TEMPLATE_STAMP", f"{first_jid} / {jid}",
-                          f"两个 Job 逐字重复同一 {len(words)} 词句块：{first_sent[:80]!r}…；"
-                          "逐段手写各自的画面句，模板腔段落按本段实况重写")
+                          f"两个 Job 的 detailed_description 逐字重复同一 {len(words)} 词句块："
+                          f"{first_sent[:80]!r}…；逐段手写各自的画面句，模板腔按本段实况重写")
 
 
 def audit_sound(body: str, scene: dict, expected: dict, aud: "Audit", loc: str) -> None:
