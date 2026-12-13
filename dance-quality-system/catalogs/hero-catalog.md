@@ -18,12 +18,14 @@
 | G3 | 原编号 | Hero Lock 写法(秒级窗口,三种型) | 见原文 |
 | G4 | 原编号 | HERO 分镜模板(12.5s 段直接套用) | 见原文 |
 | G5 | 原编号 | Hero 价值公式与选型纪律 | 见原文 |
+| G6 | 原编号 | 刀片裙单手侧悬 720°(Blade-Skirt One-Hand Oblique 720 · TURN/FLIP 混合 · Hero · H3 实现度 C) | 见原文 |
 | HERO-01 | 原编号 | 古典舞大技巧 | 古典舞大技巧:步法→沉→重心→跳/转→Apex→落地→线条→Lock→释放 |
 | HERO-02 | 原编号 | 古风袖舞 | 古风袖舞:步法→重心→身韵→袖启动→扩张→头眼→Hero→袖惯性→转场 |
 | HERO-03 | 原编号 | Contemporary | Contemporary:Contraction→Spiral→Fall→Floor→Recovery→Suspension→Hero |
 | HERO-04 | 原编号 | Ballet | Ballet:Prep→Plié→Takeoff/Turn→Extension→Apex→Controlled Finish→Hero |
 | HERO-06 | 原编号 | Popping | Popping:Groove→Isolation→Wave→Tutting→Hit→Dime Stop |
 | HERO-08 | 原编号 | 宅舞/K-pop | 宅舞/K-pop:Travel→Isolation→Point Choreography→Accent→Signature Shape→Hero Lock |
+| HERO-09 | 原编号 | 刀片裙地面旋 | 刀片裙地面旋:垂直站→屈膝蹬地→冠状面开腿→单掌前侧方侧悬→720°→裙盘→收腿→裙垂腰周→脚落裙外→躯干最后起 |
 | HERO-G2-01 | 索引别名 | 中国古典舞 | 中国古典舞:紫金冠跳(B)、探海翻身(LINE+TURN)、串翻身(B)、点步翻身(A)、掖腿转(A) |
 | HERO-G2-02 | 索引别名 | 芭蕾 | 芭蕾:Pirouette(A)、Grand Pirouette Attitude(B)、Grand Jeté(A/B)、Sissonne(A) |
 | HERO-G2-03 | 索引别名 | Contemporary | Contemporary:Fall & Recovery(A)、Spiral(A)、Off-axis Tilt(A/B)、Floor Roll(A) |
@@ -31,7 +33,7 @@
 | HERO-G2-05 | 索引别名 | Popping/Locking | Popping/Locking:Hit&Dime Stop(A)、Waving(A)、Lock-Point-Lock(A)、Scoo Bot(A) |
 | HERO-G2-06 | 索引别名 | Waacking/Vogue | Waacking/Vogue:Double Waack→Line→Pose(A)、Dip(A/B)、Hand Performance(A) |
 | HERO-G2-07 | 索引别名 | K-pop/宅舞 | K-pop/宅舞:Point Choreography(签名手势)本身就是 Hero——辨识度>难度 |
-| HERO-G2-08 | 索引别名 | 宫廷/汉服特供 | 宫廷/汉服特供:探海(LINE)、Attitude 后吸腿(LINE)、Fall&Recovery(地面段) |
+| HERO-G2-08 | 索引别名 | 宫廷/汉服特供 | 宫廷/汉服特供:探海(LINE)、Attitude 后吸腿(LINE)、Fall&Recovery(地面段)、刀片裙单手侧悬 720°(TURN, C) |
 | HERO-G2-09 | 索引别名 | 绝世舞姬补充(VFX/概念 Hero,源视频 2 | 绝世舞姬补充(VFX/概念 Hero,源视频 2026-10 反推):火环旋转(裙摆化光带环绕,+orbit 同速环绕)/ 凤凰翼展开(背后金翼随双臂展开,back view)/ |
 | HERO-G3-TECH | 索引别名 | Hero Lock 写法·技术型 | 平转末圈稳轴 → 最大斜向延展 → 重拍锁定 0.3s → 释放 |
 | HERO-G3-POPPING | 索引别名 | Hero Lock 写法·Popping 型 | wave → full-body hit → Dime Stop Lock → release into groove |
@@ -44,4 +46,4 @@
 | HERO-CHAIN-A14 | 索引别名 | Hero 候选链·头顶比心 8 拍招牌链 | 宅舞全曲记忆点：辨识度 > 难度（见 G2） |
 | HERO-CHAIN-D5 | 索引别名 | Hero 候选链·祝福三连 | 多人 BLESSING 招牌 |
 
-共 31 条（原编号 12，索引别名 19）。
+共 33 条（原编号 14，索引别名 19）。

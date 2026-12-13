@@ -3,6 +3,7 @@
 > **字段族说明（2026-12 补）**：本库历史提示词正文以 `integrated_multimodal_description` 为主，它们是 **T2VA / I2VA** 写法的成品（单图开局或纯文字），**不是 Ref2VA 模板**。做多人参考、动作迁移、编舞复刻这类 Ref2VA 任务时，必须改写为六段：`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`，并给每张 `<Picture N>` 标关系词；原正文可作为动作与镜头描述素材抄，但字段结构不能照抄。
 
 > **版本记录**
+> Rev.1.15|2026-12-13|G 章新增 **G6 刀片裙单手侧悬 720°**(用户教程+Segment 02 原始提示词提炼):四阶段入旋(垂直站→冠状面开腿→单掌前侧方侧悬→四步防穿模起身)、腰固定整圆裙盘拓扑、非对称斜线、H3 实现度 C 与降级方案;G2 宫廷/汉服特供、G4 HERO-09 同步登记。未实拍验证。
 > Rev.1.14|2026-11-28|batch7 首批整片档案入库(进行中):30/57 片入报告库单文件版(BATCH7_单文件版_D016-D066_首批30片.md,350KB),缺号 27(D023/D030/D032/D036/D037/D040/D041/D044/D047-D051/D053-D056/D058-D061/D067-D072)由 D/E/F 串行组续产;**Dxxx-Ayy 档案内动作编号制首批落地**(动作索引表,编号未进正文);BPM 全部 onset_probe 实测+置信分层(高置信例:D024 74/D033 147/D043 129-130/D064 128;低置信或散板拒写数值例:D020/D066/D021≈105);AIGC 三档帧证据:AI 高置信 1(D019 古风成人礼·纹样漂移实锤)、混合 2(D020 猫女女仆 POV/D035 涂山小玉·合成扇层)、其余实拍+滤镜分档;长片拆段:D028 直拍 194.5s 拆 13 段/D038 商场直拍 189.5s 拆 13 段(段内时钟归零/音乐连续/需用户供图1)、D025 绸扇舞 107.5s 拆 8 段/D039 云裳谣 92.8s 拆 7 段;新语汇:麦克风支架 Limbo/D027、画外第二人持猫爪手套归属判据/D042、瓷面跳变混合档/D020、拆段 hand-off state 双写;反推全程未切割(切割仅音频创作任务)
 > Rev.1.13|2026-11-27|整片档案内动作编号机制(用户定稿,补全 Rev.1.12):整舞编排不变,但档案内**每条动作仍分配编号**——**档案内编号 `Dxxx-Ayy`**(D=报告库档案卷号,A=卷内动作序号,变体加小写字母如 A3b),如 D016-A3;每条编号=一个 2-8 拍完整编舞单元,带入态/出态+十要素展开+`- H3:` 可粘贴行,登记在档案「动作索引表」;全库引用带卷号(D016-A3→D009-A2)故无冲突,拼舞链位写法沿用 K 编号时代用法;**H3 正文纪律不变:编号不进提示词正文,须展开为可执行描述**;存量 D001-D015 不回填,按需补编;使用规则第 10 条同步修订。**路由(用户定稿):多人舞蹈反推以《H3 视频动作迁移 Skill Rev2》(h3-dance-video-reconstruction)写法为主——分轨拆解/身份映射/Ref2VA 六段;单人与 MV 反推沿用原管线(video-to-h3-prompt/minimax 双 skill+JSON 方法论)完全不变;三条路线入库格式统一(整片档案+Dxxx-Ayy),写法分流、格式不分流**
 > Rev.1.12|2026-11-17|入库管理机制变更(用户定稿):**新收入库的反推内容不再拆分为单链 K 编号存储**,一律按「反推视频文件完整总结」整片档案管理(全程时间轴+片型/人物档案+BPM onset 实测+AIGC 判定+完整提示词全文,参照报告库 REPORT_TEMPLATE v2/D 系档案格式,入 reports/);K 章既有 K1-K518 封账不变、存量链照常取用;使用规则新增第 10 条「整片档案制」
@@ -899,7 +900,7 @@ The performer never behaves intoxicated.
 - Popping/Locking:Hit&Dime Stop(A)、Waving(A)、Lock-Point-Lock(A)、Scoo Bot(A)
 - Waacking/Vogue:Double Waack→Line→Pose(A)、Dip(A/B)、Hand Performance(A)
 - K-pop/宅舞:Point Choreography(签名手势)本身就是 Hero——**辨识度>难度**
-- 宫廷/汉服特供:探海(LINE)、Attitude 后吸腿(LINE)、Fall&Recovery(地面段)
+- 宫廷/汉服特供:探海(LINE)、Attitude 后吸腿(LINE)、Fall&Recovery(地面段)、刀片裙单手侧悬 720°(TURN, C)
 
 - 绝世舞姬补充(VFX/概念 Hero,源视频 2026-10 反推):**火环旋转**(裙摆化光带环绕,+orbit 同速环绕)/ **凤凰翼展开**(背后金翼随双臂展开,back view)/ **影子分身**(白墙双影同舞)/ **水面倒影手**(俯拍指尖破倒影)/ **水下旋转**( fabric 漂浮慢旋)/ **俯拍漂浮收尾**(花池慢旋定帧)。全部属 S 级实现难度:H3 用"裙摆光带/翅膀合成/影子"等描述词可达形似,水下与倒影建议整段概念化处理。
 ### G3. Hero Lock 写法(秒级窗口,三种型)
@@ -914,6 +915,7 @@ The performer never behaves intoxicated.
 - HERO-04 Ballet:Prep→Plié→Takeoff/Turn→Extension→Apex→Controlled Finish→Hero
 - HERO-06 Popping:Groove→Isolation→Wave→Tutting→Hit→Dime Stop
 - HERO-08 宅舞/K-pop:Travel→Isolation→Point Choreography→Accent→Signature Shape→Hero Lock
+- HERO-09 刀片裙地面旋:垂直站→屈膝蹬地→冠状面开腿→单掌前侧方侧悬→720°→裙盘→收腿→裙垂腰周→脚落裙外→躯干最后起
 
 ### G5. Hero 价值公式与选型纪律
 `Hero 价值 = 技术含量 × 辨识度 × 音乐峰值 × 镜头可读性 × 生成稳定性`
@@ -921,7 +923,32 @@ The performer never behaves intoxicated.
 - Grand Jeté / 探海系:视觉顶级,需前后链加固
 - Windmill/Flare/Airflare(C/S):真实性风险最高,偶像团舞默认禁用
 - 每支舞 Hero 数量:2-4 处,分布 30%/50%/70%/90% 进度;**绝不为"更多"而加**
-- 汉服项目选型:LINE(探海/Attitude/High Release)+ TURN(Pirouette/平转)+ ACCENT(Point&Lock/Dime Stop)为主;AIR 用小跳级;FLIP/C/S 禁用
+- 汉服项目选型:LINE(探海/Attitude/High Release)+ TURN(Pirouette/平转)+ ACCENT(Point&Lock/Dime Stop)为主;AIR 用小跳级;FLIP/C/S 默认禁用;用户明确点名的 C 级特殊 Hero(如 G6 刀片裙)按 C 级检查+降级方案放行,不默认推荐
+
+### G6. 刀片裙单手侧悬 720°(Blade-Skirt One-Hand Oblique 720 · TURN/FLIP 混合 · Hero · H3 实现度 C)
+
+> 来源:用户 2026-12-13 提供教程 + Segment 02 原始提示词(军帐、80 BPM、20 拍、45s 续接版)。本条把"裙摆炸成竖立圆盘"的单手地面 720° 抽成可复用 Hero;原始 45s 全文不复制,只保留可执行机制。未实拍验证,按 C 级处理。
+> 完整教程与九坑速查:`hero-actions/G6-blade-skirt-one-hand-720.md`。
+
+**一句话**:人先垂直站立,靠屈膝蹬地和双腿沿冠状面张开把角动量甩出来,再以单掌前侧方为唯一支点,把身体变成非对称斜侧悬空,绕腕→肩→胯的近垂直轴转满 720°;腰固定的整圆多层裙被离心力甩成竖立朝镜头的花瓣盘,身体只走圆心中空区;最后按"收腿→裙在腰周垂落→脚落裙外→躯干最后起"四步退出,绝不从裙里穿出。
+
+- **Hero 定位**:TURN + 地面支撑;技术峰值=第二圈完成、裙盘最大、身体仍保持非对称斜线;不是"摆一个后弯桥式"。
+- **入态**:双脚在髋下、双腿垂直地面,重心居中;水袖垂在体侧,视线平视;从上一段延续,不重置成新姿势。
+- **四阶段(缺一不可)**:
+  1. **垂直站立**:双腿垂直地面,正常站;屈膝下沉,支撑脚承重,撑地手向下前方摆,另一手向侧后打开做配重。
+  2. **冠状面张开侧倒**:蹬地脚推地,双腿沿冠状面从垂直向外打开;身体侧倒,角动量在这一步积蓄。禁止从站立直接跳进悬空转。
+  3. **单手撑地 720°**:单掌在身体前侧方(anterolateral,绝不放到身后)落地,手臂伸开,肩叠在腕上;身体离地成非对称斜侧悬空——近腿沿身体线向上伸直、远腿弯曲收近,头沿脊柱垂向地面、看撑地手;绕腕→肩→胯近垂直轴连续转两整圈;腰固定裙盘竖立朝镜头。
+  4. **四步防穿模起身**:收腿(沿原半径回) → 裙在腰周垂落(不蒙头、不裹上身) → 脚先落到裙摆外 → 掌压地、躯干最后起 → 裙在腿周自然垂落。
+- **动力与轴线**:动力=蹬地+冠状面摆腿+肩胯反拧;不是手臂硬拽、不是头先走。支点=单掌前侧方;轴=腕→肩→胯;重心始终由撑地臂支撑,禁止零重力漂浮。
+- **裙摆拓扑**:裙=固定在腰的一圈布,只占外圈;身体只在圆心中空区;四肢不穿面料。旋转时离心力把裙从腰向外甩成 360° 花瓣盘;因为身体侧倒,盘面近乎竖立、正面朝镜头。惯性级联=骨盆→腰头→内层→中层→外摆。
+- **镜头**:WIDE + LOW,相机贴近地面,eye-level 到略仰,正面;完整装下人和圆盘;侧倒时相机随身体略降,起身略升;严禁俯拍/高角度(会把圆盘压平、人拍没)。慢落签名段相机完全静止。
+- **表情**:旋转时头垂向地面,表情平静专注、带一点超然;不笑、不龇牙、不做夸张反应。音乐越暴烈,舞者越静。
+- **H3 实现度 C**:单手地面 720° + 大裙摆防穿模属于高风险地面技巧;先按本条生成,出片后检查三处——(1) 是否真的从垂直→冠状面张开→侧倒,而不是直接飘起;(2) 是否单掌前侧方支撑、非对称斜线,而不是对称后弯桥式;(3) 起身是否收腿→裙垂腰周→脚落裙外→躯干最后起,而不是从裙里顶出。任一处失败,降级为"单掌侧悬 360° + 裙盘半开"或"站立平转 2 圈 + 裙摆展开",不要用更多形容词硬修。
+- **H3 可粘贴行(核心 4 拍,英文)**:
+`Standing with both legs vertical under the hips, she bends her knees, sinks weight into the support leg, and pushes off so both legs open along the coronal plane away from vertical; the body tips sideways and ONE palm plants anterolaterally — beside and slightly ahead, never behind — as the only ground contact, shoulder stacked over the wrist. She lifts into an ASYMMETRIC oblique side-suspended line: near leg extended up along the body line, far leg bent and drawn in, head dropping toward the floor, gaze down — NOT a backbend bridge, NOT prone, NOT two parallel legs. From this line she spins a complete 720° around the near-vertical axis planted wrist → shoulder → hip, the waist-fixed full-circle multi-layer skirt blooming into an upright, camera-facing petal disc, body moving only through its hollow center, limbs never cutting the fabric. Then a strict clipping-free recovery: retract the raised leg along its original path, let the skirt fall around the waist, land both feet clear outside the hem, press the palm, and only then rise the torso last.`
+- **负面锁定**:正文不命名颜色(颜色全归 `<Picture 1>`);全片只此一次地面旋,不随机加转;禁止站立直接进旋;禁止对称后弯桥式/俯卧;禁止双手撑地/手在身后;禁止双腿平行;禁止头后仰看天;禁止俯拍/高角度;禁止零重力漂浮;禁止裙蒙头/裹上身/向内塌/脚踩布;禁止在签名慢落段快动或移动相机。
+- **九坑速查**:①后弯桥式/胸朝天 → 非对称斜侧悬空;②手在身后 → 手在前侧方;③双腿平行 45–60° → 一腿向上伸直、一腿弯曲侧开;④头后仰看天 → 头沿脊柱垂向地面、看撑地手;⑤水平圆盘+高空俯拍 → 竖立朝镜头圆盘+贴地平视微仰;⑥站立直接进旋 → 垂直站→冠状面张开→侧倒→才转;⑦裙内塌同时起身 → 收腿→裙垂腰周→脚落裙外→躯干最后起;⑧零文字锁图 → 图1主锁 + 一行运动学短锚点;⑨正文写颜色纹样 → 颜色全部归图1,正文不命名颜色。
+- **原始 45s 续接段的音乐位(仅该来源)**:80 BPM,20 拍;beat 21 strong 进旋,21–24 完成 720°+四步回收;25–28 双袖开花;29–32 快速圆场;33–36 点翻身;37–40 签名极慢下落(音乐全奏高潮后鼓点抽空,只留一声长埙)。换曲时只保留"4 拍核心",其余按新曲重排。
 
 ---
 
