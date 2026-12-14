@@ -241,7 +241,7 @@ Read the segment as a design, section by section:
 - **Authority first**: open with reference authority and the target visual mode.
 - **Engine and in-state**: state the persistent dance engine and the segment's in-state.
 - **Body before labels**: write the segment's movement as executable, continuous body mechanics — where the weight is, what the hands do, how the spine travels, how one motion hands over to the next — fusing library mechanics, adaptations and original movement into the dance this segment performs. Library chain IDs stay in the composition for traceability; the body never needs one.
-- **身份归参考，风格独立成块**: `<Picture N>` only declares the visual source and its role; `<Subject N>` only declares the subject and its preservation relation. Dance style (tempo, genre, dynamics, gesture character) goes in a separate choreography block that explicitly governs movement only; the camera block governs capture only. Style and identity must not be compressed into one sentence, because a genre label next to `the woman shown in <Picture N>` can be read as costume, makeup, hairstyle or era direction. `modern` is removed when it functions as an era/look adjective — write the movement quality (fast contemporary/K-pop choreography), not a modern-styled person. The style block sets movement tendency; the beat-level action chain below it still carries the executable choreography.
+- **Identity comes from references; dance style gets its own block.** `<Picture N>` declares the visual source and its role; `<Subject N>` declares the subject and its preservation relation. Tempo, genre, dynamics and gesture character belong in a separate choreography block scoped to movement (`This style governs choreography and movement only.`); camera language stays in the camera block. Do not fuse movement-style labels into the Picture/Subject identity sentence, where they can be read as costume, makeup, hairstyle or era direction. Whether a particular style term is actually leaking into appearance is a render-based review judgment, not a fixed banned-word list: when it does, move it into the movement block or rewrite it as an observable movement quality. The style block sets tendency; the beat-level action chain still carries the executable choreography.
 
   Canonical separation (place the named blocks inside the active description field — `detailed_description` for Ref2VA, the integrated body otherwise — or use the workflow template's supported block names):
 
@@ -257,7 +257,7 @@ Read the segment as a design, section by section:
   Real-time, genuinely fast cute K-pop fusion choreography. Use sharp, playful idol-style movements, crisp rhythmic accents, and clean, energetic transitions. This style governs choreography and movement only.
   ```
 
-  Do not regress to a fused opening such as `Real-time, genuinely fast modern cute K-pop fusion performed by the woman shown in <Picture 1>`.
+  Do not make the identity reference the performer clause of a fused style sentence (`<tempo/genre labels> performed by the woman shown in <Picture N>`).
 - **One clock**: body movement and camera trajectory share one absolute local timeline, so a camera change lands on the beat that caused it.
 - **Peak and recovery**: name the segment's main peak and its recovery explicitly; a window that ends mid-action ends there because that is the intended hand-off state.
 - **Outgoing state**: close with the exact outgoing physical state, except for the final segment.
