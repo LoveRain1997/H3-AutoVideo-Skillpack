@@ -1,12 +1,12 @@
 {
   "package_id": "h3-autovideo-skillpack",
-  "package_version": "0.28.0",
+  "package_version": "0.28.1",
   "release_channel": "main",
   "architecture": "Portable Core first: scripts/h3av.py works in any Agent host; host hooks are optional adapters only. Four isolation layers (L0 official / L1 user knowledge / L2 project / L3 local environment).",
   "git": {
     "repository": "LoveRain1997/H3-AutoVideo-Skillpack",
     "ref": "main",
-    "source_commit": "5d4a215",
+    "source_commit": "d5b15ac",
     "_note": "source_commit = the release source baseline this version describes; updated at release build time. The packaging commit itself is always one step ahead (self-reference is impossible). Consumers read source_commit; the legacy 'commit' key was removed."
   },
   "min_core_version": "1.0.0",
