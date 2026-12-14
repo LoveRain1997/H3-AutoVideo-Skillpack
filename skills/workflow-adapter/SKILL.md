@@ -3,7 +3,7 @@ name: workflow-adapter
 description: Analyze a user-supplied ComfyUI API-format workflow and produce the image_map / video_map contract for project.json. Use when mapping user-provided image or video workflows; never invent node IDs.
 ---
 
-# workflow-adapter —— 用户自带图/视频工作流 → 映射契约
+# workflow-adapter —— 用户自带图/视频工作流 → 映射合同
 
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
@@ -18,7 +18,7 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 5. **时长/帧数**：如果工作流时长是帧数而非秒，映射写 `{"node":"<id>","field":"value","source":"seconds","transform":"seconds_to_frames_17k5"}`（脚本自动 17k+5 对齐）；否则 `transform` 省略。
 6. **不确定就留空**：映射字段必须真实存在；脚本 `--check` 会把指向不存在节点的映射当场报错。**编造映射是本 skill 唯一死罪。**
 
-## Runner 行为契约（写 project.json 前必读）
+## Runner 行为合同（写 project.json 前必读）
 
 映射的形状对不等于跑得起来。下面是 `runner/run_all.py` 与两份校验器的实际行为，原先只能读源码确认，这里直接列出（2026-12-05 实测）：
 
@@ -37,7 +37,7 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 | `run_all.py --config <file>` 指定工程文件（缺省 project.json）；状态文件 `.run_state.json` 仍是任务目录级共用 | 只跑某几段可直接给 `--segments S01,S05`（或 `--from-seg` / `--to-seg`），也可另存一份只含这些段的工程文件；构建配置的 `variants` 会生成它 |
 | 分辨率节点 `ResolutionSelector` 的实测取值：1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9 八个比例，清晰度 0.1 到 16.0 MP | 取值已写进 `tests/fixtures/build-config/build-config.dance.example.json`（测试夹具，不是模板）；模板会检查 `output` 里的取值落在 `capabilities` 声明的范围内。**声明了画幅 / 清晰度就必须把 `aspect_ratio` / `megapixels` 映射到该节点**，否则构建期报「没接到分辨率节点」 |
 
-以上契约已固化在 `templates/build.py`：写 `task/build-config.json` 时不必重新推导，配置写错会在构建期被拦下（契约见 `skills/python-script-generator/references/build-config.md`）。
+以上合同已固化在 `templates/build.py`：写 `task/build-config.json` 时不必重新推导，配置写错会在构建期被拦下（合同见 `skills/python-script-generator/references/build-config.md`）。
 
 ## 参考
 

@@ -30,7 +30,7 @@
 
 ## Codex / Claude Code 等
 
-各宿主把 SessionStart / PreToolUse 等原生事件映射到同样的五个通用事件。Core 命令与用户数据目录完全一致——**跨宿主迁移不重建知识库**。Claude Code 事件名例如 SessionStart、PreToolUse、PostToolUse、Stop；Codex 按其插件 Hook 契约映射。每个适配层只做"事件转发 + 调用 Core"，零业务逻辑。
+各宿主把 SessionStart / PreToolUse 等原生事件映射到同样的五个通用事件。Core 命令与用户数据目录完全一致——**跨宿主迁移不重建知识库**。Claude Code 事件名例如 SessionStart、PreToolUse、PostToolUse、Stop；Codex 按其插件 Hook 合同映射。每个适配层只做"事件转发 + 调用 Core"，零业务逻辑。
 
 ## 关闭适配层
 

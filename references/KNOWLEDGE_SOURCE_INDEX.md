@@ -193,7 +193,7 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 **Local file:** `references/film-directing-knowledge/README.md`（索引）
 
 **Cards:**
-- `DIRECTING.md` — P0A/P1 全片判断：Spine、戏剧块、支点、类型契约、视点与形式、导演声明
+- `DIRECTING.md` — P0A/P1 全片判断：Spine、戏剧块、支点、类型合同、视点与形式、导演声明
 - `GLOSSARY.md` — 术语操作表：术语名、定义指向、本包落点
 - `BLOCKING.md` — 短剧空间调度与舞蹈空间关系：场景基线、关系线、遮挡、位移触发
 - `ACTING.md` — 表演与情绪导演：目标、障碍、动作、调整、潜文本与舞蹈表情

@@ -28,14 +28,14 @@
 | 根 SKILL.md | 有 frontmatter（name + description） | SKILL.md 格式 | ✅ 天然兼容 |
 | 11 个子 skill | 改造前 7 个缺 frontmatter，**现已全部补齐** | name + description（含 Use when… 触发条件） | ✅ 已修复 |
 | 执行引擎 | 纯 Python 标准库 `run_all.py` | 插件需 TS/Node | ⚠️ 不能写成插件，但 skill 正文可引用 Python 脚本 |
-| 产物契约 | JSON/MD 文件 | 文件契约无冲突 | ✅ 兼容 |
+| 产物合同 | JSON/MD 文件 | 文件合同无冲突 | ✅ 兼容 |
 | 编排链 | 8 个 skill 顺序编排 + 审核门 + 断点续跑 | 单个 Tool 是一次调用 | ⚠️ 塞进一个 Tool 会丢失编排/续跑能力 |
 | 分发 | GitHub 仓库 | skill 目录复制；bundle 需 manifest | ✅ 用安装脚本分发即可 |
 
 ## 结论与推荐路径
 
 **不做**：把整个创作链包装成 `ctx.tools.register` 的 Tool 插件。
-理由：创作链依赖 8 个 skill 的分层编排、强制审核门、长时 Python 子进程与文件契约；Tool 化会破坏这些能力，且官方处于破坏性变更期，迁移成本大于收益。
+理由：创作链依赖 8 个 skill 的分层编排、强制审核门、长时 Python 子进程与文件合同；Tool 化会破坏这些能力，且官方处于破坏性变更期，迁移成本大于收益。
 
 **做（已实施）**：轻量 Skill 兼容——
 1. 给全部 11 个子 skill 补齐 `name` / `description`（含 `Use when…` 触发条件），与 WorkBuddy skill 格式双重兼容。

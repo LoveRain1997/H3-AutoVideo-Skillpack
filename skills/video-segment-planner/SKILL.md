@@ -21,7 +21,7 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 
 | 字段 | 内容 |
 |---|---|
-| `id` / `seconds` / `audio_file` | 契约必填（喂 runner） |
+| `id` / `seconds` / `audio_file` | 合同必填（喂 runner） |
 | `beats` / `lyric_events` | 段内节奏点与字位（卡点用；无歌词则空） |
 | `choreography_summary` | 本段动作链摘要（能量/重心/主肢体） |
 | `camera_summary` | 本段镜头（类型+幅度+速度，一切一个运镜） |

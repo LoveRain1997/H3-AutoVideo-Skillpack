@@ -1,6 +1,6 @@
 ---
 name: h3-autovideo-skillpack
-description: 统一创作 Skillpack（故事开发 + 舞蹈 MV + 短剧视频 + 动作迁移 + Galgame 视觉小说，AI 自动判断意图）。故事开发把一句话/人物/世界观发展为小说、短剧剧本或互动故事方案，不写镜头与提示词；视频模式由用户提供素材；执行引擎二选一——ComfyUI（用户自带 API 工作流，AI 分析/设计/映射）或 Tela（包内单节点参数模板，Runner 直连引擎）；引擎锁定不等于模型锁定：AI 按 Job 在 Ref2VA / FL2VA / pi-H3 等模型路线间选择，决定 checkpoint、Adapter、LoRA 与采样，再由脚本验证本机可行性；单文件 Runner 调用 HTTP API 产成分段与合成视频；动作迁移把源视频动作反推为可执行 H3 计划；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。不出图像分镜（短剧必出文字版导演镜头设计）、不实现执行引擎、不硬编码节点 ID。
+description: 统一创作 Skillpack（故事开发 + 舞蹈 MV + 短剧视频 + 动作迁移 + Galgame 视觉小说，AI 自动判断意图）。故事开发把一句话/人物/世界观发展为小说、短剧剧本或互动故事方案，不写镜头与提示词；视频模式由用户提供素材；导演意图先固化为中间表示（IR），再编译（lowering）成逐 Job 的 H3 提示词。执行引擎二选一——ComfyUI（用户自带 API 工作流，AI 分析/设计/映射）或 Tela（包内单节点参数模板，Runner 直连引擎），由能力请求与解析结果选择；引擎锁定不等于模型锁定：AI 按 Job 在 Ref2VA / FL2VA / pi-H3 等模型路线间选择，决定 checkpoint、Adapter、LoRA 与采样，再由脚本验证本机可行性；单文件 Runner 调用 HTTP API 产成分段与合成视频；动作迁移把源视频动作反推为可执行 H3 计划；Galgame 使用独立零依赖 Python 标准库启动器 + 浏览器原生 UI，可选 ComfyUI 后台图片预生成。阶段边界由静态检查与准入拦截，回执与来源凭证固定；不出图像分镜（短剧必出文字版导演镜头设计）、不实现执行引擎、不硬编码节点 ID。
 ---
 
 # H3 AutoVideo Skillpack（故事开发 + 舞蹈 + 短剧 + Galgame 统一包）
@@ -43,7 +43,7 @@ python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 
 `--engine` 在**建工程时**选择一次：`comfyui` 不探测直接写；`tela` 仍要过四道能力门，不可用时创建直接失败（退出码 2），不留下半成品工程，也不静默换成 ComfyUI。`auto` 只允许作为创建时的能力路由入口，落盘必须是具体引擎；构建/Runner 不再接受 `auto`。无人值守且授权 AI 按能力门选型时，用 `--engine auto --accept-route`：`engine_lock` 记 `selected_by=capability_route_accepted`、`authority=CAPABILITY_ROUTE`、`status=CONFIRMED`，不冒充“用户显式指定”。如果只用 `--engine auto` 建了工程，锁是 `PROVISIONAL`，正式生成前必须由用户显式确认一次：`python scripts/h3av.py project engine confirm <工程目录>`；该命令会重跑引擎能力门，把 `build-config.json` / `project.json` / `creative_context.json` 三处锁一起推进到 `CONFIRMED`，并追加路由历史。`project engine refresh --yes` 也会在重检能力门后同步重建锁；已 `CONFIRMED/READY` 的工程只报告、不改 active。`engine_lock` 记录 `selected_by / selected_at / reason / capability_snapshot_sha256 / workflow_sha256`，旧工程无锁时标 `legacy_engine_unconfirmed`，下一次生成前必须确认一次。
 
-工程内的 `H3AutoVideo.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时契约是：无参数 = 构建 + 生成，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
+工程内的 `H3AutoVideo.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时的约定是：无参数 = 构建 + 生成，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
 
 两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程可用**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，CLI 只显示、不重新解析。
 
@@ -127,7 +127,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | `AGENT_START_HERE.md` 对应路线小节 → 路线内的 skill | 各路线小节 |
 | 真正出片（要跑生成任务） | `FIXED_PIPELINE.md` P0–P7 | P0–P7 |
 | 人类入口与运行参数（一键启动菜单、`run_all.py` 旗标、段间休息、官方超分） | 本文件「人类入口：一键启动 + CLI」节 + `USAGE.md` | CLI 是唯一执行入口 |
-| 交付物格式、目录结构、文件命名 | `EXPECTED_OUTPUT.md` + `PROJECT_SCAFFOLD.md` | 交付契约 / 命名规范 |
+| 交付物格式、目录结构、文件命名 | `EXPECTED_OUTPUT.md` + `PROJECT_SCAFFOLD.md` | 交付合同 / 命名规范 |
 | 知识引用与溯源（读取策略、三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + `AGENT_START_HERE.md` §二/§三 | 协议 / 铁律 |
 | 环境缺失（没装 ComfyUI、缺插件、缺模型、缺 Tela） | `COMFYUI_SETUP_GUIDE.md` / `TELA_SETUP_GUIDE.md` | 安装引导 |
 | 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
@@ -189,11 +189,12 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 - `runner/run_all.py`：单文件 Runner，同时服务 ComfyUI 与 Tela 两条通道。
 - `skills/cf-workflow-analyzer` / `skills/workflow-adapter`：分析用户导出的 API 工作流（界面格式先纠正），沿连线验证输入/输出/参数，写映射；确认不了就留空报错，不编造。
-- `EXPECTED_OUTPUT.md`：**强制交付契约**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
+- `EXPECTED_OUTPUT.md`：**强制交付合同**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
+- `TERMINOLOGY.md`：文案用词的唯一权威（IR、编译、合同、静态检查、门禁、回执、来源凭证、准入、能力解析等）；新写或改写的文档先对照它。
 - `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：舞蹈提示词定稿前的 10 项结构自检清单；非阻断，不是 G1/G2/G3，不能替代 `task/prompt-audit.md` 的独立一致性审计；缺动作库诚实降级。
 - `skills/video-reverse/SKILL.md`：动作迁移反推强制协议；参考视频复刻或换人必须先反推再写提示词，禁止凭空创作动作。
 - `skills/drama-director/SKILL.md`：短剧导演规划层（AI 原生导演）；计划写完后直接读用，**不需要结构门或 approved**；一个 Job 可承载一个或多个真实镜头，装不下就拆段，不压缩。
-- `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、契约与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
+- `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、合同与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
 - `--check` 输出 `workflow-capability.md`（比例/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调-固定-不明状态）与输出配置摘要，供用户核对。
 
 ## 硬边界
@@ -208,5 +209,5 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 - **素材路径不得自行猜测**：用户没明确给出图片/音频/工作流的路径时，必须询问并让用户确认；**禁止**自行到任何本地目录或历史任务里挑一张图当作「图 1」。即使用户说「只输入图 1」，也必须先复述「图 1 = 哪个具体文件」并得到确认。**沉默不算确认**：提问没有等到回答，就停在这里，不写任何产物，也不要把自己列的某个选项当成用户的答案。
 - **生成前必须停一次**：提交任何脚本/ComfyUI/Tela 任务之前，必须向用户输出本次配置摘要——使用的 API 工作流文件名与工作流/模型名称（至少 UNET/LoRA/CLIP 文件名；Tela 引擎则是 Tela 模板名与 checkpoint / 量化 / LoRA 文件名、通道）、参考图路径、音频路径、分段计划、提示词产物路径——并等待用户明确确认。**用户没有明确要求运行，就不得启动脚本或提交任务。**
 - **当前 API 必须显式告知**：每轮准备阶段都要说清「当前用哪份 API / 哪个工作流 / 哪些模型文件」，不能只在 project.json 里记着。
-- 用户要求停止时，除了终止本地 Runner，还要按各引擎的停止契约收尾（ComfyUI `/interrupt` 并清队列；Tela 删排队任务并关启动窗口），详见 `FIXED_PIPELINE.md` P7。
+- 用户要求停止时，除了终止本地 Runner，还要按各引擎的停止约定收尾（ComfyUI `/interrupt` 并清队列；Tela 删排队任务并关启动窗口），详见 `FIXED_PIPELINE.md` P7。
 

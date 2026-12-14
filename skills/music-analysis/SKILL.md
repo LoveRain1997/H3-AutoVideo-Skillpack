@@ -124,10 +124,10 @@ If there is no supplied music reference:
 | 纯音乐无歌词 | `tools/audio-lyric-splitter/scripts/analyze_audio.py` 测 BPM/首拍 → 按乐句/间奏结构分段（manifest 无 lyric_events） |
 | 没有音乐 | 不跑分段；不编造 bpm/歌词/<Audio N>（纯文本节奏设计） |
 
-产出 `cuts_manifest.json` 契约：`meta`（bpm/beat_sec/bar_sec/first_downbeat_sec/…）+
+产出 `cuts_manifest.json` 合同：`meta`（bpm/beat_sec/bar_sec/first_downbeat_sec/…）+
 `segments[]`（`beats[{local,global,k,accent}]` 段内节奏点、`lyric_events[{text,local_start,
 local_end,…}]` 字位）。该 manifest 直接喂 python-script-generator（segments 与
-`{id, audio_file, seconds}` 对齐（Runner 契约字段是 seconds，不是 duration），beats/lyric_events 进 H3 提示词的卡点与字位描述）。
+`{id, audio_file, seconds}` 对齐（Runner 合同字段是 seconds，不是 duration），beats/lyric_events 进 H3 提示词的卡点与字位描述）。
 
 切割规格（H3 业务默认）：每段目标 12.5s（10–15s，`--min/--max/--target` 按业务 profile 传入），**绝不切断唱句**、切点落气口并贴近节拍——
 节拍对齐永远让位于"不切词"。ASR 草稿未人工校对禁止实切。

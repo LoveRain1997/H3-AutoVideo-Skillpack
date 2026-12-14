@@ -91,9 +91,9 @@
 | 服务日志 | `cf-server.log`（ComfyUI，覆盖）/ `tela-server.log`（Tela，覆盖） | — |
 | Runner 状态 | `.run_state.json` | — |
 
-- **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。Tela 模板下 `video_input` 只指向 `ref_video_0`（动作引导 / 普通参考视频）；自动 `chain_last_frame`（末帧续接）已废弃。需要上一段身体状态时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作普通参考；单一任务内的长镜头用 `windowed_long_video`，跨 Job 同步音画延续才用 ComfyUI AddGuide。见 `skills/python-script-generator/references/tela-engine.md`。
+- **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 合同一致，不得改名。Tela 模板下 `video_input` 只指向 `ref_video_0`（动作引导 / 普通参考视频）；自动 `chain_last_frame`（末帧续接）已废弃。需要上一段身体状态时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作普通参考；单一任务内的长镜头用 `windowed_long_video`，跨 Job 同步音画延续才用 ComfyUI AddGuide。见 `skills/python-script-generator/references/tela-engine.md`。
 
-- **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 契约一致，不得改名。
+- **video_map 字段名固定**：`prompt/seconds/audio_input/video_output/video_input`，与 Runner 合同一致，不得改名。
 - **project.json 铁律**：它是产物不是源文件。改提示词→改 `scenes.prompt_file` 指向的文件（dance/motion=`prompts/seg{nn}.md`，drama=`prompts/job{nn}.md`）；改分段→改 `cuts_manifest.json`；改图槽/音频→改 `task/build-config.json`；然后重跑 `python task/build.py`。禁止直接编辑 project.json。
 - **短剧的段就是 Job**：`task/drama/drama-plan.json` 的 `jobs[].job_id` 即段 ID（S01…），`jobs[].duration_seconds` 即段秒数。改镜头或分段 → 改 `drama-plan.json`，再重跑 `task/build.py`。
 - **禁止再造一次性脚本**（`_boot_server.py` 教训）：启动一律用一键脚本；agent 代跑等价命令见 `cf-server-bootstrap.md`。
@@ -104,7 +104,7 @@
 
 - **不设单独停止脚本**（用户明确要求，2026-12-04）：服务与 Runner 都绑在启动窗口上——**关窗或 Ctrl+C 即全部停止**。
 - `一键启动.bat`（入口壳，内容纯 ASCII；用 `%*` 把参数原样交给 ps1，ps1 再用 `$args` 交给 Runner，例如 `一键启动.bat --config project_s01_preview.json` 跑试片变体）→ `start_gen.ps1` 严格照搬 `cf-server-bootstrap.md` 三段式的输出风格：清代理 → 用 `-NoNewWindow` 把**纯 server 模式**（`main.py --disable-auto-launch`，即"纯服务模式"，不弹 UI）挂到当前控制台拉起，打印 `ComfyUI 进程 pid=...`，日志→`cf-server.log` → 轮询 `/system_stats`，打印 `服务就绪（约 Ns）` → 前台跑 `run_all.py`（实时打印时间戳进度，已完段自动跳过）→ 结束打印 `Runner 退出码=N` 并 `taskkill /T` 收掉自己拉起的服务。不要自创"在线复用/倒计时/finally"等变体（用户明确嫌弃）。
-- 关窗/Ctrl+C 即全停；唯一例外：服务是别人拉起的时候，才手动走停止契约（`POST /interrupt` + `POST /queue {"clear":true}`）。
+- 关窗/Ctrl+C 即全停；唯一例外：服务是别人拉起的时候，才手动走停止约定（`POST /interrupt` + `POST /queue {"clear":true}`）。
 - **引擎在 P1 确认并锁定，不交给启动器重选**：`project.json.engine` 是唯一运行权威。`templates/start_gen.ps1` 只把它传给 Runner；命令行 `--engine` 仅作兼容，且必须与 `project.json.engine` 相同，否则 Runner fail-fast。新工程缺 `engine` 时，构建直接失败；先回 P1 做能力确认并写 `engine_lock`。改过 `templates/start_gen.ps1` 必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
 - **模型搜索路径必须任务内自带**（教训：2026-12-04 ComfyUI 全局 `extra_model_paths.yaml` 指向空目录，导致 POST /prompt 400 `value_not_in_list`，所有模型列表为空）：复制 `templates/extra_model_paths.yaml` 到任务根，按本机实际模型目录改 `base_path`，启动参数加 `--extra-model-paths-config <任务内yaml>`。**禁止依赖全局配置**。**映射要覆盖工作流用到的每一类模型目录**：按工作流里实际出现的加载节点逐个核对（含预览用的 `vae_approx`），缺一类那一类就会 `value_not_in_list`（教训：模板没映射 `vae_approx`，`taeh3.safetensors` 找不到）。
 - **模型路径启动前硬门禁**（2026-12-06 事故转化）：`extra_model_paths.yaml` 未经验证进入 `main.py` 会让服务带空模型列表启动，故障到 POST /prompt 才暴露。三层门禁：① 构建期 `task/build.py` 复制 `tools/validate_extra_model_paths.py` 到任务 `tools/`，并跑 `--lint-only` 查未替换占位符；② 启动期 `start_gen.ps1` 在 ComfyUI 分支用发现到的 `$cfPy`（与 ComfyUI 同一 Python，自带 PyYAML）跑完整验证，检查占位符、YAML 语法（含行列号）、`base_path` 绝对路径与存在性、12 类目录映射完整性；任一失败即 `exit 1`，不创建服务进程；③ 服务 `/health` 后按 `/object_info` 核对实际注册的模型名（磁盘存在 ≠ 服务已加载）。验证器随任务复制，任务脱离 Skillpack 仓库仍可运行；Tela 分支不触发该检查。
@@ -123,7 +123,7 @@
 ## 6. 构建配置（build-config）
 
 - `task/build.py` 是模板（`templates/build.py` 原样复制，禁止手改，禁止自造构建脚本）；`task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 从段清单、提示词、音频、reference-map 与引擎能力事实生成，默认只检查。生成器缺事实会报错，不猜素材名/段数/时长/映射。
-- 契约与字段说明：`skills/python-script-generator/references/build-config.md`；schema：`schemas/build-config.schema.json`（程序合同，不是复制模板）。测试夹具在 `tests/fixtures/build-config/`，不是工程模板。Tela 版由生成器从 `templates/tela/profiles.json` 与按 `generation_strategy.mode` 选中的 `templates/tela/tela-video-{ref2va|i2va|l2va|fl2va}.json` 生成 `skillpack://` 引用，不在配置里写机器路径；规则见 `skills/python-script-generator/references/tela-engine.md`。
+- 合同与字段说明：`skills/python-script-generator/references/build-config.md`；schema：`schemas/build-config.schema.json`（程序合同，不是复制模板）。测试夹具在 `tests/fixtures/build-config/`，不是工程模板。Tela 版由生成器从 `templates/tela/profiles.json` 与按 `generation_strategy.mode` 选中的 `templates/tela/tela-video-{ref2va|i2va|l2va|fl2va}.json` 生成 `skillpack://` 引用，不在配置里写机器路径；规则见 `skills/python-script-generator/references/tela-engine.md`。
 - 模板产出 `workflow*.api.json`、`project.json`、`execution-policy.json`、`全部提示词合并.md` 与 `variants` 声明的 `project_<name>.json`；把 Runner 的提交前预检提前到构建期，末尾调用 `tools/final_format.py` 做输出格式检查（不再调用不存在的 `tools/gate.py check`）。
 - 模板不做工作流拓扑编辑、不改提示词、不碰 `run_all.py`。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘。
 - 只跑某几段：配置里写 `variants`，启动时 `一键启动.bat --config project_<name>.json`；或直接给运行参数 `--segments S01,S05` / `--from-seg S01 --to-seg S05`。Runner 不询问运行选项。

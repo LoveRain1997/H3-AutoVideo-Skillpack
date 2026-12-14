@@ -6,7 +6,7 @@ description: Analyze any ComfyUI API-format workflow JSON to identify real input
 # CF Workflow Analyzer
 
 **边界**：ComfyUI 是工作流执行服务器。你只分析它导出的 API 格式 JSON，产出
-`workflow-analysis.json`（映射契约）；执行由 ComfyUI HTTP 端完成，本 skill 不
+`workflow-analysis.json`（映射合同）；执行由 ComfyUI HTTP 端完成，本 skill 不
 运行/解释工作流、不实现节点引擎。
 
 ## 工作流（每次任务必做）
@@ -50,7 +50,7 @@ description: Analyze any ComfyUI API-format workflow JSON to identify real input
 8. **产出** `workflow-analysis.json`（schema：`schemas/workflow-analysis.schema.json`）。
    无法确认的项 `available=false` 并写明原因——**编造映射是本 skill 的唯一死罪。**
 
-## 输出契约（要点）
+## 输出合同（要点）
 
 ```json
 {

@@ -48,11 +48,11 @@ L3 不是僵硬流水线。导演可以反复调用功能 Skill；DICI 只固定
 
 ## 文件
 
-- `capability-catalog.json`：能力分类、Skill 契约、已登记实现与四维状态。
+- `capability-catalog.json`：能力分类、Skill 合同、已登记实现与四维状态。
 - `../schemas/capability-request.schema.json`：导演能力请求。
 - `../schemas/capability-resolution.schema.json`：Resolver 回答。
 - `../schemas/capability-catalog.schema.json`：目录结构。
-- `../../references/capability-abstraction/`：分类、Skill 契约、导演接口、执行边界与状态语义。
+- `../../references/capability-abstraction/`：分类、Skill 合同、导演接口、执行边界与状态语义。
 
 ## 总原则
 

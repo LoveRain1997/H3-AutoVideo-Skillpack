@@ -91,7 +91,7 @@
 
 ### 引擎退役门禁（2026-12-11 增补）
 
-产物合同回答「这次交付合不合法」，**引擎退役回答「关掉一个执行入口后还能不能干成活」**，两者不可互相替代。退役结论走独立契约 `engine-retirement-result/v1`，权威文档在 `core/quality/engine-retirement.md`。
+产物合同回答「这次交付合不合法」，**引擎退役回答「关掉一个执行入口后还能不能干成活」**，两者不可互相替代。退役结论走独立合同 `engine-retirement-result/v1`，权威文档在 `core/quality/engine-retirement.md`。
 
 - 入口：`python scripts/h3av.py engines retire check|status|evidence|stage`；`check --stage retire` 等价分流到同一门禁。
 - 三态：`parallel`（双引擎可新建）→ `converge`（只有默认引擎接新活）→ `retired`（指定引擎不再执行）。只能逐级推进，越级拒绝；回退需 `--reason`。

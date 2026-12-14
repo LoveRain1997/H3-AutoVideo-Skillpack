@@ -46,7 +46,7 @@ description: Upstream story development for H3. Turns a one-line idea, character
 
 1. 仍完成创意诊断与 **2–3 个有实质差异的方向**，写清各自核心冲突、体验、优势、代价。
 2. 仍提出那个会显著改变方向的高影响问题——只是改为自己回答。
-3. 回答必须引用用户需求、角色素材、类型契约与戏剧目标，不得用“随机发挥”代替判断。
+3. 回答必须引用用户需求、角色素材、类型合同与戏剧目标，不得用“随机发挥”代替判断。
 4. 选择最符合用户目标的方向，记录被放弃方向及放弃理由。
 5. 把关键假设、取舍、未解决风险写入 `story/00-package.md`，并标记 `decision_mode: unattended`、`user_confirmation: not_obtained`。
 6. 不得把 AI 的选择、假设或取舍写成“用户已确认”；用户之后确认时，追加确认记录，不覆盖原决策。

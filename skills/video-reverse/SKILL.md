@@ -83,7 +83,7 @@ description: Reverse-engineer a reference video into faithful, timestamped H3 pr
 
 **产物边界**：一个参考来源只留一份 `reverse-engineering/<来源>.md`（档案、证据帧、裁决、推测标注都在里面），不拆成 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json` 三份平行文件；自检结论进 `task/transfer-master.md`，不写反推中文报告。完整清单见 `core/quality/deliverables.md`。
 
-> **继承边界**：反推前先按 `references/reference-inheritance-contract.md` 写契约。
+> **继承边界**：反推前先按 `references/reference-inheritance-contract.md` 写合同。
 > 默认 `full_recreation` 只在用户明确要求「复刻/换人」时启用；否则只继承声明的维度，
 > 原案例的身份、服装、环境、道具、音乐一律禁止继承。本节保真规则是 `full_recreation` 下的专用细则。
 

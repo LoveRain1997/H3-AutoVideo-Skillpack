@@ -18,7 +18,7 @@
 
 ## 2. 三态策略
 
-写在工程根 `engine-policy.json`，契约见 `core/schemas/engine-policy.schema.json`。
+写在工程根 `engine-policy.json`，合同见 `core/schemas/engine-policy.schema.json`。
 
 | stage | 允许执行 | 允许打开/导入/备份/审计 | 含义 |
 |---|---|---|---|

@@ -93,7 +93,7 @@ python scripts/h3av.py check --project . --stage prompts
 
 **导演命题**：每场先写一句可验证的命题（`directorial_thesis`）：观众先注意到什么、何时意识到什么、最终如何重新理解人物。允许朴素方案——**固定机位、静默、慢节奏不是缺陷**；不为“有创意”强行加运动、前景、光效。
 
-**全片判断**：在命题之前先读 `references/film-directing-knowledge/DIRECTING.md`，用 Spine、戏剧块、支点、类型契约、视点与封闭/开放形式作出选择；能落进 `directorial_thesis` 的可选字段（`spine` / `type_contract` / `point_of_view` / `form` / `fulcrum`）就落，不另建导演 JSON。类型契约决定视觉与节奏基准，不是海报上的标签。
+**全片判断**：在命题之前先读 `references/film-directing-knowledge/DIRECTING.md`，用 Spine、戏剧块、支点、类型合同、视点与封闭/开放形式作出选择；能落进 `directorial_thesis` 的可选字段（`spine` / `type_contract` / `point_of_view` / `form` / `fulcrum`）就落，不另建导演 JSON。类型合同决定视觉与节奏基准，不是海报上的标签。
 
 **作品形态与故事引擎**（写入 `episode_engine`）：先判作品形态（竖屏连续 / 横屏 / 单集短篇 / 多集 / 改编 / 原创），画幅、单集时长、集数、叙事节奏、单 Job 容量是五个不同参数。单集按 开场建立期待 → 人物行动 → 升级改变观众理解 → 情绪兑现 → 集尾改变下一步期待 来设计；分清信息悬念、行动悬念、情绪悬念三种钩子；用 `expectation_ledger` 追踪承诺过的期待有没有回收，不要求每集一次反转。多集项目把整部剧的故事引擎（戏剧前提、主角驱动力、对抗机制、人物弧、长期悬念、线索账本、关系变化）写成一份独立文件，用 `series_context_ref` 记录路径和哈希，每集不复制正文。
 

@@ -124,7 +124,7 @@ Hero 数量、位置、是否分布成起伏结构由编舞决定，不设配额
 |---|---|---|
 | `SB-SEGMENT-MISSING` / `SB-MISSING` | E | 每段都有分镜；定稿必须附分镜（`SB-NOT-GIVEN` 为 I） |
 | `SB-COVERAGE` / `SB-SHOT-ID` / `SB-SHOT-RANGE` / `SB-SIZE` / `SB-SECONDS` | E | 镜头连续覆盖 `[0, seconds]`、编号顺序、起止、景别取值、时长一致 |
-| `SB-FIELD` | E | 每个镜头的交付契约字段 |
+| `SB-FIELD` | E | 每个镜头的交付合同字段 |
 | `SB-MOTION-REF` / `SB-MOTION-UNKNOWN` / `MOTION-UNCOVERED` | E | 镜头写明承载的动作；动作必须存在；每个动作至少被一个镜头承载 |
 | `SB-SHOT-UNKNOWN` / `SB-VIEWPOINT` / `SB-CAMERA-UNKNOWN` / `CAMERA-LOCK-UNKNOWN` | E/I | 构图、视角、运镜、防简化锁编号在各自目录里——不得发明编号 |
 | `CAMERA-FIELD` / `CAM-TRAJ-*` | E/I | 机位位置 / 几何 / 路径 / 终点写全；轨迹字段与窗口 |
@@ -137,7 +137,7 @@ Hero 数量、位置、是否分布成起伏结构由编舞决定，不设配额
 
 ### 5.8 结构与格式类
 
-`COMP-SCHEMA` / `COMP-STATUS` / `WORK-SCOPE` / `SEG-ID*` / `SEG-EMPTY` / `SEG-KIND*` / `SEG-ENTRY` / `SEG-RESET-REASON` / `MOTION-ID*` / `MOTION-ROLE` / `SB-SCHEMA` / `SB-SEGMENT-UNKNOWN` / `SB-EMPTY` / `SCHEMA`（jsonschema 校验）——只保证文件合乎契约。
+`COMP-SCHEMA` / `COMP-STATUS` / `WORK-SCOPE` / `SEG-ID*` / `SEG-EMPTY` / `SEG-KIND*` / `SEG-ENTRY` / `SEG-RESET-REASON` / `MOTION-ID*` / `MOTION-ROLE` / `SB-SCHEMA` / `SB-SEGMENT-UNKNOWN` / `SB-EMPTY` / `SCHEMA`（jsonschema 校验）——只保证文件合乎合同。
 
 ### 5.9 目录溯源（`check_composition.py catalogs`）
 

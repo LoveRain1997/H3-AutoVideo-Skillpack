@@ -23,7 +23,7 @@ L4 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime
 
 **能力交接只走 DICI**：领域导演需要功能 Skill 或执行层兑现时，写 `task/capability-requests.json`（能力 ID、`hard/preferred/optional`、输入资产、标准产物、下游），再运行 `python scripts/h3av.py capability resolve`。总控只检查解析结果的 `hard_blocked`、`needs_confirmation` 与 `blocked` 项，不替导演手写节点号、工作流文件名、Tela 参数或 `build-config`。跨域项目也要把能力请求写进共享 Core 的项目目录，保证换实现时导演文件不变。
 
-**跨域判断层不是一层执行**：`references/film-directing-knowledge/` 为各领域导演提供 Spine、类型契约、空间调度、表演、摄影/剪辑/声音与资产版本的共同判断；它不产出领域 JSON、不替代 L1、也不成为审批门。总控只在路由时要求领域导演读对应卡片，不亲自替他们做艺术选择。
+**跨域判断层不是一层执行**：`references/film-directing-knowledge/` 为各领域导演提供 Spine、类型合同、空间调度、表演、摄影/剪辑/声音与资产版本的共同判断；它不产出领域 JSON、不替代 L1、也不成为审批门。总控只在路由时要求领域导演读对应卡片，不亲自替他们做艺术选择。
 
 ## 1. 领域路由（primary + supporting）
 
@@ -84,7 +84,7 @@ python tools/init_creative_project.py --root <项目根> \
 
 - 不写领域计划正文（Beat/Shot/Job/编舞/关卡），不改写领域导演的创作决策；**不在故事未成立时建 Core**，故事开发归 `story-developer`，不归总控。
 - 不引入数据库、向量库、Embedding、Reranker——Core 就是项目工作区里的 JSON/JSONL。
-- 不改 Runner `project.json` 执行契约与 Galgame `galgame.json` 运行时；只在 `execution_refs` 引用它们。
+- 不改 Runner `project.json` 执行合同与 Galgame `galgame.json` 运行时；只在 `execution_refs` 引用它们。
 - 不把既有单领域任务强行拖进 Core：舞蹈 PIPELINE-G、既有短剧/动作迁移/Galgame 直连路线原样可用；Core 路线是**新增的项目化管理选项**，两条路都合法。
 - 宿主环境问题（安装/模型/知识登记）走 `scripts/h3av.py`，不在本 Skill 重造 setup 命令。
 

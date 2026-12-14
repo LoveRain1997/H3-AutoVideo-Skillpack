@@ -3,7 +3,7 @@
 DICI（Director Intent & Capability Interface）的规则文档。
 
 - `capability-taxonomy.md`：六类能力与命名规则。
-- `skill-contract.md`：功能 Skill 的六问契约与接入方式。
+- `skill-contract.md`：功能 Skill 的六问合同与接入方式。
 - `director-interface.md`：导演如何写能力请求，硬要求与降级边界。
 - `execution-boundary.md`：AI、脚本、Runner 各做什么。
 - `status-semantics.md`：四维能力状态与执行生命周期的区分。
