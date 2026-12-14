@@ -10,22 +10,22 @@ lets final_format record "h3-drama OK"; a non-zero exit is what can fail the gat
 Authority split (do not blur it):
   E_*  file-decidable facts only — field family / section order, shot syntax,
        shot count vs shot_refs, required sound fields, planning residue. These gate.
-  N_*  audit hints — a keyword was not found, a line was not verbatim, an anchor
-       text was not repeated. They never gate, and **a note is not a repair order**:
-       the AI may explain why it does not adopt one. Clearing notes by mechanically
-       copying anchor text or padding keywords damages the prompt more than the note.
+  N_*  deterministic cross-checks — a line was not verbatim, a declared anchor
+       string was not repeated, a count/budget was exceeded, an id is unbound.
+       They never gate, and **a note is not a repair order**.
 
-A keyword hit can never prove a shot works, and a keyword miss can never prove it
-fails. Art realisation, listener lip-sync, reaction trio, voiceover lip closure,
-off-screen space and "lines doing scenery" stay with the independent review.
+The script does NOT judge natural-language semantics: face readability, lip
+closure, off-screen space, device audibility, art realisation, continuity
+"feel", vague numeric wording. Paraphrase makes keyword/phrase detection
+neither a pass nor a fail; those questions belong to the independent review
+and to rendered output. Exact/anchor matching only proves a declared string
+was copied, not that the performance works.
 
   1  spoken line / invented line mismatch                       [note]
-  2  a speaking role's face is readable in the body             [note]
   5  dialogue / overall_soundscape / non_diegetic_music fields  [format]
   6  voice tags beyond declared speakers                        [note]
   7  handoff anchor text not found in opening/closing           [note]
   8  planning residue (design ids only)                         [format]
-  9  declared art channel keywords absent from the body         [note]
 
 Exit 0 = pass, 1 = errors, 2 = usage/data error.
 """
@@ -44,46 +44,6 @@ SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
 SECTION_MARK = re.compile(r"(?m)^\s*(subject_definitions|summary|retention_analysis|"
                           r"detailed_description|overall_soundscape|non_diegetic_music|"
                           r"integrated_multimodal_description):")
-OFFSCREEN_VO = re.compile(r"off-screen voiceover|voice-?over", re.I)
-LIPS_CLOSED = re.compile(r"(?:lips?|mouth)\s+(?:remain|remains|stay|stays|are|is)\s+"
-                         r"(?:completely\s+|fully\s+)?(?:closed|shut)", re.I)
-OFFSCREEN_SOURCE = re.compile(r"off-screen|outside the frame|out of frame|beyond the door|"
-                              r"from the corridor|behind the (?:wall|door)", re.I)
-DEVICE = re.compile(r"\b(phone|speaker|radio|television|tv|recorder|intercom|headset|"
-                    r"voicemail|answering machine|microphone)\b", re.I)
-CHANNEL_TOKENS = {
-    "lighting": re.compile(r"\b(lamp|window|drugstore|light|glow|flare|backlight)\b", re.I),
-    "softness": re.compile(r"\b(hard|soft|diffused|direct|rim|silhouette)\b", re.I),
-    "color": re.compile(r"\b(warm|cool|blue|sodium|white|amber|grey|gray|palette)\b", re.I),
-    "depth": re.compile(r"\b(focus|depth|sharp|blurred|defocused|falls off)\b", re.I),
-    "texture": re.compile(r"\b(grain|wet|specular|reflection|sheen|damp|rain-lit)\b", re.I),
-    "medium": re.compile(r"\b(rain|drizzle|mist|smoke|steam|wind)\b", re.I),
-}
-
-
-def declared_channels(art: dict) -> dict:
-    """通道 → (正则, 声明原文)。只认 Scene 真写了的通道。
-
-    以前这里是「六个通道全查」，Scene 只声明了光影和色彩，正文也必须出现
-    雨/雾才算过——那是拿导演没提过的东西扣分，纯噪声。
-    """
-    out = {}
-    for ch, rx in CHANNEL_TOKENS.items():
-        for key, text in (art or {}).items():
-            text = str(text or "")
-            if text.strip() and rx.search(text):
-                out[ch] = (rx, text.strip())
-                break
-    return out
-
-
-def unrealized_channels(art: dict, body: str) -> list[tuple[str, str]]:
-    """Scene 声明了、正文里一个词都没出现的通道。是否落地仍交独立评审。"""
-    out = []
-    for ch, (rx, declared) in declared_channels(art).items():
-        if not rx.search(body):
-            out.append((ch, declared))
-    return out
 
 
 class Audit:
@@ -236,9 +196,9 @@ def audit_template_stamp(jobs_bodies: list[tuple[str, str]], aud: "Audit") -> No
                           f"{first_sent[:80]!r}…；逐段手写各自的画面句，模板腔按本段实况重写")
 
 
-def audit_sound(body: str, scene: dict, expected: dict, aud: "Audit", loc: str) -> None:
-    """Sound contract decidable from the body: voiceover/off-screen/device modes,
-    soundscape and score sentence budgets, unjustified silence."""
+def audit_sound(body: str, scene: dict, aud: "Audit", loc: str) -> None:
+    """Deterministic sound-field facts: required sections, sentence budgets,
+    and a declared ambience-bed list contradicted by an explicit N/A."""
     scape = section_text(body, "overall_soundscape")
     score = section_text(body, "non_diegetic_music")
     if scape is not None:
@@ -255,25 +215,6 @@ def audit_sound(body: str, scene: dict, expected: dict, aud: "Audit", loc: str) 
         n = sentences(score)
         if n > 3:
             aud.note("N_SCORE_SENTENCES", loc, f"non_diegetic_music {n} 句，官方建议上限 3 句")
-
-    modes = {lid: (ln.get("vocal_mode") or "") for lid, ln in expected.items()}
-    any_vo = [lid for lid, m in modes.items() if m == "voiceover"]
-    any_device = [lid for lid, m in modes.items() if m == "device_playback"]
-    any_offscreen = [lid for lid, m in modes.items() if m == "off_screen_dialogue"]
-    if any_vo:
-        if not OFFSCREEN_VO.search(body):
-            aud.note("N_VOICEOVER_PHRASE", loc,
-                     f"{any_vo}: 正文没有官方句式 'says in an off-screen voiceover'；"
-                     "是否真的按旁白处理交独立评审")
-        if not LIPS_CLOSED.search(body):
-            aud.note("N_VOICEOVER_LIPS", loc,
-                     f"{any_vo}: 正文没有写明画面人物嘴唇闭合；是否真的闭口交独立评审")
-    if any_device and not DEVICE.search(body):
-        aud.note("N_AUDIO_SOURCE", loc,
-                 f"{any_device}: 正文没有点名播放设备；声源是否可辨交独立评审")
-    if any_offscreen and not OFFSCREEN_SOURCE.search(body):
-        aud.note("N_OFFSCREEN_SOURCE", loc,
-                 f"{any_offscreen}: 正文没有写明画外方向；空间关系是否成立交独立评审")
 
 
 def norm_speech(s: str) -> str:
@@ -579,18 +520,14 @@ def main(argv: list[str] | None = None) -> int:
         # the shot count must match the plan
         audit_shot_syntax(body, job, float(job.get("duration_seconds") or 0), aud, loc)
 
-        # 9 scene art: the scene must declare its channels (data). Whether the body
-        # realises them is a review judgement, so a keyword miss is only a note.
+        # Scene art declarations are structured data that must exist. Whether
+        # the body realises them is an independent-review question, not a
+        # keyword match.
         art = sc.get("art_direction") or {}
         for k in ART_KEYS:
             if not str(art.get(k) or "").strip():
                 aud.note("N_ART_MISSING", f"{sc.get('scene_id')}.art_direction.{k}",
                          "Scene 未声明该美术通道；是否成立交独立评审")
-        for ch, declared in unrealized_channels(art, body):
-            aud.note("N_ART_CHANNEL_KEYWORD_ABSENT", loc,
-                     f"Scene {sc.get('scene_id')} 声明了 {ch}（{declared[:80]!r}），"
-                     f"正文没有出现该通道的关键词；这只说明字面没对上，不说明画面没做到，"
-                     f"是否成立交独立评审")
 
         # 1 dialogue verbatim, read from the authoritative Scene clock
         expected = expected_lines(sc, job, lines)
@@ -598,13 +535,11 @@ def main(argv: list[str] | None = None) -> int:
         # 1b Ref2VA craft（guide §3/§4.2/§5/§6 的可机检规则）
         audit_ref2va_craft(body, expected, aud, loc)
         jobs_bodies.append((jid, body))
-        declared = declared_channels(art)
         stats.append({
             "job": jid,
             "scene": sc.get("scene_id"),
             "lines": len(expected),
             "line_ids": ",".join(expected) or "—",
-            "channels": f"{sum(1 for ch, (rx, _) in declared.items() if rx.search(body))}/{len(declared)}",
             "art": sum(1 for k in ART_KEYS if str(art.get(k) or "").strip()),
             "anchors": "in/out" if (job.get("handoff_in") or {}).get("prompt_anchor")
                        and (job.get("handoff_out") or {}).get("prompt_anchor") else "missing",
@@ -616,22 +551,11 @@ def main(argv: list[str] | None = None) -> int:
             if not any(norm_speech(q) == norm_speech(l["text"]) for l in expected.values()):
                 aud.note("N_LINE_INVENTED", loc, f"quoted speech not in plan: {q!r}")
 
-        # 2 face readable — only for lines spoken on screen; a voiceover or an
-        # off-screen speaker must NOT be forced to show a moving mouth. Whether the
-        # frame really reads is a review judgement; a keyword miss is only a note.
-        onscreen = [l for l in expected.values()
-                    if (l.get("vocal_mode") or ("on_screen_dialogue" if l.get("face_visible", True)
-                                                 else "off_screen_dialogue")) == "on_screen_dialogue"]
-        if onscreen and not re.search(r"\b(face|eyes|jaw|cheek|mouth)\b", body, re.I):
-            aud.note("N_FACE_NOT_READABLE", loc,
-                     "有画内台词但正文没有出现脸/眼/嘴等词；是否可读交独立评审")
-
-        # 5 sound layering: the two sound fields are required, and the sound
-        # contract (voiceover / device / off-screen / sentence budgets) is checked
+        # 5 sound fields and deterministic budgets
         for sec in ("overall_soundscape:", "non_diegetic_music:"):
             if sec not in body:
                 aud.error("E_SOUND_FIELD_MISSING", loc, f"missing {sec} block")
-        audit_sound(body, sc, expected, aud, loc)
+        audit_sound(body, sc, aud, loc)
 
         # 6 voice tags: count distinct sounding characters, not line count
         speakers = len({l.get("character_id") for l in expected.values() if l.get("character_id")})
@@ -699,30 +623,30 @@ def main(argv: list[str] | None = None) -> int:
                  "| 2 | 说话者脸部可读 | 独立评审（语义） | 待评审 |",
                  "| 3 | 听者不抢口型 | 独立评审（语义） | 待评审 |",
                  "| 4 | 反应三件套 | 独立评审（语义） | 待评审 |",
-                 "| 5 | 声音三层 | 机检（note） | "
-                 f"{'PASS' if not any(f['code'] in ('N_VOICEOVER_PHRASE', 'N_VOICEOVER_LIPS', 'N_AUDIO_SOURCE', 'N_OFFSCREEN_SOURCE') for f in aud.notes) else 'CHECK'} |",
+                 "| 5 | 声音字段、句数预算与环境床一致性 | 机检（字段/计数） | "
+                 f"{'FAIL' if any(f['code'] in ('E_SOUND_FIELD_MISSING', 'E_SOUNDSCAPE_EMPTY') for f in aud.errors) else ('CHECK' if any(f['code'] in ('N_SOUNDSCAPE_SENTENCES', 'N_SCORE_SENTENCES', 'N_SILENCE_UNJUSTIFIED') for f in aud.notes) else 'PASS')} |",
                  "| 6 | 无未分配声音（提醒） | 机检 note | "
                  f"{'OK' if not any(f['code'] == 'N_VOICE_UNASSIGNED' for f in aud.notes) else 'CHECK'} |",
                  "| 7 | 交接锚点原文出现在开头/结尾（提示） | 机检 note（不判状态是否保留） | "
                  f"{'OK' if not any(f['code'].startswith('N_HANDOFF') for f in aud.notes) else 'CHECK'} |",
                  "| 8 | 无规划残留（设计编号） | 机检 | "
                  f"{'PASS' if not any(f['code'] == 'E_PLANNING_RESIDUE' for f in aud.errors) else 'FAIL'} |",
-                 "| 9 | 美术通道落地且跨 Job 连续 | 独立评审（语义）；机检只查已声明通道的关键词 | 待评审 |",
+                 "| 9 | 美术通道落地且跨 Job 连续 | 独立评审（语义） | 待评审 |",
                  "| 10 | 台词不替画面说废话 | 独立评审（语义） | 待评审 |", ""]
         rows += ["## 逐 Job 覆盖", "",
-                 "| Job | Scene | 台词 | line_id | 美术通道命中/声明 | Scene 基调键/5 | 交接锚点 |",
-                 "|---|---|---|---|---|---|---|"]
+                 "| Job | Scene | 台词 | line_id | Scene 基调键/5 | 交接锚点 |",
+                 "|---|---|---|---|---|---|"]
         rows += [f"| {s['job']} | {s['scene']} | {s['lines']} | {s['line_ids']} | "
-                 f"{s['channels']} | {s['art']} | {s['anchors']} |" for s in stats]
+                 f"{s['art']} | {s['anchors']} |" for s in stats]
         rows += ["", "## 发现", "",
                  "| 结果 | 代码 | 位置 | 说明 |", "|---|---|---|---|"]
         rows += [f"| ERROR | `{f['code']}` | {f['loc']} | {f['msg']} |" for f in aud.errors]
         rows += [f"| note | `{f['code']}` | {f['loc']} | {f['msg']} |" for f in aud.notes]
         rows += ["", f"**结论：{len(aud.errors)} 个错误、{len(aud.notes)} 条提示；"
-                     "语义项 3/4/10 交独立评审，机检不替代评审。**",
+                     "语义项 2/3/4/9/10 交独立评审，机检不替代评审。**",
                  "",
-                 "**note 不是返修命令：** 它是审计线索，可逐条解释为何不采纳。"
-                 "为了清零而机械复制交接锚点、堆关键词，比留着 note 更伤提示词。"]
+                 "**note 不是返修命令：** 它是确定性比对的线索，可逐条解释为何不采纳。"
+                 "为了清零而机械复制交接锚点，比留着 note 更伤提示词。"]
         p.write_text("\n".join(rows) + "\n", encoding="utf-8")
     if a.warn_only and aud.errors:
         print("ADVISORY: 上述问题不阻断构建，但会在 run_all.py 预检/出片前阻断")

@@ -37,8 +37,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 40282,
-      "sha256": "d200953ca3c5d50c6fd38728325a0d0c0ca09ab60f1ff95c50cd7ac94e6033a0"
+      "bytes": 41361,
+      "sha256": "4bfc4c87c45f838837807c6ab2451fd75674d04fcd795242eeadb7b294ef2e96"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -102,8 +102,8 @@
     },
     {
       "path": "REVIEW_POLICY.md",
-      "bytes": 12880,
-      "sha256": "79cb0b6c825dfff9147198c4bd2f3b1fa5e33690ccc7c86d6db7bbccf4a08d14"
+      "bytes": 12894,
+      "sha256": "a103877ed92e231e436554d30da8f6c8adb2612d0bb4cdc931b8a1c388a62bee"
     },
     {
       "path": "SKILL.md",
@@ -814,6 +814,11 @@
       "path": "references/contradiction-audit.md",
       "bytes": 3381,
       "sha256": "d7af25fe3d88a34ad5067d81154d59ec7cb8dc8f0dc88838baf5357aba84b737"
+    },
+    {
+      "path": "references/creative-collaboration-modes.md",
+      "bytes": 13950,
+      "sha256": "ec38d50c1246c9df84cd24ef036fcbca4c2d05eca0f0cefe665ec29ddc935591"
     },
     {
       "path": "references/creative-decisions.md",
@@ -1587,8 +1592,8 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 19398,
-      "sha256": "ddb29b6a342c843728d711240daffa47800ca0ec1c514811b5cedd6875527816"
+      "bytes": 19326,
+      "sha256": "673710bd546422d4a6e0e01a2762153750919126515ce3719666a0b741b204c2"
     },
     {
       "path": "skills/dance-director/SKILL.md",
@@ -1687,13 +1692,13 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 18949,
-      "sha256": "fe9d5d9bf2f091c88e44c0653cfb6821724a93b7f2b01273b83af79e325b3cc9"
+      "bytes": 18899,
+      "sha256": "85d005b8af466535535d555eca9a68375c7b97cd19ea7fd985e3a437cc39e63f"
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 52503,
-      "sha256": "44aab1ec152c4cb70ffee2f3c70029df7896f762b16f99d1877e94c1f9b31a06"
+      "bytes": 52258,
+      "sha256": "f5e1670d0b3d889b0e6d67c82b70be00cbeec50d02d773e6daff6e7df0c7e9ff"
     },
     {
       "path": "skills/h3-shot-continuity/SKILL.md",
@@ -1772,8 +1777,8 @@
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
-      "bytes": 34203,
-      "sha256": "1f17558355963471e2f83f89497da8b63b4feb00786d55997c18ec2373f7a1f7"
+      "bytes": 34153,
+      "sha256": "4f8fd020d046e28924773d7a9f4b0104af7950582cd1561a920b0e7d025957ad"
     },
     {
       "path": "skills/story-developer/SKILL.md",
@@ -1932,8 +1937,8 @@
     },
     {
       "path": "tests/cases.json",
-      "bytes": 20639,
-      "sha256": "57efd35909aee39f0164a11348c7493670352feed7c4892a7ff310121b5ea68e"
+      "bytes": 20543,
+      "sha256": "1fdeb7b9032a0613aa5cf1cbac3ade5d612e77d3b82d9d4ab82b84bd918a9da4"
     },
     {
       "path": "tests/conftest.py",
@@ -2197,8 +2202,8 @@
     },
     {
       "path": "tests/test_delivery_and_gate.py",
-      "bytes": 7998,
-      "sha256": "afed4d301d191b2f1bc0dfc19c8aecb2a718bf9678b2695b88ea124c5577524d"
+      "bytes": 7071,
+      "sha256": "3e28429270da7279e515eb7b40ab1af70b0f5159f38c365c7115b9f059b7a3cd"
     },
     {
       "path": "tests/test_describe_generation.py",
@@ -2217,13 +2222,8 @@
     },
     {
       "path": "tests/test_doc_drift.py",
-      "bytes": 7138,
-      "sha256": "d837bc52f4ae7effe04523e3bf9677b9c8a456bc8e616979e8507a4c711eaf90"
-    },
-    {
-      "path": "tests/test_drama_art_channels.py",
-      "bytes": 2690,
-      "sha256": "73ea8e6173b99d4095b6b2eb53141649b2821ba434b632916d3e2f19aeb3d4a7"
+      "bytes": 7045,
+      "sha256": "408ce0fe6ffa6d4c7ccd14a146f3983dbf73f68d8a44997b36d1772c889578af"
     },
     {
       "path": "tests/test_drama_plan_modes.py",
@@ -2232,13 +2232,13 @@
     },
     {
       "path": "tests/test_drama_segment_mapping.py",
-      "bytes": 7067,
-      "sha256": "b6b8daf3a74c78f046701988c3e7199ec121f4de2965f263af812fa18697a22c"
+      "bytes": 6513,
+      "sha256": "74f6dc08d8153e48e9000898e3e60c0f247c3ff4af65121b0bd9da8a8443c924"
     },
     {
       "path": "tests/test_drama_timeline_audio.py",
-      "bytes": 16013,
-      "sha256": "f9e4be6ff9d1d435400a34c87bbc70591a18b93c615b32a0f7ea206c176eaaea"
+      "bytes": 14715,
+      "sha256": "f7b870c28127d1337c4a962b52387db366f0f2ec0daec9b4cd589a03d26a5886"
     },
     {
       "path": "tests/test_e2e_flow.py",
@@ -2372,13 +2372,13 @@
     },
     {
       "path": "tests/test_h3_contracts_audit.py",
-      "bytes": 5938,
-      "sha256": "b5a592ef7ab8d0f6a8df642e1863d95527bc3ae17c81aaee2235f0a69774f467"
+      "bytes": 5029,
+      "sha256": "4ee996784315688833f2e6f67d14c1983652bacff1c5aca2150d7df519802068"
     },
     {
       "path": "tests/test_h3_prompt_craft_audit.py",
-      "bytes": 7452,
-      "sha256": "6990ba9bcab99c93becfc6c325de5a132c8b77a3b458d84185f9e7b9e3888fa6"
+      "bytes": 7286,
+      "sha256": "fc2c1b42cf05dd681efe09bbeb9019c5d3a7d7adfdc79d7280c0731d0692386a"
     },
     {
       "path": "tests/test_h3av_gate_unpack.py",
@@ -2867,8 +2867,8 @@
     },
     {
       "path": "tools/doc_drift.py",
-      "bytes": 17417,
-      "sha256": "370f1d6b5c37f6e007db95ea398867b36c77da7ff79f9090cb258fbbf647bbbc"
+      "bytes": 17349,
+      "sha256": "278d5c3f4a7149ccb9a3cd153024f7c99b92d7f10789bb1d37179682f7df9c82"
     },
     {
       "path": "tools/e2e_flow.py",
@@ -2982,18 +2982,18 @@
     },
     {
       "path": "tools/h3_rules/contracts.py",
-      "bytes": 22894,
-      "sha256": "988c87424b9a542cb8146afca145160f8725935a025a0af1c8e8768a199e6c3f"
+      "bytes": 12824,
+      "sha256": "8de343257dd9832338cf5629b483cd77a068bdcd160ceb5b7fabe60373089751"
     },
     {
       "path": "tools/h3_rules/craft.py",
-      "bytes": 10413,
-      "sha256": "a9d73463bb4e031320bb4caa03ecb9b31edc977f3757ef8fa819fb593eb2e7a6"
+      "bytes": 7692,
+      "sha256": "03606e7c06741c980adf23bd0e4351fc34dbcd1aa98f2862532a58aea5c18741"
     },
     {
       "path": "tools/h3_rules/drama.py",
-      "bytes": 40202,
-      "sha256": "cea614316385a96ed840dbdf77978ecc46f0d09776effdf9406712e45c2c4aea"
+      "bytes": 35542,
+      "sha256": "d6c838225b1793eb518faa2b099bfdcfcf5bae8edaff97c20a2c34eefd32a322"
     },
     {
       "path": "tools/h3_rules/prompt_contract.py",

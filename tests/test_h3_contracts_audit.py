@@ -1,9 +1,10 @@
-"""H3 contract audit: false-positive resistance + real-library verification.
+"""H3 contract audit: real-library verification and field-family checks.
 
 The design artifact carries Chain Reference (verified against the real library);
-the H3 body carries no chain ids (Rev.1.14 discipline). Audio is pre-cut: no
-global offsets, no instructions to re-cut. Runtime length is NOT checked - H3
-renders approximately (a 10s request may yield 9s or 11s).
+the H3 body carries no chain ids (Rev.1.14 discipline). Runtime length is NOT
+checked - H3 renders approximately (a 10s request may yield 9s or 11s). Prose
+heuristics (audio intent, appearance, continuity words) are intentionally not
+encoded; they have no unique textual answer.
 """
 
 from __future__ import annotations
@@ -124,25 +125,6 @@ def test_wrong_version_is_reported(tmp_path):
 
 def test_precut_audio_with_no_offset_passes():
     assert not run(BASE + MUSIC)
-
-
-def test_global_audio_offset_is_reported():
-    text = BASE + MUSIC + "retention_analysis: <Audio 1> from 147.44s to 161.84s of the source track.\n"
-    assert "W_AUDIO_GLOBAL_OFFSET" in warns(text)
-    assert not any(e.startswith("E_AUDIO") for e in run(text))
-
-
-def test_request_to_recut_audio_is_reported():
-    assert "W_AUDIO_REQUIRE_H3_CUT" in warns(BASE + MUSIC + "Trim the audio to remove silence.\n")
-    assert not any(e.startswith("E_AUDIO") for e in run(BASE + MUSIC + "Trim the audio to remove silence.\n"))
-
-
-def test_field_placement_is_not_mechanically_checked():
-    """Tag placement is a design matter - a correct design won't get it wrong.
-    Only contract violations (global offsets / re-cut requests) get E_*."""
-    text = (BASE + "\nretention_analysis:\n<Audio 1> runs from 0.00s to 5.00s.\n"
-            "\nnon_diegetic_music:\nThe supplied slice is used exactly as delivered.\n")
-    assert not any(e.startswith("E_AUDIO") for e in run(text))
 
 
 def test_no_runtime_length_validation():

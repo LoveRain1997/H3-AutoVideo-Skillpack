@@ -72,23 +72,22 @@ def test_current_true_statements_stay_clean():
 
 # ---------------------------------------------------------------- 检查码
 def test_emitted_codes_win_over_docstrings():
-    """craft.py 的 docstring 写着“E_AUDIO_* 是错误族”，实际发出的是 W_AUDIO_* / N_AUDIO_*。"""
+    """文档里的检查码必须是代码真发出的；改码/删码后文档漂移要被抓到。"""
     exact, prefixes = doc_drift.code_corpus()
-    assert {"N_AUDIO_HANDOFF", "W_AUDIO_GLOBAL_OFFSET", "W_AUDIO_REQUIRE_H3_CUT",
-            "W_CAMERA_VIEWPOINT_CONFLICT"} <= exact
-    assert not {"E_AUDIO_HANDOFF", "E_AUDIO_GLOBAL_OFFSET", "E_CAMERA_VIEWPOINT_CONFLICT"} & exact
+    assert {"N_AUDIO_HANDOFF", "E_SOUNDSCAPE_EMPTY", "E_SHOT_SYNTAX"} <= exact
+    assert not {"E_AUDIO_HANDOFF", "E_AUDIO_GLOBAL_OFFSET", "W_APPEARANCE_RESTATED"} & exact
     assert "E_AUDIO_" not in prefixes
 
 
 def test_wrong_severity_letter_is_caught():
-    known = {"N_AUDIO_HANDOFF", "W_AUDIO_GLOBAL_OFFSET", "E_SOUNDSCAPE_EMPTY"}
+    known = {"N_AUDIO_HANDOFF", "E_SOUNDSCAPE_EMPTY"}
     assert doc_drift.code_drift_in_token("E_AUDIO_HANDOFF", known, set()) == [
         "E_AUDIO_HANDOFF；代码里是 N_AUDIO_HANDOFF（提示）"]
-    assert doc_drift.code_drift_in_token("`W_AUDIO_GLOBAL_OFFSET`", known, set()) == []
+    assert doc_drift.code_drift_in_token("`E_SOUNDSCAPE_EMPTY`", known, set()) == []
 
 
 def test_family_and_dynamic_prefixes_resolve():
-    known = {"E_SCHEMA_INVALID", "E_SEGMENT_ID_DUPLICATE", "E_TIME_VAGUE"}
+    known = {"E_SCHEMA_INVALID", "E_SEGMENT_ID_DUPLICATE", "E_SHOT_TIME_ORDER"}
     assert doc_drift.code_drift_in_token("E_SCHEMA_*", known, set()) == []
     assert doc_drift.code_drift_in_token("E_SEGMENT_ID_*", known, set()) == []
     assert doc_drift.code_drift_in_token("E_SCHEMA_CANONICAL", known, set()) == ["E_SCHEMA_CANONICAL"]

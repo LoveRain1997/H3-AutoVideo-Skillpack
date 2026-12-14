@@ -25,7 +25,6 @@ sys.path.insert(0, str(REPO / "tools" / "h3_rules"))
 
 import final_format  # noqa: E402
 import gate  # noqa: E402
-import contracts  # noqa: E402
 
 PLAN = {
     "schema_version": "drama-director-plan/v1",
@@ -186,25 +185,6 @@ class GateStateTests(unittest.TestCase):
         with redirect_stdout(buf):
             state, _ = gate.run_format(other)
         self.assertEqual(state, "FORMAT_OK")
-
-
-class AppearanceAuthorityTests(unittest.TestCase):
-    def _warnings(self, body: str) -> list[str]:
-        rep = contracts.Report()
-        contracts.audit_segments([("SEG01", body)], rep)
-        return [w["code"] for w in rep.warnings]
-
-    def test_mapping_and_retention_only_is_clean(self):
-        self.assertNotIn("W_APPEARANCE_RESTATED", self._warnings(BODY.format(duration=6.0)))
-
-    def test_restated_appearance_after_authority_is_flagged(self):
-        body = BODY.format(duration=6.0) + "\nLIU has long black hair and pale skin.\n"
-        self.assertIn("W_APPEARANCE_RESTATED", self._warnings(body))
-
-    def test_explicit_change_declaration_lifts_the_rule(self):
-        body = BODY.format(duration=6.0) + (
-            "\nAPPEARANCE CHANGE: LIU has long black hair and pale skin as the user requested.\n")
-        self.assertNotIn("W_APPEARANCE_RESTATED", self._warnings(body))
 
 
 if __name__ == "__main__":
