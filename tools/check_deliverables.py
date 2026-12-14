@@ -43,6 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import condition_ast as ca
 import creative_context_resolver as ccr
 import gate_status
+import prompt_audit_ledger as pal
 import review_receipt as rr
 import route_validators as rv
 from h3_rules import prompt_contract
@@ -383,7 +384,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                         "E_ARTIFACT_MISSING", error=True)
             continue
         if aid == "prompt_audit":
-            _check_prompt_audit(root / spec, res)
+            _check_prompt_audit(root / spec, res, root=root, route=route)
         schema = entry.get("schema")
         if schema and (root / spec).is_file() and spec.endswith(".json"):
             st, schema_errors = schema_check(root / spec, schema)
@@ -522,13 +523,19 @@ def _check_galgame_story_master(root: Path, res: Result) -> None:
                 "GALGAME_STORY_MASTER_MISSING", error=True)
 
 
-def _check_prompt_audit(path: Path, res: Result) -> None:
+def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
+                        route: str | None = None) -> None:
     """Structural check for the G1/G2/G3 receipt, not an art judgment.
 
     The receipt is a markdown file because the audit is prose.  The gate can
     only verify that the three audit chapters exist, the target/basis are
     stated, and each verdict is PASS.  It never scores the audit or scans
     camera words.
+
+    上面这些验的是**回执的格式**。真正会掉质量的是“跳过步骤却照样 PASS”，
+    所以在根目录与路线已知时再核一遍步骤台账（tools/prompt_audit_ledger.py）：
+    台账写了 DONE 的必读文件，必须在 reading-receipt.json 里是全文覆盖。
+    没有台账只报 note，旧回执仍可交付；写了台账就按台账对账。
     """
     try:
         text = path.read_text(encoding="utf-8")
@@ -629,6 +636,12 @@ def _check_prompt_audit(path: Path, res: Result) -> None:
         res.add("prompt_audit", "PRESENT",
                 "no Final Recheck section; PASS must still be justified by audit evidence",
                 "N_PROMPT_AUDIT_NO_RECHECK")
+
+    if root is not None and route:
+        for issue in pal.audit(root, route, text):
+            bad = issue["level"] == "error"
+            res.add("prompt_audit", "BLOCKED" if bad else "PRESENT",
+                    issue["message"], issue["code"], error=bad)
 
 
 def _check_prompt_naming(root: Path, res: Result) -> None:

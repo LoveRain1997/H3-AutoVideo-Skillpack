@@ -35,3 +35,17 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 - 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 - 证据与定位：
 - 修复与 Final Recheck：
+
+## 步骤台账
+
+> 这一节不是自我评价，是**逐项登记**：本轮哪些步骤做了、哪些跳过了、依据在哪。
+> 状态只写 `DONE` / `SKIPPED` / `N_A`；`DONE` 必须给可核对依据（文件:行、回执字段、产物路径）；
+> `SKIPPED` 必须写理由码，`NOT_YET_RUN` 不得配 `PASS` 交付。
+> 机器会用 `task/reading-receipt.json` 核对：台账写 `DONE` 但回执没有全文覆盖的必读文件，
+> 判 `E_AUDIT_LEDGER_DONE_UNVERIFIED`。必读清单见 `core/quality/route-reading-contract.json`。
+
+| 步骤 | 状态 | 依据 | 跳过理由码 |
+|---|---|---|---|
+| <必读文件相对路径，如 skills/h3-multimodal-prompt/SKILL.md> | <DONE / SKIPPED / N_A> | <文件:行 / 回执字段 fields[] / 产物路径> | <ROUTE_NOT_APPLICABLE / USER_CONFIRMED_OUT_OF_SCOPE / BLOCKED_UPSTREAM / SUPERSEDED_BY_LATER_STEP / NOT_YET_RUN> |
+| <如 音乐拍点分析 / 参考权责登记 / G2 独立审计> | <DONE / SKIPPED / N_A> | <对应产物或回执> | <> |
+
