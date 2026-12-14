@@ -37,8 +37,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 41361,
-      "sha256": "4bfc4c87c45f838837807c6ab2451fd75674d04fcd795242eeadb7b294ef2e96"
+      "bytes": 41380,
+      "sha256": "f6107892b7e527fadb8b130e350887aecaaf9587dfcdbbf134e016c2adc66c62"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -47,8 +47,8 @@
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
-      "bytes": 9075,
-      "sha256": "4983309ec4aca011c6a549b1e2404ed012a960f71666cd69f8f861311edbe06e"
+      "bytes": 10636,
+      "sha256": "64891cc6fd3186cad6bca11dfa1153556e9b6ced616365ef86a2183e99d98e55"
     },
     {
       "path": "DSH_PLUGIN_ASSESSMENT.md",
@@ -107,8 +107,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 27674,
-      "sha256": "f01c36f9e6a30d46fabccf0ca90eddcef119bcfe4dcece8ee164c231e5a3ca4b"
+      "bytes": 27698,
+      "sha256": "5851c6d602132c549c4250d1f047fe884d46f71bb64bb5574a670e2ede79198a"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -1697,8 +1697,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 52258,
-      "sha256": "f5e1670d0b3d889b0e6d67c82b70be00cbeec50d02d773e6daff6e7df0c7e9ff"
+      "bytes": 54807,
+      "sha256": "b9936d0e708dde651e2e72acd18b3d2cf02945ca683d4caf07dfd1ce6a8f43ad"
     },
     {
       "path": "skills/h3-shot-continuity/SKILL.md",

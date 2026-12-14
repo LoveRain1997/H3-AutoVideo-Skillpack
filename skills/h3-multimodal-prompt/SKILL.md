@@ -46,6 +46,8 @@ Design order is identity → world → clock → body → camera → sound; comp
 
 Two rules hold across all six layers: identity and looks are delegated to anchors and never restated in words; camera and world relations are written as relations, never as measurements (`h3-camera-director` §1).
 
+A third rule is **no cross-layer redesign**: each layer writes only the change it owns, and must not use style, composition, cloth physics or camera motion to redesign an asset owned by an earlier layer. Genre words do not modify the Subject (§6.2); cloth physics describes the depicted garment's motion rather than inventing its structure (§3); `<Picture N>` slots match the assets actually bound and their roles (§3); ENTRY and the first camera interval describe the same framing, and camera movement changes viewpoint rather than replacing the background (§2.3). A user-approved costume or coverage addition is an explicit appearance delta, not an unauthorized redesign, and is preserved during cleanup.
+
 ## 0. 写作前要确认的事实（不是门）
 The prompt body is written from these three facts, so check them before the first sentence:
 1. **Private layer**: was it offered in P0? If the user enabled it, were the route's entries loaded (see `PRIVATE_LAYER.md`)?
@@ -135,6 +137,8 @@ non_diegetic_music:
 
 `keyframe_control: native_keyframe` 才能写成原生关键帧/硬首帧；`reference_images` 只能写普通参考。模型的 `first_frame_anchor` 不是 `native` 时，不写“锁定首帧”。FL2VA / I2VA / L2VA 的首帧槽不能与普通参考图、引导视频或 pins 同用；需要多参考锁身份时，正文不能让读者以为首帧模式同时接了多图。
 
+- **ENTRY 与 CAMERA 起始必须是同一个画面。** 开场文字声明的景别、朝向和可见部位（正脸、后脑、手腕、喉部）必须与 CAMERA 第一个时间区间一致，不能一边写正脸三分之四、一边从后脑颈背起拍。首帧不强制露脸；选择局部开场时，身份由 `<Subject N>` 与身份参考槽承担，并且只有在首帧资产确实支持时才写“两拍内拉到全身”，不把参考图没有的脸部构图声称成 `<Picture N>`。
+
 ## 3. Reference-label discipline
 
 Labels are the vocabulary the body uses to point at material. Each one is defined once, given a role, and then kept stable across every field.
@@ -145,8 +149,9 @@ Labels are the vocabulary the body uses to point at material. Each one is define
 - `<Subject N>` is reusable referenced content; `<Picture N>` is a concrete frame or shot-planning anchor; `<Video N>` supplies source motion or temporal structure; `<Audio N>` supplies an audio signal.
 - Labels exist for the assets the user actually provided; a role the user did not supply stays in words.
 - An identity/costume image carries identity and costume. Environment, lighting, props, camera and starting pose come from whichever reference was assigned those roles.
-- When the user designated Picture 1 as WHO+WHERE+world authority, it keeps the full visual world role; identity is one part of it, not its whole scope.
+- When the user designated Picture 1 as WHO+WHERE+world authority, it keeps the full visual world role; identity is one part of it, not its whole scope. Camera movement changes viewpoint, parallax and occlusion, not the location: while retention keeps the same scene, never write that the background changes or instruct a replacement background.
 - **The image is the fact; the prompt declares the mapping, not the face.** A Picture assigned identity authority is not re-described in words: name who it anchors and what it preserves (`<Picture 1> is the visual identity authority for LIU. Preserve her depicted appearance as shown. Do not reinterpret or restate her visual features.`), and stop there. No second pass over face shape, hair, skin, body type, age impression or costume details — that text competes with the image and is the usual cause of drift. Describe appearance only when the user explicitly asked to change it, and then only the changed item. Whether the text competes with the image is judged by independent review against the render; the script does not detect appearance words.
+- **衣料物理不是服装结构设计。** 动作段只能写参考图中已有衣料如何随身体受力、垂坠、摆动与接触，不得借物理句断言图中不存在的结构（整片齐地、固定开衩、层数、“被大腿推开”等）。为完成特定动作而由用户明确授权增加的覆盖/保护层（如倒立动作的高腰安全短裤）是 approved appearance delta：按外观变更显式记录并保留，清理“服装重定义”时不得误删。
 - **同一人物只有一个 `<Subject N>`**：新增服饰、妆面、局部特写参考图时，把该图的职责并入已有 Subject 的锚定说明（如 "<Picture 2> supplies only the close costume detail"），**不再新建第二个 Subject**——即使写了 "same identity"，模型仍可能按两个人物实体解析。这条由评审核对（脚本不判）；只有画面里确有第二个人物时才增加 `<Subject N>`，并遵守 §5 的多人锚定。
 - **Multi-person `<Picture 1>`**: every person in the image gets a separate `<Subject N>` with independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and stay fixed while screen position changes. State the person count, write each Picture→Subject mapping, and bind identities with their spatial relations in `subject_definitions` + `detailed_description`; this is the Ref2VA six-section family, not the integrated family.
 - **Asynchronous duet**: each `<Subject N>` gets its own action paragraph. The non-leading performer has a concrete, renderable still state (folded arms, weight on one leg, head turned toward the partner) rather than a bare "stays still", and the body names the exact second when the observing performer joins. A non-symmetrical ending describes each performer's final pose independently.
@@ -236,13 +241,14 @@ Read the segment as a design, section by section:
 - **Authority first**: open with reference authority and the target visual mode.
 - **Engine and in-state**: state the persistent dance engine and the segment's in-state.
 - **Body before labels**: write the segment's movement as executable, continuous body mechanics — where the weight is, what the hands do, how the spine travels, how one motion hands over to the next — fusing library mechanics, adaptations and original movement into the dance this segment performs. Library chain IDs stay in the composition for traceability; the body never needs one.
+- **动作链，不写流派风格词**: the dance body carries movement only — mechanics, timing, dynamics, beats, gestures and weight transfer. Genre/idol labels such as `modern`, `cute`, `K-pop`, `fusion` or `idol` do not enter the H3 body, and are never fused into the same sentence as the performing identity (`... performed by the woman shown in <Picture 1>`): the model can read a dance-style label as costume, makeup, hairstyle or era direction. Genre positioning stays in the creative documents (`dance-composition.json`, `art-direction.json`); the prompt keeps the executable choreography those documents imply.
 - **One clock**: body movement and camera trajectory share one absolute local timeline, so a camera change lands on the beat that caused it.
 - **Peak and recovery**: name the segment's main peak and its recovery explicitly; a window that ends mid-action ends there because that is the intended hand-off state.
 - **Outgoing state**: close with the exact outgoing physical state, except for the final segment.
 - **Audio use**: when the segment has an `audio_file`, `<Audio 1>` is that complete pre-cut file, bound to `ref_audio_0`, used in full with no re-cut. When no `audio_file` is supplied, no `<Audio 1>` tag is emitted.
 - **Vocal performance**: ordinary dance keeps mouth and voice out of the performance; `(S1)` and `<d>[Language]...` appear only for a requested vocal performance with verified lyric timing.
 - **Lyrics as structure**: lyrics supply emotion and phrase structure; objects, scenery and props come from the reference authority.
-- **Final check**: before a segment prompt is final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (10 structural checks). This checklist is not G1/G2/G3: G1 (design readiness), G2 (per-batch independent audit) and G3 (whole-work consistency) remain mandatory and must be written to `task/prompt-audit.md`. Write library chains as concrete visible behavior; keep camera moves on the body's timeline; claim audio/frame alignment only where the H3 17k+5 frame grid supports it. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded rather than claiming library-level choreography.
+- **Final check**: before a segment prompt is final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (A-group structural checks plus B-group review items). This checklist is not G1/G2/G3: G1 (design readiness), G2 (per-batch independent audit) and G3 (whole-work consistency) remain mandatory and must be written to `task/prompt-audit.md`. Write library chains as concrete visible behavior; keep camera moves on the body's timeline; claim audio/frame alignment only where the H3 17k+5 frame grid supports it. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded rather than claiming library-level choreography.
 
 ## 7. Sound field separation
 
