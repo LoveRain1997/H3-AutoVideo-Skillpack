@@ -46,7 +46,7 @@ Design order is identity → world → clock → body → camera → sound; comp
 
 Two rules hold across all six layers: identity and looks are delegated to anchors and never restated in words; camera and world relations are written as relations, never as measurements (`h3-camera-director` §1).
 
-A third rule is **no cross-layer redesign**: each layer writes only the change it owns, and must not use style, composition, cloth physics or camera motion to redesign an asset owned by an earlier layer. Genre words do not modify the Subject (§6.2); cloth physics describes the depicted garment's motion rather than inventing its structure (§3); `<Picture N>` slots match the assets actually bound and their roles (§3); ENTRY and the first camera interval describe the same framing, and camera movement changes viewpoint rather than replacing the background (§2.3). A user-approved costume or coverage addition is an explicit appearance delta, not an unauthorized redesign, and is preserved during cleanup.
+A third rule is **no cross-layer redesign**: each layer writes only the change it owns, and must not use style, composition, cloth physics or camera motion to redesign an asset owned by an earlier layer. dance style lives in its own movement-only block and never shares a sentence with the Picture/Subject identity declaration (§6.2); cloth physics describes the depicted garment's motion rather than inventing its structure (§3); `<Picture N>` slots match the assets actually bound and their roles (§3); ENTRY and the first camera interval describe the same framing, and camera movement changes viewpoint rather than replacing the background (§2.3).
 
 ## 0. 写作前要确认的事实（不是门）
 The prompt body is written from these three facts, so check them before the first sentence:
@@ -151,7 +151,7 @@ Labels are the vocabulary the body uses to point at material. Each one is define
 - An identity/costume image carries identity and costume. Environment, lighting, props, camera and starting pose come from whichever reference was assigned those roles.
 - When the user designated Picture 1 as WHO+WHERE+world authority, it keeps the full visual world role; identity is one part of it, not its whole scope. Camera movement changes viewpoint, parallax and occlusion, not the location: while retention keeps the same scene, never write that the background changes or instruct a replacement background.
 - **The image is the fact; the prompt declares the mapping, not the face.** A Picture assigned identity authority is not re-described in words: name who it anchors and what it preserves (`<Picture 1> is the visual identity authority for LIU. Preserve her depicted appearance as shown. Do not reinterpret or restate her visual features.`), and stop there. No second pass over face shape, hair, skin, body type, age impression or costume details — that text competes with the image and is the usual cause of drift. Describe appearance only when the user explicitly asked to change it, and then only the changed item. Whether the text competes with the image is judged by independent review against the render; the script does not detect appearance words.
-- **衣料物理不是服装结构设计。** 动作段只能写参考图中已有衣料如何随身体受力、垂坠、摆动与接触，不得借物理句断言图中不存在的结构（整片齐地、固定开衩、层数、“被大腿推开”等）。为完成特定动作而由用户明确授权增加的覆盖/保护层（如倒立动作的高腰安全短裤）是 approved appearance delta：按外观变更显式记录并保留，清理“服装重定义”时不得误删。
+- **衣料物理不是服装结构设计。** 动作段只描述参考图可见衣料如何随身体受力、垂坠、摆动与接触；不借物理句规定无法从图中确认的长度、片数、开衩、层次或布料与肢体的特定互动方式。经用户明确批准的外观增减按显式 appearance change 记录（见舞蹈评审 B7），不属于擅自重设计。
 - **同一人物只有一个 `<Subject N>`**：新增服饰、妆面、局部特写参考图时，把该图的职责并入已有 Subject 的锚定说明（如 "<Picture 2> supplies only the close costume detail"），**不再新建第二个 Subject**——即使写了 "same identity"，模型仍可能按两个人物实体解析。这条由评审核对（脚本不判）；只有画面里确有第二个人物时才增加 `<Subject N>`，并遵守 §5 的多人锚定。
 - **Multi-person `<Picture 1>`**: every person in the image gets a separate `<Subject N>` with independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and stay fixed while screen position changes. State the person count, write each Picture→Subject mapping, and bind identities with their spatial relations in `subject_definitions` + `detailed_description`; this is the Ref2VA six-section family, not the integrated family.
 - **Asynchronous duet**: each `<Subject N>` gets its own action paragraph. The non-leading performer has a concrete, renderable still state (folded arms, weight on one leg, head turned toward the partner) rather than a bare "stays still", and the body names the exact second when the observing performer joins. A non-symmetrical ending describes each performer's final pose independently.
@@ -241,7 +241,23 @@ Read the segment as a design, section by section:
 - **Authority first**: open with reference authority and the target visual mode.
 - **Engine and in-state**: state the persistent dance engine and the segment's in-state.
 - **Body before labels**: write the segment's movement as executable, continuous body mechanics — where the weight is, what the hands do, how the spine travels, how one motion hands over to the next — fusing library mechanics, adaptations and original movement into the dance this segment performs. Library chain IDs stay in the composition for traceability; the body never needs one.
-- **动作链，不写流派风格词**: the dance body carries movement only — mechanics, timing, dynamics, beats, gestures and weight transfer. Genre/idol labels such as `modern`, `cute`, `K-pop`, `fusion` or `idol` do not enter the H3 body, and are never fused into the same sentence as the performing identity (`... performed by the woman shown in <Picture 1>`): the model can read a dance-style label as costume, makeup, hairstyle or era direction. Genre positioning stays in the creative documents (`dance-composition.json`, `art-direction.json`); the prompt keeps the executable choreography those documents imply.
+- **身份归参考，风格独立成块**: `<Picture N>` only declares the visual source and its role; `<Subject N>` only declares the subject and its preservation relation. Dance style (tempo, genre, dynamics, gesture character) goes in a separate choreography block that explicitly governs movement only; the camera block governs capture only. Style and identity must not be compressed into one sentence, because a genre label next to `the woman shown in <Picture N>` can be read as costume, makeup, hairstyle or era direction. `modern` is removed when it functions as an era/look adjective — write the movement quality (fast contemporary/K-pop choreography), not a modern-styled person. The style block sets movement tendency; the beat-level action chain below it still carries the executable choreography.
+
+  Canonical separation (place the named blocks inside the active description field — `detailed_description` for Ref2VA, the integrated body otherwise — or use the workflow template's supported block names):
+
+  ```text
+  reference_authority:
+  <Picture 1> — the sole visual reference for <Subject 1> and the complete scene. It defines the subject's identity, facial features, hairstyle, body proportions, clothing, accessories, and the original environment.
+
+  subject_definitions:
+  <Subject 1>
+  The exact subject shown in <Picture 1>. Preserve the complete visual identity and appearance established by the reference.
+
+  CHOREOGRAPHY STYLE:
+  Real-time, genuinely fast cute K-pop fusion choreography. Use sharp, playful idol-style movements, crisp rhythmic accents, and clean, energetic transitions. This style governs choreography and movement only.
+  ```
+
+  Do not regress to a fused opening such as `Real-time, genuinely fast modern cute K-pop fusion performed by the woman shown in <Picture 1>`.
 - **One clock**: body movement and camera trajectory share one absolute local timeline, so a camera change lands on the beat that caused it.
 - **Peak and recovery**: name the segment's main peak and its recovery explicitly; a window that ends mid-action ends there because that is the intended hand-off state.
 - **Outgoing state**: close with the exact outgoing physical state, except for the final segment.
