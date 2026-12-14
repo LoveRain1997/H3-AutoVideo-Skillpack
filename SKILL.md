@@ -140,6 +140,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 短剧导演规划（Scene → Shot → Job） | `skills/drama-director/SKILL.md` | 导演规划层 |
 | 参考视频反推 / 动作迁移 | `skills/video-reverse/SKILL.md` | 反推协议 |
 | 舞蹈提示词定稿前结构自检 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | 10 项结构自检；不替代 G1/G2/G3 |
+| 提示词回执的步骤台账（跳过的步骤要留痕） | `core/quality/prompt-self-audit.md` §4.1 | 机检 `E_AUDIT_LEDGER_*`；无台账只报 `N_AUDIT_LEDGER_MISSING`，写了就硬判 |
 | Galgame | `GALGAME_MODE.md` + `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md` | 模式说明 |
 | 图片生成（补图 / 生图工作流） | `IMAGE_GEN.md` | 能力说明 |
 | 知识库版本变更 | `references/KNOWLEDGE_CHANGELOG.md` | 变更记录 |

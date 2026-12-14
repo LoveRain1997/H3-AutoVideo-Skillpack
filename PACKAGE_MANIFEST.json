@@ -3,7 +3,7 @@
   "version": "0.28.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 709,
+  "file_count": 710,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -37,8 +37,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 39093,
-      "sha256": "22a3c734f172f60197e4640bcb4781e2e51ab9741c36b274df6f99e2f1c2dcaf"
+      "bytes": 40023,
+      "sha256": "69b76aff6f8ddda86a3e33e800d70d674504195ce82808f4eb4181f00925ccc7"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -107,8 +107,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 27067,
-      "sha256": "6ca630d7f2804cdd4f45fadf35f898e007911349069bdedc1af6d37a552807f1"
+      "bytes": 27265,
+      "sha256": "6575a2b36fc5e92715d75456559581de6b3caf68a4507f4ecb9e3248770c52cf"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -2079,6 +2079,11 @@
       "path": "tests/test_add_lora.py",
       "bytes": 6691,
       "sha256": "e853a8bb7eb583ad957c2c34e037d46c81281e42ff070bf4c1adfd7a605278df"
+    },
+    {
+      "path": "tests/test_agent_rule_table.py",
+      "bytes": 4445,
+      "sha256": "c76401f9090fc2c7a4ac78ca9f33c09ee1909bf22a6e21d0a00258d7dc463a82"
     },
     {
       "path": "tests/test_anchor_chain.py",
