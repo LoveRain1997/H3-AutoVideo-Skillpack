@@ -3,7 +3,7 @@
   "version": "0.27.9",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 707,
+  "file_count": 709,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -282,8 +282,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 15922,
-      "sha256": "37c8450ef4162b2f0f3e10a5b1b29c5249ce03529706d1c3853929f29f0a5eb1"
+      "bytes": 17943,
+      "sha256": "311bd1220e1d7d0e32ad8be12447c15bc06e5a4941754164446caf088d34c94f"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -1857,8 +1857,8 @@
     },
     {
       "path": "templates/prompt-audit.template.md",
-      "bytes": 1776,
-      "sha256": "dbc4a10d2e7ff4c99e222ed3f004061c0f622c4ad68ff5676feca75f4ae45123"
+      "bytes": 2785,
+      "sha256": "535100d57e21a7d026addf36b87321c564ac0cda71533a37d9a39312e465f671"
     },
     {
       "path": "templates/qwen21-image/galgame-image-map.json",
@@ -2496,6 +2496,11 @@
       "sha256": "fdda8f5e5db30bcde323b480a4e44374df54e90c0730d6ba8e6397deb2944c76"
     },
     {
+      "path": "tests/test_prompt_audit_ledger.py",
+      "bytes": 6111,
+      "sha256": "79c82a4089c09e9e429d1ae52af1ed5299f51a0df02bdf5ef88d3f4b234a345d"
+    },
+    {
       "path": "tests/test_prompt_contract_single_source.py",
       "bytes": 4582,
       "sha256": "282b4b6c538c21aa8e6ccb570e471b357c5d42b3d15fa14858a6d76d08da0457"
@@ -2807,8 +2812,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 40768,
-      "sha256": "1f67fd6ea6465d472b5e3afc1a16bc2e631347363130c9365b30a9b41736bf89"
+      "bytes": 41557,
+      "sha256": "45c89dd8f181cb37e9c0847068068e827498a4448d522846a0d819eedf4ca041"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -3434,6 +3439,11 @@
       "path": "tools/project_workspace.py",
       "bytes": 9863,
       "sha256": "df9d61410efad20a82bfb0a0ccb46fa3eb0542cb2725a1e2ef650f3a13b75dfa"
+    },
+    {
+      "path": "tools/prompt_audit_ledger.py",
+      "bytes": 8227,
+      "sha256": "5ea8a270d1239c299745b83c5654b5c1557cc2b3036161bf44703573b86676a0"
     },
     {
       "path": "tools/read_comfy_png.py",
