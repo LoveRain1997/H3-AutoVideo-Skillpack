@@ -2,9 +2,7 @@
 
 评审提的问题：plan 的 job 列表和 project.json 的 scenes 列表原先按下标配对，
 两个文件顺序不同（总数相同）时会把提示词审到错的 Job 上，100 段的审计结果整片错位。
-另外钉住两条口径：
-- note 只是线索，退出码不受 note 影响；
-- 美术 note 的名字说的是「关键词缺席」，不是「美术失败」。
+另外钉住一条口径：note 只是线索，退出码不受 note 影响。
 """
 from __future__ import annotations
 
@@ -121,15 +119,6 @@ class SegmentMappingTests(unittest.TestCase):
         self.assertTrue(any(n["code"].startswith("N_HANDOFF") for n in data["notes"]))
         self.assertEqual(out["code"], 0)
         self.assertEqual(data["errors"], [])
-
-    def test_art_note_is_named_as_keyword_absence(self):
-        plan_doc = plan([job("S01")])
-        plan_doc["scenes"][0]["art_direction"] = {"depth": "shallow focus on the hand"}
-        out = self.run_audit(plan_doc, project([{"id": "S01", "prompt": BODY}]))
-        data = json.loads(out["out"])
-        codes = [n["code"] for n in data["notes"]]
-        self.assertIn("N_ART_CHANNEL_KEYWORD_ABSENT", codes)
-        self.assertNotIn("N_ART_UNREALIZED", codes)
 
     def test_note_footer_says_it_is_not_a_repair_order(self):
         with tempfile.TemporaryDirectory() as td:

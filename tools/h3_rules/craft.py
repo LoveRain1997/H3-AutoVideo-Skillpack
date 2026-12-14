@@ -5,26 +5,22 @@ Usage:
   python tools/audit_h3_prompt_craft.py <project-root> [--prompts prompts] [--json]
 
 Role (spec: AI does AI work, scripts do script work):
-  Scripts decide ONLY what is decidable from text: timecode format, label
-  uniqueness, subject slots, continuity declarations and reference-authority
-  wording. Whether a move is beautiful, whether a chain id appears in a segment,
-  whether rotation is too dense, whether the camera should move - those go to
-  the independent AI review, NOT here. No count, ratio or word frequency in
-  this file produces a warning.
+  Scripts decide ONLY fixed facts: timecode format, label uniqueness,
+  subject slots, field presence and retention-relation labels. Handoff
+  continuity, identity re-description, subject/picture coverage, rotation
+  density and camera choices are not decidable from prose; they go to the
+  independent AI review and to rendered output. No word frequency, ratio or
+  keyword list in this file produces a warning.
 
 Checks (mapping from the 19-segment audit):
   1  timecode format: one consistent local format, legal seconds (<60)
-  2  subject slots: no second Subject declared as "same identity", no duplicate
-     picture-slot anchors for one identity
-  3  <Audio 1> slice: exact segment-local scope declared when a slice is used
+  2  subject slots: no duplicate slot definition for one identity
+  3  <Audio 1> slice contract lives in h3_rules/contracts.py
   4  chain ids / rotation counts: recorded as facts only, never judged
-  5  cross-segment handoff: exit/entry state declared between consecutive segments
-  6  environment authority: excessive re-description of picture-owned world
-  7  field contract: subject_definitions + integrated_multimodal_description
+  5  field contract: subject_definitions + integrated_multimodal_description
      (or mode-specific detailed_description family) present per segment
 
-Error families (blocking): E_TIMECODE_* / E_SUBJECT_DUPLICATE_SLOT / E_AUDIO_* / E_FIELD_*
-Warnings (reviewer input): W_HANDOFF_* / W_AUTHORITY_* / W_SUBJECT_SAME_IDENTITY
+Error families (blocking): E_TIMECODE_* / E_SUBJECT_DUPLICATE_SLOT / E_FIELD_*
 """
 
 from __future__ import annotations
@@ -53,11 +49,8 @@ SUBJECT_BLOCK = re.compile(
     r"(?=<Subject\s*\d+>\s*(?::|is|supplies)|\n[A-Za-z][A-Za-z_ ]*:[ \t]*\r?\n|\Z)",
     re.S | re.I,
 )
-SAME_IDENTITY = re.compile(r"same identity (?:as|of) <Subject\s*\d+>", re.I)
-PICTURE_REF = re.compile(r"<Picture\s*(\d+)>", re.I)
 DURATION = re.compile(r"(?m)^duration_audio:\s*([0-9.]+)\s*$")
 ROTATION = re.compile(r"\b(?:spin|spins|spinning|rotate|rotates|rotation|pivot|turn)\w*\b", re.I)
-WORLD_WORDS = re.compile(r"\b(?:wet ruins?|cold light|dark sky|dark ground|rain|ruined banners?)\b", re.I)
 
 
 class Report:
@@ -99,9 +92,7 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
         rep.error("E_FIELD_NO_SEGMENTS", str(prompts_dir), "没有 segNN.md，无法做工艺审查")
         return facts
 
-    prev_exit: str | None = None
-    world_hits = Counter()
-    for idx, f in enumerate(files, 1):
+    for f in files:
         text = f.read_text(encoding="utf-8", errors="ignore")
         body = body_of(text)
         front = parse_front(text)
@@ -135,25 +126,15 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
         # yield 9s or 11s). Do NOT fail a prompt for a timecode near the
         # front-matter duration - that is runtime behaviour, not a contract.
 
-        # 2 Subject slots
+        # 2 Subject slots: duplicate definitions are a fixed grammar error.
         subjects = SUBJECT_BLOCK.findall(body)
         seen_ids: set[str] = set()
         for sid, chunk in subjects:
             if sid in seen_ids:
                 rep.error("E_SUBJECT_DUPLICATE_SLOT", loc, f"<Subject {sid}> 在同一段定义两次")
             seen_ids.add(sid)
-            if SAME_IDENTITY.search(chunk):
-                rep.warn("W_SUBJECT_SAME_IDENTITY", loc,
-                         f"<Subject {sid}> 声明与另一个 Subject 同一身份；"
-                         "同一人物因新增服饰参考图而增加 Subject 槽位可能有问题，交评审判断")
-        pics = set(PICTURE_REF.findall(body))
-        if len(subjects) > 1 and len(pics) == 1 and len(subjects) > 1:
-            rep.warn("W_AUTHORITY_MULTI_SUBJECT", loc,
-                     f"多个 Subject 但只引用一张 <Picture>；确认画像中确有对应人数（§5 多人物锚定）")
 
-        # 3 Audio slice scope
-        # Audio binding/source offsets are audited by audit_h3_contracts.py:
-        # <Audio 1> is the pre-cut complete file, no source window in the body.
+        # 3 Audio binding/source-offset checks live in h3_rules/contracts.py.
 
         # 4 library ids are recorded as a fact when present; a dance segment never
         # needs one. Original movement and integrated choreography are written in
@@ -164,28 +145,6 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
 
         # 5 rotation count is an objective fact for the reviewer, never a signal
         facts["rotation_counts"][f.name] = len(ROTATION.findall(body))
-
-        # 6 cross-segment handoff declaration
-        has_exit = bool(re.search(r"\b(?:exit state|ending state|handoff_out|end position|final pose)\b", body, re.I))
-        if idx > 1 and not has_exit:
-            rep.warn("W_HANDOFF_MISSING", loc,
-                     "本段未声明入口/出口姿态；上段结尾到下段开头必须有可执行的身体状态交接")
-        if idx > 1 and prev_exit and not re.search(r"\b(?:enter|entry|start|begin|continue from)\b", body[:600], re.I):
-            rep.warn("W_HANDOFF_ENTRY", loc, "段首未声明从上段出口状态进入的方式")
-        if has_exit:
-            prev_exit = f"declared@{f.name}"
-
-        # 7 environment authority
-        world_hits.update(w.lower() for w in WORLD_WORDS.findall(body))
-        authority = re.search(r"fully_preserved:[^\n]*", body, re.I)
-        if authority and len(WORLD_WORDS.findall(body)) > 3:
-            rep.warn("W_AUTHORITY_REDESCRIBE", loc,
-                     "已声明 Picture 1 完全保留环境，又在正文反复重写天气/光线/背景；"
-                     "改为尊重原图，不为每段重新定义世界")
-
-    # Repetition of environment words is not audited: a consistently described world is
-    # legitimate, and word frequency is not an artistic verdict. Whether a segment re-
-    # defines the world is the reviewer's judgement from the declared authority only.
 
     facts["timecode_styles"] = dict(facts["timecode_styles"])
     return facts

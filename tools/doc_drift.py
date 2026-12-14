@@ -171,11 +171,9 @@ _BACKTICK = re.compile(r"`([^`\n]+)`")
 # 文档在陈述“这个码已经没了”，属于历史说明
 _CODE_RETIRED = re.compile(r"已删|已退役|已移除|已废除|不再报|不再输出|不再使用|no longer|retired")
 _LEVEL = {"E": "阻断", "W": "警告", "N": "提示", "C": "阻断"}
-# 已知欠账：文件受指纹保护，改它要先改 tests/test_legacy_cleanup.py 的豁免
-CODE_KNOWN_DEBT = {
-    ("skills/h3-camera-director/SKILL.md", "E_CAMERA_VIEWPOINT_CONFLICT"):
-        "代码实为 W_CAMERA_VIEWPOINT_CONFLICT（警告，不是阻断）",
-}
+# 已知欠账：(文档相对路径, 检查码) -> 说明。只在问题仍存在时保留；
+# 语义启发式检查已整体移除，当前无豁免。
+CODE_KNOWN_DEBT: dict[tuple[str, str], str] = {}
 
 
 def _docstring_ids(tree: ast.AST) -> set[int]:

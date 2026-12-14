@@ -104,9 +104,9 @@ description: Compose a complete H3 dance from the full motion library, the music
 - **Hero**：`role=hero` 的动作带 `hero` 块（`hero_id / family / music_peak / visual_purpose / feasibility / lock`），峰值与锁定落在本动作 `range` 内。Hero 不设数量配额。
 - **B/C 级 Hero 是待验证假设，不是通行证**：`feasibility` 为 B 或 C 时，必须同时写 `post_render_check`（出片后看哪一处身体关系）和 `fallback`（失败时改成什么可执行动作）。B/C 不允许只标一个字母就进入生成；出片后先核对再决定保留或重跑，失败片段不得因为“已生成”而留在片子里。
 - **极端姿态只写一个可读剪影**：倒立、单掌支撑、空中劈叉这类姿态，提示词要给出唯一的支撑点、唯一的轴向和一个清楚的远近关系；同时写“腿不并拢/不竖直”不够，必须写身体哪一侧接触地面、哪条腿伸向哪里。模型出成对称倒立或双腿并拢，属于该项未通过，不是“风格差异”。
-- **Continuity Engine（P0）**：Recovery 与 Exit State 应描述同一最终状态；不一致时 `W_RECOVERY_EXIT_CONFLICT` 提醒，交独立评审判断。每段正文声明入口与出口姿态，缺失由 `W_HANDOFF_MISSING` 报告。
-- **圈数尽量确定**：有节拍数据时，`two to three turns` 这类模糊表达由 `W_MOTION_COUNT_VAGUE` 提醒；旋转字段、圈数、轴向、时间窗的格式合法性（`ROTATION-FORM`）仍检查。旋转的数量与位置不设上限，不由脚本评价。
-- **Capability Registry（执行事实）**：复合高负荷动作标 `W_CAPABILITY_HIGH_LOAD` 并送实际生成验证；`around/about` 时间由 `W_TIME_VAGUE` 提示。这是物理可执行性，不是动作禁令。
+- **Continuity Engine（P0）**：Recovery 与 Exit State 应描述同一最终状态；每段入口/出口姿态是否真的接住，由导演自检、独立评审与出片对比判断，脚本不做句式或关键词推断。
+- **圈数尽量确定**：有节拍数据时优先给确定圈数与时间；旋转字段、圈数、轴向、时间窗的结构与格式合法性仍校验。旋转的数量与位置不设上限，不由脚本评价。
+- **Capability Registry（执行事实）**：复合高负荷动作与约数时间属于导演判断、能力登记和实际生成验证的范围，脚本不标风险码、不判物理可行性；这不是动作禁令。
 - **时间线**：有音频时按实测拍点（manifest beats）落秒；无音频不编 BPM。动作容量参考（0.3–0.6s 一个 crisp accent，0.6–1.2s 一个短链，1.2–2.5s 一个复合乐句）只是经验，不是配额。
 - **段落类型**：`segment.kind=dance/insert/establishing`；只有 dance 段必须有动作。
 

@@ -2,8 +2,8 @@
 
 Covers the structural repair: one authoritative Scene timeline sliced into
 Job-local seconds, multi-shot Jobs, official MM:SS.mmm cut times, 4-15s Jobs,
-matching audio handoffs across a Job seam, and the voiceover/off-screen/device
-and soundscape budgets the director now has to design for.
+matching audio handoffs across a Job seam, and the deterministic sound-field
+and sentence-budget checks.
 """
 from __future__ import annotations
 
@@ -244,11 +244,10 @@ class ShotSyntaxTests(unittest.TestCase):
 
 
 class SoundContractTests(unittest.TestCase):
-    def audit(self, body: str, modes: dict, beds=None):
+    def audit(self, body: str, beds=None):
         a = drama.Audit()
         scene = {"audio_direction": {"ambience_beds": beds or []}}
-        expected = {lid: {"vocal_mode": m} for lid, m in modes.items()}
-        drama.audit_sound(body, scene, expected, a, "seg01.md")
+        drama.audit_sound(body, scene, a, "seg01.md")
         return [e["code"] for e in a.errors], [n["code"] for n in a.notes]
 
     BODY = (
@@ -258,35 +257,14 @@ class SoundContractTests(unittest.TestCase):
     )
 
     def test_example_body_passes(self):
-        self.assertEqual(self.audit(self.BODY, {"L1": "on_screen_dialogue"}), ([], []))
-
-    def test_voiceover_phrase_and_lips_are_review_notes_not_errors(self):
-        errors, notes = self.audit(self.BODY + "She speaks about the letter.\n",
-                                   {"L1": "voiceover"})
-        self.assertEqual(errors, [])
-        self.assertIn("N_VOICEOVER_PHRASE", notes)
-        self.assertIn("N_VOICEOVER_LIPS", notes)
-
-    def test_voiceover_with_official_phrase_passes_without_notes(self):
-        body = self.BODY + ("She says in an off-screen voiceover: I knew he would come back.\n"
-                            "while her lips remain completely closed.\n")
-        self.assertEqual(self.audit(body, {"L1": "voiceover"}), ([], []))
-
-    def test_off_screen_and_device_evidence_are_review_notes(self):
-        errors, notes = self.audit(self.BODY + "A man (S2) says the line.\n",
-                                   {"L2": "off_screen_dialogue"})
-        self.assertEqual(errors, [])
-        self.assertIn("N_OFFSCREEN_SOURCE", notes)
-        errors, notes = self.audit(self.BODY, {"L1": "device_playback"})
-        self.assertEqual(errors, [])
-        self.assertIn("N_AUDIO_SOURCE", notes)
+        self.assertEqual(self.audit(self.BODY), ([], []))
 
     def test_soundscape_is_capped_at_four_sentences(self):
         body = (self.BODY.replace("Room tone continues under the exchange.",
                                   "Room tone continues. The lamp hums. A chair creaks. "
                                   "Paper slides. A breath catches.")
                 )
-        errors, notes = self.audit(body, {})
+        errors, notes = self.audit(body)
         self.assertEqual(errors, [])
         self.assertIn("N_SOUNDSCAPE_SENTENCES", notes)
 
@@ -294,17 +272,17 @@ class SoundContractTests(unittest.TestCase):
         body = self.BODY.replace(
             "A single low piano note enters and stays.",
             "A low piano note enters. Strings swell. A cello answers. Percussion ticks.")
-        errors, notes = self.audit(body, {})
+        errors, notes = self.audit(body)
         self.assertEqual(errors, [])
         self.assertIn("N_SCORE_SENTENCES", notes)
 
     def test_silence_is_only_justified_when_no_ambience_is_designed(self):
         body = self.BODY.replace("Room tone continues under the exchange.", "N/A.")
-        errors, notes = self.audit(body, {})
+        errors, notes = self.audit(body)
         self.assertEqual(errors, [])
         self.assertNotIn("N_SILENCE_UNJUSTIFIED", notes)
         beds = [{"bed_id": "AMB-01"}]
-        errors, notes = self.audit(body, {}, beds=beds)
+        errors, notes = self.audit(body, beds=beds)
         self.assertEqual(errors, [])
         self.assertIn("N_SILENCE_UNJUSTIFIED", notes)
 

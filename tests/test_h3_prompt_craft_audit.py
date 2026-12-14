@@ -73,13 +73,6 @@ def test_mixed_timecode_detected(tmp_path):
     assert codes(r["errors"], "E_TIMECODE_MIXED") or codes(r["errors"], "E_TIMECODE_ILLEGAL")
 
 
-def test_same_identity_second_subject_is_a_warning(tmp_path):
-    r = audit_dir(tmp_path, "A woman.\n\n<Subject 2>:\nSame identity as <Subject 1>; "
-                             "<Picture 2> only supplies the close costume detail.")
-    assert not codes(r["errors"], "E_SUBJECT_SAME_IDENTITY")
-    assert codes(r["warnings"], "W_SUBJECT_SAME_IDENTITY")
-
-
 def test_audio_is_not_checked_for_source_windows_here(tmp_path):
     # Audio contract belongs to audit_h3_contracts.py. This craft auditor only
     # checks timecode/labels/mechanics; a pre-cut <Audio 1> needs no source window.
@@ -144,11 +137,14 @@ def test_locked_camera_ratio_is_not_a_warning(tmp_path):
 
 
 def test_no_aesthetic_warning_families_remain(tmp_path):
-    # The craft auditor is mechanical. These families were removed because they
-    # turned art choices (ids, rotation, camera) into reviewer-facing signals.
+    # The craft auditor is mechanical. Keyword/prose heuristics (ids,
+    # rotation, camera, handoff wording, identity re-description, world
+    # stuffing) were removed: paraphrase makes them neither pass nor fail.
     r = audit_dir(tmp_path)
     for w in r["warnings"]:
-        assert not w["code"].startswith(("W_CHAIN", "W_HERO", "W_DIVERSITY", "W_CAMERA")), w
+        assert not w["code"].startswith(
+            ("W_CHAIN", "W_HERO", "W_DIVERSITY", "W_CAMERA",
+             "W_HANDOFF", "W_AUTHORITY", "W_SUBJECT")), w
 
 
 def test_real_case_is_detected_as_audit_sample():
@@ -167,8 +163,9 @@ def test_real_case_is_detected_as_audit_sample():
     for e in rep.errors:
         assert e["path"].startswith("seg")
         assert e["code"].startswith(("E_TIMECODE", "E_SUBJECT", "E_AUDIO", "E_FIELD"))
-    for w in rep.warnings:
-        assert w["code"].startswith(("W_HANDOFF", "W_AUTHORITY", "W_FIELD"))
+    # The craft auditor only emits blocking mechanical errors now; every
+    # prose-based warning family has been removed.
+    assert rep.warnings == [], rep.warnings
     # frozen facts about the case that must hold regardless of prompt edits
     assert isinstance(facts["chain_ids"], list)
 

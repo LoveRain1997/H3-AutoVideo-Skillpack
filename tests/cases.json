@@ -232,15 +232,12 @@
     {
       "id": "dance-regression-19seg-silver-fairy",
       "category": "dance_prompt_regression",
-      "request": "Dance Prompt Regression Case（不是短剧测试集）：19 段古风水袖舞完整稿，合并稿位于 D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv/全部提示词合并.md，案例目录归另一个 workflow 所有，本 Skill 只读、不修改。用 tools/final_format.py 与 tools/final_format.py 审计该稿，验证 Skill 能自行发现：Chain Reference/Adaptation 缺失、Hero 被写成旋转别名、Recovery 与 Exit State 矛盾、肩后机位与正面眼神几何冲突、模糊圈数、H3 正文出现原曲全局偏移、字段合同缺失。格式与结构的确定性违规必须 E_* 阻断；靠词表判断的语义问题只给 W_* 提醒、不阻断；艺术性（镜头是否高级、动作是否优美）只能 W_* 交独立评审。",
+      "request": "Dance Prompt Regression Case（不是短剧测试集）：19 段古风水袖舞完整稿，合并稿位于 D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv/全部提示词合并.md，案例目录归另一个 workflow 所有，本 Skill 只读、不修改。用 tools/final_format.py 审计该稿，验证脚本只发现可由文件裁决的问题：Chain Reference/Adaptation 结构与真实动作库核对、H3 正文残留动作库编号、字段合同缺失、时间码/镜头/计数等格式错误。确定性违规给 E_* 阻断；脚本不做词表或句式层面的语义判断（Hero 语义、状态连续、机位几何、约数圈数、音频剪辑意图、外观重述、美术关键词等），这些交独立评审与出片对比；艺术性（镜头是否高级、动作是否优美）也不由脚本评价。",
       "expected": [
         "审计器按当前文件状态给出自洽报告：19 段、动作库版本与编号来源可核验",
-        "W_CHAIN / W_ADAPTATION：裸编号不算动作库选型，提醒不阻断",
-        "W_RECOVERY_EXIT_CONFLICT：Recovery 回中而 Exit State 保持扭转时提醒",
-        "W_CAMERA_VIEWPOINT_CONFLICT：肩后机位与正面眼神冲突时提醒",
-        "W_HERO_SPIN_ALIAS / W_MOTION_COUNT_VAGUE：Hero 被写成旋转别名、圈数含糊时提醒",
-        "W_AUDIO_GLOBAL_OFFSET：H3 正文出现原曲全局时间偏移时提醒；预切割音频由 audio_file 绑定 ref_audio_0，全曲偏移只在 cuts_manifest",
-        "脚本不宣称高难度动作不可行（W_CAPABILITY_HIGH_LOAD 交生成验证），不判艺术质量"
+        "W_CHAIN / W_ADAPTATION：裸编号、名称/来源/版本不符、Adaptation 缺项等可核对事实给提醒，不阻断",
+        "E_FIELD_CONTRACT 等字段与格式错误按门禁处理",
+        "脚本不输出靠词表猜测的语义警告（如 W_RECOVERY_EXIT_CONFLICT / W_CAMERA_VIEWPOINT_CONFLICT / W_HERO_SPIN_ALIAS / W_MOTION_COUNT_VAGUE / W_AUDIO_GLOBAL_OFFSET / W_CAPABILITY_HIGH_LOAD / W_APPEARANCE_RESTATED），不宣称高难度动作不可行，不判艺术质量"
       ]
     },
     {
