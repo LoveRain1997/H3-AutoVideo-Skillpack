@@ -2,7 +2,7 @@
 
 > 本文件是项目工作区规则的**唯一权威**。所有路线（dance / drama / motion_transfer / galgame /
 > image_only）在任何素材分析、提示词生成、配置写入、脚本运行**之前**，必须先完成本文件定义的
-> P0 Workspace Open。任务目录树与文件名契约见 `PROJECT_SCAFFOLD.md`；两者冲突时以本文件为
+> P0 Workspace Open。任务目录树与文件名合同见 `PROJECT_SCAFFOLD.md`；两者冲突时以本文件为
 > 工作区规则、以 PROJECT_SCAFFOLD 为工程树规则。
 
 **统一入口**：视频路线（dance / drama / motion_transfer）用 `python scripts/h3av.py project create <目录> --template <mode>` 一次建立工程树、启动文件与 `project.manifest.json`；`project_workspace.py init` 只用于仅工作区 / Galgame / image_only 等没有 Runner 工程的场景。两条命令写同一个 manifest schema，不得各自维护一套项目 ID 与确认记录；已有 manifest 时 `project create` 只补工程骨架，不覆盖输入登记与用户确认。
@@ -46,7 +46,7 @@
 
 用户明确给出路径并要求新建/沿用 = 路径授权；否则必须等确认。**不在路径未定时先写文件。**
 
-## Manifest 契约
+## Manifest 合同
 
 每个项目根有且只有一个 `project.manifest.json`（与 Runner 的 `project.json` 是两个文件）：
 字段与校验见 `schemas/project-manifest.schema.json`，样例见
@@ -66,7 +66,7 @@ ComfyUI 的 `input/` 是**运行时交接目录**，不是项目存储：
 2. `execution-policy.comfy_input_dir` 是**运行实例的属性**，必须等于该实例的真实 input 目录；
    启动前放探针文件确认实例可见，读不到就快速失败——禁止照抄其他任务的值。
    留空时用**工程目录下的 `input`**（启动器把它作为 `--input-directory` 传给实例，Runner 往同一目录拷素材）。
-3. 原素材默认只读；纳入项目时复制进 `inputs/` 或按契约引用，登记源路径与 SHA-256。
+3. 原素材默认只读；纳入项目时复制进 `inputs/` 或按合同引用，登记源路径与 SHA-256。
 4. 恢复只认 `project.manifest.json` + 固定目录，不从共享目录猜文件。
 
 **Tela 引擎不经过 ComfyUI 的 `input/`**：参考图、音频、引导视频以路径直接交给 Tela；路径含非 ASCII 字符时 Runner 复制进任务目录的 `.tela-work/in/`——那是缓存，不是项目存储，随时可删。`comfy_input_dir` 对 Tela 任务不适用，构建配置里不必给。

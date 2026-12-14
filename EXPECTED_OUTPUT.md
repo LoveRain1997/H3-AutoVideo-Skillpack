@@ -1,9 +1,9 @@
-# EXPECTED_OUTPUT —— 强制交付契约（统一包）
+# EXPECTED_OUTPUT —— 强制交付合同（统一包）
 
 > 三条边界（2026-12-11 修订）：脚本不参与创意内容的生成和艺术判断，不在每次写作操作后打断 AI；但每个规定的阶段交付边界（设计 / 提示词 / 编译 / 执行前），必须经统一入口 `python scripts/h3av.py check` 做确定性合同检查——**没有通过，不得宣布阶段完成，也不得进入依赖阶段**。`h3av.py` 是唯一公开入口（inspect / check / build / run），AI 不直接调用 `gate.py`、`final_format.py`、`verify_task_scaffold.py`、`check_deliverables.py` 等内部模块。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 > AI 负责理解与生成；执行引擎（ComfyUI 或 Tela）负责执行；Runner 负责可靠调用与取回结果。
-> 工作流 = API 参数模板；不把工作流分析做成独立执行引擎。本文件是交付契约的唯一来源；目录与命名的唯一权威是 `PROJECT_SCAFFOLD.md`，项目工作区生命周期见 `PROJECT_WORKSPACE.md`。
+> 工作流 = API 参数模板；不把工作流分析做成独立执行引擎。本文件是交付合同的唯一来源；目录与命名的唯一权威是 `PROJECT_SCAFFOLD.md`，项目工作区生命周期见 `PROJECT_WORKSPACE.md`。
 > **执行引擎二选一**：ComfyUI（用户自带 API 工作流，本文件各节默认指它）或 Tela（`project.json.engine: "tela"`，用包内单节点模板，Runner 直连引擎）。Tela 路线下本文的差别集中写在「Tela 引擎的交付差异」一节，规则全文见 `skills/python-script-generator/references/tela-engine.md`。
 
 ## 职责边界：脚本是 AI 生成的产物模板（强制，2026-12-02 实战定案）
@@ -17,7 +17,7 @@
 | AI 写死本次任务的输入 | 提示词 md、参考图、音频切片路径、段数由 AI 写进 `task/build-config.json` | 运行时扫描/猜测素材路径、把一次性参数全都做成命令行通用开关 |
 | 提醒用户上传 API | **在 AI 向导层做**（`USER_INPUT_GUIDE.md §0.5`，对话里提醒 Export (API)） | 在脚本启动时打印上传教程——脚本是产物，用户不会再对它「上传」什么 |
 
-**生成脚本的正确形态**：AI 不现写脚本，先写 `task/model-plan.json`（每 Job 的模型路线与理由）、再写 `task/build-config.json`（契约见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的事都落在**运行层参数**上：跑哪份工程文件（试片变体用 `--config` 指定）、是否静默（`--silent`，仅 agent 代跑），以及段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度这几个开关（见下「运行层参数」）。Runner **不弹交互询问**这些选项——旧舞蹈包脚本那套「问起始段、问休息、问关机」的交互早就不存在，别等它问；要调就写命令行参数或 `project.json` 的 `runtime` 块。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。**全程只保留一次交互提问，在启动器上**：启动时问一次用哪个引擎（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认 = `project.json` 的 `engine`，没声明就是 ComfyUI），`--silent` 连这一句也不问；Runner 侧仍然一个运行选项都不问。
+**生成脚本的正确形态**：AI 不现写脚本，先写 `task/model-plan.json`（每 Job 的模型路线与理由）、再写 `task/build-config.json`（合同见 `skills/python-script-generator/references/build-config.md`），由模板 `templates/build.py` 落成工程文件并校验；启动用模板 `start_gen.ps1` 与 `一键启动.bat`。执行期真正由用户决定的事都落在**运行层参数**上：跑哪份工程文件（试片变体用 `--config` 指定）、是否静默（`--silent`，仅 agent 代跑），以及段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度这几个开关（见下「运行层参数」）。Runner **不弹交互询问**这些选项——旧舞蹈包脚本那套「问起始段、问休息、问关机」的交互早就不存在，别等它问；要调就写命令行参数或 `project.json` 的 `runtime` 块。服务发现/断点续跑/清理显存属于 Runner 的可靠调用职责，保留。**全程只保留一次交互提问，在启动器上**：启动时问一次用哪个引擎（`引擎：[1] ComfyUI   [2] Tela`，回车 = 默认 = `project.json` 的 `engine`，没声明就是 ComfyUI），`--silent` 连这一句也不问；Runner 侧仍然一个运行选项都不问。
 
 **生成脚本必须实现的两条工程底线（2026-12-03 实战定案）**：
 
@@ -63,7 +63,7 @@ AI 先判意图（dance / drama / **motion_transfer** / **galgame**）。视频�
 
 教训：三集提示词交付后只列了「待确认」，没说还缺工作流、参考图路径与 project.json，用户只能反问「为什么没输出启动脚本」；用户四次说「图1 是女主」，没有一次被问「图1 是哪个文件」。
 
-## 输出配置契约（P0）
+## 输出配置合同（P0）
 
 - `project.json.output` 统一表达 `profile` / `aspect_ratio` / `megapixels`（或固定 `width`/`height`）/ `fps` / `align` / 来源；比例与 MP 为一组，推导并对齐后得到最终宽×高，禁止「9:16 比例 + 固定 832×480」冲突。
 - 只有工作流 `capabilities` 确认可变的字段才允许映射注入；固定或不支持的显示在 `workflow-capability.md`，不得列为可选或静默替换。
@@ -126,7 +126,7 @@ director_plan 等）+ `segments/` + `output/merged.mp4` + `.venv/` + `.run_state
 用户操作：提供素材与 build-config 所需的工作流底料 → AI 生成 `task/build-config.json` →
 `python task/build.py` → `python run_all.py [--config <变体>]`。
 
-## 命名与产物契约（2026-12-02 审核修订）
+## 命名与产物合同（2026-12-02 审核修订）
 
 - 分段统一 `segments/Sxx.mp4`（segment_id=Sxx），合并固定 `output/merged.mp4`；文档/Runner/manifest/示例一律使用同一规则。
 - 视频段产物只接受 videos（工作流用 SaveVideo 输出；绝不回退 images）——下载后过 ffprobe 可解码校验，否则该段不算成功（T11）。Tela 引擎的产物由 Runner 从 `/v1/videos/{id}/content` 下载后走同一套校验。

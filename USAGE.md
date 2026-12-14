@@ -493,10 +493,10 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 - [README.md](README.md) — 项目概览与命令速查
 - [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) — Tela 引擎：安装、权重与验证引导
 - [skills/python-script-generator/references/tela-engine.md](skills/python-script-generator/references/tela-engine.md) — Tela 路线的模板、映射与通道规则
-- [EXPECTED_OUTPUT.md](EXPECTED_OUTPUT.md) — 强制交付契约
+- [EXPECTED_OUTPUT.md](EXPECTED_OUTPUT.md) — 强制交付合同
 - [SKILL.md](SKILL.md) — AI 侧规则与意图路由
 - [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) — 用户输入向导
-- [schemas/project.schema.json](schemas/project.schema.json) — 完整配置契约
+- [schemas/project.schema.json](schemas/project.schema.json) — 完整配置合同
 - [examples/](examples/) — 各场景样例
 - [references/](references/) — 舞蹈编排、运镜、音乐证据、连续性、质量门等知识库
 

@@ -1,12 +1,12 @@
 # H3 AutoVideo Skillpack
 
-> **面向 MiniMax H3 的多模态创作与自动执行 Skillpack。** AI 负责理解素材、故事开发、导演设计与 H3 提示词；模型执行由 **ComfyUI** 或 **Tela** 完成；Runner 负责提交、监控、续跑与取回产物。
+> **面向 MiniMax H3 的创作编译工具链（Skillpack）。** 故事未成立时先做故事开发；成立后把导演意图固化成中间表示（IR：drama-plan / storyboard / dance-composition），再编译（lowering）成逐 Job 的 H3 提示词。模型执行由 **ComfyUI** 或 **Tela** 完成；Runner 负责提交、监控、续跑与取回产物。
 >
-> 它不是一份通用提示词模板，也不是另一个推理引擎。它把「故事是否成立 → 走哪条业务线 → 整部作品的导演母稿 → 逐任务 H3 提示词 → 格式 / 合同 / 艺术审查 → 实际生成」组织成一条可追溯流程。
+> 它不是提示词模板库，也不是另一个推理引擎。它把「故事是否成立 → 走哪条业务线 → 导演设计（IR）→ H3 编译 → 静态检查、准入与一轮艺术评审 → 实际生成」组织成一条可追溯、可复现的流水线；回执与来源凭证固定在每个阶段边界上。
 
 **舞蹈 MV · 短剧 · 动作迁移 · Galgame 视觉小说** ｜ 另含故事开发、图片分析、音乐分析、参考权责映射与提示词完整性审查。
 
-**版本**：见 [VERSION.json](VERSION.json)｜ **仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **完整用户模板**：[USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md)
+**版本**：见 [VERSION.json](VERSION.json)｜ **仓库**：<https://github.com/LoveRain1997/H3-AutoVideo-Skillpack> ｜ **完整用户模板**：[USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md) ｜ **术语表**：[TERMINOLOGY.md](TERMINOLOGY.md)
 
 ---
 
@@ -140,7 +140,7 @@ intent-router
 
 H3 提示词不是把导演 JSON 机械转成文字，也不是所有路线都套同一套模板：
 
-- 先读当前实际模式对应的字段契约，再编译提示词。
+- 先读当前实际模式对应的字段合同，再编译提示词。
 - **Ref2VA 六段式**与**其他模式的 integrated 三字段**分开处理，不能把四条业务线统一塞进 Ref2VA。
 - 提示词只编译导演计划，不在编译阶段擅自新增动作、换机位、改光向或添加道具。
 - 每个 Job / Segment 必须独立完整，不能假设模型记得上一段。
@@ -237,6 +237,7 @@ python scripts/h3av.py knowledge verify              # 重算指纹、报告漂�
 | 第一次进入任务、完整路由与场景边界 | [AGENT_START_HERE.md](AGENT_START_HERE.md) |
 | 可直接复制的用户启动模板与独立审查模板 | [USER_PROMPT_TEMPLATES.md](USER_PROMPT_TEMPLATES.md) |
 | 用户输入怎么答、哪些技术项不用填 | [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) |
+| 用词口径：IR、编译、合同、门禁、回执 | [TERMINOLOGY.md](TERMINOLOGY.md) |
 | 四条路线的产物合同 | `core/quality/route-units.json`、`core/quality/deliverables.md` |
 | 导演主权、批次规划、G1 / G2 / G3 | `core/quality/director-sovereignty.md`、`core/quality/prompt-self-audit.md` |
 | 完整上下文与整体创作 | `core/quality/whole-work-first.md` |

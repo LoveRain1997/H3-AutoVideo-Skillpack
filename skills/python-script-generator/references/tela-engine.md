@@ -4,7 +4,7 @@
 
 > **什么时候读**：任务的执行引擎是 Tela（`task/build-config.json` 的 `engine: "tela"`），要写构建配置、改 Tela 模板参数、排查 Tela 路线的报错时。
 > **不用读**：只用 ComfyUI 的任务；只做提示词 / 设计、不出片的任务。
-> **配套**：安装、权重、环境探针见 `TELA_SETUP_GUIDE.md`；构建配置的通用契约见 `build-config.md`（本文只写 Tela 特有的部分）。
+> **配套**：安装、权重、环境探针见 `TELA_SETUP_GUIDE.md`；构建配置的通用合同见 `build-config.md`（本文只写 Tela 特有的部分）。
 > **事实来源**：Tela 的行为取自其仓库 `sfumato-ai/tela`（v0.5.18 文档，本包实机验证 0.5.4；0.5.x 增量见 §7「0.5.x 接口变化」）的源码与官方文档；本包的行为以 `runner/run_all.py`、`templates/build.py` 的实现和 `tests/test_runner_tela.py` 为准。
 
 ## 1. 定位

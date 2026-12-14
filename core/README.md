@@ -28,7 +28,7 @@ core/
     capability-request.schema.json # DICI 能力请求 capability-request/v1
     capability-resolution.schema.json # DICI 解析结果 capability-resolution/v1
     capability-catalog.schema.json # DICI 能力目录 capability-catalog/v1
-    skill-interface.schema.json    # 功能 Skill 契约 skill-interface/v1
+    skill-interface.schema.json    # 功能 Skill 合同 skill-interface/v1
     capability-evidence.schema.json# 能力证据 capability-evidence/v1
 ```
 

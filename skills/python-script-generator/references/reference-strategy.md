@@ -1,7 +1,7 @@
 # 分段生成一致性体系：美术层、槽位注册表、账本与参考
 
 > **定位**：从脚本到提示词的全链一致性约束。五层单向依赖——美术层定义「长什么样」，槽位注册表定义「有什么」，逻辑账本定义「每段谁在场、什么状态」，提示词层只允许引用前两层。**改设定 = 改注册表 + 重算受影响段，禁止只改单个提示词。**
-> **权威边界**：普通连续性 / AddGuide 的两档判定权在 `references/generation-continuity-policy.md`，`h3-multimodal-prompt/SKILL.md` §6.1 与 `drama-director` 的 Scene → Shot → Job 编译只负责把决定落到提示词；本文件不设第二套判定；参考权责分配见 `skills/reference-mapper/`；美术层的数据来源是 `novel-to-assets` 的美术产出（本文件定义其必须包含的契约字段）；一段一 API 见 `per-segment-api.md`；工作流定制变体见 `workflow-to-api.md`；`video_ref` 构建语义见 `build-config.md`。
+> **权威边界**：普通连续性 / AddGuide 的两档判定权在 `references/generation-continuity-policy.md`，`h3-multimodal-prompt/SKILL.md` §6.1 与 `drama-director` 的 Scene → Shot → Job 编译只负责把决定落到提示词；本文件不设第二套判定；参考权责分配见 `skills/reference-mapper/`；美术层的数据来源是 `novel-to-assets` 的美术产出（本文件定义其必须包含的合同字段）；一段一 API 见 `per-segment-api.md`；工作流定制变体见 `workflow-to-api.md`；`video_ref` 构建语义见 `build-config.md`。
 
 ## 一、五层总览（依赖单向，禁止跨层引用）
 
@@ -10,7 +10,7 @@
 第 1 层 槽位注册表   角色槽 / 场景槽 / 道具槽 / 称呼表 ——「有什么」（唯一事实源）
 第 2 层 逻辑账本     presence / 道具状态机 / 称呼变更 / 光线档 ——「每段谁在场、什么状态」
 第 3 层 提示词层     只引用注册表 ID；身份与观感委托锚图；美术档位承接不复述
-（执行层）           video_ref / keyframes 按 §六命名契约挂载
+（执行层）           video_ref / keyframes 按 §六命名合同挂载
 ```
 
 依赖方向：3 → 2 → 1 → 0。上层改动向下传播（改美术条目 → 受影响的锚图与段全部重算）；下层禁止反向自创上层没有的东西。
@@ -93,7 +93,7 @@
 - **防误读三重保险**：模式权威（所有段走 Ref2VA）+ retention 逐类弃权（丢弃 camera/framing/pose/support/composition，只留 space/set/light/colour/blocking）+ 正文首句否认边界帧身份。
 - **旧字段**：`tail_frame_chain` / `chain_last_frame` / `keyframe_reconstruction` / `previous_tail_frame` / `previous_near_tail_frame` / `motion_start_anchor` 不再进入新工程；旧工程迁移按 policy 执行。
 
-### 命名契约（先于一切提示词固定）
+### 命名合同（先于一切提示词固定）
 
 ```text
 segments/{JOB_ID}.mp4                    # 段视频；AddGuide 的 video_ref

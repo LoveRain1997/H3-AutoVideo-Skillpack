@@ -1,8 +1,8 @@
-# 工作流提交前校验契约（workflow-preflight/v1）
+# 工作流提交前校验合同（workflow-preflight/v1）
 
 > 适用：任何要交给 Runner / ComfyUI 执行的工作流，在写进 `project.json` 之前过一遍。
 > 实现：`tools/verify_workflow_inputs.py`（唯一落点）。`tools/analyze_workflow.py` 保持"分析草稿"职责，**不承担校验与退出码**。
-> 分支：`feat/workflow-preflight`。本契约只做**发现与建议**，任何字段值都不静默改写。
+> 分支：`feat/workflow-preflight`。本合同只做**发现与建议**，任何字段值都不静默改写。
 
 ## 1. 边界
 
@@ -160,9 +160,9 @@ python tools/verify_workflow_inputs.py task/workflow.api.json \
 ## 8. 与既有机制的关系
 
 - `analyze_workflow.py`：分析草稿，回答"这工作流大概在干什么"；不报错、不阻断。
-- `verify_workflow_inputs.py`：本契约的唯一实现，回答"能不能提交，缺什么"。
-- `workflow-adapter` / `cf-workflow-analyzer`：产物 `workflow-analysis.json` 的字段由分析侧写；本契约只读执行图，不依赖该 JSON 也能跑。
-- Runner：`--check` 是构建期预检（工程契约），本契约是**工作流图**预检；两者互补，互不替代。
+- `verify_workflow_inputs.py`：本合同的唯一实现，回答"能不能提交，缺什么"。
+- `workflow-adapter` / `cf-workflow-analyzer`：产物 `workflow-analysis.json` 的字段由分析侧写；本合同只读执行图，不依赖该 JSON 也能跑。
+- Runner：`--check` 是构建期预检（工程合同），本合同是**工作流图**预检；两者互补，互不替代。
 - `sanitize_workflow.py`：分发前脱敏，只改可自动判定的部分，其余列"需用户确认"。
 
 ## 9. 配套工具（同分支）

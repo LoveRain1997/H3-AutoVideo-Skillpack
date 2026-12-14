@@ -3,7 +3,7 @@
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 > 本协议定义「AI 按 skill 流程走完测试」的标准做法。与 `tools/e2e_flow.py`（结构冒烟脚本）
-> 互补：脚本验证结构契约，本协议验证 **AI 按 skill 文档驱动时每一步的真实决策与产物质量**。
+> 互补：脚本验证结构合同，本协议验证 **AI 按 skill 文档驱动时每一步的真实决策与产物质量**。
 > 每次执行产出 `reports/qa/ai-driven-<date>/`，含 RUN_LOG（逐步决策记录）与全部产物。
 
 ## 测试素材基准（synthetic_fixture=true，全部原创，可提交）
@@ -36,7 +36,7 @@
 | MT 段长 | segment_plan.json | 不超过已锁定引擎上限（CF 15s；Tela single_pass 651 帧，更长按 window_plan） |
 | Drama 计划 | `tools/final_format.py <项目根>` | 0 个格式错误；`N_*` 只记录 |
 | MT/Dance 映射 | verify_workflow_inputs.py --map | 无孤儿/悬空/错位 |
-| 提交前全量预检 | verify_workflow_inputs.py（可加 --ui/--server/--models-root） | 0 error（契约见 workflow-preflight-contract.md） |
+| 提交前全量预检 | verify_workflow_inputs.py（可加 --ui/--server/--models-root） | 0 error（合同见 workflow-preflight-contract.md） |
 | 发布门（不接受降级） | verify_workflow_inputs.py --require-live --require-models | 0 error；缺实例/模型目录时必须报 LIVE_REQUIRED / MODELS_REQUIRED 而非 note |
 | PNG 工作流恢复 | read_comfy_png.py | 至少恢复一份可解析工作流 |
 | 发布脱敏 | sanitize_workflow.py | needs_user_confirm 为空 |

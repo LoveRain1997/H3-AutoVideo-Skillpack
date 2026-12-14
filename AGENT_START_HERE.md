@@ -4,6 +4,8 @@
 
 **本文件是整个 Skillpack 的唯一入口。任何故事开发/舞蹈/短剧/动作迁移/Galgame 任务，AI 必须先读完本文件再动手。**
 
+用词以根 `TERMINOLOGY.md` 为准：IR、编译、合同、静态检查、门禁、回执、来源凭证、准入、能力解析、Scene/Shot/Job/Segment。它只约束人读文本与错误信息，不改 schema 字段名、代码标识符或文件名。
+
 根 `SKILL.md` 的职责是能力总览；本文件负责规定「AI 如何读、如何引用、如何证明自己真的用了知识」。两者冲突时以本文件为准。
 
 > **最高产品原则：用户表达创作目标，AI 承担技术实现。**
@@ -39,7 +41,7 @@
 | 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；需要成组角色/场景/道具或开场关键帧时读 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记；用户给了图则不启用 | `IMAGE_GEN.md`、`skills/asset-art-director/SKILL.md` |
 | 要把故事/创意做成可执行视频、短剧或提交生成 | 在写导演设计、拆 Shot、排 Job **之前**先读创作需求，提取必须满足的画面与生成能力；**任务能力匹配优先于引擎偏好**。先结合本机能力门选择引擎并锁定；引擎锁定不等于模型锁定——再按 `references/model-selection-policy.md` 为每个 Job 写出 `task/model-plan.json`（Ref2VA / FL2VA / pi-H3、checkpoint、Adapter、LoRA、采样），硬需求不能被速度偏好降级；`profile` 的 `runtime_verified / visual_verified / documented` 三态按该文件读，参数存在不等于已验证。普通生成可走 Tela-first；Tela 的单一任务长镜头走 `windowed_long_video`，跨 Job 同步音画延续或任意多节点后处理等 Tela 不提供的能力才选 ComfyUI 并自主派生工作流。不得把“选 ComfyUI 还是 Tela”作为问题抛给用户；只有安装下载、覆盖删除或创作结果实质取舍才询问 | `references/user-intent-to-director.md`、`references/compiled-execution-context.md`、`references/model-selection-policy.md`、`skills/intent-router/SKILL.md` |
 | 只做分析 / 提示词 / 编舞设计 / 反推报告 / Galgame 纯文本 | **一律不碰引擎服务**：不判引擎、不探测、不启动、不索取工作流 | — |
-| 用户要求实际提交图片/视频生成 | 才检查/启动引擎服务；停止时按各自的停止契约（ComfyUI：`/interrupt` + 清队列；Tela：删排队任务 + 关启动窗口） | `skills/python-script-generator/references/cf-server-bootstrap.md`、`skills/python-script-generator/references/tela-engine.md` |
+| 用户要求实际提交图片/视频生成 | 才检查/启动引擎服务；停止时按各自的停止约定（ComfyUI：`/interrupt` + 清队列；Tela：删排队任务 + 关启动窗口） | `skills/python-script-generator/references/cf-server-bootstrap.md`、`skills/python-script-generator/references/tela-engine.md` |
 | 要实际生成视频且各段用不同 API | 按输入槽位与特殊能力选 API，列出 bool 开关意图与 LoRA 分类（加速类保留、特效类问用户是否关闭）；**只做提示词/编舞/设计、只要反推报告的任务跳过本项**；Tela 路线没有这一步 | `skills/python-script-generator/references/per-segment-api.md` |
 | 要实际出片（图片/视频） | 按 P0–P7 推进，每阶段只做该阶段的事、只读列出的文件；**条件门只免工作流这一项**，素材路径、成片意图与结构参数在任何路线都必问 | `FIXED_PIPELINE.md` |
 | 进入视频生成执行 | 按规范建任务目录树、`project.json`、一键启动脚本；任何阶段不得发明新文件名/新目录/新日志名；不设单独停止脚本（服务生命周期绑定启动窗口） | `PROJECT_SCAFFOLD.md` |
@@ -85,7 +87,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 
 **可选开场英雄特写**：dance / drama 可在 `features.opening_hero_keyframe: true` 时启用导演式开场关键帧，判断与接线见 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md`。有参考图时保留身份、只重设计姿态/表情/构图；无参考图时先建立视觉身份锚点。生成图登记 `reference-map`，`native_keyframe` 由构建期自动写入该 Job 的 `first_frame` 并移出普通参考槽（只有模型 `first_frame_anchor: native` 且模板接住 `first_frame` 才允许），否则只能作为普通参考。后续 Job 不继承特写裁切和姿势。
 
-**跨路线三条通用契约**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为契约在 `tests/cases.json`——它是行为回归契约，不证明生成结果。
+**跨路线三条通用合同**（写提示词前必须满足）：素材职责表（`skills/reference-mapper/SKILL.md §1.5`：控制对象/必须保留/禁止继承/生效范围）、案例继承边界（`references/reference-inheritance-contract.md`：只继承声明的维度）、矛盾诊断（`references/contradiction-audit.md`：六类冲突未解不得编译 final）。AI 行为合同在 `tests/cases.json`——它是行为回归合同，不证明生成结果。
 
 ### 舞蹈路线总流程（不可跳过、不可乱序）
 

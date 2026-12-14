@@ -94,7 +94,7 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 
 一个例子说明什么叫「共同设计」：舞者缓慢展开袖子。导演要同时回答——展开前观众看全身还是手部？要不要先看到手腕启动？摄影机提前移动，还是等袖子释放后再跟随？袖子经过镜头时能不能自然形成遮挡？遮挡结束后揭示眼睛、面部还是新的全身姿态？这个动作能不能同时完成音乐重拍、动作峰值和镜头切换？
 
-**判断依据**：P0A/P1 先读 `references/film-directing-knowledge/DIRECTING.md` 定视觉命题、类型契约、视点与形式；P3 空间关系读 `DANCE-SPACE.md`，表演意图读 `ACTING.md` 的舞蹈部分；P4 机位/切点/声音读 `CAMERA-EDIT-SOUND.md`；P2 服装/道具/参考帧版本读 `ASSET-STATES.md`。舞蹈只借空间与表演判断，不套短剧的静态 blocking、表演五支柱或情绪阶段公式。
+**判断依据**：P0A/P1 先读 `references/film-directing-knowledge/DIRECTING.md` 定视觉命题、类型合同、视点与形式；P3 空间关系读 `DANCE-SPACE.md`，表演意图读 `ACTING.md` 的舞蹈部分；P4 机位/切点/声音读 `CAMERA-EDIT-SOUND.md`；P2 服装/道具/参考帧版本读 `ASSET-STATES.md`。舞蹈只借空间与表演判断，不套短剧的静态 blocking、表演五支柱或情绪阶段公式。
 
 ### 2.2 Segment 不是 Shot
 
