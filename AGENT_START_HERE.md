@@ -15,7 +15,7 @@
 
 > **流程完整性与执行授权是两件事（强制）。** 用户说“全自动 / 无人值守 / 不要打断 / 直接做完”只改变交互方式：AI 不再逐步等确认，必须自己完成高影响决策并把假设写进交接记录；它**不改变阶段必要性**。故事种子、一句话创意、人物素材或不完整剧情仍必须先走 `story-developer`，不得因授权跳过故事开发。**全自动的含义是 AI 把完整流程跑完，不是 AI 自行删除流程。**
 
-> **最高质量原则：H3 提示词的 AI 级自检是交付的一部分，不是可选建议。** 任何 H3 提示词在标 FINAL、交付或进入 build/run 前，必须完成 G1 写作前设计检查、G2 每批独立审计、G3 全片一致性审计，并把回执写入 `task/prompt-audit.md`。G1/G2/G3 未执行、部分执行、无法验证或用户明确跳过，必须分别写 `NOT_RUN` / `PARTIAL` / `UNVERIFIED` / `WAIVED`，不得写成 `PASS`；`BLOCK` / `FIX` 必须回主窗口修复并重跑受影响批次，未解决不得声明提示词最终。`DANCE_PROMPT_COMPLIANCE_AUDIT.md` 的 10 项是结构自检，不能替代 G1/G2/G3。方法见 `core/quality/director-sovereignty.md`、`core/quality/h3-prompt-integrity.md`、`core/quality/prompt-self-audit.md`。
+> **最高质量原则：H3 提示词的 AI 级自检是交付的一部分，不是可选建议。** 任何 H3 提示词在标 FINAL、交付或进入 build/run 前，必须完成 G1 写作前设计检查、G2 每批独立审计、G3 全片一致性审计，并把回执写入 `task/prompt-audit.md`。G1/G2/G3 未执行、部分执行、无法验证或用户明确跳过，必须分别写 `NOT_RUN` / `PARTIAL` / `UNVERIFIED` / `WAIVED`，不得写成 `PASS`；`BLOCK` / `FIX` 必须回主窗口修复并重跑受影响批次，未解决不得声明提示词最终。`DANCE_PROMPT_COMPLIANCE_AUDIT.md` 的 A 组是结构自检、B 组是评审项，不能替代 G1/G2/G3。方法见 `core/quality/director-sovereignty.md`、`core/quality/h3-prompt-integrity.md`、`core/quality/prompt-self-audit.md`。
 
 **用户环境（任何宿主，普通 Skill 独立可用）**：首次调用先 `python scripts/h3av.py status || python scripts/h3av.py init`；用户个人知识只读登记（`h3av.py knowledge register/search/verify`）在仓库外的 `~/.h3-autovideo`，官方 Skill 更新绝不覆盖。宿主的生命周期 Hook 只是可选自动化，见 `references/HOST_ADAPTERS.md`。Tela 环境采用非阻塞状态机：设计阶段不因缺模型停工，只在真正生成前阻断（见 `TELA_SETUP_GUIDE.md §9`）。
 
