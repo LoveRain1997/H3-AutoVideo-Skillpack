@@ -324,8 +324,12 @@ def discover(root, catalog=None):
                      "strategy": values.get("generation_strategy") or item.get("generation_strategy")}
     if not jobs or set(jobs) != set(segment_by_id):
         raise ValueError("job inventory differs from the authoritative segment plan")
+    from generation_strategy import compare_job
+    for job in jobs.values():
+        job["strategy_review"] = compare_job(job, candidate_models, cfg["mode"])
     return {"schema": "capability-discovery/v1", "engine": engine, "mode": cfg["mode"],
             "source": source, "catalog_sha256": digest(catalog), "model_catalog_sha256": digest(model_cat),
+            "strategy_knowledge_sha256": file_hash(REPO / "references/generation-strategy-guide.md"),
             "request_sha256": file_hash(root / REQUEST), "model_plan_sha256": file_hash(root / "task/model-plan.json"),
             "lora_decision_sha256": file_hash(root / "task/lora_decision.json"),
             "authorization_sha256": file_hash(root / "task/capability-authorizations.json"),
@@ -409,6 +413,8 @@ def review_errors(inventory, decisions, doc, resolved):
         if not isinstance(axes, dict) or set(axes) != set(AXES):
             errors.append(f"{jid}: E_CAPABILITY_AXIS_COVERAGE: review every axis")
             continue
+        from generation_strategy import comparison_errors
+        errors.extend(f"{jid}/{e}" for e in comparison_errors(job.get("strategy_review") or {}, axes))
         for axis in AXES:
             entry = axes[axis]
             if not isinstance(entry, dict) or not str(entry.get("reason") or "").strip():
@@ -581,7 +587,7 @@ def check_compiled(root, project, graphs, writes):
 
 
 def _policy_hash():
-    paths = ("tools/capability_decision.py", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
+    paths = ("tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
              "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",
              "core/abstraction/capability-catalog.json", "references/model-profiles/catalog.json")

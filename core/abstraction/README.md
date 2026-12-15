@@ -282,3 +282,40 @@ No downloads, engine switches, prompt rewrites, or quality promises.
 Sources: [ComfyUI server routes](https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx),
 [Tela CLI](https://github.com/sfumato-ai/tela/blob/main/docs/cli.md).
 CPU regression: `python -m unittest discover -s tests -p test_platform_readiness.py -v`.
+
+### P4: strategy comparison grounded in current Jobs
+
+Read [Generation Strategy Guide](../../references/generation-strategy-guide.md)
+along with the actual candidate inventory. `capability discover` now attaches
+`strategy_review` to each Job: actual sampling branch IDs and parameters,
+upstream model/LoRA loader paths, shared controls, registered model evidence,
+route-change or trial-only limits and a mode-specific question list. This is a
+projection of the existing facts, not a second registry or an aesthetic score.
+
+For axes listed in `strategy_review.required_comparisons`, add a
+`comparisons` object to the existing axis decision, keyed by the exact unselected
+candidate IDs. Example (only if this graph really exposes both branches):
+
+```json
+"sampling": {
+  "choice": "extended",
+  "reason": "Keep the approved active bundle; the intended movement is designed in the choreography.",
+  "comparisons": {
+    "direct": "Changes the model/LoRA path as well as scheduling; no matched render establishes a visual advantage."
+  }
+}
+```
+
+For the model axis, compare same-route alternatives that are not statically
+rejected, including documented-only trial candidates. Explain hard condition
+mismatches, platform blockers and evidence limits where relevant. Other routes
+remain visible but require new scope/conditions and a fresh resolution before use.
+The gate checks exact candidate coverage and nonempty reasons only; it cannot
+judge whether the reasons are aesthetically correct. No fabricated dynamic/static
+labels, arbitrary scores, or automatic graph switching. Existing approved
+configuration, LoRA policy, platform checks and independent AI review retain
+their authority. If there are no required alternative IDs, no extra comparison
+is required. Re-discover and re-review existing managed projects; do not copy old
+hashes forward. Pure design/prompt delivery remains outside the execution receipt gate.
+
+CPU regression: `python -m unittest discover -s tests -p test_generation_strategy.py -v`.
