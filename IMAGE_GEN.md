@@ -1,4 +1,4 @@
-# IMAGE_GEN —— 用户没给图时的补图能力（Qwen2.1 图生图/文生图）
+# IMAGE_GEN —— 资产补图、正式关键帧与可选分镜预演（Qwen2.1 / H3-Image）
 
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
@@ -53,7 +53,7 @@ python tools/gen_image.py --prompt "保持图1人物特征，生成正面+侧面
   --image 角色图.png --out-dir gen_images/
 ```
 
-默认 10 步 turbo（ManualSigmas 固定曲线，不要改步数）、CFG 1、种子随机（`--seed` 固定复现）。
+默认读取模板固定曲线（当前 9 步 turbo；ManualSigmas 不自行改步数）、CFG 1、种子随机（`--seed` 固定复现）。
 
 ### 参考图接线（2026-12-16 实锤：身份丢失的根因）
 
@@ -130,3 +130,40 @@ python tools/setup_comfyui.py apply --plan plan.json --confirmed --plan-sha256 <
 
 本工作流签名（QwenImage21 + Power Lora Loader + 双 Switch）与 R-001~003 不同；**测试通过后**登记为 R-004（见 `skills/python-script-generator/references/workflow-recipes.md`）。
 
+## 可选配方：视频分镜预演（Storyboard Previsualization）
+
+适用于 dance / drama 已有导演设计与 H3 提示词、需要在正式视频生成前确认构图的工程。复用现有 IMAGE_GEN 与 P4 确认，不新增导演 Skill、强制门禁或参考权威。用户启用预演才实际生图；纯设计、只要提示词、未部署图引擎均可跳过。图引擎须符合项目已选图像路线；此配方目前仅实现 ComfyUI + Qwen-Image-2.1，不把 Qwen 标签送入 Tela H3-Image，也不切换视频引擎。
+
+### 提取与转换
+
+在当前提示词已通过既有阶段检查、构建得到最新 project.json 后运行。project.json 中的 prompt 是从原始 prompts/*.md 的 H3 BODY 编译出的正文；源文件变更须先重新构建，不手改 project.json。脚本提取 subject_definitions、retention_analysis 和 detailed_description / integrated_multimodal_description 中的真实镜头。summary 和声音字段中引用的 Shot 不算镜头声明。未使用 Shot 分段的正文按单镜头处理。保留原文与参考槽顺序，不猜测角色或帧。
+
+```bash
+python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/draft01 prepare --job S01 --shot 1 --moment entry
+```
+
+可重复 --job；--shot all 提取所有实际镜头；--moment entry / hero / exit 指定选帧意图。默认首个镜头起点。这三个名称仅为内部数据，不是 H3 官方字段，也不是 Qwen 图像提示词语言。HERO/EXIT 需导演选择具体可见时刻，不把整个动作序列压成一张图。已有原生首尾帧的 Job 可提取供检查，当前渲染配方不重新生成此类 Job；待生成运行时参考帧缺失时也不猜图或跳槽。
+
+AI 导演读取 packet JSON、原文 .raw.txt、已有 storyboard/导演计划与 reference-map，将指定瞬间转写成单幅电影分镜的自然语言，保存 UTF-8 的 still.txt。不是复制整段 Shot，也不是按固定关键词生成姿态。写清图片权责、可见角色及服装、姿势与左右站位、表情视线、景别、静态机位高度/方向、背景与构图。不得凭空加焦距、角度数字、灯光、道具或新身份；已有参考图的背景、服装锁定按原权责保持。运动路径转成选定时刻的构图；音频、对白、唱词、时间码、动态过程不送图片模型。H3 <Picture N> 转为 Qwen 原生 <imageN>，<Subject N> 解析为自然语言角色身份，移除 H3 标签和内部字段。脚本只做可判定的标签及槽位检查，不用关键词评分审美或声称自动理解镜头。
+
+示例（仅说明语法；实际图号与姿势取自本 Job）：
+
+> 保持 <image1> 中人物身份、服装和原始场景不变；<image2> 仅用于补充第二位角色身份。两人并肩站立，第一位在画面左侧，第二位在右侧，身体略朝镜头，脸部清晰可辨，双手处于原设计指定的舞姿。近距离中景，摄影机位于两人正前方偏侧、低于眼平线，背景元素和光线保持 <image1> 原样。单幅连续构图，不是拼贴。
+
+### 实际渲染（用户已同意预演、图像路线已确认）
+
+先按本文件既有规则执行 media_env doctor 的图像任务检查，确认目标 CF 实例的模型与节点可用。不要因为视频走 Tela 就擅自启动另一个图像引擎。将导演转写的 still.txt 与 packet 配对：
+
+```bash
+python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/render01 render --packet PROJECT/previews/storyboard/draft01/S01-shot01.json --prompt-file still.txt --base http://127.0.0.1:8188 --seed 336
+```
+
+默认取项目画幅；缺失时明确指定 --aspect-ratio 9:16 等支持值。采用参考条件 + 空 latent 画布，保持 encoder.vae 与原有图片输入接线；不沿用参考图自身 latent 构图。固定 Sigma 步数从 UI 底稿读取（当前 9 步），不自行改曲线。普通图生图默认仍用 reference latent。每次渲染独立目录，记录源 packet、最终图片提示词、实际提交的 API 图、seed、画幅及输出图片哈希。不会写 reference-map、keyframe-prompts、project.json、first_frame 或 last_frame，不改变授权，不覆盖已存在的预览目录。
+
+预览后在现有 P4 确认中展示实际图片，按人物/服装、场景、姿态站位、摄影机/构图检查。修正回到原导演产物和 H3 正文，重新构建并提取；不直接用草稿图替代视频输入。预览确认不代表用户同意开始视频生成。若要提升为正式开场帧，必须重新走已有 opening_hero_keyframe 资产设计、权责、授权和能力绑定流程。
+
+### 验证范围
+
+当前是可选实验配方，CPU 测试只证明提取、引用绑定、格式转换、调用与隔离行为。尚无本配方真机对照样片，不保证模型遵循画幅、站位或镜头。实际验证以 S20 等代表性段落做原文 A / 静态转写 B 的同 seed 对照，固定参考图、模型、画幅和 Sigma；至少单人 2、双人 2、换装 1。独立评审对身份、服装、场景、姿态站位、机位分别评价，记录失败与复现条件，禁止脚本按审美关键词评分。A/B 为独立实验，不把未转换的 A 原文送进正式预览转换入口。仅凭一次样图不得提升能力证据等级。
+
+参考：[Qwen-Image-2.1 官方仓库](https://github.com/QwenLM/Qwen-Image)、[ComfyUI 图像节点](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_qwen.py)、[画幅节点源码](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_resolution.py)。官方多参考写法不等于本地 Turbo 画质验证。

@@ -148,7 +148,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 舞蹈提示词定稿前自检 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | A 组结构自检 + B 组评审项；不替代 G1/G2/G3 |
 | 提示词回执的步骤台账（跳过的步骤要留痕） | `core/quality/prompt-self-audit.md` §4.1 | 机检 `E_AUDIT_LEDGER_*`；无台账只报 `N_AUDIT_LEDGER_MISSING`，写了就硬判 |
 | Galgame | `GALGAME_MODE.md` + `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md` | 模式说明 |
-| 图片生成（补图 / 生图工作流） | `IMAGE_GEN.md` | 能力说明 |
+| 图片生成（补图 / 正式关键帧 / 可选分镜预演） | `IMAGE_GEN.md` | 能力说明 |
 | 知识库版本变更 | `references/KNOWLEDGE_CHANGELOG.md` | 变更记录 |
 
 ## 两种执行引擎（视频，二选一）
