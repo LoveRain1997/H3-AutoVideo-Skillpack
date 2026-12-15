@@ -49,8 +49,9 @@ class ProfileContractTests(unittest.TestCase):
 
     def test_addguide_is_strategy_with_recipe_ref(self):
         strategy = wp._load(wp.STRATEGY_DIR / "cf.addguide_continuation.json")
-        self.assertEqual(strategy["recipe_ref"], "R-005")
-        self.assertTrue(strategy["base_profile_compatible"])
+        self.assertEqual(strategy["requirements"]["recipes"], ["R-005"])
+        self.assertEqual(strategy["requirements"]["engine"], ["comfyui"])
+        self.assertEqual(strategy["failure_policy"]["unsupported_engine"], "block")
         ids = [p.get("id", "") for p in wp.list_profiles()["profiles"]]
         self.assertFalse(any("addguide" in i for i in ids))
 

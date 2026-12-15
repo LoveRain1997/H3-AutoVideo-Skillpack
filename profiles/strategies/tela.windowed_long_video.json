@@ -3,12 +3,40 @@
   "id": "tela.windowed_long_video",
   "engine": "tela",
   "lifecycle": "candidate",
-  "_note": "按规格 v2，Windowed 是 Execution Strategy，不预设独立 Workflow Profile（除非证实有独立拓扑/接口的窗口模板）。不是 CF AddGuide，也不是普通分段合并。",
-  "semantics": "单个长 Job 内分窗口生成，窗口间 overlap + blend；处理时长与显存约束。",
-  "compatible_profiles": [],
-  "parameters": {
-    "source_of_truth": "references/generation-continuity-policy.md + references/engine-capability-contract.md",
+  "scope": "job",
+  "execution_unit": "job",
+  "continuity": {
+    "type": "windowed",
+    "requires_previous_output": false
+  },
+  "requirements": {
+    "engine": ["tela"],
+    "workflow_profile": ["tela.h3.ref2va"],
+    "recipes": []
+  },
+  "operations": [
+    "split_windows",
+    "apply_overlap",
+    "blend_windows",
+    "assemble_long_video"
+  ],
+  "constraints": {
+    "single_long_job": true,
+    "window_parameters_source": "references/generation-continuity-policy.md",
+    "window_length": "project_config",
+    "overlap": "project_config",
+    "blend": "project_config",
     "note": "窗口参数归 Strategy；模型与工作流输入绑定归 Profile，两侧不互相复制参数表"
+  },
+  "failure_policy": {
+    "unsupported_engine": "block",
+    "window_failure": "block",
+    "unknown": "block"
+  },
+  "semantics": "单个长 Job 内分窗口生成，窗口间 overlap + blend；处理时长与显存约束。不是 CF AddGuide，也不是普通分段合并。",
+  "compatible_profiles": ["tela.h3.ref2va"],
+  "parameters": {
+    "source_of_truth": "references/generation-continuity-policy.md + references/engine-capability-contract.md"
   },
   "not_to_be_confused_with": [
     "cf.addguide_continuation（跨 Job 尾帧引导）",
@@ -21,5 +49,6 @@
     "runtime": "unknown",
     "visual": "unknown",
     "ref": "references/generation-continuity-policy.md"
-  }
+  },
+  "_note": "按规格 v3，Windowed 是 Execution Strategy，不预设独立 Workflow Profile（除非证实有独立拓扑/接口的窗口模板）。"
 }

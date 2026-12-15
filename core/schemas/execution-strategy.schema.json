@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "execution-strategy",
+  "description": "Execution Strategy 最小合同（execution-strategy/v1）。Resolver 靠此合同判断策略语义与前置条件，不靠 Markdown 或 AI 自行解释。权威语义同时写入 references/generation-continuity-policy.md 与 references/engine-capability-contract.md；本文件是机器可读合同。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "scope",
+    "execution_unit",
+    "continuity",
+    "requirements",
+    "operations",
+    "constraints",
+    "failure_policy"
+  ],
+  "properties": {
+    "schema_version": { "const": "execution-strategy/v1" },
+    "id": {
+      "type": "string",
+      "pattern": "^(independent_segment_generation|cf\\.addguide_continuation|tela\\.windowed_long_video)$"
+    },
+    "engine": { "enum": ["comfyui", "tela"] },
+    "lifecycle": { "enum": ["candidate", "active", "deprecated"] },
+    "_note": { "type": "string" },
+    "scope": {
+      "enum": ["segment", "sequence", "job", "project"],
+      "description": "策略作用范围：单段 / 段序列 / 单 Job / 项目级"
+    },
+    "execution_unit": {
+      "enum": ["segment", "job"],
+      "description": "实际执行单元"
+    },
+    "continuity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "requires_previous_output"],
+      "properties": {
+        "type": {
+          "enum": ["independent", "guided_continuation", "windowed"],
+          "description": "independent=不保证跨段连续；guided=真实引导链；windowed=单长 Job 分窗口"
+        },
+        "requires_previous_output": { "type": "boolean" }
+      }
+    },
+    "requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine"],
+      "properties": {
+        "engine": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["comfyui", "tela"] }
+        },
+        "workflow_profile": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "按 ID 引用兼容的 Workflow Profile"
+        },
+        "recipes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "按 ID 引用 workflow-recipes.md 的已验证变换（如 R-005）"
+        }
+      }
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" },
+      "description": "策略执行的原子操作序列，如 extract_tail_frames / apply_noise_transform"
+    },
+    "constraints": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "执行参数属于 Strategy（如 tail_frame_count: 22、window_length、overlap），不得搬进 Workflow Profile"
+    },
+    "failure_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unsupported_engine"],
+      "properties": {
+        "missing_previous_output": { "enum": ["block", "fallback_independent"] },
+        "missing_recipe": { "enum": ["block", "fallback_independent"] },
+        "unsupported_engine": { "const": "block" },
+        "window_failure": { "enum": ["block", "retry", "fallback_independent"] },
+        "unknown": { "enum": ["block", "warn"] }
+      }
+    },
+    "semantics": { "type": "string", "description": "人类可读的语义摘要；合同以结构化字段为准" },
+    "compatible_profiles": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "not_to_be_confused_with": { "type": "array", "items": { "type": "string" } },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source_of_truth": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "static_analysis": { "type": "string" },
+        "build": { "type": "string" },
+        "runtime": { "type": "string" },
+        "visual": { "type": "string" },
+        "ref": { "type": "string" }
+      }
+    }
+  }
+}

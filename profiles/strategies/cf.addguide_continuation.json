@@ -3,27 +3,43 @@
   "id": "cf.addguide_continuation",
   "engine": "comfyui",
   "lifecycle": "candidate",
-  "_note": "按规格 v2，AddGuide 是 Execution Strategy + Recipe，不单独建完整 Workflow Profile。R-005 的 addguide_graph_patch 按 ID 引用，不复制步骤。",
+  "scope": "sequence",
+  "execution_unit": "job",
+  "continuity": {
+    "type": "guided_continuation",
+    "requires_previous_output": true
+  },
+  "requirements": {
+    "engine": ["comfyui"],
+    "workflow_profile": ["cf.h3.ref2va.standard"],
+    "recipes": ["R-005"]
+  },
+  "operations": [
+    "extract_tail_frames",
+    "apply_noise_transform",
+    "apply_addguide_patch",
+    "trim_duplicate_frames"
+  ],
+  "constraints": {
+    "same_continuous_shot": true,
+    "tail_frame_count": 22,
+    "tail_extract_nodes": ["VHS_LoadVideo", "GetImageRangeFromBatch"],
+    "noise_node": "ImageAddNoise",
+    "addguide_node": "MiniMaxH3AddGuide",
+    "trim_phase": "post"
+  },
+  "failure_policy": {
+    "missing_previous_output": "block",
+    "missing_recipe": "block",
+    "unsupported_engine": "block"
+  },
   "semantics": "跨 Job 连续生成：前一 Job 输出 → 尾 22 帧提取 → ImageAddNoise → 后一 Job 的 AddGuide 图补丁 → 后期裁掉重复帧。不是普通分段后拼接。",
-  "recipe_ref": "R-005",
-  "base_profile_compatible": ["cf.h3.ref2va.standard"],
-  "steps": [
-    {"id": "previous_job_output", "kind": "input"},
-    {"id": "tail_frame_extraction", "frames": 22},
-    {"id": "noise_transform", "node": "ImageAddNoise"},
-    {"id": "addguide_graph_patch", "recipe_ref": "R-005", "node": "MiniMaxH3AddGuide"},
-    {"id": "duplicate_frame_trim", "phase": "post"}
-  ],
-  "hard_requirements": [
-    "AddGuide.image 上游必须依次经过 ImageAddNoise → GetImageRangeFromBatch → VHS_LoadVideo",
-    "BasicGuider.conditioning 必须接 AddGuide",
-    "构建与 Runner 的 addguide_wiring_errors() 必须为零"
-  ],
   "evidence": {
     "static_analysis": "static_verified",
     "build": "build_verified",
     "runtime": "unknown",
     "visual": "unknown",
     "ref": "skills/python-script-generator/references/workflow-recipes.md#R-005"
-  }
+  },
+  "_note": "Recipe R-005 只作用于声明兼容的基础 Profile 与 revision；tail_frame_count 属于本 Strategy，不进 Profile。硬约束：AddGuide.image 上游依次经过 ImageAddNoise → GetImageRangeFromBatch → VHS_LoadVideo，BasicGuider.conditioning 接 AddGuide，addguide_wiring_errors() 为零。"
 }

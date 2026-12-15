@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "workflow-profile",
-  "description": "Workflow Profile 合同（workflow-profile/v1）。描述一个具体工作流实现的稳定身份、源与可执行产物、输入输出绑定、依赖、能力和证据。与 workflow-analysis.schema.json 分工：后者描述一次分析产物，本 Schema 描述长期存在的工作流实现合同。Model Profile / DICI 能力 / Execution Strategy / Recipe 一律按 ID 引用，不复制定义。",
+  "description": "Workflow Profile 合同（workflow-profile/v1，按规格 v3）。描述稳定身份、源与可执行产物、输入输出绑定（含重定位）、通用依赖、能力开放世界状态、证据分层与项目版本锁定。与 workflow-analysis.schema.json 分工：后者描述一次分析产物，本 Schema 描述长期存在的工作流实现合同。Model Profile / DICI 能力 / Execution Strategy / Recipe 一律按 ID 引用，不复制定义。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -115,6 +115,24 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "engine": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "min_version": { "type": "string" } }
+        },
+        "plugins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["package"],
+            "properties": {
+              "package": { "type": "string" },
+              "version": { "type": "string" }
+            }
+          },
+          "description": "通用插件依赖；Tela 模板可用，不假定所有引擎都是 CF 自定义节点"
+        },
         "custom_nodes": {
           "type": "array",
           "items": {
@@ -126,7 +144,8 @@
               "node_type": { "type": "string" },
               "version": { "type": "string" }
             }
-          }
+          },
+          "description": "ComfyUI 自定义节点具体实现需求"
         }
       }
     },
@@ -167,6 +186,17 @@
         "runtime": { "$ref": "#/$defs/evidence" },
         "visual": { "$ref": "#/$defs/evidence" }
       }
+    },
+    "project_lock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+        "source_sha256": { "type": ["string", "null"], "pattern": "^([0-9a-f]{64})?$" },
+        "executable_sha256": { "type": ["string", "null"], "pattern": "^([0-9a-f]{64})?$" }
+      },
+      "description": "项目锁定 Profile revision 与产物哈希，避免默认 revision 漂移导致复现失败"
     }
   },
   "$defs": {
@@ -176,14 +206,18 @@
       "required": ["kind", "file"],
       "properties": {
         "kind": {
-          "enum": ["comfyui_ui", "comfyui_api", "tela_profile_template"],
-          "description": "承认 CF UI / CF API / Tela 模板三种实际产物类型"
+          "enum": ["comfyui_ui", "comfyui_api", "comfyui_api_runtime", "tela_profile_template", "tela_runtime_request"],
+          "description": "承认 CF UI / CF API（静态或运行时派生）/ Tela 模板与运行时请求的真实产物类型"
         },
         "file": { "type": "string" },
         "sha256": {
           "type": ["string", "null"],
           "pattern": "^([0-9a-f]{64})?$",
           "description": "未取得原件/未固定产物时写 null；不得用 PENDING_* 伪装成哈希"
+        },
+        "lifecycle": {
+          "enum": ["static", "derived", "runtime"],
+          "description": "静态 API 文件 / 派生配置 / 运行时请求；动态请求可不落盘、sha256 为 null"
         }
       }
     },
@@ -199,10 +233,25 @@
         "binding": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["node_id", "field"],
+          "required": ["field"],
           "properties": {
-            "node_id": { "type": ["string", "integer"] },
-            "field": { "type": "string" }
+            "artifact_ref": { "type": "string", "description": "指向 artifacts 中的 source/executable" },
+            "locator": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "node_id": { "type": ["string", "integer"] },
+                "node_type": { "type": "string", "description": "结构定位，重编号后仍可重定位" },
+                "field": { "type": "string" }
+              }
+            },
+            "node_id": { "type": ["string", "integer"], "description": "向后兼容：旧式精确节点定位" },
+            "field": { "type": "string" },
+            "expected_artifact_sha256": {
+              "type": ["string", "null"],
+              "pattern": "^([0-9a-f]{64})?$",
+              "description": "精确 node_id 绑定必须受源文件版本哈希约束"
+            }
           }
         },
         "binding_ref": { "type": "string" }
