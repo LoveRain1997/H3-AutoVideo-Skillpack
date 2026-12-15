@@ -268,3 +268,11 @@
 - **现象**：想改一个参数被拒（退出码 2），但配置里明明写过这个参数。
 - **根因**：目录只登记**真实存在**的参数（Tela = 模板真实槽位，CF = 真实工作流节点）；目录里没有的参数在界面上不会出现，写进去也不生效，所以默认拒绝。
 - **对策**：先看目录里到底有什么（`python scripts/h3av.py params list --project <工程目录>`）；确认要用就加 `--force` 强写，或在 `parameters.definitions` 里补上真实节点号与字段（构建期会核对节点与字段确实存在，对不上直接失败）。
+
+## 十一、跨段续接画质（2026-12-15 补充）
+
+### 45. 接缝处「重复一小段 + 发亮发油」，或续接段起步就换姿
+- **现象**：AddGuide 接力的成片，段与段之间能看出约 0.5–1 秒的重复动作，画面比周围偏亮偏滑；或新段第一帧人物姿势与上一段末帧对不上。
+- **根因**：引导帧给法不对。只喂 1 张尾帧 = 软贴图，管不住动作；只喂 5 帧 = 批次被 `17k+5` 网格压到最小档，模型在接缝处会重新起姿；完全不喂视频只靠尾帧图 = 根本不是连续引导。另外「纯帧复制」的高光过渡过于干净，视觉上就是油腻。
+- **对策（已改）**：引导链走 **尾 22 帧 + 加噪**——`VHS_LoadVideo`（`frame_load_cap=0` 整段解码、`skip_first_frames=0`、`format=None`）→ `GetImageRangeFromBatch`（`start_index=-1`、`num_frames=22`）→ `ImageAddNoise`（`seed=567`、`strength=0.5`，0.2–0.5 调）→ `MiniMaxH3AddGuide.image`，`frame_idx=0`。这 22 帧是复刻段，**合并时按段头裁掉**再拼；生成端不裁（会破坏音频与帧数对齐）。规范见 `references/generation-continuity-policy.md` §5、§7.3，配方见 `skills/python-script-generator/references/workflow-recipes.md` R-005。
+- **现在会被拦下**：构建期与 Runner 提交前都跑 `addguide_wiring_errors()`，不足 22 帧、没有取帧节点、没过 `ImageAddNoise`、`frame_load_cap` 被截到 22 以下，都直接失败并点名节点。正常做法不用额外命令：`tools/enable_continue_chain.py` 转 API 时自动把取帧和加噪两个节点补进图里；自己拼工作流的话，照 R-005 的三段接法写。

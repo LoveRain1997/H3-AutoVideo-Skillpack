@@ -139,7 +139,13 @@
    - 它的 `CONDITIONING` 输出确实接到 `BasicGuider.conditioning`；
    - `BasicGuider` 的 `GUIDER` 输出接到实际采样器；
    - 前一段视频确实进入 AddGuide 的引导链。
-4. 只有以上全部成立，才允许在提示词里写 `CONTINUOUS HANDOFF` 或“同一不中断镜头”。
+4. 引导链必须是**尾 22 帧 + 加噪**，不是单张尾帧：
+   `VHS_LoadVideo`（`skip_first_frames=总帧数-22`、`frame_load_cap=22`、`format=None`）→ `GetImageRangeFromBatch`（`start_index=-1`、`num_frames=22`）→ `ImageAddNoise`（`seed=567`、`strength=0.5`，0.2–0.5 可调）→ `MiniMaxH3AddGuide.image`，`frame_idx=0`。
+   - 22 是 `17k+5` 网格上的有效档位；只喂 5 帧会在接缝处顶出换姿，喂 1 张尾帧则只是软贴图。
+   - 加噪是为了压住“帧复制”带来的偏亮偏油（过度干净的高光过渡）；强度过高会吃掉细节。
+5. 这 22 帧是上一段的复刻，属于**重复内容**：生成端不裁（会破坏音频与帧数对齐），在剪辑/合并阶段按段头裁掉 22 帧再拼，成片里不应出现这段重复。
+6. 以上不是建议而是**构建/提交两次硬校验**（`addguide_wiring_errors()`）：引导帧不足 22 帧、没有取帧节点、没过加噪节点、VHS 的 `frame_load_cap` 被截到 22 帧以下，都会直接失败并点名节点。修复入口就是生成本身：`tools/enable_continue_chain.py` 转 API 时会顺手把这两个节点补进图里（取尾 22 帧 + 加噪），再走同一次接线校验；补不进去（image 不是视频链）就报错，不静默写出。
+7. 只有以上全部成立，才允许在提示词里写 `CONTINUOUS HANDOFF` 或“同一不中断镜头”。
 
 构建期强制项（`templates/build.py`，与接线检查同一处）：
 
@@ -154,6 +160,8 @@
 - 只因为节点存在就宣称支持；
 - 用 `chain_last_frame` 图片输入冒充“视频引导”；
 - 在 AddGuide 段再挂同一张尾帧图片；
+- 只喂 1 张或 5 帧尾帧就当“尾 22 帧连续”；
+- 把 22 帧重复段留在成片里，或以“生成端裁帧”替代剪辑裁头；
 - 不写 `shot_id`、或让不同镜头共用 AddGuide 硬凑“连续”；
 - 连续超过 3 段还在续接（除非用户明确要求并接受风险）。
 
@@ -245,8 +253,10 @@ this segment's camera, framing, lens, light direction or composition.
 
 - `addguide: true` 只写在需要连续长镜头的后段；
 - `video_ref` 指向前一段的真实产物；
-- `video_map.video_input` 指向 AddGuide 链上的视频加载节点（不是 `chain_last_frame` 图片槽）；
-- 构建/预检会核对 AddGuide 是否真实接通。
+- `video_map.video_input` 指向 `VHS_LoadVideo`（不是 `chain_last_frame` 图片槽）；
+- 引导帧必须是那一整段视频的**尾 22 帧**（`GetImageRangeFromBatch` 取 `[-1, 22]`）再过 `ImageAddNoise`（0.2–0.5）；单张尾帧或 5 帧都不算；
+- 这 22 帧是重复段，合并时按段头裁掉；生成端不裁；
+- 构建/预检会核对 AddGuide 是否真实接通（含上述取帧与加噪节点）。
 
 ---
 
@@ -261,7 +271,8 @@ this segment's camera, framing, lens, light direction or composition.
 - [ ] 总时长是否真的超过锁定引擎的单窗上限（CF 15 秒；Tela `single_pass` 27.125 秒）？
 - [ ] 观众在这里应该“感觉不到中断”，还是应该“感觉到一次剪辑”？
 - [ ] 如果用 Tela 且超过 27.125 秒，是否在同一 Job 内写 `render_strategy=windowed_long_video`，提示词按 `||` 分块，块数等于 `expected_windows`？
-- [ ] 如果用 ComfyUI AddGuide，工作流是否真的接通，而不是节点旁路？
+- [ ] 如果用 ComfyUI AddGuide，工作流是否真的接通，而不是节点旁路？引导帧是不是上一段尾 22 帧且过了加噪（0.2–0.5）？
+- [ ] 这 22 帧重复段在合并时是否已按段头裁掉？（生成端不裁）
 - [ ] 如果用普通参考，是否明确写了它只负责什么、不继承什么？
 - [ ] 如果写 `native_keyframe`，当前引擎是否真的有原生时间码输入与真实运行证据？
 

@@ -6,7 +6,8 @@ The bundled default workflow carries two chains controlled by an rgthree
 group「续接」(continuation, bypassed). Toggling the group in the ComfyUI UI
 flips every node's mode 0<->4. This tool replicates that toggle headlessly:
 activate one group, bypass the other, then convert the UI graph to API via
-the Runner's embedded converter.
+the Runner's embedded converter. On the way out it adds the two guide-frame
+nodes the official long-video workflow uses (see wire_guide_frame_chain).
 
 Usage:
   python tools/enable_continue_chain.py <ui.json> --group 续接 --out <api.json>
@@ -126,6 +127,10 @@ def main() -> int:
     if not any(v.get("class_type") in runner.OUTPUT_CLASSES for v in api.values()):
         print("converted graph has no output node - aborting")
         return 2
+    # 引导帧（2026-12-15）：补官方长视频的两个节点——取上一段尾 22 帧 + 加噪。
+    # 底稿续接组原来只挂了单帧/几帧，这里直接补进图里，不另加命令行开关。
+    for c in runner.wire_guide_frame_chain(api):
+        print(f"  引导帧: {c}")
     # AddGuide 不能只是“节点存在”：必须接到实际 guider/sampler，且 image 来自视频。
     guide_errs = runner.addguide_wiring_errors(api, "续接链")
     if guide_errs:
