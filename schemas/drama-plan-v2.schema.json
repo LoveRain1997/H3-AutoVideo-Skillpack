@@ -1727,6 +1727,17 @@
         "character_id": {
           "type": "string"
         },
+        "sync_mode": {
+          "enum": ["overlap", "line_leads", "action_leads", "after_action", "speech_only"]
+        },
+        "action_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sync_reason": {
+          "type": "string",
+          "minLength": 1
+        },
         "text": {
           "type": "string",
           "description": "Optional echo; line_id remains the single authority."
