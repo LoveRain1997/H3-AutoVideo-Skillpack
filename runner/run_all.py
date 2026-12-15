@@ -2521,29 +2521,23 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
     if mismatch:
         msg = f"{label}：{mismatch}"
         (warn if warn is not None else pre).append(msg)
-    prequant = any(t in (ckpt + str(ins.get("quant") or "")).lower()
-            for t in ("nvfp4", "int8", "int4", "w4a8", "w4a4"))
-    # 官方 Tela 0.5.19 文档：INT8/BF16 用 :fold（加载期折叠，0ms 运行时）；
-    # INT4/NVFP4 用 :branch（运行时 BF16 分支，避免重新量化）。旧规则一律只收
-    # :branch/:ref 是错的，会把官方默认 :fold 当成非法参数拦掉。
-    low_ckpt = (ckpt + str(ins.get("quant") or "")).lower()
-    int8_like = ("int8" in low_ckpt and
-                 not any(t in low_ckpt for t in ("nvfp4", "int4", "w4a8", "w4a4")))
+    # Same precision rule as effective_job.tela_mode_allowed; standalone Runner
+    # must not mistake VAE quantization for DiT precision.
+    name = ckpt.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    dit = " ".join(part.split("=", 1)[1].strip().lower() for part in str(ins.get("quant") or "").split(",")
+                   if "=" in part and part.split("=", 1)[0].strip().lower() == "dit")
+    marker = name + " " + dit
+    low = any(t in marker for t in ("nvfp4", "int4", "fp4", "w4a", "w6a", "w4a16", "awq", "gptq", "fp8"))
+    explicit = low or any(t in marker for t in ("int8", "bf16"))
     specs = ins.get("lora") or []
     if not isinstance(specs, list):
         specs = [specs]
-    # `none` 是旧版账本「清空预置 LoRA」的占位；它不是文件，也不能当 LoRA 规格。
     specs = [s for s in specs if s and str(s).strip().lower() != "none"]
     for spec in specs:
-        if prequant and int8_like:
-            allowed = (":fold", ":branch", ":ref")
-            if not str(spec).lower().endswith(allowed):
-                pre.append(f"{label}：INT8/BF16 权重（{ckpt}）上的 LoRA 只能用 :fold / :branch / :ref，"
-                           f"{spec} 会被 Tela 拒绝；官方 Ref2VA 默认是 :fold")
-        elif prequant:
-            if not str(spec).lower().endswith((":branch", ":ref")):
-                pre.append(f"{label}：INT4/NVFP4 权重（{ckpt}）上的 LoRA 只能用 :branch 或 :ref，"
-                           f"{spec} 会被 Tela 拒绝；不要套 INT8 的 :fold")
+        if low and not str(spec).lower().endswith((":branch", ":ref")):
+            pre.append(f"{label}：INT4/NVFP4 等低位主干（{ckpt}）上的 LoRA 只能用 :branch 或 :ref：{spec}")
+        elif explicit and not str(spec).lower().endswith((":fold", ":branch", ":ref")):
+            pre.append(f"{label}：INT8/BF16 权重（{ckpt}）上的 LoRA 只能用 :fold / :branch / :ref：{spec}")
     # 6 步 lcm 要蒸馏 LoRA 是 Ref2VA / 单帧视频主干的纪律。标准 FL2VA 的
     # 6-step lcm 不需要 LoRA；不能把这条规则一刀切到首尾帧模板。
     is_fl2va_route = "first_frame" in ins and "last_frame" in ins

@@ -19,9 +19,7 @@ build-config.json 只是构建输入，不是完整参数账本；本模块补�
 2. **映射必须落到真实输入**。参数要么声明 mapping（节点号 + 字段），要么由引擎
    规则给出映射（Tela 单节点模板）；构建期逐条核对节点与字段在工作流里真的存在。
    节点号不存在 → 直接报错，不猜、不放过。
-3. **LoRA 模式与基础模型量化要相容**：预量化权重（INT8 / INT4 / NVFP4 等）上的
-   LoRA 必须带 branch 或 ref（见 skills/python-script-generator/references/tela-engine.md §9）。
-   另：lcm 采样必须配 LoRA。
+3. **Tela LoRA 模式与主干量化相容**：INT8/BF16 可 fold/branch/ref；INT4/NVFP4 等低位主干限 branch/ref（见 tela-engine.md §9）。Ref2VA 的 lcm 需 LoRA；标准 FL2VA 例外。CF 由真实节点决定，不套 Tela 规则。
 
 用法：
     python tools/parameter_ledger.py --config task/build-config.json --engine tela [--job S09]
@@ -36,6 +34,10 @@ import re
 import sys
 from pathlib import Path
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from effective_job import tela_mode_allowed
+
 LEDGER_SCHEMA = "parameter-ledger/v1"
 
 # 覆盖层由低到高；后者覆盖前者
@@ -45,8 +47,6 @@ MODEL_KEYS = ("checkpoint", "quant", "text_encoder", "video_vae", "audio_vae", "
               "dwd_adapter")
 LORA_MODES = ("fold", "branch", "ref")
 
-# 预量化主干：这些量化上的 LoRA 必须带 branch / ref（tela-engine.md §9）
-PREQUANT_TOKENS = ("int4", "int8", "nvfp4", "fp8", "fp4", "w4a16", "w6a8", "awq", "gptq")
 
 TELA_NODE = "1"
 TELA_SLOT = {
@@ -132,14 +132,17 @@ def expand_layer(layer: dict, source: str) -> dict:
     out: dict[str, dict] = {}
     if not isinstance(layer, dict):
         return out
+    def put(pid, entry):
+        if pid in out and out[pid] != entry:
+            raise ValueError(f"{source}: conflicting aliases for {pid}")
+        out[pid] = entry
     for key, raw in layer.items():
         if key == "model" and isinstance(raw, dict):
             for mk, mv in raw.items():
                 if mk not in MODEL_KEYS:
                     continue
                 val, mapping, note = _value_and_meta(mv)
-                out[f"model.{mk}"] = {"value": val, "mapping": mapping,
-                                      "note": note, "source": source}
+                put(f"model.{mk}", {"value": val, "mapping": mapping, "note": note, "source": source})
             continue
         if key == "sampler" and isinstance(raw, dict):
             # model-plan 的解析结果把 sampler 写成嵌套对象；账本的参数 ID 是
@@ -150,13 +153,12 @@ def expand_layer(layer: dict, source: str) -> dict:
                     continue
                 val, mapping, note = _value_and_meta(sv)
                 pid = "sampler.name" if sk in ("sampler", "name") else f"sampler.{sk}"
-                out[pid] = {"value": val, "mapping": mapping,
-                            "note": note, "source": source}
+                put(pid, {"value": val, "mapping": mapping, "note": note, "source": source})
             continue
         if key == "loras" and isinstance(raw, list):
             continue                      # LoRA 单独合并（按文件 stem 逐个字段）
         val, mapping, note = _value_and_meta(raw)
-        out[str(key)] = {"value": val, "mapping": mapping, "note": note, "source": source}
+        put(str(key), {"value": val, "mapping": mapping, "note": note, "source": source})
     return out
 
 
@@ -246,21 +248,6 @@ def _merge_loras(layers: list[tuple[str, dict]], base_specs=None) -> list[dict]:
     return [base[s] for s in base_order]
 
 
-def _merge_model(layers: list[tuple[str, dict]]) -> dict:
-    model: dict = {}
-    for source, layer in layers:
-        if not isinstance(layer, dict):
-            continue
-        raw = layer.get("model")
-        if not isinstance(raw, dict):
-            continue
-        for mk, mv in raw.items():
-            if mk not in MODEL_KEYS:
-                continue
-            model[mk] = {"value": mv, "source": source}
-    return model
-
-
 # ---------------------------------------------------------------- 引擎默认
 
 
@@ -331,11 +318,8 @@ def resolve(ledger: dict, engine: str, *, job_id: str | None = None,
         for pid, entry in expand_layer(layer, source).items():
             params[pid] = entry
 
-    model = _merge_model(layers)
-    for mk, entry in model.items():
-        pid = f"model.{mk}"
-        params[pid] = {"value": entry["value"], "mapping": None,
-                       "note": None, "source": entry["source"]}
+    # model.* 已按统一层级展开；不能二次用嵌套对象覆盖平铺参数或抹掉 mapping。
+    model = {mk: params[f"model.{mk}"]["value"] for mk in MODEL_KEYS if f"model.{mk}" in params}
 
     base_specs = list((defaults.get("lora.list") or {}).get("value") or [])
     loras = _merge_loras(layers, base_specs)
@@ -379,16 +363,19 @@ def resolve(ledger: dict, engine: str, *, job_id: str | None = None,
 
     if engine == "tela":
         enabled = [l for l in loras if l.get("enabled", True)]
-        params["lora.list"] = {
-            "value": [compose_lora_spec(l) for l in enabled] if enabled else [],
-            "mapping": {"node": TELA_NODE, "field": "lora"},
-            "note": "Tela 的 lora 槽是 file:strength:mode 列表；空列表表示清除预置 LoRA",
-            "source": "derived",
-        }
+        if not enabled and "lora" not in (node_inputs(graph or {}, TELA_NODE) or {}):
+            params.pop("lora.list", None)
+        else:
+            params["lora.list"] = {
+                "value": [compose_lora_spec(l) for l in enabled] if enabled else [],
+                "mapping": {"node": TELA_NODE, "field": "lora"},
+                "note": "Tela 的 lora 槽是 file:strength:mode 列表；空列表表示清除预置 LoRA",
+                "source": "derived",
+            }
 
     return {
         "params": params,
-        "model": {k: v["value"] for k, v in model.items()},
+        "model": model,
         "loras": loras,
         "layers": [s for s, _ in layers],
     }
@@ -450,7 +437,7 @@ def verify(resolved: dict, graph: dict | None, engine: str) -> list[dict]:
     loras = resolved.get("loras") or []
     model = resolved.get("model") or {}
     quant = str(model.get("quant") or "")
-    prequant = any(tok in quant.lower() for tok in PREQUANT_TOKENS)
+    checkpoint = str(model.get("checkpoint") or "")
     for lora in loras:
         if not lora.get("enabled", True):
             continue
@@ -463,13 +450,12 @@ def verify(resolved: dict, graph: dict | None, engine: str) -> list[dict]:
                            f"只能是 {' / '.join(LORA_MODES)}。",
             })
             continue
-        if prequant and mode not in ("branch", "ref"):
+        if engine == "tela" and not tela_mode_allowed(checkpoint, quant, mode):
             issues.append({
                 "code": "PARAM_LORA_MODE_REQUIRED", "level": "error",
                 "parameter": f"lora.{_lora_stem(lora.get('file'))}.mode",
-                "message": f"基础模型量化 {quant!r} 是预量化权重，"
-                           f"LoRA {lora.get('file')} 必须带 branch 或 ref 模式"
-                           f"（skills/python-script-generator/references/tela-engine.md §9）。",
+                "message": f"LoRA {lora.get('file')} 的模式 {mode!r} 与 Tela 主干 {checkpoint!r} / {quant!r} 不兼容；"
+                           "INT8/BF16 可 fold/branch/ref，低位主干限 branch/ref（tela-engine.md §9）。",
             })
     sampler = str(params.get("sampler.name", {}).get("value") or "")
     # 标准 FL2VA 的 6 步 lcm 不需要蒸馏 LoRA；只有 Ref2VA / 单帧路线才把
@@ -483,7 +469,7 @@ def verify(resolved: dict, graph: dict | None, engine: str) -> list[dict]:
         if isinstance(inputs, dict) and "first_frame" in inputs and "last_frame" in inputs:
             is_fl2va = True
             break
-    if sampler.lower() == "lcm" and not is_fl2va \
+    if engine == "tela" and sampler.lower() == "lcm" and not is_fl2va \
             and not [x for x in loras if x.get("enabled", True)]:
         issues.append({
             "code": "PARAM_SAMPLER_REQUIRES_LORA", "level": "error", "parameter": "sampler.name",

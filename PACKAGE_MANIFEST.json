@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 749,
+  "file_count": 751,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -252,8 +252,8 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 14689,
-      "sha256": "b77f3e9c3f602ab94c0fa5bd9e3795b99dcd6073c2be6a7c666ad3417add86d0"
+      "bytes": 16710,
+      "sha256": "8a0353beaf568b3d8a6c329576f7faa6e2a5fdd05cba3ff3c3e41b2b60efdbb2"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
@@ -1412,8 +1412,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 278250,
-      "sha256": "57b2043175854ab4ac200ee929e8e88dd2fd0cdb97d75fdbb2b4d7b58fffe30c"
+      "bytes": 277910,
+      "sha256": "f73bccec8c2d384051950016f3ba850c10b3cc2c170fe89542c56957d97c738f"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1572,8 +1572,8 @@
     },
     {
       "path": "schemas/parameter-ledger.schema.json",
-      "bytes": 8175,
-      "sha256": "01ecb8ea6469c0105fbde4736f83ae06edfb538328744897fc54a931b60a294a"
+      "bytes": 10228,
+      "sha256": "d768097ef2191ea36a3d3312e17ea57f40ed22c6a79d027c313b7ac443572322"
     },
     {
       "path": "schemas/project-backup.schema.json",
@@ -1942,8 +1942,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 215925,
-      "sha256": "1f0df09489286c2881cd9815c5b8a2777cab79e3e59b060ec1859d31db2635ab"
+      "bytes": 218149,
+      "sha256": "26c141a22effa74830c6ff30ab405e8936fe52593677939719b5c5b8bd7ba96d"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2381,6 +2381,11 @@
       "sha256": "24a202a8c720ee60441dc96326081e249d4ae937c8343b26f6a6c8837da44e24"
     },
     {
+      "path": "tests/test_effective_job.py",
+      "bytes": 6195,
+      "sha256": "c03da68c9d3e4087ab34dff2a2d1fd1bd92e92e8d468b461c9dafb5645d0239f"
+    },
+    {
       "path": "tests/test_engine_capability_snapshot.py",
       "bytes": 18116,
       "sha256": "f3f922e2fc46cfcc88702726f7ef25f7b2d6797ad305dcb58c03c6f06092ad6c"
@@ -2587,8 +2592,8 @@
     },
     {
       "path": "tests/test_model_plan.py",
-      "bytes": 8293,
-      "sha256": "9a7e2520979f1e25417686b9080fd954888a913b07687219e6b1b8dc99ffa005"
+      "bytes": 8509,
+      "sha256": "8925f8b93be2873d9b82d9680ac65c8efeca71ab04376a1b14d5cfcc0e0e9dc6"
     },
     {
       "path": "tests/test_motion_transfer_contract.py",
@@ -2602,8 +2607,8 @@
     },
     {
       "path": "tests/test_parameter_ledger.py",
-      "bytes": 13976,
-      "sha256": "d8d49622e6a707581956c3b9fe7a124a6fa8ddd5e3ad1cfe91ac3790a0d6833f"
+      "bytes": 14982,
+      "sha256": "04bfd008b2a9aa6ede747be7defb825039d340c886d96094f398732fe72ef895"
     },
     {
       "path": "tests/test_plan_contracts.py",
@@ -2807,8 +2812,8 @@
     },
     {
       "path": "tests/test_tela_env.py",
-      "bytes": 39155,
-      "sha256": "b10090aaeec023470d691a38238ea490dfd5a427efc6cc6899f5ff45191755e8"
+      "bytes": 40199,
+      "sha256": "85974f2eae1e4360ba74efd39c064eb8f64c33bf8083f53d2e5e5d1f52115f13"
     },
     {
       "path": "tests/test_tela_image_view.py",
@@ -2972,8 +2977,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 34123,
-      "sha256": "55098d614179e21ff5155be2de33da2a648d84fc544f5f90c9f7a249f1394f41"
+      "bytes": 37358,
+      "sha256": "2e731d3bd240f0ee997beab3304e3f4bd67a448443fdfac122df2f6229925baf"
     },
     {
       "path": "tools/capability_engine.py",
@@ -3044,6 +3049,11 @@
       "path": "tools/e2e_flow.py",
       "bytes": 17893,
       "sha256": "9f8ff791a032240b0128d32f6e3450c04545a92406c9142cb2a00c4392b2976a"
+    },
+    {
+      "path": "tools/effective_job.py",
+      "bytes": 7321,
+      "sha256": "7d7b800d6a971947a7482e1290153c6d1c52a8cf85cba703e6878e24d4408296"
     },
     {
       "path": "tools/enable_continue_chain.py",
@@ -3587,18 +3597,18 @@
     },
     {
       "path": "tools/model_plan.py",
-      "bytes": 20025,
-      "sha256": "a492faf25ed65a5ec5141f13c22b1c417100a8ed6682591048aa5c1696db01d9"
+      "bytes": 19164,
+      "sha256": "1515d9599cc10179a6b02b5852cd931836b93609a315da053c294ee102bdbb72"
     },
     {
       "path": "tools/parameter_catalog.py",
-      "bytes": 31167,
-      "sha256": "0b3137734c1fd84eaf3b47b0875d2bd1d87a1b4ced056516296ba15bd52af697"
+      "bytes": 31148,
+      "sha256": "bb240cdab4945254992883aab61d6e26d44b5e20a0c1b2faff852787acd871a7"
     },
     {
       "path": "tools/parameter_ledger.py",
-      "bytes": 27501,
-      "sha256": "2e965209cb976f56aadea1ce9db22a071968139170a56e685022828e13620a7a"
+      "bytes": 27262,
+      "sha256": "a009c32d203368ea97f4c00a454bb7d07002b4e622aa997919da89d3bcab691f"
     },
     {
       "path": "tools/playback_manager.py",
@@ -3682,8 +3692,8 @@
     },
     {
       "path": "tools/tela_env.py",
-      "bytes": 68478,
-      "sha256": "bf7a865c0afd2718d2a259f58505477f40e5b204679750d098beb2da4d0582d4"
+      "bytes": 69698,
+      "sha256": "aee7e7623166b52d0fe345aa81a27ac06ee38c017cd1eb8e4d1d03e75d1bb893"
     },
     {
       "path": "tools/tela_migrate.py",

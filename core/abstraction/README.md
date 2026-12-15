@@ -203,3 +203,34 @@ its source before writing, then run verifies the actual destination. An existing
 static input omitted from a receipt fails verification. Generated outputs can
 change without falsely invalidating the build. Regression command:
 `python -m unittest discover -s tests -p test_capability_receipt_media.py -v`.
+
+### P2: effective Job parameter compilation
+
+The model plan now feeds the actual parameter-ledger project/jobs layers before
+scene assembly. For Tela, an explicit standard profile clears a previous DWD
+adapter; explicit ledger overrides are preserved but cannot pretend to be a
+different registered checkpoint/quant/adapter. DWD sampler and step basis must
+match the selected adapter. CF does not import Tela sampler/quant values:
+a custom CF graph uses workflow_native, while an explicitly selected registered
+profile must prove its checkpoint/adapter on the selected output path.
+
+Each Job resolves parameters against its own prepared graph before any shared
+graph is mutated. Missing mappings for managed semantic execution parameters
+and conflicting mappings block rather than becoming ignored warnings.
+Discovery exposes each Job's effective parameters and effective workflow facts;
+build compares its final Job patch to discovery and stores the per-Job snapshot
+in the existing parameter-snapshot.json. No new director artifact is required.
+Native Tela mode derivation preserves mode-specific scheduler/LoRA/slots instead
+of copying Ref2VA overrides into FL2VA. The environment probe inspects compiled
+Job overrides including DWD Adapter and uses the exact pending graphs in an
+isolated shadow, not stale live workflow files. No downloads or engine switches.
+
+Tela compatibility source: [upstream CLI](https://github.com/sfumato-ai/tela/blob/main/docs/cli.md)
+and [upstream README](https://github.com/sfumato-ai/tela): INT8/BF16 supports fold,
+branch and ref; INT4/NVFP4 require compatible low-bit modes. VAE quantization is
+not the DiT precision. Other low-bit or unverified weight families retain the
+conservative existing policy. Static compilation and CPU tests do not establish
+GPU execution or visual superiority. Existing projects must rediscover/resolve
+and rebuild with the current template/Runner after this policy change.
+
+Regression: `python -m unittest discover -s tests -p test_effective_job.py -v`.
