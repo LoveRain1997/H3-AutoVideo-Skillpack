@@ -2563,7 +2563,7 @@ def _report_tela_compat(version, source: str) -> None:
 
 
 def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
-    """Tela 通道由 execution-policy.json 的 tela_transport 决定：server（缺省，tela serve）| cli（tela render）。
+    """Tela 通道由 execution-policy.json 的 tela_transport 决定：server（tela serve）| cli（缺省，tela render）。
 
     地址优先级（低→高）：默认 127.0.0.1:8791 < 仅原生旧 Tela 工程的
     policy.base_url / project.server < policy.tela_base_url < project.tela_server
@@ -2572,7 +2572,7 @@ def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
     可执行文件：execution-policy.json.tela_bin > TELA_BIN > PATH。
     timeout_s / poll_s 取自 project.json；Tela 缺省不设等待上限（timeout_s=None），
     ComfyUI 仍保留 3600 秒。显式写正数才设上限。"""
-    transport = str(policy.get("tela_transport") or "server").strip().lower()
+    transport = str(policy.get("tela_transport") or "cli").strip().lower()
     if transport not in ("server", "cli"):
         fail(f"execution-policy.json 的 tela_transport 只能是 server 或 cli，实际 {transport!r}")
     tela_bin = policy.get("tela_bin") or os.environ.get("TELA_BIN") or shutil.which("tela")
@@ -4469,6 +4469,23 @@ def write_last_run(cfg: dict, defaults: dict, size, engine: str,
     tmp.replace(task / "last-run.json")
 
 
+def verify_skill_preflight():
+    managed = ("project.manifest.json", "task/reading-receipt.json", "task/capability-requests.json")
+    if not any((BASE / name).is_file() for name in managed):
+        return
+    marker = Path.home() / ".dsh/skills/h3-autovideo-skillpack/SKILLPACK_ROOT"
+    if not os.environ.get("H3_SKILLPACK_ROOT") and marker.is_file():
+        os.environ["H3_SKILLPACK_ROOT"] = marker.read_text(encoding="utf-8").strip()
+    source = _runner_source()
+    if source is None:
+        fail("缺少 Skillpack，无法复核工程。请设置 H3_SKILLPACK_ROOT 或使用 h3av run。")
+    entry = source.parents[1] / "scripts/h3av.py"
+    gate = subprocess.run([sys.executable, str(entry), "run", "--project", str(BASE),
+                           "--preflight-only", "--", "--config", "project.json", *sys.argv[1:]], cwd=BASE)
+    if gate.returncode:
+        fail("Skill 执行条件未通过，按上方提示修复后重试")
+
+
 def main():
     global cfg_defaults
     _task_update(phase="preflight")
@@ -4592,7 +4609,13 @@ def main():
     runtime, rt_sources = resolve_runtime(cfg, args)
     total_scenes = len(scenes)
     scenes = select_scenes(scenes, runtime["segments"], strict=(rt_sources["segments"] == "cli"))
+    log(f"执行配置 {args.config} ｜ 引擎 {engine} ｜ 输出 {json.dumps(out_cfg, ensure_ascii=False)}")
+    log("输出来源 " + json.dumps((cfg.get("output") or {}).get("sources") or {}, ensure_ascii=False))
     log("运行层参数：" + json.dumps(runtime, ensure_ascii=False))
+    log("运行层来源 " + json.dumps(rt_sources, ensure_ascii=False))
+    for scene in scenes:
+        workflow = scene.get("video_workflow") or cfg.get("video_workflow")
+        log(f"  {scene.get('id')} ｜ {scene.get('seconds')} 秒 ｜ 工作流 {workflow}")
     if len(scenes) != total_scenes:
         log(f"段范围：本次只提交 {len(scenes)}/{total_scenes} 段"
             f"（{'、'.join(sc['id'] for sc in scenes)}；来源 {rt_sources['segments']}）")
@@ -5360,6 +5383,8 @@ def main():
 
 if __name__ == "__main__":
     try:
+        if "--help" not in sys.argv and "-h" not in sys.argv:
+            verify_skill_preflight()
         bootstrap_environment()
         main()
     except TaskStopped:

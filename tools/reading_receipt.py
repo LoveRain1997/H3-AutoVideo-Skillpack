@@ -85,7 +85,8 @@ def detect_task_type(root: Path, route: str) -> str:
             "motion_transfer": "full_source_motion_sequence"}.get(route, "UNKNOWN")
 
 
-def open_receipt(root: str | Path, route: str, task_type: str | None = None) -> dict:
+def open_receipt(root: str | Path, route: str, task_type: str | None = None, *,
+                 readings: list[dict] | None = None) -> dict:
     """Read every contract file now and write task/reading-receipt.json."""
     root = Path(root).resolve(strict=True)
     task_type = task_type or detect_task_type(root, route)
@@ -103,6 +104,9 @@ def open_receipt(root: str | Path, route: str, task_type: str | None = None) -> 
         if not path.is_file():
             raise FileNotFoundError(f"required reading file missing: {rel}")
         data, lines = _normalized(path)
+        if readings is not None:
+            readings.append({"path": rel, "why": item.get("why", ""),
+                             "sha256": _sha(data), "text": data.decode("utf-8")})
         entries.append({
             "path": rel,
             "sha256": _sha(data),

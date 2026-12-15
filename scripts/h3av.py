@@ -1001,7 +1001,8 @@ def _gate_run_tool(*args, capture: bool = True, cwd: Path | None = None):
         proc = subprocess.run(cmd, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", cwd=str(cwd) if cwd else None)
         return proc.returncode, proc.stdout or "", proc.stderr or ""
-    proc = subprocess.run(cmd, cwd=str(cwd) if cwd else None)
+    proc = subprocess.run(cmd, cwd=str(cwd) if cwd else None,
+                          env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)})
     return proc.returncode, "", ""
 
 
@@ -1030,6 +1031,14 @@ def gate_detect_route(root: Path) -> tuple[str | None, str]:
             if str(m.get("route") or "") in GATE_ROUTES:
                 return m["route"], "task/creative_context.json.route"
         except (OSError, ValueError):
+            pass
+    cfg = root / "task/build-config.json"
+    if cfg.is_file():
+        try:
+            mode = _gate_load_json(cfg).get("mode")
+            if mode in GATE_ROUTES:
+                return mode, "task/build-config.json.mode"
+        except (OSError, ValueError, AttributeError):
             pass
     return None, "未声明"
 
@@ -1064,7 +1073,7 @@ def gate_detect_stage(root: Path, route: str) -> tuple[str, str]:
     prompts = sorted((root / "prompts").glob(Path(pat).name)) if (root / "prompts").is_dir() else []
     if not prompts:
         return "prompts", f"plan 在位（{plan}）但无提示词文件"
-    if not (root / "project.json").is_file():
+    if not (root / "project.json").is_file() or not (root / "run_all.py").is_file():
         return "prompts", "提示词在位，工程未编译（下一步是 h3av build）"
     return "preflight", "工程已编译，进入执行前检查"
 
@@ -1144,7 +1153,7 @@ def _gate_scaffold_check(root: Path):
 def _gate_reading_check(root: Path, route: str) -> list[dict]:
     """必读 Skill / 知识库的机器回执；prose 不能替代。
 
-    只在 design / prompts 触发：这两个阶段是“读完后才写”的边界。回执由
+    在 design、prompts、build 和 preflight 复核。回执由
     h3av reading open 生成，check 每次重新哈希当前文件；文件变了、只登记
     片段、或者干脆没有回执，都不能 PASS。
     """
@@ -1234,8 +1243,20 @@ def cmd_inspect(a) -> int:
                      + (f" --stage {stage}" if stage else ""))
     else:
         lines += ["", "NEXT_ACTION: DECLARE_ROUTE — 先在 manifest/project.json 声明 mode，或用 check --route 指定"]
+    profile = None
+    config = getattr(a, "config", None)
+    if route != "galgame" and (config or (root / "project.json").is_file()
+                               or (root / "project.tela.json").is_file()):
+        import describe_generation
+        try:
+            profile = describe_generation.collect(root, config)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        lines.insert(-1, describe_generation.markdown(profile))
     if a.json:
-        print(json.dumps({"route": route, "route_source": src, "suggested_stage": stage,
+        print(json.dumps({"execution_profile": profile,
+                          "route": route, "route_source": src, "suggested_stage": stage,
                           "stage_reason": why, "project": str(root)}, ensure_ascii=False, indent=2))
     else:
         print("H3AV INSPECT")
@@ -1275,11 +1296,15 @@ def cmd_check(a) -> int:
     extra_lines: list = []
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
-    if stage in ("design", "prompts", "build"):
+    if stage in ("design", "prompts", "build", "preflight"):
         reading_issues = _gate_reading_check(root, route)
         if reading_issues:
             issues = list(issues) + reading_issues
             status = "BLOCKED" if status in ("PASS", "BLOCKED") else status
+    if stage in ("build", "preflight") and route != "galgame":
+        issues.extend(capability_gate(root, write=not a.no_write))
+        if issues and status == "PASS":
+            status = "BLOCKED"
     if status == "NOT_RUN" and not gate_deps_state()["ok"]:
         deps = gate_deps_state()
         extra_lines.append(f"install gate deps: {deps['install']}")
@@ -1331,6 +1356,11 @@ def engine_policy_guard(root: Path, allow_legacy: bool) -> dict:
     return mod.enforce(root, allow_legacy=allow_legacy)
 
 
+def forwarded_args(args):
+    # argparse.REMAINDER retains the option separator.
+    return args[1:] if args[:1] == ["--"] else args
+
+
 def cmd_build(a) -> int:
     root = Path(a.project).resolve()
     if not root.is_dir():
@@ -1370,10 +1400,13 @@ def cmd_build(a) -> int:
                           [_gate_issue_of("E_ARTIFACT_MISSING", "task/build.py",
                                           "task/build.py 不存在（由模板 templates/build.py 落成工程，不由 AI 现写）")],
                           advisories, [], a.json, NEXT_REPAIR, None)
+    if getattr(a, "preflight_only", False):
+        return _gate_emit("PASS", route, "build", [], advisories,
+                          ["仅验证编译条件"], a.json, NEXT_PROCEED, None)
     if a.json:
         print(json.dumps({"status": "PASS", "route": route, "stage": "build",
                           "issues": [], "next_action": "BUILDING"}, ensure_ascii=False))
-    code, _, _ = _gate_run_tool(build_py, *a.extra, capture=False, cwd=root)
+    code, _, _ = _gate_run_tool(build_py, *forwarded_args(a.extra), capture=False, cwd=root)
     return code
 
 
@@ -1395,11 +1428,16 @@ def cmd_reading(a) -> int:
     task_type = a.task_type or mod.detect_task_type(root, route)
     if a.reading_cmd == "open":
         try:
-            doc = mod.open_receipt(root, route, task_type)
+            readings = [] if getattr(a, "content", False) else None
+            doc = mod.open_receipt(root, route, task_type, readings=readings)
         except (OSError, ValueError) as exc:
             print(f"FAIL {exc}", file=sys.stderr)
             return 1
         files = doc.get("files") or []
+        if readings is not None:
+            print(json.dumps({"route": route, "task_type": task_type, "readings": readings},
+                             ensure_ascii=False))
+            return 0
         if a.json:
             print(json.dumps({"status": "PASS", "route": route,
                               "task_type": task_type, "files": len(files),
@@ -1445,7 +1483,23 @@ def cmd_run(a) -> int:
                           [{"code": guard["code"], "path": "engine-policy.json",
                             "reason": guard["reason"], "action": guard["action"]}],
                           [], [f"RUN_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
-    cap_issues = capability_gate(root)
+    import describe_generation
+    runner_args = forwarded_args(a.extra)
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--config")
+    selected, _ = parser.parse_known_args(runner_args)
+    config = selected.config or describe_generation.default_config(root)
+    if not selected.config and config != "project.json":
+        runner_args = [*runner_args, "--config", config]
+    if config != "project.json":
+        view = describe_generation.read_json(root / config)
+        if not isinstance(view, dict) or not view or view.get("mode", route) != route:
+            return _gate_emit("BLOCKED", route, "preflight",
+                              [_gate_issue_of("E_CONFIG_VIEW", config, "所选配置不可读或业务路线不一致")],
+                              [], [], a.json, NEXT_REPAIR, None)
+        cap_issues = capability_gate(root, view=view)
+    else:
+        cap_issues = capability_gate(root)
     if cap_issues:
         return _gate_emit("BLOCKED", route, "preflight", cap_issues, [],
                           ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], a.json, NEXT_REPAIR, None)
@@ -1463,7 +1517,7 @@ def cmd_run(a) -> int:
     if ss != "SKIPPED":
         issues += si
         extra += slines
-    if status != "PASS" or issues:
+    if status != "PASS" or fs != "PASS" or ss == "BLOCKED" or issues:
         return _gate_emit("BLOCKED", route, "preflight", issues, advisories,
                           extra + (["RUN_REFUSED: 执行前门禁未通过"] if not a.json else []),
                           a.json, NEXT_REPAIR, None)
@@ -1473,10 +1527,21 @@ def cmd_run(a) -> int:
                                           "工程根缺少 run_all.py；Skillpack 的 runner/run_all.py 以脚本所在目录为 BASE，不能替代工程内 Runner")],
                           [], ["RUN_REFUSED: 先运行 h3av build 生成工程内 run_all.py"], a.json,
                           NEXT_REPAIR, None)
+    summary = [f"执行配置 {config}"]
+    if (root / "task/capability-requests.json").is_file():
+        report = describe_generation.read_json(root / "task/capability-resolution.json")
+        for item in report.get("requests", []):
+            implementation = (item.get("selected") or {}).get("implementation_id") or "未选定"
+            summary.append(f"{item['capability_id']} → {implementation} · {item['outcome']}")
+    if getattr(a, "preflight_only", False):
+        return _gate_emit("PASS", route, "preflight", [], advisories,
+                          summary + ["仅预检，未启动引擎或提交任务"], a.json, NEXT_PROCEED, None)
+    if not a.json:
+        print("\n".join(summary), flush=True)
     if a.json:
         print(json.dumps({"status": "PASS", "route": route, "stage": "preflight",
                           "issues": [], "next_action": "RUNNING"}, ensure_ascii=False))
-    code, _, _ = _gate_run_tool(root / "run_all.py", *a.extra, capture=False, cwd=root)
+    code, _, _ = _gate_run_tool(root / "run_all.py", *runner_args, capture=False, cwd=root)
     return code
 
 
@@ -1578,7 +1643,7 @@ def cmd_capability(a) -> int:
                             str(REPO / "tools" / "capability_engine.py"), *args])
 
 
-def capability_gate(root: Path) -> list[dict]:
+def capability_gate(root: Path, *, write: bool = True, view: dict | None = None) -> list[dict]:
     """If a project declares capability requests, resolve them before build/run.
 
     Missing requests keep old projects working. A hard blocked/unknown request
@@ -1590,8 +1655,12 @@ def capability_gate(root: Path) -> list[dict]:
     try:
         import capability_engine as ce
         doc = ce.load_requests(req_path)
-        result = ce.resolve(doc, ce.load_catalog(), root=root)
-        ce.write_json(root / "task" / "capability-resolution.json", result)
+        selected = {}
+        if view is not None:
+            selected = {"engine": view.get("engine"), "continuity": view.get("continuity_capabilities") or {}}
+        result = ce.resolve(doc, ce.load_catalog(), root=root, **selected)
+        if write:
+            ce.write_json(root / "task" / "capability-resolution.json", result)
     except Exception as exc:  # noqa: BLE001
         return [_gate_issue_of("E_CAPABILITY_REQUEST_INVALID", "task/capability-requests.json",
                                f"能力请求无法解析：{exc}")]
@@ -1780,6 +1849,7 @@ def main() -> int:
 
     gi = sub.add_parser("inspect", help="读取项目、路线、阶段与产物状态（只读）")
     _gate_common(gi)
+    gi.add_argument("--config", help="预览指定工程配置文件")
     gi.set_defaults(fn=cmd_inspect)
     gc = sub.add_parser("check", help="执行当前阶段全部适用的确定性门禁（合同+格式+骨架）")
     _gate_common(gc)
@@ -1791,12 +1861,14 @@ def main() -> int:
     _gate_common(gb)
     gb.add_argument("--allow-legacy-engine", action="store_true",
                     help="converge 阶段显式允许非默认引擎继续既有旧工程（retired 无效）")
+    gb.add_argument("--preflight-only", action="store_true", help="只验证编译条件")
     gb.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 task/build.py 的参数")
     gb.set_defaults(fn=cmd_build)
     gr = sub.add_parser("run", help="通过 preflight 门禁后执行生成（调用 runner/run_all.py）")
     _gate_common(gr)
     gr.add_argument("--allow-legacy-engine", action="store_true",
                     help="converge 阶段显式允许非默认引擎继续既有旧工程（retired 无效）")
+    gr.add_argument("--preflight-only", action="store_true", help="只验证执行条件，不启动 Runner")
     gr.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 run_all.py 的参数（如 --silent）")
     gr.set_defaults(fn=cmd_run)
     rd = sub.add_parser("reading", help="必读 Skill/知识库的机器回执（open 读取登记，verify 只核对）")
@@ -1806,6 +1878,7 @@ def main() -> int:
     rdo.add_argument("--route", choices=GATE_ROUTES, default=None)
     rdo.add_argument("--task-type", default=None)
     rdo.add_argument("--json", action="store_true")
+    rdo.add_argument("--content", action="store_true", help="向当前 AI 输出该路线必读正文及用途（JSON）")
     rdo.set_defaults(fn=cmd_reading)
     rdv = rdsub.add_parser("verify", help="只核对回执与当前文件，不写任何文件")
     rdv.add_argument("--project", default=".", help="项目根目录")

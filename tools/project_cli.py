@@ -448,6 +448,7 @@ def cmd_project_create(args) -> int:
             project_id = f"{datetime.now().strftime('%Y%m%d')}_{template}_{slug}_v01"
         write_json_atomic(manifest_path, {
             "manifest_version": 1,
+            "require_prompt_ledger": True,
             "project_id": project_id,
             "display_name": name,
             "mode": template,
@@ -510,6 +511,9 @@ def cmd_project_create(args) -> int:
         steps += f"- 引擎警告：{w}\n"
     (root / "NEXT_STEPS.md").write_text(steps, encoding="utf-8")
     created.append("NEXT_STEPS.md")
+    from project_workspace import write_agent_guide
+    if write_agent_guide(root, template, REPO):
+        created.append("AGENTS.md")
     # 工程内 H3AutoVideo.bat（launcher_scripts 占位符注入）默认停用：问题未清零前
     # 不进主流程，设 H3AV_LAUNCHER_BATS=1 才生成。开启时先自检模板契约，
     # 坏模板直接 FAIL 不产出坏 bat。一键启动.bat 由模板复制，不受此开关影响。
@@ -563,29 +567,28 @@ def cmd_project_run(args) -> int:
         emit(args, {"path": str(root), "ok": False, "blocked": permit},
              [f"BLOCKED {permit['code']}（{permit['stage']} / {permit['engine']}）"])
         return 3
-    build_script = root / "task" / "build.py"
-    run_script = root / "run_all.py"
-    plan: list[tuple[str, list[str]]] = []
+    if args.build_only and args.generate_only:
+        print("FAIL --build-only 与 --generate-only 互斥", file=sys.stderr)
+        return 2
+    entry = runtime_paths.py_cmd(REPO / "scripts/h3av.py", cwd=root)
+    common = ["--project", str(root)]
+    if getattr(args, "allow_legacy_engine", False):
+        common.append("--allow-legacy-engine")
+    dry_run = args.dry_run or "--dry-run" in (args.build_arg or [])
+    plan = []
     if not args.generate_only:
-        if not build_script.is_file():
-            print(f"FAIL 工程里没有 task/build.py：{root}", file=sys.stderr)
-            return 2
-        plan.append(("build", runtime_paths.py_cmd(build_script, cwd=root)
-                     + (["--dry-run"] if args.dry_run else []) + list(args.build_arg or [])))
-    if not args.build_only:
-        if not run_script.is_file():
-            print(f"FAIL 工程里没有 run_all.py：{root}", file=sys.stderr)
-            return 2
-        run_args = list(args.run_arg or [])
-        state = project_state(root)
-        config_name = ("project.tela.json" if state.get("engine") == "tela"
-                       else "project.json")
-        has_config = any(str(x) == "--config" or str(x).startswith("--config=")
-                         for x in run_args)
-        if not has_config and (root / config_name).is_file():
-            run_args += ["--config", config_name]
-        plan.append(("generate", runtime_paths.py_cmd(run_script, cwd=root) + run_args))
+        build_args = list(args.build_arg or [])
+        if args.dry_run:
+            build_args.append("--dry-run")
+        plan.append(("build", entry + ["build", *common, "--", *build_args]))
+    if args.generate_only and dry_run:
+        plan.append(("preflight", entry + ["run", *common, "--preflight-only",
+                                           "--", *(args.run_arg or [])]))
+    elif not args.build_only and not dry_run:
+        plan.append(("generate", entry + ["run", *common, "--", *(args.run_arg or [])]))
 
+    print("执行路径 " + " → ".join(label for label, _ in plan)
+          + ("（试跑，到此结束）" if dry_run else ""), flush=True)
     results = []
     for label, cmd in plan:
         print(f"[{label}] {' '.join(cmd)}", flush=True)
@@ -1872,7 +1875,7 @@ def build_parser() -> argparse.ArgumentParser:
     pcr.add_argument("--no-register", action="store_true", help="只建目录不登记")
     prun = add_json(psub.add_parser("run", help="无人值守跑工程（默认 构建 + 生成）"))
     prun.add_argument("dir")
-    prun.add_argument("--dry-run", action="store_true", help="构建只试跑，不写盘")
+    prun.add_argument("--dry-run", action="store_true", help="只试构建，配合 --generate-only 只做预检，均不调用 Runner")
     prun.add_argument("--build-only", action="store_true", help="只构建")
     prun.add_argument("--generate-only", action="store_true", help="只生成（跳过构建）")
     prun.add_argument("--build-arg", action="append", default=[], help="透传给 task/build.py")

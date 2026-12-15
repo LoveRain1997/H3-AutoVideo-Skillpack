@@ -110,7 +110,18 @@ def _row_covers(row_step: str, rel: str) -> bool:
 
 def audit(root: Path, route: str, text: str) -> list[dict]:
     """返回 [{level, code, message}]；level=error 会被门禁当 BLOCKED。"""
+    manifest = root / "project.manifest.json"
+    strict = False
+    if manifest.is_file():
+        try:
+            strict = json.loads(manifest.read_text(encoding="utf-8")).get("require_prompt_ledger") is True
+        except (OSError, ValueError, AttributeError):
+            return [{"level": "error", "code": "E_AUDIT_MANIFEST_INVALID",
+                     "message": "无法读取 project.manifest.json 中的审核要求"}]
     rows = parse_ledger(text)
+    if not rows and strict:
+        return [{"level": "error", "code": "E_AUDIT_LEDGER_MISSING",
+                 "message": "请按 templates/prompt-audit.template.md 记录必读文件及应用依据"}]
     if rows is None:
         return [{"level": "note", "code": "N_AUDIT_LEDGER_MISSING",
                  "message": "prompt-audit.md 没有「## 步骤台账」：无法核对哪些步骤被跳过；"
@@ -145,6 +156,10 @@ def audit(root: Path, route: str, text: str) -> list[dict]:
     # 必读文件：台账写了 DONE 就必须能在阅读回执里找到全文覆盖
     for rel in required_paths(route):
         hit = next((r for r in rows if _row_covers(r["step"], rel)), None)
+        if strict and (hit is None or hit["state"] != "DONE"):
+            issues.append({"level": "error", "code": "E_AUDIT_REQUIRED_READING",
+                           "message": f"路线必读项缺少 DONE 与应用依据：{rel}"})
+            continue
         if hit is None:
             issues.append({"level": "note", "code": "N_AUDIT_LEDGER_INCOMPLETE",
                            "message": f"必读文件没有出现在步骤台账里：{rel}"})

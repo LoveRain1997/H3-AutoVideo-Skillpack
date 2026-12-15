@@ -3617,6 +3617,13 @@ def main() -> int:
             raise BuildError(f"engine 只能是 comfyui 或 tela，实际 {_declared!r}")
         # 已有工程可缺 engine（由 project.json 保留）；新工程缺 engine 会在路由处报错。
         engine_permit_gate(root, _declared)
+        if any((root / rel).is_file() for rel in ("project.manifest.json", "task/reading-receipt.json",
+                                                  "task/capability-requests.json")):
+            entry = find_skillpack_root(cfg) / "scripts/h3av.py"
+            gate = subprocess.run([sys.executable, str(entry), "build", "--project", str(root),
+                                   "--preflight-only"], cwd=root)
+            if gate.returncode:
+                raise BuildError("Skill 编译条件未通过，按上方提示修复后重试")
 
         graphs, writes, notes = prepare_workflows(cfg, root)
         scenes = assemble_scenes(cfg, root)

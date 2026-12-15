@@ -51,6 +51,32 @@ class StartGenSelectionTests(unittest.TestCase):
             "scenes": [],
         }
 
+    def test_preview_uses_selected_config_without_launching(self):
+        write_json(self.root / "project.json", {"engine": "comfyui"})
+        view = self.tela_project()
+        view["output"] = {"megapixels": 1.2}
+        write_json(self.root / "project.test.json", view)
+        marker = self.root / "entered"
+        (self.root / "run_all.py").write_text("from pathlib import Path\nPath('entered').touch()",
+                                               encoding="utf8")
+        result = self.run_launcher("--preview", "--config=project.test.json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("project.test.json", result.stdout)
+        self.assertIn("1.2", result.stdout)
+        self.assertFalse(marker.exists())
+        self.assertFalse((self.root / "generation-profile.json").exists())
+
+    def test_managed_project_stops_before_engine_lookup(self):
+        import os
+        from unittest.mock import patch
+
+        write_json(self.root / "project.json", dict(self.tela_project(), mode="dance"))
+        write_json(self.root / "project.manifest.json", {"mode": "dance"})
+        with patch.dict(os.environ, H3_SKILLPACK_ROOT=str(REPO), TELA_BIN="missing-test-engine"):
+            result = self.run_launcher("--silent")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("E_READING_RECEIPT_MISSING", result.stdout)
+
     def test_manifest_is_not_a_project_config(self):
         write_json(self.root / "project.manifest.json", {"files": []})
         write_json(self.root / "project.tela.json", self.tela_project())
