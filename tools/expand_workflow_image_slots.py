@@ -83,7 +83,7 @@ def main() -> int:
             next_id += 1
             doc[out_id] = {
                 "inputs": {"image": [src, 0], "upscale_method": "lanczos",
-                           "megapixels": 1.0, "unique_id": 32},
+                           "megapixels": 1.0, "resolution_steps": 32},
                 "class_type": "ImageScaleToTotalPixels",
                 "_meta": {"title": f"参考图缩放 {i}", "cnr_id": "comfy-core", "ver": "0.33.0"},
             }

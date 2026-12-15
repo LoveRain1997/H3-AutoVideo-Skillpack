@@ -6,6 +6,7 @@
   "additionalProperties": true,
   "properties": {
     "manifest_version": {"const": 1},
+    "require_prompt_ledger": {"type": "boolean"},
     "project_id": {"type": "string", "pattern": "^[0-9]{8}_(dance|drama|motion_transfer|galgame|image_only)_[a-z0-9_]+_v[0-9]{2}$"},
     "display_name": {"type": "string"},
     "mode": {"enum": ["dance", "drama", "motion_transfer", "galgame", "image_only"]},

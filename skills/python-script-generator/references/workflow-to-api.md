@@ -94,5 +94,5 @@ UI 工作流（唯一权威，随包交付）
 ```
 
 - **templates 里禁止维护 API 副本**（教训：舞蹈/短剧/qwen21 三份 API 副本与 UI 版漂移——副本缺续接链与 LoadAudio、qwen 副本 images.image_2 错接显示节点）。需要 API 时现场转换，不引用、不更新任何副本。
-- qwen21 图片路线同样走这条链：底料 `templates/qwen21-image/qwen21-图生图-ui.json`，`tools/gen_image.py` 现场转换并按任务图数接 `TextEncodeQwenImage21` 的 autogrow 槽 `images.image_N`（**1-based**，上限 16）——第 1 张复用底料 14→6 缩放链，第 2 张起动态扩 LoadImage→ImageScaleToTotalPixels 链。配套映射 `templates/qwen21-image/galgame-image-map.json`（`image_input` 单槽吃第 1 张，`image_input_slots` 从 `start_index=2` 起承接附加图）；Runner/make_workflow 的注入器按 `start_index` 对齐槽号。
+- qwen21 图片路线同样走这条链：底料 `templates/qwen21-image/qwen21-图生图-ui.json`，`tools/gen_image.py` 现场转换并按任务图数接 `TextEncodeQwenImage21` 的 autogrow 槽 `images.image_N`（**1-based**，上限 16）——第 1 张复用底料 14→6 缩放链，第 2 张起动态扩 LoadImage 直连编码器（与工作流本体一致，不再套缩放链；编码器 vae 由模板自带，缺线时 `ensure_encoder_vae()` 兜底）。配套映射 `templates/qwen21-image/galgame-image-map.json`（`image_input` 单槽吃第 1 张，`image_input_slots` 从 `start_index=2` 起承接附加图）；Runner/make_workflow 的注入器按 `start_index` 对齐槽号。
 - 纯文生图（无需参考图）时 `gen_image.py --export-txt2img` 直接从底料导出 switch=true 的 API，同样不落 templates。

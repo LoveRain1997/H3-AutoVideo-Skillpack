@@ -55,6 +55,18 @@ python tools/gen_image.py --prompt "保持图1人物特征，生成正面+侧面
 
 默认 10 步 turbo（ManualSigmas 固定曲线，不要改步数）、CFG 1、种子随机（`--seed` 固定复现）。
 
+### 参考图接线（2026-12-16 实锤：身份丢失的根因）
+
+编码器 `TextEncodeQwenImage21` 的 `vae` 口是**参考图进条件的入口**。模板 `templates/qwen21-image/qwen21-图生图-ui.json`
+里这根线原先悬空（`vae` 输入 link=null），转换出的 API 自然也没有它；缺线时参考图只剩 CLIP 侧弱提示，
+出图表现为多长一支角、换一张脸，而脚本不报错、门禁全绿。
+已修两处：① 模板本体补线 `VAELoader -> TextEncodeQwenImage21.vae`（link 37）；
+② `load_base_graph()` 里的 `ensure_encoder_vae()` 兜底，模板再丢也不会静默失败。
+
+多图槽位照抄工作流本体：图1 复用底稿 `LoadImage → ImageScaleToTotalPixels → images.image_1`，
+图2 起 `LoadImage` 直连编码器（工作流里 image_2 就是原始 LoadImage），**不要**给后续槽位自加缩放链。
+回归测试：`tests/test_gen_image_wiring.py`。
+
 ### filename_prefix 与模型在场（2026-12-06 实锤）
 
 - UI 底稿的 `filename_prefix` 是 `QW21-%date:yyyyMMddhhmmss%`——模板只在网页端展开；API 提交时字面进入文件名，Windows 把冒号解析成 NTFS 数据流，**每次运行覆盖同一个 0 字节主文件，history 各段全部指向最后一张图**。`gen_image.py` 现已在提交前自动展开模板并追加 `_s{seed}` 后缀；自行派生工作流时同样要展开模板或设唯一前缀。

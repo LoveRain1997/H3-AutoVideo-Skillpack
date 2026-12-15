@@ -27,6 +27,15 @@ if ([Console]::IsOutputRedirected) {
 
 $root   = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
+if (-not $env:H3_SKILLPACK_ROOT) {
+  $marker = Join-Path $env:USERPROFILE '.dsh\skills\h3-autovideo-skillpack\SKILLPACK_ROOT'
+  if (Test-Path -LiteralPath $marker) {
+    $candidate = (Get-Content -Raw -Encoding UTF8 -LiteralPath $marker).Trim()
+    if ($candidate -and (Test-Path -LiteralPath (Join-Path $candidate 'scripts\h3av.py'))) {
+      $env:H3_SKILLPACK_ROOT = $candidate
+    }
+  }
+}
 $base   = 'http://127.0.0.1:8188'
 $cfLog  = Join-Path $root 'cf-server.log'
 # input/output from execution-policy.json (build.py product), env override allowed
@@ -43,22 +52,6 @@ if (Test-Path $policyPath) {
 if (-not $inDir)  { $inDir  = Join-Path $root 'input' }
 if (-not $outDir) { $outDir = Join-Path $root 'output' }
 Write-Host "输入目录：$inDir"
-
-# ---- 本次生效的生成方案：从实际工程配置重新生成，不读 AI 事前的说明 ----
-$describeTool = Join-Path $root 'tools\describe_generation.py'
-if ($env:H3_SKILLPACK_ROOT -and -not (Test-Path $describeTool)) {
-  $describeTool = Join-Path $env:H3_SKILLPACK_ROOT 'tools\describe_generation.py'
-}
-if (Test-Path $describeTool) {
-  & python $describeTool $root 2>&1 | Out-Null
-  $profilePath = Join-Path $root 'generation-profile.json'
-  $planPath = Join-Path $root '生成方案说明.md'
-  if (Test-Path $planPath) {
-    Write-Host '--- 本次生成方案（读取当前工程配置）---'
-    Get-Content -Encoding UTF8 $planPath | Select-Object -First 16 | ForEach-Object { Write-Host $_ }
-    if ((Get-Content -Encoding UTF8 $planPath).Count -gt 16) { Write-Host '  ...（完整内容见 生成方案说明.md）' }
-  }
-}
 
 # ---- engine: project-locked, never re-selected here ----
 # project.json.engine is the only runtime authority. A CLI --engine is a compatibility
@@ -97,7 +90,7 @@ function Read-Answer {
 }
 
 function Test-Flag($list, $name) {
-  for ($i = 0; $i -lt $list.Count; $i++) { if ($list[$i] -eq $name) { return $true } }
+  for ($i = 0; $i -lt $list.Count; $i++) { if ($list[$i] -eq $name -or $list[$i] -like "$name=*") { return $true } }
   return $false
 }
 
@@ -126,8 +119,12 @@ if (-not (Test-Flag $args '--config')) {
   if ($runnable.Count -gt 1) {
     $defIdx = [array]::IndexOf($runnable, 'project.json')
     if ($defIdx -lt 0) { $defIdx = 0 }
+    if ($runnable -contains 'project.tela.json' -and $runnable -contains 'project.json') {
+      $primary = Get-Content -Raw -Encoding UTF8 'project.json' | ConvertFrom-Json
+      if ($primary.engine -eq 'tela') { $defIdx = [array]::IndexOf($runnable, 'project.tela.json') }
+    }
     $cfgFile = $runnable[$defIdx]
-    if (-not $silent) {
+    if (-not $silent -and -not (Test-Flag $args '--preview') -and -not (Test-Flag $args '--dry-run')) {
       Write-Host '工程文件：'
       for ($i = 0; $i -lt $runnable.Count; $i++) { Write-Host ("  [{0}] {1}" -f ($i + 1), $runnable[$i]) }
       Write-Host ("默认：{0}（{1}）" -f ($defIdx + 1), $cfgFile)
@@ -201,19 +198,26 @@ if ($lockBy -eq 'explicit' -and $routeSource -and $routeSource -notin @('explici
   Write-Host "  ! engine_lock.selected_by=explicit，但 engine_route.source=$routeSource；锁来源语义不一致，请检查 project create 写锁路径。"
 }
 
-# A Tela project must have a usable binary; absence is a hard failure, never a silent
-# switch to ComfyUI. Weights and templates are checked by the Runner.
-if ($engine -eq 'tela') {
-  $telaBinHint = $env:TELA_BIN
-  if (-not $telaBinHint -and $policy -and $policy.tela_bin) { $telaBinHint = [string]$policy.tela_bin }
-  if (-not $telaBinHint) { $telaBinHint = (Get-Command tela -ErrorAction SilentlyContinue).Source }
-  if (-not $telaBinHint) {
-    Write-Host '找不到 Tela 可执行文件；本项目已锁定 Tela，不会自动回退 ComfyUI。'
-    Write-Host '设置 TELA_BIN 或在 execution-policy.json 写 tela_bin 后重试（详见 TELA_SETUP_GUIDE.md）。'
-    exit 1
-  }
+# Show the selected view before any service lookup, even for --silent.
+$preview = (Test-Flag $args '--preview') -or (Test-Flag $args '--dry-run')
+$describeTool = Join-Path $root 'tools\describe_generation.py'
+if ($env:H3_SKILLPACK_ROOT) {
+  $describeTool = Join-Path $env:H3_SKILLPACK_ROOT 'tools\describe_generation.py'
 }
-
+Write-Host "工程配置：$cfgFile ｜ 分支：$engine"
+if (Test-Path $describeTool) {
+  $previewOptions = @($args | Where-Object { $_ -notin @('--preview','--dry-run','--verbose','-v') })
+  & python $describeTool $root --config $cfgFile --preview '--' @previewOptions
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+} else {
+  Write-Host "工程输出：$($proj.output | ConvertTo-Json -Compress)"
+  Write-Host "段数：$($proj.scenes.Count) ｜ 工作流：$($proj.video_workflow)"
+  Write-Host '本次可调：段范围、画幅、清晰度、段间休息、完成后关机'
+}
+if ($preview) {
+  Write-Host '仅预览工程配置，未启动服务。'
+  exit 0
+}
 # Port state: free / busy / excluded (Windows Hyper-V reserved range, bind -> WSA 10013).
 function Get-TelaPortState([int]$port) {
   $busy = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -259,9 +263,15 @@ if (-not $silent) {
   # 工程文件已在引擎校验前选定；这里只问运行参数。
   # 段范围
   if (-not (Test-Flag $args '--from-seg') -and -not (Test-Flag $args '--segments')) {
-    Write-Host '段范围：[1] 全部   [2] 从指定段跑到末尾   [3] 只跑指定段'
-    Write-Host '默认：1（全部）。回车 = 默认，或输入 1 / 2 / 3：'
+    Write-Host '[0] 只查看工程方案并退出（不启动引擎）'
+    if ($proj.runtime.segments) {
+      Write-Host '段范围：[1] 跟随工程配置   [2] 从指定段跑到末尾   [3] 只跑指定段'
+    } else {
+      Write-Host '段范围：[1] 全部   [2] 从指定段跑到末尾   [3] 只跑指定段'
+    }
+    Write-Host '回车采用默认，或输入 0 / 1 / 2 / 3：'
     $c = Read-Answer
+    if ($c -eq '0') { exit 0 }
     if ($c -eq '2') {
       Write-Host '从哪段开始（段 ID，如 S03）：'
       $seg = Read-Answer
@@ -274,10 +284,14 @@ if (-not $silent) {
   }
   # 段间休息：包默认关闭。回车/1 都不休息，只有显式选 2 才跟随工程配置。
   if (-not (Test-Flag $args '--rest-every') -and -not (Test-Flag $args '--no-rest')) {
-    Write-Host '段间休息：[1] 不歇（默认）   [2] 跟随工程配置   [3] 自定义'
-    Write-Host '回车 = 默认（不歇），或输入 1 / 2 / 3：'
+    if ($proj.runtime.rest) {
+      Write-Host '段间休息：[1] 不歇   [2] 跟随工程配置（默认）   [3] 自定义'
+    } else {
+      Write-Host '段间休息：[1] 不歇（默认）   [2] 跟随工程配置   [3] 自定义'
+    }
+    Write-Host '回车采用默认，或输入 1 / 2 / 3：'
     $c = Read-Answer
-    if ($c -eq '2') {
+    if ($c -eq '2' -or ($c -eq '' -and $proj.runtime.rest)) {
       # 不追加旗标，交给 project.json 的 runtime.rest
     } elseif ($c -eq '3') {
       Write-Host '每几段歇一次（数字）：'
@@ -294,20 +308,22 @@ if (-not $silent) {
     Write-Host '完成后：[1] 不关机（默认）   [2] 跑完关机'
     Write-Host '回车 = 默认，或输入 1 / 2：'
     if ((Read-Answer) -eq '2') { $menuArgs += '--shutdown' }
+    elseif ($proj.runtime.shutdown.enabled) { $menuArgs += '--no-shutdown' }
   }
   # 官方超分（默认不执行；只在合并完成后调用 Tela --upscaler）
-  if (-not (Test-Flag $args '--upscale')) {
-    Write-Host '官方超分：[1] 不超分（默认）   [2] RelayVSR x2   [3] SeedVR2 7B x2   [4] SeedVR2 x2'
-    Write-Host '回车 = 默认，或输入 1-4：'
+  if ($engine -eq 'tela' -and -not (Test-Flag $args '--upscale')) {
+    Write-Host '官方超分：[1] 不超分   [2] RelayVSR x2   [3] SeedVR2 7B x2   [4] SeedVR2 x2'
+    Write-Host '回车跟随工程策略，或输入 1-4：'
     $c = Read-Answer
-    if ($c -eq '2') { $menuArgs += @('--upscale', 'relayvsr') }
+    if ($c -eq '1') { $menuArgs += @('--upscale', 'off') }
+    elseif ($c -eq '2') { $menuArgs += @('--upscale', 'relayvsr') }
     elseif ($c -eq '3') { $menuArgs += @('--upscale', 'seedvr2-7b') }
     elseif ($c -eq '4') { $menuArgs += @('--upscale', 'seedvr2') }
   }
   # 画幅（只改比例，清晰度单独选；改动会改变段指纹并触发重跑）
   if (-not (Test-Flag $args '--aspect-ratio')) {
     Write-Host '画幅：[1] 跟随工程配置（默认）   [2] 9:16（竖屏）   [3] 16:9（横屏）   [4] 自定义'
-    Write-Host '回车 = 默认，或输入 1-4：'
+    Write-Host '回车跟随工程策略，或输入 1-4：'
     $c = Read-Answer
     if ($c -eq '2') {
       $menuArgs += @('--aspect-ratio', '9:16')
@@ -322,11 +338,17 @@ if (-not $silent) {
   # 清晰度（MP）。档位为常见出图面积；工作流必须支持 megapixels 覆盖，
   # 否则 Runner 预检会拒绝并提示该工作流允许的范围。
   if (-not (Test-Flag $args '--megapixels')) {
-    Write-Host '清晰度（MP）：[1] 0.8（默认）  [2] 跟随工程配置  [3] 0.4  [4] 0.6  [5] 1.0  [6] 1.2  [7] 1.5  [8] 2.0  [9] 自定义'
-    Write-Host '回车 = 0.8，或输入 1-9（数字越大越清晰，显存与耗时也越高）：'
+    $projectMP = $proj.output.megapixels
+    if (-not $projectMP) { $projectMP = $proj.defaults.megapixels }
+    if ($projectMP) {
+      Write-Host "清晰度（MP）：[1] 0.8  [2] 跟随工程配置（默认 $projectMP）"
+    } else {
+      Write-Host '清晰度（MP）：[1] 0.8（默认）  [2] 跟随工程配置'
+    }
+    Write-Host '[3] 0.4  [4] 0.6  [5] 1.0  [6] 1.2  [7] 1.5  [8] 2.0  [9] 自定义'
     $c = Read-Answer
     $mpMap = @{ '3' = '0.4'; '4' = '0.6'; '5' = '1.0'; '6' = '1.2'; '7' = '1.5'; '8' = '2.0' }
-    if ($c -eq '' -or $c -eq '1') {
+    if (($c -eq '' -and -not $projectMP) -or $c -eq '1') {
       $menuArgs += @('--megapixels', '0.8')
     } elseif ($c -eq '2') {
       # 跟随工程配置：不加旗标
@@ -337,6 +359,36 @@ if (-not $silent) {
       $mp = Read-Answer
       if ($mp -ne '') { $menuArgs += @('--megapixels', $mp) }
     }
+  }
+}
+
+$runOptions = @($menuArgs) + @($args | Where-Object { $_ -notin @('--verbose','-v') })
+if (Test-Path $describeTool) {
+  Write-Host '本次执行方案（含菜单与命令行覆盖）'
+  & python $describeTool $root --config $cfgFile --summary '--' @runOptions
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+if ((Test-Path 'project.manifest.json') -or (Test-Path 'task/reading-receipt.json') -or
+    (Test-Path 'task/capability-requests.json')) {
+  if (-not $env:H3_SKILLPACK_ROOT) {
+    Write-Host '缺少 Skillpack 路径。请设置 H3_SKILLPACK_ROOT 或使用 h3av run。'
+    exit 2
+  }
+  $skillEntry = Join-Path $env:H3_SKILLPACK_ROOT 'scripts\h3av.py'
+  & python $skillEntry run --project $root --preflight-only '--' @runOptions
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
+# A Tela project must have a usable binary; absence is a hard failure, never a silent
+# switch to ComfyUI. Weights and templates are checked by the Runner.
+if ($engine -eq 'tela') {
+  $telaBinHint = $env:TELA_BIN
+  if (-not $telaBinHint -and $policy -and $policy.tela_bin) { $telaBinHint = [string]$policy.tela_bin }
+  if (-not $telaBinHint) { $telaBinHint = (Get-Command tela -ErrorAction SilentlyContinue).Source }
+  if (-not $telaBinHint) {
+    Write-Host '找不到 Tela 可执行文件；本项目已锁定 Tela，不会自动回退 ComfyUI。'
+    Write-Host '设置 TELA_BIN 或在 execution-policy.json 写 tela_bin 后重试（详见 TELA_SETUP_GUIDE.md）。'
+    exit 1
   }
 }
 
@@ -362,19 +414,8 @@ if ($engine -eq 'tela') {
     exit 1
   }
 
-  # ---- 双引擎：ComfyUI 工程切 Tela 时改用独立的 Tela 视图 ----
-  # build.py 在装了 Tela 的机器上会同时产出 project.tela.json；它自带 checkpoint/quant，
-  # 用 --config 切过去即可，绝不把 ComfyUI 工作流当 Tela 模板。
+  # The selected config supplies both the service settings and Runner inputs.
   $telaProj = $proj
-  $dualName = ''
-  if ($proj -and $proj.tela_project) { $dualName = [string]$proj.tela_project }
-  $useDual = ($dualName -ne '' -and (Test-Path (Join-Path $root $dualName)))
-  if ($useDual) {
-    $telaProj = Get-Content -Raw -Encoding UTF8 (Join-Path $root $dualName) | ConvertFrom-Json
-    Write-Host "Tela 视图：$dualName（与 ComfyUI 方案并存，checkpoint/quant 同源）"
-  } elseif ($projEngine -and $projEngine -ne 'tela') {
-    Write-Host "警告：$cfgFile 是 ComfyUI 工程且没有 Tela 视图；按本机现有权重解析 Tela 主干。"
-  }
 
   # ---- 模型目录与探针 ----
   $telaModels = ''
@@ -519,9 +560,7 @@ if ($engine -eq 'tela') {
       if ($effQuant)    { $chkArgs += @('--quant', $effQuant) }
       if ($telaModels)  { $chkArgs += @('--models', $telaModels) }
       # 只有真 Tela 视图能交给 templates_of()；ComfyUI 工程不传 --project。
-      if ($useDual -and $telaProj -and ([string]$telaProj.engine).Trim().ToLower() -eq 'tela') {
-        $chkArgs += @('--project', (Join-Path $root $dualName))
-      } elseif ($projEngine -eq 'tela' -and (Test-Path $cfgPath)) {
+      if ($projEngine -eq 'tela' -and (Test-Path $cfgPath)) {
         $chkArgs += @('--project', $cfgPath)
       }
       Write-Host 'Tela 启动预检…'
@@ -626,7 +665,7 @@ if ($engine -eq 'tela') {
         $targetField = $null
         switch ($telaBaseSource) {
           'project.tela_server' {
-            $targetFile = if ($useDual) { Join-Path $root $dualName } else { Join-Path $root $cfgFile }
+            $targetFile = $cfgPath
             $targetField = 'tela_server'
           }
           'project.server' { $targetFile = Join-Path $root $cfgFile; $targetField = 'server' }
@@ -810,13 +849,7 @@ if ($engine -eq 'tela') {
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
-    $passCfg = ''
-    if ($useDual -and -not (Test-Flag $args '--config') -and -not ($args -like '--config=*')) { $passCfg = $dualName }
-    if ($passCfg) {
-      & python run_all.py --config $passCfg --base-url $telaBase @menuArgs @args --engine $engine
-    } else {
-      & python run_all.py --base-url $telaBase @menuArgs @args --engine $engine
-    }
+    & python run_all.py --base-url $telaBase @runOptions --engine $engine
   } else {
     Write-Host 'tela 通道：cli（不起服务进程）'
     if ((Test-Path $probe) -and $effCkpt) {
@@ -830,13 +863,7 @@ if ($engine -eq 'tela') {
         exit 1
       }
     }
-    $passCfg = ''
-    if ($useDual -and -not (Test-Flag $args '--config') -and -not ($args -like '--config=*')) { $passCfg = $dualName }
-    if ($passCfg) {
-      & python run_all.py --config $passCfg @menuArgs @args --engine $engine
-    } else {
-      & python run_all.py @menuArgs @args --engine $engine
-    }
+    & python run_all.py @runOptions --engine $engine
   }
   $rc = $LASTEXITCODE
   Write-Host "Runner 退出码=$rc"
@@ -972,7 +999,7 @@ if ($engine -eq 'tela') {
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.
-& python run_all.py --base-url $base @menuArgs @args --engine $engine
+& python run_all.py --base-url $base @runOptions --engine $engine
 $rc = $LASTEXITCODE
 Write-Host "Runner 退出码=$rc"
 

@@ -33,7 +33,13 @@ def test_open_reads_full_files_and_verify_passes(tmp_path, monkeypatch):
     monkeypatch.setattr(rr, "REPO", repo)
     project = tmp_path / "project"
     project.mkdir()
-    doc = rr.open_receipt(project, "dance", "full_music_mv")
+    readings = []
+    doc = rr.open_receipt(project, "dance", "full_music_mv", readings=readings)
+    assert len(readings) == len(doc["files"])
+    for entry, source in zip(doc["files"], readings):
+        assert source["text"] == (repo / entry["path"]).read_text(encoding="utf8")
+        assert entry["sha256"] == source["sha256"]
+        assert "text" not in entry
     assert doc["files"][0]["covered_lines"] == "1-3"
     assert doc["files"][1]["covered_lines"] == "1-2"
     assert rr.verify_receipt(project, "dance", "full_music_mv") == []

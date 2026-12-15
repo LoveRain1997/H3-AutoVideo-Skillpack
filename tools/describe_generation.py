@@ -21,6 +21,7 @@ into "verified":
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import sys
 from datetime import datetime
@@ -109,31 +110,78 @@ def lora_usage(name: str | None) -> str:
     return ""
 
 
-def collect(root: Path) -> dict:
-    project = read_json(root / "project.json") or read_json(root / "project.tela.json")
+def default_config(root: Path) -> str:
+    main = read_json(root / "project.json")
+    tela = isinstance(main, dict) and main.get("engine") == "tela"
+    if (root / "project.tela.json").is_file() and (tela or not (root / "project.json").is_file()):
+        return "project.tela.json"
+    return "project.json"
+
+
+def resolve_launch(root: Path, config=None, run_args=()):
+    """Use the package Runner's parser and resolver without its bootstrap or log file."""
+    path = Path(__file__).resolve().parents[1] / "runner/run_all.py"
+    spec = importlib.util.spec_from_file_location("_h3_preview_runner", path)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    warnings = []
+    runner.log = warnings.append
+    args = runner.runner_parser().parse_args(run_args)
+    explicit = any(x == "--config" or x.startswith("--config=") for x in run_args)
+    if explicit and config and config != args.config:
+        raise ValueError("预览配置与启动参数 --config 冲突")
+    args.config = args.config if explicit else config or default_config(root)
+    project = read_json(root / args.config)
+    if not isinstance(project, dict) or not project:
+        raise ValueError(f"无法读取工程配置 {args.config}")
     policy = read_json(root / "execution-policy.json")
-    engine = str(project.get("engine") or "comfyui").lower()
+    try:
+        plan = runner.resolve_execution_plan(project, policy, args)
+    except (RuntimeError, KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(f"无法解析启动方案：{exc}") from exc
+    plan["warnings"] = warnings
+    return project, policy, plan
+
+
+def collect(root: Path, config: str | None = None, run_args=()) -> dict:
+    project, policy, plan = resolve_launch(root, config, run_args)
+    config = plan["config"]
+    engine = str(project.get("engine") or "未声明").lower()
+    channel = (policy.get("tela_transport") or "cli") if engine == "tela" else engine
+    ids = {job["id"] for job in plan["jobs"]}
+    scenes = [sc for sc in project.get("scenes") or [] if sc.get("id") in ids]
+    resolution = read_json(root / "task/capability-resolution.json")
+    if not isinstance(resolution, dict) or resolution.get("engine") not in (None, engine):
+        resolution = {}
     profile = {
         "schema": "generation-profile/v1",
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "engine": engine,
         "execution": {
-            "channel": str(policy.get("tela_transport") or ("server" if engine == "tela" else "comfyui")),
+            **plan,
+            "channel": channel,
+            "engine_lock": project.get("engine_lock") or {},
+            "capability_snapshot": resolution.get("requests") or [],
             "workflow": None,
-            "source": "on-disk project.json / execution-policy.json / workflow api",
+            "source": f"on-disk {config} / execution-policy.json / workflow api",
         },
         "models": [], "inputs": {}, "output": {}, "environment": {},
         "status_note": "configured/on_disk/service/verified are separate facts; "
                        "this tool never upgrades file presence to a verified render.",
     }
 
-    wf = root / "workflow.api.json"
-    if engine == "tela":
-        wf = root / "project.tela.json" if (root / "project.tela.json").is_file() else root / "workflow.api.json"
-    if wf.is_file():
-        graph = read_json(wf)
-        profile["execution"]["workflow"] = wf.name
-        for entry in models_from_workflow(graph):
+    workflows = list(dict.fromkeys(j["workflow"] for j in profile["execution"]["jobs"] if j["workflow"]))
+    if not workflows:
+        workflows = [project.get("video_workflow") or "workflow.api.json"]
+    profile["execution"]["workflow"] = ", ".join(
+        wf if (root / wf).is_file() else f"{wf}（缺失）" for wf in workflows)
+    for workflow in workflows:
+        graph = read_json(root / workflow)
+        if not isinstance(graph, dict):
+            continue
+        nodes = {k: v for k, v in graph.items() if isinstance(v, dict)}
+        for entry in models_from_workflow(nodes):
+            entry["workflow"] = workflow
             entry["status"] = find_on_disk(root, entry.get("name"))
             if entry["role"] == "lora":
                 entry["usage"] = lora_usage(entry.get("name"))
@@ -148,12 +196,12 @@ def collect(root: Path) -> dict:
         profile["execution"]["single_pass"] = policy.get("tela_serve_args") or ""
         profile["environment"]["vram_detected"] = bool(policy.get("tela_vram_detected"))
 
-    scenes = project.get("scenes") or []
     profile["output"]["segments"] = len(scenes)
     profile["output"]["segment_ids"] = [s.get("id") for s in scenes if isinstance(s, dict)]
     if scenes:
-        first = scenes[0] if isinstance(scenes[0], dict) else {}
-        profile["output"]["seconds_per_segment"] = first.get("seconds")
+        first = scenes[0]
+        durations = {sc.get("seconds") for sc in scenes}
+        profile["output"]["seconds_per_segment"] = first.get("seconds") if len(durations) == 1 else None
         profile["output"]["resolution"] = first.get("resolution") or project.get("resolution")
         profile["output"]["fps"] = first.get("fps") or project.get("fps")
     profile["inputs"] = {
@@ -167,23 +215,59 @@ def collect(root: Path) -> dict:
     return profile
 
 
+def launch_summary(ex: dict) -> list[str]:
+    rt = ex["runtime"]
+    src = ex["runtime_sources"]
+    rest = rt["rest"]
+    shutdown = rt["shutdown"]
+    ids = "、".join(str(job["id"]) for job in ex["jobs"]) or "无"
+    scope = {"assets": "仅素材", "videos": "仅视频", "all": "素材与视频"}[ex["scope"]]
+    if ex["scope"] == "assets":
+        ids = "本次不提交视频"
+    settings = " · ".join(f"{k}={v['value']}（{v['source']}）" for k, v in ex["settings"].items())
+    pause = f"每 {rest['every']} 段休息 {rest['minutes']} 分钟" if rest["every"] else "不休息"
+    power = f"成功后 {shutdown['delay_s']} 秒关机" if shutdown["enabled"] else "不关机"
+    upscale = ex["upscale"]
+    scale = f"{upscale['route']} ×{upscale['scale']:g}" if upscale else "关闭"
+    return [f"- {scope} · 段范围 {ids}（{src['segments']}）",
+            f"- 输出 {settings or '未声明'}",
+            f"- {pause}（{src['rest_every']}） · {power}（{src['shutdown']}） · 超分 {scale}",
+            *[f"- 提醒 {w}" for w in ex["warnings"]]]
+
+
 def markdown(p: dict) -> str:
     ex = p["execution"]
     lines = ["# 生成方案说明", "", f"- 生成时间：{p['generated_at']}",
              f"- 引擎：{p['engine']} · 工作流：{ex.get('workflow') or '未找到'} · 通道：{ex['channel']}",
              "- 数据来源：项目已落盘配置（不重新分析提示词，不调用模型）", ""]
+    lines.append(f"- 所选配置 {ex['config']} · 引擎锁 {ex['engine_lock'].get('status', '未记录')}")
+    lines.extend(launch_summary(ex))
+    lines.append("- 本次可改 --segments、--aspect-ratio、--megapixels、--rest-every、--no-shutdown")
+    if p["engine"] == "tela":
+        lines.append("- Tela 超分可用 --upscale 调整，模型与量化随工程配置")
+    lines.append("- 持久修改用 h3av config set，重新构建后生效。启动参数优先于工程设置。")
     if ex.get("checkpoint"):
         lines += [f"- 主权重：{ex['checkpoint']} · 量化 {ex.get('quant') or '未声明'}",
                   f"- 显存预算：{ex.get('vram_budget') or 'auto'} · 文本量化：{ex.get('text_quant') or '默认'}",
                   f"- 显存已检测：{'是' if p['environment'].get('vram_detected') else '未知（不猜测档位）'}", ""]
-    lines += ["## 模型与 LoRA", ""]
+    lines += ["", "## 能力与执行路径（上次解析）", ""]
+    if not ex["capability_snapshot"]:
+        lines.append("暂无解析记录，执行前按能力请求重新核对。")
+    for item in ex["capability_snapshot"]:
+        impl = (item.get("selected") or {}).get("implementation_id") or "未选定"
+        lines.append(f"- {item.get('capability_id')} · {item.get('necessity')} → {impl} · {item.get('outcome')}")
+    lines += ["", "## 各段配置", ""]
+    for job in ex["jobs"]:
+        lines.append(f"- {job['id']} · {job['seconds']}s · {job['workflow'] or '未声明工作流'}"
+                     f" · 策略 {job['strategy'] or '未声明'} · 覆盖 {job['parameters'] or '无'}")
+    lines += ["", "## 模型与 LoRA", ""]
     if not p["models"]:
         lines.append("（工作流中未找到可识别的 Loader 节点）")
     for m in p["models"]:
         role = m["role"]
         detail = f" · 强度 {m['strength']}（来自工作流）" if "strength" in m else ""
         usage = f" · 用途：{m['usage']}" if m.get("usage") else ""
-        lines.append(f"- [{role}] {m.get('name') or '未命名'} — 状态 {m['status']}（配置指定 / 磁盘在场）{detail}{usage}")
+        lines.append(f"- [{role}] {m.get('name') or '未命名'} · {m['workflow']} · {m['status']}{detail}{usage}")
     lines += ["", "## 输入素材", ""]
     for k, v in p["inputs"].items():
         vals = [x for x in v if x]
@@ -191,7 +275,7 @@ def markdown(p: dict) -> str:
     o = p["output"]
     lines += ["", "## 输出规格", "",
               f"- 段数：{o.get('segments', 0)} · 段 id：{', '.join(str(x) for x in (o.get('segment_ids') or [])) or '未记录'}",
-              f"- 单段时长：{o.get('seconds_per_segment') or '按段配置'}s",
+              "- 单段时长：" + (f"{o['seconds_per_segment']}s" if o.get("seconds_per_segment") else "按段配置"),
               f"- 分辨率：{o.get('resolution') or '按工程配置'} · FPS：{o.get('fps') or '按工程配置'}",
               "", "## 状态说明", "",
               "- 配置指定：工作流写入该模型；磁盘在场：文件存在；服务可见：引擎可识别；实测通过：有真实生成记录。",
@@ -203,13 +287,29 @@ def markdown(p: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("root", help="project root")
+    ap.add_argument("--config", help="selected project configuration")
+    ap.add_argument("--preview", action="store_true", help="只读预览，不写文件")
     ap.add_argument("--out-dir", default=None, help="output dir (default: project root)")
     ap.add_argument("--json", action="store_true", dest="as_json")
-    args = ap.parse_args(argv)
+    ap.add_argument("--summary", action="store_true", help="只读启动摘要")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    split = argv.index("--") if "--" in argv else len(argv)
+    args = ap.parse_args(argv[:split])
+    run_args = argv[split+1:]
     root = Path(args.root).expanduser().resolve()
     out = Path(args.out_dir).resolve() if args.out_dir else root
+    try:
+        if args.summary:
+            _, _, plan = resolve_launch(root, args.config, run_args)
+            print("\n".join(launch_summary(plan)))
+            return 0
+        p = collect(root, args.config, run_args)
+    except ValueError as exc:
+        ap.error(str(exc))
+    if args.preview:
+        print(json.dumps(p, ensure_ascii=False, indent=2) if args.as_json else markdown(p))
+        return 0
     out.mkdir(parents=True, exist_ok=True)
-    p = collect(root)
     (out / "generation-profile.json").write_text(
         json.dumps(p, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (out / "生成方案说明.md").write_text(markdown(p), encoding="utf-8")
