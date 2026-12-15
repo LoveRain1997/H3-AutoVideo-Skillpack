@@ -1,0 +1,25 @@
+{
+  "schema_version": "execution-strategy/v1",
+  "id": "tela.windowed_long_video",
+  "engine": "tela",
+  "lifecycle": "candidate",
+  "_note": "按规格 v2，Windowed 是 Execution Strategy，不预设独立 Workflow Profile（除非证实有独立拓扑/接口的窗口模板）。不是 CF AddGuide，也不是普通分段合并。",
+  "semantics": "单个长 Job 内分窗口生成，窗口间 overlap + blend；处理时长与显存约束。",
+  "compatible_profiles": [],
+  "parameters": {
+    "source_of_truth": "references/generation-continuity-policy.md + references/engine-capability-contract.md",
+    "note": "窗口参数归 Strategy；模型与工作流输入绑定归 Profile，两侧不互相复制参数表"
+  },
+  "not_to_be_confused_with": [
+    "cf.addguide_continuation（跨 Job 尾帧引导）",
+    "independent_segment_generation（独立段生成后合并）",
+    "cf.h3.pih3_1_5_dwd（其 Windowed 支持为 unsupported）"
+  ],
+  "evidence": {
+    "static_analysis": "documented",
+    "build": "unknown",
+    "runtime": "unknown",
+    "visual": "unknown",
+    "ref": "references/generation-continuity-policy.md"
+  }
+}

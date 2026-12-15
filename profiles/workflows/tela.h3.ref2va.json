@@ -1,0 +1,60 @@
+{
+  "schema_version": "workflow-profile/v1",
+  "id": "tela.h3.ref2va",
+  "revision": "1.0.0",
+  "lifecycle": "candidate",
+  "_note": "草案。Tela 使用单节点参数模板，不是 CF 工作流图；产物类型按评审要求与 CF 区分。本文件只描述 Profile 合同形状，不复制模板参数。",
+  "engine": {
+    "id": "tela",
+    "compatibility_ref": "references/engine-capability-contract.md"
+  },
+  "artifacts": {
+    "source": {
+      "kind": "tela_profile_template",
+      "file": "templates/tela/profiles.json",
+      "sha256": "fdc982e513c8946121ca7e5f80b8ea1b3eed591a7e6699e0e9bfe6424510405d"
+    }
+  },
+  "signature": {
+    "algorithm": "canonical_workflow_graph",
+    "version": "1",
+    "value": "PENDING_TELA_TEMPLATE_CONTRACT"
+  },
+  "model_compatibility": {
+    "profiles": ["h3-ref2va-int8"],
+    "restriction_notes": ["Tela 原生 Ref2VA 槽位与 CF 多参考不是同一实现；换引擎不改 DICI 能力 ID"]
+  },
+  "capability_realization": [
+    {
+      "capability_id": "video.h3.ref2va",
+      "status": "partial",
+      "evidence_ref": "skills/python-script-generator/references/tela-engine.md",
+      "note": "模板参数与静态证据已登记；真机运行证据未取得"
+    }
+  ],
+  "interface": {
+    "inputs": [
+      {"id": "prompt", "required": true, "binding_ref": "templates/tela/profiles.json"},
+      {"id": "reference_images", "required": false, "multiplicity": "multiple",
+       "binding_ref": "templates/tela/profiles.json"}
+    ],
+    "outputs": []
+  },
+  "dependencies": {"custom_nodes": []},
+  "compatibility": {
+    "execution_strategies": ["independent_segment_generation"],
+    "recipe_refs": [],
+    "not_supported_strategies": ["cf.addguide_continuation"]
+  },
+  "parameters": {
+    "mapping_ref": "parameter-ledger/v1",
+    "catalog_ref": "parameter-catalog/v1"
+  },
+  "evidence": {
+    "static_analysis": {"level": "documented",
+                        "ref": "skills/python-script-generator/references/tela-engine.md"},
+    "build": {"level": "unknown"},
+    "runtime": {"level": "unknown"},
+    "visual": {"level": "unknown"}
+  }
+}

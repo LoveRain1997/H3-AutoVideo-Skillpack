@@ -1,0 +1,94 @@
+{
+  "schema_version": "workflow-profile/v1",
+  "id": "cf.h3.ref2va.standard",
+  "revision": "1.0.0",
+  "lifecycle": "candidate",
+  "_note": "草案：源工作流真实存在；可执行 API 图按工程派生、仓库内无随包副本，故 executable 暂缺。首读本文件前先看同目录 README.md 的证据说明。",
+  "engine": {
+    "id": "comfyui",
+    "compatibility_ref": "references/engine-capability-contract.md"
+  },
+  "artifacts": {
+    "source": {
+      "kind": "comfyui_ui",
+      "file": "templates/dance-default-workflow/工作流-ui.json",
+      "sha256": "ff3e5831323de5e2ec7874c98b394d0b1500daf8b8a27f76d87b9ce68ec9fb75"
+    },
+    "derivation": {
+      "tool": "tools/workflow-tools/ui_to_api.py",
+      "recursive_subgraphs": false
+    }
+  },
+  "signature": {
+    "algorithm": "canonical_workflow_graph",
+    "version": "1",
+    "value": "PENDING_CANONICAL_ALGORITHM"
+  },
+  "model_compatibility": {
+    "profiles": ["h3-ref2va-int8"],
+    "restriction_notes": [
+      "多参考图不等于硬首尾帧；严格首尾帧应改用标准 FL2VA 路线",
+      "真实模型 ID 来自 references/model-profiles/catalog.json，不在此复制权重细节"
+    ]
+  },
+  "capability_realization": [
+    {
+      "capability_id": "video.h3.ref2va",
+      "status": "supported",
+      "evidence_ref": "workflow-recipes.md#R-002",
+      "note": "多参考图槽由 reference-mapper 管理；接入证据为静态分析 + 既有配方"
+    },
+    {
+      "capability_id": "video.h3.fl2va",
+      "status": "unsupported",
+      "note": "本图无硬首尾帧锚定能力，不得宣称"
+    }
+  ],
+  "interface": {
+    "inputs": [
+      {
+        "id": "prompt",
+        "required": true,
+        "binding": {"node_id": "138", "field": "text"}
+      },
+      {
+        "id": "reference_images",
+        "required": false,
+        "multiplicity": "multiple",
+        "binding_ref": "workflow-recipes.md#R-002"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "video",
+        "media_type": "video",
+        "binding_ref": "expect_output（由 build-config 声明）"
+      }
+    ]
+  },
+  "dependencies": {
+    "custom_nodes": [
+      {"node_type": "ComfySwitchNode", "version": "ComfyUI 0.47.3 /object_info"},
+      {"node_type": "ExtendIntermediateSigmas", "version": "ComfyUI 0.47.3 /object_info"}
+    ]
+  },
+  "compatibility": {
+    "execution_strategies": ["independent_segment_generation"],
+    "recipe_refs": ["R-001", "R-002", "R-003"],
+    "not_supported_strategies": ["cf.addguide_continuation", "tela.windowed_long_video"]
+  },
+  "parameters": {
+    "mapping_ref": "parameter-ledger/v1",
+    "catalog_ref": "parameter-catalog/v1"
+  },
+  "evidence": {
+    "static_analysis": {
+      "level": "static_verified",
+      "ref": "audit/ai-director-capability-audit/workflow-parameter-gap-report.md",
+      "repository_commit": "0d7ff25"
+    },
+    "build": {"level": "unknown"},
+    "runtime": {"level": "unknown"},
+    "visual": {"level": "unknown"}
+  }
+}

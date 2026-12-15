@@ -1,0 +1,29 @@
+{
+  "schema_version": "execution-strategy/v1",
+  "id": "cf.addguide_continuation",
+  "engine": "comfyui",
+  "lifecycle": "candidate",
+  "_note": "按规格 v2，AddGuide 是 Execution Strategy + Recipe，不单独建完整 Workflow Profile。R-005 的 addguide_graph_patch 按 ID 引用，不复制步骤。",
+  "semantics": "跨 Job 连续生成：前一 Job 输出 → 尾 22 帧提取 → ImageAddNoise → 后一 Job 的 AddGuide 图补丁 → 后期裁掉重复帧。不是普通分段后拼接。",
+  "recipe_ref": "R-005",
+  "base_profile_compatible": ["cf.h3.ref2va.standard"],
+  "steps": [
+    {"id": "previous_job_output", "kind": "input"},
+    {"id": "tail_frame_extraction", "frames": 22},
+    {"id": "noise_transform", "node": "ImageAddNoise"},
+    {"id": "addguide_graph_patch", "recipe_ref": "R-005", "node": "MiniMaxH3AddGuide"},
+    {"id": "duplicate_frame_trim", "phase": "post"}
+  ],
+  "hard_requirements": [
+    "AddGuide.image 上游必须依次经过 ImageAddNoise → GetImageRangeFromBatch → VHS_LoadVideo",
+    "BasicGuider.conditioning 必须接 AddGuide",
+    "构建与 Runner 的 addguide_wiring_errors() 必须为零"
+  ],
+  "evidence": {
+    "static_analysis": "static_verified",
+    "build": "build_verified",
+    "runtime": "unknown",
+    "visual": "unknown",
+    "ref": "skills/python-script-generator/references/workflow-recipes.md#R-005"
+  }
+}
