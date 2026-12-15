@@ -731,6 +731,24 @@ def _cmd_discover(args) -> int:
         return 1
 
 
+def _cmd_platform(args) -> int:
+    import capability_decision as cd
+    import platform_readiness as pr
+    try:
+        root = Path(args.project).expanduser().resolve()
+        inventory = cd.discover(root, load_catalog(args.catalog))
+        report = pr.inspect_project(root, inventory, base_url=args.base_url)
+        report["discovery_sha256"] = cd.digest(inventory)
+        if args.out:
+            write_json(args.out, report)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        states = {job["selected"]["state"] for job in report["jobs"].values()}
+        return 1 if "blocked" in states else 3 if "unknown" in states else 0
+    except Exception as exc:
+        print(json.dumps({"state": "unknown", "error": str(exc)}, ensure_ascii=False))
+        return 3
+
+
 def _cmd_decisions_check(args) -> int:
     import capability_decision as cd
     issues = cd.verify(Path(args.project))
@@ -763,6 +781,12 @@ def main(argv: list[str] | None = None) -> int:
     discovery.add_argument("--project", required=True)
     discovery.add_argument("--out")
     discovery.set_defaults(func=_cmd_discover)
+
+    platform = sub.add_parser("platform", help="read-only live platform evidence for draft Job combinations")
+    platform.add_argument("--project", required=True)
+    platform.add_argument("--base-url", help="explicit ComfyUI endpoint; no fallback to another server")
+    platform.add_argument("--out", help="optional report path; not a mandatory director artifact")
+    platform.set_defaults(func=_cmd_platform)
 
     review = sub.add_parser("decisions-check", help="verify current project decision coverage and freshness")
     review.add_argument("--project", required=True)

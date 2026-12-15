@@ -4563,8 +4563,9 @@ def main():
     for w in lock_warnings:
         log("WARN 引擎锁定：" + w)
     _engine_permit_gate(engine, BASE)
-    if any((BASE / p).is_file() for p in ("project.manifest.json",
-            "task/capability-discovery.json", "task/capability-decisions.json", "task/capability-execution-receipt.json")):
+    managed_capabilities = any((BASE / p).is_file() for p in ("project.manifest.json",
+            "task/capability-discovery.json", "task/capability-decisions.json", "task/capability-execution-receipt.json"))
+    if managed_capabilities:
         try:
             root_hint = os.environ.get("H3_SKILLPACK_ROOT")
             if not root_hint:
@@ -4913,7 +4914,7 @@ def main():
     if engine == "tela":
         server, client = discover_tela(args.base_url, cfg, policy,
                                        timeout_s=cfg.get("timeout_s"), poll_s=cfg.get("poll_s"))
-        client.check_models([img_graph] + list(vid_graphs.values()))   # 权重在场，缺什么列什么
+        client.check_models([img_graph] + [sg(sc) for sc in scenes])   # use effective Job graphs, not base templates
         # 运行期单窗验证：只信 tela serve 日志，不信配置。cli 通道在 TelaCliClient 内部验证。
         if not isinstance(client, TelaCliClient):
             monitor = TelaWindowMonitor(tela_log_path(server, policy))
@@ -4922,6 +4923,23 @@ def main():
         server, client = discover_base_url(args.base_url, interactive=not noninteractive,
                                            project_server=cfg.get("server"))
         log("ComfyUI 服务：" + server)
+        if managed_capabilities:
+            import platform_readiness as pr
+            facts = pr.probe_cf(server, getter=lambda base, path: client._get(path, timeout=15))
+            if not facts.get("object_info"):
+                fail("CF 平台证据未知：实际连接的实例未返回 /object_info；不能跳过节点与模型依赖检查")
+            jobs_to_check = [(str(sc["id"]), sg(sc)) for sc in scenes]
+            if img_graph:
+                jobs_to_check.append(("image_workflow", img_graph))
+            blockers = []
+            for label, graph in jobs_to_check:
+                outcome = pr.assess_cf(pr.requirements_for_graph(graph, "comfyui"), facts)
+                blockers.extend(f"{label}: {x}" for x in outcome["blockers"])
+                for x in outcome["unknowns"]:
+                    log(f"CF 平台证据未覆盖（仍需服务提交验证）{label}: {x}")
+            if blockers:
+                fail("CF 实际实例不满足提交图依赖：\n  - " + "\n  - ".join(blockers))
+            log("CF 实际实例：已核对提交图节点类型及关键模型/采样 COMBO；不代表出片已验证")
     state = State()
     # 运行时参考帧的权威声明：构建期写下的 reference-resolution.json（只读）。
     # 缺失时 resolve_runtime_refs 自然退化为空操作，旧工程行为不变。

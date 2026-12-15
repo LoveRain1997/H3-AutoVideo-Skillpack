@@ -234,3 +234,51 @@ GPU execution or visual superiority. Existing projects must rediscover/resolve
 and rebuild with the current template/Runner after this policy change.
 
 Regression: `python -m unittest discover -s tests -p test_effective_job.py -v`.
+
+### P3: target-platform candidate evidence
+
+After drafting the actual workflow and before final technical decisions, run:
+
+```bash
+python scripts/h3av.py capability platform --project PROJECT
+# ComfyUI: explicitly select the intended server when necessary
+python scripts/h3av.py capability platform --project PROJECT --base-url http://127.0.0.1:8188
+```
+
+This command recomputes static discovery and queries the selected instance, not a
+random available server. It outputs per-Job current combination requirements,
+workflow candidate platform results, registered model candidate joint status
+(static evidence plus platform evidence), route-match hints, and missing evidence.
+Exit codes: 0 selected Jobs passed these limited platform checks; 1 at least one
+selected Job has an observed blocker; 3 unknown. A report is advisory evidence,
+not a new registry or a hand-written required artifact. `--out` optionally writes
+it. Do not rank visual quality or automatically adopt an alternative profile:
+reselect, bind actual graph/parameters, then rediscover and resolve.
+
+CF checks the actual instance's GET /object_info (class types, exposed critical
+checkpoint/LoRA/encoder/VAE/sampler/scheduler COMBOs), and GET /system_stats
+(device/version/VRAM). These are submission-graph dependencies, including inactive
+branches that remain in the submitted graph. Media slots awaiting upload and
+dynamic output widgets are excluded from exact COMBO checks. Missing class/COMBO
+is an observed server exposure problem, not proof a file was never installed.
+An offline instance is unknown; AMD is not rejected merely for lacking CUDA.
+
+Tela reuses the executable/version and doctor probes and the existing model
+inventory, GPU support policy, quant-format map and VRAM guidance. Compare actual
+checkpoint, LoRA, base stack, adapter, quant and GPU requirements. Local doctor
+cannot certify a remote or differently launched serve instance. GPU support
+remains the package's policy (new upstream claims require separate verification).
+Free VRAM is transient evidence; no new automatic low-bit selection policy.
+
+The platform report is separate from the static discovery hash so a transient
+service outage/free-VRAM change does not invalidate artistic decisions. Static
+runtime requirements are included in discovery. For managed CF execution Runner
+queries its **actual connected** instance again and blocks observed missing
+classes/critical COMBOs; no /object_info is not a pass. Uncovered custom schema
+details remain unknown and need the actual server submission validator. Tela
+Runner checks the effective per-Job graphs including checkpoint/LoRA/Adapter.
+No downloads, engine switches, prompt rewrites, or quality promises.
+
+Sources: [ComfyUI server routes](https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx),
+[Tela CLI](https://github.com/sfumato-ai/tela/blob/main/docs/cli.md).
+CPU regression: `python -m unittest discover -s tests -p test_platform_readiness.py -v`.

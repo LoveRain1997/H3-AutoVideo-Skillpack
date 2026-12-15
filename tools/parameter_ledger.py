@@ -46,6 +46,9 @@ LAYER_ORDER = ("engine_default", "project", "target", "job", "run")
 MODEL_KEYS = ("checkpoint", "quant", "text_encoder", "video_vae", "audio_vae", "image_vae",
               "dwd_adapter")
 LORA_MODES = ("fold", "branch", "ref")
+# Public compatibility API retained for model_catalog.is_prequant. Classification
+# alone is NOT a LoRA compatibility rule; use tela_mode_allowed for that.
+PREQUANT_TOKENS = ("int4", "int8", "nvfp4", "fp8", "fp4", "w4a16", "w6a8", "awq", "gptq")
 
 
 TELA_NODE = "1"
