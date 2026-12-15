@@ -122,6 +122,89 @@
             }
           }
         ]
+      },
+      "properties": {
+        "sampler": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sampler": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/value"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/value"
+                }
+              ]
+            },
+            "steps": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/value"
+                }
+              ]
+            },
+            "cfg": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/value"
+                }
+              ]
+            },
+            "shift": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/value"
+                }
+              ]
+            }
+          }
+        }
       }
     },
     "value": {
@@ -198,12 +281,16 @@
         },
         "image_vae": {
           "type": "string"
+        },
+        "dwd_adapter": {
+          "type": "string",
+          "description": "DWD Adapter 路径；空字符串显式清除。"
         }
       }
     },
     "lora": {
       "type": "object",
-      "description": "LoRA 对象：文件、强度、运行模式、是否启用。模式与基础模型量化必须相容（预量化权重上的 LoRA 必须带 branch 或 ref）。",
+      "description": "LoRA 对象。Tela INT8/BF16 可 fold/branch/ref，低位主干限 branch/ref；CF 以真实节点为准。",
       "additionalProperties": false,
       "required": [
         "file"

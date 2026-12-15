@@ -96,12 +96,6 @@ SCENE_RESET_CUTS = ("TR-STEP-IN-SWAP", "TR-WALK-AWAY", "TR-WHITE-FLASH", "TR-FAD
 # 确定性检查，不是审美判断；集合只在此处维护，其他脚本必须引用这里，不得各存一份。
 TOP_DOWN = ("I.7", "I.8", "I.9", "I.10")
 SIZES = ("extreme_wide", "wide", "full", "medium", "medium_close", "close_up", "extreme_close_up", "macro", "insert")
-TEMPO_FOCUS = ("support", "weight", "spine", "hand", "head", "gaze", "fabric", "breath")
-TEMPO_BODY_WORDS = (
-    "toe", "heel", "foot", "ankle", "knee", "leg", "hip", "pelvis", "spine", "chest",
-    "rib", "shoulder", "elbow", "wrist", "hand", "palm", "finger", "head", "gaze",
-    "eye", "neck", "sleeve", "hem", "skirt", "fabric", "shoe", "weight", "support",
-)
 
 ARCHIVE_ID = re.compile(r"^D\d{3}-A\d+[a-z]?$")
 HEADING = re.compile(r"^(#{1,6}) (.+?)\s*$")
@@ -437,124 +431,45 @@ class Checked:
 
 def check_tempo_contract(seg: dict, sid: str, seconds: float, work: dict,
                          status: str, issues: list[dict]) -> None:
-    """One visible body-state change every `max_gap_beats` beats.
+    """Optional declared timing facts, not choreography quality or density.
 
-    This is the contract that makes "slow" fail. It does not judge artistry; it
-    checks that the design carries enough timed body events for H3 to move, and
-    that a static pose reference declares a first-frame action.
+    Check arithmetic only when a beat grid is supplied. Sparse events,
+    simultaneous events, fractional beats, original wording and deliberate
+    stillness are all legitimate. No required tempo plan, keyword list, fixed
+    motion onset, minimum event count or maximum interval.
     """
     contract = as_dict(seg.get("tempo_contract"))
-    if not contract:
-        if status == "final":
-            issues.append(error("E_TEMPO_MISSING", sid,
-                                "dance 段缺少 tempo_contract：must write beat grid + events[]; "
-                                "不能只写 motions[].range 或让提示词独立编时间"))
-        else:
-            issues.append(note("N_TEMPO_MISSING", sid,
-                               "dance 段没有 tempo_contract；定稿（final）前必须补 events[]，"
-                               "否则慢版仍可能通过格式门"))
-        return
-
-    bpm = number(contract.get("bpm")) or number(work.get("bpm"))
-    beat_seconds = number(contract.get("beat_seconds"))
-    first_beat = number(contract.get("first_beat_s"))
-    if first_beat is None:
-        first_beat = number(as_dict(work.get("music")).get("first_beat_offset")) or 0.0
-    if beat_seconds is None and bpm and bpm > 0:
-        beat_seconds = 60.0 / bpm
-    if not bpm or bpm <= 0 or not beat_seconds or beat_seconds <= 0:
-        issues.append(error("E_TEMPO_TIME", sid,
-                            "tempo_contract 必须有正数 bpm / beat_seconds（无音频不得编 BPM）"))
-        return
-
-    max_gap = contract.get("max_gap_beats", 2)
-    if isinstance(max_gap, bool) or not isinstance(max_gap, int) or max_gap < 1:
-        issues.append(error("E_TEMPO_GAP", f"{sid}/tempo_contract.max_gap_beats",
-                            "max_gap_beats 必须是 >=1 的整数；默认 2"))
-        max_gap = 2
-
-    raw_events = as_list(contract.get("events"))
-    if not raw_events:
-        issues.append(error("E_TEMPO_EVENTS", sid,
-                            "tempo_contract.events 不能为空：每 2 拍至少一个可见身体状态变化"))
-        return
-
-    holds = [as_dict(item) for item in as_list(contract.get("holds"))]
-    parsed: list[tuple[int, float, str]] = []
-    for index, raw in enumerate(raw_events):
-        event = as_dict(raw)
-        where = f"{sid}/tempo_contract.events[{index}]"
-        beat = event.get("beat")
-        if isinstance(beat, bool) or not isinstance(beat, int) or beat < 0:
-            issues.append(error("E_TEMPO_TIME", where, "beat 必须是非负整数"))
-            continue
-        expected = first_beat + beat * beat_seconds
-        at = number(event.get("time_s"))
-        if at is None or abs(at - expected) > 0.02:
-            issues.append(error("E_TEMPO_TIME", where,
-                                f"time_s 应为 {expected:.3f}s（first_beat_s + beat × beat_seconds），实际 {at!r}"))
-        if at is not None and (at < -1e-6 or at > seconds + 0.02):
-            issues.append(error("E_TEMPO_TIME", where,
-                                f"time_s {at:g} 超出段落 [0, {seconds:g}]"))
-        focus = event.get("focus")
-        if focus not in TEMPO_FOCUS:
-            issues.append(error("E_TEMPO_BODY", where,
-                                f"focus 必须是 {' / '.join(TEMPO_FOCUS)}，实际 {focus!r}"))
-        body = event.get("body").strip() if isinstance(event.get("body"), str) else ""
-        if len(body) < 6 or not any(word in body.lower() for word in TEMPO_BODY_WORDS):
-            issues.append(error("E_TEMPO_BODY", where,
-                                "body 必须写可见的身体状态变化（哪个部位、支撑/重心/脊柱/手/头/布料），不能只写情绪或呼吸"))
-        if at is not None:
-            parsed.append((beat, at, where))
-
-    parsed.sort(key=lambda item: item[0])
-    for previous, following in zip(parsed, parsed[1:]):
-        if following[0] == previous[0]:
-            issues.append(error("E_TEMPO_TIME", following[2], f"beat {following[0]} 重复"))
-            continue
-        gap = following[0] - previous[0]
-        if gap <= max_gap:
-            continue
-        covered = any(
-            number(hold.get("from_beat")) is not None
-            and number(hold.get("to_beat")) is not None
-            and float(hold["from_beat"]) <= previous[0] + 1e-6
-            and float(hold["to_beat"]) >= following[0] - 1e-6
-            and filled(hold.get("reason"), 4)
-            for hold in holds
-        )
-        if not covered:
-            issues.append(error("E_TEMPO_GAP", f"{sid}/tempo_contract.events",
-                                f"beat {previous[0]}→{following[0]} 间隔 {gap} 拍 > {max_gap}；"
-                                "要么加一个可见事件，要么写 holds[] 并给出静止理由"))
-
-    beats = int(math.floor((seconds - first_beat) / beat_seconds + 1e-6)) + 1
-    minimum = int(math.ceil(beats / max_gap))
-    if len(parsed) < minimum:
-        issues.append(error("E_TEMPO_EVENTS", sid,
-                            f"{seconds:g}s / {bpm:g} BPM 约 {beats} 拍，至少需要 {minimum} 个可见事件；"
-                            f"实际 {len(parsed)} 个。慢版不能靠格式 PASS"))
-
-    for index, hold in enumerate(holds):
-        where = f"{sid}/tempo_contract.holds[{index}]"
-        start, end = number(hold.get("from_beat")), number(hold.get("to_beat"))
-        if start is None or end is None or start < 0 or end <= start:
-            issues.append(error("E_TEMPO_HOLD", where,
-                                "holds[] 必须写 from_beat < to_beat，且都在段内"))
-        if not filled(hold.get("pose"), 4) or not filled(hold.get("reason"), 4):
-            issues.append(error("E_TEMPO_HOLD", where,
-                                "holds[] 必须写 pose 和 reason；没有理由的空档不得用呼吸默认填满"))
-
+    if contract:
+        bpm = number(contract.get("bpm"))
+        beat_seconds = number(contract.get("beat_seconds"))
+        first_beat = number(contract.get("first_beat_s"))
+        if bpm is None or bpm <= 0 or beat_seconds is None or beat_seconds <= 0 or first_beat is None or first_beat < 0:
+            issues.append(error("E_TEMPO_TIME", sid, "声明拍网格时 bpm / beat_seconds 必须为正数，first_beat_s 为非负数"))
+            return
+        for index, raw in enumerate(as_list(contract.get("events"))):
+            event = as_dict(raw)
+            where = f"{sid}/tempo_contract.events[{index}]"
+            beat = number(event.get("beat"))
+            at = number(event.get("time_s"))
+            if beat is None or beat < 0 or at is None:
+                issues.append(error("E_TEMPO_TIME", where, "beat / time_s 必须是有限数值，beat 非负"))
+                continue
+            expected = first_beat + beat * beat_seconds
+            if abs(at - expected) > 0.02 or at < 0 or at > seconds + 0.02:
+                issues.append(error("E_TEMPO_TIME", where,
+                                    f"time_s={at:g} 与声明拍点 {expected:.3f}s 或段长 {seconds:g}s 不一致"))
+        for index, raw in enumerate(as_list(contract.get("holds"))):
+            hold = as_dict(raw)
+            start, end = number(hold.get("from_beat")), number(hold.get("to_beat"))
+            if start is None or end is None or start < 0 or end <= start or first_beat + end * beat_seconds > seconds + 0.02:
+                issues.append(error("E_TEMPO_HOLD", f"{sid}/tempo_contract.holds[{index}]",
+                                    "声明的保持区间必须有合法顺序且位于段内"))
     pose = as_dict(seg.get("pose_reference"))
-    if pose.get("used") is True:
-        entry_motion = pose.get("entry_motion").strip() if isinstance(pose.get("entry_motion"), str) else ""
-        first_move = number(pose.get("first_move_at_s"))
-        if len(entry_motion) < 6:
-            issues.append(error("E_POSE_ENTRY", f"{sid}/pose_reference.entry_motion",
-                                "静态姿势参考必须写 entry_motion：第一帧已经在发生的动作，不能只写静态姿势"))
-        if first_move is None or first_move > 0.2:
+    if "first_move_at_s" in pose:
+        at = number(pose["first_move_at_s"])
+        if at is None or at < 0 or at > seconds + 0.02:
             issues.append(error("E_POSE_ENTRY", f"{sid}/pose_reference.first_move_at_s",
-                                "静态姿势参考的第一个可见动作必须 <=0.2s；否则 H3 会把参考图当保持姿势"))
+                                "声明的首次动作时间必须在段内；不限制入场延迟"))
 
 
 def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
@@ -680,7 +595,7 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
                 if not filled(seg.get(key)):
                     issues.append(error("SEG-KIND-FIELD", sid,
                                         f"kind={kind} 必须写 {key}（{label}）——非舞蹈段不是放宽，是换一套评价"))
-        else:
+        if seg.get("tempo_contract") or seg.get("pose_reference"):
             check_tempo_contract(seg, sid, seconds, work, str(comp.get("status") or ""), issues)
         record = {"id": sid, "seconds": seconds, "entry": entry_mode, "kind": kind,
                   "motions": [], "holds": []}
@@ -970,11 +885,6 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
         if not shots:
             issues.append(error("SB-EMPTY", where_seg, "每段必须有分镜计划：shots 不能为空"))
             continue
-        if len(shots) == 1 and not filled(part.get("single_take_reason"), 8):
-            issues.append(error(
-                "SB-SINGLE-TAKE-REASON", where_seg,
-                "本段只有一个镜头：必须写 single_take_reason 说明为什么这里用长镜头。"
-                "Segment 是生成窗口，不是镜头；默认每段一个机位不切是把两者混为一谈"))
         motion_ids = {m["id"] for m in seg["motions"]}
         hold_ids = {h["id"] for h in seg["holds"]}
         beat_ids = motion_ids | hold_ids

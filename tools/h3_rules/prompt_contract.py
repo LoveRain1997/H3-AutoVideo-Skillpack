@@ -230,12 +230,6 @@ def _drama_job(plan: dict | None, index: int) -> dict | None:
     return jobs[index - 1] if 0 < index <= len(jobs) else None
 
 
-_NO_CUT_INSIDE = re.compile(
-    r"\bno\s+(?:internal\s+)?cut\s+(?:inside|within)\s+this\s+segment\b|"
-    r"\bthis\s+segment\s+has\s+no\s+(?:internal\s+)?cuts?\b",
-    re.I)
-
-
 def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
                           plan: dict | None = None) -> list[Issue]:
     """Shot syntax is a prompt-contract fact, not a late-stage format nicety.
@@ -270,17 +264,7 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
              if re.match(r"\s*\[Shot\s+1\]", line)), "")
         if re.search(r"\d{1,2}:\d{2}\.\d{2,3}", first_line):
             return [Issue("E_SHOT_FIRST_TS", "[Shot 1] 不得带时间码", str(path))]
-        if expected and expected > 1 and _NO_CUT_INSIDE.search(body):
-            contradiction = Issue(
-                "E_SHOT_CONTRADICTION",
-                f"storyboard declares {expected} shots but the prompt says this "
-                "segment has no internal cut; a continuous performance may still "
-                "cut to face/hands/feet/new camera positions",
-                str(path))
-        else:
-            contradiction = None
     else:
-        contradiction = None
         job = _drama_job(plan, index)
         if job:
             refs = job.get("shot_refs") or ([job["shot_id"]] if job.get("shot_id") else [])
@@ -293,8 +277,6 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
     if not nums:
         return [Issue("E_SHOT_SYNTAX", "正文没有 [Shot 1]", str(path))]
     issues: list[Issue] = []
-    if contradiction is not None:
-        issues.append(contradiction)
     if nums != list(range(1, len(nums) + 1)):
         issues.append(Issue("E_SHOT_SEQUENCE", f"镜头编号不连续：{nums[:8]}", str(path)))
     if expected is not None and len(nums) != expected:

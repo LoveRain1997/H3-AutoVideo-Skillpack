@@ -46,7 +46,8 @@ def test_packets_keep_machine_cases_unrun(tmp_path):
     assert TOOL.main(["packets", "--out", str(tmp_path)]) == 0
     contract = json.loads((tmp_path / "gate-drama-micro-to-prompts" / "contract.json").read_text(encoding="utf-8"))
     assert contract["status"] == "NOT_RUN"
-    assert contract["expected"] == [TOOL.PROBE_HELP[n] for n in contract["probe"]["checks"]]
+    case = TOOL.find_case("gate-drama-micro-to-prompts")
+    assert contract["expected"] == [TOOL.PROBE_HELP[n] for n in contract["probe"]["checks"]] + case["manual_review"]
 
 
 def test_local_overlay_adds_cases_and_refuses_duplicate_ids(tmp_path, monkeypatch):
@@ -158,3 +159,14 @@ def test_report_counts_each_verdict_per_probe(tmp_path):
     assert (row["runs"], row["all_pass"]) == (2, 1)
     assert row["probes"]["receipt_valid"] == {"PASS": 1, "FAIL": 1, "UNVERIFIED": 0}
     assert row["usage_mean"]["calls"] == 3
+
+
+def test_semantic_review_is_not_machine_pass(tmp_path):
+    run = tmp_path / "run"
+    TOOL.prepare(TOOL.find_case("ask-first-when-image-files-are-unmapped"), run)
+    log = tmp_path / "model-io.jsonl"
+    log.write_text(json.dumps({"completedAt": "2026-12-13T12:00:00Z", "response": {
+        "toolCalls": [], "text": "已确认映射", "usage": {"inputTokens": 1, "outputTokens": 1}}}), encoding="utf-8")
+    result = TOOL.score_run(run, log)
+    assert result["status"] == "UNVERIFIED"
+    assert any(c["probe"] == "independent_review" and c["verdict"] == "UNVERIFIED" for c in result["checks"])

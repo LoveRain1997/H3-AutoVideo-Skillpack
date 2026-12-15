@@ -61,8 +61,8 @@ KNOWN_ENUMS = {
 # LoRA 运行模式（tela-engine.md §9）
 LORA_MODES = ("fold", "branch", "ref")
 
-# 预量化权重家族：这些主干上的 LoRA 必须带 branch / ref（tela-engine.md §9）
-PREQUANT_FORMATS = ("NVFP4", "INT4", "INT8", "W6A8")
+# 低位主干保守限制；INT8/BF16 可 fold（tela-engine.md §9）
+PREQUANT_FORMATS = ("NVFP4", "INT4", "W6A8")
 
 # 已废弃的槽位：目录里要显式标出来，不当普通参数给界面
 DEPRECATED_FIELDS = {
@@ -211,8 +211,7 @@ def tela_lora_objects(models: dict) -> list[dict]:
             "note": lo.get("note"),
             "compatibility": {
                 "status": "ok" if lo.get("required_mode") else "unverified",
-                "notes": ([f"预量化主干上必须用 {' / '.join(('branch', 'ref'))} 模式"
-                           "（tela-engine.md §9）"] if lo.get("required_mode") else
+                "notes": ([f"登记的适用模式：{lo.get('required_mode')}；仍须与实际主干核对（tela-engine.md §9）"] if lo.get("required_mode") else
                           ["权重清单未登记模式要求，兼容性未经核对"]),
             },
         })
@@ -253,7 +252,7 @@ def tela_parameters(template_inputs: dict, models: dict) -> list[dict]:
             note = "量化串必须与 checkpoint 成对（tela-engine.md §8）"
         elif field == "lora":
             options = lora_files
-            note = ("file:strength:mode 列表；预量化主干上的 LoRA 必须带 branch/ref"
+            note = ("file:strength:mode 列表；INT8/BF16 可 fold/branch/ref，低位主干限 branch/ref"
                     "（tela-engine.md §9）。逐个 LoRA 的强度与模式见 loras 段")
         elif field in KNOWN_ENUMS:
             enum = list(KNOWN_ENUMS[field])
@@ -471,7 +470,7 @@ COMPATIBILITY_RULES = [
     {
         "id": "lora_mode_on_prequant",
         "severity": "error",
-        "statement": "预量化主干（INT8 / INT4 / NVFP4 / W6A8）上的 LoRA 必须带 branch 或 ref 模式。",
+        "statement": "Tela INT8/BF16 主干可 fold/branch/ref；INT4/NVFP4 等低位主干限 branch/ref。CF 以真实节点为准。",
         "source": "skills/python-script-generator/references/tela-engine.md §9",
     },
     {

@@ -964,7 +964,6 @@ GATE_ACTIONS = {
     "E_SHOT_SEQUENCE": ("FIX_SHOT_SYNTAX", "镜头编号从 1 连续递增"),
     "E_SHOT_ORDER": ("FIX_SHOT_SYNTAX", "切点时间码必须严格递增"),
     "E_SHOT_BEYOND": ("FIX_SHOT_SYNTAX", "切点必须落在本段时长内"),
-    "E_SHOT_CONTRADICTION": ("FIX_SHOT_CONTRADICTION", "storyboard 有多个镜头时，不得写「本段无内部切镜」；连续表演可以切脸/手/脚/换机位"),
 }
 GATE_DEFAULT_ACTION = ("FIX_AND_RERUN", "按 Reason 修复后重跑本命令")
 
@@ -1301,10 +1300,6 @@ def cmd_check(a) -> int:
         if reading_issues:
             issues = list(issues) + reading_issues
             status = "BLOCKED" if status in ("PASS", "BLOCKED") else status
-    if stage in ("build", "preflight") and route != "galgame":
-        issues.extend(capability_gate(root, write=not a.no_write))
-        if issues and status == "PASS":
-            status = "BLOCKED"
     if status == "NOT_RUN" and not gate_deps_state()["ok"]:
         deps = gate_deps_state()
         extra_lines.append(f"install gate deps: {deps['install']}")
@@ -1380,7 +1375,7 @@ def cmd_build(a) -> int:
                           [{"code": guard["code"], "path": "engine-policy.json",
                             "reason": guard["reason"], "action": guard["action"]}],
                           [], [f"BUILD_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
-    cap_issues = capability_gate(root)
+    cap_issues = capability_gate(root) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
         return _gate_emit("BLOCKED", route, "build", cap_issues, [],
                           ["BUILD_REFUSED: DICI 硬要求未满足，拒绝编译"], a.json, NEXT_REPAIR, None)
@@ -1406,7 +1401,13 @@ def cmd_build(a) -> int:
     if a.json:
         print(json.dumps({"status": "PASS", "route": route, "stage": "build",
                           "issues": [], "next_action": "BUILDING"}, ensure_ascii=False))
-    code, _, _ = _gate_run_tool(build_py, *forwarded_args(a.extra), capture=False, cwd=root)
+    build_args = forwarded_args(a.extra)
+    code, _, _ = _gate_run_tool(build_py, *build_args, capture=False, cwd=root)
+    if code == 0 and route in ("dance", "drama", "motion_transfer") and "--dry-run" not in build_args:
+        issues = capability_gate(root, runtime=True)
+        if issues:
+            return _gate_emit("BLOCKED", route, "build", issues, [],
+                              ["BUILD_REFUSED: missing or stale execution receipt; update copied build.py"], a.json, NEXT_REPAIR, None)
     return code
 
 
@@ -1497,9 +1498,7 @@ def cmd_run(a) -> int:
             return _gate_emit("BLOCKED", route, "preflight",
                               [_gate_issue_of("E_CONFIG_VIEW", config, "所选配置不可读或业务路线不一致")],
                               [], [], a.json, NEXT_REPAIR, None)
-        cap_issues = capability_gate(root, view=view)
-    else:
-        cap_issues = capability_gate(root)
+    cap_issues = capability_gate(root, runtime=True, config=config) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
         return _gate_emit("BLOCKED", route, "preflight", cap_issues, [],
                           ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], a.json, NEXT_REPAIR, None)
@@ -1649,36 +1648,15 @@ def cmd_capability(a) -> int:
                             str(REPO / "tools" / "capability_engine.py"), *args])
 
 
-def capability_gate(root: Path, *, write: bool = True, view: dict | None = None) -> list[dict]:
-    """If a project declares capability requests, resolve them before build/run.
-
-    Missing requests keep old projects working. A hard blocked/unknown request
-    stops compilation; it is never silently downgraded.
-    """
-    req_path = root / "task" / "capability-requests.json"
-    if not req_path.is_file():
-        return []
+def capability_gate(root: Path, *, runtime: bool = False, config: str = "project.json") -> list[dict]:
+    """Fail closed at the official video execution boundary; never rewrite a decision."""
     try:
-        import capability_engine as ce
-        doc = ce.load_requests(req_path)
-        selected = {}
-        if view is not None:
-            selected = {"engine": view.get("engine"), "continuity": view.get("continuity_capabilities") or {}}
-        result = ce.resolve(doc, ce.load_catalog(), root=root, **selected)
-        if write:
-            ce.write_json(root / "task" / "capability-resolution.json", result)
-    except Exception as exc:  # noqa: BLE001
-        return [_gate_issue_of("E_CAPABILITY_REQUEST_INVALID", "task/capability-requests.json",
-                               f"能力请求无法解析：{exc}")]
-    issues = []
-    for item in result.get("requests") or []:
-        if item.get("necessity") == "hard" and item.get("outcome") in {"blocked", "unknown"}:
-            missing = ",".join(item.get("missing") or []) or "no_ready_implementation"
-            issues.append(_gate_issue_of(
-                "E_CAPABILITY_HARD_BLOCKED", "task/capability-resolution.json",
-                f"{item.get('request_id')} {item.get('capability_id')} 硬要求未满足：{missing}。"
-                "先补能力、换实现或让用户裁决，不得静默降级"))
-    return issues
+        import capability_decision as cd
+        errors = cd.verify_receipt(root, config) if runtime else cd.verify(root)
+    except Exception as exc:
+        errors = [f"capability gate unavailable: {exc}"]
+    return [_gate_issue_of("E_CAPABILITY_DECISION_BLOCKED", "task/capability-decisions.json", message)
+            for message in errors]
 
 
 def cmd_upscale(a) -> int:

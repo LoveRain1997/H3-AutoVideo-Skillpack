@@ -203,6 +203,21 @@ class LoraCompatibilityTests(unittest.TestCase):
         codes = {i["code"] for i in issues}
         self.assertIn("PARAM_LORA_MODE_REQUIRED", codes)
 
+    def test_official_int8_fold_passes_with_model_layer(self):
+        ledger = {"schema_version": "parameter-ledger/v1",
+                  "project": {"model": {"quant": "dit=int8,vae-video-dec=int8"},
+                              "loras": [{"file": "a.safetensors", "strength": 1.0, "mode": "fold"}]}}
+        r = led.resolve(ledger, "tela", graph=tela_template())
+        self.assertNotIn("PARAM_LORA_MODE_REQUIRED", {i["code"] for i in led.verify(r, tela_template(), "tela")})
+
+    def test_flat_model_override_does_not_get_overwritten_by_nested(self):
+        ledger = {"schema_version": "parameter-ledger/v1",
+                  "project": {"model": {"checkpoint": "default.safetensors"}},
+                  "jobs": {"S02": {"model.checkpoint": "job.safetensors"}}}
+        r = led.resolve(ledger, "tela", job_id="S02", graph=tela_template())
+        self.assertEqual(r["params"]["model.checkpoint"]["value"], "job.safetensors")
+        self.assertEqual(r["model"]["checkpoint"], "job.safetensors")
+
     def test_branch_mode_on_prequant_base_passes(self):
         ledger = {"schema_version": "parameter-ledger/v1",
                   "project": {"model": {"quant": "dit=int8,vae-video-dec=int8"},

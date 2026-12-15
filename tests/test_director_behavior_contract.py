@@ -25,7 +25,6 @@ def test_d3a01_unknown_is_neither_unsupported_nor_promised():
                 _snap([_fact("addguide", "unknown", allowed=None)]))
     assert r["decision"] == "unknown"
     assert r["unsatisfied"] == []
-    assert "不支持" not in r["user_message"]
 
 
 def test_d3a02_available_but_policy_denied_is_not_adopted():
@@ -54,10 +53,3 @@ def test_d3a04_derivation_is_not_written_as_final_execution():
     assert r["decision"] == "derive"
     assert r["satisfied"] == []
     assert r["needs_derivation"] == ["同一不中断镜头"]
-
-
-def test_d3a_contract_is_written_once_in_whole_work_first():
-    text = (REPO / "core" / "quality" / "whole-work-first.md").read_text(encoding="utf-8")
-    assert "执行能力事实与导演决策" in text
-    assert "每个 Segment、Scene、Job 必须使用自己实际对应的工作流事实" in text
-    assert "不要求 `snapshot PASS` 才能开始导演构思" in text

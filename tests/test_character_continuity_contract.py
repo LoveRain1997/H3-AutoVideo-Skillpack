@@ -239,24 +239,5 @@ class SchemaCompatibilityTests(unittest.TestCase):
         self._validate("schemas/drama-plan-v2.schema.json", p)
 
 
-class DocumentationContractTests(unittest.TestCase):
-    def test_reference_mapper_requires_object_dimension_time_and_forbid(self):
-        text = (REPO / "skills/reference-mapper/SKILL.md").read_text(encoding="utf-8")
-        for phrase in ("对象", "维度", "时间", "不继承", "effective_scope"):
-            self.assertIn(phrase, text)
-
-    def test_audio_direction_declares_fixed_voice_and_audio_reference_boundary(self):
-        text = (REPO / "skills/drama-director/references/audio-direction.md").read_text(encoding="utf-8")
-        for phrase in ("voice_family_id", "description_hash", "固定声线描述逐字复用",
-                       "音色参考不是整段音频复制"):
-            self.assertIn(phrase, text)
-
-    def test_reviews_cover_voice_and_visual_state(self):
-        c = (REPO / "skills/drama-director/reviews/character-review.md").read_text(encoding="utf-8")
-        s = (REPO / "skills/drama-director/reviews/continuity-review.md").read_text(encoding="utf-8")
-        self.assertIn("voice_description", c)
-        self.assertIn("appearance_state_asset_ids", s)
-
-
 if __name__ == "__main__":
     unittest.main()

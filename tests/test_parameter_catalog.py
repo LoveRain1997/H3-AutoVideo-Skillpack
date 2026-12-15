@@ -272,10 +272,20 @@ class ModelCatalogTests(unittest.TestCase):
 
     def test_compatibility_flags_prequant_lora_without_branch(self):
         issues = mc.check_compatibility(
-            "a-int8.safetensors", "dit=int8,vae-video-dec=int8",
+            "a-nvfp4.safetensors", "dit=nvfp4a8,vae-video-dec=int8",
             [{"file": "pika.safetensors", "mode": "fold"}])
         codes = {i["code"] for i in issues}
         self.assertIn("LORA_MODE_REQUIRES_PREDQUANT", codes)
+
+    def test_model_catalog_accepts_official_int8_fold(self):
+        issues = mc.check_compatibility("a-int8.safetensors", "dit=int8,vae-video-dec=int8",
+                                        [{"file": "pika.safetensors", "mode": "fold"}])
+        self.assertNotIn("LORA_MODE_REQUIRES_PREDQUANT", {i["code"] for i in issues})
+
+    def test_cf_does_not_inherit_tela_mode_restrictions(self):
+        issues = mc.check_compatibility("a-int8.safetensors", "dit=int8",
+                                        [{"file": "pika.safetensors"}], engine="comfyui")
+        self.assertEqual(issues, [])
 
     def test_compatibility_accepts_branch_on_prequant(self):
         issues = mc.check_compatibility(

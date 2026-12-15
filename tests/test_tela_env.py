@@ -510,6 +510,24 @@ class TelaEnvTests(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertIn("不是 Tela 模板", res["probe_error"])   # --json 是 ASCII 转义，判断请用解析后的字典
 
+    def test_project_probe_uses_job_checkpoint_and_adapter(self):
+        self.models.mkdir()
+        self.report()
+        task = self.tmp / "task"
+        task.mkdir()
+        name = "tela-video-ref2va.json"
+        (task / name).write_bytes((REPO / "templates" / "tela" / name).read_bytes())
+        job = {"id": "S02", "parameters": {
+            "model.checkpoint": {"value": "job-only.safetensors", "mapping": {"node": "1", "field": "checkpoint"}},
+            "model.dwd_adapter": {"value": "job-adapter.safetensors", "mapping": {"node": "1", "field": "dwd_adapter"}}}}
+        project = {"engine": "tela", "video_workflow": name, "scenes": [{"id": "S01"}, job]}
+        (task / "project.json").write_text(json.dumps(project), encoding="utf-8")
+        code, out, res = self.run_check("--json", "--project", str(task / "project.json"))
+        self.assertEqual(code, 1, out)
+        files = {m["file"] for m in res["missing"]}
+        self.assertIn("job-only.safetensors", files)
+        self.assertIn("job-adapter.safetensors", files)
+
     def test_gpu_media_and_models_dir_problems_are_issues(self):
         self.models.mkdir()
         self.report(gpu={"ok": False, "name": ""}, media={"ffprobe": ""}, models={"dir": ""})

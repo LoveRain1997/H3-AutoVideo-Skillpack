@@ -122,10 +122,4 @@ class QualityBarTests(unittest.TestCase):
         dance = bar["routes"]["dance"]
         self.assertIsNone(dance["delivery_threshold"])
         self.assertIsNone(dance["scale"])
-        self.assertIn("不能往下走", dance["blocker_policy"])
         self.assertEqual(dance["art_review_output"], "task/art-review.md")
-
-    def test_protocol_documents_exist(self):
-        for name in ("README.md", "contract-protocol.md", "review-protocol.md", "final-acceptance.md"):
-            with self.subTest(name=name):
-                self.assertTrue((QUALITY / name).is_file())

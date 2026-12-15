@@ -498,7 +498,8 @@ def cmd_project_create(args) -> int:
         + f"1. 写段清单 `{scenes['file']}`、提示词 `prompts/`、参考图与 `reference-map.json`、"
         "音频切片（如有）。提示词正文放在 `## H3 BODY` 之后。\n"
         + engine_hint
-        + "2. 运行 `python scripts/h3av.py config generate <工程目录> --write`。"
+        + "2. 按 core/abstraction/README.md 完成 capability discover / resolve / decisions-check；每个 Job 都必须审查能力。\n"
+        "   再运行 `python scripts/h3av.py config generate <工程目录> --write`。"
         "默认只检查；`--write` 写入配置与 `task/build-config.source.json`，"
         "`--preflight` 再跑构建预检。\n"
         "3. `python scripts/h3av.py check --project <工程目录> --stage prompts`。\n"
@@ -1475,8 +1476,9 @@ def cmd_params_check(args) -> int:
     issues += mc.check_compatibility(
         model.get("checkpoint"), model.get("quant"),
         resolved.get("loras") or [],
-        sampler=(resolved.get("params") or {}).get("sampler.name", {}).get("value"),
-        catalog=models)
+        # The ledger already checks sampler compatibility using the actual graph;
+        # do not reapply the generic LCM rule to FL2VA or CF here.
+        catalog=models, engine=engine)
     errors = [i for i in issues if i.get("level") == "error"]
     warns = [i for i in issues if i.get("level") == "warning"]
     lines = [f"检查 {project.name}｜引擎 {engine}"]

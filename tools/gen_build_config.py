@@ -95,7 +95,9 @@ def capability_resolution_trace(root: Path, engine: str,
         errors.append("task/capability-resolution.json 不是 capability-resolution/v1")
         return None
     summary = doc.get("summary") if isinstance(doc.get("summary"), dict) else {}
-    if summary.get("hard_blocked"):
+    if summary.get("hard_blocked") or any(
+            item.get("necessity") == "hard" and item.get("outcome") != "satisfied"
+            for item in doc.get("requests") or [] if isinstance(item, dict)):
         errors.append("capability-resolution.json 的 hard_blocked=true；"
                       "先解决 blocked/unknown 的硬能力，不能继续编译")
     resolved_engine = doc.get("engine")
@@ -635,23 +637,22 @@ def apply_sigma_schedule(root: Path, cfg: dict, errors: list[str],
     # 定位视频工作流文件（source 或 file；skillpack:// 指向包内）
     target = next((w for w in cfg.get("workflows") or []
                    if isinstance(w, dict) and w.get("file") == cfg.get("video_workflow")),
-                  next((w for w in cfg.get("workflows") or [] if isinstance(w, dict)), None))
+                  None)
     if not target:
         errors.append("sampling.sigma_schedule 找不到承载它的 workflows 条目")
         return
-    src = target.get("source") or ""
-    if src.startswith("skillpack://"):
-        wf_path = REPO / str(src)[len("skillpack://"):]
-    else:
-        wf_path = root / str(target.get("file") or src)
-    if not wf_path.is_file():
-        warnings.append(f"sampling.sigma_schedule 暂缓：工作流文件尚不存在（{wf_path}）；"
-                        "工作流落盘后重新运行 config generate")
-        return
     try:
-        ledger = ss.ledger(wf_path, profile, sigma.get("overrides"),
-                           target_sampler=sigma.get("target_sampler"))
-    except ss.SigmaError as exc:
+        import capability_decision as cd
+        draft = copy.deepcopy(cfg)
+        draft["skillpack_root"] = str(REPO)
+        draft["workflows"] = [target]
+        graphs, _, _ = cd._build_module().prepare_workflows(draft, root)
+        with tempfile.TemporaryDirectory() as tmp:
+            wf_path = Path(tmp) / "effective.api.json"
+            wf_path.write_text(json.dumps(graphs[target["file"]], ensure_ascii=False), encoding="utf-8")
+            ledger = ss.ledger(wf_path, profile, sigma.get("overrides"),
+                               target_sampler=sigma.get("target_sampler"))
+    except Exception as exc:
         errors.append(f"sampling.sigma_schedule 校验失败：{exc}")
         return
     params = cfg.setdefault("parameters", {"schema_version": "parameter-ledger/v1"})
@@ -660,7 +661,7 @@ def apply_sigma_schedule(root: Path, cfg: dict, errors: list[str],
                       "sigma 片段不与旧格式混写")
         return
     defs = params.setdefault("definitions", {})
-    conflicts = sorted(set(defs) & set(ledger["definitions"]))
+    conflicts = sorted(k for k in set(defs) & set(ledger["definitions"]) if defs[k] != ledger["definitions"][k])
     if conflicts:
         errors.append(f"sigma 参数与现有账本定义冲突：{conflicts}；"
                       "同一参数只能有一个权威映射")
@@ -719,6 +720,9 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         "mode": "task/build-config.json",
         "engine": "task/build-config.json",
     }
+    import capability_decision as cd
+    if cd.managed(root):
+        errors.extend(cd.verify(root))
     cap_trace = capability_resolution_trace(root, engine, errors, warnings)
     if cap_trace:
         source_fields["capability_resolution"] = (

@@ -16,6 +16,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from effective_job import merge_profile_parameters
+
 REPO_DEFAULT = Path(__file__).resolve().parents[1]
 CATALOG_REL = Path("references/model-profiles/catalog.json")
 CAPABILITY_KEYS = (
@@ -253,6 +257,10 @@ def resolve_plan(plan: dict, catalog: dict, *, engine: str | None = None,
     out_jobs: dict[str, dict] = {}
     for jid, raw in jobs.items():
         sel = {**default, **(raw or {})}
+        if sel.get("profile_id") != default.get("profile_id"):
+            for key in ("bindings", "workflow", "allow_unverified"):
+                if key not in (raw or {}):
+                    sel.pop(key, None)
         profile = profiles[str(sel["profile_id"])]
         out_jobs[str(jid)] = _resolve_selection(sel, profile, resolved_engine)
     return {
@@ -302,27 +310,17 @@ def _resolve_selection(sel: dict, profile: dict, engine: str) -> dict:
 
 
 def apply_to_build_config(cfg: dict, resolution: dict) -> dict:
-    """把解析结果合并进 build-config；不覆盖用户已经写好的更具体参数之外的字段。
-
-    设计选择：model-plan 是「默认值 + Job 绑定」，参数账本仍是最终覆盖层。
-    这里只写 parameters.defaults / parameters.jobs 与 scenes.overrides 的首尾帧、
-    ComfyUI 专用 workflow；不销毁用户手写的 set_inputs、remove_nodes 等。
+    """模型方案合并到实际账本层；CF 不导入 Tela 数值。
+    用户显式参数保留，构建/发现器另核真实绑定，不把冲突伪装成已生效。
     """
     out = copy.deepcopy(cfg)
-    params = out.setdefault("parameters", {})
-    if isinstance(params, dict):
-        params.setdefault("schema_version", "parameter-ledger/v1")
-        defaults = params.setdefault("defaults", {})
-        if isinstance(defaults, dict):
-            _merge_layer(defaults, resolution.get("project_default") or {})
-        jobs = params.setdefault("jobs", {})
-        if isinstance(jobs, dict):
-            for jid, res in (resolution.get("jobs") or {}).items():
-                layer = jobs.setdefault(jid, {})
-                if isinstance(layer, dict):
-                    _merge_layer(layer, res)
+    merge_profile_parameters(out, resolution)
     scenes = out.setdefault("scenes", {})
     if isinstance(scenes, dict):
+        default = resolution.get("project_default") or {}
+        default_wf = default.get("workflow")
+        if default_wf and resolution.get("engine") == "comfyui":
+            scenes.setdefault("defaults", {}).setdefault("video_workflow", default_wf)
         overrides = scenes.setdefault("overrides", {})
         if isinstance(overrides, dict):
             for jid, res in (resolution.get("jobs") or {}).items():
@@ -340,24 +338,6 @@ def apply_to_build_config(cfg: dict, resolution: dict) -> dict:
                 if wf and resolution.get("engine") == "comfyui":
                     layer.setdefault("video_workflow", wf)
     return out
-
-
-def _merge_layer(layer: dict, res: dict) -> None:
-    for section in ("model", "sampler"):
-        incoming = res.get(section)
-        if not isinstance(incoming, dict) or not incoming:
-            continue
-        target = layer.setdefault(section, {})
-        if not isinstance(target, dict):
-            continue
-        for key, value in incoming.items():
-            if value is not None:
-                target.setdefault(key, value)
-    loras = res.get("loras")
-    if isinstance(loras, list):
-        # 显式空列表也是决策：它表示「这个 Job 清除项目默认 LoRA」。
-        # 只在 truthy 时写入会把空列表吞掉，Job 继续继承上面的 Pika LoRA。
-        layer["loras"] = list(loras)
 
 
 def candidate_profiles(catalog: dict, engine: str, requirements: dict | None = None,
