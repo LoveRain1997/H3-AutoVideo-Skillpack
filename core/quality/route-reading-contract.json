@@ -4,56 +4,186 @@
   "routes": {
     "dance": {
       "files": [
-        {"path": "AGENT_START_HERE.md", "why": "唯一入口与不可跳过流程"},
-        {"path": "USER_INPUT_GUIDE.md", "why": "结构参数与用户合同"},
-        {"path": "references/agent-knowledge-use-protocol.md", "why": "读取范围与证据协议"},
-        {"path": "skills/intent-router/SKILL.md", "why": "任务分流"},
-        {"path": "skills/music-analysis/SKILL.md", "why": "听歌取拍点"},
-        {"path": "skills/dance-director/SKILL.md", "why": "舞蹈导演全片构思"},
-        {"path": "skills/dance-choreography/SKILL.md", "why": "综合编舞与动作机制"},
-        {"path": "skills/h3-camera-director/SKILL.md", "why": "镜头时间轴与摄影机物理"},
-        {"path": "skills/h3-multimodal-prompt/SKILL.md", "why": "H3 六段式与参考槽"},
-        {"path": "skills/reference-mapper/SKILL.md", "why": "参考权责与生效范围"},
-        {"path": "skills/python-script-generator/SKILL.md", "why": "构建/执行配置的合法写法"},
-        {"path": "skills/python-script-generator/references/build-config.md", "why": "build-config 字段与覆盖规则"},
-        {"path": "skills/python-script-generator/references/tela-engine.md", "why": "Tela 窗口、时长与超时事实"},
-        {"path": "core/quality/whole-work-first.md", "why": "先完整装料再构思的总合同"},
-        {"path": "core/quality/director-sovereignty.md", "why": "提示词主权与禁止代写"},
-        {"path": "references/generation-continuity-policy.md", "why": "普通参考/首尾帧/窗口化的连续性边界"},
-        {"path": "core/quality/prompt-self-audit.md", "why": "G1/G2/G3 审计制度"},
-        {"path": "core/quality/h3-prompt-integrity.md", "why": "提示词九项内部结构"},
-        {"path": "references/source-library/dance-motion-chain-h3-Rev1.14.md", "why": "完整动作库原文；舞蹈路线禁止用目录或摘要代替"}
+        {
+          "path": "AGENT_START_HERE.md",
+          "why": "唯一入口与不可跳过流程"
+        },
+        {
+          "path": "USER_INPUT_GUIDE.md",
+          "why": "结构参数与用户合同"
+        },
+        {
+          "path": "references/agent-knowledge-use-protocol.md",
+          "why": "读取范围与证据协议"
+        },
+        {
+          "path": "skills/intent-router/SKILL.md",
+          "why": "任务分流"
+        },
+        {
+          "path": "skills/music-analysis/SKILL.md",
+          "why": "听歌取拍点"
+        },
+        {
+          "path": "skills/dance-director/SKILL.md",
+          "why": "舞蹈导演全片构思"
+        },
+        {
+          "path": "skills/dance-choreography/SKILL.md",
+          "why": "综合编舞与动作机制"
+        },
+        {
+          "path": "skills/h3-camera-director/SKILL.md",
+          "why": "镜头时间轴与摄影机物理"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/SKILL.md",
+          "why": "H3 六段式与参考槽"
+        },
+        {
+          "path": "skills/reference-mapper/SKILL.md",
+          "why": "参考权责与生效范围"
+        },
+        {
+          "path": "skills/python-script-generator/SKILL.md",
+          "why": "构建/执行配置的合法写法"
+        },
+        {
+          "path": "skills/python-script-generator/references/build-config.md",
+          "why": "build-config 字段与覆盖规则"
+        },
+        {
+          "path": "skills/python-script-generator/references/tela-engine.md",
+          "why": "Tela 窗口、时长与超时事实"
+        },
+        {
+          "path": "core/quality/whole-work-first.md",
+          "why": "先完整装料再构思的总合同"
+        },
+        {
+          "path": "core/quality/director-sovereignty.md",
+          "why": "提示词主权与禁止代写"
+        },
+        {
+          "path": "references/generation-continuity-policy.md",
+          "why": "普通参考/首尾帧/窗口化的连续性边界"
+        },
+        {
+          "path": "core/quality/prompt-self-audit.md",
+          "why": "G1/G2/G3 审计制度"
+        },
+        {
+          "path": "core/quality/h3-prompt-integrity.md",
+          "why": "提示词九项内部结构"
+        },
+        {
+          "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
+          "why": "完整动作库原文；舞蹈路线禁止用目录或摘要代替"
+        },
+        {
+          "path": "dance-quality-system/README.md",
+          "why": "舞蹈质量系统入口、目录用途、产物 Schema、catalog/自检/合同检查命令与限制；普通舞蹈任务只读入口，改质量规则时再按任务读取对应 schema/脚本/测试"
+        }
       ]
     },
     "drama": {
       "files": [
-        {"path": "AGENT_START_HERE.md", "why": "唯一入口与不可跳过流程"},
-        {"path": "skills/intent-router/SKILL.md", "why": "任务分流"},
-        {"path": "skills/drama-director/SKILL.md", "why": "短剧导演规划"},
-        {"path": "schemas/drama-plan-v2.schema.json", "why": "drama-plan/v2 合同"},
-        {"path": "skills/h3-multimodal-prompt/SKILL.md", "why": "H3 六段式与参考槽"},
-        {"path": "skills/python-script-generator/SKILL.md", "why": "构建/执行配置的合法写法"},
-        {"path": "skills/python-script-generator/references/build-config.md", "why": "build-config 字段与覆盖规则"},
-        {"path": "skills/python-script-generator/references/tela-engine.md", "why": "Tela 窗口、时长与超时事实"},
-        {"path": "core/quality/whole-work-first.md", "why": "先完整装料再构思的总合同"},
-        {"path": "core/quality/director-sovereignty.md", "why": "提示词主权与禁止代写"},
-        {"path": "core/quality/prompt-self-audit.md", "why": "G1/G2/G3 审计制度"},
-        {"path": "core/quality/h3-prompt-integrity.md", "why": "提示词九项内部结构"}
+        {
+          "path": "AGENT_START_HERE.md",
+          "why": "唯一入口与不可跳过流程"
+        },
+        {
+          "path": "skills/intent-router/SKILL.md",
+          "why": "任务分流"
+        },
+        {
+          "path": "skills/drama-director/SKILL.md",
+          "why": "短剧导演规划"
+        },
+        {
+          "path": "schemas/drama-plan-v2.schema.json",
+          "why": "drama-plan/v2 合同"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/SKILL.md",
+          "why": "H3 六段式与参考槽"
+        },
+        {
+          "path": "skills/python-script-generator/SKILL.md",
+          "why": "构建/执行配置的合法写法"
+        },
+        {
+          "path": "skills/python-script-generator/references/build-config.md",
+          "why": "build-config 字段与覆盖规则"
+        },
+        {
+          "path": "skills/python-script-generator/references/tela-engine.md",
+          "why": "Tela 窗口、时长与超时事实"
+        },
+        {
+          "path": "core/quality/whole-work-first.md",
+          "why": "先完整装料再构思的总合同"
+        },
+        {
+          "path": "core/quality/director-sovereignty.md",
+          "why": "提示词主权与禁止代写"
+        },
+        {
+          "path": "core/quality/prompt-self-audit.md",
+          "why": "G1/G2/G3 审计制度"
+        },
+        {
+          "path": "core/quality/h3-prompt-integrity.md",
+          "why": "提示词九项内部结构"
+        }
       ]
     },
     "motion_transfer": {
       "files": [
-        {"path": "AGENT_START_HERE.md", "why": "唯一入口与不可跳过流程"},
-        {"path": "skills/intent-router/SKILL.md", "why": "任务分流"},
-        {"path": "skills/video-reverse/SKILL.md", "why": "源视频反推与联合分析"},
-        {"path": "skills/h3-multimodal-prompt/SKILL.md", "why": "H3 六段式与参考槽"},
-        {"path": "skills/python-script-generator/SKILL.md", "why": "构建/执行配置的合法写法"},
-        {"path": "skills/python-script-generator/references/build-config.md", "why": "build-config 字段与覆盖规则"},
-        {"path": "skills/python-script-generator/references/tela-engine.md", "why": "Tela 窗口、时长与超时事实"},
-        {"path": "core/quality/whole-work-first.md", "why": "先完整装料再构思的总合同"},
-        {"path": "core/quality/director-sovereignty.md", "why": "提示词主权与禁止代写"},
-        {"path": "references/generation-continuity-policy.md", "why": "普通参考/首尾帧/窗口化的连续性边界"},
-        {"path": "core/quality/prompt-self-audit.md", "why": "G1/G2/G3 审计制度"}
+        {
+          "path": "AGENT_START_HERE.md",
+          "why": "唯一入口与不可跳过流程"
+        },
+        {
+          "path": "skills/intent-router/SKILL.md",
+          "why": "任务分流"
+        },
+        {
+          "path": "skills/video-reverse/SKILL.md",
+          "why": "源视频反推与联合分析"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/SKILL.md",
+          "why": "H3 六段式与参考槽"
+        },
+        {
+          "path": "skills/python-script-generator/SKILL.md",
+          "why": "构建/执行配置的合法写法"
+        },
+        {
+          "path": "skills/python-script-generator/references/build-config.md",
+          "why": "build-config 字段与覆盖规则"
+        },
+        {
+          "path": "skills/python-script-generator/references/tela-engine.md",
+          "why": "Tela 窗口、时长与超时事实"
+        },
+        {
+          "path": "core/quality/whole-work-first.md",
+          "why": "先完整装料再构思的总合同"
+        },
+        {
+          "path": "core/quality/director-sovereignty.md",
+          "why": "提示词主权与禁止代写"
+        },
+        {
+          "path": "references/generation-continuity-policy.md",
+          "why": "普通参考/首尾帧/窗口化的连续性边界"
+        },
+        {
+          "path": "core/quality/prompt-self-audit.md",
+          "why": "G1/G2/G3 审计制度"
+        }
       ]
     }
   }

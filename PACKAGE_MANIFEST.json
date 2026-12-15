@@ -1,6 +1,6 @@
 {
   "package": "H3-AutoVideo-Skillpack",
-  "version": "0.28.3",
+  "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
   "file_count": 711,
@@ -37,8 +37,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 41380,
-      "sha256": "f6107892b7e527fadb8b130e350887aecaaf9587dfcdbbf134e016c2adc66c62"
+      "bytes": 43390,
+      "sha256": "2c7ca2fad2cecf38b09c13f8ac8944eb21b2ea2c9c8b5a7e00964c376675063f"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -142,8 +142,8 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 81589,
-      "sha256": "a3b3f255e2758d678d0db48f690eaf60e7b7d1f6f62dfdeb7cadca25963f35d5"
+      "bytes": 82854,
+      "sha256": "1debadbf25b630dec150acb0f28afe01f73e752f7eae1f48c0c43407189d6268"
     },
     {
       "path": "apps/__init__.py",
@@ -207,8 +207,8 @@
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 37986,
-      "sha256": "4212c88b78fe3f853239172fad9ddcfb3dd6c83658289f3dff8d632295e22061"
+      "bytes": 54057,
+      "sha256": "f249ba4c29434acff11aa0609f69589d656d0fa592e1a194763bfcbce9471a6c"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
@@ -312,8 +312,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 4636,
-      "sha256": "6d9a6e62fc6508fa6439bf6961ef40d62889e749026dffb2f5ebfdf0f01361d3"
+      "bytes": 6188,
+      "sha256": "60db35cd1904c058f325b4919119aa5c69a32486b55d446c1288f71e8798f6e3"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -752,8 +752,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 9433,
-      "sha256": "27ac018ceace10a45659332abc9ecd256f4983408760eb82ced232f5c03fb96b"
+      "bytes": 10761,
+      "sha256": "d2638de8569f7ce91486dbb6e51643e18a865e2e699e9a37d2127d59636750ae"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -772,8 +772,8 @@
     },
     {
       "path": "references/capability-abstraction/capability-audit.md",
-      "bytes": 5793,
-      "sha256": "d065e32872112bdbb015af9db18ac2b276a6d0b4168b1ccc9078e3e9375db342"
+      "bytes": 6703,
+      "sha256": "48f2bbe97a088dc34b2c694d3304aade63feadd109cc0e1a0a326a8c3e7baf86"
     },
     {
       "path": "references/capability-abstraction/capability-taxonomy.md",
@@ -782,8 +782,8 @@
     },
     {
       "path": "references/capability-abstraction/director-interface.md",
-      "bytes": 3609,
-      "sha256": "8cd957536de8deca95d83fde9b6674dcbaf027060b5c0968ae609a0e7a5b29d1"
+      "bytes": 4206,
+      "sha256": "d5cccd0dd857cf47ecaf9bda0b0a7d16257954b15438671cd2fced7ac5ece3bc"
     },
     {
       "path": "references/capability-abstraction/execution-boundary.md",
@@ -792,8 +792,8 @@
     },
     {
       "path": "references/capability-abstraction/skill-contract.md",
-      "bytes": 2567,
-      "sha256": "1b532a4fd035453502911e71efffadc0459d91f12075f5632d70a7a03cc3b12a"
+      "bytes": 4463,
+      "sha256": "ffe4e9cdaed2ddf7e499c3cb913bbca187f898060584ce423efd244dd4bfc4c0"
     },
     {
       "path": "references/capability-abstraction/status-semantics.md",
@@ -827,8 +827,8 @@
     },
     {
       "path": "references/creator-interview-protocol.md",
-      "bytes": 15211,
-      "sha256": "f77ec27bbd700490ec3fe3be44b25bbb5e5a8846ccefc432eb1cde10064b8bec"
+      "bytes": 18364,
+      "sha256": "83f8aeb99d8b7169d71e8aa99f12b609fa5c938e430ca9dea67be9a8da629690"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -1327,8 +1327,8 @@
     },
     {
       "path": "schemas/build-config.schema.json",
-      "bytes": 19055,
-      "sha256": "b92143395e098233c45a3436dcc69d242afc3111ebe8214deaf4531c4c8cb3f2"
+      "bytes": 21393,
+      "sha256": "17ba1625a5f5d719ed0008387370c080a75b5c54c817a469ebad92700b1f6ef0"
     },
     {
       "path": "schemas/compiled-execution-context.schema.json",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "schemas/parameter-ledger.schema.json",
-      "bytes": 5570,
-      "sha256": "e9da65d2fe316b6e3c70f98c628914631e019d4dd067bcd1eff729f0d5ddab7b"
+      "bytes": 8109,
+      "sha256": "4ca51170b82c1e36048bc01b1d823aa3394ad92aec227605816923c8a0718091"
     },
     {
       "path": "schemas/project-backup.schema.json",
@@ -1592,8 +1592,8 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 19326,
-      "sha256": "673710bd546422d4a6e0e01a2762153750919126515ce3719666a0b741b204c2"
+      "bytes": 19411,
+      "sha256": "cb2b7ba3e50a3c5a00ead941dac3dca9b8ad83ed4ea4c43a63099f58a6895a41"
     },
     {
       "path": "skills/dance-director/SKILL.md",
@@ -1697,8 +1697,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 55914,
-      "sha256": "1179ee292a82eec0c306349ae96eddbad0d07ad1db7c467a82fd0cec294c3a15"
+      "bytes": 55921,
+      "sha256": "2c74572fb856e2f395563a43d1a5743f79f10d0d13f3a4dc23141307a2299823"
     },
     {
       "path": "skills/h3-shot-continuity/SKILL.md",
@@ -1707,8 +1707,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 22408,
-      "sha256": "529745228219db5e84ff78a7ef768ef3d6b59d304c02062ba4066ef55e8c85a7"
+      "bytes": 23021,
+      "sha256": "48b462ac71dab1b9d754c29111fd72364f7dbc814641d96c51054a2c61d4c807"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -1767,8 +1767,8 @@
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
-      "bytes": 7114,
-      "sha256": "58cdd9e8e63bb0836974833468100f1ffc84d416aa94b1a4c7a376461b068a3e"
+      "bytes": 8929,
+      "sha256": "124b4dd7419b844ba66feb41f5311a858aa3db4387fadba21700bdab18d594f0"
     },
     {
       "path": "skills/python-script-generator/references/workflow-to-api.md",
@@ -2717,8 +2717,8 @@
     },
     {
       "path": "tests/test_token_ledger.py",
-      "bytes": 4730,
-      "sha256": "980f408d42abde6f71f2d2723e6b639309213eedc1c5f5841b1305bbc6f1a615"
+      "bytes": 4821,
+      "sha256": "e1e86813bcbe997ebd1d678e67f19a8e818b605f4af39a28e8bb6156279ea087"
     },
     {
       "path": "tests/test_user_intent_contract.py",
@@ -2962,8 +2962,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 36121,
-      "sha256": "53ce1cf80d13d17a9014f472302a203e8ea54cb1523f1c606405aa1d101407e4"
+      "bytes": 39344,
+      "sha256": "48c8eada953ea714ff415c1af61659cb3b63a29fedaa2d4874aad4953fdbafee"
     },
     {
       "path": "tools/gen_image.py",
@@ -3422,8 +3422,8 @@
     },
     {
       "path": "tools/parameter_catalog.py",
-      "bytes": 30464,
-      "sha256": "8fdd82e5d69d008a03ce32cfef83fcd65ab70894c98e474393c434367228b9be"
+      "bytes": 31167,
+      "sha256": "0b3137734c1fd84eaf3b47b0875d2bd1d87a1b4ced056516296ba15bd52af697"
     },
     {
       "path": "tools/parameter_ledger.py",
@@ -3561,5 +3561,5 @@
       "sha256": "4ade7400b8d2c1f230f521e29d30e1b6a194111c08199cb79b03027874a73cc0"
     }
   ],
-  "package_version": "0.28.3"
+  "package_version": "0.29.0"
 }

@@ -77,6 +77,22 @@ does_not_own:
 - 节点号、工作流文件名、引擎槽位；
 - 对用户的付费/发布承诺。
 
+## 面向 AI 的功能说明要求
+
+上述六项不能只用一句泛化 summary 回答。对 AI 会选择、调用或据此制定方案的功能，Owner Skill 必须说明：
+
+1. 具体解决什么用户问题，以及输出会改变什么；
+2. 哪些输入/条件满足时应该调用，哪些情况不应调用；
+3. 输入字段和产物字段在业务上的真实含义；
+4. 关键参数如何影响结果，是否与其他参数/开关耦合；
+5. 执行前提、适用引擎、兼容限制和不支持情况；
+6. 失败时会返回什么状态，是否阻断，如何修复；
+7. 哪个脚本、Schema、Checker 或测试能证明该功能真实存在。
+
+**能力目录短 summary 只作检索摘要，详细行为以 Owner Skill、接口文件、参数说明和代码为准。** 权威归属不变：Capability ID 与实现登记以 `core/abstraction/capability-catalog.json` 为准；功能语义由 Owner Skill / 对应参数文档解释；参数映射以真实工作流和参数目录为准；执行行为以代码与测试为准。不得在本文件或其他 YAML 中复制整个 Capability Registry。
+
+优先补齐详细定位的高价值功能：`creative.director_plan_dance`（六个工作域、全片先行、导演产物权威）、`creative.dance_choreography`（动作库读取、完整链、溯源与原创边界）、`creative.camera_design`（机位物理化、NO DEGREE LAW、镜头触发）、`creative.music_analysis`（拍点置信度、未知数据）、`execution.workflow_analysis`（UI/API 分析能给什么事实）、`execution.config_generate`（哪些字段不能手写）、`execution.capability_evidence`（证据等级）、`video.condition.*`（首帧/软参考/时间码/运行时参考的区别与引擎依赖）、`model.route_selection`（AI 选、脚本校验编译）、`post.subtitle / post.merge / post.upscale`（执行时机与限制）。
+
 ## 现有 Skill 接入方式
 
 初期不搬目录。`capability-catalog.json` 的 `skills` 数组用元数据索引现有 Skill；现有路径保持不变。只有确实需要新目录时，才在 `skills/functional/` 下新增，不强制迁移旧 Skill。

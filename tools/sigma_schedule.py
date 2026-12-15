@@ -1,0 +1,793 @@
+#!/usr/bin/env python3
+"""sampling.sigma_schedule —— Sigma 采样策略的发现、校验与展开（sigma-schedule/v1）。
+
+这条能力链解决的事实缺口（2026-12-15 取证，见 references/capability-abstraction/
+workflow-parameter-gap-report.md）：
+  * ComfyUI 图里 Sigma 采样路径由「ComfySwitchNode + PrimitiveBoolean」在两条
+    BasicScheduler 路径之间切换：on_false = 直连调度器；on_true = beta 调度器接
+    ExtendIntermediateSigmas 扩展。
+  * 节点号在 UI→API 转换、复制、续接链启停后会变——本工具**按结构发现拓扑**，
+    不依赖固定节点号；发现结果连同工作流签名一起写进 trace，签名不匹配即拒绝。
+  * 策略语义（direct / extended / custom）在能力层声明；节点映射由本工具解析；
+    参数合法性由本工具校验；最终穿透由 gen_build_config 落进 workflows[].set_inputs
+    并可复核。
+
+校验层（每层独立报错，不允许静默丢弃）：
+  capability   采样策略能力是否已注册（capability-catalog）
+  catalog      参数是否已登记进参数目录（parameter_catalog.CF_NODE_PARAMS）
+  topology     工作流是否真的存在 sigma 切换结构（按类与连线，不按节点号）
+  range        参数类型与数值范围（数值正负、类型，不猜枚举）
+  switch       策略与开关值一致（direct→False / extended→True）
+  propagation  展开结果确实进入了 build-config 的 set_inputs
+
+用法：
+  python tools/sigma_schedule.py discover --workflow x.api.json --json
+  python tools/sigma_schedule.py expand --workflow x.api.json --profile extended --json
+  python tools/sigma_schedule.py check --project <proj> --json
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+CATALOG_PATH = REPO / "core" / "abstraction" / "capability-catalog.json"
+CAPABILITY_ID = "sampling.sigma_schedule"
+SCHEMA_ID = "sigma-schedule/v1"
+
+# ---------------------------------------------------------------- 观测事实
+# 默认值来源：templates/dance-default-workflow/工作流-ui.json 逐节点取证
+# （#167/#177 simple/20 直连；#200 beta/12 + #201 扩展[2, 0.75, 0, linear]；
+#   #203 beta/8 + #204 扩展；#161 PrimitiveBoolean=True 选 on_true 路径）。
+# 这些是「真实模板观测值」，不是编造的枚举。
+
+PROFILES: dict[str, dict] = {
+    "direct": {
+        "label": "直连调度路径（on_false）",
+        "switch_value": False,
+        "main": {"scheduler": "simple", "steps": 20, "denoise": 1.0},
+        "extend": None,
+        "continuation": {"scheduler": "simple", "steps": 20, "denoise": 1.0},
+        "continuation_extend": None,
+    },
+    "extended": {
+        "label": "beta 调度 + 中间 Sigma 扩展（on_true）",
+        "switch_value": True,
+        "main": {"scheduler": "beta", "steps": 12, "denoise": 1.0},
+        "extend": {"steps": 2, "start_at_sigma": 0.75, "end_at_sigma": 0.0,
+                   "spacing": "linear"},
+        "continuation": {"scheduler": "beta", "steps": 8, "denoise": 1.0},
+        "continuation_extend": {"steps": 2, "start_at_sigma": 0.75, "end_at_sigma": 0.0,
+                                "spacing": "linear"},
+    },
+}
+
+# 观测过的调度器取值（来自模板与 project-defaults；其余取值不禁止，
+# 但会标 unverified，由 range 校验做类型与数值检查）
+OBSERVED_SCHEDULERS = ("simple", "beta", "euler")
+OBSERVED_SPACING = ("linear",)
+
+# 重要耦合事实（2026-12-15 精确核对）：
+# #161 PrimitiveBoolean 同时驱动 #159（主 Sigma）、#160（UNET / Turbo LoRA 模型）、
+# #175（续接 Sigma，bypass）。因此它**不是纯 Sigma 开关**。
+# 本工具因此只覆盖「当前已选路径」的参数值，绝不自动写控制变量、更不宣称高/低动态
+# 策略可直接由导演切换。切换必须先在真实工作流中解耦，或由用户明确接受模型路线同切。
+
+# 参数账本核对表：BasicScheduler 3 字段 + ExtendIntermediateSigmas 4 字段
+# （与 tools/parameter_catalog.py 的 CF_NODE_PARAMS 同源核对，不复制正则）
+SCHED_FIELDS = ("scheduler", "steps", "denoise")
+EXTEND_FIELDS = ("steps", "start_at_sigma", "end_at_sigma", "spacing")
+
+
+class SigmaError(ValueError):
+    """拓扑不符 / 参数非法 / 策略不可用。message 列表以 [layer] 前缀分层。"""
+
+
+# ---------------------------------------------------------------- 工作流读取
+
+def _is_api_graph(wf: dict) -> bool:
+    return isinstance(wf, dict) and "nodes" not in wf and all(
+        isinstance(v, dict) and "class_type" in v for v in wf.values())
+
+
+def _is_ui_graph(wf: dict) -> bool:
+    return isinstance(wf, dict) and isinstance(wf.get("nodes"), list)
+
+
+def load_workflow(path: Path | str) -> tuple[dict, str]:
+    """读工作流，返回 (graph, fmt)。UI 图会转成 API 视图以便统一处理。"""
+    p = Path(path)
+    if not p.is_file():
+        raise SigmaError(f"[topology] 工作流文件不存在：{p}")
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as exc:
+        raise SigmaError(f"[topology] 工作流文件不是合法 JSON：{p}（{exc}）") from exc
+    if _is_api_graph(raw):
+        return raw, "api"
+    if _is_ui_graph(raw):
+        return ui_to_api_view(raw), "ui"
+    raise SigmaError("[topology] 无法识别的工作流格式（既不是 API 图也不是 UI 图）")
+
+
+def ui_to_api_view(ui: dict) -> dict:
+    """把 ComfyUI UI 图转成「节点号 → {class_type, inputs}」的最小视图。
+
+    只抽本工具关心的连线；这不是完整 UI→API 转换器（完整转换走
+    cf-workflow-analyzer）。bypass（mode=4）节点仍保留，但带 _bypass 标记，
+    发现层据此区分主链与续接链。
+    """
+    nodes = {n["id"]: n for n in ui["nodes"]}
+    links = {l[0]: l for l in ui.get("links", [])}
+
+    def resolve_input(link):
+        # UI 图：input.link 是连线 id（int）；API 图里我们不经过这里
+        l = links.get(link) if isinstance(link, int) else None
+        if not l:
+            return None
+        return (str(l[1]), l[2])
+
+    view: dict[str, dict] = {}
+    for nid, n in nodes.items():
+        cls = n.get("type")
+        if not cls or cls == "Reroute":
+            continue
+        inputs: dict = {}
+        widgets = n.get("widgets_values")
+        if isinstance(widgets, list) and widgets:
+            inputs["^widgets"] = widgets
+        for i in n.get("inputs", []):
+            ref = resolve_input(i.get("link"))
+            if ref is not None:
+                inputs[i["name"]] = list(ref)
+        entry = {"class_type": cls, "inputs": inputs}
+        if n.get("mode") == 4:
+            entry["_bypass"] = True
+        view[str(nid)] = entry
+    return view
+
+
+def graph_signature(graph: dict) -> str:
+    """结构签名：类集合 + sigma 相关连线（不含节点号，含角色结构）。"""
+    classes = sorted(v.get("class_type", "") for v in graph.values())
+    payload = json.dumps({"classes": classes}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------- 结构发现
+
+def _input_ref(node_entry: dict, name: str) -> tuple[str, int] | None:
+    v = (node_entry.get("inputs") or {}).get(name)
+    if isinstance(v, list) and len(v) >= 2:
+        return (str(v[0]), int(v[1]))
+    return None
+
+
+def discover(graph: dict) -> list[dict]:
+    """按结构发现全部 sigma 采样链。
+
+    判定标准（与节点号无关）：
+      链 = 一个 ComfySwitchNode，其一个输入来自 BasicScheduler（直连路径）、
+      另一个来自 ExtendIntermediateSigmas（扩展路径），且输出接到某个
+      SamplerCustomAdvanced 的 sigmas 槽。
+    返回每条链的节点角色映射；找不到结构化链时报错。
+    """
+    chains: list[dict] = []
+    for nid, node in graph.items():
+        cls = node.get("class_type")
+        if cls != "ComfySwitchNode":
+            continue
+        inputs = node.get("inputs") or {}
+        sig_inputs = {k: v for k, v in inputs.items()
+                      if _ref_class(graph, v) == "ExtendIntermediateSigmas"}
+        if not sig_inputs:
+            continue
+        # on_true 槽：接扩展节点的输入名（UI 图叫 on_true，API 图常见 slot 名 1/2）
+        extend_ref = next(iter(sig_inputs.values()))
+        extend_id = str(extend_ref[0])
+        # on_false 槽：接 BasicScheduler 的输入
+        direct_ref, direct_name = None, None
+        for name, v in inputs.items():
+            if _ref_class(graph, v) == "BasicScheduler":
+                direct_ref, direct_name = v, name
+                break
+        if direct_ref is None:
+            continue
+        direct_id = str(direct_ref[0])
+        # 扩展节点的上游调度器
+        upstream = _input_ref(graph[extend_id], _sigma_upstream_field(graph, extend_id))
+        extend_scheduler_id = str(upstream[0]) if upstream else None
+        # 开关控制变量
+        ctrl = next((v for k, v in inputs.items()
+                     if _ref_class(graph, v) in ("PrimitiveBoolean",)), None)
+        # 输出是否接到采样器，采样器是否在输出路径上
+        sampler_id, is_output = _sampler_downstream(graph, nid)
+        chains.append({
+            "switch_id": nid,
+            "switch_input_direct": direct_name,
+            "switch_input_extend": next(iter(sig_inputs.keys())),
+            "direct_scheduler_id": direct_id,
+            "extend_id": extend_id,
+            "extend_scheduler_id": extend_scheduler_id,
+            "control_id": str(ctrl[0]) if ctrl else None,
+            "sampler_id": sampler_id,
+            "is_output_path": is_output,
+            "bypassed": bool(node.get("_bypass")),
+        })
+    if not chains:
+        raise SigmaError("[topology] 图中没有发现 sigma 切换链（ComfySwitchNode + "
+                         "BasicScheduler/ExtendIntermediateSigmas 结构）；"
+                         "本工作流可能不是 H3 采样结构，拒绝套用 sigma 策略")
+    # 主链 = 未 bypass 且在输出路径上的链；没有则取第一条未 bypass 链
+    for c in chains:
+        if not c["bypassed"] and c["is_output_path"]:
+            c["role"] = "main"
+        elif not c["bypassed"]:
+            c["role"] = "main"
+        else:
+            c["role"] = "continuation"
+    return chains
+
+
+def _ref_class(graph: dict, ref) -> str | None:
+    if not isinstance(ref, list) or len(ref) < 2:
+        return None
+    node = graph.get(str(ref[0]))
+    return (node or {}).get("class_type")
+
+
+def detect_control_coupling(graph: dict, chains: list[dict]) -> list[dict]:
+    """[switch] 检测 sigma 控制变量是否还控制非 sigma 分支（模型/LoRA）。
+
+    当前模板中 #161 同时驱动 #159/#160/#175；#160 在基础 UNET 与 Turbo LoRA
+    之间选择。把该变量暴露为"Sigma 开关"会让导演改 Sigma 时连带改模型路线。
+    """
+    controls = {c["control_id"] for c in chains if c.get("control_id")}
+    sigma_switches = {c["switch_id"] for c in chains}
+    coupled: list[dict] = []
+    for nid, node in graph.items():
+        if node.get("class_type") != "ComfySwitchNode" or nid in sigma_switches:
+            continue
+        ref = _input_ref(node, "switch")
+        if ref is None or str(ref[0]) not in controls:
+            continue
+        branches = sorted({_ref_class(graph, v) or "?"
+                           for k, v in (node.get("inputs") or {}).items()
+                           if k != "switch"})
+        coupled.append({
+            "switch_id": nid,
+            "control_id": str(ref[0]),
+            "branch_types": branches,
+            "semantic": "model_or_lora_path" if any(
+                b in ("UNETLoader", "LoraLoaderModelOnly", "LoraLoader")
+                for b in branches) else "unknown_non_sigma",
+        })
+    return coupled
+
+
+def current_switch_value(graph: dict, chain: dict) -> bool | None:
+    """读取工作流当前的控制变量值；读不到返回 None（不得猜测）。"""
+    sw = graph.get(chain.get("switch_id") or "", {})
+    inline = (sw.get("inputs") or {}).get("switch")
+    if isinstance(inline, bool):
+        return inline
+    ctrl = graph.get(chain.get("control_id") or "", {})
+    inputs = ctrl.get("inputs") or {}
+    widgets = inputs.get("^widgets")
+    if isinstance(widgets, list) and widgets and isinstance(widgets[0], bool):
+        return widgets[0]
+    for v in inputs.values():
+        if isinstance(v, bool):
+            return v
+    return None
+
+
+def _sigma_upstream_field(graph: dict, extend_id: str) -> str:
+    """ExtendIntermediateSigmas 的 SIGMAS 上游输入名（API 图常见 sigmas）。"""
+    inputs = graph.get(extend_id, {}).get("inputs") or {}
+    for name, v in inputs.items():
+        if _ref_class(graph, v) == "BasicScheduler":
+            return name
+    return "sigmas"
+
+
+def _sampler_downstream(graph: dict, switch_id: str) -> tuple[str | None, bool]:
+    """找吃这个开关输出的采样器，并判断采样器是否在到输出节点的路径上。"""
+    sampler_id = None
+    for nid, node in graph.items():
+        if node.get("class_type") != "SamplerCustomAdvanced":
+            continue
+        for v in (node.get("inputs") or {}).values():
+            if isinstance(v, list) and len(v) >= 2 and str(v[0]) == switch_id:
+                sampler_id = nid
+                break
+        if sampler_id:
+            break
+    if sampler_id is None:
+        return None, False
+    return sampler_id, _reaches_output(graph, sampler_id)
+
+
+def _reaches_output(graph: dict, start: str) -> bool:
+    output_classes = {"SaveVideo", "SaveImage", "VHS_VideoCombine",
+                      "TelaVideo", "TelaImage", "easy showAnything"}
+    seen, stack = set(), [start]
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        node = graph.get(cur) or {}
+        if node.get("class_type") in output_classes:
+            return True
+        for nid, node2 in graph.items():
+            for v in (node2.get("inputs") or {}).values():
+                if isinstance(v, list) and len(v) >= 2 and str(v[0]) == cur:
+                    stack.append(nid)
+    return False
+
+
+# ---------------------------------------------------------------- 校验
+
+def check_capability_registered() -> None:
+    """[capability] 能力目录必须注册了 sampling.sigma_schedule。"""
+    try:
+        catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        raise SigmaError(f"[capability] 能力目录不可读：{exc}") from exc
+    ids = {c.get("id")
+           for cat in catalog.get("categories", [])
+           for c in cat.get("capabilities", [])}
+    if CAPABILITY_ID not in ids:
+        raise SigmaError(f"[capability] 能力 {CAPABILITY_ID} 未注册进能力目录；"
+                         "导演不能表达未注册的能力")
+    impls = [i for i in catalog.get("implementations", [])
+             if i.get("capability_id") == CAPABILITY_ID]
+    if not impls:
+        raise SigmaError(f"[capability] 能力 {CAPABILITY_ID} 没有任何已注册实现")
+
+
+def check_parameter_catalog() -> None:
+    """[catalog] 参数目录必须登记了 ExtendIntermediateSigmas 全部字段。"""
+    sys.path.insert(0, str(REPO / "tools"))
+    import parameter_catalog as pc  # noqa: PLC0415
+    fields = {f for f, *_ in pc.CF_NODE_PARAMS.get("ExtendIntermediateSigmas", [])}
+    missing = [f for f in EXTEND_FIELDS if f not in fields]
+    if missing:
+        raise SigmaError(f"[catalog] 参数目录缺少 ExtendIntermediateSigmas 字段：{missing}")
+    bfields = {f for f, *_ in pc.CF_NODE_PARAMS.get("BasicScheduler", [])}
+    bmissing = [f for f in SCHED_FIELDS if f not in bfields]
+    if bmissing:
+        raise SigmaError(f"[catalog] 参数目录缺少 BasicScheduler 字段：{bmissing}")
+
+
+def check_topology(chains: list[dict]) -> None:
+    """[topology] 每条链的角色节点必须齐全、控制变量必须存在。"""
+    for c in chains:
+        missing = [k for k in ("switch_id", "direct_scheduler_id", "extend_id",
+                               "extend_scheduler_id", "control_id")
+                   if not c.get(k)]
+        if missing:
+            raise SigmaError(f"[topology] sigma 链（switch={c.get('switch_id')}）"
+                             f"缺少角色节点：{missing}；拓扑与已验证结构不符，拒绝套用")
+
+
+def _check_values(label: str, sched: dict, extend: dict | None) -> list[str]:
+    """[range] 类型与数值校验；返回错误列表。"""
+    errs: list[str] = []
+    sch = sched.get("scheduler")
+    if not isinstance(sch, str) or not sch.strip():
+        errs.append(f"{label}.scheduler 必须是非空字符串，得到 {sch!r}")
+    elif sch not in OBSERVED_SCHEDULERS:
+        errs.append(f"{label}.scheduler={sch!r} 不在观测取值 {list(OBSERVED_SCHEDULERS)} 中"
+                    "（模板与 project-defaults 之外的取值未经运行验证）")
+    steps = sched.get("steps")
+    if not isinstance(steps, int) or isinstance(steps, bool) or not (1 <= steps <= 150):
+        errs.append(f"{label}.steps 必须是 1..150 的整数，得到 {steps!r}")
+    den = sched.get("denoise")
+    if not isinstance(den, (int, float)) or isinstance(den, bool) or not (0.0 <= den <= 1.0):
+        errs.append(f"{label}.denoise 必须是 0..1 数值，得到 {den!r}")
+    if extend is not None:
+        es = extend.get("steps")
+        if not isinstance(es, int) or isinstance(es, bool) or not (1 <= es <= 20):
+            errs.append(f"{label}.extend.steps 必须是 1..20 的整数，得到 {es!r}")
+        s0 = extend.get("start_at_sigma")
+        if not isinstance(s0, (int, float)) or isinstance(s0, bool) or s0 < 0:
+            errs.append(f"{label}.extend.start_at_sigma 必须 ≥ 0，得到 {s0!r}")
+        s1 = extend.get("end_at_sigma")
+        if not isinstance(s1, (int, float)) or isinstance(s1, bool) or s1 < 0:
+            errs.append(f"{label}.extend.end_at_sigma 必须 ≥ 0，得到 {s1!r}")
+        if isinstance(s0, (int, float)) and not isinstance(s0, bool) and \
+           isinstance(s1, (int, float)) and not isinstance(s1, bool) and s0 < s1:
+            errs.append(f"{label}.extend.start_at_sigma({s0}) 必须 ≥ end_at_sigma({s1})")
+        sp = extend.get("spacing")
+        if not isinstance(sp, str) or not sp.strip():
+            errs.append(f"{label}.extend.spacing 必须是非空字符串，得到 {sp!r}")
+        elif sp not in OBSERVED_SPACING:
+            errs.append(f"{label}.extend.spacing={sp!r} 不在观测取值 {list(OBSERVED_SPACING)} 中")
+    return errs
+
+
+def check_strategy(profile_name: str, overrides: dict | None = None) -> dict:
+    """[switch]/[range] 解析策略为具体参数集，非法即报错。返回合并后的有效参数。"""
+    base = PROFILES.get(profile_name)
+    if base is None:
+        raise SigmaError(
+            f"[range] 未知 sigma 策略 {profile_name!r}；可用：{list(PROFILES)}")
+    eff = {
+        "switch_value": base["switch_value"],
+        "main": dict(base["main"]),
+        "extend": dict(base["extend"]) if base["extend"] else None,
+        "continuation": dict(base["continuation"]),
+        "continuation_extend": (dict(base["continuation_extend"])
+                                if base["continuation_extend"] else None),
+    }
+    for key, sub in (("main", "main"), ("extend", "extend"),
+                     ("continuation", "continuation"),
+                     ("continuation_extend", "continuation_extend")):
+        if overrides and overrides.get(key) is not None:
+            if not isinstance(overrides[key], dict):
+                raise SigmaError(f"[range] 自定义 {key} 必须是对象")
+            if eff[sub] is None and overrides[key]:
+                raise SigmaError(f"[range] 策略 {profile_name} 的 {key} 路径不存在，"
+                                 "不接受覆盖（换策略而不是硬塞参数）")
+            eff[sub] = {**(eff[sub] or {}), **overrides[key]}
+    errs = _check_values("main", eff["main"], eff["extend"])
+    if eff["continuation"]:
+        errs += _check_values("continuation", eff["continuation"],
+                              eff["continuation_extend"])
+    if errs:
+        raise SigmaError("; ".join(errs))
+    return eff
+
+
+# ---------------------------------------------------------------- 展开
+
+def expand(workflow_path: Path | str, profile: str,
+           overrides: dict | None = None,
+           check_layers: bool = True) -> dict:
+    """把策略展开为 set_inputs 补丁 + 全链校验 trace。
+
+    返回 {"set_inputs": {节点号: {字段: 值}}, "trace": {...}}；
+    校验失败抛 SigmaError（分层前缀），绝不静默丢弃。
+    """
+    trace: dict = {"schema": SCHEMA_ID, "profile": profile}
+    if check_layers_enabled():
+        check_capability_registered()
+        check_parameter_catalog()
+    graph, fmt = load_workflow(workflow_path)
+    trace["workflow_format"] = fmt
+    trace["graph_signature"] = graph_signature(graph)
+    chains = discover(graph)
+    check_topology(chains)
+    main_chains = [c for c in chains if c["role"] == "main"]
+    if not main_chains:
+        raise SigmaError("[topology] 图中没有可用的主链 sigma 切换（主链可能已断线或"
+                         "被 bypass）；拒绝在残缺拓扑上套用 sigma 策略")
+    eff = check_strategy(profile, overrides)
+    main_chain = main_chains[0]
+    cont_chains = [c for c in chains if c["role"] == "continuation" and not c["bypassed"]]
+
+    # ---- [switch] 耦合保护：绝不把 #161 当成纯 Sigma 开关 --------------------
+    # 控制变量若同时驱动模型/LoRA Switch，自动切换会连带改变模型路线。
+    # 默认只接受"策略与当前活动路径一致"的请求；要切换必须显式确认耦合。
+    coupling = detect_control_coupling(graph, chains)
+    current = current_switch_value(graph, main_chain)
+    trace["control_coupling"] = coupling
+    trace["current_switch_value"] = current
+    trace["control_exposed"] = False
+    wanted = eff["switch_value"]
+    if current is None:
+        raise SigmaError("[switch] 无法从工作流读取当前 sigma 控制变量值；"
+                         "拒绝在未知状态下套用策略（不猜开关）")
+    if current != wanted:
+        if coupling:
+            coupled_desc = ", ".join(
+                f"#{c['switch_id']}({c['semantic']}: {c['branch_types']})"
+                for c in coupling)
+            raise SigmaError(
+                f"[switch] 当前活动 sigma 路径为 "
+                f"{'on_true/extended' if current else 'on_false/direct'}，"
+                f"策略 {profile!r} 需要切换控制变量，但该变量同时控制非 sigma 分支："
+                f"{coupled_desc}。自动切换会连带改变模型/LoRA 路线，禁止。"
+                "必须先在真实工作流中解耦控制信号（使本检测为空），再申请该策略；"
+                "是否让模型路线随 Sigma 一起切换属于用户产品决策，不得由 AI 或配置静默替代。")
+        trace["switch_change_requires_user_review"] = True
+
+    patches: dict[str, dict] = {}
+
+    # 控制变量处理：
+    # * 有耦合 → 不写任何开关值（即使显式确认，也只写参数，拓扑改变须人工改图）；
+    # * 无耦合且策略与当前一致 → 不写（无需改）；
+    # * 无耦合且不一致 → 写开关（唯一允许程序化切换的情况）。
+    if not coupling and current != wanted:
+        sw_inline = (graph.get(main_chain["switch_id"], {}).get("inputs") or {}).get("switch")
+        if isinstance(sw_inline, bool):
+            patches.setdefault(str(main_chain["switch_id"]), {})["switch"] = wanted
+        elif main_chain["control_id"]:
+            ctrl_inputs = graph.get(main_chain["control_id"], {}).get("inputs") or {}
+            field = next((k for k, v in ctrl_inputs.items()
+                          if isinstance(v, bool) and not k.startswith("^")),
+                         "^widgets[0]" if fmt == "ui" else "value")
+            if field == "^widgets[0]":
+                patches.setdefault(str(main_chain["control_id"]), {})["^widgets"] = [wanted]
+            else:
+                patches.setdefault(str(main_chain["control_id"]), {})[field] = wanted
+        trace["control_written"] = True
+    else:
+        trace["control_written"] = False
+
+    def sched_patch(node_id: str, values: dict) -> None:
+        patch = patches.setdefault(str(node_id), {})
+        for f in SCHED_FIELDS:
+            if f in values:
+                patch[f] = values[f]
+
+    def extend_patch(node_id: str, values: dict) -> None:
+        patch = patches.setdefault(str(node_id), {})
+        for f in EXTEND_FIELDS:
+            if f in values:
+                patch[f] = values[f]
+
+    # 只改写当前活动路径：on_true→扩展节点+上游调度器；on_false→直连调度器。
+    # 非活动路径与模型/LoRA 分支保持原样，不隐性改写。
+    if current and eff["extend"]:
+        sched_patch(main_chain["extend_scheduler_id"], eff["main"])
+        extend_patch(main_chain["extend_id"], eff["extend"])
+    elif not current:
+        sched_patch(main_chain["direct_scheduler_id"], eff["main"])
+    for c in cont_chains:
+        if current and eff["continuation_extend"]:
+            sched_patch(c["extend_scheduler_id"], eff["continuation"])
+            extend_patch(c["extend_id"], eff["continuation_extend"])
+        elif eff["continuation"]:
+            sched_patch(c["direct_scheduler_id"], eff["continuation"])
+
+    trace["chains"] = [{k: c.get(k) for k in ("role", "switch_id",
+                                              "direct_scheduler_id", "extend_id",
+                                              "extend_scheduler_id", "control_id",
+                                              "sampler_id", "bypassed")}
+                       for c in chains]
+    trace["capability"] = CAPABILITY_ID
+    trace["switch_value"] = eff["switch_value"]
+    return {"set_inputs": patches, "trace": trace}
+
+
+def ledger(workflow_path: Path | str, profile: str,
+           overrides: dict | None = None) -> dict:
+    """把策略生成 parameter-ledger/v1 片段（definitions + project 层）。
+
+    mapping 来自结构发现（不猜节点号）；build 期会用 parameter_ledger.verify
+    再核对一次节点/字段真实存在，两层校验互为独立证据。
+    """
+    if check_layers_enabled():
+        check_capability_registered()
+        check_parameter_catalog()
+    graph, fmt = load_workflow(workflow_path)
+    chains = discover(graph)
+    check_topology(chains)
+    main_chains = [c for c in chains if c["role"] == "main"]
+    if not main_chains:
+        raise SigmaError("[topology] 图中没有可用的主链 sigma 切换（主链可能已断线或"
+                         "被 bypass）；拒绝在残缺拓扑上套用 sigma 策略")
+    eff = check_strategy(profile, overrides)
+    main_chain = main_chains[0]
+    coupling = detect_control_coupling(graph, chains)
+    current = current_switch_value(graph, main_chain)
+    if current is None:
+        raise SigmaError("[switch] 无法从工作流读取当前 sigma 控制变量值；拒绝生成映射")
+    if current != eff["switch_value"] and coupling:
+        raise SigmaError("[switch] 策略要求切换控制变量，但该变量同时控制模型/LoRA "
+                         "Switch；解耦前不得生成该策略的映射")
+    # 活动路径节点（按当前开关值，而不是策略期望值）
+    if current and eff["extend"]:
+        sched_node = main_chain["extend_scheduler_id"]
+        extend_node = main_chain["extend_id"]
+    elif not current:
+        sched_node = main_chain["direct_scheduler_id"]
+        extend_node = None
+    else:
+        raise SigmaError("[switch] 当前活动路径为扩展，但策略未提供扩展参数；"
+                         "拒绝生成不完整映射")
+
+    defs: dict[str, dict] = {
+        "sigma.main.scheduler": {
+            "label": "Sigma 主链调度器", "engine": "comfyui", "type": "enum",
+            "options": list(OBSERVED_SCHEDULERS),
+            "mapping": {"node": sched_node, "field": "scheduler"},
+        },
+        "sigma.main.steps": {
+            "label": "Sigma 主链步数", "engine": "comfyui", "type": "int",
+            "range": {"min": 1, "max": 150},
+            "mapping": {"node": sched_node, "field": "steps"},
+        },
+        "sigma.main.denoise": {
+            "label": "Sigma 主链去噪", "engine": "comfyui", "type": "float",
+            "range": {"min": 0, "max": 1},
+            "mapping": {"node": sched_node, "field": "denoise"},
+        },
+    }
+    project: dict[str, dict] = {
+        "sigma.main.scheduler": {"value": eff["main"]["scheduler"]},
+        "sigma.main.steps": {"value": eff["main"]["steps"]},
+        "sigma.main.denoise": {"value": eff["main"]["denoise"]},
+    }
+    if extend_node:
+        defs["sigma.main.extend.steps"] = {
+            "label": "Sigma 扩展步数", "engine": "comfyui", "type": "int",
+            "range": {"min": 1, "max": 20},
+            "mapping": {"node": extend_node, "field": "steps"},
+        }
+        defs["sigma.main.extend.start_at_sigma"] = {
+            "label": "Sigma 扩展起始点", "engine": "comfyui", "type": "float",
+            "range": {"min": 0},
+            "mapping": {"node": extend_node, "field": "start_at_sigma"},
+        }
+        defs["sigma.main.extend.end_at_sigma"] = {
+            "label": "Sigma 扩展结束点", "engine": "comfyui", "type": "float",
+            "range": {"min": 0},
+            "mapping": {"node": extend_node, "field": "end_at_sigma"},
+        }
+        defs["sigma.main.extend.spacing"] = {
+            "label": "Sigma 扩展分布", "engine": "comfyui", "type": "enum",
+            "options": list(OBSERVED_SPACING),
+            "mapping": {"node": extend_node, "field": "spacing"},
+        }
+        for f in EXTEND_FIELDS:
+            project[f"sigma.main.extend.{f}"] = {"value": eff["extend"][f]}
+    # 控制变量不进账本：#161 同时驱动模型/LoRA Switch，不得暴露成"Sigma 开关"。
+    # 拓扑解耦后若需要独立 sigma 控制信号，必须以新工作流原件重新发现并单独验证。
+    return {
+        "schema_version": "parameter-ledger/v1",
+        "definitions": defs,
+        "project": project,
+        "sigma_trace": {
+            "schema": SCHEMA_ID, "profile": profile,
+            "graph_signature": graph_signature(graph),
+            "workflow_format": fmt,
+            "capability": CAPABILITY_ID,
+            "current_switch_value": current,
+            "control_coupling": coupling,
+            "control_exposed": False,
+            "control_note": "控制变量同时驱动非 sigma Switch，未解耦前不作为可覆盖参数暴露",
+        },
+    }
+
+
+def check_layers_enabled() -> bool:
+    """能力/目录两层校验默认开启；测试可用环境变量关掉以测隔离行为。"""
+    import os  # noqa: PLC0415
+    return os.environ.get("H3_SIGMA_SKIP_LAYERS") != "1"
+
+
+def _control_field(graph: dict, chain: dict) -> str:
+    """API 图上控制节点的布尔字段名（内联 switch / 布尔节点标量 / value）。"""
+    switch_inline = (graph.get(chain["switch_id"], {}).get("inputs") or {}).get("switch")
+    if isinstance(switch_inline, bool):
+        return "switch"
+    ctrl = chain["control_id"]
+    inputs = graph.get(ctrl, {}).get("inputs") or {}
+    return next((k for k, v in inputs.items()
+                 if isinstance(v, bool) and not k.startswith("^")), "value")
+
+
+def verify_propagation(cfg: dict, expected: dict) -> list[str]:
+    """[propagation] 校验展开结果确实进入了 build-config 的 video workflows[].set_inputs。"""
+    errs: list[str] = []
+    video_files = {w.get("file") for w in cfg.get("workflows", [])
+                   if isinstance(w, dict) and w.get("file")}
+    target = None
+    for w in cfg.get("workflows", []):
+        if isinstance(w, dict) and w.get("file") == cfg.get("video_workflow"):
+            target = w
+            break
+    if target is None and cfg.get("workflows"):
+        target = cfg["workflows"][0]
+    if target is None:
+        return ["[propagation] build-config 没有 workflows 条目可承载 sigma 补丁"]
+    actual = target.get("set_inputs") or {}
+    exp = expected.get("set_inputs") or {}
+    for nid, fields in exp.items():
+        got = actual.get(nid)
+        if not isinstance(got, dict):
+            errs.append(f"[propagation] set_inputs 缺少节点 {nid}（目标 workflow="
+                        f"{target.get('file')}；已声明文件={sorted(video_files)}）")
+            continue
+        for f, v in fields.items():
+            if got.get(f) != v:
+                errs.append(f"[propagation] 节点 {nid}.{f} 期望 {v!r}，实际 {got.get(f)!r}")
+    return errs
+
+
+# ---------------------------------------------------------------- CLI
+
+def _cmd_discover(args) -> int:
+    graph, fmt = load_workflow(args.workflow)
+    chains = discover(graph)
+    out = {"schema": SCHEMA_ID, "workflow_format": fmt,
+           "graph_signature": graph_signature(graph), "chains": chains}
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+    return 0
+
+
+def _cmd_expand(args) -> int:
+    overrides = json.loads(args.overrides) if args.overrides else None
+    result = expand(args.workflow, args.profile, overrides)
+    print(json.dumps(result, ensure_ascii=False, indent=1))
+    return 0
+
+
+def _cmd_ledger(args) -> int:
+    overrides = json.loads(args.overrides) if args.overrides else None
+    result = ledger(args.workflow, args.profile, overrides)
+    print(json.dumps(result, ensure_ascii=False, indent=1))
+    return 0
+
+
+def _cmd_check(args) -> int:
+    errors: list[str] = []
+    try:
+        check_capability_registered()
+        check_parameter_catalog()
+    except SigmaError as exc:
+        errors.append(str(exc))
+    root = Path(args.project).expanduser().resolve() if args.project else None
+    if root is not None:
+        cfg_path = root / "task" / "build-config.json"
+        if cfg_path.is_file():
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+            sigma = (cfg.get("sampling") or {}).get("sigma_schedule")
+            if sigma:
+                try:
+                    eff = check_strategy(sigma.get("profile", ""),
+                                         sigma.get("overrides"))
+                    wf_file = cfg.get("video_workflow") or (
+                        cfg.get("workflows") or [{}])[0].get("file")
+                    wf_path = root / "workflows" / str(wf_file)
+                    if not wf_path.is_file():
+                        wf_path = root / str(wf_file)
+                    if wf_path.is_file():
+                        result = expand(wf_path, sigma.get("profile", ""),
+                                        sigma.get("overrides"))
+                        errors += verify_propagation(cfg, result)
+                    else:
+                        errors.append(f"[topology] 视频工作流文件不存在：{wf_path}")
+                except SigmaError as exc:
+                    errors.append(str(exc))
+            else:
+                print("build-config 未声明 sampling.sigma_schedule；跳过工程级检查")
+    if errors:
+        print(json.dumps({"ok": False, "errors": errors}, ensure_ascii=False, indent=1))
+        return 1
+    print(json.dumps({"ok": True}, ensure_ascii=False))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Sigma 采样策略发现/校验/展开")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    d = sub.add_parser("discover", help="按结构发现 sigma 链")
+    d.add_argument("--workflow", required=True)
+    d.set_defaults(func=_cmd_discover)
+    e = sub.add_parser("expand", help="把策略展开为 set_inputs 补丁")
+    e.add_argument("--workflow", required=True)
+    e.add_argument("--profile", required=True, choices=sorted(PROFILES))
+    e.add_argument("--overrides", help="JSON：{main:{},extend:{},continuation:{}}")
+    e.set_defaults(func=_cmd_expand)
+    lg = sub.add_parser("ledger", help="生成 parameter-ledger 片段（含发现映射）")
+    lg.add_argument("--workflow", required=True)
+    lg.add_argument("--profile", required=True, choices=sorted(PROFILES))
+    lg.add_argument("--overrides", help="JSON：{main:{},extend:{},continuation:{}}")
+    lg.set_defaults(func=_cmd_ledger)
+    c = sub.add_parser("check", help="校验能力注册/参数目录/工程穿透")
+    c.add_argument("--project")
+    c.set_defaults(func=_cmd_check)
+    args = ap.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

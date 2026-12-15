@@ -610,6 +610,69 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
                               f"{strategy or 'single_pass'} 上限 {limit:g}s")
 
 
+def apply_sigma_schedule(root: Path, cfg: dict, errors: list[str],
+                         warnings: list[str], source_fields: dict) -> None:
+    """sampling.sigma_schedule → parameter-ledger 片段（能力 C1→C5 全链）。
+
+    声明（导演意图）在 cfg["sampling"]["sigma_schedule"]；节点映射由
+    tools/sigma_schedule.py 按工作流**结构**发现（不猜节点号）；生成结果并入
+    cfg["parameters"]，构建期 parameter_ledger.verify 会再核对节点/字段真实存在。
+    任何一层校验失败都进 errors，绝不静默丢弃。
+    """
+    sigma = (cfg.get("sampling") or {}).get("sigma_schedule")
+    if not isinstance(sigma, dict):
+        return
+    profile = sigma.get("profile")
+    try:
+        import sigma_schedule as ss
+    except ImportError:
+        errors.append("sampling.sigma_schedule 已声明但 tools/sigma_schedule.py 不可加载")
+        return
+    if profile not in ss.PROFILES:
+        errors.append(f"sampling.sigma_schedule.profile 非法：{profile!r}；"
+                      f"可用 {sorted(ss.PROFILES)}")
+        return
+    # 定位视频工作流文件（source 或 file；skillpack:// 指向包内）
+    target = next((w for w in cfg.get("workflows") or []
+                   if isinstance(w, dict) and w.get("file") == cfg.get("video_workflow")),
+                  next((w for w in cfg.get("workflows") or [] if isinstance(w, dict)), None))
+    if not target:
+        errors.append("sampling.sigma_schedule 找不到承载它的 workflows 条目")
+        return
+    src = target.get("source") or ""
+    if src.startswith("skillpack://"):
+        wf_path = REPO / str(src)[len("skillpack://"):]
+    else:
+        wf_path = root / str(target.get("file") or src)
+    if not wf_path.is_file():
+        warnings.append(f"sampling.sigma_schedule 暂缓：工作流文件尚不存在（{wf_path}）；"
+                        "工作流落盘后重新运行 config generate")
+        return
+    try:
+        ledger = ss.ledger(wf_path, profile, sigma.get("overrides"))
+    except ss.SigmaError as exc:
+        errors.append(f"sampling.sigma_schedule 校验失败：{exc}")
+        return
+    params = cfg.setdefault("parameters", {"schema_version": "parameter-ledger/v1"})
+    if params.get("schema_version") != "parameter-ledger/v1":
+        errors.append("cfg.parameters 已存在但不是 parameter-ledger/v1；"
+                      "sigma 片段不与旧格式混写")
+        return
+    defs = params.setdefault("definitions", {})
+    conflicts = sorted(set(defs) & set(ledger["definitions"]))
+    if conflicts:
+        errors.append(f"sigma 参数与现有账本定义冲突：{conflicts}；"
+                      "同一参数只能有一个权威映射")
+        return
+    defs.update(ledger["definitions"])
+    proj = params.setdefault("project", {})
+    proj.update(ledger["project"])
+    params["sigma_trace"] = ledger["sigma_trace"]
+    source_fields["parameters.sigma_schedule"] = (
+        f"sampling.sigma_schedule profile={profile}（tools/sigma_schedule.py 结构发现，"
+        f"图签名 {ledger['sigma_trace']['graph_signature']}）")
+
+
 def apply_segment_overrides(cfg: dict, segments: list[dict], source: str) -> int:
     """逐段事实写进 overrides；build 不会自动合并 segment-plan 的其他键。"""
     sc = cfg.setdefault("scenes", {})
@@ -697,6 +760,7 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
                           "先由工作流分析得到节点映射并显式写入，生成器不复制示例")
         if not cfg.get("capabilities"):
             warnings.append("ComfyUI 工程未声明 capabilities；构建期会按工作流静态推导")
+        apply_sigma_schedule(root, cfg, errors, warnings, source_fields)
         source_fields["workflows"] = "现有配置（显式工作流事实）"
         source_fields["video_map"] = "现有配置（显式节点映射）"
 
