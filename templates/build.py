@@ -976,6 +976,93 @@ def _upstream_classes(graph: dict, node_id: str, seen=None) -> set[str]:
     return out
 
 
+def _upstream_nodes(graph: dict, node_id: str, seen=None) -> dict[str, dict]:
+    """向上游遍历，返回 id→node，用于检查引导帧的取帧/加噪链。"""
+    seen = seen or set()
+    if node_id in seen or node_id not in graph:
+        return {}
+    seen.add(node_id)
+    node = graph[node_id] or {}
+    out = {str(node_id): node}
+    for v in (node.get("inputs") or {}).values():
+        up = _link_node(v)
+        if up:
+            out.update(_upstream_nodes(graph, up, seen))
+    return out
+
+
+GUIDE_SEQ_MIN_FRAMES = 22
+
+
+def _int_literal(value):
+    """只认字面量整数；连到 PrimitiveInt 的输入返回 None（无法在构建期断言）。"""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and float(value).is_integer():
+        return int(value)
+    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        return int(value.strip())
+    return None
+
+
+def _guide_frame_chain_errors(graph: dict, nodes: dict[str, dict], image_link: str,
+                             label: str, aid: str) -> list[str]:
+    """引导帧必须是「上一段尾部 ≥22 帧序列 + 加噪」，不是一张尾帧也不是 5 帧。
+
+    官方长视频工作流的写法是 VHS_LoadVideo → GetImageRangeFromBatch[-1,22]
+    → ImageAddNoise(0.2–0.5) → AddGuide.image。只喂单帧/5 帧时批次会被 17k+5 网格
+    压到最小档，模型在接缝处重新起姿；不加噪则帧复制的高光过渡偏亮偏油。
+    """
+    errs: list[str] = []
+    frames = 0
+    range_found = False
+    for nid, n in nodes.items():
+        ct = str((n or {}).get("class_type") or "")
+        ins = (n or {}).get("inputs") or {}
+        if "GetImageRangeFromBatch" in ct:
+            range_found = True
+            nf = _int_literal(ins.get("num_frames"))
+            if nf is not None:
+                frames = max(frames, nf)
+        elif "VHS_LoadVideo" in ct:
+            cap = _int_literal(ins.get("frame_load_cap"))
+            if cap is not None:
+                frames = max(frames, cap)
+    if frames < GUIDE_SEQ_MIN_FRAMES:
+        got = f"取到 {frames} 帧" if frames else "没有可判定的帧数"
+        errs.append(
+            f"{label}: MiniMaxH3AddGuide#{aid} 的引导帧不足 {GUIDE_SEQ_MIN_FRAMES} 帧（{got}）；"
+            f"image 链要用 VHS_LoadVideo 载上一段尾部 {GUIDE_SEQ_MIN_FRAMES} 帧，"
+            f"再经 GetImageRangeFromBatch(start_index=-1, num_frames={GUIDE_SEQ_MIN_FRAMES})。"
+            "只喂一张尾帧或 5 帧会在 17k+5 网格上被压到最小档，接缝处重新起姿"
+            "（references/generation-continuity-policy.md §5）")
+    short_caps = []
+    for nid, n in nodes.items():
+        if "VHS_LoadVideo" not in str((n or {}).get("class_type") or ""):
+            continue
+        cap = _int_literal(((n or {}).get("inputs") or {}).get("frame_load_cap"))
+        if cap and 0 < cap < GUIDE_SEQ_MIN_FRAMES:
+            short_caps.append(f"{nid}={cap}")
+    if short_caps:
+        errs.append(
+            f"{label}: MiniMaxH3AddGuide#{aid} 的 VHS_LoadVideo 只载了 {', '.join(short_caps)} 帧，"
+            f"尾部再取 {GUIDE_SEQ_MIN_FRAMES} 帧也是空的；把 frame_load_cap 设为 0（整段解码）"
+            "再用取帧节点取尾")
+    if not any("ImageAddNoise" in str((n or {}).get("class_type") or "") for n in nodes.values()):
+        errs.append(
+            f"{label}: MiniMaxH3AddGuide#{aid} 的引导帧没有过 ImageAddNoise（建议 strength 0.2–0.5）；"
+            "纯帧复制的高光过渡偏亮偏油，接缝会显脏。看得到的上游："
+            f"{sorted({str((n or {}).get('class_type') or '') for n in nodes.values()})}")
+    if not range_found:
+        errs.append(
+            f"{label}: MiniMaxH3AddGuide#{aid} 的引导链没有 GetImageRangeFromBatch；"
+            f"尾 {GUIDE_SEQ_MIN_FRAMES} 帧要由取帧节点取出（start_index=-1），"
+            "不要指望 VHS 的 skip 参数自己凑对你的段长（R-005）")
+    return errs
+
+
 def addguide_policy_errors(scene: dict, scenes: list[dict], label: str) -> list[str]:
     """AddGuide 的政策合同：同一不中断镜头 → 共享 shot_id、总时长 >15 秒。
 
@@ -1053,6 +1140,9 @@ def addguide_wiring_errors(graph: dict | None, label: str) -> list[str]:
                 errs.append(f"{label}: MiniMaxH3AddGuide#{aid} 的 image 上游没有 VHS_LoadVideo "
                             f"（实际上游：{sorted(c for c in up if c)}）；这看起来是末帧图片输入，"
                             "不是真正接通的视频引导")
+            else:
+                errs.extend(_guide_frame_chain_errors(
+                    graph, _upstream_nodes(graph, image_link), image_link, label, aid))
     if not any("MiniMaxH3ReferenceToVideo" in str((n or {}).get("class_type") or "")
                for n in graph.values()):
         errs.append(f"{label}: 工作流缺少 MiniMaxH3ReferenceToVideo，AddGuide 无法形成 H3 引导条件")

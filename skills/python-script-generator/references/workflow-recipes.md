@@ -51,6 +51,16 @@
 - 验证：`--check` 通过；图内连线 LoadVideo→Range→ref 槽可达；提示词不给该参考 <Picture> 标号（同引导帧惯例）
 - 首次实证：2026-12-06，EP1 S04–S06（`wf_kf`，32 节点）
 
+### R-005：AddGuide 尾 22 帧 + 加噪续接（官方长视频口径）
+- 触发签名：段级 `addguide: true`，需要真正不中断的跨段镜头；或接缝出现“重复一小段 + 发亮发油”的观感
+- 前置：VideoHelperSuite（`VHS_LoadVideo`）、KJNodes（`GetImageRangeFromBatch`）、ComfyUI 内置 `ImageAddNoise`、`MiniMaxH3AddGuide`；上一段成片已落盘
+- 修改：派生工作流加三节点——`VHS_LoadVideo`（`video`=上一段产物占位、`format=None`、`frame_load_cap=0` 整段解码、`skip_first_frames=0`）→ `GetImageRangeFromBatch`（`start_index=-1`、`num_frames=22`）→ `ImageAddNoise`（`seed=567`、`strength=0.5`，0.2–0.5 可调）→ `MiniMaxH3AddGuide.image`，`frame_idx=0`。现成入口：`python tools/enable_continue_chain.py <ui.json> --group 续接 --out <api.json>`，转换时自动补这两个节点
+- 为什么是 22：`MiniMaxH3AddGuide` 的图像批次向下取整到 `17k+5` 网格（5/22/39…）；22 是网格上第一个能承载“尾段连续动作”的档位，比 5 帧更不容易在接缝处顶出换姿
+- 为什么加噪：纯帧复制会让续接首部偏亮偏滑（俗称油腻）；0.2–0.5 的噪声能压住这种“过度干净”的高光过渡
+- 交付口径：这 22 帧是上一段的复刻，属于重复内容，**出片后不进成片**——剪辑/合并阶段按段头裁掉 22 帧再拼，不在生成端裁（生成端裁会破坏音频与帧数对齐）
+- 验证：API 里 `AddGuide.image` 的可达上游必须依次经过 `ImageAddNoise → GetImageRangeFromBatch → VHS_LoadVideo`，三段节点都在且未 bypass；`BasicGuider.conditioning` 接 `AddGuide`。构建与 Runner 都硬校验这条（`addguide_wiring_errors()`），不足 22 帧/没加噪/VHS 被截帧直接失败
+- 首次实证：2026-12-15，CF 舞蹈 13 段接力（对照官方 `H3-官方长视频` 工作流的 22 帧 + 加噪写法）
+
 ## 回写规则
 
 1. **时机**：改造后的工作流**测试通过**即登记（转换 0 警告 + 输出/槽位结构正确 + `--check` 通过）；不必等真实出片。执行失败或结构不完整的不进。

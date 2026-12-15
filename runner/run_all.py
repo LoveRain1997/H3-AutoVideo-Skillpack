@@ -3195,6 +3195,146 @@ def _api_upstream_classes(graph, node_id, seen=None):
     return out
 
 
+def _api_upstream_nodes(graph, node_id, seen=None):
+    seen = seen or set()
+    if node_id in seen or node_id not in graph:
+        return {}
+    seen.add(node_id)
+    node = graph.get(node_id) or {}
+    out = {str(node_id): node}
+    for v in (node.get("inputs") or {}).values():
+        up = _api_link_node(v)
+        if up:
+            out.update(_api_upstream_nodes(graph, up, seen))
+    return out
+
+
+GUIDE_SEQ_MIN_FRAMES = 22
+
+
+def _api_int_literal(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and float(value).is_integer():
+        return int(value)
+    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        return int(value.strip())
+    return None
+
+
+def _guide_frame_chain_errors(nodes, label, aid):
+    """引导帧必须是上一段尾部 ≥22 帧序列并过加噪；单帧或 5 帧在 17k+5 网格上会被压到最小档。"""
+    errs = []
+    frames = 0
+    range_found = False
+    for nid, n in (nodes or {}).items():
+        ct = str((n or {}).get("class_type") or "")
+        ins = (n or {}).get("inputs") or {}
+        if "GetImageRangeFromBatch" in ct:
+            range_found = True
+            nf = _api_int_literal(ins.get("num_frames"))
+            if nf is not None:
+                frames = max(frames, nf)
+        elif "VHS_LoadVideo" in ct:
+            cap = _api_int_literal(ins.get("frame_load_cap"))
+            if cap is not None:
+                frames = max(frames, cap)
+    if frames < GUIDE_SEQ_MIN_FRAMES:
+        got = f"取到 {frames} 帧" if frames else "没有可判定的帧数"
+        errs.append(f"{label}: AddGuide#{aid} 的引导帧不足 {GUIDE_SEQ_MIN_FRAMES} 帧（{got}）；"
+                    f"要用 VHS_LoadVideo 载上一段尾部 {GUIDE_SEQ_MIN_FRAMES} 帧再经 "
+                    f"GetImageRangeFromBatch(-1, {GUIDE_SEQ_MIN_FRAMES})")
+    short_caps = []
+    for nid, n in (nodes or {}).items():
+        if "VHS_LoadVideo" not in str((n or {}).get("class_type") or ""):
+            continue
+        cap = _api_int_literal(((n or {}).get("inputs") or {}).get("frame_load_cap"))
+        if cap and 0 < cap < GUIDE_SEQ_MIN_FRAMES:
+            short_caps.append(f"{nid}={cap}")
+    if short_caps:
+        errs.append(f"{label}: VHS_LoadVideo 只载了 {', '.join(short_caps)} 帧，"
+                    f"尾部再取 {GUIDE_SEQ_MIN_FRAMES} 帧也是空的；把 frame_load_cap 设为 0"
+                    "（整段解码）再用取帧节点取尾")
+    if not any("ImageAddNoise" in str((n or {}).get("class_type") or "") for n in (nodes or {}).values()):
+        errs.append(f"{label}: AddGuide#{aid} 的引导帧没有过 ImageAddNoise（0.2–0.5）；"
+                    "纯帧复制的接缝会偏亮偏油")
+    if not range_found:
+        errs.append(f"{label}: AddGuide#{aid} 的引导链没有 GetImageRangeFromBatch；"
+                    f"尾 {GUIDE_SEQ_MIN_FRAMES} 帧必须由取帧节点取出（start_index=-1）")
+    return errs
+
+
+def wire_guide_frame_chain(graph, num_frames=None, seed=567, strength=0.5):
+    """把 AddGuide 的 image 链改写成「上一段尾部 N 帧 + 加噪」，返回改动说明。
+
+    官方长视频口径：VHS_LoadVideo（整段解码）→ GetImageRangeFromBatch(start=-1, N)
+    → ImageAddNoise(0.2–0.5) → AddGuide.image。这里只做结构改写，不动 VHS 的
+    skip/cap（那两个参数一动就变成裁头，不是取尾）。改不动时返回空列表，交给
+    addguide_wiring_errors 报错，不猜结构。
+    """
+    frames = int(num_frames or GUIDE_SEQ_MIN_FRAMES)
+    changed = []
+    guides = [nid for nid, n in (graph or {}).items()
+              if "MiniMaxH3AddGuide" in str((n or {}).get("class_type") or "")]
+    for aid in guides:
+        ins = (graph.get(aid) or {}).setdefault("inputs", {})
+        src = _api_link_node(ins.get("image"))
+        if not src or src not in graph:
+            continue
+        nodes = _api_upstream_nodes(graph, src)
+        if not any("VHS_LoadVideo" in str((n or {}).get("class_type") or "")
+                   for n in nodes.values()):
+            continue                      # 图片输入不是视频引导，交给校验报错
+        leaf = src
+        if "ImageAddNoise" in str((graph.get(leaf) or {}).get("class_type") or ""):
+            up = _api_link_node(((graph.get(leaf) or {}).get("inputs") or {}).get("image"))
+            if not up or up not in graph:
+                continue
+            leaf = up
+        if "GetImageRangeFromBatch" in str((graph.get(leaf) or {}).get("class_type") or ""):
+            rng = leaf
+            graph[rng].setdefault("inputs", {})
+            graph[rng]["inputs"]["start_index"] = -1
+            graph[rng]["inputs"]["num_frames"] = frames
+        else:
+            rng = f"{leaf}_rng"
+            graph[rng] = {"class_type": "GetImageRangeFromBatch",
+                          "inputs": {"images": [leaf, 0], "start_index": -1,
+                                     "num_frames": frames}}
+            changed.append(f"新增取帧节点 {rng}（-{frames} 帧）")
+        noise = f"{rng}_noise"
+        if "ImageAddNoise" in str((graph.get(noise) or {}).get("class_type") or ""):
+            graph[noise]["inputs"] = {"image": [rng, 0], "seed": seed, "strength": strength}
+        else:
+            graph[noise] = {"class_type": "ImageAddNoise",
+                            "inputs": {"image": [rng, 0], "seed": seed, "strength": strength}}
+            changed.append(f"新增加噪节点 {noise}（seed {seed} / strength {strength}）")
+        if ins.get("image") != [noise, 0]:
+            ins["image"] = [noise, 0]
+            changed.append(f"AddGuide#{aid}.image → {noise}")
+        # VHS 要是被截成几帧，取尾就取空了：引导链上的解码节点一律整段解码
+        for nid, n in nodes.items():
+            if "VHS_LoadVideo" not in str((n or {}).get("class_type") or ""):
+                continue
+            vins = graph[nid].setdefault("inputs", {})
+            if vins.get("format") in ("AnimateDiff", "video"):
+                vins["format"] = "None"
+            cap = _api_int_literal(vins.get("frame_load_cap"))
+            skip = _api_int_literal(vins.get("skip_first_frames"))
+            touched = False
+            if cap is not None and cap != 0:
+                vins["frame_load_cap"] = 0
+                touched = True
+            if skip:
+                vins["skip_first_frames"] = 0
+                touched = True
+            if touched:
+                changed.append(f"VHS#{nid} 整段解码（frame_load_cap 0 / skip 0）")
+    return changed
+
+
 def addguide_wiring_errors(graph, label):
     """确认 AddGuide 不是旁路节点：conditioning 进实际 guider/sampler，image 上游来自视频。"""
     if not isinstance(graph, dict) or not graph:
@@ -3228,6 +3368,9 @@ def addguide_wiring_errors(graph, label):
             if not any("VHS_LoadVideo" in c for c in up):
                 errs.append(f"{label}: AddGuide#{aid} 的 image 上游没有 VHS_LoadVideo；"
                             "这看起来是末帧图片输入，不是真正的视频引导")
+            else:
+                errs.extend(_guide_frame_chain_errors(
+                    _api_upstream_nodes(graph, image_link), label, aid))
     return errs
 
 
