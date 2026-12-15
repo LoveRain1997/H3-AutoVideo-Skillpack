@@ -1,0 +1,88 @@
+{
+  "schema_version": "workflow-profile/v1",
+  "id": "cf.h3.pih3_1_5_dwd",
+  "revision": "1.0.0",
+  "lifecycle": "candidate",
+  "_note": "草案。上游 pi-H3 工作流原件未随包（本仓库找不到 pi_h3*DWD*.json），且 Subgraph 必须先递归展开；在拿到原件与 API 展开产物前，本 Profile 只能保持 candidate，不得据此宣称首尾帧或运行时可用。",
+  "engine": {
+    "id": "comfyui",
+    "compatibility_ref": "references/engine-capability-contract.md"
+  },
+  "artifacts": {
+    "source": {
+      "kind": "comfyui_ui",
+      "file": "UPSTREAM_NOT_BUNDLED/pi-h3-1_5-DWD.json",
+      "sha256": null
+    },
+    "derivation": {
+      "tool": "tools/workflow-tools/ui_to_api.py",
+      "recursive_subgraphs": true,
+      "version": "pending"
+    }
+  },
+  "signature": {
+    "algorithm": "canonical_workflow_graph",
+    "version": "1",
+    "value": "PENDING_SOURCE_NOT_BUNDLED"
+  },
+  "model_compatibility": {
+    "profiles": ["pih3-1.5-dwd-2step", "pih3-1.5-dwd-4step"],
+    "restriction_notes": [
+      "1.0 与 1.5 Adapter 不通用",
+      "pi-H3 不具备完整 Ref2VA 多参考能力，不能代替 cf.h3.ref2va.standard",
+      "DWD Decode 不等于普通 Video VAE 解码",
+      "CF 与 Tela 1.5 状态均为 documented，没有真机出片证据",
+      "Windowed Long Video 支持为 unsupported"
+    ]
+  },
+  "capability_realization": [
+    {
+      "capability_id": "video.h3.fl2va",
+      "status": "partial",
+      "note": "上游声称 First Frame + Last Frame 可输入，但原图两个 LoadImage 默认 bypass；未递归展开并验证输入可达前，不得标 supported"
+    },
+    {
+      "capability_id": "video.h3.ref2va",
+      "status": "unsupported"
+    }
+  ],
+  "interface": {
+    "inputs": [
+      {
+        "id": "first_frame",
+        "required": false,
+        "binding_ref": "PENDING_SUBGRAPH_EXPANSION"
+      },
+      {
+        "id": "last_frame",
+        "required": false,
+        "binding_ref": "PENDING_SUBGRAPH_EXPANSION"
+      }
+    ],
+    "outputs": []
+  },
+  "dependencies": {
+    "custom_nodes": [
+      {"node_type": "piFlow Sampler", "version": "pending"},
+      {"node_type": "DWD Decode", "version": "pending"}
+    ]
+  },
+  "compatibility": {
+    "execution_strategies": ["independent_segment_generation"],
+    "recipe_refs": [],
+    "not_supported_strategies": ["cf.addguide_continuation", "tela.windowed_long_video"]
+  },
+  "parameters": {
+    "mapping_ref": "parameter-ledger/v1",
+    "catalog_ref": "parameter-catalog/v1"
+  },
+  "evidence": {
+    "static_analysis": {
+      "level": "documented",
+      "ref": "reports/pi-h3-1.5-benchmark-2026-12-13.md"
+    },
+    "build": {"level": "unknown"},
+    "runtime": {"level": "unknown"},
+    "visual": {"level": "unknown"}
+  }
+}

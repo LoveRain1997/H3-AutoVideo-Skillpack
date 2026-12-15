@@ -69,7 +69,7 @@ workflow_profile:
     value: <规范化执行图签名>
 
   model_compatibility:
-    profiles: [h3-ref2va-standard]   # 只引用 Model Profile ID，不复制权重细节
+    profiles: [h3-ref2va-int8]       # 真实 ID 见 references/model-profiles/catalog.json；只引用，不复制权重细节
 
   capability_realization:            # 能力支持状态与证据等级分开
     - capability_id: video.h3.ref2va

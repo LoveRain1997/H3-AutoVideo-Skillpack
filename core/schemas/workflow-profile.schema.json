@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "workflow-profile",
+  "description": "Workflow Profile 合同（workflow-profile/v1）。描述一个具体工作流实现的稳定身份、源与可执行产物、输入输出绑定、依赖、能力和证据。与 workflow-analysis.schema.json 分工：后者描述一次分析产物，本 Schema 描述长期存在的工作流实现合同。Model Profile / DICI 能力 / Execution Strategy / Recipe 一律按 ID 引用，不复制定义。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "revision",
+    "lifecycle",
+    "engine",
+    "artifacts",
+    "signature",
+    "model_compatibility",
+    "capability_realization",
+    "interface",
+    "compatibility",
+    "parameters",
+    "evidence"
+  ],
+  "properties": {
+    "schema_version": { "const": "workflow-profile/v1" },
+    "id": {
+      "type": "string",
+      "pattern": "^(cf|tela)\\.[a-z0-9_]+(\\.[a-z0-9_]+)+$",
+      "description": "稳定身份。换图才换 ID；修绑定提 revision；换权重不改 ID。"
+    },
+    "revision": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "lifecycle": { "enum": ["candidate", "active", "deprecated"] },
+    "_note": { "type": "string" },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "enum": ["comfyui", "tela"] },
+        "compatibility_ref": { "type": "string" }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "properties": {
+        "source": { "$ref": "#/$defs/artifact" },
+        "executable": { "$ref": "#/$defs/artifact" },
+        "derivation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tool"],
+          "properties": {
+            "tool": { "type": "string" },
+            "version": { "type": "string" },
+            "recursive_subgraphs": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "version", "value"],
+      "properties": {
+        "algorithm": { "const": "canonical_workflow_graph" },
+        "version": { "type": "string" },
+        "value": { "type": "string", "minLength": 8 }
+      }
+    },
+    "model_compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profiles"],
+      "properties": {
+        "profiles": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "引用 references/model-profiles/catalog.json 的真实 ID"
+        },
+        "restriction_notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "capability_realization": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["capability_id", "status"],
+        "properties": {
+          "capability_id": { "type": "string" },
+          "status": { "enum": ["supported", "partial", "unsupported", "unknown"] },
+          "evidence_ref": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "interface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputs"],
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/binding" }
+        },
+        "outputs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/binding" }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "custom_nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["node_type"],
+            "properties": {
+              "package": { "type": "string" },
+              "node_type": { "type": "string" },
+              "version": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["execution_strategies"],
+      "properties": {
+        "execution_strategies": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "recipe_refs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "引用 workflow-recipes.md 的已验证变换 ID（如 R-005），不复制步骤"
+        },
+        "not_supported_strategies": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mapping_ref", "catalog_ref"],
+      "properties": {
+        "mapping_ref": { "type": "string" },
+        "catalog_ref": { "type": "string" }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["static_analysis", "build", "runtime", "visual"],
+      "properties": {
+        "static_analysis": { "$ref": "#/$defs/evidence" },
+        "build": { "$ref": "#/$defs/evidence" },
+        "runtime": { "$ref": "#/$defs/evidence" },
+        "visual": { "$ref": "#/$defs/evidence" }
+      }
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "file"],
+      "properties": {
+        "kind": {
+          "enum": ["comfyui_ui", "comfyui_api", "tela_profile_template"],
+          "description": "承认 CF UI / CF API / Tela 模板三种实际产物类型"
+        },
+        "file": { "type": "string" },
+        "sha256": {
+          "type": ["string", "null"],
+          "pattern": "^([0-9a-f]{64})?$",
+          "description": "未取得原件/未固定产物时写 null；不得用 PENDING_* 伪装成哈希"
+        }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string" },
+        "required": { "type": "boolean" },
+        "multiplicity": { "enum": ["single", "multiple"] },
+        "media_type": { "type": "string" },
+        "binding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["node_id", "field"],
+          "properties": {
+            "node_id": { "type": ["string", "integer"] },
+            "field": { "type": "string" }
+          }
+        },
+        "binding_ref": { "type": "string" }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level"],
+      "properties": {
+        "level": {
+          "enum": ["documented", "static_verified", "build_verified",
+                  "runtime_verified", "visual_verified", "unknown"]
+        },
+        "ref": { "type": "string" },
+        "tested_at": { "type": "string" },
+        "repository_commit": { "type": "string" },
+        "environment": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "engine_version": { "type": "string" },
+            "model_profile": { "type": "string" }
+          }
+        },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}

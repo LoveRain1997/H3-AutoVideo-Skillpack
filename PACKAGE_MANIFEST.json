@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 723,
+  "file_count": 732,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -486,6 +486,11 @@
       "sha256": "982e9dcaa0b82a5edda68980d9a198b6e47260848d962cd360e60c3586f85285"
     },
     {
+      "path": "core/schemas/workflow-profile.schema.json",
+      "bytes": 7473,
+      "sha256": "47c30c986403240fb16843bf14042373ed347a87f65513d29f52a85f59e619ac"
+    },
+    {
       "path": "dance-quality-system/README.md",
       "bytes": 11967,
       "sha256": "44896bcb99ba599af480d9f89ca917ad9932b0ad181ae142d7a6f85c9c863e44"
@@ -774,6 +779,36 @@
       "path": "launcher/entry.py",
       "bytes": 7998,
       "sha256": "d8bcd8e50363e8ed60587445e1819a64410623ac26ba04767851b95d953fcb6a"
+    },
+    {
+      "path": "profiles/README.md",
+      "bytes": 2007,
+      "sha256": "1f1ec9339d8309583bc60c3773c587fc5cab319f70e33d039f428739356f9e98"
+    },
+    {
+      "path": "profiles/strategies/cf.addguide_continuation.json",
+      "bytes": 1382,
+      "sha256": "80f95df5f11c35d58819665cd677dd1505a6aff4e644fff25ed1fb8e6ed7482a"
+    },
+    {
+      "path": "profiles/strategies/tela.windowed_long_video.json",
+      "bytes": 1145,
+      "sha256": "caa92263939a0a28dee3122b64f41f442ef350903b1a48bcc70e01cdfe23559e"
+    },
+    {
+      "path": "profiles/workflows/cf.h3.pih3_1_5_dwd.json",
+      "bytes": 2763,
+      "sha256": "5f093851128aa08994834bcf11f7a95e9451eac147087ed1f943105918391f50"
+    },
+    {
+      "path": "profiles/workflows/cf.h3.ref2va.standard.json",
+      "bytes": 2982,
+      "sha256": "84298067dc16717022ddb9a9297d27f0c0d9a974a8612a7c1fbc6dfe1b9c01d8"
+    },
+    {
+      "path": "profiles/workflows/tela.h3.ref2va.json",
+      "bytes": 2111,
+      "sha256": "2da4e3ef1e8c50799f696a15cea1211caa105a7a8fdf3d57cea74a8974517dbb"
     },
     {
       "path": "pytest.ini",
@@ -1317,8 +1352,8 @@
     },
     {
       "path": "reports/workflow-profile-execution-strategy-spec.md",
-      "bytes": 8485,
-      "sha256": "ec730b0a49ae58dd43c0480dd9b80d8291cdffc19d305572ce778824f0c5e68e"
+      "bytes": 11954,
+      "sha256": "f475b96ac2551706a5bd6691ba76c02da2515d331a33925981b92bc973e4d33d"
     },
     {
       "path": "requirements-dev.txt",
@@ -2796,6 +2831,11 @@
       "sha256": "43a3cf67f0cf83384a915ef2faee40bf8523f3d957155098db3aede1518a77e3"
     },
     {
+      "path": "tests/test_workflow_profile.py",
+      "bytes": 5661,
+      "sha256": "4253554917ab71bd0fef1d76822fd8fee856076e4c43c38724f8349f9f32b7aa"
+    },
+    {
       "path": "tools/absorb_reference_workflows.py",
       "bytes": 15735,
       "sha256": "8c70ee9fe04c01d54800736a6807fc1f195487cbf9341202b5dd3055bf2f4a06"
@@ -3619,6 +3659,11 @@
       "path": "tools/workflow-tools/ui_to_api.py",
       "bytes": 15682,
       "sha256": "4ade7400b8d2c1f230f521e29d30e1b6a194111c08199cb79b03027874a73cc0"
+    },
+    {
+      "path": "tools/workflow_profile.py",
+      "bytes": 10040,
+      "sha256": "86826ffbdb0cae965a7b9be4818d44495b4477449e01c52d7d56b22eb7703e90"
     }
   ],
   "package_version": "0.29.0"
