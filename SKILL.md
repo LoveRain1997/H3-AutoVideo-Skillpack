@@ -7,6 +7,8 @@ description: 统一创作 Skillpack（故事开发 + 舞蹈 MV + 短剧视频 + 
 
 > **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再由 `skills/intent-router/SKILL.md` 分流到对应任务路线。三条边界、产品原则、流程完整性与执行授权、G1/G2/G3 硬交付都写在它的首屏；阶段门禁只走公开入口 `python scripts/h3av.py`（inspect / check / build / run），不直接调内部模块；提示词由主窗口亲自写、禁止子代理代写的制度以 `core/quality/director-sovereignty.md` 为唯一权威源。**本文件只是能力与边界的索引，各专题正文只存在于对应文件里，不重复抄写。** 违反首读顺序 = 本次任务不合格。
 
+执行分支与可修改参数见 [按目标选择入口](USAGE.md#按目标选择入口)。只读查看用 `inspect`，审核前用 `reading open --content` 获取完整依据。工程中 `project run --dry-run` 到试构建为止，`run --preflight-only` 到执行前检查为止。实际生成须有用户授权。
+
 ## 用户环境门（跨 Agent，普通 Skill 独立可用）
 
 **任何宿主**（普通 Agent Skill / DSH / Codex / Claude Code）首次调用本 Skill 时，先跑一次：

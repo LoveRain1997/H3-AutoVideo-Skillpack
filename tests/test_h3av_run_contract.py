@@ -65,3 +65,72 @@ def test_existing_project_runner_is_the_entry(tmp_path, monkeypatch):
     assert seen
     assert Path(seen[0][0][0]) == runner
     assert seen[0][1]["cwd"] == project
+
+
+def test_preflight_never_calls_runner_and_run_keeps_overrides(tmp_path, monkeypatch):
+    project = _project(tmp_path / "preview")
+    _patch_gates(monkeypatch)
+    (project / "run_all.py").write_text("# stub", encoding="utf8")
+    args = _args(project)
+    args.extra = ["--", "--segments", "S03", "--megapixels", "1.2"]
+    args.preflight_only = True
+    calls = []
+    monkeypatch.setattr(h3av, "_gate_run_tool",
+                        lambda *a, **k: (calls.append(a) or (0, "", "")))
+    assert h3av.cmd_run(args) == 0
+    assert not calls
+    args.preflight_only = False
+    assert h3av.cmd_run(args) == 0
+    assert list(calls[0][1:]) == args.extra[1:]
+
+
+def test_project_run_stops_before_unverified_scripts(tmp_path):
+    import subprocess
+    import sys
+
+    project = _project(tmp_path / "no-receipt")
+    marker = project / "entered"
+    for rel in ("task/build.py", "run_all.py"):
+        (project / rel).write_text("from pathlib import Path\nPath('entered').touch()", encoding="utf8")
+    for flags in ([], ["--generate-only"], ["--dry-run"]):
+        result = subprocess.run([sys.executable, "-X", "utf8", str(REPO / "scripts/h3av.py"),
+                                 "project", "run", str(project), *flags],
+                                capture_output=True, text=True, encoding="utf8")
+        assert result.returncode != 0
+        assert "E_READING_RECEIPT_MISSING" in result.stdout
+        assert not marker.exists()
+
+
+def test_alternate_config_uses_its_own_capabilities(tmp_path, monkeypatch):
+    project = _project(tmp_path / "alternate")
+    _patch_gates(monkeypatch)
+    (project / "run_all.py").write_text("# stub", encoding="utf8")
+    view = {"mode": "dance", "engine": "tela", "continuity_capabilities": {"active": False}}
+    (project / "project.alt.json").write_text(json.dumps(view), encoding="utf8")
+    seen = []
+    monkeypatch.setattr(h3av, "capability_gate", lambda root, view: seen.append(view) or [])
+    args = _args(project)
+    args.extra = ["--", "--config=project.alt.json"]
+    args.preflight_only = True
+    assert h3av.cmd_run(args) == 0
+    assert seen == [view]
+
+
+def test_managed_templates_check_skill_before_bootstrap(tmp_path):
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    project = _project(tmp_path / "managed")
+    (project / "project.manifest.json").write_text('{"mode":"dance"}', encoding="utf8")
+    (project / "task/build-config.json").write_text(
+        '{"schema":"build-config/v1","mode":"dance","engine":"tela"}', encoding="utf8")
+    for source, target in (("templates/build.py", "task/build.py"), ("runner/run_all.py", "run_all.py")):
+        shutil.copyfile(REPO / source, project / target)
+        result = subprocess.run([sys.executable, "-X", "utf8", str(project / target)],
+                                cwd=project, env=dict(os.environ, H3_SKILLPACK_ROOT=str(REPO)),
+                                capture_output=True, text=True, encoding="utf8")
+        assert result.returncode != 0
+        assert "E_READING_RECEIPT_MISSING" in result.stdout
+        assert not (project / ".venv").exists()

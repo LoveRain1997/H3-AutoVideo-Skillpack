@@ -57,6 +57,16 @@ class LedgerTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_new_project_requires_complete_ledger(self):
+        (self.root / "project.manifest.json").write_text(
+            json.dumps({"require_prompt_ledger": True}), encoding="utf8")
+        receipt(self.root, [full_entry(rel) for rel in REQUIRED])
+        self.assertIn("E_AUDIT_LEDGER_MISSING", codes(pal.audit(self.root, ROUTE, "PASS")))
+        rows = [f"| {rel} | DONE | task/design.md | |" for rel in REQUIRED]
+        self.assertIn("E_AUDIT_REQUIRED_READING",
+                      codes(pal.audit(self.root, ROUTE, ledger(*rows[1:]))))
+        self.assertEqual(pal.audit(self.root, ROUTE, ledger(*rows)), [])
+
     def test_missing_ledger_is_a_note_not_a_block(self):
         """旧回执没有台账：只提示，不拦。否则历史工程会一夜之间全红。"""
         issues = pal.audit(self.root, ROUTE, "# audit\n\n## G1 — Design Readiness\n")

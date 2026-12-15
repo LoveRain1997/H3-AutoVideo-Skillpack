@@ -1,5 +1,24 @@
 # H3 AutoVideo Skillpack 使用教程
 
+## 按目标选择入口
+
+下面命令在 Skillpack 根目录执行，`P` 代表工程路径。带空格的路径加双引号。
+
+| 目标 | 命令 | 结束位置 |
+|---|---|---|
+| 查看工程 | `python scripts/h3av.py inspect --project P` | 显示路线、阶段、配置、上次能力解析、工作流和输出来源 |
+| 比较其他配置 | `python scripts/h3av.py inspect --project P --config project.test.json` | 只读所选配置 |
+| 查看可改参数 | `python scripts/h3av.py params list --project P` | 参数目录 |
+| 查某段的生效值 | `python scripts/h3av.py config show P --job S01` | 显示分层配置 |
+| 试构建 | `python scripts/h3av.py project run P --dry-run` | 到构建试跑为止 |
+| 只构建 | `python scripts/h3av.py project run P --build-only` | 写入编译产物 |
+| 执行前核对 | `python scripts/h3av.py run --project P --preflight-only` | 验证能力、阅读、交付、格式和骨架，止于 Runner 启动前 |
+| 运行已编译工程 | `python scripts/h3av.py project run P --generate-only` | 实际执行 |
+| 构建后运行 | `python scripts/h3av.py project run P` | 实际执行 |
+
+启动菜单改动只用于本次。工程已声明清晰度和段间休息时，回车沿用工程值。完成后关机需在交互菜单明确选择。长期修改先查参数目录，再用 `config set P 参数名 值 --layer job --job S01` 写入并重新构建。看日志中的实际配置、输出来源、逐段工作流，核对是否有启动覆盖。新模板在工程内支持 `一键启动.bat --preview`，旧工程先用仓库的 inspect。
+
+
 > **本文面向人类读者**（从零跑通一条视频的操作教程）。AI 执行任务时不需要通读本文件：按 `SKILL.md` 的读法索引与 `AGENT_START_HERE.md`，只读当前任务真正需要的文件。
 
 本教程面向第一次使用的用户，从零跑通一条视频。先读 [README.md](README.md) 了解整体定位；遇到问题直接看[第 9 节排错](#9-排错)。
@@ -81,7 +100,7 @@ Tela 是 MiniMax-H3 的另一个执行引擎：一个可执行文件加量化权
 1. **装引擎、下权重**：按 [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) 操作。让 AI 代劳时，它先跑只读探针列出缺什么，**你同意后才开始下载**（50 系 16GB 默认 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA），40 系 / AMD / 24GB+ 用 INT8 融合主干 `…_b25-49-int8`，8 GB 显存用 `…_w6a8`；文本编码器默认 heretic int8，必须 `text=int8`）。
 2. **确认环境**：`python tools/tela_env.py check` 退出码为 0（在 Skillpack 仓库根目录运行）。
 3. **任务里怎么配**：工程创建时已写 `"engine": "tela"`；写段清单、提示词、音频和 `reference-map.json` 后，运行 `python scripts/h3av.py config generate <工程目录> --write`，生成器会从包内 Tela 能力定义与模板写入 `workflows` / `video_map`，并从探针结果或现有配置保留 `tela_bin` / `tela_models`。不再复制任何 `examples/build-config.*` 配置；测试夹具也不会进入正常流程。规则见 [tela-engine.md](skills/python-script-generator/references/tela-engine.md)。
-4. **启动方式不变**：双击任务目录的 `一键启动.bat`。启动器会问一次引擎（`[1] ComfyUI` / `[2] Tela`，回车 = 默认；工程写了 `engine: "tela"` 时默认就是 Tela），随后自动拉起 `tela serve`、等它就绪、跑 Runner、结束时收掉；日志在 `tela-server.log`。
+4. 双击任务目录的 `一键启动.bat`，选择工程配置。启动器显示锁定引擎和工程参数。段范围菜单输入 0 可退出。Tela 通道由 `execution-policy.json` 的 `tela_transport` 决定，`cli` 直接调用命令行，`server` 连接或启动服务。
 5. **不需要 1.4 的音频目录配置**，也不需要任务里的 `extra_model_paths.yaml`：Tela 直接读你给路径的文件。
 
 ---
