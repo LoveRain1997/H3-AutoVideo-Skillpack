@@ -30,7 +30,7 @@ def _project(tmp_path: Path) -> Path:
 def _patch_gates(monkeypatch):
     monkeypatch.setattr(h3av, "engine_policy_guard",
                         lambda root, allow_legacy: {"allowed": True})
-    monkeypatch.setattr(h3av, "capability_gate", lambda root: [])
+    monkeypatch.setattr(h3av, "capability_gate", lambda root, **kwargs: [])
     monkeypatch.setattr(h3av, "_gate_contract_check",
                         lambda *a, **k: ("PASS", [], [], {}))
     monkeypatch.setattr(h3av, "_gate_format_check",
@@ -65,3 +65,13 @@ def test_existing_project_runner_is_the_entry(tmp_path, monkeypatch):
     assert seen
     assert Path(seen[0][0][0]) == runner
     assert seen[0][1]["cwd"] == project
+
+def test_managed_run_does_not_invoke_runner_without_receipt(tmp_path, monkeypatch):
+    project = _project(tmp_path / "p")
+    (project / "run_all.py").write_text("# must not run\n", encoding="utf-8")
+    monkeypatch.setattr(h3av, "engine_policy_guard",
+                        lambda root, allow_legacy: {"allowed": True})
+    seen = []
+    monkeypatch.setattr(h3av, "_gate_run_tool", lambda *a, **k: seen.append(a))
+    assert h3av.cmd_run(_args(project)) == 1
+    assert not seen

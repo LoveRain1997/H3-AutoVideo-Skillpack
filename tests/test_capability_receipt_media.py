@@ -19,6 +19,8 @@ class StaticReceiptTests(unittest.TestCase):
         self.addCleanup(self.policy.stop)
         for name in (cd.REQUEST, cd.RESOLUTION, cd.DISCOVERY, cd.DECISIONS, "task/build-config.json", "execution-policy.json"):
             self.write(name, b"{}")
+        for local, source in cd.EXECUTION_COPIES.items():
+            self.write(local, (cd.REPO / source).read_bytes())
         self.write("workflow.json", b"{}")
         self.write("image-workflow.json", b"{}")
         self.write("hero.png", b"hero-original")
@@ -66,6 +68,27 @@ class StaticReceiptTests(unittest.TestCase):
         self.write("assets/generated.png", b"generated-new")
         self.write("segments/S01.mp4", b"new-segment")
         self.assertEqual(cd.verify_receipt(self.root), [])
+
+    def test_local_runner_replacement_blocks(self):
+        self.build()
+        self.write("run_all.py", b"# old runner")
+        self.assertTrue(any("EXECUTION_COPY_STALE" in e for e in cd.verify_receipt(self.root)))
+
+    def test_stale_builder_blocks_receipt_creation(self):
+        self.write("task/build.py", b"# stale build")
+        with self.assertRaisesRegex(ValueError, "EXECUTION_COPY_STALE"):
+            self.build()
+
+    def test_receipt_must_include_local_runner(self):
+        receipt = self.build()
+        del receipt["files"]["run_all.py"]
+        self.write(cd.RECEIPT, json.dumps(receipt).encode("utf-8"))
+        self.assertTrue(cd.verify_receipt(self.root))
+
+    def test_missing_local_script_blocks_receipt_creation(self):
+        (self.root / "run_all.py").unlink()
+        with self.assertRaisesRegex(ValueError, "EXECUTION_COPY_MISSING"):
+            self.build()
 
     def test_receipt_must_include_actual_workflow(self):
         receipt = self.build()

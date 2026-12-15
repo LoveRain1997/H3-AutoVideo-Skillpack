@@ -84,6 +84,17 @@ class DecisionGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             self.assertTrue(cd._lora_errors(root, [("custom.safetensors", 1.5, None)], "comfyui"))
 
+    def test_tela_none_and_zero_strength_are_not_effect_loras(self):
+        graph = {"1": {"class_type": "TelaVideo", "inputs": {
+            "lora": ["none", "", "off.safetensors:0:fold", "active.safetensors:0.65:branch"]}}}
+        self.assertEqual(cd._lora_entries(graph, "tela", {}), [("active.safetensors", 0.65, None)])
+
+    def test_tela_malformed_lora_never_treated_as_disabled(self):
+        for value in ("bad.safetensors", "bad.safetensors:nan:fold", "bad.safetensors:1:unknown"):
+            graph = {"1": {"class_type": "TelaVideo", "inputs": {"lora": [value]}}}
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                cd._lora_entries(graph, "tela", {})
+
     def test_missing_receipt_fails_closed(self):
         with tempfile.TemporaryDirectory() as root:
             self.assertTrue(cd.verify_receipt(root))

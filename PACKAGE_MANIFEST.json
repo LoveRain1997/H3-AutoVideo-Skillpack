@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 756,
+  "file_count": 759,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -29,6 +29,11 @@
       "path": ".cursor/skills/verify-h3av/features/status.md",
       "bytes": 1020,
       "sha256": "456d64fde0af55791cadc6b2b61d5e713a46b342e22211bc26104b4a0c9533e7"
+    },
+    {
+      "path": ".github/workflows/cpu-acceptance.yml",
+      "bytes": 2306,
+      "sha256": "dc849d6e528fbc494ff78c5d34a758b649db958bfbbc207800684969c15b2493"
     },
     {
       "path": ".gitignore",
@@ -252,8 +257,8 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 21712,
-      "sha256": "c7237a3d087488dbe80d82b9c97f5fe3f7e74d8dacfdf333f1ab252970226cf7"
+      "bytes": 22621,
+      "sha256": "f573a137d2e6b7927c70a218cfa11c641a39fbd75fecfa376b47e868643adcc3"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
@@ -1381,6 +1386,11 @@
       "sha256": "41ac6e1d5d17d91599b920888b9f15257b7af962b8769b49dacb9b5092123a59"
     },
     {
+      "path": "reports/p5-capability-acceptance.md",
+      "bytes": 3644,
+      "sha256": "382980547e69c29406df9d130d183c8715c14106d46765d1e91a02d9e2c3a04b"
+    },
+    {
       "path": "reports/pi-h3-1.5-benchmark-2026-12-13.md",
       "bytes": 5173,
       "sha256": "de4a66b1c9c3cc691ad453435917abf50100e149c3aefeca4126eb620f9ff3c9"
@@ -1947,8 +1957,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 218149,
-      "sha256": "26c141a22effa74830c6ff30ab405e8936fe52593677939719b5c5b8bd7ba96d"
+      "bytes": 218340,
+      "sha256": "e9d496092724cb85caa38cf2d2fbaaa6a43bcdc9e04ae82ee6ccceec3bfa00aa"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2267,8 +2277,8 @@
     },
     {
       "path": "tests/test_capability_decision.py",
-      "bytes": 4847,
-      "sha256": "fbc6a3cc0981aa08506f443d01da92b668ce0eb7cf444ff9746e429e228f3941"
+      "bytes": 5552,
+      "sha256": "4ad3b093a0b4674adbbfc6ba70540c3d8c7de02ffdeb06b128cfe1dbbce57a9e"
     },
     {
       "path": "tests/test_capability_engine.py",
@@ -2277,8 +2287,8 @@
     },
     {
       "path": "tests/test_capability_receipt_media.py",
-      "bytes": 3758,
-      "sha256": "5d9a3ada22e77bfa3aa90d41fff4ce0eb5575e14251c434d0786e68efe3be0f8"
+      "bytes": 4771,
+      "sha256": "ebb793389b782cc5672479198124226c9562dff176d8ee34043e8233cc688f3b"
     },
     {
       "path": "tests/test_character_continuity_contract.py",
@@ -2344,6 +2354,11 @@
       "path": "tests/test_describe_generation.py",
       "bytes": 5668,
       "sha256": "a5c2e8b795e3f846b73b99e7d779f4b2ade59fef1ffa0a505bbf3d2e3f823c64"
+    },
+    {
+      "path": "tests/test_dici_pipeline.py",
+      "bytes": 6446,
+      "sha256": "a06f7e2d07c6c07fab72e2946a1990593eb9848b038cd6b14864914223980e09"
     },
     {
       "path": "tests/test_director_behavior_contract.py",
@@ -2537,8 +2552,8 @@
     },
     {
       "path": "tests/test_h3av_run_contract.py",
-      "bytes": 2371,
-      "sha256": "bfb4806ab8b7cac7ecddda1007f6763bd7fdfaee144748ca1045d0a0e79b12ca"
+      "bytes": 2865,
+      "sha256": "eea0841c8a021e51795558bdbeffddcd2e6604b5ccd9cca57b5842efdd9e9828"
     },
     {
       "path": "tests/test_image_task_contract.py",
@@ -2992,8 +3007,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 38252,
-      "sha256": "b63258f690d1af8701547a24bbb64409a6367e4ca68f2add4e5a5e778edf267a"
+      "bytes": 39597,
+      "sha256": "18bb77a6552719fec34a34ae6a16f4e70f90647495276add896093d0ee676540"
     },
     {
       "path": "tools/capability_engine.py",

@@ -319,3 +319,19 @@ is required. Re-discover and re-review existing managed projects; do not copy ol
 hashes forward. Pure design/prompt delivery remains outside the execution receipt gate.
 
 CPU regression: `python -m unittest discover -s tests -p test_generation_strategy.py -v`.
+
+### P5: acceptance boundaries
+
+A managed build/run binds both project-local execution copies (task/build.py and
+run_all.py) to the current package versions. The build refuses missing or stale
+copies instead of merely warning; receipt verification also checks actual bytes.
+Equivalent CRLF/LF copies are accepted at build, then bound byte-for-byte.
+Synchronize those two scripts explicitly before rebuilding; do not fabricate
+old decisions, disable gates, or overwrite project work. Managed CF builds no
+longer create an unreviewed automatic Tela view; legacy unmanaged export
+behavior is unchanged. The engine is locked, not an optimization fallback.
+
+See [P5 acceptance checklist](../../reports/p5-capability-acceptance.md).
+CPU fixture tests and the CI matrix are not GPU/visual validation. CI must
+report failures and skips; no release/final acceptance based on a test
+configuration file or a queued run.
