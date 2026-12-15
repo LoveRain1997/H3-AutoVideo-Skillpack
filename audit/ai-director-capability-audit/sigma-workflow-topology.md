@@ -1,7 +1,7 @@
 # sigma-workflow-topology —— Sigma 工作流节点拓扑证据
 
 **对象**：`templates/dance-default-workflow/工作流-ui.json`（与用户提供的 `H3-官方长视频 () (1) (2) (2) (1)22.json` 逐节点同构，后者 65 节点，多出的 2 个为 ModelPreviewOverrideKJ 预览节点，不参与生成）。
-**签名**：`tools/sigma_schedule.py::graph_signature` = `8f3e9e14884ebfd8`（规范化拓扑签名：节点类 + 连线 + sigma 分支事实，不含节点号；2026-12-15 P1 修复后取值）。旧签名 `a6cd6140b14cf283` 只哈希类名、不含连线，已废弃。
+**签名**：`tools/sigma_schedule.py::graph_signature` = `d1d6b4109e2d921c`（规范化拓扑签名：节点类 + 连线 + 同类实例结构序号 + sigma 分支事实，不含节点号；P1 碰撞修复后取值）。旧签名 `a6cd6140b14cf283`（只哈希类名）、`8f3e9e14884ebfd8`（不含同类实例序号、会漏检同类节点互换）均已废弃。
 **方法**：UI 原件逐节点 + 连线提取，非 MarkdownNote 推断。
 
 ## 逐节点表

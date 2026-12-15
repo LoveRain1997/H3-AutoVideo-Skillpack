@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 722,
+  "file_count": 723,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -152,8 +152,8 @@
     },
     {
       "path": "audit/ai-director-capability-audit/README.md",
-      "bytes": 14241,
-      "sha256": "b21ba9e4f1136372bff00e7de1610675d279dc5360a899eeab2c98a0566d4629"
+      "bytes": 15926,
+      "sha256": "72164a295adb5ae77bfa1424ebec93cb341af0e712cd16c88ff788b861fbb069"
     },
     {
       "path": "audit/ai-director-capability-audit/current-architecture.md",
@@ -182,8 +182,8 @@
     },
     {
       "path": "audit/ai-director-capability-audit/sigma-workflow-topology.md",
-      "bytes": 5486,
-      "sha256": "851868079fa7fa4fbb832457530519c60bc36870c4034a6b45ba619a4a09186c"
+      "bytes": 5579,
+      "sha256": "30c25d2d7290a6081a85913aa983509c1ff8ce3329f596ad22786ed91c3a1c05"
     },
     {
       "path": "audit/ai-director-capability-audit/skill-dependency-map.md",
@@ -1314,6 +1314,11 @@
       "path": "reports/pi-h3-1.5-benchmark-2026-12-13.md",
       "bytes": 5173,
       "sha256": "de4a66b1c9c3cc691ad453435917abf50100e149c3aefeca4126eb620f9ff3c9"
+    },
+    {
+      "path": "reports/workflow-profile-execution-strategy-spec.md",
+      "bytes": 8485,
+      "sha256": "ec730b0a49ae58dd43c0480dd9b80d8291cdffc19d305572ce778824f0c5e68e"
     },
     {
       "path": "requirements-dev.txt",
@@ -2677,8 +2682,8 @@
     },
     {
       "path": "tests/test_sigma_schedule.py",
-      "bytes": 23653,
-      "sha256": "cb0fa57442e712a604692db78849f90daec45cce1cb0fbe443a6553fbcaf52bc"
+      "bytes": 26774,
+      "sha256": "1e1e21b91fcbb3883962d1a1ae68cdc72587d3e06d392b4d67f8bda2060462ca"
     },
     {
       "path": "tests/test_skill_source_hardening.py",
@@ -3552,8 +3557,8 @@
     },
     {
       "path": "tools/sigma_schedule.py",
-      "bytes": 43896,
-      "sha256": "8e21f487def94563df9c9bf9eb87538382c95a15064949f9cf3db50ffc1f11a0"
+      "bytes": 46232,
+      "sha256": "c016efb55f546c3480e7b2bced08a9107ad21a5c0f1b06cea00f303415bee271"
     },
     {
       "path": "tools/task_control.py",
