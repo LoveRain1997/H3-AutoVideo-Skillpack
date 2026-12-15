@@ -492,8 +492,8 @@
     },
     {
       "path": "core/schemas/workflow-profile.schema.json",
-      "bytes": 11249,
-      "sha256": "f4872844b9bb01c4ea6b4570555620139405280fd95f91e14703ef96abfd243d"
+      "bytes": 11301,
+      "sha256": "a99cd173145e641d4dd84d3e5f919f9f4b56831697fd5ae8b1ebf4dbbc0f5dc1"
     },
     {
       "path": "dance-quality-system/README.md",
@@ -2852,8 +2852,8 @@
     },
     {
       "path": "tests/test_workflow_resolver.py",
-      "bytes": 25041,
-      "sha256": "42eb037fddb5e34bc5eae7aefcee36946b1dc2cf6e4e7b51903041c9b77bd4be"
+      "bytes": 37766,
+      "sha256": "c41b24b10ccca2f7d37d892c387991b71b9f41dfd25d5f9eb43a0d4a6e14de45"
     },
     {
       "path": "tools/absorb_reference_workflows.py",
@@ -3682,18 +3682,18 @@
     },
     {
       "path": "tools/workflow_profile.py",
-      "bytes": 14105,
-      "sha256": "c8d32c2f2cb880eaf3deb2f351e8ad90fa1dfe0b78cf0a3f640010d967158e96"
+      "bytes": 18764,
+      "sha256": "ae70e75874ee862b4af35c9410196ea33b8aef628bb9cb11d044e28bf5f4ade4"
     },
     {
       "path": "tools/workflow_resolver.py",
-      "bytes": 20191,
-      "sha256": "536c879810277328e3aef34478c4786b8416ba66045bf889504475bea37e845f"
+      "bytes": 22637,
+      "sha256": "6c92eee91957412f9a83415b1e4b171d4e0f597f8f11880b9eb1267fbab7e7e9"
     },
     {
       "path": "tools/workflow_signature.py",
-      "bytes": 4963,
-      "sha256": "ccbdd559c902784204a4f04c96eff1578eb03ef7133665bd1b07045c64869948"
+      "bytes": 4949,
+      "sha256": "ba5c1831fb1ffe36d89f844f32bd091885e35edf2acb3f7dbad278cb8a01d3c5"
     }
   ],
   "package_version": "0.29.0"
