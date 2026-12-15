@@ -25,6 +25,19 @@ class DecisionGateTests(unittest.TestCase):
     def test_valid_review(self):
         self.assertEqual(self.check(), [])
 
+    def test_real_strategy_candidate_cannot_be_ignored(self):
+        from generation_strategy import compare_job
+        job = self.inventory["jobs"]["S01"]
+        job["route_mode"] = "ref2va"
+        job["effective_workflow"] = {"sampling": {"selected": "extended",
+            "candidates": [{"id": "extended"}, {"id": "direct"}]}}
+        job["strategy_review"] = compare_job(job, [], "dance")
+        self.decisions["discovery_sha256"] = cd.digest(self.inventory)
+        self.assertTrue(any("E_STRATEGY_COMPARISON_MISSING" in e for e in self.check()))
+        self.decisions["jobs"]["S01"]["sampling"]["comparisons"] = {
+            "direct": "different model path; requires a separate explicit derivation"}
+        self.assertEqual(self.check(), [])
+
     def test_missing_axis(self):
         del self.decisions["jobs"]["S01"]["sampling"]
         self.assertTrue(any("AXIS_COVERAGE" in x for x in self.check()))

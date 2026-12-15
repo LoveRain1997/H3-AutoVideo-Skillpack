@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 753,
+  "file_count": 756,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -37,8 +37,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 44313,
-      "sha256": "d96baefc819051ac636e7d1443cbb004fd098a1565b74d0ae8d53b1b396263bf"
+      "bytes": 44601,
+      "sha256": "7fbf0f0e98149208f675e7023ac35704c0c4e9a32ab0517eb10108ab79171724"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -107,8 +107,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 28621,
-      "sha256": "b162e396285d43ffb8817a148a1689e07a3cda0c6a88f151761cb9326a4efdfb"
+      "bytes": 28909,
+      "sha256": "fe005e86892b9f89e6a770fbdcd78e260dbd332e3adb602901258ea311636c67"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -252,8 +252,8 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 19704,
-      "sha256": "eab2d8c2be96012502ce81a45d75a2da365003d5e6ae01ced66cadcc052c168a"
+      "bytes": 21712,
+      "sha256": "c7237a3d087488dbe80d82b9c97f5fe3f7e74d8dacfdf333f1ab252970226cf7"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
@@ -1014,6 +1014,11 @@
       "path": "references/generation-continuity-policy.md",
       "bytes": 18449,
       "sha256": "eb680db267a9ea6b089699fdb2907fd14f20b1d753387b4b206c69ad0620ce2e"
+    },
+    {
+      "path": "references/generation-strategy-guide.md",
+      "bytes": 9773,
+      "sha256": "63f8d0ec6d0b3e3bba8f32a49f6ab532f2130d6f6698fc0f777db2ad89d61fa3"
     },
     {
       "path": "references/human-performance-expression-library.md",
@@ -2262,8 +2267,8 @@
     },
     {
       "path": "tests/test_capability_decision.py",
-      "bytes": 4088,
-      "sha256": "6ea9ce6bea527ef26139d521133267424b40369127789aa0a7521f11e9476c0a"
+      "bytes": 4847,
+      "sha256": "fbc6a3cc0981aa08506f443d01da92b668ce0eb7cf444ff9746e429e228f3941"
     },
     {
       "path": "tests/test_capability_engine.py",
@@ -2504,6 +2509,11 @@
       "path": "tests/test_gen_build_config.py",
       "bytes": 20652,
       "sha256": "b912f696f22d0cd1b2e372a0a62197ebb56a93d63658710ea245228c49949028"
+    },
+    {
+      "path": "tests/test_generation_strategy.py",
+      "bytes": 5112,
+      "sha256": "14c8aa722f7786e3b3b769c52352496871a296cbe05316be88ee43db5c3f45f2"
     },
     {
       "path": "tests/test_generation_strategy_schema.py",
@@ -2982,8 +2992,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 37755,
-      "sha256": "07cfe3009538cbeb1a131d0d429f1092f331a6c9d11371aa67292a425f9eb342"
+      "bytes": 38252,
+      "sha256": "b63258f690d1af8701547a24bbb64409a6367e4ca68f2add4e5a5e778edf267a"
     },
     {
       "path": "tools/capability_engine.py",
@@ -3154,6 +3164,11 @@
       "path": "tools/gen_image.py",
       "bytes": 10023,
       "sha256": "584891eac9a14c0d2fdbbb3b4d6b673d189e227d77e8d84bfb92cd4b8d538aa8"
+    },
+    {
+      "path": "tools/generation_strategy.py",
+      "bytes": 5629,
+      "sha256": "410a510ea790315644a0544b03372f7e32eeb3b7e283e12ce72f015204ebb43f"
     },
     {
       "path": "tools/h3_rules/__init__.py",
