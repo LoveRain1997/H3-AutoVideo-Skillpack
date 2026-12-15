@@ -86,7 +86,7 @@ def _scene_values(cfg, item, idx, items, build):
     values = {"video_workflow": cfg.get("video_workflow")}
     errors = []
     for block in blocks:
-        for key in ("video_workflow", "ref_files", "audio_file", "generation_strategy", "render_strategy", "window_plan"):
+        for key in ("video_workflow", "video_map", "ref_files", "audio_file", "generation_strategy", "render_strategy", "window_plan"):
             if key in block:
                 values[key] = build.resolve(block[key], variables, jid, errors)
     if errors or not isinstance(values["video_workflow"], str) or not values["video_workflow"]:
@@ -122,6 +122,45 @@ def _upstream(graph, start, assignments=None):
                 unknown.append(nid)
         stack.extend(r for v in ins.values() if (r := ref(v)))
     return sorted(seen), sorted(unknown)
+
+
+def _cf_profile_errors(profile, graph, video_map):
+    """Prove registered model file identity on the selected CF output path.
+    CF-specific sampler/node binding remains the real API graph's responsibility.
+    """
+    if not profile:
+        return []
+    output = str((video_map.get("video_output") or {}).get("node") or "")
+    roots = [output] if output in graph else [i for i, n in graph.items()
+             if n.get("class_type") in ("SaveVideo", "VHS_VideoCombine")]
+    active, unknown = set(), []
+    for nid in roots:
+        seen, unresolved = _upstream(graph, nid)
+        active.update(seen)
+        unknown.extend(unresolved)
+    if not active or unknown:
+        return ["E_CF_PROFILE_BINDING_UNVERIFIED: no uniquely selected output path"]
+    def name(value):
+        return str(value).replace("\\", "/").rsplit("/", 1)[-1]
+    model = profile.get("model") or {}
+    checkpoints, adapters = set(), set()
+    for nid in active:
+        node = graph[nid]
+        kind = str(node.get("class_type") or "").lower()
+        for field, value in (node.get("inputs") or {}).items():
+            if not isinstance(value, str):
+                continue
+            if ("loader" in kind and "lora" not in kind and
+                    (field in ("unet_name", "ckpt_name", "checkpoint", "model_name") or "checkpoint" in field)):
+                checkpoints.add(name(value))
+            if "adapter" in field.lower() or "dwd" in kind:
+                adapters.add(name(value))
+    errors = []
+    if model.get("checkpoint") and name(model["checkpoint"]) not in checkpoints:
+        errors.append("E_CF_PROFILE_CHECKPOINT_MISMATCH: use a matching graph or workflow_native; no automatic checkpoint replacement")
+    if model.get("dwd_adapter") and name(model["dwd_adapter"]) not in adapters:
+        errors.append("E_CF_PROFILE_DWD_BINDING_UNVERIFIED: actual adapter not proved on output path")
+    return errors
 
 
 def _graph_options(graph, engine, video_map, sampler_target=None):
@@ -178,6 +217,8 @@ def discover(root, catalog=None):
     import capability_engine as ce
     import gen_build_config as gen
     import model_plan as mp
+    import parameter_ledger as pl
+    import effective_job as ej
     root = Path(root).resolve()
     catalog = catalog if catalog is not None else ce.load_catalog()
     cfg = read(root / "task/build-config.json")
@@ -198,11 +239,13 @@ def discover(root, catalog=None):
         gen.apply_tela(cfg, gen.tela_facts(), {})
     build = _build_module()
     graphs, _, _ = build.prepare_workflows(cfg, root)
-    items = build.load_scene_sources(cfg, root)
     model_cat = mp.load_catalog(REPO)
     model_doc = read(root / "task/model-plan.json") if (root / "task/model-plan.json").is_file() else None
     model_res = mp.resolve_plan(model_doc, model_cat, engine=engine,
                                 scene_ids=[s["id"] for s in segments]) if model_doc else None
+    if model_res:
+        cfg = mp.apply_to_build_config(cfg, model_res)
+    items = build.load_scene_sources(cfg, root)
     candidate_models = []
     for p in model_cat.get("profiles") or []:
         candidate_models.append({"id": p["id"], "mode": p.get("template_mode"), "checkpoint": p.get("checkpoint"),
@@ -217,11 +260,14 @@ def discover(root, catalog=None):
                   for name, graph in graphs.items()}
     segment_by_id = {s["id"]: s for s in segments}
     jobs = {}
+    scene_values = [_scene_values(cfg, item, idx, items, build) for idx, item in enumerate(items, 1)]
+    native_modes = bool(model_res) or any((v.get("generation_strategy") or item.get("generation_strategy") or {}).get("mode")
+                                            for item, v in zip(items, scene_values))
     for idx, item in enumerate(items, 1):
         jid = item["id"]
         if jid in jobs or jid not in segment_by_id:
             raise ValueError(f"duplicate or unknown job: {jid}")
-        values = _scene_values(cfg, item, idx, items, build)
+        values = scene_values[idx - 1]
         wf = values["video_workflow"]
         if wf not in wf_options:
             raise ValueError(f"{jid}: selected workflow {wf!r} is not in prepared graphs")
@@ -235,29 +281,39 @@ def discover(root, catalog=None):
             raise ValueError(f"{jid}: generation_strategy and model-plan disagree")
         route_mode = planned_mode or declared_mode
         if engine == "tela":
-            route_mode = route_mode or build._tela_graph_mode(graphs[wf])
+            route_mode = route_mode or ("ref2va" if native_modes else build._tela_graph_mode(graphs[wf]))
             if route_mode not in build.TELA_VIDEO_MODES:
                 raise ValueError(f"{jid}: unknown Tela generation route")
-            # Inspect the mode-specific template that build will derive, not a Ref2VA
-            # skeleton borrowed as proof of native first/last-frame support.
-            if route_mode != build._tela_graph_mode(graphs[wf]):
+            if native_modes:
                 name = f"tela/workflow_tela_{route_mode}.api.json"
-                graph = copy.deepcopy(graphs[name]) if name in graphs else read(REPO / "templates/tela" / build.TELA_VIDEO_MODES[route_mode])
-                top_inputs = graphs[cfg["video_workflow"]]["1"]["inputs"]
-                overrides = ((cfg["workflows"][0].get("set_inputs") or {}).get("1") or {}) if len(cfg.get("workflows") or []) == 1 else {}
-                for key, value in overrides.items():
-                    if key not in ("checkpoint", "quant"):
-                        graph["1"]["inputs"][key] = value
-                build.apply_tela_weight(graph, {"checkpoint": top_inputs.get("checkpoint"), "quant": top_inputs.get("quant")}, {})
+                graph = build.tela_mode_graph(route_mode, graphs[cfg["video_workflow"]], graphs, cfg, REPO)
+                graphs[name] = graph
                 wf_options[name] = _graph_options(graph, engine, build.tela_video_map_for({}, cfg.get("video_map") or {}, mode=route_mode))
                 wf = name
         elif not route_mode and any(n.get("class_type") == "MiniMaxH3ReferenceToVideo" for n in graphs[wf].values()):
             route_mode = "ref2va"
-        selected = wf_options[wf]["sampling"]["selected"]
+        job_vm = values.get("video_map") or cfg.get("video_map") or {}
+        if engine == "tela" and native_modes:
+            job_vm = build.tela_video_map_for({}, job_vm, mode=route_mode)
+        effective = _graph_options(graphs[wf], engine, job_vm, wf_options[wf]["sampling"].get("sampler_id"))
+        job_patch = {}
+        binding_errors = []
+        if isinstance(cfg.get("parameters"), dict):
+            compiled = ej.compile_job(pl, cfg["parameters"], engine, jid, graphs[wf], strict=True)
+            job_patch = compiled["parameters"]
+            effective = _graph_options(compiled["graph"], engine, job_vm, effective["sampling"].get("sampler_id"))
+            if engine == "tela":
+                binding_errors = ej.tela_profile_errors(model, compiled["graph"])
+        if engine == "comfyui" and model:
+            binding_errors.extend(_cf_profile_errors(model, compiled["graph"] if isinstance(cfg.get("parameters"), dict) else graphs[wf],
+                                                     job_vm))
+        selected = effective["sampling"]["selected"]
         if sigma and (engine != "comfyui" or selected != sigma.get("profile")):
             raise ValueError(f"{jid}: sigma declaration does not match the active workflow; derive and rediscover")
         jobs[jid] = {"scene_id": segment_by_id[jid].get("scene_id"), "seconds": segment_by_id[jid]["seconds"],
-                     "workflow": wf, "model": model, "route_mode": route_mode, "expected": {"workflow": wf,
+                     "workflow": wf, "model": model, "route_mode": route_mode,
+                     "effective_parameters": job_patch, "effective_workflow": effective,
+                     "model_binding_errors": binding_errors, "expected": {"workflow": wf,
                      "model": model["profile_id"] if model else "workflow_native", "sampling": selected},
                      "audio_file": values.get("audio_file") or segment_by_id[jid].get("audio_file"),
                      "ref_files": values.get("ref_files") or segment_by_id[jid].get("ref_files") or [],
@@ -294,7 +350,7 @@ def resolve_project(root, doc, catalog, inventory=None):
     for req in doc["requests"]:
         scope = targets(req, doc, jobs)
         scopes[req["request_id"]] = set(scope)
-        facts = _common_continuity([inventory["workflows"][jobs[j]["workflow"]]["continuity"] for j in scope])
+        facts = _common_continuity([(jobs[j].get("effective_workflow") or inventory["workflows"][jobs[j]["workflow"]])["continuity"] for j in scope])
         result = ce.resolve({**doc, "requests": [req]}, catalog, root=root, engine=inventory["engine"], continuity=facts)
         item = result["requests"][0]
         item["notes"].append("job_scope:" + ",".join(scope))
@@ -340,6 +396,7 @@ def review_errors(inventory, decisions, doc, resolved):
         if not required <= coverage[jid] or sum(c.startswith("video.h3.") for c in coverage[jid]) != 1:
             errors.append(f"{jid}: E_CAPABILITY_ROUTE_COVERAGE: require model, execution, workflow (CF) and one hard H3 route")
         model = job.get("model") or {}
+        errors.extend(f"{jid}: {e}" for e in job.get("model_binding_errors") or [])
         route = next((c.rsplit(".", 1)[-1] for c in coverage[jid] if c.startswith("video.h3.")), None)
         if route and ((job.get("route_mode") and route != job["route_mode"]) or
                       (model and route != model.get("template_mode"))):
@@ -470,6 +527,7 @@ def check_compiled(root, project, graphs, writes):
     import capability_engine as ce
     import continuity_capability as cc
     import sigma_schedule as ss
+    import effective_job as ej
     inventory = read(Path(root) / DISCOVERY)
     doc = ce.load_requests(Path(root) / REQUEST)
     engine = inventory["engine"]
@@ -491,20 +549,20 @@ def check_compiled(root, project, graphs, writes):
             path = Path(root) / wf
             if path in writes:
                 graph = json.loads(writes[path])
-            # Match Runner's per-Job parameter application before checking effective LoRA/Sigma.
-            for pid, spec in sorted((sc.get("parameters") or {}).items()):
-                mapping = spec.get("mapping") or {}
-                ins = graph[str(mapping["node"])]["inputs"]
-                if mapping["field"] not in ins:
-                    raise ValueError(f"missing parameter field for {pid}")
-                ins[mapping["field"]] = spec.get("value")
+            # Compare the exact Job patch selected during discovery, then inspect the real graph.
+            if (sc.get("parameters") or {}) != (expected.get("effective_parameters") or {}):
+                errors.append(f"{jid}: E_CAPABILITY_EFFECTIVE_PARAMETERS_CHANGED")
+            graph = ej.apply_patch(graph, sc.get("parameters") or {})
             if engine == "comfyui" and wf != expected["workflow"]:
                 errors.append(f"{jid}: E_CAPABILITY_COMPILED_WORKFLOW_CHANGED")
             target = inventory["workflows"][expected["workflow"]]["sampling"].get("sampler_id")
             observed = _graph_options(graph, engine, vm, target)
             if observed["sampling"]["selected"] != expected["expected"]["sampling"]:
                 errors.append(f"{jid}: E_CAPABILITY_COMPILED_SAMPLING_CHANGED")
+            if engine == "comfyui":
+                errors.extend(f"{jid}: {e}" for e in _cf_profile_errors(expected.get("model"), graph, vm))
             if engine == "tela":
+                errors.extend(f"{jid}: {e}" for e in ej.tela_profile_errors(expected.get("model"), graph))
                 actual_mode = _build_module()._tela_graph_mode(graph)
                 if expected.get("route_mode") != actual_mode:
                     errors.append(f"{jid}: E_CAPABILITY_COMPILED_MODEL_ROUTE_CHANGED")
@@ -519,7 +577,7 @@ def check_compiled(root, project, graphs, writes):
 
 
 def _policy_hash():
-    paths = ("tools/capability_decision.py", "tools/capability_combinations.py", "tools/parameter_ledger.py", "tools/capability_engine.py", "tools/model_plan.py",
+    paths = ("tools/capability_decision.py", "tools/capability_combinations.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
              "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",
              "core/abstraction/capability-catalog.json", "references/model-profiles/catalog.json")
@@ -550,7 +608,7 @@ def make_receipt(root, writes, graphs, copies=()):
     root = Path(root).resolve()
     paths = [REQUEST, RESOLUTION, DISCOVERY, DECISIONS, "task/build-config.json",
              "task/model-plan.json", "task/lora_decision.json", "reference-map.json", "task/reference-map.json",
-             "assets/manifest.json", "project.json", "execution-policy.json", "task/capability-authorizations.json"]
+             "assets/manifest.json", "project.json", "execution-policy.json", "task/capability-authorizations.json", "parameter-snapshot.json", "model-plan-resolution.json"]
     source = read(root / DISCOVERY).get("source") or {}
     if source.get("file"):
         paths.append(source["file"])

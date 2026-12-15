@@ -181,6 +181,8 @@ class ResolveTests(unittest.TestCase):
         before = copy.deepcopy(cfg)
         merged = mp.apply_to_build_config(cfg, mp.resolve_plan(plan, catalog()))
         self.assertEqual(merged["workflows"], before["workflows"])
+        self.assertNotIn("defaults", merged["parameters"])
+        self.assertEqual(merged["parameters"]["project"]["model"]["checkpoint"], mp.resolve_plan(plan, catalog())["project_default"]["model"]["checkpoint"])
         job = merged["parameters"]["jobs"]["S03"]
         self.assertEqual(job["model"]["dwd_adapter"],
                          "pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors")
