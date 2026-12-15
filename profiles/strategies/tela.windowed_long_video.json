@@ -34,7 +34,6 @@
     "unknown": "block"
   },
   "semantics": "单个长 Job 内分窗口生成，窗口间 overlap + blend；处理时长与显存约束。不是 CF AddGuide，也不是普通分段合并。",
-  "compatible_profiles": ["tela.h3.ref2va"],
   "parameters": {
     "source_of_truth": "references/generation-continuity-policy.md + references/engine-capability-contract.md"
   },

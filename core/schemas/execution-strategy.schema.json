@@ -90,10 +90,6 @@
       }
     },
     "semantics": { "type": "string", "description": "人类可读的语义摘要；合同以结构化字段为准" },
-    "compatible_profiles": {
-      "type": "array",
-      "items": { "type": "string" }
-    },
     "not_to_be_confused_with": { "type": "array", "items": { "type": "string" } },
     "parameters": {
       "type": "object",

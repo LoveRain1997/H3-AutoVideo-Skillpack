@@ -11,7 +11,11 @@
   },
   "requirements": {
     "engine": ["comfyui", "tela"],
-    "workflow_profile": [],
+    "workflow_profile": [
+      "cf.h3.ref2va.standard",
+      "cf.h3.pih3_1_5_dwd",
+      "tela.h3.ref2va"
+    ],
     "recipes": []
   },
   "operations": [
@@ -27,11 +31,6 @@
     "unknown": "warn"
   },
   "semantics": "每个 Segment 独立生成，不保证跨段动作连续；后期合并只负责时间顺序，不改变独立生成性质。",
-  "compatible_profiles": [
-    "cf.h3.ref2va.standard",
-    "cf.h3.pih3_1_5_dwd",
-    "tela.h3.ref2va"
-  ],
   "evidence": {
     "static_analysis": "static_verified",
     "build": "build_verified",
