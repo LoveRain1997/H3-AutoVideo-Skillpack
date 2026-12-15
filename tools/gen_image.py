@@ -14,8 +14,10 @@ does not feed the encoder.
 No bundled API template exists (user rule 2026-12-06: the UI workflow is the
 single authority; API files are per-task products, never maintained copies).
 This tool converts the bundled UI base with ui_to_api on the fly, then wires
-one LoadImage -> ImageScaleToTotalPixels chain per --image into the
-TextEncodeQwenImage21 autogrow slots (images.image_1..16, 1-based).
+each --image into the TextEncodeQwenImage21 autogrow slots
+(images.image_1..16, 1-based): image 1 reuses the template chain
+(LoadImage -> ImageScaleToTotalPixels), image 2+ are raw LoadImage, matching the
+workflow; encoder vae comes from the template itself.
 
 Usage:
   python tools/gen_image.py --prompt "..." --out-dir out/
@@ -83,6 +85,25 @@ def upload_image(base: str, fp: Path) -> str:
     return out["name"]
 
 
+def ensure_encoder_vae(graph: dict) -> list[str]:
+    """编码器必须吃 vae——它是参考图进条件的入口。
+
+    UI 底稿的 430 号编码器有 `vae <- VAELoader` 这条线，旧模板转换会把它丢掉；
+    缺线时参考图只剩 CLIP 侧弱提示，实测身份丢失（长出多余的角、换脸）。
+    放在 load_base_graph 里做，所有入口（gen_image / gen_keyframe / 派生脚本）
+    拿到的图都是接好的，调用方不需要知道这条线。
+    """
+    enc = graph.setdefault(NODE_ENCODER, {"class_type": "TextEncodeQwenImage21", "inputs": {}})
+    if "vae" in enc.get("inputs", {}):
+        return []
+    vae_id = next((k for k, v in graph.items()
+                   if isinstance(v, dict) and v.get("class_type") == "VAELoader"), None)
+    if vae_id is None:
+        return ["没有 VAELoader：编码器无法接 vae，参考图身份会丢"]
+    enc["inputs"]["vae"] = [vae_id, 0]
+    return [f"node {NODE_ENCODER} 补接 vae <- node {vae_id}（底稿转换丢失的参考图条件入口）"]
+
+
 def load_base_graph() -> dict:
     """UI base -> API graph on the fly; no maintained API copies."""
     api, warns = ui_to_api(json.loads(TEMPLATE_UI.read_text(encoding="utf-8")))
@@ -90,29 +111,30 @@ def load_base_graph() -> dict:
         raise SystemExit("UI base converted to an empty graph")
     for w in warns:
         print(f"  (convert) {w}")
+    for w in ensure_encoder_vae(api):
+        print(f"  (convert) {w}")
     return api
 
 
 def wire_reference(graph: dict, index: int, filename: str) -> None:
-    """Wire reference number `index` (1-based) into images.image_{index}:
-    the first reference reuses the shipped 14->6 chain, later ones get their
-    own LoadImage -> ImageScaleToTotalPixels chain (per-task expansion)."""
+    """Wire reference number `index` (1-based) into images.image_{index}.
+
+    接线形状照抄工作流本体，不另发明：第 1 张复用底稿的 14 -> 6 链，
+    第 2 张起是 `LoadImage` 直连编码器（工作流里 image_2 就是原始 LoadImage，
+    没有缩放节点）。自己给后续槽位补缩放链会和用户手跑的工作流不一致。
+    """
+    ensure_encoder_vae(graph)
     enc = graph.setdefault(NODE_ENCODER, {"class_type": "TextEncodeQwenImage21", "inputs": {}})
     slot = f"images.image_{index}"
     if index == 1:
         graph[NODE_IMG1]["inputs"]["image"] = filename
         enc["inputs"][slot] = [NODE_SCALE1, 0]
         return
-    next_id = max(int(k) for k in graph if k.isdigit()) + 1
-    nid, sid = str(next_id), str(next_id + 1)
+    nid = str(max(int(k) for k in graph if k.isdigit()) + 1)
     graph[nid] = {"class_type": "LoadImage",
                   "inputs": {"image": filename},
                   "_meta": {"title": f"参考图 {index}"}}
-    graph[sid] = {"class_type": "ImageScaleToTotalPixels",
-                  "inputs": {"image": [nid, 0], "upscale_method": "lanczos",
-                             "megapixels": 1.0, "unique_id": 32},
-                  "_meta": {"title": f"参考图缩放 {index}"}}
-    enc["inputs"][slot] = [sid, 0]
+    enc["inputs"][slot] = [nid, 0]
 
 
 def unwire_reference_chain(graph: dict) -> None:

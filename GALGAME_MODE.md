@@ -64,7 +64,7 @@ my-galgame/
 
 ```
 templates/qwen21-image/qwen21-图生图-ui.json       # 底料（UI 格式，经 tools/gen_image.py 现场转换为 API 后使用；仓库不维护 API 副本，见 workflow-to-api §7）
-templates/qwen21-image/galgame-image-map.json       # 已验证的真实映射（prompt=16.value, seed=27.seed, output=13, input=14.image）
+templates/qwen21-image/galgame-image-map.json       # 已验证的真实映射（prompt=9.prompt, seed=27.seed, output=13, 主参考槽=14.image→6，开关=15）
 ```
 
 **接入步骤**（AI 自动做，生成前仍要用户确认）：
@@ -76,7 +76,7 @@ cp templates/qwen21-image/galgame-image-map.json <任务目录>/workflows/image_
 # 2) 剧情图（以图生图变体）：直接用底料，母版图注入 node 14.image
 ```
 
-映射节点 ID 已与随包 API 交叉校验（16/27/13/14 全部真实存在）；换用户自带工作流时**必须重新分析映射**，示例/随包 ID 不可复用。
+映射节点 ID 已与随包 API 交叉校验（9/27/13/14/6/15 全部真实存在）；换用户自带工作流时**必须重新分析映射**，示例/随包 ID 不可复用。
 
 ### 用户自带工作流
 
