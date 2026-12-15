@@ -1,7 +1,6 @@
 {
   "schema_version": "execution-strategy/v1",
   "id": "cf.addguide_continuation",
-  "engine": "comfyui",
   "lifecycle": "candidate",
   "scope": "sequence",
   "execution_unit": "job",
@@ -10,9 +9,15 @@
     "requires_previous_output": true
   },
   "requirements": {
-    "engine": ["comfyui"],
-    "workflow_profile": ["cf.h3.ref2va.standard"],
-    "recipes": ["R-005"]
+    "engine": [
+      "comfyui"
+    ],
+    "workflow_profile": [
+      "cf.h3.ref2va.standard"
+    ],
+    "recipes": [
+      "R-005"
+    ]
   },
   "operations": [
     "extract_tail_frames",
@@ -23,7 +28,10 @@
   "constraints": {
     "same_continuous_shot": true,
     "tail_frame_count": 22,
-    "tail_extract_nodes": ["VHS_LoadVideo", "GetImageRangeFromBatch"],
+    "tail_extract_nodes": [
+      "VHS_LoadVideo",
+      "GetImageRangeFromBatch"
+    ],
     "noise_node": "ImageAddNoise",
     "addguide_node": "MiniMaxH3AddGuide",
     "trim_phase": "post"

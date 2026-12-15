@@ -1,7 +1,6 @@
 {
   "schema_version": "execution-strategy/v1",
   "id": "tela.windowed_long_video",
-  "engine": "tela",
   "lifecycle": "candidate",
   "scope": "job",
   "execution_unit": "job",
@@ -10,8 +9,12 @@
     "requires_previous_output": false
   },
   "requirements": {
-    "engine": ["tela"],
-    "workflow_profile": ["tela.h3.ref2va"],
+    "engine": [
+      "tela"
+    ],
+    "workflow_profile": [
+      "tela.h3.ref2va"
+    ],
     "recipes": []
   },
   "operations": [

@@ -220,17 +220,24 @@ class StrategyContractTests(unittest.TestCase):
 
 
 class DerivedWorkflowTests(unittest.TestCase):
+    UI_FILE = "templates/dance-default-workflow/工作流-ui.json"
+
+    def _real_sig(self) -> str:
+        from sigma_schedule import load_workflow  # noqa: PLC0415  仅 UI→API 视图
+        from workflow_signature import graph_signature  # noqa: PLC0415
+        graph, _ = load_workflow(REPO / self.UI_FILE)
+        return graph_signature(graph)
+
     def _record(self) -> dict:
         return {
             "base_profile": {"id": "cf.h3.ref2va.standard", "revision": "1.0.0"},
             "transformations": [{"recipe_id": "R-001", "recipe_revision": "verified"}],
             "executable_artifact": {
-                "file": "templates/dance-default-workflow/工作流-ui.json",
+                "file": self.UI_FILE,
                 "sha256": hashlib.sha256(
-                    (REPO / "templates/dance-default-workflow/工作流-ui.json").read_bytes()
-                ).hexdigest(),
+                    (REPO / self.UI_FILE).read_bytes()).hexdigest(),
                 "graph_signature": {"algorithm": "canonical_workflow_graph",
-                                    "version": "1", "value": "PENDING_VERIFY"},
+                                    "version": "1", "value": self._real_sig()},
             },
             "validation": {"base_profile_verified": True,
                            "recipe_compatible": True,
@@ -287,6 +294,202 @@ class DerivedWorkflowTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertTrue(any("图签名与真实产物不符" in e for e in result["errors"]))
 
+    def test_pending_signature_is_not_a_pass(self):
+        """评审 P0-4 漏洞回归：签名 PENDING 必须失败，不得假阳性。"""
+        r = self._record()
+        r["executable_artifact"]["graph_signature"]["value"] = "PENDING_VERIFY"
+        result = wr.validate_derived_artifact(r)
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("签名未定" in e for e in result["errors"]))
+
+    def test_missing_signature_is_not_a_pass(self):
+        r = self._record()
+        del r["executable_artifact"]["graph_signature"]["value"]
+        self.assertFalse(wr.validate_derived_artifact(r)["ok"])
+
+    def test_missing_sha256_declaration_blocked(self):
+        r = self._record()
+        del r["executable_artifact"]["sha256"]
+        result = wr.validate_derived_artifact(r)
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("sha256 缺失" in e for e in result["errors"]))
+
+
+class GenericGraphSignatureTests(unittest.TestCase):
+    """canonical_workflow_graph v1：bypass / 开关变化必变；prompt/seed 变化不变。"""
+
+    def _sig(self, graph: dict) -> str:
+        from workflow_signature import graph_signature  # noqa: PLC0415
+        return graph_signature(graph)
+
+    def _base_graph(self) -> dict:
+        return {
+            "1": {"class_type": "PrimitiveBoolean", "inputs": {"value": True}},
+            "2": {"class_type": "ComfySwitchNode",
+                  "inputs": {"switch": ["1", 0], "on_true": ["3", 0],
+                             "on_false": ["4", 0]}},
+            "3": {"class_type": "BasicScheduler", "inputs": {"steps": 20}},
+            "4": {"class_type": "BasicScheduler", "inputs": {"steps": 12}},
+            "5": {"class_type": "KSampler", "inputs": {"seed": 1, "sigmas": ["2", 0],
+                                                       "text": ["6", 0]}},
+            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "hello"}},
+        }
+
+    def test_bypass_change_changes_signature(self):
+        g = self._base_graph()
+        s1 = self._sig(g)
+        g["4"]["_bypass"] = True
+        self.assertNotEqual(s1, self._sig(g), "bypass 状态必须进入通用图签名")
+
+    def test_switch_branch_value_change_changes_signature(self):
+        g = self._base_graph()
+        s1 = self._sig(g)
+        g["1"]["inputs"]["value"] = False  # 有效分支从 on_true 切到 on_false
+        self.assertNotEqual(s1, self._sig(g), "Switch 有效分支变化必须改变签名")
+
+    def test_prompt_and_seed_change_do_not_change_signature(self):
+        g = self._base_graph()
+        s1 = self._sig(g)
+        g["6"]["inputs"]["text"] = "completely different prompt"
+        g["5"]["inputs"]["seed"] = 999999
+        g["3"]["inputs"]["steps"] = 8
+        self.assertEqual(s1, self._sig(g), "动态执行参数不得被误判成拓扑变化")
+
+    def test_renumbering_stable(self):
+        g = self._base_graph()
+        s1 = self._sig(g)
+        renamed = {str(int(k) + 100): v for k, v in g.items()}
+        # 修正连线引用
+        for n in renamed.values():
+            for f, ref in n["inputs"].items():
+                if isinstance(ref, list):
+                    ref[0] = str(int(ref[0]) + 100)
+        self.assertEqual(s1, self._sig(renamed))
+
+    def test_structurally_distinct_same_class_swap_detected(self):
+        """两个同类节点结构可区分（上游不同类）时互换连线 → 签名必变。"""
+        g = self._base_graph()
+        g["7"] = {"class_type": "LoraLoader", "inputs": {}}
+        g["8"] = {"class_type": "KSamplerSelect", "inputs": {}}
+        g["3"]["inputs"]["model"] = ["7", 0]
+        g["4"]["inputs"]["model"] = ["8", 0]
+        s1 = self._sig(g)
+        g["2"]["inputs"]["on_true"], g["2"]["inputs"]["on_false"] = \
+            g["2"]["inputs"]["on_false"], g["2"]["inputs"]["on_true"]
+        self.assertNotEqual(s1, self._sig(g),
+                            "结构可区分的同类节点互换连接必须改变签名")
+
+    def test_structurally_identical_swap_is_automorphism(self):
+        """两个同类节点结构完全相同（差异只在动态参数）时互换是自同构：签名不变。
+
+        这不是漏检——两节点在排除动态参数后语义等价；结构可区分的互换由
+        test_structurally_distinct_same_class_swap_detected 覆盖。
+        """
+        g = self._base_graph()
+        s1 = self._sig(g)
+        g["2"]["inputs"]["on_true"], g["2"]["inputs"]["on_false"] = \
+            g["2"]["inputs"]["on_false"], g["2"]["inputs"]["on_true"]
+        self.assertEqual(s1, self._sig(g))
+
+
+class ProjectLockTests(ActiveProfileFixture):
+    def test_lock_sha_mismatch_blocked_without_embedded_lock(self):
+        """Profile 无内嵌 lock 时，输入锁定的产物哈希也必须被强制校验。"""
+        p = wp._load(wr.PROFILE_DIR / "cf.h3.ref2va.standard.json")
+        p.pop("project_lock", None)
+        (wr.PROFILE_DIR / "cf.h3.ref2va.standard.json").write_text(
+            json.dumps(p, ensure_ascii=False), encoding="utf-8")
+        req = base_request()
+        req["selection"]["locked_profile"] = {
+            "id": "cf.h3.ref2va.standard", "source_sha256": "0" * 64}
+        with self.assertRaises(wr.ResolveError) as ctx:
+            wr.resolve(req)
+        self.assertIn("source_sha256", str(ctx.exception))
+
+    def test_lock_sha_match_passes_without_embedded_lock(self):
+        p = wp._load(wr.PROFILE_DIR / "cf.h3.ref2va.standard.json")
+        src_sha = p["artifacts"]["source"]["sha256"]
+        p.pop("project_lock", None)
+        (wr.PROFILE_DIR / "cf.h3.ref2va.standard.json").write_text(
+            json.dumps(p, ensure_ascii=False), encoding="utf-8")
+        req = base_request()
+        req["selection"]["locked_profile"] = {
+            "id": "cf.h3.ref2va.standard", "revision": "1.0.0",
+            "source_sha256": src_sha}
+        result = wr.resolve(req)
+        self.assertEqual(result["status"], "resolved")
+
+
+class StrategyRegistryTests(unittest.TestCase):
+    def test_duplicate_strategy_id_detected(self):
+        import tempfile, shutil, unittest.mock
+        with tempfile.TemporaryDirectory() as td:
+            sd = Path(td)
+            for f in wp.STRATEGY_DIR.glob("*.json"):
+                shutil.copy(f, sd / f.name)
+            dup = wp._load(wp.STRATEGY_DIR / "independent_segment_generation.json")
+            dup["_note"] = "duplicate fixture"
+            (sd / "copy_of_independent.json").write_text(
+                json.dumps(dup, ensure_ascii=False), encoding="utf-8")
+            with unittest.mock.patch.object(wp, "STRATEGY_DIR", sd):
+                errors, _ = wp.check_all()
+            self.assertTrue(any("Strategy ID 重复定义" in e for e in errors))
+
+    def test_fourth_strategy_needs_no_schema_change(self):
+        """新增策略 ID 只需新增数据文件，不需要改 Schema 正则。"""
+        import tempfile, shutil, unittest.mock, jsonschema
+        with tempfile.TemporaryDirectory() as td:
+            sd = Path(td)
+            for f in wp.STRATEGY_DIR.glob("*.json"):
+                shutil.copy(f, sd / f.name)
+            s = wp._load(wp.STRATEGY_DIR / "independent_segment_generation.json")
+            s["id"] = "test.new_fourth_strategy"
+            errs = list(jsonschema.Draft202012Validator(
+                wp._load(wp.STRATEGY_SCHEMA)).iter_errors(s))
+            self.assertEqual(errs, [], [e.message for e in errs])
+
+
+class BindingCrossValidationTests(unittest.TestCase):
+    def _profile_with_binding(self, binding: dict, artifacts: dict | None = None) -> dict:
+        p = wp._load(wp.PROFILE_DIR / "cf.h3.ref2va.standard.json")
+        p["interface"]["inputs"] = [{"id": "test", "binding": binding}]
+        if artifacts is not None:
+            p["artifacts"] = artifacts
+        return p
+
+    def test_structural_locator_to_missing_executable_blocked(self):
+        p = self._profile_with_binding(
+            {"artifact_ref": "executable",
+             "locator": {"node_type": "CLIPTextEncode", "field": "text"}})
+        errors, _ = wp.check_profile(p)
+        self.assertTrue(any("无真实产物可定位" in e for e in errors),
+                        f"executable 产物不存在时必须阻断：{errors[:3]}")
+
+    def test_legacy_binding_with_wrong_hash_blocked(self):
+        p = self._profile_with_binding(
+            {"node_id": "138", "field": "text",
+             "expected_artifact_sha256": "0" * 64})
+        errors, _ = wp.check_profile(p)
+        self.assertTrue(any("与 source 产物哈希不符" in e for e in errors))
+
+    def test_ambiguous_structural_locator_blocked(self):
+        """LoadImage 在 dance 工作流有 6 个实例；无 node_id/structural_path 必须阻断。"""
+        p = self._profile_with_binding(
+            {"artifact_ref": "source",
+             "locator": {"node_type": "LoadImage", "field": "image"}})
+        errors, _ = wp.check_profile(p)
+        self.assertTrue(any("歧义" in e for e in errors),
+                        f"同类多实例必须报歧义：{errors[:3]}")
+
+    def test_precise_structural_locator_passes(self):
+        """PrimitiveBoolean 在该工作流只有 1 个实例，结构定位唯一应通过。"""
+        p = self._profile_with_binding(
+            {"artifact_ref": "source",
+             "locator": {"node_type": "PrimitiveBoolean", "field": "value"}})
+        errors, _ = wp.check_profile(p)
+        self.assertFalse([e for e in errors if e.startswith("[binding]")],
+                         f"唯一实例的结构定位不应报 binding 错误：{errors[:3]}")
+
 
 class BindingSchemaTests(unittest.TestCase):
     def setUp(self):
@@ -300,8 +503,14 @@ class BindingSchemaTests(unittest.TestCase):
         p["interface"]["inputs"] = [{"id": "test", "binding": binding}]
         return list(self.validator.iter_errors(p))
 
-    def test_legacy_node_id_binding_still_valid(self):
-        self.assertEqual(self._binding_errors({"node_id": "138", "field": "text"}), [])
+    def test_legacy_node_id_binding_with_hash_still_valid(self):
+        errs = self._binding_errors({"node_id": "138", "field": "text",
+                                     "expected_artifact_sha256": "a" * 64})
+        self.assertEqual(errs, [], [e.message for e in errs])
+
+    def test_legacy_node_id_binding_without_hash_rejected(self):
+        """旧式绑定依赖易变节点号，必须强制绑定产物哈希（评审 P0-3 收尾）。"""
+        self.assertTrue(self._binding_errors({"node_id": "138", "field": "text"}))
 
     def test_new_structural_locator_binding_valid(self):
         errs = self._binding_errors({
