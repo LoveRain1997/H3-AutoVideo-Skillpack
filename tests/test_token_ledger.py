@@ -108,5 +108,6 @@ def test_every_contract_file_exists_in_the_real_repo():
     tool = load_tool()
     doc = tool.ledger(REPO, char_count)
     assert set(doc["routes"]) == {"dance", "drama", "motion_transfer"}
-    assert doc["routes"]["dance"]["files"] == 19
+    # dance 路线必读：2026-12-15 加入 dance-quality-system/README.md（19 → 20）
+    assert doc["routes"]["dance"]["files"] == 20
     assert doc["entry"]["path"] == "SKILL.md"

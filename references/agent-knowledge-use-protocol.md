@@ -75,6 +75,19 @@
 - `decision` 必须是库里真实存在的原编号，`source_line` 必须逐字出现在库原文中；`tools/final_format.py` 对伪造编号、错行号、假引句阻断。
 - 不要求每一段、每个动作都有一条 trace 记录；只有 `dance-composition.json` 里声明了 `chain` 的动作需要对应条目。
 
+## 3.1 Guidance / Pressure 的读取矩阵（不新增读取枚举）
+
+两种 Grilling 模式共用本协议已有的 `FULL_UNIT / FULL_CORPUS / TARGETED / SAMPLED / NOT_APPLICABLE` 与 `h3av reading open` 回执，不另建读取级别或第二套回执。
+
+| 任务模式 | 目标 Skill | 相关知识 | 执行实现 |
+|---|---|---|---|
+| Guidance 探索 | 目标 Skill 完整核心指令（FULL_UNIT） | 索引和与当前候选方向有关的完整知识单元；确定方向后再扩展 | 尚未进入执行时不加载全部节点/脚本；讨论能力时读能力说明 |
+| 正式创作 | 当前路线规定的完整 Skill 与必读物料 | 该路线规定的完整知识范围；舞蹈遵循其现有全库规则 | 按任务阶段读取实际执行能力 |
+| Pressure 局部审计 | 被审查 Skill FULL_UNIT | 方案引用的每个知识单元 FULL_UNIT | 涉及执行的 Schema、目录、代码、Checker 和相关测试 FULL_UNIT |
+| Pressure 全库审计 | 被审查 Skill FULL_UNIT | 目标知识库 FULL_CORPUS | 只审与审计目标有关的执行实现 |
+
+`reading-receipt.json` 证明指定文件覆盖完整（哈希 + 行数 + 全文范围），**不证明 AI 理解正确或创作正确**；`task/knowledge_trace.json` 记录实际采用的来源，不是完整阅读回执。两者职责不得混用。
+
 ## 4. 降级规则（诚实优先）
 
 | 情况 | 处理方式 |

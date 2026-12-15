@@ -61,6 +61,18 @@
 - 验证：API 里 `AddGuide.image` 的可达上游必须依次经过 `ImageAddNoise → GetImageRangeFromBatch → VHS_LoadVideo`，三段节点都在且未 bypass；`BasicGuider.conditioning` 接 `AddGuide`。构建与 Runner 都硬校验这条（`addguide_wiring_errors()`），不足 22 帧/没加噪/VHS 被截帧直接失败
 - 首次实证：2026-12-15，CF 舞蹈 13 段接力（对照官方 `H3-官方长视频` 工作流的 22 帧 + 加噪写法）
 
+## 结构证据（非配方）：Sigma 调度路径拓扑
+
+> 本节记录**工作流原件取证事实**，不是经过出片验证的配方，也不表示导演可以切换高/低动态策略。配方必须满足上面的回写规则（测试通过），这里只登记结构证据与耦合风险。
+
+- 取证对象：`templates/dance-default-workflow/工作流-ui.json`（2026-12-15 逐节点核对）。
+- 主链 `#159 ComfySwitchNode`（mode=0）：`on_false=#167 BasicScheduler(simple/20/1)`，`on_true=#201 ExtendIntermediateSigmas(2, 0.75, 0, linear) ← #200 BasicScheduler(beta/12/1)`；输出喂主采样器 `#125`。
+- 续接链 `#175`（mode=4 bypass）：`on_false=#177(simple/20)`，`on_true=#204(扩展, 同参数) ← #203(beta/8)`；采样器 `#182` 同样 bypass。
+- **耦合**：`#161 PrimitiveBoolean(value=true)` 同时驱动 `#159`、`#160`、`#175` 三个 Switch；`#160` 在 `#170 UNET` 与 `#169 Turbo LoRA` 之间选模型。**#161 不是纯 Sigma 开关**，改它会连模型路线一起改。
+- MarkdownNote（#199/#232）写有 `beta/8+扩展[2,...]`（高动态）、`beta/4+扩展[3,...]`（低动态）建议，但当前活动主链是 `beta/12+扩展[2,...]`，图中**不存在** `beta/4+扩展[3,...]` 节点值；这些文字不是已验证 Recipe。
+- 当前实现：`tools/sigma_schedule.py` 按结构发现节点，只覆盖**当前活动路径**的 BasicScheduler/ExtendIntermediateSigmas 参数，登记进 `parameter-ledger/v1`；检测并拒绝切换耦合控制变量；能力 `sampling.sigma_schedule` 状态 `needs_derivation`（非 ready）。视觉差异未做对照出片验证。
+- 要做成真正可切换的策略配方，必须先解耦控制信号并以 API 图证明模型路线不受影响，再按回写规则登记（含对照实验与失败条件）。
+
 ## 回写规则
 
 1. **时机**：改造后的工作流**测试通过**即登记（转换 0 警告 + 输出/槽位结构正确 + `--check` 通过）；不必等真实出片。执行失败或结构不完整的不进。

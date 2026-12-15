@@ -32,10 +32,29 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "video_engine": {"enum": ["comfyui", "tela"]},
-        "image_source_engine": {"enum": ["comfyui", "qwen2.1", "tela", "external", "unknown"]},
-        "model_template": {"type": "string", "minLength": 1},
-        "lora_decision": {"type": "string", "minLength": 1}
+        "video_engine": {
+          "enum": [
+            "comfyui",
+            "tela"
+          ]
+        },
+        "image_source_engine": {
+          "enum": [
+            "comfyui",
+            "qwen2.1",
+            "tela",
+            "external",
+            "unknown"
+          ]
+        },
+        "model_template": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lora_decision": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "_note": {
@@ -234,34 +253,138 @@
     "engine_lock": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["schema", "engine", "status"],
+      "required": [
+        "schema",
+        "engine",
+        "status"
+      ],
       "properties": {
-        "schema": {"enum": ["engine-lock/v1", "engine-lock/v2"]},
-        "policy_version": {"type": "string"},
-        "engine": {"enum": ["comfyui", "tela"]},
-        "locked": {"type": "boolean"},
-        "selected_by": {"type": "string"},
-        "selected_at": {"type": ["string", "null"]},
-        "reason": {"type": "string"},
-        "capability_snapshot_sha256": {"type": ["string", "null"]},
-        "workflow_sha256": {"type": ["string", "null"]},
-        "engine_version": {"type": "string"},
-        "status": {
-          "enum": ["locked", "legacy_engine_unconfirmed", "UNRESOLVED", "PROVISIONAL",
-                   "BUILD_PROBE", "READY", "CONFIRMED", "BLOCKED", "ALTERNATIVE_REVIEW",
-                   "LEGACY_ENGINE_UNCONFIRMED"]
+        "schema": {
+          "enum": [
+            "engine-lock/v1",
+            "engine-lock/v2"
+          ]
         },
-        "authority": {"enum": ["USER_EXPLICIT", "CAPABILITY_ROUTE", "BUILD_PROBE", "LEGACY_DEFAULT"]},
-        "protected": {"type": "boolean"},
-        "probe": {"type": "object"},
-        "previous_engine": {"type": ["string", "null"]},
-        "decision_reason": {"type": ["string", "null"]},
-        "history": {"type": "array", "items": {"type": "object"}}
+        "policy_version": {
+          "type": "string"
+        },
+        "engine": {
+          "enum": [
+            "comfyui",
+            "tela"
+          ]
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "selected_by": {
+          "type": "string"
+        },
+        "selected_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "capability_snapshot_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflow_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "locked",
+            "legacy_engine_unconfirmed",
+            "UNRESOLVED",
+            "PROVISIONAL",
+            "BUILD_PROBE",
+            "READY",
+            "CONFIRMED",
+            "BLOCKED",
+            "ALTERNATIVE_REVIEW",
+            "LEGACY_ENGINE_UNCONFIRMED"
+          ]
+        },
+        "authority": {
+          "enum": [
+            "USER_EXPLICIT",
+            "CAPABILITY_ROUTE",
+            "BUILD_PROBE",
+            "LEGACY_DEFAULT"
+          ]
+        },
+        "protected": {
+          "type": "boolean"
+        },
+        "probe": {
+          "type": "object"
+        },
+        "previous_engine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decision_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
       }
     },
     "engine_selected_by": {
       "type": "string",
       "description": "创建时引擎选择来源（explicit / capability_route / legacy_default）"
+    },
+    "sampling": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "采样策略声明（导演意图）。sigma_schedule 只写策略名与可选覆盖；节点映射由 tools/sigma_schedule.py 按工作流结构发现并生成 parameter-ledger 片段，构建期逐条核对节点真实存在。",
+      "properties": {
+        "_note": {
+          "type": "string"
+        },
+        "sigma_schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "profile"
+          ],
+          "properties": {
+            "profile": {
+              "enum": [
+                "direct",
+                "extended"
+              ],
+              "description": "direct/extended 表示与当前工作流活动路径一致的参数配方；仅覆盖当前路径参数，不会切换控制变量（#161 同时控制模型/LoRA 路线，未解耦前禁止切换）。尝试套用与当前路径不符的配方会被阻断。"
+            },
+            "overrides": {
+              "type": "object",
+              "description": "策略内参数覆盖：{main:{scheduler,steps,denoise}, extend:{steps,start_at_sigma,end_at_sigma,spacing}}；类型与范围由 sigma_schedule 校验，非法即构建失败。"
+            }
+          }
+        }
+      }
     }
   },
   "patternProperties": {

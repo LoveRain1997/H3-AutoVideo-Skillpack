@@ -127,6 +127,14 @@ CF_NODE_PARAMS = {
     "BasicScheduler": [("scheduler", "调度器", False, "sampler"),
                        ("steps", "步数", False, "sampler"),
                        ("denoise", "去噪", False, "sampler")],
+    # ExtendIntermediateSigmas：H3 官方长视频图的中间 Sigma 扩展节点。
+    # 字段与默认值来自 templates/dance-default-workflow/工作流-ui.json 逐节点取证
+    # （#201/#204：steps=2, start_at_sigma=0.75, end_at_sigma=0, spacing=linear）。
+    # 策略语义与拓扑校验见 tools/sigma_schedule.py（sampling.sigma_schedule 能力）。
+    "ExtendIntermediateSigmas": [("steps", "扩展步数", False, "sampler"),
+                                 ("start_at_sigma", "起始 Sigma", False, "sampler"),
+                                 ("end_at_sigma", "结束 Sigma", False, "sampler"),
+                                 ("spacing", "Sigma 分布", False, "sampler")],
 }
 
 

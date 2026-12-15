@@ -1,8 +1,18 @@
-# 能力盘点与接口归属审计（DICI v1 基线）
+# 能力盘点与接口归属审计（DICI v1）
 
-本文件记录 0.27.4 的 DICI 全仓盘点结果。数字来自 `python tools/capability_engine.py audit`，不是人工估算。
+本文件是**带采集条件的审计快照**，不是实时统计。数字来自 `python tools/capability_engine.py audit --json` 与 `python tools/capability_engine.py check --strict`，不是人工估算。
 
-## 1. 总量
+**当前刷新（2026-12-15）**
+
+- 采集时间：2026-12-15（本轮架构升级实施）
+- Git commit：`15e7ecf`（工作区另有本轮未提交的升级改动）
+- 命令：`python tools/capability_engine.py audit --json`、`python tools/capability_engine.py check --strict`
+- 统计：43 capabilities / 47 implementations / 20 registered skills（磁盘 20）/ 14 registered tools（磁盘 95）
+- 相对 0.27.4 基线的变化：新增 `sampling.sigma_schedule` 能力及实现（状态 `needs_derivation`，非 ready；见 `tools/sigma_schedule.py` 与报告）；Skill 元数据从 19 增至 20。
+
+> 下方 §1 及之后保留 **0.27.4 历史基线**（42 / 46 / 19 of 19），用于纵向对照；不得把历史数字当成当前统计引用。再次刷新时重新运行上述命令并更新本节。
+
+## 1. 历史基线：0.27.4 总量
 
 | 项 | 数量 |
 |---|---|

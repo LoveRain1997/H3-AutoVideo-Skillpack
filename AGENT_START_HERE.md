@@ -210,6 +210,32 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 独立审计的核查依据必须是权威规范本体，不得用主窗口自产清单（2026-12-14 翻车） | 制度：审计回执须写明依据的规范文件路径 |
 | 含人物参考图入库前必查画风与人脸完整性；不可作主体来源的降级为分镜板并显式弃用其人物特征（2026-12-14 翻车：白脸污染） | 制度：视觉核查提问清单；画面毒源靠出片验证兜底 |
 | 协作档位、任务/阶段覆盖回收、创作锁定与局部重开（舞蹈/短剧/动作迁移，2026-12-14） | 制度：`references/creative-collaboration-modes.md`；无机检，开工复述当前档位与 LOCKED 项，靠 `creative_decisions.json` / `decisions.jsonl` 与各路线阶段产物留痕 |
+| **AI Director 执行权限（2026-12-15）**：正式执行前必须完整加载目标 Skill + 必读依赖 + 任务知识单元；执行能力用能力目录/参数目录/Schema/工作流/源码判定，不得仅凭文档或节点存在宣称可用 | 制度（本文件 §五·执行权限）+ 机检：`h3av capability check --strict`、`h3av reading open`、`h3av check`；sigma 专项 `tools/sigma_schedule.py` 分层校验 + `tests/test_sigma_schedule.py` 变异测试 |
+
+### 五·执行权限（AI Director Execution Authority，强制）
+
+AI Director 的职责是把用户目标翻译成专业创作与执行计划。做执行决定之前：
+
+1. 完整读取被选中的领域 Skill；
+2. 解析并加载全部必读依赖；
+3. 加载任务需要的完整知识单元；
+4. 检查相关能力契约；
+5. 检查真实工作流与脚本支持；
+6. 区分 `available` / `available_after_derivation`（本仓库 DICI 四维：`technical/evidence/executable/policy` 的 ready / needs_derivation）/ `unavailable` / `unknown`。
+
+**不得仅凭文档推断执行能力。** 对每个执行请求：
+
+1. 用抽象能力 ID 表达用户意图；
+2. 对能力目录解析请求；
+3. 映射到受支持的工作流参数；
+4. 通过指定脚本生成配置（`h3av config generate`）；
+5. 校验生成的配置；
+6. 核对最终工作流真含目标改动；
+7. 记录证据与执行状态。
+
+**下列情况一律不得宣称能力可用**：工作流里存在某节点；某 Markdown 提到它；模板注释写了推荐值；参数名出现在配置里。能力未知时查实现；不支持时说明限制，不得静默替换成别的行为。
+
+典型案例（2026-12-15）：工作流注释写有高/低动态 Sigma 方案，但真实图中无对应节点值且控制变量 `#161` 同时控制模型/LoRA 路线——只登记为结构证据，`sampling.sigma_schedule` 保持 `needs_derivation`，只覆盖当前路径参数、不切换路径。证据见 `audit/ai-director-capability-audit/`。
 
 ## 六、首读检查清单（回答前自检）
 - [ ] 我读过本文件了吗？（所有路线都要读 `references/agent-knowledge-use-protocol.md` 的 §0 通用读取规则；舞蹈 / 动作迁移 / 短剧还要读 §1–§5 的三层证据与 trace 部分）
