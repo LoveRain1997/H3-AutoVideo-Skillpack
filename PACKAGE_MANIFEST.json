@@ -3682,8 +3682,8 @@
     },
     {
       "path": "tools/workflow_profile.py",
-      "bytes": 21932,
-      "sha256": "1234e67d887730dabcfdad52a7d7b52f63a2df90902998127c468a72b2962b00"
+      "bytes": 21838,
+      "sha256": "a26333a07f06d6df277bc36b379fa5c260c01db79b00fcb77537bca3ef712338"
     },
     {
       "path": "tools/workflow_resolver.py",
