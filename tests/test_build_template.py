@@ -183,6 +183,22 @@ class BuildTemplateTests(unittest.TestCase):
         self.assertEqual(proj["features"], {"music_sync": False, "dance_choreography": False,
                                             "dialogue_lipsync": False, "subtitles": True})
 
+    def test_job_parameter_defaults_follow_its_actual_workflow(self):
+        alternate = copy.deepcopy(SOURCE_GRAPH)
+        alternate["5"]["inputs"]["width"] = 128
+        self.task.json("task/alternate.json", alternate)
+        self.cfg["workflows"].append({"file": "alternate.api.json", "source": "task/alternate.json",
+                                      "remove_nodes": ["99"], "expect_output": "8"})
+        self.cfg["scenes"]["overrides"] = {"S02": {"video_workflow": "alternate.api.json"}}
+        self.cfg["parameters"] = {"schema_version": "parameter-ledger/v1", "definitions": {
+            "scale.width": {"mapping": {"node": "5", "field": "width"}}}}
+        self.configure()
+        code, out = self.task.build()
+        self.assertEqual(code, 0, out)
+        scenes = self.task.project()["scenes"]
+        self.assertEqual(scenes[0]["parameters"]["scale.width"]["value"], 64)
+        self.assertEqual(scenes[1]["parameters"]["scale.width"]["value"], 128)
+
     def test_video_job_spec_is_engine_neutral_and_body_free(self):
         self.configure()
         code, out = self.task.build(env_extra={"H3AV_DISABLE_TELA_PROBE": "1"})

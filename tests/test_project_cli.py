@@ -177,6 +177,53 @@ class ConfigReadWriteTests(unittest.TestCase):
         self.assertEqual(rows["sampler.steps"]["value"], 20)
         self.assertEqual(rows["sampler.steps"]["source"], "engine_default")
 
+    def test_parameter_center_and_preview_compare_compiled_and_pending_values(self):
+        show = ["params", "show", "--project", str(self.proj), "--job", "S02",
+                "--parameter", "sampler.steps", "--json"]
+        change = ["config", "set", str(self.proj), "sampler.steps", "14",
+                  "--layer", "job", "--job", "S02"]
+        before = self.cfg_path.read_bytes()
+        code, out, err = run_cli(change + ["--preview", "--json"], self.home)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.cfg_path.read_bytes(), before)
+        row = json.loads(out)["changes"][0]
+        self.assertEqual(row["before"]["value"], 20)
+        self.assertEqual(row["after"], {"value": 14, "source": "job"})
+        self.assertEqual(run_cli(change, self.home)[0], 0)
+        code, out, err = run_cli(show, self.home)
+        self.assertEqual(code, 0, err)
+        item = json.loads(out)["parameters"][0]
+        self.assertEqual((item["value"], item["compiled_value"]), (14, 20))
+        self.assertTrue(item["editable"] and item["differs"])
+        self.assertIn("job", item["scope"])
+        self.assertEqual(item["source"], "job")
+
+    def test_parameter_center_uses_job_graph_and_compiled_override(self):
+        target = self.proj / "project.json"
+        doc = json.loads(target.read_text(encoding="utf8"))
+        doc["scenes"][1].update(video_workflow="alt.json", parameters={
+            "sampler.steps": {"value": 11, "mapping": {"node": "167", "field": "steps"}}})
+        target.write_text(json.dumps(doc), encoding="utf8")
+        graph = json.loads(json.dumps(CF_GRAPH))
+        graph["167"]["inputs"]["steps"] = 16
+        (self.proj / "alt.json").write_text(json.dumps(graph), encoding="utf8")
+        code, out, err = run_cli(["params", "show", "--project", str(self.proj), "--job", "S02",
+                                  "--parameter", "sampler.steps", "--json"], self.home)
+        self.assertEqual(code, 0, err)
+        item = json.loads(out)["parameters"][0]
+        self.assertEqual((item["value"], item["compiled_value"]), (16, 11))
+        code, out, err = run_cli(["config", "set", str(self.proj), "sampler.steps", "9",
+                                  "--job", "S02", "--layer", "job", "--preview", "--json"], self.home)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["changes"][0]["before"]["value"], 16)
+
+    def test_invalid_parameter_change_leaves_configuration_intact(self):
+        before = self.cfg_path.read_bytes()
+        for value in ("bad", "true", "3.5"):
+            code, _, _ = run_cli(["config", "set", str(self.proj), "sampler.steps", value], self.home)
+            self.assertEqual(code, 2)
+        self.assertEqual(self.cfg_path.read_bytes(), before)
+
     def test_set_writes_the_project_layer(self):
         code, out, _ = run_cli(["config", "set", str(self.proj), "sampler.steps", "18",
                                 "--layer", "project"], self.home)

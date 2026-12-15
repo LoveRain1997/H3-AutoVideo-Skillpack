@@ -3745,6 +3745,7 @@ def resolve_runtime(cfg, args):
 
     # --- 段间休息（R3）：包默认关闭（every=0）；只有显式 --rest-every / --rest-minutes
     #     或工程 runtime.rest.every>0 才启用 ---
+    sources["rest_every"] = sources["rest_minutes"] = "package_default"
     rest_every = RUNTIME_DEFAULTS["rest"]["every"]
     rest_minutes = RUNTIME_DEFAULTS["rest"]["minutes"]
     if "every" in rest_cfg:
@@ -3795,7 +3796,7 @@ def select_scenes(scenes, spec, strict=True):
     strict=True（启动参数给的段 id）遇到不存在的段直接报错；False（配置里的）
     只丢掉不存在的并记一行——变体工程里本来就可能没有配置里的某些段。
     """
-    ids = [sc["id"] for sc in scenes]
+    ids = [sc.get("id") for sc in scenes]
     only = spec.get("only") or []
     if only:
         unknown = [x for x in only if x not in ids]
@@ -4441,7 +4442,7 @@ def run_upscale_stage(merged: Path, settings: dict, policy: dict, client) -> dic
 
 
 def write_last_run(cfg: dict, defaults: dict, size, engine: str,
-                   runtime: dict, sources: dict) -> None:
+                   runtime: dict, sources: dict, plan: dict | None = None) -> None:
     """把本次真实生效的运行参数落到 task/last-run.json。
 
     CLI 覆盖（--aspect-ratio / --megapixels）只改了内存 cfg，过去不落盘，
@@ -4461,6 +4462,8 @@ def write_last_run(cfg: dict, defaults: dict, size, engine: str,
         "output": out,
         "runtime": {"selected": runtime, "sources": sources},
     }
+    if plan is not None:
+        doc["execution"] = plan
     task = BASE / "task"
     task.mkdir(parents=True, exist_ok=True)
     tmp = task / "last-run.json.tmp"
@@ -4486,10 +4489,7 @@ def verify_skill_preflight():
         fail("Skill 执行条件未通过，按上方提示修复后重试")
 
 
-def main():
-    global cfg_defaults
-    _task_update(phase="preflight")
-    check_runner_drift()
+def runner_parser():
     ap = argparse.ArgumentParser(
         description="H3 AutoVideo 单文件 Runner（舞蹈/短剧统一）",
         allow_abbrev=False,
@@ -4542,10 +4542,59 @@ def main():
                     help="合并后用 Tela 官方 --upscaler 出片；缺省跟随 execution-policy，默认关闭")
     ap.add_argument("--upscale-scale", type=float, metavar="N",
                     help="官方超分倍率（1.0–4.0，默认 2.0）")
-    args = ap.parse_args()
-    if args.only_assets and args.only_videos:          # 互斥（T15/8.8）
-        fail("--only-assets 与 --only-videos 互斥；同时给出将什么都不做")
+    return ap
 
+
+def resolve_execution_plan(cfg, policy, args):
+    """Resolve the same per-launch choices for inspection and execution, without starting services."""
+    if args.only_assets and args.only_videos:
+        fail("--only-assets 与 --only-videos 互斥")
+    if args.engine and args.engine != cfg.get("engine"):
+        fail(f"--engine={args.engine} 与 project.json.engine={cfg.get('engine')} 不一致")
+    output = dict(cfg.get("output") or {})
+    sources = dict(output.get("sources") or {})
+    for key in ("aspect_ratio", "megapixels"):
+        value = getattr(args, key)
+        if value is not None:
+            output[key] = value
+            sources[key] = "cli"
+    if args.megapixels is not None and (not math.isfinite(args.megapixels) or args.megapixels <= 0):
+        fail("--megapixels 必须是大于零的有限数值")
+    defaults = dict(cfg.get("defaults") or {})
+    settings = {}
+    for key in ("aspect_ratio", "megapixels", "width", "height", "fps", "align",
+                "profile", "quality_profile"):
+        if output.get(key) is not None:
+            defaults[key] = output[key]
+            source = sources.get(key) or "output"
+        else:
+            source = "defaults"
+        if defaults.get(key) is not None:
+            settings[key] = {"value": defaults[key], "source": source}
+
+    runtime, rt_sources = resolve_runtime(cfg, args)
+    scenes = select_scenes(cfg.get("scenes") or [], runtime["segments"],
+                           strict=rt_sources["segments"] == "cli")
+    upscale = resolve_upscale_settings(args, policy)
+    if upscale and cfg.get("engine") != "tela":
+        fail("官方超分只支持 Tela；当前工程引擎是 "
+             f"{cfg.get('engine')}。改用 Tela 工程，或加 --upscale off 关闭超分")
+    return {
+        "config": args.config, "engine": cfg.get("engine"), "settings": settings,
+        "runtime": runtime, "runtime_sources": rt_sources, "upscale": upscale,
+        "scope": "assets" if args.only_assets else "videos" if args.only_videos else "all",
+        "jobs": [{"id": sc.get("id"), "seconds": sc.get("seconds"),
+                  "workflow": sc.get("video_workflow") or cfg.get("video_workflow"),
+                  "strategy": sc.get("generation_strategy") or sc.get("render_strategy"),
+                  "parameters": sc.get("parameters") or {}} for sc in scenes],
+    }
+
+
+def main():
+    global cfg_defaults
+    _task_update(phase="preflight")
+    check_runner_drift()
+    args = runner_parser().parse_args()
     cfg = load_json(args.config)
     # execution-policy 是运行期事实（Tela 通道、窗口参数、ComfyUI 输入目录），
     # 预检和正式生成都必须读同一份；必须在任何 preflight 分支之前加载。
@@ -4555,25 +4604,19 @@ def main():
             policy = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
         except Exception:
             policy = {}
-    upscale_settings = resolve_upscale_settings(args, policy)
+    plan = resolve_execution_plan(cfg, policy, args)
+    upscale_settings = plan["upscale"]
     if upscale_settings:
-        log(f"官方超分已开启：{upscale_settings['route']} x{upscale_settings['scale']:g}"
-            f"（默认关闭；--upscale off 可关）")
-    # 画幅 / 清晰度的启动参数覆盖：写回 output，让能力门控、段指纹、能力清单看到同一份生效值
+        log(f"官方超分已开启：{upscale_settings['route']} x{upscale_settings['scale']:g}")
     if args.aspect_ratio or args.megapixels is not None:
-        out_over = dict(cfg.get("output") or {})
-        srcs = out_over.get("sources")
-        srcs = dict(srcs) if isinstance(srcs, dict) else {}
-        if args.aspect_ratio:
-            out_over["aspect_ratio"] = args.aspect_ratio
-            srcs["aspect_ratio"] = "cli"
-        if args.megapixels is not None:
-            out_over["megapixels"] = args.megapixels
-            srcs["megapixels"] = "cli"
-        out_over["sources"] = srcs
-        cfg["output"] = out_over
-        log(f"启动参数覆盖输出配置：画幅={out_over.get('aspect_ratio')}"
-            f" / MP={out_over.get('megapixels')}")
+        output = dict(cfg.get("output") or {})
+        sources = dict(output.get("sources") or {})
+        for key, setting in plan["settings"].items():
+            if setting["source"] == "cli":
+                output[key] = setting["value"]
+                sources[key] = "cli"
+        cfg["output"] = {**output, "sources": sources}
+        log(f"启动参数覆盖输出配置：画幅={output.get('aspect_ratio')} / MP={output.get('megapixels')}")
     engine, lock_warnings = validate_engine_lock(
         cfg, args.engine, allow_provisional=bool(getattr(args, "allow_provisional", False)))
     lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
@@ -4586,9 +4629,6 @@ def main():
     for w in lock_warnings:
         log("WARN 引擎锁定：" + w)
     _engine_permit_gate(engine, BASE)
-    if upscale_settings and engine != "tela":
-        fail("官方超分只支持 Tela；当前工程引擎是 "
-             f"{engine}。改用 Tela 工程，或加 --upscale off 关闭超分")
     # Run 标识：引擎 + 工程配置指纹。同一份配置重复跑 = 同一个 Run（可续跑）；
     # 改了任何参数 = 新 Run，产物各归各的目录，旧产物不覆盖（规格 §八「历史不覆盖」）。
     run_id = compute_run_id(engine, cfg)
@@ -4597,18 +4637,17 @@ def main():
     mode = detect_mode(cfg)
     features = resolve_features(cfg, mode)
     # output 是统一输出配置；只并入与渲染相关的键，避免 sources 等元数据污染指纹
-    out_cfg = {k: v for k, v in (cfg.get("output") or {}).items()
-               if k in ("aspect_ratio", "megapixels", "width", "height", "fps",
-                        "align", "profile", "quality_profile") and v is not None}
+    out_cfg = {k: v["value"] for k, v in plan["settings"].items()}
     cfg_defaults = {**(cfg.get("defaults") or {}), **out_cfg}
     assets, scenes = cfg.get("assets") or [], cfg.get("scenes") or []
     img_map, vid_map = cfg.get("image_map") or {}, cfg.get("video_map") or {}
     if not assets and not scenes:
         fail("project.json 的 assets / scenes 都为空")
     # 运行层参数定值（段范围 / 休息 / 关机），并据此筛出本次提交集合
-    runtime, rt_sources = resolve_runtime(cfg, args)
+    runtime, rt_sources = plan["runtime"], plan["runtime_sources"]
     total_scenes = len(scenes)
-    scenes = select_scenes(scenes, runtime["segments"], strict=(rt_sources["segments"] == "cli"))
+    selected_ids = {job["id"] for job in plan["jobs"]}
+    scenes = [sc for sc in scenes if sc["id"] in selected_ids]
     log(f"执行配置 {args.config} ｜ 引擎 {engine} ｜ 输出 {json.dumps(out_cfg, ensure_ascii=False)}")
     log("输出来源 " + json.dumps((cfg.get("output") or {}).get("sources") or {}, ensure_ascii=False))
     log("运行层参数：" + json.dumps(runtime, ensure_ascii=False))
@@ -4919,7 +4958,7 @@ def main():
     if args.check:
         return
 
-    write_last_run(cfg, cfg_defaults, size, engine, runtime, rt_sources)
+    write_last_run(cfg, cfg_defaults, size, engine, runtime, rt_sources, plan)
     noninteractive = args.silent or args.no_interactive
     global INTERACTIVE_RUN
     INTERACTIVE_RUN = not noninteractive

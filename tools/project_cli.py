@@ -37,6 +37,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import importlib.util
 import json
 import os
@@ -748,10 +749,12 @@ def project_engine(project: Path, cfg: dict, args) -> str:
     return "comfyui"
 
 
-def project_graph(project: Path, cfg: dict) -> dict:
+def project_graph(project: Path, cfg: dict, job_id=None) -> dict:
     """工程的视频工作流（真实文件）：读不到就返回空 dict。"""
-    project_json = read_json(project / "project.json", {}) or {}
-    name = project_json.get("video_workflow") or cfg.get("video_workflow")
+    from describe_generation import default_config
+    project_json = read_json(project / default_config(project), {}) or {}
+    scene = next((sc for sc in project_json.get("scenes", []) if job_id and sc.get("id") == job_id), {})
+    name = scene.get("video_workflow") or project_json.get("video_workflow") or cfg.get("video_workflow")
     if not name:
         return {}
     doc = read_json(project / name, None)
@@ -764,26 +767,27 @@ def resolve_ledger(project: Path, cfg: dict, engine: str, *, job_id=None, run_id
     ledger = cfg.get("parameters")
     if not isinstance(ledger, dict):
         ledger = {"schema_version": "parameter-ledger/v1"}
-    graph = project_graph(project, cfg)
+    graph = project_graph(project, cfg, job_id)
     resolved = led.resolve(ledger, engine, job_id=job_id, run_id=run_id, graph=graph)
     issues = led.verify(resolved, graph, engine)
     return led, resolved, issues
 
 
-def catalog_for(project: Path, cfg: dict, engine: str) -> dict:
+def catalog_for(project: Path, cfg: dict, engine: str, *, selected_graph=None) -> dict:
     """工程的参数目录：有 parameter-catalog.json 就用它，否则现算一份。
 
     工程策略控制项（reference_assist / shot_execution）的当前值来自配置本身，
     不来自工作流节点——它们不是引擎参数。
     """
     doc = read_json(project / "parameter-catalog.json", None)
-    if isinstance(doc, dict) and doc.get("parameters"):
+    if (selected_graph is None and isinstance(doc, dict) and doc.get("parameters")
+            and doc.get("engine", engine) == engine):
         cat = doc
     else:
         pc = load_sibling("parameter_catalog")
         mc = load_sibling("model_catalog")
         models = mc.build_catalog(engines=(engine,), project_dir=project)
-        graph = project_graph(project, cfg)
+        graph = project_graph(project, cfg) if selected_graph is None else selected_graph
         template_inputs = {}
         if engine == "tela" and graph:
             node = next(iter(graph.values()))
@@ -1077,7 +1081,8 @@ def cmd_config_set(args) -> int:
     engine = project_engine(project, cfg, args)
     pid = args.parameter
     value = parse_value(args.value)
-    catalog = catalog_for(project, cfg, engine)
+    job_graph = project_graph(project, cfg, args.job) if args.job else None
+    catalog = catalog_for(project, cfg, engine, selected_graph=job_graph)
 
     if not getattr(args, "force", False):
         if not known_parameter(catalog, pid):
@@ -1089,15 +1094,74 @@ def cmd_config_set(args) -> int:
                   f"用 params list 看可改的参数，或加 --force 强写。", file=sys.stderr)
             return 2
 
+    entry = next((e for e in catalog.get("parameters", [])
+                  if pid in (e["parameter_id"], e.get("ledger_id"))), {})
+    pid = entry.get("ledger_id") or pid
+    if entry and not args.force:
+        if entry.get("addressable") is False:
+            raise ValueError(f"{pid} 没有可写的账本映射。请查看 params show 的可改项")
+        if entry.get("type") == "bool" and not isinstance(value, bool):
+            raise ValueError(f"{pid} 需要 true 或 false")
+        # A workflow may serialize cfg, strength or denoise as 1 even for float inputs.
+        field = (entry.get("mapping") or {}).get("field")
+        if field in ("steps", "seed", "noise_seed", "width", "height") and type(value) is not int:
+            raise ValueError(f"{pid} 需要整数")
+        if entry.get("type") in ("int", "float") and type(value) not in (int, float):
+            raise ValueError(f"{pid} 需要数值")
+        if entry.get("scope") and args.layer not in entry["scope"]:
+            raise ValueError(f"{pid} 只能在 {entry['scope']} 层修改")
+        if entry.get("enum") and value not in entry["enum"]:
+            raise ValueError(f"{pid} 可选 {entry['enum']}")
+        limits = entry.get("range")
+        if isinstance(limits, dict) and isinstance(value, (int, float)):
+            if (limits.get("min") is not None and value < limits["min"]
+                    or limits.get("max") is not None and value > limits["max"]):
+                raise ValueError(f"{pid} 超出范围 {limits}")
+    if args.layer == "job" and args.job:
+        ids = project_job_ids(project)
+        if ids and args.job not in ids:
+            raise ValueError(f"段 {args.job} 不在 project.json，可选 {', '.join(ids)}")
+
+    original = copy.deepcopy(cfg) if args.preview else None
+
+    def effective(config, job):
+        if control_of(catalog, pid):
+            current, source = control_value(config, pid, job=job)
+        else:
+            _, resolved, _ = resolve_ledger(project, config, engine, job_id=job, run_id=args.run)
+            param = resolved["params"].get(pid) or {}
+            current, source = param.get("value"), param.get("source")
+        return {"value": current, "source": source}
+
+    def save_or_preview(segments):
+        if not args.preview:
+            write_json_atomic(path, cfg)
+            return True
+        impact = parameter_impact(entry) if entry else ["重新构建"]
+        changes = []
+        lines = [f"仅预览 · {pid} · {args.layer} · 修改影响 {'、'.join(impact)}"]
+        for job in segments or [None]:
+            before = effective(original, job)
+            after = effective(cfg, job)
+            changes.append({"job": job, "before": before, "after": after})
+            lines.append(f"  {job or '工程'} {before['value']!r}（{before['source']}）"
+                         f" → {after['value']!r}（{after['source']}）")
+        emit(args, {"preview": True, "parameter_id": pid, "value": value, "changes": changes,
+                    "layer": args.layer, "segments": segments, "impact": impact}, lines)
+        return False
+
     control = control_of(catalog, pid)
     if control is not None:
+        if args.from_seg or args.to_seg:
+            raise ValueError("工程策略控制项请用 --job 指定单段")
         try:
             changed = _set_control(cfg, pid, value, engine=engine, layer=args.layer,
                                    job=args.job, project_dir=project)
         except ValueError as ex:
             print(f"FAIL {ex}", file=sys.stderr)
             return 2
-        write_json_atomic(path, cfg)
+        if not save_or_preview([args.job] if args.job else []):
+            return 0
         emit(args, {"project": str(project), "config": str(path), "control": True,
                     "layer": args.layer, "changed": changed},
              [f"已写入 {path}（{args.layer} 层·工程策略控制项）"]
@@ -1127,7 +1191,8 @@ def cmd_config_set(args) -> int:
                                          layer="job", job_id=sid))
             else:
                 layer_bucket(cfg, "job", engine=engine, job_id=sid)[pid] = value
-        write_json_atomic(path, cfg)
+        if not save_or_preview(selected):
+            return 0
         emit(args, {"project": str(project), "config": str(path), "layer": "job",
                     "segments": selected, "changed": changed},
              [f"已写入 {path}（{len(selected)} 个段）"]
@@ -1142,7 +1207,8 @@ def cmd_config_set(args) -> int:
                               job_id=args.job, run_id=args.run)
         bucket[pid] = value
         changed = {pid: value}
-    write_json_atomic(path, cfg)
+    if not save_or_preview([args.job] if args.job else []):
+        return 0
     emit(args, {"project": str(project), "config": str(path),
                 "layer": args.layer, "changed": changed},
          [f"已写入 {path}（{args.layer} 层）"] + [f"  {k} = {v!r}" for k, v in changed.items()])
@@ -1256,6 +1322,99 @@ def cmd_models_list(args) -> int:
     cat = mc.build_catalog(engines=engines, project_dir=project,
                            models_dir=args.models)
     emit(args, cat, mc.summarize(cat).splitlines())
+    return 0
+
+
+def parameter_impact(entry):
+    effects = []
+    for field, label in (("requires_rebuild", "重新构建"), ("requires_model_reload", "重载模型"),
+                         ("requires_regenerate", "重新生成")):
+        if entry.get(field):
+            effects.append(label)
+    return effects
+
+
+def cmd_params_show(args) -> int:
+    """Compare editable source settings with the compiled Job and workflow."""
+    project = project_path(args.project)
+    path, cfg = load_config(project, args)
+    from describe_generation import default_config
+    config = default_config(project)
+    compiled = read_json(project / config, {}) or {}
+    engine = compiled.get("engine") or cfg.get("engine")
+    if engine not in ("comfyui", "tela"):
+        raise ValueError("请先确定工程引擎")
+    jobs = {sc["id"]: sc for sc in compiled.get("scenes", []) if sc.get("id")}
+    if args.job and args.job not in jobs:
+        raise ValueError(f"工程没有段 {args.job}，可选 {', '.join(jobs)}")
+    scene = jobs.get(args.job, {})
+    workflow = scene.get("video_workflow") or compiled.get("video_workflow") or cfg.get("video_workflow")
+    graph = project_graph(project, cfg, args.job)
+    ledger = load_sibling("parameter_ledger")
+    resolved = ledger.resolve(cfg.get("parameters") or {}, engine, graph=graph,
+                              job_id=args.job, run_id=args.run)
+    alternate = bool(args.job) or config != "project.json"
+    catalog = catalog_for(project, cfg, engine, selected_graph=graph if alternate else None)
+    pc = load_sibling("parameter_catalog")
+    pc.overlay_resolved(catalog, resolved)
+    rows = []
+    lines = [f"参数中心 · {engine} · {args.job or '工程'} · {workflow or '工作流未编译'}",
+             f"配置 {path} → {config}"]
+    for entry in catalog.get("parameters", []):
+        pid = entry.get("ledger_id") or entry["parameter_id"]
+        if args.parameter and args.parameter not in (pid, entry["parameter_id"]):
+            continue
+        mapping = entry.get("mapping") or {}
+        inputs = ledger.node_inputs(graph, mapping.get("node")) or {}
+        field = mapping.get("field")
+        override = (scene.get("parameters") or {}).get(pid) or {}
+        available = field in inputs
+        if override.get("mapping") and override["mapping"] != mapping:
+            override = {}
+        actual = override.get("value", inputs.get(field)) if available else None
+        editable = bool(entry.get("addressable") and available)
+        value = entry.get("value")
+        source = entry.get("source")
+        if pid not in resolved["params"] and available:
+            value, source = actual, override.get("source", "workflow")
+        row = dict(entry, key=pid, value=value, source=source, editable=editable,
+                   compiled_value=actual, compiled_available=available,
+                   differs=available and value != actual, impact=parameter_impact(entry))
+        rows.append(row)
+    for control in catalog.get("project_controls") or []:
+        pid = control["control_id"]
+        if args.parameter and pid != args.parameter:
+            continue
+        value, source = control_value(cfg, pid, job=args.job)
+        rows.append(dict(control, key=pid, value=value, source=source, editable=True,
+                         impact=["重新构建"], compiled_available=False))
+    if args.parameter and not rows:
+        raise ValueError(f"目录中没有参数 {args.parameter}")
+    for row in rows:
+        allowed = row.get("enum") or row.get("options") or row.get("range")
+        scope = "/".join(row["scope"]) if row["editable"] else "只读"
+        lines.append(f"{row['key']} · {row.get('label', '')} = {row['value']!r}（{row['source']}）")
+        detail = f"  {row.get('type')} · {scope}"
+        if row.get("compiled_available"):
+            detail += f" · 已编译 {row['compiled_value']!r}"
+            if row["differs"]:
+                detail += "（与当前配置不同）"
+        if allowed:
+            detail += f" · 可选 {allowed}"
+        if row["impact"]:
+            detail += " · " + "、".join(row["impact"])
+        lines.append(detail)
+        if args.parameter:
+            lines.extend(f"  {note}" for note in (row.get("compatibility") or {}).get("notes", []))
+    for lora in catalog.get("loras", []):
+        if not args.parameter and lora.get("enabled"):
+            lines.append(f"LoRA {lora['file']} · 强度 {lora['strength']['value']} · 模式 {lora['mode']['value']}")
+    lines.append(f'试改命令 python scripts/h3av.py config set "{project}" 参数名 值 --preview'
+                 + (f" --layer job --job {args.job}" if args.job else ""))
+    if args.run:
+        lines.append("run 层仅展示指定运行编号的账本解析，是否实际生效请核对运行记录。")
+    emit(args, {"engine": engine, "job": args.job, "run": args.run, "config": config,
+                "workflow": workflow, "parameters": rows, "loras": catalog.get("loras", [])}, lines)
     return 0
 
 
@@ -1974,6 +2133,7 @@ def build_parser() -> argparse.ArgumentParser:
     cst.add_argument("--to", "--to-seg", dest="to_seg",
                      help="job 层批量写：结束段，如 7 或 S07")
     cst.add_argument("--config", help="配置相对路径（默认 task/build-config.json）")
+    cst.add_argument("--preview", action="store_true", help="只预览变更，不保存配置")
     cst.add_argument("--force", action="store_true", help="目录里没有也强写")
     cu = add_json(csub.add_parser("unset", help="删一个参数"))
     cu.add_argument("dir")
@@ -1993,6 +2153,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     pa = add_json(sub.add_parser("params", help="参数目录与检查"))
     pasub = pa.add_subparsers(dest="sub", required=True)
+    show = add_json(pasub.add_parser("show", help="参数中心：来源、可改层、编译值与修改影响"))
+    show.add_argument("--project", required=True)
+    show.add_argument("--job", help="段编号")
+    show.add_argument("--run", help="按运行编号查看账本覆盖")
+    show.add_argument("--parameter", help="只查看指定参数")
+    show.add_argument("--config", help="构建配置相对路径")
     pl = add_json(pasub.add_parser("list", help="列参数"))
     pl.add_argument("--project", help="工程目录")
     pl.add_argument("--engine", choices=["comfyui", "tela"])
@@ -2109,7 +2275,7 @@ def main(argv=None) -> int:
         if args.cmd == "models":
             return cmd_models_list(args)
         if args.cmd == "params":
-            return {"list": cmd_params_list, "check": cmd_params_check}[args.sub](args)
+            return {"show": cmd_params_show, "list": cmd_params_list, "check": cmd_params_check}[args.sub](args)
         if args.cmd == "assets":
             return cmd_assets(args)
         if args.cmd == "task":

@@ -139,3 +139,28 @@ def test_segment_workflows_and_output_sources(tmp_path):
     assert report["output"]["seconds_per_segment"] is None
     assert report["models"][0]["workflow"] == "alt.json"
     assert "--segments" in D.markdown(report)
+
+
+def test_preview_resolves_runner_flags_without_writes(tmp_path):
+    project = {"engine": "tela", "output": {"megapixels": 1.0},
+               "runtime": {"rest": {"every": 2, "minutes": 3}},
+               "scenes": [{"id": "S01"}, {"id": "S02", "seconds": 9}]}
+    path = write(tmp_path, "project.json", project)
+    flags = ["--segments=S02", "--megapixels", "1.5", "--no-rest", "--upscale", "relayvsr"]
+    profile = D.collect(tmp_path, run_args=flags)
+    ex = profile["execution"]
+    assert profile["output"]["segment_ids"] == ["S02"]
+    assert ex["settings"]["megapixels"] == {"value": 1.5, "source": "cli"}
+    assert ex["runtime"]["rest"]["every"] == 0
+    assert ex["runtime_sources"]["rest_every"] == "cli"
+    assert ex["upscale"]["route"] == "relayvsr"
+    assert list(tmp_path.iterdir()) == [path]
+    assert json.loads(path.read_text(encoding="utf8")) == project
+
+
+def test_preview_invalid_segment_does_not_create_logs(tmp_path):
+    import pytest
+    path = write(tmp_path, "project.json", {"engine": "comfyui", "scenes": [{"id": "S01"}]})
+    with pytest.raises(ValueError, match="S99"):
+        D.collect(tmp_path, run_args=["--segments=S99"])
+    assert list(tmp_path.iterdir()) == [path]

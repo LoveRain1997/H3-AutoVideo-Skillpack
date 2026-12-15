@@ -1249,7 +1249,7 @@ def cmd_inspect(a) -> int:
                                or (root / "project.tela.json").is_file()):
         import describe_generation
         try:
-            profile = describe_generation.collect(root, config)
+            profile = describe_generation.collect(root, config, getattr(a, "run_arg", None) or [])
         except ValueError as exc:
             print(str(exc), file=sys.stderr)
             return 2
@@ -1527,7 +1527,13 @@ def cmd_run(a) -> int:
                                           "工程根缺少 run_all.py；Skillpack 的 runner/run_all.py 以脚本所在目录为 BASE，不能替代工程内 Runner")],
                           [], ["RUN_REFUSED: 先运行 h3av build 生成工程内 run_all.py"], a.json,
                           NEXT_REPAIR, None)
-    summary = [f"执行配置 {config}"]
+    try:
+        _, _, plan = describe_generation.resolve_launch(root, config, runner_args)
+    except ValueError as exc:
+        return _gate_emit("BLOCKED", route, "preflight",
+                          [_gate_issue_of("E_LAUNCH_ARGUMENT", config, str(exc))],
+                          [], [], a.json, NEXT_REPAIR, None)
+    summary = [f"执行配置 {config}", *describe_generation.launch_summary(plan)]
     if (root / "task/capability-requests.json").is_file():
         report = describe_generation.read_json(root / "task/capability-resolution.json")
         for item in report.get("requests", []):
@@ -1850,6 +1856,7 @@ def main() -> int:
     gi = sub.add_parser("inspect", help="读取项目、路线、阶段与产物状态（只读）")
     _gate_common(gi)
     gi.add_argument("--config", help="预览指定工程配置文件")
+    gi.add_argument("--run-arg", action="append", help="预览本次覆盖，可重复，如 --run-arg=--segments=S02")
     gi.set_defaults(fn=cmd_inspect)
     gc = sub.add_parser("check", help="执行当前阶段全部适用的确定性门禁（合同+格式+骨架）")
     _gate_common(gc)

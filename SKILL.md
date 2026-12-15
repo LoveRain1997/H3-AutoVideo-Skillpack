@@ -9,6 +9,8 @@ description: 统一创作 Skillpack（故事开发 + 舞蹈 MV + 短剧视频 + 
 
 执行分支与可修改参数见 [按目标选择入口](USAGE.md#按目标选择入口)。只读查看用 `inspect`，审核前用 `reading open --content` 获取完整依据。工程中 `project run --dry-run` 到试构建为止，`run --preflight-only` 到执行前检查为止。实际生成须有用户授权。
 
+查看本次临时参数用 `inspect --project P --run-arg=--segments=S02`。核对工程参数用 `params show --project P --job S02`，先对照来源与已编译值，再用 `config set P 参数名 值 --layer job --job S02 --preview` 试改。确认写入后重新编译，按各段实际工作流复核。详见 [参数中心示例](USAGE.md#先试改再决定是否保存)。
+
 ## 用户环境门（跨 Agent，普通 Skill 独立可用）
 
 **任何宿主**（普通 Agent Skill / DSH / Codex / Claude Code）首次调用本 Skill 时，先跑一次：

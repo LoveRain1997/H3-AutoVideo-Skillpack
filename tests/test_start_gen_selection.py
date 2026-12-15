@@ -66,6 +66,20 @@ class StartGenSelectionTests(unittest.TestCase):
         self.assertFalse(marker.exists())
         self.assertFalse((self.root / "generation-profile.json").exists())
 
+    def test_preview_includes_command_line_overrides(self):
+        import os
+        from unittest.mock import patch
+
+        view = self.tela_project()
+        view["scenes"] = [{"id": "S01"}, {"id": "S02"}]
+        write_json(self.root / "project.json", view)
+        with patch.dict(os.environ, H3_SKILLPACK_ROOT=str(REPO)):
+            result = self.run_launcher("--preview", "--segments=S02", "--megapixels", "1.5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("megapixels=1.5（cli）", result.stdout)
+        self.assertIn("段范围 S02", result.stdout)
+        self.assertNotIn("S01", result.stdout)
+
     def test_managed_project_stops_before_engine_lookup(self):
         import os
         from unittest.mock import patch
