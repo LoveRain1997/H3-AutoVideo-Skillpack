@@ -183,7 +183,7 @@ class GenBuildConfigTests(unittest.TestCase):
         result = self.gen.generate(root, write=False)
         out = result["config"]["output"]
         self.assertEqual("9:16 (Portrait Widescreen)", out["aspect_ratio"])
-        self.assertEqual(0.8, out["megapixels"])
+        self.assertEqual(1.0, out["megapixels"])
         self.assertEqual("package_default", out["sources"]["aspect_ratio"])
         self.assertEqual("package_default", out["sources"]["megapixels"])
 

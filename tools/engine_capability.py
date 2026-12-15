@@ -278,6 +278,11 @@ def decide(cfg: dict, facts: dict) -> dict:
         # 纯设计 / 纯图片任务不触发引擎探测（Galgame 有独立链路）。
         return out("", "not_applicable", [f"{mode} 不触发视频引擎路由"], ask=True)
 
+    pkg_default = str((facts or {}).get("package_default_engine") or "").strip().lower()
+    if pkg_default == "comfyui" and comfy.get("available", True):
+        return out("comfyui", "package_default",
+                   ["包默认视频引擎为 ComfyUI（config/project-defaults.json: default_engine）"])
+
     if gate_doc["tela_ready"]:
         return out("tela", "capability_tela_first",
                    ["四道能力门全过：runtime / hardware / weights / templates"])

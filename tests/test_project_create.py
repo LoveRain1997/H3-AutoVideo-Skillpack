@@ -63,7 +63,7 @@ class ProjectCreateTests(unittest.TestCase):
         self.assertEqual(cfg["scenes"]["prompt_file"], "prompts/seg{nn}.md")
         # 包默认必须落进工程，而不是留空让构建静默继承 Tela 模板的 832x480。
         self.assertEqual(cfg["output"]["aspect_ratio"], "9:16 (Portrait Widescreen)")
-        self.assertEqual(cfg["output"]["megapixels"], 0.8)
+        self.assertEqual(cfg["output"]["megapixels"], 1.0)
         self.assertEqual(cfg["output"]["sources"]["aspect_ratio"], "package_default")
         self.assertEqual(cfg["output"]["sources"]["megapixels"], "package_default")
         steps = (target / "NEXT_STEPS.md").read_text(encoding="utf-8")

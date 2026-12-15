@@ -279,6 +279,20 @@ def _route_engine_for_new_project(template: str, engine: str = "auto") -> dict:
                 "source": "explicit", "reasons": ["创建时显式指定 comfyui，不探测"],
                 "warnings": [], "gates": {}, "tela_ready": None,
                 "ask_user": False, "error": ""}
+    if requested == "auto":
+        # 包默认引擎（config/project-defaults.json: default_engine）。
+        # 只作用于“新建工程”；已有工程刷新/重检仍走各自的引擎锁与能力路由。
+        try:
+            defaults = json.loads(
+                (REPO / "config" / "project-defaults.json").read_text(encoding="utf-8"))
+            if str(defaults.get("default_engine") or "").strip().lower() == "comfyui":
+                return {"schema": "engine-route/v1", "engine": "comfyui",
+                        "source": "package_default",
+                        "reasons": ["包默认视频引擎为 ComfyUI（config/project-defaults.json）"],
+                        "warnings": [], "gates": {}, "tela_ready": None,
+                        "ask_user": False, "error": ""}
+        except Exception:  # noqa: BLE001 — 配置损坏时落回能力路由
+            pass
     cfg = {"mode": template, "engine": "auto" if requested not in ("tela",) else "tela"}
     try:
         import engine_capability
