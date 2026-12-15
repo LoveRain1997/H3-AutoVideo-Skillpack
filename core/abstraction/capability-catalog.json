@@ -1705,7 +1705,11 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "六段字段族。真实 Tela 四窗一镜到底 47.68s 出片已验证；这只证明该 provider/mode 可执行，不代表任意多人、手部或复杂动作已验证。"
+      "notes": "六段字段族。真实 Tela 四窗一镜到底 47.68s 出片已验证；这只证明该 provider/mode 可执行，不代表任意多人、手部或复杂动作已验证。",
+      "requires_capabilities": [
+        "model.route_selection",
+        "execution.video_generation"
+      ]
     },
     {
       "id": "impl.h3.fl2va.runner",
@@ -1728,7 +1732,11 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "首尾帧字段族。S02 FL2VA 90 帧真机出片已验证；这不是 Ref2VA 的替代品。"
+      "notes": "首尾帧字段族。S02 FL2VA 90 帧真机出片已验证；这不是 Ref2VA 的替代品。",
+      "requires_capabilities": [
+        "model.route_selection",
+        "execution.video_generation"
+      ]
     },
     {
       "id": "impl.h3.i2va.runner",
@@ -1751,7 +1759,11 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "模板与构建路径存在；未做逐模式真机出片验收，不得声称 visual_verified。"
+      "notes": "模板与构建路径存在；未做逐模式真机出片验收，不得声称 visual_verified。",
+      "requires_capabilities": [
+        "model.route_selection",
+        "execution.video_generation"
+      ]
     },
     {
       "id": "impl.h3.l2va.runner",
@@ -1774,7 +1786,11 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "模板与构建路径存在；未做逐模式真机出片验收，不得声称 visual_verified。"
+      "notes": "模板与构建路径存在；未做逐模式真机出片验收，不得声称 visual_verified。",
+      "requires_capabilities": [
+        "model.route_selection",
+        "execution.video_generation"
+      ]
     },
     {
       "id": "impl.h3.t2va.runner",
@@ -1796,7 +1812,11 @@
         "executable": "needs_derivation",
         "policy": "allowed"
       },
-      "notes": "提示词字段族有 T2VA，但 templates/build.py 的 _JOB_H3_MODES 当前只有 ref2va/i2va/l2va/fl2va，T2VA 还没有模板与构建路径；在补齐前硬请求必须 blocked，不得冒充 ready。"
+      "notes": "提示词字段族有 T2VA，但 templates/build.py 的 _JOB_H3_MODES 当前只有 ref2va/i2va/l2va/fl2va，T2VA 还没有模板与构建路径；在补齐前硬请求必须 blocked，不得冒充 ready。",
+      "requires_capabilities": [
+        "model.route_selection",
+        "execution.video_generation"
+      ]
     },
     {
       "id": "impl.galgame_runtime.launcher",
@@ -1881,7 +1901,10 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "先 dry-run，再按用户确认执行。"
+      "notes": "先 dry-run，再按用户确认执行。",
+      "engines": [
+        "tela"
+      ]
     },
     {
       "id": "impl.h3_prompt.skill",
@@ -2031,7 +2054,14 @@
         "evidence": "source_verified",
         "executable": "needs_derivation",
         "policy": "allowed"
-      }
+      },
+      "engines": [
+        "comfyui"
+      ],
+      "requires_capabilities": [
+        "execution.workflow_analysis",
+        "model.route_selection"
+      ]
     }
   ]
 }

@@ -4569,6 +4569,21 @@ def main():
     for w in lock_warnings:
         log("WARN 引擎锁定：" + w)
     _engine_permit_gate(engine, BASE)
+    if any((BASE / p).is_file() for p in ("project.manifest.json",
+            "task/capability-discovery.json", "task/capability-decisions.json", "task/capability-execution-receipt.json")):
+        try:
+            root_hint = os.environ.get("H3_SKILLPACK_ROOT")
+            if not root_hint:
+                root_hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
+            if not root_hint:
+                raise ValueError("set H3_SKILLPACK_ROOT to the current Skillpack root")
+            sys.path.insert(0, str(Path(root_hint) / "tools"))
+            import capability_decision as cd
+            issues = cd.verify_receipt(BASE, args.config)
+        except Exception as exc:
+            issues = [f"capability receipt gate unavailable: {exc}"]
+        if issues:
+            fail("\n".join(issues))
     if upscale_settings and engine != "tela":
         fail("官方超分只支持 Tela；当前工程引擎是 "
              f"{engine}。改用 Tela 工程，或加 --upscale off 关闭超分")

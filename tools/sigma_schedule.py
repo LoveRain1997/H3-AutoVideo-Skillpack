@@ -691,12 +691,11 @@ def expand(workflow_path: Path | str, profile: str,
             if f in values:
                 patch[f] = values[f]
 
-    # 只改写当前活动路径：on_true→扩展节点+上游调度器；on_false→直连调度器。
-    # 非活动路径与模型/LoRA 分支保持原样，不隐性改写。
-    if current and eff["extend"]:
+    # 独立开关若已切换，写目标路径而不是旧路径；耦合开关仍在上方拒绝。
+    if wanted and eff["extend"]:
         sched_patch(main_chain["extend_scheduler_id"], eff["main"])
         extend_patch(main_chain["extend_id"], eff["extend"])
-    elif not current:
+    elif not wanted:
         sched_patch(main_chain["direct_scheduler_id"], eff["main"])
     for c in cont_chains:
         if current and eff["continuation_extend"]:
@@ -736,9 +735,9 @@ def ledger(workflow_path: Path | str, profile: str,
     current = current_switch_value(graph, main_chain)
     if current is None:
         raise SigmaError("[switch] 无法从工作流读取当前 sigma 控制变量值；拒绝生成映射")
-    if current != eff["switch_value"] and coupling:
-        raise SigmaError("[switch] 策略要求切换控制变量，但该变量同时控制模型/LoRA "
-                         "Switch；解耦前不得生成该策略的映射")
+    if current != eff["switch_value"]:
+        raise SigmaError("[switch] 账本不写开关；先派生并验证目标整套工作流（含模型/LoRA），"
+                         "再按真实活动路径生成映射")
     # 活动路径节点（按当前开关值，而不是策略期望值）
     if current and eff["extend"]:
         sched_node = main_chain["extend_scheduler_id"]

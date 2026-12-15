@@ -1001,7 +1001,8 @@ def _gate_run_tool(*args, capture: bool = True, cwd: Path | None = None):
         proc = subprocess.run(cmd, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", cwd=str(cwd) if cwd else None)
         return proc.returncode, proc.stdout or "", proc.stderr or ""
-    proc = subprocess.run(cmd, cwd=str(cwd) if cwd else None)
+    proc = subprocess.run(cmd, cwd=str(cwd) if cwd else None,
+                          env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)})
     return proc.returncode, "", ""
 
 
@@ -1350,7 +1351,7 @@ def cmd_build(a) -> int:
                           [{"code": guard["code"], "path": "engine-policy.json",
                             "reason": guard["reason"], "action": guard["action"]}],
                           [], [f"BUILD_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
-    cap_issues = capability_gate(root)
+    cap_issues = capability_gate(root) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
         return _gate_emit("BLOCKED", route, "build", cap_issues, [],
                           ["BUILD_REFUSED: DICI 硬要求未满足，拒绝编译"], a.json, NEXT_REPAIR, None)
@@ -1374,6 +1375,11 @@ def cmd_build(a) -> int:
         print(json.dumps({"status": "PASS", "route": route, "stage": "build",
                           "issues": [], "next_action": "BUILDING"}, ensure_ascii=False))
     code, _, _ = _gate_run_tool(build_py, *a.extra, capture=False, cwd=root)
+    if code == 0 and route in ("dance", "drama", "motion_transfer") and "--dry-run" not in a.extra:
+        issues = capability_gate(root, runtime=True)
+        if issues:
+            return _gate_emit("BLOCKED", route, "build", issues, [],
+                              ["BUILD_REFUSED: missing or stale execution receipt; update copied build.py"], a.json, NEXT_REPAIR, None)
     return code
 
 
@@ -1445,7 +1451,7 @@ def cmd_run(a) -> int:
                           [{"code": guard["code"], "path": "engine-policy.json",
                             "reason": guard["reason"], "action": guard["action"]}],
                           [], [f"RUN_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
-    cap_issues = capability_gate(root)
+    cap_issues = capability_gate(root, runtime=True) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
         return _gate_emit("BLOCKED", route, "preflight", cap_issues, [],
                           ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], a.json, NEXT_REPAIR, None)
@@ -1578,32 +1584,15 @@ def cmd_capability(a) -> int:
                             str(REPO / "tools" / "capability_engine.py"), *args])
 
 
-def capability_gate(root: Path) -> list[dict]:
-    """If a project declares capability requests, resolve them before build/run.
-
-    Missing requests keep old projects working. A hard blocked/unknown request
-    stops compilation; it is never silently downgraded.
-    """
-    req_path = root / "task" / "capability-requests.json"
-    if not req_path.is_file():
-        return []
+def capability_gate(root: Path, *, runtime: bool = False) -> list[dict]:
+    """Fail closed at the official video execution boundary; never rewrite a decision."""
     try:
-        import capability_engine as ce
-        doc = ce.load_requests(req_path)
-        result = ce.resolve(doc, ce.load_catalog(), root=root)
-        ce.write_json(root / "task" / "capability-resolution.json", result)
-    except Exception as exc:  # noqa: BLE001
-        return [_gate_issue_of("E_CAPABILITY_REQUEST_INVALID", "task/capability-requests.json",
-                               f"能力请求无法解析：{exc}")]
-    issues = []
-    for item in result.get("requests") or []:
-        if item.get("necessity") == "hard" and item.get("outcome") in {"blocked", "unknown"}:
-            missing = ",".join(item.get("missing") or []) or "no_ready_implementation"
-            issues.append(_gate_issue_of(
-                "E_CAPABILITY_HARD_BLOCKED", "task/capability-resolution.json",
-                f"{item.get('request_id')} {item.get('capability_id')} 硬要求未满足：{missing}。"
-                "先补能力、换实现或让用户裁决，不得静默降级"))
-    return issues
+        import capability_decision as cd
+        errors = cd.verify_receipt(root) if runtime else cd.verify(root)
+    except Exception as exc:
+        errors = [f"capability gate unavailable: {exc}"]
+    return [_gate_issue_of("E_CAPABILITY_DECISION_BLOCKED", "task/capability-decisions.json", message)
+            for message in errors]
 
 
 def cmd_upscale(a) -> int:
