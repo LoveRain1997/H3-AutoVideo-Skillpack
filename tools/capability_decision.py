@@ -466,10 +466,16 @@ def _lora_entries(graph, engine, video_map):
         for value in raw:
             if not isinstance(value, str):
                 raise ValueError("unsupported Tela LoRA payload")
+            if not value.strip() or value.strip().lower() == "none":
+                continue
             parts = value.rsplit(":", 2)
-            if len(parts) != 3:
+            if len(parts) != 3 or not parts[0].strip() or parts[2] not in ("fold", "branch", "ref"):
                 raise ValueError(f"unresolved Tela LoRA strength/mode: {value}")
-            entries.append((parts[0], float(parts[1]), None))
+            strength = float(parts[1])
+            if not math.isfinite(strength):
+                raise ValueError(f"nonfinite Tela LoRA strength: {value}")
+            if strength != 0:
+                entries.append((parts[0], strength, None))
         return entries
     out = (video_map.get("video_output") or {}).get("node")
     roots = [str(out)] if str(out) in graph else [i for i, n in graph.items()
@@ -614,11 +620,30 @@ def _static_inputs(project, root):
     return sorted(paths - outputs)
 
 
+EXECUTION_COPIES = {"task/build.py": "templates/build.py", "run_all.py": "runner/run_all.py"}
+
+
+def _execution_copy_paths(root):
+    """Managed execution uses the actual project-local scripts, not just package hashes.
+
+    Compare normalized line endings for equivalent Windows/Unix checkouts, but
+    the receipt still binds the exact on-disk bytes. No automatic overwrite.
+    """
+    for local, source in EXECUTION_COPIES.items():
+        path, reference = root / local, REPO / source
+        if not path.is_file() or not reference.is_file():
+            raise ValueError(f"E_CAPABILITY_EXECUTION_COPY_MISSING: {local}; sync current Skillpack script")
+        if path.read_bytes().replace(b"\r\n", b"\n") != reference.read_bytes().replace(b"\r\n", b"\n"):
+            raise ValueError(f"E_CAPABILITY_EXECUTION_COPY_STALE: {local}; sync current Skillpack script")
+    return list(EXECUTION_COPIES)
+
+
 def make_receipt(root, writes, graphs, copies=()):
     root = Path(root).resolve()
     paths = [REQUEST, RESOLUTION, DISCOVERY, DECISIONS, "task/build-config.json",
              "task/model-plan.json", "task/lora_decision.json", "reference-map.json", "task/reference-map.json",
              "assets/manifest.json", "project.json", "execution-policy.json", "task/capability-authorizations.json", "parameter-snapshot.json", "model-plan-resolution.json"]
+    paths += _execution_copy_paths(root)
     source = read(root / DISCOVERY).get("source") or {}
     if source.get("file"):
         paths.append(source["file"])
@@ -653,6 +678,7 @@ def verify_receipt(root, config="project.json"):
         rel = (root / config).resolve().relative_to(root).as_posix()
         project = read(root / rel)
         required_paths = [REQUEST, RESOLUTION, DISCOVERY, DECISIONS, "task/build-config.json", rel, "execution-policy.json"]
+        required_paths += _execution_copy_paths(root)
         workflows = [project.get("video_workflow")] + [sc.get("video_workflow") for sc in project.get("scenes") or []]
         if project.get("assets"):
             workflows.append(project.get("image_workflow"))

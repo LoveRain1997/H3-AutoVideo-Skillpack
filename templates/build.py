@@ -3969,7 +3969,9 @@ def main() -> int:
 
         # ComfyUI 工程：本机装了 Tela 就顺带把 Tela 方案补齐，产出同时兼容两种引擎。
         tela_view = None
-        if project.get("engine") != "tela":
+        if project.get("engine") != "tela" and decision_gate is None:
+            # Legacy, unmanaged export only. A managed DICI project is locked to
+            # its selected engine; do not emit an unreviewed alternate engine view.
             pack = find_skillpack_root(cfg)
             tela_probe = probe_tela_available(pack)
             if tela_probe.get("ok"):
