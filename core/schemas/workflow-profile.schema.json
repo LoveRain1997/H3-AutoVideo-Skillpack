@@ -235,8 +235,8 @@
           "additionalProperties": false,
           "anyOf": [
             {
-              "description": "旧式精确节点绑定：node_id + field（受 expected_artifact_sha256 约束）",
-              "required": ["node_id", "field"],
+              "description": "旧式精确节点绑定：node_id + field。node_id 依赖具体文件版本，必须绑定 expected_artifact_sha256 约束",
+              "required": ["node_id", "field", "expected_artifact_sha256"],
               "properties": {
                 "node_id": { "type": ["string", "integer"] },
                 "field": { "type": "string", "minLength": 1 }

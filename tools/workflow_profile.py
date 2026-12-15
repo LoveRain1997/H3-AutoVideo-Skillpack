@@ -165,6 +165,47 @@ def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], li
 
     _check_evidence(profile.get("evidence") or {}, pid, errors, warnings)
 
+    # Binding 交叉验证：binding 必须指向真实产物，结构定位不得歧义
+    artifacts = profile.get("artifacts") or {}
+    for io in ("inputs", "outputs"):
+        for item in ((profile.get("interface") or {}).get(io) or []):
+            b = item.get("binding")
+            if not b:
+                continue
+            label = f"{pid}.{item.get('id', '?')}"
+            if "node_id" in b:
+                # 旧式精确绑定（schema 已强制 expected_artifact_sha256）：哈希须与 source 一致
+                want = b.get("expected_artifact_sha256")
+                src_sha = (artifacts.get("source") or {}).get("sha256")
+                if want and src_sha and not PENDING.match(want) and want != src_sha:
+                    errors.append(f"[binding] {label} expected_artifact_sha256 "
+                                  f"与 source 产物哈希不符")
+            elif b.get("locator"):
+                ref = b.get("artifact_ref")
+                art = artifacts.get(ref)
+                if (not art or not art.get("file")
+                        or art["file"].startswith("UPSTREAM_NOT_BUNDLED")
+                        or PENDING.match(art.get("sha256") or "")):
+                    errors.append(f"[binding] {label} artifact_ref={ref} 无真实产物可定位；"
+                                  "结构定位必须指向已存在且哈希已固定的产物")
+                else:
+                    try:
+                        from sigma_schedule import load_workflow  # noqa: PLC0415
+                        graph, _fmt = load_workflow(REPO / art["file"])
+                    except Exception as exc:  # noqa: BLE001
+                        errors.append(f"[binding] {label} 无法读取产物图核验定位：{exc}")
+                        continue
+                    node_type = b["locator"].get("node_type")
+                    matches = [nid for nid, n in graph.items()
+                               if n.get("class_type") == node_type]
+                    if not matches:
+                        errors.append(f"[binding] {label} 产物图中不存在节点类型 {node_type}")
+                    elif (len(matches) > 1 and "node_id" not in b["locator"]
+                          and not b["locator"].get("structural_path")):
+                        errors.append(f"[binding] {label} {node_type} 在产物图中有 "
+                                      f"{len(matches)} 个实例；结构定位歧义，必须带 "
+                                      "node_id 或 structural_path 精确化")
+
     # 职责边界
     if "windowed" in pid.lower():
         errors.append(f"[boundary] {pid} Windowed 是 Execution Strategy，不应是 Profile；"
@@ -190,16 +231,19 @@ def check_all(*, strict: bool = False) -> tuple[list[str], list[str]]:
         warnings += w
     schema = _load(STRATEGY_SCHEMA)
     import jsonschema
-    known = known_strategy_ids()
     caps, models, recipes = _known_ids()
+    # ID 唯一性：两份策略文件声明同一 ID = 身份冲突，必须报错（P1）
+    all_ids: list[str] = []
     for p in sorted(STRATEGY_DIR.glob("*.json")):
         s = _load(p)
-        # 真正的 Strategy Schema 校验（P1）
         errs = list(jsonschema.Draft202012Validator(schema).iter_errors(s))
         for e in errs:
             errors.append(f"[schema] {p.name}: {e.message}")
-        if not s.get("id") or s["id"] not in known:
-            errors.append(f"[reference] {p.name} Strategy ID 缺失或重复：{s.get('id')}")
+        sid = s.get("id")
+        if not sid:
+            errors.append(f"[reference] {p.name} Strategy ID 缺失")
+        else:
+            all_ids.append(sid)
         # 引用一致性：requirements 中引用的实体必须真实存在
         req = s.get("requirements") or {}
         for mid in req.get("workflow_profile") or []:
@@ -211,7 +255,13 @@ def check_all(*, strict: bool = False) -> tuple[list[str], list[str]]:
         for eng in req.get("engine") or []:
             if eng not in ("comfyui", "tela"):
                 errors.append(f"[reference] {p.name} 引用引擎非法：{eng}")
-        # lifecycle 不是 active 的策略不能自动执行（只用 warning，Resolver 负责阻断）
+    dupes = {i for i in all_ids if all_ids.count(i) > 1}
+    for d in sorted(dupes):
+        errors.append(f"[reference] Strategy ID 重复定义：{d}"
+                      f"（{all_ids.count(d)} 份文件声明同一 ID）")
+    # lifecycle 不是 active 的策略不能自动执行（Resolver 负责阻断，这里只提示）
+    for p in sorted(STRATEGY_DIR.glob("*.json")):
+        s = _load(p)
         if s.get("lifecycle") != "active":
             warnings.append(f"[lifecycle] {s.get('id')} 非 active，Resolver 将拒绝自动选择")
     return errors, warnings

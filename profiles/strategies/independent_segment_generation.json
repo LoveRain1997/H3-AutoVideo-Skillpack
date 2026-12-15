@@ -1,7 +1,6 @@
 {
   "schema_version": "execution-strategy/v1",
   "id": "independent_segment_generation",
-  "engine": "comfyui",
   "lifecycle": "active",
   "scope": "segment",
   "execution_unit": "segment",

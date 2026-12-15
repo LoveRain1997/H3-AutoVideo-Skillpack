@@ -25,7 +25,9 @@
     "value": "PENDING_CANONICAL_ALGORITHM"
   },
   "model_compatibility": {
-    "profiles": ["h3-ref2va-int8"],
+    "profiles": [
+      "h3-ref2va-int8"
+    ],
     "restriction_notes": [
       "多参考图不等于硬首尾帧；严格首尾帧应改用标准 FL2VA 路线",
       "真实模型 ID 来自 references/model-profiles/catalog.json，不在此复制权重细节"
@@ -49,7 +51,11 @@
       {
         "id": "prompt",
         "required": true,
-        "binding": {"node_id": "138", "field": "text"}
+        "binding": {
+          "node_id": "138",
+          "field": "text",
+          "expected_artifact_sha256": "ff3e5831323de5e2ec7874c98b394d0b1500daf8b8a27f76d87b9ce68ec9fb75"
+        }
       },
       {
         "id": "reference_images",
@@ -68,14 +74,29 @@
   },
   "dependencies": {
     "custom_nodes": [
-      {"node_type": "ComfySwitchNode", "version": "ComfyUI 0.47.3 /object_info"},
-      {"node_type": "ExtendIntermediateSigmas", "version": "ComfyUI 0.47.3 /object_info"}
+      {
+        "node_type": "ComfySwitchNode",
+        "version": "ComfyUI 0.47.3 /object_info"
+      },
+      {
+        "node_type": "ExtendIntermediateSigmas",
+        "version": "ComfyUI 0.47.3 /object_info"
+      }
     ]
   },
   "compatibility": {
-    "execution_strategies": ["independent_segment_generation"],
-    "recipe_refs": ["R-001", "R-002", "R-003", "R-005"],
-    "not_supported_strategies": ["tela.windowed_long_video"]
+    "execution_strategies": [
+      "independent_segment_generation"
+    ],
+    "recipe_refs": [
+      "R-001",
+      "R-002",
+      "R-003",
+      "R-005"
+    ],
+    "not_supported_strategies": [
+      "tela.windowed_long_video"
+    ]
   },
   "parameters": {
     "mapping_ref": "parameter-ledger/v1",
@@ -87,8 +108,14 @@
       "ref": "audit/ai-director-capability-audit/workflow-parameter-gap-report.md",
       "repository_commit": "0d7ff25"
     },
-    "build": {"level": "unknown"},
-    "runtime": {"level": "unknown"},
-    "visual": {"level": "unknown"}
+    "build": {
+      "level": "unknown"
+    },
+    "runtime": {
+      "level": "unknown"
+    },
+    "visual": {
+      "level": "unknown"
+    }
   }
 }

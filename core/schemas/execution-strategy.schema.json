@@ -19,9 +19,9 @@
     "schema_version": { "const": "execution-strategy/v1" },
     "id": {
       "type": "string",
-      "pattern": "^(independent_segment_generation|cf\\.addguide_continuation|tela\\.windowed_long_video)$"
+      "pattern": "^[a-z][a-z0-9_.-]+$",
+      "description": "格式检查由 Schema 负责；实际合法 ID 以 profiles/strategies/ 数据文件为事实源，check_all 校验唯一性与引用。新增第四个策略不需要改本 Schema。"
     },
-    "engine": { "enum": ["comfyui", "tela"] },
     "lifecycle": { "enum": ["candidate", "active", "deprecated"] },
     "_note": { "type": "string" },
     "scope": {

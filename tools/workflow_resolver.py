@@ -266,17 +266,28 @@ def resolve(request: dict) -> dict:
             "rejected_candidates": rejected_all,
             "note": "多个 Profile 满足全部条件；按规格不得静默选择，交用户/导演决策",
         }
-    # 项目锁定（P1）：只返回选中 Profile 自己的锁定信息，不取其他候选的。
+    # 项目锁定（P1）：输入锁定**始终**针对选中 Profile 强制校验——
+    # 不因 Profile 没有内嵌 project_lock 而跳过；锁定不能绕过兼容检查。
     if status == "resolved":
+        in_lock = selection.get("locked_profile") or {}
+        if in_lock:
+            if in_lock.get("id") != p["id"]:
+                raise ResolveError(f"[selection] 输入锁定的 Profile（{in_lock.get('id')}）"
+                                   f"与选中项（{p['id']}）不一致；不得静默换用")
+            if in_lock.get("revision") and in_lock["revision"] != p.get("revision"):
+                raise ResolveError(f"[selection] 输入锁定 revision（{in_lock['revision']}）"
+                                   f"与选中 Profile 当前 revision（{p.get('revision')}）不符；"
+                                   "项目复现锁定不得被静默升级")
+            for kind, key in (("source", "source_sha256"), ("executable", "executable_sha256")):
+                want = in_lock.get(key)
+                if want:
+                    have = ((p.get("artifacts") or {}).get(kind) or {}).get("sha256")
+                    if have != want:
+                        raise ResolveError(f"[selection] 输入锁定 {key} 与 Profile 当前"
+                                           f"产物不符：锁 {want} / 实际 {have}；"
+                                           "产物哈希锁定不匹配必须阻断，不得忽略")
         lock = p.get("project_lock")
         if lock:
-            # 输入锁定必须匹配选中 Profile，否则拒绝（锁定不能绕过兼容检查）
-            in_lock = selection.get("locked_profile") or {}
-            if in_lock:
-                if in_lock.get("id") != p["id"] or \
-                        (in_lock.get("revision") and in_lock["revision"] != lock.get("revision")):
-                    raise ResolveError("[selection] 输入锁定的 Profile/revision "
-                                       "与选中项不一致；不得静默换用")
             result["project_lock"] = lock
     return result
 
@@ -340,18 +351,30 @@ def validate_derived_artifact(record: dict, *, repo_root: Path | None = None) ->
         return {"ok": False, "errors": errors, "scope": "artifact"}
     actual_sha = hashlib.sha256(path.read_bytes()).hexdigest()
     claimed = art.get("sha256")
-    if claimed and actual_sha != claimed:
+    if not claimed or not re.fullmatch(r"[0-9a-f]{64}", claimed):
+        # 真实产物验证阶段不允许缺声明：必须明确记录期望哈希才能核对
+        errors.append("[artifact] executable_artifact.sha256 缺失或非法；"
+                      "产物验证必须声明期望哈希，不得以\"文件存在\"代替")
+    elif actual_sha != claimed:
         errors.append(f"[artifact] sha256 与真实文件不符：声明 {claimed} / 实际 {actual_sha}")
-    # 真实图签名：从文件结构重算（若文件是工作流 JSON 且算法可用）
-    try:
-        from sigma_schedule import graph_signature, load_workflow  # noqa: PLC0415
-        graph, _fmt = load_workflow(path)  # UI 图会先转 API 视图再算签名
-        actual_sig = graph_signature(graph)
-        claimed_sig = (art.get("graph_signature") or {}).get("value")
-        if claimed_sig and claimed_sig != actual_sig and not claimed_sig.startswith("PENDING"):
-            errors.append(f"[artifact] 图签名与真实产物不符：声明 {claimed_sig} / 实际 {actual_sig}")
-    except (json.JSONDecodeError, ImportError, TypeError, ValueError) as exc:
-        errors.append(f"[artifact] 无法重算图签名：{exc}")
+    # 真实图签名：用通用规范化签名（canonical_workflow_graph v1）重算。
+    # PENDING / 缺失都不算通过——签名未定 = 产物未验证，不得假阳性。
+    claimed_sig = (art.get("graph_signature") or {}).get("value")
+    if not claimed_sig or claimed_sig.upper().startswith("PENDING"):
+        errors.append(f"[artifact] graph_signature 未定（{claimed_sig or '缺失'}）；"
+                      "签名未定 = 产物未验证，不得返回 ok")
+    else:
+        try:
+            from sigma_schedule import load_workflow  # noqa: PLC0415  仅做 UI→API 视图转换
+            from workflow_signature import graph_signature as generic_signature  # noqa: PLC0415
+            graph, _fmt = load_workflow(path)
+            actual_sig = generic_signature(graph)
+            if claimed_sig != actual_sig:
+                errors.append(f"[artifact] 图签名与真实产物不符："
+                              f"声明 {claimed_sig} / 实际 {actual_sig}")
+        except (json.JSONDecodeError, ImportError, TypeError, ValueError,
+                FileNotFoundError) as exc:
+            errors.append(f"[artifact] 无法重算图签名：{exc}")
     return {"ok": not errors, "errors": errors, "scope": "artifact",
             "actual_sha256": actual_sha}
 
