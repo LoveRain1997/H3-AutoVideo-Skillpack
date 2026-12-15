@@ -83,6 +83,14 @@
 - **S4 Job 级穿透**：新增 7 个测试，真实跑 `parameter_ledger.resolve/verify/apply_to_graph/snapshot`：项目默认写到 #200/#201、目标 Job（SEG04）覆盖为 7 步且 source=job、默认 Job 仍为 12 步 source=project（隔离性）、节点缺失为 error。此前只测到 config generate。
 - **Patch H 补齐**：`references/capability-abstraction/skill-contract.md` 新增「高价值功能 → 详细语义的权威定位」表（10 项能力逐项指向 Owner Skill / reference / 源码 / 测试），不新增注册表；表中路径已逐条核实存在。
 
+### 3.3.1 三次核对：P1 签名与 P2 多链选择（2026-12-15）
+
+对 `a310f7e` 的外部核对指出两处真实缺陷，已按结构调整修复（非 addendum）：
+
+- **P1 图签名**：`graph_signature()` 原 docstring 声称含连线，实际只哈希类名列表——连线变了签名不变。现改为规范化拓扑签名：节点类集合 + 连线（表达为 `源类[槽]→目标类.输入名`）+ sigma Switch 的分支类事实，**不含易变节点号**。新增测试：连线变异必须改变签名、整体重编号签名不变。
+- **P2 多主链**：`discover()` 原把所有未 bypass 链都标 main，`ledger()/expand()` 取第一条。现改为：只有"未 bypass 且到达输出节点"的链才是 main；多条并存直接 `[topology]` 报错，不默认取第一条；新增 `select_main_chain(target_sampler=...)` 作为显式逃生阀（指向 bypass 链同样报错）。`sampling.sigma_schedule.target_sampler` 写进 build-config schema 与 sigma_trace，由 gen_build_config 传入。
+- 测试从 31 增至 35（`test_graph_signature_includes_edges` / `test_graph_signature_stable_across_renumbering` / `test_multiple_active_chains_are_rejected` / `test_target_sampler_selects_specific_chain`）。
+
 ### 3.4 仍未验证/不允许宣称
 
 - 高/低动态视觉差异（需同素材同模型同参数对照出片）；#161 解耦方案（需真实工作流原型 + 用户产品决策）；续接链参与策略（当前整链 bypass）；真实 Runner 提交与生成日志（配置层与 apply_to_graph 已测，真机出片未测）。

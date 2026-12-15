@@ -381,6 +381,10 @@
             "overrides": {
               "type": "object",
               "description": "策略内参数覆盖：{main:{scheduler,steps,denoise}, extend:{steps,start_at_sigma,end_at_sigma,spacing}}；类型与范围由 sigma_schedule 校验，非法即构建失败。"
+            },
+            "target_sampler": {
+              "type": "string",
+              "description": "多工作流/多活动 sigma 链时显式指定目标采样器节点号；不写则由工作流结构唯一确定，若仍有多条可达输出的链则构建失败，不会默认取第一条。"
             }
           }
         }

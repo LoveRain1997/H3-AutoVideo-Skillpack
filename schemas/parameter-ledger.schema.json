@@ -88,6 +88,9 @@
         },
         "switch_change_requires_user_review": {
           "type": "boolean"
+        },
+        "target_sampler": {
+          "type": "string"
         }
       }
     }

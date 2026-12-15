@@ -152,8 +152,8 @@
     },
     {
       "path": "audit/ai-director-capability-audit/README.md",
-      "bytes": 12870,
-      "sha256": "01e905cbdde0848056a402335665e093a80369104b3298e39ef94caf9a054c2e"
+      "bytes": 14241,
+      "sha256": "b21ba9e4f1136372bff00e7de1610675d279dc5360a899eeab2c98a0566d4629"
     },
     {
       "path": "audit/ai-director-capability-audit/current-architecture.md",
@@ -182,8 +182,8 @@
     },
     {
       "path": "audit/ai-director-capability-audit/sigma-workflow-topology.md",
-      "bytes": 5098,
-      "sha256": "571bf68066dc9adb06363ba2a2649a020544f45908b09c11bc50e83b84d9a369"
+      "bytes": 5486,
+      "sha256": "851868079fa7fa4fbb832457530519c60bc36870c4034a6b45ba619a4a09186c"
     },
     {
       "path": "audit/ai-director-capability-audit/skill-dependency-map.md",
@@ -1372,8 +1372,8 @@
     },
     {
       "path": "schemas/build-config.schema.json",
-      "bytes": 21393,
-      "sha256": "17ba1625a5f5d719ed0008387370c080a75b5c54c817a469ebad92700b1f6ef0"
+      "bytes": 21698,
+      "sha256": "e52eaf955773c47a12351f1d53cff91b253eb83b18c47f6172a207023e4745f6"
     },
     {
       "path": "schemas/compiled-execution-context.schema.json",
@@ -1502,8 +1502,8 @@
     },
     {
       "path": "schemas/parameter-ledger.schema.json",
-      "bytes": 8109,
-      "sha256": "4ca51170b82c1e36048bc01b1d823aa3394ad92aec227605816923c8a0718091"
+      "bytes": 8175,
+      "sha256": "01ecb8ea6469c0105fbde4736f83ae06edfb538328744897fc54a931b60a294a"
     },
     {
       "path": "schemas/project-backup.schema.json",
@@ -2677,8 +2677,8 @@
     },
     {
       "path": "tests/test_sigma_schedule.py",
-      "bytes": 21153,
-      "sha256": "51d516f4545c5f8c36843920fe0980808af6d4953cebc8ad93fefd49bdcec0a8"
+      "bytes": 23653,
+      "sha256": "cb0fa57442e712a604692db78849f90daec45cce1cb0fbe443a6553fbcaf52bc"
     },
     {
       "path": "tests/test_skill_source_hardening.py",
@@ -3012,8 +3012,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 39344,
-      "sha256": "48c8eada953ea714ff415c1af61659cb3b63a29fedaa2d4874aad4953fdbafee"
+      "bytes": 39415,
+      "sha256": "7b1a11814ac8796e9d19933c5487faac40620da084e069f8f1c814f018b5ba1c"
     },
     {
       "path": "tools/gen_image.py",
@@ -3552,8 +3552,8 @@
     },
     {
       "path": "tools/sigma_schedule.py",
-      "bytes": 40177,
-      "sha256": "01b246257ac7408d670f26aeebf191575776dc6d3d9a4e487dc9dc415e2ca42d"
+      "bytes": 43896,
+      "sha256": "8e21f487def94563df9c9bf9eb87538382c95a15064949f9cf3db50ffc1f11a0"
     },
     {
       "path": "tools/task_control.py",
