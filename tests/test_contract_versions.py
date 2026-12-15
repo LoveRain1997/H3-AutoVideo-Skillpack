@@ -17,6 +17,12 @@ except ImportError:  # pragma: no cover
 
 
 class ContractVersionTests(unittest.TestCase):
+    def test_story_is_not_an_execution_route(self):
+        schema = json.loads((REPO / "schemas/creative-context-v2.schema.json").read_text(encoding="utf-8"))
+        routes = schema["properties"]["task"]["properties"]["route"]["enum"]
+        self.assertNotIn("story_seed", routes)
+        self.assertNotIn("story", routes)
+
     def test_route_units_is_v5_and_points_to_matrix(self):
         doc = json.loads((REPO / "core" / "quality" / "route-units.json").read_text(encoding="utf-8"))
         self.assertEqual(doc["schema"], "route-units/v5")
