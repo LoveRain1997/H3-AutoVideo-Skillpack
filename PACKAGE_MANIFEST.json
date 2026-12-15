@@ -1367,8 +1367,8 @@
     },
     {
       "path": "reports/workflow-profile-execution-strategy-spec.md",
-      "bytes": 12837,
-      "sha256": "0d09f2d4872e5bbe95933efb8e772a62a3b37df9594ddaf32d28a4e6fdf9fd84"
+      "bytes": 13508,
+      "sha256": "0226f751f88093b7405ef87b9d052d2517840b35a3a6e0f9693031144eb7152c"
     },
     {
       "path": "requirements-dev.txt",
@@ -2852,8 +2852,8 @@
     },
     {
       "path": "tests/test_workflow_resolver.py",
-      "bytes": 37766,
-      "sha256": "c41b24b10ccca2f7d37d892c387991b71b9f41dfd25d5f9eb43a0d4a6e14de45"
+      "bytes": 45815,
+      "sha256": "e991959ade1e9cca2b508fa880501c019d8080c8dc5956760754bac967cb4cc5"
     },
     {
       "path": "tools/absorb_reference_workflows.py",
@@ -3682,13 +3682,13 @@
     },
     {
       "path": "tools/workflow_profile.py",
-      "bytes": 18764,
-      "sha256": "ae70e75874ee862b4af35c9410196ea33b8aef628bb9cb11d044e28bf5f4ade4"
+      "bytes": 21932,
+      "sha256": "1234e67d887730dabcfdad52a7d7b52f63a2df90902998127c468a72b2962b00"
     },
     {
       "path": "tools/workflow_resolver.py",
-      "bytes": 22637,
-      "sha256": "6c92eee91957412f9a83415b1e4b171d4e0f597f8f11880b9eb1267fbab7e7e9"
+      "bytes": 23330,
+      "sha256": "61f9a175dcb4674a5223bb91b35d043a95a26e093b660d460d7c99c7d6513d3b"
     },
     {
       "path": "tools/workflow_signature.py",
