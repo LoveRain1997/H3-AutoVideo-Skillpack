@@ -1,5 +1,11 @@
 # H3 AutoVideo Skillpack
 
+<p align="center">
+  <img src="assets/architecture-overview.png" width="820" alt="H3 AutoVideo Skillpack 业务链路：用户需求 → Skill 总入口 → 意图识别与任务分流 → 导演与专业知识 Skill → 创作设计与能力需求 → 统一能力解析 → 生成执行方案 → 展示配置与可修改参数 → 统一执行前检查 → ComfyUI / Tela → 执行记录与验收">
+</p>
+
+> **业务链路总览**：用户需求 → Skill 总入口 → 意图识别与任务分流 → 导演与专业知识 Skill → 创作设计与能力需求 →（执行能力是否满足：缺失 → 寻找替代实现 / 需要授权 → 用户裁决 / 满足 → 生成执行方案）→ 统一能力解析 → 展示配置与可修改参数 → 统一执行前检查 → 执行引擎（ComfyUI / Tela）→ 执行记录与验收。
+
 > **面向 MiniMax H3 的创作编译工具链（Skillpack）。** 故事未成立时先做故事开发；成立后把导演意图固化成中间表示（IR：drama-plan / storyboard / dance-composition），再编译（lowering）成逐 Job 的 H3 提示词。模型执行由 **ComfyUI** 或 **Tela** 完成；Runner 负责提交、监控、续跑与取回产物。
 >
 > 它不是提示词模板库，也不是另一个推理引擎。它把「故事是否成立 → 走哪条业务线 → 导演设计（IR）→ H3 编译 → 静态检查、准入与一轮艺术评审 → 实际生成」组织成一条可追溯、可复现的流水线；回执与来源凭证固定在每个阶段边界上。
