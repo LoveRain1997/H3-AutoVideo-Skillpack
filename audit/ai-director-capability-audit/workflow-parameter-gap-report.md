@@ -11,13 +11,13 @@ C1 能力未注册｜C2 已注册无映射｜C3 参数未登记｜C4 Schema 不�
 
 | 参数/节点 | 工作流存在 | 能力已注册 | 参数已登记 | Schema 支持 | 生成器支持 | 最终图能接收 | Checker 能验证 | 实际运行验证 | 断点 |
 |---|---|---|---|---|---|---|---|---|---|
-| BasicScheduler.scheduler | ✅ #167/#177/#200/#203 | ✅ sampling.sigma_schedule | ✅ CF_NODE_PARAMS | ✅ sampling.profile | ✅ apply_sigma_schedule→ledger | ✅ mapping(node,field) | ✅ range+graph | ❌ 未出片 | C8 |
-| BasicScheduler.steps | ✅ 同上 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ 1..150 | ❌ | C8 |
+| BasicScheduler.scheduler | ✅ #167/#177/#200/#203 | ✅ sampling.sigma_schedule | ✅ CF_NODE_PARAMS | ✅ sampling.profile | ✅ apply_sigma_schedule→ledger | ✅ mapping(node,field) | ✅ 11 项真实枚举（ComfyUI 0.47.3 /object_info） | ❌ 未出片 | C8 |
+| BasicScheduler.steps | ✅ 同上 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ 1..10000（真实节点域） | ❌ | C8 |
 | BasicScheduler.denoise | ✅ 同上 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ 0..1 | ❌ | C8 |
-| ExtendIntermediateSigmas.steps | ✅ #201/#204 | ✅ | ✅（本轮新增） | ✅ overrides | ✅ | ✅ | ✅ 1..20 | ❌ | C8 |
-| ExtendIntermediateSigmas.start_at_sigma | ✅ | ✅ | ✅ | ✅ overrides | ✅ | ✅ | ✅ ≥0 | ❌ | C8 |
-| ExtendIntermediateSigmas.end_at_sigma | ✅ | ✅ | ✅ | ✅ overrides | ✅ | ✅ | ✅ ≥0 且 ≤start | ❌ | C8 |
-| ExtendIntermediateSigmas.spacing | ✅ | ✅ | ✅ | ✅ overrides | ✅ | ✅ | ✅ 观测枚举 linear | ❌ | C8 |
+| ExtendIntermediateSigmas.steps | ✅ #201/#204 | ✅ | ✅（本轮新增） | ✅ overrides | ✅ | ✅ | ✅ 1..100（真实节点域） | ❌ | C8 |
+| ExtendIntermediateSigmas.start_at_sigma | ✅ | ✅ | ✅ | ✅ overrides | ✅ | ✅ | ✅ -1.0..20000（真实节点域） | ❌ | C8 |
+| ExtendIntermediateSigmas.end_at_sigma | ✅ | ✅ | ✅ | ✅ overrides | ✅ | ✅ | ✅ 0..20000（真实节点域） | ❌ | C8 |
+| ExtendIntermediateSigmas.spacing | ✅ | ✅ | ✅ | ✅ overrides | ✅ | ✅ | ✅ linear/cosine/sine（真实节点域） | ❌ | C8 |
 | PrimitiveBoolean.value (#161) | ✅ 1 个 | ❌ 不注册为 sigma 开关 | ❌ 故意不登记 | ❌ 故意不支持 | ❌ 禁止写 | — | ✅ 耦合检测拒绝切换 | ❌ | **有意阻断**：同时控制 #160 模型/LoRA，见 topology 报告 |
 | ComfySwitchNode 选择 (#159/#160/#175) | ✅ 3 个 | 部分（model.route_selection） | ❌ 非参数化 | — | 仅拓扑检测 | 需人工改图 | ✅ graph signature | ❌ | C2/C7 |
 | LoraLoaderModelOnly.lora_name/strength | ✅ #169 | ✅ model.route_selection | ✅ CF_NODE_PARAMS | ✅ parameters | ✅ ledger | ✅ | ✅ | ❌ | C8 |
