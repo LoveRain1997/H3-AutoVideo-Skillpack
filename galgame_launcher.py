@@ -910,7 +910,7 @@ def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
                 raise ValueError(f"工作流 {nid} 没有参考图输入字段 {field}")
             inputs[field] = refs[0]
     # 多参考图：第一张走 image_input 单槽，其余按 image_input_slots 动态扩
-    # LoadImage -> ImageScaleToTotalPixels 链接入 autogrow 槽（槽名 1-based）
+    # 与 tools/gen_image.wire_reference 同口径：第 2 张起裸 LoadImage 直连编码器槽（与 CF 工作流本体一致）
     slots = mapping.get("image_input_slots") or {}
     if refs and slots.get("node") and len(refs) > 1:
         start = int(slots.get("start_index", 2))
@@ -918,15 +918,11 @@ def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
         nid = str(slots["node"])
         nxt = max(int(k) for k in g if k.isdigit()) + 1
         for j, ref in enumerate(refs[1:], start=start):
-            lid, sid = str(nxt), str(nxt + 1)
-            nxt += 2
+            lid = str(nxt)
+            nxt += 1
             g[lid] = {"class_type": "LoadImage", "inputs": {"image": ref},
                       "_meta": {"title": f"参考图 {j + 1}"}}
-            g[sid] = {"class_type": "ImageScaleToTotalPixels",
-                      "inputs": {"image": [lid, 0], "upscale_method": "lanczos",
-                                 "megapixels": 1.0, "unique_id": 32},
-                      "_meta": {"title": f"参考图缩放 {j + 1}"}}
-            g[nid].setdefault("inputs", {})[pattern.replace("{i}", str(j))] = [sid, 0]
+            g[nid].setdefault("inputs", {})[pattern.replace("{i}", str(j))] = [lid, 0]
     return g
 
 
