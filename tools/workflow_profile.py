@@ -99,6 +99,120 @@ def _check_evidence(ev: dict, label: str, errors: list[str], warnings: list[str]
             errors.append(f"[evidence] {label} visual_verified 必须有 runtime_verified 前置")
 
 
+def _downstream_of(graph: dict, nid: str) -> set[str]:
+    """返回直接下游节点（任意输入槽引用了 nid 的节点）。"""
+    out: set[str] = set()
+    for oid, on in graph.items():
+        for ref in (on.get("inputs") or {}).values():
+            if isinstance(ref, list) and len(ref) >= 2 and str(ref[0]) == nid:
+                out.add(oid)
+    return out
+
+
+def _chain_reachable(graph: dict, start: str, steps: list[str]) -> bool:
+    """从 start 沿连线方向能否依次找到 steps 中的类（每步允许跨多层中间节点）。"""
+    frontier = {start}
+    for cls in steps:
+        seen: set[str] = set()
+        hit: set[str] = set()
+        while frontier:
+            nxt: set[str] = set()
+            for src in frontier:
+                for oid in _downstream_of(graph, src):
+                    if oid in seen:
+                        continue
+                    seen.add(oid)
+                    if graph[oid].get("class_type") == cls:
+                        hit.add(oid)
+                    else:
+                        nxt.add(oid)
+            frontier = nxt
+        if not hit:
+            return False
+        frontier = hit
+    return True
+
+
+def _resolve_structural_path(graph: dict, candidates: list[str],
+                             spath: str) -> list[str] | None:
+    """用结构路径筛选候选节点（格式 `ClassA>ClassB>...`，沿连线**下游**方向）。
+
+    路径是**筛选条件**，不改变定位目标：返回仍满足该下游类链的候选子集，
+    因此解析结果始终是声明 `node_type` 的节点本身，不会漂移到路径终点。
+    空路径或没有任何候选满足 → None（无法解析）。
+    """
+    steps = [s.strip() for s in spath.split(">") if s.strip()]
+    if not steps:
+        return None
+    survivors = [c for c in candidates if _chain_reachable(graph, c, steps)]
+    return sorted(survivors) if survivors else None
+
+
+def _verify_binding_locator(pid: str, label: str, artifacts: dict,
+                            binding: dict) -> tuple[list[str], list[str]]:
+    """完整核验结构定位：真实文件 → 真实节点 → 真实字段 → 唯一性。
+
+    失败信息带 Profile、IO 项、artifact 与具体原因，不只报 invalid binding。
+    widget 未展开导致字段无法静态核验时降级为警告，不冒充已验证。
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    ref = binding.get("artifact_ref")
+    art = artifacts.get(ref)
+    if (not art or not art.get("file")
+            or art["file"].startswith("UPSTREAM_NOT_BUNDLED")
+            or PENDING.match(art.get("sha256") or "")):
+        return ([f"[binding] {label} artifact_ref={ref} 无真实产物可定位；"
+                 "结构定位必须指向已存在且哈希已固定的产物"], warnings)
+    try:
+        from sigma_schedule import load_workflow  # noqa: PLC0415
+        graph, _fmt = load_workflow(REPO / art["file"])
+    except Exception as exc:  # noqa: BLE001
+        return ([f"[binding] {label} 无法读取产物图核验定位：{exc}"], warnings)
+
+    node_type = binding["locator"].get("node_type")
+    field = binding["locator"].get("field")
+    candidates = [nid for nid, n in graph.items()
+                  if n.get("class_type") == node_type]
+    if not candidates:
+        return ([f"[binding] {label} artifact={ref} 图中不存在节点类型 {node_type}"],
+                warnings)
+
+    nid = binding["locator"].get("node_id")
+    spath = binding["locator"].get("structural_path")
+    if nid is not None:
+        nid = str(nid)
+        if nid not in graph:
+            return ([f"[binding] {label} locator.node_id={nid} 不存在于 "
+                     f"artifact={ref} 图中"], warnings)
+        if graph[nid].get("class_type") != node_type:
+            return ([f"[binding] {label} locator.node_id={nid} 实际类型 "
+                     f"{graph[nid].get('class_type')} 与声明的 {node_type} 不符"],
+                    warnings)
+        candidates = [nid]
+    if spath:
+        resolved = _resolve_structural_path(graph, candidates, spath)
+        if resolved is None:
+            return ([f"[binding] {label} structural_path={spath!r} 无法解析"
+                     f"（路径中断或格式错误）"], warnings)
+        candidates = resolved
+
+    if len(candidates) > 1:
+        return ([f"[binding] {label} {node_type} 在 artifact={ref} 图中有 "
+                 f"{len(candidates)} 个候选（{', '.join(sorted(candidates))}）；"
+                 "结构定位歧义，必须带 node_id 或可解析的 structural_path"], warnings)
+    node = graph[candidates[0]]
+    inputs = node.get("inputs") or {}
+    if field not in inputs:
+        if "^widgets" in inputs:
+            warnings.append(f"[binding] {label} 字段 {field!r} 无法在当前视图核验"
+                            f"（节点 {candidates[0]} 的 widget 未展开）；不视为已验证")
+            return errors, warnings
+        return ([f"[binding] {label} 定位到的节点 {candidates[0]}（{node_type}）"
+                 f"不存在输入字段 {field!r}"], warnings)
+    return errors, warnings
+
+
 def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], list[str]]:
     """校验单个 Profile，返回 (errors, warnings)。strict 把 PENDING 视为 error。"""
     errors: list[str] = []
@@ -147,8 +261,13 @@ def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], li
         errors.append(f"[signature] {pid} 算法必须是 canonical_workflow_graph")
     if PENDING.match(sig.get("value") or ""):
         (errors if strict else warnings).append(
-            f"[signature] {pid} 通用图签名未定；canonical_workflow_graph v1 未落地前"
+            f"[signature] {pid} 通用图签名未定；canonical_workflow_graph 未定前"
             "不得据此校验工作流变更")
+    # active Profile 必须有有效图签名：签名 PENDING = 图身份未固定，
+    # 不得进入 Resolver 自动选择（candidate 草案可保留 PENDING）
+    if profile.get("lifecycle") == "active" and PENDING.match(sig.get("value") or ""):
+        errors.append(f"[signature] {pid} lifecycle=active 但图签名 PENDING；"
+                      "active 前必须固定 canonical_workflow_graph 签名")
 
     for mid in profile.get("model_compatibility", {}).get("profiles", []):
         if mid not in models:
@@ -165,7 +284,7 @@ def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], li
 
     _check_evidence(profile.get("evidence") or {}, pid, errors, warnings)
 
-    # Binding 交叉验证：binding 必须指向真实产物，结构定位不得歧义
+    # Binding 交叉验证：binding 必须指向真实产物，定位必须落到真实节点与字段
     artifacts = profile.get("artifacts") or {}
     for io in ("inputs", "outputs"):
         for item in ((profile.get("interface") or {}).get(io) or []):
@@ -174,37 +293,21 @@ def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], li
                 continue
             label = f"{pid}.{item.get('id', '?')}"
             if "node_id" in b:
-                # 旧式精确绑定（schema 已强制 expected_artifact_sha256）：哈希须与 source 一致
-                want = b.get("expected_artifact_sha256")
-                src_sha = (artifacts.get("source") or {}).get("sha256")
-                if want and src_sha and not PENDING.match(want) and want != src_sha:
+                # 旧式精确绑定（schema 强制 expected_artifact_sha256 非空 64 hex）
+                want = b.get("expected_artifact_sha256") or ""
+                src_sha = (artifacts.get("source") or {}).get("sha256") or ""
+                if not want:
+                    errors.append(f"[binding] {label} expected_artifact_sha256 缺失；"
+                                  "node_id 绑定必须受产物哈希约束")
+                elif not src_sha:
+                    errors.append(f"[binding] {label} 无法核验：source 产物哈希未定")
+                elif want != src_sha:
                     errors.append(f"[binding] {label} expected_artifact_sha256 "
                                   f"与 source 产物哈希不符")
             elif b.get("locator"):
-                ref = b.get("artifact_ref")
-                art = artifacts.get(ref)
-                if (not art or not art.get("file")
-                        or art["file"].startswith("UPSTREAM_NOT_BUNDLED")
-                        or PENDING.match(art.get("sha256") or "")):
-                    errors.append(f"[binding] {label} artifact_ref={ref} 无真实产物可定位；"
-                                  "结构定位必须指向已存在且哈希已固定的产物")
-                else:
-                    try:
-                        from sigma_schedule import load_workflow  # noqa: PLC0415
-                        graph, _fmt = load_workflow(REPO / art["file"])
-                    except Exception as exc:  # noqa: BLE001
-                        errors.append(f"[binding] {label} 无法读取产物图核验定位：{exc}")
-                        continue
-                    node_type = b["locator"].get("node_type")
-                    matches = [nid for nid, n in graph.items()
-                               if n.get("class_type") == node_type]
-                    if not matches:
-                        errors.append(f"[binding] {label} 产物图中不存在节点类型 {node_type}")
-                    elif (len(matches) > 1 and "node_id" not in b["locator"]
-                          and not b["locator"].get("structural_path")):
-                        errors.append(f"[binding] {label} {node_type} 在产物图中有 "
-                                      f"{len(matches)} 个实例；结构定位歧义，必须带 "
-                                      "node_id 或 structural_path 精确化")
+                be, bw = _verify_binding_locator(pid, label, artifacts, b)
+                errors += be
+                warnings += bw
 
     # 职责边界
     if "windowed" in pid.lower():
@@ -244,6 +347,10 @@ def check_all(*, strict: bool = False) -> tuple[list[str], list[str]]:
             errors.append(f"[reference] {p.name} Strategy ID 缺失")
         else:
             all_ids.append(sid)
+            # 文件名必须与 id 一致：Resolver 按 {id}.json 查找，不一致 = 静默找不到
+            if p.stem != sid:
+                errors.append(f"[reference] {p.name} 文件名与策略 id 不一致："
+                              f"{p.stem} != {sid}")
         # 引用一致性：requirements 中引用的实体必须真实存在
         req = s.get("requirements") or {}
         for mid in req.get("workflow_profile") or []:

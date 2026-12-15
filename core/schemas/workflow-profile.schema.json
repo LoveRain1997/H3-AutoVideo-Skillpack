@@ -281,9 +281,9 @@
             "node_id": { "type": ["string", "integer"] },
             "field": { "type": "string" },
             "expected_artifact_sha256": {
-              "type": ["string", "null"],
-              "pattern": "^([0-9a-f]{64})?$",
-              "description": "精确 node_id 绑定必须受源文件版本哈希约束"
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "精确 node_id 绑定必须绑定非空的真实产物哈希；null/空串不合法（哈希未定时该绑定不可用）"
             }
           }
         },

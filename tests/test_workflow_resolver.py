@@ -92,12 +92,22 @@ class ResolverPositiveTests(ActiveProfileFixture):
         result = wr.resolve(req)
         self.assertIn("project_default_profile", result["reasons"])
 
-    def test_project_lock_input_mismatch_rejected(self):
+    def test_project_lock_revision_mismatch_unresolved_before_selection(self):
+        """锁定 revision 不符在候选筛选阶段就 unresolved，不进入选择（P0 修复）。"""
         req = base_request()
         req["selection"]["locked_profile"] = {
             "id": "cf.h3.ref2va.standard", "revision": "9.9.9"}
-        with self.assertRaises(wr.ResolveError):
-            wr.resolve(req)
+        result = wr.resolve(req)
+        self.assertEqual(result["status"], "unresolved")
+        self.assertEqual(result["reason"], "locked_revision_mismatch")
+
+    def test_locked_profile_id_excluded_yields_unresolved(self):
+        """锁定的 Profile 不在合格候选中 → unresolved，不得静默换用。"""
+        req = base_request()
+        req["selection"]["locked_profile"] = {"id": "cf.h3.ref2va.not_eligible"}
+        result = wr.resolve(req)
+        self.assertEqual(result["status"], "unresolved")
+        self.assertEqual(result["reason"], "locked_profile_not_among_eligible")
 
     def test_multiple_candidates_needs_user_decision(self):
         p = wp._load(wr.PROFILE_DIR / "cf.h3.ref2va.standard.json")
@@ -366,6 +376,59 @@ class GenericGraphSignatureTests(unittest.TestCase):
                     ref[0] = str(int(ref[0]) + 100)
         self.assertEqual(s1, self._sig(renamed))
 
+    def _ab_chain(self) -> dict:
+        """评审复现图：两条链，Foo 直接邻接同构但深层链不同。"""
+        return {
+            "10": {"class_type": "Source", "inputs": {}},
+            "20": {"class_type": "Foo", "inputs": {"x": ["10", 0]}},
+            "30": {"class_type": "Bar", "inputs": {"y": ["20", 0]}},
+            "40": {"class_type": "Sink", "inputs": {"z": ["30", 0]}},
+            "11": {"class_type": "Source", "inputs": {}},
+            "21": {"class_type": "Foo", "inputs": {"x": ["11", 0]}},
+            "31": {"class_type": "Bar", "inputs": {"y": ["21", 0]}},
+            "41": {"class_type": "SinkB", "inputs": {"z": ["31", 0]}},
+        }
+
+    def _renumber(self, g: dict, mapping: dict) -> dict:
+        out = {}
+        for nid, n in g.items():
+            nn = json.loads(json.dumps(n))
+            for f, ref in nn.get("inputs", {}).items():
+                if isinstance(ref, list):
+                    ref[0] = mapping[ref[0]]
+            out[mapping[nid]] = nn
+        return out
+
+    def test_arbitrary_permutation_renumbering_stable(self):
+        """任意节点 ID 置换（非顺序）签名必须不变——v1 的稳定性缺陷回归。"""
+        import random
+        g = self._ab_chain()
+        s1 = self._sig(g)
+        vals = [str(500 + i) for i in range(len(g))]
+        random.Random(42).shuffle(vals)
+        renamed = self._renumber(g, dict(zip(g.keys(), vals)))
+        self.assertEqual(s1, self._sig(renamed),
+                         "任意重编号必须稳定；ID 不得参与规范化排序")
+
+    def test_deep_structure_distinguished_despite_same_direct_neighbors(self):
+        """直接邻接相同、深层链不同的同类节点：重组结构必须改变签名。"""
+        g = self._ab_chain()
+        s1 = self._sig(g)
+        # 真实结构变化：B 链的 Foo 改接 A 链的 Source（共享源）
+        g2 = json.loads(json.dumps(g))
+        g2["21"]["inputs"]["x"] = ["10", 0]
+        self.assertNotEqual(s1, self._sig(g2))
+
+    def test_signature_is_full_64_hex(self):
+        import re as _re
+        self.assertTrue(_re.fullmatch(r"[0-9a-f]{64}", self._sig(self._ab_chain())))
+
+    def test_sigma_subgraph_scope_rejected_not_silent_full_graph(self):
+        """sigma_relevant_subgraph 未实现前必须拒绝，不得静默签全图。"""
+        with self.assertRaises(NotImplementedError):
+            from workflow_signature import canonicalize_graph  # noqa: PLC0415
+            canonicalize_graph(self._ab_chain(), scope="sigma_relevant_subgraph")
+
     def test_structurally_distinct_same_class_swap_detected(self):
         """两个同类节点结构可区分（上游不同类）时互换连线 → 签名必变。"""
         g = self._base_graph()
@@ -418,6 +481,65 @@ class ProjectLockTests(ActiveProfileFixture):
             "source_sha256": src_sha}
         result = wr.resolve(req)
         self.assertEqual(result["status"], "resolved")
+        self.assertIn("source_sha256", result["lock_verification"]["verified"])
+        self.assertIn("executable_sha256", result["lock_verification"]["not_locked"])
+
+    def test_lock_hash_recomputed_from_real_file_not_declared(self):
+        """锁定哈希必须重算真实文件：Profile 声明值过期而文件被改时必须阻断。"""
+        import tempfile, shutil
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            (td / "profiles" / "workflows").mkdir(parents=True)
+            (td / "profiles" / "strategies").mkdir(parents=True)
+            p = wp._load(wp.PROFILE_DIR / "cf.h3.ref2va.standard.json")
+            src_rel = p["artifacts"]["source"]["file"]
+            shutil.copy(REPO / src_rel, td / "wf.json")
+            p["artifacts"]["source"]["file"] = "wf.json"
+            # 锁定核验只对可选候选生效；candidate 生命周期会先在筛选阶段被拒，
+            # 那样测不到哈希重算。这里升 active，锁定项仍不含内嵌 project_lock。
+            p["lifecycle"] = "active"
+            # 声明值保持"旧"哈希（与被篡改后的文件不一致）
+            p.pop("project_lock", None)
+            (td / "profiles" / "workflows" / "cf.h3.ref2va.standard.json").write_text(
+                json.dumps(p, ensure_ascii=False), encoding="utf-8")
+            for s in wp.STRATEGY_DIR.glob("*.json"):
+                shutil.copy(s, td / "profiles" / "strategies" / s.name)
+            # 篡改文件内容（结构不变，只改被排除的动态参数 → 声明哈希过期）
+            wf = json.loads((td / "wf.json").read_text(encoding="utf-8-sig"))
+            for n in wf["nodes"]:
+                if n.get("type") == "MarkdownNote" and n.get("widgets_values"):
+                    n["widgets_values"][0] += "tampered"
+                    break
+            (td / "wf.json").write_text(json.dumps(wf, ensure_ascii=False),
+                                        encoding="utf-8")
+            stale_declared = p["artifacts"]["source"]["sha256"]
+            orig_repo, orig_pd, orig_sd = wr.REPO, wr.PROFILE_DIR, wr.STRATEGY_DIR
+            wr.REPO, wr.PROFILE_DIR, wr.STRATEGY_DIR = td, \
+                td / "profiles" / "workflows", td / "profiles" / "strategies"
+            try:
+                req = base_request()
+                req["selection"]["locked_profile"] = {
+                    "id": "cf.h3.ref2va.standard",
+                    "source_sha256": stale_declared}
+                with self.assertRaises(wr.ResolveError) as ctx:
+                    wr.resolve(req)
+                self.assertIn("与真实文件不符", str(ctx.exception))
+            finally:
+                wr.REPO, wr.PROFILE_DIR, wr.STRATEGY_DIR = orig_repo, orig_pd, orig_sd
+
+    def test_lock_beats_multi_candidate_ambiguity(self):
+        """两个合格候选 + 项目锁定 → 锁定在唯一性判断**之前**生效，直接选中。"""
+        p = wp._load(wr.PROFILE_DIR / "cf.h3.ref2va.standard.json")
+        p2 = copy.deepcopy(p)
+        p2["id"] = "cf.h3.ref2va.alternative"
+        (wr.PROFILE_DIR / "cf.h3.ref2va.alternative.json").write_text(
+            json.dumps(p2, ensure_ascii=False), encoding="utf-8")
+        req = base_request()
+        req["selection"]["locked_profile"] = {"id": "cf.h3.ref2va.standard"}
+        result = wr.resolve(req)
+        self.assertEqual(result["status"], "resolved",
+                         "项目锁定必须先于唯一性判断消除歧义")
+        self.assertEqual(result["selected_profile"]["id"], "cf.h3.ref2va.standard")
 
 
 class StrategyRegistryTests(unittest.TestCase):
@@ -447,6 +569,56 @@ class StrategyRegistryTests(unittest.TestCase):
             errs = list(jsonschema.Draft202012Validator(
                 wp._load(wp.STRATEGY_SCHEMA)).iter_errors(s))
             self.assertEqual(errs, [], [e.message for e in errs])
+
+    def test_fourth_strategy_resolves_end_to_end(self):
+        """新增第四策略：文件名=id、Profile 声明支持后，Resolver 端到端可解析。"""
+        import tempfile, shutil, unittest.mock
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            pd, sd = td / "workflows", td / "strategies"
+            pd.mkdir(); sd.mkdir()
+            for f in wp.PROFILE_DIR.glob("*.json"):
+                p = wp._load(f)
+                if p["id"] == "cf.h3.ref2va.standard":
+                    p["lifecycle"] = "active"
+                    p.setdefault("compatibility", {}).setdefault(
+                        "execution_strategies", []).append("test.new_fourth_strategy")
+                (pd / f.name).write_text(json.dumps(p, ensure_ascii=False),
+                                         encoding="utf-8")
+            for f in wp.STRATEGY_DIR.glob("*.json"):
+                shutil.copy(f, sd / f.name)
+            s = wp._load(wp.STRATEGY_DIR / "independent_segment_generation.json")
+            s["id"] = "test.new_fourth_strategy"   # 文件名必须与 id 一致
+            s["lifecycle"] = "active"
+            (sd / "test.new_fourth_strategy.json").write_text(
+                json.dumps(s, ensure_ascii=False), encoding="utf-8")
+            orig = wr.PROFILE_DIR, wr.STRATEGY_DIR
+            wr.PROFILE_DIR, wr.STRATEGY_DIR = pd, sd
+            # check_all() 读 workflow_profile 自己的模块全局，必须一并替换，
+            # 否则校验的是仓库真实策略目录（本用例的临时第四策略永远看不到）。
+            patches = [unittest.mock.patch.object(wp, "PROFILE_DIR", pd),
+                       unittest.mock.patch.object(wp, "STRATEGY_DIR", sd)]
+            for pt in patches:
+                pt.start()
+                self.addCleanup(pt.stop)
+            try:
+                # 先验证文件名不一致会被 check_all 抓出：文件名与 id 必须不同
+                bad = dict(s); bad["id"] = "test.mismatched_name"
+                (sd / "test.renamed_file.json").write_text(
+                    json.dumps(bad, ensure_ascii=False), encoding="utf-8")
+                errors, _ = wp.check_all()
+                self.assertTrue(any("文件名与策略 id 不一致" in e for e in errors),
+                                f"文件名 {bad['id']!r} 与 id 不一致时必须报错：{errors[:3]}")
+                (sd / "test.renamed_file.json").unlink()
+                # 再端到端解析第四策略
+                req = base_request()
+                req["execution"]["strategy_id"] = "test.new_fourth_strategy"
+                result = wr.resolve(req)
+                self.assertEqual(result["status"], "resolved")
+                self.assertEqual(result["selected_strategy"]["id"],
+                                 "test.new_fourth_strategy")
+            finally:
+                wr.PROFILE_DIR, wr.STRATEGY_DIR = orig
 
 
 class BindingCrossValidationTests(unittest.TestCase):
@@ -490,6 +662,51 @@ class BindingCrossValidationTests(unittest.TestCase):
         self.assertFalse([e for e in errors if e.startswith("[binding]")],
                          f"唯一实例的结构定位不应报 binding 错误：{errors[:3]}")
 
+    def test_locator_node_id_not_in_graph_blocked(self):
+        p = self._profile_with_binding(
+            {"artifact_ref": "source",
+             "locator": {"node_type": "LoadImage", "field": "image",
+                         "node_id": "999999"}})
+        errors, _ = wp.check_profile(p)
+        self.assertTrue(any("不存在于" in e for e in errors),
+                        f"虚假 node_id 必须阻断：{errors[:3]}")
+
+    def test_locator_node_id_class_mismatch_blocked(self):
+        """node_id 真实存在但类型与声明不符 → 阻断。"""
+        p = self._profile_with_binding(
+            {"artifact_ref": "source",
+             "locator": {"node_type": "LoadImage", "field": "image",
+                         "node_id": "161"}})
+        errors, _ = wp.check_profile(p)
+        self.assertTrue(any("实际类型" in e and "不符" in e for e in errors),
+                        f"node_id 类型不符必须阻断：{errors[:3]}")
+
+    def test_locator_field_missing_blocked(self):
+        """定位到真实唯一节点但字段不存在 → 阻断（PrimitiveBoolean 字段已展开）。"""
+        p = self._profile_with_binding(
+            {"artifact_ref": "source",
+             "locator": {"node_type": "PrimitiveBoolean", "field": "no_such_field"}})
+        errors, _ = wp.check_profile(p)
+        self.assertTrue(any("不存在输入字段" in e for e in errors))
+
+    def test_structural_path_resolves_uniquely(self):
+        """structural_path 能解析到唯一节点 → 通过。"""
+        p = self._profile_with_binding(
+            {"artifact_ref": "source",
+             "locator": {"node_type": "PrimitiveBoolean", "field": "value",
+                         "structural_path": "ComfySwitchNode>SamplerCustomAdvanced"}})
+        errors, _ = wp.check_profile(p)
+        self.assertFalse([e for e in errors if e.startswith("[binding]")],
+                         f"可解析的结构路径应通过：{errors[:3]}")
+
+    def test_unsatisfiable_structural_path_blocked(self):
+        p = self._profile_with_binding(
+            {"artifact_ref": "source",
+             "locator": {"node_type": "PrimitiveBoolean", "field": "value",
+                         "structural_path": "NoSuchClassAnywhere"}})
+        errors, _ = wp.check_profile(p)
+        self.assertTrue(any("无法解析" in e for e in errors))
+
 
 class BindingSchemaTests(unittest.TestCase):
     def setUp(self):
@@ -511,6 +728,18 @@ class BindingSchemaTests(unittest.TestCase):
     def test_legacy_node_id_binding_without_hash_rejected(self):
         """旧式绑定依赖易变节点号，必须强制绑定产物哈希（评审 P0-3 收尾）。"""
         self.assertTrue(self._binding_errors({"node_id": "138", "field": "text"}))
+
+    def test_legacy_null_sha_rejected_by_schema(self):
+        """expected_artifact_sha256=null 不再合法（评审 P0 收尾）。"""
+        self.assertTrue(self._binding_errors(
+            {"node_id": "138", "field": "text", "expected_artifact_sha256": None}))
+
+    def test_legacy_empty_sha_rejected_by_schema(self):
+        """空串不再能跳过哈希校验；必须是 64 位十六进制。"""
+        self.assertTrue(self._binding_errors(
+            {"node_id": "138", "field": "text", "expected_artifact_sha256": ""}))
+        self.assertTrue(self._binding_errors(
+            {"node_id": "138", "field": "text", "expected_artifact_sha256": "abc"}))
 
     def test_new_structural_locator_binding_valid(self):
         errs = self._binding_errors({

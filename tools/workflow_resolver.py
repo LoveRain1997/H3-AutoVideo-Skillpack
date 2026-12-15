@@ -206,6 +206,33 @@ def resolve(request: dict) -> dict:
         {"id": c["profile"]["id"], "reasons": c["rejected"]}
         for c in candidates if not c.get("evidence_passed")]
 
+    # ---- 阶段 3.5：项目锁定先于唯一性判断参与候选过滤 ------------------------
+    # 锁定的 Profile 若不在通过候选中 → unresolved（不是 needs_user_decision），
+    # 因为项目已经表达过选择，不允许静默换用。
+    locked = selection.get("locked_profile") or {}
+    if locked.get("id"):
+        locked_id = locked["id"]
+        passing = [c for c in passing if c["profile"]["id"] == locked_id]
+        if not passing:
+            return {
+                "status": "unresolved",
+                "reason": "locked_profile_not_among_eligible",
+                "locked_profile": locked,
+                "rejected_candidates": rejected_all,
+                "note": f"项目锁定 {locked_id} 未通过硬条件/能力/证据门槛；"
+                        "不得静默换用其他 Profile",
+            }
+        if locked.get("revision"):
+            passing = [c for c in passing
+                       if c["profile"].get("revision") == locked["revision"]]
+            if not passing:
+                return {
+                    "status": "unresolved",
+                    "reason": "locked_revision_mismatch",
+                    "locked_profile": locked,
+                    "rejected_candidates": rejected_all,
+                }
+
     # ---- 阶段 4：唯一性判断（固定 > 默认 > 唯一 > 交用户）-------------------
     fixed = selection.get("preferred_profile_id") or project.get("profile_id")
     default = project.get("default_profile_id")
@@ -267,7 +294,8 @@ def resolve(request: dict) -> dict:
             "note": "多个 Profile 满足全部条件；按规格不得静默选择，交用户/导演决策",
         }
     # 项目锁定（P1）：输入锁定**始终**针对选中 Profile 强制校验——
-    # 不因 Profile 没有内嵌 project_lock 而跳过；锁定不能绕过兼容检查。
+    # 哈希锁定项**重算真实文件**，不比较 Profile JSON 的声明值
+    # （文件改了但 Profile 没更新时，声明值比较会漏检）。
     if status == "resolved":
         in_lock = selection.get("locked_profile") or {}
         if in_lock:
@@ -278,14 +306,32 @@ def resolve(request: dict) -> dict:
                 raise ResolveError(f"[selection] 输入锁定 revision（{in_lock['revision']}）"
                                    f"与选中 Profile 当前 revision（{p.get('revision')}）不符；"
                                    "项目复现锁定不得被静默升级")
-            for kind, key in (("source", "source_sha256"), ("executable", "executable_sha256")):
+            verified_locks: list[str] = []
+            for kind, key in (("source", "source_sha256"),
+                              ("executable", "executable_sha256")):
                 want = in_lock.get(key)
-                if want:
-                    have = ((p.get("artifacts") or {}).get(kind) or {}).get("sha256")
-                    if have != want:
-                        raise ResolveError(f"[selection] 输入锁定 {key} 与 Profile 当前"
-                                           f"产物不符：锁 {want} / 实际 {have}；"
-                                           "产物哈希锁定不匹配必须阻断，不得忽略")
+                if not want:
+                    continue  # 未提供该项锁定值 → 不声称该项已锁定验证
+                art = (p.get("artifacts") or {}).get(kind) or {}
+                rel = art.get("file") or ""
+                path = REPO / rel
+                if (not rel or rel.startswith("UPSTREAM_NOT_BUNDLED")
+                        or not path.is_file()):
+                    raise ResolveError(f"[selection] 输入锁定 {key}，但选中 Profile 的 "
+                                       f"{kind} 产物不存在（{rel or '缺失'}）；"
+                                       "锁定的产物无法核验时必须阻断，不得声称已锁定")
+                actual = hashlib.sha256(path.read_bytes()).hexdigest()
+                if actual != want:
+                    raise ResolveError(f"[selection] 输入锁定 {key} 与真实文件不符："
+                                       f"锁 {want} / 实际 {actual}；"
+                                       "产物哈希锁定不匹配必须阻断，不得忽略")
+                verified_locks.append(key)
+            result["lock_verification"] = {
+                "verified": verified_locks,
+                "not_locked": [k for k in ("source_sha256", "executable_sha256")
+                               if not in_lock.get(k)],
+                "note": "只声称实际重算过文件的锁定项；未提供锁定值的项目如实列出",
+            }
         lock = p.get("project_lock")
         if lock:
             result["project_lock"] = lock
