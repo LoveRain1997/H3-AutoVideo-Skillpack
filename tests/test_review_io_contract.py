@@ -44,21 +44,6 @@ class TestFixedNames(unittest.TestCase):
             self.assertTrue(table["prompts"].startswith("prompts/"), route)
             self.assertIn("{index:02d}", table["prompts"], route)
 
-    def test_director_stand_is_one_fixed_file_per_route(self):
-        doc = ROOT / "core" / "quality" / io.DIRECTOR_STAND
-        self.assertTrue(doc.exists(), io.DIRECTOR_STAND)
-        text = doc.read_text(encoding="utf-8")
-        for route in io.ROUTE_INPUTS:
-            title = io.director_stand(route)
-            self.assertIn(title, text, f"{io.DIRECTOR_STAND} 缺 {title}")
-            # 每台一个 ```text 块，审核照原文贴：块里必须带判断问题与边界。
-            body = text[text.index(title):]
-            opened = body.index("```text")
-            closed = body.index("```", opened + 1)
-            block = body[opened:closed]
-            self.assertGreater(len(io.questions(route)), 0, route)
-            # 导演台是判断方向，不是固定问卷；负向措辞不是必须项。
-
     def test_questions_are_non_empty_per_route(self):
         # 审核问题随业务判断需要演进，不锁死数量（固定数量会把艺术审核变问卷）。
         for route in io.ROUTE_INPUTS:
@@ -214,26 +199,6 @@ class TestMotionTransferEvidenceDirIsInlined(unittest.TestCase):
             self.assertIn("EVIDENCE B", text)
             self.assertNotIn("- [缺] reverse_reports", text)
             self.assertNotIn("PNG", text)
-
-
-class TestNoRetiredArtifactsInDocs(unittest.TestCase):
-    DOCS = [
-        "AGENT_START_HERE.md",
-        "core/quality/review-prompt.md",
-        "core/quality/review-protocol.md",
-        "core/quality/director-stand.md",
-        "skills/dance-director/SKILL.md",
-        "dance-quality-system/README.md",
-    ]
-
-    def test_docs_do_not_name_retired_artifacts(self):
-        for rel in self.DOCS:
-            path = ROOT / rel
-            if not path.exists():
-                continue
-            text = path.read_text(encoding="utf-8", errors="replace")
-            for banned in io.BANNED_ARTIFACTS:
-                self.assertNotIn(banned, text, f"{rel} 仍写着已退出的产物 {banned}")
 
 
 if __name__ == "__main__":

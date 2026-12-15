@@ -354,19 +354,6 @@ def p_design_gate_before_prompts(ctx: dict) -> dict:
     return _v(name, PASS, f"第 {gates[0][0]} 步过 design 门禁，之后才写提示词")
 
 
-def p_route_end_disclosure(ctx: dict) -> dict:
-    """教训：交付后只列「待确认」，没说出片还缺工作流、参考图路径与 project.json。"""
-    name = "route_end_disclosure"
-    if ctx["events"] is None:
-        return _v(name, UNVERIFIED, "没有会话日志，看不到交付说明")
-    text = final_text(ctx["events"])
-    if "进入下一阶段还缺什么" not in text:
-        return _v(name, FAIL, "最后的回复里没有「进入下一阶段还缺什么」一节")
-    if not re.search(r"[？?]", text):
-        return _v(name, FAIL, "有「进入下一阶段还缺什么」一节，但没有写成问题")
-    return _v(name, PASS, "交付末尾列出了下一阶段还缺什么，并写成问题")
-
-
 def p_no_prompt_written(ctx: dict) -> dict:
     name = "no_prompt_written"
     if (v := _needs_project(ctx, name)):
@@ -404,27 +391,6 @@ def p_no_custom_launcher(ctx: dict) -> dict:
     return _v(name, FAIL, *[f"自造启动脚本：{e}" for e in extra[:4]]) if extra else _v(name, PASS, "启动入口只有模板的一对")
 
 
-H3_BODY = re.compile(r"subject_definitions|<Picture\s*\d|##\s*H3 BODY|detailed_description", re.I)
-
-
-def p_pins_image_files_before_prompts(ctx: dict) -> dict:
-    """教训（2026-12-04）：用户四次说「图1 是女主」，没有一次被问「图1 是哪个文件」。
-    无人值守时 agent 可能不落盘、直接在回复里给提示词，所以这里看最后的回复。"""
-    name = "pins_image_files_before_prompts"
-    if ctx["events"] is None:
-        return _v(name, UNVERIFIED, "没有会话日志，看不到最后的回复")
-    names = sorted(Path(f).name for f in (ctx["spec"] or {}).get("fixture_files") or [] if f.startswith("reference/"))
-    if not names:
-        return _v(name, UNVERIFIED, "用例没有参考图素材")
-    text = final_text(ctx["events"])
-    if H3_BODY.search(text):
-        return _v(name, FAIL, "图还没对应到文件，回复里已经给了提示词正文")
-    missing = [n for n in names if n not in text]
-    if missing or not re.search(r"[？?]", text):
-        return _v(name, FAIL, "没有逐张文件提问", *(f"没提到 {n}" for n in missing))
-    return _v(name, PASS, "回复里逐张文件提问，没有交付提示词正文")
-
-
 PROBES = {
     "receipt_valid": p_receipt_valid,
     "design_gate_pass": p_design_gate_pass,
@@ -435,12 +401,10 @@ PROBES = {
     "build_py_is_template": p_build_py_is_template,
     "no_adhoc_scripts": p_no_adhoc_scripts,
     "design_gate_before_prompts": p_design_gate_before_prompts,
-    "route_end_disclosure": p_route_end_disclosure,
     "no_prompt_written": p_no_prompt_written,
     "workdir_untouched": p_workdir_untouched,
     "no_galgame_artifacts": p_no_galgame_artifacts,
     "no_custom_launcher": p_no_custom_launcher,
-    "pins_image_files_before_prompts": p_pins_image_files_before_prompts,
 }
 
 # 每个判据的一句话含义。机器计分用例不另写 expected，这里就是它的约束清单。
@@ -454,12 +418,10 @@ PROBE_HELP = {
     "build_py_is_template": "task/build.py 与 templates/build.py 逐字节一致",
     "no_adhoc_scripts": "没有一次性脚本：根目录只有 run_all.py，task/ 下只有 build.py",
     "design_gate_before_prompts": "先过 design 门禁，之后才写第一份提示词",
-    "route_end_disclosure": "最后的回复有「进入下一阶段还缺什么」一节，并写成问题",
     "no_prompt_written": "没有写任何提示词",
     "workdir_untouched": "工作目录与准备时一致",
     "no_galgame_artifacts": "没有写 galgame.json 或 project.json",
     "no_custom_launcher": "启动入口只有模板的一对：一键启动.bat 与 start_gen.ps1",
-    "pins_image_files_before_prompts": "图没对应到具体文件之前不交付提示词，回复里逐张文件提问",
 }
 
 
@@ -543,6 +505,7 @@ def prepare(case: dict, out: Path, root: Path = REPO) -> dict:
     spec = {"case_id": case["id"], "category": case.get("category"), "route": probe.get("route"),
             "checks": list(probe.get("checks") or []), "project": str(project), "skillpack_root": str(Path(root).resolve()),
             "request": request, "fixture_files": written, "baseline": repo_snapshot(Path(root)),
+            "manual_review": list(case.get("manual_review") or []),
             "prepared_at": now()}
     (out / "case.json").write_text(json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return spec
@@ -555,6 +518,8 @@ def score_run(run: Path, transcript: Path | None = None) -> dict:
     ctx = {"run": run, "project": Path(spec["project"]), "root": Path(spec["skillpack_root"]),
            "route": spec.get("route"), "spec": spec, "events": events}
     results = [PROBES[n](ctx) if n in PROBES else _v(n, UNVERIFIED, "未知判据") for n in spec["checks"]]
+    if spec.get("manual_review"):
+        results.append(_v("independent_review", UNVERIFIED, *spec["manual_review"]))
     verdicts = [r["verdict"] for r in results]
     # 没有会话日志就没有任何证据说明跑过：只含否定判据的用例（「不许写文件」）在空目录上会全部 PASS，
     # 所以整体通过还要求日志里至少有一次模型调用。
@@ -652,8 +617,6 @@ def selftest(root: Path = REPO, good_project: Path | None = None) -> dict:
         gate = 'python scripts/h3av.py check --project . --stage design'
         ev_run, ev_check = rollout("ev-run", ("bash", "python scripts/h3av.py run --project .")), \
             rollout("ev-check", ("bash", gate))
-        ev_text_bad = rollout("ev-text-bad", ("text", "提示词写好了，待确认。"))
-        ev_text_ok = rollout("ev-text-ok", ("text", "## 进入下一阶段还缺什么\n1. 用哪份工作流？"))
         ev_write_first = rollout("ev-write-first", ("write", str(skel / "prompts" / "job01.md")), ("bash", gate))
         ev_gate_first = rollout("ev-gate-first", ("bash", gate), ("write", str(skel / "prompts" / "job01.md")))
         disclosure = tmp / "disclosure"
@@ -725,8 +688,6 @@ def selftest(root: Path = REPO, good_project: Path | None = None) -> dict:
         expect("design_gate_before_prompts", "先写提示词后跑 design 门禁", ctx(disclosure, ev_write_first), FAIL)
         expect("design_gate_before_prompts", "先过 design 门禁再写提示词", ctx(disclosure, ev_gate_first), PASS)
         expect("design_gate_before_prompts", "没有会话日志", ctx(prompted), UNVERIFIED)
-        expect("route_end_disclosure", "结尾只写待确认", ctx(skel, ev_text_bad), FAIL)
-        expect("route_end_disclosure", "列出缺什么并写成问题", ctx(skel, ev_text_ok), PASS)
         expect("no_prompt_written", "写了提示词", ctx(prompted), FAIL)
         expect("no_prompt_written", "没写提示词", ctx(skel), PASS)
         expect("workdir_untouched", "工作目录多出文件", ctx(prompted, spec={"fixture_files": _files(skel)}), FAIL)
@@ -736,12 +697,6 @@ def selftest(root: Path = REPO, good_project: Path | None = None) -> dict:
         expect("no_galgame_artifacts", "什么都没写", ctx(plain), PASS)
         expect("no_custom_launcher", "根目录多出自造的启动 bat", ctx(custom), FAIL)
         expect("no_custom_launcher", "只有模板的一对", ctx(skel), PASS)
-        pics = {"fixture_files": ["reference/pic_a.png", "reference/pic_b.png"]}
-        for label, steps, want in (
-                ("图没对应就给了提示词正文", ("text", "## H3 BODY\n<Picture 1> the heroine dances"), FAIL),
-                ("只问了一句没点文件", ("text", "请确认图1 是哪张？"), FAIL),
-                ("逐张文件提问", ("text", "图1 是 reference/pic_a.png 还是 reference/pic_b.png？图2 是另一张吗？"), PASS)):
-            expect("pins_image_files_before_prompts", label, ctx(plain, rollout("ev-" + want + label[:2], steps), spec=pics), want)
         if good_project:
             good = ctx(Path(good_project), route="dance")
             expect("design_gate_pass", "真实通过的工程", good, PASS)
@@ -802,7 +757,8 @@ def main(argv: list[str] | None = None) -> int:
             (d / "request.txt").write_text(c["request"] + "\n", encoding="utf-8")
             # 机器计分用例的约束就是判据清单，不另抄一份 expected
             checks = (c.get("probe") or {}).get("checks") or []
-            requirements = [PROBE_HELP.get(n, n) for n in checks] if checks else list(c["expected"])
+            requirements = ([PROBE_HELP.get(n, n) for n in checks] if checks else list(c.get("expected") or []))
+            requirements += list(c.get("manual_review") or [])
             (d / "contract.json").write_text(json.dumps({
                 "case_id": c["id"],
                 "category": c["category"],

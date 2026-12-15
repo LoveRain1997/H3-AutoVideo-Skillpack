@@ -964,7 +964,6 @@ GATE_ACTIONS = {
     "E_SHOT_SEQUENCE": ("FIX_SHOT_SYNTAX", "镜头编号从 1 连续递增"),
     "E_SHOT_ORDER": ("FIX_SHOT_SYNTAX", "切点时间码必须严格递增"),
     "E_SHOT_BEYOND": ("FIX_SHOT_SYNTAX", "切点必须落在本段时长内"),
-    "E_SHOT_CONTRADICTION": ("FIX_SHOT_CONTRADICTION", "storyboard 有多个镜头时，不得写「本段无内部切镜」；连续表演可以切脸/手/脚/换机位"),
 }
 GATE_DEFAULT_ACTION = ("FIX_AND_RERUN", "按 Reason 修复后重跑本命令")
 

@@ -52,31 +52,6 @@
   {
    "id": "SEG01",
    "seconds": 10.0,
-   "tempo_contract": {
-    "bpm": 96,
-    "beat_seconds": 0.625,
-    "first_beat_s": 0.0,
-    "max_gap_beats": 2,
-    "events": [
-     {"beat": 0, "time_s": 0.0, "focus": "breath", "body": "chest rounds on the exhale; head lowers last; eyes stay visible"},
-     {"beat": 2, "time_s": 1.25, "focus": "hand", "body": "right palm presses the stone; wrist loads; forearm tightens"},
-     {"beat": 4, "time_s": 2.5, "focus": "head", "body": "head lifts first; gaze leads; pelvis rocks forward"},
-     {"beat": 6, "time_s": 3.75, "focus": "spine", "body": "pelvis lifts; spine stacks in three visible increments"},
-     {"beat": 8, "time_s": 5.0, "focus": "support", "body": "free knee lands into a half-kneel; hem pools and rebounds"},
-     {"beat": 10, "time_s": 6.25, "focus": "weight", "body": "ankle corrects; weight travels to the ball of the foot"},
-     {"beat": 12, "time_s": 7.5, "focus": "spine", "body": "standing leg extends; knee locks; skirt drops"},
-     {"beat": 14, "time_s": 8.75, "focus": "head", "body": "hips settle; head turns; gaze finds the lens"},
-     {"beat": 16, "time_s": 10.0, "focus": "hand", "body": "right fingertips reach the brow; pinky arrives last"}
-    ],
-    "holds": []
-   },
-   "pose_reference": {
-    "used": false,
-    "picture_slot": 3,
-    "risk": "dynamic_reference",
-    "entry_motion": "TODO 如果 used=true：第一帧已经在发生的动作，不能只写静态姿势",
-    "first_move_at_s": 0.0
-   },
    "motions": [
     {
      "id": "M01",
