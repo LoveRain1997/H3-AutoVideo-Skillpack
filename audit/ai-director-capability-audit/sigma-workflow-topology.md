@@ -34,7 +34,7 @@
 
 ## 运行时语义（S1：ComfyUI 0.47.3 /object_info 实测）
 
-- `ComfySwitchNode`（`comfy_extras.nodes_logic`，display "If/Else Switch"，experimental）：必填 `switch: BOOLEAN`；`on_false` / `on_true` 均为 `COMFY_MATCHTYPE_V3` 且 **`lazy: true`** → 执行时只求值被选中分支，未选中分支（含被 bypass 的续接链）不参与生成。这从节点实现层确认了 UI 连线推断。
+- `ComfySwitchNode`（`comfy_extras.nodes_logic`，display "If/Else Switch"，experimental）：必填 `switch: BOOLEAN`；`on_false` / `on_true` 均为 `COMFY_MATCHTYPE_V3` 且 **`lazy: true`** → 运行时只求值被选中分支，未选中分支（含被 bypass 的续接链）不参与生成。证据来源：本机 ComfyUI 0.47.3 的 `/object_info` 接口返回的节点定义（含 python_module 与 lazy 标志），**不是**打开的源码文件——全盘搜索未在本机找到该节点的源码；证据级别为"运行时接口定义"，非"源码逐行核对"。
 - `PrimitiveBoolean.value: BOOLEAN`（必填）——是被模板用来驱动 #159/#160/#175 的控制变量。
 - `BasicScheduler`：11 项 scheduler 枚举、steps 1–10000、denoise 0–1；`ExtendIntermediateSigmas`：steps 1–100、start_at_sigma -1..20000、end_at_sigma 0..20000、spacing linear/cosine/sine。**节点定义没有 start≥end 约束**；模板观测值不属于合法域定义。
 - `mode=4` 的 bypass 行为在 UI 图中可见（续接链整链 mode=4），但其真实执行语义仍需真机运行日志确认；本轮不把"bypass 节点绝对不执行"写成已验证事实。

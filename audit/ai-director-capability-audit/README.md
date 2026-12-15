@@ -71,7 +71,7 @@
 
 本机 ComfyUI 0.47.3 在线，取得 `/object_info` 权威节点定义：
 
-- **S1 Switch 语义**：`ComfySwitchNode` 的 `on_false`/`on_true` 均为 `lazy=true`（`comfy_extras.nodes_logic`）→ 执行时只求值被选中分支；未选中分支不执行。这是 bypass/未选支路不参与生成的运行时证据（此前仅由 UI 连线推断）。
+- **S1 Switch 语义**：`ComfySwitchNode` 的 `on_false`/`on_true` 均为 `lazy=true`（节点定义来自本机 ComfyUI 0.47.3 `/object_info` 接口，`python_module=comfy_extras.nodes_logic`；本机未找到源码文件，证据级别为"运行时接口定义"，非源码逐行核对）→ 执行时只求值被选中分支；未选中分支不执行。这取代了此前仅由 UI 连线推断的证据。
 - **S3 合法域修正**：此前按模板观测值自造的约束是错的，已按真实节点定义纠正：
   - `BasicScheduler.scheduler` 为 11 项枚举（simple/sgm_uniform/karras/exponential/ddim_uniform/beta/normal/linear_quadratic/kl_optimal/bong_tangent/beta57），不是只许 simple/beta；
   - `BasicScheduler.steps` 1–10000（曾误设 1–150）；
