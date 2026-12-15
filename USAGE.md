@@ -8,13 +8,28 @@
 |---|---|---|
 | 查看工程 | `python scripts/h3av.py inspect --project P` | 显示路线、阶段、配置、上次能力解析、工作流和输出来源 |
 | 比较其他配置 | `python scripts/h3av.py inspect --project P --config project.test.json` | 只读所选配置 |
-| 查看可改参数 | `python scripts/h3av.py params list --project P` | 参数目录 |
+| 参数中心 | `python scripts/h3av.py params show --project P --job S01` | 当前配置、已编译值、来源、可改层与影响 |
+| 查看原始目录 | `python scripts/h3av.py params list --project P` | 参数目录 |
 | 查某段的生效值 | `python scripts/h3av.py config show P --job S01` | 显示分层配置 |
 | 试构建 | `python scripts/h3av.py project run P --dry-run` | 到构建试跑为止 |
 | 只构建 | `python scripts/h3av.py project run P --build-only` | 写入编译产物 |
 | 执行前核对 | `python scripts/h3av.py run --project P --preflight-only` | 验证能力、阅读、交付、格式和骨架，止于 Runner 启动前 |
 | 运行已编译工程 | `python scripts/h3av.py project run P --generate-only` | 实际执行 |
 | 构建后运行 | `python scripts/h3av.py project run P` | 实际执行 |
+
+### 先试改，再决定是否保存
+
+以下示例在 Skillpack 根目录运行。将 P 换为工程路径，S02 换为已有段编号。先用参数中心确认该工作流的可写键，例如 `sampler.steps`。
+
+```powershell
+python scripts/h3av.py inspect --project "P" --run-arg=--segments=S02 --run-arg=--megapixels=1.2
+python scripts/h3av.py params show --project "P" --job S02 --parameter sampler.steps
+python scripts/h3av.py config set "P" sampler.steps 14 --layer job --job S02 --preview
+```
+
+这三条命令都只读。第一条按 Runner 的实际优先级计算本次范围、输出、休息、关机和超分。第二条核对指定段的工作流和已编译覆盖。第三条在内存中修改账本，列出前后值及来源。去掉 `--preview` 才会写入构建配置，再用 `project run "P" --build-only` 编译，重新查看已编译值。批量试改可将 `--job S02` 换为 `--from S02 --to S05`。工程策略控制项按单段或工程级修改。
+
+`params show` 可加 `--json`。没有账本映射的节点标记只读。指定 `--run` 仅预览该运行编号的账本覆盖。正式运行时，`task/last-run.json` 的 execution 记录实际选择的段、工作流、配置和参数来源。生成完成状态另看任务结果。
 
 启动菜单改动只用于本次。工程已声明清晰度和段间休息时，回车沿用工程值。完成后关机需在交互菜单明确选择。长期修改先查参数目录，再用 `config set P 参数名 值 --layer job --job S01` 写入并重新构建。看日志中的实际配置、输出来源、逐段工作流，核对是否有启动覆盖。新模板在工程内支持 `一键启动.bat --preview`，旧工程先用仓库的 inspect。
 

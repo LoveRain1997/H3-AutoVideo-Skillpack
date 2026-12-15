@@ -72,6 +72,8 @@ def test_preflight_never_calls_runner_and_run_keeps_overrides(tmp_path, monkeypa
     _patch_gates(monkeypatch)
     (project / "run_all.py").write_text("# stub", encoding="utf8")
     args = _args(project)
+    (project / "project.json").write_text(json.dumps({
+        "engine": "tela", "mode": "dance", "scenes": [{"id": "S03"}]}), encoding="utf8")
     args.extra = ["--", "--segments", "S03", "--megapixels", "1.2"]
     args.preflight_only = True
     calls = []

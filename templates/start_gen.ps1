@@ -206,7 +206,8 @@ if ($env:H3_SKILLPACK_ROOT) {
 }
 Write-Host "工程配置：$cfgFile ｜ 分支：$engine"
 if (Test-Path $describeTool) {
-  & python $describeTool $root --config $cfgFile --preview
+  $previewOptions = @($args | Where-Object { $_ -notin @('--preview','--dry-run','--verbose','-v') })
+  & python $describeTool $root --config $cfgFile --preview '--' @previewOptions
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
   Write-Host "工程输出：$($proj.output | ConvertTo-Json -Compress)"
@@ -361,17 +362,11 @@ if (-not $silent) {
   }
 }
 
-$visibleOptions = @('--segments','--from-seg','--to-seg','--aspect-ratio','--megapixels',
-                    '--rest-every','--rest-minutes','--shutdown-delay','--upscale','--upscale-scale')
-$visibleSwitches = @('--no-rest','--shutdown','--no-shutdown','--only-assets','--only-videos')
-$runOptions = @($menuArgs) + @($args)
-Write-Host '本次启动覆盖（未列出的参数沿用工程或包默认）'
-for ($i = 0; $i -lt $runOptions.Count; $i++) {
-  $pair = $runOptions[$i] -split '=', 2
-  if ($pair[0] -in $visibleOptions) {
-    $value = if ($pair.Count -eq 2) { $pair[1] } else { $runOptions[$i + 1] }
-    Write-Host "  $($pair[0]) = $value"
-  } elseif ($pair[0] -in $visibleSwitches) { Write-Host "  $($pair[0])" }
+$runOptions = @($menuArgs) + @($args | Where-Object { $_ -notin @('--verbose','-v') })
+if (Test-Path $describeTool) {
+  Write-Host '本次执行方案（含菜单与命令行覆盖）'
+  & python $describeTool $root --config $cfgFile --summary '--' @runOptions
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 if ((Test-Path 'project.manifest.json') -or (Test-Path 'task/reading-receipt.json') -or
     (Test-Path 'task/capability-requests.json')) {
@@ -380,7 +375,7 @@ if ((Test-Path 'project.manifest.json') -or (Test-Path 'task/reading-receipt.jso
     exit 2
   }
   $skillEntry = Join-Path $env:H3_SKILLPACK_ROOT 'scripts\h3av.py'
-  & python $skillEntry run --project $root --preflight-only -- --config $cfgFile
+  & python $skillEntry run --project $root --preflight-only '--' @runOptions
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
@@ -854,7 +849,7 @@ if ($engine -eq 'tela') {
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
-    & python run_all.py --base-url $telaBase @menuArgs @args --engine $engine
+    & python run_all.py --base-url $telaBase @runOptions --engine $engine
   } else {
     Write-Host 'tela 通道：cli（不起服务进程）'
     if ((Test-Path $probe) -and $effCkpt) {
@@ -868,7 +863,7 @@ if ($engine -eq 'tela') {
         exit 1
       }
     }
-    & python run_all.py @menuArgs @args --engine $engine
+    & python run_all.py @runOptions --engine $engine
   }
   $rc = $LASTEXITCODE
   Write-Host "Runner 退出码=$rc"
@@ -1004,7 +999,7 @@ if ($engine -eq 'tela') {
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.
-& python run_all.py --base-url $base @menuArgs @args --engine $engine
+& python run_all.py --base-url $base @runOptions --engine $engine
 $rc = $LASTEXITCODE
 Write-Host "Runner 退出码=$rc"
 

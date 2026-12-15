@@ -21,6 +21,7 @@ into "verified":
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import sys
 from datetime import datetime
@@ -117,24 +118,38 @@ def default_config(root: Path) -> str:
     return "project.json"
 
 
-def collect(root: Path, config: str | None = None) -> dict:
-    config = config or default_config(root)
-    project = read_json(root / config)
+def resolve_launch(root: Path, config=None, run_args=()):
+    """Use the package Runner's parser and resolver without its bootstrap or log file."""
+    path = Path(__file__).resolve().parents[1] / "runner/run_all.py"
+    spec = importlib.util.spec_from_file_location("_h3_preview_runner", path)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    warnings = []
+    runner.log = warnings.append
+    args = runner.runner_parser().parse_args(run_args)
+    explicit = any(x == "--config" or x.startswith("--config=") for x in run_args)
+    if explicit and config and config != args.config:
+        raise ValueError("预览配置与启动参数 --config 冲突")
+    args.config = args.config if explicit else config or default_config(root)
+    project = read_json(root / args.config)
     if not isinstance(project, dict) or not project:
-        raise ValueError(f"无法读取工程配置 {config}")
+        raise ValueError(f"无法读取工程配置 {args.config}")
     policy = read_json(root / "execution-policy.json")
+    try:
+        plan = runner.resolve_execution_plan(project, policy, args)
+    except (RuntimeError, KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(f"无法解析启动方案：{exc}") from exc
+    plan["warnings"] = warnings
+    return project, policy, plan
+
+
+def collect(root: Path, config: str | None = None, run_args=()) -> dict:
+    project, policy, plan = resolve_launch(root, config, run_args)
+    config = plan["config"]
     engine = str(project.get("engine") or "未声明").lower()
     channel = (policy.get("tela_transport") or "cli") if engine == "tela" else engine
-    scenes = [s for s in project.get("scenes") or [] if isinstance(s, dict)]
-    output = project.get("output") or {}
-    defaults = project.get("defaults") or {}
-    settings = {}
-    for key in ("aspect_ratio", "megapixels", "width", "height", "fps"):
-        if output.get(key) is not None:
-            source = (output.get("sources") or {}).get(key) or "output"
-            settings[key] = {"value": output[key], "source": source}
-        elif defaults.get(key) is not None:
-            settings[key] = {"value": defaults[key], "source": "defaults"}
+    ids = {job["id"] for job in plan["jobs"]}
+    scenes = [sc for sc in project.get("scenes") or [] if sc.get("id") in ids]
     resolution = read_json(root / "task/capability-resolution.json")
     if not isinstance(resolution, dict) or resolution.get("engine") not in (None, engine):
         resolution = {}
@@ -143,16 +158,10 @@ def collect(root: Path, config: str | None = None) -> dict:
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "engine": engine,
         "execution": {
+            **plan,
             "channel": channel,
-            "config": config,
             "engine_lock": project.get("engine_lock") or {},
-            "settings": settings,
-            "runtime": project.get("runtime") or {},
             "capability_snapshot": resolution.get("requests") or [],
-            "jobs": [{"id": sc.get("id"), "seconds": sc.get("seconds"),
-                      "workflow": sc.get("video_workflow") or project.get("video_workflow"),
-                      "strategy": sc.get("generation_strategy") or sc.get("render_strategy"),
-                      "parameters": sc.get("parameters") or {}} for sc in scenes],
             "workflow": None,
             "source": f"on-disk {config} / execution-policy.json / workflow api",
         },
@@ -206,20 +215,37 @@ def collect(root: Path, config: str | None = None) -> dict:
     return profile
 
 
+def launch_summary(ex: dict) -> list[str]:
+    rt = ex["runtime"]
+    src = ex["runtime_sources"]
+    rest = rt["rest"]
+    shutdown = rt["shutdown"]
+    ids = "、".join(str(job["id"]) for job in ex["jobs"]) or "无"
+    scope = {"assets": "仅素材", "videos": "仅视频", "all": "素材与视频"}[ex["scope"]]
+    if ex["scope"] == "assets":
+        ids = "本次不提交视频"
+    settings = " · ".join(f"{k}={v['value']}（{v['source']}）" for k, v in ex["settings"].items())
+    pause = f"每 {rest['every']} 段休息 {rest['minutes']} 分钟" if rest["every"] else "不休息"
+    power = f"成功后 {shutdown['delay_s']} 秒关机" if shutdown["enabled"] else "不关机"
+    upscale = ex["upscale"]
+    scale = f"{upscale['route']} ×{upscale['scale']:g}" if upscale else "关闭"
+    return [f"- {scope} · 段范围 {ids}（{src['segments']}）",
+            f"- 输出 {settings or '未声明'}",
+            f"- {pause}（{src['rest_every']}） · {power}（{src['shutdown']}） · 超分 {scale}",
+            *[f"- 提醒 {w}" for w in ex["warnings"]]]
+
+
 def markdown(p: dict) -> str:
     ex = p["execution"]
     lines = ["# 生成方案说明", "", f"- 生成时间：{p['generated_at']}",
              f"- 引擎：{p['engine']} · 工作流：{ex.get('workflow') or '未找到'} · 通道：{ex['channel']}",
              "- 数据来源：项目已落盘配置（不重新分析提示词，不调用模型）", ""]
     lines.append(f"- 所选配置 {ex['config']} · 引擎锁 {ex['engine_lock'].get('status', '未记录')}")
-    settings = " · ".join(f"{k}={v['value']}（{v['source']}）" for k, v in ex["settings"].items())
-    lines.append(f"- 工程输出 {settings or '未声明'}")
+    lines.extend(launch_summary(ex))
     lines.append("- 本次可改 --segments、--aspect-ratio、--megapixels、--rest-every、--no-shutdown")
     if p["engine"] == "tela":
         lines.append("- Tela 超分可用 --upscale 调整，模型与量化随工程配置")
     lines.append("- 持久修改用 h3av config set，重新构建后生效。启动参数优先于工程设置。")
-    if ex.get("runtime"):
-        lines.append("- 工程运行设置 " + json.dumps(ex["runtime"], ensure_ascii=False))
     if ex.get("checkpoint"):
         lines += [f"- 主权重：{ex['checkpoint']} · 量化 {ex.get('quant') or '未声明'}",
                   f"- 显存预算：{ex.get('vram_budget') or 'auto'} · 文本量化：{ex.get('text_quant') or '默认'}",
@@ -265,11 +291,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--preview", action="store_true", help="只读预览，不写文件")
     ap.add_argument("--out-dir", default=None, help="output dir (default: project root)")
     ap.add_argument("--json", action="store_true", dest="as_json")
-    args = ap.parse_args(argv)
+    ap.add_argument("--summary", action="store_true", help="只读启动摘要")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    split = argv.index("--") if "--" in argv else len(argv)
+    args = ap.parse_args(argv[:split])
+    run_args = argv[split+1:]
     root = Path(args.root).expanduser().resolve()
     out = Path(args.out_dir).resolve() if args.out_dir else root
     try:
-        p = collect(root, args.config)
+        if args.summary:
+            _, _, plan = resolve_launch(root, args.config, run_args)
+            print("\n".join(launch_summary(plan)))
+            return 0
+        p = collect(root, args.config, run_args)
     except ValueError as exc:
         ap.error(str(exc))
     if args.preview:

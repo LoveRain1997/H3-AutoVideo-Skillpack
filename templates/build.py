@@ -3844,7 +3844,16 @@ def main() -> int:
                             writes[root / alias] = dumps(wf_graph)
             # 段级（Job 层）覆盖：每段一份生效参数，Runner 提交前落到该段工作流副本
             for sc in project.get("scenes") or []:
-                rj = pl.resolve(ledger_cfg, engine_name, job_id=sc.get("id"), graph=wf_graph)
+                job_workflow = sc.get("video_workflow") or wf_name
+                job_graph = graphs.get(job_workflow)
+                if job_graph is None:
+                    job_graph = (read_json(root / job_workflow, f"段 {sc.get('id')} 的工作流")
+                                 if job_workflow and job_workflow != wf_name else wf_graph)
+                rj = pl.resolve(ledger_cfg, engine_name, job_id=sc.get("id"), graph=job_graph)
+                errors = [issue["message"] for issue in pl.verify(rj, job_graph, engine_name)
+                          if issue["level"] == "error"]
+                if errors:
+                    raise BuildError(f"段 {sc.get('id')} 参数无法应用于 {job_workflow}：" + "、".join(errors))
                 sc_params = scene_param_block(rj.get("params") or {})
                 if sc_params:
                     sc["parameters"] = sc_params
