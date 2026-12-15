@@ -27,7 +27,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 from workflow_profile import (  # noqa: E402
     PROFILE_DIR, STRATEGY_DIR, PROFILE_SCHEMA, CATALOG, MODELS, RECIPES,
-    _load, _sha, check_profile, check_all,
+    _load, _sha, check_profile, check_all, execution_eligibility,
 )
 
 EVIDENCE_ORDER = ("documented", "static_verified", "build_verified",
@@ -202,9 +202,21 @@ def resolve(request: dict) -> dict:
             c["evidence_passed"] = True
             passing.append(c)
 
+    # ---- 阶段 3.2：执行资格（与 check_profile 同源，不是第二套规则）--------
+    # 校验器判不合格的 Profile 不得被 Resolver 选中；逐条给出拒绝原因，
+    # 不静默换用其他实现。复用 execution_eligibility()：Schema、产物真实性、
+    # 图签名、Binding 可定位、active 证据门槛。
+    for c in passing:
+        why = execution_eligibility(c["profile"])
+        if why:
+            c["eligible"] = False
+            c["rejected"].extend(f"execution_ineligible:{w}" for w in why)
+    passing = [c for c in passing if c.get("eligible") is not False]
+
     rejected_all = rejected_hard + [
         {"id": c["profile"]["id"], "reasons": c["rejected"]}
-        for c in candidates if not c.get("evidence_passed")]
+        for c in candidates
+        if not c.get("evidence_passed") or c.get("eligible") is False]
 
     # ---- 阶段 3.5：项目锁定先于唯一性判断参与候选过滤 ------------------------
     # 锁定的 Profile 若不在通过候选中 → unresolved（不是 needs_user_decision），
@@ -219,7 +231,7 @@ def resolve(request: dict) -> dict:
                 "reason": "locked_profile_not_among_eligible",
                 "locked_profile": locked,
                 "rejected_candidates": rejected_all,
-                "note": f"项目锁定 {locked_id} 未通过硬条件/能力/证据门槛；"
+                "note": f"项目锁定 {locked_id} 未通过硬条件/能力/证据门槛/执行资格；"
                         "不得静默换用其他 Profile",
             }
         if locked.get("revision"):

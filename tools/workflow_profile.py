@@ -213,22 +213,23 @@ def _verify_binding_locator(pid: str, label: str, artifacts: dict,
     return errors, warnings
 
 
-def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], list[str]]:
-    """校验单个 Profile，返回 (errors, warnings)。strict 把 PENDING 视为 error。"""
-    errors: list[str] = []
-    warnings: list[str] = []
+def schema_errors(profile: dict) -> list[str]:
+    """Schema 合法性；不合法时后续分段校验没有意义。"""
     pid = profile.get("id", "?")
     try:
         import jsonschema
-        schema = _load(PROFILE_SCHEMA)
-        jsonschema.validate(profile, schema)
+        jsonschema.validate(profile, _load(PROFILE_SCHEMA))
     except Exception as exc:  # noqa: BLE001
-        errors.append(f"[schema] {pid}: {exc}")
-        return errors, warnings
+        return [f"[schema] {pid}: {exc}"]
+    return []
 
-    caps, models, recipes = _known_ids()
 
-    # artifact：文件存在 + 哈希一致；PENDING 占位如实报
+def artifact_errors(profile: dict, *, strict: bool = False
+                    ) -> tuple[list[str], list[str]]:
+    """产物真实性：文件存在 + 声明哈希与磁盘一致；PENDING 占位如实报。"""
+    errors: list[str] = []
+    warnings: list[str] = []
+    pid = profile.get("id", "?")
     for kind in ("source", "executable"):
         art = (profile.get("artifacts") or {}).get(kind)
         if not art:
@@ -255,7 +256,15 @@ def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], li
                 f"[artifact] {pid}.{kind}.sha256 未定（PENDING）；文件存在但哈希未固定")
         elif claim != _sha(p):
             errors.append(f"[artifact] {pid}.{kind}.sha256 与磁盘不一致：{rel}")
+    return errors, warnings
 
+
+def signature_errors(profile: dict, *, strict: bool = False
+                     ) -> tuple[list[str], list[str]]:
+    """通用图签名状态：算法必须是 canonical_workflow_graph；PENDING 不算固定。"""
+    errors: list[str] = []
+    warnings: list[str] = []
+    pid = profile.get("id", "?")
     sig = profile.get("signature") or {}
     if sig.get("algorithm") != "canonical_workflow_graph":
         errors.append(f"[signature] {pid} 算法必须是 canonical_workflow_graph")
@@ -268,7 +277,14 @@ def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], li
     if profile.get("lifecycle") == "active" and PENDING.match(sig.get("value") or ""):
         errors.append(f"[signature] {pid} lifecycle=active 但图签名 PENDING；"
                       "active 前必须固定 canonical_workflow_graph 签名")
+    return errors, warnings
 
+
+def reference_errors(profile: dict, *, known_ids=None) -> list[str]:
+    """引用完整性：Profile 引用的 Model/能力/Recipe/Strategy 必须真实存在。"""
+    pid = profile.get("id", "?")
+    caps, models, recipes = known_ids or _known_ids()
+    errors: list[str] = []
     for mid in profile.get("model_compatibility", {}).get("profiles", []):
         if mid not in models:
             errors.append(f"[reference] {pid} Model Profile 不存在：{mid}")
@@ -278,13 +294,18 @@ def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], li
     for rid in profile.get("compatibility", {}).get("recipe_refs", []):
         if rid not in recipes:
             errors.append(f"[reference] {pid} Recipe 不存在：{rid}")
+    strategies = known_strategy_ids()
     for sid in profile.get("compatibility", {}).get("execution_strategies", []):
-        if sid not in known_strategy_ids():
+        if sid not in strategies:
             errors.append(f"[reference] {pid} Strategy 非法或未在策略文件中定义：{sid}")
+    return errors
 
-    _check_evidence(profile.get("evidence") or {}, pid, errors, warnings)
 
-    # Binding 交叉验证：binding 必须指向真实产物，定位必须落到真实节点与字段
+def binding_errors(profile: dict) -> tuple[list[str], list[str]]:
+    """Binding 交叉验证：必须指向真实产物，定位必须落到真实节点与字段。"""
+    pid = profile.get("id", "?")
+    errors: list[str] = []
+    warnings: list[str] = []
     artifacts = profile.get("artifacts") or {}
     for io in ("inputs", "outputs"):
         for item in ((profile.get("interface") or {}).get(io) or []):
@@ -308,6 +329,45 @@ def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], li
                 be, bw = _verify_binding_locator(pid, label, artifacts, b)
                 errors += be
                 warnings += bw
+    return errors, warnings
+
+
+def lifecycle_evidence_errors(profile: dict) -> list[str]:
+    """active 的执行证据门槛：build/runtime 必须是已知等级，不得停在 unknown。"""
+    if profile.get("lifecycle") != "active":
+        return []
+    pid = profile.get("id", "?")
+    ev = profile.get("evidence") or {}
+    if any((ev.get(s) or {}).get("level") == "unknown"
+           for s in ("build", "runtime")):
+        return [f"[evidence] {pid} lifecycle=active 但 build/runtime 证据未定"]
+    return []
+
+
+def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], list[str]]:
+    """校验单个 Profile，返回 (errors, warnings)。strict 把 PENDING 视为 error。"""
+    errors = schema_errors(profile)
+    if errors:
+        return errors, []
+    warnings: list[str] = []
+    pid = profile.get("id", "?")
+    caps, models, recipes = _known_ids()
+
+    e, w = artifact_errors(profile, strict=strict)
+    errors += e
+    warnings += w
+
+    e, w = signature_errors(profile, strict=strict)
+    errors += e
+    warnings += w
+
+    errors += reference_errors(profile, known_ids=(caps, models, recipes))
+
+    _check_evidence(profile.get("evidence") or {}, pid, errors, warnings)
+
+    e, w = binding_errors(profile)
+    errors += e
+    warnings += w
 
     # 职责边界
     if "windowed" in pid.lower():
@@ -317,12 +377,37 @@ def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], li
         errors.append(f"[boundary] {pid} AddGuide 是 Strategy + Recipe，不应是独立 Profile；"
                       "除非形成独立可执行图")
 
-    if profile.get("lifecycle") == "active":
-        ev = profile.get("evidence") or {}
-        if any((ev.get(s) or {}).get("level") == "unknown"
-               for s in ("build", "runtime")):
-            errors.append(f"[evidence] {pid} lifecycle=active 但 build/runtime 证据未定")
+    errors += lifecycle_evidence_errors(profile)
     return errors, warnings
+
+
+def execution_eligibility(profile: dict) -> list[str]:
+    """执行资格（Resolver 准入）：Profile 能否被自动选择并真正执行。
+
+    与 check_profile 同源——复用同一批分段校验函数，只取与执行资格相关的部分：
+    Schema、产物真实性、图签名状态、Binding 可定位、active 证据门槛。
+    不做全库引用扫描（Model/Recipe/Capability 存在性由 Resolver 自己的硬条件与
+    引用校验负责），避免重复扫描与耦合。
+
+    返回空列表 = 具备执行资格；非空 = 逐条拒绝原因（调用方必须显式拒绝该候选，
+    不得静默改选其他 Profile）。
+    """
+    errors = schema_errors(profile)
+    if errors:
+        return errors
+    active = profile.get("lifecycle") == "active"
+    # 产物：执行资格要求文件存在且声明哈希与磁盘一致；active 不接受 PENDING 占位
+    e, _ = artifact_errors(profile, strict=active)
+    errors += e
+    e, w = signature_errors(profile, strict=active)
+    errors += e
+    if not active:
+        # candidate 的 PENDING 签名只是草案事实；只有 active 才构成不准入
+        errors += [x for x in w if "lifecycle=active" in x]
+    e, _ = binding_errors(profile)
+    errors += e
+    errors += lifecycle_evidence_errors(profile)
+    return errors
 
 
 def check_all(*, strict: bool = False) -> tuple[list[str], list[str]]:

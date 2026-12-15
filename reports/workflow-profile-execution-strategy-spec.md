@@ -142,7 +142,9 @@ workflow_resolution_request:
                         runtime: unknown, visual: unknown}
 ```
 
-**五阶段算法**：①读约束 → ②硬条件过滤（引擎/模型/必需能力/Strategy/生命周期/依赖）→ ③证据门槛过滤 → ④唯一性判断 → ⑤输出决策记录。
+**六阶段算法**：①读约束 → ②硬条件过滤（引擎/模型/必需能力/Strategy/生命周期/依赖）→ ③证据门槛过滤 → ③.5 执行资格（`execution_eligibility()`，与 `check_profile()` 同源：产物真实哈希、图签名非 PENDING、Binding 可定位、active 证据门槛）→ ④唯一性判断（项目锁定先于唯一性）→ ⑤输出决策记录。
+
+执行资格不合格的候选必须进入 `rejected_candidates` 并带 `execution_ineligible:<原因>`，不得静默改选；校验器判不合格的 Profile 不可能被 Resolver 选中。
 
 **选择优先级（禁止字母序/文件名序/最高 revision 当默认依据）**：
 1. 用户或项目明确固定的 Profile；
@@ -169,10 +171,10 @@ workflow_resolution:
 
 ```
 Canonical Graph Normalizer
-  ├─ full_executable_graph  → Workflow Profile signature
-  └─ sigma_relevant_subgraph(target_sampler) → Sigma path signature
+  ├─ full_executable_graph  → Workflow Profile signature      ← 本轮已实现并用于校验
+  └─ sigma_relevant_subgraph(target_sampler) → Sigma path signature   ← 未实现，明确拒绝
 ```
-API：`canonicalize_graph(graph, scope="full_executable_graph"|"sigma_relevant_subgraph", target_sampler=...)`。
+**当前能力边界**：只支持 `scope="full_executable_graph"`。`sigma_relevant_subgraph` **未实现**，签名器对它直接报错拒绝，不静默退回完整图签名；在任何文档、回复或验收记录中不得把它当作已支持能力。子图签名在出现明确业务需求前不再扩架构。
 
 图信息分三类：
 

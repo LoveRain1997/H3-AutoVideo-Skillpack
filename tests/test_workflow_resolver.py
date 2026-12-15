@@ -21,6 +21,7 @@ if str(REPO) not in sys.path:
 
 from tools import workflow_resolver as wr  # noqa: E402
 from tools import workflow_profile as wp  # noqa: E402
+import workflow_profile as resolver_wp  # noqa: E402  与 Resolver 同一模块实例
 
 
 def base_request() -> dict:
@@ -35,6 +36,30 @@ def base_request() -> dict:
     }
 
 
+def real_graph_signature(workflow_file: Path) -> str:
+    """从工作流本体计算真实 canonical_workflow_graph 签名（不写死常量）。"""
+    from sigma_schedule import load_workflow  # noqa: PLC0415  仅 UI→API 视图
+    from workflow_signature import graph_signature  # noqa: PLC0415
+    graph, _ = load_workflow(Path(workflow_file))
+    return graph_signature(graph)
+
+
+def make_active_eligible(profile: dict, workflow_file: Path) -> dict:
+    """把夹具 Profile 升为**具备执行资格**的 active：真实签名 + 已知执行证据。
+
+    证据只声明到 build_verified；本测试不跑 GPU、不跑真实 Agent 业务回归，
+    因此不写 runtime_verified/visual_verified，保持 NOT_RUN 如实口径。
+    """
+    profile["lifecycle"] = "active"
+    sig = profile.setdefault("signature", {})
+    sig["algorithm"] = "canonical_workflow_graph"
+    sig["value"] = real_graph_signature(workflow_file)
+    ev = profile.setdefault("evidence", {})
+    for stage in ("build", "runtime"):
+        ev.setdefault(stage, {})["level"] = "build_verified"
+    return profile
+
+
 class ActiveProfileFixture(unittest.TestCase):
     """临时把 Profile/Strategy 升 active，用于正向选择测试。"""
 
@@ -47,7 +72,8 @@ class ActiveProfileFixture(unittest.TestCase):
         pd.mkdir(parents=True)
         sd.mkdir(parents=True)
         p = wp._load(wp.PROFILE_DIR / "cf.h3.ref2va.standard.json")
-        p["lifecycle"] = "active"
+        src_rel = p["artifacts"]["source"]["file"]
+        make_active_eligible(p, REPO / src_rel)
         p["project_lock"] = {"revision": "1.0.0",
                              "source_sha256": p["artifacts"]["source"]["sha256"]}
         (pd / "cf.h3.ref2va.standard.json").write_text(
@@ -496,15 +522,14 @@ class ProjectLockTests(ActiveProfileFixture):
             shutil.copy(REPO / src_rel, td / "wf.json")
             p["artifacts"]["source"]["file"] = "wf.json"
             # 锁定核验只对可选候选生效；candidate 生命周期会先在筛选阶段被拒，
-            # 那样测不到哈希重算。这里升 active，锁定项仍不含内嵌 project_lock。
-            p["lifecycle"] = "active"
-            # 声明值保持"旧"哈希（与被篡改后的文件不一致）
+            # 那样测不到哈希重算。这里升 active（真实签名 + 已知证据=具备执行资格），
+            # 锁定项仍不含内嵌 project_lock。
+            make_active_eligible(p, td / "wf.json")
             p.pop("project_lock", None)
-            (td / "profiles" / "workflows" / "cf.h3.ref2va.standard.json").write_text(
-                json.dumps(p, ensure_ascii=False), encoding="utf-8")
+            stale_declared = p["artifacts"]["source"]["sha256"]
             for s in wp.STRATEGY_DIR.glob("*.json"):
                 shutil.copy(s, td / "profiles" / "strategies" / s.name)
-            # 篡改文件内容（结构不变，只改被排除的动态参数 → 声明哈希过期）
+            # 篡改文件内容（结构不变，只改被排除的动态参数）
             wf = json.loads((td / "wf.json").read_text(encoding="utf-8-sig"))
             for n in wf["nodes"]:
                 if n.get("type") == "MarkdownNote" and n.get("widgets_values"):
@@ -512,10 +537,25 @@ class ProjectLockTests(ActiveProfileFixture):
                     break
             (td / "wf.json").write_text(json.dumps(wf, ensure_ascii=False),
                                         encoding="utf-8")
-            stale_declared = p["artifacts"]["source"]["sha256"]
+            # Profile 的 artifact 哈希与 legacy 绑定哈希全部跟上新文件（否则会被执行资格
+            # 更早拦下，测不到锁定重算）；锁定项保留篡改前哈希——
+            # 此时只有"重算真实文件"能识破，比较 Profile 声明值无法发现差异。
+            new_sha = wp._sha(td / "wf.json")
+            p["artifacts"]["source"]["sha256"] = new_sha
+            for io in ("inputs", "outputs"):
+                for item in (p.get("interface") or {}).get(io) or []:
+                    b = item.get("binding") or {}
+                    if "expected_artifact_sha256" in b:
+                        b["expected_artifact_sha256"] = new_sha
+            (td / "profiles" / "workflows" / "cf.h3.ref2va.standard.json").write_text(
+                json.dumps(p, ensure_ascii=False), encoding="utf-8")
             orig_repo, orig_pd, orig_sd = wr.REPO, wr.PROFILE_DIR, wr.STRATEGY_DIR
+            orig_v_repo = resolver_wp.REPO
             wr.REPO, wr.PROFILE_DIR, wr.STRATEGY_DIR = td, \
                 td / "profiles" / "workflows", td / "profiles" / "strategies"
+            # 执行资格校验读的是 Resolver 实际导入的模块实例，产物根必须同步替换，
+            # 否则临时 Profile 的 "wf.json" 会在真实仓库里找不到而被更早拒绝。
+            resolver_wp.REPO = td
             try:
                 req = base_request()
                 req["selection"]["locked_profile"] = {
@@ -526,6 +566,7 @@ class ProjectLockTests(ActiveProfileFixture):
                 self.assertIn("与真实文件不符", str(ctx.exception))
             finally:
                 wr.REPO, wr.PROFILE_DIR, wr.STRATEGY_DIR = orig_repo, orig_pd, orig_sd
+                resolver_wp.REPO = orig_v_repo
 
     def test_lock_beats_multi_candidate_ambiguity(self):
         """两个合格候选 + 项目锁定 → 锁定在唯一性判断**之前**生效，直接选中。"""
@@ -580,7 +621,7 @@ class StrategyRegistryTests(unittest.TestCase):
             for f in wp.PROFILE_DIR.glob("*.json"):
                 p = wp._load(f)
                 if p["id"] == "cf.h3.ref2va.standard":
-                    p["lifecycle"] = "active"
+                    make_active_eligible(p, REPO / p["artifacts"]["source"]["file"])
                     p.setdefault("compatibility", {}).setdefault(
                         "execution_strategies", []).append("test.new_fourth_strategy")
                 (pd / f.name).write_text(json.dumps(p, ensure_ascii=False),
@@ -619,6 +660,122 @@ class StrategyRegistryTests(unittest.TestCase):
                                  "test.new_fourth_strategy")
             finally:
                 wr.PROFILE_DIR, wr.STRATEGY_DIR = orig
+
+
+class ExecutionEligibilityTests(unittest.TestCase):
+    """Resolver 必须复用校验器的执行资格规则：校验器判不合格的 Profile 不得被选中。
+
+    夹具在独立临时仓库内构造（REPO/PROFILE_DIR/STRATEGY_DIR 一并替换），
+    因此可以篡改产物文件、伪造签名、写坏 Binding，而不触碰真实仓库数据。
+    """
+
+    SRC_REL = "templates/dance-default-workflow/工作流-ui.json"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="h3elig_"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        pd = self.tmp / "profiles" / "workflows"
+        sd = self.tmp / "profiles" / "strategies"
+        pd.mkdir(parents=True)
+        sd.mkdir(parents=True)
+        (self.tmp / "wf").mkdir()
+        self.wf = self.tmp / "wf" / "workflow.json"
+        shutil.copy(REPO / self.SRC_REL, self.wf)
+        p = wp._load(wp.PROFILE_DIR / "cf.h3.ref2va.standard.json")
+        p["artifacts"]["source"]["file"] = "wf/workflow.json"
+        p["artifacts"]["source"]["sha256"] = wp._sha(self.wf)
+        make_active_eligible(p, self.wf)
+        p["project_lock"] = {"revision": "1.0.0",
+                             "source_sha256": p["artifacts"]["source"]["sha256"]}
+        self.pd, self.sd = pd, sd
+        self.write_profile(p)
+        for s in wp.STRATEGY_DIR.glob("*.json"):
+            d = wp._load(s)
+            if d["id"] == "independent_segment_generation":
+                d["lifecycle"] = "active"
+            (sd / s.name).write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        for mod in (wr, wp, resolver_wp):
+            for attr, val in (("REPO", self.tmp), ("PROFILE_DIR", pd),
+                              ("STRATEGY_DIR", sd)):
+                pt = unittest.mock.patch.object(mod, attr, val)
+                pt.start()
+                self.addCleanup(pt.stop)
+
+    def write_profile(self, p: dict) -> None:
+        (self.pd / f"{p['id']}.json").write_text(
+            json.dumps(p, ensure_ascii=False), encoding="utf-8")
+
+    def current_profile(self) -> dict:
+        return wp._load(self.pd / "cf.h3.ref2va.standard.json")
+
+    def rejected_reasons(self, result: dict) -> list[str]:
+        return [r for c in result.get("rejected_candidates", [])
+                for r in c.get("reasons", [])]
+
+    def test_fixture_active_profile_is_eligible_baseline(self):
+        """基线：夹具本身具备执行资格，否则下面三条反例测不到东西。"""
+        self.assertEqual(wp.execution_eligibility(self.current_profile()), [])
+        result = wr.resolve(base_request())
+        self.assertEqual(result["status"], "resolved")
+
+    def test_active_with_pending_signature_not_selected(self):
+        p = self.current_profile()
+        p["signature"]["value"] = "PENDING_CANONICAL_ALGORITHM"
+        self.write_profile(p)
+        self.assertTrue(wp.execution_eligibility(p))
+        result = wr.resolve(base_request())
+        self.assertEqual(result["status"], "unresolved")
+        reasons = self.rejected_reasons(result)
+        self.assertTrue(any(r.startswith("execution_ineligible:[signature]")
+                            and "PENDING" in r for r in reasons),
+                        f"active+PENDING 必须显式拒绝：{reasons}")
+        self.assertNotIn("selected_profile", result)
+
+    def test_tampered_artifact_file_not_selected(self):
+        """真实文件被改而声明哈希未更新 → 拒绝，且不静默换用别的 Profile。"""
+        wf = json.loads(self.wf.read_text(encoding="utf-8-sig"))
+        for n in wf["nodes"]:
+            if n.get("type") == "MarkdownNote" and n.get("widgets_values"):
+                n["widgets_values"][0] += "tampered"
+                break
+        self.wf.write_text(json.dumps(wf, ensure_ascii=False), encoding="utf-8")
+        result = wr.resolve(base_request())
+        self.assertEqual(result["status"], "unresolved")
+        reasons = self.rejected_reasons(result)
+        self.assertTrue(any(r.startswith("execution_ineligible:[artifact]")
+                            and "与磁盘不一致" in r for r in reasons),
+                        f"哈希不符必须显式拒绝：{reasons}")
+
+    def test_invalid_binding_not_selected(self):
+        """Binding 指向图中不存在的节点 → 校验器不合法，Resolver 也不得选。"""
+        p = self.current_profile()
+        p["interface"]["inputs"] = [{
+            "id": "test",
+            "binding": {"artifact_ref": "source",
+                        "locator": {"node_type": "LoadImage", "field": "image",
+                                    "node_id": "999999"}}}]
+        self.write_profile(p)
+        result = wr.resolve(base_request())
+        self.assertEqual(result["status"], "unresolved")
+        reasons = self.rejected_reasons(result)
+        self.assertTrue(any(r.startswith("execution_ineligible:[binding]")
+                            and "不存在于" in r for r in reasons),
+                        f"无效 Binding 必须显式拒绝：{reasons}")
+
+    def test_locked_ineligible_profile_does_not_fall_back(self):
+        """项目锁定的 Profile 不合格 → unresolved，不得换用其他合格 Profile。"""
+        p = self.current_profile()
+        p["signature"]["value"] = "PENDING_CANONICAL_ALGORITHM"
+        self.write_profile(p)
+        alt = copy.deepcopy(p)
+        alt["id"] = "cf.h3.ref2va.eligible_alt"
+        make_active_eligible(alt, self.wf)
+        self.write_profile(alt)
+        req = base_request()
+        req["selection"]["locked_profile"] = {"id": "cf.h3.ref2va.standard"}
+        result = wr.resolve(req)
+        self.assertEqual(result["status"], "unresolved")
+        self.assertEqual(result["reason"], "locked_profile_not_among_eligible")
 
 
 class BindingCrossValidationTests(unittest.TestCase):
