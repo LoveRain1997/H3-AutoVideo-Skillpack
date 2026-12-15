@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 757,
+  "file_count": 759,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 45502,
-      "sha256": "84d2ba49953fc6de84a5c0cce4b2cde8afdd3be4f5ca5a2f2d75ad2f71d1cb54"
+      "bytes": 45583,
+      "sha256": "31cb302916b7cc1c7271998c8550af040a3bcfff1e8e72560bfde1ec2a7add00"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -72,8 +72,8 @@
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 21784,
-      "sha256": "a8ae6d7b1acbc64c4d66b41f33649ad99e263d4b610153d30e21ca0ab7db4c96"
+      "bytes": 22236,
+      "sha256": "3ebcf0bffce74516d11fb24543e3206efe0bc09dd12d7c04d85a2b85b0702f47"
     },
     {
       "path": "GALGAME_MODE.md",
@@ -82,8 +82,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 14567,
-      "sha256": "06b54b1fa3373ead0e1c1fa5db19a9bb568577c6f230cf1843ec20abd1741d19"
+      "bytes": 20307,
+      "sha256": "753ac6a3985d2d32d4d616012400848a52ac98e810766d0303466c36940e48c8"
     },
     {
       "path": "LORA_DECISION.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 29610,
-      "sha256": "374b247f34bf1fd89c7252504aef4d55422a50bd8da484b44870f0363b287b81"
+      "bytes": 29631,
+      "sha256": "d354d03ef471226be4b7dd81c04341250aa24ef8053de938b5d8f7ddd267d566"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -2522,8 +2522,8 @@
     },
     {
       "path": "tests/test_gen_image_wiring.py",
-      "bytes": 2349,
-      "sha256": "7ffed5469a06f8ec16a9875d9cca292cdc593e617d483287f1306788a7db16fc"
+      "bytes": 3743,
+      "sha256": "cd803a31a6c46ed0fd9a5f3f9f943d5f3b1393ca2f80699881963de448a047dd"
     },
     {
       "path": "tests/test_generation_strategy.py",
@@ -2814,6 +2814,11 @@
       "path": "tests/test_start_gen_selection.py",
       "bytes": 5409,
       "sha256": "a4cd0efc586bd9707b2ce385deb4dea84b2b2cac5203356b0c8a45582d5351fd"
+    },
+    {
+      "path": "tests/test_storyboard_preview.py",
+      "bytes": 6033,
+      "sha256": "06df116cd030e8b4edcf137ad6a27596aa6372dcdb414c90941930ac70d4a771"
     },
     {
       "path": "tests/test_suite_hygiene.py",
@@ -3167,8 +3172,8 @@
     },
     {
       "path": "tools/gen_image.py",
-      "bytes": 11139,
-      "sha256": "6e5177c6daeecdb469d52f127f9de75cadf004262f41411a961f3a3b1178ab28"
+      "bytes": 13173,
+      "sha256": "d515daa41c697e0f46a66512b53a15607e0eb6388859047ea13399883ea00e85"
     },
     {
       "path": "tools/generation_strategy.py",
@@ -3714,6 +3719,11 @@
       "path": "tools/sigma_schedule.py",
       "bytes": 46139,
       "sha256": "bac011e780475f9a11c9af0b5b416e12a50eb8c3b41300df4f490122832456c0"
+    },
+    {
+      "path": "tools/storyboard_preview.py",
+      "bytes": 12200,
+      "sha256": "6890dfc7a22632b30c6b930cc2fe24e0b2a666d4a0fc3815139345cb9c4614af"
     },
     {
       "path": "tools/task_control.py",

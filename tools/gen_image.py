@@ -22,7 +22,8 @@ workflow; encoder vae comes from the template itself.
 Usage:
   python tools/gen_image.py --prompt "..." --out-dir out/
   python tools/gen_image.py --prompt "...把图1的角色换成..." --image 图1.png [--image 图2.png ...]
-  python tools/gen_image.py --prompt "..." --steps 10 --seed 123
+  python tools/gen_image.py --prompt "..." --seed 123
+  python tools/gen_image.py --prompt-file still.txt --image ref.png --canvas-empty --aspect-ratio "9:16 (Portrait Widescreen)"
   python tools/gen_image.py --export-txt2img --out task/workflows/image.api.json
     (derive a text-to-image API from the bundled base for galgame anchor images;
      no image needed -> switch_15 = true)
@@ -143,15 +144,50 @@ def unwire_reference_chain(graph: dict) -> None:
     graph[NODE_ENCODER].setdefault("inputs", {}).pop("images.image_1", None)
 
 
+def configure_canvas(graph: dict, refs: bool, canvas_empty: bool = False,
+                     aspect_ratio: str | None = None) -> str:
+    """Reference conditioning and initial latent are independent in the UI template."""
+    empty = canvas_empty or not refs
+    graph[NODE_SWITCH]["inputs"]["switch"] = empty
+    if not refs:
+        unwire_reference_chain(graph)
+    if aspect_ratio is not None:
+        if not empty:
+            raise ValueError("--aspect-ratio requires an empty canvas, not the reference latent")
+        candidates = [n for n in graph.values() if n.get("class_type") == "ResolutionSelector"]
+        if len(candidates) != 1 or "aspect_ratio" not in candidates[0]["inputs"]:
+            raise ValueError("Cannot identify the template's unique ResolutionSelector")
+        candidates[0]["inputs"]["aspect_ratio"] = aspect_ratio
+    return "reference-conditioned-empty" if refs and empty else "img2img" if refs else "txt2img"
+
+
+def fixed_steps(graph: dict, requested: int | None = None) -> int:
+    sig = graph[NODE_SIGMAS]["inputs"].get("sigmas")
+    if not isinstance(sig, str):
+        raise ValueError("ManualSigmas has no fixed curve")
+    values = [float(v) for v in sig.split(",")]
+    if len(values) < 2:
+        raise ValueError("ManualSigmas curve is empty")
+    actual = len(values) - 1
+    if requested is not None and requested != actual:
+        raise ValueError(f"Template has {actual} fixed sampling steps; requested {requested}. Use matching curve.")
+    return actual
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--prompt")
+    prompt_group = ap.add_mutually_exclusive_group()
+    prompt_group.add_argument("--prompt")
+    prompt_group.add_argument("--prompt-file", type=Path, help="UTF-8 image prompt; avoids shell quoting/length issues")
     ap.add_argument("--image", action="append",
                     help="reference image (repeatable, up to 16); presence switches to img2img")
-    ap.add_argument("--out-dir", default="gen_images")
+    ap.add_argument("--out-dir", "--out", default="gen_images")
+    ap.add_argument("--canvas-empty", action="store_true", help="Keep reference conditioning but start from an empty latent")
+    ap.add_argument("--aspect-ratio", help="ResolutionSelector native combo value; empty canvas only")
+    ap.add_argument("--workflow-out", type=Path, help="Save exact submitted API graph for provenance")
     ap.add_argument("--base", default="http://127.0.0.1:8188")
     ap.add_argument("--seed", type=int, default=-1)
-    ap.add_argument("--steps", type=int, default=10)
+    ap.add_argument("--steps", type=int, help="Assert the template fixed curve step count; default reads the curve")
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--export-txt2img", action="store_true",
                     help="with --out: write a text-to-image API workflow, no generation")
@@ -171,41 +207,36 @@ def main() -> int:
         print(f"text-to-image API written: {dest} (switch_15=true, reference chain unwired)")
         return 0
 
-    if not a.prompt:
-        raise SystemExit("--prompt is required unless --export-txt2img is used")
+    if a.prompt_file:
+        a.prompt = a.prompt_file.read_text(encoding="utf-8-sig")
+    if not a.prompt or not a.prompt.strip():
+        raise SystemExit("--prompt or --prompt-file is required unless --export-txt2img is used")
     imgs = [Path(p) for p in (a.image or [])]
     if len(imgs) > MAX_REFS:
         raise SystemExit(f"max {MAX_REFS} reference images")
 
-    mode_img2img = bool(imgs)
-    graph[NODE_SWITCH]["inputs"]["switch"] = not mode_img2img
+    if any(not img.is_file() for img in imgs):
+        raise SystemExit("One or more reference images do not exist")
+    mode = configure_canvas(graph, bool(imgs), a.canvas_empty, a.aspect_ratio)
+    steps = fixed_steps(graph, a.steps)
     enc["inputs"]["prompt"] = a.prompt
     graph[NODE_SEED]["inputs"]["seed"] = a.seed
-    sig = graph[NODE_SIGMAS]["inputs"].get("sigmas")
-    if not isinstance(sig, str):
-        raise SystemExit("ManualSigmas 缺少 sigmas 字段——UI 底料需带 widgets_values_named")
-    sig = sig.split(",")
-    if len(sig) - 1 != a.steps and 0 < a.steps <= 30:
-        # turbo sigmas are fixed-curve; regenerate evenly-shaped 10-step default only
-        if a.steps != 10:
-            raise SystemExit("turbo workflow ships a 10-step ManualSigmas curve; "
-                             "custom step counts need a matching sigma curve (leave --steps unset)")
-    if not mode_img2img:
-        unwire_reference_chain(graph)
     for i, img in enumerate(imgs, start=1):
-        name = upload_image(a.base, img)
-        if mode_img2img:
-            wire_reference(graph, i, name)
+        wire_reference(graph, i, upload_image(a.base, img))
     for n in graph.values():
         # UI 底稿的 filename_prefix 带 %date:...% 模板，只在网页端展开；API 提交时按当前
         # 时间展开并追加种子，否则每次运行覆盖同一输出文件，history 各段指向同一张图
         if n.get("class_type") == "SaveImage":
             fp = n["inputs"].get("filename_prefix", "qw21")
             fp = re.sub(r"%date:[^%]*%", datetime.now().strftime("%Y%m%d%H%M%S"), fp)
-            n["inputs"]["filename_prefix"] = f"{fp}_s{a.seed}"
+            n["inputs"]["filename_prefix"] = f"{fp}_s{a.seed}_{uuid.uuid4().hex[:8]}"
 
+    if a.workflow_out:
+        a.workflow_out.parent.mkdir(parents=True, exist_ok=True)
+        with a.workflow_out.open("x", encoding="utf-8") as f:
+            json.dump(graph, f, ensure_ascii=False, indent=2)
     pid = post(a.base + "/prompt", {"prompt": graph, "client_id": "gen-image"})["prompt_id"]
-    print(f"submitted {pid} (mode={'img2img' if mode_img2img else 'txt2img'}, refs={len(imgs)})")
+    print(f"submitted {pid} (mode={mode}, refs={len(imgs)}, steps={steps})")
     t0 = time.time()
     while time.time() - t0 < a.timeout:
         h = get_json(a.base + f"/history/{urllib.parse.quote(pid)}")
@@ -223,7 +254,7 @@ def main() -> int:
         for im in o.get("images", []):
             q = urllib.parse.urlencode({"filename": im["filename"], "subfolder": im.get("subfolder", ""),
                                         "type": im.get("type", "output")})
-            dest = outdir / im["filename"]
+            dest = outdir / Path(im["filename"]).name
             with urllib.request.urlopen(f"{a.base}/view?{q}", timeout=120) as r, \
                     open(dest, "wb") as f:
                 shutil.copyfileobj(r, f)

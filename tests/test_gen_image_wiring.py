@@ -58,3 +58,34 @@ def test_every_wired_slot_points_at_an_existing_node() -> None:
     for nid, node in graph.items():
         for target in _link_targets(node):
             assert target in graph, f"node {nid} 接到不存在的 node {target}"
+def test_preview_empty_canvas_retains_reference_conditioning():
+    graph = G.load_base_graph()
+    G.wire_reference(graph, 1, "a.png")
+    G.wire_reference(graph, 2, "b.png")
+    mode = G.configure_canvas(graph, True, True, "9:16 (Portrait Widescreen)")
+    assert mode == "reference-conditioned-empty"
+    assert graph[G.NODE_SWITCH]["inputs"]["switch"] is True
+    assert graph[G.NODE_ENCODER]["inputs"]["images.image_1"][0] == G.NODE_SCALE1
+    assert "images.image_2" in graph[G.NODE_ENCODER]["inputs"]
+    assert "vae" in graph[G.NODE_ENCODER]["inputs"]
+    ratio = next(n["inputs"]["aspect_ratio"] for n in graph.values()
+                 if n["class_type"] == "ResolutionSelector")
+    assert ratio == "9:16 (Portrait Widescreen)"
+
+
+def test_normal_canvas_modes_unchanged():
+    graph = G.load_base_graph()
+    assert G.configure_canvas(graph, True) == "img2img"
+    assert graph[G.NODE_SWITCH]["inputs"]["switch"] is False
+    assert G.configure_canvas(graph, False) == "txt2img"
+    assert "images.image_1" not in graph[G.NODE_ENCODER]["inputs"]
+
+
+def test_fixed_steps_read_from_actual_curve():
+    import pytest
+    graph = G.load_base_graph()
+    steps = len(graph[G.NODE_SIGMAS]["inputs"]["sigmas"].split(",")) - 1
+    assert G.fixed_steps(graph) == steps
+    assert G.fixed_steps(graph, steps) == steps
+    with pytest.raises(ValueError):
+        G.fixed_steps(graph, steps + 1)
