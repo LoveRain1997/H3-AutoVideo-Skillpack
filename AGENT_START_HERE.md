@@ -1,5 +1,12 @@
 # AGENT START HERE —— 每次任务的首读入口（强制）
 
+## 视频工程的执行顺序
+
+先判用户要到哪一步。仅查看用 `python scripts/h3av.py inspect --project P`。只要求设计或提示词时，交付该阶段即止。进入工程后按已选路线运行 `python scripts/h3av.py reading open --project P --content`，把 readings 正文交给写作 AI。输出截断时按文件分段读完。阅读回执只证明文件覆盖，不能代替应用依据。
+
+新视频工程在 project.manifest.json 声明 require_prompt_ledger。提示词交付时按 templates/prompt-audit.template.md 写步骤台账，每个必读文件须有 DONE 和实际应用依据。遇到能力缺口先查看 capability-resolution.json 的 missing、selected 与 outcome。按用户授权选择试构建、只编译、预检或实际生成，具体分支见 [使用教程](USAGE.md)。禁止用直接运行底层脚本绕过阶段检查。
+
+
 > 三条边界（2026-12-11 修订）：**创作阶段** AI 自由分析、导入知识、构思、推演、写作，脚本不参与创意与艺术判断；**阶段交付边界**（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成，`h3av build`/`h3av run` 还会在编译与执行前重跑门禁兜底；**实际执行时**仍由 `runner/run_all.py` 检查工作流、文件、输入槽、模型与硬件。作品审查只跑一轮建议，不以分数或审核状态阻断生成（见仓库根 `REVIEW_POLICY.md`）。
 
 **本文件是整个 Skillpack 的唯一入口。任何故事开发/舞蹈/短剧/动作迁移/Galgame 任务，AI 必须先读完本文件再动手。**

@@ -7,6 +7,9 @@ description: 统一创作 Skillpack（故事开发 + 舞蹈 MV + 短剧视频 + 
 
 > **AI 必读入口：`AGENT_START_HERE.md`。** 任何任务先读它，再由 `skills/intent-router/SKILL.md` 分流到对应任务路线。三条边界、产品原则、流程完整性与执行授权、G1/G2/G3 硬交付都写在它的首屏；阶段门禁只走公开入口 `python scripts/h3av.py`（inspect / check / build / run），不直接调内部模块；提示词由主窗口亲自写、禁止子代理代写的制度以 `core/quality/director-sovereignty.md` 为唯一权威源。**本文件只是能力与边界的索引，各专题正文只存在于对应文件里，不重复抄写。** 违反首读顺序 = 本次任务不合格。
 
+执行分支与可修改参数见 [按目标选择入口](USAGE.md#按目标选择入口)。只读查看用 `inspect`，审核前用 `reading open --content` 获取完整依据。工程中 `project run --dry-run` 到试构建为止，`run --preflight-only` 到执行前检查为止。实际生成须有用户授权。
+
+查看本次临时参数用 `inspect --project P --run-arg=--segments=S02`。核对工程参数用 `params show --project P --job S02`，先对照来源与已编译值，再用 `config set P 参数名 值 --layer job --job S02 --preview` 试改。确认写入后重新编译，按各段实际工作流复核。详见 [参数中心示例](USAGE.md#先试改再决定是否保存)。
 
 > **视频执行强制决策门（DICI P0）**：dance/drama/motion_transfer 在整体导演设计后、实际构建前，必须按 [core/abstraction/README.md](core/abstraction/README.md#mandatory-video-decision-loop-dici-p0) 运行 capability discover、resolve、decisions-check，逐 Job 审查工作流、模型、采样、参考、音频、连续性、LoRA、后处理。禁止跳过、凭节点名称推断能力、伪造授权或拿旧解析结果继续执行。build 生成能力执行回执，run 校验回执。纯设计与提示词不要求执行回执。准备真实生成时，在草案能力发现后必须运行 `capability platform --project PROJECT`（CF 可指定 `--base-url`），筛选当前目标环境的可行组合；blocked 修复或重新选择，unknown 不得宣称已可运行。不准因此改变锁定引擎、自动下载或降低硬要求。平台报告不替代最终 Runner 检查。在最终技术选择前读取 `references/generation-strategy-guide.md` 与每 Job 的 `strategy_review`，按 `required_comparisons` 在现有 model/sampling 决策轴填写真实候选 ID 与取舍理由；不把未实测的动态/静态画风、步数或 LoRA 名称当视觉证据。
 

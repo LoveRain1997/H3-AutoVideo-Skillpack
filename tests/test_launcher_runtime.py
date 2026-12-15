@@ -114,9 +114,20 @@ class ProjectRunProtocolTests(unittest.TestCase):
                 args = SimpleNamespace(dir=str(root), dry_run=True, build_only=False,
                                        generate_only=False, build_arg=[], run_arg=[], json=False)
                 self.assertEqual(cli.cmd_project_run(args), 0)
-        self.assertEqual([c[0] for c in seen], ["FX", "FX"])
-        self.assertTrue(seen[0][1].endswith("build.py"))
-        self.assertTrue(seen[1][1].endswith("run_all.py"))
+                self.assertEqual(len(seen), 1)
+                self.assertEqual(seen[0][0], "FX")
+                self.assertTrue(seen[0][1].endswith("h3av.py"))
+                self.assertEqual(seen[0][2:], ["build", "--project", str(root), "--", "--dry-run"])
+                seen.clear()
+                args.generate_only = True
+                self.assertEqual(cli.cmd_project_run(args), 0)
+                self.assertEqual(seen[0][2:], ["run", "--project", str(root), "--preflight-only", "--"])
+                seen.clear()
+                args.generate_only = args.dry_run = False
+                args.run_arg = ["--segments", "S02"]
+                self.assertEqual(cli.cmd_project_run(args), 0)
+                self.assertEqual([cmd[2] for cmd in seen], ["build", "run"])
+                self.assertEqual(seen[1][-3:], ["--", "--segments", "S02"])
 
 
 if __name__ == "__main__":

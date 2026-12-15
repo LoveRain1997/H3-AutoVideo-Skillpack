@@ -38,6 +38,8 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 
 ## 步骤台账
 
+> 工程清单中 require_prompt_ledger 为 true 时，按当前路线的必读清单逐文件登记 DONE。依据写出具体约束及其在设计或提示词中的位置。缺项、空台账或把必读文件写成 N_A / SKIPPED 都会阻断交付。
+
 > 这一节不是自我评价，是**逐项登记**：本轮哪些步骤做了、哪些跳过了、依据在哪。
 > 状态只写 `DONE` / `SKIPPED` / `N_A`；`DONE` 必须给可核对依据（文件:行、回执字段、产物路径）；
 > `SKIPPED` 必须写理由码，`NOT_YET_RUN` 不得配 `PASS` 交付。

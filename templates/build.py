@@ -3626,6 +3626,13 @@ def main() -> int:
             raise BuildError(f"engine 只能是 comfyui 或 tela，实际 {_declared!r}")
         # 已有工程可缺 engine（由 project.json 保留）；新工程缺 engine 会在路由处报错。
         engine_permit_gate(root, _declared)
+        if any((root / rel).is_file() for rel in ("project.manifest.json", "task/reading-receipt.json",
+                                                  "task/capability-requests.json")):
+            entry = find_skillpack_root(cfg) / "scripts/h3av.py"
+            gate = subprocess.run([sys.executable, str(entry), "build", "--project", str(root),
+                                   "--preflight-only"], cwd=root)
+            if gate.returncode:
+                raise BuildError("Skill 编译条件未通过，按上方提示修复后重试")
         decision_gate = None
         if any((root / p).is_file() for p in ("project.manifest.json",
                 "task/capability-discovery.json", "task/capability-decisions.json", "task/capability-execution-receipt.json")):
@@ -3849,8 +3856,11 @@ def main() -> int:
             for sc in project.get("scenes") or []:
                 jid = str(sc.get("id"))
                 job_wf = sc.get("video_workflow") or wf_name
+                job_graph = graphs.get(job_wf)
+                if job_graph is None and job_wf and job_wf != wf_name:
+                    job_graph = read_json(root / job_wf, f"段 {jid} 的工作流")
                 try:
-                    compiled = ej.compile_job(pl, ledger_cfg, engine_name, jid, graphs.get(job_wf),
+                    compiled = ej.compile_job(pl, ledger_cfg, engine_name, jid, job_graph,
                                               strict=decision_gate is not None)
                     profile = ((mp_res.get("jobs") or {}).get(jid) or mp_res.get("project_default")) if mp_res else None
                     if engine_name == "tela":
