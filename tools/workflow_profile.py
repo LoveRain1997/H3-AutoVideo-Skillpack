@@ -399,11 +399,9 @@ def execution_eligibility(profile: dict) -> list[str]:
     # 产物：执行资格要求文件存在且声明哈希与磁盘一致；active 不接受 PENDING 占位
     e, _ = artifact_errors(profile, strict=active)
     errors += e
-    e, w = signature_errors(profile, strict=active)
+    # 签名：active 的 PENDING 已由 signature_errors 直接计为 error
+    e, _ = signature_errors(profile, strict=active)
     errors += e
-    if not active:
-        # candidate 的 PENDING 签名只是草案事实；只有 active 才构成不准入
-        errors += [x for x in w if "lifecycle=active" in x]
     e, _ = binding_errors(profile)
     errors += e
     errors += lifecycle_evidence_errors(profile)
