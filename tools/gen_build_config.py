@@ -649,7 +649,8 @@ def apply_sigma_schedule(root: Path, cfg: dict, errors: list[str],
                         "工作流落盘后重新运行 config generate")
         return
     try:
-        ledger = ss.ledger(wf_path, profile, sigma.get("overrides"))
+        ledger = ss.ledger(wf_path, profile, sigma.get("overrides"),
+                           target_sampler=sigma.get("target_sampler"))
     except ss.SigmaError as exc:
         errors.append(f"sampling.sigma_schedule 校验失败：{exc}")
         return

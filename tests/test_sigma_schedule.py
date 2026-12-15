@@ -83,6 +83,54 @@ class SigmaDiscoveryTests(unittest.TestCase):
         main = next(c for c in ss.discover(graph) if c["role"] == "main")
         self.assertIs(ss.current_switch_value(graph, main), True)
 
+    def test_graph_signature_includes_edges(self):
+        """P1：签名必须含连线；同样节点类、不同连线 → 不同签名。"""
+        graph, _ = ss.load_workflow(UI_WORKFLOW)
+        sig_before = ss.graph_signature(graph)
+        # 把 #160 的 switch 输入从 #161 改接到 #159 自己的输出——节点类集合不变
+        mutated = json.loads(json.dumps(graph))
+        mutated["160"]["inputs"]["switch"] = ["159", 0]
+        sig_after = ss.graph_signature(mutated)
+        self.assertNotEqual(sig_before, sig_after,
+                            "连线变了但签名未变：签名没有覆盖拓扑")
+
+    def test_graph_signature_stable_across_renumbering(self):
+        """签名按结构角色，不依赖节点号：整体重编号应保持签名不变。"""
+        graph, _ = ss.load_workflow(UI_WORKFLOW)
+        sig_before = ss.graph_signature(graph)
+        offset = 10000
+        renumbered = {}
+        for nid, node in graph.items():
+            new_id = str(int(nid) + offset)
+            inputs = {}
+            for field, v in (node.get("inputs") or {}).items():
+                if isinstance(v, list) and len(v) >= 2 and str(v[0]).isdigit():
+                    inputs[field] = [str(int(v[0]) + offset), *v[1:]]
+                else:
+                    inputs[field] = v
+            renumbered[new_id] = {**node, "inputs": inputs}
+        self.assertEqual(ss.graph_signature(renumbered), sig_before)
+
+    def test_multiple_active_chains_are_rejected(self):
+        """P2：两条未 bypass 且到输出的 sigma 链 → 拒绝，不默认取第一条。"""
+        graph, _ = ss.load_workflow(UI_WORKFLOW)
+        # 把续接链改为未 bypass：两条链都未 bypass 且都到输出
+        mutated = json.loads(json.dumps(graph))
+        for nid in ("175", "177", "182", "203", "204"):
+            mutated[nid].pop("_bypass", None)
+        with self.assertRaises(ss.SigmaError) as ctx:
+            ss.discover(mutated)
+        self.assertIn("多条", str(ctx.exception))
+
+    def test_target_sampler_selects_specific_chain(self):
+        """显式 target_sampler 可唯一选链；指向 bypass 链则拒绝。"""
+        graph, _ = ss.load_workflow(UI_WORKFLOW)
+        chains = ss.discover(graph)
+        self.assertEqual(ss.select_main_chain(chains, target_sampler="125")["sampler_id"],
+                         "125")
+        with self.assertRaises(ss.SigmaError):
+            ss.select_main_chain(chains, target_sampler="182")  # bypass 链
+
     def test_topology_refuses_non_sigma_graph(self):
         graph = {"1": {"class_type": "BasicScheduler", "inputs": {}},
                  "2": {"class_type": "SamplerCustomAdvanced",
