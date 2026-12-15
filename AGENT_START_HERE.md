@@ -52,7 +52,7 @@
 > **路线终点告知义务**：任何一条路线交付完（提示词、编舞设计、反推报告、分析报告），末尾必须有一节「进入下一阶段还缺什么」，逐项列出还缺的输入以及它解锁的阶段，并写成明确的问题等用户回答；禁止用「校准点」「待确认」之类的清单代替提问。教训：三集提示词交付后只列了「待确认」，没说出片还缺工作流、参考图路径与 project.json，用户只能反问「为什么没输出启动脚本」；用户四次说「图1 是女主」，没有一次被问「图1 是哪个文件」。→ 完整口径见 `EXPECTED_OUTPUT.md`「路线终点告知义务」。
 
 
-> **视频执行强制决策门（DICI P0）**：dance/drama/motion_transfer 在整体导演设计后、实际构建前，必须按 [core/abstraction/README.md](core/abstraction/README.md#mandatory-video-decision-loop-dici-p0) 运行 capability discover、resolve、decisions-check，逐 Job 审查工作流、模型、采样、参考、音频、连续性、LoRA、后处理。禁止跳过、凭节点名称推断能力、伪造授权或拿旧解析结果继续执行。build 生成能力执行回执，run 校验回执。纯设计与提示词不要求执行回执。
+> **视频执行强制决策门（DICI P0）**：dance/drama/motion_transfer 在整体导演设计后、实际构建前，必须按 [core/abstraction/README.md](core/abstraction/README.md#mandatory-video-decision-loop-dici-p0) 运行 capability discover、resolve、decisions-check，逐 Job 审查工作流、模型、采样、参考、音频、连续性、LoRA、后处理。禁止跳过、凭节点名称推断能力、伪造授权或拿旧解析结果继续执行。build 生成能力执行回执，run 校验回执。纯设计与提示词不要求执行回执。准备真实生成时，在草案能力发现后必须运行 `capability platform --project PROJECT`（CF 可指定 `--base-url`），筛选当前目标环境的可行组合；blocked 修复或重新选择，unknown 不得宣称已可运行。不准因此改变锁定引擎、自动下载或降低硬要求。平台报告不替代最终 Runner 检查。
 
 ## 一、任务路线（先分流，再进对应路线）
 

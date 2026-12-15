@@ -167,11 +167,14 @@ def _graph_options(graph, engine, video_map, sampler_target=None):
     import sigma_schedule as ss
     import continuity_capability as cc
     import engine_capability_snapshot as ecs
+    from platform_readiness import requirements_for_graph
+    runtime_requirements = requirements_for_graph(graph, engine)
     if engine == "tela":
         nodes = [n for n in graph.values() if n.get("class_type") == "TelaVideo"]
         if len(nodes) != 1:
             return {"graph_sha256": digest(graph), "sampling": {"selected": None, "candidates": []},
-                    "continuity": {}, "features": [], "model_nodes": {}, "reason": "not a single TelaVideo graph"}
+                    "continuity": {}, "features": [], "model_nodes": {}, "runtime_requirements": runtime_requirements,
+                    "reason": "not a single TelaVideo graph"}
         inputs = nodes[0].get("inputs") or {}
         sampling = {"selected": "native", "candidates": [{"id": "native", "state": "observed",
                      "parameters": {k: inputs[k] for k in ("sampler", "steps", "cfg", "shift", "knots") if k in inputs}}]}
@@ -210,7 +213,7 @@ def _graph_options(graph, engine, video_map, sampler_target=None):
                    for nid, n in graph.items() if any(token in str(n.get("class_type", "")).lower()
                    for token in ("loader", "lora", "sampler", "scheduler", "switch", "telavideo", "checkpoint"))}
     return {"graph_sha256": digest(graph), "sampling": sampling, "continuity": continuity.get("capabilities") or {},
-            "features": facts, "model_nodes": model_nodes}
+            "features": facts, "model_nodes": model_nodes, "runtime_requirements": runtime_requirements}
 
 
 def discover(root, catalog=None):
@@ -249,7 +252,7 @@ def discover(root, catalog=None):
     candidate_models = []
     for p in model_cat.get("profiles") or []:
         candidate_models.append({"id": p["id"], "mode": p.get("template_mode"), "checkpoint": p.get("checkpoint"),
-                                 "sampler": {k: p.get(k) for k in ("sampler", "steps", "cfg", "shift")},
+                                 "quant": p.get("quant"), "sampler": {k: p.get(k) for k in ("sampler", "steps", "cfg", "shift")},
                                  "loras": p.get("loras"), "adapter": p.get("adapter"),
                                  "engine_support": (p.get("engine_support") or {}).get(engine),
                                  "capabilities": p.get("capabilities"),
@@ -313,6 +316,7 @@ def discover(root, catalog=None):
         jobs[jid] = {"scene_id": segment_by_id[jid].get("scene_id"), "seconds": segment_by_id[jid]["seconds"],
                      "workflow": wf, "model": model, "route_mode": route_mode,
                      "effective_parameters": job_patch, "effective_workflow": effective,
+                     "runtime_requirements": effective["runtime_requirements"],
                      "model_binding_errors": binding_errors, "expected": {"workflow": wf,
                      "model": model["profile_id"] if model else "workflow_native", "sampling": selected},
                      "audio_file": values.get("audio_file") or segment_by_id[jid].get("audio_file"),
@@ -577,7 +581,7 @@ def check_compiled(root, project, graphs, writes):
 
 
 def _policy_hash():
-    paths = ("tools/capability_decision.py", "tools/capability_combinations.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
+    paths = ("tools/capability_decision.py", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
              "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",
              "core/abstraction/capability-catalog.json", "references/model-profiles/catalog.json")

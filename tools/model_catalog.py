@@ -28,7 +28,7 @@ CATALOG_SCHEMA = "model-catalog/v1"
 
 REPO = Path(__file__).resolve().parents[1]
 
-# 预量化权重家族：这些主干上的 LoRA 必须带 branch / ref（tela-engine.md §9）
+# 预量化分类不等于 LoRA 模式限制；模式由账本的 tela_mode_allowed 决定。
 PREQUANT_FORMATS = {"NVFP4", "INT4", "INT8", "W6A8"}
 
 CF_SUBDIRS = ("checkpoints", "diffusion_models", "unet", "loras", "vae", "clip",
@@ -289,7 +289,7 @@ def tela_models(models_dir: str | None = None, tela_bin: str | None = None) -> d
             "id": lid,
             "repo": item.get("repo"),
             "note": item.get("note"),
-            "required_mode": "branch",
+            "required_mode": None,  # depends on the selected checkpoint, not LoRA filename
             "registered": True,
             "installed": file in files.get("loras", set()),
         })
@@ -346,7 +346,7 @@ def find_checkpoint(cat: dict, file: str) -> dict | None:
 def check_compatibility(checkpoint: str | None, quant: str | None,
                         loras: list[dict] | None = None,
                         *, sampler: str | None = None,
-                        catalog: dict | None = None) -> list[dict]:
+                        catalog: dict | None = None, engine: str = "tela") -> list[dict]:
     """模型 / LoRA 组合的兼容性检查。
 
     出处只有一处：skills/python-script-generator/references/tela-engine.md §8 §9。
@@ -354,10 +354,14 @@ def check_compatibility(checkpoint: str | None, quant: str | None,
     """
     issues: list[dict] = []
     loras = loras or []
+    if engine != "tela":
+        return []  # CF must be validated against actual node schemas, not Tela modes.
 
     if checkpoint:
         ck = find_checkpoint(catalog or {}, checkpoint) if catalog else None
-        if ck is not None and not ck.get("installed"):
+        observed = ((catalog or {}).get("engines") or {}).get("tela") or {}
+        scanned = bool(observed.get("doctor")) and any(Path(p).is_dir() for p in observed.get("roots") or [])
+        if ck is not None and not ck.get("installed") and scanned:
             issues.append({
                 "code": "MODEL_NOT_INSTALLED", "level": "error", "parameter": "model.checkpoint",
                 "message": f"主干 {checkpoint} 未安装到本机模型目录；先装权重再跑。",
@@ -370,8 +374,9 @@ def check_compatibility(checkpoint: str | None, quant: str | None,
                            f"当前用的是 {quant!r}；量化必须与主干成对（tela-engine.md §8）。",
             })
 
-    prequant = is_prequant(quant)
     for lo in loras:
+        if not lo.get("enabled", True):
+            continue
         file = str(lo.get("file") or "")
         mode = lo.get("mode")
         if mode is not None and mode not in LORA_MODES:
@@ -381,12 +386,12 @@ def check_compatibility(checkpoint: str | None, quant: str | None,
                 "message": f"LoRA {file} 的模式 {mode!r} 非法；只能是 {' / '.join(LORA_MODES)}。",
             })
             continue
-        if prequant and mode not in ("branch", "ref"):
+        if not LEDGER.tela_mode_allowed(checkpoint, quant, mode):
             issues.append({
                 "code": "LORA_MODE_REQUIRES_PREDQUANT", "level": "error",
                 "parameter": f"lora.{LEDGER._lora_stem(file)}.mode",
-                "message": f"主干量化 {quant!r} 是预量化权重，LoRA {file} 必须带 branch 或 ref "
-                           f"模式（tela-engine.md §9）。",
+                "message": f"LoRA {file} 的模式 {mode!r} 与主干 {checkpoint!r} / {quant!r} 不兼容；"
+                           "INT8/BF16 可 fold/branch/ref，低位主干限 branch/ref（tela-engine.md §9）。",
             })
 
     if str(sampler or "").lower() == "lcm" and not [x for x in loras

@@ -1338,8 +1338,9 @@ def cmd_params_check(args) -> int:
     issues += mc.check_compatibility(
         model.get("checkpoint"), model.get("quant"),
         resolved.get("loras") or [],
-        sampler=(resolved.get("params") or {}).get("sampler.name", {}).get("value"),
-        catalog=models)
+        # The ledger already checks sampler compatibility using the actual graph;
+        # do not reapply the generic LCM rule to FL2VA or CF here.
+        catalog=models, engine=engine)
     errors = [i for i in issues if i.get("level") == "error"]
     warns = [i for i in issues if i.get("level") == "warning"]
     lines = [f"检查 {project.name}｜引擎 {engine}"]
