@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 711,
+  "file_count": 722,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -142,13 +142,58 @@
     },
     {
       "path": "VERSION.json",
-      "bytes": 82854,
-      "sha256": "1debadbf25b630dec150acb0f28afe01f73e752f7eae1f48c0c43407189d6268"
+      "bytes": 83478,
+      "sha256": "758d9d89fe62780b746e4c2f93a04fea1268b52622b887b707223bcb48e6fb04"
     },
     {
       "path": "apps/__init__.py",
       "bytes": 73,
       "sha256": "8a65315bc0c1ae624472d6be46d002fc6505d7bdcda3d13b4dceef51a9f8f747"
+    },
+    {
+      "path": "audit/ai-director-capability-audit/README.md",
+      "bytes": 12870,
+      "sha256": "01e905cbdde0848056a402335665e093a80369104b3298e39ef94caf9a054c2e"
+    },
+    {
+      "path": "audit/ai-director-capability-audit/current-architecture.md",
+      "bytes": 2941,
+      "sha256": "34b77178a4e369bef4c276632a4c4eb6f5db555fe3b54a153b9cebf14743315d"
+    },
+    {
+      "path": "audit/ai-director-capability-audit/dance-library-inventory.md",
+      "bytes": 2606,
+      "sha256": "883be56ad2be455847d4510d9ddbae7b02ce46a70544a16bdc95d2d78e8a19ce"
+    },
+    {
+      "path": "audit/ai-director-capability-audit/evidence-index.md",
+      "bytes": 3841,
+      "sha256": "728890908182ed47a47eccefce7a28b851025c4c4b07b3613582b8833e5643a9"
+    },
+    {
+      "path": "audit/ai-director-capability-audit/execution-dataflow.md",
+      "bytes": 3254,
+      "sha256": "eec70d8260a2912b9011ddf069975c3b5a0805401b516ce9051139f486afb870"
+    },
+    {
+      "path": "audit/ai-director-capability-audit/large-file-inventory.md",
+      "bytes": 1962,
+      "sha256": "1a80084b7e50692a35c385ffe5d33db107358b783404bb7783d69c57dcdb6664"
+    },
+    {
+      "path": "audit/ai-director-capability-audit/sigma-workflow-topology.md",
+      "bytes": 5098,
+      "sha256": "571bf68066dc9adb06363ba2a2649a020544f45908b09c11bc50e83b84d9a369"
+    },
+    {
+      "path": "audit/ai-director-capability-audit/skill-dependency-map.md",
+      "bytes": 2935,
+      "sha256": "f4828d630aef1c948e783aa180d4e7f351329df7c5b3e4a1be9cd22e2655b358"
+    },
+    {
+      "path": "audit/ai-director-capability-audit/workflow-parameter-gap-report.md",
+      "bytes": 5061,
+      "sha256": "5028003ad24b76c9ac50f06072ae1883f4befa6664a06e06a98fa87fc3ae3745"
     },
     {
       "path": "config/execution-policy.json",
@@ -792,8 +837,8 @@
     },
     {
       "path": "references/capability-abstraction/skill-contract.md",
-      "bytes": 4463,
-      "sha256": "ffe4e9cdaed2ddf7e499c3cb913bbca187f898060584ce423efd244dd4bfc4c0"
+      "bytes": 7586,
+      "sha256": "81c043fdb82bce65f311663f7e4790083e59d8c42fd4d1b273e3fde88336b95c"
     },
     {
       "path": "references/capability-abstraction/status-semantics.md",
@@ -2631,6 +2676,11 @@
       "sha256": "f985cb0baded2fb599ccb5d0de286f8763941e6f4e3850695cef900f750a6443"
     },
     {
+      "path": "tests/test_sigma_schedule.py",
+      "bytes": 21153,
+      "sha256": "51d516f4545c5f8c36843920fe0980808af6d4953cebc8ad93fefd49bdcec0a8"
+    },
+    {
       "path": "tests/test_skill_source_hardening.py",
       "bytes": 3701,
       "sha256": "36cafea4c33d61ad5268019a8817a17c8fd0ab5832242db3ea2c7a6128109c27"
@@ -3499,6 +3549,11 @@
       "path": "tools/setup_tela.py",
       "bytes": 14707,
       "sha256": "47095527ee8da7ed9a5bf51d296b188355f5b8b405595d39fcdab408a74fce14"
+    },
+    {
+      "path": "tools/sigma_schedule.py",
+      "bytes": 40177,
+      "sha256": "01b246257ac7408d670f26aeebf191575776dc6d3d9a4e487dc9dc415e2ca42d"
     },
     {
       "path": "tools/task_control.py",

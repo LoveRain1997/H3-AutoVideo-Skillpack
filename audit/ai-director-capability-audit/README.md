@@ -67,9 +67,25 @@
 - `gen_build_config` 集成：`sampling.sigma_schedule` 声明 → 生成 `parameter-ledger/v1` 片段（带 discovered mapping）→ build 期既有 `parameter_ledger.verify/apply_to_graph` 再核对一遍；`PARAM_NOT_IN_CATALOG` 保持既有 warning 语义，不伪称 hard fail；
 - 能力注册为 `sampling.sigma_schedule`，状态 `technical=derived / evidence=source_verified / executable=needs_derivation / policy=allowed`——**不是 ready**。
 
-### 3.3 未验证/不允许宣称
+### 3.3 二次核对补做（2026-12-15 晚，按第二份任务书 §5 S1/S3/S4）
 
-- 高/低动态视觉差异（需同素材同模型同参数对照出片）；#161 解耦方案（需真实工作流原型 + 用户产品决策）；续接链参与策略（当前整链 bypass）；Job 级覆盖的真实 Runner 执行（配置层已测，出片未测）。
+本机 ComfyUI 0.47.3 在线，取得 `/object_info` 权威节点定义：
+
+- **S1 Switch 语义**：`ComfySwitchNode` 的 `on_false`/`on_true` 均为 `lazy=true`（`comfy_extras.nodes_logic`）→ 执行时只求值被选中分支；未选中分支不执行。这是 bypass/未选支路不参与生成的运行时证据（此前仅由 UI 连线推断）。
+- **S3 合法域修正**：此前按模板观测值自造的约束是错的，已按真实节点定义纠正：
+  - `BasicScheduler.scheduler` 为 11 项枚举（simple/sgm_uniform/karras/exponential/ddim_uniform/beta/normal/linear_quadratic/kl_optimal/bong_tangent/beta57），不是只许 simple/beta；
+  - `BasicScheduler.steps` 1–10000（曾误设 1–150）；
+  - `ExtendIntermediateSigmas.steps` 1–100（曾误设 1–20）；
+  - `start_at_sigma` -1.0–20000（曾误设 ≥0）；`end_at_sigma` 0–20000；
+  - `spacing` linear/cosine/sine（曾误设只许 linear）；
+  - 节点定义**没有** start≥end 约束，自造该规则已删除（-1.0 是合法哨兵）。
+  - 定义固化在 `tools/sigma_schedule.py::NODE_DOMAINS`，来源 `NODE_DOMAIN_SOURCE`。
+- **S4 Job 级穿透**：新增 7 个测试，真实跑 `parameter_ledger.resolve/verify/apply_to_graph/snapshot`：项目默认写到 #200/#201、目标 Job（SEG04）覆盖为 7 步且 source=job、默认 Job 仍为 12 步 source=project（隔离性）、节点缺失为 error。此前只测到 config generate。
+- **Patch H 补齐**：`references/capability-abstraction/skill-contract.md` 新增「高价值功能 → 详细语义的权威定位」表（10 项能力逐项指向 Owner Skill / reference / 源码 / 测试），不新增注册表；表中路径已逐条核实存在。
+
+### 3.4 仍未验证/不允许宣称
+
+- 高/低动态视觉差异（需同素材同模型同参数对照出片）；#161 解耦方案（需真实工作流原型 + 用户产品决策）；续接链参与策略（当前整链 bypass）；真实 Runner 提交与生成日志（配置层与 apply_to_graph 已测，真机出片未测）。
 
 ---
 

@@ -172,16 +172,41 @@ class SigmaCheckLayersTests(unittest.TestCase):
             ss.check_strategy("direct", {"main": {"scheduler": "turbo_exotic"}})
         self.assertIn("scheduler", str(ctx.exception))
 
-    def test_range_rejects_inverted_sigma(self):
-        with self.assertRaises(ss.SigmaError) as ctx:
-            ss.check_strategy("extended", {
-                "extend": {"start_at_sigma": 0.5, "end_at_sigma": 0.9}})
-        self.assertIn("start_at_sigma", str(ctx.exception))
+    def test_node_domain_start_end_no_invented_order_rule(self):
+        """节点定义无 start>=end 约束：-1.0 哨兵与 0 都可合法组合。"""
+        ss.check_strategy("extended", {"extend": {
+            "start_at_sigma": -1.0, "end_at_sigma": 0.0}})
+        # 超出节点上限才应被拒绝（不是因为大小关系）
+        with self.assertRaises(ss.SigmaError):
+            ss.check_strategy("extended", {"extend": {"end_at_sigma": 20001.0}})
 
     def test_unknown_profile_rejected(self):
         with self.assertRaises(ss.SigmaError) as ctx:
             ss.check_strategy("turbo")
         self.assertIn("[range]", str(ctx.exception))
+
+    def test_real_node_domain_accepts_all_documented_schedulers(self):
+        """S3：合法域来自 ComfyUI /object_info，不是模板观测值。"""
+        for sch in ss.NODE_DOMAINS["BasicScheduler"]["scheduler"]["options"]:
+            ss.check_strategy("extended", {"main": {"scheduler": sch}})
+        for sp in ss.NODE_DOMAINS["ExtendIntermediateSigmas"]["spacing"]["options"]:
+            ss.check_strategy("extended", {"extend": {"spacing": sp}})
+
+    def test_real_node_domain_step_bounds(self):
+        """1..10000 合法（曾误设为 1..150）；0 与 10001 非法。"""
+        ss.check_strategy("extended", {"main": {"steps": 500}})
+        for bad in (0, 10001):
+            with self.assertRaises(ss.SigmaError):
+                ss.check_strategy("extended", {"main": {"steps": bad}})
+        ss.check_strategy("extended", {"extend": {"steps": 100}})
+        with self.assertRaises(ss.SigmaError):
+            ss.check_strategy("extended", {"extend": {"steps": 101}})
+
+    def test_real_node_domain_negative_start_sigma_allowed(self):
+        """start_at_sigma 合法下限 -1.0（曾误设为 ≥0）。"""
+        ss.check_strategy("extended", {"extend": {"start_at_sigma": -1.0}})
+        with self.assertRaises(ss.SigmaError):
+            ss.check_strategy("extended", {"extend": {"start_at_sigma": -1.01}})
 
     def test_override_absent_path_rejected(self):
         with self.assertRaises(ss.SigmaError) as ctx:
@@ -368,6 +393,69 @@ class GenConfigIntegrationTests(unittest.TestCase):
         with self.assertRaises(gen.GenError) as ctx:
             gen.generate(self.root)
         self.assertIn("[topology]", str(ctx.exception))
+
+
+class SigmaLedgerApplyTests(unittest.TestCase):
+    """S4：Job 级覆盖 → parameter_ledger → apply_to_graph → 最终图值。
+
+    此前只测到 config generate；这里补 build 期的真实应用与隔离性。
+    """
+
+    def setUp(self):
+        self.orig = ss.check_layers_enabled
+        ss.check_layers_enabled = lambda: False
+        self.graph, _ = ss.load_workflow(UI_WORKFLOW)
+        self.ledger_doc = ss.ledger(UI_WORKFLOW, "extended")
+        # 用 API 形态图（apply_to_graph 期望 class_type 节点）
+        self.api_graph = json.loads(json.dumps(self.graph))
+
+    def tearDown(self):
+        ss.check_layers_enabled = self.orig
+
+    def _pl(self):
+        tools_dir = str(REPO / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import parameter_ledger  # noqa: PLC0415
+        return parameter_ledger
+
+    def test_project_default_applies_to_real_graph_and_snapshot_records(self):
+        pl = self._pl()
+        resolved = pl.resolve(self.ledger_doc, "comfyui", graph=self.api_graph)
+        issues = pl.verify(resolved, self.api_graph, "comfyui")
+        errs = [i for i in issues if i["level"] == "error"]
+        self.assertEqual(errs, [])
+        applied = pl.apply_to_graph(resolved, self.api_graph, "comfyui")
+        applied_ids = {str(a.get("node", a)) if isinstance(a, dict) else str(a)
+                       for a in applied}
+        # 活动路径是 #200(build-12) + #201(extend)；控制变量/模型路径不动
+        self.assertTrue(any("200" in x for x in applied_ids)
+                        or self.api_graph["200"]["inputs"]["steps"] == 12)
+        self.assertEqual(self.api_graph["201"]["inputs"]["spacing"], "linear")
+        snap = pl.snapshot(resolved, "comfyui", issues=issues, changed=applied)
+        self.assertIn("applied_fields", snap)
+
+    def test_job_override_only_affects_target_job(self):
+        pl = self._pl()
+        ledger = json.loads(json.dumps(self.ledger_doc))
+        ledger["jobs"] = {"SEG04": {"sigma.main.steps": {"value": 7}}}
+        r_default = pl.resolve(ledger, "comfyui", graph=json.loads(json.dumps(self.api_graph)))
+        r_seg04 = pl.resolve(ledger, "comfyui", job_id="SEG04",
+                             graph=json.loads(json.dumps(self.api_graph)))
+        v_default = r_default["params"]["sigma.main.steps"]["value"]
+        v_seg04 = r_seg04["params"]["sigma.main.steps"]["value"]
+        self.assertEqual(v_default, 12)
+        self.assertEqual(v_seg04, 7)
+        self.assertEqual(r_default["params"]["sigma.main.steps"]["source"], "project")
+        self.assertEqual(r_seg04["params"]["sigma.main.steps"]["source"], "job")
+
+    def test_missing_node_is_hard_error(self):
+        pl = self._pl()
+        broken = json.loads(json.dumps(self.api_graph))
+        broken.pop("201")
+        resolved = pl.resolve(self.ledger_doc, "comfyui", graph=broken)
+        issues = pl.verify(resolved, broken, "comfyui")
+        self.assertTrue(any(i["level"] == "error" for i in issues))
 
 
 if __name__ == "__main__":

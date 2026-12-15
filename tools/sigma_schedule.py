@@ -65,9 +65,34 @@ PROFILES: dict[str, dict] = {
     },
 }
 
-# 观测过的调度器取值（来自模板与 project-defaults；其余取值不禁止，
-# 但会标 unverified，由 range 校验做类型与数值检查）
-OBSERVED_SCHEDULERS = ("simple", "beta", "euler")
+# 合法域：来自本机 ComfyUI 0.47.3 的 /object_info 权威节点定义（2026-12-15 取证）。
+# 不再凭模板观察值猜枚举/范围。运行时可刷新，离线用下面内置快照。
+NODE_DOMAINS = {
+    "BasicScheduler": {
+        "scheduler": {"type": "enum", "options": [
+            "simple", "sgm_uniform", "karras", "exponential", "ddim_uniform",
+            "beta", "normal", "linear_quadratic", "kl_optimal", "bong_tangent",
+            "beta57"]},
+        "steps": {"type": "int", "min": 1, "max": 10000},
+        "denoise": {"type": "float", "min": 0.0, "max": 1.0},
+    },
+    "ExtendIntermediateSigmas": {
+        "steps": {"type": "int", "min": 1, "max": 100},
+        "start_at_sigma": {"type": "float", "min": -1.0, "max": 20000.0},
+        "end_at_sigma": {"type": "float", "min": 0.0, "max": 20000.0},
+        "spacing": {"type": "enum", "options": ["linear", "cosine", "sine"]},
+    },
+    "ComfySwitchNode": {
+        "switch": {"type": "bool"},
+        # on_false / on_true 是 lazy=true：执行时只求值被选中的分支。
+        # 这是"未选中分支不会执行"的运行时权威证据（S1）。
+        "lazy_branches": True,
+    },
+}
+NODE_DOMAIN_SOURCE = "ComfyUI 0.47.3 /object_info (local, 2026-12-15)"
+
+# 模板观测值（用于 default，不作为合法域）
+OBSERVED_SCHEDULERS = ("simple", "beta")
 OBSERVED_SPACING = ("linear",)
 
 # 重要耦合事实（2026-12-15 精确核对）：
@@ -113,12 +138,22 @@ def load_workflow(path: Path | str) -> tuple[dict, str]:
     raise SigmaError("[topology] 无法识别的工作流格式（既不是 API 图也不是 UI 图）")
 
 
+# UI widget_values → API inputs 字段名。只登记本工作流涉及且已从 /object_info
+# 核对过的节点；其余节点保留 ^widgets 原始标记，不猜字段名。
+WIDGET_FIELD_ORDER = {
+    "BasicScheduler": ("scheduler", "steps", "denoise"),
+    "ExtendIntermediateSigmas": ("steps", "start_at_sigma", "end_at_sigma", "spacing"),
+    "PrimitiveBoolean": ("value",),
+}
+
+
 def ui_to_api_view(ui: dict) -> dict:
     """把 ComfyUI UI 图转成「节点号 → {class_type, inputs}」的最小视图。
 
-    只抽本工具关心的连线；这不是完整 UI→API 转换器（完整转换走
-    cf-workflow-analyzer）。bypass（mode=4）节点仍保留，但带 _bypass 标记，
-    发现层据此区分主链与续接链。
+    已核对节点的 widget_values 按字段顺序展开成 API inputs（parameter_ledger.verify
+    要求 mapping.field 必须是真实 input 名）；其余节点保留 ^widgets 标记。
+    这不是完整 UI→API 转换器（完整转换走 cf-workflow-analyzer）。
+    bypass（mode=4）节点仍保留，带 _bypass 标记供发现层区分主链/续接链。
     """
     nodes = {n["id"]: n for n in ui["nodes"]}
     links = {l[0]: l for l in ui.get("links", [])}
@@ -138,7 +173,12 @@ def ui_to_api_view(ui: dict) -> dict:
         inputs: dict = {}
         widgets = n.get("widgets_values")
         if isinstance(widgets, list) and widgets:
-            inputs["^widgets"] = widgets
+            order = WIDGET_FIELD_ORDER.get(cls)
+            if order and len(order) == len(widgets):
+                for key, val in zip(order, widgets):
+                    inputs[key] = val
+            else:
+                inputs["^widgets"] = widgets
         for i in n.get("inputs", []):
             ref = resolve_input(i.get("link"))
             if ref is not None:
@@ -376,38 +416,54 @@ def check_topology(chains: list[dict]) -> None:
 
 
 def _check_values(label: str, sched: dict, extend: dict | None) -> list[str]:
-    """[range] 类型与数值校验；返回错误列表。"""
+    """[range] 按真实节点定义（ComfyUI /object_info）校验类型与取值域。"""
     errs: list[str] = []
+    dom_s = NODE_DOMAINS["BasicScheduler"]
+    dom_e = NODE_DOMAINS["ExtendIntermediateSigmas"]
     sch = sched.get("scheduler")
+    opts = dom_s["scheduler"]["options"]
     if not isinstance(sch, str) or not sch.strip():
         errs.append(f"{label}.scheduler 必须是非空字符串，得到 {sch!r}")
-    elif sch not in OBSERVED_SCHEDULERS:
-        errs.append(f"{label}.scheduler={sch!r} 不在观测取值 {list(OBSERVED_SCHEDULERS)} 中"
-                    "（模板与 project-defaults 之外的取值未经运行验证）")
+    elif sch not in opts:
+        errs.append(f"{label}.scheduler={sch!r} 不在节点合法枚举 {opts} 中")
     steps = sched.get("steps")
-    if not isinstance(steps, int) or isinstance(steps, bool) or not (1 <= steps <= 150):
-        errs.append(f"{label}.steps 必须是 1..150 的整数，得到 {steps!r}")
+    if (not isinstance(steps, int) or isinstance(steps, bool)
+            or not (dom_s["steps"]["min"] <= steps <= dom_s["steps"]["max"])):
+        errs.append(f"{label}.steps 必须是 "
+                    f"{dom_s['steps']['min']}..{dom_s['steps']['max']} 的整数，得到 {steps!r}")
     den = sched.get("denoise")
-    if not isinstance(den, (int, float)) or isinstance(den, bool) or not (0.0 <= den <= 1.0):
-        errs.append(f"{label}.denoise 必须是 0..1 数值，得到 {den!r}")
+    if (not isinstance(den, (int, float)) or isinstance(den, bool)
+            or not (dom_s["denoise"]["min"] <= den <= dom_s["denoise"]["max"])):
+        errs.append(f"{label}.denoise 必须是 "
+                    f"{dom_s['denoise']['min']}..{dom_s['denoise']['max']} 数值，得到 {den!r}")
     if extend is not None:
         es = extend.get("steps")
-        if not isinstance(es, int) or isinstance(es, bool) or not (1 <= es <= 20):
-            errs.append(f"{label}.extend.steps 必须是 1..20 的整数，得到 {es!r}")
+        if (not isinstance(es, int) or isinstance(es, bool)
+                or not (dom_e["steps"]["min"] <= es <= dom_e["steps"]["max"])):
+            errs.append(f"{label}.extend.steps 必须是 "
+                        f"{dom_e['steps']['min']}..{dom_e['steps']['max']} 的整数，得到 {es!r}")
         s0 = extend.get("start_at_sigma")
-        if not isinstance(s0, (int, float)) or isinstance(s0, bool) or s0 < 0:
-            errs.append(f"{label}.extend.start_at_sigma 必须 ≥ 0，得到 {s0!r}")
+        if (not isinstance(s0, (int, float)) or isinstance(s0, bool)
+                or not (dom_e["start_at_sigma"]["min"] <= s0
+                        <= dom_e["start_at_sigma"]["max"])):
+            errs.append(f"{label}.extend.start_at_sigma 必须 ∈ "
+                        f"[{dom_e['start_at_sigma']['min']}, "
+                        f"{dom_e['start_at_sigma']['max']}]，得到 {s0!r}")
         s1 = extend.get("end_at_sigma")
-        if not isinstance(s1, (int, float)) or isinstance(s1, bool) or s1 < 0:
-            errs.append(f"{label}.extend.end_at_sigma 必须 ≥ 0，得到 {s1!r}")
-        if isinstance(s0, (int, float)) and not isinstance(s0, bool) and \
-           isinstance(s1, (int, float)) and not isinstance(s1, bool) and s0 < s1:
-            errs.append(f"{label}.extend.start_at_sigma({s0}) 必须 ≥ end_at_sigma({s1})")
+        if (not isinstance(s1, (int, float)) or isinstance(s1, bool)
+                or not (dom_e["end_at_sigma"]["min"] <= s1
+                        <= dom_e["end_at_sigma"]["max"])):
+            errs.append(f"{label}.extend.end_at_sigma 必须 ∈ "
+                        f"[{dom_e['end_at_sigma']['min']}, "
+                        f"{dom_e['end_at_sigma']['max']}]，得到 {s1!r}")
+        # 注意：节点定义没有 start/end 的大小约束。-1.0 是 start_at_sigma 的
+        # 合法哨兵值，不得凭经验加 s0>=s1 之类的自造规则（文档 S3 禁止）。
         sp = extend.get("spacing")
+        sopts = dom_e["spacing"]["options"]
         if not isinstance(sp, str) or not sp.strip():
             errs.append(f"{label}.extend.spacing 必须是非空字符串，得到 {sp!r}")
-        elif sp not in OBSERVED_SPACING:
-            errs.append(f"{label}.extend.spacing={sp!r} 不在观测取值 {list(OBSERVED_SPACING)} 中")
+        elif sp not in sopts:
+            errs.append(f"{label}.extend.spacing={sp!r} 不在节点合法枚举 {sopts} 中")
     return errs
 
 
@@ -593,20 +649,22 @@ def ledger(workflow_path: Path | str, profile: str,
         raise SigmaError("[switch] 当前活动路径为扩展，但策略未提供扩展参数；"
                          "拒绝生成不完整映射")
 
+    ds = NODE_DOMAINS["BasicScheduler"]
+    de = NODE_DOMAINS["ExtendIntermediateSigmas"]
     defs: dict[str, dict] = {
         "sigma.main.scheduler": {
             "label": "Sigma 主链调度器", "engine": "comfyui", "type": "enum",
-            "options": list(OBSERVED_SCHEDULERS),
+            "options": list(ds["scheduler"]["options"]),
             "mapping": {"node": sched_node, "field": "scheduler"},
         },
         "sigma.main.steps": {
             "label": "Sigma 主链步数", "engine": "comfyui", "type": "int",
-            "range": {"min": 1, "max": 150},
+            "range": {"min": ds["steps"]["min"], "max": ds["steps"]["max"]},
             "mapping": {"node": sched_node, "field": "steps"},
         },
         "sigma.main.denoise": {
             "label": "Sigma 主链去噪", "engine": "comfyui", "type": "float",
-            "range": {"min": 0, "max": 1},
+            "range": {"min": ds["denoise"]["min"], "max": ds["denoise"]["max"]},
             "mapping": {"node": sched_node, "field": "denoise"},
         },
     }
@@ -618,22 +676,24 @@ def ledger(workflow_path: Path | str, profile: str,
     if extend_node:
         defs["sigma.main.extend.steps"] = {
             "label": "Sigma 扩展步数", "engine": "comfyui", "type": "int",
-            "range": {"min": 1, "max": 20},
+            "range": {"min": de["steps"]["min"], "max": de["steps"]["max"]},
             "mapping": {"node": extend_node, "field": "steps"},
         }
         defs["sigma.main.extend.start_at_sigma"] = {
             "label": "Sigma 扩展起始点", "engine": "comfyui", "type": "float",
-            "range": {"min": 0},
+            "range": {"min": de["start_at_sigma"]["min"],
+                      "max": de["start_at_sigma"]["max"]},
             "mapping": {"node": extend_node, "field": "start_at_sigma"},
         }
         defs["sigma.main.extend.end_at_sigma"] = {
             "label": "Sigma 扩展结束点", "engine": "comfyui", "type": "float",
-            "range": {"min": 0},
+            "range": {"min": de["end_at_sigma"]["min"],
+                      "max": de["end_at_sigma"]["max"]},
             "mapping": {"node": extend_node, "field": "end_at_sigma"},
         }
         defs["sigma.main.extend.spacing"] = {
             "label": "Sigma 扩展分布", "engine": "comfyui", "type": "enum",
-            "options": list(OBSERVED_SPACING),
+            "options": list(de["spacing"]["options"]),
             "mapping": {"node": extend_node, "field": "spacing"},
         }
         for f in EXTEND_FIELDS:

@@ -32,6 +32,13 @@
 5. 字段数 = BasicScheduler 3 + ExtendIntermediateSigmas 4 = **7 个参数字段** + 1 个控制变量；不是“5 个字段”。任务书 §6.2 问题 B 已核实。
 6. `mode=4` 在本图中用于旁路续接链展示节点（#175/#177/#182/#203/#204）与若干参考/AddGuide 节点；其实际执行语义未在本轮真机验证。
 
+## 运行时语义（S1：ComfyUI 0.47.3 /object_info 实测）
+
+- `ComfySwitchNode`（`comfy_extras.nodes_logic`，display "If/Else Switch"，experimental）：必填 `switch: BOOLEAN`；`on_false` / `on_true` 均为 `COMFY_MATCHTYPE_V3` 且 **`lazy: true`** → 执行时只求值被选中分支，未选中分支（含被 bypass 的续接链）不参与生成。这从节点实现层确认了 UI 连线推断。
+- `PrimitiveBoolean.value: BOOLEAN`（必填）——是被模板用来驱动 #159/#160/#175 的控制变量。
+- `BasicScheduler`：11 项 scheduler 枚举、steps 1–10000、denoise 0–1；`ExtendIntermediateSigmas`：steps 1–100、start_at_sigma -1..20000、end_at_sigma 0..20000、spacing linear/cosine/sine。**节点定义没有 start≥end 约束**；模板观测值不属于合法域定义。
+- `mode=4` 的 bypass 行为在 UI 图中可见（续接链整链 mode=4），但其真实执行语义仍需真机运行日志确认；本轮不把"bypass 节点绝对不执行"写成已验证事实。
+
 ## 与 API 图的关系
 
 模板目录只提供 UI 图；API 图在实际工程中由 `cf-workflow-analyzer` / `tools/enable_continue_chain.py` 派生，节点号会变。因此 `tools/sigma_schedule.py` 不固定节点号，按“ComfySwitchNode + BasicScheduler/ExtendIntermediateSigmas 连线结构”发现角色，并记录 `graph_signature`；签名不匹配时拒绝套用旧映射。

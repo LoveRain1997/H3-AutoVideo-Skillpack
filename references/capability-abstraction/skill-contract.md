@@ -93,6 +93,25 @@ does_not_own:
 
 优先补齐详细定位的高价值功能：`creative.director_plan_dance`（六个工作域、全片先行、导演产物权威）、`creative.dance_choreography`（动作库读取、完整链、溯源与原创边界）、`creative.camera_design`（机位物理化、NO DEGREE LAW、镜头触发）、`creative.music_analysis`（拍点置信度、未知数据）、`execution.workflow_analysis`（UI/API 分析能给什么事实）、`execution.config_generate`（哪些字段不能手写）、`execution.capability_evidence`（证据等级）、`video.condition.*`（首帧/软参考/时间码/运行时参考的区别与引擎依赖）、`model.route_selection`（AI 选、脚本校验编译）、`post.subtitle / post.merge / post.upscale`（执行时机与限制）。
 
+## 高价值功能 → 详细语义的权威定位（不是第二套注册表）
+
+下表只回答"去哪里读真规则"。Capability ID 与状态仍以 `core/abstraction/capability-catalog.json` 为唯一权威；本表不复制、不改写能力定义，也不新增 ID。2026-12-15 逐项核对：
+
+| Capability ID | 详细语义的权威文件（读全文） | 实现/验证证据 |
+|---|---|---|
+| `creative.director_plan_dance` | `skills/dance-director/SKILL.md`（六工作域、全片先行、导演产物权威） | `core/quality/director-sovereignty.md`、`deliverables.md`、测试 `tests/test_dance_*.py` |
+| `creative.dance_choreography` | `skills/dance-choreography/SKILL.md` + `references/source-library/dance-motion-chain-h3-Rev1.14.md` 原文 + `dance-quality-system/README.md` | `dance-quality-system/build_catalogs.py --check`、`check_composition.py`、`tests/test_dance_shot_contract.py` |
+| `creative.camera_design` | `skills/h3-camera-director/SKILL.md` + `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` + `references/physical-camera-and-movement.md` | `core/quality/director-sovereignty.md`、`h3-prompt-integrity.md` |
+| `creative.music_analysis` | `skills/music-analysis/SKILL.md`（拍点、置信度、未知数据处理） | `tests/test_drama_timeline_audio.py`、分析脚本随业务 Skill 提供，不在本仓库 `tools/` |
+| `execution.workflow_analysis` | `skills/cf-workflow-analyzer/SKILL.md` + `skills/workflow-adapter/SKILL.md` + `skills/python-script-generator/references/workflow-recipes.md` | `tools/analyze_workflow.py`、`tools/workflow-tools/ui_to_api.py` |
+| `execution.config_generate` | `skills/python-script-generator/references/build-config.md` + `tools/gen_build_config.py` 文档字符串 | `tests/test_gen_build_config.py`、`schemas/build-config.schema.json` |
+| `execution.capability_evidence` | `core/abstraction/README.md` + `references/capability-abstraction/status-semantics.md` | `tools/capability_engine.py`、`tools/engine_capability_snapshot.py`、`tests/test_capability_engine.py` |
+| `video.condition.*` | `skills/reference-mapper/SKILL.md` + `references/generation-continuity-policy.md` + `references/film-directing-knowledge/ASSET-STATES.md` + `OPENING-HERO-KEYFRAME.md` | `core/schemas/capability-request.schema.json`、`tests/test_anchor_chain.py`、`tests/test_continuity_capability.py`、`tests/test_continuity_policy.py` |
+| `model.route_selection` | `references/model-selection-policy.md` + `skills/python-script-generator/SKILL.md`（AI 选、脚本校验编译） | `tools/model_plan.py`、`templates/tela/profiles.json`、`tests/test_model_plan.py` |
+| `post.subtitle / post.merge / post.upscale` | `skills/python-script-generator/references/build-config.md`（output/subtitles、merged_file）+ `README.md` 发布交付节 | `runner/run_all.py`、`tests/test_runner_subtitles.py`、`tests/test_tela_upscale.py`、`tools/tela_upscale.py` |
+
+维护规则：功能语义变更改 Owner Skill / 对应 reference；能力状态或 ID 变更改 `capability-catalog.json`；本表只在文件迁移时更新路径，不承载规则本身。
+
 ## 现有 Skill 接入方式
 
 初期不搬目录。`capability-catalog.json` 的 `skills` 数组用元数据索引现有 Skill；现有路径保持不变。只有确实需要新目录时，才在 `skills/functional/` 下新增，不强制迁移旧 Skill。
