@@ -606,15 +606,13 @@
       "additionalProperties": false,
       "required": [
         "beat",
-        "time_s",
-        "focus",
-        "body"
+        "time_s"
       ],
       "properties": {
         "beat": {
-          "type": "integer",
+          "type": "number",
           "minimum": 0,
-          "description": "段内第几拍（0 为第一拍）。"
+          "description": "声明的段内拍位（可为分数拍，允许同一拍多个动作）。"
         },
         "time_s": {
           "type": "number",
@@ -622,22 +620,12 @@
           "description": "段内相对秒；必须等于 first_beat_s + beat * beat_seconds（容差 0.02s）。"
         },
         "focus": {
-          "enum": [
-            "support",
-            "weight",
-            "spine",
-            "hand",
-            "head",
-            "gaze",
-            "fabric",
-            "breath"
-          ],
-          "description": "这一事件主要被看见的身体焦点。"
+          "type": "string",
+          "description": "可选的自由描述焦点，不限制词汇。"
         },
         "body": {
           "type": "string",
-          "minLength": 6,
-          "description": "可见的身体状态变化：哪个部位、支撑/重心/脊柱/手/头/布料发生了什么。不能只写情绪或呼吸。"
+          "description": "可选动作描述；质量由独立评审判断。"
         }
       }
     },
@@ -646,27 +634,24 @@
       "additionalProperties": false,
       "required": [
         "from_beat",
-        "to_beat",
-        "pose",
-        "reason"
+        "to_beat"
       ],
       "properties": {
         "from_beat": {
-          "type": "integer",
+          "type": "number",
           "minimum": 0
         },
         "to_beat": {
-          "type": "integer",
+          "type": "number",
           "minimum": 0
         },
         "pose": {
           "type": "string",
-          "minLength": 4
+          "description": "可选导演说明。"
         },
         "reason": {
           "type": "string",
-          "minLength": 4,
-          "description": "为什么这里允许静止；没有理由的空档不得用呼吸默认填满。"
+          "description": "可选导演说明。"
         }
       }
     },
@@ -676,9 +661,7 @@
       "required": [
         "bpm",
         "beat_seconds",
-        "first_beat_s",
-        "max_gap_beats",
-        "events"
+        "first_beat_s"
       ],
       "properties": {
         "bpm": {
@@ -696,12 +679,10 @@
         "max_gap_beats": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 8,
-          "description": "相邻可见事件允许的最大拍数间隔；默认 2。"
+          "description": "历史兼容字段，仅记录导演曾声明的节奏偏好，不参与质量门禁。"
         },
         "events": {
           "type": "array",
-          "minItems": 1,
           "items": {
             "$ref": "#/$defs/tempo_event"
           }
@@ -718,11 +699,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "used",
-        "picture_slot",
-        "risk",
-        "entry_motion",
-        "first_move_at_s"
+        "used"
       ],
       "properties": {
         "used": {
@@ -733,20 +710,17 @@
           "minimum": 1
         },
         "risk": {
-          "enum": [
-            "static_pose_bias",
-            "dynamic_reference"
-          ]
+          "type": "string",
+          "description": "可选导演判断。"
         },
         "entry_motion": {
           "type": "string",
-          "minLength": 6,
-          "description": "第一帧已经在发生的动作；不能只写静态姿势。"
+          "description": "可选入场表演描述，可包含静止、蓄力、动作或其他设计。"
         },
         "first_move_at_s": {
           "type": "number",
           "minimum": 0,
-          "description": "第一个可见动作发生的段内时间；静态姿势参考必须 <= 0.2s。"
+          "description": "可选：导演声明的段内首次动作时间，不设置入场快慢阈值。"
         }
       }
     },
@@ -795,8 +769,18 @@
           "additionalProperties": false,
           "description": "可选：只在动作确实涉及地面接触、承重、落地、起身、碰撞时填写。",
           "properties": {
-            "ground_contacts": {"type": "array", "items": {"type": "string"}},
-            "weight_support": {"type": "array", "items": {"type": "string"}}
+            "ground_contacts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "weight_support": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         },
         "range": {

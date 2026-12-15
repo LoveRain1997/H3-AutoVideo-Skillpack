@@ -52,8 +52,7 @@
             "string",
             "null"
           ],
-          "minLength": 8,
-          "description": "这一段只有一个镜头（长镜头）时必填：说明艺术理由。"
+          "description": "可选导演说明；单镜头合法，不以理由字数或存在性作门禁。"
         },
         "shots": {
           "type": "array",
@@ -62,32 +61,7 @@
             "$ref": "#/$defs/shot"
           }
         }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "shots": {
-                "maxItems": 1
-              }
-            },
-            "required": [
-              "shots"
-            ]
-          },
-          "then": {
-            "required": [
-              "single_take_reason"
-            ],
-            "properties": {
-              "single_take_reason": {
-                "type": "string",
-                "minLength": 8
-              }
-            }
-          }
-        }
-      ]
+      }
     },
     "shot": {
       "type": "object",
@@ -298,35 +272,56 @@
           "description": "这个镜头为什么存在：为什么此刻要看这个、为什么上一镜不能继续。只写「让画面更丰富」不算理由。由导演审片核对，脚本不判内容。"
         },
         "composition": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "人物在画面里的位置及其与空间、前景背景的关系。"
         },
         "focus": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "观众先看哪里、之后注意力如何转移；不变则写 null。"
         },
         "foreground": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "是否用袖、发、身体或空间元素制造遮挡与层次，及遮挡之后揭示什么。"
         },
         "dancer_space": {
           "$ref": "#/$defs/dancerSpace"
         },
         "cut_reason_in": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "为什么从上一镜切到这一镜：切之后观众多看到什么。一段的第一个镜头写它如何从上一生成段进入。"
         },
         "cut_reason_out": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "为什么在此离开这一镜；一镜到底或延续到下一生成段的镜头写 null。"
         },
         "continued_from": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
           "description": "本镜是上一生成段某个镜头的延续（同一导演镜头被生成窗口分开）。填了就必须与那一镜的 camera 设计一致。"
         },
         "continues_as": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
           "description": "本镜延续到下一生成段的哪个镜头。与那一镜的 continued_from 互指。"
         },

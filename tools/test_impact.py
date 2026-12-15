@@ -89,12 +89,11 @@ _RULES: list[tuple[re.Pattern[str], list[str], str]] = [
      "Schema / 合同结构"),
     (re.compile(r"^core/quality/"),
      ["test_quality_protocol.py", "test_review_io_contract.py", "test_review_receipt.py",
-      "test_story_development_contract.py", "test_director_behavior_contract.py",
+      "test_director_behavior_contract.py",
       "test_h3_contracts_audit.py", "test_h3_prompt_craft_audit.py"],
      "质量制度 / 评审合同"),
     (re.compile(r"^skills/intent-router/|^skills/story-developer/|^references/creator-interview-protocol"),
-     ["test_story_development_contract.py", "test_user_intent_contract.py",
-      "test_director_behavior_contract.py"], "故事开发与意图路由"),
+     ["test_contract_versions.py", "test_capability_business_discovery.py"], "故事开发与意图路由结构"),
     (re.compile(r"^skills/drama-director/|^schemas/drama-plan"),
      ["test_drama_*.py", "test_character_continuity_contract.py", "test_plan_contracts.py",
       "test_prompt_contract_single_source.py"], "短剧导演 / 计划"),
@@ -115,6 +114,8 @@ _RULES: list[tuple[re.Pattern[str], list[str], str]] = [
     (re.compile(r"^references/model-"), ["test_model_plan.py", "test_build_model_plan.py"],
      "模型方案目录 / 选模政策"),
     (re.compile(r"^tools/tela_"), ["test_tela_*.py"], "Tela 工具"),
+    (re.compile(r"^dance-quality-system/(check_composition\.py|schemas/)"),
+     ["test_tempo_facts.py", "test_dance_shot_contract.py", "test_h3_contracts_audit.py"], "舞蹈结构与时间事实"),
     (re.compile(r"^tools/film_review\.py$"), ["test_film_review.py"], "成片审查证据"),
     (re.compile(r"^tools/(gen_build_config|final_format|check_deliverables|gate)"),
      ["test_gen_build_config.py", "test_check_deliverables_series.py",
@@ -142,7 +143,8 @@ def suggested_tests(changed: list[str]) -> list[dict]:
         if not path:
             continue
         if path.startswith("tests/") and path.endswith(".py"):
-            add(Path(path).name, "改动测试自身")
+            if (ROOT / path).is_file():
+                add(Path(path).name, "改动测试自身")
             continue
         if _DOC.search(path):
             # 文档没有业务测试，只映射到“文档 ↔ 代码漂移”门禁（它逐行读文档）。

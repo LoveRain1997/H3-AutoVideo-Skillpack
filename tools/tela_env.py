@@ -141,26 +141,41 @@ def run_doctor(tela: str, models: str | None) -> dict:
 
 
 def templates_of(project: dict, root: Path) -> list[tuple[str, dict]]:
-    """project.json 实际用到的 Tela 模板：顶层与各段覆盖的 video_workflow，有资产时加 image_workflow。"""
-    names: list[str] = []
+    """Read the actual per-Job effective template, including compiled parameters."""
+    out, seen, cache = [], set(), {}
+    def add(name, params=None, jid=None):
+        if not name:
+            return
+        if name not in cache:
+            graph = read_json(root / name, f"工作流 {name}")
+            if not (isinstance(graph, dict) and len(graph) == 1
+                    and isinstance(next(iter(graph.values())), dict)
+                    and next(iter(graph.values())).get("class_type") in TELA_CLASSES):
+                raise ProbeError(f"{name} 不是 Tela 模板（engine=tela 要求单节点 TelaVideo / TelaImage）")
+            cache[name] = graph
+        graph = json.loads(json.dumps(cache[name]))
+        for pid, row in sorted((params or {}).items()):
+            mapping = row.get("mapping") or {}
+            ins = (graph.get(str(mapping.get("node"))) or {}).get("inputs")
+            field = mapping.get("field")
+            if not isinstance(ins, dict) or field not in ins:
+                raise ProbeError(f"{jid}/{pid}: 参数映射没有真实槽 {mapping}")
+            ins[field] = row.get("value")
+        ins = next(iter(graph.values())).get("inputs") or {}
+        key = (name, json.dumps(ins, sort_keys=True, ensure_ascii=False))
+        if key in seen:
+            return
+        seen.add(key)
+        out.append((f"{name}#{jid}" if params and jid else name, ins))
 
-    def add(name):
-        if name and name not in names:
-            names.append(name)
-
-    add(project.get("video_workflow"))
-    for sc in project.get("scenes") or []:
-        add(sc.get("video_workflow"))
+    scenes = project.get("scenes") or []
+    if scenes:
+        for sc in scenes:
+            add(sc.get("video_workflow") or project.get("video_workflow"), sc.get("parameters"), sc.get("id"))
+    else:
+        add(project.get("video_workflow"))
     if project.get("assets"):
         add(project.get("image_workflow"))
-    out = []
-    for name in names:
-        g = read_json(root / name, f"工作流 {name}")
-        if not (isinstance(g, dict) and len(g) == 1
-                and isinstance(next(iter(g.values())), dict)
-                and next(iter(g.values())).get("class_type") in TELA_CLASSES):
-            raise ProbeError(f"{name} 不是 Tela 模板（engine=tela 要求单节点 TelaVideo / TelaImage）")
-        out.append((name, next(iter(g.values())).get("inputs") or {}))
     return out
 
 
@@ -886,6 +901,7 @@ def check(a: argparse.Namespace) -> int:
             issues.append(f"PATH 里找不到 {tool}（Tela 写出视频、读取音视频都要它）")
 
     # ---- 需要什么 ----
+    adapters = []
     if a.project:
         ppath = Path(a.project).resolve()
         templates = templates_of(read_json(ppath, "project.json"), ppath.parent)
@@ -899,6 +915,9 @@ def check(a: argparse.Namespace) -> int:
                 name = str(spec).split(":")[0]
                 if name and name != "none" and name not in loras:
                     loras.append(name)
+            dwd = str(ins.get("dwd_adapter") or "")
+            if dwd and dwd not in adapters:
+                adapters.append(dwd)
             needs_blackwell = needs_blackwell or any(
                 t in (ck + str(ins.get("quant") or "")).lower() for t in ("nvfp4", "fp4"))
         label = "project.json 实际用到的模板：" + "、".join(n for n, _ in templates)
@@ -970,6 +989,9 @@ def check(a: argparse.Namespace) -> int:
         want(ckpt_items.get(name) or {"file": name, "dir": "diffusion_models"}, "模板里的 checkpoint")
     for name in loras:
         want(lora_by_file.get(name) or {"file": name, "dir": "loras"}, "模板里的 LoRA")
+    for name in adapters:
+        if not any((root / name).is_file() or (root / "loras" / name).is_file() for root in roots):
+            want({"file": name, "dir": "loras"}, "逐 Job DWD Adapter（不是普通风格 LoRA；模型根目录或 loras）")
     for m in missing:
         issues.append(f"缺 {m['file']}（放 {m['dir']}/，{m['why']}）")
     for p in (str(tela), models_dir):

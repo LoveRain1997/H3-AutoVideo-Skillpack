@@ -78,3 +78,260 @@ python scripts/h3av.py capability check --request task/capability-requests.json 
 - 读取工程锁定的引擎与 `continuity_capabilities`，把 `video.condition.*` / `video.h3.i2va|l2va|fl2va` 投影到真实引擎事实；CF 缺 `image_keyframe` 时硬首帧返回 `blocked`，没有连续性事实或没有引擎事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`），不做引擎中立的乐观判断。
 
 存在 `task/capability-requests.json` 时，`h3av config generate` 会读取 `task/capability-resolution.json`：`hard_blocked=true` 或 resolution 引擎与 build-config 引擎不一致会直接失败，已选实现写入 `build-config.source.json`，让 resolution 真正成为编译输入而不是死端。
+
+## Mandatory video decision loop (DICI P0)
+
+For dance, drama and motion_transfer execution, do not treat capability discovery as optional.
+First design the whole work. Lock the engine. Before compiling, inspect the actual API
+workflow(s) and write a draft build-config plus the authoritative Job plan. Do not invent
+a model profile for a custom workflow: use workflow_native only with the real graph as evidence.
+
+1. Write task/capability-requests.json with explicit unique request_id and scope. Every Job
+   must have hard model.route_selection, execution.video_generation, exactly one video.h3.*
+   route and, for CF, execution.workflow_analysis. Add real reference/continuity/audio/etc.
+   requests based on the creative plan, not a copied example. A request without scope covers
+   all current Jobs. Hard requirements may not degrade. Optional means intentionally optional.
+2. Run `python scripts/h3av.py capability discover --project PROJECT`. Read the entire
+   generated task/capability-discovery.json and its reported discovery_sha256. Compare
+   compatible candidates, including model profiles, actual workflow paths, sampling,
+   coupled model/LoRA branches, reference and continuity facts. The inventory is static
+   evidence; it does not attest installed hardware, runtime success or aesthetic superiority.
+3. Run `python scripts/h3av.py capability resolve --project PROJECT --request PROJECT/task/capability-requests.json --out PROJECT/task/capability-resolution.json --strict`.
+   Requirements/dependencies are scoped to the same Job. Unknown/blocked/confirmation/degraded
+   are not satisfied hard requirements. Explicit user approval for a selected implementation
+   is recorded in task/capability-authorizations.json, schema capability-authorizations/v1,
+   authorizations array with request_id, implementation_id, request_sha256 (canonical JSON
+   SHA-256 from capability_decision.digest(request)), approved=true, user_confirmation
+   (actual user words). Never fabricate authorization.
+4. Write task/capability-decisions.json with schema capability-decisions/v1,
+   discovery_sha256 exactly as reported, and jobs keyed by actual Job ID. Each Job must
+   explicitly decide all eight axes. For workflow/model/sampling copy the selected values
+   from the Job expected object only AFTER independently comparing candidates; give a real
+   reason, including rejected relevant alternatives. For references/audio/continuity/lora/
+   postprocess choose use, retain or not_applicable, with reasons and concrete bindings.
+   Do not use not_applicable to discard existing audio/references. Example structure:
+
+```json
+{
+  "schema": "capability-decisions/v1",
+  "discovery_sha256": "<reported digest>",
+  "jobs": {
+    "S01": {
+      "workflow": {"choice": "<actual workflow file>", "reason": "<why this graph fits>"},
+      "model": {"choice": "workflow_native", "reason": "<actual checkpoint/adapter compatibility>"},
+      "sampling": {"choice": "extended", "reason": "<actual branch/model/LoRA combination and tradeoff>"},
+      "references": {"choice": "use", "reason": "<actual references and roles>"},
+      "audio": {"choice": "use", "reason": "<actual audio source and route>"},
+      "continuity": {"choice": "use", "reason": "<actual anchor or explicit cut>"},
+      "lora": {"choice": "retain", "reason": "<approved or unchanged built-in baseline>"},
+      "postprocess": {"choice": "use", "reason": "<actual merge/subtitle/delivery requirements>"}
+    }
+  }
+}
+```
+
+5. Run `python scripts/h3av.py capability decisions-check --project PROJECT`. Fix real
+   issues, not hashes or status fields by hand. Config generation may add parameter
+   definitions: if it changes the inventory, rediscover, resolve and review again.
+   Build writes task/capability-execution-receipt.json with source/decision/compiled-file
+   hashes. Run checks that receipt. Official CLI always enforces the decision gate for
+   video execution; copy current build.py and run_all.py into legacy projects before
+   migrating them. Pure design/prompt delivery does not require GPU execution receipts.
+   Never fabricate historical decisions or user authorizations.
+
+### Sigma and model combinations
+
+ComfyUI's direct and extended scheduler paths are separate observed candidates; the
+shared control may also switch UNET/LoRA paths. Discovery exposes the actual node
+parameters, coupled controls and upstream model path for each branch. An inactive
+path is a derivation candidate, not an available independent Sigma toggle.
+For a deliberately coupled preset, prepare an explicit derived API graph with the
+chosen whole combination, then rediscover. Do not silently detach or toggle the
+shared control. The parameter ledger cannot switch controls; it only binds the
+already-selected path. Dynamic/static are artistic hypotheses until matched A/B
+renders establish their effects; keep model, LoRA, input, seed and engine evidence
+with the comparison. Tela native schedules are different candidates, not CF Sigma
+presets. Do not transfer CF node parameters into Tela.
+
+### Engineering references
+
+- [Kubernetes scheduling framework](https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/): filter feasibility before scoring preferences.
+- [pip dependency resolution](https://pip.pypa.io/en/stable/topics/dependency-resolution/): check dependency compatibility; no silent invalid combinations.
+- [OR-Tools CP-SAT](https://developers.google.com/optimization/cp/cp_solver): feasibility separate from optimization.
+- [OPA decision logs](https://www.openpolicyagent.org/docs/management-decision-logs): explicit decisions and policy trace.
+- [SLSA provenance](https://slsa.dev/spec/v1.0/provenance): bind build inputs and outputs with digests.
+- [ComfyUI custom sampler implementation](https://github.com/comfyanonymous/ComfyUI/blob/master/comfy_extras/nodes_custom_sampler.py): scheduler depends on model sampling.
+
+P0 is a deterministic scoped decision/consistency gate, not a complete constraint
+optimizer, security signature, GPU test, or visual quality validator. Dependency
+closure rejects infeasible chosen combinations; it does not yet backtrack across all
+alternative implementations. Existing LoRA authorization, model, workflow, runtime
+and independent review contracts remain authoritative. Unsupported plugin-specific
+parameter/LoRA payloads still require their specialized checks.
+
+构建末端再次检查真实逐 Job 图（含参数账本 Job 覆盖）：工作流、采样分支、Tela 模式与连续性硬条件必须一致。常见 ComfyUI LoraLoaderModelOnly/LoraLoader 及 Tela LoRA 字符串会沿实际输出路径核对启用文件与强度；除包内未改变的加速基线外，必须匹配已批准的 lora_decision.json，且真实权重存在。未识别的活动 LoRA Loader 不能假定已授权，需扩展专用绑定校验。该检查不替代元数据阅读、授权和真实生成验证。
+
+### P1: bounded implementation-combination search
+
+The project resolver now searches locally eligible implementation combinations instead
+of blocking immediately when the first priority candidate conflicts. Hard requests
+are searched before preferred/optional requests. Candidate-specific approval,
+same-Job dependency coverage, symmetric conflict checks and the effective capability
+identity of degraded candidates are enforced. It can omit a soft candidate to find
+a feasible combination, but the existing review gate still requires the director's
+explicit rationale where applicable. No dependency is silently inserted and no
+authorization is created. The deterministic budget is 20,000 candidate attempts;
+search_limit is unknown, not proof of infeasibility. Candidate order is a technical
+tie-breaker, not a visual score or a global quality/VRAM optimum. Alternatives in
+individual rows are not complete joint solutions.
+
+The execution receipt also binds existing project-local static media (and planned
+copy destinations using source bytes), excludes future segment outputs, and requires
+the selected workflow and execution-policy files. External media and future generated
+assets still depend on their specialized runtime checks. Hashing is streamed to avoid
+loading whole videos into memory. This is consistency checking, not signed provenance.
+
+Reference: [pip dependency resolver](https://pip.pypa.io/en/stable/topics/more-dependency-resolution/),
+[OR-Tools feasibility](https://developers.google.com/optimization/cp),
+[GitHub Actions Python testing](https://docs.github.com/en/actions/tutorials/build-and-test-code/python).
+CPU regression tests: `python -m unittest discover -s tests -p test_capability_combinations.py -v`.
+
+Receipt media checks use resolved local paths to exclude generated assets/segment
+outputs (including alias spellings such as ./segments/S01.mp4). Each compiled project
+variant contributes its static media inputs. The build hashes a planned copy from
+its source before writing, then run verifies the actual destination. An existing
+static input omitted from a receipt fails verification. Generated outputs can
+change without falsely invalidating the build. Regression command:
+`python -m unittest discover -s tests -p test_capability_receipt_media.py -v`.
+
+### P2: effective Job parameter compilation
+
+The model plan now feeds the actual parameter-ledger project/jobs layers before
+scene assembly. For Tela, an explicit standard profile clears a previous DWD
+adapter; explicit ledger overrides are preserved but cannot pretend to be a
+different registered checkpoint/quant/adapter. DWD sampler and step basis must
+match the selected adapter. CF does not import Tela sampler/quant values:
+a custom CF graph uses workflow_native, while an explicitly selected registered
+profile must prove its checkpoint/adapter on the selected output path.
+
+Each Job resolves parameters against its own prepared graph before any shared
+graph is mutated. Missing mappings for managed semantic execution parameters
+and conflicting mappings block rather than becoming ignored warnings.
+Discovery exposes each Job's effective parameters and effective workflow facts;
+build compares its final Job patch to discovery and stores the per-Job snapshot
+in the existing parameter-snapshot.json. No new director artifact is required.
+Native Tela mode derivation preserves mode-specific scheduler/LoRA/slots instead
+of copying Ref2VA overrides into FL2VA. The environment probe inspects compiled
+Job overrides including DWD Adapter and uses the exact pending graphs in an
+isolated shadow, not stale live workflow files. No downloads or engine switches.
+
+Tela compatibility source: [upstream CLI](https://github.com/sfumato-ai/tela/blob/main/docs/cli.md)
+and [upstream README](https://github.com/sfumato-ai/tela): INT8/BF16 supports fold,
+branch and ref; INT4/NVFP4 require compatible low-bit modes. VAE quantization is
+not the DiT precision. Other low-bit or unverified weight families retain the
+conservative existing policy. Static compilation and CPU tests do not establish
+GPU execution or visual superiority. Existing projects must rediscover/resolve
+and rebuild with the current template/Runner after this policy change.
+
+Regression: `python -m unittest discover -s tests -p test_effective_job.py -v`.
+
+### P3: target-platform candidate evidence
+
+After drafting the actual workflow and before final technical decisions, run:
+
+```bash
+python scripts/h3av.py capability platform --project PROJECT
+# ComfyUI: explicitly select the intended server when necessary
+python scripts/h3av.py capability platform --project PROJECT --base-url http://127.0.0.1:8188
+```
+
+This command recomputes static discovery and queries the selected instance, not a
+random available server. It outputs per-Job current combination requirements,
+workflow candidate platform results, registered model candidate joint status
+(static evidence plus platform evidence), route-match hints, and missing evidence.
+Exit codes: 0 selected Jobs passed these limited platform checks; 1 at least one
+selected Job has an observed blocker; 3 unknown. A report is advisory evidence,
+not a new registry or a hand-written required artifact. `--out` optionally writes
+it. Do not rank visual quality or automatically adopt an alternative profile:
+reselect, bind actual graph/parameters, then rediscover and resolve.
+
+CF checks the actual instance's GET /object_info (class types, exposed critical
+checkpoint/LoRA/encoder/VAE/sampler/scheduler COMBOs), and GET /system_stats
+(device/version/VRAM). These are submission-graph dependencies, including inactive
+branches that remain in the submitted graph. Media slots awaiting upload and
+dynamic output widgets are excluded from exact COMBO checks. Missing class/COMBO
+is an observed server exposure problem, not proof a file was never installed.
+An offline instance is unknown; AMD is not rejected merely for lacking CUDA.
+
+Tela reuses the executable/version and doctor probes and the existing model
+inventory, GPU support policy, quant-format map and VRAM guidance. Compare actual
+checkpoint, LoRA, base stack, adapter, quant and GPU requirements. Local doctor
+cannot certify a remote or differently launched serve instance. GPU support
+remains the package's policy (new upstream claims require separate verification).
+Free VRAM is transient evidence; no new automatic low-bit selection policy.
+
+The platform report is separate from the static discovery hash so a transient
+service outage/free-VRAM change does not invalidate artistic decisions. Static
+runtime requirements are included in discovery. For managed CF execution Runner
+queries its **actual connected** instance again and blocks observed missing
+classes/critical COMBOs; no /object_info is not a pass. Uncovered custom schema
+details remain unknown and need the actual server submission validator. Tela
+Runner checks the effective per-Job graphs including checkpoint/LoRA/Adapter.
+No downloads, engine switches, prompt rewrites, or quality promises.
+
+Sources: [ComfyUI server routes](https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx),
+[Tela CLI](https://github.com/sfumato-ai/tela/blob/main/docs/cli.md).
+CPU regression: `python -m unittest discover -s tests -p test_platform_readiness.py -v`.
+
+### P4: strategy comparison grounded in current Jobs
+
+Read [Generation Strategy Guide](../../references/generation-strategy-guide.md)
+along with the actual candidate inventory. `capability discover` now attaches
+`strategy_review` to each Job: actual sampling branch IDs and parameters,
+upstream model/LoRA loader paths, shared controls, registered model evidence,
+route-change or trial-only limits and a mode-specific question list. This is a
+projection of the existing facts, not a second registry or an aesthetic score.
+
+For axes listed in `strategy_review.required_comparisons`, add a
+`comparisons` object to the existing axis decision, keyed by the exact unselected
+candidate IDs. Example (only if this graph really exposes both branches):
+
+```json
+"sampling": {
+  "choice": "extended",
+  "reason": "Keep the approved active bundle; the intended movement is designed in the choreography.",
+  "comparisons": {
+    "direct": "Changes the model/LoRA path as well as scheduling; no matched render establishes a visual advantage."
+  }
+}
+```
+
+For the model axis, compare same-route alternatives that are not statically
+rejected, including documented-only trial candidates. Explain hard condition
+mismatches, platform blockers and evidence limits where relevant. Other routes
+remain visible but require new scope/conditions and a fresh resolution before use.
+The gate checks exact candidate coverage and nonempty reasons only; it cannot
+judge whether the reasons are aesthetically correct. No fabricated dynamic/static
+labels, arbitrary scores, or automatic graph switching. Existing approved
+configuration, LoRA policy, platform checks and independent AI review retain
+their authority. If there are no required alternative IDs, no extra comparison
+is required. Re-discover and re-review existing managed projects; do not copy old
+hashes forward. Pure design/prompt delivery remains outside the execution receipt gate.
+
+CPU regression: `python -m unittest discover -s tests -p test_generation_strategy.py -v`.
+
+### P5: acceptance boundaries
+
+A managed build/run binds both project-local execution copies (task/build.py and
+run_all.py) to the current package versions. The build refuses missing or stale
+copies instead of merely warning; receipt verification also checks actual bytes.
+Equivalent CRLF/LF copies are accepted at build, then bound byte-for-byte.
+Synchronize those two scripts explicitly before rebuilding; do not fabricate
+old decisions, disable gates, or overwrite project work. Managed CF builds no
+longer create an unreviewed automatic Tela view; legacy unmanaged export
+behavior is unchanged. The engine is locked, not an optimization fallback.
+
+See [P5 acceptance checklist](../../reports/p5-capability-acceptance.md).
+CPU fixture tests and the CI matrix are not GPU/visual validation. CI must
+report failures and skips; no release/final acceptance based on a test
+configuration file or a queued run.

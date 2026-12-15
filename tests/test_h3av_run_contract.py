@@ -30,7 +30,7 @@ def _project(tmp_path: Path) -> Path:
 def _patch_gates(monkeypatch):
     monkeypatch.setattr(h3av, "engine_policy_guard",
                         lambda root, allow_legacy: {"allowed": True})
-    monkeypatch.setattr(h3av, "capability_gate", lambda root: [])
+    monkeypatch.setattr(h3av, "capability_gate", lambda root, **kwargs: [])
     monkeypatch.setattr(h3av, "_gate_contract_check",
                         lambda *a, **k: ("PASS", [], [], {}))
     monkeypatch.setattr(h3av, "_gate_format_check",
@@ -110,12 +110,13 @@ def test_alternate_config_uses_its_own_capabilities(tmp_path, monkeypatch):
     view = {"mode": "dance", "engine": "tela", "continuity_capabilities": {"active": False}}
     (project / "project.alt.json").write_text(json.dumps(view), encoding="utf8")
     seen = []
-    monkeypatch.setattr(h3av, "capability_gate", lambda root, view: seen.append(view) or [])
+    monkeypatch.setattr(h3av, "capability_gate",
+                        lambda root, **kwargs: seen.append(kwargs) or [])
     args = _args(project)
     args.extra = ["--", "--config=project.alt.json"]
     args.preflight_only = True
     assert h3av.cmd_run(args) == 0
-    assert seen == [view]
+    assert seen == [{"runtime": True, "config": "project.alt.json"}]
 
 
 def test_managed_templates_check_skill_before_bootstrap(tmp_path):
@@ -136,3 +137,14 @@ def test_managed_templates_check_skill_before_bootstrap(tmp_path):
         assert result.returncode != 0
         assert "E_READING_RECEIPT_MISSING" in result.stdout
         assert not (project / ".venv").exists()
+
+
+def test_managed_run_does_not_invoke_runner_without_receipt(tmp_path, monkeypatch):
+    project = _project(tmp_path / "p")
+    (project / "run_all.py").write_text("# must not run\n", encoding="utf-8")
+    monkeypatch.setattr(h3av, "engine_policy_guard",
+                        lambda root, allow_legacy: {"allowed": True})
+    seen = []
+    monkeypatch.setattr(h3av, "_gate_run_tool", lambda *a, **k: seen.append(a))
+    assert h3av.cmd_run(_args(project)) == 1
+    assert not seen

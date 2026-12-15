@@ -3254,6 +3254,28 @@ def _model_plan_template_modes(root: Path, repo: Path) -> dict[str, str]:
         return {}
 
 
+def tela_mode_graph(mode: str, top_graph: dict, graphs: dict, cfg: dict, repo: Path) -> dict:
+    """Materialize one native mode without copying another mode's sampler/LoRA/slots."""
+    name = f"tela/workflow_tela_{mode}.api.json"
+    if name in graphs:
+        graph = json.loads(json.dumps(graphs[name]))
+        if _tela_graph_mode(graph) != mode:
+            raise BuildError(f"{name} 与声明的 {mode} 槽位不一致")
+    elif _tela_graph_mode(top_graph) == mode:
+        graph = json.loads(json.dumps(top_graph))
+    else:
+        graph = read_json(repo / "templates" / "tela" / TELA_VIDEO_MODES[mode], f"Tela {mode} 模板")
+        top_ins = top_graph["1"]["inputs"]
+        ins = graph["1"]["inputs"]
+        # Shared explicitly chosen base weights; a model-plan can override them
+        # per Job via the ledger. Only genuinely common output/runtime settings copy.
+        for key in ("checkpoint", "quant", "crf", "pix_fmt", "spark"):
+            if key in top_ins:
+                ins[key] = top_ins[key]
+    graph["1"]["inputs"].setdefault("lora", [])
+    return graph
+
+
 def stage_tela_native_modes(project: dict, root: Path, cfg: dict, graphs: dict,
                             writes: dict, repo: Path) -> list[str]:
     """原生 engine=tela 工程：按每个 Job 的 generation_strategy.mode 准备模板。
@@ -3295,7 +3317,7 @@ def stage_tela_native_modes(project: dict, root: Path, cfg: dict, graphs: dict,
                 modes_used.append(mode)
     default_mode = tela_mode_of(project)
     if not _tela_declared_mode(project) and modes_used:
-        default_mode = modes_used[0]
+        default_mode = mp_modes.get("__default__") or modes_used[0]
     if default_mode not in modes_used:
         modes_used.insert(0, default_mode)
 
@@ -3309,30 +3331,11 @@ def stage_tela_native_modes(project: dict, root: Path, cfg: dict, graphs: dict,
     tela = {"checkpoint": top_ins.get("checkpoint"), "quant": top_ins.get("quant")}
     if not tela["checkpoint"] or not tela["quant"]:
         raise BuildError("原生 Tela 工程缺少顶层模板的 checkpoint / quant，无法按 Job 切换生成模式")
-    wfs = [w for w in (cfg.get("workflows") or []) if isinstance(w, dict)]
-    overrides = ((wfs[0].get("set_inputs") or {}).get("1") or {}) if len(wfs) == 1 else {}
-    tpl_over = {k: v for k, v in overrides.items() if k not in ("checkpoint", "quant")}
-
     vid_by_mode: dict[str, tuple[dict, str]] = {}
     for mode in modes_used:
         name = f"tela/workflow_tela_{mode}.api.json"
-        if name in graphs:
-            graph = graphs[name]
-        elif mode == default_mode and top_graph and is_tela_template(top_graph) \
-                and _tela_graph_mode(top_graph) == mode:
-            graph = json.loads(json.dumps(top_graph))
-            graphs[name] = graph
-        else:
-            tpl = TELA_VIDEO_MODES[mode]
-            graph = read_json(repo / "templates" / "tela" / tpl, f"Tela 视频模板 {tpl}")
-            graphs[name] = graph
-        ins = graph.setdefault("1", {}).setdefault("inputs", {})
-        for k, v in tpl_over.items():
-            ins[k] = v
-        apply_tela_weight(graph, tela, tpl_over)
-        # 空 LoRA 是「这个 Job 不用 LoRA」的显式决策；模板没有 lora 槽时
-        # 参数账本会报 mapping field missing，Runner 也无法清掉预置 LoRA。
-        ins.setdefault("lora", [])
+        graph = tela_mode_graph(mode, top_graph, graphs, cfg, repo)
+        graphs[name] = graph
         writes[root / name] = dumps(graph)
         vid_by_mode[mode] = (graph, name)
 
@@ -3509,20 +3512,30 @@ def check_tela_models_before_writing(project: dict, repo: Path, root: Path, writ
     if not probe.is_file():
         raise BuildError(f"tela 任务缺少模型门禁探针: {probe}")
     cmd = [sys.executable, str(probe), "check", "--project"]
-    # Probe resolves workflow paths relative to --project's directory, so the
-    # temporary file must live in the task root (not the system temp dir).
-    tmp_project = root / ".tela-model-gate-project.json"
-    tmp_project.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
-    # The probe reads each scene's video_workflow from the project dir; stage
-    # only those workflow files from `writes` (no project.json/policy yet).
-    staged = []
-    for path, text in writes.items():
-        if path.suffix == ".json" and path.name != "project.json" \
-           and path.name != ".tela-model-gate-project.json" and not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8", newline="\n")
-            staged.append(path)
-    try:
+    # Probe an isolated shadow of the exact pending graphs; never read yesterday's
+    # workflow in place of a pending write, and never modify live files for dry-run.
+    with tempfile.TemporaryDirectory(prefix="h3av-tela-probe-") as tmp:
+        shadow = Path(tmp)
+        shadow_project = json.loads(json.dumps(project))
+        names = {}
+        def stage(obj, field):
+            value = obj.get(field)
+            if not value:
+                return
+            path = root / value
+            if value not in names:
+                name = f"workflow-{len(names)}.json"
+                names[value] = name
+                data = writes[path] if path in writes else path.read_text(encoding="utf-8-sig")
+                (shadow / name).write_text(data, encoding="utf-8")
+            obj[field] = names[value]
+        stage(shadow_project, "video_workflow")
+        if shadow_project.get("assets"):
+            stage(shadow_project, "image_workflow")
+        for sc in shadow_project.get("scenes") or []:
+            stage(sc, "video_workflow")
+        tmp_project = shadow / "project.json"
+        tmp_project.write_text(json.dumps(shadow_project, ensure_ascii=False), encoding="utf-8")
         cmd.append(str(tmp_project))
         # 本次 build 新生成的 policy 优先于磁盘上的旧 policy：否则 build 期门禁
         # 与真正写进工程的配置不是同一份。没有本次字段时再回落旧 policy / TELA_MODELS。
@@ -3556,10 +3569,6 @@ def check_tela_models_before_writing(project: dict, repo: Path, root: Path, writ
                 "按上面的缺失清单与下载命令在用户同意后安装；"
                 "或用 execution-policy.json 的 tela_models / tela_serve_args 指向正确目录与权重。"
                 "不生成一份看似完整但无法运行的任务。")
-    finally:
-        tmp_project.unlink(missing_ok=True)
-        for path in staged:
-            path.unlink(missing_ok=True)
 
 def engine_permit_gate(root: Path, engine: str) -> None:
     """构建层也要认引擎策略：直接执行 task/build.py 不能绕开退役。
@@ -3624,7 +3633,35 @@ def main() -> int:
                                    "--preflight-only"], cwd=root)
             if gate.returncode:
                 raise BuildError("Skill 编译条件未通过，按上方提示修复后重试")
+        decision_gate = None
+        if any((root / p).is_file() for p in ("project.manifest.json",
+                "task/capability-discovery.json", "task/capability-decisions.json", "task/capability-execution-receipt.json")):
+            sys.path.insert(0, str(find_skillpack_root(cfg) / "tools"))
+            import capability_decision as decision_gate
+            if (root / args.config).resolve() != (root / "task/build-config.json").resolve():
+                raise BuildError("DICI decisions require task/build-config.json")
+            issues = decision_gate.verify(root)
+            if issues:
+                raise BuildError("\n".join(issues))
 
+        # Resolve model bindings before assembly, otherwise workflow/first_frame/last_frame
+        # from model-plan arrive after project.scenes has already been frozen.
+        mp_res = None
+        model_plan_path = root / "task" / "model-plan.json"
+        if model_plan_path.is_file():
+            repo = find_skillpack_root(cfg)
+            mp = load_repo_module(repo, "model_plan")
+            try:
+                mp_cat = mp.load_catalog(repo)
+                mp_issues = mp.catalog_errors(mp_cat)
+                if mp_issues:
+                    raise BuildError("模型方案目录不成立：" + json.dumps(mp_issues, ensure_ascii=False))
+                mp_res = mp.resolve_plan(mp.read_json(model_plan_path), mp_cat,
+                                         engine=_declared or None,
+                                         scene_ids=[str(s.get("id")) for s in load_scene_sources(cfg, root)])
+                cfg = mp.apply_to_build_config(cfg, mp_res)
+            except Exception as exc:
+                raise BuildError(f"model-plan 校验/绑定失败：{exc}") from exc
         graphs, writes, notes = prepare_workflows(cfg, root)
         scenes = assemble_scenes(cfg, root)
         route = resolve_engine_route(cfg, root)
@@ -3771,25 +3808,9 @@ def main() -> int:
         # 项目锁引擎，不锁模型：AI 在 task/model-plan.json 里按 Job 选 Profile；这里只做
         # 确定性校验并把 checkpoint / quant / adapter / sampler 合并进参数账本。
         repo = find_skillpack_root(cfg)
-        model_plan_path = root / "task" / "model-plan.json"
-        if model_plan_path.is_file():
-            mp = load_repo_module(repo, "model_plan")
-            try:
-                mp_doc = mp.read_json(model_plan_path)
-                mp_cat = mp.load_catalog(repo)
-                mp_issues = mp.catalog_errors(mp_cat)
-                if mp_issues:
-                    raise BuildError("模型方案目录不成立：\n"
-                                     + "\n".join(f"  [{i['code']}] {i['where']}: {i['message']}"
-                                                 for i in mp_issues))
-                mp_res = mp.resolve_plan(
-                    mp_doc, mp_cat, engine=engine_name,
-                    scene_ids=[str(sc.get("id")) for sc in (project.get("scenes") or [])])
-            except Exception as exc:
-                if isinstance(exc, BuildError):
-                    raise
-                raise BuildError(f"model-plan 校验失败：{exc}") from exc
-            cfg = mp.apply_to_build_config(cfg, mp_res)
+        if mp_res is not None:
+            if mp_res["engine"] != engine_name:
+                raise BuildError("model-plan 与实际引擎不一致")
             writes[root / "model-plan-resolution.json"] = dumps(mp_res)
             project["model_plan"] = {
                 "file": "model-plan-resolution.json",
@@ -3829,36 +3850,58 @@ def main() -> int:
         seg_with = 0
         if isinstance(ledger_cfg, dict):
             pl = load_skill_module(cfg, "parameter_ledger")
-            resolved = pl.resolve(ledger_cfg, engine_name, graph=wf_graph)
-            issues = pl.verify(resolved, wf_graph, engine_name)
-            errs = [i for i in issues if i["level"] == "error"]
-            if errs:
-                raise BuildError("参数账本校验失败：\n"
-                                 + "\n".join(f"  [{i['code']}] {i['message']}" for i in errs))
-            changed = pl.apply_to_graph(resolved, wf_graph, engine_name)
-            if changed and wf_name:
+            ej = load_skill_module(cfg, "effective_job")
+            job_snapshots = {}
+            # Resolve all Jobs before mutating any shared/base graph.
+            for sc in project.get("scenes") or []:
+                jid = str(sc.get("id"))
+                job_wf = sc.get("video_workflow") or wf_name
+                job_graph = graphs.get(job_wf)
+                if job_graph is None and job_wf and job_wf != wf_name:
+                    job_graph = read_json(root / job_wf, f"段 {jid} 的工作流")
+                try:
+                    compiled = ej.compile_job(pl, ledger_cfg, engine_name, jid, job_graph,
+                                              strict=decision_gate is not None)
+                    profile = ((mp_res.get("jobs") or {}).get(jid) or mp_res.get("project_default")) if mp_res else None
+                    if engine_name == "tela":
+                        binding_issues = ej.tela_profile_errors(profile, compiled["graph"])
+                        if binding_issues:
+                            raise ValueError("; ".join(binding_issues))
+                except Exception as exc:
+                    raise BuildError(f"段 {jid} ({job_wf}) 参数编译失败：{exc}") from exc
+                sc_params = compiled["parameters"]
+                if sc_params:
+                    sc["parameters"] = sc_params
+                    seg_with += 1
+                else:
+                    sc.pop("parameters", None)
+                job_snapshots[jid] = {"workflow": job_wf, "parameters": sc_params,
+                                      "effective_sha256": ej.effective_fingerprint(sc_params),
+                                      "issues": compiled["issues"]}
+            try:
+                base_parameters = ej.compile_job(pl, ledger_cfg, engine_name, None, wf_graph,
+                                                 strict=decision_gate is not None)
+            except Exception as exc:
+                raise BuildError(f"项目默认参数编译失败：{exc}") from exc
+            resolved, issues = base_parameters["resolved"], base_parameters["issues"]
+            new_graph = base_parameters["graph"]
+            changed = [f"{row['mapping']['node']}.{row['mapping']['field']}"
+                       for row in base_parameters["parameters"].values()
+                       if wf_graph[str(row["mapping"]["node"])]["inputs"][row["mapping"]["field"]] != row["value"]]
+            if new_graph != wf_graph and wf_name:
+                wf_graph.clear()
+                wf_graph.update(new_graph)
                 writes[root / wf_name] = dumps(wf_graph)
                 for wf in cfg.get("workflows") or []:
                     if wf.get("file") == wf_name:
                         for alias in wf.get("aliases") or []:
                             writes[root / alias] = dumps(wf_graph)
-            # 段级（Job 层）覆盖：每段一份生效参数，Runner 提交前落到该段工作流副本
-            for sc in project.get("scenes") or []:
-                job_workflow = sc.get("video_workflow") or wf_name
-                job_graph = graphs.get(job_workflow)
-                if job_graph is None:
-                    job_graph = (read_json(root / job_workflow, f"段 {sc.get('id')} 的工作流")
-                                 if job_workflow and job_workflow != wf_name else wf_graph)
-                rj = pl.resolve(ledger_cfg, engine_name, job_id=sc.get("id"), graph=job_graph)
-                errors = [issue["message"] for issue in pl.verify(rj, job_graph, engine_name)
-                          if issue["level"] == "error"]
-                if errors:
-                    raise BuildError(f"段 {sc.get('id')} 参数无法应用于 {job_workflow}：" + "、".join(errors))
-                sc_params = scene_param_block(rj.get("params") or {})
-                if sc_params:
-                    sc["parameters"] = sc_params
-                    seg_with += 1
+            if engine_name == "tela":
+                ins = wf_graph["1"]["inputs"]
+                project["tela_checkpoint"] = ins.get("checkpoint")
+                project["tela_quant"] = ins.get("quant")
             snap = pl.snapshot(resolved, engine_name, issues=issues, changed=changed)
+            snap["jobs"] = job_snapshots
             writes[root / "parameter-snapshot.json"] = dumps(snap)
             project["parameter_snapshot"] = {
                 "file": "parameter-snapshot.json",
@@ -3936,7 +3979,9 @@ def main() -> int:
 
         # ComfyUI 工程：本机装了 Tela 就顺带把 Tela 方案补齐，产出同时兼容两种引擎。
         tela_view = None
-        if project.get("engine") != "tela":
+        if project.get("engine") != "tela" and decision_gate is None:
+            # Legacy, unmanaged export only. A managed DICI project is locked to
+            # its selected engine; do not emit an unreviewed alternate engine view.
             pack = find_skillpack_root(cfg)
             tela_probe = probe_tela_available(pack)
             if tela_probe.get("ok"):
@@ -4027,6 +4072,14 @@ def main() -> int:
         writes[root / cfg.get("prompts_merged_file", "全部提示词合并.md")] = "\n\n---\n\n".join(
             f"## {s['id']} · {s['seconds']:g}s\n\n{s['prompt']}" for s in scenes)
 
+        if decision_gate is not None:
+            issues = decision_gate.check_compiled(root, project, graphs, writes)
+            if issues:
+                raise BuildError("\n".join(issues))
+            try:
+                writes[root / decision_gate.RECEIPT] = dumps(decision_gate.make_receipt(root, writes, graphs, copies))
+            except Exception as exc:
+                raise BuildError(f"capability execution receipt: {exc}") from exc
         for n in notes:
             print("  note: " + n)
         check_tela_models_before_writing(project, find_skillpack_root(cfg), root, writes)

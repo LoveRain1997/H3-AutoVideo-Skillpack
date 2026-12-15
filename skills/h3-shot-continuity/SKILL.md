@@ -62,7 +62,7 @@ Rules:
 1. Probe duration, resolution and frame count.
 2. Run scene detection, but treat it as a hint: same-background cuts can score low.
 3. Build a 0.5s contact sheet and a 1s contact sheet. Check whether each cut reads as camera change or scene change.
-4. Count actual visible body-state changes against the `tempo_contract`. If the design says 16 events but the screen shows 8, fix shot length, cut position or support changes; do not add `fast` or `real-time` adjectives.
+4. Compare the rendered movement and timing with the complete choreography and the intended music accents. Judge meaningful body-state changes, deliberately sustained motion and stillness in context; do not use event counts or adjectives as a quality verdict.
 
 ## Segment seams
 

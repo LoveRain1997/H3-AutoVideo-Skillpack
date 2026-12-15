@@ -47,16 +47,5 @@ class ImageTaskContractTests(unittest.TestCase):
         for name in self.contract.REQUIRED_METHODS:
             self.assertTrue(callable(getattr(client, name, None)), name)
 
-    def test_launcher_picks_the_engine_from_project_config(self):
-        """两套实现可以都在 launcher 里（单文件部署要求），但选谁是工程声明的，不是写死的。"""
-        src = LAUNCHER.read_text(encoding="utf-8")
-        self.assertIn("/prompt", src)                     # 自带 ComfyUI 实现
-        self.assertIn("def image_engine_of", src)          # 引擎判定是一个函数
-        self.assertIn('ig.get("engine")', src)             # 判定读工程配置
-        self.assertIn("def resolve_image_client", src)     # 造客户端也只有这一个入口
-        # 默认仍是 ComfyUI：没声明引擎时不能被悄悄判成 tela
-        self.assertIn('return declared if declared in ("comfyui", "tela") else "comfyui"', src)
-
-
 if __name__ == "__main__":
     unittest.main()

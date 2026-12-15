@@ -56,12 +56,11 @@ class DanceShotContract(unittest.TestCase):
     def test_dance_prompt_without_storyboard_is_blocked(self):
         self.assertIn("E_SHOT_DESIGN_MISSING", self.codes("[Shot 1]\nbody\n"))
 
-    def test_segment_cannot_claim_no_cut_when_storyboard_has_two_shots(self):
+    def test_actual_shot_count_must_match_storyboard(self):
         self.storyboard(2)
         codes = self.codes(
             "[Shot 1]\nbody\nNo cut inside this segment; hold to the end.\n")
         self.assertIn("E_SHOT_COUNT", codes)
-        self.assertIn("E_SHOT_CONTRADICTION", codes)
 
     def test_first_shot_must_not_carry_a_timestamp(self):
         self.storyboard(2)
@@ -76,6 +75,11 @@ class DanceShotContract(unittest.TestCase):
             "[Shot 1]\nbody\n[Shot 2] 00:02.500–00:05.000 hands.\n")
         self.assertIn("E_SHOT_SYNTAX", codes)
 
+    def test_prose_quotation_is_not_a_shot_contract(self):
+        self.storyboard(2)
+        self.assertEqual(self.codes('[Shot 1]\nA sign reads "No cut inside this segment".\n'
+                                    '[Shot 2] At 00:02.500, cut to the hands.\n'), [])
+
     def test_two_matching_shots_pass(self):
         self.storyboard(2)
         self.assertEqual(self.codes(
@@ -85,7 +89,7 @@ class DanceShotContract(unittest.TestCase):
 
 @unittest.skipIf(jsonschema is None, "jsonschema not installed")
 class SingleTakeReason(unittest.TestCase):
-    def test_one_shot_segment_requires_a_reason(self):
+    def test_single_take_needs_no_fixed_prose_reason(self):
         schema = json.loads((REPO / "dance-quality-system" / "schemas" /
                              "storyboard.schema.json").read_text(encoding="utf-8"))
         example = json.loads((REPO / "dance-quality-system" / "examples" /
@@ -99,12 +103,8 @@ class SingleTakeReason(unittest.TestCase):
                 "shots": [shot],
             }],
         }
-        with self.assertRaises(jsonschema.ValidationError) as ctx:
-            jsonschema.validate(base, schema)
-        self.assertIn("single_take_reason", str(ctx.exception))
-
-        base["segments"][0]["single_take_reason"] = (
-            "One continuous take: the sleeve crosses the lens and hides the cut.")
+        jsonschema.validate(base, schema)
+        base["segments"][0]["single_take_reason"] = "凝视"
         jsonschema.validate(base, schema)
 
 
