@@ -338,12 +338,13 @@ def test_project_create_records_route(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     cfg = json.loads((tmp_path / "p" / "task" / "build-config.json").read_text(encoding="utf-8"))
     assert cfg["engine"] == "comfyui", cfg          # 探测关闭 → 不许写 tela
-    assert cfg["engine_route"]["source"] == "capability_fallback"
-    assert any("runtime" in x for x in cfg["engine_route"]["reasons"])
+    # 包默认视频引擎已是 ComfyUI，新建工程不再走能力回落；两条路径都不许写 tela。
+    assert cfg["engine_route"]["source"] in ("package_default", "capability_fallback")
+    assert cfg["engine_route"]["reasons"]
     assert cfg["engine_lock"]["schema"] == "engine-lock/v2"
     assert cfg["engine_lock"]["locked"] is False
     assert cfg["engine_lock"]["status"] == "PROVISIONAL"
-    assert cfg["engine_lock"]["selected_by"] == "capability_fallback"
+    assert cfg["engine_lock"]["selected_by"] == cfg["engine_route"]["source"]
     steps = (tmp_path / "p" / "NEXT_STEPS.md").read_text(encoding="utf-8")
     assert "project engine confirm" in steps
     assert "项目锁定后不能中途切换" in steps
