@@ -1,0 +1,25 @@
+{
+  "_note": "Workflow Resolver 请求示例。按项目实际填 engine_lock / capabilities / model.profile_id。",
+  "project": {
+    "engine_lock": "comfyui"
+  },
+  "director_requirements": {
+    "required_capabilities": ["video.h3.ref2va"],
+    "optional_capabilities": []
+  },
+  "model": {
+    "profile_id": "h3-ref2va-int8"
+  },
+  "execution": {
+    "strategy_id": "independent_segment_generation"
+  },
+  "selection": {
+    "preferred_profile_id": null,
+    "required_evidence": {
+      "static_analysis": "static_verified",
+      "build": "unknown",
+      "runtime": "unknown",
+      "visual": "unknown"
+    }
+  }
+}

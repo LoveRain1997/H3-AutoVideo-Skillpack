@@ -233,19 +233,52 @@
         "binding": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["field"],
+          "anyOf": [
+            {
+              "description": "旧式精确节点绑定：node_id + field（受 expected_artifact_sha256 约束）",
+              "required": ["node_id", "field"],
+              "properties": {
+                "node_id": { "type": ["string", "integer"] },
+                "field": { "type": "string", "minLength": 1 }
+              }
+            },
+            {
+              "description": "新式结构定位：artifact_ref + locator.node_type + locator.field",
+              "required": ["artifact_ref", "locator"],
+              "properties": {
+                "artifact_ref": {
+                  "type": "string",
+                  "enum": ["source", "executable"],
+                  "description": "必须指向 artifacts 中真实存在的产物"
+                },
+                "locator": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["node_type", "field"],
+                  "properties": {
+                    "node_type": { "type": "string", "minLength": 1 },
+                    "field": { "type": "string", "minLength": 1 },
+                    "node_id": { "type": ["string", "integer"] },
+                    "structural_path": { "type": "string", "description": "可选的唯一结构路径" }
+                  }
+                }
+              }
+            }
+          ],
           "properties": {
-            "artifact_ref": { "type": "string", "description": "指向 artifacts 中的 source/executable" },
+            "artifact_ref": { "type": "string", "enum": ["source", "executable"] },
             "locator": {
               "type": "object",
               "additionalProperties": false,
+              "required": ["node_type", "field"],
               "properties": {
+                "node_type": { "type": "string", "minLength": 1 },
+                "field": { "type": "string", "minLength": 1 },
                 "node_id": { "type": ["string", "integer"] },
-                "node_type": { "type": "string", "description": "结构定位，重编号后仍可重定位" },
-                "field": { "type": "string" }
+                "structural_path": { "type": "string" }
               }
             },
-            "node_id": { "type": ["string", "integer"], "description": "向后兼容：旧式精确节点定位" },
+            "node_id": { "type": ["string", "integer"] },
             "field": { "type": "string" },
             "expected_artifact_sha256": {
               "type": ["string", "null"],

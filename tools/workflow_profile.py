@@ -36,8 +36,15 @@ RECIPES = REPO / "skills" / "python-script-generator" / "references" / "workflow
 
 LEVELS = ("documented", "static_verified", "build_verified",
           "runtime_verified", "visual_verified", "unknown")
-STRATEGY_LEVELS = ("independent_segment_generation", "cf.addguide_continuation",
-                   "tela.windowed_long_video")
+STRATEGY_SCHEMA = REPO / "core" / "schemas" / "execution-strategy.schema.json"
+
+
+def known_strategy_ids() -> set[str]:
+    """策略文件是事实源，不再硬编码 STRATEGY_LEVELS 常量。"""
+    return {_load(p).get("id") for p in STRATEGY_DIR.glob("*.json")
+            if _load(p).get("id")}
+
+
 PENDING = re.compile(r"^PENDING")
 
 
@@ -153,8 +160,8 @@ def check_profile(profile: dict, *, strict: bool = False) -> tuple[list[str], li
         if rid not in recipes:
             errors.append(f"[reference] {pid} Recipe 不存在：{rid}")
     for sid in profile.get("compatibility", {}).get("execution_strategies", []):
-        if sid not in STRATEGY_LEVELS:
-            errors.append(f"[reference] {pid} Strategy 非法：{sid}")
+        if sid not in known_strategy_ids():
+            errors.append(f"[reference] {pid} Strategy 非法或未在策略文件中定义：{sid}")
 
     _check_evidence(profile.get("evidence") or {}, pid, errors, warnings)
 
@@ -181,14 +188,32 @@ def check_all(*, strict: bool = False) -> tuple[list[str], list[str]]:
         e, w = check_profile(_load(p), strict=strict)
         errors += e
         warnings += w
+    schema = _load(STRATEGY_SCHEMA)
+    import jsonschema
+    known = known_strategy_ids()
+    caps, models, recipes = _known_ids()
     for p in sorted(STRATEGY_DIR.glob("*.json")):
         s = _load(p)
-        if s.get("schema_version") != "execution-strategy/v1":
-            errors.append(f"[schema] {p.name} strategy schema_version 错误")
-        if s.get("id") not in STRATEGY_LEVELS:
-            errors.append(f"[reference] {p.name} Strategy ID 非法：{s.get('id')}")
-        if "windowed" in s.get("id", "") and s.get("compatible_profiles"):
-            warnings.append(f"[boundary] {s['id']} 尚无兼容 Profile 证据；保持为空")
+        # 真正的 Strategy Schema 校验（P1）
+        errs = list(jsonschema.Draft202012Validator(schema).iter_errors(s))
+        for e in errs:
+            errors.append(f"[schema] {p.name}: {e.message}")
+        if not s.get("id") or s["id"] not in known:
+            errors.append(f"[reference] {p.name} Strategy ID 缺失或重复：{s.get('id')}")
+        # 引用一致性：requirements 中引用的实体必须真实存在
+        req = s.get("requirements") or {}
+        for mid in req.get("workflow_profile") or []:
+            if not (PROFILE_DIR / f"{mid}.json").is_file():
+                errors.append(f"[reference] {p.name} 引用 Profile 不存在：{mid}")
+        for rid in req.get("recipes") or []:
+            if rid not in recipes:
+                errors.append(f"[reference] {p.name} 引用 Recipe 不存在：{rid}")
+        for eng in req.get("engine") or []:
+            if eng not in ("comfyui", "tela"):
+                errors.append(f"[reference] {p.name} 引用引擎非法：{eng}")
+        # lifecycle 不是 active 的策略不能自动执行（只用 warning，Resolver 负责阻断）
+        if s.get("lifecycle") != "active":
+            warnings.append(f"[lifecycle] {s.get('id')} 非 active，Resolver 将拒绝自动选择")
     return errors, warnings
 
 

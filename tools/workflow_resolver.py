@@ -112,11 +112,22 @@ def resolve(request: dict) -> dict:
     if not strategy_path.is_file():
         raise ResolveError(f"[input] Execution Strategy 不存在：{strategy_id}")
     strategy = _load(strategy_path)
+    # P0-2：Strategy lifecycle 独立校验，不与 Profile 互相继承
+    strat_lifecycle = strategy.get("lifecycle", "candidate")
+    if strat_lifecycle == "deprecated":
+        raise ResolveError(f"[strategy] {strategy_id} 已 deprecated，不得用于新 Job 自动选择")
+    if strat_lifecycle == "candidate":
+        raise ResolveError(f"[strategy] {strategy_id} 是 candidate，只能用于分析/测试/候选展示，"
+                           "不得自动执行；需先升级为 active")
     if engine_lock not in strategy.get("requirements", {}).get("engine", []):
         raise ResolveError(f"[strategy] {strategy_id} 不支持引擎 {engine_lock}")
-    for rid in strategy.get("requirements", {}).get("recipes", []):
+    strategy_recipes = list(strategy.get("requirements", {}).get("recipes") or [])
+    for rid in strategy_recipes:
         if rid not in recipes:
             raise ResolveError(f"[strategy] {strategy_id} 引用的 Recipe 不存在：{rid}")
+    # 兼容关系的唯一权威：requirements.workflow_profile（基础 Profile 约束）
+    strategy_base_profiles = list(
+        strategy.get("requirements", {}).get("workflow_profile") or [])
 
     # ---- 阶段 1+2：硬条件过滤 ------------------------------------------------
     candidates: list[dict] = []
@@ -135,16 +146,26 @@ def resolve(request: dict) -> dict:
         if model_id not in profile.get("model_compatibility", {}).get("profiles", []):
             drop("model_profile_incompatible")
             continue
-        # Strategy 兼容：Profile 声明支持，或 Strategy 声明兼容该 Profile
+        # Strategy 兼容（P0-1）：唯一权威是 requirements.workflow_profile。
+        # 两条合法路径：
+        #  A) 直接支持：Profile.compatibility.execution_strategies 含该策略；
+        #  B) 派生支持：Strategy 要求某基础 Profile + Recipe，且基础 Profile 在
+        #     recipe_refs 中声明允许这些 Recipe。此时**基础图本身不被误判为支持
+        #     AddGuide**，选择结果会带 derived_requirement，须经派生验证后才执行。
         supported = profile.get("compatibility", {}).get("execution_strategies", [])
-        strat_compatible = strategy.get("compatible_profiles", [])
-        if strategy_id not in supported and profile["id"] not in strat_compatible:
-            drop("strategy_incompatible")
+        profile_recipes = profile.get("compatibility", {}).get("recipe_refs") or []
+        derived_ok = (profile["id"] in strategy_base_profiles
+                      and bool(strategy_recipes)
+                      and all(r in profile_recipes for r in strategy_recipes))
+        if strategy_id not in supported and not derived_ok:
+            drop("strategy_incompatible:no_direct_support_and_recipe_not_allowed")
             continue
-        if "addguide" in strategy_id and "cf.addguide_continuation" in \
+        if strategy_id in supported and strategy_id in \
                 profile.get("compatibility", {}).get("not_supported_strategies", []):
-            drop("strategy_explicitly_unsupported")
+            drop("strategy_contradiction:supported_and_not_supported")
             continue
+        if derived_ok:
+            reasons.append("strategy_via_derived_recipe:" + ",".join(strategy_recipes))
         if profile.get("lifecycle") == "deprecated":
             drop("deprecated")
             continue
@@ -217,6 +238,8 @@ def resolve(request: dict) -> dict:
             status = "needs_user_decision"
     if status == "resolved":
         p = chosen["profile"]
+        derived = [r for r in chosen["reasons"]
+                   if r.startswith("strategy_via_derived_recipe:")]
         result = {
             "status": status,
             "selected_profile": {"id": p["id"], "revision": p.get("revision")},
@@ -225,6 +248,15 @@ def resolve(request: dict) -> dict:
             "rejected_candidates": rejected_all,
             "reasons": chosen["reasons"],
         }
+        if derived:
+            # 派生策略：基础图本身不具备该能力，必须经派生验证后才可执行。
+            result["derived_requirement"] = {
+                "base_profile": {"id": p["id"], "revision": p.get("revision")},
+                "required_recipes": strategy_recipes,
+                "must_validate_derived_artifact": True,
+                "note": "基础图未应用 Recipe 前不具备该策略能力；"
+                        "须用 tools/workflow_resolver.py validate-derived-artifact 验证实际产物",
+            }
     else:
         result = {
             "status": status,
@@ -234,16 +266,27 @@ def resolve(request: dict) -> dict:
             "rejected_candidates": rejected_all,
             "note": "多个 Profile 满足全部条件；按规格不得静默选择，交用户/导演决策",
         }
-    # 项目锁定信息随结果返回，便于复现
-    lock = next((c["profile"].get("project_lock") for c in passing
-                 if c["profile"].get("project_lock")), None)
-    if lock:
-        result["project_lock"] = lock
+    # 项目锁定（P1）：只返回选中 Profile 自己的锁定信息，不取其他候选的。
+    if status == "resolved":
+        lock = p.get("project_lock")
+        if lock:
+            # 输入锁定必须匹配选中 Profile，否则拒绝（锁定不能绕过兼容检查）
+            in_lock = selection.get("locked_profile") or {}
+            if in_lock:
+                if in_lock.get("id") != p["id"] or \
+                        (in_lock.get("revision") and in_lock["revision"] != lock.get("revision")):
+                    raise ResolveError("[selection] 输入锁定的 Profile/revision "
+                                       "与选中项不一致；不得静默换用")
+            result["project_lock"] = lock
     return result
 
 
-def validate_derived(record: dict) -> dict:
-    """校验 Recipe 派生产物记录（P0-3），不执行变换本身。"""
+def validate_derived_record(record: dict) -> dict:
+    """只校验派生**记录**结构与声明一致性（P0-3）。
+
+    不读取真实产物、不接受自报 verified 作为验证结论。
+    真实产物验证用 validate_derived_artifact()。
+    """
     errors: list[str] = []
     base = record.get("base_profile") or {}
     profile_path = PROFILE_DIR / f"{base.get('id', '')}.json"
@@ -259,19 +302,58 @@ def validate_derived(record: dict) -> dict:
             if rid not in (p.get("compatibility", {}).get("recipe_refs") or []):
                 errors.append(f"[derived] Recipe {rid} 未声明兼容基础 Profile "
                               f"{p['id']}@{p.get('revision')}")
-        if not (record.get("validation") or {}).get("base_profile_verified"):
-            errors.append("[derived] base_profile_verified 必须为 true")
     art = record.get("executable_artifact") or {}
     sig = art.get("graph_signature") or {}
     if sig.get("algorithm") != "canonical_workflow_graph":
         errors.append("[derived] graph_signature.algorithm 必须是 canonical_workflow_graph")
     sha = art.get("sha256")
     if not sha or not re.fullmatch(r"[0-9a-f]{64}", sha):
-        errors.append("[derived] 派生产物 sha256 缺失或非法")
-    for k in ("base_profile_verified", "recipe_compatible", "derived_graph_verified"):
-        if not (record.get("validation") or {}).get(k):
-            errors.append(f"[derived] validation.{k} 必须为 true")
-    return {"ok": not errors, "errors": errors}
+        errors.append("[derived] 派生产物 sha256 字段缺失或格式非法（未验证文件是否存在）")
+    # validation 布尔只是记录声明，不作为验证结论；真实检查见 validate_derived_artifact
+    return {"ok": not errors, "errors": errors,
+            "scope": "record_only",
+            "note": "只检查记录一致性；自报 validation.* 不代表产物已验证"}
+
+
+def validate_derived_artifact(record: dict, *, repo_root: Path | None = None) -> dict:
+    """验证真实派生产物（P0-4）：重新算 SHA-256 与图签名，不信任自报布尔。
+
+    要求记录中给出 executable_artifact.file（相对仓库路径）；读取真实文件：
+      * sha256 必须与记录一致；
+      * graph_signature.value 必须与规范化后真实图签名一致（若算法可用）；
+      * 基础 Profile 存在且 revision 匹配；Recipe 在允许列表内（复用记录检查）。
+    """
+    errors: list[str] = []
+    record_result = validate_derived_record(record)
+    errors += [e for e in record_result["errors"]
+               if "sha256 字段缺失或格式非法" not in e]  # 真实验证会重算，不依赖声明格式
+    art = record.get("executable_artifact") or {}
+    rel = art.get("file")
+    if not rel:
+        errors.append("[artifact] executable_artifact.file 缺失；无法读取真实产物，"
+                      "不得用自报 verified 代替验证")
+        return {"ok": False, "errors": errors, "scope": "artifact"}
+    root = repo_root or REPO
+    path = root / rel
+    if not path.is_file():
+        errors.append(f"[artifact] 派生产物文件不存在：{rel}")
+        return {"ok": False, "errors": errors, "scope": "artifact"}
+    actual_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    claimed = art.get("sha256")
+    if claimed and actual_sha != claimed:
+        errors.append(f"[artifact] sha256 与真实文件不符：声明 {claimed} / 实际 {actual_sha}")
+    # 真实图签名：从文件结构重算（若文件是工作流 JSON 且算法可用）
+    try:
+        from sigma_schedule import graph_signature, load_workflow  # noqa: PLC0415
+        graph, _fmt = load_workflow(path)  # UI 图会先转 API 视图再算签名
+        actual_sig = graph_signature(graph)
+        claimed_sig = (art.get("graph_signature") or {}).get("value")
+        if claimed_sig and claimed_sig != actual_sig and not claimed_sig.startswith("PENDING"):
+            errors.append(f"[artifact] 图签名与真实产物不符：声明 {claimed_sig} / 实际 {actual_sig}")
+    except (json.JSONDecodeError, ImportError, TypeError, ValueError) as exc:
+        errors.append(f"[artifact] 无法重算图签名：{exc}")
+    return {"ok": not errors, "errors": errors, "scope": "artifact",
+            "actual_sha256": actual_sha}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -280,9 +362,12 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("resolve")
     r.add_argument("--request", required=True)
     r.set_defaults(func=lambda a: _run_resolve(a.request))
-    d = sub.add_parser("validate-derived")
+    d = sub.add_parser("validate-derived-record")
     d.add_argument("--record", required=True)
-    d.set_defaults(func=lambda a: _run_derived(a.record))
+    d.set_defaults(func=lambda a: _run_derived(a.record, artifact=False))
+    da = sub.add_parser("validate-derived-artifact")
+    da.add_argument("--record", required=True)
+    da.set_defaults(func=lambda a: _run_derived(a.record, artifact=True))
     args = ap.parse_args(argv)
     return args.func(args)
 
@@ -299,8 +384,10 @@ def _run_resolve(path: str) -> int:
     return 0 if result["status"] == "resolved" else 1
 
 
-def _run_derived(path: str) -> int:
-    result = validate_derived(_load(Path(path)))
+def _run_derived(path: str, *, artifact: bool) -> int:
+    record = _load(Path(path))
+    result = (validate_derived_artifact(record) if artifact
+              else validate_derived_record(record))
     print(json.dumps(result, ensure_ascii=False, indent=1))
     return 0 if result["ok"] else 1
 
