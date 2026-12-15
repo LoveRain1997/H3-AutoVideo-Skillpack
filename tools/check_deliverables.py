@@ -163,6 +163,11 @@ def schema_check(path: Path, schema_rel: str | None) -> tuple[str, list[dict]]:
     validator = jsonschema.Draft202012Validator(schema)
     errors = sorted(validator.iter_errors(instance),
                     key=lambda e: (list(e.absolute_path), list(e.absolute_schema_path)))
+    if not errors and schema_rel == "schemas/drama-plan-v2.schema.json":
+        from drama_timeline import timeline_errors
+        conflicts = timeline_errors(instance)
+        if conflicts:
+            return "INVALID", conflicts
     if not errors:
         return "VALID", []
     rows = []

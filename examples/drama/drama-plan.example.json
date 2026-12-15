@@ -279,7 +279,7 @@
             "props": [],
             "camera": {},
             "world": {},
-            "prompt_anchor": "Opening: CHAR-A behind the table, CHAR-B entering the doorway, folder at centre.",
+            "prompt_anchor": "Opening: CHAR-A behind the table, CHAR-B at the doorway beside the desk, one hand already touching the closed folder on the near edge.",
             "audio": {
               "voice_state": "no one speaking; room tone only",
               "ambience": "lamp hum and street noise already running",
@@ -477,7 +477,7 @@
             "start": 0.0,
             "end": 3.1,
             "character_id": "CHAR-B",
-            "action": "将文件推到桌面中央"
+            "action": "手从靠门一侧的桌沿将文件推到桌面中央，俯身时另一手压住椅背，椅架受力轻响"
           }
         ],
         "performance_events": [
@@ -497,7 +497,7 @@
             "visible_behavior": "失语，喉结动了一下，视线落回文件"
           },
           {
-            "event_id": "PERF-02",
+            "event_id": "PERF-03",
             "start": 18.5,
             "end": 22.0,
             "character_id": "CHAR-A",
@@ -507,6 +507,8 @@
         "dialogue_events": [
           {
             "event_id": "DIA-01",
+            "sync_mode": "action_leads",
+            "action_ref": "PERF-01",
             "start": 2.0,
             "end": 4.8,
             "line_id": "LINE-001",
@@ -514,6 +516,7 @@
           },
           {
             "event_id": "DIA-02",
+            "sync_mode": "speech_only",
             "start": 19.0,
             "end": 23.0,
             "line_id": "LINE-002",
@@ -546,7 +549,7 @@
             "locked_rationale": "静默瞬间固定近景"
           },
           {
-            "event_id": "CAM-02",
+            "event_id": "CAM-03",
             "mode": "locked",
             "start": 18.0,
             "end": 24.0,
@@ -569,7 +572,7 @@
             "focus": "CHAR-A反应"
           },
           {
-            "event_id": "CMP-02",
+            "event_id": "CMP-03",
             "start": 18.0,
             "end": 24.0,
             "shot_size": "close_up",
@@ -708,7 +711,7 @@
   "episode_engine": {
     "format": "horizontal",
     "work_form": "single_episode_story",
-    "opening_strategy": "开场让观众同时看到 CHAR-A 的手和桌上的文件夹，再看到 CHAR-B 进门，先注意到动作异常，之后才获得解释",
+    "opening_strategy": "开场让观众同时看到 CHAR-A 的手和桌上的文件夹，同时看到 CHAR-B 在门边伸手推文件，先注意到动作异常，之后才获得解释",
     "core_conflict": "CHAR-B 要确认文件内容，CHAR-A 要掩盖文件已被替换；观众的问题是 CHAR-A 能否瞒住",
     "hook_type": "information",
     "expectation_ledger": [

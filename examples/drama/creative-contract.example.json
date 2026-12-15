@@ -1,0 +1,8 @@
+{
+  "plan_id": "DRP-EXAMPLE-001",
+  "user_intent": "保留文件被替换的悬念与两人原句。",
+  "priorities": ["人物身份与原句", "文件内容暂时不可见", "灯光可调整"],
+  "source_story": "测试剧本第3场节选。CHAR-B 将文件推向桌面中央，CHAR-A 按住纸边，问「你从哪里拿到的？」CHAR-B 停手，随后问「你不打开，怎么知道我在瞒你？」。",
+  "assets": {"Subject 1": "CHAR-A，按住文件的人", "Subject 2": "CHAR-B，递文件的人", "Picture": "示例未提供参考图片"},
+  "techniques": ["SC01-SH01 的固定双人构图让观众同时观察手和表情，保留对手反应。"]
+}
