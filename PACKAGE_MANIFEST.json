@@ -487,8 +487,8 @@
     },
     {
       "path": "core/schemas/workflow-profile.schema.json",
-      "bytes": 7473,
-      "sha256": "47c30c986403240fb16843bf14042373ed347a87f65513d29f52a85f59e619ac"
+      "bytes": 9817,
+      "sha256": "9638aa5f790dce5c8b07769d36a107aabf314c517d23ff64e02c9109a00f86cf"
     },
     {
       "path": "dance-quality-system/README.md",
@@ -782,18 +782,18 @@
     },
     {
       "path": "profiles/README.md",
-      "bytes": 2007,
-      "sha256": "1f1ec9339d8309583bc60c3773c587fc5cab319f70e33d039f428739356f9e98"
+      "bytes": 2505,
+      "sha256": "bb536c036754467063e9208e46394d31b52123e5bbc7cca5031f43391d6f8a60"
     },
     {
       "path": "profiles/strategies/cf.addguide_continuation.json",
-      "bytes": 1382,
-      "sha256": "80f95df5f11c35d58819665cd677dd1505a6aff4e644fff25ed1fb8e6ed7482a"
+      "bytes": 1676,
+      "sha256": "4e4ee75b6fd3e15dbf67454f5f5b0b16269aba115cbc86d9ccb8537622aed6e7"
     },
     {
       "path": "profiles/strategies/tela.windowed_long_video.json",
-      "bytes": 1145,
-      "sha256": "caa92263939a0a28dee3122b64f41f442ef350903b1a48bcc70e01cdfe23559e"
+      "bytes": 1863,
+      "sha256": "af2330951330f42d14a0eacbe3b72525d8396a27b1f750b14e8111ed8c88d69c"
     },
     {
       "path": "profiles/workflows/cf.h3.pih3_1_5_dwd.json",
@@ -2832,8 +2832,8 @@
     },
     {
       "path": "tests/test_workflow_profile.py",
-      "bytes": 5661,
-      "sha256": "4253554917ab71bd0fef1d76822fd8fee856076e4c43c38724f8349f9f32b7aa"
+      "bytes": 5773,
+      "sha256": "1b257f1461c6bb510f367862d9c20d330b8742236ced612fda9550ce5a884881"
     },
     {
       "path": "tools/absorb_reference_workflows.py",

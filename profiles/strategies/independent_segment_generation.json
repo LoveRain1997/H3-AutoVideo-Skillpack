@@ -1,0 +1,43 @@
+{
+  "schema_version": "execution-strategy/v1",
+  "id": "independent_segment_generation",
+  "engine": "comfyui",
+  "lifecycle": "active",
+  "scope": "segment",
+  "execution_unit": "segment",
+  "continuity": {
+    "type": "independent",
+    "requires_previous_output": false
+  },
+  "requirements": {
+    "engine": ["comfyui", "tela"],
+    "workflow_profile": [],
+    "recipes": []
+  },
+  "operations": [
+    "generate_segment_independently",
+    "merge_segments_in_post"
+  ],
+  "constraints": {
+    "guarantees_cross_segment_motion_continuity": false,
+    "merge_does_not_change_independence": true
+  },
+  "failure_policy": {
+    "unsupported_engine": "block",
+    "unknown": "warn"
+  },
+  "semantics": "每个 Segment 独立生成，不保证跨段动作连续；后期合并只负责时间顺序，不改变独立生成性质。",
+  "compatible_profiles": [
+    "cf.h3.ref2va.standard",
+    "cf.h3.pih3_1_5_dwd",
+    "tela.h3.ref2va"
+  ],
+  "evidence": {
+    "static_analysis": "static_verified",
+    "build": "build_verified",
+    "runtime": "unknown",
+    "visual": "unknown",
+    "ref": "skills/python-script-generator/references/workflow-recipes.md"
+  },
+  "_note": "默认策略。不把普通分段后拼接误称为连续生成。"
+}
