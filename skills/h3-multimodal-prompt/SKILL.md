@@ -15,6 +15,10 @@ description: Write a complete H3 Ref2VA prompt from the integrated dance composi
 
 > **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。**设计交付时**检查设计与本轮范围完整；**提示词编写时**不跑脚本，主窗口按九项内部结构（Shot Contract / Character State / Visibility / Spatial State / Prop State / Costume Authority / Timeline / Reference Binding / Handoff）自查；每批（含单段）写完后交独立审计 AI 跑 G2 对照母稿审计；全部完成后跑 G3 全片一致性。有 BLOCK/FIX 先做最小修复，不进构建。本模块特有：多模态槽位编号、时间轴、人物引用、图片权威、镜头动作一致性——只在本文件 §3/§5 写规则，语义质量交 G2/G3 的 AI，不靠关键词。运行时参考帧槽位由构建期预留、Runner 按声明截图注入（配置格式见 `skills/python-script-generator/references/build-config.md` 的 `runtime_refs` 段）。
 
+## 短剧 Job 生成与独立审核
+
+按 [短剧创作契约](../../references/drama-creative-contract.md) 准备原文、人物资产、技法依据与验收标准。新短剧每个 Job 用 tools/drama_session.py 调用生成与独立审核，宿主直接写作也要将同一份完整 context 传给两次独立调用。G7 在 Scene 台词事件上标注同步关系，G8 关联人物、摄影和构图，固定机位与有触发的复合路径均可。成片审核只用对应真实音视频，缺片记 NOT_RUN。独立评审保留证据，风格建议不扣结构分。
+
 ## Goal
 For dance: write each segment as one complete H3 prompt from the integrated choreography, camera, reference and audio design. For `mode=drama`: compile one Job of the director plan. Both use the correct official video-generation mode.
 

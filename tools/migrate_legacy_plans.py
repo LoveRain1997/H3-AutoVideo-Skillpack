@@ -23,6 +23,7 @@ Contract (spec section 18):
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -96,6 +97,17 @@ def _mislabeled_v2_markers(old: dict) -> list[str]:
 
 def migrate_plan(old: dict, mig: Migration) -> tuple[dict, dict]:
     version = old.get("schema") or old.get("schema_version")
+    if version == "drama-director-plan/v1":
+        import jsonschema
+
+        schema = Path(__file__).resolve().parents[1] / "schemas/drama-director-plan-v1.schema.json"
+        try:
+            jsonschema.validate(old, json.loads(schema.read_text(encoding="utf8")))
+        except jsonschema.ValidationError as exc:
+            raise SystemExit(f"Invalid v1 plan at {exc.json_path}: {exc.message}") from exc
+        plan = copy.deepcopy(old)
+        plan["status"] = "needs_review"
+        return upgrade_to_v2(plan, mig), {"source_version": version}
     mislabeled: list[str] = []
     if version not in SUPPORTED:
         if version == "drama-director-plan/v2":
@@ -340,7 +352,7 @@ def upgrade_to_v2(plan: dict, mig: Migration) -> dict:
     """Lift the migrated v1 plan onto the v2 contract without inventing content.
 
     Structural only: one Scene clock assembled from the old Job-local tracks,
-    shot_refs, integer 4-15s Jobs, one voice registry entry per speaker and a
+    shot_refs, integer 4-600s Jobs, one voice registry entry per speaker and a
     placeholder audio direction the director must fill. Everything placed here
     as `needs_review` is reported, not silently accepted.
     """
@@ -375,10 +387,10 @@ def upgrade_to_v2(plan: dict, mig: Migration) -> dict:
         offset = 0.0
         for job in scene.get("jobs", []):
             raw = float(job.get("duration_seconds") or 0)
-            dur = max(4, min(15, int(round(raw)))) if raw else 4
+            dur = max(4, min(600, int(round(raw)))) if raw else 4
             if abs(dur - raw) > 0.01:
                 mig.add_review(f"{job.get('job_id')}: duration {raw} clamped to {dur}s "
-                               "(H3 accepts whole seconds from 4 to 15)")
+                               "(check the selected workflow duration limit)")
             job["duration_seconds"] = dur
             job["scene_time_range"] = [round(offset, 3), round(offset + dur, 3)]
             job["shot_refs"] = [job["shot_id"]] if job.get("shot_id") else []
@@ -418,7 +430,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("migrate", help="migrate a legacy plan (read-only input)")
     p.add_argument("input", help="legacy director-plan v1/v2/v3 JSON")
-    p.add_argument("--out", required=True, help="output v1 plan path (must differ from input)")
+    p.add_argument("--out", required=True, help="output v2 plan path (must differ from input)")
     p.add_argument("--report", default=None, help="write the migration report JSON here")
     p.add_argument("--dry-run", action="store_true", help="report only, write nothing")
     args = parser.parse_args(argv)
