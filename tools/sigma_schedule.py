@@ -199,27 +199,57 @@ def graph_signature(graph: dict) -> str:
       * sigma_facts：sigma 链的类级模式（Switch 的两个分支类、采样器类）。
     这样连线变化（例如 #201→#159 断开）必然改变签名，而单纯重编号不变。
     """
+    node_classes = sorted(str(v.get("class_type", "")) for v in graph.values())
+
+    # 同类节点实例区分符（P1 碰撞修复）：
+    # 若图里有多个同类节点，仅用「源类→目标类.字段」无法区分它们互换连线的情形
+    # （实测 #159/#175 两个 ComfySwitchNode 互换 on_true 来源时签名不变）。
+    # 用每个节点「上游类序列 + 下游类序列」作为结构身份，同类内按该身份排序编号，
+    # 边表达为 源(类#序号)[槽]→目标(类#序号).字段。全部按类/角色构造，不含节点号。
     def ref_class(ref):
         if not isinstance(ref, list) or len(ref) < 2:
             return None
         return (graph.get(str(ref[0])) or {}).get("class_type")
 
-    node_classes = sorted(str(v.get("class_type", "")) for v in graph.values())
+    def structural_id(nid: str) -> tuple:
+        node = graph[nid]
+        upstream = sorted({ref_class(v) or "?" for k, v in (node.get("inputs") or {}).items()
+                           if not k.startswith("^") and ref_class(v)})
+        downstream = []
+        for other in graph.values():
+            for k, v in (other.get("inputs") or {}).items():
+                if isinstance(v, list) and len(v) >= 2 and str(v[0]) == nid:
+                    downstream.append(str(other.get("class_type", "")) + "." + k)
+        return (tuple(upstream), tuple(sorted(downstream)))
+
+    by_class: dict[str, list[str]] = {}
+    for nid, node in graph.items():
+        by_class.setdefault(str(node.get("class_type", "")), []).append(nid)
+    role: dict[str, str] = {}
+    for cls, ids in by_class.items():
+        if len(ids) == 1:
+            role[ids[0]] = cls
+        else:
+            ordered = sorted(ids, key=lambda n: (structural_id(n), int(n) if str(n).isdigit() else 0))
+            for idx, nid in enumerate(ordered):
+                role[nid] = f"{cls}#{idx}"
+
     edges = set()
-    for node in graph.values():
-        dst_cls = node.get("class_type", "")
+    for nid, node in graph.items():
+        dst = role[nid]
         for field, ref in (node.get("inputs") or {}).items():
             src_cls = ref_class(ref)
             if src_cls and not field.startswith("^"):
+                src_id = str(ref[0])
                 slot = ref[1] if len(ref) > 1 else 0
-                edges.add(f"{src_cls}[{slot}]->{dst_cls}.{field}")
+                edges.add(f"{role.get(src_id, src_cls)}[{slot}]->{dst}.{field}")
     sigma_facts = []
-    for node in graph.values():
+    for nid, node in graph.items():
         if node.get("class_type") != "ComfySwitchNode":
             continue
         branches = sorted({ref_class(v) or "?" for k, v in (node.get("inputs") or {}).items()
                            if not k.startswith("^") and ref_class(v)})
-        sigma_facts.append(f"switch({','.join(branches)})")
+        sigma_facts.append(f"{role[nid]}({','.join(branches)})")
     payload = json.dumps({
         "nodes": node_classes,
         "edges": sorted(edges),
@@ -237,14 +267,19 @@ def _input_ref(node_entry: dict, name: str) -> tuple[str, int] | None:
     return None
 
 
-def discover(graph: dict) -> list[dict]:
+def discover(graph: dict, *, target_sampler: str | None = None) -> list[dict]:
     """按结构发现全部 sigma 采样链。
 
     判定标准（与节点号无关）：
       链 = 一个 ComfySwitchNode，其一个输入来自 BasicScheduler（直连路径）、
       另一个来自 ExtendIntermediateSigmas（扩展路径），且输出接到某个
       SamplerCustomAdvanced 的 sigmas 槽。
-    返回每条链的节点角色映射；找不到结构化链时报错。
+
+    target_sampler 必须在歧义判定**之前**参与：
+      * 指定且唯一匹配一条未 bypass 链 → 该链标 main，其余候选降级；
+      * 指定但目标不存在或已 bypass → 报错；
+      * 未指定且只有一条到输出的未 bypass 链 → 自动选中；
+      * 未指定且多条到输出的未 bypass 链 → 报错，不按发现顺序隐式取第一条。
     """
     chains: list[dict] = []
     for nid, node in graph.items():
@@ -292,32 +327,8 @@ def discover(graph: dict) -> list[dict]:
         raise SigmaError("[topology] 图中没有发现 sigma 切换链（ComfySwitchNode + "
                          "BasicScheduler/ExtendIntermediateSigmas 结构）；"
                          "本工作流可能不是 H3 采样结构，拒绝套用 sigma 策略")
-    # 角色判定（P2）：只有"接到输出路径"的链才是 main。
-    # 多条未 bypass 且到输出的链 = 无法判定导演想控制哪条，必须报错而不是取第一条。
+    # 角色判定（P2）：显式目标优先于"到输出"的隐式判定。
     active_output = [c for c in chains if not c["bypassed"] and c["is_output_path"]]
-    if len(active_output) > 1:
-        ids = ", ".join(f"#{c['switch_id']}" for c in active_output)
-        raise SigmaError(
-            "[topology] 检测到多条未 bypass 且均到达输出节点的 sigma 链："
-            f"{ids}。无法判定哪条是导演目标；必须在工作流/配置中显式指定 "
-            "target sampler 或 workflow target，不得默认取第一条。")
-    for c in chains:
-        if c in active_output:
-            c["role"] = "main"
-        elif c["bypassed"]:
-            c["role"] = "continuation"
-        else:
-            # 未 bypass 但也不到输出：候选链，不参与参数覆盖
-            c["role"] = "candidate"
-    return chains
-
-
-def select_main_chain(chains: list[dict], *, target_sampler: str | None = None) -> dict:
-    """唯一确定主链：默认取 discover 判定的 main；可用 target_sampler 覆盖。
-
-    target_sampler 是显式逃生阀（多链工作流由导演/配置指定目标采样器），
-    只允许指向未 bypass 的链；指向 bypass 链直接报错，避免静默改到旁路分支。
-    """
     if target_sampler is not None:
         matched = [c for c in chains
                    if str(c.get("sampler_id")) == str(target_sampler)]
@@ -326,14 +337,42 @@ def select_main_chain(chains: list[dict], *, target_sampler: str | None = None) 
                              "没有对应任何 sigma 链")
         if matched[0]["bypassed"]:
             raise SigmaError(f"[topology] target_sampler={target_sampler!r} "
-                             "所在链处于 bypass，不能作为目标")
-        return matched[0]
+                             "所在链处于 bypass，不能作为目标；不是有效生成路径")
+        chosen = matched[0]
+    else:
+        if len(active_output) > 1:
+            ids = ", ".join(f"#{c['switch_id']}" for c in active_output)
+            raise SigmaError(
+                "[topology] 检测到多条未 bypass 且均到达输出节点的 sigma 链："
+                f"{ids}。无法判定哪条是导演目标；必须显式指定 target_sampler，"
+                "不会按发现顺序隐式取第一条。")
+        if not active_output:
+            raise SigmaError("[topology] 没有到输出节点的未 bypass sigma 链；"
+                             "拒绝在残缺拓扑上套用 sigma 策略")
+        chosen = active_output[0]
+    for c in chains:
+        if c is chosen:
+            c["role"] = "main"
+        elif c["bypassed"]:
+            c["role"] = "continuation"
+        else:
+            c["role"] = "candidate"
+    return chains
+
+
+def select_main_chain(chains: list[dict], *, target_sampler: str | None = None) -> dict:
+    """从已消歧的 chains 里取唯一 main（discover 已完成判定）。
+
+    保留 target_sampler 参数作防御性一致校验：若调用方传了目标但链上 main
+    与之不符，说明调用顺序错乱，报错而不是静默接受。
+    """
     mains = [c for c in chains if c["role"] == "main"]
-    if not mains:
-        raise SigmaError("[topology] 没有可用主链 sigma 切换（未 bypass 且到达输出）；"
-                         "拒绝在残缺拓扑上套用 sigma 策略")
-    if len(mains) > 1:
-        raise SigmaError("[topology] 多条主链并存，必须显式指定 target_sampler")
+    if len(mains) != 1:
+        raise SigmaError(f"[topology] discover 后应恰有一条 main，实际 {len(mains)} 条；"
+                         "调用顺序错误或拓扑变更")
+    if target_sampler is not None and str(mains[0].get("sampler_id")) != str(target_sampler):
+        raise SigmaError("[topology] target_sampler 与 discover 选中的 main 不一致；"
+                         "必须在 discover 时传入同一目标")
     return mains[0]
 
 
@@ -584,7 +623,7 @@ def expand(workflow_path: Path | str, profile: str,
     graph, fmt = load_workflow(workflow_path)
     trace["workflow_format"] = fmt
     trace["graph_signature"] = graph_signature(graph)
-    chains = discover(graph)
+    chains = discover(graph, target_sampler=target_sampler)
     check_topology(chains)
     eff = check_strategy(profile, overrides)
     main_chain = select_main_chain(chains, target_sampler=target_sampler)
@@ -689,7 +728,7 @@ def ledger(workflow_path: Path | str, profile: str,
         check_capability_registered()
         check_parameter_catalog()
     graph, fmt = load_workflow(workflow_path)
-    chains = discover(graph)
+    chains = discover(graph, target_sampler=target_sampler)
     check_topology(chains)
     eff = check_strategy(profile, overrides)
     main_chain = select_main_chain(chains, target_sampler=target_sampler)
@@ -829,7 +868,7 @@ def verify_propagation(cfg: dict, expected: dict) -> list[str]:
 
 def _cmd_discover(args) -> int:
     graph, fmt = load_workflow(args.workflow)
-    chains = discover(graph)
+    chains = discover(graph, target_sampler=getattr(args, "target_sampler", None))
     out = {"schema": SCHEMA_ID, "workflow_format": fmt,
            "graph_signature": graph_signature(graph), "chains": chains}
     print(json.dumps(out, ensure_ascii=False, indent=1))
@@ -896,6 +935,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("discover", help="按结构发现 sigma 链")
     d.add_argument("--workflow", required=True)
+    d.add_argument("--target-sampler", help="多链工作流显式指定目标采样器节点号")
     d.set_defaults(func=_cmd_discover)
     e = sub.add_parser("expand", help="把策略展开为 set_inputs 补丁")
     e.add_argument("--workflow", required=True)

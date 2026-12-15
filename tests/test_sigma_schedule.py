@@ -94,6 +94,27 @@ class SigmaDiscoveryTests(unittest.TestCase):
         self.assertNotEqual(sig_before, sig_after,
                             "连线变了但签名未变：签名没有覆盖拓扑")
 
+    def test_signature_detects_same_type_node_link_swap(self):
+        """P1 碰撞：两个同类 Switch 互换 on_true 来源，签名必须变化。"""
+        graph, _ = ss.load_workflow(UI_WORKFLOW)
+        base = ss.graph_signature(graph)
+        mutated = json.loads(json.dumps(graph))
+        a = mutated["159"]["inputs"].get("on_true")
+        b = mutated["175"]["inputs"].get("on_true")
+        mutated["159"]["inputs"]["on_true"] = b
+        mutated["175"]["inputs"]["on_true"] = a
+        self.assertNotEqual(ss.graph_signature(mutated), base)
+
+    def test_signature_ignores_unrelated_node_widgets(self):
+        """无关节点（MarkdownNote）的 widget 变化不应改变拓扑签名。"""
+        graph, _ = ss.load_workflow(UI_WORKFLOW)
+        base = ss.graph_signature(graph)
+        mutated = json.loads(json.dumps(graph))
+        notes = [n for n in mutated.values() if n["class_type"] == "MarkdownNote"]
+        if notes:
+            notes[0].setdefault("inputs", {})["^widgets"] = ["changed"]
+        self.assertEqual(ss.graph_signature(mutated), base)
+
     def test_graph_signature_stable_across_renumbering(self):
         """签名按结构角色，不依赖节点号：整体重编号应保持签名不变。"""
         graph, _ = ss.load_workflow(UI_WORKFLOW)
@@ -121,6 +142,45 @@ class SigmaDiscoveryTests(unittest.TestCase):
         with self.assertRaises(ss.SigmaError) as ctx:
             ss.discover(mutated)
         self.assertIn("多条", str(ctx.exception))
+
+    def test_target_sampler_disambiguates_two_active_chains(self):
+        """P2 核心：两活动 Sampler 图，不指定失败 / 指定 A 选 A / 指定 B 选 B。"""
+        import os
+        ui = load_ui()
+        for n in ui["nodes"]:
+            if n["id"] in (175, 177, 182, 203, 204):
+                n["mode"] = 0  # 启用续接链，形成两条活动链
+        fd, name = tempfile.mkstemp(suffix=".json")
+        os.close(fd)
+        p = Path(name)
+        try:
+            p.write_text(json.dumps(ui, ensure_ascii=False), encoding="utf-8")
+            # 不指定 → 歧义拒绝
+            with self.assertRaises(ss.SigmaError) as ctx:
+                ss.discover(ss.load_workflow(p)[0])
+            self.assertIn("多条", str(ctx.exception))
+            # 指定 A(#125) → 选 A
+            chains_a = ss.discover(ss.load_workflow(p)[0], target_sampler="125")
+            main_a = ss.select_main_chain(chains_a, target_sampler="125")
+            self.assertEqual(main_a["sampler_id"], "125")
+            self.assertEqual(main_a["switch_id"], "159")
+            # 指定 B(#182) → 选 B（关键：target 在歧义判定前生效）
+            chains_b = ss.discover(ss.load_workflow(p)[0], target_sampler="182")
+            main_b = ss.select_main_chain(chains_b, target_sampler="182")
+            self.assertEqual(main_b["sampler_id"], "182")
+            self.assertEqual(main_b["switch_id"], "175")
+            # expand 同样能用 target 消歧（不再被 discover 抢先报错）
+            orig = ss.check_layers_enabled
+            ss.check_layers_enabled = lambda: False
+            try:
+                exp = ss.expand(p, "extended", target_sampler="182")
+                self.assertEqual(exp["trace"]["target_sampler"], "182")
+                self.assertNotIn("159", [c["switch_id"] for c in exp["trace"]["chains"]
+                                         if c["role"] == "main"])
+            finally:
+                ss.check_layers_enabled = orig
+        finally:
+            p.unlink(missing_ok=True)
 
     def test_target_sampler_selects_specific_chain(self):
         """显式 target_sampler 可唯一选链；指向 bypass 链则拒绝。"""

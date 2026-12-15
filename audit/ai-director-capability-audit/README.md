@@ -88,8 +88,14 @@
 对 `a310f7e` 的外部核对指出两处真实缺陷，已按结构调整修复（非 addendum）：
 
 - **P1 图签名**：`graph_signature()` 原 docstring 声称含连线，实际只哈希类名列表——连线变了签名不变。现改为规范化拓扑签名：节点类集合 + 连线（表达为 `源类[槽]→目标类.输入名`）+ sigma Switch 的分支类事实，**不含易变节点号**。新增测试：连线变异必须改变签名、整体重编号签名不变。
-- **P2 多主链**：`discover()` 原把所有未 bypass 链都标 main，`ledger()/expand()` 取第一条。现改为：只有"未 bypass 且到达输出节点"的链才是 main；多条并存直接 `[topology]` 报错，不默认取第一条；新增 `select_main_chain(target_sampler=...)` 作为显式逃生阀（指向 bypass 链同样报错）。`sampling.sigma_schedule.target_sampler` 写进 build-config schema 与 sigma_trace，由 gen_build_config 传入。
+- **P2 多主链**：`discover()` 原把所有未 bypass 链都标 main，`ledger()/expand()` **按发现顺序隐式选择第一条**（不是随机，但没有可靠语义保证）。现改为：只有"未 bypass 且到达输出节点"的链才是 main；多条并存直接 `[topology]` 报错，不按发现顺序隐式选第一条；新增 `select_main_chain(target_sampler=...)` 作为显式逃生阀（指向 bypass 链同样报错）。`sampling.sigma_schedule.target_sampler` 写进 build-config schema 与 sigma_trace，由 gen_build_config 传入。
 - 测试从 31 增至 35（`test_graph_signature_includes_edges` / `test_graph_signature_stable_across_renumbering` / `test_multiple_active_chains_are_rejected` / `test_target_sampler_selects_specific_chain`）。
+
+### 3.3.2 四次核对：P2 调用顺序与 P1 同类节点碰撞（2026-12-15）
+
+- **P2 调用顺序缺陷（已修）**：上一版把 `target_sampler` 传给了 `select_main_chain()`，但 `expand()/ledger()` 先调用 `discover()`，而 `discover()` 在多主链时已直接报错——显式目标永远到不了（死参数）。现把 `target_sampler` 下沉到 `discover()`：指定且唯一匹配未 bypass 链 → 先消歧；指定但不存在/已 bypass → 报错；未指定且多条 → 报错；单条 → 自动选中。`select_main_chain()` 退化为一致校验。新增两活动 Sampler 图测试：不指定失败 / 指定 #125 选 #159 链 / 指定 #182 选 #175 链 / `expand` 同样可用目标消歧。
+- **P1 同类节点碰撞（已修）**：取证发现旧签名对 #159/#175 两个同类 `ComfySwitchNode` 互换 `on_true` 来源（主链从 beta/12 扩展变为 beta/8 扩展）**签名不变**——规范化边 `源类[槽]→目标类.输入名` 无法区分同类实例。现给同类节点加"结构身份序号"（按上游类序列 + 下游类序列在同类内排序编号，不含节点号），边表达为 `源(类#序号)[槽]→目标(类#序号).字段`。验证：同类互换 → 签名变化；Switch 分支变化 → 变化；整体重编号 → 不变；无关节点 widget 变化 → 不变（拓扑签名不管参数值，参数值由 catalog/checker 管）。
+- sigma 测试 35 → 38。规格文档 `reports/workflow-profile-execution-strategy-spec.md` 单独产出，不动执行代码；Grilling 行为测试仍待用户确定范围。
 
 ### 3.4 仍未验证/不允许宣称
 
