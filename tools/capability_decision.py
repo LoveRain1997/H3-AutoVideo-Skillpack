@@ -30,7 +30,13 @@ def digest(value):
 
 
 def file_hash(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+    if not path.is_file():
+        return None
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def read(path):
@@ -295,32 +301,10 @@ def resolve_project(root, doc, catalog, inventory=None):
         rows.append(item)
         warnings.extend(result["warnings"])
     impls = {i["id"]: i for i in catalog["implementations"]}
-    # Apply dependency closure to selected candidates. Do not borrow another Job's evidence.
-    while True:
-        rejected = []
-        for row in rows:
-            if row["outcome"] not in ("satisfied", "degraded"):
-                continue
-            chosen = impls[row["selected"]["implementation_id"]]
-            scope = scopes[row["request_id"]]
-            missing = []
-            for dep in chosen.get("requires_capabilities") or []:
-                covered = set().union(*(scopes[r["request_id"]] for r in rows if r["capability_id"] == dep and r["outcome"] == "satisfied"))
-                if not scope <= covered:
-                    missing.append("dependency_unsatisfied:" + dep)
-            for other in rows:
-                if other is row or other["outcome"] not in ("satisfied", "degraded") or not scope & scopes[other["request_id"]]:
-                    continue
-                other_impl = impls[other["selected"]["implementation_id"]]
-                if (other["capability_id"] in (chosen.get("conflicts_with") or []) or
-                        row["capability_id"] in (other_impl.get("conflicts_with") or [])):
-                    missing.append("dependency_conflict:" + other["capability_id"])
-            if missing:
-                rejected.append((row, missing))
-        if not rejected:
-            break
-        for row, missing in rejected:
-            row.update(outcome="blocked", selected=None, missing=missing)
+    from capability_combinations import resolve_rows
+    rows, combination_state, states = resolve_rows(
+        rows, doc["requests"], scopes, impls, lambda req, impl: ce._authorized(root, req, impl))
+    warnings.append(f"combination_search:{combination_state}:states={states}")
     summary = {k: sum(r["outcome"] == k for r in rows) for k in ("satisfied", "degraded", "blocked", "unknown", "needs_confirmation")}
     summary["hard_blocked"] = any(r["necessity"] == "hard" and r["outcome"] != "satisfied" for r in rows)
     return {"schema": "capability-resolution/v1", "catalog_version": str(catalog["version"]), "engine": inventory["engine"],
@@ -535,14 +519,34 @@ def check_compiled(root, project, graphs, writes):
 
 
 def _policy_hash():
-    paths = ("tools/capability_decision.py", "tools/capability_engine.py", "tools/model_plan.py",
+    paths = ("tools/capability_decision.py", "tools/capability_combinations.py", "tools/parameter_ledger.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
              "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",
              "core/abstraction/capability-catalog.json", "references/model-profiles/catalog.json")
     return digest({p: file_hash(REPO / p) for p in paths})
 
 
-def make_receipt(root, writes, graphs):
+def _static_inputs(project, root):
+    """Explicit static media, excluding outputs even if a previous run created them."""
+    paths, outputs = set(), set()
+    def add(target, value):
+        if isinstance(value, str) and value.strip():
+            target.add((root / value).resolve())
+        elif isinstance(value, list):
+            for entry in value:
+                add(target, entry)
+    add(paths, project.get("source_video"))
+    for asset in project.get("assets") or []:
+        add(paths, asset.get("refs"))
+        add(outputs, asset.get("file") or f"assets/{asset.get('kind', 'asset')}/{asset['id']}.png")
+    for sc in project.get("scenes") or []:
+        add(outputs, sc.get("file"))
+        for key in ("ref_files", "audio_file", "first_frame", "last_frame", "video_ref", "video_refs"):
+            add(paths, sc.get(key))
+    return sorted(paths - outputs)
+
+
+def make_receipt(root, writes, graphs, copies=()):
     root = Path(root).resolve()
     paths = [REQUEST, RESOLUTION, DISCOVERY, DECISIONS, "task/build-config.json",
              "task/model-plan.json", "task/lora_decision.json", "reference-map.json", "task/reference-map.json",
@@ -552,13 +556,22 @@ def make_receipt(root, writes, graphs):
         paths.append(source["file"])
     paths += [p.relative_to(root).as_posix() for p in (root / "prompts").rglob("*.md")]
     paths += list(graphs)
-    paths += [p.relative_to(root).as_posix() for p in writes if p.parent == root and p.name.startswith("project") and p.name != "project.manifest.json" and p.suffix == ".json"]
+    variants = [p for p in writes if p.parent == root and p.name.startswith("project") and p.name != "project.manifest.json" and p.suffix == ".json"]
+    paths += [p.relative_to(root).as_posix() for p in variants]
+    # Copies happen before writes, so bind the source bytes for not-yet-copied media.
+    copy_sources = {Path(dst).resolve(): Path(src) for src, dst in copies}
+    for variant in set(variants + [root / "project.json"]):
+        project = json.loads(writes[variant]) if variant in writes else read(variant)
+        for path in _static_inputs(project, root):
+            if path.is_relative_to(root) and (path.is_file() or path in copy_sources):
+                paths.append(path.relative_to(root).as_posix())
     hashes = {}
     for name in sorted(set(paths)):
         path = root / name
         if not path.resolve().is_relative_to(root):
             raise ValueError(f"receipt path is outside project: {name}")
-        hashes[name] = hashlib.sha256(writes[path].encode("utf-8")).hexdigest() if path in writes else file_hash(path)
+        hashes[name] = (hashlib.sha256(writes[path].encode("utf-8")).hexdigest() if path in writes
+                        else file_hash(copy_sources.get(path.resolve(), path)))
     return {"schema": "capability-execution-receipt/v1", "files": hashes, "policy_sha256": _policy_hash()}
 
 
@@ -570,7 +583,17 @@ def verify_receipt(root, config="project.json"):
         if doc.get("schema") != "capability-execution-receipt/v1" or doc.get("policy_sha256") != _policy_hash():
             raise ValueError("receipt policy/catalog changed; rebuild")
         rel = (root / config).resolve().relative_to(root).as_posix()
-        for required in (REQUEST, RESOLUTION, DISCOVERY, DECISIONS, "task/build-config.json", rel):
+        project = read(root / rel)
+        required_paths = [REQUEST, RESOLUTION, DISCOVERY, DECISIONS, "task/build-config.json", rel, "execution-policy.json"]
+        workflows = [project.get("video_workflow")] + [sc.get("video_workflow") for sc in project.get("scenes") or []]
+        if project.get("assets"):
+            workflows.append(project.get("image_workflow"))
+        for wf in workflows:
+            if wf:
+                required_paths.append((root / wf).resolve().relative_to(root).as_posix())
+        required_paths.extend(p.relative_to(root).as_posix() for p in _static_inputs(project, root)
+                              if p.is_relative_to(root) and p.is_file())
+        for required in required_paths:
             if not files.get(required):
                 raise ValueError(f"receipt missing {required}")
         for name, want in files.items():

@@ -170,3 +170,36 @@ and independent review contracts remain authoritative. Unsupported plugin-specif
 parameter/LoRA payloads still require their specialized checks.
 
 构建末端再次检查真实逐 Job 图（含参数账本 Job 覆盖）：工作流、采样分支、Tela 模式与连续性硬条件必须一致。常见 ComfyUI LoraLoaderModelOnly/LoraLoader 及 Tela LoRA 字符串会沿实际输出路径核对启用文件与强度；除包内未改变的加速基线外，必须匹配已批准的 lora_decision.json，且真实权重存在。未识别的活动 LoRA Loader 不能假定已授权，需扩展专用绑定校验。该检查不替代元数据阅读、授权和真实生成验证。
+
+### P1: bounded implementation-combination search
+
+The project resolver now searches locally eligible implementation combinations instead
+of blocking immediately when the first priority candidate conflicts. Hard requests
+are searched before preferred/optional requests. Candidate-specific approval,
+same-Job dependency coverage, symmetric conflict checks and the effective capability
+identity of degraded candidates are enforced. It can omit a soft candidate to find
+a feasible combination, but the existing review gate still requires the director's
+explicit rationale where applicable. No dependency is silently inserted and no
+authorization is created. The deterministic budget is 20,000 candidate attempts;
+search_limit is unknown, not proof of infeasibility. Candidate order is a technical
+tie-breaker, not a visual score or a global quality/VRAM optimum. Alternatives in
+individual rows are not complete joint solutions.
+
+The execution receipt also binds existing project-local static media (and planned
+copy destinations using source bytes), excludes future segment outputs, and requires
+the selected workflow and execution-policy files. External media and future generated
+assets still depend on their specialized runtime checks. Hashing is streamed to avoid
+loading whole videos into memory. This is consistency checking, not signed provenance.
+
+Reference: [pip dependency resolver](https://pip.pypa.io/en/stable/topics/more-dependency-resolution/),
+[OR-Tools feasibility](https://developers.google.com/optimization/cp),
+[GitHub Actions Python testing](https://docs.github.com/en/actions/tutorials/build-and-test-code/python).
+CPU regression tests: `python -m unittest discover -s tests -p test_capability_combinations.py -v`.
+
+Receipt media checks use resolved local paths to exclude generated assets/segment
+outputs (including alias spellings such as ./segments/S01.mp4). Each compiled project
+variant contributes its static media inputs. The build hashes a planned copy from
+its source before writing, then run verifies the actual destination. An existing
+static input omitted from a receipt fails verification. Generated outputs can
+change without falsely invalidating the build. Regression command:
+`python -m unittest discover -s tests -p test_capability_receipt_media.py -v`.

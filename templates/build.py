@@ -4026,7 +4026,7 @@ def main() -> int:
             if issues:
                 raise BuildError("\n".join(issues))
             try:
-                writes[root / decision_gate.RECEIPT] = dumps(decision_gate.make_receipt(root, writes, graphs))
+                writes[root / decision_gate.RECEIPT] = dumps(decision_gate.make_receipt(root, writes, graphs, copies))
             except Exception as exc:
                 raise BuildError(f"capability execution receipt: {exc}") from exc
         for n in notes:
