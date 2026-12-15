@@ -119,6 +119,13 @@ def validate_catalog(catalog: dict, root: Path | None = None, strict_paths: bool
             warnings.append(f"{sid}: skill path missing: {path}")
     for cid, items in index["implementations"].items():
         for impl in items:
+            engines = impl.get("engines") or []
+            if not isinstance(engines, list) or set(engines) - ENGINE_VALUES:
+                raise CatalogError(f"{impl.get('id')}: invalid implementation engines")
+            for field in ("requires_capabilities", "conflicts_with"):
+                values = impl.get(field) or []
+                if not isinstance(values, list) or set(values) - set(index["capabilities"]) or cid in values:
+                    raise CatalogError(f"{impl.get('id')}: invalid {field}")
             status = impl.get("status") or {}
             for dim, allowed in STATUS_VALUES.items():
                 value = status.get(dim)
@@ -379,6 +386,9 @@ def _check_engine_requirements(req: dict, engine: str | None,
             warnings.append(code)
             notes.append(f"连续性合同没有 {name} 条目；{code}")
             continue
+        if cap.get("available") is None or cap.get("allowed") is None:
+            unknowns.append(f"engine_capability_unverified:{name}")
+            continue
         if not cap.get("available"):
             problems.append(f"engine_capability_unavailable:{name}")
             notes.append(f"{engine} 当前工作流不提供 {name}：{cap.get('reason') or '无原因记录'}")
@@ -386,6 +396,23 @@ def _check_engine_requirements(req: dict, engine: str | None,
             problems.append(f"engine_capability_not_allowed:{name}")
             notes.append(f"{engine} 能提供 {name}，但执行合同不允许：{cap.get('reason') or '无原因记录'}")
     return problems, unknowns, notes, warnings
+
+
+def _authorized(root, req, impl) -> bool:
+    """Only an explicit, request-bound user record can clear an approval gate."""
+    if root is None:
+        return False
+    try:
+        from capability_decision import digest
+        doc = json.loads((Path(root) / "task/capability-authorizations.json").read_text(encoding="utf-8-sig"))
+        return doc.get("schema") == "capability-authorizations/v1" and any(
+            row.get("request_id") == req.get("request_id") and
+            row.get("implementation_id") == impl.get("id") and
+            row.get("request_sha256") == digest(req) and row.get("approved") is True and
+            bool(str(row.get("user_confirmation") or "").strip())
+            for row in doc.get("authorizations") or [] if isinstance(row, dict))
+    except (OSError, ValueError, TypeError, ImportError):
+        return False
 
 
 def _resolve_one(req: dict, catalog: dict, position: int,
@@ -437,11 +464,17 @@ def _resolve_one(req: dict, catalog: dict, position: int,
             "notes": notes + ["引擎能力证据不足；不得当成能力已满足"],
         }
 
-    items = index["implementations"].get(cid, [])
+    all_items = index["implementations"].get(cid, [])
+    items = [i for i in all_items if not i.get("engines") or engine in i["engines"]]
+    if all_items and not items:
+        return {"request_id": request_id, "capability_id": cid, "necessity": necessity,
+                "outcome": "blocked" if engine else "unknown", "selected": None,
+                "alternatives": [], "missing": ["implementation_engine_incompatible" if engine else "engine_unverified"],
+                "produced": produced, "notes": notes}
     chosen, rest = _pick_usable(items)
     if chosen:
         status = chosen.get("status") or {}
-        outcome = "needs_confirmation" if chosen.get("approval_required") else "satisfied"
+        outcome = "needs_confirmation" if chosen.get("approval_required") and not _authorized(root, req, chosen) else "satisfied"
         if status.get("technical") in {"derived", "limited"}:
             notes.append(f"{chosen.get('id')} 技术程度为 {status.get('technical')}；按该实现的限制执行，不得夸大")
         return {
@@ -455,11 +488,12 @@ def _resolve_one(req: dict, catalog: dict, position: int,
     fallback = index["capabilities"][cid].get("fallback_capability")
     allow_soft = bool((req.get("fallback") or {}).get("allow_soft_reference"))
     if fallback and allow_soft and fallback in index["capabilities"]:
-        fb_chosen, fb_rest = _pick_usable(index["implementations"].get(fallback, []))
+        fb_chosen, fb_rest = _pick_usable([i for i in index["implementations"].get(fallback, [])
+                                            if not i.get("engines") or engine in i["engines"]])
         if fb_chosen:
             return {
                 "request_id": request_id, "capability_id": cid, "necessity": necessity,
-                "outcome": "degraded", "selected": _selected(fb_chosen),
+                "outcome": ("needs_confirmation" if fb_chosen.get("approval_required") and not _authorized(root, req, fb_chosen) else "degraded"), "selected": _selected(fb_chosen),
                 "alternatives": [str(x.get("id")) for x in fb_rest],
                 "missing": [], "produced": produced,
                 "notes": [f"没有 ready 的 {cid}；导演允许软参考，降级使用 {fallback}。不得对用户声称已锁定硬要求。"],
@@ -525,7 +559,7 @@ def resolve(requests_doc: dict, catalog: dict, *,
     for item in results:
         summary[item["outcome"]] = summary.get(item["outcome"], 0) + 1
     summary["hard_blocked"] = any(
-        item["necessity"] == "hard" and item["outcome"] in {"blocked", "unknown"}
+        item["necessity"] == "hard" and item["outcome"] != "satisfied"
         for item in results
     )
     warnings = warnings + list(dict.fromkeys(asset_warnings + engine_warnings))
@@ -645,7 +679,14 @@ def _cmd_resolve(args) -> int:
         request_path = Path(args.request).resolve()
         if request_path.parent.name == "task":
             root = request_path.parent.parent
-    result = resolve(requests_doc, catalog, root=root)
+    if root is not None and (root / "task/build-config.json").is_file():
+        import capability_decision as cd
+        if cd.read(root / "task/build-config.json").get("mode") in cd.VIDEO_MODES:
+            result = cd.resolve_project(root, requests_doc, catalog)
+        else:
+            result = resolve(requests_doc, catalog, root=root)
+    else:
+        result = resolve(requests_doc, catalog, root=root)
     if args.out:
         write_json(args.out, result)
         print(f"wrote {args.out}")
@@ -675,6 +716,28 @@ def _cmd_audit(args) -> int:
     return 0
 
 
+def _cmd_discover(args) -> int:
+    import capability_decision as cd
+    root = Path(args.project).resolve()
+    try:
+        inventory = cd.discover(root, load_catalog(args.catalog))
+        out = Path(args.out) if args.out else root / cd.DISCOVERY
+        write_json(out, inventory)
+        print(json.dumps({"path": str(out), "discovery_sha256": cd.digest(inventory),
+                          "jobs": list(inventory["jobs"])}, ensure_ascii=False))
+        return 0
+    except Exception as exc:
+        print(f"BLOCKED capability discovery: {exc}")
+        return 1
+
+
+def _cmd_decisions_check(args) -> int:
+    import capability_decision as cd
+    issues = cd.verify(Path(args.project))
+    print(json.dumps({"status": "BLOCKED" if issues else "PASS", "issues": issues}, ensure_ascii=False, indent=2))
+    return 1 if issues else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="DICI capability catalog and resolver")
     parser.add_argument("--catalog", default=str(CATALOG_PATH))
@@ -695,6 +758,15 @@ def main(argv: list[str] | None = None) -> int:
     res.add_argument("--project", help="project root used to verify input asset refs")
     res.add_argument("--strict", action="store_true")
     res.set_defaults(func=_cmd_resolve)
+
+    discovery = sub.add_parser("discover", help="inspect per-Job actual workflow/model/sampling candidates")
+    discovery.add_argument("--project", required=True)
+    discovery.add_argument("--out")
+    discovery.set_defaults(func=_cmd_discover)
+
+    review = sub.add_parser("decisions-check", help="verify current project decision coverage and freshness")
+    review.add_argument("--project", required=True)
+    review.set_defaults(func=_cmd_decisions_check)
 
     aud = sub.add_parser("audit", help="inventory registered capabilities vs skills/tools on disk")
     aud.add_argument("--root", default=str(ROOT))

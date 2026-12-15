@@ -496,7 +496,8 @@ def cmd_project_create(args) -> int:
         + f"1. 写段清单 `{scenes['file']}`、提示词 `prompts/`、参考图与 `reference-map.json`、"
         "音频切片（如有）。提示词正文放在 `## H3 BODY` 之后。\n"
         + engine_hint
-        + "2. 运行 `python scripts/h3av.py config generate <工程目录> --write`。"
+        + "2. 按 core/abstraction/README.md 完成 capability discover / resolve / decisions-check；每个 Job 都必须审查能力。\n"
+        "   再运行 `python scripts/h3av.py config generate <工程目录> --write`。"
         "默认只检查；`--write` 写入配置与 `task/build-config.source.json`，"
         "`--preflight` 再跑构建预检。\n"
         "3. `python scripts/h3av.py check --project <工程目录> --stage prompts`。\n"
@@ -563,6 +564,14 @@ def cmd_project_run(args) -> int:
         emit(args, {"path": str(root), "ok": False, "blocked": permit},
              [f"BLOCKED {permit['code']}（{permit['stage']} / {permit['engine']}）"])
         return 3
+    import capability_decision as cd
+    if args.dry_run and args.generate_only:
+        print("BLOCKED --dry-run cannot be combined with --generate-only", file=sys.stderr)
+        return 3
+    decision_errors = cd.verify_receipt(root) if args.generate_only else cd.verify(root)
+    if decision_errors:
+        print("\n".join(decision_errors), file=sys.stderr)
+        return 3
     build_script = root / "task" / "build.py"
     run_script = root / "run_all.py"
     plan: list[tuple[str, list[str]]] = []
@@ -572,7 +581,7 @@ def cmd_project_run(args) -> int:
             return 2
         plan.append(("build", runtime_paths.py_cmd(build_script, cwd=root)
                      + (["--dry-run"] if args.dry_run else []) + list(args.build_arg or [])))
-    if not args.build_only:
+    if not args.build_only and not args.dry_run:
         if not run_script.is_file():
             print(f"FAIL 工程里没有 run_all.py：{root}", file=sys.stderr)
             return 2
@@ -588,14 +597,30 @@ def cmd_project_run(args) -> int:
 
     results = []
     for label, cmd in plan:
+        if label == "generate":
+            config = "project.json"
+            for idx, arg in enumerate(cmd):
+                if arg == "--config" and idx + 1 < len(cmd):
+                    config = cmd[idx + 1]
+                elif arg.startswith("--config="):
+                    config = arg.split("=", 1)[1]
+            issues = cd.verify_receipt(root, config)
+            if issues:
+                print("\n".join(issues), file=sys.stderr)
+                return 3
         print(f"[{label}] {' '.join(cmd)}", flush=True)
         proc = subprocess.run(cmd, cwd=str(root), text=True, encoding="utf-8",
-                              errors="replace")
+                              errors="replace", env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)})
         results.append({"step": label, "code": proc.returncode})
         if proc.returncode != 0:
             emit(args, {"path": str(root), "ok": False, "steps": results},
                  [f"FAIL {label} 退出码 {proc.returncode}（工程 {root}）"])
             return proc.returncode
+        if label == "build" and not args.dry_run:
+            issues = cd.verify_receipt(root)
+            if issues:
+                print("\n".join(issues), file=sys.stderr)
+                return 3
     emit(args, {"path": str(root), "ok": True, "steps": results},
          [f"OK 工程跑完：{root}"])
     return 0

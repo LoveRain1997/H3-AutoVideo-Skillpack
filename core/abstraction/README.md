@@ -78,3 +78,95 @@ python scripts/h3av.py capability check --request task/capability-requests.json 
 - 读取工程锁定的引擎与 `continuity_capabilities`，把 `video.condition.*` / `video.h3.i2va|l2va|fl2va` 投影到真实引擎事实；CF 缺 `image_keyframe` 时硬首帧返回 `blocked`，没有连续性事实或没有引擎事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`），不做引擎中立的乐观判断。
 
 存在 `task/capability-requests.json` 时，`h3av config generate` 会读取 `task/capability-resolution.json`：`hard_blocked=true` 或 resolution 引擎与 build-config 引擎不一致会直接失败，已选实现写入 `build-config.source.json`，让 resolution 真正成为编译输入而不是死端。
+
+## Mandatory video decision loop (DICI P0)
+
+For dance, drama and motion_transfer execution, do not treat capability discovery as optional.
+First design the whole work. Lock the engine. Before compiling, inspect the actual API
+workflow(s) and write a draft build-config plus the authoritative Job plan. Do not invent
+a model profile for a custom workflow: use workflow_native only with the real graph as evidence.
+
+1. Write task/capability-requests.json with explicit unique request_id and scope. Every Job
+   must have hard model.route_selection, execution.video_generation, exactly one video.h3.*
+   route and, for CF, execution.workflow_analysis. Add real reference/continuity/audio/etc.
+   requests based on the creative plan, not a copied example. A request without scope covers
+   all current Jobs. Hard requirements may not degrade. Optional means intentionally optional.
+2. Run `python scripts/h3av.py capability discover --project PROJECT`. Read the entire
+   generated task/capability-discovery.json and its reported discovery_sha256. Compare
+   compatible candidates, including model profiles, actual workflow paths, sampling,
+   coupled model/LoRA branches, reference and continuity facts. The inventory is static
+   evidence; it does not attest installed hardware, runtime success or aesthetic superiority.
+3. Run `python scripts/h3av.py capability resolve --project PROJECT --request PROJECT/task/capability-requests.json --out PROJECT/task/capability-resolution.json --strict`.
+   Requirements/dependencies are scoped to the same Job. Unknown/blocked/confirmation/degraded
+   are not satisfied hard requirements. Explicit user approval for a selected implementation
+   is recorded in task/capability-authorizations.json, schema capability-authorizations/v1,
+   authorizations array with request_id, implementation_id, request_sha256 (canonical JSON
+   SHA-256 from capability_decision.digest(request)), approved=true, user_confirmation
+   (actual user words). Never fabricate authorization.
+4. Write task/capability-decisions.json with schema capability-decisions/v1,
+   discovery_sha256 exactly as reported, and jobs keyed by actual Job ID. Each Job must
+   explicitly decide all eight axes. For workflow/model/sampling copy the selected values
+   from the Job expected object only AFTER independently comparing candidates; give a real
+   reason, including rejected relevant alternatives. For references/audio/continuity/lora/
+   postprocess choose use, retain or not_applicable, with reasons and concrete bindings.
+   Do not use not_applicable to discard existing audio/references. Example structure:
+
+```json
+{
+  "schema": "capability-decisions/v1",
+  "discovery_sha256": "<reported digest>",
+  "jobs": {
+    "S01": {
+      "workflow": {"choice": "<actual workflow file>", "reason": "<why this graph fits>"},
+      "model": {"choice": "workflow_native", "reason": "<actual checkpoint/adapter compatibility>"},
+      "sampling": {"choice": "extended", "reason": "<actual branch/model/LoRA combination and tradeoff>"},
+      "references": {"choice": "use", "reason": "<actual references and roles>"},
+      "audio": {"choice": "use", "reason": "<actual audio source and route>"},
+      "continuity": {"choice": "use", "reason": "<actual anchor or explicit cut>"},
+      "lora": {"choice": "retain", "reason": "<approved or unchanged built-in baseline>"},
+      "postprocess": {"choice": "use", "reason": "<actual merge/subtitle/delivery requirements>"}
+    }
+  }
+}
+```
+
+5. Run `python scripts/h3av.py capability decisions-check --project PROJECT`. Fix real
+   issues, not hashes or status fields by hand. Config generation may add parameter
+   definitions: if it changes the inventory, rediscover, resolve and review again.
+   Build writes task/capability-execution-receipt.json with source/decision/compiled-file
+   hashes. Run checks that receipt. Official CLI always enforces the decision gate for
+   video execution; copy current build.py and run_all.py into legacy projects before
+   migrating them. Pure design/prompt delivery does not require GPU execution receipts.
+   Never fabricate historical decisions or user authorizations.
+
+### Sigma and model combinations
+
+ComfyUI's direct and extended scheduler paths are separate observed candidates; the
+shared control may also switch UNET/LoRA paths. Discovery exposes the actual node
+parameters, coupled controls and upstream model path for each branch. An inactive
+path is a derivation candidate, not an available independent Sigma toggle.
+For a deliberately coupled preset, prepare an explicit derived API graph with the
+chosen whole combination, then rediscover. Do not silently detach or toggle the
+shared control. The parameter ledger cannot switch controls; it only binds the
+already-selected path. Dynamic/static are artistic hypotheses until matched A/B
+renders establish their effects; keep model, LoRA, input, seed and engine evidence
+with the comparison. Tela native schedules are different candidates, not CF Sigma
+presets. Do not transfer CF node parameters into Tela.
+
+### Engineering references
+
+- [Kubernetes scheduling framework](https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/): filter feasibility before scoring preferences.
+- [pip dependency resolution](https://pip.pypa.io/en/stable/topics/dependency-resolution/): check dependency compatibility; no silent invalid combinations.
+- [OR-Tools CP-SAT](https://developers.google.com/optimization/cp/cp_solver): feasibility separate from optimization.
+- [OPA decision logs](https://www.openpolicyagent.org/docs/management-decision-logs): explicit decisions and policy trace.
+- [SLSA provenance](https://slsa.dev/spec/v1.0/provenance): bind build inputs and outputs with digests.
+- [ComfyUI custom sampler implementation](https://github.com/comfyanonymous/ComfyUI/blob/master/comfy_extras/nodes_custom_sampler.py): scheduler depends on model sampling.
+
+P0 is a deterministic scoped decision/consistency gate, not a complete constraint
+optimizer, security signature, GPU test, or visual quality validator. Dependency
+closure rejects infeasible chosen combinations; it does not yet backtrack across all
+alternative implementations. Existing LoRA authorization, model, workflow, runtime
+and independent review contracts remain authoritative. Unsupported plugin-specific
+parameter/LoRA payloads still require their specialized checks.
+
+构建末端再次检查真实逐 Job 图（含参数账本 Job 覆盖）：工作流、采样分支、Tela 模式与连续性硬条件必须一致。常见 ComfyUI LoraLoaderModelOnly/LoraLoader 及 Tela LoRA 字符串会沿实际输出路径核对启用文件与强度；除包内未改变的加速基线外，必须匹配已批准的 lora_decision.json，且真实权重存在。未识别的活动 LoRA Loader 不能假定已授权，需扩展专用绑定校验。该检查不替代元数据阅读、授权和真实生成验证。

@@ -3617,6 +3617,16 @@ def main() -> int:
             raise BuildError(f"engine 只能是 comfyui 或 tela，实际 {_declared!r}")
         # 已有工程可缺 engine（由 project.json 保留）；新工程缺 engine 会在路由处报错。
         engine_permit_gate(root, _declared)
+        decision_gate = None
+        if any((root / p).is_file() for p in ("project.manifest.json",
+                "task/capability-discovery.json", "task/capability-decisions.json", "task/capability-execution-receipt.json")):
+            sys.path.insert(0, str(find_skillpack_root(cfg) / "tools"))
+            import capability_decision as decision_gate
+            if (root / args.config).resolve() != (root / "task/build-config.json").resolve():
+                raise BuildError("DICI decisions require task/build-config.json")
+            issues = decision_gate.verify(root)
+            if issues:
+                raise BuildError("\n".join(issues))
 
         graphs, writes, notes = prepare_workflows(cfg, root)
         scenes = assemble_scenes(cfg, root)
@@ -4011,6 +4021,14 @@ def main() -> int:
         writes[root / cfg.get("prompts_merged_file", "全部提示词合并.md")] = "\n\n---\n\n".join(
             f"## {s['id']} · {s['seconds']:g}s\n\n{s['prompt']}" for s in scenes)
 
+        if decision_gate is not None:
+            issues = decision_gate.check_compiled(root, project, graphs, writes)
+            if issues:
+                raise BuildError("\n".join(issues))
+            try:
+                writes[root / decision_gate.RECEIPT] = dumps(decision_gate.make_receipt(root, writes, graphs))
+            except Exception as exc:
+                raise BuildError(f"capability execution receipt: {exc}") from exc
         for n in notes:
             print("  note: " + n)
         check_tela_models_before_writing(project, find_skillpack_root(cfg), root, writes)

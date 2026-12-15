@@ -110,6 +110,7 @@ class CapabilityResolveTests(unittest.TestCase):
             "capabilities": {"image_keyframe": {"available": True, "allowed": True}}})
         item = out["requests"][0]
         self.assertEqual(item["outcome"], "degraded")
+        self.assertTrue(out["summary"]["hard_blocked"])
         self.assertEqual(item["selected"]["implementation_id"], "impl.soft_reference.build")
         self.assertTrue(any("不得对用户声称" in n for n in item["notes"]))
 
