@@ -119,7 +119,7 @@ def locked_platform(root):
 
 
 def reading_plan(root, route, stage, scope=None):
-    files = required_files(route)
+    files = [item for item in required_files(route) if not item.get("legacy_only")]
     if not files or stage not in STAGES:
         raise ValueError("unsupported reading route or stage")
     platform = locked_platform(root)

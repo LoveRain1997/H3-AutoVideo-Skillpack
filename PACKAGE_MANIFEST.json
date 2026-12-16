@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 760,
+  "file_count": 762,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -42,13 +42,18 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 1138,
-      "sha256": "deeaea274e22f731b62f5a9c8c698422421288419350184792605e8eb4d699e4"
+      "bytes": 1154,
+      "sha256": "bc3c61c506554d42c9a8e9fbed8531aeb7d3f789e933a9a157f64d75ea0d7a8c"
+    },
+    {
+      "path": "AGENT_ROUTE_GUIDE.md",
+      "bytes": 43852,
+      "sha256": "7e8d5b6ce8fa1cc2aaa0bb19fe2adff271b3e19f27cd78073c564961a1c15d49"
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 45583,
-      "sha256": "31cb302916b7cc1c7271998c8550af040a3bcfff1e8e72560bfde1ec2a7add00"
+      "bytes": 698,
+      "sha256": "63660ec890ae54583a9de4cac0af046bffc9a98c93b0c0657fe69ecb83b0a70c"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -117,8 +122,13 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 29631,
-      "sha256": "d354d03ef471226be4b7dd81c04341250aa24ef8053de938b5d8f7ddd267d566"
+      "bytes": 8286,
+      "sha256": "ec203dbb4caf778e3c05c97731173238d8929da6a77e849c00d1e2657a9a68c1"
+    },
+    {
+      "path": "SKILL_OPERATIONS.md",
+      "bytes": 25833,
+      "sha256": "d619ec49a4e4eb2485d40359113bbe6bebccc9262c43492a9ea0cde43a6ac13c"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -372,8 +382,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 7333,
-      "sha256": "33c9dcf1c1bab9b44be172302e3e39701c389cbfa60218507b5fb76b59d13c9a"
+      "bytes": 7536,
+      "sha256": "d265b9f28505ad678b5c48afc548f4217573ee9cc596deb00064bb40aef910ab"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -847,8 +857,8 @@
     },
     {
       "path": "references/HOST_ADAPTERS.md",
-      "bytes": 2703,
-      "sha256": "2e31212cf6fa6f2f89932e516fea58f4c2473b19580b70da3ef449a6b7feeeb5"
+      "bytes": 3540,
+      "sha256": "c0d11056379642cc920c084d0c4a6843ec2e63ea5bec81c1e4b5b70a0576712c"
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
@@ -1397,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 11111,
-      "sha256": "98c1a19b7d5b145d2e5f5e8556a852fe61482f6e054382629e0e4f3a1c3f12ff"
+      "bytes": 12501,
+      "sha256": "65f9d3f21245282c45e9f888adbe47b1d87f6f3a20067248fa881af366fde419"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -2692,8 +2702,8 @@
     },
     {
       "path": "tests/test_reading_receipt.py",
-      "bytes": 9970,
-      "sha256": "b4c4a7bf1579ef96faa469eba5a82a8ac47a0f03334449618dfb149f4e7142d2"
+      "bytes": 10735,
+      "sha256": "295adea1fb99b19200f7870ac5427d8476862368e5d70e6f5def6e93e86d5b00"
     },
     {
       "path": "tests/test_reference_crop.py",
@@ -3667,8 +3677,8 @@
     },
     {
       "path": "tools/project_workspace.py",
-      "bytes": 11459,
-      "sha256": "80a8e517863bfd30f0fe0cf1bb0920565ba0ec53d8095b9ced4842bc78db6755"
+      "bytes": 11537,
+      "sha256": "69041dbe26388faf0c8a58f5ed825ec48328f184b3bab9636ba94b055c9a2228"
     },
     {
       "path": "tools/prompt_audit_ledger.py",
@@ -3682,8 +3692,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 17621,
-      "sha256": "0e46809a58bd7d4277fc8a378fbb2e2d9665f9915657b3977b6f002bfdfa2cd8"
+      "bytes": 17671,
+      "sha256": "f4078ee4d0c7c0e057fa596ec49e4fccbcc4626b1fdd13d4a0fe44b48c60f41f"
     },
     {
       "path": "tools/review_receipt.py",

@@ -208,3 +208,16 @@ def test_cli_stage_roundtrip(tmp_path):
     assert command("open").returncode != 0
     assert command("open", "--migrate").returncode == 0
     assert command("verify").returncode == 0
+
+
+@pytest.mark.parametrize("route", ["dance", "drama", "motion_transfer"])
+def test_stage_materials_exist_and_entry_does_not_load_legacy_guides(tmp_path, route):
+    for stage in rr.STAGES:
+        plan = rr.reading_plan(tmp_path, route, stage)
+        sources = {item["path"] for item in plan["current"]}
+        assert sources and all((REPO / rel).is_file() for rel in sources)
+        assert not {"AGENT_ROUTE_GUIDE.md", "SKILL_OPERATIONS.md"}.intersection(sources)
+        assert all("dance-motion-chain" not in rel for rel in sources)
+        if stage in ("intake", "design", "prompts"):
+            assert all("python-script-generator" not in rel for rel in sources)
+    assert any(item["path"] == "AGENT_ROUTE_GUIDE.md" for item in rr.required_files(route))

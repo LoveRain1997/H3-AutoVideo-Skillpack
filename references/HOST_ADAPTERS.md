@@ -2,6 +2,12 @@
 
 > **普通 Skill 是第一优先级兼容对象。** Portable Core（`scripts/h3av.py`）在任何能跑 Python 的 Agent 里独立可用。宿主 Hook 只是把原生生命周期事件映射到 Core 的五个通用事件上，避免每家重复实现用户知识库、初始化器或更新器。
 
+## 阶段阅读与中断恢复
+
+宿主只需发现根 SKILL.md。已安装的独立副本按 SKILLPACK_ROOT 定位仓库，指向旧版本时先核对版本与来源。不要自动替换用户安装目录。没有 Hook 时直接使用同一 CLI。
+
+视频工程先 inspect。新工程从 intake 开始，使用 reading plan 获取 current，逐文件调用 reading page，将返回的 text 交给当前模型。每页保留原路径、阶段和 next_cursor；继续时不重复传起止行。宿主截断 JSON 时缩小 max-bytes，重取同一页。游标过期时重新定位文件。主机可以自行按需查询 on_demand，不预取 deferred 或 excluded。各阶段登记 open --stage，恢复时 verify --stage，再以实际交付物检查决定能否继续。v1 工程沿用原接口，迁移及回退由用户明确选择。
+
 ## 五个通用事件（Core 定义，宿主只映射）
 
 | 通用事件 | 工作 | 调用 Core |

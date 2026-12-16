@@ -1,6 +1,6 @@
 # Progressive Agent Architecture — 重构计划与进度
 
-状态：R1-03 已实现显式阶段模式，旧接口兼容。2026-12-16。
+状态：R1-04/05 已完成入口迁移与本地验证，实际宿主验收待办。2026-12-16。
 分支：refactor/progressive-agent-context。基线 main：2568662c9436bd4aad766374ee661a1e40c185e7。
 本文件是重构进度权威，不是普通创作任务的必读文件。R0–R7 是本次重构编号，不替代原有 P0–P7 创作阶段或 DICI P0–P5。
 
@@ -28,7 +28,7 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 | 阶段 | 工作包 | 交付及退出条件 | 状态 |
 |---|---|---|---|
 | R0 | 基线、消费者图、功能保护清单 | 固定 SHA、阅读量、CI 状态；完整失败清单另补 | 静态基线已完成，测试基线待补 |
-| R1 | 渐进式阅读合同与入口 | 先实现阶段读取、只读预览与范围证据；再精简根入口和兼容入口；不提前删除旧合同 | R1-03 已实施，待入口迁移 |
+| R1 | 渐进式阅读合同与入口 | 先实现阶段读取、只读预览与范围证据；再精简根入口和兼容入口；不提前删除旧合同 | 入口已迁移，宿主实测待办 |
 | R2 | 任务阶段编排 | 复用 inspect 与现有项目状态；提供 next-action 视图，按交付目标裁剪必要阶段；不新增人工填写台账 | 待实施 |
 | R3 | 专业 Skill 拆分 | 先 dance，再 drama/motion_transfer，再 story/image/galgame/creative_os；核心执行卡+按需详细引用；逐条规则迁移对账 | 待实施 |
 | R4 | 知识检索 | 复用动作目录/索引及现有 knowledge 接口；原文分块和来源；查询、扩展、未命中处理 | 待实施 |
@@ -68,3 +68,6 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - R1-02 GitHub 已核对 79df3d4a2d8fe3aca25b919e925bc5222f696425。
 - R1-03 在 core/quality/route-reading-contract.json 集中阶段与平台映射。scripts/h3av.py、tools/reading_receipt.py 和 tools/prompt_audit_ledger.py 沿用原 CLI、回执路径和审计表。阶段记录只固定来源，不证明模型理解。累计检查缺阶段、来源变化与引擎变化。实际设计、提示词集合摘要、独立审计和执行验证仍由原合同负责。同步 whole-work-first.md、agent-knowledge-use-protocol.md、prompt-audit.template.md、两份测试与 Manifest。旧 v1 合同哈希变化会提示重新获取；`reading open --stage intake --migrate` 开始 v2，`reading open --migrate` 回退并重新获取 v1。分页不登记。旧工程未自动改写。
 - R1-03 验证 `python -m pytest tests/test_reading_receipt.py tests/test_prompt_audit_ledger.py tests/test_token_ledger.py tests/test_h3av_run_contract.py tests/test_capability_decision.py tests/test_prompt_audit_contract.py tests/test_behavior_probes.py --tb=short`，87 passed，3 subtests passed。未进行 GPU、多宿主或完整 CI 验收。下一项 R1-04 迁移入口与重复规范；R1-05 验证安装、宿主和逐路线应用。
+- R1-03 已核对 194c816c05e52eed06db1dbdaf1c0c3a64278ad8。
+- R1-04/05 根 SKILL.md 归一化正文 8286 bytes（基线 29631，减少 72.0%），AGENT_START_HERE.md 698 bytes。AGENTS.md 与 tools/project_workspace.py 指向同一入口。原始业务条件、分路线流程、授权与规则对照迁入 AGENT_ROUTE_GUIDE.md（v1 仍登记），安装、参数、工作流、引擎与用户确认移入 SKILL_OPERATIONS.md。根入口保留 DICI P0、逐 Job 绑定、模型与 Sigma、LoRA、生成权限及停止要求。core/quality/route-reading-contract.json、tools/reading_receipt.py 排除阶段模式的旧指南，references/HOST_ADAPTERS.md 说明分批接收。阶段合同更新后须按当前版本重新登记。
+- 验证 `python -m pytest tests/test_reading_receipt.py tests/test_prompt_audit_ledger.py tests/test_token_ledger.py tests/test_h3av_run_contract.py tests/test_capability_decision.py tests/test_prompt_audit_contract.py tests/test_behavior_probes.py tests/test_skill_source_hardening.py tests/test_project_workspace.py tests/test_project_create.py tests/test_doc_drift.py --tb=short`，134 passed，3 subtests passed。tests/test_reading_receipt.py 覆盖三路线六阶段和旧版指南。doc_drift 初查通过。未安装到外部宿主，未测真实 Token、GPU 或 CI。下一步 R2 用现有工程检查推导恢复位置。

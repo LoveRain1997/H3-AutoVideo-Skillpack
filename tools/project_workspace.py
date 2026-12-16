@@ -101,14 +101,14 @@ def write_agent_guide(root: Path, mode: str, repo: Path) -> bool:
     guide.write_text(
         f"# H3 工程 · {mode}\n\n"
         f"Skillpack 位于 `{repo}`。移动后按 H3_SKILLPACK_ROOT 定位。"
-        "开始前读仓库 AGENT_START_HERE.md，核对本工程的 project.manifest.json。\n\n"
+        "开始前读仓库根 SKILL.md，核对本工程的 project.manifest.json。\n\n"
         f'在工程根目录用 `python "{repo / "scripts/h3av.py"}" inspect --project .` 查看路线和阶段。'
         "以下子命令使用同一脚本。\n\n"
-        "1. 用 reading open --project . --content 取必读正文。若输出截断，逐文件补读。"
+        "1. 用 reading plan 和 reading page 取当前阶段原文，按 next_cursor 补读。用 reading open --project . --stage 阶段 登记来源。旧 v1 工程按原版本执行。"
         "登记只证明文件覆盖。\n"
         "2. 按用户要求写设计和能力请求，核对实际引擎、模型、输入与每个 Job 的能力解析。"
         "用 check --project . --stage design 核对交付。\n"
-        "3. 按 templates/prompt-audit.template.md 完成独立审核，步骤台账逐项写明每份必读文件的应用依据。"
+        "3. 按 templates/prompt-audit.template.md 完成独立审核，步骤台账写明实际应用依据和提示词文件位置。"
         "用 check --project . --stage prompts 验证。失败按错误码修复，不得代填 PASS。\n"
         "4. 查看用 inspect，编译用 build，预检用 run --preflight-only，均带 --project .。"
         "用户授权实际生成后才用 project run .。报告实际配置、未满足项和产物位置。\n",
