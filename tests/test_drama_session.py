@@ -77,6 +77,12 @@ else:
     assert context["acceptance"] and context["timeline"]["camera_events"]
     assert context["dialogue_lines"][0]["line_id"] == "LINE-001"
     assert "G7" in context["criteria"] and "G8" in context["criteria"]
+    skill = "skills/h3-multimodal-prompt/SKILL.md"
+    paths = session.specialist_details("drama", skill)
+    assert skill.replace("SKILL.md", "references/drama.md") in paths
+    assert skill.replace("SKILL.md", "references/dance.md") not in paths
+    assert context["prompt_skill"] == "\n\n".join(
+        (ROOT / path).read_text(encoding="utf8") for path in [skill, *paths])
     assert session.load_json(output / "final_film_review.json")["status"] == "NOT_RUN"
     if shutil.which("ffmpeg") and shutil.which("ffprobe"):
         video = tmp_path / "clip.mp4"
