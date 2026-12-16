@@ -114,7 +114,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
 | 合同自检（写提示词前必过） | `python scripts/h3av.py check --project <项目根> --stage design`（结构门，不判艺术） | 三态报告里 `CONTRACT_PASS` 才写提示词；缺 `dance-composition.json` / `storyboard.json`、storyboard 的 `shots` 为空时直接 BLOCKED；单镜头的艺术选择由导演与独立评审判断。ERROR 交 AI 修正后重跑，不替代创作 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | 按 `task/build-config.json` 的 `scenes.prompt_file` 落盘：dance `prompts/segNN.md`、drama `prompts/jobNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
-| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；**另附 `## 步骤台账`**：逐步骤写 DONE/SKIPPED/N_A + 依据 + 跳过理由码，v1 的必读文件 DONE 对应全文覆盖；v2 的阶段来源与实际提示词应用依据分开核对 |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；v2 在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账；v1 沿用旧台账与全文覆盖合同 |
 | 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳。门禁另认 `task/reviews/receipt.json`（或 `skip.json`），prose 不是 receipt |
 | 阶段门禁（合同+格式+G1/G2/G3 回执） | `python scripts/h3av.py check --project <项目根> --stage prompts` | 工具输出直接返回（每条 ERROR 带 Path/Reason/Action）；唯一持久化记录 `task/gate-status.json`；不手写 `prompt_audit.json`。`task/prompt-audit.md` 缺失、G1/G2/G3 未完成或仍有未解决 BLOCK/FIX 时不得 PASS |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
@@ -145,7 +145,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 导演规划 | `skills/drama-director/SKILL.md`（v2 执行卡及适用原文章节；v1 全文）+ `schemas/drama-plan-v2.schema.json` | `task/drama/drama-plan.json`（v2） |
 | 独立评审（一轮建议） | `core/schemas/review-report.schema.json` | review-report/v2；只提建议，不写 approved 门，不阻断 |
 | H3 编译 | `skills/h3-multimodal-prompt/SKILL.md` §9 | 逐 Job H3 提示词；可自由读取计划与上下文，无批准前置 |
-| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；**另附 `## 步骤台账`**：逐步骤写 DONE/SKIPPED/N_A + 依据 + 跳过理由码，v1 的必读文件 DONE 对应全文覆盖；v2 的阶段来源与实际提示词应用依据分开核对 |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；v2 在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账；v1 沿用旧台账与全文覆盖合同 |
 | 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词+G1/G2/G3 回执写完） | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；`task/prompt-audit.md` 缺失或 G1/G2/G3 非 PASS 不得通过；N_* 与 NOTE 交 AI 判断 |
 
 **旧计划（`task/director_plan.json` v1–v3、D0–D6、决策卡、拉片候选检索）全部为 migration-only**：`python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>`；输入只读、迁出即 `needs_review`、旧 approve 不自动继承。拉片研究原文在 `research-archive/drama-lapian-research/`（非规范性参考，按需读取，不是流程步骤）。
@@ -205,7 +205,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 台词只能写在 `<d>[语言]...</d>` 内，禁裸引号（ref-en.txt §5.4/§6） | 机检 `E_DIALOGUE_NOT_IN_D` |
 | 发声源必须用稳定 `(Sx)` 说话人 ID（ref-en.txt §5.4） | 机检 `E_SPEAKER_ID_MISSING` |
 | 跨 Job 逐字重复 ≥15 词句块 = 盖章缺陷；创作内容逐段手写（ref-en.txt §5.2 + 2026-12-14 翻车） | 机检 `E_TEMPLATE_STAMP` |
-| 提示词回执必须带步骤台账：DONE 给依据、v1 必读文件 DONE 须与阅读回执全文覆盖一致；v2 核对阶段来源及实际提示词应用依据、SKIPPED 给理由码、NOT_YET_RUN 不得配 PASS（`prompt-self-audit.md` §4.1） | 机检 `E_AUDIT_LEDGER_DONE_UNVERIFIED` / `E_AUDIT_LEDGER_EVIDENCE_MISSING` / `E_AUDIT_LEDGER_SKIP_NO_REASON` / `E_AUDIT_LEDGER_SKIPPED_REQUIRED`（`tools/prompt_audit_ledger.py`） |
+| 提示词审核：v2 使用已有 G1/G2/G3 的实际审核证据、当前提示词集合哈希和阶段来源；不要求自填 DONE 台账。v1 保留旧台账合同，未执行不得写 PASS（`prompt-self-audit.md` §4.1） | `check_deliverables.py` 与 `reading_receipt.py`；`prompt_audit_ledger.py` 保留 v1 兼容及明确未执行冲突检查。语义判断由真实独立审核完成 |
 | 旧回执没有台账时不判死，只报 note 给外部工程留迁移窗口 | 机检 `N_AUDIT_LEDGER_MISSING` / `N_AUDIT_LEDGER_INCOMPLETE` |
 | 权威参考文档必须全量读、读完用规范清单回扫产物（2026-12-14 翻车：截断读取漏 §3/§5 规则） | 制度：声明"按规范"前必须能引用该规范收尾章节；无机检，靠本表提醒 |
 | 独立审计的核查依据必须是权威规范本体，不得用主窗口自产清单（2026-12-14 翻车） | 制度：审计回执须写明依据的规范文件路径 |

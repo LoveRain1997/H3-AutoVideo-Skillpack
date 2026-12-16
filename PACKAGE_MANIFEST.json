@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 43841,
-      "sha256": "430b10932179eb311ed31e98bd2046267706737b578a1d8d9972a9ede62d9aaf"
+      "bytes": 43703,
+      "sha256": "5683461955312ceae17a6bf11f47393b9980776ef36b23232d230bf13f5d0785"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -357,8 +357,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 17998,
-      "sha256": "f8979187453fcbb6bc45d535893a9e31086152939f739737dc05a6337345b877"
+      "bytes": 17835,
+      "sha256": "ce1e55f3cebc291cdfff06498518b0fbe0b860f2d47cfd08aff78c35416ccc9c"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 26443,
-      "sha256": "cc33d528c254f910f5a2f921e874ab7d5be78aeede000bd749e801fc862e9849"
+      "bytes": 27093,
+      "sha256": "3523dc1db2f3a6e4d18a54966d78d635fb0715ee6125b3063f36d381874384ea"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -2202,8 +2202,8 @@
     },
     {
       "path": "templates/prompt-audit.template.md",
-      "bytes": 3330,
-      "sha256": "f058079df06531e80928af741dd1818815ce822a5bad87646156adaf6a008270"
+      "bytes": 2319,
+      "sha256": "bd2fe2ec69932360f42abcca301e086afa72b4c253b7e5f1c1fa5c71138278ba"
     },
     {
       "path": "templates/qwen21-image/galgame-image-map.json",
@@ -3227,8 +3227,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 41789,
-      "sha256": "63a8f9e59c9e55cbd09783fea6b2900d87d332272d1e754a48a3966f607e7127"
+      "bytes": 41663,
+      "sha256": "3556f834f2253a0d20bc7aed3c9bd725cbaaa92c1d334e7f7ee0691b0101a3a2"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -3872,18 +3872,18 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 119131,
-      "sha256": "5a32de72b5cb26a94d2614e86f3982d3654b3d6e3804bc7ebe4d561ca4712ccb"
+      "bytes": 119203,
+      "sha256": "d994bb8c5eb5aae6749bfaa999a7fdffe20003d431d746af2c393762a0c11785"
     },
     {
       "path": "tools/project_workspace.py",
-      "bytes": 11602,
-      "sha256": "c9aebee6b2d8b774f07d54b9398747a4ae9651b6791fad8897a7d5c24b71fc90"
+      "bytes": 11661,
+      "sha256": "8f5d6dcf5db31f71122214798a016c59b0ad9c0315242e2d13200e180c38352b"
     },
     {
       "path": "tools/prompt_audit_ledger.py",
-      "bytes": 10396,
-      "sha256": "8460c0418246c5652dcbc26e8db6b35fda6f106dff7c3b7b7731ef69614fba22"
+      "bytes": 9303,
+      "sha256": "eee6bb755a035ed1ae85ddc01fc62e7f1c587e69bb037fd30fc6f2351d82e2eb"
     },
     {
       "path": "tools/read_comfy_png.py",

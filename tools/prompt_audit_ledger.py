@@ -1,26 +1,11 @@
 # -*- coding: utf-8 -*-
-"""步骤台账：把“有没有跳过关键步骤”变成可核对的行，而不是自我评价。
+"""Legacy v1 step-ledger compatibility and v2 source verification.
 
-现状：`task/prompt-audit.md` 的交付门禁只验三章标题、审计对象/依据、提示词集
-digest 与 PASS 结论——它验的是**回执的格式**。AI 可以一行 Skill 都不看就写一句
-PASS，门禁无法区分“逐项查过”和“看了一眼”。同理，`reading-receipt.json` 只能
-证明文件被机器读过，证明不了读者把哪些步骤当成了不必做。
-
-台账不改这个事实，只要求写作方把“哪些步骤做了/跳了”写成行，并交付两样可核对的
-东西：DONE 行的依据、SKIPPED 行的理由码。然后机器拿 `task/reading-receipt.json`
-的全文覆盖去打脸“写了 DONE 其实没读完”的情况。
-
-约定（`templates/prompt-audit.template.md` 同款）：
-
-    ## 步骤台账
-
-    | 步骤 | 状态 | 依据 | 跳过理由码 |
-    |---|---|---|---|
-    | skills/h3-multimodal-prompt/SKILL.md | DONE | 回执字段 files[].covered_lines=1-N | |
-    | 音乐拍点分析 | SKIPPED | 无音轨，见 cuts_manifest.absent | ROUTE_NOT_APPLICABLE |
-
-状态只认 DONE / SKIPPED / N_A；理由码只认 ALLOWED_REASONS。没有台账只报一条
-note（旧回执仍可交付），一旦写了台账就按上面的规则硬判——写下来就得对得上。
+A self-reported DONE row cannot establish reading, creative application or
+independent review. Progressive v2 projects use the actual design and prompt
+contracts and the existing G1/G2/G3 receipt bound to the current prompt set.
+The old ledger remains supported for v1 only. An explicitly recorded unrun
+step must not coexist with a final PASS.
 """
 from __future__ import annotations
 
@@ -126,7 +111,18 @@ def audit(root: Path, route: str, text: str) -> list[dict]:
         except (OSError, ValueError, AttributeError):
             return [{"level": "error", "code": "E_AUDIT_RECEIPT_INVALID", "message": "阅读回执不可读"}]
     rows = parse_ledger(text)
-    if not rows and (strict or staged):
+    if staged:
+        from reading_receipt import verify_receipt
+        issues = [{"level": "error", "code": error["code"], "message": error["reason"]}
+                  for error in verify_receipt(root, route, stage="prompts")]
+        # Keep explicit contradictions visible if an older audit includes a ledger.
+        # Do not require or treat a self-reported DONE as evidence in v2.
+        for row in rows or []:
+            if row["state"] == "SKIPPED" and row["reason"] in UNRUN_REASONS:
+                issues.append({"level": "error", "code": "E_AUDIT_LEDGER_SKIPPED_REQUIRED",
+                               "message": f"步骤 {row['step']} 是 NOT_YET_RUN，不得配 PASS 交付"})
+        return issues
+    if not rows and strict:
         return [{"level": "error", "code": "E_AUDIT_LEDGER_MISSING",
                  "message": "请按 templates/prompt-audit.template.md 记录必读文件及应用依据"}]
     if rows is None:
@@ -159,20 +155,6 @@ def audit(root: Path, route: str, text: str) -> list[dict]:
             elif row["reason"] in UNRUN_REASONS:
                 issues.append({"level": "error", "code": "E_AUDIT_LEDGER_SKIPPED_REQUIRED",
                                "message": f"步骤 {step} 是 NOT_YET_RUN（没做），不得配 PASS 交付"})
-
-    if staged:
-        from reading_receipt import verify_receipt
-        for error in verify_receipt(root, route, stage="prompts"):
-            issues.append({"level": "error", "code": error["code"], "message": error["reason"]})
-        pattern = "job*.md" if route == "drama" else "seg*.md"
-        prompts = {p.relative_to(root).as_posix() for p in (root / "prompts").glob(pattern)
-                   if p.is_file() and p.stat().st_size}
-        evidence = {row["evidence"].split("#", 1)[0].split(":", 1)[0].strip()
-                    for row in rows if row["state"] == "DONE"}
-        if not prompts.intersection(evidence):
-            issues.append({"level": "error", "code": "E_AUDIT_APPLICATION_MISSING",
-                           "message": "在步骤台账的 DONE 行用 prompts/文件.md#位置 引用本轮实际提示词"})
-        return issues
 
     # 必读文件：台账写了 DONE 就必须能在阅读回执里找到全文覆盖
     for rel in required_paths(route):

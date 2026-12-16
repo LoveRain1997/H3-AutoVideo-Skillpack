@@ -108,7 +108,7 @@ def write_agent_guide(root: Path, mode: str, repo: Path) -> bool:
         "登记只证明文件覆盖。\n"
         "2. 按用户要求写设计和能力请求，核对实际引擎、模型、输入与每个 Job 的能力解析。"
         "用 check --project . --stage design 核对交付。\n"
-        "3. 按 templates/prompt-audit.template.md 完成独立审核，步骤台账写明实际应用依据和提示词文件位置。"
+        "3. 按 templates/prompt-audit.template.md 完成独立审核，在 G1/G2/G3 正文写实际审核范围、原文/设计依据及修复；v2 不另填步骤台账，v1 沿用旧合同。"
         "用 check --project . --stage prompts 验证。失败按错误码修复，不得代填 PASS。\n"
         "4. 查看用 inspect，编译用 build，预检用 run --preflight-only，均带 --project .。"
         "用户授权实际生成后才用 project run .。报告实际配置、未满足项和产物位置。\n",

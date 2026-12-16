@@ -219,25 +219,26 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 
 `tools/check_deliverables.py` 只做结构检查：文件存在、三章存在、审计对象/依据非空且不是 `<...>` 占位符、G1/G2/G3 结论为已填写的 `PASS`。它不判断审计写得是否深刻，也不按关键词判断镜头艺术；语义质量仍由主窗口与独立审计 AI 负责。
 
-### 4.1 步骤台账（防「跳过步骤仍 PASS」）
+### 4.1 审核证据（v2）与旧步骤台账（v1）
 
-结构门禁验的是回执格式：三章在、字段非空、digest 对、结论 PASS。它区分不了「逐项查过」和「扫一眼就写 PASS」——而后者正是提示词质量无声下降的地方：没有任何一步报错，只是有人默默跳过了它。
+v2 不要求另附步骤台账，不以任意一条 DONE 或文件读取记录代替真实审核。已有 G1/G2/G3 正文承担实际证据：
 
-所以回执末尾有一节 `## 步骤台账`（`templates/prompt-audit.template.md` 已带），逐行登记本轮步骤，状态只认 `DONE` / `SKIPPED` / `N_A`：
+- G1：实际母稿、时间轴、参考权责、当前写作范围及尚未解决的设计问题。
+- G2：实际独立审核的每批提示词路径、具体问题、设计或专业原文依据、修复位置和复核结果。只检查了部分文件就如实标 PARTIAL；没有实际独立调用就标 NOT_RUN。
+- G3：对照全部实际 Job 与当前提示词集合，检查遗漏、跨段状态、人物/场景/声音权责、整体叙事或编舞。无必要的附加功能不强制采用，已明确放弃或未执行的事项在相关正文说明。
+
+脚本保持当前提示词集合 SHA256、实际交付结构、G1/G2/G3 状态和累计来源版本检查。不得把这些检查或 AI 的自述当成独立审核已经发生的证明。专业知识实际应用引用现有导演产物与 knowledge_trace，不新增审计副本、固定词表、命中数量或额外审批层。
+
+**v1 兼容**：仍按旧工程的 require_prompt_ledger 与原全文覆盖合同检查；旧格式如下，逐文件是否必须 DONE 以原合同为准。
 
 ```text
+## 步骤台账
+
 | 步骤 | 状态 | 依据 | 跳过理由码 |
 |---|---|---|---|
-| skills/h3-multimodal-prompt/SKILL.md | DONE | 回执 fields[] covered_lines=1-N | |
-| 音乐拍点分析 | SKIPPED | 无音轨，见 cuts_manifest.absent | ROUTE_NOT_APPLICABLE |
+| skills/h3-multimodal-prompt/SKILL.md | DONE | 回执 files[].covered_lines=1-N | |
+| 音乐拍点分析 | SKIPPED | 无音轨，见实际素材分析 | ROUTE_NOT_APPLICABLE |
 ```
 
-判定规则（`tools/prompt_audit_ledger.py`，由 `check_deliverables` 在 `prompts` / `build` / `generate` 调用）：
+v1 DONE 必须给依据，必读文件的 DONE 必须与全文覆盖一致。SKIPPED 理由码沿用 ROUTE_NOT_APPLICABLE / USER_CONFIRMED_OUT_OF_SCOPE / BLOCKED_UPSTREAM / SUPERSEDED_BY_LATER_STEP / NOT_YET_RUN。v1 非严格历史工程缺项报 note；严格 v1 必读项缺失阻断。v2 如保留旧台账，明确记录 NOT_YET_RUN 不得配 PASS；不强制补齐或复写 DONE。
 
-- `DONE` 必须给依据（文件:行、回执字段、产物路径），空依据判 `E_AUDIT_LEDGER_EVIDENCE_MISSING`。
-- v1 兼容：必读文件标 `DONE` 时，`task/reading-receipt.json` 必须有该文件的全文覆盖，否则判 `E_AUDIT_LEDGER_DONE_UNVERIFIED`。
-- v2 阶段模式：累计验证到 prompts 的来源版本；DONE 至少引用本轮实际存在的提示词文件。来源登记、文件存在与引用不证明读者理解或审计覆盖；G1/G2/G3 的真实审计对象、当前提示词集合摘要及独立语义审计仍按本文件和交付合同核对。
-- `SKIPPED` 必须给理由码，只认 `ROUTE_NOT_APPLICABLE` / `USER_CONFIRMED_OUT_OF_SCOPE` / `BLOCKED_UPSTREAM` / `SUPERSEDED_BY_LATER_STEP` / `NOT_YET_RUN`；`NOT_YET_RUN` 意思是这一步没做，不得配 `PASS` 交付（判 `E_AUDIT_LEDGER_SKIPPED_REQUIRED`）。
-- v1 非严格历史工程的缺项报 note；严格 v1 按旧合同核对必读项。v2 必须有步骤台账，但不要求逐文件 DONE。
-
-台账不判断审计质量，也不打分。它只保证一件事：跳过要留痕，留痕要对得上机器回执。审计本身的深浅仍由独立审计 AI 与主窗口负责。

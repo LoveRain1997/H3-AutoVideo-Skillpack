@@ -449,6 +449,7 @@ def cmd_project_create(args) -> int:
             project_id = f"{datetime.now().strftime('%Y%m%d')}_{template}_{slug}_v01"
         write_json_atomic(manifest_path, {
             "manifest_version": 1,
+            # Compatibility flag for explicit v1 reading receipts only.
             "require_prompt_ledger": True,
             "project_id": project_id,
             "display_name": name,
