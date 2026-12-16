@@ -180,6 +180,22 @@ def specialist_details(route, parent, policy=None):
             if not row.get("routes") or route in row["routes"]]
 
 
+STANDALONE_SKILLS = ("intent-router", "story-developer", "asset-art-director",
+                     "galgame-director", "creative-orchestrator")
+
+
+def standalone_plan(skill):
+    """Reference-only view; never creates an H3 project or stage receipt."""
+    if skill not in STANDALONE_SKILLS:
+        raise ValueError("unsupported standalone specialist")
+    parent = f"skills/{skill}/SKILL.md"
+    return {"route": skill, "stage": "reference",
+            "current": [{"path": parent, "why": "核心入口"}],
+            "on_demand": [{"path": path, "why": "适用专业原文", "detail_for": parent}
+                          for path in specialist_details(skill, parent)],
+            "deferred": [], "excluded": []}
+
+
 def reading_plan(root, route, stage, scope=None):
     files = [item for item in required_files(route) if not item.get("legacy_only")]
     if not files or stage not in STAGES:

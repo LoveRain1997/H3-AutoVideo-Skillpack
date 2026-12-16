@@ -36,6 +36,16 @@
           "why": "听歌取拍点"
         },
         {
+          "path": "skills/music-analysis/references/audio-evidence.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/music-analysis/references/segmentation.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
           "path": "skills/dance-director/SKILL.md",
           "why": "舞蹈导演全片构思"
         },
@@ -138,6 +148,16 @@
         {
           "path": "skills/python-script-generator/SKILL.md",
           "why": "构建/执行配置的合法写法"
+        },
+        {
+          "path": "skills/python-script-generator/references/execution-contract.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/python-script-generator/references/runner-and-build.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
         },
         {
           "path": "skills/python-script-generator/references/build-config.md",
@@ -260,6 +280,16 @@
           "why": "构建/执行配置的合法写法"
         },
         {
+          "path": "skills/python-script-generator/references/execution-contract.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/python-script-generator/references/runner-and-build.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
           "path": "skills/python-script-generator/references/build-config.md",
           "why": "build-config 字段与覆盖规则"
         },
@@ -311,6 +341,21 @@
           "why": "源视频反推与联合分析"
         },
         {
+          "path": "skills/video-reverse/references/source-evidence.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/video-reverse/references/motion-fidelity.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/video-reverse/references/segmentation-and-prompts.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
           "path": "skills/h3-multimodal-prompt/SKILL.md",
           "why": "H3 六段式与参考槽"
         },
@@ -347,6 +392,16 @@
         {
           "path": "skills/python-script-generator/SKILL.md",
           "why": "构建/执行配置的合法写法"
+        },
+        {
+          "path": "skills/python-script-generator/references/execution-contract.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/python-script-generator/references/runner-and-build.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
         },
         {
           "path": "skills/python-script-generator/references/build-config.md",
@@ -496,6 +551,66 @@
         },
         {
           "path": "skills/dance-choreography/references/movement-and-continuity.md"
+        }
+      ],
+      "skills/video-reverse/SKILL.md": [
+        {
+          "path": "skills/video-reverse/references/source-evidence.md"
+        },
+        {
+          "path": "skills/video-reverse/references/motion-fidelity.md"
+        },
+        {
+          "path": "skills/video-reverse/references/segmentation-and-prompts.md"
+        }
+      ],
+      "skills/galgame-director/SKILL.md": [
+        {
+          "path": "skills/galgame-director/references/story-and-workflow.md"
+        },
+        {
+          "path": "skills/galgame-director/references/asset-preparation.md"
+        },
+        {
+          "path": "skills/galgame-director/references/canon-and-routes.md"
+        },
+        {
+          "path": "skills/galgame-director/references/visual-assets-and-delivery.md"
+        }
+      ],
+      "skills/story-developer/SKILL.md": [
+        {
+          "path": "skills/story-developer/references/intake-and-decisions.md"
+        },
+        {
+          "path": "skills/story-developer/references/story-workflow.md"
+        },
+        {
+          "path": "skills/story-developer/references/package-and-boundaries.md"
+        }
+      ],
+      "skills/python-script-generator/SKILL.md": [
+        {
+          "path": "skills/python-script-generator/references/execution-contract.md"
+        },
+        {
+          "path": "skills/python-script-generator/references/runner-and-build.md"
+        }
+      ],
+      "skills/music-analysis/SKILL.md": [
+        {
+          "path": "skills/music-analysis/references/audio-evidence.md"
+        },
+        {
+          "path": "skills/music-analysis/references/segmentation.md"
+        }
+      ],
+      "skills/creative-orchestrator/SKILL.md": [
+        {
+          "path": "skills/creative-orchestrator/references/domain-routing.md"
+        },
+        {
+          "path": "skills/creative-orchestrator/references/core-lifecycle.md"
         }
       ]
     }

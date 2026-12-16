@@ -1471,21 +1471,24 @@ def cmd_build(a) -> int:
 
 def cmd_reading(a) -> int:
     """Read bounded sources or manage a route receipt."""
-    if a.reading_cmd == "page" and a.skill:
+    if a.reading_cmd in ("plan", "page") and a.skill:
         if a.route or a.stage or a.scope or a.project != ".":
             print("--skill is for standalone references only", file=sys.stderr)
             return 2
         import reading_receipt
-        path = f"skills/{a.skill}/SKILL.md"
-        plan = {"route": a.skill, "stage": "reference", "current": [{"path": path}], "on_demand": []}
         try:
-            page = reading_receipt.reading_page(plan, path, a.start, a.end, a.max_bytes,
-                                                a.max_lines, a.cursor, outline=a.outline)
+            plan = reading_receipt.standalone_plan(a.skill)
+            result = plan if a.reading_cmd == "plan" else reading_receipt.reading_page(
+                plan, a.path or plan["current"][0]["path"], a.start, a.end,
+                a.max_bytes, a.max_lines, a.cursor, outline=a.outline)
         except (OSError, ValueError) as exc:
             print(f"READING ERROR: {exc}", file=sys.stderr)
             return 2
-        print(json.dumps(page, ensure_ascii=False))
+        print(json.dumps(result, ensure_ascii=False))
         return 0
+    if a.reading_cmd == "page" and not a.path:
+        print("reading page requires --path or --skill", file=sys.stderr)
+        return 2
     root = Path(a.project).resolve()
     if not root.is_dir():
         print(f"not a directory: {root}", file=sys.stderr)
@@ -1962,11 +1965,10 @@ def main() -> int:
         _gate_common(query)
         query.add_argument("--stage", choices=reading_receipt.STAGES)
         query.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
+        query.add_argument("--skill", choices=reading_receipt.STANDALONE_SKILLS,
+                           help="无视频工程时按专业查询")
         if name == "page":
-            source = query.add_mutually_exclusive_group(required=True)
-            source.add_argument("--path")
-            source.add_argument("--skill", choices=("story-developer", "asset-art-director",
-                                "galgame-director", "creative-orchestrator"), help="无视频工程时按专业读取")
+            query.add_argument("--path", help="合同内原文路径；--skill 单独使用时默认核心入口")
             query.add_argument("--start", type=int, default=1)
             query.add_argument("--end", type=int)
             query.add_argument("--max-bytes", type=int, default=8192)
