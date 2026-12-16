@@ -5,6 +5,11 @@ description: Upstream story development for H3. Turns a one-line idea, character
 
 # story-developer —— 上游故事开发（Story Development）
 
+## 阶段执行卡
+
+先读「何时使用」「第一原则」「输入分类」，区分故事种子、改编和完整剧本。按「工作流」写作，用「产物组织」核实 story/00-package.md、正文和交付级别。纯写作到此结束，转导演时保留人物、场景和连续性事实。
+
+
 > **定位：把故事写成立，不把故事拍出来。**
 > 本 Skill 是 `novel-to-assets`、`drama-director`、`galgame-director` 之前的创作层。它负责从一句话、人物、世界观、片段或已有原文，发展出可被下游使用的小说、短剧剧本或互动叙事故事方案；不接管镜头、H3 提示词、资产编译、引擎探测或生成执行。
 

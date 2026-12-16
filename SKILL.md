@@ -17,7 +17,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 选择业务
 
-读 `skills/intent-router/SKILL.md`，只加载命中分支。用户的画面、台词、连续性与身份硬要求优先于可选技法。
+读 `skills/intent-router/SKILL.md`，只加载命中分支。无视频工程可用 `reading page --skill story-developer --outline` 查专业原文。用户的画面、台词、连续性与身份硬要求优先于可选技法。
 
 | 输入或交付 | 进入方式 |
 |---|---|
@@ -34,7 +34,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 视频工程按阶段读取
 
-用 `task next P --scope prompts --json` 查询下一步。范围可选 design_only、prompts、build、generate，已在工程声明时可省略。每次修复后重新查询，结果不授予生成权限。新工程从 intake 开始。每次只取当前阶段资料，完成后再转入下一阶段。各阶段都围绕同一份全片设计。
+用 `task next P --scope prompts --json` 查询下一步，修复后重查。范围 design_only、prompts、build、generate 已声明可省略。查询不授予生成权限。从 intake 开始按阶段取材，沿用同一份全片设计。
 
 ```text
 reading plan --project P --stage design
@@ -67,7 +67,7 @@ reading verify --project P --stage design
 
 ## 执行权限和能力选择
 
-用 `capability context --project P --job Job编号` 查看当前绑定、候选比较和能力依赖。可附 `--platform-report 路径` 读取同一次发现对应的 platform --out 快照。没有快照时平台状态为 unknown。查询成功仅表示已返回资料，执行前仍需核对平台和决策。
+用 `capability context --project P --job Job编号` 查绑定、候选和依赖。可附 `--platform-report 路径` 读取匹配的 platform --out 快照。缺快照为 unknown，执行前须复核。
 
 > **视频执行强制决策门（DICI P0）**：dance/drama/motion_transfer 在整体导演设计后、实际构建前，必须按 [core/abstraction/README.md](core/abstraction/README.md#mandatory-video-decision-loop-dici-p0) 运行 capability discover、resolve、decisions-check，逐 Job 审查工作流、模型、采样、参考、音频、连续性、LoRA、后处理。禁止跳过、凭节点名称推断能力、伪造授权或拿旧解析结果继续执行。build 生成能力执行回执，run 校验回执。纯设计与提示词不要求执行回执。准备真实生成时，在草案能力发现后必须运行 `capability platform --project PROJECT`（CF 可指定 `--base-url`），筛选当前目标环境的可行组合；blocked 修复或重新选择，unknown 不得宣称已可运行。不准因此改变锁定引擎、自动下载或降低硬要求。平台报告不替代最终 Runner 检查。在最终技术选择前读取 `references/generation-strategy-guide.md` 与每 Job 的 `strategy_review`，按 `required_comparisons` 在现有 model/sampling 决策轴填写真实候选 ID 与取舍理由；不把未实测的动态/静态画风、步数或 LoRA 名称当视觉证据。
 

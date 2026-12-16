@@ -11,6 +11,11 @@ description: Convert a user-provided novel, screenplay, or story into a compact 
 > 4. **通过后**：PASS 才能宣布本阶段完成并进入下一阶段；格式层单独 PASS 不算。
 # Galgame Director｜小说/剧本 → 可游玩的视觉小说
 
+## 阶段执行卡
+
+先读「故事先行」「必须先读」与「转换流程」。从完整故事确定分支、角色和资产，先核对故事主稿，再写 galgame.json。按交付门检查结构与内容，实际启动验证后才能声称可玩。沿用 Galgame runtime。
+
+
 > **上游边界**：本 Skill 接收已成立的小说/剧本/互动故事方案。用户只有一句话、人物或世界观时，先走 `skills/story-developer/SKILL.md`；故事层只设计玩家决定权、选择后果、路线弧与节点文本，`story-master.json` 与 `route_graph` 仍由本 Skill 写，不建第二份路线权威。
 
 > **UI 边界（2026-12-12 定案）**：`0.21.0` 移除的是 **H3 桌面工程台 / 启动器控制台**，不是 Galgame 成品。Galgame runtime 的本地 Python 标准库服务 + 浏览器原生 HTML/CSS/JS 仍是本路线唯一允许的交付形态；它不是通用控制台，只服务 `galgame.json` 的游玩、存档与图片生成。不得把这个例外扩展成新的桌面 UI 层。
