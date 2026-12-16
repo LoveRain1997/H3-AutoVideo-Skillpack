@@ -22,6 +22,16 @@
           "why": "任务分流"
         },
         {
+          "path": "skills/intent-router/references/routing-and-interaction.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/intent-router/references/engine-and-model.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
           "path": "skills/music-analysis/SKILL.md",
           "why": "听歌取拍点"
         },
@@ -30,12 +40,47 @@
           "why": "舞蹈导演全片构思"
         },
         {
+          "path": "skills/dance-director/references/whole-work.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/dance-director/references/directing-and-continuity.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/dance-director/references/deliverables.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
           "path": "skills/dance-choreography/SKILL.md",
           "why": "综合编舞与动作机制"
         },
         {
+          "path": "skills/dance-choreography/references/composition-workflow.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/dance-choreography/references/movement-and-continuity.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
           "path": "skills/h3-camera-director/SKILL.md",
           "why": "镜头时间轴与摄影机物理"
+        },
+        {
+          "path": "skills/h3-camera-director/references/viewpoint-and-coverage.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-camera-director/references/trajectory-and-review.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
         },
         {
           "path": "skills/h3-multimodal-prompt/SKILL.md",
@@ -74,6 +119,21 @@
         {
           "path": "skills/reference-mapper/SKILL.md",
           "why": "参考权责与生效范围"
+        },
+        {
+          "path": "skills/reference-mapper/references/authority-and-asset-states.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/reference-mapper/references/binding-and-delivery.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/reference-mapper/references/multi-person.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
         },
         {
           "path": "skills/python-script-generator/SKILL.md",
@@ -129,8 +189,33 @@
           "why": "任务分流"
         },
         {
+          "path": "skills/intent-router/references/routing-and-interaction.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/intent-router/references/engine-and-model.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
           "path": "skills/drama-director/SKILL.md",
           "why": "短剧导演规划"
+        },
+        {
+          "path": "skills/drama-director/references/episode-workflow.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/drama-director/references/dramatic-design.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/drama-director/references/delivery-and-review.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
         },
         {
           "path": "schemas/drama-plan-v2.schema.json",
@@ -210,6 +295,16 @@
         {
           "path": "skills/intent-router/SKILL.md",
           "why": "任务分流"
+        },
+        {
+          "path": "skills/intent-router/references/routing-and-interaction.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/intent-router/references/engine-and-model.md",
+          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
+          "legacy_only": true
         },
         {
           "path": "skills/video-reverse/SKILL.md",
@@ -344,6 +439,63 @@
             "drama",
             "motion_transfer"
           ]
+        }
+      ],
+      "skills/dance-director/SKILL.md": [
+        {
+          "path": "skills/dance-director/references/whole-work.md"
+        },
+        {
+          "path": "skills/dance-director/references/directing-and-continuity.md"
+        },
+        {
+          "path": "skills/dance-director/references/deliverables.md"
+        }
+      ],
+      "skills/drama-director/SKILL.md": [
+        {
+          "path": "skills/drama-director/references/episode-workflow.md"
+        },
+        {
+          "path": "skills/drama-director/references/dramatic-design.md"
+        },
+        {
+          "path": "skills/drama-director/references/delivery-and-review.md"
+        }
+      ],
+      "skills/reference-mapper/SKILL.md": [
+        {
+          "path": "skills/reference-mapper/references/authority-and-asset-states.md"
+        },
+        {
+          "path": "skills/reference-mapper/references/binding-and-delivery.md"
+        },
+        {
+          "path": "skills/reference-mapper/references/multi-person.md"
+        }
+      ],
+      "skills/h3-camera-director/SKILL.md": [
+        {
+          "path": "skills/h3-camera-director/references/viewpoint-and-coverage.md"
+        },
+        {
+          "path": "skills/h3-camera-director/references/trajectory-and-review.md"
+        }
+      ],
+      "skills/intent-router/SKILL.md": [
+        {
+          "path": "skills/intent-router/references/routing-and-interaction.md"
+        },
+        {
+          "path": "skills/intent-router/references/engine-and-model.md"
+        }
+      ],
+      "skills/dance-choreography/SKILL.md": [
+        {
+          "path": "skills/dance-choreography/references/composition-workflow.md"
+        },
+        {
+          "path": "skills/dance-choreography/references/movement-and-continuity.md"
         }
       ]
     }
