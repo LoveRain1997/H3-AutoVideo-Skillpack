@@ -118,8 +118,15 @@ def audit(root: Path, route: str, text: str) -> list[dict]:
         except (OSError, ValueError, AttributeError):
             return [{"level": "error", "code": "E_AUDIT_MANIFEST_INVALID",
                      "message": "无法读取 project.manifest.json 中的审核要求"}]
+    receipt_path = root / "task/reading-receipt.json"
+    staged = False
+    if receipt_path.exists():
+        try:
+            staged = json.loads(receipt_path.read_text(encoding="utf8")).get("schema_version") == "reading-receipt/v2"
+        except (OSError, ValueError, AttributeError):
+            return [{"level": "error", "code": "E_AUDIT_RECEIPT_INVALID", "message": "阅读回执不可读"}]
     rows = parse_ledger(text)
-    if not rows and strict:
+    if not rows and (strict or staged):
         return [{"level": "error", "code": "E_AUDIT_LEDGER_MISSING",
                  "message": "请按 templates/prompt-audit.template.md 记录必读文件及应用依据"}]
     if rows is None:
@@ -152,6 +159,20 @@ def audit(root: Path, route: str, text: str) -> list[dict]:
             elif row["reason"] in UNRUN_REASONS:
                 issues.append({"level": "error", "code": "E_AUDIT_LEDGER_SKIPPED_REQUIRED",
                                "message": f"步骤 {step} 是 NOT_YET_RUN（没做），不得配 PASS 交付"})
+
+    if staged:
+        from reading_receipt import verify_receipt
+        for error in verify_receipt(root, route, stage="prompts"):
+            issues.append({"level": "error", "code": error["code"], "message": error["reason"]})
+        pattern = "job*.md" if route == "drama" else "seg*.md"
+        prompts = {p.relative_to(root).as_posix() for p in (root / "prompts").glob(pattern)
+                   if p.is_file() and p.stat().st_size}
+        evidence = {row["evidence"].split("#", 1)[0].split(":", 1)[0].strip()
+                    for row in rows if row["state"] == "DONE"}
+        if not prompts.intersection(evidence):
+            issues.append({"level": "error", "code": "E_AUDIT_APPLICATION_MISSING",
+                           "message": "在步骤台账的 DONE 行用 prompts/文件.md#位置 引用本轮实际提示词"})
+        return issues
 
     # 必读文件：台账写了 DONE 就必须能在阅读回执里找到全文覆盖
     for rel in required_paths(route):

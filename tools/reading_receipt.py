@@ -86,21 +86,7 @@ def detect_task_type(root: Path, route: str) -> str:
 
 
 STAGES = ("intake", "design", "prompts", "capability", "build", "preflight")
-STAGE_FILES = {
-    "intake": ("AGENT_START_HERE.md", "USER_INPUT_GUIDE.md", "skills/intent-router/SKILL.md",
-               "core/quality/whole-work-first.md", "references/agent-knowledge-use-protocol.md"),
-    "prompts": ("skills/h3-multimodal-prompt/SKILL.md", "skills/reference-mapper/SKILL.md",
-                "core/quality/prompt-self-audit.md", "core/quality/h3-prompt-integrity.md"),
-    "capability": ("references/generation-continuity-policy.md", "references/model-selection-policy.md",
-                   "LORA_DECISION.md"),
-    "build": ("skills/python-script-generator/SKILL.md",
-              "skills/python-script-generator/references/build-config.md"),
-    "preflight": ("skills/python-script-generator/SKILL.md",),
-}
-PLATFORM_FILES = {
-    "tela": "skills/python-script-generator/references/tela-engine.md",
-    "comfyui": "skills/python-script-generator/references/cf-server-bootstrap.md",
-}
+STAGED_SCHEMA = "reading-receipt/v2"
 
 
 def locked_platform(root):
@@ -128,7 +114,7 @@ def locked_platform(root):
                     reasons.append(f"{path.name}: unconfirmed or conflicting lock")
         except (ValueError, OSError, AttributeError):
             reasons.append(f"{path.name}: unreadable engine declaration")
-    return {"engine": engine if not reasons and engine in PLATFORM_FILES else "unknown",
+    return {"engine": engine if not reasons and engine in engine_lock.ENGINES else "unknown",
             "reasons": reasons}
 
 
@@ -143,13 +129,15 @@ def reading_plan(root, route, stage, scope=None):
             doc = json.loads(path.read_text(encoding="utf8"))
             scope = doc.get("delivery_scope") or (doc.get("task") or {}).get("delivery_scope")
     scope = scope or "unknown"
-    stages = {key: set(values) for key, values in STAGE_FILES.items()}
-    assigned = set().union(*stages.values(), PLATFORM_FILES.values())
+    policy = load_contract().get("progressive", {})
+    platforms = policy.get("platforms", {})
+    stages = {key: set(policy.get("stages", {}).get(key, [])) for key in STAGES}
+    assigned = set().union(*stages.values(), platforms.values())
     stages["design"] = {item["path"] for item in files if item["path"] not in assigned}
     stages["design"].update(("core/quality/whole-work-first.md", "skills/reference-mapper/SKILL.md"))
-    stages["preflight"].update(PLATFORM_FILES.values())
-    stages["build"].update(PLATFORM_FILES.values())
-    stages["capability"].update(PLATFORM_FILES.values())
+    stages["preflight"].update(platforms.values())
+    stages["build"].update(platforms.values())
+    stages["capability"].update(platforms.values())
     by_path = {item["path"]: item["why"] for item in files}
     for rel in sorted(set().union(*stages.values())):
         if rel not in by_path:
@@ -159,13 +147,13 @@ def reading_plan(root, route, stage, scope=None):
     for rel, why in by_path.items():
         applicable = [key for key in STAGES if rel in stages[key]]
         record = {"path": rel, "why": why, "stages": applicable}
-        if rel in PLATFORM_FILES.values() and platform["engine"] != "unknown" and rel != PLATFORM_FILES[platform["engine"]]:
+        if rel in platforms.values() and platform["engine"] != "unknown" and rel != platforms[platform["engine"]]:
             bucket = "excluded"
         elif scope == "design_only" and stage == "prompts":
             bucket = "deferred"
         elif scope in ("design_only", "prompts") and set(applicable) <= {"capability", "build", "preflight"}:
             bucket = "deferred"
-        elif rel.startswith("references/source-library/"):
+        elif rel in policy.get("on_demand", []):
             bucket = "on_demand"
         else:
             bucket = "current" if stage in applicable else "deferred"
@@ -216,6 +204,57 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
             "remaining_lines": max(0, end-line+1)}
 
 
+def stage_record(root, route, stage, readings=None):
+    plan = reading_plan(root, route, stage)
+    entries = []
+    for item in plan["current"]:
+        path = (REPO / item["path"]).resolve()
+        path.relative_to(REPO.resolve())
+        data, lines = _normalized(path)
+        entry = {"path": item["path"], "sha256": _sha(data), "total_lines": lines}
+        entries.append(entry)
+        if readings is not None:
+            readings.append({**entry, "why": item["why"], "text": data.decode("utf8")})
+    record = {"files": entries}
+    if stage in ("build", "preflight", "capability"):
+        record["engine"] = plan["platform"]["engine"]
+    return record
+
+
+def open_stage(root, route, task_type, stage, *, readings=None, migrate=False):
+    path = root / RECEIPT_REL
+    previous = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
+    identity = {"schema_version": STAGED_SCHEMA, "route": route, "task_type": task_type,
+                "contract_sha256": contract_sha256()}
+    if previous and any(previous.get(k) != v for k, v in identity.items()):
+        if not migrate:
+            raise ValueError("receipt version, route or contract changed; use --migrate to rebuild from scratch")
+        previous = {}
+    record = stage_record(root, route, stage, readings)
+    if not record["files"]:
+        raise ValueError("stage outside project delivery scope")
+    stages = previous.get("stages", {})
+    stages[stage] = record
+    _atomic_write(path, {**identity, "generated_at": now(), "stages": stages})
+    return record
+
+
+def verify_stages(root, route, doc, stage):
+    if stage is None:
+        scope = reading_plan(root, route, "intake")["delivery_scope"]
+        stage = {"design_only": "design", "prompts": "prompts", "build": "build"}.get(scope, "preflight")
+    errors = []
+    records = doc.get("stages")
+    for key in STAGES[:STAGES.index(stage)+1]:
+        current = stage_record(root, route, key)
+        stored = records.get(key) if isinstance(records, dict) else None
+        if stored != current or not current["files"]:
+            errors.append({"code": "E_READING_STAGE_STALE" if stored else "E_READING_STAGE_MISSING",
+                           "path": RECEIPT_REL.as_posix(), "reason": f"{key}: missing, stale or outside scope",
+                           "action": f'python scripts/h3av.py reading open --project "{root}" --stage {key}'})
+    return errors
+
+
 def open_receipt(root: str | Path, route: str, task_type: str | None = None, *,
                  readings: list[dict] | None = None) -> dict:
     """Read every contract file now and write task/reading-receipt.json."""
@@ -260,7 +299,7 @@ def open_receipt(root: str | Path, route: str, task_type: str | None = None, *,
 
 
 def verify_receipt(root: str | Path, route: str,
-                   task_type: str | None = None) -> list[dict]:
+                   task_type: str | None = None, *, stage=None) -> list[dict]:
     """Return errors as {code,path,reason,action}; empty means valid."""
     root = Path(root).resolve()
     path = root / RECEIPT_REL
@@ -281,7 +320,10 @@ def verify_receipt(root: str | Path, route: str,
             "action": "REBUILD_READING_RECEIPT — 重新运行 h3av reading open",
         }]
     errors: list[dict] = []
-    if doc.get("schema_version") != SCHEMA:
+    if not isinstance(doc, dict):
+        return [{"code": "E_READING_RECEIPT_PARSE", "path": RECEIPT_REL.as_posix(),
+                 "reason": "expected object", "action": "REBUILD_READING_RECEIPT"}]
+    if doc.get("schema_version") not in (SCHEMA, STAGED_SCHEMA):
         errors.append({
             "code": "E_READING_RECEIPT_SCHEMA",
             "path": RECEIPT_REL.as_posix(),
@@ -310,6 +352,14 @@ def verify_receipt(root: str | Path, route: str,
             "reason": "阅读合同已变化，旧回执不能证明当前必读范围",
             "action": "REBUILD_READING_RECEIPT — 重新运行 h3av reading open",
         })
+    if doc.get("schema_version") == STAGED_SCHEMA:
+        if errors:
+            return errors
+        try:
+            return verify_stages(root, route, doc, stage)
+        except (ValueError, OSError, AttributeError) as exc:
+            return [{"code": "E_READING_STAGE_INVALID", "path": RECEIPT_REL.as_posix(),
+                     "reason": str(exc), "action": "REBUILD_READING_RECEIPT"}]
     by_path = {str(e.get("path")): e for e in (doc.get("files") or [])}
     for item in required_files(route):
         rel = str(item.get("path") or "")

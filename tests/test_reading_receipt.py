@@ -116,14 +116,14 @@ def test_plan_respects_confirmed_platform_and_unknown(tmp_path, route, engine):
     (tmp_path / "project.json").write_text(json.dumps(project))
     plan = rr.reading_plan(tmp_path, route, "preflight")
     assert plan["platform"]["engine"] == engine
-    assert {x["path"] for x in plan["current"]} & set(rr.PLATFORM_FILES.values()) == {rr.PLATFORM_FILES[engine]}
+    assert {x["path"] for x in plan["current"]} & set(rr.load_contract()["progressive"]["platforms"].values()) == {rr.load_contract()["progressive"]["platforms"][engine]}
     assert not rr.reading_plan(tmp_path, route, "build", "design_only")["current"]
     (tmp_path / "task").mkdir()
     other = "comfyui" if engine == "tela" else "tela"
     (tmp_path / "task/build-config.json").write_text(json.dumps({"engine": other}))
     conflict = rr.reading_plan(tmp_path, route, "build")
     assert conflict["platform"]["engine"] == "unknown"
-    assert set(rr.PLATFORM_FILES.values()) <= {x["path"] for x in conflict["current"]}
+    assert set(rr.load_contract()["progressive"]["platforms"].values()) <= {x["path"] for x in conflict["current"]}
 
 
 def test_cli_plan_page_cannot_create_or_upgrade_receipt(tmp_path):
@@ -147,3 +147,64 @@ def test_cli_plan_page_cannot_create_or_upgrade_receipt(tmp_path):
     before = receipt.read_bytes()
     assert run(*args).returncode == 0
     assert receipt.read_bytes() == before
+
+
+def test_staged_registration_is_cumulative_and_migration_is_explicit(tmp_path):
+    task = rr.detect_task_type(tmp_path, "dance")
+    rr.open_receipt(tmp_path, "dance", task)
+    old = (tmp_path / rr.RECEIPT_REL).read_bytes()
+    with pytest.raises(ValueError, match="migrate"):
+        rr.open_stage(tmp_path, "dance", task, "design")
+    assert (tmp_path / rr.RECEIPT_REL).read_bytes() == old
+    rr.open_stage(tmp_path, "dance", task, "design", migrate=True)
+    assert rr.verify_receipt(tmp_path, "dance", stage="design")[0]["code"] == "E_READING_STAGE_MISSING"
+    rr.open_stage(tmp_path, "dance", task, "intake")
+    assert not rr.verify_receipt(tmp_path, "dance", stage="design")
+    assert rr.verify_receipt(tmp_path, "dance", stage="prompts")
+    assert rr.verify_receipt(tmp_path, "drama", stage="design")
+    path = tmp_path / rr.RECEIPT_REL
+    receipt = json.loads(path.read_text(encoding="utf8"))
+    assert "files" not in receipt
+    receipt["stages"]["design"]["files"].pop()
+    path.write_text(json.dumps(receipt), encoding="utf8")
+    assert rr.verify_receipt(tmp_path, "dance", stage="design")[0]["code"] == "E_READING_STAGE_STALE"
+
+
+def test_staged_scope_engine_and_ledger(tmp_path):
+    import engine_lock
+    import prompt_audit_ledger as audit
+
+    task = rr.detect_task_type(tmp_path, "drama")
+    manifest = tmp_path / "project.manifest.json"
+    manifest.write_text('{"delivery_scope":"prompts"}')
+    for stage in rr.STAGES[:3]:
+        rr.open_stage(tmp_path, "drama", task, stage)
+    assert not rr.verify_receipt(tmp_path, "drama")
+    with pytest.raises(ValueError, match="scope"):
+        rr.open_stage(tmp_path, "drama", task, "build")
+    text = "## 步骤台账\n| G2 | DONE | prompts/job01.md#S01 | |"
+    assert audit.audit(tmp_path, "drama", text)
+    (tmp_path / "prompts").mkdir()
+    (tmp_path / "prompts/job01.md").write_text("S01", encoding="utf8")
+    assert not audit.audit(tmp_path, "drama", text)
+    manifest.write_text('{"delivery_scope":"generate"}')
+    for stage in rr.STAGES[3:]:
+        rr.open_stage(tmp_path, "drama", task, stage)
+    assert not rr.verify_receipt(tmp_path, "drama")
+    project = engine_lock.attach_to_project({"engine": "tela"}, engine_lock.build_lock("tela"))
+    (tmp_path / "project.json").write_text(json.dumps(project))
+    assert rr.verify_receipt(tmp_path, "drama")[0]["code"] == "E_READING_STAGE_STALE"
+
+
+def test_cli_stage_roundtrip(tmp_path):
+    (tmp_path / "project.json").write_text('{"mode":"drama"}')
+    def command(*args):
+        return subprocess.run([sys.executable, str(REPO / "scripts/h3av.py"), "reading",
+                               *args, "--project", str(tmp_path), "--json"], capture_output=True)
+    assert command("open", "--stage", "intake").returncode == 0
+    assert command("verify", "--stage", "design").returncode != 0
+    assert command("open", "--stage", "design").returncode == 0
+    assert command("verify", "--stage", "design").returncode == 0
+    assert command("open").returncode != 0
+    assert command("open", "--migrate").returncode == 0
+    assert command("verify").returncode == 0
