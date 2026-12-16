@@ -1985,7 +1985,7 @@ def cmd_task_next(args, project: Path) -> int:
     doc["platform"] = plan["platform"]
     doc["materials"] = plan["current"]
     doc["reference_materials"] = plan["on_demand"]
-    doc["next_query"] = f'python scripts/h3av.py task next "{project}" --json'
+    doc["next_query"] = f'python scripts/h3av.py task next "{project}" --scope {scope} --json'
     if stage == "capability":
         doc["decision_context"] = {
             "command": f'python scripts/h3av.py capability context --project "{project}"',
