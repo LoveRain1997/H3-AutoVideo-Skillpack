@@ -34,7 +34,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 视频工程按阶段读取
 
-用 `task next P --scope prompts --json` 查询下一步，修复后重查。工程须先声明交付范围 design_only、prompts、build、generate；--scope 只能缩小本次查询，不能扩大工程范围。声明缺失、冲突或需扩大时先确认用户目标并同步现有声明。查询不授予生成权限。从 intake 开始按阶段取材，沿用同一份全片设计。
+用 `task next P --scope prompts --json` 查询下一步，修复后重查。工程须先在 `project.manifest.json` 的 `delivery_scope` 声明 design_only、prompts、build、generate（已有 creative_context 对应声明须一致）；--scope 只能缩小本次查询，不能扩大工程范围。声明缺失、冲突或需扩大时先确认用户目标并同步现有声明。查询不授予生成权限。从 intake 开始按阶段取材，沿用同一份全片设计。
 
 ```text
 reading plan --project P --stage design
