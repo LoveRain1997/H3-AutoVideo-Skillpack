@@ -1149,7 +1149,7 @@ def _gate_scaffold_check(root: Path):
         [ln.strip() for ln in (out + err).splitlines() if ln.startswith(("🔧", "✅"))]
 
 
-def _gate_reading_check(root: Path, route: str) -> list[dict]:
+def _gate_reading_check(root: Path, route: str, stage: str) -> list[dict]:
     """必读 Skill / 知识库的机器回执；prose 不能替代。
 
     在 design、prompts、build 和 preflight 复核。回执由
@@ -1166,7 +1166,7 @@ def _gate_reading_check(root: Path, route: str) -> list[dict]:
             "reason": "reading receipt 模块缺失，无法证明必读文件已登记",
             "action": "RESTORE_MODULE — 恢复 tools/reading_receipt.py 后重跑",
         }]
-    return mod.verify_receipt(root, route, gate_detect_task_type(root, route))
+    return mod.verify_receipt(root, route, gate_detect_task_type(root, route), stage=stage)
 
 
 def _gate_emit(status: str, route, stage: str, issues: list, advisories: list,
@@ -1296,7 +1296,7 @@ def cmd_check(a) -> int:
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
     if stage in ("design", "prompts", "build", "preflight"):
-        reading_issues = _gate_reading_check(root, route)
+        reading_issues = _gate_reading_check(root, route, stage)
         if reading_issues:
             issues = list(issues) + reading_issues
             status = "BLOCKED" if status in ("PASS", "BLOCKED") else status
@@ -1377,9 +1377,9 @@ def cmd_build(a) -> int:
                           [], [f"BUILD_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
     cap_issues = capability_gate(root) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
-        return _gate_emit("BLOCKED", route, "build", cap_issues + _gate_reading_check(root, route), [],
+        return _gate_emit("BLOCKED", route, "build", cap_issues + _gate_reading_check(root, route, "build"), [],
                           ["BUILD_REFUSED: DICI 硬要求未满足，拒绝编译"], a.json, NEXT_REPAIR, None)
-    reading_issues = _gate_reading_check(root, route)
+    reading_issues = _gate_reading_check(root, route, "build")
     if reading_issues:
         return _gate_emit("BLOCKED", route, "build", reading_issues, [],
                           ["BUILD_REFUSED: 必读文件回执缺失/过期/片段，拒绝编译"], a.json,
@@ -1418,7 +1418,7 @@ def cmd_reading(a) -> int:
         print(f"not a directory: {root}", file=sys.stderr)
         return 2
     route, _ = gate_detect_route(root)
-    if a.reading_cmd in ("plan", "page") and a.route and route and a.route != route:
+    if (a.reading_cmd in ("plan", "page") or a.stage) and a.route and route and a.route != route:
         print("reading route conflicts with project", file=sys.stderr)
         return 2
     route = a.route or route
@@ -1444,6 +1444,14 @@ def cmd_reading(a) -> int:
     if a.reading_cmd == "open":
         try:
             readings = [] if getattr(a, "content", False) else None
+            if a.stage:
+                record = mod.open_stage(root, route, task_type, a.stage, readings=readings, migrate=a.migrate)
+                print(json.dumps({"route": route, "stage": a.stage, "status": "SOURCES_REGISTERED",
+                                  "files": record["files"], "readings": readings}, ensure_ascii=False))
+                return 0
+            path = root / mod.RECEIPT_REL
+            if not a.migrate and path.exists() and _gate_load_json(path).get("schema_version") == mod.STAGED_SCHEMA:
+                raise ValueError("use --stage for staged reading, or --migrate to rebuild legacy receipt")
             doc = mod.open_receipt(root, route, task_type, readings=readings)
         except (OSError, ValueError) as exc:
             print(f"FAIL {exc}", file=sys.stderr)
@@ -1467,7 +1475,7 @@ def cmd_reading(a) -> int:
             print("Receipt: task/reading-receipt.json")
             print("NEXT_ACTION: RUN_CHECK")
         return 0
-    errors = mod.verify_receipt(root, route, task_type)
+    errors = mod.verify_receipt(root, route, task_type, stage=a.stage)
     if a.json:
         print(json.dumps({"status": "PASS" if not errors else "BLOCKED",
                           "route": route, "task_type": task_type,
@@ -1514,9 +1522,9 @@ def cmd_run(a) -> int:
                               [], [], a.json, NEXT_REPAIR, None)
     cap_issues = capability_gate(root, runtime=True, config=config) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
-        return _gate_emit("BLOCKED", route, "preflight", cap_issues + _gate_reading_check(root, route), [],
+        return _gate_emit("BLOCKED", route, "preflight", cap_issues + _gate_reading_check(root, route, "preflight"), [],
                           ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], a.json, NEXT_REPAIR, None)
-    reading_issues = _gate_reading_check(root, route)
+    reading_issues = _gate_reading_check(root, route, "preflight")
     if reading_issues:
         return _gate_emit("BLOCKED", route, "preflight", reading_issues, [],
                           ["RUN_REFUSED: 必读文件回执缺失/过期/片段，拒绝执行"], a.json,
@@ -1892,12 +1900,15 @@ def main() -> int:
     rdo.add_argument("--task-type", default=None)
     rdo.add_argument("--json", action="store_true")
     rdo.add_argument("--content", action="store_true", help="向当前 AI 输出该路线必读正文及用途（JSON）")
+    rdo.add_argument("--stage", choices=reading_receipt.STAGES)
+    rdo.add_argument("--migrate", action="store_true", help="显式重建不同版本的回执，不继承既有覆盖")
     rdo.set_defaults(fn=cmd_reading)
     rdv = rdsub.add_parser("verify", help="只核对回执与当前文件，不写任何文件")
     rdv.add_argument("--project", default=".", help="项目根目录")
     rdv.add_argument("--route", choices=GATE_ROUTES, default=None)
     rdv.add_argument("--task-type", default=None)
     rdv.add_argument("--json", action="store_true")
+    rdv.add_argument("--stage", choices=reading_receipt.STAGES)
     rdv.set_defaults(fn=cmd_reading)
     rv = sub.add_parser("review", help="写正式审片回执（receipt）或用户跳过回执（skip）")
     rvsub = rv.add_subparsers(dest="rcmd", required=True)

@@ -1,6 +1,6 @@
 # Progressive Agent Architecture — 重构计划与进度
 
-状态：R1-02 阶段计划与分页已实施，旧合同继续生效。2026-12-16。
+状态：R1-03 已实现显式阶段模式，旧接口兼容。2026-12-16。
 分支：refactor/progressive-agent-context。基线 main：2568662c9436bd4aad766374ee661a1e40c185e7。
 本文件是重构进度权威，不是普通创作任务的必读文件。R0–R7 是本次重构编号，不替代原有 P0–P7 创作阶段或 DICI P0–P5。
 
@@ -28,7 +28,7 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 | 阶段 | 工作包 | 交付及退出条件 | 状态 |
 |---|---|---|---|
 | R0 | 基线、消费者图、功能保护清单 | 固定 SHA、阅读量、CI 状态；完整失败清单另补 | 静态基线已完成，测试基线待补 |
-| R1 | 渐进式阅读合同与入口 | 先实现阶段读取、只读预览与范围证据；再精简根入口和兼容入口；不提前删除旧合同 | R1-02 已实施 |
+| R1 | 渐进式阅读合同与入口 | 先实现阶段读取、只读预览与范围证据；再精简根入口和兼容入口；不提前删除旧合同 | R1-03 已实施，待入口迁移 |
 | R2 | 任务阶段编排 | 复用 inspect 与现有项目状态；提供 next-action 视图，按交付目标裁剪必要阶段；不新增人工填写台账 | 待实施 |
 | R3 | 专业 Skill 拆分 | 先 dance，再 drama/motion_transfer，再 story/image/galgame/creative_os；核心执行卡+按需详细引用；逐条规则迁移对账 | 待实施 |
 | R4 | 知识检索 | 复用动作目录/索引及现有 knowledge 接口；原文分块和来源；查询、扩展、未命中处理 | 待实施 |
@@ -65,3 +65,6 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - R1-01 消费者盘点。scripts/h3av.py 的 check/build/run 和 tools/run_behavior_cases.py 消费阅读回执，tools/prompt_audit_ledger.py 核对必读项，tools/token_ledger.py 统计原文，whole-work-first 和各路线 Skill 规定应用方式。creative_context_resolver.py 负责来源与产物。迁移时须保留上述职责。
 - R1-02 从 b115c6c 开始。修改 scripts/h3av.py、tools/reading_receipt.py、tests/test_reading_receipt.py、本报告和 PACKAGE_MANIFEST.json。用 `python scripts/h3av.py reading plan --project P --stage design` 获取清单，`reading page --project P --stage design --path 相对路径 --start 1 --end 80 --max-lines 20 --max-bytes 4096` 获取原文。续读用同一路线、阶段、文件和返回的 `--cursor`，省略起止行。预算针对归一化后的 UTF-8 正文，文件变更后需重新读取。两命令均不写回执。未确认或冲突的引擎保留双平台资料。open/verify 仍按旧合同。
 - 验证 `python -m pytest tests/test_reading_receipt.py tests/test_prompt_audit_ledger.py tests/test_token_ledger.py tests/test_h3av_run_contract.py tests/test_capability_decision.py --tb=short`，55 passed，3 subtests passed。初次联测有两处能力门禁提前返回遮蔽缺失回执，已同时报告两项错误。完整 CI、实际宿主及 GPU 未验证。下一步 R1-03 迁移阶段证据与消费者。每个工作包的 SHA 由下一次提交回填，本次可用 git log -- reports/progressive-agent-refactor-plan.md 查询。
+- R1-02 GitHub 已核对 79df3d4a2d8fe3aca25b919e925bc5222f696425。
+- R1-03 在 core/quality/route-reading-contract.json 集中阶段与平台映射。scripts/h3av.py、tools/reading_receipt.py 和 tools/prompt_audit_ledger.py 沿用原 CLI、回执路径和审计表。阶段记录只固定来源，不证明模型理解。累计检查缺阶段、来源变化与引擎变化。实际设计、提示词集合摘要、独立审计和执行验证仍由原合同负责。同步 whole-work-first.md、agent-knowledge-use-protocol.md、prompt-audit.template.md、两份测试与 Manifest。旧 v1 合同哈希变化会提示重新获取；`reading open --stage intake --migrate` 开始 v2，`reading open --migrate` 回退并重新获取 v1。分页不登记。旧工程未自动改写。
+- R1-03 验证 `python -m pytest tests/test_reading_receipt.py tests/test_prompt_audit_ledger.py tests/test_token_ledger.py tests/test_h3av_run_contract.py tests/test_capability_decision.py tests/test_prompt_audit_contract.py tests/test_behavior_probes.py --tb=short`，87 passed，3 subtests passed。未进行 GPU、多宿主或完整 CI 验收。下一项 R1-04 迁移入口与重复规范；R1-05 验证安装、宿主和逐路线应用。

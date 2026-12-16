@@ -372,8 +372,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 6188,
-      "sha256": "60db35cd1904c058f325b4919119aa5c69a32486b55d446c1288f71e8798f6e3"
+      "bytes": 7333,
+      "sha256": "33c9dcf1c1bab9b44be172302e3e39701c389cbfa60218507b5fb76b59d13c9a"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -402,8 +402,8 @@
     },
     {
       "path": "core/quality/whole-work-first.md",
-      "bytes": 16872,
-      "sha256": "889388638c017e19c42e17f431b54f4f8a96869b5647b6e345717be566291518"
+      "bytes": 17038,
+      "sha256": "8167bb99484f7fa349155ab5b10fe967bbcb020f4f9caab029a66f9436ec2770"
     },
     {
       "path": "core/schemas/artifact.schema.json",
@@ -862,8 +862,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 10761,
-      "sha256": "d2638de8569f7ce91486dbb6e51643e18a865e2e699e9a37d2127d59636750ae"
+      "bytes": 11616,
+      "sha256": "3b72a8bb23eaf2ef6a1c9913a9949c0b8926c7add74c615696d44eb01e02948d"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -1397,8 +1397,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 9873,
-      "sha256": "5f472b10aae5751fa6e199bce061db9a3b626c9d5acdc3eee3c08ec3cffff276"
+      "bytes": 11111,
+      "sha256": "98c1a19b7d5b145d2e5f5e8556a852fe61482f6e054382629e0e4f3a1c3f12ff"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1672,8 +1672,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 92923,
-      "sha256": "c32c606f489be5f9f8c433b160cd490e1c2dbc8adf869681918fbe9e5fb36742"
+      "bytes": 93906,
+      "sha256": "829e550dc5dae827834d88c217f491a40ec40eee19d6e9f80453d31ce5fd5534"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2007,8 +2007,8 @@
     },
     {
       "path": "templates/prompt-audit.template.md",
-      "bytes": 3039,
-      "sha256": "1a2caa81ee7510652ef430e6b1e0131bb8bff21fc84915b57f41894e7d006d9e"
+      "bytes": 3330,
+      "sha256": "f058079df06531e80928af741dd1818815ce822a5bad87646156adaf6a008270"
     },
     {
       "path": "templates/qwen21-image/galgame-image-map.json",
@@ -2557,8 +2557,8 @@
     },
     {
       "path": "tests/test_h3av_run_contract.py",
-      "bytes": 6185,
-      "sha256": "47c79f02b15de11da3b7b71152ac493d81c53406d1638225107053ae63c75a06"
+      "bytes": 6192,
+      "sha256": "b09746d95f964f452a30bbdfb7ca341d970fb41ad4913d13c115b97a76ad1084"
     },
     {
       "path": "tests/test_image_task_contract.py",
@@ -2692,8 +2692,8 @@
     },
     {
       "path": "tests/test_reading_receipt.py",
-      "bytes": 6775,
-      "sha256": "b8211c8f8dfe1c9424681570ebc9b93265330bdd69fd6eb5cc44a92ee26c8de8"
+      "bytes": 9970,
+      "sha256": "b4c4a7bf1579ef96faa469eba5a82a8ac47a0f03334449618dfb149f4e7142d2"
     },
     {
       "path": "tests/test_reference_crop.py",
@@ -3672,8 +3672,8 @@
     },
     {
       "path": "tools/prompt_audit_ledger.py",
-      "bytes": 9122,
-      "sha256": "d25822345a1364753a918c759f32ec7d89fb14f8bc71b150e27861c05a5ece50"
+      "bytes": 10396,
+      "sha256": "8460c0418246c5652dcbc26e8db6b35fda6f106dff7c3b7b7731ef69614fba22"
     },
     {
       "path": "tools/read_comfy_png.py",
@@ -3682,8 +3682,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 15378,
-      "sha256": "0601af13b255f51a8dbf6bd232f9e5d4c17bbc53193966113b51dccb18e2ef9a"
+      "bytes": 17621,
+      "sha256": "0e46809a58bd7d4277fc8a378fbb2e2d9665f9915657b3977b6f002bfdfa2cd8"
     },
     {
       "path": "tools/review_receipt.py",

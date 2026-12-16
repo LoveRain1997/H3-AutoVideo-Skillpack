@@ -37,7 +37,7 @@ def _patch_gates(monkeypatch):
                         lambda root: ("PASS", [], []))
     monkeypatch.setattr(h3av, "_gate_scaffold_check",
                         lambda root: ("PASS", [], []))
-    monkeypatch.setattr(h3av, "_gate_reading_check", lambda root, route: [])
+    monkeypatch.setattr(h3av, "_gate_reading_check", lambda root, route, stage: [])
 
 
 def _args(project: Path):

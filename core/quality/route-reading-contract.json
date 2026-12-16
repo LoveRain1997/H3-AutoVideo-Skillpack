@@ -186,5 +186,41 @@
         }
       ]
     }
+  },
+  "progressive": {
+    "stages": {
+      "intake": [
+        "AGENT_START_HERE.md",
+        "USER_INPUT_GUIDE.md",
+        "skills/intent-router/SKILL.md",
+        "core/quality/whole-work-first.md",
+        "references/agent-knowledge-use-protocol.md"
+      ],
+      "prompts": [
+        "skills/h3-multimodal-prompt/SKILL.md",
+        "skills/reference-mapper/SKILL.md",
+        "core/quality/prompt-self-audit.md",
+        "core/quality/h3-prompt-integrity.md"
+      ],
+      "capability": [
+        "references/generation-continuity-policy.md",
+        "references/model-selection-policy.md",
+        "LORA_DECISION.md"
+      ],
+      "build": [
+        "skills/python-script-generator/SKILL.md",
+        "skills/python-script-generator/references/build-config.md"
+      ],
+      "preflight": [
+        "skills/python-script-generator/SKILL.md"
+      ]
+    },
+    "platforms": {
+      "tela": "skills/python-script-generator/references/tela-engine.md",
+      "comfyui": "skills/python-script-generator/references/cf-server-bootstrap.md"
+    },
+    "on_demand": [
+      "references/source-library/dance-motion-chain-h3-Rev1.14.md"
+    ]
   }
 }
