@@ -310,3 +310,17 @@ def test_motion_search_matches_canonical_page(tmp_path, term, expected):
     assert data["sha256"] == page["sha256"]
     assert page["text"].startswith(hit["excerpt"])
     assert hit["excerpt"].startswith("### " + expected + " ")
+
+
+@pytest.mark.parametrize("skill", ["story-developer", "asset-art-director", "galgame-director",
+                                   "creative-orchestrator"])
+def test_standalone_specialist_page(tmp_path, skill):
+    cmd = [sys.executable, "-X", "utf8", str(REPO / "scripts/h3av.py"), "reading", "page", "--skill"]
+    def page(*args):
+        return subprocess.run(cmd + list(args), cwd=tmp_path, capture_output=True, encoding="utf8")
+    outline = json.loads(page(skill, "--outline").stdout)
+    assert "阶段执行卡" in outline["text"]
+    assert "阶段执行卡" in json.loads(page(skill, "--end", "20").stdout)["text"]
+    assert page(skill, "--stage", "build").returncode == 2
+    assert page("../private").returncode == 2
+    assert not list(tmp_path.iterdir())

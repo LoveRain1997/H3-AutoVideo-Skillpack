@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 8943,
-      "sha256": "0bf42131c5b7ecb9d7401f14eb462c28c730c88a1d3906088ab5deda2f1d6ec0"
+      "bytes": 8817,
+      "sha256": "75b530dfa1ad1dea584fd0ffd29ee5428c8dc3b7f23c89dc7e07c923569d55fb"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 17870,
-      "sha256": "cd2870f648dda0b74b705ac274a6ac6988d5bb678085657ef5fc24ad8f6225ba"
+      "bytes": 19229,
+      "sha256": "51d8646fca850875250d1fb6b2a4e010a455f2887f02443010805c0e6d40ee31"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1682,8 +1682,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 96990,
-      "sha256": "cee3372a1da2ba3f16977d329c8c341405c6440f0e8e9bf481a71b9a6e69d4fb"
+      "bytes": 98003,
+      "sha256": "1700e6016e37de90a3ff367e9cbb6e8286040b2a9f5ef147c68431cd7d84e07d"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1697,8 +1697,8 @@
     },
     {
       "path": "skills/asset-art-director/SKILL.md",
-      "bytes": 6875,
-      "sha256": "994ac2d588c0dc45e6d5c1c2780238009f390c837eaf44621e4cd6df7ef27948"
+      "bytes": 7155,
+      "sha256": "14edc9298beeef56848ae91ce7d0b65db7fd37e8d8dc519efb1a4123f800b067"
     },
     {
       "path": "skills/cf-workflow-analyzer/SKILL.md",
@@ -1737,8 +1737,8 @@
     },
     {
       "path": "skills/creative-orchestrator/SKILL.md",
-      "bytes": 10303,
-      "sha256": "1febf533d0ec9d53c3ee3cbeff064d0c1a864a8ecdb6fe45d05e671b160c032e"
+      "bytes": 10572,
+      "sha256": "84054d3b7441e8df5295ba42583f726629bfac70e0932889f0a413cc73cd123d"
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
@@ -1807,8 +1807,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 27461,
-      "sha256": "9ed257e4b776c6799c02abbb5babb14279ddd42bb32cd47ef5c5ac790e22c077"
+      "bytes": 27747,
+      "sha256": "1b955110a3aa571e8db00d976cf4a0cd5722f7b19b3538c8057db71884d7e282"
     },
     {
       "path": "skills/galgame-director/reviews/README.md",
@@ -1932,8 +1932,8 @@
     },
     {
       "path": "skills/story-developer/SKILL.md",
-      "bytes": 20277,
-      "sha256": "f49eec971823730ce3bc2bf1cbeb264919b81e22aa195eba19eff0adf0da5597"
+      "bytes": 20587,
+      "sha256": "8c4b24ab392bfeaf525d75f3edc4a6f13e3fe5a1b669749dc1d5ce3ed7ba1413"
     },
     {
       "path": "skills/video-reverse/SKILL.md",
@@ -2717,8 +2717,8 @@
     },
     {
       "path": "tests/test_reading_receipt.py",
-      "bytes": 15437,
-      "sha256": "b01557c13827a0ba5affd96d382afc9217d48fc3b4333f94f3580cf1ba413dcb"
+      "bytes": 16210,
+      "sha256": "3c164002df179c419393d80c5c8bd6a41289e3bc667727e2e6035b1895e277a9"
     },
     {
       "path": "tests/test_reference_crop.py",

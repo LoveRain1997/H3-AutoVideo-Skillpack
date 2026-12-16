@@ -1470,7 +1470,22 @@ def cmd_build(a) -> int:
 
 
 def cmd_reading(a) -> int:
-    """必读文件机器回执：open 读取并登记，verify 只核对不写。"""
+    """Read bounded sources or manage a route receipt."""
+    if a.reading_cmd == "page" and a.skill:
+        if a.route or a.stage or a.scope or a.project != ".":
+            print("--skill is for standalone references only", file=sys.stderr)
+            return 2
+        import reading_receipt
+        path = f"skills/{a.skill}/SKILL.md"
+        plan = {"route": a.skill, "stage": "reference", "current": [{"path": path}], "on_demand": []}
+        try:
+            page = reading_receipt.reading_page(plan, path, a.start, a.end, a.max_bytes,
+                                                a.max_lines, a.cursor, outline=a.outline)
+        except (OSError, ValueError) as exc:
+            print(f"READING ERROR: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(page, ensure_ascii=False))
+        return 0
     root = Path(a.project).resolve()
     if not root.is_dir():
         print(f"not a directory: {root}", file=sys.stderr)
@@ -1947,7 +1962,10 @@ def main() -> int:
         query.add_argument("--stage", choices=reading_receipt.STAGES)
         query.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
         if name == "page":
-            query.add_argument("--path", required=True)
+            source = query.add_mutually_exclusive_group(required=True)
+            source.add_argument("--path")
+            source.add_argument("--skill", choices=("story-developer", "asset-art-director",
+                                "galgame-director", "creative-orchestrator"), help="无视频工程时按专业读取")
             query.add_argument("--start", type=int, default=1)
             query.add_argument("--end", type=int)
             query.add_argument("--max-bytes", type=int, default=8192)
