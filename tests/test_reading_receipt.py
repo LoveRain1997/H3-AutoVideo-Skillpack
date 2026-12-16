@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import sys
+import subprocess
+
+import pytest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -78,3 +81,69 @@ def test_missing_receipt_blocks(tmp_path):
     project.mkdir()
     errors = rr.verify_receipt(project, "dance", "full_music_mv")
     assert errors and errors[0]["code"] == "E_READING_RECEIPT_MISSING"
+
+def test_range_round_trip_and_stale_cursor(tmp_path, monkeypatch):
+    repo = _mini_repo(tmp_path)
+    monkeypatch.setattr(rr, "REPO", repo)
+    rel = "skills/demo/SKILL.md"
+    text = "first\r\n中文🎬abc长行\nthird\nfourth"
+    (repo / rel).write_bytes(text.encode())
+    plan = rr.reading_plan(tmp_path, "dance", "design")
+    page = rr.reading_page(plan, rel, 2, 3, max_bytes=5)
+    cursor = page["next_cursor"]
+    result = page["text"]
+    while page["next_cursor"]:
+        page = rr.reading_page(plan, rel, cursor=page["next_cursor"], max_bytes=5, max_lines=1)
+        assert 0 < len(page["text"].encode()) <= 5
+        result += page["text"]
+    assert result == "中文🎬abc长行\nthird\n"
+    assert page["range_complete"] and page["end_line"] == 3
+    assert not (tmp_path / rr.RECEIPT_REL).exists()
+    for kwargs in ({"start": 0}, {"end": 9}, {"max_lines": 0}, {"start": 2, "max_bytes": 1}):
+        with pytest.raises(ValueError):
+            rr.reading_page(plan, rel, **kwargs)
+    (repo / rel).write_text("changed", encoding="utf8")
+    with pytest.raises(ValueError, match="stale"):
+        rr.reading_page(plan, rel, cursor=cursor)
+
+
+@pytest.mark.parametrize("route", ["dance", "drama", "motion_transfer"])
+@pytest.mark.parametrize("engine", ["comfyui", "tela"])
+def test_plan_respects_confirmed_platform_and_unknown(tmp_path, route, engine):
+    import engine_lock
+    project = {"mode": route, "engine": engine}
+    engine_lock.attach_to_project(project, engine_lock.build_lock(engine))
+    (tmp_path / "project.json").write_text(json.dumps(project))
+    plan = rr.reading_plan(tmp_path, route, "preflight")
+    assert plan["platform"]["engine"] == engine
+    assert {x["path"] for x in plan["current"]} & set(rr.PLATFORM_FILES.values()) == {rr.PLATFORM_FILES[engine]}
+    assert not rr.reading_plan(tmp_path, route, "build", "design_only")["current"]
+    (tmp_path / "task").mkdir()
+    other = "comfyui" if engine == "tela" else "tela"
+    (tmp_path / "task/build-config.json").write_text(json.dumps({"engine": other}))
+    conflict = rr.reading_plan(tmp_path, route, "build")
+    assert conflict["platform"]["engine"] == "unknown"
+    assert set(rr.PLATFORM_FILES.values()) <= {x["path"] for x in conflict["current"]}
+
+
+def test_cli_plan_page_cannot_create_or_upgrade_receipt(tmp_path):
+    (tmp_path / "project.json").write_text('{"mode":"dance","engine":"tela"}')
+    def run(*args):
+        return subprocess.run([sys.executable, "-X", "utf8", str(REPO / "scripts/h3av.py"),
+                               "reading", *args, "--project", str(tmp_path)],
+                              capture_output=True, text=True, encoding="utf8")
+    plan = json.loads(run("plan", "--stage", "design").stdout)
+    assert plan["platform"]["engine"] == "unknown"
+    assert plan["on_demand"] and not plan["excluded"]
+    assert run("plan", "--engine", "tela").returncode
+    assert run("plan", "--route", "drama").returncode
+    assert run("page", "--path", "../outside").returncode
+    args = ("page", "--stage", "design", "--path", plan["current"][0]["path"], "--max-lines", "1")
+    assert json.loads(run(*args).stdout)["next_cursor"]
+    assert run("verify").returncode
+    assert not (tmp_path / rr.RECEIPT_REL).exists()
+    assert run("open").returncode == run("verify").returncode == 0
+    receipt = tmp_path / rr.RECEIPT_REL
+    before = receipt.read_bytes()
+    assert run(*args).returncode == 0
+    assert receipt.read_bytes() == before
