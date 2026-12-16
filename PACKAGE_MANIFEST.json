@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 12433,
-      "sha256": "c39c539cf2f9d8d5650dade715f7891332472e06c65926eb8c0bd588011d02ca"
+      "bytes": 12741,
+      "sha256": "070b9213ffde841efd351ebf4e3056003c46901974644d505322a7a482bc5e15"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -272,13 +272,13 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 24313,
-      "sha256": "de32b656a0962c8d665405f7d3a85cffc7ff78849fd01e1366685d7a976b138c"
+      "bytes": 24835,
+      "sha256": "f75b18c4b7e38c9d9f1f9d7b4b5213bff9cc1bc4408685815d35c4122aa049e9"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 57196,
-      "sha256": "08527a7c1be81893d5c34cdc7e9f511714c1f8b055938e536be5ff9f17697ce5"
+      "bytes": 59744,
+      "sha256": "1b857a5019017b4b51d47043c71b56f9144a7bdc1b2baa6ebc30d6924c9a33c1"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
@@ -1032,8 +1032,8 @@
     },
     {
       "path": "references/generation-strategy-guide.md",
-      "bytes": 9773,
-      "sha256": "63f8d0ec6d0b3e3bba8f32a49f6ab532f2130d6f6698fc0f777db2ad89d61fa3"
+      "bytes": 10645,
+      "sha256": "b952b0f5fb2ef72b0a063b75b47fe48adfa0fefb49051cec9992cdda3c70d578"
     },
     {
       "path": "references/human-performance-expression-library.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 29735,
-      "sha256": "541112175dba7021896e54a08a14b1f5527e6fdd35b6801eaaba2b00b63e1090"
+      "bytes": 30689,
+      "sha256": "415c92ea2d218b9bcaaac7d62bd425dc33fb9341151e242db017957b4fc4d999"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -3217,13 +3217,13 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 45271,
-      "sha256": "983c7cbea770bb021b39e7ae63f255202f8b246de20efe578ba836d0cd206526"
+      "bytes": 55564,
+      "sha256": "a948ca4e5151ac9be964d53c737d0ff4a7625f84623c1e7a4d813b907b420016"
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 45014,
-      "sha256": "3064f215b728fce786191941e97f2a77144a02f69d8dc14fe6c99817d15265a5"
+      "bytes": 45551,
+      "sha256": "5427d565966ab2b4bf3f35525a5cd84a8929c757adf2b1fef7c181a4d09af64b"
     },
     {
       "path": "tools/check_deliverables.py",

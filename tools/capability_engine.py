@@ -36,6 +36,8 @@ _ENGINE_CAPABILITY_REQUIREMENTS = {
     "video.condition.timed_keyframe": ("timed_keyframe_binding",),
     "video.condition.audio_reference": ("audio_reference_binding",),
     "video.condition.runtime_ref": ("frame_reference_chain",),
+    "video.continuity.addguide_chain": ("addguide_job_binding",),
+    "video.continuity.windowed_long_video": ("windowed_job_binding",),
     "video.h3.i2va": ("first_frame_binding",),
     "video.h3.l2va": ("last_frame_binding",),
     "video.h3.fl2va": ("first_frame_binding", "last_frame_binding"),
@@ -806,6 +808,10 @@ def _cmd_context(args) -> int:
                  "request_ids": [req_id for req_id, ids in scopes.items() if key in ids],
                  "required_comparisons": job["strategy_review"]["required_comparisons"],
                  "model_binding_errors": job.get("model_binding_errors", []),
+                 "execution_conditions": {key: {"available": fact.get("available"), "reason": fact.get("reason")}
+                                          for key, fact in (job.get("execution_conditions") or {}).items()},
+                 "lora_review": {key: (job.get("lora_review") or {}).get(key)
+                                 for key in ("state", "decision_status", "authorization_errors")},
                  "platform": platform_for(key)["selected"]}
                 for key, job in jobs.items()],
                 next="Inspect every actual Job using capability context --project PROJECT --job JOB; "
