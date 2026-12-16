@@ -62,6 +62,14 @@
 - 先对比原始段和合并版。模板 CRF 16。查看 Runner 合并日志，兼容的 Tela MP4 直接复制视频流，回退时用 H.264 CRF 16。若只有合并版损失细节，优先查回退重编码、字幕烧录和超分。若原始段就有纹理闪烁或人物漂移，在用户允许生成后分别单变量对照 Spark 开关、INT8/FP16 视频解码和原生分辨率，记录相同输入、种子、时间段和成本。保留未验证状态，直至拿到实际片段。
 - 原生对照顺序建议为基线 → 仅将输出预算从 1.0 改为 1.2 MP（9:16、32 对齐约 832×1472）→ 恢复基线后仅换 `vae-video-dec=fp16`（需对应权重）→ 恢复基线后仅测试 `spark=off`。各次沿用同一主干、LoRA 和采样曲线，复核 Job 绑定。Spark 在小布局可能已走稠密计算，先核对实际日志。仅对不超过 4 步的多窗口长片，另查上游的 `spark-reblock-reuse=off` 建议，勿套用到默认 6 步。见 [Tela 0.5.22 窗口与稀疏注意力说明](https://github.com/sfumato-ai/tela/blob/v0.5.22/docs/cli.md#L756-L763)。
 
+#### 首次画质探测（Blackwell 16GB，Tela CLI 0.5.22）
+
+先查看工程测试记录和已有原片。运行 `python scripts/h3av.py quality-probe --project P` 只打印独立测试计划。指定 `--samples D --out 新目录` 核验已有样片，输出 report.json 和本地 index.html。页面随机隐藏版本标签，播放同一秒 24 帧、完整 56 帧或逐帧查看原始像素和 200% 放大。原始 MP4 含提示词和本机路径，报告留在本机。退出 1 表示对照条件未核实，2 表示输入或环境错误。该命令不提交生成，不授予执行权限。
+
+1. 仅用户另行授权后才可采样。先确认无其他 GPU 占用，核实 resolve-ref2va、NVFP4 主干和 branch LoRA、文本编码器、音视频 VAE、工程能力决策、实际执行回执与 preflight。工程参数不同需独立构建并检查，不改原工程。HTTP 与 CLI 必须核对等价请求。固定非零 seed（默认 336），[0.5.22 CLI 会随机化 0](https://github.com/sfumato-ai/tela/blob/v0.5.22/native/apps/tela/render.cpp#L321)。以 MP4 内实际值为准。
+2. 临时目录复用 S01 实际下发的提示词、参考图和外部音频前 2.4 秒 audio_2s.wav。原生 2 秒向上对齐 56 帧。依次保存 nvfp4_{base,1p2mp,decode-fp16,spark-off}.mp4 与 render_同名后缀.log。每次从基线只改一项。OOM 如实记录。不得降档、缩时或偷偷切窗。保留 measurements.json 的 date、commit、skill_version、driver、input_hashes（绝对路径映射 SHA256）和 runs（按小写视频 SHA256 记录 exit_code、wall_s）。缺失字段留空。事后文件哈希不能证明运行时内容。
+3. 短样仅验加载、规格和可比性。使用完整最长段核实 single_pass、峰值显存和时长，区分请求秒数与帧数 ÷ 24。由人或独立审核 AI 看原片，记录首尾、四分点、高动作段的身份、手部、漂移、闪烁、切镜和音画同步问题。复核合并前后帧数、时长和音轨。仅在同种子单变量复现并修复缺陷后才建议改默认值。
+
 ## 4. 业务线决策问题（不是参数硬编码）
 
 | 场景 | 优先比较的硬条件和视觉目标 | 需要检验的取舍 |

@@ -140,3 +140,5 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - 移除 ComfyUI 蒸馏插件路线（b26acca 基线）。删除对应 CF 工作流候选和策略关联，四个模型在 CF 标为 unavailable，发现阶段过滤不可用项，旧计划即使允许试验也不能绕过。保留 Tela 原生实现和历史报告。scripts/h3av.py test 增加模型隔离回归。未卸载本机软件，未变更独立仓库。 首次 Schema 检查发现两条旧版 Tela 记录的 runtime_verified 未列入枚举，已按现有 Python 校验器补齐，六份模型配置纳入离线检查。
 
 - 安装易用性（898b369 基线）。tools/setup_comfyui.py 支持已有 ComfyUI 的 plugins 预览和多工作流筛选，检查便携版路径、插件入口文件与依赖清单。tools/platform_readiness.py 给缺失节点补充来源和修复提示，tools/capability_decision.py 同步依赖。更新安装指南、使用入口和 scripts/h3av.py 离线测试。Windows 临时目录验证 UI 子图、API、空插件目录、未登记节点、安装路径冲突、覆盖保护和无确认拒绝。模拟 clone 重试仅调用一次，未下载或运行引擎。本机只读扫描发现四个插件入口，按插件元数据将 Easy-Use 来源修正到 yolain 仓库，四个 Git 地址均能读取 HEAD。未验证插件实际加载或安装。
+
+- Tela 画质探测。quality-probe 只规划与复查本机已有片段，新增实际种子、提示词、参考、日志、流规格核验与 1 秒盲比。真实四份 56 帧样片的 seed 各异，当前工程提示词和参考绑定也不同，返回 UNVERIFIED。Chrome 禁用 GPU 后验证本地循环、定位和 200% 查看。未执行推理、长段验收或视觉排名。
