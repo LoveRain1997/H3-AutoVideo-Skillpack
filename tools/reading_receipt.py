@@ -123,20 +123,62 @@ def locked_platform(root):
             "reasons": reasons}
 
 
+SCOPE_ORDER = ("design_only", "prompts", "build", "generate")
+
+
+def delivery_scope(root):
+    """Read project declarations; ambiguity cannot authorize a wider query."""
+    declarations, reasons = {}, []
+    for rel in ("project.manifest.json", "task/creative_context.json"):
+        path = root / rel
+        if not path.is_file():
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8-sig"))
+            if not isinstance(doc, dict):
+                raise ValueError("expected object")
+            task = doc.get("task")
+            for key, obj in (("delivery_scope", doc), ("task.delivery_scope", task)):
+                if not isinstance(obj, dict) or "delivery_scope" not in obj:
+                    continue
+                value = obj["delivery_scope"]
+                if value not in SCOPE_ORDER:
+                    reasons.append(f"{rel}:{key}: invalid delivery_scope")
+                else:
+                    declarations[f"{rel}:{key}"] = value
+        except (OSError, ValueError):
+            reasons.append(f"{rel}: unreadable scope declaration")
+    values = set(declarations.values())
+    if len(values) > 1:
+        reasons.append("conflicting delivery_scope declarations")
+    if reasons or len(values) != 1:
+        return {"scope": "unknown", "declarations": declarations, "reasons": reasons}
+    return {"scope": next(iter(values)), "declarations": declarations, "reasons": []}
+
+
+def query_scope(info, requested=None, *, require_declared=False):
+    """A temporary query may narrow, never extend, a declared project scope."""
+    declared = info["scope"]
+    if info["reasons"]:
+        raise ValueError("Resolve project delivery_scope declarations: " + "; ".join(info["reasons"]))
+    if requested is not None and requested not in SCOPE_ORDER:
+        raise ValueError("invalid requested delivery_scope")
+    if declared == "unknown":
+        if require_declared:
+            raise ValueError("Declare project delivery_scope before task next")
+        return requested or declared
+    if requested is not None and SCOPE_ORDER.index(requested) > SCOPE_ORDER.index(declared):
+        raise ValueError(f"Requested scope {requested} exceeds declared scope {declared}; update the project declaration after user agreement")
+    return requested or declared
+
+
 def reading_plan(root, route, stage, scope=None):
     files = [item for item in required_files(route) if not item.get("legacy_only")]
     if not files or stage not in STAGES:
         raise ValueError("unsupported reading route or stage")
     platform = locked_platform(root)
-    for name in ("project.manifest.json", "task/creative_context.json"):
-        path = root / name
-        if not scope and path.is_file():
-            try:
-                doc = json.loads(path.read_text(encoding="utf-8-sig"))
-                scope = doc.get("delivery_scope") or (doc.get("task") or {}).get("delivery_scope")
-            except (OSError, ValueError, AttributeError):
-                continue  # Unreadable metadata cannot be used to narrow the plan.
-    scope = scope or "unknown"
+    scope_info = delivery_scope(root)
+    scope = query_scope(scope_info, scope)
     policy = load_contract().get("progressive", {})
     platforms = policy.get("platforms", {})
     stages = {key: set(policy.get("stages", {}).get(key, [])) for key in STAGES}
@@ -151,6 +193,7 @@ def reading_plan(root, route, stage, scope=None):
         if rel not in by_path:
             by_path[rel] = "阶段参考"
     plan = {"route": route, "stage": stage, "delivery_scope": scope, "platform": platform,
+            "declared_scope": scope_info["scope"],
             "current": [], "deferred": [], "on_demand": [], "excluded": []}
     for rel, why in by_path.items():
         applicable = [key for key in STAGES if rel in stages[key]]

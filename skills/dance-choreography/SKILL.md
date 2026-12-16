@@ -26,8 +26,8 @@ v2 检索示例：`python scripts/h3av.py knowledge search --motion A1 --neighbo
 
 ## 0. 四个阶段（顺序不可颠倒，阶段之间不设预选环节）
 
-**第一阶段：完整导入 —— 一次完整创作上下文。**
-下列资料必须作为同一项完整舞蹈任务的全局共享输入一起在场：本次用户需求、创作授权与明确边界；全部人物、服装、环境、构图及风格参考图；完整音频、歌词、真实拍点、乐句与切片时间（`cuts_manifest.json`）；**动作库完整原文** `../../references/source-library/dance-motion-chain-h3-Rev1.14.md`（canonical source，含全部章节、条目、案例及其目录；具体字节数、总行数与读取覆盖以本工程 `task/reading-receipt.json` 对应文件条目为准，不得在 Skill 正文写死大小或行数）；摄影机位、镜头运动、转场、Hero 结构与成品范例知识；**真人表演与微表情素材库** `../../references/human-performance-expression-library.md`（任务涉及舞者神态、面部特写或情绪表演时在场）；目标 H3 模式、工作流输入槽位、时长与帧数能力。
+**第一阶段：完整导入作品素材 —— 一次整体创作判断。**
+下列资料必须作为同一项完整舞蹈任务的全局共享输入一起在场：本次用户需求、创作授权与明确边界；全部人物、服装、环境、构图及风格参考图；完整音频、歌词、真实拍点、乐句与切片时间（`cuts_manifest.json`）；**动作库适用原文** `../../references/source-library/dance-motion-chain-h3-Rev1.14.md`（canonical source；v2 按整舞需求检索并回读完整条目，v1 才要求全部章节、条目、案例及目录全文覆盖）；摄影机位、镜头运动、转场、Hero 结构与成品范例知识；**真人表演与微表情素材库** `../../references/human-performance-expression-library.md`（任务涉及舞者神态、面部特写或情绪表演时在场）；目标 H3 模式、工作流输入槽位、时长与帧数能力。
 
 v1 全库覆盖要求：完整导入是整支舞创作的前置条件。**不得以目录、摘要、关键词搜索结果或少数候选章节替代完整动作库；不得先按章节、动作名称或歌词关键词缩小知识范围，再把局部资料当成全部动作知识。** 上下文装不下完整原文时可以分章分批读取、建立索引并按需回查，直到覆盖整个要求范围；目录和摘要只用于定位，不能代替原文条目。引用动作链时继续遵循 chain / source / heading_line / entry_quote 溯源规则。
 

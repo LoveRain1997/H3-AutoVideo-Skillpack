@@ -34,7 +34,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 视频工程按阶段读取
 
-用 `task next P --scope prompts --json` 查询下一步，修复后重查。范围 design_only、prompts、build、generate 已声明可省略。查询不授予生成权限。从 intake 开始按阶段取材，沿用同一份全片设计。
+用 `task next P --scope prompts --json` 查询下一步，修复后重查。工程须先声明交付范围 design_only、prompts、build、generate；--scope 只能缩小本次查询，不能扩大工程范围。声明缺失、冲突或需扩大时先确认用户目标并同步现有声明。查询不授予生成权限。从 intake 开始按阶段取材，沿用同一份全片设计。
 
 ```text
 reading plan --project P --stage design
@@ -82,6 +82,6 @@ reading verify --project P --stage design
 
 ## 需要细节时
 
-- 业务触发条件、素材与路线检查、规则对应的强制层见 `AGENT_ROUTE_GUIDE.md` 对应章节。
+- 业务触发条件、素材与路线检查见 `AGENT_ROUTE_GUIDE.md` 对应章节；其中 v1 全文覆盖条款只适用仍使用 v1 的旧工程，v2 以本入口与阶段合同为准。
 - 安装、版本、CLI、跨引擎操作、参数与运行维护见 `SKILL_OPERATIONS.md` 相应章节。
 - 仅涉及安装或部署时打开 `COMFYUI_SETUP_GUIDE.md`、`TELA_SETUP_GUIDE.md` 或 `references/HOST_ADAPTERS.md` 中对应内容。

@@ -324,3 +324,48 @@ def test_standalone_specialist_page(tmp_path, skill):
     assert page(skill, "--stage", "build").returncode == 2
     assert page("../private").returncode == 2
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("declared", ["design_only", "prompts", "build", "generate"])
+@pytest.mark.parametrize("requested", ["design_only", "prompts", "build", "generate"])
+def test_delivery_scope_cannot_expand(tmp_path, declared, requested):
+    order = ["design_only", "prompts", "build", "generate"]
+    (tmp_path / "project.manifest.json").write_text(json.dumps({"delivery_scope": declared}))
+    info = rr.delivery_scope(tmp_path)
+    if order.index(requested) > order.index(declared):
+        with pytest.raises(ValueError, match="exceeds"):
+            rr.query_scope(info, requested, require_declared=True)
+        with pytest.raises(ValueError, match="exceeds"):
+            rr.reading_plan(tmp_path, "dance", "design", requested)
+    else:
+        assert rr.query_scope(info, requested, require_declared=True) == requested
+        plan = rr.reading_plan(tmp_path, "dance", "design", requested)
+        assert plan["declared_scope"] == declared and plan["delivery_scope"] == requested
+
+
+@pytest.mark.parametrize("content", ["{", "[]", '{"delivery_scope":"invalid"}',
+                                     '{"task":{"delivery_scope":"generate"}}'])
+def test_ambiguous_scope_never_authorizes_progress(tmp_path, content):
+    (tmp_path / "project.manifest.json").write_text('{"mode":"dance","delivery_scope":"design_only"}')
+    (tmp_path / "task").mkdir()
+    (tmp_path / "task/creative_context.json").write_text(content, encoding="utf8")
+    with pytest.raises(ValueError, match="Resolve"):
+        rr.reading_plan(tmp_path, "dance", "intake")
+    assert rr.delivery_scope(tmp_path)["scope"] == "unknown"
+
+
+@pytest.mark.parametrize("declared", [None, "design_only"])
+def test_task_next_requests_scope_before_reading(tmp_path, declared):
+    manifest = {"mode": "drama"}
+    if declared:
+        manifest["delivery_scope"] = declared
+    p = tmp_path / "project.manifest.json"
+    p.write_text(json.dumps(manifest))
+    before = p.read_bytes()
+    cmd = [sys.executable, "-X", "utf8", str(REPO / "scripts/h3av.py"),
+           "task", "next", str(tmp_path), "--scope", "generate", "--json"]
+    result = subprocess.run(cmd, capture_output=True, encoding="utf8", check=True)
+    doc = json.loads(result.stdout)
+    assert doc["action"] == "DECLARE_SCOPE" and doc["stage"] == "intake"
+    assert doc["declared_scope"] == (declared or "unknown")
+    assert not (tmp_path / rr.RECEIPT_REL).exists() and p.read_bytes() == before

@@ -235,8 +235,9 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 判定规则（`tools/prompt_audit_ledger.py`，由 `check_deliverables` 在 `prompts` / `build` / `generate` 调用）：
 
 - `DONE` 必须给依据（文件:行、回执字段、产物路径），空依据判 `E_AUDIT_LEDGER_EVIDENCE_MISSING`。
-- 必读文件（`core/quality/route-reading-contract.json` 中该路线那份）标 `DONE` 时，`task/reading-receipt.json` 必须有该文件的全文覆盖；台账说读过、回执只有部分行，判 `E_AUDIT_LEDGER_DONE_UNVERIFIED`。这一条是台账的核心：把「读过」从自述变成可对账的事实。
+- v1 兼容：必读文件标 `DONE` 时，`task/reading-receipt.json` 必须有该文件的全文覆盖，否则判 `E_AUDIT_LEDGER_DONE_UNVERIFIED`。
+- v2 阶段模式：累计验证到 prompts 的来源版本；DONE 至少引用本轮实际存在的提示词文件。来源登记、文件存在与引用不证明读者理解或审计覆盖；G1/G2/G3 的真实审计对象、当前提示词集合摘要及独立语义审计仍按本文件和交付合同核对。
 - `SKIPPED` 必须给理由码，只认 `ROUTE_NOT_APPLICABLE` / `USER_CONFIRMED_OUT_OF_SCOPE` / `BLOCKED_UPSTREAM` / `SUPERSEDED_BY_LATER_STEP` / `NOT_YET_RUN`；`NOT_YET_RUN` 意思是这一步没做，不得配 `PASS` 交付（判 `E_AUDIT_LEDGER_SKIPPED_REQUIRED`）。
-- 必读文件没出现在台账里只报 note（`N_AUDIT_LEDGER_INCOMPLETE`）：旧回执没有台账，直接拦会让历史工程一夜全红。台账一旦写了，就按上面的规则硬判——写下来就得对得上。
+- v1 非严格历史工程的缺项报 note；严格 v1 按旧合同核对必读项。v2 必须有步骤台账，但不要求逐文件 DONE。
 
 台账不判断审计质量，也不打分。它只保证一件事：跳过要留痕，留痕要对得上机器回执。审计本身的深浅仍由独立审计 AI 与主窗口负责。
