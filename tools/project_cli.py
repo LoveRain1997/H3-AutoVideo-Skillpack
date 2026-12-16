@@ -66,7 +66,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runtime_paths  # noqa: E402  （tools/runtime_paths.py：冻结运行时协议）
 import engine_views  # noqa: E402  （engine-views/v1：工程级引擎视图）
-import engine_lock  # noqa: E402  （engine-lock/v1：设计阶段引擎锁定）
+import engine_lock  # noqa: E402  （engine-lock/v2：项目引擎锁定）
 import asset_manager  # noqa: E402  （asset-manifest/v1：工程素材库）
 import project_backup  # noqa: E402  （h3av-project-backup/v1：工程备份）
 import task_control  # noqa: E402  （task-state/v1：工程任务生命周期）
@@ -1741,7 +1741,7 @@ def confirm_project_engine(root: Path, *, reason: str = "", requested_engine: st
     if not old_lock and isinstance(cfg.get("engine_lock"), dict):
         old_lock = cfg["engine_lock"]
     old_status = engine_lock.lock_status(old_lock)
-    if not initial and old_status in ("CONFIRMED", "READY"):
+    if not initial and engine_lock.can_run(old_lock)[0] and old_lock.get("engine") == engine:
         return {"schema": "engine-confirm/v1", "project": str(root), "ok": True,
                 "changed": False, "engine": engine, "status": old_status,
                 "message": "引擎锁已可执行，无需重复确认"}

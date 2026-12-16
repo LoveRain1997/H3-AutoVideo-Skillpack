@@ -3669,32 +3669,14 @@ def main() -> int:
         if str(project.get("engine") or "").lower() == "tela":
             notes.extend(stage_tela_native_modes(
                 project, root, cfg, graphs, writes, find_skillpack_root(cfg)))
-        # ---- 引擎锁定合同（engine-lock/v1）----------------------------------------
-        # 设计阶段、构建阶段、运行阶段必须围绕同一个引擎与同一份能力快照。
-        # 旧工程没有锁时标 legacy_engine_unconfirmed，不把历史默认值伪装成用户确认。
+        # Current build copies the confirmed decision; it never synthesizes one.
         lock_mod = load_repo_module(find_skillpack_root(cfg), "engine_lock")
         engine_name0 = str(project.get("engine") or "").strip().lower()
-        cfg_lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
-        if cfg_lock and str(cfg_lock.get("engine") or "").lower() == engine_name0:
-            lock = lock_mod.migrate_lock(cfg_lock, engine=engine_name0)
-            lock.setdefault("policy_version", lock_mod.POLICY_VERSION)
-            lock.setdefault("engine", engine_name0)
-            lock["locked"] = bool(lock.get("locked"))
-        else:
-            cap = lock_mod.capability_snapshot(
-                engine_name0,
-                engine_version=str(((cfg.get("execution_policy") or {}).get("tela_version") or "")))
-            wf_for_hash = root / str(project.get("video_workflow") or "") \
-                if engine_name0 == "comfyui" else None
-            selected_by = str(cfg.get("engine_selected_by") or route.get("source") or "build")
-            lock = lock_mod.build_lock(
-                engine_name0,
-                selected_by=selected_by,
-                reason="；".join(route.get("reasons") or []) or "engine confirmed before director design",
-                capability=cap, workflow_path=wf_for_hash)
-        project["engine_lock"] = {k: v for k, v in lock.items() if k != "engine"}
-        project["engine_lock"].setdefault("schema", lock_mod.SCHEMA)
-        project["engine_lock"].setdefault("policy_version", lock_mod.POLICY_VERSION)
+        cfg_lock = cfg.get("engine_lock")
+        if not lock_mod.can_run(cfg_lock)[0] or cfg_lock.get("engine") != engine_name0:
+            raise BuildError("build-config.json.engine_lock 必须是当前引擎已确认的 v2 锁")
+        lock = dict(cfg_lock)
+        lock_mod.attach_to_project(project, lock)
 
         ctx_path = root / "task" / "creative_context.json"
         if ctx_path.is_file():

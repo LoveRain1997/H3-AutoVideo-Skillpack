@@ -4310,61 +4310,25 @@ def _engine_permit_gate(engine: str, project: Path) -> None:
              f"{permit.get('reason')}\n  → {permit.get('action') or '见 core/quality/engine-retirement.md'}")
 
 
-def validate_engine_lock(cfg: dict, requested: str = "",
-                         allow_provisional: bool = False) -> tuple[str, list[str]]:
-    """校验 project.json 的引擎锁定；返回 (engine, warnings)。
-
-    兼容 engine-lock/v1 与 v2：
-    - v1 的 locked=true 视为可执行；legacy 仍要求 --confirm-engine；
-    - v2 只有 CONFIRMED / READY 可直接执行；PROVISIONAL 仅在显式
-      --allow-provisional（设计/试片）下放行；BUILD_PROBE / BLOCKED /
-      ALTERNATIVE_REVIEW 一律拒绝。
-    """
+def validate_engine_lock(cfg: dict, requested: str = "") -> tuple[str, list[str]]:
+    """Runtime view must carry a current confirmed lock, never a legacy bypass."""
     if not isinstance(cfg, dict):
         fail("project.json 不是对象")
     pe = str(cfg.get("engine") or "").strip().lower()
-    if not pe:
-        fail("project.json 缺 engine：运行权威必须明确 comfyui / tela；"
-             "请先确认引擎并重新构建，Runner 不再默认 ComfyUI")
     if pe not in ENGINES:
-        fail(f"project.json.engine={pe!r} 非法；只能是 comfyui / tela")
+        fail("project.json.engine 必须明确为 comfyui / tela")
     req = str(requested or "").strip().lower()
     if req and req != pe:
-        fail(f"--engine={req} 与 project.json.engine={pe} 不一致：项目锁定后不得运行时切换引擎；"
-             "要用另一引擎请新建项目，重新做能力分析与导演设计")
-    warnings: list[str] = []
-    lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
-    if not lock:
-        warnings.append("旧工程没有 engine_lock：当前按 project.json.engine 执行；"
-                        "下一次生成前应确认并锁定引擎")
-        return pe, warnings
-
-    schema = str(lock.get("schema") or "")
-    status = str(lock.get("status") or "")
-    if schema == "engine-lock/v2" or status in (
-            "UNRESOLVED", "PROVISIONAL", "BUILD_PROBE", "READY", "CONFIRMED",
-            "BLOCKED", "ALTERNATIVE_REVIEW", "LEGACY_ENGINE_UNCONFIRMED"):
-        if status in ("CONFIRMED", "READY"):
-            return pe, warnings
-        if status == "PROVISIONAL":
-            if not allow_provisional:
-                fail("project.json.engine_lock 仍是 PROVISIONAL：正式生成前先运行 "
-                     "python scripts/h3av.py project engine confirm <工程>，"
-                     "把自动路由锁确认成 CONFIRMED；只做设计/试片时显式加 --allow-provisional")
-            warnings.append("引擎锁为 PROVISIONAL：本次按试片放行，不得当作正式生成")
-            return pe, warnings
-        if status in ("BUILD_PROBE", "BLOCKED", "ALTERNATIVE_REVIEW"):
-            fail(f"project.json.engine_lock 状态 {status}：拒绝启动正式生成")
-        if status == "LEGACY_ENGINE_UNCONFIRMED":
-            warnings.append("engine_lock 仍是 LEGACY_ENGINE_UNCONFIRMED："
-                            "请用 --confirm-engine 明确确认，或重新构建锁定")
-            return pe, warnings
-        fail(f"project.json.engine_lock 状态 {status or '空'}：拒绝启动正式生成")
-
-    if not lock.get("locked") or status in ("legacy_engine_unconfirmed", "LEGACY_ENGINE_UNCONFIRMED"):
-        warnings.append("engine_lock 仍是 legacy_engine_unconfirmed："
-                        "请用 --confirm-engine 明确确认，或重新构建锁定")
-    return pe, warnings
+        fail(f"--engine={req} 与 project.json.engine={pe} 不一致；不得中途切换引擎")
+    lock = cfg.get("engine_lock")
+    if not isinstance(lock, dict) or lock.get("engine") != pe:
+        fail("运行配置缺少与实际引擎一致的 engine_lock")
+    if (lock.get("schema") != "engine-lock/v2" or lock.get("policy_version") != "engine-lock-policy/v2"
+            or lock.get("status") not in ("CONFIRMED", "READY")
+            or lock.get("locked") is not True or lock.get("protected") is not True
+            or lock.get("authority") not in ("USER_EXPLICIT", "CAPABILITY_ROUTE")):
+        fail("当前引擎锁未确认；先用 project engine confirm 确认原引擎并重新构建")
+    return pe, []
 
 
 def _load_tela_upscale():
@@ -4494,10 +4458,6 @@ def runner_parser():
     ap.add_argument("--base-url")
     ap.add_argument("--engine", choices=ENGINES,
                     help="兼容参数：只允许与 project.json.engine 相同；不再覆盖引擎")
-    ap.add_argument("--confirm-engine", action="store_true",
-                    help="旧工程 engine_lock=legacy_engine_unconfirmed 时显式确认一次")
-    ap.add_argument("--allow-provisional", action="store_true",
-                    help="允许 engine-lock/v2=PROVISIONAL 仅做设计/试片生成；正式生成不得使用")
     ap.add_argument("--no-interactive", action="store_true")
     ap.add_argument("--silent", action="store_true",
                     help="静默模式（等价 --no-interactive）：服务发现失败不询问；供 AI 直接启动")
@@ -4611,17 +4571,7 @@ def main():
                 sources[key] = "cli"
         cfg["output"] = {**output, "sources": sources}
         log(f"启动参数覆盖输出配置：画幅={output.get('aspect_ratio')} / MP={output.get('megapixels')}")
-    engine, lock_warnings = validate_engine_lock(
-        cfg, args.engine, allow_provisional=bool(getattr(args, "allow_provisional", False)))
-    lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
-    lock_status = str(lock.get("status") or "")
-    if lock_status in ("LEGACY_ENGINE_UNCONFIRMED", "legacy_engine_unconfirmed") \
-            and not lock.get("locked") and not args.confirm_engine:
-        fail("project.json.engine_lock=LEGACY_ENGINE_UNCONFIRMED：旧工程缺少用户确认记录。"
-             "确认仍按当前引擎执行后，加 --confirm-engine 再跑一次；"
-             "要换引擎请新建项目，不要改当前工程")
-    for w in lock_warnings:
-        log("WARN 引擎锁定：" + w)
+    engine, _ = validate_engine_lock(cfg, args.engine)
     _engine_permit_gate(engine, BASE)
     # All current video runs need scope, stage sources and actual execution evidence,
     # including direct invocation of the project-local Runner.

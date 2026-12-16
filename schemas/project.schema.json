@@ -21,10 +21,29 @@
       "additionalProperties": false,
       "description": "0.17 起的引擎语义拆分；旧 engine / image_engine 保留为别名，读优先 engines。",
       "properties": {
-        "video_engine": {"enum": ["comfyui", "tela"]},
-        "image_source_engine": {"enum": ["comfyui", "qwen2.1", "tela", "external", "unknown"]},
-        "model_template": {"type": "string", "minLength": 1},
-        "lora_decision": {"type": "string", "minLength": 1}
+        "video_engine": {
+          "enum": [
+            "comfyui",
+            "tela"
+          ]
+        },
+        "image_source_engine": {
+          "enum": [
+            "comfyui",
+            "qwen2.1",
+            "tela",
+            "external",
+            "unknown"
+          ]
+        },
+        "model_template": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lora_decision": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "server": {
@@ -838,34 +857,216 @@
       "additionalProperties": false,
       "required": [
         "schema",
+        "policy_version",
         "engine",
-        "status"
+        "locked",
+        "status",
+        "authority",
+        "protected",
+        "selected_by"
       ],
       "properties": {
         "schema": {
-          "enum": ["engine-lock/v1", "engine-lock/v2"]
+          "const": "engine-lock/v2"
         },
-        "policy_version": {"type": "string"},
-        "engine": {"enum": ["comfyui", "tela"]},
-        "locked": {"type": "boolean"},
-        "selected_by": {"type": "string"},
-        "selected_at": {"type": ["string", "null"]},
-        "reason": {"type": "string"},
-        "capability_snapshot_sha256": {"type": ["string", "null"]},
-        "workflow_sha256": {"type": ["string", "null"]},
-        "engine_version": {"type": "string"},
+        "policy_version": {
+          "const": "engine-lock-policy/v2"
+        },
+        "engine": {
+          "enum": [
+            "comfyui",
+            "tela"
+          ]
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "selected_by": {
+          "type": "string"
+        },
+        "selected_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "capability_snapshot_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflow_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "engine_version": {
+          "type": "string"
+        },
         "status": {
-          "enum": ["locked", "legacy_engine_unconfirmed", "UNRESOLVED", "PROVISIONAL",
-                   "BUILD_PROBE", "READY", "CONFIRMED", "BLOCKED", "ALTERNATIVE_REVIEW",
-                   "LEGACY_ENGINE_UNCONFIRMED"]
+          "enum": [
+            "UNRESOLVED",
+            "PROVISIONAL",
+            "BUILD_PROBE",
+            "READY",
+            "CONFIRMED",
+            "BLOCKED",
+            "ALTERNATIVE_REVIEW"
+          ]
         },
-        "authority": {"enum": ["USER_EXPLICIT", "CAPABILITY_ROUTE", "BUILD_PROBE", "LEGACY_DEFAULT"]},
-        "protected": {"type": "boolean"},
-        "probe": {"type": "object"},
-        "previous_engine": {"type": ["string", "null"]},
-        "decision_reason": {"type": ["string", "null"]},
-        "history": {"type": "array", "items": {"type": "object"}}
-      }
+        "authority": {
+          "enum": [
+            "USER_EXPLICIT",
+            "CAPABILITY_ROUTE",
+            "BUILD_PROBE"
+          ]
+        },
+        "protected": {
+          "type": "boolean"
+        },
+        "probe": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "NOT_RUN",
+                "PASS",
+                "FAIL",
+                "PARTIAL"
+              ]
+            },
+            "checked_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "result": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "engine_version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "capability_snapshot_sha256": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "previous_engine": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "comfyui",
+            "tela",
+            null
+          ]
+        },
+        "decision_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to",
+              "at",
+              "by",
+              "reason"
+            ],
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              },
+              "probe": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "CONFIRMED",
+                  "READY"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "locked": {
+                "const": true
+              },
+              "protected": {
+                "const": true
+              },
+              "authority": {
+                "enum": [
+                  "USER_EXPLICIT",
+                  "CAPABILITY_ROUTE"
+                ]
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "$defs": {

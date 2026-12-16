@@ -109,7 +109,7 @@ def locked_platform(root):
             lock = doc.get("engine_lock")
             if lock is not None:
                 if (lock.get("locked") is not True or lock.get("engine", engine) != engine
-                        or lock.get("schema") not in (engine_lock.SCHEMA_V1, engine_lock.SCHEMA_V2)
+                        or lock.get("schema") != engine_lock.SCHEMA_V2
                         or not engine_lock.can_run(lock)[0]):
                     reasons.append(f"{path.name}: unconfirmed or conflicting lock")
         except (ValueError, OSError, AttributeError):
