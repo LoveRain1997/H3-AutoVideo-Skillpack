@@ -767,7 +767,7 @@ def _lora_entries(graph, engine, video_map):
         if "lora" not in kind.lower() or "loader" not in kind.lower():
             continue
         ins = node.get("inputs") or {}
-        if kind not in ("LoraLoaderModelOnly", "LoraLoader"):
+        if kind not in ("LoraLoaderModelOnly", "LoraLoaderBypassModelOnly", "LoraLoader"):
             raise ValueError(f"unsupported active LoRA loader {kind}; specialized binding proof required")
         strength = ins.get("strength_model")
         clip = ins.get("strength_clip") if kind == "LoraLoader" else None

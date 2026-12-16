@@ -5,6 +5,8 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 
 # workflow-adapter —— 用户自带图/视频工作流 → 映射合同
 
+外部 CF 视频图先按 [统一接入步骤](../../USAGE.md#接入外部-comfyui-视频工作流) 运行 `python scripts/h3av.py workflow 源文件 --intake 新目录`。核对报告的活动路径与实际 API 后再采用映射。多分支分别核对最终提示词、参考、音频、LoRA、各级种子和输出，不沿用其他图节点号。
+
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
 分析用户提供或包内底料派生的实际 API 工作流，产出供配置生成器与构建器消费的 `image_map` / `video_map` 事实；不手写 project.json。与 H3-Dance 的 cf-workflow-analyzer 同源经验，但只需映射，不生成独立执行脚本（执行脚本只有一个固定的 run_all.py）。

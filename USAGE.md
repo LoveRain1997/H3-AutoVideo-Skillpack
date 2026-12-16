@@ -61,6 +61,19 @@ python scripts/h3av.py config set "P" sampler.steps 14 --layer job --job S02 --p
 
 ### 1.1 Python
 
+### 接入外部 ComfyUI 视频工作流
+
+```powershell
+python scripts/h3av.py workflow "用户工作流.json" --intake "工作流核对"
+python tools/setup_comfyui.py plan --preset plugins --workflow "工作流核对/workflow.api.json"
+```
+
+1. 使用空闲的新目录。优先导入 ComfyUI 开发者模式导出的 API。UI 文件会先转换，原件不变。多个保存节点时加 `--output-node 节点ID`，选择范围只用于分析，提交前仍需隔离非目标保存节点。文件可能包含本机路径、示例提示词或凭据，先清理凭据，接入产物仅保存在本机。
+2. 阅读 `workflow-analysis.json` 的 warnings 和 review_required。退出 0 只表示报告生成成功。blocked 表示有待处理问题，degraded 表示仍需核实。检查实际连线、有效开关、每条 LoRA 路径、目标输出、素材空槽和权重来源。对照 `workflow.api.json` 确认平台节点定义。插件检查只按已登记的类名建议来源，未知类不自动下载。
+3. 由 workflow-adapter 将 video_map_draft 核实为工程映射。多图按业务职责填 image_input_slots 和文件名 match。检查所有条件分支是否收到相同绑定，尤其是双采样和增强器。原工作流自算帧数时仅注入秒数，分清首轮分辨率、隐空间放大和最终超分。
+4. 增强器改写提示词时，先取得并审核实际增强文本，再固定文本供采样。需要直通时另派生 API，保留用户原件。禁止把界面缓存或基础描述当作实际成片提示词。外部服务发送素材、模型安装和生成均遵循已有授权要求。
+5. 先在内存用不同占位值逐个验证映射。再按正常工程流程进行 capability discover、resolve、decisions-check、platform、build 和 run --preflight-only。静态报告不替代任何授权、执行回执或实际成片验收。
+
 已有 ComfyUI 只想补工作流插件时，用 `python tools/setup_comfyui.py plan --preset plugins --workflow "工作流.json"` 预览。可加 `--root` 指定便携版目录。具体操作见 [按工作流检查插件](COMFYUI_SETUP_GUIDE.md#已有-comfyui先查工作流用到的插件)。
 
 需要 **Python 3.9+**。Runner 会在任务目录里自己创建 `.venv` 并安装 `requirements-runner.txt` 里的依赖，**不会改系统 Python，也不需要管理员权限**。

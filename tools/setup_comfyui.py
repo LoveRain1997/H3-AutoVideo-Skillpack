@@ -57,9 +57,28 @@ PLUGINS = {
     "rgthree-comfy": "https://github.com/rgthree/rgthree-comfy.git",
 }
 
+DEFAULT_PLUGINS = frozenset(PLUGINS)
+# Additional dependencies are opt-in via actual workflow nodes only.
+PLUGINS.update({
+    "comfyui-minimax-h3-audio-T8": "https://github.com/T8mars/comfyui-minimax-h3-audio-T8.git",
+    "comfyui-minimax-h3-prompt-enhancer-T8": "https://github.com/T8mars/comfyui-minimax-h3-prompt-enhancer-T8.git",
+    "ComfyMath": "https://github.com/evanspearman/ComfyMath.git",
+    "ComfyUI_Comfyroll_CustomNodes": "https://github.com/Suzie1/ComfyUI_Comfyroll_CustomNodes.git",
+})
+
 PLUGIN_NODES = {
+    "comfyui-minimax-h3-audio-T8": {
+        "MiniMaxH3AudioConditioningT8", "MiniMaxH3AVDecodeT8", "MiniMaxH3DualClockSamplerT8",
+        "MiniMaxH3SemanticBridgeApplyT8", "MiniMaxH3SemanticBridgeConfigT8", "SolAttnMiniMax",
+        "MiniMaxH3LearnedLatentUpscaleT8Advanced", "MiniMaxH3ChunkFeedForwardT8Advanced",
+        "MiniMaxH3LearnedTwoPassParityPlanT8Advanced", "MiniMaxH3TwoPassLatentReconcileT8Advanced",
+        "MiniMaxH3TwoPassDetailMixerT8Advanced"},
+    "comfyui-minimax-h3-prompt-enhancer-T8": {
+        "MiniMaxH3PromptEnhancerT8", "T8PerformanceDirectorConfig", "T8ColorStyleConfig"},
+    "ComfyMath": {"CM_FloatToInt"},
+    "ComfyUI_Comfyroll_CustomNodes": {"CR Prompt Text"},
     "comfyui-videohelpersuite": {"VHS_LoadVideo", "VHS_LoadVideoPath", "VHS_VideoCombine"},
-    "comfyui-easy-use": {"easy showAnything"},
+    "comfyui-easy-use": {"easy showAnything", "easy cleanGpuUsed"},
     "comfyui-kjnodes": {"ModelPreviewOverrideKJ", "GetImageRangeFromBatch",
                          "MiniMaxH3MemoryEfficientSageAttentionPatch"},
     "rgthree-comfy": {"Fast Groups Bypasser (rgthree)", "Power Lora Loader (rgthree)",
@@ -99,7 +118,7 @@ def plugin_inventory(root, kinds=None):
     rows = []
     for name, url in PLUGINS.items():
         matches = sorted(PLUGIN_NODES[name] & kinds) if kinds is not None else []
-        if kinds is not None and not matches:
+        if (kinds is None and name not in DEFAULT_PLUGINS) or (kinds is not None and not matches):
             continue
         paths = [p for p in entries if p.name.casefold() == name.casefold()]
         path = paths[0] if paths else None

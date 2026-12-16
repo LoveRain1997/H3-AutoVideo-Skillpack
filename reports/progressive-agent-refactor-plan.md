@@ -142,3 +142,5 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - 安装易用性（898b369 基线）。tools/setup_comfyui.py 支持已有 ComfyUI 的 plugins 预览和多工作流筛选，检查便携版路径、插件入口文件与依赖清单。tools/platform_readiness.py 给缺失节点补充来源和修复提示，tools/capability_decision.py 同步依赖。更新安装指南、使用入口和 scripts/h3av.py 离线测试。Windows 临时目录验证 UI 子图、API、空插件目录、未登记节点、安装路径冲突、覆盖保护和无确认拒绝。模拟 clone 重试仅调用一次，未下载或运行引擎。本机只读扫描发现四个插件入口，按插件元数据将 Easy-Use 来源修正到 yolain 仓库，四个 Git 地址均能读取 HEAD。未验证插件实际加载或安装。
 
 - Tela 画质探测。quality-probe 只规划与复查本机已有片段，新增实际种子、提示词、参考、日志、流规格核验与 1 秒盲比。真实四份 56 帧样片的 seed 各异，当前工程提示词和参考绑定也不同，返回 UNVERIFIED。Chrome 禁用 GPU 后验证本地循环、定位和 200% 查看。未执行推理、长段验收或视觉排名。
+
+- 外部 ComfyUI 视频工作流接入。h3av workflow 复用 analyze_workflow、UI 转换器、活动分支解析与现有 Schema。按类名增补四个可选插件，保留四个默认插件。识别原生 LoraLoaderBypassModelOnly 并核对实际强度。默认图、模拟多输出与 T8 路径加入离线回归。本机外部 68 节点 UI 转换为 59 节点 API，验证静态图、三图按文件名绑定及 12 个 LoRA 加载点。仍缺素材、权重和授权，未提交推理。工作流与样片原件不随包。
