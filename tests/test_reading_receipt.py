@@ -261,3 +261,31 @@ def test_ambiguous_context_never_hides_platforms(tmp_path, content):
     assert not plan["excluded"]
     assert set(rr.load_contract()["progressive"]["platforms"].values()) <= {
         item["path"] for item in plan["current"]}
+
+
+def test_outline_ranges_and_cursor_isolation(tmp_path, monkeypatch):
+    repo = _mini_repo(tmp_path)
+    monkeypatch.setattr(rr, "REPO", repo)
+    rel = "skills/demo/SKILL.md"
+    (repo / rel).write_text("intro\n# 根\n~~~md\n## 示例\n~~~\n## 正文\n细节\n# 二", encoding="utf8")
+    plan = rr.reading_plan(tmp_path, "dance", "design")
+    page = rr.reading_page(plan, rel, outline=True, max_lines=2)
+    assert page["text"] == "1-1 正文开头\n2-7 # 根\n"
+    cursor = page["next_cursor"]
+    assert rr.reading_page(plan, rel, outline=True, cursor=cursor)["text"] == "6-7 ## 正文\n8-8 # 二\n"
+    with pytest.raises(ValueError):
+        rr.reading_page(plan, rel, cursor=cursor)
+    assert rr.reading_page(plan, rel, 6, 7)["text"] == "## 正文\n细节\n"
+
+
+@pytest.mark.parametrize("route,stage,name", [
+    ("dance", "design", "dance-director"), ("dance", "design", "dance-choreography"),
+    ("drama", "design", "drama-director"), ("motion_transfer", "design", "video-reverse"),
+    ("dance", "prompts", "h3-multimodal-prompt")])
+def test_specialist_card_reachable(tmp_path, route, stage, name):
+    plan = rr.reading_plan(tmp_path, route, stage)
+    path = f"skills/{name}/SKILL.md"
+    outline = rr.reading_page(plan, path, outline=True)
+    span = next(row.split()[0] for row in outline["text"].splitlines() if "阶段执行卡" in row)
+    card = rr.reading_page(plan, path, *map(int, span.split("-")))
+    assert card["range_complete"] and card["text"].startswith("## 阶段执行卡")

@@ -1434,7 +1434,7 @@ def cmd_reading(a) -> int:
             stage = a.stage or gate_detect_stage(root, route)[0]
             plan = mod.reading_plan(root, route, stage, a.scope)
             result = plan if a.reading_cmd == "plan" else mod.reading_page(
-                plan, a.path, a.start, a.end, a.max_bytes, a.max_lines, a.cursor)
+                plan, a.path, a.start, a.end, a.max_bytes, a.max_lines, a.cursor, outline=a.outline)
         except (OSError, ValueError, AttributeError) as exc:
             print(f"READING ERROR: {exc}", file=sys.stderr)
             return 2
@@ -1892,6 +1892,7 @@ def main() -> int:
             query.add_argument("--end", type=int)
             query.add_argument("--max-bytes", type=int, default=8192)
             query.add_argument("--max-lines", type=int, default=100)
+            query.add_argument("--outline", action="store_true", help="分页列出标题及原文起止行")
             query.add_argument("--cursor")
         query.set_defaults(fn=cmd_reading)
     rdo = rdsub.add_parser("open", help="读取合同内全部必读文件并写 task/reading-receipt.json")

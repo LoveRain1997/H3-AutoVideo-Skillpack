@@ -5,6 +5,11 @@ description: AI-native short-drama director. States a verifiable directorial the
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
 
+## 阶段执行卡
+
+先核对完整原剧情、人物资产和改编边界，再读全剧设计与验收规则。把人物意图、台词、反应与摄影调度落入 task/drama/drama-plan.json，按 Job 时间轴复核并执行 design 检查。
+
+
 > **上游边界**：本 Skill 接收已经成立的故事/剧本。用户只有一句话、人物、世界观或片段时，先走 `skills/story-developer/SKILL.md`；故事开发不写 Scene/Shot/Job、不写 H3 提示词，交棒后再由本 Skill 做整集导演。**本 Skill 不替用户从空白创意写故事，也不把“先列 Job”当成故事开发。** 接收完整剧本时先复述并继承其人物、事件、关键对白、结局与交付级别；导演不重新编剧。若剧本不成立，说明原因并退回 `story-developer` 修，不在导演层静默改人物、事件、对白或结局。
 >
 > **导演前检查（强制，规则 C）**：如果收到的只有一句话、人物设定或角色图，先查 `story/00-package.md`（或用户提供的完整剧本/故事包）。没有故事包、没有完整剧本、也没有已确认的故事核心时，**退回 `story-developer`，不得自行补写完整故事后继续出片**。全自动、无人值守、角色图很多，都不是绕过故事包的理由。
