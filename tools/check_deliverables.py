@@ -43,7 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import condition_ast as ca
 import creative_context_resolver as ccr
 import gate_status
-import prompt_audit_ledger as pal
+import reading_receipt
 import review_receipt as rr
 import route_validators as rv
 from h3_rules import prompt_contract
@@ -538,7 +538,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
     camera words.
 
     结构和当前提示词集合摘要不能证明审核实际发生。v2 另核对阶段来源，
-    不要求自填 DONE 台账；v1 继续按原全文合同核对台账。
+    不要求自填 DONE 台账。
     语义审核范围、问题、修复和证据由实际独立审核记录承担。
     """
     try:
@@ -642,10 +642,8 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                 "N_PROMPT_AUDIT_NO_RECHECK")
 
     if root is not None and route:
-        for issue in pal.audit(root, route, text):
-            bad = issue["level"] == "error"
-            res.add("prompt_audit", "BLOCKED" if bad else "PRESENT",
-                    issue["message"], issue["code"], error=bad)
+        for issue in reading_receipt.verify_receipt(root, route, stage="prompts"):
+            res.add("prompt_audit", "BLOCKED", issue["reason"], issue["code"], error=True)
 
 
 def _check_prompt_naming(root: Path, res: Result) -> None:

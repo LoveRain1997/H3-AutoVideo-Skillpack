@@ -37,4 +37,3 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 - 修复与 Final Recheck：
 
 > v2：不另填步骤台账。在 G1 写明实际设计母稿与写作范围；G2 按真实批次列出审过的提示词路径、具体问题、应用的原文/设计位置及修复复核；G3 对照完整当前提示词集合及整体设计，说明跨段状态、未审范围和遗留问题。未执行的独立审核如实写 NOT_RUN；集合哈希只绑定对象，不证明审核已执行。
-> v1 兼容：仍使用原步骤台账合同。需要逐文件 DONE 的旧工程，按 core/quality/prompt-self-audit.md §4.1 附旧格式。

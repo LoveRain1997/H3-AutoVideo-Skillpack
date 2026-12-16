@@ -1340,7 +1340,7 @@ def _gate_scaffold_check(root: Path):
 def _gate_reading_check(root: Path, route: str, stage: str) -> list[dict]:
     """Verify source identity, not comprehension or artistic application.
 
-    v2 checks accumulated stage sources; v1 preserves whole-file coverage.
+    Checks accumulated stage sources; no whole-file receipt mode.
     Every independent check recomputes current hashes.
     """
     if route not in ("dance", "drama", "motion_transfer"):
@@ -1623,7 +1623,7 @@ def cmd_reading(a) -> int:
         print(f"not a directory: {root}", file=sys.stderr)
         return 2
     route, _ = gate_detect_route(root)
-    if (a.reading_cmd in ("plan", "page") or a.stage) and a.route and route and a.route != route:
+    if a.route and route and a.route != route:
         print("reading route conflicts with project", file=sys.stderr)
         return 2
     route = a.route or route
@@ -1648,39 +1648,15 @@ def cmd_reading(a) -> int:
     task_type = a.task_type or mod.detect_task_type(root, route)
     if a.reading_cmd == "open":
         try:
-            readings = [] if getattr(a, "content", False) else None
-            if a.stage:
-                record = mod.open_stage(root, route, task_type, a.stage, readings=readings, migrate=a.migrate)
-                print(json.dumps({"route": route, "stage": a.stage, "status": "SOURCES_REGISTERED",
-                                  "files": record["files"], "detail_sources": record.get("detail_sources", []),
-                                  "readings": readings}, ensure_ascii=False))
-                return 0
-            path = root / mod.RECEIPT_REL
-            if not a.migrate and path.exists() and _gate_load_json(path).get("schema_version") == mod.STAGED_SCHEMA:
-                raise ValueError("use --stage for staged reading, or --migrate to rebuild legacy receipt")
-            doc = mod.open_receipt(root, route, task_type, readings=readings)
-        except (OSError, ValueError) as exc:
+            readings = [] if a.content else None
+            record = mod.open_stage(root, route, task_type, a.stage, readings=readings, reset=a.reset)
+            print(json.dumps({"route": route, "stage": a.stage, "status": "SOURCES_REGISTERED",
+                              "files": record["files"], "detail_sources": record.get("detail_sources", []),
+                              "readings": readings}, ensure_ascii=False))
+            return 0
+        except (OSError, ValueError, AttributeError, TypeError) as exc:
             print(f"FAIL {exc}", file=sys.stderr)
             return 1
-        files = doc.get("files") or []
-        if readings is not None:
-            print(json.dumps({"route": route, "task_type": task_type, "readings": readings},
-                             ensure_ascii=False))
-            return 0
-        if a.json:
-            print(json.dumps({"status": "PASS", "route": route,
-                              "task_type": task_type, "files": len(files),
-                              "receipt": "task/reading-receipt.json"},
-                             ensure_ascii=False, indent=2))
-        else:
-            print("H3AV READING RECEIPT")
-            print(f"Route: {route} / {task_type}")
-            print(f"Files: {len(files)} (full text registered)")
-            for f in files:
-                print(f"  OK {f['path']}  {f['total_lines']} lines  {f['sha256'][:12]}")
-            print("Receipt: task/reading-receipt.json")
-            print("NEXT_ACTION: RUN_CHECK")
-        return 0
     errors = mod.verify_receipt(root, route, task_type, stage=a.stage)
     if a.json:
         print(json.dumps({"status": "PASS" if not errors else "BLOCKED",
@@ -2109,14 +2085,14 @@ def main() -> int:
             query.add_argument("--outline", action="store_true", help="分页列出标题及原文起止行")
             query.add_argument("--cursor")
         query.set_defaults(fn=cmd_reading)
-    rdo = rdsub.add_parser("open", help="登记当前阶段来源；无 --stage 为 v1 兼容全文合同")
+    rdo = rdsub.add_parser("open", help="登记指定阶段的当前来源")
     rdo.add_argument("--project", default=".", help="项目根目录")
     rdo.add_argument("--route", choices=GATE_ROUTES, default=None)
     rdo.add_argument("--task-type", default=None)
     rdo.add_argument("--json", action="store_true")
-    rdo.add_argument("--content", action="store_true", help="输出当前阶段核心正文；v1 为旧全文正文（JSON）")
-    rdo.add_argument("--stage", choices=reading_receipt.STAGES)
-    rdo.add_argument("--migrate", action="store_true", help="显式重建不同版本的回执，不继承既有覆盖")
+    rdo.add_argument("--content", action="store_true", help="输出当前阶段核心正文（JSON）")
+    rdo.add_argument("--stage", choices=reading_receipt.STAGES, required=True)
+    rdo.add_argument("--reset", action="store_true", help="仅 intake：重登记当前来源合同，不改创作产物")
     rdo.set_defaults(fn=cmd_reading)
     rdv = rdsub.add_parser("verify", help="只核对回执与当前文件，不写任何文件")
     rdv.add_argument("--project", default=".", help="项目根目录")

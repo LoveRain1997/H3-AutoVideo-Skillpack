@@ -1,14 +1,9 @@
 {
   "schema_version": "route-reading-contract/v1",
-  "description": "每条 H3 视频路线在进入 design/prompts 门禁前必须由机器读取并登记的文件。task/reading-receipt.json 由 h3av reading open 生成；check 比对当前文件哈希，缺失、过期或未全覆盖都阻断。",
+  "description": "当前视频路线的阶段来源合同。按交付范围、当前阶段及实际问题获取原文，登记当前来源身份；不证明 AI 已理解或应用知识。",
   "routes": {
     "dance": {
       "files": [
-        {
-          "path": "AGENT_ROUTE_GUIDE.md",
-          "why": "v1 完整分路线规则与检查对照",
-          "legacy_only": true
-        },
         {
           "path": "USER_INPUT_GUIDE.md",
           "why": "结构参数与用户合同"
@@ -22,142 +17,32 @@
           "why": "任务分流"
         },
         {
-          "path": "skills/intent-router/references/routing-and-interaction.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/intent-router/references/engine-and-model.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
           "path": "skills/music-analysis/SKILL.md",
           "why": "听歌取拍点"
-        },
-        {
-          "path": "skills/music-analysis/references/audio-evidence.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/music-analysis/references/segmentation.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
         },
         {
           "path": "skills/dance-director/SKILL.md",
           "why": "舞蹈导演全片构思"
         },
         {
-          "path": "skills/dance-director/references/whole-work.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/dance-director/references/directing-and-continuity.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/dance-director/references/deliverables.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
           "path": "skills/dance-choreography/SKILL.md",
           "why": "综合编舞与动作机制"
-        },
-        {
-          "path": "skills/dance-choreography/references/composition-workflow.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/dance-choreography/references/movement-and-continuity.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
         },
         {
           "path": "skills/h3-camera-director/SKILL.md",
           "why": "镜头时间轴与摄影机物理"
         },
         {
-          "path": "skills/h3-camera-director/references/viewpoint-and-coverage.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-camera-director/references/trajectory-and-review.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
           "path": "skills/h3-multimodal-prompt/SKILL.md",
           "why": "H3 六段式与参考槽"
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/foundations.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/modes-and-references.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/timeline.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/dance.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/drama.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
         },
         {
           "path": "skills/reference-mapper/SKILL.md",
           "why": "参考权责与生效范围"
         },
         {
-          "path": "skills/reference-mapper/references/authority-and-asset-states.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/reference-mapper/references/binding-and-delivery.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/reference-mapper/references/multi-person.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
           "path": "skills/python-script-generator/SKILL.md",
           "why": "构建/执行配置的合法写法"
-        },
-        {
-          "path": "skills/python-script-generator/references/execution-contract.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/python-script-generator/references/runner-and-build.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
         },
         {
           "path": "skills/python-script-generator/references/build-config.md",
@@ -200,42 +85,12 @@
     "drama": {
       "files": [
         {
-          "path": "AGENT_ROUTE_GUIDE.md",
-          "why": "v1 完整分路线规则与检查对照",
-          "legacy_only": true
-        },
-        {
           "path": "skills/intent-router/SKILL.md",
           "why": "任务分流"
         },
         {
-          "path": "skills/intent-router/references/routing-and-interaction.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/intent-router/references/engine-and-model.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
           "path": "skills/drama-director/SKILL.md",
           "why": "短剧导演规划"
-        },
-        {
-          "path": "skills/drama-director/references/episode-workflow.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/drama-director/references/dramatic-design.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/drama-director/references/delivery-and-review.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
         },
         {
           "path": "schemas/drama-plan-v2.schema.json",
@@ -246,48 +101,8 @@
           "why": "H3 六段式与参考槽"
         },
         {
-          "path": "skills/h3-multimodal-prompt/references/foundations.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/modes-and-references.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/timeline.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/dance.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/drama.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
           "path": "skills/python-script-generator/SKILL.md",
           "why": "构建/执行配置的合法写法"
-        },
-        {
-          "path": "skills/python-script-generator/references/execution-contract.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/python-script-generator/references/runner-and-build.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
         },
         {
           "path": "skills/python-script-generator/references/build-config.md",
@@ -318,90 +133,20 @@
     "motion_transfer": {
       "files": [
         {
-          "path": "AGENT_ROUTE_GUIDE.md",
-          "why": "v1 完整分路线规则与检查对照",
-          "legacy_only": true
-        },
-        {
           "path": "skills/intent-router/SKILL.md",
           "why": "任务分流"
-        },
-        {
-          "path": "skills/intent-router/references/routing-and-interaction.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/intent-router/references/engine-and-model.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
         },
         {
           "path": "skills/video-reverse/SKILL.md",
           "why": "源视频反推与联合分析"
         },
         {
-          "path": "skills/video-reverse/references/source-evidence.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/video-reverse/references/motion-fidelity.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/video-reverse/references/segmentation-and-prompts.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
           "path": "skills/h3-multimodal-prompt/SKILL.md",
           "why": "H3 六段式与参考槽"
         },
         {
-          "path": "skills/h3-multimodal-prompt/references/foundations.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/modes-and-references.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/timeline.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/dance.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/h3-multimodal-prompt/references/drama.md",
-          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
           "path": "skills/python-script-generator/SKILL.md",
           "why": "构建/执行配置的合法写法"
-        },
-        {
-          "path": "skills/python-script-generator/references/execution-contract.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
-        },
-        {
-          "path": "skills/python-script-generator/references/runner-and-build.md",
-          "why": "v1 全文兼容：原专业章节；v2 按阶段查阅",
-          "legacy_only": true
         },
         {
           "path": "skills/python-script-generator/references/build-config.md",
