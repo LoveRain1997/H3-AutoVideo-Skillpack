@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 8494,
-      "sha256": "f9ce70adb133da5a0c59227cf86585abc8af76a1fc5d73f8a3cfe1fb3401555f"
+      "bytes": 8629,
+      "sha256": "fa9a51b44456d130d9ab8c4db4e516351851212ada774a09f37ee2d1c8098d69"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 14146,
-      "sha256": "0b37814b3a08bf8de89e5c29c292235abc59f86a96f729d6af0a2fb7b550b0c7"
+      "bytes": 15131,
+      "sha256": "52e1a3bf3c1143b38ab79cfdb656b8e98ef6180c03be7a70e855a0ba0eafeb04"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1682,8 +1682,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 93906,
-      "sha256": "829e550dc5dae827834d88c217f491a40ec40eee19d6e9f80453d31ce5fd5534"
+      "bytes": 94035,
+      "sha256": "08d1f97c51b70851ae939d5c3565b2befd6400237c460e77cfb9fe9a0602f11c"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1742,13 +1742,13 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 18915,
-      "sha256": "5c1415d533560122c4d5a72dedf44ad85fc7b137bcb9d9eb5c64c6d454966558"
+      "bytes": 19279,
+      "sha256": "47f4414377d85893d713b15e7c1a84bee0430d30f2b70e453939d485691db8d2"
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 34282,
-      "sha256": "e9ff040be148d093e7b95b2db943ad579cbc4344d508ec0c8c1566e88be83142"
+      "bytes": 34737,
+      "sha256": "8b54844f8551048452774e47d3dabe6a0ba90b1564231ad9c53dc5e3bc2f57ca"
     },
     {
       "path": "skills/dance-director/reviews/README.md",
@@ -1757,8 +1757,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 37926,
-      "sha256": "60239d4cfcef20bc4a0aadb77fde82edfcb4927c1611cd21d6282c3a924f2aa5"
+      "bytes": 38175,
+      "sha256": "669db136cb9e7c697549afe8c705b1070b6e650b20163516f785cce9672fc3c8"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1847,8 +1847,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 56497,
-      "sha256": "3726dddb54d462182de1fbb04f7473be5a187b199e6ffd9417aa72203b8b3e4a"
+      "bytes": 56777,
+      "sha256": "a90a33743b2b8d0a01028508257863a6e1d4d731f7b8dc4b20df3648e5622412"
     },
     {
       "path": "skills/h3-shot-continuity/SKILL.md",
@@ -1937,8 +1937,8 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 29447,
-      "sha256": "eb61d339e00c2b553620d8caf7130a5482664a40ad7ae6ce9d0cd611fd42fa60"
+      "bytes": 29699,
+      "sha256": "c47448a6a4b2e2accc95d2d237c1e245f0c8d759b8534f4f9f0bdf5c8085bfaa"
     },
     {
       "path": "skills/video-reverse/reviews/README.md",
@@ -2702,8 +2702,8 @@
     },
     {
       "path": "tests/test_reading_receipt.py",
-      "bytes": 12853,
-      "sha256": "bd85a8d8c2b4804bd82fedb91cd0c0d4ef4005ba0570efba159e5007cb82da5b"
+      "bytes": 14362,
+      "sha256": "7b4a9846df249aa0b6405c910b60d5c5b5520d7363e28d29305ca02c281d0ca5"
     },
     {
       "path": "tests/test_reference_crop.py",
@@ -3692,8 +3692,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 18143,
-      "sha256": "32cb66bdd7890e024fc64f31737130879d66cbedc5a4f24c806caa62a678ddac"
+      "bytes": 19382,
+      "sha256": "3231527191ed31a111b4b69b176034d2615c359af52a53a7aae033934fef5e1f"
     },
     {
       "path": "tools/review_receipt.py",

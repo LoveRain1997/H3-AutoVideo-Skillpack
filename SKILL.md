@@ -44,7 +44,7 @@ reading verify --project P --stage design
 ```
 
 - plan 返回 current、deferred、on_demand、excluded。引擎未知或有冲突时保留两端参考。只读查询不产生回执。
-- page 按需指定 --start 和 --end。返回 next_cursor 时用同一路径和 --cursor 继续，省略行范围。正文截断时补读，资料变更则重新定位。
+- page 先读执行卡，长文加 --outline 查标题和原文行号，再去掉 --outline 用 --start 和 --end 读对应规则与技法。目录分页时保留 --outline。返回 next_cursor 时用同一路径和 --cursor 继续，省略行范围。正文截断时补读，资料变更则重新定位。
 - open 固定阶段来源版本，可加 --content 获取正文。verify 累计核对到指定阶段。来源登记只证明材料身份。实际应用看设计、提示词、来源定位与独立审核。
 - 旧版 v1 工程继续用无 --stage 的 open 和 verify。经明确迁移才用 `reading open --project P --stage intake --migrate` 从头建立阶段回执。回退用 `reading open --project P --migrate`。
 - 版本、引用和原文回查按 `references/agent-knowledge-use-protocol.md`。应用规则见 `core/quality/whole-work-first.md`。保留全作品观察与设计，允许对相关原文多次检索。

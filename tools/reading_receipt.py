@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -168,7 +169,34 @@ def reading_plan(root, route, stage, scope=None):
     return plan
 
 
-def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, cursor=None):
+def _outline(lines):
+    """Map ATX headings to inclusive source ranges, skipping fenced examples."""
+    headings, stack = [], []
+    fence = None
+    for number, raw in enumerate(lines, 1):
+        line = raw.decode("utf8").strip()
+        if fence:
+            if line.startswith(fence) and not line.strip(fence[0]):
+                fence = None
+            continue
+        marker = re.match(r"`{3,}|~{3,}", line)
+        if marker:
+            fence = marker.group()
+            continue
+        match = re.match(r"(#{1,6})\s+(.+)", line)
+        if match:
+            level = len(match[1])
+            while stack and stack[-1][0] >= level:
+                stack.pop()[1][1] = number - 1
+            entry = [number, len(lines), line]
+            stack.append((level, entry))
+            headings.append(entry)
+    if lines and (not headings or headings[0][0] > 1):
+        headings.insert(0, [1, headings[0][0]-1 if headings else len(lines), "正文开头"])
+    return [f"{start}-{end} {title}\n".encode() for start, end, title in headings]
+
+
+def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, cursor=None, *, outline=False):
     """Read a bounded UTF-8 slice. Cursors bind the normalized file, range and route."""
     allowed = {item["path"] for key in ("current", "on_demand") for item in plan[key]}
     if path not in allowed:
@@ -181,6 +209,9 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
         raise ValueError("max-bytes must be 1..65536 and max-lines 1..1000")
     identity = _sha(data)
     binding = _sha(json.dumps([plan["route"], plan["stage"], path, identity]).encode())
+    if outline:
+        lines = _outline(lines)
+        binding = _sha(("outline:" + binding).encode())
     offset = 0
     if cursor:
         token, line, stop, pos = cursor.split(":")
@@ -205,7 +236,8 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
     if not page:
         raise ValueError("byte budget cannot fit the next UTF-8 character")
     next_cursor = f"{binding}:{line}:{end}:{offset}" if line <= end else None
-    return {"path": path, "sha256": identity, "total_lines": len(lines), "start_line": start,
+    return {"path": path, "sha256": identity, "view": "outline" if outline else "source",
+            "total_lines": len(lines), "start_line": start,
             "end_line": line if offset else line-1, "range_end": end, "bytes": len(page),
             "text": page.decode("utf8"), "next_cursor": next_cursor, "range_complete": not next_cursor,
             "remaining_lines": max(0, end-line+1)}

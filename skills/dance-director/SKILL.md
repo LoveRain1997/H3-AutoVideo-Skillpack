@@ -5,6 +5,11 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 
 # Dance Director（MV 导演系统）
 
+## 阶段执行卡
+
+结合用户授权、全曲证据和参考职责，先读「全片先行」「任务路由」「全程一致性」与「交付清单」。将整舞动作、摄影和音乐关系落实到 task/segment-plan.json，核对跨段衔接后执行 design 检查。 v2 用 reading page 按需回查技法原文和相邻条目，保留全曲与全部素材。下文全库导入、全文覆盖要求仅适用于 v1。
+
+
 **职责**：导演一支完整的 MV。把一次任务的素材（图/音乐/歌词/工作流）变成一份有导演构思、有身体动作、有镜头时间轴、有剪辑关系的制作计划，并驱动各专项 skill 产出。动作编排、镜头表、提示词成文各有专门 skill，但**决定用不用、为什么用，是导演的事**。
 
 > **Creative OS 注册（可选，2026-12）**：项目化管理（`skills/creative-orchestrator/SKILL.md`）下，舞蹈任务在 `task/creative_project.json` 登记为 `primary_domain=dance`，最终编舞产物作为 artifact 记入 Core（哈希+版本）。整条流程本身不变——没有 Core 项目时本 Skill 照旧独立运行。
@@ -13,7 +18,7 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 
 > **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计是唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。G1 设计与本轮范围不完整就不开写；每批（含单段）写完跑 G2 对照母稿审计（身体姿势/支撑/动作路径/人物占位/镜头可见性/音乐时间 + 九项内部结构），全部完成后跑 G3 全片一致性；BLOCK/FIX 先做最小修复再构建。不做生成后视频 AI 审查。本模块只给业务特有检查点，语义质量交独立审计 AI，脚本不按关键词判。
 
-规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。**创作阶段不设门**：先把完整素材与知识装进上下文（六个 Skill 全文、**动作库完整原文全部章节**（A/B/C/D 基础链、K 反推扩展链、E/I 摄影机位、J 成品范例，不以目录或摘要替代）、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力），然后自由构思、推演、写完整支作品。**脚本不参与创作，但阶段边界必须过门**：设计产物写完先跑 `python scripts/h3av.py check --stage design`，全部提示词写完必须跑 `python scripts/h3av.py check --stage prompts`——它按产物合同查存在/数量/命名，再按 H3 规则报 JSON/字段/段号/时间码/标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`CONTRACT_PASS`、段批 `INCOMPLETE` 等旧状态不再是写作许可证；`task/creative_context.json` 只是你自己的上下文记录。
+规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。**创作阶段不设门**：先把完整素材与知识装进上下文（v1 要求六个 Skill 全文、**动作库完整原文全部章节**（A/B/C/D 基础链、K 反推扩展链、E/I 摄影机位、J 成品范例，不以目录或摘要替代）、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力），然后自由构思、推演、写完整支作品。**脚本不参与创作，但阶段边界必须过门**：设计产物写完先跑 `python scripts/h3av.py check --stage design`，全部提示词写完必须跑 `python scripts/h3av.py check --stage prompts`——它按产物合同查存在/数量/命名，再按 H3 规则报 JSON/字段/段号/时间码/标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`CONTRACT_PASS`、段批 `INCOMPLETE` 等旧状态不再是写作许可证；`task/creative_context.json` 只是你自己的上下文记录。
 
 来源只用来防"冒充"：文件名、README 标题、上一轮摘要不算图片事实；但**用户明确要求优先**，说要放开创作（换景、加道具、加天体、改光、加特效）就按用户意图执行，不许拿参考图卡创作，也不把 `no <某物>` 这类否定清单写进提示词。详见 `core/quality/reference-authority.md`。
 
@@ -21,8 +26,8 @@ description: Direct a complete dance MV as an MV director system, not a choreogr
 
 一次性注入的清单（缺一项就不算完成前置）：
 
-- **Skill 全文**：dance-director、dance-choreography、h3-camera-director、music-analysis、h3-multimodal-prompt、dance-quality-system 的有效指令，读原文，不读摘要、不读目录。
-- **知识库真实条目**：动作库 Rev.1.14 的**完整原文与目录**（A/B/C/D/K 章、E/I/J 章全部在场），作为整支舞创作的全局知识来源；不得先按章节、动作名称或歌词关键词缩小范围再当全部知识。上下文装不下时分章分批读全库、按需回查，AI 必须对完整原文有访问能力；不许只看标题就让模型自己猜动作。摄影库 E 章的机位与运镜规则。涉及舞者神态、面部特写或情绪表演时，一并读取 `references/human-performance-expression-library.md` 原文，按音乐与表演目的挑选素材，不套用短剧情绪阶段公式。
+- **Skill 全文（v1）**：dance-director、dance-choreography、h3-camera-director、music-analysis、h3-multimodal-prompt、dance-quality-system 的有效指令，读原文，不读摘要、不读目录。
+- **知识库真实条目**：v1 要求动作库 Rev.1.14 的**完整原文与目录**（A/B/C/D/K 章、E/I/J 章全部在场），作为整支舞创作的全局知识来源；不得先按章节、动作名称或歌词关键词缩小范围再当全部知识。上下文装不下时分章分批读全库、按需回查，AI 必须对完整原文有访问能力；不许只看标题就让模型自己猜动作。摄影库 E 章的机位与运镜规则。涉及舞者神态、面部特写或情绪表演时，一并读取 `references/human-performance-expression-library.md` 原文，按音乐与表演目的挑选素材，不套用短剧情绪阶段公式。
 - **参考物料**：全部人物/服装/场景图、参考视频（若有）、完整原始音频、`cuts_manifest.json`。
 - **约束**：用户创作要求、目标引擎与实际工作流能力（例如 Tela Ref2VA 只吃图像参考，就不能在母稿里假设有视频 guide）。
 - **区分两层**：Skill 是创作指导，动作库是供 AI 阅读、理解、检索、选择、组合、改编的知识来源，图/视频/音频是本次真实依据；都进上下文，但**都不许复制进最终提示词**（库编号不进正文）。
