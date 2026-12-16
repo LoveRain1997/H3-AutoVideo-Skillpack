@@ -289,3 +289,24 @@ def test_specialist_card_reachable(tmp_path, route, stage, name):
     span = next(row.split()[0] for row in outline["text"].splitlines() if "阶段执行卡" in row)
     card = rr.reading_page(plan, path, *map(int, span.split("-")))
     assert card["range_complete"] and card["text"].startswith("## 阶段执行卡")
+
+
+@pytest.mark.parametrize("term,expected", [("a1", "A1"), ("K1", "K1"), ("猫爪颤肩", "A2"),
+                                            ("K999999", None)])
+def test_motion_search_matches_canonical_page(tmp_path, term, expected):
+    result = subprocess.run([sys.executable, "-X", "utf8", str(REPO / "scripts/h3av.py"),
+                             "knowledge", "search", "--motion", term, "--limit", "1"],
+                            capture_output=True, encoding="utf8", check=True, cwd=tmp_path)
+    data = json.loads(result.stdout)
+    if not expected:
+        assert not data["results"] and not data["total"]
+        return
+    hit, = data["results"]
+    if term in ("a1", "K1"):
+        assert data["total"] == 1
+    assert hit["id"] == expected and hit["related"]
+    plan = rr.reading_plan(tmp_path, "dance", "design")
+    page = rr.reading_page(plan, data["source"], hit["heading_line"], hit["end_line"])
+    assert data["sha256"] == page["sha256"]
+    assert page["text"].startswith(hit["excerpt"])
+    assert hit["excerpt"].startswith("### " + expected + " ")
