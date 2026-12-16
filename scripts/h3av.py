@@ -35,7 +35,6 @@ Commands (phase 3 — 项目阶段门禁，2026-12-11 统一入口收束):
   build                prompts 门禁通过后调用 task/build.py 编译工程
   run                  preflight 门禁通过后调用 runner/run_all.py 实际执行
   review write/skip    正式审片回执 / 用户跳过回执
-  migrate-contracts    旧工程合同迁移扫描（--apply 只写决策证据）
   capability           DICI 能力目录、能力请求校验/解析与盘点（list/check/resolve/audit）
 
   AI / Skill 的阶段交付只走这四条命令：BLOCKED 时每条 ERROR 自带
@@ -1520,22 +1519,22 @@ def cmd_check(a) -> int:
                       a.json, next_action, next_stage)
 
 
-def engine_policy_guard(root: Path, allow_legacy: bool) -> dict:
+def engine_policy_guard(root: Path) -> dict:
     """执行许可：engine-policy 说这个引擎此刻还能不能干活。
 
     没有这一层，converge/retired 只是文档状态，build/run 照样能起旧引擎。
     """
     mod = load_tool("engine_retire_gate")
     if mod is None:
-        # 门禁模块缺失：没声明策略的历史工程继续按 parallel 走；
+        # 门禁模块缺失：未声明额外退役策略的工程按 parallel 走；
         # 但工程已经写了 engine-policy.json 时不能盲跑——读不懂策略就等于不能证明许可。
         if (root / "engine-policy.json").is_file():
             return {"allowed": False, "code": "E_ENGINE_POLICY_INVALID",
                     "reason": "工程声明了 engine-policy.json，但 engine_retire_gate 不可用，无法确认许可",
-                    "action": "确认 tools/engine_retire_gate.py 存在，或移除已失效的策略文件"}
+                    "action": "恢复 tools/engine_retire_gate.py 并重新核对策略"}
         return {"allowed": True, "code": "N_GUARD_UNAVAILABLE",
                 "reason": "未声明 engine-policy，按 parallel 放行", "action": ""}
-    return mod.enforce(root, allow_legacy=allow_legacy)
+    return mod.enforce(root)
 
 
 def forwarded_args(args):
@@ -1556,7 +1555,7 @@ def cmd_build(a) -> int:
         return _gate_emit("NOT_RUN", route, "build", [], [],
                           ["galgame 路线不出视频工程，不使用 build/run；产物为 galgame.json + galgame_launcher.py"],
                           a.json, NEXT_DEPS, None)
-    guard = engine_policy_guard(root, getattr(a, "allow_legacy_engine", False))
+    guard = engine_policy_guard(root)
     if not guard["allowed"]:
         return _gate_emit("BLOCKED", route, "build",
                           [{"code": guard["code"], "path": "engine-policy.json",
@@ -1682,7 +1681,7 @@ def cmd_run(a) -> int:
     if route == "galgame":
         return _gate_emit("NOT_RUN", route, "preflight", [], [],
                           ["galgame 路线不使用 run；启动 galgame_launcher.py 即可"], a.json, NEXT_DEPS, None)
-    guard = engine_policy_guard(root, getattr(a, "allow_legacy_engine", False))
+    guard = engine_policy_guard(root)
     if not guard["allowed"]:
         return _gate_emit("BLOCKED", route, "preflight",
                           [{"code": guard["code"], "path": "engine-policy.json",
@@ -1920,14 +1919,6 @@ def cmd_review(a) -> int:
     return 0
 
 
-def cmd_migrate_contracts(a) -> int:
-    import json
-    import migrate_contract_artifacts as mig
-    doc = mig.apply(a.project) if a.apply else mig.scan(a.project)
-    print(json.dumps(doc, ensure_ascii=False, indent=2))
-    return 0 if doc["status"] == "OK" else 1
-
-
 def main() -> int:
     if sys.version_info[:2] < (3, 9):
         print(f"Python {platform.python_version()} 低于最低要求 3.9："
@@ -2054,15 +2045,11 @@ def main() -> int:
     gc.set_defaults(fn=cmd_check)
     gb = sub.add_parser("build", help="通过 prompts 门禁后编译工程（调用 task/build.py）")
     _gate_common(gb)
-    gb.add_argument("--allow-legacy-engine", action="store_true",
-                    help="converge 阶段显式允许非默认引擎继续既有旧工程（retired 无效）")
     gb.add_argument("--preflight-only", action="store_true", help="只验证编译条件")
     gb.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 task/build.py 的参数")
     gb.set_defaults(fn=cmd_build)
     gr = sub.add_parser("run", help="通过 preflight 门禁后执行生成（调用 runner/run_all.py）")
     _gate_common(gr)
-    gr.add_argument("--allow-legacy-engine", action="store_true",
-                    help="converge 阶段显式允许非默认引擎继续既有旧工程（retired 无效）")
     gr.add_argument("--preflight-only", action="store_true", help="只验证执行条件，不启动 Runner")
     gr.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 run_all.py 的参数（如 --silent）")
     gr.set_defaults(fn=cmd_run)
@@ -2115,12 +2102,6 @@ def main() -> int:
     rs.add_argument("--confirmation-id", required=True)
     rs.add_argument("--reason", default="user declined review")
     rs.set_defaults(fn=cmd_review)
-    gm = sub.add_parser("migrate-contracts",
-                        help="扫描旧 creative_context / music-analysis / review，输出可迁移与 BLOCKED 项")
-    gm.add_argument("project")
-    gm.add_argument("--apply", action="store_true",
-                    help="只写 task/contract-migration.json 证据；不改写源产物")
-    gm.set_defaults(fn=cmd_migrate_contracts)
     mp = sub.add_parser("model-plan",
                         help="模型目录体检、model-plan 校验与解析（转发 tools/model_plan.py）")
     mp.add_argument("rest", nargs=argparse.REMAINDER)
@@ -2150,7 +2131,6 @@ def main() -> int:
     if a.cmd == "run": return cmd_run(a)
     if a.cmd == "reading": return cmd_reading(a)
     if a.cmd == "review": return cmd_review(a)
-    if a.cmd == "migrate-contracts": return cmd_migrate_contracts(a)
     if a.cmd == "model-plan": return cmd_model_plan(a)
     if a.cmd == "film-review": return cmd_film_review(a)
     if a.cmd == "capability": return cmd_capability(a)

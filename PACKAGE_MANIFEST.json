@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 801,
+  "file_count": 798,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 43300,
-      "sha256": "537768d96358f26251157b20f316274e63a4084da1bac6ea6909a638bb6b303c"
+      "bytes": 43091,
+      "sha256": "af22a64ebe4c24d6fd7c89d6e9900a3448cd0205a1a570623a3f323b3f3122a3"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL_OPERATIONS.md",
-      "bytes": 26152,
-      "sha256": "a18617c946826e3488b7065258eb13261426fcd9314e4c4887faad349fbbef10"
+      "bytes": 25925,
+      "sha256": "58073bc1be20075ad357346bf741913617497ef02e4838355ccaed778515a8b2"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -327,8 +327,8 @@
     },
     {
       "path": "core/quality/engine-retirement.md",
-      "bytes": 13343,
-      "sha256": "70f2a8db85b5286356dadb6af3c74444c11735263f16435bb9c977472d556fa2"
+      "bytes": 13206,
+      "sha256": "53a42c67138cf0876c48f84178337da1c245863a2d2c944c3b0e68fa1072d390"
     },
     {
       "path": "core/quality/examples/prompt-self-audit-sample-input.md",
@@ -962,8 +962,8 @@
     },
     {
       "path": "references/drama-creative-contract.md",
-      "bytes": 4118,
-      "sha256": "d5c448612b1cace773150725cd22952eb94641eb9382c69486fb35352939c3ff"
+      "bytes": 4017,
+      "sha256": "faa0e3005d94695bb86512efd4f56324f66895ae91f21664b797361f9bc2e2b3"
     },
     {
       "path": "references/engine-capability-contract.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 31978,
-      "sha256": "2e6ae789866b105bbe7441614e254c321a9b668d438d108390e70fc8c5858a47"
+      "bytes": 32870,
+      "sha256": "13f7958cef58176ad445188b2299edc8f5a5859f6edb3e976eb5a25c944b7001"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1494,11 +1494,6 @@
       "path": "schemas/continuity-capability.schema.json",
       "bytes": 4604,
       "sha256": "e39101b3f2162189b8cafbcf8d0e96239156bb47358bc9c26cde745b7e5f61a2"
-    },
-    {
-      "path": "schemas/contract-migration.schema.json",
-      "bytes": 1177,
-      "sha256": "674d79cd483a05e5927609327e00589dd4b759ddb69b579dd41e5676699247f4"
     },
     {
       "path": "schemas/creative-context-v2.schema.json",
@@ -1682,8 +1677,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 104124,
-      "sha256": "28f5e69d376af2f0b16d0f137831ee38e22e6af7b2d3cbdc4f7fb5e93bf0d0a6"
+      "bytes": 102811,
+      "sha256": "8160f9caa91da187a9c33413997332aa3290878863700436258004024ff3b0d0"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1802,8 +1797,8 @@
     },
     {
       "path": "skills/drama-director/references/delivery-and-review.md",
-      "bytes": 7958,
-      "sha256": "89a53a90e38969b75836d77135b5ab34af0b9822b5f37184b5a6cdbc107127ad"
+      "bytes": 7673,
+      "sha256": "fec23c8cb8333c90ed2dae62a2b7b43adc9c79ca0a7380b8aff7711cce0621b0"
     },
     {
       "path": "skills/drama-director/references/dramatic-design.md",
@@ -2162,8 +2157,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 219078,
-      "sha256": "676c2b3e6a587faa2a0a992cd4cd8e4dd9892242802157a38f9eb1ac7cfb8008"
+      "bytes": 218699,
+      "sha256": "d0a6d867c7f898e80af803bdadd8fd0aa6b2d79414459df623d9617e68b5e425"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -3327,8 +3322,8 @@
     },
     {
       "path": "tools/engine_retire_gate.py",
-      "bytes": 45905,
-      "sha256": "62a81657d1b3b24669838d4ad3ea0fcbe251b7f0969cc08f653747e491044e6b"
+      "bytes": 45572,
+      "sha256": "2da2962dfff81ebace6b0223b6296cd977756ddd4718d3fc3833bc4f0d10df84"
     },
     {
       "path": "tools/engine_scan.py",
@@ -3342,8 +3337,8 @@
     },
     {
       "path": "tools/engine_views.py",
-      "bytes": 23838,
-      "sha256": "e4598a4191c44e34b1c44cee14a59775d2b51e7ec50c52c191475c5687576e81"
+      "bytes": 22182,
+      "sha256": "243f4b7c62b3dbf36cde31ed6aaead19075f63ca54882179eb902f7f31e675b2"
     },
     {
       "path": "tools/execution_evidence.py",
@@ -3826,16 +3821,6 @@
       "sha256": "978388218b5782059a7d9c093a41468c8d8acfe25888c2b93348aa786320e561"
     },
     {
-      "path": "tools/migrate_contract_artifacts.py",
-      "bytes": 6646,
-      "sha256": "70748a1df86697bcda35e5f17730d36274e478dbfd0ccf0754edb2560a06725c"
-    },
-    {
-      "path": "tools/migrate_legacy_plans.py",
-      "bytes": 24643,
-      "sha256": "441d5044a809a3fbef47761f0693c3f5dabcc33be21f907511b360b6b4b8c9dd"
-    },
-    {
       "path": "tools/model_catalog.py",
       "bytes": 19522,
       "sha256": "9aceab34e14b77a26ce0ad709beff4f611c1018312f4c25c23f38a1693948db5"
@@ -3872,8 +3857,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 117954,
-      "sha256": "13b447e3a48eb547fedb66c5ac8d00ee5a639f0ae71795cc651f21f6517d94da"
+      "bytes": 115909,
+      "sha256": "1cd47d1edf4701bd26be8db63806e46f84f8b3a42f6021d9867a25311e0f7972"
     },
     {
       "path": "tools/project_workspace.py",

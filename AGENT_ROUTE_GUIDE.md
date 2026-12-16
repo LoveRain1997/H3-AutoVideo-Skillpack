@@ -148,7 +148,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
 | 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词+G1/G2/G3 回执写完） | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；`task/prompt-audit.md` 缺失或 G1/G2/G3 非 PASS 不得通过；N_* 与 NOTE 交 AI 判断 |
 
-**旧计划（`task/director_plan.json` v1–v3、D0–D6、决策卡、拉片候选检索）全部为 migration-only**：`python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>`；输入只读、迁出即 `needs_review`、旧 approve 不自动继承。拉片研究原文在 `research-archive/drama-lapian-research/`（非规范性参考，按需读取，不是流程步骤）。
+短剧只接受当前 `task/drama/drama-plan.json` 及对应 Schema；不再迁移旧计划或继承旧批准。拉片研究原文保留在 `research-archive/drama-lapian-research/`（按需参考，不是流程步骤）。
 
 **禁止**：一个 Job 里重复声明同一真实镜头却当成两个镜头；把「电影感」「专业运镜」当硬性格式要求写进提示词；把规则原文或 `DR-*` 编号写进 H3 正文；对新任务产出 v1–v3 旧格式计划。**不再禁止**：未 approved 的计划写提示词——创作与评审不再互为前置。
 

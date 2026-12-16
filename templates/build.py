@@ -2757,11 +2757,6 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
                      [sys.executable, str(gate_dst), str(model_cfg), "--lint-only"]))
     if cfg.get("mode") == "drama":
         plan = root / ((cfg.get("scenes") or {}).get("file") or DEFAULT_SOURCE_FILES["director_plan"])
-        if not plan.is_file() and (root / "task/director_plan.json").is_file():
-            raise BuildError(
-                "检测到旧版 task/director_plan.json（v1-v3）：旧计划合同已停用。"
-                "先运行 python tools/migrate_legacy_plans.py migrate 迁移到 "
-                "task/drama/drama-plan.json 并重新过导演评审，再构建。")
         if not plan.is_file():
             raise BuildError("mode=drama 缺少导演计划: %s" % plan)
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
