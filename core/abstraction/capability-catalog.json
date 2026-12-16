@@ -499,6 +499,30 @@
           "owner_skills": [
             "python-script-generator"
           ]
+        },
+        {
+          "id": "video.continuity.addguide_chain",
+          "label": "同镜头跨 Job AddGuide 引导",
+          "summary": "同一不中断镜头超出 CF 单窗时，将前序 Job 视频接入实际 AddGuide 采样链；不是同步 AV latent 续接。",
+          "default_necessity": "optional",
+          "produces": [
+            "addguide_job_binding"
+          ],
+          "owner_skills": [
+            "workflow-adapter"
+          ]
+        },
+        {
+          "id": "video.continuity.windowed_long_video",
+          "label": "Tela 同 Job 窗口化",
+          "summary": "同一 Job 的真实重叠窗口计划、采样兼容、CLI 与逐窗 prompt blocks；不是跨 Job 续接。",
+          "default_necessity": "optional",
+          "produces": [
+            "windowed_job_binding"
+          ],
+          "owner_skills": [
+            "python-script-generator"
+          ]
         }
       ]
     },
@@ -970,7 +994,8 @@
         "model.route_selection",
         "execution.config_generate",
         "execution.capability_evidence",
-        "sampling.sigma_schedule"
+        "sampling.sigma_schedule",
+        "video.continuity.windowed_long_video"
       ],
       "input_contract": [
         "project_facts",
@@ -999,7 +1024,8 @@
       "path": "skills/workflow-adapter/SKILL.md",
       "type": "adapter",
       "capabilities": [
-        "execution.workflow_analysis"
+        "execution.workflow_analysis",
+        "video.continuity.addguide_chain"
       ],
       "input_contract": [
         "comfyui_api_workflow"
@@ -2138,6 +2164,64 @@
         "model.route_selection",
         "execution.video_generation"
       ]
+    },
+    {
+      "id": "impl.addguide_chain.build",
+      "capability_id": "video.continuity.addguide_chain",
+      "kind": "script",
+      "provider": "templates/build.py",
+      "path": "templates/build.py",
+      "consumes": [
+        "prior_job_output",
+        "video_workflow",
+        "shot_id"
+      ],
+      "produces": [
+        "addguide_job_binding"
+      ],
+      "priority": 10,
+      "engines": [
+        "comfyui"
+      ],
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "requires_capabilities": [
+        "execution.video_generation"
+      ],
+      "notes": "Scoped effective Job evidence required; no runtime/visual guarantee."
+    },
+    {
+      "id": "impl.windowed_long_video.build",
+      "capability_id": "video.continuity.windowed_long_video",
+      "kind": "script",
+      "provider": "tools/tela_window_plan.py",
+      "path": "tools/tela_window_plan.py",
+      "consumes": [
+        "job_timeline",
+        "prompt",
+        "model_profile"
+      ],
+      "produces": [
+        "windowed_job_binding"
+      ],
+      "priority": 10,
+      "engines": [
+        "tela"
+      ],
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "requires_capabilities": [
+        "execution.video_generation"
+      ],
+      "notes": "Scoped effective Job evidence required; no runtime/visual guarantee."
     }
   ]
 }

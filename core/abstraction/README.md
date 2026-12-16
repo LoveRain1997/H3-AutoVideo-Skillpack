@@ -96,8 +96,13 @@ a model profile for a custom workflow: use workflow_native only with the real gr
    The effective Job workflow exposes condition_bindings, used by resolution and compiled
    graph recheck. FL2VA requires both ends; I2VA and L2VA require their respective end.
    External audio needs actual Job audio_file; a mux does not count. Unknown custom CF
-   frame/timecode paths need specialized evidence. AddGuide, Tela windows and LoRA still
-   use existing Job/strategy/approval contracts. Static binding is not runtime or visual proof.
+   frame/timecode paths need specialized evidence. `video.continuity.addguide_chain` (CF) and `video.continuity.windowed_long_video` (Tela) use
+   scoped execution_conditions from actual scene assembly and the effective graph, not general
+   template features. AddGuide requires a same-shot prior Job and actual mapped video on the
+   selected guide path. Tela requires a real overlapping CLI window plan and matching prompt
+   blocks. The existing build rechecks selected evidence. LoRA review exposes active loader
+   names/strengths and decision-only matching before build; weight identity and approval
+   remain subject to the existing strict build check. Static binding is not runtime or visual proof.
    Write task/capability-requests.json with explicit unique request_id and scope. Every Job
    must have hard model.route_selection, execution.video_generation, exactly one video.h3.*
    route and, for CF, execution.workflow_analysis. Add real reference/continuity/audio/etc.
