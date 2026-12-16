@@ -91,11 +91,18 @@ a model profile for a custom workflow: use workflow_native only with the real gr
    route and, for CF, execution.workflow_analysis. Add real reference/continuity/audio/etc.
    requests based on the creative plan, not a copied example. A request without scope covers
    all current Jobs. Hard requirements may not degrade. Optional means intentionally optional.
-2. Run `python scripts/h3av.py capability discover --project PROJECT`. Read the entire
-   generated task/capability-discovery.json and its reported discovery_sha256. Compare
-   compatible candidates, including model profiles, actual workflow paths, sampling,
-   coupled model/LoRA branches, reference and continuity facts. The inventory is static
-   evidence; it does not attest installed hardware, runtime success or aesthetic superiority.
+2. Run `python scripts/h3av.py capability discover --project PROJECT`. The complete
+   task/capability-discovery.json remains the evidence authority. In progressive mode,
+   first query `capability context --project PROJECT` for the complete Job index,
+   then `capability context --project PROJECT --job JOB_ID` for every actual Job.
+   Compare all required candidate IDs and relevant alternatives, including model profiles,
+   actual workflow paths, sampling, coupled model/LoRA branches, reference and continuity
+   facts. Other-mode/rejected profiles remain visible as summaries; inspect their full
+   inventory rows before considering a route change. Use the same fresh discovery_sha256
+   for the whole batch; if it changes, refresh all affected decisions. Legacy full reading
+   remains supported. Static inventory does not attest hardware readiness, runtime success
+   or visual superiority. Context is a projection of full resolution, not a replacement
+   for discover, resolve, platform or decisions-check.
 3. Run `python scripts/h3av.py capability resolve --project PROJECT --request PROJECT/task/capability-requests.json --out PROJECT/task/capability-resolution.json --strict`.
    Requirements/dependencies are scoped to the same Job. Unknown/blocked/confirmation/degraded
    are not satisfied hard requirements. Explicit user approval for a selected implementation
@@ -286,7 +293,7 @@ CPU regression: `python -m unittest discover -s tests -p test_platform_readiness
 ### P4: strategy comparison grounded in current Jobs
 
 Read [Generation Strategy Guide](../../references/generation-strategy-guide.md)
-along with the actual candidate inventory. `capability discover` now attaches
+along with the actual candidate inventory (per-Job context and original rows as needed). `capability discover` now attaches
 `strategy_review` to each Job: actual sampling branch IDs and parameters,
 upstream model/LoRA loader paths, shared controls, registered model evidence,
 route-change or trial-only limits and a mode-specific question list. This is a

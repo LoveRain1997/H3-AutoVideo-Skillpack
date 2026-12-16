@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 10222,
-      "sha256": "08b515398c9d249eeab3e1ecd87023ea87fd490d33806004868cc276892cee18"
+      "bytes": 11053,
+      "sha256": "1571892251f03410fa0a75620d2953f6509456ed8302aab7ad28d95dfd6f82c5"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -272,8 +272,8 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 22621,
-      "sha256": "f573a137d2e6b7927c70a218cfa11c641a39fbd75fecfa376b47e868643adcc3"
+      "bytes": 23243,
+      "sha256": "077973ad7a9577cc6d45f5f6a25f85a7ab52b85a32ab4660f00afecdea6d7a5f"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
@@ -382,8 +382,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 23661,
-      "sha256": "96de49709dd05df4dcc625ee7bcc690be413908c327aea9a0a33058acea53d40"
+      "bytes": 24385,
+      "sha256": "97c8966897de211de54e2dcd0c7598bd1969075ac01e4f96da01af04e52950ea"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 24569,
-      "sha256": "f567802ebcf5aff4621ef74a423b3f016c620f03c21bca54c153154f1be4dc5c"
+      "bytes": 25540,
+      "sha256": "99a27d52d9c269e7e91c765c7bf96b93b073ec6ff121c7f1f8c35363c374fc46"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -3222,8 +3222,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 39149,
-      "sha256": "eee58f01b54d19a06fc7e877e2a04a4cac8c072b5ae44a7a9d2f56fe372bc4ae"
+      "bytes": 42829,
+      "sha256": "da7f12a903e025893fe219f8291a995a7181e97508422355e5ea29e89db7ca4b"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -3872,8 +3872,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 118253,
-      "sha256": "c1d3a985555ed5a6d10487410d71d8558e37b5c1324e92271c12958f0d660331"
+      "bytes": 119131,
+      "sha256": "5a32de72b5cb26a94d2614e86f3982d3654b3d6e3804bc7ebe4d561ca4712ccb"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3892,8 +3892,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 24721,
-      "sha256": "0f14ef92123516415cad668641d7241c5ce30aac618325a0ce9bc3ce2c0a1f61"
+      "bytes": 24845,
+      "sha256": "5771ff3ae99e8ca05ed8076ec25d0d9807844e60e4173c47ab853ed2b9c30905"
     },
     {
       "path": "tools/review_receipt.py",
