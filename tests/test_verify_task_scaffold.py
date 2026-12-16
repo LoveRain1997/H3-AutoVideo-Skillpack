@@ -84,7 +84,7 @@ class TemplateDriftTests(unittest.TestCase):
     @staticmethod
     def git(repo: Path, *args: str) -> None:
         subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-                        "-c", "commit.gpgsign=false", *args], capture_output=True)
+                        "-c", "commit.gpgsign=false", *args], capture_output=True, check=True)
 
     def test_older_template_copy_is_not_reported_as_hand_edited(self):
         with tempfile.TemporaryDirectory(prefix="h3scaffold_") as tmp:

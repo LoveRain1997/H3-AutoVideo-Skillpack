@@ -403,7 +403,10 @@ def _authorized(root, req, impl) -> bool:
     if root is None:
         return False
     try:
-        from capability_decision import digest
+        if __package__:
+            from .capability_decision import digest
+        else:
+            from capability_decision import digest
         doc = json.loads((Path(root) / "task/capability-authorizations.json").read_text(encoding="utf-8-sig"))
         return doc.get("schema") == "capability-authorizations/v1" and any(
             row.get("request_id") == req.get("request_id") and

@@ -4544,7 +4544,7 @@ def resolve_execution_plan(cfg, policy, args):
     if args.only_assets and args.only_videos:
         fail("--only-assets 与 --only-videos 互斥")
     if args.engine and args.engine != cfg.get("engine"):
-        fail(f"--engine={args.engine} 与 project.json.engine={cfg.get('engine')} 不一致")
+        fail(f"--engine={args.engine} 与 project.json.engine={cfg.get('engine')} 不一致。项目锁定后不得运行时切换引擎，请新建项目。")
     output = dict(cfg.get("output") or {})
     sources = dict(output.get("sources") or {})
     for key in ("aspect_ratio", "megapixels"):
