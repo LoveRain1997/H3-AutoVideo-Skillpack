@@ -29,7 +29,7 @@
 **提示词不是第一步**：写任何 `prompts/<段号>.md`（dance `segNN.md`，drama `jobNN.md`）之前，分析阶段必须把这些"前置准备"做完——① 素材元数据与权责映射（reference-map）；② 私有资料层（若启用）；③ **LoRA 决策（LORA_DECISION.md，同名 json + 用户确认）**；④ dance 的段计划 / drama 的 `task/drama/drama-plan.json`（v2）/ galgame 的路线节点；⑤ 工作流能力分析（若实际生成）；⑥ **提取影响提示词的能力需求（正式执行 DICI 发现/解析在构建前按当前阶段进行）**。**设计与素材权责未就绪之前不动笔写提示词**——教训：提示词写完后才发现要换 LoRA 或改风格锚点，整批返工。
 
 - 一次性读完用户给的所有文件；时长/尺寸/格式等元数据自动读，不向用户索取。
-- **用户没提供参考图时先问是否补图**（三路线通用）：按 `IMAGE_GEN.md` 提议 Qwen2.1 文生图/图生图生成角色或场景锚点图，用户同意才生成，产出回填 `reference-map.json` 作为图1 权威。需要成组角色/场景/道具或开场关键帧时，走 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记，并用 `tools/asset_audit.py --strict` 验链。舞蹈路线默认依赖参考图做身份/动作锚定，**没图必须走这一步或明确记录"纯文字生成"风险**；短剧见 `novel-to-assets` 资产策略；互动小说走 `galgame-director` §0A 自有锚点流程（见该节）。
+- **用户没提供参考图时先问是否补图**（三路线通用）：按 `IMAGE_GEN.md` 提议 Qwen2.1 文生图/图生图生成角色或场景锚点图，用户同意才生成，产出回填 `reference-map.json` 作为图1 权威。需要成组角色/场景/道具或开场关键帧时，走 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记，并用 `tools/asset_audit.py --strict` 验链。舞蹈路线默认依赖参考图做身份/动作锚定，**没图必须走这一步或明确记录"纯文字生成"风险**；短剧见 `novel-to-assets` 资产策略；互动小说走 `skills/galgame-director/references/asset-preparation.md` §0A 自有锚点流程（见该节）。
 - **能力请求（DICI）**：导演设计时先明确硬需求与可选实现，实际构建前按 core/abstraction/README.md 完成全工程 discover、逐 Job context、resolve --project、decisions-check。纯设计/提示词不强制执行解析回执。`hard_blocked=true` 时不得继续编译或生成，必须先补能力、换实现或让用户裁决；不得把 `needs_derivation` 当成已满足，也不得把普通参考图写成硬首帧。
 - 缺项列**一张清单**一次问齐，禁止挤牙膏式逐条追问。
 - 工作流格式判定用 `USER_INPUT_GUIDE.md §0.5` 三秒判断法。

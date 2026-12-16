@@ -345,7 +345,7 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
             "remaining_lines": max(0, end-line+1)}
 
 
-def stage_record(root, route, stage, readings=None):
+def stage_record(root, route, stage, readings=None, *, _fingerprints=None):
     plan = reading_plan(root, route, stage)
     if plan["scope_reasons"]:
         raise ValueError("Resolve project delivery_scope declarations: " + "; ".join(plan["scope_reasons"]))
@@ -353,8 +353,16 @@ def stage_record(root, route, stage, readings=None):
     for item in plan["current"] + [row for row in plan["on_demand"] if row.get("detail_for") or row.get("bind_source")]:
         path = (REPO / item["path"]).resolve()
         path.relative_to(REPO.resolve())
-        data, lines = _normalized(path)
-        entry = {"path": item["path"], "sha256": _sha(data), "total_lines": lines}
+        # Reuse only within one cumulative verification; never cache across commands.
+        # Content-producing calls read the actual text and do not use fingerprints.
+        if readings is None and _fingerprints is not None and path in _fingerprints:
+            digest, lines = _fingerprints[path]
+        else:
+            data, lines = _normalized(path)
+            digest = _sha(data)
+            if readings is None and _fingerprints is not None:
+                _fingerprints[path] = (digest, lines)
+        entry = {"path": item["path"], "sha256": digest, "total_lines": lines}
         if item.get("detail_for") or item.get("bind_source"):
             details.append(entry)
         else:
@@ -393,8 +401,9 @@ def verify_stages(root, route, doc, stage):
         stage = {"design_only": "design", "prompts": "prompts", "build": "build"}.get(scope, "preflight")
     errors = []
     records = doc.get("stages")
+    fingerprints = {}
     for key in STAGES[:STAGES.index(stage)+1]:
-        current = stage_record(root, route, key)
+        current = stage_record(root, route, key, _fingerprints=fingerprints)
         stored = records.get(key) if isinstance(records, dict) else None
         if stored != current or not current["files"]:
             errors.append({"code": "E_READING_STAGE_STALE" if stored else "E_READING_STAGE_MISSING",
@@ -455,8 +464,8 @@ def verify_receipt(root: str | Path, route: str,
         return [{
             "code": "E_READING_RECEIPT_MISSING",
             "path": RECEIPT_REL.as_posix(),
-            "reason": "缺少机器可核的阅读回执；prose 里的“完整读取”不算证据",
-            "action": f'RUN_READING_OPEN — python scripts/h3av.py reading open --project "{root}" --route {route}',
+            "reason": "缺少阶段来源登记；登记证明来源身份，不证明理解",
+            "action": f'python scripts/h3av.py reading open --project "{root}" --route {route} --stage intake' if stage is not None else f'python scripts/h3av.py reading plan --project "{root}" --route {route} --stage intake',
         }]
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
@@ -497,8 +506,10 @@ def verify_receipt(root: str | Path, route: str,
         errors.append({
             "code": "E_READING_RECEIPT_STALE",
             "path": RECEIPT_REL.as_posix(),
-            "reason": "阅读合同已变化，旧回执不能证明当前必读范围",
-            "action": "REBUILD_READING_RECEIPT — 重新运行 h3av reading open",
+            "reason": "阅读合同已变化，旧回执不再绑定当前来源版本",
+            "action": (f'python scripts/h3av.py reading open --project "{root}" --route {route} --stage intake --migrate; then register subsequent required stages'
+                       if doc.get("schema_version") == STAGED_SCHEMA else
+                       f'python scripts/h3av.py reading open --project "{root}" --route {route} (legacy v1; use explicit --stage intake --migrate to move to v2)'),
         })
     if doc.get("schema_version") == STAGED_SCHEMA:
         if errors:
