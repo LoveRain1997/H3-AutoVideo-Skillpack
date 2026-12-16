@@ -85,6 +85,137 @@ def detect_task_type(root: Path, route: str) -> str:
             "motion_transfer": "full_source_motion_sequence"}.get(route, "UNKNOWN")
 
 
+STAGES = ("intake", "design", "prompts", "capability", "build", "preflight")
+STAGE_FILES = {
+    "intake": ("AGENT_START_HERE.md", "USER_INPUT_GUIDE.md", "skills/intent-router/SKILL.md",
+               "core/quality/whole-work-first.md", "references/agent-knowledge-use-protocol.md"),
+    "prompts": ("skills/h3-multimodal-prompt/SKILL.md", "skills/reference-mapper/SKILL.md",
+                "core/quality/prompt-self-audit.md", "core/quality/h3-prompt-integrity.md"),
+    "capability": ("references/generation-continuity-policy.md", "references/model-selection-policy.md",
+                   "LORA_DECISION.md"),
+    "build": ("skills/python-script-generator/SKILL.md",
+              "skills/python-script-generator/references/build-config.md"),
+    "preflight": ("skills/python-script-generator/SKILL.md",),
+}
+PLATFORM_FILES = {
+    "tela": "skills/python-script-generator/references/tela-engine.md",
+    "comfyui": "skills/python-script-generator/references/cf-server-bootstrap.md",
+}
+
+
+def locked_platform(root):
+    """Only a confirmed project lock and consistent supporting facts can narrow reading."""
+    import engine_lock
+    paths = [root / name for name in ("project.json", "task/build-config.json",
+                                      "task/creative_context.json")]
+    reasons = engine_lock.validate_sources(project=paths[0], build_config=paths[1],
+                                           creative_context=paths[2], require_locked=True)
+    engine = None
+    for path in paths:
+        if not path.is_file():
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8-sig"))
+            if path == paths[2]:
+                doc = doc.get("execution", {})
+            if path == paths[0]:
+                engine = doc.get("engine")
+            lock = doc.get("engine_lock")
+            if lock is not None:
+                if (lock.get("locked") is not True or lock.get("engine", engine) != engine
+                        or lock.get("schema") not in (engine_lock.SCHEMA_V1, engine_lock.SCHEMA_V2)
+                        or not engine_lock.can_run(lock)[0]):
+                    reasons.append(f"{path.name}: unconfirmed or conflicting lock")
+        except (ValueError, OSError, AttributeError):
+            reasons.append(f"{path.name}: unreadable engine declaration")
+    return {"engine": engine if not reasons and engine in PLATFORM_FILES else "unknown",
+            "reasons": reasons}
+
+
+def reading_plan(root, route, stage, scope=None):
+    files = required_files(route)
+    if not files or stage not in STAGES:
+        raise ValueError("unsupported reading route or stage")
+    platform = locked_platform(root)
+    for name in ("project.manifest.json", "task/creative_context.json"):
+        path = root / name
+        if not scope and path.is_file():
+            doc = json.loads(path.read_text(encoding="utf8"))
+            scope = doc.get("delivery_scope") or (doc.get("task") or {}).get("delivery_scope")
+    scope = scope or "unknown"
+    stages = {key: set(values) for key, values in STAGE_FILES.items()}
+    assigned = set().union(*stages.values(), PLATFORM_FILES.values())
+    stages["design"] = {item["path"] for item in files if item["path"] not in assigned}
+    stages["design"].update(("core/quality/whole-work-first.md", "skills/reference-mapper/SKILL.md"))
+    stages["preflight"].update(PLATFORM_FILES.values())
+    stages["build"].update(PLATFORM_FILES.values())
+    stages["capability"].update(PLATFORM_FILES.values())
+    by_path = {item["path"]: item["why"] for item in files}
+    for rel in sorted(set().union(*stages.values())):
+        if rel not in by_path:
+            by_path[rel] = "阶段参考"
+    plan = {"route": route, "stage": stage, "delivery_scope": scope, "platform": platform,
+            "current": [], "deferred": [], "on_demand": [], "excluded": []}
+    for rel, why in by_path.items():
+        applicable = [key for key in STAGES if rel in stages[key]]
+        record = {"path": rel, "why": why, "stages": applicable}
+        if rel in PLATFORM_FILES.values() and platform["engine"] != "unknown" and rel != PLATFORM_FILES[platform["engine"]]:
+            bucket = "excluded"
+        elif scope == "design_only" and stage == "prompts":
+            bucket = "deferred"
+        elif scope in ("design_only", "prompts") and set(applicable) <= {"capability", "build", "preflight"}:
+            bucket = "deferred"
+        elif rel.startswith("references/source-library/"):
+            bucket = "on_demand"
+        else:
+            bucket = "current" if stage in applicable else "deferred"
+        plan[bucket].append(record)
+    return plan
+
+
+def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, cursor=None):
+    """Read a bounded UTF-8 slice. Cursors bind the normalized file, range and route."""
+    allowed = {item["path"] for key in ("current", "on_demand") for item in plan[key]}
+    if path not in allowed:
+        raise ValueError("path is outside this stage or route")
+    source = (REPO / path).resolve()
+    source.relative_to(REPO.resolve())
+    data, _ = _normalized(source)
+    lines = data.splitlines(keepends=True)
+    if not 1 <= max_bytes <= 65536 or not 1 <= max_lines <= 1000:
+        raise ValueError("max-bytes must be 1..65536 and max-lines 1..1000")
+    identity = _sha(data)
+    binding = _sha(json.dumps([plan["route"], plan["stage"], path, identity]).encode())
+    offset = 0
+    if cursor:
+        token, line, stop, pos = cursor.split(":")
+        if token != binding or start != 1 or end is not None:
+            raise ValueError("stale cursor or conflicting range")
+        start, end, offset = int(line), int(stop), int(pos)
+    end = len(lines) if end is None else end
+    if not 1 <= start <= end <= len(lines) or not 0 <= offset < len(lines[start-1]):
+        raise ValueError("invalid reading range")
+    lines[start-1][:offset].decode("utf8")
+    page = bytearray()
+    line = start
+    while line <= min(end, start + max_lines - 1) and len(page) < max_bytes:
+        remaining = lines[line-1][offset:]
+        chunk = remaining[:max_bytes-len(page)].decode("utf8", errors="ignore").encode("utf8")
+        page.extend(chunk)
+        if len(chunk) < len(remaining):
+            offset += len(chunk)
+            break
+        offset = 0
+        line += 1
+    if not page:
+        raise ValueError("byte budget cannot fit the next UTF-8 character")
+    next_cursor = f"{binding}:{line}:{end}:{offset}" if line <= end else None
+    return {"path": path, "sha256": identity, "total_lines": len(lines), "start_line": start,
+            "end_line": line if offset else line-1, "range_end": end, "bytes": len(page),
+            "text": page.decode("utf8"), "next_cursor": next_cursor, "range_complete": not next_cursor,
+            "remaining_lines": max(0, end-line+1)}
+
+
 def open_receipt(root: str | Path, route: str, task_type: str | None = None, *,
                  readings: list[dict] | None = None) -> dict:
     """Read every contract file now and write task/reading-receipt.json."""

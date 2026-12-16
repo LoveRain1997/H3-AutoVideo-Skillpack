@@ -1377,7 +1377,7 @@ def cmd_build(a) -> int:
                           [], [f"BUILD_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
     cap_issues = capability_gate(root) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
-        return _gate_emit("BLOCKED", route, "build", cap_issues, [],
+        return _gate_emit("BLOCKED", route, "build", cap_issues + _gate_reading_check(root, route), [],
                           ["BUILD_REFUSED: DICI 硬要求未满足，拒绝编译"], a.json, NEXT_REPAIR, None)
     reading_issues = _gate_reading_check(root, route)
     if reading_issues:
@@ -1418,6 +1418,9 @@ def cmd_reading(a) -> int:
         print(f"not a directory: {root}", file=sys.stderr)
         return 2
     route, _ = gate_detect_route(root)
+    if a.reading_cmd in ("plan", "page") and a.route and route and a.route != route:
+        print("reading route conflicts with project", file=sys.stderr)
+        return 2
     route = a.route or route
     if not route:
         print("无法确定路线：请在 manifest/project.json 声明 mode，或用 --route 指定",
@@ -1426,6 +1429,17 @@ def cmd_reading(a) -> int:
     mod = load_tool("reading_receipt")
     if mod is None:
         return 3
+    if a.reading_cmd in ("plan", "page"):
+        try:
+            stage = a.stage or gate_detect_stage(root, route)[0]
+            plan = mod.reading_plan(root, route, stage, a.scope)
+            result = plan if a.reading_cmd == "plan" else mod.reading_page(
+                plan, a.path, a.start, a.end, a.max_bytes, a.max_lines, a.cursor)
+        except (OSError, ValueError, AttributeError) as exc:
+            print(f"READING ERROR: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
     task_type = a.task_type or mod.detect_task_type(root, route)
     if a.reading_cmd == "open":
         try:
@@ -1500,7 +1514,7 @@ def cmd_run(a) -> int:
                               [], [], a.json, NEXT_REPAIR, None)
     cap_issues = capability_gate(root, runtime=True, config=config) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
-        return _gate_emit("BLOCKED", route, "preflight", cap_issues, [],
+        return _gate_emit("BLOCKED", route, "preflight", cap_issues + _gate_reading_check(root, route), [],
                           ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], a.json, NEXT_REPAIR, None)
     reading_issues = _gate_reading_check(root, route)
     if reading_issues:
@@ -1858,6 +1872,20 @@ def main() -> int:
     gr.set_defaults(fn=cmd_run)
     rd = sub.add_parser("reading", help="必读 Skill/知识库的机器回执（open 读取登记，verify 只核对）")
     rdsub = rd.add_subparsers(dest="reading_cmd", required=True)
+    import reading_receipt
+    for name in ("plan", "page"):
+        query = rdsub.add_parser(name, help="只读阶段资料清单" if name == "plan" else "按 UTF-8 正文字节分页")
+        _gate_common(query)
+        query.add_argument("--stage", choices=reading_receipt.STAGES)
+        query.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
+        if name == "page":
+            query.add_argument("--path", required=True)
+            query.add_argument("--start", type=int, default=1)
+            query.add_argument("--end", type=int)
+            query.add_argument("--max-bytes", type=int, default=8192)
+            query.add_argument("--max-lines", type=int, default=100)
+            query.add_argument("--cursor")
+        query.set_defaults(fn=cmd_reading)
     rdo = rdsub.add_parser("open", help="读取合同内全部必读文件并写 task/reading-receipt.json")
     rdo.add_argument("--project", default=".", help="项目根目录")
     rdo.add_argument("--route", choices=GATE_ROUTES, default=None)
