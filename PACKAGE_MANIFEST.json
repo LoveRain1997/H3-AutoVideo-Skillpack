@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 12093,
-      "sha256": "2035a5cfcd0619aafecb576932091888270f201939f8f43feae08f54fb046d30"
+      "bytes": 12433,
+      "sha256": "c39c539cf2f9d8d5650dade715f7891332472e06c65926eb8c0bd588011d02ca"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -272,13 +272,13 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 23765,
-      "sha256": "0b3ec2b1256a21e1329b4dd3be9d088fa4e4ac5d55b882035cf7b9dd7c9b7e40"
+      "bytes": 24313,
+      "sha256": "de32b656a0962c8d665405f7d3a85cffc7ff78849fd01e1366685d7a976b138c"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 54819,
-      "sha256": "0551a800826c2e2de40cc3e8de1f7dcaaf567caf28155d08ef1d547f50e46d51"
+      "bytes": 57196,
+      "sha256": "08527a7c1be81893d5c34cdc7e9f511714c1f8b055938e536be5ff9f17697ce5"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 28916,
-      "sha256": "486877d04403ef9d5c4028a0072775d9e8d01660750b4c2f7fb930ebfcaf9693"
+      "bytes": 29735,
+      "sha256": "541112175dba7021896e54a08a14b1f5527e6fdd35b6801eaaba2b00b63e1090"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -3217,13 +3217,13 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 39597,
-      "sha256": "18bb77a6552719fec34a34ae6a16f4e70f90647495276add896093d0ee676540"
+      "bytes": 45271,
+      "sha256": "983c7cbea770bb021b39e7ae63f255202f8b246de20efe578ba836d0cd206526"
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 44838,
-      "sha256": "290ee9dfa0bc8dff8b35b2b3d135c8640be0b0e0425ec54fedcdce477873e288"
+      "bytes": 45014,
+      "sha256": "3064f215b728fce786191941e97f2a77144a02f69d8dc14fe6c99817d15265a5"
     },
     {
       "path": "tools/check_deliverables.py",

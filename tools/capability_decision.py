@@ -163,6 +163,111 @@ def _cf_profile_errors(profile, graph, video_map):
     return errors
 
 
+def _condition_bindings(graph, engine, video_map):
+    """Distinct static input bindings, not runtime or visual proof."""
+    def fact(available, reason, evidence=()):
+        return {"available": available, "allowed": available,
+                "reason": reason, "evidence": list(evidence)}
+    keys = ("first_frame", "last_frame", "timed_keyframe", "audio_reference")
+    result = {key + "_binding": fact(None, "binding not proved") for key in keys}
+
+    def mapped(key, expected_source=None):
+        spec = video_map.get(key)
+        if not isinstance(spec, dict):
+            return None
+        nid, field = str(spec.get("node") or ""), spec.get("field")
+        if not isinstance(field, str) or field not in (graph.get(nid, {}).get("inputs") or {}):
+            return None
+        if expected_source and spec.get("source", key) != expected_source:
+            return None
+        return nid, field
+
+    if engine == "tela":
+        nodes = [nid for nid, node in graph.items() if node.get("class_type") == "TelaVideo"]
+        if len(nodes) != 1:
+            return result
+        nid = nodes[0]
+        ins = graph[nid].get("inputs") or {}
+        for key in ("first_frame", "last_frame"):
+            ok = mapped(key, key) == (nid, key)
+            result[key + "_binding"] = fact(ok, "exact native frame slot and mapping" if ok
+                                            else "native frame slot or mapping missing", [f"{nid}:{key}"] if ok else [])
+        ok = mapped("pins", "pins") == (nid, "pins") and "ref_image_0" in ins
+        result["timed_keyframe_binding"] = fact(ok, "Ref2VA pins mapping and reference slot" if ok
+                                                  else "native timed pins binding missing",
+                                                  [f"{nid}:pins", f"{nid}:ref_image_0"] if ok else [])
+        ok = mapped("audio_input") == (nid, "ref_audio_0")
+        result["audio_reference_binding"] = fact(ok, "native external reference audio mapping" if ok
+                                                else "ref_audio_0 mapping missing",
+                                                [f"{nid}:ref_audio_0"] if ok else [])
+        return result
+
+    output = str((video_map.get("video_output") or {}).get("node") or "")
+    if output not in graph or graph[output].get("class_type") not in ("SaveVideo", "VHS_VideoCombine"):
+        return result
+    active, unknown = _upstream(graph, output)
+    if unknown:
+        return {key: fact(None, "unresolved switch on selected video output path", unknown)
+                for key in result}
+    samplers = [nid for nid in active if graph[nid].get("class_type") in
+                ("SamplerCustomAdvanced", "SamplerCustom", "KSampler", "KSamplerAdvanced")]
+    if not samplers:
+        return result
+    conditioning = set()
+    for nid in samplers:
+        upstream, switches = _upstream(graph, nid)
+        if switches:
+            return result
+        conditioning.update(upstream)
+    h3 = [nid for nid in conditioning if str(graph[nid].get("class_type") or "").startswith("MiniMaxH3")]
+    if not h3:
+        return result
+
+    def reaches_field(binding, fields):
+        if not binding:
+            return []
+        source, source_field = binding
+        if source not in conditioning:
+            return []
+        evidence = []
+        for nid in h3:
+            for field, value in (graph[nid].get("inputs") or {}).items():
+                if not fields(field):
+                    continue
+                if isinstance(value, list) and len(value) == 2 and str(value[0]) in graph:
+                    upstream, switches = _upstream(graph, str(value[0]))
+                    if not switches and source in upstream:
+                        evidence.append(f"{source}:{source_field} -> {nid}:{field}")
+        return evidence
+
+    for key in ("first_frame", "last_frame"):
+        binding = mapped(key, key)
+        # CF uses mapped file loaders, not arbitrary filename injection into an IMAGE tensor slot.
+        if binding and not (graph[binding[0]].get("class_type") == "LoadImage" and binding[1] == "image"):
+            binding = None
+        evidence = reaches_field(binding, lambda f: f == key)
+        result[key + "_binding"] = fact(True if evidence else None,
+            "mapped native condition on selected sampling path" if evidence else
+            "no proved native frame mapping; custom paths require specialized evidence", evidence)
+    result["timed_keyframe_binding"] = fact(None, "no proved CF native timecode compilation path")
+    audio = mapped("audio_input")
+    if audio and not (graph[audio[0]].get("class_type") == "LoadAudio" and audio[1] == "audio"):
+        audio = None
+    evidence = reaches_field(audio, lambda f: f.startswith("ref_audios.ref_audio_"))
+    result["audio_reference_binding"] = fact(True if evidence else None,
+        "mapped LoadAudio enters H3 reference audio on selected sampling path" if evidence else
+        "no proved mapped reference audio condition; muxed output and orphan loaders do not count", evidence)
+    return result
+
+
+def _request_facts(workflow, audio_file=None):
+    facts = {**workflow["continuity"], **workflow.get("condition_bindings", {})}
+    if "audio_reference_binding" in facts and not audio_file:
+        facts["audio_reference_binding"] = {"available": False, "allowed": False,
+                                            "reason": "Job has no audio_file"}
+    return facts
+
+
 def _graph_options(graph, engine, video_map, sampler_target=None):
     import sigma_schedule as ss
     import continuity_capability as cc
@@ -213,6 +318,7 @@ def _graph_options(graph, engine, video_map, sampler_target=None):
                    for nid, n in graph.items() if any(token in str(n.get("class_type", "")).lower()
                    for token in ("loader", "lora", "sampler", "scheduler", "switch", "telavideo", "checkpoint"))}
     return {"graph_sha256": digest(graph), "sampling": sampling, "continuity": continuity.get("capabilities") or {},
+            "condition_bindings": _condition_bindings(graph, engine, video_map),
             "features": facts, "model_nodes": model_nodes, "runtime_requirements": runtime_requirements}
 
 
@@ -358,7 +464,9 @@ def resolve_project(root, doc, catalog, inventory=None):
     for req in doc["requests"]:
         scope = targets(req, doc, jobs)
         scopes[req["request_id"]] = set(scope)
-        facts = _common_continuity([(jobs[j].get("effective_workflow") or inventory["workflows"][jobs[j]["workflow"]])["continuity"] for j in scope])
+        facts = _common_continuity([_request_facts(jobs[j].get("effective_workflow") or
+                                   inventory["workflows"][jobs[j]["workflow"]], jobs[j].get("audio_file"))
+                                   for j in scope])
         result = ce.resolve({**doc, "requests": [req]}, catalog, root=root, engine=inventory["engine"], continuity=facts)
         item = result["requests"][0]
         item["notes"].append("job_scope:" + ",".join(scope))
@@ -584,7 +692,8 @@ def check_compiled(root, project, graphs, writes):
                     errors.append(f"{jid}: E_CAPABILITY_COMPILED_MODEL_ROUTE_CHANGED")
             for req in doc["requests"]:
                 if req["necessity"] == "hard" and jid in targets(req, doc, inventory["jobs"]):
-                    problems, unknowns, _, _ = ce._check_engine_requirements(req, engine, {"capabilities": observed["continuity"]})
+                    problems, unknowns, _, _ = ce._check_engine_requirements(
+                        req, engine, {"capabilities": _request_facts(observed, sc.get("audio_file"))})
                     errors.extend(f"{jid}/{req['request_id']}: {x}" for x in problems + unknowns)
             errors.extend(f"{jid}: {x}" for x in _lora_errors(root, _lora_entries(graph, engine, vm), engine))
         except Exception as exc:

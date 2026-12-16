@@ -90,8 +90,14 @@ a model profile for a custom workflow: use workflow_native only with the real gr
    then `capability list --id CAPABILITY_ID` (repeat --id) or `--category reference`
    for implementation paths, owner skills, requirements, conflicts, authorization and
    dependency definitions from the same catalog. This lookup does not prove project
-   feasibility or resolve combinations. Audio and continuity also need the actual
-   workflow/Job checks and eight-axis decision, even where there is no separate catalog ID.
+   feasibility or resolve combinations. Native first/last/timed frames and external reference audio have separate registered
+   requests (`video.condition.first_frame`, `video.condition.last_frame`,
+   `video.condition.timed_keyframe`, `video.condition.audio_reference`).
+   The effective Job workflow exposes condition_bindings, used by resolution and compiled
+   graph recheck. FL2VA requires both ends; I2VA and L2VA require their respective end.
+   External audio needs actual Job audio_file; a mux does not count. Unknown custom CF
+   frame/timecode paths need specialized evidence. AddGuide, Tela windows and LoRA still
+   use existing Job/strategy/approval contracts. Static binding is not runtime or visual proof.
    Write task/capability-requests.json with explicit unique request_id and scope. Every Job
    must have hard model.route_selection, execution.video_generation, exactly one video.h3.*
    route and, for CF, execution.workflow_analysis. Add real reference/continuity/audio/etc.
