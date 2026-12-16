@@ -1397,8 +1397,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 37234,
-      "sha256": "f16953347def3161ed52c201b1f7f586c8fd1340bc9369d793d9f5e13bb509a6"
+      "bytes": 37527,
+      "sha256": "370b035d83b3a3289c50b4a955aa95d8c0d9ddd6c1766b7b9fd1e7aa34a992a8"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1662,8 +1662,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 105641,
-      "sha256": "65303ca7aa36105f088d483f688a4fa42fd6438b24bf34856530ddc8a27bc920"
+      "bytes": 105654,
+      "sha256": "dcbc0bf7dee7f51dfc60dff69e2f688007a0fc3d12e2dbb05a9ad72b43c3015c"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2522,8 +2522,8 @@
     },
     {
       "path": "tools/h3_rules/contracts.py",
-      "bytes": 12824,
-      "sha256": "8de343257dd9832338cf5629b483cd77a068bdcd160ceb5b7fabe60373089751"
+      "bytes": 12848,
+      "sha256": "70b8b2454e177d6aecd517ce0d48267b2398f204229a1d31a3f99f909ce66be2"
     },
     {
       "path": "tools/h3_rules/craft.py",
