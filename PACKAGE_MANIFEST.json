@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 759,
+  "file_count": 761,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 45583,
-      "sha256": "31cb302916b7cc1c7271998c8550af040a3bcfff1e8e72560bfde1ec2a7add00"
+      "bytes": 46100,
+      "sha256": "5d285813d5dd7522ea4a663f9b1704bd9f106f72635cb8bd01898443225327d0"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -87,13 +87,13 @@
     },
     {
       "path": "LORA_DECISION.md",
-      "bytes": 9754,
-      "sha256": "69452640e79f7b72e959672716c65ad2f4d27edc3ec1a9d07f343eb65d97f4b2"
+      "bytes": 10658,
+      "sha256": "662637d27cfda3b0b4cb5452a011e367f6c7c2c6b9b1b62c88cc5f9a2256345b"
     },
     {
       "path": "PRIVATE_LAYER.md",
-      "bytes": 6286,
-      "sha256": "516e3b9ae152f0bee354ceb88f27f8e87b295e0c59ed9a8eb63fb9b060301d70"
+      "bytes": 5404,
+      "sha256": "a6304ff34340a9208db57ad47b6622bc8a566e46f7b57b50383a244f29a40674"
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -107,8 +107,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 25966,
-      "sha256": "9755789eb9fd3807aa66d9e7af37393b58aebb1258660673eb7cb8b12e4f8817"
+      "bytes": 26331,
+      "sha256": "ae4636d95d31095fe5d863531203e3b0fae7faabf9e82806d85d29d3dbcc3517"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 29631,
-      "sha256": "d354d03ef471226be4b7dd81c04341250aa24ef8053de938b5d8f7ddd267d566"
+      "bytes": 30331,
+      "sha256": "0f042ca51cbda3b84c18d76fbbbfde2ed0dbf33eb4a4a0f7f5073a4ab3abe67b"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -847,8 +847,8 @@
     },
     {
       "path": "references/HOST_ADAPTERS.md",
-      "bytes": 2703,
-      "sha256": "2e31212cf6fa6f2f89932e516fea58f4c2473b19580b70da3ef449a6b7feeeb5"
+      "bytes": 2864,
+      "sha256": "86e969ddc3574e466c02a4288b7469c31596b9e08cb0eb82118318cdb6eb652d"
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
@@ -1667,8 +1667,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 91323,
-      "sha256": "cb10518c34b719b681674656c373a575b17a2b50e6c91d77d5618dc686cee9ad"
+      "bytes": 92849,
+      "sha256": "d79f25c90a53e029fdff8cc3b9fc6c628a3b220fe6400e60d20ce7cef7088cf5"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1992,13 +1992,13 @@
     },
     {
       "path": "templates/private-layer/README.md",
-      "bytes": 2091,
-      "sha256": "c16964f3a7ff59a721102dc6b306f8e762b261ad1274e414751b1c5105c5943f"
+      "bytes": 982,
+      "sha256": "edc0672cf97decc8d3d189c8e9a9c5ccb227e210687a0a52f1a5cf5804fe2d02"
     },
     {
       "path": "templates/private-layer/manifest.template.json",
-      "bytes": 1448,
-      "sha256": "fc1224077fbc6636cf26f13f8765ff91206632878d06cfb0d868c1ead1410825"
+      "bytes": 1432,
+      "sha256": "a36ffb92a44adf3268718e8205fbe260693b776753eedbeabfebda62ed143dd5"
     },
     {
       "path": "templates/prompt-audit.template.md",
@@ -2642,8 +2642,13 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 11007,
-      "sha256": "82d6a7992176f70105ab06483d9fd4a9d5158bf02d36011c7be42da28bf13da3"
+      "bytes": 11134,
+      "sha256": "d18f7cd5beb1ecaa41c0fc5f9c1f99326177e7611912b7b777bb99c880465a66"
+    },
+    {
+      "path": "tests/test_private_library.py",
+      "bytes": 3169,
+      "sha256": "70e6025f9865c1d600db0ad89677e0c71f6802c6a0ca9d430cb1a1fc6e3b50ff"
     },
     {
       "path": "tests/test_project_cli.py",
@@ -3587,8 +3592,8 @@
     },
     {
       "path": "tools/lora_metadata.py",
-      "bytes": 11818,
-      "sha256": "c5725c5a06af6139112879b7152ba7203c3a48445e5c54bbe0f798421569cb8d"
+      "bytes": 12463,
+      "sha256": "788856460d0e2770dd2f28269ddd28556d63260f926961191fb6ca246e078dec"
     },
     {
       "path": "tools/lora_payload.py",
@@ -3649,6 +3654,11 @@
       "path": "tools/playback_manager.py",
       "bytes": 15851,
       "sha256": "ff2586da74275fd816f70dfc5ddbfbace8883360d34547193d962497ed7a4253"
+    },
+    {
+      "path": "tools/private_library.py",
+      "bytes": 10043,
+      "sha256": "9f2fb16eea21915e3623f4d4c64a66a75deca99467f344925448620be71560fd"
     },
     {
       "path": "tools/project_backup.py",

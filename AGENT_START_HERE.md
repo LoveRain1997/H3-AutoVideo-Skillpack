@@ -24,7 +24,7 @@
 
 > **最高质量原则：H3 提示词的 AI 级自检是交付的一部分，不是可选建议。** 任何 H3 提示词在标 FINAL、交付或进入 build/run 前，必须完成 G1 写作前设计检查、G2 每批独立审计、G3 全片一致性审计，并把回执写入 `task/prompt-audit.md`。G1/G2/G3 未执行、部分执行、无法验证或用户明确跳过，必须分别写 `NOT_RUN` / `PARTIAL` / `UNVERIFIED` / `WAIVED`，不得写成 `PASS`；`BLOCK` / `FIX` 必须回主窗口修复并重跑受影响批次，未解决不得声明提示词最终。`DANCE_PROMPT_COMPLIANCE_AUDIT.md` 的 A 组是结构自检、B 组是评审项，不能替代 G1/G2/G3。方法见 `core/quality/director-sovereignty.md`、`core/quality/h3-prompt-integrity.md`、`core/quality/prompt-self-audit.md`。
 
-**用户环境（任何宿主，普通 Skill 独立可用）**：首次调用先 `python scripts/h3av.py status || python scripts/h3av.py init`；用户个人知识只读登记（`h3av.py knowledge register/search/verify`）在仓库外的 `~/.h3-autovideo`，官方 Skill 更新绝不覆盖。宿主的生命周期 Hook 只是可选自动化，见 `references/HOST_ADAPTERS.md`。Tela 环境采用非阻塞状态机：设计阶段不因缺模型停工，只在真正生成前阻断（见 `TELA_SETUP_GUIDE.md §9`）。
+**用户环境（任何宿主，普通 Skill 独立可用）**：首次调用先 `python scripts/h3av.py status || python scripts/h3av.py init`；用户个人知识只读登记（`h3av.py knowledge register/search/verify`）在仓库外的 `~/.h3-autovideo`，官方 Skill 更新绝不覆盖。`status` 提示私人库未初始化时，调用 `h3av.py private init`（老用户也补建）；首次告知用户可在对话中要求“记下这次经验”。默认 CF `models/loras/.h3-private`，无 CF 用用户空间。只建立空库，按授权读取或保存正文。宿主的生命周期 Hook 只是可选自动化，见 `references/HOST_ADAPTERS.md`。Tela 环境采用非阻塞状态机：设计阶段不因缺模型停工，只在真正生成前阻断（见 `TELA_SETUP_GUIDE.md §9`）。
 
 > **任务分流（强制，先于一切）**：读完本文件后**第一步调用 `skills/intent-router/SKILL.md` 判定任务类型**，再按下方「一、任务路线」进入对应路线。**只有一句话/人物/世界观/片段或原创写作请求时，先走 `story-developer`（预路由，不写 project.json）；故事成立且用户明确要做视频/Galgame 后，才进入 mode。** 舞蹈全流程 **只适用于舞蹈创作**（motion_transfer 的设计阶段部分借用），不是所有任务的通用流程。禁止把任意任务塞进舞蹈流程。
 >
@@ -41,8 +41,8 @@
 | 任何创作任务，**动手写设计之前** | 先按 `references/agent-knowledge-use-protocol.md` 确定本单元读取范围，完整读本路线 Skill 与本单元必需物料；需要实际执行时再读引擎能力。直接进入构思与写作；**不运行脚本、不等待任何 READY/PASS**。`task/creative_context.json` 只是可选的上下文记录，不是开工许可证 | 本路线导演 Skill、`USER_INPUT_GUIDE.md`、`references/agent-knowledge-use-protocol.md` |
 | 任何 H3 视频任务，进入 design/prompts 门禁前 | 运行 `python scripts/h3av.py reading open --project <工程> --route <dance\|drama\|motion_transfer>` 登记机器回执 `task/reading-receipt.json`；门禁只认回执，prose 里的“已完整读取”不算证据 | `core/quality/route-reading-contract.json`、`tools/reading_receipt.py` |
 | 判完意图、**任何素材分析之前** | 走工作区识别/新建/沿用（W0–W3）；`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本；禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区 | `PROJECT_WORKSPACE.md`、`tools/project_workspace.py` |
-| 任务涉及 LoRA（剧本分析阶段，提示词之前） | 从 `loras/` 下的**同名 json** 读用途/触发词/建议强度（不凭文件名猜），出候选清单交用户确认；确认前不得使用任何 LoRA 效果 | `LORA_DECISION.md` |
-| 开场必问；用户给了本地路径或粘贴内容 | 问是否启用私有资料层，说"没有/不用"就跳过不追问；给了路径/内容先分类——只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill（走既有确认门），拿不准就问一句 | `PRIVATE_LAYER.md`（§6） |
+| 任务涉及 LoRA（剧本分析阶段，提示词之前） | 调用 `tools/lora_metadata.py` 从实际 `loras/` 下的**同名 json** 读用途/触发词/建议强度（不凭文件名猜，完整案例按返回的 meta_file 读取），出候选清单交用户确认；确认前不得使用任何 LoRA 效果 | `LORA_DECISION.md` |
+| 首次私人库引导；当前任务有相关私有知识；用户纠正做法、确认长期偏好、实测或总结可复用经验 | 按 `private status` 的读取/提醒设置执行；首次告知一次，相关时询问读取或直接按已授权范围检索；结束或重要修正时主动给出精炼的保存建议，经用户明确同意后 `private save`。项目专属只留项目，通用缺陷按 Skill 改进流程；不保存原始聊天，不阻断本次创作 | `PRIVATE_LAYER.md` |
 | 用户第一次用 / 本机缺 ComfyUI、插件或模型 | 完整安装引导，不得只丢一个下载链接；首次介绍本 skill 时主动提一句这份教程的存在 | `COMFYUI_SETUP_GUIDE.md` |
 | 要装或下载任何东西（ComfyUI 或 Tela） | 先出缺失清单 → 给用户看并明确问「是否安装这些（约 XX GB）？」→ 用户明确同意后才执行；**沉默不算同意，不得自己加 `--confirmed`** | `tools/setup_comfyui.py plan/apply`、`tools/setup_tela.py plan/apply`、`TELA_SETUP_GUIDE.md` |
 | 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；需要成组角色/场景/道具或开场关键帧时读 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记；用户给了图则不启用缺图补齐；如需视频分镜预演仍可按 IMAGE_GEN.md 在 P4 独立启用 | `IMAGE_GEN.md`、`skills/asset-art-director/SKILL.md` |

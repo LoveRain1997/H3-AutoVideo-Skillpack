@@ -14,7 +14,9 @@ CORE = REPO / "scripts" / "h3av.py"
 
 
 def run(home: Path, *args, env_extra=None):
-    env = dict(os.environ, H3AV_HOME=str(home), PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    # Tests must never initialize the real installed CF private library.
+    env = dict(os.environ, H3AV_HOME=str(home), H3_PRIVATE_ROOT=str(home / "private"),
+               PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     env.update(env_extra or {})
     return subprocess.run([sys.executable, "-B", str(CORE), *args], cwd=str(REPO),
                           env=env, capture_output=True, text=True, encoding="utf-8")
