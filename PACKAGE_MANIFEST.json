@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL_OPERATIONS.md",
-      "bytes": 26182,
-      "sha256": "94fb085e6421a6552af3af873c02a1eb278aa3d836bf80e3a223a69d5bb22d4d"
+      "bytes": 26152,
+      "sha256": "a18617c946826e3488b7065258eb13261426fcd9314e4c4887faad349fbbef10"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 31751,
-      "sha256": "4e9390ce726e8edb672352c3e51f47c171b642ddc73806ba6481943d1a6c8504"
+      "bytes": 31978,
+      "sha256": "2e6ae789866b105bbe7441614e254c321a9b668d438d108390e70fc8c5858a47"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -3872,8 +3872,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 117938,
-      "sha256": "e461d3a17cf756e5b86ff4333e28fb9bea333498d3f416e55f77c4edd5733b7d"
+      "bytes": 117954,
+      "sha256": "13b447e3a48eb547fedb66c5ac8d00ee5a639f0ae71795cc651f21f6517d94da"
     },
     {
       "path": "tools/project_workspace.py",
