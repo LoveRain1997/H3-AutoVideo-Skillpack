@@ -380,7 +380,7 @@
           "description": "导演设计前确认的引擎；必须与 project.json.engine 一致。"
         },
         "engine_locked": {
-          "const": true
+          "type": "boolean"
         },
         "engine_selected_by": {
           "type": "string"
@@ -403,17 +403,19 @@
           "required": [
             "schema",
             "policy_version",
+            "engine",
             "locked",
-            "selected_by",
-            "status"
+            "status",
+            "authority",
+            "protected",
+            "selected_by"
           ],
           "properties": {
             "schema": {
-              "type": "string",
-              "const": "engine-lock/v1"
+              "const": "engine-lock/v2"
             },
             "policy_version": {
-              "type": "string"
+              "const": "engine-lock-policy/v2"
             },
             "engine": {
               "enum": [
@@ -453,14 +455,166 @@
             },
             "status": {
               "enum": [
-                "locked",
-                "legacy_engine_unconfirmed"
+                "UNRESOLVED",
+                "PROVISIONAL",
+                "BUILD_PROBE",
+                "READY",
+                "CONFIRMED",
+                "BLOCKED",
+                "ALTERNATIVE_REVIEW"
               ]
+            },
+            "authority": {
+              "enum": [
+                "USER_EXPLICIT",
+                "CAPABILITY_ROUTE",
+                "BUILD_PROBE"
+              ]
+            },
+            "protected": {
+              "type": "boolean"
+            },
+            "probe": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state"
+              ],
+              "properties": {
+                "state": {
+                  "enum": [
+                    "NOT_RUN",
+                    "PASS",
+                    "FAIL",
+                    "PARTIAL"
+                  ]
+                },
+                "checked_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "result": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "engine_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "capability_snapshot_sha256": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "previous_engine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "comfyui",
+                "tela",
+                null
+              ]
+            },
+            "decision_reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "history": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "from",
+                  "to",
+                  "at",
+                  "by",
+                  "reason"
+                ],
+                "properties": {
+                  "from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string"
+                  },
+                  "by": {
+                    "type": "string"
+                  },
+                  "probe": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "CONFIRMED",
+                      "READY"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "locked": {
+                    "const": true
+                  },
+                  "protected": {
+                    "const": true
+                  },
+                  "authority": {
+                    "enum": [
+                      "USER_EXPLICIT",
+                      "CAPABILITY_ROUTE"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
         }
       },
-      "description": "引擎前置确认与项目级锁定。只要产出可执行 H3 视频工程，就必须在 Scene/Shot/Job 设计前写这里。"
+      "description": "创作范围允许未声明 execution；实际执行前确认当前 v2 锁并与 build-config/project 一致。"
     }
   },
   "$defs": {

@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 13545,
-      "sha256": "1af6e5fc8c1fad8d82417e1b8b9c3b88e08231b931263dd0e410bbd8e0cea223"
+      "bytes": 13634,
+      "sha256": "465378b0dfeb51782d5dd1d1140bc7ce4f49f96679e6b241ae9a090c51ec6b6a"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 34473,
-      "sha256": "d7bfdcff1a942be97e4e15cd346d284447abfd5592814b0fc2376337ea21bce8"
+      "bytes": 35360,
+      "sha256": "33d49bcea7f082a616aad624490c45abb9217585ce7093a71195df02cd6be5d1"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1447,8 +1447,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 283062,
-      "sha256": "20d4669926c3475730cef8853d83272bc812d8bfd2e5958f7130e54dae27b5c7"
+      "bytes": 279983,
+      "sha256": "7a8386d725b948921849c4be012e2d1b81519cd915d0e04b1491d895777dcf37"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1477,8 +1477,8 @@
     },
     {
       "path": "schemas/build-config.schema.json",
-      "bytes": 21698,
-      "sha256": "e52eaf955773c47a12351f1d53cff91b253eb83b18c47f6172a207023e4745f6"
+      "bytes": 24242,
+      "sha256": "227bf589fd179bc311e81bfe18c7d774442d18fa1695cb25a6826abcd4e31228"
     },
     {
       "path": "schemas/compiled-execution-context.schema.json",
@@ -1497,8 +1497,8 @@
     },
     {
       "path": "schemas/creative-context-v2.schema.json",
-      "bytes": 39556,
-      "sha256": "2324458c532c66bed163879b2c9e9e8c7981f682c83bdace2ba2b66477e20119"
+      "bytes": 43554,
+      "sha256": "a9ce61abb285b0659209195fe08228f0360417852e054ce64980f87a9a20b2b3"
     },
     {
       "path": "schemas/creative-decisions.schema.json",
@@ -1527,8 +1527,8 @@
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
-      "bytes": 2157,
-      "sha256": "367dc8b9fc76e79a6f019c905b5713f657dce21d7a08a648c322ef9890caebff"
+      "bytes": 3876,
+      "sha256": "4986f2a8b140409db3e0096d5999ee0f3c9e929f20e4df30c21c4715690d1844"
     },
     {
       "path": "schemas/engine-views.schema.json",
@@ -1622,8 +1622,8 @@
     },
     {
       "path": "schemas/project.schema.json",
-      "bytes": 29768,
-      "sha256": "3d3946c648af4cd55bb7c19a2ada2815db7de82649a5f7e218157449cc138409"
+      "bytes": 33260,
+      "sha256": "38d491835dfb7dd21bec0bc30e97240ddbef0edbb7e9ba68a51979bd15362d12"
     },
     {
       "path": "schemas/reference-map.schema.json",
@@ -2157,8 +2157,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 218378,
-      "sha256": "a13d508ea1b0d4d988557df219ee945354d778e27275a8a2daeafad160eb1176"
+      "bytes": 217103,
+      "sha256": "bad78ca27bc1f4bed412e9cee56ded8e25bf44038197e40f16ab6d54c8a005d7"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -3312,8 +3312,8 @@
     },
     {
       "path": "tools/engine_lock.py",
-      "bytes": 18023,
-      "sha256": "0cf2fb49b07905cbf543147a2f4eb9b8dad58c98273cefbaeba38df94acfac33"
+      "bytes": 15323,
+      "sha256": "e3239f911e1a70048fedfcd9d2b09be172dc98f6849eea16b742f19c2fd7e1f8"
     },
     {
       "path": "tools/engine_profile.py",
@@ -3857,8 +3857,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 124557,
-      "sha256": "7a09ddbba56fb519be14da7b94b281f8e3cfeadb36a8d86f5dce6dd4238523d1"
+      "bytes": 124584,
+      "sha256": "358675c0a01d64e6af962be43f109447f9be21f830b59b56a67674dcd3acfbdc"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3872,8 +3872,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 21554,
-      "sha256": "75a7c3c737053883533d06eaecee49f619c171deaf717b29129d7dd5b426b1f5"
+      "bytes": 21525,
+      "sha256": "53f299e0d06d78936948e9c9b9fee33b09b4e314420b00a1b0066f435b3b221c"
     },
     {
       "path": "tools/review_receipt.py",
