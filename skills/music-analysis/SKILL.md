@@ -21,7 +21,7 @@ description: Measure actual audio, align lyrics, analyze phrase and rhythm struc
 | [references/audio-evidence.md](references/audio-evidence.md) | 音乐任务、歌词对齐、节拍和重音取证 |
 | [references/segmentation.md](references/segmentation.md) | 时间纪律、切分、鼓点、编舞映射与工具 |
 
-先读核心执行卡，再读实际任务适用原文。已有视频工程用 `reading plan --project P --stage design` 和 `reading page --project P --stage design --path PATH --outline` 查原文。 未建工程时可直接打开上表文件。核心卡不是完整专业知识；v2 按需读取、阶段绑定原文身份，v1 视频路线仍保留原文全文覆盖。与现行根入口和真实合同冲突的旧示例不具新权威。
+先读核心执行卡，再读实际任务适用原文。已有视频工程用 `reading plan --project P --stage design` 和 `reading page --project P --stage design --path PATH --outline` 查原文。 未建工程时可直接打开上表文件。核心卡不是完整专业知识；当前视频路线按阶段登记来源、按需读取适用原文；不再支持旧全文回执。与现行根入口和真实合同冲突的旧示例不具新权威。
 
 ## DICI 能力接口
 

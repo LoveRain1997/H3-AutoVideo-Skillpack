@@ -51,7 +51,7 @@ non_diegetic_music:
 | 7–8：声画、对白、语言 | [references/sound-and-language.md](references/sound-and-language.md) | 按实际声音、唱词、对白条件 |
 | 9–10：短剧 Job、审核、说话人 | [references/drama.md](references/drama.md) | 短剧；动作迁移涉及短剧/台词时 |
 
-v2 的阅读计划把适用原文列为 on_demand，阶段回执固定其身份而不自动注入正文；导演必须读取实际使用的条款。旧版全文合同包含本文件和六份原文，不能只读执行卡就称全文覆盖。
+当前阅读计划把适用原文列为 on_demand，阶段登记固定其身份而不自动注入正文；导演必须读取实际使用的条款，不能以核心卡或来源登记代替实际应用。
 
 短剧独立生成与审核按 [短剧创作契约](../../references/drama-creative-contract.md)，`tools/drama_session.py` 给两次独立调用同一完整 Job 上下文及通用/短剧规则；实际成片缺失记 NOT_RUN，不以草稿审核替代成片。
 
