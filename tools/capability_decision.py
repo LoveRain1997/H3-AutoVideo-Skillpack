@@ -350,7 +350,8 @@ def _lora_review(root, graph, engine, vm):
     try:
         entries = _lora_entries(graph, engine, vm)
     except Exception as exc:
-        return {"state": "unknown", "reason": str(exc), "active": []}
+        return {"state": "unknown", "reason": str(exc), "active": [],
+                "authorization_errors": [f"E_LORA_PATH_UNVERIFIED: {exc}"]}
     result = {"state": "observed", "active": [
         {"file": name, "model_strength": strength, "clip_strength": clip}
         for name, strength, clip in entries],
@@ -647,6 +648,8 @@ def review_errors(inventory, decisions, doc, resolved):
         required = {"model.route_selection", "execution.video_generation"}
         lora = job.get("lora_review") or {}
         errors.extend(f"{jid}: {e}" for e in lora.get("authorization_errors") or [])
+        if lora.get("state") != "observed" and not lora.get("authorization_errors"):
+            errors.append(f"{jid}: E_LORA_PATH_UNVERIFIED: actual LoRA path not proved")
         if inventory["engine"] == "comfyui":
             required.add("execution.workflow_analysis")
         if not required <= coverage[jid] or sum(c.startswith("video.h3.") for c in coverage[jid]) != 1:
@@ -714,6 +717,8 @@ def _lora_entries(graph, engine, video_map):
             raise ValueError("unknown Tela video node")
         raw = (nodes[0].get("inputs") or {}).get("lora") or []
         raw = [raw] if isinstance(raw, str) else raw
+        if not isinstance(raw, list):
+            raise ValueError("unsupported Tela LoRA payload; expected string or list")
         entries = []
         for value in raw:
             if not isinstance(value, str):
@@ -730,29 +735,39 @@ def _lora_entries(graph, engine, video_map):
                 entries.append((parts[0], strength, None))
         return entries
     out = (video_map.get("video_output") or {}).get("node")
-    roots = [str(out)] if str(out) in graph else [i for i, n in graph.items()
-             if n.get("class_type") in ("SaveVideo", "VHS_VideoCombine")]
+    if out is not None:
+        if str(out) not in graph:
+            raise ValueError("mapped video output is missing")
+        roots = [str(out)]
+    else:
+        roots = [i for i, n in graph.items()
+                 if n.get("class_type") in ("SaveVideo", "VHS_VideoCombine")]
+        if len(roots) != 1:
+            raise ValueError("no uniquely identified video output")
     active, unresolved = set(), []
     for nid in roots:
         seen, unknown = _upstream(graph, nid)
         active.update(seen)
         unresolved.extend(unknown)
+    if unresolved:
+        raise ValueError(f"unresolved switch on LoRA output path: {unresolved}")
     entries = []
     for nid in sorted(active):
         node = graph[nid]
         kind = str(node.get("class_type") or "")
         if "lora" not in kind.lower() or "loader" not in kind.lower():
             continue
-        if unresolved:
-            raise ValueError(f"unresolved switch on LoRA output path: {unresolved}")
         ins = node.get("inputs") or {}
         if kind not in ("LoraLoaderModelOnly", "LoraLoader"):
             raise ValueError(f"unsupported active LoRA loader {kind}; specialized binding proof required")
         strength = ins.get("strength_model")
         clip = ins.get("strength_clip") if kind == "LoraLoader" else None
-        if not isinstance(strength, (int, float)) or isinstance(strength, bool) or not isinstance(ins.get("lora_name"), str):
+        if (not isinstance(strength, (int, float)) or isinstance(strength, bool)
+                or not math.isfinite(strength) or not isinstance(ins.get("lora_name"), str)
+                or not ins["lora_name"].strip()):
             raise ValueError(f"unresolved active LoRA at {nid}")
-        if clip is not None and (not isinstance(clip, (int, float)) or isinstance(clip, bool)):
+        if kind == "LoraLoader" and (not isinstance(clip, (int, float))
+                                      or isinstance(clip, bool) or not math.isfinite(clip)):
             raise ValueError(f"unresolved LoRA CLIP strength at {nid}")
         if strength != 0 or (clip is not None and clip != 0):
             entries.append((ins["lora_name"], float(strength), clip))

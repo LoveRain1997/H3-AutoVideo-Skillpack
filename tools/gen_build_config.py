@@ -302,6 +302,10 @@ def tela_video_map(facts: dict) -> dict:
         out["audio_input"] = {"node": facts["node_id"], "field": "ref_audio_0"}
     if any(k.startswith("ref_video_") for k in inputs):
         out["video_input"] = {"node": facts["node_id"], "field": "ref_video_0"}
+    # Native Ref2VA timecode pins must be available in the ordinary config
+    # path as well as the per-mode template compiler. No invented slot.
+    if "pins" in inputs:
+        out["pins"] = {"node": facts["node_id"], "field": "pins", "source": "pins"}
     return out
 
 
