@@ -537,10 +537,9 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
     stated, and each verdict is PASS.  It never scores the audit or scans
     camera words.
 
-    上面这些验的是**回执的格式**。真正会掉质量的是“跳过步骤却照样 PASS”，
-    所以在根目录与路线已知时再核一遍步骤台账（tools/prompt_audit_ledger.py）：
-    台账写了 DONE 的必读文件，必须在 reading-receipt.json 里是全文覆盖。
-    没有台账只报 note，旧回执仍可交付；写了台账就按台账对账。
+    结构和当前提示词集合摘要不能证明审核实际发生。v2 另核对阶段来源，
+    不要求自填 DONE 台账；v1 继续按原全文合同核对台账。
+    语义审核范围、问题、修复和证据由实际独立审核记录承担。
     """
     try:
         text = path.read_text(encoding="utf-8")
