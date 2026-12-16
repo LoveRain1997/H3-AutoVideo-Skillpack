@@ -172,6 +172,14 @@ def query_scope(info, requested=None, *, require_declared=False):
     return requested or declared
 
 
+def specialist_details(route, parent, policy=None):
+    """The existing reading contract owns the specialist's applicable detail files."""
+    if policy is None:
+        policy = load_contract().get("progressive", {})
+    return [row["path"] for row in policy.get("detail_sources", {}).get(parent, [])
+            if not row.get("routes") or route in row["routes"]]
+
+
 def reading_plan(root, route, stage, scope=None):
     files = [item for item in required_files(route) if not item.get("legacy_only")]
     if not files or stage not in STAGES:
@@ -191,6 +199,17 @@ def reading_plan(root, route, stage, scope=None):
     stages["preflight"].update(platforms.values())
     stages["build"].update(platforms.values())
     stages["capability"].update(platforms.values())
+    detail_parents = {}
+    for parent in policy.get("detail_sources", {}):
+        parent_stages = [key for key, paths in stages.items() if parent in paths]
+        if not parent_stages:
+            continue
+        for rel in specialist_details(route, parent, policy):
+            if rel in detail_parents or any(rel in paths for paths in stages.values()):
+                raise ValueError(f"duplicate detail source: {rel}")
+            detail_parents[rel] = parent
+            for key in parent_stages:
+                stages[key].add(rel)
     by_path = {item["path"]: item["why"] for item in files}
     for rel in sorted(set().union(*stages.values())):
         if rel not in by_path:
@@ -201,12 +220,17 @@ def reading_plan(root, route, stage, scope=None):
     for rel, why in by_path.items():
         applicable = [key for key in STAGES if rel in stages[key]]
         record = {"path": rel, "why": why, "stages": applicable}
+        if rel in detail_parents:
+            record["detail_for"] = detail_parents[rel]
+            record["why"] = "专业原文：按实际任务读取适用条款"
         if rel in platforms.values() and platform["engine"] != "unknown" and rel != platforms[platform["engine"]]:
             bucket = "excluded"
         elif scope == "design_only" and stage == "prompts":
             bucket = "deferred"
         elif scope in ("design_only", "prompts") and set(applicable) <= {"capability", "build", "preflight"}:
             bucket = "deferred"
+        elif rel in detail_parents:
+            bucket = "on_demand" if stage in applicable else "deferred"
         elif rel in policy.get("on_demand", []):
             bucket = "on_demand"
         else:
@@ -293,16 +317,21 @@ def stage_record(root, route, stage, readings=None):
     plan = reading_plan(root, route, stage)
     if plan["scope_reasons"]:
         raise ValueError("Resolve project delivery_scope declarations: " + "; ".join(plan["scope_reasons"]))
-    entries = []
-    for item in plan["current"]:
+    entries, details = [], []
+    for item in plan["current"] + [row for row in plan["on_demand"] if row.get("detail_for")]:
         path = (REPO / item["path"]).resolve()
         path.relative_to(REPO.resolve())
         data, lines = _normalized(path)
         entry = {"path": item["path"], "sha256": _sha(data), "total_lines": lines}
-        entries.append(entry)
-        if readings is not None:
-            readings.append({**entry, "why": item["why"], "text": data.decode("utf8")})
+        if item.get("detail_for"):
+            details.append(entry)
+        else:
+            entries.append(entry)
+            if readings is not None:
+                readings.append({**entry, "why": item["why"], "text": data.decode("utf8")})
     record = {"files": entries}
+    if details:
+        record["detail_sources"] = details
     if stage in ("build", "preflight", "capability"):
         record["engine"] = plan["platform"]["engine"]
     return record

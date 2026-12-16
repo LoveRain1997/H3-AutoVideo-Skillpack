@@ -1520,7 +1520,8 @@ def cmd_reading(a) -> int:
             if a.stage:
                 record = mod.open_stage(root, route, task_type, a.stage, readings=readings, migrate=a.migrate)
                 print(json.dumps({"route": route, "stage": a.stage, "status": "SOURCES_REGISTERED",
-                                  "files": record["files"], "readings": readings}, ensure_ascii=False))
+                                  "files": record["files"], "detail_sources": record.get("detail_sources", []),
+                                  "readings": readings}, ensure_ascii=False))
                 return 0
             path = root / mod.RECEIPT_REL
             if not a.migrate and path.exists() and _gate_load_json(path).get("schema_version") == mod.STAGED_SCHEMA:

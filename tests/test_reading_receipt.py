@@ -374,3 +374,33 @@ def test_task_next_requests_scope_before_reading(tmp_path, declared):
     assert doc["action"] == "DECLARE_SCOPE" and doc["stage"] == "intake"
     assert doc["declared_scope"] == (declared or "unknown")
     assert not (tmp_path / rr.RECEIPT_REL).exists() and p.read_bytes() == before
+
+
+@pytest.mark.parametrize("route", ["dance", "drama", "motion_transfer"])
+def test_split_specialist_sources_are_bound_without_full_injection(tmp_path, route):
+    parent = "skills/h3-multimodal-prompt/SKILL.md"
+    paths = rr.specialist_details(route, parent)
+    assert len(paths) == (6 if route == "motion_transfer" else 5)
+    design = rr.reading_plan(tmp_path, route, "design")
+    assert set(paths).isdisjoint(row["path"] for row in design["on_demand"])
+    plan = rr.reading_plan(tmp_path, route, "prompts")
+    assert parent in {row["path"] for row in plan["current"]}
+    assert set(paths) == {row["path"] for row in plan["on_demand"] if row.get("detail_for") == parent}
+    assert set(paths).isdisjoint(row["path"] for row in plan["current"])
+    assert set(paths) <= {row["path"] for row in rr.required_files(route)}
+    for path in paths:
+        assert rr.reading_page(plan, path, max_lines=1)["text"]
+    readings = []
+    record = rr.stage_record(tmp_path, route, "prompts", readings)
+    assert {row["path"] for row in record["detail_sources"]} == set(paths)
+    assert set(paths).isdisjoint(row["path"] for row in readings)
+    task = rr.detect_task_type(tmp_path, route)
+    for stage in rr.STAGES[:3]:
+        rr.open_stage(tmp_path, route, task, stage)
+    assert not rr.verify_receipt(tmp_path, route, stage="prompts")
+    receipt = tmp_path / rr.RECEIPT_REL
+    doc = json.loads(receipt.read_text(encoding="utf8"))
+    doc["stages"]["prompts"]["detail_sources"][0]["sha256"] = "0" * 64
+    receipt.write_text(json.dumps(doc), encoding="utf8")
+    assert any(e["code"] == "E_READING_STAGE_STALE"
+               for e in rr.verify_receipt(tmp_path, route, stage="prompts"))

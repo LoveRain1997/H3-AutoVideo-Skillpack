@@ -42,6 +42,36 @@
           "why": "H3 六段式与参考槽"
         },
         {
+          "path": "skills/h3-multimodal-prompt/references/foundations.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/modes-and-references.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/timeline.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/dance.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/drama.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
           "path": "skills/reference-mapper/SKILL.md",
           "why": "参考权责与生效范围"
         },
@@ -111,6 +141,36 @@
           "why": "H3 六段式与参考槽"
         },
         {
+          "path": "skills/h3-multimodal-prompt/references/foundations.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/modes-and-references.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/timeline.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/dance.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/drama.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
           "path": "skills/python-script-generator/SKILL.md",
           "why": "构建/执行配置的合法写法"
         },
@@ -158,6 +218,36 @@
         {
           "path": "skills/h3-multimodal-prompt/SKILL.md",
           "why": "H3 六段式与参考槽"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/foundations.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/modes-and-references.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/timeline.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/dance.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/drama.md",
+          "why": "v1 全文兼容：H3 原章节；v2 按阶段查阅",
+          "legacy_only": true
         },
         {
           "path": "skills/python-script-generator/SKILL.md",
@@ -226,6 +316,36 @@
     },
     "on_demand": [
       "references/source-library/dance-motion-chain-h3-Rev1.14.md"
-    ]
+    ],
+    "detail_sources": {
+      "skills/h3-multimodal-prompt/SKILL.md": [
+        {
+          "path": "skills/h3-multimodal-prompt/references/foundations.md"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/modes-and-references.md"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/timeline.md"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/dance.md",
+          "routes": [
+            "dance",
+            "motion_transfer"
+          ]
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/sound-and-language.md"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/drama.md",
+          "routes": [
+            "drama",
+            "motion_transfer"
+          ]
+        }
+      ]
+    }
   }
 }
