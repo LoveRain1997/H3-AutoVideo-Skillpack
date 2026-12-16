@@ -442,6 +442,26 @@ class RetryGateSemanticsTests(unittest.TestCase):
         self.assertIn("INTERACTIVE_RUN = not noninteractive", src)
 
 
+class VideoReuseProvenanceTests(unittest.TestCase):
+    def _run_existing(self, entry):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "S01.mp4"
+            target.write_bytes(b"x" * 600)
+            st = _StubState(entry)
+            st.data["scene:S01"] = dict(entry)
+            return run_all.run_one("scene:S01", graph=GRAPH, mapping={}, client=_StubClient(),
+                                   state=st, fingerprint="fp", target=target,
+                                   prompt="p", seed=1, seconds=1, refs=[])
+
+    def test_untracked_video_is_not_silently_reused(self):
+        with self.assertRaisesRegex(RuntimeError, "没有生成来源指纹"):
+            self._run_existing({})
+
+    def test_matching_completed_video_can_be_reused(self):
+        self._run_existing({"fingerprint": "fp", "status": "completed"})
+        self.assertTrue(run_all.LAST_RUN_SKIPPED)
+
+
 class ReferenceSlotBinding(unittest.TestCase):
     """参考图只能按显式 mapping 灌槽，绝不按 LoadImage 遍历序猜。"""
 
