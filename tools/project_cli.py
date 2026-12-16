@@ -2003,6 +2003,16 @@ def cmd_task_next(args, project: Path) -> int:
     plan = reading.reading_plan(project, route, stage, scope)
     doc["platform"] = plan["platform"]
     doc["materials"] = reading.required_files(route) if legacy else plan["current"]
+    if not legacy:
+        doc["reference_materials"] = plan["on_demand"]
+    if stage == "capability":
+        doc["decision_context"] = {
+            "command": f'python scripts/h3av.py capability context --project "{project}"',
+            "per_job": "Add --job JOB_ID; review every actual Job, then decisions-check.",
+            "prerequisites": ["authoritative Job plan", "locked engine", "draft task/build-config.json",
+                              "task/capability-requests.json"],
+            "note": "Read-only projection, not execution authorization. Full resolve/discover/check remain required."
+        }
     doc["required_outputs"] = {
         "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
         "prompts": [cli.GATE_PROMPT_PATTERN[route], "task/prompt-audit.md"],
@@ -2014,6 +2024,10 @@ def cmd_task_next(args, project: Path) -> int:
              "已核对 " + (", ".join(doc["verified"]) or "无"),
              "阶段产物 " + ", ".join(doc["required_outputs"])]
     lines.extend(f"  {item['path']} · {item.get('why', '')}" for item in doc["materials"])
+    if doc.get("reference_materials"):
+        lines.append(f"  按需原文 {len(doc['reference_materials'])} 项；reading plan / page 查阅")
+    if doc.get("decision_context"):
+        lines.append("  决策总览 " + doc["decision_context"]["command"])
     lines.extend(f"  {issue['code']} · {issue['reason']} · {issue['action']}" for issue in doc["issues"])
     lines.extend(doc.get("hints", []))
     emit(args, doc, lines)

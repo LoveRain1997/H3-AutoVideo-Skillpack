@@ -69,13 +69,13 @@ reading verify --project P --stage design
 
 ## 执行权限和能力选择
 
-用 `capability context --project P --job Job编号` 查绑定、候选和依赖。可附 `--platform-report 路径` 读取匹配的 platform --out 快照。缺快照为 unknown，执行前须复核。
+先在整体设计及真实 Job 计划基础上，准备锁定引擎、草案 build-config 和能力请求。用 `capability context --project P` 查看全部 Job 与跨 Job 阻塞；再逐个加 `--job Job编号` 比较实际绑定、候选和依赖。所有 Job 必须覆盖，使用同一最新 discovery_sha256；其它模式/拒绝候选的摘要用于定位完整 inventory，不能直接改模式。可附 `--platform-report 路径` 读取匹配的 platform --out 快照。缺快照为 unknown，执行前须复核。context 是只读投影，不代替完整 discover/resolve/decisions-check。
 
 > **视频执行强制决策门（DICI P0）**：dance/drama/motion_transfer 在整体导演设计后、实际构建前，必须按 [core/abstraction/README.md](core/abstraction/README.md#mandatory-video-decision-loop-dici-p0) 运行 capability discover、resolve、decisions-check，逐 Job 审查工作流、模型、采样、参考、音频、连续性、LoRA、后处理。禁止跳过、凭节点名称推断能力、伪造授权或拿旧解析结果继续执行。build 生成能力执行回执，run 校验回执。纯设计与提示词不要求执行回执。准备真实生成时，在草案能力发现后必须运行 `capability platform --project PROJECT`（CF 可指定 `--base-url`），筛选当前目标环境的可行组合；blocked 修复或重新选择，unknown 不得宣称已可运行。不准因此改变锁定引擎、自动下载或降低硬要求。平台报告不替代最终 Runner 检查。在最终技术选择前读取 `references/generation-strategy-guide.md` 与每 Job 的 `strategy_review`，按 `required_comparisons` 在现有 model/sampling 决策轴填写真实候选 ID 与取舍理由；不把未实测的动态/静态画风、步数或 LoRA 名称当视觉证据。
 
 - 先读 `references/model-selection-policy.md`，核对引擎锁和逐 Job 模型计划。模型、Adapter、LoRA、采样与 Sigma 的依赖按实际绑定验证。
-- LoRA 必须按 `LORA_DECISION.md` 查对应资料与授权。素材身份、安装、下载、覆盖和生成授权按用户明确决定执行。无法兑现硬要求时报告缺口与可行替代。
-- ComfyUI 使用用户工作流，按实际 API 图映射。Tela 使用对应模式的模板。按段换工作流须同步改映射。连续性和长镜头按 `references/generation-continuity-policy.md` 及引擎实际能力判断。
+- LoRA 必须在影响提示词的设计阶段按 `LORA_DECISION.md` 查同名资料并获得真实授权，后续能力阶段复核，不把授权拖到出片前。无需 LoRA 时记录真实不使用理由，不扫描无关模型目录。素材身份、安装、下载、覆盖和生成授权按用户明确决定执行。无法兑现硬要求时报告缺口与可行替代。
+- capability 阶段先取生成策略指南和实际 Job 上下文，再按问题回查 DICI、模型、连续性、LoRA 及锁定平台的完整权威条款。详细资料按需加载不减少必须完成的八轴及候选比较。ComfyUI 使用用户工作流或真实包内派生图，按实际 API 图映射。Tela 使用对应模式的模板。按段换工作流须同步改映射。连续性和长镜头按 `references/generation-continuity-policy.md` 及引擎实际能力判断。
 - 用 `config generate P --write` 生成配置，保持工程模板原样。用 `build --project P` 编译，`check --project P --stage build` 核对。仅预检用 `run --project P --preflight-only`。
 - 用 `params show --project P --job S01` 核对值、来源及实际工作流。修改先用 `config set P 参数名 值 --preview`。启动覆盖和操作示例见 `USAGE.md`。
 - 生成前报告实际 API、模型、参考文件、音频、分段、提示词路径，获得明确确认后才能用 `project run P`。已编译工程可加 --generate-only。

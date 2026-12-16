@@ -211,7 +211,9 @@ def reading_plan(root, route, stage, scope=None):
     stages = {key: set(policy.get("stages", {}).get(key, [])) for key in STAGES}
     assigned = set().union(*stages.values(), platforms.values())
     stages["design"] = {item["path"] for item in files if item["path"] not in assigned}
-    stages["design"].update(("core/quality/whole-work-first.md", "skills/reference-mapper/SKILL.md", "USER_INPUT_GUIDE.md"))
+    stages["design"].update(("core/quality/whole-work-first.md", "skills/reference-mapper/SKILL.md",
+                             "USER_INPUT_GUIDE.md", "LORA_DECISION.md",
+                             "references/generation-continuity-policy.md"))
     stages["preflight"].update(platforms.values())
     stages["build"].update(platforms.values())
     stages["capability"].update(platforms.values())
