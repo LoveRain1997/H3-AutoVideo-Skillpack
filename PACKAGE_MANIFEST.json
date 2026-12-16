@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 771,
+  "file_count": 786,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -382,8 +382,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 11932,
-      "sha256": "283eca4300c6b48f49d486479852f0f9e7377ff2d4608d10688942072109dd27"
+      "bytes": 17579,
+      "sha256": "d61ce5c4773d3dcbf5675459fdf82fd735565e823d814ebecd4381fcd87f8c5b"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 21695,
-      "sha256": "e0fc0bb11491ebcb8febc011d39440b6c8ad41f57b3ce7f65202d15632e56c6f"
+      "bytes": 22737,
+      "sha256": "df205862d5dde0813d360107ce4811df453cd2915b82c456202184e10d7dc675"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1742,13 +1742,38 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 19445,
-      "sha256": "17c28bfcbf349c74c56f3317a749629e772280b49cec7bd8d54d8b69a9dfb883"
+      "bytes": 3354,
+      "sha256": "d2caf9939ab32856d5ca58280f3dfd56cf029b6e2c581e1d7527ac1c6de606c7"
+    },
+    {
+      "path": "skills/dance-choreography/references/composition-workflow.md",
+      "bytes": 11729,
+      "sha256": "bb8fe65dad6bbb98f6420cb707fc19a105d0329f84096939af575bf73abe9315"
+    },
+    {
+      "path": "skills/dance-choreography/references/movement-and-continuity.md",
+      "bytes": 7589,
+      "sha256": "9f466e515be7095081794ef7ec733f369170dc10eb0a7d08e80256e16db97886"
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 34737,
-      "sha256": "8b54844f8551048452774e47d3dabe6a0ba90b1564231ad9c53dc5e3bc2f57ca"
+      "bytes": 4767,
+      "sha256": "4f299c4e855b4efbd1d25d93aee8bb351a4a2f8ba307da3380e6618e7a023f70"
+    },
+    {
+      "path": "skills/dance-director/references/deliverables.md",
+      "bytes": 5266,
+      "sha256": "4e3edf59edbdd6e7bf7193da261ed6c82d1f50815612aacb7789d425f039c1df"
+    },
+    {
+      "path": "skills/dance-director/references/directing-and-continuity.md",
+      "bytes": 21594,
+      "sha256": "1bf6e3d8812ccd8123e3c60698a7831a19d7690c2f781f8e86d43a6b21f37b46"
+    },
+    {
+      "path": "skills/dance-director/references/whole-work.md",
+      "bytes": 7287,
+      "sha256": "e5cd5963ffadc555301945bb0c3d65c8d0c0b4dae6e641676072873be558ab93"
     },
     {
       "path": "skills/dance-director/reviews/README.md",
@@ -1757,13 +1782,28 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 38175,
-      "sha256": "669db136cb9e7c697549afe8c705b1070b6e650b20163516f785cce9672fc3c8"
+      "bytes": 4842,
+      "sha256": "21434d0761a77a67a86505aec506c4fc6c6593b0e3313de7c08d0f0662641c9d"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
       "bytes": 18074,
       "sha256": "b02af15abcaeaf8073e919abfd788d0459d052352c582103d62b1b7b73aa2df5"
+    },
+    {
+      "path": "skills/drama-director/references/delivery-and-review.md",
+      "bytes": 7958,
+      "sha256": "89a53a90e38969b75836d77135b5ab34af0b9822b5f37184b5a6cdbc107127ad"
+    },
+    {
+      "path": "skills/drama-director/references/dramatic-design.md",
+      "bytes": 13936,
+      "sha256": "14fef4b72e78a249977a97098376cb50ebdd9a72504fe30d025f3f99b93e6128"
+    },
+    {
+      "path": "skills/drama-director/references/episode-workflow.md",
+      "bytes": 14321,
+      "sha256": "9a04b72c621370f632123282bf9acfb28380f94f06fd54c06b569d3c86d83272"
     },
     {
       "path": "skills/drama-director/references/public-source-index.md",
@@ -1842,8 +1882,18 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 18899,
-      "sha256": "85d005b8af466535535d555eca9a68375c7b97cd19ea7fd985e3a437cc39e63f"
+      "bytes": 3330,
+      "sha256": "80734c9944c729260f6ba0954cc4a33504c45cae133aa7ce6ceed642e777ffc6"
+    },
+    {
+      "path": "skills/h3-camera-director/references/trajectory-and-review.md",
+      "bytes": 6773,
+      "sha256": "579b7297e1f5b48343b0b5e2d18354bc3d8b8de204474cc9a48f1abcd74c208c"
+    },
+    {
+      "path": "skills/h3-camera-director/references/viewpoint-and-coverage.md",
+      "bytes": 11674,
+      "sha256": "af6cdfc50d2dc09213ffee46550c2e50db12c1823e25fd714931cd6b1d2b2a6d"
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
@@ -1887,8 +1937,18 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 23021,
-      "sha256": "48b462ac71dab1b9d754c29111fd72364f7dbc814641d96c51054a2c61d4c807"
+      "bytes": 3795,
+      "sha256": "3c53f0904aa565dfff85d549e68bb641ee81c29e82ec4718800f1a6d835a9af6"
+    },
+    {
+      "path": "skills/intent-router/references/engine-and-model.md",
+      "bytes": 6122,
+      "sha256": "fbb2629052ca534006e36148983a794a0be5ade09b4df7fbb6582bdb120b89d7"
+    },
+    {
+      "path": "skills/intent-router/references/routing-and-interaction.md",
+      "bytes": 16822,
+      "sha256": "924f11d38742b5034fc7a0808a7d51df026663c6f0cccb88a29b0c77b9a7c4c6"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -1957,8 +2017,23 @@
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
-      "bytes": 34153,
-      "sha256": "4f8fd020d046e28924773d7a9f4b0104af7950582cd1561a920b0e7d025957ad"
+      "bytes": 4268,
+      "sha256": "2fbc17533310ac970669a9f39de448537d922a1c4185dde48d847bef40486a2c"
+    },
+    {
+      "path": "skills/reference-mapper/references/authority-and-asset-states.md",
+      "bytes": 19610,
+      "sha256": "3694f21341ace0bf9ac3bf5891709219dc7cf0a12208ab5c1f6bc481a69217f1"
+    },
+    {
+      "path": "skills/reference-mapper/references/binding-and-delivery.md",
+      "bytes": 7530,
+      "sha256": "464465f44089615052ef0f10ff4040fac95efc35fadc34d5a684a2211308449a"
+    },
+    {
+      "path": "skills/reference-mapper/references/multi-person.md",
+      "bytes": 6542,
+      "sha256": "bb30fa12c3153988dbad381a6b7bdd7abe800325150da275ea04c5bf51a17d93"
     },
     {
       "path": "skills/story-developer/SKILL.md",
