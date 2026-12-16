@@ -869,7 +869,65 @@ def _collect_text(p: Path, limit: int = 40) -> list[str]:
     return out
 
 
+def _motion_search(terms, limit, neighbors):
+    """Locate canonical passages without opening any user-registered directories."""
+    import reading_receipt as rr
+    source = "references/source-library/dance-motion-chain-h3-Rev1.14.md"
+    catalog = read_json(REPO / "dance-quality-system/catalogs/provenance.json")
+    entries = {**catalog["motion-catalog.md"], **catalog["motion-catalog.k.md"]}
+    data, _ = rr._normalized(REPO / source)
+    lines = data.splitlines(keepends=True)
+    ranges = {}
+    for row in rr._outline(lines):
+        span, heading = row.decode().split(" ", 1)
+        match = re.match(r"### (\S+)\s", heading)
+        if match and match[1] in entries:
+            key = match[1]
+            if key in ranges:
+                raise ValueError(f"duplicate motion anchor: {key}")
+            ranges[key] = tuple(map(int, span.split("-")))
+    if ranges.keys() != entries.keys():
+        raise ValueError("motion catalog and source headings disagree")
+    keys = list(ranges)
+    hits = []
+    queries = [term.strip().casefold() for term in terms if term.strip()]
+    for i, key in enumerate(keys):
+        start, end = ranges[key]
+        body = b"".join(lines[start-1:end]).decode()
+        name = entries[key]["name"]
+        score = 0
+        for term in queries:
+            if re.fullmatch(r"[a-z]\d+", term):
+                score += 10 if key.casefold() == term else 0
+            elif term in name.casefold():
+                score += 2
+            elif term in body.casefold():
+                score += 1
+        if score:
+            hits.append((-score, i))
+    results = []
+    for _, i in sorted(hits)[:limit]:
+        key = keys[i]
+        start, end = ranges[key]
+        results.append({"id": key, "name": entries[key]["name"], "heading_line": start,
+                        "end_line": end, "excerpt": b"".join(lines[start-1:end]).decode()[:320],
+                        "related": [k for k in keys[max(i-neighbors, 0):i+neighbors+1]
+                                    if k != key and k[0] == key[0]]})
+    return {"source": source, "sha256": rr._sha(data), "total": len(hits), "results": results,
+            "next": "reading page --project P --stage design --path " + source +
+                    " --start HEADING_LINE --end END_LINE" if results else "未命中，请更换编号或检索词"}
+
+
 def cmd_knowledge_search(a) -> int:
+    if getattr(a, "motion", False):
+        try:
+            if not 1 <= a.limit <= 50:
+                raise ValueError("motion limit must be 1..50")
+            print(json.dumps(_motion_search(a.terms, a.limit, a.neighbors), ensure_ascii=False))
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            print(f"motion search: {exc}", file=sys.stderr)
+            return 2
+        return 0
     km = read_json(KNOWLEDGE_MANIFEST) or {}
     hits = 0
     for s in km.get("sources") or []:
@@ -1794,6 +1852,8 @@ def main() -> int:
     kr.add_argument("--priority", type=int, default=100)
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
     ks.add_argument("--limit", type=int, default=20)
+    ks.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
+    ks.add_argument("--neighbors", type=int, choices=range(4), default=1, help="同章相邻动作数量")
     ksub.add_parser("verify")
 
     tp = sub.add_parser("tela", help="Tela 能力位与依赖（check 只读；setup ensure 可下载官方底模）")

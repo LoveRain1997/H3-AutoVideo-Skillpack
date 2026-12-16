@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 15131,
-      "sha256": "52e1a3bf3c1143b38ab79cfdb656b8e98ef6180c03be7a70e855a0ba0eafeb04"
+      "bytes": 15626,
+      "sha256": "7174b17126c589cce926300dc8e04c34a3aef2e3a4efa88d0d44a736e673b045"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1682,8 +1682,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 94035,
-      "sha256": "08d1f97c51b70851ae939d5c3565b2befd6400237c460e77cfb9fe9a0602f11c"
+      "bytes": 96990,
+      "sha256": "cee3372a1da2ba3f16977d329c8c341405c6440f0e8e9bf481a71b9a6e69d4fb"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1742,8 +1742,8 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 19279,
-      "sha256": "47f4414377d85893d713b15e7c1a84bee0430d30f2b70e453939d485691db8d2"
+      "bytes": 19526,
+      "sha256": "735d60327f9dda48736ef76776820dee20bbe9b9521c1c5473d1b2c35631fa0c"
     },
     {
       "path": "skills/dance-director/SKILL.md",
@@ -2702,8 +2702,8 @@
     },
     {
       "path": "tests/test_reading_receipt.py",
-      "bytes": 14362,
-      "sha256": "7b4a9846df249aa0b6405c910b60d5c5b5520d7363e28d29305ca02c281d0ca5"
+      "bytes": 15437,
+      "sha256": "b01557c13827a0ba5affd96d382afc9217d48fc3b4333f94f3580cf1ba413dcb"
     },
     {
       "path": "tests/test_reference_crop.py",

@@ -18,6 +18,8 @@ description: Compose a complete H3 dance from the full motion library, the music
 
 > 三条边界（2026-12-11 修订）：创作阶段只读知识、自由推演，脚本不参与创意与艺术判断；设计/提示词阶段交付边界必须经唯一公开入口 `python scripts/h3av.py check` 做确定性检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；实际执行另走 `h3av run` 的执行前门禁。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
+v2 检索示例：`python scripts/h3av.py knowledge search --motion A1 --neighbors 2 --limit 3`。也可使用动作描述。用 related 编号扩展，按 heading_line 和 end_line 回读原文。未命中时调整描述或明确标注原创。
+
 ## 顶层原则
 
 > **动作库是 AI 的完整创作知识库，不是动作白名单、预选菜单或编舞模板。AI 必须结合本次全部创作物料，在整体舞蹈创作过程中自主理解、调用、改编、组合和创造动作。动作选用与编舞属于同一个迭代过程，不设置独立的预选阶段。动作编号只用于知识溯源，不应成为编舞的组织单位或创作目标。**
