@@ -1945,7 +1945,17 @@ def cmd_task_next(args, project: Path) -> int:
         emit(args, doc, ["先确认业务路线，见 skills/intent-router/SKILL.md"])
         return 0
 
-    scope = args.scope or reading.reading_plan(project, route, "intake")["delivery_scope"]
+    scope_info = reading.delivery_scope(project)
+    doc["declared_scope"] = scope_info["scope"]
+    try:
+        scope = reading.query_scope(scope_info, args.scope, require_declared=True)
+    except ValueError as exc:
+        doc.update(action="DECLARE_SCOPE", stage="intake", delivery_scope=scope_info["scope"],
+                   requested_scope=args.scope, scope_declarations=scope_info["declarations"],
+                   issues=[{"code": "E_DELIVERY_SCOPE_CONFLICT", "reason": str(exc),
+                            "action": "Confirm the requested deliverable with the user and reconcile existing project declarations; scope is not generation authorization."}])
+        emit(args, doc, [str(exc)])
+        return 0
     stop = {"design_only": "design", "prompts": "prompts", "build": "build", "generate": "preflight"}
     doc["delivery_scope"] = scope
     receipt = read_json(project / reading.RECEIPT_REL, {}) or {}
@@ -1962,9 +1972,6 @@ def cmd_task_next(args, project: Path) -> int:
             doc.update(action="READ", issues=issues)
             break
         if stage == "intake":
-            if scope not in stop:
-                doc.update(action="DECLARE_SCOPE")
-                break
             continue
         if stage == "capability":
             issues = cli.capability_gate(project)
