@@ -1338,11 +1338,10 @@ def _gate_scaffold_check(root: Path):
 
 
 def _gate_reading_check(root: Path, route: str, stage: str) -> list[dict]:
-    """必读 Skill / 知识库的机器回执；prose 不能替代。
+    """Verify source identity, not comprehension or artistic application.
 
-    在 design、prompts、build 和 preflight 复核。回执由
-    h3av reading open 生成，check 每次重新哈希当前文件；文件变了、只登记
-    片段、或者干脆没有回执，都不能 PASS。
+    v2 checks accumulated stage sources; v1 preserves whole-file coverage.
+    Every independent check recomputes current hashes.
     """
     if route not in ("dance", "drama", "motion_transfer"):
         return []
@@ -2110,12 +2109,12 @@ def main() -> int:
             query.add_argument("--outline", action="store_true", help="分页列出标题及原文起止行")
             query.add_argument("--cursor")
         query.set_defaults(fn=cmd_reading)
-    rdo = rdsub.add_parser("open", help="读取合同内全部必读文件并写 task/reading-receipt.json")
+    rdo = rdsub.add_parser("open", help="登记当前阶段来源；无 --stage 为 v1 兼容全文合同")
     rdo.add_argument("--project", default=".", help="项目根目录")
     rdo.add_argument("--route", choices=GATE_ROUTES, default=None)
     rdo.add_argument("--task-type", default=None)
     rdo.add_argument("--json", action="store_true")
-    rdo.add_argument("--content", action="store_true", help="向当前 AI 输出该路线必读正文及用途（JSON）")
+    rdo.add_argument("--content", action="store_true", help="输出当前阶段核心正文；v1 为旧全文正文（JSON）")
     rdo.add_argument("--stage", choices=reading_receipt.STAGES)
     rdo.add_argument("--migrate", action="store_true", help="显式重建不同版本的回执，不继承既有覆盖")
     rdo.set_defaults(fn=cmd_reading)

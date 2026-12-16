@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 43703,
-      "sha256": "5683461955312ceae17a6bf11f47393b9980776ef36b23232d230bf13f5d0785"
+      "bytes": 43864,
+      "sha256": "e38e2e78d598fd75c686fd7e6852eb315b314a5fe00c2b66dee56ae277bb78ea"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 22543,
-      "sha256": "90866bfff660e30fa5a1c215c26cc17447e17919510b660a1d7844eb219bfad4"
+      "bytes": 22582,
+      "sha256": "ece6f7405c5822168b3013e1f53651e03eef5646b23497401810a176786532c4"
     },
     {
       "path": "GALGAME_MODE.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL_OPERATIONS.md",
-      "bytes": 26121,
-      "sha256": "2010084483924b94ab03a8d56eb8201dc8d7e345b7c369692f5bc71e0474e680"
+      "bytes": 26182,
+      "sha256": "94fb085e6421a6552af3af873c02a1eb278aa3d836bf80e3a223a69d5bb22d4d"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 27093,
-      "sha256": "3523dc1db2f3a6e4d18a54966d78d635fb0715ee6125b3063f36d381874384ea"
+      "bytes": 27947,
+      "sha256": "996934e69dca0a24a9a7346ff02b8f8b6c40a332f7b15b42adc5147af9d63583"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1682,8 +1682,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 105619,
-      "sha256": "43e264c3720f9371c6b05a5970cc7c50a825efa155189a062e28001e94531c25"
+      "bytes": 105537,
+      "sha256": "2ccdb5086839be31b7e8f68ec2ae64648c1973cb767b866d2f14af69cfa2a547"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -3872,8 +3872,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 119203,
-      "sha256": "d994bb8c5eb5aae6749bfaa999a7fdffe20003d431d746af2c393762a0c11785"
+      "bytes": 119414,
+      "sha256": "ef46c56c9528ffb7eb8926b59057d5c46fb77a9e117def050dc225a25d1a791c"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3892,8 +3892,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 24845,
-      "sha256": "5771ff3ae99e8ca05ed8076ec25d0d9807844e60e4173c47ab853ed2b9c30905"
+      "bytes": 25802,
+      "sha256": "035dc1a3be09a11114aa483b27050cac18e69d6b20902a603a42ffc148d0dcc6"
     },
     {
       "path": "tools/review_receipt.py",

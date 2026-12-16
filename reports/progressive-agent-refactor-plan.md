@@ -96,3 +96,5 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - R7-01：Windows/Shell DSH 安装统一到现有 h3av install-dsh，发现所有子 Skill，复制核心及本地 references，根和子 Skill 均记录同一权威源仓库；全批预检冲突，保留用户文件并非零退出，不把旧版未更新当安装成功。来源诊断优先识别真正根入口（包括源仓库目录不同名）。README、USAGE、SKILL_OPERATIONS、FIXED_PIPELINE、HOST_ADAPTERS 修复旧全文启动、失效章节、固定提问和 DICI 硬需求降级等冲突。没有删除旧版兼容合同，不引入 GUI 或新的项目状态机。安装只在明确调用时写入用户 DSH 目录。旧副本与用户修改不可区分时须用户备份后重装；未运行真实 Windows/Shell 安装或完整回归，测试文件按用户要求延期。下一步：继续清理审计代理与历史引用、安装源一致性、最终进度清单；main 不合入。
 
 - R7-02：撤销 v2 强制步骤台账和任意单文件 DONE 代理条件；保留累计 prompts 来源验证、实际产物检查、完整提示词集合 SHA256、G1/G2/G3 及明确 NOT_YET_RUN 与 PASS 冲突拦截。已有审核正文记录真实批次覆盖、应用依据、修复与独立复核，不另加台账或固定词判定。旧 v1 严格/非严格台账逻辑原样保留，require_prompt_ledger 仅为 v1 兼容。模板、项目脚手架提示和公共规范同步。不能由脚本证明 AI 真正完成了语义审核；仍需实际独立调用及 R6 行为评估。未修改测试文件或运行完整回归。main 不合入。
+
+- R7-03/04：修复公共操作指南中 intent-router、reference-mapper、dance-director、H3 prompt、Galgame 已迁移章节的引用；更新 reading help、缺失/合同过期恢复提示。verify_stages 在一次累计校验内对同一实际来源文件只计算一次规范化哈希及行数，不持久化、不跨命令、不改变回执字段或比较规则。task next 的 design/prompts/build/preflight 复用 check 内的阅读验证，不先再执行一次相同校验；intake/capability 保留直接验证，读取失败仍返回 READ 和真实问题。独立 check、build、run 与低层交付合同仍各自验证，未撤掉独立入口防护。未测性能、未完成全仓历史链接扫描及完整回归；测试文件延期，main 不合入。下一步 R7-05/06：复核核心能力和实际入口、迁移与恢复边界。

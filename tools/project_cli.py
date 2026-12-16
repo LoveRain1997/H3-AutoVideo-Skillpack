@@ -1964,14 +1964,13 @@ def cmd_task_next(args, project: Path) -> int:
     doc["reading_mode"] = "legacy" if legacy else "staged"
     for stage in reading.STAGES:
         doc["stage"] = stage
-        issues = cli._gate_reading_check(project, route, stage)
-        if issues:
-            if not legacy:
-                for issue in issues:
-                    if issue["code"] == "E_READING_RECEIPT_MISSING":
-                        issue["action"] = f'python scripts/h3av.py reading open --project "{project}" --stage intake'
-            doc.update(action="READ", issues=issues)
-            break
+        # check already verifies reading for design/prompts/build/preflight.
+        # Intake and capability do not call check and must verify explicitly.
+        if stage in ("intake", "capability"):
+            issues = cli._gate_reading_check(project, route, stage)
+            if issues:
+                doc.update(action="READ", issues=issues)
+                break
         if stage == "intake":
             continue
         if stage == "capability":
@@ -1988,8 +1987,12 @@ def cmd_task_next(args, project: Path) -> int:
             except ValueError:
                 result = {"status": "NOT_RUN", "hints": [err[-500:]]}
             if code or result.get("status") != "PASS":
-                doc.update(action="REPAIR", issues=result.get("issues") or [],
-                           status=result.get("status"), hints=result.get("hints", []))
+                reported = result.get("issues") or []
+                reading_issues = [issue for issue in reported
+                                  if str(issue.get("code", "")).startswith("E_READING_")]
+                doc.update(action="READ" if reading_issues else "REPAIR",
+                           issues=reported, status=result.get("status"),
+                           hints=result.get("hints", []))
                 break
             if stage == "build":
                 issues = cli.capability_gate(project, runtime=True)
