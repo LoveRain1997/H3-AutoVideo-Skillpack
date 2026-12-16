@@ -82,14 +82,7 @@ ComfyUI 有自带的 **ComfyUI Manager**（菜单里）。两种方式任选：
 | ComfyUI-KJNodes | `ModelPreviewOverrideKJ` / `GetImageRangeFromBatch` / `MiniMaxH3MemoryEfficientSageAttentionPatch` | https://github.com/kijai/ComfyUI-KJNodes.git |
 | rgthree-comfy | `Fast Groups Bypasser (rgthree)` / `Power Lora Loader (rgthree)` / `Seed (rgthree)` / `Image Comparer (rgthree)` | https://github.com/rgthree/rgthree-comfy.git |
 
-默认两份 UI 图使用上面四个插件。外部图按节点追加依赖，未传工作流时不会主动安装下面的扩展。
-
-| 工作流中出现的节点 | 对应插件 |
-|---|---|
-| MiniMaxH3AudioConditioningT8、双采样、SolAttnMiniMax | [H3 Audio T8](https://github.com/T8mars/comfyui-minimax-h3-audio-T8) |
-| MiniMaxH3PromptEnhancerT8、表演和色彩配置 | [H3 Prompt Enhancer T8](https://github.com/T8mars/comfyui-minimax-h3-prompt-enhancer-T8) |
-| CM_FloatToInt | [ComfyMath](https://github.com/evanspearman/ComfyMath) |
-| CR Prompt Text | [Comfyroll](https://github.com/Suzie1/ComfyUI_Comfyroll_CustomNodes) |
+只登记上面四个默认插件。不要为视频工程安装或调用外部提示词改写、增强或优化插件。遇到此类工作流，使用已审核的提示词直通版本。
 
 以下节点全部是 **ComfyUI 核心内置**（`comfy_extras/`），**不要**为此多装插件：
 `MiniMaxH3ReferenceToVideo` / `MiniMaxH3AddGuide`（`nodes_minimax_h3.py`）、`TrimAudioDuration` / `VAEDecodeAudio`（`nodes_audio.py`）、`ComfySwitchNode`（`nodes_logic.py`）、`ResolutionSelector`（`nodes_resolution.py`）、`ManualSigmas` / `BasicScheduler` / `BasicGuider`（`nodes_custom_sampler.py`）、`ComfyMathExpression`（`nodes_math.py`）、`ImageAddNoise`（`nodes_images.py`）、`TextGenerate`（`nodes_replacements.py`）。
