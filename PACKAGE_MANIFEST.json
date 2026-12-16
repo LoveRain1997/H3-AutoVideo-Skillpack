@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 43108,
-      "sha256": "b682b42729252f23378f72aa433b8e12cbc766a6e323b095d2998beefdf1b03b"
+      "bytes": 43258,
+      "sha256": "f7e6845ecfb3b2b0b770ef390bb7630c6b2196658ee66696e63591e8ee19c2aa"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -57,8 +57,8 @@
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
-      "bytes": 11746,
-      "sha256": "3773d1a728adc92163f7fb074a93e2582d7f54ed97124cacd89d861ba1449168"
+      "bytes": 13130,
+      "sha256": "62ba5f0e711a6247b6df11ce27bef666829a142da52eb933e48e1d5d75a5abd5"
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 33569,
-      "sha256": "dc7969db073745f6ec0971e027d0db8671f917bf02f1c8450ea60d8cc3fb4966"
+      "bytes": 33865,
+      "sha256": "d86d289f8b1ee5eb37f2a64454e3fca91a3cee3e22a70f78d8116a005c8e2c79"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1392,8 +1392,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 44265,
-      "sha256": "a6b9b797143b6abab06e8e1813d46cb53a5e95577e499ecf03171f71e9dcfa1e"
+      "bytes": 45021,
+      "sha256": "e1905e72fd258f5ab1d49a8450093193934ff1a95702ad6b77abe8296575d8d2"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 111256,
-      "sha256": "7d2940aaa922389981c1ca80342fbaad91ef271117979a3d82a3e6f27bd9ad57"
+      "bytes": 113432,
+      "sha256": "cd3c94dc765c118a314615944ed4e34cec0fdc2c1045a7ff3c974d3bd71cf3fb"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2327,8 +2327,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 56651,
-      "sha256": "0aefec0dd7de3bdefbe0475cb7ff41e3240c4a364f33740af3d856d48362c6ea"
+      "bytes": 56677,
+      "sha256": "f264be8ee82cff5a133884500339d202a09218bf71902a1fccdae6036d73d458"
     },
     {
       "path": "tools/capability_engine.py",
@@ -2952,8 +2952,8 @@
     },
     {
       "path": "tools/platform_readiness.py",
-      "bytes": 15751,
-      "sha256": "40f6bdfd9663cb3fdd6fcbcfa9c0f125718e81aaa0506cc96fc62cafbd031dc7"
+      "bytes": 16373,
+      "sha256": "841d6dde35fcf4ba3f590ba640506f5c2a7933bb3429d99510ac355104556c15"
     },
     {
       "path": "tools/playback_manager.py",
@@ -3012,8 +3012,8 @@
     },
     {
       "path": "tools/setup_comfyui.py",
-      "bytes": 27495,
-      "sha256": "0c8109e622dc3071d06a918b1ad5b95b6fb8d09df52c0f2ff0c21d42eb49b1fc"
+      "bytes": 34124,
+      "sha256": "c64fa8d7f95f667a300bc04cd0145e98115aef81a437a20e6c92f4a9a76973ef"
     },
     {
       "path": "tools/setup_tela.py",

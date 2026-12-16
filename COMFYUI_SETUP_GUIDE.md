@@ -3,9 +3,20 @@
 > 适用：完全没接触过 ComfyUI 的新手。跟着做一遍就能跑通本包自带的默认工作流。
 > **触发时机**：AI 检测到本机没有 ComfyUI、没有必需插件/模型，或用户说"我不会装/第一次用"时，必须主动引用本文件，按步骤引导，不要只丢一句"请自行安装"。
 > **先确认引擎**：本文件只管 ComfyUI 路线。用户要用 **Tela 引擎**出视频时不要引导他装 ComfyUI——看 `TELA_SETUP_GUIDE.md`（Tela 不需要 ComfyUI、插件和工作流）。怎么判定见 `USER_INPUT_GUIDE.md §0.6`。
-> 随包默认工作流（按路线分）：**舞蹈** `templates/dance-default-workflow/`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`，20GB）；**短剧** `templates/drama-default-workflow/`（UNET `Cobijada_H3_Hybrid...`）。两者均含 Ref2VA + VHS_VideoCombine，界面版+API版齐全。
+> 随包默认工作流（按路线分）：**舞蹈** `templates/dance-default-workflow/`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`，20GB）；**短剧** `templates/drama-default-workflow/`（UNET `Cobijada_H3_Hybrid...`）。两者均含 Ref2VA + VHS_VideoCombine，随包提供 UI 图，API 图按工程派生。
 
 ---
+
+## 已有 ComfyUI，先查工作流用到的插件
+
+```powershell
+python tools/setup_comfyui.py plan --preset plugins --root "D:\ComfyUI_windows_portable" --workflow "templates/drama-default-workflow/工作流-ui.json" --out "plugins-plan.json"
+```
+
+- 将目录换成本机便携版外层目录或包含 `main.py` 的根目录。可重复传入 `--workflow`。预览只读取文件和工具版本，`--out` 保存计划。仅插件模式找不到 ComfyUI 时停止，不下载引擎和模型。
+- UI 图检查编辑器节点、旁路节点和嵌套子图。只看实际提交节点时传 API JSON。未传工作流时列出四个已登记插件。未映射列表包括内置节点，勿按名称猜测下载地址。
+- 「待安装」列出节点、仓库地址和相对 ComfyUI 根目录的安装路径。「目录异常」请先检查空目录、重复目录或缺失的 `__init__.py`，脚本保留现有文件。「文件存在」还需核实节点是否加载。脚本不自动运行插件的安装脚本或 pip。
+- 确认安装范围后才使用预览输出的 apply 命令。改安装目录需重新生成计划。插件有 `requirements.txt` 时先检查其依赖和 ComfyUI 使用的 Python 环境。服务重启后，已有工程用 `python scripts/h3av.py capability platform --project P` 复核。缺节点时查看 `node_hints`，未知来源不会自动下载安装。
 
 ## 自动安装（推荐新手：AI 检测 + 你确认后自动装）
 
@@ -13,7 +24,7 @@
 
 1. **检测**（只读，不下载）：`python tools/setup_comfyui.py plan --preset h3 --unet drama --mirror-hf --out plan.json`
    - 扫描本机 ComfyUI 根目录、插件、`extra_model_paths.yaml` 指向的共享模型目录
-   - 同时检查 Python 3.9+、Git、7-Zip、FFmpeg、aria2c，并列出每个缺失项的官方安装地址
+   - 同时检查 Python 3.9+、Git、7-Zip、FFmpeg、FFprobe、aria2c，并列出每个缺失项的官方安装地址
    - `--unet drama|dance|both` 选择 H3 底模：短剧用 drama（Cobijada），舞蹈用 dance（b25-49），默认两个都列；只做一种业务时选单个可省约 20GB
    - 输出缺什么 + 每项的确切下载地址 + 总大小；新装时给出 ComfyUI 便携包直链与安装目标
 2. **你确认**：AI 把 plan 给你过目，明确问"是否安装这些（约 XX GB）？"——**你没明确说"装"之前，AI 不会下载任何东西**。
@@ -25,7 +36,7 @@
    - 每个模型下载后按预期大小做完整性下限校验；中断后重跑 `apply` 会从断点继续
    - 不自动启动 ComfyUI、不改系统环境
 
-> 安装目标默认是 `~/ComfyUI_windows_portable`（不写死盘符）。想装到 D 盘或指定目录，在 plan 和 apply 都加 `--root D:\ComfyUI_windows_portable`；plan 会把它作为 `install_root` 写进计划，apply 按同一路径解压。Git 是插件安装的硬依赖，缺失时 apply 会直接拒绝并给出安装地址；FFmpeg 缺失只警告，分段仍能出，但成片合并会失败。
+> 安装目标默认是 `~/ComfyUI_windows_portable`（不写死盘符）。想装到 D 盘或指定目录，在 plan 和 apply 都加 `--root D:\ComfyUI_windows_portable`；plan 会把它作为 `install_root` 写进计划，apply 按同一路径解压。仅需克隆缺失插件时要求 Git；FFmpeg 缺失只警告，分段仍能出，但成片合并会失败。
 
 
 ## 第 0 步：判断你该装哪个版本
@@ -67,11 +78,11 @@ ComfyUI 有自带的 **ComfyUI Manager**（菜单里）。两种方式任选：
 | 插件 | 提供的工作流节点 | 仓库地址 |
 |---|---|---|
 | ComfyUI-VideoHelperSuite | `VHS_LoadVideo` / `VHS_VideoCombine` | https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git |
-| ComfyUI-Easy-Use | `easy showAnything` | https://github.com/kcnick328/ComfyUI-Easy-Use.git |
+| ComfyUI-Easy-Use | `easy showAnything` | https://github.com/yolain/ComfyUI-Easy-Use.git |
 | ComfyUI-KJNodes | `ModelPreviewOverrideKJ` / `GetImageRangeFromBatch` / `MiniMaxH3MemoryEfficientSageAttentionPatch` | https://github.com/kijai/ComfyUI-KJNodes.git |
 | rgthree-comfy | `Fast Groups Bypasser (rgthree)` / `Power Lora Loader (rgthree)` / `Seed (rgthree)` / `Image Comparer (rgthree)` | https://github.com/rgthree/rgthree-comfy.git |
 
-**只有这 4 个第三方插件**。以下节点全部是 **ComfyUI 核心内置**（`comfy_extras/`），**不要**为此多装插件：
+**默认两份 UI 图登记这 4 个第三方插件**。以下节点全部是 **ComfyUI 核心内置**（`comfy_extras/`），**不要**为此多装插件：
 `MiniMaxH3ReferenceToVideo` / `MiniMaxH3AddGuide`（`nodes_minimax_h3.py`）、`TrimAudioDuration` / `VAEDecodeAudio`（`nodes_audio.py`）、`ComfySwitchNode`（`nodes_logic.py`）、`ResolutionSelector`（`nodes_resolution.py`）、`ManualSigmas` / `BasicScheduler` / `BasicGuider`（`nodes_custom_sampler.py`）、`ComfyMathExpression`（`nodes_math.py`）、`ImageAddNoise`（`nodes_images.py`）、`TextGenerate`（`nodes_replacements.py`）。
 
 > 教训（2026-12-05 用户纠正）：T8mars 的 audio / prompt-enhancer 插件、ComfyMath 插件**都不需要**——之前 grep 到这些节点名出现在它们的 tests/tools 里是**引用**不是注册，误判了。加载报红先更新 ComfyUI 核心（便携版跑 `update\update_comfyui.bat`）。

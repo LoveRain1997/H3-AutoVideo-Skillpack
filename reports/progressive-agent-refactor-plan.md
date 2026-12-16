@@ -138,3 +138,5 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - Tela 合并质量（b5d3ca9 基线）。runner/run_all.py 对兼容 MP4 直接复制视频流，核对帧数、起点、时长和编码参数，混合轨道回退 CRF 16。修复缺 FFmpeg 时误报合并完成。scripts/h3av.py 增加兼容性判断和可选 FFmpeg 集成检查。同步 USAGE.md、references/generation-strategy-guide.md、skills/python-script-generator/references/tela-engine.md 和 Manifest。Windows 使用仓库现有 MP4 核对单段 1403、双段 2806 个视频包 SHA256，含音轨及纯静音双段通过。首次双段发现 AAC 导致起始偏移约 10 ms，保留时间戳后起点归零。另验证混合音轨回退、无 FFmpeg 跳过、分辨率冲突阻断。未执行模型推理，原生分辨率、FP16 和 Spark 对照仍待实际授权。
 
 - 移除 ComfyUI 蒸馏插件路线（b26acca 基线）。删除对应 CF 工作流候选和策略关联，四个模型在 CF 标为 unavailable，发现阶段过滤不可用项，旧计划即使允许试验也不能绕过。保留 Tela 原生实现和历史报告。scripts/h3av.py test 增加模型隔离回归。未卸载本机软件，未变更独立仓库。 首次 Schema 检查发现两条旧版 Tela 记录的 runtime_verified 未列入枚举，已按现有 Python 校验器补齐，六份模型配置纳入离线检查。
+
+- 安装易用性（898b369 基线）。tools/setup_comfyui.py 支持已有 ComfyUI 的 plugins 预览和多工作流筛选，检查便携版路径、插件入口文件与依赖清单。tools/platform_readiness.py 给缺失节点补充来源和修复提示，tools/capability_decision.py 同步依赖。更新安装指南、使用入口和 scripts/h3av.py 离线测试。Windows 临时目录验证 UI 子图、API、空插件目录、未登记节点、安装路径冲突、覆盖保护和无确认拒绝。模拟 clone 重试仅调用一次，未下载或运行引擎。本机只读扫描发现四个插件入口，按插件元数据将 Easy-Use 来源修正到 yolain 仓库，四个 Git 地址均能读取 HEAD。未验证插件实际加载或安装。
