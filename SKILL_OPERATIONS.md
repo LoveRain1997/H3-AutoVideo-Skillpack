@@ -10,7 +10,7 @@
 python scripts/h3av.py status || python scripts/h3av.py init
 ```
 
-`init` 是一次性、幂等的：只在用户目录（`~/.h3-autovideo` 或 `H3AV_HOME`）登记安装状态、生效 Skill 来源、个人知识权限；**init 本身不扫描磁盘、不导入项目、不下载模型、不改官方仓库**。已初始化时 `status` 返回 0，不再重复向导；没有 Hook 的宿主在下次 Skill 被调用时检查版本，不会后台访问 GitHub。安装与下载的确认门见 `AGENT_START_HERE.md` 触发条件表。
+`init` 是一次性、幂等的：只在用户目录（`~/.h3-autovideo` 或 `H3AV_HOME`）登记安装状态、生效 Skill 来源、个人知识权限；**init 本身不扫描磁盘、不导入项目、不下载模型、不改官方仓库**。已初始化时 `status` 返回 0，不再重复向导；没有 Hook 的宿主在下次 Skill 被调用时检查版本，不会后台访问 GitHub。安装与下载的确认门见根 `SKILL.md` 和 `AGENT_ROUTE_GUIDE.md` 触发条件。
 
 **环境检查完成 ≠ 创作任务已明确。** 环境门通过后必须紧跟 `skills/intent-router/SKILL.md §意图引导`——主动帮用户明确要做什么，而不是只汇报"环境就绪，请给任务"。仅当用户已在首次消息里给出足够意图信号时，才直接进入路由判定；信号不足就引导，不抛固定问卷（只问本次真正缺的关键项）。完整流程固定为：
 
@@ -97,20 +97,20 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 ## 仓库根解析协议（SKILLPACK_ROOT）
 
-安装到 DSH 的 skill 只有 `SKILL.md`，其引用的 `references/`、`schemas/`、`tools/`、`runner/` 仍在源仓库。解析顺序固定：
+安装到 DSH 的根和子 Skill 有核心 `SKILL.md`、各自 `SKILLPACK_ROOT`，子 Skill 自带 references 副本方便宿主打开；完整原文、schemas、tools、runner 仍以源仓库为权威。解析顺序固定：
 
 1. **本会话工作区**若就是源仓库（存在 `AGENT_START_HERE.md` + `runner/run_all.py`）→ 直接用工作区根，不需标记文件。
-2. 否则读取 `<DSH skills 根>/h3-autovideo-skillpack/SKILLPACK_ROOT`（安装脚本写入的一行绝对路径）= 仓库根 `ROOT`。
+2. 否则读取当前 Skill 同目录的 `SKILLPACK_ROOT`，旧副本回查根 Skill 标记，得到仓库根 `ROOT`。安装冲突不会自动覆盖，先比较、备份旧副本到 skills 目录外再显式重装。
 3. 所有相对引用按 `ROOT/<path>` 解析，例如 `ROOT/references/source-library/...`、`ROOT/tools/final_format.py`、`ROOT/skills/<name>/SKILL.md`。
 4. 标记文件缺失或路径失效 → 明确告知用户"知识库不可达，请重新运行安装脚本或提供仓库路径"，**不得凭记忆补写知识内容**。
 
-**核心分工**：AI 负责理解与生成；执行引擎（ComfyUI 或 Tela）负责执行；Runner 负责可靠调用与取回结果。ComfyUI 路线下工作流永远是**用户自带的 API 参数模板**；Tela 路线下用包内单节点参数模板（`templates/tela/`）。两条路线本包都不实现执行引擎、不独立运行工作流。
+**核心分工**：AI 负责理解与生成；执行引擎（ComfyUI 或 Tela）负责执行；Runner 负责可靠调用与取回结果。ComfyUI 路线使用用户提供或包内底料派生的实际 API 图；Tela 路线下用包内单节点参数模板（`templates/tela/`）。两条路线本包都不实现执行引擎、不独立运行工作流。
 
 ## 读法：按当前任务打开对应文件；完整范围由知识协议定义
 
 下表是**导航索引**：一行一行往下走，只打开当前任务真正需要的那一行（该行内部还有细则时再往下钻）。表格右列是权威出处——规则以那里为准。
 
-**按任务打开不等于只读片段。** 当前路线 Skill 与本单元必需物料仍需完整覆盖；完整、定向、抽样、截断续读与证据记录的边界见 `references/agent-knowledge-use-protocol.md`。不要通读整个仓库或全部业务 Skill。
+**按任务打开不等于只读片段。** 本创作单元必需物料仍需完整覆盖；v2 的专业 Skill 取核心与实际适用原文，v1 沿用全文合同；完整、定向、抽样、截断续读与证据记录的边界见 `references/agent-knowledge-use-protocol.md`。不要通读整个仓库或全部业务 Skill。
 
 | 当前要做什么 | 打开（按顺序） | 权威出处 |
 |---|---|---|
@@ -119,11 +119,11 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 只有一句话/人物/世界观/片段，或要原创小说/剧本/互动故事 | `skills/story-developer/SKILL.md` + `references/creator-interview-protocol.md` | 先故事后媒介；不写 project.json、不列 Job、不判引擎 |
 | 开工前的结构参数、用户输入预检、工作流条件门 | `USER_INPUT_GUIDE.md`（§0.3 故事、§0.5 工作流、§0.6 引擎文案） | 各节 |
 | 开场必问：是否启用私有资料层（LoRA 触发词 / 私有提示词 / 锚点图） | `PRIVATE_LAYER.md` | 默认不启用；用户确认并给路径后才加载；永不进本仓库 |
-| 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | `AGENT_START_HERE.md` 对应路线小节 → 路线内的 skill | 各路线小节 |
-| 真正出片（要跑生成任务） | `FIXED_PIPELINE.md` P0–P7 | P0–P7 |
+| 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | 根 `SKILL.md` → 命中路线核心及适用原文 | 各路线小节 |
+| 真正出片（要跑生成任务） | 根 `SKILL.md` 与 `task next`；按需查 `FIXED_PIPELINE.md` P4–P7 | 实际阶段合同及执行授权 |
 | 人类入口与运行参数（一键启动菜单、`run_all.py` 旗标、段间休息、官方超分） | 本文件「人类入口：一键启动 + CLI」节 + `USAGE.md` | CLI 是唯一执行入口 |
 | 交付物格式、目录结构、文件命名 | `EXPECTED_OUTPUT.md` + `PROJECT_SCAFFOLD.md` | 交付合同 / 命名规范 |
-| 知识引用与溯源（读取策略、三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + `AGENT_START_HERE.md` §二/§三 | 协议 / 铁律 |
+| 知识引用与溯源（读取策略、三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + 根 `SKILL.md` 的阶段阅读 | 协议 / 铁律 |
 | 环境缺失（没装 ComfyUI、缺插件、缺模型、缺 Tela） | `COMFYUI_SETUP_GUIDE.md` / `TELA_SETUP_GUIDE.md` | 安装引导 |
 | 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
 | 段间连续性（先判断继承什么，再选技术） | `references/generation-continuity-policy.md` | 非硬切场景即使换机位也要判断身体状态；普通参考 / `runtime_refs` 显式截帧 / 多关键帧 / AddGuide / 窗口化不能互相冒充 |

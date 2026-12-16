@@ -77,8 +77,8 @@
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 22236,
-      "sha256": "3ebcf0bffce74516d11fb24543e3206efe0bc09dd12d7c04d85a2b85b0702f47"
+      "bytes": 22543,
+      "sha256": "90866bfff660e30fa5a1c215c26cc17447e17919510b660a1d7844eb219bfad4"
     },
     {
       "path": "GALGAME_MODE.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 25966,
-      "sha256": "9755789eb9fd3807aa66d9e7af37393b58aebb1258660673eb7cb8b12e4f8817"
+      "bytes": 26154,
+      "sha256": "6d7482733b464828687f14097bcbb348433f4a9175958f43eebf8605929af26e"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -122,13 +122,13 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 11053,
-      "sha256": "1571892251f03410fa0a75620d2953f6509456ed8302aab7ad28d95dfd6f82c5"
+      "bytes": 11283,
+      "sha256": "1fa4a5bf95125d609f4cb5c1596a9d57f82dac1ef142063aeb6037f3ca7314bc"
     },
     {
       "path": "SKILL_OPERATIONS.md",
-      "bytes": 25833,
-      "sha256": "d619ec49a4e4eb2485d40359113bbe6bebccc9262c43492a9ea0cde43a6ac13c"
+      "bytes": 26121,
+      "sha256": "2010084483924b94ab03a8d56eb8201dc8d7e345b7c369692f5bc71e0474e680"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 30878,
-      "sha256": "dc7b3d5a471e32c36b6de53701a984ad7027e3811a1df84ca6143f5633419df0"
+      "bytes": 30960,
+      "sha256": "be1215f1a83f9cc9c3d1b82c83c5247c6e8bea21e85cb025e7cdc9c99530b9ce"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -797,13 +797,13 @@
     },
     {
       "path": "install_dsh_skill.bat",
-      "bytes": 2455,
-      "sha256": "457e43470973f1aa1c46f1d8dc9ea0d158ba389bca9a8f8d6adaef6e8d444c30"
+      "bytes": 280,
+      "sha256": "92f37bf665b7f3c445d9e0f7685f37caae4bbddff6ad81386ae866229d514d71"
     },
     {
       "path": "install_dsh_skill.sh",
-      "bytes": 2549,
-      "sha256": "323d147f14408a205571d61860ed8190b2bf378e843647813d96bbd98623e459"
+      "bytes": 213,
+      "sha256": "e159a27ed7047646d07fa18597675e9d8b0651066412c007a88c30ea170201e0"
     },
     {
       "path": "launcher/entry.py",
@@ -857,8 +857,8 @@
     },
     {
       "path": "references/HOST_ADAPTERS.md",
-      "bytes": 3540,
-      "sha256": "c0d11056379642cc920c084d0c4a6843ec2e63ea5bec81c1e4b5b70a0576712c"
+      "bytes": 3959,
+      "sha256": "7ea09103fa907d9213d14ffdddbaac93192250cac91ed29f0650dfaea361d14f"
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 25540,
-      "sha256": "99a27d52d9c269e7e91c765c7bf96b93b073ec6ff121c7f1f8c35363c374fc46"
+      "bytes": 26443,
+      "sha256": "cc33d528c254f910f5a2f921e874ab7d5be78aeede000bd749e801fc862e9849"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1682,8 +1682,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 101767,
-      "sha256": "48002d8e73d7d770d9dda844e1065ef8ac893f20c44924b1b17c97368b0642fc"
+      "bytes": 105619,
+      "sha256": "43e264c3720f9371c6b05a5970cc7c50a825efa155189a062e28001e94531c25"
     },
     {
       "path": "scripts/setup-dev.ps1",

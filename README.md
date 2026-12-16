@@ -71,8 +71,9 @@ Python 的最低版本与兼容范围请以 `python scripts/h3av.py compat` 的�
 
 ```text
 请使用当前目录中的 H3 AutoVideo Skillpack 完成本次任务。
-先完整读取 AGENT_START_HERE.md，按 intent-router 识别任务，
-再读取对应 Skill、所需知识库和我的素材。
+先读取根 SKILL.md，按 intent-router 判断交付目标。
+已有工程先 inspect；按 task next、reading plan/page 获取当前阶段与专业原文，
+完整理解本次作品和素材，不默认全文加载整个路线知识库。
 只询问真正影响创作结果、执行授权或必要确认的问题，
 技术实现、工作流分析和工程配置由你负责。
 ```
@@ -80,7 +81,7 @@ Python 的最低版本与兼容范围请以 `python scripts/h3av.py compat` 的�
 | AI 宿主 | 使用方法 |
 | --- | --- |
 | Codex / Claude Code / Cursor 等 | 打开或授权访问完整仓库，使用上面的启动指令；按宿主能力启用终端及文件访问 |
-| DeepSeek Harness（DSH） | 可选运行根目录 `install_dsh_skill.bat`（Windows）或 `bash install_dsh_skill.sh`（Shell），重启 DSH；安装的是 Skill 文档，仍需保留完整源仓库 |
+| DeepSeek Harness（DSH） | 可选运行根目录 `install_dsh_skill.bat`（Windows）或 `bash install_dsh_skill.sh`（Shell），重启 DSH；安装核心卡片和子 Skill references，仍需保留完整源仓库；遇到冲突保留原文件并返回失败，核对旧副本后重装 |
 | 普通聊天 AI | 提供所需规则与素材，只进行其实际能完成的分析或创作；本地执行由另一个具备权限的环境负责 |
 
 宿主专用 Hook 属于可选增强，不是 Skillpack 的必需组件。详见 [宿主适配说明](references/HOST_ADAPTERS.md)。
@@ -246,7 +247,7 @@ flowchart TD
     D --> K[Galgame 独立运行链]
 ```
 
-不同路线并不机械套用同一套流程。故事开发可以只交故事包，图片分析可以只交分析结果，Galgame 不经过视频 Runner；上图是主要职责的关系示意，不是固定的逐阶段调用顺序。完整规则以 [AGENT_START_HERE.md](AGENT_START_HERE.md) 为准。
+不同路线并不机械套用同一套流程。故事开发可以只交故事包，图片分析可以只交分析结果，Galgame 不经过视频 Runner；上图是主要职责的关系示意，不是固定的逐阶段调用顺序。完整规则以 [SKILL.md](SKILL.md) 与现有阶段合同为准。
 
 ### 核心设计原则
 
@@ -382,14 +383,14 @@ H3 仍是生成式模型，提示词和参考素材不能保证逐帧完全一�
 | 新手 | [ComfyUI 安装指南](COMFYUI_SETUP_GUIDE.md) / [Tela 安装指南](TELA_SETUP_GUIDE.md) | 准备实际生成环境 |
 | 用户 | [操作教程](USAGE.md) / [故障排查](TROUBLESHOOTING.md) | 工程运行、续跑与排错参考 |
 | 用户 | [Galgame 指南](GALGAME_MODE.md) / [图片能力](IMAGE_GEN.md) | 独立视觉小说与图片资产 |
-| AI Agent | [AGENT_START_HERE.md](AGENT_START_HERE.md) | 必须先读取的任务入口与规则索引 |
+| AI Agent | [SKILL.md](SKILL.md) | 唯一启动入口；AGENT_START_HERE.md 仅兼容跳转 |
 | AI Agent | [SKILL.md](SKILL.md) / [skills/](skills/) | 总入口能力说明及专业 Skill |
 | 开发者 | [能力抽象](core/abstraction/README.md) | 导演能力需求与执行实现的接口 |
 | 开发者 | [质量系统](core/quality/README.md) / [评审政策](REVIEW_POLICY.md) | 合同、审计和检查边界 |
 | 开发者 | [工程生命周期](PROJECT_WORKSPACE.md) / [交付合同](EXPECTED_OUTPUT.md) | 目录、产物及工程行为 |
 | 开发者 | [术语表](TERMINOLOGY.md) / [示例工程](examples/) | 术语和配置参考（示例不等同于真实可用工作流） |
 
-> 部分配套文档可能包含历史流程。涉及引擎选择、工作流映射、执行入口或能力状态时，以当前代码、`AGENT_START_HERE.md` 和对应规则为准，不使用旧示例覆盖当前工程事实。
+> 部分配套文档可能包含历史流程。涉及引擎选择、工作流映射、执行入口或能力状态时，以当前代码、根 `SKILL.md` 和对应权威规则为准，不使用旧示例覆盖当前工程事实。
 
 ## 项目结构
 

@@ -249,7 +249,7 @@ def skill_sources() -> list[dict]:
         dir_ok = rp.parent.name == "h3-autovideo-skillpack"
         # Root identity needs BOTH signals: a stale copy can carry the same
         # frontmatter name under a wrong directory (observed in the wild).
-        is_root = name == "h3-autovideo-skillpack" and dir_ok
+        is_root = name == "h3-autovideo-skillpack" and (dir_ok or scope == "source_repo")
         candidates.append({"path": str(rp), "scope": scope,
                            "name": name or "", "is_root": is_root})
 
@@ -270,7 +270,7 @@ def skill_sources() -> list[dict]:
         # Canonical installed dir (<skills-root>/h3-autovideo-skillpack/SKILL.md)
         # beats a stale copy that merely has the same frontmatter name.
         canonical = p.parent.name == "h3-autovideo-skillpack" and p.parent.parent.name == "skills"
-        return (order.get(c["scope"], 9),
+        return (0 if c["is_root"] else 1, order.get(c["scope"], 9),
                 0 if canonical else (1 if c["is_root"] else 2),
                 c["path"])
     candidates.sort(key=rank)
@@ -722,6 +722,79 @@ def cmd_doctor(a) -> int:
           f"｜仓库 {f['repo']}")
     print(f"DOCTOR {'OK' if not problems else 'FAILED'}: {len(problems)} issue(s)")
     return 1 if problems else 0
+
+
+def cmd_install_dsh(a) -> int:
+    """Install discoverable cards and their local references, never overwrite edits.
+
+    The source repository remains authoritative; host copies are convenience
+    files. Preflight conflicts across the complete set before copying anything.
+    """
+    host = (Path.home() / ".dsh" / "skills").resolve()
+    root_name = "h3-autovideo-skillpack"
+    source_dirs = [(root_name, REPO)]
+    source_dirs.extend((p.parent.name, p.parent) for p in sorted((REPO / "skills").glob("*/SKILL.md")))
+    audio = REPO / "tools/audio-lyric-splitter"
+    if (audio / "SKILL.md").is_file():
+        source_dirs.append((audio.name, audio))
+    names = [name.casefold() for name, _ in source_dirs]
+    if len(names) != len(set(names)):
+        print("INSTALL INCOMPLETE: duplicate skill names", file=sys.stderr)
+        return 1
+
+    planned = {}
+    try:
+        for name, source in source_dirs:
+            target = host / name
+            planned[target / "SKILL.md"] = (source / "SKILL.md").read_bytes()
+            planned[target / "SKILLPACK_ROOT"] = (str(REPO) + "\n").encode("utf8")
+            # Root-level links are resolved against REPO. Sub-skill relative
+            # links also work for hosts that open references beside SKILL.md.
+            if name != root_name:
+                refs = source / "references"
+                if refs.is_dir():
+                    for path in sorted(refs.rglob("*")):
+                        if path.is_file():
+                            path.resolve().relative_to(source.resolve())
+                            planned[target / path.relative_to(source)] = path.read_bytes()
+
+        def comparable(path, data):
+            if path.suffix.lower() in TEXT_SUFFIXES or path.name == "SKILLPACK_ROOT":
+                return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+            return data
+
+        conflicts = []
+        pending = []
+        for dst, data in planned.items():
+            if any(p.is_symlink() for p in [dst, *dst.parents] if p != host and host in p.parents):
+                conflicts.append(f"{dst}: symlink in destination path")
+                continue
+            dst.resolve().relative_to(host)
+            if dst.exists():
+                if not dst.is_file() or comparable(dst, dst.read_bytes()) != comparable(dst, data):
+                    conflicts.append(str(dst))
+            else:
+                pending.append((dst, data))
+        if conflicts:
+            for item in conflicts:
+                print(f"[CONFLICT] {item}; kept unchanged")
+            print("INSTALL INCOMPLETE: move conflicting host copies to a backup outside the skills directory "
+                  "after reviewing them, then rerun. No planned files were copied.", file=sys.stderr)
+            return 1
+        for dst, data in pending:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            # Exclusive creation: even a concurrent file creation must not be overwritten.
+            with dst.open("xb") as out:
+                out.write(data)
+        for dst, data in planned.items():
+            if not dst.is_file() or comparable(dst, dst.read_bytes()) != comparable(dst, data):
+                raise OSError(f"installed content does not match: {dst}")
+    except (OSError, ValueError) as exc:
+        print(f"INSTALL INCOMPLETE: {exc}; rerun after resolving the issue", file=sys.stderr)
+        return 1
+    print(f"OK: {len(source_dirs)-1} sub-skills, {len(planned)} files verified; {len(pending)} copied.")
+    print(f"Source repository: {REPO}; restart DSH. Tools, schemas and Runner stay in the repository.")
+    return 0
 
 
 def cmd_skill_source(a) -> int:
@@ -1919,6 +1992,7 @@ def main() -> int:
                      help="xdist worker 数（默认有 xdist 就 8；0 = 串行）")
     tst.add_argument("rest", nargs=argparse.REMAINDER, help="原样传给 pytest")
     sub.add_parser("skill-source")
+    sub.add_parser("install-dsh", help="explicitly install DSH cards and local references without overwriting user files")
     up = sub.add_parser("update"); up.add_argument("--check", action="store_true")
     up.add_argument("--force", action="store_true")
     kp = sub.add_parser("knowledge"); ksub = kp.add_subparsers(dest="kcmd", required=True)
@@ -2093,6 +2167,7 @@ def main() -> int:
     if a.cmd == "manifest": return cmd_manifest(a)
     if a.cmd == "test": return cmd_test(a)
     if a.cmd == "skill-source": return cmd_skill_source(a)
+    if a.cmd == "install-dsh": return cmd_install_dsh(a)
     if a.cmd == "update": return cmd_update(a)
     if a.cmd == "inspect": return cmd_inspect(a)
     if a.cmd == "check": return cmd_check(a)
