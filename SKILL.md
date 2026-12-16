@@ -34,7 +34,11 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 视频工程按阶段读取
 
-创建视频工程用 `project create P --template dance --scope prompts`（路线与范围按用户目标替换；默认 prompts），需要执行才明确选择引擎。用 `task next P --json` 查询下一步，修复后重查。工程须先在 `project.manifest.json` 的 `delivery_scope` 声明 design_only、prompts、build、generate（已有 creative_context 对应声明须一致）；--scope 只能缩小本次查询，不能扩大工程范围。声明缺失、冲突或需扩大时先确认用户目标并同步现有声明。查询不授予生成权限。`task next` 的 commands 提供当前阶段实际入口；INSPECT_RUNNING_TASK 先查 task status/logs，不自动清除状态或重复启动。CONFIRM_ENGINE 时先核对原引擎；从未选引擎的创作工程经用户确认可用 `project engine confirm P --engine comfyui` 或 `--engine tela` 首次锁定，已有选择只能确认同一引擎，不能用 refresh 改选。当前执行统一 engine-lock/v2；不支持旧锁迁移或 Runner 临时放行参数。静态阶段检查通过仍需显式 `run --project P --preflight-only` 核对实际执行配置；该命令不证明实时服务、显存或生成成功，真实平台检查和生成授权仍须完成。build/run、后台任务及直接执行项目脚本均检查当前声明的交付范围。重跑先核对范围与编译条件，再归档旧产物。从 intake 开始按阶段取材，沿用同一份全片设计。
+创建视频工程：`project create P --template dance --scope prompts`（按实际路线与范围替换）。执行 `task next P --json`，使用返回的 commands、materials、reference_materials；完成本阶段后重查，不手猜下一步。
+
+- 交付范围在 project.manifest.json 声明，已有 creative_context 须一致。design_only / prompts / build / generate；--scope 只缩小查询范围。扩大范围、素材身份冲突及授权须用户确认。
+- INSPECT_RUNNING_TASK：先查 task status/logs，不自动清除、修改或重复启动。CONFIRM_ENGINE：未选引擎的创作工程经用户明确选择可用 `project engine confirm P --engine comfyui` 或 `--engine tela` 首次锁定；已有选择只确认同一引擎。
+- 当前只支持阶段来源及 engine-lock/v2；不支持旧全文回执、旧锁迁移或 Runner 临时放行。静态预检不是实时平台验证或生成授权。实际执行入口检查交付范围；重跑先核对范围及构建条件再归档旧产物。
 
 ```text
 reading plan --project P --stage design
@@ -43,13 +47,9 @@ reading open --project P --stage design
 reading verify --project P --stage design
 ```
 
-- plan 返回 current、deferred、on_demand、excluded。引擎未知或有冲突时保留两端参考。只读查询不产生回执。
-- page 先读执行卡，长文加 --outline 查标题和原文行号，再去掉 --outline 用 --start 和 --end 读对应规则与技法。目录分页时保留 --outline。返回 next_cursor 时用同一路径和 --cursor 继续，省略行范围。正文截断时补读，资料变更则重新定位。
-- open 固定阶段来源版本，可加 --content 获取核心正文；on_demand 中的权威字段文档/专业原文只绑定身份，不自动注入。verify 累计核对到指定阶段。来源登记只证明材料身份。实际应用看设计、提示词、来源定位与独立审核。
-- intake 只先掌握交付目标、素材身份、授权与结构参数。遇到具体用户选项查 USER_INPUT_GUIDE.md；写短剧计划时按实际字段查 schemas/drama-plan-v2.schema.json，构建时按映射查 build-config.md。完整 schema 仍由现有脚本校验；不得只凭执行卡编造字段。
-- 专业知识使用 `knowledge search --library camera "低机位" "视线"`、`--library performance`（表演与微表情）、`--library drama`（短剧）、`--library dance`（身体与编舞技法）、`--library continuity`（连续性）；真实动作条目仍用 `knowledge search --motion C8`。返回原文路径、行范围、哈希及匹配依据，再用 reading page 回查完整适用条款；未命中可换词、按标题浏览或直接阅读，不能编造来源。
-- 只有阶段来源合同。当前来源合同身份变化时用 `reading open --project P --stage intake --reset` 重登记；不修改设计或生成产物。不支持旧全文回执。
-- 版本、引用和原文回查按 `references/agent-knowledge-use-protocol.md`。应用规则见 `core/quality/whole-work-first.md`。保留全作品观察与设计，允许对相关原文多次检索。
+- plan 给出 current、deferred、on_demand、excluded。先读当前执行卡；长文用 page --outline 定位，再用 --start/--end 取原文。next_cursor 用同路径及 --cursor 续读（目录保留 --outline）；正文截断必须补读。
+- open 登记当前来源版本，--content 输出核心正文；按需资料仅绑定来源身份。verify 累计核对，不证明理解或审核。合同版本变化用 `reading open --project P --stage intake --reset` 重登记，不改产物。
+- 知识检索：`knowledge search --library camera "低机位" "视线"`，也可查 performance、drama、dance、continuity；动作条目用 `knowledge search --motion C8`。命中后回查实际原文；不编造来源、字段或知识。用户选项和 Schema 从当前 on_demand 查。完整 Schema 由脚本校验。适用知识按 `references/agent-knowledge-use-protocol.md`，全片设计按 `core/quality/whole-work-first.md`，不因按需加载而拆散作品。
 
 | 阅读阶段 | 本阶段任务与边界 |
 |---|---|
@@ -69,18 +69,10 @@ reading verify --project P --stage design
 
 ## 执行权限和能力选择
 
-设计时先按画面、表演、参考、声音与交付目标识别功能需求。未知能力 ID 用 `capability list` 查目录，随后 `capability list --id 实际ID`（可重复 --id）或 `--category reference` 查看实际实现、依赖、输入/输出及授权条件。目录状态不是本机可用性；不要编造 ID。音频与连续性仍须核对真实 Job/工作流和八轴。严格原生首帧/末帧/时间码及外部参考音频分别查询 video.condition.first_frame、video.condition.last_frame、video.condition.timed_keyframe、video.condition.audio_reference；实际需要时按 Job 提出请求，不能把普通参考或后期混音冒充条件。真正连续镜头分别查询 video.continuity.addguide_chain（CF 后续 Job）或 video.continuity.windowed_long_video（Tela 同一 Job）；实际作用域的接线、前序源、镜头时长、窗口数与逐窗正文必须成立。LoRA 查看每 Job 的 lora_review（实际生效权重、已有授权匹配），不把目录状态或任意 LoRA 槽当授权；正式文件验证仍走原合同。再在整体设计及真实 Job 计划基础上，准备锁定引擎、草案 build-config 和能力请求。用 `capability context --project P` 查看全部 Job 与跨 Job 阻塞；再逐个加 `--job Job编号` 比较实际绑定、候选和依赖。所有 Job 必须覆盖，使用同一最新 discovery_sha256；其它模式/拒绝候选的摘要用于定位完整 inventory，不能直接改模式。可附 `--platform-report 路径` 读取匹配的 platform --out 快照。缺快照为 unknown，执行前须复核。context 是只读投影，不代替完整 discover/resolve/decisions-check。
-
-> **视频执行强制决策门（DICI P0）**：dance/drama/motion_transfer 在整体导演设计后、实际构建前，必须按 [core/abstraction/README.md](core/abstraction/README.md#mandatory-video-decision-loop-dici-p0) 运行 capability discover、resolve、decisions-check，逐 Job 审查工作流、模型、采样、参考、音频、连续性、LoRA、后处理。禁止跳过、凭节点名称推断能力、伪造授权或拿旧解析结果继续执行。build 生成能力执行回执，run 校验回执。纯设计与提示词不要求执行回执。准备真实生成时，在草案能力发现后必须运行 `capability platform --project PROJECT`（CF 可指定 `--base-url`），筛选当前目标环境的可行组合；blocked 修复或重新选择，unknown 不得宣称已可运行。不准因此改变锁定引擎、自动下载或降低硬要求。平台报告不替代最终 Runner 检查。在最终技术选择前读取 `references/generation-strategy-guide.md` 与每 Job 的 `strategy_review`，按 `required_comparisons` 在现有 model/sampling 决策轴填写真实候选 ID 与取舍理由；不把未实测的动态/静态画风、步数或 LoRA 名称当视觉证据。
-
-- 先读 `references/model-selection-policy.md`，核对引擎锁和逐 Job 模型计划。模型、Adapter、LoRA、采样与 Sigma 的依赖按实际绑定验证。
-- LoRA 必须在影响提示词的设计阶段按 `LORA_DECISION.md` 查同名资料并获得真实授权，后续能力阶段复核，不把授权拖到出片前。无需 LoRA 时记录真实不使用理由，不扫描无关模型目录。素材身份、安装、下载、覆盖和生成授权按用户明确决定执行。无法兑现硬要求时报告缺口与可行替代。
-- capability 阶段先取生成策略指南和实际 Job 上下文，再按问题回查 DICI、模型、连续性、LoRA 及锁定平台的完整权威条款。详细资料按需加载不减少必须完成的八轴及候选比较。ComfyUI 使用用户工作流或真实包内派生图，按实际 API 图映射。Tela 使用对应模式的模板。按段换工作流须同步改映射。连续性和长镜头按 `references/generation-continuity-policy.md` 及引擎实际能力判断。非彻底硬切默认设计状态关键帧承接：按实际身体状态选上一段尾帧或本段开场锚点，与身份/场景参考分别绑定；有意换机位不等于重置动作。原生首尾帧、Ref2VA 软参考、原生时间码 pins 与真正不中断长镜头分别选型，不能互相冒充。单窗足够时不为连续性而自动窗口化或 AddGuide。
-- 用 `config generate P --write` 生成配置，保持工程模板原样。用 `build --project P` 编译，`check --project P --stage build` 核对。仅预检用 `run --project P --preflight-only`。
-- 用 `params show --project P --job S01` 核对值、来源及实际工作流。修改先用 `config set P 参数名 值 --preview`。启动覆盖和操作示例见 `USAGE.md`。
-- 生成前报告实际 API、模型、参考文件、音频、分段、提示词路径，获得明确确认后才能用 `project run P`。已编译工程可加 --generate-only。
-- 用户要求停止时按 `FIXED_PIPELINE.md` P7 同时停止 Runner 和对应引擎任务。出片后检查实际文件与审核证据，运行 `check --project P --stage final`。
-- 汇报实际完成范围、产物路径、未验证项和阻塞。禁止伪造授权、调用、回执或成片通过。
+1. **先设计，再选择能力。** 未知 ID 用 `capability list`、`capability list --id ID` 查真实定义、实现和依赖。设计阶段按 `references/generation-continuity-policy.md` 及 `LORA_DECISION.md` 决定状态承接与 LoRA；非彻底硬切默认设计状态关键帧，换机位不重置身体状态。普通 Ref2VA 软参考、原生首尾帧、时间码 pins、CF AddGuide 和 Tela 窗口化不可互相冒充；单窗足够不自动窗口化。音频条件不等于后期混音。LoRA 查同名资料、明确授权后才采用，不扫描无关权重。
+2. **实际执行必须完整 DICI。** 锁定引擎，准备实际 Job 计划、草案 build-config 与能力请求，按 [core/abstraction/README.md](core/abstraction/README.md#mandatory-video-decision-loop-dici-p0) 运行 capability discover、resolve、decisions-check。先 `capability context --project P` 查全工程，再加 `--job JOB` 核对每个 Job，使用同一最新 discovery_sha256。八轴（工作流、模型、采样、参考、音频、连续性、LoRA、后处理）及 required_comparisons 不得省略。严格首尾帧、时间码、参考音频、AddGuide、窗口化使用已注册的具体 ID。查看 execution_conditions、lora_review；按 `references/generation-strategy-guide.md` 和 strategy_review 比较耦合的模型、Sigma、LoRA、采样候选，不能以名称猜视觉效果。其余适用模型与引擎条款按 capability 阶段的 on_demand 查。
+3. **验证后编译。** 实际生成前运行 `capability platform --project P`（CF 可加 --base-url），blocked 先修，unknown 不称可用；不更换锁定引擎、不自动下载、不降低硬要求。context 只读，目录与静态图不证明真机。按真实 API/模板及段映射执行 `config generate P --write`、`build --project P`、`check --project P --stage build`、`run --project P --preflight-only`。实际参数查询 `params show --project P --job S01`；修改先 `config set P 参数名 值 --preview`。build 产生实际执行回执，run 复核；纯创作不要求。
+4. **授权与实际交付。** 报告有效工作流、模型、参考、音频、分段、提示词与未验证项，获得明确生成授权才 `project run P`（已编译可加 --generate-only）。安装、下载、覆盖也须明确确认。停止按 FIXED_PIPELINE.md P7 同时停止 Runner 与相应引擎任务。出片后核查实际文件和审片证据，`check --project P --stage final`。按事实报告已交付、未验证、阻塞，不伪造授权、调用或视觉通过。
 
 ## 需要细节时
 

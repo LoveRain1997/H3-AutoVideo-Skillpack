@@ -27,7 +27,7 @@ CF：cf-server-bootstrap.md、per-segment-api.md、workflow-to-api.md、referenc
 | [references/execution-contract.md](references/execution-contract.md) | 唯一 Runner、工程事实、引擎服务、配置生成工作流 |
 | [references/runner-and-build.md](references/runner-and-build.md) | 输入映射、连续性、参数、状态恢复、构建模板 |
 
-先读核心执行卡，再读实际任务适用原文。已有视频工程用 `reading plan --project P --stage build` 和 `reading page --project P --stage build --path PATH --outline` 查原文。 未建工程时可直接打开上表文件。核心卡不是完整专业知识；v2 按需读取、阶段绑定原文身份，v1 视频路线仍保留原文全文覆盖。与现行根入口和真实合同冲突的旧示例不具新权威。
+先读核心执行卡，再读实际任务适用原文。已有视频工程用 `reading plan --project P --stage build` 和 `reading page --project P --stage build --path PATH --outline` 查原文。 未建工程时可直接打开上表文件。核心卡不是完整专业知识；当前视频路线按阶段登记来源、按需读取适用原文；不再支持旧全文回执。与现行根入口和真实合同冲突的旧示例不具新权威。
 
 ## 能力接口（DICI）与脚本边界
 

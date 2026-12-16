@@ -9,13 +9,13 @@ description: "歌词感知、节拍对齐的 MP3 分段工具，用于把一整�
 
 ## 路径解析（安装到 DSH 后必读）
 
-本 skill 装到 DSH 时**只复制 SKILL.md**，实际脚本与 references 仍在源仓库。按根 `SKILL.md` 的 `SKILLPACK_ROOT` 协议确定仓库根 `ROOT`，然后：
+本 skill 装到 DSH 时复制核心卡、SKILLPACK_ROOT 及已有 references；实际脚本与权威原文仍在源仓库。按根 `SKILL.md` 的 `SKILLPACK_ROOT` 协议确定仓库根 `ROOT`，然后：
 
 ```
 AUDIO_SPLITTER_ROOT = <ROOT>/tools/audio-lyric-splitter
 ```
 
-下文所有 `python scripts/xxx.py` 一律解析为 `python <AUDIO_SPLITTER_ROOT>/scripts/xxx.py`；references 同理从 `<AUDIO_SPLITTER_ROOT>/references/` 读取。**禁止在当前目录或 DSH skills 目录下找 scripts/**（那里只有 SKILL.md）。若 `AUDIO_SPLITTER_ROOT` 无法解析，明确告知用户重新运行安装脚本或提供仓库路径，不得猜测脚本内容。
+下文所有 `python scripts/xxx.py` 一律解析为 `python <AUDIO_SPLITTER_ROOT>/scripts/xxx.py`；references 同理从 `<AUDIO_SPLITTER_ROOT>/references/` 读取。**禁止在当前目录或 DSH skills 目录下找 scripts/**（宿主卡片不是完整工具目录）。若 `AUDIO_SPLITTER_ROOT` 无法解析，明确告知用户重新运行安装脚本或提供仓库路径，不得猜测脚本内容。
 
 ## 依赖
 

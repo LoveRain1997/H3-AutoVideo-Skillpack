@@ -27,7 +27,7 @@ H3 通用 GUI 已移除，Galgame 的本地标准库服务及浏览器游玩界�
 | [references/canon-and-routes.md](references/canon-and-routes.md) | 原文事实、改编授权、路线分支与节点节奏 |
 | [references/visual-assets-and-delivery.md](references/visual-assets-and-delivery.md) | 视觉资产、预生成、最终交付及质量门 |
 
-先读核心执行卡，再读实际任务适用原文。`reading plan --skill galgame-director` 查询清单，`reading page --skill galgame-director --path PATH --outline` 定位并按行续读；无需视频工程。 未建工程时可直接打开上表文件。核心卡不是完整专业知识；v2 按需读取、阶段绑定原文身份，v1 视频路线仍保留原文全文覆盖。与现行根入口和真实合同冲突的旧示例不具新权威。
+先读核心执行卡，再读实际任务适用原文。`reading plan --skill galgame-director` 查询清单，`reading page --skill galgame-director --path PATH --outline` 定位并按行续读；无需视频工程。 未建工程时可直接打开上表文件。核心卡不是完整专业知识；当前视频路线按阶段登记来源、按需读取适用原文；不再支持旧全文回执。与现行根入口和真实合同冲突的旧示例不具新权威。
 
 ## 能力交接（DICI）
 

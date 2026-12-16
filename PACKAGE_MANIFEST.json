@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 43091,
-      "sha256": "af22a64ebe4c24d6fd7c89d6e9900a3448cd0205a1a570623a3f323b3f3122a3"
+      "bytes": 43096,
+      "sha256": "608eeb317ee0232b1d08c42ee1d47bd847cdc303329bfa3464e6709c243aae52"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -122,13 +122,13 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 13634,
-      "sha256": "465378b0dfeb51782d5dd1d1140bc7ce4f49f96679e6b241ae9a090c51ec6b6a"
+      "bytes": 9644,
+      "sha256": "5ce2b0b5d542e324a4a6e7aecd5a0d2267b4eb3472dd67b9b5532a0be929147f"
     },
     {
       "path": "SKILL_OPERATIONS.md",
-      "bytes": 25925,
-      "sha256": "58073bc1be20075ad357346bf741913617497ef02e4838355ccaed778515a8b2"
+      "bytes": 25929,
+      "sha256": "9f16dde32486179d75a4b3cff30333743ccc825d31b763cfa0f723effadc11d1"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -1397,8 +1397,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 37527,
-      "sha256": "370b035d83b3a3289c50b4a955aa95d8c0d9ddd6c1766b7b9fd1e7aa34a992a8"
+      "bytes": 38345,
+      "sha256": "b622c05183b3e13dc4dbe7261f0f74db04d20a7dac72a2a1c117c1a04b218d9c"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1717,8 +1717,8 @@
     },
     {
       "path": "skills/creative-orchestrator/SKILL.md",
-      "bytes": 2402,
-      "sha256": "b866e1b0ec6c7b1ea7285228d444f90e2992a523bba5f3746fa58cad31d14c4f"
+      "bytes": 2411,
+      "sha256": "19d39bdcedcad2a7989769b675b50a9cf07ae5e1a743786c2b9149b6ea297e1c"
     },
     {
       "path": "skills/creative-orchestrator/references/core-lifecycle.md",
@@ -1837,8 +1837,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 3783,
-      "sha256": "9887b1bbc159c49a2af9f1c0da5e2ac96f4708666dad91e40674ac7ba1dddce5"
+      "bytes": 3792,
+      "sha256": "e4bc989c9fd5171a2076fefb2e0e785f19f2b6c8cf03182d3f7623e4f58a731d"
     },
     {
       "path": "skills/galgame-director/references/asset-preparation.md",
@@ -1907,8 +1907,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 5742,
-      "sha256": "a6c1e1558d0f435106102d99711e6e00d3d5321c87c517b2dad3256860637470"
+      "bytes": 5703,
+      "sha256": "858de0122e9ca2563012baf48586b90f8d0b281eebc1e193f8f371bfdf826557"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/dance.md",
@@ -1962,8 +1962,8 @@
     },
     {
       "path": "skills/music-analysis/SKILL.md",
-      "bytes": 2605,
-      "sha256": "a4f327034a0a443169540493d2317e7e96a92f9de42b5c9579cebce653d51675"
+      "bytes": 2614,
+      "sha256": "816693adaa9bf97c8906aa68ec4b2831c38d3e8c55126966e8956c071ca109a6"
     },
     {
       "path": "skills/music-analysis/references/audio-evidence.md",
@@ -1982,8 +1982,8 @@
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
-      "bytes": 4486,
-      "sha256": "5ffdced39209d09e850d62223f0afa05dc795e92ae0f2274807891d905662662"
+      "bytes": 4495,
+      "sha256": "ea4222fed59cc4e458dfcd761c62f122f551458826b12c5a833e53adf4cf80ee"
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
@@ -2087,8 +2087,8 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 3336,
-      "sha256": "ca34746ac918f7992f44a57a9c988a8d9f4bdfabe46525d0f74fc34f26284a7b"
+      "bytes": 3345,
+      "sha256": "1668c3bc044afc77474e50072f142c19d992853e316d709d07149e874b88f539"
     },
     {
       "path": "skills/video-reverse/references/motion-fidelity.md",
@@ -2282,8 +2282,8 @@
     },
     {
       "path": "tools/audio-lyric-splitter/SKILL.md",
-      "bytes": 7744,
-      "sha256": "0954fe9fd59c2b4ae874e9b83e4057cb155f515190d6cfe9085bfe4e173d98ff"
+      "bytes": 7790,
+      "sha256": "e2a88912f32eb0d47f1c2deb6aa5599f508eba4cfeee67c096e7a31ec4f614ae"
     },
     {
       "path": "tools/audio-lyric-splitter/references/troubleshooting.md",

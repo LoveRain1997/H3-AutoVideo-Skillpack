@@ -210,7 +210,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 独立审计的核查依据必须是权威规范本体，不得用主窗口自产清单（2026-12-14 翻车） | 制度：审计回执须写明依据的规范文件路径 |
 | 含人物参考图入库前必查画风与人脸完整性；不可作主体来源的降级为分镜板并显式弃用其人物特征（2026-12-14 翻车：白脸污染） | 制度：视觉核查提问清单；画面毒源靠出片验证兜底 |
 | 协作档位、任务/阶段覆盖回收、创作锁定与局部重开（舞蹈/短剧/动作迁移，2026-12-14） | 制度：`references/creative-collaboration-modes.md`；无机检，开工复述当前档位与 LOCKED 项，靠 `creative_decisions.json` / `decisions.jsonl` 与各路线阶段产物留痕 |
-| **AI Director 执行权限（2026-12-15）**：正式执行前须按当前阅读版本取得目标 Skill、适用依赖与任务知识单元；执行能力用能力目录/参数目录/Schema/工作流/源码判定，不得仅凭文档或节点存在宣称可用 | 制度（本文件 §五·执行权限）+ 机检：`h3av capability check --strict`、`h3av reading open`、`h3av check`；sigma 专项 `tools/sigma_schedule.py` 分层校验 + `tests/test_sigma_schedule.py` 变异测试 |
+| **AI Director 执行权限（2026-12-15）**：正式执行前须按当前阅读版本取得目标 Skill、适用依赖与任务知识单元；执行能力用能力目录/参数目录/Schema/工作流/源码判定，不得仅凭文档或节点存在宣称可用 | 制度（本文件 §五·执行权限）+ 机检：`h3av capability check --strict`、`h3av reading open --project P --stage 当前阶段`、`h3av check`；Sigma 以 `tools/sigma_schedule.py` 的实际图与参数绑定为准 |
 
 ### 五·执行权限（AI Director Execution Authority，强制）
 
