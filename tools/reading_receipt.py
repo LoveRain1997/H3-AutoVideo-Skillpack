@@ -167,6 +167,21 @@ def query_scope(info, requested=None, *, require_declared=False):
     return requested or declared
 
 
+def require_scope(root, required):
+    """Validate the current declared delivery ceiling, not user authorization."""
+    return query_scope(delivery_scope(Path(root).resolve()), required, require_declared=True)
+
+
+def execution_scope(*, build_only=False, generate_only=False, dry_run=False, build_args=None):
+    """Same scope for foreground and queued project execution plans."""
+    if build_only and generate_only:
+        raise ValueError("--build-only and --generate-only are mutually exclusive")
+    if generate_only:
+        # The official execution preflight belongs to the generate scope.
+        return "generate"
+    return "build" if build_only or dry_run or "--dry-run" in (build_args or []) else "generate"
+
+
 def specialist_details(route, parent, policy=None):
     """The existing reading contract owns the specialist's applicable detail files."""
     if policy is None:

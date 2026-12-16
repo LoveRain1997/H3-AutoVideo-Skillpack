@@ -246,8 +246,13 @@ def start_task(project: Path, *, task_id: str | None = None,
     project = project.expanduser().resolve()
     if not (project / "project.json").is_file():
         raise TaskError(f"不是工程目录（缺 project.json）：{project}")
-    if build_only and generate_only:
-        raise TaskError("--build-only 与 --generate-only 不能同时用")
+    import reading_receipt as reading
+    try:
+        required = reading.execution_scope(build_only=build_only, generate_only=generate_only,
+                                           dry_run=dry_run, build_args=build_args)
+        reading.require_scope(project, required)
+    except ValueError as exc:
+        raise TaskError(f"E_DELIVERY_SCOPE_BLOCKED: {exc}") from exc
     if active_tasks(project):
         ids = "、".join(str(t.get("task_id")) for t in active_tasks(project))
         raise TaskError(f"工程已有未结束任务：{ids}")
@@ -540,6 +545,23 @@ def rerun_task(project: Path, *, segments: str = "", from_seg: str = "",
     if running:
         ids = "、".join(str(t.get("task_id")) for t in running)
         raise TaskError(f"工程有未结束任务，拒绝重跑：{ids}")
+    if not dry_run:
+        import reading_receipt as reading
+        import engine_retire_gate
+        try:
+            reading.require_scope(project, "generate")
+        except ValueError as exc:
+            raise TaskError(f"E_DELIVERY_SCOPE_BLOCKED: {exc}") from exc
+        permit = engine_retire_gate.enforce(project)
+        if not permit.get("allowed"):
+            raise TaskError(f"{permit['code']}: {permit['reason']}")
+        # Check before reset, not after moving or deleting old outputs.
+        # This validates compilation prerequisites, not the future build result.
+        cmd = runtime_paths.py_cmd(ROOT / "scripts/h3av.py", cwd=project)
+        proc = subprocess.run(cmd + ["build", "--project", str(project), "--preflight-only"],
+                              cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if proc.returncode:
+            raise TaskError("rerun blocked before changing old outputs:\n" + (proc.stdout + proc.stderr)[-4000:])
     selected = bool(segments or from_seg or to_seg)
     if selected:
         if segments and (from_seg or to_seg):

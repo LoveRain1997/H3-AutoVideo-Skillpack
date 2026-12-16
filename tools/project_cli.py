@@ -551,6 +551,15 @@ def cmd_project_run(args) -> int:
     if not root.is_dir():
         print(f"FAIL 目录不存在: {root}", file=sys.stderr)
         return 2
+    import reading_receipt as reading
+    try:
+        required = reading.execution_scope(build_only=args.build_only, generate_only=args.generate_only,
+                                           dry_run=args.dry_run, build_args=args.build_arg)
+        reading.require_scope(root, required)
+    except ValueError as exc:
+        emit(args, {"path": str(root), "ok": False, "code": "E_DELIVERY_SCOPE_BLOCKED",
+                    "reason": str(exc)}, [f"BLOCKED E_DELIVERY_SCOPE_BLOCKED: {exc}"])
+        return 3
     import engine_retire_gate  # 延迟导入：保持 tools 目录可独立运行
     permit = engine_retire_gate.enforce(root)
     if not permit["allowed"]:
@@ -561,9 +570,6 @@ def cmd_project_run(args) -> int:
         emit(args, {"path": str(root), "ok": False, "blocked": permit},
              [f"BLOCKED {permit['code']}（{permit['stage']} / {permit['engine']}）"])
         return 3
-    if args.build_only and args.generate_only:
-        print("FAIL --build-only 与 --generate-only 互斥", file=sys.stderr)
-        return 2
     entry = runtime_paths.py_cmd(REPO / "scripts/h3av.py", cwd=root)
     common = ["--project", str(root)]
     dry_run = args.dry_run or "--dry-run" in (args.build_arg or [])

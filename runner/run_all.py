@@ -4623,22 +4623,30 @@ def main():
     for w in lock_warnings:
         log("WARN 引擎锁定：" + w)
     _engine_permit_gate(engine, BASE)
-    managed_capabilities = any((BASE / p).is_file() for p in ("project.manifest.json",
-            "task/capability-discovery.json", "task/capability-decisions.json", "task/capability-execution-receipt.json"))
-    if managed_capabilities:
-        try:
-            root_hint = os.environ.get("H3_SKILLPACK_ROOT")
-            if not root_hint:
-                root_hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
-            if not root_hint:
-                raise ValueError("set H3_SKILLPACK_ROOT to the current Skillpack root")
-            sys.path.insert(0, str(Path(root_hint) / "tools"))
-            import capability_decision as cd
-            issues = cd.verify_receipt(BASE, args.config)
-        except Exception as exc:
-            issues = [f"capability receipt gate unavailable: {exc}"]
-        if issues:
-            fail("\n".join(issues))
+    # All current video runs need scope, stage sources and actual execution evidence,
+    # including direct invocation of the project-local Runner.
+    try:
+        root_hint = os.environ.get("H3_SKILLPACK_ROOT")
+        if not root_hint:
+            root_hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
+        if not root_hint:
+            raise ValueError("set H3_SKILLPACK_ROOT to the current Skillpack root")
+        sys.path.insert(0, str(Path(root_hint) / "tools"))
+        import reading_receipt as reading
+        import capability_decision as cd
+        reading.require_scope(BASE, "generate")
+        route = detect_mode(cfg)
+        platform = reading.locked_platform(BASE)
+        if platform["engine"] != engine:
+            raise ValueError("current project engine lock is unconfirmed or inconsistent: " +
+                             "; ".join(platform["reasons"]))
+        issues = [f"{row['code']}: {row['reason']} ({row['action']})"
+                  for row in reading.verify_receipt(BASE, route, stage="preflight")]
+        issues.extend(cd.verify_receipt(BASE, args.config))
+    except Exception as exc:
+        issues = [f"execution contract unavailable: {exc}"]
+    if issues:
+        fail("\n".join(issues))
     if upscale_settings and engine != "tela":
         fail("官方超分只支持 Tela；当前工程引擎是 "
              f"{engine}。改用 Tela 工程，或加 --upscale off 关闭超分")
