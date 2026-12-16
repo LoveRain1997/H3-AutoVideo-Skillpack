@@ -349,8 +349,13 @@ def test_ambiguous_scope_never_authorizes_progress(tmp_path, content):
     (tmp_path / "project.manifest.json").write_text('{"mode":"dance","delivery_scope":"design_only"}')
     (tmp_path / "task").mkdir()
     (tmp_path / "task/creative_context.json").write_text(content, encoding="utf8")
+    diagnostic = rr.reading_plan(tmp_path, "dance", "intake")
+    assert diagnostic["delivery_scope"] == "unknown" and diagnostic["scope_reasons"]
     with pytest.raises(ValueError, match="Resolve"):
-        rr.reading_plan(tmp_path, "dance", "intake")
+        rr.reading_plan(tmp_path, "dance", "intake", "design_only")
+    with pytest.raises(ValueError, match="Resolve"):
+        rr.open_stage(tmp_path, "dance", rr.detect_task_type(tmp_path, "dance"), "intake")
+    assert not (tmp_path / rr.RECEIPT_REL).exists()
     assert rr.delivery_scope(tmp_path)["scope"] == "unknown"
 
 

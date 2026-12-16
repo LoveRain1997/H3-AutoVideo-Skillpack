@@ -178,7 +178,10 @@ def reading_plan(root, route, stage, scope=None):
         raise ValueError("unsupported reading route or stage")
     platform = locked_platform(root)
     scope_info = delivery_scope(root)
-    scope = query_scope(scope_info, scope)
+    # Diagnostic plans remain available for damaged projects. They cannot
+    # narrow ambiguous inputs or authorize stage registration.
+    scope = ("unknown" if scope is None and scope_info["reasons"]
+             else query_scope(scope_info, scope))
     policy = load_contract().get("progressive", {})
     platforms = policy.get("platforms", {})
     stages = {key: set(policy.get("stages", {}).get(key, [])) for key in STAGES}
@@ -193,7 +196,7 @@ def reading_plan(root, route, stage, scope=None):
         if rel not in by_path:
             by_path[rel] = "阶段参考"
     plan = {"route": route, "stage": stage, "delivery_scope": scope, "platform": platform,
-            "declared_scope": scope_info["scope"],
+            "declared_scope": scope_info["scope"], "scope_reasons": scope_info["reasons"],
             "current": [], "deferred": [], "on_demand": [], "excluded": []}
     for rel, why in by_path.items():
         applicable = [key for key in STAGES if rel in stages[key]]
@@ -288,6 +291,8 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
 
 def stage_record(root, route, stage, readings=None):
     plan = reading_plan(root, route, stage)
+    if plan["scope_reasons"]:
+        raise ValueError("Resolve project delivery_scope declarations: " + "; ".join(plan["scope_reasons"]))
     entries = []
     for item in plan["current"]:
         path = (REPO / item["path"]).resolve()

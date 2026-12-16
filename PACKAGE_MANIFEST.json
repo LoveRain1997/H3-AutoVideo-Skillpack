@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 9042,
-      "sha256": "496ccd1e889362468ab15bdf5af5b5ab5a098d17fb7036f6fbf3ded7c86cf469"
+      "bytes": 9130,
+      "sha256": "da0b3cdeda12c5c00f011ecfb0bd7779fb9a1978fa67aa6cd2823f8e36888c5d"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 20253,
-      "sha256": "5ab5c413ade120b7af8decf9f60ed0888cdeb69388b569c94de793fc7dea120b"
+      "bytes": 20709,
+      "sha256": "38e6d8c2cab7bfedc9324f7e058b81471b3f596790858e496a87b10310e67db8"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -2717,8 +2717,8 @@
     },
     {
       "path": "tests/test_reading_receipt.py",
-      "bytes": 18642,
-      "sha256": "02fc06478a74a8b987192c33f92a810975b2bd6ceaa87715274f0fb5a6fafe93"
+      "bytes": 19000,
+      "sha256": "37c78f10f9084163e37baaac1a9b0104e4eb3c504049c330453ac8248ef5955e"
     },
     {
       "path": "tests/test_reference_crop.py",
@@ -3707,8 +3707,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 21333,
-      "sha256": "2efc42b497469306616aaaef9feebbbc42b9a09830e8f64d0a3ad7efa30fbbef"
+      "bytes": 21722,
+      "sha256": "cc324412159f19f5c8359b71d76e838159b571c32a77b3865951b8187534f42e"
     },
     {
       "path": "tools/review_receipt.py",
