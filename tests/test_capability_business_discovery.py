@@ -5,7 +5,9 @@
 """
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -108,6 +110,22 @@ class BusinessDiscoveryTests(unittest.TestCase):
                     continuity={"capabilities": {"image_keyframe": {
                         "available": True, "allowed": True}}},
                 )
+                if business == "image_only":
+                    # Exercise both sides of the paid-image authorization boundary in isolation.
+                    from tools.capability_decision import digest
+                    doc = request_doc(business, capabilities)
+                    req = next(r for r in doc["requests"] if r["capability_id"] == "visual.image_generation")
+                    row = next(r for r in result["requests"] if r["request_id"] == req["request_id"])
+                    self.assertEqual(row["outcome"], "needs_confirmation")
+                    self.assertTrue(result["summary"]["hard_blocked"])
+                    with tempfile.TemporaryDirectory() as tmp:
+                        path = Path(tmp) / "task/capability-authorizations.json"
+                        path.parent.mkdir()
+                        path.write_text(json.dumps({"schema": "capability-authorizations/v1",
+                            "authorizations": [{"request_id": req["request_id"], "request_sha256": digest(req),
+                                "implementation_id": row["selected"]["implementation_id"], "approved": True,
+                                "user_confirmation": "synthetic offline unit-test fixture"}]}), encoding="utf8")
+                        result = ce.resolve(doc, self.catalog, engine="tela", root=tmp)
                 self.assertFalse(result["summary"]["hard_blocked"], result)
                 for item in result["requests"]:
                     self.assertNotIn(item["outcome"], {"blocked", "unknown"}, item)

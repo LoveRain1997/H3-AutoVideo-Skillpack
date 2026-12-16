@@ -1447,8 +1447,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 282614,
-      "sha256": "78d922164075c11a8412f6e515b53b96c8ca58c25ce12af9c78cd908b75a482e"
+      "bytes": 282680,
+      "sha256": "f7bab90b08805b9c3965ebc14890814130e3046b5a973c6db13a9d0a4117f303"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2032,8 +2032,8 @@
     },
     {
       "path": "templates/start_gen.ps1",
-      "bytes": 50330,
-      "sha256": "683977319921bf21e96b6c6273fafd6f610087a532f53a1948c6dca3e1b8a56b"
+      "bytes": 50385,
+      "sha256": "3df29f4a74fc699a76b3d97b3ac929df2ccaf88009abebd72e16c21e2953eda3"
     },
     {
       "path": "templates/tela/image/h3-image-i2i.json",
@@ -2297,8 +2297,8 @@
     },
     {
       "path": "tests/test_capability_business_discovery.py",
-      "bytes": 5187,
-      "sha256": "fad7710332303a9e34df5dfe171f5693eee88942fddca84ba6e6ad9d21f36209"
+      "bytes": 6546,
+      "sha256": "8a7c1a1718096f8bef08b04918162073a150816ee501d7a5510f1c1c97fce5af"
     },
     {
       "path": "tests/test_capability_combinations.py",
@@ -2827,8 +2827,8 @@
     },
     {
       "path": "tests/test_sigma_schedule.py",
-      "bytes": 26774,
-      "sha256": "1e1e21b91fcbb3883962d1a1ae68cdc72587d3e06d392b4d67f8bda2060462ca"
+      "bytes": 27130,
+      "sha256": "b42cffa42a91da489ecb2882e222bd66b0385b49ab1543c0c0ad4ad7a5182ba5"
     },
     {
       "path": "tests/test_skill_source_hardening.py",
@@ -2932,8 +2932,8 @@
     },
     {
       "path": "tests/test_verify_task_scaffold.py",
-      "bytes": 5517,
-      "sha256": "3ee1decc2f70ce03d592223f2b5bf83685788f8d83688831108f7cf3741f564b"
+      "bytes": 5529,
+      "sha256": "406cbc45d904e3e2a22fc913c85ede9e481376ebec5006d50540db860ac645aa"
     },
     {
       "path": "tests/test_workflow_preflight.py",
@@ -3037,8 +3037,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 39055,
-      "sha256": "ed2bdafdf4415a88efe68d14166310261a40b2a8c08b1662b5c7ee782e335b96"
+      "bytes": 39149,
+      "sha256": "eee58f01b54d19a06fc7e877e2a04a4cac8c072b5ae44a7a9d2f56fe372bc4ae"
     },
     {
       "path": "tools/check_deliverables.py",

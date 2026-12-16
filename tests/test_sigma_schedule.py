@@ -411,7 +411,8 @@ class GenConfigIntegrationTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         root = self.tmp / "proj"
         (root / "task").mkdir(parents=True)
-        shutil.copy(UI_WORKFLOW, root / "workflow.api.json")
+        graph, _ = ss.load_workflow(UI_WORKFLOW)
+        (root / "workflow.api.json").write_text(json.dumps(graph), encoding="utf8")
         cfg = {
             "schema": "build-config/v1", "name": "sigma-case",
             "mode": "dance", "engine": "comfyui",
@@ -468,6 +469,12 @@ class GenConfigIntegrationTests(unittest.TestCase):
         cfg_on_disk = json.loads(
             (self.root / "task" / "build-config.json").read_text(encoding="utf-8"))
         self.assertIn("sigma.main.steps", cfg_on_disk["parameters"]["project"])
+
+    def test_ui_graph_cannot_be_used_as_api_workflow(self):
+        (self.root / "workflow.api.json").write_bytes(UI_WORKFLOW.read_bytes())
+        gen = self._load_gen()
+        with self.assertRaisesRegex(gen.GenError, "界面格式工作流"):
+            gen.generate(self.root)
 
     def test_invalid_profile_stops_generation(self):
         cfg_path = self.root / "task" / "build-config.json"
