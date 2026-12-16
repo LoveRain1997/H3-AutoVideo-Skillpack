@@ -112,9 +112,12 @@ def _upstream(graph, start, assignments=None):
             control_id = ref(control)
             value = assignments.get(nid, assignments.get(control_id, control))
             if not isinstance(value, bool) and control_id:
-                ci = graph[control_id].get("inputs") or {}
-                values = [v for v in ci.values() if isinstance(v, bool)]
-                value = values[0] if len(values) == 1 else None
+                # A boolean parameter on an arbitrary node does not prove its output.
+                source = graph[control_id]
+                value = None
+                if (source.get("class_type") == "PrimitiveBoolean"
+                        and type(control[1]) is int and control[1] == 0):
+                    value = (source.get("inputs") or {}).get("value")
             key = "on_true" if value is True else "on_false"
             if isinstance(value, bool) and key in ins:
                 ins = {key: ins[key]}
@@ -715,7 +718,9 @@ def _lora_entries(graph, engine, video_map):
         nodes = [n for n in graph.values() if n.get("class_type") == "TelaVideo"]
         if len(nodes) != 1:
             raise ValueError("unknown Tela video node")
-        raw = (nodes[0].get("inputs") or {}).get("lora") or []
+        raw = (nodes[0].get("inputs") or {}).get("lora")
+        if raw is None:
+            return []
         raw = [raw] if isinstance(raw, str) else raw
         if not isinstance(raw, list):
             raise ValueError("unsupported Tela LoRA payload; expected string or list")

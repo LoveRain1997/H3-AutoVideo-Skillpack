@@ -1397,8 +1397,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 40745,
-      "sha256": "c7210906b4e9f38c18dd3f45578105887eb2e64b10aa0929a8f56f66c3783ed3"
+      "bytes": 41275,
+      "sha256": "27398f2ead822e9dab0842982ba75ce6b8853c204d1679f8878f91730bf48f48"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -2332,8 +2332,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 56322,
-      "sha256": "44e7fc1a93530eac19f31810cd0a257d721c3e0bb40e863db1f8eaab77713059"
+      "bytes": 56535,
+      "sha256": "c2dabf65fe71ccda9db4e0bc2555703594af1bc542676bbf8980cf5873af6452"
     },
     {
       "path": "tools/capability_engine.py",
