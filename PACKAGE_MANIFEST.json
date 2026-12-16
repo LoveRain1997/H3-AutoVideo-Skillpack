@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 619,
+  "file_count": 621,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 9644,
-      "sha256": "5ce2b0b5d542e324a4a6e7aecd5a0d2267b4eb3472dd67b9b5532a0be929147f"
+      "bytes": 9886,
+      "sha256": "f7ebe9b69791997650be7e4c1887cca20c5486e4698e250f339c5961837c0880"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1017,8 +1017,8 @@
     },
     {
       "path": "references/generation-strategy-guide.md",
-      "bytes": 12163,
-      "sha256": "8db338ca59ad0d43ab86627964937539bccdd2fca82acb99c09e8b6c305d0f02"
+      "bytes": 14232,
+      "sha256": "3e0eec9a262f6d40876f440224c2f7ee3348c5857eea931acbdc282865cca092"
     },
     {
       "path": "references/human-performance-expression-library.md",
@@ -1392,8 +1392,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 45021,
-      "sha256": "e1905e72fd258f5ab1d49a8450093193934ff1a95702ad6b77abe8296575d8d2"
+      "bytes": 45407,
+      "sha256": "91f6a41336b9f634a40857de43bc2605a7579e651cacd902eabcdb5e1002ec03"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 113432,
-      "sha256": "cd3c94dc765c118a314615944ed4e34cec0fdc2c1045a7ff3c974d3bd71cf3fb"
+      "bytes": 115516,
+      "sha256": "686a338d336da24907d7f7f51bfd43ccdb2b972c46f97c58bb66090a2bed98a8"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -3044,6 +3044,16 @@
       "path": "tools/tela_migrate.py",
       "bytes": 11672,
       "sha256": "a9f5a23a57694cb6fc53010d659dcf66e88c39b6c4eb0c564442a310fb84ac7f"
+    },
+    {
+      "path": "tools/tela_quality_probe.py",
+      "bytes": 13732,
+      "sha256": "462c73f5fe500ed1d5fd1dda7fdb1b451f01383cd9dc1d7e76b0e929e8d3f139"
+    },
+    {
+      "path": "tools/tela_quality_review.html",
+      "bytes": 5989,
+      "sha256": "6ab9ea5e53827aecbf370a43674c8baa4027515ae0952996a7ce724f116ba095"
     },
     {
       "path": "tools/tela_upscale.py",

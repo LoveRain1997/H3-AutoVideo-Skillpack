@@ -631,6 +631,24 @@ def cmd_test(a) -> int:
                 raise RuntimeError("Incorrect missing-node guidance")
             print("OK ComfyUI plugin scope, portable path and missing-node diagnostics")
 
+            import tela_quality_probe as probe
+            matrix = probe.plan(REPO, {"engine": "tela", "scenes": [
+                {"id": "S01", "seconds": 2}, {"id": "S03", "seconds": 14.68}]}, 336)
+            base = matrix["cases"]["base"]
+            if (matrix["longest"]["frames"] != 362 or base["frames"] != 56
+                    or (base["width"], base["height"]) != (736, 1344)):
+                raise RuntimeError("Tela calibration geometry mismatch")
+            for name, keys in (("1p2mp", {"width", "height"}), ("decode-fp16", {"quant"}), ("spark-off", {"spark"})):
+                if {k for k, v in matrix["cases"][name].items() if v != base[k]} != keys:
+                    raise RuntimeError("Tela calibration changed multiple controls")
+            try:
+                probe.plan(REPO, {}, 0)
+            except ValueError as exc:
+                if "seed" not in str(exc):
+                    raise
+            else:
+                raise RuntimeError("Tela CLI seed zero accepted")
+            print("OK Tela calibration scope, timing and fixed seed")
             models = runpy.run_path(str(REPO / "tools/model_plan.py"))
             catalog = models["load_catalog"]()
             cf_ids = {p["id"] for p in models["candidate_profiles"](catalog, "comfyui", {}, include_unverified=True)}
@@ -1590,6 +1608,9 @@ def cmd_inspect(a) -> int:
             print(str(exc), file=sys.stderr)
             return 2
         lines.insert(-1, describe_generation.markdown(profile))
+        if profile.get("engine") == "tela":
+            previous = "发现测试记录，先核对原片与实际种子" if (root / "测试记录.md").is_file() else "首次可选，已有样片请加 --samples 目录"
+            lines.insert(-1, f'16GB Blackwell 画质探测（仅离线，{previous}） python scripts/h3av.py quality-probe --project "{root}"')
     if a.json:
         print(json.dumps({"execution_profile": profile,
                           "route": route, "route_source": src, "suggested_stage": stage,
@@ -2194,6 +2215,12 @@ def main() -> int:
         p.add_argument("--json", action="store_true", help="stdout 仅输出机器对象")
         p.add_argument("--route", choices=GATE_ROUTES, default=None)
 
+    qp = sub.add_parser("quality-probe", help="Tela 16GB 首次探测计划或核验已有样片，不执行生成")
+    qp.add_argument("--project", required=True)
+    qp.add_argument("--seed", type=int, default=336, help="预期固定非零种子，默认 336")
+    qp.add_argument("--samples", help="已有 NVFP4 样片与日志目录")
+    qp.add_argument("--measurements", help="按视频 SHA256 关联的原始测量记录 JSON")
+    qp.add_argument("--out", help="新建报告和匿名对比目录，默认只输出 JSON")
     gi = sub.add_parser("inspect", help="读取项目、路线、阶段与产物状态（只读）")
     _gate_common(gi)
     gi.add_argument("--config", help="预览指定工程配置文件")
@@ -2287,6 +2314,9 @@ def main() -> int:
     if a.cmd == "skill-source": return cmd_skill_source(a)
     if a.cmd == "install-dsh": return cmd_install_dsh(a)
     if a.cmd == "update": return cmd_update(a)
+    if a.cmd == "quality-probe":
+        import tela_quality_probe
+        return tela_quality_probe.main(a, REPO)
     if a.cmd == "inspect": return cmd_inspect(a)
     if a.cmd == "check": return cmd_check(a)
     if a.cmd == "build": return cmd_build(a)
