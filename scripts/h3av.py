@@ -598,6 +598,39 @@ def cmd_test(a) -> int:
             import runpy
             import jsonschema
             model_schema = read_json(REPO / "schemas/model-profile.schema.json")
+            import setup_comfyui as setup
+            from platform_readiness import assess_cf
+            portable = scratch / "portable"
+            cf = portable / "ComfyUI"
+            plugin = cf / "custom_nodes" / "ComfyUI-KJNodes"
+            plugin.mkdir(parents=True)
+            (cf / "main.py").touch()
+            if setup.find_comfy_root(str(portable)) != cf.resolve():
+                raise RuntimeError("Portable ComfyUI was not recognized")
+            for mode in ("dance", "drama"):
+                ui = REPO / f"templates/{mode}-default-workflow/工作流-ui.json"
+                rows = setup.plugin_inventory(cf, setup.workflow_nodes([ui]))
+                if {x["name"] for x in rows} != set(setup.PLUGINS):
+                    raise RuntimeError(f"Missing plugin mapping for {mode}")
+                if not any(x["state"] == "inspect" for x in rows):
+                    raise RuntimeError("Empty plugin directory reported as installed")
+            (plugin / "__init__.py").touch()
+            api = scratch / "api.json"
+            api.write_text(json.dumps({"1": {"class_type": "VHS_LoadVideo"},
+                                       "2": {"class_type": "UnknownNode"}}), encoding="utf-8")
+            plan = setup.build_plan(cf, "nvidia", False, "plugins", kinds=setup.workflow_nodes([api]))
+            missing = plan["missing"]
+            if (missing["comfy"] or missing["models"] or
+                    [x["name"] for x in missing["plugins"]] != ["comfyui-videohelpersuite"]):
+                raise RuntimeError("Plugin-only setup exceeded workflow scope")
+            check = assess_cf({"nodes": [{"node": "1", "class_type": "VHS_LoadVideo"},
+                                         {"node": "2", "class_type": "UnknownNode"}]},
+                              {"object_info": {"LoadImage": {}}, "devices": ["test"]})
+            if (check["state"] != "blocked" or check["node_hints"][0]["url"] != missing["plugins"][0]["url"]
+                    or "url" in check["node_hints"][1]):
+                raise RuntimeError("Incorrect missing-node guidance")
+            print("OK ComfyUI plugin scope, portable path and missing-node diagnostics")
+
             models = runpy.run_path(str(REPO / "tools/model_plan.py"))
             catalog = models["load_catalog"]()
             cf_ids = {p["id"] for p in models["candidate_profiles"](catalog, "comfyui", {}, include_unverified=True)}

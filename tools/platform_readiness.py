@@ -61,7 +61,8 @@ def combo_options(spec):
 
 
 def assess_cf(req, facts):
-    blocks, unknown = [], []
+    from setup_comfyui import PLUGINS, plugin_for_node
+    blocks, unknown, hints = [], [], []
     info = facts.get("object_info")
     if not isinstance(info, dict) or not info:
         return result([], ["CF_OBJECT_INFO_UNAVAILABLE"])
@@ -71,6 +72,14 @@ def assess_cf(req, facts):
         kind, nid = row["class_type"], row["node"]
         if kind not in info:
             blocks.append(f"CF_NODE_NOT_EXPOSED:{nid}:{kind}")
+            plugin = plugin_for_node(kind)
+            hint = {"node": nid, "class_type": kind}
+            if plugin:
+                hint.update(plugin=plugin, url=PLUGINS[plugin], target="custom_nodes/" + plugin,
+                            action="检查安装目录、插件依赖和启动日志，重启后复核 /object_info")
+            else:
+                hint["action"] = "检查 ComfyUI 版本、节点原始来源和启动日志，未匹配到已登记插件"
+            hints.append(hint)
             continue
         meta = info[kind]
         if not isinstance(meta, dict) or not isinstance(meta.get("input"), dict):
@@ -85,7 +94,7 @@ def assess_cf(req, facts):
                 unknown.append(f"CF_INPUT_OPTIONS_UNKNOWN:{nid}:{kind}.{field}")
             if options is not None and value not in options:
                 blocks.append(f"CF_COMBO_VALUE_UNAVAILABLE:{nid}:{kind}.{field}={value!r}")
-    return result(blocks, unknown)
+    return result(blocks, unknown, **({"node_hints": hints} if hints else {}))
 
 
 def assess_tela(req, facts):
@@ -247,7 +256,7 @@ def report(inventory, facts):
         selected = assess(job["runtime_requirements"], facts)
         static_errors = job.get("model_binding_errors") or []
         if static_errors:
-            selected = result(selected["blockers"] + static_errors, selected["unknowns"])
+            selected.update(result(selected["blockers"] + static_errors, selected["unknowns"]))
         jobs[jid] = {"workflow": job["workflow"], "selected": selected,
                      "requirements": job["runtime_requirements"]}
     alternatives = {name: assess(wf["runtime_requirements"], facts) for name, wf in inventory["workflows"].items()}

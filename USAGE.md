@@ -61,6 +61,8 @@ python scripts/h3av.py config set "P" sampler.steps 14 --layer job --job S02 --p
 
 ### 1.1 Python
 
+已有 ComfyUI 只想补工作流插件时，用 `python tools/setup_comfyui.py plan --preset plugins --workflow "工作流.json"` 预览。可加 `--root` 指定便携版目录。具体操作见 [按工作流检查插件](COMFYUI_SETUP_GUIDE.md#已有-comfyui先查工作流用到的插件)。
+
 需要 **Python 3.9+**。Runner 会在任务目录里自己创建 `.venv` 并安装 `requirements-runner.txt` 里的依赖，**不会改系统 Python，也不需要管理员权限**。
 
 首次运行会看到解释器自我重启一次（切换到 `.venv`），这是正常的自举行为。之后依赖文件内容没变就跳过安装；装依赖的日志留在 `.pip_runner.log` / `.pip_asr.log`。
