@@ -29,7 +29,7 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 |---|---|---|---|
 | R0 | 基线、消费者图、功能保护清单 | 固定 SHA、阅读量、CI 状态；完整失败清单另补 | 静态基线已完成，测试基线待补 |
 | R1 | 渐进式阅读合同与入口 | 先实现阶段读取、只读预览与范围证据；再精简根入口和兼容入口；不提前删除旧合同 | 入口已迁移，宿主实测待办 |
-| R2 | 任务阶段编排 | 复用 inspect 与现有项目状态；提供 next-action 视图，按交付目标裁剪必要阶段；不新增人工填写台账 | 待实施 |
+| R2 | 任务阶段编排 | 复用 inspect 与现有项目状态；提供 next-action 视图，按交付目标裁剪必要阶段；不新增人工填写台账 | 视频工程只读恢复已接入，其他业务待验 |
 | R3 | 专业 Skill 拆分 | 先 dance，再 drama/motion_transfer，再 story/image/galgame/creative_os；核心执行卡+按需详细引用；逐条规则迁移对账 | 待实施 |
 | R4 | 知识检索 | 复用动作目录/索引及现有 knowledge 接口；原文分块和来源；查询、扩展、未命中处理 | 待实施 |
 | R5 | 能力选择上下文 | 按 Job 需求、锁定引擎和平台筛选投影候选；保留所有硬依赖和真实决策覆盖 | 待实施 |
@@ -71,3 +71,5 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - R1-03 已核对 194c816c05e52eed06db1dbdaf1c0c3a64278ad8。
 - R1-04/05 根 SKILL.md 归一化正文 8286 bytes（基线 29631，减少 72.0%），AGENT_START_HERE.md 698 bytes。AGENTS.md 与 tools/project_workspace.py 指向同一入口。原始业务条件、分路线流程、授权与规则对照迁入 AGENT_ROUTE_GUIDE.md（v1 仍登记），安装、参数、工作流、引擎与用户确认移入 SKILL_OPERATIONS.md。根入口保留 DICI P0、逐 Job 绑定、模型与 Sigma、LoRA、生成权限及停止要求。core/quality/route-reading-contract.json、tools/reading_receipt.py 排除阶段模式的旧指南，references/HOST_ADAPTERS.md 说明分批接收。阶段合同更新后须按当前版本重新登记。
 - 验证 `python -m pytest tests/test_reading_receipt.py tests/test_prompt_audit_ledger.py tests/test_token_ledger.py tests/test_h3av_run_contract.py tests/test_capability_decision.py tests/test_prompt_audit_contract.py tests/test_behavior_probes.py tests/test_skill_source_hardening.py tests/test_project_workspace.py tests/test_project_create.py tests/test_doc_drift.py --tb=short`，134 passed，3 subtests passed。tests/test_reading_receipt.py 覆盖三路线六阶段和旧版指南。doc_drift 初查通过。未安装到外部宿主，未测真实 Token、GPU 或 CI。下一步 R2 用现有工程检查推导恢复位置。
+- R1-04/05 已核对 976b983d8a97ebd16655a271b981d5b65f5a5c11。
+- R2-01 tools/project_cli.py 增加 `task next P --scope prompts --json`，根据旧/新来源、只读 check、DICI 决策和执行回执计算视频路线首个缺口，未知目标停下声明范围。不会运行 Runner。SKILL.md、tools/project_workspace.py 提供入口，tests/test_reading_receipt.py 验证虚假 completed 状态、缺产物、范围裁剪、无写入。同步 Manifest。验证 `python -m pytest tests/test_reading_receipt.py tests/test_prompt_audit_ledger.py tests/test_token_ledger.py tests/test_h3av_run_contract.py tests/test_capability_decision.py tests/test_prompt_audit_contract.py tests/test_behavior_probes.py tests/test_skill_source_hardening.py tests/test_project_workspace.py tests/test_project_create.py tests/test_doc_drift.py tests/test_task_control.py tests/test_gate_next_action.py tests/test_project_cli.py --tb=short`，173 passed，3 subtests passed。未验证多宿主或真实生成，非视频路线仍由意图路由接手。下一步 R3 专业模块按原文小节读取。

@@ -103,7 +103,7 @@ def write_agent_guide(root: Path, mode: str, repo: Path) -> bool:
         f"Skillpack 位于 `{repo}`。移动后按 H3_SKILLPACK_ROOT 定位。"
         "开始前读仓库根 SKILL.md，核对本工程的 project.manifest.json。\n\n"
         f'在工程根目录用 `python "{repo / "scripts/h3av.py"}" inspect --project .` 查看路线和阶段。'
-        "以下子命令使用同一脚本。\n\n"
+        "以下子命令使用同一脚本。以 task next . --scope 交付范围 --json 查询当前步骤。\n\n"
         "1. 用 reading plan 和 reading page 取当前阶段原文，按 next_cursor 补读。用 reading open --project . --stage 阶段 登记来源。旧 v1 工程按原版本执行。"
         "登记只证明文件覆盖。\n"
         "2. 按用户要求写设计和能力请求，核对实际引擎、模型、输入与每个 Job 的能力解析。"
