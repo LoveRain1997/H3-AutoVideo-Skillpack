@@ -128,3 +128,5 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - R6 收尾前置（15a1d4f 0.30.0 的 Windows/Linux 冒烟已通过，Actions 49759223951）：撤销旧合成四路线 e2e_flow.py 和 run_behavior_cases selftest（仍调用退役全文回执），不再以合成母稿或命令/mtime 代理证明业务通过。真实行为案例保留，receipt_valid 调当前公开 reading verify，NOT_RUN/无法核证记 UNVERIFIED，命令及顺序证据转独立审阅；未取得独立评审时整体不记 PASS。现有唯一离线冒烟扩到三个视频路线创建、intake 来源、执行范围拒绝及真实定向能力查询；无新测试文件或框架。更新 AI 驱动验收协议，真实舞蹈、短剧、动作迁移、能力编译与实际平台仍需独立会话及实际输入，未完成 R6 真业务验收。不修改默认模型、Runner 或发布版本；main 不合入。当前提交需重新确认 CI。
 
 - R6 最终静态执行链核查：b2432a5 的三路线离线冒烟在 Windows/Linux 均通过（Actions 49767015862）。发现 LoRA 发现阶段捕获未知路径后只返回空 active，review_errors 未阻断；现在明确 E_LORA_PATH_UNVERIFIED，缺映射输出、未定位唯一输出、未解析分支及非法 loader 强度不能冒充已确认无 LoRA，构建仍走既有完整权重/授权复核。普通 Tela Ref2VA 模板实际存在 pins 槽，但 gen_build_config.tela_video_map 未登记，导致非原生模式派生路径缺默认映射；从实际模板 facts 补映射，不增加新控制或默认启用关键帧。仅两处有源码证据的实现修复；未调整工作流/模型/Runner 或增加测试，不声称独立 Agent/完整业务/实际生成验收。0.30.0 仍为发布候选，main 不合入，当前提交 CI 另核实。
+
+- R6 定向回归（051aa95 基线）：本地 Linux Python 3.12 离线冒烟通过。修复能力发现把未知节点的布尔输入当输出的问题，仅解析 PrimitiveBoolean 的 0 号输出 value 或直接布尔开关。舞蹈和短剧自带工作流 161 → 160 双向选择正常，替换成未知控制器后 LoRA 审核返回 unknown。Tela 的 false、0、空对象不再被归为空列表，空值、空列表和 none 兼容，模板 pins 映射实查通过。未核实 Windows CI、独立 Agent 或真实渲染。
