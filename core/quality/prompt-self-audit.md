@@ -79,6 +79,7 @@ Compare the prompt with the declared reference authority. Check:
   - Scene appearance.
   - Declared pose and prop-state continuity.
 If the prompt changes an authoritative appearance dimension, require an explicit and temporally feasible appearance-change event. Do not treat a new camera angle or lighting description as an automatic costume change.
+When references change or an old choreography/prompt is reused, inspect the current Job’s actual bound images and authority assignments; retain only the requested action/camera mechanics, not stale wardrobe, props, setting or illumination. Verify that lyrics and music have not silently introduced unapproved visual changes. This is semantic AI review, not a keyword test.
 
 5A. Visual State and Voice Identity
 Check both tracks independently; do not collapse them into one "character consistency" score.

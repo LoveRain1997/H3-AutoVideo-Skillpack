@@ -180,12 +180,15 @@ def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",
             pass                     # pin 全 sampler 支持
     if str(p.get("rope") or "global") not in ("global", "local"):
         errs.append("window rope 只能是 global / local")
-    if isinstance(total, int) and isinstance(frames, int) and isinstance(ov, int) and ov < frames:
+    if (type(total) is int and total > 0 and grid_ok(frames)
+            and type(ov) is int and 0 < ov < frames):
         want = window_count(total, frames, ov)
         got = p.get("expected_windows")
         if got != want:
             errs.append(f"expected_windows={got!r} 与计算值 {want} 不一致"
                         f"（total={total}, frames={frames}, overlap={ov}）")
+        if "||" in str(prompt or "") and any(not x.strip() for x in str(prompt).split("||")):
+            errs.append("窗口 prompt 存在空块：每个 || 分隔出的窗口都必须有正文")
         blocks = prompt_block_count(prompt)
         if blocks != want:
             errs.append(f"窗口 prompt blocks={blocks} 与窗口数 {want} 不一致；"

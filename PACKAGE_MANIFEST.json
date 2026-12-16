@@ -262,8 +262,8 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 22621,
-      "sha256": "f573a137d2e6b7927c70a218cfa11c641a39fbd75fecfa376b47e868643adcc3"
+      "bytes": 23352,
+      "sha256": "c5c5c29bf6dedd05a8643e5e8769cf19f8bdaa6aaa67b4f81a999ca9917ddf32"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
@@ -342,13 +342,13 @@
     },
     {
       "path": "core/quality/h3-prompt-integrity.md",
-      "bytes": 13218,
-      "sha256": "fd7d224ccdcd494569c93800b0b89e229b8668db7f7ad72a791f2fe7755bb3ed"
+      "bytes": 13850,
+      "sha256": "5e1bf944ab1ee3b1db71320aafd5a635e31a2d508bc3417617f9e90e2e094ddc"
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 17943,
-      "sha256": "311bd1220e1d7d0e32ad8be12447c15bc06e5a4941754164446caf088d34c94f"
+      "bytes": 18318,
+      "sha256": "93fafa02fd2146348386231da74a1ec160816042950128f7d79e1b92fc8d418f"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -1017,8 +1017,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 18449,
-      "sha256": "eb680db267a9ea6b089699fdb2907fd14f20b1d753387b4b206c69ad0620ce2e"
+      "bytes": 19502,
+      "sha256": "2e7339b1bbf7e8115098ff212bfbb3b26c428f4c9a3cff95292fa07fd456e1e1"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1432,8 +1432,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 282614,
-      "sha256": "78d922164075c11a8412f6e515b53b96c8ca58c25ce12af9c78cd908b75a482e"
+      "bytes": 283929,
+      "sha256": "ccea9b3e098c26fe7f00634fda27849ad6cfd63731678b13fcd670c05ca4f89c"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2527,8 +2527,8 @@
     },
     {
       "path": "tests/test_generation_strategy.py",
-      "bytes": 5112,
-      "sha256": "14c8aa722f7786e3b3b769c52352496871a296cbe05316be88ee43db5c3f45f2"
+      "bytes": 5798,
+      "sha256": "a823dd51f308bf80d6235ce3b9b08537f91f7f8bdc7814a121c9f402851c1449"
     },
     {
       "path": "tests/test_generation_strategy_schema.py",
@@ -2752,8 +2752,8 @@
     },
     {
       "path": "tests/test_runner_runtime.py",
-      "bytes": 27131,
-      "sha256": "083a3fd5b4d165c8d994294361020f054ad3227c6542e8ea3ac92e923e2208f0"
+      "bytes": 28045,
+      "sha256": "ce375d84a8519a28815b0cadcb95a6002f65b920c44d38271381a95f25e8710b"
     },
     {
       "path": "tests/test_runner_subtitles.py",
@@ -3002,8 +3002,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 39597,
-      "sha256": "18bb77a6552719fec34a34ae6a16f4e70f90647495276add896093d0ee676540"
+      "bytes": 40046,
+      "sha256": "559ea428fe572055a3cbb0b3a697c2bb86647c29af6c1471e9b18ada76fffd20"
     },
     {
       "path": "tools/capability_engine.py",
@@ -3727,8 +3727,8 @@
     },
     {
       "path": "tools/task_control.py",
-      "bytes": 29683,
-      "sha256": "1892f601802995088e4ad77f24e33e744e921b7f219b9653062fc096a3138c12"
+      "bytes": 29778,
+      "sha256": "4b0ddfdf513c9ba82226740334fffb57fa75fef371a612a66f979ee008347dc4"
     },
     {
       "path": "tools/tela_env.py",
@@ -3747,8 +3747,8 @@
     },
     {
       "path": "tools/tela_window_plan.py",
-      "bytes": 8643,
-      "sha256": "4d37d6015ceb5f9134481982175c61f1d0d622166038f791d5407b3f1a26406c"
+      "bytes": 8856,
+      "sha256": "9df360d4ece2fa34dcc5f40521acb9e1426894bb7ac4c815306c3ffe40cf2b5b"
     },
     {
       "path": "tools/test_impact.py",

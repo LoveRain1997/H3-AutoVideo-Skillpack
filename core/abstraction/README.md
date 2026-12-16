@@ -139,6 +139,8 @@ a model profile for a custom workflow: use workflow_native only with the real gr
    migrating them. Pure design/prompt delivery does not require GPU execution receipts.
    Never fabricate historical decisions or user authorizations.
 
+After an edit, use the existing sequence rather than manually refreshing hashes: `capability discover --project PROJECT` → `capability resolve --project PROJECT --request PROJECT/task/capability-requests.json --out PROJECT/task/capability-resolution.json --strict` → review changed candidates and actual decisions (record the new reported digest only after that review) → `capability decisions-check --project PROJECT` → build. Re-review edited prompts through G2/G3 before updating the prompt-audit digest; a new digest alone is not new evidence. Discovery records the declared render strategy and window-plan request; the builder computes the actual window plan. Do not mistake static discovery for a successful render.
+
 ### Sigma and model combinations
 
 ComfyUI's direct and extended scheduler paths are separate observed candidates; the

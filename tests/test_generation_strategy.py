@@ -90,5 +90,20 @@ class GenerationStrategyTests(unittest.TestCase):
         self.assertEqual(r["job_context"]["reference_count"], 1)
 
 
+class WindowPlanContractTests(unittest.TestCase):
+    def test_empty_window_block_rejected(self):
+        import tela_window_plan as tw
+        p = tw.plan(seconds=6, render_strategy="windowed_long_video")
+        self.assertEqual(p["expected_windows"], 2)
+        self.assertTrue(tw.validate_plan(p, prompt="first||||second"))
+        self.assertEqual(tw.validate_plan(p, prompt="first||second"), [])
+
+    def test_invalid_window_arithmetic_returns_diagnostic(self):
+        import tela_window_plan as tw
+        p = tw.plan(seconds=6, render_strategy="windowed_long_video")
+        p.update(frames=0, overlap=-1)
+        self.assertTrue(tw.validate_plan(p, prompt="first||second"))
+
+
 if __name__ == "__main__":
     unittest.main()
