@@ -86,7 +86,13 @@ First design the whole work. Lock the engine. Before compiling, inspect the actu
 workflow(s) and write a draft build-config plus the authoritative Job plan. Do not invent
 a model profile for a custom workflow: use workflow_native only with the real graph as evidence.
 
-1. Write task/capability-requests.json with explicit unique request_id and scope. Every Job
+1. Before writing requests, use `python scripts/h3av.py capability list` for registered IDs,
+   then `capability list --id CAPABILITY_ID` (repeat --id) or `--category reference`
+   for implementation paths, owner skills, requirements, conflicts, authorization and
+   dependency definitions from the same catalog. This lookup does not prove project
+   feasibility or resolve combinations. Audio and continuity also need the actual
+   workflow/Job checks and eight-axis decision, even where there is no separate catalog ID.
+   Write task/capability-requests.json with explicit unique request_id and scope. Every Job
    must have hard model.route_selection, execution.video_generation, exactly one video.h3.*
    route and, for CF, execution.workflow_analysis. Add real reference/continuity/audio/etc.
    requests based on the creative plan, not a copied example. A request without scope covers

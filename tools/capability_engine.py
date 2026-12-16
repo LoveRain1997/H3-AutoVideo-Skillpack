@@ -659,6 +659,37 @@ def _cmd_check(args) -> int:
 def _cmd_list(args) -> int:
     catalog = load_catalog(args.catalog)
     index = index_catalog(catalog)
+    ids = getattr(args, "ids", None)
+    category_id = getattr(args, "category", None)
+    if ids or category_id:
+        caps = index["capabilities"]
+        if ids:
+            selected = list(dict.fromkeys(ids))
+            unknown = [cid for cid in selected if cid not in caps]
+            if unknown:
+                print("Unknown capability IDs: " + ", ".join(unknown), file=sys.stderr)
+                return 2
+        else:
+            selected = [cid for cid, cap in caps.items() if cap["category"] == category_id]
+            if not selected:
+                print("Unknown category: " + category_id, file=sys.stderr)
+                return 2
+        rows = []
+        for cid in selected:
+            cap = caps[cid]
+            impls = index["implementations"][cid]
+            dependencies = list(dict.fromkeys(dep for impl in impls
+                                for dep in (impl.get("requires_capabilities") or [])))
+            rows.append({"capability": cap, "implementations": impls,
+                         "owner_skills": [index["skills"][sid] for sid in cap.get("owner_skills", [])
+                                          if sid in index["skills"]],
+                         "dependency_capabilities": [caps[dep] for dep in dependencies if dep in caps]})
+        print(json.dumps({"view": "catalog_lookup", "catalog_version": catalog.get("version"),
+                          "results": rows,
+                          "limits": "Registered capability metadata only; not project compatibility, "
+                                    "runtime availability, authorization or a selected joint implementation."},
+                         ensure_ascii=False, indent=2))
+        return 0
     if args.json:
         print(json.dumps(catalog, ensure_ascii=False, indent=2))
         return 0
@@ -862,6 +893,9 @@ def main(argv: list[str] | None = None) -> int:
 
     listing = sub.add_parser("list", help="list capabilities and readiness")
     listing.add_argument("--json", action="store_true")
+    selection = listing.add_mutually_exclusive_group()
+    selection.add_argument("--id", dest="ids", action="append", help="Exact registered capability ID; repeat to inspect multiple IDs")
+    selection.add_argument("--category", help="Registered category ID; return its detailed capability entries")
     listing.set_defaults(func=_cmd_list)
 
     res = sub.add_parser("resolve", help="resolve capability requests")

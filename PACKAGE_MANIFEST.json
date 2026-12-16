@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 11283,
-      "sha256": "1fa4a5bf95125d609f4cb5c1596a9d57f82dac1ef142063aeb6037f3ca7314bc"
+      "bytes": 12093,
+      "sha256": "2035a5cfcd0619aafecb576932091888270f201939f8f43feae08f54fb046d30"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -272,8 +272,8 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 23243,
-      "sha256": "077973ad7a9577cc6d45f5f6a25f85a7ab52b85a32ab4660f00afecdea6d7a5f"
+      "bytes": 23765,
+      "sha256": "0b3ec2b1256a21e1329b4dd3be9d088fa4e4ac5d55b882035cf7b9dd7c9b7e40"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
@@ -1027,8 +1027,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 18449,
-      "sha256": "eb680db267a9ea6b089699fdb2907fd14f20b1d753387b4b206c69ad0620ce2e"
+      "bytes": 18809,
+      "sha256": "d1c44c2d2622acde1bd54915ff37ed95d3f637f69e3683acbe54ff67f013ed34"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 27947,
-      "sha256": "996934e69dca0a24a9a7346ff02b8f8b6c40a332f7b15b42adc5147af9d63583"
+      "bytes": 28916,
+      "sha256": "486877d04403ef9d5c4028a0072775d9e8d01660750b4c2f7fb930ebfcaf9693"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -2152,8 +2152,8 @@
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
-      "bytes": 8166,
-      "sha256": "3b308e6580e98b32c7306de102af47bf84993abccbf466ea323eddb3eef577bd"
+      "bytes": 9398,
+      "sha256": "d0d1387bf0e16a41f40a66db8a0ea0119dfb3a183f69eb0f91575a906ce6449a"
     },
     {
       "path": "templates/H3AutoVideo.bat.template",
@@ -3222,8 +3222,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 42829,
-      "sha256": "da7f12a903e025893fe219f8291a995a7181e97508422355e5ea29e89db7ca4b"
+      "bytes": 44838,
+      "sha256": "290ee9dfa0bc8dff8b35b2b3d135c8640be0b0e0425ec54fedcdce477873e288"
     },
     {
       "path": "tools/check_deliverables.py",
