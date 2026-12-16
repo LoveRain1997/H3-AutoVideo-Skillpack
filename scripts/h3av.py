@@ -17,7 +17,7 @@ Commands (phase 1):
 
 Commands (phase 2 — 工程与配置管理，规格 P1):
   project list/add/remove/show    工程登记与状态
-  project engine list/validate/derive/switch  工程级引擎视图与切换
+  project engine list/validate/derive/confirm  工程级引擎视图与原引擎确认
   project backup/restore/inspect  工程完整备份、还原与清单检查
   assets add/list/remove         工程素材库（本地文件 / URL）
   task start/status/pause/resume/stop  工程任务生命周期
@@ -347,12 +347,12 @@ def version_facts() -> dict:
 
 
 def upgrade_hint() -> list[str]:
-    """升级怎么做：包是 git 仓库 + 安装脚本只复制文档，所以必须两步。"""
+    """Report the actual source and host refresh steps without changing files."""
     return [
         f"仓库：{repo_url()}",
         f"  1) 更新代码：git -C \"{REPO}\" pull --ff-only",
-        "  2) 刷新已安装的 Skill 副本：重跑 install_dsh_skill.bat / install_dsh_skill.sh",
-        "  3) 自检：python scripts/h3av.py doctor",
+        "  2) DSH 用户重跑 install_dsh_skill.bat / install_dsh_skill.sh；冲突先核对并把旧副本移出 skills 目录备份，再重跑、重启",
+        "  3) 自检：python scripts/h3av.py doctor；旧工程先查 task next，按 USAGE.md 恢复当前合同",
         "  只查有没有新版（只读、离线安全）：python scripts/h3av.py update --check",
     ]
 

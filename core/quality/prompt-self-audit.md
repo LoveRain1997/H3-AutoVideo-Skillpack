@@ -229,14 +229,4 @@ v2 不要求另附步骤台账，不以任意一条 DONE 或文件读取记录�
 
 脚本保持当前提示词集合 SHA256、实际交付结构、G1/G2/G3 状态和累计来源版本检查。不得把这些检查或 AI 的自述当成独立审核已经发生的证明。专业知识实际应用引用现有导演产物与 knowledge_trace，不新增审计副本、固定词表、命中数量或额外审批层。
 
-
-## 步骤台账
-
-| 步骤 | 状态 | 依据 | 跳过理由码 |
-|---|---|---|---|
-| skills/h3-multimodal-prompt/SKILL.md | DONE | 回执 files[].covered_lines=1-N | |
-| 音乐拍点分析 | SKIPPED | 无音轨，见实际素材分析 | ROUTE_NOT_APPLICABLE |
-```
-
-v1 DONE 必须给依据，必读文件的 DONE 必须与全文覆盖一致。SKIPPED 理由码沿用 ROUTE_NOT_APPLICABLE / USER_CONFIRMED_OUT_OF_SCOPE / BLOCKED_UPSTREAM / SUPERSEDED_BY_LATER_STEP / NOT_YET_RUN。v1 非严格历史工程缺项报 note；严格 v1 必读项缺失阻断。v2 如保留旧台账，明确记录 NOT_YET_RUN 不得配 PASS；不强制补齐或复写 DONE。
-
+旧全文回执和步骤台账门禁已退役。历史台账可保留作记录，但不作为当前验收证据；不要求补齐或复写 DONE。

@@ -429,7 +429,15 @@ git pull --ff-only
 python scripts/h3av.py doctor
 ```
 
-使用 DSH 安装脚本的用户更新后可重新运行对应安装脚本，并重启宿主。更新前建议备份正在使用的工程；旧工程是否需要迁移取决于版本及合同变化。
+### 0.30.0：渐进式 Agent 架构重构
+
+本版以根 SKILL.md 和 task next 为唯一创作引导，专业原文按阶段/问题读取；实际执行仍按逐 Job DICI 和真实工作流合同。只做设计、提示词不需安装引擎。旧全文阅读回执、旧引擎锁、切换引擎入口和全量 pytest 已退役。
+
+**升级已有安装：** 先备份工程和用户修改，停止活动任务。Git 用户更新完整仓库，ZIP 用户换完整解压目录。DSH 用户执行 `python scripts/h3av.py install-dsh`（或原 bat/sh）；若报告冲突，核对后把冲突的旧宿主副本移到 skills 目录之外的备份，再运行安装，重启宿主。安装不会覆盖已有修改；源仓库始终是权威。
+
+**继续旧工程：** 先运行 `inspect --project P`、`task next P --json`，检查交付范围、当前引擎和真实产物。阶段来源失效时用 `reading open --project P --stage intake --reset` 重登记，再按 task next 推进。保留原导演母稿、素材、提示词和旧成片；旧 engine-lock/v1 不可自动升级或伪造，不能更换原引擎。如无法恢复符合当前合同的锁，备份原工程并另建同引擎工程，复用经核实的创作素材与设计。执行前重新 discovery / resolve / decisions-check，并重新编译受影响的产物；旧回执不代表新版可执行。详见 [USAGE.md](USAGE.md)。
+
+本版仍需真实 Agent 行为和两种引擎实际生成验收；离线冒烟不是最终验收。
 
 遇到问题请提交 [GitHub Issue](https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/issues)，附上 Skillpack 版本、AI 宿主、操作系统、GPU、引擎版本、出错阶段、复现步骤及必要日志。不要上传 API Key、私人素材或包含敏感信息的完整配置。
 

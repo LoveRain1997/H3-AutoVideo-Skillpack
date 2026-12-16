@@ -18,7 +18,7 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 环境报告（INITIALIZED / 版本 / 路径 / Skill 状态）是**附带的检查结果**，不是交互终点，也不单独占用一轮回复。
 
-**版本与升级**：包版本唯一权威是仓库根的 `VERSION.json`（`package_version`，SemVer）；`h3av.py manifest` 把它同步进 `PACKAGE_MANIFEST.json`，`h3av.py doctor` 校验两者一致。用户问"什么版本/怎么升级"时跑 `python scripts/h3av.py version`（或 `--version`），它给出仓库地址与两步升级路径；只查新版不改动文件用 `h3av.py update --check`（只读、24h 缓存、离线不阻塞）。**Python / 核心 / Tela 的支持范围以 `python scripts/h3av.py compat` 的输出为准（`--json` 给 Agent），不要凭记忆报版本号。不要手改清单里的 version。**
+**版本与升级**：包版本唯一权威是仓库根的 `VERSION.json`（`package_version`，SemVer）；`h3av.py manifest` 把它同步进 `PACKAGE_MANIFEST.json`，`h3av.py doctor` 校验两者一致。用户问"什么版本/怎么升级"时跑 `python scripts/h3av.py version`（或 `--version`），它给出仓库地址、更新与宿主副本核对步骤；只查新版不改动文件用 `h3av.py update --check`（只读、24h 缓存、离线不阻塞）。**Python / 核心 / Tela 的支持范围以 `python scripts/h3av.py compat` 的输出为准（`--json` 给 Agent），不要凭记忆报版本号。不要手改清单里的 version。**
 
 ## 人类入口：一键启动 + CLI
 
@@ -30,13 +30,13 @@ python scripts/h3av.py status || python scripts/h3av.py init
 工程不放进 Skillpack 本体：新建时选保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧）+ 引擎（确认 ComfyUI / Tela）。所有入口都只调 `project create`：`project add` 只登记、`project restore` 原样还原，三者都不重新路由已有 `engine`。创建时写入 `engine_lock`，此后 **项目级锁定，不得中途切换**；要换引擎只能新建项目、重做能力分析与导演设计。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
 
 ```bash
-python launcher/entry.py project create D:/H3Projects/demo --template dance --engine comfyui
-python launcher/entry.py project create D:/H3Projects/demo --template dance --engine tela
+python launcher/entry.py project create D:/H3Projects/demo --template dance --scope generate --engine comfyui
+python launcher/entry.py project create D:/H3Projects/demo --template dance --scope generate --engine tela
 python launcher/entry.py project run D:/H3Projects/demo            # 构建 + 生成
 python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 ```
 
-`--engine` 在**建工程时**选择一次：`comfyui` 不探测直接写；`tela` 仍要过四道能力门，不可用时创建直接失败（退出码 2），不留下半成品工程，也不静默换成 ComfyUI。`auto` 只允许作为创建时的能力路由入口，落盘必须是具体引擎；构建/Runner 不再接受 `auto`。无人值守且授权 AI 按能力门选型时，用 `--engine auto --accept-route`：`engine_lock` 记 `selected_by=capability_route_accepted`、`authority=CAPABILITY_ROUTE`、`status=CONFIRMED`，不冒充“用户显式指定”。如果只用 `--engine auto` 建了工程，锁是 `PROVISIONAL`，正式生成前必须由用户显式确认一次：`python scripts/h3av.py project engine confirm <工程目录>`；该命令会重跑引擎能力门，把 `build-config.json` / `project.json` / `creative_context.json` 三处锁一起推进到 `CONFIRMED`，并追加路由历史。`project engine refresh --yes` 也会在重检能力门后同步重建锁；已 `CONFIRMED/READY` 的工程只报告、不改 active。`engine_lock` 记录 `selected_by / selected_at / reason / capability_snapshot_sha256 / workflow_sha256`，旧工程无锁时标 `legacy_engine_unconfirmed`，下一次生成前必须确认一次。
+仅创作时 `--scope design_only/prompts` 不探测引擎；`--engine auto` 可暂不选择。执行工程使用 `--scope build/generate`，按用户明确选择或授权的能力路由锁定引擎。未选引擎的新创作工程经用户确认，可用 `project engine confirm P --engine comfyui` 或 `--engine tela` 首次锁定；已有明确选择只允许确认原引擎，refresh 不得重新选择。执行使用 engine-lock/v2；旧锁不能自动迁移或在 Runner 临时放行。实际能力和锁以当前 CLI 输出为准，静态配置或锁确认不等于生成授权。旧工程升级详见 USAGE.md。
 
 工程内的 `H3AutoVideo.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时的约定是：无参数 = 构建 + 生成，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
 
@@ -150,7 +150,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 怎么选：用户显式指定优先（含“用我自带的工作流”）；没说时按本机四道能力门（全过选 Tela，否则 ComfyUI）；两种都不可用就停下说明限制。判定表在 `skills/intent-router/SKILL.md`。`python tools/project_cli.py project create` 把选中的引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）和 `NEXT_STEPS.md`；段计划、提示词、参考图权责、Runner、一键启动在两种引擎下相同。
 
-引擎在导演设计之前确认并写进 `engine_lock`，此后不按本机安装情况重新选择。路由规则（四道能力门、显式 Tela 不可用即失败且不静默换引擎、不做自动回退、旧工程缺 `engine` 的处理、Tela 迁移判级）由 `tools/engine_capability.py` 执行；人读版见 `README.md`，Agent 判定表见 `skills/intent-router/SKILL.md`。
+纯设计可暂不选引擎；进入执行前确认并写入 `engine_lock`，已有选择此后不按本机安装情况重新选择。路由规则（四道能力门、显式 Tela 不可用即失败且不静默换引擎、不做自动回退、旧工程缺 `engine` 的处理、Tela 迁移判级）由 `tools/engine_capability.py` 执行；人读版见 `README.md`，Agent 判定表见 `skills/intent-router/SKILL.md`。
 
 **四层策略不要混用**（混用就会出现「文档说默认 Tela、代码默认 CF、某工程却已退役」三种口径）：
 
