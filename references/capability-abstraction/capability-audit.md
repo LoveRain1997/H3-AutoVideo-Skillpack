@@ -51,7 +51,7 @@
 |---|---|---|
 | 开场特写无真实端到端 | `visual.opening_hero_keyframe` 有 Skill/知识/解析，但没有“生成图 → FL2VA/I2VA 首帧 → 看片”完整证据 | 状态保持 `source_verified`，不写 `visual_verified`；下一轮做真实样片 |
 | 首帧执行只有源码级证据 | `video.condition.first_frame` 构建期接线与测试已过，真实首帧画面未验收 | `evidence=source_verified`；不得声称观众效果已验证 |
-| pi-H3 1.5 | 缺官方 FL2VA INT8 基座与 1.5 Adapter | 保持 `documented`，不登记为 ready 实现 |
+| Tela pi-H3 1.5 | 缺官方 FL2VA INT8 基座与 1.5 Adapter | 保持 `documented`，不登记为 ready 实现 |
 | 模型路线决策权 | `model.route_selection` 的决策在 AI 导演，脚本只校验/编译 `model-plan`；目录已按此改语义 | 保留 AI 决策权，禁止把“选路线”写成脚本职责 |
 | `build-config` 与 DICI 的接缝 | `h3av config generate` 已读取 `capability-resolution.json`：`hard_blocked` 或引擎不一致直接失败，已选实现写入 `build-config.source.json` | 生成器仍从工程事实编译，不重算能力选择 |
 | 引擎差异未进抽象层 | `video.condition.*` 解析时读 `engine_lock` 与 `continuity_capabilities`；CF 缺 `image_keyframe` 会 `blocked`，无引擎事实或无连续性事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`） | 复用 `engine-capability-contract` 的事实，不另立引擎能力账本 |

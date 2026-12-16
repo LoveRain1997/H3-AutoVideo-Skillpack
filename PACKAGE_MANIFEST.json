@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 620,
+  "file_count": 619,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 43096,
-      "sha256": "608eeb317ee0232b1d08c42ee1d47bd847cdc303329bfa3464e6709c243aae52"
+      "bytes": 43108,
+      "sha256": "b682b42729252f23378f72aa433b8e12cbc766a6e323b095d2998beefdf1b03b"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -277,8 +277,8 @@
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 59744,
-      "sha256": "1b857a5019017b4b51d47043c71b56f9144a7bdc1b2baa6ebc30d6924c9a33c1"
+      "bytes": 59756,
+      "sha256": "153b32a2138d2ea40a4326e79c2662fffcdef2762fb2b29eaef66b841a52b90d"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
@@ -807,8 +807,8 @@
     },
     {
       "path": "profiles/README.md",
-      "bytes": 2505,
-      "sha256": "bb536c036754467063e9208e46394d31b52123e5bbc7cca5031f43391d6f8a60"
+      "bytes": 2303,
+      "sha256": "1adaa85a24c8f8deb2febfd3b6c5c2155033d8fb539abbfc2c921571d8b634cf"
     },
     {
       "path": "profiles/resolver-request.example.json",
@@ -822,18 +822,13 @@
     },
     {
       "path": "profiles/strategies/independent_segment_generation.json",
-      "bytes": 1197,
-      "sha256": "f8c24932ab6705f51ceb9e28d66b66a122cacfd6826a325f547952fe910bd04c"
+      "bytes": 1169,
+      "sha256": "2ba1751ad9eca831904c3477c513c3a52e987145ada25433e297c5dc64d730f2"
     },
     {
       "path": "profiles/strategies/tela.windowed_long_video.json",
-      "bytes": 1822,
-      "sha256": "a529940fea58f2c0e6b676e197bc2cfa8de7cc05daf8172257b1fd15c9956c44"
-    },
-    {
-      "path": "profiles/workflows/cf.h3.pih3_1_5_dwd.json",
-      "bytes": 2763,
-      "sha256": "5f093851128aa08994834bcf11f7a95e9451eac147087ed1f943105918391f50"
+      "bytes": 1756,
+      "sha256": "91a6556912b045ed1227e8c7d72debfd646c639600a6e883fb906f1be1b8eee1"
     },
     {
       "path": "profiles/workflows/cf.h3.ref2va.standard.json",
@@ -882,8 +877,8 @@
     },
     {
       "path": "references/capability-abstraction/capability-audit.md",
-      "bytes": 6703,
-      "sha256": "48f2bbe97a088dc34b2c694d3304aade63feadd109cc0e1a0a326a8c3e7baf86"
+      "bytes": 6708,
+      "sha256": "33503a7a02ae857cff73a15a211febe0607be69fff1f67c3508fdf9d01ccbe4f"
     },
     {
       "path": "references/capability-abstraction/capability-taxonomy.md",
@@ -1022,8 +1017,8 @@
     },
     {
       "path": "references/generation-strategy-guide.md",
-      "bytes": 12608,
-      "sha256": "0f97b97884d554d2d46347e85437ff95888cb732a5e0084ffb0051b8c243d3ac"
+      "bytes": 12163,
+      "sha256": "8db338ca59ad0d43ab86627964937539bccdd2fca82acb99c09e8b6c305d0f02"
     },
     {
       "path": "references/human-performance-expression-library.md",
@@ -1032,13 +1027,13 @@
     },
     {
       "path": "references/model-profiles/catalog.json",
-      "bytes": 16847,
-      "sha256": "9f453a71c473f3fd24fc3150046e6c5891af6f9888a72d68906e6fdaf16caecc"
+      "bytes": 16034,
+      "sha256": "5a6a73eeebe2dc02b54322e7f6e4f16ac07fcd8407f9a40f83f7a46aac6fdd31"
     },
     {
       "path": "references/model-selection-policy.md",
-      "bytes": 14365,
-      "sha256": "387c1dc1fcfb52b44e26053c4148038c2c8ec29326e7d3a2c718d18e00c7fa37"
+      "bytes": 14297,
+      "sha256": "7fbd1bcf7b26841b5f39f630184e9e9e49cdc79c28a50e9bc173e00d530264d8"
     },
     {
       "path": "references/music-evidence-and-onset.md",
@@ -1397,8 +1392,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 43733,
-      "sha256": "6ddcf061694b40f03db37f1f9f0af822935f37343644a07dea88980089876ffb"
+      "bytes": 44265,
+      "sha256": "a6b9b797143b6abab06e8e1813d46cb53a5e95577e499ecf03171f71e9dcfa1e"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1407,8 +1402,8 @@
     },
     {
       "path": "reports/workflow-profile-execution-strategy-spec.md",
-      "bytes": 13508,
-      "sha256": "0226f751f88093b7405ef87b9d052d2517840b35a3a6e0f9693031144eb7152c"
+      "bytes": 13177,
+      "sha256": "33ec2a8deb18f68aa51fed0e9ab63676407c47f59049f3445c46527421a96504"
     },
     {
       "path": "research-archive/drama-lapian-research/01_拍摄技巧总纲.md",
@@ -1567,8 +1562,8 @@
     },
     {
       "path": "schemas/model-profile.schema.json",
-      "bytes": 5860,
-      "sha256": "f3e0dcec85d833c6f79ba9c09cd07efed8b1b697ef3ad7166b7d205397b43244"
+      "bytes": 5936,
+      "sha256": "f7a10af2aa657b4872a2e9f0bd04bcb7963bee6dd5d929d40c501569f1ade364"
     },
     {
       "path": "schemas/motion-sequence-v1.schema.json",
@@ -1662,8 +1657,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 110411,
-      "sha256": "cb1e7327f451d6dc3b322a927b9908718384afacdb3927e286405d6bc6976b01"
+      "bytes": 111256,
+      "sha256": "7d2940aaa922389981c1ca80342fbaad91ef271117979a3d82a3e6f27bd9ad57"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1952,8 +1947,8 @@
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
-      "bytes": 6122,
-      "sha256": "fbb2629052ca534006e36148983a794a0be5ade09b4df7fbb6582bdb120b89d7"
+      "bytes": 6131,
+      "sha256": "38a83f71261e990a2c121a47fcffa0aac57086f9713eeb6273c4b2dc11ba23ea"
     },
     {
       "path": "skills/intent-router/references/routing-and-interaction.md",
@@ -2002,8 +1997,8 @@
     },
     {
       "path": "skills/python-script-generator/references/execution-contract.md",
-      "bytes": 6410,
-      "sha256": "239c80382a0595bf57157495f463c83e75f130e4c1b2b01a4c0d1da2ec329394"
+      "bytes": 6422,
+      "sha256": "ae4297da0d97b2943bc7d28536f2403763f1372dc06ce3d3179dc4e55e2713c0"
     },
     {
       "path": "skills/python-script-generator/references/per-segment-api.md",
@@ -2332,8 +2327,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 56535,
-      "sha256": "c2dabf65fe71ccda9db4e0bc2555703594af1bc542676bbf8980cf5873af6452"
+      "bytes": 56651,
+      "sha256": "0aefec0dd7de3bdefbe0475cb7ff41e3240c4a364f33740af3d856d48362c6ea"
     },
     {
       "path": "tools/capability_engine.py",

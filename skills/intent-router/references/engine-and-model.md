@@ -38,7 +38,7 @@
 
 - 需要人物 / 服装 / 场景 / 道具多参考 → `h3-ref2va-int8`（或同族 Ref2VA）；
 - 需要严格首帧、尾帧或起止姿态 → `h3-fl2va-int8`；
-- 参考简单、明确起止、追求高速 → `pih3-1.5-dwd-4step`；但它在 CF / Tela 只有 `documented` 证据，必须在 Job 上写 `allow_unverified=true`，不能冒充已验证；
+- 仅限 Tela，参考简单、明确起止、追求高速 → `pih3-1.5-dwd-4step`；但它在 Tela 只有 `documented` 证据，必须在 Job 上写 `allow_unverified=true`，不能冒充已验证；
 - 只写 `profile_id` + `reason` + 硬需求；脚本负责检查本机权重、Adapter、显存、引擎是否真的能执行。
 
 硬需求（必须多参考、必须首尾帧、必须同一不中断镜头）不能被“更快 / 更省显存”的偏好静默降级；做不到就明确阻断或让用户选。Engine Lock 之后不允许换后端，但允许在已锁后端内按 Job 切换模型、LoRA、Adapter 与采样。

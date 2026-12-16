@@ -49,7 +49,7 @@
 
 - Ref2VA：优先检查多参考角色、服装、场景权责是否满足；软参考并非严格首帧。硬时间码关键帧需实际引擎槽与映射证明。
 - 标准 FL2VA：原生首尾帧是应优先考察的条件路线；不能把它当作多参考 Ref2VA。Tela 原生帧条件与参考图、引导视频、pins 存在组合限制，按当前模板和合同检查。
-- pi-H3 / DWD：上游提供 2/4 步蒸馏与直接视频解码组合。DWD Adapter 是专用输出头/权重路线，不是风格 LoRA。主干、适配器版本、采样器、步数、shift 与解码须配套。严禁将 1.0 与 1.5 的 Adapter 混用，或将 piFlow 参数当作通用 Sigma 值。
+- 仅 Tela 可选 pi-H3 / DWD：上游提供 2/4 步蒸馏与直接视频解码组合。DWD Adapter 是专用输出头/权重路线，不是风格 LoRA。主干、适配器版本、采样器、步数、shift 与解码须配套。严禁将 1.0 与 1.5 的 Adapter 混用，或将 piFlow 参数当作通用 Sigma 值。
 - 当前仓库报告中的 Tela 1.0 legacy 小分辨率样片是有限运行证据；1.5 仍以目录中的实际证据为准，不因上游示例或新权重文件存在而提升为本机已验证。严格关键帧条件仍按 Profile 的真实 native/limited 状态过滤。速度不是硬条件的替代品。
 - LoRA：从同名元数据读取用途、基础模型、触发词、建议强度。保持用户已批准的文件和强度；新启用或修改强度重新确认。风格漂移需要区分提示词、参考权责、LoRA、采样组合和模型能力，不能仅凭文件名判定原因。
 - CF 与 Tela 的同名权重也可能有不同加载与采样实现。不能拿 CF 参数直接填 Tela；使用各自已登记、已绑定的组合。
@@ -89,10 +89,8 @@
 ## 6. 公开资料与本仓库证据
 
 - A. [Hugging Face Diffusers — Scheduler features](https://huggingface.co/docs/diffusers/main/using-diffusers/scheduler_features)：调度与噪声步序、模型适配限制。通用扩散原理参考，不是 H3 参数依据。
-- B. [ComfyUI-piFlow — pi-H3 文档](https://github.com/Lakonik/ComfyUI-piFlow/blob/main/docs/piH3.md)：pi-H3 蒸馏、FL2VA 条件和 DWD。使用时对照具体版本、节点与权重。
-- C. [ComfyUI-MiniMax-H3-pi-H3-Workflow](https://github.com/pixelaigc/ComfyUI-MiniMax-H3-pi-H3-Workflow)：社区工作流实现与组合实例，不等于跨平台质量认证。不同版本的调度参数可能不同。
-- D. [ComfyUI custom sampler implementation](https://github.com/comfyanonymous/ComfyUI/blob/master/comfy_extras/nodes_custom_sampler.py)：源码核查入口，实际节点定义仍以目标服务为准。
-- 本包：`audit/ai-director-capability-audit/sigma-workflow-topology.md`、`reports/pi-h3-1.5-benchmark-2026-12-13.md`、`LORA_DECISION.md`、`references/model-selection-policy.md`、实际工程的 capability discovery / platform report / parameter snapshot。
+- B. [ComfyUI custom sampler implementation](https://github.com/comfyanonymous/ComfyUI/blob/master/comfy_extras/nodes_custom_sampler.py)：源码核查入口，实际节点定义仍以目标服务为准。
+- 本包：`audit/ai-director-capability-audit/sigma-workflow-topology.md`、`LORA_DECISION.md`、`references/model-selection-policy.md`、实际工程的 capability discovery / platform report / parameter snapshot。
 
 公开来源为本轮查阅入口（2026-12-16），不固定未核实的上游最新 commit。本文没有新增真机对照数据，不应作为动态/静态、2/4 步质量排名的实测依据。
 

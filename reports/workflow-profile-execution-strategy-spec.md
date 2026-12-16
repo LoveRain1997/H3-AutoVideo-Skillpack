@@ -229,11 +229,9 @@ derived_workflow:
 |---|---|---|---|
 | CF 普通 Ref2VA | `cf.h3.ref2va.standard` | `independent_segment_generation` | 多参考槽、IO 绑定、不宣称连续 |
 | CF AddGuide | 复用基础 Profile | `cf.addguide_continuation` + R-005 派生记录 | 跨 Job 尾帧引导 + 裁重复帧；不是分段拼接 |
-| CF pi-H3 1.5 DWD | `cf.h3.pih3_1_5_dwd` | `independent_segment_generation` | 递归子图展开、Adapter 独立绑定、Windowed unsupported |
 | Tela Ref2VA | `tela.h3.ref2va` | `independent_segment_generation` | Tela 原生绑定；换引擎不改 DICI ID |
 | Tela Windowed | 不预设 Profile | `tela.windowed_long_video` | 单长 Job 窗口调度 + overlap/blend |
 
-pi-H3 额外验证：bypass 状态、递归展开后真实连线、输入可达活动 FL2VA 子图、2/4-step Adapter 独立绑定、DWD 在活动路径、CF/Tela 状态分别记录。
 
 ---
 
