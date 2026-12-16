@@ -272,8 +272,8 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 24835,
-      "sha256": "f75b18c4b7e38c9d9f1f9d7b4b5213bff9cc1bc4408685815d35c4122aa049e9"
+      "bytes": 25566,
+      "sha256": "c07bfcda4b4f8b6c789360e4b65ce53bf0191a1314361cb914dd5a330e696cb2"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
@@ -352,13 +352,13 @@
     },
     {
       "path": "core/quality/h3-prompt-integrity.md",
-      "bytes": 13218,
-      "sha256": "fd7d224ccdcd494569c93800b0b89e229b8668db7f7ad72a791f2fe7755bb3ed"
+      "bytes": 13850,
+      "sha256": "5e1bf944ab1ee3b1db71320aafd5a635e31a2d508bc3417617f9e90e2e094ddc"
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 17135,
-      "sha256": "c9f5b9fd09146ba7975fde65381204cd5e9722db27f1aba3f5c70dba9818ccc5"
+      "bytes": 17510,
+      "sha256": "0573a50dc71158b45b2bbc688196ab8e9ea9e22c7d9696f7d9f9126dcff66326"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -1012,8 +1012,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 18809,
-      "sha256": "d1c44c2d2622acde1bd54915ff37ed95d3f637f69e3683acbe54ff67f013ed34"
+      "bytes": 19862,
+      "sha256": "874954c6fdf83fbadab0a6d23c14447bc4c78079b327d472442d9d92495ebc85"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1427,8 +1427,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 286388,
-      "sha256": "914989ea7a2e88b1766f8d1a36e0474402b267ff9d595d6c52aad7d50ddeb75e"
+      "bytes": 287703,
+      "sha256": "5b85bcbaaab98ef1216a0d801fa2493641fd7c08aa34cb56ed9b71c2f786016b"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2327,8 +2327,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 56677,
-      "sha256": "f264be8ee82cff5a133884500339d202a09218bf71902a1fccdae6036d73d458"
+      "bytes": 57095,
+      "sha256": "fb1e58ff014a380596449a45606cfb986a1d6b2e4b690a6f1401191f99c2406d"
     },
     {
       "path": "tools/capability_engine.py",
@@ -3032,8 +3032,8 @@
     },
     {
       "path": "tools/task_control.py",
-      "bytes": 30948,
-      "sha256": "d96764601d4bfba6b505a3169499659bc4d4f7f14420610709cfd8fdff0b1ed3"
+      "bytes": 31043,
+      "sha256": "ef3d1161d24fd91950a0c1c93a23105a0ccf7a51f646153ec7acef9e8323dc2b"
     },
     {
       "path": "tools/tela_env.py",
@@ -3052,8 +3052,8 @@
     },
     {
       "path": "tools/tela_window_plan.py",
-      "bytes": 8643,
-      "sha256": "4d37d6015ceb5f9134481982175c61f1d0d622166038f791d5407b3f1a26406c"
+      "bytes": 8856,
+      "sha256": "9df360d4ece2fa34dcc5f40521acb9e1426894bb7ac4c815306c3ffe40cf2b5b"
     },
     {
       "path": "tools/token_ledger.py",

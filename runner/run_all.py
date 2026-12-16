@@ -3657,7 +3657,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     if not target.is_absolute():
         target = BASE / target
     e = state.entry(key, fingerprint)
-    # 以实际产物文件为完成判据（状态文件丢失/损坏也能续传，不重复提交烧显存）
+    # 视频复用必须有当前配置的完成记录；文件存在不能证明是当前配置的产物。
+    # 无来源记录的视频先保留并提示显式重跑，不冒充完成；用户提供的资产保持原语义。
     if target.is_file() and target.stat().st_size > 512:
         # R1：画幅 / 清晰度 / FPS 变了，这一段必须重跑——旧产物的分辨率与当前配置不一致，
         # 混着合成会得到分辨率不统一的片。
@@ -3667,18 +3668,26 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         # 旧产物对应的是上一份配置，不能当成这次配置的结果继续用。
         # 规格《H3 生成工程系统改造方案》P0：改参数后不许再跳过旧视频。
         changed = bool(raw.get("fingerprint")) and raw.get("fingerprint") != fingerprint
+        if key.startswith("scene:") and not raw.get("fingerprint"):
+            fail(f"{key} 已有视频但没有生成来源指纹：{target}；"
+                 "不能确认与当前配置一致。核对旧任务后，对该段使用 --force-rerun（先备份再生成）。")
         if res_changed(raw):
             bak = backup_product(target)
+            if not bak:
+                fail(f"{key} 旧产物备份失败：{target}；保留现场，不覆盖。")
             log(f"{key} 的画幅/清晰度已变（{json.dumps(old_res, ensure_ascii=False)} → "
                 f"{json.dumps(cur_res, ensure_ascii=False)}），这一段重跑"
                 + (f"；旧产物备份为 {bak.name}" if bak else ""))
         elif changed:
             old_run = raw.get("run_id") or f"seg-{str(raw.get('fingerprint'))[:8]}"
             arch = archive_product(target, old_run)
+            if not arch:
+                fail(f"{key} 旧产物归档失败：{target}；保留现场，不覆盖。")
             log(f"{key} 的有效配置已变（指纹 {str(raw.get('fingerprint'))[:8]} → "
                 f"{str(fingerprint)[:8]}），按新配置重新生成这一段"
-                + (f"；旧产物已归档到 {RUNS_DIRNAME}/{old_run}/" if arch else
-                   "；旧产物归档失败，但旧产物不删除，继续按新配置生成"))
+                + f"；旧产物已归档到 {RUNS_DIRNAME}/{old_run}/")
+        elif key.startswith("scene:") and raw.get("status") != "completed":
+            log(f"{key} 有文件但状态为 {raw.get('status')!r}；走现有任务恢复/失败处理，不直接认定完成")
         else:
             log(f"跳过已完成 {key}")
             LAST_RUN_SKIPPED = True
@@ -5432,7 +5441,15 @@ def main():
                       "audio": sha256_file(af) if af else None,
                       "video_refs": [sha256_file(p) for p in extra_vids] or None,
                       "video_ref": sha256_file(vf) if vf is not None else None,
-                      "params": scene_param_hash(sc)})
+                      "params": scene_param_hash(sc),
+                      **({"window_plan": tela_plan} if engine == "tela" else {}),
+                      **({"guide_processing": {
+                          "mode": str(smap.get("guide_mode") or sc.get("guide_mode") or cfg.get("guide_mode") or "single"),
+                          "source_start": sc.get("source_start") or 0,
+                          "frame_step": sc.get("frame_step") or 1,
+                          "guide_has_audio": guide_has_audio,
+                          "normalized_inputs": len(tela_vids),
+                      }} if vf is not None or extra_vids else {})})
             target = sc.get("file") or f"segments/{sid}.mp4"
             # 强制重跑：已有产物先改名备份，再重新提交（旧产物不丢）
             if args.force_rerun:

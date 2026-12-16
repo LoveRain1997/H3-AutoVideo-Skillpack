@@ -369,7 +369,8 @@ def _worker(state_file: Path) -> int:
             "bufsize": 1,
         }
         if os.name == "nt":
-            kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            kwargs["creationflags"] = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+                                       | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
         else:
             kwargs["start_new_session"] = True
         with log_file.open("a", encoding="utf-8", errors="replace", buffering=1) as log:
