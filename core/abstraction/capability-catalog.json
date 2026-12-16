@@ -296,6 +296,30 @@
           "owner_skills": [
             "reference-mapper"
           ]
+        },
+        {
+          "id": "video.condition.last_frame",
+          "label": "原生末帧条件",
+          "summary": "实际末帧输入及运行映射；不等于普通尾帧参考或首帧。",
+          "default_necessity": "optional",
+          "produces": [
+            "last_frame_condition"
+          ],
+          "owner_skills": [
+            "reference-mapper"
+          ]
+        },
+        {
+          "id": "video.condition.audio_reference",
+          "label": "外部音频参考条件",
+          "summary": "实际 Job 音频进入模型参考条件；不是最终视频合并音轨，不保证节拍或口型效果。",
+          "default_necessity": "optional",
+          "produces": [
+            "audio_reference_condition"
+          ],
+          "owner_skills": [
+            "python-script-generator"
+          ]
         }
       ]
     },
@@ -2061,6 +2085,58 @@
       "requires_capabilities": [
         "execution.workflow_analysis",
         "model.route_selection"
+      ]
+    },
+    {
+      "id": "impl.last_frame.build",
+      "capability_id": "video.condition.last_frame",
+      "kind": "script",
+      "provider": "templates/build.py",
+      "path": "templates/build.py",
+      "consumes": [
+        "keyframe_asset",
+        "model_profile"
+      ],
+      "produces": [
+        "last_frame_condition"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "notes": "实际有效 Job 图与输入映射通过 condition_bindings 才允许解析；不是运行或视觉验收。",
+      "requires_capabilities": [
+        "model.route_selection",
+        "execution.video_generation"
+      ]
+    },
+    {
+      "id": "impl.audio_reference.runner",
+      "capability_id": "video.condition.audio_reference",
+      "kind": "engine",
+      "provider": "runner/run_all.py",
+      "path": "runner/run_all.py",
+      "consumes": [
+        "audio_file",
+        "video_workflow"
+      ],
+      "produces": [
+        "audio_reference_condition"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "notes": "实际有效 Job 图与输入映射通过 condition_bindings 才允许解析；不是运行或视觉验收。",
+      "requires_capabilities": [
+        "model.route_selection",
+        "execution.video_generation"
       ]
     }
   ]

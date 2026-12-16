@@ -31,12 +31,14 @@ NECESSITY = {"hard", "preferred", "optional"}
 # Engine-specific condition capabilities.  The request stays engine-neutral;
 # the resolver projects it onto the locked engine's continuity facts.
 _ENGINE_CAPABILITY_REQUIREMENTS = {
-    "video.condition.first_frame": ("image_keyframe",),
-    "video.condition.timed_keyframe": ("image_keyframe",),
+    "video.condition.first_frame": ("first_frame_binding",),
+    "video.condition.last_frame": ("last_frame_binding",),
+    "video.condition.timed_keyframe": ("timed_keyframe_binding",),
+    "video.condition.audio_reference": ("audio_reference_binding",),
     "video.condition.runtime_ref": ("frame_reference_chain",),
-    "video.h3.i2va": ("image_keyframe",),
-    "video.h3.l2va": ("image_keyframe",),
-    "video.h3.fl2va": ("image_keyframe",),
+    "video.h3.i2va": ("first_frame_binding",),
+    "video.h3.l2va": ("last_frame_binding",),
+    "video.h3.fl2va": ("first_frame_binding", "last_frame_binding"),
 }
 ENGINE_VALUES = {"comfyui", "tela"}
 
