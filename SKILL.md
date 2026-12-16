@@ -34,7 +34,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 视频工程按阶段读取
 
-创建视频工程用 `project create P --template dance --scope prompts`（路线与范围按用户目标替换；默认 prompts），需要执行才明确选择引擎。用 `task next P --json` 查询下一步，修复后重查。工程须先在 `project.manifest.json` 的 `delivery_scope` 声明 design_only、prompts、build、generate（已有 creative_context 对应声明须一致）；--scope 只能缩小本次查询，不能扩大工程范围。声明缺失、冲突或需扩大时先确认用户目标并同步现有声明。查询不授予生成权限。从 intake 开始按阶段取材，沿用同一份全片设计。
+创建视频工程用 `project create P --template dance --scope prompts`（路线与范围按用户目标替换；默认 prompts），需要执行才明确选择引擎。用 `task next P --json` 查询下一步，修复后重查。工程须先在 `project.manifest.json` 的 `delivery_scope` 声明 design_only、prompts、build、generate（已有 creative_context 对应声明须一致）；--scope 只能缩小本次查询，不能扩大工程范围。声明缺失、冲突或需扩大时先确认用户目标并同步现有声明。查询不授予生成权限。`task next` 的 commands 提供当前阶段实际入口；INSPECT_RUNNING_TASK 先查 task status/logs，不自动清除状态或重复启动。CONFIRM_ENGINE 时先核对原引擎；从未选引擎的创作工程经用户确认可用 `project engine confirm P --engine comfyui` 或 `--engine tela` 首次锁定，已有选择只能确认同一引擎，不能用 refresh 改选。静态 preflight 通过仍需显式 `run --project P --preflight-only` 和生成授权。从 intake 开始按阶段取材，沿用同一份全片设计。
 
 ```text
 reading plan --project P --stage design

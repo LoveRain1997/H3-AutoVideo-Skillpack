@@ -109,3 +109,5 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - R7-06 收尾：移除 SKILL_OPERATIONS 中残留的 v1 全文指令；task next 返回 next_query 时保留本次有效 scope，临时缩小交付范围不会在下一次推荐命令中自动扩大。未修改测试文件。
 
 - R7-07：按新项目唯一流程撤销旧 creative_context/music/review 合同迁移命令与脚本、旧导演计划迁移脚本及专用 contract-migration schema；保留当前 plan/creative_context/music/review 校验及研究原文。删除 h3av build/run/project run 的 --allow-legacy-engine 和 engine_retire_gate.enforce 的绕行分支，converge/retired 仍严格执行，parallel 仍支持两端且独立核对引擎锁。删除公开 project engine switch 及 engine_views 的底层 switch 函数/CLI，保留只读 inspect/validate、派生对照图和确认未锁定引擎的正常入口。tela_migrate.py 是新图也可用的只读分类器，保留。未修改测试或完整回归；旧测试和历史报告可能仍引用退役接口，其余旧 schema、engine-lock 兼容分支待按当前消费者核查，不把退役工具误当新工程依赖。main 不合入。
+
+- R7-08（新工程执行衔接）：已有 R7-06/07 退役内容不重复。project engine confirm 支持未选择的新工程首次显式 --engine，拒绝声明冲突与任何改选，已存在执行证据的无引擎工程不得当新骨架；refresh 不再允许对已声明但 PROVISIONAL 的引擎重新推荐/改选。task next 在进入能力阶段前明确提示引擎确认，返回绝对源入口与实际阶段命令、保留查询范围，活动/异常任务记录先查 status，不自动重启或删除。NOT_RUN 保留依赖诊断，静态 preflight 不冒充真实预检与授权。create --force 不覆盖预留工程文件，先查模板和冲突。未修改测试文件，未真机执行/完整回归；不声称所有旧接口已经清除。main 不合入。

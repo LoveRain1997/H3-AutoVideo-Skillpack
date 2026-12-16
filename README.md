@@ -440,3 +440,5 @@ python scripts/h3av.py doctor
 **H3 AutoVideo Skillpack** · AI 创作设计与工程执行的连接层。
 
 相关项目：[ComfyUI](https://github.com/Comfy-Org/ComfyUI) · [Tela](https://github.com/sfumato-ai/tela)。本项目不代表上述项目的官方发行版；模型、素材与第三方组件遵循各自的授权条件。
+
+已有活动任务时 `task next` 先提示检查实际 task status；仅创作而尚未选引擎的工程，扩大交付范围须用户确认，首次锁定可用 `project engine confirm P --engine comfyui` 或 `--engine tela`。已选引擎不可改选。`project create --force` 仅允许已有素材的非空目录，不覆盖预留工程文件。
