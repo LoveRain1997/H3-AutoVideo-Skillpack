@@ -18,6 +18,8 @@ description: Design the physical camera and Shot Timeline together with choreogr
 
 视角原文以动作库 I 章物理定义为准，E 章用于纪律与映射；实际选用时回读适用条目及本 Skill 对应章节。
 
+**知识查询**：用 `knowledge search --library camera` 按所需观看关系、构图、光线或运动查原文章节；`--library continuity` 查接缝和资产状态。真实动作库 I 章视角仍以原文为权威，不用搜索排序代替机位判断。
+
 ## 详细原文索引
 
 | 文件（相对本 Skill） | 用途 |

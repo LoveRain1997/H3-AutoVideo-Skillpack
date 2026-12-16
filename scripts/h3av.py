@@ -918,7 +918,64 @@ def _motion_search(terms, limit, neighbors):
                     " --start HEADING_LINE --end END_LINE" if results else "未命中，请更换编号或检索词"}
 
 
+def _library_search(library, terms, limit):
+    """Locate relevant original sections in an explicitly registered built-in library."""
+    import reading_receipt as rr
+    libraries = rr.load_contract().get("progressive", {}).get("knowledge_libraries", {})
+    if library not in libraries:
+        raise ValueError("unknown built-in library; choose " + ", ".join(sorted(libraries)))
+    if not 1 <= limit <= 50:
+        raise ValueError("library limit must be 1..50")
+    queries = list(dict.fromkeys(term.strip().casefold() for term in terms if term.strip()))
+    if not queries:
+        raise ValueError("supply at least one nonempty search term")
+    definition = libraries[library]
+    hits = []
+    for path in definition["files"]:
+        source = (REPO / path).resolve()
+        source.relative_to(REPO.resolve())
+        data, _ = rr._normalized(source)
+        lines = data.splitlines(keepends=True)
+        sections = []
+        for raw in rr._outline(lines):
+            span, heading = raw.decode("utf8").rstrip("\n").split(" ", 1)
+            start, end = map(int, span.split("-"))
+            sections.append((start, end, heading))
+        for i, (start, end, heading) in enumerate(sections):
+            # Score only this heading's own text, not every descendant in a large parent.
+            own_end = min(end, sections[i+1][0]-1) if i+1 < len(sections) else end
+            own = b"".join(lines[start-1:own_end]).decode("utf8")
+            title = heading.casefold()
+            folded = own.casefold()
+            matched = [term for term in queries if term in title or term in folded]
+            if not matched:
+                continue
+            title_matches = sum(term in title for term in matched)
+            score = (len(matched), title_matches)
+            # Excerpt is a locator, never a claim of full source coverage.
+            excerpt = next((line.strip() for line in own.splitlines()
+                            if any(term in line.casefold() for term in matched)), heading)
+            hits.append((score, path, start, {"path": path, "sha256": rr._sha(data),
+                "heading": heading, "start_line": start, "end_line": own_end,
+                "section_end_line": end, "matched_terms": matched, "excerpt": excerpt[:240]}))
+    hits.sort(key=lambda x: (-x[0][0], -x[0][1], x[1], x[2]))
+    return {"library": library, "method": "lexical_section_locator", "routes": definition.get("routes", []),
+            "total": len(hits), "results": [row[3] for row in hits[:limit]],
+            "next": "Use reading page --project P --stage design --path PATH --start START_LINE --end END_LINE; "
+                    "expand to section_end_line for child sections and follow next_cursor. "
+                    "For a non-video task read the same source path directly. "
+                    "A hit or excerpt is not proof of reading or applying the source."
+                    if hits else "No lexical match; try body action, camera relation, emotion, or Chinese/English synonyms."}
+
+
 def cmd_knowledge_search(a) -> int:
+    if getattr(a, "library", None):
+        try:
+            print(json.dumps(_library_search(a.library, a.terms, a.limit), ensure_ascii=False))
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            print(f"library search: {exc}", file=sys.stderr)
+            return 2
+        return 0
     if getattr(a, "motion", False):
         try:
             if not 1 <= a.limit <= 50:
@@ -1871,7 +1928,10 @@ def main() -> int:
     kr.add_argument("--priority", type=int, default=100)
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
     ks.add_argument("--limit", type=int, default=20)
-    ks.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
+    knowledge_source = ks.add_mutually_exclusive_group()
+    knowledge_source.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
+    knowledge_source.add_argument("--library", choices=("camera", "performance", "drama", "dance", "continuity"),
+                                  help="定位内置专业知识的原文章节，不扫描用户目录")
     ks.add_argument("--neighbors", type=int, choices=range(4), default=1, help="同章相邻动作数量")
     ksub.add_parser("verify")
 

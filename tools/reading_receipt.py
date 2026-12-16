@@ -211,7 +211,7 @@ def reading_plan(root, route, stage, scope=None):
     stages = {key: set(policy.get("stages", {}).get(key, [])) for key in STAGES}
     assigned = set().union(*stages.values(), platforms.values())
     stages["design"] = {item["path"] for item in files if item["path"] not in assigned}
-    stages["design"].update(("core/quality/whole-work-first.md", "skills/reference-mapper/SKILL.md"))
+    stages["design"].update(("core/quality/whole-work-first.md", "skills/reference-mapper/SKILL.md", "USER_INPUT_GUIDE.md"))
     stages["preflight"].update(platforms.values())
     stages["build"].update(platforms.values())
     stages["capability"].update(platforms.values())
@@ -226,6 +226,13 @@ def reading_plan(root, route, stage, scope=None):
             detail_parents[rel] = parent
             for key in parent_stages:
                 stages[key].add(rel)
+    knowledge_paths = set()
+    for library in policy.get("knowledge_libraries", {}).values():
+        if library.get("routes") and route not in library["routes"]:
+            continue
+        knowledge_paths.update(library["files"])
+    for key in ("design", "prompts"):
+        stages[key].update(knowledge_paths)
     by_path = {item["path"]: item["why"] for item in files}
     for rel in sorted(set().union(*stages.values())):
         if rel not in by_path:
@@ -247,6 +254,13 @@ def reading_plan(root, route, stage, scope=None):
             bucket = "deferred"
         elif rel in detail_parents:
             bucket = "on_demand" if stage in applicable else "deferred"
+        elif stage in applicable and stage in policy.get("lookup_only", {}).get(rel, []):
+            bucket = "on_demand"
+            record["bind_source"] = True
+            record["why"] = "权威合同或字段参考：按实际问题查原文；保留来源版本"
+        elif rel in knowledge_paths:
+            bucket = "on_demand" if stage in applicable else "deferred"
+            record["why"] = "专业知识：按导演问题检索，不默认全文注入"
         elif rel in policy.get("on_demand", []):
             bucket = "on_demand"
         else:
@@ -334,12 +348,12 @@ def stage_record(root, route, stage, readings=None):
     if plan["scope_reasons"]:
         raise ValueError("Resolve project delivery_scope declarations: " + "; ".join(plan["scope_reasons"]))
     entries, details = [], []
-    for item in plan["current"] + [row for row in plan["on_demand"] if row.get("detail_for")]:
+    for item in plan["current"] + [row for row in plan["on_demand"] if row.get("detail_for") or row.get("bind_source")]:
         path = (REPO / item["path"]).resolve()
         path.relative_to(REPO.resolve())
         data, lines = _normalized(path)
         entry = {"path": item["path"], "sha256": _sha(data), "total_lines": lines}
-        if item.get("detail_for"):
+        if item.get("detail_for") or item.get("bind_source"):
             details.append(entry)
         else:
             entries.append(entry)
