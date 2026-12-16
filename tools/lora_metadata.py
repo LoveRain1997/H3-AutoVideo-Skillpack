@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -253,7 +254,19 @@ def main() -> int:
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
 
-    meta = read_lora(a.lora, Path(a.loras_dir) if a.loras_dir else None,
+    loras_dir = Path(a.loras_dir) if a.loras_dir else None
+    requested = Path(a.lora.replace("\\", "/"))
+    if loras_dir is None and not requested.is_absolute() and not requested.is_file():
+        from private_library import find_loras_dir
+        try:
+            loras_dir = find_loras_dir(Path(os.environ.get("H3AV_HOME") or (Path.home() / ".h3-autovideo")))
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            print(f"LoRA 目录定位失败: {exc}")
+            return 1
+        if loras_dir is None:
+            print("未定位 ComfyUI LoRA 目录；请使用已配置的真实模型目录或 --loras-dir。")
+            return 1
+    meta = read_lora(a.lora, loras_dir,
                      Path(a.metadata_root) if a.metadata_root else None, a.hash)
     if a.json:
         print(json.dumps(meta.as_dict(), ensure_ascii=False, indent=2))

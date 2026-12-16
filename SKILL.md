@@ -23,6 +23,8 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 `init` 是一次性、幂等的：只在用户目录（`~/.h3-autovideo` 或 `H3AV_HOME`）登记安装状态、生效 Skill 来源、个人知识权限；**init 本身不扫描磁盘、不导入项目、不下载模型、不改官方仓库**。已初始化时 `status` 返回 0，不再重复向导；没有 Hook 的宿主在下次 Skill 被调用时检查版本，不会后台访问 GitHub。安装与下载的确认门见 `AGENT_START_HERE.md` 触发条件表。
 
+首次使用或旧版用户缺少私人库时，AI 执行 `python scripts/h3av.py private init` 补建（`status` 会提示）；用户不需手填路径。首次建立后在正常答复里自然说明一次：“以后可以让我把这次创作经验保存到私人资料库，供下次使用。” 默认位于已配置 CF 的 `models/loras/.h3-private`，无 CF 时使用用户空间；只建空库，不读取或保存私人正文。创作前按授权检索相关经验；在用户纠正可复用做法、确认长期偏好、完成实测或总结经验时，主动提出精炼保存建议，用户同意后才落库（详见 `PRIVATE_LAYER.md`）。不因私人库缺失阻断创作。
+
 **环境检查完成 ≠ 创作任务已明确。** 环境门通过后必须紧跟 `skills/intent-router/SKILL.md §意图引导`——主动帮用户明确要做什么，而不是只汇报"环境就绪，请给任务"。仅当用户已在首次消息里给出足够意图信号时，才直接进入路由判定；信号不足就引导，不抛固定问卷（只问本次真正缺的关键项）。完整流程固定为：
 
 `环境门检查 → 根 Skill 加载 → 用户意图引导 → 需求分析 → 必要信息补齐 → 工作流路由 → 素材确认 → 执行`
@@ -129,7 +131,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 要回答“为什么这样拍 / 走位 / 表演 / 不越轴 / 剪辑与声音” | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` | 判断层：写进业务线现有 Schema，不新增 JSON、不新增 Gate、不产出提示词正文 |
 | 只有一句话/人物/世界观/片段，或要原创小说/剧本/互动故事 | `skills/story-developer/SKILL.md` + `references/creator-interview-protocol.md` | 先故事后媒介；不写 project.json、不列 Job、不判引擎 |
 | 开工前的结构参数、用户输入预检、工作流条件门 | `USER_INPUT_GUIDE.md`（§0.3 故事、§0.5 工作流、§0.6 引擎文案） | 各节 |
-| 开场必问：是否启用私有资料层（LoRA 触发词 / 私有提示词 / 锚点图） | `PRIVATE_LAYER.md` | 默认不启用；用户确认并给路径后才加载；永不进本仓库 |
+| 私人库首次使用、相关创作知识或可复用经验 | `PRIVATE_LAYER.md` | 自动补建空库；读取按授权；有价值时主动建议保存，明确同意才写入；永不进本仓库 |
 | 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | `AGENT_START_HERE.md` 对应路线小节 → 路线内的 skill | 各路线小节 |
 | 真正出片（要跑生成任务） | `FIXED_PIPELINE.md` P0–P7 | P0–P7 |
 | 人类入口与运行参数（一键启动菜单、`run_all.py` 旗标、段间休息、官方超分） | 本文件「人类入口：一键启动 + CLI」节 + `USAGE.md` | CLI 是唯一执行入口 |
