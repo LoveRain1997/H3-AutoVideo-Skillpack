@@ -114,7 +114,20 @@ def assess_tela(req, facts):
     if not checkpoint:
         blocks.append("TELA_CHECKPOINT_UNDECLARED")
     needed = [("diffusion_models", checkpoint)] if checkpoint else []
-    for row in facts.get("base_stack") or []:
+    import tela_env as env
+    base = facts.get("base_stack") or []
+    if env.fp16_video_decoder(req.get("quant")):
+        import engine_capability as ec
+        version = ec.parse_version(str(runtime.get("version") or ""))
+        if version is None:
+            unknown.append("TELA_FP16_DECODER_VERSION_UNKNOWN")
+        elif version < (0, 5, 22):
+            blocks.append("TELA_FP16_DECODER_REQUIRES_0.5.22")
+        try:
+            base = env.video_decoder_stack(base, facts.get("optional") or [], [req["quant"]])
+        except env.ProbeError:
+            unknown.append("TELA_FP16_DECODER_PROFILE_UNKNOWN")
+    for row in base:
         if row.get("file") and row.get("dir"):
             needed.append((row["dir"], row["file"]))
     specs = req.get("lora") or []
@@ -208,6 +221,7 @@ def probe_tela(policy, quant_values):
         out.update(observed=True, gpu=gpu, gpu_state=env.gpu_support_state(gpu),
                    media=doctor.get("media") or {}, files={k: sorted(v) for k, v in files.items()} if files is not None else None,
                    adapters=sorted(adapters), base_stack=profiles.get("base_stack") or [],
+                   optional=profiles.get("optional") or [],
                    weight_catalog={name: {**row, "format": env.normalize_format(row.get("format")) if row.get("format") else None}
                                    for name, row in env.load_inventory(profiles).items()},
                    quant_formats={q: sorted(env.quant_formats(profiles, q)) for q in quant_values if q},

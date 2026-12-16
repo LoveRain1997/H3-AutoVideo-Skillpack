@@ -132,8 +132,8 @@
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 46175,
-      "sha256": "dadd74d4ffd6271ee6704f6a0db20ee8483aeaa16f7d48cf6e8a3bf485ef309b"
+      "bytes": 47201,
+      "sha256": "ef16fb54c0bd8ccc21b92d31c719209be5fe87bcdbec5b3e31f08d7fe3b50709"
     },
     {
       "path": "TERMINOLOGY.md",
@@ -1397,8 +1397,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 41275,
-      "sha256": "27398f2ead822e9dab0842982ba75ce6b8853c204d1679f8878f91730bf48f48"
+      "bytes": 42153,
+      "sha256": "27f1bf88eff12172e14a2337c5e97b89f7eb675676e2ae1bc307e8289c2688b3"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1432,8 +1432,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 280111,
-      "sha256": "2e9f62b1e148b67d3f5bfd2fb9f7cc2b82c1e8fe3f0b73dee40c79108b052bbc"
+      "bytes": 281084,
+      "sha256": "bf3c8a13eacc01a971cf039463ccd7881404f62c95b4bd9290c7896e9256a015"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2032,8 +2032,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 58869,
-      "sha256": "0ef3de7459daa6d78a1b1dd2bd100d9549056ef8dbf1ebd0551fdd491af7e4af"
+      "bytes": 59163,
+      "sha256": "5f893f2421a4b21192a9757a6e08a58a6dee82fb02ab122c03abaa82f3c411af"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -2212,8 +2212,8 @@
     },
     {
       "path": "templates/tela/profiles.json",
-      "bytes": 54054,
-      "sha256": "d9d49ef156692db3548e759bebd4a66b9d6c0d0ea355171a35e5795d8eee9dfd"
+      "bytes": 54378,
+      "sha256": "5ea5f55a7760d7a1445a2673986f931fb275c416fe0c9c89a8828ed9b992bbe0"
     },
     {
       "path": "templates/tela/tela-image.json",
@@ -2352,8 +2352,8 @@
     },
     {
       "path": "tools/compat.py",
-      "bytes": 4427,
-      "sha256": "4513690ccdcfe633a23019d60a745fc7ef2bcd0b9075cb70acc02943df004c37"
+      "bytes": 4677,
+      "sha256": "44fdc944912951b04c4ef2e05a9a16b12471b1f87948747e39ae55d5701ef5dc"
     },
     {
       "path": "tools/condition_ast.py",
@@ -2957,8 +2957,8 @@
     },
     {
       "path": "tools/platform_readiness.py",
-      "bytes": 15098,
-      "sha256": "ca95c5714ca33a827c4ceff6029074221880273c805d09c123d4f6b03c0dbed7"
+      "bytes": 15751,
+      "sha256": "40f6bdfd9663cb3fdd6fcbcfa9c0f125718e81aaa0506cc96fc62cafbd031dc7"
     },
     {
       "path": "tools/playback_manager.py",
@@ -3022,8 +3022,8 @@
     },
     {
       "path": "tools/setup_tela.py",
-      "bytes": 14707,
-      "sha256": "47095527ee8da7ed9a5bf51d296b188355f5b8b405595d39fcdab408a74fce14"
+      "bytes": 14805,
+      "sha256": "644ebbd9b9807cda124c9abda2ca8c345cd0d3e09bcd0ca6458588cd6b98a4a9"
     },
     {
       "path": "tools/sigma_schedule.py",
@@ -3042,8 +3042,8 @@
     },
     {
       "path": "tools/tela_env.py",
-      "bytes": 69698,
-      "sha256": "aee7e7623166b52d0fe345aa81a27ac06ee38c017cd1eb8e4d1d03e75d1bb893"
+      "bytes": 71192,
+      "sha256": "147345e88c7471d8ef14b6af810fb715e8d957f9525c62a2055910720f36925a"
     },
     {
       "path": "tools/tela_migrate.py",

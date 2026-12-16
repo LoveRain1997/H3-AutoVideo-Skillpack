@@ -1540,6 +1540,7 @@ def tela_supports_multi_guide(v):
 TELA_MIN_VERSION = (0, 4, 31)
 TELA_TESTED_VERSION = (0, 5, 4)
 TELA_FEATURE_FLOORS = (
+    ((0, 5, 22), "可选 FP16 视频解码 vae-video-dec=fp16"),
     ((0, 4, 36), "单请求多 guide 槽（guide_mode=slots）"),
     ((0, 5, 0), "tela serve --api-key / TELA_API_KEY"),
     ((0, 5, 0), "文本量化 text=auto / nvfp4 / nvfp4a8"),
@@ -1586,11 +1587,13 @@ def tela_compat(version) -> tuple[list[str], list[str]]:
         return [], ["读不到 Tela 版本：按最低兼容 "
                     f"{'.'.join(map(str, TELA_MIN_VERSION))} 处理，不阻断"]
     block: list[str] = []
-    notes = [f"Tela {'.'.join(map(str, v))}：支持范围 "
-             f"{'.'.join(map(str, TELA_MIN_VERSION))}–{'.'.join(map(str, TELA_TESTED_VERSION))}"]
+    notes = [f"Tela {'.'.join(map(str, v))}：最低版本 "
+             f"{'.'.join(map(str, TELA_MIN_VERSION))}，出片验证基线 {'.'.join(map(str, TELA_TESTED_VERSION))}"]
     if v < TELA_MIN_VERSION:
         block.append(f"Tela {'.'.join(map(str, v))} 低于最低支持 "
                      f"{'.'.join(map(str, TELA_MIN_VERSION))}：/v1/videos 异步任务流可能不可用，先升级")
+    elif v == (0, 5, 22):
+        notes.append("0.5.22 已适配命令行和 FP16 视频解码检查，实际推理兼容性待验证")
     elif v > TELA_TESTED_VERSION:
         notes.append(f"Tela {'.'.join(map(str, v))} 高于验证基线 "
                      f"{'.'.join(map(str, TELA_TESTED_VERSION))}：接口未验证，"
@@ -1810,6 +1813,14 @@ def tela_build(graph, stage, chain_frame):
     body["refs"] = refs + ([audio_safe] if audio_safe else [])
     return {"nid": nid, "kind": kind, "prompt": prompt, "body": body, "argv": argv,
             "refs": refs, "inputs": inputs, "audio_file": audio_safe, "audio_mode": audio_mode}
+
+
+def tela_fp16_decoder(quant, version):
+    if "vae-video-dec=fp16" not in [part.strip() for part in quant.split(",")]:
+        return None
+    if tela_version_tuple(version) < (0, 5, 22):
+        fail("vae-video-dec=fp16 需要确认目标 Tela 版本至少为 0.5.22，请核对实际 CLI 或服务端版本")
+    return "minimax_h3_video_vae_fp16.safetensors"
 
 
 def tela_needs(graphs):
@@ -2180,6 +2191,10 @@ class TelaClient(ComfyClient):
 
         def stem(n):
             return n[:-12] if n.endswith(".safetensors") else n
+        if "vae-video-dec=fp16" in quant:
+            decoder = tela_fp16_decoder(quant, self.version())
+            if decoder:
+                log(f"请核对服务端 vae/{decoder}，/v1/models 无法证明解码权重在场")
         installed = self.models()
         missing = [c for c in ckpts if stem(c) not in {stem(x) for x in installed}]
         if missing:
@@ -2394,6 +2409,9 @@ class TelaCliClient(TelaClient):
                   [(n, "loras") for n in loras if n not in have["loras"]] + \
                   [(n, "（模型目录 / DWD Adapter）") for n in adapters
                    if not any((r / n).is_file() or (r / "loras" / n).is_file() for r in roots)]
+        decoder = tela_fp16_decoder(quant, rep.get("version"))
+        if decoder and decoder not in have["vae"]:
+            missing.append((decoder, "vae"))
         if missing:
             listed = "、".join(n + "（放 " + d + "/）" for n, d in missing)
             where = "、".join(str(r) for r in roots)

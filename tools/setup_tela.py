@@ -108,6 +108,8 @@ def _items(profiles: dict, tier: str, preset: str) -> list[dict]:
         })
     if preset in ("image", "all"):
         for item in profiles.get("optional", []):
+            if preset == "image" and item.get("id") == "video_vae_fp16":
+                continue
             out.append(dict(item, required=False, group="optional"))
     return out
 

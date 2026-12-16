@@ -262,6 +262,21 @@ def load_inventory(profiles: dict) -> dict[str, dict]:
     return inv
 
 
+def fp16_video_decoder(quant):
+    return "vae-video-dec=fp16" in [x.strip() for x in str(quant or "").split(",")]
+
+
+def video_decoder_stack(base, optional, quants):
+    """Use the union of the actual Job decoders, retaining all other dependencies."""
+    selected = {fp16_video_decoder(q) for q in quants}
+    if True not in selected:
+        return base
+    fp16 = next((row for row in optional if row.get("id") == "video_vae_fp16"), None)
+    if not fp16 or not fp16.get("file") or fp16.get("dir") != "vae":
+        raise ProbeError("profiles.json 缺少 video_vae_fp16 权重定义")
+    return [row for row in base if False in selected or row.get("id") != "video_vae"] + [fp16]
+
+
 def quant_formats(profiles: dict, quant: str | None) -> set[str]:
     """请求量化串 → 它可能属于的格式集合（runtime_compatibility 反查）。
 
@@ -269,14 +284,18 @@ def quant_formats(profiles: dict, quant: str | None) -> set[str]:
     只能请求 dit=int8，所以 INT8 与 W6A8 会共用同一个配方串。返回集合而不是单个格式，
     免得把这种「共享配方」误判成 checkpoint 与 quant 不成对。
     """
-    q = str(quant or "").strip()
+    # Compare only registered recipes. FP16 changes the decoder file, not the DiT format.
+    def recipe(value):
+        return sorted("vae-video-dec=int8" if x.strip() == "vae-video-dec=fp16" else x.strip()
+                      for x in str(value or "").split(",") if x.strip())
+    q = recipe(quant)
     if not q:
         return set()
     out: set[str] = set()
     for fmt, rule in (profiles.get("runtime_compatibility") or {}).items():
         if str(fmt).startswith("_") or not isinstance(rule, dict):
             continue
-        if str(rule.get("quant") or "").strip() == q:
+        if recipe(rule.get("quant")) == q:
             out.add(normalize_format(fmt))
     return out
 
@@ -875,7 +894,9 @@ def check(a: argparse.Namespace) -> int:
     issues: list[str] = []
     notes: list[str] = []
     compat = _compat_module()
-    tela_compat = compat.tela_status((), tela) if compat else None
+    match = re.search(r"(\d+)\.(\d+)\.(\d+)", str(rep.get("version") or ""))
+    version = tuple(map(int, match.groups())) if match else ()
+    tela_compat = compat.tela_status(version, tela) if compat else None
     if tela_compat:
         if tela_compat["blocking"]:
             issues.extend(tela_compat["notes"])
@@ -950,6 +971,11 @@ def check(a: argparse.Namespace) -> int:
             ckpts = [str(a.checkpoint)]
             needs_blackwell = "nvfp4" in (str(a.checkpoint) + str(getattr(a, "quant", "") or "")).lower()
             label = f"显式 checkpoint {a.checkpoint}"
+    quants = [ins.get("quant") for _, ins in templates] if a.project else [getattr(a, "quant", None)]
+    if any(fp16_video_decoder(q) for q in quants):
+        if version < (0, 5, 22):
+            issues.append("vae-video-dec=fp16 需要可确认的 Tela 0.5.22+")
+        base_stack = video_decoder_stack(base_stack, profiles.get("optional", []), quants)
     if needs_blackwell and cc not in BLACKWELL:
         issues.append(f"需要 Blackwell（sm_120 / sm_121，RTX 50 系），本机是 sm_{cc}"
                       f"（{gpu.get('name')}）——改用 INT4 方案与 INT4 模板")
@@ -1035,10 +1061,10 @@ def check(a: argparse.Namespace) -> int:
     print(f"tela     : {tela}")
     if tela_compat:
         state = {"below_min": "低于最低支持", "newer_untested": "高于验证基线，未验证",
-                 "tested": "已验证基线", "supported": "支持范围内",
+                 "cli_adapted": "CLI 已适配，出片待验证", "tested": "已验证基线", "supported": "支持范围内",
                  "unknown": "版本未识别"}.get(tela_compat["state"], tela_compat["state"])
         print(f"兼容性   : Tela {tela_compat['version']}（{state}；"
-              f"支持 {tela_compat['min']}–{tela_compat['tested']}，更高版本需先冒烟）")
+              f"最低版本 {tela_compat['min']}，出片验证基线 {tela_compat['tested']}）")
     print(f"显卡     : {gpu.get('name') or '未检测到'}（sm_{cc}"
           + (f"，{vram / 1024:.0f} GB 显存" if isinstance(vram, (int, float)) and vram else "") + "）")
     print(f"模型目录 : {models_dir or '（未找到）'}")
