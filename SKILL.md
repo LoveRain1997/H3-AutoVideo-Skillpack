@@ -45,7 +45,9 @@ reading verify --project P --stage design
 
 - plan 返回 current、deferred、on_demand、excluded。引擎未知或有冲突时保留两端参考。只读查询不产生回执。
 - page 先读执行卡，长文加 --outline 查标题和原文行号，再去掉 --outline 用 --start 和 --end 读对应规则与技法。目录分页时保留 --outline。返回 next_cursor 时用同一路径和 --cursor 继续，省略行范围。正文截断时补读，资料变更则重新定位。
-- open 固定阶段来源版本，可加 --content 获取正文。verify 累计核对到指定阶段。来源登记只证明材料身份。实际应用看设计、提示词、来源定位与独立审核。
+- open 固定阶段来源版本，可加 --content 获取核心正文；on_demand 中的权威字段文档/专业原文只绑定身份，不自动注入。verify 累计核对到指定阶段。来源登记只证明材料身份。实际应用看设计、提示词、来源定位与独立审核。
+- intake 只先掌握交付目标、素材身份、授权与结构参数。遇到具体用户选项查 USER_INPUT_GUIDE.md；写短剧计划时按实际字段查 schemas/drama-plan-v2.schema.json，构建时按映射查 build-config.md。完整 schema 仍由现有脚本校验；不得只凭执行卡编造字段。
+- 专业知识使用 `knowledge search --library camera "低机位" "视线"`、`--library performance`（表演与微表情）、`--library drama`（短剧）、`--library dance`（身体与编舞技法）、`--library continuity`（连续性）；真实动作条目仍用 `knowledge search --motion C8`。返回原文路径、行范围、哈希及匹配依据，再用 reading page 回查完整适用条款；未命中可换词、按标题浏览或直接阅读，不能编造来源。
 - 旧版 v1 工程继续用无 --stage 的 open 和 verify。经明确迁移才用 `reading open --project P --stage intake --migrate` 从头建立阶段回执。回退用 `reading open --project P --migrate`。
 - 版本、引用和原文回查按 `references/agent-knowledge-use-protocol.md`。应用规则见 `core/quality/whole-work-first.md`。保留全作品观察与设计，允许对相关原文多次检索。
 

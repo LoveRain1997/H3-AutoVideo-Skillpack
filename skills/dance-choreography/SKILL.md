@@ -14,6 +14,8 @@ description: Compose a whole dance with music, performers, reference authority a
 5. Hero 动作按真实支撑、轴向、时间与可读轮廓设计；待验证难度保留成片检查及 fallback。跨段入口/出口保持实际支撑与方向，避免无理由回到初始姿态；普通静帧参考和真正连续生成分开。微表情与舞姿共用时间轴，按需查表演知识库。
 6. 交回整舞设计，与 storyboard、segment-plan 的派生关系一致。创作时不跑脚本审批；完成后在阶段边界走 h3av check，脚本只查时间、引用、结构、派生事实，导演/独立评审核对音乐、身体可读性和实际画面。
 
+**知识查询**：`knowledge search --motion` 定位真实动作条目，`--library dance` 查身体机制、空间与摄影配合，`--library performance` 查情绪与微表情。每条采用的真实动作仍回读原文、记录现有来源；不按命中数量编舞。
+
 ## 详细原文索引
 
 | 文件（相对本 Skill） | 用途 |

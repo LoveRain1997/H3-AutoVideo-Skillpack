@@ -613,6 +613,69 @@
           "path": "skills/creative-orchestrator/references/core-lifecycle.md"
         }
       ]
+    },
+    "lookup_only": {
+      "USER_INPUT_GUIDE.md": [
+        "intake",
+        "design"
+      ],
+      "core/quality/whole-work-first.md": [
+        "intake"
+      ],
+      "schemas/drama-plan-v2.schema.json": [
+        "design"
+      ],
+      "skills/python-script-generator/references/build-config.md": [
+        "build"
+      ]
+    },
+    "knowledge_libraries": {
+      "camera": {
+        "files": [
+          "references/physical-camera-and-movement.md",
+          "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+          "references/film-directing-knowledge/DIRECTING.md",
+          "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md"
+        ]
+      },
+      "performance": {
+        "files": [
+          "references/human-performance-expression-library.md",
+          "references/film-directing-knowledge/ACTING.md"
+        ]
+      },
+      "drama": {
+        "routes": [
+          "drama",
+          "motion_transfer"
+        ],
+        "files": [
+          "skills/drama-director/references/short-drama-directing.md",
+          "skills/drama-director/references/audio-direction.md",
+          "skills/drama-director/references/visual-art-direction.md",
+          "references/film-directing-knowledge/BLOCKING.md"
+        ]
+      },
+      "dance": {
+        "routes": [
+          "dance",
+          "motion_transfer"
+        ],
+        "files": [
+          "references/dance-motion-system.md",
+          "references/body-mechanics-and-costume-physics.md",
+          "references/dance-camera-synchronization.md",
+          "references/film-directing-knowledge/DANCE-SPACE.md",
+          "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md"
+        ]
+      },
+      "continuity": {
+        "files": [
+          "references/segment-continuity-and-handoff.md",
+          "references/continuity-evidence.md",
+          "references/film-directing-knowledge/ASSET-STATES.md"
+        ]
+      }
     }
   }
 }

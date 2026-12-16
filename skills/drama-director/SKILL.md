@@ -15,6 +15,8 @@ description: Direct an established story into a complete episode, authoritative 
 6. 以真实 reference-map、素材权威和 handoff 判断连续性；普通参考不是硬首帧。只有超过已锁引擎单窗、确为不中断镜头时走真实续接。分镜预演可按 IMAGE_GEN.md 和 P4 选择，但不取代文字导演计划，不自动升格为首帧。
 7. 完成设计后用 h3av check --stage design。写好整集母稿与每 Job 上下文，主窗口忠实编译 H3 正文；独立审核按 references/drama-creative-contract.md、tools/drama_session.py 和统一 G1/G2/G3 规则执行。未运行、未验证或待修复如实记录，不以文件存在替代成片验收。
 
+**知识查询**：按具体戏剧问题用 `knowledge search --library drama` 查场面调度、叙事、声音和摄影方法；用 `--library performance` 查具体微表情/可见表演，用 `--library camera` 查物理机位。原文读取后再落实到 Scene 时间轴。69 KB 的 drama-plan-v2.schema.json 不需要作为叙事知识全文注入；写字段时查对应结构，完整设计由现有 schema/阶段合同核验。
+
 ## 交付及原有权威
 
 权威链：用户合同 → 原始故事/Canon → task/drama/drama-plan.json → 逐 Job 编译上下文 → prompts/jobNN.md。重大决策与素材依据沿用现有文件。至少保留 task/episode-master.md、适用参考映射、能力登记及审核证据；精确清单见原文 §12 与现有 schema。旧导演计划仅迁移，不继承旧批准。纯设计/提示词不强制生成；实际构建和生成仍按 DICI、引擎锁及明确授权。
