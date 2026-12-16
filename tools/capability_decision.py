@@ -568,7 +568,9 @@ def discover(root, catalog=None):
                      "model": model["profile_id"] if model else "workflow_native", "sampling": selected},
                      "audio_file": values.get("audio_file") or segment_by_id[jid].get("audio_file"),
                      "ref_files": values.get("ref_files") or segment_by_id[jid].get("ref_files") or [],
-                     "strategy": values.get("generation_strategy") or item.get("generation_strategy")}
+                     "strategy": values.get("generation_strategy") or item.get("generation_strategy"),
+                     "render_strategy": values.get("render_strategy", item.get("render_strategy")),
+                     "window_plan_request": values.get("window_plan", item.get("window_plan"))}
     if not jobs or set(jobs) != set(segment_by_id):
         raise ValueError("job inventory differs from the authoritative segment plan")
     from generation_strategy import compare_job
@@ -631,7 +633,7 @@ def resolve_project(root, doc, catalog, inventory=None):
 def review_errors(inventory, decisions, doc, resolved):
     errors = []
     if decisions.get("schema") != "capability-decisions/v1" or decisions.get("discovery_sha256") != digest(inventory):
-        errors.append("E_CAPABILITY_DECISION_STALE: rediscover and review actual candidates")
+        errors.append("E_CAPABILITY_DECISION_STALE: review current discovery and resolution, update actual decisions and discovery_sha256 together, then capability decisions-check; do not refresh hash alone")
     jobs = inventory["jobs"]
     reviews = decisions.get("jobs") or {}
     if not isinstance(reviews, dict) or set(reviews) != set(jobs):
@@ -705,7 +707,7 @@ def verify(root):
         cat = ce.load_catalog()
         inventory = discover(root, cat)
         if read(root / DISCOVERY) != inventory:
-            raise ValueError("E_CAPABILITY_DISCOVERY_STALE: run capability discover again")
+            raise ValueError("E_CAPABILITY_DISCOVERY_STALE: run capability discover, then capability resolve --strict, review changed candidates and update decisions, then capability decisions-check")
         result = resolve_project(root, doc, cat, inventory)
         if read(root / RESOLUTION) != result:
             raise ValueError("E_CAPABILITY_RESOLUTION_STALE: resolve the current requests again")
@@ -891,8 +893,8 @@ def check_compiled(root, project, graphs, writes):
 def _policy_hash():
     paths = ("tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
-             "tools/tela_window_plan.py", "tools/lora_decision.py",
-             "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",
+            "tools/tela_window_plan.py", "tools/lora_decision.py",
+            "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",
              "core/abstraction/capability-catalog.json", "references/model-profiles/catalog.json")
     return digest({p: file_hash(REPO / p) for p in paths})
 

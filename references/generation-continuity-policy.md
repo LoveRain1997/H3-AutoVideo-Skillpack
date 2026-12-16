@@ -114,18 +114,19 @@
 
 ---
 
-## 5. 情况 C：真正连续长镜头（例外）
+## 5. 情况 C：真正连续镜头与引擎窗口化
 
 适用：
 
 - 导演明确设计了一个**不中断**的镜头；
-- 该镜头总时长超过已锁定引擎的单次生成上限（CF 15 秒；Tela `single_pass` 651 帧≈27.1 秒）；
 - 必须让观众感觉摄影机、人物、空间没有断。
+- CF 跨 Job AddGuide 仍只用于超过当前单 Job 15 秒上限的同一长镜头；Tela 超过 `single_pass` 651 帧必须窗口化，但也允许用户或导演在更短 Job 中基于已知引擎能力主动选择窗口策略。窗口化不是长镜头的同义词。
 
 **Tela 做法（同一任务内窗口化）**：
 
 1. 段级写 `render_strategy=windowed_long_video`，由 `tools/tela_window_plan.py` 按 `17j+5` 网格算窗口、overlap、`expected_windows`。
-2. 提示词用 ` || ` 一窗一块，块数必须等于窗口数；`rope=global` 保留同一连续时间轴，`blend` 用 `warmup:4:5` 或 `pin`。
+2. 提示词用 ` || ` 一窗一块，块数必须等于窗口数；`rope=global` 保留同一连续时间轴，`blend` 用 `warmup:4:5` 或 `pin`。先完成导演的 Shot 时间轴，再按计算窗口适配正文；窗口边界不是剪辑点，不新增 Shot、不重复入场/动作起势，不重置机位或重新设计参考图。窗口重叠区承接原动作状态。分隔符是引擎协议，不是镜头语法；不把 planning 标签当成模型指令。
+   `seconds` 是导演目标时长，`window_plan.total_frames` / `duration_seconds` 是网格对齐的生成长度。二者可能不同。关键收势必须落在目标交付时间内，不安排在额外生成余量中。现有 `make_concat` 不按目标时长自动裁去 Tela 的网格余量；音乐/字幕同步需要核对实际输出并按明确剪辑方案处理，不能凭窗口规划 PASS 宣称最终时长已对齐。
 3. 窗口参数由 Runner 逐 Job 追加到 `tela render`；第一阶段只允许 `tela_transport=cli`，server 只支持 single_pass。
 4. 窗口日志 `windows=N` 必须等于 `expected_windows`，否则中止并把产物改名 `*.badwindows.mp4`。这不是跨 Job 的 AV latent 延续；跨 Job 仍要 ComfyUI。
 
@@ -268,7 +269,7 @@ this segment's camera, framing, lens, light direction or composition.
 - [ ] 如果不是彻底硬切到新场景：上一段结束时的支撑脚、重心、骨盆/躯干朝向、手位、道具状态，哪些必须继承？
 - [ ] 需要继承身体时，选的是有意义的状态帧，还是机械取 10%/30%？
 - [ ] 这一镜换不换机位？换机位就不要用首帧硬锚定去锁构图；用软参考或原生关键帧。
-- [ ] 总时长是否真的超过锁定引擎的单窗上限（CF 15 秒；Tela `single_pass` 27.125 秒）？
+- [ ] 是否需要跨 Job AddGuide（CF 超过 15 秒的连续镜头），或使用同 Job Tela 窗口策略？Tela 短 Job 可明确选择窗口化，不按镜头时长机械禁止。
 - [ ] 观众在这里应该“感觉不到中断”，还是应该“感觉到一次剪辑”？
 - [ ] 如果用 Tela 且超过 27.125 秒，是否在同一 Job 内写 `render_strategy=windowed_long_video`，提示词按 `||` 分块，块数等于 `expected_windows`？
 - [ ] 如果用 ComfyUI AddGuide，工作流是否真的接通，而不是节点旁路？引导帧是不是上一段尾 22 帧且过了加噪（0.2–0.5）？
@@ -289,8 +290,8 @@ this segment's camera, framing, lens, light direction or composition.
 | 同一镜头内三个姿态 | 多关键帧按同一 Subject 时间序列绑定；`reference_images` 只能写软排序 |
 | 声明 `native_keyframe` 但引擎无原生时间码槽 | 构建失败，不得只改提示词冒充硬控制 |
 | 20 秒同一个不中断镜头（ComfyUI） | 拆 Job，显式启用 AddGuide |
-| 20 秒同一个不中断镜头（Tela） | 同一 Job，`render_strategy=windowed_long_video`，构建期算窗口 |
-| 47 秒同一个不中断舞蹈镜头（Tela） | 同一 Job、同一段；`windowed_long_video`，约 4 窗；不是 4 个 12 秒段 |
+| 20 秒同一个不中断镜头（Tela） | 同一 Job；允许 single_pass 或明确选择 windowed_long_video，构建期算窗口 |
+| 47 秒同一个不中断舞蹈镜头（Tela） | 同一 Job、同一段；`windowed_long_video`，窗口数按实际帧数、窗口长度和重叠计算；不按计算窗口拆影视段落 |
 | AddGuide 节点不存在或未连接 | 明确报告当前工作流不支持，不能伪称连续引导 |
 | 普通任务带有旧 `chain_last_frame` | 不自动转成尾帧参考，报告旧字段需要迁移 |
 
