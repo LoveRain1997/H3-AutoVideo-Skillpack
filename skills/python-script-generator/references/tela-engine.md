@@ -174,7 +174,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 | `checkpoint` | `model`（视频与图片接口都靠它选权重；**不传就会用 `tela serve` 自己的缺省权重**，不是模板声明的那份） | `--checkpoint` |
 | `ref_image_N`、`ref_video_0`、`ref_audio_0` | `refs` 数组（路径字符串，可带 `:宽x高` / `:Xmp` 后缀），顺序见 §4；**音频文件也必须放进 `refs`** | `--ref <路径>` 逐个；音频文件走 `--audio <文件>` |
 
-显式给了 `checkpoint` 就要 `spark on`（Tela 的规则），两份视频模板已带。Tela 不认的参考输入扩展名（图片 `png jpg jpeg webp bmp`、视频 `mp4 mov mkv webm avi`、音频 `wav mp3 flac ogg m4a` 之外）在提交前就会被拦下。
+两份视频模板均默认 `spark on`。Tela 0.5.22 支持显式 `--spark off`，详见 [上游参数说明](https://github.com/sfumato-ai/tela/blob/v0.5.22/docs/cli.md#L1125)。Tela 不认的参考输入扩展名（图片 `png jpg jpeg webp bmp`、视频 `mp4 mov mkv webm avi`、音频 `wav mp3 flac ogg m4a` 之外）在提交前就会被拦下。
 
 ## 7. 通道、服务发现、工作目录、启动器
 

@@ -3045,10 +3045,101 @@ def apply_subtitles(cfg: dict, scenes: list, outputs: list, video: Path) -> dict
     }
 
 
-def make_concat(outputs, merged, target_fps=None):
-    """合并分段视频。H3 各链路出片帧率可能不一致（首段 24fps / 续接 15.5fps），
-    concat demuxer 直拼混参数流会产生非单调 DTS（播放卡死）。这里统一走
-    concat filter：逐段 fps 归一到首段帧率后重编码；缺音轨的段自动补静音。"""
+def _merge_streams(path):
+    fp = shutil.which("ffprobe")
+    if not fp:
+        return [], None
+    result = subprocess.run([fp, "-v", "error", "-show_streams", "-show_data_hash", "sha256",
+                             "-show_entries", "format=duration", "-of", "json", str(path)],
+                            capture_output=True, encoding="utf-8", errors="replace")
+    try:
+        doc = json.loads(result.stdout)
+        streams = doc["streams"]
+        duration = doc.get("format", {}).get("duration")
+        return streams, float(duration) if duration else None
+    except (KeyError, TypeError, ValueError):
+        return [], None
+
+
+def _copyable_tela_streams(groups, fps):
+    """Only join matching CFR tracks with the same codec initialization and clock."""
+    signature = None
+    for streams in groups:
+        if [s.get("codec_type") for s in streams] not in (["video"], ["video", "audio"]):
+            return False
+        v = streams[0]
+        if (v.get("codec_name") != "h264" or v.get("pix_fmt") != "yuv420p"
+                or v.get("r_frame_rate") != f"{fps}/1" or v.get("avg_frame_rate") != f"{fps}/1"
+                or not v.get("time_base") or not v.get("extradata_hash") or v.get("side_data_list")):
+            return False
+        current = [(s.get("codec_name"), s.get("time_base"), s.get("extradata_hash"),
+                    s.get("width"), s.get("height")) for s in streams]
+        if signature is not None and signature != current:
+            return False
+        signature = current
+        try:
+            frames = int(v["nb_frames"])
+            if frames <= 0 or abs(float(v["duration"]) - frames / fps) > 0.00001:
+                return False
+            if any(float(s["start_time"]) != 0 for s in streams):
+                return False
+            if len(streams) == 2 and (streams[1].get("codec_name") != "aac"
+                    or abs(float(streams[1]["duration"]) - frames / fps) > 1 / fps):
+                return False
+        except (ValueError, KeyError, TypeError):
+            return False
+    return bool(groups)
+
+
+def _copy_tela_video(ff, outputs, merged, groups, fps):
+    # Keep AAC priming out of the video timeline. Decode each audio track separately.
+    count = sum(int(g[0]["nb_frames"]) for g in groups)
+    with tempfile.TemporaryDirectory(dir=merged.parent) as tmp:
+        dest = Path(tmp) / "merged.mp4"
+        if len(outputs) == 1 and len(groups[0]) == 2:
+            shutil.copyfile(outputs[0], dest)
+        else:
+            listing = Path(tmp) / "segments.ffconcat"
+            lines, audio, filters = [], [], []
+            for idx, (path, streams) in enumerate(zip(outputs, groups)):
+                name = Path(path).resolve().as_posix()
+                if "\n" in name or "\r" in name:
+                    return False
+                name = name.replace("'", "'\\''")
+                span = int(streams[0]["nb_frames"]) / fps
+                lines += [f"file 'file:{name}'", f"duration {span:.9f}"]
+                if len(streams) == 2:
+                    audio += ["-i", str(path)]
+                    filters.append(f"[{idx+1}:a]asetpts=PTS-STARTPTS,apad,atrim=duration={span:.9f}[a{idx}]")
+            listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            if audio:
+                labels = "".join(f"[a{i}]" for i in range(len(groups)))
+                filters.append(f"{labels}concat=n={len(groups)}:v=0:a=1[a]")
+                audio += ["-filter_complex", ";".join(filters), "-map", "0:v:0", "-map", "[a]"]
+            else:
+                audio = ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                         "-map", "0:v:0", "-map", "1:a", "-t", f"{count/fps:.9f}"]
+            result = subprocess.run([ff, "-v", "warning", "-xerror", "-copyts", "-f", "concat", "-safe", "0",
+                                     "-auto_convert", "0", "-i", str(listing), *audio,
+                                     "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                                     "-movflags", "+faststart", str(dest)],
+                                    capture_output=True, encoding="utf-8", errors="replace")
+            if result.returncode or "non-monoton" in result.stderr.lower():
+                log(f"Tela 视频流复制失败，回退重编码：{result.stderr[-400:]}")
+                return False
+        streams, _ = _merge_streams(dest)
+        if (len(streams) != 2 or not _copyable_tela_streams([streams], fps)
+                or int(streams[0]["nb_frames"]) != count
+                or streams[0]["extradata_hash"] != groups[0][0]["extradata_hash"]):
+            log("Tela 复制结果的流参数、帧数或时长异常，回退重编码")
+            return False
+        dest.replace(merged)
+    log(f"合成视频完成：{merged}（Tela 视频流未重编码，{count} 帧，{fps}fps）")
+    return True
+
+
+def make_concat(outputs, merged, target_fps=None, *, tela=False):
+    """Compatible Tela clips retain their video stream. Normalize mixed clips via filters."""
     if not outputs:
         fail("没有可合成的视频段")
     ff = shutil.which("ffmpeg")
@@ -3058,48 +3149,17 @@ def make_concat(outputs, merged, target_fps=None):
     merged = Path(merged)
     merged.parent.mkdir(parents=True, exist_ok=True)
 
-    def _probe(path):
-        """→ (fps, 有无音轨, 时长秒, 宽, 高)。读不到的项为 None；没有 ffprobe 时按「有音轨」处理（不补静音）。"""
-        fp = shutil.which("ffprobe")
-        if not fp:
-            return None, True, None, None, None
-        r = subprocess.run(
-            [fp, "-v", "error", "-select_streams", "v:0",
-             "-show_entries", "stream=r_frame_rate,width,height:format=duration",
-             "-of", "json", str(path)], capture_output=True, text=True)
-        fps = dur = None
-        w = h = None
-        try:
-            doc = json.loads(r.stdout or "{}")
-            st = (doc.get("streams") or [{}])[0]
-            num, _, den = str(st.get("r_frame_rate", "24/1")).partition("/")
-            fps = float(num) / float(den or 1) if den else float(num)
-            dur = float((doc.get("format") or {}).get("duration"))
-            w = st.get("width")
-            h = st.get("height")
-        except (ValueError, TypeError, IndexError, AttributeError):
-            pass
-        r2 = subprocess.run(
-            [fp, "-v", "error", "-select_streams", "a:0",
-             "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path)],
-            capture_output=True, text=True)
-        has_audio = "audio" in (r2.stdout or "")
-        return fps, has_audio, dur, w, h
-
-    fps, _, _, _, _ = _probe(Path(outputs[0]))
-    if not fps or fps <= 0:
-        fps = 24.0
-    if target_fps:
-        fps = float(target_fps)
-    fps = round(fps)
-
-    # 分辨率必须一致（R1）：改了画幅/清晰度后旧段还在（产物判据优先），混拼会得到坏片。
-    # 这里不替用户缩放，直接说清哪几段对不上。
-    sizes = []
-    for p in outputs:
-        _, _, _, w, h = _probe(Path(p))
-        if w and h:
-            sizes.append((int(w), int(h), Path(p).name))
+    probes = [_merge_streams(path) for path in outputs]
+    groups = [streams for streams, _ in probes]
+    videos = [next((s for s in streams if s.get("codec_type") == "video"), {}) for streams in groups]
+    try:
+        num, _, den = videos[0].get("r_frame_rate", "24/1").partition("/")
+        fps = float(num) / float(den or 1)
+    except (ValueError, ZeroDivisionError):
+        fps = 24
+    fps = max(1, round(float(target_fps or fps or 24)))
+    sizes = [(v["width"], v["height"], Path(p).name) for p, v in zip(outputs, videos)
+             if v.get("width") and v.get("height")]
     if sizes:
         first = sizes[0][:2]
         if any(s[:2] != first for s in sizes):
@@ -3107,13 +3167,22 @@ def make_concat(outputs, merged, target_fps=None):
                  + "、".join(f"{n} {w}×{h}" for w, h, n in sizes)
                  + "——改了画幅 / 清晰度（或用了旧产物）时，用 --force-rerun 重跑这些段再合成")
 
+    if any(Path(p).resolve() == merged.resolve() for p in outputs):
+        fail("合并路径不能覆盖输入分段")
+    if tela and merged.suffix.lower() == ".mp4" and all(Path(p).suffix.lower() == ".mp4" for p in outputs):
+        if _copyable_tela_streams(groups, fps) and _copy_tela_video(ff, outputs, merged, groups, fps):
+            return True
+        log("Tela 未满足视频流直接复制条件，统一帧率并重编码")
+
+    crf = "16" if tela else "20"
     # 分段输入先排完（序号 0..n-1），补静音的 lavfi 源统一排在它们之后（序号 n..）：
     # 滤镜图按这个序号写，lavfi 源若夹在分段中间追加，序号就会错位（无声段后面还有段时必炸）
     inputs, silent, chains, pairs = [], [], [], ""
     n_silent = 0
     for idx, p in enumerate(outputs):
         inputs += ["-i", str(p)]
-        _, has_audio, dur, _, _ = _probe(Path(p))
+        streams, dur = probes[idx]
+        has_audio = not streams or any(s.get("codec_type") == "audio" for s in streams)
         chains.append(f"[{idx}:v]fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{idx}]")
         if has_audio:
             chains.append(f"[{idx}:a]aresample=44100[a{idx}]")
@@ -3123,7 +3192,9 @@ def make_concat(outputs, merged, target_fps=None):
             # concat 的每一段取其中最长的流，静音给长了合并结果就会被拖长
             sid = len(outputs) + n_silent
             n_silent += 1
-            span = f"{dur:.3f}" if dur and dur > 0 else "3600"
+            if not dur or dur <= 0:
+                fail(f"无法确定静音段时长，不能合并：{p}")
+            span = f"{dur:.6f}"
             silent += ["-f", "lavfi", "-t", span, "-i", "anullsrc=r=44100:cl=stereo"]
             chains.append(f"[{sid}:a]atrim=0:{span},aresample=44100[a{idx}]")
             pairs += f"[v{idx}][a{idx}]"
@@ -3131,13 +3202,13 @@ def make_concat(outputs, merged, target_fps=None):
         f"concat=n={len(outputs)}:v=1:a=1[v][a]"
     r = subprocess.run([ff, "-y", *inputs, *silent, "-filter_complex", fc,
                         "-map", "[v]", "-map", "[a]",
-                        "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+                        "-c:v", "libx264", "-preset", "medium", "-crf", crf,
                         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
                         "-movflags", "+faststart", str(merged)],
                        capture_output=True, text=True)
     if r.returncode != 0 or not merged.is_file() or merged.stat().st_size < 1024:
         fail(f"ffmpeg 合成失败：{(r.stderr or '')[-1200:]}")
-    log(f"合成视频完成：{merged}（{merged.stat().st_size} bytes，统一 {fps:g}fps 重编码）")
+    log(f"合成视频完成：{merged}（{merged.stat().st_size} bytes，统一 {fps:g}fps 重编码，CRF {crf}）")
     return True
 
 
@@ -5419,7 +5490,10 @@ def main():
             log(f"注意：本次只跑了 {len(scenes)}/{total_scenes} 段，"
                 f"合并产物只含选中的这几段")
         merged_path = BASE / (cfg.get("merged_file") or "output/merged.mp4")
-        make_concat(outputs, merged_path)
+        merged_ready = make_concat(outputs, merged_path, tela=engine == "tela")
+        if not merged_ready and (upscale_settings or subtitle_enabled(cfg)):
+            fail("合并未完成，无法执行后续超分或字幕处理")
+    if merged_ready:
         final_path = merged_path
         if upscale_settings:
             _task_update(phase="upscale")
@@ -5434,7 +5508,6 @@ def main():
                 final_path = BASE / subtitle_meta["output"]
         link_into_run(final_path, run_id)
         merged_rel = _rel_to_base(final_path).as_posix()
-        merged_ready = True
     write_run_manifest(run_id, engine, cfg, run_segments, merged_rel,
                        upscale=upscale_meta, subtitles=subtitle_meta)
     _task_update(state="completed", phase="done")
