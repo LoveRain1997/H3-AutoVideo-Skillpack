@@ -144,3 +144,5 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - Tela 画质探测。quality-probe 只规划与复查本机已有片段，新增实际种子、提示词、参考、日志、流规格核验与 1 秒盲比。真实四份 56 帧样片的 seed 各异，当前工程提示词和参考绑定也不同，返回 UNVERIFIED。Chrome 禁用 GPU 后验证本地循环、定位和 200% 查看。未执行推理、长段验收或视觉排名。
 
 - 外部 ComfyUI 视频工作流接入。h3av workflow 复用 analyze_workflow、UI 转换器、活动分支解析与现有 Schema。按类名增补四个可选插件，保留四个默认插件。识别原生 LoraLoaderBypassModelOnly 并核对实际强度。默认图、模拟多输出与 T8 路径加入离线回归。本机外部 68 节点 UI 转换为 59 节点 API，验证静态图、三图按文件名绑定及 12 个 LoRA 加载点。仍缺素材、权重和授权，未提交推理。工作流与样片原件不随包。
+
+- 取消数字人接入。撤回该图专用依赖登记和识别，保留通用 CF 静态分析。外部提示词改写插件不进入安装、工作流导入和能力编译流程。

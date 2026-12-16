@@ -610,7 +610,7 @@ def cmd_test(a) -> int:
             for mode in ("dance", "drama"):
                 ui = REPO / f"templates/{mode}-default-workflow/工作流-ui.json"
                 rows = setup.plugin_inventory(cf, setup.workflow_nodes([ui]))
-                if {x["name"] for x in rows} != setup.DEFAULT_PLUGINS:
+                if {x["name"] for x in rows} != set(setup.PLUGINS):
                     raise RuntimeError(f"Missing plugin mapping for {mode}")
                 if not any(x["state"] == "inspect" for x in rows):
                     raise RuntimeError("Empty plugin directory reported as installed")
@@ -643,8 +643,7 @@ def cmd_test(a) -> int:
                     raise RuntimeError("Prompt binding does not match converted UI")
             graph = {
                 "p": {"class_type": "CR Prompt Text", "inputs": {"prompt": "draft"}},
-                "t": {"class_type": "MiniMaxH3PromptEnhancerT8", "inputs": {"prompt": ["p", 0]}},
-                "c": {"class_type": "MiniMaxH3AudioConditioningT8", "inputs": {"prompt": ["t", 0]}},
+                "c": {"class_type": "MiniMaxH3ReferenceToVideo", "inputs": {"prompt": ["p", 0]}},
                 "x": {"class_type": "LoraLoaderBypassModelOnly", "inputs": {
                     "lora_name": "test.safetensors", "strength_model": 0.25}},
                 "v": {"class_type": "SaveVideo", "inputs": {"video": ["c", 0], "test": ["x", 0]}},
@@ -656,6 +655,19 @@ def cmd_test(a) -> int:
                     or report["video_map_draft"]["prompt"]["node"] != "p"
                     or report["lora_bindings"] != [("test.safetensors", 0.25, None)]):
                 raise RuntimeError("Incorrect external workflow bindings")
+            for kind in ("MiniMaxH3PromptEnhancerT8", "ThirdPartyPromptOptimizer"):
+                graph["t"] = {"class_type": kind, "inputs": {"prompt": ["p", 0]}}
+                graph["c"]["inputs"]["prompt"] = ["t", 0]
+                api.write_text(json.dumps(graph), encoding="utf-8")
+                try:
+                    analyze_workflow.intake(api, scratch / "rejected")
+                except ValueError as exc:
+                    if "E_CF_PROMPT_REWRITE" not in str(exc) or setup.plugin_for_node(kind):
+                        raise
+                else:
+                    raise RuntimeError("Prompt optimization plugins must not be integrated")
+            del graph["t"]
+            graph["c"]["inputs"]["prompt"] = ["p", 0]
             graph["v2"] = graph["v"]
             api.write_text(json.dumps(graph), encoding="utf-8")
             try:

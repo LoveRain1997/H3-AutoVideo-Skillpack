@@ -127,6 +127,21 @@ def _upstream(graph, start, assignments=None):
     return sorted(seen), sorted(unknown)
 
 
+def prompt_rewriters(graph):
+    for nid, node in graph.items():
+        name = "".join(c for c in str(node.get("class_type", "")).lower() if c.isalnum())
+        if ("prompt" in name and any(part in name for part in ("enhanc", "rewrit", "optimiz", "optimis", "expand", "improv"))
+                or any(x in name for x in ("提示词增强", "提示词优化", "提示词改写", "提示词扩写"))
+                or name in ("t8performancedirectorconfig", "t8colorstyleconfig")):
+            yield nid
+
+
+def cf_prompt_errors(graph):
+    nodes = sorted(prompt_rewriters(graph))
+    return ([f"E_CF_PROMPT_REWRITE: {nodes} 请派生直通工作流，将已审核文本直接绑定到 H3 条件节点"]
+            if nodes else [])
+
+
 def _cf_profile_errors(profile, graph, video_map):
     """Prove registered model file identity on the selected CF output path.
     CF-specific sampler/node binding remains the real API graph's responsibility.
@@ -550,6 +565,8 @@ def discover(root, catalog=None):
             binding_errors.extend(_cf_profile_errors(model, compiled["graph"] if isinstance(cfg.get("parameters"), dict) else graphs[wf],
                                                      job_vm))
         actual_graph = compiled["graph"] if isinstance(cfg.get("parameters"), dict) else graphs[wf]
+        if engine == "comfyui":
+            binding_errors.extend(cf_prompt_errors(actual_graph))
         execution_conditions = _execution_conditions(actual_graph, engine, job_vm, actual_by_id.get(jid),
                                                      actual_scenes, cfg, build)
         if assembly_error:
@@ -868,6 +885,7 @@ def check_compiled(root, project, graphs, writes):
             if observed["sampling"]["selected"] != expected["expected"]["sampling"]:
                 errors.append(f"{jid}: E_CAPABILITY_COMPILED_SAMPLING_CHANGED")
             if engine == "comfyui":
+                errors.extend(f"{jid}: {e}" for e in cf_prompt_errors(graph))
                 errors.extend(f"{jid}: {e}" for e in _cf_profile_errors(expected.get("model"), graph, vm))
             if engine == "tela":
                 errors.extend(f"{jid}: {e}" for e in ej.tela_profile_errors(expected.get("model"), graph))

@@ -57,8 +57,8 @@
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
-      "bytes": 13731,
-      "sha256": "7b1372ea4d0faebe9da68d5d7cb8b22dfb4874197da6106c46b82b73633415ee"
+      "bytes": 13283,
+      "sha256": "a4cad06c498367473ceba46c8a781b3297bb6a3d5809b112504d3a1174b901e9"
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 10142,
-      "sha256": "341e0a28aa001184364cc42ede6e88fc3a94c399b11f5359ac287b829089db08"
+      "bytes": 10233,
+      "sha256": "f196810a89838570029840b41e22226567caa4a0e9caf61a8caed5f7fe35f172"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 35744,
-      "sha256": "be2c2174c1e0922137999bc3af34a2cb4a5499d56c0113ff2133a6a46270d82d"
+      "bytes": 35618,
+      "sha256": "4699e8e668d714f0065220bd2f2c4835af4113ca3e48343e4cf578e37bce5188"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1392,8 +1392,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 45938,
-      "sha256": "919e2df42f4e45c5e83f73098d920016cac9c4b2b6df6274747f9c51fc6ab834"
+      "bytes": 46123,
+      "sha256": "af6909b8e15a06476126805a1cc1087b9283834f94fbb47cbbf04f4b04201a81"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 118511,
-      "sha256": "dc9d279b2d204737efb623e830e0b5bdc5debd7202e24baea6ecff424ae546ea"
+      "bytes": 119152,
+      "sha256": "3c0383a07397069df0f8b7ae61082be1652a99809be4c1150c630e81cc1734e2"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2257,8 +2257,8 @@
     },
     {
       "path": "tools/analyze_workflow.py",
-      "bytes": 19730,
-      "sha256": "e1c3f60239e026c6ab582f92c6f8648bd04e1d0108074c3c73193f63da3a8a5f"
+      "bytes": 19590,
+      "sha256": "53e367d063ca4c34bfd517eefd5c1fb618e919a850fd37ec95786366c76a0577"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2327,8 +2327,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 57124,
-      "sha256": "30090d6452249f003741e0b482da4919ad87c63bcf2bc39d9d2e1f6ff3d528d7"
+      "bytes": 58036,
+      "sha256": "c4c5f9d472862a868dca88eb95b298d6ccd96fc36e24bd94520fe9e2e7cf4edc"
     },
     {
       "path": "tools/capability_engine.py",
@@ -3012,8 +3012,8 @@
     },
     {
       "path": "tools/setup_comfyui.py",
-      "bytes": 35400,
-      "sha256": "4d908c461e62971c29a2883f81ca2f9d885a4d89a68349bd61dfb45941ba1594"
+      "bytes": 33839,
+      "sha256": "8da5735a7a7a4b9132a52b350bdfd105704abf8e57c2182cb96c97056b0702e0"
     },
     {
       "path": "tools/setup_tela.py",

@@ -226,7 +226,7 @@ def intake(path, directory, output_node=None):
     """Produce a local API candidate and schema-compatible evidence for the selected save node."""
     from hashlib import sha256
     import runpy
-    from capability_decision import _upstream, _lora_entries
+    from capability_decision import _upstream, _lora_entries, cf_prompt_errors
     from setup_comfyui import plugin_inventory
 
     raw = path.read_bytes()
@@ -244,6 +244,9 @@ def intake(path, directory, output_node=None):
             not isinstance(n, dict) or not isinstance(n.get("class_type"), str)
             or not isinstance(n.get("inputs"), dict) for n in graph.values()):
         raise ValueError("需要 ComfyUI UI 或 API 工作流")
+    errors = cf_prompt_errors(graph)
+    if errors:
+        raise ValueError(errors[0])
     for nid, n in graph.items():
         for field, value in n["inputs"].items():
             if re.search(r"api_?key|password|secret|access_token|auth_token", field, re.I) and value:
@@ -294,16 +297,13 @@ def intake(path, directory, output_node=None):
         return {"available": False}
 
     cond = [k for k in active if graph[k]["class_type"] in (
-        "MiniMaxH3AudioConditioningT8", "MiniMaxH3ReferenceToVideo", "MiniMaxH3ImageToVideo")]
-    enhancers = by_class.get("MiniMaxH3PromptEnhancerT8", [])
+        "MiniMaxH3ReferenceToVideo", "MiniMaxH3ImageToVideo")]
     prompt_nodes = [e["from"] for e in edges if e["to"] in cond and e["field"] == "prompt"]
     scope = upstream_of(prompt_nodes)
     sources["prompt"] = unique("prompt", [("CR Prompt Text", "prompt"), ("PrimitiveStringMultiline", "value"),
                                             ("CLIPTextEncode", "text")], scope)
     if not sources["prompt"]["available"]:
         issues.append("未确定提示词入口，请沿实际条件链复核")
-    if enhancers:
-        issues.append("增强器会改写输入，须核实本地或远端模式，获取并审核最终提示词后再绑定生成")
     images = by_class.get("LoadImage", [])
     slots = []
     for k in images:
