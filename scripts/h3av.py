@@ -595,6 +595,36 @@ def cmd_test(a) -> int:
                 print(f"OK {args[0]} {args[1] if len(args) > 1 else ''}")
                 return json.loads(proc.stdout) if as_json else None
 
+            # Exercise actual transport serialization without starting Tela or loading a model.
+            import runpy
+            tela_build = runpy.run_path(str(REPO / "runner/run_all.py"))["tela_build"]
+            for route in ("ref2va", "fl2va"):
+                graph = read_json(REPO / f"templates/tela/tela-video-{route}.json")
+                inputs = graph["1"]["inputs"]
+                expected = inputs.copy()
+                request = tela_build(graph, str, str)
+                if inputs != expected:
+                    raise RuntimeError("Tela sampling changed the original template")
+                argv, body = request["argv"], request["body"]
+                if route == "ref2va":
+                    knots = inputs["knots"]
+                    if ("--steps" in argv or "steps" in body or "--knots" not in argv
+                            or argv[argv.index("--knots") + 1] != knots
+                            or any(o.startswith("steps=") for o in body.get("options", []))
+                            or "knots=" + knots not in body.get("options", [])):
+                        raise RuntimeError("Tela Ref2VA: explicit knots lost or overridden by steps")
+                    inputs["steps"] += 1
+                    try:
+                        tela_build(graph, str, str)
+                    except ValueError as exc:
+                        if "knots" not in str(exc):
+                            raise
+                    else:
+                        raise RuntimeError("Tela Ref2VA: incompatible steps and knots accepted")
+                elif ("--steps" not in argv or argv[argv.index("--steps") + 1] != str(inputs["steps"])
+                      or body.get("steps") != inputs["steps"]):
+                    raise RuntimeError("Tela FL2VA: steps lost without explicit knots")
+            print("OK Tela CLI/HTTP sampling parameters")
             call("capability", "list", "--json", as_json=True)
             detail = call("capability", "list", "--id", "sampling.sigma_schedule", as_json=True)
             rows = detail.get("results") or []

@@ -499,7 +499,7 @@ def package_output_defaults() -> dict:
     """Package-level output defaults, not engine facts.
 
     `config/project-defaults.json` used to be an orphan: documented but never
-    read.  Reading it here makes the 9:16 / 0.8MP starting point explicit and
+    read.  Reading it here makes the configured aspect and pixel budget explicit and
     traceable as ``package_default`` instead of silently inheriting whatever
     the engine template happened to ship with (for Tela: 832x480 landscape).
     """
