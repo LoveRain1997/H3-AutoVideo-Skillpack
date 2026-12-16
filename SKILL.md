@@ -17,7 +17,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 选择业务
 
-读 `skills/intent-router/SKILL.md`，只加载命中分支。无视频工程可用 `reading page --skill story-developer --outline` 查专业原文。用户的画面、台词、连续性与身份硬要求优先于可选技法。
+读 `skills/intent-router/SKILL.md`，只加载命中分支。无视频工程可用 `reading plan --skill story-developer`（也支持 intent-router、galgame-director、asset-art-director、creative-orchestrator）查专业原文清单，再 `reading page --skill story-developer --path PATH --outline` 定位；省略 --path 时读取核心入口。用户的画面、台词、连续性与身份硬要求优先于可选技法。
 
 | 输入或交付 | 进入方式 |
 |---|---|
