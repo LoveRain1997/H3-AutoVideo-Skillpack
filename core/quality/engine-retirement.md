@@ -123,13 +123,12 @@ python scripts/h3av.py check --project <工程> --stage retire --json
 | `E_RETIRE_BUSINESS_INCOMPLETE` | 业务覆盖点不全或有用例失败 | 补齐业务线，重出矩阵结果 |
 | `E_RETIRE_LEGACY_BROKEN` | 旧工程派生或校验失败 | 修工作流/配置/连续性 |
 | `E_RETIRE_BACKUP_BROKEN` | 备份还原有缺失或校验和不一致 | 修备份差异 |
-| `E_ENGINE_NOT_PRIMARY` | `converge` 阶段仍用非默认引擎执行 | 换默认引擎，或 `--allow-legacy-engine` 显式放行 |
+| `E_ENGINE_NOT_PRIMARY` | `converge` 阶段仍用非默认引擎执行 | 按用户确认新建允许引擎的工程 |
 | `E_ENGINE_RETIRED` | 该引擎已退役，不再执行任何生成 | 换默认引擎，或回退策略 |
 | `E_ENGINE_POLICY_INVALID` | `engine-policy.json` 存在但不可用（解析失败/合同违规：非法 stage、默认引擎非法、`retired` 的 `retired_engines` 不是恰好一个、退役引擎等于默认引擎、非 retired 阶段却写着退役引擎） | 修好策略；或 `stage --to parallel --rollback --reason ...` 重建 |
-| `N_LEGACY_ENGINE_ALLOWED` | `converge` 下显式放行了旧引擎 | 迁移完成后应去掉该参数 |
 | `N_PARTIAL_SCOPE` | 该覆盖点是部分执行范围（如 dance 14/19），已获验收 | 只是范围提示，不是错误 |
 
-**缺失兼容、损坏拒绝**：没有 `engine-policy.json` 的历史工程按 `parallel` 放行；文件存在但读不懂时一律拒绝，绝不降级成 `parallel`。把损坏的策略当成「什么都能干」，比没有策略更危险——它是静默失效。
+**缺失兼容、损坏拒绝**：未声明额外退役策略的工程按 `parallel` 处理（仍须独立满足引擎锁）；文件存在但读不懂时一律拒绝，绝不降级成 `parallel`。把损坏的策略当成「什么都能干」，比没有策略更危险——它是静默失效。
 
 ## 6. 策略必须真的拦住执行层
 
@@ -139,9 +138,9 @@ python scripts/h3av.py check --project <工程> --stage retire --json
 |---|---|---|
 | `parallel` | 任意 | 放行 |
 | `converge` | 默认引擎 | 放行 |
-| `converge` | 非默认引擎 | `E_ENGINE_NOT_PRIMARY`，加 `--allow-legacy-engine` 可显式放行既有旧工程 |
+| `converge` | 非默认引擎 | `E_ENGINE_NOT_PRIMARY`，无旧工程绕行参数 |
 | `retired` | 在 `retired_engines` 里 | `E_ENGINE_RETIRED`，**没有后门**，只能回退策略 |
-| 无 `engine-policy.json` | 任意 | 按 `parallel` 放行（历史工程不受影响） |
+| 无 `engine-policy.json` | 任意 | 按 `parallel` 处理；仍需有效引擎锁 |
 
 守卫插在 `h3av build` 与 `h3av run` 的**合同检查之前**、编译/生成之前：先答「这个引擎此刻该不该接活」，再答「产物齐不齐」。反过来会把「引擎已退役」掩盖成一堆产物缺失的修复建议。
 

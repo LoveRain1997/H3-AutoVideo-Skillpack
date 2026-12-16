@@ -540,7 +540,7 @@ def cmd_project_run(args) -> int:
         print(f"FAIL 目录不存在: {root}", file=sys.stderr)
         return 2
     import engine_retire_gate  # 延迟导入：保持 tools 目录可独立运行
-    permit = engine_retire_gate.enforce(root, allow_legacy=bool(getattr(args, "allow_legacy_engine", False)))
+    permit = engine_retire_gate.enforce(root)
     if not permit["allowed"]:
         print(f"BLOCKED {permit['code']}（引擎 {permit['engine']}）：{permit['reason']}",
               file=sys.stderr)
@@ -554,8 +554,6 @@ def cmd_project_run(args) -> int:
         return 2
     entry = runtime_paths.py_cmd(REPO / "scripts/h3av.py", cwd=root)
     common = ["--project", str(root)]
-    if getattr(args, "allow_legacy_engine", False):
-        common.append("--allow-legacy-engine")
     dry_run = args.dry_run or "--dry-run" in (args.build_arg or [])
     plan = []
     if not args.generate_only:
@@ -1501,28 +1499,6 @@ def cmd_project_engine_derive(args) -> int:
     return 0
 
 
-def cmd_project_engine_switch(args) -> int:
-    root = project_path(args.dir)
-    proj = read_json(root / "project.json", {}) or {}
-    lock = proj.get("engine_lock") if isinstance(proj.get("engine_lock"), dict) else {}
-    if lock.get("locked"):
-        current = str(proj.get("engine") or "")
-        if str(args.to).lower() != current:
-            print(f"FAIL 项目已锁定 engine={current}（engine-lock/v1）；不得中途切换到 {args.to}。"
-                  "要换引擎请新建项目，重新做能力分析与导演设计，并把已有创作计划重新审查/编译。",
-                  file=sys.stderr)
-            emit(args, {"ok": False, "reason": "engine_locked", "engine": current,
-                        "requested": args.to}, [f"FAIL 引擎已锁定为 {current}"])
-            return 2
-    report = engine_views.switch(root, args.to, REPO, force=args.force,
-                                 checkpoint=args.checkpoint, quant=args.quant)
-    lines = [f"OK 当前执行引擎：{report['active_engine']}"]
-    for item in report.get("warnings") or []:
-        lines.append(f"  [warn] {item['code']} {item['message']}")
-    emit(args, report, lines)
-    return 0
-
-
 # ---------------------------------------------------------------- 路由 refresh
 
 ROUTE_HISTORY_REL = Path("task") / "engine-route" / "history.json"
@@ -2130,15 +2106,13 @@ def build_parser() -> argparse.ArgumentParser:
     prun.add_argument("--generate-only", action="store_true", help="只生成（跳过构建）")
     prun.add_argument("--build-arg", action="append", default=[], help="透传给 task/build.py")
     prun.add_argument("--run-arg", action="append", default=[], help="透传给 run_all.py")
-    prun.add_argument("--allow-legacy-engine", action="store_true",
-                      help="converge 阶段仍要跑既有旧工程时显式放行（retired 不放行）")
     pr = add_json(psub.add_parser("remove", help="从登记里去掉"))
     pr.add_argument("dir")
     ps = add_json(psub.add_parser("show", help="工程状态"))
     ps.add_argument("dir")
     pres = add_json(psub.add_parser("resolution", help="读构建期参考解析清单"))
     pres.add_argument("dir")
-    pe = add_json(psub.add_parser("engine", help="工程级引擎视图：列出 / 校验 / 派生 / 切换"))
+    pe = add_json(psub.add_parser("engine", help="工程级引擎视图：列出 / 校验 / 派生；不切换引擎"))
     pesub = pe.add_subparsers(dest="engine_cmd", required=True)
     pel = add_json(pesub.add_parser("list", help="列出 ComfyUI / Tela 视图与当前引擎"))
     pel.add_argument("dir")
@@ -2151,12 +2125,6 @@ def build_parser() -> argparse.ArgumentParser:
     ped.add_argument("--force", action="store_true", help="强制重建 Tela 视图")
     ped.add_argument("--checkpoint", default="", help="显式 Tela 权重文件名")
     ped.add_argument("--quant", default="", help="与 checkpoint 成对的量化")
-    pes = add_json(pesub.add_parser("switch", help="派生 + 校验 + 切换当前执行引擎"))
-    pes.add_argument("dir")
-    pes.add_argument("--to", required=True, choices=list(engine_views.ENGINES))
-    pes.add_argument("--force", action="store_true", help="强制重建 Tela 视图")
-    pes.add_argument("--checkpoint", default="", help="显式 Tela 权重文件名")
-    pes.add_argument("--quant", default="", help="与 checkpoint 成对的量化")
     per = add_json(pesub.add_parser("refresh", help="重检能力门，确认后更新工程引擎"))
     per.add_argument("dir")
     per.add_argument("--yes", action="store_true",
@@ -2357,7 +2325,6 @@ def main(argv=None) -> int:
                         "list": cmd_project_engine_list,
                         "validate": cmd_project_engine_validate,
                         "derive": cmd_project_engine_derive,
-                        "switch": cmd_project_engine_switch,
                         "refresh": cmd_project_engine_refresh,
                         "confirm": cmd_project_engine_confirm,
                     }[a.engine_cmd](a)}[args.sub](args)

@@ -20,7 +20,7 @@
 
 ## 10. 旧体系（migration-only，不是活动流程）
 
-`director-plan` v1/v2/v3、D0–D6 阶段、`task/director_plan.json`、`knowledge_decisions`、100 分评分卡、A/B/C/对话戏片型、决策卡情境映射均为**遗留合同**：旧计划先用 `python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>` 单向迁移（输入只读、`dropped` 必须为零、迁出即 `needs_review`，**旧 approve 不自动继承**），再按 §1 写完、跑一次测试脚本。新任务禁止再产出 v1/v2/v3 计划或旧评分卡字段。
+`director-plan` v1/v2/v3、D0–D6、`task/director_plan.json`、`knowledge_decisions`、旧100分评分卡及决策卡均已退役。新任务只生成当前导演计划，按 §1 完成设计与独立审核，不创建旧字段、不迁移旧批准。
 
 ## 11. 写 H3 提示词：成稿规则（测试脚本核的就是这些）
 

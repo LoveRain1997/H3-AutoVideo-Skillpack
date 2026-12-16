@@ -42,17 +42,16 @@ python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 
 两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程可用**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，CLI 只显示、不重新解析。
 
-工程级引擎视图与参数 Target 层是两件事。`engine-views.json` 记录 `active_engine`、两份视图路径与创作源/投影指纹。**视图可以派生校验，active_engine 不能中途切换**：已锁定的工程执行 `switch` 到另一个引擎会被拒绝；要换引擎请新建项目。
+工程级引擎视图与参数 Target 层是两件事。`engine-views.json` 记录 `active_engine`、两份视图路径与创作源/投影指纹。**视图可以派生校验，active_engine 不能中途切换**：已撤销 `switch` 入口；要换引擎请新建项目。
 
 ```bash
 python scripts/h3av.py project engine list <工程>
 python scripts/h3av.py project engine validate <工程> --engine tela
 python scripts/h3av.py project engine derive <工程> --to tela      # 只派生对照视图，不改 active
-python scripts/h3av.py project engine switch <工程> --to tela      # 已锁定则拒绝
 python scripts/h3av.py project engine refresh <工程>               # 只报告；已锁定不回写引擎
 ```
 
-`derive` 只派生并校验目标视图，不改 active、不改剧本/分镜/提示词；`switch` 仅对没有 `engine_lock` 的旧工程可用，已有锁的工程一律拒绝。`project run` 只按 `project.json.engine` 选配置，并拒绝与它不一致的 `--engine`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。旧工程 `project.json` 没有 `engine` 时不再默认 ComfyUI：Runner 报错，要求先确认并重建。
+`derive` 只派生并校验目标视图，不改 active、不改剧本/分镜/提示词；不存在切换当前工程引擎的命令。`project run` 只按 `project.json.engine` 选配置，并拒绝与它不一致的 `--engine`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。实际执行前必须有明确且已确认的引擎锁。
 
 `project engine refresh` 先展示原引擎、推荐引擎和四门明细；默认只报告，用户确认后才带 `--yes` 写配置，取消不改任何文件。CLI 不复制能力判断，也不在后台自动换引擎。
 
