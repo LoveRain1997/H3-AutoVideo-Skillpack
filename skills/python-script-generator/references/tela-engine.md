@@ -165,6 +165,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 |---|---|---|
 | `prompt` | `prompt`（正文原样） | `--prompt @<工作目录>/prompts/<标签>.txt`（不受命令行长度与编码影响） |
 | `prompt_neg`、`cfg`、`sampler`、`steps`、`seed`、`size`、`width`、`height`、`frames`、`crf`、`pix_fmt`、`preset`、`first_frame`、`last_frame`、`image_vae`、`ref_mask`、`ref_cache`、`remake`、`pins`、`keyframe_until`、`vram_budget` | 同名 JSON 字段 | `--<键名，下划线换连字符> <值>` |
+| `steps` 与显式 `knots` 同时声明 | 仅下发 `options` 中的 `knots=…` | 仅下发 `--knots`，防止后到的 `--steps` 清空曲线 |
 | `window_frames` / `window_overlap` / `window_rope` / `window_blend` | **HTTP 请求级不许出现**：serve 只认启动参数，请求里传了会被静默忽略；windowed 只走 cli | **cli 合法**：Runner 按段级 `window_plan` 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope`；`windowed` 在 server 通道直接拒绝 |
 | 其余标量键（`shift`、`knots`、`spark`…）与任何列表值 | `options` 数组里的 `键=值` | 同上，列表逐项重复 |
 | `audio` | `audio`：**只收模式词** `forced` / `generate` / `none` | `--audio <模式词或音频文件>` |

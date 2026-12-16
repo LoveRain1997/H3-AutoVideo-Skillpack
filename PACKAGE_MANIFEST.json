@@ -1022,8 +1022,8 @@
     },
     {
       "path": "references/generation-strategy-guide.md",
-      "bytes": 10645,
-      "sha256": "b952b0f5fb2ef72b0a063b75b47fe48adfa0fefb49051cec9992cdda3c70d578"
+      "bytes": 11919,
+      "sha256": "4f5012d82dbb76a8f5f91e79dae5e24829a88dbfa0f72a17a74c125e991851d5"
     },
     {
       "path": "references/human-performance-expression-library.md",
@@ -1397,8 +1397,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 42153,
-      "sha256": "27f1bf88eff12172e14a2337c5e97b89f7eb675676e2ae1bc307e8289c2688b3"
+      "bytes": 42950,
+      "sha256": "4da7c2bff42ceac641628d31f2571971bb121dfb453ca78b793252cd4e628685"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1432,8 +1432,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 281084,
-      "sha256": "bf3c8a13eacc01a971cf039463ccd7881404f62c95b4bd9290c7896e9256a015"
+      "bytes": 282164,
+      "sha256": "328612d16338e8f1180b0f2150f4a95070ef60906fe1a8fb74b5f820e32054a7"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1662,8 +1662,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 106343,
-      "sha256": "212f0a04f91cdda9163e847f47d5cf9615b04cf09f25fe9224a7211bf41286d1"
+      "bytes": 108210,
+      "sha256": "6a3a2c8ebfd8352a6f99f9ec73575f54e7ef10a3036c77a053134ff3cfff72ab"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2032,8 +2032,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 59163,
-      "sha256": "5f893f2421a4b21192a9757a6e08a58a6dee82fb02ab122c03abaa82f3c411af"
+      "bytes": 59310,
+      "sha256": "d503997a216e048ddc65779756a44cfd2b62e9814be2dcef3ce6cf958ded8359"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -2492,8 +2492,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 39943,
-      "sha256": "1f80614eb9f1d77e14d46ca3146f76560d5a7cc5a62313ce3ce7a750d6e1d7e3"
+      "bytes": 39950,
+      "sha256": "2fb827aec26188d1ceaa104bc8b83f765fd8326faf7355a885f65b21d25f4753"
     },
     {
       "path": "tools/gen_image.py",

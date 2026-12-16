@@ -1708,6 +1708,28 @@ def cf_check_guide(label, path, seconds, pre):
             pre.append(f"{label}：引导视频只有 {n} 帧，H3 参考视频至少要 5 帧（约 0.2 s）")
 
 
+def tela_sampling_inputs(inputs):
+    """Tela replays options in order. A later steps option clears explicit knots."""
+    ins = dict(inputs)
+    knots = ins.get("knots")
+    if knots in (None, "", []):
+        return ins
+    if not isinstance(knots, str):
+        raise ValueError("Tela knots 需要逗号分隔的采样节点")
+    try:
+        values = [float(v) for v in knots.split(",")]
+    except ValueError as exc:
+        raise ValueError("Tela knots 中有无效数字") from exc
+    if (len(values) < 2 or not all(0 <= v <= 1 for v in values)
+            or any(a <= b for a, b in zip(values, values[1:]))):
+        raise ValueError("Tela knots 至少需要两个 [0,1] 内严格递减的节点")
+    steps = ins.pop("steps", None)
+    if steps not in (None, "", 0, len(values) - 1, str(len(values) - 1)):
+        raise ValueError(f"Tela steps={steps} 与 knots 的 {len(values)-1} 个区间不符。"
+                         "请匹配步数和曲线，或清空 knots 以使用 steps + shift 自动调度")
+    return ins
+
+
 def tela_build(graph, stage, chain_frame):
     """把填好值的 Tela 节点转成统一请求。stage(path) 把本机文件换成 Tela 可读的安全路径；
     chain_frame(path) 取续接末帧。返回 dict：
@@ -1721,7 +1743,7 @@ def tela_build(graph, stage, chain_frame):
       audio_mode     模板的 audio 模式词（没有则 ""）
     """
     nid, node = tela_graph_node(graph, "Tela 模板")
-    ins = dict(node.get("inputs") or {})
+    ins = tela_sampling_inputs(node.get("inputs") or {})
     kind = "image" if node["class_type"] == TELA_IMAGE_CLASS else "video"
     pictures = [ins.pop(k) for k in tela_slot_keys(ins) if ins.get(k)]
     gkeys = tela_slot_keys(ins, "ref_video_")
@@ -2464,10 +2486,10 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
                       ("aspect_ratio", "megapixels", "profile", "quality_profile", "align")
                       if k in defaults})
         _, node = tela_graph_node(g, label)
+        ins = tela_sampling_inputs(node.get("inputs") or {})
     except Exception as ex:
         pre.append(f"{label}：Tela 模板渲染失败：{ex}")
         return
-    ins = node.get("inputs") or {}
     # 模板层写 window_* 也是无效的：tela serve 只认自己的启动参数，请求里传了会被静默忽略
     for k in sorted(x for x in ins if str(x).startswith("window_")):
         pre.append(f"{label}：模板里写了 {k}——窗口参数只认 tela serve 启动参数，"
