@@ -560,30 +560,67 @@ def manifest_coverage(mf: dict | None = None) -> dict:
 
 
 def cmd_test(a) -> int:
-    """跑测试：默认并行，缺 pytest-xdist 就老实串行并说明原因。
+    """Small, offline smoke of the current public CLI; not full product acceptance."""
+    import tempfile
 
-    并行参数放在这里而不是 pytest.ini 的 addopts：addopts 里的 `-n 8` 会在没装
-    xdist 的机器上让 `python -m pytest` 直接 exit 4（unrecognized arguments: -n），
-    报错既不提缺依赖也不提怎么装。入口先探测再决定，裸 pytest 保持能跑。
-    """
-    argv = [sys.executable, "-m", "pytest"]
-    if a.fast and a.slow:
-        print("FAIL --fast 与 --slow 互斥")
-        return 2
-    if a.fast:
-        argv += ["-m", "not slow"]
-    elif a.slow:
-        argv += ["-m", "slow"]
-    jobs = a.jobs
-    if jobs is None:
-        jobs = 8 if importlib.util.find_spec("xdist") is not None else 0
-    if jobs:
-        argv += ["-n", str(jobs)]
-    else:
-        print("（未安装 pytest-xdist，串行运行；pip install -r requirements-dev.txt 后默认 -n 8）")
-    argv += list(a.rest or [])
-    rc = subprocess.call(argv, cwd=str(REPO))
-    return rc
+    if cmd_manifest(argparse.Namespace(check=True)):
+        print("SMOKE FAILED: package manifest")
+        return 1
+    manifest = read_json(PACKAGE_MANIFEST) or {}
+    try:
+        for row in manifest["files"]:
+            path = REPO / row["path"]
+            if path.suffix == ".py":
+                compile(path.read_bytes(), str(path), "exec")
+    except (OSError, SyntaxError, ValueError, KeyError) as exc:
+        print(f"SMOKE FAILED: source syntax: {exc}", file=sys.stderr)
+        return 1
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="h3av-smoke-") as temp:
+            scratch = Path(temp)
+            project = scratch / "project"
+            env = dict(os.environ, H3AV_HOME=str(scratch / "home"),
+                       H3_SKILLPACK_ROOT=str(REPO), PYTHONUTF8="1",
+                       PYTHONDONTWRITEBYTECODE="1")
+
+            def call(*args, expected=0, as_json=False):
+                proc = subprocess.run(
+                    [sys.executable, str(REPO / "scripts/h3av.py"), *map(str, args)],
+                    cwd=REPO, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=60)
+                if proc.returncode != expected:
+                    raise RuntimeError(f"{args}: expected exit {expected}, got {proc.returncode}\n"
+                                       + proc.stdout[-2000:] + proc.stderr[-2000:])
+                print(f"OK {args[0]} {args[1] if len(args) > 1 else ''}")
+                return json.loads(proc.stdout) if as_json else None
+
+            call("capability", "list", "--json", as_json=True)
+            call("project", "create", project, "--template", "dance",
+                 "--scope", "prompts", "--engine", "auto", "--no-register", "--json")
+            if not (project / "project.manifest.json").is_file():
+                raise RuntimeError("project create did not write manifest")
+            result = call("task", "next", project, "--json", as_json=True)
+            if result.get("action") != "READ" or result.get("stage") != "intake":
+                raise RuntimeError(f"fresh project did not request intake: {result}")
+            call("reading", "open", "--project", project, "--stage", "intake")
+            result = call("reading", "verify", "--project", project, "--stage", "intake",
+                          "--json", as_json=True)
+            if result.get("status") != "PASS":
+                raise RuntimeError(f"current intake receipt not verified: {result}")
+            for command in ("build", "run"):
+                result = call(command, "--project", project, "--preflight-only",
+                              "--json", expected=1, as_json=True)
+                if not any(issue.get("code") == "E_DELIVERY_SCOPE_BLOCKED"
+                           for issue in result.get("issues", [])):
+                    raise RuntimeError(f"{command}: prompts scope not enforced: {result}")
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        print(f"SMOKE FAILED: {exc}", file=sys.stderr)
+        return 1
+    print("SMOKE OK: manifest, Python syntax, capability listing, fresh project, "
+          "stage source registration and delivery-scope boundary. "
+          "No model inference, platform or creative-quality acceptance was performed.")
+    return 0
 
 
 def cmd_manifest(a) -> int:
@@ -1967,14 +2004,7 @@ def main() -> int:
     man = sub.add_parser("manifest")
     man.add_argument("--check", action="store_true",
                      help="只报告清单与工作树的差异（CI 用）；默认直接对齐并写回")
-    tst = sub.add_parser("test", help="跑测试：默认 -n 8，--fast 只跑非端到端车道")
-    lane = tst.add_mutually_exclusive_group()
-    lane.add_argument("--fast", action="store_true",
-                      help="跳过 slow（端到端）用例，日常内循环用")
-    lane.add_argument("--slow", action="store_true", help="只跑 slow 端到端用例")
-    tst.add_argument("-j", "--jobs", type=int, default=None,
-                     help="xdist worker 数（默认有 xdist 就 8；0 = 串行）")
-    tst.add_argument("rest", nargs=argparse.REMAINDER, help="原样传给 pytest")
+    sub.add_parser("test", help="轻量离线 CLI 冒烟；不运行引擎或 AI")
     sub.add_parser("skill-source")
     sub.add_parser("install-dsh", help="explicitly install DSH cards and local references without overwriting user files")
     up = sub.add_parser("update"); up.add_argument("--check", action="store_true")

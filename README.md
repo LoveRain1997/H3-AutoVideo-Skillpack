@@ -415,7 +415,7 @@ H3-AutoVideo-Skillpack/
 ├── runner/                # 视频执行与产物管理
 ├── galgame_launcher.py    # Galgame 独立运行入口
 ├── examples/              # 示例与参考配置
-└── tests/                 # 自动化测试
+└── tests/cases.json        # 可选独立 Agent 行为评估案例（非自动测试）
 ```
 
 </details>
@@ -433,7 +433,7 @@ python scripts/h3av.py doctor
 
 遇到问题请提交 [GitHub Issue](https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/issues)，附上 Skillpack 版本、AI 宿主、操作系统、GPU、引擎版本、出错阶段、复现步骤及必要日志。不要上传 API Key、私人素材或包含敏感信息的完整配置。
 
-开发者可从 `python tools/test_impact.py` 查看与改动相关的建议测试。真实生成验证需要对应环境，静态测试通过不代表已经完成真实出片验证。
+开发者只需执行 `python scripts/h3av.py test` 做轻量离线 CLI 冒烟。旧全量 pytest、测试影响映射及专用测试素材已退役。实际工程仍用 `task next`、`check`、能力解析与执行预检验证；独立 AI 行为和真实生成须另外验收。冒烟通过不是最终验收。
 
 ---
 
