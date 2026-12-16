@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 621,
+  "file_count": 620,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -867,8 +867,8 @@
     },
     {
       "path": "references/ai-driven-test-protocol.md",
-      "bytes": 4314,
-      "sha256": "de73cee0a08efc41b5d28b894e072b201055d15859a2e9de2d95e77ed39d94e6"
+      "bytes": 2706,
+      "sha256": "612d8e2552cbdee59630468f9ddda7775216c3b07b44fcff15df8e8e412d4f0b"
     },
     {
       "path": "references/body-mechanics-and-costume-physics.md",
@@ -1397,8 +1397,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 39009,
-      "sha256": "c0df37d6e9c8f30491a1ef9a1b811cc911b0540064855a1846802ff9b1ae2edc"
+      "bytes": 39883,
+      "sha256": "9357800de38846d81667b5f6977c7ae9b72dd3625d0b5700e5ee82115fdbb7c1"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1662,8 +1662,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 105764,
-      "sha256": "26fe9acc7c5cf9aaced6b4d388d95d1b5151b642d616e2256cead8358f569f09"
+      "bytes": 106343,
+      "sha256": "212f0a04f91cdda9163e847f47d5cf9615b04cf09f25fe9224a7211bf41286d1"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2247,8 +2247,8 @@
     },
     {
       "path": "tests/cases.json",
-      "bytes": 21046,
-      "sha256": "b183c227e2dfb05468f31ddc5ca02be7e5db85c330064a794e061015a5492bd7"
+      "bytes": 21573,
+      "sha256": "5e4455e6a149dd7c171c005fa146178e124b59a21dfeb6f6f820cf236c47601a"
     },
     {
       "path": "tools/absorb_reference_workflows.py",
@@ -2399,11 +2399,6 @@
       "path": "tools/drama_timeline.py",
       "bytes": 4804,
       "sha256": "cc592cd1fa2295cccc55baf3943273b3cc8c72eb9c5ef8372c00c8dc2201053f"
-    },
-    {
-      "path": "tools/e2e_flow.py",
-      "bytes": 17893,
-      "sha256": "9f8ff791a032240b0128d32f6e3450c04545a92406c9142cb2a00c4392b2976a"
     },
     {
       "path": "tools/effective_job.py",
@@ -3007,8 +3002,8 @@
     },
     {
       "path": "tools/run_behavior_cases.py",
-      "bytes": 43903,
-      "sha256": "a6634ce67a29024e7ce923382a694edce2e31c0574e32ae5131de556e98741d2"
+      "bytes": 33604,
+      "sha256": "4239da069bb9b3aec146e07dca995f6f8f24f5a7b8a2a5b4bb2ee20f25f4371d"
     },
     {
       "path": "tools/runtime_paths.py",
