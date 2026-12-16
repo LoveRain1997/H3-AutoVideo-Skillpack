@@ -86,36 +86,13 @@ STAGED_SCHEMA = SCHEMA
 
 
 def locked_platform(root):
-    """Only a confirmed project lock and consistent supporting facts can narrow reading."""
+    """Use the shared declaration reader; narrow only for a confirmed current lock."""
     import engine_lock
-    paths = [root / name for name in ("project.json", "task/build-config.json",
-                                      "task/creative_context.json")]
-    reasons = engine_lock.validate_sources(project=paths[0], build_config=paths[1],
-                                           creative_context=paths[2], require_locked=True)
-    engine = None
-    for path in paths:
-        if not path.is_file():
-            continue
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8-sig"))
-            if path == paths[2]:
-                doc = doc.get("execution", {})
-            if path == paths[0]:
-                engine = doc.get("engine")
-            elif "engine" in doc and str(doc["engine"]).strip().lower() != engine:
-                reasons.append(f"{path.name}: conflicting engine")
-            if "engine_locked" in doc and doc["engine_locked"] is not True:
-                reasons.append(f"{path.name}: engine explicitly unlocked")
-            lock = doc.get("engine_lock")
-            if lock is not None:
-                if (lock.get("locked") is not True or lock.get("engine", engine) != engine
-                        or lock.get("schema") != engine_lock.SCHEMA_V2
-                        or not engine_lock.can_run(lock)[0]):
-                    reasons.append(f"{path.name}: unconfirmed or conflicting lock")
-        except (ValueError, OSError, AttributeError):
-            reasons.append(f"{path.name}: unreadable engine declaration")
-    return {"engine": engine if not reasons and engine in engine_lock.ENGINES else "unknown",
-            "reasons": reasons}
+    return engine_lock.inspect_sources(
+        project=root / "project.json",
+        build_config=root / "task/build-config.json",
+        creative_context=root / "task/creative_context.json",
+        require_locked=True)
 
 
 SCOPE_ORDER = ("design_only", "prompts", "build", "generate")
