@@ -597,7 +597,8 @@ def cmd_test(a) -> int:
 
             # Exercise actual transport serialization without starting Tela or loading a model.
             import runpy
-            tela_build = runpy.run_path(str(REPO / "runner/run_all.py"))["tela_build"]
+            runner = runpy.run_path(str(REPO / "runner/run_all.py"))
+            tela_build = runner["tela_build"]
             for route in ("ref2va", "fl2va"):
                 graph = read_json(REPO / f"templates/tela/tela-video-{route}.json")
                 inputs = graph["1"]["inputs"]
@@ -625,6 +626,37 @@ def cmd_test(a) -> int:
                       or body.get("steps") != inputs["steps"]):
                     raise RuntimeError("Tela FL2VA: steps lost without explicit knots")
             print("OK Tela CLI/HTTP sampling parameters")
+            video = dict(codec_type="video", codec_name="h264", pix_fmt="yuv420p",
+                         r_frame_rate="24/1", avg_frame_rate="24/1", time_base="1/12288",
+                         extradata_hash="hash", start_time="0", duration="1", nb_frames="24")
+            compatible = runner["_copyable_tela_streams"]
+            if not compatible([[video], [video]], 24):
+                raise RuntimeError("Tela: identical video tracks rejected")
+            for changed in (dict(time_base="1/90000"), dict(extradata_hash="other"),
+                            dict(avg_frame_rate="15/1"), dict(start_time="0.01"), dict(nb_frames="23")):
+                if compatible([[video], [dict(video, **changed)]], 24):
+                    raise RuntimeError(f"Tela: unsafe direct merge accepted {changed}")
+            sample = REPO / "tools/intro-video-vf/out/final.mp4"
+            if shutil.which("ffmpeg") and shutil.which("ffprobe") and sample.is_file():
+                def packets(path):
+                    return subprocess.check_output([
+                        "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_packets",
+                        "-show_data_hash", "sha256", "-show_entries", "packet=data_hash",
+                        "-of", "csv=p=0", str(path)]).splitlines()
+
+                join = runner["_copy_tela_video"]
+                join.__globals__["LOG_FILE"] = scratch / "merge.log"
+                streams, _ = runner["_merge_streams"](sample)
+                fps = round(int(streams[0]["nb_frames"]) / float(streams[0]["duration"]))
+                merged = scratch / "merged.mp4"
+                original = packets(sample)
+                if (not original or not compatible([streams, streams], fps)
+                        or not join("ffmpeg", [sample, sample], merged, [streams, streams], fps)
+                        or packets(merged) != original * 2):
+                    raise RuntimeError("Tela: video packets or timing changed during merge")
+                print("OK Tela MP4 video packet hashes and timing")
+            else:
+                print("SKIP Tela MP4 integration (requires ffmpeg, ffprobe and repository sample)")
             call("capability", "list", "--json", as_json=True)
             detail = call("capability", "list", "--id", "sampling.sigma_schedule", as_json=True)
             rows = detail.get("results") or []
