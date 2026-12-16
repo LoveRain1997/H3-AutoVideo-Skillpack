@@ -3621,23 +3621,21 @@ def main() -> int:
             raise BuildError(f"engine 只能是 comfyui 或 tela，实际 {_declared!r}")
         # 已有工程可缺 engine（由 project.json 保留）；新工程缺 engine 会在路由处报错。
         engine_permit_gate(root, _declared)
-        if any((root / rel).is_file() for rel in ("project.manifest.json", "task/reading-receipt.json",
-                                                  "task/capability-requests.json")):
-            entry = find_skillpack_root(cfg) / "scripts/h3av.py"
-            gate = subprocess.run([sys.executable, str(entry), "build", "--project", str(root),
-                                   "--preflight-only"], cwd=root)
-            if gate.returncode:
-                raise BuildError("Skill 编译条件未通过，按上方提示修复后重试")
-        decision_gate = None
-        if any((root / p).is_file() for p in ("project.manifest.json",
-                "task/capability-discovery.json", "task/capability-decisions.json", "task/capability-execution-receipt.json")):
-            sys.path.insert(0, str(find_skillpack_root(cfg) / "tools"))
-            import capability_decision as decision_gate
-            if (root / args.config).resolve() != (root / "task/build-config.json").resolve():
-                raise BuildError("DICI decisions require task/build-config.json")
-            issues = decision_gate.verify(root)
-            if issues:
-                raise BuildError("\n".join(issues))
+        # All current video builds use the same gate even if called directly.
+        # No missing-marker fallback to an unmanaged video build.
+        if (root / args.config).resolve() != (root / "task/build-config.json").resolve():
+            raise BuildError("DICI decisions require task/build-config.json")
+        repo = find_skillpack_root(cfg)
+        entry = repo / "scripts/h3av.py"
+        gate = subprocess.run([sys.executable, str(entry), "build", "--project", str(root),
+                               "--preflight-only"], cwd=root)
+        if gate.returncode:
+            raise BuildError("Skill 编译条件未通过，按上方提示修复后重试")
+        sys.path.insert(0, str(repo / "tools"))
+        import capability_decision as decision_gate
+        issues = decision_gate.verify(root)
+        if issues:
+            raise BuildError("\n".join(issues))
 
         # Resolve model bindings before assembly, otherwise workflow/first_frame/last_frame
         # from model-plan arrive after project.scenes has already been frozen.

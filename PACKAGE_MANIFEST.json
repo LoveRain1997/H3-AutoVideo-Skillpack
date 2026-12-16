@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 13280,
-      "sha256": "1b34060164a14f57251cb4dd6702a568a48de4c769ad210d341f5929fdf09bb2"
+      "bytes": 13545,
+      "sha256": "1af6e5fc8c1fad8d82417e1b8b9c3b88e08231b931263dd0e410bbd8e0cea223"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 30963,
-      "sha256": "31e2bb5f6f785ec94a4a2ffec3784f87fd7ad70dc433fdad58e1e8f2773fb192"
+      "bytes": 31551,
+      "sha256": "db2bd32666659023ddf0c296d07b7e92b372db038e0b355d542a362236297dfd"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 33652,
-      "sha256": "414dba1b6f63205e653da75e6a22dbba3465a2085c4711f7e6112429b61f7638"
+      "bytes": 34473,
+      "sha256": "d7bfdcff1a942be97e4e15cd346d284447abfd5592814b0fc2376337ea21bce8"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1447,8 +1447,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 282680,
-      "sha256": "f7bab90b08805b9c3965ebc14890814130e3046b5a973c6db13a9d0a4117f303"
+      "bytes": 283062,
+      "sha256": "20d4669926c3475730cef8853d83272bc812d8bfd2e5958f7130e54dae27b5c7"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1677,8 +1677,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 102811,
-      "sha256": "8160f9caa91da187a9c33413997332aa3290878863700436258004024ff3b0d0"
+      "bytes": 103717,
+      "sha256": "919dcde5a4158881b624778dd0b9dac319ef84006b89d5a52482e898b9713272"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2157,8 +2157,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 218699,
-      "sha256": "d0a6d867c7f898e80af803bdadd8fd0aa6b2d79414459df623d9617e68b5e425"
+      "bytes": 218378,
+      "sha256": "a13d508ea1b0d4d988557df219ee945354d778e27275a8a2daeafad160eb1176"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -3857,8 +3857,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 124188,
-      "sha256": "f383885e87da03f36015d36224668487ffb5948560db496a91ec4e83a18c3b32"
+      "bytes": 124557,
+      "sha256": "7a09ddbba56fb519be14da7b94b281f8e3cfeadb36a8d86f5dce6dd4238523d1"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3872,8 +3872,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 20832,
-      "sha256": "e4b615899efdd8aebe88e41169a5992917f7c23a9b6598a821c90fd20239af6d"
+      "bytes": 21554,
+      "sha256": "75a7c3c737053883533d06eaecee49f619c171deaf717b29129d7dd5b426b1f5"
     },
     {
       "path": "tools/review_receipt.py",
@@ -3922,8 +3922,8 @@
     },
     {
       "path": "tools/task_control.py",
-      "bytes": 29683,
-      "sha256": "1892f601802995088e4ad77f24e33e744e921b7f219b9653062fc096a3138c12"
+      "bytes": 30948,
+      "sha256": "d96764601d4bfba6b505a3169499659bc4d4f7f14420610709cfd8fdff0b1ed3"
     },
     {
       "path": "tools/tela_env.py",

@@ -1542,6 +1542,18 @@ def forwarded_args(args):
     return args[1:] if args[:1] == ["--"] else args
 
 
+def _execution_scope_issues(root: Path, required: str) -> list[dict]:
+    try:
+        import reading_receipt as reading
+        reading.require_scope(root, required)
+        return []
+    except Exception as exc:
+        return [{"code": "E_DELIVERY_SCOPE_BLOCKED", "path": "project.manifest.json",
+                 "reason": str(exc),
+                 "action": "Confirm the intended delivery scope and reconcile existing declarations; "
+                           "scope alone is not execution authorization."}]
+
+
 def cmd_build(a) -> int:
     root = Path(a.project).resolve()
     if not root.is_dir():
@@ -1555,6 +1567,9 @@ def cmd_build(a) -> int:
         return _gate_emit("NOT_RUN", route, "build", [], [],
                           ["galgame 路线不出视频工程，不使用 build/run；产物为 galgame.json + galgame_launcher.py"],
                           a.json, NEXT_DEPS, None)
+    scope_issues = _execution_scope_issues(root, "build")
+    if scope_issues:
+        return _gate_emit("BLOCKED", route, "build", scope_issues, [], [], a.json, NEXT_REPAIR, None)
     guard = engine_policy_guard(root)
     if not guard["allowed"]:
         return _gate_emit("BLOCKED", route, "build",
@@ -1568,7 +1583,7 @@ def cmd_build(a) -> int:
     reading_issues = _gate_reading_check(root, route, "build")
     if reading_issues:
         return _gate_emit("BLOCKED", route, "build", reading_issues, [],
-                          ["BUILD_REFUSED: 必读文件回执缺失/过期/片段，拒绝编译"], a.json,
+                          ["BUILD_REFUSED: 阶段来源缺失或过期，拒绝编译"], a.json,
                           NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(root, route, "prompts", False)
     if status != "PASS":
@@ -1681,6 +1696,9 @@ def cmd_run(a) -> int:
     if route == "galgame":
         return _gate_emit("NOT_RUN", route, "preflight", [], [],
                           ["galgame 路线不使用 run；启动 galgame_launcher.py 即可"], a.json, NEXT_DEPS, None)
+    scope_issues = _execution_scope_issues(root, "generate")
+    if scope_issues:
+        return _gate_emit("BLOCKED", route, "preflight", scope_issues, [], [], a.json, NEXT_REPAIR, None)
     guard = engine_policy_guard(root)
     if not guard["allowed"]:
         return _gate_emit("BLOCKED", route, "preflight",
@@ -1708,7 +1726,7 @@ def cmd_run(a) -> int:
     reading_issues = _gate_reading_check(root, route, "preflight")
     if reading_issues:
         return _gate_emit("BLOCKED", route, "preflight", reading_issues, [],
-                          ["RUN_REFUSED: 必读文件回执缺失/过期/片段，拒绝执行"], a.json,
+                          ["RUN_REFUSED: 阶段来源缺失或过期，拒绝执行"], a.json,
                           NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(root, route, "preflight", False)
     extra: list = []
@@ -1743,7 +1761,7 @@ def cmd_run(a) -> int:
             summary.append(f"{item['capability_id']} → {implementation} · {item['outcome']}")
     if getattr(a, "preflight_only", False):
         return _gate_emit("PASS", route, "preflight", [], advisories,
-                          summary + ["仅预检，未启动引擎或提交任务"], a.json, NEXT_PROCEED, None)
+                          summary + ["静态执行预检：未验证实时服务、显存或实际生成，未提交任务"], a.json, NEXT_PROCEED, None)
     if not a.json:
         print("\n".join(summary), flush=True)
     if a.json:

@@ -534,3 +534,6 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 - [examples/](examples/) — 各场景样例
 - [references/](references/) — 舞蹈编排、运镜、音乐证据、连续性、质量门等知识库
 
+### 当前视频执行范围
+
+`design_only` / `prompts` 不允许构建或启动生成；`build` 允许构建（含 dry-run），不允许生成或生成预检；`generate` 允许进入执行预检，仍需实际平台核对与用户授权。前台 project run、后台 task start/rerun、build/run 和直接调用工程内构建器/Runner 均校验当前声明。实际重跑在归档或删除旧产物前检查范围、引擎许可及编译前置条件；独立 reset 仍为显式归档/删除操作。dry-run 重跑只报告计划。预检不代表后续构建或生成必定成功。
