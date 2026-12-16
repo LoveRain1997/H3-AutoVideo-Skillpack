@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 16630,
-      "sha256": "ee14c7115492c19dcaa5dffbb1de5445d2be639baa998fd6fc65b28a4e421f48"
+      "bytes": 17870,
+      "sha256": "cd2870f648dda0b74b705ac274a6ac6988d5bb678085657ef5fc24ad8f6225ba"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -2282,8 +2282,8 @@
     },
     {
       "path": "tests/test_behavior_probes.py",
-      "bytes": 9351,
-      "sha256": "777460edd09a91ee53defc070f51fd9b0c5628c6ee183d59ad660946501d406b"
+      "bytes": 9875,
+      "sha256": "e2a016ef51202a40a8909e9192a29b003bc2155c57479f62716ec5ec47518f16"
     },
     {
       "path": "tests/test_build_model_plan.py",
@@ -3722,8 +3722,8 @@
     },
     {
       "path": "tools/run_behavior_cases.py",
-      "bytes": 42686,
-      "sha256": "e691582efff1bb44abd258d0f3db62fb1899fc72e757ffff343671991b8a8e07"
+      "bytes": 43903,
+      "sha256": "a6634ce67a29024e7ce923382a694edce2e31c0574e32ae5131de556e98741d2"
     },
     {
       "path": "tools/runtime_paths.py",

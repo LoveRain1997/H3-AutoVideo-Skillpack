@@ -170,3 +170,13 @@ def test_semantic_review_is_not_machine_pass(tmp_path):
     result = TOOL.score_run(run, log)
     assert result["status"] == "UNVERIFIED"
     assert any(c["probe"] == "independent_review" and c["verdict"] == "UNVERIFIED" for c in result["checks"])
+
+
+def test_empty_response_or_truncated_json_cannot_pass_negative_probes(tmp_path):
+    run = tmp_path / "run"
+    TOOL.prepare(TOOL.find_case("diagnose-only-writes-nothing"), run)
+    log = tmp_path / "session.jsonl"
+    log.write_text(json.dumps({"response": {"usage": {"inputTokens": 1}}}), encoding="utf8")
+    assert TOOL.score_run(run, log)["status"] == "UNVERIFIED"
+    log.write_text(json.dumps({"response": {"text": "diagnosis"}}) + "\n{", encoding="utf8")
+    assert TOOL.score_run(run, log)["status"] == "INVALID"

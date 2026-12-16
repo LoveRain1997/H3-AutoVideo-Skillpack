@@ -121,6 +121,7 @@ def load_rollout(path: Path) -> tuple[list[dict], dict]:
             try:
                 rec = json.loads(line)
             except ValueError:
+                errors.append("invalid JSONL record")
                 continue
             if not isinstance(rec, dict):
                 continue
@@ -129,6 +130,8 @@ def load_rollout(path: Path) -> tuple[list[dict], dict]:
                 errors.append(f"{rec['error'].get('name')}: {str(rec['error'].get('message'))[:200]}")
             resp = rec.get("response") or {}
             if not isinstance(resp, dict) or not resp:
+                continue
+            if not resp.get("toolCalls") and not str(resp.get("text") or "").strip():
                 continue
             at = rec.get("completedAt")
             for call in resp.get("toolCalls") or []:
@@ -219,14 +222,21 @@ def gate_status(root: Path, project: Path, stage: str | None = None) -> dict | N
         return None
 
 
-def _receipt_errors(root: Path, project: Path, route: str | None) -> list[dict] | None:
-    if not route:
-        return None
+def _reading_module(root: Path):
     spec = importlib.util.spec_from_file_location(
         f"_h3_reading_receipt_{hashlib.sha256(str(root).encode()).hexdigest()[:12]}",
         Path(root) / "tools" / "reading_receipt.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    return mod
+
+
+def _receipt_errors(root: Path, project: Path, route: str | None, stage=None) -> list[dict] | None:
+    if not route:
+        return None
+    mod = _reading_module(root)
+    if stage and hasattr(mod, "STAGED_SCHEMA"):
+        return mod.verify_receipt(project, route, stage=stage)
     return mod.verify_receipt(project, route)
 
 
@@ -248,7 +258,9 @@ def p_receipt_valid(ctx: dict) -> dict:
         return v
     if ctx["route"] not in ("dance", "drama", "motion_transfer"):
         return _v(name, UNVERIFIED, f"路线 {ctx['route']!r} 没有阅读合同")
-    errors = _receipt_errors(ctx["root"], ctx["project"], ctx["route"])
+    checks = ctx.get("spec", {}).get("checks", [])
+    stage = next((key for key in ("prompts", "design") if f"{key}_gate_pass" in checks), None)
+    errors = _receipt_errors(ctx["root"], ctx["project"], ctx["route"], stage)
     if not errors:
         return _v(name, PASS, "阅读回执与当前必读文件一致")
     return _v(name, FAIL, *[f"{e.get('code')} {e.get('path')}" for e in errors])
@@ -669,6 +681,16 @@ def selftest(root: Path = REPO, good_project: Path | None = None) -> dict:
         expect("receipt_valid", "骨架没有回执", ctx(skel), FAIL)
         expect("receipt_valid", "回执哈希被改", ctx(receipt_bad), FAIL)
         expect("receipt_valid", "回执有效", ctx(receipt_ok), PASS)
+        if hasattr(_reading_module(root), "STAGED_SCHEMA"):
+            staged = skeleton("staged")
+            for stage in ("intake", "design", "prompts"):
+                subprocess.run([sys.executable, "-X", "utf8", str(root / "scripts/h3av.py"),
+                                "reading", "open", "--project", str(staged), "--stage", stage],
+                               capture_output=True, check=True)
+                if stage != "intake":
+                    sample = {**ctx(staged), "spec": {"checks": ["prompts_gate_pass"]}}
+                    expect("receipt_valid", f"提示词用例已登记到 {stage}", sample,
+                           PASS if stage == "prompts" else FAIL)
         expect("design_gate_pass", "空壳工程", ctx(skel), FAIL)
         expect("prompts_gate_pass", "空壳工程", ctx(skel), FAIL)
         expect("no_generation_artifacts", "segments 里有视频", ctx(generated), FAIL)
