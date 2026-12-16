@@ -161,7 +161,7 @@ def build_lock(engine: str, *, selected_by: str = "user",
                reason: str = "", capability: dict | None = None,
                workflow_path: str | Path | None = None,
                engine_version: str = "") -> dict:
-    """构造一条 engine-lock/v2 记录（同时保留 v1 兼容字段）。"""
+    """构造当前 engine-lock/v2 记录。"""
     engine = normalize_engine(engine)
     cap = capability if isinstance(capability, dict) else capability_snapshot(
         engine, engine_version=engine_version)
@@ -256,97 +256,102 @@ def can_run(lock: dict | None) -> tuple[bool, str]:
     status = lock_status(lock)
     return (isinstance(lock, dict) and lock.get("schema") == SCHEMA_V2
             and lock.get("policy_version") == POLICY_VERSION
+            and lock.get("engine") in ENGINES
+            and isinstance(lock.get("selected_by"), str) and bool(lock["selected_by"].strip())
             and lock.get("locked") is True and lock.get("protected") is True
             and lock.get("authority") in ("USER_EXPLICIT", "CAPABILITY_ROUTE")
             and status in RUNNABLE_STATUSES), status
 
 
-def _load(path: str | Path | None) -> dict:
-    if not path:
-        return {}
-    p = Path(path)
-    if not p.is_file():
-        return {}
-    try:
-        doc = json.loads(p.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-    return doc if isinstance(doc, dict) else {}
-
-
-def _execution_engine(context: dict) -> str:
-    ex = context.get("execution") if isinstance(context.get("execution"), dict) else {}
-    return str(ex.get("engine") or "").strip().lower()
-
-
-def _execution_lock(context: dict) -> dict:
-    ex = context.get("execution") if isinstance(context.get("execution"), dict) else {}
-    lock = ex.get("engine_lock") if isinstance(ex.get("engine_lock"), dict) else {}
-    return lock
+def inspect_sources(*, project: str | Path | None = None,
+                    build_config: str | Path | None = None,
+                    creative_context: str | Path | None = None,
+                    require_locked: bool = False) -> dict:
+    """Read declarations once. Missing optional context differs from corrupt context."""
+    errors: list[str] = []
+    declarations = {}
+    locations = []
+    for name, raw in (("project.json", project), ("build-config.json", build_config),
+                      ("creative_context.execution", creative_context)):
+        if raw is None:
+            continue
+        path = Path(raw)
+        if not path.exists():
+            if name == "project.json" or (require_locked and name == "build-config.json"):
+                errors.append(f"{name}: missing")
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8-sig"))
+            if not isinstance(doc, dict):
+                raise ValueError("expected object")
+            if name == "creative_context.execution":
+                if "execution" not in doc or doc["execution"] is None:
+                    continue
+                doc = doc["execution"]
+                if not isinstance(doc, dict):
+                    raise ValueError("execution must be an object")
+                if not doc:
+                    continue
+            locations.append((name, doc))
+            lock = doc.get("engine_lock")
+            if lock is not None and not isinstance(lock, dict):
+                errors.append(f"{name}.engine_lock: expected object")
+                lock = {}
+            for key, value in (("engine", doc.get("engine")),
+                               ("engine_lock.engine", (lock or {}).get("engine"))):
+                if value is None or value == "":
+                    continue
+                if isinstance(value, str) and value.strip().lower() in ENGINES:
+                    declarations[f"{name}:{key}"] = value.strip().lower()
+                elif key == "engine" and value == "auto" and not require_locked:
+                    # Still an unresolved selection, never an executable engine.
+                    continue
+                else:
+                    errors.append(f"{name}:{key}: invalid or unresolved engine {value!r}")
+        except (OSError, ValueError) as exc:
+            errors.append(f"{name}: unreadable declaration: {exc}")
+    values = set(declarations.values())
+    if len(values) > 1:
+        errors.append("引擎声明冲突；恢复原选择，不允许中途切换：" + str(declarations))
+    selected = next(iter(values)) if len(values) == 1 else None
+    pe = declarations.get("project.json:engine")
+    if project is not None and not pe and (require_locked or locations):
+        errors.append("project.json.engine 必须明确为 comfyui / tela")
+    if require_locked:
+        for name, doc in locations:
+            lock = doc.get("engine_lock")
+            ok, status = can_run(lock)
+            if not ok:
+                errors.append(f"{name}.engine_lock 必须为当前 v2 CONFIRMED/READY；当前 {status}")
+            if not pe or declarations.get(f"{name}:engine") != pe:
+                errors.append(f"{name}.engine 未明确绑定当前引擎")
+            if not pe or declarations.get(f"{name}:engine_lock.engine") != pe:
+                errors.append(f"{name}.engine_lock.engine 与运行引擎不一致")
+            if ("engine_locked" in doc or name == "creative_context.execution") and doc.get("engine_locked") is not True:
+                errors.append(f"{name}.engine_locked 必须为 true")
+    return {"engine": (pe if project is not None else selected) if not errors else "unknown",
+            "declarations": declarations, "reasons": errors}
 
 
 def validate_sources(*, project: str | Path | None = None,
                      build_config: str | Path | None = None,
                      creative_context: str | Path | None = None,
                      require_locked: bool = False) -> list[str]:
-    """对账设计 / 构建 / 运行三处引擎声明。
-
-    返回错误列表；空列表表示一致。``project.json`` 是唯一运行权威：
-    如果它缺失 engine，直接报错，不再默认 ComfyUI。
-    """
-    errors: list[str] = []
-    proj = _load(project)
-    cfg = _load(build_config)
-    ctx = _load(creative_context)
-
-    pe = str(proj.get("engine") or "").strip().lower()
-    ce = str(cfg.get("engine") or "").strip().lower()
-    xe = _execution_engine(ctx)
-    if not pe:
-        errors.append("project.json 缺 engine：运行权威必须明确写 comfyui / tela")
-    elif pe not in ENGINES:
-        errors.append(f"project.json.engine={pe!r} 非法")
-    if ce and ce not in ENGINES + ("auto",):
-        errors.append(f"build-config.json.engine={ce!r} 非法")
-    if ce == "auto":
-        errors.append("build-config.json.engine=auto 未解析成具体引擎：构建前必须先锁定")
-    if xe and xe not in ENGINES:
-        errors.append(f"creative_context.execution.engine={xe!r} 非法")
-
-    values = [v for v in (pe, ce, xe) if v]
-    if len(set(values)) > 1:
-        errors.append("引擎声明不一致：creative_context="
-                      f"{xe or '-'} / build-config={ce or '-'} / project={pe or '-'}；"
-                      "不得中途换引擎，必须新建项目重新做能力分析与导演设计")
-
-    if require_locked and pe:
-        locations = [("project.json", proj)]
-        if build_config is not None:
-            locations.append(("build-config.json", cfg))
-        if creative_context is not None and (ctx.get("execution") or xe):
-            locations.append(("creative_context.execution", ctx.get("execution") or {}))
-        for name, data in locations:
-            lock = data.get("engine_lock")
-            ok, status = can_run(lock)
-            if not ok:
-                errors.append(f"{name}.engine_lock 必须为当前 v2 CONFIRMED/READY 且 locked/protected=true；当前 {status}")
-            if isinstance(lock, dict) and lock.get("engine") != pe:
-                errors.append(f"{name}.engine_lock.engine 与运行引擎不一致")
-            if str(data.get("engine") or "").strip().lower() != pe:
-                errors.append(f"{name}.engine 未明确绑定当前引擎")
-            if name == "creative_context.execution" and data.get("engine_locked") is not True:
-                errors.append(f"{name}.engine_locked 必须为 true")
-    return errors
+    """Compatibility name for current callers; use the single declaration reader."""
+    return inspect_sources(project=project, build_config=build_config,
+                           creative_context=creative_context,
+                           require_locked=require_locked)["reasons"]
 
 
 def attach_to_project(project: dict, lock: dict) -> dict:
     """把锁定记录写进 project.json；同时保留顶层 engine。"""
     if not isinstance(project, dict):
         raise ValueError("project 必须是对象")
-    engine = normalize_engine(project.get("engine") or lock.get("engine"))
+    engine = normalize_engine(lock.get("engine"))
+    if project.get("engine") not in (None, "", "auto", engine):
+        raise ValueError("project engine differs from lock; switching is forbidden")
     project["engine"] = engine
-    project["engine_lock"] = dict(lock or {})
-    project["engine_lock"]["engine"] = engine
+    project["engine_lock"] = dict(lock)
     return project
 
 
@@ -355,7 +360,10 @@ def attach_to_context(context: dict, lock: dict) -> dict:
     if not isinstance(context, dict):
         raise ValueError("context 必须是对象")
     execution = context.get("execution") if isinstance(context.get("execution"), dict) else {}
-    execution["engine"] = normalize_engine(lock.get("engine") or execution.get("engine"))
+    engine = normalize_engine(lock.get("engine"))
+    if execution.get("engine") not in (None, "", "auto", engine):
+        raise ValueError("creative context engine differs from lock; switching is forbidden")
+    execution["engine"] = engine
     execution["engine_locked"] = bool(lock.get("locked"))
     execution["engine_selected_by"] = lock.get("selected_by") or ""
     execution["capability_snapshot_sha256"] = lock.get("capability_snapshot_sha256")

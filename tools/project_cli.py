@@ -1742,9 +1742,17 @@ def confirm_project_engine(root: Path, *, reason: str = "", requested_engine: st
         old_lock = cfg["engine_lock"]
     old_status = engine_lock.lock_status(old_lock)
     if not initial and engine_lock.can_run(old_lock)[0] and old_lock.get("engine") == engine:
+        report = engine_lock.inspect_sources(project=proj_path, build_config=cfg_path,
+                                             creative_context=root / "task/creative_context.json",
+                                             require_locked=True)
+        if report["engine"] != engine:
+            return {"schema": "engine-confirm/v1", "project": str(root), "ok": False,
+                    "error": "engine_lock_inconsistent", "engine": engine,
+                    "reasons": report["reasons"],
+                    "message": "已有确认锁，但其他声明缺失或无效；恢复原锁记录，不得重新选择引擎"}
         return {"schema": "engine-confirm/v1", "project": str(root), "ok": True,
                 "changed": False, "engine": engine, "status": old_status,
-                "message": "引擎锁已可执行，无需重复确认"}
+                "message": "工程各处引擎锁已确认，无需重复确认"}
 
     gates: dict = {}
     warnings: list[str] = []

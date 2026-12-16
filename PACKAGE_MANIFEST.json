@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 35360,
-      "sha256": "33d49bcea7f082a616aad624490c45abb9217585ce7093a71195df02cd6be5d1"
+      "bytes": 36262,
+      "sha256": "b080a597b2cefae13223bdff86ec74490eac9afe9866064dcb376dc3f6d21dab"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1447,8 +1447,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 279983,
-      "sha256": "7a8386d725b948921849c4be012e2d1b81519cd915d0e04b1491d895777dcf37"
+      "bytes": 280111,
+      "sha256": "2e9f62b1e148b67d3f5bfd2fb9f7cc2b82c1e8fe3f0b73dee40c79108b052bbc"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -3312,8 +3312,8 @@
     },
     {
       "path": "tools/engine_lock.py",
-      "bytes": 15323,
-      "sha256": "e3239f911e1a70048fedfcd9d2b09be172dc98f6849eea16b742f19c2fd7e1f8"
+      "bytes": 16530,
+      "sha256": "e2f7d47d54e554c6191615c43270896cad55ac8138cac14ae47d27775e04b8dd"
     },
     {
       "path": "tools/engine_profile.py",
@@ -3322,8 +3322,8 @@
     },
     {
       "path": "tools/engine_retire_gate.py",
-      "bytes": 45572,
-      "sha256": "2da2962dfff81ebace6b0223b6296cd977756ddd4718d3fc3833bc4f0d10df84"
+      "bytes": 45565,
+      "sha256": "d917783cd323d088b2a31d8c00450a9ce1ffce953c7668c989c0381606205e71"
     },
     {
       "path": "tools/engine_scan.py",
@@ -3857,8 +3857,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 124584,
-      "sha256": "358675c0a01d64e6af962be43f109447f9be21f830b59b56a67674dcd3acfbdc"
+      "bytes": 125226,
+      "sha256": "b69a331864fc0a2ad97e69d2caeb8205dac5f5096845851c15f60345f0539412"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3872,8 +3872,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 21525,
-      "sha256": "53f299e0d06d78936948e9c9b9fee33b09b4e314420b00a1b0066f435b3b221c"
+      "bytes": 20153,
+      "sha256": "ca8dbaad886956ac8cde6b0333f5f92d19add5c5847a3e770b6fa4c4dbfe1bfa"
     },
     {
       "path": "tools/review_receipt.py",

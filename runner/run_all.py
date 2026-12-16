@@ -18,10 +18,10 @@
     启动参数 > project.json 的 runtime > 包默认值。
 运行层参数不参与段指纹，段范围只决定本次提交哪几段，不改段上的提示词 / 参考图 / 音频 / 时长。
 
-意图由 AI 判断并写进 project.json 的 mode（dance / drama）；缺失时脚本按素材特征推断。
-工作流永远是用户自带的 API 参数模板——节点执行交给 ComfyUI HTTP 服务端。
+业务模式由当前编译后的 project.json 声明；视频生成受当前阶段及能力合同约束。
+ComfyUI 使用用户提供或包内派生的实际 API 图。
 
-执行引擎由 project.json 的 engine 决定（--engine 可覆盖），缺省 comfyui：
+执行引擎由已确认的 project.json.engine 决定（--engine 仅用于核对，不能覆盖）：
     comfyui  模板 = ComfyUI API 工作流，节点执行交给 ComfyUI HTTP 服务端
     tela     模板 = 单节点 Tela 参数模板（templates/tela/），由 TelaClient 转成 tela 请求
 预检、指纹、状态机、续跑、合成对两个引擎完全一样；只有「怎么把填好值的模板交出去」不同。
@@ -4278,7 +4278,7 @@ def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
              f"请给本段补上{what}，或从 {map_name} 里去掉 {slot} 映射")
 
 
-def _engine_permit_gate(engine: str, project: Path) -> None:
+def _engine_permit_gate(engine: str, project: Path, *, skillpack_root: Path | None = None) -> None:
     """Runner 自己也要认引擎策略：工程目录里的 run_all.py 可以直接被执行，
     不能只靠上层 CLI 拦。缺失策略 = 历史工程放行；有策略但门禁不可用 = 拒绝，
     绝不在「读不懂策略」的情况下继续跑生成。
@@ -4286,7 +4286,7 @@ def _engine_permit_gate(engine: str, project: Path) -> None:
     if not (project / "engine-policy.json").is_file():
         return
     import importlib.util as _ilu
-    roots = []
+    roots = [skillpack_root] if skillpack_root is not None else []
     env_root = os.environ.get("H3_SKILLPACK_ROOT")
     if env_root:
         roots.append(Path(env_root).expanduser())
@@ -4572,7 +4572,6 @@ def main():
         cfg["output"] = {**output, "sources": sources}
         log(f"启动参数覆盖输出配置：画幅={output.get('aspect_ratio')} / MP={output.get('megapixels')}")
     engine, _ = validate_engine_lock(cfg, args.engine)
-    _engine_permit_gate(engine, BASE)
     # All current video runs need scope, stage sources and actual execution evidence,
     # including direct invocation of the project-local Runner.
     try:
@@ -4581,7 +4580,9 @@ def main():
             root_hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
         if not root_hint:
             raise ValueError("set H3_SKILLPACK_ROOT to the current Skillpack root")
-        sys.path.insert(0, str(Path(root_hint) / "tools"))
+        repo = Path(root_hint).expanduser().resolve()
+        sys.path.insert(0, str(repo / "tools"))
+        _engine_permit_gate(engine, BASE, skillpack_root=repo)
         import reading_receipt as reading
         import capability_decision as cd
         reading.require_scope(BASE, "generate")

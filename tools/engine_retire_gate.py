@@ -700,21 +700,13 @@ def evaluate(project: Path, target: str, required: tuple[str, ...] = DEFAULT_REQ
 
 # ---------------------------------------------------------------- 执行层守卫
 def project_engine(project: Path) -> str:
-    """工程当前用于执行生成的引擎。与 engine_views 的判定保持一致。
-
-    顺序：project.json（build 写出的执行配置）→ task/build-config.json（编译源）
-    → comfyui（历史缺省）。判不出来时按 comfyui 处理：在 retired 策略下这是
-    保守方向（宁可拒绝也不放行一个来历不明的引擎）。
-    """
-    pj = read_json(project / "project.json") or {}
-    engine = str(pj.get("engine") or "").strip().lower()
-    if engine in ENGINES:
-        return engine
-    cfg = read_json(project / "task" / "build-config.json") or {}
-    engine = str(cfg.get("engine") or "").strip().lower()
-    if engine in ENGINES:
-        return engine
-    return "comfyui"
+    """Policy queries do not invent a default engine for missing declarations."""
+    import engine_lock
+    report = engine_lock.inspect_sources(
+        project=project / "project.json",
+        build_config=project / "task/build-config.json",
+        creative_context=project / "task/creative_context.json")
+    return report["engine"] or "unknown"
 
 
 def enforce(project: Path, *, engine: str | None = None) -> dict:
@@ -754,6 +746,11 @@ def enforce(project: Path, *, engine: str | None = None) -> dict:
 
     policy = pol["doc"]
     stage = policy.get("stage") or "parallel"
+    if engine not in ENGINES and stage != "parallel":
+        return {"allowed": False, "stage": stage, "engine": engine,
+                "code": "E_ENGINE_UNRESOLVED",
+                "reason": "无法确定实际引擎，不能证明符合收敛或退役策略",
+                "action": "核对当前工程的原引擎声明和锁；不要以默认引擎代替"}
     default = policy.get("default_engine") or "tela"
     retired = policy.get("retired_engines") or []
 
