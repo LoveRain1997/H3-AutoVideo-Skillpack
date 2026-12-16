@@ -67,6 +67,8 @@ reading verify --project P --stage design
 
 ## 执行权限和能力选择
 
+用 `capability context --project P --job Job编号` 查看当前绑定、候选比较和能力依赖。可附 `--platform-report 路径` 读取同一次发现对应的 platform --out 快照。没有快照时平台状态为 unknown。查询成功仅表示已返回资料，执行前仍需核对平台和决策。
+
 > **视频执行强制决策门（DICI P0）**：dance/drama/motion_transfer 在整体导演设计后、实际构建前，必须按 [core/abstraction/README.md](core/abstraction/README.md#mandatory-video-decision-loop-dici-p0) 运行 capability discover、resolve、decisions-check，逐 Job 审查工作流、模型、采样、参考、音频、连续性、LoRA、后处理。禁止跳过、凭节点名称推断能力、伪造授权或拿旧解析结果继续执行。build 生成能力执行回执，run 校验回执。纯设计与提示词不要求执行回执。准备真实生成时，在草案能力发现后必须运行 `capability platform --project PROJECT`（CF 可指定 `--base-url`），筛选当前目标环境的可行组合；blocked 修复或重新选择，unknown 不得宣称已可运行。不准因此改变锁定引擎、自动下载或降低硬要求。平台报告不替代最终 Runner 检查。在最终技术选择前读取 `references/generation-strategy-guide.md` 与每 Job 的 `strategy_review`，按 `required_comparisons` 在现有 model/sampling 决策轴填写真实候选 ID 与取舍理由；不把未实测的动态/静态画风、步数或 LoRA 名称当视觉证据。
 
 - 先读 `references/model-selection-policy.md`，核对引擎锁和逐 Job 模型计划。模型、Adapter、LoRA、采样与 Sigma 的依赖按实际绑定验证。

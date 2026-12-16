@@ -716,6 +716,53 @@ def _cmd_audit(args) -> int:
     return 0
 
 
+def _cmd_context(args) -> int:
+    """Project a fresh full resolution onto one Job without changing its decisions."""
+    import capability_decision as cd
+    from reading_receipt import locked_platform
+    try:
+        root = Path(args.project).resolve()
+        catalog = load_catalog(args.catalog)
+        inventory = cd.discover(root, catalog)
+        jid = args.job
+        if jid not in inventory["jobs"]:
+            raise ValueError(f"unknown Job {jid}")
+        lock = locked_platform(root)
+        digest = cd.digest(inventory)
+        job = inventory["jobs"][jid]
+        review = job["strategy_review"]
+        required = set(review["required_comparisons"]["model"]) | {job["expected"]["model"]}
+        platform = {"selected": {"state": "unknown"}}
+        if args.platform_report:
+            report = cd.read(Path(args.platform_report))
+            platform = report["jobs"][jid]
+            if (report["schema"] != "capability-platform-report/v1"
+                    or report["discovery_sha256"] != digest
+                    or report["engine"] != inventory["engine"] or lock["engine"] != report["engine"]
+                    or platform["workflow"] != job["workflow"]
+                    or platform["requirements"] != job["runtime_requirements"]):
+                raise ValueError("stale platform report or unconfirmed engine")
+        candidates = platform.get("model_candidate_review", {})
+        models = [{**row, "platform": candidates.get(row["id"], {"state": "unknown"})}
+                  for row in review["models"] if row["id"] in required]
+        doc = load_requests(root / cd.REQUEST)
+        resolved = cd.resolve_project(root, doc, catalog, inventory)
+        scoped = {r["request_id"]: r for r in doc["requests"]
+                  if jid in cd.targets(r, doc, inventory["jobs"])}
+        result = {k: inventory[k] for k in ("engine", "mode", "required_axes", "verification",
+                  "sigma_declaration", "authorization_sha256", "lora_decision_sha256")}
+        result.update(job_id=jid, engine_lock=lock, discovery_sha256=digest,
+                      job={**job, "strategy_review": {**review, "models": models}},
+                      platform_snapshot=platform["selected"], requests=list(scoped.values()),
+                      resolution=[r for r in resolved["requests"] if r["request_id"] in scoped],
+                      project_summary=resolved["summary"])
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+        return 1
+
+
 def _cmd_discover(args) -> int:
     import capability_decision as cd
     root = Path(args.project).resolve()
@@ -777,6 +824,11 @@ def main(argv: list[str] | None = None) -> int:
     res.add_argument("--strict", action="store_true")
     res.set_defaults(func=_cmd_resolve)
 
+    context = sub.add_parser("context", help="read-only per-Job decision context")
+    context.add_argument("--project", required=True)
+    context.add_argument("--job", required=True)
+    context.add_argument("--platform-report")
+    context.set_defaults(func=_cmd_context)
     discovery = sub.add_parser("discover", help="inspect per-Job actual workflow/model/sampling candidates")
     discovery.add_argument("--project", required=True)
     discovery.add_argument("--out")

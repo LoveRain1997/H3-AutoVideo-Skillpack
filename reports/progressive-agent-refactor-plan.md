@@ -30,9 +30,9 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 | R0 | 基线、消费者图、功能保护清单 | 固定 SHA、阅读量、CI 状态；完整失败清单另补 | 静态基线已完成，测试基线待补 |
 | R1 | 渐进式阅读合同与入口 | 先实现阶段读取、只读预览与范围证据；再精简根入口和兼容入口；不提前删除旧合同 | 入口已迁移，宿主实测待办 |
 | R2 | 任务阶段编排 | 复用 inspect 与现有项目状态；提供 next-action 视图，按交付目标裁剪必要阶段；不新增人工填写台账 | 视频工程只读恢复已接入，其他业务待验 |
-| R3 | 专业 Skill 拆分 | 先 dance，再 drama/motion_transfer，再 story/image/galgame/creative_os；核心执行卡+按需详细引用；逐条规则迁移对账 | 待实施 |
-| R4 | 知识检索 | 复用动作目录/索引及现有 knowledge 接口；原文分块和来源；查询、扩展、未命中处理 | 待实施 |
-| R5 | 能力选择上下文 | 按 Job 需求、锁定引擎和平台筛选投影候选；保留所有硬依赖和真实决策覆盖 | 待实施 |
+| R3 | 专业 Skill 拆分 | 先 dance，再 drama/motion_transfer，再 story/image/galgame/creative_os；核心执行卡+按需详细引用；逐条规则迁移对账 | 五份执行卡与分页目录已接入，其他业务待补 |
+| R4 | 知识检索 | 复用动作目录/索引及现有 knowledge 接口；原文分块和来源；查询、扩展、未命中处理 | 动作目录已接入，其他目录待补 |
+| R5 | 能力选择上下文 | 按 Job 需求、锁定引擎和平台筛选投影候选；保留所有硬依赖和真实决策覆盖 | Job 投影与快照校验已接入，真实平台未测 |
 | R6 | 多宿主 Agent 行为评测 | 固定输入对照旧/新；实际工具调用、产物证据、Token 与任务结果，不以阅读签名代替行为 | 待实施 |
 | R7 | 收口与迁移 | 删除已无消费者的重复文档和无效检查；全部功能回归、兼容/迁移说明、人工合入审核 | 待实施 |
 
@@ -76,3 +76,4 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - R2-01 已推送 239bb10407434a6caf4fe0ea0d3caf947043a10e。R1-02 复核修复 tools/reading_receipt.py 对 BOM、损坏上下文和显式未锁定的处理，补 tests/test_reading_receipt.py 及 Manifest。首次误用不存在的 test_engine_lock.py，无测试执行。实际运行 python -m pytest tests/test_reading_receipt.py tests/test_engine_policy_safety.py tests/test_engine_route.py tests/test_engine_preconfirm.py --tb=short，94 passed。未运行引擎。下一步按节读取专业原文。
 - 引擎边界修复 45815a9a8d5c308768b85d688607839ef564ea20。R3-01 在 scripts/h3av.py、tools/reading_receipt.py 增加 reading page --outline，SKILL.md 与 skills/{dance-director,dance-choreography,drama-director,video-reverse,h3-multimodal-prompt}/SKILL.md 接入原文行范围及执行卡，保留详细原文。tests/test_reading_receipt.py 验证真实五卡、围栏和分页隔离。同步 Manifest。python -m pytest tests/test_reading_receipt.py tests/test_prompt_audit_ledger.py tests/test_token_ledger.py tests/test_h3av_run_contract.py tests/test_capability_decision.py tests/test_prompt_audit_contract.py tests/test_behavior_probes.py tests/test_skill_source_hardening.py tests/test_project_workspace.py tests/test_project_create.py tests/test_doc_drift.py tests/test_task_control.py tests/test_gate_next_action.py tests/test_project_cli.py --tb=short，183 passed，3 subtests passed。其他业务及逐条规则对账未完成，下一步接入原动作目录。
 - R3-01 已推送 e1d440ff1be0465d73d6ff3bcc93b132be7a3c1f。R4-01 scripts/h3av.py knowledge search --motion 复用两个目录的 436 个编号与原文，支持同章相邻扩展、未命中和分页回查。更新 skills/dance-choreography/SKILL.md、tests/test_reading_receipt.py 和 Manifest。python -m pytest tests/test_reading_receipt.py tests/test_skill_source_hardening.py tests/test_doc_drift.py --tb=short，49 passed。未覆盖摄影等其他目录，下一步 Job 能力投影。
+- R4-01 已推送 6fe0f7deb7f2f3b39453569d7c5c38b0a94968c8。R5-01 tools/capability_engine.py、SKILL.md 追加 capability context --project P --job ID [--platform-report 文件]。完整解析后按 Job 显示依赖、有效参数和必要比较；不写入决策，不签发授权。tests/test_dici_pipeline.py 及 tests/fixtures/dici-drama/job01–03.md 修复三条旧模拟工程缺回执、交付物和 H3 语法失败，保留负例。同步 Manifest。python -m pytest tests/test_capability_decision.py tests/test_capability_engine.py tests/test_generation_strategy.py tests/test_generation_strategy_schema.py tests/test_platform_readiness.py tests/test_dici_pipeline.py tests/test_doc_drift.py --tb=short，最初 3 failed，修复后 95 passed，24 subtests passed。仅模拟 Tela，测试审计样本不作独立评审证据。下一步 R6 评测证据检查。

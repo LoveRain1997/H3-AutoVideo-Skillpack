@@ -3,7 +3,7 @@
   "version": "0.29.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 762,
+  "file_count": 765,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 8629,
-      "sha256": "fa9a51b44456d130d9ab8c4db4e516351851212ada774a09f37ee2d1c8098d69"
+      "bytes": 8943,
+      "sha256": "0bf42131c5b7ecb9d7401f14eb462c28c730c88a1d3906088ab5deda2f1d6ec0"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 15626,
-      "sha256": "7174b17126c589cce926300dc8e04c34a3aef2e3a4efa88d0d44a736e673b045"
+      "bytes": 16630,
+      "sha256": "ee14c7115492c19dcaa5dffbb1de5445d2be639baa998fd6fc65b28a4e421f48"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -2161,6 +2161,21 @@
       "sha256": "8dd8b2948edba4fd77714c605808da3eb9960ea1636c07394611da8a404a2807"
     },
     {
+      "path": "tests/fixtures/dici-drama/job01.md",
+      "bytes": 2233,
+      "sha256": "54375e4cf5b4caa2cc5767a0981aa6beb5d00f5c6d7c7f21445557eec159a018"
+    },
+    {
+      "path": "tests/fixtures/dici-drama/job02.md",
+      "bytes": 2156,
+      "sha256": "589f7ebe3ebb3b34942bdfe59eea592fdb0d0b77260a98387c329252148f52fc"
+    },
+    {
+      "path": "tests/fixtures/dici-drama/job03.md",
+      "bytes": 2247,
+      "sha256": "17f17157cae8935f26b901af1ae504170af31c893b511335c3c4205ec3dec45d"
+    },
+    {
       "path": "tests/fixtures/drama_director/__init__.py",
       "bytes": 104,
       "sha256": "7ab82655fd40b13cf910a7f285230319045af262483f31bdf2241e5354aa1bc1"
@@ -2372,8 +2387,8 @@
     },
     {
       "path": "tests/test_dici_pipeline.py",
-      "bytes": 6446,
-      "sha256": "a06f7e2d07c6c07fab72e2946a1990593eb9848b038cd6b14864914223980e09"
+      "bytes": 12615,
+      "sha256": "07a1cfca96d7fea64c0d04deee63faec58ed5bdbe3a94e387d3ef9a165f5e215"
     },
     {
       "path": "tests/test_director_behavior_contract.py",
@@ -3022,8 +3037,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 36184,
-      "sha256": "67787c0aff8b837ab1f4e4f16265b6164d1e7fcd77687f9265b0c8caa2719cdc"
+      "bytes": 39055,
+      "sha256": "ed2bdafdf4415a88efe68d14166310261a40b2a8c08b1662b5c7ee782e335b96"
     },
     {
       "path": "tools/check_deliverables.py",
