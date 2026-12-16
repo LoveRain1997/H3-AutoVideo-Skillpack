@@ -163,7 +163,7 @@ def sha256(path: Path) -> str:
 # 工作树里变成 CRLF，按原始字节算哈希会让 clones 之间永久漂移。
 TEXT_SUFFIXES = {".py", ".md", ".json", ".yaml", ".yml", ".txt", ".toml", ".cfg",
                  ".ini", ".srt", ".csv", ".html", ".css", ".js", ".bat", ".ps1",
-                 ".sh", ".xml", ".svg"}
+                 ".sh", ".xml", ".svg", ".template"}
 TEXT_NAMES = {".gitignore", ".gitattributes", ".dockerignore", ".editorconfig",
               "LICENSE", "Makefile"}
 

@@ -218,7 +218,8 @@ def audit(root: Path, prompt_files: list[Path], merged: Path | None, rep: Report
           design_file: Path | None = None) -> dict:
     segments: list[tuple[str, str]] = []
     for p in prompt_files:
-        segments.append((f"SEG{int(re.search(r'(\d+)', p.stem).group(1)):02d}",
+        number = int(re.search(r"(\d+)", p.stem).group(1))
+        segments.append((f"SEG{number:02d}",
                          p.read_text(encoding="utf-8", errors="ignore")))
     if merged and merged.is_file():
         segments = split_segments(merged.read_text(encoding="utf-8", errors="ignore"))
