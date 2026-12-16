@@ -12,7 +12,6 @@
 | 文件 | 类型 | 状态 | 关键限制 |
 |---|---|---|---|
 | `workflows/cf.h3.ref2va.standard.json` | Profile | candidate | 源 UI 工作流真实存在；API 可执行图按工程派生，仓库内无随包副本；未做 build/runtime 验证 |
-| `workflows/cf.h3.pih3_1_5_dwd.json` | Profile | candidate | 上游工作流未随包；Subgraph 必须先递归展开；两个 LoadImage 默认 bypass，未验证输入可达；Windowed unsupported |
 | `workflows/tela.h3.ref2va.json` | Profile | candidate | Tela 单节点模板（产物类型与 CF 不同）；静态证据，无运行证据 |
 | `strategies/cf.addguide_continuation.json` | Strategy | candidate | 复用基础 Profile + R-005 图补丁；不复制 Recipe 步骤 |
 | `strategies/tela.windowed_long_video.json` | Strategy | candidate | 不预设独立 Profile；不是 AddGuide，不是分段合并 |

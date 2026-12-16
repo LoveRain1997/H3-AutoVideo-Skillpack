@@ -13,7 +13,7 @@
    不存在 `run_cf.py`、`runner/cf_client.py`、`runner/build_run_cf.py`——那是
    H3-Dance 包的旧架构；本包**不使用**，文档与示例一律指向 `run_all.py`。
 2. AI 的产物是**工程事实**（段清单、提示词、`reference-map`、音频、ComfyUI 工作流分析结果）
-   与 `task/model-plan.json`——`model-plan` 回答“每段用哪条模型路线（Ref2VA / FL2VA / pi-H3、
+   与 `task/model-plan.json`——`model-plan` 回答“每段用哪条模型路线（Ref2VA / FL2VA / Tela 专用 pi-H3、
    checkpoint、Adapter、LoRA、采样）与为什么”。`task/build-config.json` **只能**由
    `python scripts/h3av.py config generate <工程> --write` 从工程事实生成，禁止手写、禁止手改、
    禁止复制示例或测试夹具。`project.json` 由构建模板 `templates/build.py` 生成，禁止手编，

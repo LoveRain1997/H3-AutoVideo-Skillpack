@@ -137,8 +137,8 @@
       "required": ["status"],
       "properties": {
         "status": {
-          "enum": ["verified", "verified_limited", "documented", "unavailable", "unknown"],
-          "description": "verified=真实运行且视觉已验收；verified_limited=真实运行但有明确边界；documented=只有上游文档/源码证据；unavailable=确认不可用；unknown=证据不足。"
+          "enum": ["verified", "runtime_verified", "verified_limited", "documented", "unavailable", "unknown"],
+          "description": "verified=真实运行且视觉已验收；runtime_verified=已运行，视觉效果另行验收；verified_limited=真实运行但有明确边界；documented=只有上游文档/源码证据；unavailable=确认不可用；unknown=证据不足。"
         },
         "workflow": {"type": ["string", "null"], "description": "该引擎需要的默认工作流/模板；null 表示不绑定"},
         "evidence": {"type": "array", "items": {"type": "string"}},

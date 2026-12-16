@@ -488,6 +488,8 @@ def discover(root, catalog=None):
     actual_by_id = {sc["id"]: sc for sc in actual_scenes}
     candidate_models = []
     for p in model_cat.get("profiles") or []:
+        if ((p.get("engine_support") or {}).get(engine) or {}).get("status") == "unavailable":
+            continue
         candidate_models.append({"id": p["id"], "mode": p.get("template_mode"), "checkpoint": p.get("checkpoint"),
                                  "quant": p.get("quant"), "sampler": {k: p.get(k) for k in ("sampler", "steps", "cfg", "shift")},
                                  "loras": p.get("loras"), "adapter": p.get("adapter"),

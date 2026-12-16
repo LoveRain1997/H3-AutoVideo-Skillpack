@@ -27,7 +27,7 @@ DICI 的 `model.route_selection` 是“决策 + 校验/编译”的接口名，�
 | 层 | 选择对象 | 典型值 |
 |---|---|---|
 | ① 执行后端 | 工程级 `engine_lock` | `comfyui` / `tela` |
-| ② 模型家族与模式 | Profile 的 family / base_mode | H3 Ref2VA、H3 FL2VA、pi-H3 1.0/1.5 |
+| ② 模型家族与模式 | Profile 的 family / base_mode | H3 Ref2VA、H3 FL2VA、Tela 专用 pi-H3 1.0/1.5 |
 | ③ 基础模型 | checkpoint / quant | INT8、BF16、NVFP4、INT4 |
 | ④ Adapter / LoRA | 类型 + 文件 + 强度 + 模式 | 普通 LoRA、参考 Adapter、DWD Adapter、加速 Adapter |
 | ⑤ 参考与控制 | 多参考图、首帧、尾帧、原生时间码、视频引导 | 见 `generation-continuity-policy.md` |
@@ -260,18 +260,20 @@ Tela Compiler             = 单节点模板 + per-Job CLI 参数
 
 ---
 
-## 10. pi-H3 的明确边界
+## 10. pi-H3 仅用于 Tela
 
-| 项目 | ComfyUI | Tela |
-|---|---|---|
-| pi-H3 1.0 | 有 legacy 工作流；2/4 步 Adapter 与 1.5 不通用 | 本机用 hybrid INT8 基座 + 1.0 2/4-step Adapter 真机跑通，保留为 legacy |
-| pi-H3 1.5 | 推荐工作流；官方 FL2VA INT8 基座 + 1.5 2/4-step Adapter；首帧/尾帧可同时输入 | 原生 DWD Adapter + piflow；本机未装 1.5 Adapter/官方 FL2VA 基座，目录标 `documented`，不冒充 runtime_verified |
-| 2/4 步 | 支持 | 1.5 有官方配置；1.0 legacy 也有 2/4-step 实测 |
-| DWD | 支持 | 原生支持 |
-| 完整 Ref2VA | 不支持 | 不支持 |
-| 同步音频 | 支持 | 支持 |
-| 严格首尾帧 | 可用，但优先标准 FL2VA | 官方建议优先标准 FL2VA，不把 DWD 当质量保证 |
-| AMD RX 9070 XT | 未验证 | 未验证 |
+ComfyUI 工程使用标准 Ref2VA 或 FL2VA。旧计划选中以下 Tela 专用配置时，须重新选择与需求匹配的 ComfyUI 工作流和权重，保持引擎锁定。
+
+| 项目 | Tela |
+|---|---|
+| pi-H3 1.0 | 本机用 hybrid INT8 基座 + 1.0 2/4-step Adapter 真机跑通，保留为 legacy |
+| pi-H3 1.5 | 原生 DWD Adapter + piflow；本机未装 1.5 Adapter/官方 FL2VA 基座，目录标 `documented`，不冒充 runtime_verified |
+| 2/4 步 | 1.5 有官方配置；1.0 legacy 也有 2/4-step 实测 |
+| DWD | 原生支持 |
+| 完整 Ref2VA | 不支持 |
+| 同步音频 | 支持 |
+| 严格首尾帧 | 官方建议优先标准 FL2VA，不把 DWD 当质量保证 |
+| AMD RX 9070 XT | 未验证 |
 
 pi-H3 是“高速 FL2VA 执行配置”，不是新工程类型，也不是 Ref2VA 替代品。**1.5 与 1.0 的 Adapter 文件名必须分开**：`pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors` 是 1.5，`pi_h3_4step_dwd_adapter_int8_convrot.safetensors` 是 1.0 legacy；把 1.0 文件名挂到 `pih3-1.5-dwd-4step` 名下属于证据错记，本次已拆开。
 

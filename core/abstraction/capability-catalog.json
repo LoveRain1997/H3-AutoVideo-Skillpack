@@ -330,7 +330,7 @@
         {
           "id": "model.route_selection",
           "label": "模型路线决策与编译",
-          "summary": "AI 导演按硬需求选择 Ref2VA/FL2VA/pi-H3 等 Profile 并写 model-plan；python-script-generator 只校验并编译，不替导演选路线。",
+          "summary": "AI 导演按硬需求选择 Ref2VA/FL2VA/Tela 专用 pi-H3 等 Profile 并写 model-plan；python-script-generator 只校验并编译，不替导演选路线。",
           "default_necessity": "hard",
           "produces": [
             "model_plan"

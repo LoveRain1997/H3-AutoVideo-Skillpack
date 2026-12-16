@@ -595,8 +595,21 @@ def cmd_test(a) -> int:
                 print(f"OK {args[0]} {args[1] if len(args) > 1 else ''}")
                 return json.loads(proc.stdout) if as_json else None
 
-            # Exercise actual transport serialization without starting Tela or loading a model.
             import runpy
+            import jsonschema
+            model_schema = read_json(REPO / "schemas/model-profile.schema.json")
+            models = runpy.run_path(str(REPO / "tools/model_plan.py"))
+            catalog = models["load_catalog"]()
+            cf_ids = {p["id"] for p in models["candidate_profiles"](catalog, "comfyui", {}, include_unverified=True)}
+            for profile in catalog["profiles"]:
+                jsonschema.validate(profile, model_schema)
+                if profile["family"] == "pih3":
+                    issues = models["profile_problems"](profile, "comfyui", allow_unverified=True)
+                    if profile["id"] in cf_ids or not any(i["code"] == "E_MODEL_ENGINE_UNAVAILABLE" for i in issues):
+                        raise RuntimeError("Tela-only model exposed to ComfyUI")
+            print("OK ComfyUI model scope")
+
+            # Exercise actual transport serialization without starting Tela or loading a model.
             runner = runpy.run_path(str(REPO / "runner/run_all.py"))
             tela_build = runner["tela_build"]
             for route in ("ref2va", "fl2va"):
