@@ -106,6 +106,10 @@ def locked_platform(root):
                 doc = doc.get("execution", {})
             if path == paths[0]:
                 engine = doc.get("engine")
+            elif "engine" in doc and str(doc["engine"]).strip().lower() != engine:
+                reasons.append(f"{path.name}: conflicting engine")
+            if "engine_locked" in doc and doc["engine_locked"] is not True:
+                reasons.append(f"{path.name}: engine explicitly unlocked")
             lock = doc.get("engine_lock")
             if lock is not None:
                 if (lock.get("locked") is not True or lock.get("engine", engine) != engine
@@ -126,8 +130,11 @@ def reading_plan(root, route, stage, scope=None):
     for name in ("project.manifest.json", "task/creative_context.json"):
         path = root / name
         if not scope and path.is_file():
-            doc = json.loads(path.read_text(encoding="utf8"))
-            scope = doc.get("delivery_scope") or (doc.get("task") or {}).get("delivery_scope")
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8-sig"))
+                scope = doc.get("delivery_scope") or (doc.get("task") or {}).get("delivery_scope")
+            except (OSError, ValueError, AttributeError):
+                continue  # Unreadable metadata cannot be used to narrow the plan.
     scope = scope or "unknown"
     policy = load_contract().get("progressive", {})
     platforms = policy.get("platforms", {})

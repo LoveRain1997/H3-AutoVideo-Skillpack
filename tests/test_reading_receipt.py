@@ -245,3 +245,19 @@ def test_task_next_recomputes_from_artifacts_and_respects_scope(tmp_path):
     assert not result["verified"]
     assert "task/drama/drama-plan.json" in result["required_outputs"]
     assert all("tela-engine" not in item["path"] for item in result["materials"])
+
+
+@pytest.mark.parametrize("content", ['{"execution":{"engine":"tela"}}',
+                                     '{"execution":{"engine_locked":false}}', '{', '[]'])
+def test_ambiguous_context_never_hides_platforms(tmp_path, content):
+    import engine_lock
+    project = {"mode": "dance"}
+    engine_lock.attach_to_project(project, engine_lock.build_lock("comfyui"))
+    (tmp_path / "project.json").write_text(json.dumps(project))
+    (tmp_path / "task").mkdir()
+    (tmp_path / "task/creative_context.json").write_text(content, encoding="utf-8-sig")
+    plan = rr.reading_plan(tmp_path, "dance", "preflight")
+    assert plan["platform"]["engine"] == "unknown"
+    assert not plan["excluded"]
+    assert set(rr.load_contract()["progressive"]["platforms"].values()) <= {
+        item["path"] for item in plan["current"]}
