@@ -336,10 +336,21 @@ def cmd_project_create(args) -> int:
         print(f"FAIL 目录非空：{root}\n  换一个目录，或确认后用 --force", file=sys.stderr)
         return 2
 
-    # 路由在建目录之前完成：显式 tela 不可用时直接失败，不留下半成品工程。
+    if (root / "project.manifest.json").exists() or (root / "project.json").exists():
+        print(f"FAIL 已有工程：{root}；create 只用于新工程", file=sys.stderr)
+        return 2
+    scope = args.scope
     requested_engine = str(getattr(args, "engine", "auto") or "auto").lower()
-    route = _route_engine_for_new_project(template, requested_engine)
     accept_route = bool(getattr(args, "accept_route", False))
+    # Design/prompts do not require installed runtime or an environment probe.
+    if scope in ("design_only", "prompts") and not accept_route:
+        explicit = requested_engine in ("comfyui", "tela")
+        route = {"schema": "engine-route/v1", "engine": requested_engine if explicit else None,
+                 "source": "explicit" if explicit else "deferred_by_scope",
+                 "reasons": ["仅创作交付，不探测本机运行环境"], "warnings": [],
+                 "gates": {}, "tela_ready": None, "ask_user": False}
+    else:
+        route = _route_engine_for_new_project(template, requested_engine)
     if accept_route:
         if requested_engine != "auto":
             print("FAIL --accept-route 只能与 --engine auto 一起用；"
@@ -449,8 +460,7 @@ def cmd_project_create(args) -> int:
             project_id = f"{datetime.now().strftime('%Y%m%d')}_{template}_{slug}_v01"
         write_json_atomic(manifest_path, {
             "manifest_version": 1,
-            # Compatibility flag for explicit v1 reading receipts only.
-            "require_prompt_ledger": True,
+            "delivery_scope": scope,
             "project_id": project_id,
             "display_name": name,
             "mode": template,
@@ -467,46 +477,16 @@ def cmd_project_create(args) -> int:
         })
         created.append("project.manifest.json")
 
-    if cfg.get("engine") == "tela":
-        engine_hint = ("   本工程不需要复制任何 build-config 示例：运行 "
-                       "`python scripts/h3av.py config generate <工程目录> --write`，"
-                       "生成器会从包内 Tela 模板与能力定义写入 workflows / video_map。\n")
-    elif cfg.get("engine") == "comfyui":
-        engine_hint = ("   ComfyUI 的 workflows / video_workflow / video_map 必须来自你对真实 API "
-                       "工作流的分析并显式写入；生成器不会猜节点号，也不会复制示例。\n")
-    else:
-        engine_hint = ""
-
-    lock_status = engine_lock.lock_status(cfg.get("engine_lock"))
-    if lock_status not in ("CONFIRMED", "READY"):
-        engine_step = (
-            f"0. 引擎锁当前是 **{lock_status}**（自动路由结果，尚不可正式生成）。"
-            f"确认接受该引擎后运行：`python scripts/h3av.py project engine confirm {root}`；"
-            "确认后锁变为 CONFIRMED。项目锁定后不能中途切换；要换引擎请重新运行 "
-            f"`python scripts/h3av.py project engine refresh {root}` 查看推荐，"
-            "或新建项目重新做能力分析与导演设计。\n"
-        )
-    else:
-        engine_step = (
-            f"0. 引擎已确认为 **{cfg.get('engine') or '未决定（需你指定）'}**"
-            f"（来源 {route.get('source')}），锁状态 {lock_status}。项目锁定后不能中途切换；"
-            "要换引擎请新建项目，重新做能力分析与导演设计，不要改当前工程的 engine。\n"
-        )
     steps = (
         f"# {name}\n\n"
-        f"这是 CLI 新建的 {template} 工程骨架。构建前还需要补齐工程事实：\n\n"
-        + engine_step
-        + f"1. 写段清单 `{scenes['file']}`、提示词 `prompts/`、参考图与 `reference-map.json`、"
-        "音频切片（如有）。提示词正文放在 `## H3 BODY` 之后。\n"
-        + engine_hint
-        + "2. 按 core/abstraction/README.md 完成 capability discover / resolve / decisions-check；每个 Job 都必须审查能力。\n"
-        "   再运行 `python scripts/h3av.py config generate <工程目录> --write`。"
-        "默认只检查；`--write` 写入配置与 `task/build-config.source.json`，"
-        "`--preflight` 再跑构建预检。\n"
-        "3. `python scripts/h3av.py check --project <工程目录> --stage prompts`。\n"
-        f"4. `python scripts/h3av.py project run {root} --dry-run`，"
-        f"通过后再 `python scripts/h3av.py project run {root}` 生成。\n\n"
-        "禁止从 examples 或任何静态 JSON 复制配置；生成器缺事实会报错，不会用示例值补全。\n"
+        f"路线：{template}；交付范围：{scope}；引擎：{cfg.get('engine') or '未选择（创作范围无需运行）'}。\n\n"
+        f"从仓库根 SKILL.md 开始，在工程目录运行：\n\n"
+        f"    python \"{REPO / 'scripts/h3av.py'}\" task next . --json\n\n"
+        "根据返回 action / issues / materials / reference_materials 处理当前阶段，再次查询。"
+        "不要用当前状态标签代替真实产物检查。\n\n"
+        "设计与提示词交付不启动引擎；build/generate 才走真实能力、模型、工作流及锁。"
+        "生成前另核对用户执行授权；交付范围不是生成授权。"
+        "已确认的引擎不得切换。\n"
     )
     for r in route.get("reasons") or []:
         steps += f"- 引擎理由：{r}\n"
@@ -536,12 +516,11 @@ def cmd_project_create(args) -> int:
         f"  模板 {template}｜引擎 {cfg.get('engine') or '待指定'}"
         f"（{route.get('source')}）｜登记 {'是' if entry else '否'}",
     ]
-    if engine_lock.lock_status(cfg.get("engine_lock")) not in ("CONFIRMED", "READY"):
-        next_lines.append("  [WARN] 引擎锁是自动路由结果（PROVISIONAL），正式生成前先运行 "
-                          f"`python scripts/h3av.py project engine confirm {root}`")
-    next_lines.append("  下一步看 NEXT_STEPS.md（workflows / 段清单 / 提示词还不是成品）")
+    if scope in ("build", "generate") and engine_lock.lock_status(cfg.get("engine_lock")) not in ("CONFIRMED", "READY"):
+        next_lines.append("  [WARN] 正式构建/生成前须确认引擎锁")
+    next_lines.append(f'  下一步：python scripts/h3av.py task next "{root}" --json')
     emit(args, {"project": entry or {"path": str(root), "name": name},
-                "path": str(root), "created": created,
+                "path": str(root), "created": created, "delivery_scope": scope,
                 "engine_lock_status": engine_lock.lock_status(cfg.get("engine_lock"))},
          next_lines)
     return 0
@@ -1959,9 +1938,7 @@ def cmd_task_next(args, project: Path) -> int:
         return 0
     stop = {"design_only": "design", "prompts": "prompts", "build": "build", "generate": "preflight"}
     doc["delivery_scope"] = scope
-    receipt = read_json(project / reading.RECEIPT_REL, {}) or {}
-    legacy = isinstance(receipt, dict) and receipt.get("schema_version") == reading.SCHEMA
-    doc["reading_mode"] = "legacy" if legacy else "staged"
+    doc["reading_mode"] = "staged"
     for stage in reading.STAGES:
         doc["stage"] = stage
         # check already verifies reading for design/prompts/build/preflight.
@@ -2006,9 +1983,9 @@ def cmd_task_next(args, project: Path) -> int:
 
     plan = reading.reading_plan(project, route, stage, scope)
     doc["platform"] = plan["platform"]
-    doc["materials"] = reading.required_files(route) if legacy else plan["current"]
-    if not legacy:
-        doc["reference_materials"] = plan["on_demand"]
+    doc["materials"] = plan["current"]
+    doc["reference_materials"] = plan["on_demand"]
+    doc["next_query"] = f'python scripts/h3av.py task next "{project}" --json'
     if stage == "capability":
         doc["decision_context"] = {
             "command": f'python scripts/h3av.py capability context --project "{project}"',
@@ -2135,9 +2112,11 @@ def build_parser() -> argparse.ArgumentParser:
     pcr.add_argument("dir", nargs="?", help="目标目录（省略则用默认父目录 + --name）")
     pcr.add_argument("--name", help="工程名（默认取目录名）")
     pcr.add_argument("--template", default="dance", choices=TEMPLATES, help="工程模板")
+    pcr.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"),
+                     default="prompts", help="交付范围；默认提示词，不授予生成权限")
     pcr.add_argument("--engine", default="auto", choices=("auto", "comfyui", "tela"),
-                     help="创建时引擎：auto 按本机能力探测一次；comfyui/tela 显式指定"
-                          "（显式 tela 仍要过四道能力门，不可用则创建失败）")
+                     help="创作范围 auto 暂不选引擎；build/generate 时按本机能力路由。"
+                          "显式指定 comfyui/tela；创作范围不探测运行环境")
     pcr.add_argument("--accept-route", action="store_true",
                      help="与 --engine auto 同用：接受能力门路由并写成 CONFIRMED 锁定，"
                           "账本记为 capability_route_accepted，不冒充用户显式指定")

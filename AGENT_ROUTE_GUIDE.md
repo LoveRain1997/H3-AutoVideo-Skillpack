@@ -1,6 +1,6 @@
 # H3 分路线执行细则
 
-按路线和问题查阅，不是第二启动入口。共同创作、授权与执行合同适用于两种模式；**仅标为 v1 的全文覆盖与逐文件 DONE 条款不适用于 v2**。新工程使用根 `SKILL.md` 的阶段流程；阶段来源范围及应用证据以 `references/agent-knowledge-use-protocol.md` 和实际阶段合同为准。
+按路线和问题查阅，不是第二启动入口。共同创作、授权与执行合同适用当前唯一阶段流程；使用根 `SKILL.md` 的阶段流程；阶段来源范围及应用证据以 `references/agent-knowledge-use-protocol.md` 和实际阶段合同为准。
 
 用词以根 `TERMINOLOGY.md` 为准：IR、编译、合同、静态检查、门禁、回执、来源凭证、准入、能力解析、Scene/Shot/Job/Segment。它只约束人读文本与错误信息，不改 schema 字段名、代码标识符或文件名。
 
@@ -30,7 +30,7 @@
 | 任务需要导演判断：问“为什么这样拍 / 走位怎么走 / 多人对话怎么不越轴 / 表演怎么落地 / 剪辑和声音为什么在这里” | 先读判断层，作出选择；再把选择写进业务线现有 Schema，**不新建第二套导演 JSON、不新增 Gate** | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` |
 | 用户明确要求项目化管理 / 跨领域项目（如"小说同时出短剧和互动小说"） | 走 Creative OS 路线：总控判定 primary + supporting domains，初始化共享 Core（合同/Canon/参考权责/资产注册），再按路由表进领域导演；审批门命中时必须显式问用户 | `skills/creative-orchestrator/SKILL.md`、`core/README.md` |
 | 任何创作任务，**动手写设计之前** | 先按 `references/agent-knowledge-use-protocol.md` 确定本单元读取范围，完整读本路线 Skill 与本单元必需物料；需要实际执行时再读引擎能力。直接进入构思与写作；**不运行脚本、不等待任何 READY/PASS**。`task/creative_context.json` 只是可选的上下文记录，不是开工许可证 | 本路线导演 Skill、`USER_INPUT_GUIDE.md`、`references/agent-knowledge-use-protocol.md` |
-| 任何 H3 视频任务，进入 design/prompts 门禁前 | v2 用 `reading plan/page` 取材、`reading open --stage 阶段` 登记来源；v1 才用无阶段 `reading open` 登记全文覆盖。两者均不证明 AI 已理解或应用知识 | `core/quality/route-reading-contract.json`、`tools/reading_receipt.py` |
+| 任何 H3 视频任务，进入 design/prompts 门禁前 | 用 `reading plan/page` 取材、`reading open --stage 阶段` 登记来源；不证明 AI 已理解或应用知识 | `core/quality/route-reading-contract.json`、`tools/reading_receipt.py` |
 | 判完意图、**任何素材分析之前** | 走工作区识别/新建/沿用（W0–W3）；`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本；禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区 | `PROJECT_WORKSPACE.md`、`tools/project_workspace.py` |
 | 任务涉及 LoRA（剧本分析阶段，提示词之前） | 从 `loras/` 下的**同名 json** 读用途/触发词/建议强度（不凭文件名猜），出候选清单交用户确认；确认前不得使用任何 LoRA 效果 | `LORA_DECISION.md` |
 | 开场必问；用户给了本地路径或粘贴内容 | 问是否启用私有资料层，说"没有/不用"就跳过不追问；给了路径/内容先分类——只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill（走既有确认门），拿不准就问一句 | `PRIVATE_LAYER.md`（§6） |
@@ -108,13 +108,13 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 读需求与授权 | `USER_INPUT_GUIDE.md` §0.5 + §2 | 素材清单、角色/服装/空间约束、创作边界；仅实际生成时才验工作流 API |
 | 听歌取拍点 | `skills/music-analysis/SKILL.md` | BPM/置信度/onset/乐句/歌词；无音频标 `music.status=unavailable`，禁止编造 |
 | 导演构思 | `skills/dance-director/references/directing-and-continuity.md` §2 + Rev1.14 E/H/I/J 章 + 01 拍摄技巧总纲（按意图取用） | `task/art-direction.json`：视觉命题、观众体验、视觉母题、音乐戏剧结构、空间设计、镜头语法、剪辑语法、参考权责 |
-| 导入与共同创作 | v2 按整舞需求回查 Rev.1.14 原文（v1 全库覆盖）+ 音乐 + 人物/场景/服装 + 镜头知识 | 动作与镜头在同一次判断里互相推演，直接形成一支完整舞蹈的动作发展、舞句与镜头；声明用库的条目记入 `knowledge_trace.json`（**不设预选清单**，编号覆盖率不是质量指标） |
+| 导入与共同创作 | v2 按整舞需求回查 Rev.1.14 原文+ 音乐 + 人物/场景/服装 + 镜头知识 | 动作与镜头在同一次判断里互相推演，直接形成一支完整舞蹈的动作发展、舞句与镜头；声明用库的条目记入 `knowledge_trace.json`（**不设预选清单**，编号覆盖率不是质量指标） |
 | 综合编舞 | `skills/dance-choreography/SKILL.md` | `task/dance-composition.json`（一支完整舞蹈的真实结果，编排唯一权威源；不是编号清单） |
 | 全片镜头时间轴 | `skills/h3-camera-director/SKILL.md` | `task/storyboard.json`（Shot Timeline；每镜有观看目的、摄影设计与切镜理由，可与生成段多对一或跨段延续） |
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
 | 合同自检（写提示词前必过） | `python scripts/h3av.py check --project <项目根> --stage design`（结构门，不判艺术） | 三态报告里 `CONTRACT_PASS` 才写提示词；缺 `dance-composition.json` / `storyboard.json`、storyboard 的 `shots` 为空时直接 BLOCKED；单镜头的艺术选择由导演与独立评审判断。ERROR 交 AI 修正后重跑，不替代创作 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | 按 `task/build-config.json` 的 `scenes.prompt_file` 落盘：dance `prompts/segNN.md`、drama `prompts/jobNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
-| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；v2 在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账；v1 沿用旧台账与全文覆盖合同 |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
 | 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳。门禁另认 `task/reviews/receipt.json`（或 `skip.json`），prose 不是 receipt |
 | 阶段门禁（合同+格式+G1/G2/G3 回执） | `python scripts/h3av.py check --project <项目根> --stage prompts` | 工具输出直接返回（每条 ERROR 带 Path/Reason/Action）；唯一持久化记录 `task/gate-status.json`；不手写 `prompt_audit.json`。`task/prompt-audit.md` 缺失、G1/G2/G3 未完成或仍有未解决 BLOCK/FIX 时不得 PASS |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
@@ -142,10 +142,10 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 阶段 | 必读文件 | 必交产物 |
 |---|---|---|
 | 事实与权责 | `core/README.md` + `task/common/`（user-contract / canon / reference-registry） | 硬约束、Canon 事实、逐维参考权威 |
-| 导演规划 | `skills/drama-director/SKILL.md`（v2 执行卡及适用原文章节；v1 全文）+ `schemas/drama-plan-v2.schema.json` | `task/drama/drama-plan.json`（v2） |
+| 导演规划 | `skills/drama-director/SKILL.md`（执行卡及适用原文章节）+ `schemas/drama-plan-v2.schema.json` | `task/drama/drama-plan.json`（v2） |
 | 独立评审（一轮建议） | `core/schemas/review-report.schema.json` | review-report/v2；只提建议，不写 approved 门，不阻断 |
 | H3 编译 | `skills/h3-multimodal-prompt/references/drama.md` §9 | 逐 Job H3 提示词；可自由读取计划与上下文，无批准前置 |
-| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；v2 在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账；v1 沿用旧台账与全文覆盖合同 |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
 | 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词+G1/G2/G3 回执写完） | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；`task/prompt-audit.md` 缺失或 G1/G2/G3 非 PASS 不得通过；N_* 与 NOTE 交 AI 判断 |
 
 **旧计划（`task/director_plan.json` v1–v3、D0–D6、决策卡、拉片候选检索）全部为 migration-only**：`python tools/migrate_legacy_plans.py migrate <旧计划> --out task/drama/drama-plan.json --report <报告>`；输入只读、迁出即 `needs_review`、旧 approve 不自动继承。拉片研究原文在 `research-archive/drama-lapian-research/`（非规范性参考，按需读取，不是流程步骤）。
@@ -158,7 +158,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 
 舞蹈 / 动作迁移 / 短剧另适用下面的三层证据与动作库规则；其他路线不因本节的 `knowledge_trace` 字段被强制套用动作库流程。
 
-1. **完整导入作品素材**：完整音乐时间轴、歌词、人物与参考图、服装、场景、镜头意图、用户约束一起进入整支舞的创作判断。v2 按全片需求检索动作库，回读完整适用条目及相邻机制；目录、摘要只定位，不算使用原文。只有 v1 兼容模式要求全部章节与条目全文覆盖，可分批续读，不将局部冒充全库。
+1. **完整导入作品素材**：完整音乐时间轴、歌词、人物与参考图、服装、场景、镜头意图、用户约束一起进入整支舞的创作判断。v2 按全片需求检索动作库，回读完整适用条目及相邻机制；目录、摘要只定位，不算使用原文。不把局部读取冒充全库理解。
 2. **完整条目**：声明沿用库条目时，不能只看目录、编号、摘要或搜索片段——必须读取该条目的「入态/分解/H3/来源」全文；**只有 L3 原文才算「使用了库知识」**。原创连接、动作变奏与综合编排不需要冒充库条目。
 3. **不设预选清单**：动作选用与编舞是同一次迭代创作，不先列候选表再往段落里拼。比较按需要发生；一个最合适的来源可以直接选用。
 4. **知识溯源**：声明采用的库条目写入 `task/knowledge_trace.json`（模板见 `templates/knowledge-trace.template.json`）。溯源只核验实际声明引用的条目，编号覆盖率不是创作质量指标。
@@ -167,7 +167,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 
 ## 三、动作库是知识来源，创作由导演决定
 
-**动作库（Rev1.14）的定位**：供 AI 阅读、理解、检索、选择、组合、改编和创作的知识来源。它不是动作白名单、固定套路、配额表或禁止清单。Dance MV 的正确工作方式是：完整导入动作库 → AI 阅读并理解动作知识 → 根据本次全部素材选择合适的舞蹈素材 → AI 综合编成一支完整舞蹈 → 融合摄影、分镜、音乐与参考图 → 直接写出完整 H3 分段提示词。
+**动作库（Rev1.14）的定位**：供 AI 阅读、理解、检索、选择、组合、改编和创作的知识来源。它不是动作白名单、固定套路、配额表或禁止清单。Dance MV 的正确工作方式是：按整舞需求定位并阅读完整适用动作原文 → AI 理解动作知识 → 根据本次全部素材选择合适的舞蹈素材 → AI 综合编成一支完整舞蹈 → 融合摄影、分镜、音乐与参考图 → 直接写出完整 H3 分段提示词。
 
 **规则**：
 
@@ -205,8 +205,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 台词只能写在 `<d>[语言]...</d>` 内，禁裸引号（ref-en.txt §5.4/§6） | 机检 `E_DIALOGUE_NOT_IN_D` |
 | 发声源必须用稳定 `(Sx)` 说话人 ID（ref-en.txt §5.4） | 机检 `E_SPEAKER_ID_MISSING` |
 | 跨 Job 逐字重复 ≥15 词句块 = 盖章缺陷；创作内容逐段手写（ref-en.txt §5.2 + 2026-12-14 翻车） | 机检 `E_TEMPLATE_STAMP` |
-| 提示词审核：v2 使用已有 G1/G2/G3 的实际审核证据、当前提示词集合哈希和阶段来源；不要求自填 DONE 台账。v1 保留旧台账合同，未执行不得写 PASS（`prompt-self-audit.md` §4.1） | `check_deliverables.py` 与 `reading_receipt.py`；`prompt_audit_ledger.py` 保留 v1 兼容及明确未执行冲突检查。语义判断由真实独立审核完成 |
-| 旧回执没有台账时不判死，只报 note 给外部工程留迁移窗口 | 机检 `N_AUDIT_LEDGER_MISSING` / `N_AUDIT_LEDGER_INCOMPLETE` |
+| 提示词审核：使用已有 G1/G2/G3 的实际审核证据、当前提示词集合哈希和阶段来源；不要求自填 DONE 台账。未执行不得写 PASS（`prompt-self-audit.md` §4.1） | `check_deliverables.py` 与 `reading_receipt.py`。语义判断由真实独立审核完成 |
 | 权威参考文档必须全量读、读完用规范清单回扫产物（2026-12-14 翻车：截断读取漏 §3/§5 规则） | 制度：声明"按规范"前必须能引用该规范收尾章节；无机检，靠本表提醒 |
 | 独立审计的核查依据必须是权威规范本体，不得用主窗口自产清单（2026-12-14 翻车） | 制度：审计回执须写明依据的规范文件路径 |
 | 含人物参考图入库前必查画风与人脸完整性；不可作主体来源的降级为分镜板并显式弃用其人物特征（2026-12-14 翻车：白脸污染） | 制度：视觉核查提问清单；画面毒源靠出片验证兜底 |

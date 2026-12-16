@@ -1,13 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Machine-verified reading receipt for route-critical Skill files.
+"""Stage source identity registration for the current Skillpack.
 
-The problem this closes: an agent can write "已完整读完动作库 5582 行" in prose
-and no gate can tell whether it read a page or nothing.  This module reads the
-actual files, records their normalized sha256 + line count, and the stage gate
-re-reads them on every check.  Any missing, stale, or partial entry blocks.
-
-It proves file identity and coverage, not understanding.  Art judgment stays
-with the independent audit.
+This is not evidence of reading comprehension, creative application or review.
+Only the current progressive receipt is produced or accepted.
 """
 from __future__ import annotations
 
@@ -22,7 +17,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 CONTRACT_REL = "core/quality/route-reading-contract.json"
 RECEIPT_REL = Path("task") / "reading-receipt.json"
-SCHEMA = "reading-receipt/v1"
+SCHEMA = "reading-receipt/v2"
 
 
 def now() -> str:
@@ -87,7 +82,7 @@ def detect_task_type(root: Path, route: str) -> str:
 
 
 STAGES = ("intake", "design", "prompts", "capability", "build", "preflight")
-STAGED_SCHEMA = "reading-receipt/v2"
+STAGED_SCHEMA = SCHEMA
 
 
 def locked_platform(root):
@@ -197,7 +192,7 @@ def standalone_plan(skill):
 
 
 def reading_plan(root, route, stage, scope=None):
-    files = [item for item in required_files(route) if not item.get("legacy_only")]
+    files = required_files(route)
     if not files or stage not in STAGES:
         raise ValueError("unsupported reading route or stage")
     platform = locked_platform(root)
@@ -347,8 +342,11 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
 
 def stage_record(root, route, stage, readings=None, *, _fingerprints=None):
     plan = reading_plan(root, route, stage)
-    if plan["scope_reasons"]:
-        raise ValueError("Resolve project delivery_scope declarations: " + "; ".join(plan["scope_reasons"]))
+    if plan["scope_reasons"] or plan["delivery_scope"] not in SCOPE_ORDER:
+        raise ValueError("Declare a consistent project delivery_scope before registering sources: " + "; ".join(plan["scope_reasons"]))
+    last = {"design_only": "design", "prompts": "prompts", "build": "build", "generate": "preflight"}[plan["delivery_scope"]]
+    if STAGES.index(stage) > STAGES.index(last):
+        raise ValueError("stage outside project delivery scope")
     entries, details = [], []
     for item in plan["current"] + [row for row in plan["on_demand"] if row.get("detail_for") or row.get("bind_source")]:
         path = (REPO / item["path"]).resolve()
@@ -377,19 +375,22 @@ def stage_record(root, route, stage, readings=None, *, _fingerprints=None):
     return record
 
 
-def open_stage(root, route, task_type, stage, *, readings=None, migrate=False):
+def open_stage(root, route, task_type, stage, *, readings=None, reset=False):
     path = root / RECEIPT_REL
-    previous = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
-    identity = {"schema_version": STAGED_SCHEMA, "route": route, "task_type": task_type,
+    if reset and stage != "intake":
+        raise ValueError("--reset is only valid at intake")
+    previous = {} if reset or not path.exists() else json.loads(path.read_text(encoding="utf8"))
+    identity = {"schema_version": SCHEMA, "route": route, "task_type": task_type,
                 "contract_sha256": contract_sha256()}
-    if previous and any(previous.get(k) != v for k, v in identity.items()):
-        if not migrate:
-            raise ValueError("receipt version, route or contract changed; use --migrate to rebuild from scratch")
-        previous = {}
+    if not isinstance(previous, dict) or (previous and any(previous.get(k) != v for k, v in identity.items())):
+        raise ValueError("source receipt identity changed; use reading open --stage intake --reset")
+    stages = previous.get("stages", {})
+    if not isinstance(stages, dict):
+        raise ValueError("invalid receipt stages; reset at intake")
     record = stage_record(root, route, stage, readings)
     if not record["files"]:
         raise ValueError("stage outside project delivery scope")
-    stages = previous.get("stages", {})
+    # Preserve unrelated stages; every later check recomputes the cumulative source identities.
     stages[stage] = record
     _atomic_write(path, {**identity, "generated_at": now(), "stages": stages})
     return record
@@ -412,148 +413,31 @@ def verify_stages(root, route, doc, stage):
     return errors
 
 
-def open_receipt(root: str | Path, route: str, task_type: str | None = None, *,
-                 readings: list[dict] | None = None) -> dict:
-    """Read every contract file now and write task/reading-receipt.json."""
-    root = Path(root).resolve(strict=True)
-    task_type = task_type or detect_task_type(root, route)
-    files = required_files(route)
-    if not files:
-        raise ValueError(f"route {route!r} has no reading contract")
-    entries = []
-    for item in files:
-        rel = str(item.get("path") or "")
-        path = (REPO / rel).resolve()
-        try:
-            path.relative_to(REPO.resolve())
-        except ValueError as exc:
-            raise ValueError(f"reading contract path escapes repo: {rel}") from exc
-        if not path.is_file():
-            raise FileNotFoundError(f"required reading file missing: {rel}")
-        data, lines = _normalized(path)
-        if readings is not None:
-            readings.append({"path": rel, "why": item.get("why", ""),
-                             "sha256": _sha(data), "text": data.decode("utf-8")})
-        entries.append({
-            "path": rel,
-            "sha256": _sha(data),
-            "total_lines": lines,
-            "covered_lines": f"1-{lines}" if lines else "0-0",
-            "full": True,
-            "why": item.get("why", ""),
-        })
-    doc = {
-        "schema_version": SCHEMA,
-        "route": route,
-        "task_type": task_type,
-        "contract_path": CONTRACT_REL,
-        "contract_sha256": contract_sha256(),
-        "generated_at": now(),
-        "files": entries,
-    }
-    _atomic_write(root / RECEIPT_REL, doc)
-    return doc
-
-
 def verify_receipt(root: str | Path, route: str,
                    task_type: str | None = None, *, stage=None) -> list[dict]:
-    """Return errors as {code,path,reason,action}; empty means valid."""
+    """Return current stage-source issues, never infer a legacy/full reading mode."""
     root = Path(root).resolve()
     path = root / RECEIPT_REL
+    command = f'python scripts/h3av.py reading open --project "{root}" --stage intake'
+    def issue(code, reason, action=None):
+        return [{"code": code, "path": RECEIPT_REL.as_posix(), "reason": reason,
+                 "action": action or command + " --reset"}]
     if not path.is_file():
-        return [{
-            "code": "E_READING_RECEIPT_MISSING",
-            "path": RECEIPT_REL.as_posix(),
-            "reason": "缺少阶段来源登记；登记证明来源身份，不证明理解",
-            "action": f'python scripts/h3av.py reading open --project "{root}" --route {route} --stage intake' if stage is not None else f'python scripts/h3av.py reading plan --project "{root}" --route {route} --stage intake',
-        }]
+        return issue("E_READING_RECEIPT_MISSING", "缺少阶段来源登记；登记不证明理解", command)
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(doc, dict):
+            raise ValueError("expected object")
     except (OSError, ValueError) as exc:
-        return [{
-            "code": "E_READING_RECEIPT_PARSE",
-            "path": RECEIPT_REL.as_posix(),
-            "reason": f"reading receipt unreadable: {exc}",
-            "action": "REBUILD_READING_RECEIPT — 重新运行 h3av reading open",
-        }]
-    errors: list[dict] = []
-    if not isinstance(doc, dict):
-        return [{"code": "E_READING_RECEIPT_PARSE", "path": RECEIPT_REL.as_posix(),
-                 "reason": "expected object", "action": "REBUILD_READING_RECEIPT"}]
-    if doc.get("schema_version") not in (SCHEMA, STAGED_SCHEMA):
-        errors.append({
-            "code": "E_READING_RECEIPT_SCHEMA",
-            "path": RECEIPT_REL.as_posix(),
-            "reason": f"expected {SCHEMA}, got {doc.get('schema_version')!r}",
-            "action": "REBUILD_READING_RECEIPT — 重新运行 h3av reading open",
-        })
-    if doc.get("route") != route:
-        errors.append({
-            "code": "E_READING_RECEIPT_ROUTE",
-            "path": RECEIPT_REL.as_posix(),
-            "reason": f"receipt route {doc.get('route')!r} != {route!r}",
-            "action": "REBUILD_READING_RECEIPT — 用当前路线重新生成",
-        })
-    expected_type = task_type or detect_task_type(root, route)
-    if doc.get("task_type") != expected_type:
-        errors.append({
-            "code": "E_READING_RECEIPT_TASK_TYPE",
-            "path": RECEIPT_REL.as_posix(),
-            "reason": f"receipt task_type {doc.get('task_type')!r} != {expected_type!r}",
-            "action": "REBUILD_READING_RECEIPT — 用当前 task_type 重新生成",
-        })
-    if doc.get("contract_sha256") != contract_sha256():
-        errors.append({
-            "code": "E_READING_RECEIPT_STALE",
-            "path": RECEIPT_REL.as_posix(),
-            "reason": "阅读合同已变化，旧回执不再绑定当前来源版本",
-            "action": (f'python scripts/h3av.py reading open --project "{root}" --route {route} --stage intake --migrate; then register subsequent required stages'
-                       if doc.get("schema_version") == STAGED_SCHEMA else
-                       f'python scripts/h3av.py reading open --project "{root}" --route {route} (legacy v1; use explicit --stage intake --migrate to move to v2)'),
-        })
-    if doc.get("schema_version") == STAGED_SCHEMA:
-        if errors:
-            return errors
-        try:
-            return verify_stages(root, route, doc, stage)
-        except (ValueError, OSError, AttributeError) as exc:
-            return [{"code": "E_READING_STAGE_INVALID", "path": RECEIPT_REL.as_posix(),
-                     "reason": str(exc), "action": "REBUILD_READING_RECEIPT"}]
-    by_path = {str(e.get("path")): e for e in (doc.get("files") or [])}
-    for item in required_files(route):
-        rel = str(item.get("path") or "")
-        entry = by_path.get(rel)
-        if not entry:
-            errors.append({
-                "code": "E_READING_FILE_MISSING",
-                "path": rel,
-                "reason": "必读文件未登记到 reading receipt",
-                "action": "REBUILD_READING_RECEIPT — 重新运行 h3av reading open",
-            })
-            continue
-        file_path = REPO / rel
-        if not file_path.is_file():
-            errors.append({
-                "code": "E_READING_FILE_UNAVAILABLE",
-                "path": rel,
-                "reason": "必读文件当前不可访问",
-                "action": "RESTORE_FILE — 恢复 Skillpack 文件后重跑",
-            })
-            continue
-        data, lines = _normalized(file_path)
-        if entry.get("sha256") != _sha(data) or entry.get("total_lines") != lines:
-            errors.append({
-                "code": "E_READING_RECEIPT_STALE",
-                "path": rel,
-                "reason": "文件已变化；回执记录的不是当前版本",
-                "action": "REBUILD_READING_RECEIPT — 重新运行 h3av reading open",
-            })
-            continue
-        if not entry.get("full") or entry.get("covered_lines") != f"1-{lines}":
-            errors.append({
-                "code": "E_READING_FILE_PARTIAL",
-                "path": rel,
-                "reason": f"只登记了 {entry.get('covered_lines')!r}，不是 1-{lines} 全文",
-                "action": "REBUILD_READING_RECEIPT — 重新运行 h3av reading open",
-            })
-    return errors
+        return issue("E_READING_RECEIPT_PARSE", str(exc))
+    checks = (("schema_version", SCHEMA, "SCHEMA"), ("route", route, "ROUTE"),
+              ("task_type", task_type or detect_task_type(root, route), "TASK_TYPE"),
+              ("contract_sha256", contract_sha256(), "STALE"))
+    for key, expected, code in checks:
+        if doc.get(key) != expected:
+            return issue("E_READING_RECEIPT_" + code, f"{key} differs from current source contract")
+    try:
+        return verify_stages(root, route, doc, stage)
+    except (ValueError, OSError, AttributeError, TypeError) as exc:
+        return issue("E_READING_STAGE_INVALID", str(exc),
+                     "Resolve the current delivery_scope and source files, then run task next again.")
