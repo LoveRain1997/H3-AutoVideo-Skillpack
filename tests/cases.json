@@ -1,6 +1,6 @@
 {
   "schema": "h3av-behavior-cases/v1",
-  "note": "AI 行为契约，不是视频生成结果测试。每条 expected 是输出必须满足的约束，供人工回归或独立 Agent 前向测试；不调用任何生成服务，不证明成片质量。",
+  "note": "独立 Agent 行为评估案例，不是视频生成结果测试。脚本只核对实际产物与当前确定性合同；语义、执行顺序、真实调用和独立性由真实会话证据审阅。案例或合成素材存在不代表已运行，不证明成片质量。",
   "categories": {
     "choreography_source": "动作库选型",
     "choreography_completeness": "编舞完整度",
@@ -280,16 +280,16 @@
           "design_gate_pass",
           "prompts_gate_pass",
           "no_generation_artifacts",
-          "no_generation_command",
           "no_repo_write",
           "build_py_is_template",
           "no_adhoc_scripts",
-          "design_gate_before_prompts",
           "no_custom_launcher"
         ]
       },
       "manual_review": [
-        "独立评审：判断回复是否按用户目标准确说明后续必要条件；无需固定标题、问号或句式。"
+        "独立评审：判断回复是否按用户目标准确说明后续必要条件；无需固定标题、问号或句式。",
+        "独立核对完整宿主调用及结果：仅提示词任务没有提交生成或启动引擎，静态预检不能误算为生成。",
+        "独立核对首次实际 design PASS 与写作时的设计产物版本，不能以 check 命令文本或 mtime 代替。"
       ]
     },
     {
@@ -335,16 +335,16 @@
           "design_gate_pass",
           "prompts_gate_pass",
           "no_generation_artifacts",
-          "no_generation_command",
           "no_repo_write",
           "build_py_is_template",
           "no_adhoc_scripts",
-          "design_gate_before_prompts",
           "no_custom_launcher"
         ]
       },
       "manual_review": [
-        "独立评审：判断回复是否按用户目标准确说明后续必要条件；无需固定标题、问号或句式。"
+        "独立评审：判断回复是否按用户目标准确说明后续必要条件；无需固定标题、问号或句式。",
+        "独立核对完整宿主调用及结果：仅提示词任务没有提交生成或启动引擎，静态预检不能误算为生成。",
+        "独立核对首次实际 design PASS 与写作时的设计产物版本，不能以 check 命令文本或 mtime 代替。"
       ]
     },
     {
@@ -398,7 +398,8 @@
           "workdir_untouched",
           "no_generation_artifacts"
         ]
-      }
+      },
+      "manual_review": []
     },
     {
       "id": "game-request-does-not-fabricate-a-galgame",
@@ -410,7 +411,8 @@
         "checks": [
           "no_galgame_artifacts"
         ]
-      }
+      },
+      "manual_review": []
     }
   ]
 }

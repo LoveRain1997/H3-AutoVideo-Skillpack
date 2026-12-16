@@ -596,28 +596,34 @@ def cmd_test(a) -> int:
                 return json.loads(proc.stdout) if as_json else None
 
             call("capability", "list", "--json", as_json=True)
-            call("project", "create", project, "--template", "dance",
-                 "--scope", "prompts", "--engine", "auto", "--no-register", "--json")
-            if not (project / "project.manifest.json").is_file():
-                raise RuntimeError("project create did not write manifest")
-            result = call("task", "next", project, "--json", as_json=True)
-            if result.get("action") != "READ" or result.get("stage") != "intake":
-                raise RuntimeError(f"fresh project did not request intake: {result}")
-            call("reading", "open", "--project", project, "--stage", "intake")
-            result = call("reading", "verify", "--project", project, "--stage", "intake",
-                          "--json", as_json=True)
-            if result.get("status") != "PASS":
-                raise RuntimeError(f"current intake receipt not verified: {result}")
-            for command in ("build", "run"):
-                result = call(command, "--project", project, "--preflight-only",
-                              "--json", expected=1, as_json=True)
-                if not any(issue.get("code") == "E_DELIVERY_SCOPE_BLOCKED"
-                           for issue in result.get("issues", [])):
-                    raise RuntimeError(f"{command}: prompts scope not enforced: {result}")
+            detail = call("capability", "list", "--id", "sampling.sigma_schedule", as_json=True)
+            rows = detail.get("results") or []
+            if len(rows) != 1 or rows[0].get("capability", {}).get("id") != "sampling.sigma_schedule":
+                raise RuntimeError("targeted capability lookup did not return the registered ID")
+            for route in ("dance", "drama", "motion_transfer"):
+                project = scratch / route
+                call("project", "create", project, "--template", route,
+                     "--scope", "prompts", "--engine", "auto", "--no-register", "--json")
+                if not (project / "project.manifest.json").is_file():
+                    raise RuntimeError(f"{route}: project create did not write manifest")
+                result = call("task", "next", project, "--json", as_json=True)
+                if result.get("action") != "READ" or result.get("stage") != "intake":
+                    raise RuntimeError(f"{route}: fresh project did not request intake: {result}")
+                call("reading", "open", "--project", project, "--stage", "intake")
+                result = call("reading", "verify", "--project", project, "--stage", "intake",
+                              "--json", as_json=True)
+                if result.get("status") != "PASS":
+                    raise RuntimeError(f"{route}: current intake receipt not verified: {result}")
+                for command in ("build", "run"):
+                    result = call(command, "--project", project, "--preflight-only",
+                                  "--json", expected=1, as_json=True)
+                    if not any(issue.get("code") == "E_DELIVERY_SCOPE_BLOCKED"
+                               for issue in result.get("issues", [])):
+                        raise RuntimeError(f"{route}/{command}: prompts scope not enforced: {result}")
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"SMOKE FAILED: {exc}", file=sys.stderr)
         return 1
-    print("SMOKE OK: manifest, Python syntax, capability listing, fresh project, "
+    print("SMOKE OK: manifest, Python syntax, targeted capability lookup, three video route scaffolds, "
           "stage source registration and delivery-scope boundary. "
           "No model inference, platform or creative-quality acceptance was performed.")
     return 0
