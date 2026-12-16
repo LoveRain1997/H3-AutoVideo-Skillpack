@@ -34,7 +34,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 视频工程按阶段读取
 
-新工程从 intake 开始。每次只取当前阶段资料，完成后再转入下一阶段。各阶段都围绕同一份全片设计。
+用 `task next P --scope prompts --json` 查询下一步。范围可选 design_only、prompts、build、generate，已在工程声明时可省略。每次修复后重新查询，结果不授予生成权限。新工程从 intake 开始。每次只取当前阶段资料，完成后再转入下一阶段。各阶段都围绕同一份全片设计。
 
 ```text
 reading plan --project P --stage design

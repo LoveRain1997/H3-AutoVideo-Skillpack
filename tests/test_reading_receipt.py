@@ -221,3 +221,27 @@ def test_stage_materials_exist_and_entry_does_not_load_legacy_guides(tmp_path, r
         if stage in ("intake", "design", "prompts"):
             assert all("python-script-generator" not in rel for rel in sources)
     assert any(item["path"] == "AGENT_ROUTE_GUIDE.md" for item in rr.required_files(route))
+
+
+def test_task_next_recomputes_from_artifacts_and_respects_scope(tmp_path):
+    (tmp_path / "project.manifest.json").write_text(json.dumps({
+        "mode": "drama", "delivery_scope": "design_only", "current_stage": "completed"}))
+    def query():
+        before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+        result = subprocess.run([sys.executable, "-X", "utf8", str(REPO / "scripts/h3av.py"),
+                                 "task", "next", str(tmp_path), "--json"],
+                                capture_output=True, encoding="utf8")
+        assert result.returncode == 0, result.stderr
+        assert before == {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+        return json.loads(result.stdout)
+
+    first = query()
+    assert first["stage"] == "intake" and "--stage intake" in first["issues"][0]["action"]
+    rr.open_stage(tmp_path, "drama", "episode", "intake")
+    assert query()["stage"] == "design"
+    rr.open_stage(tmp_path, "drama", "episode", "design")
+    result = query()
+    assert result["stage"] == "design" and result["action"] == "REPAIR"
+    assert not result["verified"]
+    assert "task/drama/drama-plan.json" in result["required_outputs"]
+    assert all("tela-engine" not in item["path"] for item in result["materials"])

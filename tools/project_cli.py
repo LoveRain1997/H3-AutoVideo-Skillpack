@@ -1932,8 +1932,93 @@ def cmd_assets(args) -> int:
     return 0
 
 
+def cmd_task_next(args, project: Path) -> int:
+    """Recompute a read-only next action. Never trust a saved stage label."""
+    import reading_receipt as reading
+    spec = importlib.util.spec_from_file_location("_h3av_next", REPO / "scripts/h3av.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    route, source = cli.gate_detect_route(project)
+    doc = {"route": route, "route_source": source, "verified": [], "issues": []}
+    if route not in reading.load_contract()["routes"]:
+        doc.update(action="ROUTE", stage="intake", guide="skills/intent-router/SKILL.md")
+        emit(args, doc, ["先确认业务路线，见 skills/intent-router/SKILL.md"])
+        return 0
+
+    scope = args.scope or reading.reading_plan(project, route, "intake")["delivery_scope"]
+    stop = {"design_only": "design", "prompts": "prompts", "build": "build", "generate": "preflight"}
+    doc["delivery_scope"] = scope
+    receipt = read_json(project / reading.RECEIPT_REL, {}) or {}
+    legacy = isinstance(receipt, dict) and receipt.get("schema_version") == reading.SCHEMA
+    doc["reading_mode"] = "legacy" if legacy else "staged"
+    for stage in reading.STAGES:
+        doc["stage"] = stage
+        issues = cli._gate_reading_check(project, route, stage)
+        if issues:
+            if not legacy:
+                for issue in issues:
+                    if issue["code"] == "E_READING_RECEIPT_MISSING":
+                        issue["action"] = f'python scripts/h3av.py reading open --project "{project}" --stage intake'
+            doc.update(action="READ", issues=issues)
+            break
+        if stage == "intake":
+            if scope not in stop:
+                doc.update(action="DECLARE_SCOPE")
+                break
+            continue
+        if stage == "capability":
+            issues = cli.capability_gate(project)
+            if issues:
+                doc.update(action="RESOLVE_CAPABILITIES", issues=issues)
+                break
+        else:
+            code, output, err = cli._gate_run_tool(
+                REPO / "scripts/h3av.py", "check", "--project", project,
+                "--stage", stage, "--json", "--no-write")
+            try:
+                result = json.loads(output)
+            except ValueError:
+                result = {"status": "NOT_RUN", "hints": [err[-500:]]}
+            if code or result.get("status") != "PASS":
+                doc.update(action="REPAIR", issues=result.get("issues") or [],
+                           status=result.get("status"), hints=result.get("hints", []))
+                break
+            if stage == "build":
+                issues = cli.capability_gate(project, runtime=True)
+                if issues:
+                    doc.update(action="REBUILD", issues=issues)
+                    break
+        doc["verified"].append(stage)
+        if stage == stop[scope]:
+            doc["action"] = "REVIEW_EXECUTION_AUTHORIZATION" if scope == "generate" else "DELIVER"
+            break
+
+    plan = reading.reading_plan(project, route, stage, scope)
+    doc["platform"] = plan["platform"]
+    doc["materials"] = reading.required_files(route) if legacy else plan["current"]
+    doc["required_outputs"] = {
+        "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
+        "prompts": [cli.GATE_PROMPT_PATTERN[route], "task/prompt-audit.md"],
+        "capability": ["task/capability-decisions.json"],
+        "build": ["project.json", "task/capability-execution-receipt.json"],
+        "preflight": ["run_all.py"],
+    }[stage]
+    lines = [f"{route} · {scope} · {stage} → {doc['action']}",
+             "已核对 " + (", ".join(doc["verified"]) or "无"),
+             "阶段产物 " + ", ".join(doc["required_outputs"])]
+    lines.extend(f"  {item['path']} · {item.get('why', '')}" for item in doc["materials"])
+    lines.extend(f"  {issue['code']} · {issue['reason']} · {issue['action']}" for issue in doc["issues"])
+    lines.extend(doc.get("hints", []))
+    emit(args, doc, lines)
+    return 0
+
+
 def cmd_task(args) -> int:
     project = project_path(args.dir)
+    if args.task_cmd == "next":
+        if not project.is_dir():
+            raise ValueError(f"工程目录不存在：{project}")
+        return cmd_task_next(args, project)
     if not (project / "project.json").is_file():
         raise ValueError(f"不是工程目录（缺 project.json）：{project}")
     sub = args.task_cmd
@@ -2190,6 +2275,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     t = add_json(sub.add_parser("task", help="工程任务生命周期"))
     tsub = t.add_subparsers(dest="task_cmd", required=True)
+    tn = add_json(tsub.add_parser("next", help="按工程事实查询下一步，不写文件、不启动任务"))
+    tn.add_argument("dir")
+    tn.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
     ts = add_json(tsub.add_parser("start", help="后台启动构建/生成任务"))
     ts.add_argument("dir")
     ts.add_argument("--id", dest="task_id")
