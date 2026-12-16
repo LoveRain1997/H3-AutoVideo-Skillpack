@@ -610,7 +610,7 @@ def cmd_test(a) -> int:
             for mode in ("dance", "drama"):
                 ui = REPO / f"templates/{mode}-default-workflow/工作流-ui.json"
                 rows = setup.plugin_inventory(cf, setup.workflow_nodes([ui]))
-                if {x["name"] for x in rows} != set(setup.PLUGINS):
+                if {x["name"] for x in rows} != setup.DEFAULT_PLUGINS:
                     raise RuntimeError(f"Missing plugin mapping for {mode}")
                 if not any(x["state"] == "inspect" for x in rows):
                     raise RuntimeError("Empty plugin directory reported as installed")
@@ -631,6 +631,41 @@ def cmd_test(a) -> int:
                 raise RuntimeError("Incorrect missing-node guidance")
             print("OK ComfyUI plugin scope, portable path and missing-node diagnostics")
 
+            import analyze_workflow
+            schema = read_json(REPO / "schemas/workflow-analysis.schema.json")
+            if set(setup.PLUGINS) != set(setup.PLUGIN_NODES) or len(setup.plugin_inventory(cf)) != 4:
+                raise RuntimeError("Workflow-specific plugins leaked into default setup")
+            for mode in ("dance", "drama"):
+                src = REPO / f"templates/{mode}-default-workflow/工作流-ui.json"
+                result = analyze_workflow.intake(src, scratch / ("intake-" + mode))
+                jsonschema.validate(result, schema)
+                if result["video_map_draft"].get("prompt", {}).get("field") != "value":
+                    raise RuntimeError("Prompt binding does not match converted UI")
+            graph = {
+                "p": {"class_type": "CR Prompt Text", "inputs": {"prompt": "draft"}},
+                "t": {"class_type": "MiniMaxH3PromptEnhancerT8", "inputs": {"prompt": ["p", 0]}},
+                "c": {"class_type": "MiniMaxH3AudioConditioningT8", "inputs": {"prompt": ["t", 0]}},
+                "x": {"class_type": "LoraLoaderBypassModelOnly", "inputs": {
+                    "lora_name": "test.safetensors", "strength_model": 0.25}},
+                "v": {"class_type": "SaveVideo", "inputs": {"video": ["c", 0], "test": ["x", 0]}},
+                "unused": {"class_type": "LoadImage", "inputs": {"image": "unused.png"}}}
+            api.write_text(json.dumps(graph), encoding="utf-8")
+            report = analyze_workflow.intake(api, scratch / "external")
+            jsonschema.validate(report, schema)
+            if (report["inputs"]["image"]["available"] or report["workflow"]["analysis_status"] != "blocked"
+                    or report["video_map_draft"]["prompt"]["node"] != "p"
+                    or report["lora_bindings"] != [("test.safetensors", 0.25, None)]):
+                raise RuntimeError("Incorrect external workflow bindings")
+            graph["v2"] = graph["v"]
+            api.write_text(json.dumps(graph), encoding="utf-8")
+            try:
+                analyze_workflow.intake(api, scratch / "ambiguous")
+            except ValueError as exc:
+                if "--output-node" not in str(exc):
+                    raise
+            else:
+                raise RuntimeError("Ambiguous output accepted")
+            print("OK UI/API workflow intake, output paths and LoRA evidence")
             import tela_quality_probe as probe
             matrix = probe.plan(REPO, {"engine": "tela", "scenes": [
                 {"id": "S01", "seconds": 2}, {"id": "S03", "seconds": 14.68}]}, 336)
@@ -2215,6 +2250,10 @@ def main() -> int:
         p.add_argument("--json", action="store_true", help="stdout 仅输出机器对象")
         p.add_argument("--route", choices=GATE_ROUTES, default=None)
 
+    wf = sub.add_parser("workflow", help="分析外部 ComfyUI 视频工作流，仅生成本地接入草案")
+    wf.add_argument("source", help="UI 或 API JSON")
+    wf.add_argument("--intake", required=True, help="新的本地分析目录")
+    wf.add_argument("--output-node", help="多保存节点时指定分析目标")
     qp = sub.add_parser("quality-probe", help="Tela 16GB 首次探测计划或核验已有样片，不执行生成")
     qp.add_argument("--project", required=True)
     qp.add_argument("--seed", type=int, default=336, help="预期固定非零种子，默认 336")
@@ -2314,6 +2353,11 @@ def main() -> int:
     if a.cmd == "skill-source": return cmd_skill_source(a)
     if a.cmd == "install-dsh": return cmd_install_dsh(a)
     if a.cmd == "update": return cmd_update(a)
+    if a.cmd == "workflow":
+        args = [a.source, "--intake", a.intake]
+        if a.output_node:
+            args.extend(["--output-node", a.output_node])
+        return subprocess.call([sys.executable, "-X", "utf8", "-B", str(REPO / "tools/analyze_workflow.py"), *args])
     if a.cmd == "quality-probe":
         import tela_quality_probe
         return tela_quality_probe.main(a, REPO)

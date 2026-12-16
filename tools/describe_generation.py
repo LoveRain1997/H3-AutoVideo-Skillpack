@@ -37,6 +37,7 @@ MODEL_LOADERS = {
     "VAELoader": ("vae_name", "vae"),
     "LoraLoader": ("lora_name", "lora"),
     "LoraLoaderModelOnly": ("lora_name", "lora"),
+    "LoraLoaderBypassModelOnly": ("lora_name", "lora"),
 }
 
 

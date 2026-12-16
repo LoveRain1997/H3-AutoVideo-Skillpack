@@ -82,10 +82,19 @@ ComfyUI 有自带的 **ComfyUI Manager**（菜单里）。两种方式任选：
 | ComfyUI-KJNodes | `ModelPreviewOverrideKJ` / `GetImageRangeFromBatch` / `MiniMaxH3MemoryEfficientSageAttentionPatch` | https://github.com/kijai/ComfyUI-KJNodes.git |
 | rgthree-comfy | `Fast Groups Bypasser (rgthree)` / `Power Lora Loader (rgthree)` / `Seed (rgthree)` / `Image Comparer (rgthree)` | https://github.com/rgthree/rgthree-comfy.git |
 
-**默认两份 UI 图登记这 4 个第三方插件**。以下节点全部是 **ComfyUI 核心内置**（`comfy_extras/`），**不要**为此多装插件：
+默认两份 UI 图使用上面四个插件。外部图按节点追加依赖，未传工作流时不会主动安装下面的扩展。
+
+| 工作流中出现的节点 | 对应插件 |
+|---|---|
+| MiniMaxH3AudioConditioningT8、双采样、SolAttnMiniMax | [H3 Audio T8](https://github.com/T8mars/comfyui-minimax-h3-audio-T8) |
+| MiniMaxH3PromptEnhancerT8、表演和色彩配置 | [H3 Prompt Enhancer T8](https://github.com/T8mars/comfyui-minimax-h3-prompt-enhancer-T8) |
+| CM_FloatToInt | [ComfyMath](https://github.com/evanspearman/ComfyMath) |
+| CR Prompt Text | [Comfyroll](https://github.com/Suzie1/ComfyUI_Comfyroll_CustomNodes) |
+
+以下节点全部是 **ComfyUI 核心内置**（`comfy_extras/`），**不要**为此多装插件：
 `MiniMaxH3ReferenceToVideo` / `MiniMaxH3AddGuide`（`nodes_minimax_h3.py`）、`TrimAudioDuration` / `VAEDecodeAudio`（`nodes_audio.py`）、`ComfySwitchNode`（`nodes_logic.py`）、`ResolutionSelector`（`nodes_resolution.py`）、`ManualSigmas` / `BasicScheduler` / `BasicGuider`（`nodes_custom_sampler.py`）、`ComfyMathExpression`（`nodes_math.py`）、`ImageAddNoise`（`nodes_images.py`）、`TextGenerate`（`nodes_replacements.py`）。
 
-> 教训（2026-12-05 用户纠正）：T8mars 的 audio / prompt-enhancer 插件、ComfyMath 插件**都不需要**——之前 grep 到这些节点名出现在它们的 tests/tools 里是**引用**不是注册，误判了。加载报红先更新 ComfyUI 核心（便携版跑 `update\update_comfyui.bat`）。
+> 教训（2026-12-05 用户纠正）：T8mars 的 audio / prompt-enhancer 插件、ComfyMath 插件**在默认两张图中都不需要**——之前 grep 到这些节点名出现在它们的 tests/tools 里是**引用**不是注册，误判了。加载报红先更新 ComfyUI 核心（便携版跑 `update\update_comfyui.bat`）。
 
 ⚠️ `taeh3.safetensors` 是 **TAE 快速 VAE**，放 `models/vae_approx/`（本机实测路径），**不是插件资源**；T8mars 插件只带了它的预览脚本，不影响工作流执行。
 

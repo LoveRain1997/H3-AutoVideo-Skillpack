@@ -19,7 +19,7 @@ from pathlib import Path
 OUTPUT_TYPES = {"SaveVideo", "SaveImage", "VHS_VideoCombine", "CreateVideo"}
 INPUT_SLOT_TYPES = {"LoadImage": "image", "LoadAudio": "audio",
                     "VHS_LoadVideo": "video", "LoadVideo": "video"}
-LORA_TYPES = {"LoraLoader", "LoraLoaderModelOnly", "Power Lora Loader"}
+LORA_TYPES = {"LoraLoader", "LoraLoaderModelOnly", "LoraLoaderBypassModelOnly", "Power Lora Loader"}
 SWITCH_TYPES = {"ComfySwitchNode"}
 GROW_PREFIX = ("ref_images.ref_image_", "ref_videos.ref_video_",
                "ref_audios.ref_audio_", "ref_video_audio_")
@@ -222,11 +222,159 @@ def render(r: dict) -> str:
     return "\n".join(L) + "\n"
 
 
+def intake(path, directory, output_node=None):
+    """Produce a local API candidate and schema-compatible evidence for the selected save node."""
+    from hashlib import sha256
+    import runpy
+    from capability_decision import _upstream, _lora_entries
+    from setup_comfyui import plugin_inventory
+
+    raw = path.read_bytes()
+    doc = json.loads(raw.decode("utf-8-sig"))
+    if not isinstance(doc, dict):
+        raise ValueError("需要 ComfyUI UI 或 API JSON 对象")
+    ui = isinstance(doc.get("nodes"), list)
+    if ui:
+        convert = runpy.run_path(str(Path(__file__).parent / "workflow-tools/ui_to_api.py"))["ui_to_api"]
+        graph, warnings = convert(doc)
+    else:
+        graph = doc.get("prompt", doc) if isinstance(doc.get("prompt"), dict) and "class_type" not in doc["prompt"] else doc
+        warnings = []
+    if not isinstance(graph, dict) or not graph or any(
+            not isinstance(n, dict) or not isinstance(n.get("class_type"), str)
+            or not isinstance(n.get("inputs"), dict) for n in graph.values()):
+        raise ValueError("需要 ComfyUI UI 或 API 工作流")
+    for nid, n in graph.items():
+        for field, value in n["inputs"].items():
+            if re.search(r"api_?key|password|secret|access_token|auth_token", field, re.I) and value:
+                raise ValueError(f"{nid}.{field} 含凭据，请清空后再导出")
+    outputs = [k for k, n in graph.items() if n["class_type"] in ("SaveVideo", "VHS_VideoCombine", "SaveWEBM")
+               and n["inputs"].get("save_output", True) is True]
+    if output_node is None and len(outputs) == 1:
+        output_node = outputs[0]
+    if output_node not in outputs:
+        raise ValueError(f"请选择唯一落盘节点 --output-node，可选 {outputs}")
+    active, unknown = _upstream(graph, output_node)
+    issues = []
+    if unknown:
+        issues.append(f"分支开关未解析 {unknown}")
+    if len(outputs) > 1:
+        issues.append("原图有多个保存节点，选择仅限定分析范围，提交前隔离非目标输出")
+    if ui and any(n.get("mode") == 2 for n in doc["nodes"]):
+        issues.append("UI 含禁用节点，请从 ComfyUI 导出 API 核实活动分支")
+    if any("[BROKEN REF]" in w for w in warnings):
+        issues.append("转换存在断链")
+    bindings, params, sources, edges, weights = {}, {}, {}, [], []
+    by_class = {}
+    for k in active:
+        n = graph[k]
+        by_class.setdefault(n["class_type"], []).append(k)
+        for field, value in n["inputs"].items():
+            if isinstance(value, list) and len(value) == 2 and isinstance(value[0], str) and type(value[1]) is int:
+                if value[0] in active:
+                    edges.append({"from": value[0], "slot": value[1], "to": k, "field": field})
+                elif value[0] not in graph:
+                    issues.append(f"{k}.{field} 引用缺失节点 {value[0]}")
+            if field in ("unet_name", "clip_name", "vae_name", "lora_name", "model_name", "local_model", "ckpt_name") and isinstance(value, str) and value:
+                weights.append({"node": k, "field": field, "file": value, "strength": n["inputs"].get("strength_model")})
+
+    def upstream_of(nodes):
+        return {nid for n in nodes for nid in _upstream(graph, n)[0]}
+
+    def unique(key, choices, scope):
+        matches = [(k, field) for kind, field in choices for k in by_class.get(kind, [])
+                   if k in scope and field in graph[k]["inputs"]
+                   and not isinstance(graph[k]["inputs"][field], (list, dict))]
+        if len(matches) == 1:
+            k, field = matches[0]
+            bindings[key] = {"node": k, "field": field}
+            return {"available": True, "node_id": k, "input_name": field, "class": graph[k]["class_type"]}
+        if len(matches) > 1:
+            issues.append(f"{key} 存在多个候选 {matches}，需明确选择")
+        return {"available": False}
+
+    cond = [k for k in active if graph[k]["class_type"] in (
+        "MiniMaxH3AudioConditioningT8", "MiniMaxH3ReferenceToVideo", "MiniMaxH3ImageToVideo")]
+    enhancers = by_class.get("MiniMaxH3PromptEnhancerT8", [])
+    prompt_nodes = [e["from"] for e in edges if e["to"] in cond and e["field"] == "prompt"]
+    scope = upstream_of(prompt_nodes)
+    sources["prompt"] = unique("prompt", [("CR Prompt Text", "prompt"), ("PrimitiveStringMultiline", "value"),
+                                            ("CLIPTextEncode", "text")], scope)
+    if not sources["prompt"]["available"]:
+        issues.append("未确定提示词入口，请沿实际条件链复核")
+    if enhancers:
+        issues.append("增强器会改写输入，须核实本地或远端模式，获取并审核最终提示词后再绑定生成")
+    images = by_class.get("LoadImage", [])
+    slots = []
+    for k in images:
+        consumers = [e for e in edges if e["from"] == k]
+        slots.append({"node": k, "field": "image", "consumers": consumers})
+        if graph[k]["inputs"].get("image") in (None, "", "None"):
+            issues.append(f"LoadImage {k} 为空，补图或同步摘除所有消费端的引用")
+    sources["image"] = {"available": bool(images), "slots": slots}
+    if len(images) == 1:
+        bindings["image_input"] = {"node": images[0], "field": "image"}
+    elif images:
+        issues.append("按参考职责为 image_input_slots 绑定真实文件名 match，禁止按节点排序分配")
+    sources["audio"] = unique("audio_input", [("LoadAudio", "audio")], active)
+    sources["audio"]["connections"] = [e for e in edges if e["from"] in by_class.get("LoadAudio", [])]
+    params["seed"] = unique("seed", [("RandomNoise", "noise_seed")], active)
+    length_nodes = [e["from"] for e in edges if e["to"] in cond and e["field"] == "length"]
+    seconds = [k for k in length_nodes if graph[k]["class_type"] == "ComfyMathExpression"
+               and re.search(r"\*\s*24\b", str(graph[k]["inputs"].get("expression")))]
+    params["duration"] = unique("seconds", [("PrimitiveFloat", "value")], upstream_of(seconds))
+    params["resolution"] = unique("aspect_ratio", [("ResolutionSelector", "aspect_ratio")], active)
+    unique("megapixels", [("ResolutionSelector", "megapixels")], active)
+    fps = graph[output_node]["inputs"].get("frame_rate")
+    params["fps"] = {"status": "fixed", "values": [int(fps)]} if type(fps) in (float, int) and fps == int(fps) else {"status": "unknown"}
+    bindings["video_output"] = {"node": output_node}
+    try:
+        loras = _lora_entries(graph, "comfyui", bindings)
+        if loras:
+            issues.append("需逐节点复核 LoRA 强度、权重和授权，不能按文件名去重")
+    except ValueError as exc:
+        issues.append(str(exc))
+        loras = None
+    encoded = json.dumps(graph, ensure_ascii=False, indent=2).encode()
+    report = {
+        "workflow": {"name": path.name, "format": "api_v1", "node_count": len(graph),
+                     "analysis_status": "blocked" if issues else "degraded",
+                     "sha256": sha256(encoded).hexdigest(), "source_sha256": sha256(raw).hexdigest(),
+                     "source_format": "ui" if ui else "api", "active_count": len(active)},
+        "inputs": sources, "parameters": params, "outputs": {"video": {"available": True,
+            "node_id": output_node, "class": graph[output_node]["class_type"], "output_type": "video"}},
+        "execution": {"submit": "POST /prompt", "status": "GET /history/{id}",
+                      "download": "GET /view", "upload": "POST /upload/image"},
+        "warnings": warnings, "review_required": issues, "video_map_draft": bindings,
+        "active_nodes": by_class, "connections": edges, "weights": weights, "lora_bindings": loras,
+        "plugin_candidates": [{"name": r["name"], "url": r["url"], "nodes": r["nodes"]}
+                              for r in plugin_inventory(None, set(by_class))],
+        "platform_verified": False}
+    directory.mkdir(parents=True, exist_ok=False)
+    (directory / "workflow.api.json").write_bytes(encoded)
+    (directory / "workflow-analysis.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8")
+    return report
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("workflow")
     ap.add_argument("--out", help="write markdown draft here (default stdout)")
+    ap.add_argument("--intake", type=Path, help="在新目录写 API 候选与 workflow-analysis.json，禁止直接提交")
+    ap.add_argument("--output-node", help="多输出时选择实际落盘节点")
     a = ap.parse_args()
+    if a.intake:
+        if a.out:
+            ap.error("--intake 与旧版 --out 分开使用")
+        try:
+            report = intake(Path(a.workflow), a.intake, a.output_node)
+        except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as exc:
+            ap.error(str(exc))
+        print(json.dumps({"workflow": report["workflow"], "review_required": report["review_required"],
+                          "warnings": report["warnings"]}, ensure_ascii=False, indent=2))
+        return 0
+    if a.output_node:
+        ap.error("--output-node 需配合 --intake")
     doc = json.loads(Path(a.workflow).read_text(encoding="utf-8"))
     r = analyze_ui(doc) if "nodes" in doc else analyze_api(doc)
     md = render(r)

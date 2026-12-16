@@ -57,8 +57,8 @@
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
-      "bytes": 13130,
-      "sha256": "62ba5f0e711a6247b6df11ce27bef666829a142da52eb933e48e1d5d75a5abd5"
+      "bytes": 13731,
+      "sha256": "7b1372ea4d0faebe9da68d5d7cb8b22dfb4874197da6106c46b82b73633415ee"
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
@@ -122,8 +122,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 9886,
-      "sha256": "f7ebe9b69791997650be7e4c1887cca20c5486e4698e250f339c5961837c0880"
+      "bytes": 10142,
+      "sha256": "341e0a28aa001184364cc42ede6e88fc3a94c399b11f5359ac287b829089db08"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 33865,
-      "sha256": "d86d289f8b1ee5eb37f2a64454e3fca91a3cee3e22a70f78d8116a005c8e2c79"
+      "bytes": 35744,
+      "sha256": "be2c2174c1e0922137999bc3af34a2cb4a5499d56c0113ff2133a6a46270d82d"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -832,8 +832,8 @@
     },
     {
       "path": "profiles/workflows/cf.h3.ref2va.standard.json",
-      "bytes": 3412,
-      "sha256": "b61c9eae3821ab8ff673d1f26e1868ba61d111fce8a01462f76717f00bd66a9b"
+      "bytes": 3413,
+      "sha256": "4b4c1ba8fb6b813cb9412ff882145379deaad2420c855a46c57eaaae551ace4c"
     },
     {
       "path": "profiles/workflows/tela.h3.ref2va.json",
@@ -1392,8 +1392,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 45407,
-      "sha256": "91f6a41336b9f634a40857de43bc2605a7579e651cacd902eabcdb5e1002ec03"
+      "bytes": 45938,
+      "sha256": "919e2df42f4e45c5e83f73098d920016cac9c4b2b6df6274747f9c51fc6ab834"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 115516,
-      "sha256": "686a338d336da24907d7f7f51bfd43ccdb2b972c46f97c58bb66090a2bed98a8"
+      "bytes": 118511,
+      "sha256": "dc9d279b2d204737efb623e830e0b5bdc5debd7202e24baea6ecff424ae546ea"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1677,8 +1677,8 @@
     },
     {
       "path": "skills/cf-workflow-analyzer/SKILL.md",
-      "bytes": 5726,
-      "sha256": "e49dace736e9e212de795623ff35bf3cf5ceeb93f8d52ec450e61a82af9701be"
+      "bytes": 6080,
+      "sha256": "2f5c3da393297dd7fd6c44034c8d527f495c7ea9184405311d2b0b60e8eaf9ae"
     },
     {
       "path": "skills/cf-workflow-analyzer/references/api-execution-protocol.md",
@@ -2127,8 +2127,8 @@
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
-      "bytes": 9398,
-      "sha256": "d0d1387bf0e16a41f40a66db8a0ea0119dfb3a183f69eb0f91575a906ce6449a"
+      "bytes": 9752,
+      "sha256": "f46dd820c22ce8d255882d70b675d9435ab22f3c6b2e842df46b500b7faf5638"
     },
     {
       "path": "templates/H3AutoVideo.bat.template",
@@ -2257,8 +2257,8 @@
     },
     {
       "path": "tools/analyze_workflow.py",
-      "bytes": 10726,
-      "sha256": "2131e7d55934b7bd8bab18d9b5df9d4cd849441479cbe1f44b7de3e1e03dcd1b"
+      "bytes": 19730,
+      "sha256": "e1c3f60239e026c6ab582f92c6f8648bd04e1d0108074c3c73193f63da3a8a5f"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2327,8 +2327,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 57095,
-      "sha256": "fb1e58ff014a380596449a45606cfb986a1d6b2e4b690a6f1401191f99c2406d"
+      "bytes": 57124,
+      "sha256": "30090d6452249f003741e0b482da4919ad87c63bcf2bc39d9d2e1f6ff3d528d7"
     },
     {
       "path": "tools/capability_engine.py",
@@ -2372,8 +2372,8 @@
     },
     {
       "path": "tools/describe_generation.py",
-      "bytes": 15879,
-      "sha256": "96a4d05f61b8bea901e40b82858a82ab0c11e1a8e8e1e174a7c489227f7da714"
+      "bytes": 15935,
+      "sha256": "e823c8fe859b3ea968f6f1c0faf198e679f3b9f67154b662fd3dc58a6a58c1a9"
     },
     {
       "path": "tools/director_capability_match.py",
@@ -2942,8 +2942,8 @@
     },
     {
       "path": "tools/parameter_catalog.py",
-      "bytes": 31148,
-      "sha256": "bb240cdab4945254992883aab61d6e26d44b5e20a0c1b2faff852787acd871a7"
+      "bytes": 31305,
+      "sha256": "1766e54891d82a8d56635cd0ffad6661e937f3b22a571536abd013f59b2924cb"
     },
     {
       "path": "tools/parameter_ledger.py",
@@ -3007,13 +3007,13 @@
     },
     {
       "path": "tools/sanitize_workflow.py",
-      "bytes": 15618,
-      "sha256": "4febc766e933ada2bb4378f74e37cdee6cb123f9adb0741a83927bf99b6c39db"
+      "bytes": 15647,
+      "sha256": "158f89115dd4181b863cc695898d296b4c97aa1b6cb13bca93992ac8969584b4"
     },
     {
       "path": "tools/setup_comfyui.py",
-      "bytes": 34124,
-      "sha256": "c64fa8d7f95f667a300bc04cd0145e98115aef81a437a20e6c92f4a9a76973ef"
+      "bytes": 35400,
+      "sha256": "4d908c461e62971c29a2883f81ca2f9d885a4d89a68349bd61dfb45941ba1594"
     },
     {
       "path": "tools/setup_tela.py",
@@ -3082,8 +3082,8 @@
     },
     {
       "path": "tools/verify_workflow_inputs.py",
-      "bytes": 38425,
-      "sha256": "6c376e86fb74227ac60c06b1c6477f518c78b47e91fb5f07ea730416428a1cb8"
+      "bytes": 38484,
+      "sha256": "92a72ed94d7e37705c17e8b812e28bc4c7d45b60980d0adcea21e005b881abea"
     },
     {
       "path": "tools/voice_profile_hash.py",
@@ -3092,8 +3092,8 @@
     },
     {
       "path": "tools/workflow-tools/ui_to_api.py",
-      "bytes": 15682,
-      "sha256": "4ade7400b8d2c1f230f521e29d30e1b6a194111c08199cb79b03027874a73cc0"
+      "bytes": 15678,
+      "sha256": "69f21df7d815a1814475c2039a82268d2f6a461c2e701a79b039a97119a9a6aa"
     },
     {
       "path": "tools/workflow_profile.py",

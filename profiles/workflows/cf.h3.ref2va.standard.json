@@ -53,7 +53,7 @@
         "required": true,
         "binding": {
           "node_id": "138",
-          "field": "text",
+          "field": "value",
           "expected_artifact_sha256": "ff3e5831323de5e2ec7874c98b394d0b1500daf8b8a27f76d87b9ce68ec9fb75"
         }
       },

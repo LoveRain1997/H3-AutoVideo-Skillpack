@@ -34,7 +34,7 @@ POSIX_PATH = re.compile(r"(?<![\w:/])/(?:Users|home|mnt|Volumes|opt|root|data)/[
 PATH_RULES = ((WIN_PATH, "windows_path"), (UNC_PATH, "unc_path"), (POSIX_PATH, "posix_path"))
 
 POWER_LOADER = "Power Lora Loader (rgthree)"
-NATIVE_LORAS = ("LoraLoader", "LoraLoaderModelOnly")
+NATIVE_LORAS = ("LoraLoader", "LoraLoaderModelOnly", "LoraLoaderBypassModelOnly")
 # LoraManager 全家族：凡是能带 `loras` 列表或 `text` LoRA 语法的都算
 LM_CLASSES = (lp.LM_LOADER, lp.LM_STACKER, lp.LM_WAN_SELECT,
               lp.LM_TEXT_LOADER, lp.LM_WAN_TEXT,
