@@ -146,3 +146,5 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - 外部 ComfyUI 视频工作流接入。h3av workflow 复用 analyze_workflow、UI 转换器、活动分支解析与现有 Schema。按类名增补四个可选插件，保留四个默认插件。识别原生 LoraLoaderBypassModelOnly 并核对实际强度。默认图、模拟多输出与 T8 路径加入离线回归。本机外部 68 节点 UI 转换为 59 节点 API，验证静态图、三图按文件名绑定及 12 个 LoRA 加载点。仍缺素材、权重和授权，未提交推理。工作流与样片原件不随包。
 
 - 取消数字人接入。撤回该图专用依赖登记和识别，保留通用 CF 静态分析。外部提示词改写插件不进入安装、工作流导入和能力编译流程。
+
+- Windows H3 Studio 0.1 只读原型（68ecf70 基线）。apps/studio 使用 Rust、Slint 软件渲染和 windows-rs 原生目录对话框，按需查询 project list、inspect 和 params show。tools/describe_generation.py 复用 Runner 估算预览尺寸，scripts/h3av.py 将 Rust 源码和锁文件纳入文本指纹规范化。USAGE.md 记录构建和使用。Windows x64 运行 apps/studio/build.ps1，Rust 三项测试通过。150% 缩放下用本机五段工程验证分段、提示词、改画幅与像素预算、还原及取消文件夹选择，前后 project.json SHA256 一致。一次本地测量从启动进程到主窗口句柄约 79 ms，载入后静置工作集约 30.9 MiB、专用内存约 13.2 MiB，不含短时 Python 子进程。未测启动峰值、显存或大工程性能。程序依赖本地 Skillpack 和 Python，无写回、生成和常驻服务，未启动模型。Git 仅提交源码与锁文件。

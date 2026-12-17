@@ -140,6 +140,14 @@ def resolve_launch(root: Path, config=None, run_args=()):
         plan = runner.resolve_execution_plan(project, policy, args)
     except (RuntimeError, KeyError, TypeError, AttributeError) as exc:
         raise ValueError(f"无法解析启动方案：{exc}") from exc
+    # Same geometry as the Runner. Workflow overrides and final encoders can differ.
+    values = {k: item["value"] for k, item in plan["settings"].items()}
+    try:
+        size = runner.resolve_size(values, values.get("align") or 16)
+    except (TypeError, ValueError, ArithmeticError):
+        size = None
+    if size:
+        plan["estimated_size"] = {"width": size[0], "height": size[1]}
     plan["warnings"] = warnings
     return project, policy, plan
 
