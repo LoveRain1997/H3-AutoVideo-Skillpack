@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 584,
+  "file_count": 586,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -42,8 +42,8 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 1293,
-      "sha256": "5edfdc82e10e2126494aa3694104daec2bc4f91fbcb43561a7fff6cee6893965"
+      "bytes": 1371,
+      "sha256": "a864f2f70b412cd7ed891035a0f0f3e7f74a3f57f0df32956e2b4a3fe661713b"
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
@@ -54,6 +54,11 @@
       "path": "AGENT_START_HERE.md",
       "bytes": 925,
       "sha256": "7dd46bfcf49a9a8786fe611632e4f6e56284e4e883a77d91146af6303cb63492"
+    },
+    {
+      "path": "CLAUDE.md",
+      "bytes": 11,
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -79,6 +84,11 @@
       "path": "GALGAME_MODE.md",
       "bytes": 14715,
       "sha256": "6856850aba524ecf44ca6ffa23aa779ad9a5a885c9b513465d9ace4348cf2637"
+    },
+    {
+      "path": "GEMINI.md",
+      "bytes": 13,
+      "sha256": "42fbbc9d55ee0d149c90e4bf93abe8b7278a5482b232be6f5bfc59cc0465e694"
     },
     {
       "path": "IMAGE_GEN.md",
@@ -107,8 +117,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 28342,
-      "sha256": "7404d292131beb6973483f7a46e687f2c2060a7f7b25621c0f04f123585daeca"
+      "bytes": 28531,
+      "sha256": "bd00ec5bdf58becaaccf489906dd5697fa908e4e37454c94b89711ffdb141d52"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -882,8 +892,8 @@
     },
     {
       "path": "references/HOST_ADAPTERS.md",
-      "bytes": 4575,
-      "sha256": "0444c734e9ba198ef19adf316d15e57aab9fc81d22eac55279503d3ae2af3bc5"
+      "bytes": 6709,
+      "sha256": "3a0096c48fb9129c97d41a5511e0c47b72b3afa907aa9315552d75308065ce40"
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
@@ -1447,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 130533,
-      "sha256": "3311b3c73af474a489e863f6d07dff04ef7f1690a7dc52c38e9df5610c9a7e30"
+      "bytes": 135662,
+      "sha256": "53384532dd922cc3dae8960ba01518eca795f4cb68877945047b95ba62965d54"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2042,8 +2052,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 18536,
-      "sha256": "ec229196a22d3efcb8b5ab43a3d08b0a9ef5b57ae50c6b4f5a5593ec09b393fe"
+      "bytes": 20235,
+      "sha256": "ed8ce4eb37d0d7ef0e38d56eb38a6132726efa27e6e0e1e849c757eb57901cd0"
     },
     {
       "path": "tests/test_private_library.py",
