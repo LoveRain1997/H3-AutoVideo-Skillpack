@@ -42,4 +42,4 @@ V4：正面站立图不适配；先在时间轴 0.00–0.01s 建立远距高位�
     Face first. No fused hands, sleeve-covered palms, prolonged eye closure,
     eye-level ending, waist-up ending or redesign of person or environment.
 
-When a suitable first frame exists, reuse it instead of rebuilding; complex geometry can use the formal entry preparation route. For longer video, integrate the motion chain within the planned duration; do not stretch by uniformly slowing. See references/entry-preparation.md. 
+This is an opening-motion example, not a mandatory intro for every generated segment. When used later, adapt the first visible pose, distance and movement phase to the preceding handoff; do not reset to the crossed-leg overhead pose unless an intentional cut justifies it. When a suitable first frame exists, reuse it instead of rebuilding; complex geometry can use the formal entry preparation route. For longer video, integrate the motion chain within the planned duration; do not stretch by uniformly slowing. See references/entry-preparation.md. 

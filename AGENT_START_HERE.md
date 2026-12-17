@@ -1,6 +1,6 @@
 # H3 AutoVideo 兼容入口
 
-舞蹈、短剧的每个生成起点须先作首帧准备决策，见 [首帧准备合同](references/entry-preparation.md)。缺项由现有 design check 点名；不强制每段额外生图。
+舞蹈、短剧的每个生成起点须先作首帧准备决策，见 [首帧准备合同](references/entry-preparation.md)。缺项由现有 design check 点名；不强制每段重新构图或生图；全片开场可重点设计，后续优先承接。后续非继承策略须记录跨段权衡 `boundary_tradeoff`，不得使动作或剧情割裂。
 
 
 首次进入请读根 [SKILL.md](SKILL.md)。已经读取根 Skill 时直接按当前任务继续。已有视频工程从 `python scripts/h3av.py inspect --project P` 恢复。仅查看在此结束。

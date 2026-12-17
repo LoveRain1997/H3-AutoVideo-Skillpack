@@ -158,10 +158,47 @@
                     "target_state_sha256": {
                       "type": "string",
                       "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "boundary_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
                     }
                   }
                 }
               }
+            },
+            "boundary_tradeoff": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "previous_job",
+                "intent",
+                "preserve",
+                "change"
+              ],
+              "properties": {
+                "previous_job": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "intent": {
+                  "enum": [
+                    "preserve_motion",
+                    "match_cut",
+                    "new_angle",
+                    "intentional_discontinuity"
+                  ]
+                },
+                "preserve": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "change": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "description": "后续非继承策略的跨段权衡；引用母稿实际紧邻生成单位，保留与改变的状态由导演语义审查。"
             }
           },
           "allOf": [

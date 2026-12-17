@@ -5,7 +5,7 @@ description: Direct an established story into a complete episode, authoritative 
 
 # 短剧导演
 
-**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
+**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。开场/新场/新观察角度可按需设计特别首帧；后续优先从 Scene 时钟、blocking.state_timeline、handoff_in/out 和 continuity_mode 继承。换机位或反应镜头不能重置姿态、眼睛、道具、位置、视线、对白进度和表演状态。同镜头续接允许重构或派生目标首帧用于还原接缝，但不能重新入戏；后续非继承策略记录 boundary_tradeoff。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
 
 
 ## 阶段执行卡
