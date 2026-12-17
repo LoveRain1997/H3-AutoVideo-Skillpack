@@ -51,7 +51,6 @@ ROUTE_INPUTS = {
         "prompts": "prompts/job{index:02d}.md",
         "director_plan": "task/drama/drama-plan.json",
         "episode_master": "task/episode-master.md",
-        "storyboard": "task/storyboard.json",
     },
     "motion_transfer": {
         "prompts": "prompts/seg{index:02d}.md",

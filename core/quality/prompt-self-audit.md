@@ -51,6 +51,9 @@ For every shot, determine:
 Check over-the-shoulder, rear-facing, profile, frontal, cropped and overhead compositions against the actual subject identities.
 Do not confuse character movement with camera movement. A locked camera may observe a moving character. Do not flag an OTS shot merely because another character's face is visible.
 
+2A. Camera and Edit Intent — design versus compilation
+Review the actual Shot timeline independently of the Job/Segment windows. Ask what information, relationship, performance or rhythm would be lost if a shot were omitted or the previous view continued. Repetition may be deliberate; no shot counts, movement quotas or compulsory variety. Compare actual shot IDs and timed events with exact prompt passages: viewpoint, framing, focal target, foreground/occlusion, trigger, path and final composition. Generic interchangeable design goes back to the plan; specific design flattened into a generic prompt goes back to compilation. Locate the concrete evidence and repair source. Faithful compilation of weak design is not proof of good directing. Separate lost requirements or semantic contradictions (G2/G3 FIX/BLOCK) from optional artistic advice.
+
 3. Character Spatial Consistency
 Track each character independently. For each time interval, identify:
   - World position relative to scene landmarks.
@@ -228,6 +231,8 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 ### 4.1 实际审核证据
 
 v2 不要求另附步骤台账，不以任意一条 DONE 或文件读取记录代替真实审核。已有 G1/G2/G3 正文承担实际证据：
+
+全片提示词已完成时，可使用 `h3av review audit --project P --reviewer-command codex` 或明确授权的 stdin/stdout JSON 评审适配器，一次独立进程读取当前全部设计及提示词，返回 G2/G3 和艺术建议，写原有 prompt-audit.md / art-review.md / review-request.md。主窗口须先登记与当前 basis_sha256 一致的 G1；程序不代签。宿主原生独立会话仍有效。没有真实调用、证据不全或上下文不足如实 NOT_RUN/PARTIAL/UNVERIFIED。CLI 可核实进程返回和前后输入哈希，不证明模型理解或外部适配器真正独立；不签发成片回执，不自动执行模型生成。
 
 - G1：实际母稿、时间轴、参考权责、当前写作范围及尚未解决的设计问题。涉及心理活动时核对是否无声/有声、说话身份、听觉权责、可见行为和后续知情状态已设计；无声戏不强制台词。短剧使用共享摄影执行卡；核对 Scene 持续状态、每个动作的持久变化、世界坐标与镜头坐标、固定机位理由和物理位置、Job 切分及状态锚点。单镜或合并 Job 是候选，不强制。
 - G2：实际独立审核的每批提示词路径、具体问题、设计或专业原文依据、修复位置和复核结果。只检查了部分文件就如实标 PARTIAL；没有实际独立调用就标 NOT_RUN。

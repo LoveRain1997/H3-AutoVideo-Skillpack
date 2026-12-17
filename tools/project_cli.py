@@ -2498,6 +2498,12 @@ def cmd_task_next(args, project: Path) -> int:
     if route in ("dance", "drama", "motion_transfer") and stage in ("prompts", "capability", "build", "preflight"):
         doc["commands"]["audit_basis"] = f'{command} audit-basis --project {qproject}'
         doc["audit_basis_note"] = "实际独立审核前后核对同一输入快照；设计或提示词改变后重审，不直接刷新哈希。"
+        doc["independent_review"] = {
+            "command": f'{command} review audit --project {qproject} --reviewer-command codex',
+            "alternative": "使用宿主真实独立会话读取当前设计原文和全部适用提示词；未调用则 NOT_RUN。",
+            "note": "示例只在已授权并可用的评审宿主上执行；可替换为明确授权的适配器。"
+                    "评审不改提示词；G1 由主窗口负责，不签发成片回执。"
+        }
     if stage in ("design", "prompts", "build", "preflight"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
     if doc["action"] == "CONFIRM_ENGINE":

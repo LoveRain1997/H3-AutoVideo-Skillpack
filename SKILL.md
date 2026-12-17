@@ -65,7 +65,7 @@ reading verify --project P --stage design
 
 ## 质量与证据
 
-提示词写作前做 G1 设计检查，逐批做独立 G2，最后做全片 G3。按 `core/quality/prompt-self-audit.md`、`core/quality/h3-prompt-integrity.md` 与 `core/quality/director-sovereignty.md` 执行。
+提示词写作前做 G1 设计检查，逐批做独立 G2，最后做全片 G3。全片短任务可按 task next 的 independent_review 用已授权独立进程 `review audit` 一次审完；宿主原生独立会话同样有效。主窗口不代签，评审不改提示词，文字审核不签成片回执。按 `core/quality/prompt-self-audit.md`、`core/quality/h3-prompt-integrity.md` 与 `core/quality/director-sovereignty.md` 执行。
 按 `templates/prompt-audit.template.md` 写 task/prompt-audit.md，绑定当前提示词集合摘要与应用位置。BLOCK/FIX 先修复再复核。未执行、部分完成、未验证或明确豁免，分别记录 NOT_RUN、PARTIAL、UNVERIFIED、WAIVED。
 运行 `check --project P --stage prompts`。任何阶段失败，按返回的文件与错误码修复并复查。不得以格式成功替代阶段通过。
 艺术质量由独立语义审核与用户裁决。仅凭文件存在、节点名或审查分数不能证明实际视觉效果。

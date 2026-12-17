@@ -722,6 +722,14 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                     "(NOT_RUN/PARTIAL/UNVERIFIED/WAIVED are honest draft states, not PASS)",
                     f"E_PROMPT_AUDIT_{label}_NOT_PASS", error=True)
 
+    if root is not None and (field_value("评审调用") or field_value("评审请求 SHA256")):
+        recorded_request = field_value("评审请求 SHA256")
+        request = ccr.safe_read(root, "task/review-request.md")
+        if (not recorded_request or not request.get("ok") or
+                hashlib.sha256(request["data"]).hexdigest() != recorded_request.strip().lower()):
+            res.add("prompt_audit", "STALE", "independent review request missing or changed",
+                    "E_PROMPT_AUDIT_REQUEST_MISMATCH", error=True)
+
     if "Final Recheck" not in text:
         res.add("prompt_audit", "PRESENT",
                 "no Final Recheck section; PASS must still be justified by audit evidence",
