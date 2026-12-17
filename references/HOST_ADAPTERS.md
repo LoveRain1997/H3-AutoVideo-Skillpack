@@ -6,7 +6,25 @@
 
 宿主只需发现唯一根 SKILL.md。DSH 的根与各子 Skill 都有 SKILLPACK_ROOT，子 Skill 本地 references 随卡片安装，仅用于宿主方便打开；脚本、schema、跨 Skill 引用与最新原文统一以完整源仓库为权威。Windows/Shell 入口共用 `python scripts/h3av.py install-dsh`，显式安装才写宿主目录；预检所有目标文件，有任何冲突则不复制本批并返回非零。旧卡片与用户修改无法可靠区分时保留旧文件，用户核对后移到 skills 目录外的备份再重跑；不自动覆盖、不删文件、不下载。没有 Hook 时直接使用同一 CLI。
 
-视频工程先 inspect。新工程从 intake 开始，使用 reading plan 获取 current，逐文件调用 reading page，将返回的 text 交给当前模型。每页保留原路径、阶段和 next_cursor；继续时不重复传起止行。宿主截断 JSON 时缩小 max-bytes，重取同一页。游标过期时重新定位文件。主机可以自行按需查询 on_demand，不预取 deferred 或 excluded。各阶段登记 open --stage，恢复时 verify --stage，再以实际交付物检查决定能否继续。v1 工程沿用原接口，迁移及回退由用户明确选择。
+视频工程先 inspect。新工程从 intake 开始，使用 task next --json 自动获取 stage_context，按 continue_command 续读当前核心原文；按需使用 reading plan/page，将返回的 text 交给当前模型。每页保留原路径、阶段和 next_cursor；继续时不重复传起止行。宿主截断 JSON 时缩小 max-bytes，重取同一页。游标过期时重新定位文件。主机可以自行按需查询 on_demand，不预取 deferred 或 excluded。各阶段 reading open --stage 默认提供有界正文并登记来源，恢复时 task next 重算实际合同，再决定能否继续。旧全文回执退役，按当前来源合同重新登记。
+
+## 原生项目入口（P4）
+
+在完整源仓库工作时，Codex/Cursor 使用 AGENTS.md，Claude Code 使用 CLAUDE.md 导入 AGENTS.md，Gemini CLI 使用 GEMINI.md 导入 AGENTS.md。入口只负责启动、恢复和权限边界；根 SKILL.md、task next 和实际合同才是创作及执行权威。没有复制导演知识，没有全局常驻长文。宿主原生指令属于上下文，不是硬性执行门禁。
+
+外部工作区（用户工程目录或其已授权上级）可显式建立一份轻量导航桥：
+
+```bash
+python scripts/h3av.py host status --host codex --workspace P
+python scripts/h3av.py host attach --host codex --workspace P
+python scripts/h3av.py host attach --host codex --workspace P --apply
+```
+
+host 取 codex / cursor / claude / gemini / generic；Codex 与 Cursor 共用 AGENTS.md，避免重复注入，Claude/Gemini 各用原生项目上下文文件。status 和默认 attach 仅预览；--apply 只独占创建缺失入口，不改既有文件。CONFLICT 返回建议正文供用户手工合并，禁止自动覆盖或删除。入口含当前本地根路径，机器迁移后重新检查；本地路径不要提交到共享仓库。已在源仓库则使用版本化入口，不写入本机路径。关闭/移除入口由用户决定。没有 Shell 的普通模型可由宿主将同一入口和实际阶段正文交给模型，不能假装执行 CLI。
+
+验证宿主接入：重启或重新加载当前工作区，在新会话提出实际 H3 任务，观察是否读取唯一根 SKILL.md，是否调用 task next 并处理 PARTIAL；检查无关任务不触发 H3。文件存在或 host status PRESENT 不证明宿主真实加载。宿主无权限访问外部源仓库时，须显式授权；不自动扩大权限。
+
+参考官方文档：[Codex AGENTS.md](https://developers.openai.com/codex/guides/agents-md)、[Claude Code memory](https://code.claude.com/docs/en/memory)、[Cursor Rules](https://cursor.com/docs/rules)、[Gemini CLI project context](https://geminicli.com/docs/cli/gemini-md/)。
 
 ## 五个通用事件（Core 定义，宿主只映射）
 

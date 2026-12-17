@@ -80,7 +80,7 @@ Python 的最低版本与兼容范围请以 `python scripts/h3av.py compat` 的�
 
 | AI 宿主 | 使用方法 |
 | --- | --- |
-| Codex / Claude Code / Cursor 等 | 打开或授权访问完整仓库，使用上面的启动指令；按宿主能力启用终端及文件访问 |
+| Codex / Claude Code / Cursor / Gemini CLI | 打开完整仓库时使用原生项目入口；独立工程可用 `python scripts/h3av.py host attach --host codex --workspace P` 预览，确认后加 `--apply` 创建轻量导航桥（host 可换为 claude/cursor/gemini）。既有入口不覆盖，仍需授权源仓库与终端访问 |
 | DeepSeek Harness（DSH） | 可选运行根目录 `install_dsh_skill.bat`（Windows）或 `bash install_dsh_skill.sh`（Shell），重启 DSH；安装核心卡片和子 Skill references，仍需保留完整源仓库；遇到冲突保留原文件并返回失败，核对旧副本后重装 |
 | 普通聊天 AI | 提供所需规则与素材，只进行其实际能完成的分析或创作；本地执行由另一个具备权限的环境负责 |
 

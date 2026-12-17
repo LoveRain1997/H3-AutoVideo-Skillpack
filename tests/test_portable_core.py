@@ -357,5 +357,34 @@ class TestAuditBasis(unittest.TestCase):
                 self.assertIn("E_PROMPT_AUDIT_BASIS_MISMATCH", [row["code"] for row in res.errors])
 
 
+class TestHostEntry(unittest.TestCase):
+    def test_preview_attach_and_conflict_preserve_user_entry(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            home = root / "home"
+            workspace = root / "project"
+            workspace.mkdir()
+            for host, filename in (("codex", "AGENTS.md"), ("claude", "CLAUDE.md"),
+                                   ("gemini", "GEMINI.md")):
+                args = ("host", "attach", "--host", host, "--workspace", str(workspace))
+                p = run(home, *args)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertEqual(json.loads(p.stdout)["status"], "MISSING")
+                target = workspace / filename
+                self.assertFalse(target.exists())
+                p = run(home, *args, "--apply")
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertEqual(json.loads(p.stdout)["status"], "CREATED")
+                self.assertIn(str(REPO.resolve()), target.read_text(encoding="utf-8"))
+                self.assertEqual(json.loads(run(home, *args, "--apply").stdout)["status"], "PRESENT")
+                target.write_text("User project rules", encoding="utf-8")
+                p = run(home, *args, "--apply")
+                self.assertEqual(p.returncode, 1)
+                self.assertEqual(json.loads(p.stdout)["status"], "CONFLICT")
+                self.assertEqual(target.read_text(encoding="utf-8"), "User project rules")
+            self.assertEqual(json.loads(run(home, "host", "status", "--host", "cursor",
+                                           "--workspace", str(workspace)).stdout)["status"], "CONFLICT")
+
+
 if __name__ == "__main__":
     unittest.main()

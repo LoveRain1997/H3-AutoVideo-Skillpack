@@ -1043,6 +1043,88 @@ def cmd_install_dsh(a) -> int:
     return 0
 
 
+HOST_ENTRY_FILES = {"codex": "AGENTS.md", "cursor": "AGENTS.md",
+                    "claude": "CLAUDE.md", "gemini": "GEMINI.md",
+                    "generic": "AGENTS.md"}
+
+
+def host_entry_text(repo: Path) -> str:
+    # This is a navigation bridge, not a copy of the Skill or a new root.
+    root = str(repo.resolve())
+    return (
+        "# H3 AutoVideo workspace entry\n\n"
+        "For H3 creative, prompt, or video generation tasks only, use the one "
+        "authoritative H3 AutoVideo Skillpack at the local path below. "
+        "Unrelated tasks follow the workspace's own instructions.\n\n"
+        "Skillpack root (literal filesystem path):\n"
+        + root + "\n\n"
+        "Read its AGENTS.md and SKILL.md; never substitute a cached copy. "
+        "Use scripts/h3av.py from that exact root with the workspace/project path "
+        "as a separate argument. Existing projects: inspect first; for creative work "
+        "or recovery use task next PROJECT --json and read stage_context, continue_command "
+        "and repair_context. For new projects follow the root Skill intake. "
+        "Read only the relevant stage and specialist details. Do not bypass "
+        "checks, invent review evidence, or launch generation without user authorization. "
+        "If the source is inaccessible, report it and request access; do not invent "
+        "its contents or search for an alternate stale installation.\n"
+    )
+
+
+def cmd_host(a) -> int:
+    """Explicit workspace-local bridge; never overwrite or change global settings."""
+    try:
+        workspace = Path(a.workspace).resolve(strict=True)
+        if not workspace.is_dir():
+            raise ValueError("workspace must be an existing directory")
+        repo = REPO.resolve()
+        if not (repo / "SKILL.md").is_file() or not (repo / "AGENTS.md").is_file():
+            raise ValueError("authoritative Skillpack root unavailable")
+        if "\n" in str(repo) or "\r" in str(repo):
+            raise ValueError("unsupported newline in Skillpack path")
+        rel = HOST_ENTRY_FILES[a.host]
+        target = workspace / rel
+        if target.is_symlink():
+            raise ValueError(f"refuse symlink: {target}")
+        text = host_entry_text(repo)
+        # The source repository already ships native project entries. Never
+        # embed machine-specific paths in the official checkout.
+        inside_repo = workspace == repo or repo in workspace.parents
+        if inside_repo and workspace != repo:
+            raise ValueError("choose the Skillpack root or an external project workspace")
+        if workspace == repo:
+            status = "SOURCE_NATIVE" if target.is_file() else "SOURCE_ENTRY_MISSING"
+            result = {"status": status, "host": a.host, "workspace": str(workspace),
+                      "entry": str(target), "skillpack_root": str(repo),
+                      "note": "Source checkout uses its versioned project entry; no writes."}
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if status == "SOURCE_NATIVE" else 1
+        if target.exists():
+            if not target.is_file() or target.read_text(encoding="utf-8") != text:
+                status = "CONFLICT"
+            else:
+                status = "PRESENT"
+        else:
+            status = "MISSING"
+        if a.host_cmd == "attach" and a.apply and status == "MISSING":
+            # Exclusive create protects any file introduced after preflight.
+            with target.open("x", encoding="utf-8", newline="\n") as out:
+                out.write(text)
+            status = "CREATED"
+        result = {"status": status, "host": a.host, "workspace": str(workspace),
+                  "entry": str(target), "skillpack_root": str(repo),
+                  "entry_text": text,
+                  "note": ("Existing entry kept intact; manually merge the suggested navigation if appropriate."
+                           if status == "CONFLICT" else
+                           "Project context only; restart/reload host and verify access. "
+                           "Presence does not prove the host loaded or followed it. "
+                           "No global configuration, hooks, permissions or generation changed.")}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 1 if status == "CONFLICT" else 0
+    except (OSError, ValueError) as exc:
+        print(json.dumps({"status": "NOT_RUN", "reason": str(exc)}, ensure_ascii=False))
+        return 3
+
+
 def cmd_skill_source(a) -> int:
     srcs = skill_sources()
     for i, s in enumerate(srcs):
@@ -2373,6 +2455,15 @@ def main() -> int:
     man.add_argument("--check", action="store_true",
                      help="只报告清单与工作树的差异（CI 用）；默认直接对齐并写回")
     sub.add_parser("test", help="轻量离线 CLI 冒烟；不运行引擎或 AI")
+    host = sub.add_parser("host", help="workspace-local host entry status or explicit attach")
+    hostsub = host.add_subparsers(dest="host_cmd", required=True)
+    for name in ("status", "attach"):
+        h = hostsub.add_parser(name)
+        h.add_argument("--host", choices=tuple(HOST_ENTRY_FILES), required=True)
+        h.add_argument("--workspace", required=True, help="existing project workspace directory")
+        if name == "attach":
+            h.add_argument("--apply", action="store_true", help="explicitly create missing entry; default preview")
+        h.set_defaults(apply=False)
     sub.add_parser("skill-source")
     sub.add_parser("install-dsh", help="explicitly install DSH cards and local references without overwriting user files")
     up = sub.add_parser("update"); up.add_argument("--check", action="store_true")
@@ -2557,6 +2648,7 @@ def main() -> int:
     if a.cmd == "doctor": return cmd_doctor(a)
     if a.cmd == "manifest": return cmd_manifest(a)
     if a.cmd == "test": return cmd_test(a)
+    if a.cmd == "host": return cmd_host(a)
     if a.cmd == "skill-source": return cmd_skill_source(a)
     if a.cmd == "install-dsh": return cmd_install_dsh(a)
     if a.cmd == "update": return cmd_update(a)
