@@ -201,7 +201,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 |---|---|
 | summary 必须带 `[任务类型]` 前缀（`video-to-h3-prompt/references/ref-en.txt` §3） | 机检 `E_SUMMARY_NO_TASK_PREFIX`（`tools/h3_rules/drama.py`） |
 | `[Shot 1]` 前必须有画风开场句（ref-en.txt §5.2） | 机检 `E_STYLE_OPENING_MISSING` |
-| 生成类 detailed_description 词量 350-500、对白密集 ≥300（ref-en.txt §5.2） | 机检 `E_DESC_TOO_THIN` |
+| detailed_description 信息足够、可执行；350–500 词仅作历史写作参考，短独白/静默镜头可更短 | 独立 AI 语义审查；无固定词数门禁 |
 | 台词只能写在 `<d>[语言]...</d>` 内，禁裸引号（ref-en.txt §5.4/§6） | 机检 `E_DIALOGUE_NOT_IN_D` |
 | 发声源必须用稳定 `(Sx)` 说话人 ID（ref-en.txt §5.4） | 机检 `E_SPEAKER_ID_MISSING` |
 | 跨 Job 逐字重复 ≥15 词句块 = 盖章缺陷；创作内容逐段手写（ref-en.txt §5.2 + 2026-12-14 翻车） | 机检 `E_TEMPLATE_STAMP` |

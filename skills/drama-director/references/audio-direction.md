@@ -125,7 +125,19 @@ H3 Ref2VA 可以用 `<Audio N>` 参考说话人的 voice timbre 与 delivery，�
 
 **画外对白 ≠ 旁白。** 前者是剧中人物在当下空间说话、只是没进画面；后者是独立的叙述声音。两者混用会让 H3 给不该张嘴的人加口型，或让旁白变成现场台词。
 
-### 2.1 演绎（delivery）
+### 2.1 心理活动、私人独白与叙事旁白
+
+先由导演判断观众需要知道什么、剧中谁知道什么。原著心理活动不自动转为现场对白；只有明确的改编决策才能改变其表达方式及信息释放对象。无声心理戏不建台词事件；有声内心独白与叙事旁白均使用现有 `voiceover`，无需新增 vocal_mode。
+
+- **私人内心独白**：声音属于思考者，通常复用该角色的基础 Voice Profile；音色不因进入内心而另造，情绪与节奏走 delivery。只有观众听见，当前场景其他人物没有收到这句话，不能因此知悉秘密、回答独白或抢口型。对手仍可观察思考者真实可见的行为。
+- **回忆性自述、第三人称叙述**：同属 voiceover，但叙述者由母稿明定，使用真实声明的 speaker/voice_profile；不凭画面出现的人推定声音归属，不为画外叙述者虚构 Subject 或画内声源。叙述时间与当前画面时间可不同。回忆场景里真实发生的对白仍按当时的画内/画外声处理。
+- **自言自语、低语、梦话等真实发声**：按实际画内或画外对白设计，不以低音量或无人回应冒充 voiceover。若剧情确有读心等特殊听觉机制，必须在母稿明定谁能感知及如何反应，不得由模型自行增加。
+- **可见表演与声音共钟、不同轨**：沿用 Scene 的 dialogue_events（line_id、character_id、start/end）与 performance_events、reaction_events、sound_events、camera_events。台词唯一正文在 dialogue_lines.text，声效/声床不重复生成这句台词；自然鼻息、吞咽、凝视、手部与呼吸变化由表演轨设计。私人独白期间思考者在画面内时嘴唇自然闭合，无与文字同步的唇舌/下颌发音；其他人物也不得无依据地承担这句口型。不能把“闭嘴”扩张成全身冻结或禁止正常生理动作。真实对白与独白先后出现时，只在相应时间窗分别约束口型，不能全段无条件闭嘴。
+- **摄影与连续性**：选择让观众获得新信息的构图，可见表情、手部动作、对手观察或有依据的画外覆盖均可；不强制推进或正脸。独白停止后保留实际表演残留、身体支撑及空间位置；切镜不重置知情状态。使用既有 handoff 与声音交接，独立 Job 在自然句界安排，跨 Shot 依现行 H3 语法，不声称跨 Job 声音自动延续。时长依据可读语速、停顿和表演所需时间，不按词数或固定秒数填充。
+
+H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/sound-and-language.md`。闭嘴等为模型可执行描述，非已验证的硬口型开关；实际效果由 film-review 核查。G2/G3 比较母稿与提示词的声音归属、听觉权责及时间窗，不用固定词表代替判断。
+
+### 2.2 演绎（delivery）
 
 每条台词另写 `delivery`：`emotion` / `intensity`（low/medium/high）/ `pace`（slow/measured/fast）/ `breath`（controlled/audible/labored/held），需要时加 `volume`（whisper/low/conversational/raised/shout）与 `articulation`。
 
