@@ -45,7 +45,6 @@ FRONT = re.compile(r"^---\s*$(.*?)^---\s*$", re.S | re.M)
 CLOCK_MMSS = re.compile(r"(?<![\w.])(\d{1,2}):(\d{2}(?:\.\d+)?)")
 CLOCK_SEC = re.compile(r"(?<![\w:])(\d+(?:\.\d+)?)\s*s\b", re.I)
 DURATION = re.compile(r"(?m)^duration_audio:\s*([0-9.]+)\s*$")
-ROTATION = re.compile(r"\b(?:spin|spins|spinning|rotate|rotates|rotation|pivot|turn)\w*\b", re.I)
 
 
 class Report:
@@ -81,7 +80,7 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
     files = sorted([p for p in prompts_dir.glob("seg*.md")
                     if re.fullmatch(r"seg\d{2,3}\.md", p.name, re.I)])
     facts = {"segments": len(files), "total_seconds": 0.0,
-             "locked_segments": 0, "rotation_counts": {}, "timecode_styles": Counter(),
+             "timecode_styles": Counter(),
              "chain_ids": []}
     if not files:
         rep.error("E_FIELD_NO_SEGMENTS", str(prompts_dir), "没有 segNN.md，无法做工艺审查")
@@ -130,8 +129,7 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
                re.finditer(r"\b(?:A|B|C|D)[-\d]{1,4}\b", body)]
         facts["chain_ids"].extend(ids)
 
-        # 5 rotation count is an objective fact for the reviewer, never a signal
-        facts["rotation_counts"][f.name] = len(ROTATION.findall(body))
+        # Prose keyword occurrences are not physical rotation counts.
 
     facts["timecode_styles"] = dict(facts["timecode_styles"])
     return facts

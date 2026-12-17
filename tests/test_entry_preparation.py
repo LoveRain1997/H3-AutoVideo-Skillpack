@@ -191,5 +191,29 @@ class EntryPreparationTests(unittest.TestCase):
         self.assertFalse(mod.guide_label_errors("Use <Video 1> as a continuous guide.", 1))
         self.assertFalse(mod.guide_label_errors("A still moment.", 1))
 
+    def test_creative_schema_trajectory_and_short_prose(self):
+        import jsonschema
+        repo = Path(__file__).resolve().parents[1]
+        sb = json.loads((repo / "dance-quality-system/schemas/storyboard.schema.json").read_text(encoding="utf-8"))
+        camera = sb["$defs"]["camera"]
+        # A trajectory has its own timing; no redundant legacy movement/trigger.
+        authored = {"viewpoint": "俯拍", "trajectory": [
+            {"at": 0.0, "behavior": "静止", "end_framing": "脸"},
+            {"at": 1.2, "behavior": "推进", "trigger_note": "抬眼", "end_framing": "近景"}]}
+        jsonschema.Draft202012Validator(camera).validate(authored)
+        legacy = {"viewpoint": "正面", "movement": None, "position": "高处",
+                  "geometry": "远距", "path": "固定", "end_position": "全身"}
+        jsonschema.Draft202012Validator(camera).validate(legacy)
+        legacy["trigger_ref"] = "M01"
+        self.assertFalse(jsonschema.Draft202012Validator(camera).is_valid(legacy))
+        comp = json.loads((repo / "dance-quality-system/schemas/dance-composition.schema.json").read_text(encoding="utf-8"))
+        contract = comp["$defs"]["creative_contract"]
+        jsonschema.Draft202012Validator(contract).validate({
+            "song_reading": "静", "lyric_reading": "无", "energy_arc": ["克制"],
+            "camera_language": {"label": "近", "grammar": "伸缩臂与人物相向运动", "rationale": "迎镜"},
+            "dance_language": {"style_label": "舞", "development_notes": "静", "rationale": "留白"}})
+        jsonschema.Draft202012Validator(comp["properties"]["work"]["properties"]["music"]).validate(
+            {"file": "", "beat_verified": False, "beats_per_phrase": 7})
+
 if __name__ == "__main__":
     unittest.main()

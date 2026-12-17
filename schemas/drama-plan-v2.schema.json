@@ -406,17 +406,17 @@
       "properties": {
         "premise": {
           "type": "string",
-          "minLength": 10,
+          "minLength": 1,
           "description": "作品最独特的戏剧前提"
         },
         "protagonist_drive": {
           "type": "string",
-          "minLength": 10,
+          "minLength": 1,
           "description": "主角长期追求什么、害怕失去什么"
         },
         "antagonist_mechanism": {
           "type": "string",
-          "minLength": 10,
+          "minLength": 1,
           "description": "什么力量持续阻碍主角"
         },
         "character_arcs": {
@@ -511,12 +511,12 @@
         },
         "opening_strategy": {
           "type": "string",
-          "minLength": 10,
+          "minLength": 1,
           "description": "开场如何建立期待及信息揭示顺序"
         },
         "core_conflict": {
           "type": "string",
-          "minLength": 10,
+          "minLength": 1,
           "description": "本集核心矛盾与观众的核心问题"
         },
         "hook_type": {
@@ -1301,19 +1301,19 @@
               "properties": {
                 "visual_problem": {
                   "type": "string",
-                  "minLength": 4
+                  "minLength": 1
                 },
                 "why_this_mode": {
                   "type": "string",
-                  "minLength": 4
+                  "minLength": 1
                 },
                 "why_keyframes": {
                   "type": "string",
-                  "minLength": 4
+                  "minLength": 1
                 },
                 "why_not_others": {
                   "type": "string",
-                  "minLength": 4
+                  "minLength": 1
                 }
               }
             }
@@ -1457,25 +1457,13 @@
           ],
           "properties": {
             "type": {
-              "enum": [
-                "scene_opening",
-                "action_match",
-                "eyeline_match",
-                "shot_reverse_shot",
-                "reaction",
-                "prop_insert",
-                "sound_bridge",
-                "information_reveal",
-                "psychological_break",
-                "time_jump",
-                "parallel",
-                "montage",
-                "continuous"
-              ]
+              "type": "string",
+              "minLength": 1,
+              "description": "导演剪辑关系；已有 scene_opening、action_match、reaction、continuous 等是示例，允许原创剪辑语言。实际生成与连续性仍由结构化 Job 决策控制。"
             },
             "viewer_gains": {
               "type": "string",
-              "minLength": 8,
+              "minLength": 1,
               "description": "切之前观众看到什么，切之后又多知道了什么；continuous 写为何不切；scene_opening 写开场先给观众什么"
             }
           }
@@ -2417,7 +2405,7 @@
         },
         "voice_description": {
           "type": "string",
-          "minLength": 10,
+          "minLength": 1,
           "description": "Stable English voice identity: age impression, register, timbre, pace, accent."
         },
         "pitch": {

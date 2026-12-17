@@ -87,12 +87,12 @@
         },
         "persistent_layer": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 1,
           "description": "持续层：全段恒定的底层律动（宅舞=内八膝弹跳；抖舞=胯八字；古风=提沉呼吸）。"
         },
         "micro_expression": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 1,
           "description": "微表情层：反拍的头 / 眼 / 手指微动作。"
         },
         "music": {
@@ -100,7 +100,6 @@
           "additionalProperties": false,
           "required": [
             "file",
-            "beats_per_phrase",
             "beat_verified"
           ],
           "properties": {
@@ -108,11 +107,9 @@
               "type": "string"
             },
             "beats_per_phrase": {
-              "enum": [
-                4,
-                8
-              ],
-              "description": "一个乐句几拍；切点应落乐句收点。"
+              "type": "integer",
+              "minimum": 1,
+              "description": "导演声明的乐句拍数（不限于 4/8）；无已知乐句可省略。拍点真实性独立记录。"
             },
             "first_beat_offset": {
               "type": "number",
@@ -120,7 +117,7 @@
             },
             "beat_verified": {
               "type": "boolean",
-              "description": "拍点是否经 onset 实测。false 时 Hero 峰值与切点的拍位都是推算值：定稿（final）前必须实测。"
+              "description": "拍点是否经实际测量；false 表示未验证，不等于镜头或高光不合法。"
             },
             "status": {
               "enum": [
@@ -200,7 +197,7 @@
                 },
                 "note": {
                   "type": "string",
-                  "minLength": 4
+                  "minLength": 1
                 }
               }
             }
@@ -238,7 +235,7 @@
             },
             "reason": {
               "type": "string",
-              "minLength": 6
+              "minLength": 1
             }
           }
         }
@@ -282,15 +279,15 @@
       "properties": {
         "song_reading": {
           "type": "string",
-          "minLength": 8
+          "minLength": 1
         },
         "lyric_reading": {
           "type": "string",
-          "minLength": 8
+          "minLength": 1
         },
         "energy_arc": {
           "type": "array",
-          "minItems": 2,
+          "minItems": 1,
           "items": {
             "type": "string",
             "minLength": 1
@@ -307,15 +304,12 @@
           "properties": {
             "label": {
               "type": "string",
-              "minLength": 2
+              "minLength": 1
             },
             "grammar": {
-              "enum": [
-                "locked",
-                "handheld",
-                "gimbal_follow",
-                "mixed"
-              ]
+              "type": "string",
+              "minLength": 1,
+              "description": "导演摄影语言；既有 locked / handheld / gimbal_follow / mixed 只是示例。"
             },
             "internal_staging": {
               "type": "array",
@@ -326,7 +320,7 @@
             },
             "rationale": {
               "type": "string",
-              "minLength": 8
+              "minLength": 1
             }
           }
         },
@@ -341,7 +335,7 @@
           "properties": {
             "style_label": {
               "type": "string",
-              "minLength": 2
+              "minLength": 1
             },
             "movement_sources": {
               "type": "array",
@@ -352,7 +346,7 @@
             },
             "development_notes": {
               "type": "string",
-              "minLength": 8,
+              "minLength": 1,
               "description": "动作如何发展，可写静止、停留、旋转的叙事作用；不写次数配额。"
             },
             "stillness_allowed": {
@@ -364,7 +358,7 @@
             },
             "rationale": {
               "type": "string",
-              "minLength": 8
+              "minLength": 1
             }
           }
         },
@@ -412,11 +406,11 @@
         },
         "need": {
           "type": "string",
-          "minLength": 2
+          "minLength": 1
         },
         "workaround": {
           "type": "string",
-          "minLength": 2
+          "minLength": 1
         }
       }
     },
@@ -442,7 +436,7 @@
         },
         "how_applied": {
           "type": "string",
-          "minLength": 6
+          "minLength": 1
         }
       }
     },
@@ -560,8 +554,8 @@
               },
               "pose": {
                 "type": "string",
-                "minLength": 4,
-                "description": "与相邻动作的出态 / 入态逐字一致。"
+                "minLength": 1,
+                "description": "静止期间的姿态；与相邻动作语义承接，不要求逐字一致。"
               },
               "note": {
                 "type": "string"
@@ -589,15 +583,15 @@
         },
         "visual_subject": {
           "type": "string",
-          "minLength": 2
+          "minLength": 1
         },
         "visual_event": {
           "type": "string",
-          "minLength": 4
+          "minLength": 1
         },
         "shot_purpose": {
           "type": "string",
-          "minLength": 4
+          "minLength": 1
         }
       }
     },
@@ -819,8 +813,8 @@
                 },
                 "entry_quote": {
                   "type": "string",
-                  "minLength": 6,
-                  "description": "该条目里的逐字引句——读过原文的凭证。"
+                  "minLength": 1,
+                  "description": "非空且真实出自该条目；仅证明引句出处，不证明已理解整节。"
                 },
                 "candidates": {
                   "type": "array",
@@ -882,37 +876,21 @@
             ],
             "properties": {
               "field": {
-                "enum": [
-                  "state",
-                  "state.in",
-                  "state.out",
-                  "force_source",
-                  "entry_path",
-                  "beat_dynamics",
-                  "technical_peak",
-                  "inertia",
-                  "recovery_order",
-                  "body_costume_physics",
-                  "camera_geometry",
-                  "music_trigger",
-                  "range",
-                  "speed",
-                  "amplitude",
-                  "direction",
-                  "facing"
-                ]
+                "type": "string",
+                "minLength": 1,
+                "description": "实际改编的要素名称，可原创，不限定旧十要素。"
               },
               "from": {
                 "type": "string",
-                "minLength": 2
+                "minLength": 1
               },
               "to": {
                 "type": "string",
-                "minLength": 2
+                "minLength": 1
               },
               "reason": {
                 "type": "string",
-                "minLength": 2
+                "minLength": 1
               }
             }
           }
@@ -931,11 +909,11 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "minLength": 2
+                  "minLength": 1
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 6,
+                  "minLength": 1,
                   "description": "可选：这个原创动作的创作意图，仅供追溯。不要求证明库里没有可用动链。"
                 }
               }
@@ -971,7 +949,7 @@
         },
         "reprise_reason": {
           "type": "string",
-          "minLength": 6,
+          "minLength": 1,
           "description": "可选追溯：为什么回到这个动作。"
         },
         "rotation": {
@@ -1021,13 +999,13 @@
           "properties": {
             "in": {
               "type": "string",
-              "minLength": 4,
-              "description": "入态。必须与上一个动作的出态（或前一个静止的姿势）逐字一致。"
+              "minLength": 1,
+              "description": "入态；与相邻动作或静止状态语义承接，允许同义表达。"
             },
             "out": {
               "type": "string",
-              "minLength": 4,
-              "description": "出态。必须与下一个动作的入态（或后一个静止的姿势）逐字一致。"
+              "minLength": 1,
+              "description": "出态；与相邻动作或静止状态语义承接，允许同义表达。"
             },
             "in_id": {
               "type": "string",
