@@ -12,6 +12,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 - 已有工程先 inspect；创作/恢复先 `task next P --json`，直接看开头 `agent_head`：当前 action、产物、必读原文、工程恢复与可执行查询。先核对用户要求和原始素材，再按当前阶段操作。仅查看、设计或提示词不越权生成。
 - **不要只看文件前80行就宣布已读。** 输出截断时用首屏 section_queries 单独取 recovery / sources / repair / capabilities / review；原文用 `reading page --path PATH --text --max-lines 60` 并按 next_cursor 续读，保留同一 project/stage（outline 续读保留 --outline）。先读当前核心，按 focus_sources 读取当前路线直接适用条款，再按专业问题检索其他知识。来源登记不证明阅读、理解或审核。
+- **已有图默认继承，不重绘视觉设计。** 仅用户明确要求或已获授权的特殊剧情确需改变外观/世界状态时，才改变指定维度；没有现成合格目标图时，必须先用原始权威图（必要时附当前状态图）走现有图生图框架，生成并登记正式状态参考，再供视频或 Galgame 使用。禁止仅靠视频正文重新设定既有款式、颜色、妆发或持续性伤妆。已有合格目标状态图直接复用；普通姿态、运镜、表情和构图变化不等于外观变化。 共用 [参考权威](core/quality/reference-authority.md)，适用于舞蹈、短剧、动作迁移、Galgame。
 - **首帧准备（dance / drama 必做）**：先设计每个生成 Job 的第一张可见画面，再选择 `reuse_reference`、`inherit_state`、`inline_recomposition` 或 `derived_keyframe`。首帧决策必做，不等于每段重构或生图。舞蹈通常只在全片开场重点建立首帧空间；后续优先继承前段动作与镜头交接。短剧同样先继承剧情/表演/空间状态。后续仍可重构、派生图或直接复用，但必须权衡上一段落幅、下一段起幅及剪辑意图，记录 `boundary_tradeoff`；换景别不等于重置姿态。舞蹈写 storyboard.segments[].entry_preparation；短剧写 scenes[].jobs[].entry_preparation。按 [首帧准备合同](references/entry-preparation.md) 执行；复杂图生图使用现有 IMAGE_GEN.md，不得跳过实际图片与参考绑定。
 - 整片先设计，再切段；导演负责创作，脚本负责事实、能力与执行。禁止脚本按固定词句、词数、审美分类或转场白名单拦截创作，也禁止编译器自动追加 H3 创作正文；真实绑定信息由 AI 读取后自行写入，按原样提交审核后的正文。写前 G1、逐批 G2、全片 G3；实际执行才走 DICI、锁定引擎与生成授权。技术 PASS 不等于成片验收。
 - 短剧按 Scene 世界状态、Shot 可见性和 Job 局部时间编译；原图身份与场景权责优先，不重绘。普通截图只作需要的暂态补充，默认不要求 AI 看图、不硬锁下一段；单帧或 MAX 9 宫格按缺失信息选择。声音、独白和歌词不自行改变人物/场景状态。

@@ -92,8 +92,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 21269,
-      "sha256": "4e7f731dd8be9aa15bf87c340031eb008bf28d320f7ca22706f7571d445a7d0b"
+      "bytes": 21890,
+      "sha256": "5ae60e7f6ba5844cc2c864de083b7cd36d87a0589675a24aa2857e792074e05e"
     },
     {
       "path": "LORA_DECISION.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 16199,
-      "sha256": "cbc68daf0154199bccdd7c52a48c046ba09e388ccc2e049f1b8e8c05b9f394aa"
+      "bytes": 16868,
+      "sha256": "c56d9823ab6a3be4854b444cf6ecd5c0aa9237ba52af1cfde77bdbea5ba882fb"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -402,13 +402,13 @@
     },
     {
       "path": "core/quality/h3-prompt-integrity.md",
-      "bytes": 15527,
-      "sha256": "c948d62d15bf6988b421fefd4820abcc48dd8e2d6ce119eb050fe4edeaa92103"
+      "bytes": 16319,
+      "sha256": "c74aa4297ffa9e710bdfbd5b3be02840a37b2213d1ebaaf78db7e75b73e9c843"
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 27501,
-      "sha256": "c3d2b7b901cc07fbe465c4747e9123932511734cbd9a8d5ef1b93fc384a66dc7"
+      "bytes": 28122,
+      "sha256": "646daca6a98b35908353345de7530be30e7f86c3142b0ff60e11446b6bbf4016"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -417,8 +417,8 @@
     },
     {
       "path": "core/quality/reference-authority.md",
-      "bytes": 4292,
-      "sha256": "ef50983fed3eb113e395d281b9a560743d029aa8482b1982809fc61788f61b85"
+      "bytes": 6506,
+      "sha256": "e7c42f94f53ec7c16cc6392748281af17aff2f2acf8b0d9a416310962bf8badb"
     },
     {
       "path": "core/quality/review-prompt.md",
@@ -432,8 +432,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 23138,
-      "sha256": "f599a1033e796101668f13e76ea35c38dbad277efaed09f21e7091b6f401c44c"
+      "bytes": 23693,
+      "sha256": "4cb28ca687789412cbd1609ff2dde1ebf85f9523789df1a45abaf777ba17faf5"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -832,13 +832,13 @@
     },
     {
       "path": "galgame_assets.py",
-      "bytes": 12891,
-      "sha256": "4637233867fef68e15e942088151a8a29da1934a8753552ec64667e155bac9a2"
+      "bytes": 13283,
+      "sha256": "ca4df8e21ca662518c70a6d8264c95917cf6ef28334e82b85ec6b4a258f351fe"
     },
     {
       "path": "galgame_launcher.py",
-      "bytes": 94477,
-      "sha256": "4a4308883feff23e8846681cd69726b8cd992254c5a7812acba37df62c80fe61"
+      "bytes": 96138,
+      "sha256": "7339d923157b0377cef9164b6226ced47a4a69e01582e1465c42376f03d9ea14"
     },
     {
       "path": "install_dsh_skill.bat",
@@ -1007,8 +1007,8 @@
     },
     {
       "path": "references/entry-preparation.md",
-      "bytes": 10081,
-      "sha256": "7a1d64cd63750d8ce879f9301e1d293edd04d5ab5c776600164827560dfca51f"
+      "bytes": 10909,
+      "sha256": "f688d1eb096d6c988cb0c3cf19c07ea2d1b5a7c8b7f1f8ed25763c71c743278d"
     },
     {
       "path": "references/film-directing-knowledge/ACTING.md",
@@ -1067,8 +1067,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 26701,
-      "sha256": "124df13b32376dcd254691397140626dbca8e3cfa2f760130a86407e395ab761"
+      "bytes": 27322,
+      "sha256": "c4fef909e98ee23b3ccfdd421405c50a953a54757f51212443be61e77d7edb9a"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1482,8 +1482,8 @@
     },
     {
       "path": "skills/asset-art-director/SKILL.md",
-      "bytes": 7155,
-      "sha256": "14edc9298beeef56848ae91ce7d0b65db7fd37e8d8dc519efb1a4123f800b067"
+      "bytes": 8053,
+      "sha256": "7f3df504290606aab62fb276295f1b353f6bee92067d054def66a70c5edb7372"
     },
     {
       "path": "skills/cf-workflow-analyzer/SKILL.md",
@@ -1552,8 +1552,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 5749,
-      "sha256": "7f0ab555259a3b00877d027514156d76ca7767f5be20abd533e6bc2839b182cf"
+      "bytes": 6370,
+      "sha256": "2ac62f07a01b4faa3dd9537b8d8f57c10492ae1e600b1f1dd3e98c88bf26a690"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1577,8 +1577,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 7200,
-      "sha256": "f12e89aa7984801de9c95f7eb4f2386eb90e56a760f0f4f6ca94cc05e56c3be1"
+      "bytes": 7821,
+      "sha256": "e5fefe9865d1e069cbd660861d826ae843e8fa808b248a0578629d075357aa45"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1642,13 +1642,13 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 3792,
-      "sha256": "e4bc989c9fd5171a2076fefb2e0e785f19f2b6c8cf03182d3f7623e4f58a731d"
+      "bytes": 4413,
+      "sha256": "923a4ab00aa113b28437852a727535aa1b078ff728f79dc187f78a423856e889"
     },
     {
       "path": "skills/galgame-director/references/asset-preparation.md",
-      "bytes": 5398,
-      "sha256": "1605f6c23e9a3ff7c2b47aac4a7f762d76a79018f98390bdb7be0e93e470911f"
+      "bytes": 6116,
+      "sha256": "52452aba16f4213170ea5bbbf1fcacf679f4eff9a3cd05875759942533731eed"
     },
     {
       "path": "skills/galgame-director/references/canon-and-routes.md",
@@ -1662,8 +1662,8 @@
     },
     {
       "path": "skills/galgame-director/references/visual-assets-and-delivery.md",
-      "bytes": 11175,
-      "sha256": "b2a53ae7f76613dd55c43c85d4c985606455ab3eb7d8b26762b4541379be3bee"
+      "bytes": 12112,
+      "sha256": "84230a14523181b0aae70f425315235fd7dc82159b2e1e4217de7632fb8ca24f"
     },
     {
       "path": "skills/galgame-director/reviews/README.md",
@@ -1692,8 +1692,8 @@
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
-      "bytes": 5240,
-      "sha256": "c912b0051e337c66a1dc22a1b65d6e6ea2e83fa43b4aa94f70d9e04bf901a1f3"
+      "bytes": 5861,
+      "sha256": "93f2947a49ebbf1aeb4020b4ae4ac3512e58d455d10f98f495415f2432aa475b"
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
@@ -1852,8 +1852,8 @@
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
-      "bytes": 4560,
-      "sha256": "663f35bb8e286a638f975bf431f2827e2d151b65c50965153c288ea7c7e2df85"
+      "bytes": 5181,
+      "sha256": "2fe030650d204d149b09021c99fd6e4c34b09c8da0cdd3d49d916a21e48ce540"
     },
     {
       "path": "skills/reference-mapper/references/authority-and-asset-states.md",
