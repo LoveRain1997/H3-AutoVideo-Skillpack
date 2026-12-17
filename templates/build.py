@@ -1761,9 +1761,13 @@ def _runtime_ref_entries(declared, scenes: list, idx: int, sid: str,
             errs.append(f"段 {sid}: runtime_refs[{n}].capture.mode 只能是 start / end / seconds / timeline_grid")
             continue
         at = cap.get("seconds")
-        if mode == "seconds" and (isinstance(at, bool) or not isinstance(at, (int, float)) or at < 0):
-            errs.append(f"段 {sid}: runtime_refs[{n}].capture.seconds 必须是非负秒数")
-            continue
+        if mode == "seconds":
+            duration = scenes[order.index(src)].get("seconds")
+            if (isinstance(at, bool) or not isinstance(at, (int, float)) or not math.isfinite(at)
+                    or at < 0 or isinstance(duration, bool) or not isinstance(duration, (int, float))
+                    or not math.isfinite(duration) or at >= duration):
+                errs.append(f"段 {sid}: runtime_refs[{n}].capture.seconds 必须在源 Job 时间范围 [0,{duration})")
+                continue
         points = cap.get("points")
         if mode == "timeline_grid":
             duration = scenes[order.index(src)].get("seconds")
@@ -2625,15 +2629,15 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                 sc["pins"] = pins
                 notes.append(f"段 {sid}: native_keyframe 已编译成 Tela pins={pins}")
 
-        grids = [e for e in entries if (e.get("capture") or {}).get("mode") == "timeline_grid"]
-        if grids and sc.get("pins"):
+        soft_runtime = [e for e in entries if e.get("type") in RUNTIME_REF_TYPES and not e.get("pin_start")]
+        if soft_runtime and sc.get("pins"):
             ordered = list(sc.get("ref_assets") or []) + list(sc.get("ref_files") or [])
             pin_values = str(sc["pins"]).split(",")
             if len(pin_values) != len(ordered) or any(
-                    e["file"] not in ordered or pin_values[ordered.index(e["file"])].strip().lower() != "none" for e in grids):
-                raise BuildError(f"段 {sid}: timeline_grid 在实际 pins 中必须为 none")
-        if grids and any(e["file"] in (sc.get("first_frame"), sc.get("last_frame")) for e in grids):
-            raise BuildError(f"段 {sid}: timeline_grid 不得绑定原生首尾帧")
+                    e["file"] not in ordered or pin_values[ordered.index(e["file"])].strip().lower() != "none" for e in soft_runtime):
+                raise BuildError(f"段 {sid}: 普通 runtime_refs 在实际 pins 中必须为 none")
+        if any(e["file"] in (sc.get("first_frame"), sc.get("last_frame")) for e in entries if e.get("type") in RUNTIME_REF_TYPES):
+            raise BuildError(f"段 {sid}: runtime_refs 不得直接绑定独立原生首尾帧槽")
         if sid in seam_requirements:
             issues = seam_module.binding_errors(seam_requirements[sid], sc, entries,
                                                 frames_by_seg.get(sid) or [], engine_name, compiled=True)
