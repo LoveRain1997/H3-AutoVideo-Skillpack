@@ -417,8 +417,8 @@
     },
     {
       "path": "core/quality/review-protocol.md",
-      "bytes": 4386,
-      "sha256": "3e1671380b06ae118a618ca346bc583f7536b302fc0207cc7c7ce2c8c1d1d2c5"
+      "bytes": 5447,
+      "sha256": "e305063b450ddf2a67a2448190d7af282ef4bfb15a1eccdac1b2e6072860d739"
     },
     {
       "path": "core/quality/route-reading-contract.json",
@@ -572,8 +572,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 9279,
-      "sha256": "17ab99f34ec81638db688b54642bd99ed7a988659982c0f4c5be71d00dd257f7"
+      "bytes": 13058,
+      "sha256": "febfa1c5dca074dff16ad4d2611ab7cc24cf6866ce833f51c2ac004451dbc7bd"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -637,8 +637,8 @@
     },
     {
       "path": "dance-quality-system/review_io_contract.py",
-      "bytes": 9742,
-      "sha256": "bfa3a704ad2691a54b58a55bb95297ba6b51a8f08d2d766493ba8f2088d59c6d"
+      "bytes": 9789,
+      "sha256": "c4d6ee465715f481e3e95d3a56a27556a2efcf1cdf06265e0e3e575f62a72c64"
     },
     {
       "path": "dance-quality-system/schemas/dance-composition.schema.json",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "schemas/review-receipt.schema.json",
-      "bytes": 2307,
-      "sha256": "d19d9a5385a5b832f5f0e0cdafcff0857dc344f0484202bd31ef0da719368da8"
+      "bytes": 2489,
+      "sha256": "77e6980ad19181b67d29b54fd5b3107da324a7081217547618508341ed29ad65"
     },
     {
       "path": "schemas/review-skip.schema.json",
@@ -1447,8 +1447,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 124169,
-      "sha256": "57c5f691a2a269699b8f60dfd63acd89ec3258932cc66aa691ce179eaf81e242"
+      "bytes": 124214,
+      "sha256": "645a0a178ef19bbd19194d61dcc8c8958a8730e83d7e25a9ae5719fc89b0f3bd"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2802,8 +2802,8 @@
     },
     {
       "path": "tools/review_receipt.py",
-      "bytes": 12222,
-      "sha256": "479179147176642304000b62cddff7c4c0afbc443c50b541ee494ece00623477"
+      "bytes": 13974,
+      "sha256": "76352847397d5a8d010b27bef966ec4795040a385a38f7430455a4b91878bdf4"
     },
     {
       "path": "tools/route_validators.py",

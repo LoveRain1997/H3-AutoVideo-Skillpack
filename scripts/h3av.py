@@ -2417,7 +2417,7 @@ def main() -> int:
     rw.add_argument("--project", default=".")
     rw.add_argument("--reviewer", required=True)
     rw.add_argument("--artifact", action="append", default=[],
-                    help="被审产物相对路径，可重复")
+                    help="被审提示词相对路径，可重复；不传则绑定完整当前提示词集")
     rw.add_argument("--request", default="task/review-request.md")
     rw.set_defaults(fn=cmd_review)
     rs = rvsub.add_parser("skip", help="写 task/reviews/skip.json")

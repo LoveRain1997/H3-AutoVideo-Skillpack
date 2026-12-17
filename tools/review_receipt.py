@@ -25,6 +25,7 @@ REPO = Path(__file__).resolve().parents[1]
 RECEIPT_REL = "task/reviews/receipt.json"
 SKIP_REL = "task/reviews/skip.json"
 REQUEST_REL = "task/review-request.md"
+REPORT_REL = "task/art-review.md"
 REVIEW_SCHEMA = "review-receipt/v1"
 SKIP_SCHEMA = "review-skip/v1"
 REVIEW_SCHEMA_PATH = REPO / "schemas" / "review-receipt.schema.json"
@@ -102,6 +103,24 @@ def artifact_id(rel: str) -> str:
     return f"{stem or 'artifact'}-{digest}"
 
 
+def _packet_evidence(root: Path, request_rel: str) -> tuple[list[str], str]:
+    if _norm_rel(request_rel) != REQUEST_REL:
+        raise ValueError("review request must be task/review-request.md")
+    sys.path.insert(0, str(REPO / "dance-quality-system"))
+    import build_review_request as pack
+    req = ccr.safe_read(root, REQUEST_REL)
+    report = ccr.safe_read(root, REPORT_REL)
+    if not req.get("ok"):
+        raise ValueError("review request unreadable")
+    if not report.get("ok") or not report["data"].decode("utf-8-sig").strip():
+        raise ValueError("task/art-review.md is missing or empty")
+    try:
+        paths = pack.validate_packet(root, req["data"].decode("utf-8-sig"))
+    except (OSError, ValueError, pack.contract.ReviewInputError) as exc:
+        raise ValueError(str(exc)) from exc
+    return paths, _sha(report["data"])
+
+
 def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
     """Return PENDING/REVIEWED plus explicit errors for an invalid receipt."""
     root = Path(root).resolve()
@@ -119,6 +138,12 @@ def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
         return _pending([_error(INVALID_REVIEW, f"review request unreadable: {err}")])
     if request_hash != doc.get("review_request_sha256"):
         return _pending([_error(INVALID_REVIEW, "review request hash no longer matches")])
+    try:
+        expected_paths, report_hash = _packet_evidence(root, request_rel)
+    except (OSError, ValueError) as exc:
+        return _pending([_error(INVALID_REVIEW, str(exc))])
+    if report_hash != doc.get("art_review_sha256"):
+        return _pending([_error(INVALID_REVIEW, "art-review.md missing from receipt or changed")])
     reviewer = doc.get("reviewer")
     reviewed_at = doc.get("reviewed_at")
     if not _valid_text(reviewer) or not _valid_text(reviewed_at):
@@ -147,6 +172,8 @@ def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
         if actual != row.get("artifact_sha256"):
             return _pending([_error(INVALID_REVIEW, f"reviewed artifact changed: {rel}")])
         reviewed.append({"artifact_id": aid, "artifact_sha256": actual})
+    if paths != set(expected_paths):
+        return _pending([_error(INVALID_REVIEW, "reviewed artifacts differ from current complete Job prompt set")])
     receipt_hash, err = _artifact_hash(root, receipt_rel)
     if err:
         return _pending([_error(INVALID_REVIEW, f"receipt unreadable: {err}")])
@@ -227,8 +254,13 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
     request_hash, err = _artifact_hash(root, request_rel)
     if err:
         raise ValueError(f"review request unreadable: {err}")
+    expected_paths, report_hash = _packet_evidence(root, request_rel)
     if not artifacts:
-        raise ValueError("at least one reviewed artifact is required")
+        artifacts = expected_paths
+    if len(artifacts) != len(expected_paths) or {_norm_rel(p) for p in artifacts} != set(expected_paths):
+        raise ValueError("reviewed artifacts must cover exactly the current Job prompt set")
+    if not _valid_text(reviewer):
+        raise ValueError("reviewer session identifier is required")
     rows = []
     seen = set()
     for rel in artifacts:
@@ -245,6 +277,7 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
         "schema": REVIEW_SCHEMA,
         "review_request": request_rel,
         "review_request_sha256": request_hash,
+        "art_review_sha256": report_hash,
         "reviewer": reviewer,
         "reviewed_at": now(),
         "reviewed_artifacts": rows,
