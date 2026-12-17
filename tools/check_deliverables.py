@@ -85,6 +85,74 @@ def prompt_set_digest(root: Path) -> str | None:
     return h.hexdigest()
 
 
+def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
+    """Snapshot the existing design inputs, not review outputs or runtime state.
+
+    A matching digest establishes freshness only, never that a review occurred.
+    Optional design artifacts are represented even when absent; later additions
+    invalidate the old audit. Generated contexts are checked by their existing
+    freshness contract, not hashed as another source of director authority.
+    """
+    root = Path(root).resolve()
+    if route not in ("dance", "drama", "motion_transfer"):
+        raise ValueError("prompt audit basis is only defined for video routes")
+    entries = load_json(CONTRACT)["routes"][route]["artifact_contract"]
+    rows = []
+    def digest_bytes(data):
+        return hashlib.sha256(data).hexdigest()
+    def canonical(doc):
+        return json.dumps(doc, ensure_ascii=False, sort_keys=True,
+                          separators=(",", ":")).encode("utf-8")
+    for aid, entry in sorted(entries.items()):
+        if entry.get("type") != "ai_authored" or aid in ("prompts", "capability_registry"):
+            continue
+        rel = entry["path"]
+        path = root / rel
+        if not path.resolve().is_relative_to(root):
+            raise ValueError(f"audit basis escapes project: {rel}")
+        if not path.exists():
+            rows.append({"artifact_id": aid, "path": rel, "state": "ABSENT"})
+            continue
+        files = ([path] if path.is_file() else
+                 sorted(p for p in path.rglob("*") if p.is_file()
+                        and p.suffix.lower() in (".md", ".json", ".jsonl", ".txt", ".srt", ".csv")))
+        if not files:
+            rows.append({"artifact_id": aid, "path": rel, "state": "EMPTY"})
+        for f in files:
+            if not f.resolve().is_relative_to(root):
+                raise ValueError(f"audit basis escapes project: {f}")
+            data = f.read_bytes().replace(b"\r\n", b"\n")
+            if aid == "creative_context":
+                declaration = json.loads(data)
+                # Computed resolver timestamps/locks are not creative changes.
+                declaration.pop("computed", None)
+                data = canonical(declaration)
+            rows.append({"artifact_id": aid, "path": f.relative_to(root).as_posix(),
+                         "state": "PRESENT", "sha256": digest_bytes(data)})
+    cc = root / "task/creative_context.json"
+    material_state = "NOT_DECLARED"
+    if cc.is_file():
+        declaration = load_json(cc)
+        if declaration.get("schema_version") == "creative-context/v2":
+            resolved = context_result if context_result is not None else ccr.resolve_context(
+                root, cc, stage="prompts", write=False, lock=False)
+            if not resolved.get("ok"):
+                raise ValueError("current material evidence cannot be resolved: " +
+                                 "; ".join(str(e.get("message", e.get("code"))) for e in resolved.get("errors", [])[:4]))
+            for source in sorted(resolved.get("sources", []), key=lambda row: str(row.get("source_id"))):
+                rows.append({"artifact_id": "declared_material",
+                             "source_id": source.get("source_id"), "path": source.get("path"),
+                             "availability": source.get("availability"),
+                             "sha256": source.get("source_sha256")})
+            material_state = "RESOLVED_DECLARED_SOURCES"
+        else:
+            material_state = "LEGACY_DECLARATION_ONLY"
+    payload = {"route": route, "material_state": material_state, "inputs": rows}
+    return {**payload, "basis_sha256": digest_bytes(canonical(payload)),
+            "prompt_sha256": prompt_set_digest(root),
+            "note": "Freshness snapshot only; matching hashes do not prove G1/G2/G3 were performed."}
+
+
 def load_json(p: Path):
     return json.loads(p.read_text(encoding="utf-8"))
 
@@ -389,7 +457,8 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                         "E_ARTIFACT_MISSING", error=True)
             continue
         if aid == "prompt_audit":
-            _check_prompt_audit(root / spec, res, root=root, route=route)
+            _check_prompt_audit(root / spec, res, root=root, route=route,
+                                context_result=context_result)
         schema = entry.get("schema")
         if schema and (root / spec).is_file() and spec.endswith(".json"):
             st, schema_errors = schema_check(root / spec, schema)
@@ -529,7 +598,7 @@ def _check_galgame_story_master(root: Path, res: Result) -> None:
 
 
 def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
-                        route: str | None = None) -> None:
+                        route: str | None = None, context_result=None) -> None:
     """Structural check for the G1/G2/G3 receipt, not an art judgment.
 
     The receipt is a markdown file because the audit is prose.  The gate can
@@ -611,6 +680,23 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
             res.add("prompt_audit", "BLOCKED",
                     "审计对象 SHA256 does not match the current prompts; the audit is stale",
                     "E_PROMPT_AUDIT_DIGEST_MISMATCH", error=True)
+
+    if root is not None and route in ("dance", "drama", "motion_transfer"):
+        try:
+            basis = audit_basis(root, route, context_result=context_result)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            res.add("prompt_audit", "BLOCKED", f"audit basis unavailable: {exc}",
+                    "E_PROMPT_AUDIT_BASIS_UNAVAILABLE", error=True)
+        else:
+            recorded_basis = field_value("审计依据 SHA256")
+            if not recorded_basis or is_placeholder(recorded_basis):
+                res.add("prompt_audit", "STALE",
+                        "missing 审计依据 SHA256; run audit-basis and review the actual design inputs before recording PASS",
+                        "E_PROMPT_AUDIT_BASIS_MISSING", error=True)
+            elif recorded_basis.strip().strip("*` ").lower() != basis["basis_sha256"]:
+                res.add("prompt_audit", "STALE",
+                        "审计依据 SHA256 differs from current design/material evidence; review affected G1/G2/G3 again",
+                        "E_PROMPT_AUDIT_BASIS_MISMATCH", error=True)
 
     allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "NOT_RUN", "PARTIAL",
                "UNVERIFIED", "WAIVED"}

@@ -319,5 +319,43 @@ class TestGateRepair(unittest.TestCase):
                 self.assertEqual(issues[-1]["code"], "E_FORMAT_NOT_RUN")
 
 
+class TestAuditBasis(unittest.TestCase):
+    def test_design_changes_invalidate_audit_without_prompt_changes(self):
+        import importlib.util
+        from unittest.mock import patch
+        spec = importlib.util.spec_from_file_location("test_audit_basis", REPO / "tools/check_deliverables.py")
+        cd = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cd)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "task/drama").mkdir(parents=True)
+            (root / "prompts").mkdir()
+            plan = root / "task/drama/drama-plan.json"
+            plan.write_text('{"state":"seated"}', encoding="utf-8")
+            (root / "prompts/job01.md").write_text("same prompt", encoding="utf-8")
+            first = cd.audit_basis(root, "drama")
+            plan.write_text('{"state":"lying"}', encoding="utf-8")
+            second = cd.audit_basis(root, "drama")
+            self.assertEqual(first["prompt_sha256"], second["prompt_sha256"])
+            self.assertNotEqual(first["basis_sha256"], second["basis_sha256"])
+            (root / "task/reference-map.json").write_text("{}", encoding="utf-8")
+            third = cd.audit_basis(root, "drama")
+            self.assertNotEqual(second["basis_sha256"], third["basis_sha256"])
+            (root / "project.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(third["basis_sha256"], cd.audit_basis(root, "drama")["basis_sha256"])
+            audit = root / "task/prompt-audit.md"
+            audit.write_text("\n".join([
+                "审计对象：job01", "审计依据：plan",
+                "审计对象 SHA256：" + first["prompt_sha256"],
+                "审计依据 SHA256：" + first["basis_sha256"],
+                "G1 结论：PASS", "G2 结论：PASS", "G3 结论：PASS",
+                "## G1 — Design Readiness", "## G2 — Batch Prompt Integrity",
+                "## G3 — Whole-Work Consistency", "Final Recheck"]), encoding="utf-8")
+            with patch.object(cd.reading_receipt, "verify_receipt", return_value=[]):
+                res = cd.Result()
+                cd._check_prompt_audit(audit, res, root=root, route="drama")
+                self.assertIn("E_PROMPT_AUDIT_BASIS_MISMATCH", [row["code"] for row in res.errors])
+
+
 if __name__ == "__main__":
     unittest.main()

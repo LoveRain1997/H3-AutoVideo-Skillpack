@@ -1818,6 +1818,19 @@ def cmd_inspect(a) -> int:
     return 0
 
 
+def cmd_audit_basis(a) -> int:
+    root = Path(a.project).resolve()
+    route = a.route or gate_detect_route(root)[0]
+    try:
+        import check_deliverables
+        result = check_deliverables.audit_basis(root, route)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(json.dumps({"status": "NOT_RUN", "reason": str(exc)}, ensure_ascii=False))
+        return 3
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_check(a) -> int:
     root = Path(a.project).resolve()
     if not root.is_dir():
@@ -2454,6 +2467,9 @@ def main() -> int:
     gi.add_argument("--config", help="预览指定工程配置文件")
     gi.add_argument("--run-arg", action="append", help="预览本次覆盖，可重复，如 --run-arg=--segments=S02")
     gi.set_defaults(fn=cmd_inspect)
+    ab = sub.add_parser("audit-basis", help="只读输出当前审计对象和依据哈希及来源，不签发 PASS")
+    _gate_common(ab)
+    ab.set_defaults(fn=cmd_audit_basis)
     gc = sub.add_parser("check", help="执行当前阶段全部适用的确定性门禁（合同+格式+骨架）")
     _gate_common(gc)
     gc.add_argument("--stage", choices=GATE_STAGES + ("retire",), default=None,
@@ -2553,6 +2569,7 @@ def main() -> int:
         import tela_quality_probe
         return tela_quality_probe.main(a, REPO)
     if a.cmd == "inspect": return cmd_inspect(a)
+    if a.cmd == "audit-basis": return cmd_audit_basis(a)
     if a.cmd == "check": return cmd_check(a)
     if a.cmd == "build": return cmd_build(a)
     if a.cmd == "run": return cmd_run(a)

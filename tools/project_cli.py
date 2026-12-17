@@ -2154,7 +2154,7 @@ def _repair_navigation(doc, plan, command, qproject):
             sources.append(issue["schema_path"])
         if code.startswith("E_PROMPT_AUDIT_"):
             sources.extend(["core/quality/prompt-self-audit.md", "core/quality/director-sovereignty.md"])
-            repair = "对照当前母稿、实际提示词及独立审核记录；未审不得填 PASS，旧哈希不得只刷新。"
+            repair = "运行 audit-basis 定位当前母稿和素材依据，对照实际提示词及独立审核记录；未审不得填 PASS，旧哈希不得只刷新。"
         elif code.startswith("E_READING_"):
             sources.append("core/quality/route-reading-contract.json")
             repair = "按实际来源版本登记并读取；回执不是独立审核。"
@@ -2333,6 +2333,9 @@ def cmd_task_next(args, project: Path) -> int:
             doc["director_opportunities"] = ce.stage_opportunities(plan, project, repo=REPO)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             doc["director_opportunities"] = {"status": "NOT_RUN", "note": str(exc)}
+    if route in ("dance", "drama", "motion_transfer") and stage in ("prompts", "capability", "build", "preflight"):
+        doc["commands"]["audit_basis"] = f'{command} audit-basis --project {qproject}'
+        doc["audit_basis_note"] = "实际独立审核前后核对同一输入快照；设计或提示词改变后重审，不直接刷新哈希。"
     if stage in ("design", "prompts", "build", "preflight"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
     if doc["action"] == "CONFIRM_ENGINE":

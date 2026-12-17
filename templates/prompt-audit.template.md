@@ -3,6 +3,7 @@
 审计对象：<填写提示词文件、版本、段号/job 号；例如 prompts/seg01.md–seg08.md @ v1>
 审计对象 SHA256：<填入 h3av 输出或对当前提示词集计算的 SHA256；提示词一改就必须重审>
 审计依据：<填写母稿、storyboard/plan、素材、本轮实际读取的 Skill 原文>
+审计依据 SHA256：<h3av audit-basis 的 basis_sha256；核对实际设计、素材并完成受影响审核后登记>
 G1 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 G2 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
