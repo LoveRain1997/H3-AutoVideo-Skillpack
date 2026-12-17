@@ -609,7 +609,7 @@ def cmd_test(a) -> int:
                        H3_SKILLPACK_ROOT=str(REPO), PYTHONUTF8="1",
                        PYTHONDONTWRITEBYTECODE="1")
 
-            def call(*args, expected=0, as_json=False):
+            def call(*args, expected=0, as_json=False, raw=False):
                 proc = subprocess.run(
                     [sys.executable, str(REPO / "scripts/h3av.py"), *map(str, args)],
                     cwd=REPO, env=env, capture_output=True, text=True,
@@ -618,7 +618,7 @@ def cmd_test(a) -> int:
                     raise RuntimeError(f"{args}: expected exit {expected}, got {proc.returncode}\n"
                                        + proc.stdout[-2000:] + proc.stderr[-2000:])
                 print(f"OK {args[0]} {args[1] if len(args) > 1 else ''}")
-                return json.loads(proc.stdout) if as_json else None
+                return json.loads(proc.stdout) if as_json else proc.stdout if raw else None
 
             import runpy
             import jsonschema
@@ -923,7 +923,14 @@ def cmd_test(a) -> int:
                      "--scope", "prompts", "--engine", "auto", "--no-register", "--json")
                 if not (project / "project.manifest.json").is_file():
                     raise RuntimeError(f"{route}: project create did not write manifest")
-                result = call("task", "next", project, "--json", as_json=True)
+                output = call("task", "next", project, "--json", raw=True)
+                result = json.loads(output)
+                # Simulate the actual host line cap, then decode the first JSON member.
+                truncated = "\n".join(output.splitlines()[:80])
+                key, pos = json.JSONDecoder().raw_decode(truncated, truncated.index('"agent_head"'))
+                front, _ = json.JSONDecoder().raw_decode(truncated, truncated.index(":", pos) + 2)
+                if key != "agent_head" or front != result.get("agent_head") or not front.get("read_source"):
+                    raise RuntimeError("head-limited tool output lost actionable navigation")
                 if result.get("action") != "READ" or result.get("stage") != "intake":
                     raise RuntimeError(f"{route}: fresh project did not request intake: {result}")
                 recovery = result.get("recovery_context") or {}
@@ -958,6 +965,33 @@ def cmd_test(a) -> int:
                     if not any(issue.get("code") == "E_DELIVERY_SCOPE_BLOCKED"
                                for issue in result.get("issues", [])):
                         raise RuntimeError(f"{route}/{command}: prompts scope not enforced: {result}")
+            # Exercise cursor pagination with actual CLI output and compare verbatim bytes.
+            source_path = "skills/story-developer/SKILL.md"
+            chunks = []
+            cursor = None
+            while True:
+                page_args = ["reading", "page", "--skill", "story-developer", "--path", source_path,
+                             "--text", "--max-lines", "12"]
+                if cursor:
+                    page_args += ["--cursor", cursor]
+                page = call(*page_args, raw=True)
+                header, _, remainder = page.partition("\n")
+                metadata = json.loads(header)
+                cursor = metadata.get("next_cursor")
+                if cursor:
+                    _, _, remainder = remainder.partition("\n")
+                chunks.append(remainder)
+                if len(page.splitlines()) > 80 or len(chunks) > 100:
+                    raise RuntimeError("bounded reading text exceeded host line cap or did not terminate")
+                if not cursor:
+                    break
+            if "".join(chunks) != (REPO / source_path).read_text(encoding="utf-8"):
+                raise RuntimeError("reading cursor skipped or duplicated source text")
+            unknown = scratch / "unknown-route"
+            unknown.mkdir()
+            result = call("task", "next", unknown, "--json", "--section", "repair", as_json=True)
+            if result.get("action") != "ROUTE" or not result["agent_head"]["section_queries"].get("repair") or not result.get("guide"):
+                raise RuntimeError("unknown route lost actionable repair navigation")
             # Exercise the real independent-review subprocess transport with a
             # deterministic test adapter, not a model or artistic acceptance.
             review_project = scratch / "review-transport"
@@ -2251,9 +2285,22 @@ def _emit_reading_page(a, result):
         print(json.dumps({k: result[k] for k in ("path", "start_line", "end_line",
                          "range_complete", "next_cursor", "remaining_lines")}, ensure_ascii=False))
         if result.get("next_cursor"):
-            print("CONTINUE: same reading page --path " + result["path"] +
-                  " --cursor " + result["next_cursor"] + " --text" +
-                  (" --outline" if a.outline else ""))
+            # Keep the original route/stage/scope and bounded page size. The
+            # cursor already binds source version, view and original end line.
+            prefix = f'"{sys.executable}" "{REPO / "scripts/h3av.py"}" reading page'
+            if a.skill:
+                prefix += f" --skill {a.skill}"
+            else:
+                prefix += f' --project "{Path(a.project).resolve()}"'
+                if a.stage:
+                    prefix += f" --stage {a.stage}"
+                if a.route:
+                    prefix += f" --route {a.route}"
+                if a.scope:
+                    prefix += f" --scope {a.scope}"
+            print(prefix + f' --path "{result["path"]}" --cursor "{result["next_cursor"]}"'
+                  + f" --text --max-lines {a.max_lines} --max-bytes {a.max_bytes}"
+                  + (" --outline" if a.outline else ""))
         print(result["text"], end="" if result["text"].endswith("\n") else "\n")
     else:
         print(json.dumps(result, ensure_ascii=False))
@@ -2324,7 +2371,7 @@ def cmd_reading(a) -> int:
                         page["continue_command"] = (
                             f'"{sys.executable}" "{REPO / "scripts/h3av.py"}" reading page '
                             f'--project "{root}" --stage {a.stage} --path "{page["path"]}" '
-                            f'--cursor "{page["next_cursor"]}"')
+                            f'--cursor "{page["next_cursor"]}" --text --max-lines 60')
                 context["note"] += " 本次另已登记来源版本，仍不证明理解或审核。"
             print(json.dumps({"route": route, "stage": a.stage, "status": "SOURCES_REGISTERED",
                               "files": record["files"], "detail_sources": record.get("detail_sources", []),
