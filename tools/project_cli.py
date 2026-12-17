@@ -2252,6 +2252,9 @@ def cmd_task_next(args, project: Path) -> int:
         "reading_open": f'{command} reading open --project {qproject} --stage {stage}',
         "recheck": doc["next_query"],
     }
+    if plan.get("knowledge_navigation"):
+        doc["knowledge_navigation"] = plan["knowledge_navigation"]
+        doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
     if stage in ("design", "prompts", "build", "preflight"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
     if doc["action"] == "CONFIRM_ENGINE":

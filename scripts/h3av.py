@@ -1267,14 +1267,21 @@ def _library_search(library, terms, limit):
     """Locate relevant original sections in an explicitly registered built-in library."""
     import reading_receipt as rr
     libraries = rr.load_contract().get("progressive", {}).get("knowledge_libraries", {})
-    if library not in libraries:
-        raise ValueError("unknown built-in library; choose " + ", ".join(sorted(libraries)))
+    if library != "all" and library not in libraries:
+        raise ValueError("unknown built-in library; choose all or " + ", ".join(sorted(libraries)))
     if not 1 <= limit <= 50:
         raise ValueError("library limit must be 1..50")
     queries = list(dict.fromkeys(term.strip().casefold() for term in terms if term.strip()))
     if not queries:
         raise ValueError("supply at least one nonempty search term")
-    definition = libraries[library]
+    policy = rr.load_contract().get("progressive", {})
+    shared = [row["path"] for row in policy.get("knowledge_sources_shared", [])]
+    if library == "all":
+        definition = {"files": list(dict.fromkeys(
+            [path for lib in libraries.values() for path in lib["files"]] +
+            ["references/source-library/dance-motion-chain-h3-Rev1.14.md"] + shared))}
+    else:
+        definition = libraries[library]
     hits = []
     for path in definition["files"]:
         source = (REPO / path).resolve()
@@ -1311,6 +1318,17 @@ def _library_search(library, terms, limit):
                     "For a non-video task read the same source path directly. "
                     "A hit or excerpt is not proof of reading or applying the source."
                     if hits else "No lexical match; try body action, camera relation, emotion, or Chinese/English synonyms."}
+
+
+def cmd_knowledge_browse(a) -> int:
+    import reading_receipt as rr
+    try:
+        doc = rr.knowledge_browse(a.route, a.stage)
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+        return 0
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"knowledge browse: {exc}", file=sys.stderr)
+        return 2
 
 
 def cmd_knowledge_search(a) -> int:
@@ -2257,11 +2275,14 @@ def main() -> int:
     kr.add_argument("--category", default="general")
     kr.add_argument("--scope", default="user_global")
     kr.add_argument("--priority", type=int, default=100)
+    kb = ksub.add_parser("browse", help="无需关键词浏览跨专业知识与完整案例（不自动读正文）")
+    kb.add_argument("--route", help="可选视频路线；省略则展示全局导航")
+    kb.add_argument("--stage", default="design", choices=("intake", "design", "prompts", "capability", "build", "preflight"))
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
     ks.add_argument("--limit", type=int, default=20)
     knowledge_source = ks.add_mutually_exclusive_group()
     knowledge_source.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
-    knowledge_source.add_argument("--library", choices=("camera", "performance", "drama", "dance", "continuity"),
+    knowledge_source.add_argument("--library", choices=("all", "camera", "performance", "drama", "dance", "continuity"),
                                   help="定位内置专业知识的原文章节，不扫描用户目录")
     ks.add_argument("--neighbors", type=int, choices=range(4), default=1, help="同族原文相邻动作数量（不是相似度）")
     ks.add_argument("--exclude-motion", action="append", default=[], help="仅 --motion：本次探索暂避已采用的动作 ID，可重复；不是编舞禁止项")
@@ -2447,6 +2468,7 @@ def main() -> int:
     if a.cmd == "tela": return cmd_tela(a)
     if a.cmd == "upscale": return cmd_upscale(a)
     if getattr(a, "kcmd", None) == "register": return cmd_knowledge_register(a)
+    if getattr(a, "kcmd", None) == "browse": return cmd_knowledge_browse(a)
     if getattr(a, "kcmd", None) == "search": return cmd_knowledge_search(a)
     if getattr(a, "kcmd", None) == "verify": return cmd_knowledge_verify(a)
     return 2

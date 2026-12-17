@@ -51,7 +51,7 @@ reading verify --project P --stage design
 
 - plan 给出 current、deferred、on_demand、excluded。先读当前执行卡；长文用 page --outline 定位，再用 --start/--end 取原文。next_cursor 用同路径及 --cursor 续读（目录保留 --outline）；正文截断必须补读。
 - open 登记当前来源版本，--content 输出核心正文；按需资料仅绑定来源身份。verify 累计核对，不证明理解或审核。合同版本变化用 `reading open --project P --stage intake --reset` 重登记，不改产物。
-- 知识检索：`knowledge search --library camera "低机位" "视线"`，也可查 performance、drama、dance、continuity；动作条目用 `knowledge search --motion C8`。命中后回查实际原文；不编造来源、字段或知识。用户选项和 Schema 从当前 on_demand 查。完整 Schema 由脚本校验。适用知识按 `references/agent-knowledge-use-protocol.md`，全片设计按 `core/quality/whole-work-first.md`，不因按需加载而拆散作品。
+- 创作知识：先看 task next / reading plan 返回的 knowledge_navigation（也可直接 `knowledge browse`，无需关键词）。从身体、摄影、表演、环境、剪辑与完整案例发现可用技法，再按当前导演问题选读原文；不按风格锁类别，不强制全读或逐库打卡。已知问题用 `knowledge search --library all "动作或摄影机制"` 或指定现有库，动作编号用 `knowledge search --motion C8`。命中只定位，实际采用须回读完整适用原文。不编造来源、字段或知识。Schema 由脚本校验。适用知识按 `references/agent-knowledge-use-protocol.md`，全片设计按 `core/quality/whole-work-first.md`。
 
 | 阅读阶段 | 本阶段任务与边界 |
 |---|---|

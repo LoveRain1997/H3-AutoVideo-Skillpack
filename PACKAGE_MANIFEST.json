@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 581,
+  "file_count": 582,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 10518,
-      "sha256": "81c6bb363d8ce3899f2c2f524d00f2899eaf9090e9ad92d1ea50ee61352efe8d"
+      "bytes": 10735,
+      "sha256": "91ad60634a68a8ed894cc60b7ecf684f0d33ab1da46376889893f88fbf15dc6e"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -422,8 +422,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 14172,
-      "sha256": "d01823f5d62062fa0687365b0850064abad20ce66006ad59ab1273879c47af95"
+      "bytes": 20587,
+      "sha256": "d74409392dc115745ed165304de1f01564751b7c0b7e8e8a3ce22e234da36fef"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -897,8 +897,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 11777,
-      "sha256": "b2689c9b760119df68fc8814ddf7dff08db491fbb9df7117fab9c5ac92d15d1b"
+      "bytes": 12486,
+      "sha256": "f55a11c1a49f4c84e45b2f36b9a7fbbc2e43128ff634b8393ee284534e2bb1ee"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -907,8 +907,8 @@
     },
     {
       "path": "references/body-mechanics-and-costume-physics.md",
-      "bytes": 2430,
-      "sha256": "7e3743be7e2e7957a19d37530e621028754925896665f07aa82d7936354f47d3"
+      "bytes": 3459,
+      "sha256": "7272f7a36dc3a4047605422283e44e6624dac08adcb224900591703025ee5fdc"
     },
     {
       "path": "references/capability-abstraction/README.md",
@@ -1127,8 +1127,8 @@
     },
     {
       "path": "references/physical-camera-and-movement.md",
-      "bytes": 3896,
-      "sha256": "e18cb0ff7769ef8801e17ef26ec0051a231fa33ffc7420a8e5a1e0fcaeaf7665"
+      "bytes": 4953,
+      "sha256": "0f402ca18d5a826ff57853b6bd81b5341df158316da3ae11ce83822aecba50d5"
     },
     {
       "path": "references/reference-inheritance-contract.md",
@@ -1147,8 +1147,8 @@
     },
     {
       "path": "references/source-library/README.md",
-      "bytes": 996,
-      "sha256": "1bd182f031aeeee8844f152f1f3b78d1cbfc1ecf4bc3fee9febb5ff0d1f722bc"
+      "bytes": 977,
+      "sha256": "9eba22baabc9d6ec302e8f3225cfa3500fd95b1fad05ff1db19350f8a25fe99d"
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
@@ -1159,6 +1159,11 @@
       "path": "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md",
       "bytes": 10198,
       "sha256": "f5b7dc017f9901657ba08a6a02016085a19c121a769fd358afa21daf65cad4d1"
+    },
+    {
+      "path": "references/source-library/video-reverse-t2va-13.md",
+      "bytes": 32255,
+      "sha256": "f47762d34f7003f8cd01f9fd1fe1747adb3aa5f43b91fa6d612d0a64df543b97"
     },
     {
       "path": "references/user-intent-to-director.md",
@@ -1442,8 +1447,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 122988,
-      "sha256": "a9b6ac832e1670ad154911ce2113ff0f2516316e98a618fa99d0178cfc99bcb4"
+      "bytes": 124169,
+      "sha256": "57c5f691a2a269699b8f60dfd63acd89ec3258932cc66aa691ce179eaf81e242"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1867,8 +1872,8 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 3345,
-      "sha256": "1668c3bc044afc77474e50072f142c19d992853e316d709d07149e874b88f539"
+      "bytes": 3814,
+      "sha256": "b1ce41ddbbcbbacec28a818a5a2956faaddf609bbcae9343f8d40a1e4076f5b3"
     },
     {
       "path": "skills/video-reverse/references/motion-fidelity.md",
@@ -2767,8 +2772,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 133823,
-      "sha256": "a86527938a3ab558ab8ae8c09fe259f7ceea08d902fa16bb7298a17741be04c9"
+      "bytes": 134039,
+      "sha256": "2f420f2bd48e2c010cc7b333ba0d3453a00a978631ba8eef28377fec9171c935"
     },
     {
       "path": "tools/project_workspace.py",
@@ -2782,8 +2787,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 20153,
-      "sha256": "ca8dbaad886956ac8cde6b0333f5f92d19add5c5847a3e770b6fa4c4dbfe1bfa"
+      "bytes": 22531,
+      "sha256": "d79b6230fa588ca9acf00463ec6f2c5faf6205ded0c3f42ba77347b4adb94955"
     },
     {
       "path": "tools/review_receipt.py",

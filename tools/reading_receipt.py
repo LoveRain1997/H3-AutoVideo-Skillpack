@@ -183,6 +183,36 @@ def standalone_plan(skill):
             "deferred": [], "excluded": []}
 
 
+def knowledge_browse(route=None, stage="design", policy=None):
+    """Navigation, not a reading receipt or an artistic recommendation."""
+    contract = load_contract()
+    if route is not None and route not in contract.get("routes", {}):
+        raise ValueError("unknown video route: " + route)
+    if stage not in STAGES:
+        raise ValueError("unknown stage: " + stage)
+    if policy is None:
+        policy = contract.get("progressive", {})
+    out = {"route": route, "stage": stage, "libraries": [], "motion": None,
+           "shared_cases": [], "method": "navigation_only",
+           "note": "先了解创作可能性，再按任务选择原文。分类仅导航，不是动作白名单；不强制全读、跨族配额或额外回执。"}
+    if stage not in ("design", "prompts"):
+        out["note"] = "此阶段以 reading plan 的执行合同为准；创作探索可查 design/prompts。"
+        return out
+    for name, lib in policy.get("knowledge_libraries", {}).items():
+        if route and lib.get("routes") and route not in lib["routes"]:
+            continue
+        out["libraries"].append({"name": name, "purpose": lib.get("purpose", ""),
+                                 "files": lib["files"]})
+    if route in (None, "dance", "motion_transfer"):
+        out["motion"] = {"path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
+                         "purpose": "跨族身体机制、完整动作链和摄影范本；按音乐和身体任务组合、变奏",
+                         "navigation": "reading page --outline；knowledge search --motion ID/动作机制"}
+    out["shared_cases"] = [source for source in policy.get("knowledge_sources_shared", [])
+                           if not route or not source.get("routes") or route in source["routes"]]
+    out["next"] = "按当前导演问题阅读完整适用原文（reading page --outline 或直接打开）；需要精确定位时可用 knowledge search --library all。"
+    return out
+
+
 def reading_plan(root, route, stage, scope=None):
     files = required_files(route)
     if not files or stage not in STAGES:
@@ -220,6 +250,9 @@ def reading_plan(root, route, stage, scope=None):
         if library.get("routes") and route not in library["routes"]:
             continue
         knowledge_paths.update(library["files"])
+    navigation = knowledge_browse(route, stage, policy)
+    knowledge_paths.update(source["path"] for source in policy.get("knowledge_sources_shared", [])
+                           if not source.get("routes") or route in source["routes"])
     for key in ("design", "prompts"):
         stages[key].update(knowledge_paths)
     by_path = {item["path"]: item["why"] for item in files}
@@ -255,6 +288,8 @@ def reading_plan(root, route, stage, scope=None):
         else:
             bucket = "current" if stage in applicable else "deferred"
         plan[bucket].append(record)
+    if stage in ("design", "prompts") and not (scope == "design_only" and stage == "prompts"):
+        plan["knowledge_navigation"] = navigation
     return plan
 
 
