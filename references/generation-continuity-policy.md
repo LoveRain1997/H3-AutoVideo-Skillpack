@@ -40,7 +40,7 @@
 
 ## 3. 情况 A：普通连续性（时间轴截图软参考，按需选择）
 
-导演在生成前根据源 Job 的实际提示词时间轴选取有意义的时刻（如卧床可见、门开启、人物揭示、道具交接、动作收势），使用源 Job 本地秒数，严格升序，最多9个，不按均匀比例机械截图，不强制填满9格。参考需要时优先使用一个 timeline_grid：
+导演在生成前根据源 Job 的实际提示词时间轴选取有意义的时刻（如卧床可见、门开启、人物揭示、道具交接、动作收势），使用源 Job 本地秒数，严格升序，最多9个，不按均匀比例机械截图，不强制填满9格。先判断原始参考图与文字能否满足当前接缝；只缺一个状态用单帧，多时刻确有互补信息才用一个 timeline_grid。不把宫格作为默认接力链，不为了凑满格数而加图：
 
 ```json
 {
@@ -53,7 +53,7 @@
 }
 ```
 
-时间点必须位于源计划时长内，并在运行时核对实际视频时长。Python/FFmpeg 截图、按时间从左到右/从上到下拼成一张图（单点保留原始分辨率；多点最多3×3，每格最长边512像素，保持比例），作为一个普通 Picture 槽直接传给生成模型。无需 AI 查看图片或识别人物；仅使用母稿、时间轴、原始素材声明、路径和技术事实。模型可能没有按提示词实现实际状态，故不声称截图内容已核实。宫格重复人物只是不同时间，不是多个角色；它不规定目标段动作时间、机位、可见性或硬首帧，不用于 pins。不得让截图覆盖导演计划。未做视觉审查不阻断生成，不写视觉 PASS。可选人工诊断与生成参考分离。现有 start/end/seconds 单帧兼容保留，明确的原生首帧/续接另行选择。
+时间点必须位于源计划时长内，并在运行时核对实际视频时长。Python/FFmpeg 截图、按时间从左到右/从上到下拼成一张图（单点保留原始分辨率；多点最多3×3，每格最长边512像素，保持比例），作为一个普通 Picture 槽直接传给生成模型。无需 AI 查看图片或识别人物；仅使用母稿、时间轴、原始素材声明、路径和技术事实。模型可能没有按提示词实现实际状态，故不声称截图内容已核实。宫格重复人物只是不同时间，不是多个角色；它不规定目标段动作时间、机位、可见性或硬首帧，不用于 pins。不得让截图覆盖导演计划。未做视觉审查不阻断生成，不写视觉 PASS。依据源提示词与计划中的可见性选取实际相关的时刻：源段计划未呈现的角色/道具不能由宫格补足；不同机位或互斥状态不为凑格而混合。普通生成截图不接管身份、五官、发型、服装设计、场景设计或光线权威；costume_state 仅兼容已设计的暂态衣物状态（如湿、脏、受损、布料动作），不是重新定妆，默认不选。scene_layout/light_state 也只作有需要的补充，不能覆盖原始图。已知源段存在漂移或缺人时，改用原始权威图和目标设计，必要时减少或取消该软参考，不沿链传播已知错误。可选人工诊断与生成参考分离。现有 start/end/seconds 单帧兼容保留，明确的原生首帧/续接另行选择。
 
 适用：
 
@@ -322,7 +322,7 @@ this segment's camera, framing, lens, light direction or composition.
 
 同一 Scene 的相邻连续 Job 必须有 `continuity_anchor: {method, reason}`。在锁定引擎内比较减少 Job、软状态参考、目标机位预演帧及原生条件；选择以下真实路线：
 
-- runtime_ref：reference-map.per_segment 中显式 required=true、相关参考用途、source_job 为上一 Job。优先选择源提示词的 timeline_grid（1–9点），也保留单帧；inherit_camera=false，不锁定下一段。DICI 要求 video.condition.runtime_ref。
+- runtime_ref：reference-map.per_segment 中显式 required=true、相关参考用途、source_job 为上一 Job。按目标段所缺的状态选择单帧或确有互补信息的 timeline_grid（1–9点）；inherit_camera=false，不锁定下一段。DICI 要求 video.condition.runtime_ref。
 - native_start：仅同一镜头、实际 Tela Ref2VA 原生 pins。runtime_refs 额外写 pin_start=true、capture=end、inherit_camera=true、required=true、authority 含 body_pose。DICI 要求 runtime_ref + timed_keyframe；构建器按实际图片槽编译 frame 0，Runner 将 pins 写进实际请求。不能把不同机位旧图钉到新镜头。硬钉帧不是 latent 连续；实际画质仍待验证。
 - target_keyframe：reference_id 为 reference-map 解析资产键（例如实际登记的 Picture label，重复 label 时带解析后后缀）；对应目标 Shot 的 time_position=0、reference_images 或 native_keyframe，不是普通定妆图。实际绑定到相应 ref_files 或 first_frame；DICI 选择对应 soft_reference / timed_keyframe / first_frame。
 - addguide：CF 真正同镜头且实际接线/时长符合原规则，DICI 必需 addguide_chain。
