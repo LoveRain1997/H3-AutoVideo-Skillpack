@@ -2154,7 +2154,14 @@ def _assist_block(entries: list[dict]) -> str:
         if e.get("type") in RUNTIME_REF_TYPES:
             if not e.get("pin_start"):
                 level = "weak_reference"
-                detail = "Supplemental visual context only for: " + ", ".join(e.get("authority") or []) + ". "
+                purposes = {"body_pose": "transient body support and pose",
+                            "prop_state": "current prop placement or holding state",
+                            "costume_state": "authored transient garment condition, never garment design",
+                            "scene_layout": "supplemental spatial relations, never scene redesign",
+                            "light_state": "supplemental continuity cue, never lighting authority",
+                            "expression": "transient expression", "gaze": "transient gaze"}
+                selected = [purposes.get(p, p) for p in (e.get("authority") or [])]
+                detail = "Supplemental visual context only for: " + ", ".join(selected) + ". "
                 detail += ("Original character, costume and scene assets remain the appearance authorities. "
                            "Only the declared transient state is supplemental; the target cast, scene, lighting "
                            "and timed action follow the director's plan and applicable original assets. ")

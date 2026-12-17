@@ -586,6 +586,47 @@ def job_visibility(shots, timeline, start, end):
     return rows
 
 
+def planned_capture_visibility(reference_map, visibility_by_job, limitations=None):
+    """Compact plan evidence for soft source captures, not observed image content.
+
+    Missing or ambiguous coverage is unknown (null), not an empty visible cast.
+    The end capture uses the final authored interval only when it reaches the
+    declared source Job end, supplied by the caller in its visibility map.
+    """
+    limitations = limitations or {}
+    result = {}
+    for target, spec in (reference_map.get("per_segment") or {}).items():
+        rows = []
+        for ref in (spec or {}).get("runtime_refs") or []:
+            if ref.get("pin_start"):
+                continue
+            source = ref.get("source_job")
+            cap = ref.get("capture") or {}
+            mode = cap.get("mode", "end")
+            source_info = visibility_by_job.get(source) or {}
+            intervals = source_info.get("intervals") or []
+            duration = source_info.get("duration")
+            points = (cap.get("points") or []) if mode == "timeline_grid" else [
+                0 if mode == "start" else cap.get("seconds") if mode == "seconds" else duration]
+            captures = []
+            for t in points:
+                matches = []
+                if isinstance(t, (int, float)) and not isinstance(t, bool):
+                    if mode == "end":
+                        matches = [r for r in intervals if r["start"] < t and abs(r["end"] - t) < 1e-6]
+                    else:
+                        matches = [r for r in intervals if r["start"] <= t < r["end"]]
+                r = matches[0] if len(matches) == 1 else None
+                captures.append({"seconds": t, "shot_id": r["shot_id"] if r else None,
+                                 "planned_frame_subjects": r["frame_subjects"] if r else None})
+            rows.append({"source_job": source, "mode": mode, "captures": captures,
+                         "limitation": limitations.get(source),
+                         "authority": ref.get("authority") or []})
+        if rows:
+            result[target] = rows
+    return result
+
+
 def _job_shot_ids(job: dict) -> list[str]:
     """Real shots carried by one generation. v2 writes shot_refs; v1 wrote shot_id."""
     refs = job.get("shot_refs")
