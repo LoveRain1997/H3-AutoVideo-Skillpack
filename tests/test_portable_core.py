@@ -266,5 +266,33 @@ class TestStageContext(unittest.TestCase):
                 self.assertFalse((root / rr.RECEIPT_REL).exists())
 
 
+class TestDirectorOpportunities(unittest.TestCase):
+    def test_catalog_projection_is_navigation_not_resolution(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("test_capability_navigation", REPO / "tools/capability_engine.py")
+        ce = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ce)
+        plan = {"route": "drama", "stage": "design", "platform": {"engine": "tela"},
+                "current": [{"path": "skills/h3-camera-director/SKILL.md"}], "on_demand": []}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            result = ce.stage_opportunities(plan, root, repo=REPO)
+            self.assertEqual(result["status"], "NAVIGATION_ONLY")
+            rows = {row["id"]: row for group in result["groups"].values() for row in group}
+            self.assertIn("creative.camera_design", rows)
+            self.assertIn("video.condition.runtime_ref", rows)
+            self.assertEqual(rows["video.continuity.addguide_chain"]["implementations"][0]["engine_relation"], "OTHER_ENGINE")
+            self.assertEqual(rows["video.condition.runtime_ref"]["request_state"], "NOT_RECORDED")
+            self.assertFalse((root / "task").exists())
+            (root / "task").mkdir()
+            (root / "task/capability-requests.json").write_text(json.dumps({
+                "schema": "capability-request/v1", "requests": [
+                    {"request_id": "r1", "capability_id": "video.condition.runtime_ref",
+                     "necessity": "hard", "scope": {"job_id": "S02"}}]}), encoding="utf-8")
+            result = ce.stage_opportunities(plan, root, repo=REPO)
+            self.assertEqual(result["request_state"], "RECORDED_UNVERIFIED")
+            self.assertEqual(result["recorded_requests"][0]["scope"], {"job_id": "S02"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -100,6 +100,94 @@ def index_catalog(catalog: dict) -> dict:
     return {"capabilities": caps, "skills": skills, "implementations": impls}
 
 
+def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> dict:
+    """Project a lightweight navigation view from existing registered capabilities.
+
+    Scope and engine hints are not resolution, execution proof, or a new
+    requirement list. Keep candidates from other engines visible as contrasts.
+    """
+    root, repo = Path(root), Path(repo)
+    stage, route = plan["stage"], plan["route"]
+    engine = plan.get("platform", {}).get("engine")
+    index = index_catalog(catalog if catalog is not None else load_catalog(repo / "core/abstraction/capability-catalog.json"))
+    units = json.loads((repo / "core/quality/route-units.json").read_text(encoding="utf-8"))
+    owners = set(units["routes"].get(route, {}).get("skills", []))
+    source_paths = {row["path"] for row in plan["current"] + plan["on_demand"]}
+    owners.update(sid for sid, skill in index["skills"].items() if skill.get("path") in source_paths)
+    # Read explicit requests only; an absent request is not proof of an
+    # omitted creative decision, and a recorded request is not an approval.
+    req_path = root / "task/capability-requests.json"
+    requests, request_state, request_error = [], "NOT_RECORDED", None
+    if req_path.is_file():
+        try:
+            doc = load_requests(req_path)
+            for row in doc["requests"]:
+                if not isinstance(row, dict) or not isinstance(row.get("capability_id"), str):
+                    raise ValueError("invalid request row")
+                requests.append({"capability_id": row["capability_id"], "request_id": row.get("request_id"),
+                                 "necessity": row.get("necessity"), "scope": row.get("scope") or {},
+                                 "document_job_id": doc.get("job_id")})
+            request_state = "RECORDED_UNVERIFIED"
+        except (OSError, ValueError, TypeError) as exc:
+            requests, request_state, request_error = [], "UNREADABLE", str(exc)
+    declared = {row["capability_id"] for row in requests}
+    groups = {"route_professional": [], "cross_domain": [], "implementation_options": []}
+    for cid, cap in index["capabilities"].items():
+        category = cap["category"]
+        impls = index["implementations"][cid]
+        if cid in ("creative.director_plan_galgame", "execution.galgame_runtime"):
+            continue
+        if category == "creative":
+            if stage == "capability" and cid not in declared:
+                continue
+            if set(cap.get("owner_skills") or []) & owners:
+                group = "route_professional"
+            elif cid in ("creative.story_development", "creative.story_to_assets", "creative.video_reverse",
+                         "creative.music_analysis", "creative.segment_planning", "creative.dance_choreography"):
+                group = "cross_domain"
+            elif cid in declared:
+                group = "cross_domain"
+            else:
+                continue
+        elif category == "visual" or cid == "reference.authority_mapping":
+            group = "cross_domain"
+        elif category in ("reference", "execution", "post"):
+            group = "implementation_options"
+        elif cid in declared:
+            group = "implementation_options"
+        else:
+            continue
+        implementations = []
+        for impl in impls:
+            engines = impl.get("engines") or []
+            relation = ("ENGINE_UNCONFIRMED" if engine not in ENGINE_VALUES else
+                        "OTHER_ENGINE" if engines and engine not in engines else
+                        "DECLARED_ENGINE_MATCH" if engines else "ENGINE_NOT_RESTRICTED_IN_CATALOG")
+            implementations.append({"id": impl["id"], "path": impl.get("path"),
+                                    "engines": engines, "engine_relation": relation,
+                                    "catalog_status": impl.get("status"),
+                                    "requires_capabilities": impl.get("requires_capabilities") or [],
+                                    "conflicts_with": impl.get("conflicts_with") or [],
+                                    "approval_required": bool(impl.get("approval_required"))})
+        groups[group].append({"id": cid, "label": cap.get("label"), "purpose": cap.get("summary"),
+                              "owner_skills": cap.get("owner_skills") or [],
+                              "catalog_default_necessity": cap.get("default_necessity"),
+                              "request_state": "RECORDED_UNVERIFIED" if cid in declared else
+                                  ("UNKNOWN" if request_state == "UNREADABLE" else "NOT_RECORDED"),
+                              "implementations": implementations})
+    return {"stage": stage, "route": route, "locked_engine": engine,
+            "status": "NAVIGATION_ONLY", "groups": groups,
+            "request_state": request_state, "request_error": request_error, "recorded_requests": requests,
+            "unregistered_request_ids": sorted(declared - set(index["capabilities"])),
+            "decision_sources": {rel: ("PRESENT_UNVERIFIED" if (root / rel).is_file() else "NOT_RECORDED")
+                                 for rel in ("task/capability-discovery.json", "task/capability-decisions.json",
+                                             "task/capability-execution-receipt.json")},
+            "note": "先按作品与素材思考可用技法，跨领域候选按需要取用；不是强制清单。"
+                    "目录等级不是当前 Job 的要求，目录实现与历史验证不是本机可用证明。"
+                    "未登记不代表遗漏，登记不代表选择或通过；实际取舍写现有导演计划与 DICI 请求。"
+                    "已锁引擎不得切换，其他引擎只作对照；执行由 capability context、discover、resolve、decisions-check 等现有合同验证。"}
+
+
 def validate_catalog(catalog: dict, root: Path | None = None, strict_paths: bool = True) -> list[str]:
     """Return warnings; raise CatalogError on hard structural errors."""
     root = Path(root or ROOT)

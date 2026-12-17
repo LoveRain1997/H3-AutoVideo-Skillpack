@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 11849,
-      "sha256": "d902bc43dae1580ddbcdec062f80dc1cc673093cc51f99ebe646331b395f4877"
+      "bytes": 12211,
+      "sha256": "07b92d64b5b3fc39b79b8b647e7bed85d022e143770b69276f4c05f4018dc3b3"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -422,8 +422,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 20931,
-      "sha256": "dfd58782f3ac44c6946caf9053ff747ab6ebb87b3063073591ee3936c0f8d91a"
+      "bytes": 21024,
+      "sha256": "6e747da7718001157d3698f09afa4779a666535fc645084ee00d294b5a676f98"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -1057,8 +1057,8 @@
     },
     {
       "path": "references/generation-strategy-guide.md",
-      "bytes": 14232,
-      "sha256": "3e0eec9a262f6d40876f440224c2f7ee3348c5857eea931acbdc282865cca092"
+      "bytes": 14561,
+      "sha256": "3c074f3ebf65f89c744259a60076bb58c2006ba7fa360ceaa7d9a6b1af88bce8"
     },
     {
       "path": "references/human-performance-expression-library.md",
@@ -2042,8 +2042,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 13072,
-      "sha256": "a63f6f6ae253adb7a9296975844c471d5d8dbb88a8c3450663e9fcdf4d1a3c3f"
+      "bytes": 14906,
+      "sha256": "9f9a856d92cf6e76fdb5d765b7318c91445de07dd7c4543cb99c6bb2a63afd30"
     },
     {
       "path": "tests/test_private_library.py",
@@ -2137,8 +2137,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 45551,
-      "sha256": "5427d565966ab2b4bf3f35525a5cd84a8929c757adf2b1fef7c181a4d09af64b"
+      "bytes": 51410,
+      "sha256": "74341fbfdb51368aff7ae080c389fb460a8f9720d218e3f9f9d89a21641d6c6d"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2782,8 +2782,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 135619,
-      "sha256": "d66f1193927b8436423ba647ef34a3baf4c771a6d8f8bc2957622a3d5f2d7e12"
+      "bytes": 136547,
+      "sha256": "9ff95267235411c687179bfa1c0fa090453bf693e93c7d6433d58557bc4af748"
     },
     {
       "path": "tools/project_workspace.py",
