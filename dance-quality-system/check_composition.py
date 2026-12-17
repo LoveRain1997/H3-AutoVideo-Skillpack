@@ -712,39 +712,28 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
             # ---- Hero: music peak + visual purpose + lock
             hero_raw = motion.get("hero")
             if role == "hero" and hero_raw is None:
-                issues.append(error("HERO-MISSING", where, "role=hero 的动作必须带 hero 块（hero_id / family / music_peak / visual_purpose / feasibility / lock）"))
+                issues.append(error("HERO-MISSING", where, "role=hero 的动作必须带 hero 块（hero_id / visual_purpose；其余按需）"))
             if hero_raw is not None:
                 hero = as_dict(hero_raw)
                 hwhere = f"{where}/hero"
                 if role != "hero":
                     issues.append(error("HERO-ROLE", hwhere, "带 hero 块的动作 role 必须是 hero"))
-                hid = hero.get("hero_id")
-                target = reg.get(hid)
-                selectable = target is not None and (
-                    (target["catalog"] == "hero-catalog.md" and hid not in HERO_NON_SELECTABLE
-                     and not hid.startswith(("HERO-G3-", "HERO-G5-")))
-                    or (target["catalog"] == "motion-catalog.md" and target["kind"] == ORIGINAL and hid == chain))
-                if not selectable:
-                    issues.append(error("HERO-ID", hwhere, f"hero_id {hid!r} 不可选用：须是 HERO-01…08 模板、HERO-G2-xx 选型项、HERO-CHAIN-xx 或本动作的动链编号；"
-                                                          "G0–G3、G5 与 HERO-G3/G5 是分级与写法纪律"))
-                elif entry is not None and hid != chain and target["anchor"] != entry["anchor"]:
-                    issues.append(error("HERO-MISMATCH", hwhere, f"hero_id {hid!r} 指向的是另一条动链，与本动作的 {chain} 不一致"))
-                if hero.get("family") not in FAMILIES:
-                    issues.append(error("HERO-FAMILY", hwhere, f"family 必须是 G1 五大技术族之一：{' / '.join(FAMILIES)}"))
-                if hero.get("feasibility") not in GRADES:
-                    issues.append(error("HERO-GRADE", hwhere, f"feasibility 必须是 G0 实现度分级 A / B / C / S，实际 {hero.get('feasibility')!r}"))
-                template = hero.get("template")
-                if template is not None and not (isinstance(template, str) and re.fullmatch(r"HERO-0[1-8]", template) and reg.get(template, "hero-catalog.md")):
-                    issues.append(error("HERO-TEMPLATE", hwhere, f"template 必须是 G4 的 HERO-01…08，实际 {template!r}"))
+                # Hero IDs may be project-local; only explicit library references
+                # must resolve. Classification and feasibility are director judgments.
+                lib = hero.get("library_ref")
+                if lib and reg.get(lib) is None:
+                    issues.append(error("HERO-ID", hwhere, f"显式 library_ref {lib!r} 不存在"))
                 peak = as_dict(hero.get("music_peak"))
-                peak_time = number(peak.get("time"))
-                if peak_time is None or not span[0] <= peak_time <= span[1] or not filled(peak.get("event"), 4):
-                    issues.append(error("HERO-PEAK", f"{hwhere}/music_peak", "Hero 必须有音乐峰值：time 落在本动作 range 内，event 写清是哪个重拍"))
+                if hero.get("music_peak") is not None:
+                    peak_time = number(peak.get("time"))
+                    if peak_time is None or not span[0] <= peak_time <= span[1]:
+                        issues.append(error("HERO-PEAK", hwhere, "已声明的峰值时间必须落在动作 range 内"))
                 if not filled(hero.get("visual_purpose")):
-                    issues.append(error("HERO-PURPOSE", f"{hwhere}/visual_purpose", "Hero 必须写视觉目的：这个高光让观众看到什么"))
-                lock = pair(hero.get("lock"))
-                if lock is None or lock[0] < span[0] or lock[1] > span[1]:
-                    issues.append(error("HERO-LOCK", f"{hwhere}/lock", "Hero 必须有 lock[起, 止] 且落在动作 range 内（G3：重拍锁定）"))
+                    issues.append(error("HERO-PURPOSE", hwhere, "Hero 必须写视觉目的"))
+                if hero.get("lock") is not None:
+                    lock = pair(hero.get("lock"))
+                    if lock is None or lock[0] < span[0] or lock[1] > span[1]:
+                        issues.append(error("HERO-LOCK", hwhere, "已声明的 lock 必须落在动作 range 内"))
                 ctx.heroes.append(mid)
 
             return {"id": mid, "seg": sid, "start": span[0], "end": span[1], "role": role, "chain": chain,
@@ -1038,12 +1027,9 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
             # ---- the cut into this shot
             if previous is not None:
                 inside = [m for m in seg["motions"] if m["start"] + 0.01 < start < m["end"] - 0.01]
-                if previous["seg"] == sid and inside and (record["transition"] is None or record["transition"] not in MID_ACTION_CUTS):
-                    issues.append(error("CUT-MID-MOTION", where,
-                                        f"切点 {start:.2f}s 落在 {inside[0]['id']}（{inside[0]['start']:.2f}–{inside[0]['end']:.2f}s）动作中途；"
-                                        "切在动作中必须 match-on-action（TR-MATCH-ACTION / TR-ROTATION-PHASE）"))
-                if record["transition"] in MID_ACTION_CUTS or inside:
-                    pass  # cut on the action peak: allowed by 0 章规则 5
+                if previous["seg"] == sid and inside:
+                    issues.append(note("CUT-MID-MOTION", where,
+                                        f"切点 {start:.2f}s 位于 {inside[0]['id']} 动作中途；动作相位、视觉方向及剪辑意图交 AI 评审，不限定转场编号"))
             previous = record
         if abs(cursor - seg["seconds"]) > 0.001:
             issues.append(error("SB-COVERAGE", where_seg, f"镜头止于 {cursor:.2f}s，应覆盖到 {seg['seconds']:g}s"))

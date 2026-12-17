@@ -88,12 +88,12 @@ def boundary_errors(jid, job, entry, previous_id, mandatory):
         return []
     if (not isinstance(tradeoff, dict)
             or tradeoff.get("previous_job") != previous_id
-            or tradeoff.get("intent") not in BOUNDARY_INTENTS
+            or not isinstance(tradeoff.get("intent"), str) or not tradeoff["intent"].strip()
             or not all(isinstance(tradeoff.get(k), str) and tradeoff[k].strip()
                        for k in ("preserve", "change"))):
         return [f"{jid}: boundary_tradeoff must name immediate predecessor {previous_id}, intent, preserve and change"]
-    if same_shot and tradeoff["intent"] != "preserve_motion":
-        return [f"{jid}: same-shot continuation must preserve motion, camera and state; choose preserve_motion or revise the authoritative cut"]
+    if same_shot and tradeoff["intent"] in ("match_cut", "intentional_discontinuity"):
+        return [f"{jid}: same-shot continuation contradicts the declared cut/discontinuity; revise the authoritative boundary or intent"]
     if (job.get("continuity_mode") in ("same_scene_new_angle", "reaction_shot")
             and tradeoff["intent"] == "intentional_discontinuity"):
         return [f"{jid}: same-scene angle/reaction must inherit world and performance state; revise boundary intent or authoritative scene continuity"]
@@ -200,8 +200,8 @@ def binding_errors(root, route, project, *, allow_subset=False):
             ordered = [(root / p).resolve() for p in ordered]
             original = local(root, entry["derived"]["original_file"])
             derived = local(root, entry["derived"]["image_file"])
-            if not ordered or ordered[0] != derived or ordered.count(derived) != 1 or ordered.count(original) != 1:
-                errors.append(f"{jid}: resolved Picture 1 must be derived entry and original must also occur exactly once in ordinary reference slots")
+            if ordered.count(derived) != 1 or ordered.count(original) != 1:
+                errors.append(f"{jid}: derived entry and original must each occur exactly once in actual ordinary reference slots; use resolved Picture labels")
         except (KeyError, TypeError, ValueError, OSError) as exc:
             errors.append(f"{jid}: invalid resolved entry binding: {exc}")
     if not allow_subset and actual != set(decisions):

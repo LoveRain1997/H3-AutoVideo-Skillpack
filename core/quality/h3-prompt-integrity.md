@@ -1,5 +1,8 @@
 # H3 Prompt Integrity Rev.1.2 — 生成前提示词导演规范
 
+**创作权限（现行，覆盖历史注入/字面比对说明）**：H3 正文由主窗口 AI 完整编写并审核；Build/Runner 只解析参考、槽位、pins、时序和真实执行参数，禁止自动追加参考说明、关键帧描述、一镜到底或其他固定创作正文。旧 reference_assist 开关保留兼容与参考解析，不再触发正文注入。正文重复、锚文同义、开头结尾、Hero 分类、转场风格由 AI 审核；脚本只检查客观结构、引用、时间、能力与授权。必要的约束由 AI 读取计划及真实 reference-resolution 后写进正文，不以固定词句判定落实。审核的正文与实际提交正文一致。
+
+
 > 权威源文档（单一来源）。业务线 Skill 只引用本文件、补本模块特有检查点，不复制正文。
 > 配套：独立自检提示词见 `core/quality/prompt-self-audit.md`；权限边界见 `core/quality/README.md`。
 > Rev.1.2 · 2026-12-11 · 适用全部 H3 视频业务线：dance / drama / action_transfer / i2v / v2v。

@@ -2139,122 +2139,6 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             "keyframe_groups": keyframe_groups, "frame_conditions": frame_conditions}, errs
 
 
-def _assist_block(entries: list[dict]) -> str:
-    """固定参考说明：只描述参考关系与保留/禁止迁移，不写剧情、动作、运镜。"""
-    if not entries:
-        return ""
-    lines = [REF_MARK, "", "subject_definitions:", ""]
-    for e in entries:
-        lines.append(f"{e['picture_label']} is the {ROLE_TEXT.get(e['role'], e['role'])} "
-                     f"reference (asset {e['asset_id']}).")
-    lines += ["", "retention_analysis:", ""]
-    for e in entries:
-        level = "partially_preserved" if e.get("forbid") else "fully_preserved"
-        detail = "Preserve: " + "；".join(e["preserve"]) + "." if e.get("preserve") else ""
-        if e.get("type") in RUNTIME_REF_TYPES:
-            if not e.get("pin_start"):
-                level = "weak_reference"
-                purposes = {"body_pose": "transient body support and pose",
-                            "prop_state": "current prop placement or holding state",
-                            "costume_state": "authored transient garment condition, never garment design",
-                            "scene_layout": "supplemental spatial relations, never scene redesign",
-                            "light_state": "supplemental continuity cue, never lighting authority",
-                            "expression": "transient expression", "gaze": "transient gaze"}
-                selected = [purposes.get(p, p) for p in (e.get("authority") or [])]
-                detail = "Supplemental visual context only for: " + ", ".join(selected) + ". "
-                detail += ("Original character, costume and scene assets remain the appearance authorities. "
-                           "Only the declared transient state is supplemental; the target cast, scene, lighting "
-                           "and timed action follow the director's plan and applicable original assets. ")
-                if (e.get("capture") or {}).get("mode") == "timeline_grid":
-                    detail += (" Panels show earlier source moments in row-major time order, "
-                               "not simultaneous copies of people or a target shot timeline. "
-                               "Use ordinary single-frame video composition; no grid output or pose/camera lock.")
-                elif not e.get("inherit_camera"):
-                    detail += " Camera and framing follow the new shot."
-            else:
-                detail = "Explicit native opening-frame condition; current same-shot continuity only."
-        forbid = " Do not transfer: " + "；".join(e["forbid"]) + "." if e.get("forbid") else ""
-        lines.append(f"{e['picture_label']}: {level} - {detail}{forbid}".strip())
-    lines += ["", "The current segment's choreography, performance, story progression and camera",
-              "direction follow the approved creative plan. These references define appearance",
-              "and environment according to their declared authority. Ordinary runtime screenshots",
-              "are supplemental context; the target Shot's cast, motion and camera follow its own timeline.",
-              "Preservation of a character reference applies when that character is visible, not to casting every Shot.",
-              REF_MARK_END]
-    return "\n".join(lines)
-
-
-def _keyframe_block(entries: list[dict]) -> str:
-    """State the real relationship between multiple Picture keyframes and one person."""
-    marked = [e for e in entries
-              if e.get("shot_id") and e.get("character_id") and e.get("instance_id")
-              and e.get("subject_binding") and e.get("keyframe_order") is not None]
-    if not marked:
-        return ""
-    groups: dict[tuple[str, str], list[dict]] = {}
-    for e in marked:
-        groups.setdefault((str(e["shot_id"]), str(e["character_id"])), []).append(e)
-    lines = [KEYFRAME_MARK, ""]
-    for (shot_id, cid), items in groups.items():
-        subject = str(items[0]["subject_binding"])
-        ordered = sorted(items, key=lambda x: (x.get("keyframe_order") or 0,
-                                               x.get("time_position") or 0))
-        instances = sorted({str(x["instance_id"]) for x in ordered})
-        control = str(ordered[0].get("keyframe_control") or "reference_images")
-        labels = ", ".join(str(x["picture_label"]) for x in ordered)
-        if len(instances) == 1:
-            lines.append(f"{subject} is {cid}, the single visible performer instance "
-                         f"({instances[0]}) throughout shot {shot_id}.")
-            lines.append("Keep exactly one continuous, complete body; do not turn the "
-                         "keyframes into side-by-side people, duplicated bodies, "
-                         "transparent afterimages or multiple exposures.")
-        else:
-            kinds = ", ".join(f"{i}={next((x.get('instance_kind') or 'primary') for x in ordered if x['instance_id'] == i)}"
-                              for i in instances)
-            lines.append(f"Shot {shot_id} declares {len(instances)} visible instances of "
-                         f"{cid}: {kinds}. They remain the same story character.")
-        lines.append(f"{labels} are ordered temporal keyframes of this same {subject} "
-                     f"within shot {shot_id}, not separate people and not simultaneous poses.")
-        for x in ordered:
-            lines.append(f"{x['picture_label']} constrains {subject} at "
-                         f"{x.get('temporal_role')} (order {x.get('keyframe_order')}, "
-                         f"time {x.get('time_position')}): only that moment's pose, action, "
-                         f"framing and body state.")
-        lines.append("The body progresses through these states in chronological order with "
-                     "physically connected movement; the number of people is fixed by the "
-                     "shot's cast/blocking declaration, never by the Picture count.")
-        if control == "native_keyframe":
-            if any(str(x.get("temporal_role") or "") == "opening_keyframe" for x in ordered):
-                lines.append("Input mechanism: native first-frame conditioning. The opening "
-                             "image is the real first frame accepted by this workflow; later "
-                             "states develop from it, not from a soft Picture reference.")
-            else:
-                lines.append("Input mechanism: native temporal keyframes (timecoded frames "
-                             "accepted by the workflow), treated as hard temporal control.")
-        elif control == "storyboard_panels":
-            lines.append("Input mechanism: storyboard panels. Read panels in the declared "
-                         "order; do not treat repeated figures in different panels as a group "
-                         "of people appearing at the same time.")
-        else:
-            lines.append("Input mechanism: ordinary Picture references (soft temporal "
-                         "ordering). The workflow does not receive native timecoded "
-                         "keyframes; do not claim native keyframe interpolation.")
-        lines.append("")
-    lines.append(KEYFRAME_MARK_END)
-    return "\n".join(lines)
-
-
-def _single_take_block() -> str:
-    return "\n".join([
-        TAKE_MARK, "",
-        "SINGLE-TAKE SHOT CONSTRAINT:", "",
-        "The entire segment is performed as one uninterrupted continuous camera take.",
-        "Maintain one continuous spatial and temporal shot.",
-        "Camera movement follows the approved camera trajectory.",
-        "Do not introduce cuts, edits or separate shot transitions.", "",
-        TAKE_MARK_END])
-
-
 def _job_take_mode(cfg: dict, sid: str, default: str,
                    default_source: str = "default") -> tuple[str, str]:
     """本段的一镜到底模式与来源：段覆盖 > 工程默认 > 缺省 normal。
@@ -2484,7 +2368,7 @@ def _tela_native_pins(sc: dict, entries: list[dict], project: dict) -> str:
 
 def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name: str,
                                wf_graph: dict, writes: dict) -> list[str]:
-    """构建期：展开段级参考继承 → 写 reference-resolution.json → 按开关注入固定提示词。"""
+    """构建期：展开段级参考继承 → 写 reference-resolution.json；保留 AI 正文不变。"""
     notes: list[str] = []
     assist = cfg.get("reference_assist") or {}
     assist_on = bool(isinstance(assist, dict) and assist.get("enabled"))
@@ -2588,7 +2472,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                     "shot_execution": {
                         "mode": take_of.get(sid, ("normal", "default"))[0],
                         "source": take_of.get(sid, ("normal", "default"))[1],
-                        "injected": take_of.get(sid, ("normal", "default"))[0] == "single_take",
+                        "injected": False,
                     },
                     "references": [res_entry(e) for e in entries if is_pic(e)],
                     "frame_conditions": [res_entry(e) for e in
@@ -2609,9 +2493,9 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
         sid = str(sc.get("id"))
         entries = entries_by_seg.get(sid) or []
         take_mode, _src = take_of.get(sid, ("normal", "default"))
-        prompt = _strip_block(str(sc.get("prompt") or ""), REF_MARK, REF_MARK_END)
-        prompt = _strip_block(prompt, TAKE_MARK, TAKE_MARK_END)
-        prompt = _strip_block(prompt, KEYFRAME_MARK, KEYFRAME_MARK_END).rstrip("\n")
+        # The original authored H3 body is authoritative. Do not rewrite it.
+        if any(mark in str(sc.get("prompt") or "") for mark in (REF_MARK, TAKE_MARK, KEYFRAME_MARK)):
+            notes.append(f"段 {sid}: 原始正文包含旧版自动说明标记；请由导演核对并按需改写，不自动修改正文")
 
         # 继承来的图要真正进入本段的输入列表，Runner 才能上传（不动 ref_assets：那是资产生成）
         # 视频/音频素材也登记在 reference-map 里，但它们走 video_input / audio_input，
@@ -2652,26 +2536,8 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
             issues = seam_module.binding_errors(seam_requirements[sid], sc, entries,
                                                 frames_by_seg.get(sid) or [], engine_name, compiled=True)
             fail_list(f"段 {sid}: 导演连续性需求未绑定真实输入：", issues)
-        extra = []
-        kf_block = _keyframe_block(entries) if entries else ""
-        frame_block = _keyframe_block(frames_by_seg.get(sid) or []) \
-            if frames_by_seg.get(sid) else ""
-        if take_mode == "single_take":
-            extra.append(_single_take_block())
-        if kf_block:
-            extra.append(kf_block)
-        if frame_block:
-            extra.append(frame_block)
-        if assist_on and entries:
-            extra.append(_assist_block(entries))
-        if extra:
-            prompt = (prompt + "\n\n" + "\n\n".join(extra)).strip()
-            sc["prompt"] = prompt
-            notes.append(f"段 {sid}: 已注入" + "、".join(
-                x for x in (["一镜到底约束"] if take_mode == "single_take" else [])
-                + (["关键帧时序绑定"] if kf_block else [])
-                + (["开场首帧约束"] if frame_block else [])
-                + (["参考说明"] if assist_on and entries else [])))
+        # Real slots, pins, timing and execution strategy are already resolved.
+        # The director reads reference-resolution/plan and writes any natural-language constraints.
     return notes
 
 

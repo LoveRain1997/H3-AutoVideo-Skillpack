@@ -1070,57 +1070,43 @@
     "hero": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Hero：必须同时有音乐峰值与视觉目的。",
+      "description": "Hero 高光是导演选择；原创或库内策略均合法，音乐/视觉/表演触发、分类及锁定时间按需。",
       "required": [
         "hero_id",
-        "family",
-        "feasibility",
-        "music_peak",
-        "visual_purpose",
-        "lock"
+        "visual_purpose"
       ],
       "properties": {
         "hero_id": {
           "type": "string",
           "minLength": 1,
-          "description": "HERO-01…08 模板、HERO-G2-xx 选型项、HERO-CHAIN-xx，或本动作的动链编号。"
+          "description": "项目内原创策略 ID 或现有知识库 ID。"
         },
         "template": {
           "type": [
             "string",
             "null"
           ],
-          "pattern": "^HERO-0[1-8]$",
-          "description": "套用的 G4 分镜模板（可空）。"
+          "description": "可选模板或原创构图方案。"
         },
         "family": {
-          "enum": [
-            "AIR",
-            "TURN",
-            "FLIP",
-            "LINE",
-            "ACCENT"
-          ],
-          "description": "G1 五大技术族。"
+          "type": "string",
+          "minLength": 1,
+          "description": "可选导演描述，已有分类只作参考。"
         },
         "feasibility": {
-          "enum": [
-            "A",
-            "B",
-            "C",
-            "S"
-          ],
-          "description": "G0 H3 实现度分级：生成可行性，不是舞蹈难度。"
+          "type": "string",
+          "minLength": 1,
+          "description": "可选导演描述，已有分类只作参考。"
         },
         "post_render_check": {
           "type": "string",
-          "minLength": 8,
-          "description": "B/C 级 Hero 必填：出片后核对哪一处身体关系（支撑点、轴向、腿的对称性、远近关系）。"
+          "minLength": 1,
+          "description": "可选成片核对重点。"
         },
         "fallback": {
           "type": "string",
-          "minLength": 8,
-          "description": "B/C 级 Hero 必填：核对失败时改成什么可执行动作；失败片段不得保留。"
+          "minLength": 1,
+          "description": "可选替代方案。"
         },
         "music_peak": {
           "type": "object",
@@ -1137,18 +1123,28 @@
             },
             "event": {
               "type": "string",
-              "minLength": 4,
-              "description": "是哪个重拍 / 哪个音乐事件。"
+              "minLength": 1,
+              "description": "可选的音乐或表演/摄影触发事件。"
             }
           }
         },
         "visual_purpose": {
           "type": "string",
-          "minLength": 6
+          "minLength": 1
         },
         "lock": {
           "$ref": "#/$defs/span",
-          "description": "Hero Lock 的起止（G3：重拍锁定约 0.3 秒）。"
+          "description": "可选高光时间窗。"
+        },
+        "library_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "可选：明确引用的已有知识条目 ID，引用必须真实存在。"
+        },
+        "trigger": {
+          "type": "string",
+          "minLength": 1,
+          "description": "可选非音乐的视觉、动作、表演或叙事触发。"
         }
       }
     }

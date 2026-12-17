@@ -182,12 +182,9 @@
                   "minLength": 1
                 },
                 "intent": {
-                  "enum": [
-                    "preserve_motion",
-                    "match_cut",
-                    "new_angle",
-                    "intentional_discontinuity"
-                  ]
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "导演剪辑意图；preserve_motion、match_cut、new_angle、intentional_discontinuity 为建议标准值，允许原创描述。"
                 },
                 "preserve": {
                   "type": "string",

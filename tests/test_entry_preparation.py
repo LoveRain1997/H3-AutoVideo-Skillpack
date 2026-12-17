@@ -56,6 +56,8 @@ class EntryPreparationTests(unittest.TestCase):
         good = {"scenes": [{"id": "SEG01", "ref_files": ["entry.png", "original.png"]}]}
         self.assertFalse(ep.binding_errors(self.root, "dance", good))
         good["scenes"][0]["ref_files"].reverse()
+        self.assertFalse(ep.binding_errors(self.root, "dance", good))
+        good["scenes"][0]["ref_files"] = ["original.png"]
         self.assertTrue(ep.binding_errors(self.root, "dance", good))
         (self.root / "image.md").write_text("changed prompt")
         self.assertTrue(ep.design_errors(self.root, "dance", "build"))
@@ -94,6 +96,8 @@ class EntryPreparationTests(unittest.TestCase):
         self.assertTrue(check())
         continuation["boundary_tradeoff"]["intent"] = "preserve_motion"
         continuation["boundary_tradeoff"]["change"] = "none; reconstruct same handoff"
+        self.assertFalse(check())
+        continuation["boundary_tradeoff"]["intent"] = "continue the same motion with reframing"
         self.assertFalse(check())
 
     def test_drama_later_derived_same_shot_is_allowed_with_preserving_intent(self):
@@ -138,6 +142,35 @@ class EntryPreparationTests(unittest.TestCase):
         entry["boundary_tradeoff"]["preserve"] = "left foot"
         self.assertNotEqual(before, ep.fingerprint(self.root, entry))
 
+    def test_handoff_paraphrase_and_subject_definition_are_not_errors(self):
+        from h3_rules import anchor, syntax
+        jobs = [
+            {"job_id": "J01", "handoff_in": {"prompt_anchor": "Opening"},
+             "handoff_out": {"prompt_anchor": "She rests with both eyes shut."}},
+            {"job_id": "J02", "continuity_mode": "same_shot_continuation",
+             "handoff_in": {"prompt_anchor": "Her eyes stay closed as she lies still."},
+             "handoff_out": {"prompt_anchor": "Still resting"}},
+        ]
+        self.assertFalse(anchor.check_chain(jobs))
+        body = ("subject_definitions:\n<Subject 1>: The woman on the left.\n"
+                "<Subject 2>\nThe woman on the right.\n"
+                "detailed_description:\n[Shot 1]\n<Subject 2> is looking toward <Subject 1>.")
+        parsed = syntax.parse_subjects(body)
+        self.assertEqual(set(parsed.definitions), {1, 2})
+        self.assertFalse(parsed.duplicates)
+        self.assertFalse(parsed.undefined_refs)
+
+    def test_mixed_action_and_cut_clocks(self):
+        from h3_rules import craft
+        folder = self.root / "prompts"
+        folder.mkdir()
+        (folder / "seg01.md").write_text(
+            "## H3 BODY\nsubject_definitions:\n<Subject 1>: Woman.\n"
+            "detailed_description:\n[Shot 1]\n0.01s: Opening state.\n"
+            "[Shot 2] At 00:03.500, cut.\n", encoding="utf-8")
+        report = craft.Report()
+        craft.audit(self.root, folder, report)
+        self.assertFalse(report.errors)
 
 if __name__ == "__main__":
     unittest.main()
