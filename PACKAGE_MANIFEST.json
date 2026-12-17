@@ -122,8 +122,8 @@
     },
     {
       "path": "REVIEW_POLICY.md",
-      "bytes": 12894,
-      "sha256": "a103877ed92e231e436554d30da8f6c8adb2612d0bb4cdc931b8a1c388a62bee"
+      "bytes": 13250,
+      "sha256": "c5ddceb1285ff94dab56f22de6e30d5f2542e2feaa12a6fb63d617fe9daef38f"
     },
     {
       "path": "SKILL.md",
@@ -367,13 +367,13 @@
     },
     {
       "path": "core/quality/director-sovereignty.md",
-      "bytes": 9592,
-      "sha256": "9e05f2f1a3b8282657e5dd006448caccb84a867dfc50961efb8fffb31884f410"
+      "bytes": 9908,
+      "sha256": "5b6abfd862633cd4b582a623bd8aafded7671ede534b1f77a6fb476d83c27a2b"
     },
     {
       "path": "core/quality/director-stand.md",
-      "bytes": 11709,
-      "sha256": "caaabcda99f896181d380d0a32234de9270d13cd64b80b53909619c9c08e254c"
+      "bytes": 15989,
+      "sha256": "43b0b5086103299901427485ec68a66fb680a06118cf481743d0f6bc1d44b6de"
     },
     {
       "path": "core/quality/engine-retirement.md",
@@ -407,8 +407,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 28122,
-      "sha256": "646daca6a98b35908353345de7530be30e7f86c3142b0ff60e11446b6bbf4016"
+      "bytes": 30624,
+      "sha256": "f510ac8e8254e46797e0b4d282426d21e8b0191b29a39ed988a14e67520a35c9"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -422,13 +422,13 @@
     },
     {
       "path": "core/quality/review-prompt.md",
-      "bytes": 3936,
-      "sha256": "5962982bc3b389325371e94a04c117490189bb784872f1cb6e65d6ebdcbeed7b"
+      "bytes": 4226,
+      "sha256": "04784da8951234f67869da305e0cdb630c0a2755c6c1cf68986a35665e2a1dbc"
     },
     {
       "path": "core/quality/review-protocol.md",
-      "bytes": 5111,
-      "sha256": "93bcc19cc977d7244691413c835778101a2950fc6823f3ef1a35ee6a272d73ec"
+      "bytes": 5526,
+      "sha256": "7d720549fc71eec1f4e9920377d282de54264cff2af734564852cb5902655612"
     },
     {
       "path": "core/quality/route-reading-contract.json",
@@ -582,8 +582,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 20404,
-      "sha256": "38d2bfb8958d46725444aa90eab6e1f5abeb2807d6ad4f8714411d05fec226cf"
+      "bytes": 21939,
+      "sha256": "e52543023fef84a2058a1494d8b5b3db4f326f52786364ee3c1f75137fd45934"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -647,8 +647,8 @@
     },
     {
       "path": "dance-quality-system/review_io_contract.py",
-      "bytes": 9696,
-      "sha256": "786de29763585cb8f50cdbef18b4aafb642c6d24cc19784652e96485f2f8ab15"
+      "bytes": 10089,
+      "sha256": "3c5919e9998b07a0efee145d9ad94861ea4ec505a6d103a4894820902695a474"
     },
     {
       "path": "dance-quality-system/schemas/dance-composition.schema.json",
@@ -1057,8 +1057,8 @@
     },
     {
       "path": "references/film-review-policy.md",
-      "bytes": 4860,
-      "sha256": "81c24e27e79a8da7eef6aef3e4be54324465597cd7e3b99addab11c5e5402db8"
+      "bytes": 5225,
+      "sha256": "6a02a2394c9522a95bb888705da20a31411345b8d5e142a276eefe5328a84176"
     },
     {
       "path": "references/film-type-state-machine.md",
@@ -1622,8 +1622,8 @@
     },
     {
       "path": "skills/drama-director/reviews/character-review.md",
-      "bytes": 2155,
-      "sha256": "bbe905f115386083920d8df3516f6644011cfd944d9788d77ad52931783f8c74"
+      "bytes": 2214,
+      "sha256": "631b9d4bb6a080e9d1033909b3b95c7148e6db9dcefac45ee69eb870927adf1f"
     },
     {
       "path": "skills/drama-director/reviews/continuity-review.md",
@@ -1662,13 +1662,13 @@
     },
     {
       "path": "skills/galgame-director/references/visual-assets-and-delivery.md",
-      "bytes": 12112,
-      "sha256": "84230a14523181b0aae70f425315235fd7dc82159b2e1e4217de7632fb8ca24f"
+      "bytes": 12099,
+      "sha256": "c64b78cb48aeaab982f622f3984c3806da7f7f2e081a6b2160183bb3b4fd5e1c"
     },
     {
       "path": "skills/galgame-director/reviews/README.md",
-      "bytes": 2208,
-      "sha256": "73edccdf0c986379a610a5df0f60550694c0a405b205d970be2c5334688e0454"
+      "bytes": 2389,
+      "sha256": "3cc49c3605e9a9dd8c0d8e4922279c169d77f4596204fb49907a21128055bc49"
     },
     {
       "path": "skills/galgame-director/reviews/branching-review.md",
@@ -1687,8 +1687,8 @@
     },
     {
       "path": "skills/galgame-director/reviews/visual-consistency-review.md",
-      "bytes": 1283,
-      "sha256": "744016babcf48c6d52cca8ad269776e9de11479d56de2352b74f1933a5f088d3"
+      "bytes": 1804,
+      "sha256": "a38bdf288770350a5aa9d998a983b9c2b632c2e4baca6690e41ee0d9b433db88"
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
