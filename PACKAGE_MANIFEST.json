@@ -1052,8 +1052,8 @@
     },
     {
       "path": "references/film-review-policy.md",
-      "bytes": 3649,
-      "sha256": "63b66a3b838e9e5ea23108f8b37e96b60d303c8fc6760856dc8d1c4c772dc35f"
+      "bytes": 4860,
+      "sha256": "81c24e27e79a8da7eef6aef3e4be54324465597cd7e3b99addab11c5e5402db8"
     },
     {
       "path": "references/film-type-state-machine.md",
@@ -1062,8 +1062,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 25045,
-      "sha256": "3e46f1cd693d5ade1744c2a8a0196afe5d39470c7ef5dea7bf729eb3a59aad7a"
+      "bytes": 25293,
+      "sha256": "9690f3cdc11852f161ea08857033aa3623e2b8f4e27c3aac5a44d13fa434896a"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1227,8 +1227,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 298118,
-      "sha256": "e4eab2a498e9fc4e1ae5e6c6bf04137b8596feaf833363cd2f17369454509700"
+      "bytes": 300929,
+      "sha256": "59a68f7423b4288dbc5b4eeaf0280501aebcd387fada1829b8c29fb91e2a9748"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1302,8 +1302,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 75931,
-      "sha256": "df2b154377407c30afc2a8ab40988fb10e54f7471bf9dadc58a9745e4bcec08b"
+      "bytes": 76286,
+      "sha256": "0e79e1c5cd4a0c617e6e7c9fa3693c0bfa0f579abe1dd4233b55c14707d8bb9b"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -2207,8 +2207,8 @@
     },
     {
       "path": "tools/drama_state.py",
-      "bytes": 14880,
-      "sha256": "31833aa9d23ef951ebcd36afda0099285a373d301cd93fe64c513bc346655e0a"
+      "bytes": 15290,
+      "sha256": "cd7278beb89e8105f3c15dc4823001851d4856ab69683ff69d86abd4fdf1184e"
     },
     {
       "path": "tools/drama_timeline.py",
@@ -2287,8 +2287,8 @@
     },
     {
       "path": "tools/film_review.py",
-      "bytes": 22588,
-      "sha256": "09e97c43a3442e0c9d06ee55a9b59f5b5daa0aed83b36249afc4f1992d9cf5e8"
+      "bytes": 24582,
+      "sha256": "7fc3e2dc1feb68a47fcde70be6edaf04d9f3844a8707bceea8ac8c1e495c9571"
     },
     {
       "path": "tools/final_format.py",

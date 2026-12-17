@@ -327,7 +327,7 @@ def _seam_frame(video, target, capture):
     return target
 
 
-def review_seam(root, jid, record=None, reason=None, record_seam=None):
+def review_seam(root, jid, record=None, reason=None, record_seam=None, confirm_source=None):
     """Actual source/target frames, not an automatic semantic verdict."""
     root = Path(root).resolve()
     if not re.fullmatch(r"[A-Za-z0-9_-]+", jid):
@@ -371,7 +371,7 @@ def review_seam(root, jid, record=None, reason=None, record_seam=None):
             if not path.is_file() or _sha_file(path) != row["sha256"]:
                 return False
         return True
-    if record or record_seam:
+    if record or record_seam or confirm_source:
         if not current or not valid_frames(previous.get("source_frames")):
             raise ValueError("evidence missing or stale: regenerate and inspect frames before recording")
         if not str(reason or "").strip():
@@ -379,7 +379,14 @@ def review_seam(root, jid, record=None, reason=None, record_seam=None):
         if record:
             previous.update(source_verdict=record, source_review_reason=reason)
             if record == "repair":
-                previous.update(seam_verdict="not_run")
+                previous.update(seam_verdict="not_run", user_source_confirmation=None)
+        if confirm_source:
+            if req.get("user_source_confirmation_required") is not True:
+                raise ValueError("this Job has no explicit user confirmation requirement")
+            if confirm_source != identity["source_sha256"]:
+                raise ValueError("confirmed source SHA256 does not match current video")
+            previous["user_source_confirmation"] = {"status": "confirmed",
+                "source_sha256": confirm_source, "reason": reason}
         if record_seam:
             if not target or previous.get("target_sha256") != target_hash or not valid_frames(previous.get("target_frames")):
                 raise ValueError("target evidence missing or stale: regenerate and inspect both sides")
@@ -417,6 +424,7 @@ def review_seam(root, jid, record=None, reason=None, record_seam=None):
                   "source_frames": source_rows, "target_frames": target_rows,
                   "source_verdict": previous.get("source_verdict", "not_run") if preserve_source else "not_run",
                   "source_review_reason": previous.get("source_review_reason") if preserve_source else None,
+                  "user_source_confirmation": previous.get("user_source_confirmation") if preserve_source else None,
                   "seam_verdict": previous.get("seam_verdict", "not_run") if preserve_seam else "not_run",
                   "seam_review_reason": previous.get("seam_review_reason") if preserve_seam else None,
                   "note": "Inspect frames against expected world state. New angle may differ in screen coordinates. Evidence is not a semantic pass; unseen state remains uncertain."}
@@ -433,6 +441,25 @@ def review_seam(root, jid, record=None, reason=None, record_seam=None):
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "verify":
+        ap = argparse.ArgumentParser(description="核对技术回执与当前视频字节，不执行视觉审核")
+        ap.add_argument("video")
+        ap.add_argument("--receipt", default="review/film-review.json")
+        a = ap.parse_args(argv[1:])
+        try:
+            receipt = json.loads(Path(a.receipt).read_text(encoding="utf-8"))
+            expected = receipt.get("video_sha256")
+            if receipt.get("schema") != SCHEMA or not expected:
+                raise ValueError("missing current-format video evidence")
+            actual = _sha_file(Path(a.video))
+        except (OSError, ValueError, AttributeError) as exc:
+            print(json.dumps({"status": "NOT_RUN", "reason": str(exc)}))
+            return 3
+        current = actual == expected
+        print(json.dumps({"status": "CURRENT" if current else "STALE",
+                          "video_sha256": actual, "receipt_sha256": expected,
+                          "scope": "technical_only", "visual_verification": "not_run"}))
+        return 0 if current else 1
     if argv and argv[0] == "seam":
         ap = argparse.ArgumentParser(description="实际 Job 接缝证据和人工/AI 观察结论")
         ap.add_argument("--project", required=True)
@@ -440,11 +467,13 @@ def main(argv: list[str] | None = None) -> int:
         group = ap.add_mutually_exclusive_group()
         group.add_argument("--record-source", choices=("accepted", "repair"))
         group.add_argument("--record-seam", choices=("accepted", "repair"))
+        group.add_argument("--confirm-source", metavar="SOURCE_SHA256",
+                           help="仅记录用户真实明确确认，不是 AI 视觉通过；必须匹配当前源视频哈希")
         ap.add_argument("--reason")
         a = ap.parse_args(argv[1:])
         try:
             if a.job == "all":
-                if a.record_source or a.record_seam:
+                if a.record_source or a.record_seam or a.confirm_source:
                     raise ValueError("record a verdict for one reviewed Job at a time")
                 rr = json.loads((Path(a.project) / "reference-resolution.json").read_text(encoding="utf-8"))
                 results, missing = {}, {}
@@ -457,7 +486,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps({"results": results, "unavailable": missing,
                                   "note": "Only evidence; never an automatic film pass"}, ensure_ascii=False, indent=2))
                 return 2 if missing else 0
-            print(json.dumps(review_seam(a.project, a.job, a.record_source, a.reason, a.record_seam), ensure_ascii=False, indent=2))
+            print(json.dumps(review_seam(a.project, a.job, a.record_source, a.reason, a.record_seam, a.confirm_source), ensure_ascii=False, indent=2))
             return 0
         except (OSError, ValueError, KeyError, TypeError) as exc:
             print(f"SEAM REVIEW: {exc}", file=sys.stderr)

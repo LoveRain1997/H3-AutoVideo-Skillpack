@@ -50,3 +50,9 @@ python scripts/h3av.py film-review output/merged.mp4 --out review
 运行时参考由导演预选源 Job 本地时间点，Python/FFmpeg 自动合成最多9格的普通软参考并直接传入模型。源视频完成、哈希、真实时间范围、截图解码及输入绑定仍是硬事实检查。删除 Runner 的 accepted 视觉前置条件；原 review_source/source_review_required 仅旧记录兼容，不阻断执行。即使原生帧控制也不要求 AI 识图，其实际效果仍未验证。显式用户要求人工确认的项目须尊重该要求，不能自动宣称已确认。
 
 可选人工接缝诊断：h3av film-review seam --project P --job S02，或 --job all。只有用户提供真实观察依据，才可记录 --record-source 或 --record-seam；AI 不自动查看图片、不替用户填 accepted。审核截图不自动进入生成输入。
+
+## 用户明确要求的源视频确认（默认关闭）
+
+仅当用户明确要求“先看上一段再继续”时，导演在目标 Job 的 `continuity_anchor.require_user_source_confirmation` 写 true。普通软参考、原生关键帧及 AddGuide 均不自动启用。Build 将其编译到现有连续性清单，Runner 在目标段提交前核对真实源视频、计划与参考清单的哈希和用户确认记录；没有或已过期则明确停止，保留已生成源段，可续跑。先运行 `python scripts/h3av.py film-review seam --project P --job S02`，用户实际查看源视频后，按真实确认记录执行 `python scripts/h3av.py film-review seam --project P --job S02 --confirm-source <source_sha256> --reason "<用户确认依据>"`。该本地记录不是身份认证或视觉识别结果；AI 不得自行编造确认。源视频或计划/绑定变化后须重新确认。旧 review_source、普通 accepted 或技术 PASS 均不能替代。
+
+技术报告新鲜度：`python scripts/h3av.py film-review verify <实际视频> --receipt review/film-review.json`，返回 CURRENT（0）、STALE（1）、NOT_RUN（3）；CURRENT 仅代表对应视频字节，不是视觉验收。
