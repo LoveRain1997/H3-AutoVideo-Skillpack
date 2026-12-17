@@ -397,8 +397,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 19328,
-      "sha256": "4dc14d095ffa15dd7ac86d51008d2d3cee1cb37a30c1585886069037562c7c8c"
+      "bytes": 20463,
+      "sha256": "9e6fc370f1113fc4f5e41ba2a20675c1f955fd46a054b2709570cc48ba264d6c"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -1447,8 +1447,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 129831,
-      "sha256": "4720b16c547c98edbbd3d1af756fc9f834c74325869d6d1ea17d09f4f97adc28"
+      "bytes": 130533,
+      "sha256": "3311b3c73af474a489e863f6d07dff04ef7f1690a7dc52c38e9df5610c9a7e30"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1967,8 +1967,8 @@
     },
     {
       "path": "templates/prompt-audit.template.md",
-      "bytes": 2176,
-      "sha256": "38d06e39dd3bfc5805e7fc376126ccc2c3e4187bfaf3389bade66d40f6edaea7"
+      "bytes": 2297,
+      "sha256": "eb3cc67862e54c94835b49ac1dba2dffe6313ffa5d692c95514f041c0081f9d5"
     },
     {
       "path": "templates/qwen21-image/galgame-image-map.json",
@@ -2042,8 +2042,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 16236,
-      "sha256": "273838df23988fcfa08bd03c87fab5a81c84912a89d5b6fe42bf4feb422cba5b"
+      "bytes": 18536,
+      "sha256": "ec229196a22d3efcb8b5ab43a3d08b0a9ef5b57ae50c6b4f5a5593ec09b393fe"
     },
     {
       "path": "tests/test_private_library.py",
@@ -2142,8 +2142,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 41859,
-      "sha256": "d9496b1e7a685be8a20f57cc8ed018d43ae78cddb045a3919de08ecd9ab0eff4"
+      "bytes": 46884,
+      "sha256": "a7b897f3d47ffe2061b2f6f74515399cc4b4934458cefcb2d110bc0df2114beb"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2782,8 +2782,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 140775,
-      "sha256": "ffdd1ea15825e33ac4c73b7e66bda0ecce1d109458f0f0d1c7484b6fed3d6d67"
+      "bytes": 141166,
+      "sha256": "24a37399f24a56bf19d637b6619c5343c52c9701d4f6df3b6f9fb61f346d42a8"
     },
     {
       "path": "tools/project_workspace.py",
