@@ -3,6 +3,7 @@
 > **字段族说明（2026-12 补）**：本库历史提示词正文以 `integrated_multimodal_description` 为主，它们是 **T2VA / I2VA** 写法的成品（单图开局或纯文字），**不是 Ref2VA 模板**。做多人参考、动作迁移、编舞复刻这类 Ref2VA 任务时，必须改写为六段：`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`，并给每张 `<Picture N>` 标关系词；原正文可作为动作与镜头描述素材抄，但字段结构不能照抄。
 
 > **版本记录**
+> Rev.1.16|2026-12-17|N 章新增 N2 小香风微距旋裙进镜与 N3 腰胯特写八镜写真组合，保留用户原始 H3 时间轴、动作与镜头机制，仅修参考权责、灯光/口型条件和动作承接；用户反馈执行较好，未独立复验完整成片。
 > Rev.1.15|2026-12-13|G 章新增 **G6 刀片裙单手侧悬 720°**(用户教程+Segment 02 原始提示词提炼):四阶段入旋(垂直站→冠状面开腿→单掌前侧方侧悬→四步防穿模起身)、腰固定整圆裙盘拓扑、非对称斜线、H3 实现度 C 与降级方案;G2 宫廷/汉服特供、G4 HERO-09 同步登记。未实拍验证。
 > Rev.1.14|2026-11-28|batch7 首批整片档案入库(进行中):30/57 片入报告库单文件版(BATCH7_单文件版_D016-D066_首批30片.md,350KB),缺号 27(D023/D030/D032/D036/D037/D040/D041/D044/D047-D051/D053-D056/D058-D061/D067-D072)由 D/E/F 串行组续产;**Dxxx-Ayy 档案内动作编号制首批落地**(动作索引表,编号未进正文);BPM 全部 onset_probe 实测+置信分层(高置信例:D024 74/D033 147/D043 129-130/D064 128;低置信或散板拒写数值例:D020/D066/D021≈105);AIGC 三档帧证据:AI 高置信 1(D019 古风成人礼·纹样漂移实锤)、混合 2(D020 猫女女仆 POV/D035 涂山小玉·合成扇层)、其余实拍+滤镜分档;长片拆段:D028 直拍 194.5s 拆 13 段/D038 商场直拍 189.5s 拆 13 段(段内时钟归零/音乐连续/需用户供图1)、D025 绸扇舞 107.5s 拆 8 段/D039 云裳谣 92.8s 拆 7 段;新语汇:麦克风支架 Limbo/D027、画外第二人持猫爪手套归属判据/D042、瓷面跳变混合档/D020、拆段 hand-off state 双写;反推全程未切割(切割仅音频创作任务)
 > Rev.1.13|2026-11-27|整片档案内动作编号机制(用户定稿,补全 Rev.1.12):整舞编排不变,但档案内**每条动作仍分配编号**——**档案内编号 `Dxxx-Ayy`**(D=报告库档案卷号,A=卷内动作序号,变体加小写字母如 A3b),如 D016-A3;每条编号=一个 2-8 拍完整编舞单元,带入态/出态+十要素展开+`- H3:` 可粘贴行,登记在档案「动作索引表」;全库引用带卷号(D016-A3→D009-A2)故无冲突,拼舞链位写法沿用 K 编号时代用法;**H3 正文纪律不变:编号不进提示词正文,须展开为可执行描述**;存量 D001-D015 不回填,按需补编;使用规则第 10 条同步修订。**路由(用户定稿):多人舞蹈反推以《H3 视频动作迁移 Skill Rev2》(h3-dance-video-reconstruction)写法为主——分轨拆解/身份映射/Ref2VA 六段;单人与 MV 反推沿用原管线(video-to-h3-prompt/minimax 双 skill+JSON 方法论)完全不变;三条路线入库格式统一(整片档案+Dxxx-Ayy),写法分流、格式不分流**
@@ -5696,3 +5697,87 @@ repeated full rotations or idle resets.
 ```
 
 - 表演与视觉边界:原设计刻意不使用童话、魔法、星光、天使等视觉氛围词，靠舞步、实际衣料惯性和表情表达性格。音乐/歌词影响节奏与表演，不自行更改当前参考场景、光线或服装。原 S04 余下部分不属于 N1；不将 7.395s 舞句强制放在任何作品的高潮。
+
+### N2 小香风面部微距—旋裙亮相—交叉步进镜复合链(12.708s案例|写真运镜,裙摆惯性,K202改编)
+- 入态:面部朝向镜头、眼睛清晰可见，身体稳定支撑 → 出态:交叉腿站姿，身体略呈前侧三分之四，一手靠外腰或裙侧，下巴微收、视线回镜头，前脚与裙缘可读。
+- 来源:用户提供 SEG01 H3 提示词；用户反馈实际 H3 执行较好，本次未独立复验完整成片。
+- 技术语言:小香风写真、beauty macro、微距移焦、近轴镜面高光、turn-and-reveal、旋裙、同步后撤上摇、交叉步进镜、K202（复用重心转移与步态机制，不复制原服装）。
+- 分解:眼睛微距 → 自然眨眼 → 颧骨 → 鼻尖至嘴唇 → 切到裙外近位 → 支撑脚承重枢转、骨盆先行、躯干与头肩跟随，自由脚踏出制动 → 裙摆延迟展开，相机同步后撤上摇、面部与裙摆峰值同显 → 四拍交叉步进镜、收步凝视与余动回收。原始 12.708s；用户给定 BPM 128.6、beat 0.4666s、bar 1.8663s、phrase 3.7325s、first downbeat 0.028s（非本次实测）。前8秒刻意保留写真节奏；8.000s 是镜头切换，10.759s 是连续动作转折，不强制另切镜。末窗四拍约1.866s，余约0.083s自然收势。
+- H3:以下保留原案例时间轴与摄影动作链；作为动作描述素材，实际编译按 H3 模式字段族、当前参考权责和音频时间轴组织。
+
+```plaintext
+[Shot 1]
+00.000–02.000 — EYE MACRO
+Begin extremely close to one visible eye. The iris, eyelashes, eyelid texture and fine skin details are clearly resolved. Perform a very small controlled physical macro drift, keeping the eye as the visual anchor. Preserve natural surrounding optical blur and original skin texture.
+
+02.000–03.000 — NATURAL BLINK
+She completes one gentle natural blink. Eyelashes close and reopen with believable timing. The camera remains close and stable, catching the change in existing reflected light.
+
+03.000–05.000 — CHEEKBONE DETAIL
+The camera and focus plane travel smoothly from the eye toward the cheekbone. A soft highlight traces the natural contour. Preserve real pores, fine vellus hairs and the original facial structure.
+
+05.000–07.000 — NOSE TIP TO LIPS
+Follow the facial contour from the nose bridge to the tip, then downward toward the upper lip. Physically reframe and pull focus continuously. A few existing hair strands may briefly cross the blurred edge.
+
+07.000–08.000 — LIP MACRO
+The lips become the dominant subject. Preserve real shape, texture and gloss. Keep the selected detail sharp. If the supplied song and director require lip synchronization in this visible-mouth window, match articulation to the actual recording.
+
+[Shot 2] At 00:08.000
+08.000–10.759 — ROTATING SKIRT REVEAL
+Cut from facial macro to an exterior fashion shot. The physical camera begins near the front-side outer edge of the original skirt, around knee-to-waist height, outside the skirt silhouette. It tracks backward as she initiates one controlled elegant turning movement.
+Begin from a stable supporting foot; transfer weight onto the forefoot for the pivot, allowing the heel to release as needed. The pelvis initiates the turn, torso follows, shoulders and head complete the movement with natural delay. The free foot steps through cleanly to control the final direction.
+The attached original skirt trails behind the pelvis through believable fabric inertia, opens into a circular flare and gradually settles. Simultaneously the camera retreats and tilts upward, revealing skirt, waist, shoulders and face. The full fashion composition arrives at the widest natural flare. Keep the lens outside the skirt silhouette and above its hem line, showing the exterior fabric.
+
+10.759–12.708 — FOUR-BEAT RUNWAY CROSS-STEP
+Continue directly toward the lens rather than sideways. Alternate grounded cross-steps across the body's midline, with hip-led weight transfer, poised shoulders and low natural arm counter-swing.
+Beats 1–2: two controlled cross-steps toward the lens; skirt and hair respond naturally.
+Beat 3: camera retreats in sync with her forward approach. Gather the steps without an idle reset.
+Beat 4: settle into a clean crossed-leg fashion stance, one hand naturally near the outer waist or skirt side, chin slightly lowered, eyes returning to the lens. The camera and performer decelerate together.
+Let the final fraction carry natural fabric and hair recovery. Keep her face, front foot and outer skirt edge readable.
+```
+
+- 适配边界:保留八秒微距开场，不擅自压缩；近轴高光应服从现有照明与观察角，不为微距重打光、暗化背景，真实闪灯仅在当前参考与导演明确允许时采用。图1/其他参考按当前工程分工，不新造服装、鞋履、环境或裙型；用户已明确要求的安全短裤等服装边界按原要求保留，不把原案例黑色四角短裤设为默认。原歌词只属于本次案例，音频不决定视觉环境；按导演选择，仅在嘴部可见的指定窗口对口型。收势可供后续剪辑参考，不自动锁定下一段首帧。
+
+### N3 俯拍入场—腰胯腿线特写—手腕肩颈—面部回归写真蒙太奇链(12.65s案例|腰部特写,八镜,动作匹配剪辑)
+- 入态:高位俯拍中主体姿态稳定、面部可见，手可自然移至外腰 → 出态:略高前侧中全身或全身写真，一手近脸、另一手自然伸向镜头，面部清晰，微笑眨眼后收势。
+- 来源:用户提供 Prompt A 双图写真猫耳动作提示词；用户反馈实际 H3 执行较好，本次未独立复验完整成片。
+- 技术语言:腰部特写、waist and hip detail、侧向腿线、手腕微距、S 形躯干反向换重心、肩颈、面部中近景、真实顶拍、前景手部纵深、match-on-action、可选猫耳独立微动。
+- 分解:俯拍露脸、手向外腰预备 → 腰胯近景中手沿外侧滑动、支撑腿换重心 → 侧向腿线延续手势 → 手腕手指微动作 → 躯干侧移与骨盆小幅反向 → 手上行至肩颈、头转与头发惯性 → 面部中近景眼神与轻笑 → 全身姿态、伸手形成真实前景透视、稳定结束。原 12.65s、八镜，切点 1.5/2.8/4.0/5.3/6.6/8.4/10.3s；无供给音频，未声明 BPM。保留中段局部插镜及回脸时机，不默认所有作品都连续使用五个局部插镜。
+- H3:以下为原八镜动作与摄影描述的最小修订；按当前 H3 字段族组织。
+
+```plaintext
+[Shot 1]
+00.000–01.500 — OVERHEAD OPENING
+Position the physical camera directly above the subject, looking vertically downward. Establish the original overhead composition when supported by the supplied reference, with her face visible. Introduce a subtle hand movement toward the outer waist. Maintain the overhead viewpoint; the hand movement motivates the next cut.
+
+[Shot 2] At 00:01.500
+01.500–02.800 — WAIST AND HIP DETAIL
+Cut to a tight detail of the clothed waist, outer hip and upper leg line. Position the camera slightly above hip level, looking gently downward. Continue the hand gesture from the waist along the outside of the hip toward the upper thigh. Fingers extend naturally; a subtle weight adjustment changes the silhouette. Preserve the original clothing and natural proportions.
+
+[Shot 3] At 00:02.800
+02.800–04.000 — LEG LINE DETAIL
+Match on the ongoing hand movement into a tight side-oriented detail of the clothed leg line. Both hands continue naturally along the outer thigh area, wrists relaxed and fingers extended. Shift weight smoothly between the feet, maintaining natural knee and leg alignment. Do not restart the pose at the cut.
+
+[Shot 4] At 00:04.000
+04.000–05.300 — HAND AND WRIST MACRO
+Cut to the wrist and hands. Bring one wrist forward while the opposite hand frames and lightly supports it. Begin a delicate fingertip sequence, followed by a small anatomically natural wrist rotation. Release into the upward gesture. No folded or forced wrists, invented objects or extra fingers.
+
+[Shot 5] At 00:05.300
+05.300–06.600 — TORSO AND BODY-LINE DETAIL
+Cut to a tight waist-to-upper-torso composition. Gently shift the upper body to one side, followed by a subtle counter-movement of the hips. One hand rests near the waist while the other rises smoothly. Shoulders, torso and pelvis coordinate naturally into a relaxed S-shaped modeling pose, grounded and restrained.
+
+[Shot 6] At 00:06.600
+06.600–08.400 — SHOULDER AND NECK DETAIL
+Match the rising hand into a close shoulder, neck and upper-body composition. Fingertips make a gentle gesture near the shoulder before moving away. Turn the head slightly; hair follows with natural secondary motion. Preserve the original wardrobe, background and lighting.
+
+[Shot 7] At 00:08.400
+08.400–10.300 — FACIAL BEAUTY PORTRAIT
+Cut to a frontal facial medium close-up at eye level. Keep facial identity and original hairstyle clearly readable. Establish direct eye contact, a small relaxed shoulder sway and a delicate head tilt. The expression gradually becomes playful, finishing with a restrained smile and natural eye movement.
+
+[Shot 8] At 00:10.300
+10.300–12.650 — FULL-BODY FASHION FINALE
+Cut to a slightly elevated oblique medium-full or full-body composition. Place one hand beside the cheek and extend the other toward the lens with a naturally open palm and relaxed fingers. A small head tilt, sideways glance and gentle body sway create playful interaction. The extended hand creates actual foreground depth without fisheye or finger distortion. Near the end turn the upper body slightly, give a soft smile and small blink, and settle into a polished fashion pose. Keep the last shot uninterrupted.
+```
+
+- 可选猫耳微动作:仅当前参考确有可动猫耳且导演选择时启用。原案例 Shot 1、7、8 一侧耳尖短促轻动，另一侧稍后柔和响应；Shot 6 头转时耳尖轻微延迟和回弹。耳根及原始几何、位置、数量不变，间歇动作而非持续抖动。普通人物或固定耳饰不新增猫耳或可动能力。
+- 参考与剪辑边界:原双图分工为图1开场构图、环境及猫耳，图2补充全身角色；复用时由当前 reference-map 分配权责，普通 Picture 参考不保证精确复现首帧，确需固定首图时由已确认的原生首帧能力实现。只有一张图也可按实际参考设计，不虚构图2或顶拍图；镜头独立构图，用实际手、头、躯干运动方向和入出态匹配剪辑，不强制一镜到底、不让截图覆盖导演计划。不新增音乐、灯光、服装、配饰、背景或强制口型。

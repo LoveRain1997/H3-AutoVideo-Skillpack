@@ -602,13 +602,13 @@
     },
     {
       "path": "dance-quality-system/catalogs/motion-catalog.md",
-      "bytes": 15451,
-      "sha256": "9f2a409b009a54fdbac2ca906755afe3b963d591fdba2e1ae8ab491cbca94f04"
+      "bytes": 16100,
+      "sha256": "286f9c47bf8ef122a30734defd7b4b24f0fd62400e14aa9ca1091ec3b88590a3"
     },
     {
       "path": "dance-quality-system/catalogs/provenance.json",
-      "bytes": 237871,
-      "sha256": "84c02c61eae56c273623f246c16c9c30243927c0a5a69ce3948ae44e2f897b86"
+      "bytes": 239095,
+      "sha256": "49c4a06234f2b17b29fcd6993721311a72fea445a1b7a5ce92cb6c849ea5cdb6"
     },
     {
       "path": "dance-quality-system/catalogs/routine-catalog.md",
@@ -1162,8 +1162,8 @@
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
-      "bytes": 650207,
-      "sha256": "4aab4ed52511b80e8cdf79f8c79298da8ac7d21376fe6f9feaee1e93fe89fc8c"
+      "bytes": 661162,
+      "sha256": "a50988920495ad959e2f1ef3df92cd96d6ca704efec361b005a99cbc8323c618"
     },
     {
       "path": "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md",
