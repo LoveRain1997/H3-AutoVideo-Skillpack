@@ -1,6 +1,6 @@
 # IMAGE_GEN —— 资产补图、正式关键帧与可选分镜预演（Qwen2.1 / H3-Image）
 
-**有图也可按需派生正式首帧**：dance / drama 的 `derived_keyframe` 允许经授权使用原图进行高级静态图生图，解决原图与目标姿态、摄影距离、机位和空间关系不适配。复用 `gen_image.py --image ... --prompt-file ...`，大幅构图变化可比较 `--canvas-empty`（参考条件不丢失）；不得把预演图默认升级为正式资产。先生成、登记来源和哈希，再将派生首图与原图分别按开场构图及原始视觉权威绑定到 Ref2VA；原生首帧/多图组合须另行验证。完整合同见 `references/entry-preparation.md`，不越权生成。
+**有图也可按需派生正式首帧**：dance / drama 的 `derived_keyframe` 允许经授权使用原图进行高级静态图生图，解决原图与目标姿态、摄影距离、机位和空间关系不适配。复用 `gen_image.py --image ... --prompt-file ...`，大幅构图变化可比较 `--canvas-empty`（参考条件不丢失）；不得把预演图默认升级为正式资产。全片第一段常是最值得先构建的开场；后续不要按分段机械派生，先对照上一段结束和本段开始状态。确需派生时按连续性目标构建（匹配动作、换机位的同一世界状态或有意硬切），不是从原图默认姿势重新起势；其 boundary_tradeoff 在导演母稿登记。先生成、登记来源和哈希，再将派生首图与原图分别按开场构图及原始视觉权威绑定到 Ref2VA；原生首帧/多图组合须另行验证。完整合同见 `references/entry-preparation.md`，不越权生成。
 
 
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。

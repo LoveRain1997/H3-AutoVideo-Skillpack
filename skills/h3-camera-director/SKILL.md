@@ -5,7 +5,7 @@ description: Shared physical cinematography for dance, drama and motion transfer
 
 # 共享影视摄影与剪辑
 
-**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
+**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。先按全片剪辑和人物动势判断接缝：同一导演镜头保持机位/轨迹/姿态/动量；匹配剪辑可改变视点但保持动作相位、方向及世界状态；只有导演明确的叙事或舞蹈设计才允许有意跳变。后续重新构图、派生首帧或复用原图须记录 boundary_tradeoff，而非按生成窗口自动重启机位。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
 
 
 ## 阶段执行卡

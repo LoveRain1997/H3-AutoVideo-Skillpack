@@ -69,6 +69,75 @@ class EntryPreparationTests(unittest.TestCase):
         (p / "drama-plan.json").write_text(json.dumps({"scenes": [{"jobs": [job]}]}))
         self.assertFalse(ep.design_errors(self.root, "drama", "design_only"))
 
+    def test_later_dance_decision_requires_tradeoff_not_extra_image(self):
+        opening = {"method": "inline_recomposition", "source_fit": "mismatch",
+                   "reason": "opening camera", "target_state": "high angle"}
+        continuation = {"method": "inherit_state", "source_fit": "compatible",
+                        "reason": "continue music and movement", "target_state": "right foot support"}
+        first = {"id": "SEG01", "shots": [{}], "entry_preparation": opening}
+        second = {"id": "SEG02", "shots": [{}], "entry_preparation": continuation}
+        path = self.root / "task/storyboard.json"
+        def check():
+            path.write_text(json.dumps({"segments": [first, second]}))
+            return ep.design_errors(self.root, "dance", "design_only")
+        self.assertFalse(check())
+        continuation["method"] = "inline_recomposition"
+        self.assertTrue(check())
+        continuation["boundary_tradeoff"] = {"previous_job": "SEG01", "intent": "match_cut",
+                                              "preserve": "right foot support and beat",
+                                              "change": "hand close-up"}
+        self.assertFalse(check())
+        continuation["boundary_tradeoff"]["previous_job"] = "SEG99"
+        self.assertTrue(check())
+        continuation["boundary_tradeoff"]["previous_job"] = "SEG01"
+        second["shots"][0]["continued_from"] = "SEG01-SH01"
+        self.assertTrue(check())
+        continuation["boundary_tradeoff"]["intent"] = "preserve_motion"
+        continuation["boundary_tradeoff"]["change"] = "none; reconstruct same handoff"
+        self.assertFalse(check())
+
+    def test_drama_later_derived_same_shot_is_allowed_with_preserving_intent(self):
+        previous = {"job_id": "J01", "entry_preparation": {
+            "method": "reuse_reference", "source_fit": "compatible",
+            "reason": "opening", "target_state": "lying with eyes closed"}}
+        entry = {"method": "derived_keyframe", "source_fit": "mismatch",
+                 "reason": "reconstruct same handoff", "target_state": "still eyes closed",
+                 "derived": {"original_file": "original.png", "prompt_file": "image.md",
+                             "image_file": "entry.png", "image_recipe": "qwen i2i"}}
+        job = {"job_id": "J02", "continuity_mode": "same_shot_continuation",
+               "h3_mode": "Ref2VA", "entry_preparation": entry}
+        p = self.root / "task/drama"
+        p.mkdir()
+        def check():
+            (p / "drama-plan.json").write_text(json.dumps({"scenes": [{"jobs": [previous, job]}]}))
+            return ep.design_errors(self.root, "drama", "design_only")
+        self.assertTrue(check())
+        entry["boundary_tradeoff"] = {"previous_job": "J01", "intent": "preserve_motion",
+                                       "preserve": "eyes closed, camera and body",
+                                       "change": "none; reconstruct exact planned seam"}
+        self.assertFalse(check())
+        entry["boundary_tradeoff"]["intent"] = "intentional_discontinuity"
+        self.assertTrue(check())
+        job["continuity_mode"] = "same_scene_new_angle"
+        self.assertTrue(check())
+        entry["boundary_tradeoff"]["intent"] = "new_angle"
+        self.assertFalse(check())
+        job["continuity_mode"] = "time_jump"
+        entry["boundary_tradeoff"]["intent"] = "intentional_discontinuity"
+        self.assertFalse(check())
+
+    def test_boundary_tradeoff_change_invalidates_derived_receipt(self):
+        entry = {"target_state": "match pose", "derived": {
+            "original_file": "original.png", "prompt_file": "image.md", "image_file": "entry.png"},
+            "boundary_tradeoff": {"previous_job": "SEG01", "intent": "match_cut",
+                                  "preserve": "right foot", "change": "camera"}}
+        for name in ("original.png", "entry.png"):
+            (self.root / name).write_bytes(bytes.fromhex("89504e470d0a1a0a") + name.encode())
+        (self.root / "image.md").write_text("static image prompt")
+        before = ep.fingerprint(self.root, entry)
+        entry["boundary_tradeoff"]["preserve"] = "left foot"
+        self.assertNotEqual(before, ep.fingerprint(self.root, entry))
+
 
 if __name__ == "__main__":
     unittest.main()

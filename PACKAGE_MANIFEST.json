@@ -52,8 +52,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 1243,
-      "sha256": "c2ec679346e112814d6d71239ef26aa710421295a45c5129b866b63f8951a294"
+      "bytes": 1401,
+      "sha256": "57ed7f76d9f93de74303f2567eaaca9b4658ce03a9586879467b9bb33965cf4b"
     },
     {
       "path": "CLAUDE.md",
@@ -92,8 +92,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 20938,
-      "sha256": "7782681d4a9201d55fdc05dd002cd044944752a810fde63566709c5307e0ffc2"
+      "bytes": 21269,
+      "sha256": "4e7f731dd8be9aa15bf87c340031eb008bf28d320f7ca22706f7571d445a7d0b"
     },
     {
       "path": "LORA_DECISION.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 15644,
-      "sha256": "063bab01639c8351c3bfe257b826b1dfcb7593968910aa6e51437f133871c968"
+      "bytes": 15981,
+      "sha256": "2d80699aa266bfc5ad6b7855a1dce77d843e62d03d788d38e769419301ffb3ec"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -407,8 +407,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 27050,
-      "sha256": "b0424ac2c2bf11e98e9e2197e41518c73153a472e6a4efeb311e37c2187c7d2d"
+      "bytes": 27501,
+      "sha256": "c3d2b7b901cc07fbe465c4747e9123932511734cbd9a8d5ef1b93fc384a66dc7"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -657,8 +657,8 @@
     },
     {
       "path": "dance-quality-system/schemas/storyboard.schema.json",
-      "bytes": 24146,
-      "sha256": "6ece5953ce6047afac02a57d81f81e9214e895c88424e926b3a0e273506e1fb9"
+      "bytes": 25391,
+      "sha256": "bf3f201ee4e07395fdffac05b30813fe9e9b124fb8f08b9709e47078da320d1d"
     },
     {
       "path": "dance-quality-system/selfcheck.py",
@@ -1007,8 +1007,8 @@
     },
     {
       "path": "references/entry-preparation.md",
-      "bytes": 6459,
-      "sha256": "8a7d255bf4c642dcd8484a93a25e1f074e14392e7f0308a07df52c51e68dccbd"
+      "bytes": 9923,
+      "sha256": "5b8f8310ce08e5e108b337b9b72623f7467f669b7ab91f63dec8ada1b90edeb2"
     },
     {
       "path": "references/film-directing-knowledge/ACTING.md",
@@ -1067,8 +1067,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 26119,
-      "sha256": "4e5419a1d404c72fbe7ad44953ba5f24738f640889de8dfc2721f6bf7b0fd16e"
+      "bytes": 26701,
+      "sha256": "124df13b32376dcd254691397140626dbca8e3cfa2f760130a86407e395ab761"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1177,8 +1177,8 @@
     },
     {
       "path": "references/source-library/hero-actions/high-angle-pov-reach-overshoot-settle.md",
-      "bytes": 3861,
-      "sha256": "16cf8ecc05f52f2f37d9e24ed9f16b6963a635803f0fe398b822c993432e3744"
+      "bytes": 4134,
+      "sha256": "c8f8b3f26eb15f4e5994de30548a1bf2640e5cc8722325a29b91f189acc657cc"
     },
     {
       "path": "references/source-library/video-reverse-t2va-13.md",
@@ -1312,8 +1312,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 81148,
-      "sha256": "af40c655de938a855398dffe27cccbd905d27ea0ab08de3d790e24eaadf93b0d"
+      "bytes": 82393,
+      "sha256": "9cf3e16155bcba22f0ea5566e4711200e071be33459d4d85a8d9f9233c5ce128"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -1552,8 +1552,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 5317,
-      "sha256": "46cb4b1539a235b1793a17fd1ddb17e7bf46bbd8ccbe8a8de85783a8426153e9"
+      "bytes": 5749,
+      "sha256": "7f0ab555259a3b00877d027514156d76ca7767f5be20abd533e6bc2839b182cf"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1577,8 +1577,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 6788,
-      "sha256": "b2983d0c2c4476864a35309904667ff97874ad68fcb7ae0b5d02cc1c70441048"
+      "bytes": 7200,
+      "sha256": "f12e89aa7984801de9c95f7eb4f2386eb90e56a760f0f4f6ca94cc05e56c3be1"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1697,8 +1697,8 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 4675,
-      "sha256": "c1288cc20d2c6ff5818b621d6703e773841b10bfb86f3e14c73c290f701580f3"
+      "bytes": 5038,
+      "sha256": "a74310c6ca5fec4be63a1e34f4dbed1fc172801efd3e951871c76e5569c8dc96"
     },
     {
       "path": "skills/h3-camera-director/references/trajectory-and-review.md",
@@ -2062,8 +2062,8 @@
     },
     {
       "path": "tests/test_entry_preparation.py",
-      "bytes": 3670,
-      "sha256": "94efac3dd6756044f59d4f71939947efeea429be3f5545678eab025d4e89ee35"
+      "bytes": 7904,
+      "sha256": "799b34ce255e1c8e3e0b8e5f6991d185b95b57af03888f973765abe927958c40"
     },
     {
       "path": "tests/test_portable_core.py",
@@ -2287,8 +2287,8 @@
     },
     {
       "path": "tools/entry_preparation.py",
-      "bytes": 9471,
-      "sha256": "545bc1179cef6cdedcd5e4ff325bf5068ae87fc4d8fca45983f000a5ccc70432"
+      "bytes": 11461,
+      "sha256": "09c123f9fd84118610be396b24f3b1815c50bf7e789ff82d4150a939030ee961"
     },
     {
       "path": "tools/execution_evidence.py",

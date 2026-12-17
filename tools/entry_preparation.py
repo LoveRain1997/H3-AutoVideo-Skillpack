@@ -11,6 +11,7 @@ from pathlib import Path
 
 METHODS = {"reuse_reference", "inherit_state", "inline_recomposition", "derived_keyframe"}
 FITS = {"compatible", "mismatch", "unknown", "not_applicable"}
+BOUNDARY_INTENTS = {"preserve_motion", "match_cut", "new_angle", "intentional_discontinuity"}
 PLANS = {"dance": "task/storyboard.json", "drama": "task/drama/drama-plan.json"}
 
 
@@ -63,9 +64,40 @@ def fingerprint(root, entry):
             raise ValueError(f"entry asset is not PNG/JPEG/WebP: {p}")
     if not prompt.read_text(encoding="utf-8-sig").strip():
         raise ValueError("empty image prompt")
-    return {"original_sha256": sha(original), "prompt_sha256": sha(prompt),
-            "image_sha256": sha(image),
-            "target_state_sha256": hashlib.sha256(entry["target_state"].encode("utf-8")).hexdigest()}
+    result = {"original_sha256": sha(original), "prompt_sha256": sha(prompt),
+              "image_sha256": sha(image),
+              "target_state_sha256": hashlib.sha256(entry["target_state"].encode("utf-8")).hexdigest()}
+    if "boundary_tradeoff" in entry:
+        data = json.dumps(entry["boundary_tradeoff"], sort_keys=True, ensure_ascii=False)
+        result["boundary_sha256"] = hashlib.sha256(data.encode("utf-8")).hexdigest()
+    return result
+
+
+def boundary_errors(jid, job, entry, previous_id, mandatory):
+    """Check explicit seam declarations, not movement aesthetics."""
+    if previous_id is None:
+        return []  # Opening of this plan; external episode continuity is owned elsewhere.
+    tradeoff = entry.get("boundary_tradeoff")
+    shots = job.get("shots") or []
+    same_shot = (job.get("continuity_mode") == "same_shot_continuation"
+                 or bool(shots and shots[0].get("continued_from")))
+    later_noninherit = entry["method"] != "inherit_state"
+    if tradeoff is None:
+        if later_noninherit and (mandatory or same_shot):
+            return [f"{jid}: compare inheritance with chosen entry method; record boundary_tradeoff for preceding {previous_id}"]
+        return []
+    if (not isinstance(tradeoff, dict)
+            or tradeoff.get("previous_job") != previous_id
+            or tradeoff.get("intent") not in BOUNDARY_INTENTS
+            or not all(isinstance(tradeoff.get(k), str) and tradeoff[k].strip()
+                       for k in ("preserve", "change"))):
+        return [f"{jid}: boundary_tradeoff must name immediate predecessor {previous_id}, intent, preserve and change"]
+    if same_shot and tradeoff["intent"] != "preserve_motion":
+        return [f"{jid}: same-shot continuation must preserve motion, camera and state; choose preserve_motion or revise the authoritative cut"]
+    if (job.get("continuity_mode") in ("same_scene_new_angle", "reaction_shot")
+            and tradeoff["intent"] == "intentional_discontinuity"):
+        return [f"{jid}: same-scene angle/reaction must inherit world and performance state; revise boundary intent or authoritative scene continuity"]
+    return []
 
 
 def design_errors(root, route, scope):
@@ -79,7 +111,8 @@ def design_errors(root, route, scope):
         _, _, jobs = plan_jobs(root, route)
         mandatory = required(root)
         seen = set()
-        for jid, job in jobs:
+        for index, (jid, job) in enumerate(jobs):
+            previous_id = jobs[index - 1][0] if index else None
             if jid in seen:
                 errors.append(f"{jid}: duplicate generation ID")
             seen.add(jid)
@@ -97,8 +130,7 @@ def design_errors(root, route, scope):
                 continue
             if method == "reuse_reference" and entry["source_fit"] == "mismatch":
                 errors.append(f"{jid}: mismatched source cannot be reused without adaptation")
-            if job.get("continuity_mode") == "same_shot_continuation" and method == "inline_recomposition":
-                errors.append(f"{jid}: same-shot continuation must inherit state, not reinitialize")
+            errors.extend(boundary_errors(jid, job, entry, previous_id, mandatory))
             mode = job.get("h3_mode") or ((job.get("shots") or [{}])[0].get("generation_strategy") or {}).get("mode")
             if method in ("inline_recomposition", "derived_keyframe") and mode and mode.lower() != "ref2va":
                 errors.append(f"{jid}: {method} requires ordinary Ref2VA reference semantics")
