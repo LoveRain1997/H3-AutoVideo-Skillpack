@@ -150,25 +150,38 @@ def compose_audit(project: Path, route: str) -> tuple[dict, dict]:
     if h.hexdigest() != basis["prompt_sha256"]:
         raise ValueError("prompt set changed during packet creation")
     visibility = {}
+    visibility_unavailable = {}
     if route == "drama":
-        from build_drama_job_context import job_visibility, _job_timeline, _job_shots, _job_shot_ids
+        from build_drama_job_context import (
+            job_visibility, _job_timeline, _job_shots, _job_shot_ids, _job_scene_window)
         plan_text = inputs.get("task/drama/drama-plan.json")
         if not plan_text:
             raise ValueError("current drama plan missing from audit basis")
         plan = json.loads(plan_text)
         for scene in plan["scenes"]:
             for job in scene["jobs"]:
-                start, end = job["scene_time_range"]
+                jid = job["job_id"]
+                start, end, clock_source = _job_scene_window(scene, job)
+                shots = _job_shots(scene, _job_shot_ids(job))
+                if not shots or end <= start:
+                    visibility_unavailable[jid] = "legacy or incomplete Shot/window declaration"
+                    continue
                 timeline, _, _ = _job_timeline(scene, job, start, end)
-                visibility[job["job_id"]] = job_visibility(
-                    _job_shots(scene, _job_shot_ids(job)), timeline, start, end)
+                rows = job_visibility(shots, timeline, start, end)
+                if rows:
+                    visibility[jid] = rows
+                    if clock_source != "declared":
+                        visibility_unavailable[jid] = "legacy-derived clock; verify against source"
+                else:
+                    visibility_unavailable[jid] = "no overlapping authored Shot interval"
     request = {
         "role": "independent_whole_work_prompt_audit",
         "route": route,
         "director_stand": director_stand_block(route),
         "audit_rules": (REPO / "core/quality/prompt-self-audit.md").read_text(encoding="utf-8"),
         "design_sources": inputs,
-        **({"planned_visibility_by_job": visibility} if route == "drama" else {}),
+        **({"planned_visibility_by_job": visibility,
+            "visibility_limitations": visibility_unavailable} if route == "drama" else {}),
         "material_evidence": [row for row in basis["inputs"] if row["artifact_id"] == "declared_material"],
         "prompts": prompts,
         "instruction": (
@@ -177,7 +190,7 @@ def compose_audit(project: Path, route: str) -> tuple[dict, dict]:
             "Use actual Shot/Job/event IDs and exact prompt excerpts. Check shot necessity, "
             "whether continuing the previous view loses information, and faithful compilation "
             "of camera, performance, sound and state. Repetition may be intentional: no quotas. "
-            "For drama, compare planned_visibility_by_job with timed prompt descriptions; voice and world state do not imply visibility. "
+            "For drama, compare planned_visibility_by_job with timed prompt descriptions; voice and world state do not imply visibility. Respect visibility_limitations; absent projection is not an empty frame or verified visibility. "
             "Weak design goes back to the plan; lost design goes back to the prompt. "
             "No media pixels/audio attached; never claim inspection. If essential evidence "
             "is unavailable use PARTIAL or UNVERIFIED. Do not modify prompts or G1. "
