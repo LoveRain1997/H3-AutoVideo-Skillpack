@@ -98,6 +98,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         raise ValueError("prompt audit basis is only defined for video routes")
     entries = load_json(CONTRACT)["routes"][route]["artifact_contract"]
     rows = []
+    adopted_motion_read_plan = []
     def digest_bytes(data):
         return hashlib.sha256(data).hexdigest()
     def canonical(doc):
@@ -129,6 +130,8 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 data = canonical(declaration)
             rows.append({"artifact_id": aid, "path": f.relative_to(root).as_posix(),
                          "state": "PRESENT", "sha256": digest_bytes(data)})
+            if route == "dance" and aid == "dance_composition":
+                adopted_motion_read_plan = reading_receipt.adopted_motion_sources(json.loads(data))
     cc = root / "task/creative_context.json"
     material_state = "NOT_DECLARED"
     material_read_plan = []
@@ -157,10 +160,15 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             material_state = "RESOLVED_DECLARED_SOURCES"
         else:
             material_state = "LEGACY_DECLARATION_ONLY"
+    # Bind only the explicitly adopted original entries, not unrelated library changes.
     payload = {"route": route, "material_state": material_state, "inputs": rows}
+    if adopted_motion_read_plan:
+        payload["adopted_motion_evidence"] = [{k: r[k] for k in ("chain_id", "path", "state", "entry_sha256")
+                                                if k in r} for r in adopted_motion_read_plan]
     return {**payload, "basis_sha256": digest_bytes(canonical(payload)),
             "prompt_sha256": prompt_set_digest(root),
             "material_read_plan": material_read_plan,
+            "adopted_motion_read_plan": adopted_motion_read_plan,
             "note": "Freshness snapshot only; matching hashes do not prove G1/G2/G3 were performed. "
                     "For source fidelity, read the original applicable text in material_read_plan; "
                     "a path/hash or derived design is not the original, and binary evidence is not observed media."}

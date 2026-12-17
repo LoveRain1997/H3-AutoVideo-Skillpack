@@ -76,7 +76,7 @@
 
 - `read_status` 只能是 `full_entry` / `summary_only` / `unavailable`。非 `full_entry` 的条目不得作为最终稿依据。
 - `candidates_considered` 可选：确有多个合适方案、比较能帮导演决策时才记录真实比较；一个最合适的来源可以直接选用，不设数量下限，也不要求跨章节各选一条。
-- `decision` 必须是库里真实存在的原编号，`source_line` 必须逐字出现在库原文中；`tools/final_format.py` 对伪造编号、错行号、假引句阻断。
+- `decision` 必须指向库的真实原编号，`source_line` 必须来自实际条目。动作权威仍是 dance-composition.json；现有 check_composition.py 的 SOURCE-READ / SOURCE-LINE / SOURCE-QUOTE 校验的是 motions[].source 与真实条目的对应关系，不是对 knowledge_trace 自述的理解认证。最终 H3 正文不写库编号，审计按实际动作和时间窗对照原文；audit-basis 的 adopted_motion_read_plan 提供已采用条目完整范围与条目哈希。旧模板预填的质量 PASS 和去重指标不再使用。
 - 不要求每一段、每个动作都有一条 trace 记录；只有 `dance-composition.json` 里声明了 `chain` 的动作需要对应条目。
 
 ## 3.1 Guidance / Pressure 的读取矩阵（不新增读取枚举）
