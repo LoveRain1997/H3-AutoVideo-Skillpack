@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 585,
+  "file_count": 587,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -92,8 +92,8 @@
     },
     {
       "path": "PRIVATE_LAYER.md",
-      "bytes": 9607,
-      "sha256": "fdd68e45a94bb9561d1417b5eaa51967de001e437a289be6c6e3426b5cfaa5bc"
+      "bytes": 12209,
+      "sha256": "0a0969d3840f4c445046e344d870390462968cbcb03ca11a56e56147e4d734d2"
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 12484,
-      "sha256": "13aece5564be6044d4af172f69c78e4fd92a59560c988aee71606c9a46ea3f9c"
+      "bytes": 12739,
+      "sha256": "8e489928dbece91ac8b340a63026af3f67bc7fb9e17d306a082024ee48e71023"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -2051,6 +2051,11 @@
       "sha256": "a65dd131cedc0c1cc6cd8a8d6d5c02874e454686cba9b383c23dde876a6a1290"
     },
     {
+      "path": "tests/test_private_workflow.py",
+      "bytes": 5781,
+      "sha256": "f40747d6e4dec61ad7c7e9ad677a79c70977aa9658110036e58d053cdba241f1"
+    },
+    {
       "path": "tests/test_tela_recipe.py",
       "bytes": 3316,
       "sha256": "e66905ae23241067a455cacb36887f5884b98ab1d70a542d066a1774cf06c51b"
@@ -2067,8 +2072,8 @@
     },
     {
       "path": "tools/analyze_workflow.py",
-      "bytes": 19590,
-      "sha256": "53e367d063ca4c34bfd517eefd5c1fb618e919a850fd37ec95786366c76a0577"
+      "bytes": 20011,
+      "sha256": "fbfc86479842a0b678636353ff417c54ee01ca307c7e8e74c4c70c0e100caba9"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2142,8 +2147,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 46879,
-      "sha256": "0a5925096ce8727fa5b907d7050a3f026e2ab47b67231851600099ec2d937949"
+      "bytes": 47861,
+      "sha256": "d356f51c7e6e676d9fec34e0608c871bac0cf9261f7ec8f634f11298ead7be2f"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2777,8 +2782,13 @@
     },
     {
       "path": "tools/private_library.py",
-      "bytes": 22148,
-      "sha256": "dc37c7e3d3150630fcb0d2ee6a157eab61b57b6397a580d2db70e2df4a3edce7"
+      "bytes": 22974,
+      "sha256": "d725db2d303a0d0845e3215ea50312843e88c95e6334e3de2b78dd7c0a297391"
+    },
+    {
+      "path": "tools/private_workflow.py",
+      "bytes": 6830,
+      "sha256": "50ffeca1b5519b16a3830b8c39c73c511fe7c827d547eaca8d348a9f199b5c6a"
     },
     {
       "path": "tools/project_backup.py",

@@ -852,6 +852,18 @@ def _cmd_context(args) -> int:
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 result["private_context"] = {"state": "unavailable", "reason": str(exc),
                                              "experiences": [], "loras": []}
+        if getattr(args, "private_workflow", None) is not None:
+            import os
+            from private_workflow import inspect
+            home = Path(os.environ.get("H3AV_HOME") or (Path.home() / ".h3-autovideo"))
+            try:
+                result["private_workflow"] = inspect(
+                    home, ROOT, name=args.private_workflow or None,
+                    output_node=getattr(args, "private_output_node", None),
+                    confirmed=getattr(args, "private_confirmed", False),
+                    engine=lock.get("engine"))
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
+                result["private_workflow"] = {"state": "unavailable", "reason": str(exc)}
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except Exception as exc:
@@ -932,6 +944,8 @@ def main(argv: list[str] | None = None) -> int:
     context.add_argument("--platform-report")
     context.add_argument("--private-term", action="append", default=[], help="Opt in to local private experience/metadata search for a specific term")
     context.add_argument("--private-lora", action="append", default=[], help="Inspect a relative LoRA name in the selected engine local root")
+    context.add_argument("--private-workflow", nargs="?", const="", help="List or inspect one local private CF workflow")
+    context.add_argument("--private-output-node", help="Select actual save node for private workflow inspection")
     context.add_argument("--private-confirmed", action="store_true", help="Only when user authorized this task under read=ask")
     context.set_defaults(func=_cmd_context)
     discovery = sub.add_parser("discover", help="inspect per-Job actual workflow/model/sampling candidates")

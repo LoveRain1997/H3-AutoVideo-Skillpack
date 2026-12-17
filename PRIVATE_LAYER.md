@@ -80,3 +80,23 @@ python scripts/h3av.py private save-run --project P --run-id tela-EXAMPLE --job 
 ```
 
 inspect-run 只读取当前明确指定的工程与 Run；不读取私人库、不运行模型。要求 Job 唯一、原提交 Run 相同、归档视频 SHA256 匹配。旧 Run 缺绑定、跨 Run 复用、归档丢失或已变化时拒绝自动提炼，不从当前 parameter-snapshot 补猜。相同 Run ID 可以多次续跑；复用段不是独立实验。save-run 需要用户看到预览并明确同意，重验 Run 哈希与归档视频后，以既有 private-experience/v1 的 technical/observed 条目保存结构化 JSON 正文（超过现有 16000 字符上限时拒绝，保留现场）。记录本地事实，不提升公版 profile evidence，不自动选择或启用参数。用户可按 checkpoint、模型名等检索已授权经验。失败日志、旧运行、视觉评审仍按既有 private save 保存经确认的摘要，标记来源及不确定性，不伪造完整运行配方。
+
+## 八、私人 ComfyUI 工作流：原件 → 候选 → 工程接入
+
+在已配置的 H3_PRIVATE_ROOT 下放置 `workflows/comfyui/*.json`。初始化会创建此目录，不移动任何已有文件；无需另写 Profile、能力注册表或节点映射清单。优先 ComfyUI 原生 API 导出。首次发现只列顶层文件名及大小（最多 512 个目录条目、20 个结果），指定相对文件名可读子目录；每份 JSON 限 8 MiB。没有自动全盘扫描，也不将 CF 候选提供给锁定 Tela 的工程。
+
+```bash
+python scripts/h3av.py private workflow
+python scripts/h3av.py private workflow --name dance.api.json
+python scripts/h3av.py capability context --project P --job S01 --private-workflow dance.api.json
+```
+
+仅在 read=ask 且本次已有明确读取许可时加 --confirmed（context 用 --private-confirmed）；read=deny 不可绕过。多个保存节点时按真实输出加 --output-node（context 用 --private-output-node）。只读分析复用现有 workflow intake 的转换、活动路径和映射；DICI 的拓扑报告额外显示 Sigma/模型分支、条件、连续性及平台依赖。拓扑概览可能覆盖整图，必须结合选中输出与活动路径判断，不能将其取并集作为 Job 能力。原始提示词与图不自动进入持久知识库；报告仍可能含私人节点、文件名或路径，仅供授权本地上下文。候选不是 active Profile，不代表平台通过、用户授权或视觉验证。
+
+AI 对比当前 Job 条件后，可以显式接入选中候选（SHA 和 output node 使用同一次预览的真实值）：
+
+```bash
+python scripts/h3av.py private workflow --name dance.api.json --output-node NODE --project P --source-sha256 HASH
+```
+
+同样遵守读取授权。仅允许已确认 CF 引擎、交付范围含 build 的独立工程。重新核对来源字节后，使用现有 intake 写入工程 `task/private-workflow-intake/<指纹>/workflow.api.json` 和 `workflow-analysis.json`。拒绝覆盖既有目录，不修改原件或 build-config。按 USAGE.md 外部工作流接入流程核实全部警告、多输出隔离、映射、LoRA 授权及真实平台，再将选定 API 与确认后的映射绑定到现有 build-config（需要逐段时使用 scenes.overrides）。重新 discover、resolve、platform、decisions-check、build。变更工作流不得直接沿用旧回执或节点编号。不自动安装插件、不切引擎、不执行、不把未知特性提升为可用。自定义工作流技术派生继续走包内既有配方与验证，不建立另一套私人 Resolver。

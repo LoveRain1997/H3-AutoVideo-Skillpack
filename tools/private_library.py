@@ -111,8 +111,8 @@ def initialize(home, repo):
     root.mkdir(parents=True, exist_ok=True)
     if not manifest.exists():
         _write(manifest, {"version": 1, "routes": {r: {"enabled": True, "lora_triggers": [], "prompt_styles": [], "identity_anchors": []} for r in ROUTES}, "safety": {"never_commit": True}}, new=True)
-    for d in ("experiences", "lora-triggers", "prompt-styles", "identity"):
-        _child(root, d).mkdir(exist_ok=True)
+    for d in ("experiences", "lora-triggers", "prompt-styles", "identity", "workflows/comfyui"):
+        _child(root, d).mkdir(parents=True, exist_ok=True)
     cfg.parent.mkdir(parents=True, exist_ok=True)
     if not same:
         _write(cfg, state, new=not cfg.exists())
@@ -373,6 +373,12 @@ def main(argv, home, repo):
     p.add_argument("--title", required=True)
     p.add_argument("--evidence", choices=EVIDENCE, required=True)
     p.add_argument("--confirmed", action="store_true")
+    p = sub.add_parser("workflow", help="List/inspect private CF workflows, or stage a selected candidate")
+    p.add_argument("--name", help="Relative JSON name in workflows/comfyui")
+    p.add_argument("--output-node")
+    p.add_argument("--project", help="Stage only in a separate existing locked CF project")
+    p.add_argument("--source-sha256", help="Exact source digest from inspection; required for staging")
+    p.add_argument("--confirmed", action="store_true", help="Only when user authorized this task under read=ask")
     for command in ("inspect-run", "save-run"):
         p = sub.add_parser(command, help="Inspect or explicitly save a bound local Run/Job observation")
         p.add_argument("--project", required=True)
@@ -406,6 +412,10 @@ def main(argv, home, repo):
                 state["suggest"] = a.suggest == "on"
             _write(cfg, state)
             out = status(home, repo)
+        elif a.cmd == "workflow":
+            from private_workflow import inspect
+            out = inspect(home, repo, name=a.name, output_node=a.output_node,
+                          confirmed=a.confirmed, project=a.project, source_sha256=a.source_sha256)
         elif a.cmd == "inspect-run":
             out = run_observation(a.project, a.run_id, a.job)
         elif a.cmd == "save-run":
