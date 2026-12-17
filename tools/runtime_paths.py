@@ -107,3 +107,34 @@ def py_cmd(script: Path | str, python: str | None = None,
     else:
         base = find_python(cwd)
     return [*base, str(Path(script))]
+
+
+def gate_python_state(cwd: Path | str | None = None) -> dict:
+    """Probe the interpreter that will really execute the project, not its parent."""
+    import subprocess
+    cmd = find_python(cwd)
+    probe = "import jsonschema; import json; print(jsonschema.Draft202012Validator.__name__)"
+    result = subprocess.run([*cmd, "-c", probe], capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", timeout=30)
+    requirements = resolve_root() / "config" / "requirements-gate.txt"
+    install = [*cmd, "-m", "pip", "install", "-r", str(requirements)]
+    return {"ok": result.returncode == 0, "python": cmd, "install": install,
+            "detail": result.stderr.strip()[-1000:]}
+
+
+def prepare_gate_python(cwd: Path | str, *, install_project_only: bool = False) -> dict:
+    """Never install into a host/explicit Python. An actual task may repair its own venv."""
+    import subprocess
+    state = gate_python_state(cwd)
+    if state["ok"] or not install_project_only or os.environ.get("H3AV_PYTHON"):
+        return state
+    local = Path(cwd) / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+    # Do not resolve symlinks: POSIX venv/bin/python commonly links to the host executable.
+    if not local.is_file() or Path(state["python"][0]).absolute() != local.absolute():
+        return state
+    result = subprocess.run(state["install"], capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", timeout=300)
+    if result.returncode:
+        state["detail"] = result.stderr[-1500:]
+        return state
+    return gate_python_state(cwd)

@@ -948,9 +948,6 @@ def main(argv=None) -> int:
         "statement": "Contract and configuration only. No artistic-quality judgement was performed.",
     }
 
-    if a.json:
-        print(json.dumps(contract_result, ensure_ascii=False, indent=2))
-
     if not a.no_write:
         context_result = ctx.get("context_result")
         if context_result is not None:
@@ -984,6 +981,9 @@ def main(argv=None) -> int:
             }
             (root / "task" / "gate-status.json").write_text(
                 json.dumps(gs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    if a.json:
+        print(json.dumps(contract_result, ensure_ascii=False, indent=2))
 
     if res.errors:
         for e in res.errors:
