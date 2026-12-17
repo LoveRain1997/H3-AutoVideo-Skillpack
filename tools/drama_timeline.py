@@ -88,6 +88,11 @@ def timeline_errors(plan):
         for eid, event in events.items():
             if not 0 <= event["start"] < event["end"] <= cursor:
                 fail(f"{sid}/{eid}", "event outside Scene or empty interval")
+        authored = sorted((e for e in tracks["composition_events"] if "frame_subjects" in e),
+                          key=lambda e: e["start"])
+        for previous, current in zip(authored, authored[1:]):
+            if current["start"] < previous["end"]:
+                fail(f"{sid}/{current['event_id']}", "overlapping explicit visibility intervals")
         for event in tracks["reaction_events"] + tracks["performance_events"]:
             ref = event.get("trigger_ref") or event.get("stimulus_ref")
             if ref and ref not in events and ref not in beats:

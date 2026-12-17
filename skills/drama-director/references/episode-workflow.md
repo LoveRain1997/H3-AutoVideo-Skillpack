@@ -19,6 +19,10 @@
 > **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。G1 设计与本轮范围不完整就不开写；每批 Job 写完跑 G2 对照母稿审计（人物站位/视线/OTS/对白对象/道具状态/空间反应 + 九项内部结构），全部完成后跑 G3 全片一致性；BLOCK/FIX 先做最小修复再构建。生成后按短剧创作契约审核实际音视频，已有独立复核能力时可增强。本模块只给业务特有检查点，语义质量由实际审查的 AI 判断，脚本不按关键词判。
 > 拉片知识、决策卡、固定片型、100 分评分卡**不是活动流程**：它们退为可按问题读取的研究证据（§9），不决定镜头怎么拍。
 
+## 镜头可见性
+
+Shot 的 `composition.frame_subjects` 仅表示默认可见角色，允许空数组（环境、道具镜头）。同一 Shot 内人物入画、出画或遮挡时，可在现有 `scene_timeline.composition_events` 的对应时间区间写 `frame_subjects` 覆盖默认值；空数组表示该区间无可见人物，省略则继承 Shot。不要从对白、动作事件、世界状态或截图推断出镜。Job context 自动切分 `visibility_intervals`，导演按时间写入 H3 Shot 正文，身份与声音定义不要求角色出镜。没有视觉识别依赖，不新增时间轴。
+
 ## 短剧 Job 生成与独立审核
 
 按 [短剧创作契约](../../../references/drama-creative-contract.md) 准备原文、人物资产、技法依据与验收标准。新短剧由当前主窗口直接读取完整 Job context，亲自写作并重新对照原始依据审查；按 G1/G2/G3 处理。已有原生独立能力可增强复核，非必要依赖。tools/drama_session.py 仅用户明确授权外部适配器的可选实验，正常工程不调用。禁止探测其他 AI/CLI、缓存或凭据。G7 在 Scene 台词事件上标注同步关系，G8 关联人物、摄影和构图，固定机位与有触发的复合路径均可。成片审核只用对应真实音视频，缺片记 NOT_RUN。独立评审保留证据，风格建议不扣结构分。
