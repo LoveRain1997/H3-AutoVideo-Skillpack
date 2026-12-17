@@ -39,3 +39,7 @@ Hair, sleeves, ribbons, skirt and loose fabric respond to body acceleration and 
 For a spin, describe how the waist initiates the turn, the inner costume layer responds first, and the outer hem follows with delay. For a sudden stop, the body brakes first and loose fabric settles afterward.
 
 If the user fixes the outfit or requires image-only visual authority, do not redesign the garment to make an action easier. Adapt the action to the actual garment and coverage.
+
+## External forces and contact-driven effects
+
+Body acceleration is not the only cause of secondary motion. With source-supported wind, distinguish steady direction and gust strength in world space; hair, loose layers, foliage and hanging objects can continue responding even when the body stops. Different materials respond and settle differently. Across a cut, re-express the same world-space force from the new camera viewpoint; do not reset wind or invent a gust from a lyric. In still air, use gravity, support, body motion and contact instead. For water contact, describe the contact or displacement, splash/stream direction, gravity-driven return, ripples spreading and damping, and changing reflected light when warranted by the actual source. Do not invent water, wind, lighting or a new visual effect in a locked reference scene. Compare original examples B01/B04/B05/B07/B10 in `source-library/video-reverse-t2va-13.md` (historical prompts, not measured physics); the full case is available through knowledge browse.

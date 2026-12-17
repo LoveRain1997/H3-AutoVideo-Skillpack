@@ -54,3 +54,7 @@ Each vocabulary item must be expanded into a physical path with start and end. A
 ## Camera-motion combinations
 
 The advanced source contains ten tested path combinations (e.g. front-follow→side-travel→shoulder-pass→front-reacquire; side-follow→overtake→physical turn→reverse-follow; upper-body-follow→camera drop→footwork→rise→face). They are reusable planning recipes, not required moves. Choose only when choreography and spatial layout justify them.
+
+## Distinguish apparent reframing from physical movement
+
+A fixed viewpoint with constant focal length differs from optical zoom (focal length changes without translating the camera), a dolly (distance and parallax change), a rise/drop (height and viewing relationship change), tilt (optical axis changes without translation), and a subject moving toward the camera. A handheld camera is not necessarily moving. Check foreground/background geometry and subject support across the event before naming the mechanism; use uncertainty if frames are insufficient. A hard cut changes shot, not necessarily generation Job. A continuous change of viewpoint is not a cut. Cases V1–V3/B02/B03 and the later comparison in `source-library/video-reverse-t2va-13.md` illustrate both useful patterns and historical misclassification; never resolve conflicting source accounts by keyword. Lighting is anchored in the world, not to a camera: changed view may alter apparent highlights, reflections and shadows while the actual source and exposure policy stay consistent.

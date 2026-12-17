@@ -1,14 +1,6 @@
-# Canonical Source Library（2026-12-03 已导入）
+# Canonical Source Library
 
-`dance-motion-chain-h3-Rev1.14.md` —— 完整原文 5576 行，从
-`h3-prompt-journal/case-studies/2026-10-dance-motion-chain-library/dance-motion-chain-h3.md`
-逐字节复制，版本 Rev.1.14（文件头版本记录可核对）。
+- `dance-motion-chain-h3-Rev1.14.md`：原始动作库及后续可追溯原创组合。真实库编号用于引用，不限制原创、组合或改编；声明采用的条目须读完整原文并按现有知识追溯字段记录。
+- `video-reverse-t2va-13.md`：用户提供的13支视频、17块历史 T2VA 提示词完整检索正文，以及后续两份反推的有限对照记录。不是已核验的原始视频或现行 H3 模板；同源关系尚待验证。
 
-**本目录是权威动作来源**：任何舞蹈动作链必须能在此文件定位到条目编号（A1–A23 / B / C / …）与「来源」行，才能写进 H3 提示词。禁止只用摘要或自创动作词。
-
-检索约定：
-- A 章宅舞动链：`## A. 宅舞动链(甜系 idol)` → `### A<n> …`，每条含「入态/分解/H3/来源」。
-- 同曲异构、运镜、Hero Action、成品范本分别在 E / F / G / H 章。
-- 引用时必须在 `task/knowledge_trace.json` 记录条目编号 + 来源曲 + 读取状态 + 采用理由。
-
-若本文件缺失，按 `../KNOWLEDGE_SOURCE_INDEX.md` 从固定 commit 重新导入；不能用 `references/dance-motion-system.md`（摘要）冒充。
+`h3av knowledge browse` 无需关键词，按阶段或路线查看专业知识与案例地图；`knowledge search --library all` 可跨库定位，`knowledge search --motion` 定位动作条目。采用时阅读完整适用原文，记录真实出处；不要把源图、服装、场景、音频或旧参数复制到其他作品。导演可原创动作，不得伪称库来源。原始动作库缺失时按 `../KNOWLEDGE_SOURCE_INDEX.md` 恢复相应版本，不以摘要冒充。

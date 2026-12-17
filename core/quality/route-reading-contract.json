@@ -409,13 +409,15 @@
           "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
           "references/film-directing-knowledge/DIRECTING.md",
           "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md"
-        ]
+        ],
+        "purpose": "机位、透视、焦距、运动触发与构图；发现可表达动作/关系的拍法"
       },
       "performance": {
         "files": [
           "references/human-performance-expression-library.md",
           "references/film-directing-knowledge/ACTING.md"
-        ]
+        ],
+        "purpose": "视线、表情、身体与动机的事件演进；不局限台词或情绪标签"
       },
       "drama": {
         "routes": [
@@ -427,7 +429,8 @@
           "skills/drama-director/references/audio-direction.md",
           "skills/drama-director/references/visual-art-direction.md",
           "references/film-directing-knowledge/BLOCKING.md"
-        ]
+        ],
+        "purpose": "人物调度、因果、空间与声音、场面与剪辑"
       },
       "dance": {
         "routes": [
@@ -440,15 +443,178 @@
           "references/dance-camera-synchronization.md",
           "references/film-directing-knowledge/DANCE-SPACE.md",
           "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md"
-        ]
+        ],
+        "purpose": "身体机制、支撑、节拍、动作发展、摄影同步与衣料惯性"
       },
       "continuity": {
         "files": [
           "references/segment-continuity-and-handoff.md",
           "references/continuity-evidence.md",
           "references/film-directing-knowledge/ASSET-STATES.md"
+        ],
+        "purpose": "入态出态、跨镜头状态、参考权责及交接"
+      }
+    },
+    "knowledge_sources_shared": [
+      {
+        "path": "references/source-library/video-reverse-t2va-13.md",
+        "purpose": "完整反推提示词案例；跨摄影、表演、动作、光照、环境物理、剪辑探索；不是现行语法规范或生成成功证据",
+        "evidence": "historical_prompt_reconstruction_unverified",
+        "cases": [
+          {
+            "id": "V1",
+            "heading": "## 视频1 · 能和你在一起嘛（20.74s，固定机位零变焦）",
+            "opportunity": "固定机位、零变焦；手势、支撑变化与表情连续事件",
+            "facets": [
+              "摄影",
+              "表演",
+              "身体支撑"
+            ]
+          },
+          {
+            "id": "V2",
+            "heading": "## 视频2 · 又甜又治愈的小紫妍（12.70s，固定机位+变焦）",
+            "opportunity": "固定位置变焦往返；视线与笑容的事件对照（儿童日常，限非成人化表演）",
+            "facets": [
+              "摄影",
+              "表演"
+            ]
+          },
+          {
+            "id": "V3",
+            "heading": "## 视频3 · 笑得这么甜（13.51s，固定机位+变焦）",
+            "opportunity": "道具入画、移出及表情回落；变焦与眨眼（儿童日常，限非成人化表演）",
+            "facets": [
+              "摄影",
+              "表演",
+              "道具"
+            ]
+          },
+          {
+            "id": "B01",
+            "heading": "## b01 · 终于见面了（9.40s · 多机位温泉写真 · 真硬切 3 处）",
+            "opportunity": "水滴接触水面、涟漪衰减、柔光反射及硬切",
+            "facets": [
+              "环境物理",
+              "光线",
+              "剪辑",
+              "摄影"
+            ]
+          },
+          {
+            "id": "B02",
+            "heading": "## b02 · 下载(17)（6.43s · 室内床上自拍 · 单镜头）",
+            "opportunity": "早版静态自拍与支撑描述；后续复核可能涉及机位抬升，存在冲突",
+            "facets": [
+              "摄影",
+              "身体支撑",
+              "表演",
+              "光线"
+            ]
+          },
+          {
+            "id": "B03",
+            "heading": "## b03 · 下载(16)（10.77s · 3D 虚拟角色 · 单镜头）",
+            "opportunity": "固定机位中人物主动接近；双色光与合成衣料响应",
+            "facets": [
+              "摄影",
+              "光线",
+              "表演",
+              "环境物理"
+            ]
+          },
+          {
+            "id": "B04",
+            "heading": "## b04 · 下载(15)（5.63s · 户外 JK 制服 · 真硬切 2 处 · 风动力学重点）",
+            "opportunity": "持续横风及阵风、发丝与衣料迟滞、三镜头方向连续",
+            "facets": [
+              "环境物理",
+              "剪辑",
+              "摄影",
+              "光线",
+              "表演"
+            ]
+          },
+          {
+            "id": "B05",
+            "heading": "## b05 · 下载(14)（9.33s · 体育馆舞蹈 · 单镜头）",
+            "opportunity": "完整身体可读的固定摄影；转体、屈膝及流苏惯性",
+            "facets": [
+              "身体动作",
+              "摄影",
+              "环境物理"
+            ]
+          },
+          {
+            "id": "B06",
+            "heading": "## b06 · 下载(13)（15.58s · 室内窗边 3D 数字人 · 单镜头）",
+            "opportunity": "冷窗光与暖灯共存；低跳、重心变化、发丝及衣料恢复",
+            "facets": [
+              "身体动作",
+              "光线",
+              "环境物理",
+              "摄影"
+            ]
+          },
+          {
+            "id": "B07",
+            "heading": "## b07 · 12月3日 wiggle 橘子w（18.84s · 户外草坪 cos 舞蹈 · 单镜头 · 发丝动力学重点）",
+            "opportunity": "持续风与身体运动叠加；发丝、草叶方向一致",
+            "facets": [
+              "身体动作",
+              "环境物理",
+              "光线",
+              "摄影"
+            ]
+          },
+          {
+            "id": "B08",
+            "heading": "## b08 · 美羊羊（55.31s · 多场景 cos 变装串烧 · 真硬切 9 处 · 需分段的候选）",
+            "opportunity": "单一主体多造型、五个局部时间窗、声音连续与材质反射",
+            "facets": [
+              "剪辑",
+              "连续性",
+              "光线",
+              "表演",
+              "环境物理"
+            ]
+          },
+          {
+            "id": "B09",
+            "heading": "## b09 · 爱弥斯在网上就是叠（9.91s · 教室粉发 cos · 多机位 · 真硬切 1 处）",
+            "opportunity": "一次硬切后的连续动作；表情、侧窗光与头发回收",
+            "facets": [
+              "剪辑",
+              "摄影",
+              "表演",
+              "光线"
+            ]
+          },
+          {
+            "id": "B10",
+            "heading": "## b10 · 超级棒棒糖（9.10s · 泳池边比基尼 · 多机位 · 真硬切 3 处 · 水动力学重点）",
+            "opportunity": "手接触水面、飞溅、重力回落、涟漪和焦散反光",
+            "facets": [
+              "环境物理",
+              "光线",
+              "剪辑",
+              "摄影"
+            ]
+          },
+          {
+            "id": "FOLLOWUP",
+            "heading": "## 后续反推对照（同源待确认）",
+            "opportunity": "风力连续性与物理机位抬升；保留冲突，不虚构原文",
+            "facets": [
+              "摄影",
+              "环境物理",
+              "剪辑",
+              "身体支撑",
+              "证据核查"
+            ]
+          }
         ]
       }
-    }
+    ]
   }
 }

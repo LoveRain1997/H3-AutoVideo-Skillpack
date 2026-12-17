@@ -16,6 +16,8 @@ description: Reverse the complete source sequence with time-aligned evidence; tr
 7. 若用户要执行，基于锁定引擎和实际工作流决定视频引导与窗口，CF 的 VHS_LoadVideo → ref_videos 必须真实可达且启用；Tela 用其原生视频槽。没有可用路径时显式说明重构损失，未经验证不得称无损。按实际能力选择模板，不为提示词分析强制探测设备。
 8. 完成 G1/G2/G3 和 h3av check --stage prompts；独立审核判断忠实度与身体物理，脚本只查真实结构、时间、引用。源分析、统一迁移设计、执行提示词各有权威，禁止互相替代。
 
+历史案例用于技法发现而非替代本轮取证：`knowledge browse` 或 reading plan 的知识地图可查看共享原始反推提示词。按当前授权继承机制，人物与环境仍由当前参考权责决定；同源的不同反推版本保留冲突与证据，不因时长相同合并，不把原始 T2VA 三字段直接当成当前 Ref2VA/首尾帧模板。未取得真实视频或完整新版文本时只记录已知结论，不声明重新验证。
+
 ## 详细原文索引
 
 | 文件（相对本 Skill） | 用途 |
