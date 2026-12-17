@@ -100,3 +100,15 @@ python scripts/h3av.py private workflow --name dance.api.json --output-node NODE
 ```
 
 同样遵守读取授权。仅允许已确认 CF 引擎、交付范围含 build 的独立工程。重新核对来源字节后，使用现有 intake 写入工程 `task/private-workflow-intake/<指纹>/workflow.api.json` 和 `workflow-analysis.json`。拒绝覆盖既有目录，不修改原件或 build-config。按 USAGE.md 外部工作流接入流程核实全部警告、多输出隔离、映射、LoRA 授权及真实平台，再将选定 API 与确认后的映射绑定到现有 build-config（需要逐段时使用 scenes.overrides）。重新 discover、resolve、platform、decisions-check、build。变更工作流不得直接沿用旧回执或节点编号。不自动安装插件、不切引擎、不执行、不把未知特性提升为可用。自定义工作流技术派生继续走包内既有配方与验证，不建立另一套私人 Resolver。
+
+## 九、运行证据补全：提交前图、真实传输与引擎内部事实分开
+
+已有 submitted-recipe/v1 可附带 transport_observation/v1，不新增 Run 文件或执行门禁。三条通道在实际请求确认或 CLI 子进程退出后记录：
+
+- CF：实际 POST /prompt JSON 请求体的 SHA256，参数仍沿用同一提交图投影；未证明活动路径或引擎内部最终值。
+- Tela server：实际 POST /v1/videos JSON 请求体指纹；保留技术白名单字段及 options 顺序，不保存原始提示词、素材路径或鉴权头。未下发的字段仍是引擎默认未知。
+- Tela CLI：实际 render argv 向量的 JSON 指纹（非 OS 命令行字节），保留白名单参数及重复项、原顺序；显式 knots 可能使 steps 在真实请求中消失，窗口参数可能只存在于最终 argv。记录子进程本地经过时间、退出码和原有窗口日志解析的实际观察值，缺日志不虚构窗口数。
+- GPU/版本：记录当前 CF 客户端 system_stats、Tela server health 或 Tela CLI doctor 的有限已报告字段、来源和采样时间；CF 每个客户端最多额外一次只读探针。不用本机 doctor 冒充远端 server GPU。缓存探针不是逐 Job GPU 实际使用证明；不采集峰值显存。
+- 同一进程的新提交可记录 submit 至下载完成的客户端单调时钟耗时（包含队列、传输及本地开销）。CLI 子进程耗时也不是纯 GPU 推理耗时。续跑不补造跨进程总耗时；复用不算新实验。
+
+仅同一请求 ID 的记录可绑定到 Job；旧版本、采集失败时保留未知，不阻断生成或自动重投。原有 inspect-run/save-run 随已绑定产物读取此证据，不能自动将其提升为模型实际生效参数或最优配方。保持私人资料本地保存，避免提交完整 Run JSON 或日志到公开仓库。

@@ -331,14 +331,16 @@ def run_observation(project, run_id, job):
     if digest.hexdigest() != want:
         raise ValueError("Archived product changed; do not associate this recipe with it")
     # Never import current mutable parameter-snapshot.json or film-review.json.
-    # No verified hardware/version/visual quality claim beyond the recorded data.
+    # Optional transport_observation is nested in the historical recipe. Never backfill
+    # missing probes or timings from the current platform or configuration.
     return {"schema": "private-run-observation/v1", "route": run["mode"], "engine": run["engine"],
             "run_id": run_id, "job": job, "run_manifest_sha256": hashlib.sha256(raw).hexdigest(),
             "product_sha256": want, "job_fingerprint": row.get("fingerprint"),
             "reused": bool(row.get("skipped")), "recipe": recipe,
             "evidence": "local_runner_record_and_matching_archived_bytes",
-            "limits": ["Recorded pre-client graph, not proof of all engine-effective parameters.",
-                       "No verified visual quality, hardware identity, model weight hashes or performance comparison.",
+            "limits": ["Pre-client graph and optional actual transport projection are not proof of all engine-effective parameters.",
+                       "Runtime probe describes the cached endpoint/doctor report, not actual per-Job device use.",
+                       "Local process/client wall times include overhead; no peak VRAM, visual quality, model weight hashes or controlled performance comparison.",
                        "A resumed/reused Job is not an independent trial; same Run IDs may be reused.",
                        "Do not apply the recipe automatically to another project."]}
 

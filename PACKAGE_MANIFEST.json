@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 587,
+  "file_count": 588,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -92,8 +92,8 @@
     },
     {
       "path": "PRIVATE_LAYER.md",
-      "bytes": 12209,
-      "sha256": "0a0969d3840f4c445046e344d870390462968cbcb03ca11a56e56147e4d734d2"
+      "bytes": 14085,
+      "sha256": "3babd40345b3eaa669f90047e267123229f67b97a62cf005755a0e3c3560787b"
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 12739,
-      "sha256": "8e489928dbece91ac8b340a63026af3f67bc7fb9e17d306a082024ee48e71023"
+      "bytes": 12887,
+      "sha256": "59f77db70b7bb3179745977b061fea0abbbb24df80e4baffcf27e4000ed0e570"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1217,8 +1217,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 294469,
-      "sha256": "936a9caeea907a161e1134670ec3a9be4c379781980059a553622d226b3e75df"
+      "bytes": 301991,
+      "sha256": "1b999bd9ea6b1e9afd85fb3a6be36a67a631780da02cb46d4b0b9d4f4ad0bf79"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2061,6 +2061,11 @@
       "sha256": "e66905ae23241067a455cacb36887f5884b98ab1d70a542d066a1774cf06c51b"
     },
     {
+      "path": "tests/test_transport_observation.py",
+      "bytes": 4594,
+      "sha256": "8f147d52b6253fcf896826cdfe982b15ca1bbd80d0fd592a320bacf573f9bbdd"
+    },
+    {
       "path": "tools/absorb_reference_workflows.py",
       "bytes": 15735,
       "sha256": "8c70ee9fe04c01d54800736a6807fc1f195487cbf9341202b5dd3055bf2f4a06"
@@ -2782,8 +2787,8 @@
     },
     {
       "path": "tools/private_library.py",
-      "bytes": 22974,
-      "sha256": "d725db2d303a0d0845e3215ea50312843e88c95e6334e3de2b78dd7c0a297391"
+      "bytes": 23251,
+      "sha256": "69477e572f77b322a8efe99575abeaea250af7293d225f0324b0cd201af931a6"
     },
     {
       "path": "tools/private_workflow.py",
