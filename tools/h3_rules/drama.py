@@ -126,7 +126,7 @@ def audit_ref2va_craft(body: str, expected: dict, aud: "Audit", loc: str) -> Non
     (video-to-h3-prompt/references/ref-en.txt §3/§4.2/§5/§6).
 
     覆盖历史上真实翻车过的缺陷：summary 缺任务类型前缀、[Shot 1] 前缺画风开场、
-    正文词量过薄、台词游离在 <d> 外、缺 (Sx) 说话人 ID。语义质量仍归独立评审。
+    台词游离在 <d> 外、缺 (Sx) 说话人 ID。正文详略由独立评审判断，不设英文词数下限。
     """
     summ = section_text(body, "summary")
     if summ is not None and not summ.lstrip().startswith("["):
@@ -140,11 +140,7 @@ def audit_ref2va_craft(body: str, expected: dict, aud: "Audit", loc: str) -> Non
             aud.error("E_STYLE_OPENING_MISSING", loc,
                       "detailed_description 的 [Shot 1] 前没有画风开场句；"
                       "按 guide §5.2 在 [Shot 1] 前用一两句英文建立画风")
-        words = len(re.findall(r"[A-Za-z']+", dd))
-        if words < 300:
-            aud.error("E_DESC_TOO_THIN", loc,
-                      f"detailed_description 只有 {words} 个英文词；guide §5.2 要求 "
-                      "生成类 350-500 词（对白密集可少，但 ≥300），按逐镜头补足可见细节")
+        # Length is not evidence of executable detail; short intentional holds are valid.
     if expected:
         # 非lexical事件（（哼唱）/ [间奏] 等括号标记）不是台词，音频 full_copy 时
         # 由画面表演哼唱即可，不要求进 <d> 标签。
@@ -612,13 +608,13 @@ def main(argv: list[str] | None = None) -> int:
         fmt_codes = ("E_SECTION_MISSING", "E_SECTION_ORDER", "E_MODE_FIELD_MIX",
                      "E_SHOT_SYNTAX", "E_SHOT_SEQUENCE", "E_SHOT_COUNT",
                      "E_SUMMARY_NO_TASK_PREFIX", "E_STYLE_OPENING_MISSING",
-                     "E_DESC_TOO_THIN", "E_DIALOGUE_NOT_IN_D",
+                     "E_DIALOGUE_NOT_IN_D",
                      "E_SPEAKER_ID_MISSING", "E_TEMPLATE_STAMP")
         fmt_pass = not any(f["code"] in fmt_codes for f in aud.errors)
         rows += ["## 十条清单", "",
                  "| # | 检查 | 执行方 | 结果 |", "|---|---|---|---|",
                  f"| 0 | Ref2VA 六段结构（§2） | 机检 | {'PASS' if fmt_pass else 'FAIL'} |",
-                 f"| 0c | Ref2VA craft：summary 前缀 / 画风开场 / 词量 / <d> 标签 / (Sx) 说话人 / 跨段盖章（guide §3/§5/§6） | 机检 | {'PASS' if not any(f['code'] in ('E_SUMMARY_NO_TASK_PREFIX', 'E_STYLE_OPENING_MISSING', 'E_DESC_TOO_THIN', 'E_DIALOGUE_NOT_IN_D', 'E_SPEAKER_ID_MISSING', 'E_TEMPLATE_STAMP') for f in aud.errors) else 'FAIL'} |",
+                 f"| 0c | Ref2VA craft：summary 前缀 / 画风开场 / <d> 标签 / (Sx) 说话人 / 跨段盖章（guide §3/§5/§6） | 机检 | {'PASS' if not any(f['code'] in ('E_SUMMARY_NO_TASK_PREFIX', 'E_STYLE_OPENING_MISSING', 'E_DIALOGUE_NOT_IN_D', 'E_SPEAKER_ID_MISSING', 'E_TEMPLATE_STAMP') for f in aud.errors) else 'FAIL'} |",
                  "| 0b | 参考关系词（§4） | 机检 note | "
                  f"{'OK' if not any(f['code'].startswith('N_RETENTION') for f in aud.notes) else 'CHECK'} |",
                  f"| 1 | 台词逐字、无编造（提醒） | 机检 note | {'OK' if not any(f['code'].startswith('N_LINE') for f in aud.notes) else 'CHECK'} |",

@@ -356,7 +356,7 @@
               "singing",
               "group_vocal"
             ],
-            "description": "Where the voice comes from. on_screen_dialogue: the speaker's mouth is visible and moves with the words. off_screen_dialogue: a character in this space speaks outside frame (voice direction is written). voiceover: narration / inner voice, the on-screen character's lips stay closed. device_playback: phone, speaker, radio, TV, recorder. singing: performed song. group_vocal: several speakers sound together."
+            "description": "Where the voice comes from. on_screen_dialogue: the speaker's mouth is visible and moves with the words. off_screen_dialogue: a character in this space speaks outside frame (voice direction is written). voiceover: declared narration or private inner voice, heard by the audience, not the physical room; if the inner speaker is visible, no word articulation during that voiceover interval. Actual dialogue and authorized perception exceptions remain separate events. device_playback: phone, speaker, radio, TV, recorder. singing: performed song. group_vocal: several speakers sound together."
           },
           "device": {
             "type": "string",

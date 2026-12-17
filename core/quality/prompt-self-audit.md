@@ -116,6 +116,8 @@ Review all time ranges in chronological order. Check:
   - Dialogue duration and speaking order.
   - Listening and reaction timing.
   - Sound events and their causes.
+  - For each planned inner thought, narration, audible line or silent beat, compare the actual dialogue event, speaker, vocal_mode, audible recipients and visible performance with the plan. Private voiceover is heard by the audience, not in the current room; the visible thinker does not articulate its words, and other characters do not acquire knowledge or respond to the words or take its lip-sync. A declared narrator need not be the visible character. Real speech and private voiceover may occur in separate intervals of one Job: do not globally forbid mouth movement. A character may react to actual visible behavior, audible speech or an explicitly designed special perception. For a silent thought, no unplanned speech may be added.
+  - Check the voice interval, trigger, residual performance and downstream knowledge state across cuts and Jobs. Review whether sufficient visible behavior or an intentional hold is described; no word count, obligatory gestures, camera move or fixed phrase can prove that it works.
   - Whether the next action begins before the previous action can physically finish.
 Concurrent actions are permitted when they are compatible. Do not require every body part or every sound event to occupy a separate interval.
 
@@ -224,7 +226,7 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 
 v2 不要求另附步骤台账，不以任意一条 DONE 或文件读取记录代替真实审核。已有 G1/G2/G3 正文承担实际证据：
 
-- G1：实际母稿、时间轴、参考权责、当前写作范围及尚未解决的设计问题。短剧使用共享摄影执行卡；核对 Scene 持续状态、每个动作的持久变化、世界坐标与镜头坐标、固定机位理由和物理位置、Job 切分及状态锚点。单镜或合并 Job 是候选，不强制。
+- G1：实际母稿、时间轴、参考权责、当前写作范围及尚未解决的设计问题。涉及心理活动时核对是否无声/有声、说话身份、听觉权责、可见行为和后续知情状态已设计；无声戏不强制台词。短剧使用共享摄影执行卡；核对 Scene 持续状态、每个动作的持久变化、世界坐标与镜头坐标、固定机位理由和物理位置、Job 切分及状态锚点。单镜或合并 Job 是候选，不强制。
 - G2：实际独立审核的每批提示词路径、具体问题、设计或专业原文依据、修复位置和复核结果。只检查了部分文件就如实标 PARTIAL；没有实际独立调用就标 NOT_RUN。
 - G3：对照全部实际 Job 与当前提示词集合、Scene 状态快照/派生 handoff、连续性 anchor 与参考映射，检查遗漏、跨段状态、人物/场景/声音权责、整体叙事或编舞。对每个同场景接缝指出前一动作完成后的支撑、位置、道具、视线是否延续；新机位改变画面坐标不改变世界；离开画面的角色不消失。生成后状态验证不写成 G3 PASS。无必要的附加功能不强制采用，已明确放弃或未执行的事项在相关正文说明。
 
