@@ -1,10 +1,11 @@
 slint::slint! {
 #[edition = "1.19"]
-import { ListView, TextEdit, LineEdit, Palette } from "std-widgets.slint";
+import { ListView, ComboBox, TextEdit, LineEdit, Palette } from "std-widgets.slint";
 
 export struct Project { title: string, hint: string, path: string }
-export struct Job { code: string, duration: string, fraction: float, strategy: string, refs: string, audio: string, prompt: string, workflow: string }
-export struct Param { title: string, value: string, source: string }
+export struct Asset {name:string,thumb:image,loaded:bool}
+export struct Job { files:string, code: string, duration: string, fraction: float, strategy: string, refs: string, audio: string, prompt: string, workflow: string }
+export struct Param { key:string, title: string, value: string, source: string }
 
 component Label inherits Text {
     color: #222d39;
@@ -75,6 +76,21 @@ export component Studio inherits Window {
     in property <string> applied-mp;
     private property <bool> loaded: current-path != "";
     private property <bool> changed: ratio-choice != applied-ratio || mp-choice != applied-mp;
+    in-out property <bool> editing;
+    in property <[Asset]> assets;
+    in property <[string]> choices;
+    callback details(int);
+    callback edit(string,string);
+    in-out property <string> draft;
+    in-out property <string> original;
+    in-out property <string> feedback;
+    in-out property <string> revision;
+    in-out property <string> token;
+    in-out property <string> before;
+    in-out property <string> edit-title;
+    in-out property <string> field;
+    in-out property <string> checked;
+    in-out property <string> tasks;
     callback browse();
     callback reload();
     callback open-project(string);
@@ -91,9 +107,9 @@ export component Studio inherits Window {
                 Label {text:"/    工程工作台"; color:#b4c4cf; width:135px;}
             }
             HorizontalLayout { alignment:end; padding-right:24px; padding-top:14px; padding-bottom:14px; spacing:12px;
-                Label {text:"●   只读模式"; color:#8de5ca; font-size:13px; width:92px;}
-                Action {width:84px; caption:"刷新"; enabled: !root.busy; hit => {root.reload();}}
-                Action {width:128px; caption:"＋  打开工程"; primary:true; enabled: !root.busy; hit => {root.browse();}}
+                Label {text:"●   本地编辑"; color:#8de5ca; font-size:13px; width:92px;}
+                Action {width:84px; caption:"刷新"; enabled: !root.editing && !root.busy; hit => {root.reload();}}
+                Action {width:128px; caption:"＋  打开工程"; primary:true; enabled: !root.editing && !root.busy; hit => {root.browse();}}
             }
         }
         HorizontalLayout {
@@ -118,13 +134,13 @@ export component Studio inherits Window {
                                     Hint {text:item.hint; font-size:12px;}
                                 }
                             }
-                            pt := TouchArea {enabled:!root.busy; mouse-cursor:pointer; clicked=>{root.open-project(item.path);}}
+                            pt := TouchArea {enabled:!root.editing && !root.busy; mouse-cursor:pointer; clicked=>{root.open-project(item.path);}}
                         }
                     }
                     Rectangle {height:1px; background:#edf0f3;}
                     VerticalLayout { height:64px; padding-left:20px; padding-bottom:18px;
-                        Hint {text:"H3 AUTOVIDEO    /    0.1"; font-size:12px; font-weight:600;}
-                        Hint {text:"软件渲染   ·   只读预览"; font-size:12px;}
+                        Hint {text:"H3 AUTOVIDEO    /    0.2"; font-size:12px; font-weight:600;}
+                        Hint {text:"软件渲染   ·   按需加载"; font-size:12px;}
                     }
                 }
             }
@@ -134,7 +150,7 @@ export component Studio inherits Window {
                     Label {height:60px; text:"选择一个视频工程"; font-size:34px; font-weight:700;}
                     Hint {height:32px; text:"从左侧选择已登记工程，或打开包含 project.json 的文件夹。"; font-size:16px;}
                     HorizontalLayout {alignment:start; height:52px;
-                        Action {caption:"打开工程文件夹"; width:166px; primary:true; enabled:!root.busy; hit=>{root.browse();}}}
+                        Action {caption:"打开工程文件夹"; width:166px; primary:true; enabled:!root.editing && !root.busy; hit=>{root.browse();}}}
                     Label {text:root.failed ? root.message : "浏览分段与提示词，比较输出设置。所有预览仅在当前窗口生效。";
                         color:root.failed ? #af3928 : #647584; wrap:word-wrap; height:95px;}
                 }
@@ -186,7 +202,7 @@ export component Studio inherits Window {
                                             Label {text:job.refs; width:60px; horizontal-alignment:right;}
                                             Label {text:job.audio; width:54px; horizontal-alignment:right;}
                                         }
-                                        jt:=TouchArea {enabled:!root.busy; mouse-cursor:pointer; clicked=>{root.select-job(i);}}
+                                        jt:=TouchArea {enabled:!root.editing && !root.busy; mouse-cursor:pointer; clicked=>{root.select-job(i);}}
                                     }
                                 }
                             }
@@ -199,17 +215,17 @@ export component Studio inherits Window {
                                 HorizontalLayout {height:36px;spacing:6px;
                                     Hint {text:"画幅";width:60px;}
                                     for choice in ["", "9:16", "16:9", "1:1"]: Action {caption:choice==""?"原设置":choice;
-                                        active:root.ratio-choice==choice; enabled:!root.busy; hit=>{root.ratio-choice=choice;}}
+                                        active:root.ratio-choice==choice; enabled:!root.editing && !root.busy; hit=>{root.ratio-choice=choice;}}
                                 }
                                 HorizontalLayout {height:36px;spacing:6px;
                                     Hint {text:"像素预算";width:60px;}
                                     for choice in ["", "0.8", "1.0", "1.2"]: Action {caption:choice==""?"原设置":choice+" MP";
-                                        active:root.mp-choice==choice;enabled:!root.busy; hit=>{root.mp-choice=choice;}}
+                                        active:root.mp-choice==choice;enabled:!root.editing && !root.busy; hit=>{root.mp-choice=choice;}}
                                 }
                                 HorizontalLayout {height:36px;spacing:8px;
                                     Hint {text:root.changed ? "等待预览，尚未应用" : root.size-hint; font-size:12px;}
-                                    Action {width:64px;caption:"还原"; enabled:!root.busy && (root.changed || root.applied-mp!="" || root.applied-ratio!=""); hit=>{root.ratio-choice="";root.mp-choice="";root.preview("","");}}
-                                    Action {width:104px;caption:"预览变更";primary:true; enabled:root.changed && !root.busy;hit=>{root.preview(root.ratio-choice,root.mp-choice);}}
+                                    Action {width:64px;caption:"还原"; enabled:!root.editing && !root.busy && (root.changed || root.applied-mp!="" || root.applied-ratio!=""); hit=>{root.ratio-choice="";root.mp-choice="";root.preview("","");}}
+                                    Action {width:104px;caption:"预览变更";primary:true; enabled:root.changed && !root.editing && !root.busy;hit=>{root.preview(root.ratio-choice,root.mp-choice);}}
                                 }
                             }
                         }
@@ -219,22 +235,36 @@ export component Studio inherits Window {
                             Label {height:26px;text:root.selected>=0?root.jobs[root.selected].code+"   /   分段详情":"暂无分段";font-size:16px;font-weight:700;}
                             Hint {height:22px; text:root.selected>=0 ? root.jobs[root.selected].strategy+"  ·  "+root.jobs[root.selected].workflow:"";}
                             HorizontalLayout {height:36px;spacing:6px;
-                                Action {caption:"分段参数";active:root.tab==0;hit=>{root.tab=0;}}
-                                Action {caption:"提示词";active:root.tab==1;hit=>{root.tab=1;}}
+                                Action {caption:"分段参数";active:root.tab==0;enabled:!root.busy;hit=>{root.tab=0;}}
+                                Action {caption:"提示词";active:root.tab==1;enabled:!root.busy;hit=>{root.tab=1;}}
+                                Action {caption:"素材";active:root.tab==2;enabled:!root.busy;hit=>{root.details(2);}}
+                                Action {caption:"任务";active:root.tab==3;enabled:!root.busy;hit=>{root.details(3);}}
                             }
                             if root.tab==0: ListView {
                                 for param in root.params: Rectangle {
                                     height:70px;
                                     VerticalLayout {padding-top:6px; padding-bottom:6px; spacing:3px;
-                                        HorizontalLayout {height:20px; Label {text:param.title;font-size:13px;font-weight:600;}
+                                        HorizontalLayout {height:20px; Label {text:param.title;color:param.key!=""?#087969:#365262;font-size:13px;font-weight:600;}
                                             Hint {text:param.source;font-size:12px;horizontal-alignment:right;} }
                                         Label {text:param.value;wrap:char-wrap;font-size:13px;color:#365262;}
                                     }
+                                    if param.key!="": TouchArea {enabled:!root.busy; mouse-cursor:pointer;clicked=>{root.edit("read",param.key);}}
                                     Rectangle {height:1px; y:parent.height - 1px; background:#e9edef;}
                                 }
                             }
                             if root.tab==1: TextEdit { text:root.selected>=0?root.jobs[root.selected].prompt:"";read-only:true;wrap:word-wrap;font-size:14px;}
-                            Hint {height:36px; text:root.tab==1 ? "已编译工程中的提示词原文" : root.detail-message;wrap:word-wrap;font-size:12px;}
+                            if root.tab==1: Action {caption:"编辑提示词源文件";enabled:!root.busy && root.selected>=0;hit=>{root.edit("read","prompt");}}
+                            if root.tab==2: ListView {
+                                for asset in root.assets: Rectangle {height:asset.loaded?166px:56px;
+                                    VerticalLayout {spacing:4px;
+                                        if asset.loaded: Image {height:110px;source:asset.thumb;image-fit:contain;}
+                                        Label {text:asset.name;wrap:char-wrap;font-size:12px;}
+                                    }
+                                }
+                            }
+                            if root.tab==3: TextEdit {text:root.tasks;read-only:true;}
+                            Hint {height:36px; text:root.tab==1 ? "上方为已编译内容，源文件需重新构建" : root.tab==2?"已编译分段素材 · 仅预览本地图片":root.tab==3?"工程任务快照 · 点击任务刷新":""+root.detail-message;wrap:word-wrap;font-size:12px;}
+
                         }
                     }
                 }
@@ -244,6 +274,28 @@ export component Studio inherits Window {
             HorizontalLayout {padding-left:20px;padding-right:20px;spacing:14px;
                 Label {text: root.busy ? "正在读取工程…" : root.message; color:root.failed ? #b13f34 : #48616b;font-size:12px;}
                 Hint {text:"本地 CLI    /    未运行生成";width:165px;horizontal-alignment:right; font-size:12px;} }
+        }
+    }
+    if root.editing: Rectangle {
+        background:#162b3c88;
+        TouchArea {}
+        Card { width:parent.width * 0.74; height:root.field=="prompt"?parent.height * 0.82:335px;
+            x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+            VerticalLayout {padding:24px;spacing:14px;
+                Label {height:32px;text:root.edit-title;font-weight:700;font-size:17px;}
+                if root.field!="prompt": Hint {height:30px;text:"原值     "+root.original;}
+                if root.field=="prompt": TextEdit {text <=> root.draft; read-only:root.busy || root.before!=""; wrap:word-wrap;}
+                if root.field!="prompt" && root.choices.length==0: LineEdit {text <=> root.draft;enabled:!root.busy && root.before=="";}
+                if root.field!="prompt" && root.choices.length>0: ComboBox {model:root.choices;current-value:root.draft;enabled:!root.busy && root.before=="";selected(v)=>{root.draft=v;}}
+                Hint {text:root.busy?"正在处理…":root.token!="" && root.draft!=root.checked?"已修改，请重新校验":root.feedback; wrap:word-wrap;min-height:52px;}
+                HorizontalLayout {height:36px;spacing:10px;
+                    Action {width:100px;caption:root.before==""?"取消":"完成";enabled:!root.busy;hit=>{root.editing=false;root.draft="";root.original="";root.checked="";}}
+                    Rectangle {horizontal-stretch:1;}
+                    if root.before!="": Action {caption:"撤销保存";width:120px;enabled:!root.busy;hit=>{root.edit("undo",root.field);}}
+                    if root.before=="": Action {caption:"校验修改";width:120px;enabled:!root.busy && root.draft!=root.original;hit=>{root.edit("preview",root.field);}}
+                    if root.before=="": Action {caption:"保存源文件";width:130px;primary:true;enabled:!root.busy && root.token!="" && root.draft==root.checked;hit=>{root.edit("save",root.field);}}
+                }
+            }
         }
     }
 }

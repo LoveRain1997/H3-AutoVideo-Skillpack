@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod bridge;
+mod editor;
 mod ui;
 use bridge::{label, val};
 use serde_json::Value;
@@ -65,6 +66,11 @@ fn select(ui: &Studio, index: i32) {
     let Some(job) = ui.get_jobs().row_data(index as usize) else {
         return;
     };
+    if ui.get_tab() >= 2 {
+        ui.set_tab(0);
+    }
+    ui.set_assets(ModelRc::default());
+    ui.set_tasks("".into());
     ui.set_selected(index);
     ui.set_detail_message("正在读取分段参数…".into());
     ui.set_params(ModelRc::default());
@@ -73,23 +79,15 @@ fn select(ui: &Studio, index: i32) {
     let weak = ui.as_weak();
     ui.set_busy(true);
     std::thread::spawn(move || {
-        let response = bridge::parameters(&path, &id);
+        let response = bridge::edit(&path, &id, serde_json::json!({"action":"list"}));
         let _ = weak.upgrade_in_event_loop(move |ui| {
             ui.set_busy(false);
             match response {
                 Ok(values) => {
-                    let count = values.len();
-                    ui.set_params(model(
-                        values
-                            .into_iter()
-                            .map(|(title, value, source)| Param {
-                                title: title.into(),
-                                value: value.into(),
-                                source: source.into(),
-                            })
-                            .collect(),
-                    ));
-                    ui.set_detail_message(format!("{count} 项目录参数 · 尚未验证渲染结果").into());
+                    let params = editor::parameters(values);
+                    let count = params.len();
+                    ui.set_params(model(params));
+                    ui.set_detail_message(format!("{count} 项参数 · 点击绿色名称修改").into());
                 }
                 Err(msg) => ui.set_detail_message(format!("参数不可用 · {msg}").into()),
             }
@@ -150,6 +148,9 @@ fn apply(
                     .as_str()
                     .filter(|s| !s.is_empty())
                     .unwrap_or("未在分段配置中找到提示词")
+                    .into(),
+                files: serde_json::json!({"refs":scene["ref_files"],"audio":scene["audio_file"]})
+                    .to_string()
                     .into(),
                 workflow: val(&j["workflow"]).into(),
             }
@@ -309,6 +310,7 @@ fn run() -> Result<(), slint::PlatformError> {
         .renderer_name("software".into())
         .select()?;
     let ui = Studio::new()?;
+    editor::bind(&ui);
     let weak = ui.as_weak();
     ui.on_filter_projects(move |query| {
         if let Some(ui) = weak.upgrade() {

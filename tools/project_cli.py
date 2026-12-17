@@ -1072,7 +1072,7 @@ def cmd_config_get(args) -> int:
     return 0
 
 
-def cmd_config_set(args) -> int:
+def cmd_config_set(args, *, prepare=None) -> int:
     project = project_path(args.dir)
     path, cfg = load_config(project, args)
     engine = project_engine(project, cfg, args)
@@ -1131,6 +1131,9 @@ def cmd_config_set(args) -> int:
         return {"value": current, "source": source}
 
     def save_or_preview(segments):
+        if prepare:
+            prepare(cfg)
+            return False
         if not args.preview:
             write_json_atomic(path, cfg)
             return True
@@ -1331,7 +1334,158 @@ def parameter_impact(entry):
     return effects
 
 
-def cmd_params_show(args) -> int:
+
+def edit_source(project, job, key):
+    """Only edit a unique, project-local build source."""
+    import re
+    config = project / "task/build-config.json"
+    if config.resolve() != config:
+        raise ValueError("配置路径不能重定向")
+    if key != "prompt":
+        return config
+    builder = load_sibling("gen_build_config")
+    cfg = read_json(config) or {}
+    scenes = cfg.get("scenes") or {}
+    if not isinstance(scenes, dict):
+        raise ValueError("缺少分段来源")
+    plan = scenes.get("file")
+    if plan and not (project / plan).resolve().is_relative_to(project):
+        raise ValueError("分段计划越界")
+    try:
+        items, _, _ = builder.collect_segments(project, cfg)
+    except builder.GenError as exc:
+        raise ValueError(str(exc)) from exc
+    pattern = scenes.get("prompt_file") or "prompts/seg{nn}.md"
+    if "{" in re.sub(r"\{(nn|id|index)\}", "", pattern):
+        raise ValueError("暂不支持此提示词模板")
+    paths = [project / pattern.format(nn=f"{i:02d}", index=i, id=item["id"])
+             for i, item in enumerate(items, 1)]
+    matches = [p for p, item in zip(paths, items) if item["id"] == job]
+    if len(matches) != 1:
+        raise ValueError("无法唯一定位分段")
+    path = matches[0]
+    if (path.resolve() != path or not path.is_relative_to(project / "prompts")
+            or path.suffix.lower() != ".md" or ":" in path.name
+            or sum(p.resolve() == path for p in paths) != 1):
+        raise ValueError("提示词必须是 prompts 下独立的 Markdown 文件")
+    return path
+
+
+def replace_source(path, data, expected):
+    import tempfile
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+    try:
+        tmp.write_bytes(data)
+        if (path.read_bytes() if path.exists() else None) != expected:
+            raise ValueError("源文件已变化，请重新打开")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def cmd_project_edit(args):
+    import hashlib
+    import math
+    from h3_rules.prompt_contract import parse_prompt
+    request = json.load(sys.stdin)
+    if not isinstance(request, dict):
+        raise ValueError("需要 JSON 对象")
+    if request.get("action") == "list":
+        ns = argparse.Namespace(project=args.dir, job=args.job, run=None, parameter=None)
+        emit(args, {"parameters": cmd_params_show(ns, collect=True)}, [])
+        return 0
+    action = request.get("action")
+    key = request.get("key")
+    if not isinstance(key, str) or not key:
+        raise ValueError("缺少参数名")
+    project = project_path(args.dir).resolve()
+    path = edit_source(project, args.job, key)
+    raw = path.read_bytes()
+    relative = path.relative_to(project).as_posix()
+    def revision(data):
+        return hashlib.sha256(json.dumps([relative, args.job, key]).encode() + data).hexdigest()
+    current = revision(raw)
+    if action != "read" and current != request.get("revision"):
+        raise ValueError("文件或分段映射已变化，请重新打开")
+    result = {"path": relative, "revision": current}
+    folder = project / "task/.studio-undo"
+    if folder.resolve() != folder:
+        raise ValueError("撤销目录不能重定向")
+    backup = folder / (current + ".bak")
+    if action == "undo":
+        if backup.resolve() != backup:
+            raise ValueError("撤销文件路径异常")
+        old = backup.read_bytes()
+        if revision(old) != request.get("before"):
+            raise ValueError("撤销记录不匹配")
+        replace_source(path, old, raw)
+        result["revision"] = revision(old)
+    else:
+        draft = request.get("value", "")
+        if not isinstance(draft, str):
+            raise ValueError("请输入文本")
+        if key == "prompt":
+            result["value"] = raw.decode("utf-8-sig").replace("\r\n", "\n")
+            text = draft.replace("\r\n", "\n")
+            if action != "read":
+                parsed = parse_prompt(text)
+                errors = [i.message for i in parsed.issues if i.severity == "ERROR"]
+                if errors or not parsed.body.strip():
+                    raise ValueError("；".join(errors) or "H3 BODY 为空")
+        else:
+            ns = argparse.Namespace(project=str(project), dir=str(project), job=args.job, run=None,
+                                    parameter=None, layer="job", force=False, preview=True,
+                                    engine=None, config=None, from_seg="", to_seg="")
+            rows = cmd_params_show(ns, collect=True)
+            row = next((r for r in rows if r["key"] == key and r["job_editable"]), None)
+            if not row:
+                raise ValueError("此参数不可按段修改")
+            options = row.get("enum") or row.get("options") or []
+            result.update(value=row["value"], options=options)
+            if action != "read":
+                ns.parameter, ns.value = key, draft.strip()
+                value = parse_value(ns.value)
+                if not ns.value or (options and value not in options):
+                    raise ValueError("请输入目录允许的值")
+                if row["type"] == "string" and not isinstance(value, str):
+                    raise ValueError("需要文本值")
+                if row["type"] == "float" and (type(value) not in (int, float) or not math.isfinite(value)):
+                    raise ValueError("需要有限数值")
+                if row["type"] == "int" and type(value) is not int:
+                    raise ValueError("需要整数")
+                if key == "sampler.steps" and value < 1:
+                    raise ValueError("步数必须为正")
+                configs = []
+                if cmd_config_set(ns, prepare=configs.append) or not configs:
+                    raise ValueError("参数校验失败")
+                text = json.dumps(configs[0], ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+        if action in ("preview", "save"):
+            if edit_source(project, args.job, key) != path:
+                raise ValueError("分段映射已变化，请重新打开")
+            if b"\r\n" in raw:
+                text = text.replace("\n", "\r\n")
+            data = text.encode("utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8")
+            if raw == data:
+                raise ValueError("内容未变化")
+            result["preview"] = revision(data)
+            if action == "save":
+                if request.get("preview") != revision(data):
+                    raise ValueError("请重新校验当前内容")
+                folder.mkdir(exist_ok=True)
+                backup = folder / (revision(data) + ".bak")
+                if backup.is_symlink():
+                    raise ValueError("撤销文件路径异常")
+                replace_source(backup, raw, backup.read_bytes() if backup.exists() else None)
+                replace_source(path, data, raw)
+                result.update(before=current, revision=revision(data))
+        elif action != "read":
+            raise ValueError("未知编辑操作")
+    emit(args, result, [relative])
+    return 0
+
+
+def cmd_params_show(args, *, collect=False):
     """Compare editable source settings with the compiled Job and workflow."""
     project = project_path(args.project)
     path, cfg = load_config(project, args)
@@ -1410,6 +1564,19 @@ def cmd_params_show(args) -> int:
                  + (f" --layer job --job {args.job}" if args.job else ""))
     if args.run:
         lines.append("run 层仅展示指定运行编号的账本解析，是否实际生效请核对运行记录。")
+    if collect:
+        for item in catalog.get("loras", []):
+            if item.get("enabled") and item.get("registered") and item.get("installed"):
+                rows.append(dict(key=item["parameter_id"] + ".strength", label="LoRA · " + item["file"],
+                                 editable=True, type="float", scope=["job"], **item["strength"]))
+        for row in rows:
+            row["job_editable"] = bool(
+                row.get("editable") and "job" in (row.get("scope") or [])
+                and row.get("type") in ("int", "float", "bool", "string")
+                and row["key"] not in ("engine.prompt", "engine.prompt_neg"))
+            if engine == "tela" and row["key"] == "sampler.spark" and not row.get("options"):
+                row["options"] = ["on", "off"]
+        return rows
     emit(args, {"engine": engine, "job": args.job, "run": args.run, "config": config,
                 "workflow": workflow, "parameters": rows, "loras": catalog.get("loras", [])}, lines)
     return 0
@@ -2221,6 +2388,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add_json(sub.add_parser("project", help="工程登记与状态"))
     psub = p.add_subparsers(dest="sub", required=True)
+    pe = add_json(psub.add_parser("edit", help="从标准输入读取 JSON，校验、保存或撤销分段源文件修改"))
+    pe.add_argument("dir")
+    pe.add_argument("--job", required=True)
     add_json(psub.add_parser("list", help="列出已登记工程"))
     pa = add_json(psub.add_parser("add", help="登记工程"))
     pa.add_argument("dir")
@@ -2454,7 +2624,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     try:
         if args.cmd == "project":
-            return {"list": cmd_project_list, "add": cmd_project_add,
+            return {"edit": cmd_project_edit, "list": cmd_project_list, "add": cmd_project_add,
                     "create": cmd_project_create, "run": cmd_project_run,
                     "remove": cmd_project_remove, "show": cmd_project_show,
                     "resolution": cmd_project_resolution,
