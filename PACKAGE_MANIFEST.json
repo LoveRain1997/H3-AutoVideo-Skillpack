@@ -322,8 +322,8 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 25566,
-      "sha256": "c07bfcda4b4f8b6c789360e4b65ce53bf0191a1314361cb914dd5a330e696cb2"
+      "bytes": 26213,
+      "sha256": "b9d409258bfbb18493beac6b55e6a4096fe2c54c2a7b5502af2ce5684588c1ff"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 153688,
-      "sha256": "ddaa7913926177ab845c564de27949bb48c578a0c47833be343c1e12b4f13bf1"
+      "bytes": 155864,
+      "sha256": "3ab1ebb4c1f95ca3b5e39988e87accc4c4c841b4af87239f6928f4a106c246d4"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2147,8 +2147,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 51410,
-      "sha256": "74341fbfdb51368aff7ae080c389fb460a8f9720d218e3f9f9d89a21641d6c6d"
+      "bytes": 54787,
+      "sha256": "cd118f49d0c046b22b7aec5d157faa33b566e7fd09080d668ab1f1d05fe14c75"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2792,8 +2792,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 155651,
-      "sha256": "aaaf8b0d0aead20fcb3a2de1c6d44cbc0b43c142e5467474cc6fd3fee09ee989"
+      "bytes": 155817,
+      "sha256": "746037d25e5dca37049c2194e7ecaad11ddd73052c560565cf6055be2720805e"
     },
     {
       "path": "tools/project_workspace.py",

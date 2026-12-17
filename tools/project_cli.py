@@ -2371,6 +2371,7 @@ def _emit_task_next(args, doc, lines):
         "section_queries": section_queries,
         "read_source": commands.get("read_source"),
         "action_detail": {k: doc[k] for k in ("guide", "status_commands", "note") if k in doc},
+        "decision_context": doc.get("decision_context"),
         "decision_commands": {k: commands[k] for k in ("confirm_existing", "first_selection_examples",
                              "build_after_fix", "preflight_after_fix", "audit_basis") if k in commands},
     }
@@ -2593,7 +2594,7 @@ def cmd_task_next(args, project: Path) -> int:
     if stage == "capability":
         doc["decision_context"] = {
             "command": f'{command} capability context --project {qproject}',
-            "per_job": "Add --job JOB_ID; review every actual Job, then decisions-check.",
+            "per_job": "Add --job JOB_ID; read model/sampling/conditions/requests via --section when output is truncated. Review every actual Job with the same discovery hash, then decisions-check.",
             "prerequisites": ["authoritative Job plan", "locked engine", "draft task/build-config.json",
                               "task/capability-requests.json"],
             "note": "Read-only projection, not execution authorization. Full resolve/discover/check remain required."

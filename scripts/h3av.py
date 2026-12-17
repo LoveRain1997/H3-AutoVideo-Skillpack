@@ -622,6 +622,31 @@ def cmd_test(a) -> int:
 
             import runpy
             import jsonschema
+            # Decision navigation uses a single discovery projection, not a second resolver.
+            from types import SimpleNamespace as ContextArgs
+            import capability_engine as context_engine
+            review = {"required_comparisons": {"model": ["M2"], "sampling": ["S2"]},
+                      "models": [{"id": "M2"}], "other_models": [], "sampling": [{"id": "S2"}],
+                      "shared_controls": [], "questions": [], "knowledge": "guide", "limits": []}
+            job = {k: None for k in ("model", "workflow", "route_mode", "execution_conditions",
+                    "continuity_review", "lora_review", "audio_file", "ref_files", "render_strategy",
+                    "window_plan_request", "runtime_requirements", "effective_parameters")}
+            job.update(expected={"model": "M1", "sampling": "S1"}, strategy_review=review, model_binding_errors=[])
+            context = {"view": "job", "job_id": "S01", "engine": "tela", "mode": "drama",
+                       "discovery_sha256": "fixture", "required_axes": ["model", "sampling"],
+                       "platform_evidence": "unknown", "job": job, "next": "compare",
+                       "platform_snapshot": {}, "requests": [], "resolution": [], "request_scopes": {},
+                       "project_blockers": [], "resolution_warnings": []}
+            args = ContextArgs(project=scratch, catalog=context_engine.CATALOG_PATH, platform_report=None, section="model")
+            head, view = context_engine.decision_context_view(context, args)
+            if (head["required_comparisons"] != review["required_comparisons"] or view["models"] != review["models"]
+                    or view["discovery_sha256"] != context["discovery_sha256"] or "job" in view
+                    or context["job"] != job or not head["section_queries"].get("conditions")):
+                raise RuntimeError("decision section lost source evidence or changed full discovery")
+            args.section = None
+            _, full = context_engine.decision_context_view(context, args)
+            if full != context:
+                raise RuntimeError("full decision context changed existing fields")
             model_schema = read_json(REPO / "schemas/model-profile.schema.json")
             import setup_comfyui as setup
             from platform_readiness import assess_cf
