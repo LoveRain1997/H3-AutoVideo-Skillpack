@@ -58,5 +58,31 @@ class TestDramaState(unittest.TestCase):
         self.assertTrue(ds.binding_errors(req, scene, [ref], [], "tela", compiled=True))
 
 
+class TestDramaPromptStructure(unittest.TestCase):
+    def test_concise_voiceover_is_not_rejected_for_word_count(self):
+        from h3_rules.drama import Audit, audit_ref2va_craft
+        body = """summary:
+[reference generation] A private thought.
+detailed_description:
+A quiet close view of the character.
+[Shot 1]
+He remains seated. The man (S1) says in an off-screen voiceover:
+<d>[Chinese] 我明白了。</d> while his lips remain completely closed.
+overall_soundscape:
+Quiet room ambience.
+non_diegetic_music:
+N/A
+"""
+        expected = {"LINE-001": {"text": "我明白了。", "vocal_mode": "voiceover"}}
+        audit = Audit()
+        audit_ref2va_craft(body, expected, audit, "S01")
+        self.assertEqual(audit.errors, [])
+        # Preserve the existing structural requirement for actual spoken words.
+        broken = Audit()
+        audit_ref2va_craft(body.replace("<d>[Chinese] 我明白了。</d>", "我明白了。"),
+                            expected, broken, "S01")
+        self.assertIn("E_DIALOGUE_NOT_IN_D", [item["code"] for item in broken.errors])
+
+
 if __name__ == "__main__":
     unittest.main()

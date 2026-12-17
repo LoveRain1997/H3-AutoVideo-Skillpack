@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 43496,
-      "sha256": "41dd2c720c083ada31c384562daf22f1f6529819ed320803d2eb07eb2bfcf0ff"
+      "bytes": 43548,
+      "sha256": "449ce3fb9f3d244a87939c585abdbeab81815a63ac73e7fbcc33a36097b32e9b"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -392,13 +392,13 @@
     },
     {
       "path": "core/quality/h3-prompt-integrity.md",
-      "bytes": 13850,
-      "sha256": "5e1bf944ab1ee3b1db71320aafd5a635e31a2d508bc3417617f9e90e2e094ddc"
+      "bytes": 14625,
+      "sha256": "a430693cb64a5f2ddd94b9c147abb5705a88f746d03c41bbe9076450128c7b8d"
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 18154,
-      "sha256": "1fea656fddbbb865f013b8885b0753b9f4ca3326116011e4450b8c51f8f394e2"
+      "bytes": 19328,
+      "sha256": "4dc14d095ffa15dd7ac86d51008d2d3cee1cb37a30c1585886069037562c7c8c"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -997,8 +997,8 @@
     },
     {
       "path": "references/film-directing-knowledge/ACTING.md",
-      "bytes": 7935,
-      "sha256": "3863e2683452fa69a26abe75201bcb1ec842b3c3232fcfeeb5ed3b6499abfbc0"
+      "bytes": 9019,
+      "sha256": "4c802af074227b271e573e3a0c79543654c1be39a4ebaa0fd04b245a17916209"
     },
     {
       "path": "references/film-directing-knowledge/ASSET-STATES.md",
@@ -1292,8 +1292,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 75219,
-      "sha256": "544df323bb1419c3576e94a25e8fc4c1f09a155c56241b20457117fdf8171b67"
+      "bytes": 75402,
+      "sha256": "4107cd9a41bcb494356f72b5e9c16092151da395324862b8b0e96167f335511f"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -1562,8 +1562,8 @@
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
-      "bytes": 18074,
-      "sha256": "b02af15abcaeaf8073e919abfd788d0459d052352c582103d62b1b7b73aa2df5"
+      "bytes": 20952,
+      "sha256": "7d8197997bf9173c90dc5588d80da5a92fbaa3b830ad8078e6ea3b02b471cb6a"
     },
     {
       "path": "skills/drama-director/references/delivery-and-review.md",
@@ -1572,8 +1572,8 @@
     },
     {
       "path": "skills/drama-director/references/dramatic-design.md",
-      "bytes": 14800,
-      "sha256": "20ad01c628f12d3a8143c7ac8382b688c561916c02a0506122e00e692f94a6e8"
+      "bytes": 15664,
+      "sha256": "ca20237ca15066ce9d6c3d3d7d32b840b1c9383cd354e69b9a226da3fdeed6e9"
     },
     {
       "path": "skills/drama-director/references/episode-workflow.md",
@@ -1702,8 +1702,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/references/drama.md",
-      "bytes": 17197,
-      "sha256": "ad502e9744cc6f98e67e1365e3e03384ca15427611edcf38058d6734f8d36e5c"
+      "bytes": 18574,
+      "sha256": "a3c1215f8739300f8638048366611cf8f77730cf9930e8de9bc5f0f10fc5633c"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/foundations.md",
@@ -1717,8 +1717,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
-      "bytes": 2931,
-      "sha256": "594ee6fea416d5f768a75548799134672b057e9178c076d4a512588a7dc228dc"
+      "bytes": 5430,
+      "sha256": "f348e1a1102a398260457c01fb325d8c3a39fdbf3ddd00b346477a6073031907"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/timeline.md",
@@ -2037,8 +2037,8 @@
     },
     {
       "path": "tests/test_drama_state.py",
-      "bytes": 3055,
-      "sha256": "92c99f0a040d364507c8d2498446efb5591c034892569a48e3d940808026679b"
+      "bytes": 4136,
+      "sha256": "1296384ce7ec65e89a98fb241e3c8ef17d54b1405797e06adaa5b8bc29f59e6d"
     },
     {
       "path": "tests/test_portable_core.py",
@@ -2352,8 +2352,8 @@
     },
     {
       "path": "tools/h3_rules/drama.py",
-      "bytes": 35621,
-      "sha256": "68e77f67b96ba4d48f5a854cd90c2433c9ebe5d1183ca5b448de8c50440dafba"
+      "bytes": 35339,
+      "sha256": "eacbf944297ba704bfecbf3ef9ce314bdbf46ccb8be4785c0881a5c0c431579b"
     },
     {
       "path": "tools/h3_rules/prompt_contract.py",
