@@ -472,6 +472,7 @@ def cmd_project_create(args) -> int:
             project_id = f"{datetime.now().strftime('%Y%m%d')}_{template}_{slug}_v01"
         write_json_atomic(manifest_path, {
             "manifest_version": 1,
+            "entry_preparation_required": template in ("dance", "drama"),
             "delivery_scope": scope,
             "project_id": project_id,
             "display_name": name,

@@ -5,6 +5,9 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 # 舞蹈 MV 导演
 
+**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
+
+
 ## 阶段执行卡
 
 1. 先读用户意图、全部参考素材和整首音乐/歌词，区分正向编舞、整曲 MV、逆向重建、无音乐和仅图片分析；不要把仅分析变成生成。无音频不编造 BPM 或 Audio 标签。

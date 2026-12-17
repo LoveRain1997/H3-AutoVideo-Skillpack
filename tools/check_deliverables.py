@@ -563,6 +563,10 @@ def _run_registered_validators(root: Path, res: Result, route: str, scope: str,
     stage = {"design_only": "design", "prompts": "prompts", "build": "build",
              "generate": "build"}.get(scope, scope)
     ids = {v.get("validator_id") for v in rv.select(route, stage, scope, task_type)}
+    if f"{route}.entry-preparation" in ids and not series_root and task_type != "image_analysis_only":
+        from entry_preparation import design_errors
+        for issue in design_errors(root, route, scope):
+            res.add("entry_preparation", "BLOCKED", issue, "E_ENTRY_PREPARATION", error=True)
     if "dance.image-analysis-only-boundary" in ids:
         _check_image_analysis_only_boundary(root, res, scope, task_type)
     if "drama.prompt-naming" in ids:

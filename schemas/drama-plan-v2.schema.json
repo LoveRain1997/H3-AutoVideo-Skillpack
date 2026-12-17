@@ -1795,6 +1795,133 @@
               "description": "Only when explicitly requested by the user: require their confirmation of the actual preceding source video before this Job. Never infer it from review_source, runtime_refs or AI visual review."
             }
           }
+        },
+        "entry_preparation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "source_fit",
+            "reason",
+            "target_state"
+          ],
+          "properties": {
+            "method": {
+              "enum": [
+                "reuse_reference",
+                "inherit_state",
+                "inline_recomposition",
+                "derived_keyframe"
+              ]
+            },
+            "source_fit": {
+              "enum": [
+                "compatible",
+                "mismatch",
+                "unknown",
+                "not_applicable"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target_state": {
+              "type": "string",
+              "minLength": 1,
+              "description": "实际生成起点的设计摘要；引用或继承已有 Shot/Job 状态，重点记录姿态、机位距离、透视、空间与动态起势。"
+            },
+            "source_basis": {
+              "type": "string",
+              "description": "用户描述、计划继承、视觉观察或未知；不将设计意图当成观察证据。"
+            },
+            "alternatives": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "derived": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "original_file",
+                "prompt_file",
+                "image_file",
+                "image_recipe"
+              ],
+              "properties": {
+                "original_file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "prompt_file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "image_file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "image_recipe": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "materialization": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "original_sha256",
+                    "prompt_sha256",
+                    "image_sha256",
+                    "target_state_sha256"
+                  ],
+                  "properties": {
+                    "original_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "prompt_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "image_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "target_state_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "method": {
+                    "const": "derived_keyframe"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "derived"
+                ]
+              },
+              "else": {
+                "not": {
+                  "required": [
+                    "derived"
+                  ]
+                }
+              }
+            }
+          ]
         }
       }
     },

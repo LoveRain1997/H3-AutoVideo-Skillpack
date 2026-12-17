@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 586,
+  "file_count": 590,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -52,8 +52,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 1046,
-      "sha256": "7f076463428b0f810dc38a72c7f124d075e5095babdb2d49f68c2f412e6a1391"
+      "bytes": 1243,
+      "sha256": "c2ec679346e112814d6d71239ef26aa710421295a45c5129b866b63f8951a294"
     },
     {
       "path": "CLAUDE.md",
@@ -92,8 +92,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 20307,
-      "sha256": "753ac6a3985d2d32d4d616012400848a52ac98e810766d0303466c36940e48c8"
+      "bytes": 20938,
+      "sha256": "7782681d4a9201d55fdc05dd002cd044944752a810fde63566709c5307e0ffc2"
     },
     {
       "path": "LORA_DECISION.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 15149,
-      "sha256": "4d7ccb6849d8b0125bbb74fb17e9219b1c542083bd890408fb2bf154f463036f"
+      "bytes": 15644,
+      "sha256": "063bab01639c8351c3bfe257b826b1dfcb7593968910aa6e51437f133871c968"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -407,8 +407,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 26601,
-      "sha256": "231408308c7975abd3f1ebda1d9d2ec1a0660a49e290a19bc2b679f5254033fa"
+      "bytes": 27050,
+      "sha256": "b0424ac2c2bf11e98e9e2197e41518c73153a472e6a4efeb311e37c2187c7d2d"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -432,8 +432,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 22800,
-      "sha256": "07970658da6561788e912a8c1386b9e742bb62b0c65db8890f5e7dfd9b97ad79"
+      "bytes": 23138,
+      "sha256": "f599a1033e796101668f13e76ea35c38dbad277efaed09f21e7091b6f401c44c"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -447,8 +447,8 @@
     },
     {
       "path": "core/quality/route-validators.json",
-      "bytes": 8120,
-      "sha256": "3cf98175a6b66328970105660e868e18414a8830734a18c74fb9058c5cd7477b"
+      "bytes": 9648,
+      "sha256": "5cc1eae823d79c8228dbd2679089f63a3677f5d880b147a07846fb952e465588"
     },
     {
       "path": "core/quality/tela-capability-units.md",
@@ -657,8 +657,8 @@
     },
     {
       "path": "dance-quality-system/schemas/storyboard.schema.json",
-      "bytes": 20308,
-      "sha256": "fecee1296ab86be2f4ff2a269b25f2a0fd5a0a74fb8cd5582444aaa28c6eb650"
+      "bytes": 24146,
+      "sha256": "6ece5953ce6047afac02a57d81f81e9214e895c88424e926b3a0e273506e1fb9"
     },
     {
       "path": "dance-quality-system/selfcheck.py",
@@ -1006,6 +1006,11 @@
       "sha256": "31afb83b0efd115d383d54af33da75689c915abcea8d18819e54716b6358bd4c"
     },
     {
+      "path": "references/entry-preparation.md",
+      "bytes": 6459,
+      "sha256": "8a7d255bf4c642dcd8484a93a25e1f074e14392e7f0308a07df52c51e68dccbd"
+    },
+    {
       "path": "references/film-directing-knowledge/ACTING.md",
       "bytes": 9019,
       "sha256": "4c802af074227b271e573e3a0c79543654c1be39a4ebaa0fd04b245a17916209"
@@ -1171,6 +1176,11 @@
       "sha256": "f5b7dc017f9901657ba08a6a02016085a19c121a769fd358afa21daf65cad4d1"
     },
     {
+      "path": "references/source-library/hero-actions/high-angle-pov-reach-overshoot-settle.md",
+      "bytes": 3861,
+      "sha256": "16cf8ecc05f52f2f37d9e24ed9f16b6963a635803f0fe398b822c993432e3744"
+    },
+    {
       "path": "references/source-library/video-reverse-t2va-13.md",
       "bytes": 32255,
       "sha256": "f47762d34f7003f8cd01f9fd1fe1747adb3aa5f43b91fa6d612d0a64df543b97"
@@ -1227,8 +1237,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 300282,
-      "sha256": "0eb7a9b9476246621bda7ce881a0d0f76acb7abd5dedaab441eb3525901146e3"
+      "bytes": 300399,
+      "sha256": "48206189de26d39f1f85f762b07e16d6f637b9cddaaa6d88e0b2f6978708b22f"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1302,8 +1312,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 77310,
-      "sha256": "5593883a4c1ef59d2ae5d9ac74f84d689d1352d1ecadf969548c8f71d259a8f7"
+      "bytes": 81148,
+      "sha256": "af40c655de938a855398dffe27cccbd905d27ea0ab08de3d790e24eaadf93b0d"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -1397,8 +1407,8 @@
     },
     {
       "path": "schemas/project-manifest.schema.json",
-      "bytes": 3877,
-      "sha256": "c159f04f195bd7ae8e7a78d67ef74bfe71eba34105c3ae1eb74a7ed0c180fbce"
+      "bytes": 5567,
+      "sha256": "ca0d19ebace24b2d4f9072a7f74c071e3a6cdcd63fbbd73a2f4dbd2dbfd6016e"
     },
     {
       "path": "schemas/project.schema.json",
@@ -1542,8 +1552,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 4767,
-      "sha256": "4f299c4e855b4efbd1d25d93aee8bb351a4a2f8ba307da3380e6618e7a023f70"
+      "bytes": 5317,
+      "sha256": "46cb4b1539a235b1793a17fd1ddb17e7bf46bbd8ccbe8a8de85783a8426153e9"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1567,8 +1577,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 6238,
-      "sha256": "bd4ba234ad7b0bd392316f450e3bf4249d93c3ef94b1fedd6bab375e8a4114f5"
+      "bytes": 6788,
+      "sha256": "b2983d0c2c4476864a35309904667ff97874ad68fcb7ae0b5d02cc1c70441048"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1687,8 +1697,8 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 4125,
-      "sha256": "139738ad3a3bbdb9555c932c5a089a2d00fc4e84a6190d93942485200faad740"
+      "bytes": 4675,
+      "sha256": "c1288cc20d2c6ff5818b621d6703e773841b10bfb86f3e14c73c290f701580f3"
     },
     {
       "path": "skills/h3-camera-director/references/trajectory-and-review.md",
@@ -1937,8 +1947,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 224317,
-      "sha256": "167c4bd8b786ec509f84392350ab823a38c35642ea5f6637a318b6e50a75d06d"
+      "bytes": 224543,
+      "sha256": "81c1a1a6a90102f1cc3e5177b42c265488a9d908acd80c03bb092a44653a7a73"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2051,6 +2061,11 @@
       "sha256": "6a0af314c9698e9ab1b9a6fb68620db90120307ca2aa6db61577a9684eeca29f"
     },
     {
+      "path": "tests/test_entry_preparation.py",
+      "bytes": 3670,
+      "sha256": "94efac3dd6756044f59d4f71939947efeea429be3f5545678eab025d4e89ee35"
+    },
+    {
       "path": "tests/test_portable_core.py",
       "bytes": 22899,
       "sha256": "cf1a35e8727df747de0ea3e42287def1b224ee1b084405fe99c3d7fa3c08b67a"
@@ -2152,8 +2167,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 49864,
-      "sha256": "ad590df1fb24369175cb6c4ac93e22cb0c4b714a96e173951d5ecb5bf9d7dab2"
+      "bytes": 50169,
+      "sha256": "5ff3c028b0a56bcc3ed62db5453fa756d21fe1a960c406795dc71050334b34af"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2269,6 +2284,11 @@
       "path": "tools/engine_views.py",
       "bytes": 22182,
       "sha256": "243f4b7c62b3dbf36cde31ed6aaead19075f63ca54882179eb902f7f31e675b2"
+    },
+    {
+      "path": "tools/entry_preparation.py",
+      "bytes": 9471,
+      "sha256": "545bc1179cef6cdedcd5e4ff325bf5068ae87fc4d8fca45983f000a5ccc70432"
     },
     {
       "path": "tools/execution_evidence.py",
@@ -2792,13 +2812,13 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 155817,
-      "sha256": "746037d25e5dca37049c2194e7ecaad11ddd73052c560565cf6055be2720805e"
+      "bytes": 155891,
+      "sha256": "e65c5dcd71485a9da439c8d02e5247b97e7ac0a8e8b8c04b42704723a16dd1e5"
     },
     {
       "path": "tools/project_workspace.py",
-      "bytes": 12221,
-      "sha256": "f69c0f7b0e56ca02da5e5bc13f2c7a2b540610edfb1988f4ad7188a7cc9a54f4"
+      "bytes": 12289,
+      "sha256": "c1ea2abbc5d47e64922b9880dbcdc3251bf252626c7055b42ed9d45ea51614d8"
     },
     {
       "path": "tools/read_comfy_png.py",
