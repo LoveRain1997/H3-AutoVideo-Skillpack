@@ -68,6 +68,29 @@ class TestDramaState(unittest.TestCase):
         self.assertTrue(ds.binding_errors(req, scene, [ref], [], "tela", compiled=True))
 
 
+class TestTimedVisibility(unittest.TestCase):
+    def test_visibility_projection_and_empty_interval(self):
+        from build_drama_job_context import job_visibility
+        shots = [{"shot_id": "SH1", "scene_start": 10, "scene_end": 20,
+                  "composition": {"frame_subjects": ["A"]}}]
+        timeline = {"composition_events": [
+            {"start": 2, "end": 4, "frame_subjects": ["A", "B"]},
+            {"start": 4, "end": 5, "frame_subjects": []}],
+            "dialogue_events": [{"start": 0, "end": 2, "character_id": "B"}]}
+        rows = job_visibility(shots, timeline, 12, 18)
+        self.assertEqual([(r["start"], r["end"], r["frame_subjects"]) for r in rows],
+                         [(0, 2, ["A"]), (2, 4, ["A", "B"]), (4, 5, []), (5, 6, ["A"])])
+
+    def test_overlapping_visibility_is_not_silently_resolved(self):
+        from build_drama_job_context import job_visibility
+        shots = [{"shot_id": "SH1", "composition": {"frame_subjects": ["A"]}}]
+        timeline = {"composition_events": [
+            {"start": 0, "end": 3, "frame_subjects": ["A"]},
+            {"start": 2, "end": 4, "frame_subjects": ["B"]}]}
+        with self.assertRaises(ValueError):
+            job_visibility(shots, timeline, 0, 4)
+
+
 class TestDramaPromptStructure(unittest.TestCase):
     def test_concise_voiceover_is_not_rejected_for_word_count(self):
         from h3_rules.drama import Audit, audit_ref2va_craft
