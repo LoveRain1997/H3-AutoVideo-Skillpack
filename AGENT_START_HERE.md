@@ -2,7 +2,7 @@
 
 首次进入请读根 [SKILL.md](SKILL.md)。已经读取根 Skill 时直接按当前任务继续。已有视频工程从 `python scripts/h3av.py inspect --project P` 恢复。仅查看在此结束。
 
-新视频工程用 `reading plan`、`reading page` 获取阶段资料，`reading open --stage` 登记来源。旧 v1 工程沿用完整阅读与回执，迁移方式见根 Skill。资料读取不能替代阶段产物、授权和独立审核。
+新视频工程或恢复创作执行 `python scripts/h3av.py task next P --json`，直接获取当前阶段核心原文，按 continue_command 续读；`reading open --stage` 默认同时返回正文及登记来源。专业详情用 reading plan/page 按需查。旧全文回执已退役，按根 Skill 重登记。资料读取不能替代阶段产物、授权和独立审核。
 
 私人库初始化、经验检索和保存授权见 [私人资料层](PRIVATE_LAYER.md)。
 

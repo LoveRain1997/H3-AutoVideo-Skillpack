@@ -805,7 +805,15 @@ def cmd_test(a) -> int:
                 result = call("task", "next", project, "--json", as_json=True)
                 if result.get("action") != "READ" or result.get("stage") != "intake":
                     raise RuntimeError(f"{route}: fresh project did not request intake: {result}")
-                call("reading", "open", "--project", project, "--stage", "intake")
+                context = result.get("stage_context") or {}
+                if not context.get("source_pages") or context.get("source_bytes", 0) > 32768:
+                    raise RuntimeError(f"{route}: task next did not expose bounded source context")
+                opened = call("reading", "open", "--project", project, "--stage", "intake", as_json=True)
+                if not (opened.get("stage_context") or {}).get("source_pages"):
+                    raise RuntimeError(f"{route}: reading open did not expose source context")
+                metadata = call("task", "next", project, "--json", "--metadata-only", as_json=True)
+                if metadata.get("stage_context") is not None:
+                    raise RuntimeError(f"{route}: metadata-only query unexpectedly emitted source content")
                 result = call("reading", "verify", "--project", project, "--stage", "intake",
                               "--json", as_json=True)
                 if result.get("status") != "PASS":
@@ -1957,10 +1965,26 @@ def cmd_reading(a) -> int:
     if a.reading_cmd == "open":
         try:
             readings = [] if a.content else None
+            context = None
+            if not a.content and not getattr(a, "metadata_only", False):
+                context = mod.stage_context(mod.reading_plan(root, route, a.stage))
             record = mod.open_stage(root, route, task_type, a.stage, readings=readings, reset=a.reset)
+            if context is not None:
+                seen = {row["path"]: row["sha256"] for row in context["source_pages"]}
+                registered = {row["path"]: row["sha256"] for row in record["files"]}
+                if seen != registered:
+                    raise ValueError("stage sources changed during context delivery; retry reading open")
+                for page in context["source_pages"]:
+                    if page.get("next_cursor"):
+                        page["continue_command"] = (
+                            f'"{sys.executable}" "{REPO / "scripts/h3av.py"}" reading page '
+                            f'--project "{root}" --stage {a.stage} --path "{page["path"]}" '
+                            f'--cursor "{page["next_cursor"]}"')
+                context["note"] += " 本次另已登记来源版本，仍不证明理解或审核。"
             print(json.dumps({"route": route, "stage": a.stage, "status": "SOURCES_REGISTERED",
                               "files": record["files"], "detail_sources": record.get("detail_sources", []),
-                              "readings": readings}, ensure_ascii=False))
+                              "readings": readings, "stage_context": context,
+                              "metadata_only": getattr(a, "metadata_only", False)}, ensure_ascii=False))
             return 0
         except (OSError, ValueError, AttributeError, TypeError) as exc:
             print(f"FAIL {exc}", file=sys.stderr)
@@ -2400,7 +2424,9 @@ def main() -> int:
     rdo.add_argument("--route", choices=GATE_ROUTES, default=None)
     rdo.add_argument("--task-type", default=None)
     rdo.add_argument("--json", action="store_true")
-    rdo.add_argument("--content", action="store_true", help="输出当前阶段核心正文（JSON）")
+    rdo_context = rdo.add_mutually_exclusive_group()
+    rdo_context.add_argument("--content", action="store_true", help="兼容：输出全部当前核心正文，不限默认上下文包预算")
+    rdo_context.add_argument("--metadata-only", action="store_true", help="仅登记来源身份，不输出正文；非阅读")
     rdo.add_argument("--stage", choices=reading_receipt.STAGES, required=True)
     rdo.add_argument("--reset", action="store_true", help="仅 intake：重登记当前来源合同，不改创作产物")
     rdo.set_defaults(fn=cmd_reading)

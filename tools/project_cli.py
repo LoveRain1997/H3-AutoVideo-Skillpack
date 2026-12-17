@@ -2247,11 +2247,24 @@ def cmd_task_next(args, project: Path) -> int:
     doc["platform"] = plan["platform"]
     doc["materials"] = plan["current"]
     doc["reference_materials"] = plan["on_demand"]
+    if not getattr(args, "metadata_only", False) and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION"):
+        try:
+            doc["stage_context"] = reading.stage_context(plan)
+        except (OSError, ValueError, TypeError) as exc:
+            doc["stage_context"] = {"status": "NOT_RUN", "source_pages": [],
+                                    "note": f"阶段原文未成功取得：{exc}；不得当成已读"}
+            doc["issues"].append({"code": "E_STAGE_CONTEXT_UNAVAILABLE", "reason": str(exc),
+                                  "action": "修复源文件或使用 reading plan/page 后重新查询"})
     doc["commands"] = {
         "reading_plan": f'{command} reading plan --project {qproject} --stage {stage}',
         "reading_open": f'{command} reading open --project {qproject} --stage {stage}',
         "recheck": doc["next_query"],
     }
+    for page in doc.get("stage_context", {}).get("source_pages", []):
+        if page.get("next_cursor"):
+            page["continue_command"] = (f'{command} reading page --project {qproject} '
+                                        f'--stage {stage} --path "{page["path"]}" '
+                                        f'--cursor "{page["next_cursor"]}"')
     if plan.get("knowledge_navigation"):
         doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
@@ -2296,6 +2309,13 @@ def cmd_task_next(args, project: Path) -> int:
     lines.extend(doc.get("hints", []))
     if doc.get("note"):
         lines.append(doc["note"])
+    context = doc.get("stage_context")
+    if context and not getattr(args, "json", False):
+        lines.append("阶段原文：" + context["status"] + " — " + context["note"])
+        for page in context["source_pages"]:
+            lines.extend([f"--- {page['path']} · {page['start_line']}–{page['end_line']} ---", page["text"]])
+            if page.get("continue_command"):
+                lines.append("续读：" + page["continue_command"])
     lines.append("重新查询：" + doc["next_query"])
     emit(args, doc, lines)
     return 0
@@ -2565,6 +2585,7 @@ def build_parser() -> argparse.ArgumentParser:
     tn = add_json(tsub.add_parser("next", help="按工程事实查询下一步，不写文件、不启动任务"))
     tn.add_argument("dir")
     tn.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
+    tn.add_argument("--metadata-only", action="store_true", help="只查询阶段状态和导航，不返回核心正文（非阅读）")
     ts = add_json(tsub.add_parser("start", help="后台启动构建/生成任务"))
     ts.add_argument("dir")
     ts.add_argument("--id", dest="task_id")

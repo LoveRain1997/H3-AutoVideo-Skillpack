@@ -42,18 +42,18 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 1154,
-      "sha256": "bc3c61c506554d42c9a8e9fbed8531aeb7d3f789e933a9a157f64d75ea0d7a8c"
+      "bytes": 1293,
+      "sha256": "5edfdc82e10e2126494aa3694104daec2bc4f91fbcb43561a7fff6cee6893965"
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 43548,
-      "sha256": "449ce3fb9f3d244a87939c585abdbeab81815a63ac73e7fbcc33a36097b32e9b"
+      "bytes": 43640,
+      "sha256": "f5e3891a56b8c9f56cc7aa00b831e722884268049544d45fc43b447c69c1838e"
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 790,
-      "sha256": "af5071d400e67cbf2ba25bda71024f106ad1c6e88e77868c7376c934de352456"
+      "bytes": 925,
+      "sha256": "7dd46bfcf49a9a8786fe611632e4f6e56284e4e883a77d91146af6303cb63492"
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 11330,
-      "sha256": "a1af03ce77be8fef46a2ef5cba33ee0311c18705c5a1675d0cbe9ac092490691"
+      "bytes": 11849,
+      "sha256": "d902bc43dae1580ddbcdec062f80dc1cc673093cc51f99ebe646331b395f4877"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -142,8 +142,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 38769,
-      "sha256": "d787fdf6b50f793c7f9060fe70966e30b3c28c440d28cf2548ef533d1295ceff"
+      "bytes": 38872,
+      "sha256": "b3546988b0674c8c3c02a95ef0aab511c93fa7ed3e4d133a9e798bd7e5d483e8"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -897,8 +897,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 12486,
-      "sha256": "f55a11c1a49f4c84e45b2f36b9a7fbbc2e43128ff634b8393ee284534e2bb1ee"
+      "bytes": 12714,
+      "sha256": "7ad54a88d7e95253bd6af6642a8319a000df6b402d95f8641cc37f0c400ca230"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -1447,8 +1447,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 124169,
-      "sha256": "57c5f691a2a269699b8f60dfd63acd89ec3258932cc66aa691ce179eaf81e242"
+      "bytes": 126266,
+      "sha256": "1d2daf6e4ad69b495adf8efe6f441f1ca88fee1af1a039c7b84c78a3d3df30ad"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1557,8 +1557,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 5907,
-      "sha256": "747ea80e7ea544f8e9779ce2ecef734357dd00c34c43d0618adc5ae56e8aa1fc"
+      "bytes": 6152,
+      "sha256": "cf99dc7d55edbd1bdcaf4acd158b43cd18d9a265b033c7cfe7a4afcc2a9f27b5"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -2042,8 +2042,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 11150,
-      "sha256": "aa7ca4951084f0cfeda550c842e90766bcc36f751dae35d4455f9609780f32b5"
+      "bytes": 13072,
+      "sha256": "a63f6f6ae253adb7a9296975844c471d5d8dbb88a8c3450663e9fcdf4d1a3c3f"
     },
     {
       "path": "tests/test_private_library.py",
@@ -2782,8 +2782,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 134039,
-      "sha256": "2f420f2bd48e2c010cc7b333ba0d3453a00a978631ba8eef28377fec9171c935"
+      "bytes": 135619,
+      "sha256": "d66f1193927b8436423ba647ef34a3baf4c771a6d8f8bc2957622a3d5f2d7e12"
     },
     {
       "path": "tools/project_workspace.py",
@@ -2797,8 +2797,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 22531,
-      "sha256": "d79b6230fa588ca9acf00463ec6f2c5faf6205ded0c3f42ba77347b4adb94955"
+      "bytes": 24705,
+      "sha256": "3c390c83107e76050383ce5bb3544e37a154d6fb08384c46bf59d31450a9d13f"
     },
     {
       "path": "tools/review_receipt.py",

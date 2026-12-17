@@ -231,5 +231,40 @@ class TestPortableCore(unittest.TestCase):
         self.assertNotIn("已过期", s.stdout)
 
 
+class TestStageContext(unittest.TestCase):
+    def test_bounded_original_pages_and_continuation(self):
+        import importlib.util
+        from unittest.mock import patch
+        spec = importlib.util.spec_from_file_location("test_stage_reading", REPO / "tools/reading_receipt.py")
+        rr = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rr)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "skill").mkdir()
+            (root / "skill/SKILL.md").write_text("核心执行卡\n", encoding="utf-8")
+            long_text = "专业规则与原始案例\n" * 1200
+            (root / "long.md").write_text(long_text, encoding="utf-8")
+            plan = {"route": "drama", "stage": "design",
+                    "current": [{"path": "long.md", "why": "长原文"},
+                                {"path": "skill/SKILL.md", "why": "核心卡"}],
+                    "on_demand": [{"path": "not-loaded.md", "why": "按需"}]}
+            with patch.object(rr, "REPO", root):
+                packet = rr.stage_context(plan, max_bytes=512)
+                self.assertEqual(packet["status"], "PARTIAL")
+                self.assertLessEqual(packet["source_bytes"], 512)
+                pages = packet["source_pages"]
+                self.assertEqual([p["path"] for p in pages], ["skill/SKILL.md", "long.md"])
+                self.assertEqual(pages[0]["text"], "核心执行卡\n")
+                self.assertTrue(pages[0]["range_complete"])
+                cursor = pages[1]["next_cursor"]
+                restored = pages[1]["text"]
+                while cursor:
+                    page = rr.reading_page(plan, "long.md", cursor=cursor)
+                    restored += page["text"]
+                    cursor = page["next_cursor"]
+                self.assertEqual(restored, long_text)
+                self.assertFalse((root / rr.RECEIPT_REL).exists())
+
+
 if __name__ == "__main__":
     unittest.main()
