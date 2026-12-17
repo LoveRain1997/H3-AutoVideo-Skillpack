@@ -61,11 +61,6 @@
       "sha256": "10c75ae8a43954cabb6d05e3cd47fa79536a38e77636a8ccea0aed0c28d46f6f"
     },
     {
-      "path": "DSH_PLUGIN_ASSESSMENT.md",
-      "bytes": 4313,
-      "sha256": "f55e810d3f112fd5396a83d89e708cd1261cda2bf4df9e080aa0a1957e6c8012"
-    },
-    {
       "path": "EXPECTED_OUTPUT.md",
       "bytes": 25226,
       "sha256": "45ce3bfcddc1165bf8298ffd2c9804437278bddf1c06a446c223b44f12b105f9"
@@ -1136,256 +1131,6 @@
       "sha256": "7240d719cb32b9b12c3e4623d237418236b58ed3cac968468ab1962e38ac43e4"
     },
     {
-      "path": "reports/0.10.0-C0-rev1/0.10.0-B-test-vectors.json",
-      "bytes": 19051,
-      "sha256": "1504d313ef929698090de69d22241766738588e66ea7646eef391ae8f26bd247"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/0.10.0-C0-test-vectors.json",
-      "bytes": 6242,
-      "sha256": "7afd6b63671f876d1195d8327ff94d8d6ee5f5518acdf32d2135a1deaee3b005"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/C0-修复说明.md",
-      "bytes": 9202,
-      "sha256": "fd60a18b0ef185e0f7168311b2de0e4aa58921c8e169694ee56efab5e22f3fea"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/C0-验收结果.json",
-      "bytes": 31476,
-      "sha256": "2a28260f4984ab47b04ea5a3b8cdbb3af64b39011ed05d5bf78bb15a155c1e73"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/condition-ast.schema.json",
-      "bytes": 2022,
-      "sha256": "93b0ef3e0dcda7740dd8e02f5a0a390024f12c0b4e1227b2848d2ea964e0bffb"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/condition-field-registry.json",
-      "bytes": 4977,
-      "sha256": "ab6d812a3e3dbf6338b6091eff2924e7b2cd1e790ee4439042807af3af8f5b30"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/condition-field-registry.schema.json",
-      "bytes": 1606,
-      "sha256": "d7970e3c468785b2a1b96752ab976d5826887d1455fb61841402d5f9d819e693"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/condition-migration.json",
-      "bytes": 25815,
-      "sha256": "7e41a377df880d7b1d19233ff16b5b4eb8c7ca8ab138f1b26d51eb33e23730cd"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/creative-context-v2.schema.json",
-      "bytes": 37161,
-      "sha256": "72980c0fc0283a40a92701c322754df3e273084ed7fe0d7bbbe670deab7cb858"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/exit-codes.json",
-      "bytes": 508,
-      "sha256": "f1b83fb4f30a26d6b6d10ce6955a86a93087b1cebb0f39eba3c171bda38ec685"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/gate-status-v3.schema.json",
-      "bytes": 22040,
-      "sha256": "08328806c5dff19411263881e482aa63ac14672abe89c714d4b600c21f37db5c"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/music-analysis.schema.json",
-      "bytes": 15229,
-      "sha256": "eca6a5ca930ad23c2bf426ada691f97d4decc0f40c2e79b92d116117a10bb9e9"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/project-binding.schema.json",
-      "bytes": 1840,
-      "sha256": "6e78b90e91fb6a6be8674f254e9c0881261964e9cb57826487c529ed60471c38"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/route-units-v5-task-type-matrix.json",
-      "bytes": 21650,
-      "sha256": "ede1ee5738598f0b60901d80000101a7be0874bf9e5f5ceb916f93c6967d5176"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/route-validators.json",
-      "bytes": 8007,
-      "sha256": "ea498d4b3fe1548e4f5e2b8cb023d0d43472f3968835c91449b0bec2b6a73c50"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/route-validators.schema.json",
-      "bytes": 3725,
-      "sha256": "0c1382c372b580e8bc95f7b4c652bebb24fbdb3390362da73f8f336c629d173e"
-    },
-    {
-      "path": "reports/0.10.0-C0-rev1/verify_c0.py",
-      "bytes": 19038,
-      "sha256": "5c56eca26b9837bd6bc0c028638eda39182a675fdbb64898d5e3bc16c460f2c2"
-    },
-    {
-      "path": "reports/0.10.0-C1-rev1/C1-实现说明.md",
-      "bytes": 6367,
-      "sha256": "d14e28a5e074777aabfd9489234922a79d18882e222ba24066ac4280b574c319"
-    },
-    {
-      "path": "reports/0.10.0-C1-rev1/C1-验收结果.json",
-      "bytes": 2603,
-      "sha256": "bd3227db4924cebff8698a55f3e6f18dcb34a96c162e9d29e3b140960f66ade4"
-    },
-    {
-      "path": "reports/0.10.0-C2-rev1/C2-实现说明.md",
-      "bytes": 4368,
-      "sha256": "1c50383d980d8671690ff2e38d22485e9d3bd244af2e6375d13976ff24523f7e"
-    },
-    {
-      "path": "reports/0.10.0-C2-rev1/C2-验收结果.json",
-      "bytes": 2130,
-      "sha256": "9fc84b4fcf85166468e906f7f4b98649a6ad9df6f9efe4f8aee2f81cf8033839"
-    },
-    {
-      "path": "reports/0.10.0-C2-rev1/TEST-PLAN.md",
-      "bytes": 2524,
-      "sha256": "5a2baa881ac0ce424e9e437ee1af927d309d6c0b6f78c235ff6c6da0b5b51a03"
-    },
-    {
-      "path": "reports/0.10.0-C3-rev1/C3-实现说明.md",
-      "bytes": 4304,
-      "sha256": "f759cef4e574ddcb53921717dfe22d4de68af9502658ad2832f430477797c667"
-    },
-    {
-      "path": "reports/0.10.0-C3-rev1/C3-验收结果.json",
-      "bytes": 3867,
-      "sha256": "ec7a29f32ef31ad39148445706428111d93129666a3ade0bd864211d46a13be6"
-    },
-    {
-      "path": "reports/0.10.0-C3-rev1/C4-迁移说明.md",
-      "bytes": 2998,
-      "sha256": "a282ebf8c519a37783af88f5e7031bbf71677e8e23e68c0f0afaac9012ae8df5"
-    },
-    {
-      "path": "reports/0.10.0-C3-rev1/TEST-PLAN.md",
-      "bytes": 1799,
-      "sha256": "9b4686bb3bb7ecd58e42c636abd1f34ffe6025c834e5d7d69c30aa3b62a2ddbc"
-    },
-    {
-      "path": "reports/0.11.0-story-development/TEST-PLAN.md",
-      "bytes": 1826,
-      "sha256": "6d93392198e7c354a72154c619734578ab30965383fd41a41edb95990e0c60fc"
-    },
-    {
-      "path": "reports/0.11.0-story-development/实现说明.md",
-      "bytes": 5659,
-      "sha256": "79d9a8ed8a7520a0c7b5a7a028683bd138024eebff68434d58028d91097dcbbb"
-    },
-    {
-      "path": "reports/0.11.0-story-development/验收结果.json",
-      "bytes": 1028,
-      "sha256": "129ebf6c98b5e5790c51f329d70b0f40c0c9013d0ee50cb3b26f59c94736542e"
-    },
-    {
-      "path": "reports/0.12.0-engine-preconfirm/TEST-PLAN.md",
-      "bytes": 4014,
-      "sha256": "9b8fd64884a4e4a76ec27eb57452a2fcbf00894152de013a57860d6ce2ae233e"
-    },
-    {
-      "path": "reports/0.12.0-engine-preconfirm/实现说明.md",
-      "bytes": 9306,
-      "sha256": "36ca51d18b87b8419c67d8cecb79055d0db7342886aeb8e05a18272c7c8449cd"
-    },
-    {
-      "path": "reports/0.12.0-engine-preconfirm/验收结果.json",
-      "bytes": 1826,
-      "sha256": "02800ce789fdbd5950a4a40409c193f09dff49cde8eae3e5df1c511189a5ad5c"
-    },
-    {
-      "path": "reports/0.13.0-story-screenplay-delivery/TEST-PLAN.md",
-      "bytes": 2642,
-      "sha256": "4a257448fa6b730c028402b2003493306f6c54caceb701a6ab1f23af993e1f3a"
-    },
-    {
-      "path": "reports/0.13.0-story-screenplay-delivery/实现说明.md",
-      "bytes": 7157,
-      "sha256": "220b117ef534ccbe65ebfd79b329efe898472177b02217a4ffebe48a52320453"
-    },
-    {
-      "path": "reports/0.13.0-story-screenplay-delivery/验收结果.json",
-      "bytes": 2044,
-      "sha256": "e3327e29518188952150214ef0994e6c5b1b2a425ed6cdf835fbd2aba35caf04"
-    },
-    {
-      "path": "reports/0.14.0-character-continuity/TEST-PLAN.md",
-      "bytes": 3314,
-      "sha256": "c84ada3bc6c6688c79095c9e32671946eb80477eb10ae395bd7db1c0b0972f0c"
-    },
-    {
-      "path": "reports/0.14.0-character-continuity/实现说明.md",
-      "bytes": 8731,
-      "sha256": "23601c34b5aeec92008ef97c86f758b5f1c807906853a961103ee3c82a63757f"
-    },
-    {
-      "path": "reports/0.14.0-character-continuity/验收结果.json",
-      "bytes": 3132,
-      "sha256": "ba6e913edae474c734cd6c76fe22473164f6951b91366bd709aab21f985bf77e"
-    },
-    {
-      "path": "reports/0.15.0-script-first-config/TEST-PLAN.md",
-      "bytes": 4249,
-      "sha256": "fceab5fe4d250ce7c88665987fa025a438c5bd8a8735a7cd13b3f4b8b8ccb8f5"
-    },
-    {
-      "path": "reports/0.15.0-script-first-config/实现说明.md",
-      "bytes": 4610,
-      "sha256": "3e3dbcb2d33711dab0232bb6594f496e633f43f73047ffd955cf1b5967e50401"
-    },
-    {
-      "path": "reports/0.15.0-script-first-config/验收结果.json",
-      "bytes": 3355,
-      "sha256": "7e3bd782a6af572e815920ead03988df4768b8b890c668694fe6a20281d7d355"
-    },
-    {
-      "path": "reports/0.16.0-multi-keyframe-identity/TEST-PLAN.md",
-      "bytes": 771,
-      "sha256": "06749abfaa13488bbd0a965bcda2fd739ea5ee482982f462d485d895efe099f2"
-    },
-    {
-      "path": "reports/0.16.0-multi-keyframe-identity/实现说明.md",
-      "bytes": 2137,
-      "sha256": "bfb674009bfcf5808bb7864d82f5944856f6411720153673dd2a984cb3ac8c1f"
-    },
-    {
-      "path": "reports/0.16.0-multi-keyframe-identity/验收结果.json",
-      "bytes": 2296,
-      "sha256": "0229bcdd54d2558aa95cb5172a11e45235f9ceabbdd45d2de916ff7f4d718bbb"
-    },
-    {
-      "path": "reports/0.17.0-contract-repair/AUDIT-AND-DESIGN.md",
-      "bytes": 62170,
-      "sha256": "e0a6d606562818e285048241711a7604aa88b79c329410d0ed6c38ef9309b03d"
-    },
-    {
-      "path": "reports/0.17.0-contract-repair/LORA-HOST-LINEAR-CONTRACT.md",
-      "bytes": 19095,
-      "sha256": "466136dd8e558a20638ab60b55087aa6592defa0751937d40a03c99b71748afe"
-    },
-    {
-      "path": "reports/creative-os-m0-baseline.md",
-      "bytes": 21257,
-      "sha256": "35e8e5272b7d463cbca7647db6ca2f329c34718ed01c19b0a38dd09b8e8b5d39"
-    },
-    {
-      "path": "reports/lapian-director-repair-report.md",
-      "bytes": 4769,
-      "sha256": "7758389429a7e1ee78a2fbcd9dc53194f8666358e3081d67546ae06500d94eb7"
-    },
-    {
-      "path": "reports/model-path-preflight-report.md",
-      "bytes": 3642,
-      "sha256": "bd5809bd4d23b6175608957128a9c0b6fee5edb7da4c4c43f322ee9cdb09c777"
-    },
-    {
-      "path": "reports/model-path-test-results.json",
-      "bytes": 1334,
-      "sha256": "41ac6e1d5d17d91599b920888b9f15257b7af962b8769b49dacb9b5092123a59"
-    },
-    {
       "path": "reports/p5-capability-acceptance.md",
       "bytes": 3644,
       "sha256": "382980547e69c29406df9d130d183c8715c14106d46765d1e91a02d9e2c3a04b"
@@ -1394,11 +1139,6 @@
       "path": "reports/pi-h3-1.5-benchmark-2026-12-13.md",
       "bytes": 5173,
       "sha256": "de4a66b1c9c3cc691ad453435917abf50100e149c3aefeca4126eb620f9ff3c9"
-    },
-    {
-      "path": "reports/test-suite-pruning-2026-12-16.md",
-      "bytes": 3540,
-      "sha256": "e3683ea5e2f9f8c37f200ee0c6c8d2c37b7e7f5ad7388b2faa5d24d8a479742c"
     },
     {
       "path": "reports/workflow-profile-execution-strategy-spec.md",
@@ -1429,6 +1169,266 @@
       "path": "research-archive/drama-lapian-research/视频分析报告/198文戏为什么耐看_拉片分析.md",
       "bytes": 27167,
       "sha256": "21380366a5aeea0fdd70ea3416943f725aea38b6f166c2257a809ba072b49660"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/0.10.0-B-test-vectors.json",
+      "bytes": 19051,
+      "sha256": "1504d313ef929698090de69d22241766738588e66ea7646eef391ae8f26bd247"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/0.10.0-C0-test-vectors.json",
+      "bytes": 6242,
+      "sha256": "7afd6b63671f876d1195d8327ff94d8d6ee5f5518acdf32d2135a1deaee3b005"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/C0-修复说明.md",
+      "bytes": 9202,
+      "sha256": "fd60a18b0ef185e0f7168311b2de0e4aa58921c8e169694ee56efab5e22f3fea"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/C0-验收结果.json",
+      "bytes": 31476,
+      "sha256": "2a28260f4984ab47b04ea5a3b8cdbb3af64b39011ed05d5bf78bb15a155c1e73"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/condition-ast.schema.json",
+      "bytes": 2022,
+      "sha256": "93b0ef3e0dcda7740dd8e02f5a0a390024f12c0b4e1227b2848d2ea964e0bffb"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/condition-field-registry.json",
+      "bytes": 4977,
+      "sha256": "ab6d812a3e3dbf6338b6091eff2924e7b2cd1e790ee4439042807af3af8f5b30"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/condition-field-registry.schema.json",
+      "bytes": 1606,
+      "sha256": "d7970e3c468785b2a1b96752ab976d5826887d1455fb61841402d5f9d819e693"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/condition-migration.json",
+      "bytes": 25815,
+      "sha256": "7e41a377df880d7b1d19233ff16b5b4eb8c7ca8ab138f1b26d51eb33e23730cd"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/creative-context-v2.schema.json",
+      "bytes": 37161,
+      "sha256": "72980c0fc0283a40a92701c322754df3e273084ed7fe0d7bbbe670deab7cb858"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/exit-codes.json",
+      "bytes": 508,
+      "sha256": "f1b83fb4f30a26d6b6d10ce6955a86a93087b1cebb0f39eba3c171bda38ec685"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/gate-status-v3.schema.json",
+      "bytes": 22040,
+      "sha256": "08328806c5dff19411263881e482aa63ac14672abe89c714d4b600c21f37db5c"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/music-analysis.schema.json",
+      "bytes": 15229,
+      "sha256": "eca6a5ca930ad23c2bf426ada691f97d4decc0f40c2e79b92d116117a10bb9e9"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/project-binding.schema.json",
+      "bytes": 1840,
+      "sha256": "6e78b90e91fb6a6be8674f254e9c0881261964e9cb57826487c529ed60471c38"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/route-units-v5-task-type-matrix.json",
+      "bytes": 21650,
+      "sha256": "ede1ee5738598f0b60901d80000101a7be0874bf9e5f5ceb916f93c6967d5176"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/route-validators.json",
+      "bytes": 8007,
+      "sha256": "ea498d4b3fe1548e4f5e2b8cb023d0d43472f3968835c91449b0bec2b6a73c50"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/route-validators.schema.json",
+      "bytes": 3725,
+      "sha256": "0c1382c372b580e8bc95f7b4c652bebb24fbdb3390362da73f8f336c629d173e"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C0-rev1/verify_c0.py",
+      "bytes": 19038,
+      "sha256": "5c56eca26b9837bd6bc0c028638eda39182a675fdbb64898d5e3bc16c460f2c2"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C1-rev1/C1-实现说明.md",
+      "bytes": 6367,
+      "sha256": "d14e28a5e074777aabfd9489234922a79d18882e222ba24066ac4280b574c319"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C1-rev1/C1-验收结果.json",
+      "bytes": 2603,
+      "sha256": "bd3227db4924cebff8698a55f3e6f18dcb34a96c162e9d29e3b140960f66ade4"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C2-rev1/C2-实现说明.md",
+      "bytes": 4368,
+      "sha256": "1c50383d980d8671690ff2e38d22485e9d3bd244af2e6375d13976ff24523f7e"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C2-rev1/C2-验收结果.json",
+      "bytes": 2130,
+      "sha256": "9fc84b4fcf85166468e906f7f4b98649a6ad9df6f9efe4f8aee2f81cf8033839"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C2-rev1/TEST-PLAN.md",
+      "bytes": 2524,
+      "sha256": "5a2baa881ac0ce424e9e437ee1af927d309d6c0b6f78c235ff6c6da0b5b51a03"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C3-rev1/C3-实现说明.md",
+      "bytes": 4304,
+      "sha256": "f759cef4e574ddcb53921717dfe22d4de68af9502658ad2832f430477797c667"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C3-rev1/C3-验收结果.json",
+      "bytes": 3867,
+      "sha256": "ec7a29f32ef31ad39148445706428111d93129666a3ade0bd864211d46a13be6"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C3-rev1/C4-迁移说明.md",
+      "bytes": 2998,
+      "sha256": "a282ebf8c519a37783af88f5e7031bbf71677e8e23e68c0f0afaac9012ae8df5"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.10.0-C3-rev1/TEST-PLAN.md",
+      "bytes": 1799,
+      "sha256": "9b4686bb3bb7ecd58e42c636abd1f34ffe6025c834e5d7d69c30aa3b62a2ddbc"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.11.0-story-development/TEST-PLAN.md",
+      "bytes": 1826,
+      "sha256": "6d93392198e7c354a72154c619734578ab30965383fd41a41edb95990e0c60fc"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.11.0-story-development/实现说明.md",
+      "bytes": 5659,
+      "sha256": "79d9a8ed8a7520a0c7b5a7a028683bd138024eebff68434d58028d91097dcbbb"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.11.0-story-development/验收结果.json",
+      "bytes": 1028,
+      "sha256": "129ebf6c98b5e5790c51f329d70b0f40c0c9013d0ee50cb3b26f59c94736542e"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.12.0-engine-preconfirm/TEST-PLAN.md",
+      "bytes": 4014,
+      "sha256": "9b8fd64884a4e4a76ec27eb57452a2fcbf00894152de013a57860d6ce2ae233e"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.12.0-engine-preconfirm/实现说明.md",
+      "bytes": 9306,
+      "sha256": "36ca51d18b87b8419c67d8cecb79055d0db7342886aeb8e05a18272c7c8449cd"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.12.0-engine-preconfirm/验收结果.json",
+      "bytes": 1826,
+      "sha256": "02800ce789fdbd5950a4a40409c193f09dff49cde8eae3e5df1c511189a5ad5c"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.13.0-story-screenplay-delivery/TEST-PLAN.md",
+      "bytes": 2642,
+      "sha256": "4a257448fa6b730c028402b2003493306f6c54caceb701a6ab1f23af993e1f3a"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.13.0-story-screenplay-delivery/实现说明.md",
+      "bytes": 7157,
+      "sha256": "220b117ef534ccbe65ebfd79b329efe898472177b02217a4ffebe48a52320453"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.13.0-story-screenplay-delivery/验收结果.json",
+      "bytes": 2044,
+      "sha256": "e3327e29518188952150214ef0994e6c5b1b2a425ed6cdf835fbd2aba35caf04"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.14.0-character-continuity/TEST-PLAN.md",
+      "bytes": 3314,
+      "sha256": "c84ada3bc6c6688c79095c9e32671946eb80477eb10ae395bd7db1c0b0972f0c"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.14.0-character-continuity/实现说明.md",
+      "bytes": 8731,
+      "sha256": "23601c34b5aeec92008ef97c86f758b5f1c807906853a961103ee3c82a63757f"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.14.0-character-continuity/验收结果.json",
+      "bytes": 3132,
+      "sha256": "ba6e913edae474c734cd6c76fe22473164f6951b91366bd709aab21f985bf77e"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.15.0-script-first-config/TEST-PLAN.md",
+      "bytes": 4249,
+      "sha256": "fceab5fe4d250ce7c88665987fa025a438c5bd8a8735a7cd13b3f4b8b8ccb8f5"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.15.0-script-first-config/实现说明.md",
+      "bytes": 4610,
+      "sha256": "3e3dbcb2d33711dab0232bb6594f496e633f43f73047ffd955cf1b5967e50401"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.15.0-script-first-config/验收结果.json",
+      "bytes": 3355,
+      "sha256": "7e3bd782a6af572e815920ead03988df4768b8b890c668694fe6a20281d7d355"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.16.0-multi-keyframe-identity/TEST-PLAN.md",
+      "bytes": 771,
+      "sha256": "06749abfaa13488bbd0a965bcda2fd739ea5ee482982f462d485d895efe099f2"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.16.0-multi-keyframe-identity/实现说明.md",
+      "bytes": 2137,
+      "sha256": "bfb674009bfcf5808bb7864d82f5944856f6411720153673dd2a984cb3ac8c1f"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.16.0-multi-keyframe-identity/验收结果.json",
+      "bytes": 2296,
+      "sha256": "0229bcdd54d2558aa95cb5172a11e45235f9ceabbdd45d2de916ff7f4d718bbb"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.17.0-contract-repair/AUDIT-AND-DESIGN.md",
+      "bytes": 62170,
+      "sha256": "e0a6d606562818e285048241711a7604aa88b79c329410d0ed6c38ef9309b03d"
+    },
+    {
+      "path": "research-archive/engineering-reports/0.17.0-contract-repair/LORA-HOST-LINEAR-CONTRACT.md",
+      "bytes": 19095,
+      "sha256": "466136dd8e558a20638ab60b55087aa6592defa0751937d40a03c99b71748afe"
+    },
+    {
+      "path": "research-archive/engineering-reports/DSH_PLUGIN_ASSESSMENT.md",
+      "bytes": 4313,
+      "sha256": "f55e810d3f112fd5396a83d89e708cd1261cda2bf4df9e080aa0a1957e6c8012"
+    },
+    {
+      "path": "research-archive/engineering-reports/creative-os-m0-baseline.md",
+      "bytes": 21257,
+      "sha256": "35e8e5272b7d463cbca7647db6ca2f329c34718ed01c19b0a38dd09b8e8b5d39"
+    },
+    {
+      "path": "research-archive/engineering-reports/lapian-director-repair-report.md",
+      "bytes": 4769,
+      "sha256": "7758389429a7e1ee78a2fbcd9dc53194f8666358e3081d67546ae06500d94eb7"
+    },
+    {
+      "path": "research-archive/engineering-reports/model-path-preflight-report.md",
+      "bytes": 3642,
+      "sha256": "bd5809bd4d23b6175608957128a9c0b6fee5edb7da4c4c43f322ee9cdb09c777"
+    },
+    {
+      "path": "research-archive/engineering-reports/model-path-test-results.json",
+      "bytes": 1334,
+      "sha256": "41ac6e1d5d17d91599b920888b9f15257b7af962b8769b49dacb9b5092123a59"
+    },
+    {
+      "path": "research-archive/engineering-reports/test-suite-pruning-2026-12-16.md",
+      "bytes": 3540,
+      "sha256": "e3683ea5e2f9f8c37f200ee0c6c8d2c37b7e7f5ad7388b2faa5d24d8a479742c"
     },
     {
       "path": "runner/run_all.py",
