@@ -447,8 +447,20 @@ def refresh_install_snapshot() -> bool:
     return True
 
 
+def _private_init_notice() -> None:
+    try:
+        import private_library
+        info = private_library.initialize(DATA_HOME, REPO)
+        if info["created"]:
+            print(f"  私人创作资料库已建立: {info['root']}")
+            print("  今后可直接告诉 AI：把这次经验记下来。经你确认后保存，仅本地使用。")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"  WARN 私人资料库尚未就绪（不阻断创作）: {exc}", file=sys.stderr)
+
+
 def cmd_init(a) -> int:
     ensure_dirs()
+    _private_init_notice()
     if INIT_FILE.is_file():
         st = read_json(INIT_FILE) or {}
         if st.get("status") == "INITIALIZED":
@@ -516,6 +528,16 @@ def cmd_status(a) -> int:
         print("  安装记账: 缺失（h3av.py init 补登记）")
     print(f"  生效 Skill: {init.get('active_skill_source', '-')}")
     print(f"  已登记知识源: {len(km.get('sources') or [])}")
+    try:
+        import private_library
+        private = private_library.status(DATA_HOME, REPO)
+        print(f"  私人资料库: {private['state']} | {private['root']} | 读取={private['read']} | 保存建议={'on' if private['suggest'] else 'off'}")
+        if private["state"] != "READY":
+            print("  旧版用户补建: python scripts/h3av.py private init（不导入或保存聊天）")
+        if private["source"] == "user_home_fallback" and private["preferred_root"]:
+            print(f"  已找到 CF LoRA 目录；原私人库保留，不自动迁移。新默认位置: {private['preferred_root']}")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"  私人资料库待修复: {exc}")
     deps = gate_deps_state()
     if deps["ok"]:
         print("  门禁依赖: jsonschema OK")
@@ -581,6 +603,7 @@ def cmd_test(a) -> int:
             scratch = Path(temp)
             project = scratch / "project"
             env = dict(os.environ, H3AV_HOME=str(scratch / "home"),
+                       H3_PRIVATE_ROOT=str(scratch / "private"),
                        H3_SKILLPACK_ROOT=str(REPO), PYTHONUTF8="1",
                        PYTHONDONTWRITEBYTECODE="1")
 
@@ -2163,6 +2186,9 @@ def main() -> int:
               "设置 H3AV_PYTHON 或把 3.9+ 加到 PATH 后重试。", file=sys.stderr)
         return 3
     argv = sys.argv[1:]
+    if argv and argv[0] == "private":
+        import private_library
+        return private_library.main(argv[1:], DATA_HOME, REPO)
     # engines retire 是引擎退役门禁，不是引擎扫描：在转发给 project_cli 之前拦下，
     # 否则会被 project_cli 的 engines 子命令当成未知参数。
     if len(argv) >= 2 and argv[0] == "engines" and argv[1] == "retire":
@@ -2176,6 +2202,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")
     sub.add_parser("status")
+    sub.add_parser("private", help="私人创作资料库：init/status/policy/save/search（private --help）")
     ver = sub.add_parser("version", help="版本、仓库地址与升级步骤")
     ver.add_argument("--json", action="store_true")
     cp = sub.add_parser("compat", help="Python / 核心 / Tela 版本支持范围与能力门槛")

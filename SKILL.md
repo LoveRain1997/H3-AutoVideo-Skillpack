@@ -15,6 +15,8 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 3. 已有工程先 `inspect --project P`，核对路线、阶段、配置、输入和产物。阶段建议须经实际检查验证。仅查看到此停止。
 4. 新项目按 `PROJECT_WORKSPACE.md` 识别工作区。确认工程和素材归属后再分析。私人资料按 `PRIVATE_LAYER.md` 单独处理，工程素材、补丁和临时文件留在用户工作区。
 
+首次使用或旧版用户收到私人库未初始化提示时，用 `private init` 补建空库并告知一次可保存经验。按 `private status` 的授权范围读取。遇到可复用经验可建议保存，用户明确同意后才写入。私人库不可用时继续创作。
+
 ## 选择业务
 
 读 `skills/intent-router/SKILL.md`，只加载命中分支。无视频工程可用 `reading plan --skill story-developer`（也支持 intent-router、galgame-director、asset-art-director、creative-orchestrator）查专业原文清单，再 `reading page --skill story-developer --path PATH --outline` 定位；省略 --path 时读取核心入口。用户的画面、台词、连续性与身份硬要求优先于可选技法。

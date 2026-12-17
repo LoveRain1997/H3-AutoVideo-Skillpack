@@ -4,4 +4,6 @@
 
 新视频工程用 `reading plan`、`reading page` 获取阶段资料，`reading open --stage` 登记来源。旧 v1 工程沿用完整阅读与回执，迁移方式见根 Skill。资料读取不能替代阶段产物、授权和独立审核。
 
+私人库初始化、经验检索和保存授权见 [私人资料层](PRIVATE_LAYER.md)。
+
 此前本文件的一至六节、业务触发条件和规则对照保存在 [分路线细则](AGENT_ROUTE_GUIDE.md)。查阅旧章节时使用原章节名。实际运行分支与可改参数见 [使用教程](USAGE.md)。

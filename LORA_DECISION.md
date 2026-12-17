@@ -15,7 +15,9 @@
 
 ## 二、知识来源：同名 json（唯一权威）
 
-目录：`ComfyUI/models/loras/`（本地路径由用户或环境变量给定，禁止扫描全盘猜）。
+目录：实际 ComfyUI 的 `models/loras/`。先用 `python scripts/h3av.py private status` 获取 `loras_dir`；默认按已登记 CF 路径、环境变量和固定安装位置定位。只在无法定位或有多个实际模型目录时核实路径，不让用户重复填写已知路径，不扫描全盘猜。
+
+AI 必须在选用候选 LoRA、编写触发词之前调用现有读取器 `python tools/lora_metadata.py "<候选相对文件名>" --json`（其他模型根用 `--loras-dir`，集中元数据用 `--metadata-root`；需要核实真实权重身份时加 `--hash`）。读取结果 `status=ok` 只表示可解析，仍须检查 `facets`、错误、实际权重存在性；需要完整案例时按返回的 `meta_file` 只读原文。禁止把私有经验库的 JSON 当成 LoRA 同名元数据。经用户确认可把实际试用心得另存到 `private save --category lora`，注明模型、强度、引擎及证据等级；它只是补充证据，不覆盖原始元数据或本次启用授权。
 
 对候选 LoRA `<name>.safetensors`，读取同名 json：
 

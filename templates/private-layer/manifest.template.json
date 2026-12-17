@@ -1,5 +1,5 @@
 {
-  "_readme": "用户私有资料层索引模板。复制到本地私有目录后改名为 manifest.json。本文件本身不含任何真实路径/触发词，仅为结构示例。",
+  "_readme": "高级用户旧版 manifest 结构示例；普通用户由 private init 自动创建。请勿复制占位符成为真实知识。",
   "version": 1,
   "owner": "<your name or label>",
   "description": "本私有层沉淀的 LoRA 触发器、提示词写法与身份锚点；仅本地使用，禁止提交到任何 git 仓库。",
@@ -10,12 +10,16 @@
         {
           "id": "DANCE-H3-v1",
           "file": "lora-triggers/dance-h3.md",
-          "trigger_words": ["<replace with real trigger words>"],
+          "trigger_words": [
+            "<replace with real trigger words>"
+          ],
           "when_to_use": "<何时启用这个 LoRA>",
           "strength_hint": "<建议权重/参数，若不确定写 unknown>"
         }
       ],
-      "prompt_styles": ["prompt-styles/dance-style.md"],
+      "prompt_styles": [
+        "prompt-styles/dance-style.md"
+      ],
       "identity_anchors": []
     },
     "drama": {
@@ -31,9 +35,9 @@
       "identity_anchors": []
     }
   },
-  "precedence": "用户当场指令 > 本私有层 > skillpack 公版规则。私有层不得覆盖用户明确说的要求。",
+  "precedence": "用户当场创作指令 > 私人创作偏好 > 公版审美默认值；技术兼容、物理约束、执行合同及授权不可被覆盖。",
   "safety": {
     "never_commit": true,
-    "note": "私有目录即使在 skillpack 仓库内也必须被 .gitignore 排除；禁止把真实触发词/图片写进任何会被推送的文件。"
+    "note": "私人资料库必须位于 Skillpack 仓库之外；禁止提交或上传私人资料。"
   }
 }
