@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 SHOT_RE = re.compile(r"^\s*\[Shot\s+(\d+)\]\s*(.*)$")
 TIME_RE = re.compile(r"\bAt\s+(\d{2}):(\d{2})\.(\d{3})\b")
 SUBJECT_RE = re.compile(
-    r"^\s*<Subject\s+(\d+)>\s*(?:(:)\s*(.*)|(is|supplies)\s+(.*))$",
+    r"^\s*<Subject\s+(\d+)>\s*(?:(:|—)\s*(.*)|(is|supplies)\s+(.*))?$",
     re.IGNORECASE,
 )
 SUBJECT_REF_RE = re.compile(r"<Subject\s+(\d+)>")
@@ -99,10 +99,10 @@ def parse_shots(body: str) -> ShotParse:
 
 
 def parse_subject_definition(line: str) -> tuple[int, str] | None:
-    """Return (number, definition) for the three official definition forms.
+    """Return (number, definition) for recognized definition forms.
 
     Canonical form is ``<Subject 1>: ...``.  ``is`` and ``supplies`` are
-    accepted for compatibility; ``=`` is deliberately not a definition form.
+    accepted for compatibility, as are em-dash and standalone label headings.
     """
     m = SUBJECT_RE.match(line)
     if not m:
@@ -112,7 +112,12 @@ def parse_subject_definition(line: str) -> tuple[int, str] | None:
 
 def parse_subjects(body: str) -> SubjectParse:
     out = SubjectParse()
-    for line in body.splitlines():
+    # Only the declared field defines subjects. Prose elsewhere may use the same
+    # labels at the beginning of sentences without redeclaring a subject.
+    m = re.search(r"(?ms)^\s*subject_definitions\s*[:：](.*?)(?=^\s*(?:summary|retention_analysis|detailed_description|integrated_multimodal_description|overall_soundscape|non_diegetic_music)\s*[:：]|\Z)", body)
+    head = m.group(1) if m else body
+    rest = body[:m.start(1)] + body[m.end(1):] if m else ""
+    for line in head.splitlines():
         parsed = parse_subject_definition(line)
         if parsed:
             number, definition = parsed
@@ -123,6 +128,7 @@ def parse_subjects(body: str) -> SubjectParse:
         else:
             for ref in SUBJECT_REF_RE.finditer(line):
                 out.references.add(int(ref.group(1)))
+    out.references.update(int(ref.group(1)) for ref in SUBJECT_REF_RE.finditer(rest))
     out.undefined_refs = sorted(n for n in out.references if n not in out.definitions)
     out.orphan_defs = sorted(n for n in out.definitions if n not in out.references)
     return out

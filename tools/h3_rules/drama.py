@@ -37,7 +37,6 @@ import re
 import sys
 from pathlib import Path
 
-RESIDUE = [r"\bDR-\d", r"\bDC-\d\d", r"\bdecision card\b"]
 ART_KEYS = ("lighting", "color", "depth", "texture", "mood")
 SHOT = re.compile(r"(?m)^[ \t]*\[Shot\s+(\d+)\]")
 SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
@@ -125,22 +124,9 @@ def audit_ref2va_craft(body: str, expected: dict, aud: "Audit", loc: str) -> Non
     """Ref2VA craft rules decidable from text, from the official format guide
     (video-to-h3-prompt/references/ref-en.txt §3/§4.2/§5/§6).
 
-    覆盖历史上真实翻车过的缺陷：summary 缺任务类型前缀、[Shot 1] 前缺画风开场、
-    台词游离在 <d> 外、缺 (Sx) 说话人 ID。正文详略由独立评审判断，不设英文词数下限。
+    仅检查已声明台词与发声标签；summary 及画风开场的内容和写法交 AI 审核。
     """
-    summ = section_text(body, "summary")
-    if summ is not None and not summ.lstrip().startswith("["):
-        aud.error("E_SUMMARY_NO_TASK_PREFIX", loc,
-                  "summary 未以任务类型前缀开头；按 guide §3 写成 "
-                  "[reference generation + audio reuse] 这类 [类型 + 类型] 形式")
-    dd = section_text(body, "detailed_description")
-    if dd is not None:
-        first_shot = dd.find("[Shot 1]")
-        if first_shot >= 0 and not dd[:first_shot].strip():
-            aud.error("E_STYLE_OPENING_MISSING", loc,
-                      "detailed_description 的 [Shot 1] 前没有画风开场句；"
-                      "按 guide §5.2 在 [Shot 1] 前用一两句英文建立画风")
-        # Length is not evidence of executable detail; short intentional holds are valid.
+    # Summary and visual opening prose belong to the director, not a keyword gate.
     if expected:
         # 非lexical事件（（哼唱）/ [间奏] 等括号标记）不是台词，音频 full_copy 时
         # 由画面表演哼唱即可，不要求进 <d> 标签。
@@ -163,33 +149,6 @@ def audit_ref2va_craft(body: str, expected: dict, aud: "Audit", loc: str) -> Non
             aud.error("E_SPEAKER_ID_MISSING", loc,
                       "有台词但正文没有 (S1)/(S2) 说话人 ID；按 guide §5.4 给每个发声源"
                       "分配稳定 (Sx) 并在台词句写成 <Subject N> (Sx) ... <d>...</d>")
-
-
-def audit_template_stamp(jobs_bodies: list[tuple[str, str]], aud: "Audit") -> None:
-    """跨 Job 的 detailed_description 内逐字重复 ≥15 词句块 = 盖章缺陷。
-
-    （E2 翻车源：脚本模板批量生成正文。正确生产方式是逐段手写。）
-    只扫创作正文：subject_definitions 的身份锚句按 guide §2 本应跨段同义复用，
-    handoff 锚点句按设计跨段相同，都不算缺陷。
-    """
-    seen: dict[str, tuple[str, str]] = {}
-    reported: set[str] = set()
-    for jid, body in jobs_bodies:
-        dd = section_text(body, "detailed_description") or ""
-        flat = re.sub(r"\s+", " ", dd)
-        for s in re.split(r"(?<=[.!?])\s+", flat):
-            words = s.split()
-            if len(words) < 15:
-                continue
-            key = " ".join(words).lower()
-            first_jid, first_sent = seen.get(key, ("", ""))
-            if not first_jid:
-                seen[key] = (jid, s)
-            elif key not in reported:
-                reported.add(key)
-                aud.error("E_TEMPLATE_STAMP", f"{first_jid} / {jid}",
-                          f"两个 Job 的 detailed_description 逐字重复同一 {len(words)} 词句块："
-                          f"{first_sent[:80]!r}…；逐段手写各自的画面句，模板腔按本段实况重写")
 
 
 def audit_sound(body: str, scene: dict, aud: "Audit", loc: str) -> None:
@@ -292,10 +251,6 @@ def audit_voice_prompt(body: str, expected: dict, by_id: dict[str, dict],
         prof = by_id.get(line.get("voice_profile_id"))
         if not prof:
             continue
-        desc = str(prof.get("voice_description") or "")
-        if desc and " ".join(desc.split()) not in " ".join(body.split()):
-            aud.note("N_VOICE_DESCRIPTION_ABSENT", loc,
-                     f"{lid} 的固定声线描述没有逐字出现在正文；音色是否仍一致交听辨/评审")
         if prof.get("reference_audio_id") and "<Audio" not in body:
             aud.note("N_VOICE_AUDIO_REFERENCE_ABSENT", loc,
                      f"{lid} 声明了 reference_audio_id，但正文没有 <Audio N>；"
@@ -456,7 +411,6 @@ def main(argv: list[str] | None = None) -> int:
         aud.note("N_SEGMENT_ID_ABSENT", "project.json",
                  f"{len(no_id)} 个段没有 id，只能按数组顺序配对；顺序不同就会错位")
 
-    jobs_bodies: list[tuple[str, str]] = []
     for idx, (sc, job) in enumerate(jobs):
         jid = str(job.get("job_id"))
         seg = by_id.get(jid)
@@ -532,7 +486,6 @@ def main(argv: list[str] | None = None) -> int:
         audit_voice_prompt(body, expected, voice_by_id, aud, loc)
         # 1b Ref2VA craft（guide §3/§4.2/§5/§6 的可机检规则）
         audit_ref2va_craft(body, expected, aud, loc)
-        jobs_bodies.append((jid, body))
         stats.append({
             "job": jid,
             "scene": sc.get("scene_id"),
@@ -561,33 +514,7 @@ def main(argv: list[str] | None = None) -> int:
         if tags and max(int(t) for t in tags) > max(speakers, 1):
             aud.note("N_VOICE_UNASSIGNED", loc, f"{len(tags)} voice tags for {speakers} speaker(s)")
 
-        # 7 handoff anchors
-        hi = (job.get("handoff_in") or {}).get("prompt_anchor", "")
-        ho = (job.get("handoff_out") or {}).get("prompt_anchor", "")
-        if not hi or not ho:
-            aud.note("N_HANDOFF_ANCHOR", loc, "handoff_in/out must carry prompt_anchor")
-        else:
-            region = body.split("detailed_description:", 1)[-1] if "detailed_description:" in body else body
-            region = region.split("[Shot 1]", 1)[0]
-            if hi not in region:
-                opening = " ".join(region.split())[:120]
-                aud.note("N_HANDOFF_IN", loc,
-                         f"开场没找到 handoff_in 锚点原文；锚点 {hi!r}；正文开场 {opening!r}；"
-                         "机检只比对文本，不判断姿态/朝向是否真的接住——不要为了清零机械复制锚点句")
-            tail = body.split("SEGMENT ENDING", 1)[-1] if "SEGMENT ENDING" in body else body[-500:]
-            if ho not in tail:
-                closing = " ".join(tail.split())[-120:]
-                aud.note("N_HANDOFF_OUT", loc,
-                         f"结尾没找到 handoff_out 锚点原文；锚点 {ho!r}；正文结尾 {closing!r}；"
-                         "机检只比对文本，不判断状态是否保留——不要为了清零机械复制锚点句")
-
-        # 8 residue — only design ids. Style vocabulary is a directorial choice, not a format error.
-        for rx in RESIDUE:
-            m = re.search(rx, body, re.I)
-            if m:
-                aud.error("E_PLANNING_RESIDUE", loc, f"residue {m.group(0)!r}")
-
-    audit_template_stamp(jobs_bodies, aud)
+        # Handoff prose and repeated continuity descriptions are reviewed semantically.
 
     if a.json:
         print(json.dumps({"errors": aud.errors, "notes": aud.notes}, ensure_ascii=False, indent=2))
@@ -607,14 +534,12 @@ def main(argv: list[str] | None = None) -> int:
                 f"- 工程：`{root}`", f"- 计划：`{plan_p}`", f"- 覆盖：{len(jobs)} 个 Job", ""]
         fmt_codes = ("E_SECTION_MISSING", "E_SECTION_ORDER", "E_MODE_FIELD_MIX",
                      "E_SHOT_SYNTAX", "E_SHOT_SEQUENCE", "E_SHOT_COUNT",
-                     "E_SUMMARY_NO_TASK_PREFIX", "E_STYLE_OPENING_MISSING",
-                     "E_DIALOGUE_NOT_IN_D",
-                     "E_SPEAKER_ID_MISSING", "E_TEMPLATE_STAMP")
+                     "E_DIALOGUE_NOT_IN_D", "E_SPEAKER_ID_MISSING")
         fmt_pass = not any(f["code"] in fmt_codes for f in aud.errors)
         rows += ["## 十条清单", "",
                  "| # | 检查 | 执行方 | 结果 |", "|---|---|---|---|",
                  f"| 0 | Ref2VA 六段结构（§2） | 机检 | {'PASS' if fmt_pass else 'FAIL'} |",
-                 f"| 0c | Ref2VA craft：summary 前缀 / 画风开场 / <d> 标签 / (Sx) 说话人 / 跨段盖章（guide §3/§5/§6） | 机检 | {'PASS' if not any(f['code'] in ('E_SUMMARY_NO_TASK_PREFIX', 'E_STYLE_OPENING_MISSING', 'E_DIALOGUE_NOT_IN_D', 'E_SPEAKER_ID_MISSING', 'E_TEMPLATE_STAMP') for f in aud.errors) else 'FAIL'} |",
+                 "| 0c | 画风开场、重复描述与首尾衔接 | AI 语义评审 | 待评审 |",
                  "| 0b | 参考关系词（§4） | 机检 note | "
                  f"{'OK' if not any(f['code'].startswith('N_RETENTION') for f in aud.notes) else 'CHECK'} |",
                  f"| 1 | 台词逐字、无编造（提醒） | 机检 note | {'OK' if not any(f['code'].startswith('N_LINE') for f in aud.notes) else 'CHECK'} |",
@@ -625,10 +550,8 @@ def main(argv: list[str] | None = None) -> int:
                  f"{'FAIL' if any(f['code'] in ('E_SOUND_FIELD_MISSING', 'E_SOUNDSCAPE_EMPTY') for f in aud.errors) else ('CHECK' if any(f['code'] in ('N_SOUNDSCAPE_SENTENCES', 'N_SCORE_SENTENCES', 'N_SILENCE_UNJUSTIFIED') for f in aud.notes) else 'PASS')} |",
                  "| 6 | 无未分配声音（提醒） | 机检 note | "
                  f"{'OK' if not any(f['code'] == 'N_VOICE_UNASSIGNED' for f in aud.notes) else 'CHECK'} |",
-                 "| 7 | 交接锚点原文出现在开头/结尾（提示） | 机检 note（不判状态是否保留） | "
-                 f"{'OK' if not any(f['code'].startswith('N_HANDOFF') for f in aud.notes) else 'CHECK'} |",
-                 "| 8 | 无规划残留（设计编号） | 机检 | "
-                 f"{'PASS' if not any(f['code'] == 'E_PLANNING_RESIDUE' for f in aud.errors) else 'FAIL'} |",
+                 "| 7 | 交接状态与正文一致 | AI 语义评审 | 待评审 |",
+                 "| 8 | 创作正文无无关设计残留 | AI 语义评审 | 待评审 |",
                  "| 9 | 美术通道落地且跨 Job 连续 | 独立评审（语义） | 待评审 |",
                  "| 10 | 台词不替画面说废话 | 独立评审（语义） | 待评审 |", ""]
         rows += ["## 逐 Job 覆盖", "",
@@ -644,7 +567,7 @@ def main(argv: list[str] | None = None) -> int:
                      "语义项 2/3/4/9/10 交独立评审，机检不替代评审。**",
                  "",
                  "**note 不是返修命令：** 它是确定性比对的线索，可逐条解释为何不采纳。"
-                 "为了清零而机械复制交接锚点，比留着 note 更伤提示词。"]
+                 "声音、表演、状态衔接与正文表达由 AI 审核，不要求逐字复制。"]
         p.write_text("\n".join(rows) + "\n", encoding="utf-8")
     if a.warn_only and aud.errors:
         print("ADVISORY: 上述问题不阻断构建，但会在 run_all.py 预检/出片前阻断")

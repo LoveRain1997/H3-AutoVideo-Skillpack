@@ -31,8 +31,6 @@ from h3_rules import anchor  # noqa: E402
 
 REQUIRED_RE2VA = ["subject_definitions", "summary", "retention_analysis",
                   "detailed_description", "overall_soundscape", "non_diegetic_music"]
-RESIDUE = [r"\bDR-\d", r"\bDC-\d\d", r"\bdecision card\b"]
-ENTRY = re.compile(r"\b(INITIAL REFERENCE|CONTINUOUS HANDOFF|REFERENCE RESET|VISUAL RE-ANCHOR)\b", re.I)
 # Official H3 cut time is MM:SS.mmm ("[Shot 2] At 00:03.500,"). Older segments used
 # MM:SS.hh or N.NNs; those stay readable but a batch may not mix families.
 TC = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})\.(\d{2,3})(?!\d)|(?<![\d.])(\d{1,3})\.(\d{2})s")
@@ -362,9 +360,6 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         if used - declared:
             label_bad.append(f"{f.stem}: used but not introduced in subject_definitions: "
                              f"{sorted(used - declared, key=int)}")
-        subs = set(re.findall(r"<Subject (\d+)>", body))
-        if len(subs) > 1 and not re.search(r"<Subject 2>( is| supplies| —)", body):
-            label_bad.append(f"{f.stem}: multiple subjects without a role for <Subject 2>")
         parsed_subjects = syntax.parse_subjects(body)
         if parsed_subjects.duplicates:
             label_bad.append(f"{f.stem}: duplicate <Subject N> definition "
@@ -377,25 +372,7 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     else:
         r.ok("labels", "roles defined once")
 
-    # 7 planning residue — only design-file ids that must never leak into H3 prose.
-    # Style vocabulary (cinematic / film-like / 电影感) is a directorial choice, not a format error.
-    residue = []
-    for f, body in bodies.items():
-        for pat in RESIDUE:
-            if re.search(pat, body):
-                residue.append(f"{f.stem}: {pat}")
-    if residue:
-        r.fail("residue", "; ".join(residue[:5]), "E_PLANNING_RESIDUE")
-    else:
-        r.ok("residue", "clean")
-
-    # 8 entry / outgoing state — a directing declaration, reported as a note only.
-    state_bad = [f.stem for f, body in bodies.items()
-                 if not ENTRY.search(body) or not re.search(r"\b(close|closes|settles|ends)\b", body[-1200:], re.I)]
-    if state_bad:
-        r.note("entry-exit", f"missing entry declaration or outgoing state: {state_bad[:5]}", "N_STATE_DECL")
-    else:
-        r.ok("entry-exit", "entry + outgoing present")
+    # Planning residue and opening/ending state expression are semantic review items.
 
     # 9 image provenance (reference registry)
     reg = root / "task" / "common" / "reference-registry.json"

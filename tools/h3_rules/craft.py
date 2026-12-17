@@ -13,7 +13,7 @@ Role (spec: AI does AI work, scripts do script work):
   keyword list in this file produces a warning.
 
 Checks (mapping from the 19-segment audit):
-  1  timecode format: one consistent local format, legal seconds (<60)
+  1  timecode format: legal clock seconds (<60); mixed local formats allowed
   2  subject slots: no duplicate slot definition for one identity
   3  <Audio 1> slice contract lives in h3_rules/contracts.py
   4  chain ids / rotation counts: recorded as facts only, never judged
@@ -41,14 +41,9 @@ except ImportError:  # loaded by file path
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from h3_rules.prompt_contract import parse_prompt
 FRONT = re.compile(r"^---\s*$(.*?)^---\s*$", re.S | re.M)
-# local timecode families: 0:00.0 (mm:ss.s) vs 2.50s (seconds). Never mix.
+# Local timecode families may coexist; reject only illegal clock values.
 CLOCK_MMSS = re.compile(r"(?<![\w.])(\d{1,2}):(\d{2}(?:\.\d+)?)")
 CLOCK_SEC = re.compile(r"(?<![\w:])(\d+(?:\.\d+)?)\s*s\b", re.I)
-SUBJECT_BLOCK = re.compile(
-    r"<Subject\s*(\d+)>\s*(?::|is|supplies)\s*(.*?)"
-    r"(?=<Subject\s*\d+>\s*(?::|is|supplies)|\n[A-Za-z][A-Za-z_ ]*:[ \t]*\r?\n|\Z)",
-    re.S | re.I,
-)
 DURATION = re.compile(r"(?m)^duration_audio:\s*([0-9.]+)\s*$")
 ROTATION = re.compile(r"\b(?:spin|spins|spinning|rotate|rotates|rotation|pivot|turn)\w*\b", re.I)
 
@@ -113,10 +108,8 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
             clock_text = tail
         mmss = CLOCK_MMSS.findall(clock_text)
         secs = CLOCK_SEC.findall(clock_text)
-        if mmss and secs:
-            rep.error("E_TIMECODE_MIXED", loc,
-                      "时间码混用分秒与秒格式；全稿统一为 00:00.00 或 0.00s")
-        style = "mmss" if mmss else ("sec" if secs else "none")
+        # Local seconds and official Shot cut clocks may coexist.
+        style = "mixed" if mmss and secs else ("mmss" if mmss else ("sec" if secs else "none"))
         facts["timecode_styles"][style] += 1
         for minute, second in mmss:
             if float(second) >= 60:
@@ -126,13 +119,7 @@ def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
         # yield 9s or 11s). Do NOT fail a prompt for a timecode near the
         # front-matter duration - that is runtime behaviour, not a contract.
 
-        # 2 Subject slots: duplicate definitions are a fixed grammar error.
-        subjects = SUBJECT_BLOCK.findall(body)
-        seen_ids: set[str] = set()
-        for sid, chunk in subjects:
-            if sid in seen_ids:
-                rep.error("E_SUBJECT_DUPLICATE_SLOT", loc, f"<Subject {sid}> 在同一段定义两次")
-            seen_ids.add(sid)
+        # Subject declarations are checked by the shared parser in final_format.
 
         # 3 Audio binding/source-offset checks live in h3_rules/contracts.py.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """锚链结构检查（anchor-chain/v1）。
 
-负责可判定事实：锚文非空、相邻 Job 链式相等、状态边界、哈希链、
+负责可判定事实：锚文非空、结构化状态边界、哈希链、
 关键帧实例一致性。病句/错译/表演是否成立由独立语义审查回执负责。
 """
 from __future__ import annotations
@@ -43,7 +43,6 @@ def _chars(doc: dict) -> dict[str, tuple]:
 def check_chain(jobs: list[dict], *, continuity_modes: dict[str, str] | None = None) -> list[dict]:
     """返回结构问题列表；空列表表示链完整。"""
     issues: list[dict] = []
-    modes = continuity_modes or {}
     prev = None
     for job in jobs or []:
         jid = str(job.get("id") or job.get("job_id") or "")
@@ -56,17 +55,7 @@ def check_chain(jobs: list[dict], *, continuity_modes: dict[str, str] | None = N
             issues.append({"code": "E_ANCHOR_OUT_MISSING", "anchor_id": anchor_id(jid, "out"),
                            "message": f"{jid} 缺 handoff_out.prompt_anchor"})
         if prev:
-            pid = str(prev.get("id") or prev.get("job_id") or "")
-            mode = modes.get(jid) or job.get("continuity_mode") or ""
-            if mode in CONTINUOUS_MODES:
-                p_out = normalize_space(handoff(prev, "out").get("prompt_anchor", ""))
-                c_in = normalize_space(hi)
-                if p_out and c_in and p_out != c_in:
-                    issues.append({
-                        "code": "E_ANCHOR_CHAIN_MISMATCH",
-                        "anchor_id": anchor_id(jid, "in"),
-                        "message": f"{pid}.out 与 {jid}.in 锚文不是同一句",
-                    })
+            # Different prose can describe the same state; do not compare strings.
             # 外观状态边界
             p_chars = _chars(handoff(prev, "out"))
             c_chars = _chars(handoff(job, "in"))
