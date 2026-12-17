@@ -1779,6 +1779,11 @@
             "review_source": {
               "type": "boolean",
               "description": "旧工程兼容字段；不再作为视觉审核门禁。实际源视频、截帧与绑定仍须通过技术检查。"
+            },
+            "require_user_source_confirmation": {
+              "type": "boolean",
+              "default": false,
+              "description": "Only when explicitly requested by the user: require their confirmation of the actual preceding source video before this Job. Never infer it from review_source, runtime_refs or AI visual review."
             }
           }
         }

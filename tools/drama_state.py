@@ -112,6 +112,9 @@ def state_errors(scene):
     for i, job in enumerate(jobs):
         where = f"{sid}/{job['job_id']}"
         mode = job["continuity_mode"]
+        if (job.get("continuity_anchor") or {}).get("require_user_source_confirmation") is True and (
+                i == 0 or mode not in CONTINUOUS):
+            fail(where, "E_USER_SOURCE_CONFIRMATION: requires a preceding continuous Scene Job")
         if i == 0:
             if mode not in {"scene_opening", "time_jump", "location_change"}:
                 fail(where, "E_CONTINUITY_SOURCE: first Job has no preceding Job in this Scene")
@@ -161,6 +164,7 @@ def seam_requirements(plan):
                                      "shot_refs": job["shot_refs"],
                                      "anchor": job.get("continuity_anchor") or {},
                                      "source_review_required": False,
+                                     "user_source_confirmation_required": (job.get("continuity_anchor") or {}).get("require_user_source_confirmation") is True,
                                      "visual_verification": "not_run"}
     return out
 

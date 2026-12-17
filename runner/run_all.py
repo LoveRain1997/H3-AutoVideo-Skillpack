@@ -4374,6 +4374,52 @@ def render_timeline_grid(product: Path, target: Path, points, ff, probe):
     return target
 
 
+def check_user_source_confirmation(sc, rr_doc, state, rr_path):
+    """Opt-in user approval, independent of AI/image review and ordinary refs."""
+    sid = str(sc["id"])
+    req = ((rr_doc or {}).get("segments", {}).get(sid) or {}).get("continuity") or {}
+    compiled = req.get("user_source_confirmation_required") is True
+    plan_path = BASE / "task/drama/drama-plan.json"
+    planned = False
+    source = None
+    if plan_path.is_file():
+        plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+        for scene in plan.get("scenes", []):
+            jobs = scene.get("jobs", [])
+            for idx, job in enumerate(jobs):
+                if str(job.get("job_id")) == sid and (job.get("continuity_anchor") or {}).get("require_user_source_confirmation") is True:
+                    planned = True
+                    source = jobs[idx - 1].get("job_id") if idx else None
+    if not planned and not compiled:
+        return
+    if not planned or not compiled or not source or source != req.get("source_job") or not rr_path:
+        fail(f"{sid}: 用户源视频确认声明与构建清单不一致，请重新构建")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", sid):
+        fail("invalid confirmation target Job ID")
+    item = state.data.get("scene:" + str(source)) or {}
+    product = BASE / str(item.get("file") or "")
+    if item.get("status") != "completed" or not product.is_file():
+        fail(f"{sid}: 用户确认所需源段 {source} 尚未生成")
+    receipt_path = BASE / "review/seams" / f"{sid}.json"
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        confirmation = receipt.get("user_source_confirmation") or {}
+        expected = {"schema": "film-seam/v1", "source_job": source, "target_job": sid,
+                    "source_sha256": sha256_file(product), "plan_sha256": sha256_file(plan_path),
+                    "reference_resolution_sha256": sha256_file(rr_path)}
+        valid = (all(receipt.get(k) == v for k, v in expected.items())
+                 and confirmation.get("status") == "confirmed"
+                 and confirmation.get("source_sha256") == expected["source_sha256"]
+                 and bool(str(confirmation.get("reason") or "").strip()))
+    except (OSError, ValueError, TypeError, AttributeError):
+        valid = False
+    if not valid:
+        fail(f"{sid}: 等待用户明确确认源段 {source}（缺少或已过期的确认回执）。"
+             f"请用 film-review seam --project <项目> --job {sid} 准备证据；"
+             "用户查看实际源视频后，以 --confirm-source <源SHA256> --reason <用户确认依据> 记录，再续跑。"
+             "AI 不得代签；普通段无此要求。")
+
+
 def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
                          run_id: str) -> list[str]:
     """把构建期预留的运行时参考帧占位项物化成真实图片路径。
@@ -5337,6 +5383,7 @@ def main():
         for sc_idx, sc in enumerate(scenes):
             _wait_for_control()
             sid = sc["id"]
+            check_user_source_confirmation(sc, rr_doc, state, _rr_path if _rr else None)
             # 每段把构建期算好的窗口计划交给 CLI；窗口数写进 monitor 的预期值。
             tela_plan = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
             if engine == "tela":

@@ -328,7 +328,7 @@ this segment's camera, framing, lens, light direction or composition.
 - addguide：CF 真正同镜头且实际接线/时长符合原规则，DICI 必需 addguide_chain。
 - text_only：同场新角度、反应镜头可由导演直接选择并写明理由，不必逐段申请风险豁免；同一不中断镜头仅已明确接受软文字约束漂移风险时使用 user_accepted_risk=true。不覆盖用户硬需求，不自动降级，不称精确视觉连续。
 
-依赖真实上一段的 runtime_ref / native_start / addguide 不再需要 AI 视觉验收放行。旧 review_source 字段仅兼容，source_review_required=false；源产物、时长、实际绑定和技术合同仍须检查。Python 截图拼图直接给生成模型，不把图读回 AI；已知错误不得刻意传播，未观察的视觉效果如实未验证。DICI discovery 预览引用，构建核对实际槽；reference-resolution.json 被执行回执绑定。静态绑定不是成片通过。
+依赖真实上一段的 runtime_ref / native_start / addguide 不再需要 AI 视觉验收放行。旧 review_source 字段仅兼容，source_review_required=false；源产物、时长、实际绑定和技术合同仍须检查。Python 截图拼图直接给生成模型，不把图读回 AI；已知错误不得刻意传播，未观察的视觉效果如实未验证。DICI discovery 预览引用，构建核对实际槽；reference-resolution.json 被执行回执绑定。静态绑定不是成片通过。仅用户明确要求时，目标 Job 可声明 continuity_anchor.require_user_source_confirmation=true，使用现有 film-review seam 回执的显式用户确认（见 film-review-policy.md）；默认关闭，旧视觉审核字段不能替代。
 
 示例（S02 换新机位；不自动使用固定 Picture 编号）：
 
