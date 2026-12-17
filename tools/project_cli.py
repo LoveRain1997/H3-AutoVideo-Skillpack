@@ -2268,6 +2268,14 @@ def cmd_task_next(args, project: Path) -> int:
     if plan.get("knowledge_navigation"):
         doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
+    if (stage in ("design", "prompts", "capability")
+            and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION")
+            and not getattr(args, "metadata_only", False)):
+        try:
+            import capability_engine as ce
+            doc["director_opportunities"] = ce.stage_opportunities(plan, project, repo=REPO)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            doc["director_opportunities"] = {"status": "NOT_RUN", "note": str(exc)}
     if stage in ("design", "prompts", "build", "preflight"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
     if doc["action"] == "CONFIRM_ENGINE":
@@ -2303,6 +2311,12 @@ def cmd_task_next(args, project: Path) -> int:
     lines.extend(f"  {item['path']} · {item.get('why', '')}" for item in doc["materials"])
     if doc.get("reference_materials"):
         lines.append(f"  按需原文 {len(doc['reference_materials'])} 项；reading plan / page 查阅")
+    opportunities = doc.get("director_opportunities")
+    if opportunities and not getattr(args, "json", False):
+        lines.append("导演能力导航：" + opportunities["status"] + " — " + opportunities["note"])
+        for group, rows in opportunities.get("groups", {}).items():
+            lines.append("  " + group)
+            lines.extend(f"    {row['id']} · {row['purpose']} · {row['request_state']}" for row in rows)
     if doc.get("decision_context"):
         lines.append("  决策总览 " + doc["decision_context"]["command"])
     lines.extend(f"  {issue['code']} · {issue['reason']} · {issue['action']}" for issue in doc["issues"])

@@ -51,6 +51,7 @@ reading verify --project P --stage design
 
 - task next 默认附阶段原文包（最多 32 KiB 原文，非 JSON 总长度），优先专业执行卡。PARTIAL 必须按同路径和 cursor 续读当前核心资料；长篇专业详情/案例按需用 page --outline 和范围读取，不默认全文注入。plan 给出 current、deferred、on_demand、excluded。--metadata-only 只用于状态查询，不代替阅读。
 - open 默认登记来源并返回同样的有限原文包；--content 保留完整核心正文输出，--metadata-only 只登记不输出正文。按需资料仅绑定来源身份。若 task next 已返回相同 SHA256 的正文，不必重复读；按实际适用原文继续。verify 累计核对，不证明理解或审核。合同版本变化用 `reading open --project P --stage intake --reset` 重登记，不改产物。
+- 专业能力发现：design/prompts/capability 的 task next 附 director_opportunities，从现有能力目录显示路线专业能力、跨域机会及执行候选、依赖与请求范围。先按作品需要比较，再把实际取舍写入原有计划和 DICI；不要求逐项打卡或强制使用。登记不是验证，锁定引擎不因导航变更。
 - 创作知识：先看 task next / reading plan 返回的 knowledge_navigation（也可直接 `knowledge browse`，无需关键词）。从身体、摄影、表演、环境、剪辑与完整案例发现可用技法，再按当前导演问题选读原文；不按风格锁类别，不强制全读或逐库打卡。已知问题用 `knowledge search --library all "动作或摄影机制"` 或指定现有库，动作编号用 `knowledge search --motion C8`。命中只定位，实际采用须回读完整适用原文。不编造来源、字段或知识。Schema 由脚本校验。适用知识按 `references/agent-knowledge-use-protocol.md`，全片设计按 `core/quality/whole-work-first.md`。
 
 | 阅读阶段 | 本阶段任务与边界 |
