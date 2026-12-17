@@ -131,6 +131,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                          "state": "PRESENT", "sha256": digest_bytes(data)})
     cc = root / "task/creative_context.json"
     material_state = "NOT_DECLARED"
+    material_read_plan = []
     if cc.is_file():
         declaration = load_json(cc)
         if declaration.get("schema_version") == "creative-context/v2":
@@ -139,7 +140,16 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             if not resolved.get("ok"):
                 raise ValueError("current material evidence cannot be resolved: " +
                                  "; ".join(str(e.get("message", e.get("code"))) for e in resolved.get("errors", [])[:4]))
+            declarations = {s["source_id"]: s for s in declaration.get("sources", [])}
             for source in sorted(resolved.get("sources", []), key=lambda row: str(row.get("source_id"))):
+                if source.get("source_id") in declarations:
+                    declared = declarations[source["source_id"]]
+                    material_read_plan.append({k: source.get(k) for k in (
+                        "source_id", "path", "kind", "content_class", "availability",
+                        "source_sha256", "total_lines", "required_by_contract")} | {
+                        "role": declared.get("role"), "review_access": "READ_ORIGINAL_TEXT"
+                        if source.get("content_class") == "text" and source.get("availability") == "PRESENT"
+                        else "NOT_TEXT_EVIDENCE"})
                 rows.append({"artifact_id": "declared_material",
                              "source_id": source.get("source_id"), "path": source.get("path"),
                              "availability": source.get("availability"),
@@ -150,7 +160,10 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     payload = {"route": route, "material_state": material_state, "inputs": rows}
     return {**payload, "basis_sha256": digest_bytes(canonical(payload)),
             "prompt_sha256": prompt_set_digest(root),
-            "note": "Freshness snapshot only; matching hashes do not prove G1/G2/G3 were performed."}
+            "material_read_plan": material_read_plan,
+            "note": "Freshness snapshot only; matching hashes do not prove G1/G2/G3 were performed. "
+                    "For source fidelity, read the original applicable text in material_read_plan; "
+                    "a path/hash or derived design is not the original, and binary evidence is not observed media."}
 
 
 def load_json(p: Path):

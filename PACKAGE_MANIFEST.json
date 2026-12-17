@@ -407,8 +407,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 25664,
-      "sha256": "49113e30e408284eb44fb7c724e40031a3e0c0c81af340f534e5361cbf48eea3"
+      "bytes": 26225,
+      "sha256": "b971cf6c774871f5acb4aa28e40f59de46917c9623fda1ec2ee000e33d105c82"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -582,8 +582,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 17416,
-      "sha256": "bb7902ad948bfc740c110c3fc98ebd9a0deffad1443ae1bc1681fda83ac19dff"
+      "bytes": 19440,
+      "sha256": "c577df72ff7c514715f28026a210fb49b1141161dcd2bcd168513f5f51597b39"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 155864,
-      "sha256": "3ab1ebb4c1f95ca3b5e39988e87accc4c4c841b4af87239f6928f4a106c246d4"
+      "bytes": 157915,
+      "sha256": "7caebffd9015a0bc9d7804d63712a4e43bf29827bf03417cf863d3ca3fae6e8a"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2152,8 +2152,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 48265,
-      "sha256": "b2b20cfc53d757a63cf51f2d0baa1e53dca5e4595795c7bd758b66af3e16b942"
+      "bytes": 49275,
+      "sha256": "6be187ab3af53f8a1ec703de845b76cfb45dc0ff1f8878438127c83ca4f5fb4d"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2812,8 +2812,8 @@
     },
     {
       "path": "tools/review_receipt.py",
-      "bytes": 17421,
-      "sha256": "406d69c6f8f50e768d294992556c7b085a3244d2fcc36123e137159bb9a55369"
+      "bytes": 17489,
+      "sha256": "5149f6b97f0f8f31eee09249047fcc3c7ad0594f4ed88939d0c18f443b6f559e"
     },
     {
       "path": "tools/route_validators.py",
