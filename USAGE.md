@@ -1,5 +1,14 @@
 # H3 AutoVideo Skillpack 使用教程
 
+## Windows 桌面预览
+
+如果本机已有 `dist\H3Studio.exe`，双击可浏览已登记工程。也可以点「打开工程」选择含 `project.json` 的目录，或从终端运行 `.\dist\H3Studio.exe --project "D:\视频工程"`。原有 `H3AutoVideo.exe` 仍是命令行启动器。
+
+- 在工程库按名称、路径或引擎搜索。选择分段后，可查看参数目录、来源和已编译的提示词。
+- 点击画幅和像素预算，再点「预览变更」。顶部显示运行预览，估算宽高复用 Runner 的计算。右侧分段参数保留原工程数据。工作流另有尺寸控制、超分或覆盖时，估算值可能与最终成片不同。点「还原」或刷新重新读取原配置。
+- 此版本没有保存或执行按钮。界面使用 Slint 软件渲染，按需调用本地 Python 的 project list、inspect、params show，不启动模型、引擎或常驻 Python 服务。
+- 从源码构建需要 Windows x64、Rust MSVC、Visual Studio C++ 生成工具、Windows SDK 和可运行 Skillpack 的 Python。运行 `powershell.exe -NoProfile -File apps\studio\build.ps1`。首次构建需要下载锁定的 Rust 依赖。EXE 只在本机 dist 生成，仍需仓库和 Python。可用环境变量 `H3_SKILLPACK_ROOT` 指定仓库，`H3_STUDIO_PYTHON` 指定解释器完整路径。
+
 ## 按目标选择入口
 
 下面命令在 Skillpack 根目录执行，`P` 代表工程路径。带空格的路径加双引号。

@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 621,
+  "file_count": 628,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 35618,
-      "sha256": "4699e8e668d714f0065220bd2f2c4835af4113ca3e48343e4cf578e37bce5188"
+      "bytes": 36940,
+      "sha256": "3868e9998ae7dd6a02ea07186571a85d75c5badf0ddc823e574e22f3a6a0b088"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -169,6 +169,41 @@
       "path": "apps/__init__.py",
       "bytes": 73,
       "sha256": "8a65315bc0c1ae624472d6be46d002fc6505d7bdcda3d13b4dceef51a9f8f747"
+    },
+    {
+      "path": "apps/studio/.gitignore",
+      "bytes": 16,
+      "sha256": "bbbc73fb932f0a251502513b59bdc7d700f35aef40d2ca31a7607f6ba529dad3"
+    },
+    {
+      "path": "apps/studio/Cargo.lock",
+      "bytes": 133900,
+      "sha256": "9e51a70aca10b9ee2f4c892acd05fedb01e87a6fff9802c083fe3ef4b1bf549d"
+    },
+    {
+      "path": "apps/studio/Cargo.toml",
+      "bytes": 450,
+      "sha256": "00f2359a3e7c89ea0e31ad4b734cbb4eb67be1ab87aea21ac8e4518d1999d9dd"
+    },
+    {
+      "path": "apps/studio/build.ps1",
+      "bytes": 818,
+      "sha256": "9cd57661a81b1a73a58d403d52d828eed08be55c95509016c4f4623edbd8e26e"
+    },
+    {
+      "path": "apps/studio/src/bridge.rs",
+      "bytes": 8111,
+      "sha256": "8f03606896c8e516edeb59a927bfb53ae8c45181d5f989d2016e65ea52e53042"
+    },
+    {
+      "path": "apps/studio/src/main.rs",
+      "bytes": 12585,
+      "sha256": "adb7354b1f289b39ec33f2bb13c2344de5bc7e0a4f7ec949509a61f32d52c3fd"
+    },
+    {
+      "path": "apps/studio/src/ui.rs",
+      "bytes": 15665,
+      "sha256": "00887d61ee50374e880c030fa5b2252a42369397fbae958109aab52f7ff19d34"
     },
     {
       "path": "assets/architecture-overview.png",
@@ -1392,8 +1427,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 46123,
-      "sha256": "af6909b8e15a06476126805a1cc1087b9283834f94fbb47cbbf04f4b04201a81"
+      "bytes": 47057,
+      "sha256": "08e59dff3f88fb2633efd83b2d8f81591c42a9ba2862944ffc4b6dd666372b19"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -1657,8 +1692,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 119152,
-      "sha256": "3c0383a07397069df0f8b7ae61082be1652a99809be4c1150c630e81cc1734e2"
+      "bytes": 119168,
+      "sha256": "219bd6d8bada3f54a4d7f6ceb8c2dd2ded2bf66520b100acf3abf14a9c0e8b2e"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2372,8 +2407,8 @@
     },
     {
       "path": "tools/describe_generation.py",
-      "bytes": 15935,
-      "sha256": "e823c8fe859b3ea968f6f1c0faf198e679f3b9f67154b662fd3dc58a6a58c1a9"
+      "bytes": 16328,
+      "sha256": "21d4614d28f7cc8563a68eee1300379d183bdb12fae686dc1ea20269b1c1ff15"
     },
     {
       "path": "tools/director_capability_match.py",
