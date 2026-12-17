@@ -41,16 +41,16 @@ Row = tuple  # (id, kind, name, anchor, quote, note)
 HEADERS = {
     "motion-catalog.md": (
         "# 01 MOTION · 动作链库",
-        "基础动作。编号全部是 Rev.1.14 的**原编号**：A 宅舞、B 抖舞、C 古风、D 多人（A1–D22）。"
+        "原始基础链 A 宅舞、B 抖舞、C 古风、D 多人，以及 N 跨舞种原创复合动作。编号用于来源，不限制风格；各族均可跨风格取用。"
         "K 章反推扩展链（{k_range}，已封账）单独一个文件：`motion-catalog.k.md`。"
         "本目录只是索引：使用前必须读原文条目"
-        "（入态 / 分解 / H3 / 来源），并在编排方案里展开十要素——禁止只写「用 C2」。",
+        "（入态 / 分解 / H3 / 来源），并写清实际身体机制——禁止只写编号。",
     ),
     "motion-catalog.k.md": (
         "# 01 MOTION · 动作链库（K 章反推扩展链）",
         "K 章反推扩展链，编号为 Rev.1.14 的**原编号** {k_range}（已封账，存量照常取用）。"
-        "基础动作（A/B/C/D 族）在同目录 `motion-catalog.md`。本目录同样只是索引：使用前必须读原文条目"
-        "（入态 / 分解 / H3 / 来源），并在编排方案里展开十要素。",
+        "基础动作与原创组合（A/B/C/D/N 族）在同目录 `motion-catalog.md`。本目录同样只是索引：使用前必须读原文条目"
+        "（入态 / 分解 / H3 / 来源），并写清实际身体机制。",
     ),
     "hero-catalog.md": (
         "# 02 HERO · Hero 动作与高光组合库",
@@ -87,7 +87,7 @@ HEADERS = {
 COLUMNS = "| 编号 | 类型 | 名称 | 要点 |"
 SEPARATOR = "|---|---|---|---|"
 
-# 小节分组：渲染时按此顺序插入 `## ` 小节标题，agent 只读要的那一族
+# 小节分组：渲染时按此顺序插入 `## ` 小节标题，agent 跨族检索后按需定位条目
 # （先 `grep -n '^## '` 找行号，再按行区间读，不必整表吞）。
 GROUPS: dict[str, list[tuple[str, object]]] = {
     "motion-catalog.md": [
@@ -95,6 +95,7 @@ GROUPS: dict[str, list[tuple[str, object]]] = {
         ("B 抖舞", lambda r: r[0].startswith("B")),
         ("C 古风", lambda r: r[0].startswith("C")),
         ("D 多人", lambda r: r[0].startswith("D")),
+        ("N 跨舞种原创复合动作", lambda r: r[0].startswith("N")),
     ],
     "motion-catalog.k.md": [
         (f"K{n:03d}–K{n + 99}", (lambda lo: (lambda r: r[0].startswith("K") and lo <= int(r[0][1:]) <= lo + 99))(n))
@@ -313,7 +314,7 @@ def item_rows(lines: list[str], anchor: str, prefix: str, label: str) -> list[Ro
 # ---------------------------------------------------------------- catalog builders
 
 def build_motion(lines: list[str]) -> list[Row]:
-    return chain_rows(lines, "ABCD")
+    return chain_rows(lines, "ABCDN")
 
 
 def build_motion_k(lines: list[str]) -> list[Row]:
@@ -472,7 +473,7 @@ def render(name: str, rows: list[Row]) -> str:
            ">",
            "> 本表只是索引：使用前必须回原文读条目（入态 / 分解 / H3 / 来源）。"
            "机器校验用的锚点与逐字引句不在本表，见同目录 `provenance.json`。",
-           "> 按小节读：只读你要的那一族——先 `grep -n '^## '` 找行号，再按行区间读。", ""]
+           "> 按小节定位，不按用户风格词锁族；先跨族检索不同身体机制，采用时回读完整条目。分类与编号不等于动作白名单。", ""]
     groups = GROUPS.get(name)
     if groups:
         for gtitle, pred in groups:

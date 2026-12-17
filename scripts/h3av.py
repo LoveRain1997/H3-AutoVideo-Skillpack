@@ -1180,8 +1180,8 @@ def _collect_text(p: Path, limit: int = 40) -> list[str]:
     return out
 
 
-def _motion_search(terms, limit, neighbors):
-    """Locate canonical passages without opening any user-registered directories."""
+def _motion_search(terms, limit, neighbors, exclude=()):
+    """Cross-family lexical retrieval; no aesthetic ranking or required action quota."""
     import reading_receipt as rr
     source = "references/source-library/dance-motion-chain-h3-Rev1.14.md"
     catalog = read_json(REPO / "dance-quality-system/catalogs/provenance.json")
@@ -1200,33 +1200,67 @@ def _motion_search(terms, limit, neighbors):
     if ranges.keys() != entries.keys():
         raise ValueError("motion catalog and source headings disagree")
     keys = list(ranges)
+    excluded = {k.strip().upper() for k in exclude}
+    if excluded - set(keys):
+        raise ValueError("unknown excluded motion IDs: " + ", ".join(sorted(excluded - set(keys))))
+    queries = list(dict.fromkeys(term.strip().casefold() for term in terms if term.strip()))
+    if not queries:
+        raise ValueError("supply at least one motion ID or movement description")
     hits = []
-    queries = [term.strip().casefold() for term in terms if term.strip()]
     for i, key in enumerate(keys):
         start, end = ranges[key]
         body = b"".join(lines[start-1:end]).decode()
         name = entries[key]["name"]
-        score = 0
+        weights = {}
         for term in queries:
             if re.fullmatch(r"[a-z]\d+", term):
-                score += 10 if key.casefold() == term else 0
+                score = 10 if key.casefold() == term else 0
             elif term in name.casefold():
-                score += 2
+                score = 2
             elif term in body.casefold():
-                score += 1
-        if score:
-            hits.append((-score, i))
+                score = 1
+            else:
+                score = 0
+            if score:
+                weights[term] = score
+        if weights and key not in excluded:
+            hits.append((i, weights))
+    # Exact IDs first. Interleave distinct search concepts; among equally
+    # relevant hits prefer underrepresented source families, not aesthetics.
+    pending = list(hits)
+    chosen = []
+    family_counts = {}
+    term_counts = {term: 0 for term in queries}
+    while pending and len(chosen) < limit:
+        def rank(row):
+            i, weights = row
+            return (-int(any(v == 10 for v in weights.values())),
+                    min(term_counts[t] for t in weights), -sum(weights.values()),
+                    family_counts.get(keys[i][0], 0), i)
+        row = min(pending, key=rank)
+        pending.remove(row)
+        i, weights = row
+        chosen.append(row)
+        family = keys[i][0]
+        family_counts[family] = family_counts.get(family, 0) + 1
+        for term in weights:
+            term_counts[term] += 1
     results = []
-    for _, i in sorted(hits)[:limit]:
+    for i, weights in chosen:
         key = keys[i]
         start, end = ranges[key]
-        results.append({"id": key, "name": entries[key]["name"], "heading_line": start,
+        results.append({"id": key, "name": entries[key]["name"], "family": key[0],
+                        "matched_terms": list(weights), "heading_line": start,
                         "end_line": end, "excerpt": b"".join(lines[start-1:end]).decode()[:320],
                         "related": [k for k in keys[max(i-neighbors, 0):i+neighbors+1]
-                                    if k != key and k[0] == key[0]]})
+                                    if k != key and k[0] == key[0] and k not in excluded]})
     return {"source": source, "sha256": rr._sha(data), "total": len(hits), "results": results,
+            "families_with_hits": sorted({keys[i][0] for i, _ in hits}),
+            "returned_families": family_counts, "matched_term_counts": term_counts,
+            "excluded_ids": sorted(excluded),
+            "retrieval_note": "词面匹配不是风格判定；族别是来源。风格词命中集中时，用当前乐句需要的步伐、换重心、身体线条、动力、方向、层次及动作机制重新跨族检索。related 仅为同族原文邻近条目，不代表最相似。可用 --exclude-motion 暂时避开已经采用的编号以寻找变奏；有意母题回归仍可直接查原编号。",
             "next": "reading page --project P --stage design --path " + source +
-                    " --start HEADING_LINE --end END_LINE" if results else "未命中，请更换编号或检索词"}
+                    " --start HEADING_LINE --end END_LINE" if results else "未命中，请更换动作机制描述或编号"}
 
 
 def _library_search(library, terms, limit):
@@ -1291,7 +1325,7 @@ def cmd_knowledge_search(a) -> int:
         try:
             if not 1 <= a.limit <= 50:
                 raise ValueError("motion limit must be 1..50")
-            print(json.dumps(_motion_search(a.terms, a.limit, a.neighbors), ensure_ascii=False))
+            print(json.dumps(_motion_search(a.terms, a.limit, a.neighbors, getattr(a, "exclude_motion", [])), ensure_ascii=False))
         except (OSError, KeyError, ValueError, TypeError) as exc:
             print(f"motion search: {exc}", file=sys.stderr)
             return 2
@@ -2229,7 +2263,8 @@ def main() -> int:
     knowledge_source.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
     knowledge_source.add_argument("--library", choices=("camera", "performance", "drama", "dance", "continuity"),
                                   help="定位内置专业知识的原文章节，不扫描用户目录")
-    ks.add_argument("--neighbors", type=int, choices=range(4), default=1, help="同章相邻动作数量")
+    ks.add_argument("--neighbors", type=int, choices=range(4), default=1, help="同族原文相邻动作数量（不是相似度）")
+    ks.add_argument("--exclude-motion", action="append", default=[], help="仅 --motion：本次探索暂避已采用的动作 ID，可重复；不是编舞禁止项")
     ksub.add_parser("verify")
 
     tp = sub.add_parser("tela", help="Tela 能力位与依赖（check 只读；setup ensure 可下载官方底模）")

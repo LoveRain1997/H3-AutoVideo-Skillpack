@@ -14,7 +14,7 @@
 
 | 层 | 目录 | 条数 | 内容 | 编号类型 |
 |---|---|---|---|---|
-| 01 MOTION | `catalogs/motion-catalog.md` | 112 | A 宅舞 / B 抖舞 / C 古风 / D 多人（A1–D22）基础动作链；数量由 `build_catalogs.py` 从源库动态解析 | 全部**原编号** |
+| 01 MOTION | `catalogs/motion-catalog.md` | 113 | A 宅舞 / B 抖舞 / C 古风 / D 多人 / N 跨舞种原创复合动作；数量由 `build_catalogs.py` 从源库动态解析 | 全部**原编号** |
 | 01K MOTION（K 章） | `catalogs/motion-catalog.k.md` | 324 | K 章反推扩展链（K1–K324），按 K000–K099 / K100–K199 / K200–K299 / K300–K399 分节 | 全部**原编号** |
 | 02 HERO | `catalogs/hero-catalog.md` | 31 | G0–G5、HERO-01…08（原编号）；各舞种 Hero 清单、Hero Lock 写法、Hero 候选链（别名） | 原编号 + 别名 |
 | 03 CAMERA | `catalogs/camera-catalog.md` | 73 | I.0–I.25 视角物理定义、E1–E10 运镜章（原编号）；E 章逐条纪律与动作→运镜映射 `CAM-Ex-nn`（别名） | 原编号 + 别名 |
@@ -22,7 +22,7 @@
 | 05 TRANSITION | `catalogs/transition-catalog.md` | 23 | 切点与转场（取自 E3 / E6 / E1 / E4 / E7 / E9 / E10 与拼舞模板） | 别名 |
 | 06 ROUTINE | `catalogs/routine-catalog.md` | 98 | 拼舞模板七步、同曲异构纪律五条（别名）；J0–J10、L1–L3、整片档案 D016–D077（原编号）；13 支成品范本（别名） | 原编号 + 别名 |
 
-合计 680 个编号（原编号 558、索引别名 122）。全部由 `build_catalogs.py` 从 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 生成，不手改。
+目录总量由生成器和各表尾部动态统计。全部由 `build_catalogs.py` 从 `references/source-library/dance-motion-chain-h3-Rev1.14.md` 生成，不手改。
 
 **目录文件只放「给人看」的四列**（编号 / 类型 / 名称 / 要点）并按族分节；原文锚点与逐字引句放在 `provenance.json`，由校验器逐条比对。检索目录不必把引句整段读进上下文，校验强度不变。
 
@@ -35,7 +35,7 @@
 - 动作链 `chain` 只接受 motion-catalog 的**原编号**。`HERO-CHAIN-C8`、`HERO-02` 是选型编号，不是可展开的动链。
 - 整片档案里的动作号 `Dxxx-Ayy` **不能作为动作编号**：全文在源仓库 `reports/`，包内不可检索。
 - **库里没有的东西登记缺口，不得发明**：`gaps[]` 写 `layer / need / workaround`。
-- 查编号：`python dance-quality-system/check_composition.py find <关键词> [--catalog motion]`。
+- 查编号：`python dance-quality-system/check_composition.py find <关键词> [--catalog motion]`。创作检索优先 `h3av knowledge search --motion`，跨族查询动作机制；可用 `--exclude-motion N1` 暂避已用动作寻找新方案。分类不限制风格，编号去重不等于身体机制去重。
 
 ## 4. 三个产物
 
