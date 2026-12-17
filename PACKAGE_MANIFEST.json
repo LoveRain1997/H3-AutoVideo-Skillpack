@@ -907,8 +907,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 12714,
-      "sha256": "7ad54a88d7e95253bd6af6642a8319a000df6b402d95f8641cc37f0c400ca230"
+      "bytes": 13034,
+      "sha256": "c85f5dc6eb01a916ceba5a0ac22e3cc78501d454383fee003ef6cb119d7114a7"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 150753,
-      "sha256": "2d9ff90b398d2c14e2102b7fbe005e2be343018f68074da59071f60218f8690e"
+      "bytes": 153688,
+      "sha256": "ddaa7913926177ab845c564de27949bb48c578a0c47833be343c1e12b4f13bf1"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2792,8 +2792,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 154892,
-      "sha256": "d0435049c1bbef7e66ecb4991049c9ad04df94a4f34b3c168e9a1c99e1056c53"
+      "bytes": 155651,
+      "sha256": "aaaf8b0d0aead20fcb3a2de1c6d44cbc0b43c142e5467474cc6fd3fee09ee989"
     },
     {
       "path": "tools/project_workspace.py",

@@ -2369,6 +2369,10 @@ def _emit_task_next(args, doc, lines):
         "commands": {k: commands[k] for k in ("reading_open", "reading_plan", "check", "recheck")
                      if k in commands},
         "section_queries": section_queries,
+        "read_source": commands.get("read_source"),
+        "action_detail": {k: doc[k] for k in ("guide", "status_commands", "note") if k in doc},
+        "decision_commands": {k: commands[k] for k in ("confirm_existing", "first_selection_examples",
+                             "build_after_fix", "preflight_after_fix", "audit_basis") if k in commands},
     }
     # Compact arrays are intentionally emitted on one physical line each in the
     # head, so tools with head_limit=80 see the whole navigation, not half a list.
@@ -2376,7 +2380,8 @@ def _emit_task_next(args, doc, lines):
     section_keys = {
         "recovery": ("recovery_context",),
         "sources": ("stage_context", "materials", "focus_sources", "reference_materials", "commands"),
-        "repair": ("issues", "repair_context", "hints", "advisories"),
+        "repair": ("issues", "repair_context", "hints", "advisories", "guide",
+                   "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands"),
         "capabilities": ("director_opportunities", "decision_context", "knowledge_navigation", "commands"),
         "review": ("semantic_review", "audit_basis_note", "commands"),
     }
@@ -2405,7 +2410,12 @@ def cmd_task_next(args, project: Path) -> int:
     cli = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cli)
     route, source = cli.gate_detect_route(project)
-    doc = {"route": route, "route_source": source, "verified": [], "issues": []}
+    command = f'"{sys.executable}" "{REPO / "scripts/h3av.py"}"'
+    qproject = f'"{project}"'
+    query = f'{command} task next {qproject} --json'
+    if args.scope:
+        query += f" --scope {args.scope}"
+    doc = {"route": route, "route_source": source, "verified": [], "issues": [], "next_query": query}
     if route not in reading.load_contract()["routes"]:
         doc.update(action="ROUTE", stage="intake", guide="skills/intent-router/SKILL.md")
         lines = ["先确认业务路线，见 skills/intent-router/SKILL.md"]
@@ -2429,8 +2439,6 @@ def cmd_task_next(args, project: Path) -> int:
     stop = {"design_only": "design", "prompts": "prompts", "build": "build", "generate": "preflight"}
     doc["delivery_scope"] = scope
     doc["reading_mode"] = "staged"
-    command = f'"{sys.executable}" "{REPO / "scripts/h3av.py"}"'
-    qproject = f'"{project}"'
     doc["next_query"] = f'{command} task next {qproject} --scope {scope} --json'
     active = task_control.active_tasks(project)
     if active:
@@ -2534,13 +2542,14 @@ def cmd_task_next(args, project: Path) -> int:
     doc["commands"] = {
         "reading_plan": f'{command} reading plan --project {qproject} --stage {stage}',
         "reading_open": f'{command} reading open --project {qproject} --stage {stage}',
+        "read_source": f'{command} reading page --project {qproject} --stage {stage} --path "<PATH>" --text --max-lines 60',
         "recheck": doc["next_query"],
     }
     for page in doc.get("stage_context", {}).get("source_pages", []):
         if page.get("next_cursor"):
             page["continue_command"] = (f'{command} reading page --project {qproject} '
                                         f'--stage {stage} --path "{page["path"]}" '
-                                        f'--cursor "{page["next_cursor"]}"')
+                                        f'--cursor "{page["next_cursor"]}" --text --max-lines 60')
     if plan.get("knowledge_navigation"):
         doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
