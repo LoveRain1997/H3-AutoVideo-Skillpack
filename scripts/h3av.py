@@ -2669,7 +2669,7 @@ def main() -> int:
     ra.add_argument("--route", choices=("dance", "drama", "motion_transfer"))
     ra.add_argument("--timeout", type=int, default=600)
     ra.add_argument("--reviewer-command", nargs=argparse.REMAINDER, required=True,
-                    help="明确授权的评审命令，放最后，例如 codex 或 python /path/reviewer.py")
+                    help="仅用户已明确授权的外部评审适配器命令（放最后）；普通任务不需要此命令")
     ra.set_defaults(fn=cmd_review)
     rw = rvsub.add_parser("write", help="写 task/reviews/receipt.json")
     rw.add_argument("--project", default=".")

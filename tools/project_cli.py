@@ -2497,12 +2497,18 @@ def cmd_task_next(args, project: Path) -> int:
             doc["director_opportunities"] = {"status": "NOT_RUN", "note": str(exc)}
     if route in ("dance", "drama", "motion_transfer") and stage in ("prompts", "capability", "build", "preflight"):
         doc["commands"]["audit_basis"] = f'{command} audit-basis --project {qproject}'
-        doc["audit_basis_note"] = "实际独立审核前后核对同一输入快照；设计或提示词改变后重审，不直接刷新哈希。"
-        doc["independent_review"] = {
-            "command": f'{command} review audit --project {qproject} --reviewer-command codex',
-            "alternative": "使用宿主真实独立会话读取当前设计原文和全部适用提示词；未调用则 NOT_RUN。",
-            "note": "示例只在已授权并可用的评审宿主上执行；可替换为明确授权的适配器。"
-                    "评审不改提示词；G1 由主窗口负责，不签发成片回执。"
+        doc["audit_basis_note"] = "当前 AI 实际审核前后核对同一输入快照；设计或提示词改变后重审，不直接刷新哈希。"
+        doc["semantic_review"] = {
+            "default": "SELF_REVIEW",
+            "instruction": "当前主窗口 AI 亲自读取母稿、当前提示词与审计原文，执行 G1/G2/G3，修复并复核；"
+                           "完成实际检查后在现有 prompt-audit.md 如实登记审计方式及结论。",
+            "rules": ["core/quality/prompt-self-audit.md", "core/quality/director-sovereignty.md"],
+            "optional_independent": "仅在当前宿主已提供原生独立会话/审查能力且适用时使用；同一模型也可以。"
+                                    "没有该能力直接由当前 AI 自审，不寻找其他模型或 CLI。",
+            "external_adapter": "仅用户明确选定并授权具体命令时使用可选 review audit；不是正常工作流的依赖。",
+            "note": "不要探测、安装、登录其他 AI，或检查模型缓存、凭据与配置。"
+                    "SELF_REVIEW 可完成生成前语义检查，但不等于独立评审或成片验收。"
+                    "若用户明确要求独立评审而不可用，报告未执行的独立部分，不伪造。"
         }
     if stage in ("design", "prompts", "build", "preflight"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
@@ -2564,6 +2570,9 @@ def cmd_task_next(args, project: Path) -> int:
             lines.extend([f"--- {page['path']} · {page['start_line']}–{page['end_line']} ---", page["text"]])
             if page.get("continue_command"):
                 lines.append("续读：" + page["continue_command"])
+    if doc.get("semantic_review"):
+        lines.append("语义审查：当前 AI 亲自执行 G1/G2/G3；无需外部 AI 或 CLI。")
+        lines.append(doc["semantic_review"]["note"])
     lines.append("重新查询：" + doc["next_query"])
     _attach_recovery(args, project, doc, lines)
     emit(args, doc, lines)

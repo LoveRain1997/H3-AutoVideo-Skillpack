@@ -10,7 +10,7 @@
 
 ## 原生项目入口（P4）
 
-在完整源仓库工作时，Codex/Cursor 使用 AGENTS.md，Claude Code 使用 CLAUDE.md 导入 AGENTS.md，Gemini CLI 使用 GEMINI.md 导入 AGENTS.md。入口只负责启动、恢复和权限边界；根 SKILL.md、task next 和实际合同才是创作及执行权威。没有复制导演知识，没有全局常驻长文。宿主原生指令属于上下文，不是硬性执行门禁。
+在完整源仓库工作时，Codex/Cursor 使用 AGENTS.md，Claude Code 使用 CLAUDE.md 导入 AGENTS.md，Gemini CLI 使用 GEMINI.md 导入 AGENTS.md。入口只负责启动、恢复和权限边界；根 SKILL.md、task next 和实际合同才是创作及执行权威。没有复制导演知识，没有全局常驻长文。宿主原生指令属于上下文，不是硬性执行门禁。当前宿主 AI 自身就是执行者；不要因为 Skill 中出现某宿主名字而寻找、安装、启动或登录其他 AI/CLI，不访问其配置、凭据或缓存。G1/G2/G3 默认当前 AI 自审，已有原生独立能力可增强；外部适配器仅明确授权时调用。
 
 外部工作区（用户工程目录或其已授权上级）可显式建立一份轻量导航桥：
 

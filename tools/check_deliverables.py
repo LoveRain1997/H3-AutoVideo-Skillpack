@@ -608,7 +608,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
 
     结构和当前提示词集合摘要不能证明审核实际发生。v2 另核对阶段来源，
     不要求自填 DONE 台账。
-    语义审核范围、问题、修复和证据由实际独立审核记录承担。
+    语义审核范围、问题、修复和证据由实际审核记录承担；自审不等于独立批准。
     """
     try:
         text = path.read_text(encoding="utf-8")
@@ -697,6 +697,20 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                 res.add("prompt_audit", "STALE",
                         "审计依据 SHA256 differs from current design/material evidence; review affected G1/G2/G3 again",
                         "E_PROMPT_AUDIT_BASIS_MISMATCH", error=True)
+
+    mode = field_value("审计方式")
+    modes = {"SELF_REVIEW", "HOST_INDEPENDENT", "EXTERNAL_EXPLICIT"}
+    if mode and mode.strip().strip("*` ") not in modes:
+        res.add("prompt_audit", "BLOCKED", "unrecognized audit mode; record actual review actor",
+                "E_PROMPT_AUDIT_MODE_UNKNOWN", error=True)
+    else:
+        # Legacy receipts never acquire an independent-review claim by absence.
+        actual_mode = mode.strip().strip("*` ") if mode else "LEGACY_UNCLASSIFIED"
+        res.fact("prompt_audit_mode", actual_mode)
+        if actual_mode in ("SELF_REVIEW", "LEGACY_UNCLASSIFIED"):
+            res.add("prompt_audit", "PRESENT",
+                    f"{actual_mode}: semantic review is not verified independent approval",
+                    "N_PROMPT_AUDIT_INDEPENDENCE_UNVERIFIED")
 
     allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "NOT_RUN", "PARTIAL",
                "UNVERIFIED", "WAIVED"}

@@ -317,6 +317,7 @@ def run_prompt_audit(root, route, command, *, timeout=600):
         "审计对象 SHA256：" + basis["prompt_sha256"],
         "审计依据：当前导演母稿、参考权责与独立审查投喂包",
         "审计依据 SHA256：" + basis["basis_sha256"],
+        "审计方式：EXTERNAL_EXPLICIT",
         "G1 结论：" + g1_status, "G2 结论：" + response["g2_status"], "G3 结论：" + response["g3_status"],
         "评审调用：" + call_id + " (PROCESS_RETURNED; " +
         ("Codex ephemeral" if command == ["codex"] else "external adapter independence declared, not attested") + ")",

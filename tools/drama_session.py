@@ -172,10 +172,14 @@ def main():
     parser.add_argument("--job", required=True)
     parser.add_argument("--contract", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--generator", nargs="+", default=["codex"])
-    parser.add_argument("--reviewer", nargs="+", default=["codex"])
+    parser.add_argument("--generator", nargs="+", help="explicitly authorized experimental generator; no default")
+    parser.add_argument("--reviewer", nargs="+", help="explicitly authorized reviewer; no default")
     parser.add_argument("--video", type=Path)
     args = parser.parse_args()
+    if not args.reviewer or (not args.video and not args.generator):
+        print("NOT_RUN: optional external experiment needs explicitly authorized commands; "
+              "normal Skillpack work is performed by the current AI, without other AI/CLI discovery.", file=sys.stderr)
+        return 3
     try:
         context = prepare(args.plan, args.job, args.contract)
         return run(context, args.out, args.generator, args.reviewer, args.video)

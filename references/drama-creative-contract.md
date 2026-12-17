@@ -14,15 +14,15 @@
 - G8 每个 Job 需有摄影和构图信息。locked 可全程静止。moving 写 start_position、path、trigger_ref、end_position、final_composition。预动写 anticipatory 和 anticipation_reason。可用多段路径。审核主体位置、终点构图与信息揭示是否相符。
 - Beat 数量、镜头数量、镜长、静默时间、停顿占比、运镜复杂度只供理解创作意图。允许静默、快剪、一镜到底和多人同时表演。
 
-## 调用和交付
+## 可选外部适配器实验（非正常创作入口）
 
-AI 从原始资料整理 task/drama/drama_contract.json，字段见 examples/drama/creative-contract.example.json。保留原文及来源、Subject/Picture 权责和技法出处。每个 Job 使用独立输出目录。仓库根运行以下命令，工程根用 PROJECT 表示。
+正常工程由当前主窗口 AI 直接设计、编译、审查与修复，按照 task next 推进；不需要运行 drama_session.py，也不需要外部 AI。以下只供用户明确授权的外部适配器实验，不能作为主窗口写作的替代流程。AI 从原始资料整理 task/drama/drama_contract.json，字段见 examples/drama/creative-contract.example.json。保留原文及来源、Subject/Picture 权责和技法出处。每个 Job 使用独立输出目录。仓库根运行以下命令，工程根用 PROJECT 表示。
 
 ```text
-python tools/drama_session.py PROJECT/task/drama/drama-plan.json --contract PROJECT/task/drama/drama_contract.json --job S01 --out PROJECT/task/generation/S01-r1
+python tools/drama_session.py --help
 ```
 
-默认启动两个独立的 Codex 临时只读会话。也可用 --generator python writer.py 或 --reviewer python reviewer.py 接入宿主。适配器从 stdin 读 UTF-8 JSON，按 role 和 instruction 调用模型，stdout 只返回 JSON。生成返回 prompt，审核返回 items。真实视频完成后沿用原命令和目录，追加 --video 对应片段.mp4 --reviewer python 视频模型适配器.py，适配器须把 video_base64 解码为实际音视频输入。没有视频或可用模型时记录 NOT_RUN。不得从文字推定成片合格。
+不再默认启动任何外部 AI。此实验须由用户明确指定并授权 --generator 与 --reviewer 的具体适配器命令；不指定即 NOT_RUN，不进行搜索、安装或登录。适配器从 stdin 读 UTF-8 JSON，按 role 和 instruction 调用模型，stdout 只返回 JSON。生成返回 prompt，审核返回 items。真实视频完成后沿用原命令和目录，追加 --video 对应片段.mp4 --reviewer python 视频模型适配器.py，适配器须把 video_base64 解码为实际音视频输入。没有视频或可用模型时记录 NOT_RUN。不得从文字推定成片合格。
 
 每项按 review_dimensions 顺序写 dimension、status（PASS / ISSUE / NOT_APPLICABLE）、evidence（Shot、Job、事件或不适用原因，成片加时间码）。ISSUE 加 problem、fix 和 severity。Critical 表示硬要求或事实冲突，Major 表示影响剧情理解或执行，分别报告 blocked 和 rework。Minor 和 Optional 只留建议。模型审核命令返工或失败返回非零。结构检查只验证可计算事实。
 
