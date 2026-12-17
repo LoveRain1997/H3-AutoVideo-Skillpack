@@ -1227,8 +1227,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 300929,
-      "sha256": "59a68f7423b4288dbc5b4eeaf0280501aebcd387fada1829b8c29fb91e2a9748"
+      "bytes": 301850,
+      "sha256": "63c55d54048c2e50679d6e07d97c918db29fbdf784336846e502cd69ec52aee5"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 143396,
-      "sha256": "deb79e7ddbefefc9e58f59bfebdc20c4a83625adbc9fd319033ff75e2789f758"
+      "bytes": 146888,
+      "sha256": "4ef3f528c3ca2ea7dd29c47928f0ff2bd7d5b68c2c32daa807cc777ce65ca2c2"
     },
     {
       "path": "scripts/setup-dev.ps1",

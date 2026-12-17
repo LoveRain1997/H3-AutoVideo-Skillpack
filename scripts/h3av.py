@@ -755,6 +755,65 @@ def cmd_test(a) -> int:
             example = read_json(REPO / "examples/drama/drama-plan.example.json")
             if any(req["source_review_required"] for req in drama_state.seam_requirements(example).values()):
                 raise RuntimeError("AI visual review still required before generation")
+            # Exercise actual confirmation code with local byte fixtures, no vision or GPU.
+            from types import SimpleNamespace
+            import hashlib
+            confirm = runner["check_user_source_confirmation"]
+            snapshot = runner["confirmation_plan_snapshot"]
+            namespace = confirm.__globals__
+            original_base = namespace["BASE"]
+            confirmation_root = scratch / "confirmation"
+            confirmation_root.mkdir()
+            try:
+                namespace["BASE"] = confirmation_root
+                plan_path = confirmation_root / "task/drama/drama-plan.json"
+                plan_path.parent.mkdir(parents=True)
+                plan_path.write_text(json.dumps({"scenes": [{"jobs": [
+                    {"job_id": "S01"}, {"job_id": "S02", "continuity_anchor": {
+                        "require_user_source_confirmation": True}}]}]}), encoding="utf-8")
+                rr_path = confirmation_root / "reference-resolution.json"
+                rr = {"segments": {"S02": {"continuity": {"source_job": "S01",
+                      "user_source_confirmation_required": True}}}}
+                rr_path.write_text(json.dumps(rr), encoding="utf-8")
+                digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+                rr_digest = digest(rr_path)
+                plan_snapshot = snapshot("drama")
+                source = confirmation_root / "source.mp4"
+                source.write_bytes(b"source fixture A")
+                state = SimpleNamespace(data={"scene:S01": {
+                    "status": "completed", "file": "source.mp4"}})
+                target = {"id": "S02"}
+                confirm(target, {}, state, None, None, snapshot("dance"))
+                def rejected():
+                    try:
+                        confirm(target, rr, state, rr_path, rr_digest, plan_snapshot)
+                    except RuntimeError:
+                        return
+                    raise RuntimeError("user confirmation invalid state accepted")
+                rejected()
+                receipt = confirmation_root / "review/seams/S02.json"
+                receipt.parent.mkdir(parents=True)
+                evidence = {"schema": "film-seam/v1", "source_job": "S01",
+                    "target_job": "S02", "source_sha256": digest(source),
+                    "plan_sha256": digest(plan_path), "reference_resolution_sha256": rr_digest,
+                    "source_verdict": "accepted"}
+                receipt.write_text(json.dumps(evidence), encoding="utf-8")
+                rejected()
+                evidence["user_source_confirmation"] = {"status": "confirmed",
+                    "source_sha256": digest(source), "reason": "synthetic test fixture"}
+                receipt.write_text(json.dumps(evidence), encoding="utf-8")
+                confirm(target, rr, state, rr_path, rr_digest, plan_snapshot)
+                source.write_bytes(b"source fixture B")
+                rejected()
+                source.write_bytes(b"source fixture A")
+                rr_path.write_text(json.dumps(rr) + " ", encoding="utf-8")
+                rejected()
+                rr_path.write_text(json.dumps(rr), encoding="utf-8")
+                plan_path.write_text(plan_path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+                rejected()
+            finally:
+                namespace["BASE"] = original_base
+            print("OK explicit user confirmation, stale evidence and route isolation")
             ff, probe = shutil.which("ffmpeg"), shutil.which("ffprobe")
             if ff and probe:
                 renderer = runner["render_timeline_grid"]
