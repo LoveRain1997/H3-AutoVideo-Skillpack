@@ -700,25 +700,16 @@ def evaluate(project: Path, target: str, required: tuple[str, ...] = DEFAULT_REQ
 
 # ---------------------------------------------------------------- 执行层守卫
 def project_engine(project: Path) -> str:
-    """工程当前用于执行生成的引擎。与 engine_views 的判定保持一致。
-
-    顺序：project.json（build 写出的执行配置）→ task/build-config.json（编译源）
-    → comfyui（历史缺省）。判不出来时按 comfyui 处理：在 retired 策略下这是
-    保守方向（宁可拒绝也不放行一个来历不明的引擎）。
-    """
-    pj = read_json(project / "project.json") or {}
-    engine = str(pj.get("engine") or "").strip().lower()
-    if engine in ENGINES:
-        return engine
-    cfg = read_json(project / "task" / "build-config.json") or {}
-    engine = str(cfg.get("engine") or "").strip().lower()
-    if engine in ENGINES:
-        return engine
-    return "comfyui"
+    """Policy queries do not invent a default engine for missing declarations."""
+    import engine_lock
+    report = engine_lock.inspect_sources(
+        project=project / "project.json",
+        build_config=project / "task/build-config.json",
+        creative_context=project / "task/creative_context.json")
+    return report["engine"] or "unknown"
 
 
-def enforce(project: Path, *, allow_legacy: bool = False,
-            engine: str | None = None) -> dict:
+def enforce(project: Path, *, engine: str | None = None) -> dict:
     """执行许可守卫：engine-policy 说这个引擎现在还能不能干活。
 
     这是「退役」产生实际约束的地方。没有它，retired 只是文档状态，
@@ -728,10 +719,10 @@ def enforce(project: Path, *, allow_legacy: bool = False,
     工程声明与本次执行可能不同）；不传则看工程配置。
 
     判定顺序（不允许任何一条短路成放行）：
-      1. 没有 engine-policy.json        → 历史工程按 parallel 放行（兼容）
+      1. 没有 engine-policy.json        → 未声明额外退役策略，按 parallel 放行
       2. 有文件但解析失败/合同不合法    → 拒绝，E_ENGINE_POLICY_INVALID
       3. stage=parallel                 → 放行
-      4. stage=converge                 → 只放行 default_engine（--allow-legacy-engine 例外）
+      4. stage=converge                 → 只放行 default_engine
       5. stage=retired                  → 退役引擎拒绝，其余放行
     """
     engine = (engine or "").strip().lower()
@@ -739,7 +730,7 @@ def enforce(project: Path, *, allow_legacy: bool = False,
         engine = project_engine(project)
     pol = read_policy(project)
     if not pol["present"]:
-        # 没有策略文件的历史工程按 parallel 处理：不改变既有行为。
+        # 未声明额外退役策略按 parallel 处理；引擎锁仍由执行合同独立检查。
         return {"allowed": True, "stage": "parallel", "engine": engine,
                 "code": "", "reason": "未声明 engine-policy，按 parallel 放行",
                 "action": "", "policy_errors": []}
@@ -748,13 +739,18 @@ def enforce(project: Path, *, allow_legacy: bool = False,
         return {"allowed": False, "stage": "invalid", "engine": engine,
                 "code": "E_ENGINE_POLICY_INVALID",
                 "reason": "engine-policy.json 存在但不可用：" + "；".join(pol["errors"][:4]),
-                "action": ("修好或删除 engine-policy.json；损坏的策略不会被当成 parallel 放行。"
+                "action": ("修好 engine-policy.json；损坏的策略不会被当成 parallel 放行。"
                            "若策略已不可信，可用 engines retire stage --to parallel --rollback "
                            "--reason ... 重建一份 parallel 策略"),
                 "policy_errors": list(pol["errors"])}
 
     policy = pol["doc"]
     stage = policy.get("stage") or "parallel"
+    if engine not in ENGINES and stage != "parallel":
+        return {"allowed": False, "stage": stage, "engine": engine,
+                "code": "E_ENGINE_UNRESOLVED",
+                "reason": "无法确定实际引擎，不能证明符合收敛或退役策略",
+                "action": "核对当前工程的原引擎声明和锁；不要以默认引擎代替"}
     default = policy.get("default_engine") or "tela"
     retired = policy.get("retired_engines") or []
 
@@ -766,22 +762,18 @@ def enforce(project: Path, *, allow_legacy: bool = False,
         if engine == default:
             return {"allowed": True, "stage": stage, "engine": engine,
                     "code": "", "reason": f"{engine} 是默认引擎", "action": ""}
-        if allow_legacy:
-            return {"allowed": True, "stage": stage, "engine": engine,
-                    "code": "N_LEGACY_ENGINE_ALLOWED",
-                    "reason": f"{engine} 已不接新活，本次按显式放行继续旧工程", "action": ""}
         return {"allowed": False, "stage": stage, "engine": engine,
                 "code": "E_ENGINE_NOT_PRIMARY",
                 "reason": f"工程处于 converge 阶段，执行引擎 {engine} 不再接新活（默认 {default}）",
-                "action": (f"改用默认引擎 {default}；仅当确需继续既有旧工程时加 --allow-legacy-engine；"
-                           "或回退策略 engines retire stage --to parallel --rollback --reason ...")}
+                "action": (f"按用户确认新建采用 {default} 的工程；不得切换已锁定引擎。"
+                           "若确需恢复双引擎策略，显式回退策略并提供理由。")}
 
     # retired：退役引擎没有任何执行后门，只有回退策略才能恢复
     if engine in retired:
         return {"allowed": False, "stage": stage, "engine": engine,
                 "code": "E_ENGINE_RETIRED",
                 "reason": f"执行引擎 {engine} 已退役（retired_engines），不再执行任何生成",
-                "action": ("改用默认引擎；确需恢复执行入口，执行 "
+                "action": ("新建采用允许引擎的工程；确需恢复执行入口，执行 "
                            "engines retire stage --to converge --rollback --reason ...")}
     return {"allowed": True, "stage": stage, "engine": engine,
             "code": "", "reason": f"{engine} 未退役", "action": ""}

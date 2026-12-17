@@ -71,8 +71,9 @@ Python 的最低版本与兼容范围请以 `python scripts/h3av.py compat` 的�
 
 ```text
 请使用当前目录中的 H3 AutoVideo Skillpack 完成本次任务。
-先完整读取 AGENT_START_HERE.md，按 intent-router 识别任务，
-再读取对应 Skill、所需知识库和我的素材。
+先读取根 SKILL.md，按 intent-router 判断交付目标。
+已有工程先 inspect；按 task next、reading plan/page 获取当前阶段与专业原文，
+完整理解本次作品和素材，不默认全文加载整个路线知识库。
 只询问真正影响创作结果、执行授权或必要确认的问题，
 技术实现、工作流分析和工程配置由你负责。
 ```
@@ -80,7 +81,7 @@ Python 的最低版本与兼容范围请以 `python scripts/h3av.py compat` 的�
 | AI 宿主 | 使用方法 |
 | --- | --- |
 | Codex / Claude Code / Cursor 等 | 打开或授权访问完整仓库，使用上面的启动指令；按宿主能力启用终端及文件访问 |
-| DeepSeek Harness（DSH） | 可选运行根目录 `install_dsh_skill.bat`（Windows）或 `bash install_dsh_skill.sh`（Shell），重启 DSH；安装的是 Skill 文档，仍需保留完整源仓库 |
+| DeepSeek Harness（DSH） | 可选运行根目录 `install_dsh_skill.bat`（Windows）或 `bash install_dsh_skill.sh`（Shell），重启 DSH；安装核心卡片和子 Skill references，仍需保留完整源仓库；遇到冲突保留原文件并返回失败，核对旧副本后重装 |
 | 普通聊天 AI | 提供所需规则与素材，只进行其实际能完成的分析或创作；本地执行由另一个具备权限的环境负责 |
 
 宿主专用 Hook 属于可选增强，不是 Skillpack 的必需组件。详见 [宿主适配说明](references/HOST_ADAPTERS.md)。
@@ -246,7 +247,7 @@ flowchart TD
     D --> K[Galgame 独立运行链]
 ```
 
-不同路线并不机械套用同一套流程。故事开发可以只交故事包，图片分析可以只交分析结果，Galgame 不经过视频 Runner；上图是主要职责的关系示意，不是固定的逐阶段调用顺序。完整规则以 [AGENT_START_HERE.md](AGENT_START_HERE.md) 为准。
+不同路线并不机械套用同一套流程。故事开发可以只交故事包，图片分析可以只交分析结果，Galgame 不经过视频 Runner；上图是主要职责的关系示意，不是固定的逐阶段调用顺序。完整规则以 [SKILL.md](SKILL.md) 与现有阶段合同为准。
 
 ### 核心设计原则
 
@@ -382,14 +383,14 @@ H3 仍是生成式模型，提示词和参考素材不能保证逐帧完全一�
 | 新手 | [ComfyUI 安装指南](COMFYUI_SETUP_GUIDE.md) / [Tela 安装指南](TELA_SETUP_GUIDE.md) | 准备实际生成环境 |
 | 用户 | [操作教程](USAGE.md) / [故障排查](TROUBLESHOOTING.md) | 工程运行、续跑与排错参考 |
 | 用户 | [Galgame 指南](GALGAME_MODE.md) / [图片能力](IMAGE_GEN.md) | 独立视觉小说与图片资产 |
-| AI Agent | [AGENT_START_HERE.md](AGENT_START_HERE.md) | 必须先读取的任务入口与规则索引 |
+| AI Agent | [SKILL.md](SKILL.md) | 唯一启动入口；AGENT_START_HERE.md 仅兼容跳转 |
 | AI Agent | [SKILL.md](SKILL.md) / [skills/](skills/) | 总入口能力说明及专业 Skill |
 | 开发者 | [能力抽象](core/abstraction/README.md) | 导演能力需求与执行实现的接口 |
 | 开发者 | [质量系统](core/quality/README.md) / [评审政策](REVIEW_POLICY.md) | 合同、审计和检查边界 |
 | 开发者 | [工程生命周期](PROJECT_WORKSPACE.md) / [交付合同](EXPECTED_OUTPUT.md) | 目录、产物及工程行为 |
 | 开发者 | [术语表](TERMINOLOGY.md) / [示例工程](examples/) | 术语和配置参考（示例不等同于真实可用工作流） |
 
-> 部分配套文档可能包含历史流程。涉及引擎选择、工作流映射、执行入口或能力状态时，以当前代码、`AGENT_START_HERE.md` 和对应规则为准，不使用旧示例覆盖当前工程事实。
+> 部分配套文档可能包含历史流程。涉及引擎选择、工作流映射、执行入口或能力状态时，以当前代码、根 `SKILL.md` 和对应权威规则为准，不使用旧示例覆盖当前工程事实。
 
 ## 项目结构
 
@@ -414,7 +415,7 @@ H3-AutoVideo-Skillpack/
 ├── runner/                # 视频执行与产物管理
 ├── galgame_launcher.py    # Galgame 独立运行入口
 ├── examples/              # 示例与参考配置
-└── tests/                 # 自动化测试
+└── tests/cases.json        # 可选独立 Agent 行为评估案例（非自动测试）
 ```
 
 </details>
@@ -428,14 +429,24 @@ git pull --ff-only
 python scripts/h3av.py doctor
 ```
 
-使用 DSH 安装脚本的用户更新后可重新运行对应安装脚本，并重启宿主。更新前建议备份正在使用的工程；旧工程是否需要迁移取决于版本及合同变化。
+### 0.30.0：渐进式 Agent 架构重构
+
+本版以根 SKILL.md 和 task next 为唯一创作引导，专业原文按阶段/问题读取；实际执行仍按逐 Job DICI 和真实工作流合同。只做设计、提示词不需安装引擎。旧全文阅读回执、旧引擎锁、切换引擎入口和全量 pytest 已退役。
+
+**升级已有安装：** 先备份工程和用户修改，停止活动任务。Git 用户更新完整仓库，ZIP 用户换完整解压目录。DSH 用户执行 `python scripts/h3av.py install-dsh`（或原 bat/sh）；若报告冲突，核对后把冲突的旧宿主副本移到 skills 目录之外的备份，再运行安装，重启宿主。安装不会覆盖已有修改；源仓库始终是权威。
+
+**继续旧工程：** 先运行 `inspect --project P`、`task next P --json`，检查交付范围、当前引擎和真实产物。阶段来源失效时用 `reading open --project P --stage intake --reset` 重登记，再按 task next 推进。保留原导演母稿、素材、提示词和旧成片；旧 engine-lock/v1 不可自动升级或伪造，不能更换原引擎。如无法恢复符合当前合同的锁，备份原工程并另建同引擎工程，复用经核实的创作素材与设计。执行前重新 discovery / resolve / decisions-check，并重新编译受影响的产物；旧回执不代表新版可执行。详见 [USAGE.md](USAGE.md)。
+
+本版仍需真实 Agent 行为和两种引擎实际生成验收；离线冒烟不是最终验收。
 
 遇到问题请提交 [GitHub Issue](https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/issues)，附上 Skillpack 版本、AI 宿主、操作系统、GPU、引擎版本、出错阶段、复现步骤及必要日志。不要上传 API Key、私人素材或包含敏感信息的完整配置。
 
-开发者可从 `python tools/test_impact.py` 查看与改动相关的建议测试。真实生成验证需要对应环境，静态测试通过不代表已经完成真实出片验证。
+开发者只需执行 `python scripts/h3av.py test` 做轻量离线 CLI 冒烟。旧全量 pytest、测试影响映射及专用测试素材已退役。实际工程仍用 `task next`、`check`、能力解析与执行预检验证；独立 AI 行为和真实生成须另外验收。冒烟通过不是最终验收。
 
 ---
 
 **H3 AutoVideo Skillpack** · AI 创作设计与工程执行的连接层。
 
 相关项目：[ComfyUI](https://github.com/Comfy-Org/ComfyUI) · [Tela](https://github.com/sfumato-ai/tela)。本项目不代表上述项目的官方发行版；模型、素材与第三方组件遵循各自的授权条件。
+
+已有活动任务时 `task next` 先提示检查实际 task status；仅创作而尚未选引擎的工程，扩大交付范围须用户确认，首次锁定可用 `project engine confirm P --engine comfyui` 或 `--engine tela`。已选引擎不可改选。`project create --force` 仅允许已有素材的非空目录，不覆盖预留工程文件。

@@ -105,6 +105,8 @@ CF_NODE_PARAMS = {
                    ("weight_dtype", "权重精度", False, "model")],
     "LoraLoaderModelOnly": [("lora_name", "LoRA", True, "lora"),
                             ("strength_model", "LoRA 强度(model)", False, "lora")],
+    "LoraLoaderBypassModelOnly": [("lora_name", "LoRA", True, "lora"),
+                            ("strength_model", "LoRA 强度(model)", False, "lora")],
     "LoraLoader": [("lora_name", "LoRA", True, "lora"),
                    ("strength_model", "LoRA 强度(model)", False, "lora"),
                    ("strength_clip", "LoRA 强度(clip)", False, "lora")],

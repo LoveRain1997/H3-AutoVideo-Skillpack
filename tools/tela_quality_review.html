@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tela · 原片盲比</title>
+<style>
+*{box-sizing:border-box}body{background:#101516;color:#edf3ed;margin:0;font:15px/1.5 system-ui,"Microsoft Yahei",sans-serif}
+main{max-width:1600px;margin:auto;padding:2vh 3vw}header,nav,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:22px;margin:0 auto 0 0;font-weight:550}small{color:#f8cb84;font-size:14px}
+section{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px auto}
+article{position:relative;background:#070909;border-radius:10px;overflow:hidden}
+b{position:absolute;top:10px;left:10px;padding:2px 10px;background:#121d20db;color:#96f5dc;border-radius:6px;pointer-events:none}
+video{display:block;width:100%;height:min(57vh,42vw);object-fit:contain;cursor:zoom-in}
+dialog{background:#101516;color:white;max-width:96vw;border:1px solid #475652;border-radius:12px}dialog::backdrop{background:#000b}
+canvas{display:block}#window{max-width:85vw;max-height:72vh;overflow:auto;margin-top:10px}
+button,select{background:#253130;border:1px solid #44534e;border-radius:7px;padding:8px 14px;color:white;font:inherit;cursor:pointer}
+button:hover,button:focus-visible,select:hover{border-color:#8eeecb}#play{background:#a1f3d5;color:#112820;font-weight:bold}
+input{accent-color:#a1f3d5;flex:1;min-width:140px}output{font-variant-numeric:tabular-nums;color:#a1f3d5}
+p{color:#b0c1bd;font-size:14px} .line{margin:15px 0}
+@media(max-width:760px){section{grid-template-columns:1fr 1fr}video{height:34vh}button,select{padding:6px;font-size:13px}}
+</style>
+<main>
+<header><h1>Tela　/　四组原片盲比</h1><small>{{status}}</small></header>
+<section></section>
+<nav><button id="play">循环播放 1 秒</button><button id="full">播放全段</button>
+<button id="prev">上一帧</button><button id="next">下一帧</button>
+<select aria-label="选择监听音轨" id="sound"><option value="">静音</option><option>A</option><option>B</option><option>C</option><option>D</option></select>
+<output id="status">载入中</output></nav>
+<div class="line"><span>定位</span><input type="range" aria-label="帧位置" id="seek" min="0" max="55" value="0">
+<button data-f="0">开头</button><button data-f="14">¼</button><button data-f="28">½</button><button data-f="42">¾</button><button data-f="55">末帧</button></div>
+<p>拖到动作起点，循环比较连续 24 帧。末尾不足一秒时从第 33 帧开始。点击画面检查原始像素与放大纹理，左右方向键逐帧查看。</p>
+<p>先记下身份、服装、背景、面部、手部、动作、闪烁、轮廓漂移和音画同步的具体差异，再打开 report.json 查看分组。短样片不能代替正式段评审。</p>
+</main>
+<dialog><nav><strong></strong><button id="scale">放大至 200%</button><button id="close">关闭</button></nav><div id="window"><canvas></canvas></div></dialog>
+<script>
+const $=s=>document.querySelector(s),seek=$('#seek'),play=$('#play'),box=$('dialog'),fps=24
+let running=false,start=0,end=56,loop=false,tick=0,active
+const clips=Array.from('ABCD',id=>{
+ const item=document.createElement('article'),v=document.createElement('video')
+ v.muted=true;v.preload='auto';v.playsInline=true;v.src=id+'.mp4';v.dataset.label=id
+ v.onclick=()=>zoom(v);v.onerror=()=>$('#status').textContent='无法读取 '+id+'，请保留同目录 MP4 并用支持 H.264 的浏览器打开'
+ item.append(v);const tag=document.createElement('b');tag.textContent=id;item.append(tag);$('section').append(item);return v
+})
+function show(f){seek.value=f;$('#status').textContent='第 '+(f+1)+' / 56 帧 · '+(f/fps).toFixed(3)+' 秒'}
+function pause(){running=false;cancelAnimationFrame(tick);clips.forEach(v=>v.pause());play.textContent='循环播放 1 秒'}
+function jump(f){f=Math.max(0,Math.min(55,f));clips.forEach(v=>v.currentTime=(f+.1)/fps);show(f)}
+function go(f){pause();jump(f)}
+function update(){
+ if(!running)return
+ const t=clips[0].currentTime
+ if(t>=end/fps || clips[0].ended){if(!loop){go(55);return}jump(start);clips.forEach(v=>v.play())}
+ else{show(Math.min(55,Math.floor(t*fps)));for(const v of clips.slice(1))if(!v.seeking&&Math.abs(v.currentTime-t)>1/fps)v.currentTime=t}
+ tick=requestAnimationFrame(update)
+}
+function begin(repeat){
+ if(running&&repeat){pause();return}
+ pause();loop=repeat;start=loop?Math.min(+seek.value,32):0;end=loop?start+24:56;jump(start)
+ running=true;play.textContent='暂停';Promise.all(clips.map(v=>v.play())).catch(e=>{if(e.name!=='AbortError'){pause();$('#status').textContent='播放失败，请检查浏览器解码支持'}});update()
+}
+play.onclick=()=>begin(true);$('#full').onclick=()=>begin(false)
+seek.oninput=()=>go(+seek.value);$('#prev').onclick=()=>go(+seek.value-1);$('#next').onclick=()=>go(+seek.value+1)
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>go(+b.dataset.f))
+$('#sound').onchange=e=>clips.forEach(v=>v.muted=e.target.value!==v.dataset.label)
+document.onkeydown=e=>{if(box.open||e.target.matches('input,select'))return;if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();go(+seek.value+(e.key==='ArrowRight'?1:-1))}}
+function zoom(v){
+ if(v.readyState<2)return;pause();active=v;const c=$('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0)
+ $('strong').textContent=v.dataset.label+' · 原始像素';c.style.width=c.width+'px';$('#scale').textContent='放大至 200%';box.showModal()
+}
+$('#scale').onclick=()=>{const c=$('canvas'),large=c.style.width===c.width+'px';c.style.width=c.width*(large?2:1)+'px';$('#scale').textContent=large?'还原 100%':'放大至 200%';$('strong').textContent=active.dataset.label+(large?' · 200%':' · 原始像素')}
+$('#close').onclick=()=>box.close()
+Promise.all(clips.map(v=>v.readyState>=2?null:new Promise(resolve=>v.addEventListener('loadeddata',resolve,{once:true})))).then(()=>show(0))
+</script></html>

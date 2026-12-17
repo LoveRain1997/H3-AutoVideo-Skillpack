@@ -1,0 +1,67 @@
+# 短剧导演 — dramatic-design
+
+> 原章节号保留，跨章节查 [核心入口](../SKILL.md)。原文内未加链接的相对路径按原 SKILL.md 所在目录或仓库根解释。默认交付文字导演计划；用户启用 IMAGE_GEN.md 时允许独立预演，预演不替代计划或批准。创作确认与生成授权分开。
+
+## 5. 导演计划：你要回答的问题
+
+每个阶段有输入与完成条件；评审发现问题就回到对应上游阶段。
+
+**开工前检查上游故事包**：先确认 `story/00-package.md` 存在，或用户提供了完整剧本/故事包。只有一句话、人物设定或角色图时，不得直接进入故事世界建模；先退回 `story-developer` 完成故事方向、人物关系、冲突、信息差与剧本。故事包里的 `user_confirmation: not_obtained` 不是阻断条件，但必须在导演计划中保留其假设与未解决风险，不能把它改写成用户已确认。
+
+**故事世界建模**（写入 `story_model`）：每个角色——外在目标/深层需求恐惧/当前策略/底线/知识状态（knows-believes-hides-unknown）/关系状态；每场——进入状态、因果链（`EV-*`：cause→action→consequence）、关键刺激与反应。完成条件：主要角色的行为能解释为目标和策略的结果。
+
+**观众认知建模**（写入每场 `audience_state`）：观众此刻知道什么/怀疑什么/不该知道什么/注意力应落点；`reveal_plan` 记录每条关键信息的计划揭示点与**不得提前暴露**的边界。完成条件：揭示次序有依据。
+
+**导演命题**：每场先写一句可验证的命题（`directorial_thesis`）：观众先注意到什么、何时意识到什么、最终如何重新理解人物。允许朴素方案——**固定机位、静默、慢节奏不是缺陷**；不为“有创意”强行加运动、前景、光效。
+
+**全片判断**：在命题之前先读 `references/film-directing-knowledge/DIRECTING.md`，用 Spine、戏剧块、支点、类型合同、视点与封闭/开放形式作出选择；能落进 `directorial_thesis` 的可选字段（`spine` / `type_contract` / `point_of_view` / `form` / `fulcrum`）就落，不另建导演 JSON。类型合同决定视觉与节奏基准，不是海报上的标签。
+
+**作品形态与故事引擎**（写入 `episode_engine`）：先判作品形态（竖屏连续 / 横屏 / 单集短篇 / 多集 / 改编 / 原创），画幅、单集时长、集数、叙事节奏、单 Job 容量是五个不同参数。单集按 开场建立期待 → 人物行动 → 升级改变观众理解 → 情绪兑现 → 集尾改变下一步期待 来设计；分清信息悬念、行动悬念、情绪悬念三种钩子；用 `expectation_ledger` 追踪承诺过的期待有没有回收，不要求每集一次反转。多集项目把整部剧的故事引擎（戏剧前提、主角驱动力、对抗机制、人物弧、长期悬念、线索账本、关系变化）写成一份独立文件，用 `series_context_ref` 记录路径和哈希，每集不复制正文。
+
+**场景事件链**：关键转折按 刺激 → 意图 → 策略 → 可见行为 → 对手反应 → 关系变化 → 观众认知 推导。人物可以通过沉默、回避、微小反应和行动策略产生强烈戏剧效果，不靠一直大喊或快速动作。
+
+**时间轴分析（写在 Shot 与 Job 之前，六步）**：① 剧情时间预算——每场起止、Beat 的触发/行动/反应/结果、动作与对白所需的真实时间、停顿与沉默；不按字数机械配秒。② 人物表演时间轴——每个人物每一刻在做什么、看哪里、是否在聆听，允许并行。③ 对白与声音时间轴——逐句标说话者、画面内外、声源方向、是否需要口型、是否重叠、是否在窗口末尾被截断。④ 摄影机时间轴——机位与运动挂在同一事件坐标上，写清触发点。⑤ 音画联合时间轴——每个声音绑定触发它的动作，声床、非语言人声、画内音乐、观众配乐各有进出。⑥ 冲突检查——台词是否被切碎、聆听时是否已切走、声画是否提前/滞后、环境声是否无故中断、动作是否做得完。方法原文与判据见 `references/short-drama-directing.md` §5.5。
+
+**协同设计**：每个 Shot 回答——观众看谁、哪些事实必须可见/必须暂不暴露、演员的可见动作与状态变化、摄影机立场（objective/subjective/hybrid 及理由）、是否移动/为何此刻移动、构图与信息关系、切点带来什么新信息、**这一镜的声音提供什么（对白方式、音效触发、声源方位、与上一镜的声音交接）**。结构字段见 `schemas/drama-plan-v2.schema.json`。
+
+**声音设计是导演的一等信息（没有后期配音）**：对白、旁白、画外音、呼吸、环境声、动作音效、画内音乐与观众配乐全部由 H3 在生成时完成，不安排后期配音。每个发声角色建一份 `voice_profiles`（声线跨 Job 稳定）：同一角色同一语言只有一个 `base`；年龄/伪装/设备用有 `scope` 的 `variant`；跨语言可共享 `voice_family_id`。固定 `voice_description` 在每个独立 Job 逐字复用，`description_hash` 由 `tools/voice_profile_hash.py` 生成；情绪只写 `delivery`，不改基础音色。`<Audio N>` 只作音色参考时写 `reference` 并绑定目标 `(Sx)`，不得把参考音频的原台词或整轨当成本段内容；模板没有音频槽位时不得假装已注入。每条台词声明 `vocal_mode`（on_screen_dialogue / off_screen_dialogue / voiceover / device_playback / singing / group_vocal）与 `delivery`（情绪、强度、语速、呼吸）；每个声音事件写进 `scene_timeline.sound_events`（来源、触发、方位、距离、声学质感、同步要求）；每场写 `audio_direction`（声床、画内音乐、观众配乐、空间声学、混音层次、静默策略）。旁白用官方句式并写明画面人物闭嘴；画外对白与旁白不能混用；画内音乐不能写进 `non_diegetic_music`。方法见 `references/audio-direction.md`。
+
+**编译 Scene → Shot → Job**：`scene_timeline` 七轨全部用 Scene 本地秒 `[start, end)`，这是唯一权威事件源；Job 只写 `scene_time_range: [start, end)`（相邻不重叠、不留未声明空隙）与 `duration_seconds`（按已锁定引擎上限取整秒：ComfyUI 4–15；Tela `single_pass` 4–27；Tela `windowed_long_video` 单 Job 可任意长（当前防呆上限 600 秒），并带 `render_strategy`），编译器负责减去起点、裁切窗口并生成 Job 本地时间轴。Shot 用 `scene_start` / `scene_end` 标出自己在场景里的位置。Beat 的 `time_hint` 也是 Scene 时钟。对白文本唯一权威在 `dialogue_lines`；事件的 `character_id` 必须等于该 `line_id` 的说话人。相邻 Job 的 `handoff_out → handoff_in` 必须衔接人物 position/orientation/pose/gaze/motion、持物 state/holder/location、机位与 world，**并且 `audio` 必须逐字一致**——视频续接只续画面，不续声音。人物的服装/妆发/伤势/年龄/伪装走 `appearance_state_asset_ids`，跨边界变化必须用 `appearance_transition.kind + reason` 说明；旧状态不因 reference-map 自动继承而续期。
+
+**确认**：修订后 `plan_version += 1`。评审一轮的意见由用户决定是否采纳；用户确认记录写在 `task/approval.json`（`{artifact, sha256, confirmed_by, at}`）。计划一旦改动，哈希就变，原确认自然失效，需要重新确认——不写 `status=approved`，也不靠脚本拦截。
+
+**能力登记（事实陈述，不是放行依据）**：每个 Job 的 `h3_mode` 对应能力 ID `video.h3.<mode>`，目录只登记 `video.h3.ref2va`、`video.h3.fl2va`、`video.h3.i2va`、`video.h3.l2va`、`video.h3.t2va`（Ref2VA → `video.h3.ref2va`），不得自行拼出未登记的模式 ID；其中 T2VA 目前只有提示词字段族、没有模板/构建路径，硬请求必须 blocked，不能当 ready；`execution.engine` 对应 registry 的 `provider`；`verified` 只表示该 provider 下用这个模式真实生成过，并带 `evidence`（视频文件 + 运行记录）、`verified_at`、`model_id`。模板见 `examples/drama/capability-registry.json`。**提示词或计划里的“低机位/环绕/甩镜/复杂动作”永远不触发能力需求，也不是能力证据**——那是艺术实现质量，由成片评估判定。**你不得根据提示词、模型名或理论规格写入或升级 `status`；C1–C4 之类等级不进 `status` 字段。** 编译 Job 上下文时只把这个状态原样写入并提示一次。
+
+## 6. 表演设计
+
+**表演素材库**：涉及人物情绪、面部特写、微表情或潜台词时，读取 `references/human-performance-expression-library.md` 原文。素材库提供的是表演语言，不是统一答案——先根据人物动机与戏剧情境作出表演判断，再从库里挑具体面部与身体行为：同样委屈，可以低头忍泪、强撑微笑，也可以眼神转冷。把选中的细节写进现有字段即可：`beats.stimulus`（为什么变）、`character_intentions`（想要什么）、`tactics`（隐藏还是表达）、`visible_actions`（可见表演）、`performance_events.visible_behavior`（眉眼、唇颌、呼吸、生理反应）、`reaction_events.behavior`（对手反应）、`state_change`（关系变化）。跨 Job 用 `handoff_out.prompt_anchor` / 下一 Job 的 `handoff_in.prompt_anchor` 保住可见表情状态，两句必须逐字一致；角色级外观状态写 `handoff.characters[].appearance_state_asset_ids`，变化必须用 `appearance_transition.kind + reason` 说明。不让上一段强忍泪水下一段突然灿烂微笑。不新增 `facial_expression` 字段，不把九阶段情绪链当成所有人物必走的公式。
+
+**表演判断依据**：先读 `references/film-directing-knowledge/ACTING.md` 判断目标、障碍、策略、表演拍与可见行为，再回素材库挑具体细节；素材库是词汇，不是判断。空间调度与多人关系先读同目录 `BLOCKING.md`，写进 `blocking` 现有字段，不另建站位文件。
+
+- Beat 是“戏剧状态发生变化的最小有意义单位”——不是每句台词一个 Beat，也不要求每个 Beat 切镜。
+- 关键转折的 Beat 必须成立：`stimulus → visible_action → opponent_response → state_change`；微小 Beat 可简化，但**不得只有“紧张”“愤怒”这类抽象情绪**——要写可见的身体行为。
+- 每个位移写当下动机（`blocking.movements[].purpose`），“靠近=亲密”“后退=恐惧”一类的全局映射不存在。
+- 表演事件引用真实刺激（`stimulus_ref`/`trigger_ref`），不为“有动作”添加无因果行为。
+
+### 6.1 导演式英雄特写开场（可选）
+
+当人物登场需要一个表情/眼神钩子，或观众必须先记住这张脸和这身造型时，读 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md`，判断是否启用 `opening_hero_keyframe`。它不是每集必做，也不替代开场事件。
+
+- **适合**：人物首次登场需要视觉记忆点；开场用一个表情制造悬念/关系张力；原参考图不适合直接当首帧；整部作品需要统一人物视觉身份。
+- **不适合**：故事必须从事件/动作过程开始；开场关键是环境或多人空间关系；特写会打断因果；已有镜头设计已经足够。
+- **设计内容**：主视觉焦点、头部朝向/肩线/手部关系、眼神与微表情、物理机位与特写范围、前景/背景层次、开场后的动作或剪辑出口。机位按真实高度、距离、支撑位置和构图写。
+- **必须有后续**：开场特写要能接到下一拍（眼神变化→转头→镜头拉开→进入事件），不能只是静态海报。
+- **接线**：生成图登记 `reference-map`；原生首帧只在模型 `first_frame_anchor: native` 且模板接住 `first_frame` 时声明，否则只能作为普通 `<Picture N>` 软参考；后续 Job 不继承特写裁切和姿势。
+
+## 7. 摄影机设计与成片反馈
+
+**判断依据**：机位、切点、光线与声音的联合设计先读 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md`；多人关系线与越轴判断同目录 `BLOCKING.md`。背景、光比、镜头家族是 P1 声明的一部分，单镜只改真正变化的一维；提示词仍只写可观察结果，不写硬件档位与角度数字。
+
+- `locked`：必须写 `locked_rationale`——固定机位让观众看到什么、为什么不动更好。**锁机位是满分方案，不是偷懒。**
+- `moving`：必须有 start_position / trigger / path / speed_profile / end_position / final_composition / motivation；`trigger` 引用真实事件或 Beat，**“镜头慢慢推进”本身不是动机**。
+- 普通运动的开始不早于触发事件；预判运动显式标 `trigger_relation=anticipatory` 并写明观众目的。
+- 焦点交接（`focus_design`）、声音关系（`sound_relation`）按需写，写就要能执行。
+- **剪辑关系写在镜头之间**（`edit_relation`）：动作匹配、视线匹配、正反打、反应镜头、道具插入、声音先行、信息揭示、心理性跳切、时间跳跃或平行剪辑。每次切换回答：切之前观众看到什么，切之后又多知道了什么。一个反应镜头可能比连续三个推进镜头更有价值。
+- **制作可行性**：同场景共用视觉资产，同一人物跨场景保持身份与造型，道具的出现、交接、损坏、消失有事件依据，多人戏提前规划位置与出入场；计划要能看出重复建景与不必要的素材生成。
+- **成片反馈**：有真实视频才做成片评估；无视频必须写 `NOT_RUN`，`NOT_RUN` 永不解释为 PASS。
+

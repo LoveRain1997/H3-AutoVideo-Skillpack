@@ -1,11 +1,10 @@
 <#
 .SYNOPSIS
-    Install everything needed to run the test suite and the deterministic gate.
+    Install the host-side deterministic gate dependency.
 
 .DESCRIPTION
-    Resolves an interpreter, installs config/requirements-gate.txt (which now
-    includes pytest), then prints the interpreter path and the installed
-    versions. Idempotent: running it twice is a no-op the second time.
+    Resolves an interpreter, installs config/requirements-gate.txt, then prints
+    the interpreter path and installed jsonschema version.
 
     It does not touch version-controlled files.
 
@@ -56,11 +55,11 @@ if ($LASTEXITCODE -ne 0) {
     throw "pip install failed with exit code $LASTEXITCODE"
 }
 
-$probe = & $Python -c "import pytest, jsonschema; print('pytest ' + pytest.__version__ + ' jsonschema ' + __import__('importlib.metadata', fromlist=['version']).version('jsonschema'))"
+$probe = & $Python -c "import jsonschema; print('jsonschema ' + __import__('importlib.metadata', fromlist=['version']).version('jsonschema'))"
 if ($LASTEXITCODE -ne 0) {
     throw "Dependency probe failed: $probe"
 }
 
 Write-Host $probe
-Write-Host "ready. use this interpreter for the gate and for pytest:"
+Write-Host "ready. use this interpreter for the gate and h3av test:"
 Write-Host "  $Python"

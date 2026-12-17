@@ -1,0 +1,117 @@
+# 视频反推与动作迁移 — segmentation-and-prompts
+
+> 原章节保留，跨章节查 [核心入口](../SKILL.md)。原文中未加链接的相对路径按原 SKILL.md 目录或 Skillpack 根解释。仅设计/反推不探测引擎；实际执行按锁定引擎与真实能力选择模式，旧统一 Ref2VA 示例不替代当前 Job 模式。
+
+## 5. 分段规则（按已锁定引擎的上限）
+
+- 段长按 `project.json.engine` 写：CF 当前打包工作流每段 **≤15 秒**；Tela `single_pass` **≤651 帧（约 27.1 秒）**，更长自动走 `windowed_long_video` 并在段级带 `window_plan`。超长按乐句/动作变化/气口切，不为方便等分；不强制固定段数。
+- 每段**自包含**：重复参考层级、角色定义、外观/环境锁、相机规则；写明开场身体状态与朝向、第一个动作如何起、本段完整动作序列、结尾状态/hand-off。禁止只写「continues from previous」。
+- 段间 continuity：记录 N 段末状态与 N+1 段初状态，用局部动作锚点（抬手/转肩/踏脚/袖摆）桥接。动作迁移（有 `<Video 1>`）的桥接只使用源片已有的机位与切镜；原创编舞分段生成的入段模式与转场运镜见 `h3-multimodal-prompt` §6.1（单一权威，此处不重复）。
+- 末段复现源片真实结尾，包括不对称差异，不替换成通用同步 pose。
+
+## 5A. 长视频动作迁移：反推定切割点 → 分段切片 → 逐段提示词 → 批量迁移（固化流程，2026-12-06）
+
+适用：源视频超过已锁定引擎的单窗上限，且用户要求整段迁移/复刻。流程按序，不可跳步：
+
+1. **反推定切割点**（工具辅助 + 人工裁决）：
+   - 场景变化检测：`ffmpeg -i <src> -vf "select='gt(scene,0.30)',metadata=print" -an -f null -`
+     解析 `pts_time` 得候选切点；
+   - 动作事件对齐优先于纯场景分数：切点落在**动作间隙/转场/气口**，禁止切断连续动作
+     （对照 onset/取证通道的动作相位）；
+   - 硬约束：每段不超过已锁定引擎的单窗上限。ComfyUI ≤15 秒；Tela `single_pass` ≤651 帧（约 27.125 秒），更长时按 `windowed_long_video` 的 `17j+5` 窗口网格切，不按 15 秒硬切；从段起点向后取**最后一个**落在安全区内的候选点；
+   - 降级诚实标注：候选点不足时等分硬切，交付物必须记录 `method=fixed-cap(无场景点，降级硬切)`。
+2. **分段切片**：按切点物理切片（`ffmpeg -ss <start> -to <end> -i`），每段切片成为该段的
+   `<Video 1>`（动作参考）；登记每段的源时间窗口与 SHA-256。
+3. **分段反推**：整片一次五通道取证 + 事实三态；**逐段细化**动作因果链与末态/初态；
+   段内时钟从 00:00 重算，引用源时间窗口必须与切点对应。
+4. **逐段定制提示词**：每段独立 Ref2VA 结构块；`<Video 1>` = 该段源切片；段间 hand-off
+   按 §5 continuity 规则记录（局部动作锚点桥接，只用源片已有机位与切镜）。
+5. **批量迁移映射**：build-config 场景从切割清单生成；每段 `video_input` 映射到工作流的
+   ref_video 加载节点（如 `VHS_LoadVideo`），`video_ref` = 该段源切片路径；Runner 逐段
+   提交构成视频流批量迁移。
+6. **验收**：每段产物 ffprobe 校验 video(+audio) 可解码；段边界动作衔接人工复核；
+   任何一段失败不得静默丢弃——记录后重跑该段。
+
+## 6. H3 提示词结构（官方字段）
+
+动作迁移（换角色/多人）走 **Ref2VA**，用六段字段族（h3-multimodal-prompt §2）：
+```text
+subject_definitions:
+<Subject 1>: [从 <Picture 1> 来的精确身份与外观]
+<Subject 2>: [从 <Picture 2> 来的精确身份与外观；单人任务删掉本行]
+summary: [这段迁移要完成什么，一句话]
+retention_analysis:
+<Picture 1> — fully_preserved: [身份/服装/脸]
+<Video 1> — transferred: [只取动作、时间与镜头行为，不继承原人外观与背景]
+<Audio 1> — fully_copy / partially_copy: [音频关系]
+detailed_description:
+[Shot 1]
+REFERENCE AUTHORITY: [每个 Picture/Video/Audio 控什么]
+CHARACTER MAPPING: [左右/姓名映射，身份永不交换]
+APPEARANCE AND ENVIRONMENT LOCK: [从图锁什么、不从视频继承什么]
+CHOREOGRAPHY — SOURCE TIMING [START–END]: [带时间戳、分 performer 的动作链+mechanics+duet 关系]
+CAMERA: [只写源支持的]
+SEGMENT ENDING / TRANSITION: [具体结束状态与 handoff]
+overall_soundscape: [...]
+non_diegetic_music: [...]
+```
+- 中文分析 + 英文 H3；每段完整可独立粘贴；原生标签 `<Picture 1>` `<Video 1>` `<Audio 1>` `<Subject 1>`（带空格尖括号）。
+- 时间码严格递增（Ref2VA 两位小数）；**多段生成时每段从 00:00 重新计时**。
+- 三层声音：动作同期声内嵌动作句；环境/特效进 overall_soundscape；音乐只进 non_diegetic_music；无 BGM 写 explicit silence，禁止脑补。
+- 不发明 `negative_prompt` 等非官方字段；K/D 编号只进中文拆解，不进 H3 正文。
+
+## 6B. 动作迁移 H3 结构块（把 §4B 三要点落到官方字段）
+
+在 §6 模板基础上，动作迁移任务把 REFERENCE AUTHORITY 与外观锁写成下面这样（环境来源二选一，删掉不用的那条）：
+
+```text
+subject_definitions:
+<Subject 1>: [参考图 1 锁定的目标角色身份/五官/服装/体态；参考图仅身份锚点，不作视频首帧]
+<Subject 2>: [第二角色；单人任务删除]
+
+summary:
+[动作迁移 + 参考生成] map <Video 1>'s first-N-seconds motion onto <Subject 1>, unify style per STYLE; 100% reproduce all source motion and camera, no additions/deletions/advances/delays.
+
+retention_analysis:
+<Picture 1> — fully_preserved: identity, face, hairstyle, costume, body proportions; identity anchor only, NOT the video's first frame.
+<Video 1> — transferred: posture, footwork, body turns, rhythm, pauses, camera moves, cuts, zoom and composition only; source performers, costume and original set are not inherited.
+<Audio 1> — partially_preserved: audio content and timing [when supplied；无音频删掉本行]
+
+detailed_description:
+[Shot 1]
+
+REFERENCE AUTHORITY:
+<Picture 1> controls character identity, appearance and clothing ONLY (identity anchor, NOT the video's first frame).
+<Video 1> is the SOLE authority for motion in the first N seconds ONLY: posture, footwork, body turns, rhythm, pauses, camera moves, cuts, zoom and composition. No motion may be added, removed, advanced or delayed.
+<Audio 1> controls audio content and timing [when supplied].
+
+ENVIRONMENT SOURCE (choose ONE, delete the other):
+  [A] Keep source environment: inherit <Video 1>'s interior space, warm ambient light, color tone and depth of field; inherit background and lighting ONLY, never the source characters.
+  [B] Replace with reference world: build the environment from <Picture 1>; inherit NO environment from <Video 1>.
+
+STYLE: [画面风格，如 2D Unity-style render，单独声明]
+
+CHARACTER MAPPING: [源 performer → Subject 映射，转身/交叉/换屏位身份不交换]
+
+CHOREOGRAPHY — SOURCE TIMING [START–END]: [带时间戳、分 performer 的动作链 + mechanics]
+
+CAMERA / CUTS: [仅写源支持的机位、镜头运动、切镜、变焦、构图；NO DEGREE LAW]
+
+CLEAN FRAME (画面噪声擦除):
+No subtitles, titles, captions, logos, watermarks, UI, progress bars, side buttons, readable or pseudo text anywhere in frame. Any player UI / platform logo / watermark from <Video 1> is visual noise: erase it and repaint the background; never reproduce or preserve it. Output is a clean animation render with no screen-recording look. If any text/watermark/UI is detected, repaint that region with matching background material, leaving no trace.
+
+SEGMENT ENDING / TRANSITION: [具体结束状态与 handoff]
+
+overall_soundscape: [环境声/脚步/衣料/呼吸；标明哪些来自 <Audio 1>]
+
+non_diegetic_music: [配乐或 explicit silence]
+```
+
+## 7. 交付三件套
+
+1. 中文反推报告（片型/场景/人物/因果动作链/机位分镜表/剪辑特效/节奏/声音/事实三态+缺口表/推测）。
+2. 每段独立完整英文 H3 prompt（代码块）。
+3. 换角色任务附「替换对照表」；分段表（引擎 / 段长 / 窗口计划 / 源时间范围）。
+
+默认直接打印英文块；只有明确要求落盘才存 `<video-stem>_h3_prompt.md`。
+

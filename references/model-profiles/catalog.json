@@ -160,12 +160,7 @@
         "windowed_long_video": "unsupported"
       },
       "engine_support": {
-        "comfyui": {
-          "status": "documented",
-          "workflow": "user_supplied_piflow_fl2va_api",
-          "evidence": ["ComfyUI-piFlow 官方 pi-H3 1.5 FL2VA 工作流；首帧/尾帧可同时输入", "DWD decode 与 2/4 步采样"],
-          "limits": ["必须使用真实 piFlow 工作流；Ref2VA 工作流不能只换 checkpoint 冒充", "AMD / RX 9070 XT 未验证"]
-        },
+        "comfyui": {"status": "unavailable", "workflow": null, "limits": ["此配置仅适用于 Tela"]},
         "tela": {
           "status": "documented",
           "workflow": "templates/tela/tela-video-fl2va.json",
@@ -222,12 +217,7 @@
         "windowed_long_video": "unsupported"
       },
       "engine_support": {
-        "comfyui": {
-          "status": "documented",
-          "workflow": "user_supplied_piflow_fl2va_api",
-          "evidence": ["上游 pi-H3 1.5 2-step 工作流"],
-          "limits": ["必须使用真实 piFlow 1.5 工作流；Ref2VA 工作流不能只换 checkpoint 冒充", "AMD 未验证"]
-        },
+        "comfyui": {"status": "unavailable", "workflow": null, "limits": ["此配置仅适用于 Tela"]},
         "tela": {
           "status": "documented",
           "workflow": "templates/tela/tela-video-fl2va.json",
@@ -268,7 +258,7 @@
       "adapter": {
         "type": "dwd_adapter",
         "file": "pi_h3_2step_dwd_adapter_int8_convrot.safetensors",
-        "note": "1.0 与 1.5 Adapter 不通用；1.0 工作流已进入 ComfyUI-piFlow legacy"
+        "note": "1.0 与 1.5 Adapter 不通用，1.0 仅用于旧版 Tela 配置"
       },
       "loras": [],
       "capabilities": {
@@ -284,12 +274,7 @@
         "windowed_long_video": "unsupported"
       },
       "engine_support": {
-        "comfyui": {
-          "status": "documented",
-          "workflow": "user_supplied_piflow_legacy_api",
-          "evidence": ["ComfyUI-piFlow legacy 1.0 工作流"],
-          "limits": ["旧版；新项目优先 1.5", "AMD 未验证"]
-        },
+        "comfyui": {"status": "unavailable", "workflow": null, "limits": ["此配置仅适用于 Tela"]},
         "tela": {
           "status": "runtime_verified",
           "workflow": "templates/tela/tela-video-fl2va.json",
@@ -346,12 +331,7 @@
         "windowed_long_video": "unsupported"
       },
       "engine_support": {
-        "comfyui": {
-          "status": "documented",
-          "workflow": "user_supplied_piflow_legacy_api",
-          "evidence": ["ComfyUI-piFlow legacy 1.0 工作流"],
-          "limits": ["旧版；新项目优先 1.5", "AMD 未验证"]
-        },
+        "comfyui": {"status": "unavailable", "workflow": null, "limits": ["此配置仅适用于 Tela"]},
         "tela": {
           "status": "runtime_verified",
           "workflow": "templates/tela/tela-video-fl2va.json",

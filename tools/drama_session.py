@@ -11,6 +11,7 @@ from pathlib import Path
 
 import build_drama_job_context as compiler
 from check_deliverables import ROOT, load_json, schema_check
+from reading_receipt import specialist_details
 
 DIMENSIONS = ["戏剧推进", "人物目标", "表演因果", "台词动作同步", "人物空间调度",
               "摄影机调度", "景别与剪辑", "信息释放", "连续性与资产", "H3 可执行性"]
@@ -18,6 +19,12 @@ DIMENSIONS = ["戏剧推进", "人物目标", "表演因果", "台词动作同�
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def prompt_instruction_context():
+    skill = "skills/h3-multimodal-prompt/SKILL.md"
+    paths = [skill, *specialist_details("drama", skill)]
+    return "\n\n".join((ROOT / path).read_text(encoding="utf8") for path in paths)
 
 
 def prepare(plan, job_id, contract):
@@ -56,7 +63,7 @@ def prepare(plan, job_id, contract):
     ]
     context.update(creative_contract=evidence, review_dimensions=DIMENSIONS,
                    criteria=(ROOT / "references/drama-creative-contract.md").read_text(encoding="utf8"),
-                   prompt_skill=(ROOT / "skills/h3-multimodal-prompt/SKILL.md").read_text(encoding="utf8"))
+                   prompt_skill=prompt_instruction_context())
     return context
 
 

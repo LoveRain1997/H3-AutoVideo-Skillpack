@@ -18,10 +18,10 @@
     启动参数 > project.json 的 runtime > 包默认值。
 运行层参数不参与段指纹，段范围只决定本次提交哪几段，不改段上的提示词 / 参考图 / 音频 / 时长。
 
-意图由 AI 判断并写进 project.json 的 mode（dance / drama）；缺失时脚本按素材特征推断。
-工作流永远是用户自带的 API 参数模板——节点执行交给 ComfyUI HTTP 服务端。
+业务模式由当前编译后的 project.json 声明；视频生成受当前阶段及能力合同约束。
+ComfyUI 使用用户提供或包内派生的实际 API 图。
 
-执行引擎由 project.json 的 engine 决定（--engine 可覆盖），缺省 comfyui：
+执行引擎由已确认的 project.json.engine 决定（--engine 仅用于核对，不能覆盖）：
     comfyui  模板 = ComfyUI API 工作流，节点执行交给 ComfyUI HTTP 服务端
     tela     模板 = 单节点 Tela 参数模板（templates/tela/），由 TelaClient 转成 tela 请求
 预检、指纹、状态机、续跑、合成对两个引擎完全一样；只有「怎么把填好值的模板交出去」不同。
@@ -1540,6 +1540,7 @@ def tela_supports_multi_guide(v):
 TELA_MIN_VERSION = (0, 4, 31)
 TELA_TESTED_VERSION = (0, 5, 4)
 TELA_FEATURE_FLOORS = (
+    ((0, 5, 22), "可选 FP16 视频解码 vae-video-dec=fp16"),
     ((0, 4, 36), "单请求多 guide 槽（guide_mode=slots）"),
     ((0, 5, 0), "tela serve --api-key / TELA_API_KEY"),
     ((0, 5, 0), "文本量化 text=auto / nvfp4 / nvfp4a8"),
@@ -1586,11 +1587,13 @@ def tela_compat(version) -> tuple[list[str], list[str]]:
         return [], ["读不到 Tela 版本：按最低兼容 "
                     f"{'.'.join(map(str, TELA_MIN_VERSION))} 处理，不阻断"]
     block: list[str] = []
-    notes = [f"Tela {'.'.join(map(str, v))}：支持范围 "
-             f"{'.'.join(map(str, TELA_MIN_VERSION))}–{'.'.join(map(str, TELA_TESTED_VERSION))}"]
+    notes = [f"Tela {'.'.join(map(str, v))}：最低版本 "
+             f"{'.'.join(map(str, TELA_MIN_VERSION))}，出片验证基线 {'.'.join(map(str, TELA_TESTED_VERSION))}"]
     if v < TELA_MIN_VERSION:
         block.append(f"Tela {'.'.join(map(str, v))} 低于最低支持 "
                      f"{'.'.join(map(str, TELA_MIN_VERSION))}：/v1/videos 异步任务流可能不可用，先升级")
+    elif v == (0, 5, 22):
+        notes.append("0.5.22 已适配命令行和 FP16 视频解码检查，实际推理兼容性待验证")
     elif v > TELA_TESTED_VERSION:
         notes.append(f"Tela {'.'.join(map(str, v))} 高于验证基线 "
                      f"{'.'.join(map(str, TELA_TESTED_VERSION))}：接口未验证，"
@@ -1705,6 +1708,28 @@ def cf_check_guide(label, path, seconds, pre):
             pre.append(f"{label}：引导视频只有 {n} 帧，H3 参考视频至少要 5 帧（约 0.2 s）")
 
 
+def tela_sampling_inputs(inputs):
+    """Tela replays options in order. A later steps option clears explicit knots."""
+    ins = dict(inputs)
+    knots = ins.get("knots")
+    if knots in (None, "", []):
+        return ins
+    if not isinstance(knots, str):
+        raise ValueError("Tela knots 需要逗号分隔的采样节点")
+    try:
+        values = [float(v) for v in knots.split(",")]
+    except ValueError as exc:
+        raise ValueError("Tela knots 中有无效数字") from exc
+    if (len(values) < 2 or not all(0 <= v <= 1 for v in values)
+            or any(a <= b for a, b in zip(values, values[1:]))):
+        raise ValueError("Tela knots 至少需要两个 [0,1] 内严格递减的节点")
+    steps = ins.pop("steps", None)
+    if steps not in (None, "", 0, len(values) - 1, str(len(values) - 1)):
+        raise ValueError(f"Tela steps={steps} 与 knots 的 {len(values)-1} 个区间不符。"
+                         "请匹配步数和曲线，或清空 knots 以使用 steps + shift 自动调度")
+    return ins
+
+
 def tela_build(graph, stage, chain_frame):
     """把填好值的 Tela 节点转成统一请求。stage(path) 把本机文件换成 Tela 可读的安全路径；
     chain_frame(path) 取续接末帧。返回 dict：
@@ -1718,7 +1743,7 @@ def tela_build(graph, stage, chain_frame):
       audio_mode     模板的 audio 模式词（没有则 ""）
     """
     nid, node = tela_graph_node(graph, "Tela 模板")
-    ins = dict(node.get("inputs") or {})
+    ins = tela_sampling_inputs(node.get("inputs") or {})
     kind = "image" if node["class_type"] == TELA_IMAGE_CLASS else "video"
     pictures = [ins.pop(k) for k in tela_slot_keys(ins) if ins.get(k)]
     gkeys = tela_slot_keys(ins, "ref_video_")
@@ -1810,6 +1835,14 @@ def tela_build(graph, stage, chain_frame):
     body["refs"] = refs + ([audio_safe] if audio_safe else [])
     return {"nid": nid, "kind": kind, "prompt": prompt, "body": body, "argv": argv,
             "refs": refs, "inputs": inputs, "audio_file": audio_safe, "audio_mode": audio_mode}
+
+
+def tela_fp16_decoder(quant, version):
+    if "vae-video-dec=fp16" not in [part.strip() for part in quant.split(",")]:
+        return None
+    if tela_version_tuple(version) < (0, 5, 22):
+        fail("vae-video-dec=fp16 需要确认目标 Tela 版本至少为 0.5.22，请核对实际 CLI 或服务端版本")
+    return "minimax_h3_video_vae_fp16.safetensors"
 
 
 def tela_needs(graphs):
@@ -2180,6 +2213,10 @@ class TelaClient(ComfyClient):
 
         def stem(n):
             return n[:-12] if n.endswith(".safetensors") else n
+        if "vae-video-dec=fp16" in quant:
+            decoder = tela_fp16_decoder(quant, self.version())
+            if decoder:
+                log(f"请核对服务端 vae/{decoder}，/v1/models 无法证明解码权重在场")
         installed = self.models()
         missing = [c for c in ckpts if stem(c) not in {stem(x) for x in installed}]
         if missing:
@@ -2394,6 +2431,9 @@ class TelaCliClient(TelaClient):
                   [(n, "loras") for n in loras if n not in have["loras"]] + \
                   [(n, "（模型目录 / DWD Adapter）") for n in adapters
                    if not any((r / n).is_file() or (r / "loras" / n).is_file() for r in roots)]
+        decoder = tela_fp16_decoder(quant, rep.get("version"))
+        if decoder and decoder not in have["vae"]:
+            missing.append((decoder, "vae"))
         if missing:
             listed = "、".join(n + "（放 " + d + "/）" for n, d in missing)
             where = "、".join(str(r) for r in roots)
@@ -2446,10 +2486,10 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
                       ("aspect_ratio", "megapixels", "profile", "quality_profile", "align")
                       if k in defaults})
         _, node = tela_graph_node(g, label)
+        ins = tela_sampling_inputs(node.get("inputs") or {})
     except Exception as ex:
         pre.append(f"{label}：Tela 模板渲染失败：{ex}")
         return
-    ins = node.get("inputs") or {}
     # 模板层写 window_* 也是无效的：tela serve 只认自己的启动参数，请求里传了会被静默忽略
     for k in sorted(x for x in ins if str(x).startswith("window_")):
         pre.append(f"{label}：模板里写了 {k}——窗口参数只认 tela serve 启动参数，"
@@ -3005,10 +3045,101 @@ def apply_subtitles(cfg: dict, scenes: list, outputs: list, video: Path) -> dict
     }
 
 
-def make_concat(outputs, merged, target_fps=None):
-    """合并分段视频。H3 各链路出片帧率可能不一致（首段 24fps / 续接 15.5fps），
-    concat demuxer 直拼混参数流会产生非单调 DTS（播放卡死）。这里统一走
-    concat filter：逐段 fps 归一到首段帧率后重编码；缺音轨的段自动补静音。"""
+def _merge_streams(path):
+    fp = shutil.which("ffprobe")
+    if not fp:
+        return [], None
+    result = subprocess.run([fp, "-v", "error", "-show_streams", "-show_data_hash", "sha256",
+                             "-show_entries", "format=duration", "-of", "json", str(path)],
+                            capture_output=True, encoding="utf-8", errors="replace")
+    try:
+        doc = json.loads(result.stdout)
+        streams = doc["streams"]
+        duration = doc.get("format", {}).get("duration")
+        return streams, float(duration) if duration else None
+    except (KeyError, TypeError, ValueError):
+        return [], None
+
+
+def _copyable_tela_streams(groups, fps):
+    """Only join matching CFR tracks with the same codec initialization and clock."""
+    signature = None
+    for streams in groups:
+        if [s.get("codec_type") for s in streams] not in (["video"], ["video", "audio"]):
+            return False
+        v = streams[0]
+        if (v.get("codec_name") != "h264" or v.get("pix_fmt") != "yuv420p"
+                or v.get("r_frame_rate") != f"{fps}/1" or v.get("avg_frame_rate") != f"{fps}/1"
+                or not v.get("time_base") or not v.get("extradata_hash") or v.get("side_data_list")):
+            return False
+        current = [(s.get("codec_name"), s.get("time_base"), s.get("extradata_hash"),
+                    s.get("width"), s.get("height")) for s in streams]
+        if signature is not None and signature != current:
+            return False
+        signature = current
+        try:
+            frames = int(v["nb_frames"])
+            if frames <= 0 or abs(float(v["duration"]) - frames / fps) > 0.00001:
+                return False
+            if any(float(s["start_time"]) != 0 for s in streams):
+                return False
+            if len(streams) == 2 and (streams[1].get("codec_name") != "aac"
+                    or abs(float(streams[1]["duration"]) - frames / fps) > 1 / fps):
+                return False
+        except (ValueError, KeyError, TypeError):
+            return False
+    return bool(groups)
+
+
+def _copy_tela_video(ff, outputs, merged, groups, fps):
+    # Keep AAC priming out of the video timeline. Decode each audio track separately.
+    count = sum(int(g[0]["nb_frames"]) for g in groups)
+    with tempfile.TemporaryDirectory(dir=merged.parent) as tmp:
+        dest = Path(tmp) / "merged.mp4"
+        if len(outputs) == 1 and len(groups[0]) == 2:
+            shutil.copyfile(outputs[0], dest)
+        else:
+            listing = Path(tmp) / "segments.ffconcat"
+            lines, audio, filters = [], [], []
+            for idx, (path, streams) in enumerate(zip(outputs, groups)):
+                name = Path(path).resolve().as_posix()
+                if "\n" in name or "\r" in name:
+                    return False
+                name = name.replace("'", "'\\''")
+                span = int(streams[0]["nb_frames"]) / fps
+                lines += [f"file 'file:{name}'", f"duration {span:.9f}"]
+                if len(streams) == 2:
+                    audio += ["-i", str(path)]
+                    filters.append(f"[{idx+1}:a]asetpts=PTS-STARTPTS,apad,atrim=duration={span:.9f}[a{idx}]")
+            listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            if audio:
+                labels = "".join(f"[a{i}]" for i in range(len(groups)))
+                filters.append(f"{labels}concat=n={len(groups)}:v=0:a=1[a]")
+                audio += ["-filter_complex", ";".join(filters), "-map", "0:v:0", "-map", "[a]"]
+            else:
+                audio = ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                         "-map", "0:v:0", "-map", "1:a", "-t", f"{count/fps:.9f}"]
+            result = subprocess.run([ff, "-v", "warning", "-xerror", "-copyts", "-f", "concat", "-safe", "0",
+                                     "-auto_convert", "0", "-i", str(listing), *audio,
+                                     "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                                     "-movflags", "+faststart", str(dest)],
+                                    capture_output=True, encoding="utf-8", errors="replace")
+            if result.returncode or "non-monoton" in result.stderr.lower():
+                log(f"Tela 视频流复制失败，回退重编码：{result.stderr[-400:]}")
+                return False
+        streams, _ = _merge_streams(dest)
+        if (len(streams) != 2 or not _copyable_tela_streams([streams], fps)
+                or int(streams[0]["nb_frames"]) != count
+                or streams[0]["extradata_hash"] != groups[0][0]["extradata_hash"]):
+            log("Tela 复制结果的流参数、帧数或时长异常，回退重编码")
+            return False
+        dest.replace(merged)
+    log(f"合成视频完成：{merged}（Tela 视频流未重编码，{count} 帧，{fps}fps）")
+    return True
+
+
+def make_concat(outputs, merged, target_fps=None, *, tela=False):
+    """Compatible Tela clips retain their video stream. Normalize mixed clips via filters."""
     if not outputs:
         fail("没有可合成的视频段")
     ff = shutil.which("ffmpeg")
@@ -3018,48 +3149,17 @@ def make_concat(outputs, merged, target_fps=None):
     merged = Path(merged)
     merged.parent.mkdir(parents=True, exist_ok=True)
 
-    def _probe(path):
-        """→ (fps, 有无音轨, 时长秒, 宽, 高)。读不到的项为 None；没有 ffprobe 时按「有音轨」处理（不补静音）。"""
-        fp = shutil.which("ffprobe")
-        if not fp:
-            return None, True, None, None, None
-        r = subprocess.run(
-            [fp, "-v", "error", "-select_streams", "v:0",
-             "-show_entries", "stream=r_frame_rate,width,height:format=duration",
-             "-of", "json", str(path)], capture_output=True, text=True)
-        fps = dur = None
-        w = h = None
-        try:
-            doc = json.loads(r.stdout or "{}")
-            st = (doc.get("streams") or [{}])[0]
-            num, _, den = str(st.get("r_frame_rate", "24/1")).partition("/")
-            fps = float(num) / float(den or 1) if den else float(num)
-            dur = float((doc.get("format") or {}).get("duration"))
-            w = st.get("width")
-            h = st.get("height")
-        except (ValueError, TypeError, IndexError, AttributeError):
-            pass
-        r2 = subprocess.run(
-            [fp, "-v", "error", "-select_streams", "a:0",
-             "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path)],
-            capture_output=True, text=True)
-        has_audio = "audio" in (r2.stdout or "")
-        return fps, has_audio, dur, w, h
-
-    fps, _, _, _, _ = _probe(Path(outputs[0]))
-    if not fps or fps <= 0:
-        fps = 24.0
-    if target_fps:
-        fps = float(target_fps)
-    fps = round(fps)
-
-    # 分辨率必须一致（R1）：改了画幅/清晰度后旧段还在（产物判据优先），混拼会得到坏片。
-    # 这里不替用户缩放，直接说清哪几段对不上。
-    sizes = []
-    for p in outputs:
-        _, _, _, w, h = _probe(Path(p))
-        if w and h:
-            sizes.append((int(w), int(h), Path(p).name))
+    probes = [_merge_streams(path) for path in outputs]
+    groups = [streams for streams, _ in probes]
+    videos = [next((s for s in streams if s.get("codec_type") == "video"), {}) for streams in groups]
+    try:
+        num, _, den = videos[0].get("r_frame_rate", "24/1").partition("/")
+        fps = float(num) / float(den or 1)
+    except (ValueError, ZeroDivisionError):
+        fps = 24
+    fps = max(1, round(float(target_fps or fps or 24)))
+    sizes = [(v["width"], v["height"], Path(p).name) for p, v in zip(outputs, videos)
+             if v.get("width") and v.get("height")]
     if sizes:
         first = sizes[0][:2]
         if any(s[:2] != first for s in sizes):
@@ -3067,13 +3167,22 @@ def make_concat(outputs, merged, target_fps=None):
                  + "、".join(f"{n} {w}×{h}" for w, h, n in sizes)
                  + "——改了画幅 / 清晰度（或用了旧产物）时，用 --force-rerun 重跑这些段再合成")
 
+    if any(Path(p).resolve() == merged.resolve() for p in outputs):
+        fail("合并路径不能覆盖输入分段")
+    if tela and merged.suffix.lower() == ".mp4" and all(Path(p).suffix.lower() == ".mp4" for p in outputs):
+        if _copyable_tela_streams(groups, fps) and _copy_tela_video(ff, outputs, merged, groups, fps):
+            return True
+        log("Tela 未满足视频流直接复制条件，统一帧率并重编码")
+
+    crf = "16" if tela else "20"
     # 分段输入先排完（序号 0..n-1），补静音的 lavfi 源统一排在它们之后（序号 n..）：
     # 滤镜图按这个序号写，lavfi 源若夹在分段中间追加，序号就会错位（无声段后面还有段时必炸）
     inputs, silent, chains, pairs = [], [], [], ""
     n_silent = 0
     for idx, p in enumerate(outputs):
         inputs += ["-i", str(p)]
-        _, has_audio, dur, _, _ = _probe(Path(p))
+        streams, dur = probes[idx]
+        has_audio = not streams or any(s.get("codec_type") == "audio" for s in streams)
         chains.append(f"[{idx}:v]fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{idx}]")
         if has_audio:
             chains.append(f"[{idx}:a]aresample=44100[a{idx}]")
@@ -3083,7 +3192,9 @@ def make_concat(outputs, merged, target_fps=None):
             # concat 的每一段取其中最长的流，静音给长了合并结果就会被拖长
             sid = len(outputs) + n_silent
             n_silent += 1
-            span = f"{dur:.3f}" if dur and dur > 0 else "3600"
+            if not dur or dur <= 0:
+                fail(f"无法确定静音段时长，不能合并：{p}")
+            span = f"{dur:.6f}"
             silent += ["-f", "lavfi", "-t", span, "-i", "anullsrc=r=44100:cl=stereo"]
             chains.append(f"[{sid}:a]atrim=0:{span},aresample=44100[a{idx}]")
             pairs += f"[v{idx}][a{idx}]"
@@ -3091,13 +3202,13 @@ def make_concat(outputs, merged, target_fps=None):
         f"concat=n={len(outputs)}:v=1:a=1[v][a]"
     r = subprocess.run([ff, "-y", *inputs, *silent, "-filter_complex", fc,
                         "-map", "[v]", "-map", "[a]",
-                        "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+                        "-c:v", "libx264", "-preset", "medium", "-crf", crf,
                         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
                         "-movflags", "+faststart", str(merged)],
                        capture_output=True, text=True)
     if r.returncode != 0 or not merged.is_file() or merged.stat().st_size < 1024:
         fail(f"ffmpeg 合成失败：{(r.stderr or '')[-1200:]}")
-    log(f"合成视频完成：{merged}（{merged.stat().st_size} bytes，统一 {fps:g}fps 重编码）")
+    log(f"合成视频完成：{merged}（{merged.stat().st_size} bytes，统一 {fps:g}fps 重编码，CRF {crf}）")
     return True
 
 
@@ -4287,7 +4398,7 @@ def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
              f"请给本段补上{what}，或从 {map_name} 里去掉 {slot} 映射")
 
 
-def _engine_permit_gate(engine: str, project: Path) -> None:
+def _engine_permit_gate(engine: str, project: Path, *, skillpack_root: Path | None = None) -> None:
     """Runner 自己也要认引擎策略：工程目录里的 run_all.py 可以直接被执行，
     不能只靠上层 CLI 拦。缺失策略 = 历史工程放行；有策略但门禁不可用 = 拒绝，
     绝不在「读不懂策略」的情况下继续跑生成。
@@ -4295,7 +4406,7 @@ def _engine_permit_gate(engine: str, project: Path) -> None:
     if not (project / "engine-policy.json").is_file():
         return
     import importlib.util as _ilu
-    roots = []
+    roots = [skillpack_root] if skillpack_root is not None else []
     env_root = os.environ.get("H3_SKILLPACK_ROOT")
     if env_root:
         roots.append(Path(env_root).expanduser())
@@ -4319,61 +4430,25 @@ def _engine_permit_gate(engine: str, project: Path) -> None:
              f"{permit.get('reason')}\n  → {permit.get('action') or '见 core/quality/engine-retirement.md'}")
 
 
-def validate_engine_lock(cfg: dict, requested: str = "",
-                         allow_provisional: bool = False) -> tuple[str, list[str]]:
-    """校验 project.json 的引擎锁定；返回 (engine, warnings)。
-
-    兼容 engine-lock/v1 与 v2：
-    - v1 的 locked=true 视为可执行；legacy 仍要求 --confirm-engine；
-    - v2 只有 CONFIRMED / READY 可直接执行；PROVISIONAL 仅在显式
-      --allow-provisional（设计/试片）下放行；BUILD_PROBE / BLOCKED /
-      ALTERNATIVE_REVIEW 一律拒绝。
-    """
+def validate_engine_lock(cfg: dict, requested: str = "") -> tuple[str, list[str]]:
+    """Runtime view must carry a current confirmed lock, never a legacy bypass."""
     if not isinstance(cfg, dict):
         fail("project.json 不是对象")
     pe = str(cfg.get("engine") or "").strip().lower()
-    if not pe:
-        fail("project.json 缺 engine：运行权威必须明确 comfyui / tela；"
-             "请先确认引擎并重新构建，Runner 不再默认 ComfyUI")
     if pe not in ENGINES:
-        fail(f"project.json.engine={pe!r} 非法；只能是 comfyui / tela")
+        fail("project.json.engine 必须明确为 comfyui / tela")
     req = str(requested or "").strip().lower()
     if req and req != pe:
-        fail(f"--engine={req} 与 project.json.engine={pe} 不一致：项目锁定后不得运行时切换引擎；"
-             "要用另一引擎请新建项目，重新做能力分析与导演设计")
-    warnings: list[str] = []
-    lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
-    if not lock:
-        warnings.append("旧工程没有 engine_lock：当前按 project.json.engine 执行；"
-                        "下一次生成前应确认并锁定引擎")
-        return pe, warnings
-
-    schema = str(lock.get("schema") or "")
-    status = str(lock.get("status") or "")
-    if schema == "engine-lock/v2" or status in (
-            "UNRESOLVED", "PROVISIONAL", "BUILD_PROBE", "READY", "CONFIRMED",
-            "BLOCKED", "ALTERNATIVE_REVIEW", "LEGACY_ENGINE_UNCONFIRMED"):
-        if status in ("CONFIRMED", "READY"):
-            return pe, warnings
-        if status == "PROVISIONAL":
-            if not allow_provisional:
-                fail("project.json.engine_lock 仍是 PROVISIONAL：正式生成前先运行 "
-                     "python scripts/h3av.py project engine confirm <工程>，"
-                     "把自动路由锁确认成 CONFIRMED；只做设计/试片时显式加 --allow-provisional")
-            warnings.append("引擎锁为 PROVISIONAL：本次按试片放行，不得当作正式生成")
-            return pe, warnings
-        if status in ("BUILD_PROBE", "BLOCKED", "ALTERNATIVE_REVIEW"):
-            fail(f"project.json.engine_lock 状态 {status}：拒绝启动正式生成")
-        if status == "LEGACY_ENGINE_UNCONFIRMED":
-            warnings.append("engine_lock 仍是 LEGACY_ENGINE_UNCONFIRMED："
-                            "请用 --confirm-engine 明确确认，或重新构建锁定")
-            return pe, warnings
-        fail(f"project.json.engine_lock 状态 {status or '空'}：拒绝启动正式生成")
-
-    if not lock.get("locked") or status in ("legacy_engine_unconfirmed", "LEGACY_ENGINE_UNCONFIRMED"):
-        warnings.append("engine_lock 仍是 legacy_engine_unconfirmed："
-                        "请用 --confirm-engine 明确确认，或重新构建锁定")
-    return pe, warnings
+        fail(f"--engine={req} 与 project.json.engine={pe} 不一致；不得中途切换引擎")
+    lock = cfg.get("engine_lock")
+    if not isinstance(lock, dict) or lock.get("engine") != pe:
+        fail("运行配置缺少与实际引擎一致的 engine_lock")
+    if (lock.get("schema") != "engine-lock/v2" or lock.get("policy_version") != "engine-lock-policy/v2"
+            or lock.get("status") not in ("CONFIRMED", "READY")
+            or lock.get("locked") is not True or lock.get("protected") is not True
+            or lock.get("authority") not in ("USER_EXPLICIT", "CAPABILITY_ROUTE")):
+        fail("当前引擎锁未确认；先用 project engine confirm 确认原引擎并重新构建")
+    return pe, []
 
 
 def _load_tela_upscale():
@@ -4503,10 +4578,6 @@ def runner_parser():
     ap.add_argument("--base-url")
     ap.add_argument("--engine", choices=ENGINES,
                     help="兼容参数：只允许与 project.json.engine 相同；不再覆盖引擎")
-    ap.add_argument("--confirm-engine", action="store_true",
-                    help="旧工程 engine_lock=legacy_engine_unconfirmed 时显式确认一次")
-    ap.add_argument("--allow-provisional", action="store_true",
-                    help="允许 engine-lock/v2=PROVISIONAL 仅做设计/试片生成；正式生成不得使用")
     ap.add_argument("--no-interactive", action="store_true")
     ap.add_argument("--silent", action="store_true",
                     help="静默模式（等价 --no-interactive）：服务发现失败不询问；供 AI 直接启动")
@@ -4553,7 +4624,7 @@ def resolve_execution_plan(cfg, policy, args):
     if args.only_assets and args.only_videos:
         fail("--only-assets 与 --only-videos 互斥")
     if args.engine and args.engine != cfg.get("engine"):
-        fail(f"--engine={args.engine} 与 project.json.engine={cfg.get('engine')} 不一致")
+        fail(f"--engine={args.engine} 与 project.json.engine={cfg.get('engine')} 不一致。项目锁定后不得运行时切换引擎，请新建项目。")
     output = dict(cfg.get("output") or {})
     sources = dict(output.get("sources") or {})
     for key in ("aspect_ratio", "megapixels"):
@@ -4620,34 +4691,33 @@ def main():
                 sources[key] = "cli"
         cfg["output"] = {**output, "sources": sources}
         log(f"启动参数覆盖输出配置：画幅={output.get('aspect_ratio')} / MP={output.get('megapixels')}")
-    engine, lock_warnings = validate_engine_lock(
-        cfg, args.engine, allow_provisional=bool(getattr(args, "allow_provisional", False)))
-    lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
-    lock_status = str(lock.get("status") or "")
-    if lock_status in ("LEGACY_ENGINE_UNCONFIRMED", "legacy_engine_unconfirmed") \
-            and not lock.get("locked") and not args.confirm_engine:
-        fail("project.json.engine_lock=LEGACY_ENGINE_UNCONFIRMED：旧工程缺少用户确认记录。"
-             "确认仍按当前引擎执行后，加 --confirm-engine 再跑一次；"
-             "要换引擎请新建项目，不要改当前工程")
-    for w in lock_warnings:
-        log("WARN 引擎锁定：" + w)
-    _engine_permit_gate(engine, BASE)
-    managed_capabilities = any((BASE / p).is_file() for p in ("project.manifest.json",
-            "task/capability-discovery.json", "task/capability-decisions.json", "task/capability-execution-receipt.json"))
-    if managed_capabilities:
-        try:
-            root_hint = os.environ.get("H3_SKILLPACK_ROOT")
-            if not root_hint:
-                root_hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
-            if not root_hint:
-                raise ValueError("set H3_SKILLPACK_ROOT to the current Skillpack root")
-            sys.path.insert(0, str(Path(root_hint) / "tools"))
-            import capability_decision as cd
-            issues = cd.verify_receipt(BASE, args.config)
-        except Exception as exc:
-            issues = [f"capability receipt gate unavailable: {exc}"]
-        if issues:
-            fail("\n".join(issues))
+    engine, _ = validate_engine_lock(cfg, args.engine)
+    # All current video runs need scope, stage sources and actual execution evidence,
+    # including direct invocation of the project-local Runner.
+    try:
+        root_hint = os.environ.get("H3_SKILLPACK_ROOT")
+        if not root_hint:
+            root_hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
+        if not root_hint:
+            raise ValueError("set H3_SKILLPACK_ROOT to the current Skillpack root")
+        repo = Path(root_hint).expanduser().resolve()
+        sys.path.insert(0, str(repo / "tools"))
+        _engine_permit_gate(engine, BASE, skillpack_root=repo)
+        import reading_receipt as reading
+        import capability_decision as cd
+        reading.require_scope(BASE, "generate")
+        route = detect_mode(cfg)
+        platform = reading.locked_platform(BASE)
+        if platform["engine"] != engine:
+            raise ValueError("current project engine lock is unconfirmed or inconsistent: " +
+                             "; ".join(platform["reasons"]))
+        issues = [f"{row['code']}: {row['reason']} ({row['action']})"
+                  for row in reading.verify_receipt(BASE, route, stage="preflight")]
+        issues.extend(cd.verify_receipt(BASE, args.config))
+    except Exception as exc:
+        issues = [f"execution contract unavailable: {exc}"]
+    if issues:
+        fail("\n".join(issues))
     if upscale_settings and engine != "tela":
         fail("官方超分只支持 Tela；当前工程引擎是 "
              f"{engine}。改用 Tela 工程，或加 --upscale off 关闭超分")
@@ -5437,7 +5507,10 @@ def main():
             log(f"注意：本次只跑了 {len(scenes)}/{total_scenes} 段，"
                 f"合并产物只含选中的这几段")
         merged_path = BASE / (cfg.get("merged_file") or "output/merged.mp4")
-        make_concat(outputs, merged_path)
+        merged_ready = make_concat(outputs, merged_path, tela=engine == "tela")
+        if not merged_ready and (upscale_settings or subtitle_enabled(cfg)):
+            fail("合并未完成，无法执行后续超分或字幕处理")
+    if merged_ready:
         final_path = merged_path
         if upscale_settings:
             _task_update(phase="upscale")
@@ -5452,7 +5525,6 @@ def main():
                 final_path = BASE / subtitle_meta["output"]
         link_into_run(final_path, run_id)
         merged_rel = _rel_to_base(final_path).as_posix()
-        merged_ready = True
     write_run_manifest(run_id, engine, cfg, run_segments, merged_rel,
                        upscale=upscale_meta, subtitles=subtitle_meta)
     _task_update(state="completed", phase="done")

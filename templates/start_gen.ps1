@@ -313,7 +313,7 @@ if (-not $silent) {
   # 官方超分（默认不执行；只在合并完成后调用 Tela --upscaler）
   if ($engine -eq 'tela' -and -not (Test-Flag $args '--upscale')) {
     Write-Host '官方超分：[1] 不超分   [2] RelayVSR x2   [3] SeedVR2 7B x2   [4] SeedVR2 x2'
-    Write-Host '回车跟随工程策略，或输入 1-4：'
+    Write-Host '回车跟随工程策略，未配置时不超分（默认）。输入 1-4 可覆盖本次选择。'
     $c = Read-Answer
     if ($c -eq '1') { $menuArgs += @('--upscale', 'off') }
     elseif ($c -eq '2') { $menuArgs += @('--upscale', 'relayvsr') }

@@ -31,12 +31,16 @@ NECESSITY = {"hard", "preferred", "optional"}
 # Engine-specific condition capabilities.  The request stays engine-neutral;
 # the resolver projects it onto the locked engine's continuity facts.
 _ENGINE_CAPABILITY_REQUIREMENTS = {
-    "video.condition.first_frame": ("image_keyframe",),
-    "video.condition.timed_keyframe": ("image_keyframe",),
+    "video.condition.first_frame": ("first_frame_binding",),
+    "video.condition.last_frame": ("last_frame_binding",),
+    "video.condition.timed_keyframe": ("timed_keyframe_binding",),
+    "video.condition.audio_reference": ("audio_reference_binding",),
     "video.condition.runtime_ref": ("frame_reference_chain",),
-    "video.h3.i2va": ("image_keyframe",),
-    "video.h3.l2va": ("image_keyframe",),
-    "video.h3.fl2va": ("image_keyframe",),
+    "video.continuity.addguide_chain": ("addguide_job_binding",),
+    "video.continuity.windowed_long_video": ("windowed_job_binding",),
+    "video.h3.i2va": ("first_frame_binding",),
+    "video.h3.l2va": ("last_frame_binding",),
+    "video.h3.fl2va": ("first_frame_binding", "last_frame_binding"),
 }
 ENGINE_VALUES = {"comfyui", "tela"}
 
@@ -403,7 +407,10 @@ def _authorized(root, req, impl) -> bool:
     if root is None:
         return False
     try:
-        from capability_decision import digest
+        if __package__:
+            from .capability_decision import digest
+        else:
+            from capability_decision import digest
         doc = json.loads((Path(root) / "task/capability-authorizations.json").read_text(encoding="utf-8-sig"))
         return doc.get("schema") == "capability-authorizations/v1" and any(
             row.get("request_id") == req.get("request_id") and
@@ -656,6 +663,37 @@ def _cmd_check(args) -> int:
 def _cmd_list(args) -> int:
     catalog = load_catalog(args.catalog)
     index = index_catalog(catalog)
+    ids = getattr(args, "ids", None)
+    category_id = getattr(args, "category", None)
+    if ids or category_id:
+        caps = index["capabilities"]
+        if ids:
+            selected = list(dict.fromkeys(ids))
+            unknown = [cid for cid in selected if cid not in caps]
+            if unknown:
+                print("Unknown capability IDs: " + ", ".join(unknown), file=sys.stderr)
+                return 2
+        else:
+            selected = [cid for cid, cap in caps.items() if cap["category"] == category_id]
+            if not selected:
+                print("Unknown category: " + category_id, file=sys.stderr)
+                return 2
+        rows = []
+        for cid in selected:
+            cap = caps[cid]
+            impls = index["implementations"][cid]
+            dependencies = list(dict.fromkeys(dep for impl in impls
+                                for dep in (impl.get("requires_capabilities") or [])))
+            rows.append({"capability": cap, "implementations": impls,
+                         "owner_skills": [index["skills"][sid] for sid in cap.get("owner_skills", [])
+                                          if sid in index["skills"]],
+                         "dependency_capabilities": [caps[dep] for dep in dependencies if dep in caps]})
+        print(json.dumps({"view": "catalog_lookup", "catalog_version": catalog.get("version"),
+                          "results": rows,
+                          "limits": "Registered capability metadata only; not project compatibility, "
+                                    "runtime availability, authorization or a selected joint implementation."},
+                         ensure_ascii=False, indent=2))
+        return 0
     if args.json:
         print(json.dumps(catalog, ensure_ascii=False, indent=2))
         return 0
@@ -716,6 +754,101 @@ def _cmd_audit(args) -> int:
     return 0
 
 
+def _cmd_context(args) -> int:
+    """Resolve the entire project, then present either its Job index or one Job."""
+    import capability_decision as cd
+    from reading_receipt import locked_platform
+    try:
+        root = Path(args.project).resolve()
+        catalog = load_catalog(args.catalog)
+        inventory = cd.discover(root, catalog)
+        jobs = inventory["jobs"]
+        jid = args.job
+        if jid is not None and jid not in jobs:
+            raise ValueError(f"unknown Job {jid}; choose one of {', '.join(jobs)}")
+        lock = locked_platform(root)
+        digest = cd.digest(inventory)
+        report = None
+        if args.platform_report:
+            report = cd.read(Path(args.platform_report))
+            if (report["schema"] != "capability-platform-report/v1"
+                    or report["discovery_sha256"] != digest
+                    or report["engine"] != inventory["engine"] or lock["engine"] != report["engine"]
+                    or set(report["jobs"]) != set(jobs)):
+                raise ValueError("stale platform report or unconfirmed engine")
+            for key, job in jobs.items():
+                platform = report["jobs"][key]
+                if (platform["workflow"] != job["workflow"]
+                        or platform["requirements"] != job["runtime_requirements"]):
+                    raise ValueError(f"{key}: stale platform requirements")
+        doc = load_requests(root / cd.REQUEST)
+        resolved = cd.resolve_project(root, doc, catalog, inventory)
+        scopes = {req["request_id"]: list(cd.targets(req, doc, jobs)) for req in doc["requests"]}
+        result = {k: inventory[k] for k in ("engine", "mode", "required_axes", "verification",
+                  "sigma_declaration", "authorization_sha256", "lora_decision_sha256")}
+        blocked = [{"request_id": row["request_id"], "capability_id": row["capability_id"],
+                    "necessity": row["necessity"], "outcome": row["outcome"],
+                    "jobs": scopes[row["request_id"]], "missing": row["missing"]}
+                   for row in resolved["requests"]
+                   if (row["necessity"] == "hard" and row["outcome"] != "satisfied")
+                   or row["outcome"] == "needs_confirmation"]
+        result.update(engine_lock=lock, discovery_sha256=digest, project_summary=resolved["summary"],
+                      project_blockers=blocked, resolution_warnings=resolved["warnings"],
+                      platform_evidence="supplied_snapshot_not_live" if report else "unknown",
+                      limits=["A projection is not authorization, a live probe or an artistic decision.",
+                              "Resolution includes all Jobs and cross-Job dependencies.",
+                              "Changing the route, graph, request or parameters requires fresh discovery and resolution."])
+        def platform_for(key):
+            return report["jobs"][key] if report else {"selected": {"state": "unknown"}}
+        if jid is None:
+            result.update(view="project_index", jobs=[
+                {"job_id": key, "seconds": job["seconds"], "route_mode": job["route_mode"],
+                 "expected": job["expected"], "has_audio": bool(job.get("audio_file")),
+                 "reference_count": len(job.get("ref_files") or []),
+                 "request_ids": [req_id for req_id, ids in scopes.items() if key in ids],
+                 "required_comparisons": job["strategy_review"]["required_comparisons"],
+                 "model_binding_errors": job.get("model_binding_errors", []),
+                 "execution_conditions": {key: {"available": fact.get("available"), "reason": fact.get("reason")}
+                                          for key, fact in (job.get("execution_conditions") or {}).items()},
+                 "lora_review": {key: (job.get("lora_review") or {}).get(key)
+                                 for key in ("state", "decision_status", "authorization_errors")},
+                 "platform": platform_for(key)["selected"]}
+                for key, job in jobs.items()],
+                next="Inspect every actual Job using capability context --project PROJECT --job JOB; "
+                     "use the same discovery hash across the batch. Record all eight axes and run decisions-check.")
+        else:
+            job = jobs[jid]
+            review = job["strategy_review"]
+            required = set(review["required_comparisons"]["model"]) | {job["expected"]["model"]}
+            platform = platform_for(jid)
+            candidates = platform.get("model_candidate_review", {})
+            models = [{**row, "platform": candidates.get(row["id"], {"state": "unknown"})}
+                      for row in review["models"] if row["id"] in required]
+            # Keep excluded/other-route profiles visible without dumping their entire parameters.
+            other_models = [{"id": row["id"], "state": row["state"], "mode": row.get("mode"),
+                             "rejections": row.get("rejections", []),
+                             "platform": candidates.get(row["id"], {"state": "unknown"})}
+                            for row in review["models"] if row["id"] not in required]
+            scoped = {req["request_id"]: req for req in doc["requests"] if jid in scopes[req["request_id"]]}
+            result.update(view="job", job_id=jid,
+                          job={**job, "strategy_review": {**review, "models": models,
+                                                         "other_models": other_models}},
+                          platform_snapshot=platform["selected"], requests=list(scoped.values()),
+                          resolution=[row for row in resolved["requests"] if row["request_id"] in scoped],
+                          request_scopes={key: scopes[key] for key in scoped},
+                          next="Compare all required IDs and assess other routes if the design requires a change; "
+                               "inspect the full discovery for any omitted profile details. "
+                               "Do not copy expected values before making the actual decision.")
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
+    except Exception as exc:
+        print(json.dumps({"error": str(exc),
+                          "next": "Confirm the authoritative Job plan, draft task/build-config.json and "
+                                  "task/capability-requests.json; use the existing discovery and resolver. "
+                                  "Do not fabricate inputs or change the engine to satisfy a query."}, ensure_ascii=False))
+        return 1
+
+
 def _cmd_discover(args) -> int:
     import capability_decision as cd
     root = Path(args.project).resolve()
@@ -768,6 +901,9 @@ def main(argv: list[str] | None = None) -> int:
 
     listing = sub.add_parser("list", help="list capabilities and readiness")
     listing.add_argument("--json", action="store_true")
+    selection = listing.add_mutually_exclusive_group()
+    selection.add_argument("--id", dest="ids", action="append", help="Exact registered capability ID; repeat to inspect multiple IDs")
+    selection.add_argument("--category", help="Registered category ID; return its detailed capability entries")
     listing.set_defaults(func=_cmd_list)
 
     res = sub.add_parser("resolve", help="resolve capability requests")
@@ -777,6 +913,11 @@ def main(argv: list[str] | None = None) -> int:
     res.add_argument("--strict", action="store_true")
     res.set_defaults(func=_cmd_resolve)
 
+    context = sub.add_parser("context", help="read-only project index or per-Job decision context")
+    context.add_argument("--project", required=True)
+    context.add_argument("--job", help="Actual Job ID; omit for the whole project's compact index")
+    context.add_argument("--platform-report")
+    context.set_defaults(func=_cmd_context)
     discovery = sub.add_parser("discover", help="inspect per-Job actual workflow/model/sampling candidates")
     discovery.add_argument("--project", required=True)
     discovery.add_argument("--out")

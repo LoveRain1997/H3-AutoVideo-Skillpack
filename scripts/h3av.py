@@ -17,7 +17,7 @@ Commands (phase 1):
 
 Commands (phase 2 — 工程与配置管理，规格 P1):
   project list/add/remove/show    工程登记与状态
-  project engine list/validate/derive/switch  工程级引擎视图与切换
+  project engine list/validate/derive/confirm  工程级引擎视图与原引擎确认
   project backup/restore/inspect  工程完整备份、还原与清单检查
   assets add/list/remove         工程素材库（本地文件 / URL）
   task start/status/pause/resume/stop  工程任务生命周期
@@ -35,7 +35,6 @@ Commands (phase 3 — 项目阶段门禁，2026-12-11 统一入口收束):
   build                prompts 门禁通过后调用 task/build.py 编译工程
   run                  preflight 门禁通过后调用 runner/run_all.py 实际执行
   review write/skip    正式审片回执 / 用户跳过回执
-  migrate-contracts    旧工程合同迁移扫描（--apply 只写决策证据）
   capability           DICI 能力目录、能力请求校验/解析与盘点（list/check/resolve/audit）
 
   AI / Skill 的阶段交付只走这四条命令：BLOCKED 时每条 ERROR 自带
@@ -164,7 +163,7 @@ def sha256(path: Path) -> str:
 # 工作树里变成 CRLF，按原始字节算哈希会让 clones 之间永久漂移。
 TEXT_SUFFIXES = {".py", ".md", ".json", ".yaml", ".yml", ".txt", ".toml", ".cfg",
                  ".ini", ".srt", ".csv", ".html", ".css", ".js", ".bat", ".ps1",
-                 ".sh", ".xml", ".svg"}
+                 ".sh", ".xml", ".svg", ".template", ".rs", ".lock"}
 TEXT_NAMES = {".gitignore", ".gitattributes", ".dockerignore", ".editorconfig",
               "LICENSE", "Makefile"}
 
@@ -249,7 +248,7 @@ def skill_sources() -> list[dict]:
         dir_ok = rp.parent.name == "h3-autovideo-skillpack"
         # Root identity needs BOTH signals: a stale copy can carry the same
         # frontmatter name under a wrong directory (observed in the wild).
-        is_root = name == "h3-autovideo-skillpack" and dir_ok
+        is_root = name == "h3-autovideo-skillpack" and (dir_ok or scope == "source_repo")
         candidates.append({"path": str(rp), "scope": scope,
                            "name": name or "", "is_root": is_root})
 
@@ -270,7 +269,7 @@ def skill_sources() -> list[dict]:
         # Canonical installed dir (<skills-root>/h3-autovideo-skillpack/SKILL.md)
         # beats a stale copy that merely has the same frontmatter name.
         canonical = p.parent.name == "h3-autovideo-skillpack" and p.parent.parent.name == "skills"
-        return (order.get(c["scope"], 9),
+        return (0 if c["is_root"] else 1, order.get(c["scope"], 9),
                 0 if canonical else (1 if c["is_root"] else 2),
                 c["path"])
     candidates.sort(key=rank)
@@ -348,12 +347,12 @@ def version_facts() -> dict:
 
 
 def upgrade_hint() -> list[str]:
-    """升级怎么做：包是 git 仓库 + 安装脚本只复制文档，所以必须两步。"""
+    """Report the actual source and host refresh steps without changing files."""
     return [
         f"仓库：{repo_url()}",
         f"  1) 更新代码：git -C \"{REPO}\" pull --ff-only",
-        "  2) 刷新已安装的 Skill 副本：重跑 install_dsh_skill.bat / install_dsh_skill.sh",
-        "  3) 自检：python scripts/h3av.py doctor",
+        "  2) DSH 用户重跑 install_dsh_skill.bat / install_dsh_skill.sh；冲突先核对并把旧副本移出 skills 目录备份，再重跑、重启",
+        "  3) 自检：python scripts/h3av.py doctor；旧工程先查 task next，按 USAGE.md 恢复当前合同",
         "  只查有没有新版（只读、离线安全）：python scripts/h3av.py update --check",
     ]
 
@@ -583,30 +582,247 @@ def manifest_coverage(mf: dict | None = None) -> dict:
 
 
 def cmd_test(a) -> int:
-    """跑测试：默认并行，缺 pytest-xdist 就老实串行并说明原因。
+    """Small, offline smoke of the current public CLI; not full product acceptance."""
+    import tempfile
 
-    并行参数放在这里而不是 pytest.ini 的 addopts：addopts 里的 `-n 8` 会在没装
-    xdist 的机器上让 `python -m pytest` 直接 exit 4（unrecognized arguments: -n），
-    报错既不提缺依赖也不提怎么装。入口先探测再决定，裸 pytest 保持能跑。
-    """
-    argv = [sys.executable, "-m", "pytest"]
-    if a.fast and a.slow:
-        print("FAIL --fast 与 --slow 互斥")
-        return 2
-    if a.fast:
-        argv += ["-m", "not slow"]
-    elif a.slow:
-        argv += ["-m", "slow"]
-    jobs = a.jobs
-    if jobs is None:
-        jobs = 8 if importlib.util.find_spec("xdist") is not None else 0
-    if jobs:
-        argv += ["-n", str(jobs)]
-    else:
-        print("（未安装 pytest-xdist，串行运行；pip install -r requirements-dev.txt 后默认 -n 8）")
-    argv += list(a.rest or [])
-    rc = subprocess.call(argv, cwd=str(REPO))
-    return rc
+    if cmd_manifest(argparse.Namespace(check=True)):
+        print("SMOKE FAILED: package manifest")
+        return 1
+    manifest = read_json(PACKAGE_MANIFEST) or {}
+    try:
+        for row in manifest["files"]:
+            path = REPO / row["path"]
+            if path.suffix == ".py":
+                compile(path.read_bytes(), str(path), "exec")
+    except (OSError, SyntaxError, ValueError, KeyError) as exc:
+        print(f"SMOKE FAILED: source syntax: {exc}", file=sys.stderr)
+        return 1
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="h3av-smoke-") as temp:
+            scratch = Path(temp)
+            project = scratch / "project"
+            env = dict(os.environ, H3AV_HOME=str(scratch / "home"),
+                       H3_PRIVATE_ROOT=str(scratch / "private"),
+                       H3_SKILLPACK_ROOT=str(REPO), PYTHONUTF8="1",
+                       PYTHONDONTWRITEBYTECODE="1")
+
+            def call(*args, expected=0, as_json=False):
+                proc = subprocess.run(
+                    [sys.executable, str(REPO / "scripts/h3av.py"), *map(str, args)],
+                    cwd=REPO, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=60)
+                if proc.returncode != expected:
+                    raise RuntimeError(f"{args}: expected exit {expected}, got {proc.returncode}\n"
+                                       + proc.stdout[-2000:] + proc.stderr[-2000:])
+                print(f"OK {args[0]} {args[1] if len(args) > 1 else ''}")
+                return json.loads(proc.stdout) if as_json else None
+
+            import runpy
+            import jsonschema
+            model_schema = read_json(REPO / "schemas/model-profile.schema.json")
+            import setup_comfyui as setup
+            from platform_readiness import assess_cf
+            portable = scratch / "portable"
+            cf = portable / "ComfyUI"
+            plugin = cf / "custom_nodes" / "ComfyUI-KJNodes"
+            plugin.mkdir(parents=True)
+            (cf / "main.py").touch()
+            if setup.find_comfy_root(str(portable)) != cf.resolve():
+                raise RuntimeError("Portable ComfyUI was not recognized")
+            for mode in ("dance", "drama"):
+                ui = REPO / f"templates/{mode}-default-workflow/工作流-ui.json"
+                rows = setup.plugin_inventory(cf, setup.workflow_nodes([ui]))
+                if {x["name"] for x in rows} != set(setup.PLUGINS):
+                    raise RuntimeError(f"Missing plugin mapping for {mode}")
+                if not any(x["state"] == "inspect" for x in rows):
+                    raise RuntimeError("Empty plugin directory reported as installed")
+            (plugin / "__init__.py").touch()
+            api = scratch / "api.json"
+            api.write_text(json.dumps({"1": {"class_type": "VHS_LoadVideo"},
+                                       "2": {"class_type": "UnknownNode"}}), encoding="utf-8")
+            plan = setup.build_plan(cf, "nvidia", False, "plugins", kinds=setup.workflow_nodes([api]))
+            missing = plan["missing"]
+            if (missing["comfy"] or missing["models"] or
+                    [x["name"] for x in missing["plugins"]] != ["comfyui-videohelpersuite"]):
+                raise RuntimeError("Plugin-only setup exceeded workflow scope")
+            check = assess_cf({"nodes": [{"node": "1", "class_type": "VHS_LoadVideo"},
+                                         {"node": "2", "class_type": "UnknownNode"}]},
+                              {"object_info": {"LoadImage": {}}, "devices": ["test"]})
+            if (check["state"] != "blocked" or check["node_hints"][0]["url"] != missing["plugins"][0]["url"]
+                    or "url" in check["node_hints"][1]):
+                raise RuntimeError("Incorrect missing-node guidance")
+            print("OK ComfyUI plugin scope, portable path and missing-node diagnostics")
+
+            import analyze_workflow
+            schema = read_json(REPO / "schemas/workflow-analysis.schema.json")
+            if set(setup.PLUGINS) != set(setup.PLUGIN_NODES) or len(setup.plugin_inventory(cf)) != 4:
+                raise RuntimeError("Workflow-specific plugins leaked into default setup")
+            for mode in ("dance", "drama"):
+                src = REPO / f"templates/{mode}-default-workflow/工作流-ui.json"
+                result = analyze_workflow.intake(src, scratch / ("intake-" + mode))
+                jsonschema.validate(result, schema)
+                if result["video_map_draft"].get("prompt", {}).get("field") != "value":
+                    raise RuntimeError("Prompt binding does not match converted UI")
+            graph = {
+                "p": {"class_type": "CR Prompt Text", "inputs": {"prompt": "draft"}},
+                "c": {"class_type": "MiniMaxH3ReferenceToVideo", "inputs": {"prompt": ["p", 0]}},
+                "x": {"class_type": "LoraLoaderBypassModelOnly", "inputs": {
+                    "lora_name": "test.safetensors", "strength_model": 0.25}},
+                "v": {"class_type": "SaveVideo", "inputs": {"video": ["c", 0], "test": ["x", 0]}},
+                "unused": {"class_type": "LoadImage", "inputs": {"image": "unused.png"}}}
+            api.write_text(json.dumps(graph), encoding="utf-8")
+            report = analyze_workflow.intake(api, scratch / "external")
+            jsonschema.validate(report, schema)
+            if (report["inputs"]["image"]["available"] or report["workflow"]["analysis_status"] != "blocked"
+                    or report["video_map_draft"]["prompt"]["node"] != "p"
+                    or report["lora_bindings"] != [("test.safetensors", 0.25, None)]):
+                raise RuntimeError("Incorrect external workflow bindings")
+            for kind in ("MiniMaxH3PromptEnhancerT8", "ThirdPartyPromptOptimizer"):
+                graph["t"] = {"class_type": kind, "inputs": {"prompt": ["p", 0]}}
+                graph["c"]["inputs"]["prompt"] = ["t", 0]
+                api.write_text(json.dumps(graph), encoding="utf-8")
+                try:
+                    analyze_workflow.intake(api, scratch / "rejected")
+                except ValueError as exc:
+                    if "E_CF_PROMPT_REWRITE" not in str(exc) or setup.plugin_for_node(kind):
+                        raise
+                else:
+                    raise RuntimeError("Prompt optimization plugins must not be integrated")
+            del graph["t"]
+            graph["c"]["inputs"]["prompt"] = ["p", 0]
+            graph["v2"] = graph["v"]
+            api.write_text(json.dumps(graph), encoding="utf-8")
+            try:
+                analyze_workflow.intake(api, scratch / "ambiguous")
+            except ValueError as exc:
+                if "--output-node" not in str(exc):
+                    raise
+            else:
+                raise RuntimeError("Ambiguous output accepted")
+            print("OK UI/API workflow intake, output paths and LoRA evidence")
+            import tela_quality_probe as probe
+            matrix = probe.plan(REPO, {"engine": "tela", "scenes": [
+                {"id": "S01", "seconds": 2}, {"id": "S03", "seconds": 14.68}]}, 336)
+            base = matrix["cases"]["base"]
+            if (matrix["longest"]["frames"] != 362 or base["frames"] != 56
+                    or (base["width"], base["height"]) != (736, 1344)):
+                raise RuntimeError("Tela calibration geometry mismatch")
+            for name, keys in (("1p2mp", {"width", "height"}), ("decode-fp16", {"quant"}), ("spark-off", {"spark"})):
+                if {k for k, v in matrix["cases"][name].items() if v != base[k]} != keys:
+                    raise RuntimeError("Tela calibration changed multiple controls")
+            try:
+                probe.plan(REPO, {}, 0)
+            except ValueError as exc:
+                if "seed" not in str(exc):
+                    raise
+            else:
+                raise RuntimeError("Tela CLI seed zero accepted")
+            print("OK Tela calibration scope, timing and fixed seed")
+            models = runpy.run_path(str(REPO / "tools/model_plan.py"))
+            catalog = models["load_catalog"]()
+            cf_ids = {p["id"] for p in models["candidate_profiles"](catalog, "comfyui", {}, include_unverified=True)}
+            for profile in catalog["profiles"]:
+                jsonschema.validate(profile, model_schema)
+                if profile["family"] == "pih3":
+                    issues = models["profile_problems"](profile, "comfyui", allow_unverified=True)
+                    if profile["id"] in cf_ids or not any(i["code"] == "E_MODEL_ENGINE_UNAVAILABLE" for i in issues):
+                        raise RuntimeError("Tela-only model exposed to ComfyUI")
+            print("OK ComfyUI model scope")
+
+            # Exercise actual transport serialization without starting Tela or loading a model.
+            runner = runpy.run_path(str(REPO / "runner/run_all.py"))
+            tela_build = runner["tela_build"]
+            for route in ("ref2va", "fl2va"):
+                graph = read_json(REPO / f"templates/tela/tela-video-{route}.json")
+                inputs = graph["1"]["inputs"]
+                expected = inputs.copy()
+                request = tela_build(graph, str, str)
+                if inputs != expected:
+                    raise RuntimeError("Tela sampling changed the original template")
+                argv, body = request["argv"], request["body"]
+                if route == "ref2va":
+                    knots = inputs["knots"]
+                    if ("--steps" in argv or "steps" in body or "--knots" not in argv
+                            or argv[argv.index("--knots") + 1] != knots
+                            or any(o.startswith("steps=") for o in body.get("options", []))
+                            or "knots=" + knots not in body.get("options", [])):
+                        raise RuntimeError("Tela Ref2VA: explicit knots lost or overridden by steps")
+                    inputs["steps"] += 1
+                    try:
+                        tela_build(graph, str, str)
+                    except ValueError as exc:
+                        if "knots" not in str(exc):
+                            raise
+                    else:
+                        raise RuntimeError("Tela Ref2VA: incompatible steps and knots accepted")
+                elif ("--steps" not in argv or argv[argv.index("--steps") + 1] != str(inputs["steps"])
+                      or body.get("steps") != inputs["steps"]):
+                    raise RuntimeError("Tela FL2VA: steps lost without explicit knots")
+            print("OK Tela CLI/HTTP sampling parameters")
+            video = dict(codec_type="video", codec_name="h264", pix_fmt="yuv420p",
+                         r_frame_rate="24/1", avg_frame_rate="24/1", time_base="1/12288",
+                         extradata_hash="hash", start_time="0", duration="1", nb_frames="24")
+            compatible = runner["_copyable_tela_streams"]
+            if not compatible([[video], [video]], 24):
+                raise RuntimeError("Tela: identical video tracks rejected")
+            for changed in (dict(time_base="1/90000"), dict(extradata_hash="other"),
+                            dict(avg_frame_rate="15/1"), dict(start_time="0.01"), dict(nb_frames="23")):
+                if compatible([[video], [dict(video, **changed)]], 24):
+                    raise RuntimeError(f"Tela: unsafe direct merge accepted {changed}")
+            sample = REPO / "tools/intro-video-vf/out/final.mp4"
+            if shutil.which("ffmpeg") and shutil.which("ffprobe") and sample.is_file():
+                def packets(path):
+                    return subprocess.check_output([
+                        "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_packets",
+                        "-show_data_hash", "sha256", "-show_entries", "packet=data_hash",
+                        "-of", "csv=p=0", str(path)]).splitlines()
+
+                join = runner["_copy_tela_video"]
+                join.__globals__["LOG_FILE"] = scratch / "merge.log"
+                streams, _ = runner["_merge_streams"](sample)
+                fps = round(int(streams[0]["nb_frames"]) / float(streams[0]["duration"]))
+                merged = scratch / "merged.mp4"
+                original = packets(sample)
+                if (not original or not compatible([streams, streams], fps)
+                        or not join("ffmpeg", [sample, sample], merged, [streams, streams], fps)
+                        or packets(merged) != original * 2):
+                    raise RuntimeError("Tela: video packets or timing changed during merge")
+                print("OK Tela MP4 video packet hashes and timing")
+            else:
+                print("SKIP Tela MP4 integration (requires ffmpeg, ffprobe and repository sample)")
+            call("capability", "list", "--json", as_json=True)
+            detail = call("capability", "list", "--id", "sampling.sigma_schedule", as_json=True)
+            rows = detail.get("results") or []
+            if len(rows) != 1 or rows[0].get("capability", {}).get("id") != "sampling.sigma_schedule":
+                raise RuntimeError("targeted capability lookup did not return the registered ID")
+            for route in ("dance", "drama", "motion_transfer"):
+                project = scratch / route
+                call("project", "create", project, "--template", route,
+                     "--scope", "prompts", "--engine", "auto", "--no-register", "--json")
+                if not (project / "project.manifest.json").is_file():
+                    raise RuntimeError(f"{route}: project create did not write manifest")
+                result = call("task", "next", project, "--json", as_json=True)
+                if result.get("action") != "READ" or result.get("stage") != "intake":
+                    raise RuntimeError(f"{route}: fresh project did not request intake: {result}")
+                call("reading", "open", "--project", project, "--stage", "intake")
+                result = call("reading", "verify", "--project", project, "--stage", "intake",
+                              "--json", as_json=True)
+                if result.get("status") != "PASS":
+                    raise RuntimeError(f"{route}: current intake receipt not verified: {result}")
+                for command in ("build", "run"):
+                    result = call(command, "--project", project, "--preflight-only",
+                                  "--json", expected=1, as_json=True)
+                    if not any(issue.get("code") == "E_DELIVERY_SCOPE_BLOCKED"
+                               for issue in result.get("issues", [])):
+                        raise RuntimeError(f"{route}/{command}: prompts scope not enforced: {result}")
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        print(f"SMOKE FAILED: {exc}", file=sys.stderr)
+        return 1
+    print("SMOKE OK: manifest, Python syntax, targeted capability lookup, three video route scaffolds, "
+          "stage source registration and delivery-scope boundary. "
+          "No model inference, platform or creative-quality acceptance was performed.")
+    return 0
 
 
 def cmd_manifest(a) -> int:
@@ -744,6 +960,79 @@ def cmd_doctor(a) -> int:
           f"｜仓库 {f['repo']}")
     print(f"DOCTOR {'OK' if not problems else 'FAILED'}: {len(problems)} issue(s)")
     return 1 if problems else 0
+
+
+def cmd_install_dsh(a) -> int:
+    """Install discoverable cards and their local references, never overwrite edits.
+
+    The source repository remains authoritative; host copies are convenience
+    files. Preflight conflicts across the complete set before copying anything.
+    """
+    host = (Path.home() / ".dsh" / "skills").resolve()
+    root_name = "h3-autovideo-skillpack"
+    source_dirs = [(root_name, REPO)]
+    source_dirs.extend((p.parent.name, p.parent) for p in sorted((REPO / "skills").glob("*/SKILL.md")))
+    audio = REPO / "tools/audio-lyric-splitter"
+    if (audio / "SKILL.md").is_file():
+        source_dirs.append((audio.name, audio))
+    names = [name.casefold() for name, _ in source_dirs]
+    if len(names) != len(set(names)):
+        print("INSTALL INCOMPLETE: duplicate skill names", file=sys.stderr)
+        return 1
+
+    planned = {}
+    try:
+        for name, source in source_dirs:
+            target = host / name
+            planned[target / "SKILL.md"] = (source / "SKILL.md").read_bytes()
+            planned[target / "SKILLPACK_ROOT"] = (str(REPO) + "\n").encode("utf8")
+            # Root-level links are resolved against REPO. Sub-skill relative
+            # links also work for hosts that open references beside SKILL.md.
+            if name != root_name:
+                refs = source / "references"
+                if refs.is_dir():
+                    for path in sorted(refs.rglob("*")):
+                        if path.is_file():
+                            path.resolve().relative_to(source.resolve())
+                            planned[target / path.relative_to(source)] = path.read_bytes()
+
+        def comparable(path, data):
+            if path.suffix.lower() in TEXT_SUFFIXES or path.name == "SKILLPACK_ROOT":
+                return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+            return data
+
+        conflicts = []
+        pending = []
+        for dst, data in planned.items():
+            if any(p.is_symlink() for p in [dst, *dst.parents] if p != host and host in p.parents):
+                conflicts.append(f"{dst}: symlink in destination path")
+                continue
+            dst.resolve().relative_to(host)
+            if dst.exists():
+                if not dst.is_file() or comparable(dst, dst.read_bytes()) != comparable(dst, data):
+                    conflicts.append(str(dst))
+            else:
+                pending.append((dst, data))
+        if conflicts:
+            for item in conflicts:
+                print(f"[CONFLICT] {item}; kept unchanged")
+            print("INSTALL INCOMPLETE: move conflicting host copies to a backup outside the skills directory "
+                  "after reviewing them, then rerun. No planned files were copied.", file=sys.stderr)
+            return 1
+        for dst, data in pending:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            # Exclusive creation: even a concurrent file creation must not be overwritten.
+            with dst.open("xb") as out:
+                out.write(data)
+        for dst, data in planned.items():
+            if not dst.is_file() or comparable(dst, dst.read_bytes()) != comparable(dst, data):
+                raise OSError(f"installed content does not match: {dst}")
+    except (OSError, ValueError) as exc:
+        print(f"INSTALL INCOMPLETE: {exc}; rerun after resolving the issue", file=sys.stderr)
+        return 1
+    print(f"OK: {len(source_dirs)-1} sub-skills, {len(planned)} files verified; {len(pending)} copied.")
+    print(f"Source repository: {REPO}; restart DSH. Tools, schemas and Runner stay in the repository.")
+    return 0
 
 
 def cmd_skill_source(a) -> int:
@@ -891,7 +1180,122 @@ def _collect_text(p: Path, limit: int = 40) -> list[str]:
     return out
 
 
+def _motion_search(terms, limit, neighbors):
+    """Locate canonical passages without opening any user-registered directories."""
+    import reading_receipt as rr
+    source = "references/source-library/dance-motion-chain-h3-Rev1.14.md"
+    catalog = read_json(REPO / "dance-quality-system/catalogs/provenance.json")
+    entries = {**catalog["motion-catalog.md"], **catalog["motion-catalog.k.md"]}
+    data, _ = rr._normalized(REPO / source)
+    lines = data.splitlines(keepends=True)
+    ranges = {}
+    for row in rr._outline(lines):
+        span, heading = row.decode().split(" ", 1)
+        match = re.match(r"### (\S+)\s", heading)
+        if match and match[1] in entries:
+            key = match[1]
+            if key in ranges:
+                raise ValueError(f"duplicate motion anchor: {key}")
+            ranges[key] = tuple(map(int, span.split("-")))
+    if ranges.keys() != entries.keys():
+        raise ValueError("motion catalog and source headings disagree")
+    keys = list(ranges)
+    hits = []
+    queries = [term.strip().casefold() for term in terms if term.strip()]
+    for i, key in enumerate(keys):
+        start, end = ranges[key]
+        body = b"".join(lines[start-1:end]).decode()
+        name = entries[key]["name"]
+        score = 0
+        for term in queries:
+            if re.fullmatch(r"[a-z]\d+", term):
+                score += 10 if key.casefold() == term else 0
+            elif term in name.casefold():
+                score += 2
+            elif term in body.casefold():
+                score += 1
+        if score:
+            hits.append((-score, i))
+    results = []
+    for _, i in sorted(hits)[:limit]:
+        key = keys[i]
+        start, end = ranges[key]
+        results.append({"id": key, "name": entries[key]["name"], "heading_line": start,
+                        "end_line": end, "excerpt": b"".join(lines[start-1:end]).decode()[:320],
+                        "related": [k for k in keys[max(i-neighbors, 0):i+neighbors+1]
+                                    if k != key and k[0] == key[0]]})
+    return {"source": source, "sha256": rr._sha(data), "total": len(hits), "results": results,
+            "next": "reading page --project P --stage design --path " + source +
+                    " --start HEADING_LINE --end END_LINE" if results else "未命中，请更换编号或检索词"}
+
+
+def _library_search(library, terms, limit):
+    """Locate relevant original sections in an explicitly registered built-in library."""
+    import reading_receipt as rr
+    libraries = rr.load_contract().get("progressive", {}).get("knowledge_libraries", {})
+    if library not in libraries:
+        raise ValueError("unknown built-in library; choose " + ", ".join(sorted(libraries)))
+    if not 1 <= limit <= 50:
+        raise ValueError("library limit must be 1..50")
+    queries = list(dict.fromkeys(term.strip().casefold() for term in terms if term.strip()))
+    if not queries:
+        raise ValueError("supply at least one nonempty search term")
+    definition = libraries[library]
+    hits = []
+    for path in definition["files"]:
+        source = (REPO / path).resolve()
+        source.relative_to(REPO.resolve())
+        data, _ = rr._normalized(source)
+        lines = data.splitlines(keepends=True)
+        sections = []
+        for raw in rr._outline(lines):
+            span, heading = raw.decode("utf8").rstrip("\n").split(" ", 1)
+            start, end = map(int, span.split("-"))
+            sections.append((start, end, heading))
+        for i, (start, end, heading) in enumerate(sections):
+            # Score only this heading's own text, not every descendant in a large parent.
+            own_end = min(end, sections[i+1][0]-1) if i+1 < len(sections) else end
+            own = b"".join(lines[start-1:own_end]).decode("utf8")
+            title = heading.casefold()
+            folded = own.casefold()
+            matched = [term for term in queries if term in title or term in folded]
+            if not matched:
+                continue
+            title_matches = sum(term in title for term in matched)
+            score = (len(matched), title_matches)
+            # Excerpt is a locator, never a claim of full source coverage.
+            excerpt = next((line.strip() for line in own.splitlines()
+                            if any(term in line.casefold() for term in matched)), heading)
+            hits.append((score, path, start, {"path": path, "sha256": rr._sha(data),
+                "heading": heading, "start_line": start, "end_line": own_end,
+                "section_end_line": end, "matched_terms": matched, "excerpt": excerpt[:240]}))
+    hits.sort(key=lambda x: (-x[0][0], -x[0][1], x[1], x[2]))
+    return {"library": library, "method": "lexical_section_locator", "routes": definition.get("routes", []),
+            "total": len(hits), "results": [row[3] for row in hits[:limit]],
+            "next": "Use reading page --project P --stage design --path PATH --start START_LINE --end END_LINE; "
+                    "expand to section_end_line for child sections and follow next_cursor. "
+                    "For a non-video task read the same source path directly. "
+                    "A hit or excerpt is not proof of reading or applying the source."
+                    if hits else "No lexical match; try body action, camera relation, emotion, or Chinese/English synonyms."}
+
+
 def cmd_knowledge_search(a) -> int:
+    if getattr(a, "library", None):
+        try:
+            print(json.dumps(_library_search(a.library, a.terms, a.limit), ensure_ascii=False))
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            print(f"library search: {exc}", file=sys.stderr)
+            return 2
+        return 0
+    if getattr(a, "motion", False):
+        try:
+            if not 1 <= a.limit <= 50:
+                raise ValueError("motion limit must be 1..50")
+            print(json.dumps(_motion_search(a.terms, a.limit, a.neighbors), ensure_ascii=False))
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            print(f"motion search: {exc}", file=sys.stderr)
+            return 2
+        return 0
     km = read_json(KNOWLEDGE_MANIFEST) or {}
     hits = 0
     for s in km.get("sources") or []:
@@ -1171,12 +1575,11 @@ def _gate_scaffold_check(root: Path):
         [ln.strip() for ln in (out + err).splitlines() if ln.startswith(("🔧", "✅"))]
 
 
-def _gate_reading_check(root: Path, route: str) -> list[dict]:
-    """必读 Skill / 知识库的机器回执；prose 不能替代。
+def _gate_reading_check(root: Path, route: str, stage: str) -> list[dict]:
+    """Verify source identity, not comprehension or artistic application.
 
-    在 design、prompts、build 和 preflight 复核。回执由
-    h3av reading open 生成，check 每次重新哈希当前文件；文件变了、只登记
-    片段、或者干脆没有回执，都不能 PASS。
+    Checks accumulated stage sources; no whole-file receipt mode.
+    Every independent check recomputes current hashes.
     """
     if route not in ("dance", "drama", "motion_transfer"):
         return []
@@ -1188,7 +1591,7 @@ def _gate_reading_check(root: Path, route: str) -> list[dict]:
             "reason": "reading receipt 模块缺失，无法证明必读文件已登记",
             "action": "RESTORE_MODULE — 恢复 tools/reading_receipt.py 后重跑",
         }]
-    return mod.verify_receipt(root, route, gate_detect_task_type(root, route))
+    return mod.verify_receipt(root, route, gate_detect_task_type(root, route), stage=stage)
 
 
 def _gate_emit(status: str, route, stage: str, issues: list, advisories: list,
@@ -1275,6 +1678,9 @@ def cmd_inspect(a) -> int:
             print(str(exc), file=sys.stderr)
             return 2
         lines.insert(-1, describe_generation.markdown(profile))
+        if profile.get("engine") == "tela":
+            previous = "发现测试记录，先核对原片与实际种子" if (root / "测试记录.md").is_file() else "首次可选，已有样片请加 --samples 目录"
+            lines.insert(-1, f'16GB Blackwell 画质探测（仅离线，{previous}） python scripts/h3av.py quality-probe --project "{root}"')
     if a.json:
         print(json.dumps({"execution_profile": profile,
                           "route": route, "route_source": src, "suggested_stage": stage,
@@ -1318,7 +1724,7 @@ def cmd_check(a) -> int:
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
     if stage in ("design", "prompts", "build", "preflight"):
-        reading_issues = _gate_reading_check(root, route)
+        reading_issues = _gate_reading_check(root, route, stage)
         if reading_issues:
             issues = list(issues) + reading_issues
             status = "BLOCKED" if status in ("PASS", "BLOCKED") else status
@@ -1355,27 +1761,39 @@ def cmd_check(a) -> int:
                       a.json, next_action, next_stage)
 
 
-def engine_policy_guard(root: Path, allow_legacy: bool) -> dict:
+def engine_policy_guard(root: Path) -> dict:
     """执行许可：engine-policy 说这个引擎此刻还能不能干活。
 
     没有这一层，converge/retired 只是文档状态，build/run 照样能起旧引擎。
     """
     mod = load_tool("engine_retire_gate")
     if mod is None:
-        # 门禁模块缺失：没声明策略的历史工程继续按 parallel 走；
+        # 门禁模块缺失：未声明额外退役策略的工程按 parallel 走；
         # 但工程已经写了 engine-policy.json 时不能盲跑——读不懂策略就等于不能证明许可。
         if (root / "engine-policy.json").is_file():
             return {"allowed": False, "code": "E_ENGINE_POLICY_INVALID",
                     "reason": "工程声明了 engine-policy.json，但 engine_retire_gate 不可用，无法确认许可",
-                    "action": "确认 tools/engine_retire_gate.py 存在，或移除已失效的策略文件"}
+                    "action": "恢复 tools/engine_retire_gate.py 并重新核对策略"}
         return {"allowed": True, "code": "N_GUARD_UNAVAILABLE",
                 "reason": "未声明 engine-policy，按 parallel 放行", "action": ""}
-    return mod.enforce(root, allow_legacy=allow_legacy)
+    return mod.enforce(root)
 
 
 def forwarded_args(args):
     # argparse.REMAINDER retains the option separator.
     return args[1:] if args[:1] == ["--"] else args
+
+
+def _execution_scope_issues(root: Path, required: str) -> list[dict]:
+    try:
+        import reading_receipt as reading
+        reading.require_scope(root, required)
+        return []
+    except Exception as exc:
+        return [{"code": "E_DELIVERY_SCOPE_BLOCKED", "path": "project.manifest.json",
+                 "reason": str(exc),
+                 "action": "Confirm the intended delivery scope and reconcile existing declarations; "
+                           "scope alone is not execution authorization."}]
 
 
 def cmd_build(a) -> int:
@@ -1391,7 +1809,10 @@ def cmd_build(a) -> int:
         return _gate_emit("NOT_RUN", route, "build", [], [],
                           ["galgame 路线不出视频工程，不使用 build/run；产物为 galgame.json + galgame_launcher.py"],
                           a.json, NEXT_DEPS, None)
-    guard = engine_policy_guard(root, getattr(a, "allow_legacy_engine", False))
+    scope_issues = _execution_scope_issues(root, "build")
+    if scope_issues:
+        return _gate_emit("BLOCKED", route, "build", scope_issues, [], [], a.json, NEXT_REPAIR, None)
+    guard = engine_policy_guard(root)
     if not guard["allowed"]:
         return _gate_emit("BLOCKED", route, "build",
                           [{"code": guard["code"], "path": "engine-policy.json",
@@ -1399,12 +1820,12 @@ def cmd_build(a) -> int:
                           [], [f"BUILD_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
     cap_issues = capability_gate(root) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
-        return _gate_emit("BLOCKED", route, "build", cap_issues, [],
+        return _gate_emit("BLOCKED", route, "build", cap_issues + _gate_reading_check(root, route, "build"), [],
                           ["BUILD_REFUSED: DICI 硬要求未满足，拒绝编译"], a.json, NEXT_REPAIR, None)
-    reading_issues = _gate_reading_check(root, route)
+    reading_issues = _gate_reading_check(root, route, "build")
     if reading_issues:
         return _gate_emit("BLOCKED", route, "build", reading_issues, [],
-                          ["BUILD_REFUSED: 必读文件回执缺失/过期/片段，拒绝编译"], a.json,
+                          ["BUILD_REFUSED: 阶段来源缺失或过期，拒绝编译"], a.json,
                           NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(root, route, "prompts", False)
     if status != "PASS":
@@ -1434,12 +1855,33 @@ def cmd_build(a) -> int:
 
 
 def cmd_reading(a) -> int:
-    """必读文件机器回执：open 读取并登记，verify 只核对不写。"""
+    """Read bounded sources or manage a route receipt."""
+    if a.reading_cmd in ("plan", "page") and a.skill:
+        if a.route or a.stage or a.scope or a.project != ".":
+            print("--skill is for standalone references only", file=sys.stderr)
+            return 2
+        import reading_receipt
+        try:
+            plan = reading_receipt.standalone_plan(a.skill)
+            result = plan if a.reading_cmd == "plan" else reading_receipt.reading_page(
+                plan, a.path or plan["current"][0]["path"], a.start, a.end,
+                a.max_bytes, a.max_lines, a.cursor, outline=a.outline)
+        except (OSError, ValueError) as exc:
+            print(f"READING ERROR: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
+    if a.reading_cmd == "page" and not a.path:
+        print("reading page requires --path or --skill", file=sys.stderr)
+        return 2
     root = Path(a.project).resolve()
     if not root.is_dir():
         print(f"not a directory: {root}", file=sys.stderr)
         return 2
     route, _ = gate_detect_route(root)
+    if a.route and route and a.route != route:
+        print("reading route conflicts with project", file=sys.stderr)
+        return 2
     route = a.route or route
     if not route:
         print("无法确定路线：请在 manifest/project.json 声明 mode，或用 --route 指定",
@@ -1448,34 +1890,30 @@ def cmd_reading(a) -> int:
     mod = load_tool("reading_receipt")
     if mod is None:
         return 3
+    if a.reading_cmd in ("plan", "page"):
+        try:
+            stage = a.stage or gate_detect_stage(root, route)[0]
+            plan = mod.reading_plan(root, route, stage, a.scope)
+            result = plan if a.reading_cmd == "plan" else mod.reading_page(
+                plan, a.path, a.start, a.end, a.max_bytes, a.max_lines, a.cursor, outline=a.outline)
+        except (OSError, ValueError, AttributeError) as exc:
+            print(f"READING ERROR: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
     task_type = a.task_type or mod.detect_task_type(root, route)
     if a.reading_cmd == "open":
         try:
-            readings = [] if getattr(a, "content", False) else None
-            doc = mod.open_receipt(root, route, task_type, readings=readings)
-        except (OSError, ValueError) as exc:
+            readings = [] if a.content else None
+            record = mod.open_stage(root, route, task_type, a.stage, readings=readings, reset=a.reset)
+            print(json.dumps({"route": route, "stage": a.stage, "status": "SOURCES_REGISTERED",
+                              "files": record["files"], "detail_sources": record.get("detail_sources", []),
+                              "readings": readings}, ensure_ascii=False))
+            return 0
+        except (OSError, ValueError, AttributeError, TypeError) as exc:
             print(f"FAIL {exc}", file=sys.stderr)
             return 1
-        files = doc.get("files") or []
-        if readings is not None:
-            print(json.dumps({"route": route, "task_type": task_type, "readings": readings},
-                             ensure_ascii=False))
-            return 0
-        if a.json:
-            print(json.dumps({"status": "PASS", "route": route,
-                              "task_type": task_type, "files": len(files),
-                              "receipt": "task/reading-receipt.json"},
-                             ensure_ascii=False, indent=2))
-        else:
-            print("H3AV READING RECEIPT")
-            print(f"Route: {route} / {task_type}")
-            print(f"Files: {len(files)} (full text registered)")
-            for f in files:
-                print(f"  OK {f['path']}  {f['total_lines']} lines  {f['sha256'][:12]}")
-            print("Receipt: task/reading-receipt.json")
-            print("NEXT_ACTION: RUN_CHECK")
-        return 0
-    errors = mod.verify_receipt(root, route, task_type)
+    errors = mod.verify_receipt(root, route, task_type, stage=a.stage)
     if a.json:
         print(json.dumps({"status": "PASS" if not errors else "BLOCKED",
                           "route": route, "task_type": task_type,
@@ -1500,7 +1938,10 @@ def cmd_run(a) -> int:
     if route == "galgame":
         return _gate_emit("NOT_RUN", route, "preflight", [], [],
                           ["galgame 路线不使用 run；启动 galgame_launcher.py 即可"], a.json, NEXT_DEPS, None)
-    guard = engine_policy_guard(root, getattr(a, "allow_legacy_engine", False))
+    scope_issues = _execution_scope_issues(root, "generate")
+    if scope_issues:
+        return _gate_emit("BLOCKED", route, "preflight", scope_issues, [], [], a.json, NEXT_REPAIR, None)
+    guard = engine_policy_guard(root)
     if not guard["allowed"]:
         return _gate_emit("BLOCKED", route, "preflight",
                           [{"code": guard["code"], "path": "engine-policy.json",
@@ -1522,12 +1963,12 @@ def cmd_run(a) -> int:
                               [], [], a.json, NEXT_REPAIR, None)
     cap_issues = capability_gate(root, runtime=True, config=config) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
-        return _gate_emit("BLOCKED", route, "preflight", cap_issues, [],
+        return _gate_emit("BLOCKED", route, "preflight", cap_issues + _gate_reading_check(root, route, "preflight"), [],
                           ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], a.json, NEXT_REPAIR, None)
-    reading_issues = _gate_reading_check(root, route)
+    reading_issues = _gate_reading_check(root, route, "preflight")
     if reading_issues:
         return _gate_emit("BLOCKED", route, "preflight", reading_issues, [],
-                          ["RUN_REFUSED: 必读文件回执缺失/过期/片段，拒绝执行"], a.json,
+                          ["RUN_REFUSED: 阶段来源缺失或过期，拒绝执行"], a.json,
                           NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(root, route, "preflight", False)
     extra: list = []
@@ -1562,7 +2003,7 @@ def cmd_run(a) -> int:
             summary.append(f"{item['capability_id']} → {implementation} · {item['outcome']}")
     if getattr(a, "preflight_only", False):
         return _gate_emit("PASS", route, "preflight", [], advisories,
-                          summary + ["仅预检，未启动引擎或提交任务"], a.json, NEXT_PROCEED, None)
+                          summary + ["静态执行预检：未验证实时服务、显存或实际生成，未提交任务"], a.json, NEXT_PROCEED, None)
     if not a.json:
         print("\n".join(summary), flush=True)
     if a.json:
@@ -1738,14 +2179,6 @@ def cmd_review(a) -> int:
     return 0
 
 
-def cmd_migrate_contracts(a) -> int:
-    import json
-    import migrate_contract_artifacts as mig
-    doc = mig.apply(a.project) if a.apply else mig.scan(a.project)
-    print(json.dumps(doc, ensure_ascii=False, indent=2))
-    return 0 if doc["status"] == "OK" else 1
-
-
 def main() -> int:
     if sys.version_info[:2] < (3, 9):
         print(f"Python {platform.python_version()} 低于最低要求 3.9："
@@ -1780,15 +2213,9 @@ def main() -> int:
     man = sub.add_parser("manifest")
     man.add_argument("--check", action="store_true",
                      help="只报告清单与工作树的差异（CI 用）；默认直接对齐并写回")
-    tst = sub.add_parser("test", help="跑测试：默认 -n 8，--fast 只跑非端到端车道")
-    lane = tst.add_mutually_exclusive_group()
-    lane.add_argument("--fast", action="store_true",
-                      help="跳过 slow（端到端）用例，日常内循环用")
-    lane.add_argument("--slow", action="store_true", help="只跑 slow 端到端用例")
-    tst.add_argument("-j", "--jobs", type=int, default=None,
-                     help="xdist worker 数（默认有 xdist 就 8；0 = 串行）")
-    tst.add_argument("rest", nargs=argparse.REMAINDER, help="原样传给 pytest")
+    sub.add_parser("test", help="轻量离线 CLI 冒烟；不运行引擎或 AI")
     sub.add_parser("skill-source")
+    sub.add_parser("install-dsh", help="explicitly install DSH cards and local references without overwriting user files")
     up = sub.add_parser("update"); up.add_argument("--check", action="store_true")
     up.add_argument("--force", action="store_true")
     kp = sub.add_parser("knowledge"); ksub = kp.add_subparsers(dest="kcmd", required=True)
@@ -1798,6 +2225,11 @@ def main() -> int:
     kr.add_argument("--priority", type=int, default=100)
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
     ks.add_argument("--limit", type=int, default=20)
+    knowledge_source = ks.add_mutually_exclusive_group()
+    knowledge_source.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
+    knowledge_source.add_argument("--library", choices=("camera", "performance", "drama", "dance", "continuity"),
+                                  help="定位内置专业知识的原文章节，不扫描用户目录")
+    ks.add_argument("--neighbors", type=int, choices=range(4), default=1, help="同章相邻动作数量")
     ksub.add_parser("verify")
 
     tp = sub.add_parser("tela", help="Tela 能力位与依赖（check 只读；setup ensure 可下载官方底模）")
@@ -1857,6 +2289,16 @@ def main() -> int:
         p.add_argument("--json", action="store_true", help="stdout 仅输出机器对象")
         p.add_argument("--route", choices=GATE_ROUTES, default=None)
 
+    wf = sub.add_parser("workflow", help="分析外部 ComfyUI 视频工作流，仅生成本地接入草案")
+    wf.add_argument("source", help="UI 或 API JSON")
+    wf.add_argument("--intake", required=True, help="新的本地分析目录")
+    wf.add_argument("--output-node", help="多保存节点时指定分析目标")
+    qp = sub.add_parser("quality-probe", help="Tela 16GB 首次探测计划或核验已有样片，不执行生成")
+    qp.add_argument("--project", required=True)
+    qp.add_argument("--seed", type=int, default=336, help="预期固定非零种子，默认 336")
+    qp.add_argument("--samples", help="已有 NVFP4 样片与日志目录")
+    qp.add_argument("--measurements", help="按视频 SHA256 关联的原始测量记录 JSON")
+    qp.add_argument("--out", help="新建报告和匿名对比目录，默认只输出 JSON")
     gi = sub.add_parser("inspect", help="读取项目、路线、阶段与产物状态（只读）")
     _gate_common(gi)
     gi.add_argument("--config", help="预览指定工程配置文件")
@@ -1870,32 +2312,48 @@ def main() -> int:
     gc.set_defaults(fn=cmd_check)
     gb = sub.add_parser("build", help="通过 prompts 门禁后编译工程（调用 task/build.py）")
     _gate_common(gb)
-    gb.add_argument("--allow-legacy-engine", action="store_true",
-                    help="converge 阶段显式允许非默认引擎继续既有旧工程（retired 无效）")
     gb.add_argument("--preflight-only", action="store_true", help="只验证编译条件")
     gb.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 task/build.py 的参数")
     gb.set_defaults(fn=cmd_build)
     gr = sub.add_parser("run", help="通过 preflight 门禁后执行生成（调用 runner/run_all.py）")
     _gate_common(gr)
-    gr.add_argument("--allow-legacy-engine", action="store_true",
-                    help="converge 阶段显式允许非默认引擎继续既有旧工程（retired 无效）")
     gr.add_argument("--preflight-only", action="store_true", help="只验证执行条件，不启动 Runner")
     gr.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 run_all.py 的参数（如 --silent）")
     gr.set_defaults(fn=cmd_run)
     rd = sub.add_parser("reading", help="必读 Skill/知识库的机器回执（open 读取登记，verify 只核对）")
     rdsub = rd.add_subparsers(dest="reading_cmd", required=True)
-    rdo = rdsub.add_parser("open", help="读取合同内全部必读文件并写 task/reading-receipt.json")
+    import reading_receipt
+    for name in ("plan", "page"):
+        query = rdsub.add_parser(name, help="只读阶段资料清单" if name == "plan" else "按 UTF-8 正文字节分页")
+        _gate_common(query)
+        query.add_argument("--stage", choices=reading_receipt.STAGES)
+        query.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
+        query.add_argument("--skill", choices=reading_receipt.STANDALONE_SKILLS,
+                           help="无视频工程时按专业查询")
+        if name == "page":
+            query.add_argument("--path", help="合同内原文路径；--skill 单独使用时默认核心入口")
+            query.add_argument("--start", type=int, default=1)
+            query.add_argument("--end", type=int)
+            query.add_argument("--max-bytes", type=int, default=8192)
+            query.add_argument("--max-lines", type=int, default=100)
+            query.add_argument("--outline", action="store_true", help="分页列出标题及原文起止行")
+            query.add_argument("--cursor")
+        query.set_defaults(fn=cmd_reading)
+    rdo = rdsub.add_parser("open", help="登记指定阶段的当前来源")
     rdo.add_argument("--project", default=".", help="项目根目录")
     rdo.add_argument("--route", choices=GATE_ROUTES, default=None)
     rdo.add_argument("--task-type", default=None)
     rdo.add_argument("--json", action="store_true")
-    rdo.add_argument("--content", action="store_true", help="向当前 AI 输出该路线必读正文及用途（JSON）")
+    rdo.add_argument("--content", action="store_true", help="输出当前阶段核心正文（JSON）")
+    rdo.add_argument("--stage", choices=reading_receipt.STAGES, required=True)
+    rdo.add_argument("--reset", action="store_true", help="仅 intake：重登记当前来源合同，不改创作产物")
     rdo.set_defaults(fn=cmd_reading)
     rdv = rdsub.add_parser("verify", help="只核对回执与当前文件，不写任何文件")
     rdv.add_argument("--project", default=".", help="项目根目录")
     rdv.add_argument("--route", choices=GATE_ROUTES, default=None)
     rdv.add_argument("--task-type", default=None)
     rdv.add_argument("--json", action="store_true")
+    rdv.add_argument("--stage", choices=reading_receipt.STAGES)
     rdv.set_defaults(fn=cmd_reading)
     rv = sub.add_parser("review", help="写正式审片回执（receipt）或用户跳过回执（skip）")
     rvsub = rv.add_subparsers(dest="rcmd", required=True)
@@ -1911,12 +2369,6 @@ def main() -> int:
     rs.add_argument("--confirmation-id", required=True)
     rs.add_argument("--reason", default="user declined review")
     rs.set_defaults(fn=cmd_review)
-    gm = sub.add_parser("migrate-contracts",
-                        help="扫描旧 creative_context / music-analysis / review，输出可迁移与 BLOCKED 项")
-    gm.add_argument("project")
-    gm.add_argument("--apply", action="store_true",
-                    help="只写 task/contract-migration.json 证据；不改写源产物")
-    gm.set_defaults(fn=cmd_migrate_contracts)
     mp = sub.add_parser("model-plan",
                         help="模型目录体检、model-plan 校验与解析（转发 tools/model_plan.py）")
     mp.add_argument("rest", nargs=argparse.REMAINDER)
@@ -1938,14 +2390,22 @@ def main() -> int:
     if a.cmd == "manifest": return cmd_manifest(a)
     if a.cmd == "test": return cmd_test(a)
     if a.cmd == "skill-source": return cmd_skill_source(a)
+    if a.cmd == "install-dsh": return cmd_install_dsh(a)
     if a.cmd == "update": return cmd_update(a)
+    if a.cmd == "workflow":
+        args = [a.source, "--intake", a.intake]
+        if a.output_node:
+            args.extend(["--output-node", a.output_node])
+        return subprocess.call([sys.executable, "-X", "utf8", "-B", str(REPO / "tools/analyze_workflow.py"), *args])
+    if a.cmd == "quality-probe":
+        import tela_quality_probe
+        return tela_quality_probe.main(a, REPO)
     if a.cmd == "inspect": return cmd_inspect(a)
     if a.cmd == "check": return cmd_check(a)
     if a.cmd == "build": return cmd_build(a)
     if a.cmd == "run": return cmd_run(a)
     if a.cmd == "reading": return cmd_reading(a)
     if a.cmd == "review": return cmd_review(a)
-    if a.cmd == "migrate-contracts": return cmd_migrate_contracts(a)
     if a.cmd == "model-plan": return cmd_model_plan(a)
     if a.cmd == "film-review": return cmd_film_review(a)
     if a.cmd == "capability": return cmd_capability(a)

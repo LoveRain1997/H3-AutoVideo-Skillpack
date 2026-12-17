@@ -265,7 +265,7 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
                     if v is not None:
                         entry["inputs"][fname] = v
             for k in _restore_named_widgets(node, entry["inputs"]):
-                warns.append(f"{fid}.{k} 纯 widget 值已按 UI 底料补回：{str(entry['inputs'][k])[:60]}")
+                warns.append(f"{fid}.{k} 纯 widget 值已按 UI 底料补回，请对照 API 导出确认")
             api[fid] = entry
 
     # 孤儿剪除：从输出节点反推可达集

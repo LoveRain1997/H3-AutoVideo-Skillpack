@@ -1,0 +1,206 @@
+# H3 运行与配置手册
+
+按操作定位章节。入口和阅读版本以根 `SKILL.md` 为准。
+
+## 用户环境门（跨 Agent，普通 Skill 独立可用）
+
+**任何宿主**（普通 Agent Skill / DSH / Codex / Claude Code）首次调用本 Skill 时，先跑一次：
+
+```bash
+python scripts/h3av.py status || python scripts/h3av.py init
+```
+
+`init` 是一次性、幂等的：只在用户目录（`~/.h3-autovideo` 或 `H3AV_HOME`）登记安装状态、生效 Skill 来源、个人知识权限；**init 本身不扫描磁盘、不导入项目、不下载模型、不改官方仓库**。已初始化时 `status` 返回 0，不再重复向导；没有 Hook 的宿主在下次 Skill 被调用时检查版本，不会后台访问 GitHub。安装与下载的确认门见根 `SKILL.md` 和 `AGENT_ROUTE_GUIDE.md` 触发条件。
+
+**环境检查完成 ≠ 创作任务已明确。** 环境门通过后必须紧跟 `skills/intent-router/references/routing-and-interaction.md` §意图引导——主动帮用户明确要做什么，而不是只汇报"环境就绪，请给任务"。仅当用户已在首次消息里给出足够意图信号时，才直接进入路由判定；信号不足就引导，不抛固定问卷（只问本次真正缺的关键项）。完整流程固定为：
+
+`环境门检查 → 根 Skill 加载 → 用户意图引导 → 需求分析 → 必要信息补齐 → 工作流路由 → 素材确认 → 执行`
+
+环境报告（INITIALIZED / 版本 / 路径 / Skill 状态）是**附带的检查结果**，不是交互终点，也不单独占用一轮回复。
+
+**版本与升级**：包版本唯一权威是仓库根的 `VERSION.json`（`package_version`，SemVer）；`h3av.py manifest` 把它同步进 `PACKAGE_MANIFEST.json`，`h3av.py doctor` 校验两者一致。用户问"什么版本/怎么升级"时跑 `python scripts/h3av.py version`（或 `--version`），它给出仓库地址、更新与宿主副本核对步骤；只查新版不改动文件用 `h3av.py update --check`（只读、24h 缓存、离线不阻塞）。**Python / 核心 / Tela 的支持范围以 `python scripts/h3av.py compat` 的输出为准（`--json` 给 Agent），不要凭记忆报版本号。不要手改清单里的 version。**
+
+## 人类入口：一键启动 + CLI
+
+0.21.0 起移除桌面工程台（tkinter）。本包只保留两个人类入口：
+
+1. **一键启动**：双击工程根/工程内的 `一键启动.bat`，调 `templates/start_gen.ps1` 的交互菜单（建工程、跑工程、看状态、Tela 权重确认等）；
+2. **CLI**：`python scripts/h3av.py ...` 或 `python launcher/entry.py ...`。CLI 是唯一执行入口，一键启动只把菜单选择转成 CLI 命令。
+
+工程不放进 Skillpack 本体：新建时选保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧）+ 引擎（确认 ComfyUI / Tela）。所有入口都只调 `project create`：`project add` 只登记、`project restore` 原样还原，三者都不重新路由已有 `engine`。创建时写入 `engine_lock`，此后 **项目级锁定，不得中途切换**；要换引擎只能新建项目、重做能力分析与导演设计。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
+
+```bash
+python launcher/entry.py project create D:/H3Projects/demo --template dance --scope generate --engine comfyui
+python launcher/entry.py project create D:/H3Projects/demo --template dance --scope generate --engine tela
+python launcher/entry.py project run D:/H3Projects/demo            # 构建 + 生成
+python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
+```
+
+仅创作时 `--scope design_only/prompts` 不探测引擎；`--engine auto` 可暂不选择。执行工程使用 `--scope build/generate`，按用户明确选择或授权的能力路由锁定引擎。未选引擎的新创作工程经用户确认，可用 `project engine confirm P --engine comfyui` 或 `--engine tela` 首次锁定；已有明确选择只允许确认原引擎，refresh 不得重新选择。执行使用 engine-lock/v2；旧锁不能自动迁移或在 Runner 临时放行。实际能力和锁以当前 CLI 输出为准，静态配置或锁确认不等于生成授权。旧工程升级详见 USAGE.md。
+
+工程内的 `H3AutoVideo.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时的约定是：无参数 = 构建 + 生成，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
+
+两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程可用**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，CLI 只显示、不重新解析。
+
+工程级引擎视图与参数 Target 层是两件事。`engine-views.json` 记录 `active_engine`、两份视图路径与创作源/投影指纹。**视图可以派生校验，active_engine 不能中途切换**：已撤销 `switch` 入口；要换引擎请新建项目。
+
+```bash
+python scripts/h3av.py project engine list <工程>
+python scripts/h3av.py project engine validate <工程> --engine tela
+python scripts/h3av.py project engine derive <工程> --to tela      # 只派生对照视图，不改 active
+python scripts/h3av.py project engine refresh <工程>               # 只报告；已锁定不回写引擎
+```
+
+`derive` 只派生并校验目标视图，不改 active、不改剧本/分镜/提示词；不存在切换当前工程引擎的命令。`project run` 只按 `project.json.engine` 选配置，并拒绝与它不一致的 `--engine`。创作源变了，旧视图是 `stale`，拒绝继续生成；Tela→ComfyUI 只能走已登记的 ComfyUI 工作流模板，不把 Tela 单节点 JSON 逆向成节点图。实际执行前必须有明确且已确认的引擎锁。
+
+`project engine refresh` 先展示原引擎、推荐引擎和四门明细；默认只报告，用户确认后才带 `--yes` 写配置，取消不改任何文件。CLI 不复制能力判断，也不在后台自动换引擎。
+
+工程素材库（`asset-manifest/v1`，清单 `assets/manifest.json`）：
+
+```bash
+python scripts/h3av.py assets add <工程> --file D:/refs/person.png --kind reference_image
+python scripts/h3av.py assets add <工程> --url https://example.com/ref.png
+python scripts/h3av.py assets list <工程>
+python scripts/h3av.py assets remove <工程> --id img_001
+```
+
+素材按 SHA256 + kind 去重，ID 稳定（`img_/vid_/aud_/msk_/doc_`）。URL 只允许 http/https，拒绝 localhost、私网、链路本地、带账号密码的地址；每跳重定向重新校验。模型权重不进素材库。`remove` 默认只撤销登记，`--delete-file` 才删实体文件。
+
+工程备份（`h3av-project-backup/v1`）：
+
+```bash
+python scripts/h3av.py project backup <工程>
+python scripts/h3av.py project inspect <zip>
+python scripts/h3av.py project restore <zip> --to <新目录>
+```
+
+备份包含创作源、提示词、素材、配置、引擎视图、参考解析、runs 与成片，排除虚拟环境、引擎目录和模型权重（只记录依赖）。生成任务处于 `queued/running/pause_requested/stop_requested/stopping` 时拒绝生成“完整”备份，除非显式 `--allow-running`。还原只写新目录，校验清单、大小、SHA256，拒绝路径穿越与符号链接；还原后重新登记工程。
+
+工程任务生命周期（`task-state/v1` + `task-control/v1`，状态在 `runs/<task_id>/task-state.json`，控制在同目录 `control.json`）：
+
+```bash
+python scripts/h3av.py task start <工程>
+python scripts/h3av.py task list <工程>
+python scripts/h3av.py task status <工程> --id <task_id>
+python scripts/h3av.py task pause <工程> --id <task_id>
+python scripts/h3av.py task resume <工程> --id <task_id>
+python scripts/h3av.py task stop <工程> --id <task_id>
+python scripts/h3av.py task rerun <工程>
+python scripts/h3av.py task rerun <工程> --segments 1,5
+python scripts/h3av.py task rerun <工程> --from 3 --to 7
+```
+
+`task start` 派生后台 worker 调 `project run`，默认给 Runner 加 `--silent`；同一工程只允许一个未结束任务。`pause`/`stop` 写控制文件，Runner 在**当前段完成后**停在段边界，不是挂起进程；`stop` 超过宽限期才终止进程树。日志在 `runs/<task_id>/task.log`，状态机是 `queued → running → paused → running → completed/failed/cancelled`。
+
+`task rerun` 是用户级重跑入口：不带段范围会归档旧产物、`run.log`、`.run_state.json` 后构建+生成全片；`--segments 1,5` 只重跑指定段；`--from 3 --to 7` 只重跑第 3 到第 7 段并保留其他段；`--purge` 整片重跑时直接删除；`--dry-run` 只报告计划。`3` / `S3` / `S03` 都归一成 `S03`。底层 `task reset` 保留给“只清跑、暂不启动”的场景。
+
+## 仓库根解析协议（SKILLPACK_ROOT）
+
+安装到 DSH 的根和子 Skill 有核心 `SKILL.md`、各自 `SKILLPACK_ROOT`，子 Skill 自带 references 副本方便宿主打开；完整原文、schemas、tools、runner 仍以源仓库为权威。解析顺序固定：
+
+1. **本会话工作区**若就是源仓库（存在 `AGENT_START_HERE.md` + `runner/run_all.py`）→ 直接用工作区根，不需标记文件。
+2. 否则读取当前 Skill 同目录的 `SKILLPACK_ROOT`，旧副本回查根 Skill 标记，得到仓库根 `ROOT`。安装冲突不会自动覆盖，先比较、备份旧副本到 skills 目录外再显式重装。
+3. 所有相对引用按 `ROOT/<path>` 解析，例如 `ROOT/references/source-library/...`、`ROOT/tools/final_format.py`、`ROOT/skills/<name>/SKILL.md`。
+4. 标记文件缺失或路径失效 → 明确告知用户"知识库不可达，请重新运行安装脚本或提供仓库路径"，**不得凭记忆补写知识内容**。
+
+**核心分工**：AI 负责理解与生成；执行引擎（ComfyUI 或 Tela）负责执行；Runner 负责可靠调用与取回结果。ComfyUI 路线使用用户提供或包内底料派生的实际 API 图；Tela 路线下用包内单节点参数模板（`templates/tela/`）。两条路线本包都不实现执行引擎、不独立运行工作流。
+
+## 读法：按当前任务打开对应文件；完整范围由知识协议定义
+
+下表是**导航索引**：一行一行往下走，只打开当前任务真正需要的那一行（该行内部还有细则时再往下钻）。表格右列是权威出处——规则以那里为准。
+
+**按任务打开不等于只读片段。** 本创作单元必需物料仍需完整覆盖；专业 Skill 取核心与完整适用原文；完整、定向、抽样、截断续读与证据记录的边界见 `references/agent-knowledge-use-protocol.md`。不要通读整个仓库或全部业务 Skill。
+
+| 当前要做什么 | 打开（按顺序） | 权威出处 |
+|---|---|---|
+| 判定任务类型（必做第一步） | `skills/intent-router/SKILL.md` | 判定表 + 执行引擎判定表 |
+| 要回答“为什么这样拍 / 走位 / 表演 / 不越轴 / 剪辑与声音” | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` | 判断层：写进业务线现有 Schema，不新增 JSON、不新增 Gate、不产出提示词正文 |
+| 只有一句话/人物/世界观/片段，或要原创小说/剧本/互动故事 | `skills/story-developer/SKILL.md` + `references/creator-interview-protocol.md` | 先故事后媒介；不写 project.json、不列 Job、不判引擎 |
+| 开工前的结构参数、用户输入预检、工作流条件门 | `USER_INPUT_GUIDE.md`（§0.3 故事、§0.5 工作流、§0.6 引擎文案） | 各节 |
+| 私人库首次使用、相关创作知识或可复用经验 | `PRIVATE_LAYER.md` | 自动补建空库；读取按授权；有价值时主动建议保存，明确同意才写入；永不进本仓库 |
+| 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | 根 `SKILL.md` → 命中路线核心及适用原文 | 各路线小节 |
+| 真正出片（要跑生成任务） | 根 `SKILL.md` 与 `task next`；按需查 `FIXED_PIPELINE.md` P4–P7 | 实际阶段合同及执行授权 |
+| 人类入口与运行参数（一键启动菜单、`run_all.py` 旗标、段间休息、官方超分） | 本文件「人类入口：一键启动 + CLI」节 + `USAGE.md` | CLI 是唯一执行入口 |
+| 交付物格式、目录结构、文件命名 | `EXPECTED_OUTPUT.md` + `PROJECT_SCAFFOLD.md` | 交付合同 / 命名规范 |
+| 知识引用与溯源（读取策略、三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + 根 `SKILL.md` 的阶段阅读 | 协议 / 铁律 |
+| 环境缺失（没装 ComfyUI、缺插件、缺模型、缺 Tela） | `COMFYUI_SETUP_GUIDE.md` / `TELA_SETUP_GUIDE.md` | 安装引导 |
+| 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
+| 段间连续性（先判断继承什么，再选技术） | `references/generation-continuity-policy.md` | 非硬切场景即使换机位也要判断身体状态；普通参考 / `runtime_refs` 显式截帧 / 多关键帧 / AddGuide / 窗口化不能互相冒充 |
+| 模型路线与 AI 选模（Job 级） | `references/model-selection-policy.md` + `references/model-profiles/catalog.json` | Engine Lock ≠ Model Lock；按 Job 选 Profile、Adapter、采样；脚本只验证可行性 |
+| 导演要功能能力 / 换实现不改导演文件 | `core/abstraction/README.md` + `references/capability-abstraction/director-interface.md` | DICI：导演只写 `capability-requests.json`；`h3av capability resolve` 选已登记实现；硬要求未满足即 `hard_blocked`，不静默降级 |
+| 参考增强 / 段级参考继承 / 一镜到底 | `skills/reference-mapper/references/authority-and-asset-states.md` §1.2 + `skills/python-script-generator/references/build-config.md` | `reference_assist` 开关 + `reference-map.json` 的 `per_segment`（默认继承上一段，唯一继承权威；`runtime_refs` 显式截帧）+ `shot_execution.mode`（工程默认 + Job 级覆盖）+ `assets[].crop`（导演指定区域，脚本不猜） |
+| 引擎到底能不能做到某种连续性 / 参数落在哪里 | `references/engine-capability-contract.md` | 五个连续性能力标识 + 四层参数账本；能力事实只从真实工作流算 |
+| 参数有哪些 / 装了哪些模型 / 怎么改工程配置 | `references/parameter-catalog.md` | 动态参数描述 + 模型清单 + `h3av.py` 的 project / config / models / params 命令 |
+| 短剧导演规划（Scene → Shot → Job） | `skills/drama-director/SKILL.md` | 导演规划层 |
+| 参考视频反推 / 动作迁移 | `skills/video-reverse/SKILL.md` | 反推协议 |
+| 舞蹈提示词定稿前自检 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | A 组结构自检 + B 组评审项；不替代 G1/G2/G3 |
+| 提示词审核证据（当前提示词集摘要、真实覆盖、修复与未审范围） | `core/quality/prompt-self-audit.md` §4.1 | G1/G2/G3 正文及实际产物合同；不要求步骤台账 |
+| Galgame | `GALGAME_MODE.md` + `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md` | 模式说明 |
+| 图片生成（补图 / 正式关键帧 / 可选分镜预演） | `IMAGE_GEN.md` | 能力说明 |
+| 知识库版本变更 | `references/KNOWLEDGE_CHANGELOG.md` | 变更记录 |
+
+## 两种执行引擎（视频，二选一）
+
+| | ComfyUI | Tela |
+|---|---|---|
+| 是什么 | 节点式生成平台，用户自带 API 工作流 | MiniMax-H3 的原生推理引擎，一个可执行文件 |
+| 工作流 | 用户提供，AI 分析后写映射 | 不需要；用包内模板 `templates/tela/` |
+| 规则 | `skills/workflow-adapter`、`skills/python-script-generator/references/workflow-to-api.md` | `skills/python-script-generator/references/tela-engine.md` |
+| 安装引导 | `COMFYUI_SETUP_GUIDE.md` | `TELA_SETUP_GUIDE.md` |
+
+怎么选：用户显式指定优先（含“用我自带的工作流”）；没说时按本机四道能力门（全过选 Tela，否则 ComfyUI）；两种都不可用就停下说明限制。判定表在 `skills/intent-router/SKILL.md`。`python tools/project_cli.py project create` 把选中的引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）和 `NEXT_STEPS.md`；段计划、提示词、参考图权责、Runner、一键启动在两种引擎下相同。
+
+纯设计可暂不选引擎；进入执行前确认并写入 `engine_lock`，已有选择此后不按本机安装情况重新选择。路由规则（四道能力门、显式 Tela 不可用即失败且不静默换引擎、不做自动回退、旧工程缺 `engine` 的处理、Tela 迁移判级）由 `tools/engine_capability.py` 执行；人读版见 `README.md`，Agent 判定表见 `skills/intent-router/SKILL.md`。
+
+**四层策略不要混用**（混用就会出现「文档说默认 Tela、代码默认 CF、某工程却已退役」三种口径）：
+
+| 层 | 权威文件 | 回答什么 |
+|---|---|---|
+| 新工程默认路由 | `tools/engine_capability.py::decide()` + `templates/build.py::resolve_engine_route()` | 新建工程默认选哪个引擎（Capability-aware Tela-first；能力不足落 ComfyUI） |
+| 工程引擎策略 | 工程根 `engine-policy.json` | 这个工程现在允许哪些引擎执行（`parallel / converge / retired`） |
+| 退役证据 | `task/engine-retirement/evidence-*.json` | 这个工程有没有资格进入 `retired` |
+| 单次执行许可 | `engine_retire_gate.enforce()` | 这一次 build/run 能不能起这个引擎 |
+
+`engine-policy.json` 缺失时怎么解读、已 `retired` 的工程还能不能起某个引擎，见 `core/quality/engine-retirement.md`。
+
+引导视频槽位、硬件门禁、窗口参数的两条通道、ComfyUI 参考视频槽位等引擎事实以 `skills/python-script-generator/references/tela-engine.md` 为准，参数吸收库见同目录 `reference-workflows.md`；判断“引擎到底能不能做到”先读 `references/engine-capability-contract.md`，换引擎前看工程的 `workflow-capability.md`。
+
+## 升级与能力回归（换版本 / 改模板 / 改 Runner 后必做）
+
+按 `skills/python-script-generator/references/engine-upgrade-runbook.md` 走；矩阵工具是 `python tools/engine_smoke_matrix.py`（不加 `--run` 只做静态审计）。
+
+## 用户输入易用性（强制）
+
+生成 `project.json`、提示词或执行脚本前必须完成用户输入预检（完整规则见 `USER_INPUT_GUIDE.md`，静态选项见 `config/user-input-options.json`）：
+
+- 设置分四类：AI 自动确定 / 工作流固定 / 需要用户选择 / 可选高级设置。
+- 任何需要用户选择的字段必须提供通俗选项、明确推荐、默认值和选择影响，**禁止裸问技术参数**；比例与分辨率先按发布用途提出推荐，再从本次工作流实际可用值中生成选项，用户不直接猜像素。
+- 工作流固定或不支持的参数显示为固定/不可用，不得列为可选，也不得静默忽略用户选择；舞蹈模式与短剧模式必须分别使用对应的输入选项。
+- 所有建议值必须标识来源（包内默认 / 工作流允许值 / 素材推断 / 创作建议），不得把建议冒充实际支持；用户可回复「按推荐」或「全部自动」接受建议，AI 不得重复询问已经明确或已自动确定的字段。
+- 输出执行配置前必须展示设置摘要，并校验比例、尺寸、FPS、时长、参考图槽位、音频能力彼此一致。
+
+## 共享骨架（两意图共用）
+
+- `runner/run_all.py`：单文件 Runner，同时服务 ComfyUI 与 Tela 两条通道。
+- `skills/cf-workflow-analyzer` / `skills/workflow-adapter`：分析用户导出的 API 工作流（界面格式先纠正），沿连线验证输入/输出/参数，写映射；确认不了就留空报错，不编造。
+- `EXPECTED_OUTPUT.md`：**强制交付合同**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
+- `TERMINOLOGY.md`：文案用词的唯一权威（IR、编译、合同、静态检查、门禁、回执、来源凭证、准入、能力解析等）；新写或改写的文档先对照它。
+- `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：舞蹈提示词定稿前的 A 组结构自检与 B 组评审清单；非阻断，不是 G1/G2/G3，不能替代 `task/prompt-audit.md` 的独立一致性审计；缺动作库诚实降级。
+- `skills/video-reverse/SKILL.md`：动作迁移反推强制协议；参考视频复刻或换人必须先反推再写提示词，禁止凭空创作动作。
+- `skills/drama-director/SKILL.md`：短剧导演规划层（AI 原生导演）；计划写完后直接读用，**不需要结构门或 approved**；一个 Job 可承载一个或多个真实镜头，装不下就拆段，不压缩。
+- `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、合同与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
+- `--check` 输出 `workflow-capability.md`（比例/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调-固定-不明状态）与输出配置摘要，供用户核对。
+
+## 硬边界
+
+- **脚本是 AI 生成的产物模板，不是通用工具**（详见 `EXPECTED_OUTPUT.md` 职责边界节）：AI 读用户发来的工作流并把 API 图作为产物存进任务目录，构建配置 `task/build-config.json` 引用它；`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改，也禁止自造构建脚本。**禁止**在脚本里做运行时选工作流、`--workflow` 参数、上传提醒、内嵌 UI→API 转换——这些都是 AI 生成时该做掉的。执行期由用户决定的是跑哪份工程文件（`--config`）、是否静默（`--silent`，仅 agent 代跑）与运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）；Runner 不弹交互询问这些选项。
+- **一段一 API**：`scenes[].video_workflow` / `scenes[].video_map` 可覆盖顶层默认，允许单图段/双图段/参考视频段/不同 LoRA 开关段各用各的工作流；换 API 必须重写该段映射，指纹按段计算。分析 API 时必须输出 bool 开关意图与 LoRA 分类（加速类默认保留，特效类询问是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
+- **任务资料不进仓库，skill 只吸收写作经验**：临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，一律放会话工作区；仓库内只放有测试、有文档接入、已登记 `PACKAGE_MANIFEST.json` 的正式文件；提交前逐项核对 `git status`，按显式路径添加。
+- **Tela 长视频**：15 秒不是 Tela 的导演上限。`windowed_long_video` 的窗口计划由构建期计算，AI 不手填；提示词用 ` || ` 一窗一块，块数等于窗口数。显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
+
+## 用户确认门（强制）
+
+- **素材路径不得自行猜测**：用户没明确给出图片/音频/工作流的路径时，必须询问并让用户确认；**禁止**自行到任何本地目录或历史任务里挑一张图当作「图 1」。即使用户说「只输入图 1」，也必须先复述「图 1 = 哪个具体文件」并得到确认。**沉默不算确认**：提问没有等到回答，就停在这里，不写任何产物，也不要把自己列的某个选项当成用户的答案。
+- **生成前必须停一次**：提交任何脚本/ComfyUI/Tela 任务之前，必须向用户输出本次配置摘要——使用的 API 工作流文件名与工作流/模型名称（至少 UNET/LoRA/CLIP 文件名；Tela 引擎则是 Tela 模板名与 checkpoint / 量化 / LoRA 文件名、通道）、参考图路径、音频路径、分段计划、提示词产物路径——并等待用户明确确认。**用户没有明确要求运行，就不得启动脚本或提交任务。**
+- **当前 API 必须显式告知**：每轮准备阶段都要说清「当前用哪份 API / 哪个工作流 / 哪些模型文件」，不能只在 project.json 里记着。
+- 用户要求停止时，除了终止本地 Runner，还要按各引擎的停止约定收尾（ComfyUI `/interrupt` 并清队列；Tela 删排队任务并关启动窗口），详见 `FIXED_PIPELINE.md` P7。

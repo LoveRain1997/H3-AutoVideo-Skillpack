@@ -1,5 +1,19 @@
 # H3 AutoVideo Skillpack 使用教程
 
+## Windows 桌面工作台 0.3
+
+如果本机已有 `dist\H3Studio.exe`，双击可浏览已登记工程。也可以点「打开工程」选择含 `project.json` 的目录，或从终端运行 `.\dist\H3Studio.exe --project "D:\视频工程"`。原有 `H3AutoVideo.exe` 仍是命令行启动器。
+
+- 在工程库按名称、路径或引擎搜索。选择分段后，可查看参数目录、来源和已编译的提示词。
+- 点击画幅和像素预算，再点「预览变更」。顶部显示运行预览，估算宽高复用 Runner 的计算。右侧分段参数保留原工程数据。工作流另有尺寸控制、超分或覆盖时，估算值可能与最终成片不同。点「还原」或刷新重新读取原配置。
+- 在「分段参数」中点击绿色名称修改当前 Job。模型有目录选项时可从下拉框选择，已安装、登记并启用的 LoRA 可调强度。在「提示词」中点「编辑提示词源文件」，保留 Markdown 标题和 H3 BODY。源文件须能从构建计划唯一定位到工程 prompts 下。仅有编译结果时可浏览提示词。
+- 点「校验修改」后才能「保存源文件」。参数写入 task/build-config.json 的当前段，提示词写入对应 Markdown。保存后可在同一弹窗点「撤销保存」，关闭弹窗后不提供历史撤销。原文件副本保存在工程 task/.studio-undo 下，可能包含完整提示词，分享工程时请留意。遇到版本冲突请取消并重新打开。
+- 保存后按原流程重新检查并构建，已编译工程和视频保持原样。源文件校验不代表模型兼容、LoRA 授权或执行前检查通过。画幅和像素预算仍仅预览。
+- 「素材」按需加载工程内参考图缩略图和音频路径。界面使用 Slint 软件渲染，按需调用本地 Python CLI，不启动模型、引擎或常驻 Python 服务。
+- 顶部「检查与任务」可运行环境诊断（doctor --strict）、核对已落盘参数（inspect），或单独运行构建前、执行前检查（build / run --preflight-only）。检查可能更新工程门禁记录，不编译、不提交生成。阻断时查看报告中的文件、原因和修复动作。静态检查不能验证实时引擎、显存或画质。
+- 「任务与日志」默认显示最新任务，可切换任务 ID。「刷新」读取当前状态和最近日志（最多 80 行、64 KiB），再次点击「任务与日志」重新获取列表。只对当前工程内进程仍存活、状态允许的任务提供控制，确认时重新核对快照。暂停在段边界生效，继续可能立即占用 GPU，停止超过 30 秒可能终止进程树。请求发出后请刷新核对，直到 Runner 确认。此界面不创建或重跑任务。
+- 从源码构建需要 Windows x64、Rust MSVC、Visual Studio C++ 生成工具、Windows SDK 和可运行 Skillpack 的 Python。运行 `powershell.exe -NoProfile -File apps\studio\build.ps1`。首次构建需要下载锁定的 Rust 依赖。EXE 只在本机 dist 生成，仍需仓库和 Python。可用环境变量 `H3_SKILLPACK_ROOT` 指定仓库，`H3_STUDIO_PYTHON` 指定解释器完整路径。
+
 ## 按目标选择入口
 
 下面命令在 Skillpack 根目录执行，`P` 代表工程路径。带空格的路径加双引号。
@@ -61,6 +75,21 @@ python scripts/h3av.py config set "P" sampler.steps 14 --layer job --job S02 --p
 
 ### 1.1 Python
 
+### 接入外部 ComfyUI 视频工作流
+
+```powershell
+python scripts/h3av.py workflow "用户工作流.json" --intake "工作流核对"
+python tools/setup_comfyui.py plan --preset plugins --workflow "工作流核对/workflow.api.json"
+```
+
+1. 使用空闲的新目录。优先导入 ComfyUI 开发者模式导出的 API。UI 文件会先转换，原件不变。多个保存节点时加 `--output-node 节点ID`，选择范围只用于分析，提交前仍需隔离非目标保存节点。文件可能包含本机路径、示例提示词或凭据，先清理凭据，接入产物仅保存在本机。
+2. 阅读 `workflow-analysis.json` 的 warnings 和 review_required。退出 0 只表示报告生成成功。blocked 表示有待处理问题，degraded 表示仍需核实。检查实际连线、有效开关、每条 LoRA 路径、目标输出、素材空槽和权重来源。对照 `workflow.api.json` 确认平台节点定义。插件检查只按已登记的类名建议来源，未知类不自动下载。
+3. 由 workflow-adapter 将 video_map_draft 核实为工程映射。多图按业务职责填 image_input_slots 和文件名 match。检查所有条件分支是否收到相同绑定，尤其是多路采样。原工作流自算帧数时仅注入秒数，分清首轮分辨率、隐空间放大和最终超分。
+4. 仅使用审核后的提示词直通生成。遇到 T8 等提示词优化插件时停止接入，不安装、不调用、不提交含此类节点的图。保留用户原件。
+5. 先在内存用不同占位值逐个验证映射。再按正常工程流程进行 capability discover、resolve、decisions-check、platform、build 和 run --preflight-only。静态报告不替代任何授权、执行回执或实际成片验收。
+
+已有 ComfyUI 只想补工作流插件时，用 `python tools/setup_comfyui.py plan --preset plugins --workflow "工作流.json"` 预览。可加 `--root` 指定便携版目录。具体操作见 [按工作流检查插件](COMFYUI_SETUP_GUIDE.md#已有-comfyui先查工作流用到的插件)。
+
 需要 **Python 3.9+**。Runner 会在任务目录里自己创建 `.venv` 并安装 `requirements-runner.txt` 里的依赖，**不会改系统 Python，也不需要管理员权限**。
 
 首次运行会看到解释器自我重启一次（切换到 `.venv`），这是正常的自举行为。之后依赖文件内容没变就跳过安装；装依赖的日志留在 `.pip_runner.log` / `.pip_asr.log`。
@@ -89,7 +118,9 @@ python run_all.py --base-url http://127.0.0.1:18999
 ffmpeg -version
 ```
 
-没有 ffmpeg 也能跑：Runner 会打印「未找到 ffmpeg：跳过合并」，分段视频照常交付，`run_all.py` 仍然正常结束。
+Tela 合并时查看日志中的「视频流未重编码」或「重编码，CRF 16」。单段带 AAC 的兼容 MP4 直接复制文件。多段 H.264、yuv420p、恒定整数帧率、时间基和编码参数一致且音轨布局相同时，优先复制视频流，多段音频单独拼接并编码为 AAC，纯静音片段补静音。混合音轨、不同帧率或复制校验失败时统一重编码。分辨率冲突仍会停止。字幕烧录和超分会另行处理画面。ComfyUI 合并仍用 CRF 20。
+
+找不到 ffmpeg 时只交付分段，合并文件记录为空，不自动关机。如需后续超分或字幕处理，会提示合并未完成并停止。
 
 ### 1.4 音频注入的额外要求
 
@@ -475,7 +506,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 1. 准备一张角色参考图和一段音乐；
 2. `mode` 设为 `dance`（或省略让 Runner 从 `audio_file` 推断）；
 3. 让 AI 走 `music-analysis` → `dance-director` → `h3-camera-director` → `video-segment-planner`，产出带 beats / 字位的段计划；
-4. 进入 `check --stage design` / `--stage prompts` 前先跑 `python scripts/h3av.py reading open --project . --route dance`：按 `core/quality/route-reading-contract.json` 登记必读 Skill 与动作库全文；缺回执、文件已变、只登记片段都会被门禁阻断。prose 里的“已完整读取”不再算证据；
+4. 新工程从 intake 开始，按 `reading plan/page --project . --stage 阶段` 取当前核心资料及实际适用原文，再 `reading open --project . --stage 阶段` 登记来源，`reading verify --project . --stage 阶段` 核对累计来源。当前仅支持阶段登记；来源合同变更时从 intake --reset 重登记。登记不证明 AI 已理解，实际应用由导演产物和独立审核核对；
 5. 在 `video_map` 里把 `audio_input` 映射到工作流的 `LoadAudio.audio`；
 6. 配好 `comfy_input_dir`，运行 `python run_all.py`。
 
@@ -534,3 +565,16 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 - [examples/](examples/) — 各场景样例
 - [references/](references/) — 舞蹈编排、运镜、音乐证据、连续性、质量门等知识库
 
+### 当前视频执行范围
+
+`design_only` / `prompts` 不允许构建或启动生成；`build` 允许构建（含 dry-run），不允许生成或生成预检；`generate` 允许进入执行预检，仍需实际平台核对与用户授权。前台 project run、后台 task start/rerun、build/run 和直接调用工程内构建器/Runner 均校验当前声明。实际重跑在归档或删除旧产物前检查范围、引擎许可及编译前置条件；独立 reset 仍为显式归档/删除操作。dry-run 重跑只报告计划。预检不代表后续构建或生成必定成功。
+
+## 0.30.0 升级已有工程
+
+1. 检查活动任务，按实际状态停止或完成；备份旧工程、配置、成片及用户修改。升级不自动迁移或删除这些文件。
+2. 更新完整源仓库。DSH 安装按 HOST_ADAPTERS.md 核对冲突并重装，重启后用 skill-source 核对实际来源。
+3. 用 `python scripts/h3av.py task next P --json` 查实际下一步。缺少或冲突的 delivery_scope 先按用户目标协调声明。只有从未选择引擎的新工程才可首次选引擎；已有工程保持原选择。
+4. 旧全文回执已退役，当前来源需要重登记时执行 `python scripts/h3av.py reading open --project P --stage intake --reset`，再按阶段命令继续。重登记不是语义审核。旧 engine-lock/v1 不支持原位自动转换；无法恢复当前有效锁时另建同引擎工程，复用经过核对的创作材料。不得手填虚假确认、跳过门禁或强行改引擎。
+5. 纯设计/提示词可止于对应交付；实际执行需重新检查受影响的设计与提示词摘要、能力发现/解析/决策、平台及编译回执。旧工程复制的启动脚本、build.py、run_all.py 不可冒充当前版本；有漂移按实际检查指引备份后修复。生成前重新确认实际执行授权。旧输出不因升级自动清除。
+
+开发者验证使用 `python scripts/h3av.py test`；不再使用 pytest、旧 --fast/--slow 参数或 test_impact。离线冒烟不等于真实生成或独立审核通过。

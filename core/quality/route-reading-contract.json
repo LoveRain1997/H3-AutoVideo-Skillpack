@@ -1,13 +1,9 @@
 {
   "schema_version": "route-reading-contract/v1",
-  "description": "每条 H3 视频路线在进入 design/prompts 门禁前必须由机器读取并登记的文件。task/reading-receipt.json 由 h3av reading open 生成；check 比对当前文件哈希，缺失、过期或未全覆盖都阻断。",
+  "description": "当前视频路线的阶段来源合同。按交付范围、当前阶段及实际问题获取原文，登记当前来源身份；不证明 AI 已理解或应用知识。",
   "routes": {
     "dance": {
       "files": [
-        {
-          "path": "AGENT_START_HERE.md",
-          "why": "唯一入口与不可跳过流程"
-        },
         {
           "path": "USER_INPUT_GUIDE.md",
           "why": "结构参数与用户合同"
@@ -89,10 +85,6 @@
     "drama": {
       "files": [
         {
-          "path": "AGENT_START_HERE.md",
-          "why": "唯一入口与不可跳过流程"
-        },
-        {
           "path": "skills/intent-router/SKILL.md",
           "why": "任务分流"
         },
@@ -141,10 +133,6 @@
     "motion_transfer": {
       "files": [
         {
-          "path": "AGENT_START_HERE.md",
-          "why": "唯一入口与不可跳过流程"
-        },
-        {
           "path": "skills/intent-router/SKILL.md",
           "why": "任务分流"
         },
@@ -185,6 +173,282 @@
           "why": "G1/G2/G3 审计制度"
         }
       ]
+    }
+  },
+  "progressive": {
+    "stages": {
+      "intake": [
+        "AGENT_START_HERE.md",
+        "USER_INPUT_GUIDE.md",
+        "skills/intent-router/SKILL.md",
+        "core/quality/whole-work-first.md",
+        "references/agent-knowledge-use-protocol.md"
+      ],
+      "prompts": [
+        "skills/h3-multimodal-prompt/SKILL.md",
+        "skills/reference-mapper/SKILL.md",
+        "core/quality/prompt-self-audit.md",
+        "core/quality/h3-prompt-integrity.md",
+        "LORA_DECISION.md",
+        "references/generation-continuity-policy.md"
+      ],
+      "capability": [
+        "references/generation-continuity-policy.md",
+        "references/model-selection-policy.md",
+        "LORA_DECISION.md",
+        "core/abstraction/README.md",
+        "references/generation-strategy-guide.md"
+      ],
+      "build": [
+        "skills/python-script-generator/SKILL.md",
+        "skills/python-script-generator/references/build-config.md"
+      ],
+      "preflight": [
+        "skills/python-script-generator/SKILL.md"
+      ]
+    },
+    "platforms": {
+      "tela": "skills/python-script-generator/references/tela-engine.md",
+      "comfyui": "skills/python-script-generator/references/cf-server-bootstrap.md"
+    },
+    "on_demand": [
+      "references/source-library/dance-motion-chain-h3-Rev1.14.md"
+    ],
+    "detail_sources": {
+      "skills/h3-multimodal-prompt/SKILL.md": [
+        {
+          "path": "skills/h3-multimodal-prompt/references/foundations.md"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/modes-and-references.md"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/timeline.md"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/dance.md",
+          "routes": [
+            "dance",
+            "motion_transfer"
+          ]
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/sound-and-language.md"
+        },
+        {
+          "path": "skills/h3-multimodal-prompt/references/drama.md",
+          "routes": [
+            "drama",
+            "motion_transfer"
+          ]
+        }
+      ],
+      "skills/dance-director/SKILL.md": [
+        {
+          "path": "skills/dance-director/references/whole-work.md"
+        },
+        {
+          "path": "skills/dance-director/references/directing-and-continuity.md"
+        },
+        {
+          "path": "skills/dance-director/references/deliverables.md"
+        }
+      ],
+      "skills/drama-director/SKILL.md": [
+        {
+          "path": "skills/drama-director/references/episode-workflow.md"
+        },
+        {
+          "path": "skills/drama-director/references/dramatic-design.md"
+        },
+        {
+          "path": "skills/drama-director/references/delivery-and-review.md"
+        }
+      ],
+      "skills/reference-mapper/SKILL.md": [
+        {
+          "path": "skills/reference-mapper/references/authority-and-asset-states.md"
+        },
+        {
+          "path": "skills/reference-mapper/references/binding-and-delivery.md"
+        },
+        {
+          "path": "skills/reference-mapper/references/multi-person.md"
+        }
+      ],
+      "skills/h3-camera-director/SKILL.md": [
+        {
+          "path": "skills/h3-camera-director/references/viewpoint-and-coverage.md"
+        },
+        {
+          "path": "skills/h3-camera-director/references/trajectory-and-review.md"
+        }
+      ],
+      "skills/intent-router/SKILL.md": [
+        {
+          "path": "skills/intent-router/references/routing-and-interaction.md"
+        },
+        {
+          "path": "skills/intent-router/references/engine-and-model.md"
+        }
+      ],
+      "skills/dance-choreography/SKILL.md": [
+        {
+          "path": "skills/dance-choreography/references/composition-workflow.md"
+        },
+        {
+          "path": "skills/dance-choreography/references/movement-and-continuity.md"
+        }
+      ],
+      "skills/video-reverse/SKILL.md": [
+        {
+          "path": "skills/video-reverse/references/source-evidence.md"
+        },
+        {
+          "path": "skills/video-reverse/references/motion-fidelity.md"
+        },
+        {
+          "path": "skills/video-reverse/references/segmentation-and-prompts.md"
+        }
+      ],
+      "skills/galgame-director/SKILL.md": [
+        {
+          "path": "skills/galgame-director/references/story-and-workflow.md"
+        },
+        {
+          "path": "skills/galgame-director/references/asset-preparation.md"
+        },
+        {
+          "path": "skills/galgame-director/references/canon-and-routes.md"
+        },
+        {
+          "path": "skills/galgame-director/references/visual-assets-and-delivery.md"
+        }
+      ],
+      "skills/story-developer/SKILL.md": [
+        {
+          "path": "skills/story-developer/references/intake-and-decisions.md"
+        },
+        {
+          "path": "skills/story-developer/references/story-workflow.md"
+        },
+        {
+          "path": "skills/story-developer/references/package-and-boundaries.md"
+        }
+      ],
+      "skills/python-script-generator/SKILL.md": [
+        {
+          "path": "skills/python-script-generator/references/execution-contract.md"
+        },
+        {
+          "path": "skills/python-script-generator/references/runner-and-build.md"
+        }
+      ],
+      "skills/music-analysis/SKILL.md": [
+        {
+          "path": "skills/music-analysis/references/audio-evidence.md"
+        },
+        {
+          "path": "skills/music-analysis/references/segmentation.md"
+        }
+      ],
+      "skills/creative-orchestrator/SKILL.md": [
+        {
+          "path": "skills/creative-orchestrator/references/domain-routing.md"
+        },
+        {
+          "path": "skills/creative-orchestrator/references/core-lifecycle.md"
+        }
+      ]
+    },
+    "lookup_only": {
+      "USER_INPUT_GUIDE.md": [
+        "intake",
+        "design"
+      ],
+      "core/quality/whole-work-first.md": [
+        "intake"
+      ],
+      "schemas/drama-plan-v2.schema.json": [
+        "design"
+      ],
+      "skills/python-script-generator/references/build-config.md": [
+        "build"
+      ],
+      "core/abstraction/README.md": [
+        "capability"
+      ],
+      "references/generation-continuity-policy.md": [
+        "design",
+        "prompts",
+        "capability"
+      ],
+      "references/model-selection-policy.md": [
+        "capability"
+      ],
+      "LORA_DECISION.md": [
+        "design",
+        "prompts",
+        "capability"
+      ],
+      "skills/python-script-generator/references/tela-engine.md": [
+        "capability",
+        "build",
+        "preflight"
+      ],
+      "skills/python-script-generator/references/cf-server-bootstrap.md": [
+        "capability",
+        "build",
+        "preflight"
+      ]
+    },
+    "knowledge_libraries": {
+      "camera": {
+        "files": [
+          "references/physical-camera-and-movement.md",
+          "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+          "references/film-directing-knowledge/DIRECTING.md",
+          "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md"
+        ]
+      },
+      "performance": {
+        "files": [
+          "references/human-performance-expression-library.md",
+          "references/film-directing-knowledge/ACTING.md"
+        ]
+      },
+      "drama": {
+        "routes": [
+          "drama",
+          "motion_transfer"
+        ],
+        "files": [
+          "skills/drama-director/references/short-drama-directing.md",
+          "skills/drama-director/references/audio-direction.md",
+          "skills/drama-director/references/visual-art-direction.md",
+          "references/film-directing-knowledge/BLOCKING.md"
+        ]
+      },
+      "dance": {
+        "routes": [
+          "dance",
+          "motion_transfer"
+        ],
+        "files": [
+          "references/dance-motion-system.md",
+          "references/body-mechanics-and-costume-physics.md",
+          "references/dance-camera-synchronization.md",
+          "references/film-directing-knowledge/DANCE-SPACE.md",
+          "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md"
+        ]
+      },
+      "continuity": {
+        "files": [
+          "references/segment-continuity-and-handoff.md",
+          "references/continuity-evidence.md",
+          "references/film-directing-knowledge/ASSET-STATES.md"
+        ]
+      }
     }
   }
 }

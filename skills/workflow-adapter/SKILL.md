@@ -5,9 +5,11 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 
 # workflow-adapter —— 用户自带图/视频工作流 → 映射合同
 
+外部 CF 视频图先按 [统一接入步骤](../../USAGE.md#接入外部-comfyui-视频工作流) 运行 `python scripts/h3av.py workflow 源文件 --intake 新目录`。核对报告的活动路径与实际 API 后再采用映射。多分支分别核对最终提示词、参考、音频、LoRA、各级种子和输出，不沿用其他图节点号。
+
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
-分析**用户提供的** API 格式工作流 JSON，产出 `project.json` 的 `image_map` / `video_map`。与 H3-Dance 的 cf-workflow-analyzer 同源经验，但只需映射，不生成独立执行脚本（执行脚本只有一个固定的 run_all.py）。
+分析用户提供或包内底料派生的实际 API 工作流，产出供配置生成器与构建器消费的 `image_map` / `video_map` 事实；不手写 project.json。与 H3-Dance 的 cf-workflow-analyzer 同源经验，但只需映射，不生成独立执行脚本（执行脚本只有一个固定的 run_all.py）。
 
 ## 必做
 
@@ -31,13 +33,19 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 | `field` 必须是该节点 `inputs` 里真实存在的键（含 `ref_images.` 这类前缀） | 写错键名 `--check` 当场报错并列出现有键 |
 | `seconds` 映射默认原值写入；只有 `transform: seconds_to_frames_17k5` 才换算 | 时长节点单位是秒、且下游表达式自己做了 17k+5 对齐时，不加 transform；单位是帧数才加 |
 | `check_capabilities`：`capabilities.*.values` 非空时，`output` 里的画幅、MP、fps 必须与其中某一项完全相等 | values 只写从工作流确认过的值，combo 写完整字符串；有段配了 `audio_file` 而 `audio_input=unsupported` 会报错 |
-| `final_format.py` 只检查 `## H3 BODY` 之后的正文：`<d>…</d>` 之内允许中文，之外不允许；`[Shot N]` 不得大于该段声明的镜头数 | 中文台词只放在 `<d>` 内；一个 Job 的正文只写 `[Shot 1]` |
+| `final_format.py` 只检查 `## H3 BODY` 之后的正文：`<d>…</d>` 之内允许中文，之外不允许；`[Shot N]` 不得大于该段声明的镜头数 | 中文台词按 H3 语法；一个 Job 可含多个真实 Shot，按权威计划与局部时间轴编译，不得增加伪切点 |
 | 启动脚本设 `H3AV_BOOTSTRAP_DONE=1` 跳过建虚拟环境；直接 `python run_all.py` 会在任务目录建 `.venv`；`requirements-runner.txt` 缺省即跳过 | AI 自己跑 `--check` 时带上该环境变量，避免在任务目录里建出 `.venv` |
-| `run_all.py --check` 不连服务、不提交，只做预检并生成 `workflow-capability.md` | 写完 project.json 先跑 `--check`，通过后再给用户确认摘要 |
+| `run_all.py --check` 不连服务、不提交，只做预检并生成 `workflow-capability.md` | 由构建器生成 project.json 后走 `h3av run --project P --preflight-only`；Runner 的内部检查不代替阶段合同 |
 | `run_all.py --config <file>` 指定工程文件（缺省 project.json）；状态文件 `.run_state.json` 仍是任务目录级共用 | 只跑某几段可直接给 `--segments S01,S05`（或 `--from-seg` / `--to-seg`），也可另存一份只含这些段的工程文件；构建配置的 `variants` 会生成它 |
 | 分辨率节点 `ResolutionSelector` 的实测取值：1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9 八个比例，清晰度 0.1 到 16.0 MP | 取值已写进 `tests/fixtures/build-config/build-config.dance.example.json`（测试夹具，不是模板）；模板会检查 `output` 里的取值落在 `capabilities` 声明的范围内。**声明了画幅 / 清晰度就必须把 `aspect_ratio` / `megapixels` 映射到该节点**，否则构建期报「没接到分辨率节点」 |
 
 以上合同已固化在 `templates/build.py`：写 `task/build-config.json` 时不必重新推导，配置写错会在构建期被拦下（合同见 `skills/python-script-generator/references/build-config.md`）。
+
+## 导演需求到真实图的核对
+
+- 音频直驱不是简单合并音轨。若 Job 有实际 audio_file，核对 audio_input 映射节点/字段、音频到有效条件链、实际输入文件与模式支持；画内音乐、生成对白和后期配乐按设计区分。无音频不虚构槽或标签。最终由现有工作流预检、DICI 音频轴和 Runner 检查，不凭 LoadAudio 名称断言直驱。
+- 动态/静态只是导演目标。CF direct/extended Sigma 路径可能同时切换主干、Turbo LoRA、调度器和续接链，按 `references/generation-strategy-guide.md` §2 及实际 `capability context --project P --job JOB` 比较完整组合。需要另一组合时显式派生 API 并重新 discover/resolve/platform；不得把共享开关伪装成独立 Sigma 参数。
+- 首尾帧、Ref2VA 图槽、runtime_refs、原生 pins 与 AddGuide 分别查 `references/generation-continuity-policy.md`；按实际连线与锁定引擎验证，不能从节点存在推断可用。非连续长镜头不默认启用 AddGuide 或窗口化。
 
 ## 参考
 

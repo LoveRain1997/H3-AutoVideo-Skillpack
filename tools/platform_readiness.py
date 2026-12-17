@@ -61,7 +61,8 @@ def combo_options(spec):
 
 
 def assess_cf(req, facts):
-    blocks, unknown = [], []
+    from setup_comfyui import PLUGINS, plugin_for_node
+    blocks, unknown, hints = [], [], []
     info = facts.get("object_info")
     if not isinstance(info, dict) or not info:
         return result([], ["CF_OBJECT_INFO_UNAVAILABLE"])
@@ -71,6 +72,14 @@ def assess_cf(req, facts):
         kind, nid = row["class_type"], row["node"]
         if kind not in info:
             blocks.append(f"CF_NODE_NOT_EXPOSED:{nid}:{kind}")
+            plugin = plugin_for_node(kind)
+            hint = {"node": nid, "class_type": kind}
+            if plugin:
+                hint.update(plugin=plugin, url=PLUGINS[plugin], target="custom_nodes/" + plugin,
+                            action="检查安装目录、插件依赖和启动日志，重启后复核 /object_info")
+            else:
+                hint["action"] = "检查 ComfyUI 版本、节点原始来源和启动日志，未匹配到已登记插件"
+            hints.append(hint)
             continue
         meta = info[kind]
         if not isinstance(meta, dict) or not isinstance(meta.get("input"), dict):
@@ -85,7 +94,7 @@ def assess_cf(req, facts):
                 unknown.append(f"CF_INPUT_OPTIONS_UNKNOWN:{nid}:{kind}.{field}")
             if options is not None and value not in options:
                 blocks.append(f"CF_COMBO_VALUE_UNAVAILABLE:{nid}:{kind}.{field}={value!r}")
-    return result(blocks, unknown)
+    return result(blocks, unknown, **({"node_hints": hints} if hints else {}))
 
 
 def assess_tela(req, facts):
@@ -114,7 +123,20 @@ def assess_tela(req, facts):
     if not checkpoint:
         blocks.append("TELA_CHECKPOINT_UNDECLARED")
     needed = [("diffusion_models", checkpoint)] if checkpoint else []
-    for row in facts.get("base_stack") or []:
+    import tela_env as env
+    base = facts.get("base_stack") or []
+    if env.fp16_video_decoder(req.get("quant")):
+        import engine_capability as ec
+        version = ec.parse_version(str(runtime.get("version") or ""))
+        if version is None:
+            unknown.append("TELA_FP16_DECODER_VERSION_UNKNOWN")
+        elif version < (0, 5, 22):
+            blocks.append("TELA_FP16_DECODER_REQUIRES_0.5.22")
+        try:
+            base = env.video_decoder_stack(base, facts.get("optional") or [], [req["quant"]])
+        except env.ProbeError:
+            unknown.append("TELA_FP16_DECODER_PROFILE_UNKNOWN")
+    for row in base:
         if row.get("file") and row.get("dir"):
             needed.append((row["dir"], row["file"]))
     specs = req.get("lora") or []
@@ -208,6 +230,7 @@ def probe_tela(policy, quant_values):
         out.update(observed=True, gpu=gpu, gpu_state=env.gpu_support_state(gpu),
                    media=doctor.get("media") or {}, files={k: sorted(v) for k, v in files.items()} if files is not None else None,
                    adapters=sorted(adapters), base_stack=profiles.get("base_stack") or [],
+                   optional=profiles.get("optional") or [],
                    weight_catalog={name: {**row, "format": env.normalize_format(row.get("format")) if row.get("format") else None}
                                    for name, row in env.load_inventory(profiles).items()},
                    quant_formats={q: sorted(env.quant_formats(profiles, q)) for q in quant_values if q},
@@ -233,7 +256,7 @@ def report(inventory, facts):
         selected = assess(job["runtime_requirements"], facts)
         static_errors = job.get("model_binding_errors") or []
         if static_errors:
-            selected = result(selected["blockers"] + static_errors, selected["unknowns"])
+            selected.update(result(selected["blockers"] + static_errors, selected["unknowns"]))
         jobs[jid] = {"workflow": job["workflow"], "selected": selected,
                      "requirements": job["runtime_requirements"]}
     alternatives = {name: assess(wf["runtime_requirements"], facts) for name, wf in inventory["workflows"].items()}

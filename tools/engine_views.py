@@ -455,22 +455,6 @@ def validate(project: Path, engine: str) -> dict:
     }
 
 
-def switch(project: Path, target: str, repo: Path, *, force: bool = False,
-           checkpoint: str = "", quant: str = "") -> dict:
-    """派生 + 校验 + 更新 active_engine；失败时保持原 active_engine。"""
-    target = str(target or "").strip().lower()
-    index = derive(project, target, repo, force=force,
-                   checkpoint=checkpoint, quant=quant)
-    report = validate(project, target)
-    if not report.get("ok"):
-        lines = "\n".join(f"  [{i['code']}] {i['message']}"
-                          for i in report.get("issues") or [])
-        raise EngineViewError(f"切换到 {target} 失败，原执行引擎未改：\n{lines}")
-    index = refresh(project, active_engine=target)
-    report["active_engine"] = index["active_engine"]
-    return report
-
-
 def summarize(index: dict) -> list[str]:
     lines = [f"当前执行引擎：{index.get('active_engine')}",
              f"创作源指纹：{str(index.get('source_fingerprint') or '')[:19]}…"]
@@ -509,14 +493,6 @@ def main(argv=None) -> int:
     pd.add_argument("--checkpoint", default="")
     pd.add_argument("--quant", default="")
     pd.add_argument("--json", action="store_true")
-    ps = sub.add_parser("switch", help="派生 + 校验 + 切换当前引擎")
-    ps.add_argument("project")
-    ps.add_argument("--to", required=True, choices=ENGINES)
-    ps.add_argument("--skillpack-root", default="")
-    ps.add_argument("--force", action="store_true")
-    ps.add_argument("--checkpoint", default="")
-    ps.add_argument("--quant", default="")
-    ps.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
 
     project = Path(args.project).expanduser().resolve()
@@ -549,15 +525,6 @@ def main(argv=None) -> int:
             else:
                 print("\n".join(summarize(index)))
             return 0
-        report = switch(project, args.to, repo, force=args.force,
-                        checkpoint=args.checkpoint, quant=args.quant)
-        if args.json:
-            print(json.dumps(report, ensure_ascii=False, indent=2))
-        else:
-            print(f"OK 当前执行引擎：{report['active_engine']}")
-            for item in report.get("warnings") or []:
-                print(f"  [warn] {item['code']} {item['message']}")
-        return 0
     except (EngineViewError, OSError, ValueError) as ex:
         print(f"FAIL {ex}", file=sys.stderr)
         return 2
