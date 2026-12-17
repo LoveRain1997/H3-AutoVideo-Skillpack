@@ -646,12 +646,13 @@ def make_combo_lookup(object_info_fn, cache=None):
 def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
            width=None, height=None, fps=24, refs=None, audio=None, source_video=None,
            video_refs=None, chain_image=None, first_frame=None, last_frame=None,
-           guide_has_audio=False, combo_lookup=None, **output_cfg):
+           guide_has_audio=False, combo_lookup=None, pins=None, keyframe_until=None, **output_cfg):
     g = copy.deepcopy(graph)
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
                 "width": width, "height": height, "fps": fps, "audio": audio,
                 "source_video": source_video, "chain_image": chain_image,
                 "first_frame": first_frame, "last_frame": last_frame,
+                "pins": pins, "keyframe_until": keyframe_until,
                 "video_refs": [str(v) for v in (video_refs or [])]}
     for k in ("aspect_ratio", "megapixels", "profile", "quality_profile", "align"):
         if output_cfg.get(k) is not None:
@@ -2462,7 +2463,8 @@ def tela_nvfp4_task_mismatch(ins, ckpt):
 
 
 def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_audio,
-                   has_video, later_ids, defaults, pre, video_ref=None, warn=None):
+                   has_video, later_ids, defaults, pre, video_ref=None, warn=None,
+                   pins=None, keyframe_until=None, first_frame=None, last_frame=None):
     """Tela 静态预检：用占位输入把模板渲染一遍，核对 Tela 的硬约束——宽高 32 对齐、
     帧在 17k+5 网格上、参考图不超槽、首尾帧与参考图互斥、音频模式与输入相符、
     预量化权重上的 LoRA 必须 :branch。只收集错误，不发请求。video_ref 是本段真实的
@@ -2477,7 +2479,9 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
         cap_video_slots = 1
     try:
         g = render(graph, mapping, prompt=prompt or "x", seed=seed, seconds=seconds,
-                   refs=[f"ref{i}" for i in range(n_refs)],
+                   refs=[f"ref{i}" for i in range(n_refs)], pins=pins, keyframe_until=keyframe_until,
+                   first_frame="first.png" if first_frame else None,
+                   last_frame="last.png" if last_frame else None,
                    audio="audio.mp3" if has_audio else None,
                    source_video="ref.mp4" if has_video else None,
                    width=defaults.get("width"), height=defaults.get("height"),
@@ -2487,6 +2491,10 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
                       if k in defaults})
         _, node = tela_graph_node(g, label)
         ins = tela_sampling_inputs(node.get("inputs") or {})
+        if pins is not None and str(ins.get("pins") or "") != str(pins):
+            pre.append(f"{label}：Job pins 未映射到实际 Tela 输入")
+        if keyframe_until is not None and ins.get("keyframe_until") != keyframe_until:
+            pre.append(f"{label}：Job keyframe_until 未映射到实际 Tela 输入")
     except Exception as ex:
         pre.append(f"{label}：Tela 模板渲染失败：{ex}")
         return
@@ -3650,7 +3658,8 @@ INTERACTIVE_RUN = True
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, source_video=None, video_refs=None,
             chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
-            kinds=("images",), node_key="image_output", retry_failed=False, run_id=None):
+            kinds=("images",), node_key="image_output", retry_failed=False, run_id=None,
+            pins=None, keyframe_until=None):
     global LAST_RUN_SKIPPED
     LAST_RUN_SKIPPED = False
     target = Path(target)
@@ -3754,7 +3763,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                    refs=refs, audio=audio, source_video=source_video, video_refs=video_refs,
                    chain_image=chain_image, first_frame=first_frame, last_frame=last_frame,
-                   guide_has_audio=guide_has_audio,
+                   guide_has_audio=guide_has_audio, pins=pins, keyframe_until=keyframe_until,
                    combo_lookup=make_combo_lookup(client.object_info),
                    width=(cfg_defaults.get("width")), height=(cfg_defaults.get("height")),
                    fps=cfg_defaults.get("fps", 24),
@@ -4279,6 +4288,45 @@ def check_reference_resolution(cfg: dict, scenes: list, pre: list) -> None:
                        f"改参考请改 task/reference-map.json 后重新构建")
 
 
+def require_reviewed_source(sid, rr_doc, state):
+    """Pause dependent generation without altering completed source state."""
+    seg = ((rr_doc or {}).get("segments") or {}).get(sid) or {}
+    continuity = seg.get("continuity") or {}
+    if not continuity.get("source_review_required"):
+        return
+    src = continuity.get("source_job")
+    record = state.data.get("scene:" + str(src)) or {}
+    product = BASE / str(record.get("file") or "")
+    evidence = BASE / "review" / "seams" / f"{sid}.json"
+    reason = "缺少当前源段实际状态验收"
+    try:
+        if record.get("status") != "completed" or not product.is_file():
+            raise ValueError("源段尚未完成")
+        doc = json.loads(evidence.read_text(encoding="utf-8"))
+        expected = {"schema": "film-seam/v1", "target_job": sid, "source_job": src,
+                    "source_sha256": sha256_file(product),
+                    "plan_sha256": sha256_file(BASE / "task/drama/drama-plan.json"),
+                    "reference_resolution_sha256": sha256_file(BASE / "reference-resolution.json")}
+        if any(doc.get(k) != v for k, v in expected.items()):
+            raise ValueError("源视频、导演计划或参考绑定已变化")
+        if doc.get("source_verdict") != "accepted" or not str(doc.get("source_review_reason") or "").strip():
+            raise ValueError("源段状态尚未接受或需返修")
+        frames = doc.get("source_frames") or []
+        if not frames:
+            raise ValueError("缺少真实源帧证据")
+        for row in frames:
+            path = (BASE / row["file"]).resolve()
+            path.relative_to((BASE / "review" / "seams").resolve())
+            if not path.is_file() or sha256_file(path) != row["sha256"]:
+                raise ValueError("源帧证据已变化")
+        return
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        reason = str(exc)
+    fail(f"E_SEAM_SOURCE_REVIEW_REQUIRED: 连续性源段待审核 {src} → {sid}：{reason}。已完成源段保留；"
+         f"运行 h3av film-review seam --project \"{BASE}\" --job {sid} 查看真实帧，"
+         "按实际观察记录 accepted/repair 后继续；不自动传递错误姿态。")
+
+
 def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
                          run_id: str) -> list[str]:
     """把构建期预留的运行时参考帧占位项物化成真实图片路径。
@@ -4287,7 +4335,7 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
       - 源 Job 必须已完成且有产物；文件名带源产物 sha256 前缀 → 源一重跑旧图自动过期；
       - capture.mode=start / end / seconds 决定 ffmpeg 取帧方式；
       - 截图落到当前 Run 的 runtime_refs/，校验非空且 ffprobe 可解码；
-      - required=false 且源不可用时跳过该占位项（该槽退回空，不留悬空路径）。
+      - 可选来源缺失也不静默压缩 Picture/pins 槽序；先修订参考计划。
 
     返回本段最终可用的参考图路径列表（占位路径被替换为截图路径）。
     """
@@ -4320,12 +4368,10 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
             continue
         src_job = str(match.get("source_job") or "")
         required = bool(match.get("required", True))
-        # state 的键是完整 key（视频段即段 id）；只认已完成且产物在的项目。
-        record = None
-        for key, val in state.data.items():
-            if key == src_job and isinstance(val, dict) and val.get("status") == "completed":
-                record = val
-                break
+        # run_one stores videos under scene:<id>, not bare segment IDs.
+        record = state.data.get("scene:" + src_job)
+        if not isinstance(record, dict) or record.get("status") != "completed":
+            record = None
         product = Path(record["file"]) if record and record.get("file") else None
         if product is None or not product.is_absolute():
             product = (BASE / product) if product else None
@@ -4334,22 +4380,26 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
                    f"但源段尚未产出可用视频（state 无 completed 产物）")
             if required:
                 fail(msg + "——先跑完源段；未声明运行时参考帧的段不受影响")
-            log("WARN " + msg + "；该段声明 required=false，跳过此参考槽")
-            continue
-        if not ff:
-            fail("运行时参考帧需要 ffmpeg 截图，但 PATH 里没有 ffmpeg")
+            fail(msg + "；可选帧缺失也不能静默压缩 Picture/pins 槽序，请调整参考计划并重新构建")
+        if not ff or not probe:
+            fail("运行时参考帧需要 ffmpeg 和 ffprobe；不能未经解码核验宣称截图有效")
         # 源产物哈希入文件名：源段重跑 → 哈希变 → 旧截图不再命中，自动重新截取。
         try:
-            src_hash = sha256_file(product)[:12]
+            src_hash = sha256_file(product)
         except OSError as e:
             fail(f"运行时参考帧无法读取源产物哈希：{product}：{e}")
         cap = match.get("capture") or {}
         mode = str(cap.get("mode") or "end")
         cap_dir = run_dir(run_id) / RUNTIME_REF_DIR_NAME
-        dst = cap_dir / f"{sid}_{src_job}_{mode}_{src_hash}.png"
+        # A slot, exact timestamp and source bytes form the cache identity.
+        capture_key = json.dumps({"capture": cap, "slot": match.get("asset_id"),
+                                  "source_sha256": src_hash}, sort_keys=True, ensure_ascii=False)
+        cache_key = __import__("hashlib").sha256(capture_key.encode("utf-8")).hexdigest()
+        dst = cap_dir / f"{sid}_{src_job}_{mode}_{cache_key}.png"
         if not dst.is_file() or not _probe_ok(dst):
             cap_dir.mkdir(parents=True, exist_ok=True)
             tmp = dst.with_name(dst.stem + ".tmp.png")
+            tmp.unlink(missing_ok=True)
             if mode == "start":
                 cmd = [ff, "-v", "error", "-y", "-i", str(product),
                        "-frames:v", "1", "-update", "1", str(tmp)]
@@ -4982,7 +5032,8 @@ def main():
                                      + len(sc.get("video_refs") or []),
                            later_ids=ids[idx + 1:], defaults=cfg_defaults, pre=pre,
                            video_ref=sc.get("video_ref") or cfg.get("source_video"),
-                           warn=warns)
+                           pins=sc.get("pins"), keyframe_until=sc.get("keyframe_until"),
+                           first_frame=sc.get("first_frame"), last_frame=sc.get("last_frame"), warn=warns)
 
         # ---- Tela 长视频窗口合同静态门禁 ----
         # 段长上限 600 s 只是工程防呆；真正分界是 single_pass ≤651 帧，超出必须
@@ -5205,8 +5256,9 @@ def main():
             # 运行时参考帧：把构建期预留的 pending 占位路径替换为真实截图。
             # 只在声明了 runtime_refs 的段产生对源 Job 的依赖；其余段原样通过。
             if rr_doc:
+                require_reviewed_source(sid, rr_doc, state)
                 _resolved = resolve_runtime_refs(sc, rr_doc, state, run_id)
-                ref_paths = [Path(p) for p in _resolved]
+                ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] + [Path(p) if Path(p).is_absolute() else BASE / p for p in _resolved]
             af = BASE / sc["audio_file"] if sc.get("audio_file") else None
             # motion_transfer：动作参考视频上传到 CF input 目录（与音频同机制）
             vf = BASE / (sc.get("video_ref") or cfg.get("source_video") or "") \
@@ -5436,6 +5488,7 @@ def main():
                       "ar": cfg_defaults.get("aspect_ratio"), "mp": cfg_defaults.get("megapixels"),
                       "align": cfg_defaults.get("align"), "fps": cfg_defaults.get("fps"),
                       "refs": [sha256_file(p) for p in ref_paths],
+                      "pins": sc.get("pins"), "keyframe_until": sc.get("keyframe_until"),
                       "first_frame": sha256_file(first_img) if first_img else None,
                       "last_frame": sha256_file(last_img) if last_img else None,
                       "audio": sha256_file(af) if af else None,
@@ -5476,6 +5529,7 @@ def main():
                         source_video=video_name, video_refs=tela_vids or None,
                         chain_image=chain_image, first_frame=first_img,
                         last_frame=last_img, guide_has_audio=guide_has_audio,
+                        pins=sc.get("pins"), keyframe_until=sc.get("keyframe_until"),
                         kinds=kinds, node_key="video_output", retry_failed=args.retry_failed,
                         run_id=run_id)
             if monitor and not LAST_RUN_SKIPPED:

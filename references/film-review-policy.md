@@ -43,3 +43,23 @@ python scripts/h3av.py film-review output/merged.mp4 --out review
 - 本工具不做 OCR。烧录字幕用 `subtitle-band.jpg` 人工/AI 目视；需要逐字校对时另走 OCR 流程。
 - 本工具不判断「演得好不好」；它只保证审查有真实证据。
 - 旧 G1/G2/G3 继续管设计、提示词完整性、段间文本矛盾；成片审查必须另跑本工具。
+
+## 实际短剧接缝：源状态验收与错误隔离
+
+当计划选择依赖前一实际 Job 的 runtime_ref / native_start / AddGuide，默认在消费源段之前先核对实际状态。Runner 会保留已完成的源段并提示以下命令，不清空任务、不重投源段、不把未验收帧静默传下去。
+
+```bash
+python scripts/h3av.py film-review seam --project P --job S02
+# 查看 review/seams/S02.json 中 expected_source_end / expected_target_start 及列出的真实 PNG
+# 观察实际源帧后，确实符合预期才记录：
+python scripts/h3av.py film-review seam --project P --job S02 --record-source accepted --reason "具体观察依据"
+# 不符合时：
+python scripts/h3av.py film-review seam --project P --job S02 --record-source repair --reason "具体帧及冲突"
+# 完成修复后重新提取、观察，接受源状态后按正常 run 恢复
+# 目标段已生成后再次提取，观察双方再记录：
+python scripts/h3av.py film-review seam --project P --job S02 --record-seam accepted --reason "具体两侧状态与剪辑判断"
+```
+
+证据包按目标 Job 绑定源视频完整哈希、导演计划、reference-resolution 和选用的源帧及目标首帧。源或计划改动使旧接受失效，目标重跑使旧 seam verdict 失效。命令只保存观察者明确提交的结论，**不自动判定人脸、站位、姿态、视线或艺术质量**。未看到或被遮挡的状态不要写已核实。导演也可在非依赖的普通接缝生成证据；实际整片验收仍以当前所有视频及用户要求为准。
+
+整集已出片时可用 `film-review seam --project P --job all` 一次提取全部已登记接缝证据；缺失源段会列为 unavailable，结论仍须按实际观察逐条记录，不自动给整片 PASS。

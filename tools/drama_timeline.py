@@ -43,6 +43,8 @@ def timeline_errors(plan):
     scenes = index(plan["scenes"], "scene_id", "scenes")
     index((j for s in scenes.values() for j in s["jobs"]), "job_id", "jobs")
     for sid, scene in scenes.items():
+        from drama_state import state_errors
+        errors.extend(state_errors(scene))
         tracks = scene["scene_timeline"]
         shots = index(scene["shots"], "shot_id", sid)
         beats = index(scene["beats"], "beat_id", sid)
@@ -51,6 +53,17 @@ def timeline_errors(plan):
                    for e in tracks[t]}
         cursor = 0
         covered = set()
+        shot_cursor = 0
+        for shot in scene["shots"]:
+            where = f"{sid}/{shot['shot_id']}"
+            start, end = shot.get("scene_start"), shot.get("scene_end")
+            if start is None or end is None or not isfinite(start) or not isfinite(end) or abs(start - shot_cursor) > 1e-6 or end <= start:
+                fail(where, "G8 Shot needs ordered, gap-free Scene clock range")
+            else:
+                shot_cursor = end
+            cam = shot["camera_design"]
+            if cam["mode"] == "locked" and (not cam.get("start_position") or not str(cam.get("locked_rationale") or "").strip()):
+                fail(where, "G8 locked Shot needs physical start_position and locked_rationale")
         for job in scene["jobs"]:
             start, end = job["scene_time_range"]
             where = f"{sid}/{job['job_id']}"
@@ -62,9 +75,14 @@ def timeline_errors(plan):
                 if beat not in beats:
                     fail(where, f"unknown beat {beat}")
             covered.update(job["shot_refs"])
+            overlap = [sh["shot_id"] for sh in scene["shots"] if sh.get("scene_start") is not None and sh.get("scene_end") is not None and sh["scene_start"] < end - 1e-6 and sh["scene_end"] > start + 1e-6]
+            if overlap != job["shot_refs"]:
+                fail(where, "G8 shot_refs differ from actual Scene-clock overlap/order")
             for track in ("camera_events", "composition_events"):
                 if not any(e["start"] < end and e["end"] > start for e in tracks[track]):
                     fail(where, f"G8 missing {track} in Job")
+        if abs(shot_cursor - cursor) > 1e-6:
+            fail(sid, "G8 Shot clock and Job clock end differ")
         if covered != set(shots):
             fail(sid, f"shot coverage mismatch {sorted(covered ^ set(shots))}")
         for eid, event in events.items():
@@ -83,8 +101,17 @@ def timeline_errors(plan):
             conflict = sync_error(event, actions)
             if conflict:
                 fail(where, f"G7 {conflict}")
+        camera_cursor = 0.0
+        for camera in sorted(tracks["camera_events"], key=lambda row: row["start"]):
+            if abs(camera["start"] - camera_cursor) > 1e-6:
+                fail(f"{sid}/{camera['event_id']}", "G8 camera clock has overlap or gap")
+            camera_cursor = camera["end"]
+        if abs(camera_cursor - cursor) > 1e-6:
+            fail(sid, "G8 camera clock does not cover the Scene")
         for camera in tracks["camera_events"]:
             if camera["mode"] == "locked":
+                if not camera.get("start_position") or not str(camera.get("final_composition") or "").strip() or not str(camera.get("locked_rationale") or "").strip():
+                    fail(f"{sid}/{camera['event_id']}", "G8 locked camera requires observation position, composition and rationale")
                 continue
             where = f"{sid}/{camera['event_id']}"
             for key in ("start_position", "path", "end_position", "final_composition"):

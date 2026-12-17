@@ -91,7 +91,7 @@
         {
           "beat_id": "SC01-BEAT-01",
           "time_hint": {
-            "start": 0.0,
+            "start": 0,
             "end": 3.8
           },
           "stimulus": "CHAR-B 把文件推到桌面中央",
@@ -168,7 +168,206 @@
             "path": "沿桌侧靠近，不绕过对方身后"
           }
         ],
-        "prop_states": []
+        "prop_states": [],
+        "state_timeline": [
+          {
+            "state_id": "ST-01",
+            "at": 0,
+            "characters": [
+              {
+                "character_id": "CHAR-A",
+                "position": "桌子左侧",
+                "pose": "坐姿",
+                "orientation": "朝向桌面和CHAR-B",
+                "support": "椅面承重，双脚接地",
+                "gaze": "CHAR-B"
+              },
+              {
+                "character_id": "CHAR-B",
+                "position": "门边靠桌一侧",
+                "pose": "站姿",
+                "orientation": "朝向桌面",
+                "support": "双脚接地",
+                "gaze": "文件"
+              }
+            ],
+            "props": [
+              {
+                "asset_id": "AST-FOLDER",
+                "holder": "CHAR-B",
+                "location": "靠门侧桌沿",
+                "state": "合上"
+              }
+            ],
+            "event_refs": []
+          },
+          {
+            "state_id": "ST-02",
+            "at": 3.1,
+            "characters": [
+              {
+                "character_id": "CHAR-A",
+                "position": "桌子左侧",
+                "pose": "坐姿",
+                "orientation": "朝向桌面和CHAR-B",
+                "support": "椅面承重，双脚接地",
+                "gaze": "文件"
+              },
+              {
+                "character_id": "CHAR-B",
+                "position": "桌边靠门侧",
+                "pose": "俯身站立",
+                "orientation": "朝向桌面",
+                "support": "双脚接地，一手压椅背",
+                "gaze": "文件"
+              }
+            ],
+            "props": [
+              {
+                "asset_id": "AST-FOLDER",
+                "holder": "桌面（无人提起）",
+                "location": "桌面中央",
+                "state": "合上"
+              }
+            ],
+            "event_refs": [
+              "ACT-01",
+              "PERF-01"
+            ]
+          },
+          {
+            "state_id": "ST-03",
+            "at": 4,
+            "characters": [
+              {
+                "character_id": "CHAR-A",
+                "position": "桌子左侧",
+                "pose": "坐姿",
+                "orientation": "朝向桌面和CHAR-B",
+                "support": "椅面承重，双脚接地",
+                "gaze": "CHAR-B"
+              },
+              {
+                "character_id": "CHAR-B",
+                "position": "桌边靠门侧",
+                "pose": "俯身站立",
+                "orientation": "朝向桌面",
+                "support": "双脚接地，一手压椅背",
+                "gaze": "文件"
+              }
+            ],
+            "props": [
+              {
+                "asset_id": "AST-FOLDER",
+                "holder": "桌面（无人提起）",
+                "location": "桌面中央",
+                "state": "合上"
+              }
+            ],
+            "event_refs": [
+              "PERF-01"
+            ]
+          },
+          {
+            "state_id": "ST-04",
+            "at": 16,
+            "characters": [
+              {
+                "character_id": "CHAR-A",
+                "position": "桌子左侧",
+                "pose": "坐姿",
+                "orientation": "朝向桌面和CHAR-B",
+                "support": "椅面承重，双脚接地",
+                "gaze": "文件"
+              },
+              {
+                "character_id": "CHAR-B",
+                "position": "桌边靠门侧",
+                "pose": "俯身站立",
+                "orientation": "朝向桌面",
+                "support": "双脚接地，一手压椅背",
+                "gaze": "文件"
+              }
+            ],
+            "props": [
+              {
+                "asset_id": "AST-FOLDER",
+                "holder": "桌面（无人提起）",
+                "location": "桌面中央",
+                "state": "合上"
+              }
+            ],
+            "event_refs": [
+              "PERF-02"
+            ]
+          },
+          {
+            "state_id": "ST-05",
+            "at": 23,
+            "characters": [
+              {
+                "character_id": "CHAR-A",
+                "position": "桌子左侧",
+                "pose": "坐姿",
+                "orientation": "朝向桌面和CHAR-B",
+                "support": "椅面承重，双脚接地",
+                "gaze": "文件"
+              },
+              {
+                "character_id": "CHAR-B",
+                "position": "桌边靠门侧",
+                "pose": "俯身站立，双手打开文件",
+                "orientation": "朝向桌面",
+                "support": "双脚接地",
+                "gaze": "文件"
+              }
+            ],
+            "props": [
+              {
+                "asset_id": "AST-FOLDER",
+                "holder": "CHAR-B 双手扶住",
+                "location": "桌面中央",
+                "state": "打开"
+              }
+            ],
+            "event_refs": [
+              "ACT-02"
+            ]
+          },
+          {
+            "state_id": "ST-06",
+            "at": 24,
+            "characters": [
+              {
+                "character_id": "CHAR-A",
+                "position": "桌子左侧",
+                "pose": "坐姿",
+                "orientation": "转头避开灯光，仍坐在桌边",
+                "support": "椅面承重，双脚接地",
+                "gaze": "离开文件"
+              },
+              {
+                "character_id": "CHAR-B",
+                "position": "桌边靠门侧",
+                "pose": "俯身站立，双手打开文件",
+                "orientation": "朝向桌面",
+                "support": "双脚接地",
+                "gaze": "文件"
+              }
+            ],
+            "props": [
+              {
+                "asset_id": "AST-FOLDER",
+                "holder": "CHAR-B 双手扶住",
+                "location": "桌面中央",
+                "state": "打开"
+              }
+            ],
+            "event_refs": [
+              "ACT-03"
+            ]
+          }
+        ]
       },
       "shots": [
         {
@@ -207,7 +406,7 @@
           "cut_out_reason": "对手反应完成，进入下一信息单元",
           "duration_estimate": {
             "min": 3.2,
-            "target": 4.0,
+            "target": 4,
             "max": 5.3
           },
           "reference_ids": [],
@@ -216,8 +415,8 @@
             "type": "scene_opening",
             "viewer_gains": "场景开场先让观众同时看清 CHAR-A 的手和 CHAR-B 的反应，先注意到异常，还不知道原因"
           },
-          "scene_start": 0.0,
-          "scene_end": 12.0
+          "scene_start": 0,
+          "scene_end": 12
         },
         {
           "shot_id": "SC01-SH02",
@@ -249,9 +448,9 @@
           "cut_in_reason": "关键揭示时刻",
           "cut_out_reason": "场景结束",
           "duration_estimate": {
-            "min": 2.0,
-            "target": 3.0,
-            "max": 4.0
+            "min": 2,
+            "target": 3,
+            "max": 4
           },
           "reference_ids": [],
           "technique_refs": [],
@@ -259,8 +458,8 @@
             "type": "information_reveal",
             "viewer_gains": "切到近景后，观众多知道了 CHAR-A 的沉默是失语，文件确实有问题"
           },
-          "scene_start": 12.0,
-          "scene_end": 24.0
+          "scene_start": 12,
+          "scene_end": 24
         }
       ],
       "jobs": [
@@ -270,13 +469,6 @@
           "duration_seconds": 12,
           "h3_mode": "Ref2VA",
           "handoff_in": {
-            "characters": [
-              {
-                "character_id": "CHAR-A",
-                "position": "桌子左侧"
-              }
-            ],
-            "props": [],
             "camera": {},
             "world": {},
             "prompt_anchor": "Opening: CHAR-A behind the table, CHAR-B at the doorway beside the desk, one hand already touching the closed folder on the near edge.",
@@ -289,17 +481,6 @@
             }
           },
           "handoff_out": {
-            "characters": [
-              {
-                "character_id": "CHAR-A",
-                "position": "桌子左侧"
-              },
-              {
-                "character_id": "CHAR-B",
-                "position": "桌边"
-              }
-            ],
-            "props": [],
             "camera": {
               "position": "双人中景",
               "movement": "已停止"
@@ -323,8 +504,8 @@
           "continuity_mode": "scene_opening",
           "seam_method": "hard_cut",
           "scene_time_range": [
-            0.0,
-            12.0
+            0,
+            12
           ],
           "shot_refs": [
             "SC01-SH01"
@@ -336,17 +517,6 @@
           "duration_seconds": 6,
           "h3_mode": "Ref2VA",
           "handoff_in": {
-            "characters": [
-              {
-                "character_id": "CHAR-A",
-                "position": "桌子左侧"
-              },
-              {
-                "character_id": "CHAR-B",
-                "position": "桌边"
-              }
-            ],
-            "props": [],
             "camera": {
               "position": "双人中景",
               "movement": "已停止"
@@ -362,13 +532,6 @@
             }
           },
           "handoff_out": {
-            "characters": [
-              {
-                "character_id": "CHAR-A",
-                "position": "桌子左侧"
-              }
-            ],
-            "props": [],
             "camera": {
               "position": "CHAR-A近景",
               "movement": "已停止"
@@ -391,12 +554,16 @@
           "continuity_mode": "same_scene_new_angle",
           "seam_method": "hard_cut",
           "scene_time_range": [
-            12.0,
-            18.0
+            12,
+            18
           ],
           "shot_refs": [
             "SC01-SH02"
-          ]
+          ],
+          "continuity_anchor": {
+            "method": "runtime_ref",
+            "reason": "以实际前一Job状态帧承接身体和文件状态；按目标镜头选择机位"
+          }
         },
         {
           "job_id": "S03",
@@ -404,13 +571,6 @@
           "duration_seconds": 6,
           "h3_mode": "Ref2VA",
           "handoff_in": {
-            "characters": [
-              {
-                "character_id": "CHAR-A",
-                "position": "桌子左侧"
-              }
-            ],
-            "props": [],
             "camera": {
               "position": "CHAR-A近景",
               "movement": "已停止"
@@ -426,13 +586,6 @@
             }
           },
           "handoff_out": {
-            "characters": [
-              {
-                "character_id": "CHAR-A",
-                "position": "桌子左侧"
-              }
-            ],
-            "props": [],
             "camera": {
               "position": "CHAR-A近景",
               "movement": "已停止"
@@ -455,12 +608,16 @@
           "continuity_mode": "same_shot_continuation",
           "seam_method": "normal_reference",
           "scene_time_range": [
-            18.0,
-            24.0
+            18,
+            24
           ],
           "shot_refs": [
             "SC01-SH02"
-          ]
+          ],
+          "continuity_anchor": {
+            "method": "runtime_ref",
+            "reason": "以实际前一Job状态帧承接身体和文件状态；按目标镜头选择机位"
+          }
         }
       ],
       "art_direction": {
@@ -474,17 +631,34 @@
         "actor_events": [
           {
             "event_id": "ACT-01",
-            "start": 0.0,
+            "start": 0,
             "end": 3.1,
             "character_id": "CHAR-B",
-            "action": "手从靠门一侧的桌沿将文件推到桌面中央，俯身时另一手压住椅背，椅架受力轻响"
+            "action": "手从靠门一侧的桌沿将文件推到桌面中央，俯身时另一手压住椅背，椅架受力轻响",
+            "state_after": "ST-02"
+          },
+          {
+            "event_id": "ACT-02",
+            "start": 20,
+            "end": 23,
+            "character_id": "CHAR-B",
+            "action": "留在桌边打开文件，双手扶住文件",
+            "state_after": "ST-05"
+          },
+          {
+            "event_id": "ACT-03",
+            "start": 23,
+            "end": 24,
+            "character_id": "CHAR-A",
+            "action": "保持坐姿，转头避开灯光",
+            "state_after": "ST-06"
           }
         ],
         "performance_events": [
           {
             "event_id": "PERF-01",
             "start": 1.4,
-            "end": 4.0,
+            "end": 4,
             "character_id": "CHAR-A",
             "stimulus_ref": "ACT-01",
             "visible_behavior": "手指压住文件，眼睛先看手再抬向对方"
@@ -492,14 +666,14 @@
           {
             "event_id": "PERF-02",
             "start": 12.5,
-            "end": 16.0,
+            "end": 16,
             "character_id": "CHAR-A",
             "visible_behavior": "失语，喉结动了一下，视线落回文件"
           },
           {
             "event_id": "PERF-03",
             "start": 18.5,
-            "end": 22.0,
+            "end": 22,
             "character_id": "CHAR-A",
             "visible_behavior": "失语，喉结动了一下，视线落回文件"
           }
@@ -509,7 +683,7 @@
             "event_id": "DIA-01",
             "sync_mode": "action_leads",
             "action_ref": "PERF-01",
-            "start": 2.0,
+            "start": 2,
             "end": 4.8,
             "line_id": "LINE-001",
             "character_id": "CHAR-A"
@@ -517,8 +691,8 @@
           {
             "event_id": "DIA-02",
             "sync_mode": "speech_only",
-            "start": 19.0,
-            "end": 23.0,
+            "start": 19,
+            "end": 23,
             "line_id": "LINE-002",
             "character_id": "CHAR-B"
           }
@@ -537,44 +711,59 @@
           {
             "event_id": "CAM-01",
             "mode": "locked",
-            "start": 0.0,
-            "end": 12.4,
-            "locked_rationale": "双人同框，观众自行在手部与面部之间分配注意力"
+            "start": 0,
+            "end": 12,
+            "locked_rationale": "双人同框，观众自行在手部与面部之间分配注意力",
+            "start_position": {
+              "height": "胸口高度",
+              "look_at": "两人和文件"
+            },
+            "final_composition": "双人中景，文件和两人的手可见"
           },
           {
             "event_id": "CAM-02",
             "mode": "locked",
-            "start": 12.0,
-            "end": 18.0,
-            "locked_rationale": "静默瞬间固定近景"
+            "start": 12,
+            "end": 18,
+            "locked_rationale": "静默瞬间固定近景",
+            "start_position": {
+              "height": "眼睛高度",
+              "look_at": "CHAR-A"
+            },
+            "final_composition": "CHAR-A近景，保留桌沿及正确视线方向"
           },
           {
             "event_id": "CAM-03",
             "mode": "locked",
-            "start": 18.0,
-            "end": 24.0,
-            "locked_rationale": "静默瞬间固定近景"
+            "start": 18,
+            "end": 24,
+            "locked_rationale": "静默瞬间固定近景",
+            "start_position": {
+              "height": "眼睛高度",
+              "look_at": "CHAR-A"
+            },
+            "final_composition": "CHAR-A近景，保留桌沿及正确视线方向"
           }
         ],
         "composition_events": [
           {
             "event_id": "CMP-01",
-            "start": 0.0,
-            "end": 12.4,
+            "start": 0,
+            "end": 12,
             "shot_size": "medium_two_shot",
             "focus": "两人空间关系"
           },
           {
             "event_id": "CMP-02",
-            "start": 12.0,
-            "end": 18.0,
+            "start": 12,
+            "end": 18,
             "shot_size": "close_up",
             "focus": "CHAR-A反应"
           },
           {
             "event_id": "CMP-03",
-            "start": 18.0,
-            "end": 24.0,
+            "start": 18,
+            "end": 24,
             "shot_size": "close_up",
             "focus": "CHAR-A反应"
           }
@@ -582,7 +771,7 @@
         "sound_events": [
           {
             "event_id": "SND-01",
-            "start": 0.0,
+            "start": 0,
             "end": 1.6,
             "category": "prop_foley",
             "source": "folder edge dragging across the wooden desk",
@@ -627,7 +816,7 @@
           },
           {
             "event_id": "SND-04",
-            "start": 12.0,
+            "start": 12,
             "end": 12.8,
             "category": "prop_foley",
             "source": "folder cover settling flat on the desk",
@@ -647,16 +836,16 @@
           {
             "bed_id": "AMB-01",
             "description": "steady desk-lamp hum with distant street noise through the window",
-            "start": 0.0,
-            "end": 24.0,
+            "start": 0,
+            "end": 24,
             "continuity": "sustained"
           }
         ],
         "diegetic_music": [],
         "non_diegetic_score": {
           "description": "sparse low strings and a single repeated piano note",
-          "entry": 0.0,
-          "exit": 12.0,
+          "entry": 0,
+          "exit": 12,
           "arc": "enters under the first exchange, thins out as CHAR-B leans in, rests through the silent close-up, returns faintly under the last line"
         },
         "acoustic_space": "small late-night office, short dry reverb; a voice outside would arrive from frame right",
@@ -688,8 +877,8 @@
       "text": "你不打开，怎么知道我在瞒你？",
       "source_ref": "测试剧本 第3场",
       "voice_profile_id": "VOICE-002",
-      "vocal_mode": "on_screen_dialogue",
-      "face_visible": true,
+      "vocal_mode": "off_screen_dialogue",
+      "face_visible": false,
       "delivery": {
         "emotion": "calm challenge",
         "intensity": "medium",

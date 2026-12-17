@@ -485,13 +485,13 @@ def discover(root, catalog=None):
     if engine == "tela":
         gen.apply_tela(cfg, gen.tela_facts(), {})
     build = _build_module()
-    graphs, _, _ = build.prepare_workflows(cfg, root)
     model_cat = mp.load_catalog(REPO)
     model_doc = read(root / "task/model-plan.json") if (root / "task/model-plan.json").is_file() else None
     model_res = mp.resolve_plan(model_doc, model_cat, engine=engine,
                                 scene_ids=[s["id"] for s in segments]) if model_doc else None
     if model_res:
         cfg = mp.apply_to_build_config(cfg, model_res)
+    graphs, _, _ = build.prepare_workflows(cfg, root)
     items = build.load_scene_sources(cfg, root)
     # Use the same assembly as build; an incomplete draft can still be inspected.
     try:
@@ -501,6 +501,15 @@ def discover(root, catalog=None):
         actual_scenes = []
         assembly_error = str(exc)
     actual_by_id = {sc["id"]: sc for sc in actual_scenes}
+    seam_requirements, ref_preview, ref_errors = {}, {}, []
+    if cfg.get("mode") == "drama":
+        import drama_state as ds
+        seam_requirements = ds.load_requirements(root)
+        if seam_requirements and not assembly_error:
+            refdoc = build.load_reference_map(root) or {}
+            refdoc = {**refdoc, "_video_map": cfg.get("video_map") or {}}
+            ref_preview, ref_errors = build.resolve_reference_plan(
+                refdoc, actual_scenes, engine, graphs[cfg["video_workflow"]], root, preview=True)
     candidate_models = []
     for p in model_cat.get("profiles") or []:
         if ((p.get("engine_support") or {}).get(engine) or {}).get("status") == "unavailable":
@@ -572,6 +581,24 @@ def discover(root, catalog=None):
         if assembly_error:
             for fact in execution_conditions.values():
                 fact["reason"] = assembly_error
+        seam = None
+        if jid in seam_requirements:
+            scene = actual_by_id.get(jid) or {}
+            references = (ref_preview.get("slots") or {}).get(jid) or []
+            frames = (ref_preview.get("frame_conditions") or {}).get(jid) or []
+            seam = ds.seam_evidence(seam_requirements[jid], scene, references, frames, engine)
+            seam["problems"].extend(ref_errors)
+            if assembly_error:
+                seam["problems"].append(assembly_error)
+            if "video.condition.runtime_ref" in seam["required_capabilities"]:
+                cfact = (effective.get("continuity") or {}).get("frame_reference_chain") or {}
+                if cfact.get("available") is not True or cfact.get("allowed") is not True:
+                    seam["problems"].append("selected workflow does not prove a runtime image reference path")
+            if "video.condition.timed_keyframe" in seam["required_capabilities"]:
+                if (effective.get("condition_bindings") or {}).get("timed_keyframe_binding", {}).get("available") is not True:
+                    seam["problems"].append("selected workflow lacks a real timed pin binding")
+            if seam["requirement"]["anchor"].get("method") == "native_start" and route_mode != "ref2va":
+                seam["problems"].append("runtime native_start requires Ref2VA, not a first/last-frame route")
         lora_review = _lora_review(root, actual_graph, engine, job_vm)
         selected = effective["sampling"]["selected"]
         if sigma and (engine != "comfyui" or selected != sigma.get("profile")):
@@ -580,7 +607,7 @@ def discover(root, catalog=None):
                      "workflow": wf, "model": model, "route_mode": route_mode,
                      "effective_parameters": job_patch, "effective_workflow": effective,
                      "runtime_requirements": effective["runtime_requirements"],
-                     "execution_conditions": execution_conditions, "lora_review": lora_review,
+                     "execution_conditions": execution_conditions, "continuity_review": seam, "lora_review": lora_review,
                      "model_binding_errors": binding_errors, "expected": {"workflow": wf,
                      "model": model["profile_id"] if model else "workflow_native", "sampling": selected},
                      "audio_file": values.get("audio_file") or segment_by_id[jid].get("audio_file"),
@@ -598,6 +625,8 @@ def discover(root, catalog=None):
             "strategy_knowledge_sha256": file_hash(REPO / "references/generation-strategy-guide.md"),
             "request_sha256": file_hash(root / REQUEST), "model_plan_sha256": file_hash(root / "task/model-plan.json"),
             "lora_decision_sha256": file_hash(root / "task/lora_decision.json"),
+            "drama_state_plan_sha256": file_hash(root / "task/drama/drama-plan.json") if cfg.get("mode") == "drama" else None,
+            "reference_map_sha256": file_hash(root / "task/reference-map.json"),
             "authorization_sha256": file_hash(root / "task/capability-authorizations.json"),
             "video_map": cfg.get("video_map"), "sigma_declaration": sigma, "parameters": cfg.get("parameters") or {},
             "features": cfg.get("features") or {}, "models": candidate_models, "workflows": wf_options,
@@ -678,6 +707,11 @@ def review_errors(inventory, decisions, doc, resolved):
             required.add("execution.workflow_analysis")
         if not required <= coverage[jid] or sum(c.startswith("video.h3.") for c in coverage[jid]) != 1:
             errors.append(f"{jid}: E_CAPABILITY_ROUTE_COVERAGE: require model, execution, workflow (CF) and one hard H3 route")
+        seam = job.get("continuity_review") or {}
+        errors.extend(f"{jid}: E_CONTINUITY_BINDING: {e}" for e in seam.get("problems") or [])
+        missing_seam_caps = set(seam.get("required_capabilities") or []) - coverage[jid]
+        if missing_seam_caps:
+            errors.append(f"{jid}: E_CONTINUITY_CAPABILITY_COVERAGE: {sorted(missing_seam_caps)}")
         model = job.get("model") or {}
         errors.extend(f"{jid}: {e}" for e in job.get("model_binding_errors") or [])
         route = next((c.rsplit(".", 1)[-1] for c in coverage[jid] if c.startswith("video.h3.")), None)
@@ -704,9 +738,9 @@ def review_errors(inventory, decisions, doc, resolved):
             elif choice == "not_applicable" and ((axis == "audio" and job.get("audio_file")) or
                                                   (axis == "references" and job.get("ref_files")) or
                                                   (axis == "lora" and lora.get("active")) or
-                                                  (axis == "continuity" and any(
+                                                  (axis == "continuity" and (job.get("continuity_review") or any(
                                                       f.get("available") is True for f in
-                                                      (job.get("execution_conditions") or {}).values()))):
+                                                      (job.get("execution_conditions") or {}).values())))):
                 errors.append(f"{jid}/{axis}: E_CAPABILITY_REQUIRED_INPUT_IGNORED")
     return errors
 
@@ -894,6 +928,17 @@ def check_compiled(root, project, graphs, writes):
                     errors.append(f"{jid}: E_CAPABILITY_COMPILED_MODEL_ROUTE_CHANGED")
             execution_conditions = _execution_conditions(graph, engine, vm, sc, list(scenes.values()),
                                                          cfg, build, compiled=True, output=project.get("output") or {})
+            seam = expected.get("continuity_review")
+            if seam:
+                import drama_state as ds
+                rrpath = Path(root) / "reference-resolution.json"
+                rr = json.loads(writes[rrpath]) if rrpath in writes else {}
+                seg = (rr.get("segments") or {}).get(jid) or {}
+                compiled_seam = ds.seam_evidence(seam["requirement"], sc, seg.get("references") or [],
+                                                 seg.get("frame_conditions") or [], engine, compiled=True)
+                errors.extend(f"{jid}: E_CONTINUITY_COMPILED_BINDING: {e}" for e in compiled_seam["problems"])
+                if compiled_seam["required_capabilities"] != seam["required_capabilities"]:
+                    errors.append(f"{jid}: E_CONTINUITY_COMPILED_CAPABILITY_CHANGED")
             for key, fact in (expected.get("execution_conditions") or {}).items():
                 if fact.get("available") is True and execution_conditions.get(key) != fact:
                     errors.append(f"{jid}: E_CAPABILITY_EXECUTION_CONDITION_CHANGED: {key}")
@@ -909,7 +954,7 @@ def check_compiled(root, project, graphs, writes):
 
 
 def _policy_hash():
-    paths = ("tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
+    paths = ("tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
             "tools/tela_window_plan.py", "tools/lora_decision.py",
             "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",
@@ -959,7 +1004,7 @@ def make_receipt(root, writes, graphs, copies=()):
     root = Path(root).resolve()
     paths = [REQUEST, RESOLUTION, DISCOVERY, DECISIONS, "task/build-config.json",
              "task/model-plan.json", "task/lora_decision.json", "reference-map.json", "task/reference-map.json",
-             "assets/manifest.json", "project.json", "execution-policy.json", "task/capability-authorizations.json", "parameter-snapshot.json", "model-plan-resolution.json"]
+             "assets/manifest.json", "reference-resolution.json", "task/drama/drama-plan.json", "project.json", "execution-policy.json", "task/capability-authorizations.json", "parameter-snapshot.json", "model-plan-resolution.json"]
     paths += _execution_copy_paths(root)
     source = read(root / DISCOVERY).get("source") or {}
     if source.get("file"):
@@ -996,6 +1041,9 @@ def verify_receipt(root, config="project.json"):
         project = read(root / rel)
         required_paths = [REQUEST, RESOLUTION, DISCOVERY, DECISIONS, "task/build-config.json", rel, "execution-policy.json"]
         required_paths += _execution_copy_paths(root)
+        rr = project.get("reference_resolution") or {}
+        if rr.get("file"):
+            required_paths.append(rr["file"])
         workflows = [project.get("video_workflow")] + [sc.get("video_workflow") for sc in project.get("scenes") or []]
         if project.get("assets"):
             workflows.append(project.get("image_workflow"))

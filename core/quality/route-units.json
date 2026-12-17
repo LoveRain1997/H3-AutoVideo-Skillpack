@@ -312,6 +312,7 @@
       "master": "task/episode-master.md",
       "skills": [
         "drama-director",
+        "h3-camera-director",
         "novel-to-assets",
         "reference-mapper",
         "h3-multimodal-prompt"
@@ -557,6 +558,7 @@
       "master": "task/transfer-master.md",
       "skills": [
         "video-reverse",
+        "h3-camera-director",
         "dance-choreography",
         "reference-mapper",
         "h3-multimodal-prompt"

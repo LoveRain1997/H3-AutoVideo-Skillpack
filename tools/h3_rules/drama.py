@@ -416,6 +416,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     plan = json.loads(plan_p.read_text(encoding="utf-8"))
     proj = json.loads(proj_p.read_text(encoding="utf-8"))
+    from drama_state import project_handoffs
+    plan = project_handoffs(plan)
     lines = {l["line_id"]: l for l in plan.get("dialogue_lines", [])}
     aud = Audit()
     stats: list[dict] = []

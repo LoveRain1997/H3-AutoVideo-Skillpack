@@ -249,6 +249,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: cannot read plan: {exc}", file=sys.stderr)
         return 1
 
+    from drama_state import project_handoffs
+    plan = project_handoffs(plan)
     scene = job = shot = None
     for sc in plan.get("scenes", []):
         for j in sc.get("jobs", []):
@@ -285,19 +287,30 @@ def main(argv: list[str] | None = None) -> int:
         cid = ev.get("character_id")
         if cid and cid not in frame_chars:
             frame_chars.append(cid)
-    for c in (job.get("handoff_in", {}).get("characters", [])
-              + job.get("handoff_out", {}).get("characters", [])):
-        cid = c.get("character_id")
-        if cid and cid not in frame_chars:
-            frame_chars.append(cid)
+    # Persistent world snapshots include off-screen actors. Do not infer visibility from them.
+    if not (scene.get("blocking") or {}).get("state_timeline"):
+        for c in (job.get("handoff_in", {}).get("characters", [])
+                  + job.get("handoff_out", {}).get("characters", [])):
+            cid = c.get("character_id")
+            if cid and cid not in frame_chars:
+                frame_chars.append(cid)
     for sh in shots:
         for cid in (sh.get("composition") or {}).get("frame_subjects", []):
             if cid not in frame_chars:
                 frame_chars.append(cid)
 
-    # character states from the story model, only for characters in frame
+    # Scene state is not a visibility declaration. Preserve off-screen actor context
+    # without asking the model to draw every person in the room.
+    involved = list(frame_chars)
+    if (scene.get("blocking") or {}).get("state_timeline"):
+        for side in ("handoff_in", "handoff_out"):
+            for ch in job[side].get("characters", []):
+                if ch["character_id"] not in involved:
+                    involved.append(ch["character_id"])
+        frame_chars = list(dict.fromkeys(cid for sh in shots
+                            for cid in (sh.get("composition") or {}).get("frame_subjects", [])))
     states = [cs for cs in plan.get("story_model", {}).get("character_states", [])
-              if cs.get("character_id") in frame_chars]
+              if cs.get("character_id") in involved]
 
     # canonical dialogue lines used by this job; text stays in one place only.
     # A line that began before this Job's window is NOT re-sent in full: two
@@ -492,6 +505,8 @@ def main(argv: list[str] | None = None) -> int:
         "scene_dramatic_change": scene.get("dramatic_change"),
         "audience_state": scene.get("audience_state", {}),
         "characters_in_frame": frame_chars,
+        "offscreen_characters": [cid for cid in involved if cid not in frame_chars],
+        "visibility_authority": "shot composition and visible action; world state includes off-screen actors, not additional Subjects",
         "character_states": states,
         "assets_in_frame": asset_refs,
         "beats": beats,
@@ -518,6 +533,8 @@ def main(argv: list[str] | None = None) -> int:
         "appearance_continuity_warnings": appearance_continuity_warnings,
         "audio_handoff_in": (job.get("handoff_in") or {}).get("audio", {}),
         "audio_handoff_out": (job.get("handoff_out") or {}).get("audio", {}),
+        "continuity_mode": job.get("continuity_mode"),
+        "continuity_anchor": job.get("continuity_anchor"),
         "handoff_in": job.get("handoff_in", {}),
         "handoff_out": job.get("handoff_out", {}),
         "acceptance": job.get("acceptance", []),

@@ -85,3 +85,7 @@ reading verify --project P --stage design
 - 业务触发条件、素材与路线检查见 `AGENT_ROUTE_GUIDE.md` 对应章节；以本入口与实际阶段合同为准。
 - 安装、版本、CLI、跨引擎操作、参数与运行维护见 `SKILL_OPERATIONS.md` 相应章节。
 - 仅涉及安装或部署时打开 `COMFYUI_SETUP_GUIDE.md`、`TELA_SETUP_GUIDE.md` 或 `references/HOST_ADAPTERS.md` 中对应内容。
+
+## 摄影与短剧持续状态（现行）
+
+短剧和动作迁移设计阶段也使用共享 `skills/h3-camera-director/SKILL.md`。短剧的 `blocking.state_timeline`、actor_event.state_after 与 Job continuity_anchor 使用现有 Scene 时钟和 DICI，规则见 generation-continuity-policy。设计完成后以 `task next` 推进，不让独立 Job 重置人物世界状态。真实源段依赖默认在 Runner 消费前用 `film-review seam --project P --job TARGET` 取帧并记录真实观察；看到待审核时保留完成段、处理后恢复。不是引擎切换或生成授权。

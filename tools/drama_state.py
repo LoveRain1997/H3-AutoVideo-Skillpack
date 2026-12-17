@@ -1,0 +1,261 @@
+"""Declared Scene world-state and continuity bindings; no pose inference from prose."""
+from __future__ import annotations
+
+import copy
+import json
+from math import isclose
+from pathlib import Path
+
+EPS = 1e-6
+CONTINUOUS = {"same_shot_continuation", "same_scene_new_angle", "reaction_shot"}
+JUMPS = {"time_jump", "location_change"}
+
+
+def same_time(a, b):
+    return isclose(a, b, rel_tol=0, abs_tol=EPS)
+
+
+def state_at(scene, time, *, outgoing=False):
+    rows = (scene.get("blocking") or {}).get("state_timeline") or []
+    eligible = [s for s in rows if s["at"] <= time + EPS and
+                not (outgoing and same_time(s["at"], time) and s.get("discontinuity_reason"))]
+    return eligible[-1] if eligible else None
+
+
+def projected_handoff(scene, job, side):
+    result = dict(job.get(side) or {})
+    state = state_at(scene, job["scene_time_range"][0 if side == "handoff_in" else 1],
+                     outgoing=side == "handoff_out")
+    if state:
+        result.update(state_id=state["state_id"], characters=state["characters"], props=state["props"])
+    return result
+
+
+def _indexed(rows, key):
+    return {row[key]: row for row in rows}
+
+
+def state_errors(scene):
+    errors = []
+    sid = scene["scene_id"]
+    jobs, shots = scene["jobs"], scene["shots"]
+
+    def fail(where, msg):
+        errors.append({"path": where, "message": msg})
+
+    rows = (scene.get("blocking") or {}).get("state_timeline") or []
+    if not rows:
+        if len(jobs) > 1 or len(shots) > 1:
+            fail(sid, "E_SCENE_STATE_MISSING: populate blocking.state_timeline from actual blocking")
+    else:
+        events = {ev["event_id"]: ev for track in ("actor_events", "performance_events", "reaction_events") for ev in scene["scene_timeline"][track]}
+        duration = jobs[-1]["scene_time_range"][1] if jobs else 0
+        jumps = [j["scene_time_range"][0] for j in jobs if j["continuity_mode"] in JUMPS]
+        ids = set()
+        previous = None
+        for row in rows:
+            at = row["at"]
+            where = f"{sid}/{row['state_id']}"
+            if row["state_id"] in ids or at > duration + EPS or (previous is None and not same_time(at, 0)) or (previous and at <= previous["at"] + EPS):
+                fail(where, "E_SCENE_STATE_TIME: duplicate id or non-increasing/out-of-scene state time")
+            ids.add(row["state_id"])
+            for field, key in (("characters", "character_id"), ("props", "asset_id")):
+                if len(_indexed(row[field], key)) != len(row[field]):
+                    fail(where, f"E_SCENE_STATE_DUPLICATE: {field}")
+            if row.get("discontinuity_reason") and not any(same_time(at, t) for t in jumps):
+                fail(where, "E_SCENE_STATE_JUMP: discontinuity requires declared time/location jump")
+            if previous and not row.get("discontinuity_reason"):
+                changed = any(_indexed(row[k], key) != _indexed(previous[k], key)
+                              for k, key in (("characters", "character_id"), ("props", "asset_id")))
+                if changed and not row["event_refs"]:
+                    fail(where, "E_SCENE_STATE_CAUSE: changed state has no event reference")
+            for ref in row["event_refs"]:
+                ev = events.get(ref)
+                if not ev or ev["start"] > at + EPS or (previous and ev["end"] < previous["at"] - EPS):
+                    fail(where, f"E_SCENE_STATE_EVENT: unknown or out-of-interval event {ref}")
+            previous = row
+        for event in scene["scene_timeline"]["actor_events"]:
+            where = f"{sid}/{event['event_id']}"
+            if "state_after" not in event:
+                fail(where, "E_SCENE_STATE_EFFECT: declare state_after (state ID or null if no persistent change)")
+                continue
+            ref = event["state_after"]
+            if ref is not None:
+                points = [row for row in rows if row["state_id"] == ref and same_time(row["at"], event["end"])
+                          and event["event_id"] in row["event_refs"]]
+                if not points:
+                    fail(where, "E_SCENE_STATE_EFFECT: state_after must reference the authored end snapshot and its event")
+            if event.get("state_before"):
+                before = state_at(scene, event["start"])
+                if not before or before["state_id"] != event["state_before"]:
+                    fail(where, "E_SCENE_STATE_EFFECT: state_before is not current at event start")
+        boundaries = {t for j in jobs for t in j["scene_time_range"]}
+        boundaries |= {sh[k] for sh in shots for k in ("scene_start", "scene_end") if k in sh}
+        for at in sorted(boundaries):
+            active = [e for e in scene["scene_timeline"]["actor_events"] if e["start"] + EPS < at < e["end"] - EPS]
+            if active and not any(same_time(row["at"], at) for row in rows):
+                fail(sid, f"E_SCENE_STATE_MID_ACTION: at {at:g}s describe ongoing physical state explicitly")
+        cast = {c["character_id"] for c in (scene.get("blocking") or {}).get("initial_positions", [])}
+        for row in rows:
+            missing = cast - {c["character_id"] for c in row["characters"]}
+            if missing:
+                fail(f"{sid}/{row['state_id']}", f"E_SCENE_STATE_CAST: missing declared Scene actors {sorted(missing)}; keep off-screen state")
+        for job in jobs:
+            for side in ("handoff_in", "handoff_out"):
+                declared = job.get(side) or {}
+                derived = projected_handoff(scene, job, side)
+                for key, identity in (("characters", "character_id"), ("props", "asset_id")):
+                    if key in declared and key in derived and _indexed(declared[key], identity) != _indexed(derived[key], identity):
+                        fail(f"{sid}/{job['job_id']}/{side}", f"E_SCENE_STATE_PROJECTION: {key} differs from Scene state; omit duplicate or match it")
+                if declared.get("state_id") and declared["state_id"] != derived.get("state_id"):
+                    fail(f"{sid}/{job['job_id']}/{side}", "E_SCENE_STATE_PROJECTION: state_id does not match boundary")
+    for i, job in enumerate(jobs):
+        where = f"{sid}/{job['job_id']}"
+        mode = job["continuity_mode"]
+        if i == 0:
+            if mode not in {"scene_opening", "time_jump", "location_change"}:
+                fail(where, "E_CONTINUITY_SOURCE: first Job has no preceding Job in this Scene")
+            continue
+        if mode == "scene_opening":
+            fail(where, "E_CONTINUITY_SOURCE: scene_opening cannot reset a continuing Scene")
+        if mode not in CONTINUOUS:
+            if mode in JUMPS and rows and not any(same_time(row["at"], job["scene_time_range"][0]) and row.get("discontinuity_reason") for row in rows):
+                fail(where, "E_SCENE_STATE_JUMP: declare the new state and reason at the jump")
+            continue
+        prev = jobs[i-1]
+        anchor = job.get("continuity_anchor") or {}
+        method = anchor.get("method")
+        if not method:
+            fail(where, "E_CONTINUITY_ANCHOR_MISSING: select actual state anchor or explicit accepted trade-off")
+        if method in ("native_start", "addguide") and mode != "same_shot_continuation":
+            fail(where, "E_CONTINUITY_CAMERA: old full-frame pin/guide cannot assert a new camera angle")
+        if method == "target_keyframe" and not anchor.get("reference_id"):
+            fail(where, "E_CONTINUITY_ANCHOR_ID: target keyframe requires resolved asset ID")
+        if anchor.get("review_source") is False and method in ("runtime_ref", "native_start", "addguide") and not anchor.get("user_accepted_risk"):
+            fail(where, "E_CONTINUITY_TRADEOFF: disabling dependent-source review requires user acceptance")
+        if method == "text_only" and not anchor.get("user_accepted_risk"):
+            fail(where, "E_CONTINUITY_TRADEOFF: text-only needs actual user acceptance of drift risk")
+        if mode == "same_shot_continuation" and prev["shot_refs"][-1] != job["shot_refs"][0]:
+            fail(where, "E_CONTINUITY_SHOT: same-shot continuation does not share its boundary Shot")
+        if mode in ("same_scene_new_angle", "reaction_shot") and prev["shot_refs"][-1] == job["shot_refs"][0]:
+            fail(where, "E_CONTINUITY_SHOT: new-angle/reaction cut must reference the actual new Shot")
+    return errors
+
+
+def project_handoffs(plan):
+    """Read-only projection into existing consumers; original plan/hash unchanged."""
+    result = copy.deepcopy(plan)
+    for scene in result.get("scenes", []):
+        if (scene.get("blocking") or {}).get("state_timeline"):
+            for job in scene["jobs"]:
+                for side in ("handoff_in", "handoff_out"):
+                    job[side] = projected_handoff(scene, job, side)
+    return result
+
+
+def seam_requirements(plan):
+    out = {}
+    for scene in plan.get("scenes", []):
+        for i, job in enumerate(scene["jobs"]):
+            if i and job["continuity_mode"] in CONTINUOUS:
+                out[job["job_id"]] = {"source_job": scene["jobs"][i-1]["job_id"],
+                                     "mode": job["continuity_mode"],
+                                     "shot_refs": job["shot_refs"],
+                                     "anchor": job.get("continuity_anchor") or {},
+                                     "source_review_required": (job.get("continuity_anchor") or {}).get("method") in ("runtime_ref", "native_start", "addguide") and (job.get("continuity_anchor") or {}).get("review_source", True)}
+    return out
+
+
+def load_requirements(root):
+    path = Path(root) / "task/drama/drama-plan.json"
+    if not path.is_file():
+        raise ValueError("E_DRAMA_PLAN_MISSING: cannot establish continuity requirements")
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    errors = [e for sc in plan["scenes"] for e in state_errors(sc)]
+    if errors:
+        raise ValueError("; ".join(e["path"] + ": " + e["message"] for e in errors))
+    return seam_requirements(plan)
+
+
+def binding_errors(requirement, scene, references, frames, engine, *, compiled=False):
+    """Validate resolved rows and selected input intent; never claim visual fidelity."""
+    anchor = requirement["anchor"]
+    method = anchor.get("method")
+    source = requirement["source_job"]
+    changed_camera = requirement["mode"] != "same_shot_continuation"
+    if method == "text_only" and anchor.get("user_accepted_risk"):
+        return []
+    if method == "addguide":
+        valid = engine == "comfyui" and scene.get("addguide") is True and str(scene.get("video_ref") or "").replace(chr(92), "/") == f"segments/{source}.mp4"
+        return [] if valid else ["AddGuide requires selected CF Job and actual preceding video; wiring checked separately"]
+    if method in ("runtime_ref", "native_start"):
+        rows = [e for e in references if e.get("type") == "generated_video_frame" and e.get("source_job") == source
+                and e.get("required") is True and "body_pose" in (e.get("authority") or [])
+                and (not changed_camera or not e.get("inherit_camera")) and e.get("input_slot")]
+        if method == "native_start":
+            rows = [e for e in rows if e.get("pin_start") is True and e.get("inherit_camera") is True
+                    and (e.get("capture") or {}).get("mode") == "end"]
+            if engine != "tela":
+                return ["runtime native_start currently supports Tela Ref2VA pins only"]
+        else:
+            rows = [e for e in rows if not e.get("pin_start")]
+        if not rows:
+            return [f"{method} requires resolved required body-pose frame from preceding Job {source}"]
+        if compiled:
+            rows = [e for e in rows if e.get("file") in (scene.get("ref_files") or [])]
+            if not rows:
+                return ["continuity frame missing from actual ref_files"]
+            if method == "native_start":
+                ordered = list(scene.get("ref_assets") or []) + list(scene.get("ref_files") or [])
+                pins = str(scene.get("pins") or "").split(",")
+                if len(pins) != len(ordered) or not any(pins[ordered.index(e["file"])] == "0" for e in rows):
+                    return ["runtime native_start not bound to actual pins frame 0"]
+        return []
+    if method == "target_keyframe":
+        rid = anchor.get("reference_id")
+        rows = [e for e in references + frames if e.get("asset_id") == rid and e.get("status") != "pending"
+                and e.get("shot_id") == requirement["shot_refs"][0]
+                and e.get("time_position") == 0 and e.get("keyframe_control") in ("native_keyframe", "reference_images")]
+        if not rows:
+            return ["target_keyframe requires a resolved opening state image for the target Shot, not a generic identity image"]
+        if compiled:
+            def bound(e):
+                file = e.get("file")
+                if e.get("keyframe_control") == "native_keyframe":
+                    if e.get("temporal_role") == "opening_keyframe":
+                        return bool(file) and file == scene.get("first_frame")
+                    ordered = list(scene.get("ref_assets") or []) + list(scene.get("ref_files") or [])
+                    pins = str(scene.get("pins") or "").split(",")
+                    return file in ordered and len(pins) == len(ordered) and pins[ordered.index(file)] == "0"
+                return file in (scene.get("ref_files") or [])
+            if not any(bound(e) for e in rows):
+                return ["target keyframe not present in actual selected first_frame/ref_files/pins"]
+        return []
+    return ["no executable continuity disposition"]
+
+def required_capabilities(requirement, references, frames):
+    method = requirement["anchor"].get("method")
+    if method == "runtime_ref":
+        return ["video.condition.runtime_ref"]
+    if method == "native_start":
+        return ["video.condition.runtime_ref", "video.condition.timed_keyframe"]
+    if method == "addguide":
+        return ["video.continuity.addguide_chain"]
+    if method == "target_keyframe":
+        rid = requirement["anchor"].get("reference_id")
+        for entry in references + frames:
+            if entry.get("asset_id") != rid:
+                continue
+            if entry.get("keyframe_control") == "native_keyframe":
+                return ["video.condition.first_frame" if entry.get("temporal_role") == "opening_keyframe"
+                        else "video.condition.timed_keyframe"]
+            return ["video.condition.soft_reference"]
+    return []
+
+
+def seam_evidence(requirement, scene, references, frames, engine, *, compiled=False):
+    return {"requirement": requirement,
+            "required_capabilities": required_capabilities(requirement, references, frames),
+            "problems": binding_errors(requirement, scene, references, frames, engine, compiled=compiled),
+            "state": "compiled_binding" if compiled else "preview_binding",
+            "visual_verification": "not_run"}
