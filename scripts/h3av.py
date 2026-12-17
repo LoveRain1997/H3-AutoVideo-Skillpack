@@ -755,6 +755,27 @@ def cmd_test(a) -> int:
             example = read_json(REPO / "examples/drama/drama-plan.example.json")
             if any(req["source_review_required"] for req in drama_state.seam_requirements(example).values()):
                 raise RuntimeError("AI visual review still required before generation")
+            # Test authored state and source capture projection, not image content.
+            from build_drama_job_context import planned_capture_visibility
+            source_plan = {"S01": {"duration": 3.0, "intervals": [
+                {"start": 0, "end": 1, "shot_id": "SH1", "frame_subjects": []},
+                {"start": 1, "end": 3, "shot_id": "SH2", "frame_subjects": ["A"]}]}}
+            ref_map = {"per_segment": {"S02": {"runtime_refs": [
+                {"source_job": "S01", "capture": {"mode": "timeline_grid", "points": [0.5, 1, 3]}},
+                {"source_job": "S01", "capture": {"mode": "end"}},
+                {"source_job": "S00", "capture": {"mode": "start"}}]}}}
+            evidence = planned_capture_visibility(ref_map, source_plan)["S02"]
+            if ([r["planned_frame_subjects"] for r in evidence[0]["captures"]] != [[], ["A"], None]
+                    or evidence[1]["captures"][0]["planned_frame_subjects"] != ["A"]
+                    or evidence[2]["captures"][0]["planned_frame_subjects"] is not None):
+                raise RuntimeError("capture visibility confused planned empty, visible and unknown")
+            world = {"blocking": {"state_timeline": [
+                {"at": 0, "state_id": "W1", "characters": [{"character_id": "A", "eye_state": "closed"}], "props": []},
+                {"at": 2, "state_id": "W2", "characters": [{"character_id": "A", "eye_state": "open"}], "props": []}]}}
+            spans = drama_state.job_world_state(world, 1, 3)
+            if [(r["start"], r["end"], r["characters"][0]["eye_state"]) for r in spans] != [(0, 1, "closed"), (1, 2, "open")]:
+                raise RuntimeError("persistent world-state projection lost an authored transition")
+            print("OK authored world state and planned capture visibility")
             # Exercise actual confirmation code with local byte fixtures, no vision or GPU.
             from types import SimpleNamespace
             import hashlib
