@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "reference-resolution",
-  "description": "构建期由 task/build.py 从 reference-map.json + build-config.json 计算出的段级参考清单：提示词 <Picture N> 标签与实际图片输入槽的共同权威。构建门禁按它核对：文件存在、数量不超槽位、标签与输入顺序一致、同一素材不重复注入、继承来源正确；绝不包含上一段的视频或末帧。",
+  "description": "构建期段级参考绑定清单；静态参考为实际文件，显式 generated_video_frame 可为 pending 占位，运行时物化。构建通过不代表截图已生成或视觉已验收。",
   "type": "object",
   "required": [
     "schema",
@@ -168,19 +168,52 @@
             "description": "本段真实的首帧/末帧条件图；原生开场关键帧在这里，不占普通 Picture 槽，也不进 ref_files。",
             "items": {
               "type": "object",
-              "required": ["file", "temporal_role", "keyframe_control"],
+              "required": [
+                "file",
+                "temporal_role",
+                "keyframe_control"
+              ],
               "properties": {
-                "asset_id": {"type": "string"},
-                "file": {"type": "string"},
-                "source": {"type": "string"},
-                "role": {"type": "string"},
-                "temporal_role": {"enum": ["opening_keyframe"]},
-                "keyframe_control": {"enum": ["native_keyframe"]},
-                "keyframe_order": {"type": "integer", "minimum": 1},
-                "time_position": {"type": "number", "minimum": 0, "maximum": 1},
-                "character_id": {"type": "string"},
-                "instance_id": {"type": "string"},
-                "subject_binding": {"type": "string"}
+                "asset_id": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "temporal_role": {
+                  "enum": [
+                    "opening_keyframe"
+                  ]
+                },
+                "keyframe_control": {
+                  "enum": [
+                    "native_keyframe"
+                  ]
+                },
+                "keyframe_order": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "time_position": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "character_id": {
+                  "type": "string"
+                },
+                "instance_id": {
+                  "type": "string"
+                },
+                "subject_binding": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -253,7 +286,8 @@
                     "pose_structure",
                     "camera_composition",
                     "style",
-                    "prop"
+                    "prop",
+                    "runtime_frame"
                   ]
                 },
                 "picture_label": {
@@ -270,8 +304,141 @@
                     "null"
                   ],
                   "description": "来源：\"project\"（全片默认）、段 id（继承自某段）或 null（本段新声明）"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source_job": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "capture": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "mode": {
+                      "enum": [
+                        "start",
+                        "end",
+                        "seconds",
+                        "timeline_grid"
+                      ]
+                    },
+                    "seconds": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "points": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 9,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  "required": [
+                    "mode"
+                  ]
+                },
+                "authority": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "inherit_camera": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "required": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "pin_start": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
                 }
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "required": [
+                      "status"
+                    ],
+                    "properties": {
+                      "status": {
+                        "const": "pending"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "type",
+                      "source_job",
+                      "capture"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "generated_video_frame"
+                      },
+                      "role": {
+                        "const": "runtime_frame"
+                      },
+                      "source_job": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "capture": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "required": [
+                      "type"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "generated_video_frame"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "status"
+                    ],
+                    "properties": {
+                      "status": {
+                        "const": "pending"
+                      }
+                    }
+                  }
+                }
+              ]
             }
           }
         }

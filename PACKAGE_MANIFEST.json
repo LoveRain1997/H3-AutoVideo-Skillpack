@@ -1227,8 +1227,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 296045,
-      "sha256": "22d6dce57c8e5844779ad10e5b44c18510d3b96f6e38799082b2dec56628b8c8"
+      "bytes": 297621,
+      "sha256": "29b5c2f6471e2e22b976368bba816d6c8b7b18a443ab19a18ede71720c256d5d"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1412,8 +1412,8 @@
     },
     {
       "path": "schemas/reference-resolution.schema.json",
-      "bytes": 9796,
-      "sha256": "267a778adeb06f0414afb85505a974aa6855e69656a71943a1a217019bf42aa1"
+      "bytes": 14109,
+      "sha256": "afd03220fd590c3f547c22f4a52e3be88b37ef6422441c66b35cd6be9e10bd14"
     },
     {
       "path": "schemas/review-receipt.schema.json",
