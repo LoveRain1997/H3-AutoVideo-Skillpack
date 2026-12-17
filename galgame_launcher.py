@@ -853,10 +853,13 @@ def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
     # 以图生图：变体自动把母版图作为第一张参考图（image_input 槽由 workflow_map 声明）
     master_ref = canonical_of(project, asset["id"])
     refs_sources = list(asset.get("refs") or [])
-    if master_ref and master_ref in project.assets:
+    if master_ref:
+        if master_ref not in project.assets:
+            raise ValueError(f"资产 {asset['id']} 的母版 {master_ref} 不存在")
         mf = project.asset_path(master_ref)
-        if mf.is_file():
-            refs_sources.insert(0, str(mf.relative_to(project.root)))
+        if not is_valid_image_file(mf):
+            raise FileNotFoundError(f"资产 {asset['id']} 的母版 {master_ref} 未准备；禁止无图降级")
+        refs_sources.insert(0, str(mf.relative_to(project.root)))
     # 去重：母版可能在 refs 里已声明，按绝对路径归一
     seen_refs, dedup = set(), []
     for ref in refs_sources:
@@ -1045,8 +1048,22 @@ class PrefetchManager:
     def _fingerprint(self, asset):
         graph, mapping, wf_hash, map_hash = self.workflow_info
         refs = []
-        for ref in asset.get("refs", []) or []:
+        # Include the automatically injected canonical image, not just explicit refs.
+        # The same canonical-first order and deduplication as make_workflow.
+        sources = list(asset.get("refs") or [])
+        master = canonical_of(self.project, asset["id"])
+        if master:
+            if master in self.project.assets:
+                sources.insert(0, str(self.project.asset_path(master).relative_to(self.project.root)))
+            else:
+                refs.append("MISSING_MASTER:" + master)
+        seen = set()
+        for ref in sources:
             p = safe_relative_file(self.project.root, ref)
+            key = str(p.resolve())
+            if key in seen:
+                continue
+            seen.add(key)
             refs.append(sha256_file(p) if p.is_file() else "MISSING:" + str(ref))
         material = {"workflow": wf_hash, "map": map_hash, "prompt": asset.get("prompt"),
                     "seed": asset.get("seed", stable_seed(self.project.image_generation.get("seed", 20261203), asset["id"])),
@@ -1106,8 +1123,9 @@ class PrefetchManager:
                 entry = self.state.get(aid) or {}
                 if is_valid_image_file(target) and entry.get("fingerprint") == fp and entry.get("status") == "completed":
                     continue
-                if is_valid_image_file(target) and not entry:
-                    # An image supplied by the user is a valid existing asset; do not overwrite it silently.
+                if is_valid_image_file(target) and (not entry or entry.get("source") == "preexisting_file" or asset.get("is_canonical") or asset.get("kind") in ("character_anchor", "scene_anchor")):
+                    # Preserve existing user assets and canonical masters even when metadata changes.
+                    # An authorized replacement must be a separate asset/file, not regeneration here.
                     self.state[aid] = {"fingerprint": fp, "status": "completed", "file": str(target.relative_to(self.project.root)),
                                        "source": "preexisting_file", "updated_at": time.time()}
                     self._save()
@@ -1161,6 +1179,14 @@ class PrefetchManager:
     def _generate(self, aid, fp, graph, mapping):
         asset = self.project.assets[aid]
         target = self.project.asset_path(aid)
+        with self.state_lock:
+            previous = self.state.get(aid) or {}
+        if is_valid_image_file(target) and (not previous or previous.get("source") == "preexisting_file" or asset.get("is_canonical") or asset.get("kind") in ("character_anchor", "scene_anchor")):
+            with self.state_lock:
+                self.state[aid] = {"fingerprint": fp, "status": "completed", "file": str(target.relative_to(self.project.root)),
+                                   "source": "preexisting_file", "updated_at": time.time()}
+                self._save()
+            return
         # 变体必须等母版落盘才能以图生图；母版未就绪则本轮跳过，下轮 refresh 再排
         master = canonical_of(self.project, aid)
         if master and not self.project.asset_path(master).is_file():

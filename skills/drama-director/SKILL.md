@@ -5,6 +5,9 @@ description: Direct an established story into a complete episode, authoritative 
 
 # 短剧导演
 
+**已有图默认继承，不重绘视觉设计。** 仅用户明确要求或已获授权的特殊剧情确需改变外观/世界状态时，才改变指定维度；没有现成合格目标图时，必须先用原始权威图（必要时附当前状态图）走现有图生图框架，生成并登记正式状态参考，再供视频或 Galgame 使用。禁止仅靠视频正文重新设定既有款式、颜色、妆发或持续性伤妆。已有合格目标状态图直接复用；普通姿态、运镜、表情和构图变化不等于外观变化。 详细规则见仓库根 `core/quality/reference-authority.md`。
+
+
 **首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。开场/新场/新观察角度可按需设计特别首帧；后续优先从 Scene 时钟、blocking.state_timeline、handoff_in/out 和 continuity_mode 继承。换机位或反应镜头不能重置姿态、眼睛、道具、位置、视线、对白进度和表演状态。同镜头续接允许重构或派生目标首帧用于还原接缝，但不能重新入戏；后续非继承策略记录 boundary_tradeoff。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
 
 

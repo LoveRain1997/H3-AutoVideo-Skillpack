@@ -193,7 +193,12 @@ def generate_one(project, client, wf, aid, state, mock=False):
     graph, mapping, _, _ = wf
     asset = project.assets[aid]
     target = project.asset_path(aid)
-    if target.is_file() and state.get("generated", {}).get(aid, {}).get("status") == "completed":
+    if G.is_valid_image_file(target) and is_anchor(asset):
+        # Existing anchor files are visual authority, not regeneration targets.
+        # Do not mark anchors confirmed; that still requires the explicit confirm action.
+        log(f"保留已有母版：{aid}；新状态使用新资产 ID 与文件")
+        return True
+    if G.is_valid_image_file(target) and state.get("generated", {}).get(aid, {}).get("status") == "completed":
         log(f"跳过已完成资产：{aid}")
         return True
     if mock:
@@ -210,7 +215,7 @@ def generate_one(project, client, wf, aid, state, mock=False):
     master = G.canonical_of(project, aid)
     if master and not state.get("anchors_confirmed"):
         fail(f"资产 {aid} 是变体，但锚点尚未确认定稿；先跑 --phase anchors --confirm")
-    if master and not project.asset_path(master).is_file():
+    if master and (master not in project.assets or not G.is_valid_image_file(project.asset_path(master))):
         fail(f"资产 {aid} 的母版 {master} 图片不存在；先生成锚点图")
     rendered = G.make_workflow(project, graph, mapping, asset, client)
     pid = client.submit(rendered)
