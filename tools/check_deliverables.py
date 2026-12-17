@@ -45,6 +45,7 @@ import creative_context_resolver as ccr
 import gate_status
 import reading_receipt
 import review_receipt as rr
+import review_coverage as rc
 import route_validators as rv
 from h3_rules import prompt_contract
 
@@ -64,7 +65,7 @@ def sha256_of(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def prompt_set_digest(root: Path) -> str | None:
+def prompt_set_digest(root: Path, route: str | None = None) -> str | None:
     """Hash the current prompt set (path + normalized bytes), not a version label.
 
     The audit receipt used to say "prompts/seg01.md @ v1"; after the prompt was
@@ -74,7 +75,8 @@ def prompt_set_digest(root: Path) -> str | None:
     files: list[Path] = []
     pdir = root / "prompts"
     if pdir.is_dir():
-        files = sorted(pdir.glob("seg*.md")) + sorted(pdir.glob("job*.md"))
+        files = (sorted(pdir.glob("scene*.md")) if route == "galgame" else
+                 sorted(pdir.glob("seg*.md")) + sorted(pdir.glob("job*.md")))
     if not files:
         return None
     h = hashlib.sha256()
@@ -94,8 +96,8 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     freshness contract, not hashed as another source of director authority.
     """
     root = Path(root).resolve()
-    if route not in ("dance", "drama", "motion_transfer"):
-        raise ValueError("prompt audit basis is only defined for video routes")
+    if route not in ("dance", "drama", "motion_transfer", "galgame"):
+        raise ValueError("unknown semantic audit route")
     entries = load_json(CONTRACT)["routes"][route]["artifact_contract"]
     rows = []
     adopted_motion_read_plan = []
@@ -105,7 +107,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         return json.dumps(doc, ensure_ascii=False, sort_keys=True,
                           separators=(",", ":")).encode("utf-8")
     for aid, entry in sorted(entries.items()):
-        if entry.get("type") != "ai_authored" or aid in ("prompts", "capability_registry"):
+        if entry.get("type") != "ai_authored" or aid in ("prompts", "capability_registry") or (route == "galgame" and aid == "canon_ledger"):
             continue
         rel = entry["path"]
         path = root / rel
@@ -132,6 +134,22 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                          "state": "PRESENT", "sha256": digest_bytes(data)})
             if route == "dance" and aid == "dance_composition":
                 adopted_motion_read_plan = reading_receipt.adopted_motion_sources(json.loads(data))
+    if route == "galgame":
+        story = root / "task/galgame/story-master.json"
+        extra = ["task/galgame/assets.json", "galgame.json"]
+        if story.is_file():
+            rel = (load_json(story).get("source") or {}).get("canon_ledger")
+            if rel:
+                if not isinstance(rel, str) or Path(rel).is_absolute() or ".." in Path(rel).parts:
+                    raise ValueError("invalid Galgame canon ledger path")
+                extra.append(rel)
+        for rel in extra:
+            path = root / rel
+            if not path.resolve().is_relative_to(root):
+                raise ValueError("Galgame review input escapes project: " + rel)
+            rows.append({"artifact_id": "galgame_review_input", "path": rel,
+                         "state": "PRESENT" if path.is_file() else "ABSENT",
+                         **({"sha256": digest_bytes(path.read_bytes().replace(b"\r\n", b"\n"))} if path.is_file() else {})})
     cc = root / "task/creative_context.json"
     material_state = "NOT_DECLARED"
     material_read_plan = []
@@ -161,12 +179,19 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         else:
             material_state = "LEGACY_DECLARATION_ONLY"
     # Bind only the explicitly adopted original entries, not unrelated library changes.
-    payload = {"route": route, "material_state": material_state, "inputs": rows}
+    policy_paths = ("core/quality/director-stand.md", "core/quality/prompt-self-audit.md",
+                    "core/quality/reference-authority.md", "core/quality/review-protocol.md")
+    policy_hash = digest_bytes(canonical({rel: digest_bytes((ROOT / rel).read_bytes().replace(b"\r\n", b"\n"))
+                                         for rel in policy_paths}))
+    payload = {"route": route, "material_state": material_state, "inputs": rows,
+               "review_policy_sha256": policy_hash}
     if adopted_motion_read_plan:
         payload["adopted_motion_evidence"] = [{k: r[k] for k in ("chain_id", "path", "state", "entry_sha256")
                                                 if k in r} for r in adopted_motion_read_plan]
     return {**payload, "basis_sha256": digest_bytes(canonical(payload)),
-            "prompt_sha256": prompt_set_digest(root),
+            "prompt_sha256": prompt_set_digest(root, route),
+            "review_targets": rc.targets(root, route),
+            "review_receipt_path": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
             "material_read_plan": material_read_plan,
             "adopted_motion_read_plan": adopted_motion_read_plan,
             "note": "Freshness snapshot only; matching hashes do not prove G1/G2/G3 were performed. "
@@ -498,6 +523,10 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         else:
             res.add(aid, "PRESENT", spec)
 
+    if route == "galgame" and scope in ("build", "generate") and not series_root:
+        for issue in review_execution_errors(root, route):
+            res.add("art_review", "BLOCKED", issue["reason"], issue["code"], error=True)
+
     # 2. count checks
     arts = contract["routes"][route].get("artifact_contract", {})
     prompts_entry = arts.get("prompts")
@@ -649,6 +678,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
         "G2": r"(?m)^##\s+G2\s*[-—–]\s*Batch Prompt Integrity\s*$",
         "G3": r"(?m)^##\s+G3\s*[-—–]\s*Whole-Work Consistency\s*$",
     }
+    sections = rc.sections(text, headings)
     for label, pattern in headings.items():
         if not re.search(pattern, text):
             title = {"G1": "Design Readiness", "G2": "Batch Prompt Integrity",
@@ -679,6 +709,10 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                 return m.group(1).strip()
         return None
 
+    for issue in rc.video_section_errors(sections, root or path.parent.parent, route,
+                                         basis_sha256=field_value("审计依据 SHA256")):
+        res.add("prompt_audit", "BLOCKED", issue["reason"], issue["code"], error=True)
+
     for name in ("审计对象", "审计依据"):
         value = field_value(name)
         if is_placeholder(value):
@@ -690,7 +724,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                     f"missing or empty {name}",
                     "E_PROMPT_AUDIT_FIELD_MISSING", error=True)
 
-    digest = prompt_set_digest(path.parent.parent)
+    digest = prompt_set_digest(path.parent.parent, route)
     recorded_digest = field_value("审计对象 SHA256")
     if digest:
         if is_placeholder(recorded_digest):
@@ -725,7 +759,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
 
     mode = field_value("审计方式")
     modes = {"SELF_REVIEW", "HOST_INDEPENDENT", "EXTERNAL_EXPLICIT"}
-    if mode and mode.strip().strip("*` ") not in modes:
+    if not mode or mode.strip().strip("*` ") not in modes:
         res.add("prompt_audit", "BLOCKED", "unrecognized audit mode; record actual review actor",
                 "E_PROMPT_AUDIT_MODE_UNKNOWN", error=True)
     else:
@@ -777,6 +811,30 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
     if root is not None and route:
         for issue in reading_receipt.verify_receipt(root, route, stage="prompts"):
             res.add("prompt_audit", "BLOCKED", issue["reason"], issue["code"], error=True)
+
+
+def review_execution_errors(root: Path, route: str) -> list[dict]:
+    """Read-only shared review gate at actual execution boundaries."""
+    root = Path(root).resolve()
+    if route in ("dance", "drama", "motion_transfer"):
+        res = Result()
+        path = root / "task/prompt-audit.md"
+        if not path.resolve().is_relative_to(root):
+            return [{"code": "E_PROMPT_AUDIT_PATH", "reason": "audit receipt escapes project"}]
+        _check_prompt_audit(path, res, root=root, route=route)
+        return [{"code": e["code"], "reason": e["detail"]} for e in res.errors]
+    if route == "galgame":
+        try:
+            basis = audit_basis(root, route)
+            path = root / "task/art-review.md"
+            if not path.resolve().is_relative_to(root):
+                raise ValueError("G10 receipt escapes project")
+            if not (root / "galgame.json").is_file() or not (root / "task/galgame/story-master.json").is_file():
+                raise ValueError("G10 production review requires actual galgame.json and story-master")
+            return rc.galgame_errors(path.read_text(encoding="utf-8-sig"), basis)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            return [{"code": "E_PROMPT_AUDIT_G10_UNAVAILABLE", "reason": str(exc)}]
+    return [{"code": "E_PROMPT_AUDIT_ROUTE", "reason": "unknown review route " + str(route)}]
 
 
 def _check_prompt_naming(root: Path, res: Result) -> None:

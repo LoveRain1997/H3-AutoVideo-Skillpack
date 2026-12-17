@@ -1072,7 +1072,7 @@ def cmd_test(a) -> int:
                 "assert len(r['prompts']) == 2 and 'task/drama/drama-plan.json' in r['design_sources']\n"
                 "assert 'call_id' in r and 'g1_status' not in r\n"
                 "print(json.dumps(dict(g2_status='FIX',g3_status='PASS',"
-                "g2='job01: test evidence',g3='test seam evidence',art_review='test advice')))\n",
+                "g2_coverage=['prompts/job01.md'],g2='job01: test evidence',g3='test seam evidence',art_review='test advice')))\n",
                 encoding="utf-8")
             args = ("review", "audit", "--project", review_project, "--route", "drama",
                     "--reviewer-command", sys.executable, adapter)

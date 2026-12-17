@@ -295,6 +295,15 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
     allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "PARTIAL", "UNVERIFIED"}
     if not isinstance(response, dict) or any(response.get(k) not in allowed for k in ("g2_status", "g3_status")):
         raise ValueError("reviewer did not return recognized G2/G3 verdicts")
+    # A request listing all files does not prove that the reviewer reviewed them.
+    coverage = response.get("g2_coverage")
+    if not isinstance(coverage, list) or not all(isinstance(path, str) for path in coverage) or len(set(coverage)) != len(coverage):
+        raise ValueError("reviewer must explicitly return unique g2_coverage paths")
+    expected = basis["review_targets"]
+    if not coverage or any(path not in expected for path in coverage) or (response["g2_status"] == "PASS" and set(coverage) != set(expected)):
+        raise ValueError("G2 PASS requires actual coverage of all current prompt paths")
+    coverage_line = "审核批次：" + json.dumps({"files": {p: expected[p] for p in coverage},
+                                             "status": response["g2_status"], "basis_sha256": basis["basis_sha256"]}, ensure_ascii=False)
     for key in ("g2", "g3", "art_review"):
         if not _valid_text(response.get(key)):
             raise ValueError("reviewer did not return evidence: " + key)
@@ -323,7 +332,7 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
         ("Codex ephemeral" if command == ["codex"] else "external adapter independence declared, not attested") + ")",
         "评审请求 SHA256：" + request_hash,
         "", "## G1 — Design Readiness", g1_body,
-        "", "## G2 — Batch Prompt Integrity", response["g2"].strip(),
+        "", "## G2 — Batch Prompt Integrity", coverage_line, response["g2"].strip(),
         "", "## G3 — Whole-Work Consistency", response["g3"].strip(),
         "", "Final Recheck：仅核对调用前后输入快照；未完成的修复须实际复审，不自动批准。", "",
     ])

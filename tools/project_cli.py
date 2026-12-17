@@ -2372,6 +2372,7 @@ def _emit_task_next(args, doc, lines):
         "section_queries": section_queries,
         "read_source": commands.get("read_source"),
         "action_detail": {k: doc[k] for k in ("guide", "status_commands", "note") if k in doc},
+        "semantic_review": doc.get("semantic_review_head"),
         "decision_context": doc.get("decision_context"),
         "decision_commands": {k: commands[k] for k in ("confirm_existing", "first_selection_examples",
                              "build_after_fix", "preflight_after_fix", "audit_basis") if k in commands},
@@ -2514,6 +2515,13 @@ def cmd_task_next(args, project: Path) -> int:
                                   if str(issue.get("code", "")).startswith("E_READING_")]
                 action = ("RESOLVE_DEPENDENCIES" if result.get("status") == "NOT_RUN"
                           else "READ" if reading_issues else "REPAIR")
+                review_issues = [issue for issue in reported if str(issue.get("code", "")).startswith("E_PROMPT_AUDIT_") or (issue.get("artifact_id") in ("prompt_audit", "art_review") and issue.get("code") == "E_ARTIFACT_MISSING")]
+                if review_issues and not reading_issues and len(review_issues) == len(reported):
+                    action = "PERFORM_SEMANTIC_REVIEW"
+                if review_issues:
+                    doc["semantic_review_head"] = {"status": "REVIEW_REQUIRED", "receipt": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
+                        "instruction": "实际审查当前设计与提示词；依据 audit-basis 的 review_targets 登记已审批次、真实证据和结论。不能仅补 PASS 或更新哈希。",
+                        "issues": [{"code": x.get("code"), "reason": x.get("reason")} for x in review_issues[:6]]}
                 doc.update(action=action,
                            issues=reported, status=result.get("status"),
                            hints=result.get("hints", []), advisories=result.get("advisories", []))
@@ -2563,13 +2571,13 @@ def cmd_task_next(args, project: Path) -> int:
             doc["director_opportunities"] = ce.stage_opportunities(plan, project, repo=REPO)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             doc["director_opportunities"] = {"status": "NOT_RUN", "note": str(exc)}
-    if route in ("dance", "drama", "motion_transfer") and stage in ("prompts", "capability", "build", "preflight"):
+    if route in ("dance", "drama", "motion_transfer", "galgame") and stage in ("prompts", "capability", "build", "preflight"):
         doc["commands"]["audit_basis"] = f'{command} audit-basis --project {qproject}'
         doc["audit_basis_note"] = "当前 AI 实际审核前后核对同一输入快照；设计或提示词改变后重审，不直接刷新哈希。"
         doc["semantic_review"] = {
             "default": "SELF_REVIEW",
-            "instruction": "当前主窗口 AI 亲自读取母稿、当前提示词与审计原文，执行 G1/G2/G3，修复并复核；"
-                           "完成实际检查后在现有 prompt-audit.md 如实登记审计方式及结论。",
+            "instruction": ("当前 AI 执行 G10，审查剧情节点、状态资产、实际 galgame.json 和提示词；在 art-review.md 登记范围与结论。" if route == "galgame" else
+                            "当前主窗口 AI 亲自读取母稿、当前提示词与审计原文，执行 G1/G2/G3，修复并复核；在 prompt-audit.md 的 G2 记录实际审核批次、证据与结论。"),
             "rules": ["core/quality/prompt-self-audit.md", "core/quality/director-sovereignty.md"],
             "optional_independent": "仅在当前宿主已提供原生独立会话/审查能力且适用时使用；同一模型也可以。"
                                     "没有该能力直接由当前 AI 自审，不寻找其他模型或 CLI。",
@@ -2604,7 +2612,7 @@ def cmd_task_next(args, project: Path) -> int:
         doc["repair_context"] = _repair_navigation(doc, plan, command, qproject)
     doc["required_outputs"] = {
         "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
-        "prompts": [cli.GATE_PROMPT_PATTERN[route], "task/prompt-audit.md"],
+        "prompts": [cli.GATE_PROMPT_PATTERN[route], "task/art-review.md" if route == "galgame" else "task/prompt-audit.md"],
         "capability": ["task/capability-decisions.json"],
         "build": ["project.json", "task/capability-execution-receipt.json"],
         "preflight": ["run_all.py"],

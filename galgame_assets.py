@@ -282,6 +282,9 @@ def main():
         return
     if not args.phase:
         fail("请指定 --plan / --phase anchors / --phase story / --confirm")
+    # Anchors are preparatory inputs to G10; story assets are production.
+    if args.phase == "story" and not args.mock_images:
+        G.require_generation_review(project)
     run_phase(project, args.phase, state, args)
 
 
