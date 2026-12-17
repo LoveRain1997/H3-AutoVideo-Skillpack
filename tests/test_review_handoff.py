@@ -16,7 +16,8 @@ class TestReviewHandoff(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        # The packet resolver returns canonical absolute paths (including Windows 8.3 aliases).
+        self.root = Path(tmp.name).resolve()
         self.put("task/drama/drama-plan.json", json.dumps({
             "scenes": [{"jobs": [{"job_id": "S01"}, {"job_id": "S02"}]}]}))
         self.put("task/episode-master.md", "Synthetic director design")

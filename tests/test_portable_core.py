@@ -35,7 +35,21 @@ class TestPortableCore(unittest.TestCase):
             crlf = Path(d) / "b.py"
             lf.write_bytes(b"x = 1\ny = 2\n")
             crlf.write_bytes(b"x = 1\r\ny = 2\r\n")
-            self.assertEqual(h3av.manifest_hash(lf), h3av.manifest_hash(crlf))
+            expected = (len(lf.read_bytes()), hashlib.sha256(lf.read_bytes()).hexdigest())
+            self.assertEqual(h3av.manifest_hash(lf), expected)
+            self.assertEqual(h3av.manifest_hash(crlf), expected)
+            # Windows checks out the launcher template with CRLF as well.
+            template = Path(d) / "H3AutoVideo.bat.template"
+            template.write_bytes(crlf.read_bytes())
+            self.assertEqual(h3av.manifest_hash(template), expected)
+            template.write_bytes(b"x = 2\r\ny = 2\r\n")
+            self.assertNotEqual(h3av.manifest_hash(template), expected)
+            # Binary fingerprints must still be sensitive to every byte.
+            binary = Path(d) / "a.bin"
+            binary.write_bytes(crlf.read_bytes())
+            self.assertEqual(h3av.manifest_hash(binary),
+                             (len(binary.read_bytes()), hashlib.sha256(binary.read_bytes()).hexdigest()))
+            self.assertNotEqual(h3av.manifest_hash(binary), expected)
 
     def test_doctor_strict_alias_is_available(self):
         """`doctor --strict` 必须能被解析（发布门用），未初始化时按既有语义报 FAIL。"""
@@ -134,17 +148,14 @@ class TestPortableCore(unittest.TestCase):
         """
         mf = json.loads((REPO / "PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertTrue(all(f.get("sha256") for f in mf["files"]))
-        text_suffixes = {".py", ".md", ".json", ".yaml", ".yml", ".txt", ".toml",
-                         ".cfg", ".ini", ".srt", ".csv", ".html", ".css", ".js",
-                         ".bat", ".ps1", ".sh", ".xml", ".svg", ".rs", ".lock"}
-        text_names = {".gitignore", ".gitattributes", ".dockerignore",
-                      ".editorconfig", "LICENSE", "Makefile"}
-
-        def digest(path: Path) -> str:
-            data = path.read_bytes()
-            if path.suffix.lower() in text_suffixes or path.name in text_names:
-                data = data.replace(b"\r\n", b"\n")
-            return hashlib.sha256(data).hexdigest()
+        # Use the same normalization as the production manifest generator and doctor.
+        # The independent fixtures above pin text/binary behavior and detect content drift.
+        sys.path.insert(0, str(REPO / "scripts"))
+        try:
+            import h3av
+        finally:
+            sys.path.pop(0)
+        self.assertEqual(Path(h3av.__file__).resolve(), CORE.resolve())
 
         bad = []
         for entry in mf["files"]:
@@ -153,7 +164,7 @@ class TestPortableCore(unittest.TestCase):
             p = REPO / entry["path"]
             if not p.is_file():
                 bad.append(f"{entry['path']} (missing)")
-            elif digest(p) != entry["sha256"]:
+            elif h3av.manifest_hash(p)[1] != entry["sha256"]:
                 bad.append(entry["path"])
         self.assertEqual(bad, [], "清单与磁盘不一致：" + "、".join(bad[:10]))
 
