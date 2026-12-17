@@ -2342,6 +2342,62 @@ def _attach_recovery(args, project, doc, lines):
             lines.append(f"  {row['artifact_id']} · {row['path']} · {row['state']}")
 
 
+def _emit_task_next(args, doc, lines):
+    """Put action and bounded retrieval instructions before large evidence objects."""
+    commands = doc.get("commands") or {}
+    context = doc.get("stage_context") or {}
+    recovery = doc.get("recovery_context") or {}
+    query = doc.get("next_query")
+    section_queries = {key: query + " --section " + key for key in
+                       ("recovery", "sources", "repair", "capabilities", "review")} if query else {}
+    head = {
+        "action": doc.get("action"), "route": doc.get("route"), "stage": doc.get("stage"),
+        "scope": doc.get("delivery_scope"),
+        "instruction": "First check the requested deliverable and recovered requirements. "
+                       "Read the actual current sources and applicable focus sources; a receipt or truncated output is not reading. "
+                       "Use section queries or bounded reading page commands, not repeated head-only reads. "
+                       "Follow the action; never treat navigation as approval or generation authorization.",
+        "required_outputs": doc.get("required_outputs", []),
+        "issues": [{"code": x.get("code"), "path": x.get("path")} for x in doc.get("issues", [])[:6]],
+        "more_issues": max(0, len(doc.get("issues", [])) - 6),
+        "recovery_status": recovery.get("status"),
+        "required_recovery_reads": list(dict.fromkeys(x["path"] for x in recovery.get("required_reads", []))),
+        "source_status": context.get("status"),
+        "current_sources": [x["path"] for x in doc.get("materials", [])],
+        "focus_sources": [x["path"] for x in doc.get("focus_sources", [])],
+        "incomplete_sources": context.get("incomplete_sources", []),
+        "commands": {k: commands[k] for k in ("reading_open", "reading_plan", "check", "recheck")
+                     if k in commands},
+        "section_queries": section_queries,
+    }
+    # Compact arrays are intentionally emitted on one physical line each in the
+    # head, so tools with head_limit=80 see the whole navigation, not half a list.
+    section = getattr(args, "section", None)
+    section_keys = {
+        "recovery": ("recovery_context",),
+        "sources": ("stage_context", "materials", "focus_sources", "reference_materials", "commands"),
+        "repair": ("issues", "repair_context", "hints", "advisories"),
+        "capabilities": ("director_opportunities", "decision_context", "knowledge_navigation", "commands"),
+        "review": ("semantic_review", "audit_basis_note", "commands"),
+    }
+    if section:
+        doc = {k: doc[k] for k in ("route", "stage", "action", "delivery_scope", *section_keys[section]) if k in doc}
+    if getattr(args, "json", False):
+        # Keep ordinary JSON compatibility; only the head is compact.
+        body = json.dumps(doc, ensure_ascii=False, indent=2)
+        front = ",\n".join("    " + json.dumps(k, ensure_ascii=False) + ": " +
+                            json.dumps(v, ensure_ascii=False) for k, v in head.items())
+        print("{\n  \"agent_head\": {\n" + front + "\n  }" +
+              (",\n" + body[2:] if len(doc) else "\n}"))
+    else:
+        print(json.dumps(head, ensure_ascii=False))
+        if section:
+            print(json.dumps(doc, ensure_ascii=False, indent=2))
+        else:
+            for line in lines:
+                print(line)
+
+
 def cmd_task_next(args, project: Path) -> int:
     """Recompute a read-only next action. Never trust a saved stage label."""
     import reading_receipt as reading
@@ -2354,7 +2410,7 @@ def cmd_task_next(args, project: Path) -> int:
         doc.update(action="ROUTE", stage="intake", guide="skills/intent-router/SKILL.md")
         lines = ["先确认业务路线，见 skills/intent-router/SKILL.md"]
         _attach_recovery(args, project, doc, lines)
-        emit(args, doc, lines)
+        _emit_task_next(args, doc, lines)
         return 0
 
     scope_info = reading.delivery_scope(project)
@@ -2368,7 +2424,7 @@ def cmd_task_next(args, project: Path) -> int:
                             "action": "Confirm the requested deliverable with the user and reconcile existing project declarations; scope is not generation authorization."}])
         lines = [str(exc)]
         _attach_recovery(args, project, doc, lines)
-        emit(args, doc, lines)
+        _emit_task_next(args, doc, lines)
         return 0
     stop = {"design_only": "design", "prompts": "prompts", "build": "build", "generate": "preflight"}
     doc["delivery_scope"] = scope
@@ -2388,7 +2444,7 @@ def cmd_task_next(args, project: Path) -> int:
                         "This query does not resume, stop, reset or declare completion.")
         lines = ["已有活动任务记录；先查 task status/logs，不自动重启或清除状态"] + doc["status_commands"]
         _attach_recovery(args, project, doc, lines)
-        emit(args, doc, lines)
+        _emit_task_next(args, doc, lines)
         return 0
     for stage in reading.STAGES:
         doc["stage"] = stage
@@ -2466,6 +2522,7 @@ def cmd_task_next(args, project: Path) -> int:
     doc["platform"] = plan["platform"]
     doc["materials"] = plan["current"]
     doc["reference_materials"] = plan["on_demand"]
+    doc["focus_sources"] = plan.get("focus_sources", [])
     if not getattr(args, "metadata_only", False) and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION"):
         try:
             doc["stage_context"] = reading.stage_context(plan)
@@ -2575,7 +2632,7 @@ def cmd_task_next(args, project: Path) -> int:
         lines.append(doc["semantic_review"]["note"])
     lines.append("重新查询：" + doc["next_query"])
     _attach_recovery(args, project, doc, lines)
-    emit(args, doc, lines)
+    _emit_task_next(args, doc, lines)
     return 0
 
 
@@ -2843,6 +2900,8 @@ def build_parser() -> argparse.ArgumentParser:
     tn = add_json(tsub.add_parser("next", help="按工程事实查询下一步，不写文件、不启动任务"))
     tn.add_argument("dir")
     tn.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
+    tn.add_argument("--section", choices=("recovery", "sources", "repair", "capabilities", "review"),
+                    help="只输出指定上下文分区与首屏导航；不代替阅读或授权")
     tn.add_argument("--metadata-only", action="store_true", help="只查询阶段状态和导航，不返回核心正文、工程恢复内容（非阅读）")
     ts = add_json(tsub.add_parser("start", help="后台启动构建/生成任务"))
     ts.add_argument("dir")

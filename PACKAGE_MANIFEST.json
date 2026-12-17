@@ -42,8 +42,8 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 1862,
-      "sha256": "8319f3dc831348468fdf9bf5f904f1cbd3018d0a28b723d35e719624c1e74c59"
+      "bytes": 2153,
+      "sha256": "438817ebadba32a253273d8f13886236d347c92a30eefee0f9e68afcaf9a7e35"
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
@@ -52,8 +52,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 925,
-      "sha256": "7dd46bfcf49a9a8786fe611632e4f6e56284e4e883a77d91146af6303cb63492"
+      "bytes": 1046,
+      "sha256": "7f076463428b0f810dc38a72c7f124d075e5095babdb2d49f68c2f412e6a1391"
     },
     {
       "path": "CLAUDE.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 13673,
-      "sha256": "8574d842ae373cd98129bdb42e97136782f03d599639356f456a768f7f410edf"
+      "bytes": 15149,
+      "sha256": "4d7ccb6849d8b0125bbb74fb17e9219b1c542083bd890408fb2bf154f463036f"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -432,8 +432,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 21024,
-      "sha256": "6e747da7718001157d3698f09afa4779a666535fc645084ee00d294b5a676f98"
+      "bytes": 22800,
+      "sha256": "07970658da6561788e912a8c1386b9e742bb62b0c65db8890f5e7dfd9b97ad79"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 149368,
-      "sha256": "022ac5fd3c850bfb0c367c65728ddd5ec6db3f927d0d61a603bfefa196569580"
+      "bytes": 150753,
+      "sha256": "2d9ff90b398d2c14e2102b7fbe005e2be343018f68074da59071f60218f8690e"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2792,8 +2792,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 151248,
-      "sha256": "de7085e4ae9992d1febb09c2e2d7ab227ea7971bf1cdb27dc8e24e1738e0f5b2"
+      "bytes": 154892,
+      "sha256": "d0435049c1bbef7e66ecb4991049c9ad04df94a4f34b3c168e9a1c99e1056c53"
     },
     {
       "path": "tools/project_workspace.py",
@@ -2807,8 +2807,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 24705,
-      "sha256": "3c390c83107e76050383ce5bb3544e37a154d6fb08384c46bf59d31450a9d13f"
+      "bytes": 25218,
+      "sha256": "e628f95de84de52af43f61d9663c5c3f5b5a91a0493fe1101094d752f43fdcda"
     },
     {
       "path": "tools/review_receipt.py",

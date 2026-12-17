@@ -228,16 +228,31 @@
           "path": "skills/h3-multimodal-prompt/references/foundations.md"
         },
         {
-          "path": "skills/h3-multimodal-prompt/references/modes-and-references.md"
+          "path": "skills/h3-multimodal-prompt/references/modes-and-references.md",
+          "focus_stages": [
+            "prompts"
+          ],
+          "focus_why": "实际模式、参考槽位与原图权责"
         },
         {
-          "path": "skills/h3-multimodal-prompt/references/timeline.md"
+          "path": "skills/h3-multimodal-prompt/references/timeline.md",
+          "focus_stages": [
+            "prompts"
+          ],
+          "focus_why": "实际 Shot 时间、构图与状态"
         },
         {
           "path": "skills/h3-multimodal-prompt/references/dance.md",
           "routes": [
             "dance",
             "motion_transfer"
+          ],
+          "focus_stages": [
+            "prompts"
+          ],
+          "focus_why": "舞蹈动作、摄影与转场",
+          "focus_routes": [
+            "dance"
           ]
         },
         {
@@ -248,6 +263,13 @@
           "routes": [
             "drama",
             "motion_transfer"
+          ],
+          "focus_stages": [
+            "prompts"
+          ],
+          "focus_why": "短剧段内状态、可见人物、对白与身份",
+          "focus_routes": [
+            "drama"
           ]
         }
       ],
@@ -256,7 +278,11 @@
           "path": "skills/dance-director/references/whole-work.md"
         },
         {
-          "path": "skills/dance-director/references/directing-and-continuity.md"
+          "path": "skills/dance-director/references/directing-and-continuity.md",
+          "focus_stages": [
+            "design"
+          ],
+          "focus_why": "全片编舞、摄影、转场与参考权责"
         },
         {
           "path": "skills/dance-director/references/deliverables.md"
@@ -264,10 +290,18 @@
       ],
       "skills/drama-director/SKILL.md": [
         {
-          "path": "skills/drama-director/references/episode-workflow.md"
+          "path": "skills/drama-director/references/episode-workflow.md",
+          "focus_stages": [
+            "design"
+          ],
+          "focus_why": "整集设计、世界状态和镜头可见性"
         },
         {
-          "path": "skills/drama-director/references/dramatic-design.md"
+          "path": "skills/drama-director/references/dramatic-design.md",
+          "focus_stages": [
+            "design"
+          ],
+          "focus_why": "叙事因果、表演、镜头与七轨"
         },
         {
           "path": "skills/drama-director/references/audio-direction.md"
@@ -278,7 +312,11 @@
       ],
       "skills/reference-mapper/SKILL.md": [
         {
-          "path": "skills/reference-mapper/references/authority-and-asset-states.md"
+          "path": "skills/reference-mapper/references/authority-and-asset-states.md",
+          "focus_stages": [
+            "prompts"
+          ],
+          "focus_why": "原始素材、身份与暂态权责"
         },
         {
           "path": "skills/reference-mapper/references/binding-and-delivery.md"
@@ -289,7 +327,11 @@
       ],
       "skills/h3-camera-director/SKILL.md": [
         {
-          "path": "skills/h3-camera-director/references/viewpoint-and-coverage.md"
+          "path": "skills/h3-camera-director/references/viewpoint-and-coverage.md",
+          "focus_stages": [
+            "design"
+          ],
+          "focus_why": "摄影机位置、可见范围、构图和覆盖"
         },
         {
           "path": "skills/h3-camera-director/references/trajectory-and-review.md"
@@ -308,15 +350,27 @@
           "path": "skills/dance-choreography/references/composition-workflow.md"
         },
         {
-          "path": "skills/dance-choreography/references/movement-and-continuity.md"
+          "path": "skills/dance-choreography/references/movement-and-continuity.md",
+          "focus_stages": [
+            "design"
+          ],
+          "focus_why": "动作链、身体机制及衔接"
         }
       ],
       "skills/video-reverse/SKILL.md": [
         {
-          "path": "skills/video-reverse/references/source-evidence.md"
+          "path": "skills/video-reverse/references/source-evidence.md",
+          "focus_stages": [
+            "design"
+          ],
+          "focus_why": "源视频证据与限制"
         },
         {
-          "path": "skills/video-reverse/references/motion-fidelity.md"
+          "path": "skills/video-reverse/references/motion-fidelity.md",
+          "focus_stages": [
+            "design"
+          ],
+          "focus_why": "动作迁移真实性和源动作"
         },
         {
           "path": "skills/video-reverse/references/segmentation-and-prompts.md"
@@ -357,7 +411,11 @@
       ],
       "skills/music-analysis/SKILL.md": [
         {
-          "path": "skills/music-analysis/references/audio-evidence.md"
+          "path": "skills/music-analysis/references/audio-evidence.md",
+          "focus_stages": [
+            "design"
+          ],
+          "focus_why": "音频、音乐时钟与证据"
         },
         {
           "path": "skills/music-analysis/references/segmentation.md"

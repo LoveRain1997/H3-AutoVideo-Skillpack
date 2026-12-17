@@ -235,6 +235,7 @@ def reading_plan(root, route, stage, scope=None):
     stages["build"].update(platforms.values())
     stages["capability"].update(platforms.values())
     detail_parents = {}
+    focus = {}
     for parent in policy.get("detail_sources", {}):
         parent_stages = [key for key, paths in stages.items() if parent in paths]
         if not parent_stages:
@@ -243,6 +244,10 @@ def reading_plan(root, route, stage, scope=None):
             if rel in detail_parents or any(rel in paths for paths in stages.values()):
                 raise ValueError(f"duplicate detail source: {rel}")
             detail_parents[rel] = parent
+            for row in policy["detail_sources"][parent]:
+                if row["path"] == rel and stage in row.get("focus_stages", []) and (
+                        not row.get("focus_routes") or route in row["focus_routes"]):
+                    focus[rel] = row.get("focus_why", "Read the applicable specialist rules before acting.")
             for key in parent_stages:
                 stages[key].add(rel)
     knowledge_paths = set()
@@ -288,6 +293,8 @@ def reading_plan(root, route, stage, scope=None):
         else:
             bucket = "current" if stage in applicable else "deferred"
         plan[bucket].append(record)
+    plan["focus_sources"] = [{"path": row["path"], "why": focus[row["path"]]}
+                             for row in plan["on_demand"] if row["path"] in focus]
     if stage in ("design", "prompts") and not (scope == "design_only" and stage == "prompts"):
         plan["knowledge_navigation"] = navigation
     return plan
