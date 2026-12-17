@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 590,
+  "file_count": 592,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 16868,
-      "sha256": "c56d9823ab6a3be4854b444cf6ecd5c0aa9237ba52af1cfde77bdbea5ba882fb"
+      "bytes": 17266,
+      "sha256": "87c3a5e13a07731ce32c5c6c87ff9e6000bf0e2b441188cbca7bb2a9f9559a84"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -367,8 +367,8 @@
     },
     {
       "path": "core/quality/director-sovereignty.md",
-      "bytes": 9908,
-      "sha256": "5b6abfd862633cd4b582a623bd8aafded7671ede534b1f77a6fb476d83c27a2b"
+      "bytes": 10307,
+      "sha256": "f8a4b60fc9f826094e9670ff21cbfdd7898510cbd6a73449ae0c5ad720fab2ff"
     },
     {
       "path": "core/quality/director-stand.md",
@@ -407,8 +407,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 30624,
-      "sha256": "f510ac8e8254e46797e0b4d282426d21e8b0191b29a39ed988a14e67520a35c9"
+      "bytes": 31876,
+      "sha256": "adb67401a8ddcb026deab6531d2e45862ac243aba4c7bef7e73944e7d91c48cd"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/review-protocol.md",
-      "bytes": 5526,
-      "sha256": "7d720549fc71eec1f4e9920377d282de54264cff2af734564852cb5902655612"
+      "bytes": 5931,
+      "sha256": "28497a3d96a789c91fab78c23a70d354689d48045a1890f0de8c0b0ac6e6912f"
     },
     {
       "path": "core/quality/route-reading-contract.json",
@@ -582,8 +582,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 21939,
-      "sha256": "e52543023fef84a2058a1494d8b5b3db4f326f52786364ee3c1f75137fd45934"
+      "bytes": 23064,
+      "sha256": "99cdf57952bc9a61cd315bd2ca44c5798bbf750a644891e5fb5a445cb29797da"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -832,13 +832,13 @@
     },
     {
       "path": "galgame_assets.py",
-      "bytes": 13283,
-      "sha256": "ca4df8e21ca662518c70a6d8264c95917cf6ef28334e82b85ec6b4a258f351fe"
+      "bytes": 13457,
+      "sha256": "139da3a502be43c0f534e8ae17c7636ceb8d38567d615abce3e5e189715cf0e3"
     },
     {
       "path": "galgame_launcher.py",
-      "bytes": 96138,
-      "sha256": "7339d923157b0377cef9164b6226ced47a4a69e01582e1465c42376f03d9ea14"
+      "bytes": 97291,
+      "sha256": "8dc36abca9a91c72a32d3821121e6fd2f5d857aab2d6a184accfe57d48f28911"
     },
     {
       "path": "install_dsh_skill.bat",
@@ -1237,8 +1237,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 301608,
-      "sha256": "55d7096d7addf80772ec867b30d92832dcb4061d5a6ad81831d0309f5c8fa4a5"
+      "bytes": 301848,
+      "sha256": "bd1ae66ae38e8acc3dd25893e946a24c168161e7d720ab29fde625a6291d8748"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1467,8 +1467,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 158297,
-      "sha256": "77986247c4ec277108dc54b5247fe8b32fd3939e0103e82afad2e2a315c94d94"
+      "bytes": 158330,
+      "sha256": "a175723a6e693150113cc9bd0cec08f0cf9563591b8a109f36d013529a0f296f"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1662,8 +1662,8 @@
     },
     {
       "path": "skills/galgame-director/references/visual-assets-and-delivery.md",
-      "bytes": 12099,
-      "sha256": "c64b78cb48aeaab982f622f3984c3806da7f7f2e081a6b2160183bb3b4fd5e1c"
+      "bytes": 12776,
+      "sha256": "b8350d583078f85eea7bc696bd295aa64c9495fcd5fbb554d17038475ea3a07f"
     },
     {
       "path": "skills/galgame-director/reviews/README.md",
@@ -2076,6 +2076,11 @@
       "sha256": "70e6025f9865c1d600db0ad89677e0c71f6802c6a0ca9d430cb1a1fc6e3b50ff"
     },
     {
+      "path": "tests/test_review_coverage.py",
+      "bytes": 2535,
+      "sha256": "e4b33b37fd1385b99426b3ae4aca27fb75c328fd32c5f1c3dbe50941e80e365d"
+    },
+    {
       "path": "tools/absorb_reference_workflows.py",
       "bytes": 15735,
       "sha256": "8c70ee9fe04c01d54800736a6807fc1f195487cbf9341202b5dd3055bf2f4a06"
@@ -2167,8 +2172,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 50169,
-      "sha256": "5ff3c028b0a56bcc3ed62db5453fa756d21fe1a960c406795dc71050334b34af"
+      "bytes": 53802,
+      "sha256": "311dfab61a40b6ee6ad83522891aa630a073e88796a8a71245bca95ce9a36ddb"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2812,8 +2817,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 155981,
-      "sha256": "f1ae0e1a1ebad9280a0780ab7c6c2fe9453f59932fe18eef3712ca331f4e2c88"
+      "bytes": 157152,
+      "sha256": "daea42679dbf12b5ceb7651b54eb489a29e49eedce92f720633fb11d3d402497"
     },
     {
       "path": "tools/project_workspace.py",
@@ -2831,9 +2836,14 @@
       "sha256": "fe28137cd92ea5fea67e0212bd421f0ba7d2104d47d601a9b77ed6c47c4ba2be"
     },
     {
+      "path": "tools/review_coverage.py",
+      "bytes": 5684,
+      "sha256": "d4a451b9779470ff96c9cbfac832739d4f8411fb289280e0e53aea47f708a064"
+    },
+    {
       "path": "tools/review_receipt.py",
-      "bytes": 17489,
-      "sha256": "5149f6b97f0f8f31eee09249047fcc3c7ad0594f4ed88939d0c18f443b6f559e"
+      "bytes": 18353,
+      "sha256": "97baf50a55c3a78df3c7111d656377a0d9c9d30f4fdc5a590036c11e8985f400"
     },
     {
       "path": "tools/route_validators.py",

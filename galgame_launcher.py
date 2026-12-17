@@ -23,6 +23,7 @@ import os
 import queue
 import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -1755,6 +1756,24 @@ def make_handler(app: App):
     return Handler
 
 
+def require_generation_review(project):
+    """Production image submission needs current G10; offline/mock playback does not."""
+    if project.config_path != (project.root / "galgame.json").resolve():
+        raise ValueError("正式出图必须审核实际 galgame.json；不得用其他配置绕过 G10")
+    explicit = os.environ.get("H3_SKILLPACK_ROOT")
+    roots = ([Path(explicit).expanduser().resolve()] if explicit else
+             list(Path(__file__).resolve().parents))
+    repo = next((p for p in roots if (p / "tools/check_deliverables.py").is_file() and
+                 (p / "tools/review_coverage.py").is_file()), None)
+    if repo is None:
+        raise ValueError("正式出图需要当前 Skillpack 审核检查器；设置 H3_SKILLPACK_ROOT 后重试。离线播放可用 --no-prefetch")
+    sys.path.insert(0, str(repo / "tools"))
+    import check_deliverables as gate
+    errors = gate.review_execution_errors(project.root, "galgame")
+    if errors:
+        raise ValueError("G10 审核未完成或已过期：\n" + "\n".join(f"{e['code']}: {e['reason']}" for e in errors))
+
+
 def main():
     if __import__("sys").version_info < (3, 9):
         raise RuntimeError("Galgame 启动器需要 Python 3.9 或更高版本")
@@ -1819,6 +1838,7 @@ def main():
     comfy_url = None
     client = None
     if not args.no_prefetch and workflow_info:
+        require_generation_review(project)
         client, backend = resolve_image_client(project, args.base_url, interactive=True)
         comfy_url = backend if image_engine_of(project) != "tela" else None
         print(f"[Galgame] 图片引擎：{backend}")

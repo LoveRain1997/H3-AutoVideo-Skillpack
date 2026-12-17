@@ -1,4 +1,7 @@
 ---
+
+**AI 审核不可省略**：舞蹈/短剧/动作迁移实际 G1→G2 批次→G3；Galgame G10。`audit-basis` 返回待审范围与指纹，实际审核后才登记覆盖与证据。`task next` 如提示 PERFORM_SEMANTIC_REVIEW 必须真正审查、修复再复核；不得只补 PASS 或刷新哈希。Build/Runner 正式执行核对当前回执，详见 `core/quality/prompt-self-audit.md`。
+
 name: h3-autovideo-skillpack
 description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制作 Galgame 与图片预演。按用户目标交付设计、H3 提示词或可执行的 ComfyUI / Tela 工程，支持已有工程检查与恢复。
 ---

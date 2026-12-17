@@ -1,5 +1,8 @@
 # 评审协议（Review Protocol）
 
+审核不可跳过：视频仍使用 G1/G2/G3 的 prompt-audit.md；Galgame 使用现有 art-review.md 的 `## G10 — Semantic Review`。G10 正文记录真实审核批次及指纹、实际审查方式、当前依据 SHA256 和结论。audit-basis 输出待审目标；不能直接复制为已审声明。正式执行前重新核对当前回执，独立性或实际视觉结果不得由脚本代签。
+
+
 > 适用全部路线。艺术回执正文固定 `task/art-review.md`；投喂固定 `task/review-request.md`。门禁只认正式证据 `task/reviews/receipt.json`（或用户跳过 `skip.json`），`art-review.md` 本身不会把 review 刷成 REVIEWED。投喂与正文两处名字由 `dance-quality-system/review_io_contract.py` 锁定，改名先改那里与测试。
 
 ## 1. 独立性
