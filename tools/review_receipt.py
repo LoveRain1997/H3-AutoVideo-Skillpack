@@ -259,7 +259,7 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
     return doc
 
 
-def run_prompt_audit(root, route, command, *, timeout=600):
+def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=False):
     """Explicit pre-generation independent process; never sign a film receipt."""
     import importlib.util
     import uuid
@@ -272,7 +272,7 @@ def run_prompt_audit(root, route, command, *, timeout=600):
         "_h3_review_packet", REPO / "dance-quality-system/build_review_request.py")
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
-    request, basis = builder.compose_audit(root, route)
+    request, basis = builder.compose_audit(root, route, include_source_text=include_source_text)
     audit_path = root / "task/prompt-audit.md"
     prior = ccr.safe_read(root, "task/prompt-audit.md") if audit_path.exists() else None
     if prior is not None and not prior.get("ok"):

@@ -1017,6 +1017,31 @@ def cmd_test(a) -> int:
             result = call("task", "next", unknown, "--json", "--section", "repair", as_json=True)
             if result.get("action") != "ROUTE" or not result["agent_head"]["section_queries"].get("repair") or not result.get("guide"):
                 raise RuntimeError("unknown route lost actionable repair navigation")
+            # Declared source material is not implicitly sent to an external reviewer.
+            import importlib.util
+            packet_spec = importlib.util.spec_from_file_location("_smoke_material_packet",
+                REPO / "dance-quality-system/build_review_request.py")
+            packet_module = importlib.util.module_from_spec(packet_spec)
+            packet_spec.loader.exec_module(packet_module)
+            import hashlib
+            source_file = scratch / "original-script.txt"
+            source_file.write_bytes(b"actual user script\r\n")
+            source_row = {"path": source_file.name, "source_id": "script1", "content_class": "text",
+                          "availability": "PRESENT", "source_sha256": hashlib.sha256(b"actual user script\n").hexdigest()}
+            fake_basis = {"material_read_plan": [source_row]}
+            access, content = packet_module.material_review_inputs(scratch, fake_basis, {})
+            if content or access[0]["packet_content"] != "HASH_ONLY":
+                raise RuntimeError("external review unexpectedly attached declared source text")
+            access, content = packet_module.material_review_inputs(scratch, fake_basis, {}, include_source_text=True)
+            if content != {source_file.name: "actual user script\n"} or access[0]["packet_content"] != "IN_DECLARED_SOURCE_TEXT":
+                raise RuntimeError("explicit source review lost original text")
+            source_file.write_text("changed", encoding="utf-8")
+            try:
+                packet_module.material_review_inputs(scratch, fake_basis, {}, include_source_text=True)
+            except ValueError:
+                pass
+            else:
+                raise RuntimeError("external review accepted stale original source")
             # Exercise the real independent-review subprocess transport with a
             # deterministic test adapter, not a model or artistic acceptance.
             review_project = scratch / "review-transport"
@@ -2675,7 +2700,8 @@ def cmd_review(a) -> int:
             root = Path(a.project).resolve()
             route = a.route or gate_detect_route(root)[0]
             try:
-                doc = rr.run_prompt_audit(root, route, a.reviewer_command, timeout=a.timeout)
+                doc = rr.run_prompt_audit(root, route, a.reviewer_command, timeout=a.timeout,
+                                          include_source_text=a.include_source_text)
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
                 print(json.dumps({"status": "NOT_RUN", "reason": str(exc),
                                   "note": "No new review verdict issued; inspect prior evidence separately."}, ensure_ascii=False))
@@ -2898,6 +2924,8 @@ def main() -> int:
     ra.add_argument("--project", default=".")
     ra.add_argument("--route", choices=("dance", "drama", "motion_transfer"))
     ra.add_argument("--timeout", type=int, default=600)
+    ra.add_argument("--include-source-text", action="store_true",
+                    help="仅用户明确授权时附加项目已声明的原始文本；不读取私人库或传输媒体")
     ra.add_argument("--reviewer-command", nargs=argparse.REMAINDER, required=True,
                     help="仅用户已明确授权的外部评审适配器命令（放最后）；普通任务不需要此命令")
     ra.set_defaults(fn=cmd_review)
