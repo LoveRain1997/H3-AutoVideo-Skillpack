@@ -570,11 +570,6 @@ def cmd_project_run(args) -> int:
         emit(args, {"path": str(root), "ok": False, "blocked": permit},
              [f"BLOCKED {permit['code']}（{permit['stage']} / {permit['engine']}）"])
         return 3
-    gate_env = runtime_paths.prepare_gate_python(root, install_project_only=not args.dry_run)
-    if not gate_env["ok"]:
-        emit(args, {"path": str(root), "ok": False, "code": "E_SCHEMA_UNAVAILABLE",
-                    "environment": gate_env}, [subprocess.list2cmdline(gate_env["install"]), gate_env["detail"]])
-        return 3
     entry = runtime_paths.py_cmd(REPO / "scripts/h3av.py", cwd=root)
     common = ["--project", str(root)]
     dry_run = args.dry_run or "--dry-run" in (args.build_arg or [])

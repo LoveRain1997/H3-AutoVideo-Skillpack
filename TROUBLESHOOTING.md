@@ -39,7 +39,7 @@
 ### 7. 在任务目录里 `python run_all.py` 直接崩（退出码 3221225477）
 - **现象**：刚打印「切换到项目 .venv 解释器」整个进程就没了，没有任何报错文本。
 - **根因**：`bootstrap_environment()` 用 `os.execve` 切到项目 `.venv` 解释器；Windows 上 `os.execve` 会以访问冲突崩掉（`0xC0000005`，Python 3.13 构建可复现，连 exec 自己都崩），于是这条被 README 记录的路径整条死掉、退出码也没了。
-- **对策**：Windows 改走子进程并透传退出码（stdout/stderr 仍是当前控制台），POSIX 仍用 `execve`；回归用例见 `tests/test_runner_bootstrap.py`。启动器路径本来不受影响（启动脚本自己设 `H3AV_BOOTSTRAP_DONE=1`，跳过自举切换）。
+- **对策**：统一入口先准备并验证真实生成解释器；直接 Runner 需要切换时用子进程透传退出码，不再依赖 `os.execve` 或旧 `H3AV_BOOTSTRAP_DONE` 标记。
 
 ## 二、模型加载类
 

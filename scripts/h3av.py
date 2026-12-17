@@ -2189,7 +2189,9 @@ def cmd_build(a) -> int:
         return _gate_emit("BLOCKED", route, "build", reading_issues, [],
                           ["BUILD_REFUSED: 阶段来源缺失或过期，拒绝编译"], a.json,
                           NEXT_REPAIR, None)
-    status, issues, advisories, _ = _gate_contract_check(root, route, "prompts", False)
+    status, issues, advisories, _ = _gate_contract_check(
+        root, route, "prompts", bool(getattr(a, "preflight_only", False)
+                                    or "--dry-run" in forwarded_args(a.extra)))
     if status != "PASS":
         return _gate_emit(status if status != "PASS" else "BLOCKED", route, "build",
                           issues, advisories,
@@ -2348,7 +2350,9 @@ def cmd_run(a) -> int:
         return _gate_emit("BLOCKED", route, "preflight", reading_issues, [],
                           ["RUN_REFUSED: 阶段来源缺失或过期，拒绝执行"], a.json,
                           NEXT_REPAIR, None)
-    status, issues, advisories, _ = _gate_contract_check(root, route, "preflight", False)
+    readonly = bool(getattr(a, "preflight_only", False) or "--check" in runner_args)
+    prepare_only = bool(getattr(a, "prepare_only", False))
+    status, issues, advisories, _ = _gate_contract_check(root, route, "preflight", readonly or prepare_only)
     extra: list = []
     fs, fi, flines = _gate_format_check(root)
     issues += fi
@@ -2358,7 +2362,8 @@ def cmd_run(a) -> int:
         issues += si
         extra += slines
     if status != "PASS" or fs != "PASS" or ss == "BLOCKED" or issues:
-        return _gate_emit("BLOCKED", route, "preflight", issues, advisories,
+        state = "NOT_RUN" if "NOT_RUN" in (status, fs, ss) else "BLOCKED"
+        return _gate_emit(state, route, "preflight", issues, advisories,
                           extra + (["RUN_REFUSED: 执行前门禁未通过"] if not a.json else []),
                           a.json, NEXT_REPAIR, None)
     if not (root / "run_all.py").is_file():
@@ -2381,22 +2386,23 @@ def cmd_run(a) -> int:
             summary.append(f"{item['capability_id']} → {implementation} · {item['outcome']}")
     import runtime_paths
     try:
-        gate_env = runtime_paths.prepare_gate_python(root, install_project_only=not getattr(a, "preflight_only", False))
-    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        env_state = runtime_paths.execution_environment(root, prepare=not readonly, root=REPO)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         return _gate_emit("NOT_RUN", route, "preflight", [], advisories, [str(exc)], a.json, NEXT_DEPS, None)
-    if not gate_env["ok"]:
+    if not env_state["ok"]:
         return _gate_emit("NOT_RUN", route, "preflight", [], advisories,
-                          ["E_SCHEMA_UNAVAILABLE: " + subprocess.list2cmdline(gate_env["install"]), gate_env["detail"]], a.json, NEXT_DEPS, None)
-    if getattr(a, "preflight_only", False):
+                          ["E_EXECUTION_ENVIRONMENT: " + env_state["detail"]], a.json, NEXT_DEPS, None)
+    summary += ["生成解释器：" + subprocess.list2cmdline(env_state["python"])]
+    if getattr(a, "preflight_only", False) or prepare_only:
         return _gate_emit("PASS", route, "preflight", [], advisories,
-                          summary + ["已检查实际项目解释器依赖；静态执行预检：未验证实时服务、显存或实际生成，未提交任务"], a.json, NEXT_PROCEED, None)
+                          summary + ["已验证生成环境；未验证实时服务、显存或实际生成，未提交任务"], a.json, NEXT_PROCEED, None)
     if not a.json:
         print("\n".join(summary), flush=True)
     if a.json:
         print(json.dumps({"status": "PASS", "route": route, "stage": "preflight",
                           "issues": [], "next_action": "RUNNING"}, ensure_ascii=False))
-    code, _, _ = _gate_run_tool(root / "run_all.py", *runner_args, capture=False, cwd=root)
-    return code
+    cmd = [*env_state["python"], "-I", "-X", "utf8", str(root / "run_all.py"), *runner_args]
+    return subprocess.run(cmd, cwd=root, env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}).returncode
 
 
 TELA_ENV_TOOL = REPO / "tools" / "tela_env.py"
@@ -2730,7 +2736,9 @@ def main() -> int:
     gb.set_defaults(fn=cmd_build)
     gr = sub.add_parser("run", help="通过 preflight 门禁后执行生成（调用 runner/run_all.py）")
     _gate_common(gr)
-    gr.add_argument("--preflight-only", action="store_true", help="只验证执行条件，不启动 Runner")
+    prep = gr.add_mutually_exclusive_group()
+    prep.add_argument("--preflight-only", action="store_true", help="只读验证执行条件，不安装依赖、不启动 Runner")
+    prep.add_argument("--prepare-only", action="store_true", help="通过合同后准备项目生成环境，不启动 Runner（启动器使用）")
     gr.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 run_all.py 的参数（如 --silent）")
     gr.set_defaults(fn=cmd_run)
     rd = sub.add_parser("reading", help="必读 Skill/知识库的机器回执（open 读取登记，verify 只核对）")

@@ -113,7 +113,7 @@ Tela 引擎沿用同一套状态与指纹，另加三条如实的语义：服务
 
 优先级：`--base-url` > `COMFYUI_BASE_URL` > `project.json.server` > `execution-policy.json` > 本机 8188 探测（+配置候选/本机进程端口）> 交互输入；只查本机与明确配置，不扫局域网；选定后写回策略文件，重跑仍重新验证。
 Tela 引擎：通道由 `execution-policy.json.tela_transport` 决定；地址 `--base-url` > `TELA_BASE_URL` > `project.tela_server` > `execution-policy.json.tela_base_url` > `127.0.0.1:8791`（ComfyUI 的 `base_url` / `server` 只在原生旧 Tela 工程里作迁移 fallback）；可执行文件 `tela_bin` > `TELA_BIN` > `PATH`；不做探测、不做交互询问，连不上直接报错。启动时先解析 checkpoint + quant（工程记录 > `tools/tela_env.py resolve-ref2va` > 停止，禁止落发行包 preset），再跑 `tela_env.py check` 与端口预检；缺了先列 `setup_tela.py plan` 清单，交互模式询问 y/N，确认后才 `apply --confirmed`，静默模式不下载；不静默换模型。
-`.venv` 自动创建；`requirements-runner.txt` 每次校验安装、`requirements-asr.txt` 按需安装；失败即停并保留 pip 日志；不改系统 Python、不要管理员权限。FFmpeg 用 `shutil.which` 检查，缺失只跳过合并（Tela 的 `runtime_refs` 显式截帧也要 ffmpeg，缺了该段报错）。
+正式生成在合同通过后由 `tools/runtime_paths.py` 统一准备项目 `.venv`；按真实依赖检查 `requirements-gate.txt`、`requirements-runner.txt` 与按需 ASR，缺失才安装，复核实际解释器，失败保留 pip 日志。显式 `H3AV_PYTHON` 只检查不自动安装；只读预检不创建环境、不安装；Runner 不自行安装。FFmpeg 用 `shutil.which` 检查，缺失只跳过合并（Tela 的 `runtime_refs` 显式截帧也要 ffmpeg，缺了该段报错）。
 
 ## 最终目录
 
@@ -136,7 +136,7 @@ director_plan 等）+ `segments/` + `output/merged.mp4` + `.venv/` + `.run_state
 
 - **输入目录不要硬编码**：`comfy_input_dir` 必须从运行中的服务或用户/配置确认，不能凭历史习惯写死（缺省是工程目录下的 `input`，不是 ComfyUI 安装目录）。提交前用 `/object_info/<音频加载节点>` 的 options 确认切片已在列表里；该列表可能有缓存，且各环境支持的音频格式不同，切片格式以目标环境实际列出的为准。（Runner 已自动做这一步，判据用 `GET /view?filename=…&type=input`——该端点按实例自己的 input 目录解析路径，找不到就是 404，比 options 可靠；options 只是建 schema 时的快照，有缓存，Runner 只用它做参考提示。实例看不见就直接报错并指出该目录不是实例真实读取的目录。）
 - **产物字段不可假设**：提交后在 `/history` 里核对真实输出结构，不要假定视频一定在 `videos`；某些 SaveVideo/SaveImage 实现会放进 `images` 并用 `metadata.kind=video` 标注。Runner 的 `pick_output` 已兼容这种情况，其他工作流仍需按实际 history 核对。
-- **用项目虚拟环境的解释器执行**：优先直接调用项目 `.venv` 里的 Python 并设好跳过自举的环境标记，避免在 shell 层触发解释器中替带来的兼容问题。
+- **通过统一执行入口**：使用 `h3av run`；控制层与生成层解释器由 `runtime_paths.py` 解析，禁止用环境标记跳过依赖或合同复核。
 - **lipsync_policy 只用约定值**：`none`/`off`/`false` 才会被判为「不要求口型」；自然语言值会被能力检查误判为要求口型而阻断。
 - **帧网格以工作流表达式为准**：若工作流用表达式换算帧数（如 `n % 17 == 5`），分段秒数必须等于 `frames/24`，秒数注入用 `transform: none`，让表达式自己算帧，不要在 Runner 侧重复换算。
 

@@ -18,7 +18,7 @@ foreach ($v in 'HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROXY'
 $env:PYTHONIOENCODING = 'utf-8'   # avoid GBK UnicodeEncodeError on emoji in cf-server.log
 $env:PYTHONUTF8 = '1'
 $env:PYTHONUNBUFFERED = '1'
-$env:H3AV_BOOTSTRAP_DONE = '1'
+# All generation entrypoints use the shared runtime preparation; no bypass marker.
 # 被管道/文件接走时（agent、测试、日志）固定 UTF-8：否则本机 936 代码页会写 GBK 字节，
 # 调用方按 UTF-8 解码就是乱码。交互窗口不改，保持控制台自己的编码。
 if ([Console]::IsOutputRedirected) {
@@ -27,6 +27,9 @@ if ([Console]::IsOutputRedirected) {
 
 $root   = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
+$h3ControlPython = $env:H3AV_PYTHON
+if (-not $h3ControlPython) { $h3ControlPython = (Get-Command python -ErrorAction SilentlyContinue).Source }
+if (-not $h3ControlPython) { Write-Host '未找到控制层 Python。请设置 H3AV_PYTHON。'; exit 3 }
 if (-not $env:H3_SKILLPACK_ROOT) {
   $marker = Join-Path $env:USERPROFILE '.dsh\skills\h3-autovideo-skillpack\SKILLPACK_ROOT'
   if (Test-Path -LiteralPath $marker) {
@@ -207,7 +210,7 @@ if ($env:H3_SKILLPACK_ROOT) {
 Write-Host "工程配置：$cfgFile ｜ 分支：$engine"
 if (Test-Path $describeTool) {
   $previewOptions = @($args | Where-Object { $_ -notin @('--preview','--dry-run','--verbose','-v') })
-  & python $describeTool $root --config $cfgFile --preview '--' @previewOptions
+  & $h3ControlPython $describeTool $root --config $cfgFile --preview '--' @previewOptions
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
   Write-Host "工程输出：$($proj.output | ConvertTo-Json -Compress)"
@@ -365,7 +368,7 @@ if (-not $silent) {
 $runOptions = @($menuArgs) + @($args | Where-Object { $_ -notin @('--verbose','-v') })
 if (Test-Path $describeTool) {
   Write-Host '本次执行方案（含菜单与命令行覆盖）'
-  & python $describeTool $root --config $cfgFile --summary '--' @runOptions
+  & $h3ControlPython $describeTool $root --config $cfgFile --summary '--' @runOptions
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 if ((Test-Path 'project.manifest.json') -or (Test-Path 'task/reading-receipt.json') -or
@@ -375,7 +378,7 @@ if ((Test-Path 'project.manifest.json') -or (Test-Path 'task/reading-receipt.jso
     exit 2
   }
   $skillEntry = Join-Path $env:H3_SKILLPACK_ROOT 'scripts\h3av.py'
-  & python $skillEntry run --project $root --preflight-only '--' @runOptions
+  & $h3ControlPython $skillEntry run --project $root --prepare-only '--' @runOptions
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
@@ -472,7 +475,7 @@ if ($engine -eq 'tela') {
     # 只读解析：缺权重时先列 plan，绝不因为解析失败就自动拉几十 GB。
     $probeArgs = @($probe, 'resolve-ref2va', '--json')
     if ($telaModels) { $probeArgs += @('--models', $telaModels) }
-    $raw = & python @probeArgs 2>&1 | Out-String
+    $raw = & $h3ControlPython @probeArgs 2>&1 | Out-String
     $resolved = $null
     try {
       $s = $raw.IndexOf('{'); $e = $raw.LastIndexOf('}')
@@ -490,7 +493,7 @@ if ($engine -eq 'tela') {
       $planArgs = @($setupTela, 'plan', '--tier', 'auto', '--preset', 'video', '--out', $planPath)
       if ($telaModels) { $planArgs += @('--models', $telaModels) }
       Write-Host '官方底模未就绪，先列出缺失清单（本步骤不下载）：'
-      & python @planArgs
+      & $h3ControlPython @planArgs
       if ($LASTEXITCODE -ne 0) {
         Write-Host '列出缺失清单失败，停止启动。'
         exit 1
@@ -521,12 +524,12 @@ if ($engine -eq 'tela') {
         Write-Host '已取消下载。权重装好后重试启动。'
         exit 1
       }
-      & python $setupTela apply --plan $planPath --confirmed
+      & $h3ControlPython $setupTela apply --plan $planPath --confirmed
       if ($LASTEXITCODE -ne 0) {
         Write-Host '官方权重下载未完成，停止启动；重新运行会从断点继续。'
         exit 1
       }
-      $raw = & python @probeArgs 2>&1 | Out-String
+      $raw = & $h3ControlPython @probeArgs 2>&1 | Out-String
       $resolved = $null
       try {
         $s = $raw.IndexOf('{'); $e = $raw.LastIndexOf('}')
@@ -571,7 +574,7 @@ if ($engine -eq 'tela') {
       $env:PYTHONIOENCODING = 'utf-8'
       try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
       try {
-        $chkOut = & python @chkArgs 2>&1 | Out-String
+        $chkOut = & $h3ControlPython @chkArgs 2>&1 | Out-String
       } finally {
         $env:PYTHONIOENCODING = $prevPyIo
         try { [Console]::OutputEncoding = $prevEnc } catch { }
@@ -849,7 +852,7 @@ if ($engine -eq 'tela') {
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
-    & python run_all.py --base-url $telaBase @runOptions --engine $engine
+    & $h3ControlPython run_all.py --base-url $telaBase @runOptions --engine $engine
   } else {
     Write-Host 'tela 通道：cli（不起服务进程）'
     if ((Test-Path $probe) -and $effCkpt) {
@@ -857,13 +860,13 @@ if ($engine -eq 'tela') {
       if ($effQuant)   { $chkArgs += @('--quant', $effQuant) }
       if ($telaModels) { $chkArgs += @('--models', $telaModels) }
       Write-Host 'Tela 启动预检（cli 通道）…'
-      $chkOut = & python @chkArgs 2>&1 | Out-String
+      $chkOut = & $h3ControlPython @chkArgs 2>&1 | Out-String
       if ($LASTEXITCODE -ne 0) {
         Write-Host "预检未通过：`n$($chkOut.Trim())"
         exit 1
       }
     }
-    & python run_all.py @runOptions --engine $engine
+    & $h3ControlPython run_all.py @runOptions --engine $engine
   }
   $rc = $LASTEXITCODE
   Write-Host "Runner 退出码=$rc"
@@ -999,7 +1002,7 @@ if ($engine -eq 'tela') {
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.
-& python run_all.py --base-url $base @runOptions --engine $engine
+& $h3ControlPython run_all.py --base-url $base @runOptions --engine $engine
 $rc = $LASTEXITCODE
 Write-Host "Runner 退出码=$rc"
 
