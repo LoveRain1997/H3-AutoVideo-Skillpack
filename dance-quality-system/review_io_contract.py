@@ -12,7 +12,7 @@ import json
 # ---- 三种角色，三件事分开 -------------------------------------------------
 ROLES = {
     "director": "写：编舞、分镜、提示词；按清单改。不给自己的作品下结论。",
-    "reviewer": "判：一次看完全片，给判断与待改清单。不改提示词、不查字段、不算分。",
+    "reviewer": "判：一次审完整设计与提示词，判断艺术性、合理性、一致性、可执行性；给证据和修复方向，不改提示词、不重复机械检查、不算分。",
     "script": "验：结构、引用、时间、来源、切点。不说好不好看。",
 }
 
@@ -25,6 +25,7 @@ REVIEW_REQUEST = "task/review-request.md"          # 投喂包（固定题 + 固
 # ---- 投喂：导演台 + 提示词 + 判断该业务艺术质量所必需的依据 ---------------
 # 提示词是评审对象，不是评审者唯一的信息来源。看不到设计意图的评审只能检查
 # 文字表面有没有写动作、机位和情绪，无法判断艺术选择是否成立。
+COMMON_STAND_TITLE = "## 共通合理性审核台"
 DIRECTOR_STAND = "director-stand.md"                # 仓库 core/quality/ 下
 
 # ---- 原文事实账本：位置项目自定，定位只认一个引用 ------------------------
@@ -195,4 +196,6 @@ def inline_json(route: str) -> tuple[str, ...]:
 def questions(route: str) -> list[str]:
     if route not in REVIEW_QUESTIONS:
         raise KeyError(f"未知业务路线：{route}")
-    return list(REVIEW_QUESTIONS[route])
+    return [*REVIEW_QUESTIONS[route],
+            "合理性与一致性——是否符合用户授权、原始参考权威、剧情状态及段落/分支因果？",
+            "方案与可执行性——首帧、状态图、模型和真实参考能力选择是否适当；哪些证据未验证？"]

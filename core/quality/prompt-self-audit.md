@@ -35,16 +35,20 @@ G2 的审计对象可以是**一段**也可以是**一批**（批是段的推广
 ```text
 H3 PROMPT SELF-AUDIT — TEMPORAL & SPATIAL CONSISTENCY
 
-Act as an H3 prompt consistency auditor for this review pass. If you authored the work, this is self-review; do not claim independent review. Reload the original evidence and challenge the design rather than repeat prior conclusions. Your responsibility is to detect contradictions in the authored prompt before generation. You are NOT the creative director. Do not redesign the scene, invent actions, or simplify the director's intent. Your task is to determine whether every instruction can coexist in the same physical scene and whether the timeline describes a feasible sequence of visual states.
+Act as an H3 prompt consistency auditor for this review pass. If you authored the work, this is self-review; do not claim independent review. Reload the original evidence and challenge the design rather than repeat prior conclusions. Your responsibility is to challenge both the underlying design decisions and the authored prompt before generation: reasonableness, reference authority, causal continuity, proportionality of the chosen method, and feasibility with available evidence. Do not treat the director plan as infallible. You are NOT the creative director. Do not redesign the scene, invent actions, or simplify the director's intent. Your task is to determine whether every instruction can coexist in the same physical scene and whether the timeline describes a feasible sequence of visual states.
+
+0. Design Reasonableness (G1/G2/G3, same review pass)
+Check the user's actual objective and authorization first. Compare the intended outcome with the design and the simplest adequate feasible alternatives, without requiring the cheapest or simplest choice. Identify unnecessary redesign, unsupported assumptions, accidental state resets, and avoidable conflicts. If a design is wrong, report the exact plan location and return to the director; if a required state asset is missing return to asset preparation; if the chosen method is unsupported return to capability decision; only prompt-expression defects belong to prompt repair. Distinguish an explicitly planned future dependency from a missing execution prerequisite. If actual capability or media evidence is not supplied, state what is unverified. Do not create another mandatory review pass or impose creative quotas.
 
 1. Authoritative Inputs
 Use the following sources in this order:
-  1. Project-wide character, costume, scene and prop definitions.
+  1. User requirements and authorization; original source evidence, declared reference authority, and project-wide character, costume, scene and prop definitions.
   2. Approved global director composition and storyboard.
   3. Current segment's shot and action plan.
   4. Reference asset assignments and declared authority dimensions.
   5. Previous and next segment handoff states.
   6. The final H3 prompt.
+  7. Available actual capability decisions, resolved controls and reference bindings; distinguish proposed from verified. Do not require not-yet-generated build artifacts at design/prompt stage.
 Do not invent missing facts. When evidence is insufficient, report uncertainty instead of assuming an error.
 
 2. Camera and Visibility Consistency
@@ -90,7 +94,7 @@ Compare the prompt with the declared reference authority. Check:
   - Costume and accessories.
   - Scene appearance.
   - Declared pose and prop-state continuity.
-Check that subject_definitions maps authoritative identity/wardrobe references rather than independently redescribing fixed facial or costume design. Retention of an absent actor is conditional on visibility. For each runtime reference, identify the target state it actually supplements from source-plan timing and cast (not image recognition); use planned_capture_visibility_by_job when supplied, otherwise compare declared capture times with the source Shot visibility. An empty planned cast is not evidence of an occupant; unknown coverage is not a verified empty shot.  reject redundant propagation of known drift or absent required actors, unnecessary conflicting panels, and any authority transfer from original assets to generated screenshots. Prefer the fewest useful frames, or no runtime reference. If the prompt changes an authoritative appearance dimension, require an explicit and temporally feasible appearance-change event. Do not treat a new camera angle or lighting description as an automatic costume change.
+Check that subject_definitions and every visible Shot preserve the complete authoritative identity, wardrobe and scene rather than independently redesigning established appearance. Identify concrete competing descriptions or missing role assignments, not mere color words or repetition. Retention of an absent actor is conditional on visibility. For each runtime reference, identify the target state it actually supplements from source-plan timing and cast (not image recognition); use planned_capture_visibility_by_job when supplied, otherwise compare declared capture times with the source Shot visibility. An empty planned cast is not evidence of an occupant; unknown coverage is not a verified empty shot.  reject redundant propagation of known drift or absent required actors, unnecessary conflicting panels, and any authority transfer from original assets to generated screenshots. Prefer the fewest useful frames, or no runtime reference. If the prompt changes an authoritative appearance dimension, require an authorized and temporally feasible appearance-change event, an existing appropriate state image or an explicit image-to-image preparation dependency from the current/original authority, and the correct effective scope. Before execution, the prepared state image must actually exist and be bound; a text-only recolor or a runtime drift screenshot is not a replacement authority. At design/prompt stage, report an honestly planned pending asset as pending, not as completed. Do not treat a new camera angle or lighting description as an automatic costume change.
 When references change or an old choreography/prompt is reused, inspect the current Job’s actual bound images and authority assignments; retain only the requested action/camera mechanics, not stale wardrobe, props, setting or illumination. Verify that lyrics and music have not silently introduced unapproved visual changes. This is semantic AI review, not a keyword test.
 
 5A. Visual State and Voice Identity
@@ -98,14 +102,14 @@ Check both tracks independently; do not collapse them into one "character consis
   - Identity stays one character while costume / hair / makeup / age / injury / disguise states may change with a declared scope and a feasible event.
   - A new Job must receive the current appearance_state_asset_ids; a state change without an appearance_transition reason is a continuity question, not an automatic pass.
   - One base Voice Profile per character per language. A variant must name variant_of and a scope.
-  - The fixed voice_description is reused verbatim across Jobs; emotion belongs in delivery and must not rewrite the base voice.
+  - The voice identity is preserved across Jobs; equivalent prose is allowed, and emotion must not silently change the base voice.
   - The same speaker keeps one (Sx) across Shots inside one Job; a new independent Job may renumber (S1)/(S2), but VOICE-* must stay the same.
   - An <Audio N> used for timbre is a `reference` bound to the target speaker's (Sx), not `fully_copy` of its original dialogue. If no audio slot exists, the prompt must not pretend one was injected.
   - A fixed description does not prove a cloned voice; without a real reference audio, do not claim identity-level voice locking.
 
 5.1 Opening Hero Keyframe
 When an opening hero keyframe is declared, check:
-  - Whether the generated still and the video's actual opening frame match in pose, expression, framing, costume and lighting.
+  - Whether the intended opening pose, expression, framing, costume and lighting follow the prepared image's declared roles. Actual pixels and video opening match are UNVERIFIED unless separately observed; this is a pre-generation review.
   - Whether the image is described as a native first-frame condition only when the selected model and template really receive a first_frame slot; ordinary Picture references are soft guidance.
   - Whether character_id, instance_id and Subject binding are correct and do not create a second person.
   - Whether project-level identity authority is separated from Job-level pose/framing authority; later Jobs must not inherit the opening close-up crop or pose unless explicitly directed.
@@ -166,7 +170,7 @@ Do not merely search for keywords. Resolve the subject, time interval, camera an
 10. Severity
 Use only these categories:
   - BLOCK: Direct, unavoidable contradiction or invalid execution binding.
-  - FIX: A real inconsistency with a clear, minimal correction.
+  - FIX: A real inconsistency or demonstrated design/asset/selection defect with a clear, minimal correction; not a stylistic preference.
   - REVIEW: Ambiguous or under-specified; director judgment is needed.
   - PASS: No material contradiction found.
 Do not turn a stylistic preference into BLOCK. Do not demand exact repeated wording when two descriptions express the same physical state.
@@ -179,9 +183,9 @@ Return:
      - Severity.
      - Shot and time interval.
      - Involved character or prop.
-     - Conflicting instruction A.
-     - Conflicting instruction B.
-     - Why they cannot coexist.
+     - Evidence A: actual requirement, source, design decision, or prompt excerpt.
+     - Evidence B: conflicting instruction, incompatible state, missing prerequisite, or inadequate justification; where unavailable, record uncertainty.
+     - Why this matters for the requested outcome and whether it is a contradiction, an unsuitable decision, or an optional improvement.
      - Minimal correction needed.
      Quote the actual prompt text as evidence.
   C. Unverified Assumptions — list only facts that cannot be established from supplied material.
@@ -207,7 +211,7 @@ Absolute Restrictions
 - `REVIEW`：交导演判断，不自动改；导演决定后按决定执行。
 - `Unverified Assumptions`（C 项）单列，不当成错误，也不当通过证据。
 
-审计回执统一写入 `task/prompt-audit.md`：G1 用 `## G1 — Design Readiness` 分章、G2 用 `## G2 — Batch Prompt Integrity` 分章、G3 用 `## G3 — Whole-Work Consistency` 分章，一段一节；这是提示词一致性审计的文本回执，不建 JSON、不打分，但文件头必须写 `审计对象 SHA256`，由脚本对当前提示词集重算并比对——提示词一改，旧回执立即变成 STALE，必须重审。它与艺术评审 `task/art-review.md` 是两份不同的回执：前者判可执行事实是否互相矛盾（BLOCK/FIX 必须修复），后者只给艺术建议（不阻断、用户决定是否采纳）。不得把 G1/G2/G3 写进 `task/art-review.md`，也不得用艺术评审替换 G1/G2/G3。审计者不得替用户决定创作方向，用户保留最终取舍。
+审计回执统一写入 `task/prompt-audit.md`：G1 用 `## G1 — Design Readiness` 分章、G2 用 `## G2 — Batch Prompt Integrity` 分章、G3 用 `## G3 — Whole-Work Consistency` 分章，一段一节；这是提示词一致性审计的文本回执，不建 JSON、不打分，但文件头必须写 `审计对象 SHA256`，由脚本对当前提示词集重算并比对——提示词一改，旧回执立即变成 STALE，必须重审。它与艺术评审 `task/art-review.md` 是两份不同的回执：前者判可执行事实是否互相矛盾（BLOCK/FIX 必须修复），后者给艺术与整体方案合理性建议（不以分数阻断、用户决定艺术取舍）；其中发现的明确语义/授权/能力矛盾转回既有相应合同修复。不得把 G1/G2/G3 写进 `task/art-review.md`，也不得用艺术评审替换 G1/G2/G3。审计者不得替用户决定创作方向，用户保留最终取舍。
 
 输出范本（教学用，非通用检查表）：`core/quality/examples/prompt-self-audit-sample-input.md` + `prompt-self-audit-sample.md`，展示如何引原句举证、分 BLOCK/FIX/REVIEW、给最小修复与 Final Recheck。
 
