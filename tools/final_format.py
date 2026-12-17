@@ -866,7 +866,7 @@ def main(argv=None) -> int:
             project_path = root / project_path
         decisions_checks(dp, pp, r, project=project_path)
         for name, status, detail in r.checks:
-            code = next((e["code"] for e in r.errors if e["check"] == name), "")
+            code = next((e["code"] for e in r.errors if e["check"] == name and e["detail"] == detail), "")
             print(f"[{status}] {name}" + (f" ({code})" if code else "") + (f": {detail}" if detail else ""))
         if a.json:
             print(json.dumps({"checks": [{"check": n, "status": s, "detail": d}
@@ -899,7 +899,7 @@ def main(argv=None) -> int:
         print(f"FINAL-FORMAT-INVALID: {exc}", file=sys.stderr)
         return 2
     for name, status, detail in r.checks:
-        code = next((e["code"] for e in r.errors if e["check"] == name), "")
+        code = next((e["code"] for e in r.errors if e["check"] == name and e["detail"] == detail), "")
         print(f"[{status}] {name}" + (f" ({code})" if code else "") + (f": {detail}" if detail and status != "OK" else ""))
     if a.json:
         print(json.dumps({"checks": [{"check": n, "status": s, "detail": d} for n, s, d in r.checks],

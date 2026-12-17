@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 12211,
-      "sha256": "07b92d64b5b3fc39b79b8b647e7bed85d022e143770b69276f4c05f4018dc3b3"
+      "bytes": 12411,
+      "sha256": "7816a2942ca5cbe95880044c0bdee392848d11aaa8ded0fca5d82223c139a1de"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1447,8 +1447,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 126266,
-      "sha256": "1d2daf6e4ad69b495adf8efe6f441f1ca88fee1af1a039c7b84c78a3d3df30ad"
+      "bytes": 129831,
+      "sha256": "4720b16c547c98edbbd3d1af756fc9f834c74325869d6d1ea17d09f4f97adc28"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2042,8 +2042,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 14906,
-      "sha256": "9f9a856d92cf6e76fdb5d765b7318c91445de07dd7c4543cb99c6bb2a63afd30"
+      "bytes": 16236,
+      "sha256": "273838df23988fcfa08bd03c87fab5a81c84912a89d5b6fe42bf4feb422cba5b"
     },
     {
       "path": "tests/test_private_library.py",
@@ -2142,8 +2142,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 41556,
-      "sha256": "d3ed98bfa7875b0a0fa8a7838b63255d4303945fb9581f59feaace1f04029437"
+      "bytes": 41859,
+      "sha256": "d9496b1e7a685be8a20f57cc8ed018d43ae78cddb045a3919de08ecd9ab0eff4"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2282,8 +2282,8 @@
     },
     {
       "path": "tools/final_format.py",
-      "bytes": 43458,
-      "sha256": "6543e7b90e93de207cd54c1f2b6b634f20b81baf74115a6f4c35abcfa825e229"
+      "bytes": 43510,
+      "sha256": "8ece80629bc60d75896f6e5051f6f462742679622f889bf34659e8037f7e29e7"
     },
     {
       "path": "tools/gate.py",
@@ -2782,8 +2782,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 136547,
-      "sha256": "9ff95267235411c687179bfa1c0fa090453bf693e93c7d6433d58557bc4af748"
+      "bytes": 140775,
+      "sha256": "ffdd1ea15825e33ac4c73b7e66bda0ecce1d109458f0f0d1c7484b6fed3d6d67"
     },
     {
       "path": "tools/project_workspace.py",

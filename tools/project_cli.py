@@ -2142,6 +2142,52 @@ def cmd_assets(args) -> int:
     return 0
 
 
+def _repair_navigation(doc, plan, command, qproject):
+    """Use actual checker issues to locate repairs; never declare an AI review done."""
+    accessible = {row["path"] for row in plan["current"] + plan["on_demand"]}
+    stage = plan["stage"]
+    rows = []
+    for issue in doc["issues"]:
+        code = issue["code"]
+        sources = []
+        if issue.get("schema_path"):
+            sources.append(issue["schema_path"])
+        if code.startswith("E_PROMPT_AUDIT_"):
+            sources.extend(["core/quality/prompt-self-audit.md", "core/quality/director-sovereignty.md"])
+            repair = "对照当前母稿、实际提示词及独立审核记录；未审不得填 PASS，旧哈希不得只刷新。"
+        elif code.startswith("E_READING_"):
+            sources.append("core/quality/route-reading-contract.json")
+            repair = "按实际来源版本登记并读取；回执不是独立审核。"
+        elif code.startswith("E_CAPABILITY_"):
+            sources.extend(["references/generation-strategy-guide.md", "core/abstraction/capability-catalog.json"])
+            repair = "核对实际 Job 请求、候选及绑定；修复后重新 discover/resolve/decisions-check，不只改哈希。"
+        elif code.startswith(("E_SHOT_", "E_DIALOGUE_", "E_CONTINUITY_")):
+            sources.extend(["core/quality/h3-prompt-integrity.md", "references/generation-continuity-policy.md"])
+            repair = "从实际导演时间轴与参考权责回查，不为通过格式检查擅自改创作设计。"
+        elif code.endswith("_NOT_RUN") or code in ("E_GATE_DEPS_MISSING", "E_SCHEMA_UNAVAILABLE"):
+            repair = "检查未完成；恢复依赖、检查器或输入后重新检查，不得放行。"
+        else:
+            repair = issue["action"]
+            if issue.get("artifact_id"):
+                sources.append("core/quality/route-units.json")
+        refs = []
+        for path in dict.fromkeys(sources):
+            if not (REPO / path).is_file():
+                continue
+            ref = {"path": path}
+            if path in accessible:
+                ref["read_outline"] = (f'{command} reading page --project {qproject} '
+                                       f'--stage {stage} --path "{path}" --outline')
+            else:
+                ref["note"] = "直接打开仓库原文；不冒充当前阶段阅读页。"
+            refs.append(ref)
+        rows.append({"code": code, "artifact_path": issue.get("artifact_path", issue.get("path")),
+                     "field_path": issue.get("field_path"), "reason": issue["reason"],
+                     "producer": issue.get("producer"), "repair": repair, "sources": refs})
+    return {"status": "REPAIR_GUIDANCE_ONLY", "items": rows,
+            "recheck": doc["next_query"], "note": "只读修复导航，不自动改产物、审批、哈希或导演取舍。"}
+
+
 def cmd_task_next(args, project: Path) -> int:
     """Recompute a read-only next action. Never trust a saved stage label."""
     import reading_receipt as reading
@@ -2222,16 +2268,27 @@ def cmd_task_next(args, project: Path) -> int:
                 "--stage", stage, "--json", "--no-write")
             try:
                 result = json.loads(output)
-            except ValueError:
-                result = {"status": "NOT_RUN", "hints": [err[-500:]]}
+                if not isinstance(result, dict) or result.get("status") not in ("PASS", "BLOCKED", "NOT_RUN"):
+                    raise ValueError("invalid gate response")
+                if code != {"PASS": 0, "BLOCKED": 1, "NOT_RUN": 3}[result["status"]]:
+                    raise ValueError(f"gate exit/state mismatch: {code}/{result['status']}")
+                if result["status"] == "PASS" and result.get("issues"):
+                    raise ValueError("gate PASS carries blocking issues")
+            except (ValueError, TypeError) as exc:
+                result = {"status": "NOT_RUN", "hints": [err[-1500:]],
+                          "issues": [cli._gate_not_run("E_STAGE_CHECK_NOT_RUN", "scripts/h3av.py",
+                                                     f"{exc}; exit {code}")]}
             if code or result.get("status") != "PASS":
-                reported = result.get("issues") or []
+                reported = result.get("issues") or [cli._gate_not_run(
+                    "E_STAGE_CHECK_NOT_RUN" if result["status"] == "NOT_RUN" else "E_STAGE_BLOCKED",
+                    "scripts/h3av.py", f"{stage}: checker returned no issue details")]
                 reading_issues = [issue for issue in reported
                                   if str(issue.get("code", "")).startswith("E_READING_")]
-                action = "READ" if reading_issues else ("RESOLVE_DEPENDENCIES" if result.get("status") == "NOT_RUN" else "REPAIR")
+                action = ("RESOLVE_DEPENDENCIES" if result.get("status") == "NOT_RUN"
+                          else "READ" if reading_issues else "REPAIR")
                 doc.update(action=action,
                            issues=reported, status=result.get("status"),
-                           hints=result.get("hints", []))
+                           hints=result.get("hints", []), advisories=result.get("advisories", []))
                 break
             if stage == "build":
                 issues = cli.capability_gate(project, runtime=True)
@@ -2298,6 +2355,8 @@ def cmd_task_next(args, project: Path) -> int:
                               "task/capability-requests.json"],
             "note": "Read-only projection, not execution authorization. Full resolve/discover/check remain required."
         }
+    if doc["issues"]:
+        doc["repair_context"] = _repair_navigation(doc, plan, command, qproject)
     doc["required_outputs"] = {
         "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
         "prompts": [cli.GATE_PROMPT_PATTERN[route], "task/prompt-audit.md"],
@@ -2320,6 +2379,10 @@ def cmd_task_next(args, project: Path) -> int:
     if doc.get("decision_context"):
         lines.append("  决策总览 " + doc["decision_context"]["command"])
     lines.extend(f"  {issue['code']} · {issue['reason']} · {issue['action']}" for issue in doc["issues"])
+    for repair in doc.get("repair_context", {}).get("items", []):
+        lines.append(f"  修复依据 {repair['code']} · {repair['artifact_path']} · {repair['repair']}")
+        for ref in repair["sources"]:
+            lines.append("    " + ref.get("read_outline", ref["path"]))
     lines.extend(doc.get("hints", []))
     if doc.get("note"):
         lines.append(doc["note"])

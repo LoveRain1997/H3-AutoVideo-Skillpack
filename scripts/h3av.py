@@ -1580,57 +1580,123 @@ def _gate_issue_of(code: str, where: str, detail: str) -> dict:
             "reason": detail, "action": f"{act} — {hint}"}
 
 
+def _gate_not_run(code, where, detail):
+    return {"code": code, "path": str(where), "reason": detail,
+            "action": "RESTORE_CHECK_AND_RERUN — restore the actual checker/input; do not edit a verdict or hash to bypass it"}
+
+
+def _gate_contract_issues(doc, route):
+    """Attach registered artifact paths, retaining original check IDs and field pointers."""
+    entries = json.loads((REPO / "core/quality/route-units.json").read_text(
+        encoding="utf-8"))["routes"][route]["artifact_contract"]
+    issues = []
+    for row in doc["checks"]:
+        if row.get("status") not in ("MISSING", "STALE", "BLOCKED", "FAIL", "NOT_RUN"):
+            continue
+        aid = row["check_id"]
+        entry = entries.get(aid, {})
+        detail = row.get("detail", "")
+        issue = _gate_issue_of(row.get("code", "E_CONTRACT"), aid, detail)
+        issue["artifact_id"] = aid
+        if entry.get("path"):
+            issue["artifact_path"] = entry["path"]
+            if issue["code"] == "E_SCHEMA_INVALID" and detail.lstrip().startswith("$"):
+                issue["field_path"] = issue["path"]
+                issue["path"] = entry["path"]
+        if entry.get("schema"):
+            issue["schema_path"] = entry["schema"]
+        if entry.get("producer"):
+            issue["producer"] = entry["producer"]
+        issues.append(issue)
+    return issues
+
+
 def _gate_contract_check(root: Path, route: str, stage: str, no_write: bool):
     """返回 (状态, issues, advisories, raw)。状态 ∈ PASS/BLOCKED/NOT_RUN。"""
     args = [REPO / "tools" / "check_deliverables.py", root,
             "--route", route, "--stage", stage, "--json"]
     if no_write:
         args.append("--no-write")
-    code, out, err = _gate_run_tool(*args)
-    if code == 3:
-        tail = [ln for ln in (out + err).splitlines() if ln.strip()][-1:] or \
-            ["contract layer not runnable"]
-        return "NOT_RUN", [], [], {"detail": tail[0]}
     try:
+        code, out, err = _gate_run_tool(*args)
         doc = json.loads(out)
-    except ValueError:
-        return "NOT_RUN", [], [], {"detail": "contract layer emitted unparsable output"}
-    issues = [_gate_issue_of(e.get("code", "E_CONTRACT"), e.get("check_id", "?"), e.get("detail", ""))
-              for e in doc.get("checks", []) if e.get("status") in ("MISSING", "STALE", "BLOCKED")]
-    if not issues and doc.get("state") == "CONTRACT_BLOCKED":
-        issues = [_gate_issue_of("E_CONTRACT", route, "contract blocked without detail")]
+        if not isinstance(doc, dict) or doc.get("schema_version") != "contract-result/v1" or doc.get("route") != route:
+            raise ValueError("unexpected contract result identity")
+        if not isinstance(doc.get("checks"), list) or not doc["checks"]:
+            raise ValueError("missing contract checks")
+        if any(not isinstance(row, dict) or not row.get("check_id") or
+               row.get("status") not in ("MISSING", "STALE", "BLOCKED", "FAIL", "NOT_RUN",
+                                         "PASS", "PRESENT", "VALID", "NOT_APPLICABLE")
+               for row in doc["checks"]):
+            raise ValueError("unknown contract check state")
+        issues = _gate_contract_issues(doc, route)
+        state = doc.get("state")
+        if code == 3 or state == "CONTRACT_NOT_RUN" or any(
+                row.get("status") == "NOT_RUN" for row in doc["checks"]):
+            raise ValueError("contract checker did not complete")
+        if state == "CONTRACT_PASS" and code == 0 and not issues and doc.get("errors", 0) == 0:
+            status = "PASS"
+        elif state == "CONTRACT_BLOCKED" and code == 1:
+            status = "BLOCKED"
+            if not issues:
+                issues = [_gate_issue_of("E_CONTRACT", route, "contract blocked without detail")]
+        else:
+            raise ValueError(f"contract exit/state/check mismatch: {code}/{state}")
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        detail = f"{exc}; " + locals().get("err", "")[-1500:]
+        return "NOT_RUN", [_gate_not_run("E_CONTRACT_NOT_RUN", "tools/check_deliverables.py", detail)], [], {"detail": detail}
     advisories = [f"{n.get('code', 'N_?')} {n.get('where', '')}: {n.get('message', '')}".strip()
                   for n in doc.get("notes", [])]
-    return ("PASS" if doc.get("state") == "CONTRACT_PASS" else "BLOCKED"), issues, advisories, doc
+    return status, issues, advisories, doc
 
 
 def _gate_format_check(root: Path):
     """H3 格式层（final_format.py）。只在有提示词的阶段运行。"""
-    args = [root]
+    checks = [("FINAL-FORMAT", [root])]
     decisions = root / "task" / "creative_decisions.json"
     if decisions.is_file():
-        args += ["--decisions", str(decisions), "--project", str(root)]
-    code, out, err = _gate_run_tool(REPO / "tools" / "final_format.py", *args)
-    issues = []
-    for ln in (out + err).splitlines():
-        m = _GATE_FAIL_RE.search(ln)
-        if m:
-            issues.append(_gate_issue_of(m.group(2), m.group(1), f"{m.group(1)}: {m.group(3)}"))
-    if code != 0 and not issues:
-        issues.append(_gate_issue_of("E_FORMAT", "prompts", "final_format reported failures without codes"))
-    lines = [ln.strip() for ln in (out + err).splitlines() if "FINAL-FORMAT" in ln]
-    return ("PASS" if code == 0 else "BLOCKED"), issues, lines
+        checks.append(("CREATIVE-DECISIONS", [root, "--decisions", str(decisions), "--project", str(root)]))
+    statuses, issues, lines = [], [], []
+    for name, args in checks:
+        try:
+            code, out, err = _gate_run_tool(REPO / "tools" / "final_format.py", *args)
+        except OSError as exc:
+            code, out, err = 3, "", str(exc)
+        rows = []
+        for ln in (out + err).splitlines():
+            match = _GATE_FAIL_RE.search(ln)
+            if match:
+                rows.append(_gate_issue_of(match.group(2), match.group(1),
+                                           f"{match.group(1)}: {match.group(3)}"))
+        issues.extend(rows)
+        lines.extend(ln.strip() for ln in (out + err).splitlines() if name in ln)
+        if code == 0 and not rows and f"{name} OK" in out.splitlines():
+            statuses.append("PASS")
+        elif code == 1 and rows:
+            statuses.append("BLOCKED")
+        else:
+            statuses.append("NOT_RUN")
+            issues.append(_gate_not_run("E_FORMAT_NOT_RUN", "tools/final_format.py",
+                                        f"{name} did not return a valid result (exit {code}): {err[-1200:]}"))
+    return ("NOT_RUN" if "NOT_RUN" in statuses else "BLOCKED" if "BLOCKED" in statuses else "PASS"), issues, lines
 
 
 def _gate_scaffold_check(root: Path):
     """工程骨架层（verify_task_scaffold.py）。只在工程已编译后适用。"""
     if not (root / "task" / "build.py").is_file() and not (root / "run_all.py").is_file():
-        return "SKIPPED", [], ["scaffold check skipped: 工程尚未编译（无 task/build.py 与 run_all.py）"]
-    code, out, err = _gate_run_tool(REPO / "tools" / "verify_task_scaffold.py", root)
+        return "BLOCKED", [_gate_issue_of("E_SCAFFOLD", "task-scaffold",
+                "preflight requires compiled launchers: task/build.py and run_all.py")], []
+    try:
+        code, out, err = _gate_run_tool(REPO / "tools" / "verify_task_scaffold.py", root)
+    except OSError as exc:
+        return "NOT_RUN", [_gate_not_run("E_SCAFFOLD_NOT_RUN", "tools/verify_task_scaffold.py", str(exc))], []
     issues = []
     for ln in (out + err).splitlines():
         if ln.startswith("❌"):
             issues.append(_gate_issue_of("E_SCAFFOLD", "task-scaffold", ln[1:].strip()))
+    if code not in (0, 1) or (code == 1 and not issues) or (code == 0 and issues):
+        return "NOT_RUN", issues + [_gate_not_run("E_SCAFFOLD_NOT_RUN", "tools/verify_task_scaffold.py",
+                f"scaffold exit {code}: {err[-1200:]}")], []
     return ("PASS" if code == 0 else "BLOCKED"), issues, \
         [ln.strip() for ln in (out + err).splitlines() if ln.startswith(("🔧", "✅"))]
 
@@ -1799,18 +1865,22 @@ def cmd_check(a) -> int:
         fs, fi, flines = _gate_format_check(root)
         issues += fi
         extra_lines += flines
-        if fs == "BLOCKED":
-            status = "BLOCKED" if status in ("PASS", "BLOCKED") else status
+        if fs == "NOT_RUN":
+            status = "NOT_RUN"
+        elif fs == "BLOCKED" and status == "PASS":
+            status = "BLOCKED"
 
     if stage == "preflight":
         ss, si, slines = _gate_scaffold_check(root)
         if ss != "SKIPPED":
             issues += si
             extra_lines += slines
-            if ss == "BLOCKED":
+            if ss == "NOT_RUN":
+                status = "NOT_RUN"
+            elif ss == "BLOCKED" and status == "PASS":
                 status = "BLOCKED"
 
-    next_action = NEXT_REPAIR if issues else NEXT_PROCEED
+    next_action = NEXT_PROCEED if status == "PASS" and not issues else NEXT_REPAIR
     if status == "NOT_RUN":
         next_action = NEXT_DEPS
     next_stage = None
