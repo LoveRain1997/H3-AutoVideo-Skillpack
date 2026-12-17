@@ -407,8 +407,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 26225,
-      "sha256": "b971cf6c774871f5acb4aa28e40f59de46917c9623fda1ec2ee000e33d105c82"
+      "bytes": 26601,
+      "sha256": "231408308c7975abd3f1ebda1d9d2ec1a0660a49e290a19bc2b679f5254033fa"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -582,8 +582,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 19440,
-      "sha256": "c577df72ff7c514715f28026a210fb49b1141161dcd2bcd168513f5f51597b39"
+      "bytes": 20404,
+      "sha256": "38d2bfb8958d46725444aa90eab6e1f5abeb2807d6ad4f8714411d05fec226cf"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -907,8 +907,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 13034,
-      "sha256": "c85f5dc6eb01a916ceba5a0ac22e3cc78501d454383fee003ef6cb119d7114a7"
+      "bytes": 13411,
+      "sha256": "3367ab5dd7985183ce4ab41b680a3e86211c88d5a3844506d13549e22689d864"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 157915,
-      "sha256": "7caebffd9015a0bc9d7804d63712a4e43bf29827bf03417cf863d3ca3fae6e8a"
+      "bytes": 158297,
+      "sha256": "77986247c4ec277108dc54b5247fe8b32fd3939e0103e82afad2e2a315c94d94"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1962,8 +1962,8 @@
     },
     {
       "path": "templates/knowledge-trace.template.json",
-      "bytes": 1583,
-      "sha256": "b62854f1c8adea83a8146eb81178d5e52a4f7b2ed6a618c288ac8773a37da116"
+      "bytes": 651,
+      "sha256": "50df65348fef49588cb7db1192a84f674edcb8d2999d9eb33d4c661008cb6527"
     },
     {
       "path": "templates/private-layer/README.md",
@@ -2152,8 +2152,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 49275,
-      "sha256": "6be187ab3af53f8a1ec703de845b76cfb45dc0ff1f8878438127c83ca4f5fb4d"
+      "bytes": 49864,
+      "sha256": "ad590df1fb24369175cb6c4ac93e22cb0c4b714a96e173951d5ecb5bf9d7dab2"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2807,8 +2807,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 25218,
-      "sha256": "e628f95de84de52af43f61d9663c5c3f5b5a91a0493fe1101094d752f43fdcda"
+      "bytes": 27750,
+      "sha256": "fe28137cd92ea5fea67e0212bd421f0ba7d2104d47d601a9b77ed6c47c4ba2be"
     },
     {
       "path": "tools/review_receipt.py",

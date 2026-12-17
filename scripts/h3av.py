@@ -1017,6 +1017,19 @@ def cmd_test(a) -> int:
             result = call("task", "next", unknown, "--json", "--section", "repair", as_json=True)
             if result.get("action") != "ROUTE" or not result["agent_head"]["section_queries"].get("repair") or not result.get("guide"):
                 raise RuntimeError("unknown route lost actionable repair navigation")
+            # Explicit adopted chains reuse the search index, excluding mere candidates.
+            import reading_receipt as motion_reading
+            comp = {"segments": [{"id": "SEG01", "motions": [
+                {"id": "M01", "chain": "A13", "source": {"candidates": ["N2"]}},
+                {"id": "M02", "origin": "original"}, {"id": "M03", "chain": "A13"}]}]}
+            entries = motion_reading.adopted_motion_sources(comp, include_text=True)
+            if len(entries) != 1 or entries[0]["chain_id"] != "A13" or len(entries[0]["used_at"]) != 2:
+                raise RuntimeError("adopted motion source confused candidates or duplicate use")
+            plan = motion_reading.adopted_motion_sources(comp)
+            if plan != [{k: v for k, v in entries[0].items() if k != "text"}] or not entries[0]["text"]:
+                raise RuntimeError("adopted motion source evidence differs from original entry")
+            if motion_reading.adopted_motion_sources({"segments": [{"motions": [{"origin": "original"}]}]}):
+                raise RuntimeError("original movement acquired a fabricated library source")
             # Declared source material is not implicitly sent to an external reviewer.
             import importlib.util
             packet_spec = importlib.util.spec_from_file_location("_smoke_material_packet",
@@ -1521,22 +1534,7 @@ def _collect_text(p: Path, limit: int = 40) -> list[str]:
 def _motion_search(terms, limit, neighbors, exclude=()):
     """Cross-family lexical retrieval; no aesthetic ranking or required action quota."""
     import reading_receipt as rr
-    source = "references/source-library/dance-motion-chain-h3-Rev1.14.md"
-    catalog = read_json(REPO / "dance-quality-system/catalogs/provenance.json")
-    entries = {**catalog["motion-catalog.md"], **catalog["motion-catalog.k.md"]}
-    data, _ = rr._normalized(REPO / source)
-    lines = data.splitlines(keepends=True)
-    ranges = {}
-    for row in rr._outline(lines):
-        span, heading = row.decode().split(" ", 1)
-        match = re.match(r"### (\S+)\s", heading)
-        if match and match[1] in entries:
-            key = match[1]
-            if key in ranges:
-                raise ValueError(f"duplicate motion anchor: {key}")
-            ranges[key] = tuple(map(int, span.split("-")))
-    if ranges.keys() != entries.keys():
-        raise ValueError("motion catalog and source headings disagree")
+    source, data, lines, entries, ranges = rr.motion_library_index()
     keys = list(ranges)
     excluded = {k.strip().upper() for k in exclude}
     if excluded - set(keys):

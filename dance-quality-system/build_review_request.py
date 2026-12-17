@@ -217,6 +217,12 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
             capture_visibility = planned_capture_visibility(json.loads(ref_text), source_visibility, visibility_unavailable)
     material_access, source_text = material_review_inputs(
         project, basis, inputs, include_source_text=include_source_text)
+    adopted_motion = []
+    if route == "dance" and "task/dance-composition.json" in inputs:
+        from reading_receipt import adopted_motion_sources
+        adopted_motion = adopted_motion_sources(json.loads(inputs["task/dance-composition.json"]), include_text=True)
+        if [{k: v for k, v in row.items() if k != "text"} for row in adopted_motion] != basis["adopted_motion_read_plan"]:
+            raise ValueError("adopted motion source changed during packet creation")
     request = {
         "role": "independent_whole_work_prompt_audit",
         "route": route,
@@ -228,6 +234,7 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
             "world_state_refs_by_job": world_state_refs,
             "planned_capture_visibility_by_job": capture_visibility} if route == "drama" else {}),
         "material_evidence": [row for row in basis["inputs"] if row["artifact_id"] == "declared_material"],
+        "adopted_motion_sources": adopted_motion,
         "material_review_access": material_access,
         "declared_source_text": source_text,
         "prompts": prompts,
@@ -239,6 +246,10 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
             "of camera, performance, sound and state. Repetition may be intentional: no quotas. "
             "For drama, compare planned_visibility_by_job with timed prompt descriptions; voice and world state do not imply visibility. Respect visibility_limitations; absent projection is not an empty frame or verified visibility. Resolve world_state_refs_by_job state IDs in the original Scene plan and compare all prompt fields, including summary, against persistent state and authored change events. "
             "Compare planned_capture_visibility_by_job with the target reference purpose; null means unknown, [] means planned empty frame. This is source-plan evidence, not screenshot recognition. "
+            "For dance, compare adopted_motion_sources to the specific authored motion and its timed H3 prose. "
+            "Check whether the selected or adapted support, force, path, peak and recovery actually survive. "
+            "A source ID or copied trace is not a performance; do not force unrelated library moves or penalize original movement. "
+            "An unresolved entry is missing evidence, not a verified source. "
             "Weak design goes back to the plan; lost design goes back to the prompt. "
             "Compare the design with actual original source text where available; material_review_access "
             "distinguishes original text in design_sources or declared_source_text from HASH_ONLY, "

@@ -327,6 +327,62 @@ def _outline(lines):
     return [f"{start}-{end} {title}\n".encode() for start, end, title in headings]
 
 
+def motion_library_index():
+    """Exact source ranges shared by retrieval and review; never select choreography."""
+    source = "references/source-library/dance-motion-chain-h3-Rev1.14.md"
+    catalog = json.loads((REPO / "dance-quality-system/catalogs/provenance.json").read_text(encoding="utf-8"))
+    entries = {**catalog["motion-catalog.md"], **catalog["motion-catalog.k.md"]}
+    data, _ = _normalized(REPO / source)
+    lines = data.splitlines(keepends=True)
+    ranges = {}
+    for row in _outline(lines):
+        span, heading = row.decode().split(" ", 1)
+        match = re.match(r"### (\S+)\s", heading)
+        if match and match[1] in entries:
+            key = match[1]
+            if key in ranges:
+                raise ValueError(f"duplicate motion anchor: {key}")
+            ranges[key] = tuple(map(int, span.split("-")))
+    if ranges.keys() != entries.keys():
+        raise ValueError("motion catalog and source headings disagree")
+    return source, data, lines, entries, ranges
+
+
+def adopted_motion_sources(composition, *, include_text=False):
+    """Project explicit chain references from the authored composition only.
+
+    Candidate IDs and original choreography are not adopted library entries.
+    No aesthetic judgement, required adoption count, or proof of comprehension.
+    """
+    used = {}
+    for segment in composition.get("segments", []):
+        for motion in segment.get("motions", []):
+            cid = motion.get("chain")
+            if isinstance(cid, str) and cid:
+                used.setdefault(cid, []).append({"segment_id": segment.get("id"),
+                                                 "motion_id": motion.get("id")})
+    for cid in (composition.get("floor_layer") or {}).get("chains", []):
+        if isinstance(cid, str) and cid:
+            used.setdefault(cid, []).append({"scope": "floor_layer"})
+    if not used:
+        return []
+    source, _, lines, entries, ranges = motion_library_index()
+    result = []
+    for cid, locations in sorted(used.items()):
+        row = {"chain_id": cid, "path": source, "used_at": locations}
+        if cid not in ranges:
+            result.append({**row, "state": "UNRESOLVED"})
+            continue
+        start, end = ranges[cid]
+        raw = b"".join(lines[start-1:end])
+        row.update(state="AVAILABLE", name=entries[cid]["name"], start_line=start,
+                   end_line=end, entry_sha256=_sha(raw))
+        if include_text:
+            row["text"] = raw.decode("utf-8")
+        result.append(row)
+    return result
+
+
 def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, cursor=None, *, outline=False):
     """Read a bounded UTF-8 slice. Cursors bind the normalized file, range and route."""
     allowed = {item["path"] for key in ("current", "on_demand") for item in plan[key]}
