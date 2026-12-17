@@ -407,8 +407,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 23705,
-      "sha256": "36c2022f753a2ae6e3eafed78596b3fc3e8abb3e85abf0c82f22f52e5945747b"
+      "bytes": 24054,
+      "sha256": "a6fbae170786e1cdb6b810edb26da9de1fbf2a50e11ac82d72bd63c0a69a2b6c"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -582,8 +582,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 14592,
-      "sha256": "1c9dd73a013e355ef0b27abd50990ef3469e69702acd45619c7d50405f00bdf1"
+      "bytes": 15500,
+      "sha256": "78adc9e1387cbf539a136021937b8d8a543b79248cc831bd6ce70f4d7bb92074"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -1062,8 +1062,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 25009,
-      "sha256": "2c25ebf8e9ac9b4a2b78eb3726379f34892fca162cde8fc3a01f0510d6155f7d"
+      "bytes": 25045,
+      "sha256": "3e46f1cd693d5ade1744c2a8a0196afe5d39470c7ef5dea7bf729eb3a59aad7a"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1712,8 +1712,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/references/drama.md",
-      "bytes": 19278,
-      "sha256": "1f9b50ed0b563d5f7ea2804b8b67cb10f890769c324b60b67acc6abba4f6bc3c"
+      "bytes": 19565,
+      "sha256": "ff0058684f2dfe9acaf15033de17dc1e9ab9917da50b1dcf5bdc6c9b3efc90f6"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/foundations.md",
@@ -2047,8 +2047,8 @@
     },
     {
       "path": "tests/test_drama_state.py",
-      "bytes": 4859,
-      "sha256": "f64561ae4da06845c228488628f3d18aeed639a630777625b1159a17c3502f4b"
+      "bytes": 6105,
+      "sha256": "6a0af314c9698e9ab1b9a6fb68620db90120307ca2aa6db61577a9684eeca29f"
     },
     {
       "path": "tests/test_portable_core.py",

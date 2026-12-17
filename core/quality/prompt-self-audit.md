@@ -14,7 +14,7 @@
 | **G2 每批语义审计** | 当前 AI 或宿主已有独立审查者 | 每批（含单段特例）提示词写完，对照对应母稿切片 | **是——下面的完整指令** |
 | **G3 全片一致性审计** | 当前 AI 或宿主已有独立审查者 | 全部批次完成后，检查跨批状态与交接 | **是——同一套指令 + 跨批输入** |
 
-G2 的审计对象可以是**一段**也可以是**一批**（批是段的推广，指令不变）；G3 把各批放回完整时间轴、输入前后批交接状态。两者都须实际执行。默认当前 AI 自审；独立会话是可选增强，不是运行依赖。**脚本不参与语义审计；G1/G2/G3 只管生成前设计与提示词，不用 JSON PASS 冒充质量 PASS。生成后通过现有 film-review 查真实视频；状态依赖的短剧接缝先看实际源帧，再继续。**
+G2 的审计对象可以是**一段**也可以是**一批**（批是段的推广，指令不变）；G3 把各批放回完整时间轴、输入前后批交接状态。两者都须实际执行。默认当前 AI 自审；独立会话是可选增强，不是运行依赖。**脚本不参与语义审计；G1/G2/G3 只管生成前设计与提示词，不用 JSON PASS 冒充质量 PASS。生成后可通过现有 film-review 查真实视频；普通运行时参考按预定时间轴由脚本抽帧并绑定，不要求 AI 观察源帧或视觉验收才能继续。未观察的画面如实记未验证；用户另有明确确认条件时单独遵守。**
 
 ## 1. 审计输入（只给这些，不给别的）
 
@@ -53,7 +53,7 @@ Do not confuse character movement with camera movement. A locked camera may obse
 
 2A. Camera and Edit Intent — design versus compilation
 
-Review cast visibility against the Scene world state and each Shot/time range, not just Job cast union. Check that framing/occlusion actually explains why an actor is off-screen and that planned reveals, entries and exits are expressed at the correct time. An occupied bed shown empty or a door opened to reveal an absent required actor is a concrete semantic defect. A global subject_definitions exclusion contradicting a later reveal is FIX; move temporal restrictions into timed descriptions. Do not force all actors into every shot. Use declared state and timeline text only; no AI image recognition of generated screenshots. Runtime grids are optional soft context, not a new director authority. Actual visual outcome remains unverified unless independently observed by the user.
+Review cast visibility against the Scene world state and each Job-local visibility_intervals projection (or planned_visibility_by_job in the audit packet), not just Job cast union. Empty frame_subjects is an intentional no-character interval; omission on a composition event inherits the Shot default. Check that framing/occlusion actually explains why an actor is off-screen and that planned reveals, entries and exits are expressed at the correct time. An occupied bed shown empty or a door opened to reveal an absent required actor is a concrete semantic defect. A global subject_definitions exclusion contradicting a later reveal is FIX; move temporal restrictions into timed descriptions. Do not force all actors into every shot. Use declared state and timeline text only; no AI image recognition of generated screenshots. Runtime grids are optional soft context, not a new director authority. Actual visual outcome remains unverified unless independently observed by the user.
 Review the actual Shot timeline independently of the Job/Segment windows. Ask what information, relationship, performance or rhythm would be lost if a shot were omitted or the previous view continued. Repetition may be deliberate; no shot counts, movement quotas or compulsory variety. Compare actual shot IDs and timed events with exact prompt passages: viewpoint, framing, focal target, foreground/occlusion, trigger, path and final composition. Generic interchangeable design goes back to the plan; specific design flattened into a generic prompt goes back to compilation. Locate the concrete evidence and repair source. Faithful compilation of weak design is not proof of good directing. Separate lost requirements or semantic contradictions (G2/G3 FIX/BLOCK) from optional artistic advice.
 
 3. Character Spatial Consistency
