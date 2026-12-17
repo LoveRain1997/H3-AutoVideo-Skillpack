@@ -13,7 +13,7 @@
 
 > **流程完整性与执行授权是两件事（强制）。** 用户说“全自动 / 无人值守 / 不要打断 / 直接做完”只改变交互方式：AI 不再逐步等确认，必须自己完成高影响决策并把假设写进交接记录；它**不改变阶段必要性**。故事种子、一句话创意、人物素材或不完整剧情仍必须先走 `story-developer`，不得因授权跳过故事开发。**全自动的含义是 AI 把完整流程跑完，不是 AI 自行删除流程。**
 
-> **最高质量原则：H3 提示词的 AI 级自检是交付的一部分，不是可选建议。** 任何 H3 提示词在标 FINAL、交付或进入 build/run 前，必须完成 G1 写作前设计检查、G2 每批独立审计、G3 全片一致性审计，并把回执写入 `task/prompt-audit.md`。G1/G2/G3 未执行、部分执行、无法验证或用户明确跳过，必须分别写 `NOT_RUN` / `PARTIAL` / `UNVERIFIED` / `WAIVED`，不得写成 `PASS`；`BLOCK` / `FIX` 必须回主窗口修复并重跑受影响批次，未解决不得声明提示词最终。`DANCE_PROMPT_COMPLIANCE_AUDIT.md` 的 A 组是结构自检、B 组是评审项，不能替代 G1/G2/G3。方法见 `core/quality/director-sovereignty.md`、`core/quality/h3-prompt-integrity.md`、`core/quality/prompt-self-audit.md`。
+> **最高质量原则：H3 提示词的 AI 级自检是交付的一部分，不是可选建议。** 任何 H3 提示词在标 FINAL、交付或进入 build/run 前，必须完成 G1 写作前设计检查、G2 每批语义审计、G3 全片一致性审计，并把回执写入 `task/prompt-audit.md`。G1/G2/G3 未执行、部分执行、无法验证或用户明确跳过，必须分别写 `NOT_RUN` / `PARTIAL` / `UNVERIFIED` / `WAIVED`，不得写成 `PASS`；`BLOCK` / `FIX` 必须回主窗口修复并重跑受影响批次，未解决不得声明提示词最终。`DANCE_PROMPT_COMPLIANCE_AUDIT.md` 的 A 组是结构自检、B 组是评审项，不能替代 G1/G2/G3。方法见 `core/quality/director-sovereignty.md`、`core/quality/h3-prompt-integrity.md`、`core/quality/prompt-self-audit.md`。
 
 **用户环境（任何宿主，普通 Skill 独立可用）**：首次调用先 `python scripts/h3av.py status || python scripts/h3av.py init`；用户个人知识只读登记（`h3av.py knowledge register/search/verify`）在仓库外的 `~/.h3-autovideo`，官方 Skill 更新绝不覆盖。宿主的生命周期 Hook 只是可选自动化，见 `references/HOST_ADAPTERS.md`。Tela 环境采用非阻塞状态机：设计阶段不因缺模型停工，只在真正生成前阻断（见 `TELA_SETUP_GUIDE.md §9`）。
 
@@ -114,7 +114,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
 | 合同自检（写提示词前必过） | `python scripts/h3av.py check --project <项目根> --stage design`（结构门，不判艺术） | 三态报告里 `CONTRACT_PASS` 才写提示词；缺 `dance-composition.json` / `storyboard.json`、storyboard 的 `shots` 为空时直接 BLOCKED；单镜头的艺术选择由导演与独立评审判断。ERROR 交 AI 修正后重跑，不替代创作 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | 按 `task/build-config.json` 的 `scenes.prompt_file` 落盘：dance `prompts/segNN.md`、drama `prompts/jobNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
-| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 默认当前 AI 实际自审，已有独立会话可增强复核） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
 | 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳。门禁另认 `task/reviews/receipt.json`（或 `skip.json`），prose 不是 receipt |
 | 阶段门禁（合同+格式+G1/G2/G3 回执） | `python scripts/h3av.py check --project <项目根> --stage prompts` | 工具输出直接返回（每条 ERROR 带 Path/Reason/Action）；唯一持久化记录 `task/gate-status.json`；不手写 `prompt_audit.json`。`task/prompt-audit.md` 缺失、G1/G2/G3 未完成或仍有未解决 BLOCK/FIX 时不得 PASS |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
@@ -145,7 +145,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 导演规划 | `skills/drama-director/SKILL.md`（执行卡及适用原文章节）+ `schemas/drama-plan-v2.schema.json` | `task/drama/drama-plan.json`（v2） |
 | 独立评审（一轮建议） | `core/schemas/review-report.schema.json` | review-report/v2；只提建议，不写 approved 门，不阻断 |
 | H3 编译 | `skills/h3-multimodal-prompt/references/drama.md` §9 | 逐 Job H3 提示词；可自由读取计划与上下文，无批准前置 |
-| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 由独立审计 AI） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 默认当前 AI 实际自审，已有独立会话可增强复核） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
 | 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词+G1/G2/G3 回执写完） | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；`task/prompt-audit.md` 缺失或 G1/G2/G3 非 PASS 不得通过；N_* 与 NOTE 交 AI 判断 |
 
 短剧只接受当前 `task/drama/drama-plan.json` 及对应 Schema；不再迁移旧计划或继承旧批准。拉片研究原文保留在 `research-archive/drama-lapian-research/`（按需参考，不是流程步骤）。
@@ -191,7 +191,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 
 ## 五、脚本核不了的，靠制度
 
-脚本只能核哈希与结构，证明不了 G2/G3 真由另一个会话审过：所以 G1 由主窗口判定，G2/G3 必须交给独立审计 AI，自审不得写成独立审计。其余“说过=做过”的规则都由门禁与回归测试执行，跳过时工具会直接给出 Path / Reason / Action。
+脚本只能核哈希与结构，证明不了 G2/G3 真由另一个会话审过：所以 G1 由主窗口判定，G2/G3 默认当前 AI 实际自审；已有宿主独立能力才按需使用，自审不得冒充独立审计。禁止为此寻找其他 AI、CLI 或凭据。其余“说过=做过”的规则都由门禁与回归测试执行，跳过时工具会直接给出 Path / Reason / Action。
 
 ## 五·补、规则-执行对照表（每条规则配它的强制层）
 
@@ -205,7 +205,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 台词只能写在 `<d>[语言]...</d>` 内，禁裸引号（ref-en.txt §5.4/§6） | 机检 `E_DIALOGUE_NOT_IN_D` |
 | 发声源必须用稳定 `(Sx)` 说话人 ID（ref-en.txt §5.4） | 机检 `E_SPEAKER_ID_MISSING` |
 | 跨 Job 逐字重复 ≥15 词句块 = 盖章缺陷；创作内容逐段手写（ref-en.txt §5.2 + 2026-12-14 翻车） | 机检 `E_TEMPLATE_STAMP` |
-| 提示词审核：使用已有 G1/G2/G3 的实际审核证据、当前提示词集合哈希和阶段来源；不要求自填 DONE 台账。未执行不得写 PASS（`prompt-self-audit.md` §4.1） | `check_deliverables.py` 与 `reading_receipt.py`。语义判断由真实独立审核完成 |
+| 提示词审核：使用已有 G1/G2/G3 的实际审核证据、当前提示词集合哈希和阶段来源；不要求自填 DONE 台账。未执行不得写 PASS（`prompt-self-audit.md` §4.1） | `check_deliverables.py` 与 `reading_receipt.py`。语义判断由实际执行审查的当前 AI 或已有独立审查者完成 |
 | 权威参考文档必须全量读、读完用规范清单回扫产物（2026-12-14 翻车：截断读取漏 §3/§5 规则） | 制度：声明"按规范"前必须能引用该规范收尾章节；无机检，靠本表提醒 |
 | 独立审计的核查依据必须是权威规范本体，不得用主窗口自产清单（2026-12-14 翻车） | 制度：审计回执须写明依据的规范文件路径 |
 | 含人物参考图入库前必查画风与人脸完整性；不可作主体来源的降级为分镜板并显式弃用其人物特征（2026-12-14 翻车：白脸污染） | 制度：视觉核查提问清单；画面毒源靠出片验证兜底 |

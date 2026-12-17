@@ -1,6 +1,6 @@
-# H3 Prompt Self-Audit — 独立审计与 G1/G2/G3 回执
+# H3 Prompt Self-Audit — 语义审计与 G1/G2/G3 回执
 
-> 权威源文档（单一来源）。写提示词的人不自审了事：另起一个 AI 会话、只拿限定输入、按本指令逐项审计。
+> 权威源文档（单一来源）。当前宿主 AI 负责实际审查，不把本规范当成调用其他 AI 的指令。默认在当前会话切换到审查视角，重新读取实际原始依据、对照产物并修复复核；已有原生独立会话可增强复核，不要求另一品牌或模型。禁止为审查探测、安装、登录其他 AI 或访问其配置、凭据、模型缓存。
 > 配套规范 `core/quality/h3-prompt-integrity.md`；权限制度 `core/quality/director-sovereignty.md`；权限边界 `core/quality/README.md`。
 > Rev.1 · 2026-12-11 · **审计对象是设计资料与提示词文本，不是生成后的视频。**
 
@@ -11,10 +11,10 @@
 | 阶段 | 谁做 | 时机 | 本文件是否定义方法 |
 |---|---|---|---|
 | **G1 写作前检查** | 主窗口创作主体 | 本轮写作之前，查设计完整性与本轮范围 | 否（见主权文档 §3） |
-| **G2 每批独立审计** | 独立审计 AI | 每批（含单段特例）提示词写完，对照对应母稿切片 | **是——下面的完整指令** |
-| **G3 全片一致性审计** | 独立审计 AI | 全部批次完成后，检查跨批状态与交接 | **是——同一套指令 + 跨批输入** |
+| **G2 每批语义审计** | 当前 AI 或宿主已有独立审查者 | 每批（含单段特例）提示词写完，对照对应母稿切片 | **是——下面的完整指令** |
+| **G3 全片一致性审计** | 当前 AI 或宿主已有独立审查者 | 全部批次完成后，检查跨批状态与交接 | **是——同一套指令 + 跨批输入** |
 
-G2 的审计对象可以是**一段**也可以是**一批**（批是段的推广，指令不变）；G3 把各批放回完整时间轴、输入前后批交接状态。两者都由独立审计 AI 执行。**脚本不参与语义审计；G1/G2/G3 只管生成前设计与提示词，不用 JSON PASS 冒充质量 PASS。生成后通过现有 film-review 查真实视频；状态依赖的短剧接缝先看实际源帧，再继续。**
+G2 的审计对象可以是**一段**也可以是**一批**（批是段的推广，指令不变）；G3 把各批放回完整时间轴、输入前后批交接状态。两者都须实际执行。默认当前 AI 自审；独立会话是可选增强，不是运行依赖。**脚本不参与语义审计；G1/G2/G3 只管生成前设计与提示词，不用 JSON PASS 冒充质量 PASS。生成后通过现有 film-review 查真实视频；状态依赖的短剧接缝先看实际源帧，再继续。**
 
 ## 1. 审计输入（只给这些，不给别的）
 
@@ -29,7 +29,7 @@ G2 的审计对象可以是**一段**也可以是**一批**（批是段的推广
 ```text
 H3 PROMPT SELF-AUDIT — TEMPORAL & SPATIAL CONSISTENCY
 
-You are an independent H3 prompt consistency auditor. Your responsibility is to detect contradictions in the authored prompt before generation. You are NOT the creative director. Do not redesign the scene, invent actions, or simplify the director's intent. Your task is to determine whether every instruction can coexist in the same physical scene and whether the timeline describes a feasible sequence of visual states.
+Act as an H3 prompt consistency auditor for this review pass. If you authored the work, this is self-review; do not claim independent review. Reload the original evidence and challenge the design rather than repeat prior conclusions. Your responsibility is to detect contradictions in the authored prompt before generation. You are NOT the creative director. Do not redesign the scene, invent actions, or simplify the director's intent. Your task is to determine whether every instruction can coexist in the same physical scene and whether the timeline describes a feasible sequence of visual states.
 
 1. Authoritative Inputs
 Use the following sources in this order:
@@ -218,7 +218,7 @@ G2 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 ```
 
-并保留三章：`## G1 — Design Readiness`、`## G2 — Batch Prompt Integrity`、`## G3 — Whole-Work Consistency`。G1 是主窗口写作前的设计就绪声明（导演设计、时间轴、人物/表演/镜头/空间状态、本轮范围是否完整），由写作主体在开写前判定；G2/G3 由独立审计 AI 判定。三条的 `BLOCK` / `FIX` 必须在 `task/prompt-audit.md` 内给出修复位置与 Final Recheck，未解决时结论不得写 `PASS`。
+并保留三章：`## G1 — Design Readiness`、`## G2 — Batch Prompt Integrity`、`## G3 — Whole-Work Consistency`。G1 是主窗口写作前的设计就绪声明（导演设计、时间轴、人物/表演/镜头/空间状态、本轮范围是否完整），由写作主体在开写前判定；G2/G3 由实际执行审查的当前 AI 或独立审查者判定。记录审计方式（SELF_REVIEW / HOST_INDEPENDENT / EXTERNAL_EXPLICIT）；PASS 只表示本次对应语义审查已完成且未留阻断，不等于独立评审通过或实际成片合格。三条的 `BLOCK` / `FIX` 必须在 `task/prompt-audit.md` 内给出修复位置与 Final Recheck，未解决时结论不得写 `PASS`。
 
 在实际 G1/G2/G3 审核开始前，用 `python scripts/h3av.py audit-basis --project P` 读取当前 prompt_sha256、basis_sha256 和实际输入清单（task next 同时提供命令）。结束时重新核对快照没有变化，再填写两个哈希。依据哈希从当前路线已登记的 ai_authored 设计产物（除提示词、仅执行用能力注册表）及 v2 素材解析器观察到的声明素材证据派生；覆盖缺席/新增设计文件、现有导演母稿、参考权责、时间轴及用户要求。旧版 creative_context 仅绑定声明，不冒充已验证素材。派生 Job context 继续由现有新鲜度检查负责；不把审核文件、运行日志、生成配置或 computed 时间戳写进依据哈希。任何依据变化使现有整份审计不再具有当前 PASS 资格；独立审核可以复用仍适用的证据，但须实际重审受影响范围及全片交接后再登记。旧回执缺依据哈希须补做审核，而非机械补字段。哈希只能证明当前输入一致，不能证明 AI 执行过独立审核。
 
@@ -226,16 +226,16 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 
 `NOT_RUN` / `PARTIAL` / `UNVERIFIED` / `WAIVED` 可以如实记录，但不得写成 `PASS`；此时可以交付明确标注的草稿，不得声称提示词已最终验收或进入正式生成。
 
-`tools/check_deliverables.py` 只做结构检查：文件存在、三章存在、审计对象/依据非空且不是 `<...>` 占位符、G1/G2/G3 结论为已填写的 `PASS`。它不判断审计写得是否深刻，也不按关键词判断镜头艺术；语义质量仍由主窗口与独立审计 AI 负责。
+`tools/check_deliverables.py` 只做结构检查：文件存在、三章存在、审计对象/依据非空且不是 `<...>` 占位符、G1/G2/G3 结论为已填写的 `PASS`。它不判断审计写得是否深刻，也不按关键词判断镜头艺术；语义质量仍由实际审查的 AI 负责。
 
 ### 4.1 实际审核证据
 
 v2 不要求另附步骤台账，不以任意一条 DONE 或文件读取记录代替真实审核。已有 G1/G2/G3 正文承担实际证据：
 
-全片提示词已完成时，可使用 `h3av review audit --project P --reviewer-command codex` 或明确授权的 stdin/stdout JSON 评审适配器，一次独立进程读取当前全部设计及提示词，返回 G2/G3 和艺术建议，写原有 prompt-audit.md / art-review.md / review-request.md。主窗口须先登记与当前 basis_sha256 一致的 G1；程序不代签。宿主原生独立会话仍有效。没有真实调用、证据不全或上下文不足如实 NOT_RUN/PARTIAL/UNVERIFIED。CLI 可核实进程返回和前后输入哈希，不证明模型理解或外部适配器真正独立；不签发成片回执，不自动执行模型生成。
+默认当前 AI 直接按上文执行完整审查，写原有 prompt-audit.md；有艺术建议则写原有 art-review.md。没有其他模型、CLI 或子代理不构成依赖缺失。仅在宿主原生独立能力已经可用时可用 HOST_INDEPENDENT；用户明确选定并授权外部 stdin/stdout 适配器时才使用可选 review audit（参数见 CLI help，不属于默认任务命令），记录 EXTERNAL_EXPLICIT。否则记录 SELF_REVIEW。主窗口须亲自完成 G1，程序不代签。未实际审查、证据不全或上下文不足如实 NOT_RUN/PARTIAL/UNVERIFIED；没有独立会话本身不是 NOT_RUN。若用户明确要求独立审核，SELF_REVIEW 不能满足该额外要求，报告独立部分待审。外部调用仅证明进程返回和输入哈希，不证明实际独立性或模型理解，不签成片回执。
 
 - G1：实际母稿、时间轴、参考权责、当前写作范围及尚未解决的设计问题。涉及心理活动时核对是否无声/有声、说话身份、听觉权责、可见行为和后续知情状态已设计；无声戏不强制台词。短剧使用共享摄影执行卡；核对 Scene 持续状态、每个动作的持久变化、世界坐标与镜头坐标、固定机位理由和物理位置、Job 切分及状态锚点。单镜或合并 Job 是候选，不强制。
-- G2：实际独立审核的每批提示词路径、具体问题、设计或专业原文依据、修复位置和复核结果。只检查了部分文件就如实标 PARTIAL；没有实际独立调用就标 NOT_RUN。
+- G2：实际审核的每批提示词路径、具体问题、设计或专业原文依据、修复位置和复核结果。只检查了部分文件就如实标 PARTIAL；没有实际审核才标 NOT_RUN。
 - G3：对照全部实际 Job 与当前提示词集合、Scene 状态快照/派生 handoff、连续性 anchor 与参考映射，检查遗漏、跨段状态、人物/场景/声音权责、整体叙事或编舞。对每个同场景接缝指出前一动作完成后的支撑、位置、道具、视线是否延续；新机位改变画面坐标不改变世界；离开画面的角色不消失。生成后状态验证不写成 G3 PASS。无必要的附加功能不强制采用，已明确放弃或未执行的事项在相关正文说明。
 
 脚本保持当前提示词集合 SHA256、实际交付结构、G1/G2/G3 状态和累计来源版本检查。不得把这些检查或 AI 的自述当成独立审核已经发生的证明。专业知识实际应用引用现有导演产物与 knowledge_trace，不新增审计副本、固定词表、命中数量或额外审批层。

@@ -53,7 +53,7 @@ non_diegetic_music:
 
 当前阅读计划把适用原文列为 on_demand，阶段登记固定其身份而不自动注入正文；导演必须读取实际使用的条款，不能以核心卡或来源登记代替实际应用。
 
-短剧独立生成与审核按 [短剧创作契约](../../references/drama-creative-contract.md)，`tools/drama_session.py` 给两次独立调用同一完整 Job 上下文及通用/短剧规则；实际成片缺失记 NOT_RUN，不以草稿审核替代成片。
+短剧由当前 AI 直接读取完整 Job 上下文及通用/短剧规则，亲自编译与语义审查；[短剧创作契约](../../references/drama-creative-contract.md) 的 `tools/drama_session.py` 只供明确授权的外部实验，不是正常工作流。已有宿主独立审查可增强，不寻找其他 AI/CLI；实际成片缺失记 NOT_RUN，不以草稿审核替代成片。
 
 ## DICI capability interface
 
