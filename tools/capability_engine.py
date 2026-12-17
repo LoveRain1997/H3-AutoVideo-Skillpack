@@ -842,6 +842,63 @@ def _cmd_audit(args) -> int:
     return 0
 
 
+def decision_context_view(result, args):
+    """Read-only presentation of the same full discovery/resolution facts.
+
+    No new decision state, candidate selection, or verification semantics.
+    """
+    root = Path(args.project).resolve()
+    prefix = f'"{sys.executable}" "{ROOT / "scripts/h3av.py"}" capability --catalog "{Path(args.catalog).resolve()}" context --project "{root}"'
+    if args.platform_report:
+        prefix += f' --platform-report "{Path(args.platform_report).resolve()}"'
+    jid = result.get("job_id")
+    if jid is not None:
+        prefix += f' --job "{jid}"'
+    section = args.section
+    base = {k: result[k] for k in ("view", "engine", "mode", "discovery_sha256", "required_axes", "platform_evidence") if k in result}
+    if jid is None:
+        if section:
+            raise ValueError("--section requires --job")
+        head = {**base, "job_ids": [row["job_id"] for row in result["jobs"]],
+                "job_query": prefix + ' --job "<JOB>"',
+                "blocker_count": len(result["project_blockers"]),
+                "next": result["next"]}
+    else:
+        job = result["job"]
+        review = job["strategy_review"]
+        head = {**base, "job_id": jid, "expected": job["expected"],
+                "required_comparisons": review["required_comparisons"],
+                "section_queries": {name: prefix + " --section " + name for name in
+                                    ("model", "sampling", "conditions", "requests")},
+                "next": result["next"]}
+        if section:
+            selected = {
+                "model": {"models": review["models"], "other_models": review["other_models"],
+                          "model_binding_errors": job["model_binding_errors"],
+                          "selected_model": job.get("model")},
+                "sampling": {"sampling": review["sampling"], "shared_controls": review["shared_controls"],
+                             "effective_parameters": job["effective_parameters"]},
+                "conditions": {k: job[k] for k in ("workflow", "route_mode", "execution_conditions",
+                              "continuity_review", "lora_review", "audio_file", "ref_files",
+                              "render_strategy", "window_plan_request", "runtime_requirements")},
+                "requests": {k: result[k] for k in ("requests", "resolution", "request_scopes",
+                             "project_blockers", "resolution_warnings")},
+            }[section]
+            result = {**base, "job_id": jid, "section": section,
+                      "questions": review["questions"], "knowledge": review["knowledge"],
+                      "limits": review["limits"], "platform_snapshot": result["platform_snapshot"],
+                      **selected}
+    return head, result
+
+
+def _emit_decision_context(head, result):
+    # First member is complete even if a tool cuts the following large body.
+    # Keep legacy top-level keys for full queries.
+    front = json.dumps(head, ensure_ascii=False)
+    body = json.dumps(result, ensure_ascii=False, indent=2)
+    print('{\n  "agent_head": ' + front + ',\n' + body[2:])
+
+
 def _cmd_context(args) -> int:
     """Resolve the entire project, then present either its Job index or one Job."""
     import capability_decision as cd
@@ -927,7 +984,8 @@ def _cmd_context(args) -> int:
                           next="Compare all required IDs and assess other routes if the design requires a change; "
                                "inspect the full discovery for any omitted profile details. "
                                "Do not copy expected values before making the actual decision.")
-        print(json.dumps(result, ensure_ascii=False))
+        head, result = decision_context_view(result, args)
+        _emit_decision_context(head, result)
         return 0
     except Exception as exc:
         print(json.dumps({"error": str(exc),
@@ -1005,6 +1063,8 @@ def main(argv: list[str] | None = None) -> int:
     context.add_argument("--project", required=True)
     context.add_argument("--job", help="Actual Job ID; omit for the whole project's compact index")
     context.add_argument("--platform-report")
+    context.add_argument("--section", choices=("model", "sampling", "conditions", "requests"),
+                         help="read one Job decision domain; uses the same full discovery and resolution")
     context.set_defaults(func=_cmd_context)
     discovery = sub.add_parser("discover", help="inspect per-Job actual workflow/model/sampling candidates")
     discovery.add_argument("--project", required=True)
