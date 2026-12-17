@@ -221,7 +221,7 @@
     },
     "reference_assist": {
       "type": "object",
-      "description": "参考增强（AI→脚本的明确指令）。enabled=true 时脚本按解析出的段级参考清单注入固定参考说明——只描述参考关系（谁是谁的什么参考、保留什么、禁止迁移什么），不改写剧情/动作/运镜；enabled=false 或缺省时不动提示词，已显式声明的主参考照常使用。",
+      "description": "旧版参考说明开关，兼容保留；无论 enabled，按现有参考合同解析实际槽位，不向 H3 正文追加固定说明。",
       "additionalProperties": false,
       "properties": {
         "enabled": {
@@ -235,7 +235,7 @@
     },
     "shot_execution": {
       "type": "object",
-      "description": "镜头执行方式（镜头设计，不是参考图模式），默认 normal=正常分镜（可切镜）。single_take=一镜到底，只约束本 Job 内不切镜，不把多个独立 Job 宣称为一条连续长镜头；仅 ComfyUI 支持，Tela 工程声明即构建失败。这里是工程默认值；只在某个 Job 上启用时，写到 scenes.overrides.<段 id>.shot_execution，不允许写在 defaults / derive / when（一镜到底是逐 Job 的设计决定）。",
+      "description": "镜头执行方式，normal=正常分镜；single_take=本 Job 连续镜头，具体时长及能力由实际引擎/工作流校验，导演自行编写正文。工程默认值可通过 scenes.overrides.<段 id>.shot_execution 覆盖。",
       "additionalProperties": false,
       "properties": {
         "mode": {

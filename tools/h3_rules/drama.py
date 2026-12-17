@@ -7,25 +7,13 @@ How it runs: **build.py does not call this file directly.** The chain is
 build.py → tools/final_format.py → (drama plan present) → this module. A zero exit
 lets final_format record "h3-drama OK"; a non-zero exit is what can fail the gate.
 
-Authority split (do not blur it):
-  E_*  file-decidable facts only — field family / section order, shot syntax,
-       shot count vs shot_refs, required sound fields, planning residue. These gate.
-  N_*  deterministic cross-checks — a line was not verbatim, a declared anchor
-       string was not repeated, a count/budget was exceeded, an id is unbound.
-       They never gate, and **a note is not a repair order**.
-
-The script does NOT judge natural-language semantics: face readability, lip
-closure, off-screen space, device audibility, art realisation, continuity
-"feel", vague numeric wording. Paraphrase makes keyword/phrase detection
-neither a pass nor a fail; those questions belong to the independent review
-and to rendered output. Exact/anchor matching only proves a declared string
-was copied, not that the performance works.
-
-  1  spoken line / invented line mismatch                       [note]
-  5  dialogue / overall_soundscape / non_diegetic_music fields  [format]
-  6  voice tags beyond declared speakers                        [note]
-  7  handoff anchor text not found in opening/closing           [note]
-  8  planning residue (design ids only)                         [format]
+Authority split:
+  E_*  file-decidable facts only — field family/order, shot syntax/count,
+       required sound fields and declared spoken-line/tag binding.
+  N_*  factual advisory signals; not repair orders.
+Natural-language performance, sound identity, opening/closing state, repeated
+descriptions and creative decisions belong to AI semantic review and rendered
+output. No fixed prose or exact handoff-anchor repetition is required.
 
 Exit 0 = pass, 1 = errors, 2 = usage/data error.
 """
