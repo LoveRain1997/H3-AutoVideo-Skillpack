@@ -1777,7 +1777,7 @@
             },
             "review_source": {
               "type": "boolean",
-              "description": "依赖实际上一段时默认 true；仅用户已接受错误传播风险才可关闭。"
+              "description": "旧工程兼容字段；不再作为视觉审核门禁。实际源视频、截帧与绑定仍须通过技术检查。"
             }
           }
         }

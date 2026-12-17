@@ -131,10 +131,8 @@ def state_errors(scene):
             fail(where, "E_CONTINUITY_CAMERA: old full-frame pin/guide cannot assert a new camera angle")
         if method == "target_keyframe" and not anchor.get("reference_id"):
             fail(where, "E_CONTINUITY_ANCHOR_ID: target keyframe requires resolved asset ID")
-        if anchor.get("review_source") is False and method in ("runtime_ref", "native_start", "addguide") and not anchor.get("user_accepted_risk"):
-            fail(where, "E_CONTINUITY_TRADEOFF: disabling dependent-source review requires user acceptance")
-        if method == "text_only" and not anchor.get("user_accepted_risk"):
-            fail(where, "E_CONTINUITY_TRADEOFF: text-only needs actual user acceptance of drift risk")
+        if method == "text_only" and mode == "same_shot_continuation" and not anchor.get("user_accepted_risk"):
+            fail(where, "E_CONTINUITY_TRADEOFF: text-only same-shot continuation needs actual user acceptance of drift risk")
         if mode == "same_shot_continuation" and prev["shot_refs"][-1] != job["shot_refs"][0]:
             fail(where, "E_CONTINUITY_SHOT: same-shot continuation does not share its boundary Shot")
         if mode in ("same_scene_new_angle", "reaction_shot") and prev["shot_refs"][-1] == job["shot_refs"][0]:
@@ -162,7 +160,8 @@ def seam_requirements(plan):
                                      "mode": job["continuity_mode"],
                                      "shot_refs": job["shot_refs"],
                                      "anchor": job.get("continuity_anchor") or {},
-                                     "source_review_required": (job.get("continuity_anchor") or {}).get("method") in ("runtime_ref", "native_start", "addguide") and (job.get("continuity_anchor") or {}).get("review_source", True)}
+                                     "source_review_required": False,
+                                     "visual_verification": "not_run"}
     return out
 
 
@@ -183,24 +182,26 @@ def binding_errors(requirement, scene, references, frames, engine, *, compiled=F
     method = anchor.get("method")
     source = requirement["source_job"]
     changed_camera = requirement["mode"] != "same_shot_continuation"
-    if method == "text_only" and anchor.get("user_accepted_risk"):
+    if method == "text_only" and (changed_camera or anchor.get("user_accepted_risk")):
         return []
     if method == "addguide":
         valid = engine == "comfyui" and scene.get("addguide") is True and str(scene.get("video_ref") or "").replace(chr(92), "/") == f"segments/{source}.mp4"
         return [] if valid else ["AddGuide requires selected CF Job and actual preceding video; wiring checked separately"]
     if method in ("runtime_ref", "native_start"):
         rows = [e for e in references if e.get("type") == "generated_video_frame" and e.get("source_job") == source
-                and e.get("required") is True and "body_pose" in (e.get("authority") or [])
+                and e.get("required") is True and (e.get("authority") or [])
                 and (not changed_camera or not e.get("inherit_camera")) and e.get("input_slot")]
         if method == "native_start":
             rows = [e for e in rows if e.get("pin_start") is True and e.get("inherit_camera") is True
+                    and "body_pose" in (e.get("authority") or [])
                     and (e.get("capture") or {}).get("mode") == "end"]
             if engine != "tela":
                 return ["runtime native_start currently supports Tela Ref2VA pins only"]
         else:
-            rows = [e for e in rows if not e.get("pin_start")]
+            rows = [e for e in rows if not e.get("pin_start")
+                    and ((e.get("capture") or {}).get("mode") != "timeline_grid" or not e.get("inherit_camera"))]
         if not rows:
-            return [f"{method} requires resolved required body-pose frame from preceding Job {source}"]
+            return [f"{method} requires resolved required state-reference input from preceding Job {source}"]
         if compiled:
             rows = [e for e in rows if e.get("file") in (scene.get("ref_files") or [])]
             if not rows:

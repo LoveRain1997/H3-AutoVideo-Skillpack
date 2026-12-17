@@ -46,6 +46,16 @@ class TestDramaState(unittest.TestCase):
         self.assertTrue(ds.binding_errors(req, {}, [ref], [], "tela", compiled=True))
         self.assertTrue(ds.binding_errors(req, scene, [{**ref, "inherit_camera": True}], [], "tela"))
 
+    def test_visual_review_is_not_execution_dependency(self):
+        req = ds.seam_requirements(self.plan)["S02"]
+        self.assertFalse(req["source_review_required"])
+        self.assertEqual(req["visual_verification"], "not_run")
+        grid = {"type": "generated_video_frame", "source_job": "S01", "required": True,
+                "authority": ["scene_layout"], "input_slot": "ref_image_0",
+                "file": "runtime_refs/grid.png", "capture": {"mode": "timeline_grid", "points": [0.2, 1.0]}}
+        self.assertEqual(ds.binding_errors(req, {"ref_files": [grid["file"]]}, [grid], [], "tela", compiled=True), [])
+        self.assertTrue(ds.binding_errors(req, {}, [{**grid, "pin_start": True}], [], "tela"))
+
     def test_native_pins_actual_input(self):
         req = ds.seam_requirements(self.plan)["S03"]
         req["anchor"]["method"] = "native_start"

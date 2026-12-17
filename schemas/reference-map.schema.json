@@ -405,7 +405,7 @@
           },
           "runtime_refs": {
             "type": "array",
-            "description": "运行期显式截帧：从更早段的生成视频截 start / end / seconds，作为本段普通 Picture 参考。只声明槽位与来源，构建期不要求图片已存在；Runner 运行时截图注入。它不携带 latent，也不等于自动末帧链。",
+            "description": "由导演按源 Job 时间轴选择截图，运行期 Python/FFmpeg 合成普通软参考，不需要 AI 识图。timeline_grid 最多9个有意义的时间点，单张图、单输入槽。",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -435,18 +435,72 @@
                       "enum": [
                         "start",
                         "end",
-                        "seconds"
+                        "seconds",
+                        "timeline_grid"
                       ]
                     },
                     "seconds": {
                       "type": "number",
                       "minimum": 0
+                    },
+                    "points": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 9,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "description": "源 Job 本地秒数，严格升序，必须落在源计划时长内；按从左到右、从上到下的顺序拼图。"
                     }
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "mode": {
+                            "const": "timeline_grid"
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "points"
+                        ],
+                        "not": {
+                          "required": [
+                            "seconds"
+                          ]
+                        }
+                      },
+                      "else": {
+                        "not": {
+                          "required": [
+                            "points"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "mode": {
+                            "const": "seconds"
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "seconds"
+                        ]
+                      }
+                    }
+                  ]
                 },
                 "authority": {
                   "type": "array",
-                  "description": "这张图只负责哪些维度；提示词必须按同一权责写",
+                  "description": "普通截图仅声明补充参考用途，不授予覆盖导演计划、角色身份、镜头构图或锁定下一段的权力。",
                   "items": {
                     "enum": [
                       "body_pose",
@@ -481,7 +535,32 @@
                   "default": false,
                   "description": "仅同一摄影镜头的 Tela Ref2VA，显式将上一段实际末帧钉在本段第0帧。需要 required=true、capture=end、inherit_camera=true；普通 runtime_ref 不默认升格。"
                 }
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "capture": {
+                        "properties": {
+                          "mode": {
+                            "const": "timeline_grid"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "pin_start": {
+                        "const": false
+                      },
+                      "inherit_camera": {
+                        "const": false
+                      }
+                    }
+                  }
+                }
+              ]
             }
           }
         }

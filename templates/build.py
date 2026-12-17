@@ -30,6 +30,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -1756,12 +1757,32 @@ def _runtime_ref_entries(declared, scenes: list, idx: int, sid: str,
             continue
         cap = spec.get("capture") if isinstance(spec.get("capture"), dict) else {}
         mode = str(cap.get("mode") or "end")
-        if mode not in ("start", "end", "seconds"):
-            errs.append(f"段 {sid}: runtime_refs[{n}].capture.mode 只能是 start / end / seconds")
+        if mode not in ("start", "end", "seconds", "timeline_grid"):
+            errs.append(f"段 {sid}: runtime_refs[{n}].capture.mode 只能是 start / end / seconds / timeline_grid")
             continue
         at = cap.get("seconds")
         if mode == "seconds" and (isinstance(at, bool) or not isinstance(at, (int, float)) or at < 0):
             errs.append(f"段 {sid}: runtime_refs[{n}].capture.seconds 必须是非负秒数")
+            continue
+        points = cap.get("points")
+        if mode == "timeline_grid":
+            duration = scenes[order.index(src)].get("seconds")
+            if (not isinstance(points, list) or not 1 <= len(points) <= 9
+                    or any(isinstance(v, bool) or not isinstance(v, (int, float))
+                           or not math.isfinite(v) or v < 0 for v in points)
+                    or any(b <= a for a, b in zip(points, points[1:]))
+                    or not isinstance(duration, (int, float)) or not math.isfinite(duration)
+                    or any(v >= duration for v in points)):
+                errs.append(f"段 {sid}: timeline_grid 需要1–9个严格升序的源 Job 本地秒数，范围 [0,{duration})")
+                continue
+            if "seconds" in cap or spec.get("pin_start") or spec.get("inherit_camera"):
+                errs.append(f"段 {sid}: timeline_grid 只能普通软参考，禁止 pin_start、继承机位或混用 seconds")
+                continue
+            if any(e["capture"]["mode"] == "timeline_grid" for e in out):
+                errs.append(f"段 {sid}: 每个目标段最多一张时间轴参考拼图（最多9格）")
+                continue
+        elif points is not None:
+            errs.append(f"段 {sid}: capture.points 仅用于 timeline_grid")
             continue
         explicit_label = str(spec.get("picture_label") or "").strip()
         label = explicit_label or f"<Picture runtime_{src}_{n + 1}>"
@@ -1779,13 +1800,18 @@ def _runtime_ref_entries(declared, scenes: list, idx: int, sid: str,
             "type": typ,
             "status": "pending",
             "source_job": src,
-            "capture": {"mode": mode, **({"seconds": at} if mode == "seconds" else {})},
+            "capture": {"mode": mode, **({"seconds": at} if mode == "seconds" else {}),
+                        **({"points": points} if mode == "timeline_grid" else {})},
             "authority": list(spec.get("authority") or []),
             "inherit_camera": bool(spec.get("inherit_camera", False)),
             "required": bool(spec.get("required", True)),
             "pin_start": bool(spec.get("pin_start", False)),
             "_runtime_input_slot": input_slot_fn(len(out)),
         })
+    capture_count = sum(len(e["capture"]["points"]) if e["capture"]["mode"] == "timeline_grid"
+                        else 1 for e in out)
+    if capture_count > 9:
+        errs.append(f"段 {sid}: 运行时截图总数 {capture_count} 超过9；缩减为有意义的时间点")
     return out, errs
 
 
@@ -2122,14 +2148,24 @@ def _assist_block(entries: list[dict]) -> str:
         level = "partially_preserved" if e.get("forbid") else "fully_preserved"
         detail = "Preserve: " + "；".join(e["preserve"]) + "." if e.get("preserve") else ""
         if e.get("type") in RUNTIME_REF_TYPES:
-            detail = "Preserve only declared state: " + ", ".join(e.get("authority") or []) + "."
-            detail += " Camera and framing inherited only when explicitly authorized." if e.get("inherit_camera") else " Do not inherit camera or framing."
+            if not e.get("pin_start"):
+                level = "weak_reference"
+                detail = "Supplemental visual context only for: " + ", ".join(e.get("authority") or []) + ". "
+                detail += "The target scene and timed action follow the director's plan, not the source image."
+                if (e.get("capture") or {}).get("mode") == "timeline_grid":
+                    detail += (" Panels show earlier source moments in row-major time order, "
+                               "not simultaneous copies of people or a target shot timeline. "
+                               "Use ordinary single-frame video composition; no grid output or pose/camera lock.")
+                elif not e.get("inherit_camera"):
+                    detail += " Camera and framing follow the new shot."
+            else:
+                detail = "Explicit native opening-frame condition; current same-shot continuity only."
         forbid = " Do not transfer: " + "；".join(e["forbid"]) + "." if e.get("forbid") else ""
         lines.append(f"{e['picture_label']}: {level} - {detail}{forbid}".strip())
     lines += ["", "The current segment's choreography, performance, story progression and camera",
               "direction follow the approved creative plan. These references define appearance",
-              "and environment according to their declared authority. Explicit state references",
-              "may preserve current poses and prop states; no reference introduces new characters or unplanned events.",
+              "and environment according to their declared authority. Ordinary runtime screenshots",
+              "are supplemental context; the target Shot's cast, motion and camera follow its own timeline.",
               REF_MARK_END]
     return "\n".join(lines)
 
@@ -2589,6 +2625,15 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                 sc["pins"] = pins
                 notes.append(f"段 {sid}: native_keyframe 已编译成 Tela pins={pins}")
 
+        grids = [e for e in entries if (e.get("capture") or {}).get("mode") == "timeline_grid"]
+        if grids and sc.get("pins"):
+            ordered = list(sc.get("ref_assets") or []) + list(sc.get("ref_files") or [])
+            pin_values = str(sc["pins"]).split(",")
+            if len(pin_values) != len(ordered) or any(
+                    e["file"] not in ordered or pin_values[ordered.index(e["file"])].strip().lower() != "none" for e in grids):
+                raise BuildError(f"段 {sid}: timeline_grid 在实际 pins 中必须为 none")
+        if grids and any(e["file"] in (sc.get("first_frame"), sc.get("last_frame")) for e in grids):
+            raise BuildError(f"段 {sid}: timeline_grid 不得绑定原生首尾帧")
         if sid in seam_requirements:
             issues = seam_module.binding_errors(seam_requirements[sid], sc, entries,
                                                 frames_by_seg.get(sid) or [], engine_name, compiled=True)

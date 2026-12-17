@@ -732,6 +732,45 @@ def cmd_test(a) -> int:
 
             # Exercise actual transport serialization without starting Tela or loading a model.
             runner = runpy.run_path(str(REPO / "runner/run_all.py"))
+            # Exercise the actual build/runner timeline-grid contract. No vision model.
+            build_ns = runpy.run_path(str(REPO / "templates/build.py"))
+            runtime_entries = build_ns["_runtime_ref_entries"]
+            scenes = [{"id": "S01", "seconds": 3.0}, {"id": "S02", "seconds": 3.0}]
+            spec = {"source_job": "S01", "capture": {"mode": "timeline_grid", "points": [0.2, 1.0, 2.4]},
+                    "authority": ["scene_layout"], "required": True}
+            entries, errs = runtime_entries({"runtime_refs": [spec]}, scenes, 1, "S02", lambda i: f"ref_image_{i}")
+            if errs or len(entries) != 1 or entries[0]["capture"]["points"] != [0.2, 1.0, 2.4]:
+                raise RuntimeError("timeline grid did not preserve one slot and planned times")
+            for bad in ([0, 0], [1, 0], [3], [i / 10 for i in range(10)]):
+                _, errs = runtime_entries({"runtime_refs": [{**spec, "capture": {"mode": "timeline_grid", "points": bad}}]},
+                                          scenes, 1, "S02", lambda i: f"ref_image_{i}")
+                if not errs:
+                    raise RuntimeError("timeline grid accepted invalid times")
+            _, errs = runtime_entries({"runtime_refs": [{**spec, "pin_start": True}]}, scenes, 1, "S02", lambda i: f"ref_image_{i}")
+            if not errs:
+                raise RuntimeError("timeline grid allowed native pin")
+            import drama_state
+            example = read_json(REPO / "examples/drama/drama-plan.example.json")
+            if any(req["source_review_required"] for req in drama_state.seam_requirements(example).values()):
+                raise RuntimeError("AI visual review still required before generation")
+            ff, probe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+            if ff and probe:
+                renderer = runner["render_timeline_grid"]
+                grid_video = scratch / "grid-source.mp4"
+                proc = subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i",
+                                       "testsrc2=size=160x90:rate=24", "-t", "3", "-c:v", "mpeg4",
+                                       "-threads", "1", str(grid_video)], capture_output=True, timeout=30)
+                if proc.returncode:
+                    raise RuntimeError("test video creation failed")
+                for n in (1, 4, 9):
+                    image = scratch / f"grid-{n}.png"
+                    renderer(grid_video, image, [i / 4 for i in range(n)], ff, probe)
+                    if not image.is_file():
+                        raise RuntimeError("timeline grid output missing")
+                print("OK timeline reference grid 1/4/9, real FFmpeg")
+            else:
+                print("NOT_RUN: real FFmpeg grid smoke (ffmpeg/ffprobe unavailable)")
+            print("OK timeline grid slots, time range, pin exclusion and no visual gate")
             tela_build = runner["tela_build"]
             for route in ("ref2va", "fl2va"):
                 graph = read_json(REPO / f"templates/tela/tela-video-{route}.json")

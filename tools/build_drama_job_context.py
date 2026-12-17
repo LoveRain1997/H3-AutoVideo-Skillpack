@@ -506,7 +506,18 @@ def main(argv: list[str] | None = None) -> int:
         "audience_state": scene.get("audience_state", {}),
         "characters_in_frame": frame_chars,
         "offscreen_characters": [cid for cid in involved if cid not in frame_chars],
-        "visibility_authority": "shot composition and visible action; world state includes off-screen actors, not additional Subjects",
+        "visibility_authority": "Job cast union is for identity binding, NOT per-shot presence. Keep Subject definitions stable; place all appearance/occlusion/reveal restrictions in timed Shot descriptions. A cut cannot remove a world-state actor. No image recognition required.",
+        "shot_visibility": [
+            {"shot_id": sh.get("shot_id"),
+             "job_local_range": [max(0, sh.get("scene_start", start) - start),
+                                 min(dur, sh.get("scene_end", end) - start)],
+             "declared_frame_subjects": (sh.get("composition") or {}).get("frame_subjects", []),
+             "subject_relationships": sh.get("subject_relationships", []),
+             "other_scene_actors": [cid for cid in involved
+                                   if cid not in (sh.get("composition") or {}).get("frame_subjects", [])],
+             "note": "Other actors are not absent from the world; check camera geometry and timed reveals against actor events. No inferred image visibility."}
+            for sh in shots
+        ],
         "character_states": states,
         "assets_in_frame": asset_refs,
         "beats": beats,

@@ -2,7 +2,7 @@
 
 > 2026-12-12 修订。舞蹈、短剧、动作迁移共用这一份规则。
 >
-> 一句话：**先决定这个接缝要继承什么，再决定用什么技术。关键帧/动作状态参考不是长镜头专属；只要不是彻底硬切到新场景，即使下一段换机位，也必须判断上一段结束时的身体状态要不要带过去。普通参考图、软关键帧、原生硬关键帧、真正连续长镜头是四种不同能力，不能互相冒充。**
+> 一句话：**先决定这个接缝要继承什么，再决定用什么技术。关键帧/动作状态参考不是长镜头专属；只要不是彻底硬切到新场景，即使下一段换机位，也必须判断哪些世界状态需要承接、哪些截图信息有帮助。普通参考图、软关键帧、原生硬关键帧、真正连续长镜头是四种不同能力，不能互相冒充。**
 
 ---
 
@@ -38,7 +38,22 @@
 
 ---
 
-## 3. 情况 A：普通连续性（默认设计状态关键帧承接）
+## 3. 情况 A：普通连续性（时间轴截图软参考，按需选择）
+
+导演在生成前根据源 Job 的实际提示词时间轴选取有意义的时刻（如卧床可见、门开启、人物揭示、道具交接、动作收势），使用源 Job 本地秒数，严格升序，最多9个，不按均匀比例机械截图，不强制填满9格。参考需要时优先使用一个 timeline_grid：
+
+```json
+{
+  "source_job": "S01",
+  "source_type": "generated_video_frame",
+  "capture": {"mode": "timeline_grid", "points": [0.8, 3.4, 7.6, 11.2]},
+  "authority": ["body_pose", "prop_state", "scene_layout"],
+  "inherit_camera": false,
+  "required": true
+}
+```
+
+时间点必须位于源计划时长内，并在运行时核对实际视频时长。Python/FFmpeg 截图、按时间从左到右/从上到下拼成一张图（最多3×3，每格最长边512像素，保持比例），作为一个普通 Picture 槽直接传给生成模型。无需 AI 查看图片或识别人物；仅使用母稿、时间轴、原始素材声明、路径和技术事实。模型可能没有按提示词实现实际状态，故不声称截图内容已核实。宫格重复人物只是不同时间，不是多个角色；它不规定目标段动作时间、机位、可见性或硬首帧，不用于 pins。不得让截图覆盖导演计划。未做视觉审查不阻断生成，不写视觉 PASS。可选人工诊断与生成参考分离。现有 start/end/seconds 单帧兼容保留，明确的原生首帧/续接另行选择。
 
 适用：
 
@@ -49,7 +64,7 @@
 
 做法：
 
-1. **非彻底硬切默认设计状态关键帧承接。** 舞蹈、打斗、连续表演、刚坐下/刚拿起道具/刚推开门这类接缝，默认用上一段结束状态图或本段正式开场锚点；不能只继承场景。若有明确叙事时间跳跃、状态不需继承或真实技术限制，说明导演取舍，不虚构已绑定的关键帧。普通 Ref2VA 软参考与 Tela 原生首帧/首尾帧是并列候选，以真实模式兼容性、所需控制强度及引擎锁选择，不强制把软参考变成硬帧。
+1. **非彻底硬切先设计世界状态承接，按实际信息需求选软参考。** 舞蹈、打斗、连续表演、刚坐下/刚拿起道具/刚推开门这类接缝，可用有意义的时间轴参考拼图或本段正式开场锚点；不能只继承场景。若有明确叙事时间跳跃、状态不需继承或真实技术限制，说明导演取舍，不虚构已绑定的关键帧。普通 Ref2VA 软参考与 Tela 原生首帧/首尾帧是并列候选，以真实模式兼容性、所需控制强度及引擎锁选择，不强制把软参考变成硬帧。
 2. 需要继承时，从上一段视频选**有意义的状态帧**：动作结束姿态、支撑脚切换点、道具离手/入手点、转身到一半的峰值，而不是机械取 10%/30%。
 3. 用 `runtime_refs` 显式声明截帧：
    ```json
@@ -62,12 +77,12 @@
      "required": true
    }
    ```
-   `capture.mode` 支持 `start` / `end` / `seconds`。`end` 是“显式截取上一段最后一帧作为普通参考”，不是旧的自动末帧链。
+   `capture.mode` 支持 `start` / `end` / `seconds` / `timeline_grid`。`end` 是“显式截取上一段最后一帧作为普通参考”，不是旧的自动末帧链。
 4. 这张图与人物图、场景图一起，按普通 `<Picture N>` 送进 Ref2VA 或对应多参考模式，并在提示词里写清它只负责身体状态/道具状态，不继承机位、构图、光线。
 5. 不需要继承身体时，才回到“前部空间参考”：从上一段前部取不超过 2 张，说明只负责空间、陈设、光线、颜色关系。
 6. 段间关系用 `handoff_in` / `handoff_out` 与 `edit_relation` 写人物位置、视线、朝向、道具、情绪、声音状态。
 
-**边界**：普通参考图是软约束。它能提供视觉锚点，但不能保证 H3 精确复现支撑脚、手位或重心。需要硬锚定时，改用 FL2VA 首尾帧或原生时间码关键帧；如果引擎没有该能力，必须如实说明“只能软参考”，不能宣称硬控制。
+**边界**：普通参考图是软约束。它只是补充信息，不锁定目标段，也不能保证 H3 精确复现支撑脚、手位或重心。需要硬锚定时，改用 FL2VA 首尾帧或原生时间码关键帧；如果引擎没有该能力，必须如实说明“只能软参考”，不能宣称硬控制。
 
 禁止：
 
@@ -307,18 +322,18 @@ this segment's camera, framing, lens, light direction or composition.
 
 同一 Scene 的相邻连续 Job 必须有 `continuity_anchor: {method, reason}`。在锁定引擎内比较减少 Job、软状态参考、目标机位预演帧及原生条件；选择以下真实路线：
 
-- runtime_ref：reference-map.per_segment 中显式 required=true、body_pose 权责、source_job 为上一 Job。capture=end 或经导演判断的时间点；换机位 inherit_camera=false。DICI 要求 video.condition.runtime_ref。
+- runtime_ref：reference-map.per_segment 中显式 required=true、相关参考用途、source_job 为上一 Job。优先选择源提示词的 timeline_grid（1–9点），也保留单帧；inherit_camera=false，不锁定下一段。DICI 要求 video.condition.runtime_ref。
 - native_start：仅同一镜头、实际 Tela Ref2VA 原生 pins。runtime_refs 额外写 pin_start=true、capture=end、inherit_camera=true、required=true、authority 含 body_pose。DICI 要求 runtime_ref + timed_keyframe；构建器按实际图片槽编译 frame 0，Runner 将 pins 写进实际请求。不能把不同机位旧图钉到新镜头。硬钉帧不是 latent 连续；实际画质仍待验证。
 - target_keyframe：reference_id 为 reference-map 解析资产键（例如实际登记的 Picture label，重复 label 时带解析后后缀）；对应目标 Shot 的 time_position=0、reference_images 或 native_keyframe，不是普通定妆图。实际绑定到相应 ref_files 或 first_frame；DICI 选择对应 soft_reference / timed_keyframe / first_frame。
 - addguide：CF 真正同镜头且实际接线/时长符合原规则，DICI 必需 addguide_chain。
-- text_only：仅已明确接受软文字约束漂移风险时使用 user_accepted_risk=true + 真实理由，不覆盖用户硬需求。布尔值不等于真实用户确认。不会自动降级。
+- text_only：同场新角度、反应镜头可由导演直接选择并写明理由，不必逐段申请风险豁免；同一不中断镜头仅已明确接受软文字约束漂移风险时使用 user_accepted_risk=true。不覆盖用户硬需求，不自动降级，不称精确视觉连续。
 
-依赖真实上一段的 runtime_ref / native_start / addguide 默认 review_source=true。Runner 在消费源段前核对 film-review seam 的当前源视频/导演计划/参考清单哈希和真实源帧接受记录；如果源状态错误，保留已完成段，修复或依据用户明确接受的偏差重新审查。只对实际依赖的接缝默认启用，非依赖镜头无需额外停顿。关闭要写真实用户接受风险。DICI discovery 预览引用，构建核对实际槽；reference-resolution.json 被执行回执绑定。静态绑定不是成片通过。
+依赖真实上一段的 runtime_ref / native_start / addguide 不再需要 AI 视觉验收放行。旧 review_source 字段仅兼容，source_review_required=false；源产物、时长、实际绑定和技术合同仍须检查。Python 截图拼图直接给生成模型，不把图读回 AI；已知错误不得刻意传播，未观察的视觉效果如实未验证。DICI discovery 预览引用，构建核对实际槽；reference-resolution.json 被执行回执绑定。静态绑定不是成片通过。
 
 示例（S02 换新机位；不自动使用固定 Picture 编号）：
 
 ```json
-{"S02":{"runtime_refs":[{"source_job":"S01","capture":{"mode":"end"},"authority":["body_pose","prop_state"],"inherit_camera":false,"required":true}]}}
+{"S02":{"runtime_refs":[{"source_job":"S01","capture":{"mode":"timeline_grid","points":[0.8,3.4,7.6]},"authority":["body_pose","prop_state"],"inherit_camera":false,"required":true}]}}
 ```
 
 这是 per_segment 的片段，完整 reference-map 仍登记身份/服装/场景及真实权责。实际 Picture 顺序以解析清单为准。DICI 的未来源视频是计划依赖，不伪造静态 asset_id 或尚未生成的文件；源 Job 顺序和真实运行输入由构建/Runner 校验。
