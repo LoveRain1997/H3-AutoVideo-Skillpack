@@ -386,5 +386,45 @@ class TestHostEntry(unittest.TestCase):
                                            "--workspace", str(workspace)).stdout)["status"], "CONFLICT")
 
 
+class TestRecoveryContext(unittest.TestCase):
+    def test_recovery_uses_persisted_requirements_without_new_state(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("test_project_recovery", REPO / "tools/project_cli.py")
+        pc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pc)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "task/drama").mkdir(parents=True)
+            cc = root / "task/creative_context.json"
+            req = [{"requirement_id": "REQ-01", "kind": "other",
+                    "statement": "锁定背景，不改光线", "evidence_excerpt": "图1锁全背景"}]
+            cc.write_text(json.dumps({"schema_version": "creative-context/v2",
+                                      "task": {"route": "drama"}, "user_requirements": req},
+                                     ensure_ascii=False), encoding="utf-8")
+            mf = root / "project.manifest.json"
+            mf.write_text(json.dumps({"current_stage": "completed",
+                                      "user_confirmations": [{"kind": "generate", "at": "past"}]}),
+                          encoding="utf-8")
+            plan = root / "task/drama/drama-plan.json"
+            plan.write_text("{}", encoding="utf-8")
+            before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            packet = pc.recovery_context(root, "drama")
+            self.assertEqual(packet["sections"]["user_requirements"]["value"], req)
+            self.assertEqual(packet["sections"]["historical_confirmations"]["state"], "RECORDED_UNVERIFIED")
+            self.assertNotIn("current_stage", packet["sections"]["project_identity"]["value"])
+            self.assertEqual(next(a for a in packet["artifacts"] if a["artifact_id"] == "drama_plan")["state"],
+                             "PRESENT_UNVERIFIED")
+            limited = pc.recovery_context(root, "drama", max_bytes=8)
+            self.assertLessEqual(limited["value_bytes"], 8)
+            self.assertEqual(limited["sections"]["user_requirements"]["state"], "REQUIRES_READ")
+            self.assertTrue(any(row["field"] == "/user_requirements" for row in limited["required_reads"]))
+            after = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            self.assertEqual(before, after)
+            cc.write_text("not JSON", encoding="utf-8")
+            broken = pc.recovery_context(root, "drama")
+            self.assertEqual(broken["sections"]["user_requirements"]["state"], "UNREADABLE")
+            self.assertEqual(broken["status"], "PARTIAL")
+
+
 if __name__ == "__main__":
     unittest.main()

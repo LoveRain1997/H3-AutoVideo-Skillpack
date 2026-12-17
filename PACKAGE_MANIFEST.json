@@ -42,8 +42,8 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 1371,
-      "sha256": "a864f2f70b412cd7ed891035a0f0f3e7f74a3f57f0df32956e2b4a3fe661713b"
+      "bytes": 1470,
+      "sha256": "b79d4d7d5ccad5704d8b0c2467baeaf352f9fe4113f023f25fc11d68bf3c0068"
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "PROJECT_WORKSPACE.md",
-      "bytes": 5358,
-      "sha256": "7072784123e8c65e48b142f7eda9ef8b79c0dea14d65675bb34c7236e8bc08b6"
+      "bytes": 6856,
+      "sha256": "4ee322f058004f897cc800885ca11285e20b332029ba9ac94d00d68749e679fd"
     },
     {
       "path": "README.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 12411,
-      "sha256": "7816a2942ca5cbe95880044c0bdee392848d11aaa8ded0fca5d82223c139a1de"
+      "bytes": 12753,
+      "sha256": "9b01c421861c5afc7c33e0f1f7895ffd374d7fd9d5c067ee1cdad8ee98a41162"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 38872,
-      "sha256": "b3546988b0674c8c3c02a95ef0aab511c93fa7ed3e4d133a9e798bd7e5d483e8"
+      "bytes": 39159,
+      "sha256": "e7ecc948af20cda4e634074cb7a4f189834216d9740137ebde570885680af0a5"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 135662,
-      "sha256": "53384532dd922cc3dae8960ba01518eca795f4cb68877945047b95ba62965d54"
+      "bytes": 136353,
+      "sha256": "ff2d5135eaeee1c9e04ebdefb78f9f43a3deb8ad1f6d5ed0194ca8dbc8c464d3"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2052,8 +2052,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 20235,
-      "sha256": "ed8ce4eb37d0d7ef0e38d56eb38a6132726efa27e6e0e1e849c757eb57901cd0"
+      "bytes": 22899,
+      "sha256": "cf1a35e8727df747de0ea3e42287def1b224ee1b084405fe99c3d7fa3c08b67a"
     },
     {
       "path": "tests/test_private_library.py",
@@ -2792,8 +2792,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 141166,
-      "sha256": "24a37399f24a56bf19d637b6619c5343c52c9701d4f6df3b6f9fb61f346d42a8"
+      "bytes": 149889,
+      "sha256": "b74739e6ca9c4a2f6655a76227642c697d459d6ebbe92d230fc499a91762db92"
     },
     {
       "path": "tools/project_workspace.py",

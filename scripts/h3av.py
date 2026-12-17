@@ -805,6 +805,13 @@ def cmd_test(a) -> int:
                 result = call("task", "next", project, "--json", as_json=True)
                 if result.get("action") != "READ" or result.get("stage") != "intake":
                     raise RuntimeError(f"{route}: fresh project did not request intake: {result}")
+                recovery = result.get("recovery_context") or {}
+                identity = recovery.get("sections", {}).get("project_identity", {}).get("value", {})
+                if (identity.get("mode") != route or recovery.get("value_bytes", 16385) > 16384
+                        or "current_stage" in identity):
+                    raise RuntimeError(f"{route}: recovery did not expose current project identity safely")
+                if not any(row["artifact_id"] == "prompts" for row in recovery.get("artifacts", [])):
+                    raise RuntimeError(f"{route}: recovery missing registered route artifact navigation")
                 context = result.get("stage_context") or {}
                 if not context.get("source_pages") or context.get("source_bytes", 0) > 32768:
                     raise RuntimeError(f"{route}: task next did not expose bounded source context")
@@ -812,8 +819,8 @@ def cmd_test(a) -> int:
                 if not (opened.get("stage_context") or {}).get("source_pages"):
                     raise RuntimeError(f"{route}: reading open did not expose source context")
                 metadata = call("task", "next", project, "--json", "--metadata-only", as_json=True)
-                if metadata.get("stage_context") is not None:
-                    raise RuntimeError(f"{route}: metadata-only query unexpectedly emitted source content")
+                if metadata.get("stage_context") is not None or metadata.get("recovery_context") is not None:
+                    raise RuntimeError(f"{route}: metadata-only query unexpectedly emitted source/recovery content")
                 result = call("reading", "verify", "--project", project, "--stage", "intake",
                               "--json", as_json=True)
                 if result.get("status") != "PASS":
