@@ -81,6 +81,7 @@ TELA_SLOT_META = {
     "steps": {"label": "采样步数", "role": "sampler"},
     "cfg": {"label": "CFG", "role": "sampler"},
     "shift": {"label": "Shift", "role": "sampler"},
+    "knots": {"label": "显式 Sigma 节点", "role": "sampler"},
     "audio": {"label": "音频模式", "role": "audio"},
     "crf": {"label": "编码 CRF", "role": "video"},
     "pix_fmt": {"label": "像素格式", "role": "video"},

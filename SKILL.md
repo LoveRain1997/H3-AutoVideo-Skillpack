@@ -67,7 +67,7 @@ reading verify --project P --stage design
 提示词写作前做 G1 设计检查，逐批做独立 G2，最后做全片 G3。按 `core/quality/prompt-self-audit.md`、`core/quality/h3-prompt-integrity.md` 与 `core/quality/director-sovereignty.md` 执行。
 按 `templates/prompt-audit.template.md` 写 task/prompt-audit.md，绑定当前提示词集合摘要与应用位置。BLOCK/FIX 先修复再复核。未执行、部分完成、未验证或明确豁免，分别记录 NOT_RUN、PARTIAL、UNVERIFIED、WAIVED。
 运行 `check --project P --stage prompts`。任何阶段失败，按返回的文件与错误码修复并复查。不得以格式成功替代阶段通过。
-艺术质量由独立语义审核与用户裁决。仅凭文件存在、节点名或审查分数不能证明实际视觉效果。
+艺术质量由独立语义审核与用户裁决。仅凭文件存在、节点名或审查分数不能证明实际视觉效果。 提示词定稿后运行 `review prepare --project P --route ROUTE`，用宿主真实独立会话读取完整投喂并返回评审正文，再 `review write`；无独立工具时保持 PENDING。`review status` 只核本地证据，不认证会话身份。
 
 用户提供外部 ComfyUI 视频工作流时，用 `workflow 源文件 --intake 新目录` 按 [统一接入步骤](USAGE.md#接入外部-comfyui-视频工作流) 解析。只分析时止于报告。视频提示词以审核后的原文为准，不接入 T8 或其他提示词优化插件。不得把候选图或插件目录当作运行证明。
 
@@ -77,7 +77,7 @@ reading verify --project P --stage design
 
 1. **先设计，再选择能力。** 未知 ID 用 `capability list`、`capability list --id ID` 查真实定义、实现和依赖。设计阶段按 `references/generation-continuity-policy.md` 及 `LORA_DECISION.md` 决定状态承接与 LoRA；非彻底硬切默认设计状态关键帧，换机位不重置身体状态。普通 Ref2VA 软参考、原生首尾帧、时间码 pins、CF AddGuide 和 Tela 窗口化不可互相冒充；单窗足够不自动窗口化。音频条件不等于后期混音。LoRA 查同名资料、明确授权后才采用，不扫描无关权重。
 2. **实际执行必须完整 DICI。** 锁定引擎，准备实际 Job 计划、草案 build-config 与能力请求，按 [core/abstraction/README.md](core/abstraction/README.md#mandatory-video-decision-loop-dici-p0) 运行 capability discover、resolve、decisions-check。先 `capability context --project P` 查全工程，再加 `--job JOB` 核对每个 Job，使用同一最新 discovery_sha256。八轴（工作流、模型、采样、参考、音频、连续性、LoRA、后处理）及 required_comparisons 不得省略。严格首尾帧、时间码、参考音频、AddGuide、窗口化使用已注册的具体 ID。查看 execution_conditions、lora_review；按 `references/generation-strategy-guide.md` 和 strategy_review 比较耦合的模型、Sigma、LoRA、采样候选，不能以名称猜视觉效果。其余适用模型与引擎条款按 capability 阶段的 on_demand 查。
-3. **验证后编译。** 实际生成前运行 `capability platform --project P`（CF 可加 --base-url），blocked 先修，unknown 不称可用；不更换锁定引擎、不自动下载、不降低硬要求。context 只读，目录与静态图不证明真机。按真实 API/模板及段映射执行 `config generate P --write`、`build --project P`、`check --project P --stage build`、`run --project P --preflight-only`。实际参数查询 `params show --project P --job S01`；修改先 `config set P 参数名 值 --preview`。build 产生实际执行回执，run 复核；纯创作不要求。
+3. **验证后编译。** 先用 `capability platform --project P --out REPORT` 获取目标环境候选，再用 `capability context --project P --job JOB --platform-report REPORT` 比较完整 Profile；平台候选不是 Job 硬条件/授权结论。优先使用 model-plan 表达整套方案，选完重新 discover/resolve/platform；（CF 可加 --base-url），blocked 先修，unknown 不称可用；不更换锁定引擎、不自动下载、不降低硬要求。context 只读，目录与静态图不证明真机。按真实 API/模板及段映射执行 `config generate P --write`、`build --project P`、`check --project P --stage build`、`run --project P --preflight-only`。实际参数查询 `params show --project P --job S01`；修改先 `config set P 参数名 值 --preview`。build 产生实际执行回执，run 复核；纯创作不要求。
 4. **授权与实际交付。** 报告有效工作流、模型、参考、音频、分段、提示词与未验证项，获得明确生成授权才 `project run P`（已编译可加 --generate-only）。安装、下载、覆盖也须明确确认。停止按 FIXED_PIPELINE.md P7 同时停止 Runner 与相应引擎任务。出片后核查实际文件和审片证据，`check --project P --stage final`。按事实报告已交付、未验证、阻塞，不伪造授权、调用或视觉通过。
 
 ## 需要细节时

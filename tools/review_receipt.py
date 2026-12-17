@@ -103,6 +103,41 @@ def artifact_id(rel: str) -> str:
     return f"{stem or 'artifact'}-{digest}"
 
 
+def prepare_review(root: str | Path, route: str, *, refresh: bool = False) -> dict:
+    """Prepare, never dispatch or attest to a real independent session."""
+    root = Path(root).resolve()
+    if not root.is_dir():
+        raise ValueError("project directory is missing")
+    sys.path.insert(0, str(REPO / "dance-quality-system"))
+    import build_review_request as pack
+    if route not in pack.contract.ROUTE_INPUTS:
+        raise ValueError(f"unsupported review route: {route}")
+    target = root / REQUEST_REL
+    try:
+        if target.exists() and not refresh:
+            request = target.read_text(encoding="utf-8-sig")
+            paths = pack.validate_packet(root, request)
+            if not request.startswith(f"# 艺术审核投喂包 · {route} ·"):
+                raise ValueError("existing packet has another route")
+        else:
+            request = pack.compose(root, route)
+            paths = pack.validate_packet(root, request)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(request, encoding="utf-8")
+    except (OSError, ValueError, pack.contract.ReviewInputError) as exc:
+        raise ValueError(f"review preparation failed: {exc}; refresh stale packet explicitly") from exc
+    state = inspect_review_state(root)
+    digest, err = _artifact_hash(root, REQUEST_REL)
+    if err:
+        raise ValueError(err)
+    return {"state": state["state"], "request": REQUEST_REL,
+            "request_sha256": digest, "artifacts": paths, "response": REPORT_REL,
+            "dispatch": "not_dispatched", "independence": "not_authenticated",
+            "next": "Use a genuinely separate reviewer context if available; pass the complete packet "
+                    "without director history. Save its actual response and record the real reviewer id. "
+                    "If unavailable keep PENDING. Never simulate a reviewer or user skip."}
+
+
 def _packet_evidence(root: Path, request_rel: str) -> tuple[list[str], str]:
     if _norm_rel(request_rel) != REQUEST_REL:
         raise ValueError("review request must be task/review-request.md")

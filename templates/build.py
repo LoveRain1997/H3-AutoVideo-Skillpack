@@ -3309,6 +3309,9 @@ def tela_mode_graph(mode: str, top_graph: dict, graphs: dict, cfg: dict, repo: P
             if key in top_ins:
                 ins[key] = top_ins[key]
     graph["1"]["inputs"].setdefault("lora", [])
+    # Empty is the native steps/shift route. Allow a Job profile to explicitly
+    # clear inherited Ref2VA knots without importing another mode’s curve.
+    graph["1"]["inputs"].setdefault("knots", "")
     return graph
 
 

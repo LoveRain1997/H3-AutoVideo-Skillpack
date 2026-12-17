@@ -105,3 +105,16 @@
 ## 逐 Job 连续性与 LoRA 决策证据
 
 在现有 capability context 中查看 execution_conditions 和 lora_review。CF AddGuide 是后续 Job 的真实前序视频引导；Tela 窗口是同一 Job 内的重叠窗口，不得互换，也不得宣称同步 AV latent 延续。普通状态关键帧无需启用这些能力。实际需要时使用注册的 video.continuity.addguide_chain 或 video.continuity.windowed_long_video，并对正确 Job 提出请求。原有窗口算术、prompt blocks、接线及政策由同一构建工具校验。LoRA 先比较实际选中 loader、强度、CLIP 值与同名资料和确认记录；未选分支仍查 sampling 的完整组合。decision-only 匹配不是权重哈希认证，正式构建继续执行原校验。不把实际启用的 LoRA 或连续镜头标为 not_applicable。不要为短镜头默认启用窗口化。
+
+## 官方 Tela Ref2VA 档位进入现有 Model Profile
+
+`h3-ref2va-int8` / `h3-ref2va-nvfp4` 对应 `templates/tela/profiles.json` 的两个官方档位。模型目录与官方主干、量化、Pika 模式、六步采样及 knots 必须一致；配方变更不得继承旧运行证据。Spark 从模板获取默认值，可单独调优，不作为视觉质量承诺。NVFP4 档位仅登记 documented，现有用户报告尚无可复核配置及样片；需真实试跑授权（model-plan 的 allow_unverified=true 只是显式声明，不是授权凭据）。原生 NVFP4 不直接移植到 CF；pins 与窗口化仍需相应证据。
+
+```bash
+python scripts/h3av.py capability platform --project P --out P/task/platform-report.json
+python scripts/h3av.py capability context --project P --job S01 --platform-report P/task/platform-report.json
+```
+
+报告路径可自选（在 --out 中使用实际工程路径）；context 中的平台报告亦使用同一路径。若命令在 Skillpack 根运行，不要把相对路径误写到包内。候选 selection 与 hardware_tier_preference 只是当前平台预检提示，不是 Job 条件的最终解，也不自动换引擎或降分辨率。导演从已登记 profile_id 中选择，在现有 model-plan 写理由、硬需求和必要的用户授权记录。未选路线仍按现有 required_comparisons 记录，不得把平台缺失当成视觉缺陷。随后重新 discover、resolve、platform 和编译；检查实际 Job 图。切换非 Pika 路线时默认清空旧 knots；显式覆盖冲突应修正，不静默抹掉用户授权的配置。项目/Job 的 LoRA 列表仍按现有替换语义，保留风格 LoRA 需明确纳入并核对授权，不自动迁移。
+
+来源：[Tela 官方 CLI](https://github.com/sfumato-ai/tela/blob/main/docs/cli.md)、[官方 Skill](https://github.com/sfumato-ai/tela/blob/main/skills/tela/SKILL.md)。本次沿用包内已登记的六步配方，不将上游新版本的其他量化/采样默认值直接套用。

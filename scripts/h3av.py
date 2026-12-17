@@ -2218,7 +2218,11 @@ def cmd_review(a) -> int:
     import json
     import review_receipt as rr
     try:
-        if a.rcmd == "write":
+        if a.rcmd == "prepare":
+            doc = rr.prepare_review(a.project, a.route, refresh=a.refresh)
+        elif a.rcmd == "status":
+            doc = rr.inspect_review_state(a.project)
+        elif a.rcmd == "write":
             doc = rr.write_receipt(a.project, reviewer=a.reviewer,
                                    artifacts=a.artifact, request_rel=a.request)
         else:
@@ -2413,6 +2417,14 @@ def main() -> int:
     rdv.set_defaults(fn=cmd_reading)
     rv = sub.add_parser("review", help="写正式审片回执（receipt）或用户跳过回执（skip）")
     rvsub = rv.add_subparsers(dest="rcmd", required=True)
+    rp = rvsub.add_parser("prepare", help="生成完整评审投喂；不调用或伪造评审 AI")
+    rp.add_argument("--project", default=".")
+    rp.add_argument("--route", required=True, choices=("dance", "drama", "motion_transfer", "galgame"))
+    rp.add_argument("--refresh", action="store_true", help="显式替换过期投喂；旧回执自动失效")
+    rp.set_defaults(fn=cmd_review)
+    rstatus = rvsub.add_parser("status", help="只查询本地评审证据状态")
+    rstatus.add_argument("--project", default=".")
+    rstatus.set_defaults(fn=cmd_review)
     rw = rvsub.add_parser("write", help="写 task/reviews/receipt.json")
     rw.add_argument("--project", default=".")
     rw.add_argument("--reviewer", required=True)
