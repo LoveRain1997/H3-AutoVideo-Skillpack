@@ -453,11 +453,65 @@ def status_payload(project: Path, task_id: str | None = None) -> dict:
     return result
 
 
-def request_control(project: Path, task_id: str | None, action: str) -> dict:
-    state = find_task(project, task_id, active_only=True)
+def monitor_task(project: Path, task_id: str, *, with_log=True) -> dict:
+    """Read a bounded snapshot and offer controls only for this live local task."""
+    import hashlib
+    if not task_id or not task_id.replace("-", "").replace("_", "").isalnum():
+        raise TaskError("需要明确的合法任务 ID")
+    project = project.resolve()
+    folder = task_dir(project, task_id)
+    state_file = state_path(project, task_id)
+    control = control_path(project, task_id)
+    log = folder / "task.log"
+    for path in (folder, state_file, control, log):
+        if path.resolve() != path:
+            raise TaskError("任务路径发生重定向")
+    state = read_state(state_file)
+    if state.get("task_id") != task_id:
+        raise TaskError("任务 ID 与目录不匹配")
+    local = bool(state.get("project")) and Path(state["project"]).resolve() == project
+    alive = local and state.get("state") in ACTIVE_STATES and pid_alive(state.get("pid"))
+    note = ""
+    if not local:
+        note = "记录来自其他工程位置，只允许查看"
+    elif not alive and state.get("state") in ACTIVE_STATES:
+        note = "进程未运行或无法确认，已禁用控制"
+    request = read_json(control, {}) or {}
+    revision = hashlib.sha256(json.dumps([state, request], sort_keys=True).encode()).hexdigest()
+    # Keep actual Runner state intact. Show pending requests until a boundary acknowledges them.
+    if alive and isinstance(request, dict):
+        action = request.get("action")
+        if action == "stop" and state["state"] != "stopping":
+            state["state"] = "stop_requested"
+        elif action == "pause" and state["state"] == "running":
+            state["state"] = "pause_requested"
+        elif action == "run" and state["state"] == "paused":
+            state["state"] = "resume_requested"
+    actions = {"running": ["pause", "stop"], "paused": ["resume", "stop"],
+               "pause_requested": ["stop"]}.get(state.get("state"), []) if alive else []
+    tail = ""
+    if with_log and log.is_file():
+        with log.open("rb") as stream:
+            stream.seek(max(0, stream.seek(0, 2) - 65536))
+            tail = "\n".join(stream.read(65536).decode("utf-8", "replace").splitlines()[-80:])
+    return dict(state, alive=alive, attention=note, actions=actions, tail=tail,
+                log_path=str(log), state_path=str(state_file),
+                revision=revision)
+
+
+def request_control(project: Path, task_id: str | None, action: str, *, expected=None) -> dict:
+    if expected is not None:
+        state = monitor_task(project, task_id, with_log=False)
+        if state["revision"] != expected or ("resume" if action == "run" else action) not in state["actions"]:
+            raise TaskError("任务状态已变化或操作不可用，请刷新后确认")
+    else:
+        state = find_task(project, task_id, active_only=True)
     if state.get("state") in TERMINAL_STATES:
         raise TaskError(f"任务已结束：{state['task_id']}")
     write_control(project, state["task_id"], action)
+    if expected is not None:
+        # The Runner owns task-state.json and can finish while the user confirms.
+        return monitor_task(project, task_id, with_log=False)
     field = {"pause": "pause_requested", "run": "running",
              "stop": "stop_requested"}[action]
     update_state(state_path(project, state["task_id"]), state=field)

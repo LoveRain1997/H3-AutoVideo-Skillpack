@@ -25,6 +25,20 @@ pub fn cli(args: &[&str]) -> Result<Value> {
     cli_input(args, None)
 }
 pub fn cli_input(args: &[&str], input: Option<Value>) -> Result<Value> {
+    let result = execute(args, input, true)?;
+    if !result.status.success() {
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        return Err(format!("{} {}", stderr.trim(), stdout.trim())
+            .trim()
+            .chars()
+            .take(400)
+            .collect());
+    }
+    serde_json::from_slice(&result.stdout).map_err(|e| format!("无法解析 CLI 响应。{e}"))
+}
+
+fn execute(args: &[&str], input: Option<Value>, json: bool) -> Result<std::process::Output> {
     use std::{io::Write, process::Stdio};
     let dir = root()?;
     let python = env::var_os("H3_STUDIO_PYTHON").unwrap_or_else(|| "python.exe".into());
@@ -35,7 +49,7 @@ pub fn cli_input(args: &[&str], input: Option<Value>) -> Result<Value> {
         .args(["-X", "utf8", "-B"])
         .arg(dir.join("scripts/h3av.py"))
         .args(args)
-        .arg("--json")
+        .args(json.then_some("--json"))
         .creation_flags(0x08000000)
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -58,16 +72,29 @@ pub fn cli_input(args: &[&str], input: Option<Value>) -> Result<Value> {
         }
     }
     let result = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !result.status.success() {
-        let stderr = String::from_utf8_lossy(&result.stderr);
-        let stdout = String::from_utf8_lossy(&result.stdout);
-        return Err(format!("{} {}", stderr.trim(), stdout.trim())
-            .trim()
-            .chars()
-            .take(400)
-            .collect());
-    }
-    serde_json::from_slice(&result.stdout).map_err(|e| format!("无法解析 CLI 响应。{e}"))
+    Ok(result)
+}
+
+pub fn diagnosis(path: &str, mode: &str) -> Result<String> {
+    let args = match mode {
+        "doctor" => vec!["doctor", "--strict"],
+        "inspect" => vec!["inspect", "--project", path],
+        "build" | "run" => vec![mode, "--project", path, "--preflight-only"],
+        _ => return Err("未知检查".into()),
+    };
+    let out = execute(&args, None, false)?;
+    let status = match out.status.code() {
+        Some(0) => "完成",
+        Some(3) => "未执行",
+        _ => "未通过",
+    };
+    Ok(format!(
+        "{}   ·   h3av {}\n\n{}\n{}",
+        status,
+        args.join(" "),
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    ))
 }
 
 pub fn val(x: &Value) -> String {

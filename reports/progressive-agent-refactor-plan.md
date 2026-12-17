@@ -152,3 +152,6 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - H3 Studio 0.2（b84b3fb 基线）。apps/studio、tools/project_cli.py 和 USAGE.md 增加当前段的参数与提示词源文件编辑。project edit 复用参数目录、config set 校验、构建器分段顺序与 H3 BODY 解析。保存前校验版本，当前弹窗支持一次撤销。按需解码本地参考图缩略图，按需读取工程任务快照。
   - Windows x64 运行 apps/studio/build.ps1，4 项 Release 测试通过。覆盖中文路径、段级写入、越界与冲突拒绝、BOM 与 CRLF 恢复、导演计划定位。五段 Tela 工程副本实测 LoRA 强度写回与恢复。150% 缩放下用 EXE 选择 S01 Spark off、校验、保存、等待参数刷新后撤销，build-config.json 的 SHA256 与原件一致。启动后静置一次测得进程工作集 31.0 MiB，专用内存 13.0 MiB，不含短时 Python 子进程，不代表峰值。
   - 未启动模型或生成，未验证真实运行效果。画幅和像素预算仍只预览，素材和任务为只读。下一步优先核对执行前检查反馈和任务控制边界。
+
+- H3 Studio 0.3（6c59286 基线）。apps/studio 新增「检查与任务」，复用 doctor --strict、inspect 与 build / run --preflight-only。tools/project_cli.py 和 tools/task_control.py 增加按 ID 的 --monitor 与 --expect，限制日志读取量，在确认时核对状态与控制请求。桌面操作只发请求，实际状态由 Runner 更新。使用入口见 USAGE.md。
+  - Windows x64 运行 apps/studio/build.ps1，6 项 Release 测试通过。临时工程覆盖预检阻断、日志截取、模拟暂停/继续/停止请求、过期快照与跨工程拒绝。桌面实测模拟暂停确认及请求回显。五段工程副本的构建与执行预检均返回 BLOCKED，显示过期能力决策和阶段来源问题，未编译或生成。未操作真实任务，未验证在线服务、实时进度或 GPU。
