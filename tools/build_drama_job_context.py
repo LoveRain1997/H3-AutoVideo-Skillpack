@@ -282,6 +282,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # Visibility is authored, never inferred from speech or persistent world state.
     visibility = job_visibility(shots, timeline, start, end)
+    from drama_state import job_world_state
+    world_state = job_world_state(scene, start, end)
     frame_chars = list(dict.fromkeys(cid for row in visibility for cid in row["frame_subjects"]))
     involved = list(frame_chars)
     for track in ("actor_events", "performance_events", "dialogue_events", "reaction_events"):
@@ -291,6 +293,11 @@ def main(argv: list[str] | None = None) -> int:
                 involved.append(cid)
     for side in ("handoff_in", "handoff_out"):
         for ch in (job.get(side) or {}).get("characters", []):
+            cid = ch.get("character_id")
+            if cid and cid not in involved:
+                involved.append(cid)
+    for row in world_state:
+        for ch in row["characters"]:
             cid = ch.get("character_id")
             if cid and cid not in involved:
                 involved.append(cid)
@@ -493,6 +500,7 @@ def main(argv: list[str] | None = None) -> int:
         "offscreen_characters": [cid for cid in involved if cid not in frame_chars],
         "visibility_authority": "Job cast union is for identity binding, NOT per-shot presence. Keep Subject definitions stable; place all appearance/occlusion/reveal restrictions in timed Shot descriptions. A cut cannot remove a world-state actor. No image recognition required.",
         "visibility_intervals": visibility,
+        "world_state_intervals": world_state,
         "shot_visibility": [
             {"shot_id": sh.get("shot_id"),
              "job_local_range": [max(0, sh.get("scene_start", start) - start),
@@ -513,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
         "shot_designs": shots,
         "timeline": timeline,
         "timebase": {
-            "job_local_seconds": ["timeline", "sound_events", "dialogue_events"],
+            "job_local_seconds": ["timeline", "sound_events", "dialogue_events", "visibility_intervals", "world_state_intervals"],
             "scene_seconds": ["job_scene_time_range", "beats", "shot_designs",
                               "shot_design.scene_start", "shot_design.scene_end", "audio_direction"],
             "note": "timeline/声音事件是 Job 本地 [0, duration)；beats、shot_designs、"

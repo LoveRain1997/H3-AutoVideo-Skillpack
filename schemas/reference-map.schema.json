@@ -500,7 +500,7 @@
                 },
                 "authority": {
                   "type": "array",
-                  "description": "普通截图仅声明补充参考用途，不授予覆盖导演计划、角色身份、镜头构图或锁定下一段的权力。",
+                  "description": "Supplemental transient-state purposes only. Never transfer original character/costume/scene authority, cast, framing or lighting control to a generated screenshot. costume_state is legacy-compatible for explicitly authored transient garment condition, not costume design; scene_layout/light_state are optional context only. Choose the minimum relevant scope, not all values.",
                   "items": {
                     "enum": [
                       "body_pose",

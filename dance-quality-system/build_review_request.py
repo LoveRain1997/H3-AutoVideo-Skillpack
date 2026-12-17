@@ -151,7 +151,9 @@ def compose_audit(project: Path, route: str) -> tuple[dict, dict]:
         raise ValueError("prompt set changed during packet creation")
     visibility = {}
     visibility_unavailable = {}
+    world_state_refs = {}
     if route == "drama":
+        from drama_state import job_world_state
         from build_drama_job_context import (
             job_visibility, _job_timeline, _job_shots, _job_shot_ids, _job_scene_window)
         plan_text = inputs.get("task/drama/drama-plan.json")
@@ -166,6 +168,8 @@ def compose_audit(project: Path, route: str) -> tuple[dict, dict]:
                 if not shots or end <= start:
                     visibility_unavailable[jid] = "legacy or incomplete Shot/window declaration"
                     continue
+                world_state_refs[jid] = [{"start": r["start"], "end": r["end"], "state_id": r["state_id"]}
+                                         for r in job_world_state(scene, start, end)]
                 timeline, _, _ = _job_timeline(scene, job, start, end)
                 rows = job_visibility(shots, timeline, start, end)
                 if rows:
@@ -181,7 +185,8 @@ def compose_audit(project: Path, route: str) -> tuple[dict, dict]:
         "audit_rules": (REPO / "core/quality/prompt-self-audit.md").read_text(encoding="utf-8"),
         "design_sources": inputs,
         **({"planned_visibility_by_job": visibility,
-            "visibility_limitations": visibility_unavailable} if route == "drama" else {}),
+            "visibility_limitations": visibility_unavailable,
+            "world_state_refs_by_job": world_state_refs} if route == "drama" else {}),
         "material_evidence": [row for row in basis["inputs"] if row["artifact_id"] == "declared_material"],
         "prompts": prompts,
         "instruction": (
@@ -190,7 +195,7 @@ def compose_audit(project: Path, route: str) -> tuple[dict, dict]:
             "Use actual Shot/Job/event IDs and exact prompt excerpts. Check shot necessity, "
             "whether continuing the previous view loses information, and faithful compilation "
             "of camera, performance, sound and state. Repetition may be intentional: no quotas. "
-            "For drama, compare planned_visibility_by_job with timed prompt descriptions; voice and world state do not imply visibility. Respect visibility_limitations; absent projection is not an empty frame or verified visibility. "
+            "For drama, compare planned_visibility_by_job with timed prompt descriptions; voice and world state do not imply visibility. Respect visibility_limitations; absent projection is not an empty frame or verified visibility. Resolve world_state_refs_by_job state IDs in the original Scene plan and compare all prompt fields, including summary, against persistent state and authored change events. "
             "Weak design goes back to the plan; lost design goes back to the prompt. "
             "No media pixels/audio attached; never claim inspection. If essential evidence "
             "is unavailable use PARTIAL or UNVERIFIED. Do not modify prompts or G1. "

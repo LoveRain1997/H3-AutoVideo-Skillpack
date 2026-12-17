@@ -1120,7 +1120,8 @@
                       "minLength": 1
                     },
                     "gaze": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Actual visual gaze target when applicable. Omit or leave empty for closed eyes; head orientation is separate."
                     },
                     "motion": {
                       "type": "string"
@@ -1137,6 +1138,14 @@
                       "type": "string",
                       "minLength": 1,
                       "description": "真实接触及承重关系，世界坐标，不是景别"
+                    },
+                    "eye_state": {
+                      "enum": [
+                        "open",
+                        "partly_open",
+                        "closed"
+                      ],
+                      "description": "Optional authored persistent eyelid state when narratively relevant. Never inferred from posture, speech, consciousness or pixels."
                     }
                   }
                 }
@@ -2128,7 +2137,8 @@
                 "type": "string"
               },
               "gaze": {
-                "type": "string"
+                "type": "string",
+                "description": "Actual visual gaze target when applicable. Omit or leave empty for closed eyes; head orientation is separate."
               },
               "motion": {
                 "type": "string"
@@ -2145,6 +2155,14 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "真实接触及承重关系，世界坐标，不是景别"
+              },
+              "eye_state": {
+                "enum": [
+                  "open",
+                  "partly_open",
+                  "closed"
+                ],
+                "description": "Optional authored persistent eyelid state when narratively relevant. Never inferred from posture, speech, consciousness or pixels."
               }
             }
           }

@@ -2155,7 +2155,9 @@ def _assist_block(entries: list[dict]) -> str:
             if not e.get("pin_start"):
                 level = "weak_reference"
                 detail = "Supplemental visual context only for: " + ", ".join(e.get("authority") or []) + ". "
-                detail += "The target scene and timed action follow the director's plan, not the source image."
+                detail += ("Original character, costume and scene assets remain the appearance authorities. "
+                           "Only the declared transient state is supplemental; the target cast, scene, lighting "
+                           "and timed action follow the director's plan and applicable original assets. ")
                 if (e.get("capture") or {}).get("mode") == "timeline_grid":
                     detail += (" Panels show earlier source moments in row-major time order, "
                                "not simultaneous copies of people or a target shot timeline. "
@@ -2170,6 +2172,7 @@ def _assist_block(entries: list[dict]) -> str:
               "direction follow the approved creative plan. These references define appearance",
               "and environment according to their declared authority. Ordinary runtime screenshots",
               "are supplemental context; the target Shot's cast, motion and camera follow its own timeline.",
+              "Preservation of a character reference applies when that character is visible, not to casting every Shot.",
               REF_MARK_END]
     return "\n".join(lines)
 

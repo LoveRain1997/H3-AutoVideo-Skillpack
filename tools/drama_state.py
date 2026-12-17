@@ -22,6 +22,22 @@ def state_at(scene, time, *, outgoing=False):
     return eligible[-1] if eligible else None
 
 
+def job_world_state(scene, start, end):
+    """Authored persistent state over the Job window; never infer pixels or performance."""
+    rows = (scene.get("blocking") or {}).get("state_timeline") or []
+    if not rows or end <= start:
+        return []
+    cuts = [start] + [r["at"] for r in rows if start < r["at"] < end] + [end]
+    result = []
+    for a, b in zip(cuts, cuts[1:]):
+        row = state_at(scene, a)
+        if row is not None:
+            result.append({"start": a - start, "end": b - start,
+                           "state_id": row["state_id"],
+                           "characters": row["characters"], "props": row["props"]})
+    return result
+
+
 def projected_handoff(scene, job, side):
     result = dict(job.get(side) or {})
     state = state_at(scene, job["scene_time_range"][0 if side == "handoff_in" else 1],
@@ -59,6 +75,9 @@ def state_errors(scene):
             if row["state_id"] in ids or at > duration + EPS or (previous is None and not same_time(at, 0)) or (previous and at <= previous["at"] + EPS):
                 fail(where, "E_SCENE_STATE_TIME: duplicate id or non-increasing/out-of-scene state time")
             ids.add(row["state_id"])
+            for character in row["characters"]:
+                if character.get("eye_state") == "closed" and str(character.get("gaze") or "").strip():
+                    fail(where, f"E_SCENE_EYE_GAZE: {character['character_id']} has closed eyes and a visual gaze target")
             for field, key in (("characters", "character_id"), ("props", "asset_id")):
                 if len(_indexed(row[field], key)) != len(row[field]):
                     fail(where, f"E_SCENE_STATE_DUPLICATE: {field}")
