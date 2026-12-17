@@ -36,7 +36,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 视频工程按阶段读取
 
-创建视频工程：`project create P --template dance --scope prompts`（按实际路线与范围替换）。执行 `task next P --json`：直接读取返回的 `stage_context.source_pages`（本阶段原文），按 `continue_command` 续读未完成核心资料，再按专业问题选择 reference_materials；执行 commands 中的来源登记及产物核查，完成本阶段后重查。恢复会话也从该入口取当前上下文，不手猜阶段。
+创建视频工程：`project create P --template dance --scope prompts`（按实际路线与范围替换）。遇到 BLOCKED 或 NOT_RUN，按 `task next` 的 `repair_context` 定位真实产物、字段、原文及重检；NOT_RUN 不得推进，不可通过改审查结论或刷新哈希代替实际修复。执行 `task next P --json`：直接读取返回的 `stage_context.source_pages`（本阶段原文），按 `continue_command` 续读未完成核心资料，再按专业问题选择 reference_materials；执行 commands 中的来源登记及产物核查，完成本阶段后重查。恢复会话也从该入口取当前上下文，不手猜阶段。
 
 - 交付范围在 project.manifest.json 声明，已有 creative_context 须一致。design_only / prompts / build / generate；--scope 只缩小查询范围。扩大范围、素材身份冲突及授权须用户确认。
 - INSPECT_RUNNING_TASK：先查 task status/logs，不自动清除、修改或重复启动。CONFIRM_ENGINE：未选引擎的创作工程经用户明确选择可用 `project engine confirm P --engine comfyui` 或 `--engine tela` 首次锁定；已有选择只确认同一引擎。

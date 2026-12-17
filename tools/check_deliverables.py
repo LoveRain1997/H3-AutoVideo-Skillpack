@@ -814,17 +814,25 @@ def main(argv=None) -> int:
                 "VALID": "VALID", "PRESENT": "PRESENT", "NOT_APPLICABLE": "N/A"}.get(st, st)
         print(f"[{mark}] {art_id}" + (f": {detail}" if detail else ""), file=sys.stderr)
 
-    error_codes = {e["artifact_id"]: e["code"] for e in res.errors}
+    # A single artifact may have many independent failures. Bind each code to
+    # its exact failed check instead of overwriting by artifact ID.
+    error_codes = {}
+    for e in res.errors:
+        key = (e["artifact_id"], e["state"], e["detail"])
+        error_codes.setdefault(key, []).append(e["code"])
+
+    def check_row(item):
+        key = (item["artifact_id"], item["state"], item["detail"])
+        codes = error_codes.get(key, [])
+        return {"check_id": item["artifact_id"], "status": item["state"],
+                "detail": item["detail"], **({"code": codes.pop(0)} if codes else {})}
+
     contract_result = {
         "schema_version": "contract-result/v1",
         "route": route, "artifact": "delivery-scope-contract",
         "artifact_sha256": sha256_of(CONTRACT),
         "state": state,
-        "checks": [{"check_id": i["artifact_id"], "status": i["state"],
-                    "detail": i["detail"],
-                    **({"code": error_codes[i["artifact_id"]]}
-                       if i["artifact_id"] in error_codes else {})}
-                   for i in res.items],
+        "checks": [check_row(i) for i in res.items],
         "errors": len(res.errors),
         "notes": res.notes,
         "facts": res.facts,
