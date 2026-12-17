@@ -4374,25 +4374,45 @@ def render_timeline_grid(product: Path, target: Path, points, ff, probe):
     return target
 
 
-def check_user_source_confirmation(sc, rr_doc, state, rr_path):
+def confirmation_plan_snapshot(mode):
+    """Load only the active drama route, once; retain exact source bytes."""
+    if mode != "drama":
+        return None, None, {}
+    path = BASE / "task/drama/drama-plan.json"
+    if not path.is_file():
+        return path, None, {}
+    raw = path.read_bytes()
+    plan = json.loads(raw.decode("utf-8-sig"))
+    required = {}
+    for scene in plan.get("scenes", []):
+        jobs = scene.get("jobs", [])
+        for idx, job in enumerate(jobs):
+            if (job.get("continuity_anchor") or {}).get("require_user_source_confirmation") is True:
+                required[str(job["job_id"])] = jobs[idx - 1].get("job_id") if idx else None
+    return path, hashlib.sha256(raw).hexdigest(), required
+
+
+def check_execution_snapshot(path, digest):
+    if path is None:
+        return
+    actual = sha256_file(path) if path.is_file() else None
+    if actual != digest:
+        fail(f"运行期间设计或参考清单发生变化：{path}；请停止并重新构建")
+
+
+def check_user_source_confirmation(sc, rr_doc, state, rr_path, rr_digest, plan_snapshot):
     """Opt-in user approval, independent of AI/image review and ordinary refs."""
     sid = str(sc["id"])
     req = ((rr_doc or {}).get("segments", {}).get(sid) or {}).get("continuity") or {}
     compiled = req.get("user_source_confirmation_required") is True
-    plan_path = BASE / "task/drama/drama-plan.json"
-    planned = False
-    source = None
-    if plan_path.is_file():
-        plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
-        for scene in plan.get("scenes", []):
-            jobs = scene.get("jobs", [])
-            for idx, job in enumerate(jobs):
-                if str(job.get("job_id")) == sid and (job.get("continuity_anchor") or {}).get("require_user_source_confirmation") is True:
-                    planned = True
-                    source = jobs[idx - 1].get("job_id") if idx else None
+    plan_path, plan_digest, required = plan_snapshot
+    check_execution_snapshot(plan_path, plan_digest)
+    check_execution_snapshot(rr_path, rr_digest)
+    planned = sid in required
+    source = required.get(sid)
     if not planned and not compiled:
         return
-    if not planned or not compiled or not source or source != req.get("source_job") or not rr_path:
+    if not planned or not compiled or not source or source != req.get("source_job") or not rr_path or not plan_digest:
         fail(f"{sid}: 用户源视频确认声明与构建清单不一致，请重新构建")
     if not re.fullmatch(r"[A-Za-z0-9_-]+", sid):
         fail("invalid confirmation target Job ID")
@@ -4405,8 +4425,8 @@ def check_user_source_confirmation(sc, rr_doc, state, rr_path):
         receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
         confirmation = receipt.get("user_source_confirmation") or {}
         expected = {"schema": "film-seam/v1", "source_job": source, "target_job": sid,
-                    "source_sha256": sha256_file(product), "plan_sha256": sha256_file(plan_path),
-                    "reference_resolution_sha256": sha256_file(rr_path)}
+                    "source_sha256": sha256_file(product), "plan_sha256": plan_digest,
+                    "reference_resolution_sha256": rr_digest}
         valid = (all(receipt.get(k) == v for k, v in expected.items())
                  and confirmation.get("status") == "confirmed"
                  and confirmation.get("source_sha256") == expected["source_sha256"]
@@ -4427,7 +4447,7 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
     只按 reference-resolution.json 的显式声明执行，Runner 不推断该截哪一帧：
       - 源 Job 必须已完成且有产物；文件名带源产物 sha256 前缀 → 源一重跑旧图自动过期；
       - capture.mode=start / end / seconds / timeline_grid 决定 ffmpeg 取帧/拼图方式；
-      - 截图落到当前 Run 的 runtime_refs/，校验非空且 ffprobe 可解码；
+      - 截图落到当前 Run 的 runtime_refs/，校验非空且 FFmpeg 可解码；
       - 可选来源缺失也不静默压缩 Picture/pins 槽序；先修订参考计划。
 
     返回本段最终可用的参考图路径列表（占位路径被替换为截图路径）。
@@ -5292,15 +5312,21 @@ def main():
     # 运行时参考帧的权威声明：构建期写下的 reference-resolution.json（只读）。
     # 缺失时 resolve_runtime_refs 自然退化为空操作，旧工程行为不变。
     rr_doc = None
+    rr_digest = None
+    _rr_path = None
+    plan_snapshot = confirmation_plan_snapshot(mode)
     _rr = (cfg.get("reference_resolution") or {}).get("file")
     if _rr:
         _rr_path = Path(_rr) if Path(_rr).is_absolute() else BASE / _rr
         try:
-            rr_doc = json.loads(_rr_path.read_text(encoding="utf-8-sig"))
+            rr_raw = _rr_path.read_bytes()
+            rr_digest = hashlib.sha256(rr_raw).hexdigest()
+            rr_doc = json.loads(rr_raw.decode("utf-8-sig"))
         except (OSError, ValueError) as exc:
             fail(f"运行时参考清单读取失败：{_rr_path}：{exc}")
         rr_errors = []
         check_reference_resolution(cfg, scenes, rr_errors)
+        check_execution_snapshot(_rr_path, rr_digest)
         if rr_errors:
             fail("\n".join(rr_errors))
     outputs = []
@@ -5383,7 +5409,7 @@ def main():
         for sc_idx, sc in enumerate(scenes):
             _wait_for_control()
             sid = sc["id"]
-            check_user_source_confirmation(sc, rr_doc, state, _rr_path if _rr else None)
+            check_user_source_confirmation(sc, rr_doc, state, _rr_path, rr_digest, plan_snapshot)
             # 每段把构建期算好的窗口计划交给 CLI；窗口数写进 monitor 的预期值。
             tela_plan = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
             if engine == "tela":
