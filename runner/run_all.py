@@ -183,15 +183,22 @@ def bootstrap_environment() -> None:
                 s.get("lyrics_file") for s in (doc.get("scenes") or []))
         except Exception:
             pass
-    for req, needed, tag in ((BASE / "requirements-runner.txt", True, "runner"),
-                             (BASE / "requirements-asr.txt", need_asr, "ASR")):
+    source = _runner_source()
+    gate_req = source.parents[1] / "config/requirements-gate.txt" if source else None
+    requirements = [(BASE / "requirements-runner.txt", True, "runner"),
+                    (BASE / "requirements-asr.txt", need_asr, "ASR")]
+    if gate_req and gate_req.is_file():
+        requirements.append((gate_req, True, "gate"))
+    for req, needed, tag in requirements:
         pkgs = _deps(req)
         if not needed or not pkgs:
             continue
         stamp = BASE / f".deps_{tag}.stamp"
         digest = hashlib.sha256(req.read_bytes()).hexdigest()
         if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == digest:
-            continue
+            if tag != "gate" or subprocess.run([str(vpy), "-c", "import jsonschema"],
+                                                capture_output=True).returncode == 0:
+                continue
         log(f"安装 {tag} 依赖：{', '.join(pkgs)}（项目 .venv，不碰系统 Python）")
         r = subprocess.run([str(vpy), "-m", "pip", "install", "-r", str(req)],
                            capture_output=True, text=True)
@@ -5700,9 +5707,10 @@ def main():
 
 if __name__ == "__main__":
     try:
+        # Prepare the actual interpreter before its contract check, including re-entry.
+        bootstrap_environment()
         if "--help" not in sys.argv and "-h" not in sys.argv:
             verify_skill_preflight()
-        bootstrap_environment()
         main()
     except TaskStopped:
         log("收到停止请求：已在段边界退出，当前段产物保留")

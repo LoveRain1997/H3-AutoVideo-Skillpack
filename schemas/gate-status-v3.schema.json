@@ -77,7 +77,8 @@
             "design",
             "prompts",
             "build",
-            "preflight"
+            "preflight",
+            "final"
           ]
         },
         "evidence": {
@@ -762,7 +763,8 @@
             "design",
             "prompts",
             "build",
-            "preflight"
+            "preflight",
+            "final"
           ]
         },
         "delivery_scope": {

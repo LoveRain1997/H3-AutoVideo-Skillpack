@@ -124,7 +124,9 @@ GATE_DEPS = (("jsonschema", "jsonschema"),)
 def gate_deps_state() -> dict:
     missing = []
     for module, package in GATE_DEPS:
-        if importlib.util.find_spec(module) is None:
+        try:
+            importlib.import_module(module)
+        except (ImportError, OSError):
             missing.append(package)
     return {
         "ok": not missing,
@@ -2318,9 +2320,17 @@ def cmd_run(a) -> int:
         for item in report.get("requests", []):
             implementation = (item.get("selected") or {}).get("implementation_id") or "未选定"
             summary.append(f"{item['capability_id']} → {implementation} · {item['outcome']}")
+    import runtime_paths
+    try:
+        gate_env = runtime_paths.prepare_gate_python(root, install_project_only=not getattr(a, "preflight_only", False))
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        return _gate_emit("NOT_RUN", route, "preflight", [], advisories, [str(exc)], a.json, NEXT_DEPS, None)
+    if not gate_env["ok"]:
+        return _gate_emit("NOT_RUN", route, "preflight", [], advisories,
+                          ["E_SCHEMA_UNAVAILABLE: " + subprocess.list2cmdline(gate_env["install"]), gate_env["detail"]], a.json, NEXT_DEPS, None)
     if getattr(a, "preflight_only", False):
         return _gate_emit("PASS", route, "preflight", [], advisories,
-                          summary + ["静态执行预检：未验证实时服务、显存或实际生成，未提交任务"], a.json, NEXT_PROCEED, None)
+                          summary + ["已检查实际项目解释器依赖；静态执行预检：未验证实时服务、显存或实际生成，未提交任务"], a.json, NEXT_PROCEED, None)
     if not a.json:
         print("\n".join(summary), flush=True)
     if a.json:

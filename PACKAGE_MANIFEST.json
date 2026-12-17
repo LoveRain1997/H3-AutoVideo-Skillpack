@@ -1227,8 +1227,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 297621,
-      "sha256": "29b5c2f6471e2e22b976368bba816d6c8b7b18a443ab19a18ede71720c256d5d"
+      "bytes": 298118,
+      "sha256": "e4eab2a498e9fc4e1ae5e6c6bf04137b8596feaf833363cd2f17369454509700"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1332,8 +1332,8 @@
     },
     {
       "path": "schemas/gate-status-v3.schema.json",
-      "bytes": 22040,
-      "sha256": "08328806c5dff19411263881e482aa63ac14672abe89c714d4b600c21f37db5c"
+      "bytes": 22082,
+      "sha256": "725d8d011737c79ffc60ed8e4ea72bd8a601771646f5bf2e985709b6ace71f94"
     },
     {
       "path": "schemas/h3-segments.schema.json",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 142732,
-      "sha256": "877bdd4381c3a9e93474d6c64ea5070f706ed2b163c50c26ee4d544d7e19c816"
+      "bytes": 143396,
+      "sha256": "deb79e7ddbefefc9e58f59bfebdc20c4a83625adbc9fd319033ff75e2789f758"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2153,7 +2153,7 @@
     {
       "path": "tools/check_deliverables.py",
       "bytes": 48265,
-      "sha256": "a8fcaa76780378ad400fd65bf6a57aa1d3c948addba5aee1fa5b09c6304b7d6f"
+      "sha256": "b2b20cfc53d757a63cf51f2d0baa1e53dca5e4595795c7bd758b66af3e16b942"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2792,8 +2792,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 151248,
-      "sha256": "de7085e4ae9992d1febb09c2e2d7ab227ea7971bf1cdb27dc8e24e1738e0f5b2"
+      "bytes": 151584,
+      "sha256": "f0ba213c76ea71f1cab40f2138505c824d7cfbbb25f9366c0e7405354d972562"
     },
     {
       "path": "tools/project_workspace.py",
@@ -2827,8 +2827,8 @@
     },
     {
       "path": "tools/runtime_paths.py",
-      "bytes": 3832,
-      "sha256": "2fe42b1c33d3a84b9ed6390e748d653012ab26409561381341b46dbd9c8e1d17"
+      "bytes": 5476,
+      "sha256": "4cd03daa27b685ca413d1c0f2fefb6ca9f644680e47145ab047bf3fb0f51b0b9"
     },
     {
       "path": "tools/sanitize_workflow.py",
@@ -2857,8 +2857,8 @@
     },
     {
       "path": "tools/task_control.py",
-      "bytes": 33961,
-      "sha256": "7dfc347fafc3eba000b445d003aeff6380bb02904f75355396f5bbb7b04017a1"
+      "bytes": 34319,
+      "sha256": "5eb8d8ddf6059fb8903d843a1fe9d92a210b5c493a0ce1325beb740312f72000"
     },
     {
       "path": "tools/tela_env.py",
