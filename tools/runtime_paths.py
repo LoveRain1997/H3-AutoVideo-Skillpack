@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""冻结启动壳与源码共用的运行时协议（只做定位与命令拼装，不执行业务）。
+"""冻结启动壳与源码共用的运行时协议（统一定位、依赖探测与执行环境准备，不执行业务）。
 
 规则：
 
 1. **Skillpack 根不是 __file__**：优先 `H3_SKILLPACK_ROOT`（必须真的是仓库根），
    其次源码位置；冻结后按 EXE 所在目录向上找，找不到就明确报错，不猜。
 2. **冻结后 EXE 不是 Python 解释器**：`sys.executable` 是启动壳本身。
-   启动任何脚本都要先解析真实 Python（`H3AV_PYTHON` > 工程 .venv > PATH），
+   启动任何脚本都要先解析真实 Python（控制层：`H3AV_PYTHON` > 当前 Python > PATH；生成层另行解析项目环境），
    再执行 `python <script>`；绝不写 `H3AutoVideo.exe <script>`。
 3. **外部 Skillpack 不打包进 EXE**：CLI / 构建 / Runner 始终从磁盘读，
    升级 Skillpack 不用重打 EXE。
@@ -65,7 +65,7 @@ def find_python(cwd: Path | str | None = None) -> list[str]:
     """真实 Python 命令前缀（不含脚本）。
 
     冻结壳的 sys.executable 是 EXE，不能返回它。顺序：
-    `H3AV_PYTHON`（路径或命令名）> 工程 `.venv` > 源码环境的 sys.executable > PATH。
+    `H3AV_PYTHON`（路径或命令名）> 源码环境的 sys.executable > PATH。cwd 仅保留调用兼容，不选生成环境。
     """
     env = os.environ.get("H3AV_PYTHON")
     if env:
@@ -76,11 +76,6 @@ def find_python(cwd: Path | str | None = None) -> list[str]:
         if found:
             return [found]
         raise RuntimeError(f"H3AV_PYTHON 指向的 Python 不存在：{env}")
-
-    if cwd:
-        venv = Path(cwd) / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
-        if venv.is_file():
-            return [str(venv)]
 
     if not is_frozen() and Path(sys.executable).is_file():
         return [sys.executable]
@@ -110,31 +105,115 @@ def py_cmd(script: Path | str, python: str | None = None,
 
 
 def gate_python_state(cwd: Path | str | None = None) -> dict:
-    """Probe the interpreter that will really execute the project, not its parent."""
+    """Control-plane dependency check; never chooses or modifies the project venv."""
     import subprocess
-    cmd = find_python(cwd)
-    probe = "import jsonschema; import json; print(jsonschema.Draft202012Validator.__name__)"
-    result = subprocess.run([*cmd, "-c", probe], capture_output=True, text=True,
-                            encoding="utf-8", errors="replace", timeout=30)
-    requirements = resolve_root() / "config" / "requirements-gate.txt"
-    install = [*cmd, "-m", "pip", "install", "-r", str(requirements)]
-    return {"ok": result.returncode == 0, "python": cmd, "install": install,
-            "detail": result.stderr.strip()[-1000:]}
+    cmd = find_python()
+    probe = subprocess.run([*cmd, "-I", "-c", "from jsonschema import Draft202012Validator"],
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=30)
+    req = resolve_root() / "config/requirements-gate.txt"
+    return {"ok": probe.returncode == 0, "python": cmd,
+            "install": [*cmd, "-m", "pip", "install", "-r", str(req)],
+            "detail": probe.stderr.strip()[-1000:]}
 
 
-def prepare_gate_python(cwd: Path | str, *, install_project_only: bool = False) -> dict:
-    """Never install into a host/explicit Python. An actual task may repair its own venv."""
+def project_python(project: Path) -> Path:
+    return project / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+
+
+def _execution_requirements(project: Path, root: Path) -> list[tuple[str, Path]]:
+    import json
+    cfg = json.loads((project / "project.json").read_text(encoding="utf-8-sig"))
+    need_asr = bool(cfg.get("asr")) and not any(
+        s.get("lyrics_file") for s in (cfg.get("scenes") or []))
+    result = [("gate", root / "config/requirements-gate.txt")]
+    for tag, filename, needed in (("runner", "requirements-runner.txt", True),
+                                   ("ASR", "requirements-asr.txt", need_asr)):
+        if needed:
+            path = project / filename
+            if not path.is_file():
+                path = root / "config" / filename
+            if path.is_file() and any(line.strip() and not line.lstrip().startswith("#")
+                                      for line in path.read_text(encoding="utf-8").splitlines()):
+                result.append((tag, path))
+    return result
+
+
+# Probe installed versions inside the selected interpreter; a stamp is not evidence.
+_REQUIREMENT_PROBE = r"""
+import sys, pathlib, importlib.metadata as md
+from jsonschema import Draft202012Validator
+try:
+    from packaging.requirements import Requirement
+except ImportError:
+    from pip._vendor.packaging.requirements import Requirement
+for filename in sys.argv[1:]:
+    for line in pathlib.Path(filename).read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        req = Requirement(line)
+        if req.marker and not req.marker.evaluate():
+            continue
+        if req.url:
+            raise ValueError("Cannot verify direct URL requirement: " + line)
+        version = md.version(req.name)
+        if req.specifier and not req.specifier.contains(version, prereleases=True):
+            raise ValueError(line + " installed=" + version)
+"""
+
+
+def execution_environment(project: Path | str, *, prepare: bool = False,
+                          root: Path | None = None) -> dict:
+    """Single runtime authority. Read-only by default; install only in a project venv.
+    Explicit H3AV_PYTHON is user-managed and never receives automatic installs.
+    """
     import subprocess
-    state = gate_python_state(cwd)
-    if state["ok"] or not install_project_only or os.environ.get("H3AV_PYTHON"):
-        return state
-    local = Path(cwd) / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
-    # Do not resolve symlinks: POSIX venv/bin/python commonly links to the host executable.
-    if not local.is_file() or Path(state["python"][0]).absolute() != local.absolute():
-        return state
-    result = subprocess.run(state["install"], capture_output=True, text=True,
-                            encoding="utf-8", errors="replace", timeout=300)
-    if result.returncode:
-        state["detail"] = result.stderr[-1500:]
-        return state
-    return gate_python_state(cwd)
+    project = Path(project).resolve()
+    root = resolve_root(root)
+    reqs = _execution_requirements(project, root)
+    explicit = bool(os.environ.get("H3AV_PYTHON"))
+    local = project_python(project)
+    cmd = find_python() if explicit else [str(local)]
+    result = {"ok": False, "python": cmd, "source": "explicit" if explicit else "project_venv",
+              "requirements": [str(p) for _, p in reqs], "detail": ""}
+    def run(args, timeout=60):
+        return subprocess.run(args, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=timeout)
+    if not explicit:
+        folder = project / ".venv"
+        if folder.is_symlink() or (folder.exists() and folder.resolve() != folder):
+            raise ValueError("project .venv must not redirect outside the project")
+        if not local.is_file():
+            if not prepare:
+                result["detail"] = "项目生成环境尚未准备；正式 run 或 run --prepare-only 会准备隔离环境，不启动模型。"
+                return result
+            proc = run([*find_python(), "-m", "venv", str(folder)], timeout=300)
+            if proc.returncode or not local.is_file():
+                result["detail"] = "创建项目 .venv 失败: " + proc.stderr[-1500:]
+                return result
+        if not (folder / "pyvenv.cfg").is_file():
+            raise ValueError("project .venv lacks pyvenv.cfg; refusing automatic installation")
+        # A venv/bin/python symlink is normal on POSIX; sys.prefix is the identity.
+        identity = run([*cmd, "-I", "-c", "import sys;print(sys.prefix)"])
+        if identity.returncode or Path(identity.stdout.strip()).resolve() != folder:
+            raise ValueError("project .venv interpreter does not identify this environment")
+    def probe():
+        return run([*cmd, "-I", "-c", _REQUIREMENT_PROBE, *[str(p) for _, p in reqs]])
+    checked = probe()
+    if checked.returncode and prepare and not explicit:
+        for tag, path in reqs:
+            proc = run([*cmd, "-m", "pip", "install", "-r", str(path)], timeout=300)
+            (project / (".pip_" + tag + ".log")).write_text(
+                proc.stdout + "\n" + proc.stderr, encoding="utf-8")
+            if proc.returncode:
+                result["detail"] = f"安装 {tag} 依赖失败: " + proc.stderr[-1500:]
+                return result
+        checked = probe()
+    if checked.returncode:
+        result["detail"] = checked.stderr[-1500:] + "\n" + "；".join(
+            subprocess.list2cmdline([*cmd, "-m", "pip", "install", "-r", str(p)])
+            for _, p in reqs)
+        return result
+    result["ok"] = True
+    return result

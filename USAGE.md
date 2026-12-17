@@ -90,9 +90,9 @@ python tools/setup_comfyui.py plan --preset plugins --workflow "工作流核对/
 
 已有 ComfyUI 只想补工作流插件时，用 `python tools/setup_comfyui.py plan --preset plugins --workflow "工作流.json"` 预览。可加 `--root` 指定便携版目录。具体操作见 [按工作流检查插件](COMFYUI_SETUP_GUIDE.md#已有-comfyui先查工作流用到的插件)。
 
-需要 **Python 3.9+**。Runner 会在任务目录里自己创建 `.venv` 并安装 `requirements-runner.txt` 里的依赖，**不会改系统 Python，也不需要管理员权限**。
+需要 **Python 3.9+**。正式生成通过统一执行入口在任务目录准备 `.venv` 并安装实际所需门禁、Runner 与可选 ASR 依赖，**不会改系统 Python，也不需要管理员权限**。
 
-首次运行会看到解释器自我重启一次（切换到 `.venv`），这是正常的自举行为。之后依赖文件内容没变就跳过安装；装依赖的日志留在 `.pip_runner.log` / `.pip_asr.log`。
+统一入口检查实际生成解释器；首次正式执行可能创建 `.venv`，依赖已满足则不安装。日志留在 `.pip_gate.log` / `.pip_runner.log` / `.pip_ASR.log`。只读预检不修改环境；显式 `H3AV_PYTHON` 由用户管理。
 
 ### 1.2 ComfyUI
 
@@ -403,7 +403,7 @@ python run_all.py
 
 首次运行大致会经历：
 
-1. 创建 `.venv`、安装依赖、重启到 venv 解释器；
+1. 合同通过后由统一执行入口准备并验证生成解释器；
 2. 发现 ComfyUI 服务（CLI > 环境变量 > 配置 > 本机探测 > 询问）；
 3. 生成资产图到 `assets/{character,scene,prop}/`；
 4. 逐段生成视频到 `segments/Sxx.mp4`；

@@ -72,8 +72,8 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 25226,
-      "sha256": "45ce3bfcddc1165bf8298ffd2c9804437278bddf1c06a446c223b44f12b105f9"
+      "bytes": 25366,
+      "sha256": "87a692511f6470864023a20b196f1c6bfa12a96c0eefcae815471a4c740db31a"
     },
     {
       "path": "FIXED_PIPELINE.md",
@@ -132,8 +132,8 @@
     },
     {
       "path": "SKILL_OPERATIONS.md",
-      "bytes": 25382,
-      "sha256": "6f1fc96d4087651ad646d7cc876554a7c12083174c8befd800a68d2fd5d9cd0b"
+      "bytes": 26146,
+      "sha256": "9ee73ff904b544b4d02a6d655e2957a74c576680d21bca98c2bc275704cc2989"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -147,13 +147,13 @@
     },
     {
       "path": "TROUBLESHOOTING.md",
-      "bytes": 41049,
-      "sha256": "7abce28f548ab86f71679ef0bb5e1f3df404a15e642356531605280a6a0c5318"
+      "bytes": 40957,
+      "sha256": "10d5dd4d0918bbedc3c75914973e5efd97d5e70d487869c7de97fd2efc20de02"
     },
     {
       "path": "USAGE.md",
-      "bytes": 39159,
-      "sha256": "e7ecc948af20cda4e634074cb7a4f189834216d9740137ebde570885680af0a5"
+      "bytes": 39231,
+      "sha256": "27aef7a7a61af07836344c98f58e90f541238374f3807546aec723de093fb4e4"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -297,8 +297,8 @@
     },
     {
       "path": "config/requirements-gate.txt",
-      "bytes": 135,
-      "sha256": "2bc3927b3de60c0b09af67d8a88b499089efe4f3472b26f1626b49344753421f"
+      "bytes": 174,
+      "sha256": "b75e4c7231ecbeefbbf6fee85d7d07871fa2f3bfa037a349f8515e408f044c5f"
     },
     {
       "path": "config/requirements-runner.txt",
@@ -1227,8 +1227,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 301850,
-      "sha256": "63c55d54048c2e50679d6e07d97c918db29fbdf784336846e502cd69ec52aee5"
+      "bytes": 300282,
+      "sha256": "0eb7a9b9476246621bda7ce881a0d0f76acb7abd5dedaab441eb3525901146e3"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 146888,
-      "sha256": "4ef3f528c3ca2ea7dd29c47928f0ff2bd7d5b68c2c32daa807cc777ce65ca2c2"
+      "bytes": 147560,
+      "sha256": "d45a1267d3cd936f066d203880fd7bf60fb0b25bddb77a5d605bc806383c4cec"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1927,8 +1927,8 @@
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
-      "bytes": 9752,
-      "sha256": "f46dd820c22ce8d255882d70b675d9435ab22f3c6b2e842df46b500b7faf5638"
+      "bytes": 9705,
+      "sha256": "d95cb9f965bebdb03306ca7162ca07e765fa09f8a069ad87c704611618a4fab5"
     },
     {
       "path": "templates/H3AutoVideo.bat.template",
@@ -1992,8 +1992,8 @@
     },
     {
       "path": "templates/start_gen.ps1",
-      "bytes": 50385,
-      "sha256": "3df29f4a74fc699a76b3d97b3ac929df2ccaf88009abebd72e16c21e2953eda3"
+      "bytes": 50804,
+      "sha256": "eed2703f688b0f8e614995909f531981eb295e6feab61158c7273fc0b5c6376c"
     },
     {
       "path": "templates/tela/image/h3-image-i2i.json",
@@ -2792,8 +2792,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 151584,
-      "sha256": "f0ba213c76ea71f1cab40f2138505c824d7cfbbb25f9366c0e7405354d972562"
+      "bytes": 151248,
+      "sha256": "de7085e4ae9992d1febb09c2e2d7ab227ea7971bf1cdb27dc8e24e1738e0f5b2"
     },
     {
       "path": "tools/project_workspace.py",
@@ -2827,8 +2827,8 @@
     },
     {
       "path": "tools/runtime_paths.py",
-      "bytes": 5476,
-      "sha256": "4cd03daa27b685ca413d1c0f2fefb6ca9f644680e47145ab047bf3fb0f51b0b9"
+      "bytes": 9423,
+      "sha256": "66a91ace5d834a218e0f0c9067cac210aae96fdcc0c103f37bb0eea53405f994"
     },
     {
       "path": "tools/sanitize_workflow.py",
@@ -2857,8 +2857,8 @@
     },
     {
       "path": "tools/task_control.py",
-      "bytes": 34319,
-      "sha256": "5eb8d8ddf6059fb8903d843a1fe9d92a210b5c493a0ce1325beb740312f72000"
+      "bytes": 34274,
+      "sha256": "ee7eee902e8b475173f36a342e509d0cc3fe0a57625a8dd5ce8a4bab68932395"
     },
     {
       "path": "tools/tela_env.py",

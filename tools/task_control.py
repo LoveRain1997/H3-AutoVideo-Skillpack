@@ -271,8 +271,8 @@ def start_task(project: Path, *, task_id: str | None = None,
     if segments and (from_seg or to_seg):
         raise TaskError("--segments 与 --from/--to 不能同时用")
 
-    # Fail before creating a queued worker if its real interpreter cannot run contracts.
-    gate_env = runtime_paths.prepare_gate_python(project, install_project_only=not dry_run)
+    # TaskController owns process lifecycle only; probe control Python, never install.
+    gate_env = runtime_paths.gate_python_state()
     if not gate_env["ok"]:
         raise TaskError("E_SCHEMA_UNAVAILABLE: " + subprocess.list2cmdline(gate_env["install"])
                         + " | " + gate_env["detail"])

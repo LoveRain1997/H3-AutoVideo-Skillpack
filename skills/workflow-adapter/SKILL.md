@@ -34,7 +34,7 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 | `seconds` 映射默认原值写入；只有 `transform: seconds_to_frames_17k5` 才换算 | 时长节点单位是秒、且下游表达式自己做了 17k+5 对齐时，不加 transform；单位是帧数才加 |
 | `check_capabilities`：`capabilities.*.values` 非空时，`output` 里的画幅、MP、fps 必须与其中某一项完全相等 | values 只写从工作流确认过的值，combo 写完整字符串；有段配了 `audio_file` 而 `audio_input=unsupported` 会报错 |
 | `final_format.py` 只检查 `## H3 BODY` 之后的正文：`<d>…</d>` 之内允许中文，之外不允许；`[Shot N]` 不得大于该段声明的镜头数 | 中文台词按 H3 语法；一个 Job 可含多个真实 Shot，按权威计划与局部时间轴编译，不得增加伪切点 |
-| 启动脚本设 `H3AV_BOOTSTRAP_DONE=1` 跳过建虚拟环境；直接 `python run_all.py` 会在任务目录建 `.venv`；`requirements-runner.txt` 缺省即跳过 | AI 自己跑 `--check` 时带上该环境变量，避免在任务目录里建出 `.venv` |
+| 启动器与直接 Runner 调用均复用 `h3av run` 的环境准备；`runtime_paths.py` 唯一解析生成环境 | `--check` / `--preflight-only` 不创建环境或安装依赖；旧自举标记不再生效 |
 | `run_all.py --check` 不连服务、不提交，只做预检并生成 `workflow-capability.md` | 由构建器生成 project.json 后走 `h3av run --project P --preflight-only`；Runner 的内部检查不代替阶段合同 |
 | `run_all.py --config <file>` 指定工程文件（缺省 project.json）；状态文件 `.run_state.json` 仍是任务目录级共用 | 只跑某几段可直接给 `--segments S01,S05`（或 `--from-seg` / `--to-seg`），也可另存一份只含这些段的工程文件；构建配置的 `variants` 会生成它 |
 | 分辨率节点 `ResolutionSelector` 的实测取值：1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9 八个比例，清晰度 0.1 到 16.0 MP | 取值已写进 `tests/fixtures/build-config/build-config.dance.example.json`（测试夹具，不是模板）；模板会检查 `output` 里的取值落在 `capabilities` 声明的范围内。**声明了画幅 / 清晰度就必须把 `aspect_ratio` / `megapixels` 映射到该节点**，否则构建期报「没接到分辨率节点」 |

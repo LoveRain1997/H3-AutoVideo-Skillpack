@@ -151,74 +151,30 @@ def _wait_for_control() -> None:
 
 
 
-# ---- 环境自举（必须在任何第三方导入之前；本脚本自身只用标准库） ----
+# ---- Generation environment: resolve centrally, never install in Runner ----
 def bootstrap_environment() -> None:
-    if sys.version_info < (3, 9):
-        fail("需要 Python 3.9+，当前 " + sys.version.split()[0])
-    if os.environ.get("H3AV_BOOTSTRAP_DONE") == "1":
-        return
-    venv = BASE / ".venv"
-    vpy = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    try:
-        if not vpy.exists():
-            log("创建项目虚拟环境 .venv ...")
-            import venv as _venv
-            _venv.create(str(venv), with_pip=True)
-    except Exception as e:
-        fail(f"创建 .venv 失败（不修改系统 Python）：{e}")
-
-    # 只安装实际需要的依赖；基础与 ASR 分开，版本固定由 requirements 文件决定
-    def _deps(path):
-        if not path.is_file():
-            return []
-        return [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()
-                if ln.strip() and not ln.lstrip().startswith("#")]
-
-    need_asr = False
-    cfg = BASE / "project.json"
-    if cfg.is_file():
-        try:
-            doc = json.loads(cfg.read_text(encoding="utf-8"))
-            need_asr = bool(doc.get("asr")) and not any(
-                s.get("lyrics_file") for s in (doc.get("scenes") or []))
-        except Exception:
-            pass
     source = _runner_source()
-    gate_req = source.parents[1] / "config/requirements-gate.txt" if source else None
-    requirements = [(BASE / "requirements-runner.txt", True, "runner"),
-                    (BASE / "requirements-asr.txt", need_asr, "ASR")]
-    if gate_req and gate_req.is_file():
-        requirements.append((gate_req, True, "gate"))
-    for req, needed, tag in requirements:
-        pkgs = _deps(req)
-        if not needed or not pkgs:
-            continue
-        stamp = BASE / f".deps_{tag}.stamp"
-        digest = hashlib.sha256(req.read_bytes()).hexdigest()
-        if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == digest:
-            if tag != "gate" or subprocess.run([str(vpy), "-c", "import jsonschema"],
-                                                capture_output=True).returncode == 0:
-                continue
-        log(f"安装 {tag} 依赖：{', '.join(pkgs)}（项目 .venv，不碰系统 Python）")
-        r = subprocess.run([str(vpy), "-m", "pip", "install", "-r", str(req)],
-                           capture_output=True, text=True)
-        (BASE / f".pip_{tag}.log").write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
-        if r.returncode != 0:
-            fail(f"{tag} 依赖安装失败：{r.stderr[-1200:]}"
-                 f"（完整日志：{BASE / f'.pip_{tag}.log'}）；停止提交任务")
-        stamp.write_text(digest, encoding="utf-8")
-
-    # 切到项目 .venv 解释器（标记防重入）
-    if Path(sys.executable).resolve() != vpy.resolve():
-        env = os.environ.copy()
-        env["H3AV_BOOTSTRAP_DONE"] = "1"
-        log("切换到项目 .venv 解释器")
-        cmd = [str(vpy), str(Path(__file__).resolve())] + sys.argv[1:]
-        if os.name == "nt":
-            # Windows 上 os.execve 直接以访问冲突崩掉（Python 3.13 构建均可复现，连 exec 自己都崩）：
-            # 改走子进程并透传退出码，语义等价；stdout/stderr 仍是当前控制台，进度照样实时刷
-            sys.exit(subprocess.run(cmd, env=env).returncode)
-        os.execve(str(vpy), cmd, env)
+    if source is None:
+        fail("缺少 Skillpack，不能解析生成环境。")
+    root = source.parents[1]
+    sys.path.insert(0, str(root / "tools"))
+    import runtime_paths
+    state = runtime_paths.execution_environment(BASE, root=root, prepare=False)
+    if not state["ok"]:
+        fail("生成环境未就绪：" + state["detail"])
+    target = state["python"]
+    # Do not resolve venv symlinks: the lexical interpreter path determines sys.prefix.
+    if len(target) == 1 and os.path.normcase(os.path.abspath(sys.executable)) == os.path.normcase(os.path.abspath(target[0])):
+        return
+    probe = subprocess.run([*target, "-I", "-c", "import sys;print(sys.executable)"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if probe.returncode:
+        fail("生成解释器解析失败：" + probe.stderr)
+    if os.path.normcase(os.path.abspath(sys.executable)) == os.path.normcase(os.path.abspath(probe.stdout.strip())):
+        return
+    cmd = [*target, "-I", "-X", "utf8", str(Path(__file__).resolve()), *sys.argv[1:]]
+    log("切换到已验证的生成解释器 " + probe.stdout.strip())
+    sys.exit(subprocess.run(cmd, env={**os.environ, "H3_SKILLPACK_ROOT": str(root)}).returncode)
 
 
 # ---- UI→API 通用转换（用户发错工作流格式时自动纠正） ----
@@ -493,6 +449,14 @@ def _runner_source() -> Path | None:
     root = os.environ.get("H3_SKILLPACK_ROOT")
     if root:
         p = Path(root).expanduser() / "runner" / "run_all.py"
+        if p.is_file():
+            return p
+    try:
+        hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
+    except (OSError, ValueError):
+        hint = None
+    if hint:
+        p = Path(hint).expanduser() / "runner" / "run_all.py"
         if p.is_file():
             return p
     p = BASE / "runner" / "run_all.py"
@@ -4783,9 +4747,13 @@ def verify_skill_preflight():
     source = _runner_source()
     if source is None:
         fail("缺少 Skillpack，无法复核工程。请设置 H3_SKILLPACK_ROOT 或使用 h3av run。")
-    entry = source.parents[1] / "scripts/h3av.py"
-    gate = subprocess.run([sys.executable, str(entry), "run", "--project", str(BASE),
-                           "--preflight-only", "--", "--config", "project.json", *sys.argv[1:]], cwd=BASE)
+    root = source.parents[1]
+    os.environ["H3_SKILLPACK_ROOT"] = str(root)
+    entry = root / "scripts/h3av.py"
+    # Direct Runner invocations share the authorized preparation path; --check is read-only.
+    flag = "--preflight-only" if "--check" in sys.argv else "--prepare-only"
+    gate = subprocess.run([sys.executable, "-I", "-X", "utf8", str(entry), "run", "--project", str(BASE),
+                           flag, "--", *sys.argv[1:]], cwd=BASE)
     if gate.returncode:
         fail("Skill 执行条件未通过，按上方提示修复后重试")
 
@@ -5780,10 +5748,11 @@ def main():
 
 if __name__ == "__main__":
     try:
-        # Prepare the actual interpreter before its contract check, including re-entry.
+        if "--help" in sys.argv or "-h" in sys.argv:
+            runner_parser().parse_args()
+            sys.exit(0)
+        verify_skill_preflight()
         bootstrap_environment()
-        if "--help" not in sys.argv and "-h" not in sys.argv:
-            verify_skill_preflight()
         main()
     except TaskStopped:
         log("收到停止请求：已在段边界退出，当前段产物保留")

@@ -38,7 +38,7 @@ python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 
 仅创作时 `--scope design_only/prompts` 不探测引擎；`--engine auto` 可暂不选择。执行工程使用 `--scope build/generate`，按用户明确选择或授权的能力路由锁定引擎。未选引擎的新创作工程经用户确认，可用 `project engine confirm P --engine comfyui` 或 `--engine tela` 首次锁定；已有明确选择只允许确认原引擎，refresh 不得重新选择。执行使用 engine-lock/v2；旧锁不能自动迁移或在 Runner 临时放行。实际能力和锁以当前 CLI 输出为准，静态配置或锁确认不等于生成授权。旧工程升级详见 USAGE.md。
 
-工程内的 `H3AutoVideo.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时的约定是：无参数 = 构建 + 生成，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 工程 `.venv` > PATH），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
+工程内的 `H3AutoVideo.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时的约定是：无参数 = 构建 + 生成，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 当前控制 Python / PATH（工程 .venv 只用于生成层）），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
 
 两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程可用**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，CLI 只显示、不重新解析。
 
@@ -204,3 +204,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 - **生成前必须停一次**：提交任何脚本/ComfyUI/Tela 任务之前，必须向用户输出本次配置摘要——使用的 API 工作流文件名与工作流/模型名称（至少 UNET/LoRA/CLIP 文件名；Tela 引擎则是 Tela 模板名与 checkpoint / 量化 / LoRA 文件名、通道）、参考图路径、音频路径、分段计划、提示词产物路径——并等待用户明确确认。**用户没有明确要求运行，就不得启动脚本或提交任务。**
 - **当前 API 必须显式告知**：每轮准备阶段都要说清「当前用哪份 API / 哪个工作流 / 哪些模型文件」，不能只在 project.json 里记着。
 - 用户要求停止时，除了终止本地 Runner，还要按各引擎的停止约定收尾（ComfyUI `/interrupt` 并清队列；Tela 删排队任务并关启动窗口），详见 `FIXED_PIPELINE.md` P7。
+
+### 执行环境单一权威
+
+`tools/runtime_paths.py` 统一控制层解释器定位与生成环境准备。合同、构建、后台 Worker 使用控制 Python；`H3AV_PYTHON` 可由用户明确指定。生成环境默认是项目隔离 `.venv`，显式 `H3AV_PYTHON` 则由用户自行管理，Skill 不自动安装到该解释器。纯创作、`check`、`run --preflight-only` 不安装；预检仅在已验证实际生成环境时报告 PASS。正式 `run` 在合同通过后准备并验证实际解释器；一键启动先走相同的 `run --prepare-only`（不提交模型）。Runner 复核同一生成环境，不自行安装、不信任旧 `H3AV_BOOTSTRAP_DONE`。环境缺失是 NOT_RUN，不是创作错误。
