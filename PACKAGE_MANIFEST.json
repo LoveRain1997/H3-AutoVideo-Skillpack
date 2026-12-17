@@ -92,8 +92,8 @@
     },
     {
       "path": "PRIVATE_LAYER.md",
-      "bytes": 7886,
-      "sha256": "3b50d0e57b0c42dcf90e43f65785afd65f5be58b3ad5b17bf523b27de70fb979"
+      "bytes": 9607,
+      "sha256": "fdd68e45a94bb9561d1417b5eaa51967de001e437a289be6c6e3426b5cfaa5bc"
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 12216,
-      "sha256": "32a5215b6af87640cc08866eb42fd65a0c5b0df3836637870cab5a8488d75df3"
+      "bytes": 12484,
+      "sha256": "13aece5564be6044d4af172f69c78e4fd92a59560c988aee71606c9a46ea3f9c"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1217,8 +1217,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 291519,
-      "sha256": "e15c4572ebcd784c9f56fb43b59662e21953ca7398aed612af47b3165cf1ae8a"
+      "bytes": 294469,
+      "sha256": "936a9caeea907a161e1134670ec3a9be4c379781980059a553622d226b3e75df"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2047,8 +2047,8 @@
     },
     {
       "path": "tests/test_private_library.py",
-      "bytes": 5440,
-      "sha256": "cbc1cf6c1614c36bb2d19c92ca060a687b342f0c599a32334a3eb392d54d36f2"
+      "bytes": 9057,
+      "sha256": "a65dd131cedc0c1cc6cd8a8d6d5c02874e454686cba9b383c23dde876a6a1290"
     },
     {
       "path": "tests/test_tela_recipe.py",
@@ -2777,8 +2777,8 @@
     },
     {
       "path": "tools/private_library.py",
-      "bytes": 17603,
-      "sha256": "644b7d79ac45f3d3a24798860ce6474c0070d23b5cb65980da9b67d248e3124f"
+      "bytes": 22148,
+      "sha256": "dc37c7e3d3150630fcb0d2ee6a157eab61b57b6397a580d2db70e2df4a3edce7"
     },
     {
       "path": "tools/project_backup.py",

@@ -69,3 +69,14 @@ python scripts/h3av.py private engine-preference --engine auto --confirmed
 ```
 
 只在用户明确同意后设置；存于 H3AV_HOME/profile/engine-preference.json。auto 恢复包的正常路由。新建 build/generate 工程的优先级为显式 --engine > 用户偏好 > 包默认/能力路由；仅 design_only/prompts 的 auto 仍可暂不选引擎。偏好不等于工程锁确认，仍按现有 PROVISIONAL / --accept-route 或 engine confirm 流程。偏好 Tela 不可用时返回原因而非偷偷改成 CF。已有工程锁、官方配置和默认配方不修改。
+
+## 七、真实 Run 经验提取（按 Job，显式保存）
+
+新版 Runner 在实际 render 后、client.submit 前记录有限技术字段和图指纹，在成功下载后绑定产物 SHA256；现有 run.json 的段记录同时保留该投影及 Run 内归档路径。不记录提示词、参考图或音频正文。记录的是**提交前图**，不等于引擎翻译后的实际 CLI/API 参数或活跃 CF 路径；未绑定实际 GPU、权重哈希、耗时或视觉结果，不得声称这些已验证。旧工程需同步正式 Runner 后重新生成才会有此类证据。
+
+```bash
+python scripts/h3av.py private inspect-run --project P --run-id tela-EXAMPLE --job S01
+python scripts/h3av.py private save-run --project P --run-id tela-EXAMPLE --job S01 --manifest-sha256 HASH_FROM_PREVIEW --confirmed
+```
+
+inspect-run 只读取当前明确指定的工程与 Run；不读取私人库、不运行模型。要求 Job 唯一、原提交 Run 相同、归档视频 SHA256 匹配。旧 Run 缺绑定、跨 Run 复用、归档丢失或已变化时拒绝自动提炼，不从当前 parameter-snapshot 补猜。相同 Run ID 可以多次续跑；复用段不是独立实验。save-run 需要用户看到预览并明确同意，重验 Run 哈希与归档视频后，以既有 private-experience/v1 的 technical/observed 条目保存结构化 JSON 正文（超过现有 16000 字符上限时拒绝，保留现场）。记录本地事实，不提升公版 profile evidence，不自动选择或启用参数。用户可按 checkpoint、模型名等检索已授权经验。失败日志、旧运行、视觉评审仍按既有 private save 保存经确认的摘要，标记来源及不确定性，不伪造完整运行配方。

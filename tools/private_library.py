@@ -293,6 +293,68 @@ def decision_context(home, repo, project, engine, route, terms, *, confirmed=Fal
     return out
 
 
+def run_observation(project, run_id, job):
+    """Read a named Run/Job, never infer historical parameters from current config."""
+    import re
+    root = Path(project).resolve()
+    if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", run_id):
+        raise ValueError("Invalid run id")
+    manifest = _child(root, f"runs/{run_id}/run.json")
+    if not manifest.is_file():
+        raise ValueError("Named Run manifest unavailable; no bound recipe can be extracted")
+    raw = manifest.read_bytes()
+    run = json.loads(raw)
+    if run.get("run_id") != run_id or run.get("engine") not in ("tela", "comfyui") \
+            or run.get("mode") not in ("dance", "drama", "motion_transfer"):
+        raise ValueError("Run identity/route missing or invalid; legacy run is not bound evidence")
+    matches = [x for x in run.get("segments", []) if x.get("id") == job]
+    if len(matches) != 1:
+        raise ValueError("Expected exactly one matching Job in the named Run")
+    row = matches[0]
+    recipe = row.get("submitted_recipe")
+    if not isinstance(recipe, dict) or recipe.get("schema") != "submitted-recipe/v1" \
+            or recipe.get("origin_run_id") != run_id:
+        raise ValueError("No recipe bound to this Run; legacy or cross-Run reuse is not new evidence")
+    want = row.get("product_sha256")
+    if not isinstance(want, str) or not re.fullmatch(r"[0-9a-f]{64}", want):
+        raise ValueError("No recorded product digest")
+    archive = row.get("archived_product")
+    if not isinstance(archive, str) or not archive:
+        raise ValueError("No archived product path")
+    product = _child(root, archive)
+    if not product.resolve().is_relative_to((root / "runs" / run_id).resolve()):
+        raise ValueError("Product is not inside the named Run archive")
+    digest = hashlib.sha256()
+    with product.open("rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(block)
+    if digest.hexdigest() != want:
+        raise ValueError("Archived product changed; do not associate this recipe with it")
+    # Never import current mutable parameter-snapshot.json or film-review.json.
+    # No verified hardware/version/visual quality claim beyond the recorded data.
+    return {"schema": "private-run-observation/v1", "route": run["mode"], "engine": run["engine"],
+            "run_id": run_id, "job": job, "run_manifest_sha256": hashlib.sha256(raw).hexdigest(),
+            "product_sha256": want, "job_fingerprint": row.get("fingerprint"),
+            "reused": bool(row.get("skipped")), "recipe": recipe,
+            "evidence": "local_runner_record_and_matching_archived_bytes",
+            "limits": ["Recorded pre-client graph, not proof of all engine-effective parameters.",
+                       "No verified visual quality, hardware identity, model weight hashes or performance comparison.",
+                       "A resumed/reused Job is not an independent trial; same Run IDs may be reused.",
+                       "Do not apply the recipe automatically to another project."]}
+
+
+def save_run_observation(home, repo, project, run_id, job, expected_sha256, *, confirmed=False):
+    if not confirmed:
+        raise ValueError("Explicit user approval required before saving run observation")
+    observation = run_observation(project, run_id, job)
+    if observation["run_manifest_sha256"] != expected_sha256:
+        raise ValueError("Run changed since preview; review the new observation first")
+    body = json.dumps(observation, ensure_ascii=False, sort_keys=True, indent=2)
+    return save(home, repo, route=observation["route"], category="technical",
+                title=f"{observation['engine']} {run_id} {job} run observation",
+                evidence="observed", body=body, confirmed=True)
+
+
 def main(argv, home, repo):
     ap = argparse.ArgumentParser(prog="h3av private")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -311,6 +373,14 @@ def main(argv, home, repo):
     p.add_argument("--title", required=True)
     p.add_argument("--evidence", choices=EVIDENCE, required=True)
     p.add_argument("--confirmed", action="store_true")
+    for command in ("inspect-run", "save-run"):
+        p = sub.add_parser(command, help="Inspect or explicitly save a bound local Run/Job observation")
+        p.add_argument("--project", required=True)
+        p.add_argument("--run-id", required=True)
+        p.add_argument("--job", required=True)
+        if command == "save-run":
+            p.add_argument("--manifest-sha256", required=True)
+            p.add_argument("--confirmed", action="store_true")
     p = sub.add_parser("search")
     p.add_argument("--route", choices=ROUTES, required=True)
     p.add_argument("terms", nargs="*")
@@ -336,6 +406,11 @@ def main(argv, home, repo):
                 state["suggest"] = a.suggest == "on"
             _write(cfg, state)
             out = status(home, repo)
+        elif a.cmd == "inspect-run":
+            out = run_observation(a.project, a.run_id, a.job)
+        elif a.cmd == "save-run":
+            out = save_run_observation(home, repo, a.project, a.run_id, a.job,
+                                       a.manifest_sha256, confirmed=a.confirmed)
         elif a.cmd == "save":
             if not a.confirmed:
                 raise ValueError("Explicit user approval required")

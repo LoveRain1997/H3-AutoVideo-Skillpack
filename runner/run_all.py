@@ -3655,6 +3655,37 @@ LAST_RUN_SKIPPED = False
 INTERACTIVE_RUN = True
 
 
+def submitted_recipe(graph, client, run_id):
+    """Bounded technical projection at the submit boundary, not engine telemetry.
+    No prompts, references, audio paths or arbitrary node input text are retained.
+    CF nodes may be inactive: this is not a proof of the active execution path.
+    """
+    fields = ("checkpoint", "ckpt_name", "unet_name", "model_name", "quant", "lora",
+              "lora_name", "strength_model", "strength_clip", "dwd_adapter", "sampler",
+              "sampler_name", "scheduler", "steps", "cfg", "shift", "knots", "spark",
+              "denoise", "width", "height", "fps", "frames", "seed", "noise_seed")
+    def value(v):
+        if isinstance(v, (str, int, float, bool)) or v is None:
+            return v if not isinstance(v, str) else v[:512]
+        if isinstance(v, list) and len(v) <= 32 and all(isinstance(x, (str, int, float, bool)) for x in v):
+            return [value(x) for x in v]
+        return None
+    rows = []
+    for nid, node in graph.items():
+        ins = node.get("inputs") or {}
+        params = {k: value(ins[k]) for k in fields if k in ins}
+        if params:
+            rows.append({"node": str(nid), "class_type": str(node.get("class_type") or ""),
+                         "inputs": params})
+    return {"schema": "submitted-recipe/v1", "origin_run_id": run_id,
+            "graph_sha256": hashlib.sha256(json.dumps(graph, ensure_ascii=False, sort_keys=True,
+                                                     default=str).encode("utf-8")).hexdigest(),
+            "engine_version_reported": getattr(client, "_version", None),
+            "transport": type(client).__name__, "nodes": rows[:128],
+            "truncated": len(rows) > 128,
+            "scope": "rendered_graph_before_client_translation"}
+
+
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, source_video=None, video_refs=None,
             chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
@@ -3756,7 +3787,9 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         # 所以此分支只处理旧版本留下的状态。
         log(f"{key} 上次留在 intent（无 prompt_id），判定未成功提交，自动重试")
         e = None                     # 必须先清空，再进入下面的 render + submit
+    recipe = None
     if e and e["status"] == "submitted" and e.get("prompt_id"):
+        recipe = e.get("submitted_recipe")
         log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
         pid = e["prompt_id"]
     else:
@@ -3773,6 +3806,11 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         # 提交意图与提交动作放进同一个 try：submit 失败时把 intent 收敛为
         # failed，绝不留下永久卡死的 intent（教训：HTTP 400 失败后 intent
         # 残留，禁止重投，用户只能手删 .run_state.json）。
+        if key.startswith("scene:"):
+            try:
+                recipe = submitted_recipe(g, client, run_id)
+            except (TypeError, ValueError, AttributeError) as exc:
+                log(f"{key} 技术证据未采集：{type(exc).__name__}；不阻断生成")
         state.set(key, fingerprint, "intent")            # 先持久化提交意图
         try:
             pid = client.submit(g)                       # 再提交
@@ -3782,18 +3820,26 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             state.set(key, fingerprint, "failed",
                       error="submit failed: " + str(ex)[:460], pre_submit=True)
             raise
-        state.set(key, fingerprint, "submitted", prompt_id=pid)  # 再写回 id
+        state.set(key, fingerprint, "submitted", prompt_id=pid,
+                  **({"submitted_recipe": recipe} if recipe else {}))  # 再写回 id
         log(f"{key} 已提交：{pid}")
     try:
         outs = client.wait(pid)
         info = client.pick_output(outs, (mapping.get(node_key) or {}).get("node"), kinds=kinds)
         client.download(info, target, kind=kinds[0])
+        evidence = {}
+        if recipe:
+            try:
+                evidence = {"submitted_recipe": recipe, "product_sha256": sha256_file(target)}
+            except OSError:
+                log(f"{key} 产物证据读取失败；不影响出片，经验记录不升级")
         state.set(key, fingerprint, "completed", file=str(target), prompt_id=pid,
-                  res_sig=res_signature(), run_id=run_id)
+                  res_sig=res_signature(), run_id=run_id, **evidence)
         log(f"{key} 完成：{target}")
         return target
     except Exception as ex:
         state.set(key, fingerprint, "failed", error=str(ex)[:500], prompt_id=pid,
+                  **({"submitted_recipe": recipe} if recipe else {}),
                   **({"lost": True} if getattr(ex, "lost", False) else {}))
         raise
 
@@ -4235,6 +4281,7 @@ def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict]
     manifest = {
         "run_id": run_id,
         "engine": engine,
+        "mode": cfg.get("mode"),
         "engine_lock": cfg.get("engine_lock"),
         "tela_version": (cfg.get("engine_lock") or {}).get("engine_version")
         if isinstance(cfg.get("engine_lock"), dict) else None,
@@ -5537,7 +5584,12 @@ def main():
             outputs.append(p)
             if p and Path(p).is_file():
                 link_into_run(p, run_id)
+            record = state.entry("scene:" + sid, fp) or {}
+            archive = run_dir(run_id) / _rel_to_base(Path(p))
             run_segments.append({"id": sid, "fingerprint": fp, "product": str(p),
+                                  "archived_product": _rel_to_base(archive).as_posix(),
+                                  "product_sha256": record.get("product_sha256"),
+                                  "submitted_recipe": record.get("submitted_recipe"),
                                   "render_strategy": sc.get("render_strategy"),
                                   "window_plan": sc.get("window_plan"),
                                   "skipped": bool(LAST_RUN_SKIPPED)})

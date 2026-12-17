@@ -15,7 +15,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 3. 已有工程先 `inspect --project P`，核对路线、阶段、配置、输入和产物。阶段建议须经实际检查验证。仅查看到此停止。
 4. 新项目按 `PROJECT_WORKSPACE.md` 识别工作区。确认工程和素材归属后再分析。私人资料按 `PRIVATE_LAYER.md` 单独处理，工程素材、补丁和临时文件留在用户工作区。
 
-首次使用或旧版用户收到私人库未初始化提示时，用 `private init` 补建空库并告知一次可保存经验。按 `private status` 的授权范围读取。遇到可复用经验可建议保存，用户明确同意后才写入。私人库不可用时继续创作。需要私人技术候选时，按授权使用 `capability context --project P --job JOB --private-term TERM`（可重复词或 `--private-lora NAME`）；仅当前任务读取，实际平台/LoRA 授权与现有门禁仍独立。用户明确要求长期默认引擎时，用 `private engine-preference --engine tela|comfyui|auto --confirmed`，不改官方默认配置。
+首次使用或旧版用户收到私人库未初始化提示时，用 `private init` 补建空库并告知一次可保存经验。按 `private status` 的授权范围读取。遇到可复用经验可建议保存，用户明确同意后才写入。私人库不可用时继续创作。生成后如有可复用技术经验，优先用 `private inspect-run --project P --run-id ID --job JOB` 核实已绑定的 Run，用户明确同意后 `private save-run`；未绑定旧 Run 不猜测配方，失败和视觉结论仍按现有摘要授权流程保存。需要私人技术候选时，按授权使用 `capability context --project P --job JOB --private-term TERM`（可重复词或 `--private-lora NAME`）；仅当前任务读取，实际平台/LoRA 授权与现有门禁仍独立。用户明确要求长期默认引擎时，用 `private engine-preference --engine tela|comfyui|auto --confirmed`，不改官方默认配置。
 
 ## 选择业务
 
