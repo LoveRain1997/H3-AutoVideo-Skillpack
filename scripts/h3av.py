@@ -831,6 +831,36 @@ def cmd_test(a) -> int:
                     if not any(issue.get("code") == "E_DELIVERY_SCOPE_BLOCKED"
                                for issue in result.get("issues", [])):
                         raise RuntimeError(f"{route}/{command}: prompts scope not enforced: {result}")
+            # Exercise the real independent-review subprocess transport with a
+            # deterministic test adapter, not a model or artistic acceptance.
+            review_project = scratch / "review-transport"
+            (review_project / "task/drama").mkdir(parents=True)
+            (review_project / "prompts").mkdir()
+            (review_project / "task/creative_context.json").write_text("{}", encoding="utf-8")
+            (review_project / "task/drama/drama-plan.json").write_text(
+                '{"scenes":[{"jobs":[{"job_id":"S01"},{"job_id":"S02"}]}]}', encoding="utf-8")
+            (review_project / "task/episode-master.md").write_text("Two shots, one scene.", encoding="utf-8")
+            (review_project / "prompts/job01.md").write_text("First shot", encoding="utf-8")
+            adapter = scratch / "review_adapter.py"
+            adapter.write_text(
+                "import json,sys\n"
+                "r=json.load(sys.stdin)\n"
+                "assert len(r['prompts']) == 2 and 'task/drama/drama-plan.json' in r['design_sources']\n"
+                "assert 'call_id' in r and 'g1_status' not in r\n"
+                "print(json.dumps(dict(g2_status='FIX',g3_status='PASS',"
+                "g2='job01: test evidence',g3='test seam evidence',art_review='test advice')))\n",
+                encoding="utf-8")
+            args = ("review", "audit", "--project", review_project, "--route", "drama",
+                    "--reviewer-command", sys.executable, adapter)
+            missing = call(*args, expected=3, as_json=True)
+            if missing["status"] != "NOT_RUN" or (review_project / "task/prompt-audit.md").exists():
+                raise RuntimeError("partial prompt set entered independent whole-work review")
+            (review_project / "prompts/job02.md").write_text("Second shot", encoding="utf-8")
+            observed = call(*args, expected=1, as_json=True)
+            if (observed["G1"] != "NOT_RUN" or observed["G2"] != "FIX"
+                    or observed["status"] != "REVIEW_REQUIRED"
+                    or (review_project / "task/reviews/receipt.json").exists()):
+                raise RuntimeError("review transport fabricated approval or film receipt")
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"SMOKE FAILED: {exc}", file=sys.stderr)
         return 1
@@ -2414,6 +2444,17 @@ def cmd_review(a) -> int:
     import json
     import review_receipt as rr
     try:
+        if a.rcmd == "audit":
+            root = Path(a.project).resolve()
+            route = a.route or gate_detect_route(root)[0]
+            try:
+                doc = rr.run_prompt_audit(root, route, a.reviewer_command, timeout=a.timeout)
+            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+                print(json.dumps({"status": "NOT_RUN", "reason": str(exc),
+                                  "note": "No new review verdict issued; inspect prior evidence separately."}, ensure_ascii=False))
+                return 3
+            print(json.dumps(doc, ensure_ascii=False, indent=2))
+            return 0 if doc["status"] == "REVIEW_RETURNED" else 1
         if a.rcmd == "write":
             doc = rr.write_receipt(a.project, reviewer=a.reviewer,
                                    artifacts=a.artifact, request_rel=a.request)
@@ -2623,6 +2664,13 @@ def main() -> int:
     rdv.set_defaults(fn=cmd_reading)
     rv = sub.add_parser("review", help="写正式审片回执（receipt）或用户跳过回执（skip）")
     rvsub = rv.add_subparsers(dest="rcmd", required=True)
+    ra = rvsub.add_parser("audit", help="调用明确选定的独立评审进程，审当前完整视频提示词；不签发成片回执")
+    ra.add_argument("--project", default=".")
+    ra.add_argument("--route", choices=("dance", "drama", "motion_transfer"))
+    ra.add_argument("--timeout", type=int, default=600)
+    ra.add_argument("--reviewer-command", nargs=argparse.REMAINDER, required=True,
+                    help="明确授权的评审命令，放最后，例如 codex 或 python /path/reviewer.py")
+    ra.set_defaults(fn=cmd_review)
     rw = rvsub.add_parser("write", help="写 task/reviews/receipt.json")
     rw.add_argument("--project", default=".")
     rw.add_argument("--reviewer", required=True)

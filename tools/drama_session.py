@@ -67,7 +67,7 @@ def prepare(plan, job_id, contract):
     return context
 
 
-def invoke(command, request):
+def invoke(command, request, *, timeout=None):
     payload = json.dumps(request, ensure_ascii=False).encode()
     if command == ["codex"]:
         if "video_base64" in request:
@@ -77,9 +77,9 @@ def invoke(command, request):
             subprocess.run(["codex", "exec", "--ephemeral", "--skip-git-repo-check",
                             "--sandbox", "read-only", "-o", str(answer), "-"],
                            cwd=folder, input=payload, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.PIPE, check=True)
+                           stderr=subprocess.PIPE, check=True, timeout=timeout)
             return load_json(answer)
-    result = subprocess.run(command, input=payload, stdout=subprocess.PIPE, check=True)
+    result = subprocess.run(command, input=payload, stdout=subprocess.PIPE, check=True, timeout=timeout)
     return json.loads(result.stdout)
 
 

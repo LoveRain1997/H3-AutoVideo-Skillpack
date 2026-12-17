@@ -259,6 +259,85 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
     return doc
 
 
+def run_prompt_audit(root, route, command, *, timeout=600):
+    """Explicit pre-generation independent process; never sign a film receipt."""
+    import importlib.util
+    import uuid
+    import check_deliverables as cd
+    import drama_session
+    root = Path(root).resolve()
+    if not command or not 1 <= timeout <= 3600:
+        raise ValueError("explicit reviewer command and timeout 1..3600 required")
+    spec = importlib.util.spec_from_file_location(
+        "_h3_review_packet", REPO / "dance-quality-system/build_review_request.py")
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    request, basis = builder.compose_audit(root, route)
+    audit_path = root / "task/prompt-audit.md"
+    prior = ccr.safe_read(root, "task/prompt-audit.md") if audit_path.exists() else None
+    if prior is not None and not prior.get("ok"):
+        raise ValueError("existing prompt audit unreadable")
+    prior_bytes = prior["data"] if prior else None
+    old = prior_bytes.decode("utf-8-sig").replace("\r\n", "\n") if prior_bytes else ""
+    header = old.split("## G1", 1)[0]
+    g1 = re.search(r"(?ms)^## G1\s*[-—–]\s*Design Readiness\s*\n(.*?)(?=^## G[23]\s*[-—–]|\Z)", old)
+    old_basis = re.search(r"(?m)^审计依据 SHA256\s*[:：]\s*([0-9a-f]{64})\s*$", header)
+    old_g1 = re.search(r"(?m)^G1 结论\s*[:：]\s*(PASS|FIX|BLOCK|REVIEW|NOT_RUN|PARTIAL|UNVERIFIED|WAIVED)\s*$", header)
+    if g1 and g1.group(1).strip() and old_basis and old_basis.group(1) == basis["basis_sha256"] and old_g1:
+        g1_status, g1_body = old_g1.group(1), g1.group(1).strip()
+    else:
+        g1_status, g1_body = "NOT_RUN", "主窗口尚未登记与当前依据一致的 G1；须实际核对设计，不由评审进程代签。"
+    call_id = uuid.uuid4().hex
+    request["call_id"] = call_id
+    # Match the exact UTF-8 transport serialization in drama_session.invoke.
+    request_text = json.dumps(request, ensure_ascii=False)
+    response = drama_session.invoke(command, request, timeout=timeout)
+    allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "PARTIAL", "UNVERIFIED"}
+    if not isinstance(response, dict) or any(response.get(k) not in allowed for k in ("g2_status", "g3_status")):
+        raise ValueError("reviewer did not return recognized G2/G3 verdicts")
+    for key in ("g2", "g3", "art_review"):
+        if not _valid_text(response.get(key)):
+            raise ValueError("reviewer did not return evidence: " + key)
+        if re.search(r"(?m)^## G[123]\s*[-—–]", response[key]):
+            raise ValueError("conflicting top-level audit sections")
+    after = cd.audit_basis(root, route)
+    if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256")):
+        raise ValueError("review target changed during review; result not applied")
+    if (audit_path.read_bytes() if audit_path.is_file() else None) != prior_bytes:
+        raise ValueError("creator audit changed during review; result not applied")
+    targets = [root / REQUEST_REL, root / "task/art-review.md", audit_path]
+    for target in targets:
+        if not target.resolve().is_relative_to(root) or target.is_symlink():
+            raise ValueError("review output escapes project: " + str(target))
+        target.parent.mkdir(parents=True, exist_ok=True)
+    request_hash = _sha(request_text.encode("utf-8"))
+    audit = "\n".join([
+        "# H3 Prompt Audit — G1/G2/G3 回执",
+        "审计对象：当前完整提示词集合",
+        "审计对象 SHA256：" + basis["prompt_sha256"],
+        "审计依据：当前导演母稿、参考权责与独立审查投喂包",
+        "审计依据 SHA256：" + basis["basis_sha256"],
+        "G1 结论：" + g1_status, "G2 结论：" + response["g2_status"], "G3 结论：" + response["g3_status"],
+        "评审调用：" + call_id + " (PROCESS_RETURNED; " +
+        ("Codex ephemeral" if command == ["codex"] else "external adapter independence declared, not attested") + ")",
+        "评审请求 SHA256：" + request_hash,
+        "", "## G1 — Design Readiness", g1_body,
+        "", "## G2 — Batch Prompt Integrity", response["g2"].strip(),
+        "", "## G3 — Whole-Work Consistency", response["g3"].strip(),
+        "", "Final Recheck：仅核对调用前后输入快照；未完成的修复须实际复审，不自动批准。", "",
+    ])
+    for target, text in zip(targets, (request_text, response["art_review"].strip() + "\n", audit)):
+        target.write_bytes(text.encode("utf-8"))
+    status = "REVIEW_RETURNED" if all(v == "PASS" for v in (
+        g1_status, response["g2_status"], response["g3_status"])) else "REVIEW_REQUIRED"
+    return {"status": status, "call_id": call_id, "request_sha256": request_hash,
+            "basis_sha256": basis["basis_sha256"], "prompt_sha256": basis["prompt_sha256"],
+            "G1": g1_status, "G2": response["g2_status"], "G3": response["g3_status"],
+            "files": [p.relative_to(root).as_posix() for p in targets],
+            "note": "Actual process returned text review; no final film receipt or generation authorization. "
+                    "Run the existing contract checks separately."}
+
+
 def write_skip(root: str | Path, *, confirmation_id: str, reason: str,
                skip_rel: str = SKIP_REL) -> dict:
     if not confirmation_id.strip():

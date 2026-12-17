@@ -16,7 +16,7 @@
 | 业务 | 导演台 | 设计依据（原文内嵌） | 评审对象 | 附带 |
 |---|---|---|---|---|
 | 舞蹈 | 舞蹈导演台 | art-direction、dance-composition、storyboard、reference-map、music-analysis | `prompts/segNN.md` 全部段落 | `task/cuts_manifest.json` |
-| 短剧 | 短剧导演台 | drama-plan、episode-master | `prompts/jobNN.md` 全部 job | 无 |
+| 短剧 | 短剧导演台 | drama-plan（含 Shot）、episode-master、已有 reference-map/registry/canon 与用户要求 | `prompts/jobNN.md` 全部 job | 无 |
 | 动作迁移 | 动作迁移导演台 | reverse-engineering 证据、motion-sequence、transfer-plan、reference-map | `prompts/segNN.md` 全部段落 | 无 |
 | 视觉小说 | 视觉小说导演台 | story-master、原文事实账本 | `prompts/sceneNN.md` 全部分支 | 无 |
 

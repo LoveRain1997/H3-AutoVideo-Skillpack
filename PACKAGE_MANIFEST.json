@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 12753,
-      "sha256": "9b01c421861c5afc7c33e0f1f7895ffd374d7fd9d5c067ee1cdad8ee98a41162"
+      "bytes": 12980,
+      "sha256": "e18b8d129364fa1503fd7aaf5b30605c2dd35d093aa8917101a7d9fcc6b5abdc"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -372,8 +372,8 @@
     },
     {
       "path": "core/quality/director-stand.md",
-      "bytes": 10959,
-      "sha256": "9083daee53d7beffed0cbbed8ce393a093d4d3ca2871f22c54b08317cbd5c412"
+      "bytes": 11441,
+      "sha256": "2fba1c6f17ea06f8ca21b66c60a7566ffac5caa46a960b99c4ba476ea601f95b"
     },
     {
       "path": "core/quality/engine-retirement.md",
@@ -407,8 +407,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 20463,
-      "sha256": "9e6fc370f1113fc4f5e41ba2a20675c1f955fd46a054b2709570cc48ba264d6c"
+      "bytes": 21979,
+      "sha256": "d3ccb5cd82b52f9c8c6aab7ffbebafee9aa2cffd514262cd96b9e8fe532d68c3"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -422,13 +422,13 @@
     },
     {
       "path": "core/quality/review-prompt.md",
-      "bytes": 3868,
-      "sha256": "5c2284e901060737251999f3fd4bfd3da717616a23dcaa3d05c420e73f305a1d"
+      "bytes": 3936,
+      "sha256": "5962982bc3b389325371e94a04c117490189bb784872f1cb6e65d6ebdcbeed7b"
     },
     {
       "path": "core/quality/review-protocol.md",
-      "bytes": 4386,
-      "sha256": "3e1671380b06ae118a618ca346bc583f7536b302fc0207cc7c7ce2c8c1d1d2c5"
+      "bytes": 4761,
+      "sha256": "0c4ac86d11d4d705f8d78fe4d2b92da23af2b6c32c05ef5fb266e86a430edcee"
     },
     {
       "path": "core/quality/route-reading-contract.json",
@@ -582,8 +582,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 9279,
-      "sha256": "17ab99f34ec81638db688b54642bd99ed7a988659982c0f4c5be71d00dd257f7"
+      "bytes": 14592,
+      "sha256": "1c9dd73a013e355ef0b27abd50990ef3469e69702acd45619c7d50405f00bdf1"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -647,8 +647,8 @@
     },
     {
       "path": "dance-quality-system/review_io_contract.py",
-      "bytes": 9742,
-      "sha256": "bfa3a704ad2691a54b58a55bb95297ba6b51a8f08d2d766493ba8f2088d59c6d"
+      "bytes": 9696,
+      "sha256": "786de29763585cb8f50cdbef18b4aafb642c6d24cc19784652e96485f2f8ab15"
     },
     {
       "path": "dance-quality-system/schemas/dance-composition.schema.json",
@@ -1457,8 +1457,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 136353,
-      "sha256": "ff2d5135eaeee1c9e04ebdefb78f9f43a3deb8ad1f6d5ed0194ca8dbc8c464d3"
+      "bytes": 139816,
+      "sha256": "fc3def2759815fdbb6f12973b3869294a00230dde5acd6bd36e0374472dcb4da"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2152,8 +2152,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 46884,
-      "sha256": "a7b897f3d47ffe2061b2f6f74515399cc4b4934458cefcb2d110bc0df2114beb"
+      "bytes": 47428,
+      "sha256": "81fc4b572a897bcbd7c79706e51b0b76205f6cd84750d661ad3e29d18af95777"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2202,8 +2202,8 @@
     },
     {
       "path": "tools/drama_session.py",
-      "bytes": 8918,
-      "sha256": "8bf2bfbd650d395b091ecc303bc11b8cb3423749c2ff9c48ca022bb996e1d024"
+      "bytes": 8969,
+      "sha256": "c18b2385c8fa64a4a5416cfec8d18756f3b5da1f2232625cd336fb5a22f7dd53"
     },
     {
       "path": "tools/drama_state.py",
@@ -2792,8 +2792,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 149889,
-      "sha256": "b74739e6ca9c4a2f6655a76227642c697d459d6ebbe92d230fc499a91762db92"
+      "bytes": 150382,
+      "sha256": "4f0cc60d14f785be33861f0d654ad7a2e6041b72f39e186f34543921de6eddb5"
     },
     {
       "path": "tools/project_workspace.py",
@@ -2812,8 +2812,8 @@
     },
     {
       "path": "tools/review_receipt.py",
-      "bytes": 12222,
-      "sha256": "479179147176642304000b62cddff7c4c0afbc443c50b541ee494ece00623477"
+      "bytes": 17377,
+      "sha256": "892917e09191a9514148adc758734171804c78ff11f530453c731384eaa93426"
     },
     {
       "path": "tools/route_validators.py",
