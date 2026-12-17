@@ -397,8 +397,8 @@
     },
     {
       "path": "core/quality/final-acceptance.md",
-      "bytes": 1448,
-      "sha256": "e1a356cf1f7b1dd4a00e8e96a377961c2e7418bf72166c3927b6ac3ae04ae067"
+      "bytes": 1985,
+      "sha256": "1cbbdfdb3dc3557f2be8540ed468983579b6f0d0405687e0a6ce10c3eb32e4f5"
     },
     {
       "path": "core/quality/h3-prompt-integrity.md",
@@ -582,8 +582,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 15500,
-      "sha256": "78adc9e1387cbf539a136021937b8d8a543b79248cc831bd6ce70f4d7bb92074"
+      "bytes": 16271,
+      "sha256": "65a4cdf8e057f4f4c8b52588ef3c6144509735fa97c009c7bed3492fd1a2ac8e"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -2287,8 +2287,8 @@
     },
     {
       "path": "tools/film_review.py",
-      "bytes": 21753,
-      "sha256": "a19e795ea6da7129cfb66b2ecebe1036bf666d782477a264642079c55b7a2984"
+      "bytes": 22588,
+      "sha256": "09e97c43a3442e0c9d06ee55a9b59f5b5daa0aed83b36249afc4f1992d9cf5e8"
     },
     {
       "path": "tools/final_format.py",

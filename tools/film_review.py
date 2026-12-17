@@ -220,6 +220,7 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         raise SystemExit(f"ERROR: 视频不存在：{video}")
     out_dir = out_dir.expanduser().resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+    video_sha256 = _sha_file(video)
     facts = probe(video)
     orientation = ("portrait" if (facts["video"]["height"] or 0) > (facts["video"]["width"] or 0)
                    else "landscape")
@@ -236,9 +237,13 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         warnings.append("没有音频流：若成片要求人声/音乐，这是硬缺口")
     if facts["duration_s"] <= 0:
         errors.append("时长为 0")
+    if _sha_file(video) != video_sha256:
+        raise ValueError("video changed during technical review; discard evidence and retry")
     result = {
         "schema": SCHEMA,
         "video": str(video),
+        "video_sha256": video_sha256,
+        "evidence_scope": "technical_only",
         "facts": facts,
         "orientation": orientation,
         "scene_cuts": cuts,
@@ -260,12 +265,16 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
             "听音频：人声是否可懂、口型是否对、音乐是否盖人声",
         ],
     }
-    (out_dir / "film-review.json").write_text(
-        json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    receipt = out_dir / "film-review.json"
+    tmp_receipt = receipt.with_suffix(".tmp")
+    tmp_receipt.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp_receipt.replace(receipt)
     md = [
         "# 成片审查证据",
         "",
         f"- 视频：`{video}`",
+        f"- 视频 SHA256：`{video_sha256}`",
+        "- 证据范围：技术检查；视觉未验证。视频字节改变后本回执失效。",
         f"- 时长：{facts['duration_s']}s；{facts['video']['width']}x{facts['video']['height']}；"
         f"{facts['video']['fps']}fps；音频：{'有' if facts['audio'] else '无'}",
         f"- 切点：{len(cuts)} 个" + ("（" + ", ".join(f"{c['t']}s" for c in cuts[:20]) + "）" if cuts else ""),
@@ -310,9 +319,9 @@ def _seam_frame(video, target, capture):
     result = run([ffmpeg(), "-v", "error", "-y", *args, str(tmp)])
     if result.returncode or not tmp.is_file() or not tmp.stat().st_size:
         raise ValueError(f"抽帧失败 {video} {capture}: {result.stderr[-400:]}")
-    check = run([ffprobe(), "-v", "error", "-show_entries", "stream=codec_type",
-                 "-of", "csv=p=0", str(tmp)])
-    if check.returncode or "video" not in check.stdout:
+    check = run([ffmpeg(), "-v", "error", "-xerror", "-i", str(tmp),
+                 "-map", "0:v:0", "-frames:v", "1", "-f", "null", "-"])
+    if check.returncode:
         raise ValueError(f"无法解码抽取帧 {tmp}")
     tmp.replace(target)
     return target
@@ -411,6 +420,11 @@ def review_seam(root, jid, record=None, reason=None, record_seam=None):
                   "seam_verdict": previous.get("seam_verdict", "not_run") if preserve_seam else "not_run",
                   "seam_review_reason": previous.get("seam_review_reason") if preserve_seam else None,
                   "note": "Inspect frames against expected world state. New angle may differ in screen coordinates. Evidence is not a semantic pass; unseen state remains uncertain."}
+    if (_sha_file(source) != identity["source_sha256"]
+            or _sha_file(plan_path) != identity["plan_sha256"]
+            or _sha_file(rr_path) != identity["reference_resolution_sha256"]
+            or (target and _sha_file(target) != target_hash)):
+        raise ValueError("source, target or design changed during seam review; evidence is stale")
     tmp = receipt.with_suffix(".tmp")
     tmp.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(receipt)
