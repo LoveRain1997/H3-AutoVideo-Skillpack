@@ -32,8 +32,8 @@
 | 任何创作任务，**动手写设计之前** | 先按 `references/agent-knowledge-use-protocol.md` 确定本单元读取范围，完整读本路线 Skill 与本单元必需物料；需要实际执行时再读引擎能力。直接进入构思与写作；**不运行脚本、不等待任何 READY/PASS**。`task/creative_context.json` 只是可选的上下文记录，不是开工许可证 | 本路线导演 Skill、`USER_INPUT_GUIDE.md`、`references/agent-knowledge-use-protocol.md` |
 | 任何 H3 视频任务，进入 design/prompts 门禁前 | 用 `reading plan/page` 取材、`reading open --stage 阶段` 登记来源；不证明 AI 已理解或应用知识 | `core/quality/route-reading-contract.json`、`tools/reading_receipt.py` |
 | 判完意图、**任何素材分析之前** | 走工作区识别/新建/沿用（W0–W3）；`project.manifest.json` 落盘并经用户确认前，禁止分析媒体、生成提示词、写配置或运行脚本；禁止把共享输入目录、ComfyUI input/、下载目录或历史任务目录当成当前项目工作区 | `PROJECT_WORKSPACE.md`、`tools/project_workspace.py` |
-| 任务涉及 LoRA（剧本分析阶段，提示词之前） | 从 `loras/` 下的**同名 json** 读用途/触发词/建议强度（不凭文件名猜），出候选清单交用户确认；确认前不得使用任何 LoRA 效果 | `LORA_DECISION.md` |
-| 开场必问；用户给了本地路径或粘贴内容 | 问是否启用私有资料层，说"没有/不用"就跳过不追问；给了路径/内容先分类——只对该用户成立的存本地私有层（永不进 git），对所有项目成立的才改 skill（走既有确认门），拿不准就问一句 | `PRIVATE_LAYER.md`（§6） |
+| 任务涉及 LoRA（剧本分析阶段，提示词之前） | 调用 `tools/lora_metadata.py` 从实际 `loras/` 下的**同名 json** 读用途/触发词/建议强度（不凭文件名猜，完整案例按返回的 meta_file 读取），出候选清单交用户确认；确认前不得使用任何 LoRA 效果 | `LORA_DECISION.md` |
+| 首次私人库引导；当前任务有相关私有知识；用户纠正做法、确认长期偏好、实测或总结可复用经验 | 按 `private status` 的读取/提醒设置执行；首次告知一次，相关时询问读取或直接按已授权范围检索；结束或重要修正时主动给出精炼的保存建议，经用户明确同意后 `private save`。项目专属只留项目，通用缺陷按 Skill 改进流程；不保存原始聊天，不阻断本次创作 | `PRIVATE_LAYER.md` |
 | 用户第一次用 / 本机缺 ComfyUI、插件或模型 | 完整安装引导，不得只丢一个下载链接；首次介绍本 skill 时主动提一句这份教程的存在 | `COMFYUI_SETUP_GUIDE.md` |
 | 要装或下载任何东西（ComfyUI 或 Tela） | 已有 CF 补节点时先用 `setup_comfyui.py plan --preset plugins --workflow 文件`，按实际 UI 或 API 图列出插件，保留未知来源。先出缺失清单 → 给用户看并明确问「是否安装这些（约 XX GB）？」→ 用户明确同意后才执行；**沉默不算同意，不得自己加 `--confirmed`** | `tools/setup_comfyui.py plan/apply`、`tools/setup_tela.py plan/apply`、`TELA_SETUP_GUIDE.md` |
 | 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；需要成组角色/场景/道具或开场关键帧时读 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记；用户给了图则不启用缺图补齐；如需视频分镜预演仍可按 IMAGE_GEN.md 在 P4 独立启用 | `IMAGE_GEN.md`、`skills/asset-art-director/SKILL.md` |

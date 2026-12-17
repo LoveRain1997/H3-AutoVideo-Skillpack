@@ -117,7 +117,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 要回答“为什么这样拍 / 走位 / 表演 / 不越轴 / 剪辑与声音” | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` | 判断层：写进业务线现有 Schema，不新增 JSON、不新增 Gate、不产出提示词正文 |
 | 只有一句话/人物/世界观/片段，或要原创小说/剧本/互动故事 | `skills/story-developer/SKILL.md` + `references/creator-interview-protocol.md` | 先故事后媒介；不写 project.json、不列 Job、不判引擎 |
 | 开工前的结构参数、用户输入预检、工作流条件门 | `USER_INPUT_GUIDE.md`（§0.3 故事、§0.5 工作流、§0.6 引擎文案） | 各节 |
-| 开场必问：是否启用私有资料层（LoRA 触发词 / 私有提示词 / 锚点图） | `PRIVATE_LAYER.md` | 默认不启用；用户确认并给路径后才加载；永不进本仓库 |
+| 私人库首次使用、相关创作知识或可复用经验 | `PRIVATE_LAYER.md` | 自动补建空库；读取按授权；有价值时主动建议保存，明确同意才写入；永不进本仓库 |
 | 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | 根 `SKILL.md` → 命中路线核心及适用原文 | 各路线小节 |
 | 真正出片（要跑生成任务） | 根 `SKILL.md` 与 `task next`；按需查 `FIXED_PIPELINE.md` P4–P7 | 实际阶段合同及执行授权 |
 | 人类入口与运行参数（一键启动菜单、`run_all.py` 旗标、段间休息、官方超分） | 本文件「人类入口：一键启动 + CLI」节 + `USAGE.md` | CLI 是唯一执行入口 |

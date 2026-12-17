@@ -13,10 +13,10 @@
 | 通用事件 | 工作 | 调用 Core |
 |---|---|---|
 | `session_start` | 检查初始化状态、GitHub 版本（缓存 24h） | `h3av.py status` / `update --check` |
-| `skill_invoke` | 加载用户偏好与当前方向的知识（去重，不每步注入） | `h3av.py status` / `knowledge search` |
+| `skill_invoke` | 补建空私人库（如缺失），按授权加载当前方向相关知识（去重，不每步注入） | `h3av.py status` / `private init` / `private search` / `knowledge search` |
 | `before_execution` | 检查环境、模型、执行权限 | `h3av.py doctor`（Tela 另见状态机） |
 | `after_file_change` | 维护知识索引与文件指纹 | `h3av.py knowledge verify` |
-| `session_end` | 保存必要状态与诊断（不写私人正文进公开日志） | Core 状态文件 |
+| `session_end` | 保存必要状态与诊断；有可复用经验时按策略建议保存，明确同意才落私人库（不写私人正文进公开日志） | Core 状态文件 / `private save` |
 
 ## 普通 Skill（无 Hook）
 
