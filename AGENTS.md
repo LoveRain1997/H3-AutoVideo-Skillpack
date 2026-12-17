@@ -4,6 +4,6 @@
 
 对已有视频工程，先用 `python scripts/h3av.py inspect --project P` 确认路线、工程配置与阶段。P 代表用户的工程根目录。遵守用户限定的交付范围，查看、设计、写提示词和执行生成分别处理。
 
-1. 按根 Skill 的版本规则用 `reading plan` 和 `reading page` 取当前阶段原文，`reading open --stage` 登记阶段来源。遇到截断，按返回的路径补齐。将用户要求、素材职责和选定的技法落实到设计和每段提示词。
+1. 创作或恢复任务先 `python scripts/h3av.py task next P --json`。直接使用 stage_context 中当前专业原文，按 continue_command 补齐未完成核心资料；专业详情按实际需要读取。`reading open --stage` 默认返回正文并登记来源。不要用 --metadata-only 或回执替代阅读。将用户要求、素材职责和选定技法落实到设计和每段提示词。
 2. 在设计、提示词、构建和执行前，用同一 CLI 的 `check --project P --stage 阶段` 核对产物。遇到阻断，按反馈修复对应来源。独立审核须有真实调用和证据。
 3. 用户只要求查看时使用 `inspect`。需要静态执行前检查时使用 `run --project P --preflight-only`。仅在用户授权生成时进入 `project run P`。具体分支和可调整的参数见 [使用教程](USAGE.md)。

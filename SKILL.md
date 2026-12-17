@@ -36,7 +36,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 视频工程按阶段读取
 
-创建视频工程：`project create P --template dance --scope prompts`（按实际路线与范围替换）。执行 `task next P --json`，使用返回的 commands、materials、reference_materials；完成本阶段后重查，不手猜下一步。
+创建视频工程：`project create P --template dance --scope prompts`（按实际路线与范围替换）。执行 `task next P --json`：直接读取返回的 `stage_context.source_pages`（本阶段原文），按 `continue_command` 续读未完成核心资料，再按专业问题选择 reference_materials；执行 commands 中的来源登记及产物核查，完成本阶段后重查。恢复会话也从该入口取当前上下文，不手猜阶段。
 
 - 交付范围在 project.manifest.json 声明，已有 creative_context 须一致。design_only / prompts / build / generate；--scope 只缩小查询范围。扩大范围、素材身份冲突及授权须用户确认。
 - INSPECT_RUNNING_TASK：先查 task status/logs，不自动清除、修改或重复启动。CONFIRM_ENGINE：未选引擎的创作工程经用户明确选择可用 `project engine confirm P --engine comfyui` 或 `--engine tela` 首次锁定；已有选择只确认同一引擎。
@@ -49,8 +49,8 @@ reading open --project P --stage design
 reading verify --project P --stage design
 ```
 
-- plan 给出 current、deferred、on_demand、excluded。先读当前执行卡；长文用 page --outline 定位，再用 --start/--end 取原文。next_cursor 用同路径及 --cursor 续读（目录保留 --outline）；正文截断必须补读。
-- open 登记当前来源版本，--content 输出核心正文；按需资料仅绑定来源身份。verify 累计核对，不证明理解或审核。合同版本变化用 `reading open --project P --stage intake --reset` 重登记，不改产物。
+- task next 默认附阶段原文包（最多 32 KiB 原文，非 JSON 总长度），优先专业执行卡。PARTIAL 必须按同路径和 cursor 续读当前核心资料；长篇专业详情/案例按需用 page --outline 和范围读取，不默认全文注入。plan 给出 current、deferred、on_demand、excluded。--metadata-only 只用于状态查询，不代替阅读。
+- open 默认登记来源并返回同样的有限原文包；--content 保留完整核心正文输出，--metadata-only 只登记不输出正文。按需资料仅绑定来源身份。若 task next 已返回相同 SHA256 的正文，不必重复读；按实际适用原文继续。verify 累计核对，不证明理解或审核。合同版本变化用 `reading open --project P --stage intake --reset` 重登记，不改产物。
 - 创作知识：先看 task next / reading plan 返回的 knowledge_navigation（也可直接 `knowledge browse`，无需关键词）。从身体、摄影、表演、环境、剪辑与完整案例发现可用技法，再按当前导演问题选读原文；不按风格锁类别，不强制全读或逐库打卡。已知问题用 `knowledge search --library all "动作或摄影机制"` 或指定现有库，动作编号用 `knowledge search --motion C8`。命中只定位，实际采用须回读完整适用原文。不编造来源、字段或知识。Schema 由脚本校验。适用知识按 `references/agent-knowledge-use-protocol.md`，全片设计按 `core/quality/whole-work-first.md`。
 
 | 阅读阶段 | 本阶段任务与边界 |

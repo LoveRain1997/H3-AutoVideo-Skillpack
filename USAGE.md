@@ -506,7 +506,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 1. 准备一张角色参考图和一段音乐；
 2. `mode` 设为 `dance`（或省略让 Runner 从 `audio_file` 推断）；
 3. 让 AI 走 `music-analysis` → `dance-director` → `h3-camera-director` → `video-segment-planner`，产出带 beats / 字位的段计划；
-4. 新工程从 intake 开始，按 `reading plan/page --project . --stage 阶段` 取当前核心资料及实际适用原文，再 `reading open --project . --stage 阶段` 登记来源，`reading verify --project . --stage 阶段` 核对累计来源。当前仅支持阶段登记；来源合同变更时从 intake --reset 重登记。登记不证明 AI 已理解，实际应用由导演产物和独立审核核对；
+4. 新工程从 intake 开始，使用 `task next . --json` 获取阶段原文包和下一步；按返回的 continue_command 续读未完成核心资料，reading plan/page 按需读取专业原文。`reading open --project . --stage 阶段` 默认提供有界正文并登记来源；--content 可显式请求全核心正文，--metadata-only 只登记。`reading verify` 核对累计来源。来源合同变更时从 intake --reset 重登记。登记不证明理解，实际应用由导演产物和独立审核核对；
 5. 在 `video_map` 里把 `audio_input` 映射到工作流的 `LoadAudio.audio`；
 6. 配好 `comfy_input_dir`，运行 `python run_all.py`。
 

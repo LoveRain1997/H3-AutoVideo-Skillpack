@@ -367,6 +367,48 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
             "remaining_lines": max(0, end-line+1)}
 
 
+STAGE_CONTEXT_BYTES = 32768
+STAGE_CONTEXT_PAGE_BYTES = 8192
+
+
+def stage_context(plan, max_bytes=STAGE_CONTEXT_BYTES):
+    """Bounded verbatim current-stage context, not a receipt or reading proof.
+
+    Prioritize compact specialist execution cards; reserve a share for every
+    other current source. Long files retain exact cursor-based continuation.
+    On-demand knowledge is never silently expanded into the packet.
+    """
+    if not 1 <= max_bytes <= STAGE_CONTEXT_BYTES:
+        raise ValueError("stage context byte budget outside supported range")
+    items = sorted(plan["current"], key=lambda item: (
+        not item["path"].endswith("/SKILL.md"),))
+    if len(items) * 4 > max_bytes:
+        raise ValueError("stage context budget cannot expose every current source")
+    pages = []
+    used = 0
+    reserve = min(1024, max_bytes // len(items)) if items else 0
+    for index, item in enumerate(items):
+        left = len(items) - index
+        available = max_bytes - used
+        # Give execution cards room to finish while preserving a useful
+        # minimum for every remaining source. Other sources share the rest.
+        share = (available - (left - 1) * reserve
+                 if item["path"].endswith("/SKILL.md") else available // left)
+        share = min(STAGE_CONTEXT_PAGE_BYTES, share)
+        page = reading_page(plan, item["path"], max_bytes=share, max_lines=1000)
+        pages.append({**page, "why": item["why"]})
+        used += page["bytes"]
+    incomplete = [page["path"] for page in pages if not page["range_complete"]]
+    return {"route": plan["route"], "stage": plan["stage"],
+            "status": "PARTIAL" if incomplete else "COMPLETE",
+            "source_byte_budget": max_bytes, "source_bytes": used,
+            "source_pages": pages, "incomplete_sources": incomplete,
+            "note": "原文来自当前来源合同；PARTIAL 表示须按同路径及 next_cursor 续读。"
+                    "COMPLETE 仅指当前核心正文输出完整，不代表已理解或应用；"
+                    "专业详情和案例继续按任务读取。原文包本身不代表阅读回执、审核或执行授权。"
+            }
+
+
 def stage_record(root, route, stage, readings=None, *, _fingerprints=None):
     plan = reading_plan(root, route, stage)
     if plan["scope_reasons"] or plan["delivery_scope"] not in SCOPE_ORDER:
