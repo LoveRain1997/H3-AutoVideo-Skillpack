@@ -2,7 +2,7 @@ name: Skillpack offline smoke
 
 on:
   push:
-    branches: [main, refactor/progressive-agent-context]
+    branches: [main, refactor/progressive-agent-context, fix/review-evidence-closure]
   pull_request:
   workflow_dispatch:
 
@@ -31,3 +31,6 @@ jobs:
         run: python -m pip install -r config/requirements-gate.txt
       - name: Offline public CLI smoke
         run: python scripts/h3av.py test
+      - name: Offline Python regression suite (separate from CLI smoke)
+        if: ${{ !cancelled() }}
+        run: python -m unittest discover -s tests -p "test_*.py" -v

@@ -284,11 +284,14 @@ def read_review_state(root: str | Path) -> dict:
 
 
 def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
+                  expected_request_sha256: str,
                   request_rel: str = REQUEST_REL, receipt_rel: str = RECEIPT_REL) -> dict:
     root = Path(root).resolve()
     request_hash, err = _artifact_hash(root, request_rel)
     if err:
         raise ValueError(f"review request unreadable: {err}")
+    if not isinstance(expected_request_sha256, str) or request_hash != expected_request_sha256:
+        raise ValueError("Review request changed since dispatch; do not bind a response to another packet")
     expected_paths, report_hash = _packet_evidence(root, request_rel)
     if not artifacts:
         artifacts = expected_paths
@@ -353,6 +356,7 @@ def main(argv=None) -> int:
     wr = sub.add_parser("write", help="write task/reviews/receipt.json")
     wr.add_argument("--project", default=".")
     wr.add_argument("--reviewer", required=True)
+    wr.add_argument("--request-sha256", required=True, help="Request digest captured before reviewer dispatch")
     wr.add_argument("--artifact", action="append", default=[])
     wr.add_argument("--request", default=REQUEST_REL)
     sk = sub.add_parser("skip", help="write task/reviews/skip.json")
@@ -363,7 +367,8 @@ def main(argv=None) -> int:
     try:
         if args.cmd == "write":
             doc = write_receipt(args.project, reviewer=args.reviewer,
-                                artifacts=args.artifact, request_rel=args.request)
+                                artifacts=args.artifact, request_rel=args.request,
+                                expected_request_sha256=args.request_sha256)
         else:
             doc = write_skip(args.project, confirmation_id=args.confirmation_id,
                              reason=args.reason)

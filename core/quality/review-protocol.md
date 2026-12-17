@@ -22,7 +22,7 @@
 python dance-quality-system/build_review_request.py --route drama --project PROJECT --write
 ```
 
-配置未建立时，短剧以导演计划 Job 数和标准 jobNN.md 定位；已有 build-config 时复用配置生成器的真实 Job 与提示词路径。
+配置未建立时，短剧按 drama-plan 的 Job 数、舞蹈按 cuts_manifest 的段数、动作迁移按 master/transfer-plan 的 segments 数使用标准提示词路径；不以已有提示词文件数猜测覆盖。非标准路径用 build-config 的 prompt_file 映射。已有 build-config 时复用配置生成器的真实 Job 与提示词路径。
 
 ## 4. 回执
 
@@ -37,9 +37,10 @@ python dance-quality-system/build_review_request.py --route drama --project PROJ
 ```bash
 python scripts/h3av.py review write --project <项目目录> \
   --reviewer <独立评审会话标识> \
-  --artifact prompts/seg01.md --artifact prompts/seg02.md
+  --request-sha256 <review_prepare_派发前返回的SHA256>
 ```
 
+- 宿主在派发前保留 `review prepare` 返回的 `request_sha256`，写回时传入 `--request-sha256`，请求若已改变则拒绝绑定旧评语。不要在评审返回后重新计算哈希来冒充派发版本。这是防止误绑定的本地并发校验，不认证独立会话身份。
 - receipt 记录 `task/review-request.md`、`task/art-review.md` 与完整当前提示词集的 SHA256；未指定 --artifact 时自动绑定全部当前提示词；指定时必须与完整集合一致。投喂必须与生成器按当前源重建的原文一致，缺失或改动的文件令旧回执失效。旧版未绑定正文的回执须重新核实，不能直接补哈希冒充已审。
 - REVIEWED 仅说明本地评审记录及覆盖完整，reviewer 是调用者声明的会话标识，哈希不认证会话独立性或艺术通过。只有真实独立宿主会话证据才能声称独立评审；创作 AI 不得代写。成片后补审只能标明为事后复盘或下一次生成的前置评审，不能追认过去的生成前评审。G1/G2/G3 prompt-audit 和 film-review 成片复核各自独立。
 - 用户明确说“这轮先不审”时，写跳过回执而不是伪造 review：

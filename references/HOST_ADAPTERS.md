@@ -48,7 +48,7 @@
 
 `python scripts/h3av.py review prepare --project P --route drama` 生成或复用完整原文投喂，返回当前请求哈希、提示词清单和正文保存位置；不发起网络请求、不创建独立会话。过期投喂用显式 `--refresh` 替换，旧回执随哈希失效。
 
-有真实独立上下文工具的宿主，创作 Agent 在提交生成前调用该工具一次（不是在自己上下文里切换角色）。给评审者的任务只包含完整投喂和评审要求，不附创作对话历史、不暗示结论。优先让评审只读输入并返回正文，由主 Agent 原样保存到 task/art-review.md，不授予改提示词、生成或安装权限。拿到真实子会话标识后才执行 `review write --project P --reviewer REAL_SESSION_ID`；未取得响应、上下文被截断、工具不可用，保持 PENDING。不得自动写 skip。用户明确豁免仍走现有 skip 命令。
+有真实独立上下文工具的宿主，创作 Agent 在提交生成前调用该工具一次（不是在自己上下文里切换角色）。给评审者的任务只包含完整投喂和评审要求，不附创作对话历史、不暗示结论。优先让评审只读输入并返回正文，由主 Agent 原样保存到 task/art-review.md，不授予改提示词、生成或安装权限。保留派发前的 request_sha256，不得在返回后重新取值。拿到真实子会话标识后才执行 `review write --project P --reviewer REAL_SESSION_ID --request-sha256 HASH_FROM_PREPARE`；未取得响应、上下文被截断、工具不可用，保持 PENDING。不得自动写 skip。用户明确豁免仍走现有 skip 命令。
 
 - Claude Code：使用当前宿主实际暴露的独立 Agent/Subagent 工具（[官方说明](https://code.claude.com/docs/en/how-claude-code-works)），不要使用继承整段创作历史的 fork 作为独立审查。
 - Codex 或其它具有多 Agent 工具的宿主：使用实际工具 schema 创建新的 reviewer 上下文；若没有该能力，不猜命令。OpenAI API 的 [multi-agent](https://developers.openai.com/api/docs/guides/agents-api/multi-agent) 是单独的可选宿主能力，并非普通 CLI 自动拥有。

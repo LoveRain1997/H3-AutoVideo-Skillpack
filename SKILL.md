@@ -67,7 +67,7 @@ reading verify --project P --stage design
 提示词写作前做 G1 设计检查，逐批做独立 G2，最后做全片 G3。按 `core/quality/prompt-self-audit.md`、`core/quality/h3-prompt-integrity.md` 与 `core/quality/director-sovereignty.md` 执行。
 按 `templates/prompt-audit.template.md` 写 task/prompt-audit.md，绑定当前提示词集合摘要与应用位置。BLOCK/FIX 先修复再复核。未执行、部分完成、未验证或明确豁免，分别记录 NOT_RUN、PARTIAL、UNVERIFIED、WAIVED。
 运行 `check --project P --stage prompts`。任何阶段失败，按返回的文件与错误码修复并复查。不得以格式成功替代阶段通过。
-艺术质量由独立语义审核与用户裁决。仅凭文件存在、节点名或审查分数不能证明实际视觉效果。 提示词定稿后运行 `review prepare --project P --route ROUTE`，用宿主真实独立会话读取完整投喂并返回评审正文，再 `review write`；无独立工具时保持 PENDING。`review status` 只核本地证据，不认证会话身份。
+艺术质量由独立语义审核与用户裁决。仅凭文件存在、节点名或审查分数不能证明实际视觉效果。 提示词定稿后运行 `review prepare --project P --route ROUTE`，用宿主真实独立会话读取完整投喂并返回评审正文，再 `review write --request-sha256 HASH_FROM_PREPARE --reviewer REAL_SESSION_ID`；无独立工具时保持 PENDING。`review status` 只核本地证据，不认证会话身份。
 
 用户提供外部 ComfyUI 视频工作流时，用 `workflow 源文件 --intake 新目录` 按 [统一接入步骤](USAGE.md#接入外部-comfyui-视频工作流) 解析。只分析时止于报告。视频提示词以审核后的原文为准，不接入 T8 或其他提示词优化插件。不得把候选图或插件目录当作运行证明。
 

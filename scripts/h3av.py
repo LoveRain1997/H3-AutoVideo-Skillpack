@@ -2224,7 +2224,8 @@ def cmd_review(a) -> int:
             doc = rr.inspect_review_state(a.project)
         elif a.rcmd == "write":
             doc = rr.write_receipt(a.project, reviewer=a.reviewer,
-                                   artifacts=a.artifact, request_rel=a.request)
+                                   artifacts=a.artifact, request_rel=a.request,
+                                   expected_request_sha256=a.request_sha256)
         else:
             doc = rr.write_skip(a.project, confirmation_id=a.confirmation_id,
                                 reason=a.reason)
@@ -2428,6 +2429,7 @@ def main() -> int:
     rw = rvsub.add_parser("write", help="写 task/reviews/receipt.json")
     rw.add_argument("--project", default=".")
     rw.add_argument("--reviewer", required=True)
+    rw.add_argument("--request-sha256", required=True, help="review prepare 返回、派发前保留的请求指纹")
     rw.add_argument("--artifact", action="append", default=[],
                     help="被审提示词相对路径，可重复；不传则绑定完整当前提示词集")
     rw.add_argument("--request", default="task/review-request.md")

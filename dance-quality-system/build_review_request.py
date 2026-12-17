@@ -72,16 +72,31 @@ def prompt_paths(project: Path, route: str) -> list[Path] | None:
             return [contract.project_rel_path(project, row["path"], "review prompt") for row in rows]
         except Exception as exc:
             raise contract.ReviewInputError(f"无法按实际 Job 定位提示词: {exc}") from exc
-    if route == "drama":
-        # Design/prompt-only projects may not have a build-config yet.
+    sources = {"drama": ("task/drama/drama-plan.json", "job"),
+               "dance": ("task/cuts_manifest.json", "seg"),
+               "motion_transfer": ("master/transfer-plan.json", "seg")}
+    if route in sources:
+        # Before build-config exists, use the route's authoritative design source,
+        # not the number of files that happen to be present in prompts/.
+        rel, prefix = sources[route]
         try:
-            plan = json.loads((project / "task/drama/drama-plan.json").read_text(encoding="utf-8-sig"))
-            jobs = [job for scene in plan["scenes"] for job in scene["jobs"]]
-            if not jobs:
-                raise ValueError("director plan has no Jobs")
-            return [project / f"prompts/job{i:02d}.md" for i in range(1, len(jobs) + 1)]
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            raise contract.ReviewInputError(f"无法按短剧导演计划定位提示词: {exc}") from exc
+            source = contract.project_rel_path(project, rel, "review plan")
+            plan = json.loads(source.read_text(encoding="utf-8-sig"))
+            if route == "drama":
+                jobs = [job for scene in plan["scenes"] for job in scene["jobs"]]
+            else:
+                jobs = plan["segments"] if isinstance(plan, dict) else plan
+            if not isinstance(jobs, list) or not jobs or any(not isinstance(j, dict) for j in jobs):
+                raise ValueError("director plan has no valid Jobs")
+            paths = []
+            for i, job in enumerate(jobs, 1):
+                # Use the standard pre-build naming convention. Nonstandard paths
+                # are resolved by the real build-config prompt_file mapping.
+                path = f"prompts/{prefix}{i:02d}.md"
+                paths.append(contract.project_rel_path(project, path, "review prompt"))
+            return paths
+        except (OSError, ValueError, TypeError, KeyError, contract.ReviewInputError) as exc:
+            raise contract.ReviewInputError(f"无法按导演计划定位提示词: {exc}") from exc
     return None
 
 
@@ -114,6 +129,10 @@ def attachments(project: Path, route: str) -> tuple[list[tuple[str, Path, bool, 
             if not expanded:
                 rows.append((label, path, False, "no text inputs"))
             for item in expanded:
+                try:
+                    item.resolve(strict=True).relative_to(project.resolve())
+                except (OSError, ValueError) as exc:
+                    raise contract.ReviewInputError("评审输入越出工程目录") from exc
                 rows.append((label, item, item.is_file(), ""))
     return rows, problems
 
@@ -225,6 +244,12 @@ def validate_packet(project: Path, request: str) -> list[str]:
              if exists and label == "prompts"]
     if problems or missing or not paths or len(paths) != len(set(paths)):
         raise ValueError("评审投喂缺失或重复: " + "; ".join(problems + missing))
+    for _, path, exists, _ in rows:
+        if exists:
+            try:
+                path.resolve(strict=True).relative_to(project)
+            except (OSError, ValueError) as exc:
+                raise ValueError("评审输入越出工程目录") from exc
     canonical = compose(project, route, round_no=round_no)
     if request.replace("\r\n", "\n").rstrip("\n") != canonical.rstrip("\n"):
         raise ValueError("评审投喂与当前导演台/设计依据/全部提示词原文不一致；请重新生成投喂包")
