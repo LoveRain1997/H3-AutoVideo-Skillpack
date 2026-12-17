@@ -1,12 +1,15 @@
 # H3 AutoVideo Skillpack 使用教程
 
-## Windows 桌面预览
+## Windows 桌面工作台 0.2
 
 如果本机已有 `dist\H3Studio.exe`，双击可浏览已登记工程。也可以点「打开工程」选择含 `project.json` 的目录，或从终端运行 `.\dist\H3Studio.exe --project "D:\视频工程"`。原有 `H3AutoVideo.exe` 仍是命令行启动器。
 
 - 在工程库按名称、路径或引擎搜索。选择分段后，可查看参数目录、来源和已编译的提示词。
 - 点击画幅和像素预算，再点「预览变更」。顶部显示运行预览，估算宽高复用 Runner 的计算。右侧分段参数保留原工程数据。工作流另有尺寸控制、超分或覆盖时，估算值可能与最终成片不同。点「还原」或刷新重新读取原配置。
-- 此版本没有保存或执行按钮。界面使用 Slint 软件渲染，按需调用本地 Python 的 project list、inspect、params show，不启动模型、引擎或常驻 Python 服务。
+- 在「分段参数」中点击绿色名称修改当前 Job。模型有目录选项时可从下拉框选择，已安装、登记并启用的 LoRA 可调强度。在「提示词」中点「编辑提示词源文件」，保留 Markdown 标题和 H3 BODY。源文件须能从构建计划唯一定位到工程 prompts 下。仅有编译结果时可浏览提示词。
+- 点「校验修改」后才能「保存源文件」。参数写入 task/build-config.json 的当前段，提示词写入对应 Markdown。保存后可在同一弹窗点「撤销保存」，关闭弹窗后不提供历史撤销。原文件副本保存在工程 task/.studio-undo 下，可能包含完整提示词，分享工程时请留意。遇到版本冲突请取消并重新打开。
+- 保存后按原流程重新检查并构建，已编译工程和视频保持原样。源文件校验不代表模型兼容、LoRA 授权或执行前检查通过。画幅和像素预算仍仅预览。
+- 「素材」按需加载工程内参考图缩略图和音频路径。「任务」显示工程任务记录，再点一次刷新。界面使用 Slint 软件渲染，按需调用本地 Python CLI，不启动模型、引擎或常驻 Python 服务。
 - 从源码构建需要 Windows x64、Rust MSVC、Visual Studio C++ 生成工具、Windows SDK 和可运行 Skillpack 的 Python。运行 `powershell.exe -NoProfile -File apps\studio\build.ps1`。首次构建需要下载锁定的 Rust 依赖。EXE 只在本机 dist 生成，仍需仓库和 Python。可用环境变量 `H3_SKILLPACK_ROOT` 指定仓库，`H3_STUDIO_PYTHON` 指定解释器完整路径。
 
 ## 按目标选择入口

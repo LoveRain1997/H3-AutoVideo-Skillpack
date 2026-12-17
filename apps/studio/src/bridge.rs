@@ -22,9 +22,13 @@ pub fn root() -> Result<PathBuf> {
 }
 
 pub fn cli(args: &[&str]) -> Result<Value> {
+    cli_input(args, None)
+}
+pub fn cli_input(args: &[&str], input: Option<Value>) -> Result<Value> {
+    use std::{io::Write, process::Stdio};
     let dir = root()?;
     let python = env::var_os("H3_STUDIO_PYTHON").unwrap_or_else(|| "python.exe".into());
-    let result = Command::new(python)
+    let mut child = Command::new(python)
         .current_dir(&dir)
         .env("H3_SKILLPACK_ROOT", &dir)
         .env("PYTHONUTF8", "1")
@@ -33,8 +37,27 @@ pub fn cli(args: &[&str]) -> Result<Value> {
         .args(args)
         .arg("--json")
         .creation_flags(0x08000000)
-        .output()
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("无法启动 Python，请检查 H3_STUDIO_PYTHON。{e}"))?;
+    if let Some(doc) = input {
+        let sent = child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(doc.to_string().as_bytes());
+        if let Err(e) = sent {
+            let _ = child.wait();
+            return Err(e.to_string());
+        }
+    }
+    let result = child.wait_with_output().map_err(|e| e.to_string())?;
     if !result.status.success() {
         let stderr = String::from_utf8_lossy(&result.stderr);
         let stdout = String::from_utf8_lossy(&result.stdout);
@@ -153,32 +176,108 @@ pub fn inspect(path: &str, aspect: &str, mp: &str) -> Result<Report> {
     Ok(Report { doc, scenes })
 }
 
-pub fn parameters(path: &str, job: &str) -> Result<Vec<(String, String, String)>> {
-    let data = cli(&["params", "show", "--project", path, "--job", job])?;
-    let records = data["parameters"].as_array().ok_or("此工程尚无参数目录")?;
-    Ok(records
-        .iter()
-        .filter(|r| {
-            !r["value"].is_null()
-                && r["value"] != ""
-                && !matches!(
-                    r["parameter_id"].as_str(),
-                    Some("engine.prompt" | "engine.prompt_neg")
-                )
-        })
-        .map(|r| {
-            (
-                val(&r["label"]),
-                val(&r["value"]),
-                label(r["source"].as_str().unwrap_or("")).to_string(),
-            )
-        })
-        .collect())
+pub fn edit(path: &str, job: &str, input: Value) -> Result<Value> {
+    cli_input(&["project", "edit", path, "--job", job], Some(input))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn job_source_round_trip() {
+        use serde_json::json;
+        let dir = env::temp_dir().join(format!(
+            "Studio 编辑-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        fs::create_dir(dir.join("task")).unwrap();
+        fs::create_dir(dir.join("prompts")).unwrap();
+        let project = dir.to_str().unwrap();
+        let compiled=json!({"engine":"tela","video_workflow":"workflow.api.json","scenes":[{"id":"S01"},{"id":"S02"}]}).to_string();
+        fs::write(dir.join("project.json"), &compiled).unwrap();
+        fs::write(
+            dir.join("workflow.api.json"),
+            json!({"1":{"class_type":"TelaVideo","inputs":{"cfg":1.0,"steps":6}}}).to_string(),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("task/segment-plan.json"),
+            r#"{"segments":[{"id":"S01","seconds":2},{"id":"S02","seconds":2}]}"#,
+        )
+        .unwrap();
+        let cfg = dir.join("task/build-config.json");
+        fs::write(&cfg,r#"{"engine":"tela","video_workflow":"workflow.api.json","scenes":{"from":"segment_plan","prompt_file":"prompts/seg{nn}.md"}}"#).unwrap();
+        let prompt = dir.join("prompts/seg01.md");
+        fs::write(&prompt, "\u{feff}## H3 BODY\r\n原文\r\n").unwrap();
+        let call = |req| edit(project, "S01", req);
+        for (file, key, bad, value) in [
+            (&prompt, "prompt", "## H3 BODY\n", "## H3 BODY\n新内容\n"),
+            (&cfg, "sampler.cfg", "NaN", "1.2"),
+        ] {
+            let raw = fs::read(file).unwrap();
+            let info = call(json!({"action":"read","key":key})).unwrap();
+            let mut req =
+                json!({"key":key,"revision":info["revision"],"action":"preview","value":bad});
+            assert!(call(req.clone()).is_err());
+            req["value"] = json!(value);
+            let check = call(req.clone()).unwrap();
+            assert_eq!(raw, fs::read(file).unwrap());
+            req["action"] = json!("save");
+            assert!(call(req.clone()).is_err());
+            req["preview"] = check["preview"].clone();
+            let saved = call(req.clone()).unwrap();
+            assert!(call(req).is_err());
+            let changed = fs::read(file).unwrap();
+            if key == "prompt" {
+                assert_eq!(changed, "\u{feff}## H3 BODY\r\n新内容\r\n".as_bytes());
+            } else {
+                let s = String::from_utf8(changed.clone()).unwrap();
+                assert!(s.contains("S01") && s.contains("1.2") && !s.contains("S02"));
+            }
+            let undo = json!({"action":"undo","key":key,"revision":saved["revision"],"before":saved["before"]});
+            fs::write(file, "external").unwrap();
+            assert!(call(undo.clone()).is_err());
+            assert_eq!(fs::read(file).unwrap(), b"external");
+            fs::write(file, changed).unwrap();
+            call(undo).unwrap();
+            assert_eq!(raw, fs::read(file).unwrap());
+        }
+        assert_eq!(
+            fs::read_to_string(dir.join("project.json")).unwrap(),
+            compiled
+        );
+        fs::write(
+            dir.join("task/director-plan.json"),
+            r#"{"scenes":[{"jobs":[{"job_id":"S01","duration_seconds":2}]}]}"#,
+        )
+        .unwrap();
+        fs::write(&cfg,r#"{"scenes":{"from":"director_plan","file":"task/director-plan.json","prompt_file":"prompts/seg{nn}.md"}}"#).unwrap();
+        assert_eq!(
+            call(json!({"action":"read","key":"prompt"})).unwrap()["path"],
+            "prompts/seg01.md"
+        );
+        fs::write(
+            &cfg,
+            r#"{"scenes":{"from":"segment_plan","prompt_file":"prompts/../other.md"}}"#,
+        )
+        .unwrap();
+        fs::write(dir.join("other.md"), "x").unwrap();
+        assert!(call(json!({"action":"read","key":"prompt"})).is_err());
+        assert!(
+            dir.starts_with(env::temp_dir())
+                && dir
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("Studio 编辑-")
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn inspect_preview_does_not_write_the_project() {
         let dir = env::temp_dir().join(format!(

@@ -148,3 +148,7 @@ route-reading-contract.json 当前必读集合（Git blob bytes，未计算 toke
 - 取消数字人接入。撤回该图专用依赖登记和识别，保留通用 CF 静态分析。外部提示词改写插件不进入安装、工作流导入和能力编译流程。
 
 - Windows H3 Studio 0.1 只读原型（68ecf70 基线）。apps/studio 使用 Rust、Slint 软件渲染和 windows-rs 原生目录对话框，按需查询 project list、inspect 和 params show。tools/describe_generation.py 复用 Runner 估算预览尺寸，scripts/h3av.py 将 Rust 源码和锁文件纳入文本指纹规范化。USAGE.md 记录构建和使用。Windows x64 运行 apps/studio/build.ps1，Rust 三项测试通过。150% 缩放下用本机五段工程验证分段、提示词、改画幅与像素预算、还原及取消文件夹选择，前后 project.json SHA256 一致。一次本地测量从启动进程到主窗口句柄约 79 ms，载入后静置工作集约 30.9 MiB、专用内存约 13.2 MiB，不含短时 Python 子进程。未测启动峰值、显存或大工程性能。程序依赖本地 Skillpack 和 Python，无写回、生成和常驻服务，未启动模型。Git 仅提交源码与锁文件。
+
+- H3 Studio 0.2（b84b3fb 基线）。apps/studio、tools/project_cli.py 和 USAGE.md 增加当前段的参数与提示词源文件编辑。project edit 复用参数目录、config set 校验、构建器分段顺序与 H3 BODY 解析。保存前校验版本，当前弹窗支持一次撤销。按需解码本地参考图缩略图，按需读取工程任务快照。
+  - Windows x64 运行 apps/studio/build.ps1，4 项 Release 测试通过。覆盖中文路径、段级写入、越界与冲突拒绝、BOM 与 CRLF 恢复、导演计划定位。五段 Tela 工程副本实测 LoRA 强度写回与恢复。150% 缩放下用 EXE 选择 S01 Spark off、校验、保存、等待参数刷新后撤销，build-config.json 的 SHA256 与原件一致。启动后静置一次测得进程工作集 31.0 MiB，专用内存 13.0 MiB，不含短时 Python 子进程，不代表峰值。
+  - 未启动模型或生成，未验证真实运行效果。画幅和像素预算仍只预览，素材和任务为只读。下一步优先核对执行前检查反馈和任务控制边界。
