@@ -105,33 +105,6 @@ pub fn bind(ui: &Studio) {
                     ));
                     ui.set_busy(false);
                 });
-            } else {
-                let report = bridge::cli(&["task", "list", &path])
-                    .map(|v| {
-                        let lines = v["tasks"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .map(|t| {
-                                format!(
-                                    "{}\n{}   /   {}",
-                                    val(&t["task_id"]),
-                                    val(&t["state"]),
-                                    val(&t["phase"])
-                                )
-                            })
-                            .collect::<Vec<_>>();
-                        if lines.is_empty() {
-                            "暂无任务记录".into()
-                        } else {
-                            lines.join("\n\n")
-                        }
-                    })
-                    .unwrap_or_else(|e| e);
-                let _ = weak.upgrade_in_event_loop(move |ui| {
-                    ui.set_tasks(report.into());
-                    ui.set_busy(false);
-                });
             }
         });
     });

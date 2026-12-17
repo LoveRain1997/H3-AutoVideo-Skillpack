@@ -90,7 +90,17 @@ export component Studio inherits Window {
     in-out property <string> edit-title;
     in-out property <string> field;
     in-out property <string> checked;
-    in-out property <string> tasks;
+    in-out property <bool> console-open;
+    in property <[string]> task-ids;
+    in property <string> task-id;
+    in property <string> snapshot-id;
+    in property <string> panel;
+    in-out property <string> report;
+    in-out property <string> pending;
+    in property <bool> can-pause;
+    in property <bool> can-resume;
+    in property <bool> can-stop;
+    callback operation(string,string);
     callback browse();
     callback reload();
     callback open-project(string);
@@ -107,7 +117,7 @@ export component Studio inherits Window {
                 Label {text:"/    工程工作台"; color:#b4c4cf; width:135px;}
             }
             HorizontalLayout { alignment:end; padding-right:24px; padding-top:14px; padding-bottom:14px; spacing:12px;
-                Label {text:"●   本地编辑"; color:#8de5ca; font-size:13px; width:92px;}
+                Action {width:124px;caption:"检查与任务";enabled:!root.busy && !root.editing;hit=>{root.operation(root.loaded?"inspect":"doctor","");}}
                 Action {width:84px; caption:"刷新"; enabled: !root.editing && !root.busy; hit => {root.reload();}}
                 Action {width:128px; caption:"＋  打开工程"; primary:true; enabled: !root.editing && !root.busy; hit => {root.browse();}}
             }
@@ -139,7 +149,7 @@ export component Studio inherits Window {
                     }
                     Rectangle {height:1px; background:#edf0f3;}
                     VerticalLayout { height:64px; padding-left:20px; padding-bottom:18px;
-                        Hint {text:"H3 AUTOVIDEO    /    0.2"; font-size:12px; font-weight:600;}
+                        Hint {text:"H3 AUTOVIDEO    /    0.3"; font-size:12px; font-weight:600;}
                         Hint {text:"软件渲染   ·   按需加载"; font-size:12px;}
                     }
                 }
@@ -238,7 +248,7 @@ export component Studio inherits Window {
                                 Action {caption:"分段参数";active:root.tab==0;enabled:!root.busy;hit=>{root.tab=0;}}
                                 Action {caption:"提示词";active:root.tab==1;enabled:!root.busy;hit=>{root.tab=1;}}
                                 Action {caption:"素材";active:root.tab==2;enabled:!root.busy;hit=>{root.details(2);}}
-                                Action {caption:"任务";active:root.tab==3;enabled:!root.busy;hit=>{root.details(3);}}
+                                Action {caption:"任务";enabled:!root.busy;hit=>{root.operation("tasks","");}}
                             }
                             if root.tab==0: ListView {
                                 for param in root.params: Rectangle {
@@ -262,8 +272,7 @@ export component Studio inherits Window {
                                     }
                                 }
                             }
-                            if root.tab==3: TextEdit {text:root.tasks;read-only:true;}
-                            Hint {height:36px; text:root.tab==1 ? "上方为已编译内容，源文件需重新构建" : root.tab==2?"已编译分段素材 · 仅预览本地图片":root.tab==3?"工程任务快照 · 点击任务刷新":""+root.detail-message;wrap:word-wrap;font-size:12px;}
+                            Hint {height:36px; text:root.tab==1 ? "上方为已编译内容，源文件需重新构建" : root.tab==2?"已编译分段素材 · 仅预览本地图片":root.detail-message;wrap:word-wrap;font-size:12px;}
 
                         }
                     }
@@ -273,10 +282,45 @@ export component Studio inherits Window {
         Rectangle {height:38px;background:#e7edf0;
             HorizontalLayout {padding-left:20px;padding-right:20px;spacing:14px;
                 Label {text: root.busy ? "正在读取工程…" : root.message; color:root.failed ? #b13f34 : #48616b;font-size:12px;}
-                Hint {text:"本地 CLI    /    未运行生成";width:165px;horizontal-alignment:right; font-size:12px;} }
+                Hint {text:"本地 CLI    /    按需调用";width:165px;horizontal-alignment:right; font-size:12px;} }
         }
     }
-    if root.editing: Rectangle {
+    if root.console-open: Rectangle {
+        background:#162b3c88;
+        TouchArea {}
+        Card {width:parent.width * 0.88;height:parent.height * 0.88;
+            x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+            VerticalLayout {padding:24px;spacing:14px;
+                HorizontalLayout {height:36px;spacing:14px;
+                    Label {text:"检查与任务";font-size:19px;font-weight:700;width:120px;}
+                    Hint {text:root.current-path;overflow:elide;}
+                    Action {width:88px;caption:"关闭";enabled:!root.busy;hit=>{root.console-open=false;root.editing=false;root.report="";root.pending="";}}
+                }
+                HorizontalLayout {height:36px;spacing:8px;
+                    Action {caption:"环境诊断";active:root.panel=="doctor";enabled:!root.busy && root.pending=="";hit=>{root.operation("doctor","");}}
+                    Action {caption:"参数核对";active:root.panel=="inspect";enabled:root.loaded && !root.busy && root.pending=="";hit=>{root.operation("inspect","");}}
+                    Action {caption:"构建前检查";active:root.panel=="build";enabled:root.loaded && !root.busy && root.pending=="";hit=>{root.operation("build","");}}
+                    Action {caption:"执行前检查";active:root.panel=="run";enabled:root.loaded && !root.busy && root.pending=="";hit=>{root.operation("run","");}}
+                    Action {caption:"任务与日志";active:root.panel=="tasks";enabled:root.loaded && !root.busy && root.pending=="";hit=>{root.operation("tasks","");}}
+                }
+                if root.panel=="tasks" && root.task-ids.length>0: HorizontalLayout {height:36px;spacing:8px;
+                    ComboBox {model:root.task-ids;current-value:root.task-id;enabled:!root.busy && root.pending=="";selected(id)=>{root.operation("refresh",id);}}
+                    Action {width:78px;caption:"刷新";enabled:!root.busy && root.pending=="";hit=>{root.operation("refresh",root.task-id);}}
+                    Action {width:78px;caption:"暂停";enabled:root.can-pause && root.pending=="";hit=>{root.pending="pause";}}
+                    Action {width:78px;caption:"继续";enabled:root.can-resume && root.pending=="";hit=>{root.pending="resume";}}
+                    Action {width:78px;caption:"停止";enabled:root.can-stop && root.pending=="";hit=>{root.pending="stop";}}
+                }
+                TextEdit {text:root.report;read-only:true;wrap:word-wrap;font-size:14px;}
+                if root.pending=="": Hint {height:34px;wrap:word-wrap;text:root.panel=="tasks"?"任务状态为快照。刷新查看当前任务，点击「任务与日志」重载列表。":root.panel=="doctor"?"检查 Skillpack 安装、门禁依赖和文件指纹。未检测实时显存或服务。":"使用工程落盘配置，不含画幅和像素预算预览。静态检查可能更新检查记录，不会编译或启动生成。";}
+                if root.pending!="": HorizontalLayout {height:54px;spacing:10px;
+                    Label {wrap:word-wrap;color:#9f4426;font-size:14px;text:root.task-id+"   /   "+(root.pending=="pause"?"请求在当前段结束后暂停。":root.pending=="resume"?"将恢复已有任务，可能立即使用 GPU。":"请求停止。超过 30 秒可能终止进程树并中断当前段。");}
+                    Action {width:90px;caption:"取消";hit=>{root.pending="";}}
+                    Action {width:124px;primary:true;caption:root.pending=="pause"?"确认暂停":root.pending=="resume"?"确认继续":"确认停止";hit=>{root.operation(root.pending,root.task-id);}}
+                }
+            }
+        }
+    }
+    if root.editing && !root.console-open: Rectangle {
         background:#162b3c88;
         TouchArea {}
         Card { width:parent.width * 0.74; height:root.field=="prompt"?parent.height * 0.82:335px;

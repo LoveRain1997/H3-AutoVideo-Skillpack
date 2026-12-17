@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 629,
+  "file_count": 630,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 37952,
-      "sha256": "c453246130c58cc255abb62d31c7670939bcbdde5bb1b48011f0629759784be4"
+      "bytes": 38769,
+      "sha256": "d787fdf6b50f793c7f9060fe70966e30b3c28c440d28cf2548ef533d1295ceff"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -178,12 +178,12 @@
     {
       "path": "apps/studio/Cargo.lock",
       "bytes": 133925,
-      "sha256": "846e0e4301d7a269d15dead56319a3f06b840170f32dbe493bf67169bbf3612d"
+      "sha256": "c40346573e091170b2299782c53b0faec84165f3b2a6d68631aa7e7cbaa9154b"
     },
     {
       "path": "apps/studio/Cargo.toml",
       "bytes": 541,
-      "sha256": "d10dba0405205ab118b06dcb3021de9c6db7ff8d8656999fa92388ddf1566a1e"
+      "sha256": "0d4c51442a428968e1ef43c5efb916e49e7b1ac2828fa44e4a9f700605a8e1bf"
     },
     {
       "path": "apps/studio/build.ps1",
@@ -192,23 +192,28 @@
     },
     {
       "path": "apps/studio/src/bridge.rs",
-      "bytes": 12468,
-      "sha256": "158dd66fd85fdbc2d9fa8e11c7916652189bbefe319f1ebfc1692d333cf0e759"
+      "bytes": 13347,
+      "sha256": "7750e2005eda6ea279250b9212394757fec2194d1384729572363cffefbe6683"
+    },
+    {
+      "path": "apps/studio/src/console.rs",
+      "bytes": 9198,
+      "sha256": "86b047dc5e40a0f69ace7d18c7a98d75e898ba62447ec1dae4b8f7d7cb1cc082"
     },
     {
       "path": "apps/studio/src/editor.rs",
-      "bytes": 8553,
-      "sha256": "814a75f0db80bb0cd222f7f89d869e536a3e02671df8de13fdef03f741a379d8"
+      "bytes": 7407,
+      "sha256": "95a1eb5c26cbe911cf219b75690a468822e86d420a42b2372f48b4fcc5c829f9"
     },
     {
       "path": "apps/studio/src/main.rs",
-      "bytes": 12606,
-      "sha256": "d83dc551aa0b8eff7a22c1a207e838021f4060e349282fbd0c198f713e069450"
+      "bytes": 12615,
+      "sha256": "0165772ef4247077f8bd984c7daa218b9fecc5db5944ca2e9919da99204ee188"
     },
     {
       "path": "apps/studio/src/ui.rs",
-      "bytes": 19816,
-      "sha256": "9593809520e943813b43c754772b3f7e571fae517fd0d67d6694f61121818e5f"
+      "bytes": 23784,
+      "sha256": "1270444fc055e014e68f36f955fc1120e915770a73e72bb29446f6d51bad6074"
     },
     {
       "path": "assets/architecture-overview.png",
@@ -1432,8 +1437,8 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 48123,
-      "sha256": "b6336868f64693fad715aa645aacd88d59f55245f9011f67ef75bb3f6230697f"
+      "bytes": 48956,
+      "sha256": "2ec7aa8de6fe22c5d1cf9001fac8748c212917ab28d438967e444d88a1e8d609"
     },
     {
       "path": "reports/test-suite-pruning-2026-12-16.md",
@@ -3007,8 +3012,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 133509,
-      "sha256": "9213f75d5e76729a53cdd9aec3209ef55c918295158bdf0dd3e5e6812288b759"
+      "bytes": 133823,
+      "sha256": "a86527938a3ab558ab8ae8c09fe259f7ceea08d902fa16bb7298a17741be04c9"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3072,8 +3077,8 @@
     },
     {
       "path": "tools/task_control.py",
-      "bytes": 31043,
-      "sha256": "ef3d1161d24fd91950a0c1c93a23105a0ccf7a51f646153ec7acef9e8323dc2b"
+      "bytes": 33961,
+      "sha256": "7dfc347fafc3eba000b445d003aeff6380bb02904f75355396f5bbb7b04017a1"
     },
     {
       "path": "tools/tela_env.py",

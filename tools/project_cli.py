@@ -2328,7 +2328,8 @@ def cmd_task(args) -> int:
         emit(args, {"tasks": rows}, lines)
         return 0
     if sub == "status":
-        result = task_control.status_payload(project, args.task_id)
+        result = (task_control.monitor_task(project, args.task_id) if args.monitor
+                  else task_control.status_payload(project, args.task_id))
         lines = [f"{result['task_id']}｜{result['state']}｜{result['phase']}"
                  f"｜pid={result.get('pid') or '-'}｜alive={result['alive']}"]
         if result.get("attention"):
@@ -2371,7 +2372,7 @@ def cmd_task(args) -> int:
         emit(args, result, lines)
         return 0
     action = {"pause": "pause", "resume": "run", "stop": "stop"}[sub]
-    result = task_control.request_control(project, args.task_id, action)
+    result = task_control.request_control(project, args.task_id, action, expected=args.expect)
     emit(args, result,
          [f"OK {sub} 已请求：{result['task_id']} -> {result['state']}",
           "  暂停/停止都在当前段结束后生效，不是进程挂起"])
@@ -2580,12 +2581,14 @@ def build_parser() -> argparse.ArgumentParser:
     tt = add_json(tsub.add_parser("status", help="查看任务状态"))
     tt.add_argument("dir")
     tt.add_argument("--id", dest="task_id")
+    tt.add_argument("--monitor", action="store_true", help="指定 ID 查看状态、可用操作与最近日志")
     for name, help_text in (("pause", "请求在当前段结束后暂停"),
                             ("resume", "继续运行"),
                             ("stop", "请求在当前段结束后停止")):
         tp = add_json(tsub.add_parser(name, help=help_text))
         tp.add_argument("dir")
         tp.add_argument("--id", dest="task_id")
+        tp.add_argument("--expect", help="仅当监视快照仍有效时请求操作")
     tlog = add_json(tsub.add_parser("logs", help="查看任务日志尾部"))
     tlog.add_argument("dir")
     tlog.add_argument("--id", dest="task_id")

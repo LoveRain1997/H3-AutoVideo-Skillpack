@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod bridge;
+mod console;
 mod editor;
 mod ui;
 use bridge::{label, val};
@@ -70,7 +71,7 @@ fn select(ui: &Studio, index: i32) {
         ui.set_tab(0);
     }
     ui.set_assets(ModelRc::default());
-    ui.set_tasks("".into());
+
     ui.set_selected(index);
     ui.set_detail_message("正在读取分段参数…".into());
     ui.set_params(ModelRc::default());
@@ -311,6 +312,7 @@ fn run() -> Result<(), slint::PlatformError> {
         .select()?;
     let ui = Studio::new()?;
     editor::bind(&ui);
+    console::bind(&ui);
     let weak = ui.as_weak();
     ui.on_filter_projects(move |query| {
         if let Some(ui) = weak.upgrade() {
