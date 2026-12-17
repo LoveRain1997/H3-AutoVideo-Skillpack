@@ -2,11 +2,11 @@
 
 产出：
   review/film-review.json   机读事实（时长 / 分辨率 / 音频 / 切点 / 字幕 / 告警）
-  review/film-review.md     给导演 AI 的审查清单（必须看帧后写结论）
-  review/contact-sheet.jpg  均匀抽帧联系表（导演审查入口）
+  review/film-review.md     技术事实与可选人工审查说明
+  review/contact-sheet.jpg  可选人工抽帧联系表（不进入 AI 上下文）
   review/subtitles.srt      容器内字幕（若有）
 
-它不判断「演得好不好」；它只保证导演审查有真实帧、真实切点、真实字幕，
+它不判断「演得好不好」；默认只提取实际技术事实，
 不允许拿提示词结构检查冒充成片验收。
 """
 from __future__ import annotations
@@ -98,10 +98,10 @@ def scene_cuts(video: Path, threshold: float = 0.30) -> list[dict]:
     return cuts
 
 
-def make_contact_sheet(video: Path, out: Path, duration: float, count: int = 16) -> Path:
+def make_contact_sheet(video: Path, out: Path, duration: float, count: int = 9) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     span = max(0.25, float(duration or 0) / max(1, count))
-    cols = 4
+    cols = 3
     rows = max(1, (count + cols - 1) // cols)
     vf = (f"fps=1/{span:.4f},scale=360:-2,"
           f"tile={cols}x{rows}:padding=6:margin=6:color=0x111111")
@@ -112,7 +112,7 @@ def make_contact_sheet(video: Path, out: Path, duration: float, count: int = 16)
     return out
 
 
-def make_subtitle_band(video: Path, out: Path, duration: float, count: int = 12) -> Path:
+def make_subtitle_band(video: Path, out: Path, duration: float, count: int = 9) -> Path:
     """底部字幕带联系表：烧录字幕没有容器流时，导演仍能检查字号/换行/遮挡。"""
     out.parent.mkdir(parents=True, exist_ok=True)
     span = max(0.25, float(duration or 0) / max(1, count))
@@ -214,7 +214,7 @@ def subtitle_checks(doc: dict, orientation: str) -> tuple[dict, list[str]]:
 
 
 def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
-           threshold: float = 0.30) -> dict:
+           threshold: float = 0.30, export_visual_evidence: bool = False) -> dict:
     video = video.expanduser().resolve()
     if not video.is_file():
         raise SystemExit(f"ERROR: 视频不存在：{video}")
@@ -224,8 +224,8 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
     orientation = ("portrait" if (facts["video"]["height"] or 0) > (facts["video"]["width"] or 0)
                    else "landscape")
     cuts = scene_cuts(video, threshold)
-    sheet = make_contact_sheet(video, out_dir / "contact-sheet.jpg", facts["duration_s"])
-    band = make_subtitle_band(video, out_dir / "subtitle-band.jpg", facts["duration_s"])
+    sheet = make_contact_sheet(video, out_dir / "contact-sheet.jpg", facts["duration_s"], count=9) if export_visual_evidence else None
+    band = make_subtitle_band(video, out_dir / "subtitle-band.jpg", facts["duration_s"], count=9) if export_visual_evidence else None
     srt = extract_subtitles(video, out_dir / "subtitles.srt")
     sub_doc = parse_srt(srt) if srt else {"cues": []}
     sub_facts, warnings = subtitle_checks(sub_doc, orientation)
@@ -242,8 +242,9 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         "facts": facts,
         "orientation": orientation,
         "scene_cuts": cuts,
-        "contact_sheet": str(sheet),
-        "subtitle_band": str(band),
+        "contact_sheet": str(sheet) if sheet else None,
+        "subtitle_band": str(band) if band else None,
+        "visual_verification": "not_run",
         "subtitles": {
             "stream_present": bool(srt),
             "file": str(srt) if srt else None,
@@ -251,7 +252,8 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         },
         "warnings": warnings,
         "errors": errors,
-        "review_required": [
+        "review_required": [],
+        "optional_human_review": [
             "看 contact-sheet.jpg：身份、脸、手、肢体、服装、道具是否漂移",
             "看 subtitle-band.jpg：烧录字幕的字号、换行、遮挡、出画、错别字",
             "按 scene_cuts 回看切点：动作是否断、机位是否跳、越轴是否成立",
@@ -271,9 +273,9 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         f"- 底部字幕带：`{band}`",
         f"- 字幕：{'容器字幕 ' + str(sub_facts['cue_count']) + ' 条' if srt else '无容器字幕'}",
         "",
-        "## 必须人工/AI 看帧后回答",
+        "## 可选人工核对（视觉未验证，不要求 AI 读图）",
         "",
-        *[f"- {x}" for x in result["review_required"]],
+        *[f"- {x}" for x in result["optional_human_review"]],
         "",
         "## 机检告警",
         "",
@@ -375,11 +377,17 @@ def review_seam(root, jid, record=None, reason=None, record_seam=None):
             previous.update(seam_verdict=record_seam, seam_review_reason=reason)
         result = previous
     else:
-        captures = [{"mode": "end"}]
+        captures = []
         for ref in seg.get("references") or []:
             cap = ref.get("capture")
-            if ref.get("source_job") == src and cap and cap not in captures:
-                captures.append(cap)
+            if ref.get("source_job") == src and cap:
+                candidates = ([{"mode": "seconds", "seconds": t} for t in cap.get("points", [])]
+                              if cap.get("mode") == "timeline_grid" else [cap])
+                for candidate in candidates:
+                    if candidate not in captures and len(captures) < 9:
+                        captures.append(candidate)
+        if {"mode": "end"} not in captures and len(captures) < 9:
+            captures.append({"mode": "end"})
         def frames(video, captures, prefix):
             rows = []
             for n, cap in enumerate(captures):
@@ -445,10 +453,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default="review")
     ap.add_argument("--expect-subtitles", action="store_true")
     ap.add_argument("--threshold", type=float, default=0.30)
+    ap.add_argument("--export-visual-evidence", action="store_true", help="可选人工查看用截图；不要求 AI 识图")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     result = review(Path(a.video), Path(a.out),
-                    expect_subtitles=a.expect_subtitles, threshold=a.threshold)
+                    expect_subtitles=a.expect_subtitles, threshold=a.threshold,
+                    export_visual_evidence=a.export_visual_evidence)
     if a.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

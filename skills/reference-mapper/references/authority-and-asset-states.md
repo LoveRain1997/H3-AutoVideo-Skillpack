@@ -7,7 +7,7 @@
 
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
-> **导演主权 + 提示词 Integrity Rev.1**：主窗口写作必须继承导演设计的参考权责，不得压缩或替换，禁止交子代理代写（主权制度 `core/quality/director-sovereignty.md`）。权责维度总表见 `core/quality/h3-prompt-integrity.md` §3.4/§3.5，运行时参考帧声明见 §运行时参考帧（本文件下面的权威维度表与 §1.5 是本模块权威，不复制正文）。本模块特有检查：静态图与动态参考帧的维度权威不能互斥、服装文字与 Costume Reference 冲突、位置冲突、同一维度多槽争权。运行时参考帧（generated_video_frame）只占静态图没有的权威维度（姿态/手位/道具持有），声明时写清 `authority`、来源 Job 与 `capture.mode`，构建期预留槽位、运行期截图注入。语义冲突由 G2/G3 独立 AI 审计（`core/quality/prompt-self-audit.md`），脚本只查编号、槽位与依赖。
+> **导演主权 + 提示词 Integrity Rev.1**：主窗口写作必须继承导演设计的参考权责，不得压缩或替换，禁止交子代理代写（主权制度 `core/quality/director-sovereignty.md`）。权责维度总表见 `core/quality/h3-prompt-integrity.md` §3.4/§3.5，运行时参考帧声明见 §运行时参考帧（本文件下面的权威维度表与 §1.5 是本模块权威，不复制正文）。本模块特有检查：静态图与动态参考帧的维度权威不能互斥、服装文字与 Costume Reference 冲突、位置冲突、同一维度多槽争权。普通运行时参考帧（generated_video_frame）只补充信息，不覆盖导演计划、不锁定下一段。优先使用时间轴 timeline_grid 的1–9个源 Job 本地秒数，合成一个普通图片槽，不要求 AI 识图，声明时写清 `authority`、来源 Job 与 `capture.mode`，构建期预留槽位、运行期截图注入。语义冲突由 G2/G3 独立 AI 审计（`core/quality/prompt-self-audit.md`），脚本只查编号、槽位与依赖。
 
 用户上传的每张图片必须先确定「它能证明什么、不能证明什么」，再写进 `task/reference-map.json`（构建读取的具体文件/槽位映射）。共享 Core 启用时，同一权责还要写进 `task/common/reference-registry.json` 的逐维声明；registry 是权责裁决层，map 是执行落点层，map 不得把 registry 的 `authoritative` 维度降级、换图或扩大范围。禁止把所有图片默认当成同一种参考。
 

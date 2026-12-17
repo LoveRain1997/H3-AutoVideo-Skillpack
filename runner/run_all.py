@@ -4288,43 +4288,66 @@ def check_reference_resolution(cfg: dict, scenes: list, pre: list) -> None:
                        f"改参考请改 task/reference-map.json 后重新构建")
 
 
-def require_reviewed_source(sid, rr_doc, state):
-    """Pause dependent generation without altering completed source state."""
-    seg = ((rr_doc or {}).get("segments") or {}).get(sid) or {}
-    continuity = seg.get("continuity") or {}
-    if not continuity.get("source_review_required"):
-        return
-    src = continuity.get("source_job")
-    record = state.data.get("scene:" + str(src)) or {}
-    product = BASE / str(record.get("file") or "")
-    evidence = BASE / "review" / "seams" / f"{sid}.json"
-    reason = "缺少当前源段实际状态验收"
-    try:
-        if record.get("status") != "completed" or not product.is_file():
-            raise ValueError("源段尚未完成")
-        doc = json.loads(evidence.read_text(encoding="utf-8"))
-        expected = {"schema": "film-seam/v1", "target_job": sid, "source_job": src,
-                    "source_sha256": sha256_file(product),
-                    "plan_sha256": sha256_file(BASE / "task/drama/drama-plan.json"),
-                    "reference_resolution_sha256": sha256_file(BASE / "reference-resolution.json")}
-        if any(doc.get(k) != v for k, v in expected.items()):
-            raise ValueError("源视频、导演计划或参考绑定已变化")
-        if doc.get("source_verdict") != "accepted" or not str(doc.get("source_review_reason") or "").strip():
-            raise ValueError("源段状态尚未接受或需返修")
-        frames = doc.get("source_frames") or []
-        if not frames:
-            raise ValueError("缺少真实源帧证据")
-        for row in frames:
-            path = (BASE / row["file"]).resolve()
-            path.relative_to((BASE / "review" / "seams").resolve())
-            if not path.is_file() or sha256_file(path) != row["sha256"]:
-                raise ValueError("源帧证据已变化")
-        return
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        reason = str(exc)
-    fail(f"E_SEAM_SOURCE_REVIEW_REQUIRED: 连续性源段待审核 {src} → {sid}：{reason}。已完成源段保留；"
-         f"运行 h3av film-review seam --project \"{BASE}\" --job {sid} 查看真实帧，"
-         "按实际观察记录 accepted/repair 后继续；不自动传递错误姿态。")
+def render_timeline_grid(product: Path, target: Path, points, ff, probe):
+    """One ordinary reference image from explicit source-local times.
+
+    No recognition, pose inference, automatic time selection or frame locking.
+    Source aspect ratio is preserved, each panel's longest side <= 512 px.
+    """
+    if (not isinstance(points, list) or not 1 <= len(points) <= 9
+            or any(isinstance(v, bool) or not isinstance(v, (int, float))
+                   or not math.isfinite(v) or v < 0 for v in points)
+            or any(b <= a for a, b in zip(points, points[1:]))):
+        raise ValueError("timeline_grid requires 1–9 strictly increasing finite seconds")
+    result = subprocess.run([probe, "-v", "error", "-select_streams", "v:0",
+                             "-show_entries", "stream=width,height,duration:format=duration",
+                             "-of", "json", str(product)], capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError("source video probe failed: " + result.stderr[-500:])
+    doc = json.loads(result.stdout)
+    stream = doc["streams"][0]
+    duration = float(stream.get("duration") if stream.get("duration") not in (None, "N/A")
+                     else doc["format"]["duration"])
+    if not math.isfinite(duration) or any(t >= duration for t in points):
+        raise ValueError(f"timeline_grid time outside actual source duration {duration:g}s")
+    w, h = int(stream["width"]), int(stream["height"])
+    if w <= 0 or h <= 0:
+        raise ValueError("invalid source image dimensions")
+    scale = min(1.0, 512 / max(w, h))
+    w, h = max(2, int(w * scale) // 2 * 2), max(2, int(h * scale) // 2 * 2)
+    cols = min(3, math.ceil(math.sqrt(len(points))))
+    rows = math.ceil(len(points) / cols)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    def execute(args):
+        proc = subprocess.run([ff, "-v", "error", "-y", *args], capture_output=True, text=True)
+        if proc.returncode:
+            raise ValueError("timeline_grid ffmpeg failed: " + proc.stderr[-800:])
+    with tempfile.TemporaryDirectory(prefix="grid-", dir=target.parent) as folder:
+        frames = []
+        for i, at in enumerate(points):
+            path = Path(folder) / f"{i:02d}.png"
+            execute(["-ss", str(at), "-i", str(product), "-map", "0:v:0",
+                     "-frames:v", "1", "-vf", f"scale={w}:{h},setsar=1",
+                     "-threads", "1", "-update", "1", str(path)])
+            if not path.is_file() or path.stat().st_size == 0:
+                raise ValueError(f"timeline_grid source frame unavailable at {at:g}s")
+            frames.append(path)
+        if len(frames) == 1:
+            shutil.copyfile(frames[0], target)
+        else:
+            args = []
+            for path in frames:
+                args += ["-i", str(path)]
+            labels = "".join(f"[{i}:v]" for i in range(len(frames)))
+            layout = "|".join(f"{(i % cols) * w}_{(i // cols) * h}" for i in range(len(frames)))
+            # Pad the final row, not repeat frames to fill a 3x3 quota.
+            graph = (f"{labels}xstack=inputs={len(frames)}:layout={layout}:fill=black,"
+                     f"pad={cols*w}:{rows*h}:0:0:black")
+            execute(args + ["-filter_complex_threads", "1", "-filter_complex", graph,
+                            "-frames:v", "1", "-threads", "1", "-update", "1", str(target)])
+    if not target.is_file() or target.stat().st_size == 0:
+        raise ValueError("timeline_grid output missing")
+    return target
 
 
 def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
@@ -4333,7 +4356,7 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
 
     只按 reference-resolution.json 的显式声明执行，Runner 不推断该截哪一帧：
       - 源 Job 必须已完成且有产物；文件名带源产物 sha256 前缀 → 源一重跑旧图自动过期；
-      - capture.mode=start / end / seconds 决定 ffmpeg 取帧方式；
+      - capture.mode=start / end / seconds / timeline_grid 决定 ffmpeg 取帧/拼图方式；
       - 截图落到当前 Run 的 runtime_refs/，校验非空且 ffprobe 可解码；
       - 可选来源缺失也不静默压缩 Picture/pins 槽序；先修订参考计划。
 
@@ -4349,6 +4372,35 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
                and e.get("type") in ("generated_video_frame",)]
     if not pending:
         return ref_files
+    grids = [e for e in pending if (e.get("capture") or {}).get("mode") == "timeline_grid"]
+    if len(grids) > 1:
+        fail(f"{sid}: 每个目标段最多一张时间轴参考拼图")
+    count = 0
+    for e in pending:
+        cap = e.get("capture") or {}
+        if cap.get("mode") == "timeline_grid":
+            points = cap.get("points")
+            if (not isinstance(points, list) or not 1 <= len(points) <= 9
+                    or any(isinstance(t, bool) or not isinstance(t, (int, float))
+                           or not math.isfinite(t) or t < 0 for t in points)
+                    or any(b <= a for a, b in zip(points, points[1:]))):
+                fail(f"{sid}: 无效 timeline_grid 时间点")
+            count += len(points)
+        else:
+            count += 1
+    if count > 9:
+        fail(f"{sid}: 运行时截图总数超过9")
+    if grids:
+        ordered = list(sc.get("ref_assets") or []) + ref_files
+        pin_values = str(sc.get("pins") or "").split(",")
+        for e in grids:
+            if e.get("file") not in ref_files:
+                fail(f"{sid}: 时间轴拼图没有实际普通参考输入槽")
+            if e.get("file") in (sc.get("first_frame"), sc.get("last_frame")):
+                fail(f"{sid}: 时间轴拼图不得绑定首尾帧")
+            if sc.get("pins") and (len(pin_values) != len(ordered)
+                    or pin_values[ordered.index(e["file"])].strip().lower() != "none"):
+                fail(f"{sid}: 时间轴拼图不得绑定原生 pins")
 
     ff = shutil.which("ffmpeg")
     probe = shutil.which("ffprobe")
@@ -4390,6 +4442,10 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
             fail(f"运行时参考帧无法读取源产物哈希：{product}：{e}")
         cap = match.get("capture") or {}
         mode = str(cap.get("mode") or "end")
+        if mode not in ("start", "end", "seconds", "timeline_grid"):
+            fail(f"未知运行时截图模式 {mode}")
+        if mode == "timeline_grid" and (match.get("pin_start") or match.get("inherit_camera")):
+            fail("时间轴拼图只能绑定普通软参考，不允许钉帧或继承机位")
         cap_dir = run_dir(run_id) / RUNTIME_REF_DIR_NAME
         # A slot, exact timestamp and source bytes form the cache identity.
         capture_key = json.dumps({"capture": cap, "slot": match.get("asset_id"),
@@ -4400,7 +4456,14 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
             cap_dir.mkdir(parents=True, exist_ok=True)
             tmp = dst.with_name(dst.stem + ".tmp.png")
             tmp.unlink(missing_ok=True)
-            if mode == "start":
+            if mode == "timeline_grid":
+                try:
+                    render_timeline_grid(product, tmp, cap.get("points"), ff, probe)
+                except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+                    tmp.unlink(missing_ok=True)
+                    fail(f"时间轴参考拼图失败 {sid} ← {src_job}: {exc}")
+                cmd = None
+            elif mode == "start":
                 cmd = [ff, "-v", "error", "-y", "-i", str(product),
                        "-frames:v", "1", "-update", "1", str(tmp)]
             elif mode == "seconds":
@@ -4410,10 +4473,10 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
             else:  # end：只解码最后一秒，-update 1 让每帧覆盖同一文件，落盘即末帧
                 cmd = [ff, "-v", "error", "-y", "-sseof", "-1", "-i", str(product),
                        "-update", "1", str(tmp)]
-            r = subprocess.run(cmd, capture_output=True, text=True)
-            if r.returncode != 0 or not tmp.is_file() or tmp.stat().st_size < 512:
+            r = subprocess.run(cmd, capture_output=True, text=True) if cmd else None
+            if (r and r.returncode != 0) or not tmp.is_file() or tmp.stat().st_size < 512:
                 fail(f"运行时参考帧截图失败（{sid} ← {src_job}, mode={mode}）："
-                     f"{(r.stderr or '')[-600:]}")
+                     f"{((r.stderr or '') if r else '')[-600:]}")
             os.replace(tmp, dst)
         if not _probe_ok(dst):
             fail(f"运行时参考帧截图无效（ffprobe 不可解码）：{dst}")
@@ -5256,7 +5319,8 @@ def main():
             # 运行时参考帧：把构建期预留的 pending 占位路径替换为真实截图。
             # 只在声明了 runtime_refs 的段产生对源 Job 的依赖；其余段原样通过。
             if rr_doc:
-                require_reviewed_source(sid, rr_doc, state)
+                # Visual review is never an execution prerequisite. Actual source
+                # availability, extraction, slot binding and fingerprints remain mandatory.
                 _resolved = resolve_runtime_refs(sc, rr_doc, state, run_id)
                 ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] + [Path(p) if Path(p).is_absolute() else BASE / p for p in _resolved]
             af = BASE / sc["audio_file"] if sc.get("audio_file") else None
