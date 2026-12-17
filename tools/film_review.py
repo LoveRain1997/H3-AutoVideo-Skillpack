@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -287,7 +288,158 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
     return result
 
 
+def _sha_file(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _seam_frame(video, target, capture):
+    mode = capture["mode"]
+    if mode == "end":
+        args = ["-sseof", "-1", "-i", str(video), "-update", "1"]
+    else:
+        args = (["-ss", str(capture["seconds"])] if mode == "seconds" else []) + [
+            "-i", str(video), "-frames:v", "1", "-update", "1"]
+    tmp = target.with_name(target.stem + ".tmp.png")
+    tmp.unlink(missing_ok=True)
+    result = run([ffmpeg(), "-v", "error", "-y", *args, str(tmp)])
+    if result.returncode or not tmp.is_file() or not tmp.stat().st_size:
+        raise ValueError(f"抽帧失败 {video} {capture}: {result.stderr[-400:]}")
+    check = run([ffprobe(), "-v", "error", "-show_entries", "stream=codec_type",
+                 "-of", "csv=p=0", str(tmp)])
+    if check.returncode or "video" not in check.stdout:
+        raise ValueError(f"无法解码抽取帧 {tmp}")
+    tmp.replace(target)
+    return target
+
+
+def review_seam(root, jid, record=None, reason=None, record_seam=None):
+    """Actual source/target frames, not an automatic semantic verdict."""
+    root = Path(root).resolve()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", jid):
+        raise ValueError("invalid Job ID")
+    plan_path = root / "task/drama/drama-plan.json"
+    rr_path = root / "reference-resolution.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    rr = json.loads(rr_path.read_text(encoding="utf-8"))
+    seg = (rr.get("segments") or {}).get(jid) or {}
+    req = seg.get("continuity") or {}
+    if not req:
+        raise ValueError("Job has no compiled continuity requirement; build current plan first")
+    src = req["source_job"]
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", src):
+        raise ValueError("invalid source Job ID")
+    state = json.loads((root / ".run_state.json").read_text(encoding="utf-8"))
+    def product(job, required):
+        item = state.get("scene:" + job) or {}
+        path = root / str(item.get("file") or "")
+        if item.get("status") == "completed" and path.is_file():
+            return path
+        if required:
+            raise ValueError(f"source {job} has no completed output")
+        return None
+    source, target = product(src, True), product(jid, False)
+    folder = root / "review/seams"
+    folder.mkdir(parents=True, exist_ok=True)
+    receipt = folder / f"{jid}.json"
+    identity = {"schema": "film-seam/v1", "source_job": src, "target_job": jid,
+                "source_sha256": _sha_file(source), "plan_sha256": _sha_file(plan_path),
+                "reference_resolution_sha256": _sha_file(rr_path)}
+    target_hash = _sha_file(target) if target else None
+    previous = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else {}
+    current = all(previous.get(k) == v for k, v in identity.items())
+    def valid_frames(rows):
+        if not rows:
+            return False
+        for row in rows:
+            path = (root / row["file"]).resolve()
+            path.relative_to(folder.resolve())
+            if not path.is_file() or _sha_file(path) != row["sha256"]:
+                return False
+        return True
+    if record or record_seam:
+        if not current or not valid_frames(previous.get("source_frames")):
+            raise ValueError("evidence missing or stale: regenerate and inspect frames before recording")
+        if not str(reason or "").strip():
+            raise ValueError("record the actual observed state and reason")
+        if record:
+            previous.update(source_verdict=record, source_review_reason=reason)
+            if record == "repair":
+                previous.update(seam_verdict="not_run")
+        if record_seam:
+            if not target or previous.get("target_sha256") != target_hash or not valid_frames(previous.get("target_frames")):
+                raise ValueError("target evidence missing or stale: regenerate and inspect both sides")
+            previous.update(seam_verdict=record_seam, seam_review_reason=reason)
+        result = previous
+    else:
+        captures = [{"mode": "end"}]
+        for ref in seg.get("references") or []:
+            cap = ref.get("capture")
+            if ref.get("source_job") == src and cap and cap not in captures:
+                captures.append(cap)
+        def frames(video, captures, prefix):
+            rows = []
+            for n, cap in enumerate(captures):
+                path = _seam_frame(video, folder / f"{jid}-{prefix}-{n}.png", cap)
+                rows.append({"file": path.relative_to(root).as_posix(), "sha256": _sha_file(path), "capture": cap})
+            return rows
+        # Preserve a valid source verdict only if the actual evidence bytes remain identical.
+        source_rows = frames(source, captures, "source")
+        target_rows = frames(target, [{"mode": "start"}], "target") if target else []
+        preserve_source = current and previous.get("source_frames") == source_rows
+        preserve_seam = preserve_source and previous.get("target_sha256") == target_hash and previous.get("target_frames") == target_rows
+        from drama_state import project_handoffs
+        projected = project_handoffs(plan)
+        jobs = {j["job_id"]: j for scene in projected["scenes"] for j in scene["jobs"]}
+        result = {**identity, "target_sha256": target_hash, "requirement": req,
+                  "expected_source_end": jobs[src]["handoff_out"],
+                  "expected_target_start": jobs[jid]["handoff_in"],
+                  "source_frames": source_rows, "target_frames": target_rows,
+                  "source_verdict": previous.get("source_verdict", "not_run") if preserve_source else "not_run",
+                  "source_review_reason": previous.get("source_review_reason") if preserve_source else None,
+                  "seam_verdict": previous.get("seam_verdict", "not_run") if preserve_seam else "not_run",
+                  "seam_review_reason": previous.get("seam_review_reason") if preserve_seam else None,
+                  "note": "Inspect frames against expected world state. New angle may differ in screen coordinates. Evidence is not a semantic pass; unseen state remains uncertain."}
+    tmp = receipt.with_suffix(".tmp")
+    tmp.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(receipt)
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "seam":
+        ap = argparse.ArgumentParser(description="实际 Job 接缝证据和人工/AI 观察结论")
+        ap.add_argument("--project", required=True)
+        ap.add_argument("--job", required=True, help="target Job ID")
+        group = ap.add_mutually_exclusive_group()
+        group.add_argument("--record-source", choices=("accepted", "repair"))
+        group.add_argument("--record-seam", choices=("accepted", "repair"))
+        ap.add_argument("--reason")
+        a = ap.parse_args(argv[1:])
+        try:
+            if a.job == "all":
+                if a.record_source or a.record_seam:
+                    raise ValueError("record a verdict for one reviewed Job at a time")
+                rr = json.loads((Path(a.project) / "reference-resolution.json").read_text(encoding="utf-8"))
+                results, missing = {}, {}
+                for jid, segment in (rr.get("segments") or {}).items():
+                    if segment.get("continuity"):
+                        try:
+                            results[jid] = review_seam(a.project, jid)
+                        except (OSError, ValueError, KeyError, TypeError) as exc:
+                            missing[jid] = str(exc)
+                print(json.dumps({"results": results, "unavailable": missing,
+                                  "note": "Only evidence; never an automatic film pass"}, ensure_ascii=False, indent=2))
+                return 2 if missing else 0
+            print(json.dumps(review_seam(a.project, a.job, a.record_source, a.reason, a.record_seam), ensure_ascii=False, indent=2))
+            return 0
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"SEAM REVIEW: {exc}", file=sys.stderr)
+            return 2
     ap = argparse.ArgumentParser(description="成片技术审查证据包（不是提示词检查）")
     ap.add_argument("video")
     ap.add_argument("--out", default="review")

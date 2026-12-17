@@ -159,9 +159,9 @@
       }
     },
     "assets": {
-    "type": "array",
-    "minItems": 1,
-    "description": "素材职责表：每张素材一行，来源/控制对象/必须保留/禁止继承/生效范围；不允许空数组，无素材时不应建立 reference-map",
+      "type": "array",
+      "minItems": 1,
+      "description": "素材职责表：每张素材一行，来源/控制对象/必须保留/禁止继承/生效范围；不允许空数组，无素材时不应建立 reference-map",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -216,15 +216,33 @@
             "description": "服装外观可见事实（领口/廓形/袖型/开衩/透明度/紧身度/下摆/鞋履/露肤）。定义覆盖度权威，不用“广袖长裙”这类类型词替代实际画面。",
             "additionalProperties": false,
             "properties": {
-              "neckline": {"type": "string"},
-              "silhouette": {"type": "string"},
-              "sleeves": {"type": "string"},
-              "slit": {"type": "string"},
-              "sheerness": {"type": "string"},
-              "tightness": {"type": "string"},
-              "hem": {"type": "string"},
-              "footwear": {"type": "string"},
-              "skin_exposure": {"type": "string"}
+              "neckline": {
+                "type": "string"
+              },
+              "silhouette": {
+                "type": "string"
+              },
+              "sleeves": {
+                "type": "string"
+              },
+              "slit": {
+                "type": "string"
+              },
+              "sheerness": {
+                "type": "string"
+              },
+              "tightness": {
+                "type": "string"
+              },
+              "hem": {
+                "type": "string"
+              },
+              "footwear": {
+                "type": "string"
+              },
+              "skin_exposure": {
+                "type": "string"
+              }
             }
           },
           "appearance_note": {
@@ -457,6 +475,11 @@
                 "picture_label": {
                   "type": "string",
                   "description": "可选：提示词里的 <Picture N> 标签；不写则自动生成"
+                },
+                "pin_start": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "仅同一摄影镜头的 Tela Ref2VA，显式将上一段实际末帧钉在本段第0帧。需要 required=true、capture=end、inherit_camera=true；普通 runtime_ref 不默认升格。"
                 }
               }
             }

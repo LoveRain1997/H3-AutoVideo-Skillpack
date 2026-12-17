@@ -300,3 +300,25 @@ this segment's camera, framing, lens, light direction or composition.
 ## 10. 一句话总结
 
 **普通连续性是“先判断继承什么，再用参考图或帧锚定表达，最后用剪辑设计接起来”；同一镜头多关键帧不是长镜头专属；真正连续长镜头按引擎：ComfyUI 是 AddGuide 视频引导，Tela 是同一 Job 内窗口化。软参考、硬首尾帧、原生时间码关键帧、视频引导，四种能力不能互相冒充。**
+
+## 短剧持续状态与执行对账（现行补充）
+
+多镜或多 Job Scene 的 `blocking.state_timeline` 是持续世界状态唯一源：每点有 state_id、at、characters（世界位置、pose、orientation、support；按需 gaze/motion/appearance）、props、event_refs。初始点 at=0；之后只有状态变化或跨动作边界才新增。每个 actor_event 声明 state_after（持久变化引用动作结束的状态，未改变写 null）；可选 state_before。编译器派生 handoff 身体与道具状态，原 Job 只需写不同维度的 camera/audio/world/prompt_anchor；重复身体字段如果出现必须等于派生值。画面裁切不删除世界中的演员。显式 time_jump/location_change 在切点给 discontinuity_reason；出态仍取跳跃前状态。脚本不推断自然语言动作是否真实坐起，独立审核核对快照与表演。
+
+同一 Scene 的相邻连续 Job 必须有 `continuity_anchor: {method, reason}`。在锁定引擎内比较减少 Job、软状态参考、目标机位预演帧及原生条件；选择以下真实路线：
+
+- runtime_ref：reference-map.per_segment 中显式 required=true、body_pose 权责、source_job 为上一 Job。capture=end 或经导演判断的时间点；换机位 inherit_camera=false。DICI 要求 video.condition.runtime_ref。
+- native_start：仅同一镜头、实际 Tela Ref2VA 原生 pins。runtime_refs 额外写 pin_start=true、capture=end、inherit_camera=true、required=true、authority 含 body_pose。DICI 要求 runtime_ref + timed_keyframe；构建器按实际图片槽编译 frame 0，Runner 将 pins 写进实际请求。不能把不同机位旧图钉到新镜头。硬钉帧不是 latent 连续；实际画质仍待验证。
+- target_keyframe：reference_id 为 reference-map 解析资产键（例如实际登记的 Picture label，重复 label 时带解析后后缀）；对应目标 Shot 的 time_position=0、reference_images 或 native_keyframe，不是普通定妆图。实际绑定到相应 ref_files 或 first_frame；DICI 选择对应 soft_reference / timed_keyframe / first_frame。
+- addguide：CF 真正同镜头且实际接线/时长符合原规则，DICI 必需 addguide_chain。
+- text_only：仅已明确接受软文字约束漂移风险时使用 user_accepted_risk=true + 真实理由，不覆盖用户硬需求。布尔值不等于真实用户确认。不会自动降级。
+
+依赖真实上一段的 runtime_ref / native_start / addguide 默认 review_source=true。Runner 在消费源段前核对 film-review seam 的当前源视频/导演计划/参考清单哈希和真实源帧接受记录；如果源状态错误，保留已完成段，修复或依据用户明确接受的偏差重新审查。只对实际依赖的接缝默认启用，非依赖镜头无需额外停顿。关闭要写真实用户接受风险。DICI discovery 预览引用，构建核对实际槽；reference-resolution.json 被执行回执绑定。静态绑定不是成片通过。
+
+示例（S02 换新机位；不自动使用固定 Picture 编号）：
+
+```json
+{"S02":{"runtime_refs":[{"source_job":"S01","capture":{"mode":"end"},"authority":["body_pose","prop_state"],"inherit_camera":false,"required":true}]}}
+```
+
+这是 per_segment 的片段，完整 reference-map 仍登记身份/服装/场景及真实权责。实际 Picture 顺序以解析清单为准。DICI 的未来源视频是计划依赖，不伪造静态 asset_id 或尚未生成的文件；源 Job 顺序和真实运行输入由构建/Runner 校验。

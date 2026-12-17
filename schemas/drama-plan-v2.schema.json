@@ -1067,6 +1067,120 @@
               }
             }
           }
+        },
+        "state_timeline": {
+          "type": "array",
+          "minItems": 1,
+          "description": "多镜/多 Job Scene 必须提供，按 Scene 时钟记录变化后的完整持久世界状态；未变延续最近状态，镜头左右不是世界位置。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "state_id",
+              "at",
+              "characters",
+              "props",
+              "event_refs"
+            ],
+            "properties": {
+              "state_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "at": {
+                "type": "number",
+                "minimum": 0
+              },
+              "characters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "character_id",
+                    "position",
+                    "pose",
+                    "orientation",
+                    "support"
+                  ],
+                  "properties": {
+                    "character_id": {
+                      "type": "string"
+                    },
+                    "position": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "orientation": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "pose": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "gaze": {
+                      "type": "string"
+                    },
+                    "motion": {
+                      "type": "string"
+                    },
+                    "appearance_state_asset_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^AST-"
+                      },
+                      "description": "Current effective visual-state assets for this character (costume, hair/makeup, condition, age stage, disguise). A new costume is a state, not a new Subject."
+                    },
+                    "support": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "真实接触及承重关系，世界坐标，不是景别"
+                    }
+                  }
+                }
+              },
+              "props": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "asset_id",
+                    "state"
+                  ],
+                  "properties": {
+                    "asset_id": {
+                      "type": "string"
+                    },
+                    "holder": {
+                      "type": "string"
+                    },
+                    "location": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "event_refs": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "discontinuity_reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "仅明确时间/地点跳跃的 Job 开始时；前段出口不采用跳跃后的状态"
+              }
+            }
+          }
         }
       }
     },
@@ -1630,6 +1744,42 @@
         "window_plan": {
           "$ref": "#/definitions/windowPlan",
           "description": "Tela windowed_long_video 的窗口计划；single_pass 可省略。"
+        },
+        "continuity_anchor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "reason"
+          ],
+          "properties": {
+            "method": {
+              "enum": [
+                "runtime_ref",
+                "target_keyframe",
+                "native_start",
+                "addguide",
+                "text_only"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "reference_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "target_keyframe: reference-map 解析后 asset_id"
+            },
+            "user_accepted_risk": {
+              "type": "boolean",
+              "description": "仅记录真实已获用户接受的文字软约束取舍，布尔值不是授权证据"
+            },
+            "review_source": {
+              "type": "boolean",
+              "description": "依赖实际上一段时默认 true；仅用户已接受错误传播风险才可关闭。"
+            }
+          }
         }
       }
     },
@@ -1661,6 +1811,18 @@
         "action": {
           "type": "string",
           "minLength": 1
+        },
+        "state_after": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "在持续状态 Scene 必填：状态改变时引用动作结束时的 state_id；不改变持久状态填 null。不能从动作词机械推断。"
+        },
+        "state_before": {
+          "type": "string",
+          "minLength": 1,
+          "description": "可选：动作开始时有效的 Scene state_id"
         }
       }
     },
@@ -1728,7 +1890,13 @@
           "type": "string"
         },
         "sync_mode": {
-          "enum": ["overlap", "line_leads", "action_leads", "after_action", "speech_only"]
+          "enum": [
+            "overlap",
+            "line_leads",
+            "action_leads",
+            "after_action",
+            "speech_only"
+          ]
         },
         "action_ref": {
           "type": "string",
@@ -1893,11 +2061,22 @@
         "appearance_transition": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "reason"],
+          "required": [
+            "kind",
+            "reason"
+          ],
           "description": "Optional declared reason for an appearance-state change entering this Job. Without it, a changed appearance state across adjacent Jobs is reported for review.",
           "properties": {
             "kind": {
-              "enum": ["costume_change", "hair_makeup", "injury", "time_jump", "transformation", "disguise", "other"]
+              "enum": [
+                "costume_change",
+                "hair_makeup",
+                "injury",
+                "time_jump",
+                "transformation",
+                "disguise",
+                "other"
+              ]
             },
             "reason": {
               "type": "string",
@@ -1946,6 +2125,11 @@
                   "pattern": "^AST-"
                 },
                 "description": "Current effective visual-state assets for this character (costume, hair/makeup, condition, age stage, disguise). A new costume is a state, not a new Subject."
+              },
+              "support": {
+                "type": "string",
+                "minLength": 1,
+                "description": "真实接触及承重关系，世界坐标，不是景别"
               }
             }
           }
@@ -2007,6 +2191,11 @@
         },
         "audio": {
           "$ref": "#/definitions/audioHandoff"
+        },
+        "state_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "可选 Scene 持续状态引用；编译器核对并派生，不由 Job 重定义"
         }
       }
     },
@@ -2079,7 +2268,10 @@
           "description": "Optional cross-language / cross-episode voice family. One character keeps one family; language or age profiles are variants, not new characters."
         },
         "voice_kind": {
-          "enum": ["base", "variant"],
+          "enum": [
+            "base",
+            "variant"
+          ],
           "default": "base",
           "description": "base = the character's stable identity for this language; variant = explicit language/age/disguise/device change with a scope."
         },

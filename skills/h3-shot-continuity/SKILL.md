@@ -1,90 +1,17 @@
 ---
 name: h3-shot-continuity
-description: "Design and audit H3 multi-shot cuts so they read as camera changes, not scene jumps. Use when an H3 prompt contains [Shot N], when a rendered clip shows a hard cut or sudden frame jump, when choosing single-shot vs multi-shot for a dance or drama segment, or when merging segments into a full film."
+description: Design and audit H3 shot and Job seams across dance, drama and motion transfer using real world state, camera and reference authority.
 ---
 
 # H3 Shot Continuity
 
-## Core fact
+Use the shared [generation continuity policy](../../references/generation-continuity-policy.md) and [camera director](../h3-camera-director/SKILL.md). This card does not add a second timeline, fixed cut quota, required camera movement or alternate approval system.
 
-In H3 prompt syntax, `[Shot N] At MM:SS.mmm` is a **hard cut**, not a transition. H3 has no dissolve, soft cut or crossfade parameter. Every `[Shot N]` restarts composition.
+- A native H3 [Shot N] is a requested change of shot; [Shot 1] has no timestamp, later shots use the current H3 format. A written cut time is not proof that the model actually cut on that frame. Validate actual output before claiming it.
+- Scene, Shot, Job and computational window are separate. A camera change may preserve world time and body state; a genuine time/location jump must be designed. Do not reset stance, support, gaze, props, costume or character identity just because framing changes.
+- Keep world axis and actual light sources distinct from screen coordinates. An intentional reverse angle or reveal can change screen positions while world positions remain consistent. Check what the camera can actually see and avoid impossible geometry.
+- Derive reference responsibilities from the actual reference-map, not a universal Picture number. Ordinary runtime_refs inherit selected body/prop/world state, not an automatically inherited camera. Native first-frame/timed pins constrain the image and may also constrain composition; a new angle needs a target-angle frame or soft state reference. Same shot continuation is not automatically latent continuation.
+- Compare fewer Jobs, model-internal cuts, separate Jobs with true anchors and applicable native continuations. Choose the route that serves the whole scene and actual engine; no shot-count rule, forced pause or mandatory A/B samples.
+- In pre-generation G1/G2/G3 inspect actual design, physical state, timeline, references, prompt and execution binding. Scripts check facts; an AI reviewer evaluates semantic geometry and art. After generation use film-review on actual frames and, for dependent drama Jobs, film-review seam before consuming source state. Do not conceal source errors with a crossfade or propagate a wrong pose into the next generation. The user's intended cut or intentional stillness is not a defect.
 
-The timestamp is an intent, not a frame-accurate command. H3 may cut early or late. In the SEG01 test, a written cut at `5.751` appeared around `3.4`; never grade a prompt by whether the cut landed on the exact timecode.
-
-## Cut budget
-
-For a dance segment of roughly 15 seconds:
-
-1. Prefer **0 cuts** when one continuous action can read in one framing.
-2. Allow **1 cut** only when it reveals new information: face, hand, foot, skirt, or a meaningful scale change.
-3. Do not use 3+ shots in one short segment. Each extra cut resets the viewer's spatial map.
-4. Never cut mid-breath, mid-turn or mid-weight-transfer. Cut on a landing, a lock, or the first frame of a new action.
-5. If the edit needs more than one cut, generate separate clips and assemble in post; do not force all cuts into one H3 prompt.
-
-## Match-cut triad
-
-A hard cut reads as a camera change only when all three hold:
-
-- **Same world**: same background, architecture, weather, light direction and palette.
-- **Same axis**: same left-to-right orientation and eyeline; no mirror flip.
-- **Continuous body scale**: the subject does not jump from tiny full-body to tight close-up without a motivated reveal.
-
-If the background changes across the cut, the viewer reads a scene change, not a cut. Action continuity alone does not save it.
-
-## Reference-image environment
-
-A static pose reference carries its own background. If adjacent shots need the same world, keep that background; do not clean it to neutral gray on one side only.
-
-- Picture 1 owns face and identity.
-- Picture 2 owns costume and body proportion.
-- Picture 3 owns pose and near-to-far perspective, but its environment leaks into the film.
-- If a clean plate is unavoidable, use the same clean plate on both sides of the cut. Do not mix temple and studio backgrounds.
-
-## Prompt pattern
-
-```text
-[Shot 1] — LOW WIDE — ...
-<action in real time; camera may push in, but does not cut>
-
-[Shot 2] At 00:05.751, the camera cuts to MEDIUM — ...
-<continue the same body state on the same axis and background; cut on a landing>
-```
-
-Rules:
-
-- `[Shot 1]` carries no timestamp; later shots use `At MM:SS.mmm`.
-- Write the cut as a camera reposition, not a new scene.
-- Do not write `dissolve`, `soft transition`, `crossfade` or `whip transition` and expect H3 to execute it.
-- Do not cut immediately after a breath or before a weight transfer completes.
-
-## Render audit
-
-1. Probe duration, resolution and frame count.
-2. Run scene detection, but treat it as a hint: same-background cuts can score low.
-3. Build a 0.5s contact sheet and a 1s contact sheet. Check whether each cut reads as camera change or scene change.
-4. Compare the rendered movement and timing with the complete choreography and the intended music accents. Judge meaningful body-state changes, deliberately sustained motion and stillness in context; do not use event counts or adjectives as a quality verdict.
-
-## Segment seams
-
-`merged.mp4` is a direct concatenation. Segment boundaries are also hard cuts, even when each segment is single-shot.
-
-- For a smooth full film, add post crossfade or overlap at segment seams.
-- Keep adjacent segments in the same world, light and palette; otherwise the seam reads as a location change.
-- Do not rely on H3 to create a transition between separately generated segments.
-
-## A/B protocol
-
-When cut count or cut position is uncertain, prototype instead of arguing:
-
-- Render three variants from the same prompt, seed, audio and references: 0 cuts, 1 match cut, 2 cuts.
-- Compare blind: can a viewer identify the cut as a scene change?
-- Keep the variant that preserves the action and the world; let the user make the final preference call.
-- Record the observed cut time and the reason it passed or failed; do not encode the exact time as a universal rule.
-
-## Anti-patterns
-
-- Three shots in a 14-second dance, each 2–4 seconds long.
-- A cut at 2.9s during the first breath.
-- Low-wide temple on one side, neutral studio on the other.
-- Writing `soft transition` and expecting H3 to obey.
-- Adding a checker that requires a cut to equal a fixed timestamp; H3 will drift and the check will lie.
+A cut or change of scale can be appropriate when it reveals information, advances emotion, follows music or supports spatial legibility. Exact decisions belong to the director. See the current H3 mode format, rather than adding planning identifiers to final prompt syntax.

@@ -1,4 +1,4 @@
-# 舞蹈摄影与剪辑 — viewpoint-and-coverage
+# 共享影视摄影与剪辑 — viewpoint-and-coverage
 
 > 原章节号保留，跨章节查 [核心入口](../SKILL.md)。原文内未加链接的相对路径按原 SKILL.md 所在目录或仓库根解释。v2 先读核心入口及适用条款；旧版全文覆盖仅适用 v1。
 
@@ -109,3 +109,8 @@ Both methods keep the device out of frame, keep the face recognisable at extreme
 
 The viewpoint comes from a real camera at a physically plausible position in the shared environment. Support equipment stays outside the frame. Perspective follows actual location, height, orientation and framing; it is not simulated by crop, rotation, warp or digital zoom.
 
+
+
+## 跨业务适用边界（现行）
+
+本文舞蹈例子保留作为技法案例；短剧/动作迁移同样使用物理机位、视线、景别、构图、运动触发与剪辑知识。短剧输出到 drama-plan 的 Scene/Shot/camera/composition，不要求 storyboard 或编舞文件。动作迁移保持源动作与当前授权。世界空间与画面左右分开，固定摄影仍需位置、构图、叙事理由；不能以镜头变化重置身体支撑和道具。无固定运镜/景别配额。

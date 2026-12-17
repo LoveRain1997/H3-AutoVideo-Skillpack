@@ -1649,7 +1649,7 @@ def _crop_cache_ok(path: Path, width: int, height: int, image_mod) -> bool:
         return False
 
 
-def _materialize_crop(e: dict, root: Path) -> str:
+def _materialize_crop(e: dict, root: Path, *, preview=False) -> str:
     """按声明裁出确定性副本；返回错误文本（空串=成功或未声明）。
 
     规则：不裁剪的图完全不依赖 Pillow；声明了 crop 才要求 Pillow，缺了就失败，
@@ -1684,6 +1684,9 @@ def _materialize_crop(e: dict, root: Path) -> str:
         name = (f"{src.stem}_{src_hash[:8]}_"
                 f"{area['left']}_{area['top']}_{area['width']}x{area['height']}.png")
         out = out_dir / name
+        if preview:
+            e.update(file=out.relative_to(root).as_posix(), crop=dict(area), source_sha256=src_hash, _preview_crop=True)
+            return ""
         if not out.is_file() or not _crop_cache_ok(out, area["width"], area["height"], Image):
             if out.is_file():                   # 损坏/尺寸不符的缓存不认，重裁覆盖
                 try:
@@ -1760,14 +1763,19 @@ def _runtime_ref_entries(declared, scenes: list, idx: int, sid: str,
         if mode == "seconds" and (isinstance(at, bool) or not isinstance(at, (int, float)) or at < 0):
             errs.append(f"段 {sid}: runtime_refs[{n}].capture.seconds 必须是非负秒数")
             continue
-        label = str(spec.get("picture_label") or "").strip() or f"<Picture runtime_{src}_{n + 1}>"
+        explicit_label = str(spec.get("picture_label") or "").strip()
+        label = explicit_label or f"<Picture runtime_{src}_{n + 1}>"
+        if spec.get("pin_start") and (mode != "end" or spec.get("required", True) is not True
+                                      or spec.get("inherit_camera") is not True):
+            errs.append(f"段 {sid}: pin_start 要求必需的上一段末帧并明确继承机位")
+            continue
         out.append({
             "asset_id": str(spec.get("slot") or f"runtime_{src}_{n + 1}"),
             "file": f"{RUNTIME_REF_DIR}/{sid}_{src}_{n + 1}.png",
             "source": f"runtime:{src}",
             "role": "runtime_frame",
             "picture_label": label,
-            "_declared_picture_label": label,   # 重排后校验用，写出清单前删掉
+            "_declared_picture_label": explicit_label,   # 仅校验导演显式写出的标签
             "type": typ,
             "status": "pending",
             "source_job": src,
@@ -1775,6 +1783,7 @@ def _runtime_ref_entries(declared, scenes: list, idx: int, sid: str,
             "authority": list(spec.get("authority") or []),
             "inherit_camera": bool(spec.get("inherit_camera", False)),
             "required": bool(spec.get("required", True)),
+            "pin_start": bool(spec.get("pin_start", False)),
             "_runtime_input_slot": input_slot_fn(len(out)),
         })
     return out, errs
@@ -1887,7 +1896,7 @@ def _keyframe_index(entries: list[dict], sid: str) -> tuple[list[dict], list[str
 
 
 def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
-                           wf_graph: dict, root: Path) -> tuple[dict, list[str]]:
+                           wf_graph: dict, root: Path, *, preview=False) -> tuple[dict, list[str]]:
     """把 reference-map 的段级继承展开成每段的最终参考清单。
 
     默认规则（定稿）：未在 per_segment 声明的段，自动继承上一段的清单；
@@ -2001,7 +2010,9 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             cur = Path(e.get("file") or "")
             if e.get("file_sha256") and (cur if cur.is_absolute() else root / cur).is_file():
                 continue                                   # 继承来的副本还在，直接用
-            why = _materialize_crop(e, root)
+            if preview and e.get("_preview_crop"):
+                continue
+            why = _materialize_crop(e, root, preview=preview)
             if why:
                 errs.append(why)
 
@@ -2087,6 +2098,8 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
         for e in entries + (frame_conditions.get(sid) or []):
             if e.get("status") == "pending" and e.get("type") in RUNTIME_REF_TYPES:
                 continue
+            if preview and e.get("_preview_crop"):
+                continue
             p = Path(e["file"])
             if not p.is_absolute():
                 p = root / p
@@ -2108,11 +2121,15 @@ def _assist_block(entries: list[dict]) -> str:
     for e in entries:
         level = "partially_preserved" if e.get("forbid") else "fully_preserved"
         detail = "Preserve: " + "；".join(e["preserve"]) + "." if e.get("preserve") else ""
+        if e.get("type") in RUNTIME_REF_TYPES:
+            detail = "Preserve only declared state: " + ", ".join(e.get("authority") or []) + "."
+            detail += " Camera and framing inherited only when explicitly authorized." if e.get("inherit_camera") else " Do not inherit camera or framing."
         forbid = " Do not transfer: " + "；".join(e["forbid"]) + "." if e.get("forbid") else ""
         lines.append(f"{e['picture_label']}: {level} - {detail}{forbid}".strip())
     lines += ["", "The current segment's choreography, performance, story progression and camera",
               "direction follow the approved creative plan. These references define appearance",
-              "and environment only; they never introduce new characters, props, poses or events.",
+              "and environment according to their declared authority. Explicit state references",
+              "may preserve current poses and prop states; no reference introduces new characters or unplanned events.",
               REF_MARK_END]
     return "\n".join(lines)
 
@@ -2382,7 +2399,9 @@ def _tela_native_pins(sc: dict, entries: list[dict], project: dict) -> str:
     for e in entries or []:
         if not isinstance(e, dict):
             continue
-        if str(e.get("keyframe_control") or "") != "native_keyframe":
+        if e.get("pin_start"):
+            e = {**e, "time_position": 0.0}
+        elif str(e.get("keyframe_control") or "") != "native_keyframe":
             continue
         if str(e.get("temporal_role") or "") == "opening_keyframe":
             continue
@@ -2446,6 +2465,16 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                      + ("…" if len(orphans) > 8 else ""))
 
     doc = load_reference_map(root)
+    seam_module = None
+    seam_requirements = {}
+    if cfg.get("mode") == "drama":
+        seam_module = load_skill_module(cfg, "drama_state")
+        try:
+            seam_requirements = seam_module.load_requirements(root)
+        except (ValueError, KeyError, OSError, TypeError) as exc:
+            raise BuildError(f"短剧持续状态/接缝设计未就绪：{exc}") from exc
+    if seam_requirements and doc is None:
+        doc = {}
     native_errs = _native_keyframe_evidence_errors(doc, project)
     if native_errs:
         raise BuildError("原生关键帧能力声明不成立：\n"
@@ -2479,6 +2508,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                 "authority": e.get("authority"),
                 "inherit_camera": e.get("inherit_camera"),
                 "required": e.get("required"),
+                "pin_start": e.get("pin_start"),
                 "shot_id": e.get("shot_id"),
                 "instance_id": e.get("instance_id"),
                 "instance_kind": e.get("instance_kind"),
@@ -2504,6 +2534,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
             "segments": {
                 sid: {
                     "inherit_chain": plan["chains"].get(sid) or [],
+                    **({"continuity": seam_requirements[sid]} if sid in seam_requirements else {}),
                     "shot_execution": {
                         "mode": take_of.get(sid, ("normal", "default"))[0],
                         "source": take_of.get(sid, ("normal", "default"))[1],
@@ -2546,12 +2577,22 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
             if have:
                 sc["ref_files"] = have
 
+        pin_entries = [e for e in entries if e.get("pin_start")]
+        if pin_entries and (engine_name != "tela" or tela_mode_of(project, sc) != "ref2va"):
+            raise BuildError(f"段 {sid}: runtime pin_start 只支持实际 Tela Ref2VA 路线")
+        if pin_entries and (len(pin_entries) != 1 or sid not in seam_requirements or
+                            seam_requirements[sid]["anchor"].get("method") != "native_start"):
+            raise BuildError(f"段 {sid}: runtime pin_start 必须唯一并与短剧同镜头 native_start 决策一致")
         if engine_name == "tela":
             pins = _tela_native_pins(sc, entries, project)
             if pins:
                 sc["pins"] = pins
                 notes.append(f"段 {sid}: native_keyframe 已编译成 Tela pins={pins}")
 
+        if sid in seam_requirements:
+            issues = seam_module.binding_errors(seam_requirements[sid], sc, entries,
+                                                frames_by_seg.get(sid) or [], engine_name, compiled=True)
+            fail_list(f"段 {sid}: 导演连续性需求未绑定真实输入：", issues)
         extra = []
         kf_block = _keyframe_block(entries) if entries else ""
         frame_block = _keyframe_block(frames_by_seg.get(sid) or []) \

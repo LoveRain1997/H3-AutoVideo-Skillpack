@@ -93,6 +93,10 @@
           "why": "短剧导演规划"
         },
         {
+          "path": "skills/h3-camera-director/SKILL.md",
+          "why": "共享影视摄影：物理机位、构图、剪辑、空间和表演协同"
+        },
+        {
           "path": "schemas/drama-plan-v2.schema.json",
           "why": "drama-plan/v2 合同"
         },
@@ -139,6 +143,10 @@
         {
           "path": "skills/video-reverse/SKILL.md",
           "why": "源视频反推与联合分析"
+        },
+        {
+          "path": "skills/h3-camera-director/SKILL.md",
+          "why": "共享影视摄影：物理机位、构图、剪辑、空间和表演协同"
         },
         {
           "path": "skills/h3-multimodal-prompt/SKILL.md",

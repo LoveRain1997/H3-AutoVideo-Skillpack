@@ -10,9 +10,9 @@ description: Direct an established story into a complete episode, authoritative 
 1. 接收完整故事/剧本或 story/00-package.md。只有一句话、角色素材或片段先进入 story-developer，不能直接补故事后列 Job。保留用户原文事实、改编忠实度、人物资产与未确认假设。
 2. 以整集为创作单位，先确定导演命题、故事模型、作品形态、观众认知和信息释放。多集项目才使用系列层；固定机位、静默、慢节奏均可成为有意的设计，不设置艺术配额。
 3. 在 task/drama/drama-plan.json（drama-director-plan/v2）组织 Scene → Shot → Job。Scene 的 scene_timeline 是唯一时钟，七轨 actor/performance/dialogue/reaction/camera/composition/sound 允许真实重叠；Job 局部时间由编译器派生，不手写第二套时间轴。Shot 是导演剪辑单位，Job 是生成窗口，可包含多个镜头。
-4. 在同一次导演判断中落实角色目标、刺激、动作、反应、站位、视线、构图、摄影机起点/触发/路径/落幅、声源及信息揭示。每一场都能解释人物行动和观众理解的因果关系。
+4. 先读取共享 `skills/h3-camera-director/SKILL.md` 及适用详细原文；固定机位仍是需要理由、物理观察位置和构图的摄影决策。短剧不另建摄影文件。在同一次导演判断中落实角色目标、刺激、动作、反应、站位、视线、构图、摄影机起点/触发/路径/落幅、声源及信息揭示。每一场都能解释人物行动和观众理解的因果关系。
 5. 设计原生声画：voice_profiles 固定跨 Job 的声线；每句对白有明确 speaker/vocal_mode/delivery，音画同步与画外方向来自计划。环境声、动作音、画内音乐、观众配乐区分，不假定后期配音或前一 Job 自动继承声音。
-6. 以真实 reference-map、素材权威和 handoff 判断连续性；普通参考不是硬首帧。只有超过已锁引擎单窗、确为不中断镜头时走真实续接。分镜预演可按 IMAGE_GEN.md 和 P4 选择，但不取代文字导演计划，不自动升格为首帧。
+6. 多镜或多 Job 的 Scene 用 `blocking.state_timeline` 登记持续世界状态（时间点、人物位置/姿态/支撑/朝向、道具、事件依据）；仅在状态改变或跨越动作的边界需要新快照，其他时间继承。Job 的 handoff 身体/道具视图由编译器取 Scene 状态，禁止写第二套冲突状态。同场景连续 Job 明确 `continuity_anchor`，按真实 reference-map、目标机位关键帧、AddGuide 或用户已接受的文字软约束取舍；不默认为文字。普通参考不是硬首帧，换机位不得把旧机位硬钉。先比较合并 Job 的可行性。分镜预演可按 IMAGE_GEN.md 和 P4 选择，但不取代文字导演计划，不自动升格为首帧。
 7. 完成设计后用 h3av check --stage design。写好整集母稿与每 Job 上下文，主窗口忠实编译 H3 正文；独立审核按 references/drama-creative-contract.md、tools/drama_session.py 和统一 G1/G2/G3 规则执行。未运行、未验证或待修复如实记录，不以文件存在替代成片验收。
 
 **知识查询**：按具体戏剧问题用 `knowledge search --library drama` 查场面调度、叙事、声音和摄影方法；用 `--library performance` 查具体微表情/可见表演，用 `--library camera` 查物理机位。原文读取后再落实到 Scene 时间轴。69 KB 的 drama-plan-v2.schema.json 不需要作为叙事知识全文注入；写字段时查对应结构，完整设计由现有 schema/阶段合同核验。
