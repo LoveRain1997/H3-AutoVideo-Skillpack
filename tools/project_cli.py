@@ -2286,12 +2286,15 @@ def cmd_task_next(args, project: Path) -> int:
         doc["commands"]["preflight_after_fix"] = f'{command} run --project {qproject} --preflight-only'
         doc["note"] = "task next verifies static contracts only. Run the explicit preflight and obtain execution authorization before launch."
     if stage == "capability":
+        doc["commands"]["prepare"] = f'{command} capability prepare --project {qproject}'
+        doc["commands"]["platform"] = f'{command} capability platform --project {qproject} --out "{project / "task/platform-report.json"}"'
+        doc["commands"]["decisions_check"] = f'{command} capability decisions-check --project {qproject}'
         doc["decision_context"] = {
             "command": f'{command} capability context --project {qproject}',
             "per_job": "Add --job JOB_ID; review every actual Job, then decisions-check.",
             "prerequisites": ["authoritative Job plan", "locked engine", "draft task/build-config.json",
                               "task/capability-requests.json"],
-            "note": "Read-only projection, not execution authorization. Full resolve/discover/check remain required."
+            "note": "Prepare refreshes only derived discovery/resolution. Context remains read-only. Review actual Jobs and run decisions-check; platform and execution authorization remain separate."
         }
     doc["required_outputs"] = {
         "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
@@ -2307,6 +2310,7 @@ def cmd_task_next(args, project: Path) -> int:
     if doc.get("reference_materials"):
         lines.append(f"  按需原文 {len(doc['reference_materials'])} 项；reading plan / page 查阅")
     if doc.get("decision_context"):
+        lines.append("  准备能力证据 " + doc["commands"]["prepare"])
         lines.append("  决策总览 " + doc["decision_context"]["command"])
     lines.extend(f"  {issue['code']} · {issue['reason']} · {issue['action']}" for issue in doc["issues"])
     lines.extend(doc.get("hints", []))

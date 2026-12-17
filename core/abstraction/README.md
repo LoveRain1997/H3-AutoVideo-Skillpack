@@ -108,7 +108,11 @@ a model profile for a custom workflow: use workflow_native only with the real gr
    route and, for CF, execution.workflow_analysis. Add real reference/continuity/audio/etc.
    requests based on the creative plan, not a copied example. A request without scope covers
    all current Jobs. Hard requirements may not degrade. Optional means intentionally optional.
-2. Run `python scripts/h3av.py capability discover --project PROJECT`. The complete
+2. Run `python scripts/h3av.py capability prepare --project PROJECT` after the authoritative
+   request and draft exist. This refreshes only discovery and resolution together, returns
+   their current status and existing decision issues, and never rewrites the director request,
+   decision or authorization. Requires a confirmed video project with build/generate scope;
+   does not probe the platform. The complete
    task/capability-discovery.json remains the evidence authority. In progressive mode,
    first query `capability context --project PROJECT` for the complete Job index,
    then `capability context --project PROJECT --job JOB_ID` for every actual Job.
@@ -119,8 +123,9 @@ a model profile for a custom workflow: use workflow_native only with the real gr
    for the whole batch; if it changes, refresh all affected decisions. Legacy full reading
    remains supported. Static inventory does not attest hardware readiness, runtime success
    or visual superiority. Context is a projection of full resolution, not a replacement
-   for discover, resolve, platform or decisions-check.
-3. Run `python scripts/h3av.py capability resolve --project PROJECT --request PROJECT/task/capability-requests.json --out PROJECT/task/capability-resolution.json --strict`.
+   for prepare, platform or decisions-check.
+3. Review the resolution from prepare. If troubleshooting individual steps, the existing
+   discover and `capability resolve --project PROJECT --request PROJECT/task/capability-requests.json --out PROJECT/task/capability-resolution.json --strict` commands remain available.
    Requirements/dependencies are scoped to the same Job. Unknown/blocked/confirmation/degraded
    are not satisfied hard requirements. Explicit user approval for a selected implementation
    is recorded in task/capability-authorizations.json, schema capability-authorizations/v1,
@@ -156,7 +161,7 @@ a model profile for a custom workflow: use workflow_native only with the real gr
 
 5. Run `python scripts/h3av.py capability decisions-check --project PROJECT`. Fix real
    issues, not hashes or status fields by hand. Config generation may add parameter
-   definitions: if it changes the inventory, rediscover, resolve and review again.
+   definitions: if it changes the inventory, run prepare and review again.
    Build writes task/capability-execution-receipt.json with source/decision/compiled-file
    hashes. Run checks that receipt. Official CLI always enforces the decision gate for
    video execution; copy current build.py and run_all.py into legacy projects before

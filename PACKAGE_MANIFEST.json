@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 589,
+  "file_count": 590,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 12949,
-      "sha256": "b1c483935ca554c9b5a64d769979ec00de5747c6c9000ad20d86809e902e477e"
+      "bytes": 12261,
+      "sha256": "f8ffd077f58c0f1f59d91fec8294b5fb9686b54889dc2e06cf3b1a548c91aa17"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -312,8 +312,8 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 25566,
-      "sha256": "c07bfcda4b4f8b6c789360e4b65ce53bf0191a1314361cb914dd5a330e696cb2"
+      "bytes": 25981,
+      "sha256": "7a5c3580e6a690c42c9eaa0d4ca5de9ab856654eb036b76213c7629a55075b5a"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
@@ -2036,6 +2036,11 @@
       "sha256": "5e4455e6a149dd7c171c005fa146178e124b59a21dfeb6f6f820cf236c47601a"
     },
     {
+      "path": "tests/test_capability_prepare.py",
+      "bytes": 3782,
+      "sha256": "cd3f0725a957af3c4efcd8312076fb6d1d851fa2f9c9bb32928b61b3a058b49f"
+    },
+    {
       "path": "tests/test_drama_state.py",
       "bytes": 4136,
       "sha256": "1296384ce7ec65e89a98fb241e3c8ef17d54b1405797e06adaa5b8bc29f59e6d"
@@ -2157,8 +2162,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 47861,
-      "sha256": "d356f51c7e6e676d9fec34e0608c871bac0cf9261f7ec8f634f11298ead7be2f"
+      "bytes": 52645,
+      "sha256": "c55c89675002cbe37197606d5c193b7e5caa9f2951ed7c96fd655921a9bd337a"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2807,8 +2812,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 135072,
-      "sha256": "9fd21ea9b85faf34036964e71925de9e43e5c893a4d89e3d1480247c5ac21f83"
+      "bytes": 135565,
+      "sha256": "b5efc92aa38b8f3a1ec974b408db75171bda95bba8fc11096f6c1bec37ce0879"
     },
     {
       "path": "tools/project_workspace.py",

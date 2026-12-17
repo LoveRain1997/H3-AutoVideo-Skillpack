@@ -874,6 +874,103 @@ def _cmd_context(args) -> int:
         return 1
 
 
+def prepare_project(root):
+    """Refresh only the two derived DICI files using one discovery/resolution.
+
+    The authoritative director request and decision files are never generated,
+    overwritten or re-signed here. This is not a live probe or execution gate.
+    """
+    import os
+    import tempfile
+    import jsonschema
+    import capability_decision as cd
+    import reading_receipt as reading
+    import task_control
+
+    root = Path(root).resolve()
+    if not root.is_dir():
+        raise ValueError("project directory missing")
+    reading.require_scope(root, "build")
+    lock = reading.locked_platform(root)
+    if lock["engine"] not in ("comfyui", "tela"):
+        raise ValueError("confirm the project's original engine before preparing capabilities")
+    if task_control.active_tasks(root):
+        raise ValueError("active task record: inspect task status before refreshing evidence")
+
+    doc = load_requests(root / cd.REQUEST)
+    jsonschema.validate(doc, cd.read(REQUEST_SCHEMA))
+    catalog = load_catalog()
+    inventory = cd.discover(root, catalog)
+    if inventory["engine"] != lock["engine"]:
+        raise ValueError("discovered engine differs from confirmed project lock")
+    resolved = cd.resolve_project(root, doc, catalog, inventory)
+
+    outputs = [(cd.DISCOVERY, inventory), (cd.RESOLUTION, resolved)]
+    for rel, _ in outputs:
+        path = root / rel
+        if path.is_symlink() or not path.resolve().is_relative_to(root):
+            raise ValueError(f"derived evidence path escapes project: {rel}")
+    if task_control.active_tasks(root):
+        raise ValueError("active task record appeared; do not refresh evidence")
+    changed = []
+    for rel, value in outputs:
+        path = root / rel
+        try:
+            if path.is_file() and cd.read(path) == value:
+                continue
+        except (OSError, ValueError):
+            pass  # Derived evidence can be regenerated; inputs cannot.
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                             dir=path.parent, delete=False) as handle:
+                tmp = Path(handle.name)
+                json.dump(value, handle, ensure_ascii=False, indent=2, allow_nan=False)
+                handle.write("\n")
+            os.replace(tmp, path)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+        changed.append(rel)
+
+    issues = []
+    try:
+        if not (root / cd.DECISIONS).is_file():
+            issues = ["E_CAPABILITY_ARTIFACT_MISSING: " + cd.DECISIONS]
+        else:
+            issues = cd.review_errors(inventory, cd.read(root / cd.DECISIONS), doc, resolved)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        issues = [f"E_CAPABILITY_DECISIONS_INVALID: {exc}"]
+    hard = resolved["summary"].get("hard_blocked", False)
+    state = "BLOCKED" if hard else "REVIEW_REQUIRED" if issues else "STATIC_READY"
+    return {"state": state, "engine": inventory["engine"], "mode": inventory["mode"],
+            "discovery_sha256": cd.digest(inventory), "jobs": list(inventory["jobs"]),
+            "resolution_summary": resolved["summary"],
+            "unresolved": [{"request_id": row["request_id"], "outcome": row["outcome"],
+                            "missing": row.get("missing", [])}
+                           for row in resolved["requests"] if row["outcome"] != "satisfied"],
+            "decision_issues": issues, "updated_derived_files": changed,
+            "platform": "not_probed", "execution_authorization": "not_granted",
+            "next": ("Fix actual hard requirements before review." if hard else
+                     "Inspect current Job context; update real decisions, not just hashes." if issues else
+                     "Continue the existing config/build checks; platform and authorization remain separate.")}
+
+
+def _cmd_prepare(args) -> int:
+    try:
+        if Path(args.catalog).resolve() != CATALOG_PATH.resolve():
+            raise ValueError("prepare uses the official project catalog, as does decisions-check")
+        result = prepare_project(args.project)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 1 if result["state"] == "BLOCKED" else 0
+    except ImportError as exc:
+        print(json.dumps({"state": "NOT_RUN", "error": str(exc)}, ensure_ascii=False))
+        return 3
+    except Exception as exc:
+        print(json.dumps({"state": "BLOCKED", "error": str(exc)}, ensure_ascii=False))
+        return 1
+
+
 def _cmd_discover(args) -> int:
     import capability_decision as cd
     root = Path(args.project).resolve()
@@ -948,6 +1045,9 @@ def main(argv: list[str] | None = None) -> int:
     context.add_argument("--private-output-node", help="Select actual save node for private workflow inspection")
     context.add_argument("--private-confirmed", action="store_true", help="Only when user authorized this task under read=ask")
     context.set_defaults(func=_cmd_context)
+    prepare = sub.add_parser("prepare", help="refresh derived discovery/resolution together; report decision status")
+    prepare.add_argument("--project", required=True)
+    prepare.set_defaults(func=_cmd_prepare)
     discovery = sub.add_parser("discover", help="inspect per-Job actual workflow/model/sampling candidates")
     discovery.add_argument("--project", required=True)
     discovery.add_argument("--out")
