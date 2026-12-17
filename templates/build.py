@@ -59,7 +59,7 @@ SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file", "pins"))      # 只�
 # 所以不放进 SCENE_SETTABLE：段级参数只能经 parameters.jobs.<段 id> 声明。
 SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED - frozenset(("parameters",))
 # 只给构建期读、不写进 project.json 的段级键（写进去 Runner 也不读）：
-# shot_execution 按 Job 决定，构建时读 scenes.overrides.<段 id>，然后转成提示词约束。
+# shot_execution 按 Job 决定，构建时读 scenes.overrides.<段 id>，作为真实执行策略和导演上下文，不改写正文。
 SCENE_BUILD_ONLY = frozenset(("shot_execution",))
 OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "SaveAnimatedWEBP", "SaveAnimatedPNG",
                   "SaveAUDIO", "VHS_VideoCombine")
@@ -1407,11 +1407,8 @@ REFERENCE_RESOLUTION_FILE = "reference-resolution.json"
 CROPPED_DIR = "refs/cropped"      # 裁剪副本落盘位置；原图永不修改
 CROP_KEYS = ("left", "top", "width", "height")
 REF_MARK = "=== REFERENCE ASSIST (script-generated; do not edit by hand) ==="
-REF_MARK_END = "=== END REFERENCE ASSIST ==="
 TAKE_MARK = "=== SINGLE-TAKE CONSTRAINT (script-generated; do not edit by hand) ==="
-TAKE_MARK_END = "=== END SINGLE-TAKE CONSTRAINT ==="
 KEYFRAME_MARK = "=== KEYFRAME TEMPORAL BINDING (script-generated; do not edit by hand) ==="
-KEYFRAME_MARK_END = "=== END KEYFRAME TEMPORAL BINDING ==="
 KEYFRAME_FIELDS = ("shot_id", "character_id", "instance_id", "subject_binding",
                    "keyframe_order", "time_position", "temporal_role")
 KEYFRAME_CONTROLS = ("native_keyframe", "reference_images", "storyboard_panels")
@@ -1420,31 +1417,6 @@ KEYFRAME_TEMPORAL_ROLES = ("opening_keyframe", "start", "intermediate",
 INSTANCE_KINDS = ("primary", "reflection", "screen", "photo",
                   "flashback_self", "clone", "disguise_double")
 ALL_SCOPE = ("全片", "all", "*", "")
-ROLE_TEXT = {
-    "identity_costume": "character identity and costume",
-    "world_master": "world and set design",
-    "environment": "environment",
-    "pose_structure": "pose and body structure",
-    "camera_composition": "camera composition",
-    "style": "visual style",
-    "prop": "prop",
-    "opening_hero_keyframe": "opening hero keyframe",
-}
-
-
-def _strip_block(text: str, begin: str, end: str) -> str:
-    """幂等：重新构建时先摘掉上一次自动追加的块，再按本次结果重新追加。"""
-    out, pos = [], 0
-    while True:
-        i = text.find(begin, pos)
-        if i < 0:
-            out.append(text[pos:])
-            return "".join(out).rstrip() + "\n"
-        out.append(text[pos:i])
-        j = text.find(end, i)
-        if j < 0:
-            return "".join(out).rstrip() + "\n"
-        pos = j + len(end)
 
 
 def _scope_hits(scope: str, sid: str, index: int) -> bool:

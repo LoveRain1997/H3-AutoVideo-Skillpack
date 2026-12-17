@@ -2786,12 +2786,36 @@ def merge_guide_videos(paths, out, *, fps=24, width=None, height=None, drop_audi
     return prepare_guide(paths, out, fps=fps, width=width, height=height, drop_audio=drop_audio)
 
 
-def tela_guide_text(prompt, n_guides):
-    """把 `<Video 2..N>` 统一成 `<Video 1>`：拼接后它们就是同一条 guide 的不同时段。"""
-    txt = prompt or ""
-    if n_guides <= 1:
-        return txt
-    return re.sub(r"<Video\s+([2-9]\d*)>", "<Video 1>", txt)
+def tela_guide_binding_count(mode, count, capacity, version):
+    """Resolve real guide topology. Never downgrade requested slots to concat."""
+    if count < 1:
+        return 0
+    if mode not in ("single", "concat", "slots"):
+        raise ValueError(f"unknown guide_mode={mode!r}")
+    if count > 1 and mode == "single":
+        raise ValueError("multiple guides require explicit guide_mode=concat or slots")
+    if mode == "slots" and count > 1:
+        if not tela_supports_multi_guide(version):
+            raise ValueError(f"guide_mode=slots needs verified Tela >=0.4.36; actual {version or 'unknown'}")
+        if capacity < count:
+            raise ValueError(f"guide_mode=slots requests {count} distinct guides, but workflow has {capacity} slots")
+        return count
+    if capacity < 1:
+        raise ValueError("workflow has no guide video input slot")
+    return 1
+
+
+def guide_label_errors(prompt, slot_count):
+    """Only check the numeric H3 media-control tags against real input slots.
+    No required words, no natural-language substitution or judgment.
+    """
+    used = {int(n) for n in re.findall(r"<Video\s+(\d+)>", str(prompt or ""), re.I)}
+    invalid = sorted(n for n in used if not 1 <= n <= slot_count)
+    if not invalid:
+        return []
+    return [f"Video tags {invalid} exceed the {slot_count} actual guide slots; "
+            "the director must author against the real binding (concat = one Video slot). "
+            "Runner does not rewrite prompt tags."]
 
 
 def subtitle_enabled(cfg: dict) -> bool:
@@ -5539,13 +5563,14 @@ def main():
                         ver = client.version() if hasattr(client, "version") else ""
                     except Exception:
                         ver = ""
-                    multi = (gmode == "slots" and len(guides) > 1 and cap >= len(guides)
-                             and tela_supports_multi_guide(ver))
-                    if gmode == "slots" and len(guides) > 1 and tela_supports_multi_guide(ver) \
-                            and cap < len(guides):
-                        fail(f"视频段 {sid}：guide_mode=slots 且本段 {len(guides)} 条引导视频，"
-                             f"但模板只有 {cap} 个 ref_video 槽。多 guide 还会显著吃显存，"
-                             f"建议只留 1 条，或显式 guide_mode=concat（合计 ≤12 s）")
+                    try:
+                        guide_slots = tela_guide_binding_count(gmode, len(guides), cap, ver)
+                    except ValueError as exc:
+                        fail(f"视频段 {sid}：{exc}")
+                    label_issues = guide_label_errors(sc.get("prompt"), guide_slots)
+                    if label_issues:
+                        fail(f"视频段 {sid}：" + "；".join(label_issues))
+                    multi = guide_slots > 1
                     if multi:
                         # 0.4.36+ 单请求就能带多条 guide（<Video 1..K>）：不再拼，逐条归一后占 ref_video_0..K
                         amode = str((tela_graph_node(graph_now, "Tela 模板")[1].get("inputs") or {}).get("audio") or "")
@@ -5657,6 +5682,8 @@ def main():
                           "frame_step": sc.get("frame_step") or 1,
                           "guide_has_audio": guide_has_audio,
                           "normalized_inputs": len(tela_vids),
+                          **({"guide_prompt_policy": "authored-v2"} if engine == "tela" and
+                             (len(extra_vids) > 1 or (extra_vids and vf is not None)) else {}),
                       }} if vf is not None or extra_vids else {})})
             target = sc.get("file") or f"segments/{sid}.mp4"
             # 强制重跑：已有产物先改名备份，再重新提交（旧产物不丢）
@@ -5673,9 +5700,8 @@ def main():
             # P0-04：视频任务只接受 SaveVideo 的 videos 产物；工作流用 SaveVideo 保证
             # 产物键统一（VHS_VideoCombine 的 gifs 键不在接受范围，绝不回退 images）
             kinds = ("videos",)
+            # Submit the authored prompt; real guide labels were validated before normalization.
             s_prompt = sc.get("prompt", "")
-            if engine == "tela" and extra_vids and len(extra_vids) > 1:
-                s_prompt = tela_guide_text(s_prompt, len(extra_vids))
             p = run_one("scene:" + sid, graph=sg(sc),
                         mapping=smap, client=client,
                         state=state, fingerprint=fp, target=target, prompt=s_prompt,

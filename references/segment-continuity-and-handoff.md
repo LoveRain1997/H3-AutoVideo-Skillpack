@@ -16,7 +16,7 @@
 - `camera_state`：机位高度、景别、构图、前景/后景虚实；
 - `movement_direction`：下一 Job 开场的运动方向或静止状态。
 
-### 延伸交接状态（可选；一旦填写，跨 Job 必须逐字一致）
+### 延伸交接状态（可选；状态语义承接，不要求逐字一致）
 
 - `knowledge_state`：角色此时知道什么、误解什么、尚不知道什么；
 - `prop_state`：关键道具的归属、位置、手持还是放置；
@@ -32,8 +32,8 @@
 
 ### 与导演计划的对应
 
-- 规划层：`task/drama/drama-plan.json` 每个 Job 写 `handoff_in` / `handoff_out`；计划里缺锚点由 `tools/h3_rules/drama.py` 报 `N_HANDOFF_ANCHOR`，提示词开头/结尾没找到锚点原文报 `N_HANDOFF_IN` / `N_HANDOFF_OUT`——都只是 note，不阻断，也不要求逐字复述：机检只比对文本，状态是否真的接住交独立评审。
-- 提示词层：组装时先写 `handoff_in` 作为可见开场状态，收尾严格落到 `handoff_out`；不依赖模型记住上一条提示词。为消除 note 把锚点句机械复制到开头和结尾，会制造重复与多余动作约束，比留着 note 更糟。
+- 规划层：`task/drama/drama-plan.json` 记录每个 Job 的 handoff_in / handoff_out；脚本检查锚文存在、结构化状态引用、实际资源及审计回执，不要求相邻锚文逐字相同。
+- 提示词层：AI 根据承接状态编写开场和收尾，允许同义表达；重复必要的人物/场景/持续动作描述完全合法。连续性由 AI 对照母稿与前后段审核，不搜索固定首尾词、锚文原句或用重复率评分。
 
 ---
 

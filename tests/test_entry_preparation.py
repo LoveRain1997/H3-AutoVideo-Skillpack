@@ -172,5 +172,24 @@ class EntryPreparationTests(unittest.TestCase):
         craft.audit(self.root, folder, report)
         self.assertFalse(report.errors)
 
+    def test_tela_distinct_guides_not_silently_concatenated(self):
+        import importlib.util
+        path = Path(__file__).resolve().parents[1] / "runner" / "run_all.py"
+        spec = importlib.util.spec_from_file_location("_entry_test_runner", path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        self.assertEqual(mod.tela_guide_binding_count("slots", 2, 4, "0.5.4"), 2)
+        with self.assertRaises(ValueError):
+            mod.tela_guide_binding_count("slots", 2, 4, "0.4.31")
+        with self.assertRaises(ValueError):
+            mod.tela_guide_binding_count("slots", 2, 1, "0.5.4")
+        self.assertEqual(mod.tela_guide_binding_count("concat", 2, 1, "0.4.31"), 1)
+        authored = "Follow <Video 2> for the next gesture and <Video 1> for the opening."
+        self.assertFalse(mod.guide_label_errors(authored, 2))
+        self.assertTrue(mod.guide_label_errors(authored, 1))
+        self.assertFalse(mod.guide_label_errors("Use <Video 1> as a continuous guide.", 1))
+        self.assertFalse(mod.guide_label_errors("A still moment.", 1))
+
 if __name__ == "__main__":
     unittest.main()

@@ -132,7 +132,7 @@
           },
           "shot_execution": {
             "type": "object",
-            "description": "本段的镜头执行方式与是否真的注入过约束（构建期事实，不是意图）",
+            "description": "本段镜头执行方式；injected 仅为旧产物兼容记录，不是实际技术能力证明",
             "properties": {
               "mode": {
                 "enum": [
@@ -150,13 +150,13 @@
               },
               "injected": {
                 "type": "boolean",
-                "description": "提示词里是否已插入一镜到底约束"
+                "description": "旧产物是否曾自动插入约束；新版固定 false"
               }
             }
           },
           "reference_assist": {
             "type": "object",
-            "description": "本段是否真的插入了固定参考说明",
+            "description": "历史参考说明记录，兼容读取旧产物，新版不注入正文",
             "properties": {
               "injected": {
                 "type": "boolean"

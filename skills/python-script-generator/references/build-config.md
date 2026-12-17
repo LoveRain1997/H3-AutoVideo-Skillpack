@@ -332,9 +332,7 @@ python scripts/h3av.py config set <工程目录> sampler.cfg 0.9 --layer job --j
 {"reference_assist": {"enabled": true}}
 ```
 
-AI 对脚本的明确指令：`true` 时脚本按已解析的段级参考清单注入**固定参考说明**——只写
-「谁是谁的什么参考、保留什么、禁止迁移什么」，不改写剧情、动作、运镜，也不新造事件。
-`false` 或缺省时不动提示词，已显式声明的主参考照常使用。
+历史兼容字段：`true` 与 `false` 都不自动追加固定参考说明。实际参考槽位、权责、关键帧时序由 reference-resolution 提供；AI 导演根据实际映射亲自编写并审核正文。此开关不改变参考绑定或生成能力。
 
 这是**工程策略控制项**，不是 ComfyUI / Tela 的节点参数：参数目录里单独列在
 `project_controls`，工作流里没有对应输入槽。改它走正式接口：
@@ -421,11 +419,8 @@ python scripts/h3av.py config get <工程> reference_assist.enabled --json
 ```
 
 - `normal`（缺省）：正常分镜，可切镜。
-- `single_take`：脚本追加固定的一镜到底约束；**只支持 ComfyUI**。Tela 工程声明即构建失败
-  （Tela 不提供该能力，也不插这条约束），参数目录里也不会出现这一项。
-- **工程默认 + Job 级覆盖**：顶层 `shot_execution.mode` 是工程默认；只给某一段开一镜到底时，
-  写到 `scenes.overrides.<段 id>.shot_execution`，只有那一段被注入约束（`reference-resolution.json`
-  的 `segments.<id>.shot_execution` 记下 `mode` / `source`（job|project|default）/ `injected`）。
+- `single_take`：声明本 Job 的连续镜头设计；ComfyUI、Tela 都按实际工作流、时长和连续能力校验，AI 自行编写连续运镜正文，不注入固定句。
+- **工程默认 + Job 级覆盖**：顶层 `shot_execution.mode` 是工程默认；只给某一段开一镜到底时，写到 `scenes.overrides.<段 id>.shot_execution`。`reference-resolution.json` 的 `segments.<id>.shot_execution` 记录 `mode` / `source`（job|project|default）；兼容字段 `injected` 在新版为 false。
   `source` 按「配置里到底写没写」判定：工程显式写 `normal` 也记 `project`，只有完全没写才是 `default`。
 - 段级覆盖的段 id 必须是真实段：`config set ... --layer job --job S099` 在 `project.json`
   里找不到该段就直接拒绝写入；构建期也会把残留的孤立覆盖列成提示（`段级覆盖指向不存在的段`）。
@@ -434,7 +429,7 @@ python scripts/h3av.py config get <工程> reference_assist.enabled --json
 - 运镜轨迹、机位、动作仍由导演写进 `detailed_description`，脚本不代设计。
 
 ```bash
-# 只给 S03 开一镜到底（ComfyUI 工程）
+# 只给 S03 开一镜到底（按锁定引擎真实能力验证）
 python scripts/h3av.py config set <工程> shot_execution.mode single_take --layer job --job S03
 python scripts/h3av.py config set <工程> shot_execution.mode normal --layer job --job S03   # 收回
 ```
@@ -480,3 +475,7 @@ DSH skill 目录下 `h3-autovideo-skillpack/SKILLPACK_ROOT` 标记文件。都�
 - Tela 引擎：`tests/fixtures/build-config/build-config.tela-*.example.json` 是测试夹具（不是工程模板），经「模板加配置」落盘、Tela 静态预检、`skillpack://` 引用都有测试覆盖
   （`tests/test_build_template.py`、`tests/test_runner_tela.py`、`tests/test_launcher_tela.py`）；**未经真机实跑**，模板里的采样配方取自 Tela 官方文档。
 
+
+### 多视频参考与正文标签
+
+`guide_mode=slots` 要求实际引擎版本和工作流支持各自独立的 Video 槽；不支持时明确阻断，不自动退化为 concat。`guide_mode=concat` 是导演明确选择的媒体预处理，把多个源文件拼成一个实际 Video 槽；导演应针对真实的一条参考编写正文（可用自然语言描述各源时间区间）。Runner 只核查实际 Video 标签与槽位，禁止把 `<Video 2>` 等标签自动替换成 `<Video 1>`。旧工程如存在这种不一致，重新按实际绑定写作和审核，不用脚本批量替换。

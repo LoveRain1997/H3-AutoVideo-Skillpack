@@ -653,12 +653,12 @@ def cmd_project_resolution(args) -> int:
     segs = doc.get("segments") or {}
     lines = [f"参考解析（{doc.get('engine')}）· {len(segs)} 段"
              f"· 槽位上限 {doc.get('slot_limit') or '不限'}"
-             f"· 参考增强 {'开' if (doc.get('reference_assist') or {}).get('enabled') else '关'}"]
+             f"· 旧参考说明开关 {'开' if (doc.get('reference_assist') or {}).get('enabled') else '关'}（兼容字段，不注入正文）"]
     for sid, body in segs.items():
         take = body.get("shot_execution") or {}
         lines.append(f"  {sid}｜继承链 {'→'.join(body.get('inherit_chain') or []) or '（独立）'}"
                      f"｜镜头 {take.get('mode') or 'normal'}"
-                     f"{'（已注入）' if take.get('injected') else ''}")
+                     f"{'（旧产物曾注入，请复核正文）' if take.get('injected') else '（导演正文）'}")
         for ref in body.get("references") or []:
             src = ref.get("inherited_from") or "本段"
             crop = ref.get("crop")

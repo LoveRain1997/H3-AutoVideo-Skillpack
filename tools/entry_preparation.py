@@ -11,7 +11,6 @@ from pathlib import Path
 
 METHODS = {"reuse_reference", "inherit_state", "inline_recomposition", "derived_keyframe"}
 FITS = {"compatible", "mismatch", "unknown", "not_applicable"}
-BOUNDARY_INTENTS = {"preserve_motion", "match_cut", "new_angle", "intentional_discontinuity"}
 PLANS = {"dance": "task/storyboard.json", "drama": "task/drama/drama-plan.json"}
 
 
