@@ -8,6 +8,13 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 先确定用户想看到的结果、已有素材和本轮交付终点。让 AI 处理技术选择，只向用户确认影响结果的关键歧义、素材身份和授权。
 工程开发、代码测试按修改范围工作。以下流程用于创作和执行。
 
+## 首屏执行指引（先做，再按需查细节）
+
+- 已有工程先 inspect；创作/恢复先 `task next P --json`，直接看开头 `agent_head`：当前 action、产物、必读原文、工程恢复与可执行查询。先核对用户要求和原始素材，再按当前阶段操作。仅查看、设计或提示词不越权生成。
+- **不要只看文件前80行就宣布已读。** 输出截断时用首屏 section_queries 单独取 recovery / sources / repair / capabilities / review；原文用 `reading page --path PATH --text --max-lines 60` 并按 next_cursor 续读，保留同一 project/stage（outline 续读保留 --outline）。先读当前核心，按 focus_sources 读取当前路线直接适用条款，再按专业问题检索其他知识。来源登记不证明阅读、理解或审核。
+- 整片先设计，再切段；导演负责创作，脚本负责事实、能力与执行。写前 G1、逐批 G2、全片 G3；实际执行才走 DICI、锁定引擎与生成授权。技术 PASS 不等于成片验收。
+- 短剧按 Scene 世界状态、Shot 可见性和 Job 局部时间编译；原图身份与场景权责优先，不重绘。普通截图只作需要的暂态补充，默认不要求 AI 看图、不硬锁下一段；单帧或 MAX 9 宫格按缺失信息选择。声音、独白和歌词不自行改变人物/场景状态。
+
 ## 定位与恢复
 
 1. 当前目录有 `AGENT_START_HERE.md` 和 `runner/run_all.py` 时以这里为仓库根。DSH 根入口和各子 Skill 安装副本均读同目录 `SKILLPACK_ROOT` 标记（旧副本回查根 Skill 的标记）。以标记指向的完整源仓库为权威；子 Skill 的相对原文路径从源仓库 skills/对应目录解析。路径失效或安装冲突先恢复正确来源，不使用旧副本代替。
@@ -49,7 +56,7 @@ reading open --project P --stage design
 reading verify --project P --stage design
 ```
 
-- task next 默认附阶段原文包（最多 32 KiB 原文，非 JSON 总长度），优先专业执行卡。PARTIAL 必须按同路径和 cursor 续读当前核心资料；长篇专业详情/案例按需用 page --outline 和范围读取，不默认全文注入。plan 给出 current、deferred、on_demand、excluded。--metadata-only 只用于状态查询，不代替阅读。
+- task next 默认附阶段原文包（最多 32 KiB 原文，非 JSON 总长度），优先专业执行卡。首屏 focus_sources 是适用专业规则导航，不是新增门禁。PARTIAL 必须按同路径和 cursor 续读当前核心资料；长篇专业详情/案例按需用 page --outline 和范围读取，不默认全文注入。plan 给出 current、deferred、on_demand、excluded。--metadata-only 只用于状态查询，不代替阅读。
 - open 默认登记来源并返回同样的有限原文包；--content 保留完整核心正文输出，--metadata-only 只登记不输出正文。按需资料仅绑定来源身份。若 task next 已返回相同 SHA256 的正文，不必重复读；按实际适用原文继续。verify 累计核对，不证明理解或审核。合同版本变化用 `reading open --project P --stage intake --reset` 重登记，不改产物。
 - 专业能力发现：design/prompts/capability 的 task next 附 director_opportunities，从现有能力目录显示路线专业能力、跨域机会及执行候选、依赖与请求范围。先按作品需要比较，再把实际取舍写入原有计划和 DICI；不要求逐项打卡或强制使用。登记不是验证，锁定引擎不因导航变更。
 - 创作知识：先看 task next / reading plan 返回的 knowledge_navigation（也可直接 `knowledge browse`，无需关键词）。从身体、摄影、表演、环境、剪辑与完整案例发现可用技法，再按当前导演问题选读原文；不按风格锁类别，不强制全读或逐库打卡。已知问题用 `knowledge search --library all "动作或摄影机制"` 或指定现有库，动作编号用 `knowledge search --motion C8`。命中只定位，实际采用须回读完整适用原文。不编造来源、字段或知识。Schema 由脚本校验。适用知识按 `references/agent-knowledge-use-protocol.md`，全片设计按 `core/quality/whole-work-first.md`。
@@ -89,4 +96,4 @@ reading verify --project P --stage design
 
 ## 摄影与短剧持续状态（现行）
 
-短剧和动作迁移设计阶段也使用共享 `skills/h3-camera-director/SKILL.md`。短剧的 `blocking.state_timeline`、actor_event.state_after 与 Job continuity_anchor 使用现有 Scene 时钟和 DICI，规则见 generation-continuity-policy。设计完成后以 `task next` 推进，不让独立 Job 重置人物世界状态。真实源段依赖按导演预先选择的源 Job 时间轴截帧，推荐 runtime_refs.capture={mode:timeline_grid,points:[...]}（最多9个点，Python/FFmpeg 自动合成一张普通软参考）。截图不覆盖导演计划，不锁下一段姿态、构图或人物可见性。正常工作禁止要求 AI 读取生成截图、宫格或逐帧识图；不因此寻找其他 AI。技术检查继续运行，实际视觉效果标未验证，可由用户自行查看。不是引擎切换或生成授权。
+短剧和动作迁移设计阶段也使用共享 `skills/h3-camera-director/SKILL.md`。短剧的 `blocking.state_timeline`、actor_event.state_after 与 Job continuity_anchor 使用现有 Scene 时钟和 DICI，规则见 generation-continuity-policy。设计完成后以 `task next` 推进，不让独立 Job 重置人物世界状态。真实源段依赖按导演预先选择的源 Job 时间轴截帧，只在确实补充目标状态时选择单帧或 runtime_refs.capture={mode:timeline_grid,points:[...]}（最多9个点，Python/FFmpeg 自动合成一张普通软参考）。截图不覆盖导演计划，不锁下一段姿态、构图或人物可见性。正常工作禁止要求 AI 读取生成截图、宫格或逐帧识图；不因此寻找其他 AI。技术检查继续运行，实际视觉效果标未验证，可由用户自行查看。不是引擎切换或生成授权。

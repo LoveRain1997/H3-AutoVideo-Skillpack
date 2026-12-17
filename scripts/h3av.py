@@ -933,6 +933,12 @@ def cmd_test(a) -> int:
                     raise RuntimeError(f"{route}: recovery did not expose current project identity safely")
                 if not any(row["artifact_id"] == "prompts" for row in recovery.get("artifacts", [])):
                     raise RuntimeError(f"{route}: recovery missing registered route artifact navigation")
+                head = result.get("agent_head") or {}
+                if head.get("action") != result.get("action") or not head.get("section_queries", {}).get("sources"):
+                    raise RuntimeError("task next missing actionable front navigation")
+                section = call("task", "next", project, "--json", "--section", "recovery", as_json=True)
+                if not section.get("recovery_context") or "stage_context" in section:
+                    raise RuntimeError("task next recovery section mixed unrelated bulk sources")
                 context = result.get("stage_context") or {}
                 if not context.get("source_pages") or context.get("source_bytes", 0) > 32768:
                     raise RuntimeError(f"{route}: task next did not expose bounded source context")
@@ -2239,6 +2245,20 @@ def cmd_build(a) -> int:
     return code
 
 
+def _emit_reading_page(a, result):
+    if getattr(a, "text", False) and a.reading_cmd == "page":
+        # Header is visible even if a host truncates the original text.
+        print(json.dumps({k: result[k] for k in ("path", "start_line", "end_line",
+                         "range_complete", "next_cursor", "remaining_lines")}, ensure_ascii=False))
+        if result.get("next_cursor"):
+            print("CONTINUE: same reading page --path " + result["path"] +
+                  " --cursor " + result["next_cursor"] + " --text" +
+                  (" --outline" if a.outline else ""))
+        print(result["text"], end="" if result["text"].endswith("\n") else "\n")
+    else:
+        print(json.dumps(result, ensure_ascii=False))
+
+
 def cmd_reading(a) -> int:
     """Read bounded sources or manage a route receipt."""
     if a.reading_cmd in ("plan", "page") and a.skill:
@@ -2254,7 +2274,7 @@ def cmd_reading(a) -> int:
         except (OSError, ValueError) as exc:
             print(f"READING ERROR: {exc}", file=sys.stderr)
             return 2
-        print(json.dumps(result, ensure_ascii=False))
+        _emit_reading_page(a, result)
         return 0
     if a.reading_cmd == "page" and not a.path:
         print("reading page requires --path or --skill", file=sys.stderr)
@@ -2284,7 +2304,7 @@ def cmd_reading(a) -> int:
         except (OSError, ValueError, AttributeError) as exc:
             print(f"READING ERROR: {exc}", file=sys.stderr)
             return 2
-        print(json.dumps(result, ensure_ascii=False))
+        _emit_reading_page(a, result)
         return 0
     task_type = a.task_type or mod.detect_task_type(root, route)
     if a.reading_cmd == "open":
@@ -2777,7 +2797,8 @@ def main() -> int:
             query.add_argument("--start", type=int, default=1)
             query.add_argument("--end", type=int)
             query.add_argument("--max-bytes", type=int, default=8192)
-            query.add_argument("--max-lines", type=int, default=100)
+            query.add_argument("--max-lines", type=int, default=60)
+            query.add_argument("--text", action="store_true", help="首行游标与原文分离；适合有限行数的工具输出")
             query.add_argument("--outline", action="store_true", help="分页列出标题及原文起止行")
             query.add_argument("--cursor")
         query.set_defaults(fn=cmd_reading)
