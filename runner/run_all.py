@@ -4261,7 +4261,13 @@ def check_reference_resolution(cfg: dict, scenes: list, pre: list) -> None:
     """
     rr = cfg.get("reference_resolution") or {}
     name = rr.get("file") if isinstance(rr, dict) else None
+    def pending_paths(sc):
+        return [str(f) for f in (sc.get("ref_files") or [])
+                if str(f).replace(chr(92), "/").startswith(RUNTIME_REF_DIR_NAME + "/")]
     if not name:
+        for sc in scenes:
+            if pending_paths(sc):
+                pre.append(f"{sc.get('id')}: runtime_refs 缺少 reference-resolution 声明")
         return
     path = Path(name) if Path(name).is_absolute() else BASE / name
     if not path.is_file():
@@ -4272,10 +4278,19 @@ def check_reference_resolution(cfg: dict, scenes: list, pre: list) -> None:
     except (OSError, ValueError) as e:
         pre.append(f"参考清单 {name} 读取失败：{e}")
         return
-    segs = doc.get("segments") or {}
+    if not isinstance(doc, dict) or doc.get("schema") != "reference-resolution/v1" or not isinstance(doc.get("segments"), dict):
+        pre.append(f"参考清单 {name} 结构无效")
+        return
+    segs = doc["segments"]
     for sc in scenes:
         sid = sc.get("id")
         entries = (segs.get(sid) or {}).get("references") or []
+        pending = [e for e in entries if e.get("status") == "pending"]
+        if any(e.get("type") != "generated_video_frame" for e in pending):
+            pre.append(f"{sid}: 未知 PENDING 参考类型")
+        declared = [e.get("file") for e in pending if e.get("type") == "generated_video_frame"]
+        if len(declared) != len(set(declared)) or sorted(str(f) for f in declared) != sorted(pending_paths(sc)):
+            pre.append(f"{sid}: runtime_refs 占位路径与 PENDING 清单不一致")
         want = [str(e.get("file")) for e in entries if e.get("file")]
         have = [str(x) for x in (sc.get("ref_files") or [])]
         idx = 0
@@ -4366,12 +4381,17 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
     """
     sid = str(sc.get("id"))
     ref_files = [str(p) for p in (sc.get("ref_files") or [])]
+    placeholders = [f for f in ref_files if f.replace(chr(92), "/").startswith(RUNTIME_REF_DIR_NAME + "/")]
     if not rr_doc:
+        if placeholders:
+            fail(f"{sid}: runtime_refs 缺少有效参考清单")
         return ref_files
     entries = ((rr_doc.get("segments") or {}).get(sid) or {}).get("references") or []
     pending = [e for e in entries
                if e.get("status") == "pending"
                and e.get("type") in ("generated_video_frame",)]
+    if sorted(placeholders) != sorted(str(e.get("file")) for e in pending):
+        fail(f"{sid}: runtime_refs 占位路径与 PENDING 声明不一致")
     if not pending:
         return ref_files
     grids = [e for e in pending if (e.get("capture") or {}).get("mode") == "timeline_grid"]
@@ -5224,8 +5244,12 @@ def main():
         _rr_path = Path(_rr) if Path(_rr).is_absolute() else BASE / _rr
         try:
             rr_doc = json.loads(_rr_path.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
-            rr_doc = None
+        except (OSError, ValueError) as exc:
+            fail(f"运行时参考清单读取失败：{_rr_path}：{exc}")
+        rr_errors = []
+        check_reference_resolution(cfg, scenes, rr_errors)
+        if rr_errors:
+            fail("\n".join(rr_errors))
     outputs = []
     run_segments = []
 
