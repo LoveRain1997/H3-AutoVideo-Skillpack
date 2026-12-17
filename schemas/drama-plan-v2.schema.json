@@ -1366,7 +1366,8 @@
               "items": {
                 "type": "string"
               },
-              "minItems": 1
+              "uniqueItems": true,
+              "description": "Default visible subjects for this Shot; timed composition events may override. Empty allows environment or prop-only shots."
             },
             "foreground": {
               "type": "string"
@@ -2046,6 +2047,15 @@
         "focus": {
           "type": "string",
           "minLength": 1
+        },
+        "frame_subjects": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Explicit visible character IDs for this interval. Empty means no character visible. Omitted means inherit Shot composition."
         }
       }
     },

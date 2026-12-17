@@ -280,35 +280,20 @@ def main(argv: list[str] | None = None) -> int:
         print(f"NOTE {args.job}: timeline split detected between scene_timeline and job.timeline: "
               f"{', '.join(timeline_conflicts[:4])}", file=sys.stderr)
 
-    # characters/assets actually in frame (union of shot composition, timeline, handoffs)
-    frame_chars: list[str] = []
-    for ev in [e for t in ("actor_events", "performance_events", "dialogue_events", "reaction_events")
-               for e in timeline.get(t, [])]:
-        cid = ev.get("character_id")
-        if cid and cid not in frame_chars:
-            frame_chars.append(cid)
-    # Persistent world snapshots include off-screen actors. Do not infer visibility from them.
-    if not (scene.get("blocking") or {}).get("state_timeline"):
-        for c in (job.get("handoff_in", {}).get("characters", [])
-                  + job.get("handoff_out", {}).get("characters", [])):
-            cid = c.get("character_id")
-            if cid and cid not in frame_chars:
-                frame_chars.append(cid)
-    for sh in shots:
-        for cid in (sh.get("composition") or {}).get("frame_subjects", []):
-            if cid not in frame_chars:
-                frame_chars.append(cid)
-
-    # Scene state is not a visibility declaration. Preserve off-screen actor context
-    # without asking the model to draw every person in the room.
+    # Visibility is authored, never inferred from speech or persistent world state.
+    visibility = job_visibility(shots, timeline, start, end)
+    frame_chars = list(dict.fromkeys(cid for row in visibility for cid in row["frame_subjects"]))
     involved = list(frame_chars)
-    if (scene.get("blocking") or {}).get("state_timeline"):
-        for side in ("handoff_in", "handoff_out"):
-            for ch in job[side].get("characters", []):
-                if ch["character_id"] not in involved:
-                    involved.append(ch["character_id"])
-        frame_chars = list(dict.fromkeys(cid for sh in shots
-                            for cid in (sh.get("composition") or {}).get("frame_subjects", [])))
+    for track in ("actor_events", "performance_events", "dialogue_events", "reaction_events"):
+        for ev in timeline.get(track, []):
+            cid = ev.get("character_id")
+            if cid and cid not in involved:
+                involved.append(cid)
+    for side in ("handoff_in", "handoff_out"):
+        for ch in (job.get(side) or {}).get("characters", []):
+            cid = ch.get("character_id")
+            if cid and cid not in involved:
+                involved.append(cid)
     states = [cs for cs in plan.get("story_model", {}).get("character_states", [])
               if cs.get("character_id") in involved]
 
@@ -507,14 +492,17 @@ def main(argv: list[str] | None = None) -> int:
         "characters_in_frame": frame_chars,
         "offscreen_characters": [cid for cid in involved if cid not in frame_chars],
         "visibility_authority": "Job cast union is for identity binding, NOT per-shot presence. Keep Subject definitions stable; place all appearance/occlusion/reveal restrictions in timed Shot descriptions. A cut cannot remove a world-state actor. No image recognition required.",
+        "visibility_intervals": visibility,
         "shot_visibility": [
             {"shot_id": sh.get("shot_id"),
              "job_local_range": [max(0, sh.get("scene_start", start) - start),
                                  min(dur, sh.get("scene_end", end) - start)],
-             "declared_frame_subjects": (sh.get("composition") or {}).get("frame_subjects", []),
+             "declared_frame_subjects": list(dict.fromkeys(cid for row in visibility
+                 if row["shot_id"] == sh.get("shot_id") for cid in row["frame_subjects"])),
              "subject_relationships": sh.get("subject_relationships", []),
              "other_scene_actors": [cid for cid in involved
-                                   if cid not in (sh.get("composition") or {}).get("frame_subjects", [])],
+                                   if not any(row["shot_id"] == sh.get("shot_id") and cid in row["frame_subjects"]
+                                               for row in visibility)],
              "note": "Other actors are not absent from the world; check camera geometry and timed reveals against actor events. No inferred image visibility."}
             for sh in shots
         ],
@@ -565,6 +553,29 @@ def main(argv: list[str] | None = None) -> int:
 
 TRACKS = ("actor_events", "performance_events", "dialogue_events", "reaction_events",
           "camera_events", "composition_events", "sound_events")
+
+
+def job_visibility(shots, timeline, start, end):
+    """Project authored composition events to Job-local intervals; no visual inference."""
+    rows = []
+    for shot in shots:
+        lo = max(0, round(shot.get("scene_start", start) - start, 3))
+        hi = min(round(end - start, 3), round(shot.get("scene_end", end) - start, 3))
+        if hi <= lo:
+            continue
+        events = [e for e in timeline.get("composition_events", [])
+                  if "frame_subjects" in e and e["start"] < hi and e["end"] > lo]
+        cuts = sorted({lo, hi} | {max(lo, e["start"]) for e in events}
+                      | {min(hi, e["end"]) for e in events})
+        for a, b in zip(cuts, cuts[1:]):
+            active = [e for e in events if e["start"] <= a and e["end"] >= b]
+            if len(active) > 1:
+                raise ValueError("overlapping explicit visibility intervals")
+            ids = active[0]["frame_subjects"] if active else (shot.get("composition") or {}).get("frame_subjects", [])
+            rows.append({"shot_id": shot.get("shot_id"), "start": a, "end": b,
+                         "frame_subjects": list(dict.fromkeys(ids)),
+                         "source": "composition_event" if active else "shot_composition"})
+    return rows
 
 
 def _job_shot_ids(job: dict) -> list[str]:
