@@ -256,7 +256,7 @@ def expected_ids(lines: list[str]) -> dict[str, set[str]]:
             continue
         head = text.split(" ")[0]
         rid = catalog = None
-        if re.fullmatch(r"[ABCD]\d+", head) or re.fullmatch(r"K\d+", head):
+        if re.fullmatch(r"[ABCDN]\d+", head) or re.fullmatch(r"K\d+", head):
             rid, catalog = head, "motion-catalog.md"
         elif text.startswith("E6 附:"):
             rid, catalog = "E6 附", "camera-catalog.md"

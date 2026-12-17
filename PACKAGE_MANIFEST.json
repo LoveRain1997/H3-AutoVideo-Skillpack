@@ -562,13 +562,13 @@
     },
     {
       "path": "dance-quality-system/README.md",
-      "bytes": 11991,
-      "sha256": "3e591e5c9f9b595ea9568f366119e7ab8d88cad1e886292817506a83ee594ff1"
+      "bytes": 12199,
+      "sha256": "ee663561919abf7c3c8ba77ef5ab4b0afb53529d3a5272b8bfab2a356d541c26"
     },
     {
       "path": "dance-quality-system/build_catalogs.py",
-      "bytes": 31394,
-      "sha256": "a11a77460fe542dec7fb3c08fc50b7abb0649ba03804e7eac14150c5028c07ff"
+      "bytes": 31583,
+      "sha256": "05b177ec1fd37e73a8c67488b1295a5d07aa35b397a97092f8783b10b91d5f84"
     },
     {
       "path": "dance-quality-system/build_review_request.py",
@@ -577,48 +577,48 @@
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
-      "bytes": 10946,
-      "sha256": "e0546d10d0e7723d612ebcbb2bc8d2c8d315bba421f47884115187104495692e"
+      "bytes": 11003,
+      "sha256": "f18dfade2be2301a2da758d3764c6d1859f7c10548164e92d573611dabf3e8cb"
     },
     {
       "path": "dance-quality-system/catalogs/hero-catalog.md",
-      "bytes": 5308,
-      "sha256": "f79d7498d42976f3a2f58ff16989bacec44ecc8329cfc9962490f88118e415ff"
+      "bytes": 5365,
+      "sha256": "b7186245b2f31d265beda255a2cf0dc7cd10ae6ebe54a252728ba3e35689e45f"
     },
     {
       "path": "dance-quality-system/catalogs/motion-catalog.k.md",
-      "bytes": 56213,
-      "sha256": "a0948d4ee6ec101b9576274c1a4ded457dfb1cf659b956ad583c02e8e5884f2e"
+      "bytes": 56278,
+      "sha256": "fa5de1dbff32536da7de687578dc19756a12b6d0130ecaab7ae454faff690047"
     },
     {
       "path": "dance-quality-system/catalogs/motion-catalog.md",
-      "bytes": 14994,
-      "sha256": "b19550b96c506722f0d2ff0f6bb02669dc7c6ff999099e49cd9f65ede350ff85"
+      "bytes": 15451,
+      "sha256": "9f2a409b009a54fdbac2ca906755afe3b963d591fdba2e1ae8ab491cbca94f04"
     },
     {
       "path": "dance-quality-system/catalogs/provenance.json",
-      "bytes": 237329,
-      "sha256": "e410887561f45294ab305753816e8dad0bfab67292bd7b87f06e7e5845ce84d9"
+      "bytes": 237871,
+      "sha256": "84c02c61eae56c273623f246c16c9c30243927c0a5a69ce3948ae44e2f897b86"
     },
     {
       "path": "dance-quality-system/catalogs/routine-catalog.md",
-      "bytes": 19313,
-      "sha256": "313d53ad821a392aa459c8695aa9d50d8ffe207164c1cd170dbeb67cbde72e4b"
+      "bytes": 19370,
+      "sha256": "565b15b2aa4eb112b1fdb7c9cb9b753b18c33d3cd39826c2f1b1bbb3064b266d"
     },
     {
       "path": "dance-quality-system/catalogs/shot-catalog.md",
-      "bytes": 3704,
-      "sha256": "cc2ec31dd168069cbc6aaee74b07d7ac269e11bb90b6465f4da9becfb49721b3"
+      "bytes": 3761,
+      "sha256": "0864dd14c13898a9a5e6678e8ce8d2efa8a24a2dee4fd4be528918eee0a791c4"
     },
     {
       "path": "dance-quality-system/catalogs/transition-catalog.md",
-      "bytes": 3874,
-      "sha256": "714f674ebc02a143b374a1ddceb0564890a014b8dbdef603a99d5666ad130cf1"
+      "bytes": 3931,
+      "sha256": "a2ffdf2f85deeb5451cb6026023b4d9899fe062caf2d81265de6a995ae4834b6"
     },
     {
       "path": "dance-quality-system/check_composition.py",
-      "bytes": 79929,
-      "sha256": "be5b978d027535c10860eb1c5689d2af53bbbfcd0c9abae5d720d03025343ad3"
+      "bytes": 79930,
+      "sha256": "d95ed0c029ba7376c9e10a53daa9b17a95262547bf4b65c213d9be03a157e881"
     },
     {
       "path": "dance-quality-system/evaluation/compliance-gates.md",
@@ -982,8 +982,8 @@
     },
     {
       "path": "references/dance-motion-system.md",
-      "bytes": 4550,
-      "sha256": "234e0f0a25c0241875b38cd97fa021df91148b9293b446c5c2db197fdeed831e"
+      "bytes": 5165,
+      "sha256": "ea54668446fcb9638a145cd257ff0b76b88e6bed08a6862b98d0900ff8025913"
     },
     {
       "path": "references/drama-creative-contract.md",
@@ -1152,8 +1152,8 @@
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
-      "bytes": 645164,
-      "sha256": "7016c9d8e789b6294e771af0ca761f2e24dd1fc1bea70cb51a4650e7bbe5c265"
+      "bytes": 650207,
+      "sha256": "4aab4ed52511b80e8cdf79f8c79298da8ac7d21376fe6f9feaee1e93fe89fc8c"
     },
     {
       "path": "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md",
@@ -1442,8 +1442,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 120759,
-      "sha256": "434740ec5c036ba140411c40125fdfa9208c38b55bbad28d92ee64d4ff7a0c3c"
+      "bytes": 122988,
+      "sha256": "a9b6ac832e1670ad154911ce2113ff0f2516316e98a618fa99d0178cfc99bcb4"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1512,18 +1512,18 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 3631,
-      "sha256": "8845282bb5d530226ed83eab50319027641bb7617531b0cbdc5e35a2d66c9e5d"
+      "bytes": 4088,
+      "sha256": "2adcec48410bdbea1399b327ded1ad004b50da16e1cdc5f132220232f468536a"
     },
     {
       "path": "skills/dance-choreography/references/composition-workflow.md",
-      "bytes": 11729,
-      "sha256": "bb8fe65dad6bbb98f6420cb707fc19a105d0329f84096939af575bf73abe9315"
+      "bytes": 13306,
+      "sha256": "764f99257a1534141cc3e3358c0d540a09c7e9555bd7dccc0bd481b56c8d1554"
     },
     {
       "path": "skills/dance-choreography/references/movement-and-continuity.md",
-      "bytes": 7589,
-      "sha256": "9f466e515be7095081794ef7ec733f369170dc10eb0a7d08e80256e16db97886"
+      "bytes": 7901,
+      "sha256": "ff27b24339d3ff79cdaf4b7844a859015470a4442bbeed879dcbe215a2174e8b"
     },
     {
       "path": "skills/dance-director/SKILL.md",
@@ -1542,8 +1542,8 @@
     },
     {
       "path": "skills/dance-director/references/whole-work.md",
-      "bytes": 7287,
-      "sha256": "e5cd5963ffadc555301945bb0c3d65c8d0c0b4dae6e641676072873be558ab93"
+      "bytes": 7641,
+      "sha256": "2c027995dfd84cff713f60e129e161ff37cb536926c54dfdf990425c87b09610"
     },
     {
       "path": "skills/dance-director/reviews/README.md",

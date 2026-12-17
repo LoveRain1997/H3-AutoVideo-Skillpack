@@ -68,6 +68,9 @@ The canonical library contains A–L families, including:
 - I: 25 physical camera views;
 - J: pose-and-camera language and empirical recipes;
 - K: historical reverse-engineered chain index K1–K324 (count derived from source; verify with build_catalogs.py), now closed;
-- L: finished T2VA examples and continuation prompts.
+- L: finished T2VA examples and continuation prompts;
+- N: reusable original composite phrases, including N1 ballet traveling footwork and petit allegro; full design evidence, not reverse-engineered footage.
+
+Source families are navigation aids, not exclusive style bins. Search the entire motion corpus by concrete movement mechanics, then adapt expression, amplitude and rhythm to the current work. A mature adult, elegant, playful or cool performance may combine appropriate techniques across families; compare actual bodily mechanisms across the whole piece to avoid accidental repetition. Keep intentional reprises. No cross-family quota or artistic keyword gate.
 
 New reverse-engineering knowledge is stored as complete reports, not as new K IDs. Within a D-series report, an action may be indexed as `Dxxx-Ayy`; this identifier is for library navigation only and must never appear in the final H3 prompt.

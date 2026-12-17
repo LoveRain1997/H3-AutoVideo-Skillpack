@@ -5607,3 +5607,92 @@ non_diegetic_music: fully_copy <Audio 1>; the palette is a guide, not permission
 
 ---
 *来源视频:《双倍可爱❤️甜蜜暴击》(47.4s)、宅舞vs抖舞分屏(238.6s)、《与你提酒》(118.4s)、《皇上》(77.5s)、录舞运镜权威(61.5s)、《うみたがり》4人(222.5s)、《BLESSING》4人(96.8s)、向阳 BDF2021 队形版(144.9s);由八份逐拍反推报告提炼,动链合计 70+ 条;另并入 13 支 I2VA 单人成品范本(H 章,2026-10);《绝世舞姬》混剪(82.9s/44镜,E6 转场章+C36-C47+G 补充,2026-10-02);双人弧形运镜 16.8s(E7)+醉酒式镜头母规则(E8,2026-10-03);《三种袜子》右入换装 5.9s(E9)+三姿态原位换装系列 18.4s(E10:站姿侧身/深蹲抱膝抖腿/提裙站姿,onset 卡点实测,2026-10-05);2026-10-30 并入 K 章 74 条(15 支新片+2 图,短标题↔原片名:《绫华的锻炼时间》10.4s、《saber白礼服》9.6s(原片含书名号前缀"成为士郎的剑")、《saber下腰挑战》8.2s(原片《saber下腰动作挑战》)、《奥黛塔变装》153.4s(原片《花3000为奥黛塔制作视频后，最终决定放弃她.......》)、《夏天结束了》16.1s(原片《夏天结束了——做了四次不同情绪的撩头发》)、《橘福福》27.6s(原片《如此绝美的 橘福福 之后再也没见到》)、《薇薇安》60.6s(原片《好女孩——薇薇安（测试）》)、《维琳娜》75.0s(原片《这维琳娜对....对吗？》,鸣潮维里奈 cos)、《两个御姐合拍》14.9s(原片《两个御姐~格格巫和月月的合拍合集~_P1_好想谈恋爱》)、《请pick西施吧～》32.7s、《I Got Your Back》154.3s(原片【ILLIT】金丝眼镜水手服)、《依赖姐姐》72.0s(原片《依赖姐姐一辈子也不是什么坏事吧》)、《我是银月呀❤》18.1s、《活动饭拍》11.6s(原文件 ANbHNypfOZ8EhWqP)、《旗袍夜景》16.8s(原文件 AWsiPVCcHGVFeJGL)、《狐耳白发六宫格》写真图、《蓝水手服走廊截图》单帧);2026-11-08 追加 K75-K84:《潛行吧！奈亞子！W》宅舞翻跳(97.8s,一镜到底固定机位,变身点 24s,双马尾甩转签名×7,力竭躺倒彩蛋收尾);2026-11-09 并入:《AnimateDiff-补帧》8s AI 宅舞(K85-K88,BPM132 onset 实测)+Miniskirt(AOA)12 Jobs T2VA 两版(L1/L2,外部项目全文)+8s 性感宅舞卡点续写(L3);2026-11-10 追加 K89-K156(18 片):K-pop 直拍批(Hwiseo/tripleS《ANDLESS》双机位/Liz/李真率/咲良饭拍/姜杉《Genie》九机位/EXID)+内娱舞台批(黄诗予生日SP/王心凌《彩虹的微笑》深圳+长春/《第一次爱的人》宁波)+饭拍营业件+《上元》戏腔手势舞+1972 京剧《奇袭白虎团》武戏五件+婚纱换装写真件;v14 编译合集与 v15 全场直拍按用户指示未反推。*
+
+## N. 跨舞种原创与用户确认的可复用完整动作组合
+
+本章收录独立编舞方案，不是反推视频档案，不重新开放 K 编号。N 编号与 A/B/C/D/K 一样仅用于来源检索；分类是来源和技术语言，不限制表演风格。按实际音乐、身体条件、空间与参考权责改编，不把案例时间码或服装当默认。设计稿不等于已经真人或生成视频实测。
+
+### N1 芭蕾碎步—三步换重心—滑步—轻快小跳复合舞句(7.395s案例|连续移动,芭蕾手位)
+- 入态:正面稳定站立，双膝可浅屈，手臂低圆位，面部可见 → 出态:双脚收于重心下，脚跟自然放低，稳定站立，双手回胸前，面部朝镜头。
+- 来源:用户提供的 S04 0–7.395s 完整编舞补丁；设计案例，未附成片验证。
+- 技术语言:古典芭蕾 ballet；Bourrée（小碎步）、Pas de bourrée（三步换重心）、Chassé（滑步）、assemblé-style（并脚小跳）、Petit allegro（轻快小跳）、plié（屈膝）、relevé（提踵）。检索也可用足步、移动、方向反转、落地回弹、低跳、交叉步、古典手位、轻盈、俏皮。
+- 核心机制:浅屈膝预载 → 提踵 → 连续横移碎步 → 后交叉/侧踏/前收的三步换重心及反向 → 两次滑步 → 双脚在重心下聚合的小跳并屈膝吸收 → 回弹向前三小步 → 两次低跳与快速交替连接步 → 紧凑交叉转向前侧 → 双脚收拢、落跟、稳定支撑。保持舞句动力连续，不把中间动作改成左右摇晃或逐段重置。
+- 适配:以下 7.395 秒为原始设计时间，不是测得的 BPM 或拍数。按照当前音乐乐句重分配准备、起跳、落地和换重心；速度不足时简化次数或拉长乐句，不压缩落地恢复。保留技术机制，表演可以轻盈、俏皮、优雅、沉稳或更具张力；身体条件、地面、鞋履和实际服装必须允许提踵与低跳，不强求足尖站立或不合适的高跟跳跃。镜头优先使足步和面部都可读，按音乐与动作调整路径；原案例的修女袍/头纱、日光、图号与场景只属于原工程，复用时由当前视觉权威替换，不能带入旧服装或环境，也不能由歌词生成新的视觉设定。
+- 原始完整英文动作链与摄影（用户提供；保留供改编、不是直接套用的通用视觉指令）:
+
+```plaintext
+00.000–01.191:
+She begins facing the camera with a bright,
+playful smile. A shallow plié rebounds into
+a light relevé, immediately followed by tiny,
+quick alternating bourrée steps traveling
+toward screen left. Both arms open from
+a low rounded ballet position.
+
+01.191–02.986:
+A continuous pas de bourrée sequence:
+step behind, step sideways, close in front,
+then reverse the footwork toward screen right.
+Her weight transfers cleanly with each step.
+Her upper body remains calm and lifted while
+her arms alternate between rounded forward
+and open lateral ballet positions.
+
+02.986–03.883:
+Two quick chassé steps travel sideways,
+followed by a small assemblé-style jump.
+Both feet gather beneath her center before
+landing softly through bent knees.
+Her arms open into a rounded high V.
+
+03.883–04.781:
+The landing immediately rebounds into
+three tiny forward-traveling steps.
+Her shoulders remain relaxed and her head
+tilts playfully toward the camera.
+
+04.781–06.576:
+Two successive low petit allegro jumps,
+each connected by quick alternating steps.
+A compact cross-step redirects her body
+into a three-quarter frontal orientation.
+Her arms sweep outward and return through
+a graceful rounded ballet position.
+
+06.576–07.395:
+She gathers her feet beneath her center,
+lowers her heels naturally, and transfers
+her weight into a stable standing position.
+Her hands return to chest level as the
+camera approaches her smiling face.
+
+CAMERA:
+Begin with a close frontal full-body
+composition, keeping her face clearly visible.
+
+Track laterally with her traveling bourrée
+and pas de bourrée steps.
+
+During the chassé and petit allegro sequence,
+maintain a close three-quarter full-body
+composition with sufficient room for her
+footwork and natural skirt movement.
+
+After the final landing, smoothly advance
+into a medium-close facial portrait.
+
+Maintain the exact original environment,
+daylight, exposure, color temperature and
+shadow patterns shown in <Picture 1>
+throughout every camera movement.
+
+Her original robe, veil, hair and footwear
+remain unchanged. Fabric follows the physical
+momentum of her steps and settles naturally.
+
+Quick, buoyant, continuous ballet footwork.
+No slow motion, prolonged static poses,
+repeated full rotations or idle resets.
+```
+
+- 表演与视觉边界:原设计刻意不使用童话、魔法、星光、天使等视觉氛围词，靠舞步、实际衣料惯性和表情表达性格。音乐/歌词影响节奏与表演，不自行更改当前参考场景、光线或服装。原 S04 余下部分不属于 N1；不将 7.395s 舞句强制放在任何作品的高潮。
