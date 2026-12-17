@@ -25,6 +25,10 @@
           "why": "舞蹈导演全片构思"
         },
         {
+          "path": "references/entry-preparation.md",
+          "why": "生成起点首帧决策、时间轴重构及正式派生图的执行合同"
+        },
+        {
           "path": "skills/dance-choreography/SKILL.md",
           "why": "综合编舞与动作机制"
         },
@@ -91,6 +95,10 @@
         {
           "path": "skills/drama-director/SKILL.md",
           "why": "短剧导演规划"
+        },
+        {
+          "path": "references/entry-preparation.md",
+          "why": "生成起点首帧决策、时间轴重构及正式派生图的执行合同"
         },
         {
           "path": "skills/h3-camera-director/SKILL.md",

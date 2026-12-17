@@ -344,6 +344,76 @@
         "task/visual_asset_plan.md",
         "task/knowledge_trace.json"
       ]
+    },
+    {
+      "validator_id": "dance.entry-preparation",
+      "route": "dance",
+      "implementation_key": "dance.entry_preparation",
+      "validator_version": "1.0.0",
+      "stages": [
+        "design",
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "design_only",
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "storyboard",
+        "reference_map"
+      ],
+      "emits": [
+        "E_ENTRY_PREPARATION"
+      ],
+      "legacy_origins": [
+        {
+          "file": "references/entry-preparation.md",
+          "locator": "合同"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_entry_preparation"
+      ]
+    },
+    {
+      "validator_id": "drama.entry-preparation",
+      "route": "drama",
+      "implementation_key": "drama.entry_preparation",
+      "validator_version": "1.0.0",
+      "stages": [
+        "design",
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "design_only",
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "drama_plan",
+        "reference_map"
+      ],
+      "emits": [
+        "E_ENTRY_PREPARATION"
+      ],
+      "legacy_origins": [
+        {
+          "file": "references/entry-preparation.md",
+          "locator": "合同"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_entry_preparation"
+      ]
     }
   ]
 }

@@ -4905,6 +4905,8 @@ def main():
         issues = [f"{row['code']}: {row['reason']} ({row['action']})"
                   for row in reading.verify_receipt(BASE, route, stage="preflight")]
         issues.extend(cd.verify_receipt(BASE, args.config))
+        import entry_preparation as ep
+        issues.extend(ep.binding_errors(BASE, route, cfg, allow_subset=True))
     except Exception as exc:
         issues = [f"execution contract unavailable: {exc}"]
     if issues:

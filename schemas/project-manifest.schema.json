@@ -2,33 +2,108 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "H3 AutoVideo project manifest",
   "type": "object",
-  "required": ["manifest_version", "project_id", "mode", "created_at", "updated_at", "status"],
+  "required": [
+    "manifest_version",
+    "project_id",
+    "mode",
+    "created_at",
+    "updated_at",
+    "status"
+  ],
   "additionalProperties": true,
   "properties": {
-    "manifest_version": {"const": 1},
-    "require_prompt_ledger": {"type": "boolean"},
-    "project_id": {"type": "string", "pattern": "^[0-9]{8}_(dance|drama|motion_transfer|galgame|image_only)_[a-z0-9_]+_v[0-9]{2}$"},
-    "display_name": {"type": "string"},
-    "mode": {"enum": ["dance", "drama", "motion_transfer", "galgame", "image_only"]},
-    "created_at": {"type": "string"},
-    "updated_at": {"type": "string"},
-    "project_root": {"type": "string"},
-    "status": {"enum": ["initialized", "inputs_indexed", "planning", "awaiting_confirmation", "prompts_ready", "execution_ready", "running", "completed", "blocked", "failed", "needs_review"]},
+    "manifest_version": {
+      "const": 1
+    },
+    "require_prompt_ledger": {
+      "type": "boolean"
+    },
+    "project_id": {
+      "type": "string",
+      "pattern": "^[0-9]{8}_(dance|drama|motion_transfer|galgame|image_only)_[a-z0-9_]+_v[0-9]{2}$"
+    },
+    "display_name": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "dance",
+        "drama",
+        "motion_transfer",
+        "galgame",
+        "image_only"
+      ]
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "project_root": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "initialized",
+        "inputs_indexed",
+        "planning",
+        "awaiting_confirmation",
+        "prompts_ready",
+        "execution_ready",
+        "running",
+        "completed",
+        "blocked",
+        "failed",
+        "needs_review"
+      ]
+    },
     "source_inputs": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["filename", "sha256", "size", "role"],
+        "required": [
+          "filename",
+          "sha256",
+          "size",
+          "role"
+        ],
         "properties": {
-          "source_path": {"type": "string"},
-          "project_path": {"type": "string"},
-          "filename": {"type": "string"},
-          "media_type": {"enum": ["image", "audio", "video", "document", "other"]},
-          "size": {"type": "integer", "minimum": 0},
-          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-          "role": {"type": "string"},
-          "copied": {"type": "boolean"},
-          "readonly": {"type": "boolean"}
+          "source_path": {
+            "type": "string"
+          },
+          "project_path": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "media_type": {
+            "enum": [
+              "image",
+              "audio",
+              "video",
+              "document",
+              "other"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "role": {
+            "type": "string"
+          },
+          "copied": {
+            "type": "boolean"
+          },
+          "readonly": {
+            "type": "boolean"
+          }
         }
       }
     },
@@ -36,64 +111,139 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["path", "type"],
+        "required": [
+          "path",
+          "type"
+        ],
         "properties": {
-          "path": {"type": "string"},
-          "type": {"type": "string"},
-          "stage": {"type": "string"},
-          "verified": {"type": "boolean"}
+          "path": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
         }
       }
     },
-    "current_stage": {"type": "string"},
+    "current_stage": {
+      "type": "string"
+    },
     "delivery_scope": {
       "description": "本次交付范围；check_deliverables.py --stage auto 按此裁剪产物合同",
-      "enum": ["design_only", "prompts", "build", "generate"],
+      "enum": [
+        "design_only",
+        "prompts",
+        "build",
+        "generate"
+      ],
       "default": "generate"
     },
     "series": {
       "description": "系列项目登记：根项目声明集数范围与每集位置；子项目用 parent_project_id 关联",
       "type": "object",
       "additionalProperties": false,
-      "required": ["episode_count"],
+      "required": [
+        "episode_count"
+      ],
       "properties": {
-        "episode_count": {"type": "integer", "minimum": 1},
+        "episode_count": {
+          "type": "integer",
+          "minimum": 1
+        },
         "episode_range": {
           "type": "array",
-          "items": {"type": "integer", "minimum": 1},
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
           "minItems": 2,
           "maxItems": 2,
           "description": "[first_episode, last_episode] 闭区间"
         },
-        "series_bible": {"type": "string", "description": "系列故事圣经相对路径，如 task/common/series-bible.json"},
+        "series_bible": {
+          "type": "string",
+          "description": "系列故事圣经相对路径，如 task/common/series-bible.json"
+        },
         "episodes": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["episode_id"],
+            "required": [
+              "episode_id"
+            ],
             "properties": {
-              "episode_id": {"type": "string", "pattern": "^EP\\d{2,}$"},
-              "path": {"type": "string", "description": "该集产物根（子项目目录或同工程平行目录）"},
-              "sub_project_id": {"type": ["string", "null"]},
-              "status": {"type": "string", "enum": ["planned", "in_progress", "prompts_ready", "completed", "blocked", "STALE"]}
+              "episode_id": {
+                "type": "string",
+                "pattern": "^EP\\d{2,}$"
+              },
+              "path": {
+                "type": "string",
+                "description": "该集产物根（子项目目录或同工程平行目录）"
+              },
+              "sub_project_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "planned",
+                  "in_progress",
+                  "prompts_ready",
+                  "completed",
+                  "blocked",
+                  "STALE"
+                ]
+              }
             }
           }
         }
       }
     },
-    "last_run_id": {"type": ["string", "null"]},
-    "parent_project_id": {"type": ["string", "null"]},
+    "last_run_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parent_project_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "user_confirmations": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["kind", "at"],
+        "required": [
+          "kind",
+          "at"
+        ],
         "properties": {
-          "kind": {"type": "string"},
-          "at": {"type": "string"},
-          "note": {"type": "string"}
+          "kind": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
         }
       }
+    },
+    "entry_preparation_required": {
+      "type": "boolean",
+      "description": "新 dance/drama 项目 true；旧工程保留兼容，显式首帧决策仍接受检查。"
     }
   }
 }

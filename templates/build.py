@@ -3916,6 +3916,9 @@ def main() -> int:
                 + (f"Job 单独覆盖 {', '.join(override_ids)}" if override_ids else "无 Job 单独覆盖")
             )
         notes.extend(apply_reference_resolution(cfg, project, root, engine_name, wf_graph, writes))
+        # Validate the actual resolved input order, not merely declared image roles.
+        import entry_preparation as ep
+        fail_list("首帧准备实际绑定失败：", ep.binding_errors(root, cfg["mode"], project))
 
         # ---- 全参数账本（规格 P0-2）------------------------------------------------
         # 四层覆盖（Run > Job > Target > 项目默认 > 引擎默认）解析成「本次实际生效参数」，

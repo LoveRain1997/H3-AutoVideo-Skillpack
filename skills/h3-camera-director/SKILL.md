@@ -5,6 +5,9 @@ description: Shared physical cinematography for dance, drama and motion transfer
 
 # 共享影视摄影与剪辑
 
+**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
+
+
 ## 阶段执行卡
 
 本 Skill 是舞蹈、短剧、动作迁移共享摄影专业层；与业务导演在同一次创作判断中使用。不是另一份摄影计划或独立审批。短剧以 Scene/Shot/七轨为权威；舞蹈用 storyboard，动作迁移用源时间轴与迁移计划。导演决定观众应该看到什么、为什么此刻看到；摄影不是列 PUSH/TRACK/ARC 动词。

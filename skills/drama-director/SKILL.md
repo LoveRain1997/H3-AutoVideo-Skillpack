@@ -5,6 +5,9 @@ description: Direct an established story into a complete episode, authoritative 
 
 # 短剧导演
 
+**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
+
+
 ## 阶段执行卡
 
 1. 接收完整故事/剧本或 story/00-package.md。只有一句话、角色素材或片段先进入 story-developer，不能直接补故事后列 Job。保留用户原文事实、改编忠实度、人物资产与未确认假设。

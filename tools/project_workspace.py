@@ -150,6 +150,7 @@ def cmd_init(a) -> int:
         (d / "saves").mkdir(exist_ok=True)
     manifest = {
         "manifest_version": 1,
+        "entry_preparation_required": a.mode in ("dance", "drama"),
         "delivery_scope": a.scope,
         "project_id": name,
         "display_name": a.display_name or name,
