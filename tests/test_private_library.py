@@ -61,6 +61,42 @@ class PrivateLibraryTests(unittest.TestCase):
         self.assertEqual(len(pl.search(self.home, self.repo, "dance", ["observation"], confirmed=True)), 1)
         self.assertEqual(pl.search(self.home, self.repo, "drama", [], confirmed=True), [])
 
+    def test_engine_preference_is_explicit_and_separate(self):
+        self.assertEqual(pl.engine_preference(self.home, self.repo), "auto")
+        with self.assertRaises(ValueError):
+            pl.set_engine_preference(self.home, self.repo, "tela")
+        pl.set_engine_preference(self.home, self.repo, "tela", confirmed=True)
+        self.assertEqual(pl.engine_preference(self.home, self.repo), "tela")
+        self.assertFalse((self.home / "profile/private-library.json").exists())
+        pl.set_engine_preference(self.home, self.repo, "auto", confirmed=True)
+        self.assertEqual(pl.engine_preference(self.home, self.repo), "auto")
+
+    def test_private_selection_requires_read_permission(self):
+        pl.initialize(self.home, self.repo)
+        with patch("lora_metadata.read_lora", side_effect=AssertionError("must not read")):
+            result = pl.decision_context(self.home, self.repo, self.base, "comfyui", "dance", ["dance"])
+        self.assertEqual(result["state"], "read_not_authorized")
+
+    def test_private_selection_returns_metadata_not_authority(self):
+        pl.initialize(self.home, self.repo)
+        (self.loras / "dance.safetensors").write_bytes(b"synthetic")
+        (self.loras / "dance.metadata.json").write_text(json.dumps({
+            "base_model": "H3", "usage_tips": {"strength": 0.6}, "description": "dance"}))
+        pl.save(self.home, self.repo, route="dance", category="technical", title="dance",
+                body="prior dance run", evidence="user_reported", confirmed=True)
+        result = pl.decision_context(self.home, self.repo, self.base, "comfyui", "dance", ["dance"], confirmed=True)
+        self.assertEqual(result["experiences"][0]["evidence"], "user_reported")
+        row = result["loras"][0]
+        self.assertEqual(row["recommendation"]["model_strength"], 0.6)
+        self.assertEqual(row["compatibility"], "not_verified")
+        self.assertEqual(row["authorization"], "not_granted")
+
+    def test_private_selection_rejects_path_escape(self):
+        pl.initialize(self.home, self.repo)
+        with self.assertRaises(ValueError):
+            pl.decision_context(self.home, self.repo, self.base, "comfyui", "dance", [],
+                                confirmed=True, names=["../other.safetensors"])
+
     def test_repo_rejected(self):
         with patch.dict(os.environ, {"H3_PRIVATE_ROOT": str(self.repo / "private")}):
             with self.assertRaises(ValueError):

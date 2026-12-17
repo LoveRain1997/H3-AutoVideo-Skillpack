@@ -92,8 +92,8 @@
     },
     {
       "path": "PRIVATE_LAYER.md",
-      "bytes": 5404,
-      "sha256": "a6304ff34340a9208db57ad47b6622bc8a566e46f7b57b50383a244f29a40674"
+      "bytes": 7886,
+      "sha256": "3b50d0e57b0c42dcf90e43f65785afd65f5be58b3ad5b17bf523b27de70fb979"
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 11845,
-      "sha256": "95c3b1f0c44783b7c902ba083f58fa7bfad4f70386016b186eaef2da7753ac49"
+      "bytes": 12216,
+      "sha256": "32a5215b6af87640cc08866eb42fd65a0c5b0df3836637870cab5a8488d75df3"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -2047,8 +2047,8 @@
     },
     {
       "path": "tests/test_private_library.py",
-      "bytes": 3169,
-      "sha256": "70e6025f9865c1d600db0ad89677e0c71f6802c6a0ca9d430cb1a1fc6e3b50ff"
+      "bytes": 5440,
+      "sha256": "cbc1cf6c1614c36bb2d19c92ca060a687b342f0c599a32334a3eb392d54d36f2"
     },
     {
       "path": "tests/test_tela_recipe.py",
@@ -2142,8 +2142,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 45551,
-      "sha256": "5427d565966ab2b4bf3f35525a5cd84a8929c757adf2b1fef7c181a4d09af64b"
+      "bytes": 46879,
+      "sha256": "0a5925096ce8727fa5b907d7050a3f026e2ab47b67231851600099ec2d937949"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2777,8 +2777,8 @@
     },
     {
       "path": "tools/private_library.py",
-      "bytes": 10043,
-      "sha256": "9f2fb16eea21915e3623f4d4c64a66a75deca99467f344925448620be71560fd"
+      "bytes": 17603,
+      "sha256": "644b7d79ac45f3d3a24798860ce6474c0070d23b5cb65980da9b67d248e3124f"
     },
     {
       "path": "tools/project_backup.py",
@@ -2787,8 +2787,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 134039,
-      "sha256": "2f420f2bd48e2c010cc7b333ba0d3453a00a978631ba8eef28377fec9171c935"
+      "bytes": 135072,
+      "sha256": "9fd21ea9b85faf34036964e71925de9e43e5c893a4d89e3d1480247c5ac21f83"
     },
     {
       "path": "tools/project_workspace.py",
