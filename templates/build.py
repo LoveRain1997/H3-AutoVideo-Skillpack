@@ -2757,11 +2757,6 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
                      [sys.executable, str(gate_dst), str(model_cfg), "--lint-only"]))
     if cfg.get("mode") == "drama":
         plan = root / ((cfg.get("scenes") or {}).get("file") or DEFAULT_SOURCE_FILES["director_plan"])
-        if not plan.is_file() and (root / "task/director_plan.json").is_file():
-            raise BuildError(
-                "检测到旧版 task/director_plan.json（v1-v3）：旧计划合同已停用。"
-                "先运行 python tools/migrate_legacy_plans.py migrate 迁移到 "
-                "task/drama/drama-plan.json 并重新过导演评审，再构建。")
         if not plan.is_file():
             raise BuildError("mode=drama 缺少导演计划: %s" % plan)
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
@@ -3626,23 +3621,21 @@ def main() -> int:
             raise BuildError(f"engine 只能是 comfyui 或 tela，实际 {_declared!r}")
         # 已有工程可缺 engine（由 project.json 保留）；新工程缺 engine 会在路由处报错。
         engine_permit_gate(root, _declared)
-        if any((root / rel).is_file() for rel in ("project.manifest.json", "task/reading-receipt.json",
-                                                  "task/capability-requests.json")):
-            entry = find_skillpack_root(cfg) / "scripts/h3av.py"
-            gate = subprocess.run([sys.executable, str(entry), "build", "--project", str(root),
-                                   "--preflight-only"], cwd=root)
-            if gate.returncode:
-                raise BuildError("Skill 编译条件未通过，按上方提示修复后重试")
-        decision_gate = None
-        if any((root / p).is_file() for p in ("project.manifest.json",
-                "task/capability-discovery.json", "task/capability-decisions.json", "task/capability-execution-receipt.json")):
-            sys.path.insert(0, str(find_skillpack_root(cfg) / "tools"))
-            import capability_decision as decision_gate
-            if (root / args.config).resolve() != (root / "task/build-config.json").resolve():
-                raise BuildError("DICI decisions require task/build-config.json")
-            issues = decision_gate.verify(root)
-            if issues:
-                raise BuildError("\n".join(issues))
+        # All current video builds use the same gate even if called directly.
+        # No missing-marker fallback to an unmanaged video build.
+        if (root / args.config).resolve() != (root / "task/build-config.json").resolve():
+            raise BuildError("DICI decisions require task/build-config.json")
+        repo = find_skillpack_root(cfg)
+        entry = repo / "scripts/h3av.py"
+        gate = subprocess.run([sys.executable, str(entry), "build", "--project", str(root),
+                               "--preflight-only"], cwd=root)
+        if gate.returncode:
+            raise BuildError("Skill 编译条件未通过，按上方提示修复后重试")
+        sys.path.insert(0, str(repo / "tools"))
+        import capability_decision as decision_gate
+        issues = decision_gate.verify(root)
+        if issues:
+            raise BuildError("\n".join(issues))
 
         # Resolve model bindings before assembly, otherwise workflow/first_frame/last_frame
         # from model-plan arrive after project.scenes has already been frozen.
@@ -3676,32 +3669,14 @@ def main() -> int:
         if str(project.get("engine") or "").lower() == "tela":
             notes.extend(stage_tela_native_modes(
                 project, root, cfg, graphs, writes, find_skillpack_root(cfg)))
-        # ---- 引擎锁定合同（engine-lock/v1）----------------------------------------
-        # 设计阶段、构建阶段、运行阶段必须围绕同一个引擎与同一份能力快照。
-        # 旧工程没有锁时标 legacy_engine_unconfirmed，不把历史默认值伪装成用户确认。
+        # Current build copies the confirmed decision; it never synthesizes one.
         lock_mod = load_repo_module(find_skillpack_root(cfg), "engine_lock")
         engine_name0 = str(project.get("engine") or "").strip().lower()
-        cfg_lock = cfg.get("engine_lock") if isinstance(cfg.get("engine_lock"), dict) else {}
-        if cfg_lock and str(cfg_lock.get("engine") or "").lower() == engine_name0:
-            lock = lock_mod.migrate_lock(cfg_lock, engine=engine_name0)
-            lock.setdefault("policy_version", lock_mod.POLICY_VERSION)
-            lock.setdefault("engine", engine_name0)
-            lock["locked"] = bool(lock.get("locked"))
-        else:
-            cap = lock_mod.capability_snapshot(
-                engine_name0,
-                engine_version=str(((cfg.get("execution_policy") or {}).get("tela_version") or "")))
-            wf_for_hash = root / str(project.get("video_workflow") or "") \
-                if engine_name0 == "comfyui" else None
-            selected_by = str(cfg.get("engine_selected_by") or route.get("source") or "build")
-            lock = lock_mod.build_lock(
-                engine_name0,
-                selected_by=selected_by,
-                reason="；".join(route.get("reasons") or []) or "engine confirmed before director design",
-                capability=cap, workflow_path=wf_for_hash)
-        project["engine_lock"] = {k: v for k, v in lock.items() if k != "engine"}
-        project["engine_lock"].setdefault("schema", lock_mod.SCHEMA)
-        project["engine_lock"].setdefault("policy_version", lock_mod.POLICY_VERSION)
+        cfg_lock = cfg.get("engine_lock")
+        if not lock_mod.can_run(cfg_lock)[0] or cfg_lock.get("engine") != engine_name0:
+            raise BuildError("build-config.json.engine_lock 必须是当前引擎已确认的 v2 锁")
+        lock = dict(cfg_lock)
+        lock_mod.attach_to_project(project, lock)
 
         ctx_path = root / "task" / "creative_context.json"
         if ctx_path.is_file():

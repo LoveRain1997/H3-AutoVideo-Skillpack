@@ -136,7 +136,7 @@ class TestPortableCore(unittest.TestCase):
         self.assertTrue(all(f.get("sha256") for f in mf["files"]))
         text_suffixes = {".py", ".md", ".json", ".yaml", ".yml", ".txt", ".toml",
                          ".cfg", ".ini", ".srt", ".csv", ".html", ".css", ".js",
-                         ".bat", ".ps1", ".sh", ".xml", ".svg"}
+                         ".bat", ".ps1", ".sh", ".xml", ".svg", ".rs", ".lock"}
         text_names = {".gitignore", ".gitattributes", ".dockerignore",
                       ".editorconfig", "LICENSE", "Makefile"}
 

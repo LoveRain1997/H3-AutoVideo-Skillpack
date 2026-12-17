@@ -4,7 +4,7 @@
 > **触发时机**：任务选定执行引擎为 Tela 之后、写任何提示词之前；或用户说"tela 怎么装 / 第一次用 Tela"时。AI 必须按本文引导，不要只丢一句"请自行安装"。
 > 用 ComfyUI 的用户看 `COMFYUI_SETUP_GUIDE.md`，与本文无关。
 >
-> **来源约定**：标「官方」的内容取自 Tela 仓库 `sfumato-ai/tela` 的 `README.md` 与 `docs/cli.md`（v0.5.18；本包实机验证 0.5.4）；标「本包做法」的是本包自己的规定。
+> **来源约定**：标「官方」的内容取自 Tela 仓库 `sfumato-ai/tela` 的 `README.md` 与 `docs/cli.md`（基础说明 v0.5.18，视频解码更新至 v0.5.22；本包出片验证基线 0.5.4）；标「本包做法」的是本包自己的规定。
 > Tela 的安装、用法与权重下载是本包里的**知识**，由 AI 按用户各自的环境来设置——本文不包含任何一台机器的路径。Tela 程序本体按官方 Releases 安装；权重由 `python tools/setup_tela.py plan` 只读列缺、用户确认后 `apply --confirmed` 下载，不静默安装。
 
 ## 0. Tela 是什么，本包怎么用它
@@ -113,6 +113,10 @@ tela doctor
 ```
 
 Windows 要在「x64 Native Tools Command Prompt for VS 2022」里执行同样的命令。
+
+**0.5.22（ABI v5）** 已核对 Windows 发行包版本、CLI 帮助和参数登记。见 [官方发布包](https://github.com/sfumato-ai/tela/releases/tag/v0.5.22) 和 [上游解码参数](https://github.com/sfumato-ai/tela/blob/v0.5.22/docs/cli.md)。新版实际出片待验证。更新用户级 `TELA_BIN` 后重启终端或宿主，再核对工程 `execution-policy.json` 中优先级更高的 `tela_bin`。旧工程自带的 Runner 和探针需要按当前合同重新构建才能使用新版检查。
+
+默认沿用 `vae-video-dec=int8`。需要测试原生 FP16 视频解码时，在 0.5.22+ 的实际 Job 中指定 `vae-video-dec=fp16`，保留原 DiT 量化及其余采样设置。需备好 `vae/minimax_h3_video_vae_fp16.safetensors`，混用两种解码时两份权重都要保留。模型档案已绑定完整 quant 时须同步选择匹配的档案并重新解析。服务端版本以目标服务为准，客户端本地有权重不能证明远端已安装。
 
 **升级到新版**（官方发版节奏很快，0.4.x 一天几版）：下载新的 `tela-windows-x86_64.zip` → 用 `SHA256SUMS.txt` 核对哈希 → 解压成 `build/tela-v<版本>`（不要覆盖旧目录，旧版留着回滚）→ `tela.exe --version` 确认。本包已实测 0.5.4（`abi v4`）：`serve` 8 秒 ready，`--quant` / `--checkpoint` / `--vram-budget` 写法不变，图片接口（`/v1/images/generations`、`/v1/images/edits`）与视频接口（`/v1/videos`）都照旧可用。**0.4.36 起单请求可带多条 guide（`<Video 1..K>`）**，但 Runner 的策略是「默认只送 1 条」：配多条直接报错，只有显式 `guide_mode=concat`（合计 ≤12 s）才拼成一条，显式 `slots` 才分槽。单条参考超过 12 s 直接报错，不自动截断。`tela` 只会暴露 `render` / `refmod` / `serve` / `doctor` / `quantize` 五个子命令（0.5.x 起没有 `image`，出图就是 `render -o x.png`）。
 

@@ -115,8 +115,8 @@ python dance-quality-system/check_composition.py check dance-quality-system/exam
     --storyboard dance-quality-system/examples/segment-01.storyboard.json \
     --gate-status task/gate_status.json
 
-# 测试
-python -m pytest dance-quality-system/tests -q
+# 整包轻量冒烟（实际编排仍用上面的 contract/check）
+python scripts/h3av.py test
 ```
 
 时长上限按引擎：不传 `--engine` 时，从最近的 `project.json` / `task/build-config.json` 自动读取；没有工程事实按 ComfyUI 15 秒。Tela 项目可显式传 `--engine tela`：`single_pass` 上限 27.125 秒，超过时必须在段上写 `render_strategy=windowed_long_video`，单 Job 可任意长，当前策略上限 600 秒。Tela 20 秒的单窗段是合法合同，不再被 15 秒拦下。
@@ -136,8 +136,7 @@ dance-quality-system/
 ├── schemas/                   # dance-composition / storyboard
 ├── evaluation/                # 合同门禁（唯一的细则文档）
 ├── templates/                 # 两份骨架（编排方案 / 分镜）
-├── examples/                  # 单段示例两件套（编排方案 + 分镜）
-└── tests/
+└── examples/                  # 单段示例两件套（编排方案 + 分镜）
 ```
 
 ## 10. 脚本查什么，不查什么

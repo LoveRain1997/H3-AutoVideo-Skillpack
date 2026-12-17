@@ -122,7 +122,7 @@
       "path_in_repo": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
       "approx_gb": null,
       "required": true,
-      "note": "INT8 convrot 版已含完整编码器；minimax_h3_video_vae_fp16 是可选的编码器覆盖，不必再下"
+      "note": "默认 INT8 解码，包含编码器。显式 FP16 解码另见 video_vae_fp16。"
     },
     {
       "id": "audio_vae",
@@ -136,6 +136,15 @@
     }
   ],
   "optional": [
+    {
+      "id": "video_vae_fp16",
+      "dir": "vae",
+      "file": "minimax_h3_video_vae_fp16.safetensors",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path_in_repo": "vae/minimax_h3_video_vae_fp16.safetensors",
+      "approx_gb": 5.2,
+      "note": "Tela 0.5.22+ 可显式选择 vae-video-dec=fp16，仅供选择该解码方式的 Job。"
+    },
     {
       "id": "image_vae_ostris",
       "dir": "vae",

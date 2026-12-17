@@ -12,7 +12,6 @@
     "engine": ["comfyui", "tela"],
     "workflow_profile": [
       "cf.h3.ref2va.standard",
-      "cf.h3.pih3_1_5_dwd",
       "tela.h3.ref2va"
     ],
     "recipes": []

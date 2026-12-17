@@ -11,6 +11,8 @@ description: Analyze any ComfyUI API-format workflow JSON to identify real input
 
 ## 工作流（每次任务必做）
 
+外部 CF 视频图先按 [统一接入步骤](../../USAGE.md#接入外部-comfyui-视频工作流) 运行 `python scripts/h3av.py workflow 源文件 --intake 新目录`。核对报告的活动路径与实际 API 后再采用映射。多分支分别核对最终提示词、参考、音频、LoRA、各级种子和输出，不沿用其他图节点号。
+
 1. **确认格式**：API 格式 = `{"节点id": {class_type, inputs}}` 字典。界面格式
    （`{nodes:[…], links:[…]}`）**先纠正再分析，不要直接拒绝任务**：
    - 运行 `python tools/workflow-tools/ui_to_api.py <用户发的.json> -o task/workflow.api.json`

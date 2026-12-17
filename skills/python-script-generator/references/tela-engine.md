@@ -5,7 +5,9 @@
 > **什么时候读**：任务的执行引擎是 Tela（`task/build-config.json` 的 `engine: "tela"`），要写构建配置、改 Tela 模板参数、排查 Tela 路线的报错时。
 > **不用读**：只用 ComfyUI 的任务；只做提示词 / 设计、不出片的任务。
 > **配套**：安装、权重、环境探针见 `TELA_SETUP_GUIDE.md`；构建配置的通用合同见 `build-config.md`（本文只写 Tela 特有的部分）。
-> **事实来源**：Tela 的行为取自其仓库 `sfumato-ai/tela`（v0.5.18 文档，本包实机验证 0.5.4；0.5.x 增量见 §7「0.5.x 接口变化」）的源码与官方文档；本包的行为以 `runner/run_all.py`、`templates/build.py` 的实现和 `tests/test_runner_tela.py` 为准。
+> **事实来源**：Tela 的行为取自其仓库 `sfumato-ai/tela`（基础文档 v0.5.18，CLI 适配 0.5.22，出片验证基线 0.5.4；0.5.x 增量见 §7「0.5.x 接口变化」）的源码与官方文档；本包的行为以 `runner/run_all.py`、`templates/build.py` 的实现为准。
+
+准备视频工程时，先确认实际 CLI 或服务端版本。只有显式选择 FP16 视频解码才要求 Tela 0.5.22+ 和对应 VAE。按 `TELA_SETUP_GUIDE.md` 核对每个 Job 的 quant、模型档案及权重，不因升级改动默认配方。CLI 能识别参数不能证明生成效果。
 
 ## 1. 定位
 
@@ -163,6 +165,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 |---|---|---|
 | `prompt` | `prompt`（正文原样） | `--prompt @<工作目录>/prompts/<标签>.txt`（不受命令行长度与编码影响） |
 | `prompt_neg`、`cfg`、`sampler`、`steps`、`seed`、`size`、`width`、`height`、`frames`、`crf`、`pix_fmt`、`preset`、`first_frame`、`last_frame`、`image_vae`、`ref_mask`、`ref_cache`、`remake`、`pins`、`keyframe_until`、`vram_budget` | 同名 JSON 字段 | `--<键名，下划线换连字符> <值>` |
+| `steps` 与显式 `knots` 同时声明 | 仅下发 `options` 中的 `knots=…` | 仅下发 `--knots`，防止后到的 `--steps` 清空曲线 |
 | `window_frames` / `window_overlap` / `window_rope` / `window_blend` | **HTTP 请求级不许出现**：serve 只认启动参数，请求里传了会被静默忽略；windowed 只走 cli | **cli 合法**：Runner 按段级 `window_plan` 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope`；`windowed` 在 server 通道直接拒绝 |
 | 其余标量键（`shift`、`knots`、`spark`…）与任何列表值 | `options` 数组里的 `键=值` | 同上，列表逐项重复 |
 | `audio` | `audio`：**只收模式词** `forced` / `generate` / `none` | `--audio <模式词或音频文件>` |
@@ -171,7 +174,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 | `checkpoint` | `model`（视频与图片接口都靠它选权重；**不传就会用 `tela serve` 自己的缺省权重**，不是模板声明的那份） | `--checkpoint` |
 | `ref_image_N`、`ref_video_0`、`ref_audio_0` | `refs` 数组（路径字符串，可带 `:宽x高` / `:Xmp` 后缀），顺序见 §4；**音频文件也必须放进 `refs`** | `--ref <路径>` 逐个；音频文件走 `--audio <文件>` |
 
-显式给了 `checkpoint` 就要 `spark on`（Tela 的规则），两份视频模板已带。Tela 不认的参考输入扩展名（图片 `png jpg jpeg webp bmp`、视频 `mp4 mov mkv webm avi`、音频 `wav mp3 flac ogg m4a` 之外）在提交前就会被拦下。
+两份视频模板均默认 `spark on`。Tela 0.5.22 支持显式 `--spark off`，详见 [上游参数说明](https://github.com/sfumato-ai/tela/blob/v0.5.22/docs/cli.md#L1125)。Tela 不认的参考输入扩展名（图片 `png jpg jpeg webp bmp`、视频 `mp4 mov mkv webm avi`、音频 `wav mp3 flac ogg m4a` 之外）在提交前就会被拦下。
 
 ## 7. 通道、服务发现、工作目录、启动器
 

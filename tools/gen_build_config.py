@@ -302,6 +302,10 @@ def tela_video_map(facts: dict) -> dict:
         out["audio_input"] = {"node": facts["node_id"], "field": "ref_audio_0"}
     if any(k.startswith("ref_video_") for k in inputs):
         out["video_input"] = {"node": facts["node_id"], "field": "ref_video_0"}
+    # Native Ref2VA timecode pins must be available in the ordinary config
+    # path as well as the per-mode template compiler. No invented slot.
+    if "pins" in inputs:
+        out["pins"] = {"node": facts["node_id"], "field": "pins", "source": "pins"}
     return out
 
 
@@ -495,7 +499,7 @@ def package_output_defaults() -> dict:
     """Package-level output defaults, not engine facts.
 
     `config/project-defaults.json` used to be an orphan: documented but never
-    read.  Reading it here makes the 9:16 / 0.8MP starting point explicit and
+    read.  Reading it here makes the configured aspect and pixel budget explicit and
     traceable as ``package_default`` instead of silently inheriting whatever
     the engine template happened to ship with (for Tela: 832x480 landscape).
     """

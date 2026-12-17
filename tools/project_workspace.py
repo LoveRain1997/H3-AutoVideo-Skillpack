@@ -101,14 +101,14 @@ def write_agent_guide(root: Path, mode: str, repo: Path) -> bool:
     guide.write_text(
         f"# H3 工程 · {mode}\n\n"
         f"Skillpack 位于 `{repo}`。移动后按 H3_SKILLPACK_ROOT 定位。"
-        "开始前读仓库 AGENT_START_HERE.md，核对本工程的 project.manifest.json。\n\n"
+        "开始前读仓库根 SKILL.md，核对本工程的 project.manifest.json。\n\n"
         f'在工程根目录用 `python "{repo / "scripts/h3av.py"}" inspect --project .` 查看路线和阶段。'
-        "以下子命令使用同一脚本。\n\n"
-        "1. 用 reading open --project . --content 取必读正文。若输出截断，逐文件补读。"
-        "登记只证明文件覆盖。\n"
+        "以下子命令使用同一脚本。以 task next . --json 查询当前步骤及已声明交付范围。\n\n"
+        "1. 用 reading plan 和 reading page 取当前阶段原文，按 next_cursor 补读。用 reading open --project . --stage 阶段 登记来源。"
+        "登记只证明来源身份，不证明理解。\n"
         "2. 按用户要求写设计和能力请求，核对实际引擎、模型、输入与每个 Job 的能力解析。"
         "用 check --project . --stage design 核对交付。\n"
-        "3. 按 templates/prompt-audit.template.md 完成独立审核，步骤台账逐项写明每份必读文件的应用依据。"
+        "3. 按 templates/prompt-audit.template.md 完成独立审核，在 G1/G2/G3 正文写实际审核范围、原文/设计依据及修复；不另填步骤台账。"
         "用 check --project . --stage prompts 验证。失败按错误码修复，不得代填 PASS。\n"
         "4. 查看用 inspect，编译用 build，预检用 run --preflight-only，均带 --project .。"
         "用户授权实际生成后才用 project run .。报告实际配置、未满足项和产物位置。\n",
@@ -136,6 +136,12 @@ def cmd_init(a) -> int:
     date = datetime.now().strftime("%Y%m%d")
     name = next_name(root, date, a.mode, a.slug)
     d = root / name
+    if a.mode in ("dance", "drama", "motion_transfer"):
+        # One video scaffold implementation; standalone Galgame/image projects remain separate.
+        from project_cli import cmd_project_create
+        return cmd_project_create(argparse.Namespace(template=a.mode, name=a.display_name or name,
+            dir=str(d), projects_home=None, force=False, no_register=False, json=True,
+            scope=a.scope, engine=a.engine, accept_route=False))
     d.mkdir(parents=True)
     for sub in ("inputs/images", "inputs/audio", "inputs/video", "inputs/documents",
                 "reference", "task", "reports", "assets", "segments", "output", "runs"):
@@ -144,7 +150,7 @@ def cmd_init(a) -> int:
         (d / "saves").mkdir(exist_ok=True)
     manifest = {
         "manifest_version": 1,
-        "require_prompt_ledger": a.mode in ("dance", "drama", "motion_transfer"),
+        "delivery_scope": a.scope,
         "project_id": name,
         "display_name": a.display_name or name,
         "mode": a.mode,
@@ -279,6 +285,8 @@ def main() -> int:
     p.add_argument("--slug", required=True)
     p.add_argument("--root", required=True)
     p.add_argument("--display-name")
+    p.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"), default="prompts")
+    p.add_argument("--engine", choices=("auto", "comfyui", "tela"), default="auto")
     p.set_defaults(fn=cmd_init)
 
     p = sub.add_parser("identify", help="识别目录（manifest/旧骨架/无法确定）")

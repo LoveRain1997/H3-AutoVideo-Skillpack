@@ -36,18 +36,4 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 - 证据与定位：
 - 修复与 Final Recheck：
 
-## 步骤台账
-
-> 工程清单中 require_prompt_ledger 为 true 时，按当前路线的必读清单逐文件登记 DONE。依据写出具体约束及其在设计或提示词中的位置。缺项、空台账或把必读文件写成 N_A / SKIPPED 都会阻断交付。
-
-> 这一节不是自我评价，是**逐项登记**：本轮哪些步骤做了、哪些跳过了、依据在哪。
-> 状态只写 `DONE` / `SKIPPED` / `N_A`；`DONE` 必须给可核对依据（文件:行、回执字段、产物路径）；
-> `SKIPPED` 必须写理由码，`NOT_YET_RUN` 不得配 `PASS` 交付。
-> 机器会用 `task/reading-receipt.json` 核对：台账写 `DONE` 但回执没有全文覆盖的必读文件，
-> 判 `E_AUDIT_LEDGER_DONE_UNVERIFIED`。必读清单见 `core/quality/route-reading-contract.json`。
-
-| 步骤 | 状态 | 依据 | 跳过理由码 |
-|---|---|---|---|
-| <必读文件相对路径，如 skills/h3-multimodal-prompt/SKILL.md> | <DONE / SKIPPED / N_A> | <文件:行 / 回执字段 fields[] / 产物路径> | <ROUTE_NOT_APPLICABLE / USER_CONFIRMED_OUT_OF_SCOPE / BLOCKED_UPSTREAM / SUPERSEDED_BY_LATER_STEP / NOT_YET_RUN> |
-| <如 音乐拍点分析 / 参考权责登记 / G2 独立审计> | <DONE / SKIPPED / N_A> | <对应产物或回执> | <> |
-
+> v2：不另填步骤台账。在 G1 写明实际设计母稿与写作范围；G2 按真实批次列出审过的提示词路径、具体问题、应用的原文/设计位置及修复复核；G3 对照完整当前提示词集合及整体设计，说明跨段状态、未审范围和遗留问题。未执行的独立审核如实写 NOT_RUN；集合哈希只绑定对象，不证明审核已执行。

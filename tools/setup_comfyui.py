@@ -45,17 +45,69 @@ CF_PACKAGES = {
 }
 
 # Only nodes NOT provided by ComfyUI core (comfy_extras/) belong here.
-# Verified 2026-12-05 by per-node registration check against the bundled
-# workflow: MiniMaxH3* / TrimAudioDuration / ComfySwitchNode / ResolutionSelector /
-# ManualSigmas / ComfyMathExpression / TextGenerate are all CORE - do not add
-# T8mars audio/prompt-enhancer or ComfyMath plugins (they only reference those
-# names in tests/tools, which caused a previous misclassification).
+# Workflow-specific plugins are registered separately from the default set.
 PLUGINS = {
     "comfyui-videohelpersuite": "https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git",
-    "comfyui-easy-use": "https://github.com/kcnick328/ComfyUI-Easy-Use.git",
+    "comfyui-easy-use": "https://github.com/yolain/ComfyUI-Easy-Use.git",
     "comfyui-kjnodes": "https://github.com/kijai/ComfyUI-KJNodes.git",
     "rgthree-comfy": "https://github.com/rgthree/rgthree-comfy.git",
 }
+
+PLUGIN_NODES = {
+    "comfyui-videohelpersuite": {"VHS_LoadVideo", "VHS_LoadVideoPath", "VHS_VideoCombine"},
+    "comfyui-easy-use": {"easy showAnything", "easy cleanGpuUsed"},
+    "comfyui-kjnodes": {"ModelPreviewOverrideKJ", "GetImageRangeFromBatch",
+                         "MiniMaxH3MemoryEfficientSageAttentionPatch"},
+    "rgthree-comfy": {"Fast Groups Bypasser (rgthree)", "Power Lora Loader (rgthree)",
+                      "Seed (rgthree)", "Image Comparer (rgthree)"},
+}
+
+
+def plugin_for_node(kind):
+    return next((name for name, nodes in PLUGIN_NODES.items() if kind in nodes), None)
+
+
+def workflow_nodes(paths):
+    """Inspect UI files including editor nodes, or the actual API graph."""
+    kinds = set()
+    for path in paths:
+        doc = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        if not isinstance(doc, dict):
+            raise ValueError(f"{path} 需要 ComfyUI UI 或 API JSON")
+        if isinstance(doc.get("nodes"), list):
+            nodes = list(doc["nodes"])
+            for group in (doc.get("definitions") or {}).get("subgraphs", []):
+                nodes.extend(group["nodes"])
+            field = "type"
+        else:
+            nodes = list(doc.get("prompt", doc).values())
+            field = "class_type"
+        if not nodes or any(not isinstance(n, dict) or not isinstance(n.get(field), str)
+                            or not n[field].strip() for n in nodes):
+            raise ValueError(f"{path} 没有有效的 ComfyUI 节点，请检查工作流格式")
+        kinds.update(n[field] for n in nodes)
+    return kinds
+
+
+def plugin_inventory(root, kinds=None):
+    folder = root / "custom_nodes" if root else None
+    entries = list(folder.iterdir()) if folder and folder.is_dir() else []
+    rows = []
+    for name, url in PLUGINS.items():
+        matches = sorted(PLUGIN_NODES[name] & kinds) if kinds is not None else []
+        if kinds is not None and not matches:
+            continue
+        paths = [p for p in entries if p.name.casefold() == name.casefold()]
+        path = paths[0] if paths else None
+        state = "missing"
+        if path:
+            state = "files_found" if len(paths) == 1 and (path / "__init__.py").is_file() else "inspect"
+        rows.append({"name": name, "url": url, "nodes": matches, "state": state,
+                     "target": "custom_nodes/" + (path.name if path else name),
+                     "requirements": str(path / "requirements.txt")
+                     if path and (path / "requirements.txt").is_file() else None})
+    return rows
+
 
 # 7zr 是 7-Zip 官方的独立解压器（约 600KB），不写注册表、不需要安装。
 SEVENZR_URL = "https://www.7-zip.org/a/7zr.exe"
@@ -156,26 +208,27 @@ def _desktop_candidates() -> list[Path]:
 def find_comfy_root(explicit: str | None) -> Path | None:
     """Standard order: explicit > COMFYUI_DIR > Desktop config/installs > generic
     drive-root conventions. Never user- or machine-specific paths (shipped package)."""
-    def has_main(p: Path) -> bool:
-        return (p / "main.py").is_file()
+    def locate(base):
+        base = Path(base).expanduser().resolve()
+        for p in (base, base / "ComfyUI", base / "ComfyUI_windows_portable" / "ComfyUI"):
+            if (p / "main.py").is_file():
+                return p
+        return None
 
     if explicit:
-        p = Path(explicit)
-        return p if has_main(p) else None
+        return locate(explicit)
     env = os.environ.get("COMFYUI_DIR")
-    if env and has_main(Path(env)):
-        return Path(env)
+    if env and (found := locate(env)):
+        return found
     for cand in _desktop_candidates():
-        for p in (cand, cand / "ComfyUI"):
-            if has_main(p):
-                return p
-    for drv in ("C", "D", "E", "F", "G"):
-        for cand in (f"{drv}:\\ComfyUI", f"{drv}:\\ComfyUI_windows_portable",
-                     f"{drv}:\\ComfyUI_windows_portable_nvidia"):
-            if has_main(Path(cand)):
-                return Path(cand)
-    home = Path.home() / "ComfyUI"
-    return home if has_main(home) else None
+        if found := locate(cand):
+            return found
+    if os.name == "nt":
+        for drv in "CDEFG":
+            for name in ("ComfyUI", "ComfyUI_windows_portable", "ComfyUI_windows_portable_nvidia"):
+                if found := locate(Path(f"{drv}:/") / name):
+                    return found
+    return locate(Path.home() / "ComfyUI") or locate(Path.home() / "ComfyUI_windows_portable")
 
 
 def model_roots(root: Path | None) -> list[Path]:
@@ -250,12 +303,13 @@ def _cmd_version(argv: list[str]) -> tuple[bool, str]:
     return r.returncode == 0, version[:160]
 
 
-def probe_dependencies() -> dict:
+def probe_dependencies(*, need_git=True, need_archive=True) -> dict:
     """检查脚本真正依赖的外部程序。只读，不安装任何东西。"""
     py_ok = sys.version_info[:2] >= (3, 9)
     git_ok, git_ver = _cmd_version(["git", "--version"])
     seven = find_7z()
     ffmpeg_ok, ffmpeg_ver = _cmd_version(["ffmpeg", "-version"])
+    probe_ok, probe_ver = _cmd_version(["ffprobe", "-version"])
     aria_ok, aria_ver = _cmd_version(["aria2c", "--version"])
     items = [
         {
@@ -264,12 +318,12 @@ def probe_dependencies() -> dict:
             "hint": "脚本本身运行在 Python 3.9+；建议 3.13。",
         },
         {
-            "id": "git", "label": "Git", "required": True,
+            "id": "git", "label": "Git", "required": need_git,
             "present": git_ok, "version": git_ver,
             **DEPENDENCY_HINTS["git"],
         },
         {
-            "id": "7z", "label": "7-Zip / 7zr", "required": True,
+            "id": "7z", "label": "7-Zip / 7zr", "required": need_archive,
             "present": bool(seven), "version": seven or "",
             **DEPENDENCY_HINTS["7z"],
             "auto_install": True,
@@ -278,6 +332,11 @@ def probe_dependencies() -> dict:
             "id": "ffmpeg", "label": "FFmpeg", "required": False,
             "present": ffmpeg_ok, "version": ffmpeg_ver,
             **DEPENDENCY_HINTS["ffmpeg"],
+        },
+        {
+            "id": "ffprobe", "label": "FFprobe", "required": False,
+            "present": probe_ok, "version": probe_ver,
+            "url": DEPENDENCY_HINTS["ffmpeg"]["url"], "hint": "用于音视频轨道和时长检查，随 FFmpeg 安装。",
         },
         {
             "id": "aria2", "label": "aria2c（可选）", "required": False,
@@ -296,15 +355,19 @@ def probe_dependencies() -> dict:
 
 def _install_target(install_root: str | None) -> Path:
     if install_root:
-        return Path(install_root).expanduser()
+        return Path(install_root).expanduser().resolve()
     # 不写死盘符；默认放在用户目录，plan 会明确打印，用户可用 --root 改。
     return Path.home() / "ComfyUI_windows_portable"
 
 
 def build_plan(root: Path | None, gpu: str, use_hf: bool, preset: str = "all",
-               install_root: str | None = None, unet: str = "both") -> dict:
+               install_root: str | None = None, unet: str = "both", *, kinds=None) -> dict:
     missing = {"comfy": None, "plugins": [], "models": []}
-    deps = probe_dependencies()
+    if preset == "plugins" and not root:
+        raise ValueError("仅安装插件需要已有 ComfyUI，请用 --root 指向含 main.py 的目录或便携版外层目录")
+    plugins = plugin_inventory(root, kinds)
+    missing["plugins"] = [row for row in plugins if row["state"] == "missing"]
+    deps = probe_dependencies(need_git=bool(missing["plugins"]), need_archive=root is None)
     skip_unet = {"unet"} if unet == "dance" else ({"unet_dance"} if unet == "drama" else set())
 
     if root is None:
@@ -317,15 +380,6 @@ def build_plan(root: Path | None, gpu: str, use_hf: bool, preset: str = "all",
             "size_hint": "~7-10 GB (compressed)",
             "note": "apply 会下载并解压到 target；解压后自动定位 main.py。",
         }
-        missing["plugins"] = [{"name": name, "url": url} for name, url in PLUGINS.items()]
-    else:
-        cn = root / "custom_nodes"
-        for name, url in PLUGINS.items():
-            if not cn.is_dir():
-                missing["plugins"].append({"name": name, "url": url})
-                continue
-            if not any(p.name.lower() == name.lower() for p in cn.iterdir()):
-                missing["plugins"].append({"name": name, "url": url})
 
     presets = ({"h3", "qwen-image"} if preset == "all"
                else {preset} if preset in ("h3", "qwen-image") else set())
@@ -349,15 +403,19 @@ def build_plan(root: Path | None, gpu: str, use_hf: bool, preset: str = "all",
         "preset": preset,
         "unet": unet,
         "dependencies": deps,
+        "plugins": plugins,
+        "workflow_scoped": kinds is not None,
+        "unmapped_nodes": sorted(k for k in kinds or () if not plugin_for_node(k)),
         "missing": missing,
         "total_model_bytes": total,
         "requires_confirmation": True,
-        "warning": "apply 会下载/解压 ComfyUI 与模型；必须带 --confirmed，且只能由用户确认后执行",
+        "warning": ("仅安装计划内缺失插件，须用户确认" if preset == "plugins" else
+                    "apply 按计划安装引擎、插件或模型，须用户确认"),
     }
 
 
 
-def print_plan(p: dict) -> None:
+def print_plan(p: dict, output=None) -> None:
     m = p["missing"]
     deps = p.get("dependencies", {})
     print("=== ComfyUI setup plan ===")
@@ -375,20 +433,35 @@ def print_plan(p: dict) -> None:
         print(f"\n[ComfyUI] NOT INSTALLED - gpu={m['comfy']['gpu']}")
         print(f"  {m['comfy']['url']}  ({m['comfy']['size_hint']})")
         print(f"  target: {m['comfy']['target']}")
-    print(f"\n[plugins missing: {len(m['plugins'])}]")
-    for x in m["plugins"]:
-        print(f"  - {x['name']}: {x['url']}")
-    print(f"\n[models missing: {len(m['models'])}]  total ~{p['total_model_bytes']/1e9:.1f} GB")
+    print(f"\n[插件] 缺少 {len(m['plugins'])} 个，仅检查文件，节点加载状态须用 capability platform 核对")
+    if p.get("workflow_scoped"):
+        print("  按工作流匹配已登记插件，UI 包含编辑器和旁路节点。未匹配节点不会自动猜测来源。")
+        if p["unmapped_nodes"]:
+            print(f"  另有 {len(p['unmapped_nodes'])} 种节点未映射到插件（含核心节点，不代表缺失），详见计划 unmapped_nodes")
+    for x in p["plugins"]:
+        mark = {"files_found": "文件存在", "missing": "待安装", "inspect": "目录异常，需人工核对"}[x["state"]]
+        print(f"  [{mark}] {x['name']}  {', '.join(x['nodes'])}")
+        print(f"      -> {x['target']}  <- {x['url']}")
+        if x["requirements"]:
+            print(f"      Python 依赖清单（未自动安装） {x['requirements']}")
+    if p["preset"] == "plugins":
+        print("\n仅插件模式，未检查模型，不下载模型或引擎。")
+    else:
+        print(f"\n[models missing: {len(m['models'])}]  total ~{p['total_model_bytes']/1e9:.1f} GB")
     for x in m["models"]:
         print(f"  - {x['id']}: {x['file']}")
         print(f"      -> {x['target']}")
         print(f"      <- {x['url']}")
     if not (m["comfy"] or m["plugins"] or m["models"]):
-        print("\nAll present. Nothing to install.")
+        print("\n没有待下载项目，请检查上方异常和节点加载状态。")
+        return
     pin = p.get("plan_sha256", plan_fingerprint(p))
     print(f"\nPlan fingerprint (approve this exact value): sha256={pin}")
-    print("\nTo execute, the user must APPROVE this plan, then run:")
-    print(f"  python tools/setup_comfyui.py apply --plan plan.json --confirmed --plan-sha256 {pin}")
+    if not output:
+        print("预览未保存。需要安装时请加 --out plan.json 重新生成计划并确认。")
+        return
+    print("用户确认后才可执行")
+    print(f'  python tools/setup_comfyui.py apply --plan "{output}" --confirmed --plan-sha256 {pin}')
 
 
 
@@ -479,6 +552,9 @@ def find_root_under(base: Path) -> Path | None:
 
 
 def apply_plan(p: dict, root: Path | None, install_root: str | None = None) -> int:
+    if p.get("preset") == "plugins" and (not root or p["missing"]["models"] or p["missing"]["comfy"]):
+        print("插件计划不能安装引擎或模型，请重新生成。", file=sys.stderr)
+        return 2
     print("[APPLY] Installing. User confirmation flag verified.")
     deps = p.get("dependencies", {})
     blocking = [x for x in deps.get("items", [])
@@ -508,24 +584,25 @@ def apply_plan(p: dict, root: Path | None, install_root: str | None = None) -> i
             return 1
         root = found
         print(f"  ComfyUI root: {root}")
-        # 重新扫描：只装插件和模型，避免再次下载主程序。
-        p = build_plan(root, p["gpu"], p["mirror_hf"], p.get("preset", "all"),
-                       unet=p.get("unet", "both"))
+        # Preserve the approved plugin and model scope after extraction.
     if root is None:
         print("  No ComfyUI root yet. Pass --root <install dir> to apply.", file=sys.stderr)
         return 1
 
     cn = root / "custom_nodes"
-    cn.mkdir(parents=True, exist_ok=True)
-    failed = []
+    if p["missing"]["plugins"]:
+        cn.mkdir(parents=True, exist_ok=True)
+    failed = ["plugin:" + x["name"] for x in p.get("plugins", []) if x["state"] == "inspect"]
     for x in p["missing"]["plugins"]:
         target = cn / x["name"]
         if target.exists():
-            print(f"  [plugin] {x['name']} already exists, skip")
+            if not (target / "__init__.py").is_file():
+                failed.append(f"plugin:{x['name']}")
+            print(f"  [plugin] {target} 已存在，保留原文件")
             continue
         print(f"  [plugin] {x['name']}")
         r = subprocess.run(["git", "clone", "--depth", "1", x["url"], str(target)])
-        if r.returncode != 0:
+        if r.returncode != 0 or not (target / "__init__.py").is_file():
             print("    clone failed - install manually via ComfyUI Manager", file=sys.stderr)
             failed.append(f"plugin:{x['name']}")
 
@@ -541,7 +618,7 @@ def apply_plan(p: dict, root: Path | None, install_root: str | None = None) -> i
         print(f"\n[APPLY] incomplete items: {', '.join(failed)}; re-run apply to resume.",
               file=sys.stderr)
         return 1
-    print("\n[APPLY] done. Start ComfyUI manually and run `python run_all.py --check`.")
+    print("\n[APPLY] 文件已就位。检查插件 requirements.txt，重启 ComfyUI 后使用 capability platform --project P 复核节点。")
     return 0
 
 
@@ -563,18 +640,19 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     pp = sub.add_parser("plan", help="Scan and show what is missing (read-only)")
-    pp.add_argument("--root", help="ComfyUI root (folder containing main.py)")
+    pp.add_argument("--root", help="ComfyUI 根目录、便携版外层目录或新安装目标")
     pp.add_argument("--gpu", default="nvidia", choices=list(CF_PACKAGES))
     pp.add_argument("--mirror-hf", action="store_true", help="Use hf-mirror.com for HuggingFace files")
-    pp.add_argument("--preset", default="all", choices=["all", "h3", "qwen-image"],
-                    help="capability set: h3 video, qwen-image (IMAGE_GEN), or all")
+    pp.add_argument("--preset", default="all", choices=["all", "h3", "qwen-image", "plugins"],
+                    help="capability set: h3 video, qwen-image (IMAGE_GEN), plugins (existing ComfyUI only), or all")
     pp.add_argument("--unet", default="both", choices=["both", "drama", "dance"],
                     help="h3 底模二选一：drama=短剧 Cobijada，dance=舞蹈 b25-49；默认两个都列")
+    pp.add_argument("--workflow", action="append", help="按实际 UI/API JSON 筛选插件，可重复指定。模型由 --preset 决定")
     pp.add_argument("--out", help="Write plan JSON to this file")
 
     pa = sub.add_parser("apply", help="Execute a confirmed plan")
     pa.add_argument("--plan", required=True, help="Path to plan JSON from `plan`")
-    pa.add_argument("--root", help="Override ComfyUI install/root directory")
+    pa.add_argument("--root", help="核对已批准的安装目录，变更路径请重新生成计划")
     pa.add_argument("--confirmed", action="store_true",
                     help="MANDATORY: user has seen the plan and explicitly approved it")
     pa.add_argument("--plan-sha256", default="",
@@ -584,11 +662,22 @@ def main() -> int:
     if a.cmd == "plan":
         root = find_comfy_root(a.root)
         install_root = a.root if (a.root and root is None) else None
-        p = with_plan_fingerprint(build_plan(root, a.gpu, a.mirror_hf, a.preset,
-                                             install_root=install_root, unet=a.unet))
-        print_plan(p)
+        try:
+            kinds = workflow_nodes(a.workflow) if a.workflow else None
+            p = with_plan_fingerprint(build_plan(root, a.gpu, a.mirror_hf, a.preset,
+                                                 install_root=install_root, unet=a.unet, kinds=kinds))
+        except (OSError, ValueError, KeyError, AttributeError, TypeError) as exc:
+            ap.error(f"无法生成安装计划，请核对路径与工作流格式。{exc}")
         if a.out:
-            Path(a.out).write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
+            output = Path(a.out).resolve()
+            if any(output == Path(path).resolve() for path in a.workflow or []):
+                ap.error("安装计划不能覆盖输入工作流，请改用其他 --out 路径")
+            try:
+                output.write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
+            except OSError as exc:
+                ap.error(f"无法保存计划，请核对 --out 路径。{exc}")
+        print_plan(p, a.out)
+        if a.out:
             print(f"\nplan written to {a.out}")
         return 0
 
@@ -596,7 +685,19 @@ def main() -> int:
         print("REFUSED: apply requires --confirmed. Show the plan to the user and get explicit approval first.",
               file=sys.stderr)
         return 2
-    p = json.loads(Path(a.plan).read_text(encoding="utf-8"))
+    try:
+        p = json.loads(Path(a.plan).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        ap.error(f"无法读取安装计划，请重新生成。{exc}")
+    if not isinstance(p, dict) or not isinstance(p.get("missing"), dict) or not p.get("install_root"):
+        ap.error("安装计划格式不完整，请重新生成")
+    missing = p["missing"]
+    if ("comfy" not in missing or not isinstance(missing.get("plugins"), list)
+            or not isinstance(missing.get("models"), list)
+            or any(not isinstance(x, dict) or not isinstance(x.get("name"), str)
+                   or x["name"] not in PLUGINS or PLUGINS[x["name"]] != x.get("url")
+                   for x in missing["plugins"])):
+        ap.error("插件清单不完整或来源不匹配，请重新生成计划")
     if not p.get("requires_confirmation"):
         print("REFUSED: invalid plan (missing requires_confirmation).", file=sys.stderr)
         return 2
@@ -610,7 +711,13 @@ def main() -> int:
               file=sys.stderr)
         return 2
     print(f"[PLAN] sha256={fingerprint}")
-    root = Path(a.root) if a.root else (Path(p["root"]) if p.get("root") else None)
+    root = Path(p["root"]) if p.get("root") else None
+    if root and not (root / "main.py").is_file():
+        ap.error("原 ComfyUI 路径已失效，请重新生成计划")
+    if a.root:
+        actual = find_comfy_root(a.root) if root else Path(a.root).expanduser().resolve()
+        if actual != Path(p["install_root"]).resolve():
+            ap.error("安装路径与已确认计划不一致，请使用新路径重新生成计划")
     return apply_plan(p, root, install_root=a.root)
 
 

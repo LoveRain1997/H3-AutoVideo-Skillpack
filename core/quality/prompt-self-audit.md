@@ -220,24 +220,14 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 
 `tools/check_deliverables.py` 只做结构检查：文件存在、三章存在、审计对象/依据非空且不是 `<...>` 占位符、G1/G2/G3 结论为已填写的 `PASS`。它不判断审计写得是否深刻，也不按关键词判断镜头艺术；语义质量仍由主窗口与独立审计 AI 负责。
 
-### 4.1 步骤台账（防「跳过步骤仍 PASS」）
+### 4.1 实际审核证据
 
-结构门禁验的是回执格式：三章在、字段非空、digest 对、结论 PASS。它区分不了「逐项查过」和「扫一眼就写 PASS」——而后者正是提示词质量无声下降的地方：没有任何一步报错，只是有人默默跳过了它。
+v2 不要求另附步骤台账，不以任意一条 DONE 或文件读取记录代替真实审核。已有 G1/G2/G3 正文承担实际证据：
 
-所以回执末尾有一节 `## 步骤台账`（`templates/prompt-audit.template.md` 已带），逐行登记本轮步骤，状态只认 `DONE` / `SKIPPED` / `N_A`：
+- G1：实际母稿、时间轴、参考权责、当前写作范围及尚未解决的设计问题。
+- G2：实际独立审核的每批提示词路径、具体问题、设计或专业原文依据、修复位置和复核结果。只检查了部分文件就如实标 PARTIAL；没有实际独立调用就标 NOT_RUN。
+- G3：对照全部实际 Job 与当前提示词集合，检查遗漏、跨段状态、人物/场景/声音权责、整体叙事或编舞。无必要的附加功能不强制采用，已明确放弃或未执行的事项在相关正文说明。
 
-```text
-| 步骤 | 状态 | 依据 | 跳过理由码 |
-|---|---|---|---|
-| skills/h3-multimodal-prompt/SKILL.md | DONE | 回执 fields[] covered_lines=1-N | |
-| 音乐拍点分析 | SKIPPED | 无音轨，见 cuts_manifest.absent | ROUTE_NOT_APPLICABLE |
-```
+脚本保持当前提示词集合 SHA256、实际交付结构、G1/G2/G3 状态和累计来源版本检查。不得把这些检查或 AI 的自述当成独立审核已经发生的证明。专业知识实际应用引用现有导演产物与 knowledge_trace，不新增审计副本、固定词表、命中数量或额外审批层。
 
-判定规则（`tools/prompt_audit_ledger.py`，由 `check_deliverables` 在 `prompts` / `build` / `generate` 调用）：
-
-- `DONE` 必须给依据（文件:行、回执字段、产物路径），空依据判 `E_AUDIT_LEDGER_EVIDENCE_MISSING`。
-- 必读文件（`core/quality/route-reading-contract.json` 中该路线那份）标 `DONE` 时，`task/reading-receipt.json` 必须有该文件的全文覆盖；台账说读过、回执只有部分行，判 `E_AUDIT_LEDGER_DONE_UNVERIFIED`。这一条是台账的核心：把「读过」从自述变成可对账的事实。
-- `SKIPPED` 必须给理由码，只认 `ROUTE_NOT_APPLICABLE` / `USER_CONFIRMED_OUT_OF_SCOPE` / `BLOCKED_UPSTREAM` / `SUPERSEDED_BY_LATER_STEP` / `NOT_YET_RUN`；`NOT_YET_RUN` 意思是这一步没做，不得配 `PASS` 交付（判 `E_AUDIT_LEDGER_SKIPPED_REQUIRED`）。
-- 必读文件没出现在台账里只报 note（`N_AUDIT_LEDGER_INCOMPLETE`）：旧回执没有台账，直接拦会让历史工程一夜全红。台账一旦写了，就按上面的规则硬判——写下来就得对得上。
-
-台账不判断审计质量，也不打分。它只保证一件事：跳过要留痕，留痕要对得上机器回执。审计本身的深浅仍由独立审计 AI 与主窗口负责。
+旧全文回执和步骤台账门禁已退役。历史台账可保留作记录，但不作为当前验收证据；不要求补齐或复写 DONE。

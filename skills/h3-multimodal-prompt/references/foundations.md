@@ -1,0 +1,80 @@
+# H3 prompt reference — foundations
+
+> 原文按原章节号保留；跨章节引用查 [核心入口的章节表](../SKILL.md)。未加链接的仓库相对路径以 Skillpack 根目录为准。
+
+
+> **阶段门禁四问（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
+> 1. **何时检查**：开写前确认上游设计产物在位 → `python scripts/h3av.py check --project <项目根> --stage design`（缺什么它会点名）；全部提示词写完 → `--stage prompts`。
+> 2. **check 什么**：合同层（上游产物存在/数量/schema/引用/新鲜度）+ 格式层（本文件 E_* 编号/时间码/字段族/标签）。
+> 3. **失败怎么修**：BLOCKED 按每条 ERROR 的 Path/Reason/Action 修文件，重跑同一命令；`N_*` 是提示不是修复令；`NOT_RUN` 是依赖缺失，不是 PASS。
+> 4. **通过后**：PASS 才能宣布提示词阶段完成并交给编译/执行；格式层单独 PASS 不算。
+# Skill: H3 Multimodal Prompt Writing (Dance) and Compilation (Drama)
+
+## 阶段执行卡
+
+逐 Job 对照全片设计、参考职责、时长和实际输入槽位。读取通用语法及当前模式的规则，再按目标回查示例。产出完整提示词，核对时间码、参考绑定与跨段状态，执行 prompts 检查和独立审核。
+
+
+> 四个时点，不要把脚本检查混进创作循环：**设计过程中**不跑脚本干预创作；**设计交付**时过 `python scripts/h3av.py check --project <项目根> --stage design`；**提示词编写**由主窗口创作主体完成，按要求自查，不跑准入脚本；**提示词交付**时过 `--stage prompts` 门禁。格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；实际生成另走 `h3av run` 执行前门禁。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
+
+> **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。**设计交付时**检查设计与本轮范围完整；**提示词编写时**不跑脚本，主窗口按九项内部结构（Shot Contract / Character State / Visibility / Spatial State / Prop State / Costume Authority / Timeline / Reference Binding / Handoff）自查；每批（含单段）写完后交独立审计 AI 跑 G2 对照母稿审计；全部完成后跑 G3 全片一致性。有 BLOCK/FIX 先做最小修复，不进构建。本模块特有：多模态槽位编号、时间轴、人物引用、图片权威、镜头动作一致性——只在本文件 §3/§5 写规则，语义质量交 G2/G3 的 AI，不靠关键词。运行时参考帧槽位由构建期预留、Runner 按声明截图注入（配置格式见 `skills/python-script-generator/references/build-config.md` 的 `runtime_refs` 段）。
+
+## 短剧 Job 生成与独立审核
+
+按 [短剧创作契约](../../../references/drama-creative-contract.md) 准备原文、人物资产、技法依据与验收标准。新短剧每个 Job 用 tools/drama_session.py 调用生成与独立审核，宿主直接写作也要将同一份完整 context 传给两次独立调用。G7 在 Scene 台词事件上标注同步关系，G8 关联人物、摄影和构图，固定机位与有触发的复合路径均可。成片审核只用对应真实音视频，缺片记 NOT_RUN。独立评审保留证据，风格建议不扣结构分。
+
+## Goal
+For dance: write each segment as one complete H3 prompt from the integrated choreography, camera, reference and audio design. For `mode=drama`: compile one Job of the director plan. Both use the correct official video-generation mode.
+
+## 0. 写作前置：素材在场，不是门
+
+没有脚本门。开始写之前只需确认三件事在上下文里：本路线 Skill 与知识已读、母稿/设计产物已形成、用户约束与引擎能力已知。缺哪样就去补哪样，**不跑 `gate.py` 换 PASS，也不因 `CONTRACT_PASS` / `CONTEXT-READY` 缺失停笔**。
+
+写之前不跑准入脚本、不等 PASS，但**写完必须过阶段门禁**：`python scripts/h3av.py check --project <项目根> --stage prompts`，它按产物合同查存在/数量/命名，再报段数、段号、时长、版本、字段族、时间码与标签位置。BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成——格式层单独 PASS 不算。母稿与每段应带同一个 `version:`；混版按报告修改，不判定作品失败。
+
+两条路线的写作方式不同：
+
+- **Dance 路线——导演整合写作。** 每段 prompt 由 AI 从整合编舞（`dance-composition.json`）、`storyboard.json`、音乐时间轴与参考图出发写成一段完整连贯的 H3 prompt：本段在全片中的作用与情绪、动作的实际执行过程与姿态传递、重拍与歌词事件、人物/服装/场景与参考图权责、镜头构图与物理机位、运镜触发、剪辑与段间衔接，以及当前 H3 模式要求的字段与多模态标签。动作库机制、音乐、人物、环境与摄影在正文里融合成流畅的舞蹈表达；为动作清晰、H3 可执行性和段间衔接做合理的表达与局部适配是允许的。不是把 chain description 原样拼进 prompt，也不要求正文出现动作库编号。整支舞的构思与母稿一致；不为单段跑通而重置人物、机位或光线。
+- **Drama 路线——读计划编译。** `mode=drama` 的提示词依据 `task/drama/drama-plan.json` 编译（§9），不在编译时新增动作、换机位、改光向、添道具；计划不需要 approved 才能读取。
+
+## Design model — six layers, one document
+
+An H3 prompt is a design document a model has to read, not a form to fill in. It answers six questions in a fixed order, and each answer has one authority source:
+
+| Layer | Question | Where it lands | Authority |
+|---|---|---|---|
+| Identity | who is on screen | `subject_definitions` / integrated description | anchors: registry slots, `<Picture N>` assigned that role |
+| World | where this happens | reference-authority line + description | Picture 1's world, the scene's art direction |
+| Clock | when each thing happens | local cut timestamps, `[Shot N]` | the segment plan and its beats |
+| Body | what she physically does | `detailed_description` | the integrated choreography (library mechanics, adaptations and original movement), written as one continuous dance |
+| Camera | how it is seen | one trajectory carried through the Shots | the storyboard camera block, compiled verbatim |
+| Sound | what is heard | `overall_soundscape` / `non_diegetic_music` / timeline events | §7 sound field |
+
+Design order is identity → world → clock → body → camera → sound; compiling order follows the same sequence, because each later layer has to be readable inside the earlier ones. The document is written once in that order, so nothing is "filled in afterwards".
+
+Two rules hold across all six layers: identity and looks are delegated to anchors and never restated in words; camera and world relations are written as relations, never as measurements (`h3-camera-director` §1).
+
+A third rule is **no cross-layer redesign**: each layer writes only the change it owns, and must not use style, composition, cloth physics or camera motion to redesign an asset owned by an earlier layer. dance style lives in its own movement-only block and never shares a sentence with the Picture/Subject identity declaration (§6.2); cloth physics describes the depicted garment's motion rather than inventing its structure (§3); `<Picture N>` slots match the assets actually bound and their roles (§3); ENTRY and the first camera interval describe the same framing, and camera movement changes viewpoint rather than replacing the background (§2.3).
+
+## 0. 写作前要确认的事实（不是门）
+The prompt body is written from these three facts, so check them before the first sentence:
+1. **Private layer**: was it offered in P0? If the user enabled it, were the route's entries loaded (see `PRIVATE_LAYER.md`)?
+2. **LoRA decision**: if LoRA/private rules apply, the user must have explicitly agreed (`user_confirmed=true`); this is a purchase/permission decision, not a quality gate. If missing, **ask the user — do not enable the LoRA**. Trigger words or style rules decided after prompts exist force a full rewrite.
+3. **Consistency registry & anchors**: prompts reach reference images only through the task's consistency registry — the art bible (visual bible + character/scene/prop visual entries), the slot registry (characters/scenes/props/address table), and the image batch plan the user confirmed (batch 0 = leads + this episode's scenes; tell the user the recommended scale before generating). Every character/scene/prop in the body resolves to a registry slot; identity and looks are delegated to anchors. If no reference images are supplied, generate them first through the image workflow (IMAGE_GEN.md) — this Skill never writes a text-only H3 prompt. Contract: `skills/python-script-generator/references/reference-strategy.md`.
+These are facts to establish while writing, not a script gate; the real environment check belongs to the execution step.
+
+## 0.5 导演判断进入六段式（Ref2VA）
+
+导演知识不新增字段，只进入现有六段。按 `references/film-directing-knowledge/` 的判断完成后，这样编译：
+
+| H3 字段 | 吸收什么 | 不吸收什么 |
+|---|---|---|
+| `subject_definitions` | 人物身份、`<Subject N>` 与参考图的绑定、身份权威 | 服装状态变化不新建 Subject；不重述参考图外观 |
+| `summary` | 当前镜头的观看目的、在整场/整支作品里的叙事位置 | 不复述全片故事、不写主题分析 |
+| `retention_analysis` | 每张参考图的权责、世界继承、资产状态、不能继承什么 | 不把 `reference-map.json` 整表搬进正文 |
+| `detailed_description` | 场面调度、表演拍、动作机制、镜头可见性、物理过程、摄影机路径、时间轴 | 不写术语名（Spine/Fulcrum/Triangle）、不写角度数字、不写硬件档位 |
+| `overall_soundscape` | 环境声、听音视角、声画关系、空间声学、声音桥的进出 | 不写观众配乐、不写抽象 mood |
+| `non_diegetic_music` | 音乐权威、`<Audio 1>` 的使用、当前段音乐关系 | 不写画内音乐、不重复 `overall_soundscape` 的声音事实 |
+
+**一条纪律**：内部知识可以很复杂，最终提示词只写当前镜头真正需要看到、听到的事实。一个判断如果没有改变画面或声音，就不进正文。
+

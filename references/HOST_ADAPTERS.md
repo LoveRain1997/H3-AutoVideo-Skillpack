@@ -2,6 +2,12 @@
 
 > **普通 Skill 是第一优先级兼容对象。** Portable Core（`scripts/h3av.py`）在任何能跑 Python 的 Agent 里独立可用。宿主 Hook 只是把原生生命周期事件映射到 Core 的五个通用事件上，避免每家重复实现用户知识库、初始化器或更新器。
 
+## 阶段阅读与中断恢复
+
+宿主只需发现唯一根 SKILL.md。DSH 的根与各子 Skill 都有 SKILLPACK_ROOT，子 Skill 本地 references 随卡片安装，仅用于宿主方便打开；脚本、schema、跨 Skill 引用与最新原文统一以完整源仓库为权威。Windows/Shell 入口共用 `python scripts/h3av.py install-dsh`，显式安装才写宿主目录；预检所有目标文件，有任何冲突则不复制本批并返回非零。旧卡片与用户修改无法可靠区分时保留旧文件，用户核对后移到 skills 目录外的备份再重跑；不自动覆盖、不删文件、不下载。没有 Hook 时直接使用同一 CLI。
+
+视频工程先 inspect。新工程从 intake 开始，使用 reading plan 获取 current，逐文件调用 reading page，将返回的 text 交给当前模型。每页保留原路径、阶段和 next_cursor；继续时不重复传起止行。宿主截断 JSON 时缩小 max-bytes，重取同一页。游标过期时重新定位文件。主机可以自行按需查询 on_demand，不预取 deferred 或 excluded。各阶段登记 open --stage，恢复时 verify --stage，再以实际交付物检查决定能否继续。v1 工程沿用原接口，迁移及回退由用户明确选择。
+
 ## 五个通用事件（Core 定义，宿主只映射）
 
 | 通用事件 | 工作 | 调用 Core |
@@ -14,7 +20,7 @@
 
 ## 普通 Skill（无 Hook）
 
-首次调用时由 `SKILL.md` 的"用户环境门"执行 `h3av.py status || init`；之后每次轻量 `status`。**能力边界**：Agent 未调用本 Skill 时无法后台检测 GitHub——这不是缺陷，是通用 Skill 的正常边界，下次调用时补检即可。
+首次调用时由 `SKILL.md` 的"定位与恢复"执行 `h3av.py status || init`；之后每次轻量 `status`。**能力边界**：Agent 未调用本 Skill 时无法后台检测 GitHub——这不是缺陷，是通用 Skill 的正常边界，下次调用时补检即可。
 
 ## DSH（可选插件）
 
@@ -35,3 +41,5 @@
 ## 关闭适配层
 
 任何宿主关闭 Hook 后，普通 Skill 路径仍完整可用：初始化、个人知识、版本检查、诊断、执行——全部由 `h3av.py` 在被调用时完成。验收要求：装了 Hook 是增强，不是前提。
+
+升级 0.30.0：先备份用户工程与宿主修改，更新完整源仓库；执行 install-dsh，若冲突先核对并把旧副本移出 skills 目录，再重跑。不要删除用户自定义 Skill 或整个宿主目录。重启后核对 `python scripts/h3av.py skill-source` 与 SKILLPACK_ROOT。非 DSH 宿主直接使用源仓库根入口，无需安装全部子卡。旧阅读回执、引擎锁和执行回执不自动升级，详见 USAGE.md。

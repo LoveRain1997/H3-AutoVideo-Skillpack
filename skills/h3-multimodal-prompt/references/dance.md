@@ -1,0 +1,67 @@
+# H3 prompt reference — dance
+
+> 原文按原章节号保留；跨章节引用查 [核心入口的章节表](../SKILL.md)。未加链接的仓库相对路径以 Skillpack 根目录为准。
+## 6. Dance-specific prompt content
+
+### 6.1 Boundary decisions: intent first, tool second
+
+A boundary is a **director's decision about what the audience should see**, not a signal-processing result. Decide in this order; the tool follows the intent:
+
+1. **Should the image be continuous?** Does the audience need to watch the same body state carry across the cut? Music continuity alone does not answer this — a line may still be singing while the director deliberately cuts to a low-angle close-up of a sleeve crossing the lens, revealing a new pose.
+2. **What exactly continues?** Full-body weight/support/momentum, or only a local detail (wrist, sleeve edge, gaze)? State the carried element concretely.
+3. **Which technique realizes it?** Default is an independent generation with ordinary early-frame references and an editorial transition. Only a genuinely uninterrupted shot beyond the locked engine's single-pass window uses that engine's real continuation path — ComfyUI **AddGuide** (the workflow's `MiniMaxH3AddGuide` receiving the previous segment's video), Tela **`windowed_long_video`** in the same Job. A local detail → Match Cut. A deliberate change of framing, viewpoint or mood → independent generation.
+4. **Is it actually wired?** AddGuide is usable only when the real workflow exposes the guide input, the node is not bypassed, its `CONDITIONING` output reaches the active `BasicGuider`, and `project.json` `video_ref` feeds the previous segment's video into that chain. A prompt saying `continue directly` cannot replace that connection. `tools/final_format.py` blocks the decision/wiring mismatch.
+
+**Music continuity is a reference signal, never a use condition.** A continuing lyric or phrase is material for the *artistic* choice; it does not by itself select AddGuide. **Choreographic theme continuity is not body-state continuity either** — a recurring figure-eight may legitimately return from a fresh setup.
+
+AddGuide is a generation-control technique, not a transition design. Its single authoritative contract is `references/creative-decisions.md` §A/§B and `tools/final_format.py`; this section merely says how the decision reaches the prompt. Do not duplicate that contract here, and do not treat its budget as a quota: consecutive-use limits record a continuity pattern, not a target to fill.
+
+**Workflow capability:** when the supplied workflow has no guide-frame input, every boundary is an independent generation and the opening Shot carries the transition through camera design (new observation side, lateral slide, short arc, level change or occlusion). Record it as `unsupported` in the decision file, not as a wordy prompt workaround.
+
+**Entry mode by decision:**
+
+| AddGuide | Entry mode | Opening Shot camera |
+|---|---|---|
+| yes | `CONTINUOUS HANDOFF` | hold or drift slightly; the carried pose bridges the boundary |
+| yes, with identity/outfit reaffirmation | `VISUAL RE-ANCHOR + BODY HANDOFF` | gentle reposition that supports the re-anchor |
+| no, opening segment | `INITIAL REFERENCE` | establish the world and both performers from `<Picture 1>` |
+| no, new phrase | `REFERENCE RESET` | deliberate camera change |
+
+**Writing the entry** — the first line of `detailed_description` states the chosen mode plus the concrete body state, before reference authority:
+
+`CONTINUOUS HANDOFF: continue directly inside the same uninterrupted shot carried by S01's AddGuide video — both performers hold hands at chest height and are still leaning toward each other.`
+
+`REFERENCE RESET: both performers start from the composition in <Picture 1>, facing forward in separate lanes.`
+
+### 6.2 Other dance rules
+
+Read the segment as a design, section by section:
+
+- **Authority first**: open with reference authority and the target visual mode.
+- **Engine and in-state**: state the persistent dance engine and the segment's in-state.
+- **Body before labels**: write the segment's movement as executable, continuous body mechanics — where the weight is, what the hands do, how the spine travels, how one motion hands over to the next — fusing library mechanics, adaptations and original movement into the dance this segment performs. Library chain IDs stay in the composition for traceability; the body never needs one.
+- **Identity comes from references; dance style gets its own block.** `<Picture N>` declares the visual source and its role; `<Subject N>` declares the subject and its preservation relation. Tempo, genre, dynamics and gesture character belong in a separate choreography block scoped to movement (`This style governs choreography and movement only.`); camera language stays in the camera block. Do not fuse movement-style labels into the Picture/Subject identity sentence, where they can be read as costume, makeup, hairstyle or era direction. Whether a particular style term is actually leaking into appearance is a render-based review judgment, not a fixed banned-word list: when it does, move it into the movement block or rewrite it as an observable movement quality. The style block sets tendency; the beat-level action chain still carries the executable choreography.
+
+  Canonical separation (place the named blocks inside the active description field — `detailed_description` for Ref2VA, the integrated body otherwise — or use the workflow template's supported block names):
+
+  ```text
+  reference_authority:
+  <Picture 1> — the sole visual reference for <Subject 1> and the complete scene. It defines the subject's identity, facial features, hairstyle, body proportions, clothing, accessories, and the original environment.
+
+  subject_definitions:
+  <Subject 1>
+  The exact subject shown in <Picture 1>. Preserve the complete visual identity and appearance established by the reference.
+
+  CHOREOGRAPHY STYLE:
+  Real-time, genuinely fast cute K-pop fusion choreography. Use sharp, playful idol-style movements, crisp rhythmic accents, and clean, energetic transitions. This style governs choreography and movement only.
+  ```
+
+  Do not make the identity reference the performer clause of a fused style sentence (`<tempo/genre labels> performed by the woman shown in <Picture N>`).
+- **One clock**: body movement and camera trajectory share one absolute local timeline, so a camera change lands on the beat that caused it.
+- **Peak and recovery**: name the segment's main peak and its recovery explicitly; a window that ends mid-action ends there because that is the intended hand-off state.
+- **Outgoing state**: close with the exact outgoing physical state, except for the final segment.
+- **Audio use**: when the segment has an `audio_file`, `<Audio 1>` is that complete pre-cut file, bound to `ref_audio_0`, used in full with no re-cut. When no `audio_file` is supplied, no `<Audio 1>` tag is emitted.
+- **Vocal performance**: ordinary dance keeps mouth and voice out of the performance; `(S1)` and `<d>[Language]...` appear only for a requested vocal performance with verified lyric timing.
+- **Lyrics as structure**: lyrics supply emotion and phrase structure; objects, scenery and props come from the reference authority.
+- **Final check**: before a segment prompt is final, run `DANCE_PROMPT_COMPLIANCE_AUDIT.md` (A-group structural checks plus B-group review items). This checklist is not G1/G2/G3: G1 (design readiness), G2 (per-batch independent audit) and G3 (whole-work consistency) remain mandatory and must be written to `task/prompt-audit.md`. Write library chains as concrete visible behavior; keep camera moves on the body's timeline; claim audio/frame alignment only where the H3 17k+5 frame grid supports it. If the Rev.1.14 action library is unavailable in this environment, mark the audit as downgraded rather than claiming library-level choreography.
+

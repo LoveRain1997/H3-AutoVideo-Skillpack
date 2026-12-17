@@ -1,0 +1,92 @@
+# 短剧导演 — episode-workflow
+
+> 原章节号保留，跨章节查 [核心入口](../SKILL.md)。原文内未加链接的相对路径按原 SKILL.md 所在目录或仓库根解释。默认交付文字导演计划；用户启用 IMAGE_GEN.md 时允许独立预演，预演不替代计划或批准。创作确认与生成授权分开。
+
+
+# drama-director —— AI 原生短剧导演（AI-Native Drama Director）
+
+## 阶段执行卡
+
+先核对完整原剧情、人物资产和改编边界，再读全剧设计与验收规则。把人物意图、台词、反应与摄影调度落入 task/drama/drama-plan.json，按 Job 时间轴复核并执行 design 检查。
+
+
+> **上游边界**：本 Skill 接收已经成立的故事/剧本。用户只有一句话、人物、世界观或片段时，先走 `skills/story-developer/SKILL.md`；故事开发不写 Scene/Shot/Job、不写 H3 提示词，交棒后再由本 Skill 做整集导演。**本 Skill 不替用户从空白创意写故事，也不把“先列 Job”当成故事开发。** 接收完整剧本时先复述并继承其人物、事件、关键对白、结局与交付级别；导演不重新编剧。若剧本不成立，说明原因并退回 `story-developer` 修，不在导演层静默改人物、事件、对白或结局。
+>
+> **导演前检查（强制，规则 C）**：如果收到的只有一句话、人物设定或角色图，先查 `story/00-package.md`（或用户提供的完整剧本/故事包）。没有故事包、没有完整剧本、也没有已确认的故事核心时，**退回 `story-developer`，不得自行补写完整故事后继续出片**。全自动、无人值守、角色图很多，都不是绕过故事包的理由。
+
+> **核心原则：先理解再设计——导演命题 → 故事与观众模型 → 表演/摄影/剪辑协同设计 → 模拟与独立评审 → 编译执行。**
+
+> **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。G1 设计与本轮范围不完整就不开写；每批 Job 写完跑 G2 对照母稿审计（人物站位/视线/OTS/对白对象/道具状态/空间反应 + 九项内部结构），全部完成后跑 G3 全片一致性；BLOCK/FIX 先做最小修复再构建。生成后按短剧创作契约独立审核实际音视频。本模块只给业务特有检查点，语义质量交独立审计 AI，脚本不按关键词判。
+> 拉片知识、决策卡、固定片型、100 分评分卡**不是活动流程**：它们退为可按问题读取的研究证据（§9），不决定镜头怎么拍。
+
+## 短剧 Job 生成与独立审核
+
+按 [短剧创作契约](../../../references/drama-creative-contract.md) 准备原文、人物资产、技法依据与验收标准。新短剧每个 Job 用 tools/drama_session.py 调用生成与独立审核，宿主直接写作也要将同一份完整 context 传给两次独立调用。G7 在 Scene 台词事件上标注同步关系，G8 关联人物、摄影和构图，固定机位与有触发的复合路径均可。成片审核只用对应真实音视频，缺片记 NOT_RUN。独立评审保留证据，风格建议不扣结构分。
+
+## 1. 工作方式：AI 做创作，写完只跑一次测试
+
+你的时间花在读懂故事、写计划、写母稿、写提示词上。创作全程不跑脚本、不等 PASS；阶段交付边界必须过统一入口门禁。计划写完：
+
+```text
+python scripts/h3av.py check --project . --stage design
+```
+
+提示词全部写完：
+
+```text
+python scripts/h3av.py check --project . --stage prompts
+```
+
+它先按产物合同查存在/数量/命名/引用，再报 JSON、字段族、编号顺序、时间码、标签角色与版本位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。`--stage prompts` 还要求 `task/prompt-audit.md` 的 G1/G2/G3 结论为 PASS；未执行或未解决 BLOCK/FIX 不得通过。
+
+| 你写什么 | 脚本核什么 | 谁来判断内容 |
+|---|---|---|
+| `task/creative_context.json`（`route: drama`、`unit: episode NN`、已读 Skill 列表、物料、`execution.engine`） | 不核 | 你自己开工前对照本 Skill |
+| 整集 `task/drama/drama-plan.json` | JSON 是否合法、字段族与 Schema 结构、编号引用是否指向真实 Shot、时间码与 `continuity_mode` 字段是否成形；**不检查合同/Canon 文件是否存在，不读能力状态** | 计划是否符合 schema、编号引用、时间轴、交接是否衔接，由你按 schema 写全，评审核对 |
+| 独立评审一轮，用户在 `task/approval.json` 确认计划（可选） | 不核 | 评审只提建议；用户确认是偏好记录，不是写作前置 |
+| `task/episode-master.md` 与 `prompts/jobNN.md` | 格式：编号顺序与数量、时长与版本、字段族、时间码、标签角色、图片引擎字段；entry/outgoing 两句只报 note | 剧作、表演、镜头与剪辑归评审 |
+| `project.json` 与工作流 | 不核；环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前自动执行 | — |
+
+- **失败处理**：报告里有格式错误，按文件与字段位置修改；没有创作问题就不必改。不要为了让脚本变绿去改创作判断。
+- **脚本不替你把关计划内容，也不签发批准。** JSON 写错会在编译 Job 上下文时报错；字段缺失、交接是否成立，按 schema 写全并由评审核对。
+- 编译 Job 上下文用 `python tools/build_drama_job_context.py task/drama/drama-plan.json --all-jobs`，每个 Job 生成 `task/generation/contexts/<JOB>.json`。它把能力状态如实写进上下文，不拦截。
+- 艺术自检材料用 `python -I -X utf8 -B dance-quality-system/build_review_request.py --route drama --project <项目目录> --write` 生成一次（§11）。
+- 报告代码速查：`E_DELIVERY_MISSING` → 计划已有、`prompts/jobNN.md` 未写；`E_NAME_SEQUENCE / E_COUNT_MISMATCH / E_DURATION_MISMATCH / E_VERSION_MIXED` → 修编号、时长与版本；`E_FIELD_CONTRACT / E_TIMECODE / E_LABEL_ROLE / E_PLANNING_RESIDUE` → 修格式；`N_*` 与 `NOTE` 是建议，不是失败。
+
+## 2. 创作单位是整集（Whole-Work-First，最高优先级）
+
+规范原文：`core/quality/whole-work-first.md`。
+
+- **创作单位是整集**，不是某个固定秒数的片段。单次生成上限由已锁定引擎决定：ComfyUI 每 Job 15 秒；Tela `single_pass` 651 帧（约 27.125 秒/24fps），更长走同一 Job 的 `windowed_long_video`（单 Job 可任意长，当前工程防呆上限 600 秒）。某个 Job 超过对应引擎上限就是错，无论用户怎么说。
+- **单次生成做不出超过引擎单窗上限的长镜头。** 用户要 30 秒不剪切：ComfyUI 下切成 2 个 ≤15 秒的 Job，只有导演明确要求“同一不中断镜头”时后段才显式走 `MiniMaxH3AddGuide`；Tela 下 30 秒仍是同一 Job，声明 `render_strategy=windowed_long_video`，由构建期按 `17j+5` 网格分窗，不拆 Job、不用 AddGuide。普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。判定见 `references/generation-continuity-policy.md`。把 40 秒写进 ComfyUI Job 的 `duration_seconds`，是这条业务最容易被带偏的地方，必须当场改成引擎允许的执行结构。
+- 开工时一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
+- 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写成 `task/episode-master.md`（从本集第一帧到最后一帧的连续母稿）。
+- 母稿完成后即可按镜头完整性与 H3 时长切成 `prompts/jobNN.md`；不等待评审批准。切分只能继承：上一段出口状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口；**不许重新编剧、改人物行为、重排镜头**。
+- 上一段实际生成帧可以作为下一段普通参考，但必须**逐项判断继承什么**：空间/陈设/光线是一类，人物身体状态（坐姿、手位、支撑、朝向、道具）是另一类。需要身体状态时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 的帧，作普通 `<Picture N>` 软参考，并标注“上一段生成帧”，不得当作新的人物或场景主参考。每一张图写明它只提供什么，不继承机位、构图与精确姿态；不得把自动末帧链当成硬关键帧。
+- 引擎装不下母稿设计时（例如工作流只吃图参考），在母稿阶段就改写并写明损失，不在切分时谎称无损。
+
+## 3. 评审分工
+
+脚本只查产出格式（见 §1）。剧情、人物、分镜叙事、连续性归**独立评审**（另一个 AI 会话，`reviewer_type=self_review` 不满足独立性），维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评审只跑一轮，只提改进建议：`REVISE` 和 critical 都不阻断流程，是否采纳由用户决定。评审产物用 `review-report/v2`；没有评分就是 `UNSCORED`，不是失败，也不是通过——它只是没有分数。**这里说的是艺术评审；G1/G2/G3 提示词一致性审计不在此列，仍按 §14/导演主权文档执行，BLOCK/FIX 未解决不得构建，也不能用艺术评审替代 G1/G2/G3。**
+
+机检与评审的分界是**能不能只从格式判定**：文件名、数量、时长、字段族、时间码、编号顺序由脚本阻断；台词是否逐字、声音字段句数、交接锚点、风格词、脸部是否可读、旁白是否真的闭口、画外空间是否可信、美术是否落地、表演与剪辑是否成立，全部只记 note，结论归独立评审。不要为了覆盖率继续加正则门禁——关键词命中不能证明一个镜头成立，关键词缺失也不能证明它不成立。
+
+## 4. 权威链
+
+```text
+用户合同（L2 权威，task/common/user-contract.json）
+  → task/drama/drama-plan.json（drama-director-plan/v2，本路线的设计合同）
+  → 独立评审一轮（只提建议）
+  → 用户确认 task/approval.json（可选记录，不是闸门）
+  → 能力登记 task/common/capability-registry.json（执行层能做什么，事实陈述）
+  → 每个 Job 的上下文 task/generation/contexts/<JOB>.json
+  → H3 提示词（读取计划与上下文即可，无批准前置）
+```
+
+- 三个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成任务（Job）**。一个 Job 可以承载一个或多个真实镜头（`shot_refs`）；时长上限来自已锁定引擎的真实能力（ComfyUI 单 Job 15 秒；Tela `single_pass` 约 27.125 秒，`windowed_long_video` 单 Job 可任意长，当前工程防呆上限 600 秒），不是艺术规则。
+- **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
+- **七轨时间轴**（actor/performance/dialogue/reaction/camera/composition/sound）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。**时钟只有一个权威源：`scene_timeline`（Scene 时钟）。** `job.timeline` 是编译器按 Job 窗口裁切换算出来的局部视图（`t_Job = t_Scene − t_JobStart`），导演不再手写第二套时间轴。
+- **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。
+- **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`，场景的第一个镜头写 `scene_opening`）。每个 Job 写 `continuity_mode`，说明它必须承接什么——`scene_opening` 没有前序状态；`same_shot_continuation` 要接上姿态、动量、机位、构图、位置与道具；`same_scene_new_angle` 只承接空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。**视觉上怎么接是另一个决策**：只要不是彻底硬切到新场景/新时间，就必须判断是否用 `runtime_refs` 显式截取上一段有意义的身体状态帧作普通参考，哪怕本段换机位；空间参考与身体状态参考可以同时存在。普通参考是软约束，不冒充首尾帧或原生时间码关键帧。只有超过已锁定引擎的单窗上限且明确要求同一不中断镜头时，才走该引擎的真实续接路径——ComfyUI 拆 Job 并启用 `MiniMaxH3AddGuide`，Tela 在同一 Job 内声明 `windowed_long_video`。完整规则见 `references/generation-continuity-policy.md`。`seam_method` / `tail_frame_chain` / `keyframe_reconstruction` 不再作为新项目的必填字段。
+- **画幅有各自的摄影语法。** `episode_engine.format` 为 `vertical` 或 `horizontal`：竖屏用上下纵深组织人物、近景与局部保证手机可读；横屏用横向空间、双人同框、过肩与正反打。不设景别配额，不规定切镜频率。
+

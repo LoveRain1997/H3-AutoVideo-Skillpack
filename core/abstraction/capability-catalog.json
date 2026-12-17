@@ -296,6 +296,30 @@
           "owner_skills": [
             "reference-mapper"
           ]
+        },
+        {
+          "id": "video.condition.last_frame",
+          "label": "原生末帧条件",
+          "summary": "实际末帧输入及运行映射；不等于普通尾帧参考或首帧。",
+          "default_necessity": "optional",
+          "produces": [
+            "last_frame_condition"
+          ],
+          "owner_skills": [
+            "reference-mapper"
+          ]
+        },
+        {
+          "id": "video.condition.audio_reference",
+          "label": "外部音频参考条件",
+          "summary": "实际 Job 音频进入模型参考条件；不是最终视频合并音轨，不保证节拍或口型效果。",
+          "default_necessity": "optional",
+          "produces": [
+            "audio_reference_condition"
+          ],
+          "owner_skills": [
+            "python-script-generator"
+          ]
         }
       ]
     },
@@ -306,7 +330,7 @@
         {
           "id": "model.route_selection",
           "label": "模型路线决策与编译",
-          "summary": "AI 导演按硬需求选择 Ref2VA/FL2VA/pi-H3 等 Profile 并写 model-plan；python-script-generator 只校验并编译，不替导演选路线。",
+          "summary": "AI 导演按硬需求选择 Ref2VA/FL2VA/Tela 专用 pi-H3 等 Profile 并写 model-plan；python-script-generator 只校验并编译，不替导演选路线。",
           "default_necessity": "hard",
           "produces": [
             "model_plan"
@@ -471,6 +495,30 @@
           "consumes": [
             "build_config",
             "video_workflow"
+          ],
+          "owner_skills": [
+            "python-script-generator"
+          ]
+        },
+        {
+          "id": "video.continuity.addguide_chain",
+          "label": "同镜头跨 Job AddGuide 引导",
+          "summary": "同一不中断镜头超出 CF 单窗时，将前序 Job 视频接入实际 AddGuide 采样链；不是同步 AV latent 续接。",
+          "default_necessity": "optional",
+          "produces": [
+            "addguide_job_binding"
+          ],
+          "owner_skills": [
+            "workflow-adapter"
+          ]
+        },
+        {
+          "id": "video.continuity.windowed_long_video",
+          "label": "Tela 同 Job 窗口化",
+          "summary": "同一 Job 的真实重叠窗口计划、采样兼容、CLI 与逐窗 prompt blocks；不是跨 Job 续接。",
+          "default_necessity": "optional",
+          "produces": [
+            "windowed_job_binding"
           ],
           "owner_skills": [
             "python-script-generator"
@@ -946,7 +994,8 @@
         "model.route_selection",
         "execution.config_generate",
         "execution.capability_evidence",
-        "sampling.sigma_schedule"
+        "sampling.sigma_schedule",
+        "video.continuity.windowed_long_video"
       ],
       "input_contract": [
         "project_facts",
@@ -975,7 +1024,8 @@
       "path": "skills/workflow-adapter/SKILL.md",
       "type": "adapter",
       "capabilities": [
-        "execution.workflow_analysis"
+        "execution.workflow_analysis",
+        "video.continuity.addguide_chain"
       ],
       "input_contract": [
         "comfyui_api_workflow"
@@ -2062,6 +2112,116 @@
         "execution.workflow_analysis",
         "model.route_selection"
       ]
+    },
+    {
+      "id": "impl.last_frame.build",
+      "capability_id": "video.condition.last_frame",
+      "kind": "script",
+      "provider": "templates/build.py",
+      "path": "templates/build.py",
+      "consumes": [
+        "keyframe_asset",
+        "model_profile"
+      ],
+      "produces": [
+        "last_frame_condition"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "notes": "实际有效 Job 图与输入映射通过 condition_bindings 才允许解析；不是运行或视觉验收。",
+      "requires_capabilities": [
+        "model.route_selection",
+        "execution.video_generation"
+      ]
+    },
+    {
+      "id": "impl.audio_reference.runner",
+      "capability_id": "video.condition.audio_reference",
+      "kind": "engine",
+      "provider": "runner/run_all.py",
+      "path": "runner/run_all.py",
+      "consumes": [
+        "audio_file",
+        "video_workflow"
+      ],
+      "produces": [
+        "audio_reference_condition"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "notes": "实际有效 Job 图与输入映射通过 condition_bindings 才允许解析；不是运行或视觉验收。",
+      "requires_capabilities": [
+        "model.route_selection",
+        "execution.video_generation"
+      ]
+    },
+    {
+      "id": "impl.addguide_chain.build",
+      "capability_id": "video.continuity.addguide_chain",
+      "kind": "script",
+      "provider": "templates/build.py",
+      "path": "templates/build.py",
+      "consumes": [
+        "prior_job_output",
+        "video_workflow",
+        "shot_id"
+      ],
+      "produces": [
+        "addguide_job_binding"
+      ],
+      "priority": 10,
+      "engines": [
+        "comfyui"
+      ],
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "requires_capabilities": [
+        "execution.video_generation"
+      ],
+      "notes": "Scoped effective Job evidence required; no runtime/visual guarantee."
+    },
+    {
+      "id": "impl.windowed_long_video.build",
+      "capability_id": "video.continuity.windowed_long_video",
+      "kind": "script",
+      "provider": "tools/tela_window_plan.py",
+      "path": "tools/tela_window_plan.py",
+      "consumes": [
+        "job_timeline",
+        "prompt",
+        "model_profile"
+      ],
+      "produces": [
+        "windowed_job_binding"
+      ],
+      "priority": 10,
+      "engines": [
+        "tela"
+      ],
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "requires_capabilities": [
+        "execution.video_generation"
+      ],
+      "notes": "Scoped effective Job evidence required; no runtime/visual guarantee."
     }
   ]
 }

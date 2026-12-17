@@ -74,6 +74,7 @@ MODEL_SLOTS = {
     "VAELoader": [("vae_name", "vae")],
     "LoraLoader": [("lora_name", "loras")],
     "LoraLoaderModelOnly": [("lora_name", "loras")],
+    "LoraLoaderBypassModelOnly": [("lora_name", "loras")],
     "Checkpoint Loader (LoraManager)": [("ckpt_name", "checkpoints")],
     "Unet Loader (LoraManager)": [("unet_name", "diffusion_models")],
     "UpscaleModelLoader": [("model_name", "upscale_models")],

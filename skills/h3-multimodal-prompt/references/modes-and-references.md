@@ -1,0 +1,113 @@
+# H3 prompt reference — modes-and-references
+
+> 原文按原章节号保留；跨章节引用查 [核心入口的章节表](../SKILL.md)。未加链接的仓库相对路径以 Skillpack 根目录为准。
+## 1. 先定模式，再选字段族
+
+本 Skill 写两种 H3 字段族，由 Job 的 `h3_mode` 决定，不能混用：
+
+| `h3_mode` | 字段族 | 正文结构 |
+|---|---|---|
+| `Ref2VA` | 六段式 | `subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music` |
+| `T2VA` / `I2VA` / `FL2VA` / `L2VA` | integrated 三字段 | `integrated_multimodal_description` → `overall_soundscape` → `non_diegetic_music`；不得出现 `subject_definitions` / `retention_analysis` |
+
+`h3_mode` 由 `model-plan` 的 `profile_id` 与 Job 硬需求共同决定，不由“手里有几张参考图”倒推；Ref2VA 只是其中一条路线，不是默认值。缺 `h3_mode`、模式未知或两种字段族混写，都是阻断级格式错误。参考图、引导视频、预切音频在两种字段族里都要声明职责；Ref2VA 用 `retention_analysis`，非 Ref2VA 在 `integrated_multimodal_description` 的正文里用一句话声明。
+
+**模型状态按 `references/model-selection-policy.md` 的三态读**：`runtime_verified` 只代表真实跑通、不代表画面已验收；`visual_verified` 才代表看过成片；`documented` 只有上游文档/源码证据。参数存在、目录里有 profile，都不等于该能力已验证；`documented` 只能在 `allow_unverified=true` 的试跑里用，不能写成已验证。
+
+## 2. Required field structures
+
+### 2.1 Ref2VA
+
+Use exactly these six sections, in order:
+
+```text
+subject_definitions:
+...
+summary:
+...
+retention_analysis:
+...
+detailed_description:
+...
+overall_soundscape:
+...
+non_diegetic_music:
+...
+```
+
+### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）
+
+Use exactly these three fields, in order:
+
+```text
+integrated_multimodal_description:
+[Shot 1] ... opening frame, visible action, camera path, timecode ...
+[Shot 2] At MM:SS.mmm ... ...
+
+overall_soundscape:
+... 1-4 sentences ...
+
+non_diegetic_music:
+... 1-3 sentences, or N/A ...
+```
+
+`integrated_multimodal_description` 承担 Ref2VA 里 `summary + detailed_description` 的职责：先写起始画面，再按镜头与时间码写动作、表演、摄影机路径和画面结果；参考图的职责用一句 `the woman shown in <Picture 1>` / `the room in <Picture 2>` 说明，不新建 `subject_definitions`，也不写 `retention_analysis`。首帧 / 尾帧模式必须让正文明确从 `first_frame` 的可见状态开始、在 `last_frame` 的可见状态结束；没有对应槽位就不要在正文里声称硬锚定。
+
+**Single audio authority**: `non_diegetic_music` is the only field that states how `<Audio 1>` is used; it must name the tag explicitly. **`<Audio 1>` is the pre-cut, complete soundtrack supplied for THIS segment** — the upstream切割 has already split the source track into SEG01.mp3, SEG02.mp3, … . Use the entire file continuously and unchanged from the first video frame to the last; no added music, no looping, no re-timing. Never write original full-track offsets (`from 147.44s to 161.84s of the source track`) into the prompt: H3 never sees the full track and would be asked to re-cut audio it cannot access. `retention_analysis` and `non_diegetic_music` never maintain two separate descriptions of the same audio fact — the compiler emits both from one `Audio Scope` record. Whether prose contradicts the pre-cut contract is a review question, not a regex gate; field placement is a design matter. Segment-local time facts live in the upstream切割清单, not in the H3 body.
+
+**Reference inputs** — one image, several images, a `<Video 1>` guide, a pre-cut `<Audio 1>` — are carried through the active field family with a stated relationship. Under Ref2VA that means the six sections with `retention_analysis`; under `T2VA` / `I2VA` / `FL2VA` / `L2VA` it means `integrated_multimodal_description` plus the two sound fields, with each reference's job stated in the body. `subject_definitions` maps every label to its role in Ref2VA; no field family re-describes what an image already shows.
+
+### 2.3 开场英雄关键帧的输入语义
+
+导演启用 `opening_hero_keyframe` 时，先按模型实际接住的输入写，不按资产愿望写：
+
+- **原生首帧**：`FL2VA / I2VA / L2VA` 等模板真实接住 `first_frame` 时，正文第一句必须从这张图的可见状态开始（姿态、朝向、表情、构图、光线），后续动作从该状态自然发展；不要在正文里再把它编号成 `<Picture N>`，除非构建映射确实同时送了参考槽。
+- **普通软参考**：Ref2VA 或没有 `first_frame` 槽的路线，把开场图写成 `<Picture N>`，用一句说明它提供身份/开场姿态/视觉风格中的哪些维度；可以说“视觉引导”，**不得说“第一帧已锁定”**。
+- **同一张图两种角色**：身份/外观按 `Project-level Visual Anchor` 继承；开场姿态/构图只属于该 Job。后续 Job 引用同一张图时，正文不得复制特写裁切、姿势和表情，除非导演明确要求。
+- **无参考图建立的身份**：先写清这是新建立的创作身份；正文以锚点图为准，不声称还原不存在的原图。
+
+`keyframe_control: native_keyframe` 才能写成原生关键帧/硬首帧；`reference_images` 只能写普通参考。模型的 `first_frame_anchor` 不是 `native` 时，不写“锁定首帧”。FL2VA / I2VA / L2VA 的首帧槽不能与普通参考图、引导视频或 pins 同用；需要多参考锁身份时，正文不能让读者以为首帧模式同时接了多图。
+
+- **ENTRY 与 CAMERA 起始必须是同一个画面。** 开场文字声明的景别、朝向和可见部位（正脸、后脑、手腕、喉部）必须与 CAMERA 第一个时间区间一致，不能一边写正脸三分之四、一边从后脑颈背起拍。首帧不强制露脸；选择局部开场时，身份由 `<Subject N>` 与身份参考槽承担，并且只有在首帧资产确实支持时才写“两拍内拉到全身”，不把参考图没有的脸部构图声称成 `<Picture N>`。
+
+## 3. Reference-label discipline
+
+Labels are the vocabulary the body uses to point at material. Each one is defined once, given a role, and then kept stable across every field.
+
+- Exact labels with spaces and case: `<Picture 1>`, `<Video 1>`, `<Audio 1>`, `<Subject 1>`.
+- **`<Subject N>` 的定义行只有三种合法写法**：`<Subject 1>: ...`（规范写法）、`<Subject 1> is ...`、`<Subject 1> supplies ...`。`=` 不是定义分隔符；`<Subject 1> = ...` 会被 `tools/h3_rules/syntax.py` 判为未定义引用（`E_LABEL_ROLE`），不要用。正面示例：`<Subject 1>: the woman shown in <Picture 1>, owner of the red embroidered coat; <Picture 1> is her identity and costume authority.`
+- One role per label, written once at first mention, unchanged afterwards.
+- `<Subject N>` is reusable referenced content; `<Picture N>` is a concrete frame or shot-planning anchor; `<Video N>` supplies source motion or temporal structure; `<Audio N>` supplies an audio signal.
+- Labels exist for the assets the user actually provided; a role the user did not supply stays in words.
+- An identity/costume image carries identity and costume. Environment, lighting, props, camera and starting pose come from whichever reference was assigned those roles.
+- When the user designated Picture 1 as WHO+WHERE+world authority, it keeps the full visual world role; identity is one part of it, not its whole scope. Camera movement changes viewpoint, parallax and occlusion, not the location: while retention keeps the same scene, never write that the background changes or instruct a replacement background.
+- **The image is the fact; the prompt declares the mapping, not the face.** A Picture assigned identity authority is not re-described in words: name who it anchors and what it preserves (`<Picture 1> is the visual identity authority for LIU. Preserve her depicted appearance as shown. Do not reinterpret or restate her visual features.`), and stop there. No second pass over face shape, hair, skin, body type, age impression or costume details — that text competes with the image and is the usual cause of drift. Describe appearance only when the user explicitly asked to change it, and then only the changed item. Whether the text competes with the image is judged by independent review against the render; the script does not detect appearance words.
+- **衣料物理不是服装结构设计。** 动作段只描述参考图可见衣料如何随身体受力、垂坠、摆动与接触；不借物理句规定无法从图中确认的长度、片数、开衩、层次或布料与肢体的特定互动方式。经用户明确批准的外观增减按显式 appearance change 记录（见舞蹈评审 B7），不属于擅自重设计。
+- **同一人物只有一个 `<Subject N>`**：新增服饰、妆面、局部特写参考图时，把该图的职责并入已有 Subject 的锚定说明（如 "<Picture 2> supplies only the close costume detail"），**不再新建第二个 Subject**——即使写了 "same identity"，模型仍可能按两个人物实体解析。这条由评审核对（脚本不判）；只有画面里确有第二个人物时才增加 `<Subject N>`，并遵守 §5 的多人锚定。
+- **Multi-person `<Picture 1>`**: every person in the image gets a separate `<Subject N>` with independent facial / hair / outfit / body anchors (see `reference-mapper` §5). Subject numbers are identities and stay fixed while screen position changes. State the person count, write each Picture→Subject mapping, and bind identities with their spatial relations in `subject_definitions` + `detailed_description`; this is the Ref2VA six-section family, not the integrated family.
+- **Asynchronous duet**: each `<Subject N>` gets its own action paragraph. The non-leading performer has a concrete, renderable still state (folded arms, weight on one leg, head turned toward the partner) rather than a bare "stays still", and the body names the exact second when the observing performer joins. A non-symmetrical ending describes each performer's final pose independently.
+- When Video 1 serves as motion/camera reference only, the body states that the target takes its visual world from Picture 1 and that the scene itself comes from Picture 1.
+- **A previous segment's frame is a normal reference by default — not boundary-frame control.** As long as the cut is not a true hard cut to a new scene/time, first decide what must be inherited: space/set/light, and separately body state (support foot, weight, pelvis/torso orientation, hands, gaze, cloth/prop momentum). When body state matters, take one meaningful frame from the previous segment via `reference-map.per_segment.runtime_refs` (`capture.mode=start/end/seconds`), send it as an ordinary `<Picture N>`, and declare exactly what it carries. Do not mechanically take 10%/30%, and do not use an automatic tail-frame chain. A normal seam needs no `seam_method`: continuity rests on `handoff_in/out`, `edit_relation` and editorial design. Only when the director explicitly designs **one uninterrupted shot whose total duration exceeds the locked engine's single-pass window** does the engine-specific path apply: ComfyUI splits it into Jobs and wires the previous segment's video into a real `MiniMaxH3AddGuide` chain; Tela keeps it in one Job as `windowed_long_video`, one prompt block per window. The workflow must expose the path, it must not be bypassed, and its output must reach the active guider/sampler. Without that real wiring, a prompt must not claim continuous continuation in words alone. `tail_frame_chain`, `keyframe_reconstruction`, `motion_start_anchor`, `previous_tail_frame` and automatic `chain_last_frame` are legacy fields for new dance/drama projects; see `references/generation-continuity-policy.md`.
+- **Cross-segment consistency is image inheritance, not automatic video continuation.** When the same identity/costume/set must hold across Jobs, the same reference pictures are re-declared per segment; the build step inherits them by default from the previous segment (`reference-map.json` → `per_segment`) and produces `reference-resolution.json`. A `runtime_refs` still is only an ordinary picture extracted at runtime; it carries no latent, no camera, and no guarantee of exact pose. Each Job stays independently runnable.
+- **`reference_assist` block is script-owned, not yours.** When `build-config.json` sets `reference_assist.enabled: true`, the build step appends one fixed block (subject definitions, per-Picture retention, "references define appearance and environment only"). Do not duplicate it, do not restate the same mapping elsewhere in the body, and never let that block introduce new characters, props, poses or events.
+
+## 4. Ref2VA retention relationships
+
+Use correct relationship labels for each referenced Subject/Audio:
+- `fully_preserved`: full scope retained.
+- `partially_preserved`: only specified categories retained; describe what changes.
+- `transferred`: a specified property moves to a new carrier.
+- `weak_reference`: only a quality/style is referenced and may be adapted.
+
+Audio relation:
+- `fully_copy`: supplied audio is reused 1:1 as complete soundtrack.
+- `partially_copy`: only a part/layer is reused or edited.
+- `reference`: audio informs style/timing/timbre/content without direct signal copying.
+- `weak_reference`: only a broad class/quality is used.
+
+When audio is only a timing guide, state `partially_copy` and note that it supplies rhythm only.
+
+**Voice-timbre reference** is a distinct use: a supplied voice sample informs one speaker's timbre/delivery without copying its original words or signal. Bind that `<Audio N>` to the target speaker's `(Sx)` in `subject_definitions`, state `reference` in `retention_analysis`, and keep the same `(Sx)` in the body. Never label it `fully_copy` and never emit `<Audio N>` when the workflow has no audio input.
+
+**Audio input contract**: the audio file delivered to a segment is already the complete, pre-cut soundtrack for that segment (`audio_file` → `ref_audio_0`). Use it in full, from the first frame to the last. The relationship word is `fully_copy` for this case. Original-track offsets belong in `cuts_manifest.json`, which records how the full song was split; never repeat that metadata in the H3 body. A segment without its own `audio_file` has no `<Audio 1>` to inject - write the soundscape in words instead.
+

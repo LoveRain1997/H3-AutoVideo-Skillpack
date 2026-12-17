@@ -42,8 +42,7 @@
   },
   "not_to_be_confused_with": [
     "cf.addguide_continuation（跨 Job 尾帧引导）",
-    "independent_segment_generation（独立段生成后合并）",
-    "cf.h3.pih3_1_5_dwd（其 Windowed 支持为 unsupported）"
+    "independent_segment_generation（独立段生成后合并）"
   ],
   "evidence": {
     "static_analysis": "documented",

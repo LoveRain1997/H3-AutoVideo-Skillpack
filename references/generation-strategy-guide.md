@@ -49,11 +49,26 @@
 
 - Ref2VA：优先检查多参考角色、服装、场景权责是否满足；软参考并非严格首帧。硬时间码关键帧需实际引擎槽与映射证明。
 - 标准 FL2VA：原生首尾帧是应优先考察的条件路线；不能把它当作多参考 Ref2VA。Tela 原生帧条件与参考图、引导视频、pins 存在组合限制，按当前模板和合同检查。
-- pi-H3 / DWD：上游提供 2/4 步蒸馏与直接视频解码组合。DWD Adapter 是专用输出头/权重路线，不是风格 LoRA。主干、适配器版本、采样器、步数、shift 与解码须配套。严禁将 1.0 与 1.5 的 Adapter 混用，或将 piFlow 参数当作通用 Sigma 值。
+- 仅 Tela 可选 pi-H3 / DWD：上游提供 2/4 步蒸馏与直接视频解码组合。DWD Adapter 是专用输出头/权重路线，不是风格 LoRA。主干、适配器版本、采样器、步数、shift 与解码须配套。严禁将 1.0 与 1.5 的 Adapter 混用，或将 piFlow 参数当作通用 Sigma 值。
 - 当前仓库报告中的 Tela 1.0 legacy 小分辨率样片是有限运行证据；1.5 仍以目录中的实际证据为准，不因上游示例或新权重文件存在而提升为本机已验证。严格关键帧条件仍按 Profile 的真实 native/limited 状态过滤。速度不是硬条件的替代品。
 - LoRA：从同名元数据读取用途、基础模型、触发词、建议强度。保持用户已批准的文件和强度；新启用或修改强度重新确认。风格漂移需要区分提示词、参考权责、LoRA、采样组合和模型能力，不能仅凭文件名判定原因。
 - CF 与 Tela 的同名权重也可能有不同加载与采样实现。不能拿 CF 参数直接填 Tela；使用各自已登记、已绑定的组合。
 - GPU 与速度：P3 的真实平台报告用于判断依赖是否可用，不是画质排序。不要用硬件型号预测成片美学，不自动换精度或引擎。
+
+### Tela 0.5.22 画质核查
+
+- 先核对每个 Job 的有效模型、LoRA、采样及输出尺寸。包内 Ref2VA 的 Pika 曲线含 7 个节点，对应 6 个区间。指定曲线时只下发 `knots`。要按 `steps + shift` 自动推导，请在对应模板覆盖中清空 `knots` 并复查模型绑定。不要单独增加步数。依据见 [上游参数顺序测试](https://github.com/sfumato-ai/tela/blob/v0.5.22/native/tests/cpu/engine_interactions.cpp#L146-L177)。
+- 以实际请求的宽高为准。默认 9:16、1.0 MP 经 32 对齐得到 736×1344。普通 Ref2VA 参考图按画布面积限制缩小，低清图不会自动补足细节。优先检查主体占比和源图清晰度。视频引导另有独立的像素预算。见 [上游参考几何处理](https://github.com/sfumato-ai/tela/blob/v0.5.22/native/src/models/h3/geometry.cpp#L343-L392)。
+- 先对比原始段和合并版。模板 CRF 16。查看 Runner 合并日志，兼容的 Tela MP4 直接复制视频流，回退时用 H.264 CRF 16。若只有合并版损失细节，优先查回退重编码、字幕烧录和超分。若原始段就有纹理闪烁或人物漂移，在用户允许生成后分别单变量对照 Spark 开关、INT8/FP16 视频解码和原生分辨率，记录相同输入、种子、时间段和成本。保留未验证状态，直至拿到实际片段。
+- 原生对照顺序建议为基线 → 仅将输出预算从 1.0 改为 1.2 MP（9:16、32 对齐约 832×1472）→ 恢复基线后仅换 `vae-video-dec=fp16`（需对应权重）→ 恢复基线后仅测试 `spark=off`。各次沿用同一主干、LoRA 和采样曲线，复核 Job 绑定。Spark 在小布局可能已走稠密计算，先核对实际日志。仅对不超过 4 步的多窗口长片，另查上游的 `spark-reblock-reuse=off` 建议，勿套用到默认 6 步。见 [Tela 0.5.22 窗口与稀疏注意力说明](https://github.com/sfumato-ai/tela/blob/v0.5.22/docs/cli.md#L756-L763)。
+
+#### 首次画质探测（Blackwell 16GB，Tela CLI 0.5.22）
+
+先查看工程测试记录和已有原片。运行 `python scripts/h3av.py quality-probe --project P` 只打印独立测试计划。指定 `--samples D --out 新目录` 核验已有样片，输出 report.json 和本地 index.html。页面随机隐藏版本标签，播放同一秒 24 帧、完整 56 帧或逐帧查看原始像素和 200% 放大。原始 MP4 含提示词和本机路径，报告留在本机。退出 1 表示对照条件未核实，2 表示输入或环境错误。该命令不提交生成，不授予执行权限。
+
+1. 仅用户另行授权后才可采样。先确认无其他 GPU 占用，核实 resolve-ref2va、NVFP4 主干和 branch LoRA、文本编码器、音视频 VAE、工程能力决策、实际执行回执与 preflight。工程参数不同需独立构建并检查，不改原工程。HTTP 与 CLI 必须核对等价请求。固定非零 seed（默认 336），[0.5.22 CLI 会随机化 0](https://github.com/sfumato-ai/tela/blob/v0.5.22/native/apps/tela/render.cpp#L321)。以 MP4 内实际值为准。
+2. 临时目录复用 S01 实际下发的提示词、参考图和外部音频前 2.4 秒 audio_2s.wav。原生 2 秒向上对齐 56 帧。依次保存 nvfp4_{base,1p2mp,decode-fp16,spark-off}.mp4 与 render_同名后缀.log。每次从基线只改一项。OOM 如实记录。不得降档、缩时或偷偷切窗。保留 measurements.json 的 date、commit、skill_version、driver、input_hashes（绝对路径映射 SHA256）和 runs（按小写视频 SHA256 记录 exit_code、wall_s）。缺失字段留空。事后文件哈希不能证明运行时内容。
+3. 短样仅验加载、规格和可比性。使用完整最长段核实 single_pass、峰值显存和时长，区分请求秒数与帧数 ÷ 24。由人或独立审核 AI 看原片，记录首尾、四分点、高动作段的身份、手部、漂移、闪烁、切镜和音画同步问题。复核合并前后帧数、时长和音轨。仅在同种子单变量复现并修复缺陷后才建议改默认值。
 
 ## 4. 业务线决策问题（不是参数硬编码）
 
@@ -82,9 +97,11 @@
 ## 6. 公开资料与本仓库证据
 
 - A. [Hugging Face Diffusers — Scheduler features](https://huggingface.co/docs/diffusers/main/using-diffusers/scheduler_features)：调度与噪声步序、模型适配限制。通用扩散原理参考，不是 H3 参数依据。
-- B. [ComfyUI-piFlow — pi-H3 文档](https://github.com/Lakonik/ComfyUI-piFlow/blob/main/docs/piH3.md)：pi-H3 蒸馏、FL2VA 条件和 DWD。使用时对照具体版本、节点与权重。
-- C. [ComfyUI-MiniMax-H3-pi-H3-Workflow](https://github.com/pixelaigc/ComfyUI-MiniMax-H3-pi-H3-Workflow)：社区工作流实现与组合实例，不等于跨平台质量认证。不同版本的调度参数可能不同。
-- D. [ComfyUI custom sampler implementation](https://github.com/comfyanonymous/ComfyUI/blob/master/comfy_extras/nodes_custom_sampler.py)：源码核查入口，实际节点定义仍以目标服务为准。
-- 本包：`audit/ai-director-capability-audit/sigma-workflow-topology.md`、`reports/pi-h3-1.5-benchmark-2026-12-13.md`、`LORA_DECISION.md`、`references/model-selection-policy.md`、实际工程的 capability discovery / platform report / parameter snapshot。
+- B. [ComfyUI custom sampler implementation](https://github.com/comfyanonymous/ComfyUI/blob/master/comfy_extras/nodes_custom_sampler.py)：源码核查入口，实际节点定义仍以目标服务为准。
+- 本包：`audit/ai-director-capability-audit/sigma-workflow-topology.md`、`LORA_DECISION.md`、`references/model-selection-policy.md`、实际工程的 capability discovery / platform report / parameter snapshot。
 
 公开来源为本轮查阅入口（2026-12-16），不固定未核实的上游最新 commit。本文没有新增真机对照数据，不应作为动态/静态、2/4 步质量排名的实测依据。
+
+## 逐 Job 连续性与 LoRA 决策证据
+
+在现有 capability context 中查看 execution_conditions 和 lora_review。CF AddGuide 是后续 Job 的真实前序视频引导；Tela 窗口是同一 Job 内的重叠窗口，不得互换，也不得宣称同步 AV latent 延续。普通状态关键帧无需启用这些能力。实际需要时使用注册的 video.continuity.addguide_chain 或 video.continuity.windowed_long_video，并对正确 Job 提出请求。原有窗口算术、prompt blocks、接线及政策由同一构建工具校验。LoRA 先比较实际选中 loader、强度、CLIP 值与同名资料和确认记录；未选分支仍查 sampling 的完整组合。decision-only 匹配不是权重哈希认证，正式构建继续执行原校验。不把实际启用的 LoRA 或连续镜头标为 not_applicable。不要为短镜头默认启用窗口化。

@@ -18,6 +18,7 @@ PYTHON_TESTED_MAX = (3, 13)      # 本包在 3.13 上跑全量回归
 TELA_MIN = (0, 4, 31)            # 当前 Runner 依赖的 /v1/videos 异步任务流
 TELA_TESTED = (0, 5, 4)          # 本包实际验证过的基线（0.5.4, abi v4）
 TELA_FEATURE_FLOORS = (
+    ((0, 5, 22), "可选 FP16 视频解码 vae-video-dec=fp16"),
     ((0, 4, 36), "单请求多 guide 槽（guide_mode=slots）"),
     ((0, 5, 0), "tela serve --api-key / TELA_API_KEY"),
     ((0, 5, 0), "文本量化 text=auto / nvfp4 / nvfp4a8"),
@@ -85,7 +86,10 @@ def tela_status(version, path: Path | str | None = None) -> dict:
         out["notes"].append(f"Tela {out['version']} 低于本包最低支持 {out['min']}："
                             "Runner 的 /v1/videos 异步任务流可能不可用，先升级再生成")
         return out
-    if v > TELA_TESTED:
+    if v == (0, 5, 22):
+        out["state"] = "cli_adapted"
+        out["notes"].append("Tela 0.5.22 已适配命令行和 FP16 视频解码检查，实际推理兼容性待验证")
+    elif v > TELA_TESTED:
         out["state"] = "newer_untested"
         out["notes"].append(f"Tela {out['version']} 高于本包验证基线 {out['tested']}："
                             "接口未验证，先用 tools/engine_smoke_matrix.py 真跑一遍再批量生成")

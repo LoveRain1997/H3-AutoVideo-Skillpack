@@ -2,7 +2,7 @@
 
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 
-> 本文件规定 H3 视频/短剧任务从开场到收尾的**固定步骤**。每阶段只做该阶段的事、只读列出的文件；不确定就问用户。与 `AGENT_START_HERE.md` 冲突时以更严格的为准。目录结构与文件命名以 `PROJECT_SCAFFOLD.md` 为唯一来源。
+> 本文件是 H3 视频实际执行的详细操作参考。P0–P7 为历史操作章节号，不是第二套阶段机；现行创作顺序、交付范围、阅读版本和能力门禁以根 SKILL.md、task next、reading plan 与 DICI 为准。只查本次适用章节；不把较旧的更严格字眼当作额外门禁。目录结构与命名按现有 schema 和 PROJECT_SCAFFOLD.md。
 
 ## 总原则
 
@@ -12,25 +12,25 @@
 
 ## P0 开场（1 轮对话内完成）
 
-一次问齐下面六项。**条件门只免第 2 项里的工作流**：第 1、3、4、5 项，在「只要提示词」「只要设计」的路线同样必问；第 6 项只在要实际出片时必问。
+下面六项是按任务取用的检查清单，不是六项强制提问。先读用户已给素材和授权范围；能可靠确认的不重复问，仅实质歧义和授权向用户确认。无音乐任务不索取音乐，纯设计/提示词不强制工作流或环境探测；私有层默认不启用。
 1. **素材**：音频 + 歌词/SRT；参考图逐张说明用途，并要具体文件的完整路径（确认门：路径不得自行猜测，用户只说「图1 是女主」也要问「图1 是哪个文件」）。
 2. **工作流或 API 文件（条件门）**：先由 intent-router 判断任务类型。`image_only` / 只要提示词 / 视频反推的设计阶段 / Galgame 纯文本 → **不索取工作流**，直接进入对应能力路线；只有用户要实际生成图片/视频时，才解析执行工作流。用户已有 API/界面工作流 → 按 `workflow-to-api.md` 分析并派生；用户没有 → **AI 直接使用随包工作流底料在任务目录内无头派生**，不得要求用户先回 ComfyUI 搭好再导出。Tela 路线用包内模板（`templates/tela/`），不向用户要任何工作流。
 3. 成片意图一句话：这次要不要实际出片。
 4. **结构参数（写第一个镜头、第一段提示词之前必须钉死）**：视点（客观 / 主观 / 混合）、每张参考图的角色、出场人物及各自是否入画、单段时长上限。任一项改动都意味着导演计划与全部提示词返工。用户给的约束词有歧义时，把自己的解读列成明确问题让用户裁决，不要默认。教训：先按「客观视点」写完 13 段提示词，用户改为「全程 POV、男主不出现」后全部重做。
-5. **私有资料层（每次必问，不默认启用）**："是否启用本地私有资料层（你的 LoRA 触发器 / 私有提示词写法 / 私人锚点图）？"用户说不用 → 跳过、不追问；用户给路径 → 按 `PRIVATE_LAYER.md` 校验 manifest 并按方向加载。**禁止擅自扫描磁盘找私有资料、禁止把私有内容写进仓库文件**。详见 `PRIVATE_LAYER.md`。
+5. **私有资料层（需要时确认，不默认启用）**："是否启用本地私有资料层（你的 LoRA 触发器 / 私有提示词写法 / 私人锚点图）？"用户说不用 → 跳过、不追问；用户给路径 → 按 `PRIVATE_LAYER.md` 校验 manifest 并按方向加载。**禁止擅自扫描磁盘找私有资料、禁止把私有内容写进仓库文件**。详见 `PRIVATE_LAYER.md`。
 6. **执行引擎（进入可执行视频设计前就由 AI 定并锁定，不抛给用户）**：先读创作需求并提取必须满足的能力（普通 Ref2VA、源视频动作参考、单一任务内超过 15 秒的不中断镜头、跨 Job 音画 latent 延续、多节点后处理等），再结合本机能力门选择引擎与工作流。**任务能力匹配优先于引擎偏好**：普通生成可走 Tela-first；Tela 用 `windowed_long_video` 承担单一任务内的长镜头，跨 Job 同步音画延续或任意多节点后处理才显式选 ComfyUI 并派生续接分支、验证接线，不能先接受一个引擎再在构建期失败。用户明确指定引擎时照办，但显式 Tela 仍须过能力门；失败要说明缺哪项，不静默改引擎。只有安装下载、覆盖删除、创作结果的实质取舍才询问用户。引擎没定之前不下载、不安装任何东西。
 
-**禁止**：P0 阶段开始任何分析、读库、找图、起服务。
+**禁止**：未授权即扫描私人目录、下载或起生成服务。允许只读素材识别、元数据获取和任务分流。
 
 **素材清点后的分析阶段（写提示词之前）**：若用户启用私有资料层或任务涉及 LoRA，必须按 `LORA_DECISION.md` 完成 LoRA 决策——从 `loras/` 目录下同名 json 读取用途/触发词/建议强度，生成候选清单，**经用户确认**后写入 `task/lora_decision.json`，未确认不得写进提示词。此步骤在剧本分析阶段完成（dance 段计划前 / drama `drama-director` 之前 / galgame 资产计划前），不得拖到提示词写成之后。
 
 ## P1 素材清点（一次性）
 
-**提示词不是第一步**：写任何 `prompts/<段号>.md`（dance `segNN.md`，drama `jobNN.md`）之前，分析阶段必须把这些"前置准备"做完——① 素材元数据与权责映射（reference-map）；② 私有资料层（若启用）；③ **LoRA 决策（LORA_DECISION.md，同名 json + 用户确认）**；④ dance 的段计划 / drama 的 `task/drama/drama-plan.json`（v2）/ galgame 的路线节点；⑤ 工作流能力分析（若实际生成）；⑥ **能力请求与解析（`task/capability-requests.json` → `task/capability-resolution.json`）**。**准备好之前不动笔写提示词**——教训：提示词写完后才发现要换 LoRA 或改风格锚点，整批返工。
+**提示词不是第一步**：写任何 `prompts/<段号>.md`（dance `segNN.md`，drama `jobNN.md`）之前，分析阶段必须把这些"前置准备"做完——① 素材元数据与权责映射（reference-map）；② 私有资料层（若启用）；③ **LoRA 决策（LORA_DECISION.md，同名 json + 用户确认）**；④ dance 的段计划 / drama 的 `task/drama/drama-plan.json`（v2）/ galgame 的路线节点；⑤ 工作流能力分析（若实际生成）；⑥ **提取影响提示词的能力需求（正式执行 DICI 发现/解析在构建前按当前阶段进行）**。**设计与素材权责未就绪之前不动笔写提示词**——教训：提示词写完后才发现要换 LoRA 或改风格锚点，整批返工。
 
 - 一次性读完用户给的所有文件；时长/尺寸/格式等元数据自动读，不向用户索取。
-- **用户没提供参考图时先问是否补图**（三路线通用）：按 `IMAGE_GEN.md` 提议 Qwen2.1 文生图/图生图生成角色或场景锚点图，用户同意才生成，产出回填 `reference-map.json` 作为图1 权威。需要成组角色/场景/道具或开场关键帧时，走 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记，并用 `tools/asset_audit.py --strict` 验链。舞蹈路线默认依赖参考图做身份/动作锚定，**没图必须走这一步或明确记录"纯文字生成"风险**；短剧见 `novel-to-assets` 资产策略；互动小说走 `galgame-director` §0A 自有锚点流程（见该节）。
-- **能力请求（DICI）**：导演在动手写提示词前，把需要功能 Skill / 执行层兑现的部分写成 `task/capability-requests.json`——只写能力 ID、`hard/preferred/optional`、输入资产、标准产物与下游；运行 `python scripts/h3av.py capability resolve --request task/capability-requests.json --out task/capability-resolution.json --strict`。`hard_blocked=true` 时不得继续编译或生成，必须先补能力、换实现或让用户裁决；不得把 `needs_derivation` 当成已满足，也不得把普通参考图写成硬首帧。
+- **用户没提供参考图时先问是否补图**（三路线通用）：按 `IMAGE_GEN.md` 提议 Qwen2.1 文生图/图生图生成角色或场景锚点图，用户同意才生成，产出回填 `reference-map.json` 作为图1 权威。需要成组角色/场景/道具或开场关键帧时，走 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记，并用 `tools/asset_audit.py --strict` 验链。舞蹈路线默认依赖参考图做身份/动作锚定，**没图必须走这一步或明确记录"纯文字生成"风险**；短剧见 `novel-to-assets` 资产策略；互动小说走 `skills/galgame-director/references/asset-preparation.md` §0A 自有锚点流程（见该节）。
+- **能力请求（DICI）**：导演设计时先明确硬需求与可选实现，实际构建前按 core/abstraction/README.md 完成全工程 discover、逐 Job context、resolve --project、decisions-check。纯设计/提示词不强制执行解析回执。`hard_blocked=true` 时不得继续编译或生成，必须先补能力、换实现或让用户裁决；不得把 `needs_derivation` 当成已满足，也不得把普通参考图写成硬首帧。
 - 缺项列**一张清单**一次问齐，禁止挤牙膏式逐条追问。
 - 工作流格式判定用 `USER_INPUT_GUIDE.md §0.5` 三秒判断法。
 - **任务目录按 `PROJECT_SCAFFOLD.md` 一次性建全**（目录树、文件名、一键启动脚本、`task/build.py` 构建模板全部照抄）；此后任何阶段不得发明新文件名、新目录、新日志名。Tela 任务不需要 `extra_model_paths.yaml`。ComfyUI 启动前必须通过 `PROJECT_SCAFFOLD.md §4` 的模型路径硬门禁（构建期 lint + 启动期验证器 + 服务后 object_info）。
@@ -38,15 +38,15 @@
 
 ## P2 工作流分析 → 定制 API
 
-按 `skills/python-script-generator/references/workflow-to-api.md` 执行。产物：`task/api-analysis.md` + 定制 `.api.json`（首段/续接/变体，落任务根目录）+ 模型清单（UNET/LoRA/CLIP/VAE）。**先看能力解析结果**：`task/capability-resolution.json` 的硬要求必须全部 `satisfied`（或用户明确接受 `degraded`）；`blocked/unknown/needs_confirmation` 不得进入编译。`config generate` 会强制读取该文件：存在请求却没有 resolution、`hard_blocked` 或引擎不一致都直接失败，已选实现写入 `build-config.source.json`。**工程事实写完后先写模型方案**：按 `references/model-selection-policy.md` 为每个需要偏离默认的 Job 写 `task/model-plan.json`（`profile_id` + 硬需求 + 取舍），再跑 `python tools/model_plan.py check --plan task/model-plan.json --engine <引擎>`；`profile.base_mode` / `template_mode` 就是后面 `h3_mode` 与 Tela 模板的唯一依据。然后才用 `python scripts/h3av.py config generate <工程> --write` 生成 `task/build-config.json`（合同见 `skills/python-script-generator/references/build-config.md`；禁止复制 `examples` 或测试夹具）。`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改、禁止自造。API/project.json/execution-policy.json 全部由它生成，禁止手编。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘，构建只做复制、删节点、改输入值与静态校验。映射与 project.json 的写法先对照 `skills/workflow-adapter/SKILL.md` 的「Runner 行为合同」（assets 何时会触发生图、单槽与多槽映射、秒与帧、能力清单取值），不要靠读 Runner 源码临时确认。`build.py` 末尾必须调用 `tools/final_format.py`——违规即构建失败；`mode=drama` 时它会连带校验 `task/drama/drama-plan.json`（见 P3）。
+按 `skills/python-script-generator/references/workflow-to-api.md` 执行。产物：`task/api-analysis.md` + 定制 `.api.json`（首段/续接/变体，落任务根目录）+ 模型清单（UNET/LoRA/CLIP/VAE）。**先看能力解析结果**：`task/capability-resolution.json` 的硬要求必须全部 `satisfied`（不能以 degraded 满足；用户明确变更目标后须重新决策与解析）；`blocked/unknown/needs_confirmation` 不得进入编译。`config generate` 会强制读取该文件：存在请求却没有 resolution、`hard_blocked` 或引擎不一致都直接失败，已选实现写入 `build-config.source.json`。**工程事实写完后先写模型方案**：按 `references/model-selection-policy.md` 为每个需要偏离默认的 Job 写 `task/model-plan.json`（`profile_id` + 硬需求 + 取舍），再跑 `python tools/model_plan.py check --plan task/model-plan.json --engine <引擎>`；`profile.base_mode` / `template_mode` 就是后面 `h3_mode` 与 Tela 模板的唯一依据。然后才用 `python scripts/h3av.py config generate <工程> --write` 生成 `task/build-config.json`（合同见 `skills/python-script-generator/references/build-config.md`；禁止复制 `examples` 或测试夹具）。`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改、禁止自造。API/project.json/execution-policy.json 全部由它生成，禁止手编。需要新增节点的定制（如续接链）由 AI 直接编辑 API 文件后落盘，构建只做复制、删节点、改输入值与静态校验。映射与 project.json 的写法先对照 `skills/workflow-adapter/SKILL.md` 的「Runner 行为合同」（assets 何时会触发生图、单槽与多槽映射、秒与帧、能力清单取值），不要靠读 Runner 源码临时确认。`build.py` 末尾必须调用 `tools/final_format.py`——违规即构建失败；`mode=drama` 时它会连带校验 `task/drama/drama-plan.json`（见 P3）。
 
 **Tela 路线（`engine: "tela"`）没有工作流可分析，本阶段只写工程事实，然后运行 `config generate`**，规则见 `skills/python-script-generator/references/tela-engine.md`：按每段的 `generation_strategy.mode` / `job.h3_mode` 选包内模板——`ref2va` → `tela-video-ref2va.json`，`i2va` → `tela-video-i2va.json`，`l2va` → `tela-video-l2va.json`，`fl2va` → `tela-video-fl2va.json`；首尾帧需求走 `fl2va`，不能套 `ref2va`。生成器从 `templates/tela/profiles.json` 读 651 帧 / 27.125 s / windowed 600 s 工程防呆上限，并把 `workflows[].source` 写成 `skillpack://templates/tela/…`（配置里不带任何机器路径）。参数差异用 `set_inputs`（例如显卡不是 RTX 50 系时把 `checkpoint` 换成 INT4、`quant` 换成 `dit=w4a8,vae-video-dec=int8`），`output.align` 写 32；这些参数由生成器或明确配置提供，不靠抄示例。不产出 `task/api-analysis.md`。
 
-**铁律**：必须全量读取工作流 JSON 再下结论（教训：只读 30 节点裁剪版误判「无续接」，完整 65 节点版有首段/续接双链）；分析结果先给用户确认再进 P3。
+**铁律**：必须全量读取工作流 JSON 再下结论（教训：只读 30 节点裁剪版误判「无续接」，完整 65 节点版有首段/续接双链）；有实质创作取舍或授权问题才向用户确认；只读分析不是另一个审批点。
 
 ## P3 锚定 → 切段 → 提示词
 
-- 按 `AGENT_START_HERE.md` 一~四章（听歌取拍点→格式审计）执行，产物落 `task/` 与 `prompts/`。
+- 按根 SKILL.md 的 design / prompts 与命中专业 Skill 执行，产物落 task/ 与 prompts/。有音频才取拍点，先整体创作后切分。
 - **开场英雄特写（可选）**：`features.opening_hero_keyframe: true` 时，先按 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md` 写清开场功能、姿态/表情、物理机位、后续动作出口；有参考图保留身份重设计镜头，无参考图先建身份锚点。生成图必须在写提示词前登记到 `reference-map`（身份 `all` / 开场姿态 `job:S01` 两条权责）；`native_keyframe` 由构建期自动接成该 Job 的 `first_frame` 并移出普通参考槽，不要再手写一份；软参考才留在 `<Picture N>`。
 - **图槽语义自检**：提示词里每句 `<Picture N> …` 必须与 reference-map 中该槽**实际文件**一致（教训：S01–S05 把清凉版图槽写成 `adds the target look: outerwear`，图与文矛盾）。Tela 的 `runtime_refs` 显式截帧也占一张 Picture，排在普通参考图之后；提交时以 `run.log` 里的 `Tela 输入：` 一行为准。
 - **短剧（drama）先过导演规划**：`novel-to-assets` 出完资产与剧情节段后，走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（v2），**写完跑 `python scripts/h3av.py check --project . --stage design`**（合同 + JSON/字段/时间码格式，PASS 才算设计阶段完成）；不需要独立评审批准，也不需要 `status=approved` 才写提示词。教训：计划手写漏了花括号，13 段提示词全部写完跑格式检查才发现——所以先写计划、先过一次门禁。P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率——一个 Job 可承载一个或多个真实镜头，`scenes[].prompt` 不写 `[Shot 2+]` 这种伪切点；装不下就拆段或推迟信息，不靠加速、缩短镜头或凭空加切点来压缩。固定机位、静默、慢节奏是合法导演方案。
