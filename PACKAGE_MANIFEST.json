@@ -1227,8 +1227,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 295223,
-      "sha256": "d2ec041915bc60bb228a95d731fce1a27d3796a440ccebc3ab075500ee99e1a1"
+      "bytes": 296045,
+      "sha256": "22d6dce57c8e5844779ad10e5b44c18510d3b96f6e38799082b2dec56628b8c8"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1937,8 +1937,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 222979,
-      "sha256": "89cdafdf8591bfda156200f09030b2b6d70339c24ee32237c153699309a96d41"
+      "bytes": 223348,
+      "sha256": "1c3999dfb3dd91bde94ce1685f994bd7bce87664ce2122db3cb169482b5f568e"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",

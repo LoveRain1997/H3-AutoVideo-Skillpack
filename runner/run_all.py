@@ -4313,8 +4313,9 @@ def render_timeline_grid(product: Path, target: Path, points, ff, probe):
     w, h = int(stream["width"]), int(stream["height"])
     if w <= 0 or h <= 0:
         raise ValueError("invalid source image dimensions")
-    scale = min(1.0, 512 / max(w, h))
-    w, h = max(2, int(w * scale) // 2 * 2), max(2, int(h * scale) // 2 * 2)
+    if len(points) > 1:
+        scale = min(1.0, 512 / max(w, h))
+        w, h = max(2, int(w * scale) // 2 * 2), max(2, int(h * scale) // 2 * 2)
     cols = min(3, math.ceil(math.sqrt(len(points))))
     rows = math.ceil(len(points) / cols)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -4327,7 +4328,8 @@ def render_timeline_grid(product: Path, target: Path, points, ff, probe):
         for i, at in enumerate(points):
             path = Path(folder) / f"{i:02d}.png"
             execute(["-ss", str(at), "-i", str(product), "-map", "0:v:0",
-                     "-frames:v", "1", "-vf", f"scale={w}:{h},setsar=1",
+                     "-frames:v", "1",
+                     *(["-vf", f"scale={w}:{h},setsar=1"] if len(points) > 1 else []),
                      "-threads", "1", "-update", "1", str(path)])
             if not path.is_file() or path.stat().st_size == 0:
                 raise ValueError(f"timeline_grid source frame unavailable at {at:g}s")
@@ -4390,27 +4392,42 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
             count += 1
     if count > 9:
         fail(f"{sid}: 运行时截图总数超过9")
-    if grids:
-        ordered = list(sc.get("ref_assets") or []) + ref_files
-        pin_values = str(sc.get("pins") or "").split(",")
-        for e in grids:
-            if e.get("file") not in ref_files:
-                fail(f"{sid}: 时间轴拼图没有实际普通参考输入槽")
-            if e.get("file") in (sc.get("first_frame"), sc.get("last_frame")):
-                fail(f"{sid}: 时间轴拼图不得绑定首尾帧")
-            if sc.get("pins") and (len(pin_values) != len(ordered)
-                    or pin_values[ordered.index(e["file"])].strip().lower() != "none"):
-                fail(f"{sid}: 时间轴拼图不得绑定原生 pins")
+    ordered = list(sc.get("ref_assets") or []) + ref_files
+    pin_values = str(sc.get("pins") or "").split(",")
+    declared_files = [e.get("file") for e in pending]
+    if len(set(declared_files)) != len(declared_files):
+        fail(f"{sid}: 运行时参考声明重复")
+    for e in pending:
+        path = e.get("file")
+        if not isinstance(path, str) or ref_files.count(path) != 1:
+            fail(f"{sid}: 运行时参考必须唯一绑定实际图片输入槽")
+        native = e.get("pin_start") is True
+        if native and ((e.get("capture") or {}).get("mode") != "end"
+                       or e.get("required") is not True or e.get("inherit_camera") is not True):
+            fail(f"{sid}: native pin_start 声明不完整")
+        if path in (sc.get("first_frame"), sc.get("last_frame")):
+            fail(f"{sid}: runtime_refs 不得直接绑定独立首尾帧槽")
+        if sc.get("pins"):
+            if len(pin_values) != len(ordered):
+                fail(f"{sid}: pins 与图片槽数不一致")
+            value = pin_values[ordered.index(path)].strip().lower()
+            if not native and value != "none":
+                fail(f"{sid}: 普通运行时参考不得绑定原生 pins")
+            if native and value != "0":
+                fail(f"{sid}: native pin_start 必须绑定第0帧")
+        elif native:
+            fail(f"{sid}: native pin_start 缺少实际 pins 绑定")
 
     ff = shutil.which("ffmpeg")
     probe = shutil.which("ffprobe")
 
     def _probe_ok(path: Path) -> bool:
-        if not probe or not path.is_file() or path.stat().st_size < 512:
-            return path.is_file() and path.stat().st_size >= 512
-        r = subprocess.run([probe, "-v", "error", "-show_entries", "stream=codec_type",
-                            "-of", "csv=p=0", str(path)], capture_output=True, text=True)
-        return r.returncode == 0 and "video" in (r.stdout or "")
+        if not ff or not path.is_file() or path.stat().st_size == 0:
+            return False
+        result = subprocess.run([ff, "-v", "error", "-xerror", "-i", str(path),
+                                 "-map", "0:v:0", "-frames:v", "1", "-f", "null", "-"],
+                                capture_output=True, text=True)
+        return result.returncode == 0
 
     out = []
     for ref in ref_files:
@@ -4448,7 +4465,7 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
             fail("时间轴拼图只能绑定普通软参考，不允许钉帧或继承机位")
         cap_dir = run_dir(run_id) / RUNTIME_REF_DIR_NAME
         # A slot, exact timestamp and source bytes form the cache identity.
-        capture_key = json.dumps({"capture": cap, "slot": match.get("asset_id"),
+        capture_key = json.dumps({"capture_version": 2, "capture": cap, "slot": match.get("asset_id"),
                                   "source_sha256": src_hash}, sort_keys=True, ensure_ascii=False)
         cache_key = __import__("hashlib").sha256(capture_key.encode("utf-8")).hexdigest()
         dst = cap_dir / f"{sid}_{src_job}_{mode}_{cache_key}.png"
@@ -4474,12 +4491,12 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
                 cmd = [ff, "-v", "error", "-y", "-sseof", "-1", "-i", str(product),
                        "-update", "1", str(tmp)]
             r = subprocess.run(cmd, capture_output=True, text=True) if cmd else None
-            if (r and r.returncode != 0) or not tmp.is_file() or tmp.stat().st_size < 512:
+            if (r and r.returncode != 0) or not _probe_ok(tmp):
                 fail(f"运行时参考帧截图失败（{sid} ← {src_job}, mode={mode}）："
                      f"{((r.stderr or '') if r else '')[-600:]}")
             os.replace(tmp, dst)
         if not _probe_ok(dst):
-            fail(f"运行时参考帧截图无效（ffprobe 不可解码）：{dst}")
+            fail(f"运行时参考帧截图无效（FFmpeg 解码失败）：{dst}")
         log(f"运行时参考帧 {sid} ← {src_job}（{mode}）：{dst.name} "
             f"（源哈希 {src_hash}，注入 {match.get('input_slot') or match.get('picture_label')}）")
         out.append(str(dst))
