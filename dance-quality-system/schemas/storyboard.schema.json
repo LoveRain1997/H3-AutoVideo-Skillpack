@@ -340,19 +340,19 @@
               "properties": {
                 "visual_problem": {
                   "type": "string",
-                  "minLength": 4
+                  "minLength": 1
                 },
                 "why_this_mode": {
                   "type": "string",
-                  "minLength": 4
+                  "minLength": 1
                 },
                 "why_keyframes": {
                   "type": "string",
-                  "minLength": 4
+                  "minLength": 1
                 },
                 "why_not_others": {
                   "type": "string",
-                  "minLength": 4
+                  "minLength": 1
                 }
               }
             }
@@ -374,7 +374,7 @@
         },
         "music_event": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 1,
           "description": "这个镜头对应的音乐事件（小节 / 拍 / 重音）。"
         },
         "motion_refs": {
@@ -388,7 +388,7 @@
         },
         "motion_detail": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 1,
           "description": "动作链在本镜内的执行细节：编号 + 逐拍的可见结果。"
         },
         "visible_action_focus": {
@@ -404,33 +404,24 @@
           "description": "shot-catalog 里的构图编号；库里没有合适组件时填 null，并在编排方案 gaps[] 登记 SHOT 缺口。"
         },
         "size": {
-          "enum": [
-            "extreme_wide",
-            "wide",
-            "full",
-            "medium",
-            "medium_close",
-            "close_up",
-            "extreme_close_up",
-            "macro",
-            "insert"
-          ],
-          "description": "景别。"
+          "type": "string",
+          "minLength": 1,
+          "description": "导演景别描述；已有标准景别为可选词表，允许复合景别及原创描述。"
         },
         "subject": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 1,
           "description": "画面主体。"
         },
         "visual_goal": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 1,
           "description": "这个镜头要让观众看到什么。"
         },
         "necessity": {
           "type": "string",
-          "minLength": 8,
-          "description": "这个镜头为什么存在：为什么此刻要看这个、为什么上一镜不能继续。只写「让画面更丰富」不算理由。由导演审片核对，脚本不判内容。"
+          "minLength": 1,
+          "description": "可选：此镜头的导演意图；表达详略交语义评审。"
         },
         "composition": {
           "type": [
@@ -476,7 +467,7 @@
             "null"
           ],
           "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
-          "description": "本镜是上一生成段某个镜头的延续（同一导演镜头被生成窗口分开）。填了就必须与那一镜的 camera 设计一致。"
+          "description": "同一导演镜头跨生成段的延续；引用真实上一镜，保持摄影机与人物状态的物理连续性，不要求摄影文字逐字相同。"
         },
         "continues_as": {
           "type": [
@@ -510,17 +501,17 @@
         },
         "start_state": {
           "type": "string",
-          "minLength": 4,
-          "description": "起幅时的人物状态。除换场类转场外，必须与上一镜的 end_state 逐字一致。"
+          "minLength": 1,
+          "description": "起幅人物状态；按实际连续性和剪辑设计承接上一镜，不要求逐字一致。"
         },
         "end_state": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 1,
           "description": "结束瞬间的人物状态。"
         },
         "handoff_point": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 1,
           "description": "交接点：下一镜从什么动作 / 视线 / 身体方向接。"
         },
         "shot_type": {
@@ -559,7 +550,7 @@
         },
         "phrase_handoff": {
           "type": "string",
-          "minLength": 4,
+          "minLength": 1,
           "description": "结束状态怎样进入下一舞句：重心、朝向、手位、视线、与搭档的接触点。"
         }
       }
@@ -622,10 +613,9 @@
     "camera": {
       "type": "object",
       "additionalProperties": false,
-      "description": "机位块：要么用五段写法（position / geometry / movement / path / end_position），要么用 trajectory 轨迹数组。编号只是速记参考，物理描述才是权威；手写机位合法。",
+      "description": "五段摄影描述或逐项轨迹。编号只是速记，实际几何/路径由导演写作；轨迹自带时间与触发，不要求重复旧单触发字段。",
       "required": [
-        "viewpoint",
-        "movement"
+        "viewpoint"
       ],
       "anyOf": [
         {
@@ -633,7 +623,8 @@
             "position",
             "geometry",
             "path",
-            "end_position"
+            "end_position",
+            "movement"
           ]
         },
         {
@@ -656,17 +647,17 @@
         },
         "position": {
           "type": "string",
-          "minLength": 8,
+          "minLength": 1,
           "description": "机位的物理位置与高度（一台真实的摄影机在哪）。五段写法必填；用 trajectory 时可省略。"
         },
         "geometry": {
           "type": "string",
-          "minLength": 8,
+          "minLength": 1,
           "description": "距离 / 光轴 / 空间关系，以及由此自然产生的画面。五段写法必填；用 trajectory 时可省略。"
         },
         "path": {
           "type": "string",
-          "minLength": 8,
+          "minLength": 1,
           "description": "运镜的物理路径；固定机位写明全程不动。五段写法必填；用 trajectory 时可省略。"
         },
         "trigger_time": {
@@ -686,7 +677,7 @@
         },
         "end_position": {
           "type": "string",
-          "minLength": 8,
+          "minLength": 1,
           "description": "画面终点。五段写法必填；用 trajectory 时由末项 end_framing 承担。"
         },
         "trajectory": {
@@ -699,7 +690,6 @@
             "required": [
               "at",
               "behavior",
-              "trigger_ref",
               "end_framing"
             ],
             "properties": {
@@ -712,18 +702,26 @@
               },
               "behavior": {
                 "type": "string",
-                "minLength": 4,
+                "minLength": 1,
                 "description": "这一段相机行为：参考编号或自然语言路径。"
               },
               "trigger_ref": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^[MH][0-9]{2,}$",
-                "description": "触发本行为的本段动作 Mxx 或静止 Hxx 编号。"
+                "description": "可选：明确引用的动作/静止 ID；非动作触发可用 at 与 trigger_note 描述。"
               },
               "end_framing": {
                 "type": "string",
-                "minLength": 4,
+                "minLength": 1,
                 "description": "这段行为结束时的取景 / 落幅。"
+              },
+              "trigger_note": {
+                "type": "string",
+                "minLength": 1,
+                "description": "可选自由描述：音乐、视线、摄影机自身运动、叙事等触发事件。"
               }
             }
           }
@@ -747,52 +745,15 @@
       "allOf": [
         {
           "if": {
-            "properties": {
-              "movement": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "movement"
-            ]
-          },
-          "then": {
-            "required": [
-              "trigger_time",
-              "trigger_ref"
-            ]
-          },
-          "else": {
-            "properties": {
-              "movement": {
-                "type": "null"
-              },
-              "path": {
-                "type": "string",
-                "minLength": 4,
-                "description": "固定机位写明全程不动/locked"
-              },
-              "trigger_time": {
-                "type": "null"
-              },
-              "trigger_ref": {
-                "type": "null"
-              }
-            }
-          }
-        },
-        {
-          "if": {
             "not": {
+              "required": [
+                "trajectory"
+              ],
               "properties": {
                 "trajectory": {
                   "minItems": 1
                 }
-              },
-              "required": [
-                "trajectory"
-              ]
+              }
             }
           },
           "then": {
@@ -800,7 +761,32 @@
               "position",
               "geometry",
               "path",
-              "end_position"
+              "end_position",
+              "movement"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "movement"
+                  ],
+                  "properties": {
+                    "movement": {
+                      "type": "null"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "trigger_time": {
+                      "type": "null"
+                    },
+                    "trigger_ref": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
             ]
           }
         }

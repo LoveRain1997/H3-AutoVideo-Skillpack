@@ -73,29 +73,18 @@ ORIGINAL = "原编号"
 ALIAS = "索引别名"
 LAYERS = ("MOTION", "CAMERA", "SHOT", "TRANSITION", "ROUTINE", "HERO")
 
-# 0 章规则 6「动作链十要素」的键名。现在是旧版展开的读取清单与改编字段枚举，
+# 旧版动作链展开的读取清单；原创改编字段不限定枚举，
 # 不再要求每条动作填满：身体机制写在 motion.description 里。
 TEN = {"state": "动作状态", "force_source": "受力来源", "entry_path": "进入路径",
        "beat_dynamics": "逐拍动力变化", "technical_peak": "技术峰值", "inertia": "惯性延续",
        "recovery_order": "回收顺序", "body_costume_physics": "身体/服装物理",
        "camera_geometry": "镜头几何", "music_trigger": "音乐触发"}
-CORE_FIELDS = ("force_source", "entry_path", "technical_peak")  # 改编时最有辨识度的三个机制要素（描述用，不是禁改清单）
-SCALAR_FIELDS = ("range", "speed", "amplitude", "direction", "facing")
-ADAPT_FIELDS = tuple(TEN) + ("state.in", "state.out") + SCALAR_FIELDS
 PERMISSIONS = ("L0", "L1", "L2")
 ROLES = ("main", "link", "floor", "hero")
 ROUTINE_ROLES = ("method", "structure_model", "discipline")
-FAMILIES = ("AIR", "TURN", "FLIP", "LINE", "ACCENT")   # G1 五大技术族（Hero 声明的取值域，不是质量判断）
-GRADES = ("A", "B", "C", "S")                          # G0 H3 实现度分级
-# G0–G5 是族标签行，不是可选项：hero-catalog 里这些编号只用来分组，不能被 hero_id 引用。
-HERO_NON_SELECTABLE = ("G0", "G1", "G2", "G3", "G4", "G5")
 # Duration contracts are engine-specific and live in tools/engine_limits.py.
-MID_ACTION_CUTS = ("TR-MATCH-ACTION", "TR-ROTATION-PHASE")  # 0 章规则 5：切在动作中必须 match-on-action
-SCENE_RESET_CUTS = ("TR-STEP-IN-SWAP", "TR-WALK-AWAY", "TR-WHITE-FLASH", "TR-FADE-IN-FRAME", "TR-FLASH-BURST")
-# E1 第 10 条 / E6 第 6 条：舞技镜头全部平视或仰拍。这是"视角 id 是否属禁用集合"的
-# 确定性检查，不是审美判断；集合只在此处维护，其他脚本必须引用这里，不得各存一份。
+# 仅为俯拍视角事实记录，不限制摄影设计。
 TOP_DOWN = ("I.7", "I.8", "I.9", "I.10")
-SIZES = ("extreme_wide", "wide", "full", "medium", "medium_close", "close_up", "extreme_close_up", "macro", "insert")
 
 ARCHIVE_ID = re.compile(r"^D\d{3}-A\d+[a-z]?$")
 HEADING = re.compile(r"^(#{1,6}) (.+?)\s*$")
@@ -631,7 +620,7 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
             entry = None
             if custom is not None:
                 custom = as_dict(custom)
-                if not filled(custom.get("name"), 2):
+                if not filled(custom.get("name")):
                     issues.append(error("CUSTOM-FORM", where, "原创动作写 custom.name（叫什么）；reason 可选，只作追溯说明"))
                 if chain:
                     issues.append(error("CUSTOM-CHAIN", where, "自创动作不得再填 chain 编号"))
@@ -665,8 +654,8 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
                     issues.append(error("SOURCE-LINE", where, f"heading_line 应为 {entry['line']}（该动链标题在库中的行号），实际 {source.get('heading_line')!r}"))
                 quote = source.get("entry_quote").strip() if isinstance(source.get("entry_quote"), str) else ""
                 found = section(lines, entry["anchor"])
-                if len(quote) < 6 or found is None or quote not in found[1]:
-                    issues.append(error("SOURCE-QUOTE", where, f"entry_quote 必须是 {chain} 条目里的逐字引句（至少 6 字）"))
+                if not quote or found is None or quote not in found[1]:
+                    issues.append(error("SOURCE-QUOTE", where, f"entry_quote 必须是 {chain} 条目里的真实非空引句"))
 
             # ---- body mechanism: written as prose, not as ten filled boxes
             # v2: `description` is the place for the mechanism (force, path, peak,
@@ -679,10 +668,10 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
                 in_text = state_text({"expansion": expansion}, "in")
                 out_text = state_text({"expansion": expansion}, "out")
                 others = [key for key in TEN if key != "state" and filled(expansion.get(key))]
-                if not (in_text and out_text and len(others) >= 2):
+                if not (in_text and out_text) and not others:
                     issues.append(error("MOTION-DESCRIPTION", where,
                                         "动作没有身体描述：写 motion.description（发力 / 路径 / 峰值 / 惯性 / 回收），"
-                                        "或保留展开度足够的 legacy expansion；不再要求十栏逐项填满"))
+                                        "或保留已有的非空 legacy 状态/动作描述；描述是否充分交导演评审"))
 
             # ---- rotation is counted in whole turns, never inferred from a title
             rot = motion.get("rotation")
@@ -702,9 +691,9 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
             for raw_adaptation in as_list(motion.get("adaptations")):
                 adaptation = as_dict(raw_adaptation)
                 field = adaptation.get("field")
-                if field not in ADAPT_FIELDS or any(not filled(adaptation.get(k)) for k in ("from", "to", "reason")):
+                if not filled(field) or any(not filled(adaptation.get(k)) for k in ("from", "to", "reason")):
                     issues.append(error("ADAPTATION-FORM", f"{where}/adaptations[]",
-                                        "每项改编必须写 field（十要素或 range/speed/amplitude/direction/facing）、from、to、reason"))
+                                        "每项改编须写非空 field、from、to、reason；不限定改编要素"))
 
             if entry is not None and motion.get("rotation") is not None:
                 ctx.rotations.append(where)
@@ -934,7 +923,8 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
             movement = camera.get("movement")
             trig_t = camera.get("trigger_time")
             trig_ref = camera.get("trigger_ref")
-            if movement is not None:
+            trajectory = [as_dict(t) for t in as_list(camera.get("trajectory"))]
+            if not trajectory and movement is not None:
                 if reg.get(movement, "camera-catalog.md") is None:
                     issues.append(note("SB-CAMERA-UNKNOWN", where, f"运镜编号 {movement!r} 不在 camera-catalog；编号只是参考，路径物理自洽与是否服务本段动作交评审"))
                 # Moving cameras state WHEN and WHAT triggered them. Presence and window are
@@ -949,10 +939,10 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
                 if not filled(trig_ref, 1):
                     issues.append(note("CAM-TRIGGER-REF", where,
                                        "移动镜头未写 trigger_ref；事实记录，触发点指向哪个动作/静止交评审核对"))
-                elif trig_ref not in motion_ids:
+                elif trig_ref not in beat_ids:
                     issues.append(error("CAM-TRIGGER-UNKNOWN", where,
-                                        f"trigger_ref {trig_ref!r} 不在本段动作编号中"))
-            else:
+                                        f"trigger_ref {trig_ref!r} 不在本段动作/静止编号中"))
+            elif not trajectory:
                 # Fixed camera: a declared null movement plus a trigger is a
                 # self-contradiction, not a style issue. The prose path is left to
                 # the prompt review: words like "orbit" cannot be judged by a list.
@@ -962,8 +952,8 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
             for lock in as_list(camera.get("locks")):
                 if reg.get(lock, "camera-catalog.md") is None:
                     issues.append(error("CAMERA-LOCK-UNKNOWN", where, f"防简化锁编号 {lock!r} 不在 camera-catalog"))
-            if shot.get("size") not in SIZES:
-                issues.append(error("SB-SIZE", where, f"size 必须是 {' / '.join(SIZES)}"))
+            if not filled(shot.get("size")):
+                issues.append(error("SB-SIZE", where, "size 缺少景别描述"))
 
             # ---- the delivery contract of every shot: presence only, no length quota
             for key, label in (("music_event", "音乐事件"), ("motion_detail", "动作链执行细节"),
@@ -979,7 +969,6 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
             for ref in refs:
                 if ref not in motion_ids:
                     issues.append(error("SB-MOTION-UNKNOWN", where, f"引用了 {sid} 里不存在的动作 {ref!r}"))
-            trajectory = [as_dict(t) for t in as_list(camera.get("trajectory"))]
             if not trajectory:
                 # 五段写法（legacy）：缺哪一段只作事实记录，交评审核对，不阻断合同。
                 for key, label in (("position", "机位物理位置与高度"), ("geometry", "距离 / 光轴 / 空间关系"),
@@ -991,12 +980,11 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
                 # 不阻断合同；不解析任何 m / mm / 度数。
                 for t_index, item in enumerate(trajectory):
                     t_where = f"{where}/camera.trajectory[{t_index}]"
-                    if not filled(item.get("behavior"), 1) or not filled(item.get("end_framing"), 1) \
-                            or not filled(item.get("trigger_ref"), 1):
-                        issues.append(note("CAM-TRAJ-FIELD", t_where, "轨迹段缺 behavior / trigger_ref / end_framing；事实记录，交评审核对"))
+                    if not filled(item.get("behavior"), 1) or not filled(item.get("end_framing"), 1):
+                        issues.append(note("CAM-TRAJ-FIELD", t_where, "轨迹段缺 behavior / end_framing；事实记录，交评审核对"))
                     t_ref = item.get("trigger_ref")
                     if isinstance(t_ref, str) and t_ref and t_ref not in beat_ids:
-                        issues.append(note("CAM-TRAJ-REF", t_where, f"trigger_ref {t_ref!r} 不在本段动作 / 静止编号中；事实记录，交评审核对"))
+                        issues.append(error("CAM-TRAJ-REF", t_where, f"显式 trigger_ref {t_ref!r} 不在本段动作 / 静止编号中"))
                     at = item.get("at")
                     if isinstance(at, (int, float)) and not start - 1e-6 <= at <= end + 1e-6:
                         issues.append(note("CAM-TRAJ-WINDOW", t_where,
@@ -1087,10 +1075,9 @@ def run_check(comp, sb, reg: Registry, lines: list[str], issues: list[dict],
               limits: engine_limits.EngineLimits | None = None,
               default_strategy: str | None = None) -> Checked:
     ctx = run_contract(comp, sb, reg, lines, issues, limits, default_strategy)
-    if ctx.beat_verified is not True and (ctx.heroes or any(len(s) > 1 for s in ctx.shots.values())):
-        level = error if ctx.status == "final" else note
-        issues.append(level("MUSIC-UNVERIFIED", "work.music",
-                            "拍点未经 onset 实测（beat_verified 不为 true），而方案里有依赖拍点的设计（Hero 音乐峰值 / 切点）：拍位是推算值，不得冒充已验证"))
+    if ctx.beat_verified is not True and ctx.bpm is not None:
+        issues.append(note("MUSIC-UNVERIFIED", "work.music",
+                           "拍点未标记为实测；不以 Hero 或切镜数量推断节拍依赖，导演按实际音乐证据审核"))
     return ctx
 
 

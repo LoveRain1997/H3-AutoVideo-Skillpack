@@ -367,8 +367,8 @@
     },
     {
       "path": "core/quality/director-sovereignty.md",
-      "bytes": 9044,
-      "sha256": "1e4617d289700f5d6f341dfe2de8f36310227b301060a51f8607200f14d02bdb"
+      "bytes": 9592,
+      "sha256": "9e05f2f1a3b8282657e5dd006448caccb84a867dfc50961efb8fffb31884f410"
     },
     {
       "path": "core/quality/director-stand.md",
@@ -627,8 +627,8 @@
     },
     {
       "path": "dance-quality-system/check_composition.py",
-      "bytes": 78132,
-      "sha256": "e94b52bf76fc2a3952cb7e5488e271fb6e35c47c4f8b4cb764d66bd14560d855"
+      "bytes": 76603,
+      "sha256": "7e3be80f98f001fd1d76e79ac3e9857d68540f20b841f6fd628c9b61697a5e6b"
     },
     {
       "path": "dance-quality-system/evaluation/compliance-gates.md",
@@ -652,13 +652,13 @@
     },
     {
       "path": "dance-quality-system/schemas/dance-composition.schema.json",
-      "bytes": 33450,
-      "sha256": "6861b5669597bed4a62f141f16b1687e8e5d239c52706c64fb9a002d0b1305a3"
+      "bytes": 33056,
+      "sha256": "c5f382d5b396c7e3faaf8462acbfc20c3b33df3fe38960ee7e2ee71c3f6278c3"
     },
     {
       "path": "dance-quality-system/schemas/storyboard.schema.json",
-      "bytes": 25427,
-      "sha256": "59c500dd1115a224ef6a9d81ce018a71c521557a5f1b5751d0bca6f0642bd508"
+      "bytes": 25246,
+      "sha256": "15d2f3d79393c936d4f719f7bf72ecb262ad12b7705a180dedf5327a72c120c3"
     },
     {
       "path": "dance-quality-system/selfcheck.py",
@@ -1292,8 +1292,8 @@
     },
     {
       "path": "schemas/creative-decisions.schema.json",
-      "bytes": 7215,
-      "sha256": "b42849e2541b18918bcc5b132db52e2fc73af64cf2f5d73143576922d26ea579"
+      "bytes": 11079,
+      "sha256": "50442b0efd7ba8d698f3d87f18e0f52dcb60a7dc4fe05622116de081a6feef9e"
     },
     {
       "path": "schemas/decision-status.schema.json",
@@ -1312,8 +1312,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 82429,
-      "sha256": "159d7a88f19a76641122a995db3af8d29dcecf274a6e945f3683cf332014984f"
+      "bytes": 82243,
+      "sha256": "b29674517ad5b58859f98ff01a79f291bdd11b3229489702d354a1fca6ddd455"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -2062,8 +2062,8 @@
     },
     {
       "path": "tests/test_entry_preparation.py",
-      "bytes": 10826,
-      "sha256": "1c370092344822ff36e4d4d2dca2087ddc4d16456e1c96f228dc3e6917ab84a6"
+      "bytes": 12570,
+      "sha256": "b482b30e5c52a0ae57f63e2cbe2ec9158344bf210520dd1b360bce9f6fb7c887"
     },
     {
       "path": "tests/test_portable_core.py",
@@ -2357,8 +2357,8 @@
     },
     {
       "path": "tools/h3_rules/craft.py",
-      "bytes": 7161,
-      "sha256": "bcde7f3eec6e6b1c6aff61585cf3f7557960bfc0c66b4c04fb3bc3d81897d6c4"
+      "bytes": 6936,
+      "sha256": "bf6d521e13174125c09dc3b001d20c7f984186cb9a93448e7b4979d588ad3d04"
     },
     {
       "path": "tools/h3_rules/drama.py",
