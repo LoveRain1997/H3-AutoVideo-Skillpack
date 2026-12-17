@@ -58,6 +58,14 @@
 - 状态机：initialized → inputs_indexed → planning → awaiting_confirmation → prompts_ready →
   execution_ready → running → completed（分支：blocked / failed / needs_review）
 
+## 中断与新会话恢复
+
+已有视频工程从 `task next P --json` 重新获取实际阶段合同。recovery_context 为只读投影，不是新产物：优先返回 creative_context 中原样 user_requirements（含原始证据）、task、participation、素材声明，再提供 manifest 历史确认及已登记决策、路线产物路径。声明与文件存在均标明未验证；真实阶段以本次重新检查的 verified/issues/action/platform 为准，不采信历史 current_stage。已运行或疑似活动任务先 status，不重启、不重做、不覆盖。
+
+用户提出新增或修订要求时，先与现有声明核对，将已确认的任务级硬要求及证据写回原有 creative_context.user_requirements（保留唯一来源、不得覆盖不相干要求）；一般偏好与导演取舍留原有适用产物。旧工程未登记要求不等于没有要求。恢复包正文有界；REQUIRES_READ 回读同一工程内的精确文件及字段，真实导演母稿和时间轴仍须读适用范围。不能访问原始上下文时如实报告，不恢复不存在的聊天记录或假造批准。历史授权、已锁定引擎和已完成审核不得被重新解释为当前执行许可；扩大范围、改动授权及实际生成遵循原有合同。
+
+不从共享输入目录或其他工程搜集“历史记忆”，不写第二份恢复台账，不自动访问私人资料层。--metadata-only 不加载恢复正文，不能代替恢复时的实际阅读。
+
 ## 共享输入纪律
 
 ComfyUI 的 `input/` 是**运行时交接目录**，不是项目存储：

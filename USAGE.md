@@ -573,7 +573,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 
 1. 检查活动任务，按实际状态停止或完成；备份旧工程、配置、成片及用户修改。升级不自动迁移或删除这些文件。
 2. 更新完整源仓库。DSH 安装按 HOST_ADAPTERS.md 核对冲突并重装，重启后用 skill-source 核对实际来源。
-3. 用 `python scripts/h3av.py task next P --json` 查实际下一步。缺少或冲突的 delivery_scope 先按用户目标协调声明。只有从未选择引擎的新工程才可首次选引擎；已有工程保持原选择。
+3. 用 `python scripts/h3av.py task next P --json` 查实际下一步。先核对 recovery_context 原样工程要求、素材职责、历史决定及实际母稿位置；required_reads 必须补读，历史记录不等于当前验证或新的授权。用户新增的已确认硬要求更新原有 creative_context.user_requirements，不另建恢复文件。缺少或冲突的 delivery_scope 先按用户目标协调声明。只有从未选择引擎的新工程才可首次选引擎；已有工程保持原选择。
 4. 旧全文回执已退役，当前来源需要重登记时执行 `python scripts/h3av.py reading open --project P --stage intake --reset`，再按阶段命令继续。重登记不是语义审核。旧 engine-lock/v1 不支持原位自动转换；无法恢复当前有效锁时另建同引擎工程，复用经过核对的创作材料。不得手填虚假确认、跳过门禁或强行改引擎。
 5. 纯设计/提示词可止于对应交付；实际执行需重新检查受影响的设计与提示词摘要、能力发现/解析/决策、平台及编译回执。旧工程复制的启动脚本、build.py、run_all.py 不可冒充当前版本；有漂移按实际检查指引备份后修复。生成前重新确认实际执行授权。旧输出不因升级自动清除。
 
