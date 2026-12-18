@@ -51,5 +51,5 @@ L4 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime
 | 剪辑已有素材 | `editing` | edit-director（规划中） | 视频检查、FFmpeg | 重写原剧本的 drama-director |
 | 动作迁移/反推 | `motion_transfer` | `video-reverse`（七铁律 + 条件触发的歧义确认） | video-segment-planner、H3 Compiler | 舞蹈 D4 类知识流程 |
 
-**宿主能力约定**（不强制多模型/多 Agent 并行）：宿主支持子 Agent 时可调用独立 Specialist / Critic；不支持时同一模型按角色重新载入受限上下文执行——**Critic 必须重新读取原始 Brief、证据与被审方案本身，不可只读导演自评**；连上下文隔离都没有时，评审只能标 `reviewer_type=self_review`，且**不得称为 independent review**、不得满足任何独立评审门。
+**宿主能力约定**（不强制多模型/多 Agent 并行）：宿主支持原生独立子 Agent 时，评审必须优先调用独立 Critic（创作 Specialist 按需）；不支持时同一模型按角色重新载入受限上下文执行——**Critic 必须重新读取原始 Brief、证据与被审方案本身，不可只读导演自评**；连上下文隔离都没有时，评审只能标 `reviewer_type=self_review`，且**不得称为 independent review**、不得满足任何独立评审门。
 
