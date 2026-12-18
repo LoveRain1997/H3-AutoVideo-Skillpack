@@ -270,6 +270,11 @@ def reading_plan(root, route, stage, scope=None):
             continue
         knowledge_paths.update(library["files"])
     navigation = knowledge_browse(route, stage, policy)
+    # The artistic method is an applicable focus source, not a gate or full-library load.
+    # Surface it in the first-screen reading plan before an open creative task is designed.
+    creative = navigation.get("creative_exploration", {})
+    if stage == "design" and route in ("dance", "drama") and creative.get("method") in knowledge_paths:
+        focus[creative["method"]] = "读取 §5A：从目标观看效果探索、比较和试演；按具体创作问题应用，不设候选配额。"
     knowledge_paths.update(source["path"] for source in policy.get("knowledge_sources_shared", [])
                            if not source.get("routes") or route in source["routes"])
     for key in ("design", "prompts"):
