@@ -106,6 +106,16 @@ ROOT = _root()
 def _env() -> dict:
     env = dict(os.environ)
     env["H3_SKILLPACK_ROOT"] = str(ROOT)
+    # Only an actual portable installation supplies these defaults.
+    if ROOT.name.lower() == "skillpack":
+        base = ROOT.parent
+        models = base / "models"
+        if models.is_dir():
+            if not any(env.get(k) for k in ("COMFYUI_MODELS_DIR", "COMFYUI_MODELS", "H3_CF_MODELS")):
+                env["COMFYUI_MODELS_DIR"] = str(models)
+            env.setdefault("TELA_MODELS", str(models))
+        if (base / "ComfyUI" / "main.py").is_file():
+            env.setdefault("COMFYUI_ROOT", str(base / "ComfyUI"))
     env.setdefault("PYTHONUTF8", "1")
     env.setdefault("PYTHONIOENCODING", "utf-8")
     return env
