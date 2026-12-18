@@ -71,7 +71,7 @@ python scripts/h3av.py check --project . --stage prompts
 
 ## 3. 评审分工
 
-脚本只查产出格式（见 §1）。剧情、人物、分镜叙事、连续性归 AI 语义评审（默认当前 AI 自审；已有独立会话可增强；`reviewer_type=self_review` 不满足独立性），维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评审只跑一轮，只提改进建议：`REVISE` 和 critical 都不阻断流程，是否采纳由用户决定。评审产物用 `review-report/v2`；没有评分就是 `UNSCORED`，不是失败，也不是通过——它只是没有分数。**这里说的是艺术评审；G1/G2/G3 提示词一致性审计不在此列，仍按 §14/导演主权文档执行，BLOCK/FIX 未解决不得构建，也不能用艺术评审替代 G1/G2/G3。**
+脚本只查产出格式（见 §1）。剧情、人物、分镜叙事、连续性归 AI 语义评审（优先使用可用的宿主原生独立子代理或独立会话；不可用或调用失败且无其他已授权独立路径才自审并记录原因；`reviewer_type=self_review` 不满足独立性），维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评审只跑一轮，只提改进建议：`REVISE` 和 critical 都不阻断流程，是否采纳由用户决定。评审产物用 `review-report/v2`；没有评分就是 `UNSCORED`，不是失败，也不是通过——它只是没有分数。**这里说的是艺术评审；G1/G2/G3 提示词一致性审计不在此列，仍按 §14/导演主权文档执行，BLOCK/FIX 未解决不得构建，也不能用艺术评审替代 G1/G2/G3。**
 
 机检与评审的分界是**能不能只从格式判定**：文件名、数量、时长、字段族、时间码、编号顺序由脚本阻断；台词是否逐字、声音字段句数、交接锚点、风格词、脸部是否可读、旁白是否真的闭口、画外空间是否可信、美术是否落地、表演与剪辑是否成立，全部只记 note，结论归独立评审。不要为了覆盖率继续加正则门禁——关键词命中不能证明一个镜头成立，关键词缺失也不能证明它不成立。
 
