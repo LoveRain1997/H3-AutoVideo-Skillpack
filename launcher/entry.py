@@ -51,9 +51,11 @@ def _candidate_roots() -> list[Path]:
         out.append(Path(env))
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
-        out += [exe_dir, exe_dir.parent, exe_dir.parent.parent, Path.cwd()]
+        for base in (exe_dir, exe_dir.parent, exe_dir.parent.parent):
+            out.extend([base, base / "skillpack"])
+        out.extend([Path.cwd(), Path.cwd() / "skillpack"])
     here = Path(__file__).resolve()
-    out += [here.parents[1], Path.cwd()]
+    out += [here.parents[1], here.parents[1] / "skillpack", Path.cwd(), Path.cwd() / "skillpack"]
     return out
 
 
@@ -78,6 +80,11 @@ def _python() -> list[str]:
         if found:
             return [found]
         raise RuntimeError(f"H3AV_PYTHON 指向的 Python 不存在：{env}")
+    if ROOT.name.lower() == "skillpack":
+        portable = ROOT.parent / "runtime" / "python"
+        for candidate in (portable / "python.exe", portable / "bin" / "python3"):
+            if candidate.is_file():
+                return [str(candidate)]
     if not getattr(sys, "frozen", False) and Path(sys.executable).is_file():
         return [sys.executable]
     for name in ("python", "python3"):
