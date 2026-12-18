@@ -27,7 +27,7 @@
 | **ComfyUI + Qwen2.1** | **默认**（默认选它） | `templates/qwen21-image/` 底料 + `tools/gen_image.py` | 默认，无需用户指定 |
 | Tela + H3-Image | **已接通并真跑过**（`image.t2i` verified；`image.i2i` unverified） | `templates/tela/image/h3-image-t2i.json`、`h3-image-i2i.json`；`templates/build.py:stage_tela_dual_engine()` 按 `image_map` 有无参考槽选模板；`runner/run_all.py --only-assets` 走 `/v1/images/*` 或 `tela render --frames 1` | 仅用户明确要求同源或指定 Tela 时 |
 
-**图片默认分辨率 = 2.0 MP**（2026-12-18 定；为让传入视频的图片物料更清晰）。这是图片生成的默认值，本文件为唯一权威：Qwen 底料 `templates/qwen21-image/qwen21-图生图-ui.json` 的 ResolutionSelector 写 `megapixels: 2`（`widgets_values` 与 `widgets_values_named` 两处同值），1:1 下推导约 1408×1408；Tela 模板 `h3-image-t2i.json` / `h3-image-i2i.json` 写死 `width/height: 1408`（2.0 MP、32 的倍数，满足 Tela 对齐）。分镜预演画幅跟随工程、分辨率仍走 Qwen 底料的 2.0 MP。这套默认值只作用于图片；**视频输出分辨率不受影响**，仍按 `output.aspect_ratio` + `megapixels` 或 `quality_profile` 推导（16 GB 卡上视频建议不超过 1.0 MP）。需要更大或更小的图时按各工具的参数覆盖，不改动默认。
+**图片默认分辨率 = 2.0 MP**（2026-12-18 定；为让传入视频的图片物料更清晰，2026-12-18 实跑验证）。这是图片生成的默认值，本文件为唯一权威：Qwen 底料 `templates/qwen21-image/qwen21-图生图-ui.json` 的 ResolutionSelector 写 `megapixels: 2`（`widgets_values` 与 `widgets_values_named` 两处同值），1:1 下经该节点 `multiple=32` 对齐实测输出 **1440×1440**（约 2.07 MP）；Tela 模板 `h3-image-t2i.json` / `h3-image-i2i.json` 写死 `width/height: 1440`（32 的倍数，满足 Tela 对齐，与 Qwen 同尺寸）。分镜预演画幅跟随工程、分辨率仍走 Qwen 底料的 2.0 MP。这套默认值只作用于图片；**视频输出分辨率不受影响**，仍按 `output.aspect_ratio` + `megapixels` 或 `quality_profile` 推导（16 GB 卡上视频建议不超过 1.0 MP）。需要更大或更小的图时按各工具的参数覆盖，不改动默认。
 
 Tela 出图的真跑记录（0.5.4，RTX 5080 16 GB）：cli 通道 `--only-assets` 一次 1.00 MP / 66.0 s（DiT 46.7 / encode 14.3 / decode 0.1），产物 1,016,541 B PNG；serve 通道 3.7 s / 0.38 MP（矩阵 A）。两条通道都**不挂 LoRA**——图片主干 `minimax_h3_image_pruned_bf16` 自带蒸馏，视频那条「6 步 lcm 必须配蒸馏 LoRA」的纪律不适用于图片。
 
