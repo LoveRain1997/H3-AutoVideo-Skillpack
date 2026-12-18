@@ -428,12 +428,12 @@
       },
       "widgets_values": [
         "1:1 (Square)",
-        1,
+        2,
         32
       ],
       "widgets_values_named": {
         "aspect_ratio": "1:1 (Square)",
-        "megapixels": 1,
+        "megapixels": 2,
         "multiple": 32
       },
       "color": "#233",
