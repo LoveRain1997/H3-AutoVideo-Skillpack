@@ -230,8 +230,8 @@
 
 ### 38. 图片与视频用了不同引擎，成片质感回不去
 - **现象**：图是一个模型出的、视频是另一个引擎跑的，动起来风格突变。
-- **根因**：`IMAGE_GEN.md` 与 `templates/tela/tela-image.json` 两套出图路径并存，没有互斥声明。
-- **对策**：按 `IMAGE_GEN.md §0` 执行；确需同源时把 `project.json.engine` 与 `engine_policy.image` 一起改成 tela 并在计划里声明，禁止静默混用。`tools/final_format.py` 已挂进 gate（`image-engine` 步骤）。
+- **根因**：出图与出视频是两条独立路线——图片默认 ComfyUI + Qwen2.1，视频可锁 Tela；不同源时质感可能对不上。这是默认行为，不是配置错误。
+- **对策**：图引擎路线以 `IMAGE_GEN.md §0` 为唯一权威——默认 Qwen2.1，只有用户明确要求「图与视频同源」时才改走 Tela + H3-Image，并在计划里声明，禁止静默混用。是否同源由用户决定，不因视频走 Tela 而自动跟随；产物侧由 `tools/final_format.py` 的 `image-engine` 步骤核对 `reference-registry.json` 每条记录的 `engine.name` 与 `sha256` 是否齐全（缺字段记 `N_IMAGE_ENGINE` 提示，不阻断），它不替你判断质感是否一致。
 
 ## 九、参数账本与连续性合同（2026-12-10 改造）
 

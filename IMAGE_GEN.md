@@ -20,16 +20,16 @@
 
 ## 0. 引擎归属（先裁决，再出图）
 
-图片有两条登记路线，**两条都已接通**；默认仍走 ComfyUI + Qwen2.1：
+**图片生成默认走 ComfyUI + Qwen2.1（图 2.1 turbo）。** 只有用户明确要求「图与视频同源」或明确指定 Tela 出图时，才改走 Tela + H3-Image；AI 不为图引擎做自动选择，视频引擎锁在 Tela 也不改变图片的默认路线。这条口径是本文件与全仓图片描述的唯一权威，其它文件只引用不复制。
 
-| 路线 | 状态 | 入口 |
-|---|---|---|
-| **ComfyUI + Qwen2.1** | **默认可跑**（默认选它） | `templates/qwen21-image/` 底料 + `tools/gen_image.py` |
-| Tela + H3-Image | **已接通并真跑过**（`image.t2i` verified） | `templates/tela/image/h3-image-t2i.json`、`h3-image-i2i.json`；`templates/build.py:stage_tela_dual_engine()` 按 `image_map` 有无参考槽选模板；`runner/run_all.py --only-assets` 走 `/v1/images/*` 或 `tela render --frames 1` |
+| 路线 | 状态 | 入口 | 何时采用 |
+|---|---|---|---|
+| **ComfyUI + Qwen2.1** | **默认**（默认选它） | `templates/qwen21-image/` 底料 + `tools/gen_image.py` | 默认，无需用户指定 |
+| Tela + H3-Image | **已接通并真跑过**（`image.t2i` verified；`image.i2i` unverified） | `templates/tela/image/h3-image-t2i.json`、`h3-image-i2i.json`；`templates/build.py:stage_tela_dual_engine()` 按 `image_map` 有无参考槽选模板；`runner/run_all.py --only-assets` 走 `/v1/images/*` 或 `tela render --frames 1` | 仅用户明确要求同源或指定 Tela 时 |
 
 Tela 出图的真跑记录（0.5.4，RTX 5080 16 GB）：cli 通道 `--only-assets` 一次 1.00 MP / 66.0 s（DiT 46.7 / encode 14.3 / decode 0.1），产物 1,016,541 B PNG；serve 通道 3.7 s / 0.38 MP（矩阵 A）。两条通道都**不挂 LoRA**——图片主干 `minimax_h3_image_pruned_bf16` 自带蒸馏，视频那条「6 步 lcm 必须配蒸馏 LoRA」的纪律不适用于图片。
 
-默认仍走 ComfyUI + Qwen2.1：Tela 出图在 16 GB 卡上 1 MP 要 66 s，Qwen2.1 更快；只有当用户明确要“图与视频同源”或已按 Tela 路线部署时才切 Tela。`image.i2i` 已接通但还没有真实工程跑过，状态保持 unverified。
+默认选 Qwen2.1 是速度考虑：Tela 出图在 16 GB 卡上 1 MP 要 66 s，Qwen2.1 更快；是否切到 H3-Image 按上面的采用条件由用户决定，不因视频引擎是 Tela 而自动跟随。
 
 视频 = Tela + H3 Ref2VA。图片与视频是两条主干（图侧 BF16 图片权重、视侧 INT8/NVFP4 视频权重），同一个 `tela serve` 能按请求切模型（矩阵 A 实测），但 16 GB 卡上切换要重载权重，批量任务仍建议分批。
 
