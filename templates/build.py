@@ -585,6 +585,10 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
                 item = {"id": jb.get("job_id") or jb.get("id"),
                         "seconds": jb.get("duration_seconds", jb.get("seconds")),
                         "shots": int(jb.get("shots", 1) or 1)}
+                item["continuity_mode"] = jb.get("continuity_mode")
+                refs = jb.get("shot_refs") or []
+                if item["shots"] == 1 and len(refs) <= 1:
+                    item["shot_id"] = refs[0] if refs else jb.get("shot_id")
                 for k in ("render_strategy", "window_plan"):
                     if jb.get(k) is not None:
                         item[k] = jb.get(k)
@@ -647,6 +651,8 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
         for k in ("render_strategy", "window_plan"):
             if it.get(k) is not None:
                 scene[k] = it.get(k)
+        if it.get("shot_id") and isinstance(it["shot_id"], str):
+            scene["shot_id"] = it["shot_id"]
         if mode == "drama" and "shots" in it:
             scene["shots"] = int(it["shots"])
         try:

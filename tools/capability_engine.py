@@ -868,7 +868,8 @@ def decision_context_view(result, args):
         job = result["job"]
         review = job["strategy_review"]
         head = {**base, "job_id": jid, "expected": job["expected"],
-                "render_advice": job.get("render_advice"),
+                "render_advice": {k: v for k, v in (job.get("render_advice") or {}).items()
+                                  if k != "prompt_windows"},
                 "required_comparisons": review["required_comparisons"],
                 "section_queries": {name: prefix + " --section " + name for name in
                                     ("model", "sampling", "conditions", "requests")},
@@ -913,7 +914,7 @@ def _render_adviser(inventory, report=None):
                 "media": {k: bool(shutil.which(k)) for k in ("ffmpeg", "ffprobe")},
                 "source": "ComfyUI platform report" if report else "unknown"}
 
-    def advice(job):
+    def render(job):
         if inventory["engine"] == "comfyui":
             binding = job["execution_conditions"]["addguide_job_binding"]
             if job["seconds"] > 15:
@@ -933,6 +934,18 @@ def _render_adviser(inventory, report=None):
             return rec
         except (ValueError, TypeError, KeyError) as exc:
             return {"action": "repair_plan", "error": str(exc)}
+
+    def advice(job):
+        review = job.get("strategy_review") or {}
+        route = review.get("director_route")
+        rec = render(job)
+        if route:
+            rec["director"] = route
+            rec["compare_continuity"] = review["required_comparisons"].get("continuity", [])
+            if inventory["engine"] == "comfyui" and route["action"] == "verify_addguide_chain" and (
+                    rec.get("strategy") == "single_pass"):
+                rec.update(action="compare_addguide_with_anchor", candidate="addguide_chain")
+        return rec
 
     return host, advice
 
@@ -956,6 +969,7 @@ def _cmd_render_plan(args):
             rec = plans[jid] = advise(job)
             if (not args.write or inventory["engine"] != "tela" or job.get("render_strategy")
                     or job.get("window_plan_request") or rec["action"] != "review_before_build"
+                    or rec.get("director", {}).get("action") in ("compare_one_job_with_anchored_jobs", "respect_cut")
                     or job.get("model_binding_errors") or job["render_input"].get("shots", 1) > 1):
                 continue
             target = cfg["scenes"].setdefault("overrides", {}).setdefault(jid, {})

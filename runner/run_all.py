@@ -2206,6 +2206,7 @@ class TelaCliClient(TelaClient):
                  window_frames=None, window_rope=None, window_overlap=None,
                  window_blend=None, expected_windows=1):
         super().__init__("http://tela.invalid", workdir, timeout_s=timeout_s, poll_s=poll_s)
+        self.device_meter = None
         self.tela_bin = str(tela_bin)
         self.models_dir = str(models_dir) if models_dir else ""
         # `tela render` 原生支持 per-Job 窗口参数；single_pass / windowed 都落到命令行。
@@ -2318,11 +2319,26 @@ class TelaCliClient(TelaClient):
             args += ["--audio", req["audio_mode"]]
         args += ["--prompt", "@" + prompt_file.as_posix(), "-o", req["out"].as_posix()]
         jid = f"{req['nid']}~cli-{req['tag']}"
-        rc, _, lines = self._run(args, timeout=self.timeout_s)
+        self.render_started = time.monotonic()
+        self.render_oom = False
+        try:
+            if self.device_meter:
+                with self.device_meter:
+                    rc, stdout, lines = self._run(args, timeout=self.timeout_s)
+            else:
+                rc, stdout, lines = self._run(args, timeout=self.timeout_s)
+        finally:
+            self.render_elapsed = time.monotonic() - self.render_started
+        if rc:
+            diagnostic = "\n".join([stdout or "", *lines]).lower()
+            self.render_oom = any(p in diagnostic for p in (
+                "out of memory", "outofmemory", "cuda_error_out_of_memory", "显存不足", "显存溢出"))
         out = req["out"]
         # cli 通道核对实际窗口数：single_pass 预期 1，windowed 预期 N。
         ok, detail, _ = tela_window_log_verdict("\n".join(lines), self.expected_windows)
-        if not ok:
+        if self.render_oom:
+            req["error"] = f"tela render 退出码 {rc}，显存不足" + tela_oom_hint("out of memory")
+        elif not ok:
             extra = ""
             if self.window_overlap:
                 extra += f" --window-overlap {self.window_overlap}"
@@ -5847,13 +5863,15 @@ def main():
                                 pr.requirements_for_graph(sg(sc), engine), "cli",
                                 cfg["engine_lock"].get("engine_version"), resource_policy)
                 history_key = rec["history_key"]
+                client.device_meter = tw.DevicePeak(host["gpu"]) if history_key else None
+                client.render_elapsed = None
                 log(f"{sid} 显存复核 {host['gpu']} / {rec['basis']} / {rec['action']}，沿用已审核窗口")
-            started = time.monotonic()
 
             def feedback(outcome):
-                if history_key and not LAST_RUN_SKIPPED:
+                if history_key and not LAST_RUN_SKIPPED and client.render_elapsed is not None:
                     try:
-                        tw.record(history_key, tela_plan, outcome, time.monotonic()-started, host["gpu"]["free_mb"])
+                        tw.record(history_key, tela_plan, outcome, client.render_elapsed,
+                                  host["gpu"]["free_mb"], client.device_meter.peak)
                     except (OSError, KeyError) as exc:
                         log(f"显存经验记录未写入 {exc}")
 
@@ -5870,9 +5888,8 @@ def main():
                         kinds=kinds, node_key="video_output", addguide=sc.get("addguide", False),
                         retry_failed=args.retry_failed,
                         run_id=run_id)
-            except RuntimeError as exc:
-                if any(x in str(exc).lower() for x in ("out of memory", "outofmemory", "显存不足 · 真实失败", "显存溢出")):
-                    feedback("oom")
+            except RuntimeError:
+                feedback("oom" if history_key and getattr(client, "render_oom", False) else "error")
                 raise
             feedback("ok")
             if monitor and not LAST_RUN_SKIPPED:

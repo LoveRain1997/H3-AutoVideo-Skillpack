@@ -614,14 +614,17 @@ def discover(root, catalog=None):
                      "ref_files": values.get("ref_files") or segment_by_id[jid].get("ref_files") or [],
                      "strategy": values.get("generation_strategy") or item.get("generation_strategy"),
                      "render_strategy": values.get("render_strategy", item.get("render_strategy")),
+                     "continuity_mode": item.get("continuity_mode"),
                      "render_input": {k: v for k, v in (actual_by_id.get(jid) or {**item, **values}).items()
                                       if k in ("video_ref", "video_refs", "ref_assets", "addguide", "shot_id", "shots")},
                      "window_plan_request": values.get("window_plan", item.get("window_plan"))}
     if not jobs or set(jobs) != set(segment_by_id):
         raise ValueError("job inventory differs from the authoritative segment plan")
-    from generation_strategy import compare_job
+    from generation_strategy import compare_job, director_routes
     for job in jobs.values():
         job["strategy_review"] = compare_job(job, candidate_models, cfg["mode"])
+    director_routes(jobs, engine, (cfg.get("execution_policy") or {}).get("tela_transport", "cli"),
+                    int(render_output.get("fps") or 24))
     return {"schema": "capability-discovery/v1", "engine": engine, "mode": cfg["mode"],
             "render_output": render_output, "has_source_video": bool(cfg.get("source_video")),
             "transport": (cfg.get("execution_policy") or {}).get("tela_transport", "cli"),
@@ -748,7 +751,8 @@ def review_errors(inventory, decisions, doc, resolved):
             elif choice == "not_applicable" and ((axis == "audio" and job.get("audio_file")) or
                                                   (axis == "references" and job.get("ref_files")) or
                                                   (axis == "lora" and lora.get("active")) or
-                                                  (axis == "continuity" and (job.get("continuity_review") or any(
+                                                  (axis == "continuity" and (job.get("continuity_review") or
+                                                      job["strategy_review"]["required_comparisons"].get("continuity") or any(
                                                       f.get("available") is True for f in
                                                       (job.get("execution_conditions") or {}).values())))):
                 errors.append(f"{jid}/{axis}: E_CAPABILITY_REQUIRED_INPUT_IGNORED")

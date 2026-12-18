@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 18511,
-      "sha256": "2bcfe36e6ed77abde011076f48fb278a6007283b4bbaa2c2dd17a21081579d0b"
+      "bytes": 18775,
+      "sha256": "d31325e5346e87340ea16530b4d19e123bbb59563cfbdda3bf8faec0066ad77c"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1067,8 +1067,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 29162,
-      "sha256": "c346b2b30eabbe0fedb2d024d79888d213a93a7c8dde37ed52ad6de7441e439b"
+      "bytes": 30823,
+      "sha256": "a4705c6a5f4576fd42aca53f4dffd20b40c4e0b25e0b3f26c60c3f2e5ddd5299"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1237,8 +1237,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 311533,
-      "sha256": "75016411cc191d764fce8760a0eeb52e082b59e283de512de6dbdf8bb513dd4b"
+      "bytes": 312432,
+      "sha256": "4c01ed0b996720568cf2326d0f04b10d7fd5e3c05f835b91f644fded160f494a"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1947,8 +1947,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 215458,
-      "sha256": "dfb3a7ac2ad2f7beca142975779921c6ff386a80e8d3e6993fab8ab21449296d"
+      "bytes": 215820,
+      "sha256": "179d28e03c02e6f9d3d76fa53c8f04feea19237afbdc71ea0932ef76d3b94e74"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2077,8 +2077,8 @@
     },
     {
       "path": "tests/test_render_resources.py",
-      "bytes": 8851,
-      "sha256": "455ace52d5ad14d31fa6321f3578c42c489ccf50dbc0d1a88577f259110b717b"
+      "bytes": 13089,
+      "sha256": "8107bc5015cb3498f22e4378393217ed1318b93bebd1dda1b4326d9686720e63"
     },
     {
       "path": "tests/test_review_coverage.py",
@@ -2167,13 +2167,13 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 63198,
-      "sha256": "9298934859edde8581d77c9a42bd03841981e0c522b4cf50ecc3e90b570d38c3"
+      "bytes": 63563,
+      "sha256": "005d4ce3aecbd3a3f9a21b8cbff46b7204d9aeaf7a2d39363d5a5d3e8bfdef69"
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 59901,
-      "sha256": "8e7f2e066fc522d5293391b63b22dac8616d7e294c5a7d3ea55ade1536f715d0"
+      "bytes": 60676,
+      "sha256": "369e873f291d286b212823ce956ebf7c91a6e8e01bc66d4bbe201f9efb6e54fa"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2347,8 +2347,8 @@
     },
     {
       "path": "tools/generation_strategy.py",
-      "bytes": 5629,
-      "sha256": "410a510ea790315644a0544b03372f7e32eeb3b7e283e12ce72f015204ebb43f"
+      "bytes": 9079,
+      "sha256": "a174d81de033f19df70b322f21c0e6a090bd5a76ed9351defb7a51ccc1dc489e"
     },
     {
       "path": "tools/h3_rules/__init__.py",
@@ -2922,8 +2922,8 @@
     },
     {
       "path": "tools/tela_window_plan.py",
-      "bytes": 16395,
-      "sha256": "d6b06e7a853fbf55d0e213f5b3aadbb05040b391da8d67be2249387e4c7f80e6"
+      "bytes": 19949,
+      "sha256": "d11c6ca26a8c3c8b5878e5526c08aad1685f7730045cef55cabdb66a5a833f3f"
     },
     {
       "path": "tools/token_ledger.py",
