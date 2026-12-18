@@ -72,3 +72,19 @@ out/
 
 # Galgame 资产状态：本地运行状态，随工程走不进仓库
 .galgame_assets_state.json
+
+# Portable product runtime: root-only; never ship local user data
+/ComfyUI/
+/Tela/
+/python_embeded/
+/ffmpeg/
+/models/
+/projects/
+/input/
+/output/
+/cache/
+/logs/
+/userdata/
+/config/local/
+/H3-AutoVideo.exe
+/.env
