@@ -16,6 +16,8 @@ import re
 import shutil
 import subprocess
 import time
+import threading
+import tempfile
 
 GRID = 17
 BASE = 5
@@ -207,6 +209,9 @@ def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",
                         f"（total={total}, frames={frames}, overlap={ov}）")
         if "||" in str(prompt or "") and any(not x.strip() for x in str(prompt).split("||")):
             errs.append("窗口 prompt 存在空块：每个 || 分隔出的窗口都必须有正文")
+        parts = [" ".join(x.split()) for x in str(prompt or "").split("||")]
+        if any(a and a == b for a, b in zip(parts, parts[1:])):
+            errs.append("相邻窗口正文完全重复，请保留重叠动作并写出新增时段")
         blocks = prompt_block_count(prompt)
         if blocks != want:
             errs.append(f"窗口 prompt blocks={blocks} 与窗口数 {want} 不一致；"
@@ -227,9 +232,17 @@ def intervals(p, fps):
     total, width = p["total_frames"], p["frames"]
     stride = width - p["overlap"]
     starts = [max(0, min(i * stride, total - width)) for i in range(p["expected_windows"])]
-    return [{"start_frame": s, "end_frame": min(total, s + width),
-             "start_s": round(s/fps, 5), "end_s": round(min(total, s+width)/fps, 5)}
-            for s in starts]
+    rows = []
+    previous = 0
+    for index, start in enumerate(starts, 1):
+        end = min(total, start + width)
+        # The shared interval can exceed the requested overlap on the final window.
+        rows.append(dict(block=index, start_frame=start, end_frame=end,
+                         start_s=round(start/fps, 5), end_s=round(end/fps, 5),
+                         repeat_frames=[start, previous], advance_frames=[previous, end],
+                         advance_start_s=round(previous/fps, 5)))
+        previous = end
+    return rows
 
 
 def probe():
@@ -260,15 +273,73 @@ def history_path(key):
     return Path(os.getenv("H3AV_HOME") or Path.home() / ".h3-autovideo") / "renders" / (key + ".json")
 
 
-def record(key, plan, outcome, elapsed, free_mb):
-    if not key or outcome not in ("ok", "oom"):
+class DevicePeak:
+    """Sample device-wide memory during the actual CLI child, never on cache hits."""
+    def __init__(self, gpu):
+        self.gpu = gpu
+        self.peak = None
+        self.stop = threading.Event()
+
+    def sample(self):
+        while not self.stop.is_set():
+            current = probe().get("gpu")
+            if current and all(current[k] == self.gpu[k] for k in ("name", "driver", "total_mb")):
+                used = current["total_mb"] - current["free_mb"]
+                self.peak = max(self.peak or 0, used)
+            self.stop.wait(2)
+
+    def __enter__(self):
+        self.worker = threading.Thread(target=self.sample, daemon=True)
+        self.worker.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.stop.set()
+        self.worker.join(timeout=5)
+
+
+def recent(key):
+    try:
+        doc = json.loads(history_path(key).read_text(encoding="utf8"))
+        if not isinstance(doc, dict):
+            return []
+        rows = doc.get("samples", [doc])
+        return [r for r in rows if isinstance(r, dict)
+                and r.get("outcome") in ("ok", "oom", "error")
+                and grid_ok(r.get("frames")) and r["frames"] <= SINGLE_PASS_MAX_FRAMES
+                and type(r.get("free_mb")) is int and r["free_mb"] >= 0
+                and all(type(r.get(k)) in (float, int) and math.isfinite(r[k]) and r[k] >= 0
+                        for k in ("timestamp", "elapsed_s"))
+                and 0 <= time.time() - r["timestamp"] < 30*86400][-20:]
+    except (OSError, TypeError, ValueError, OverflowError):
+        return []
+
+
+def record(key, plan, outcome, elapsed, free_mb, peak=None):
+    if not key or outcome not in ("ok", "oom", "error"):
         return
     path = history_path(key)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(dict(outcome=outcome, frames=plan["frames"], free_mb=free_mb,
-                                   elapsed_s=round(elapsed, 3), timestamp=time.time())), encoding="utf8")
-    tmp.replace(path)
+    rows = recent(key)[-19:]
+    rows.append(dict(outcome=outcome, frames=plan["frames"], free_mb=free_mb,
+                     elapsed_s=round(elapsed, 3), timestamp=time.time(),
+                     device_peak_mb=peak, windows=plan.get("expected_windows", 1)))
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        tmp = Path(out.name)
+        out.write(json.dumps({"samples": rows}).encode())
+    try:
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def performance(rows):
+    ok = [r for r in rows if r["outcome"] == "ok"]
+    peaks = [r["device_peak_mb"] for r in rows if type(r.get("device_peak_mb")) is int]
+    return dict(attempts=len(rows), successes=len(ok), oom=sum(r["outcome"] == "oom" for r in rows),
+                success_rate=round(len(ok)/len(rows), 3),
+                mean_success_s=round(sum(r["elapsed_s"] for r in ok)/len(ok), 3) if ok else None,
+                sampled_device_peak_mb=max(peaks, default=None))
 
 
 # Estimated free MiB per weighted megapixel, single-pass cap, window width.
@@ -303,20 +374,18 @@ def advise(host, output, scene, req, transport, version, policy):
         budget = gpu["free_mb"] / load
         _, cap, wf = next(row for row in RESOURCE_CANDIDATES if budget >= row[0])
         reason = "estimated"
-        try:
-            old = json.loads(history_path(key).read_text(encoding="utf8"))
-            if (0 <= time.time() - old["timestamp"] < 30*86400 and grid_ok(old["frames"])
-                    and old["frames"] <= SINGLE_PASS_MAX_FRAMES):
-                if old["outcome"] == "ok" and gpu["free_mb"] >= old["free_mb"]:
-                    cap = wf = old["frames"]
-                    reason, prior = "previous_success", old
-                elif old["outcome"] == "oom" and gpu["free_mb"] <= old["free_mb"]:
-                    cap = min(cap, old["frames"] - GRID)
-                    wf = min(wf, cap)
-                    reason, prior = "previous_oom", old
-        except (OSError, TypeError, ValueError, KeyError):
-            pass
-    result = dict(basis=reason, previous=prior, estimated_single_frames=cap if key else None,
+    rows = recent(key) if key else []
+    for old in reversed(rows):
+        if old["outcome"] == "oom" and gpu["free_mb"] <= old["free_mb"]:
+            cap = min(cap, old["frames"] - GRID)
+            wf = min(wf, cap)
+            reason, prior = "previous_oom", old
+            break
+        if old["outcome"] == "ok" and gpu["free_mb"] >= old["free_mb"]:
+            cap = wf = old["frames"]
+            reason, prior = "previous_success", old
+            break
+    result = dict(basis=reason, previous=prior, performance=performance(rows) if rows else None, estimated_single_frames=cap if key else None,
                   total_frames=total, transport=transport, history_key=key)
     if cap < MIN_WINDOW_FRAMES:
         return dict(result, action="review_memory")
@@ -342,6 +411,20 @@ def advise(host, output, scene, req, transport, version, policy):
     override = {"render_strategy": strategy}
     if strategy == "windowed_long_video":
         override["window_plan"] = {k: p[k] for k in ("frames", "overlap", "blend", "rope")}
-    return dict(result, scene_override=override, prompt_windows=intervals(p, fps),
-                action="review_memory" if p["frames"] > cap or (gpu and gpu["free_mb"] < 4096) else
+    # Peak is device-wide and sampled, so only use it to flag headroom risk.
+    for sample in reversed(rows):
+        peak = sample.get("device_peak_mb")
+        if sample["outcome"] == "ok" and sample["frames"] == p["frames"] and type(peak) is int:
+            growth = max(0, peak - (gpu["total_mb"] - sample["free_mb"]))
+            result["observed_growth_mb"] = growth
+            if growth >= gpu["free_mb"]:
+                result["warning"] = "当前可用显存不超过上次采样的整卡占用增量，请先复核"
+            break
+    blocks = intervals(p, fps)
+    for block in blocks:
+        block["advance_start_s"] = min(sec, block["advance_start_s"])
+        block["action_end_s"] = min(sec, block["end_s"])
+    return dict(result, scene_override=override, prompt_windows=blocks,
+                action="review_memory" if p["frames"] > cap or (gpu and (
+                    gpu["free_mb"] < 4096 or result.get("observed_growth_mb", 0) >= gpu["free_mb"])) else
                 "verify_host" if not key else "review_before_build")

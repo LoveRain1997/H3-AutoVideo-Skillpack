@@ -114,6 +114,85 @@ class Resources(unittest.TestCase):
         self.assertTrue(tw.validate_plan(sc["window_plan"], prompt="one"))
         self.assertTrue(tw.validate_plan(sc["window_plan"], prompt=sc["prompt"], transport="server"))
 
+    def test_window_clock(self):
+        rec = self.advice(9000, seconds=35)
+        blocks = rec["prompt_windows"]
+        self.assertGreater(len(blocks), 2)
+        cursor = 0
+        for row in blocks:
+            self.assertEqual(row["repeat_frames"], [row["start_frame"], cursor])
+            self.assertEqual(row["advance_frames"], [cursor, row["end_frame"]])
+            self.assertLess(row["advance_start_s"], row["action_end_s"])
+            cursor = row["end_frame"]
+        self.assertEqual(cursor, rec["total_frames"])
+        self.assertEqual(blocks[-1]["action_end_s"], 35)
+        p = tw.plan(seconds=35, frames=90)
+        self.assertTrue(tw.validate_plan(p, prompt=" || ".join(["same"] * len(blocks))))
+
+    def test_routes_and_review(self):
+        import generation_strategy as gs
+        def job(mode):
+            return dict(seconds=10, render_input={"shot_id": "X"}, continuity_mode=mode,
+                        strategy_review={"required_comparisons": {}})
+        jobs = {"A": job(None), "B": job("same_shot_continuation"),
+                "C": job("time_jump"), "D": job("reaction_shot")}
+        gs.director_routes(jobs, "comfyui", "cli", 24)
+        review = jobs["B"]["strategy_review"]
+        self.assertEqual(review["director_route"]["source_job"], "A")
+        self.assertTrue(gs.comparison_errors(review, {}))
+        axes = {"continuity": {"comparisons": {"addguide_chain":"bound", "state_anchor":"insufficient"}}}
+        self.assertFalse(gs.comparison_errors(review, axes))
+        self.assertIsNone(jobs["C"]["strategy_review"]["director_route"]["source_job"])
+        self.assertEqual(jobs["D"]["strategy_review"]["director_route"]["action"], "preserve_state_change_camera")
+        gs.director_routes(jobs, "tela", "cli", 24)
+        self.assertIn("windowed_long_video", review["required_comparisons"]["continuity"])
+
+    def test_director_source(self):
+        doc = {"scenes":[{"jobs":[{"job_id":"J", "duration_seconds":10,
+                "shot_refs":["X"], "continuity_mode":"scene_opening"}]}]}
+        (self.root/"plan.json").write_text(json.dumps(doc))
+        cfg = {"scenes":{"from":"director_plan", "file":"plan.json"}}
+        self.assertEqual(build.load_scene_sources(cfg, self.root)[0]["shot_id"], "X")
+
+    def test_history_summary(self):
+        key = self.advice(16000)["history_key"]
+        for i in range(21):
+            tw.record(key, {"frames":107}, "ok" if i%2 else "error", 12, 16000, 17000+i)
+        perf = self.advice(16000)["performance"]
+        self.assertEqual((perf["attempts"], perf["success_rate"], perf["mean_success_s"]), (20,.5,12))
+        self.assertEqual(perf["sampled_device_peak_mb"],17020)
+        self.assertNotIn("prompt",tw.history_path(key).read_text())
+
+    def test_peak_is_a_warning_only(self):
+        key = self.advice(16000)["history_key"]
+        tw.record(key, {"frames":294}, "ok", 10, 16000, 31800)
+        advice = self.advice(15400)
+        self.assertEqual(advice["observed_growth_mb"],15800)
+        self.assertEqual(advice["action"], "review_memory")
+        self.assertEqual(advice["scene_override"]["render_strategy"],"single_pass")
+
+    def test_device_meter_and_cli_oom(self):
+        import threading
+        gpu = dict(name="test", total_mb=16000, free_mb=1000, driver="1")
+        seen = threading.Event()
+        def device():
+            seen.set()
+            return {"gpu":gpu}
+        client = runner.TelaCliClient("mock", self.root, expected_windows=4)
+        client.device_meter = tw.DevicePeak(gpu)
+        req = dict(tag="T", nid="N", argv=[], refs=[], prompt="test", out=self.root/"x.mp4",
+                   audio_mode=None, audio_file=None)
+        def render(*args, **kw):
+            self.assertTrue(seen.wait(3))
+            return 1, "", ["CUDA out of memory", "exiting"]
+        with patch.object(tw, "probe", device), patch.object(client, "_run", render), \
+                patch.object(client, "_prepare", return_value=req), patch.object(client, "_log_inputs"):
+            client.submit({})
+        self.assertTrue(client.render_oom)
+        self.assertEqual(client.device_meter.peak,15000)
+        self.assertFalse(client.device_meter.worker.is_alive())
+        self.assertIn("显存不足",req["error"])
+
     def test_server_contract(self):
         self.assertFalse(cc.compute_capabilities("tela", transport="server")["capabilities"]["window_latent_carry"]["allowed"])
         self.assertNotIn("windowed_long_video", engine_lock.capability_snapshot("tela", tela_transport="server")["render_strategies"])

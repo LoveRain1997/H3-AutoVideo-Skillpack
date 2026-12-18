@@ -139,7 +139,14 @@
 1. 确定镜头、锁定引擎、准备 Job 和工作流草案后，在目标主机运行 `python scripts/h3av.py capability render-plan --project P`。只设计不执行时无需建工程。指定 `--job ID` 可查看单段。已有模型、画质和时长保持不变。CF 使用 `capability platform --project P --out REPORT` 后将 `--platform-report REPORT` 传给 `capability context`，按实际设备、节点与输出路径复核。
 2. Tela CLI 新工程在写提示词前加 `--write` 将候选写进原 `task/build-config.json` 的 scenes.overrides。已有明确策略、已审核、内存不足、设备不明、多镜 Job 都保留原设计。显存与像素档来自 tela_window_plan.py 的 RESOURCE_CANDIDATES，属于经验估计。单卡读 nvidia-smi，多卡无法确定目标时标为未知。窗口区间用左闭右开帧数，最后一窗贴齐末尾，动作以导演原时钟为准。每个窗口都覆盖重叠动作，按时段推进，不复写上一窗全文。
 3. 启用窗口或 AddGuide 时给对应 Job 添加硬请求 `video.continuity.windowed_long_video` 或 `video.continuity.addguide_chain`，重新 discover、resolve、decisions-check 和 build。CF 仅在同一长镜头跨 Job 时取紧邻前段真实尾部，核对加载器、取帧、加噪、有效采样路径。不得以单图或窗口替代跨 Job 音画状态。Tela Extend 未接入本路径。
-4. 执行前重新读取设备。实际生成成功或明确 OOM 后更新 H3AV_HOME/renders 下同条件的最近一条记录，30 天内供规划使用。记录帧数、可用显存、耗时和结果，不存提示词或素材。运行时绝不因显存波动改写已审核的参数或镜头。舞蹈母带路径只在无对白、全段有音频且清单有效时生效，帧数相符的兼容流优先复制。
+4. Tela CLI 视频在实际渲染时约每两秒采样一次整卡显存，跳过缓存命中。整卡读数含其他进程，短峰可能漏采。无可识别设备时不推测峰值。H3AV_HOME/renders 按设备、模型、分辨率、时长等条件保留最近 20 次记录，规划只读取 30 天内样本。performance 给出成功率、成功平均耗时、OOM 次数及采样峰值。当前可用显存不足以覆盖上次同窗宽成功样本的整卡增量时，先复核，禁止自动写入。记录不包含提示词和素材。运行时沿用已审核参数。舞蹈母带路径只在无对白、全段有音频且清单有效时生效，帧数相符的兼容流优先复制。
+
+### 分镜到窗口
+
+- 先看 director.boundary、source_job 与 shot_seconds。同场景相邻的同一镜头才能合并。换机位和反应镜头保留人物状态和新视角，跳时、换场及明确切镜处断开旧机位。多镜 Job 保留剪辑设计。
+- Tela 同镜头已拆段时比较保留锚点分段与合并为一次渲染。合并前复核音频区间、参考条件、台词、授权及重试成本。合并后用新时长重跑 render-plan。CF 长镜头按动作落点拆成每段至多 15 秒，首段起镜，后段对比 AddGuide 与状态锚点。候选不证明接线可用。
+- 按最新 capability context 的 required_comparisons.continuity 原样取候选 ID，在该 Job 的 continuity.comparisons 对每项写理由，包括不采用的选项。理由说明动作、机位或资源取舍。不得用 not_applicable 跳过，变更策略后重新发现并审核。
+- 一窗一块，用 `||` 分隔。repeat_frames 是需要复现的前窗尾部，按同一 Job 时钟保持人物位置、受力、表情和机位路径。advance_frames 是新增帧，仅在 advance_start_s 至 action_end_s 安排新动作。末窗贴尾会扩大重叠，网格补帧不追加剧情或歌词。审核时对照两窗重叠区，防止动作重启、重唱和镜头复位。脚本检查空块、块数和相邻全文重复，语义由导演与独立评审核对。
 
 ## 5. 情况 C：真正连续镜头与引擎窗口化
 

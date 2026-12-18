@@ -99,3 +99,68 @@ def comparison_errors(review, axes):
             if cid not in ids:
                 errors.append(f"{axis}: E_STRATEGY_COMPARISON_UNKNOWN: {cid}")
     return errors
+
+
+def director_routes(jobs, engine, transport, fps):
+    """Separate the editorial boundary from how each Job will be rendered."""
+    from tela_window_plan import frames_from_seconds, SINGLE_PASS_MAX_FRAMES, MIN_WINDOW_FRAMES
+    groups = []
+    previous = None
+    for jid, job in jobs.items():
+        inputs = job["render_input"]
+        req = (job.get("continuity_review") or {}).get("requirement") or {}
+        mode = req.get("mode") or job.get("continuity_mode")
+        shot = inputs.get("shot_id")
+        key = (job.get("scene_id"), shot) if shot and inputs.get("shots", 1) == 1 else None
+        same = key and previous == key and mode in (None, "same_shot_continuation")
+        if not same:
+            groups.append([])
+        groups[-1].append((jid, job, mode))
+        previous = key
+    for group in groups:
+        duration = sum(j["seconds"] for _, j, _ in group)
+        for index, (jid, job, mode) in enumerate(group):
+            inputs = job["render_input"]
+            multi = inputs.get("shots", 1) > 1
+            boundary = mode or ("same_shot_continuation" if index else "independent_or_cut")
+            card = dict(boundary=boundary, shot_seconds=round(duration, 5),
+                        source_job=req.get("source_job") or (group[index-1][0] if index else None))
+            compare = []
+            if multi:
+                card["action"] = "keep_authored_cuts"
+            elif mode in ("time_jump", "location_change", "hard_cut"):
+                card["action"] = "respect_cut"
+            elif mode in ("reaction_shot", "same_scene_new_angle"):
+                card["action"] = "preserve_state_change_camera"
+                card["anchor"] = (req.get("anchor") or {}).get("method")
+            elif engine == "comfyui" and duration > 15:
+                if job["seconds"] > 15:
+                    card["action"] = "split_at_action_boundaries"
+                elif index:
+                    card["action"] = "verify_addguide_chain"
+                    compare = ["addguide_chain", "state_anchor"]
+                else:
+                    card["action"] = "start_chain"
+            elif engine == "tela" and len(group) > 1:
+                card["action"] = "compare_one_job_with_anchored_jobs"
+                merged = frames_from_seconds(duration, fps)
+                if merged <= SINGLE_PASS_MAX_FRAMES:
+                    compare.append("single_pass")
+                if transport == "cli" and merged > MIN_WINDOW_FRAMES:
+                    compare.append("windowed_long_video")
+                if compare:
+                    compare.append("anchored_jobs")
+                else:
+                    card["action"] = "keep_anchored_jobs"
+            elif engine == "tela" and (job.get("window_plan_request") or
+                    job.get("render_strategy") == "windowed_long_video" or
+                    frames_from_seconds(duration, fps) > SINGLE_PASS_MAX_FRAMES):
+                card["action"] = "author_overlapping_windows" if transport == "cli" else "requires_cli"
+                if transport == "cli":
+                    compare = ["windowed_long_video", "anchored_jobs"]
+            else:
+                card["action"] = "retain_anchor" if index or mode == "same_shot_continuation" else "check_single_job"
+            review = job["strategy_review"]
+            review["director_route"] = card
+            if compare:
+                review["required_comparisons"]["continuity"] = compare
