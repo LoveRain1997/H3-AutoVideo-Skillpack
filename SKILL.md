@@ -1,7 +1,4 @@
 ---
-
-**AI 审核不可省略**：舞蹈/短剧/动作迁移实际 G1→G2 批次→G3；Galgame G10。`audit-basis` 返回待审范围与指纹，实际审核后才登记覆盖与证据。`task next` 如提示 PERFORM_SEMANTIC_REVIEW 必须真正审查、修复再复核；不得只补 PASS 或刷新哈希。Build/Runner 正式执行核对当前回执，详见 `core/quality/prompt-self-audit.md`。
-
 name: h3-autovideo-skillpack
 description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制作 Galgame 与图片预演。按用户目标交付设计、H3 提示词或可执行的 ComfyUI / Tela 工程，支持已有工程检查与恢复。
 ---
@@ -12,6 +9,10 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 工程开发、代码测试按修改范围工作。以下流程用于创作和执行。
 
 ## 首屏执行指引（先做，再按需查细节）
+
+**AI 审核不可省略**：舞蹈/短剧/动作迁移实际 G1→G2 批次→G3；Galgame G10。`audit-basis` 返回待审范围与指纹，实际审核后才登记覆盖与证据。`task next` 如提示 PERFORM_SEMANTIC_REVIEW 必须真正审查、修复再复核；不得只补 PASS 或刷新哈希。Build/Runner 正式执行核对当前回执，详见 `core/quality/prompt-self-audit.md`。
+
+- **先导演后编译**：舞蹈与短剧先从观众体验、人物特质、音乐或剧情支点发现艺术机会，按需比较真正不同的实现并推演可见效果；用 `knowledge browse` 发现未想到的专业机制与完整案例，读实际采用的原文。把选定方案落实到原有母稿，G1 质疑母稿本身，G2 查艺术表达有没有被压平，G3 查全片是否形成整体。方法见 `references/film-directing-knowledge/DIRECTING.md`；不是新增阶段、评分或候选数量门槛。
 
 - 已有工程先 inspect；创作/恢复先 `task next P --json`，直接看开头 `agent_head`：当前 action、产物、必读原文、工程恢复与可执行查询。先核对用户要求和原始素材，再按当前阶段操作。仅查看、设计或提示词不越权生成。
 - **不要只看文件前80行就宣布已读。** 输出截断时用首屏 section_queries 单独取 recovery / sources / repair / capabilities / review；原文用 `reading page --path PATH --text --max-lines 60` 并按 next_cursor 续读，保留同一 project/stage（outline 续读保留 --outline）。先读当前核心，按 focus_sources 读取当前路线直接适用条款，再按专业问题检索其他知识。来源登记不证明阅读、理解或审核。

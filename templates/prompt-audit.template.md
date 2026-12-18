@@ -16,6 +16,7 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 ### 全片设计
 
 - 审计范围：导演设计、时间轴、人物/表演/镜头/空间状态、本轮写作范围
+- 证据重读：作品命题、代表舞句/戏剧块和实际艺术取舍（适用时）
 - 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 - 证据与定位：
 - 未就绪项与处理：
@@ -23,6 +24,10 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 ## G2 — Batch Prompt Integrity
 
 ### <批次 / 段号>
+
+审核批次：{"files":{"prompts/seg01.md":"<实际本批文件SHA256>"},"basis_sha256":"<本轮实际依据SHA256>","status":"<实际批次状态>"}
+
+此行仅是结构示例，按 audit-basis 的真实待审范围与完成情况替换；只有实际复核通过才写 PASS，不能照抄待审清单。每批一行及真实审核正文。
 
 - 审计范围：
 - 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
@@ -37,5 +42,6 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 - 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 - 证据与定位：
 - 修复与 Final Recheck：
+- 全片表达：实际发展、声画/情绪回收、衔接及遗留艺术建议（适用时）
 
 > v2：不另填步骤台账。在 G1 写明实际设计母稿与写作范围；G2 按真实批次列出审过的提示词路径、具体问题、应用的原文/设计位置及修复复核；G3 对照完整当前提示词集合及整体设计，说明跨段状态、未审范围和遗留问题。未实际执行的语义审核如实写 NOT_RUN；无外部 AI 仍可由当前 AI 自审；集合哈希只绑定对象，不证明审核已执行。
