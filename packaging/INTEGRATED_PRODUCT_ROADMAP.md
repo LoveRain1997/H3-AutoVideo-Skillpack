@@ -33,3 +33,13 @@
 
 ## 当前状态
 已有便携路径、共享模型默认配置、发行构建器初稿及 Studio 桥接修改；尚未完成完整回归、manifest 同步、实际目录迁移、真实引擎测试和桌面 Agent 闭环。不得宣称完整整合包已交付。下一步 P0/P1/P2：核查分支与基线，测试便携配置，统一清单哈希算法，生成审核过的发行文件闭包，再迁移目录。
+
+## 桌面聊天台技术选型（正式约束）
+沿用 apps/studio 的 Rust + Slint 原生架构，保留 bridge.rs、editor.rs、console.rs 等已有能力。禁止引入 JavaScript/TypeScript、Node.js、React、Electron、WebView 或 Tauri Web 前端。优先复用开源原生组件，不另建 GUI 框架。
+- Slint 官方组件及示例：https://github.com/slint-ui/slint 。发行前核对锁定版本许可证；若采用 royalty-free 条款，落实 AboutSlint 或规定的公开署名。
+- A2UI Rust：https://github.com/Liangdi/a2ui （MIT，候选）：研究 Slint 原生动态交互卡片，导演确认、模型选择、关键帧确认；不默认引入整个 workspace，不允许动态 UI 绕过 CLI 门禁。
+- TigrimOSR：https://github.com/Sompote/TigrimOSR （待核查候选）：参考原生 Rust 聊天、Agent、任务及文件预览实现；许可证、维护状态、Windows 构建和可复用性未验收，不直接复制代码。
+- Tokio、reqwest、serde、rusqlite、pulldown-cmark、rfd 为候选依赖，按需引入并锁定版本；Windows Media Foundation 优先验证原生播放，FFmpeg 用于媒体处理。
+- P6 前置原型：流式聊天及取消、Markdown 安全渲染、长会话滚动、原生视频播放/暂停/定位、工具事件与用户确认。通过 Windows 11 实机验证后才批准依赖。第三方代码须记录来源、提交、许可证和修改。
+- UI 目标：左侧项目/素材/历史，中间聊天与工具卡片，右侧关键帧/视频/时间轴；现有工程编辑功能保留。Agent、chat、providers、media、tasks、storage 按职责拆分，具体文件布局随现有源码核查确定。
+- 桌面依赖只进入桌面构建，不进入标准 Skill 或 DSH 运行依赖。原有平台入口和 CLI 合同保持不变。
