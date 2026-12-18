@@ -83,7 +83,7 @@ def find_python(cwd: Path | str | None = None) -> list[str]:
         root = resolve_root()
     except RuntimeError:
         root = None
-    if root is not None and root.name.lower() == "skillpack":
+    if is_frozen() and root is not None and root.name.lower() == "skillpack":
         portable = root.parent / "runtime" / "python"
         for candidate in (portable / "python.exe", portable / "bin" / "python3"):
             if candidate.is_file():
