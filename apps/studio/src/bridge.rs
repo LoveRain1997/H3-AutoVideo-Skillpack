@@ -51,7 +51,25 @@ fn execute(args: &[&str], input: Option<Value>, json: bool) -> Result<std::proce
             None
         })
         .unwrap_or_else(|| "python.exe".into());
-    let mut child = Command::new(python)
+    let mut command = Command::new(python);
+    if dir.file_name().and_then(|n| n.to_str()).map_or(false, |n| n.eq_ignore_ascii_case("skillpack")) {
+        if let Some(base) = dir.parent() {
+            let models = base.join("models");
+            if models.is_dir() {
+                if ["COMFYUI_MODELS_DIR", "COMFYUI_MODELS", "H3_CF_MODELS"].iter().all(|k| env::var_os(k).map_or(true, |v| v.is_empty())) {
+                    command.env("COMFYUI_MODELS_DIR", &models);
+                }
+                if env::var_os("TELA_MODELS").is_none() {
+                    command.env("TELA_MODELS", &models);
+                }
+            }
+            let cf = base.join("ComfyUI");
+            if cf.join("main.py").is_file() && env::var_os("COMFYUI_ROOT").is_none() {
+                command.env("COMFYUI_ROOT", cf);
+            }
+        }
+    }
+    let mut child = command
         .current_dir(&dir)
         .env("H3_SKILLPACK_ROOT", &dir)
         .env("PYTHONUTF8", "1")
