@@ -2577,12 +2577,13 @@ def cmd_task_next(args, project: Path) -> int:
         doc["commands"]["audit_basis"] = f'{command} audit-basis --project {qproject}'
         doc["audit_basis_note"] = "当前 AI 实际审核前后核对同一输入快照；设计或提示词改变后重审，不直接刷新哈希。"
         doc["semantic_review"] = {
-            "default": "SELF_REVIEW",
-            "instruction": ("当前 AI 执行 G10，审查剧情节点、状态资产、实际 galgame.json 和提示词；在 art-review.md 登记范围与结论。" if route == "galgame" else
-                            "当前主窗口 AI 亲自读取母稿、当前提示词与审计原文，执行 G1/G2/G3，修复并复核；在 prompt-audit.md 的 G2 记录实际审核批次、证据与结论。"),
+            "default": "HOST_INDEPENDENT",
+            "instruction": ("按评审优先级执行 G10，审查剧情节点、状态资产、实际 galgame.json 和提示词；在 art-review.md 登记范围与结论。" if route == "galgame" else
+                            "主窗口亲自完成 G1，按评审优先级执行 G2/G3，读取母稿、当前提示词与审计原文，修复并复核；在 prompt-audit.md 的 G2 记录实际审核批次、证据与结论。"),
             "rules": ["core/quality/prompt-self-audit.md", "core/quality/director-sovereignty.md"],
-            "optional_independent": "仅在当前宿主已提供原生独立会话/审查能力且适用时使用；同一模型也可以。"
-                                    "没有该能力直接由当前 AI 自审，不寻找其他模型或 CLI。",
+            "host_independent": "优先调用当前宿主已提供的原生独立子代理，其次独立会话；同一模型即可，无须 reviewer-command。"
+                                "G1 仍由主窗口完成；G2/G3 或 G10 交独立审查者读取原始依据与实际产物，返回真实发现和覆盖证据，主窗口修复并安排复核。",
+            "fallback": "仅原生能力不可用或调用失败且无其他已授权独立路径时才 SELF_REVIEW；在现有回执正文记录具体原因，不寻找其他模型或 CLI。",
             "external_adapter": "仅用户明确选定并授权具体命令时使用可选 review audit；不是正常工作流的依赖。",
             "note": "不要探测、安装、登录其他 AI，或检查模型缓存、凭据与配置。"
                     "SELF_REVIEW 可完成生成前语义检查，但不等于独立评审或成片验收。"
