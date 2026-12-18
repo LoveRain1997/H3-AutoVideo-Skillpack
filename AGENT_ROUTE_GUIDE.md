@@ -114,7 +114,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
 | 合同自检（写提示词前必过） | `python scripts/h3av.py check --project <项目根> --stage design`（结构门，不判艺术） | 三态报告里 `CONTRACT_PASS` 才写提示词；缺 `dance-composition.json` / `storyboard.json`、storyboard 的 `shots` 为空时直接 BLOCKED；单镜头的艺术选择由导演与独立评审判断。ERROR 交 AI 修正后重跑，不替代创作 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | 按 `task/build-config.json` 的 `scenes.prompt_file` 落盘：dance `prompts/segNN.md`、drama `prompts/jobNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
-| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 默认当前 AI 实际自审，已有独立会话可增强复核） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 优先且必须使用可用的宿主原生独立子代理或独立会话，不可用或调用失败且无其他已授权独立路径才自审并记录原因） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
 | 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳。门禁另认 `task/reviews/receipt.json`（或 `skip.json`），prose 不是 receipt |
 | 阶段门禁（合同+格式+G1/G2/G3 回执） | `python scripts/h3av.py check --project <项目根> --stage prompts` | 工具输出直接返回（每条 ERROR 带 Path/Reason/Action）；唯一持久化记录 `task/gate-status.json`；不手写 `prompt_audit.json`。`task/prompt-audit.md` 缺失、G1/G2/G3 未完成或仍有未解决 BLOCK/FIX 时不得 PASS |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
