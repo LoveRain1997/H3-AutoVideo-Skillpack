@@ -78,7 +78,7 @@ reading verify --project P --stage design
 
 ## 质量与证据
 
-提示词写作前做 G1，逐批做 G2，最后做全片 G3。默认由当前主窗口 AI 亲自读取原文、设计、写作、审查、修复与复核，按 task next 的 semantic_review 执行。当前宿主已有原生独立审查能力时可增强复核，独立性指不同审查上下文，不指不同品牌或模型。没有独立能力就实际自审并标明 SELF_REVIEW；不得冒充独立评审。除非用户明确选定并授权外部适配器，不调用、探测、安装或登录任何其他 AI/CLI，不读其配置、模型缓存或凭据，不以外部 AI 可用性阻断普通创作。文字审核不签成片回执。按 `core/quality/prompt-self-audit.md`、`core/quality/h3-prompt-integrity.md` 与 `core/quality/director-sovereignty.md` 执行。
+提示词写作前做 G1，逐批做 G2，最后做全片 G3。主窗口亲自完成 G1、设计、写作、修复与复核；G2/G3（Galgame 为 G10）优先且必须使用当前宿主已提供的原生独立子代理或独立会话，按 task next 的 semantic_review 执行。直接调用宿主原生能力，无须 reviewer-command；同一模型即可。仅当原生能力不可用或调用失败且无其他已授权独立路径时，才实际自审并标明 SELF_REVIEW，在现有回执正文记录具体降级原因；不得冒充独立评审。除非用户明确选定并授权外部适配器，不调用、探测、安装或登录任何其他 AI/CLI，不读其配置、模型缓存或凭据，不以外部 AI 可用性阻断普通创作。文字审核不签成片回执。按 `core/quality/prompt-self-audit.md`、`core/quality/h3-prompt-integrity.md` 与 `core/quality/director-sovereignty.md` 执行。
 按 `templates/prompt-audit.template.md` 写 task/prompt-audit.md，绑定当前提示词集合摘要与应用位置。BLOCK/FIX 先修复再复核。未执行、部分完成、未验证或明确豁免，分别记录 NOT_RUN、PARTIAL、UNVERIFIED、WAIVED。
 运行 `check --project P --stage prompts`。任何阶段失败，按返回的文件与错误码修复并复查。不得以格式成功替代阶段通过。
 艺术质量由独立语义审核与用户裁决。仅凭文件存在、节点名或审查分数不能证明实际视觉效果。
