@@ -1,0 +1,158 @@
+"""Offline contracts plus real FFmpeg joins. No model downloads."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
+import tela_window_plan as tw
+import capability_decision as cd
+import continuity_capability as cc
+import engine_lock
+from runner import run_all as runner
+from templates import build
+
+POLICY = json.loads((ROOT / "templates/tela/profiles.json").read_text(encoding="utf8"))["vram_guidance"]["single_pass_policy"]
+
+
+class Resources(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        env = patch.dict(os.environ, H3AV_HOME=temp.name)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def advice(self, free, seconds=12, mp=1, transport="cli", **kwargs):
+        gpu = dict(name="mock", driver="1", total_mb=32000, free_mb=free) if free else None
+        return tw.advise({"gpu": gpu}, {"megapixels": mp}, dict(seconds=seconds, **kwargs),
+                         {"checkpoint": "fixture", "sampler": "lcm"}, transport, "fixture", POLICY)
+
+    def test_resources_and_explicit_override(self):
+        self.assertEqual(self.advice(16000)["scene_override"]["render_strategy"], "single_pass")
+        self.assertEqual(self.advice(16000, mp=2)["scene_override"]["window_plan"]["frames"], 90)
+        self.assertEqual(self.advice(9000, render_strategy="single_pass")["action"], "review_memory")
+        self.assertEqual(self.advice(None)["action"], "verify_host")
+        self.assertEqual(self.advice(9000, seconds=40, transport="server")["action"], "requires_cli")
+
+    def test_draft_to_discovery(self):
+        import capability_engine as ce
+        import contextlib
+        import io
+        (self.root/"task").mkdir()
+        path = self.root/"task/build-config.json"
+        path.write_text(json.dumps(dict(engine="tela", mode="dance", engine_lock=engine_lock.build_lock("tela"),
+            output=dict(fps=24,megapixels=1), scenes={"from":"list","list":[
+                dict(id="A", seconds=12),dict(id="B",seconds=12,render_strategy="single_pass")]})))
+        args = ["render-plan", "--project", str(self.root)]
+        host = {"gpu": dict(name="mock",driver="1",total_mb=12000,free_mb=9500)}
+        with patch.object(tw, "probe", return_value=host), contextlib.redirect_stdout(io.StringIO()) as out:
+            orig = path.read_bytes()
+            self.assertEqual(ce.main(args), 0, out.getvalue())
+            self.assertEqual(orig,path.read_bytes())
+            self.assertEqual(ce.main(args+["--write"]),0,out.getvalue())
+            data = json.loads(path.read_bytes())
+            self.assertEqual(set(data["scenes"]["overrides"]),{"A"})
+            self.assertEqual(data["scenes"]["overrides"]["A"]["window_plan"]["frames"],90)
+            first = cd.discover(self.root)
+            host["gpu"]["free_mb"] = 11000
+            self.assertEqual(ce.main(args+["--write"]),0,out.getvalue())
+            self.assertEqual(cd.digest(first),cd.digest(cd.discover(self.root)))
+
+    def test_cf_requires_bound_chain(self):
+        import capability_engine as ce
+        _, advise = ce._render_adviser({"engine": "comfyui"})
+        binding = {"available": False}
+        job = dict(seconds=16, render_input={}, execution_conditions={"addguide_job_binding": binding})
+        self.assertNotIn("strategy", advise(job))
+        job.update(seconds=11, render_strategy="addguide_chain")
+        self.assertEqual(advise(job)["action"], "repair_addguide")
+        binding["available"] = True
+        self.assertEqual(advise(job)["strategy"], "addguide_chain")
+
+    def test_ambiguous_device(self):
+        with patch.dict(os.environ, {"H3AV_DISABLE_TELA_PROBE":""}), patch.object(
+                subprocess,"check_output",return_value="0, gpu, 1, 16000, 14000\n1, other, 2, 8000, 7000"):
+            os.environ.pop("CUDA_VISIBLE_DEVICES",None)
+            self.assertIsNone(tw.probe()["gpu"])
+            os.environ["CUDA_VISIBLE_DEVICES"]="1"
+            self.assertEqual(tw.probe()["gpu"]["free_mb"],7000)
+
+    def test_history_is_local(self):
+        key = self.advice(16000)["history_key"]
+        tw.record(key, {"frames": 294}, "oom", 30, 16000)
+        self.assertEqual(self.advice(15900)["basis"], "previous_oom")
+        self.assertEqual(self.advice(15900, mp=.8)["basis"], "estimated")
+        tw.record(key, {"frames": 107}, "ok", 55, 15000)
+        self.assertEqual(self.advice(16000)["scene_override"]["window_plan"]["frames"], 107)
+        tw.history_path(key).write_text("broken")
+        self.assertEqual(self.advice(16000)["basis"], "estimated")
+
+    def test_discovery_build_and_cli(self):
+        rec = self.advice(9000)
+        windows = rec["prompt_windows"]
+        sc = dict(id="J", seconds=12, prompt=" || ".join(str(i) for i in range(len(windows))),
+                  **rec["scene_override"])
+        cfg = dict(skillpack_root=str(ROOT), output={"fps": 24})
+        graph = {"1": {"class_type": "TelaVideo", "inputs": {"sampler": "lcm"}}}
+        fact = cd._execution_conditions(graph, "tela", {}, sc, [sc], cfg, build)["windowed_job_binding"]
+        self.assertTrue(fact["available"], fact)
+        build.apply_window_plans(cfg, dict(engine="tela", scenes=[sc]), [])
+        self.assertEqual(sc["window_plan"], fact["window_plan"])
+        client = runner.TelaCliClient("mock", self.root)
+        client.set_window_plan(sc["window_plan"])
+        self.assertEqual(client.expected_windows, len(windows))
+        self.assertEqual(client.window_frames, 90)
+        self.assertEqual(windows[-1]["end_frame"], tw.frames_from_seconds(12))
+        self.assertTrue(tw.validate_plan(sc["window_plan"], prompt="one"))
+        self.assertTrue(tw.validate_plan(sc["window_plan"], prompt=sc["prompt"], transport="server"))
+
+    def test_server_contract(self):
+        self.assertFalse(cc.compute_capabilities("tela", transport="server")["capabilities"]["window_latent_carry"]["allowed"])
+        self.assertNotIn("windowed_long_video", engine_lock.capability_snapshot("tela", tela_transport="server")["render_strategies"])
+
+    def test_tail_not_loader_cap(self):
+        nodes = {"1": dict(class_type="VHS_LoadVideo", inputs={"frame_load_cap": 0}),
+                 "2": dict(class_type="GetImageRangeFromBatch", inputs={"start_index": -1, "num_frames": 22}),
+                 "3": dict(class_type="ImageAddNoise", inputs={"strength": .3})}
+        for start, count, cap, valid in [(-1,22,0,True),(0,22,0,False),(-1,5,90,False)]:
+            nodes["2"]["inputs"].update(start_index=start,num_frames=count)
+            nodes["1"]["inputs"]["frame_load_cap"] = cap
+            self.assertEqual(not runner._guide_frame_chain_errors(nodes,"job","4"), valid)
+            self.assertEqual(not build._guide_frame_chain_errors(nodes,nodes,"3","job","4"), valid)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_music(self):
+        def ff(*args):
+            return subprocess.check_output(["ffmpeg", "-v", "error", *args], cwd=self.root)
+        ff("-f","lavfi","-i","sine=frequency=400:duration=4:sample_rate=48000","song.wav")
+        ff("-f","lavfi","-i","testsrc2=s=96x64:r=24:d=1","-c:v","libx264","seg.mp4")
+        (self.root/"task").mkdir()
+        cuts = [dict(file=f"{i}.wav", start=i, end=i+1) for i in range(3)]
+        with patch.object(runner,"BASE",self.root), patch.object(runner,"LOG_FILE",self.root/"log"):
+            for end, indices in [(1,[0,1]),(1,[0,2]),(.81,[0,2])]:
+                cuts[0]["end"] = end
+                (self.root/"task/cuts_manifest.json").write_text(json.dumps(dict(meta=dict(source="song.wav"), segments=cuts)))
+                scenes = [dict(audio_file=cuts[i]["file"], seconds=cuts[i]["end"]-i) for i in indices]
+                out = self.root/"out.mp4"
+                self.assertTrue(runner.merge_music_master([self.root/"seg.mp4"]*2,out,scenes,{}))
+                self.assertEqual(runner.tela_probe_video(out)[1], round((1+end)*24))
+                audio = ff("-i","out.mp4","-map","0:a","-f","s16le","-")
+                self.assertLess(abs(len(audio)//2 - (1+end)*48000), 1024)
+                self.assertTrue(any(audio[int(end*96000)-480:int(end*96000)+480]))
+                if end == 1:
+                    def packets(name):
+                        return ff("-i",name,"-map","0:v","-c","copy","-f","framemd5","-").splitlines()
+                    self.assertEqual([x.split()[-1] for x in packets("out.mp4") if not x.startswith(b"#")],
+                                     [x.split()[-1] for x in packets("seg.mp4") if not x.startswith(b"#")]*2)
+
+
+if __name__ == "__main__":
+    unittest.main()

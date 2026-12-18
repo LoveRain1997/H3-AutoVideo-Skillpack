@@ -2,12 +2,20 @@
 """Tela Long Video 窗口规划（tela-window-plan/v1）。
 
 原则：窗口数由代码从最终帧数与窗口参数计算，AI 不手填 expected_windows。
-本模块不启动 Tela、不加载权重，只做纯算术与合同校验。
+plan 只做算术。probe 和 advise 只在规划及执行阶段调用，不加载模型。
 """
 from __future__ import annotations
 
+import csv
+import hashlib
+import json
 import math
+import os
+from pathlib import Path
 import re
+import shutil
+import subprocess
+import time
 
 GRID = 17
 BASE = 5
@@ -73,7 +81,7 @@ def plan(*, seconds: float, fps: int = 24, render_strategy: str = "",
     if strategy not in ("", "single_pass", "windowed_long_video"):
         raise ValueError(f"窗口规划不支持 render_strategy={strategy!r}")
     if not strategy:
-        strategy = "single_pass" if total <= SINGLE_PASS_MAX_FRAMES else "windowed_long_video"
+        strategy = strategy_for(total)
     if strategy == "single_pass":
         if total > SINGLE_PASS_MAX_FRAMES:
             raise ValueError(
@@ -98,6 +106,8 @@ def plan(*, seconds: float, fps: int = 24, render_strategy: str = "",
     ov = int(overlap if overlap is not None else DEFAULT_OVERLAP)
     if ov <= 0:
         raise ValueError("windowed_long_video 不允许 overlap=0：接缝必须由真实重叠处理")
+    if (wf - ov) % GRID:
+        raise ValueError("窗口步长必须为 17 的倍数，避免引擎取整导致提示词错位")
     if ov >= wf:
         raise ValueError(f"window overlap={ov} 必须小于 window frames={wf}")
     b = str(blend or ("average" if guided else DEFAULT_BLEND))
@@ -147,12 +157,16 @@ def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",
         errs.append("当前 tela serve 的 HTTP 请求级 window_* 会被忽略；"
                     "windowed_long_video 第一阶段只允许 tela_transport=cli")
     if st == "single_pass":
-        exp = int(p.get("expected_windows") or 1)
+        if "||" in prompt:
+            errs.append("single_pass 不接受多窗提示词")
+        if type(p.get("total_frames")) is int and grid_ok(p.get("frames")) and p["frames"] < p["total_frames"]:
+            errs.append("single_pass 窗口未覆盖整个 Job")
+        exp = p.get("expected_windows", 1)
         if exp != 1:
             errs.append(f"single_pass 的 expected_windows 必须为 1，实际 {exp}")
         if p.get("overlap"):
             errs.append("single_pass 不应设置 window overlap")
-        if p.get("frames") and not grid_ok(int(p["frames"])):
+        if "frames" in p and not grid_ok(p["frames"]):
             errs.append(f"single_pass window frames={p['frames']} 不符合 17j+5 网格")
         return errs
 
@@ -168,12 +182,14 @@ def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",
         errs.append("windowed_long_video 的 overlap 必须是正整数（不允许 0）")
     elif isinstance(frames, int) and ov >= frames:
         errs.append("windowed_long_video 的 overlap 必须小于 window frames")
+    elif grid_ok(frames) and (frames - ov) % GRID:
+        errs.append("窗口步长必须为 17 的倍数")
     blend = str(p.get("blend") or "")
     if blend not in BLENDS:
         errs.append(f"window blend={blend!r} 非法；只认 {' / '.join(BLENDS)}")
     if sampler:
         s = str(sampler).lower()
-        zero_history = any(x in s for x in ("euler", "heun", "dpm2", "ddim", "lcm", "unipc"))
+        zero_history = s in ("euler", "heun", "dpm2", "ddim", "lcm")
         if blend in ZERO_HISTORY_ONLY and not zero_history:
             errs.append(f"blend={blend} 只支持 0-history sampler，当前 sampler={sampler!r}")
         if blend in ALL_SAMPLER and not zero_history:
@@ -183,6 +199,8 @@ def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",
     if (type(total) is int and total > 0 and grid_ok(frames)
             and type(ov) is int and 0 < ov < frames):
         want = window_count(total, frames, ov)
+        if want < 2:
+            errs.append("windowed_long_video 必须实际生成至少两个窗口")
         got = p.get("expected_windows")
         if got != want:
             errs.append(f"expected_windows={got!r} 与计算值 {want} 不一致"
@@ -194,3 +212,136 @@ def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",
             errs.append(f"窗口 prompt blocks={blocks} 与窗口数 {want} 不一致；"
                         "必须一窗一块，禁止多写让末块重复或整段复制")
     return errs
+
+
+def strategy_for(total, declared="", request=None, capacity=SINGLE_PASS_MAX_FRAMES):
+    if declared:
+        return str(declared).strip().lower()
+    if request or total > min(capacity, SINGLE_PASS_MAX_FRAMES):
+        return "windowed_long_video"
+    return "single_pass"
+
+
+def intervals(p, fps):
+    """Frame ranges are end-exclusive. The final window is flush with the end."""
+    total, width = p["total_frames"], p["frames"]
+    stride = width - p["overlap"]
+    starts = [max(0, min(i * stride, total - width)) for i in range(p["expected_windows"])]
+    return [{"start_frame": s, "end_frame": min(total, s + width),
+             "start_s": round(s/fps, 5), "end_s": round(min(total, s+width)/fps, 5)}
+            for s in starts]
+
+
+def probe():
+    import tela_env
+    host = {"gpu": None, "ram_gib": tela_env.host_ram_gb() or None,
+            "media": {k: bool(shutil.which(k)) for k in ("ffmpeg", "ffprobe")}}
+    if os.getenv("H3AV_DISABLE_TELA_PROBE"):
+        return host
+    try:
+        data = subprocess.check_output([
+            "nvidia-smi", "--query-gpu=index,name,driver_version,memory.total,memory.free",
+            "--format=csv,noheader,nounits"], timeout=4, stderr=subprocess.DEVNULL,
+            encoding="utf-8", errors="replace")
+        rows = list(csv.reader(data.splitlines(), skipinitialspace=True))
+        visible = os.getenv("CUDA_VISIBLE_DEVICES")
+        if visible is not None:
+            rows = [r for r in rows if r and r[0] == visible.strip()]
+        if len(rows) == 1:
+            _, name, driver, total, free = rows[0]
+            if 0 <= int(free) <= int(total) and int(total) > 0:
+                host["gpu"] = dict(name=name, driver=driver, total_mb=int(total), free_mb=int(free))
+    except (OSError, ValueError, subprocess.SubprocessError, csv.Error):
+        pass
+    return host
+
+
+def history_path(key):
+    return Path(os.getenv("H3AV_HOME") or Path.home() / ".h3-autovideo") / "renders" / (key + ".json")
+
+
+def record(key, plan, outcome, elapsed, free_mb):
+    if not key or outcome not in ("ok", "oom"):
+        return
+    path = history_path(key)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(dict(outcome=outcome, frames=plan["frames"], free_mb=free_mb,
+                                   elapsed_s=round(elapsed, 3), timestamp=time.time())), encoding="utf8")
+    tmp.replace(path)
+
+
+# Estimated free MiB per weighted megapixel, single-pass cap, window width.
+RESOURCE_CANDIDATES = ((24000, 481, 141), (14000, 328, 124), (10000, 209, 107), (0, 124, 90))
+
+
+def advise(host, output, scene, req, transport, version, policy):
+    gpu = host.get("gpu")
+    fps = int(output.get("fps") or 24)
+    sec = float(scene["seconds"])
+    total = frames_from_seconds(sec, fps)
+    mp = (int(output["width"]) * int(output["height"]) / 1e6
+          if output.get("width") and output.get("height") else float(output.get("megapixels") or 0))
+    refs = len(scene.get("ref_files") or []) + len(scene.get("ref_assets") or [])
+    guided = bool(scene.get("video_ref") or scene.get("video_refs"))
+    audio = bool(scene.get("audio_file"))
+    key = None
+    prior = None
+    cap = SINGLE_PASS_MAX_FRAMES
+    wf = DEFAULT_WINDOW_FRAMES
+    reason = "unknown_resources"
+    if gpu and mp > 0 and math.isfinite(mp) and req.get("checkpoint") and transport == "cli":
+        # Heuristic candidates only. Free memory is transient and never part of the decision digest.
+        spec = [gpu["name"], gpu["driver"], gpu["total_mb"], version, req, mp,
+                output.get("aspect_ratio"), fps, total, refs, guided, audio, policy, RESOURCE_CANDIDATES]
+        key = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
+        load = max(.5, mp) * (1 + .05 * max(0, refs-1) + .15 * guided + .03 * audio)
+        if "dit=bf16" in str(req.get("quant")).lower():
+            load *= 1.5
+        if isinstance(req.get("lora"), list):
+            load *= 1 + .05 * max(0, len(req["lora"])-1)
+        budget = gpu["free_mb"] / load
+        _, cap, wf = next(row for row in RESOURCE_CANDIDATES if budget >= row[0])
+        reason = "estimated"
+        try:
+            old = json.loads(history_path(key).read_text(encoding="utf8"))
+            if (0 <= time.time() - old["timestamp"] < 30*86400 and grid_ok(old["frames"])
+                    and old["frames"] <= SINGLE_PASS_MAX_FRAMES):
+                if old["outcome"] == "ok" and gpu["free_mb"] >= old["free_mb"]:
+                    cap = wf = old["frames"]
+                    reason, prior = "previous_success", old
+                elif old["outcome"] == "oom" and gpu["free_mb"] <= old["free_mb"]:
+                    cap = min(cap, old["frames"] - GRID)
+                    wf = min(wf, cap)
+                    reason, prior = "previous_oom", old
+        except (OSError, TypeError, ValueError, KeyError):
+            pass
+    result = dict(basis=reason, previous=prior, estimated_single_frames=cap if key else None,
+                  total_frames=total, transport=transport, history_key=key)
+    if cap < MIN_WINDOW_FRAMES:
+        return dict(result, action="review_memory")
+    declared = scene.get("render_strategy")
+    request = scene.get("window_plan") or {}
+    strategy = strategy_for(total, declared, request, cap)
+    if declared and strategy == "windowed_long_video" and not request.get("frames"):
+        wf = choose_window_frames(total)  # Mirror the existing explicit build default.
+    if not key and not declared and not request and total <= SINGLE_PASS_MAX_FRAMES:
+        result["warning"] = "单窗仅为接口候选，主机容量未知"
+    if strategy == "windowed_long_video" and transport != "cli":
+        return dict(result, action="requires_cli")
+    if strategy not in ("single_pass", "windowed_long_video") or (
+            strategy == "single_pass" and total > SINGLE_PASS_MAX_FRAMES):
+        return dict(result, action="review_strategy")
+    sampler = str(req.get("sampler") or "").lower()
+    p = plan(seconds=sec, fps=fps, render_strategy=strategy, guided=guided,
+                frames=request.get("frames", wf), overlap=request.get("overlap"),
+                rope=request.get("rope"), blend=request.get("blend") or
+                (None if sampler in ("lcm", "euler", "heun", "ddim", "dpm2") else "pin"))
+    if strategy == "windowed_long_video" and p["expected_windows"] < 2:
+        return dict(result, action="review_strategy")
+    override = {"render_strategy": strategy}
+    if strategy == "windowed_long_video":
+        override["window_plan"] = {k: p[k] for k in ("frames", "overlap", "blend", "rope")}
+    return dict(result, scene_override=override, prompt_windows=intervals(p, fps),
+                action="review_memory" if p["frames"] > cap or (gpu and gpu["free_mb"] < 4096) else
+                "verify_host" if not key else "review_before_build")

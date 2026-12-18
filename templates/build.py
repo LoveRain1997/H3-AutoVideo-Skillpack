@@ -858,10 +858,8 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
             sc["render_strategy"] = strategy
             notes.append(f"段 {sid}: multi_shot 只是多镜分别渲染再拼接，不是一镜到底窗口化")
             continue
-        if not strategy:
-            strategy = "single_pass" if tw.frames_from_seconds(sec, fps) <= tw.SINGLE_PASS_MAX_FRAMES \
-                else "windowed_long_video"
         wp = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
+        strategy = tw.strategy_for(tw.frames_from_seconds(sec, fps), strategy, wp)
         if strategy == "single_pass" and wp:
             errs.append(f"段 {sid}: single_pass 不应带 window_plan；要分窗请显式 windowed_long_video")
         try:
@@ -1027,10 +1025,11 @@ def _guide_frame_chain_errors(graph: dict, nodes: dict[str, dict], image_link: s
             nf = _int_literal(ins.get("num_frames"))
             if nf is not None:
                 frames = max(frames, nf)
+            if _int_literal(ins.get("start_index")) != -1:
+                errs.append(f"{label}: AddGuide#{aid} 必须取源段尾部 start_index=-1")
         elif "VHS_LoadVideo" in ct:
-            cap = _int_literal(ins.get("frame_load_cap"))
-            if cap is not None:
-                frames = max(frames, cap)
+            if any(_int_literal(ins.get(k, 0)) != 0 for k in ("frame_load_cap", "skip_first_frames")):
+                errs.append(f"{label}: AddGuide#{aid} 必须加载完整源段后取尾")
     if frames < GUIDE_SEQ_MIN_FRAMES:
         got = f"取到 {frames} 帧" if frames else "没有可判定的帧数"
         errs.append(
@@ -3700,7 +3699,8 @@ def main() -> int:
         t_inputs = ((wf_graph.get("1") or {}).get("inputs") or {}) if engine_name == "tela" else None
         contract = cont.compute_capabilities(engine_name, graph=wf_graph,
                                             template_inputs=t_inputs,
-                                            workflow_label=wf_name or None)
+                                            workflow_label=wf_name or None,
+                                            transport=(cfg.get("execution_policy") or {}).get("tela_transport", "cli"))
         requested = list((cfg.get("continuity") or {}).get("request") or [])
         notices = cont.check_request(requested, contract)
         contract["notices"] = notices

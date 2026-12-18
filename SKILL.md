@@ -87,6 +87,8 @@ reading verify --project P --stage design
 
 ## 执行权限和能力选择
 
+确定镜头意图和草案工作流后、写视频提示词前，运行 `python scripts/h3av.py capability render-plan --project P`。Tela CLI 新草案用同命令加 `--write` 填充未指定的单镜头策略，按返回的 prompt_windows 逐窗编写动作和机位，共享区保持同一动作阶段。已有决定、硬切、多镜头、设备未知或缺少执行证据时先核对逐 Job 的 render_advice。CF 用 capability platform 的实际设备和接线证据。详见 [主机与窗口规划](references/generation-continuity-policy.md#主机与窗口规划)。
+
 首次在 16GB Blackwell 上评估 Tela 画质时，先复用已有样片，按 `references/generation-strategy-guide.md` 的首次画质探测运行 `quality-probe --project P`。探测与授权生成分开，普通任务不强制跑样。
 
 1. **先设计，再选择能力。** 未知 ID 用 `capability list`、`capability list --id ID` 查真实定义、实现和依赖。设计阶段按 `references/generation-continuity-policy.md` 及 `LORA_DECISION.md` 决定状态承接与 LoRA；非彻底硬切先设计世界状态承接，再判断是否需要时间轴软参考；不要机械尾帧链，换机位不重置身体状态。普通 Ref2VA 软参考、原生首尾帧、时间码 pins、CF AddGuide 和 Tela 窗口化不可互相冒充；单窗足够不自动窗口化。音频条件不等于后期混音。LoRA 查同名资料、明确授权后才采用，不扫描无关权重。

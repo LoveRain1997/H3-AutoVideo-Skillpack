@@ -86,7 +86,7 @@ def _scene_values(cfg, item, idx, items, build):
     values = {"video_workflow": cfg.get("video_workflow")}
     errors = []
     for block in blocks:
-        for key in ("video_workflow", "video_map", "ref_files", "audio_file", "generation_strategy", "render_strategy", "window_plan"):
+        for key in ("video_workflow", "video_map", "ref_files", "ref_assets", "audio_file", "video_ref", "video_refs", "addguide", "shot_id", "shots", "generation_strategy", "render_strategy", "window_plan"):
             if key in block:
                 values[key] = build.resolve(block[key], variables, jid, errors)
     if errors or not isinstance(values["video_workflow"], str) or not values["video_workflow"]:
@@ -332,9 +332,8 @@ def _execution_conditions(graph, engine, vm, scene, scenes, cfg, build, *, compi
             resolved_output = output if output is not None else build.resolve_output(
                 cfg.get("output") or {}, cfg.get("capabilities") or {})
             fps = int(resolved_output.get("fps") or 24)
-            st = scene.get("render_strategy") or (
-                "single_pass" if tw.frames_from_seconds(scene["seconds"], fps) <= tw.SINGLE_PASS_MAX_FRAMES
-                else "windowed_long_video")
+            st = tw.strategy_for(tw.frames_from_seconds(scene["seconds"], fps),
+                                 scene.get("render_strategy"), scene.get("window_plan"))
             if st == "windowed_long_video":
                 sc = copy.deepcopy(scene)
                 if not compiled:
@@ -526,6 +525,7 @@ def discover(root, catalog=None):
                   for name, graph in graphs.items()}
     segment_by_id = {s["id"]: s for s in segments}
     jobs = {}
+    render_output = build.resolve_output(cfg.get("output") or {}, cfg.get("capabilities") or {})
     scene_values = [_scene_values(cfg, item, idx, items, build) for idx, item in enumerate(items, 1)]
     native_modes = bool(model_res) or any((v.get("generation_strategy") or item.get("generation_strategy") or {}).get("mode")
                                             for item, v in zip(items, scene_values))
@@ -614,6 +614,8 @@ def discover(root, catalog=None):
                      "ref_files": values.get("ref_files") or segment_by_id[jid].get("ref_files") or [],
                      "strategy": values.get("generation_strategy") or item.get("generation_strategy"),
                      "render_strategy": values.get("render_strategy", item.get("render_strategy")),
+                     "render_input": {k: v for k, v in (actual_by_id.get(jid) or {**item, **values}).items()
+                                      if k in ("video_ref", "video_refs", "ref_assets", "addguide", "shot_id", "shots")},
                      "window_plan_request": values.get("window_plan", item.get("window_plan"))}
     if not jobs or set(jobs) != set(segment_by_id):
         raise ValueError("job inventory differs from the authoritative segment plan")
@@ -621,6 +623,9 @@ def discover(root, catalog=None):
     for job in jobs.values():
         job["strategy_review"] = compare_job(job, candidate_models, cfg["mode"])
     return {"schema": "capability-discovery/v1", "engine": engine, "mode": cfg["mode"],
+            "render_output": render_output, "has_source_video": bool(cfg.get("source_video")),
+            "transport": (cfg.get("execution_policy") or {}).get("tela_transport", "cli"),
+            "engine_version": (cfg.get("engine_lock") or {}).get("engine_version"),
             "source": source, "catalog_sha256": digest(catalog), "model_catalog_sha256": digest(model_cat),
             "strategy_knowledge_sha256": file_hash(REPO / "references/generation-strategy-guide.md"),
             "request_sha256": file_hash(root / REQUEST), "model_plan_sha256": file_hash(root / "task/model-plan.json"),
@@ -699,6 +704,11 @@ def review_errors(inventory, decisions, doc, resolved):
                 errors.append(f"E_CAPABILITY_PREFERRED_UNREVIEWED: {req['request_id']}")
     for jid, job in jobs.items():
         required = {"model.route_selection", "execution.video_generation"}
+        for binding, capability in (("addguide_job_binding", "video.continuity.addguide_chain"),
+                                    ("windowed_job_binding", "video.continuity.windowed_long_video")):
+            if (job.get("execution_conditions") or {}).get(binding, {}).get("available") is True:
+                if capability not in coverage[jid]:
+                    errors.append(f"{jid}: E_CONTINUITY_REQUEST_MISSING: {capability}")
         lora = job.get("lora_review") or {}
         errors.extend(f"{jid}: {e}" for e in lora.get("authorization_errors") or [])
         if lora.get("state") != "observed" and not lora.get("authorization_errors"):
@@ -928,6 +938,10 @@ def check_compiled(root, project, graphs, writes):
                     errors.append(f"{jid}: E_CAPABILITY_COMPILED_MODEL_ROUTE_CHANGED")
             execution_conditions = _execution_conditions(graph, engine, vm, sc, list(scenes.values()),
                                                          cfg, build, compiled=True, output=project.get("output") or {})
+            for flag, binding in (("windowed_long_video", "windowed_job_binding"),
+                                  ("addguide_chain", "addguide_job_binding")):
+                if sc.get("render_strategy") == flag and execution_conditions[binding]["available"] is not True:
+                    errors.append(f"{jid}: {binding}: {execution_conditions[binding]['reason']}")
             seam = expected.get("continuity_review")
             if seam:
                 import drama_state as ds
@@ -956,7 +970,7 @@ def check_compiled(root, project, graphs, writes):
 def _policy_hash():
     paths = ("tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
-            "tools/tela_window_plan.py", "tools/lora_decision.py",
+            "tools/tela_window_plan.py", "tools/lora_decision.py", "templates/tela/profiles.json",
             "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",
              "core/abstraction/capability-catalog.json", "references/model-profiles/catalog.json")
     return digest({p: file_hash(REPO / p) for p in paths})
