@@ -76,15 +76,8 @@ out/
 # Portable product runtime: root-only; never ship local user data
 /ComfyUI/
 /Tela/
-/python_embeded/
-/ffmpeg/
 /models/
 /projects/
-/input/
-/output/
-/cache/
-/logs/
-/userdata/
-/config/local/
+/runtime/
 /H3-AutoVideo.exe
 /.env
