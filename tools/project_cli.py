@@ -2367,7 +2367,9 @@ def _emit_task_next(args, doc, lines):
         "current_sources": [x["path"] for x in doc.get("materials", [])],
         "focus_sources": [x["path"] for x in doc.get("focus_sources", [])],
         "incomplete_sources": context.get("incomplete_sources", []),
-        "commands": {k: commands[k] for k in ("reading_open", "reading_plan", "check", "recheck")
+        "creative_exploration": ((doc.get("knowledge_navigation") or {}).get("creative_exploration")
+                                 if doc.get("stage") == "design" else None),
+        "commands": {k: commands[k] for k in ("reading_open", "reading_plan", "knowledge_browse", "check", "recheck")
                      if k in commands},
         "section_queries": section_queries,
         "read_source": commands.get("read_source"),

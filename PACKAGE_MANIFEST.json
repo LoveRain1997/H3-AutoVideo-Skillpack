@@ -2817,8 +2817,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 157152,
-      "sha256": "daea42679dbf12b5ceb7651b54eb489a29e49eedce92f720633fb11d3d402497"
+      "bytes": 157350,
+      "sha256": "90a5f7c0a04ccc8e266634cac35b2a1546fb30b05e9375077a9b1911c250791d"
     },
     {
       "path": "tools/project_workspace.py",
@@ -2832,8 +2832,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 28750,
-      "sha256": "ff736fe602d9fbce63d85131fe7f30d149079e117ab7f6d7b09ddcafe14e3c0d"
+      "bytes": 29246,
+      "sha256": "46cab16262256335cc166cbf4b62d03dac868dfec535987db396df0a270bf9dc"
     },
     {
       "path": "tools/review_coverage.py",
