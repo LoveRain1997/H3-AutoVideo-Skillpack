@@ -61,6 +61,7 @@ TELA_SLOT = {
     "sampler.steps": "steps",
     "sampler.cfg": "cfg",
     "sampler.shift": "shift",
+    "sampler.knots": "knots",
     "audio.mode": "audio",
     "video.crf": "crf",
     "video.pix_fmt": "pix_fmt",
@@ -152,7 +153,7 @@ def expand_layer(layer: dict, source: str) -> dict:
             # sampler.name / sampler.steps / sampler.cfg / sampler.shift。
             # 不展开就会把整个 sampler 当成一个无映射对象，Job 采样参数静默失效。
             for sk, sv in raw.items():
-                if sk not in ("sampler", "name", "steps", "cfg", "shift"):
+                if sk not in ("sampler", "name", "steps", "cfg", "shift", "knots", "spark"):
                     continue
                 val, mapping, note = _value_and_meta(sv)
                 pid = "sampler.name" if sk in ("sampler", "name") else f"sampler.{sk}"

@@ -25,6 +25,9 @@ REPO = Path(__file__).resolve().parents[1]
 RECEIPT_REL = "task/reviews/receipt.json"
 SKIP_REL = "task/reviews/skip.json"
 REQUEST_REL = "task/review-request.md"
+REPORT_REL = "task/art-review.md"
+AUDIT_REQUEST_REL = "task/reviews/prompt-audit-request.json"
+AUDIT_ADVICE_REL = "task/reviews/prompt-audit-advice.md"
 REVIEW_SCHEMA = "review-receipt/v1"
 SKIP_SCHEMA = "review-skip/v1"
 REVIEW_SCHEMA_PATH = REPO / "schemas" / "review-receipt.schema.json"
@@ -102,6 +105,59 @@ def artifact_id(rel: str) -> str:
     return f"{stem or 'artifact'}-{digest}"
 
 
+def prepare_review(root: str | Path, route: str, *, refresh: bool = False) -> dict:
+    """Prepare, never dispatch or attest to a real independent session."""
+    root = Path(root).resolve()
+    if not root.is_dir():
+        raise ValueError("project directory is missing")
+    sys.path.insert(0, str(REPO / "dance-quality-system"))
+    import build_review_request as pack
+    if route not in pack.contract.ROUTE_INPUTS:
+        raise ValueError(f"unsupported review route: {route}")
+    target = root / REQUEST_REL
+    try:
+        if target.exists() and not refresh:
+            request = target.read_text(encoding="utf-8-sig")
+            paths = pack.validate_packet(root, request)
+            if not request.startswith(f"# 艺术与合理性审核投喂包 · {route} ·"):
+                raise ValueError("existing packet has another route")
+        else:
+            request = pack.compose(root, route)
+            paths = pack.validate_packet(root, request)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(request, encoding="utf-8")
+    except (OSError, ValueError, pack.contract.ReviewInputError) as exc:
+        raise ValueError(f"review preparation failed: {exc}; refresh stale packet explicitly") from exc
+    state = inspect_review_state(root)
+    digest, err = _artifact_hash(root, REQUEST_REL)
+    if err:
+        raise ValueError(err)
+    return {"state": state["state"], "request": REQUEST_REL,
+            "request_sha256": digest, "artifacts": paths, "response": REPORT_REL,
+            "dispatch": "not_dispatched", "independence": "not_authenticated",
+            "next": "Use a genuinely separate reviewer context if available; pass the complete packet "
+                    "without director history. Save its actual response and record the real reviewer id. "
+                    "If unavailable keep PENDING. Never simulate a reviewer or user skip."}
+
+
+def _packet_evidence(root: Path, request_rel: str) -> tuple[list[str], str]:
+    if _norm_rel(request_rel) != REQUEST_REL:
+        raise ValueError("review request must be task/review-request.md")
+    sys.path.insert(0, str(REPO / "dance-quality-system"))
+    import build_review_request as pack
+    req = ccr.safe_read(root, REQUEST_REL)
+    report = ccr.safe_read(root, REPORT_REL)
+    if not req.get("ok"):
+        raise ValueError("review request unreadable")
+    if not report.get("ok") or not report["data"].decode("utf-8-sig").strip():
+        raise ValueError("task/art-review.md is missing or empty")
+    try:
+        paths = pack.validate_packet(root, req["data"].decode("utf-8-sig"))
+    except (OSError, ValueError, pack.contract.ReviewInputError) as exc:
+        raise ValueError(str(exc)) from exc
+    return paths, _sha(report["data"])
+
+
 def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
     """Return PENDING/REVIEWED plus explicit errors for an invalid receipt."""
     root = Path(root).resolve()
@@ -119,6 +175,12 @@ def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
         return _pending([_error(INVALID_REVIEW, f"review request unreadable: {err}")])
     if request_hash != doc.get("review_request_sha256"):
         return _pending([_error(INVALID_REVIEW, "review request hash no longer matches")])
+    try:
+        expected_paths, report_hash = _packet_evidence(root, request_rel)
+    except (OSError, ValueError) as exc:
+        return _pending([_error(INVALID_REVIEW, str(exc))])
+    if report_hash != doc.get("art_review_sha256"):
+        return _pending([_error(INVALID_REVIEW, "art-review.md missing from receipt or changed")])
     reviewer = doc.get("reviewer")
     reviewed_at = doc.get("reviewed_at")
     if not _valid_text(reviewer) or not _valid_text(reviewed_at):
@@ -147,6 +209,8 @@ def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
         if actual != row.get("artifact_sha256"):
             return _pending([_error(INVALID_REVIEW, f"reviewed artifact changed: {rel}")])
         reviewed.append({"artifact_id": aid, "artifact_sha256": actual})
+    if paths != set(expected_paths):
+        return _pending([_error(INVALID_REVIEW, "reviewed artifacts differ from current complete Job prompt set")])
     receipt_hash, err = _artifact_hash(root, receipt_rel)
     if err:
         return _pending([_error(INVALID_REVIEW, f"receipt unreadable: {err}")])
@@ -222,13 +286,21 @@ def read_review_state(root: str | Path) -> dict:
 
 
 def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
+                  expected_request_sha256: str,
                   request_rel: str = REQUEST_REL, receipt_rel: str = RECEIPT_REL) -> dict:
     root = Path(root).resolve()
     request_hash, err = _artifact_hash(root, request_rel)
     if err:
         raise ValueError(f"review request unreadable: {err}")
+    if not isinstance(expected_request_sha256, str) or request_hash != expected_request_sha256:
+        raise ValueError("Review request changed since dispatch; do not bind a response to another packet")
+    expected_paths, report_hash = _packet_evidence(root, request_rel)
     if not artifacts:
-        raise ValueError("at least one reviewed artifact is required")
+        artifacts = expected_paths
+    if len(artifacts) != len(expected_paths) or {_norm_rel(p) for p in artifacts} != set(expected_paths):
+        raise ValueError("reviewed artifacts must cover exactly the current Job prompt set")
+    if not _valid_text(reviewer):
+        raise ValueError("reviewer session identifier is required")
     rows = []
     seen = set()
     for rel in artifacts:
@@ -245,6 +317,7 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
         "schema": REVIEW_SCHEMA,
         "review_request": request_rel,
         "review_request_sha256": request_hash,
+        "art_review_sha256": report_hash,
         "reviewer": reviewer,
         "reviewed_at": now(),
         "reviewed_artifacts": rows,
@@ -314,7 +387,7 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
         raise ValueError("review target changed during review; result not applied")
     if (audit_path.read_bytes() if audit_path.is_file() else None) != prior_bytes:
         raise ValueError("creator audit changed during review; result not applied")
-    targets = [root / REQUEST_REL, root / "task/art-review.md", audit_path]
+    targets = [root / AUDIT_REQUEST_REL, root / AUDIT_ADVICE_REL, audit_path]
     for target in targets:
         if not target.resolve().is_relative_to(root) or target.is_symlink():
             raise ValueError("review output escapes project: " + str(target))
@@ -330,6 +403,7 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
         "G1 结论：" + g1_status, "G2 结论：" + response["g2_status"], "G3 结论：" + response["g3_status"],
         "评审调用：" + call_id + " (PROCESS_RETURNED; " +
         ("Codex ephemeral" if command == ["codex"] else "external adapter independence declared, not attested") + ")",
+        "评审请求文件：" + AUDIT_REQUEST_REL,
         "评审请求 SHA256：" + request_hash,
         "", "## G1 — Design Readiness", g1_body,
         "", "## G2 — Batch Prompt Integrity", coverage_line, response["g2"].strip(),
@@ -374,6 +448,7 @@ def main(argv=None) -> int:
     wr = sub.add_parser("write", help="write task/reviews/receipt.json")
     wr.add_argument("--project", default=".")
     wr.add_argument("--reviewer", required=True)
+    wr.add_argument("--request-sha256", required=True, help="Request digest captured before reviewer dispatch")
     wr.add_argument("--artifact", action="append", default=[])
     wr.add_argument("--request", default=REQUEST_REL)
     sk = sub.add_parser("skip", help="write task/reviews/skip.json")
@@ -384,7 +459,8 @@ def main(argv=None) -> int:
     try:
         if args.cmd == "write":
             doc = write_receipt(args.project, reviewer=args.reviewer,
-                                artifacts=args.artifact, request_rel=args.request)
+                                artifacts=args.artifact, request_rel=args.request,
+                                expected_request_sha256=args.request_sha256)
         else:
             doc = write_skip(args.project, confirmation_id=args.confirmation_id,
                              reason=args.reason)

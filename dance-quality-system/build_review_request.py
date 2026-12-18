@@ -58,6 +58,49 @@ def _expand(path: Path) -> list[Path]:
     return [path]
 
 
+def prompt_paths(project: Path, route: str) -> list[Path] | None:
+    """Use the same ordered Job source and prompt path resolver as config generation."""
+    cfg_path = project / "task/build-config.json"
+    if route in ("dance", "drama", "motion_transfer") and cfg_path.is_file():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+            if cfg.get("mode") != route:
+                raise ValueError("build-config mode differs from review route")
+            sys.path.insert(0, str(REPO / "tools"))
+            import gen_build_config as gen
+            segments, _, _ = gen.collect_segments(project, cfg)
+            rows, _ = gen.check_prompts(project, cfg, segments)
+            return [contract.project_rel_path(project, row["path"], "review prompt") for row in rows]
+        except Exception as exc:
+            raise contract.ReviewInputError(f"无法按实际 Job 定位提示词: {exc}") from exc
+    sources = {"drama": ("task/drama/drama-plan.json", "job"),
+               "dance": ("task/cuts_manifest.json", "seg"),
+               "motion_transfer": ("master/transfer-plan.json", "seg")}
+    if route in sources:
+        # Before build-config exists, use the route's authoritative design source,
+        # not the number of files that happen to be present in prompts/.
+        rel, prefix = sources[route]
+        try:
+            source = contract.project_rel_path(project, rel, "review plan")
+            plan = json.loads(source.read_text(encoding="utf-8-sig"))
+            if route == "drama":
+                jobs = [job for scene in plan["scenes"] for job in scene["jobs"]]
+            else:
+                jobs = plan["segments"] if isinstance(plan, dict) else plan
+            if not isinstance(jobs, list) or not jobs or any(not isinstance(j, dict) for j in jobs):
+                raise ValueError("director plan has no valid Jobs")
+            paths = []
+            for i, job in enumerate(jobs, 1):
+                # Use the standard pre-build naming convention. Nonstandard paths
+                # are resolved by the real build-config prompt_file mapping.
+                path = f"prompts/{prefix}{i:02d}.md"
+                paths.append(contract.project_rel_path(project, path, "review prompt"))
+            return paths
+        except (OSError, ValueError, TypeError, KeyError, contract.ReviewInputError) as exc:
+            raise contract.ReviewInputError(f"无法按导演计划定位提示词: {exc}") from exc
+    return None
+
+
 def attachments(project: Path, route: str) -> tuple[list[tuple[str, Path, bool, str]], list[str]]:
     """按业务的输入表逐项定位；返回 ([(标签, 路径, 是否存在, 缺因)], [定位失败原因])。
 
@@ -74,13 +117,24 @@ def attachments(project: Path, route: str) -> tuple[list[tuple[str, Path, bool, 
                 problems.append(str(exc))
                 rows.append((label, project / contract.STORY_MASTER, False, str(exc)))
             continue
-        found = sorted(project.glob(pattern.replace("{index:02d}", "*")))
+        explicit = prompt_paths(project, route) if label == "prompts" else None
+        found = explicit if explicit is not None else sorted(project.glob(pattern.replace("{index:02d}", "*")))
         if not found:
             rows.append((label, project / pattern, False, ""))
             continue
         for path in found:
-            for item in _expand(path):
-                rows.append((label, item, True, ""))
+            if not path.exists():
+                rows.append((label, path, False, "missing"))
+                continue
+            expanded = _expand(path)
+            if not expanded:
+                rows.append((label, path, False, "no text inputs"))
+            for item in expanded:
+                try:
+                    item.resolve(strict=True).relative_to(project.resolve())
+                except (OSError, ValueError) as exc:
+                    raise contract.ReviewInputError("评审输入越出工程目录") from exc
+                rows.append((label, item, item.is_file(), ""))
     # Only existing project-side evidence, never auto-read images, credentials or private libraries.
     # Missing later-stage artifacts are not new mandatory input files.
     optional = ["task/creative_context.json", "task/reference-map.json",
@@ -293,23 +347,24 @@ def round_number(project: Path) -> int:
     return int(hit.group(1)) + 1 if hit else 2
 
 
-def compose(project: Path, route: str) -> str:
+def compose(project: Path, route: str, *, round_no: int | None = None) -> str:
     """一份文件自足：导演台 + 切段与节拍（舞蹈）+ 全部提示词原文 + 回执要求。
 
     提示词与 cuts_manifest 都内嵌在包里，不是给路径让审核者自己去开——每多开一个
     文件就多一轮，19 段散读就是 19 轮，慢的是这个。
     """
     numerals = ["一", "二", "三", "四", "五", "六"]
-    out = project / contract.REVIEW_OUTPUT
+    out = contract.REVIEW_OUTPUT
     rows, problems = attachments(project, route)
     # 评审对象（提示词）与设计依据（导演构思、镜头时间轴、参考权责…）分开成节：
     # 审核者要能对照「导演想做什么 → 镜头怎么设计 → 提示词写成了什么」。
-    evidence = [(label, path) for label, path, exists, _ in rows if exists and label != "prompts"]
+    evidence = [(label, path) for label, path, exists, _ in rows if exists and label != "prompts"
+                and path.relative_to(project).as_posix() not in contract.inline_json(route)]
     present = [(label, path) for label, path, exists, _ in rows if exists and label == "prompts"]
     missing = [(label, path, note) for label, path, exists, note in rows if not exists]
 
     lines = [
-        f"# 艺术与合理性审核投喂包 · {route} · 第 {round_number(project)} 轮",
+        f"# 艺术与合理性审核投喂包 · {route} · 第 {round_no if round_no is not None else round_number(project)} 轮",
         "",
         "这份文件自足：导演台、导演构思与设计依据、全部提示词、回执要求都在这里。读完这一份就能作答，不需要再打开任何别的文件，也不许引用别的文件。",
         "",
@@ -351,7 +406,7 @@ def compose(project: Path, route: str) -> str:
         lines.append("")
     for label, path in present:
         body = path.read_text(encoding="utf-8").replace("\r\n", "\n").strip("\n")
-        lines += [f"### {path.stem}", "", body, ""]
+        lines += [f"### {path.relative_to(project).as_posix()}", "", body, ""]
     if contract.inline_json(route):
         lines.append("事实（引用、时间、结构）由门禁脚本验；拍点与段界以上面的 cuts_manifest 为准，审核不复核、不重测、不重数。")
     else:
@@ -381,6 +436,38 @@ def compose(project: Path, route: str) -> str:
     return "\n".join(lines)
 
 
+def validate_packet(project: Path, request: str) -> list[str]:
+    """Check exact current source coverage and original text, not reviewer judgement."""
+    project = project.resolve()
+    header = re.fullmatch(r"# 艺术与合理性审核投喂包 · ([a-z_]+) · 第 ([1-9]\d*) 轮",
+                          request.splitlines()[0] if request.splitlines() else "")
+    if not header or header[1] not in contract.ROUTE_INPUTS:
+        raise ValueError("评审投喂包必须由 build_review_request.py 生成，不能手写摘要")
+    route, round_no = header[1], int(header[2])
+    cfg_path = project / "task/build-config.json"
+    if cfg_path.is_file():
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+        if not isinstance(cfg, dict) or cfg.get("mode") != route:
+            raise ValueError("评审业务路线与当前 build-config 不一致")
+    rows, problems = attachments(project, route)
+    missing = [str(path) for _, path, exists, _ in rows if not exists]
+    missing += [rel for rel in contract.inline_json(route) if not (project / rel).is_file()]
+    paths = [path.relative_to(project).as_posix() for label, path, exists, _ in rows
+             if exists and label == "prompts"]
+    if problems or missing or not paths or len(paths) != len(set(paths)):
+        raise ValueError("评审投喂缺失或重复: " + "; ".join(problems + missing))
+    for _, path, exists, _ in rows:
+        if exists:
+            try:
+                path.resolve(strict=True).relative_to(project)
+            except (OSError, ValueError) as exc:
+                raise ValueError("评审输入越出工程目录") from exc
+    canonical = compose(project, route, round_no=round_no)
+    if request.replace("\r\n", "\n").rstrip("\n") != canonical.rstrip("\n"):
+        raise ValueError("评审投喂与当前导演台/设计依据/全部提示词原文不一致；请重新生成投喂包")
+    return paths
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="导演台 + 提示词 + 固定回执，拼成一份投喂包")
     parser.add_argument("--route", required=True, choices=sorted(contract.ROUTE_INPUTS))
@@ -392,18 +479,19 @@ def main() -> int:
     if not project.is_dir():
         print(f"missing project: {project}")
         return 2
-    text = compose(project, args.route)
-    missing = [line for line in text.splitlines() if line.startswith("- [缺]")]
+    try:
+        text = compose(project, args.route)
+        paths = validate_packet(project, text)
+    except (OSError, ValueError, contract.ReviewInputError) as exc:
+        print(f"评审投喂未生成：{exc}", file=sys.stderr)
+        return 1
     if args.write:
         target = project / REQUEST_OUTPUT
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
     print(text)
-    rows, problems = attachments(project, args.route)
-    for p in problems:
-        print(f"定位失败：{p}", file=sys.stderr)
-    print(f"（提示词 {len(rows)} 项，缺 {len(missing)} 项）", file=sys.stderr)
-    return 0 if not missing and not problems else 1
+    print(f"（提示词 {len(paths)} 项，完整原文）", file=sys.stderr)
+    return 0
 
 
 if __name__ == "__main__":

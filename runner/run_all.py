@@ -947,6 +947,126 @@ class CFProgressWS:
             pass
 
 
+# Transport observations are optional evidence, never a new execution gate.
+_TECH_FIELDS = frozenset((
+    "model", "checkpoint", "quant", "lora", "dwd_adapter", "sampler", "steps",
+    "cfg", "shift", "knots", "spark", "seed", "size", "width", "height", "frames",
+    "fps", "crf", "pix_fmt", "preset", "vram_budget", "window_frames", "window_rope",
+    "window_overlap", "window_blend", "guide_mode", "audio", "ref_cache"))
+
+
+def _transport_scalar(value):
+    if isinstance(value, str):
+        return value if len(value) <= 512 else None
+    if type(value) in (bool, int):
+        return value
+    if type(value) is float and math.isfinite(value):
+        return value
+    return None
+
+
+def transport_parameters(kind, payload):
+    """Project actual Tela fields in order, not the original template or defaults."""
+    rows = []
+    omitted = 0
+
+    def add(key, value, source):
+        nonlocal omitted
+        key = key.replace("-", "_")
+        safe = _transport_scalar(value)
+        if (key not in _TECH_FIELDS or safe is None or
+                (key == "audio" and value not in ("forced", "generate", "none"))
+                or len(rows) >= 128):
+            omitted += 1
+            return
+        rows.append({"field": key, "value": safe, "source": source})
+
+    if kind == "tela_cli":
+        if not isinstance(payload, list) or not payload or payload[0] != "render" or (len(payload) - 1) % 2:
+            raise ValueError("Unexpected render argv structure")
+        for flag, value in zip(payload[1::2], payload[2::2]):
+            if flag.startswith("--"):
+                add(flag[2:], value, "argv")
+            else:
+                omitted += 1
+    elif kind == "tela_server":
+        for key, value in payload.items():
+            if key == "options":
+                for option in value:
+                    if isinstance(option, str) and "=" in option:
+                        field, val = option.split("=", 1)
+                        add(field, val, "options")
+                    else:
+                        omitted += 1
+            else:
+                add(key, value, "json_field")
+    elif kind != "comfyui":
+        raise ValueError("Unknown transport")
+    # CF's actual graph is already projected by submitted_recipe; no second copy.
+    return {"fields": rows, "omitted": omitted}
+
+
+def runtime_probe_projection(source, document):
+    """Only endpoint/doctor-reported facts, not the GPU used by an individual Job."""
+    if not isinstance(document, dict):
+        return None
+    def select(obj, keys):
+        if not isinstance(obj, dict):
+            return {}
+        return {k: _transport_scalar(obj[k]) for k in keys if k in obj
+                and _transport_scalar(obj[k]) is not None}
+    if source == "cf_system_stats":
+        system = select(document.get("system"), ("comfyui_version", "pytorch_version"))
+        devices = document.get("devices")
+        devices = [select(d, ("name", "type", "index", "vram_total", "vram_free"))
+                   for d in devices[:16]] if isinstance(devices, list) else []
+        result = {"system": system, "devices": devices}
+    else:
+        result = select(document, ("version",))
+        gpu = document.get("gpu")
+        result["gpu"] = ({"name": _transport_scalar(gpu)} if isinstance(gpu, str)
+                         else select(gpu, ("name", "cc", "vram_total_mb", "support", "ok")))
+    return {"source": source, "observed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "scope": "cached_preflight_report_not_job_device_usage", "reported": result}
+
+
+def record_transport(client, request_id, kind, payload, *, process_seconds=None,
+                     exit_code=None, observed_windows=None, expected_windows=None):
+    """Best effort capture after acknowledgement or local child exit.
+    Hash the actual JSON request serialization / CLI argument vector, not secrets in cleartext.
+    """
+    try:
+        record = {"schema": "transport-observation/v1", "request_id": str(request_id),
+                  "kind": kind, "request_sha256": hashlib.sha256(json.dumps(payload).encode("utf-8")).hexdigest(),
+                  "hash_scope": "json_argv_vector" if kind == "tela_cli" else "http_json_body",
+                  "parameters": transport_parameters(kind, payload),
+                  "runtime_probe": getattr(client, "_runtime_evidence", None),
+                  "engine_version_reported": getattr(client, "_version", None),
+                  "engine_effective_parameters": None, "peak_vram": None}
+        if kind == "tela_cli":
+            record["local_render_process_seconds"] = process_seconds
+            record["process_exit_code"] = exit_code
+            record["windows"] = {"observed_in_process_log": observed_windows, "expected": expected_windows}
+        client._last_transport_evidence = record
+    except Exception:
+        # Evidence collection must not turn an accepted submission into a retry.
+        client._last_transport_evidence = None
+
+
+def capture_runtime_probe(client, source, document):
+    try:
+        client._runtime_evidence = runtime_probe_projection(source, document)
+    except Exception:
+        client._runtime_evidence = None
+
+
+def attach_transport(recipe, client, request_id):
+    """Attach only a matching acknowledgement, never a stale previous Job's record."""
+    record = getattr(client, "_last_transport_evidence", None)
+    if recipe is not None and isinstance(record, dict) and record.get("request_id") == str(request_id):
+        recipe["transport_observation"] = copy.deepcopy(record)
+
+
 class ComfyClient:
     def __init__(self, base_url, timeout_s=3600, poll_s=2.0):
         self.base = str(base_url).rstrip("/")
@@ -954,6 +1074,9 @@ class ComfyClient:
         self.timeout_s = float(timeout_s) if timeout_s else None
         self.poll_s = float(poll_s)
         self.client_id = uuid.uuid4().hex
+        self._runtime_evidence = None
+        self._runtime_probe_attempted = False
+        self._last_transport_evidence = None
 
     def _get(self, path, params=None, binary=False, timeout=60, headers=None):
         url = self.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
@@ -974,7 +1097,9 @@ class ComfyClient:
 
     def health(self):
         try:
-            self._get("/system_stats", timeout=3)
+            stats = self._get("/system_stats", timeout=3)
+            capture_runtime_probe(self, "cf_system_stats", stats)
+            self._runtime_probe_attempted = True
             return True
         except Exception:
             return False
@@ -1045,13 +1170,22 @@ class ComfyClient:
         return out["name"]
 
     def submit(self, graph):
-        out = self._post("/prompt", {"prompt": graph, "client_id": self.client_id})
+        self._last_transport_evidence = None
+        if not getattr(self, "_runtime_probe_attempted", False):
+            self._runtime_probe_attempted = True
+            try:
+                capture_runtime_probe(self, "cf_system_stats", self._get("/system_stats", timeout=3))
+            except Exception:
+                pass
+        payload = {"prompt": graph, "client_id": self.client_id}
+        out = self._post("/prompt", payload)
         if out.get("node_errors"):
             fail(f"CF 拒绝工作流（node_errors 原样透出）："
                  f"{json.dumps(out['node_errors'], ensure_ascii=False)[:1500]}")
         pid = out.get("prompt_id")
         if not pid:
             fail(f"CF 未返回 prompt_id：{json.dumps(out, ensure_ascii=False)[:800]}")
+        record_transport(self, pid, "comfyui", payload)
         return pid
 
     def history(self, pid):
@@ -1958,7 +2092,9 @@ class TelaClient(ComfyClient):
         """服务端版本字符串（如 "0.5.4"）；取不到返回 ""。多 guide 支持靠它判定。"""
         if self._version is None:
             try:
-                self._version = str(self._get("/health", timeout=5).get("version") or "")
+                report = self._get("/health", timeout=5)
+                self._version = str(report.get("version") or "")
+                capture_runtime_probe(self, "tela_server_health", report)
             except Exception:
                 return ""
         return self._version
@@ -2038,7 +2174,9 @@ class TelaClient(ComfyClient):
     # ---- ComfyClient 方法面 ----
     def health(self):
         try:
-            return self._get("/health", timeout=3).get("status") == "ok"
+            report = self._get("/health", timeout=3)
+            capture_runtime_probe(self, "tela_server_health", report)
+            return report.get("status") == "ok"
         except Exception:
             return False
 
@@ -2050,6 +2188,7 @@ class TelaClient(ComfyClient):
         return [str(x.get("id")) for x in (out.get("data") or []) if isinstance(x, dict)]
 
     def submit(self, graph):
+        self._last_transport_evidence = None
         req = self._prepare(graph)
         self._log_inputs(req)
         if req["kind"] == "video":
@@ -2069,6 +2208,8 @@ class TelaClient(ComfyClient):
             jid = f"img-{self._img_seq}"
         full = f"{req['nid']}~{jid}"
         self._jobs[full] = req
+        if req["kind"] == "video":
+            record_transport(self, full, "tela_server", req["body"])
         return full
 
     def reclaim(self, jid):
@@ -2284,7 +2425,9 @@ class TelaCliClient(TelaClient):
 
     def version(self):
         rc, out, _ = self._run(["--version"], timeout=60, echo=False)
-        return tela_version_tuple(out) if rc == 0 else ()
+        version = tela_version_tuple(out) if rc == 0 else ()
+        self._version = ".".join(map(str, version)) if version else None
+        return version
 
     def doctor(self):
         """tela doctor --json 的报告；拿不到（退出码非 0 或不是 JSON）返回 None。"""
@@ -2301,6 +2444,7 @@ class TelaCliClient(TelaClient):
             return None
 
     def submit(self, graph):
+        self._last_transport_evidence = None
         req = self._prepare(graph)
         self._log_inputs(req)
         prompt_file = self.workdir / "prompts" / (req["tag"] + ".txt")
@@ -2321,10 +2465,15 @@ class TelaCliClient(TelaClient):
             args += ["--audio", req["audio_mode"]]
         args += ["--prompt", "@" + prompt_file.as_posix(), "-o", req["out"].as_posix()]
         jid = f"{req['nid']}~cli-{req['tag']}"
+        process_start = time.monotonic()
         rc, _, lines = self._run(args, timeout=self.timeout_s)
+        process_seconds = round(time.monotonic() - process_start, 3)
         out = req["out"]
         # cli 通道核对实际窗口数：single_pass 预期 1，windowed 预期 N。
-        ok, detail, _ = tela_window_log_verdict("\n".join(lines), self.expected_windows)
+        ok, detail, observed = tela_window_log_verdict("\n".join(lines), self.expected_windows)
+        if req["kind"] == "video":
+            record_transport(self, jid, "tela_cli", args, process_seconds=process_seconds,
+                             exit_code=rc, observed_windows=observed, expected_windows=self.expected_windows)
         if not ok:
             extra = ""
             if self.window_overlap:
@@ -2366,6 +2515,7 @@ class TelaCliClient(TelaClient):
         rep = self.doctor()
         if rep is None:
             fail("tela doctor 没有返回报告（无法核对显卡与权重）；请手动运行 tela doctor 排查")
+        capture_runtime_probe(self, "tela_cli_doctor", rep)
         gpu, models, media = rep.get("gpu") or {}, rep.get("models") or {}, rep.get("media") or {}
         cc = gpu.get("cc")
         if not gpu.get("ok"):
@@ -3650,6 +3800,37 @@ LAST_RUN_SKIPPED = False
 INTERACTIVE_RUN = True
 
 
+def submitted_recipe(graph, client, run_id):
+    """Bounded technical projection at the submit boundary, not engine telemetry.
+    No prompts, references, audio paths or arbitrary node input text are retained.
+    CF nodes may be inactive: this is not a proof of the active execution path.
+    """
+    fields = ("checkpoint", "ckpt_name", "unet_name", "model_name", "quant", "lora",
+              "lora_name", "strength_model", "strength_clip", "dwd_adapter", "sampler",
+              "sampler_name", "scheduler", "steps", "cfg", "shift", "knots", "spark",
+              "denoise", "width", "height", "fps", "frames", "seed", "noise_seed")
+    def value(v):
+        if isinstance(v, (str, int, float, bool)) or v is None:
+            return v if not isinstance(v, str) else v[:512]
+        if isinstance(v, list) and len(v) <= 32 and all(isinstance(x, (str, int, float, bool)) for x in v):
+            return [value(x) for x in v]
+        return None
+    rows = []
+    for nid, node in graph.items():
+        ins = node.get("inputs") or {}
+        params = {k: value(ins[k]) for k in fields if k in ins}
+        if params:
+            rows.append({"node": str(nid), "class_type": str(node.get("class_type") or ""),
+                         "inputs": params})
+    return {"schema": "submitted-recipe/v1", "origin_run_id": run_id,
+            "graph_sha256": hashlib.sha256(json.dumps(graph, ensure_ascii=False, sort_keys=True,
+                                                     default=str).encode("utf-8")).hexdigest(),
+            "engine_version_reported": getattr(client, "_version", None),
+            "transport": type(client).__name__, "nodes": rows[:128],
+            "truncated": len(rows) > 128,
+            "scope": "rendered_graph_before_client_translation"}
+
+
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, source_video=None, video_refs=None,
             chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
@@ -3751,7 +3932,10 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         # 所以此分支只处理旧版本留下的状态。
         log(f"{key} 上次留在 intent（无 prompt_id），判定未成功提交，自动重试")
         e = None                     # 必须先清空，再进入下面的 render + submit
+    recipe = None
+    submit_started = None
     if e and e["status"] == "submitted" and e.get("prompt_id"):
+        recipe = e.get("submitted_recipe")
         log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
         pid = e["prompt_id"]
     else:
@@ -3768,8 +3952,14 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         # 提交意图与提交动作放进同一个 try：submit 失败时把 intent 收敛为
         # failed，绝不留下永久卡死的 intent（教训：HTTP 400 失败后 intent
         # 残留，禁止重投，用户只能手删 .run_state.json）。
+        if key.startswith("scene:"):
+            try:
+                recipe = submitted_recipe(g, client, run_id)
+            except (TypeError, ValueError, AttributeError) as exc:
+                log(f"{key} 技术证据未采集：{type(exc).__name__}；不阻断生成")
         state.set(key, fingerprint, "intent")            # 先持久化提交意图
         try:
+            submit_started = time.monotonic()
             pid = client.submit(g)                       # 再提交
         except Exception as ex:
             # pre_submit=True 表示从未进入 CF 队列，无重复提交风险 →
@@ -3777,18 +3967,33 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             state.set(key, fingerprint, "failed",
                       error="submit failed: " + str(ex)[:460], pre_submit=True)
             raise
-        state.set(key, fingerprint, "submitted", prompt_id=pid)  # 再写回 id
+        if recipe:
+            try:
+                attach_transport(recipe, client, pid)
+            except Exception:
+                pass
+        state.set(key, fingerprint, "submitted", prompt_id=pid,
+                  **({"submitted_recipe": recipe} if recipe else {}))  # 再写回 id
         log(f"{key} 已提交：{pid}")
     try:
         outs = client.wait(pid)
         info = client.pick_output(outs, (mapping.get(node_key) or {}).get("node"), kinds=kinds)
         client.download(info, target, kind=kinds[0])
+        evidence = {}
+        if recipe:
+            try:
+                if submit_started is not None and recipe.get("transport_observation"):
+                    recipe["transport_observation"]["client_submit_to_download_seconds"] = round(time.monotonic() - submit_started, 3)
+                evidence = {"submitted_recipe": recipe, "product_sha256": sha256_file(target)}
+            except OSError:
+                log(f"{key} 产物证据读取失败；不影响出片，经验记录不升级")
         state.set(key, fingerprint, "completed", file=str(target), prompt_id=pid,
-                  res_sig=res_signature(), run_id=run_id)
+                  res_sig=res_signature(), run_id=run_id, **evidence)
         log(f"{key} 完成：{target}")
         return target
     except Exception as ex:
         state.set(key, fingerprint, "failed", error=str(ex)[:500], prompt_id=pid,
+                  **({"submitted_recipe": recipe} if recipe else {}),
                   **({"lost": True} if getattr(ex, "lost", False) else {}))
         raise
 
@@ -4230,6 +4435,7 @@ def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict]
     manifest = {
         "run_id": run_id,
         "engine": engine,
+        "mode": cfg.get("mode"),
         "engine_lock": cfg.get("engine_lock"),
         "tela_version": (cfg.get("engine_lock") or {}).get("engine_version")
         if isinstance(cfg.get("engine_lock"), dict) else None,
@@ -5719,9 +5925,12 @@ def main():
             if monitor and not LAST_RUN_SKIPPED:
                 monitor.check(f"视频段 {sid}", p)
             outputs.append(p)
-            if p and Path(p).is_file():
-                link_into_run(p, run_id)
+            archive = link_into_run(p, run_id) if p and Path(p).is_file() else None
+            record = state.entry("scene:" + sid, fp) or {}
             run_segments.append({"id": sid, "fingerprint": fp, "product": str(p),
+                                  "archived_product": _rel_to_base(archive).as_posix() if archive else None,
+                                  "product_sha256": record.get("product_sha256"),
+                                  "submitted_recipe": record.get("submitted_recipe"),
                                   "render_strategy": sc.get("render_strategy"),
                                   "window_plan": sc.get("window_plan"),
                                   "skipped": bool(LAST_RUN_SKIPPED)})

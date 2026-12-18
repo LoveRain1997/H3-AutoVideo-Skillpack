@@ -149,4 +149,24 @@ def tela_profile_errors(profile, graph):
         for field in ("sampler", "steps"):
             if sampler.get(field) is not None and inputs.get(field) != sampler[field]:
                 errors.append(f"E_DWD_SAMPLER_BINDING: {field} expected {sampler[field]!r}, actual {inputs.get(field)!r}")
+    # An explicitly registered Pika curve is part of its model bundle. Spark
+    # is separately tunable; it does not change the identity of the bundle.
+    if sampler.get("knots"):
+        for field in ("sampler", "steps", "cfg", "shift", "knots"):
+            if sampler.get(field) is not None and inputs.get(field) != sampler[field]:
+                errors.append(f"E_TELA_RECIPE_BINDING: {field} expected {sampler[field]!r}, actual {inputs.get(field)!r}")
+        actual_loras = {}
+        raw = inputs.get("lora") or []
+        for spec in ([raw] if isinstance(raw, str) else raw):
+            if isinstance(spec, str) and spec.count(":") >= 2:
+                name, strength, mode = spec.rsplit(":", 2)
+                try:
+                    actual_loras[name] = (float(strength), mode)
+                except ValueError:
+                    continue
+        for row in profile.get("loras") or []:
+            if row.get("enabled", True) and actual_loras.get(row["file"]) != (float(row.get("strength", 1)), row.get("mode")):
+                errors.append(f"E_TELA_RECIPE_LORA_BINDING: {row['file']} differs from selected recipe")
+    elif model.get("dwd_adapter") and inputs.get("knots"):
+        errors.append("E_DWD_SAMPLER_BINDING: explicit knots from another recipe cannot survive a DWD profile selection")
     return errors

@@ -57,6 +57,25 @@ def load_catalog(repo: str | Path = REPO_DEFAULT) -> dict:
     doc = read_json(path)
     if not isinstance(doc, dict) or not isinstance(doc.get("profiles"), list):
         raise ModelPlanError(f"模型目录格式错误：{path}")
+    # Official Ref2VA values have one technical authority: the existing Tela tier
+    # table. Preserve profile IDs and evidence; never promote another tier's evidence.
+    linked = [p for p in doc["profiles"] if isinstance(p, dict) and p.get("tela_official_tier")]
+    if linked:
+        official = read_json(Path(repo) / "templates/tela/profiles.json")["official_defaults"]["ref2va"]
+        template = read_json(Path(repo) / "templates/tela/tela-video-ref2va.json")["1"]["inputs"]
+        for p in linked:
+            tier = official["tiers"][p["tela_official_tier"]]
+            name, strength, mode = tier["lora"].rsplit(":", 2)
+            expected = dict(checkpoint=tier["checkpoint"], quant=tier["quant"],
+                            loras=[{"file": name, "strength": float(strength), "mode": mode, "enabled": True}],
+                            **{k: official[k] for k in ("sampler", "steps", "cfg", "shift", "knots")})
+            # Changing an upstream recipe must not silently inherit the old
+            # profile's runtime evidence. Reconcile the registry explicitly.
+            different = [key for key, value in expected.items() if p.get(key) != value]
+            if different:
+                raise ModelPlanError(f"{p['id']}: official tier/profile mismatch: {', '.join(different)}")
+            p.update(expected)
+            p["spark"] = template["spark"]
     return doc
 
 
@@ -292,6 +311,7 @@ def _resolve_selection(sel: dict, profile: dict, engine: str) -> dict:
             "steps": profile.get("steps"),
             "cfg": profile.get("cfg"),
             "shift": profile.get("shift"),
+            **({"knots": profile.get("knots", ""), "spark": profile.get("spark")} if engine == "tela" else {}),
         },
         "loras": _lora_specs(profile),
         "bindings": dict(sel.get("bindings") or {}),
@@ -361,6 +381,10 @@ def candidate_profiles(catalog: dict, engine: str, requirements: dict | None = N
             "base_mode": profile.get("base_mode"),
             "engine_status": status,
             "checkpoint": profile.get("checkpoint"),
+            "quant": profile.get("quant"),
+            "sampler": {k: profile[k] for k in ("sampler", "steps", "cfg", "shift", "knots", "spark") if k in profile},
+            "loras": profile.get("loras") or [],
+            "constraints": profile.get("constraints") or {},
         })
     return out
 

@@ -420,7 +420,7 @@ def _graph_options(graph, engine, video_map, sampler_target=None):
                     "reason": "not a single TelaVideo graph"}
         inputs = nodes[0].get("inputs") or {}
         sampling = {"selected": "native", "candidates": [{"id": "native", "state": "observed",
-                     "parameters": {k: inputs[k] for k in ("sampler", "steps", "cfg", "shift", "knots") if k in inputs}}]}
+                     "parameters": {k: inputs[k] for k in ("sampler", "steps", "cfg", "shift", "knots", "spark") if k in inputs}}]}
         facts = ecs._tela_facts(graph, "target", read(REPO / "templates/tela/profiles.json"), video_map)
         continuity = cc.compute_capabilities(engine, template_inputs=inputs)
     else:
@@ -515,7 +515,8 @@ def discover(root, catalog=None):
         if ((p.get("engine_support") or {}).get(engine) or {}).get("status") == "unavailable":
             continue
         candidate_models.append({"id": p["id"], "mode": p.get("template_mode"), "checkpoint": p.get("checkpoint"),
-                                 "quant": p.get("quant"), "sampler": {k: p.get(k) for k in ("sampler", "steps", "cfg", "shift")},
+                                 "quant": p.get("quant"), "sampler": {k: p[k] for k in ("sampler", "steps", "cfg", "shift", "knots", "spark") if k in p},
+                                 "constraints": p.get("constraints") or {}, "tela_official_tier": p.get("tela_official_tier"),
                                  "loras": p.get("loras"), "adapter": p.get("adapter"),
                                  "engine_support": (p.get("engine_support") or {}).get(engine),
                                  "capabilities": p.get("capabilities"),

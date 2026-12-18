@@ -2706,9 +2706,14 @@ def cmd_review(a) -> int:
                 return 3
             print(json.dumps(doc, ensure_ascii=False, indent=2))
             return 0 if doc["status"] == "REVIEW_RETURNED" else 1
-        if a.rcmd == "write":
+        if a.rcmd == "prepare":
+            doc = rr.prepare_review(a.project, a.route, refresh=a.refresh)
+        elif a.rcmd == "status":
+            doc = rr.inspect_review_state(a.project)
+        elif a.rcmd == "write":
             doc = rr.write_receipt(a.project, reviewer=a.reviewer,
-                                   artifacts=a.artifact, request_rel=a.request)
+                                   artifacts=a.artifact, request_rel=a.request,
+                                   expected_request_sha256=a.request_sha256)
         else:
             doc = rr.write_skip(a.project, confirmation_id=a.confirmation_id,
                                 reason=a.reason)
@@ -2927,11 +2932,20 @@ def main() -> int:
     ra.add_argument("--reviewer-command", nargs=argparse.REMAINDER, required=True,
                     help="仅用户已明确授权的外部评审适配器命令（放最后）；普通任务不需要此命令")
     ra.set_defaults(fn=cmd_review)
+    rp = rvsub.add_parser("prepare", help="生成完整评审投喂；不调用或伪造评审 AI")
+    rp.add_argument("--project", default=".")
+    rp.add_argument("--route", required=True, choices=("dance", "drama", "motion_transfer", "galgame"))
+    rp.add_argument("--refresh", action="store_true", help="显式替换过期投喂；旧回执自动失效")
+    rp.set_defaults(fn=cmd_review)
+    rstatus = rvsub.add_parser("status", help="只查询本地评审证据状态")
+    rstatus.add_argument("--project", default=".")
+    rstatus.set_defaults(fn=cmd_review)
     rw = rvsub.add_parser("write", help="写 task/reviews/receipt.json")
     rw.add_argument("--project", default=".")
     rw.add_argument("--reviewer", required=True)
+    rw.add_argument("--request-sha256", required=True, help="review prepare 返回、派发前保留的请求指纹")
     rw.add_argument("--artifact", action="append", default=[],
-                    help="被审产物相对路径，可重复")
+                    help="被审提示词相对路径，可重复；不传则绑定完整当前提示词集")
     rw.add_argument("--request", default="task/review-request.md")
     rw.set_defaults(fn=cmd_review)
     rs = rvsub.add_parser("skip", help="写 task/reviews/skip.json")

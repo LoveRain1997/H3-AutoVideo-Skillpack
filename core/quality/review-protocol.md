@@ -19,7 +19,15 @@
 2. **提示词**：该业务 `prompts/` 下的全部段落文件，按序号给齐。
 3. **切段与节拍**：只有舞蹈加这一项——`task/cuts_manifest.json` 原文，段界、拍点、`accent`、`lyric_events` 都在里面。没有它，“与音乐同拍吗”这一问就只能猜。
 
-编排、分镜、母稿、参考权责与实际导演依据必须随审查范围提供原文；只给提示词无法辨认摄影设计被模板化。图片/音频未实际传入时只审声明与文本，不声称观察素材。短剧 Shot 在 drama-plan 内，不要求另造 storyboard。G2/G3 生成前语义完整性由 prompt-self-audit.md 的现行合同约束；这里的一轮艺术建议不作为审美分数门禁。可用 review audit 显式调用独立进程，复用现有三份文本，不将文本审核签成成片回执。
+编排、分镜、母稿、参考权责与实际导演依据必须随审查范围提供原文；只给提示词无法辨认摄影设计被模板化。图片/音频未实际传入时只审声明与文本，不声称观察素材。短剧 Shot 在 drama-plan 内，不要求另造 storyboard。G2/G3 生成前语义完整性由 prompt-self-audit.md 的现行合同约束；这里的一轮艺术建议不作为审美分数门禁。可用 review audit 显式调用独立进程，请求和建议分别保存到 `task/reviews/prompt-audit-request.json` 与 `task/reviews/prompt-audit-advice.md`，保留独立艺术评审包及正文，不将文本审核签成成片回执。
+
+按 review_io_contract.py 内嵌本业务必要的导演设计依据原文，不重复造一份短剧 storyboard；参考图二进制及执行 Context 不入包。不做中间摘要层。由生成器从当前 Job 源及 prompt_file 映射生成完整投喂：
+
+```bash
+python scripts/h3av.py review prepare --route drama --project PROJECT
+```
+
+配置未建立时，短剧按 drama-plan 的 Job 数、舞蹈按 cuts_manifest 的段数、动作迁移按 master/transfer-plan 的 segments 数使用标准提示词路径；不以已有提示词文件数猜测覆盖。非标准路径用 build-config 的 prompt_file 映射。已有 build-config 时复用配置生成器的真实 Job 与提示词路径。
 
 ## 4. 回执
 
@@ -34,11 +42,12 @@
 ```bash
 python scripts/h3av.py review write --project <项目目录> \
   --reviewer <独立评审会话标识> \
-  --artifact prompts/seg01.md --artifact prompts/seg02.md
+  --request-sha256 <review_prepare_派发前返回的SHA256>
 ```
 
-- receipt 记录 `task/review-request.md` 与每个被审产物的 SHA256；
-  首轮之后任何一份被审提示词改动，都会让状态回到 PENDING。
+- 宿主在派发前保留 `review prepare` 返回的 `request_sha256`，写回时传入 `--request-sha256`，请求若已改变则拒绝绑定旧评语。不要在评审返回后重新计算哈希来冒充派发版本。这是防止误绑定的本地并发校验，不认证独立会话身份。
+- receipt 记录 `task/review-request.md`、`task/art-review.md` 与完整当前提示词集的 SHA256；未指定 --artifact 时自动绑定全部当前提示词；指定时必须与完整集合一致。投喂必须与生成器按当前源重建的原文一致，缺失或改动的文件令旧回执失效。旧版未绑定正文的回执须重新核实，不能直接补哈希冒充已审。
+- REVIEWED 仅说明本地评审记录及覆盖完整，reviewer 是调用者声明的会话标识，哈希不认证会话独立性或艺术通过。只有真实独立宿主会话证据才能声称独立评审；创作 AI 不得代写。成片后补审只能标明为事后复盘或下一次生成的前置评审，不能追认过去的生成前评审。G1/G2/G3 prompt-audit 和 film-review 成片复核各自独立。
 - 用户明确说“这轮先不审”时，写跳过回执而不是伪造 review：
 
 ```bash
