@@ -39,6 +39,27 @@ from datetime import datetime
 from pathlib import Path
 
 
+def rhythm_options():
+    path = Path(__file__).resolve().parents[1] / "config/user-input-options.json"
+    return json.loads(path.read_text(encoding="utf8"))["simple"]["rhythm_preference"]
+
+
+def director_style(plan):
+    engine = plan.get("episode_engine") or {}
+    options = rhythm_options()
+    key = engine.get("rhythm_preference", options["default"])
+    profiles = {row["key"]: row for row in options["options"]}
+    if key in options["legacy"]:
+        profile = dict(label=options["legacy"][key], direction=options["legacy"][key])
+    else:
+        profile = profiles.get(key)
+    if not profile:
+        raise ValueError(f"未知节奏偏好 {key}")
+    return dict(rhythm_preference=key, label=profile["label"], direction=profile["direction"],
+                style_brief=engine.get("style_brief", ""), source="plan" if "rhythm_preference" in engine else "default",
+                priorities="原作与用户授权优先。保留已设计的表演、台词和时间轴，按整场判断推进与兑现，不规定镜头数或停顿。")
+
+
 def sha256_file(path: Path) -> str | None:
     try:
         return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -467,6 +488,7 @@ def main(argv: list[str] | None = None) -> int:
     contract = _contract(root, plan)
     context = {
         "schema_version": "drama-job-context/v1",
+        "director_style": director_style(plan),
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "plan_ref": str(plan_path),
         "plan_id": plan.get("plan_id"),

@@ -105,3 +105,7 @@ python tools/asset_audit.py --root <项目根> --strict
 | does_not_own | 故事、镜头设计、模型运行时选择、引擎切换、付费授权 |
 
 导演用 `task/capability-requests.json` 请求这些能力，不按文件名点名。Resolve 之后本 Skill 只按输入的资产角色与导演意图设计/生成，不替导演决定作品结构。生成完成后必须把文件同时登记到 `project.assets[]`、`reference-map` 和段级输入，再跑 `python tools/asset_audit.py --strict`。
+
+## 单张与特效参考
+
+单张独立补图可走 IMAGE_GEN.md。当素材跨镜头复用、承担身份或空间约束、参与特效设计时，即使只有一张也走资产登记。特效参考沿用 kind=asset，标识如 FX01，按现有参考映射声明用途。描述发生位置、作用尺度、材质、光色、遮挡、反射和要保留的背景。示例“窗外蓝白电弧照亮右侧窗框，保留原墙面与人物轮廓”。仅授权借鉴光效时，不继承图中人物、构图或机位。运动与发生时机写入视频时间轴。

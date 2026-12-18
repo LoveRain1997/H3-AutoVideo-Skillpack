@@ -263,6 +263,7 @@ export component Studio inherits Window {
                                 }
                             }
                             if root.tab==1: TextEdit { text:root.selected>=0?root.jobs[root.selected].prompt:"";read-only:true;wrap:word-wrap;font-size:14px;}
+                            if root.tab==1 && root.route=="短剧": Action {caption:"整集节奏风格";enabled:!root.busy && root.selected>=0;hit=>{root.edit("read","rhythm_preference");}}
                             if root.tab==1: Action {caption:"编辑提示词源文件";enabled:!root.busy && root.selected>=0;hit=>{root.edit("read","prompt");}}
                             if root.tab==2: ListView {
                                 for asset in root.assets: Rectangle {height:asset.loaded?166px:56px;

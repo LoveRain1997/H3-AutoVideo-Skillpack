@@ -491,6 +491,15 @@
         "expectation_ledger"
       ],
       "properties": {
+        "rhythm_preference": {
+          "type": "string",
+          "enum": ["payoff", "premium", "drama", "cinema", "auto", "fast_conflict", "standard", "slow_mood"],
+          "default": "payoff"
+        },
+        "style_brief": {
+          "type": "string",
+          "description": "用户混合风格、导演选择、信息释放和情绪兑现意图。优先于预设，不能扩大改编权限。"
+        },
         "format": {
           "enum": [
             "vertical",
