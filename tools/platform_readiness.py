@@ -28,7 +28,9 @@ def requirements_for_graph(graph, engine):
         ins = nodes[0].get("inputs") or {}
         return {"engine": engine, "checkpoint": ins.get("checkpoint"), "quant": ins.get("quant"),
                 "dwd_adapter": ins.get("dwd_adapter"), "lora": ins.get("lora") or [],
-                "sampler": ins.get("sampler"), "steps": ins.get("steps")}
+                "sampler": ins.get("sampler"), "steps": ins.get("steps"),
+                "cfg": ins.get("cfg"), "shift": ins.get("shift"),
+                "knots": ins.get("knots"), "spark": ins.get("spark")}
     if engine != "comfyui":
         raise ValueError(f"unknown engine {engine}")
     nodes = []
@@ -234,6 +236,7 @@ def probe_tela(policy, quant_values):
                    weight_catalog={name: {**row, "format": env.normalize_format(row.get("format")) if row.get("format") else None}
                                    for name, row in env.load_inventory(profiles).items()},
                    quant_formats={q: sorted(env.quant_formats(profiles, q)) for q in quant_values if q},
+                   preferred_format_by_tier=(profiles.get("resolver") or {}).get("format_by_vram_tier") or {},
                    vram_guidance=env.recommend_vram(profiles, gpu.get("vram_total_mb")))
     except Exception as exc:
         out["errors"].append(f"TELA_PROBE_FAILED:{type(exc).__name__}")
@@ -245,7 +248,9 @@ def profile_requirements(profile):
     loras = [f"{l['file']}:{l.get('strength', 1)}:{l.get('mode', 'fold')}" for l in profile.get("loras") or []
              if l.get("file") and l.get("enabled", True)]
     return {"engine": "tela", "checkpoint": profile.get("checkpoint"), "quant": profile.get("quant"),
-            "lora": loras, "dwd_adapter": adapter.get("file") if adapter.get("type") == "dwd_adapter" else None}
+            "lora": loras, "dwd_adapter": adapter.get("file") if adapter.get("type") == "dwd_adapter" else None,
+            **{k: v for k, v in (profile.get("sampler") or {}).items()
+               if k in ("sampler", "steps", "cfg", "shift", "knots", "spark")}}
 
 
 def report(inventory, facts):
@@ -267,11 +272,34 @@ def report(inventory, facts):
         static = p.get("rejections") or []
         blocks = observed["blockers"] + [i["code"] for i in static if i.get("code") not in ("E_MODEL_UNVERIFIED", "E_MODEL_ENGINE_UNKNOWN")]
         unknown = observed["unknowns"] + [i["code"] for i in static if i.get("code") in ("E_MODEL_UNVERIFIED", "E_MODEL_ENGINE_UNKNOWN")]
-        profiles[p["id"]] = {"mode": p.get("mode"), "platform": observed, "joint_status": result(blocks, unknown),
-                             "static_rejections": static, "selection": "not_selected; requires director review and fresh resolution"}
+        joint = result(blocks, unknown)
+        # Separate an executable environment from the package's trial-only evidence.
+        trial = bool(static) and all(i.get("code") == "E_MODEL_UNVERIFIED" for i in static)
+        selection = ("blocked" if blocks else
+                     "trial_confirmation_required" if trial and observed["state"] == "preflight_pass" else
+                     "eligible_for_director_selection" if joint["state"] == "preflight_pass" else "unknown")
+        vram_tier = (facts.get("vram_guidance") or {}).get("tier")
+        preferred = (facts.get("preferred_format_by_tier") or {}).get(vram_tier)
+        weight = (facts.get("weight_catalog") or {}).get(p.get("checkpoint")) or {}
+        profiles[p["id"]] = {"mode": p.get("mode"), "platform": observed, "joint_status": joint,
+                             "static_rejections": static, "selection": selection,
+                             "hardware_tier_preference": bool(preferred and weight.get("format") == preferred),
+                             "constraints": p.get("constraints") or {}}
     for jid, job in inventory["jobs"].items():
-        jobs[jid]["model_candidate_review"] = {pid: {"state": row["joint_status"]["state"],
-            "route_matches_current": row["mode"] == job.get("route_mode")} for pid, row in profiles.items()}
+        choices = {}
+        for pid, row in profiles.items():
+            same_route = row["mode"] == job.get("route_mode")
+            selection = row["selection"]
+            entry = {"state": row["joint_status"]["state"], "route_matches_current": same_route,
+                     "selection": selection if same_route or selection == "blocked" else "route_change_requires_new_resolution",
+                     "hardware_tier_preference": row["hardware_tier_preference"],
+                     "job_fit": "not_resolved_for_alternative; check actual hard conditions and authorization",
+                     "blockers": row["joint_status"]["blockers"], "unknowns": row["joint_status"]["unknowns"]}
+            if same_route and selection in ("eligible_for_director_selection", "trial_confirmation_required"):
+                entry["model_plan_selection"] = {"profile_id": pid}
+                entry["requires_trial_confirmation"] = selection == "trial_confirmation_required"
+            choices[pid] = entry
+        jobs[jid]["model_candidate_review"] = choices
     public = {k: v for k, v in facts.items() if k in ("endpoint", "errors", "devices", "system", "runtime", "gpu", "gpu_state", "vram_guidance")}
     return {"schema": "capability-platform-report/v1", "engine": engine, "platform": public, "jobs": jobs,
             "workflow_candidates": alternatives, "model_candidates": profiles,

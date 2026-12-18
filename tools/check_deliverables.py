@@ -571,8 +571,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                                plan_doc, manifest, series, series_root)
 
     # 3-7. final delivery: a rendered project is not delivered on text PASS alone.
-    # task/reviews/receipt.json (or an explicit user skip) is the only proof that
-    # someone looked at the picture; prompt/contract PASS cannot stand in for it.
+    # Art review evidence or an explicit skip never establishes visual verification.
     if final_stage:
         review = rr.inspect_review_state(root)
         if review["state"] not in ("REVIEWED", "USER_SKIPPED"):
@@ -582,7 +581,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                     "E_FINAL_REVIEW_MISSING", error=True)
         else:
             res.add("final-review", "PRESENT",
-                    f"review state={review['state']}", None)
+                    f"review state={review['state']}; visual verification not established by this receipt", None)
     return ctx
 
 
@@ -797,7 +796,9 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
 
     if root is not None and (field_value("评审调用") or field_value("评审请求 SHA256")):
         recorded_request = field_value("评审请求 SHA256")
-        request = ccr.safe_read(root, "task/review-request.md")
+        # Legacy external audits used the same file as the independent art packet.
+        source = field_value("评审请求文件") or rr.REQUEST_REL
+        request = ccr.safe_read(root, source) if source in (rr.AUDIT_REQUEST_REL, rr.REQUEST_REL) else {}
         if (not recorded_request or not request.get("ok") or
                 hashlib.sha256(request["data"]).hexdigest() != recorded_request.strip().lower()):
             res.add("prompt_audit", "STALE", "independent review request missing or changed",

@@ -222,14 +222,14 @@ def render(r: dict) -> str:
     return "\n".join(L) + "\n"
 
 
-def intake(path, directory, output_node=None):
-    """Produce a local API candidate and schema-compatible evidence for the selected save node."""
+def analyze_candidate(path, output_node=None, *, raw=None):
+    """Analyze exact source bytes without writing files or submitting to an engine."""
     from hashlib import sha256
     import runpy
     from capability_decision import _upstream, _lora_entries, cf_prompt_errors
     from setup_comfyui import plugin_inventory
 
-    raw = path.read_bytes()
+    raw = path.read_bytes() if raw is None else raw
     doc = json.loads(raw.decode("utf-8-sig"))
     if not isinstance(doc, dict):
         raise ValueError("需要 ComfyUI UI 或 API JSON 对象")
@@ -350,9 +350,20 @@ def intake(path, directory, output_node=None):
         "plugin_candidates": [{"name": r["name"], "url": r["url"], "nodes": r["nodes"]}
                               for r in plugin_inventory(None, set(by_class))],
         "platform_verified": False}
+    return report, encoded
+
+
+def write_intake(report, encoded, directory):
+    """Write only a fresh candidate directory, never overwrite the source."""
     directory.mkdir(parents=True, exist_ok=False)
     (directory / "workflow.api.json").write_bytes(encoded)
     (directory / "workflow-analysis.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8")
+
+
+def intake(path, directory, output_node=None):
+    """Existing public intake uses the same analyzer and writer as private candidates."""
+    report, encoded = analyze_candidate(path, output_node)
+    write_intake(report, encoded, directory)
     return report
 
 

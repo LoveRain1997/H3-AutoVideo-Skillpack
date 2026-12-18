@@ -281,6 +281,18 @@ def _route_engine_for_new_project(template: str, engine: str = "auto") -> dict:
                 "warnings": [], "gates": {}, "tela_ready": None,
                 "ask_user": False, "error": ""}
     if requested == "auto":
+        from private_library import engine_preference
+        try:
+            preference = engine_preference(data_home(), REPO)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            return {"schema": "engine-route/v1", "engine": None, "source": "user_preference",
+                    "reasons": [], "warnings": [], "gates": {}, "tela_ready": None,
+                    "ask_user": True, "error": str(exc)}
+        if preference != "auto":
+            route = dict(_route_engine_for_new_project(template, preference))
+            route["source"] = "user_preference"
+            route["reasons"] = [f"用户空间默认引擎 {preference}；不是本项目显式锁定"] + list(route.get("reasons") or [])
+            return route
         # 包默认引擎（config/project-defaults.json: default_engine）。
         # 只作用于“新建工程”；已有工程刷新/重检仍走各自的引擎锁与能力路由。
         try:
@@ -377,6 +389,10 @@ def cmd_project_create(args) -> int:
         route = dict(route)
         route["source"] = "capability_route_accepted"
         route["reasons"] = ["能力门路由已由用户授权锁定"] + list(route.get("reasons") or [])
+    if not route.get("engine") and route.get("source") == "user_preference":
+        emit(args, {"path": str(root), "ok": False, "route": route},
+             ["FAIL 用户偏好引擎不可用；明确选择其他引擎或调整用户偏好，不自动切换"])
+        return 2
     if not route.get("engine") and requested_engine in ("comfyui", "tela"):
         print(f"FAIL 无法按显式 {requested_engine} 建工程：{route.get('error') or '能力门未过'}",
               file=sys.stderr)
@@ -2377,7 +2393,8 @@ def _emit_task_next(args, doc, lines):
         "semantic_review": doc.get("semantic_review_head"),
         "decision_context": doc.get("decision_context"),
         "decision_commands": {k: commands[k] for k in ("confirm_existing", "first_selection_examples",
-                             "build_after_fix", "preflight_after_fix", "audit_basis") if k in commands},
+                             "build_after_fix", "preflight_after_fix", "audit_basis",
+                             "prepare", "platform", "decisions_check") if k in commands},
     }
     # Compact arrays are intentionally emitted on one physical line each in the
     # head, so tools with head_limit=80 see the whole navigation, not half a list.
@@ -2603,12 +2620,15 @@ def cmd_task_next(args, project: Path) -> int:
         doc["commands"]["preflight_after_fix"] = f'{command} run --project {qproject} --preflight-only'
         doc["note"] = "task next verifies static contracts only. Run the explicit preflight and obtain execution authorization before launch."
     if stage == "capability":
+        doc["commands"]["prepare"] = f'{command} capability prepare --project {qproject}'
+        doc["commands"]["platform"] = f'{command} capability platform --project {qproject} --out "{project / "task/platform-report.json"}"'
+        doc["commands"]["decisions_check"] = f'{command} capability decisions-check --project {qproject}'
         doc["decision_context"] = {
             "command": f'{command} capability context --project {qproject}',
             "per_job": "Add --job JOB_ID; read model/sampling/conditions/requests via --section when output is truncated. Review every actual Job with the same discovery hash, then decisions-check.",
             "prerequisites": ["authoritative Job plan", "locked engine", "draft task/build-config.json",
                               "task/capability-requests.json"],
-            "note": "Read-only projection, not execution authorization. Full resolve/discover/check remain required."
+            "note": "Prepare refreshes only derived discovery/resolution. Context remains read-only. Review actual Jobs and run decisions-check; platform and execution authorization remain separate."
         }
     if doc["issues"]:
         doc["repair_context"] = _repair_navigation(doc, plan, command, qproject)
@@ -2632,6 +2652,7 @@ def cmd_task_next(args, project: Path) -> int:
             lines.append("  " + group)
             lines.extend(f"    {row['id']} · {row['purpose']} · {row['request_state']}" for row in rows)
     if doc.get("decision_context"):
+        lines.append("  准备能力证据 " + doc["commands"]["prepare"])
         lines.append("  决策总览 " + doc["decision_context"]["command"])
     lines.extend(f"  {issue['code']} · {issue['reason']} · {issue['action']}" for issue in doc["issues"])
     for repair in doc.get("repair_context", {}).get("items", []):

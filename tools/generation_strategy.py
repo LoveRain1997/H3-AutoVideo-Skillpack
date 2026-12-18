@@ -64,6 +64,8 @@ def compare_job(job, models, mode):
                              "sampler": profile.get("sampler"), "adapter": profile.get("adapter"),
                              "loras": profile.get("loras"), "capabilities": profile.get("capabilities"),
                              "engine_evidence": profile.get("engine_support"), "rejections": issues,
+                             "constraints": profile.get("constraints") or {},
+                             "tela_official_tier": profile.get("tela_official_tier"),
                              "visual_evidence": "not_established_for_this_job"})
     required = {"sampling": sorted(c["id"] for c in candidates if c["id"] != expected.get("sampling")),
                 "model": sorted(p["id"] for p in profile_rows if p["state"] in

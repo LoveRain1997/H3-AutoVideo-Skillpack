@@ -52,6 +52,7 @@ ROUTE_INPUTS = {
         "prompts": "prompts/job{index:02d}.md",
         "director_plan": "task/drama/drama-plan.json",
         "episode_master": "task/episode-master.md",
+        # Drama shot timeline lives in director_plan; do not require a duplicate storyboard.
     },
     "motion_transfer": {
         "prompts": "prompts/seg{index:02d}.md",
