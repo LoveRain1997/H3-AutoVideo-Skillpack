@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 17266,
-      "sha256": "87c3a5e13a07731ce32c5c6c87ff9e6000bf0e2b441188cbca7bb2a9f9559a84"
+      "bytes": 17791,
+      "sha256": "787731ca924023dec9007f2aefcaa8c5e7eb81c986fe81978fcd84bace609253"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -372,8 +372,8 @@
     },
     {
       "path": "core/quality/director-stand.md",
-      "bytes": 15989,
-      "sha256": "43b0b5086103299901427485ec68a66fb680a06118cf481743d0f6bc1d44b6de"
+      "bytes": 16423,
+      "sha256": "16656ec5fd83f04eefe2e4ad07d5a209eb27089ae8e797c5c4fdb120be582ee1"
     },
     {
       "path": "core/quality/engine-retirement.md",
@@ -407,8 +407,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 31876,
-      "sha256": "adb67401a8ddcb026deab6531d2e45862ac243aba4c7bef7e73944e7d91c48cd"
+      "bytes": 33585,
+      "sha256": "0aa88b5e7a94eb743c8a0e0c4de1471712f59a8f43d651c8c739fca2e0fe473e"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -427,13 +427,13 @@
     },
     {
       "path": "core/quality/review-protocol.md",
-      "bytes": 5931,
-      "sha256": "28497a3d96a789c91fab78c23a70d354689d48045a1890f0de8c0b0ac6e6912f"
+      "bytes": 6166,
+      "sha256": "a2197be450b8e72d3bb1b7969d80f4f4c869d81bca5e96daf89e8fc187f5b2f8"
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 23693,
-      "sha256": "4cb28ca687789412cbd1609ff2dde1ebf85f9523789df1a45abaf777ba17faf5"
+      "bytes": 25029,
+      "sha256": "4a3786b2dd32d21e0b66ba2ca5112127ba859e3e6ed41a70fa42781a2d97a6c1"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -907,8 +907,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 13411,
-      "sha256": "3367ab5dd7985183ce4ab41b680a3e86211c88d5a3844506d13549e22689d864"
+      "bytes": 14105,
+      "sha256": "2aa578c90f950fbdebab72d5ad0b513e2f63a84371868398a884273b9bb49d86"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -1027,8 +1027,8 @@
     },
     {
       "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
-      "bytes": 6368,
-      "sha256": "ee54d8bc67d90ec4e31d32414c9ea0b4f39f0a57cedae5a4e117d90b74cbace6"
+      "bytes": 6575,
+      "sha256": "2036c94aef349f3d358c1f637796dbfcf1700a7b9f56ea2001fe17553c4f2888"
     },
     {
       "path": "references/film-directing-knowledge/DANCE-SPACE.md",
@@ -1037,8 +1037,8 @@
     },
     {
       "path": "references/film-directing-knowledge/DIRECTING.md",
-      "bytes": 7497,
-      "sha256": "49eb62312c48703eda8bee28822bd9f7fec4ec0f232e06bda8e6133d50964f4e"
+      "bytes": 11251,
+      "sha256": "fcc010e0b5354c2e8d04eae7effcaccc4ea0c275c5567b3e070ce7b9a291c823"
     },
     {
       "path": "references/film-directing-knowledge/GLOSSARY.md",
@@ -1537,8 +1537,8 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 4088,
-      "sha256": "2adcec48410bdbea1399b327ded1ad004b50da16e1cdc5f132220232f468536a"
+      "bytes": 4445,
+      "sha256": "8d8d35684fbf000374adb5df95a153c2d4d5df4e2e630feb8493baa8a638cae2"
     },
     {
       "path": "skills/dance-choreography/references/composition-workflow.md",
@@ -1552,8 +1552,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 6370,
-      "sha256": "2ac62f07a01b4faa3dd9537b8d8f57c10492ae1e600b1f1dd3e98c88bf26a690"
+      "bytes": 6712,
+      "sha256": "aff70f151d62cb11592fa4fdee1d0bfec19204958b255f4fff5b6bae89587427"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1577,8 +1577,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 7821,
-      "sha256": "e5fefe9865d1e069cbd660861d826ae843e8fa808b248a0578629d075357aa45"
+      "bytes": 8192,
+      "sha256": "951f92da3afc3607d29462a5d0a20581fdfca8c9473fa79e3f3798d4587d9b53"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1697,8 +1697,8 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 5038,
-      "sha256": "a74310c6ca5fec4be63a1e34f4dbed1fc172801efd3e951871c76e5569c8dc96"
+      "bytes": 5375,
+      "sha256": "a5bcaa0a31b0ec5d57c6038b8ea592f7bb0deb6285cdc9bfa37da3cdc4ec4b8f"
     },
     {
       "path": "skills/h3-camera-director/references/trajectory-and-review.md",
@@ -1987,8 +1987,8 @@
     },
     {
       "path": "templates/prompt-audit.template.md",
-      "bytes": 2505,
-      "sha256": "d195848f09f5528c3225d6f351d8c2d795dbe6b48ec97c3b8462cdd94505c11a"
+      "bytes": 3036,
+      "sha256": "9b89ff30cd17eeec7ea077e21ac208cb34d4b7f7283c806df756bc96c6e16fec"
     },
     {
       "path": "templates/qwen21-image/galgame-image-map.json",
@@ -2832,8 +2832,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 27750,
-      "sha256": "fe28137cd92ea5fea67e0212bd421f0ba7d2104d47d601a9b77ed6c47c4ba2be"
+      "bytes": 28750,
+      "sha256": "ff736fe602d9fbce63d85131fe7f30d149079e117ab7f6d7b09ddcafe14e3c0d"
     },
     {
       "path": "tools/review_coverage.py",

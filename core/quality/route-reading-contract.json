@@ -703,6 +703,42 @@
             ]
           }
         ]
+      },
+      {
+        "path": "references/source-library/hero-actions/high-angle-pov-reach-overshoot-settle.md",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer"
+        ],
+        "purpose": "人物与摄影机相向运动；首帧空间、快速逼近与回撤、独立手部结构、最近点表演；迁移机制而非固定开场",
+        "evidence": "user_reported_iterative_improvement_not_controlled_render",
+        "cases": [
+          {
+            "id": "REACH",
+            "heading": "## 实证版本与教训（用户反馈，2026-12-17/18）",
+            "opportunity": "比较 V1–V4 实际反馈；保留有效动作，针对空间、手部融合和首帧适配修复",
+            "facets": [
+              "摄影",
+              "表演",
+              "身体支撑",
+              "首帧准备",
+              "失败复盘"
+            ]
+          },
+          {
+            "id": "REACH_BASE",
+            "heading": "## 可复用基准（V3 动作+V4 首帧语义）",
+            "opportunity": "完整动作段落；依据目标动作相位及空间改编，不照搬初始姿势",
+            "facets": [
+              "摄影",
+              "空间",
+              "动作",
+              "表演",
+              "连续性"
+            ]
+          }
+        ]
       }
     ]
   }

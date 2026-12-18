@@ -209,7 +209,21 @@ def knowledge_browse(route=None, stage="design", policy=None):
                          "navigation": "reading page --outline；knowledge search --motion ID/动作机制"}
     out["shared_cases"] = [source for source in policy.get("knowledge_sources_shared", [])
                            if not route or not source.get("routes") or route in source["routes"]]
-    out["next"] = "按当前导演问题阅读完整适用原文（reading page --outline 或直接打开）；需要精确定位时可用 knowledge search --library all。"
+    # Creative discovery is optional navigation, never a receipt or judgement.
+    if route in (None, "dance", "drama"):
+        out["creative_exploration"] = {
+            "method": "references/film-directing-knowledge/DIRECTING.md",
+            "locator": "## 5A. 艺术构思：从效果倒推、试演、再取舍（dance / drama）",
+            "questions": (
+                ["音乐或身体动力变化如何被看见？", "如何用支撑、路径、母题变奏及摄影关系表现人物特点？"]
+                if route == "dance" else
+                ["哪个行为或声音让观众改变对人物的理解？", "看说话者还是倾听者，提前知道还是延迟揭示？"]
+                if route == "drama" else
+                ["观众应感知何种变化？", "哪种身体、表演、摄影或声音机制能实现它？"]
+            ),
+            "note": "按实际艺术难题探索与阅读；无需打卡、固定候选或新增门禁。"
+        }
+    out["next"] = "按当前导演问题阅读完整适用原文（reading page --outline 或直接打开）；先探索可能性，明确机制后可用 knowledge search --library all。"
     return out
 
 

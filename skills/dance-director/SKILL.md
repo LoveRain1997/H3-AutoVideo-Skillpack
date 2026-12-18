@@ -15,7 +15,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 1. 先读用户意图、全部参考素材和整首音乐/歌词，区分正向编舞、整曲 MV、逆向重建、无音乐和仅图片分析；不要把仅分析变成生成。无音频不编造 BPM 或 Audio 标签。
 2. 用 reference-mapper 建立人物、服装、世界、身体姿态及机位的权责；有音频才执行 music-analysis，以真实拍点和切段清单为证据。
-3. 形成整片视觉命题、音乐戏剧结构、动作能量弧线、空间调度、观看目的、剪辑关系；写入 task/art-direction.json。结合 dance-choreography 与 h3-camera-director 同时设计动作和镜头，来回推演，不先编完舞再机械添加运镜。
+3. 先按 [DIRECTING.md §5A](../../references/film-directing-knowledge/DIRECTING.md) 从人物魅力、乐句/动作动力、观看关系发现艺术机会；浏览完整案例，不仅搜索已想到的动作。重要选择按需比较不同实现，试演完整代表舞句并回到全片；不能从动作列表或机位模板开始填空。形成整片视觉命题、音乐戏剧结构、动作能量弧线、空间调度、观看目的、剪辑关系；写入 task/art-direction.json。结合 dance-choreography 与 h3-camera-director 同时设计动作和镜头，来回推演，不先编完舞再机械添加运镜。
 4. 以 task/dance-composition.json 为编舞唯一源，task/storyboard.json 记录真实 Shot Timeline；Segment 只是生成窗口，不等同于镜头。保持音乐、表演和摄影共用时间轴。导演根据整片节奏选择局部特写、回脸、镜头停留和动作衔接，不能用固定镜头/动作数量代替审美。
 5. 在现有任务产物中记录实际采用的知识、重要创意决策及参考权责，按上游母稿派生 segment-plan；不得手改脚本生成的切割清单和 project.json。普通段落通过正常参考与真实 handoff 承接；仅明确的同一不中断镜头超出单窗时采用实际引擎的续接路径。首帧/尾帧、软参考及预演图片分开。
 6. 完成设计后走 h3av check --stage design。按 H3 Skill 写每段正文并完成 G1/G2/G3 审核和 prompts 阶段检查；独立语义评审不以关键词代替判断。按交付范围结束或进入已有能力决策及构建流程。
