@@ -43,6 +43,82 @@ def group_members(doc: dict, title: str) -> set[int]:
     return members
 
 
+
+def upstream_ids(nodes, links, target):
+    seen, stack = set(), [target]
+    while stack:
+        node = stack.pop()
+        if node in seen or node not in nodes:
+            continue
+        seen.add(node)
+        for port in nodes[node].get("inputs", []):
+            if port.get("link") in links:
+                stack.append(links[port["link"]][1])
+    return seen
+
+
+def auto_output(nodes, links, outputs):
+    candidates = []
+    for oid in outputs:
+        if nodes[oid]["type"] not in ("SaveVideo", "VHS_VideoCombine"):
+            continue
+        chain = upstream_ids(nodes, links, oid)
+        if any(nodes[k]["type"] == "MiniMaxH3AddGuide" for k in chain):
+            candidates.append(oid)
+    saves = [n for n in candidates if nodes[n]["type"] == "SaveVideo"]
+    if len(candidates) > 1 and len(saves) == 1:
+        # Prefer a native SaveVideo only when both exports share the same sampler.
+        paths = [{k for k in upstream_ids(nodes, links, n) if "Sampler" in nodes[k]["type"]}
+                 for n in candidates]
+        if paths[0] and all(path == paths[0] for path in paths):
+            return saves
+    return candidates
+
+
+def bind_models(nodes, links, target):
+    """Only reuse a unique active MODEL feeding the same consumer type."""
+    def model_edge(link):
+        ports = nodes[link[1]].get("outputs") or []
+        return 0 <= link[2] < len(ports) and ports[link[2]].get("type") == "MODEL"
+    reach = upstream_ids(nodes, links, target)
+    for edge in links.values():
+        if edge[3] not in reach or edge[-1] != "MODEL" or model_edge(edge):
+            continue
+        consumer = nodes[edge[3]]["type"]
+        sources = {(v[1], v[2]) for v in links.values() if v[-1] == "MODEL"
+                   and nodes[v[3]]["type"] == consumer and v[4] == edge[4]
+                   and nodes[v[3]].get("mode", 0) == 0 and model_edge(v)
+                   and nodes[v[1]].get("mode", 0) == 0}
+        if len(sources) != 1:
+            raise ValueError(f"{consumer}#{edge[3]} 无法唯一绑定真实 MODEL")
+        edge[1], edge[2] = sources.pop()
+        print(f"MODEL {edge[1]} → {consumer}#{edge[3]}")
+
+
+def guide_map(api):
+    from capability_decision import _upstream
+    outputs = [k for k, v in api.items() if v["class_type"] == "SaveVideo"]
+    if len(outputs) != 1:
+        raise ValueError("需要唯一 SaveVideo 输出")
+    active, unknown = _upstream(api, outputs[0])
+    samplers = [n for n in active if api[n]["class_type"] in
+                ("SamplerCustomAdvanced", "SamplerCustom", "KSampler", "KSamplerAdvanced")]
+    guides = {k for n in samplers for k in _upstream(api, n)[0]
+              if api[k]["class_type"] == "MiniMaxH3AddGuide"}
+    if unknown or len(guides) != 1:
+        raise ValueError("保存路径无法确认唯一 AddGuide 与采样器")
+    guide = api[guides.pop()]["inputs"]
+    if guide.get("frame_idx") != 0:
+        raise ValueError("同镜头续接要求 frame_idx=0")
+    upstream, unknown = _upstream(api, guide["image"][0])
+    loaders = [n for n in upstream if api[n]["class_type"].startswith("VHS_LoadVideo")
+               and "video" in api[n]["inputs"]]
+    if unknown or len(loaders) != 1:
+        raise ValueError("无法确定唯一的引导视频输入")
+    return {"video_input": {"node": loaders[0], "field": "video"},
+            "video_output": {"node": outputs[0]}}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("workflow", help="UI-format workflow JSON (nodes/links)")
@@ -81,9 +157,9 @@ def main() -> int:
         activate = {a.output}
         deactivate = set()
     else:
-        bypassed = [n for n in outputs if nodes[n].get("mode") == 4]
+        bypassed = auto_output(nodes, links, outputs)
         if len(bypassed) != 1:
-            print(f"cannot auto-detect: bypassed outputs = {bypassed}; use --group or --output")
+            print(f"cannot auto-detect: AddGuide outputs = {bypassed}; use --group or --output")
             return 2
         activate = {bypassed[0]}
         deactivate = set()
@@ -93,20 +169,12 @@ def main() -> int:
         print(f"output node {target} not found")
         return 2
 
-    # reverse-reachability from the target output
-    reach: set[int] = set()
-    stack = [target]
-    while stack:
-        nid = stack.pop()
-        if nid in reach:
-            continue
-        reach.add(nid)
-        for inp in nodes[nid].get("inputs", []):
-            lid = inp.get("link")
-            if lid in links:
-                src = links[lid][1]
-                if src not in reach:
-                    stack.append(src)
+    try:
+        bind_models(nodes, links, target)
+    except ValueError as exc:
+        print(exc)
+        return 3
+    reach = upstream_ids(nodes, links, target)
 
     enabled = 0
     for n in reach:
@@ -167,7 +235,16 @@ def main() -> int:
         swapped.append(f"{nid} -> {cv_id}+{sv_id}")
     for s in swapped:
         print(f"  SaveVideo 契约: VHS_VideoCombine {s}")
+    try:
+        mapping = guide_map(api)
+    except ValueError as exc:
+        print(exc)
+        return 3
+    print("video_map patch " + json.dumps(mapping))
     out = Path(a.out)
+    if out.resolve() == Path(a.workflow).resolve():
+        print("派生工作流不能覆盖原图")
+        return 2
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(api, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

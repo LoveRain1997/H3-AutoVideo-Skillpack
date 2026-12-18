@@ -149,7 +149,7 @@ def state_errors(scene):
         method = anchor.get("method")
         if not method:
             fail(where, "E_CONTINUITY_ANCHOR_MISSING: select actual state anchor or explicit accepted trade-off")
-        if method in ("native_start", "addguide") and mode != "same_shot_continuation":
+        if method in ("native_start", "addguide", "tela_extend") and mode != "same_shot_continuation":
             fail(where, "E_CONTINUITY_CAMERA: old full-frame pin/guide cannot assert a new camera angle")
         if method == "target_keyframe" and not anchor.get("reference_id"):
             fail(where, "E_CONTINUITY_ANCHOR_ID: target keyframe requires resolved asset ID")
@@ -205,8 +205,13 @@ def binding_errors(requirement, scene, references, frames, engine, *, compiled=F
     method = anchor.get("method")
     source = requirement["source_job"]
     changed_camera = requirement["mode"] != "same_shot_continuation"
+    if scene.get("extend_from") and method != "tela_extend":
+        return ["Extend binding differs from the director's continuity anchor"]
     if method == "text_only" and (changed_camera or anchor.get("user_accepted_risk")):
         return []
+    if method == "tela_extend":
+        valid = not changed_camera and engine == "tela" and scene.get("extend_from") == source
+        return [] if valid else ["Extend requires preceding same-shot Tela Job"]
     if method == "addguide":
         valid = engine == "comfyui" and scene.get("addguide") is True and str(scene.get("video_ref") or "").replace(chr(92), "/") == f"segments/{source}.mp4"
         return [] if valid else ["AddGuide requires selected CF Job and actual preceding video; wiring checked separately"]
@@ -263,6 +268,8 @@ def required_capabilities(requirement, references, frames):
         return ["video.condition.runtime_ref"]
     if method == "native_start":
         return ["video.condition.runtime_ref", "video.condition.timed_keyframe"]
+    if method == "tela_extend":
+        return ["video.continuity.tela_extend"]
     if method == "addguide":
         return ["video.continuity.addguide_chain"]
     if method == "target_keyframe":

@@ -712,6 +712,7 @@
             ],
             "description": "段的参考视频路径。普通动作/风格引导：source_video，经 video_map.video_input 注入 ref_video_*，不表示段间连续。段间真正连续长镜头（>15s 同一不中断镜头）：必须同时写 addguide=true，并把前一段产物送入真实接通的 AddGuide 链。普通连续性不写 video_ref，改用上一段前部最多 2 张普通参考图。ComfyUI：上传到 input 目录；Tela：把绝对路径交给 tela"
           },
+          "extend_from": {"type": "string", "minLength": 1, "description": "Tela CLI 同镜头上一 Job 的媒体尾部续接"},
           "addguide": {
             "type": "boolean",
             "description": "显式声明：本段与上一段属于同一个不中断长镜头（总时长 >15 秒），使用 MiniMaxH3AddGuide。必须与 video_ref 同时出现，且工作流中 AddGuide 未 bypass、输出接到实际 BasicGuider/采样器。普通换机位、反应镜头、硬切不写。"

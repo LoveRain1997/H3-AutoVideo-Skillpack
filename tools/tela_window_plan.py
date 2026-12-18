@@ -356,6 +356,9 @@ def advise(host, output, scene, req, transport, version, policy):
     refs = len(scene.get("ref_files") or []) + len(scene.get("ref_assets") or [])
     guided = bool(scene.get("video_ref") or scene.get("video_refs"))
     audio = bool(scene.get("audio_file"))
+    extend = bool(scene.get("extend_from"))
+    if extend:
+        total = next_grid(round(sec * fps) + (22 if audio else 39))
     key = None
     prior = None
     cap = SINGLE_PASS_MAX_FRAMES
@@ -365,6 +368,8 @@ def advise(host, output, scene, req, transport, version, policy):
         # Heuristic candidates only. Free memory is transient and never part of the decision digest.
         spec = [gpu["name"], gpu["driver"], gpu["total_mb"], version, req, mp,
                 output.get("aspect_ratio"), fps, total, refs, guided, audio, policy, RESOURCE_CANDIDATES]
+        if extend:
+            spec.append("tela_extend")
         key = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
         load = max(.5, mp) * (1 + .05 * max(0, refs-1) + .15 * guided + .03 * audio)
         if "dit=bf16" in str(req.get("quant")).lower():
@@ -389,6 +394,11 @@ def advise(host, output, scene, req, transport, version, policy):
                   total_frames=total, transport=transport, history_key=key)
     if cap < MIN_WINDOW_FRAMES:
         return dict(result, action="review_memory")
+    if extend:
+        if transport != "cli" or fps != 24 or total > SINGLE_PASS_MAX_FRAMES:
+            return dict(result, action="review_strategy")
+        return dict(result, scene_override={"render_strategy": "single_pass", "extend_from": scene["extend_from"]},
+                    action="review_memory" if total > cap else "verify_host" if not key else "review_before_build")
     declared = scene.get("render_strategy")
     request = scene.get("window_plan") or {}
     strategy = strategy_for(total, declared, request, cap)
@@ -428,3 +438,34 @@ def advise(host, output, scene, req, transport, version, policy):
                 action="review_memory" if p["frames"] > cap or (gpu and (
                     gpu["free_mb"] < 4096 or result.get("observed_growth_mb", 0) >= gpu["free_mb"])) else
                 "verify_host" if not key else "review_before_build")
+
+
+def extend_plan(scenes, scene, fps, transport):
+    """Media mask bridge, never reuse a previous Job's latent state."""
+    ids = [item["id"] for item in scenes]
+    i = ids.index(scene["id"])
+    if not i or scene.get("extend_from") != ids[i-1]:
+        raise ValueError("Extend 只能引用紧邻上一段")
+    prev = scenes[i-1]
+    if (not scene.get("shot_id") or prev.get("shot_id") != scene["shot_id"]
+            or any(s.get("shots", 1) != 1 for s in (prev, scene))
+            or scene.get("continuity_mode") not in (None, "same_shot_continuation")):
+        raise ValueError("Extend 必须是同一镜头连续动作")
+    if transport != "cli" or fps != 24:
+        raise ValueError("Extend 当前仅接入 Tela CLI 24fps")
+    if (scene.get("render_strategy") not in (None, "", "single_pass")
+            or (scene.get("window_plan") or {}).get("render_strategy", "single_pass") != "single_pass"
+            or any(scene.get(k) for k in ("first_frame", "last_frame", "pins", "addguide", "video_ref", "video_refs"))):
+        raise ValueError("Extend 不与分窗、硬关键帧或其他视频引导混用")
+    # Locked video+audio uses 39+51k. Forced audio has its own clock.
+    forced = bool(scene.get("audio_file"))
+    overlap = 22 if forced else 39
+    before = sum(float(s["seconds"]) for s in scenes[:i-1])
+    boundary = before + float(prev["seconds"])
+    end = round(boundary * fps) - round(before * fps)
+    keep = round((boundary + float(scene["seconds"])) * fps) - round(boundary * fps)
+    total = next_grid(keep + overlap)
+    if end < overlap or keep < 1 or total > SINGLE_PASS_MAX_FRAMES:
+        raise ValueError("Extend 源尾不足或含重叠的总帧数越界，请重新比较同 Job 分窗与分段方案")
+    return dict(source_job=prev["id"], source_start=end-overlap, overlap=overlap,
+                keep=keep, render_frames=total, fps=fps, forced=forced)

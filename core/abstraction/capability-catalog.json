@@ -513,6 +513,18 @@
           ]
         },
         {
+          "id": "video.continuity.tela_extend",
+          "label": "Tela 跨 Job 媒体续接",
+          "summary": "CLI 从上一段媒体尾部重新编码并锁定重叠区，输出裁去前缀。",
+          "default_necessity": "optional",
+          "produces": [
+            "extend_job_binding"
+          ],
+          "owner_skills": [
+            "python-script-generator"
+          ]
+        },
+        {
           "id": "video.continuity.windowed_long_video",
           "label": "Tela 同 Job 窗口化",
           "summary": "同一 Job 的真实重叠窗口计划、采样兼容、CLI 与逐窗 prompt blocks；不是跨 Job 续接。",
@@ -2182,6 +2194,35 @@
       "priority": 10,
       "engines": [
         "comfyui"
+      ],
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "requires_capabilities": [
+        "execution.video_generation"
+      ],
+      "notes": "Scoped effective Job evidence required; no runtime/visual guarantee."
+    },
+    {
+      "id": "impl.tela_extend.build",
+      "capability_id": "video.continuity.tela_extend",
+      "kind": "script",
+      "provider": "tools/tela_window_plan.py",
+      "path": "tools/tela_window_plan.py",
+      "consumes": [
+        "job_timeline",
+        "prompt",
+        "model_profile"
+      ],
+      "produces": [
+        "extend_job_binding"
+      ],
+      "priority": 10,
+      "engines": [
+        "tela"
       ],
       "status": {
         "technical": "limited",
