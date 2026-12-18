@@ -10,7 +10,7 @@ The existing repository root remains the authoritative Skillpack until migration
 - docs/: public navigation and developer documentation not required by runtime.
 
 ## Portable runtime
-At product root: H3-AutoVideo.exe, skillpack/, app/, ComfyUI/, Tela/, python_embeded/, ffmpeg/, models/, projects/, input/, output/, cache/, logs/, userdata/, config/local/. Runtime and user data are ignored by Git. Ignore rules do not untrack existing files; audit tracked paths before migration. No credentials or private assets in release artifacts.
+At product root: H3-AutoVideo.exe, skillpack/, ComfyUI/, Tela/, models/, projects/, runtime/. The packaged desktop application, Python, FFmpeg, local config, userdata, cache and system logs live under runtime/ (app/, python/, ffmpeg/, config/, userdata/, cache/, logs/). Project inputs and outputs remain inside each existing project contract; no global input/ or output/. Engine-native directories remain intact. Source app/ and packaging/ are development inputs, not extra top-level release folders. Runtime and user data are ignored by Git. Ignore rules do not untrack existing files; audit tracked paths before migration. No credentials or private assets in release artifacts.
 
 Use root models/ with ComfyUI extra_model_paths.yaml; preserve native model categories. Tela resolves compatible weights via its existing adapter; incompatible formats remain separate. Existing external installations remain supported. Resolve explicit user paths before portable defaults; never silently change engine locks. H3_PRIVATE_ROOT may default to the resolved LoRA directory in portable mode, preserving explicit overrides and private-data authorization. Installed mode retains existing user-space behavior.
 
