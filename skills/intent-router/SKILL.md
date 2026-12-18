@@ -13,7 +13,8 @@ description: Identify the user's intended deliverable and select story developme
 |---|---|
 | 一句话创意、角色素材、世界观、不完整故事，或原创小说/剧本 | story_seed 预路由 → story-developer，形成故事包后才决定媒介，不建 project.json |
 | 舞蹈、音乐、歌词、卡点或无音乐的正向编舞 | dance → 全曲/素材分析、舞蹈导演、编舞与摄影 |
-| 完整故事/短剧剧本或明确的角色短片创作 | drama → 适用时 novel-to-assets，再整集导演设计 |
+| 小说只改编剧本 | story-developer 交付完整剧本即停，不进入视频工程 |
+| 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → 适用时 novel-to-assets，再整集导演设计 |
 | 参考视频反推、复刻动作、换人或动作迁移 | motion_transfer → video-reverse：全部源视频逐个分析、联合分析、统一迁移方案，再编译全部提示词 |
 | 仅定妆/场景/道具图片或图片分析 | image_only → asset-art-director 或只分析，按交付目标停止 |
 | 视觉小说、可点击分支、互动阅读、存档 | galgame → galgame-director / runtime，独立 galgame.json 与 launcher |

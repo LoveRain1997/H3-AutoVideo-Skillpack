@@ -36,7 +36,7 @@
 | 首次私人库引导；当前任务有相关私有知识；用户纠正做法、确认长期偏好、实测或总结可复用经验 | 按 `private status` 的读取/提醒设置执行；首次告知一次，相关时询问读取或直接按已授权范围检索；结束或重要修正时主动给出精炼的保存建议，经用户明确同意后 `private save`。项目专属只留项目，通用缺陷按 Skill 改进流程；不保存原始聊天，不阻断本次创作 | `PRIVATE_LAYER.md` |
 | 用户第一次用 / 本机缺 ComfyUI、插件或模型 | 完整安装引导，不得只丢一个下载链接；首次介绍本 skill 时主动提一句这份教程的存在 | `COMFYUI_SETUP_GUIDE.md` |
 | 要装或下载任何东西（ComfyUI 或 Tela） | 已有 CF 补节点时先用 `setup_comfyui.py plan --preset plugins --workflow 文件`，按实际 UI 或 API 图列出插件，保留未知来源。先出缺失清单 → 给用户看并明确问「是否安装这些（约 XX GB）？」→ 用户明确同意后才执行；**沉默不算同意，不得自己加 `--confirmed`** | `tools/setup_comfyui.py plan/apply`、`tools/setup_tela.py plan/apply`、`TELA_SETUP_GUIDE.md` |
-| 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；需要成组角色/场景/道具或开场关键帧时读 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记；用户给了图则不启用缺图补齐；如需视频分镜预演仍可按 IMAGE_GEN.md 在 P4 独立启用 | `IMAGE_GEN.md`、`skills/asset-art-director/SKILL.md` |
+| 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；需要跨镜头一致性、特效参考、成组资产或开场关键帧时读 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记；用户给了图则不启用缺图补齐；如需视频分镜预演仍可按 IMAGE_GEN.md 在 P4 独立启用 | `IMAGE_GEN.md`、`skills/asset-art-director/SKILL.md` |
 | 要把故事/创意做成可执行视频、短剧或提交生成 | 在写导演设计、拆 Shot、排 Job **之前**先读创作需求，提取必须满足的画面与生成能力；**任务能力匹配优先于引擎偏好**。先结合本机能力门选择引擎并锁定；引擎锁定不等于模型锁定——再按 `references/model-selection-policy.md` 为每个 Job 写出 `task/model-plan.json`（Ref2VA / FL2VA / Tela 专用 pi-H3、checkpoint、Adapter、LoRA、采样），硬需求不能被速度偏好降级；`profile` 的 `runtime_verified / visual_verified / documented` 三态按该文件读，参数存在不等于已验证。普通生成可走 Tela-first；Tela 的单一任务长镜头走 `windowed_long_video`，跨 Job 同步音画延续或任意多节点后处理等 Tela 不提供的能力才选 ComfyUI 并自主派生工作流。不得把“选 ComfyUI 还是 Tela”作为问题抛给用户；只有安装下载、覆盖删除或创作结果实质取舍才询问 | `references/user-intent-to-director.md`、`references/compiled-execution-context.md`、`references/model-selection-policy.md`、`skills/intent-router/SKILL.md` |
 | 只做分析 / 提示词 / 编舞设计 / 反推报告 / Galgame 纯文本 | **一律不碰引擎服务**：不判引擎、不探测、不启动、不索取工作流 | — |
 | 用户要求实际提交图片/视频生成 | 才检查/启动引擎服务；停止时按各自的停止约定（ComfyUI：`/interrupt` + 清队列；Tela：删排队任务 + 关启动窗口） | `skills/python-script-generator/references/cf-server-bootstrap.md`、`skills/python-script-generator/references/tela-engine.md` |
@@ -125,7 +125,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 
 ### 短剧路线总流程（AI 原生导演，2026-12 重构后）
 
-> **P0 规则：电影感优先于镜头密度，叙事完整性优先于信息覆盖率。** 镜头数由戏剧事件决定，不由剧本字数决定；固定机位、静默、慢节奏是合法的导演方案，不是缺陷。
+> 按[节奏与兑现](skills/drama-director/references/short-drama-directing.md#节奏与兑现)落实整集风格。 镜头数由戏剧事件决定，不由剧本字数决定；固定机位、静默、慢节奏是合法的导演方案，不是缺陷。
 
 `skills/drama-director/SKILL.md` 是剧本分析与 H3 提示词之间的独立导演规划层（AI-Native Drama Director）。三个概念分开：戏剧场景（Scene）、镜头（Shot）、生成任务（Job）。**一个 Job 可承载一个或多个真实镜头**；单窗容量由已锁定引擎决定（ComfyUI 当前工作流 15 秒；Tela single_pass 651 帧≈27.125 秒，更长走同一 Job 的 `windowed_long_video`（单 Job 可任意长，当前工程防呆上限 600 秒）），容量不是剪辑指标——装不下就在戏剧节点拆段或推迟次要信息，不加速、不缩短镜头、不加切点。
 

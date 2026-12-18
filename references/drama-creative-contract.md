@@ -27,3 +27,7 @@ python tools/drama_session.py --help
 每项按 review_dimensions 顺序写 dimension、status（PASS / ISSUE / NOT_APPLICABLE）、evidence（Shot、Job、事件或不适用原因，成片加时间码）。ISSUE 加 problem、fix 和 severity。Critical 表示硬要求或事实冲突，Major 表示影响剧情理解或执行，分别报告 blocked 和 rework。Minor 和 Optional 只留建议。模型审核命令返工或失败返回非零。结构检查只验证可计算事实。
 
 AI 对照 prompt_review.json 修正问题，改动后用新目录重审。按工程命名将定稿放入 task/prompts/jobNN.md，完成原有 G1/G2/G3 和提示词集合摘要。依次使用 h3av check 的 design、prompts、build、preflight 阶段，授权出片后再 run，核对实际输出与 final_film_review.json，完成工程级 final 回执。每次汇报交付路径、已验证范围、失败 Job 与恢复步骤。
+
+## 风格与戏剧推进
+
+生成与审核共用 Job 上下文 director_style。优先遵守 style_brief 与原作授权。按[节奏与兑现](../skills/drama-director/references/short-drama-directing.md#节奏与兑现)在现有“戏剧推进”维度说明人物行动如何建立期待、改变局面或兑现情绪。允许跨段铺垫，保留有意留白。风格改变后重新检查设计和提示词，不将艺术取舍转成脚本阈值。

@@ -1342,6 +1342,11 @@ def edit_source(project, job, key):
     config = project / "task/build-config.json"
     if config.resolve() != config:
         raise ValueError("配置路径不能重定向")
+    if key == "rhythm_preference":
+        plan = project / "task/drama/drama-plan.json"
+        if plan.resolve() != plan:
+            raise ValueError("导演计划路径不能重定向")
+        return plan
     if key != "prompt":
         return config
     builder = load_sibling("gen_build_config")
@@ -1426,7 +1431,24 @@ def cmd_project_edit(args):
         draft = request.get("value", "")
         if not isinstance(draft, str):
             raise ValueError("请输入文本")
-        if key == "prompt":
+        if key == "rhythm_preference":
+            import build_drama_job_context as compiler
+            plan = json.loads(raw.decode("utf-8-sig"))
+            if not isinstance(plan, dict) or not isinstance(plan.get("episode_engine"), dict):
+                raise ValueError("需要已有的 v2 短剧导演计划")
+            style = compiler.director_style(plan)
+            choices = {r["label"]: r for r in compiler.rhythm_options()["options"]}
+            labels = list(choices)
+            if style["label"] not in labels:
+                labels.insert(0, style["label"])
+            result.update(value=style["label"], options=labels, direction=style["direction"])
+            if action != "read":
+                if draft not in choices:
+                    raise ValueError("请选择导演风格")
+                plan["episode_engine"][key] = choices[draft]["key"]
+                result["direction"] = choices[draft]["direction"]
+                text = json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+        elif key == "prompt":
             result["value"] = raw.decode("utf-8-sig").replace("\r\n", "\n")
             text = draft.replace("\r\n", "\n")
             if action != "read":

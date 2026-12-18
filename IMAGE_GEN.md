@@ -175,3 +175,11 @@ python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/
 当前是可选实验配方，CPU 测试只证明提取、引用绑定、格式转换、调用与隔离行为。尚无本配方真机对照样片，不保证模型遵循画幅、站位或镜头。实际验证以 S20 等代表性段落做原文 A / 静态转写 B 的同 seed 对照，固定参考图、模型、画幅和 Sigma；至少单人 2、双人 2、换装 1。独立评审对身份、服装、场景、姿态站位、机位分别评价，记录失败与复现条件，禁止脚本按审美关键词评分。A/B 为独立实验，不把未转换的 A 原文送进正式预览转换入口。仅凭一次样图不得提升能力证据等级。
 
 参考：[Qwen-Image-2.1 官方仓库](https://github.com/QwenLM/Qwen-Image)、[ComfyUI 图像节点](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_qwen.py)、[画幅节点源码](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_resolution.py)。官方多参考写法不等于本地 Turbo 画质验证。
+
+## 多格分镜预演
+
+先按镜头顺序列出每格动作落点、景别、视线、光线、承接和变化，保持同一身份与空间轴线。沿用单格预演流程取得图片后，用 Pillow 离线合成。九宫格按顺序传入九个图片路径。示例为一行三格。
+
+`python tools/storyboard_preview.py --project P --out-dir P/previews/storyboard/board01 grid --columns 3 --frames A.png B.png C.png`
+
+交付 storyboard.png。此图只用于比较镜头，不自动写入视频参考、首帧或 timeline_grid。

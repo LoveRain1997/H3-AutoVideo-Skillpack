@@ -2,6 +2,8 @@
 
 ## Windows 桌面工作台 0.3
 
+短剧工程在「提示词 → 整集节奏风格」中预览、保存或撤销整集偏好。需已有 task/drama/drama-plan.json，选择写入 episode_engine.rhythm_preference。未指定时用短剧爽感。可在计划的 episode_engine.style_brief 记录混合要求，例如“正剧表演，短剧推进”。已有剧本与提示词不会自动改写，保存后按新风格复核设计、重新生成 Job 上下文、审核并构建。
+
 如果本机已有 `dist\H3Studio.exe`，双击可浏览已登记工程。也可以点「打开工程」选择含 `project.json` 的目录，或从终端运行 `.\dist\H3Studio.exe --project "D:\视频工程"`。原有 `H3AutoVideo.exe` 仍是命令行启动器。
 
 - 在工程库按名称、路径或引擎搜索。选择分段后，可查看参数目录、来源和已编译的提示词。

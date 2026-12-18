@@ -74,14 +74,16 @@
    "default": "light", "source": "用户选择；未明确时按 light 并告知用户；strict 逐字不改，含 visual_only 时不改台词", "group": "简易", "mode": "drama"
   },
   "rhythm_preference": {
-   "label": "这条短剧的节奏偏向？会影响拍数、镜头长度和停顿配比。",
+   "label": "导演节奏风格",
    "options": [
-    {"key": "auto", "label": "自动匹配剧情（推荐）", "recommended": true},
-    {"key": "fast_conflict", "label": "快冲突：短镜密集、交锋推进，停顿少"},
-    {"key": "standard", "label": "标准：快慢相间，张弛均衡"},
-    {"key": "slow_mood", "label": "慢氛围：长镜留白、情绪铺垫，停顿多"}
+    {"key": "payoff", "label": "短剧爽感", "recommended": true, "direction": "尽早让人物面对选择，交锋改变局势，给关键反击与情绪兑现留足表演空间。"},
+    {"key": "premium", "label": "精品短剧", "direction": "压缩重复铺垫，用行动与潜台词推进，保留细腻反应。"},
+    {"key": "drama", "label": "正剧叙事", "direction": "循人物动机铺陈关系与选择的后果，让情绪逐步积累。"},
+    {"key": "cinema", "label": "电影叙事", "direction": "用空间、视听线索和潜台词组织揭示与留白。"},
+    {"key": "auto", "label": "AI 自适应", "direction": "按原作、受众与创作要求决定推进和留白，说明选择及关键兑现点。"}
    ],
-   "default": "auto", "source": "用户选择；落到计划节奏档位与校验阈值", "group": "简易", "mode": "drama"
+   "legacy": {"fast_conflict": "快速交锋、突出冲突", "standard": "标准叙事，张弛均衡", "slow_mood": "慢节奏，氛围与表演优先"},
+   "default": "payoff", "source": "用户指定优先，未指定用短剧爽感。表演、摄影与改编权限独立。", "group": "简易", "mode": "drama"
   }
  },
  "advanced": {

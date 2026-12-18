@@ -143,13 +143,13 @@ pub fn bind(ui: &Studio) {
                         ui.set_original(draft.clone().into());
                         ui.set_draft(draft.into());
                         ui.set_before(Default::default());
-                        ui.set_feedback("只修改当前段的源文件。保存后需重新检查与构建。".into());
+                        ui.set_feedback(if key=="rhythm_preference" {format!("整集生效。{} 保存后需重新导演、审核提示词并构建。",val(&doc["direction"])).into()} else {"只修改当前段的源文件。保存后需重新检查与构建。".into()});
                         ui.set_editing(true);
                     }
                     "preview"=>{
                         ui.set_checked(draft.into());
                         ui.set_token(val(&doc["preview"]).into());
-                        ui.set_feedback("源文件校验通过，可保存。未执行构建、授权检查或生成。".into());
+                        ui.set_feedback(if key=="rhythm_preference" {format!("整集预览 · {} 不自动重写已有剧情或提示词。",val(&doc["direction"])).into()} else {"源文件校验通过，可保存。未执行构建、授权检查或生成。".into()});
                     }
                     _=>{
                         let msg=if action=="save"{

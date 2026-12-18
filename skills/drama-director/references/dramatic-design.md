@@ -70,3 +70,5 @@
 ## 持续状态与共享摄影执行补充（现行）
 
 摄影由共享 h3-camera-director 与短剧导演协同，落实现有 Shot/camera/composition，不产生第二个摄影计划。锁定机位也必须说明物理观察位置、构图及选择理由。先按 Scene 世界布局定位人物，再按镜头推导画面左右；镜头不能改变身体支撑。Scene 的 actor_event.state_after 和 blocking.state_timeline 记录动作发生后持续事实，Job handoff 从同一时钟派生。具体合同见 references/generation-continuity-policy.md；以该现行规定为准，不重复手写等价状态或以逐字锚点代替状态。先比较当前引擎下合并不必要的独立采样窗口是否合适，不为减少数量牺牲叙事或控制。每个同场景接缝明确真实连续性实现，不能因生成方便退回默认人物姿势。
+
+按[节奏与兑现](short-drama-directing.md#节奏与兑现)落实整集风格。

@@ -190,11 +190,38 @@ def render(root, project, path, prompt_path, out, base, seed, ratio=None):
         "images": images}, indent=2), encoding="utf-8")
 
 
+def grid(paths, out, columns):
+    """Compose approved stills in editorial order without changing source pixels on disk."""
+    try:
+        from PIL import Image, ImageOps
+    except ImportError as exc:
+        raise SystemExit("多格拼版需要 Pillow。请在当前 Python 环境安装 Pillow。") from exc
+    if not paths or columns < 1 or columns > len(paths):
+        raise ValueError("列数应介于 1 和图片数之间")
+    with Image.open(paths[0]) as first:
+        width, height = ImageOps.exif_transpose(first).size
+    rows = (len(paths) + columns - 1) // columns
+    scale = min(1, 4096 / max(width * columns, height * rows))
+    w, h = max(1, int(width * scale)), max(1, int(height * scale))
+    board = Image.new("RGB", (columns*w, rows*h), "#161b22")
+    for i, path in enumerate(paths):
+        with Image.open(path) as image:
+            tile = ImageOps.exif_transpose(image).convert("RGB")
+            tile.thumbnail((w, h), Image.Resampling.LANCZOS)
+            board.paste(tile, (i % columns*w + (w-tile.width)//2, i//columns*h + (h-tile.height)//2))
+    out.mkdir(parents=True, exist_ok=False)
+    board.save(out / "storyboard.png")
+    return out / "storyboard.png"
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--project", required=True, type=Path)
     p.add_argument("--out-dir", required=True, type=Path, help="New directory; never overwrite existing previews")
     sub = p.add_subparsers(dest="command", required=True)
+    board = sub.add_parser("grid", help="按叙事顺序拼接已有预演图，不调用模型")
+    board.add_argument("--frames", nargs="+", type=Path, required=True)
+    board.add_argument("--columns", type=int, default=3)
     prep = sub.add_parser("prepare", help="Extract source packets only; no GPU or network")
     prep.add_argument("--job", action="append")
     prep.add_argument("--shot", default="1", help="Shot number or all")
@@ -214,7 +241,9 @@ def main():
         p.error("--out-dir must be a new child directory of PROJECT/previews/storyboard")
     if project.get("mode") not in ("dance", "drama"):
         p.error("This optional preview recipe currently supports dance and drama")
-    if a.command == "prepare":
+    if a.command == "grid":
+        print(grid(a.frames, out, a.columns))
+    elif a.command == "prepare":
         rows = prepare(root, project, out, a.job, a.shot, a.moment)
         print(f"Prepared {len(rows)} preview source packets; no images generated")
     else:
