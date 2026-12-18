@@ -105,6 +105,8 @@ def director_routes(jobs, engine, transport, fps):
     """Separate the editorial boundary from how each Job will be rendered."""
     from tela_window_plan import frames_from_seconds, SINGLE_PASS_MAX_FRAMES, MIN_WINDOW_FRAMES
     groups = []
+    timeline = [dict(j["render_input"], id=k, seconds=j["seconds"],
+                     render_strategy=j.get("render_strategy")) for k, j in jobs.items()]
     previous = None
     for jid, job in jobs.items():
         inputs = job["render_input"]
@@ -121,6 +123,7 @@ def director_routes(jobs, engine, transport, fps):
         duration = sum(j["seconds"] for _, j, _ in group)
         for index, (jid, job, mode) in enumerate(group):
             inputs = job["render_input"]
+            req = (job.get("continuity_review") or {}).get("requirement") or {}
             multi = inputs.get("shots", 1) > 1
             boundary = mode or ("same_shot_continuation" if index else "independent_or_cut")
             card = dict(boundary=boundary, shot_seconds=round(duration, 5),
@@ -143,6 +146,14 @@ def director_routes(jobs, engine, transport, fps):
                     card["action"] = "start_chain"
             elif engine == "tela" and len(group) > 1:
                 card["action"] = "compare_one_job_with_anchored_jobs"
+                if index and transport == "cli":
+                    from tela_window_plan import extend_plan
+                    candidate = dict(inputs, id=jid, seconds=job["seconds"], extend_from=group[index-1][0],
+                                     render_strategy=job.get("render_strategy"))
+                    try:
+                        card["extend_candidate"] = extend_plan(timeline, candidate, fps, transport)
+                    except ValueError as exc:
+                        card["extend_unavailable"] = str(exc)
                 merged = frames_from_seconds(duration, fps)
                 if merged <= SINGLE_PASS_MAX_FRAMES:
                     compare.append("single_pass")
@@ -150,6 +161,8 @@ def director_routes(jobs, engine, transport, fps):
                     compare.append("windowed_long_video")
                 if compare:
                     compare.append("anchored_jobs")
+                    if card.get("extend_candidate"):
+                        compare.append("tela_extend")
                 else:
                     card["action"] = "keep_anchored_jobs"
             elif engine == "tela" and (job.get("window_plan_request") or

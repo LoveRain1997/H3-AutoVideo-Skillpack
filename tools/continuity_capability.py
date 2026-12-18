@@ -429,7 +429,7 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
     native = _cap(
         False, False,
         "Tela 公开 CLI 没有跨 Run 的 AV latent 导入 / 拼接接口",
-        ["Tela CLI 只提供 --shots 的镜头级末帧衔接与单次任务内的窗口 carry"],
+        ["Tela CLI --extend 重新编码媒体尾部，--shots 使用末帧，窗口 carry 仅在同一任务内生效"],
         "跨 Job 携带同步视频与音频 latent 在 Tela 上不可用；"
         "不得用末帧图片参考链或窗口携带冒充它。",
         level="absent",

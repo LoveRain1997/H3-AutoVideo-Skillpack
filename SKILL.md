@@ -87,7 +87,7 @@ reading verify --project P --stage design
 
 ## 执行权限和能力选择
 
-确定镜头意图和草案工作流后、写视频提示词前，运行 `python scripts/h3av.py capability render-plan --project P`。先读 director 的镜头边界与 compare_continuity，再决定保留分段或合并同镜头。审核时按最新 required_comparisons.continuity 在 continuity.comparisons 逐项写取舍。Tela CLI 新草案用同命令加 `--write` 填充未指定的单镜头策略，按返回的 prompt_windows 逐窗编写动作和机位，共享区 repeat_frames 保持同一动作阶段，仅在 advance_start_s 到 action_end_s 推进表演。已有决定、硬切、多镜头、设备未知或缺少执行证据时先核对逐 Job 的 render_advice。CF 用 capability platform 的实际设备和接线证据。详见 [主机与窗口规划](references/generation-continuity-policy.md#主机与窗口规划)。
+确定镜头意图和草案工作流后、写视频提示词前，运行 `python scripts/h3av.py capability render-plan --project P`。先读 director 的镜头边界与 compare_continuity，再决定保留分段或合并同镜头。同镜头拆段时核对 [Extend 与 AddGuide](references/generation-continuity-policy.md#跨-job-执行)，依据 extend_candidate 或实际接线选择，不能把两者当作跨任务 latent 传递。审核时按最新 required_comparisons.continuity 在 continuity.comparisons 逐项写取舍。Tela CLI 新草案用同命令加 `--write` 填充未指定的单镜头策略，按返回的 prompt_windows 逐窗编写动作和机位，共享区 repeat_frames 保持同一动作阶段，仅在 advance_start_s 到 action_end_s 推进表演。已有决定、硬切、多镜头、设备未知或缺少执行证据时先核对逐 Job 的 render_advice。CF 用 capability platform 的实际设备和接线证据。详见 [主机与窗口规划](references/generation-continuity-policy.md#主机与窗口规划)。
 
 首次在 16GB Blackwell 上评估 Tela 画质时，先复用已有样片，按 `references/generation-strategy-guide.md` 的首次画质探测运行 `quality-probe --project P`。探测与授权生成分开，普通任务不强制跑样。
 

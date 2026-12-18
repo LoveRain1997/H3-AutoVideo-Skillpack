@@ -86,7 +86,7 @@ def _scene_values(cfg, item, idx, items, build):
     values = {"video_workflow": cfg.get("video_workflow")}
     errors = []
     for block in blocks:
-        for key in ("video_workflow", "video_map", "ref_files", "ref_assets", "audio_file", "video_ref", "video_refs", "addguide", "shot_id", "shots", "generation_strategy", "render_strategy", "window_plan"):
+        for key in ("video_workflow", "video_map", "ref_files", "ref_assets", "audio_file", "video_ref", "video_refs", "addguide", "extend_from", "shot_id", "shots", "generation_strategy", "render_strategy", "window_plan"):
             if key in block:
                 values[key] = build.resolve(block[key], variables, jid, errors)
     if errors or not isinstance(values["video_workflow"], str) or not values["video_workflow"]:
@@ -284,6 +284,7 @@ def _execution_conditions(graph, engine, vm, scene, scenes, cfg, build, *, compi
         return {"available": value, "allowed": value, "reason": reason, **detail}
     result = {
         "addguide_job_binding": fact(False, "requires an explicitly selected CF AddGuide Job"),
+        "extend_job_binding": fact(False, "requires explicit same-shot Tela CLI extend_from"),
         "windowed_job_binding": fact(False, "requires a Tela Job with actual overlapping windows"),
     }
     if scene is None:
@@ -307,6 +308,11 @@ def _execution_conditions(graph, engine, vm, scene, scenes, cfg, build, *, compi
             selected.update(upstream)
             unresolved.extend(unknown)
         guides = [n for n in selected if graph[n].get("class_type") == "MiniMaxH3AddGuide"]
+        for node in selected:
+            inputs = graph[node].get("inputs") or {}
+            model = inputs.get("model")
+            if isinstance(model, list) and graph.get(str(model[0]), {}).get("class_type") == "ComfyMathExpression":
+                problems.append(f"{node}: frame count wired as MODEL")
         mapping = vm.get("video_input") or {}
         source = str(mapping.get("node") or "")
         field = mapping.get("field")
@@ -332,6 +338,17 @@ def _execution_conditions(graph, engine, vm, scene, scenes, cfg, build, *, compi
             resolved_output = output if output is not None else build.resolve_output(
                 cfg.get("output") or {}, cfg.get("capabilities") or {})
             fps = int(resolved_output.get("fps") or 24)
+            if "extend_from" in scene:
+                try:
+                    nodes = [n["inputs"] for n in graph.values() if n.get("class_type") == "TelaVideo"]
+                    if len(nodes) != 1 or (not scene.get("audio_file") and nodes[0].get("audio") != "generate"):
+                        raise ValueError("Extend requires one TelaVideo with generated or external audio")
+                    if cfg.get("source_video"):
+                        raise ValueError("Extend conflicts with source_video")
+                    bridge = tw.extend_plan(scenes, scene, fps, (cfg.get("execution_policy") or {}).get("tela_transport", "cli"))
+                    result["extend_job_binding"] = fact(True, "media tail; CLI version and streams verified at runtime", **bridge)
+                except ValueError as exc:
+                    result["extend_job_binding"] = fact(False, str(exc))
             st = tw.strategy_for(tw.frames_from_seconds(scene["seconds"], fps),
                                  scene.get("render_strategy"), scene.get("window_plan"))
             if st == "windowed_long_video":
@@ -616,7 +633,7 @@ def discover(root, catalog=None):
                      "render_strategy": values.get("render_strategy", item.get("render_strategy")),
                      "continuity_mode": item.get("continuity_mode"),
                      "render_input": {k: v for k, v in (actual_by_id.get(jid) or {**item, **values}).items()
-                                      if k in ("video_ref", "video_refs", "ref_assets", "addguide", "shot_id", "shots")},
+                                      if k in ("video_ref", "video_refs", "ref_assets", "addguide", "extend_from", "audio_file", "shot_id", "shots")},
                      "window_plan_request": values.get("window_plan", item.get("window_plan"))}
     if not jobs or set(jobs) != set(segment_by_id):
         raise ValueError("job inventory differs from the authoritative segment plan")
@@ -707,7 +724,13 @@ def review_errors(inventory, decisions, doc, resolved):
                 errors.append(f"E_CAPABILITY_PREFERRED_UNREVIEWED: {req['request_id']}")
     for jid, job in jobs.items():
         required = {"model.route_selection", "execution.video_generation"}
-        for binding, capability in (("addguide_job_binding", "video.continuity.addguide_chain"),
+        if (job.get("render_input") or {}).get("extend_from"):
+            route = job["strategy_review"]["director_route"]
+            if (not route.get("extend_candidate") or route.get("source_job") != job["render_input"]["extend_from"]
+                    or not job["execution_conditions"]["extend_job_binding"]["available"]):
+                errors.append(f"{jid}: invalid same-shot Tela Extend binding")
+        for binding, capability in (("extend_job_binding", "video.continuity.tela_extend"),
+                                    ("addguide_job_binding", "video.continuity.addguide_chain"),
                                     ("windowed_job_binding", "video.continuity.windowed_long_video")):
             if (job.get("execution_conditions") or {}).get(binding, {}).get("available") is True:
                 if capability not in coverage[jid]:
@@ -942,6 +965,10 @@ def check_compiled(root, project, graphs, writes):
                     errors.append(f"{jid}: E_CAPABILITY_COMPILED_MODEL_ROUTE_CHANGED")
             execution_conditions = _execution_conditions(graph, engine, vm, sc, list(scenes.values()),
                                                          cfg, build, compiled=True, output=project.get("output") or {})
+            ext = execution_conditions["extend_job_binding"]
+            if sc.get("extend_from") != (expected.get("render_input") or {}).get("extend_from") or (
+                    sc.get("extend_from") and not ext["available"]):
+                errors.append(f"{jid}: Tela Extend binding changed")
             for flag, binding in (("windowed_long_video", "windowed_job_binding"),
                                   ("addguide_chain", "addguide_job_binding")):
                 if sc.get("render_strategy") == flag and execution_conditions[binding]["available"] is not True:

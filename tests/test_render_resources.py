@@ -193,6 +193,97 @@ class Resources(unittest.TestCase):
         self.assertFalse(client.device_meter.worker.is_alive())
         self.assertIn("显存不足",req["error"])
 
+    def test_extend_discovery(self):
+        (self.root/"task").mkdir()
+        (self.root/"prompts").mkdir()
+        for n in ("01", "02"):
+            (self.root/f"prompts/seg{n}.md").write_text("## H3 BODY\ntest", encoding="utf8")
+        cfg = dict(engine="tela", mode="dance", engine_lock=engine_lock.build_lock("tela"),
+                   output=dict(fps=24, megapixels=1), scenes={"from":"list","list":[
+                       dict(id="A", seconds=18, shot_id="X"), dict(id="B", seconds=17, shot_id="X")],
+                       "overrides":{"B":{"extend_from":"A"}}})
+        (self.root/"task/build-config.json").write_text(json.dumps(cfg), encoding="utf8")
+        job = cd.discover(self.root)["jobs"]["B"]
+        self.assertTrue(job["execution_conditions"]["extend_job_binding"]["available"])
+        self.assertEqual(job["strategy_review"]["director_route"]["extend_candidate"]["keep"], 408)
+
+    def test_extend_binding(self):
+        import generation_strategy as gs
+        scenes = [dict(id="A", seconds=18, shot_id="X"), dict(id="B", seconds=17, shot_id="X", extend_from="A")]
+        jobs = {s["id"]: dict(seconds=s["seconds"], render_input=s,
+                             strategy_review={"required_comparisons": {}}) for s in scenes}
+        gs.director_routes(jobs, "tela", "cli", 24)
+        self.assertIn("tela_extend", jobs["B"]["strategy_review"]["required_comparisons"]["continuity"])
+        cfg = dict(skillpack_root=str(ROOT), output={"fps": 24})
+        graph = {"1": {"class_type": "TelaVideo", "inputs": {"audio": "generate"}}}
+        def evidence(compiled=False):
+            return cd._execution_conditions(graph, "tela", {}, scenes[1], scenes, cfg, build,
+                                            compiled=compiled)["extend_job_binding"]
+        fact = evidence()
+        self.assertTrue(fact["available"], fact)
+        self.assertEqual(fact["render_frames"], 447)
+        build.apply_window_plans(cfg, dict(engine="tela", scenes=scenes), [])
+        self.assertEqual(fact, evidence(True))
+        for override in (dict(shot_id="Y"), dict(extend_from="B"), dict(first_frame="x"),
+                         dict(continuity_mode="hard_cut"), dict(seconds=27)):
+            with self.assertRaises(ValueError):
+                tw.extend_plan(scenes, dict(scenes[1], **override), 24, "cli")
+        with self.assertRaises(ValueError):
+            tw.extend_plan(scenes, scenes[1], 24, "server")
+        self.assertNotEqual(self.advice(16000)["history_key"], self.advice(16000, extend_from="A")["history_key"])
+
+    def test_addguide_derivation(self):
+        for mode in ("dance", "drama"):
+            ui = ROOT/f"templates/{mode}-default-workflow/工作流-ui.json"
+            target = self.root/f"{mode}.json"
+            response = subprocess.check_output([sys.executable, "-B", "-X", "utf8",
+                str(ROOT/"tools/enable_continue_chain.py"), str(ui), "--out", str(target)], encoding="utf8")
+            vm = json.loads(response.split("video_map patch ")[1].splitlines()[0])
+            api = json.loads(target.read_text(encoding="utf8"))
+            scenes = [dict(id="A", shot_id="X", seconds=10),
+                      dict(id="B", shot_id="X", seconds=10, addguide=True, video_ref="segments/A.mp4")]
+            def proof():
+                return cd._execution_conditions(api, "comfyui", vm, scenes[1], scenes, {}, build)["addguide_job_binding"]
+            self.assertTrue(proof()["available"], proof())
+            self.assertEqual(vm["video_input"]["node"], "193")
+            self.assertEqual(api["183"]["inputs"]["model"], ["143", 0])
+            vm["video_input"]["node"] = "154"
+            self.assertFalse(proof()["available"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_media_bridge(self):
+        def clip(path, count):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=96x64:r=24",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                "-t", str(count/24), "-c:v", "libx264", "-c:a", "aac", str(path)], check=True)
+        source = self.root/"previous.mp4"
+        clip(source,56)
+        for forced in [False, True]:
+            scenes = [dict(id="A", seconds=2, shot_id="X"),
+                      dict(id="B", seconds=2, shot_id="X", extend_from="A", audio_file="s.wav" if forced else "")]
+            plan = tw.extend_plan(scenes, scenes[1], 24, "cli")
+            client = runner.TelaCliClient("mock", self.root)
+            client.extend_plan, client.extend_source = plan, source
+            graph = json.loads((ROOT/"templates/tela/tela-video-ref2va.json").read_text(encoding="utf8"))
+            graph["1"]["inputs"].update(prompt="test", frames=56)
+            if forced:
+                wav = self.root/"music.wav"
+                subprocess.run(["ffmpeg","-v","error","-i",str(source),str(wav)],check=True)
+                graph["1"]["inputs"]["ref_audio_0"] = str(wav)
+            def render(args, **kw):
+                spec = args[args.index("--extend")+1]
+                self.assertTrue(spec.endswith(":22:no-audio" if forced else ":39"), spec)
+                self.assertEqual(int(args[args.index("--frames")+1]), plan["render_frames"])
+                clip(args[-1], plan["render_frames"])
+                return 0, "", ["extend count=1 ms=1", "windows=1"]
+            with patch.object(client,"_run",render):
+                jid = client.submit(graph)
+            result = client._jobs[jid]["out"]
+            self.assertEqual(runner.tela_probe_video(result), (24,48,True))
+            merged = self.root/f"merged{forced}.mp4"
+            self.assertTrue(runner.concat_extended([source,result],merged,scenes,scenes))
+            self.assertEqual(runner.tela_probe_video(merged), (24,96,True))
+
     def test_server_contract(self):
         self.assertFalse(cc.compute_capabilities("tela", transport="server")["capabilities"]["window_latent_carry"]["allowed"])
         self.assertNotIn("windowed_long_video", engine_lock.capability_snapshot("tela", tela_transport="server")["render_strategies"])

@@ -49,7 +49,7 @@ DEFAULT_SOURCE_FILES = {
 }
 # project.json.scenes[] 里 Runner 认可的键；其余键写进去 Runner 也不会读，直接拒绝
 SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", "ref_files",
-                   "audio_file", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide",
+                   "audio_file", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide", "extend_from",
                    "video_refs", "source_start", "source_range",
                    "generation_strategy", "first_frame", "last_frame", "pins", "keyframe_until",
                    "render_strategy", "window_plan",
@@ -589,7 +589,7 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
                 refs = jb.get("shot_refs") or []
                 if item["shots"] == 1 and len(refs) <= 1:
                     item["shot_id"] = refs[0] if refs else jb.get("shot_id")
-                for k in ("render_strategy", "window_plan"):
+                for k in ("render_strategy", "window_plan", "extend_from"):
                     if jb.get(k) is not None:
                         item[k] = jb.get(k)
                 gs = _job_generation_strategy(jb, shots, item["id"])
@@ -648,7 +648,7 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
         if not isinstance(it.get("seconds"), (int, float)) or isinstance(it.get("seconds"), bool):
             errs.append(f"{label}: seconds 不是数字（{it.get('seconds')!r}）")
         scene = {"id": sid, "seconds": it.get("seconds")}
-        for k in ("render_strategy", "window_plan"):
+        for k in ("render_strategy", "window_plan", "extend_from"):
             if it.get(k) is not None:
                 scene[k] = it.get(k)
         if it.get("shot_id") and isinstance(it["shot_id"], str):
@@ -690,6 +690,8 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
             scene["seed"] = int(seq.get("start", 336)) + int(seq.get("step", 1)) * (idx - 1)
         for k, v in ((sc.get("overrides") or {}).get(sid) or {}).items():
             put(k, v, "overrides")
+        if "extend_from" in scene and it.get("continuity_mode") not in (None, "same_shot_continuation"):
+            errs.append(f"{sid}: Extend 不能覆盖导演指定的切镜")
         scene["file"] = f"segments/{sid}.mp4"
         scenes.append({k: scene[k] for k in SCENE_KEY_ORDER if k in scene})
     ids = [s["id"] for s in scenes]
@@ -837,6 +839,16 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
         sid = sc.get("id", "?")
         strategy = str(sc.get("render_strategy") or "").strip().lower()
         sec = float(sc.get("seconds") or 0)
+        if "extend_from" in sc:
+            if engine != "tela" or project.get("source_video") or sc.get("window_plan"):
+                errs.append(f"段 {sid}: Extend 仅允许独立 Tela CLI 单窗，不接其他视频或窗口请求")
+                continue
+            try:
+                bridge = tw.extend_plan(project["scenes"], sc, fps, transport)
+                notes.append(f"段 {sid}: Tela Extend {bridge}")
+            except ValueError as exc:
+                errs.append(f"段 {sid}: {exc}")
+                continue
         if engine == "comfyui":
             if strategy not in ("", "single_pass", "addguide_chain"):
                 errs.append(f"段 {sid}: ComfyUI 不允许 render_strategy={strategy!r}")

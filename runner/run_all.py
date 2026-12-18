@@ -2197,6 +2197,70 @@ class TelaClient(ComfyClient):
             log(f"（DWD Adapter 是否就位无法经 HTTP 核对，提交前请确认模型目录里有：{adapters}）")
 
 
+
+def _bridge_media(source, target, start, count, audio, fps=24):
+    """Select the same half-open interval on the video and audio clocks."""
+    rate, frames, sound = tela_probe_video(source)
+    if rate != fps or frames is None or frames < start + count or (audio and not sound):
+        fail(f"Extend 输入帧率、长度或音轨不匹配: {source}")
+    args = ["ffmpeg", "-v", "error", "-y", "-i", str(source), "-map", "0:v:0",
+            "-vf", f"trim=start_frame={start}:end_frame={start+count},setpts=PTS-STARTPTS",
+            "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p"]
+    if audio:
+        args += ["-map", "0:a:0", "-af",
+                 f"atrim=start={start/fps:.9f}:end={(start+count)/fps:.9f},asetpts=PTS-STARTPTS",
+                 "-c:a", "aac", "-ar", "48000", "-ac", "2"]
+    else:
+        args += ["-an"]
+    subprocess.run(args + [str(target)], check=True, timeout=300)
+    if tela_probe_video(target) != (fps, count, audio):
+        fail("Extend 裁剪后视频规格不匹配")
+    if audio:
+        duration = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "a:0",
+            "-show_entries", "stream=duration", "-of", "csv=p=0", str(target)], timeout=30)
+        if abs(float(duration) - count/fps) > 1/fps:
+            fail("Extend 裁剪后音轨与帧数不一致")
+
+
+def concat_extended(outputs, merged, scenes, all_scenes):
+    import tela_window_plan as tw
+    with tempfile.TemporaryDirectory(prefix="h3-join-") as tmp:
+        parts = list(outputs)
+        for i, sc in enumerate(scenes):
+            if not sc.get("extend_from"):
+                continue
+            plan = tw.extend_plan(all_scenes, sc, 24, "cli")
+            end = plan["source_start"] + plan["overlap"]
+            src = parts[i-1]
+            if tela_probe_video(src)[1] != end:
+                parts[i-1] = Path(tmp) / f"{i}.mp4"
+                _bridge_media(src, parts[i-1], 0, end, True)
+        return make_concat(parts, merged, target_fps=24, tela=True)
+
+
+def _bridge_args(req, args, plan, source):
+    n = plan["overlap"]
+    forced = plan["forced"]
+    if bool(req["audio_file"]) != forced or (not forced and req["audio_mode"] != "generate"):
+        fail("Extend 需要生成音频或已绑定的分段音频")
+    if any(k in args for k in ("--extend", "--dub", "--canvas", "--spectral")):
+        fail("Extend 与模板参数冲突")
+    clip = req["out"].with_suffix(".bridge.mp4")
+    _bridge_media(source, clip, plan["source_start"], n, not forced)
+    for flag in ("--frames", "--window-frames"):
+        if args.count(flag) != 1:
+            fail(f"Extend 缺少唯一的 {flag}")
+        args[args.index(flag)+1] = str(plan["render_frames"])
+    args += ["--extend", f"{clip.as_posix()}:{n}" + (":no-audio" if forced else "")]
+    if forced:
+        padded = clip.with_suffix(".wav")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(req["audio_file"]),
+                        "-af", f"aresample=48000,adelay={n*2000}S:all=1,apad",
+                        "-t", str(plan["render_frames"]/24), "-ac", "2", str(padded)],
+                       check=True, timeout=120)
+        req["audio_file"] = padded.as_posix()
+
+
 class TelaCliClient(TelaClient):
     """tela render 通道：每个任务一个子进程，不需要常驻服务。渲染失败不算传输失败——
     同样落 failed 状态：交互运行重跑即自动重投，agent 代跑需 --retry-failed，与 ComfyUI 通道的纪律一致。"""
@@ -2311,6 +2375,9 @@ class TelaCliClient(TelaClient):
         if self.window_blend:
             args += ["--window-blend", self.window_blend]
         args += req["argv"]
+        bridge = getattr(self, "extend_plan", None)
+        if bridge:
+            _bridge_args(req, args, bridge, self.extend_source)
         for ref in req["refs"]:
             args += ["--ref", ref]
         if req["audio_file"]:
@@ -2354,6 +2421,14 @@ class TelaCliClient(TelaClient):
         elif not out.is_file() or out.stat().st_size < 512:
             req["error"] = f"tela render 没有产出有效文件（退出码 0，产物 {out.name} 缺失或过小）"
         else:
+            if bridge:
+                if not re.search(r"extend[^\n]*\bcount=1\b", "\n".join([stdout or "", *lines]), re.I):
+                    fail("未取得 Tela extend count=1 日志，不能确认续接")
+                trimmed = out.with_suffix(".new.mp4")
+                if tela_probe_video(out)[1] != bridge["render_frames"]:
+                    fail("Extend 实际生成长度与计划不一致")
+                _bridge_media(out, trimmed, bridge["overlap"], bridge["keep"], True)
+                os.replace(trimmed, out)
             log("  tela 完成：" + " | ".join(x for x in lines
                                            if x.startswith(("clip ", "saved ")))[-300:])
         self._jobs[jid] = req
@@ -3159,6 +3234,8 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
     manifest = BASE / "task" / "cuts_manifest.json"
     if not manifest.is_file():
         log("舞蹈合成：缺少 cuts_manifest.json，保留原分段音轨；无缝音乐未验证")
+        if tela and any(sc.get("extend_from") for sc in scenes):
+            return concat_extended(outputs, merged, scenes, cfg["scenes"])
         return make_concat(outputs, merged, tela=tela)
     try:
         doc = json.loads(manifest.read_text(encoding="utf-8-sig"))
@@ -3197,6 +3274,14 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
         elapsed += end - start
         boundary = round(elapsed * fps)
         frames = boundary - previous
+        if tela and (scenes[i].get("extend_from") or
+                     (i+1 < len(scenes) and scenes[i+1].get("extend_from"))):
+            import tela_window_plan as tw
+            follower = scenes[i] if scenes[i].get("extend_from") else scenes[i+1]
+            ext = tw.extend_plan(cfg["scenes"], follower, fps, "cli")
+            expected = ext["keep"] if follower is scenes[i] else ext["source_start"] + ext["overlap"]
+            if frames != expected:
+                fail("母带切点与 Extend 重叠区不一致，请按音乐时间轴复核分段后重新构建")
         previous = boundary
         streams, _ = _merge_streams(p)
         v = next((s for s in streams if s.get("codec_type") == "video"), {})
@@ -5093,6 +5178,7 @@ def main():
         fail("project.json 的 assets / scenes 都为空")
     # 运行层参数定值（段范围 / 休息 / 关机），并据此筛出本次提交集合
     runtime, rt_sources = plan["runtime"], plan["runtime_sources"]
+    all_scenes = list(scenes)
     total_scenes = len(scenes)
     selected_ids = {job["id"] for job in plan["jobs"]}
     scenes = [sc for sc in scenes if sc["id"] in selected_ids]
@@ -5201,6 +5287,16 @@ def main():
             st = str(sc.get("render_strategy") or "single_pass")
             total = frames_from_seconds(sec or 0, cfg_defaults.get("fps") or 24)
             import tela_window_plan as tw
+            if sc.get("extend_from"):
+                try:
+                    tw.extend_plan(all_scenes, sc, int(cfg_defaults.get("fps") or 24),
+                                   policy.get("tela_transport", "cli"))
+                    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+                        pre.append(f"{sid}: Extend 需要 ffmpeg 和 ffprobe")
+                    if sc["extend_from"] not in selected_ids:
+                        pre.append(f"{sid}: 请将 Extend 依赖 {sc['extend_from']} 纳入本次范围以核对复用指纹")
+                except ValueError as exc:
+                    pre.append(f"{sid}: {exc}")
             wp = sc.get("window_plan") or {}
             if wp:
                 if wp.get("total_frames") != total or wp.get("render_strategy") != st:
@@ -5429,6 +5525,9 @@ def main():
         resource_policy = load_json(repo / "templates/tela/profiles.json")["vram_guidance"]["single_pass_policy"]
         server, client = discover_tela(args.base_url, cfg, policy,
                                        timeout_s=cfg.get("timeout_s"), poll_s=cfg.get("poll_s"))
+        if any(sc.get("extend_from") for sc in scenes):
+            if not isinstance(client, TelaCliClient) or client.version() < (0, 5, 22):
+                fail("Extend 需要 Tela CLI 0.5.22+")
         client.check_models([img_graph] + [sg(sc) for sc in scenes])   # use effective Job graphs, not base templates
         # 运行期单窗验证：只信 tela serve 日志，不信配置。cli 通道在 TelaCliClient 内部验证。
         if not isinstance(client, TelaCliClient):
@@ -5565,10 +5664,24 @@ def main():
                         tela_plan = {"frames": max(TELA_MIN_WINDOW_FRAMES, frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24))),
                                      "overlap": 0, "rope": "global", "expected_windows": 1,
                                      "render_strategy": "single_pass"}
+                    if sc.get("extend_from"):
+                        ext = tw.extend_plan(all_scenes, sc, int(cfg_defaults.get("fps") or 24), "cli")
+                        tela_plan = dict(tela_plan, frames=ext["render_frames"], total_frames=ext["render_frames"],
+                                         extend_overlap=ext["overlap"])
                     client.set_window_plan(tela_plan)
                 if monitor:
                     monitor.expected = int(tela_plan.get("expected_windows") or 1)
             smap = scene_map(sc)
+            bridge = None
+            if isinstance(client, TelaCliClient):
+                client.extend_plan = None
+            if sc.get("extend_from"):
+                bridge = tw.extend_plan(all_scenes, sc, int(cfg_defaults.get("fps") or 24), "cli")
+                if not outputs or not sc_idx or scenes[sc_idx-1]["id"] != bridge["source_job"]:
+                    fail("Extend 缺少已核验的紧邻源段")
+                client.extend_source = Path(outputs[-1])
+                client.extend_plan = bridge
+                log(f"{sid} Extend {bridge}")
             ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] \
                 + [BASE / p for p in (sc.get("ref_files") or [])]
             # 首尾帧是 Job 级独立槽，不在 ref_files 里。Tela 的 I2VA/L2VA/FL2VA
@@ -5828,6 +5941,7 @@ def main():
                       "video_refs": [sha256_file(p) for p in extra_vids] or None,
                       "video_ref": sha256_file(vf) if vf is not None else None,
                       "params": scene_param_hash(sc),
+                      **({"extend": bridge, "extend_sha256": sha256_file(client.extend_source)} if bridge else {}),
                       **({"guide_tail": 2} if sc.get("addguide") else {}),
                       **({"window_plan": tela_plan} if engine == "tela" else {}),
                       **({"guide_processing": {
@@ -5924,6 +6038,8 @@ def main():
         if (mode == "dance" and features.get("music_sync") and not features.get("dialogue_lipsync")
                 and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes)):
             merged_ready = merge_music_master(outputs, merged_path, scenes, cfg, tela=engine == "tela")
+        elif engine == "tela" and any(sc.get("extend_from") for sc in scenes):
+            merged_ready = concat_extended(outputs, merged_path, scenes, all_scenes)
         else:
             merged_ready = make_concat(outputs, merged_path, tela=engine == "tela")
         if not merged_ready and (upscale_settings or subtitle_enabled(cfg)):

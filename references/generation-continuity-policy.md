@@ -175,7 +175,7 @@
    - `BasicGuider` 的 `GUIDER` 输出接到实际采样器；
    - 前一段视频确实进入 AddGuide 的引导链。
 4. 引导链必须是**尾 22 帧 + 加噪**，不是单张尾帧：
-   `VHS_LoadVideo`（`skip_first_frames=总帧数-22`、`frame_load_cap=22`、`format=None`）→ `GetImageRangeFromBatch`（`start_index=-1`、`num_frames=22`）→ `ImageAddNoise`（`seed=567`、`strength=0.5`，0.2–0.5 可调）→ `MiniMaxH3AddGuide.image`，`frame_idx=0`。
+   `VHS_LoadVideo`（`skip_first_frames=0`、`frame_load_cap=0`、`format=None`）→ `GetImageRangeFromBatch`（`start_index=-1`、`num_frames=22`）→ `ImageAddNoise`（`seed=567`、`strength=0.5`，0.2–0.5 可调）→ `MiniMaxH3AddGuide.image`，`frame_idx=0`。
    - 22 是 `17k+5` 网格上的有效档位；只喂 5 帧会在接缝处顶出换姿，喂 1 张尾帧则只是软贴图。
    - 加噪是为了压住“帧复制”带来的偏亮偏油（过度干净的高光过渡）；强度过高会吃掉细节。
 5. 这 22 帧是上一段的复刻，属于**重复内容**：生成端不裁（会破坏音频与帧数对齐），在剪辑/合并阶段按段头裁掉 22 帧再拼，成片里不应出现这段重复。
@@ -356,3 +356,11 @@ this segment's camera, framing, lens, light direction or composition.
 ```
 
 这是 per_segment 的片段，完整 reference-map 仍登记身份/服装/场景及真实权责。实际 Picture 顺序以解析清单为准。DICI 的未来源视频是计划依赖，不伪造静态 asset_id 或尚未生成的文件；源 Job 顺序和真实运行输入由构建/Runner 校验。
+
+## 跨 Job 执行
+
+导演先确认一个镜头是否真的要跨段延续。给紧邻的单镜头 Job 同一个 shot_id，短剧在后段声明 same_shot_continuation。换机位、反应镜头、跳时或硬切不继承旧机位。先用 capability render-plan 比较同 Job 窗口、状态锚点与实际候选，保留重试边界、音频责任与未验证项。选定后更新 task/build-config.json 的 scenes.overrides，再跑发现、决策、构建与静态预检。技术参数由脚本推导。
+
+- Tela CLI 0.5.22 起，本路径限 24 fps 单窗。后段 B 接 A 时填 `{"extend_from":"A","render_strategy":"single_pass"}`，请求 `video.continuity.tela_extend`。短剧的 continuity_anchor.method 选 tela_extend。两段一起纳入执行范围以验证前段指纹。先复现重叠区的姿态和动量，后段正文只推进新动作。不得再绑定硬首尾帧、时间码 pins 或额外引导视频。若含前缀后超过单窗能力，重新评估合并分窗或调整段界。
+- 依据 Tela v0.5.22 的 long-video.md 和 native/src/models/h3/pack.cpp，默认硬桥读取媒体并重新编码。生成音频取源段交付边界前 39 帧和对应音轨。已有分段音频时只用 22 帧画面，附 :no-audio 并延迟分段音频。检查 extend count 日志、网格帧数和音轨，去除重叠与尾部网格余量。裁剪会重编码，兼容流拼接可复制视频，配乐按原母带时间轴合并。时间规格通过仍需审看动作、对白和接缝。
+- ComfyUI 的同镜头续接可用 `python tools/enable_continue_chain.py 原图.json --out 派生.api.json`。路径不唯一时按实际图指定 --group 或 --output。将输出的 video_map patch 合入该段映射，保留提示词、参考和其他必需槽位，选择派生 video_workflow，填 `{"addguide":true,"video_ref":"segments/A.mp4"}`，请求 `video.continuity.addguide_chain`。引导从前段画面进入条件链，音频单独绑定。核对真实平台节点、采样器、保存路径和工作流自带裁剪，不能套用 Tela 的重叠裁剪。

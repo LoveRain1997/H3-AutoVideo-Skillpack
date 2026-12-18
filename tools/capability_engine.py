@@ -38,6 +38,7 @@ _ENGINE_CAPABILITY_REQUIREMENTS = {
     "video.condition.audio_reference": ("audio_reference_binding",),
     "video.condition.runtime_ref": ("frame_reference_chain",),
     "video.continuity.addguide_chain": ("addguide_job_binding",),
+    "video.continuity.tela_extend": ("extend_job_binding",),
     "video.continuity.windowed_long_video": ("windowed_job_binding",),
     "video.h3.i2va": ("first_frame_binding",),
     "video.h3.l2va": ("last_frame_binding",),
