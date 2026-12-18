@@ -3141,6 +3141,97 @@ def _copy_tela_video(ff, outputs, merged, groups, fps):
     return True
 
 
+def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
+    """Use the declared cut manifest, never infer music intervals from render lengths."""
+    manifest = BASE / "task" / "cuts_manifest.json"
+    if not manifest.is_file():
+        log("舞蹈合成：缺少 cuts_manifest.json，保留原分段音轨；无缝音乐未验证")
+        return make_concat(outputs, merged, tela=tela)
+    try:
+        doc = json.loads(manifest.read_text(encoding="utf-8-sig"))
+        source = Path(doc["meta"]["source"])
+        source = source if source.is_absolute() else BASE / source
+        cuts = doc["segments"]
+        spans = []
+        for sc in scenes:
+            audio = sc.get("audio_file")
+            matches = [c for c in cuts if audio and Path(c["file"]).name == Path(audio).name]
+            if len(matches) != 1:
+                raise ValueError(f"{sc.get('id')} 音频切片无法唯一绑定")
+            start, end = float(matches[0]["start"]), float(matches[0]["end"])
+            if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
+                raise ValueError("音乐时间区间非法")
+            if abs(float(sc["seconds"]) - (end - start)) > 0.05:
+                raise ValueError(f"{sc.get('id')} 计划时长与音乐切片不一致")
+            spans.append((start, end))
+        if not source.is_file() or len(outputs) != len(spans):
+            raise ValueError("母带缺失或段数不一致")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        fail(f"舞蹈母带合成无法验证：{exc}")
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        fail("母带合成需要 ffmpeg")
+    fps = int((cfg.get("output") or {}).get("fps") or 24)
+    if fps <= 0:
+        fail("母带合成 FPS 非法")
+    merged = Path(merged)
+    merged.parent.mkdir(parents=True, exist_ok=True)
+    if any(Path(p).resolve() == merged.resolve() for p in [*outputs, source]):
+        fail("合成输出不能覆盖输入")
+    inputs, filters, labels = [], [], []
+    elapsed, previous = 0.0, 0
+    for i, (p, (start, end)) in enumerate(zip(outputs, spans)):
+        elapsed += end - start
+        boundary = round(elapsed * fps)
+        frames = boundary - previous
+        previous = boundary
+        streams, _ = _merge_streams(p)
+        v = next((s for s in streams if s.get("codec_type") == "video"), {})
+        try:
+            available = float(v["duration"])
+        except (KeyError, ValueError, TypeError):
+            fail(f"无法验证视频流时长：{p}")
+        if frames <= 0 or available + 0.00001 < frames / fps:
+            fail(f"视频段不足目标交付帧数，不能静默补帧：{p}")
+        inputs += ["-i", str(p)]
+        filters.append(f"[{i}:v]setpts=PTS-STARTPTS,fps={fps},trim=end_frame={frames},setpts=PTS-STARTPTS,format=yuv420p[v{i}]")
+        labels.append(f"[v{i}]")
+    filters.append("".join(labels) + f"concat=n={len(labels)}:v=1:a=0[v]")
+    # Merge adjacent source intervals before decoding audio, avoiding internal codec seams.
+    ranges = []
+    for start, end in spans:
+        if ranges and abs(ranges[-1][1] - start) <= 0.000001:
+            ranges[-1] = (ranges[-1][0], end)
+        else:
+            ranges.append((start, end))
+    aidx = len(outputs)
+    inputs += ["-i", str(source)]
+    for i, (start, end) in enumerate(ranges):
+        filters.append(f"[{aidx}:a]atrim=start={start:.9f}:end={end:.9f},asetpts=PTS-STARTPTS[a{i}]")
+    filters.append("".join(f"[a{i}]" for i in range(len(ranges))) +
+                   f"concat=n={len(ranges)}:v=0:a=1[a]")
+    with tempfile.TemporaryDirectory(dir=merged.parent) as tmp:
+        dest = Path(tmp) / "master.mp4"
+        result = subprocess.run([ff, "-y", *inputs, "-filter_complex", ";".join(filters),
+                                 "-map", "[v]", "-map", "[a]", "-c:v", "libx264",
+                                 "-preset", "medium", "-crf", "16" if tela else "20",
+                                 "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+                                 str(dest)], capture_output=True, text=True)
+        if result.returncode or not dest.is_file():
+            fail(f"母带合成失败：{(result.stderr or '')[-1200:]}")
+        streams, _ = _merge_streams(dest)
+        try:
+            v = next(s for s in streams if s.get("codec_type") == "video")
+            a = next(s for s in streams if s.get("codec_type") == "audio")
+            if int(v["nb_frames"]) != previous or abs(float(a["duration"]) - elapsed) > 0.05:
+                raise ValueError("交付帧数或音频时长不一致")
+        except (StopIteration, KeyError, ValueError, TypeError) as exc:
+            fail(f"母带合成验证失败：{exc}")
+        dest.replace(merged)
+    log(f"舞蹈母带合成完成：{merged}，{previous} 帧，原始音乐 {elapsed:.3f}s")
+    return True
+
+
 def make_concat(outputs, merged, target_fps=None, *, tela=False):
     """Compatible Tela clips retain their video stream. Normalize mixed clips via filters."""
     if not outputs:
@@ -5745,7 +5836,10 @@ def main():
             log(f"注意：本次只跑了 {len(scenes)}/{total_scenes} 段，"
                 f"合并产物只含选中的这几段")
         merged_path = BASE / (cfg.get("merged_file") or "output/merged.mp4")
-        merged_ready = make_concat(outputs, merged_path, tela=engine == "tela")
+        if mode == "dance" and features.get("music_sync") and not features.get("dialogue_lipsync") and all(sc.get("audio_file") for sc in scenes):
+            merged_ready = merge_music_master(outputs, merged_path, scenes, cfg, tela=engine == "tela")
+        else:
+            merged_ready = make_concat(outputs, merged_path, tela=engine == "tela")
         if not merged_ready and (upscale_settings or subtitle_enabled(cfg)):
             fail("合并未完成，无法执行后续超分或字幕处理")
     if merged_ready:
