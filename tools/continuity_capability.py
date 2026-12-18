@@ -469,11 +469,13 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
 
 def compute_capabilities(engine: str, graph: dict | None = None,
                           template_inputs: dict | None = None,
-                          workflow_label: str | None = None) -> dict:
+                          workflow_label: str | None = None, transport: str = "cli") -> dict:
     """算出某个引擎 / 这份工作流的连续性能力合同。"""
     engine = (engine or "comfyui").strip().lower()
     if engine == "tela":
         caps = _tela_capabilities(template_inputs, workflow_label)
+        if transport != "cli":
+            caps["window_latent_carry"].update(allowed=False, reason="段级窗口计划仅支持 Tela CLI")
     else:
         caps = _cf_capabilities(graph or {}, workflow_label)
     return {
@@ -563,8 +565,10 @@ def contract_for_project(project_dir: Path, repo: Path | None = None) -> dict:
             if engine == "tela":
                 node = (graph.get("1") or {}).get("inputs") or {}
                 template_inputs = node if isinstance(node, dict) else {}
+    policy = pdir / "execution-policy.json"
+    transport = json.loads(policy.read_text(encoding="utf-8-sig")).get("tela_transport", "cli") if policy.is_file() else "cli"
     return compute_capabilities(engine, graph=graph, template_inputs=template_inputs,
-                                 workflow_label=label)
+                                 workflow_label=label, transport=transport)
 
 
 def summarize(contract: dict) -> str:

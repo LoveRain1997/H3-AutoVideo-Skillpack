@@ -134,6 +134,13 @@
 
 ---
 
+### 主机与窗口规划
+
+1. 确定镜头、锁定引擎、准备 Job 和工作流草案后，在目标主机运行 `python scripts/h3av.py capability render-plan --project P`。只设计不执行时无需建工程。指定 `--job ID` 可查看单段。已有模型、画质和时长保持不变。CF 使用 `capability platform --project P --out REPORT` 后将 `--platform-report REPORT` 传给 `capability context`，按实际设备、节点与输出路径复核。
+2. Tela CLI 新工程在写提示词前加 `--write` 将候选写进原 `task/build-config.json` 的 scenes.overrides。已有明确策略、已审核、内存不足、设备不明、多镜 Job 都保留原设计。显存与像素档来自 tela_window_plan.py 的 RESOURCE_CANDIDATES，属于经验估计。单卡读 nvidia-smi，多卡无法确定目标时标为未知。窗口区间用左闭右开帧数，最后一窗贴齐末尾，动作以导演原时钟为准。每个窗口都覆盖重叠动作，按时段推进，不复写上一窗全文。
+3. 启用窗口或 AddGuide 时给对应 Job 添加硬请求 `video.continuity.windowed_long_video` 或 `video.continuity.addguide_chain`，重新 discover、resolve、decisions-check 和 build。CF 仅在同一长镜头跨 Job 时取紧邻前段真实尾部，核对加载器、取帧、加噪、有效采样路径。不得以单图或窗口替代跨 Job 音画状态。Tela Extend 未接入本路径。
+4. 执行前重新读取设备。实际生成成功或明确 OOM 后更新 H3AV_HOME/renders 下同条件的最近一条记录，30 天内供规划使用。记录帧数、可用显存、耗时和结果，不存提示词或素材。运行时绝不因显存波动改写已审核的参数或镜头。舞蹈母带路径只在无对白、全段有音频且清单有效时生效，帧数相符的兼容流优先复制。
+
 ## 5. 情况 C：真正连续镜头与引擎窗口化
 
 适用：

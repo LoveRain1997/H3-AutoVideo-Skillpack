@@ -605,7 +605,11 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
     limits = limits_for(cfg.get("engine"))
     for item in segments:
         sec = float(item["seconds"])
-        strategy = item.get("render_strategy")
+        scenes = cfg.get("scenes") or {}
+        override = (scenes.get("overrides") or {}).get(item["id"]) or {}
+        strategy = override.get("render_strategy") or item.get("render_strategy")
+        if not strategy and limits.engine == "tela" and (override.get("window_plan") or item.get("window_plan")):
+            strategy = "windowed_long_video"
         limit = limits.limit_for(strategy)
         if sec > limit + 0.000001:
             if limits.engine == "tela" and str(strategy or "") != "windowed_long_video":

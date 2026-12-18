@@ -1408,13 +1408,10 @@ def tela_oom_hint(err):
     """爆显存 = 真实失败：把处理顺序写给用户，绝不用切窗/缩规格掩盖。"""
     if not any(p in str(err or "").lower() for p in OOM_PATTERNS):
         return ""
-    return ("\n【显存不足 · 真实失败】不是提示词或参数写错，是单窗整段放不进显存。"
-            "\n  处理顺序（秒数、画幅、帧率保持原样）："
-            "\n   1) 换更省的工作流 / 权重档（w6a8 / int4；默认已是 int8 融合主干，NVFP4 只在显式 --profile nvfp4 时用）"
-            "\n   ——预算只决定用哪档，不切窗"
-            "\n   2) 经你确认后才降清晰度 MP"
-            "\n   3) 换卡或释放显存后重跑"
-            "\n  本 Runner 不会为了过显存自动分窗、缩时长或降分辨率。")
+    return ("\n【显存不足】请先核实真实显存与失败阶段，释放占用后复核。"
+            "\n  运行 capability render-plan --project P 查看当前候选与历史 OOM。"
+            "\n  修改窗口需同步提示词块并重新审核构建。不会自动切窗、切换引擎或降低画质。")
+
 
 
 def tela_log_path(server_url, policy=None):
@@ -3171,14 +3168,14 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
     ff = shutil.which("ffmpeg")
     if not ff:
         fail("母带合成需要 ffmpeg")
-    fps = int((cfg.get("output") or {}).get("fps") or 24)
+    fps = int((cfg.get("output") or {}).get("fps") or (cfg.get("defaults") or {}).get("fps") or 24)
     if fps <= 0:
         fail("母带合成 FPS 非法")
     merged = Path(merged)
     merged.parent.mkdir(parents=True, exist_ok=True)
     if any(Path(p).resolve() == merged.resolve() for p in [*outputs, source]):
         fail("合成输出不能覆盖输入")
-    inputs, filters, labels = [], [], []
+    inputs, filters, labels, tracks = [], [], [], []
     elapsed, previous = 0.0, 0
     for i, (p, (start, end)) in enumerate(zip(outputs, spans)):
         elapsed += end - start
@@ -3193,6 +3190,8 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
             fail(f"无法验证视频流时长：{p}")
         if frames <= 0 or available + 0.00001 < frames / fps:
             fail(f"视频段不足目标交付帧数，不能静默补帧：{p}")
+        if v.get("nb_frames") == str(frames):
+            tracks.append([v])
         inputs += ["-i", str(p)]
         filters.append(f"[{i}:v]setpts=PTS-STARTPTS,fps={fps},trim=end_frame={frames},setpts=PTS-STARTPTS,format=yuv420p[v{i}]")
         labels.append(f"[v{i}]")
@@ -3204,6 +3203,7 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
             ranges[-1] = (ranges[-1][0], end)
         else:
             ranges.append((start, end))
+    video_filter_count = len(filters)
     aidx = len(outputs)
     inputs += ["-i", str(source)]
     for i, (start, end) in enumerate(ranges):
@@ -3212,9 +3212,25 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
                    f"concat=n={len(ranges)}:v=0:a=1[a]")
     with tempfile.TemporaryDirectory(dir=merged.parent) as tmp:
         dest = Path(tmp) / "master.mp4"
+        if len(tracks) == len(outputs) and _copyable_tela_streams(tracks, fps):
+            video = Path(tmp) / "picture.mp4"
+            if _copy_tela_video(ff, outputs, video, tracks, fps):
+                graph = ";".join(filters[video_filter_count:]).replace(f"[{aidx}:a]", "[1:a]")
+                copy_result = subprocess.run([ff, "-v", "error", "-xerror", "-i", str(video),
+                    "-i", str(source), "-filter_complex", graph, "-map", "0:v:0", "-map", "[a]",
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+                    str(dest)], capture_output=True)
+                if not copy_result.returncode:
+                    result_tracks, _ = _merge_streams(dest)
+                    if (_copyable_tela_streams([result_tracks], fps) and len(result_tracks) == 2
+                            and int(result_tracks[0]["nb_frames"]) == previous
+                            and abs(float(result_tracks[1]["duration"]) - elapsed) <= .025):
+                        dest.replace(merged)
+                        log(f"母带合成完成，复制视频流 {previous} 帧")
+                        return True
         result = subprocess.run([ff, "-y", *inputs, "-filter_complex", ";".join(filters),
                                  "-map", "[v]", "-map", "[a]", "-c:v", "libx264",
-                                 "-preset", "medium", "-crf", "16" if tela else "20",
+                                 "-r", str(fps), "-preset", "medium", "-crf", "16" if tela else "20",
                                  "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
                                  str(dest)], capture_output=True, text=True)
         if result.returncode or not dest.is_file():
@@ -3223,8 +3239,10 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
         try:
             v = next(s for s in streams if s.get("codec_type") == "video")
             a = next(s for s in streams if s.get("codec_type") == "audio")
-            if int(v["nb_frames"]) != previous or abs(float(a["duration"]) - elapsed) > 0.05:
-                raise ValueError("交付帧数或音频时长不一致")
+            if (int(v["nb_frames"]) != previous or abs(float(a["duration"]) - elapsed) > 0.025
+                    or abs(float(v["duration"]) - previous/fps) > .001
+                    or any(abs(float(s["start_time"])) > .001 for s in (v, a))):
+                raise ValueError(f"交付帧数或音频时长不一致 {previous} {elapsed} {v.get('nb_frames')} {v.get('duration')} {a.get('duration')}")
         except (StopIteration, KeyError, ValueError, TypeError) as exc:
             fail(f"母带合成验证失败：{exc}")
         dest.replace(merged)
@@ -3436,10 +3454,11 @@ def _guide_frame_chain_errors(nodes, label, aid):
             nf = _api_int_literal(ins.get("num_frames"))
             if nf is not None:
                 frames = max(frames, nf)
+            if _api_int_literal(ins.get("start_index")) != -1:
+                errs.append(f"{label}: AddGuide#{aid} 必须取源段尾部 start_index=-1")
         elif "VHS_LoadVideo" in ct:
-            cap = _api_int_literal(ins.get("frame_load_cap"))
-            if cap is not None:
-                frames = max(frames, cap)
+            if any(_api_int_literal(ins.get(k, 0)) != 0 for k in ("frame_load_cap", "skip_first_frames")):
+                errs.append(f"{label}: AddGuide#{aid} 必须加载完整源段后取尾")
     if frames < GUIDE_SEQ_MIN_FRAMES:
         got = f"取到 {frames} 帧" if frames else "没有可判定的帧数"
         errs.append(f"{label}: AddGuide#{aid} 的引导帧不足 {GUIDE_SEQ_MIN_FRAMES} 帧（{got}）；"
@@ -3745,7 +3764,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, source_video=None, video_refs=None,
             chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
             kinds=("images",), node_key="image_output", retry_failed=False, run_id=None,
-            pins=None, keyframe_until=None):
+            pins=None, keyframe_until=None, addguide=False):
     global LAST_RUN_SKIPPED
     LAST_RUN_SKIPPED = False
     target = Path(target)
@@ -3859,6 +3878,16 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         # 提交意图与提交动作放进同一个 try：submit 失败时把 intent 收敛为
         # failed，绝不留下永久卡死的 intent（教训：HTTP 400 失败后 intent
         # 残留，禁止重投，用户只能手删 .run_state.json）。
+        if addguide:
+            source = (mapping.get("video_input") or {}).get("node")
+            loader = g.get(str(source), {})
+            if "VHS_LoadVideo" not in loader.get("class_type", ""):
+                fail(f"{key}: AddGuide 未绑定视频加载节点")
+            # render() applies the ordinary guide cap. A continuation must see the real tail.
+            loader["inputs"].update(frame_load_cap=0, skip_first_frames=0)
+            problems = addguide_wiring_errors(g, key)
+            if problems:
+                fail("；".join(problems))
         state.set(key, fingerprint, "intent")            # 先持久化提交意图
         try:
             pid = client.submit(g)                       # 再提交
@@ -5155,6 +5184,15 @@ def main():
         if engine == "tela":
             st = str(sc.get("render_strategy") or "single_pass")
             total = frames_from_seconds(sec or 0, cfg_defaults.get("fps") or 24)
+            import tela_window_plan as tw
+            wp = sc.get("window_plan") or {}
+            if wp:
+                if wp.get("total_frames") != total or wp.get("render_strategy") != st:
+                    pre.append(f"{sid}: 窗口计划与实际时长或策略不一致")
+                sampler = (tela_graph_node(sg(sc), sid)[1].get("inputs") or {}).get("sampler")
+                pre.extend(f"{sid}: {msg}" for msg in tw.validate_plan(
+                    wp, prompt=sc.get("prompt") or "", sampler=sampler, strategy=st,
+                    transport=policy.get("tela_transport", "cli")))
             if st == "single_pass":
                 if total > TELA_SINGLE_PASS_FRAMES:
                     pre.append(f"视频段 {sid}: single_pass 需要 {total} 帧，超过上游单次能力点 "
@@ -5193,6 +5231,8 @@ def main():
                 # 全量运行时资产会在本run先生成，不视为错误；仅在资产阶段被跳过时拦截
                 pre.append(f"视频段 {sid} 引用资产 {r}，图片不存在（先跑资产阶段）")
         for rf in sc.get("ref_files") or []:
+            if str(rf).replace(chr(92), "/").startswith(RUNTIME_REF_DIR_NAME + "/"):
+                continue  # check_reference_resolution verifies the pending slot below.
             if not (BASE / rf).is_file():
                 pre.append(f"视频段 {sid} 参考图不存在：{rf}")
         for key in ("first_frame", "last_frame"):
@@ -5368,6 +5408,9 @@ def main():
     INTERACTIVE_RUN = not noninteractive
     monitor = None
     if engine == "tela":
+        import tela_window_plan as tw
+        import platform_readiness as pr
+        resource_policy = load_json(repo / "templates/tela/profiles.json")["vram_guidance"]["single_pass_policy"]
         server, client = discover_tela(args.base_url, cfg, policy,
                                        timeout_s=cfg.get("timeout_s"), poll_s=cfg.get("poll_s"))
         client.check_models([img_graph] + [sg(sc) for sc in scenes])   # use effective Job graphs, not base templates
@@ -5379,7 +5422,7 @@ def main():
         server, client = discover_base_url(args.base_url, interactive=not noninteractive,
                                            project_server=cfg.get("server"))
         log("ComfyUI 服务：" + server)
-        if managed_capabilities:
+        if cd.managed(BASE):
             import platform_readiness as pr
             facts = pr.probe_cf(server, getter=lambda base, path: client._get(path, timeout=15))
             if not facts.get("object_info"):
@@ -5503,7 +5546,7 @@ def main():
             if engine == "tela":
                 if hasattr(client, "set_window_plan"):
                     if not tela_plan:
-                        tela_plan = {"frames": frames_from_seconds(sc.get("seconds", 10), 24),
+                        tela_plan = {"frames": max(TELA_MIN_WINDOW_FRAMES, frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24))),
                                      "overlap": 0, "rope": "global", "expected_windows": 1,
                                      "render_strategy": "single_pass"}
                     client.set_window_plan(tela_plan)
@@ -5769,6 +5812,7 @@ def main():
                       "video_refs": [sha256_file(p) for p in extra_vids] or None,
                       "video_ref": sha256_file(vf) if vf is not None else None,
                       "params": scene_param_hash(sc),
+                      **({"guide_tail": 2} if sc.get("addguide") else {}),
                       **({"window_plan": tela_plan} if engine == "tela" else {}),
                       **({"guide_processing": {
                           "mode": str(smap.get("guide_mode") or sc.get("guide_mode") or cfg.get("guide_mode") or "single"),
@@ -5796,7 +5840,25 @@ def main():
             kinds = ("videos",)
             # Submit the authored prompt; real guide labels were validated before normalization.
             s_prompt = sc.get("prompt", "")
-            p = run_one("scene:" + sid, graph=sg(sc),
+            history_key = None
+            if engine == "tela" and isinstance(client, TelaCliClient):
+                host = tw.probe()
+                rec = tw.advise(host, cfg_defaults, {**sc, "video_ref": bool(vf)},
+                                pr.requirements_for_graph(sg(sc), engine), "cli",
+                                cfg["engine_lock"].get("engine_version"), resource_policy)
+                history_key = rec["history_key"]
+                log(f"{sid} 显存复核 {host['gpu']} / {rec['basis']} / {rec['action']}，沿用已审核窗口")
+            started = time.monotonic()
+
+            def feedback(outcome):
+                if history_key and not LAST_RUN_SKIPPED:
+                    try:
+                        tw.record(history_key, tela_plan, outcome, time.monotonic()-started, host["gpu"]["free_mb"])
+                    except (OSError, KeyError) as exc:
+                        log(f"显存经验记录未写入 {exc}")
+
+            try:
+                p = run_one("scene:" + sid, graph=sg(sc),
                         mapping=smap, client=client,
                         state=state, fingerprint=fp, target=target, prompt=s_prompt,
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
@@ -5805,8 +5867,14 @@ def main():
                         chain_image=chain_image, first_frame=first_img,
                         last_frame=last_img, guide_has_audio=guide_has_audio,
                         pins=sc.get("pins"), keyframe_until=sc.get("keyframe_until"),
-                        kinds=kinds, node_key="video_output", retry_failed=args.retry_failed,
+                        kinds=kinds, node_key="video_output", addguide=sc.get("addguide", False),
+                        retry_failed=args.retry_failed,
                         run_id=run_id)
+            except RuntimeError as exc:
+                if any(x in str(exc).lower() for x in ("out of memory", "outofmemory", "显存不足 · 真实失败", "显存溢出")):
+                    feedback("oom")
+                raise
+            feedback("ok")
             if monitor and not LAST_RUN_SKIPPED:
                 monitor.check(f"视频段 {sid}", p)
             outputs.append(p)
@@ -5836,7 +5904,8 @@ def main():
             log(f"注意：本次只跑了 {len(scenes)}/{total_scenes} 段，"
                 f"合并产物只含选中的这几段")
         merged_path = BASE / (cfg.get("merged_file") or "output/merged.mp4")
-        if mode == "dance" and features.get("music_sync") and not features.get("dialogue_lipsync") and all(sc.get("audio_file") for sc in scenes):
+        if (mode == "dance" and features.get("music_sync") and not features.get("dialogue_lipsync")
+                and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes)):
             merged_ready = merge_music_master(outputs, merged_path, scenes, cfg, tela=engine == "tela")
         else:
             merged_ready = make_concat(outputs, merged_path, tela=engine == "tela")

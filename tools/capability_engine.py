@@ -9,6 +9,7 @@ is missing if none can.
 from __future__ import annotations
 
 import argparse
+import shutil
 import json
 import sys
 from pathlib import Path
@@ -867,6 +868,7 @@ def decision_context_view(result, args):
         job = result["job"]
         review = job["strategy_review"]
         head = {**base, "job_id": jid, "expected": job["expected"],
+                "render_advice": job.get("render_advice"),
                 "required_comparisons": review["required_comparisons"],
                 "section_queries": {name: prefix + " --section " + name for name in
                                     ("model", "sampling", "conditions", "requests")},
@@ -887,6 +889,7 @@ def decision_context_view(result, args):
             result = {**base, "job_id": jid, "section": section,
                       "questions": review["questions"], "knowledge": review["knowledge"],
                       "limits": review["limits"], "platform_snapshot": result["platform_snapshot"],
+                      "host": result.get("host"), "render_advice": job.get("render_advice"),
                       **selected}
     return head, result
 
@@ -897,6 +900,92 @@ def _emit_decision_context(head, result):
     front = json.dumps(head, ensure_ascii=False)
     body = json.dumps(result, ensure_ascii=False, indent=2)
     print('{\n  "agent_head": ' + front + ',\n' + body[2:])
+
+
+def _render_adviser(inventory, report=None):
+    import capability_decision as cd
+    import tela_window_plan as tw
+    if inventory["engine"] == "tela":
+        policy = cd.read(ROOT / "templates/tela/profiles.json")["vram_guidance"]["single_pass_policy"]
+        host = tw.probe() if inventory["transport"] == "cli" else {"gpu": None, "source": "server"}
+    else:
+        host = {"devices": (report or {}).get("platform", {}).get("devices"),
+                "media": {k: bool(shutil.which(k)) for k in ("ffmpeg", "ffprobe")},
+                "source": "ComfyUI platform report" if report else "unknown"}
+
+    def advice(job):
+        if inventory["engine"] == "comfyui":
+            binding = job["execution_conditions"]["addguide_job_binding"]
+            if job["seconds"] > 15:
+                return {"action": "plan_same_shot_chain", "max_job_seconds": 15, "binding": binding}
+            if (job["render_input"].get("addguide") or job.get("render_strategy") == "addguide_chain") and not binding.get("available"):
+                return {"action": "repair_addguide", "binding": binding}
+            return {"strategy": "addguide_chain" if binding.get("available") else "single_pass",
+                    "binding": binding, "max_job_seconds": 15,
+                    "action": "review_binding"}
+        scene = {**job, **job["render_input"], "window_plan": job.get("window_plan_request")}
+        if inventory["has_source_video"]:
+            scene["video_ref"] = True
+        try:
+            rec = tw.advise(host, inventory["render_output"], scene, job["runtime_requirements"],
+                            inventory["transport"], inventory["engine_version"], policy)
+            rec.pop("history_key", None)
+            return rec
+        except (ValueError, TypeError, KeyError) as exc:
+            return {"action": "repair_plan", "error": str(exc)}
+
+    return host, advice
+
+
+def _cmd_render_plan(args):
+    """Freeze only missing draft defaults, before prompt writing and DICI approval."""
+    import capability_decision as cd
+    import tempfile
+    try:
+        root = Path(args.project).resolve()
+        path = root / "task/build-config.json"
+        original = path.read_bytes()
+        cfg = json.loads(original.decode("utf-8-sig"))
+        inventory = cd.discover(root, load_catalog(args.catalog))
+        host, advise = _render_adviser(inventory)
+        plans = {}
+        changed = []
+        for jid, job in inventory["jobs"].items():
+            if args.job and args.job != jid:
+                continue
+            rec = plans[jid] = advise(job)
+            if (not args.write or inventory["engine"] != "tela" or job.get("render_strategy")
+                    or job.get("window_plan_request") or rec["action"] != "review_before_build"
+                    or job.get("model_binding_errors") or job["render_input"].get("shots", 1) > 1):
+                continue
+            target = cfg["scenes"].setdefault("overrides", {}).setdefault(jid, {})
+            if not {"render_strategy", "window_plan"}.intersection(target):
+                target.update(rec["scene_override"])
+                changed.append(jid)
+        if not plans:
+            raise ValueError("no matching Job")
+        if changed:
+            import engine_lock
+            lock = cfg.get("engine_lock") or {}
+            if not engine_lock.can_run(lock)[0] or lock.get("engine") != inventory["engine"]:
+                raise ValueError("confirm the project engine before saving defaults")
+            if (root / cd.RECEIPT).exists() or (root / cd.DECISIONS).exists():
+                raise ValueError("existing decision or receipt: keep reviewed settings, use read-only recommendations")
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+                tmp = Path(out.name)
+                out.write((json.dumps(cfg, ensure_ascii=False, indent=2) + "\n").encode())
+            try:
+                if path.read_bytes() != original:
+                    raise ValueError("draft changed during planning")
+                tmp.replace(path)
+            finally:
+                tmp.unlink(missing_ok=True)
+        print(json.dumps({"host": host, "jobs": plans, "updated": changed,
+                          "next": "author window blocks, then discover, resolve and review"}, ensure_ascii=False))
+        return 0
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+        return 1
 
 
 def _cmd_context(args) -> int:
@@ -943,11 +1032,13 @@ def _cmd_context(args) -> int:
                       limits=["A projection is not authorization, a live probe or an artistic decision.",
                               "Resolution includes all Jobs and cross-Job dependencies.",
                               "Changing the route, graph, request or parameters requires fresh discovery and resolution."])
+        result["host"], advice = _render_adviser(inventory, report)
         def platform_for(key):
             return report["jobs"][key] if report else {"selected": {"state": "unknown"}}
         if jid is None:
             result.update(view="project_index", jobs=[
                 {"job_id": key, "seconds": job["seconds"], "route_mode": job["route_mode"],
+                 "render_advice": advice(job),
                  "expected": job["expected"], "has_audio": bool(job.get("audio_file")),
                  "reference_count": len(job.get("ref_files") or []),
                  "request_ids": [req_id for req_id, ids in scopes.items() if key in ids],
@@ -976,7 +1067,7 @@ def _cmd_context(args) -> int:
                             for row in review["models"] if row["id"] not in required]
             scoped = {req["request_id"]: req for req in doc["requests"] if jid in scopes[req["request_id"]]}
             result.update(view="job", job_id=jid,
-                          job={**job, "strategy_review": {**review, "models": models,
+                          job={**job, "render_advice": advice(job), "strategy_review": {**review, "models": models,
                                                          "other_models": other_models}},
                           platform_snapshot=platform["selected"], requests=list(scoped.values()),
                           resolution=[row for row in resolved["requests"] if row["request_id"] in scoped],
@@ -1059,6 +1150,11 @@ def main(argv: list[str] | None = None) -> int:
     res.add_argument("--strict", action="store_true")
     res.set_defaults(func=_cmd_resolve)
 
+    planning = sub.add_parser("render-plan", help="inspect host and propose per-Job render defaults")
+    planning.add_argument("--project", required=True)
+    planning.add_argument("--job")
+    planning.add_argument("--write", action="store_true", help="fill missing Tela CLI draft overrides only")
+    planning.set_defaults(func=_cmd_render_plan)
     context = sub.add_parser("context", help="read-only project index or per-Job decision context")
     context.add_argument("--project", required=True)
     context.add_argument("--job", help="Actual Job ID; omit for the whole project's compact index")

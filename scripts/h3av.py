@@ -463,6 +463,9 @@ def _private_init_notice() -> None:
 def cmd_init(a) -> int:
     ensure_dirs()
     _private_init_notice()
+    import tela_window_plan as tw
+    host = tw.probe()
+    print("本机资源（规划时重新探测） " + json.dumps(host, ensure_ascii=False))
     if INIT_FILE.is_file():
         st = read_json(INIT_FILE) or {}
         if st.get("status") == "INITIALIZED":
@@ -486,7 +489,7 @@ def cmd_init(a) -> int:
                               "repo": str(REPO), "host": platform.system(),
                               "python": sys.version.split()[0]})
     write_json(RUNTIME_FILE, {"schema": SCHEMA, "updated_at": now(),
-                              "host": "generic_skill", "hooks": "not_required"})
+                              "host": "generic_skill", "hooks": "not_required", "initial_resources": host})
     write_json(PRIVACY_FILE, {"schema": SCHEMA, "access_policy": ACCESS_POLICY,
                               "disallow": ["whole_disk_scan", "auto_import_projects",
                                            "auto_download", "execute_knowledge_scripts",
