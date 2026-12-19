@@ -260,3 +260,7 @@ Windows ACE 官方提供 setup EXE/MSI 与安装脚本；**不要在产品启动
 首批接入根 CLI、v2 计划、角色样本与对白登记、场景编排、Tela CLI 的 Job 对白绑定、DICI 校验和独立终混候选。操作见 USAGE.md。保留旧工程原生声音。IndexTTS d9e41aa 的 infer_v2_5、MOSS 6d24d68 的本地 pipeline、ACE 0.3.2 run 为本轮适配依据。文件探测与接口核对不能证明推理成功。
 
 离线回归用合成波形和色块检查跨 Job 切片、静默段、资产变更及网格余帧。真实 H3 试音生成、三个声音后端推理、Tela 实际口型与音画验收均未运行。ComfyUI 插件接线、voice_reference、自动响度处理及最终交付自动化仍待验证或开发。
+
+### 导演与配音反馈
+
+task next 在短剧路线提供 audio direct 和 timing，沿用 voice_profiles、dialogue_lines 与资产清单。bind 显式选声或绑定台词，换绑需确认原 ID。定镜前可按解码样本获得场景发声结束点，合成仍禁止截断对白。DICI 按 Job 区分全片策略与实际对白切片。H3 试音仅提供设计请求、已有媒体提取和确认复用，自动生成、跨工程自动导入与真实听感验收尚未完成。

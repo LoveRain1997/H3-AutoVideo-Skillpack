@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 45799,
-      "sha256": "5ceafe1742d7f0a19e0da0d5a6e90d0ec12f8f61835917ca63c87e99003d1abb"
+      "bytes": 46825,
+      "sha256": "ae1419c60b2c609b4b7f90e1bf3535e379a1f4766b3fb1713ea9a6e55bf38d0b"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1197,8 +1197,8 @@
     },
     {
       "path": "reports/drama-scene-audio-continuity-development-plan.md",
-      "bytes": 39760,
-      "sha256": "c70c444659213168d27f7e12b4d41b7c452f1ee8d3f02ab9eb96abb4f06ef54c"
+      "bytes": 40246,
+      "sha256": "55fb5ccd92fbe41552ab4fd263a1c96b7cbdc6fc9b325b423a829cfd68e4c5a7"
     },
     {
       "path": "reports/p5-capability-acceptance.md",
@@ -1587,8 +1587,8 @@
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
-      "bytes": 21697,
-      "sha256": "789c84eb7a23f4e424820f99167fd4ebbc38465e39c69574648f81a9020f80b0"
+      "bytes": 23020,
+      "sha256": "466da7660a19953b7b792847fd955137c7af6be383631df1b83d094a2b2cf5e9"
     },
     {
       "path": "skills/drama-director/references/delivery-and-review.md",
@@ -2062,8 +2062,8 @@
     },
     {
       "path": "tests/test_audio_production.py",
-      "bytes": 13324,
-      "sha256": "6f34df0bee6f44072ed7e212f86f6742c1d0282357eeaf339365162448698701"
+      "bytes": 18356,
+      "sha256": "a2f2ac2b58bae36bd8b853fd05acb99d2a04daeafdfed1ad53c88e91a9bd7667"
     },
     {
       "path": "tests/test_director_style.py",
@@ -2172,8 +2172,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 32067,
-      "sha256": "cff0a4d887396d17bcedfb103e8d0543baa12587c19592efac4bdf59f492f557"
+      "bytes": 42658,
+      "sha256": "db47c46779ac73b21edbe9084ab5d0ffc8f5116a5c8c9c463260804a73c386c2"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -2192,8 +2192,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 66806,
-      "sha256": "b794b665fffca0c35133dcddbca2af974399221b8ccde0947b53be176a4997c6"
+      "bytes": 66963,
+      "sha256": "1a75be0d8a188ef58492072860679b75b04a1fe46cd93e7a5492903cf4f49cf0"
     },
     {
       "path": "tools/capability_engine.py",
@@ -2362,8 +2362,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 42671,
-      "sha256": "9437c4938ab6ed0bfd57115dd7cf09d85d9da0b358041fee4ce6e8118d16eab2"
+      "bytes": 42753,
+      "sha256": "36fabb8e016d04d4269d23d448b6d37ae909c8c1a667e3641f88a2a28b64bafa"
     },
     {
       "path": "tools/gen_image.py",
@@ -2847,8 +2847,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 160895,
-      "sha256": "dffb89481edf600fa7091801582c9276302b668e81ee9cc8c517fd613fe98961"
+      "bytes": 161632,
+      "sha256": "086316e6f4fc9440dd39996a4bbacbd830e7f5d3dece17f592f8d3aa153bd805"
     },
     {
       "path": "tools/project_workspace.py",

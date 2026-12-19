@@ -639,6 +639,8 @@ def discover(root, catalog=None):
                      "model_binding_errors": binding_errors, "expected": {"workflow": wf,
                      "model": model["profile_id"] if model else "workflow_native", "sampling": selected},
                      **({"dialogue_drive":drive} if drive else {}),
+                     **({"audio_strategy": segment_by_id[jid]["audio_strategy"]}
+                        if "audio_strategy" in segment_by_id[jid] else {}),
                      "audio_file": values.get("audio_file") or segment_by_id[jid].get("audio_file"),
                      "ref_files": values.get("ref_files") or segment_by_id[jid].get("ref_files") or [],
                      "strategy": values.get("generation_strategy") or item.get("generation_strategy"),

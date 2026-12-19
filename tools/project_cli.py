@@ -2429,6 +2429,7 @@ def _emit_task_next(args, doc, lines):
         "section_queries": section_queries,
         "read_source": commands.get("read_source"),
         "action_detail": {k: doc[k] for k in ("guide", "status_commands", "note") if k in doc},
+        **({"audio_direction": doc["audio_direction"]} if "audio_direction" in doc else {}),
         "semantic_review": doc.get("semantic_review_head"),
         "decision_context": doc.get("decision_context"),
         "decision_commands": {k: commands[k] for k in ("confirm_existing", "first_selection_examples",
@@ -2442,7 +2443,7 @@ def _emit_task_next(args, doc, lines):
         "sources": ("stage_context", "materials", "focus_sources", "reference_materials", "commands"),
         "repair": ("issues", "repair_context", "hints", "advisories", "guide",
                    "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands"),
-        "capabilities": ("director_opportunities", "decision_context", "knowledge_navigation", "commands"),
+        "capabilities": ("audio_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
         "review": ("semantic_review", "audit_basis_note", "commands"),
     }
     if section:
@@ -2514,6 +2515,13 @@ def cmd_task_next(args, project: Path) -> int:
         _attach_recovery(args, project, doc, lines)
         _emit_task_next(args, doc, lines)
         return 0
+    if route == "drama":
+        doc["audio_direction"] = {
+            "instruction": "先比较原生声画和独立对白。只为发声角色规划试音。使用外部对白时，定镜前实测时长，复核动作、听者反应和切点。不得自动生成或换声。",
+            "draft": "task/drama/drama-plan.json",
+            "direct": f"{command} audio direct --project {qproject}",
+            "timing": f"{command} audio timing --project {qproject}",
+        }
     for stage in reading.STAGES:
         doc["stage"] = stage
         # check already verifies reading for design/prompts/build/preflight.
@@ -2708,6 +2716,8 @@ def cmd_task_next(args, project: Path) -> int:
         lines.append("语义审查：当前 AI 亲自执行 G1/G2/G3；无需外部 AI 或 CLI。")
         lines.append(doc["semantic_review"]["note"])
     lines.append("重新查询：" + doc["next_query"])
+    if doc.get("audio_direction") and not args.json:
+        lines.extend(doc["audio_direction"][k] for k in ("instruction","direct","timing"))
     _attach_recovery(args, project, doc, lines)
     _emit_task_next(args, doc, lines)
     return 0
