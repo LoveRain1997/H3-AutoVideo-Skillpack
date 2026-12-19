@@ -221,6 +221,10 @@
               }
             }
           ]
+        },
+        "action_previsualization": {
+          "type": "object",
+          "description": "可选：本段动作预演声明（由导演在业务母稿一次性声明）；下游 task/segment-plan.json 自动派生，不要求手写第二份计划。"
         }
       }
     },

@@ -204,6 +204,8 @@ python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/
 
 **静帧视觉导演**：每个 packet 的静帧提示词按 `asset-art-director` §2A / `h3-camera-director` 第 7–8 条设计：视觉层级（第一阅读/第二阅读/背景秩序）、前中后景与纵深、尺度参照、轮廓可读性、主辅轮廓光与暗部预算、特效分层与邻近照明、连续性 `Carries/New/Handoff`、H3 起点可用性；不是视频提示词截帧或海报。普通静帧与动作时刻静帧同一标准；审核复用现有导演/视觉审阅与独立 AI 审核会话，不新增独立门禁或母稿。六类压缩包级对照验收（巨物登场/双人交锋/能量蓄放/连续战损/舞蹈旋裙 Hero/MV 情绪高潮）的合成用例与统一口径见 `references/source-library/jushen-gaoda-case-index.md` §6。
 
+**运行请求边界证据（Batch G）**：`runner/run_all.py` 每次真实提交后把 ComfyUI `/prompt` 实际 payload（或 Tela HTTP body / `tela render` 实际 argv）写入 `runs/<run_id>/request_evidence/<job>.json`，记录编译后提示词及 SHA256、输入顺序与 control（reference / first_frame / last_frame）、原始文件与提交文件哈希、Tela `pins`、ComfyUI 从输出节点回溯的有效节点链、上传/暂存/取末帧预处理关系、引擎任务 ID 与输出文件哈希；`run.json` 的段条目与 `.run_state.json` 记录证据路径。`python tools/engine_request_evidence.py <project> [--run-id <id>]` 只校验请求边界事实：payload/提示词/输入/输出哈希、动作参考是否为已批准 SHA 的软参考、是否被写成原生 pin。该证据不声明模型内部已遵守参考权责。
+
 **动作参考绑定身份**：`action_binding_errors` 与 Runner preflight 共用同一校验实现，按 `(Job, Shot, Moment, control, sha256)` 核对已批准回执：`storyboard_panels` 必须匹配本 Job 本 Shot 且 `control=storyboard_panels` 的 `action_montages`，`reference_images` 必须唯一匹配本 Job 本 Shot 对应动作时刻静帧且该节点导演声明的 control 就是 `reference_images`；同一哈希对应多个已批准动作时刻按歧义拒绝（`E_ACTION_REF_INVALID`）。并检查所有 `required_model_input` 的动作节点均被**其声明的 control** 对应参考覆盖（只有宫格不能顶替声明为 `reference_images` 的必需节点）；动作参考在 Tela `pins` 中若被写成原生帧号同样报 `E_ACTION_REF_INPUT`（只能是软参考）。跨 Job 借用其它镜头的宫格或普通 hero 图不能满足绑定。该合同对 Drama / Dance / Motion Transfer 等任何声明了 `action_previsualization` 的路线生效，不依赖 route 名称。
 
 ### 第二步：合成纯图片宫格并逐镜检查

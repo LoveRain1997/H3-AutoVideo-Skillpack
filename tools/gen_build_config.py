@@ -447,6 +447,84 @@ def motion_policy_errors(root: Path, *, required: bool = True) -> tuple[dict | N
     return policy, [e for e in errors if e]
 
 
+def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict]:
+    """Derive task/segment-plan.json from dance source authorities.
+
+    task/storyboard.json is the Shot Timeline and task/dance-composition.json is the sole
+    choreography source; action_previsualization, when the director chooses to previsualize,
+    is authored once on the storyboard segment and copied here. cuts_manifest supplies only
+    explicit audio file paths (never guessed).
+    """
+    sb = read_json(storyboard_path, "storyboard")
+    if not isinstance(sb, dict) or not isinstance(sb.get("segments"), list) or not sb["segments"]:
+        raise GenError("task/storyboard.json 缺少 segments")
+    comp_path = root / "task/dance-composition.json"
+    comp = read_json(comp_path, "dance-composition") if comp_path.is_file() else {}
+    comp_segs = comp.get("segments") if isinstance(comp, dict) and isinstance(comp.get("segments"), list) else []
+    comp_by_id = {str(s.get("id")): s for s in comp_segs if isinstance(s, dict) and s.get("id")}
+    cuts_path = root / "task/cuts_manifest.json"
+    cuts = read_json(cuts_path, "cuts_manifest") if cuts_path.is_file() else {}
+    cut_segs = cuts.get("segments") if isinstance(cuts, dict) and isinstance(cuts.get("segments"), list) else []
+    segments = []
+    for n, st in enumerate(sb["segments"], 1):
+        if not isinstance(st, dict):
+            raise GenError(f"storyboard 第 {n} 段不是对象")
+        comp_seg = comp_by_id.get(str(st.get("id"))) or (comp_segs[n - 1] if n - 1 < len(comp_segs) else {})
+        shots = [s for s in (st.get("shots") or []) if isinstance(s, dict)]
+        motions = [m for m in (comp_seg.get("motions") or []) if isinstance(m, dict)]
+        choreo = str(comp_seg.get("visual_event") or "").strip()
+        if not choreo:
+            choreo = " / ".join(str(m.get("description") or "").split("/")[0].strip()
+                                for m in motions[:2] if str(m.get("description") or "").strip())
+        sizes = [str(s.get("size") or "") for s in shots if s.get("size")]
+        moves = [str((s.get("camera") or {}).get("movement") or "") for s in shots
+                 if isinstance(s.get("camera"), dict) and s.get("camera", {}).get("movement")]
+        seg = {
+            "id": f"S{n:02d}",
+            "seconds": float(st.get("seconds") or sum(float(s.get("end") or 0) - float(s.get("start") or 0)
+                                                       for s in shots)),
+            "choreography_summary": choreo[:400],
+            "camera_summary": "；".join(dict.fromkeys(sizes + moves))[:400],
+            "handoff_in": str((shots[0].get("start_state") if shots else "") or ""),
+            "handoff_out": str((shots[-1].get("end_state") if shots else "") or ""),
+        }
+        cut = cut_segs[n - 1] if n - 1 < len(cut_segs) and isinstance(cut_segs[n - 1], dict) else {}
+        audio_raw = cut.get("audio_file") or cut.get("file")
+        if audio_raw:
+            cand = [root / str(audio_raw), root / "task" / str(audio_raw)]
+            found = next((p for p in cand if p.is_file()), None)
+            if found is not None:
+                seg["audio_file"] = found.resolve().relative_to(root.resolve()).as_posix()
+        ap = st.get("action_previsualization") or comp_seg.get("action_previsualization")
+        if isinstance(ap, dict):
+            seg["action_previsualization"] = copy.deepcopy(ap)
+        segments.append(seg)
+    sb_sha = sha(storyboard_path)
+    comp_sha = sha(comp_path) if comp_path.is_file() else None
+    out = {
+        "schema_version": "segment-plan/v1",
+        "generated_from": {
+            "file": rel(root, storyboard_path),
+            "sha256": sb_sha,
+            "storyboard": rel(root, storyboard_path),
+            "storyboard_sha256": sb_sha,
+            "composition": rel(root, comp_path) if comp_path.is_file() else None,
+            "composition_sha256": comp_sha,
+        },
+        "segments": segments,
+    }
+    derived_text = json.dumps(out, ensure_ascii=False, indent=2) + "\n"
+    fact = {
+        "from": "segment_plan",
+        "file": "task/segment-plan.json",
+        "derived_from": rel(root, storyboard_path),
+        "derived_from_sha256": sb_sha,
+        "sha256": hashlib.sha256(derived_text.encode("utf-8")).hexdigest(),
+        "generated": True,
+    }
+    return out, fact
+
+
 def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dict]:
     """Derive task/segment-plan.json from the sole director authority: transfer-plan.json."""
     doc = read_json(transfer_path, "transfer-plan")
@@ -504,7 +582,7 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
             "handoff_in": item.get("entry_state"),
             "handoff_out": item.get("exit_state"),
         }
-        for key in ("continuity_anchor", "claim", "status", "generation_strategy"):
+        for key in ("continuity_anchor", "claim", "status", "generation_strategy", "action_previsualization"):
             if key in item:
                 seg[key] = copy.deepcopy(item[key])
         if source_video:
@@ -553,6 +631,11 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
             transfer_path = root / TRANSFER_PLAN
             if transfer_path.is_file():
                 derived_doc, source = derive_transfer_segments(root, transfer_path)
+                path = root / DEFAULT_FILES["segment_plan"]
+        elif src == "segment_plan" and cfg.get("mode") == "dance":
+            storyboard_path = root / "task/storyboard.json"
+            if storyboard_path.is_file():
+                derived_doc, source = derive_dance_segments(root, storyboard_path)
                 path = root / DEFAULT_FILES["segment_plan"]
         if derived_doc is not None:
             raw = derived_doc["segments"]
