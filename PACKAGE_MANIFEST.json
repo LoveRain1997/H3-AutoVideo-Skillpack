@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 67094,
-      "sha256": "41f397caf313df64b8ea437b497f22368220a3d03abd929ee39ddead785f2739"
+      "bytes": 67270,
+      "sha256": "26a7faf2ea9d2de388f357d4769ad8d99546975bd203d4136eea6ab9dde322f3"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -912,8 +912,8 @@
     },
     {
       "path": "references/ace-music.md",
-      "bytes": 42217,
-      "sha256": "08f56875869390732f063016d7137786eb5692c09476ea94f76333653937583d"
+      "bytes": 47127,
+      "sha256": "39a5056e3431be3b89dba687703707c08a15b922c5b278a4ab223c60f11cb662"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -1812,8 +1812,8 @@
     },
     {
       "path": "skills/music-director/SKILL.md",
-      "bytes": 22297,
-      "sha256": "17205ad22945a00f4441359a6e5274a77ead7ce6cfbafbbfbf94d0677e3cc31f"
+      "bytes": 22483,
+      "sha256": "f389a7e61bb4823375089e71a6f625f5cb7172a03150c792f7b1ed29575306a4"
     },
     {
       "path": "skills/music-director/references/arrangement-production.md",
@@ -1837,8 +1837,8 @@
     },
     {
       "path": "skills/music-director/references/review-and-audit.md",
-      "bytes": 12855,
-      "sha256": "136d811cd9ad78925af6030d22395f9b5e06559c4eefa5473f5fe1ddd4c69014"
+      "bytes": 13700,
+      "sha256": "66c2f11155a1d473bf766927e37d85b72101c0ba1dfee3fd51ed4755281fe0dc"
     },
     {
       "path": "skills/music-director/references/songwriting.md",
@@ -2132,8 +2132,8 @@
     },
     {
       "path": "tests/test_audio_production.py",
-      "bytes": 81805,
-      "sha256": "1fe27324de5c94b710169e6dc90a22857909731ed2fd7334eff3e75303689759"
+      "bytes": 84859,
+      "sha256": "dcb5d0273d0a1a5c59b8aa9da26eea35b5e7dc0eae6f982fa68f5c91139098d5"
     },
     {
       "path": "tests/test_delivery_trim.py",
@@ -2227,8 +2227,8 @@
     },
     {
       "path": "tools/ace_adapter.py",
-      "bytes": 33246,
-      "sha256": "46ed942f22db7171c1bb5ded5bcdfa16394ee4409f0048e84644805b178b0b10"
+      "bytes": 34346,
+      "sha256": "009736e07f8c9716414959fae0e28e19a4042288c2c086820272b15cce2abfab"
     },
     {
       "path": "tools/add_lora.py",
